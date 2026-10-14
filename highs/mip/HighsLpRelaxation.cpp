@@ -6,6 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 #include "mip/HighsLpRelaxation.h"
+#include "util/HighsNodeLpTrace.h"
 
 #include <algorithm>
 #include <atomic>
@@ -362,6 +363,22 @@ void HighsLpRelaxation::loadModel() {
   lpsolver.passModel(std::move(lpmodel));
   colLbBuffer.resize(num_col);
   colUbBuffer.resize(num_col);
+  // Only the resident main relaxation owns the stream. The vector's fill
+  // constructor and heuristic/probe copies must never create trace files.
+  if (!node_lp_trace_attempted_ && !mipsolver.submip && mipsolver.mipdata_ &&
+      &mipsolver.mipdata_->getLp() == this) {
+    node_lp_trace_attempted_ = true;
+    const char* trace_path = std::getenv("HBS_NODE_LP_TRACE");
+    if (trace_path && *trace_path) {
+      if (mipsolver.options_mip_->threads != 1 ||
+          mipsolver.options_mip_->parallel == kHighsOnString) {
+        highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kWarning,
+                     "[node-lp-trace] disabled: requires threads=1 and parallel off\n");
+      } else {
+        node_lp_trace_.reset(new HighsNodeLpTrace(trace_path, *mipsolver.model_));
+      }
+    }
+  }
 }
 
 void HighsLpRelaxation::resetToGlobalDomain(const HighsDomain& globaldom) {
@@ -1543,6 +1560,25 @@ bool HighsLpRelaxation::hasCouplingCut(
   return false;
 }
 
+HighsLpRelaxation::~HighsLpRelaxation() = default;
+
+HighsStatus HighsLpRelaxation::optimizeCapturedLp(bool fast) {
+  // The disabled path does no allocation, scans, clocks or environment reads.
+  if (!node_lp_trace_)
+    return fast ? lpsolver.optimizeLpNodeResolve() : lpsolver.optimizeLp();
+  node_lp_trace_->setTreeModel(*mipsolver.model_);
+  const bool capture = node_lp_trace_->begin(
+      lpsolver, tree_lp_trace_context_, fast);
+  HighsStatus call;
+  {
+    HighsNodeLpTimingScope scope(capture ? &node_lp_trace_->timing() : nullptr);
+    HighsNodeLpTimer timer(&HighsNodeLpTiming::solve_wall);
+    call = fast ? lpsolver.optimizeLpNodeResolve() : lpsolver.optimizeLp();
+  }
+  if (capture) node_lp_trace_->end(lpsolver, call);
+  return call;
+}
+
 HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
   const HighsInfo& info = lpsolver.getInfo();
   const double this_time_limit =
@@ -1614,7 +1650,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
       exit(1);
     }
     mipsolver.profiling_->solveCall("LP1", mipsolver.submip);
-    callstatus = lpsolver.optimizeLp();
+    callstatus = optimizeCapturedLp(false);
     if (ipm_logging) lpsolver.setOptionValue("output_flag", false);
     if (callstatus == HighsStatus::kError) {
       highsLogDev(
@@ -1717,9 +1753,9 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
     if (rootRaceEligible(valid_basis, use_simplex))
       callstatus = runRootRace(this_time_limit);
     else if (_fast_lane && node_resolve_active_)
-      callstatus = lpsolver.optimizeLpNodeResolve();
+      callstatus = optimizeCapturedLp(true);
     else
-      callstatus = lpsolver.optimizeLp();
+      callstatus = optimizeCapturedLp(false);
     // Before any status warning below can print into a live Root row.
     if (root_lp_done_hook_) {
       root_lp_done_hook_();
@@ -2341,7 +2377,7 @@ HighsStatus HighsLpRelaxation::runRootRace(double this_time_limit) {
       },
       nullptr);
   lpsolver.startCallback(kCallbackSimplexInterrupt);
-  HighsStatus callstatus = lpsolver.optimizeLp();
+  HighsStatus callstatus = optimizeCapturedLp(false);
   const double dual_wall = mipsolver.timer_.read() - race_t0;
   const HighsModelStatus dual_status = lpsolver.getModelStatus();
   const HighsInt dual_iters = lpsolver.getInfo().simplex_iteration_count;
@@ -2428,7 +2464,7 @@ HighsStatus HighsLpRelaxation::runRootRace(double this_time_limit) {
                    std::max(HighsInt{0}, lane.crossover_iters));
     lpsolver.setBasis(lane.highs->getBasis(),
                       "HighsLpRelaxation::runRootRace");
-    callstatus = lpsolver.optimizeLp();
+    callstatus = optimizeCapturedLp(false);
     if (rootRaceLog())
       highsLogUser(mo.log_options, HighsLogType::kInfo,
                    "[root-race] winner %s installed: warm re-solve %s, %d "
