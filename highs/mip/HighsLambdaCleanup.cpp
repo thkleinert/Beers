@@ -15,6 +15,7 @@
 #include <iostream>
 
 #include "Highs.h"
+#include "bilevel/data/env_flag.hpp"
 #include "mip/HighsAuxiliarySolve.h"
 #include "mip/HighsDomain.h"
 #include "mip/HighsMipSolver.h"
@@ -37,6 +38,19 @@ bool lambdaCleanupEnabled() {
   return on;
 }
 
+bool lambdaCleanupFastLane() {
+  static const bool on = highs::bilevel::util::hbs_env_on(
+      "HBS_LAMBDA_CLEANUP_FASTLANE", true);
+  return on;
+}
+
+// Preserve signed zeros too: sparse updates must not silently retain a
+// different zero representation than the full-vector update would install.
+// NaNs compare unequal and are sent through the normal API validation.
+static bool sameCleanupValue(const double a, const double b) {
+  return a == b && (a != 0.0 || std::signbit(a) == std::signbit(b));
+}
+
 // DEFAULT ON.  HBS_USERSOL_DUAL_REPAIR=0 restores the plain discard of a
 // user solution whose duals do not certify (see the header).
 bool userSolutionDualRepairEnabled() {
@@ -54,6 +68,8 @@ struct HighsLambdaCleanupWorker::Scratch {
   std::vector<HighsMipSolverData::ComplementarityPairValue> pv;
   std::vector<double> lb, ub;
   std::vector<double> zeros, w, vals;
+  std::vector<HighsInt> idx;
+  std::vector<double> v1, v2;
 };
 
 HighsLambdaCleanupWorker::HighsLambdaCleanupWorker() : scratch(new Scratch()) {}
@@ -283,6 +299,11 @@ static void buildWorkerLp(const HighsLambdaCleanup& lc,
   worker.cost_cols.clear();
   worker.elastic_lo.clear();
   worker.elastic_hi.clear();
+  worker.applied_lb.clear();
+  worker.applied_ub.clear();
+  worker.applied_cost.clear();
+  worker.applied_rl.clear();
+  worker.applied_ru.clear();
   Highs& lp = *worker.lp;
   // Fresh Highs instances need the profiling pointer re-attached (solveLp
   // dereferences it unconditionally; see complementarityProbeSeedLp).
@@ -295,8 +316,13 @@ static void buildWorkerLp(const HighsLambdaCleanup& lc,
   // than re-learning them from zero on each call (see HEkk::initialiseControl).
   lp.setOptionValue("simplex_carry_densities", true);
   lp.setOptionValue("simplex_carry_dse_weights", true);
-  // No `threads` here: every run goes through runAuxiliary(), which sets
-  // it to fit the calling thread (mip/HighsAuxiliarySolve.h).
+  // The sparse route keeps these serial options on this private instance;
+  // run() rechecks threads in case the worker moved to another scheduler.
+  // The full-update control uses runAuxiliary() as before.
+  if (!elastic && lambdaCleanupFastLane()) {
+    lp.setOptionValue("parallel", kHighsOffString);
+    lp.setOptionValue("threads", auxiliarySolveThreads());
+  }
   lp.setOptionValue("simplex_iteration_limit", (HighsInt)10000);
 
   const HighsLp& full = *mipdata.mipsolver.model_;
@@ -369,6 +395,13 @@ static void buildWorkerLp(const HighsLambdaCleanup& lc,
     model.col_lower_[c] = full.col_lower_[lc.float_cols[c]];
     model.col_upper_[c] = full.col_upper_[lc.float_cols[c]];
   }
+  if (!elastic) {
+    worker.applied_lb = model.col_lower_;
+    worker.applied_ub = model.col_upper_;
+    worker.applied_cost = model.col_cost_;
+    worker.applied_rl = model.row_lower_;
+    worker.applied_ru = model.row_upper_;
+  }
   lp.passModel(std::move(model));
 }
 
@@ -401,6 +434,28 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   if (!worker.lp || worker.generation != generation || worker.elastic)
     buildWorkerLp(*this, mipdata, worker, /*elastic=*/false);
   Highs& lp = *worker.lp;
+  const bool fast = lambdaCleanupFastLane();
+  static const bool profile = std::getenv("HBS_LAMBDA_CLEANUP_STATS") != nullptr;
+  HighsLambdaCleanupWorker::Scratch& sc = *worker.scratch;
+  if (profile && fast) ++sparse_calls_;
+  // Keep the final unscaled feasibility/KKT checks and status reconciliation
+  // in Highs::run.  Only the repeated option-name lookups are avoided here.
+  auto solve = [&]() -> HighsStatus {
+    const double start = profile ? mipdata.mipsolver.timer_.read() : 0.0;
+    if (profile) ++solve_calls_;
+    HighsStatus status;
+    if (fast) {
+      const HighsInt threads = auxiliarySolveThreads();
+      if (lp.getOptions().threads != threads)
+        lp.setOptionValue("threads", threads);
+      status = lp.run();
+    } else {
+      status = runAuxiliary(lp);
+    }
+    if (profile) solve_time_ += mipdata.mipsolver.timer_.read() - start;
+    return status;
+  };
+  const double t_update = profile ? mipdata.mipsolver.timer_.read() : 0.0;
   // Bound every cleanup solve by the remaining wall time.  worker.lp is a
   // separate persistent Highs with no deadline of its own; a node whose
   // branch() runs after -t would otherwise grind a full (often large) LP --
@@ -415,7 +470,11 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     const double outer_tl = mipdata.mipsolver.options_mip_->time_limit;
     if (outer_tl < kHighsInf) {
       const double remaining = outer_tl - mipdata.mipsolver.timer_.read();
-      lp.setOptionValue("time_limit", lp.getRunTime() + std::max(0.0, remaining));
+      const double time_limit = lp.getRunTime() + std::max(0.0, remaining);
+      if (fast)
+        lp.setTimeLimitFast(time_limit);
+      else
+        lp.setOptionValue("time_limit", time_limit);
     }
   }
   const HighsInt n = (HighsInt)float_cols.size();
@@ -435,8 +494,32 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
       lb[c] = localdom.col_lower_[float_cols[c]];
       ub[c] = localdom.col_upper_[float_cols[c]];
     }
-    lp_desc_ok &=
-        lp.changeColsBounds(0, n - 1, lb.data(), ub.data()) != HighsStatus::kError;
+    if (fast) {
+      sc.idx.clear();
+      sc.v1.clear();
+      sc.v2.clear();
+      for (HighsInt c = 0; c < n; ++c) {
+        if (sameCleanupValue(lb[c], worker.applied_lb[c]) &&
+            sameCleanupValue(ub[c], worker.applied_ub[c]))
+          continue;
+        sc.idx.push_back(c);
+        sc.v1.push_back(lb[c]);
+        sc.v2.push_back(ub[c]);
+        worker.applied_lb[c] = lb[c];
+        worker.applied_ub[c] = ub[c];
+      }
+      if (profile) {
+        bounds_changed_ += (int64_t)sc.idx.size();
+        bounds_skipped_ += n - (int64_t)sc.idx.size();
+      }
+      if (!sc.idx.empty())
+        lp_desc_ok &= lp.changeColsBounds((HighsInt)sc.idx.size(), sc.idx.data(),
+                                         sc.v1.data(), sc.v2.data()) !=
+                      HighsStatus::kError;
+    } else {
+      lp_desc_ok &= lp.changeColsBounds(0, n - 1, lb.data(), ub.data()) !=
+                    HighsStatus::kError;
+    }
   }
 
   // Sparse objective swap: zero last call's support, then install this node's
@@ -448,11 +531,12 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   // violated pair's dual can be driven to zero -- the property the incumbent
   // overlay and the load-bearing test actually use, so the contract survives.
   // (why uniform measures better: docs/lambda_cleanup.md)
-  if (!worker.cost_cols.empty()) {
+  if (!fast && !worker.cost_cols.empty()) {
     std::vector<double>& zeros = worker.scratch->zeros;
     zeros.assign(worker.cost_cols.size(), 0.0);
-    lp.changeColsCost((HighsInt)worker.cost_cols.size(),
-                      worker.cost_cols.data(), zeros.data());
+    lp_desc_ok &= lp.changeColsCost((HighsInt)worker.cost_cols.size(),
+                                   worker.cost_cols.data(), zeros.data()) !=
+                  HighsStatus::kError;
     worker.cost_cols.clear();
   }
   static const bool uniform_w = [] {
@@ -470,16 +554,35 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
       if (s <= feastol) continue;
       w[pair_dual_col[i]] += uniform_w ? 1.0 : s;
     }
-    std::vector<double>& vals = worker.scratch->vals;
-    vals.clear();
-    for (HighsInt c = 0; c < n; ++c) {
-      if (w[c] == 0.0) continue;
-      worker.cost_cols.push_back(c);
-      vals.push_back(w[c]);
+    if (fast) {
+      sc.idx.clear();
+      sc.v1.clear();
+      for (HighsInt c = 0; c < n; ++c) {
+        if (sameCleanupValue(w[c], worker.applied_cost[c])) continue;
+        sc.idx.push_back(c);
+        sc.v1.push_back(w[c]);
+        worker.applied_cost[c] = w[c];
+      }
+      if (profile) {
+        costs_changed_ += (int64_t)sc.idx.size();
+        costs_skipped_ += n - (int64_t)sc.idx.size();
+      }
+      if (!sc.idx.empty())
+        lp_desc_ok &= lp.changeColsCost((HighsInt)sc.idx.size(), sc.idx.data(),
+                                       sc.v1.data()) != HighsStatus::kError;
+    } else {
+      std::vector<double>& vals = worker.scratch->vals;
+      vals.clear();
+      for (HighsInt c = 0; c < n; ++c) {
+        if (w[c] == 0.0) continue;
+        worker.cost_cols.push_back(c);
+        vals.push_back(w[c]);
+      }
+      if (!worker.cost_cols.empty())
+        lp_desc_ok &= lp.changeColsCost((HighsInt)worker.cost_cols.size(),
+                                       worker.cost_cols.data(), vals.data()) !=
+                      HighsStatus::kError;
     }
-    if (!worker.cost_cols.empty())
-      lp.changeColsCost((HighsInt)worker.cost_cols.size(),
-                        worker.cost_cols.data(), vals.data());
   }
 
   // Rows with fixed support get the node solution folded into the RHS; rows
@@ -491,9 +594,16 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   // rows manufactures infeasible-by-epsilon systems.  Relax shifted rows by
   // feastol -- the raw dual vertex also satisfies stationarity only to
   // tolerance, so a feastol-relaxed cleaned point is no worse a witness.
+  if (fast) {
+    sc.idx.clear();
+    sc.v1.clear();
+    sc.v2.clear();
+  }
+  int64_t mutable_rows = 0;
   for (size_t r = 0; r < rows.size(); ++r) {
     const Row& row = rows[r];
     if (!row.is_row_pair && row.fixed_entries.empty()) continue;
+    ++mutable_rows;
     double shift = 0.0;
     // Guarded for the same reason complementarityPairValue guards: the
     // codebase treats a short node solution as reachable, and this indexes it
@@ -506,9 +616,30 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     double ru = row.is_row_pair ? localdom.row_upper_[row.model_row] : row.upper;
     if (rl != -kHighsInf) rl -= shift + feastol;
     if (ru != kHighsInf) ru -= shift - feastol;
-    lp_desc_ok &=
-        lp.changeRowBounds((HighsInt)r, rl, ru) != HighsStatus::kError;
+    if (fast) {
+      if (sameCleanupValue(rl, worker.applied_rl[r]) &&
+          sameCleanupValue(ru, worker.applied_ru[r]))
+        continue;
+      sc.idx.push_back((HighsInt)r);
+      sc.v1.push_back(rl);
+      sc.v2.push_back(ru);
+      worker.applied_rl[r] = rl;
+      worker.applied_ru[r] = ru;
+    } else {
+      lp_desc_ok &= lp.changeRowBounds((HighsInt)r, rl, ru) != HighsStatus::kError;
+    }
   }
+  if (fast) {
+    if (profile) {
+      rows_changed_ += (int64_t)sc.idx.size();
+      rows_skipped_ += mutable_rows - (int64_t)sc.idx.size();
+    }
+    if (!sc.idx.empty())
+      lp_desc_ok &= lp.changeRowsBounds((HighsInt)sc.idx.size(), sc.idx.data(),
+                                       sc.v1.data(), sc.v2.data()) !=
+                    HighsStatus::kError;
+  }
+  if (profile) update_time_ += mipdata.mipsolver.timer_.read() - t_update;
   if (!lp_desc_ok) {
     // The LP no longer matches the node; rebuild next call and fall back.
     worker.generation = -1;
@@ -519,17 +650,17 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
 
   // Warm start from the retained basis is automatic (persistent instance,
   // presolve off, only costs and bounds changed).
-  runAuxiliary(lp);
+  HighsStatus run_status = solve();
   lp_iters_ += lastRunIters(lp);
-  HighsStatus run_status = HighsStatus::kOk;
-  if (lp.getModelStatus() != HighsModelStatus::kOptimal) {
+  if (run_status == HighsStatus::kError ||
+      lp.getModelStatus() != HighsModelStatus::kOptimal) {
     // The persistent warm basis degrades under the stream of exact ub=0
     // fixings (observed as kUnknown verdicts on a 106-column LP that is
     // plainly feasible).  These LPs are tiny; a cold re-solve costs
     // microseconds and converts nearly all of them.
     ++retries_cold_;
     lp.clearSolver();
-    run_status = runAuxiliary(lp);
+    run_status = solve();
     lp_iters_ += lastRunIters(lp);
   }
   // A kError run must not feed the prune below: its model status is not a
@@ -573,17 +704,29 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
       // mixed rows and re-solving cold; the freed bounds are rewritten by
       // the per-call update on the next call, so nothing needs restoring.
       bool has_pure_dual_row = false;
+      bool probe_desc_ok = true;
+      const double t_probe_update = profile ? mipdata.mipsolver.timer_.read() : 0.0;
       for (size_t r = 0; r < rows.size(); ++r) {
         const Row& row = rows[r];
         if (row.is_row_pair || !row.fixed_entries.empty()) {
-          lp.changeRowBounds((HighsInt)r, -kHighsInf, kHighsInf);
+          probe_desc_ok &=
+              lp.changeRowBounds((HighsInt)r, -kHighsInf, kHighsInf) !=
+              HighsStatus::kError;
+          // Force the next sparse call to restore every row freed here.
+          worker.applied_rl[r] = -kHighsInf;
+          worker.applied_ru[r] = kHighsInf;
         } else {
           has_pure_dual_row = true;
         }
       }
-      if (has_pure_dual_row) {
+      if (profile)
+        update_time_ += mipdata.mipsolver.timer_.read() - t_probe_update;
+      if (!probe_desc_ok) {
+        worker.generation = -1;
+        probe_errored = true;
+      } else if (has_pure_dual_row) {
         lp.clearSolver();
-        const HighsStatus probe_status = runAuxiliary(lp);
+        const HighsStatus probe_status = solve();
         probe_errored = probe_status == HighsStatus::kError;
         lp_iters_ += lastRunIters(lp);
         if (probe_status != HighsStatus::kError &&
