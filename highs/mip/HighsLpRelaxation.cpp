@@ -35,6 +35,12 @@
 #include "util/HighsCDouble.h"
 #include "util/HighsHash.h"
 
+bool HighsLpRelaxation::freezeGuardTreeOnly() {
+  static const bool enabled =
+      ::highs::bilevel::util::hbs_env_on("HBS_FREEZE_GUARD_TREE", false);
+  return enabled;
+}
+
 void HighsLpRelaxation::setProfiling(HighsProfiling* profiling) {
   assert(profiling);
   lpsolver.setProfiling(profiling);
@@ -1364,6 +1370,7 @@ bool HighsLpRelaxation::computeDualInfProof(const HighsDomain& globaldomain,
 }
 
 void HighsLpRelaxation::recoverBasis() {
+  basis_recovered_since_run_ = true;
   if (basischeckpoint) {
     lpsolver.setBasis(*basischeckpoint, "HighsLpRelaxation::recoverBasis");
     currentbasisstored = true;
@@ -1789,7 +1796,15 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
     // when freezing is already off on this solver -- those samples measure
     // regenerated, not frozen, vectors.
     // (rationale + knobs: docs/node_lp_fast_lanes.md)
-    if (node_resolve_active_ && !freeze_guard_latched_ &&
+    // Under HBS_FREEZE_GUARD_TREE only warm tree re-solves are sampled: a
+    // solve from a reinstalled stored basis (backtracking) legitimately takes
+    // tens of iterations whatever the random vectors are.
+    const bool freeze_guard_sample =
+        freezeGuardTreeOnly()
+            ? tree_lp_trace_context_ && !basis_recovered_since_run_
+            : node_resolve_active_;
+    basis_recovered_since_run_ = false;
+    if (freeze_guard_sample && !freeze_guard_latched_ &&
         !lpsolver.frozenRandvecLatchedOff()) {
       freeze_guard_sum_ -= freeze_guard_iters_[freeze_guard_pos_];
       freeze_guard_iters_[freeze_guard_pos_] = itercount;

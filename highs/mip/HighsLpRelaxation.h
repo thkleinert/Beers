@@ -130,6 +130,9 @@ class HighsLpRelaxation {
   std::unique_ptr<HighsNodeLpTrace> node_lp_trace_;
   bool node_lp_trace_attempted_ = false;
   bool tree_lp_trace_context_ = false;
+  // HBS_FREEZE_GUARD_TREE: a stored basis was reinstalled since the last
+  // solve, so the next one is a restore, not a warm re-solve.
+  bool basis_recovered_since_run_ = false;
   HighsStatus optimizeCapturedLp(bool fast);
 
   bool node_resolve_active_ = false;  // true only inside resolveLp's run() call
@@ -514,6 +517,11 @@ class HighsLpRelaxation {
   }
 
   Highs& getLpSolver() { return lpsolver; }
+  // HBS_FREEZE_GUARD_TREE (default off): the frozen random-vector guard of
+  // the resident relaxation samples tree node solves only, and that
+  // solver's HEkk backstop guard (which would otherwise latch freezing off
+  // on the iteration-heavy root re-solves) is switched off for it.
+  static bool freezeGuardTreeOnly();
   const Highs& getLpSolver() const { return lpsolver; }
 
   const std::vector<std::pair<HighsInt, double>>& getFractionalIntegers()
