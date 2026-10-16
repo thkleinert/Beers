@@ -35,6 +35,30 @@
 #include "util/HighsCDouble.h"
 #include "util/HighsHash.h"
 
+bool HighsLpRelaxation::freezeGuardStatsEnabled() {
+  static const bool on = std::getenv("HBS_FREEZE_GUARD_STATS") != nullptr;
+  return on;
+}
+
+void HighsLpRelaxation::reportFreezeGuardStats() const {
+  const FreezeGuardDiag& d = freeze_diag_;
+  static const char* kind[3] = {"tree-warm", "tree-restore", "other"};
+  std::printf("[freeze-guard] tree-only=%d calls=%lld samples=%lld latch=%s",
+              int(freezeGuardTreeOnly()), (long long)d.calls,
+              (long long)d.samples,
+              d.latch_by == 1 ? "guard" : d.latch_by == 2 ? "backstop" : "none");
+  if (d.latch_by)
+    std::printf(" latch-call=%lld latch-tree-solves=%lld latch-window-sum=%lld",
+                (long long)d.latch_call, (long long)d.latch_tree_solves,
+                (long long)d.latch_window_sum);
+  for (int k = 0; k < 3; ++k)
+    for (int f = 1; f >= 0; --f)
+      std::printf(" %s-%s=%lld/%lld/%.3fs", kind[k], f ? "frozen" : "regen",
+                  (long long)d.solves[k][f], (long long)d.iters[k][f],
+                  d.time[k][f]);
+  std::printf("\n");
+}
+
 bool HighsLpRelaxation::freezeGuardTreeOnly() {
   static const bool enabled =
       ::highs::bilevel::util::hbs_env_on("HBS_FREEZE_GUARD_TREE", false);
@@ -1596,6 +1620,9 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
   // option-name scan per call, pure overhead on tiny warm re-solves.
   lpsolver.setTimeLimitFast(this_time_limit);
   // lpsolver.setOptionValue("output_flag", true);
+  const bool diag_frozen_at_entry = !lpsolver.frozenRandvecLatchedOff();
+  const double diag_t0 =
+      freezeGuardStatsEnabled() ? mipsolver.timer_.read() : 0.0;
   const bool valid_basis = lpsolver.getBasis().valid;
 
   if (mipsolver.profiling_->mip_ && !mipsolver.submip &&
@@ -1803,6 +1830,27 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
         freezeGuardTreeOnly()
             ? tree_lp_trace_context_ && !basis_recovered_since_run_
             : node_resolve_active_;
+    if (freezeGuardStatsEnabled()) {
+      FreezeGuardDiag& d = freeze_diag_;
+      const int k = tree_lp_trace_context_
+                        ? (basis_recovered_since_run_ ? 1 : 0)
+                        : 2;
+      const int f = diag_frozen_at_entry ? 1 : 0;
+      ++d.calls;
+      ++d.solves[k][f];
+      d.iters[k][f] += itercount;
+      d.time[k][f] += mipsolver.timer_.read() - diag_t0;
+      if (freeze_guard_sample && !freeze_guard_latched_ &&
+          !lpsolver.frozenRandvecLatchedOff())
+        ++d.samples;
+      if (!d.latch_by && diag_frozen_at_entry &&
+          lpsolver.frozenRandvecLatchedOff()) {
+        // The HEkk backstop latched inside this solve.
+        d.latch_by = 2;
+        d.latch_call = d.calls;
+        d.latch_tree_solves = d.solves[0][1] + d.solves[1][1];
+      }
+    }
     basis_recovered_since_run_ = false;
     if (freeze_guard_sample && !freeze_guard_latched_ &&
         !lpsolver.frozenRandvecLatchedOff()) {
@@ -1816,6 +1864,13 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
               static_cast<int64_t>(kFreezeGuardIterMean) * freeze_guard_count_) {
         freeze_guard_latched_ = true;
         lpsolver.disableFrozenRandvec();
+        if (freezeGuardStatsEnabled() && !freeze_diag_.latch_by) {
+          freeze_diag_.latch_by = 1;
+          freeze_diag_.latch_call = freeze_diag_.calls;
+          freeze_diag_.latch_tree_solves =
+              freeze_diag_.solves[0][1] + freeze_diag_.solves[1][1];
+          freeze_diag_.latch_window_sum = freeze_guard_sum_;
+        }
       }
     }
   }

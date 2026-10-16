@@ -151,6 +151,25 @@ class HighsLpRelaxation {
   static constexpr HighsInt kFreezeGuardMinSamples = 16;
   static constexpr HighsInt kFreezeGuardIterMean = 24;
   bool freeze_guard_latched_ = false;
+  // HBS_FREEZE_GUARD_STATS (diagnostic): simplex solves of this relaxation
+  // by kind (0 warm tree, 1 tree from a reinstalled basis, 2 other: root,
+  // separation, probing, heuristics) and by whether the random vectors were
+  // still frozen at entry; solve wall time is reported, never used.
+  struct FreezeGuardDiag {
+    int64_t solves[3][2] = {{0, 0}, {0, 0}, {0, 0}};
+    int64_t iters[3][2] = {{0, 0}, {0, 0}, {0, 0}};
+    double time[3][2] = {{0, 0}, {0, 0}, {0, 0}};
+    int64_t calls = 0;
+    int64_t samples = 0;
+    int64_t latch_call = -1;     // simplex solve index at which freezing ended
+    int64_t latch_tree_solves = -1;  // tree solves before it
+    int64_t latch_window_sum = 0;
+    int latch_by = 0;            // 1 tree/relaxation guard, 2 HEkk backstop
+  } freeze_diag_;
+ public:
+  static bool freezeGuardStatsEnabled();
+  void reportFreezeGuardStats() const;
+ private:
   HighsInt freeze_guard_iters_[kFreezeGuardWindow] = {0};
   HighsInt freeze_guard_pos_ = 0;
   HighsInt freeze_guard_count_ = 0;
