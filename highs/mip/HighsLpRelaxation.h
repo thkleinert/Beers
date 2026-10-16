@@ -150,6 +150,8 @@ class HighsLpRelaxation {
   static constexpr HighsInt kFreezeGuardWindow = 32;
   static constexpr HighsInt kFreezeGuardMinSamples = 16;
   static constexpr HighsInt kFreezeGuardIterMean = 24;
+  static_assert(kFreezeGuardWindow >= kFreezeGuardMinSamples,
+                "the early-decided trip needs every sample up to the minimum");
   bool freeze_guard_latched_ = false;
   // HBS_FREEZE_GUARD_STATS (diagnostic): simplex solves of this relaxation
   // by kind (0 warm tree, 1 tree from a reinstalled basis, 2 other: root,

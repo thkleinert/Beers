@@ -1859,9 +1859,23 @@ HighsLpRelaxation::Status HighsLpRelaxation::run(bool resolve_on_error) {
       freeze_guard_sum_ += itercount;
       freeze_guard_pos_ = (freeze_guard_pos_ + 1) % kFreezeGuardWindow;
       if (freeze_guard_count_ < kFreezeGuardWindow) ++freeze_guard_count_;
-      if (freeze_guard_count_ >= kFreezeGuardMinSamples &&
-          freeze_guard_sum_ >
-              static_cast<int64_t>(kFreezeGuardIterMean) * freeze_guard_count_) {
+      // Under HBS_FREEZE_GUARD_TREE, trip as soon as the decision at the
+      // minimum sample count is certain: iteration counts are >= 0 and the
+      // window (32) holds every sample up to that count (16), so once the
+      // sum exceeds mean * 16 the guard WILL latch at the 16th sample.
+      // Waiting for it only runs more frozen solves on an instance whose
+      // warm solves are already known to average above the threshold (the
+      // tree-only guard samples fewer solves, so it otherwise latches later
+      // than the default guard, which also counts root re-solves).
+      const bool decided_early =
+          freezeGuardTreeOnly() &&
+          freeze_guard_count_ < kFreezeGuardMinSamples &&
+          freeze_guard_sum_ > static_cast<int64_t>(kFreezeGuardIterMean) *
+                                  kFreezeGuardMinSamples;
+      if (decided_early ||
+          (freeze_guard_count_ >= kFreezeGuardMinSamples &&
+           freeze_guard_sum_ >
+               static_cast<int64_t>(kFreezeGuardIterMean) * freeze_guard_count_)) {
         freeze_guard_latched_ = true;
         lpsolver.disableFrozenRandvec();
         if (freezeGuardStatsEnabled() && !freeze_diag_.latch_by) {
