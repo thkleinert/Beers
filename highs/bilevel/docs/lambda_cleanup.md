@@ -385,3 +385,45 @@ flags, 2026-10-18.
   T1-6-2 `mip-lp`): explicit `=0` equals the default bit for bit, each lever
   keeps the optimum and fires (primal picks 462 / 413 / 210, installs
   196 / 184 / 202).
+
+### Seed-paired evaluation (2026-10-16, motherbase, unfinalized)
+
+Measured on the pre-interface port (f3fbee463d, HiGHS's own
+`simplex_strategy` = choose); the interface re-port is not re-measured here.
+
+set50 (the 50-instance stratified espresso subset of `stack-eval-20261016`),
+120 s, `-j 1`, jobs 3, seeds 1-3, GCC pin of f3fbee463d. Each arm is compared
+with a control run of the same binary and the same seed; all arms have
+`HBS_LAMBDA_CLEANUP_STATS=1`. Ratios below 1 mean the arm is faster. The node
+rate is nodes per branch-and-bound second on instances that hit the time
+limit in both runs (ratios above 1 are better).
+
+| arm | solved time geo(t+1), pooled (per seed) | TL node rate pooled (per seed) | ms/call | it/call | solved / flags |
+|---|---|---|---:|---:|---|
+| `CHOOSE_SIMPLEX=1` | 0.999 (1.006 / 0.972 / 1.018) | 1.24 (1.29 / 1.17 / 1.25) | 0.871 | 0.827 | 40 = 40 every seed, 0 |
+| `PATH_BASIS=1` | 0.988 (0.993 / 0.956 / 1.008) | 1.04 (1.04 / 1.01 / 1.06) | 0.926 | 0.889 | 40 = 40, 0 |
+| both | 0.985 (0.986 / 0.970 / 0.986) | 1.22 (1.26 / 1.14 / 1.26) | 0.818 | 0.749 | 40 = 40, 0 |
+
+ms/call and it/call are geometric means over (instance, seed) of the
+per-call ratio against the same-seed control. The control's pooled cost was
+0.672 ms and 21.4 iterations per call. On the time-limit instances with both
+levers, final gaps were better in 13 cases and worse in 7. The node rate gains
+are consistent across seeds: opm2-z10-s4 2.6x, l152lav-0.5 1.41x, nw04-0.1
+1.23x, OR30x250 1.18x, drayage 1.13x (path basis only; the guard keeps it on
+dual). nexp-150 lost 2%. The guard kept dual on drayage, neos-686190,
+neos-950242 and nexp-150. The path-basis store reached the 16 MiB budget (peak
+16.8 MB per worker, on drayage), with 30k evictions and no refusals. The
+per-call losers were the small interKP LPs under the path basis (1.05-1.07).
+
+curated-espresso at 300 s, seed 0, both levers against a same-binary control:
+138 = 138 solved, 0 disagreements, 0 primal-beats-dual. sgeo(1) 1.003 and
+sgeo(10) 1.011, 7 faster and 5 slower. The node rate on the 14 instances that
+timed out in both runs was 1.07. Large single-seed trajectory movers:
+air04-0.1 10.6 -> 20.3 s (261 -> 794 nodes) and ic97_potential 84 -> 108 s,
+against faster inter-assig (sgeo 0.954).
+
+Verdict: kept off. Both levers together are a promote candidate: time-limit
+throughput is up in every seed, and solved-instance time is slightly lower
+(0.985, all seeds below 1). The single-seed espresso run is neutral.
+Promotion needs a seeded 434 certification. `CHOOSE_SIMPLEX` carries the
+throughput, and `PATH_BASIS` most of the solved-time gain.
