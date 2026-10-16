@@ -217,3 +217,59 @@ time-limit-heavy throughput check.
 - The freeze guard's threshold (a windowed mean of 24 iterations) still
   latches on instances whose warm solves take many iterations whatever the
   vectors are (mitre-0.1).
+
+## `HBS_FREEZE_GUARD_TREE` follow-up (2026-10-16, motherbase, unfinalized)
+
+**Mechanism (from `HBS_FREEZE_GUARD_STATS`).** Without the knob, the
+relaxation guard also samples root re-solves. On most instances it therefore
+latches at about the 16th resident solve, after only about 6-10 tree solves,
+and the whole tree regenerates the random vectors. With the knob, the guard
+samples only warm tree solves, with two outcomes:
+
+- *Instances whose warm solves stay cheap* never latch, or latch late, and
+  keep frozen vectors for most of the tree. In a 60 s census these were
+  enigma-0.9, exp-1-500-5-5, p0201-0.5, neos-957323, neos-1445765 and nexp-150
+  (never), and ic97, cap6000-0.9, OR30x250 and nidda (after thousands of
+  samples). ic97 is the clearest case: restore solves take 7.8 iterations
+  frozen against 17.7 regenerated. This is where the knob gains throughput.
+- *Instances whose warm solves are always expensive* latch anyway, but only
+  at the 16th tree sample. That is later than the default guard, so they
+  freeze more early tree solves.
+
+**neos-950242** (about 100-150 iterations per warm solve) is in the second
+class: the default latches after 10 tree solves, the knob after 16. After the
+latch both arms regenerate, yet the knob's tree takes more LP iterations
+(the same 47 nodes on most seeds). Branch-and-bound time over seeds 1-6 was
++5.5%, +14%, +21%, +20%, +14% and -13%; seeds 1-3 reproduce the
+stack-eval-20261016 numbers exactly. These are trajectory effects of the
+later latch, not slower frozen solves.
+
+**Fix (same knob).** Trip as soon as the 16-sample decision is certain. The
+window sum exceeding `24 * 16` before the 16th sample guarantees the latch.
+This changes when the guard latches, never whether. neos-950242 now latches
+after 4-8 tree solves. Its B&B time against the default is 0.91, 0.93, 1.00,
+1.03, 0.92 and 0.86 (geo 0.94), against 1.10 for the unfixed knob.
+
+**Time-limit throughput.** The set is 43 instances: 40 drawn from the 60
+TL-with-tree instances of `fbbt-dualfix2-300`, stratified by family, plus the
+3 set50 TL instances not already among them. Runs used 120 s, `-j 1`, seeds
+1-3, against same-binary controls. Every run hit the time limit, with 0
+correctness flags.
+
+| arm | TL node rate pooled (per seed) | gap better / worse | dual better / worse |
+|---|---|---|---|
+| `HBS_FREEZE_GUARD_TREE=1` | 1.019 (1.075 / 0.994 / 0.990) | 36 / 27 | 33 / 20 |
+| + fix (seeds 1-2) | 1.003 (1.030 / 0.977) | 26 / 16 | 22 / 14 |
+| unfixed, seeds 1-2 only | 1.034 (1.075 / 0.994) | 26 / 17 | 24 / 13 |
+
+The instances that gained on every seed are the persistent-freeze class:
+ic97 1.18, cap6000-0.9 1.10, neos-957323 1.06, enigma-0.9 1.05, drayage 1.06.
+The others scatter around 1 with trajectory noise (irp 2.50 / 0.96 / 0.98,
+neos-934278 3.29 / 0.78 / 1.46). Fixed against unfixed is 0.970 on two seeds:
+the early trip leaves the persistent class unchanged (ic97 0.998, cap6000
+0.997) and moves only noisy instances.
+
+**Verdict.** Keep both off. The set-level gain (+1.9%) is inside the
+time-limit seed noise (about 1.5-5%). The real gain is confined to instances
+where the tree stays frozen. The early trip removes the neos-950242 slowdown,
+but shows no set-level benefit.
