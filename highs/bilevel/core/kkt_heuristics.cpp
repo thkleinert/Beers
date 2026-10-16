@@ -2085,10 +2085,11 @@ namespace highs::bilevel
             const auto t0 = std::chrono::steady_clock::now();
             // fresh thread: aux solves must not run on the engine thread
             // (thread-local scheduler mismatch; see polish_candidate)
+            const Real wall_cap = std::max(Real(0), r_.heur_.wall_left(data_out));
             auto fut = std::async(std::launch::async,
-              [this, data_out, cap]
+              [this, data_out, cap, wall_cap]
               { return r_.heur_.rounding_->run(data_out->mip_solution, cap,
-                                      /*kkt_consistent=*/true); });
+                                      /*kkt_consistent=*/true, wall_cap); });
             bool found = false;
             try { found = fut.get(); }
             catch (const std::exception&) {}
@@ -2315,9 +2316,10 @@ namespace highs::bilevel
             // ("global scheduler has already been initialized").  A fresh
             // thread gets its own thread-local executor (this is also why
             // the greedy/rounding async lanes are safe).
+            const Real wall_cap = std::max(Real(0), r_.heur_.wall_left(data_out));
             auto fut = std::async(std::launch::async,
               [&] { return r_.heur_.rounding_->run(vec, cap,
-                                          /*kkt_consistent=*/true); });
+                                          /*kkt_consistent=*/true, wall_cap); });
             bool ok = false;
             try { ok = fut.get(); }
             catch (const std::exception&) {}

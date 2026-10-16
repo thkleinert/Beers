@@ -16,11 +16,35 @@ namespace highs::bilevel
   {
     namespace rounding
     {
+namespace
+{
+// The polish solver is private to this heuristic. Never leave a callback (or
+// its captured solver pointer) installed across a solve, including exceptions.
+struct PolishCallbackReset
+{
+  Highs& solver;
+  bool active = false;
+  ~PolishCallbackReset()
+  {
+    if (!active) return;
+    solver.stopCallback(kCallbackSimplexInterrupt);
+    solver.setCallback(HighsCallbackFunctionType(nullptr), nullptr);
+  }
+};
+}
+
 bool
 BilevelRounding::run(const std::vector<Real>& point, Real time_cap,
-            bool kkt_consistent)
+            bool kkt_consistent, Real wall_cap)
         {
           const auto t0 = std::chrono::steady_clock::now();
+          if (!(time_cap > 0) || !std::isfinite(time_cap) ||
+              !(wall_cap > 0) || std::isnan(wall_cap))
+            return false;
+          if (det_effort() &&
+              (!(det_ticks_per_sec() > 0) ||
+               !std::isfinite(det_ticks_per_sec())))
+            return false;
           // Baseline for this run's deterministic budget.  polish_ may not
           // exist yet (build_polish() is lazy); 0.0 is still the right
           // baseline in that case, because a freshly constructed Highs starts
@@ -37,6 +61,9 @@ BilevelRounding::run(const std::vector<Real>& point, Real time_cap,
               polish_stale_ = false;
             }
           polish_ticks0_ = polish_ ? polish_->cumulativeSyntheticTick() : 0.0;
+          polish_stop_tick_ = polish_ticks0_ + time_cap * det_ticks_per_sec();
+          if (det_effort() && !std::isfinite(polish_stop_tick_))
+            return false;
           if (!polish_)
             build_polish();
           if (Index(point.size()) != num_cols_)
@@ -47,11 +74,18 @@ BilevelRounding::run(const std::vector<Real>& point, Real time_cap,
               return false;
             }
 
+          const auto solve = [&](bool record) {
+            const Real wall_used = std::chrono::duration<Real>(
+                std::chrono::steady_clock::now() - t0).count();
+            return polish_solve(remaining(t0, time_cap),
+                                wall_cap - wall_used, record);
+          };
+
           if (kkt_consistent)
             {
               decode(point, Mode::kArgmin);
               const bool found =
-                polish_solve(remaining(t0, time_cap), /*record=*/true);
+                solve(/*record=*/true);
               restore_bounds();
               return found;
             }
@@ -65,12 +99,12 @@ BilevelRounding::run(const std::vector<Real>& point, Real time_cap,
           // is units-incommensurate (lambda scales are unrelated to slack
           // scales) and over-forces rows active.
           decode(point, Mode::kPrimalTrust);
-          bool found = polish_solve(remaining(t0, time_cap), /*record=*/true);
+          bool found = solve(/*record=*/true);
           // a failed restore invalidates every LATER attempt in this fire:
           // attempt 2/3 would decode on top of attempt 1's leftover fixings
           if (!restore_bounds())
             return found;
-          if (found || tries < 2)
+          if (found || tries < 2 || remaining(t0, time_cap) <= 0)
             return found;
 
           // Attempt 2 (progressive): fix only the clearly decided pairs,
@@ -80,7 +114,7 @@ BilevelRounding::run(const std::vector<Real>& point, Real time_cap,
           // only refines the assignment, so it is never recorded.
           decode(point, Mode::kClearOnly);
           const bool partial =
-            polish_solve(remaining(t0, time_cap), /*record=*/false);
+            solve(/*record=*/false);
           if (!restore_bounds())
             return found;
           if (partial)
@@ -88,16 +122,18 @@ BilevelRounding::run(const std::vector<Real>& point, Real time_cap,
               const std::vector<Real> refined =
                 polish_->getSolution().col_value;
               decode(refined, Mode::kPrimalTrust);
-              found = polish_solve(remaining(t0, time_cap), /*record=*/true);
+              found = solve(/*record=*/true);
               if (!restore_bounds())
                 return found;
-              if (found || tries < 3)
+              if (found || tries < 3 || remaining(t0, time_cap) <= 0)
                 return found;
             }
 
           // Attempt 3 (magnitude argmin): the raw min-side assignment.
+          if (remaining(t0, time_cap) <= 0)
+            return found;
           decode(point, Mode::kArgmin);
-          found = polish_solve(remaining(t0, time_cap), /*record=*/true);
+          found = solve(/*record=*/true);
           restore_bounds();
           return found;
         }
@@ -116,7 +152,7 @@ BilevelRounding::remaining(const std::chrono::steady_clock::time_point& t0,
                   Real cap) const
         {
           const Real used = Real(effort_secs(polish_ticks_used(), t0));
-          return std::max(Real(0.05), cap - used);
+          return std::max(Real(0), cap - used);
         }
 
 double
@@ -371,19 +407,41 @@ BilevelRounding::decode(const std::vector<Real>& point, Mode mode, bool apply)
         }
 
 bool
-BilevelRounding::polish_solve(Real time_cap, bool record)
+BilevelRounding::polish_solve(Real effort_left, Real wall_left, bool record)
         {
-          // a rejected time limit leaves the PREVIOUS one in force, which on a
-          // shared, long-lived polish_ means the LP can run to someone else's
-          // (larger) budget.  remaining() floors at 0.05s so this is not
-          // reachable today; decline to solve rather than overrun if it ever
-          // becomes so.
-          if (polish_->setOptionValue("time_limit", double(time_cap))
+          if (!(effort_left > 0) || !(wall_left > 0))
+            return false;
+          // In deterministic mode only ticks enforce the effort allowance.
+          // The outer wall deadline is an independent safety stop. In wall
+          // mode both allowances are wall seconds.
+          if (!det_effort()) wall_left = std::min(wall_left, effort_left);
+          // Highs' clock persists across run() calls on this same model.
+          const double time_limit = std::min(
+              kHighsInf, polish_->getRunTime() + double(wall_left));
+          if (polish_->setOptionValue("time_limit", time_limit)
                 != HighsStatus::kOk)
             {
-              std::cerr << "[round] polish time limit " << double(time_cap)
+              std::cerr << "[round] polish time limit " << time_limit
                         << " rejected; skipping this polish solve\n";
               return false;
+            }
+          PolishCallbackReset reset{*polish_};
+          if (det_effort())
+            {
+              Highs* model = polish_.get();
+              const double stop_tick = polish_stop_tick_;
+              if (model->setCallback(
+                    [model, stop_tick](int, const std::string&,
+                        const HighsCallbackOutput*, HighsCallbackInput* in,
+                        void*) {
+                      in->user_interrupt =
+                          model->cumulativeSyntheticTick() >= stop_tick;
+                    }, nullptr) != HighsStatus::kOk)
+                return false;
+              reset.active = true;
+              if (model->startCallback(kCallbackSimplexInterrupt) !=
+                  HighsStatus::kOk)
+                return false;
             }
           try
             {

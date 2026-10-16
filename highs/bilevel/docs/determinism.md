@@ -12,6 +12,27 @@ parallel search can alter outcomes. Match jobs, solver threads, limits and
 instance sets; keep the box free of competing work. Use the evaluation
 repository's benchmark skill for repeats and measurement interpretation.
 
+## Rounding polish budgets
+
+`BilevelRounding::run` shares one effort allowance across every sigma attempt.
+Under deterministic effort, a simplex interrupt checks the absolute tick
+deadline inside each polish solve; an exhausted allowance cannot start another
+solve. The callback is removed on every exit, including exceptions. An explicit
+outer wall allowance, supplied by both production callers, remains an independent
+safety stop and includes setup and all attempts. Without deterministic effort,
+the per-run cap is wall time. Each persistent polish LP receives
+`getRunTime() + wall_remaining` as its HiGHS time limit, so prior calls do not
+consume the current call's allowance. No positive floor renews a spent budget.
+Nonpositive/nonfinite effort caps and invalid deterministic tick rates refuse
+the run. Candidate acceptance still requires an optimal polish LP and the
+existing downstream certification.
+
+These repair two pre-existing defects: the old solve only used a wall limit
+despite charging ticks between attempts, and it passed a per-call allowance to
+HiGHS' cumulative clock. Standalone controls reproduced both on the baseline
+and PR23. The fix can change heuristic outcomes and trees; it is separate from
+the arithmetic-preserving node-LP improvements in PR23.
+
 # Staged: determinism / effort accounting (from source comments)
 
 ## Why wall-clock budgets are irreproducible (from det_effort.hpp, file header)

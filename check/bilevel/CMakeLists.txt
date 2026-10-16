@@ -21,6 +21,20 @@ if(BUILD_BILEVEL)
   set(HBS_SCRIPT        "${CMAKE_CURRENT_SOURCE_DIR}/check_kkt_bounds.py")
   set(HBS_INSTANCE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/instances")
 
+  add_executable(hbs-test-rounding-budget TestRoundingBudget.cpp)
+  target_link_libraries(hbs-test-rounding-budget PRIVATE ${PROJECT_NAMESPACE}::highs)
+  target_compile_features(hbs-test-rounding-budget PRIVATE cxx_std_17)
+  set_target_properties(hbs-test-rounding-budget PROPERTIES UNITY_BUILD OFF)
+  foreach(_mode effort zero deadline invalid-rate persistent-wall integer)
+    add_test(NAME "hbs_rounding_budget_${_mode}" COMMAND hbs-test-rounding-budget "${_mode}")
+    set_tests_properties("hbs_rounding_budget_${_mode}" PROPERTIES
+      ENVIRONMENT "HBS_DETERMINISTIC=1;HBS_TICKS_PER_SEC=1" TIMEOUT 60)
+  endforeach()
+  set_tests_properties(hbs_rounding_budget_persistent-wall PROPERTIES
+    ENVIRONMENT "HBS_DETERMINISTIC=0" RESOURCE_LOCK hbs_user_heur_cpu)
+  set_tests_properties(hbs_rounding_budget_invalid-rate PROPERTIES
+    ENVIRONMENT "HBS_DETERMINISTIC=1;HBS_TICKS_PER_SEC=0")
+
   add_executable(hbs-test-follower-unboundedness TestFollowerUnboundedness.cpp)
   target_link_libraries(hbs-test-follower-unboundedness PRIVATE ${PROJECT_NAMESPACE}::highs)
   target_compile_features(hbs-test-follower-unboundedness PRIVATE cxx_std_17)

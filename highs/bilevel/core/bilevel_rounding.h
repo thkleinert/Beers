@@ -92,9 +92,12 @@ namespace highs::bilevel
         // With integer columns present that guarantee weakens: they are
         // fixed at ROUNDED values, so a fractional-integer candidate may
         // polish infeasible -- which just discards it, never unsounds it.
+        // time_cap is effort seconds in deterministic mode and wall seconds
+        // otherwise. wall_cap is the independent outer wall deadline, measured
+        // from entry to run(), including model setup and all attempts.
         bool
         run(const std::vector<Real>& point, Real time_cap,
-            bool kkt_consistent = false);
+            bool kkt_consistent = false, Real wall_cap = kHighsInf);
 
         // Full original-space solution vector of the accepted polish LP --
         // inject it verbatim (it satisfies every model row, including any
@@ -144,6 +147,7 @@ namespace highs::bilevel
         double
         polish_ticks_used() const;
         double polish_ticks0_ = 0.0;
+        double polish_stop_tick_ = 0.0;
 
         // Plain-LP copy of the KKT model.  The pair vectors MUST be cleared:
         // they would route the polish solve into the complementarity B&B.
@@ -178,7 +182,7 @@ namespace highs::bilevel
         decode(const std::vector<Real>& point, Mode mode, bool apply = true);
 
         bool
-        polish_solve(Real time_cap, bool record);
+        polish_solve(Real effort_left, Real wall_left, bool record);
 
         struct ColBounds { Index idx; Real lo, hi; };
         struct RowBounds { Index idx; Real lo, hi; };
