@@ -41,6 +41,12 @@ class HighsRelaxedStat {
     return *this;
   }
   HighsRelaxedStat& operator++() { return *this += T(1); }
+  void storeMax(T x) {
+    T cur = v_.load(std::memory_order_relaxed);
+    while (cur < x &&
+           !v_.compare_exchange_weak(cur, x, std::memory_order_relaxed))
+      ;
+  }
   T get() const { return v_.load(std::memory_order_relaxed); }
   operator T() const { return get(); }
 
@@ -87,6 +93,10 @@ bool lambdaCleanupEnabled();
 // backend's full solve with its final status validation (Highs::run() on
 // the HiGHS backend).
 bool lambdaCleanupFastLane();
+// HBS_LAMBDA_CLEANUP_CHOOSE_SIMPLEX mode: 0 off, 1 size-guarded, 2 unguarded.
+int lambdaCleanupChooseSimplexMode();
+// HBS_LAMBDA_CLEANUP_PATH_BASIS.
+bool lambdaCleanupPathBasis();
 
 // HBS_USERSOL_DUAL_REPAIR -- re-derive a rejected user solution's duals at its
 // fixed primal point instead of discarding the candidate (DEFAULT ON;
@@ -148,6 +158,13 @@ struct HighsLambdaCleanupWorker {
   // use these mirrors.
   std::vector<double> applied_lb, applied_ub, applied_cost;
   std::vector<double> applied_rl, applied_ru;
+  // HBS_LAMBDA_CLEANUP_CHOOSE_SIMPLEX: the branching LP passed the size
+  // guard (and the backend has primal simplex), so each warm solve picks
+  // primal or dual simplex (HighsLambdaCleanup::run).
+  bool choose_simplex = false;
+  // Dimensions of the LP last built (columns, rows, matrix nonzeros).
+  HighsInt lp_cols = 0, lp_rows = 0;
+  int64_t lp_nnz = 0;
   // Per-call scratch buffers of HighsLambdaCleanup::run, persisted here so
   // their heap capacity is reused across nodes.  Opaque: the pair-value
   // element type lives in HighsMipSolverData.h, which includes this header.
@@ -263,6 +280,35 @@ struct HighsLambdaCleanup {
   HighsRelaxedStat<int64_t> picks_changed_ = 0;
   HighsRelaxedStat<int64_t> pairs_zeroed_ = 0;
   HighsRelaxedStat<int64_t> pairs_violated_ = 0;
+  // HBS_LAMBDA_CLEANUP_CHOOSE_SIMPLEX: branching LPs built with the choice
+  // enabled / kept on dual by the size guard.
+  HighsRelaxedStat<int64_t> choose_lps_ = 0;
+  HighsRelaxedStat<int64_t> choose_guarded_ = 0;
+  // Warm solves the choice sent to primal simplex (start known primal
+  // feasible) / to dual simplex (start infeasible or not known feasible).
+  HighsRelaxedStat<int64_t> choose_primal_ = 0;
+  HighsRelaxedStat<int64_t> choose_dual_ = 0;
+  // Collected only with HBS_LAMBDA_CLEANUP_STATS: iterating solves, their
+  // iterations and time split by the simplex method the request named
+  // (primal = kPrimalSimplex; dual = everything else, the default included).
+  HighsRelaxedStat<int64_t> primal_solves_ = 0;
+  HighsRelaxedStat<int64_t> primal_iters_ = 0;
+  HighsRelaxedStat<double> primal_time_ = 0.0;
+  HighsRelaxedStat<int64_t> dual_solves_ = 0;
+  HighsRelaxedStat<int64_t> dual_iters_ = 0;
+  HighsRelaxedStat<double> dual_time_ = 0.0;
+  // Branching cleanup LP dimensions of the last build (columns, rows, nnz).
+  HighsRelaxedStat<int64_t> lp_cols_ = 0;
+  HighsRelaxedStat<int64_t> lp_rows_ = 0;
+  HighsRelaxedStat<int64_t> lp_nnz_ = 0;
+  // HBS_LAMBDA_CLEANUP_PATH_BASIS: ancestor bases installed, bases stored,
+  // evicted by the per-worker memory budget or refused (larger than it),
+  // and the largest per-worker store in bytes.
+  HighsRelaxedStat<int64_t> path_installs_ = 0;
+  HighsRelaxedStat<int64_t> path_stores_ = 0;
+  HighsRelaxedStat<int64_t> path_evictions_ = 0;
+  HighsRelaxedStat<int64_t> path_refusals_ = 0;
+  HighsRelaxedStat<int64_t> path_peak_bytes_ = 0;
   // repairAtFixedPrimal (user-solution dual re-derivation) -- kept apart from
   // the SEARCH-side counters above so the two paths never blur.  That means
   // ALL of them, effort included: the repair used to add its simplex
@@ -298,6 +344,12 @@ struct HighsLambdaCleanup {
     // bound-exceeding.
     kInfeasiblePrune,
   };
+
+  // HBS_LAMBDA_CLEANUP_PATH_BASIS: store this call's optimal cleanup basis
+  // at its depth, within the per-worker memory budget.
+  // Reads the basis (and, under the choice, the start values) from the
+  // worker's LP after its optimal solve.
+  void storePathBasis(HighsLambdaCleanupWorker& worker);
 
   // Solve the cleanup LP at the node described by (sol, localdom).
   Result run(const HighsMipSolverData& mipdata, const HighsDomain& localdom,

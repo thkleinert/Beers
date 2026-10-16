@@ -948,6 +948,20 @@ if(BUILD_BILEVEL)
   endif()
 
 
+  # Lambda-cleanup solve levers (HBS_LAMBDA_CLEANUP_CHOOSE_SIMPLEX,
+  # HBS_LAMBDA_CLEANUP_PATH_BASIS): explicitly off reproduces the default
+  # bit for bit; on keeps status and objective and fires.
+  # Both act through the LP interface, so the check runs on every backend
+  # this build has.
+  foreach(_backend IN LISTS _budget_backends)
+    add_test(NAME "hbs_lambda_cleanup_levers_${_backend}"
+      COMMAND ${Python3_EXECUTABLE}
+        "${CMAKE_CURRENT_SOURCE_DIR}/check_lambda_cleanup_levers.py"
+        "$<TARGET_FILE:highs-bilevel-bin>" "${HBS_INSTANCE_ROOT}" "${_backend}")
+    set_tests_properties("hbs_lambda_cleanup_levers_${_backend}" PROPERTIES
+      TIMEOUT 900)
+  endforeach()
+
   add_executable(hbs-test-compl-branching TestComplementarityBranching.cpp)
   target_link_libraries(hbs-test-compl-branching PRIVATE ${PROJECT_NAMESPACE}::highs)
   target_include_directories(hbs-test-compl-branching PRIVATE

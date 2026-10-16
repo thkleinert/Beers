@@ -255,3 +255,133 @@ raw log-to-log comparison unreliable (see docs/determinism.md):
   Instances where the probe owns the budget will trade like this whenever
   anything hands them an earlier incumbent; the lever is the probe's budget
   share (docs/compl_probe.md), not this path.
+
+## Per-call simplex choice and path-keyed bases
+
+Two opt-in levers for the branching cleanup LP (2026-10-16, ported from
+`perf/lambda-cleanup-aux` onto the sparse-update lane; re-ported onto the LP
+interface on 2026-10-18, see [below](#on-the-lp-interface)). Every solve is
+still the backend's full solve with its final status validation
+(`Highs::run()` and its final KKT/status checks on the HiGHS backends).
+
+`HBS_LAMBDA_CLEANUP_CHOOSE_SIMPLEX` sends a warm call whose start is primal
+feasible (typically after a weight-only change) to primal simplex instead of
+dual phase 1 / cost shifting. `HBS_LAMBDA_CLEANUP_PATH_BASIS` warm-starts a
+call that does not continue the previous call's path from the deepest
+matching ancestor's stored basis. Both change the returned vertex, so trees
+move.
+
+### On the LP interface
+
+The first port (f3fbee463d, on the pre-interface #23 stack) set HiGHS's
+`simplex_strategy` = choose on a raw `Highs` and read the variant that ran
+through a new raw accessor. On the interface both levers are neutral:
+
+- **Method.** The cleanup decides per warm solve and names the method in
+  `LpSolveRequest::method` (`kPrimalSimplex` or `kDualSimplex`); cold
+  retries and the mixed-row probe keep `kDefault`, as with the levers off.
+  HiGHS's choose rule (primal iff the warm basis has no primal
+  infeasibility) is evaluated by the cleanup itself
+  (`warmStartPrimalFeasible`): it keeps the column values and row
+  activities of the last optimal solve (or of the installed path basis) and
+  reads the current statuses and bounds through the interface. The start is
+  known feasible when every nonbasic variable still sits at the bound its
+  status names and every basic value is within its current bounds
+  (tolerance 1e-7, HiGHS's default primal feasibility tolerance). A nonbasic
+  variable whose bound moved shifts the basic values in a way only a
+  factorization knows; the cleanup then picks dual. This is conservative
+  where HiGHS's own test would have found such a start still feasible, and
+  costs no factorization.
+- **Bases.** The path store holds `LpBasis` values from `getBasis()` and
+  installs them with `setBasis()`; the backend payload (the HiGHS backends'
+  carried DSE weights) is copied, never read. Under the choice, a slot also
+  keeps its basis's start values, so an installed ancestor can be tested; the
+  memory budget counts them (about `17 (n + m)` bytes per slot instead of
+  `9 (n + m)`).
+- **Guard and capability.** The size guard reads the dimensions of the
+  `LpModel` the cleanup builds. A backend without
+  `kLpCapabilityPrimalSimplex` keeps its default method (counted under
+  `guarded`).
+- **Stats.** `primal=` / `dual=` split by the requested method; `picks=`
+  counts the warm solves sent to primal / dual.
+
+No raw `Highs` accessor and no escape hatch was added (the tagged-cast count
+stays 0). Knobs off, the requests are those of the #25 tip: the
+[validation](#re-port-validation) is bitwise.
+
+### Size guard derivation (`CHOOSE_SIMPLEX=1`)
+
+One unguarded pass (`=2`) against the default on motherbase (40 s, `-j 1`,
+set50 plus OR30x250, air03-0.1, cap6000-0.9, enigma-0.9, mine-166-5,
+mitre-0.1; trees differ, so per-call figures are not on identical calls):
+
+| LP | n x m / nnz | nnz/(n+m) | ms/call ratio | primal / dual us per iteration |
+|---|---|---:|---:|---|
+| nw04-0.1 | 17532 x 8748 / 76294 | 2.90 | 0.42 | 389 / 93 |
+| mine-166-5_0_100 | 5256 x 416 / 11056 | 1.95 | 0.56 | 57 / 37 |
+| irp_0_100 | 20351 x 10157 / 69823 | 2.29 | 0.62 | 561 / 174 |
+| eil33-2_0_100 | 4548 x 2258 / 26845 | 3.94 | 0.62 | 129 / 56 |
+| air03-0.1 | 2244 x 1060 / 9429 | 2.85 | 0.69 | 58 / 45 |
+| neos-686190_0_100 | 7229 x 1829 / 15841 | 1.75 | 0.91 | 77 / 48 |
+| drayage-25-23_0_100 | 14542 x 5545 / 36035 | 1.79 | 1.06 | 83 / 57 |
+| mitre-0.1 | 2496 x 1071 / 5939 | 1.66 | 1.07 | 24 / 12 |
+| neos-950242_0_100 | 28636 x 2641 / 36124 | 1.15 | 1.07 | 196 / 113 |
+| nexp-150-20-8-5_0_100 | 21149 x 10059 / 57926 | 1.86 | 1.07 | 403 / 30 |
+
+All 37 LPs with `n + m < 3000` were at 0.63-1.02 (median 0.93).
+Iteration counts fall in every case; what differs is the cost per primal
+iteration. Both variants share the FTRAN/BTRAN/PRICE work, which scales with
+the nonzeros touched. Primal adds passes over all `n + m` variables (column
+choice, dual and weight updates), and on this stack it also maintains the
+dual steepest-edge weights (one extra FTRAN per primal iteration;
+`HEkkPrimal::updateDualSteepestEdgeWeights`), so a later dual call need not
+recompute them. When `n + m` is large and nonzeros per variable are few, the
+passes dominate (nexp: 13x per iteration) and outweigh the saved iterations.
+The guard therefore allows primal when `n + m < 3000` or
+`nnz >= 1.9 (n + m)`, decided once per LP build from the structure (no
+clock). It keeps dual on all five losers above and gives up the 0.91 of
+neos-686190. The thresholds are calibrated on this single pass. The
+loss/gain line is the ratio of per-variable passes to shared sparse work,
+not a measured model, so the set50 evaluation is the check.
+
+### Path-basis memory
+
+A stored basis costs one status byte per column and row and, with the
+HiGHS backends' payload of carried DSE weights (`simplex_carry_dse_weights`),
+one scattered double per column and row: about `9 (n + m)` bytes (drayage
+181 KB, mine-166 51 KB, xuLarge1000 12 KB). The original port kept one basis per depth per worker without limit. Each
+worker now has a 16 MiB budget. A basis that does not fit evicts slots
+deeper than the current call first (deepest first: they belong to paths the
+search left), then the shallowest ancestors (backtracks mostly return to
+nearby ancestors). A basis larger than the budget is not stored. Slots are
+per worker (so `-j N` workers never share state) and are cleared with every
+LP rebuild. The stats line reports installs, stores, evictions, refusals and
+the largest per-worker store.
+
+### Re-port validation
+
+Mac (arm64, Release, `ALL_TESTS`, `LP_IFACE_UPSTREAM` and `LP_IFACE_CPLEX`
+on), port build against a build of the #25 tip c6e59b4ffd with the same
+flags, 2026-10-18.
+
+- **Knobs off, bitwise.** Status, primal and dual bound, nodes, LP
+  iterations and synthetic ticks are identical on the six node-LP pilot
+  cases (`-t 30 -r lp-lp`, 300 nodes), enigma-0.500000, OR30x250-0.25_6
+  (2,000 nodes), drayage-25-23 (200 nodes) and T1-6-2 `-r mip-lp`, both
+  without and with `HBS_LAMBDA_CLEANUP_STATS=1`; with it, every
+  `[lambda-cleanup]` counter the #25 line has is identical too. On the #25
+  build the stats line itself changes no trajectory (with = without).
+- **Knobs on** (`CHOOSE_SIMPLEX=1`, `PATH_BASIS=1`): every solved run keeps
+  its status and objective; the node-limited runs end at their limit. Both
+  levers fire on the cleanup-active runs: primal picks on all seven the
+  guard admits (1 on bmilplib_410_8 to 12,059 of 22,859 warm solves on
+  enigma), path installs on six of eight (up to 7,382). The guard keeps
+  drayage (20,087 variables, 1.79 nnz per variable) on dual. Cleanup LP
+  iterations per call fall on all eight (enigma 11.9 to 10.1, OR30x250 25.7
+  to 19.3 on the same 2,078 calls, drayage 452 to 398 with the path basis
+  alone).
+- **ctest** `hbs_lambda_cleanup_levers_<backend>` passes on `highs`,
+  `highs-upstream` and `cplex` (general20-20-10-20-20-4, bmilplib_110_10,
+  T1-6-2 `mip-lp`): explicit `=0` equals the default bit for bit, each lever
+  keeps the optimum and fires (primal picks 462 / 413 / 210, installs
+  196 / 184 / 202).
