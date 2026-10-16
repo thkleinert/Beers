@@ -801,6 +801,21 @@ if (!submip && lambdaCleanupEnabled() &&
               << " picks-changed=" << lc.picks_changed_
               << " pairs-zeroed/violated=" << lc.pairs_zeroed_ << "/"
               << lc.pairs_violated_
+              << " lp-dim=" << lc.lp_cols_ << "x" << lc.lp_rows_ << "/"
+              << lc.lp_nnz_
+              << " choose-simplex=" << lambdaCleanupChooseSimplexMode()
+              << " (lps=" << lc.choose_lps_
+              << " guarded=" << lc.choose_guarded_ << ")"
+              << " primal=" << lc.primal_solves_ << "/" << lc.primal_iters_
+              << "/" << lc.primal_time_ << "s"
+              << " dual=" << lc.dual_solves_ << "/" << lc.dual_iters_ << "/"
+              << lc.dual_time_ << "s"
+              << " path-basis=" << (lambdaCleanupPathBasis() ? 1 : 0)
+              << " (installs=" << lc.path_installs_
+              << " stores=" << lc.path_stores_
+              << " evictions=" << lc.path_evictions_
+              << " refusals=" << lc.path_refusals_
+              << " peak-bytes=" << lc.path_peak_bytes_ << ")"
               << " usersol-repair=" << lc.repair_attempts_
               << " (within-tol=" << lc.repair_within_tol_
               << " accepted=" << lc.repair_accepted_

@@ -44,6 +44,35 @@ bool lambdaCleanupFastLane() {
   return on;
 }
 
+// HBS_LAMBDA_CLEANUP_CHOOSE_SIMPLEX (default 0 = off): let HiGHS pick the
+// simplex variant per warm solve of the branching cleanup LP
+// (simplex_strategy=choose: primal when the starting basis is primal
+// feasible, dual otherwise) instead of always dual.  After a weight-only
+// change the previous optimum is primal feasible but dual infeasible, and
+// dual simplex spends phase-1 / cost-shift iterations getting back.
+// 1 = with the structural size guard below, 2 = unguarded (A/B control).
+int lambdaCleanupChooseSimplexMode() {
+  static const int mode = [] {
+    const char* e = std::getenv("HBS_LAMBDA_CLEANUP_CHOOSE_SIMPLEX");
+    if (!e) return 0;
+    const int v = std::atoi(e);
+    return v <= 0 ? 0 : v >= 2 ? 2 : 1;
+  }();
+  return mode;
+}
+
+// HBS_LAMBDA_CLEANUP_PATH_BASIS (default OFF): keep the cleanup LP's
+// optimal basis per depth of the search path, keyed by a hash of the
+// branching decisions above it; a call that does not continue the previous
+// call's path warm-starts from the deepest matching ancestor's basis.  A
+// stale or colliding basis is only a worse warm start, never a different
+// program.
+bool lambdaCleanupPathBasis() {
+  static const bool on = highs::bilevel::util::hbs_env_on(
+      "HBS_LAMBDA_CLEANUP_PATH_BASIS", false);
+  return on;
+}
+
 // Preserve signed zeros too: sparse updates must not silently retain a
 // different zero representation than the full-vector update would install.
 // NaNs compare unequal and are sent through the normal API validation.
@@ -70,7 +99,55 @@ struct HighsLambdaCleanupWorker::Scratch {
   std::vector<double> zeros, w, vals;
   std::vector<HighsInt> idx;
   std::vector<double> v1, v2;
+  // HBS_LAMBDA_CLEANUP_PATH_BASIS (unlike the buffers above, carried across
+  // calls and cleared with the LP): path-prefix hashes of the current and
+  // the previous call, and one stored basis per depth with its prefix hash
+  // and accounted size.  slot_bytes == 0 marks an empty slot.
+  std::vector<uint64_t> path, prev_path, slot_hash;
+  std::vector<HighsBasis> slot_basis;
+  std::vector<int64_t> slot_bytes;
+  int64_t stored_bytes = 0;
+  void clearPathBases() {
+    path.clear();
+    prev_path.clear();
+    slot_hash.clear();
+    slot_basis.clear();
+    slot_bytes.clear();
+    stored_bytes = 0;
+  }
 };
+
+namespace {
+// HBS_LAMBDA_CLEANUP_PATH_BASIS memory budget per worker.  A stored basis
+// costs one status byte per column and row plus, with carried DSE weights,
+// a scattered double per column and row: about 9 (n + m) bytes.  16 MiB
+// keeps ~90 depths of the largest measured cleanup LP (drayage, n + m =
+// 20k) and is never reached by LPs below ~2k (n + m) at depth 1000.
+constexpr int64_t kPathBasisBudgetBytes = int64_t(16) << 20;
+
+int64_t pathBasisBytes(const HighsBasis& basis) {
+  return int64_t(basis.col_status.size() + basis.row_status.size()) *
+             int64_t(sizeof(HighsBasisStatus)) +
+         int64_t(basis.scattered_dual_edge_weight.size()) *
+             int64_t(sizeof(double)) +
+         int64_t(sizeof(HighsBasis));
+}
+
+// CHOOSE_SIMPLEX size guard (lambda_cleanup.md, "Per-call simplex choice").
+// A primal iteration adds passes over all n + m variables (pricing, dual and
+// weight updates) to the FTRAN/BTRAN/PRICE work both variants share, which
+// scales with the matrix nonzeros.  On a large LP with few nonzeros per
+// variable those passes dominate and primal costs 1.5-13x a dual iteration,
+// more than the iterations it saves.  Keep dual there: primal may be chosen
+// when n + m < 3000, or when nnz >= 1.9 (n + m).  Structure only, fixed per
+// LP build; no clock is read.
+constexpr int64_t kChoosePrimalSmallDim = 3000;
+bool choosePrimalAllowed(const HighsInt num_col, const HighsInt num_row,
+                         const int64_t num_nz) {
+  const int64_t dim = int64_t(num_col) + int64_t(num_row);
+  return dim < kChoosePrimalSmallDim || 10 * num_nz >= 19 * dim;
+}
+}  // namespace
 
 HighsLambdaCleanupWorker::HighsLambdaCleanupWorker() : scratch(new Scratch()) {}
 HighsLambdaCleanupWorker::~HighsLambdaCleanupWorker() = default;
@@ -304,6 +381,8 @@ static void buildWorkerLp(const HighsLambdaCleanup& lc,
   worker.applied_cost.clear();
   worker.applied_rl.clear();
   worker.applied_ru.clear();
+  worker.choose_simplex = false;
+  worker.scratch->clearPathBases();
   Highs& lp = *worker.lp;
   // Fresh Highs instances need the profiling pointer re-attached (solveLp
   // dereferences it unconditionally; see complementarityProbeSeedLp).
@@ -402,7 +481,21 @@ static void buildWorkerLp(const HighsLambdaCleanup& lc,
     worker.applied_rl = model.row_lower_;
     worker.applied_ru = model.row_upper_;
   }
+  const HighsInt lp_cols = model.num_col_, lp_rows = model.num_row_;
+  const int64_t lp_nnz = (int64_t)model.a_matrix_.index_.size();
   lp.passModel(std::move(model));
+  const int choose_mode = elastic ? 0 : lambdaCleanupChooseSimplexMode();
+  if (choose_mode) {
+    // Deterministic, structure-only: the LP's dimensions decide once per
+    // build whether primal may be chosen; no clock is read.
+    worker.choose_simplex =
+        choose_mode == 2 || choosePrimalAllowed(lp_cols, lp_rows, lp_nnz);
+    if (worker.choose_simplex)
+      lp.setOptionValue("simplex_strategy", (HighsInt)kSimplexStrategyChoose);
+  }
+  worker.lp_cols = lp_cols;
+  worker.lp_rows = lp_rows;
+  worker.lp_nnz = lp_nnz;
 }
 
 HighsLambdaCleanup::Result HighsLambdaCleanup::run(
@@ -431,8 +524,18 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
 
   // `worker.elastic` in the test because an elastic LP is a different program
   // (extra columns, exact row bounds); run() must never inherit one.
-  if (!worker.lp || worker.generation != generation || worker.elastic)
+  if (!worker.lp || worker.generation != generation || worker.elastic) {
     buildWorkerLp(*this, mipdata, worker, /*elastic=*/false);
+    if (lambdaCleanupChooseSimplexMode()) {
+      if (worker.choose_simplex)
+        ++choose_lps_;
+      else
+        ++choose_guarded_;
+    }
+    lp_cols_ = worker.lp_cols;
+    lp_rows_ = worker.lp_rows;
+    lp_nnz_ = worker.lp_nnz;
+  }
   Highs& lp = *worker.lp;
   const bool fast = lambdaCleanupFastLane();
   static const bool profile = std::getenv("HBS_LAMBDA_CLEANUP_STATS") != nullptr;
@@ -452,7 +555,24 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     } else {
       status = runAuxiliary(lp);
     }
-    if (profile) solve_time_ += mipdata.mipsolver.timer_.read() - start;
+    if (profile) {
+      const double elapsed = mipdata.mipsolver.timer_.read() - start;
+      solve_time_ += elapsed;
+      // Diagnostic split by the variant that iterated (time is reported,
+      // never used for a decision).
+      const int64_t iters = lastRunIters(lp);
+      if (iters > 0) {
+        if (lp.lastSimplexStrategy() == kSimplexStrategyPrimal) {
+          ++primal_solves_;
+          primal_iters_ += iters;
+          primal_time_ += elapsed;
+        } else {
+          ++dual_solves_;
+          dual_iters_ += iters;
+          dual_time_ += elapsed;
+        }
+      }
+    }
     return status;
   };
   const double t_update = profile ? mipdata.mipsolver.timer_.read() : 0.0;
@@ -650,6 +770,46 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
 
   // Warm start from the retained basis is automatic (persistent instance,
   // presolve off, only costs and bounds changed).
+  const bool path_basis = lambdaCleanupPathBasis();
+  if (path_basis) {
+    // Prefix hashes h[0..D] of the branching decisions on the current path.
+    std::vector<uint64_t>& h = sc.path;
+    const std::vector<HighsInt>& bpos = localdom.getBranchingPositions();
+    const std::vector<HighsDomainChange>& stack =
+        localdom.getDomainChangeStack();
+    const HighsInt depth = (HighsInt)bpos.size();
+    h.assign(depth + 1, 0);
+    h[0] = 0x9e3779b97f4a7c15ull;
+    for (HighsInt k = 0; k < depth; ++k) {
+      const HighsDomainChange& dc = stack[bpos[k]];
+      uint64_t x = h[k];
+      auto mix = [&x](uint64_t v) {
+        x ^= v + 0x9e3779b97f4a7c15ull + (x << 6) + (x >> 2);
+      };
+      uint64_t bv;
+      std::memcpy(&bv, &dc.boundval, sizeof(bv));
+      mix((uint64_t)dc.column);
+      mix((uint64_t)dc.boundtype);
+      mix((uint64_t)dc.isRow);
+      mix(bv);
+      h[k + 1] = x;
+    }
+    // The previous call was this node's parent or this node itself: the LP
+    // already holds the best warm start.
+    const bool continues =
+        !sc.prev_path.empty() && sc.prev_path.size() <= h.size() &&
+        sc.prev_path.size() + 1 >= h.size() &&
+        std::equal(sc.prev_path.begin(), sc.prev_path.end(), h.begin());
+    if (!continues && lp.getBasis().valid) {
+      for (HighsInt k =
+               std::min<HighsInt>(depth, (HighsInt)sc.slot_hash.size() - 1);
+           k >= 0; --k) {
+        if (!sc.slot_bytes[k] || sc.slot_hash[k] != h[k]) continue;
+        if (lp.setBasis(sc.slot_basis[k]) == HighsStatus::kOk) ++path_installs_;
+        break;
+      }
+    }
+  }
   HighsStatus run_status = solve();
   lp_iters_ += lastRunIters(lp);
   if (run_status == HighsStatus::kError ||
@@ -753,6 +913,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   }
 
   cleaned_float = lp.getSolution().col_value;
+  if (path_basis) storePathBasis(worker, lp.getBasis());
   cleaned_dual.resize(numpairs);
   for (HighsInt i = 0; i < numpairs; ++i) {
     cleaned_dual[i] = pair_dual_col[i] >= 0 ? cleaned_float[pair_dual_col[i]]
@@ -763,6 +924,53 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   }
   time_ += mipdata.mipsolver.timer_.read() - t0;
   return Result::kCleaned;
+}
+
+void HighsLambdaCleanup::storePathBasis(HighsLambdaCleanupWorker& worker,
+                                        const HighsBasis& basis) {
+  HighsLambdaCleanupWorker::Scratch& sc = *worker.scratch;
+  const HighsInt depth = (HighsInt)sc.path.size() - 1;
+  sc.prev_path = sc.path;
+  if (depth < 0 || !basis.valid) return;
+  if ((HighsInt)sc.slot_hash.size() <= depth) {
+    sc.slot_hash.resize(depth + 1, 0);
+    sc.slot_basis.resize(depth + 1);
+    sc.slot_bytes.resize(depth + 1, 0);
+  }
+  auto drop = [&sc](const HighsInt k) {
+    sc.stored_bytes -= sc.slot_bytes[k];
+    sc.slot_bytes[k] = 0;
+    sc.slot_hash[k] = 0;
+    sc.slot_basis[k] = HighsBasis();
+  };
+  if (sc.slot_bytes[depth]) drop(depth);
+  const int64_t bytes = pathBasisBytes(basis);
+  if (bytes > kPathBasisBudgetBytes) {
+    ++path_refusals_;
+    return;
+  }
+  // Deterministic eviction until the new basis fits: first slots deeper
+  // than this call (they belong to paths the search has left; the deepest
+  // first), then the shallowest ancestors (backtracks mostly return to
+  // nearby ancestors, so deep slots are the valuable ones).
+  for (HighsInt k = (HighsInt)sc.slot_bytes.size() - 1;
+       k > depth && sc.stored_bytes + bytes > kPathBasisBudgetBytes; --k)
+    if (sc.slot_bytes[k]) {
+      drop(k);
+      ++path_evictions_;
+    }
+  for (HighsInt k = 0;
+       k < depth && sc.stored_bytes + bytes > kPathBasisBudgetBytes; ++k)
+    if (sc.slot_bytes[k]) {
+      drop(k);
+      ++path_evictions_;
+    }
+  sc.slot_hash[depth] = sc.path[depth];
+  sc.slot_basis[depth] = basis;
+  sc.slot_bytes[depth] = bytes;
+  sc.stored_bytes += bytes;
+  ++path_stores_;
+  path_peak_bytes_.storeMax(sc.stored_bytes);
 }
 
 bool HighsLambdaCleanup::repairAtFixedPrimal(

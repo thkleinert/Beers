@@ -1491,6 +1491,11 @@ class Highs {
   const HighsSimplexStats& getSimplexStats() const {
     return ekk_instance_.getSimplexStats();
   }
+  // Simplex variant the last solve that iterated chose (kSimplexStrategy*);
+  // diagnostic only, stale after a solve that returned without iterating.
+  HighsInt lastSimplexStrategy() const {
+    return ekk_instance_.info_.simplex_strategy;
+  }
   // Adaptive frozen-randvec guard: latch off frozen tie-break reuse on this
   // instance's resident simplex solver (see HighsLpRelaxation::run).
   void disableFrozenRandvec() { ekk_instance_.disableFrozenRandvec(); }

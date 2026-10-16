@@ -255,3 +255,65 @@ raw log-to-log comparison unreliable (see docs/determinism.md):
   Instances where the probe owns the budget will trade like this whenever
   anything hands them an earlier incumbent; the lever is the probe's budget
   share (docs/compl_probe.md), not this path.
+
+## Per-call simplex choice and path-keyed bases
+
+Two opt-in levers for the branching cleanup LP (2026-10-16, ported from
+`perf/lambda-cleanup-aux` onto the sparse-update lane; every solve still
+goes through `Highs::run()` and its final KKT/status checks).
+
+`HBS_LAMBDA_CLEANUP_CHOOSE_SIMPLEX` sets `simplex_strategy` = choose, so a
+warm call whose start is primal feasible (typically after a weight-only
+change) runs primal simplex instead of dual phase 1 / cost shifting.
+`HBS_LAMBDA_CLEANUP_PATH_BASIS` warm-starts a call that does not continue the
+previous call's path from the deepest matching ancestor's stored basis.
+Both change the returned vertex, so trees move.
+
+### Size guard derivation (`CHOOSE_SIMPLEX=1`)
+
+One unguarded pass (`=2`) against the default on motherbase (40 s, `-j 1`,
+set50 plus OR30x250, air03-0.1, cap6000-0.9, enigma-0.9, mine-166-5,
+mitre-0.1; trees differ, so per-call figures are not on identical calls):
+
+| LP | n x m / nnz | nnz/(n+m) | ms/call ratio | primal / dual us per iteration |
+|---|---|---:|---:|---|
+| nw04-0.1 | 17532 x 8748 / 76294 | 2.90 | 0.42 | 389 / 93 |
+| mine-166-5_0_100 | 5256 x 416 / 11056 | 1.95 | 0.56 | 57 / 37 |
+| irp_0_100 | 20351 x 10157 / 69823 | 2.29 | 0.62 | 561 / 174 |
+| eil33-2_0_100 | 4548 x 2258 / 26845 | 3.94 | 0.62 | 129 / 56 |
+| air03-0.1 | 2244 x 1060 / 9429 | 2.85 | 0.69 | 58 / 45 |
+| neos-686190_0_100 | 7229 x 1829 / 15841 | 1.75 | 0.91 | 77 / 48 |
+| drayage-25-23_0_100 | 14542 x 5545 / 36035 | 1.79 | 1.06 | 83 / 57 |
+| mitre-0.1 | 2496 x 1071 / 5939 | 1.66 | 1.07 | 24 / 12 |
+| neos-950242_0_100 | 28636 x 2641 / 36124 | 1.15 | 1.07 | 196 / 113 |
+| nexp-150-20-8-5_0_100 | 21149 x 10059 / 57926 | 1.86 | 1.07 | 403 / 30 |
+
+All 37 LPs with `n + m < 3000` were at 0.63-1.02 (median 0.93).
+Iteration counts fall in every case; what differs is the cost per primal
+iteration. Both variants share the FTRAN/BTRAN/PRICE work, which scales with
+the nonzeros touched. Primal adds passes over all `n + m` variables (column
+choice, dual and weight updates), and on this stack it also maintains the
+dual steepest-edge weights (one extra FTRAN per primal iteration;
+`HEkkPrimal::updateDualSteepestEdgeWeights`), so a later dual call need not
+recompute them. When `n + m` is large and nonzeros per variable are few, the
+passes dominate (nexp: 13x per iteration) and outweigh the saved iterations.
+The guard therefore allows primal when `n + m < 3000` or
+`nnz >= 1.9 (n + m)`, decided once per LP build from the structure (no
+clock). It keeps dual on all five losers above and gives up the 0.91 of
+neos-686190. The thresholds are calibrated on this single pass. The
+loss/gain line is the ratio of per-variable passes to shared sparse work,
+not a measured model, so the set50 evaluation is the check.
+
+### Path-basis memory
+
+A stored basis costs one status byte per column and row and, with
+`simplex_carry_dse_weights`, one scattered double per column and row:
+about `9 (n + m)` bytes (drayage 181 KB, mine-166 51 KB, xuLarge1000 12 KB).
+The original port kept one basis per depth per worker without limit. Each
+worker now has a 16 MiB budget. A basis that does not fit evicts slots
+deeper than the current call first (deepest first: they belong to paths the
+search left), then the shallowest ancestors (backtracks mostly return to
+nearby ancestors). A basis larger than the budget is not stored. Slots are
+per worker (so `-j N` workers never share state) and are cleared with every
+LP rebuild. The stats line reports installs, stores, evictions, refusals and
+the largest per-worker store.
