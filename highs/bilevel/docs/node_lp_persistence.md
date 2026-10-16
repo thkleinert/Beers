@@ -259,13 +259,12 @@ correctness flags.
 | arm | TL node rate pooled (per seed) | gap better / worse | dual better / worse |
 |---|---|---|---|
 | `HBS_FREEZE_GUARD_TREE=1` | 1.019 (1.075 / 0.994 / 0.990) | 36 / 27 | 33 / 20 |
-| + fix (seeds 1-2) | 1.003 (1.030 / 0.977) | 26 / 16 | 22 / 14 |
-| unfixed, seeds 1-2 only | 1.034 (1.075 / 0.994) | 26 / 17 | 24 / 13 |
+| + fix | 1.009 (1.030 / 0.977 / 1.020) | 38 / 25 | 30 / 22 |
 
 The instances that gained on every seed are the persistent-freeze class:
 ic97 1.18, cap6000-0.9 1.10, neos-957323 1.06, enigma-0.9 1.05, drayage 1.06.
 The others scatter around 1 with trajectory noise (irp 2.50 / 0.96 / 0.98,
-neos-934278 3.29 / 0.78 / 1.46). Fixed against unfixed is 0.970 on two seeds:
+neos-934278 3.29 / 0.78 / 1.46). Fixed against unfixed is 0.990 (0.958 / 0.983 / 1.030):
 the early trip leaves the persistent class unchanged (ic97 0.998, cap6000
 0.997) and moves only noisy instances.
 
