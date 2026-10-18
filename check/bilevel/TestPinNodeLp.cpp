@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <random>
 #include <string>
@@ -14,6 +15,27 @@ namespace {
 void check(bool condition,const std::string& message) {
   if (!condition) throw std::runtime_error(message);
 }
+class EngineEnvironment {
+ public:
+  explicit EngineEnvironment(const char* engine) {
+    const char* previous=std::getenv("HBS_PIN_NODE_LP_ENGINE");
+    had_previous_=previous!=nullptr;
+    if (previous) previous_=previous;
+    set(engine);
+  }
+  ~EngineEnvironment() { set(had_previous_ ? previous_.c_str() : nullptr); }
+ private:
+  static void set(const char* value) {
+#ifdef _WIN32
+    _putenv_s("HBS_PIN_NODE_LP_ENGINE",value ? value : "");
+#else
+    if (value) setenv("HBS_PIN_NODE_LP_ENGINE",value,1);
+    else unsetenv("HBS_PIN_NODE_LP_ENGINE");
+#endif
+  }
+  bool had_previous_;
+  std::string previous_;
+};
 
 LpModel smallModel(LpSense sense=LpSense::kMinimize) {
   // min x+2y, x+y>=3, x-y<=2, with a free third variable fixed by a
@@ -282,6 +304,67 @@ void revisedAdapter() {
   check(kernel.tableauColumn(0,exported)==LpReturn::kOk,"revised adapter checked column export");
 }
 
+void engineSelector() {
+  for (const char* engine:{"auto","packed","revised","invalid"}) {
+    EngineEnvironment environment(engine);
+    HighsLpBackend kernel,reference;
+    setup(kernel,smallModel(),true); setup(reference,smallModel(),false);
+    compare(kernel,reference,"selected-engine bootstrap");
+    compare(kernel,reference,"selected-engine seed");
+    const bool usable=std::string(engine)!="invalid" &&
+        (std::string(engine)!="revised" || PinNodeRevisedLp::available());
+    check((kernel.pinNodeStats().accepted>0)==usable,"selector availability/refusal");
+    if (usable)
+      check((kernel.pinNodeStats().revised_accepted>0)==(std::string(engine)=="revised"),
+            "selector chooses revised on a small model only when forced");
+  }
+  // A forced packed experiment must retain its allocation cap, even when
+  // another independent engine is available for this model.
+  EngineEnvironment environment("packed");
+  LpModel large; large.num_col=1; large.num_row=1024;
+  large.col_cost={1}; large.col_lower={0}; large.col_upper={10};
+  large.row_lower.assign(1024,1); large.row_upper.assign(1024,kLpInf);
+  large.a_start={0,1024};
+  for (int i=0;i<1024;++i) { large.a_index.push_back(i); large.a_value.push_back(1); }
+  HighsLpBackend kernel,reference;
+  setup(kernel,large,true); setup(reference,large,false);
+  compare(kernel,reference,"forced packed cap bootstrap");
+  compare(kernel,reference,"forced packed cap refusal");
+  check(kernel.pinNodeStats().accepted==0 && kernel.pinNodeStats().seed_size_refusals>0,
+        "forced packed refuses large allocation before preparation");
+}
+
+void packedHarris() {
+  // Both positive structural columns can repair row0. Column1 has the
+  // largest raw pivot, but its much larger second-row entry makes column0
+  // the stronger equilibrated pivot. The fixed column sets row0's scale.
+  for (double cost:{1e-8,1e-6}) {
+    LpModel model; model.num_col=3; model.num_row=2;
+    model.col_cost={cost,0,0}; model.col_lower={0,0,0};
+    model.col_upper={kLpInf,kLpInf,0};
+    model.row_lower={0,-kLpInf}; model.row_upper={kLpInf,kLpInf};
+    model.a_start={0,1,3,4}; model.a_index={0,0,1,0};
+    model.a_value={1,2,1000,1000};
+    LpBasis basis; basis.valid=true;
+    basis.col_status.assign(3,LpBasisStatus::kLower);
+    basis.row_status.assign(2,LpBasisStatus::kBasic);
+    const LpIndex header[2]={3,4};
+    PinNodeLp packed;
+    check(packed.initialize(model,basis,header,{1,0,0,1},{0,0,0},{0,0},
+          model.col_cost,{0,0},1e-7,1e-7),"Harris logical-basis seed");
+    model.row_lower[0]=1;
+    LpSolveRequest request; LpSolveResult result;
+    check(packed.repair(model.col_lower.data(),model.col_upper.data(),
+          model.row_lower.data(),model.row_upper.data(),request,result),
+          "Harris repair passes original-unit certificate");
+    check(packed.pivots()==1,"Harris control needs exactly one pivot");
+    check(packed.header()[0]==(cost<1e-7 ? 0 : 1),
+          "Harris accepts normalized pivot only inside original-unit dual tolerance");
+    check(result.max_primal_infeasibility<=1e-7 && result.max_dual_infeasibility<=1e-7,
+          "Harris acceptance retains original-unit feasibility");
+  }
+}
+
 void denseSequence(int rows,int repetitions,bool benchmark) {
   const auto model=denseModel(rows);
   HighsProfiling candidate_profile,reference_profile;
@@ -325,7 +408,9 @@ int main(int argc,char** argv) {
   if (argc>1 && std::string(argv[1])=="--benchmark") {
     denseSequence(argc>2 ? std::stoi(argv[2]) : 80,argc>3 ? std::stoi(argv[3]) : 1000,true);
   } else {
-    scenarios(); fixedRelease(); finiteIterations(); iterationOverride(); revisedAdapter(); denseSequence(12,80,false);
+    EngineEnvironment environment("auto");
+    scenarios(); fixedRelease(); finiteIterations(); iterationOverride(); revisedAdapter();
+    engineSelector(); packedHarris(); denseSequence(12,80,false);
     std::cout<<"Pin-node LP tests passed\n";
   }
 }

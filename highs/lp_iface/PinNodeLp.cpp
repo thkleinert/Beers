@@ -5,6 +5,15 @@
 #include <cmath>
 #include <limits>
 
+namespace {
+double inversePowerOfTwo(double maximum) {
+  if (maximum == 0) return 1;
+  int exponent;
+  std::frexp(maximum, &exponent);
+  return std::ldexp(1.0, std::max(-30, std::min(30, -exponent)));
+}
+}
+
 bool PinNodeLp::initialize(const LpModel& model, const LpBasis& basis,
                           const LpIndex* header,
                           const std::vector<double>& inverse,
@@ -27,6 +36,25 @@ bool PinNodeLp::initialize(const LpModel& model, const LpBasis& basis,
   basic_.assign(header, header+m_); position_.assign(total_, -1);
   status_.assign(total_, 0); value_.resize(total_); dual_.resize(total_);
   lower_.resize(total_); upper_.resize(total_); weights_.assign(total_, 1);
+  pivot_scale_.assign(total_, 1);
+  std::vector<double> row_max(m_, 0), row_scale(m_);
+  for (int j=0;j<n_;++j)
+    for (int k=model.a_start[j];k<model.a_start[j+1];++k) {
+      if (!std::isfinite(model.a_value[k])) return false;
+      const int i=model.a_index[k];
+      row_max[i]=std::max(row_max[i],std::abs(model.a_value[k]));
+    }
+  for (int i=0;i<m_;++i) {
+    row_scale[i]=inversePowerOfTwo(row_max[i]);
+    pivot_scale_[n_+i]=1.0/row_scale[i];
+  }
+  for (int j=0;j<n_;++j) {
+    double maximum=0;
+    for (int k=model.a_start[j];k<model.a_start[j+1];++k)
+      maximum=std::max(maximum,row_scale[model.a_index[k]]*std::abs(model.a_value[k]));
+    pivot_scale_[j]=inversePowerOfTwo(maximum);
+  }
+  operations_+=2.0*model.a_value.size()+m_+n_;
   tableau_.reset(new std::vector<double>(size_t(m_)*total_, 0));
   col_value_.resize(n_); col_dual_.resize(n_);
   row_value_.resize(m_); row_dual_.resize(m_); published_weights_.resize(m_);
@@ -134,7 +162,11 @@ bool PinNodeLp::repair(const double* col_lower, const double* col_upper,
     if (r<0) break;
     if (pivots_-pivot_start>=std::min<LpCount>(request.iteration_limit,256)) return fail(kPivotLimit);
     double* row=tableau_->data()+size_t(r)*total_;
-    int q=-1; double ratio=kLpInf, largest=0;
+    // Harris first pass relaxes reduced costs only in original units.
+    // The second pass chooses the largest equilibrated pivot among exact
+    // ratios within that step. S_j ranks candidates without changing the
+    // ratio, the dual update, or the original-unit acceptance certificate.
+    double relaxed_step=kLpInf;
     for (int j=0;j<total_;++j) {
       if (position_[j]>=0 || lower_[j]==upper_[j]) continue;
       int mv=move(j);
@@ -142,17 +174,29 @@ bool PinNodeLp::repair(const double* col_lower, const double* col_upper,
       // is zero. A nonzero free reduced cost was refused above.
       double a=-sign*row[j];
       if (status_[j]==0) mv=a>0 ? 1 : -1;
-      if (a*mv<=1e-10) continue;
-      double candidate=std::max(0.0,dual_[j]*mv)/(a*mv);
-      if (candidate<ratio-1e-12 ||
-          (std::abs(candidate-ratio)<=1e-12 && std::abs(a)>largest)) {
-        ratio=candidate; q=j; largest=std::abs(a);
+      const double alpha=a*mv;
+      if (alpha>1e-10)
+        relaxed_step=std::min(relaxed_step,
+            (std::max(0.0,dual_[j]*mv)+dual_tol_)/alpha);
+    }
+    int q=-1; double ratio=0, largest=0;
+    for (int j=0;j<total_;++j) {
+      if (position_[j]>=0 || lower_[j]==upper_[j]) continue;
+      const double a=-sign*row[j];
+      const int mv=status_[j]==0 ? (a>0 ? 1 : -1) : move(j);
+      const double alpha=a*mv;
+      if (alpha<=1e-10) continue;
+      const double candidate=std::max(0.0,dual_[j]*mv)/alpha;
+      const double normalized_pivot=std::abs(a)*pivot_scale_[j];
+      if (!std::isfinite(normalized_pivot)) return fail(kNumerical);
+      if (candidate<=relaxed_step && normalized_pivot>largest) {
+        ratio=candidate; q=j; largest=normalized_pivot;
       }
     }
-    operations_+=total_;
+    operations_+=2.0*total_;
     // Infeasibility is deliberately left to the reference backend; this
     // prototype never exports a Farkas claim from a small tableau entry.
-    if (q<0 || !std::isfinite(ratio)) return fail(kRatio);
+    if (q<0 || !std::isfinite(relaxed_step)) return fail(kRatio);
     makeTableauUnique();
     row=tableau_->data()+size_t(r)*total_;
     int p=basic_[r]; double pivot=row[q];

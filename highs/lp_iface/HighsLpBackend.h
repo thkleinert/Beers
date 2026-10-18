@@ -430,6 +430,8 @@ class HighsLpBackend : public LpSolverInterface {
   std::shared_ptr<PinNodeEngine> pin_;
   std::shared_ptr<PinNodeEngine> saved_pin_;
   mutable std::vector<PinCheckpoint> pin_cache_;
+  enum class PinEngineChoice { kAuto, kPacked, kRevised, kInvalid };
+  PinEngineChoice pin_engine_ = PinEngineChoice::kAuto;
   bool pin_enabled_ = false, pin_current_ = false, pin_seen_node_ = false;
   double pin_effort_ = 0;
   LpCount native_pin_iterations_ = 0;

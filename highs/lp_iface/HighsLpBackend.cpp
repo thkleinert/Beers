@@ -320,6 +320,13 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
   scratch_.setup(0);
   const char* pin_env = std::getenv("HBS_PIN_NODE_LP");
   pin_enabled_ = pin_env && std::string(pin_env) == "1";
+  const char* engine_env = std::getenv("HBS_PIN_NODE_LP_ENGINE");
+  if (engine_env) {
+    const std::string engine(engine_env);
+    if (engine=="packed") pin_engine_=PinEngineChoice::kPacked;
+    else if (engine=="revised") pin_engine_=PinEngineChoice::kRevised;
+    else if (engine!="auto") pin_engine_=PinEngineChoice::kInvalid;
+  }
 }
 
 HighsLpBackend::~HighsLpBackend() {
@@ -341,10 +348,13 @@ HighsLpBackend::~HighsLpBackend() {
       (long long)pin_stats_.accepted_pivots[4]);
     for (int i=0;i<=PinNodeLp::kNumDeclines;++i)
       std::fprintf(stderr,"%s%lld",i ? "," : "",(long long)pin_stats_.decline_reason[i]);
-    std::fprintf(stderr," revised_seeds=%lld revised_accept=%lld revised_pivots=%lld revised_refactors=%lld anchor_rank=%d finite_iter=%lld\n",
+    const char* engine=pin_engine_==PinEngineChoice::kAuto ? "auto" :
+        pin_engine_==PinEngineChoice::kPacked ? "packed" :
+        pin_engine_==PinEngineChoice::kRevised ? "revised" : "invalid";
+    std::fprintf(stderr," revised_seeds=%lld revised_accept=%lld revised_pivots=%lld revised_refactors=%lld anchor_rank=%d finite_iter=%lld engine=%s\n",
       (long long)pin_stats_.revised_seeds,(long long)pin_stats_.revised_accepted,
       (long long)pin_stats_.revised_pivots,(long long)pin_stats_.revised_refactors,
-      pin_stats_.anchor_rank,(long long)pin_stats_.finite_iteration_attempts);
+      pin_stats_.anchor_rank,(long long)pin_stats_.finite_iteration_attempts,engine);
   }
 }
 
@@ -410,8 +420,11 @@ void HighsLpBackend::seedPin(double seconds, const std::atomic<bool>* interrupt)
       highs_.getModelStatus()!=HighsModelStatus::kOptimal ||
       !highs_.getSolution().value_valid || !highs_.getSolution().dual_valid) return;
   const int n=numCols(), m=numRows();
-  const bool revised=size_t(m)*(n+m)>512*1024;
-  if (m<=0 || n<=0 || (revised && (!PinNodeRevisedLp::available() ||
+  const bool revised=pin_engine_==PinEngineChoice::kRevised ||
+      (pin_engine_==PinEngineChoice::kAuto && size_t(m)*(n+m)>512*1024);
+  if (m<=0 || n<=0 || pin_engine_==PinEngineChoice::kInvalid ||
+      (!revised && (m>1500 || n+m>12000 || size_t(m)*(n+m)>512*1024)) ||
+      (revised && (!PinNodeRevisedLp::available() ||
       m>4000 || n+m>24000 || size_t(m)*n>16*1024*1024))) {
     ++pin_stats_.seed_size_refusals; return;
   }

@@ -84,6 +84,9 @@ class PinNodeLp {
   // status -1 at lower, +1 at upper, 0 free, 2 basic.
   std::vector<int> status_;
   std::vector<double> value_, dual_, lower_, upper_, weights_;
+  // Equilibration changes only the ranking of eligible pivots. Ratios,
+  // feasibility tolerances, arithmetic and published values stay unscaled.
+  std::vector<double> pivot_scale_;
   std::vector<double> verified_col_dual_;
   std::vector<double> col_value_, row_value_, col_dual_, row_dual_;
   mutable std::vector<double> published_weights_;

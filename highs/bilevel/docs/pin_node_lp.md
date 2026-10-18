@@ -6,6 +6,14 @@ unchanged. Cold bootstrap and unsupported or numerically doubtful episodes
 use native HiGHS. Native node-trace capture also uses the native path so its
 recorded state and solve events remain complete. This is an experiment; no general performance claim is made.
 
+`HBS_PIN_NODE_LP_ENGINE=auto|packed|revised` is sampled when the adapter is
+constructed. The default `auto` chooses packed storage within its work cap
+and the revised engine above that cap. The other values force one engine for
+controlled comparisons, including revised arithmetic on small models. They
+retain that engine's allocation/runtime limits and use native fallback when
+unavailable. An unrecognized value refuses independent preparation. The
+selector has no effect unless the prototype is enabled.
+
 Both engines use `A x + z = 0`, with implicit logical columns `+I` and bounds
 `-row_upper <= z <= -row_lower`. Nonbasic values move to dual-feasible finite
 endpoints, or zero when free. Fixed, free, ranged, one-sided and nonzero RHS
@@ -14,6 +22,12 @@ the node LP's own multipliers have the usual reduced-cost convention.
 
 The small packed lane retains `B^-1 [A I]` in row-major storage, basic values,
 reduced costs, basis positions and exact unscaled dual steepest-edge norms.
+Its two-pass Harris ratio test admits candidates using the original-unit
+dual tolerance, then ranks eligible pivots by `abs(T[r,q]) * S[q]`. Positive
+powers of two, clamped to `[2^-30, 2^30]`, equilibrate original row maxima
+(`R`) and the maxima of `R*A` (`S`); logical columns use `S[n+i]=1/R[i]`.
+Only this pivot ranking uses equilibration. Ratio values, DSE norms, updates,
+feasibility checks and published results remain in original units.
 It performs incremental pivots without per-node inversion or per-pivot full
 primal/dual reconstruction. It is capped at 512 thousand tableau entries
 (4 MiB), 1500 rows and 12000 total variables. Long/degenerate episodes decline.
@@ -81,7 +95,7 @@ cost is the performance criterion.
 `HBS_PIN_NODE_LP_REPORT` prints `PIN_NODE_LP` summaries and `PIN_NODE_DETAIL`
 counters at destruction. They include preparation/repair/verification/native
 seconds, certificate reuse, cache/copy work, revised seeds/acceptances/pivots/
-refactors, anchor rank and finite-iteration attempts. `accepted_pivots` buckets
+refactors, anchor rank, finite-iteration attempts and selected engine. `accepted_pivots` buckets
 are 0, 1, 2-4, 5-16, 17+. Packed `decline_reason` indices are none, limit,
 crossed bounds, incompatible dual endpoint, no ratio candidate, nonfinite
 arithmetic, degeneracy guard, pivot guard, failed verification, invalid factors
