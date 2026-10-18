@@ -250,7 +250,20 @@ void BasisFactor::finishColumn(IndexedVector& out, SolveClass cls) {
   const int32_t* const aTarget = e.a21Col.target.data();
   const double* const aValue = e.a21Col.value.data();
   const double* const w = work_.values();
-  if (work_.indexed()) {
+  // Index maintenance only pays when the result stays sparse: bound the
+  // result size by the touched x_S and their A21 lengths (O(count)).
+  bool sparse = work_.indexed();
+  if (sparse) {
+    const int32_t* const idx = work_.index();
+    int64_t bound = out.count();
+    const int64_t limit = int64_t(tol_.indexedFill * out.dim());
+    for (int a = 0, na = work_.count(); a < na && bound <= limit; ++a) {
+      const int c = colOfPiv[idx[a]];
+      bound += 1 + aStart[c + 1] - aStart[c];
+    }
+    sparse = bound <= limit;
+  }
+  if (sparse) {
     const int32_t* const idx = work_.index();
     for (int a = 0, na = work_.count(); a < na; ++a) {
       const int t = idx[a];
@@ -265,13 +278,19 @@ void BasisFactor::finishColumn(IndexedVector& out, SolveClass cls) {
     // Dense result: accumulate without index maintenance.
     out.dropIndex();
     double* const ov = out.values();
-    for (int t = 0, k = e.k; t < k; ++t) {
+    auto expand = [&](int t) {
       const double wt = w[t];
-      if (wt == 0) continue;
+      if (wt == 0) return;
       ov[posOfPivot[t]] += wt;
       const int c = colOfPiv[t];
       for (int32_t q = aStart[c], end = aStart[c + 1]; q < end; ++q)
         ov[aTarget[q]] += aValue[q] * wt;
+    };
+    if (work_.indexed()) {
+      const int32_t* const idx = work_.index();
+      for (int a = 0, na = work_.count(); a < na; ++a) expand(idx[a]);
+    } else {
+      for (int t = 0, k = e.k; t < k; ++t) expand(t);
     }
   }
   work_.clear();

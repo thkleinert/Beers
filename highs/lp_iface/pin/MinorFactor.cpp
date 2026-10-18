@@ -1033,9 +1033,12 @@ void triangleSolve(const TriangleView& v, const double* diag, bool ascending,
   }
   bool done = false;
   if (useHyper) {
+    // The dense loop costs O(k + flops), so the DFS budget is measured
+    // against nnz(view) + k (with nnz(view) alone, a view with few entries
+    // but large k aborts almost every DFS although the scan costs O(k)).
     const int64_t budget = mode == SolvePath::kHyper
                                ? INT64_MAX
-                               : int64_t(tol.dfsAbortFraction * double(v.nnz()));
+                               : int64_t(tol.dfsAbortFraction * double(v.nnz() + k));
     const int n = computeReach(v, x, budget, ws);
     if (n < 0) {
       ++ps.dfsAborts;
@@ -1052,11 +1055,13 @@ void triangleSolve(const TriangleView& v, const double* diag, bool ascending,
         if (diag) xv[t] = xt = xt / diag[t];
         for (int32_t e = st[t], end = st[t + 1]; e < end; ++e) xv[ix[e]] -= vl[e] * xt;
       }
-      // Drop exact zeros so the index stays duplicate-safe.
+      // Result index = reach without exact zeros, written straight into
+      // x's index array (the rhs support it held is no longer needed).
+      int32_t* const out = x.index();
       int m = 0;
       for (int a = 0; a < n; ++a)
-        if (xv[list[a]] != 0) list[m++] = list[a];
-      x.assignIndex(list, m);
+        if (xv[list[a]] != 0) out[m++] = list[a];
+      x.adoptIndex(m);
       ++ps.hyperSolves;
       done = true;
     }

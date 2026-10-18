@@ -220,8 +220,8 @@ int main(int argc, char** argv) {
     }
     std::sort(files.begin(), files.end());
   }
-  std::printf("%-32s %6s %5s %5s %6s %6s | %8s %8s %5s | %7s %7s %5s | %7s %7s %5s | %7s %7s %5s | %5s %5s %5s\n",
-              "trace", "rec", "m", "k", "Lnz", "Unz", "build_us", "hf_us", "rat", "fu_us", "hf", "rat",
+  std::printf("%-32s %6s %5s %5s %6s %6s %7s | %8s %8s %5s | %7s %7s %5s | %7s %7s %5s | %7s %7s %5s | %5s %5s %5s\n",
+              "trace", "rec", "m", "k", "Lnz", "Unz", "hfLU", "build_us", "hf_us", "rat", "fu_us", "hf", "rat",
               "fa_us", "hf", "rat", "bu_us", "hf", "rat", "dFu", "dFa", "dBu");
   double worst = 0;
   bool hyperOk = true;
@@ -263,9 +263,9 @@ int main(int argc, char** argv) {
       if (o.densBtran < 0.1 && rbu > 1.0) hyperOk = false;
       std::string name = file.substr(file.rfind('/') + 1);
       name = name.substr(0, name.size() - 6);
-      std::printf("%-32s %6lld %5d %5d %6.0f %6.0f | %8.1f %8.1f %5.2f | %7.2f %7.2f %5.2f | %7.2f %7.2f %5.2f | "
+      std::printf("%-32s %6lld %5d %5d %6.0f %6.0f %7.0f | %8.1f %8.1f %5.2f | %7.2f %7.2f %5.2f | %7.2f %7.2f %5.2f | "
                   "%7.2f %7.2f %5.2f | %5.3f %5.3f %5.3f\n",
-                  name.c_str(), (long long)rec.serial, m, o.k, o.lnz, o.unz, 1e6 * o.build, 1e6 * h.build, rb,
+                  name.c_str(), (long long)rec.serial, m, o.k, o.lnz, o.unz, h.fill, 1e6 * o.build, 1e6 * h.build, rb,
                   1e6 * o.ftranUnit, 1e6 * h.ftranUnit, rfu, 1e6 * o.ftranCol, 1e6 * h.ftranCol, rfa,
                   1e6 * o.btranUnit, 1e6 * h.btranUnit, rbu, o.densFtranUnit, o.densFtranCol, o.densBtran);
       std::fflush(stdout);
