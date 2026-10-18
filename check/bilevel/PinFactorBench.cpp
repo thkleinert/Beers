@@ -1,6 +1,6 @@
 // pin-factor-bench: pinlp BasisFactor vs HiGHS HFactor on real trace bases.
 //
-// Usage: pin-factor-bench [--bases N] [--reps R] [trace ...]
+// Usage: pin-factor-bench [--bases N] [--reps R | --alt R] [trace ...]
 //   default traces: ~/benchmarks/pin-node-lp-20261018/traces/*.trace
 // Per trace it takes the first tree-record basis plus up to N-1 further
 // distinct tree reinstall bases (default N = 3), and reports per basis:
@@ -9,6 +9,10 @@
 // vector, for pinlp::BasisFactor and for HFactor (comparison only; this tool
 // may use HiGHS names, highs/lp_iface/pin/ may not).  Timings: mean over a
 // fixed batch of vectors, best of R repetitions, after a warm-up batch.
+// --alt R instead runs R alternating single repetitions (ours, HFactor,
+// ours, ...) and reports medians, which is robust to drift on a shared box.
+// Diagnostics: PIN_BENCH_PATH=hyper|dense forces the triangle solve path;
+// PIN_BENCH_PATHS=1 prints minor stats and per-pass path counts (stderr).
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -68,12 +72,15 @@ Times benchOurs(const LpModel& model, const std::vector<int32_t>& head0,
   pinlp::Tolerances tol;
   pinlp::BasisFactor f;
   f.setup(lp, tol);
+  if (const char* path = std::getenv("PIN_BENCH_PATH"))
+    f.setSolvePath(path[0] == 'h' ? pinlp::SolvePath::kHyper : path[0] == 'd' ? pinlp::SolvePath::kDense
+                                                                            : pinlp::SolvePath::kAuto);
   std::vector<int32_t> head = head0;
   f.refactor(head.data(), nullptr, nullptr);
   // Build: best of reps of (batch of) refactors.
   {
     double best = 1e300;
-    for (int r = 0; r < std::max(3, reps); ++r) {
+    for (int r = 0; r < std::max(reps == 1 ? 1 : 3, reps); ++r) {
       int calls = 0;
       const auto t0 = Clock::now();
       double el = 0;
@@ -135,6 +142,20 @@ Times benchOurs(const LpModel& model, const std::vector<int32_t>& head0,
     dens += double(out.count()) / m;
   }
   t.densBtran = dens / unitPos.size();
+  if (std::getenv("PIN_BENCH_PATHS")) {
+    const char* names[] = {"col", "tau", "flip", "row", "other"};
+    const auto& stt = e.minor.stats();
+    std::fprintf(stderr, "  singl=%d mkw=%d dense=%dx%d\n", stt.singletonPivots, stt.markowitzPivots, stt.denseRows,
+                 stt.denseCols);
+    for (int cls : {0, 1, 3})
+      for (int pass = 0; pass < 4; ++pass) {
+        const pinlp::PathState& ps = f.pathState(pinlp::SolveClass(cls), pass);
+        if (ps.hyperSolves + ps.denseSolves == 0) continue;
+        std::fprintf(stderr, "  %s pass%d hyper=%llu dense=%llu abort=%llu predE=%.1f predR=%.1f\n", names[cls],
+                     pass, (unsigned long long)ps.hyperSolves, (unsigned long long)ps.denseSolves,
+                     (unsigned long long)ps.dfsAborts, ps.predEdges, ps.predReach);
+      }
+  }
   return t;
 }
 
@@ -152,7 +173,7 @@ Times benchHighs(const LpModel& model, const std::vector<int32_t>& head0,
   f.build();
   {
     double best = 1e300;
-    for (int r = 0; r < std::max(3, reps); ++r) {
+    for (int r = 0; r < std::max(reps == 1 ? 1 : 3, reps); ++r) {
       int calls = 0;
       const auto t0 = Clock::now();
       double el = 0;
@@ -197,15 +218,37 @@ Times benchHighs(const LpModel& model, const std::vector<int32_t>& head0,
   return t;
 }
 
+double median(std::vector<double> v) {
+  std::sort(v.begin(), v.end());
+  const size_t n = v.size();
+  return n % 2 ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
+}
+
+// Field-wise median of the timing fields (structure fields from the first).
+Times medianTimes(const std::vector<Times>& all) {
+  Times t = all.front();
+  auto field = [&](double Times::*f) {
+    std::vector<double> v;
+    for (const Times& a : all) v.push_back(a.*f);
+    t.*f = median(v);
+  };
+  field(&Times::build);
+  field(&Times::ftranUnit);
+  field(&Times::ftranCol);
+  field(&Times::btranUnit);
+  return t;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
-  int maxBases = 3, reps = 3;
+  int maxBases = 3, reps = 3, alt = 0;
   std::vector<std::string> files;
   for (int a = 1; a < argc; ++a) {
     const std::string s = argv[a];
     if (s == "--bases" && a + 1 < argc) maxBases = std::atoi(argv[++a]);
     else if (s == "--reps" && a + 1 < argc) reps = std::atoi(argv[++a]);
+    else if (s == "--alt" && a + 1 < argc) alt = std::atoi(argv[++a]);
     else files.push_back(s);
   }
   if (files.empty()) {
@@ -254,8 +297,19 @@ int main(int argc, char** argv) {
         if (!basic[size_t(j)] && model.a_start[size_t(j) + 1] > model.a_start[size_t(j)]) cols.push_back(j);
       }
       if (cols.empty()) cols.push_back(0);
-      const Times o = benchOurs(model, head, unitRows, cols, unitPos, reps);
-      const Times h = benchHighs(model, head, unitRows, cols, unitPos, o, reps);
+      Times o, h;
+      if (alt > 0) {
+        std::vector<Times> os, hs;
+        for (int r = 0; r < alt; ++r) {
+          os.push_back(benchOurs(model, head, unitRows, cols, unitPos, 1));
+          hs.push_back(benchHighs(model, head, unitRows, cols, unitPos, os.front(), 1));
+        }
+        o = medianTimes(os);
+        h = medianTimes(hs);
+      } else {
+        o = benchOurs(model, head, unitRows, cols, unitPos, reps);
+        h = benchHighs(model, head, unitRows, cols, unitPos, o, reps);
+      }
       const double rb = o.build / h.build, rfu = o.ftranUnit / h.ftranUnit,
                    rfa = o.ftranCol / h.ftranCol, rbu = o.btranUnit / h.btranUnit;
       worst = std::max({worst, rb, rfu, rfa, rbu});
