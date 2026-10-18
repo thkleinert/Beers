@@ -372,6 +372,7 @@ set(highs_sources
     lp_iface/PinNodeRevisedLp.cpp
     lp_iface/pin/IndexedVector.cpp
     lp_iface/pin/LpData.cpp
+    lp_iface/pin/MinorFactor.cpp
     lp_iface/PinNodeLp.cpp
     lp_iface/HighsLpBackend.cpp
     lp_iface/LpSolverFactory.cpp
@@ -549,6 +550,7 @@ set(highs_headers
     lp_iface/PinNodeRevisedLp.h
     lp_iface/pin/IndexedVector.h
     lp_iface/pin/LpData.h
+    lp_iface/pin/MinorFactor.h
     lp_iface/pin/Tolerances.h
     lp_iface/PinNodeLp.h
     lp_iface/HighsLpBackend.h

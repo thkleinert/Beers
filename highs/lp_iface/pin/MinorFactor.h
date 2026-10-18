@@ -1,0 +1,162 @@
+// Sparse LU of the structural basis minor A11 and its triangular solves.
+// Available under the MIT License; see LICENSE.
+//
+// Spec sections 3 (build) and 4.2 (solves).  P A11 Q = L (D + U) with L unit
+// lower, D = diag, U strict upper, all in pivot space t = 0..rank-1.
+//
+// Build: phase A eliminates column and row singletons from two queues (no
+// arithmetic, no fill); phase B is Markowitz with threshold u over count
+// buckets with a search limit; when the active block is denser than
+// denseSwitch (and has >= denseMinSize columns) the remainder is copied to a
+// column-major array and finished by partial pivoting (columns by ascending
+// count, row interchange by max |a|).  No LAPACK.
+//
+// Choices left open by the spec (simplest option kept, complexity as stated):
+//  - The Markowitz search limit applies only once a candidate exists; while
+//    none exists the search continues to higher counts (otherwise a few
+//    numerically empty columns could end the factorization early).
+//  - A column whose largest active entry is below absPivotTol (or that has
+//    no active entries) is declared dependent at once and removed; a row
+//    left without entries is declared dependent.  Dependent rows/columns are
+//    reported in dependentRows()/dependentCols() (equal sizes); entries that
+//    point at them are dropped from L/U, so the factor covers the rank x rank
+//    nonsingular part.  BasisFactor repairs the basis and rebuilds.
+//  - Fill entries with |value| < drop are not created; updated entries that
+//    fall below drop are removed from both files.
+//  - Dense tail emission drops |l|, |u| < drop like the sparse phase.
+//
+// Solves operate on an IndexedVector x of dim rank in pivot space, in push
+// form: solveLower / solveUpper (FTRAN) and solveUpperT / solveLowerT
+// (BTRAN).  Per pass the path is chosen by PathState (hysteresis on an
+// exponentially weighted result density): the hyper-sparse path computes the
+// reach of the support by iterative DFS (explicit stack, StampSet) and
+// processes it in reverse postorder; it aborts to the dense loop when the
+// visited edges exceed dfsAbortFraction * nnz(view).  The dense loop scans
+// all t and then rebuilds the index (O(rank), already paid by the scan).
+#ifndef LP_IFACE_PIN_MINOR_FACTOR_H_
+#define LP_IFACE_PIN_MINOR_FACTOR_H_
+
+#include <cstdint>
+#include <vector>
+
+#include "lp_iface/pin/IndexedVector.h"
+#include "lp_iface/pin/Tolerances.h"
+
+namespace pinlp {
+
+// Path selection: automatic (spec rule) or forced, for tests and benches.
+enum class SolvePath { kAuto = 0, kHyper, kDense };
+
+// Per (operation class, triangle pass) predictor of the result density.
+struct PathState {
+  double predicted = 0;
+  bool hyper = true;
+  uint64_t hyperSolves = 0;
+  uint64_t denseSolves = 0;
+  uint64_t dfsAborts = 0;
+};
+
+// One static triangle view, SoA: line t holds index/value[start[t],
+// start[t+1]).
+struct TriangleView {
+  std::vector<int32_t> start;
+  std::vector<int32_t> index;
+  DoubleArray value;
+  int64_t nnz() const { return int64_t(index.size()); }
+};
+
+// Build and solve scratch shared by all factors of one BasisFactor (not
+// part of an epoch, so old epochs do not keep it alive).
+struct MinorWorkspace {
+  // Active column file (indices + values) and row file (pattern only).
+  std::vector<int32_t> colStart, colLen, colCap, colIdx;
+  std::vector<double> colVal;
+  int32_t colEnd = 0;
+  std::vector<int32_t> rowStart, rowLen, rowCap, rowIdx;
+  int32_t rowEnd = 0;
+  // Count buckets (doubly linked), bucket of each line (-1: unlinked).
+  std::vector<int32_t> colHead, colNext, colPrev, colBucket;
+  std::vector<int32_t> rowHead, rowNext, rowPrev, rowBucket;
+  std::vector<double> colMax;
+  std::vector<uint8_t> colMaxStale, colState, rowState;
+  std::vector<int32_t> colQueue, rowQueue;
+  // Elimination output in local indices, remapped at the end.
+  std::vector<int32_t> lStart, lIdx, uStart, uIdx;
+  std::vector<double> lVal, uVal;
+  // Scatter map for the Schur update.
+  StampSet mark;
+  std::vector<int32_t> posMap;
+  // Dense tail.
+  std::vector<double> dense;
+  std::vector<int32_t> denseRows, denseCols;
+  std::vector<uint8_t> denseDone;
+  // Solve scratch: DFS stack and reach list.
+  StampSet visited;
+  std::vector<int32_t> stackNode, stackPos, reach;
+};
+
+class MinorFactor {
+ public:
+  struct Stats {
+    int singletonPivots = 0;
+    int markowitzPivots = 0;
+    int densePivots = 0;
+    int denseRows = 0;  // active block at the dense switch (0: none)
+    int denseCols = 0;
+  };
+
+  // Factors the k x k minor given column-wise in local coordinates
+  // (rows and columns 0..k-1).  Returns true iff full rank.  threshold is
+  // the Markowitz u (tol.pivotThreshold or the raised value).
+  bool build(int k, const int32_t* colStart, const int32_t* rowIndex,
+             const double* value, const Tolerances& tol, double threshold,
+             MinorWorkspace& ws);
+
+  int dim() const { return k_; }
+  int rank() const { return rank_; }
+  const std::vector<int32_t>& dependentCols() const { return depCols_; }
+  const std::vector<int32_t>& dependentRows() const { return depRows_; }
+  const Stats& stats() const { return stats_; }
+  double absPivotTol() const { return absPivotTol_; }
+  // nnz(L) + nnz(U) + rank (diagonal).
+  int64_t fill() const { return lCol_.nnz() + uRow_.nnz() + rank_; }
+  int64_t lowerNnz() const { return lCol_.nnz(); }
+  int64_t upperNnz() const { return uRow_.nnz(); }
+
+  // Pivot permutation: local row/column of pivot t and back (-1: dependent).
+  const std::vector<int32_t>& rowOfPivot() const { return rowOfPiv_; }
+  const std::vector<int32_t>& colOfPivot() const { return colOfPiv_; }
+  const std::vector<int32_t>& pivotOfRow() const { return pivOfRow_; }
+  const std::vector<int32_t>& pivotOfCol() const { return pivOfCol_; }
+  const DoubleArray& diag() const { return diag_; }
+  const TriangleView& lowerByCol() const { return lCol_; }
+  const TriangleView& lowerByRow() const { return lRow_; }
+  const TriangleView& upperByRow() const { return uRow_; }
+  const TriangleView& upperByCol() const { return uCol_; }
+
+  // x in pivot space, dim rank().  FTRAN: solveLower then solveUpper;
+  // BTRAN: solveUpperT then solveLowerT.
+  void solveLower(IndexedVector& x, PathState& st, const Tolerances& tol,
+                  SolvePath mode, MinorWorkspace& ws) const;
+  void solveUpper(IndexedVector& x, PathState& st, const Tolerances& tol,
+                  SolvePath mode, MinorWorkspace& ws) const;
+  void solveUpperT(IndexedVector& x, PathState& st, const Tolerances& tol,
+                   SolvePath mode, MinorWorkspace& ws) const;
+  void solveLowerT(IndexedVector& x, PathState& st, const Tolerances& tol,
+                   SolvePath mode, MinorWorkspace& ws) const;
+
+ private:
+  friend class MinorBuilder;
+  int k_ = 0;
+  int rank_ = 0;
+  double absPivotTol_ = 0;
+  Stats stats_;
+  std::vector<int32_t> depCols_, depRows_;
+  std::vector<int32_t> rowOfPiv_, colOfPiv_, pivOfRow_, pivOfCol_;
+  DoubleArray diag_;
+  TriangleView lCol_, lRow_, uRow_, uCol_;
+};
+
+}  // namespace pinlp
+
+#endif

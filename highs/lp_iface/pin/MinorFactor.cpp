@@ -1,0 +1,882 @@
+// Available under the MIT License; see LICENSE.
+#include "lp_iface/pin/MinorFactor.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace pinlp {
+
+namespace {
+enum : uint8_t { kActive = 0, kPivoted = 1, kDependent = 2 };
+}  // namespace
+
+// Elimination state machine for one build (spec section 3).
+class MinorBuilder {
+ public:
+  MinorBuilder(MinorFactor& f, MinorWorkspace& w, const Tolerances& tol,
+               double u)
+      : f_(f), w_(w), tol_(tol), u_(u) {}
+
+  bool run(int k, const int32_t* cs, const int32_t* ri, const double* va);
+
+ private:
+  // ---- line storage -------------------------------------------------------
+  void colReserve(int c, int need);
+  void rowReserve(int i, int need);
+  void compactCols(size_t extra);
+  void compactRows(size_t extra);
+  int findInCol(int c, int r) const {
+    const int32_t* p = &w_.colIdx[size_t(w_.colStart[c])];
+    for (int q = 0, n = w_.colLen[c]; q < n; ++q)
+      if (p[q] == r) return q;
+    return -1;
+  }
+  void rowRemove(int i, int c) {
+    int32_t* p = &w_.rowIdx[size_t(w_.rowStart[i])];
+    const int n = w_.rowLen[i];
+    for (int q = 0; q < n; ++q)
+      if (p[q] == c) {
+        p[q] = p[n - 1];
+        --w_.rowLen[i];
+        return;
+      }
+  }
+  // Removes row r from column c and returns its value.
+  double colTake(int c, int r) {
+    const size_t s = size_t(w_.colStart[c]);
+    const int q = findInCol(c, r);
+    const double v = w_.colVal[s + size_t(q)];
+    const int last = --w_.colLen[c];
+    w_.colIdx[s + size_t(q)] = w_.colIdx[s + size_t(last)];
+    w_.colVal[s + size_t(q)] = w_.colVal[s + size_t(last)];
+    return v;
+  }
+  double colMax(int c) {
+    if (w_.colMaxStale[c]) {
+      double m = 0;
+      const size_t s = size_t(w_.colStart[c]);
+      for (int q = 0, n = w_.colLen[c]; q < n; ++q)
+        m = std::max(m, std::fabs(w_.colVal[s + size_t(q)]));
+      w_.colMax[c] = m;
+      w_.colMaxStale[c] = 0;
+    }
+    return w_.colMax[c];
+  }
+  // ---- buckets ------------------------------------------------------------
+  void colLink(int c) {
+    const int b = w_.colLen[c];
+    const int h = w_.colHead[size_t(b)];
+    w_.colNext[c] = h;
+    w_.colPrev[c] = -1;
+    if (h >= 0) w_.colPrev[h] = c;
+    w_.colHead[size_t(b)] = c;
+    w_.colBucket[c] = b;
+  }
+  void colUnlink(int c) {
+    const int b = w_.colBucket[c];
+    if (b < 0) return;
+    const int p = w_.colPrev[c], n = w_.colNext[c];
+    if (p >= 0) w_.colNext[p] = n; else w_.colHead[size_t(b)] = n;
+    if (n >= 0) w_.colPrev[n] = p;
+    w_.colBucket[c] = -1;
+  }
+  void rowLink(int i) {
+    const int b = w_.rowLen[i];
+    const int h = w_.rowHead[size_t(b)];
+    w_.rowNext[i] = h;
+    w_.rowPrev[i] = -1;
+    if (h >= 0) w_.rowPrev[h] = i;
+    w_.rowHead[size_t(b)] = i;
+    w_.rowBucket[i] = b;
+  }
+  void rowUnlink(int i) {
+    const int b = w_.rowBucket[i];
+    if (b < 0) return;
+    const int p = w_.rowPrev[i], n = w_.rowNext[i];
+    if (p >= 0) w_.rowNext[p] = n; else w_.rowHead[size_t(b)] = n;
+    if (n >= 0) w_.rowPrev[n] = p;
+    w_.rowBucket[i] = -1;
+  }
+  void colRebucket(int c) {
+    if (w_.colState[c] != kActive) return;
+    const int len = w_.colLen[c];
+    if (len == 0) {
+      colUnlink(c);
+      w_.colState[c] = kDependent;
+      --activeCols_;
+      return;
+    }
+    if (w_.colBucket[c] != len) {
+      colUnlink(c);
+      colLink(c);
+    }
+    if (len == 1 && phaseA_) w_.colQueue.push_back(c);
+  }
+  void rowRebucket(int i) {
+    if (w_.rowState[i] != kActive) return;
+    const int len = w_.rowLen[i];
+    if (len == 0) {
+      rowUnlink(i);
+      w_.rowState[i] = kDependent;
+      --activeRows_;
+      return;
+    }
+    if (w_.rowBucket[i] != len) {
+      rowUnlink(i);
+      rowLink(i);
+    }
+    if (len == 1 && phaseA_) w_.rowQueue.push_back(i);
+  }
+  // ---- elimination --------------------------------------------------------
+  void killCol(int c);
+  void eliminate(int r, int s);
+  // 1: candidate found; 0: a column was killed, retry; -1: none.
+  int search(int& r, int& s);
+  void denseTail();
+  void finish();
+
+  MinorFactor& f_;
+  MinorWorkspace& w_;
+  const Tolerances& tol_;
+  const double u_;
+  int k_ = 0;
+  int next_ = 0;  // next pivot index
+  int activeCols_ = 0, activeRows_ = 0;
+  int64_t nnzActive_ = 0;
+  double absTol_ = 0;
+  bool phaseA_ = false;
+};
+
+void MinorBuilder::compactCols(size_t extra) {
+  size_t total = extra;
+  for (int c = 0; c < k_; ++c)
+    if (w_.colState[c] == kActive)
+      total += size_t(w_.colLen[c]) + size_t(w_.colLen[c]) / 2 + 4;
+  std::vector<int32_t> idx(std::max(total + total / 2, w_.colIdx.size()));
+  std::vector<double> val(idx.size());
+  size_t end = 0;
+  for (int c = 0; c < k_; ++c) {
+    if (w_.colState[c] != kActive) {
+      w_.colLen[c] = w_.colCap[c] = 0;
+      w_.colStart[c] = 0;
+      continue;
+    }
+    const size_t s = size_t(w_.colStart[c]);
+    const int n = w_.colLen[c];
+    std::memcpy(&idx[end], &w_.colIdx[s], size_t(n) * sizeof(int32_t));
+    std::memcpy(&val[end], &w_.colVal[s], size_t(n) * sizeof(double));
+    w_.colStart[c] = int32_t(end);
+    w_.colCap[c] = n + n / 2 + 4;
+    end += size_t(w_.colCap[c]);
+  }
+  w_.colIdx.swap(idx);
+  w_.colVal.swap(val);
+  w_.colEnd = int32_t(end);
+}
+
+void MinorBuilder::compactRows(size_t extra) {
+  size_t total = extra;
+  for (int i = 0; i < k_; ++i)
+    if (w_.rowState[i] == kActive)
+      total += size_t(w_.rowLen[i]) + size_t(w_.rowLen[i]) / 2 + 4;
+  std::vector<int32_t> idx(std::max(total + total / 2, w_.rowIdx.size()));
+  size_t end = 0;
+  for (int i = 0; i < k_; ++i) {
+    if (w_.rowState[i] != kActive) {
+      w_.rowLen[i] = w_.rowCap[i] = 0;
+      w_.rowStart[i] = 0;
+      continue;
+    }
+    const size_t s = size_t(w_.rowStart[i]);
+    const int n = w_.rowLen[i];
+    std::memcpy(&idx[end], &w_.rowIdx[s], size_t(n) * sizeof(int32_t));
+    w_.rowStart[i] = int32_t(end);
+    w_.rowCap[i] = n + n / 2 + 4;
+    end += size_t(w_.rowCap[i]);
+  }
+  w_.rowIdx.swap(idx);
+  w_.rowEnd = int32_t(end);
+}
+
+void MinorBuilder::colReserve(int c, int need) {
+  if (w_.colCap[c] >= need) return;
+  const int cap = need + need / 2 + 4;
+  if (w_.colStart[c] + w_.colCap[c] == w_.colEnd &&
+      size_t(w_.colStart[c]) + size_t(cap) <= w_.colIdx.size()) {
+    // Last line in the pool: grow in place.
+    w_.colEnd = w_.colStart[c] + cap;
+    w_.colCap[c] = cap;
+    return;
+  }
+  if (size_t(w_.colEnd) + size_t(cap) > w_.colIdx.size()) compactCols(size_t(cap));
+  const size_t s = size_t(w_.colStart[c]), d = size_t(w_.colEnd);
+  const int n = w_.colLen[c];
+  std::memmove(&w_.colIdx[d], &w_.colIdx[s], size_t(n) * sizeof(int32_t));
+  std::memmove(&w_.colVal[d], &w_.colVal[s], size_t(n) * sizeof(double));
+  w_.colStart[c] = int32_t(d);
+  w_.colCap[c] = cap;
+  w_.colEnd += cap;
+}
+
+void MinorBuilder::rowReserve(int i, int need) {
+  if (w_.rowCap[i] >= need) return;
+  const int cap = need + need / 2 + 4;
+  if (w_.rowStart[i] + w_.rowCap[i] == w_.rowEnd &&
+      size_t(w_.rowStart[i]) + size_t(cap) <= w_.rowIdx.size()) {
+    w_.rowEnd = w_.rowStart[i] + cap;
+    w_.rowCap[i] = cap;
+    return;
+  }
+  if (size_t(w_.rowEnd) + size_t(cap) > w_.rowIdx.size()) compactRows(size_t(cap));
+  const size_t s = size_t(w_.rowStart[i]), d = size_t(w_.rowEnd);
+  std::memmove(&w_.rowIdx[d], &w_.rowIdx[s], size_t(w_.rowLen[i]) * sizeof(int32_t));
+  w_.rowStart[i] = int32_t(d);
+  w_.rowCap[i] = cap;
+  w_.rowEnd += cap;
+}
+
+void MinorBuilder::killCol(int c) {
+  const size_t s = size_t(w_.colStart[c]);
+  for (int q = 0, n = w_.colLen[c]; q < n; ++q) {
+    const int i = w_.colIdx[s + size_t(q)];
+    rowRemove(i, c);
+    rowRebucket(i);
+  }
+  nnzActive_ -= w_.colLen[c];
+  w_.colLen[c] = 0;
+  colUnlink(c);
+  w_.colState[c] = kDependent;
+  --activeCols_;
+}
+
+void MinorBuilder::eliminate(int r, int s) {
+  const int t = next_++;
+  const size_t cs = size_t(w_.colStart[s]);
+  const int pq = findInCol(s, r);
+  const double piv = w_.colVal[cs + size_t(pq)];
+  f_.diag_[size_t(t)] = piv;
+  f_.pivOfRow_[size_t(r)] = t;
+  f_.pivOfCol_[size_t(s)] = t;
+  f_.rowOfPiv_[size_t(t)] = r;
+  f_.colOfPiv_[size_t(t)] = s;
+
+  // L column t: the other entries of column s, divided by the pivot.
+  const size_t lBegin = w_.lIdx.size();
+  w_.lStart[size_t(t)] = int32_t(lBegin);
+  const double inv = 1.0 / piv;
+  for (int q = 0, n = w_.colLen[s]; q < n; ++q) {
+    const int i = w_.colIdx[cs + size_t(q)];
+    if (i == r) continue;
+    w_.lIdx.push_back(i);
+    w_.lVal.push_back(w_.colVal[cs + size_t(q)] * inv);
+    rowRemove(i, s);
+  }
+  nnzActive_ -= w_.colLen[s];
+  w_.colLen[s] = 0;
+  colUnlink(s);
+  w_.colState[s] = kPivoted;
+  --activeCols_;
+
+  // U row t: the other entries of row r, taken out of their columns.
+  const size_t uBegin = w_.uIdx.size();
+  w_.uStart[size_t(t)] = int32_t(uBegin);
+  {
+    const size_t rs = size_t(w_.rowStart[r]);
+    for (int q = 0, n = w_.rowLen[r]; q < n; ++q) {
+      const int c = w_.rowIdx[rs + size_t(q)];
+      if (c == s) continue;
+      w_.uIdx.push_back(c);
+      w_.uVal.push_back(colTake(c, r));
+      --nnzActive_;
+    }
+  }
+  w_.rowLen[r] = 0;
+  rowUnlink(r);
+  w_.rowState[r] = kPivoted;
+  --activeRows_;
+
+  const size_t lEnd = w_.lIdx.size(), uEnd = w_.uIdx.size();
+  // Schur complement update a_ic -= l_i * u_c.
+  if (lEnd > lBegin) {
+    for (size_t e = uBegin; e < uEnd; ++e) {
+      const int c = w_.uIdx[e];
+      const double uv = w_.uVal[e];
+      w_.mark.reset();
+      {
+        const size_t s0 = size_t(w_.colStart[c]);
+        for (int q = 0, n = w_.colLen[c]; q < n; ++q) {
+          const int i = w_.colIdx[s0 + size_t(q)];
+          w_.mark.mark(i);
+          w_.posMap[size_t(i)] = q;
+        }
+      }
+      bool cancelled = false;
+      for (size_t g = lBegin; g < lEnd; ++g) {
+        const int i = w_.lIdx[g];
+        const double delta = w_.lVal[g] * uv;
+        if (w_.mark.marked(i)) {
+          double& a = w_.colVal[size_t(w_.colStart[c]) + size_t(w_.posMap[size_t(i)])];
+          a -= delta;
+          if (std::fabs(a) < tol_.drop) {
+            a = 0;
+            cancelled = true;
+          }
+        } else if (std::fabs(delta) >= tol_.drop) {
+          colReserve(c, w_.colLen[c] + 1);
+          const size_t p = size_t(w_.colStart[c]) + size_t(w_.colLen[c]);
+          w_.colIdx[p] = i;
+          w_.colVal[p] = -delta;
+          ++w_.colLen[c];
+          rowReserve(i, w_.rowLen[i] + 1);
+          w_.rowIdx[size_t(w_.rowStart[i]) + size_t(w_.rowLen[i])] = c;
+          ++w_.rowLen[i];
+          ++nnzActive_;
+        }
+      }
+      if (cancelled) {
+        const size_t s0 = size_t(w_.colStart[c]);
+        for (int q = 0; q < w_.colLen[c];) {
+          if (w_.colVal[s0 + size_t(q)] != 0) {
+            ++q;
+            continue;
+          }
+          const int i = w_.colIdx[s0 + size_t(q)];
+          rowRemove(i, c);
+          const int last = --w_.colLen[c];
+          w_.colIdx[s0 + size_t(q)] = w_.colIdx[s0 + size_t(last)];
+          w_.colVal[s0 + size_t(q)] = w_.colVal[s0 + size_t(last)];
+          --nnzActive_;
+        }
+      }
+      w_.colMaxStale[c] = 1;
+      colRebucket(c);
+    }
+  } else {
+    for (size_t e = uBegin; e < uEnd; ++e) {
+      const int c = w_.uIdx[e];
+      w_.colMaxStale[c] = 1;
+      colRebucket(c);
+    }
+  }
+  for (size_t g = lBegin; g < lEnd; ++g) rowRebucket(w_.lIdx[g]);
+}
+
+int MinorBuilder::search(int& br, int& bs) {
+  int64_t best = -1;
+  double bestAbs = 0;
+  int examined = 0;
+  const int limit = tol_.searchLimit;
+  for (int cnt = 1; cnt <= k_; ++cnt) {
+    for (int c = w_.colHead[size_t(cnt)]; c >= 0; c = w_.colNext[c]) {
+      if (best >= 0 && examined >= limit) break;
+      const double cm = colMax(c);
+      if (cm < absTol_) {
+        killCol(c);
+        return 0;
+      }
+      const double thr = u_ * cm;
+      const size_t s0 = size_t(w_.colStart[c]);
+      int bi = -1, bl = 0;
+      double ba = 0;
+      for (int q = 0; q < cnt; ++q) {
+        const double a = std::fabs(w_.colVal[s0 + size_t(q)]);
+        if (a < thr || a < absTol_) continue;
+        const int i = w_.colIdx[s0 + size_t(q)];
+        const int len = w_.rowLen[i];
+        if (bi < 0 || len < bl || (len == bl && a > ba)) {
+          bi = i;
+          bl = len;
+          ba = a;
+        }
+      }
+      ++examined;
+      if (bi < 0) continue;
+      const int64_t merit = int64_t(bl - 1) * (cnt - 1);
+      if (best < 0 || merit < best || (merit == best && ba > bestAbs)) {
+        best = merit;
+        bestAbs = ba;
+        br = bi;
+        bs = c;
+      }
+    }
+    if (best >= 0 && best <= int64_t(cnt - 1) * (cnt - 1)) return 1;
+    for (int r = w_.rowHead[size_t(cnt)]; r >= 0; r = w_.rowNext[r]) {
+      if (best >= 0 && examined >= limit) break;
+      const size_t r0 = size_t(w_.rowStart[r]);
+      for (int q = 0; q < cnt; ++q) {
+        const int s = w_.rowIdx[r0 + size_t(q)];
+        const int p = findInCol(s, r);
+        const double a = std::fabs(w_.colVal[size_t(w_.colStart[s]) + size_t(p)]);
+        if (a < absTol_ || a < u_ * colMax(s)) continue;
+        const int64_t merit = int64_t(cnt - 1) * (w_.colLen[s] - 1);
+        if (best < 0 || merit < best || (merit == best && a > bestAbs)) {
+          best = merit;
+          bestAbs = a;
+          br = r;
+          bs = s;
+        }
+      }
+      ++examined;
+    }
+    if (best >= 0 && best <= int64_t(cnt) * (cnt - 1)) return 1;
+    if (best >= 0 && examined >= limit) return 1;
+  }
+  return best >= 0 ? 1 : -1;
+}
+
+void MinorBuilder::denseTail() {
+  // Columns in ascending count order, rows: every active row.
+  w_.denseCols.clear();
+  for (int cnt = 1; cnt <= k_; ++cnt)
+    for (int c = w_.colHead[size_t(cnt)]; c >= 0; c = w_.colNext[c])
+      w_.denseCols.push_back(c);
+  w_.denseRows.clear();
+  for (int i = 0; i < k_; ++i)
+    if (w_.rowState[i] == kActive) {
+      w_.posMap[size_t(i)] = int32_t(w_.denseRows.size());
+      w_.denseRows.push_back(i);
+    }
+  const int rA = int(w_.denseRows.size()), cA = int(w_.denseCols.size());
+  f_.stats_.denseRows = rA;
+  f_.stats_.denseCols = cA;
+  w_.dense.assign(size_t(rA) * size_t(cA), 0.0);
+  double* const D = w_.dense.data();
+  for (int cc = 0; cc < cA; ++cc) {
+    const int c = w_.denseCols[size_t(cc)];
+    const size_t s0 = size_t(w_.colStart[c]);
+    for (int q = 0, n = w_.colLen[c]; q < n; ++q)
+      D[size_t(cc) * rA + size_t(w_.posMap[size_t(w_.colIdx[s0 + size_t(q)])])] =
+          w_.colVal[s0 + size_t(q)];
+  }
+  w_.denseDone.assign(size_t(rA), 0);
+  std::vector<int32_t>& lrows = w_.stackNode;  // reuse as scratch
+  std::vector<double> lvals;
+  lrows.clear();
+  for (int cc = 0; cc < cA; ++cc) {
+    const int c = w_.denseCols[size_t(cc)];
+    double* const col = D + size_t(cc) * rA;
+    int pr = -1;
+    double pa = 0;
+    for (int rr = 0; rr < rA; ++rr) {
+      if (w_.denseDone[size_t(rr)]) continue;
+      const double a = std::fabs(col[rr]);
+      if (a > pa) {
+        pa = a;
+        pr = rr;
+      }
+    }
+    w_.colState[c] = kDependent;  // overwritten below when pivoted
+    colUnlink(c);
+    if (pr < 0 || pa < absTol_) continue;
+    const int r = w_.denseRows[size_t(pr)];
+    const double piv = col[pr];
+    const int t = next_++;
+    ++f_.stats_.densePivots;
+    f_.diag_[size_t(t)] = piv;
+    f_.pivOfRow_[size_t(r)] = t;
+    f_.pivOfCol_[size_t(c)] = t;
+    f_.rowOfPiv_[size_t(t)] = r;
+    f_.colOfPiv_[size_t(t)] = c;
+    w_.colState[c] = kPivoted;
+    w_.rowState[r] = kPivoted;
+    w_.denseDone[size_t(pr)] = 1;
+    w_.lStart[size_t(t)] = int32_t(w_.lIdx.size());
+    lrows.clear();
+    lvals.clear();
+    const double inv = 1.0 / piv;
+    for (int rr = 0; rr < rA; ++rr) {
+      if (w_.denseDone[size_t(rr)] || col[rr] == 0) continue;
+      const double l = col[rr] * inv;
+      lrows.push_back(rr);
+      lvals.push_back(l);
+      if (std::fabs(l) >= tol_.drop) {
+        w_.lIdx.push_back(w_.denseRows[size_t(rr)]);
+        w_.lVal.push_back(l);
+      }
+    }
+    w_.uStart[size_t(t)] = int32_t(w_.uIdx.size());
+    for (int cc2 = cc + 1; cc2 < cA; ++cc2) {
+      double* const col2 = D + size_t(cc2) * rA;
+      const double uv = col2[pr];
+      if (uv == 0) continue;
+      if (std::fabs(uv) >= tol_.drop) {
+        w_.uIdx.push_back(w_.denseCols[size_t(cc2)]);
+        w_.uVal.push_back(uv);
+      }
+      for (size_t g = 0; g < lrows.size(); ++g) col2[lrows[g]] -= lvals[g] * uv;
+    }
+  }
+  for (int i = 0; i < k_; ++i)
+    if (w_.rowState[i] == kActive) {
+      w_.rowState[i] = kDependent;
+      rowUnlink(i);
+    }
+  activeCols_ = activeRows_ = 0;
+}
+
+void MinorBuilder::finish() {
+  MinorFactor& f = f_;
+  const int k = k_;
+  const int rank = next_;
+  f.rank_ = rank;
+  f.depCols_.clear();
+  f.depRows_.clear();
+  for (int c = 0; c < k; ++c)
+    if (f.pivOfCol_[size_t(c)] < 0) f.depCols_.push_back(c);
+  for (int i = 0; i < k; ++i)
+    if (f.pivOfRow_[size_t(i)] < 0) f.depRows_.push_back(i);
+  w_.lStart[size_t(rank)] = int32_t(w_.lIdx.size());
+  w_.uStart[size_t(rank)] = int32_t(w_.uIdx.size());
+
+  // Column view of L and row view of U directly (remapped, dependent
+  // targets dropped); the transposed views by counting sort.
+  auto emit = [&](const std::vector<int32_t>& start, const std::vector<int32_t>& idx,
+                  const std::vector<double>& val, const std::vector<int32_t>& map,
+                  TriangleView& line, TriangleView& cross) {
+    line.start.assign(size_t(rank) + 1, 0);
+    line.index.clear();
+    line.value.clear();
+    line.index.reserve(idx.size());
+    line.value.reserve(idx.size());
+    cross.start.assign(size_t(rank) + 1, 0);
+    for (int t = 0; t < rank; ++t) {
+      for (int32_t e = start[size_t(t)]; e < start[size_t(t) + 1]; ++e) {
+        const int tt = map[size_t(idx[size_t(e)])];
+        if (tt < 0) continue;
+        line.index.push_back(tt);
+        line.value.push_back(val[size_t(e)]);
+        ++cross.start[size_t(tt) + 1];
+      }
+      line.start[size_t(t) + 1] = int32_t(line.index.size());
+    }
+    for (int t = 0; t < rank; ++t) cross.start[size_t(t) + 1] += cross.start[size_t(t)];
+    const size_t nnz = line.index.size();
+    cross.index.resize(nnz);
+    cross.value.resize(nnz);
+    std::vector<int32_t>& next = w_.stackPos;
+    next.assign(cross.start.begin(), cross.start.end() - 1);
+    for (int t = 0; t < rank; ++t)
+      for (int32_t e = line.start[size_t(t)]; e < line.start[size_t(t) + 1]; ++e) {
+        const int tt = line.index[size_t(e)];
+        const int32_t p = next[size_t(tt)]++;
+        cross.index[size_t(p)] = t;
+        cross.value[size_t(p)] = line.value[size_t(e)];
+      }
+  };
+  emit(w_.lStart, w_.lIdx, w_.lVal, f.pivOfRow_, f.lCol_, f.lRow_);
+  emit(w_.uStart, w_.uIdx, w_.uVal, f.pivOfCol_, f.uRow_, f.uCol_);
+}
+
+bool MinorBuilder::run(int k, const int32_t* cs, const int32_t* ri,
+                       const double* va) {
+  k_ = k;
+  MinorFactor& f = f_;
+  f.k_ = k;
+  f.stats_ = MinorFactor::Stats();
+  f.rowOfPiv_.assign(size_t(k), -1);
+  f.colOfPiv_.assign(size_t(k), -1);
+  f.pivOfRow_.assign(size_t(k), -1);
+  f.pivOfCol_.assign(size_t(k), -1);
+  f.diag_.resize(0);
+  f.diag_.resize(size_t(k));
+  const size_t ku = size_t(k);
+  w_.colStart.resize(ku); w_.colLen.resize(ku); w_.colCap.resize(ku);
+  w_.rowStart.resize(ku); w_.rowLen.assign(ku, 0); w_.rowCap.resize(ku);
+  w_.colHead.assign(ku + 1, -1); w_.colNext.resize(ku); w_.colPrev.resize(ku);
+  w_.colBucket.assign(ku, -1);
+  w_.rowHead.assign(ku + 1, -1); w_.rowNext.resize(ku); w_.rowPrev.resize(ku);
+  w_.rowBucket.assign(ku, -1);
+  w_.colMax.resize(ku);
+  w_.colMaxStale.assign(ku, 1);
+  w_.colState.assign(ku, kActive);
+  w_.rowState.assign(ku, kActive);
+  w_.posMap.resize(ku);
+  if (w_.mark.dim() < k) w_.mark.setup(k);
+  w_.lStart.resize(ku + 1); w_.uStart.resize(ku + 1);
+  w_.lIdx.clear(); w_.lVal.clear(); w_.uIdx.clear(); w_.uVal.clear();
+  w_.colQueue.clear(); w_.rowQueue.clear();
+
+  // Column file with 50% slack; row file by counting.
+  const int64_t nnz = k ? cs[k] - cs[0] : 0;
+  size_t need = 0;
+  double maxAbs = 0;
+  for (int c = 0; c < k; ++c) {
+    const int n = cs[c + 1] - cs[c];
+    need += size_t(n) + size_t(n) / 2 + 4;
+    for (int32_t e = cs[c]; e < cs[c + 1]; ++e) {
+      ++w_.rowLen[size_t(ri[e])];
+      maxAbs = std::max(maxAbs, std::fabs(va[e]));
+    }
+  }
+  absTol_ = tol_.absPivotRelative * std::max(1.0, maxAbs);
+  f.absPivotTol_ = absTol_;
+  if (w_.colIdx.size() < 2 * need) {
+    w_.colIdx.resize(2 * need);
+    w_.colVal.resize(2 * need);
+  }
+  size_t end = 0;
+  for (int c = 0; c < k; ++c) {
+    const int n = cs[c + 1] - cs[c];
+    w_.colStart[size_t(c)] = int32_t(end);
+    w_.colLen[size_t(c)] = n;
+    w_.colCap[size_t(c)] = n + n / 2 + 4;
+    std::memcpy(&w_.colIdx[end], ri + cs[c], size_t(n) * sizeof(int32_t));
+    std::memcpy(&w_.colVal[end], va + cs[c], size_t(n) * sizeof(double));
+    end += size_t(w_.colCap[size_t(c)]);
+  }
+  w_.colEnd = int32_t(end);
+  size_t rneed = 0;
+  for (int i = 0; i < k; ++i) rneed += size_t(w_.rowLen[size_t(i)]) * 3 / 2 + 4;
+  if (w_.rowIdx.size() < 2 * rneed) w_.rowIdx.resize(2 * rneed);
+  end = 0;
+  for (int i = 0; i < k; ++i) {
+    w_.rowStart[size_t(i)] = int32_t(end);
+    w_.rowCap[size_t(i)] = w_.rowLen[size_t(i)] * 3 / 2 + 4;
+    end += size_t(w_.rowCap[size_t(i)]);
+    w_.rowLen[size_t(i)] = 0;
+  }
+  w_.rowEnd = int32_t(end);
+  for (int c = 0; c < k; ++c)
+    for (int32_t e = cs[c]; e < cs[c + 1]; ++e) {
+      const int i = ri[e];
+      w_.rowIdx[size_t(w_.rowStart[size_t(i)]) + size_t(w_.rowLen[size_t(i)]++)] = c;
+    }
+  nnzActive_ = nnz;
+  activeCols_ = activeRows_ = k;
+  next_ = 0;
+  phaseA_ = true;
+  for (int c = 0; c < k; ++c) {
+    if (w_.colLen[size_t(c)] == 0) {
+      w_.colState[size_t(c)] = kDependent;
+      --activeCols_;
+      continue;
+    }
+    colLink(c);
+    if (w_.colLen[size_t(c)] == 1) w_.colQueue.push_back(c);
+  }
+  for (int i = 0; i < k; ++i) {
+    if (w_.rowLen[size_t(i)] == 0) {
+      w_.rowState[size_t(i)] = kDependent;
+      --activeRows_;
+      continue;
+    }
+    rowLink(i);
+    if (w_.rowLen[size_t(i)] == 1) w_.rowQueue.push_back(i);
+  }
+
+  // Phase A: singletons.
+  size_t cq = 0, rq = 0;
+  while (cq < w_.colQueue.size() || rq < w_.rowQueue.size()) {
+    while (cq < w_.colQueue.size()) {
+      const int c = w_.colQueue[cq++];
+      if (w_.colState[size_t(c)] != kActive || w_.colLen[size_t(c)] != 1) continue;
+      const size_t s0 = size_t(w_.colStart[size_t(c)]);
+      if (std::fabs(w_.colVal[s0]) < absTol_) {
+        killCol(c);
+        continue;
+      }
+      eliminate(w_.colIdx[s0], c);
+      ++f.stats_.singletonPivots;
+    }
+    while (rq < w_.rowQueue.size()) {
+      const int r = w_.rowQueue[rq++];
+      if (w_.rowState[size_t(r)] != kActive || w_.rowLen[size_t(r)] != 1) continue;
+      const int s = w_.rowIdx[size_t(w_.rowStart[size_t(r)])];
+      const int p = findInCol(s, r);
+      const double a = std::fabs(w_.colVal[size_t(w_.colStart[size_t(s)]) + size_t(p)]);
+      if (a < absTol_ || a < u_ * colMax(s)) continue;
+      eliminate(r, s);
+      ++f.stats_.singletonPivots;
+    }
+  }
+  phaseA_ = false;
+
+  // Phase B: Markowitz, with the dense tail switch.
+  while (activeCols_ > 0) {
+    if (activeCols_ >= tol_.denseMinSize &&
+        double(nnzActive_) > tol_.denseSwitch * double(activeCols_) * double(activeRows_)) {
+      denseTail();
+      break;
+    }
+    int r = -1, s = -1;
+    const int found = search(r, s);
+    if (found == 0) continue;
+    if (found < 0) break;
+    eliminate(r, s);
+    ++f.stats_.markowitzPivots;
+  }
+  finish();
+  return f.rank_ == k;
+}
+
+bool MinorFactor::build(int k, const int32_t* colStart, const int32_t* rowIndex,
+                        const double* value, const Tolerances& tol,
+                        double threshold, MinorWorkspace& ws) {
+  MinorBuilder b(*this, ws, tol, threshold);
+  return b.run(k, colStart, rowIndex, value);
+}
+
+// ---- triangular solves ------------------------------------------------------
+
+namespace {
+
+// Dense loop over all t in the given direction, then index rebuild.
+inline void denseLoop(const TriangleView& v, const double* diag, bool ascending,
+                      IndexedVector& x) {
+  double* const xv = x.values();
+  const int k = x.dim();
+  const int32_t* const st = v.start.data();
+  const int32_t* const ix = v.index.data();
+  const double* const vl = v.value.data();
+  if (ascending) {
+    for (int t = 0; t < k; ++t) {
+      double xt = xv[t];
+      if (xt == 0) continue;
+      if (diag) xv[t] = xt = xt / diag[t];
+      for (int32_t e = st[t], end = st[t + 1]; e < end; ++e) xv[ix[e]] -= vl[e] * xt;
+    }
+  } else {
+    for (int t = k - 1; t >= 0; --t) {
+      double xt = xv[t];
+      if (xt == 0) continue;
+      if (diag) xv[t] = xt = xt / diag[t];
+      for (int32_t e = st[t], end = st[t + 1]; e < end; ++e) xv[ix[e]] -= vl[e] * xt;
+    }
+  }
+  x.reindex();
+}
+
+// Reach of the support of x in the graph of v (edge t -> index of line t),
+// in postorder.  Returns -1 if the edge budget is exceeded.
+inline int computeReach(const TriangleView& v, const IndexedVector& x,
+                        int64_t budget, MinorWorkspace& ws) {
+  const int k = x.dim();
+  if (ws.visited.dim() < k) ws.visited.setup(k);
+  if (int(ws.stackNode.size()) < k) {
+    ws.stackNode.resize(size_t(k));
+    ws.stackPos.resize(size_t(k));
+  }
+  if (int(ws.reach.size()) < k) ws.reach.resize(size_t(k));
+  ws.visited.reset();
+  const int32_t* const st = v.start.data();
+  const int32_t* const ix = v.index.data();
+  int32_t* const node = ws.stackNode.data();
+  int32_t* const pos = ws.stackPos.data();
+  int32_t* const out = ws.reach.data();
+  int n = 0;
+  int64_t edges = 0;
+  const int32_t* const rhs = x.index();
+  for (int a = 0, na = x.count(); a < na; ++a) {
+    const int s = rhs[a];
+    if (ws.visited.marked(s)) continue;
+    ws.visited.mark(s);
+    int top = 0;
+    node[0] = s;
+    pos[0] = st[s];
+    while (top >= 0) {
+      const int t = node[top];
+      int32_t p = pos[top];
+      const int32_t end = st[t + 1];
+      bool pushed = false;
+      while (p < end) {
+        const int nx = ix[p++];
+        ++edges;
+        if (!ws.visited.marked(nx)) {
+          ws.visited.mark(nx);
+          pos[top] = p;
+          ++top;
+          node[top] = nx;
+          pos[top] = st[nx];
+          pushed = true;
+          break;
+        }
+      }
+      if (edges > budget) return -1;
+      if (!pushed) {
+        out[n++] = t;
+        --top;
+      }
+    }
+  }
+  return n;
+}
+
+void triangleSolve(const TriangleView& v, const double* diag, bool ascending,
+                   IndexedVector& x, PathState& ps, const Tolerances& tol,
+                   SolvePath mode, MinorWorkspace& ws) {
+  const int k = x.dim();
+  if (k == 0) return;
+  bool useHyper;
+  if (mode == SolvePath::kHyper) {
+    useHyper = x.indexed();
+  } else if (mode == SolvePath::kDense) {
+    useHyper = false;
+  } else {
+    if (ps.hyper && ps.predicted > tol.hyperLeave) ps.hyper = false;
+    if (!ps.hyper && ps.predicted < tol.hyperEnter) ps.hyper = true;
+    useHyper = ps.hyper && x.indexed() &&
+               double(x.count()) < tol.hyperRhsDensity * double(k);
+  }
+  bool done = false;
+  if (useHyper) {
+    const int64_t budget = mode == SolvePath::kHyper
+                               ? INT64_MAX
+                               : int64_t(tol.dfsAbortFraction * double(v.nnz()));
+    const int n = computeReach(v, x, budget, ws);
+    if (n < 0) {
+      ++ps.dfsAborts;
+    } else {
+      double* const xv = x.values();
+      const int32_t* const st = v.start.data();
+      const int32_t* const ix = v.index.data();
+      const double* const vl = v.value.data();
+      int32_t* const list = ws.reach.data();
+      for (int a = n - 1; a >= 0; --a) {
+        const int t = list[a];
+        double xt = xv[t];
+        if (xt == 0) continue;
+        if (diag) xv[t] = xt = xt / diag[t];
+        for (int32_t e = st[t], end = st[t + 1]; e < end; ++e) xv[ix[e]] -= vl[e] * xt;
+      }
+      // Drop exact zeros so the index stays duplicate-safe.
+      int m = 0;
+      for (int a = 0; a < n; ++a)
+        if (xv[list[a]] != 0) list[m++] = list[a];
+      x.assignIndex(list, m);
+      ++ps.hyperSolves;
+      done = true;
+    }
+  }
+  if (!done) {
+    denseLoop(v, diag, ascending, x);
+    ++ps.denseSolves;
+  }
+  ps.predicted = (1 - tol.predictorAlpha) * ps.predicted +
+                 tol.predictorAlpha * (double(x.count()) / double(k));
+}
+
+}  // namespace
+
+void MinorFactor::solveLower(IndexedVector& x, PathState& st,
+                             const Tolerances& tol, SolvePath mode,
+                             MinorWorkspace& ws) const {
+  triangleSolve(lCol_, nullptr, true, x, st, tol, mode, ws);
+}
+void MinorFactor::solveUpper(IndexedVector& x, PathState& st,
+                             const Tolerances& tol, SolvePath mode,
+                             MinorWorkspace& ws) const {
+  triangleSolve(uCol_, diag_.data(), false, x, st, tol, mode, ws);
+}
+void MinorFactor::solveUpperT(IndexedVector& x, PathState& st,
+                              const Tolerances& tol, SolvePath mode,
+                              MinorWorkspace& ws) const {
+  triangleSolve(uRow_, diag_.data(), true, x, st, tol, mode, ws);
+}
+void MinorFactor::solveLowerT(IndexedVector& x, PathState& st,
+                              const Tolerances& tol, SolvePath mode,
+                              MinorWorkspace& ws) const {
+  triangleSolve(lRow_, nullptr, false, x, st, tol, mode, ws);
+}
+
+}  // namespace pinlp
