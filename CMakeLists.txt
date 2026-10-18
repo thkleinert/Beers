@@ -116,6 +116,7 @@ endif()
 # only; default OFF): LP_IFACE_CPLEX, CPLEX_ROOT.
 include(lp-iface-cplex)
 include(pin-node-lapack)
+include(lp-iface-upstream)
 
 include(CMakeDependentOption)
 

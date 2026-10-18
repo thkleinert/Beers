@@ -3,7 +3,8 @@
 `HBS_PIN_NODE_LP=1` opts the HiGHS adapter into independent bounded-variable
 dual-simplex arithmetic for warm `kLpHintNodeResolve` requests. Defaults are
 unchanged. Cold bootstrap and unsupported or numerically doubtful episodes
-use native HiGHS. This is an experiment; no general performance claim is made.
+use native HiGHS. Native node-trace capture also uses the native path so its
+recorded state and solve events remain complete. This is an experiment; no general performance claim is made.
 
 Both engines use `A x + z = 0`, with implicit logical columns `+I` and bounds
 `-row_upper <= z <= -row_lower`. Nonbasic values move to dual-feasible finite
