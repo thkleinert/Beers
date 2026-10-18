@@ -1,0 +1,96 @@
+# Independent warm-node LP prototype
+
+`HBS_PIN_NODE_LP=1` opts the HiGHS adapter into independent bounded-variable
+dual-simplex arithmetic for warm `kLpHintNodeResolve` requests. Defaults are
+unchanged. Cold bootstrap and unsupported or numerically doubtful episodes
+use native HiGHS. This is an experiment; no general performance claim is made.
+
+Both engines use `A x + z = 0`, with implicit logical columns `+I` and bounds
+`-row_upper <= z <= -row_lower`. Nonbasic values move to dual-feasible finite
+endpoints, or zero when free. Fixed, free, ranged, one-sided and nonzero RHS
+rows are supported. Follower multipliers remain ordinary structural variables;
+the node LP's own multipliers have the usual reduced-cost convention.
+
+The small packed lane retains `B^-1 [A I]` in row-major storage, basic values,
+reduced costs, basis positions and exact unscaled dual steepest-edge norms.
+It performs incremental pivots without per-node inversion or per-pivot full
+primal/dual reconstruction. It is capped at 512 thousand tableau entries
+(4 MiB), 1500 rows and 12000 total variables. Long/degenerate episodes decline.
+The earlier large-tableau prototype spent 42.2 seconds constructing 17
+1303-by-2394 node tableaus and lost heavily against tuned HiGHS; the work cap
+prevents repeating that preparation path. See [dense_kernel.md](dense_kernel.md)
+for the distinct historical dense-inverse experiment.
+
+Models above the packed work cap can use `PinNodeRevisedLp` in a build with
+`-DPIN_NODE_LAPACK=ON` (default OFF). It retains the original column-major
+structural matrix and factors an independent basis anchor with LP64 LAPACK.
+Basic identity columns are eliminated analytically: only the square structural
+minor is factored. A bounded eta chain preserves factors across pivots; weak
+updates and 48-update epochs trigger its own factorization and reconstruction.
+No transformed full tableau or native simplex arithmetic is used in this lane.
+Its initial pricing rule is largest primal infeasibility, with a two-pass Harris
+ratio test; it exports no steepest-edge weights. Limits are 4000 rows, 24000
+total variables and 16 million structural matrix entries. These are work/memory
+caps, not instance-family rules or automatic density tuning.
+
+The LAPACK build links Apple Accelerate on macOS, or discovered BLAS/LAPACK on
+Unix. Arithmetic requires a controllable serial BLAS. macOS 15+ uses per-thread
+`BLASSetThreading` and restores the caller's setting. Recognized OpenBLAS is
+set to one thread once and checked on subsequent operations. An unknown BLAS
+backend declines. `-DPIN_NODE_SERIAL_BLAS=ON` is an explicit assertion that a
+selected BLAS is inherently serial; do not use it for a threaded runtime.
+Default builds retain no BLAS/LAPACK dependency from these engines.
+
+Changed points are accepted only after independent original-CSC primal
+activities and reduced costs pass feasibility checks in original units. The
+objective includes the original sense and offset. When bound edits change no
+variable value and require no pivot, the previously checked matrix products,
+equality residual and objective remain valid. The kernel rechecks all current
+bounds, endpoints and canonical reduced-cost signs, including fixed-variable
+releases, and republishes canonical output overlays. This skips a fresh CSC
+product. These are ordinary floating-point tolerance checks, not exact
+arithmetic certificates. Infeasibility, rays and cutoff claims remain native.
+
+All basis, solution and factor queries serve the active independent state.
+Inverse rows and transformed columns receive original-basis residual checks;
+structural tableau rows use a checked inverse row and the original matrix.
+Failures refuse the query and prevent further use of bad factors. Raw native
+access synchronizes and solves natively when needed, so native information is
+never presented as current while stale.
+
+A bounded cache retains up to 128 exported/replaced exact-status basis
+checkpoints and 64 MiB of charged numerical storage. State, matrix and anchor
+blocks use copy on write; packed tableaus copy only on an actual pivot.
+`saveIterate` / `restoreIterate` use the same ownership. Matrix, cost and
+feasibility-tolerance generations invalidate checkpoints. Reapplying unchanged
+settings preserves them. A basis absent from the cache is imported natively.
+
+Finite simplex iteration limits are honored: a finite request overrides the
+sticky configured limit; otherwise the configured limit applies. The independent
+repair receives that budget, attempted pivots are deducted before native
+fallback, and reported iterations include both parts. This matters for live
+tree LPs, which normally have a sticky 10000-or-larger cap. Interrupts and wall
+limits are checked during preparation and repair; attempted time is deducted
+before fallback. Finite work-budget requests remain native while independent
+arithmetic-to-synthetic-effort calibration is experimental. Raw arithmetic
+counts currently enter adapter effort; do not infer equal deterministic effort
+across engines. Wall time including initialization, fallback and checkpoint
+cost is the performance criterion.
+
+`HBS_PIN_NODE_LP_REPORT` prints `PIN_NODE_LP` summaries and `PIN_NODE_DETAIL`
+counters at destruction. They include preparation/repair/verification/native
+seconds, certificate reuse, cache/copy work, revised seeds/acceptances/pivots/
+refactors, anchor rank and finite-iteration attempts. `accepted_pivots` buckets
+are 0, 1, 2-4, 5-16, 17+. Packed `decline_reason` indices are none, limit,
+crossed bounds, incompatible dual endpoint, no ratio candidate, nonfinite
+arithmetic, degeneracy guard, pivot guard, failed verification, invalid factors
+and no prepared state; revised refusals currently share the failed-verification
+bucket. Diagnostic timings intentionally vary; omit REPORT in exact-log tests.
+
+`hbs-test-pin-node-lp` compares supported repairs/refusals with native controls,
+checks actual independent accepted pivots/cache hits/certificate reuse, finite
+sticky/request overrides and fallback accounting. LAPACK builds additionally
+require serial BLAS availability and exercise a revised rank-one anchor, eta
+pivot, snapshot restoration and checked exports. `--benchmark ROWS REPETITIONS`
+is a controlled packed repeated-bound-edit helper; authentic traces and full
+tree solves are still needed for application performance claims.

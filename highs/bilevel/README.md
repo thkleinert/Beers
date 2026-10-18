@@ -181,6 +181,7 @@ Reference material — read these before changing the corresponding subsystem.
 | [`propagation_hardening.md`](docs/propagation_hardening.md) | Propagation soundness work (the longest doc here) |
 | [`lp_groundwork.md`](docs/lp_groundwork.md) | LP relaxation, simplex, and node-throughput changes |
 | [`lp_solver_interface.md`](docs/lp_solver_interface.md) | Solver-neutral LP interface (CPLEX as second backend): contract, capabilities, effort units, stage plan |
+| [`pin_node_lp.md`](docs/pin_node_lp.md) | Optional independent packed-tableau warm-node prototype |
 | [`node_lp_fast_lanes.md`](docs/node_lp_fast_lanes.md) | The warm node-LP re-solve lane |
 | [`determinism.md`](docs/determinism.md) · [`parallel_tree_search.md`](docs/parallel_tree_search.md) | Reproducibility; parallel search |
 | [`root_lp_racing.md`](docs/root_lp_racing.md) | The root LP's solver choice |

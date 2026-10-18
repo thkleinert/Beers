@@ -2584,3 +2584,14 @@ Related: [lp_groundwork.md](lp_groundwork.md),
 [determinism.md](determinism.md),
 [solver_options.md](solver_options.md),
 [measured_negatives.md](measured_negatives.md).
+
+## Optional independent warm-node prototype
+
+`HighsLpBackend` can delegate supported bound-only node requests to the
+independent `PinNodeLp` dual-simplex kernel with `HBS_PIN_NODE_LP=1`.
+The adapter retains all interface capabilities through explicit HiGHS
+fallback; the kernel itself accepts validated optimal results only and
+does not implement cold solves, Farkas certificates or finite work limits.
+See [pin_node_lp.md](pin_node_lp.md) for state ownership, verification,
+accounting and the experimental limitations. The default forwarding
+behavior is unchanged.

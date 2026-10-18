@@ -37,6 +37,7 @@
 
 #include "Highs.h"
 #include "lp_iface/LpSolverInterface.h"
+#include "lp_iface/PinNodeEngine.h"
 #include "util/HVector.h"
 
 // Which Highs entry point solve() calls.
@@ -323,8 +324,29 @@ class HighsLpBackend : public LpSolverInterface {
   // ---- Raw solver (migration and out-of-scope features only) -------------
   // Every use is tagged LPIFACE-HATCH(<site id>) and reports mutations with
   // notifyExternalChange().  Nobody may call setCallback on it.
-  Highs& highs() { return highs_; }
-  const Highs& highs() const { return highs_; }
+  Highs& highs();
+  const Highs& highs() const;
+
+  struct PinNodeStats {
+    int64_t attempts = 0, accepted = 0, declined = 0, seeds = 0, pivots = 0;
+    double prepare_seconds = 0, repair_seconds = 0, verify_seconds = 0;
+    double synchronize_seconds = 0, fallback_seconds = 0, density = 0;
+    int64_t certificate_reuses = 0, full_verifications = 0;
+    int64_t cache_hits = 0, cache_misses = 0, state_copies = 0;
+    int64_t seed_size_refusals = 0, seed_failures = 0;
+    int64_t accepted_pivots[5] = {0,0,0,0,0};
+    int64_t decline_reason[PinNodeLp::kNumDeclines+1] = {0};
+    double state_copy_seconds = 0, tableau_copy_seconds = 0;
+    size_t tableau_copy_bytes = 0;
+    int64_t revised_seeds=0,revised_accepted=0,revised_pivots=0,revised_refactors=0;
+    int64_t finite_iteration_attempts=0;
+    int anchor_rank=0;
+    int rows = 0, cols = 0;
+  };
+  const PinNodeStats& pinNodeStats() const { return pin_stats_; }
+  // Explicit testing / embedding override; environment HBS_PIN_NODE_LP
+  // selects the same optional warm kernel, default off.
+  void enablePinNodeLp(bool on) { abandonPin(); saved_pin_.reset(); pin_cache_.clear(); pin_enabled_ = on; }
 
   // ---- Conversions ---------------------------------------------------------
   // HighsLp -> LpModel (column-wise copy).  kError for a non-continuous
@@ -345,7 +367,7 @@ class HighsLpBackend : public LpSolverInterface {
   // Native effort: HEkk's cumulative synthetic tick count; one LP work unit
   // is one tick exactly.
   double nativeEffort() const override {
-    return highs_.cumulativeSyntheticTick();
+    return highs_.cumulativeSyntheticTick() + pin_effort_;
   }
   double nativeEffortPerUnit() const override { return 1.0; }
 
@@ -384,6 +406,22 @@ class HighsLpBackend : public LpSolverInterface {
   // coincide, otherwise a converted copy in `buffer`.
   const HighsInt* highsIndex(const LpIndex* data, LpIndex num,
                              std::vector<HighsInt>& buffer) const;
+
+  void seedPin(double seconds = kLpInf, const std::atomic<bool>* interrupt = nullptr);
+  void abandonPin();
+  void invalidatePinResult() { pin_current_ = false; }
+  void synchronizePinForRawAccess();
+  void makePinUnique();
+  void rememberPin() const;
+  struct PinCheckpoint { uint64_t hash; std::shared_ptr<PinNodeEngine> state; };
+  std::shared_ptr<PinNodeEngine> pin_;
+  std::shared_ptr<PinNodeEngine> saved_pin_;
+  mutable std::vector<PinCheckpoint> pin_cache_;
+  bool pin_enabled_ = false, pin_current_ = false, pin_seen_node_ = false;
+  double pin_effort_ = 0;
+  LpCount native_pin_iterations_ = 0;
+  LpSolveResult pin_result_;
+  mutable PinNodeStats pin_stats_;
 
   Highs highs_;
   HighsLpBackendConfig config_;
