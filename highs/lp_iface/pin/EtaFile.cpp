@@ -1,0 +1,159 @@
+// Available under the MIT License; see LICENSE.
+#include "lp_iface/pin/EtaFile.h"
+
+#include <atomic>
+#include <cmath>
+
+namespace pinlp {
+
+uint64_t nextFactorSerial() {
+  static std::atomic<uint64_t> counter{1};
+  return counter.fetch_add(1, std::memory_order_relaxed);
+}
+
+void EtaFile::reset(int m, bool rowIndex) {
+  m_ = m;
+  t_ = 0;
+  rowIndex_ = rowIndex;
+  start_.assign(1, 0);
+  pivotPos_.assign(1, -1);
+  pivotVal_.assign(1, 0.0);
+  slotSerial_.assign(1, nextFactorSerial());
+  if (rowIndex_) rowHead_.assign(size_t(m), -1);
+  eSlot_.clear();
+  eNext_.clear();
+  eSerial_.clear();
+  eVal_.clear();
+}
+
+bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
+  const double* const v = eta.values();
+  const double pv = v[p];
+  if (!std::isfinite(pv) || std::fabs(pv) < tol.updatePivot) return false;
+  const int j = t_ + 1;
+  if (start_.size() <= size_t(j)) {
+    start_.resize(size_t(j) + 1);
+    pivotPos_.resize(size_t(j) + 1);
+    pivotVal_.resize(size_t(j) + 1);
+    slotSerial_.resize(size_t(j) + 1);
+  }
+  const int32_t begin = start_[size_t(t_)];
+  const size_t room = size_t(begin) + size_t(eta.indexed() ? eta.count() : eta.dim());
+  if (pIdx_.size() < room) {
+    pIdx_.resize(room + room / 2);
+    pVal_.resize(room + room / 2);
+  }
+  const uint64_t serial = nextFactorSerial();
+  int32_t end = begin;
+  const double drop = tol.drop;
+  auto put = [&](int i) {
+    const double a = v[i];
+    if (i == p || !(std::fabs(a) >= drop)) return;
+    pIdx_[size_t(end)] = i;
+    pVal_[size_t(end)] = a;
+    ++end;
+    if (rowIndex_) {
+      eSlot_.push_back(j);
+      eSerial_.push_back(serial);
+      eVal_.push_back(a);
+      eNext_.push_back(rowHead_[size_t(i)]);
+      rowHead_[size_t(i)] = int32_t(eSlot_.size()) - 1;
+    }
+  };
+  if (eta.indexed()) {
+    const int32_t* const idx = eta.index();
+    for (int k = 0, n = eta.count(); k < n; ++k) put(idx[k]);
+  } else {
+    for (int i = 0, n = eta.dim(); i < n; ++i) put(i);
+  }
+  if (rowIndex_) {
+    eSlot_.push_back(j);
+    eSerial_.push_back(serial);
+    eVal_.push_back(pv);
+    eNext_.push_back(rowHead_[size_t(p)]);
+    rowHead_[size_t(p)] = int32_t(eSlot_.size()) - 1;
+  }
+  start_[size_t(j)] = end;
+  pivotPos_[size_t(j)] = p;
+  pivotVal_[size_t(j)] = pv;
+  slotSerial_[size_t(j)] = serial;
+  t_ = j;
+  return true;
+}
+
+void EtaFile::truncate(int t) {
+  if (t < 0 || t >= t_) return;
+  for (int j = t + 1; j <= t_; ++j) slotSerial_[size_t(j)] = 0;
+  t_ = t;
+}
+
+void EtaFile::applyForward(IndexedVector& x) const {
+  double* const xv = x.values();
+  const int32_t* const idx = pIdx_.data();
+  const double* const val = pVal_.data();
+  for (int j = 1; j <= t_; ++j) {
+    const int p = pivotPos_[size_t(j)];
+    double xp = xv[p];
+    if (xp == 0) continue;
+    xp /= pivotVal_[size_t(j)];
+    xv[p] = xp;
+    for (int32_t e = start_[size_t(j) - 1], end = start_[size_t(j)]; e < end; ++e)
+      x.add(idx[e], -val[e] * xp);
+  }
+}
+
+void EtaFile::applyBackward(IndexedVector& c, bool useRowIndex) const {
+  if (t_ == 0) return;
+  if (useRowIndex && rowIndex_ && c.indexed())
+    applyBackwardRows(c);
+  else
+    applyBackwardDot(c);
+}
+
+void EtaFile::applyBackwardDot(IndexedVector& c) const {
+  const double* const cv = c.values();
+  const int32_t* const idx = pIdx_.data();
+  const double* const val = pVal_.data();
+  for (int j = t_; j >= 1; --j) {
+    double s = 0;
+    for (int32_t e = start_[size_t(j) - 1], end = start_[size_t(j)]; e < end; ++e)
+      s += val[e] * cv[idx[e]];
+    const int p = pivotPos_[size_t(j)];
+    const double nv = (cv[p] - s) / pivotVal_[size_t(j)];
+    c.set(p, nv);
+  }
+}
+
+void EtaFile::applyBackwardRows(IndexedVector& c) const {
+  if (acc_.size() < size_t(t_) + 1) acc_.resize(size_t(t_) + 1);
+  double* const acc = acc_.data();
+  for (int j = 1; j <= t_; ++j) acc[j] = 0;
+  const double* const cv = c.values();
+  const int32_t* const cidx = c.index();
+  const uint64_t* const ser = slotSerial_.data();
+  const int t = t_;
+  for (int k = 0, n = c.count(); k < n; ++k) {
+    const int i = cidx[k];
+    const double ci = cv[i];
+    if (ci == 0) continue;
+    for (int32_t e = rowHead_[size_t(i)]; e >= 0; e = eNext_[size_t(e)]) {
+      const int j = eSlot_[size_t(e)];
+      if (j <= t && ser[j] == eSerial_[size_t(e)]) acc[j] += eVal_[size_t(e)] * ci;
+    }
+  }
+  for (int j = t; j >= 1; --j) {
+    const int p = pivotPos_[size_t(j)];
+    const double pv = pivotVal_[size_t(j)];
+    const double old = cv[p];
+    const double nv = (old - (acc[j] - pv * old)) / pv;
+    const double delta = nv - old;
+    if (delta == 0) continue;
+    c.set(p, nv);
+    for (int32_t e = rowHead_[size_t(p)]; e >= 0; e = eNext_[size_t(e)]) {
+      const int jj = eSlot_[size_t(e)];
+      if (jj < j && ser[jj] == eSerial_[size_t(e)]) acc[jj] += eVal_[size_t(e)] * delta;
+    }
+  }
+}
+
+}  // namespace pinlp
