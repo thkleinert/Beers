@@ -1,0 +1,255 @@
+// Sparse dual simplex of pinlp (milestone M2): resident engine with
+// structure-aware warm solves and copy checkpoints.
+// Available under the MIT License; see LICENSE.
+//
+// Spec: reports/N-sparse-nla-design.md sections 6-7 and Addendum C (C1-C8
+// override), S1-structure-design.md sections 2 (pin algebra), 7
+// (degeneracy) and 8 (result contract).
+//
+// Form (spec 2): min c^T x + offset, A x - s = 0, bounds on x and on the
+// row activities s; logical column of row i is -e_i, its reduced cost is
+// the row dual y_i.  All internal data are in the power-of-two scaled space
+// of LpData (C2); tolerances are per variable (tolP / scale, tolD * scale)
+// so that every check corresponds to 1e-7 in ORIGINAL units, and every
+// export (values, duals, objective, Farkas ray, basis) is in original units.
+//
+// Entry points (Addendum A seam):
+//  - load(model): immutable data, eligible partition, factor workspace.
+//  - solveFromBasis(basis, request): cold start: install statuses, factor,
+//    recompute x_B and d from scratch, exact DSE weights when m <= 2000
+//    (C4; unit weights otherwise or when requested), fix dual infeasibility
+//    (flip boxed, shift the rest, C3), iterate.
+//  - solve(edits, request): warm start after bound edits (S1 pin algebra):
+//    edited nonbasics move to the endpoint their d sign demands (one batched
+//    FTRAN for all moves), basic edits only re-mark infeasibility; duals are
+//    never reconstructed.  With no infeasibility the solve returns Optimal
+//    without pricing (zero-pivot path).  edits.full diffs all bounds
+//    against the state (used after a snapshot switch, C1).
+//  - checkpoint(cp) / activate(cp): copy of DualState + FactorMark (C1).
+//    activate restores the vectors exactly, truncates the eta file when the
+//    mark is valid (else refactors the checkpoint's basis; values are kept
+//    as copied), and applies the eligible-partition diff.
+//
+// Results: PinResult (status, reason, objective in original units incl.
+// offset, iterations).  Cutoff claims use the exact Lagrangian bound with
+// original costs (C5), Infeasible claims a Farkas ray verified with every
+// bound relaxed by tolP (C5); the ray is exported negated (w = -ybar).
+#ifndef LP_IFACE_PIN_DUAL_SIMPLEX_H_
+#define LP_IFACE_PIN_DUAL_SIMPLEX_H_
+
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "lp_iface/LpSolverTypes.h"
+#include "lp_iface/pin/BasisFactor.h"
+#include "lp_iface/pin/DualState.h"
+#include "lp_iface/pin/IndexedVector.h"
+#include "lp_iface/pin/LpData.h"
+#include "lp_iface/pin/PinDecline.h"
+#include "lp_iface/pin/RatioTest.h"
+#include "lp_iface/pin/Tolerances.h"
+
+namespace pinlp {
+
+struct PinBoundEdit {
+  LpIndex index;
+  double lower;
+  double upper;
+};
+
+// Bound edits since the last solve (original units).  full = true: the
+// engine compares all bounds in the four arrays with its state instead.
+struct PinEdits {
+  std::vector<PinBoundEdit> cols;
+  std::vector<PinBoundEdit> rows;
+  bool full = false;
+  const double* colLower = nullptr;
+  const double* colUpper = nullptr;
+  const double* rowLower = nullptr;
+  const double* rowUpper = nullptr;
+  void clear() {
+    cols.clear();
+    rows.clear();
+    full = false;
+  }
+};
+
+struct PinRequest {
+  double cutoff = kLpInf;               // objective_cutoff incl. offset
+  LpCount iterationLimit = kLpCountInf; // per solve
+  double timeLimit = kLpInf;            // seconds per solve
+  const std::atomic<bool>* interrupt = nullptr;
+};
+
+struct PinResult {
+  PinStatus status = PinStatus::kNotSolved;
+  PinDecline reason = PinDecline::kNone;
+  double objective = kLpInf;  // original units, offset included
+  LpCount iterations = 0;
+  bool zeroPivot = false;     // returned without pricing
+  bool hasRay = false;
+  double seconds = 0;
+};
+
+enum class WeightMode { kExactIfSmall = 0, kExact, kUnit };
+
+struct Counters {
+  int64_t solves = 0;
+  int64_t coldSolves = 0;
+  int64_t warmSolves = 0;
+  int64_t zeroPivotSolves = 0;
+  int64_t iterations = 0;
+  int64_t boundFlips = 0;       // BFRT flips
+  int64_t refactors = 0;
+  int64_t refactorReasons[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+  int64_t accuracyFailures = 0;
+  int64_t rejectedRows = 0;
+  int64_t costShifts = 0;
+  int64_t shiftRemovals = 0;
+  int64_t sideFlipsAtStart = 0;  // boxed dual-infeasible nonbasics moved
+  int64_t stalls = 0;
+  int64_t perturbations = 0;
+  int64_t cutoffChecks = 0;
+  int64_t infeasibleChecks = 0;
+  int64_t edits = 0;
+  int64_t editMoves = 0;         // nonbasic endpoint moves
+  int64_t checkpoints = 0;
+  int64_t activations = 0;
+  int64_t activationRefactors = 0;
+  int64_t weightSeeds = 0;
+  int64_t status[8] = {0, 0, 0, 0, 0, 0, 0, 0};       // by PinStatus
+  int64_t declines[int(PinDecline::kCount)] = {};
+  int64_t events[int(PinEvent::kCount)] = {};
+  double maxDrift = 0;
+};
+
+class DualSimplex {
+ public:
+  DualSimplex();
+
+  // Loads the LP (bounds of the model become the current bounds).  Bumps
+  // the generation; previous checkpoints become foreign.
+  bool load(const LpModel& model, std::string* why = nullptr);
+  bool loaded() const { return loaded_; }
+  int numCol() const { return n_; }
+  int numRow() const { return m_; }
+  uint64_t generation() const { return generation_; }
+
+  // Cold start from statuses (LpBasis col/row status; an invalid basis
+  // means the slack basis).
+  PinResult solveFromBasis(const LpBasis& basis, const PinRequest& request,
+                           WeightMode weights = WeightMode::kExactIfSmall);
+  // Installs a basis without iterating (factor, recompute, weights, dual
+  // feasibility fix).  false: not factorable.
+  bool installBasis(const LpBasis& basis, WeightMode weights);
+  // Warm solve after bound edits.
+  PinResult solve(const PinEdits& edits, const PinRequest& request);
+
+  // Checkpoints (C1).
+  void checkpoint(Checkpoint& cp);
+  bool activate(const Checkpoint& cp);
+
+  // ---- exports (original units) ----
+  bool hasState() const { return state_.valid; }
+  double objective() const { return lastObjective_; }
+  double colValue(int j) const;
+  double rowValue(int i) const;
+  double colDual(int j) const;  // reduced cost c_j - a_j^T y
+  double rowDual(int i) const;  // y_i
+  void getColValues(std::vector<double>& out) const;
+  void getRowValues(std::vector<double>& out) const;
+  void getColDuals(std::vector<double>& out) const;
+  void getRowDuals(std::vector<double>& out) const;
+  void getBasis(LpBasis& basis) const;
+  // Farkas multipliers w = -ybar of the last Infeasible result (sparse,
+  // original row space).
+  bool farkasRay(LpSparseVector& ray) const;
+  const std::vector<int32_t>& basicHeader() const { return state_.head; }
+  const DualState& state() const { return state_; }
+
+  const Counters& counters() const { return counters_; }
+  void resetCounters() { counters_ = Counters(); }
+  Tolerances& tolerances() { return tol_; }
+  const LpData& data() const { return lp_; }
+
+  // Knobs (experiments).
+  bool tieBreak = true;
+  bool exactWeightsOnRestore = false;  // cold restores: exact vs unit weights
+  int stallWindowMin = 50;
+
+ private:
+  // Setup / recompute.
+  void setStatusFromBasis(const LpBasis& basis);
+  bool refactorAndRecompute(bool computeDuals);
+  void recomputePrimal();
+  void recomputeDuals();
+  void computeExactWeights();
+  void rebuildInfeasibility();
+  void fixDualInfeasibility(bool allowShift);
+  void rebuildEligible();
+  double freshReducedCost(int v) const;
+  void placeNonbasic(int v);
+  void addShift(int v, double amount);
+  bool removeShifts();
+  void applyBound(int v, double lo, double up, IndexedVector& g);
+  void applyColumnDelta(IndexedVector& g);
+  void addColumnTo(int v, double scale, IndexedVector& g) const;
+
+  // Iteration.
+  PinResult iterate(const PinRequest& request, PinResult result);
+  int chooseRow();
+  void price(const IndexedVector& rho);
+  bool cutoffProven(double cutoff);
+  bool farkasProven(int r, double sign);
+  void finish(PinResult& result, PinStatus status, PinDecline reason);
+  double scaledObjectiveToOriginal() const;
+  double trueObjective() const;
+
+  // Data.
+  bool loaded_ = false;
+  int n_ = 0, m_ = 0;
+  uint64_t generation_ = 0;
+  LpData lp_;
+  EligibleRows elig_;
+  BasisFactor factor_;
+  Tolerances tol_;
+  DualState state_;
+  RatioTest ratio_;
+  std::vector<double> baseCost_;  // n + m scaled LP costs (logicals 0)
+  std::vector<double> scale_;     // n + m positionScale (power of two)
+  std::vector<double> tolP_, tolD_;  // n + m scaled tolerances
+  // Scratch.
+  IndexedVector rowRhs_;   // dim m: unit vector / cost vector by position
+  IndexedVector rho_;      // dim m: BTRAN result by row
+  IndexedVector alphaRow_; // dim n + m
+  IndexedVector alphaCol_; // dim m by position
+  IndexedVector tau_;      // dim m by position
+  IndexedVector colRhs_;   // dim m by row (flip / edit columns)
+  IndexedVector flipCol_;  // dim m by position
+  std::vector<double> denseRow_;  // m scratch
+  std::vector<uint8_t> rejected_; // m: rows rejected in this solve
+  std::vector<int32_t> rejectedList_;
+  std::vector<int32_t> refactorScratch_;
+  // Per solve.
+  int itersSinceRefactor_ = 0;
+  int accuracyFailuresThisSolve_ = 0;
+  int shiftRounds_ = 0;
+  int stallCount_ = 0;
+  int64_t lastCutoffCheck_ = -1000000;
+  int64_t solveIterations_ = 0;
+  // Last result (exports).
+  double lastObjective_ = kLpInf;
+  std::vector<int32_t> rayIndex_;
+  std::vector<double> rayValue_;
+  bool hasRay_ = false;
+  Counters counters_;
+  uint64_t rng_ = 0x2545F4914F6CDD1Dull;
+  std::chrono::steady_clock::time_point solveStart_;
+};
+
+}  // namespace pinlp
+
+#endif

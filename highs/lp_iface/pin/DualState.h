@@ -1,0 +1,99 @@
+// Per-state (checkpointable) data of the pinlp dual simplex.
+// Available under the MIT License; see LICENSE.
+//
+// Spec section 6.1 / 7 with Addenda A and C1: values and duals are stored
+// per VARIABLE (index v < n structural, v = n + i logical of row i), not per
+// basis position, so exports are one indirection away and a checkpoint is a
+// plain copy of this struct plus a FactorMark.  Everything is in the SCALED
+// space of LpData (Addendum C2): x'_j = x_j / C_j, s'_i = R_i s_i,
+// d'_j = C_j d_j, d'_{n+i} = y_i / R_i.
+//
+// Basic variables have d = 0 exactly, so the row dual of row i is always
+// d[n + i] (logical reduced cost = y_i, spec section 2).
+//
+// Infeasibility set (spec 6.1): infeasVal[r] = squared primal infeasibility
+// of position r (0 when feasible), infeasList the positions that may be
+// infeasible (lazily compacted at CHUZR), inList the membership flags.
+//
+// Costs: cost[] holds the CURRENT scaled costs including cost shifts (C3)
+// and stall perturbations; shifted lists the variables whose cost differs
+// from the LP's.  objective = sum_v cost[v] * x[v] (scaled, offset not
+// included), maintained incrementally and recomputed at every refactor.
+// With a dual-feasible basis it equals the dual objective of the shifted
+// problem (S1 Lemma 0).
+#ifndef LP_IFACE_PIN_DUAL_STATE_H_
+#define LP_IFACE_PIN_DUAL_STATE_H_
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include "lp_iface/pin/BasisFactor.h"
+#include "lp_iface/pin/IndexedVector.h"
+
+namespace pinlp {
+
+enum VarStatus : uint8_t {
+  kVarBasic = 0,
+  kVarLower,  // nonbasic at a finite lower bound (l < u)
+  kVarUpper,  // nonbasic at a finite upper bound (l < u)
+  kVarFree,   // nonbasic free (both bounds infinite), value 0
+  kVarFixed,  // nonbasic with l == u (ineligible, never a ratio candidate)
+};
+
+inline bool varEligible(uint8_t s) { return s != kVarBasic && s != kVarFixed; }
+
+struct DualState {
+  int n = 0;
+  int m = 0;
+  std::vector<int32_t> head;   // m: variable at basis position r
+  std::vector<int32_t> pos;    // n + m: position or -1
+  std::vector<uint8_t> status; // n + m: VarStatus
+  DoubleArray x;               // n + m: values (basic and nonbasic)
+  DoubleArray d;               // n + m: reduced costs (0 for basic)
+  DoubleArray lower, upper;    // n + m: current bounds
+  DoubleArray cost;            // n + m: current costs (with shifts)
+  DoubleArray w;               // m: dual steepest-edge weights by position
+  DoubleArray infeasVal;       // m
+  std::vector<int32_t> infeasList;
+  std::vector<uint8_t> inList; // m
+  std::vector<int32_t> shifted;
+  double objective = 0;
+  bool valid = false;          // a factored basis with x, d is installed
+
+  void resize(int numCol, int numRow);
+  size_t bytes() const;
+  // Marks position r infeasible/feasible from x[head[r]] and the bounds.
+  // tolP is the scaled primal tolerance of head[r].
+  void markPosition(int r, double tolP) {
+    const int v = head[size_t(r)];
+    const double xv = x[size_t(v)];
+    double viol = 0;
+    if (xv < lower[size_t(v)] - tolP)
+      viol = lower[size_t(v)] - xv;
+    else if (xv > upper[size_t(v)] + tolP)
+      viol = xv - upper[size_t(v)];
+    if (viol > 0) {
+      infeasVal[size_t(r)] = viol * viol;
+      if (!inList[size_t(r)]) {
+        inList[size_t(r)] = 1;
+        infeasList.push_back(r);
+      }
+    } else {
+      infeasVal[size_t(r)] = 0;
+    }
+  }
+};
+
+// A checkpoint (Addendum C1): the per-state copy plus the factor mark.
+struct Checkpoint {
+  DualState state;
+  FactorMark mark;
+  uint64_t generation = 0;  // DualSimplex generation (model/seed)
+  bool valid() const { return state.valid; }
+  size_t bytes() const { return state.bytes(); }
+};
+
+}  // namespace pinlp
+
+#endif

@@ -1,0 +1,140 @@
+// Available under the MIT License; see LICENSE.
+#include "lp_iface/pin/RatioTest.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "lp_iface/LpSolverTypes.h"
+#include "lp_iface/pin/DualState.h"
+
+namespace pinlp {
+
+namespace {
+inline uint64_t mixHash(uint64_t a) {
+  a ^= a >> 33;
+  a *= 0xff51afd7ed558ccdull;
+  a ^= a >> 33;
+  a *= 0xc4ceb9fe1a85ec53ull;
+  a ^= a >> 33;
+  return a;
+}
+}  // namespace
+
+RatioTest::Result RatioTest::run(const Input& in) {
+  qIdx_.clear();
+  qAhat_.clear();
+  qRatio_.clear();
+  qRelaxed_.clear();
+  qRange_.clear();
+  flips_.clear();
+  entering_ = -1;
+  step_ = ratio_ = pivot_ = 0;
+  passes_ = 0;
+  const IndexedVector& row = *in.alphaRow;
+  const double* const av = row.values();
+  const int32_t* const idx = row.index();
+  const int cnt = row.count();
+  double maxAbs = 0, sumAbs = 0;
+  for (int a = 0; a < cnt; ++a) {
+    const int j = idx[a];
+    const double ahat = in.sign * av[j];
+    sumAbs += std::fabs(ahat);
+    const uint8_t s = in.status[j];
+    double sgn;
+    if (s == kVarLower) {
+      if (ahat <= in.candidateTol) continue;
+      sgn = 1;
+    } else if (s == kVarUpper) {
+      if (ahat >= -in.candidateTol) continue;
+      sgn = -1;
+    } else if (s == kVarFree) {
+      if (std::fabs(ahat) <= in.candidateTol) continue;
+      sgn = 0;
+    } else {
+      continue;
+    }
+    const double dj = in.d[j];
+    const double r = dj / ahat;
+    const double tolH = sgn == 0 ? 0.0 : in.harrisFactor * in.dualTol[j];
+    const double rr = (dj + sgn * tolH) / ahat;
+    const double range = in.upper[j] - in.lower[j];
+    qIdx_.push_back(j);
+    qAhat_.push_back(ahat);
+    qRatio_.push_back(r);
+    qRelaxed_.push_back(rr);
+    qRange_.push_back(range);
+    maxAbs = std::max(maxAbs, std::fabs(ahat));
+  }
+  numCandidates_ = int(qIdx_.size());
+  const double pivotMin = std::max(in.pivotAbs, in.pivotRel * maxAbs);
+  double slope = in.slope;
+  const double slopeTol = in.primalTol * (1 + sumAbs);
+  size_t qn = qIdx_.size();
+  for (;;) {
+    if (qn == 0) return kNoCandidate;
+    ++passes_;
+    double tMax = kLpInf;
+    for (size_t a = 0; a < qn; ++a) tMax = std::min(tMax, qRelaxed_[a]);
+    // Group G = {r_j <= tMax}: moved to the front [0, gn).
+    size_t gn = 0;
+    double cap = 0;
+    for (size_t a = 0; a < qn; ++a) {
+      if (qRatio_[a] <= tMax) {
+        if (a != gn) {
+          std::swap(qIdx_[a], qIdx_[gn]);
+          std::swap(qAhat_[a], qAhat_[gn]);
+          std::swap(qRatio_[a], qRatio_[gn]);
+          std::swap(qRelaxed_[a], qRelaxed_[gn]);
+          std::swap(qRange_[a], qRange_[gn]);
+        }
+        cap += std::fabs(qAhat_[gn]) * qRange_[gn];
+        ++gn;
+      }
+    }
+    if (gn == 0) {
+      // Only possible with NaN data; treat as the minimum relaxed ratio.
+      return kRejected;
+    }
+    if (slope - cap > slopeTol && passes_ < in.maxPasses) {
+      slope -= cap;
+      for (size_t a = 0; a < gn; ++a) flips_.push_back(qIdx_[a]);
+      // Remove G: move the tail [gn, qn) to the front.
+      size_t k = 0;
+      for (size_t a = gn; a < qn; ++a, ++k) {
+        qIdx_[k] = qIdx_[a];
+        qAhat_[k] = qAhat_[a];
+        qRatio_[k] = qRatio_[a];
+        qRelaxed_[k] = qRelaxed_[a];
+        qRange_[k] = qRange_[a];
+      }
+      qn = k;
+      continue;
+    }
+    // Entering: largest |ahat| in G; seeded tie-break within 10%.
+    double best = 0;
+    for (size_t a = 0; a < gn; ++a) best = std::max(best, std::fabs(qAhat_[a]));
+    if (best < pivotMin) return kRejected;
+    size_t pick = gn;
+    if (in.tieBreak) {
+      uint64_t bestKey = 0;
+      for (size_t a = 0; a < gn; ++a) {
+        if (std::fabs(qAhat_[a]) < 0.9 * best || std::fabs(qAhat_[a]) < pivotMin) continue;
+        const uint64_t key = mixHash(in.seed ^ (uint64_t(qIdx_[a]) * 0x9e3779b97f4a7c15ull));
+        if (pick == gn || key < bestKey) {
+          pick = a;
+          bestKey = key;
+        }
+      }
+    } else {
+      for (size_t a = 0; a < gn; ++a)
+        if (std::fabs(qAhat_[a]) == best && (pick == gn || qIdx_[a] < qIdx_[pick])) pick = a;
+    }
+    entering_ = qIdx_[pick];
+    pivot_ = qAhat_[pick];
+    ratio_ = qRatio_[pick];
+    step_ = std::max(ratio_, 0.0);
+    return kEntering;
+  }
+}
+
+}  // namespace pinlp

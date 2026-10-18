@@ -1,0 +1,52 @@
+// Result statuses and unreliability reasons of the pinlp dual simplex.
+// Available under the MIT License; see LICENSE.
+//
+// Contract (spec Addendum C5): Optimal, Cutoff (verified Lagrangian bound),
+// Infeasible (verified Farkas ray), IterationLimit and TimeLimit are
+// returned directly with a valid dual-feasible basis; Unreliable means
+// "re-solve with the fallback" and carries a reason.  Informational events
+// (singular repair, invalid factor mark, edit overflow) never end a solve;
+// they are counted only.
+#ifndef LP_IFACE_PIN_PIN_DECLINE_H_
+#define LP_IFACE_PIN_PIN_DECLINE_H_
+
+namespace pinlp {
+
+enum class PinStatus : int {
+  kNotSolved = 0,
+  kOptimal,
+  kCutoff,
+  kInfeasible,
+  kIterationLimit,
+  kTimeLimit,
+  kUnreliable,
+};
+
+enum class PinDecline : int {
+  kNone = 0,
+  kAccuracy,                  // repeated alpha/pivot accuracy failure
+  kDrift,                     // recompute drift too large
+  kUnprovenInfeasible,        // no ratio candidate, ray not verified
+  kPivotRejected,             // too many rows rejected for small pivots
+  kDualInfeasibleAfterShift,  // shifts removed, dual infeasibility remains
+  kStall,                     // second stall after local perturbation
+  kNoFactor,                  // basis could not be factored
+  kNoModel,                   // nothing loaded / dimension mismatch
+  kInterrupted,               // external interrupt flag
+  kCount
+};
+
+// Informational events (counted, never returned as a decline).
+enum class PinEvent : int {
+  kSingularRepair = 0,
+  kMarkInvalid,
+  kEditOverflow,
+  kCount
+};
+
+const char* pinStatusName(PinStatus status);
+const char* pinDeclineName(PinDecline reason);
+
+}  // namespace pinlp
+
+#endif
