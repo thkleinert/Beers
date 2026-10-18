@@ -65,15 +65,15 @@ Limits are 4000 rows, 24000
 total variables and 16 million structural matrix entries. These are work/memory
 caps, not instance-family rules or automatic density tuning.
 
-Revised structural pricing additionally caches exactly nonzero 128-by-128
-tiles, with short final tiles stored at their actual dimensions. A BTRAN
-inverse row activates only row tiles containing an exactly nonzero entry;
-transposed panel products accumulate the structural reduced-cost row. Tiny
-nonzeros are retained without a magnitude cutoff. The original dense matrix
-remains available for factors, column solves and checked exports. Panels are
-shared with immutable matrix data across checkpoints, but add up to another
-matrix-sized cache. Scattered dense panels can therefore cost more than one
-full GEMV; the processed-slot counters measure the actual regime.
+Revised structural pricing caches an additional CSR view of the original
+CSC entries. Exactly zero coefficients are omitted; tiny nonzeros and
+duplicates remain. It counts coefficient entries touched by exactly nonzero
+BTRAN inverse components. If that count is at most one quarter of full
+`m*n` work, indexed CSR row additions form the structural reduced-cost row;
+otherwise the original dense GEMV is used. This crossover is experimental,
+not calibrated. The dense matrix remains available for factors, column solves
+and checked exports. CSR data are shared with immutable model data across
+checkpoints. The earlier tile cache is removed.
 
 The LAPACK build links Apple Accelerate on macOS, or discovered BLAS/LAPACK on
 Unix. Arithmetic requires a controllable serial BLAS. macOS 15+ uses per-thread
@@ -128,9 +128,12 @@ counters at destruction. They include preparation/repair/verification/native
 seconds, certificate reuse, cache/copy work, revised seeds/acceptances/pivots/
 refactors, Devex resets, anchor rank, finite-iteration attempts and selected
 engine. `price_row_nnz / price_row_positions` records exact inverse-row
-density; `price_tile_entries / price_full_entries` compares processed panel
-slots (including zeros within retained panels) with full structural GEMV
-volume. These counters include internal reconstruction pricing, exclude
+density. `price_csr_entries` and `price_dense_entries` measure actual
+coefficient entries visited by each path; their sum can be compared with
+`price_full_entries`. `price_candidate_csr_entries` includes hypothetical CSR
+work even when dense pricing was chosen, while `price_csr_calls` and
+`price_dense_calls` count route decisions. The compatibility tile counter is
+always zero. These counters include internal reconstruction pricing, exclude
 checked-row exports and aggregate all attempted episodes. `accepted_pivots` buckets
 are 0, 1, 2-4, 5-16, 17+. Packed `decline_reason` indices are none, limit,
 crossed bounds, incompatible dual endpoint, no ratio candidate, nonfinite
@@ -142,7 +145,8 @@ bucket. Diagnostic timings intentionally vary; omit REPORT in exact-log tests.
 checks actual independent accepted pivots/cache hits/certificate reuse, finite
 sticky/request overrides and fallback accounting. LAPACK builds additionally
 require serial BLAS availability and exercise a revised rank-one anchor, eta
-pivot, snapshot restoration, checked exports and partial-tile pricing against
-original CSC products. `--benchmark ROWS REPETITIONS` is a controlled
+pivot, snapshot restoration, checked exports and CSR/dense pricing against
+original CSC products, including duplicates, tiny values, signed zeros and
+the work-crossover boundary. `--benchmark ROWS REPETITIONS` is a controlled
 repeated-bound-edit helper that respects the engine selector; authentic traces and full
 tree solves are still needed for application performance claims.

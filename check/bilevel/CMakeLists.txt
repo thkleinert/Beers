@@ -21,7 +21,7 @@ if(BUILD_BILEVEL)
   set(HBS_SCRIPT        "${CMAKE_CURRENT_SOURCE_DIR}/check_kkt_bounds.py")
   set(HBS_INSTANCE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/instances")
 
-  add_executable(hbs-test-pin-node-lp TestPinNodeLp.cpp)
+  add_executable(hbs-test-pin-node-lp TestPinNodeLp.cpp TestPinNodeCsrPricing.cpp)
   target_link_libraries(hbs-test-pin-node-lp PRIVATE ${PROJECT_NAMESPACE}::highs)
   target_compile_features(hbs-test-pin-node-lp PRIVATE cxx_std_17)
   if(PIN_NODE_LAPACK)

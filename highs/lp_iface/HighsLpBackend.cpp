@@ -351,13 +351,16 @@ HighsLpBackend::~HighsLpBackend() {
     const char* engine=pin_engine_==PinEngineChoice::kAuto ? "auto" :
         pin_engine_==PinEngineChoice::kPacked ? "packed" :
         pin_engine_==PinEngineChoice::kRevised ? "revised" : "invalid";
-    std::fprintf(stderr," revised_seeds=%lld revised_accept=%lld revised_pivots=%lld revised_refactors=%lld anchor_rank=%d finite_iter=%lld engine=%s devex_resets=%lld price_row_nnz=%lld price_row_positions=%lld price_tile_entries=%lld price_full_entries=%lld\n",
+    std::fprintf(stderr," revised_seeds=%lld revised_accept=%lld revised_pivots=%lld revised_refactors=%lld anchor_rank=%d finite_iter=%lld engine=%s devex_resets=%lld price_row_nnz=%lld price_row_positions=%lld price_tile_entries=%lld price_full_entries=%lld price_csr_entries=%lld price_dense_entries=%lld price_candidate_csr_entries=%lld price_csr_calls=%lld price_dense_calls=%lld\n",
       (long long)pin_stats_.revised_seeds,(long long)pin_stats_.revised_accepted,
       (long long)pin_stats_.revised_pivots,(long long)pin_stats_.revised_refactors,
       pin_stats_.anchor_rank,(long long)pin_stats_.finite_iteration_attempts,engine,
       (long long)pin_stats_.revised_devex_resets,
       (long long)pin_stats_.priced_row_nonzeros,(long long)pin_stats_.priced_row_positions,
-      (long long)pin_stats_.priced_tile_entries,(long long)pin_stats_.priced_full_entries);
+      (long long)pin_stats_.priced_tile_entries,(long long)pin_stats_.priced_full_entries,
+      (long long)pin_stats_.priced_csr_entries,(long long)pin_stats_.priced_dense_entries,
+      (long long)pin_stats_.priced_candidate_csr_entries,
+      (long long)pin_stats_.csr_pricing_calls,(long long)pin_stats_.dense_pricing_calls);
   }
 }
 
@@ -466,6 +469,11 @@ void HighsLpBackend::seedPin(double seconds, const std::atomic<bool>* interrupt)
   pin_stats_.priced_row_positions+=next->pricedRowPositions();
   pin_stats_.priced_tile_entries+=next->pricedTileEntries();
   pin_stats_.priced_full_entries+=next->pricedFullEntries();
+  pin_stats_.priced_csr_entries+=next->pricedCsrEntries();
+  pin_stats_.priced_dense_entries+=next->pricedDenseEntries();
+  pin_stats_.priced_candidate_csr_entries+=next->pricedCandidateCsrEntries();
+  pin_stats_.csr_pricing_calls+=next->csrPricingCalls();
+  pin_stats_.dense_pricing_calls+=next->densePricingCalls();
   if (!ok) { ++pin_stats_.seed_failures; return; }
   ++pin_stats_.seeds; pin_stats_.rows=m; pin_stats_.cols=n;
   if (revised) { ++pin_stats_.revised_seeds; pin_stats_.revised_refactors+=next->factorizations(); pin_stats_.anchor_rank=next->anchorRank(); }
@@ -1409,6 +1417,9 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       const auto devex_resets=pin_->devexResets();
       const auto price_nnz=pin_->pricedRowNonzeros(), price_positions=pin_->pricedRowPositions();
       const auto price_entries=pin_->pricedTileEntries(), price_full=pin_->pricedFullEntries();
+      const auto price_csr=pin_->pricedCsrEntries(), price_dense=pin_->pricedDenseEntries();
+      const auto price_candidate=pin_->pricedCandidateCsrEntries();
+      const auto price_csr_calls=pin_->csrPricingCalls(), price_dense_calls=pin_->densePricingCalls();
       const bool revised=pin_->isRevised();
       const auto copied_bytes=pin_->tableauCopyBytes();
       const double copied_seconds=pin_->tableauCopySeconds();
@@ -1430,6 +1441,11 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       pin_stats_.priced_row_positions+=pin_->pricedRowPositions()-price_positions;
       pin_stats_.priced_tile_entries+=pin_->pricedTileEntries()-price_entries;
       pin_stats_.priced_full_entries+=pin_->pricedFullEntries()-price_full;
+      pin_stats_.priced_csr_entries+=pin_->pricedCsrEntries()-price_csr;
+      pin_stats_.priced_dense_entries+=pin_->pricedDenseEntries()-price_dense;
+      pin_stats_.priced_candidate_csr_entries+=pin_->pricedCandidateCsrEntries()-price_candidate;
+      pin_stats_.csr_pricing_calls+=pin_->csrPricingCalls()-price_csr_calls;
+      pin_stats_.dense_pricing_calls+=pin_->densePricingCalls()-price_dense_calls;
       pin_stats_.certificate_reuses+=pin_->certificateReuses()-reused;
       pin_stats_.full_verifications+=pin_->fullVerifications()-checked;
       pin_stats_.tableau_copy_bytes+=pin_->tableauCopyBytes()-copied_bytes;

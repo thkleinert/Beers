@@ -67,7 +67,13 @@ class PinNodeRevisedLp {
   LpCount devexResets() const { return devex_resets_; }
   LpCount pricedRowNonzeros() const { return priced_row_nonzeros_; }
   LpCount pricedRowPositions() const { return priced_row_positions_; }
-  LpCount pricedTileEntries() const { return priced_tile_entries_; }
+  // Compatibility diagnostic: CSR/dense pricing visits no tiled panels.
+  LpCount pricedTileEntries() const { return 0; }
+  LpCount pricedCsrEntries() const { return priced_csr_entries_; }
+  LpCount pricedDenseEntries() const { return priced_dense_entries_; }
+  LpCount pricedCandidateCsrEntries() const { return priced_candidate_csr_entries_; }
+  LpCount csrPricingCalls() const { return csr_pricing_calls_; }
+  LpCount densePricingCalls() const { return dense_pricing_calls_; }
   LpCount pricedFullEntries() const { return priced_full_entries_; }
   // Product-only diagnostic for differential controls of the pricing kernel.
   // It is not a basis/tableau certificate or an LpSolverInterface capability.
@@ -96,14 +102,11 @@ class PinNodeRevisedLp {
   bool finiteUpper(double value) const { return value < kLpInfiniteBound; }
 
   struct OriginalData {
-    struct PricingTile {
-      int row, rows, col, cols;
-      size_t offset;
-    };
     LpModel model;
-    std::vector<double> matrix, pricing_panels;
-    std::vector<PricingTile> pricing_tiles;
-    std::vector<int> pricing_row_start;
+    std::vector<double> matrix, pricing_value;
+    // CSR retains original CSC entries, including duplicate coefficients.
+    // Exactly zero coefficients are omitted; no magnitude cutoff is used.
+    std::vector<int> pricing_row_start, pricing_col;
   };
   struct AnchorData {
     std::vector<double> structural_basis, factor;
@@ -119,8 +122,9 @@ class PinNodeRevisedLp {
   double objective_ = 0, density_ = 0, verification_seconds_ = 0;
   mutable double operations_ = 0;
   mutable LpCount priced_row_nonzeros_ = 0, priced_row_positions_ = 0;
-  mutable LpCount priced_tile_entries_ = 0, priced_full_entries_ = 0;
-  mutable std::vector<uint8_t> pricing_active_rows_;
+  mutable LpCount priced_csr_entries_ = 0, priced_dense_entries_ = 0;
+  mutable LpCount priced_candidate_csr_entries_ = 0, priced_full_entries_ = 0;
+  mutable LpCount csr_pricing_calls_ = 0, dense_pricing_calls_ = 0;
   LpCount pivots_ = 0, factorizations_ = 0, certificate_reuses_ = 0;
   LpCount full_verifications_ = 0, devex_resets_ = 0;
   bool certificate_valid_ = false;

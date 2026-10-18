@@ -75,6 +75,11 @@ class PinNodeEngine {
   LpCount pricedRowNonzeros() const { return revised_ ? revised_->pricedRowNonzeros() : 0; }
   LpCount pricedRowPositions() const { return revised_ ? revised_->pricedRowPositions() : 0; }
   LpCount pricedTileEntries() const { return revised_ ? revised_->pricedTileEntries() : 0; }
+  LpCount pricedCsrEntries() const { return revised_ ? revised_->pricedCsrEntries() : 0; }
+  LpCount pricedDenseEntries() const { return revised_ ? revised_->pricedDenseEntries() : 0; }
+  LpCount pricedCandidateCsrEntries() const { return revised_ ? revised_->pricedCandidateCsrEntries() : 0; }
+  LpCount csrPricingCalls() const { return revised_ ? revised_->csrPricingCalls() : 0; }
+  LpCount densePricingCalls() const { return revised_ ? revised_->densePricingCalls() : 0; }
   LpCount pricedFullEntries() const { return revised_ ? revised_->pricedFullEntries() : 0; }
   int anchorRank() const { return revised_ ? revised_->anchorRank() : 0; }
  private:

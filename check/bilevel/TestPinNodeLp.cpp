@@ -12,6 +12,8 @@
 #include <string>
 #include <vector>
 
+void testPinNodeCsrPricing();
+
 namespace {
 void check(bool condition,const std::string& message) {
   if (!condition) throw std::runtime_error(message);
@@ -467,76 +469,6 @@ void revisedDevex() {
   }
 }
 
-void revisedTilePricing() {
-  if (!PinNodeRevisedLp::available()) return;
-  for (bool dense:{false,true}) {
-    LpModel model; model.num_row=129; model.num_col=257;
-    model.col_cost.assign(257,0); model.col_lower.assign(257,0);
-    model.col_upper.assign(257,kLpInf);
-    model.row_lower.assign(129,-kLpInf); model.row_upper.assign(129,kLpInf);
-    model.a_start.push_back(0);
-    for (int j=0;j<257;++j) {
-      for (int i=0;i<129;++i) {
-        if (!dense && !(i<128 && j<128) && !(i==128 && j==256) && !(i==0 && j==128)) continue;
-        double a=0.125+0.0625*((i+7*j)%13);
-        if (i==128 && j==256) a=1e-180;
-        if (i==0 && j==128) a=-0.0;
-        model.a_index.push_back(i); model.a_value.push_back(a);
-      }
-      model.a_start.push_back(int(model.a_value.size()));
-    }
-    LpBasis basis; basis.valid=true;
-    basis.col_status.assign(257,LpBasisStatus::kLower);
-    basis.row_status.assign(129,LpBasisStatus::kBasic);
-    std::vector<LpIndex> header(129);
-    for (int i=0;i<129;++i) header[i]=257+i;
-    PinNodeRevisedLp revised;
-    check(revised.initialize(model,basis,header.data(),std::vector<double>(257,0),
-          std::vector<double>(129,0),std::vector<double>(257,0),
-          std::vector<double>(129,0),1e-7,1e-7),"partial-tile logical seed");
-    std::vector<std::vector<double>> inverses(5,std::vector<double>(129,0));
-    for (int i=0;i<129;++i) inverses[0][i]=(i%2 ? -1.0 : 1.0)*(1+0.1*(i%3));
-    inverses[1][128]=1;
-    inverses[2][0]=1e-150;
-    inverses[3][64]=-0.0;
-    inverses[4][0]=1; inverses[4][128]=1e-150;
-    for (const auto& inverse:inverses) {
-      const auto nnz=revised.pricedRowNonzeros(),positions=revised.pricedRowPositions();
-      const auto entries=revised.pricedTileEntries(),full=revised.pricedFullEntries();
-      std::vector<double> product;
-      check(revised.priceForTesting(inverse,product),"tiled pricing finite product");
-      for (int j=0;j<257;++j) {
-        double expected=0,magnitude=0;
-        for (int k=model.a_start[j];k<model.a_start[j+1];++k) {
-          const double term=inverse[model.a_index[k]]*model.a_value[k];
-          expected+=term; magnitude+=std::abs(term);
-        }
-        check(std::abs(product[j]-expected)<=1e-12*magnitude+1e-300,
-              "tiled product equals original CSC including tiny nonzeros");
-      }
-      for (int i=0;i<129;++i)
-        check(product[257+i]==inverse[i] && (inverse[i]!=0 ||
-              std::signbit(product[257+i])==std::signbit(inverse[i])),
-              "pricing logical copy preserves inverse and signed zero");
-      const auto nonzeros=std::count_if(inverse.begin(),inverse.end(),[](double x) { return x!=0; });
-      check(revised.pricedRowNonzeros()-nnz==nonzeros &&
-            revised.pricedRowPositions()-positions==129 &&
-            revised.pricedFullEntries()-full==129*257,"exact pricing traffic counters");
-      const auto visited=revised.pricedTileEntries()-entries;
-      check(visited>=0 && visited<=129*257,"partial tiles stay within full product volume");
-      const bool first_active=std::any_of(inverse.begin(),inverse.begin()+128,[](double x) { return x!=0; });
-      const bool last_active=inverse[128]!=0;
-      const LpCount expected_slots=dense ?
-          (first_active ? 128*257 : 0)+(last_active ? 257 : 0) :
-          (first_active ? 128*128 : 0)+(last_active ? 1 : 0);
-      check(visited==expected_slots,"panel traffic counts exact full and partial tile dimensions");
-      if (!nonzeros) check(visited==0,"zero row tiles perform no structural product");
-      if (!dense) check(visited<129*257,"empty panels are excluded from block matrix pricing");
-    }
-    check(revised.pricedRowNonzeros()>0 && revised.pricedTileEntries()>0,
-          "pricing traffic diagnostic actually fires");
-  }
-}
 
 void denseSequence(int rows,int repetitions,bool benchmark) {
   const auto model=denseModel(rows);
@@ -584,7 +516,7 @@ int main(int argc,char** argv) {
   } else {
     EngineEnvironment environment("auto");
     scenarios(); fixedRelease(); finiteIterations(); iterationOverride(); revisedAdapter();
-    rawObjectiveEscape(); routingHints(); engineSelector(); packedHarris(); revisedDevex(); revisedTilePricing();
+    rawObjectiveEscape(); routingHints(); engineSelector(); packedHarris(); revisedDevex(); testPinNodeCsrPricing();
     denseSequence(12,80,false); denseSequence(13,80,false);
     std::cout<<"Pin-node LP tests passed\n";
   }
