@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace pinlp {
 
@@ -239,6 +240,7 @@ void DualSimplex::recomputeDuals() {
   const int32_t* const ri = lp_.rowIndex();
   const double* const cv = lp_.colValue();
   double drift = 0;
+  s.wrongSign.clear();
   for (int j = 0; j < n_; ++j) {
     if (s.status[size_t(j)] == kVarBasic) {
       s.d[size_t(j)] = 0;
@@ -249,12 +251,16 @@ void DualSimplex::recomputeDuals() {
     if (s.valid && s.status[size_t(j)] != kVarFixed)
       drift = std::max(drift, std::fabs(dj - s.d[size_t(j)]) / tolD_[size_t(j)]);
     s.d[size_t(j)] = dj;
+    if ((s.status[size_t(j)] == kVarLower && dj < 0) || (s.status[size_t(j)] == kVarUpper && dj > 0))
+      s.wrongSign.push_back(j);
   }
   for (int i = 0; i < m_; ++i) {
     const int v = n_ + i;
     const double dv = s.status[size_t(v)] == kVarBasic ? 0.0 : y[i] + s.cost[size_t(v)];
     if (s.valid) drift = std::max(drift, std::fabs(dv - s.d[size_t(v)]) / tolD_[size_t(v)]);
     s.d[size_t(v)] = dv;
+    if ((s.status[size_t(v)] == kVarLower && dv < 0) || (s.status[size_t(v)] == kVarUpper && dv > 0))
+      s.wrongSign.push_back(v);
   }
   rho_.clear();
   // Drift in units of the dual tolerance (6.5): above 1% of tolD the
@@ -614,8 +620,9 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
     }
   }
   applyColumnDelta(colRhs_);
-  // Zero-pivot path: no infeasible position and no shift to remove.
-  if (state_.shifted.empty()) {
+  // Zero-pivot path: no infeasible position, no shift to remove and no
+  // pending wrong-sign dual to clean up.
+  if (state_.shifted.empty() && state_.wrongSign.empty()) {
     DualState& s = state_;
     size_t k = 0;
     for (size_t a = 0; a < s.infeasList.size(); ++a) {
@@ -804,6 +811,10 @@ bool DualSimplex::farkasProven(int r, double sign) {
   const double* const cv = lp_.colValue();
   CompSum M, absSum;
   const int p = s.head[size_t(r)];
+  // Entries the ratio test treated as zero (|ahat| <= candidate tolerance,
+  // scaled) cannot move the leaving row; on an infinite side they are
+  // rounding noise of a structurally zero tableau entry and are skipped.
+  const double noise = tol_.candidate;
   // Basic variables: z_B = sign * e_r exactly (rho^T B = e_r^T); the
   // computed products are rounding noise and are not used.
   for (int j = 0; j < n_; ++j) {
@@ -817,7 +828,10 @@ bool DualSimplex::farkasProven(int r, double sign) {
     }
     if (z == 0) continue;
     const double b = z > 0 ? s.upper[size_t(j)] : s.lower[size_t(j)];
-    if (std::isinf(b)) return false;
+    if (std::isinf(b)) {
+      if (std::fabs(z) <= noise) continue;
+      return false;
+    }
     M.add(z * b);
     absSum.add(std::fabs(z) / scale_[size_t(j)]);
   }
@@ -831,10 +845,17 @@ bool DualSimplex::farkasProven(int r, double sign) {
     }
     if (z == 0) continue;
     const double b = z > 0 ? s.upper[size_t(v)] : s.lower[size_t(v)];
-    if (std::isinf(b)) return false;
+    if (std::isinf(b)) {
+      if (std::fabs(z) <= noise) continue;
+      return false;
+    }
     M.add(z * b);
     absSum.add(std::fabs(z) / scale_[size_t(v)]);
   }
+  if (debugObjective && !(M.value() + tol_.primal * absSum.value() < 0))
+    std::fprintf(stderr, "unproven: M=%.6g abs=%.6g delta=%.6g tolP_p=%.3g cands=%d flips=%zu\n",
+                 M.value(), absSum.value(), s.x[size_t(p)] - (sign < 0 ? s.lower[size_t(p)] : s.upper[size_t(p)]),
+                 tolP_[size_t(p)], ratio_.candidates(), ratio_.flips().size());
   if (!(M.value() + tol_.primal * absSum.value() < 0)) return false;
   rayIndex_.clear();
   rayValue_.clear();
@@ -844,6 +865,12 @@ bool DualSimplex::farkasProven(int r, double sign) {
     // Rows with a basic logical (other than the leaving one) have ybar_i = 0
     // in exact arithmetic; the computed value is rounding noise.
     if (s.status[size_t(n_ + i)] == kVarBasic && n_ + i != p) continue;
+    // Entries skipped as noise above (infinite side) are not exported.
+    if (n_ + i != p && std::fabs(y[i]) <= noise) {
+      const double z = -sign * y[i];
+      const double b = z > 0 ? s.upper[size_t(n_ + i)] : s.lower[size_t(n_ + i)];
+      if (std::isinf(b)) continue;
+    }
     rayIndex_.push_back(i);
     rayValue_.push_back(-sign * y[i] / scale_[size_t(n_ + i)]);
   }
@@ -861,6 +888,13 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   res.iterations = solveIterations_;
   res.hasRay = status == PinStatus::kInfeasible && hasRay_;
   res.objective = state_.valid ? scaledObjectiveToOriginal() : kLpInf;
+  if (debugObjective && state_.valid) {
+    double ex = 0;
+    for (int v = 0; v < n_ + m_; ++v) ex += state_.cost[size_t(v)] * state_.x[size_t(v)];
+    if (std::fabs(ex - state_.objective) > 1e-9 * (1 + std::fabs(ex)))
+      std::fprintf(stderr, "objective drift: inc=%.12g exact=%.12g status=%d iters=%lld\n",
+                   state_.objective, ex, int(status), (long long)solveIterations_);
+  }
   lastObjective_ = res.objective;
   res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - solveStart_).count();
   ++counters_.status[int(status) & 7];
@@ -954,12 +988,16 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         }
         const bool dualInfeasible = removeShifts();
         if (dualInfeasible) {
-          if (shiftRounds_ >= 2) {
+          if (shiftRounds_ >= 3) {
             finish(res, PinStatus::kUnreliable, PinDecline::kDualInfeasibleAfterShift);
             return res;
           }
           ++shiftRounds_;
-          fixDualInfeasibility(true);
+          const int pc = primalCleanup(req);
+          if (pc == 1) {
+            finish(res, PinStatus::kUnreliable, PinDecline::kDualInfeasibleAfterShift);
+            return res;
+          }
         }
         continue;
       }
@@ -1212,6 +1250,199 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       windowInfeas = infeasSum;
     }
   }
+}
+
+
+int DualSimplex::primalCleanup(const PinRequest& req) {
+  DualState& s = state_;
+  ++counters_.primalCleanups;
+  const int nm = n_ + m_;
+  const int maxIter = 10 * (m_ + 10);
+  const double* const colNorm2 = lp_.colNorm2();
+  for (int it = 0; it < maxIter; ++it) {
+    if (solveIterations_ >= req.iterationLimit) return 1;
+    if (factor_.refactorReason() != RefactorReason::kNone || itersSinceRefactor_ >= maxUpdates_) {
+      if (!refactorAndRecompute(true)) return 1;
+    }
+    // Primal infeasibility (numerical) sends us back to the dual loop.
+    for (int32_t r : s.infeasList)
+      if (s.infeasVal[size_t(r)] > 0) return 2;
+    // CHUZC (Dantzig on scaled infeasibility relative to the tolerance).
+    int q = -1;
+    double best = 0;
+    for (int v = 0; v < nm; ++v) {
+      const uint8_t st = s.status[size_t(v)];
+      if (!varEligible(st)) continue;
+      const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
+      double viol = 0;
+      if (st == kVarLower && dj < -tol) viol = -dj;
+      else if (st == kVarUpper && dj > tol) viol = dj;
+      else if (st == kVarFree && std::fabs(dj) > tol) viol = std::fabs(dj);
+      if (viol > 0) {
+        viol /= tol;
+        if (viol > best) {
+          best = viol;
+          q = v;
+        }
+      }
+    }
+    if (q < 0) return 0;
+    const double dir = s.d[size_t(q)] < 0 ? 1.0 : -1.0;  // x_q moves this way
+    factor_.solveVariable(q, alphaCol_, SolveClass::kColumn);
+    // Harris two-pass primal ratio test: x_B(theta) = x_B - theta*dir*alpha.
+    const double* const av = alphaCol_.values();
+    const int32_t* const ai = alphaCol_.index();
+    const int ac = alphaCol_.count();
+    double thetaMax = s.upper[size_t(q)] - s.lower[size_t(q)];  // bound flip
+    for (int a = 0; a < ac; ++a) {
+      const int i = ai[a];
+      const double rate = dir * av[i];
+      if (std::fabs(rate) <= 1e-9) continue;
+      const int v = s.head[size_t(i)];
+      const double tol = tolP_[size_t(v)];
+      double t;
+      if (rate > 0) {
+        if (!(s.lower[size_t(v)] > -kLpInf)) continue;
+        t = (s.x[size_t(v)] - s.lower[size_t(v)] + tol) / rate;
+      } else {
+        if (!(s.upper[size_t(v)] < kLpInf)) continue;
+        t = (s.x[size_t(v)] - s.upper[size_t(v)] - tol) / rate;
+      }
+      thetaMax = std::min(thetaMax, t);
+    }
+    if (!(thetaMax < kLpInf)) {
+      alphaCol_.clear();
+      return 1;  // unbounded direction: not expected in tree LPs
+    }
+    int r = -1;
+    double bestAlpha = 0, theta = 0;
+    for (int a = 0; a < ac; ++a) {
+      const int i = ai[a];
+      const double rate = dir * av[i];
+      if (std::fabs(rate) <= 1e-9) continue;
+      const int v = s.head[size_t(i)];
+      double t;
+      if (rate > 0) {
+        if (!(s.lower[size_t(v)] > -kLpInf)) continue;
+        t = (s.x[size_t(v)] - s.lower[size_t(v)]) / rate;
+      } else {
+        if (!(s.upper[size_t(v)] < kLpInf)) continue;
+        t = (s.x[size_t(v)] - s.upper[size_t(v)]) / rate;
+      }
+      if (t <= thetaMax && std::fabs(rate) > bestAlpha) {
+        bestAlpha = std::fabs(rate);
+        r = i;
+        theta = std::max(t, 0.0);
+      }
+    }
+    const double range = s.upper[size_t(q)] - s.lower[size_t(q)];
+    if (r < 0 || range <= theta) {
+      if (!(range < kLpInf)) {
+        alphaCol_.clear();
+        return 1;
+      }
+      // Bound flip of q: basis unchanged.
+      const double step = dir * range;
+      for (int a = 0; a < ac; ++a) {
+        const int i = ai[a];
+        const int v = s.head[size_t(i)];
+        s.x[size_t(v)] -= step * av[i];
+        s.objective -= s.cost[size_t(v)] * step * av[i];
+        s.markPosition(i, tolP_[size_t(v)]);
+      }
+      s.x[size_t(q)] += step;
+      s.objective += s.cost[size_t(q)] * step;
+      s.status[size_t(q)] = dir > 0 ? kVarUpper : kVarLower;
+      alphaCol_.clear();
+      ++solveIterations_;
+      ++counters_.primalIterations;
+      continue;
+    }
+    const double acr = av[r];
+    if (std::fabs(acr) < 1e-7) {
+      alphaCol_.clear();
+      return 1;
+    }
+    const int p = s.head[size_t(r)];
+    // Row r of the tableau for the dual update and the DSE weights.
+    rowRhs_.clear();
+    rowRhs_.set(r, 1.0);
+    factor_.solveRow(rowRhs_, rho_, SolveClass::kRow);
+    double wr = 0;
+    {
+      const double* const v = rho_.values();
+      const int32_t* const idx = rho_.index();
+      for (int a = 0, c = rho_.count(); a < c; ++a) wr += v[idx[a]] * v[idx[a]];
+    }
+    price(rho_);
+    const double arq = alphaRow_[q];
+    if (!(std::fabs(arq - acr) <= tol_.alphaConsistency * (1 + std::fabs(acr)))) {
+      rho_.clear();
+      alphaRow_.clear();
+      alphaCol_.clear();
+      factor_.flagAccuracyFailure();
+      ++counters_.accuracyFailures;
+      if (++accuracyFailuresThisSolve_ >= 3) return 1;
+      continue;
+    }
+    factor_.solveColumn(rho_, tau_, SolveClass::kTau);
+    // Primal update.
+    const double step = dir * theta;
+    for (int a = 0; a < ac; ++a) {
+      const int i = ai[a];
+      const int v = s.head[size_t(i)];
+      s.x[size_t(v)] -= step * av[i];
+      s.objective -= s.cost[size_t(v)] * step * av[i];
+    }
+    const bool toLower = dir * acr > 0;
+    const double bound = toLower ? s.lower[size_t(p)] : s.upper[size_t(p)];
+    s.objective += s.cost[size_t(p)] * (bound - s.x[size_t(p)]);
+    s.x[size_t(p)] = bound;
+    s.x[size_t(q)] += step;
+    s.objective += s.cost[size_t(q)] * step;
+    // Dual update.
+    const double thetaD = s.d[size_t(q)] / acr;
+    {
+      const double* const rv = alphaRow_.values();
+      const int32_t* const ri = alphaRow_.index();
+      for (int a = 0, c = alphaRow_.count(); a < c; ++a) s.d[size_t(ri[a])] -= thetaD * rv[ri[a]];
+    }
+    s.d[size_t(q)] = 0;
+    s.d[size_t(p)] = -thetaD;
+    // DSE weights (same basis-change formula as the dual iteration).
+    {
+      const double* const tv = tau_.values();
+      double* const w = s.w.data();
+      const double pn2 = p < n_ ? colNorm2[p] : 1.0;
+      const double inv = 1.0 / acr;
+      for (int a = 0; a < ac; ++a) {
+        const int i = ai[a];
+        if (i == r) continue;
+        const double k = av[i] * inv;
+        w[i] = std::max(std::max(w[i] - 2 * k * tv[i] + k * k * wr, k * k / pn2), tol_.weightMin);
+      }
+      w[r] = std::max(wr * inv * inv, tol_.weightMin);
+    }
+    s.head[size_t(r)] = q;
+    s.pos[size_t(q)] = r;
+    s.pos[size_t(p)] = -1;
+    s.status[size_t(q)] = kVarBasic;
+    s.status[size_t(p)] = s.lower[size_t(p)] == s.upper[size_t(p)] ? kVarFixed
+                          : toLower                              ? kVarLower
+                                                                 : kVarUpper;
+    if (q < n_) elig_.setEligible(q, false);
+    if (p < n_ && s.status[size_t(p)] != kVarFixed) elig_.setEligible(p, true);
+    factor_.update(r, alphaCol_);
+    for (int a = 0; a < ac; ++a) s.markPosition(ai[a], tolP_[size_t(s.head[size_t(ai[a])])]);
+    rho_.clear();
+    alphaRow_.clear();
+    alphaCol_.clear();
+    tau_.clear();
+    ++solveIterations_;
+    ++itersSinceRefactor_;
+    ++counters_.primalIterations;
+  }
+  return 1;
 }
 
 // ---------------------------------------------------------------------------

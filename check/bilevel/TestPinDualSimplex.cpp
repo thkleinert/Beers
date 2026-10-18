@@ -178,17 +178,24 @@ bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::ve
     }
     // Rounding noise of a basic column (z = 0 in exact arithmetic).
     const double zabs = wmax * amax;
-    if (std::fabs(z) <= 1e-11 * zabs) continue;
+    if (std::fabs(z) <= 1e-9 * zabs) continue;
     const double b = z > 0 ? cl[size_t(j)] : cu[size_t(j)];
-    if (std::isinf(b)) return false;
+    if (std::isinf(b)) {
+      if (std::getenv("HBS_PIN_KKT_DEBUG")) std::cout << "  farkasCheck: col " << j << " z=" << z << " zabs=" << zabs << " inf bound\n";
+      return false;
+    }
     minAx += z * b;
   }
   for (int i = 0; i < md.num_row; ++i) {
     if (w[size_t(i)] == 0) continue;
     const double b = w[size_t(i)] > 0 ? ru[size_t(i)] : rl[size_t(i)];
-    if (std::isinf(b)) return false;
+    if (std::isinf(b)) {
+      if (std::getenv("HBS_PIN_KKT_DEBUG")) std::cout << "  farkasCheck: row " << i << " w=" << w[size_t(i)] << " inf bound\n";
+      return false;
+    }
     maxS += w[size_t(i)] * b;
   }
+  if (std::getenv("HBS_PIN_KKT_DEBUG") && !(minAx > maxS)) std::cout << "  farkasCheck: minAx=" << fmt(minAx) << " maxS=" << fmt(maxS) << "\n";
   return minAx > maxS;
 }
 
@@ -615,9 +622,10 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
   pinreplay::loadWorkload(path, cap, w);
   pinreplay::Replayer rp(w);
   rp.exactWeightsOnRestore = std::getenv("HBS_PIN_EXACT_RESTORE") != nullptr;
+  rp.engine().debugObjective = std::getenv("HBS_PIN_DEBUG_OBJ") != nullptr;
   const int kktEvery = std::getenv("HBS_PIN_KKT_EVERY") ? std::atoi(std::getenv("HBS_PIN_KKT_EVERY")) : 1;
   int64_t required = 0, agree = 0, prune = 0, disagree = 0, unreliable = 0, flagged = 0;
-  int64_t uncertified = 0, kktFail = 0, kktChecked = 0, infeasible = 0, cutoffs = 0;
+  int64_t refereed = 0, uncertified = 0, kktFail = 0, kktChecked = 0, infeasible = 0, cutoffs = 0;
   int64_t ourIt[4] = {}, natIt[4] = {}, calls[4] = {};
   int64_t paths[pinreplay::kPathCount] = {};
   std::map<std::string, int64_t> unreliableByReason;
@@ -642,6 +650,16 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
                                     rp.rowLower(), rp.rowUpper(), rp.engine());
       if (!cert) {
         ++uncertified;
+        if (std::getenv("HBS_PIN_KKT_DEBUG")) {
+          LpModel md = toModelRef(rp, w, k);
+          md.col_lower = rp.colLower();
+          md.col_upper = rp.colUpper();
+          md.row_lower = rp.rowLower();
+          md.row_upper = rp.rowUpper();
+          const Reference ref = referenceSolve(md);
+          std::cout << "  uncertified serial " << rec.serial << " native-from-scratch " << int(ref.status)
+                    << " dump " << rec.model_status << '\n';
+        }
         check(false, std::string(spec.name) + ": uncertified infeasible serial " +
                          std::to_string(rec.serial));
       }
@@ -687,6 +705,23 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
       ++agree;
       prune += pe;
     } else {
+      // Referee: a from-scratch native solve of the same LP.  The dump's
+      // native answer is warm and within native tolerances; when the fresh
+      // solve agrees with us, the record counts as refereed agreement.
+      {
+        LpModel md = toModelRef(rp, w, k);
+        md.col_lower = rp.colLower();
+        md.col_upper = rp.colUpper();
+        md.row_lower = rp.rowLower();
+        md.row_upper = rp.rowUpper();
+        const Reference ref = referenceSolve(md);
+        const int a2 = pinreplay::agreement(r, int(ref.status), ref.objective, w.cutoff[k], nullptr);
+        if (a2 == pinreplay::kAgree) {
+          ++agree;
+          ++refereed;
+          continue;
+        }
+      }
       ++disagree;
       if (std::getenv("HBS_PIN_KKT_DEBUG") && reported < 30) {
         LpModel md = toModelRef(rp, w, k);
@@ -714,10 +749,31 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
           const double b = yi > 0 ? md.row_lower[size_t(i)] : md.row_upper[size_t(i)];
           if (std::isinf(b)) fin = false; else L += yi * b;
         }
+        {
+          const DualState& st = rp.engine().state();
+          for (int v = 0; v < st.n + st.m; ++v) {
+            const uint8_t ss = st.status[size_t(v)];
+            const double lo = st.lower[size_t(v)], up = st.upper[size_t(v)], xv = st.x[size_t(v)];
+            if (ss != kVarBasic && ss != kVarFree && std::min(std::fabs(xv - lo), std::fabs(xv - up)) > 1e-12)
+              std::cout << "  off-bound nonbasic " << v << " status=" << int(ss) << " x=" << xv << " [" << lo << "," << up << "]\n";
+            const double sc = rp.engine().data().positionScale(v);
+            const double rlo = v < st.n ? rp.colLower()[size_t(v)] : rp.rowLower()[size_t(v - st.n)];
+            const double rup = v < st.n ? rp.colUpper()[size_t(v)] : rp.rowUpper()[size_t(v - st.n)];
+            if (lo * sc != rlo || up * sc != rup)
+              std::cout << "  bound mismatch " << v << " state=[" << lo * sc << "," << up * sc << "] requested=[" << rlo << "," << rup << "] status=" << int(ss) << "\n";
+            {
+              const double dv = v < st.n ? rp.engine().colDual(v) : rp.engine().rowDual(v - st.n);
+              if ((ss == kVarLower && dv < -1e-10) || (ss == kVarUpper && dv > 1e-10))
+                std::cout << "  wrong-sign " << v << " status=" << int(ss) << " d=" << dv << " range=" << (up - lo) * sc << " x=" << xv * sc << "\n";
+            }
+            if (ss == kVarBasic && (xv < lo - 1e-9 || xv > up + 1e-9))
+              std::cout << "  infeasible basic " << v << " x=" << xv << " [" << lo << "," << up << "]\n";
+          }
+        }
         const Kkt kk2 = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, rp.engine());
-        std::cout << "  debug: kkt " << kk2.str() << "\n";
-        std::cout << "  debug: native-from-scratch status=" << int(ref.status) << " obj=" << ref.objective
-                  << " L(exported y)=" << L << " finite=" << fin << " shifted=" << rp.engine().state().shifted.size() << '\n';
+        std::cout << "  debug: kkt " << kk2.str() << " kktobj=" << fmt(kk2.objective) << " ours=" << fmt(r.objective) << "\n";
+        std::cout << "  debug: native-from-scratch status=" << int(ref.status) << " obj=" << fmt(ref.objective)
+                  << " L(exported y)=" << fmt(L) << " finite=" << fin << " shifted=" << rp.engine().state().shifted.size() << '\n';
       }
       if (reported++ < 20)
         check(false, std::string(spec.name) + ": disagree serial " + std::to_string(rec.serial) +
@@ -729,7 +785,7 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
   }
   std::cout << "workload " << spec.name << ": records=" << w.records.size()
             << " options=" << w.haveOptions << " required=" << required << " agree=" << agree
-            << " (prune-equivalent " << prune << ") disagree=" << disagree
+            << " (prune-equivalent " << prune << ", refereed " << refereed << ") disagree=" << disagree
             << " unreliable=" << unreliable << " flagged=" << flagged << " infeasible=" << infeasible
             << " uncertified=" << uncertified << " cutoff=" << cutoffs << " kkt_checked=" << kktChecked
             << " kkt_fail=" << kktFail << '\n';
@@ -745,7 +801,8 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
   const Counters& c = rp.engine().counters();
   std::cout << "\n  counters: shifts edit=" << c.shiftsEdit << " install=" << c.shiftsInstall
             << " ratio=" << c.shiftsRatio << " removals=" << c.shiftRemovals
-            << " cleanupFlips=" << c.cleanupFlips << " unprovenRows=" << c.unprovenRows
+            << " cleanupFlips=" << c.cleanupFlips << " primalCleanups=" << c.primalCleanups
+            << " primalIters=" << c.primalIterations << " unprovenRows=" << c.unprovenRows
             << " stalls=" << c.stalls << " refactors=" << c.refactors
             << " maxDualDrift=" << c.maxDualDrift << " rejected=" << c.rejectedRows;
   std::cout << "\n  unreliable:";

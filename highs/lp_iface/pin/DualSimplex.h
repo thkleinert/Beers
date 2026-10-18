@@ -113,6 +113,8 @@ struct Counters {
   int64_t shiftsRatio = 0;       // wrong-sign entering reduced cost
   int64_t cleanupFlips = 0;      // boxed wrong-sign duals flipped at optimality
   int64_t unprovenRows = 0;      // rays failing the relaxed Farkas check
+  int64_t primalCleanups = 0;    // primal phase-2 runs after shift removal
+  int64_t primalIterations = 0;
   int64_t shiftRemovals = 0;
   int64_t sideFlipsAtStart = 0;  // boxed dual-infeasible nonbasics moved
   int64_t stalls = 0;
@@ -185,6 +187,7 @@ class DualSimplex {
 
   // Knobs (experiments).
   bool tieBreak = true;
+  bool debugObjective = false;  // tests: compare incremental vs exact objective
   bool exactWeightsOnRestore = false;  // cold restores: exact vs unit weights
   int stallWindowMin = 50;
   // Objective impact |d_j| * range_j above which a boxed wrong-sign dual is
@@ -205,6 +208,10 @@ class DualSimplex {
   void placeNonbasic(int v);
   void addShift(int v, double amount, int64_t* source);
   bool cleanupWrongSign();
+  // Primal simplex phase 2 from a primal feasible basis until dual feasible
+  // (after shift removal, C3).  0 done, 1 limit/numerical trouble, 2 primal
+  // infeasibility appeared (back to the dual loop).
+  int primalCleanup(const PinRequest& request);
   bool removeShifts();
   void applyBound(int v, double lo, double up, IndexedVector& g);
   void setBoundsRaw(const PinEdits& bounds);
