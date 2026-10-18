@@ -35,6 +35,9 @@ The earlier large-tableau prototype spent 42.2 seconds constructing 17
 1303-by-2394 node tableaus and lost heavily against tuned HiGHS; the work cap
 prevents repeating that preparation path. See [dense_kernel.md](dense_kernel.md)
 for the distinct historical dense-inverse experiment.
+Logical-row squared norms use four independent accumulation chains and an
+explicit pairwise combination, with finite-result checks. This changes
+floating-point reduction order without enabling fast-math.
 
 Models above the packed work cap can use `PinNodeRevisedLp` in a build with
 `-DPIN_NODE_LAPACK=ON` (default OFF). It retains the original column-major
@@ -43,8 +46,15 @@ Basic identity columns are eliminated analytically: only the square structural
 minor is factored. A bounded eta chain preserves factors across pivots; weak
 updates and 48-update epochs trigger its own factorization and reconstruction.
 No transformed full tableau or native simplex arithmetic is used in this lane.
-Its initial pricing rule is largest primal infeasibility, with a two-pass Harris
-ratio test; it exports no steepest-edge weights. Limits are 4000 rows, 24000
+Its pricing rule is reference-frame dual Devex, with a two-pass Harris ratio
+test. Approximate basis-position weights start at one for the current basis
+reference set. Each pivot computes the selected row's exact norm over that
+set from the already priced row, then updates the remaining weights using
+the larger old or pivotal contribution. A squared-weight mismatch above nine
+or nonfinite heuristic update resets the reference to the current basis.
+Frames and weights survive factor refactors and belong to copied checkpoints.
+These approximate weights are not exported as exact steepest-edge weights.
+Limits are 4000 rows, 24000
 total variables and 16 million structural matrix entries. These are work/memory
 caps, not instance-family rules or automatic density tuning.
 
@@ -95,7 +105,7 @@ cost is the performance criterion.
 `HBS_PIN_NODE_LP_REPORT` prints `PIN_NODE_LP` summaries and `PIN_NODE_DETAIL`
 counters at destruction. They include preparation/repair/verification/native
 seconds, certificate reuse, cache/copy work, revised seeds/acceptances/pivots/
-refactors, anchor rank, finite-iteration attempts and selected engine. `accepted_pivots` buckets
+refactors, Devex resets, anchor rank, finite-iteration attempts and selected engine. `accepted_pivots` buckets
 are 0, 1, 2-4, 5-16, 17+. Packed `decline_reason` indices are none, limit,
 crossed bounds, incompatible dual endpoint, no ratio candidate, nonfinite
 arithmetic, degeneracy guard, pivot guard, failed verification, invalid factors

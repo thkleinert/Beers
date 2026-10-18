@@ -365,6 +365,47 @@ void packedHarris() {
   }
 }
 
+void revisedDevex() {
+  if (!PinNodeRevisedLp::available()) return;
+  for (double pivot:{0.5,2.0}) {
+    LpModel model; model.num_col=1; model.num_row=2;
+    model.col_cost={0}; model.col_lower={0}; model.col_upper={kLpInf};
+    model.row_lower={0,-kLpInf}; model.row_upper={kLpInf,kLpInf};
+    model.a_start={0,2}; model.a_index={0,1};
+    model.a_value={pivot,pivot==0.5 ? 2.0 : 3.0};
+    LpBasis basis; basis.valid=true;
+    basis.col_status={LpBasisStatus::kLower};
+    basis.row_status.assign(2,LpBasisStatus::kBasic);
+    const LpIndex header[2]={1,2};
+    PinNodeRevisedLp revised;
+    check(revised.initialize(model,basis,header,{0},{0,0},{0},{0,0},1e-7,1e-7),
+          "Devex logical-frame seed");
+    const PinNodeRevisedLp parent=revised;
+    model.row_lower[0]=1;
+    LpSolveRequest request; LpSolveResult first,second;
+    auto repair=[&](LpSolveResult& result) {
+      return revised.repair(model.col_lower.data(),model.col_upper.data(),
+          model.row_lower.data(),model.row_upper.data(),request,result);
+    };
+    check(repair(first),"Devex hand-computed pivot accepted");
+    check(revised.pivots()==1 && revised.devexResets()==0,
+          "first Devex pivot keeps identity frame");
+    const std::vector<double> weights=revised.devexWeights();
+    check(weights[0]==(pivot==0.5 ? 4 : 1) && weights[1]==(pivot==0.5 ? 16 : 9),
+          "Devex pivotal/other weights and unit floor match hand calculation");
+    check(revised.edgeWeights().empty(),"approximate Devex never exports exact DSE");
+    std::vector<double> inverse(2),column(2);
+    for (int i=0;i<2;++i)
+      check(revised.inverseRow(i,inverse.data()),"Devex checked inverse export");
+    check(revised.tableauColumn(0,column.data()),"Devex checked column export");
+    revised=parent;
+    check(repair(second),"restored Devex child accepted");
+    check(first.simplex_iterations==second.simplex_iterations &&
+          revised.devexWeights()==weights && revised.devexResets()==0,
+          "checkpoint restores deterministic Devex pricing state");
+  }
+}
+
 void denseSequence(int rows,int repetitions,bool benchmark) {
   const auto model=denseModel(rows);
   HighsProfiling candidate_profile,reference_profile;
@@ -394,6 +435,7 @@ void denseSequence(int rows,int repetitions,bool benchmark) {
   }
   check(std::abs(candidate.objectiveValue()-reference.objectiveValue())<1e-6,"dense sequence final objective");
   check(candidate.pinNodeStats().accepted>0,"dense independent lane accepted");
+  if (!benchmark) compare(candidate,reference,"dense sequence checked factor and norm exports");
   if (benchmark) {
     const auto& s=candidate.pinNodeStats();
     std::cout<<"rows="<<rows<<" cols="<<2*rows<<" repetitions="<<repetitions
@@ -410,7 +452,8 @@ int main(int argc,char** argv) {
   } else {
     EngineEnvironment environment("auto");
     scenarios(); fixedRelease(); finiteIterations(); iterationOverride(); revisedAdapter();
-    engineSelector(); packedHarris(); denseSequence(12,80,false);
+    engineSelector(); packedHarris(); revisedDevex();
+    denseSequence(12,80,false); denseSequence(13,80,false);
     std::cout<<"Pin-node LP tests passed\n";
   }
 }

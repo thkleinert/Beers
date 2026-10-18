@@ -351,10 +351,11 @@ HighsLpBackend::~HighsLpBackend() {
     const char* engine=pin_engine_==PinEngineChoice::kAuto ? "auto" :
         pin_engine_==PinEngineChoice::kPacked ? "packed" :
         pin_engine_==PinEngineChoice::kRevised ? "revised" : "invalid";
-    std::fprintf(stderr," revised_seeds=%lld revised_accept=%lld revised_pivots=%lld revised_refactors=%lld anchor_rank=%d finite_iter=%lld engine=%s\n",
+    std::fprintf(stderr," revised_seeds=%lld revised_accept=%lld revised_pivots=%lld revised_refactors=%lld anchor_rank=%d finite_iter=%lld engine=%s devex_resets=%lld\n",
       (long long)pin_stats_.revised_seeds,(long long)pin_stats_.revised_accepted,
       (long long)pin_stats_.revised_pivots,(long long)pin_stats_.revised_refactors,
-      pin_stats_.anchor_rank,(long long)pin_stats_.finite_iteration_attempts,engine);
+      pin_stats_.anchor_rank,(long long)pin_stats_.finite_iteration_attempts,engine,
+      (long long)pin_stats_.revised_devex_resets);
   }
 }
 
@@ -1393,6 +1394,7 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       const auto start=std::chrono::steady_clock::now();
       const auto reused=pin_->certificateReuses(), checked=pin_->fullVerifications();
       const auto refactors=pin_->factorizations();
+      const auto devex_resets=pin_->devexResets();
       const bool revised=pin_->isRevised();
       const auto copied_bytes=pin_->tableauCopyBytes();
       const double copied_seconds=pin_->tableauCopySeconds();
@@ -1408,7 +1410,7 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       pin_effort_+=pin_->operations()-ops;
       const auto episode_pivots=pin_->pivots()-pivots;
       attempted_pin_pivots+=episode_pivots;
-      if(revised) { pin_stats_.revised_pivots+=episode_pivots; pin_stats_.revised_refactors+=pin_->factorizations()-refactors; if(ok) ++pin_stats_.revised_accepted; }
+      if(revised) { pin_stats_.revised_pivots+=episode_pivots; pin_stats_.revised_refactors+=pin_->factorizations()-refactors; pin_stats_.revised_devex_resets+=pin_->devexResets()-devex_resets; if(ok) ++pin_stats_.revised_accepted; }
       pin_stats_.pivots+=episode_pivots;
       pin_stats_.certificate_reuses+=pin_->certificateReuses()-reused;
       pin_stats_.full_verifications+=pin_->fullVerifications()-checked;

@@ -6,6 +6,21 @@
 #include <limits>
 
 namespace {
+double squaredNorm(const double* values, int count) {
+  // Independent recurrences permit SIMD without reassociating a single
+  // reduction or requiring fast-math. Pairwise combination is explicit.
+  double sum0=0, sum1=0, sum2=0, sum3=0;
+  int i=0;
+  for (;i+4<=count;i+=4) {
+    sum0+=values[i]*values[i];
+    sum1+=values[i+1]*values[i+1];
+    sum2+=values[i+2]*values[i+2];
+    sum3+=values[i+3]*values[i+3];
+  }
+  for (;i<count;++i) sum0+=values[i]*values[i];
+  return (sum0+sum1)+(sum2+sum3);
+}
+
 double inversePowerOfTwo(double maximum) {
   if (maximum == 0) return 1;
   int exponent;
@@ -66,8 +81,9 @@ bool PinNodeLp::initialize(const LpModel& model, const LpBasis& basis,
     position_[basic_[i]] = i;
     double* row = tableau_->data()+size_t(i)*total_;
     const double* inv = &inverse[size_t(i)*m_];
-    double norm = 0;
-    for (int k=0; k<m_; ++k) { row[n_+k]=inv[k]; norm+=inv[k]*inv[k]; }
+    std::copy(inv,inv+m_,row+n_);
+    const double norm=squaredNorm(inv,m_);
+    if (!std::isfinite(norm)) return false;
     weights_[basic_[i]] = std::max(norm, 1e-12);
     for (int j=0; j<n_; ++j) {
       double sum=0;
@@ -211,8 +227,7 @@ bool PinNodeLp::repair(const double* col_lower, const double* col_upper,
     const double inverse_pivot=1.0/pivot;
     for (int j=0;j<total_;++j) row[j]*=inverse_pivot;
     row[q]=1;
-    double row_norm=0;
-    for (int j=n_;j<total_;++j) row_norm+=row[j]*row[j];
+    const double row_norm=squaredNorm(row+n_,m_);
     if (!std::isfinite(row_norm)) return fail(kNumerical);
     weights_[q]=std::max(row_norm,1e-12);
     for (int i=0;i<m_;++i) {
@@ -221,8 +236,7 @@ bool PinNodeLp::repair(const double* col_lower, const double* col_upper,
       if (factor!=0) {
         for (int j=0;j<total_;++j) other[j]-=factor*row[j];
         other[q]=0;
-        double norm=0;
-        for (int j=n_;j<total_;++j) norm+=other[j]*other[j];
+        const double norm=squaredNorm(other+n_,m_);
         if (!std::isfinite(norm)) return fail(kNumerical);
         weights_[basic_[i]]=std::max(norm,1e-12);
       }

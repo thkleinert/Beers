@@ -71,6 +71,7 @@ class PinNodeEngine {
   size_t tableauCopyBytes() const { return packed_ ? packed_->tableauCopyBytes() : 0; }
   double tableauCopySeconds() const { return packed_ ? packed_->tableauCopySeconds() : 0; }
   LpCount factorizations() const { return revised_ ? revised_->factorizations() : 0; }
+  LpCount devexResets() const { return revised_ ? revised_->devexResets() : 0; }
   int anchorRank() const { return revised_ ? revised_->anchorRank() : 0; }
  private:
   std::unique_ptr<PinNodeLp> packed_;

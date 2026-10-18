@@ -53,7 +53,8 @@ class PinNodeRevisedLp {
   const std::vector<double>& rowDuals() const { return row_dual_; }
   std::vector<double>& mutableColValues() { return col_value_; }
   std::vector<double>& mutableColDuals() { return col_dual_; }
-  // Largest-infeasibility pricing has no steepest-edge weights to export.
+  // Reference-frame dual Devex is approximate, so no exact steepest-edge
+  // weights or portable native weight payload are exported.
   const std::vector<double>& edgeWeights() const { return no_edge_weights_; }
   double objective() const { return objective_; }
   double density() const { return density_; }
@@ -63,11 +64,15 @@ class PinNodeRevisedLp {
   LpCount factorizations() const { return factorizations_; }
   LpCount certificateReuses() const { return certificate_reuses_; }
   LpCount fullVerifications() const { return full_verifications_; }
+  LpCount devexResets() const { return devex_resets_; }
+  // Approximate pricing diagnostics only, never an exact-DSE export.
+  const std::vector<double>& devexWeights() const { return devex_weights_; }
   int anchorRank() const { return factor_dim_; }
   size_t bytes() const;
 
  private:
   bool factorize();
+  void resetDevexFrame();
   bool anchorSolve(bool transpose, std::vector<double>& rhs) const;
   bool solveBasis(bool transpose, std::vector<double>& rhs) const;
   bool price(const std::vector<double>& inverse_row,
@@ -100,12 +105,16 @@ class PinNodeRevisedLp {
   double objective_ = 0, density_ = 0, verification_seconds_ = 0;
   mutable double operations_ = 0;
   LpCount pivots_ = 0, factorizations_ = 0, certificate_reuses_ = 0;
-  LpCount full_verifications_ = 0;
+  LpCount full_verifications_ = 0, devex_resets_ = 0;
   bool certificate_valid_ = false;
   LpSolveResult certificate_;
   mutable bool factors_usable_ = false;
   std::vector<int> basic_, position_, status_;
   std::vector<double> value_, dual_, lower_, upper_;
+  // Basis-position weights and a fixed reference set of variable IDs.
+  // These belong to a checkpoint, not to the LU anchor, and survive refactors.
+  std::vector<double> devex_weights_;
+  std::vector<int> devex_reference_;
   // All dense matrices are column-major. The factor is only the square
   // structural minor left after removing basic identity columns.
   std::vector<int> eta_positions_;

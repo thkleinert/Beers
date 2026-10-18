@@ -139,9 +139,10 @@ bool PinNodeRevisedLp::initialize(
   sense_ = model.sense == LpSense::kMinimize ? 1.0 : -1.0;
   primal_tol_ = primal_tol; dual_tol_ = dual_tol;
   operations_ = 0; verification_seconds_ = 0; pivots_ = 0;
-  factorizations_ = 0; certificate_reuses_ = 0; full_verifications_ = 0;
+  factorizations_ = 0; certificate_reuses_ = 0; full_verifications_ = 0; devex_resets_ = 0;
   certificate_valid_ = false;
   basic_.assign(header, header + m_); position_.assign(total_, -1);
+  devex_reference_ = basic_; devex_weights_.assign(m_, 1.0);
   status_.resize(total_); value_.resize(total_); dual_.resize(total_);
   lower_.resize(total_); upper_.resize(total_);
   col_value_.resize(n_); row_value_.resize(m_);
@@ -195,6 +196,12 @@ bool PinNodeRevisedLp::initialize(
 
 void PinNodeRevisedLp::invalidateExports() {
   inverse_cache_row_ = -1; column_cache_col_ = -1;
+}
+
+void PinNodeRevisedLp::resetDevexFrame() {
+  devex_reference_ = basic_;
+  std::fill(devex_weights_.begin(), devex_weights_.end(), 1.0);
+  ++devex_resets_;
 }
 
 bool PinNodeRevisedLp::factorize() {
@@ -382,16 +389,21 @@ bool PinNodeRevisedLp::repair(
     if (pin_node_revised::stopped(start, request.time_limit, request.interrupt))
       return false;
     int r = -1;
-    double largest_infeasibility = primal_tol_, target = 0, sign = 0;
+    double best_score = 0, target = 0, sign = 0;
     for (int i = 0; i < m_; ++i) {
       const int variable = basic_[i];
       const double below = lower_[variable] - value_[variable];
       const double above = value_[variable] - upper_[variable];
-      if (below > largest_infeasibility) {
-        largest_infeasibility = below; r = i; target = lower_[variable]; sign = 1;
-      }
-      if (above > largest_infeasibility) {
-        largest_infeasibility = above; r = i; target = upper_[variable]; sign = -1;
+      const bool lower_side = below >= above;
+      const double infeasibility = lower_side ? below : above;
+      if (infeasibility <= primal_tol_) continue;
+      const double weight = devex_weights_[i];
+      if (!std::isfinite(weight) || weight < 1.0) return false;
+      const double score = infeasibility * infeasibility / weight;
+      if (score > best_score) {
+        best_score = score; r = i;
+        target = lower_side ? lower_[variable] : upper_[variable];
+        sign = lower_side ? 1.0 : -1.0;
       }
     }
     operations_ += m_;
@@ -403,6 +415,21 @@ bool PinNodeRevisedLp::repair(
     // Current basic columns are identity up to solve roundoff. Their exact
     // values avoid accumulating numerical reduced costs on basic variables.
     for (int i = 0; i < m_; ++i) row_[basic_[i]] = i == r ? 1.0 : 0.0;
+
+    // h_F is row r of B^-1 B_F. Compute its exact frame norm from
+    // the row already priced; no extra solve or inverse is needed.
+    double frame_norm = 0;
+    for (int variable : devex_reference_)
+      frame_norm += row_[variable] * row_[variable];
+    frame_norm = std::max(1.0, frame_norm);
+    const double old_weight = devex_weights_[r];
+    // The ratio concerns squared weights. Resetting before this pivot
+    // makes h_F=e_r exactly, so the same priced row remains usable.
+    if (!std::isfinite(frame_norm) || frame_norm / old_weight > 9.0 ||
+        old_weight / frame_norm > 9.0) {
+      resetDevexFrame(); frame_norm = 1.0;
+    }
+    operations_ += 2.0 * m_;
 
     // Harris two-pass dual ratio test: first permit the feasibility
     // tolerance, then choose a strong pivot within that relaxed step.
@@ -453,7 +480,18 @@ bool PinNodeRevisedLp::repair(
     basic_[r] = q; position_[q] = r; position_[p] = -1;
     status_[q] = 2; status_[p] = sign > 0 ? -1 : 1;
     ++pivots_; invalidateExports();
-    operations_ += 2.0 * (m_ + total_);
+    const double new_weight = std::max(1.0, frame_norm / pivot / pivot);
+    bool weights_finite = std::isfinite(new_weight);
+    for (int i = 0; i < m_ && weights_finite; ++i) {
+      if (i == r) continue;
+      const double candidate = column_[i] * column_[i] * new_weight;
+      weights_finite = std::isfinite(candidate);
+      if (weights_finite)
+        devex_weights_[i] = std::max(devex_weights_[i], candidate);
+    }
+    if (weights_finite) devex_weights_[r] = new_weight;
+    else resetDevexFrame();  // Pricing arithmetic must not spoil valid factors.
+    operations_ += 2.0 * (m_ + total_) + 3.0 * m_;
     degenerate = step <= 1e-12 ? degenerate + 1 : 0;
     double maximum = 0;
     for (double x : column_) maximum = std::max(maximum, std::abs(x));
@@ -693,5 +731,6 @@ size_t PinNodeRevisedLp::bytes() const {
   return sizeof(double) * (original_->matrix.size() + anchor_->structural_basis.size() + anchor_->factor.size() +
                           eta_columns_.size() + value_.size() + dual_.size() +
                           lower_.size() + upper_.size() + row_.size() + column_.size() +
-                          rhs_.size() + solve_work_.size() + solve_small_.size());
+                          rhs_.size() + solve_work_.size() + solve_small_.size() +
+                          devex_weights_.size()) + sizeof(int) * devex_reference_.size();
 }
