@@ -130,6 +130,12 @@ class IndexedVector {
   // distinct; values outside the list must be 0).
   void assignIndex(const int32_t* list, int n);
   void setCount(int n) { count_ = n; }
+  // Kernel interface: index()[0, n) was written in place (distinct
+  // positions covering every nonzero); indexed iff n fits the fill limit.
+  void adoptIndex(int n) {
+    count_ = n;
+    indexed_ = n <= limit_;
+  }
   // Leaves indexed mode (index maintenance stops until reindex()).
   void dropIndex() { indexed_ = false; }
   // Copies values and index of other (same dim); this must be clear.

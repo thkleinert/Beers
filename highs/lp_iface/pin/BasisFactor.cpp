@@ -18,7 +18,6 @@ void BasisFactor::setup(const LpData& lp, const Tolerances& tol, bool rowIndex) 
   spare_.clear();
   const int m = lp.numRow();
   work_.setup(m, tol_.indexedFill);
-  seen_.setup(lp.numCol() + m);
   minorRowOfRow_.assign(size_t(m), -1);
   for (auto& line : paths_)
     for (PathState& ps : line) ps = PathState();
@@ -77,68 +76,93 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
     e.numRow = m;
     e.head0.assign(head, head + m);
     e.logicalPos.assign(size_t(m), -1);
-    seen_.reset();
+    // Duplicate check without an (n + m) stamp: logicals through
+    // logicalPos, structurals through a -2 mark in pivotOfVar (cleared via
+    // varOfPivot, which lists the marked structurals until the pivot maps
+    // overwrite it).
+    for (int32_t j : e.varOfPivot) e.pivotOfVar[size_t(j)] = -1;
+    e.varOfPivot.clear();
     posOfMinorCol_.clear();
+    bool bad = false;
+    int32_t* const pov = e.pivotOfVar.data();
+    int32_t* const lpos = e.logicalPos.data();
     for (int r = 0; r < m; ++r) {
       const int j = head[r];
-      if (j < 0 || j >= n + m || seen_.marked(j)) {
-        spare_.push_back(std::move(ep));
-        return false;
+      if (unsigned(j) >= unsigned(n + m)) {
+        bad = true;
+        break;
       }
-      seen_.mark(j);
-      if (j >= n)
-        e.logicalPos[size_t(j - n)] = r;
-      else
+      if (j >= n) {
+        if (lpos[j - n] >= 0) {
+          bad = true;
+          break;
+        }
+        lpos[j - n] = r;
+      } else {
+        if (pov[j] == -2) {
+          bad = true;
+          break;
+        }
+        pov[j] = -2;
+        e.varOfPivot.push_back(j);
         posOfMinorCol_.push_back(r);
+      }
+    }
+    if (bad) {
+      spare_.push_back(std::move(ep));
+      return false;
     }
     const int k = int(posOfMinorCol_.size());
     e.k = k;
-    rowOfMinorRow_.clear();
     e.rowTag.resize(size_t(m));
     e.slackPos.resize(size_t(m));
     e.numDeferred = 0;
-    for (int i = 0; i < m; ++i) {
-      if (e.logicalPos[size_t(i)] < 0) {
-        minorRowOfRow_[size_t(i)] = int32_t(rowOfMinorRow_.size());
-        rowOfMinorRow_.push_back(i);
-        e.rowTag[size_t(i)] = kRowMinor;
-        e.slackPos[size_t(i)] = -1;
-      } else {
-        minorRowOfRow_[size_t(i)] = -1;
-        const bool deferred = rowLower && rowUpper && rowLower[i] == -kLpInf &&
-                              rowUpper[i] == kLpInf;
-        e.rowTag[size_t(i)] = deferred ? kRowDeferred : kRowSlack;
-        e.slackPos[size_t(i)] = deferred ? -1 : e.logicalPos[size_t(i)];
-        e.numDeferred += deferred;
+    // Branch-free row split (the minor/slack pattern is irregular).
+    rowOfMinorRow_.resize(size_t(m) + 1);
+    {
+      int32_t* const mrr = minorRowOfRow_.data();
+      int32_t* const rmr = rowOfMinorRow_.data();
+      int8_t* const tag = e.rowTag.data();
+      int32_t* const sp = e.slackPos.data();
+      int cnt = 0;
+      for (int i = 0; i < m; ++i) {
+        const int32_t lp = lpos[i];
+        const int minor = lp < 0;
+        mrr[i] = minor ? cnt : -2 - lp;  // slack rows spill to their position
+        rmr[cnt] = i;
+        cnt += minor;
+        tag[i] = minor ? kRowMinor : kRowSlack;
+        sp[i] = lp;
       }
+      rowOfMinorRow_.resize(size_t(cnt));
+    }
+    if (rowLower && rowUpper) {
+      for (int i = 0; i < m; ++i)
+        if (lpos[i] >= 0 && rowLower[i] == -kLpInf && rowUpper[i] == kLpInf) {
+          e.rowTag[size_t(i)] = kRowDeferred;
+          e.slackPos[size_t(i)] = -1;
+          minorRowOfRow_[size_t(i)] = -1;
+          ++e.numDeferred;
+        }
     }
     if (int(rowOfMinorRow_.size()) != k) {
       spare_.push_back(std::move(ep));
       return false;
     }
-    // Gather the minor column-wise in local coordinates.
-    mStart_.resize(size_t(k) + 1);
-    mIdx_.clear();
-    mVal_.clear();
+    // The minor is read straight from the CSC through the row map.
+    mStart_.resize(size_t(k));
+    mEnd_.resize(size_t(k));
     e.structuralNnz = 0;
-    e.a21Nnz = 0;
     for (int c = 0; c < k; ++c) {
-      mStart_[size_t(c)] = int32_t(mIdx_.size());
       const int j = head[posOfMinorCol_[size_t(c)]];
+      mStart_[size_t(c)] = cstart[j];
+      mEnd_[size_t(c)] = cstart[j + 1];
       e.structuralNnz += cstart[j + 1] - cstart[j];
-      for (int32_t q = cstart[j]; q < cstart[j + 1]; ++q) {
-        const int lr = minorRowOfRow_[size_t(rindex[q])];
-        if (lr < 0) {
-          ++e.a21Nnz;
-          continue;
-        }
-        mIdx_.push_back(lr);
-        mVal_.push_back(cval[q]);
-      }
     }
-    mStart_[size_t(k)] = int32_t(mIdx_.size());
-    const bool full = e.minor.build(k, mStart_.data(), mIdx_.data(), mVal_.data(),
-                                    tol_, threshold, ws_);
+    const bool full = e.minor.build(k, mStart_.data(), mEnd_.data(), rindex, cval,
+                                    minorRowOfRow_.data(), tol_, threshold, ws_,
+                                    &e.a21Col);
+    e.a21Nnz = int64_t(e.a21Col.target.size());
     if (!full) {
       if (attempt == 1) break;
       // Replace dependent structurals by logicals of the dependent rows.
@@ -171,11 +195,34 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
       const int lr = minorRowOfRow_[size_t(i)];
       e.pivotOfRow[size_t(i)] = lr >= 0 ? pivOfRow[size_t(lr)] : -1;
     }
+    e.pivotOfPos.assign(size_t(m), -1);
+    for (int t = 0; t < k; ++t) e.pivotOfPos[size_t(e.posOfPivot[size_t(t)])] = t;
+    // Row-wise A21 by logical position (counting sort of the spill).
+    {
+      const auto& sp = e.a21Col;
+      const size_t nnz = sp.target.size();
+      e.a21RowStart.assign(size_t(m) + 1, 0);
+      int32_t* const rs = e.a21RowStart.data();
+      for (size_t q = 0; q < nnz; ++q) ++rs[sp.target[q] + 1];
+      for (int r = 0; r < m; ++r) rs[r + 1] += rs[r];
+      e.a21RowPivot.resize(nnz);
+      e.a21RowValue.resize(nnz);
+      std::vector<int32_t>& next = mStart_;
+      next.assign(e.a21RowStart.begin(), e.a21RowStart.end() - 1);
+      const auto& pivOfCol = e.minor.pivotOfCol();
+      for (int c = 0; c < k; ++c) {
+        const int t = pivOfCol[size_t(c)];
+        for (int32_t q = sp.start[size_t(c)]; q < sp.start[size_t(c) + 1]; ++q) {
+          const int32_t p = next[size_t(sp.target[size_t(q)])]++;
+          e.a21RowPivot[size_t(p)] = t;
+          e.a21RowValue[size_t(p)] = sp.value[size_t(q)];
+        }
+      }
+    }
     e.etas.reset(m, rowIndex_);
     current_ = std::move(ep);
     return true;
   }
-  e.varOfPivot.clear();
   spare_.push_back(std::move(ep));
   return false;
 }
@@ -196,30 +243,36 @@ void BasisFactor::finishColumn(IndexedVector& out, SolveClass cls) {
     e.minor.solveLower(work_, ps[0], tol_, pathMode_, ws_);
     e.minor.solveUpper(work_, ps[1], tol_, pathMode_, ws_);
   }
-  // x_S into positions, then x_L += A21 x_S (tight masked loop).
-  const int32_t* const cstart = lp_->colStart();
-  const int32_t* const rindex = lp_->rowIndex();
-  const double* const cval = lp_->colValue();
-  const int32_t* const slack = e.slackPos.data();
+  // x_S into positions, then x_L += A21 x_S over the compact copy.
   const int32_t* const posOfPivot = e.posOfPivot.data();
-  const int32_t* const varOfPivot = e.varOfPivot.data();
+  const int32_t* const colOfPiv = e.minor.colOfPivot().data();
+  const int32_t* const aStart = e.a21Col.start.data();
+  const int32_t* const aTarget = e.a21Col.target.data();
+  const double* const aValue = e.a21Col.value.data();
   const double* const w = work_.values();
-  auto expand = [&](int t) {
-    const double wt = w[t];
-    out.add(posOfPivot[t], wt);
-    const int j = varOfPivot[t];
-    for (int32_t q = cstart[j], end = cstart[j + 1]; q < end; ++q) {
-      const int r = slack[rindex[q]];
-      if (r >= 0) out.add(r, cval[q] * wt);
-    }
-  };
   if (work_.indexed()) {
     const int32_t* const idx = work_.index();
-    for (int a = 0, na = work_.count(); a < na; ++a)
-      if (w[idx[a]] != 0) expand(idx[a]);
+    for (int a = 0, na = work_.count(); a < na; ++a) {
+      const int t = idx[a];
+      const double wt = w[t];
+      if (wt == 0) continue;
+      out.add(posOfPivot[t], wt);
+      const int c = colOfPiv[t];
+      for (int32_t q = aStart[c], end = aStart[c + 1]; q < end; ++q)
+        out.add(aTarget[q], aValue[q] * wt);
+    }
   } else {
-    for (int t = 0, k = e.k; t < k; ++t)
-      if (w[t] != 0) expand(t);
+    // Dense result: accumulate without index maintenance.
+    out.dropIndex();
+    double* const ov = out.values();
+    for (int t = 0, k = e.k; t < k; ++t) {
+      const double wt = w[t];
+      if (wt == 0) continue;
+      ov[posOfPivot[t]] += wt;
+      const int c = colOfPiv[t];
+      for (int32_t q = aStart[c], end = aStart[c + 1]; q < end; ++q)
+        ov[aTarget[q]] += aValue[q] * wt;
+    }
   }
   work_.clear();
   e.etas.applyForward(out);
@@ -273,24 +326,21 @@ void BasisFactor::solveRow(IndexedVector& c, IndexedVector& y, SolveClass cls) {
     etas.applyBackward(c, rowPath);
   }
   work_.setDim(e.k);
-  const int32_t* const rstart = lp_->rowStart();
-  const int32_t* const cindex = lp_->colIndex();
-  const double* const rval = lp_->rowValue();
-  const int32_t* const pivotOfVar = e.pivotOfVar.data();
+  const int32_t* const pivotOfPos = e.pivotOfPos.data();
   const int32_t* const head0 = e.head0.data();
+  const int32_t* const aStart = e.a21RowStart.data();
+  const int32_t* const aPivot = e.a21RowPivot.data();
+  const double* const aValue = e.a21RowValue.data();
   const double* const cv = c.values();
   auto gather = [&](int r) {
     const double v = cv[r];
-    const int j = head0[r];
-    if (j >= n) {
-      const int i = j - n;
-      y.add(i, -v);
-      for (int32_t q = rstart[i], end = rstart[i + 1]; q < end; ++q) {
-        const int t = pivotOfVar[cindex[q]];
-        if (t >= 0) work_.add(t, rval[q] * v);
-      }
+    const int t0 = pivotOfPos[r];
+    if (t0 >= 0) {
+      work_.add(t0, v);
     } else {
-      work_.add(pivotOfVar[j], v);
+      y.add(head0[r] - n, -v);
+      for (int32_t q = aStart[r], end = aStart[r + 1]; q < end; ++q)
+        work_.add(aPivot[q], aValue[q] * v);
     }
   };
   if (c.indexed()) {

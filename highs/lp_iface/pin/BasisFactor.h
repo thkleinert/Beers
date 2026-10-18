@@ -27,6 +27,12 @@
 // nothing but this object references them.
 //
 // Choices left open by the spec (simplest option kept):
+//  - A21 is copied compactly at refactor (spec section 2 fallback "build
+//    compact A21 copies at refactor" when masks waste > 2x: measured waste
+//    on the panel traces is 0.1-413x, > 2x on cap6000, drayage, enigma,
+//    interKP, general30); the copy is produced in the minor's input pass,
+//    so it costs no extra scan of A[:, S].  FTRAN's x_L update and BTRAN's
+//    A21^T c_L gather are then tight loops without masks.
 //  - The epoch maps of section 2 are stored fused for the kernels:
 //    pivotOfRow[i] (global row -> pivot or -1), slackPos[i] (position of a
 //    basic, non-deferred logical or -1), pivotOfVar[j] (structural -> pivot
@@ -81,6 +87,14 @@ struct FactorEpoch {
   std::vector<int8_t> rowTag;       // m
   std::vector<int32_t> pivotOfVar;  // n: structural in S -> pivot, else -1
   std::vector<int32_t> posOfPivot, varOfPivot, rowOfPivot;  // k
+  std::vector<int32_t> pivotOfPos;  // m: structural position -> pivot, else -1
+  // Compact A21 (entries of S columns on slack rows), built in the minor's
+  // input pass: column-wise by local minor column with target = logical
+  // position (FTRAN), and row-wise by logical position with the pivot
+  // index (BTRAN).  Deferred rows are excluded.
+  MinorFactor::Spill a21Col;
+  std::vector<int32_t> a21RowStart, a21RowPivot;  // m + 1, nnz
+  DoubleArray a21RowValue;
   MinorFactor minor;
   EtaFile etas;
   int64_t structuralNnz = 0;  // nnz(A[:, S])
@@ -174,11 +188,9 @@ class BasisFactor {
   std::vector<std::shared_ptr<FactorEpoch>> spare_;
   MinorWorkspace ws_;
   IndexedVector work_;  // pivot space, dim k of the current epoch
-  StampSet seen_;       // n + m, duplicate check at refactor
   // Refactor scratch.
   std::vector<int32_t> minorRowOfRow_, rowOfMinorRow_, posOfMinorCol_;
-  std::vector<int32_t> mStart_, mIdx_;
-  std::vector<double> mVal_;
+  std::vector<int32_t> mStart_, mEnd_;
   PathState paths_[kSolveClassCount][4];
 };
 

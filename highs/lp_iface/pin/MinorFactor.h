@@ -80,6 +80,9 @@ struct MinorWorkspace {
   std::vector<double> colMax;
   std::vector<uint8_t> colMaxStale, colState, rowState;
   std::vector<int32_t> colQueue, rowQueue;
+  // Phase A only: active counts and row file values (lazy deletion).
+  std::vector<int32_t> colCnt, rowCnt;
+  std::vector<double> rowVal;
   // Elimination output in local indices, remapped at the end.
   std::vector<int32_t> lStart, lIdx, uStart, uIdx;
   std::vector<double> lVal, uVal;
@@ -111,6 +114,20 @@ class MinorFactor {
   bool build(int k, const int32_t* colStart, const int32_t* rowIndex,
              const double* value, const Tolerances& tol, double threshold,
              MinorWorkspace& ws);
+  // Same, reading local column c from entries [colBegin[c], colEnd[c]) of
+  // global arrays through rowMap: >= 0 local row; -1 skip; <= -2 spill the
+  // entry to spill (if given) with target -2 - rowMap, grouped by local
+  // column (spill->start has k + 1 entries).  The spill lets BasisFactor
+  // collect the off-minor block (A21) in the same pass, without a gather
+  // copy of the minor.
+  struct Spill {
+    std::vector<int32_t> start, target;
+    DoubleArray value;
+  };
+  bool build(int k, const int32_t* colBegin, const int32_t* colEnd,
+             const int32_t* rowIndex, const double* value,
+             const int32_t* rowMap, const Tolerances& tol, double threshold,
+             MinorWorkspace& ws, Spill* spill = nullptr);
 
   int dim() const { return k_; }
   int rank() const { return rank_; }
@@ -120,6 +137,7 @@ class MinorFactor {
   double absPivotTol() const { return absPivotTol_; }
   // nnz(L) + nnz(U) + rank (diagonal).
   int64_t fill() const { return lCol_.nnz() + uRow_.nnz() + rank_; }
+  int64_t inputNnz() const { return inputNnz_; }
   int64_t lowerNnz() const { return lCol_.nnz(); }
   int64_t upperNnz() const { return uRow_.nnz(); }
 
@@ -150,6 +168,7 @@ class MinorFactor {
   int k_ = 0;
   int rank_ = 0;
   double absPivotTol_ = 0;
+  int64_t inputNnz_ = 0;
   Stats stats_;
   std::vector<int32_t> depCols_, depRows_;
   std::vector<int32_t> rowOfPiv_, colOfPiv_, pivOfRow_, pivOfCol_;
