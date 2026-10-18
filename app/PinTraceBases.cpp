@@ -37,6 +37,17 @@ BasisKey keyOf(const std::vector<uint8_t>& c, const std::vector<uint8_t>& r) {
   return {a, b};
 }
 
+BasisKey basicKeyOf(const std::vector<uint8_t>& c, const std::vector<uint8_t>& r) {
+  uint64_t a = 1469598103934665603ull ^ c.size(), b = 0x9e3779b97f4a7c15ull + r.size();
+  uint64_t idx = 0;
+  for (const auto* v : {&c, &r})
+    for (uint8_t x : *v) {
+      if (x == pinwl::kBasic) { a = (a ^ idx) * 1099511628211ull; b = (b + idx + 1) * 0xff51afd7ed558ccdull; b ^= b >> 29; }
+      ++idx;
+    }
+  return {a, b};
+}
+
 class Dumper : public HighsNodeLpReplayObserver {
  public:
   Dumper(const std::string& out, const std::string& source, int solution_every)
@@ -58,6 +69,7 @@ class Dumper : public HighsNodeLpReplayObserver {
     m.index.assign(lp.a_matrix_.index_.begin(), lp.a_matrix_.index_.begin() + nnz);
     m.value.assign(lp.a_matrix_.value_.begin(), lp.a_matrix_.value_.begin() + nnz);
     writer_.writeModel(m);
+    prev_valid_ = false;
     ++models;
   }
   void beforeSolve(const HighsNodeLpReplayRecord& r, Highs& solver) override {
@@ -78,6 +90,17 @@ class Dumper : public HighsNodeLpReplayObserver {
     if (rec_.reinstall_valid) {
       auto it = last_.find(keyOf(rec_.reinstall_col, rec_.reinstall_row));
       if (it != last_.end()) rec_.reinstall_source = it->second;
+      auto bt = last_basic_.find(basicKeyOf(rec_.reinstall_col, rec_.reinstall_row));
+      if (bt != last_basic_.end()) rec_.reinstall_source_basic = bt->second;
+      if (prev_valid_ && prev_col_.size() == rec_.reinstall_col.size() &&
+          prev_row_.size() == rec_.reinstall_row.size()) {
+        int32_t d = 0;
+        for (size_t j = 0; j < prev_col_.size(); ++j)
+          d += rec_.reinstall_col[j] == pinwl::kBasic && prev_col_[j] != pinwl::kBasic;
+        for (size_t i = 0; i < prev_row_.size(); ++i)
+          d += rec_.reinstall_row[i] == pinwl::kBasic && prev_row_[i] != pinwl::kBasic;
+        rec_.reinstall_basic_diff = d;
+      }
     }
     const HighsBasis& b = solver.getBasis();
     if (b.valid) {
@@ -121,12 +144,19 @@ class Dumper : public HighsNodeLpReplayObserver {
       rec_.col_dual = s.col_dual; rec_.row_dual = s.row_dual;
     }
     writer_.writeRecord(rec_);
-    if (rec_.optimal_valid) last_[keyOf(rec_.optimal_col, rec_.optimal_row)] = rec_.serial;
+    if (rec_.optimal_valid) {
+      last_[keyOf(rec_.optimal_col, rec_.optimal_row)] = rec_.serial;
+      last_basic_[basicKeyOf(rec_.optimal_col, rec_.optimal_row)] = rec_.serial;
+      prev_col_ = rec_.optimal_col; prev_row_ = rec_.optimal_row;
+    }
+    prev_valid_ = rec_.optimal_valid;
     ++records;
   }
 
  private:
-  std::map<BasisKey, int64_t> last_;
+  std::map<BasisKey, int64_t> last_, last_basic_;
+  std::vector<uint8_t> prev_col_, prev_row_;
+  bool prev_valid_ = false;
   pinwl::Writer writer_;
   int every_;
   pinwl::Record rec_;
@@ -146,6 +176,8 @@ int summary(const std::string& path) {
   // Reinstall source distance buckets (record index delta).
   const char* const bucket_name[8] = {"1", "2", "3-4", "5-8", "9-16", "17-64", "65-256", ">256"};
   uint64_t matched[4] = {0, 0, 0, 0}, unmatched[4] = {0, 0, 0, 0}, dist[4][8] = {};
+  uint64_t basic_only[4] = {0, 0, 0, 0}, none[4] = {0, 0, 0, 0}, diffs[4][8] = {};
+  const char* const diff_name[8] = {"n/a", "1", "2", "3-4", "5-8", "9-16", "17-64", ">64"};
   for (;;) {
     const auto item = reader.next(model, rec);
     if (item == pinwl::Reader::kEnd) break;
@@ -162,6 +194,14 @@ int summary(const std::string& path) {
     k.reinstalls += rec.reinstalled; k.solutions += rec.has_solution; k.wall += rec.solve_seconds;
     ++status[rec.model_status];
     if (rec.reinstalled && rec.reinstall_valid) {
+      if (rec.reinstall_source < 0) {
+        if (rec.reinstall_source_basic >= 0) ++basic_only[rec.kind & 3];
+        else {
+          ++none[rec.kind & 3];
+          const int d = rec.reinstall_basic_diff;
+          diffs[rec.kind & 3][d < 0 ? 0 : d <= 1 ? 1 : d == 2 ? 2 : d <= 4 ? 3 : d <= 8 ? 4 : d <= 16 ? 5 : d <= 64 ? 6 : 7]++;
+        }
+      }
       if (rec.reinstall_source < 0) ++unmatched[rec.kind & 3];
       else {
         ++matched[rec.kind & 3];
@@ -186,6 +226,11 @@ int summary(const std::string& path) {
     std::cout << "reinstall_source " << pinwl::kindName(i) << ": matched=" << matched[i]
               << " unmatched=" << unmatched[i] << " distance(record index delta):";
     for (int b = 0; b < 8; ++b) std::cout << ' ' << bucket_name[b] << '=' << dist[i][b];
+    std::cout << '\n';
+    std::cout << "reinstall_provenance " << pinwl::kindName(i) << ": exact=" << matched[i]
+              << " basic_set_only=" << basic_only[i] << " unmatched=" << none[i]
+              << " unmatched_basic_diff:";
+    for (int b = 0; b < 8; ++b) std::cout << ' ' << diff_name[b] << '=' << diffs[i][b];
     std::cout << '\n';
   }
   std::cout << "records=" << total << " model_status_counts:";

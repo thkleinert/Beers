@@ -81,6 +81,12 @@ struct Record {
   // reinstalled basis exactly (same epoch dimensions), -1 if none or if no
   // valid basis was reinstalled. Matching is by 128-bit hash of the statuses.
   int64_t reinstall_source = -1;
+  // Same, matching only the BASIC SET (nonbasic side statuses ignored).
+  int64_t reinstall_source_basic = -1;
+  // |B_reinstalled \ B_prev| against the immediately preceding record's
+  // post-solve basis (column swaps a restore on the current factor needs);
+  // -1 if there is no such basis (first record of an epoch, none valid).
+  int32_t reinstall_basic_diff = -1;
   // Basis the native solver actually held immediately before the solve.
   bool incoming_valid = false;
   std::vector<uint8_t> incoming_col, incoming_row;
@@ -151,7 +157,7 @@ class Writer {
                (r.reinstall_valid ? 8 : 0) | (r.has_solution ? 16 : 0) |
                (r.captured_disagrees ? 32 : 0)));
     edits(r.col_edits); edits(r.row_edits);
-    i64(r.reinstall_source);
+    i64(r.reinstall_source); i64(r.reinstall_source_basic); i32(r.reinstall_basic_diff);
     if (r.reinstalled && r.reinstall_valid) {
       check(r.reinstall_col, r.reinstall_row);
       raw(r.reinstall_col.data(), n); raw(r.reinstall_row.data(), m);
@@ -285,7 +291,7 @@ class Reader {
     rec.epoch_start = fl & 1; rec.fast = fl & 2; rec.reinstalled = fl & 4;
     rec.reinstall_valid = fl & 8; rec.has_solution = fl & 16; rec.captured_disagrees = fl & 32;
     edits(rec.col_edits); edits(rec.row_edits);
-    rec.reinstall_source = i64();
+    rec.reinstall_source = i64(); rec.reinstall_source_basic = i64(); rec.reinstall_basic_diff = i32();
     if (rec.reinstalled && rec.reinstall_valid) {
       rec.reinstall_col.resize(n); rec.reinstall_row.resize(m);
       raw(rec.reinstall_col.data(), n); raw(rec.reinstall_row.data(), m);
