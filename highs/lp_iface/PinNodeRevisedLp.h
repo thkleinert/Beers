@@ -65,6 +65,14 @@ class PinNodeRevisedLp {
   LpCount certificateReuses() const { return certificate_reuses_; }
   LpCount fullVerifications() const { return full_verifications_; }
   LpCount devexResets() const { return devex_resets_; }
+  LpCount pricedRowNonzeros() const { return priced_row_nonzeros_; }
+  LpCount pricedRowPositions() const { return priced_row_positions_; }
+  LpCount pricedTileEntries() const { return priced_tile_entries_; }
+  LpCount pricedFullEntries() const { return priced_full_entries_; }
+  // Product-only diagnostic for differential controls of the pricing kernel.
+  // It is not a basis/tableau certificate or an LpSolverInterface capability.
+  bool priceForTesting(const std::vector<double>& inverse_row,
+                       std::vector<double>& row) const;
   // Approximate pricing diagnostics only, never an exact-DSE export.
   const std::vector<double>& devexWeights() const { return devex_weights_; }
   int anchorRank() const { return factor_dim_; }
@@ -88,8 +96,14 @@ class PinNodeRevisedLp {
   bool finiteUpper(double value) const { return value < kLpInfiniteBound; }
 
   struct OriginalData {
+    struct PricingTile {
+      int row, rows, col, cols;
+      size_t offset;
+    };
     LpModel model;
-    std::vector<double> matrix;
+    std::vector<double> matrix, pricing_panels;
+    std::vector<PricingTile> pricing_tiles;
+    std::vector<int> pricing_row_start;
   };
   struct AnchorData {
     std::vector<double> structural_basis, factor;
@@ -104,6 +118,9 @@ class PinNodeRevisedLp {
   double sense_ = 1, primal_tol_ = 1e-7, dual_tol_ = 1e-7;
   double objective_ = 0, density_ = 0, verification_seconds_ = 0;
   mutable double operations_ = 0;
+  mutable LpCount priced_row_nonzeros_ = 0, priced_row_positions_ = 0;
+  mutable LpCount priced_tile_entries_ = 0, priced_full_entries_ = 0;
+  mutable std::vector<uint8_t> pricing_active_rows_;
   LpCount pivots_ = 0, factorizations_ = 0, certificate_reuses_ = 0;
   LpCount full_verifications_ = 0, devex_resets_ = 0;
   bool certificate_valid_ = false;

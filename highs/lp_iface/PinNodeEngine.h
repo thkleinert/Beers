@@ -72,6 +72,10 @@ class PinNodeEngine {
   double tableauCopySeconds() const { return packed_ ? packed_->tableauCopySeconds() : 0; }
   LpCount factorizations() const { return revised_ ? revised_->factorizations() : 0; }
   LpCount devexResets() const { return revised_ ? revised_->devexResets() : 0; }
+  LpCount pricedRowNonzeros() const { return revised_ ? revised_->pricedRowNonzeros() : 0; }
+  LpCount pricedRowPositions() const { return revised_ ? revised_->pricedRowPositions() : 0; }
+  LpCount pricedTileEntries() const { return revised_ ? revised_->pricedTileEntries() : 0; }
+  LpCount pricedFullEntries() const { return revised_ ? revised_->pricedFullEntries() : 0; }
   int anchorRank() const { return revised_ ? revised_->anchorRank() : 0; }
  private:
   std::unique_ptr<PinNodeLp> packed_;

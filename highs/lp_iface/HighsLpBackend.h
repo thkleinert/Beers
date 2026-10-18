@@ -353,6 +353,8 @@ class HighsLpBackend : public LpSolverInterface {
     size_t tableau_copy_bytes = 0;
     int64_t revised_seeds=0,revised_accepted=0,revised_pivots=0,revised_refactors=0;
     int64_t revised_devex_resets=0;
+    int64_t priced_row_nonzeros=0, priced_row_positions=0;
+    int64_t priced_tile_entries=0, priced_full_entries=0;
     int64_t finite_iteration_attempts=0;
     int anchor_rank=0;
     int rows = 0, cols = 0;

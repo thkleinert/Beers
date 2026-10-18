@@ -31,6 +31,7 @@ int openblas_get_num_threads(void) __attribute__((weak));
 
 namespace pin_node_revised {
 const int kMaxUpdates = 48;
+const int kPricingTileSize = 128;
 const int kMaxEpisodePivots = 512;
 const int kMaxDegeneratePivots = 64;
 
@@ -139,6 +140,8 @@ bool PinNodeRevisedLp::initialize(
   sense_ = model.sense == LpSense::kMinimize ? 1.0 : -1.0;
   primal_tol_ = primal_tol; dual_tol_ = dual_tol;
   operations_ = 0; verification_seconds_ = 0; pivots_ = 0;
+  priced_row_nonzeros_ = priced_row_positions_ = 0;
+  priced_tile_entries_ = priced_full_entries_ = 0;
   factorizations_ = 0; certificate_reuses_ = 0; full_verifications_ = 0; devex_resets_ = 0;
   certificate_valid_ = false;
   basic_.assign(header, header + m_); position_.assign(total_, -1);
@@ -162,6 +165,41 @@ bool PinNodeRevisedLp::initialize(
       column[model.a_index[k]] += a;
     }
   }
+  // Discover exactly nonzero tiles, then pack once. The original matrix
+  // remains available unchanged for basis construction and column solves.
+  const int tile_size = pin_node_revised::kPricingTileSize;
+  const int row_blocks = (m_ + tile_size - 1) / tile_size;
+  pricing_active_rows_.resize(row_blocks);
+  original->pricing_row_start.reserve(row_blocks + 1);
+  size_t panel_entries = 0;
+  for (int row = 0; row < m_; row += tile_size) {
+    original->pricing_row_start.push_back(int(original->pricing_tiles.size()));
+    const int rows = std::min(tile_size, m_ - row);
+    for (int col = 0; col < n_; col += tile_size) {
+      if (pin_node_revised::stopped(start, seconds, interrupt)) return false;
+      const int cols = std::min(tile_size, n_ - col);
+      bool nonzero = false;
+      for (int j = 0; j < cols && !nonzero; ++j)
+        for (int i = 0; i < rows; ++i)
+          if (original->matrix[size_t(col + j) * m_ + row + i] != 0) {
+            nonzero = true; break;
+          }
+      if (!nonzero) continue;
+      original->pricing_tiles.push_back(OriginalData::PricingTile{row, rows, col, cols, panel_entries});
+      panel_entries += size_t(rows) * cols;
+    }
+  }
+  original->pricing_row_start.push_back(int(original->pricing_tiles.size()));
+  original->pricing_panels.resize(panel_entries);
+  for (const auto& tile : original->pricing_tiles) {
+    if (pin_node_revised::stopped(start, seconds, interrupt)) return false;
+    for (int j = 0; j < tile.cols; ++j) {
+      const double* src = &original->matrix[size_t(tile.col + j) * m_ + tile.row];
+      std::copy(src, src + tile.rows,
+                &original->pricing_panels[tile.offset + size_t(j) * tile.rows]);
+    }
+  }
+  operations_ += double(m_) * n_ + panel_entries;
   density_ = double(model.a_value.size()) / (double(m_) * n_);
   for (int i = 0; i < m_; ++i) {
     const int variable = basic_[i];
@@ -319,11 +357,42 @@ bool PinNodeRevisedLp::solveBasis(bool transpose, std::vector<double>& rhs) cons
 
 bool PinNodeRevisedLp::price(const std::vector<double>& inverse_row,
                              std::vector<double>& row) const {
-  pin_node_revised::multiply(true, m_, n_, original_->matrix.data(), inverse_row.data(),
-                            1, 0, row.data());
+  std::fill(row.begin(), row.begin() + n_, 0.0);
+  const int tile_size = pin_node_revised::kPricingTileSize;
+  for (int block = 0; block < int(pricing_active_rows_.size()); ++block) {
+    bool active = false;
+    const int end = std::min(m_, (block + 1) * tile_size);
+    for (int i = block * tile_size; i < end; ++i)
+      if (inverse_row[i] != 0) { active = true; ++priced_row_nonzeros_; }
+    pricing_active_rows_[block] = active;
+  }
+  LpCount entries = 0;
+  for (int block = 0; block < int(pricing_active_rows_.size()); ++block) {
+    if (!pricing_active_rows_[block]) continue;
+    for (int t = original_->pricing_row_start[block];
+         t < original_->pricing_row_start[block + 1]; ++t) {
+      const auto& tile = original_->pricing_tiles[t];
+      pin_node_revised::multiply(true, tile.rows, tile.cols,
+          &original_->pricing_panels[tile.offset], inverse_row.data() + tile.row,
+          1, 1, row.data() + tile.col);
+      entries += LpCount(tile.rows) * tile.cols;
+    }
+  }
+  priced_row_positions_ += m_;
+  priced_tile_entries_ += entries;
+  priced_full_entries_ += LpCount(m_) * n_;
   std::copy(inverse_row.begin(), inverse_row.end(), row.begin() + n_);
-  operations_ += 2.0 * m_ * n_;
+  operations_ += 2.0 * entries + m_;
   return pin_node_revised::finiteVector(row);
+}
+
+bool PinNodeRevisedLp::priceForTesting(const std::vector<double>& inverse_row,
+                                      std::vector<double>& row) const {
+  const pin_node_revised::SerialBlasScope serial;
+  if (!serial.ok() || !factors_usable_ || inverse_row.size()!=size_t(m_) ||
+      !pin_node_revised::finiteVector(inverse_row)) return false;
+  row.resize(total_);
+  return price(inverse_row,row);
 }
 
 int PinNodeRevisedLp::move(int variable) const {
@@ -728,9 +797,13 @@ bool PinNodeRevisedLp::tableauColumn(int col, double* values) const {
 }
 size_t PinNodeRevisedLp::bytes() const {
   if (!original_ || !anchor_) return 0;
-  return sizeof(double) * (original_->matrix.size() + anchor_->structural_basis.size() + anchor_->factor.size() +
+  return sizeof(double) * (original_->matrix.size() + original_->pricing_panels.size() +
+                          anchor_->structural_basis.size() + anchor_->factor.size() +
                           eta_columns_.size() + value_.size() + dual_.size() +
                           lower_.size() + upper_.size() + row_.size() + column_.size() +
                           rhs_.size() + solve_work_.size() + solve_small_.size() +
-                          devex_weights_.size()) + sizeof(int) * devex_reference_.size();
+                          devex_weights_.size()) + sizeof(int) *
+      (devex_reference_.size() + original_->pricing_row_start.size()) +
+      sizeof(OriginalData::PricingTile) * original_->pricing_tiles.size() +
+      sizeof(uint8_t) * pricing_active_rows_.size();
 }

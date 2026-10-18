@@ -58,6 +58,16 @@ Limits are 4000 rows, 24000
 total variables and 16 million structural matrix entries. These are work/memory
 caps, not instance-family rules or automatic density tuning.
 
+Revised structural pricing additionally caches exactly nonzero 128-by-128
+tiles, with short final tiles stored at their actual dimensions. A BTRAN
+inverse row activates only row tiles containing an exactly nonzero entry;
+transposed panel products accumulate the structural reduced-cost row. Tiny
+nonzeros are retained without a magnitude cutoff. The original dense matrix
+remains available for factors, column solves and checked exports. Panels are
+shared with immutable matrix data across checkpoints, but add up to another
+matrix-sized cache. Scattered dense panels can therefore cost more than one
+full GEMV; the processed-slot counters measure the actual regime.
+
 The LAPACK build links Apple Accelerate on macOS, or discovered BLAS/LAPACK on
 Unix. Arithmetic requires a controllable serial BLAS. macOS 15+ uses per-thread
 `BLASSetThreading` and restores the caller's setting. Recognized OpenBLAS is
@@ -105,7 +115,12 @@ cost is the performance criterion.
 `HBS_PIN_NODE_LP_REPORT` prints `PIN_NODE_LP` summaries and `PIN_NODE_DETAIL`
 counters at destruction. They include preparation/repair/verification/native
 seconds, certificate reuse, cache/copy work, revised seeds/acceptances/pivots/
-refactors, Devex resets, anchor rank, finite-iteration attempts and selected engine. `accepted_pivots` buckets
+refactors, Devex resets, anchor rank, finite-iteration attempts and selected
+engine. `price_row_nnz / price_row_positions` records exact inverse-row
+density; `price_tile_entries / price_full_entries` compares processed panel
+slots (including zeros within retained panels) with full structural GEMV
+volume. These counters include internal reconstruction pricing, exclude
+checked-row exports and aggregate all attempted episodes. `accepted_pivots` buckets
 are 0, 1, 2-4, 5-16, 17+. Packed `decline_reason` indices are none, limit,
 crossed bounds, incompatible dual endpoint, no ratio candidate, nonfinite
 arithmetic, degeneracy guard, pivot guard, failed verification, invalid factors
@@ -116,6 +131,7 @@ bucket. Diagnostic timings intentionally vary; omit REPORT in exact-log tests.
 checks actual independent accepted pivots/cache hits/certificate reuse, finite
 sticky/request overrides and fallback accounting. LAPACK builds additionally
 require serial BLAS availability and exercise a revised rank-one anchor, eta
-pivot, snapshot restoration and checked exports. `--benchmark ROWS REPETITIONS`
-is a controlled packed repeated-bound-edit helper; authentic traces and full
+pivot, snapshot restoration, checked exports and partial-tile pricing against
+original CSC products. `--benchmark ROWS REPETITIONS` is a controlled
+repeated-bound-edit helper that respects the engine selector; authentic traces and full
 tree solves are still needed for application performance claims.
