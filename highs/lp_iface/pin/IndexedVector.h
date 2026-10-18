@@ -1,0 +1,158 @@
+// Index-list vectors, generation-stamped sets and aligned arrays of pinlp.
+// Available under the MIT License; see LICENSE.
+//
+// IndexedVector (spec section 4.1).  A full-length value array that is all
+// zero at rest plus an index list of the touched positions.  Invariant while
+// indexed(): every nonzero position appears exactly once in index()[0, count)
+// (a listed position may hold 0 only transiently inside a kernel, or the
+// kCancelled marker).  clear() zeroes the listed positions only; a vector
+// that left indexed mode (count would exceed indexedFill * dim) is cleared by
+// one memset, which is allowed because building it already cost O(dim).
+//
+// Choices left open by the spec (simplest option kept):
+//  - set()/add() store kCancelled when the result is exactly 0 so the slot
+//    stays "touched"; pack() removes |v| < drop including kCancelled.
+//  - reindex() is the O(dim) rebuild used after a dense-loop kernel, which
+//    already paid O(dim); it re-enters indexed mode when the fill allows.
+//  - setDim() changes the logical dimension without reallocating (the
+//    vector must be clear), so one buffer serves minors of varying k.
+//
+// StampSet (spec section 4.1): marked(i) == (stamp[i] == generation).
+// DoubleArray: 64-byte aligned double storage for SoA kernel arrays.
+#ifndef LP_IFACE_PIN_INDEXED_VECTOR_H_
+#define LP_IFACE_PIN_INDEXED_VECTOR_H_
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include "lp_iface/pin/Tolerances.h"
+
+namespace pinlp {
+
+// 64-byte aligned, zero-initialised double array (no templates on purpose).
+class DoubleArray {
+ public:
+  DoubleArray() = default;
+  explicit DoubleArray(size_t n) { resize(n); }
+  DoubleArray(const DoubleArray& other);
+  DoubleArray& operator=(const DoubleArray& other);
+  DoubleArray(DoubleArray&& other) noexcept;
+  DoubleArray& operator=(DoubleArray&& other) noexcept;
+  ~DoubleArray();
+
+  // Keeps the first min(size, n) entries; new entries are 0.  Capacity
+  // never shrinks.
+  void resize(size_t n);
+  // Ensures capacity >= n without changing size().
+  void reserve(size_t n);
+  void push_back(double v) {
+    if (size_ == capacity_) reserve(capacity_ ? 2 * capacity_ : 16);
+    data_[size_++] = v;
+  }
+  void clear() { size_ = 0; }
+  size_t size() const { return size_; }
+  double* data() { return data_; }
+  const double* data() const { return data_; }
+  double& operator[](size_t i) { return data_[i]; }
+  double operator[](size_t i) const { return data_[i]; }
+
+ private:
+  double* data_ = nullptr;
+  size_t size_ = 0;
+  size_t capacity_ = 0;
+};
+
+class StampSet {
+ public:
+  void setup(int dim);
+  int dim() const { return int(stamp_.size()); }
+  void reset() {
+    if (++generation_ == INT32_MAX) wrap();
+  }
+  void mark(int i) { stamp_[i] = generation_; }
+  bool marked(int i) const { return stamp_[i] == generation_; }
+
+ private:
+  void wrap();
+  std::vector<int32_t> stamp_;
+  int32_t generation_ = 1;
+};
+
+class IndexedVector {
+ public:
+  // Allocates (or grows) storage for dim entries; the vector is cleared.
+  void setup(int dim, double indexedFill = 0.3);
+  // Logical dimension change without reallocation; requires a clear vector
+  // and dim <= capacity.
+  void setDim(int dim);
+  int dim() const { return dim_; }
+
+  double* values() { return val_.data(); }
+  const double* values() const { return val_.data(); }
+  int32_t* index() { return idx_.data(); }
+  const int32_t* index() const { return idx_.data(); }
+  int count() const { return count_; }
+  bool indexed() const { return indexed_; }
+  double operator[](int i) const { return val_[i]; }
+  double density() const { return dim_ ? double(count_) / dim_ : 0.0; }
+
+  // Touched-only clear when indexed, else memset (section 4.1).
+  void clear();
+  // val[i] = v; appends i iff val[i] was 0.
+  void set(int i, double v) {
+    double* const val = val_.data();
+    if (val[i] == 0) {
+      if (v == 0) return;
+      append(i);
+    }
+    val[i] = v == 0 ? kCancelled : v;
+  }
+  // val[i] += v; appends i iff val[i] was 0.
+  void add(int i, double v) {
+    double* const val = val_.data();
+    if (val[i] == 0) {
+      if (v == 0) return;
+      append(i);
+      val[i] = v;
+      return;
+    }
+    const double r = val[i] + v;
+    val[i] = r == 0 ? kCancelled : r;
+  }
+  // Removes entries with |v| < drop (setting them to 0).  O(count) when
+  // indexed, O(dim) otherwise (which also rebuilds the index when it fits).
+  void pack(double drop);
+  // O(dim) rebuild of the index from the values; indexed afterwards iff the
+  // fill allows it.  Zero-valued slots are not listed.
+  void reindex();
+  // Kernel interface: replace the index list wholesale (entries must be
+  // distinct; values outside the list must be 0).
+  void assignIndex(const int32_t* list, int n);
+  void setCount(int n) { count_ = n; }
+  // Leaves indexed mode (index maintenance stops until reindex()).
+  void dropIndex() { indexed_ = false; }
+  // Copies values and index of other (same dim); this must be clear.
+  void copyFrom(const IndexedVector& other);
+
+ private:
+  void append(int i) {
+    if (!indexed_) return;
+    if (count_ >= limit_) {
+      indexed_ = false;
+      return;
+    }
+    idx_[count_++] = i;
+  }
+  DoubleArray val_;
+  std::vector<int32_t> idx_;
+  int dim_ = 0;
+  int count_ = 0;
+  int limit_ = 0;
+  double fill_ = 0.3;
+  bool indexed_ = true;
+};
+
+}  // namespace pinlp
+
+#endif
