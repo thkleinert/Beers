@@ -46,6 +46,10 @@
 //    setup); per BTRAN the row-index path is taken when E > 4m or t > 16 and
 //    the rhs density is below 5%.
 //  - Path choice: one PathState per (solve class, triangle pass).
+//  - FTRAN expansion (x_S and A21 x_S into positions) maintains the output
+//    index only when a bound of the result size (touched x_S plus their
+//    A21 lengths, O(count)) fits the indexed fill; otherwise it accumulates
+//    raw values and leaves the result non-indexed (dense path).
 #ifndef LP_IFACE_PIN_BASIS_FACTOR_H_
 #define LP_IFACE_PIN_BASIS_FACTOR_H_
 

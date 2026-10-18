@@ -24,6 +24,17 @@
 //  - Fill entries with |value| < drop are not created; updated entries that
 //    fall below drop are removed from both files.
 //  - Dense tail emission drops |l|, |u| < drop like the sparse phase.
+//  - Phase A uses lazy deletion: only the active counts change, entries of
+//    pivoted lines stay in the files (skipped by state) and are purged by
+//    one O(nnz) compaction before phase B.  During phase A the row file also
+//    carries values (no arithmetic happens there, so they equal the column
+//    file's), which gives U rows of column singletons without a column
+//    search; from phase B on the row file is pattern only, as specified.
+//  - The DFS abort budget is dfsAbortFraction * (nnz(view) + k): the dense
+//    loop costs O(k) plus flops, and with nnz(view) alone a view with few
+//    entries but large k aborts almost every DFS.
+//  - The dense loop records the result index on the fly (x[t] is final
+//    when t is visited), so no separate index rebuild is needed.
 //
 // Solves operate on an IndexedVector x of dim rank in pivot space, in push
 // form: solveLower / solveUpper (FTRAN) and solveUpperT / solveLowerT
