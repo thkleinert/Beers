@@ -110,6 +110,11 @@ if(FAST_BUILD)
       target_link_libraries(highs-node-lp-replay PRIVATE ${PROJECT_NAMESPACE}::highs)
       set_target_properties(highs-node-lp-replay PROPERTIES UNITY_BUILD OFF)
 
+      add_executable(pin-trace-bases PinTraceBases.cpp)
+      target_compile_features(pin-trace-bases PRIVATE cxx_std_17)
+      target_link_libraries(pin-trace-bases PRIVATE ${PROJECT_NAMESPACE}::highs)
+      set_target_properties(pin-trace-bases PROPERTIES UNITY_BUILD OFF)
+
       add_executable(highs-bilevel-bin)
       target_sources(highs-bilevel-bin PRIVATE RunHighsBilevel.cpp presets.cpp)
 
