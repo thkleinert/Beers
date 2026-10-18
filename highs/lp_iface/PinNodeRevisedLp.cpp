@@ -143,6 +143,9 @@ bool PinNodeRevisedLp::initialize(
   priced_csr_entries_ = priced_dense_entries_ = 0;
   priced_candidate_csr_entries_ = priced_full_entries_ = 0;
   csr_pricing_calls_ = dense_pricing_calls_ = 0;
+  btran_product_ = ProductStats(); ftran_product_ = ProductStats();
+  factor_lower_nonzeros_ = factor_upper_nonzeros_ = 0;
+  factor_lower_positions_ = factor_upper_positions_ = 0;
   factorizations_ = 0; certificate_reuses_ = 0; full_verifications_ = 0; devex_resets_ = 0;
   certificate_valid_ = false;
   basic_.assign(header, header + m_); position_.assign(total_, -1);
@@ -153,6 +156,7 @@ bool PinNodeRevisedLp::initialize(
   col_dual_.resize(n_); row_dual_.resize(m_); certified_col_dual_.resize(n_);
   row_.resize(total_); column_.resize(m_); rhs_.resize(m_);
   solve_work_.resize(m_); solve_small_.reserve(m_);
+  product_index_.resize(m_);
   inverse_cache_.resize(m_); column_cache_.resize(m_);
   eta_positions_.clear(); eta_positions_.reserve(pin_node_revised::kMaxUpdates);
   eta_columns_.clear(); eta_columns_.reserve(size_t(m_) * pin_node_revised::kMaxUpdates);
@@ -263,10 +267,65 @@ bool PinNodeRevisedLp::factorize() {
     return false;
 #endif
   }
+  // Observe exact fill in the existing LU once per successful anchor. This
+  // does not discard small factors or change LAPACK's solve path.
+  for (int j = 0; j < factor_dim_; ++j)
+    for (int i = 0; i < factor_dim_; ++i) {
+      if (anchor->factor[size_t(j) * factor_dim_ + i] == 0) continue;
+      if (i > j) ++factor_lower_nonzeros_;
+      else ++factor_upper_nonzeros_;
+    }
+  factor_lower_positions_ += LpCount(factor_dim_) * (factor_dim_ - 1) / 2;
+  factor_upper_positions_ += LpCount(factor_dim_) * (factor_dim_ + 1) / 2;
   eta_positions_.clear(); eta_columns_.clear();
   anchor_ = anchor;
   ++factorizations_; factors_usable_ = true;
   return true;
+}
+
+void PinNodeRevisedLp::subtractAnchorProduct(bool transpose, const double* x,
+                                             double* y) const {
+  const int input_size = transpose ? m_ : factor_dim_;
+  const int output_size = transpose ? factor_dim_ : m_;
+  int nonzeros = 0;
+  for (int i = 0; i < input_size; ++i)
+    if (x[i] != 0) product_index_[nonzeros++] = i;
+  ProductStats& stats = transpose ? btran_product_ : ftran_product_;
+  const LpCount candidate = LpCount(nonzeros) * output_size;
+  const LpCount full = LpCount(m_) * factor_dim_;
+  stats.input_nonzeros += nonzeros; stats.input_positions += input_size;
+  stats.candidate_entries += candidate; stats.full_entries += full;
+  LpCount entries = full;
+  // Gathered rows / indexed AXPYs cost more per slot than GEMV. As with
+  // pricing, this 1/4 crossover is deliberately conservative, not calibrated.
+  if (candidate <= full / 4) {
+    if (transpose) {
+      for (int j = 0; j < factor_dim_; ++j) {
+        const double* column = &anchor_->structural_basis[size_t(j) * m_];
+        double sum = 0;
+        for (int p = 0; p < nonzeros; ++p) {
+          const int i = product_index_[p];
+          sum += column[i] * x[i];
+        }
+        y[j] -= sum;
+      }
+    } else {
+      for (int p = 0; p < nonzeros; ++p) {
+        const int j = product_index_[p];
+        const double* column = &anchor_->structural_basis[size_t(j) * m_];
+        const double value = x[j];
+        for (int i = 0; i < m_; ++i) y[i] -= column[i] * value;
+      }
+    }
+    entries = candidate;
+    ++stats.sparse_calls;
+  } else {
+    pin_node_revised::multiply(transpose, m_, factor_dim_,
+        anchor_->structural_basis.data(), x, -1, 1, y);
+    ++stats.dense_calls;
+  }
+  stats.processed_entries += entries;
+  operations_ += 2.0 * entries;
 }
 
 bool PinNodeRevisedLp::anchorSolve(bool transpose, std::vector<double>& rhs) const {
@@ -278,8 +337,7 @@ bool PinNodeRevisedLp::anchorSolve(bool transpose, std::vector<double>& rhs) con
     for (int j = 0; j < factor_dim_; ++j)
       solve_small_[j] = rhs[anchor_->structural_positions[j]];
     if (factor_dim_)
-      pin_node_revised::multiply(true, m_, factor_dim_, anchor_->structural_basis.data(),
-                                solve_work_.data(), -1, 1, solve_small_.data());
+      subtractAnchorProduct(true, solve_work_.data(), solve_small_.data());
   } else {
     for (int j = 0; j < factor_dim_; ++j)
       solve_small_[j] = rhs[anchor_->missing_rows[j]];
@@ -303,14 +361,13 @@ bool PinNodeRevisedLp::anchorSolve(bool transpose, std::vector<double>& rhs) con
   } else {
     std::copy(rhs.begin(), rhs.end(), solve_work_.begin());
     if (factor_dim_)
-      pin_node_revised::multiply(false, m_, factor_dim_, anchor_->structural_basis.data(),
-                                solve_small_.data(), -1, 1, solve_work_.data());
+      subtractAnchorProduct(false, solve_small_.data(), solve_work_.data());
     for (int j = 0; j < factor_dim_; ++j)
       rhs[anchor_->structural_positions[j]] = solve_small_[j];
     for (int i = 0; i < m_; ++i)
       if (anchor_->logical_position[i] >= 0) rhs[anchor_->logical_position[i]] = solve_work_[i];
   }
-  operations_ += 2.0 * factor_dim_ * factor_dim_ + 2.0 * m_ * factor_dim_;
+  operations_ += 2.0 * factor_dim_ * factor_dim_;
   return pin_node_revised::finiteVector(rhs);
 }
 
@@ -800,5 +857,5 @@ size_t PinNodeRevisedLp::bytes() const {
                           rhs_.size() + solve_work_.size() + solve_small_.size() +
                           devex_weights_.size()) + sizeof(int) *
       (devex_reference_.size() + original_->pricing_row_start.size() +
-       original_->pricing_col.size());
+       original_->pricing_col.size() + product_index_.size());
 }

@@ -75,6 +75,33 @@ class PinNodeRevisedLp {
   LpCount csrPricingCalls() const { return csr_pricing_calls_; }
   LpCount densePricingCalls() const { return dense_pricing_calls_; }
   LpCount pricedFullEntries() const { return priced_full_entries_; }
+  // transpose=true measures BTRAN's structural-basis product; false FTRAN's.
+  LpCount anchorProductInputNonzeros(bool transpose) const {
+    return productStats(transpose).input_nonzeros;
+  }
+  LpCount anchorProductInputPositions(bool transpose) const {
+    return productStats(transpose).input_positions;
+  }
+  LpCount anchorProductCandidateEntries(bool transpose) const {
+    return productStats(transpose).candidate_entries;
+  }
+  LpCount anchorProductEntries(bool transpose) const {
+    return productStats(transpose).processed_entries;
+  }
+  LpCount anchorProductFullEntries(bool transpose) const {
+    return productStats(transpose).full_entries;
+  }
+  LpCount anchorProductSparseCalls(bool transpose) const {
+    return productStats(transpose).sparse_calls;
+  }
+  LpCount anchorProductDenseCalls(bool transpose) const {
+    return productStats(transpose).dense_calls;
+  }
+  // Successful anchors only. L excludes its implicit unit diagonal; U includes it.
+  LpCount factorLowerNonzeros() const { return factor_lower_nonzeros_; }
+  LpCount factorUpperNonzeros() const { return factor_upper_nonzeros_; }
+  LpCount factorLowerPositions() const { return factor_lower_positions_; }
+  LpCount factorUpperPositions() const { return factor_upper_positions_; }
   // Product-only diagnostic for differential controls of the pricing kernel.
   // It is not a basis/tableau certificate or an LpSolverInterface capability.
   bool priceForTesting(const std::vector<double>& inverse_row,
@@ -88,6 +115,15 @@ class PinNodeRevisedLp {
   bool factorize();
   void resetDevexFrame();
   bool anchorSolve(bool transpose, std::vector<double>& rhs) const;
+  void subtractAnchorProduct(bool transpose, const double* x, double* y) const;
+  struct ProductStats {
+    LpCount input_nonzeros = 0, input_positions = 0, candidate_entries = 0;
+    LpCount processed_entries = 0, full_entries = 0;
+    LpCount sparse_calls = 0, dense_calls = 0;
+  };
+  const ProductStats& productStats(bool transpose) const {
+    return transpose ? btran_product_ : ftran_product_;
+  }
   bool solveBasis(bool transpose, std::vector<double>& rhs) const;
   bool price(const std::vector<double>& inverse_row,
              std::vector<double>& row) const;
@@ -125,6 +161,10 @@ class PinNodeRevisedLp {
   mutable LpCount priced_csr_entries_ = 0, priced_dense_entries_ = 0;
   mutable LpCount priced_candidate_csr_entries_ = 0, priced_full_entries_ = 0;
   mutable LpCount csr_pricing_calls_ = 0, dense_pricing_calls_ = 0;
+  mutable ProductStats btran_product_, ftran_product_;
+  mutable std::vector<int> product_index_;
+  LpCount factor_lower_nonzeros_ = 0, factor_upper_nonzeros_ = 0;
+  LpCount factor_lower_positions_ = 0, factor_upper_positions_ = 0;
   LpCount pivots_ = 0, factorizations_ = 0, certificate_reuses_ = 0;
   LpCount full_verifications_ = 0, devex_resets_ = 0;
   bool certificate_valid_ = false;

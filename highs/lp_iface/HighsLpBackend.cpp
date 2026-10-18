@@ -361,6 +361,22 @@ HighsLpBackend::~HighsLpBackend() {
       (long long)pin_stats_.priced_csr_entries,(long long)pin_stats_.priced_dense_entries,
       (long long)pin_stats_.priced_candidate_csr_entries,
       (long long)pin_stats_.csr_pricing_calls,(long long)pin_stats_.dense_pricing_calls);
+    for (int d=0;d<2;++d) {
+      std::fprintf(stderr,"PIN_NODE_ANCHOR direction=%s input_nonzeros=%lld input_positions=%lld candidate_entries=%lld entries=%lld full_entries=%lld sparse_calls=%lld dense_calls=%lld\n",
+        d ? "btran" : "ftran",
+        (long long)pin_stats_.anchor_input_nonzeros[d],
+        (long long)pin_stats_.anchor_input_positions[d],
+        (long long)pin_stats_.anchor_candidate_entries[d],
+        (long long)pin_stats_.anchor_entries[d],
+        (long long)pin_stats_.anchor_full_entries[d],
+        (long long)pin_stats_.anchor_sparse_calls[d],
+        (long long)pin_stats_.anchor_dense_calls[d]);
+    }
+    std::fprintf(stderr,"PIN_NODE_FACTORS lower_nonzeros=%lld upper_nonzeros=%lld lower_positions=%lld upper_positions=%lld\n",
+      (long long)pin_stats_.factor_lower_nonzeros,
+      (long long)pin_stats_.factor_upper_nonzeros,
+      (long long)pin_stats_.factor_lower_positions,
+      (long long)pin_stats_.factor_upper_positions);
   }
 }
 
@@ -474,6 +490,19 @@ void HighsLpBackend::seedPin(double seconds, const std::atomic<bool>* interrupt)
   pin_stats_.priced_candidate_csr_entries+=next->pricedCandidateCsrEntries();
   pin_stats_.csr_pricing_calls+=next->csrPricingCalls();
   pin_stats_.dense_pricing_calls+=next->densePricingCalls();
+  for (int d=0;d<2;++d) {
+    pin_stats_.anchor_input_nonzeros[d]+=next->anchorProductInputNonzeros(d==1);
+    pin_stats_.anchor_input_positions[d]+=next->anchorProductInputPositions(d==1);
+    pin_stats_.anchor_candidate_entries[d]+=next->anchorProductCandidateEntries(d==1);
+    pin_stats_.anchor_entries[d]+=next->anchorProductEntries(d==1);
+    pin_stats_.anchor_full_entries[d]+=next->anchorProductFullEntries(d==1);
+    pin_stats_.anchor_sparse_calls[d]+=next->anchorProductSparseCalls(d==1);
+    pin_stats_.anchor_dense_calls[d]+=next->anchorProductDenseCalls(d==1);
+  }
+  pin_stats_.factor_lower_nonzeros+=next->factorLowerNonzeros();
+  pin_stats_.factor_upper_nonzeros+=next->factorUpperNonzeros();
+  pin_stats_.factor_lower_positions+=next->factorLowerPositions();
+  pin_stats_.factor_upper_positions+=next->factorUpperPositions();
   if (!ok) { ++pin_stats_.seed_failures; return; }
   ++pin_stats_.seeds; pin_stats_.rows=m; pin_stats_.cols=n;
   if (revised) { ++pin_stats_.revised_seeds; pin_stats_.revised_refactors+=next->factorizations(); pin_stats_.anchor_rank=next->anchorRank(); }
@@ -1420,6 +1449,10 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       const auto price_csr=pin_->pricedCsrEntries(), price_dense=pin_->pricedDenseEntries();
       const auto price_candidate=pin_->pricedCandidateCsrEntries();
       const auto price_csr_calls=pin_->csrPricingCalls(), price_dense_calls=pin_->densePricingCalls();
+      const LpCount anchor_before[2][7]={
+        {pin_->anchorProductInputNonzeros(false),pin_->anchorProductInputPositions(false),pin_->anchorProductCandidateEntries(false),pin_->anchorProductEntries(false),pin_->anchorProductFullEntries(false),pin_->anchorProductSparseCalls(false),pin_->anchorProductDenseCalls(false)},
+        {pin_->anchorProductInputNonzeros(true),pin_->anchorProductInputPositions(true),pin_->anchorProductCandidateEntries(true),pin_->anchorProductEntries(true),pin_->anchorProductFullEntries(true),pin_->anchorProductSparseCalls(true),pin_->anchorProductDenseCalls(true)}};
+      const LpCount factor_before[4]={pin_->factorLowerNonzeros(),pin_->factorUpperNonzeros(),pin_->factorLowerPositions(),pin_->factorUpperPositions()};
       const bool revised=pin_->isRevised();
       const auto copied_bytes=pin_->tableauCopyBytes();
       const double copied_seconds=pin_->tableauCopySeconds();
@@ -1446,6 +1479,19 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       pin_stats_.priced_candidate_csr_entries+=pin_->pricedCandidateCsrEntries()-price_candidate;
       pin_stats_.csr_pricing_calls+=pin_->csrPricingCalls()-price_csr_calls;
       pin_stats_.dense_pricing_calls+=pin_->densePricingCalls()-price_dense_calls;
+      for (int d=0;d<2;++d) {
+        pin_stats_.anchor_input_nonzeros[d]+=pin_->anchorProductInputNonzeros(d==1)-anchor_before[d][0];
+        pin_stats_.anchor_input_positions[d]+=pin_->anchorProductInputPositions(d==1)-anchor_before[d][1];
+        pin_stats_.anchor_candidate_entries[d]+=pin_->anchorProductCandidateEntries(d==1)-anchor_before[d][2];
+        pin_stats_.anchor_entries[d]+=pin_->anchorProductEntries(d==1)-anchor_before[d][3];
+        pin_stats_.anchor_full_entries[d]+=pin_->anchorProductFullEntries(d==1)-anchor_before[d][4];
+        pin_stats_.anchor_sparse_calls[d]+=pin_->anchorProductSparseCalls(d==1)-anchor_before[d][5];
+        pin_stats_.anchor_dense_calls[d]+=pin_->anchorProductDenseCalls(d==1)-anchor_before[d][6];
+      }
+      pin_stats_.factor_lower_nonzeros+=pin_->factorLowerNonzeros()-factor_before[0];
+      pin_stats_.factor_upper_nonzeros+=pin_->factorUpperNonzeros()-factor_before[1];
+      pin_stats_.factor_lower_positions+=pin_->factorLowerPositions()-factor_before[2];
+      pin_stats_.factor_upper_positions+=pin_->factorUpperPositions()-factor_before[3];
       pin_stats_.certificate_reuses+=pin_->certificateReuses()-reused;
       pin_stats_.full_verifications+=pin_->fullVerifications()-checked;
       pin_stats_.tableau_copy_bytes+=pin_->tableauCopyBytes()-copied_bytes;

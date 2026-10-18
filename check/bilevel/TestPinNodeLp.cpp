@@ -13,6 +13,7 @@
 #include <vector>
 
 void testPinNodeCsrPricing();
+void testPinNodeAnchorProducts();
 
 namespace {
 void check(bool condition,const std::string& message) {
@@ -516,7 +517,7 @@ int main(int argc,char** argv) {
   } else {
     EngineEnvironment environment("auto");
     scenarios(); fixedRelease(); finiteIterations(); iterationOverride(); revisedAdapter();
-    rawObjectiveEscape(); routingHints(); engineSelector(); packedHarris(); revisedDevex(); testPinNodeCsrPricing();
+    rawObjectiveEscape(); routingHints(); engineSelector(); packedHarris(); revisedDevex(); testPinNodeCsrPricing(); testPinNodeAnchorProducts();
     denseSequence(12,80,false); denseSequence(13,80,false);
     std::cout<<"Pin-node LP tests passed\n";
   }

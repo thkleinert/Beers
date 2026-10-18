@@ -65,6 +65,14 @@ Limits are 4000 rows, 24000
 total variables and 16 million structural matrix entries. These are work/memory
 caps, not instance-family rules or automatic density tuning.
 
+The products around the anchor's unchanged LAPACK triangular solve also
+inspect exact input support. At candidate work no larger than one quarter
+of full `m*k`, BTRAN gathers active entries of structural basis columns and
+FTRAN subtracts active contiguous columns; otherwise the original GEMV runs.
+The threshold is experimental. Fixed index scratch is copied with numerical
+checkpoints; no small input is dropped and no extra matrix copy is stored.
+LAPACK factorization, pivot permutations and `dgetrs` remain unchanged.
+
 Revised structural pricing caches an additional CSR view of the original
 CSC entries. Exactly zero coefficients are omitted; tiny nonzeros and
 duplicates remain. It counts coefficient entries touched by exactly nonzero
@@ -141,12 +149,24 @@ arithmetic, degeneracy guard, pivot guard, failed verification, invalid factors
 and no prepared state; revised refusals currently share the failed-verification
 bucket. Diagnostic timings intentionally vary; omit REPORT in exact-log tests.
 
+`PIN_NODE_ANCHOR` reports FTRAN and BTRAN separately: exact input nonzeros and
+positions, candidate and processed coefficient slots, full `m*k` volume and
+sparse/dense call counts. Rank-zero anchors do no structural product.
+`PIN_NODE_FACTORS` counts nonzeros and positions over successful LU anchors:
+strict lower L excludes its implicit unit diagonal; upper U includes its
+stored diagonal. These are fill observations, not evidence about triangular
+solve reach. Adapter totals cover preparation and attempted repairs; direct
+external checked-export calls are outside those episode totals.
+
 `hbs-test-pin-node-lp` compares supported repairs/refusals with native controls,
 checks actual independent accepted pivots/cache hits/certificate reuse, finite
 sticky/request overrides and fallback accounting. LAPACK builds additionally
 require serial BLAS availability and exercise a revised rank-one anchor, eta
 pivot, snapshot restoration, checked exports and CSR/dense pricing against
 original CSC products, including duplicates, tiny values, signed zeros and
-the work-crossover boundary. `--benchmark ROWS REPETITIONS` is a controlled
+the work-crossover boundary. Anchor product controls compare with independent
+full-basis LAPACK solves, including mixed/permuted bases, tiny inputs and a
+dense BTRAN route after three retained eta updates.
+`--benchmark ROWS REPETITIONS` is a controlled
 repeated-bound-edit helper that respects the engine selector; authentic traces and full
 tree solves are still needed for application performance claims.

@@ -81,6 +81,17 @@ class PinNodeEngine {
   LpCount csrPricingCalls() const { return revised_ ? revised_->csrPricingCalls() : 0; }
   LpCount densePricingCalls() const { return revised_ ? revised_->densePricingCalls() : 0; }
   LpCount pricedFullEntries() const { return revised_ ? revised_->pricedFullEntries() : 0; }
+  LpCount anchorProductInputNonzeros(bool transpose) const { return revised_ ? revised_->anchorProductInputNonzeros(transpose) : 0; }
+  LpCount anchorProductInputPositions(bool transpose) const { return revised_ ? revised_->anchorProductInputPositions(transpose) : 0; }
+  LpCount anchorProductCandidateEntries(bool transpose) const { return revised_ ? revised_->anchorProductCandidateEntries(transpose) : 0; }
+  LpCount anchorProductEntries(bool transpose) const { return revised_ ? revised_->anchorProductEntries(transpose) : 0; }
+  LpCount anchorProductFullEntries(bool transpose) const { return revised_ ? revised_->anchorProductFullEntries(transpose) : 0; }
+  LpCount anchorProductSparseCalls(bool transpose) const { return revised_ ? revised_->anchorProductSparseCalls(transpose) : 0; }
+  LpCount anchorProductDenseCalls(bool transpose) const { return revised_ ? revised_->anchorProductDenseCalls(transpose) : 0; }
+  LpCount factorLowerNonzeros() const { return revised_ ? revised_->factorLowerNonzeros() : 0; }
+  LpCount factorUpperNonzeros() const { return revised_ ? revised_->factorUpperNonzeros() : 0; }
+  LpCount factorLowerPositions() const { return revised_ ? revised_->factorLowerPositions() : 0; }
+  LpCount factorUpperPositions() const { return revised_ ? revised_->factorUpperPositions() : 0; }
   int anchorRank() const { return revised_ ? revised_->anchorRank() : 0; }
  private:
   std::unique_ptr<PinNodeLp> packed_;

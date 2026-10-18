@@ -359,6 +359,17 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t priced_tile_entries=0, priced_full_entries=0;
     int64_t priced_csr_entries=0, priced_dense_entries=0, priced_candidate_csr_entries=0;
     int64_t csr_pricing_calls=0, dense_pricing_calls=0;
+    int64_t anchor_input_nonzeros[2]={0,0};
+    int64_t anchor_input_positions[2]={0,0};
+    int64_t anchor_candidate_entries[2]={0,0};
+    int64_t anchor_entries[2]={0,0};
+    int64_t anchor_full_entries[2]={0,0};
+    int64_t anchor_sparse_calls[2]={0,0};
+    int64_t anchor_dense_calls[2]={0,0};
+    int64_t factor_lower_nonzeros=0;
+    int64_t factor_upper_nonzeros=0;
+    int64_t factor_lower_positions=0;
+    int64_t factor_upper_positions=0;
     int64_t finite_iteration_attempts=0;
     int anchor_rank=0;
     int rows = 0, cols = 0;
