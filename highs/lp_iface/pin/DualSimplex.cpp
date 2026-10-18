@@ -53,6 +53,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   m_ = lp_.numRow();
   const int nm = n_ + m_;
   generation_ = g_generation.fetch_add(1);
+  maxUpdates_ = tol_.maxUpdates;
   factor_.setup(lp_, tol_, true);
   state_.resize(n_, m_);
   baseCost_.assign(size_t(nm), 0.0);
@@ -237,6 +238,7 @@ void DualSimplex::recomputeDuals() {
   const int32_t* const cs = lp_.colStart();
   const int32_t* const ri = lp_.rowIndex();
   const double* const cv = lp_.colValue();
+  double drift = 0;
   for (int j = 0; j < n_; ++j) {
     if (s.status[size_t(j)] == kVarBasic) {
       s.d[size_t(j)] = 0;
@@ -244,13 +246,21 @@ void DualSimplex::recomputeDuals() {
     }
     double dj = s.cost[size_t(j)];
     for (int32_t e = cs[j]; e < cs[j + 1]; ++e) dj -= y[ri[e]] * cv[e];
+    if (s.valid && s.status[size_t(j)] != kVarFixed)
+      drift = std::max(drift, std::fabs(dj - s.d[size_t(j)]) / tolD_[size_t(j)]);
     s.d[size_t(j)] = dj;
   }
   for (int i = 0; i < m_; ++i) {
     const int v = n_ + i;
-    s.d[size_t(v)] = s.status[size_t(v)] == kVarBasic ? 0.0 : y[i];
+    const double dv = s.status[size_t(v)] == kVarBasic ? 0.0 : y[i] + s.cost[size_t(v)];
+    if (s.valid) drift = std::max(drift, std::fabs(dv - s.d[size_t(v)]) / tolD_[size_t(v)]);
+    s.d[size_t(v)] = dv;
   }
   rho_.clear();
+  // Drift in units of the dual tolerance (6.5): above 1% of tolD the
+  // update count between refactors is halved (floor 16).
+  counters_.maxDualDrift = std::max(counters_.maxDualDrift, drift);
+  if (drift > 0.01 && maxUpdates_ > 16) maxUpdates_ = std::max(16, maxUpdates_ / 2);
 }
 
 void DualSimplex::computeExactWeights() {
@@ -285,7 +295,11 @@ double DualSimplex::freshReducedCost(int v) const {
   const int32_t* const ri = lp_.rowIndex();
   const double* const cv = lp_.colValue();
   double dj = s.cost[size_t(v)];
-  for (int32_t e = cs[v]; e < cs[v + 1]; ++e) dj -= s.d[size_t(n_ + ri[e])] * cv[e];
+  // y_i = d_{n+i} - cost_{n+i} (logical costs are 0 unless shifted).
+  for (int32_t e = cs[v]; e < cs[v + 1]; ++e) {
+    const size_t li = size_t(n_ + ri[e]);
+    dj -= (s.d[li] - s.cost[li]) * cv[e];
+  }
   return dj;
 }
 
@@ -300,7 +314,8 @@ void DualSimplex::addColumnTo(int v, double scale, IndexedVector& g) const {
   for (int32_t e = cs[v]; e < cs[v + 1]; ++e) g.add(ri[e], cv[e] * scale);
 }
 
-void DualSimplex::addShift(int v, double amount) {
+void DualSimplex::addShift(int v, double amount, int64_t* source) {
+  if (source) ++*source;
   if (amount == 0) return;
   DualState& s = state_;
   if (s.cost[size_t(v)] == baseCost_[size_t(v)]) s.shifted.push_back(v);
@@ -320,14 +335,51 @@ bool DualSimplex::removeShifts() {
   }
   s.shifted.clear();
   recomputeDuals();
+  bool infeasible = false;
+  s.wrongSign.clear();
   for (int v = 0, nm = n_ + m_; v < nm; ++v) {
     const uint8_t st = s.status[size_t(v)];
     const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
     if ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
         (st == kVarFree && std::fabs(dj) > tol))
-      return true;
+      infeasible = true;
+    else if ((st == kVarLower && dj < 0) || (st == kVarUpper && dj > 0))
+      s.wrongSign.push_back(v);
   }
-  return false;
+  return infeasible;
+}
+
+bool DualSimplex::cleanupWrongSign() {
+  DualState& s = state_;
+  if (s.wrongSign.empty()) return false;
+  const double impact = cleanupImpact * std::max(1.0, std::fabs(lp_.offset() + s.objective));
+  colRhs_.clear();
+  bool flipped = false;
+  for (int32_t v : s.wrongSign) {
+    const uint8_t st = s.status[size_t(v)];
+    const double dj = s.d[size_t(v)];
+    const double range = s.upper[size_t(v)] - s.lower[size_t(v)];
+    if (!(range < kLpInf)) continue;
+    if (st == kVarLower && dj < 0 && -dj * range > impact) {
+      s.status[size_t(v)] = kVarUpper;
+      s.x[size_t(v)] = s.upper[size_t(v)];
+      s.objective += s.cost[size_t(v)] * range;
+      addColumnTo(v, range, colRhs_);
+    } else if (st == kVarUpper && dj > 0 && dj * range > impact) {
+      s.status[size_t(v)] = kVarLower;
+      s.x[size_t(v)] = s.lower[size_t(v)];
+      s.objective -= s.cost[size_t(v)] * range;
+      addColumnTo(v, -range, colRhs_);
+    } else {
+      continue;
+    }
+    flipped = true;
+    ++counters_.cleanupFlips;
+  }
+  s.wrongSign.clear();
+  if (flipped) applyColumnDelta(colRhs_);
+  else colRhs_.clear();
+  return flipped;
 }
 
 void DualSimplex::applyColumnDelta(IndexedVector& g) {
@@ -363,7 +415,7 @@ void DualSimplex::fixDualInfeasibility(bool allowShift) {
         addColumnTo(v, dx, colRhs_);
         ++counters_.sideFlipsAtStart;
       } else if (allowShift) {
-        addShift(v, -dj);
+        addShift(v, -dj, &counters_.shiftsInstall);
       }
     } else if (st == kVarUpper && dj > tol) {
       if (s.lower[size_t(v)] > -kLpInf) {
@@ -374,10 +426,10 @@ void DualSimplex::fixDualInfeasibility(bool allowShift) {
         addColumnTo(v, dx, colRhs_);
         ++counters_.sideFlipsAtStart;
       } else if (allowShift) {
-        addShift(v, -dj);
+        addShift(v, -dj, &counters_.shiftsInstall);
       }
     } else if (st == kVarFree && std::fabs(dj) > tol && allowShift) {
-      addShift(v, -dj);
+      addShift(v, -dj, &counters_.shiftsInstall);
     }
   }
   applyColumnDelta(colRhs_);
@@ -465,14 +517,41 @@ void DualSimplex::applyBound(int v, double lo, double up, IndexedVector& g) {
   }
   if ((ns == kVarLower && dj < -tol) || (ns == kVarUpper && dj > tol) ||
       (ns == kVarFree && std::fabs(dj) > tol))
-    addShift(v, -dj);
+    addShift(v, -dj, &counters_.shiftsEdit);
 }
 
 // ---------------------------------------------------------------------------
 // Entry points.
 
+void DualSimplex::setBoundsRaw(const PinEdits& b) {
+  DualState& s = state_;
+  if (b.full) {
+    for (int j = 0; j < n_; ++j) {
+      s.lower[size_t(j)] = normBound(b.colLower[j]) / scale_[size_t(j)];
+      s.upper[size_t(j)] = normBound(b.colUpper[j]) / scale_[size_t(j)];
+    }
+    for (int i = 0; i < m_; ++i) {
+      const int v = n_ + i;
+      s.lower[size_t(v)] = normBound(b.rowLower[i]) / scale_[size_t(v)];
+      s.upper[size_t(v)] = normBound(b.rowUpper[i]) / scale_[size_t(v)];
+    }
+    return;
+  }
+  for (const PinBoundEdit& e : b.cols) {
+    if (unsigned(e.index) >= unsigned(n_)) continue;
+    s.lower[size_t(e.index)] = normBound(e.lower) / scale_[size_t(e.index)];
+    s.upper[size_t(e.index)] = normBound(e.upper) / scale_[size_t(e.index)];
+  }
+  for (const PinBoundEdit& e : b.rows) {
+    if (unsigned(e.index) >= unsigned(m_)) continue;
+    const int v = n_ + e.index;
+    s.lower[size_t(v)] = normBound(e.lower) / scale_[size_t(v)];
+    s.upper[size_t(v)] = normBound(e.upper) / scale_[size_t(v)];
+  }
+}
+
 PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& request,
-                                      WeightMode weights) {
+                                      WeightMode weights, const PinEdits* bounds) {
   PinResult res;
   solveStart_ = std::chrono::steady_clock::now();
   solveIterations_ = 0;
@@ -487,6 +566,7 @@ PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& re
     finish(res, PinStatus::kUnreliable, PinDecline::kNoModel);
     return res;
   }
+  if (bounds) setBoundsRaw(*bounds);
   if (!installBasis(basis, weights)) {
     finish(res, PinStatus::kUnreliable, PinDecline::kNoFactor);
     return res;
@@ -702,9 +782,8 @@ bool DualSimplex::cutoffProven(double cutoff) {
     else L.add(dj * b);
   }
   for (int i = 0; i < m_ && claim; ++i) {
-    // Basic logical: y_i = 0 exactly (cost 0, never shifted).
-    if (s.status[size_t(n_ + i)] == kVarBasic) continue;
-    const double yi = y[i];
+    // Basic logical: y_i = -cost_{n+i} exactly (0 unless shifted).
+    const double yi = s.status[size_t(n_ + i)] == kVarBasic ? -s.cost[size_t(n_ + i)] : y[i];
     if (yi == 0) continue;
     const double b = yi > 0 ? s.lower[size_t(n_ + i)] : s.upper[size_t(n_ + i)];
     if (std::isinf(b)) claim = false;
@@ -785,7 +864,12 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   lastObjective_ = res.objective;
   res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - solveStart_).count();
   ++counters_.status[int(status) & 7];
-  if (status == PinStatus::kUnreliable) ++counters_.declines[int(reason)];
+  if (status == PinStatus::kUnreliable) {
+    ++counters_.declines[int(reason)];
+    // The fallback answers this solve; our state is no longer a valid warm
+    // start (it may be dual infeasible without shifts).  The caller reseeds.
+    state_.valid = false;
+  }
   for (int32_t r : rejectedList_) rejected_[size_t(r)] = 0;
   rejectedList_.clear();
   rowRhs_.clear();
@@ -806,6 +890,9 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
   double windowObj = s.objective;
   double windowInfeas = kLpInf;
   bool infeasRetried = false;
+  bool unprovenRejected = false;
+  int pivotRejections = 0;
+  cleanupRounds_ = 0;
   const double* const colNorm2 = lp_.colNorm2();
   for (;;) {
     // Limits.
@@ -830,7 +917,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       return res;
     }
     // Refactor trigger (5.4): recompute x_B and d from scratch.
-    if (factor_.refactorReason() != RefactorReason::kNone) {
+    if (factor_.refactorReason() != RefactorReason::kNone || itersSinceRefactor_ >= maxUpdates_) {
       if (!refactorAndRecompute(true)) {
         s.valid = false;
         finish(res, PinStatus::kUnreliable, PinDecline::kNoFactor);
@@ -851,7 +938,8 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     const int r = chooseRow();
     if (r < 0) {
       if (!s.infeasList.empty()) {
-        finish(res, PinStatus::kUnreliable, PinDecline::kPivotRejected);
+        finish(res, PinStatus::kUnreliable,
+               unprovenRejected ? PinDecline::kUnprovenInfeasible : PinDecline::kPivotRejected);
         return res;
       }
       if (!s.shifted.empty()) {
@@ -875,6 +963,11 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         }
         continue;
       }
+      if (cleanupRounds_ < 4 && cleanupWrongSign()) {
+        ++cleanupRounds_;
+        continue;
+      }
+      s.wrongSign.clear();
       finish(res, PinStatus::kOptimal, PinDecline::kNone);
       return res;
     }
@@ -918,7 +1011,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       rejectedList_.push_back(r);
       rho_.clear();
       alphaRow_.clear();
-      if (rejectedList_.size() >= 3) {
+      if (++pivotRejections >= 3) {
         finish(res, PinStatus::kUnreliable, PinDecline::kPivotRejected);
         return res;
       }
@@ -931,12 +1024,23 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       }
       rho_.clear();
       alphaRow_.clear();
-      if (infeasRetried) {
+      if (!infeasRetried) {
+        // Recompute from a fresh factor once and retry.
+        infeasRetried = true;
+        factor_.flagAccuracyFailure();
+        continue;
+      }
+      // The ray's margin does not survive the tolP relaxation: the row's
+      // violation is within what a feasible point could need.  Skip the
+      // row for this solve; other rows may still prove or resolve.
+      ++counters_.unprovenRows;
+      unprovenRejected = true;
+      rejected_[size_t(r)] = 1;
+      rejectedList_.push_back(r);
+      if (rejectedList_.size() >= 8) {
         finish(res, PinStatus::kUnreliable, PinDecline::kUnprovenInfeasible);
         return res;
       }
-      infeasRetried = true;
-      factor_.flagAccuracyFailure();
       continue;
     }
     const int q = ratio_.entering();
@@ -962,7 +1066,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     // DSE FTRAN tau = B^{-1} rho.
     factor_.solveColumn(rho_, tau_, SolveClass::kTau);
     // Wrong-sign entering reduced cost: shift its cost (6.3, C3).
-    if (ratio_.ratio() < 0) addShift(q, -s.d[size_t(q)]);
+    if (ratio_.ratio() < 0) addShift(q, -s.d[size_t(q)], &counters_.shiftsRatio);
     const double thetaD = sign * ratio_.step();
     // Bound flips (BFRT).
     const std::vector<int32_t>& flips = ratio_.flips();
@@ -1004,6 +1108,11 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     }
     s.d[size_t(q)] = 0;
     s.d[size_t(p)] = -thetaD;
+    for (int32_t j : ratio_.group()) {
+      const uint8_t st = s.status[size_t(j)];
+      const double dj = s.d[size_t(j)];
+      if ((st == kVarLower && dj < 0) || (st == kVarUpper && dj > 0)) s.wrongSign.push_back(j);
+    }
     // Primal update.
     const double bound = delta < 0 ? s.lower[size_t(p)] : s.upper[size_t(p)];
     const double thetaP = (s.x[size_t(p)] - bound) / acr;
@@ -1095,7 +1204,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           if (std::fabs(s.d[size_t(v)]) > tolD_[size_t(v)]) continue;
           const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
           const double xi = (1 + u) * 1e-7 * (scale_[size_t(v)] + std::fabs(baseCost_[size_t(v)]));
-          addShift(v, st == kVarLower ? xi : -xi);
+          addShift(v, st == kVarLower ? xi : -xi, nullptr);
         }
       }
       windowStart = solveIterations_;
@@ -1122,7 +1231,8 @@ double DualSimplex::colDual(int j) const {
 }
 
 double DualSimplex::rowDual(int i) const {
-  return state_.d[size_t(n_ + i)] / scale_[size_t(n_ + i)];
+  const size_t v = size_t(n_ + i);
+  return (state_.d[v] - state_.cost[v]) / scale_[v];
 }
 
 void DualSimplex::getColValues(std::vector<double>& out) const {

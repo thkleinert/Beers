@@ -34,6 +34,7 @@
 #include "Highs.h"
 #include "lp_iface/pin/DualSimplex.h"
 #include "pin_record_options.h"
+#include "pin_replay.h"
 #include "pin_workload.h"
 
 using namespace pinlp;
@@ -567,13 +568,225 @@ void testRandom() {
             << ") restores=" << restores << '\n';
 }
 
+
+// ---- workload replays ----------------------------------------------------------
+
+// Current epoch model (costs/matrix) of a replay; bounds are passed separately.
+const LpModel& toModelRef(pinreplay::Replayer& rp, const pinreplay::Workload& w, size_t k) {
+  (void)rp;
+  static const pinreplay::Workload* lastW = nullptr;
+  static int lastModel = -1;
+  static LpModel cached;
+  if (lastW != &w || lastModel != w.modelOf[k]) {
+    cached = pinreplay::toLpModel(w.models[size_t(w.modelOf[k])]);
+    lastW = &w;
+    lastModel = w.modelOf[k];
+  }
+  return cached;
+}
+
+struct TraceSpec {
+  const char* name;
+  int64_t maxRecords;  // 0 = all
+};
+
+std::string workloadDir() {
+  if (const char* env = std::getenv("HBS_PIN_WORKLOAD_DIR")) return env;
+  if (const char* home = std::getenv("HOME"))
+    return std::string(home) + "/benchmarks/pin-node-lp-20261018/workloads";
+  return "";
+}
+
+bool fileExists(const std::string& p) {
+  std::FILE* f = std::fopen(p.c_str(), "rb");
+  if (!f) return false;
+  std::fclose(f);
+  return true;
+}
+
+void testWorkload(const TraceSpec& spec, int64_t capOverride) {
+  const std::string path = workloadDir() + "/" + spec.name + ".pinwl";
+  if (!fileExists(path)) {
+    std::cout << "workload " << spec.name << ": skipped (no " << path << ")\n";
+    return;
+  }
+  const int64_t cap = capOverride > 0 ? capOverride : spec.maxRecords;
+  pinreplay::Workload w;
+  pinreplay::loadWorkload(path, cap, w);
+  pinreplay::Replayer rp(w);
+  rp.exactWeightsOnRestore = std::getenv("HBS_PIN_EXACT_RESTORE") != nullptr;
+  const int kktEvery = std::getenv("HBS_PIN_KKT_EVERY") ? std::atoi(std::getenv("HBS_PIN_KKT_EVERY")) : 1;
+  int64_t required = 0, agree = 0, prune = 0, disagree = 0, unreliable = 0, flagged = 0;
+  int64_t uncertified = 0, kktFail = 0, kktChecked = 0, infeasible = 0, cutoffs = 0;
+  int64_t ourIt[4] = {}, natIt[4] = {}, calls[4] = {};
+  int64_t paths[pinreplay::kPathCount] = {};
+  std::map<std::string, int64_t> unreliableByReason;
+  int reported = 0;
+  for (size_t k = 0; k < w.records.size(); ++k) {
+    const pinwl::Record& rec = w.records[k];
+    const pinreplay::Outcome o = rp.step(k);
+    if (o.loadFailed) {
+      check(false, std::string(spec.name) + ": model load failed at serial " + std::to_string(rec.serial));
+      return;
+    }
+    const pinlp::PinResult& r = o.result;
+    const int kind = rec.kind & 3;
+    ++calls[kind];
+    ourIt[kind] += r.iterations;
+    natIt[kind] += std::max<int64_t>(0, rec.iterations);
+    ++paths[o.path];
+    if (r.status == PinStatus::kUnreliable) unreliableByReason[pinDeclineName(r.reason)]++;
+    if (r.status == PinStatus::kInfeasible) {
+      ++infeasible;
+      const bool cert = farkasCheck(toModelRef(rp, w, k), rp.colLower(), rp.colUpper(),
+                                    rp.rowLower(), rp.rowUpper(), rp.engine());
+      if (!cert) {
+        ++uncertified;
+        check(false, std::string(spec.name) + ": uncertified infeasible serial " +
+                         std::to_string(rec.serial));
+      }
+    }
+    if (r.status == PinStatus::kCutoff) ++cutoffs;
+    if (r.status == PinStatus::kOptimal && kktEvery > 0 && (k % size_t(kktEvery)) == 0) {
+      ++kktChecked;
+      const Kkt kk = kktCheck(toModelRef(rp, w, k), rp.colLower(), rp.colUpper(), rp.rowLower(),
+                              rp.rowUpper(), rp.engine());
+      if (!kk.ok(1e-6)) {
+        ++kktFail;
+        if (std::getenv("HBS_PIN_KKT_DEBUG") && reported < 3) {
+          const DualState& st = rp.engine().state();
+          const int n = st.n;
+          for (int v = 0; v < st.n + st.m; ++v) {
+            const double dv = v < n ? rp.engine().colDual(v) : rp.engine().rowDual(v - n);
+            const uint8_t ss = st.status[size_t(v)];
+            const bool bad = (ss == kVarLower && dv < -1e-6) || (ss == kVarUpper && dv > 1e-6) ||
+                             (ss == kVarFree && std::fabs(dv) > 1e-6) || (ss == kVarBasic && std::fabs(dv) > 1e-6);
+            if (bad)
+              std::cout << "  bad var " << v << (v < n ? " col" : " row") << " status=" << int(ss)
+                        << " d=" << dv << " lower=" << st.lower[size_t(v)] << " upper=" << st.upper[size_t(v)]
+                        << " x=" << st.x[size_t(v)] << " cost=" << st.cost[size_t(v)] << '\n';
+          }
+        }
+        if (reported++ < 10)
+          check(false, std::string(spec.name) + ": KKT serial " + std::to_string(rec.serial) +
+                           " path " + pinreplay::pathName(o.path) + " " + kk.str());
+      }
+    }
+    if (rec.captured_disagrees) {
+      ++flagged;
+      continue;
+    }
+    bool pe = false;
+    const int a = pinreplay::agreement(r, rec.model_status, rec.objective, w.cutoff[k], &pe);
+    const bool req = rec.model_status == 7 || rec.model_status == 8 || rec.model_status == 11;
+    if (!req) continue;
+    ++required;
+    if (r.status == PinStatus::kUnreliable || a == pinreplay::kAgreeNotRequired) {
+      ++unreliable;
+    } else if (a == pinreplay::kAgree) {
+      ++agree;
+      prune += pe;
+    } else {
+      ++disagree;
+      if (std::getenv("HBS_PIN_KKT_DEBUG") && reported < 30) {
+        LpModel md = toModelRef(rp, w, k);
+        md.col_lower = rp.colLower();
+        md.col_upper = rp.colUpper();
+        md.row_lower = rp.rowLower();
+        md.row_upper = rp.rowUpper();
+        const Reference ref = referenceSolve(md);
+        // Independent Lagrangian bound from the exported row duals.
+        std::vector<double> y;
+        rp.engine().getRowDuals(y);
+        double L = md.offset;
+        bool fin = true;
+        for (int j = 0; j < md.num_col; ++j) {
+          double dj = md.col_cost[size_t(j)];
+          for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e)
+            dj -= y[size_t(md.a_index[size_t(e)])] * md.a_value[size_t(e)];
+          if (dj == 0) continue;
+          const double b = dj > 0 ? md.col_lower[size_t(j)] : md.col_upper[size_t(j)];
+          if (std::isinf(b)) fin = false; else L += dj * b;
+        }
+        for (int i = 0; i < md.num_row; ++i) {
+          const double yi = y[size_t(i)];
+          if (yi == 0) continue;
+          const double b = yi > 0 ? md.row_lower[size_t(i)] : md.row_upper[size_t(i)];
+          if (std::isinf(b)) fin = false; else L += yi * b;
+        }
+        const Kkt kk2 = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, rp.engine());
+        std::cout << "  debug: kkt " << kk2.str() << "\n";
+        std::cout << "  debug: native-from-scratch status=" << int(ref.status) << " obj=" << ref.objective
+                  << " L(exported y)=" << L << " finite=" << fin << " shifted=" << rp.engine().state().shifted.size() << '\n';
+      }
+      if (reported++ < 20)
+        check(false, std::string(spec.name) + ": disagree serial " + std::to_string(rec.serial) +
+                         " kind " + pinwl::kindName(kind) + " path " + pinreplay::pathName(o.path) +
+                         " ours " + pinStatusName(r.status) + " " + fmt(r.objective) + " native " +
+                         std::to_string(rec.model_status) + " " + fmt(rec.objective) + " cutoff " +
+                         fmt(w.cutoff[k]));
+    }
+  }
+  std::cout << "workload " << spec.name << ": records=" << w.records.size()
+            << " options=" << w.haveOptions << " required=" << required << " agree=" << agree
+            << " (prune-equivalent " << prune << ") disagree=" << disagree
+            << " unreliable=" << unreliable << " flagged=" << flagged << " infeasible=" << infeasible
+            << " uncertified=" << uncertified << " cutoff=" << cutoffs << " kkt_checked=" << kktChecked
+            << " kkt_fail=" << kktFail << '\n';
+  std::cout << "  paths:";
+  for (int p = 0; p < pinreplay::kPathCount; ++p)
+    std::cout << ' ' << pinreplay::pathName(p) << '=' << paths[p];
+  std::cout << "  checkpoints saved=" << rp.checkpointsSaved() << " hits=" << rp.checkpointHits()
+            << " misses=" << rp.checkpointMisses() << '\n';
+  std::cout << "  iterations ours/native:";
+  for (int kd = 0; kd < 4; ++kd)
+    if (calls[kd])
+      std::cout << ' ' << pinwl::kindName(kd) << '=' << ourIt[kd] << '/' << natIt[kd];
+  const Counters& c = rp.engine().counters();
+  std::cout << "\n  counters: shifts edit=" << c.shiftsEdit << " install=" << c.shiftsInstall
+            << " ratio=" << c.shiftsRatio << " removals=" << c.shiftRemovals
+            << " cleanupFlips=" << c.cleanupFlips << " unprovenRows=" << c.unprovenRows
+            << " stalls=" << c.stalls << " refactors=" << c.refactors
+            << " maxDualDrift=" << c.maxDualDrift << " rejected=" << c.rejectedRows;
+  std::cout << "\n  unreliable:";
+  for (auto& kv : unreliableByReason) std::cout << ' ' << kv.first << '=' << kv.second;
+  std::cout << '\n';
+}
+
+void testWorkloads() {
+  const TraceSpec specs[] = {
+      {"general30-30-10-20-20-2", 0}, {"enigma-0.500000", 0},  {"cap6000-0.900000", 3000},
+      {"interKP-300-100-4-1", 0},     {"bmilplib_410_10", 0},  {"xuLarge1000-1", 0},
+      {"OR30x250-0.50_1.dat-50", 3000},
+  };
+  std::set<std::string> only;
+  if (const char* env = std::getenv("HBS_PIN_WORKLOADS")) {
+    std::stringstream ss(env);
+    std::string item;
+    while (std::getline(ss, item, ',')) only.insert(item);
+  }
+  const int64_t cap = std::getenv("HBS_PIN_WORKLOAD_RECORDS")
+                          ? std::atoll(std::getenv("HBS_PIN_WORKLOAD_RECORDS"))
+                          : 0;
+  for (const TraceSpec& s : specs) {
+    if (!only.empty() && !only.count(s.name)) continue;
+    const auto t0 = std::chrono::steady_clock::now();
+    testWorkload(s, cap);
+    std::cout << "  seconds=" << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()
+              << '\n';
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   (void)argc;
   (void)argv;
-  testHand();
-  testRandom();
+  const char* parts = std::getenv("HBS_PIN_PARTS");
+  const std::string sel = parts ? parts : "hand,random,workload";
+  if (sel.find("hand") != std::string::npos) testHand();
+  if (sel.find("random") != std::string::npos) testRandom();
+  if (sel.find("workload") != std::string::npos) testWorkloads();
   std::cout << "checks=" << g_checks << " failures=" << g_failures << '\n';
   return g_failures ? 1 : 0;
 }

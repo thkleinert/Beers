@@ -27,6 +27,7 @@ void DualState::resize(int numCol, int numRow) {
   infeasList.clear();
   inList.assign(size_t(m), 0);
   shifted.clear();
+  wrongSign.clear();
   objective = 0;
   valid = false;
 }
@@ -34,7 +35,7 @@ void DualState::resize(int numCol, int numRow) {
 size_t DualState::bytes() const {
   const size_t nm = size_t(n) + size_t(m);
   return nm * (4 + 1 + 5 * 8) + size_t(m) * (4 + 8 + 8 + 1) +
-         4 * (infeasList.size() + shifted.size());
+         4 * (infeasList.size() + shifted.size() + wrongSign.size());
 }
 
 const char* pinStatusName(PinStatus status) {

@@ -27,6 +27,7 @@ RatioTest::Result RatioTest::run(const Input& in) {
   qRelaxed_.clear();
   qRange_.clear();
   flips_.clear();
+  group_.clear();
   entering_ = -1;
   step_ = ratio_ = pivot_ = 0;
   passes_ = 0;
@@ -130,6 +131,8 @@ RatioTest::Result RatioTest::run(const Input& in) {
         if (std::fabs(qAhat_[a]) == best && (pick == gn || qIdx_[a] < qIdx_[pick])) pick = a;
     }
     entering_ = qIdx_[pick];
+    for (size_t a = 0; a < gn; ++a)
+      if (a != pick && qRatio_[a] > std::max(qRatio_[pick], 0.0)) group_.push_back(qIdx_[a]);
     pivot_ = qAhat_[pick];
     ratio_ = qRatio_[pick];
     step_ = std::max(ratio_, 0.0);

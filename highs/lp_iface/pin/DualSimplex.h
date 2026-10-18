@@ -108,6 +108,11 @@ struct Counters {
   int64_t accuracyFailures = 0;
   int64_t rejectedRows = 0;
   int64_t costShifts = 0;
+  int64_t shiftsEdit = 0;        // releases whose d sign wants an infinite side
+  int64_t shiftsInstall = 0;     // dual infeasible at install / recompute
+  int64_t shiftsRatio = 0;       // wrong-sign entering reduced cost
+  int64_t cleanupFlips = 0;      // boxed wrong-sign duals flipped at optimality
+  int64_t unprovenRows = 0;      // rays failing the relaxed Farkas check
   int64_t shiftRemovals = 0;
   int64_t sideFlipsAtStart = 0;  // boxed dual-infeasible nonbasics moved
   int64_t stalls = 0;
@@ -124,6 +129,7 @@ struct Counters {
   int64_t declines[int(PinDecline::kCount)] = {};
   int64_t events[int(PinEvent::kCount)] = {};
   double maxDrift = 0;
+  double maxDualDrift = 0;  // in units of the dual tolerance
 };
 
 class DualSimplex {
@@ -139,9 +145,11 @@ class DualSimplex {
   uint64_t generation() const { return generation_; }
 
   // Cold start from statuses (LpBasis col/row status; an invalid basis
-  // means the slack basis).
+  // means the slack basis).  bounds (optional) are installed first without
+  // any pin algebra (the basis is rebuilt anyway).
   PinResult solveFromBasis(const LpBasis& basis, const PinRequest& request,
-                           WeightMode weights = WeightMode::kExactIfSmall);
+                           WeightMode weights = WeightMode::kExactIfSmall,
+                           const PinEdits* bounds = nullptr);
   // Installs a basis without iterating (factor, recompute, weights, dual
   // feasibility fix).  false: not factorable.
   bool installBasis(const LpBasis& basis, WeightMode weights);
@@ -179,6 +187,9 @@ class DualSimplex {
   bool tieBreak = true;
   bool exactWeightsOnRestore = false;  // cold restores: exact vs unit weights
   int stallWindowMin = 50;
+  // Objective impact |d_j| * range_j above which a boxed wrong-sign dual is
+  // flipped at optimality (relative to max(1, |objective|)).
+  double cleanupImpact = 1e-9;
 
  private:
   // Setup / recompute.
@@ -192,9 +203,11 @@ class DualSimplex {
   void rebuildEligible();
   double freshReducedCost(int v) const;
   void placeNonbasic(int v);
-  void addShift(int v, double amount);
+  void addShift(int v, double amount, int64_t* source);
+  bool cleanupWrongSign();
   bool removeShifts();
   void applyBound(int v, double lo, double up, IndexedVector& g);
+  void setBoundsRaw(const PinEdits& bounds);
   void applyColumnDelta(IndexedVector& g);
   void addColumnTo(int v, double scale, IndexedVector& g) const;
 
@@ -235,6 +248,8 @@ class DualSimplex {
   std::vector<int32_t> refactorScratch_;
   // Per solve.
   int itersSinceRefactor_ = 0;
+  int maxUpdates_ = 64;          // own refactor trigger (halved on drift)
+  int cleanupRounds_ = 0;
   int accuracyFailuresThisSolve_ = 0;
   int shiftRounds_ = 0;
   int stallCount_ = 0;

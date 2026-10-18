@@ -58,6 +58,9 @@ struct DualState {
   std::vector<int32_t> infeasList;
   std::vector<uint8_t> inList; // m
   std::vector<int32_t> shifted;
+  // Nonbasic variables whose reduced cost may be wrong-signed within the
+  // Harris tolerance (cleaned at optimality: boxed ones are flipped).
+  std::vector<int32_t> wrongSign;
   double objective = 0;
   bool valid = false;          // a factored basis with x, d is installed
 
