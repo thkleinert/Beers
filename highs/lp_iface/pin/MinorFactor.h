@@ -30,20 +30,32 @@
 //    carries values (no arithmetic happens there, so they equal the column
 //    file's), which gives U rows of column singletons without a column
 //    search; from phase B on the row file is pattern only, as specified.
-//  - The DFS abort budget is dfsAbortFraction * (nnz(view) + k): the dense
-//    loop costs O(k) plus flops, and with nnz(view) alone a view with few
-//    entries but large k aborts almost every DFS.
+//  - The DFS abort budget is the edge count at which the search alone would
+//    cost 1.2 dense scans (work model in MinorFactor.cpp); the dense loop
+//    costs O(k) plus flops.  Tolerances::hyperRhsDensity, hyperEnter,
+//    hyperLeave and dfsAbortFraction are no longer read (kept for API
+//    stability); predictorAlpha weights the work predictor.
+//  - Both solve paths treat |x_t| < drop as zero (and store 0): round-off
+//    residue of a cancellation would otherwise spread through every later
+//    line (OR30 FTRAN: ~110 of 150 reached pivots were such residue).
+//  - Solves multiply by stored reciprocal pivots (a divide on the
+//    dependency chain of every nonzero line costs ~13 cycles).
 //  - The dense loop records the result index on the fly (x[t] is final
-//    when t is visited), so no separate index rebuild is needed.
+//    when t is visited), so no separate index rebuild is needed, and skips
+//    all-zero blocks of 16 entries with one test.
 //
 // Solves operate on an IndexedVector x of dim rank in pivot space, in push
 // form: solveLower / solveUpper (FTRAN) and solveUpperT / solveLowerT
-// (BTRAN).  Per pass the path is chosen by PathState (hysteresis on an
-// exponentially weighted result density): the hyper-sparse path computes the
+// (BTRAN).  Per pass the path is chosen by PathState from a work model
+// (MinorFactor.cpp): exponentially weighted edges and reached nodes per
+// solve, at least what the rhs count times the view's average line length
+// implies, priced against the k-step dense scan, with hysteresis (density
+// alone mispredicts on long lines).  The hyper-sparse path computes the
 // reach of the support by iterative DFS (explicit stack, StampSet) and
-// processes it in reverse postorder; it aborts to the dense loop when the
-// visited edges exceed dfsAbortFraction * nnz(view).  The dense loop scans
-// all t and then rebuilds the index (O(rank), already paid by the scan).
+// processes it in reverse postorder; it aborts to the dense loop once the
+// search alone would cost more than the dense scan.  Diagonal-only views
+// and rhs whose lines are all empty skip the search entirely.  The dense
+// loop scans all t and records the index on the fly.
 #ifndef LP_IFACE_PIN_MINOR_FACTOR_H_
 #define LP_IFACE_PIN_MINOR_FACTOR_H_
 
@@ -58,9 +70,11 @@ namespace pinlp {
 // Path selection: automatic (spec rule) or forced, for tests and benches.
 enum class SolvePath { kAuto = 0, kHyper, kDense };
 
-// Per (operation class, triangle pass) predictor of the result density.
+// Per (operation class, triangle pass) work predictor and path statistics.
 struct PathState {
-  double predicted = 0;
+  double predicted = 0;   // result density (statistics only)
+  double predEdges = 0;   // edges visited per solve (work predictor)
+  double predReach = 0;   // reached nodes per solve (work predictor)
   bool hyper = true;
   uint64_t hyperSolves = 0;
   uint64_t denseSolves = 0;
@@ -184,6 +198,7 @@ class MinorFactor {
   std::vector<int32_t> depCols_, depRows_;
   std::vector<int32_t> rowOfPiv_, colOfPiv_, pivOfRow_, pivOfCol_;
   DoubleArray diag_;
+  DoubleArray invDiag_;  // 1 / diag_, used by the solves
   TriangleView lCol_, lRow_, uRow_, uCol_;
 };
 

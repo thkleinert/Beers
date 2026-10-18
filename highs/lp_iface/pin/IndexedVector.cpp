@@ -130,9 +130,19 @@ void IndexedVector::clear() {
 void IndexedVector::pack(double drop) {
   double* const val = val_.data();
   if (!indexed_) {
-    for (int i = 0; i < dim_; ++i)
-      if (std::fabs(val[i]) < drop) val[i] = 0;
-    reindex();
+    // One pass: drop and rebuild the index together (as reindex()).
+    int32_t* const idx = idx_.data();
+    int n = 0;
+    for (int i = 0; i < dim_; ++i) {
+      const double v = val[i];
+      if (v == 0) continue;
+      if (std::fabs(v) < drop)
+        val[i] = 0;
+      else
+        idx[n++] = i;
+    }
+    count_ = n;
+    indexed_ = n <= limit_;
     return;
   }
   int32_t* const idx = idx_.data();

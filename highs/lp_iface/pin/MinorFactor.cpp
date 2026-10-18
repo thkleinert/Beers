@@ -4,6 +4,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 namespace pinlp {
 
@@ -583,6 +586,10 @@ void MinorBuilder::finish() {
   };
   emit(w_.lStart, w_.lIdx, w_.lVal, f.pivOfRow_, f.lCol_, f.lRow_);
   emit(w_.uStart, w_.uIdx, w_.uVal, f.pivOfCol_, f.uRow_, f.uCol_);
+  // Reciprocal pivots for the solves: a multiply instead of a divide on
+  // the dependency chain of every nonzero line.
+  f.invDiag_.resize(size_t(rank));
+  for (int t = 0; t < rank; ++t) f.invDiag_[size_t(t)] = 1.0 / f.diag_[size_t(t)];
 }
 
 bool MinorBuilder::run(int k, const int32_t* cbeg, const int32_t* cend,
@@ -717,129 +724,183 @@ bool MinorBuilder::run(int k, const int32_t* cbeg, const int32_t* cend,
   // entries of pivoted lines stay in the files (skipped by state) until the
   // compaction below.  No arithmetic happens, so the row file values (kept
   // for this phase only) equal the column file values.
-  w_.colCnt.assign(w_.colLen.begin(), w_.colLen.begin() + k);
-  w_.rowCnt.assign(w_.rowLen.begin(), w_.rowLen.begin() + k);
-  for (int c = 0; c < k; ++c) {
-    if (w_.colCnt[size_t(c)] == 0) {
-      w_.colState[size_t(c)] = kDependent;
-      --activeCols_;
-    } else if (w_.colCnt[size_t(c)] == 1) {
-      w_.colQueue.push_back(c);
+  //
+  // Everything is read through local pointers and counters: the state
+  // arrays are byte arrays, and a byte store may alias any memory, so
+  // member and vector accesses would be reloaded after every state change.
+  // Each line enters its queue at most once (counts only fall) and each
+  // input entry yields at most one L or U entry here, so the outputs are
+  // preallocated and trimmed afterwards.
+  {
+    const size_t nnzIn = size_t(f.inputNnz_);
+    w_.colCnt.assign(w_.colLen.begin(), w_.colLen.begin() + k);
+    w_.rowCnt.assign(w_.rowLen.begin(), w_.rowLen.begin() + k);
+    w_.colQueue.resize(ku);
+    w_.rowQueue.resize(ku);
+    w_.lIdx.resize(nnzIn);
+    w_.lVal.resize(nnzIn);
+    w_.uIdx.resize(nnzIn);
+    w_.uVal.resize(nnzIn);
+    int32_t* const colCnt = w_.colCnt.data();
+    int32_t* const rowCnt = w_.rowCnt.data();
+    uint8_t* const colState = w_.colState.data();
+    uint8_t* const rowState = w_.rowState.data();
+    int32_t* const colQueue = w_.colQueue.data();
+    int32_t* const rowQueue = w_.rowQueue.data();
+    const int32_t* const colStart = w_.colStart.data();
+    const int32_t* const colLen = w_.colLen.data();
+    const int32_t* const colIdx = w_.colIdx.data();
+    const double* const colVal = w_.colVal.data();
+    const int32_t* const rowStart = w_.rowStart.data();
+    const int32_t* const rowLen = w_.rowLen.data();
+    const int32_t* const rowIdx = w_.rowIdx.data();
+    const double* const rowVal = w_.rowVal.data();
+    int32_t* const lIdx = w_.lIdx.data();
+    double* const lVal = w_.lVal.data();
+    int32_t* const uIdx = w_.uIdx.data();
+    double* const uVal = w_.uVal.data();
+    int32_t* const lStart = w_.lStart.data();
+    int32_t* const uStart = w_.uStart.data();
+    double* const diag = f.diag_.data();
+    int32_t* const pivOfRow = f.pivOfRow_.data();
+    int32_t* const pivOfCol = f.pivOfCol_.data();
+    int32_t* const rowOfPiv = f.rowOfPiv_.data();
+    int32_t* const colOfPiv = f.colOfPiv_.data();
+    const double absTol = absTol_, u = u_;
+    int activeCols = k, activeRows = k, next = 0, singletons = 0;
+    int ncq = 0, nrq = 0, nl = 0, nu = 0;
+    for (int c = 0; c < k; ++c) {
+      if (colCnt[c] == 0) {
+        colState[c] = kDependent;
+        --activeCols;
+      } else if (colCnt[c] == 1) {
+        colQueue[ncq++] = c;
+      }
     }
-  }
-  for (int i = 0; i < k; ++i) {
-    if (w_.rowCnt[size_t(i)] == 0) {
-      w_.rowState[size_t(i)] = kDependent;
-      --activeRows_;
-    } else if (w_.rowCnt[size_t(i)] == 1) {
-      w_.rowQueue.push_back(i);
+    for (int i = 0; i < k; ++i) {
+      if (rowCnt[i] == 0) {
+        rowState[i] = kDependent;
+        --activeRows;
+      } else if (rowCnt[i] == 1) {
+        rowQueue[nrq++] = i;
+      }
     }
-  }
-  auto dropRowCount = [&](int i) {
-    const int cnt = --w_.rowCnt[size_t(i)];
-    if (cnt == 1) {
-      w_.rowQueue.push_back(i);
-    } else if (cnt == 0) {
-      w_.rowState[size_t(i)] = kDependent;
-      --activeRows_;
-    }
-  };
-  auto dropColCount = [&](int c) {
-    const int cnt = --w_.colCnt[size_t(c)];
-    if (cnt == 1) {
-      w_.colQueue.push_back(c);
-    } else if (cnt == 0) {
-      w_.colState[size_t(c)] = kDependent;
-      --activeCols_;
-    }
-  };
-  auto newPivot = [&](int r, int c, double piv) {
-    const int t = next_++;
-    f.diag_[size_t(t)] = piv;
-    f.pivOfRow_[size_t(r)] = t;
-    f.pivOfCol_[size_t(c)] = t;
-    f.rowOfPiv_[size_t(t)] = r;
-    f.colOfPiv_[size_t(t)] = c;
-    w_.lStart[size_t(t)] = int32_t(w_.lIdx.size());
-    w_.uStart[size_t(t)] = int32_t(w_.uIdx.size());
-    w_.colState[size_t(c)] = kPivoted;
-    w_.rowState[size_t(r)] = kPivoted;
-    --activeCols_;
-    --activeRows_;
-    ++f.stats_.singletonPivots;
-    return t;
-  };
-  size_t cq = 0, rq = 0;
-  while (cq < w_.colQueue.size() || rq < w_.rowQueue.size()) {
-    while (cq < w_.colQueue.size()) {
-      const int c = w_.colQueue[cq++];
-      if (w_.colState[size_t(c)] != kActive || w_.colCnt[size_t(c)] != 1) continue;
-      const size_t s0 = size_t(w_.colStart[size_t(c)]);
-      int r = -1;
-      double a = 0;
-      for (int q = 0, n = w_.colLen[size_t(c)]; q < n; ++q) {
-        const int i = w_.colIdx[s0 + size_t(q)];
-        if (w_.rowState[size_t(i)] == kActive) {
-          r = i;
-          a = w_.colVal[s0 + size_t(q)];
-          break;
+    auto dropRowCount = [&](int i) {
+      const int cnt = --rowCnt[i];
+      if (cnt == 1) {
+        rowQueue[nrq++] = i;
+      } else if (cnt == 0) {
+        rowState[i] = kDependent;
+        --activeRows;
+      }
+    };
+    auto dropColCount = [&](int c) {
+      const int cnt = --colCnt[c];
+      if (cnt == 1) {
+        colQueue[ncq++] = c;
+      } else if (cnt == 0) {
+        colState[c] = kDependent;
+        --activeCols;
+      }
+    };
+    auto newPivot = [&](int r, int c, double piv) {
+      const int t = next++;
+      diag[t] = piv;
+      pivOfRow[r] = t;
+      pivOfCol[c] = t;
+      rowOfPiv[t] = r;
+      colOfPiv[t] = c;
+      lStart[t] = nl;
+      uStart[t] = nu;
+      colState[c] = kPivoted;
+      rowState[r] = kPivoted;
+      --activeCols;
+      --activeRows;
+      ++singletons;
+    };
+    int cq = 0, rq = 0;
+    while (cq < ncq || rq < nrq) {
+      while (cq < ncq) {
+        const int c = colQueue[cq++];
+        if (colState[c] != kActive || colCnt[c] != 1) continue;
+        const int32_t s0 = colStart[c];
+        int r = -1;
+        double a = 0;
+        for (int32_t q = s0, qe = s0 + colLen[c]; q < qe; ++q) {
+          const int i = colIdx[q];
+          if (rowState[i] == kActive) {
+            r = i;
+            a = colVal[q];
+            break;
+          }
+        }
+        if (std::fabs(a) < absTol) {
+          colState[c] = kDependent;
+          --activeCols;
+          if (r >= 0) dropRowCount(r);
+          continue;
+        }
+        newPivot(r, c, a);
+        // U row: the other active entries of row r.
+        const int32_t r0 = rowStart[r];
+        for (int32_t q = r0, qe = r0 + rowLen[r]; q < qe; ++q) {
+          const int cc = rowIdx[q];
+          if (colState[cc] != kActive) continue;
+          uIdx[nu] = cc;
+          uVal[nu] = rowVal[q];
+          ++nu;
+          dropColCount(cc);
         }
       }
-      if (std::fabs(a) < absTol_) {
-        w_.colState[size_t(c)] = kDependent;
-        --activeCols_;
-        if (r >= 0) dropRowCount(r);
-        continue;
-      }
-      newPivot(r, c, a);
-      // U row: the other active entries of row r.
-      const size_t r0 = size_t(w_.rowStart[size_t(r)]);
-      for (int q = 0, n = w_.rowLen[size_t(r)]; q < n; ++q) {
-        const int cc = w_.rowIdx[r0 + size_t(q)];
-        if (w_.colState[size_t(cc)] != kActive) continue;
-        w_.uIdx.push_back(cc);
-        w_.uVal.push_back(w_.rowVal[r0 + size_t(q)]);
-        dropColCount(cc);
-      }
-    }
-    while (rq < w_.rowQueue.size()) {
-      const int r = w_.rowQueue[rq++];
-      if (w_.rowState[size_t(r)] != kActive || w_.rowCnt[size_t(r)] != 1) continue;
-      const size_t r0 = size_t(w_.rowStart[size_t(r)]);
-      int s = -1;
-      double a = 0;
-      for (int q = 0, n = w_.rowLen[size_t(r)]; q < n; ++q) {
-        const int c = w_.rowIdx[r0 + size_t(q)];
-        if (w_.colState[size_t(c)] == kActive) {
-          s = c;
-          a = w_.rowVal[r0 + size_t(q)];
-          break;
+      while (rq < nrq) {
+        const int r = rowQueue[rq++];
+        if (rowState[r] != kActive || rowCnt[r] != 1) continue;
+        const int32_t r0 = rowStart[r];
+        int sc = -1;
+        double a = 0;
+        for (int32_t q = r0, qe = r0 + rowLen[r]; q < qe; ++q) {
+          const int c = rowIdx[q];
+          if (colState[c] == kActive) {
+            sc = c;
+            a = rowVal[q];
+            break;
+          }
+        }
+        if (sc < 0) continue;
+        // Threshold against the active entries of column sc.
+        const int32_t s0 = colStart[sc], se = s0 + colLen[sc];
+        double cm = 0;
+        for (int32_t q = s0; q < se; ++q)
+          if (rowState[colIdx[q]] == kActive) cm = std::max(cm, std::fabs(colVal[q]));
+        if (std::fabs(a) < absTol || std::fabs(a) < u * cm) continue;
+        newPivot(r, sc, a);
+        // L column: the other active entries of column sc over the pivot.
+        const double inv = 1.0 / a;
+        for (int32_t q = s0; q < se; ++q) {
+          const int i = colIdx[q];
+          if (rowState[i] != kActive) continue;
+          lIdx[nl] = i;
+          lVal[nl] = colVal[q] * inv;
+          ++nl;
+          dropRowCount(i);
         }
       }
-      if (s < 0) continue;
-      // Threshold against the active entries of column s.
-      const size_t s0 = size_t(w_.colStart[size_t(s)]);
-      const int n = w_.colLen[size_t(s)];
-      double cm = 0;
-      for (int q = 0; q < n; ++q)
-        if (w_.rowState[size_t(w_.colIdx[s0 + size_t(q)])] == kActive)
-          cm = std::max(cm, std::fabs(w_.colVal[s0 + size_t(q)]));
-      if (std::fabs(a) < absTol_ || std::fabs(a) < u_ * cm) continue;
-      newPivot(r, s, a);
-      // L column: the other active entries of column s over the pivot.
-      const double inv = 1.0 / a;
-      for (int q = 0; q < n; ++q) {
-        const int i = w_.colIdx[s0 + size_t(q)];
-        if (w_.rowState[size_t(i)] != kActive) continue;
-        w_.lIdx.push_back(i);
-        w_.lVal.push_back(w_.colVal[s0 + size_t(q)] * inv);
-        dropRowCount(i);
-      }
     }
+    w_.lIdx.resize(size_t(nl));
+    w_.lVal.resize(size_t(nl));
+    w_.uIdx.resize(size_t(nu));
+    w_.uVal.resize(size_t(nu));
+    w_.colQueue.clear();
+    w_.rowQueue.clear();
+    activeCols_ = activeCols;
+    activeRows_ = activeRows;
+    next_ = next;
+    f.stats_.singletonPivots += singletons;
   }
   // Compact both files to the active submatrix (forward, in place: a line
   // never grows, so its new region ends before the next line's old one).
-  {
+  // Nothing to compact when phase A pivoted every column.
+  if (activeCols_ > 0) {
     size_t endc = 0;
     nnzActive_ = 0;
     for (int c = 0; c < k; ++c) {
@@ -928,11 +989,45 @@ bool MinorFactor::build(int k, const int32_t* colBegin, const int32_t* colEnd,
 
 namespace {
 
+// Work-based path choice (all costs in units of one dense-loop step, i.e.
+// the scan of one t).  The numeric work on the nonzero lines is the same on
+// both paths, so the hyper path pays only its graph search: kEdgeCost per
+// visited edge (stamp test, stack push) and kNodeCost per reached node
+// (push/pop, postorder, index write), against k for the dense scan (which
+// skips all-zero blocks, so one step is cheap).  Calibrated on the trace
+// bases of pin-factor-bench (xu rec9 U^T: 1148 edges for 49 nodes -> dense;
+// 2.5/6 and 6/15 measure within noise of these, except on neos L^T).
+constexpr double kEdgeCost = 4.0;
+constexpr double kNodeCost = 10.0;
+constexpr double kEnterRatio = 0.8;
+constexpr double kLeaveRatio = 1.2;
+// Hyper solves with less work than this do not update the predictor.
+constexpr double kTinyWork = 32;
+
 // Dense loop over all t in the given direction.  x[t] is final when t is
 // visited, so the index of the result is recorded on the fly (no separate
-// rebuild pass).
-inline void denseLoop(const TriangleView& v, const double* diag, bool ascending,
-                      IndexedVector& x) {
+// rebuild pass).  Returns the edges of the nonzero lines (predictor input).
+// True iff the kBlock doubles at p are all +0.0 (bit test; -0.0 and any
+// other value fall through to the per-entry test).  SSE2 where available:
+// the portable form goes through a stack copy on x86 compilers.
+constexpr int kBlock = 16;
+inline bool zeroBlock(const double* p) {
+#if defined(__SSE2__)
+  auto ld = [p](int i) { return _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + i)); };
+  const __m128i a = _mm_or_si128(_mm_or_si128(ld(0), ld(2)), _mm_or_si128(ld(4), ld(6)));
+  const __m128i b = _mm_or_si128(_mm_or_si128(ld(8), ld(10)), _mm_or_si128(ld(12), ld(14)));
+  return _mm_movemask_epi8(_mm_cmpeq_epi8(_mm_or_si128(a, b), _mm_setzero_si128())) == 0xFFFF;
+#else
+  uint64_t w[kBlock];
+  std::memcpy(w, p, sizeof(w));
+  uint64_t acc = 0;
+  for (int i = 0; i < kBlock; ++i) acc |= w[i];
+  return acc == 0;
+#endif
+}
+
+inline int64_t denseLoop(const TriangleView& v, const double* invDiag, bool ascending,
+                         double drop, IndexedVector& x) {
   double* const xv = x.values();
   int32_t* const out = x.index();
   const int k = x.dim();
@@ -940,37 +1035,56 @@ inline void denseLoop(const TriangleView& v, const double* diag, bool ascending,
   const int32_t* const ix = v.index.data();
   const double* const vl = v.value.data();
   int n = 0;
+  int64_t edges = 0;
+  auto process = [&](int t) {
+    double xt = xv[t];
+    if (xt == 0) return;
+    if (std::fabs(xt) < drop) {
+      xv[t] = 0;
+      return;
+    }
+    if (invDiag) xv[t] = xt = xt * invDiag[t];
+    out[n++] = t;
+    const int32_t begin = st[t], end = st[t + 1];
+    edges += end - begin;
+    for (int32_t e = begin; e < end; ++e) xv[ix[e]] -= vl[e] * xt;
+  };
+  // The scan skips all-zero blocks with one test.  A block is tested before
+  // any of its entries is processed and updates only go forward in the scan
+  // direction, so a zero block stays zero until the scan has passed it.
   if (ascending) {
-    for (int t = 0; t < k; ++t) {
-      double xt = xv[t];
-      if (xt == 0) continue;
-      if (diag) xv[t] = xt = xt / diag[t];
-      out[n++] = t;
-      for (int32_t e = st[t], end = st[t + 1]; e < end; ++e) xv[ix[e]] -= vl[e] * xt;
+    int t = 0;
+    for (; t + kBlock <= k; t += kBlock) {
+      if (zeroBlock(xv + t)) continue;
+      for (int b = 0; b < kBlock; ++b) process(t + b);
     }
+    for (; t < k; ++t) process(t);
   } else {
-    for (int t = k - 1; t >= 0; --t) {
-      double xt = xv[t];
-      if (xt == 0) continue;
-      if (diag) xv[t] = xt = xt / diag[t];
-      out[n++] = t;
-      for (int32_t e = st[t], end = st[t + 1]; e < end; ++e) xv[ix[e]] -= vl[e] * xt;
+    int t = k;
+    for (; t - kBlock >= 0; t -= kBlock) {
+      if (zeroBlock(xv + t - kBlock)) continue;
+      for (int b = 1; b <= kBlock; ++b) process(t - b);
     }
+    while (t > 0) process(--t);
   }
   x.adoptIndex(n);
+  return edges;
+}
+
+void growSolveScratch(MinorWorkspace& ws, int k) {
+  ws.visited.setup(k);
+  ws.stackNode.resize(size_t(k));
+  ws.stackPos.resize(size_t(k));
+  ws.reach.resize(size_t(k));
 }
 
 // Reach of the support of x in the graph of v (edge t -> index of line t),
-// in postorder.  Returns -1 if the edge budget is exceeded.
+// in postorder.  Returns -1 if the edge budget is exceeded; edges receives
+// the visited edges either way.
 inline int computeReach(const TriangleView& v, const IndexedVector& x,
-                        int64_t budget, MinorWorkspace& ws) {
-  const int k = x.dim();
-  if (ws.visited.dim() < k) ws.visited.setup(k);
-  if (int(ws.stackNode.size()) < k) {
-    ws.stackNode.resize(size_t(k));
-    ws.stackPos.resize(size_t(k));
-  }
-  if (int(ws.reach.size()) < k) ws.reach.resize(size_t(k));
+                        int64_t budget, MinorWorkspace& ws, int64_t& edgesOut) {
+  // The scratch arrays always grow together (growSolveScratch).
+  if (ws.visited.dim() < x.dim()) growSolveScratch(ws, x.dim());
   ws.visited.reset();
   const int32_t* const st = v.start.data();
   const int32_t* const ix = v.index.data();
@@ -997,6 +1111,12 @@ inline int computeReach(const TriangleView& v, const IndexedVector& x,
         ++edges;
         if (!ws.visited.marked(nx)) {
           ws.visited.mark(nx);
+          // Leaves (empty lines; most nodes of singleton-heavy factors) go
+          // to the postorder at once, without a stack round trip.
+          if (st[nx] == st[nx + 1]) {
+            out[n++] = nx;
+            continue;
+          }
           pos[top] = p;
           ++top;
           node[top] = nx;
@@ -1005,73 +1125,131 @@ inline int computeReach(const TriangleView& v, const IndexedVector& x,
           break;
         }
       }
-      if (edges > budget) return -1;
+      if (edges > budget) {
+        edgesOut = edges;
+        return -1;
+      }
       if (!pushed) {
         out[n++] = t;
         --top;
       }
     }
   }
+  edgesOut = edges;
   return n;
 }
 
-void triangleSolve(const TriangleView& v, const double* diag, bool ascending,
+inline void updatePredictor(PathState& ps, double alpha, int64_t edges, int reach,
+                            int k) {
+  ps.predEdges = (1 - alpha) * ps.predEdges + alpha * double(edges);
+  ps.predReach = (1 - alpha) * ps.predReach + alpha * double(reach);
+  ps.predicted = (1 - alpha) * ps.predicted + alpha * (double(reach) / double(k));
+}
+
+void triangleSolve(const TriangleView& v, const double* invDiag, bool ascending,
                    IndexedVector& x, PathState& ps, const Tolerances& tol,
                    SolvePath mode, MinorWorkspace& ws) {
   const int k = x.dim();
   if (k == 0) return;
+  double* const xv = x.values();
+  const int64_t nnz = v.nnz();
+  if (nnz == 0) {
+    // Diagonal-only pass (e.g. an all-singleton L): no graph, no predictor.
+    if (invDiag) {
+      if (x.indexed()) {
+        const int32_t* const idx = x.index();
+        for (int a = 0, na = x.count(); a < na; ++a) xv[idx[a]] *= invDiag[idx[a]];
+      } else {
+        for (int t = 0; t < k; ++t)
+          if (xv[t] != 0) xv[t] *= invDiag[t];
+      }
+    }
+    return;
+  }
+  const int32_t* const st = v.start.data();
+  const int32_t* const ix = v.index.data();
+  const double* const vl = v.value.data();
   bool useHyper;
   if (mode == SolvePath::kHyper) {
     useHyper = x.indexed();
   } else if (mode == SolvePath::kDense) {
     useHyper = false;
+  } else if (!x.indexed()) {
+    useHyper = false;
   } else {
-    if (ps.hyper && ps.predicted > tol.hyperLeave) ps.hyper = false;
-    if (!ps.hyper && ps.predicted < tol.hyperEnter) ps.hyper = true;
-    useHyper = ps.hyper && x.indexed() &&
-               double(x.count()) < tol.hyperRhsDensity * double(k);
+    // Single decision: predicted hyper cost (at least what the rhs itself
+    // implies with average line length) vs the dense scan.
+    // Scaled by k to stay free of divisions (this runs on every pass).
+    const double cnt = double(x.count());
+    const double dk = double(k);
+    const double edgesK = std::max(ps.predEdges * dk, cnt * double(nnz));
+    const double reach = std::max(ps.predReach, cnt);
+    const double costK = kEdgeCost * edgesK + kNodeCost * reach * dk;
+    const double dk2 = dk * dk;
+    if (ps.hyper) {
+      if (costK > kLeaveRatio * dk2) ps.hyper = false;
+    } else if (costK < kEnterRatio * dk2) {
+      ps.hyper = true;
+    }
+    useHyper = ps.hyper;
   }
-  bool done = false;
   if (useHyper) {
-    // The dense loop costs O(k + flops), so the DFS budget is measured
-    // against nnz(view) + k (with nnz(view) alone, a view with few entries
-    // but large k aborts almost every DFS although the scan costs O(k)).
-    const int64_t budget = mode == SolvePath::kHyper
-                               ? INT64_MAX
-                               : int64_t(tol.dfsAbortFraction * double(v.nnz() + k));
-    const int n = computeReach(v, x, budget, ws);
+    // Lean case: every rhs line is empty, so the reach is the support.
+    {
+      const int32_t* const idx = x.index();
+      const int na = x.count();
+      int a = 0;
+      while (a < na && st[idx[a]] == st[idx[a] + 1]) ++a;
+      if (a == na) {
+        if (invDiag)
+          for (int b = 0; b < na; ++b) xv[idx[b]] *= invDiag[idx[b]];
+        ++ps.hyperSolves;
+        return;
+      }
+    }
+    // Abort when the search alone would cost kLeaveRatio dense scans; a
+    // misprediction then costs at most about twice the dense path.
+    const int64_t budget =
+        mode == SolvePath::kHyper ? INT64_MAX
+                                  : int64_t(kLeaveRatio * double(k) / kEdgeCost) + 16;
+    int64_t edges = 0;
+    const int n = computeReach(v, x, budget, ws, edges);
     if (n < 0) {
+      // An ordinary observation (at least budget edges): a single large
+      // solve in a stream of small ones must not pin the class to dense.
       ++ps.dfsAborts;
+      updatePredictor(ps, tol.predictorAlpha, edges, x.count(), k);
     } else {
-      double* const xv = x.values();
-      const int32_t* const st = v.start.data();
-      const int32_t* const ix = v.index.data();
-      const double* const vl = v.value.data();
-      int32_t* const list = ws.reach.data();
+      const int32_t* const list = ws.reach.data();
+      const double drop = tol.drop;
+      // x[t] is final when t is processed (reverse postorder), so the result
+      // index is recorded on the fly, straight into x's index array (the
+      // rhs support it held was consumed by the search).
+      int32_t* const out = x.index();
+      int m = 0;
       for (int a = n - 1; a >= 0; --a) {
         const int t = list[a];
         double xt = xv[t];
-        if (xt == 0) continue;
-        if (diag) xv[t] = xt = xt / diag[t];
+        if (std::fabs(xt) < drop) {
+          // Round-off residue of a cancellation: dropping it here keeps it
+          // from spreading through the remaining lines.
+          xv[t] = 0;
+          continue;
+        }
+        if (invDiag) xv[t] = xt = xt * invDiag[t];
+        out[m++] = t;
         for (int32_t e = st[t], end = st[t + 1]; e < end; ++e) xv[ix[e]] -= vl[e] * xt;
       }
-      // Result index = reach without exact zeros, written straight into
-      // x's index array (the rhs support it held is no longer needed).
-      int32_t* const out = x.index();
-      int m = 0;
-      for (int a = 0; a < n; ++a)
-        if (xv[list[a]] != 0) out[m++] = list[a];
       x.adoptIndex(m);
       ++ps.hyperSolves;
-      done = true;
+      if (double(edges) + double(n) >= kTinyWork)
+        updatePredictor(ps, tol.predictorAlpha, edges, n, k);
+      return;
     }
   }
-  if (!done) {
-    denseLoop(v, diag, ascending, x);
-    ++ps.denseSolves;
-  }
-  ps.predicted = (1 - tol.predictorAlpha) * ps.predicted +
-                 tol.predictorAlpha * (double(x.count()) / double(k));
+  const int64_t edges = denseLoop(v, invDiag, ascending, tol.drop, x);
+  ++ps.denseSolves;
+  if (mode == SolvePath::kAuto) updatePredictor(ps, tol.predictorAlpha, edges, x.count(), k);
 }
 
 }  // namespace
@@ -1084,12 +1262,12 @@ void MinorFactor::solveLower(IndexedVector& x, PathState& st,
 void MinorFactor::solveUpper(IndexedVector& x, PathState& st,
                              const Tolerances& tol, SolvePath mode,
                              MinorWorkspace& ws) const {
-  triangleSolve(uCol_, diag_.data(), false, x, st, tol, mode, ws);
+  triangleSolve(uCol_, invDiag_.data(), false, x, st, tol, mode, ws);
 }
 void MinorFactor::solveUpperT(IndexedVector& x, PathState& st,
                               const Tolerances& tol, SolvePath mode,
                               MinorWorkspace& ws) const {
-  triangleSolve(uRow_, diag_.data(), true, x, st, tol, mode, ws);
+  triangleSolve(uRow_, invDiag_.data(), true, x, st, tol, mode, ws);
 }
 void MinorFactor::solveLowerT(IndexedVector& x, PathState& st,
                               const Tolerances& tol, SolvePath mode,
