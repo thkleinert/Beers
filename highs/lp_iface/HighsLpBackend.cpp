@@ -1387,7 +1387,7 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       request.iteration_limit : configured_iteration_limit;
   LpCount attempted_pin_pivots=0;
   const bool pin_shape = pin_enabled_ && !node_lp_trace_ &&
-      (request.hints & kLpHintNodeResolve) &&
+      (request.hints & kLpHintBilevelPairTree) &&
       request.start == LpStart::kWarm && num_crossed_ == 0 &&
       effectiveMethod(request.method) == LpMethod::kDualSimplex &&
       request.presolve != LpToggle::kOn && !chain_ &&

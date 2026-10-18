@@ -248,6 +248,10 @@ enum LpHint : uint32_t {
   // A warm re-solve after bound edits only; the backend may take a faster
   // path that skips its per-solve set-up.
   kLpHintNodeResolve = 1u << 0,
+  // Actual main-tree node of a continuous complementarity model, with no
+  // integer branching. Distinct from the native warm fast-lane hint above:
+  // root, probe, heuristic, sub-MIP and side-worker solves do not set it.
+  kLpHintBilevelPairTree = 1u << 1,
 };
 
 // Sticky configuration, applied by configure().  Every field has a "leave
