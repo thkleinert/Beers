@@ -724,129 +724,183 @@ bool MinorBuilder::run(int k, const int32_t* cbeg, const int32_t* cend,
   // entries of pivoted lines stay in the files (skipped by state) until the
   // compaction below.  No arithmetic happens, so the row file values (kept
   // for this phase only) equal the column file values.
-  w_.colCnt.assign(w_.colLen.begin(), w_.colLen.begin() + k);
-  w_.rowCnt.assign(w_.rowLen.begin(), w_.rowLen.begin() + k);
-  for (int c = 0; c < k; ++c) {
-    if (w_.colCnt[size_t(c)] == 0) {
-      w_.colState[size_t(c)] = kDependent;
-      --activeCols_;
-    } else if (w_.colCnt[size_t(c)] == 1) {
-      w_.colQueue.push_back(c);
+  //
+  // Everything is read through local pointers and counters: the state
+  // arrays are byte arrays, and a byte store may alias any memory, so
+  // member and vector accesses would be reloaded after every state change.
+  // Each line enters its queue at most once (counts only fall) and each
+  // input entry yields at most one L or U entry here, so the outputs are
+  // preallocated and trimmed afterwards.
+  {
+    const size_t nnzIn = size_t(f.inputNnz_);
+    w_.colCnt.assign(w_.colLen.begin(), w_.colLen.begin() + k);
+    w_.rowCnt.assign(w_.rowLen.begin(), w_.rowLen.begin() + k);
+    w_.colQueue.resize(ku);
+    w_.rowQueue.resize(ku);
+    w_.lIdx.resize(nnzIn);
+    w_.lVal.resize(nnzIn);
+    w_.uIdx.resize(nnzIn);
+    w_.uVal.resize(nnzIn);
+    int32_t* const colCnt = w_.colCnt.data();
+    int32_t* const rowCnt = w_.rowCnt.data();
+    uint8_t* const colState = w_.colState.data();
+    uint8_t* const rowState = w_.rowState.data();
+    int32_t* const colQueue = w_.colQueue.data();
+    int32_t* const rowQueue = w_.rowQueue.data();
+    const int32_t* const colStart = w_.colStart.data();
+    const int32_t* const colLen = w_.colLen.data();
+    const int32_t* const colIdx = w_.colIdx.data();
+    const double* const colVal = w_.colVal.data();
+    const int32_t* const rowStart = w_.rowStart.data();
+    const int32_t* const rowLen = w_.rowLen.data();
+    const int32_t* const rowIdx = w_.rowIdx.data();
+    const double* const rowVal = w_.rowVal.data();
+    int32_t* const lIdx = w_.lIdx.data();
+    double* const lVal = w_.lVal.data();
+    int32_t* const uIdx = w_.uIdx.data();
+    double* const uVal = w_.uVal.data();
+    int32_t* const lStart = w_.lStart.data();
+    int32_t* const uStart = w_.uStart.data();
+    double* const diag = f.diag_.data();
+    int32_t* const pivOfRow = f.pivOfRow_.data();
+    int32_t* const pivOfCol = f.pivOfCol_.data();
+    int32_t* const rowOfPiv = f.rowOfPiv_.data();
+    int32_t* const colOfPiv = f.colOfPiv_.data();
+    const double absTol = absTol_, u = u_;
+    int activeCols = k, activeRows = k, next = 0, singletons = 0;
+    int ncq = 0, nrq = 0, nl = 0, nu = 0;
+    for (int c = 0; c < k; ++c) {
+      if (colCnt[c] == 0) {
+        colState[c] = kDependent;
+        --activeCols;
+      } else if (colCnt[c] == 1) {
+        colQueue[ncq++] = c;
+      }
     }
-  }
-  for (int i = 0; i < k; ++i) {
-    if (w_.rowCnt[size_t(i)] == 0) {
-      w_.rowState[size_t(i)] = kDependent;
-      --activeRows_;
-    } else if (w_.rowCnt[size_t(i)] == 1) {
-      w_.rowQueue.push_back(i);
+    for (int i = 0; i < k; ++i) {
+      if (rowCnt[i] == 0) {
+        rowState[i] = kDependent;
+        --activeRows;
+      } else if (rowCnt[i] == 1) {
+        rowQueue[nrq++] = i;
+      }
     }
-  }
-  auto dropRowCount = [&](int i) {
-    const int cnt = --w_.rowCnt[size_t(i)];
-    if (cnt == 1) {
-      w_.rowQueue.push_back(i);
-    } else if (cnt == 0) {
-      w_.rowState[size_t(i)] = kDependent;
-      --activeRows_;
-    }
-  };
-  auto dropColCount = [&](int c) {
-    const int cnt = --w_.colCnt[size_t(c)];
-    if (cnt == 1) {
-      w_.colQueue.push_back(c);
-    } else if (cnt == 0) {
-      w_.colState[size_t(c)] = kDependent;
-      --activeCols_;
-    }
-  };
-  auto newPivot = [&](int r, int c, double piv) {
-    const int t = next_++;
-    f.diag_[size_t(t)] = piv;
-    f.pivOfRow_[size_t(r)] = t;
-    f.pivOfCol_[size_t(c)] = t;
-    f.rowOfPiv_[size_t(t)] = r;
-    f.colOfPiv_[size_t(t)] = c;
-    w_.lStart[size_t(t)] = int32_t(w_.lIdx.size());
-    w_.uStart[size_t(t)] = int32_t(w_.uIdx.size());
-    w_.colState[size_t(c)] = kPivoted;
-    w_.rowState[size_t(r)] = kPivoted;
-    --activeCols_;
-    --activeRows_;
-    ++f.stats_.singletonPivots;
-    return t;
-  };
-  size_t cq = 0, rq = 0;
-  while (cq < w_.colQueue.size() || rq < w_.rowQueue.size()) {
-    while (cq < w_.colQueue.size()) {
-      const int c = w_.colQueue[cq++];
-      if (w_.colState[size_t(c)] != kActive || w_.colCnt[size_t(c)] != 1) continue;
-      const size_t s0 = size_t(w_.colStart[size_t(c)]);
-      int r = -1;
-      double a = 0;
-      for (int q = 0, n = w_.colLen[size_t(c)]; q < n; ++q) {
-        const int i = w_.colIdx[s0 + size_t(q)];
-        if (w_.rowState[size_t(i)] == kActive) {
-          r = i;
-          a = w_.colVal[s0 + size_t(q)];
-          break;
+    auto dropRowCount = [&](int i) {
+      const int cnt = --rowCnt[i];
+      if (cnt == 1) {
+        rowQueue[nrq++] = i;
+      } else if (cnt == 0) {
+        rowState[i] = kDependent;
+        --activeRows;
+      }
+    };
+    auto dropColCount = [&](int c) {
+      const int cnt = --colCnt[c];
+      if (cnt == 1) {
+        colQueue[ncq++] = c;
+      } else if (cnt == 0) {
+        colState[c] = kDependent;
+        --activeCols;
+      }
+    };
+    auto newPivot = [&](int r, int c, double piv) {
+      const int t = next++;
+      diag[t] = piv;
+      pivOfRow[r] = t;
+      pivOfCol[c] = t;
+      rowOfPiv[t] = r;
+      colOfPiv[t] = c;
+      lStart[t] = nl;
+      uStart[t] = nu;
+      colState[c] = kPivoted;
+      rowState[r] = kPivoted;
+      --activeCols;
+      --activeRows;
+      ++singletons;
+    };
+    int cq = 0, rq = 0;
+    while (cq < ncq || rq < nrq) {
+      while (cq < ncq) {
+        const int c = colQueue[cq++];
+        if (colState[c] != kActive || colCnt[c] != 1) continue;
+        const int32_t s0 = colStart[c];
+        int r = -1;
+        double a = 0;
+        for (int32_t q = s0, qe = s0 + colLen[c]; q < qe; ++q) {
+          const int i = colIdx[q];
+          if (rowState[i] == kActive) {
+            r = i;
+            a = colVal[q];
+            break;
+          }
+        }
+        if (std::fabs(a) < absTol) {
+          colState[c] = kDependent;
+          --activeCols;
+          if (r >= 0) dropRowCount(r);
+          continue;
+        }
+        newPivot(r, c, a);
+        // U row: the other active entries of row r.
+        const int32_t r0 = rowStart[r];
+        for (int32_t q = r0, qe = r0 + rowLen[r]; q < qe; ++q) {
+          const int cc = rowIdx[q];
+          if (colState[cc] != kActive) continue;
+          uIdx[nu] = cc;
+          uVal[nu] = rowVal[q];
+          ++nu;
+          dropColCount(cc);
         }
       }
-      if (std::fabs(a) < absTol_) {
-        w_.colState[size_t(c)] = kDependent;
-        --activeCols_;
-        if (r >= 0) dropRowCount(r);
-        continue;
-      }
-      newPivot(r, c, a);
-      // U row: the other active entries of row r.
-      const size_t r0 = size_t(w_.rowStart[size_t(r)]);
-      for (int q = 0, n = w_.rowLen[size_t(r)]; q < n; ++q) {
-        const int cc = w_.rowIdx[r0 + size_t(q)];
-        if (w_.colState[size_t(cc)] != kActive) continue;
-        w_.uIdx.push_back(cc);
-        w_.uVal.push_back(w_.rowVal[r0 + size_t(q)]);
-        dropColCount(cc);
-      }
-    }
-    while (rq < w_.rowQueue.size()) {
-      const int r = w_.rowQueue[rq++];
-      if (w_.rowState[size_t(r)] != kActive || w_.rowCnt[size_t(r)] != 1) continue;
-      const size_t r0 = size_t(w_.rowStart[size_t(r)]);
-      int s = -1;
-      double a = 0;
-      for (int q = 0, n = w_.rowLen[size_t(r)]; q < n; ++q) {
-        const int c = w_.rowIdx[r0 + size_t(q)];
-        if (w_.colState[size_t(c)] == kActive) {
-          s = c;
-          a = w_.rowVal[r0 + size_t(q)];
-          break;
+      while (rq < nrq) {
+        const int r = rowQueue[rq++];
+        if (rowState[r] != kActive || rowCnt[r] != 1) continue;
+        const int32_t r0 = rowStart[r];
+        int sc = -1;
+        double a = 0;
+        for (int32_t q = r0, qe = r0 + rowLen[r]; q < qe; ++q) {
+          const int c = rowIdx[q];
+          if (colState[c] == kActive) {
+            sc = c;
+            a = rowVal[q];
+            break;
+          }
+        }
+        if (sc < 0) continue;
+        // Threshold against the active entries of column sc.
+        const int32_t s0 = colStart[sc], se = s0 + colLen[sc];
+        double cm = 0;
+        for (int32_t q = s0; q < se; ++q)
+          if (rowState[colIdx[q]] == kActive) cm = std::max(cm, std::fabs(colVal[q]));
+        if (std::fabs(a) < absTol || std::fabs(a) < u * cm) continue;
+        newPivot(r, sc, a);
+        // L column: the other active entries of column sc over the pivot.
+        const double inv = 1.0 / a;
+        for (int32_t q = s0; q < se; ++q) {
+          const int i = colIdx[q];
+          if (rowState[i] != kActive) continue;
+          lIdx[nl] = i;
+          lVal[nl] = colVal[q] * inv;
+          ++nl;
+          dropRowCount(i);
         }
       }
-      if (s < 0) continue;
-      // Threshold against the active entries of column s.
-      const size_t s0 = size_t(w_.colStart[size_t(s)]);
-      const int n = w_.colLen[size_t(s)];
-      double cm = 0;
-      for (int q = 0; q < n; ++q)
-        if (w_.rowState[size_t(w_.colIdx[s0 + size_t(q)])] == kActive)
-          cm = std::max(cm, std::fabs(w_.colVal[s0 + size_t(q)]));
-      if (std::fabs(a) < absTol_ || std::fabs(a) < u_ * cm) continue;
-      newPivot(r, s, a);
-      // L column: the other active entries of column s over the pivot.
-      const double inv = 1.0 / a;
-      for (int q = 0; q < n; ++q) {
-        const int i = w_.colIdx[s0 + size_t(q)];
-        if (w_.rowState[size_t(i)] != kActive) continue;
-        w_.lIdx.push_back(i);
-        w_.lVal.push_back(w_.colVal[s0 + size_t(q)] * inv);
-        dropRowCount(i);
-      }
     }
+    w_.lIdx.resize(size_t(nl));
+    w_.lVal.resize(size_t(nl));
+    w_.uIdx.resize(size_t(nu));
+    w_.uVal.resize(size_t(nu));
+    w_.colQueue.clear();
+    w_.rowQueue.clear();
+    activeCols_ = activeCols;
+    activeRows_ = activeRows;
+    next_ = next;
+    f.stats_.singletonPivots += singletons;
   }
   // Compact both files to the active submatrix (forward, in place: a line
   // never grows, so its new region ends before the next line's old one).
-  {
+  // Nothing to compact when phase A pivoted every column.
+  if (activeCols_ > 0) {
     size_t endc = 0;
     nnzActive_ = 0;
     for (int c = 0; c < k; ++c) {

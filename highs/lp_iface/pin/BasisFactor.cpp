@@ -81,13 +81,21 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
     // varOfPivot, which lists the marked structurals until the pivot maps
     // overwrite it).
     for (int32_t j : e.varOfPivot) e.pivotOfVar[size_t(j)] = -1;
-    e.varOfPivot.clear();
-    posOfMinorCol_.clear();
+    // Sized m (an upper bound of k) and trimmed below: no push_back in the
+    // loop.  pivotOfPos is reset here too (logical positions keep -1).
+    e.varOfPivot.resize(size_t(m));
+    posOfMinorCol_.resize(size_t(m));
+    e.pivotOfPos.resize(size_t(m));
     bool bad = false;
     int32_t* const pov = e.pivotOfVar.data();
     int32_t* const lpos = e.logicalPos.data();
+    int32_t* const vop = e.varOfPivot.data();
+    int32_t* const pomc = posOfMinorCol_.data();
+    int32_t* const pop = e.pivotOfPos.data();
+    int nS = 0;
     for (int r = 0; r < m; ++r) {
       const int j = head[r];
+      pop[r] = -1;
       if (unsigned(j) >= unsigned(n + m)) {
         bad = true;
         break;
@@ -104,15 +112,18 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
           break;
         }
         pov[j] = -2;
-        e.varOfPivot.push_back(j);
-        posOfMinorCol_.push_back(r);
+        vop[nS] = j;
+        pomc[nS] = r;
+        ++nS;
       }
     }
+    e.varOfPivot.resize(size_t(nS));
+    posOfMinorCol_.resize(size_t(nS));
     if (bad) {
       spare_.push_back(std::move(ep));
       return false;
     }
-    const int k = int(posOfMinorCol_.size());
+    const int k = nS;
     e.k = k;
     e.rowTag.resize(size_t(m));
     e.slackPos.resize(size_t(m));
@@ -189,14 +200,13 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
       e.varOfPivot[size_t(t)] = head[r];
       e.pivotOfVar[size_t(head[r])] = t;
       e.rowOfPivot[size_t(t)] = rowOfMinorRow_[size_t(rowOfPiv[size_t(t)])];
+      e.pivotOfPos[size_t(r)] = t;
     }
     const auto& pivOfRow = e.minor.pivotOfRow();
     for (int i = 0; i < m; ++i) {
       const int lr = minorRowOfRow_[size_t(i)];
       e.pivotOfRow[size_t(i)] = lr >= 0 ? pivOfRow[size_t(lr)] : -1;
     }
-    e.pivotOfPos.assign(size_t(m), -1);
-    for (int t = 0; t < k; ++t) e.pivotOfPos[size_t(e.posOfPivot[size_t(t)])] = t;
     // Row-wise A21 by logical position (counting sort of the spill).
     {
       const auto& sp = e.a21Col;
