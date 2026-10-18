@@ -305,6 +305,35 @@ void revisedAdapter() {
   check(kernel.tableauColumn(0,exported)==LpReturn::kOk,"revised adapter checked column export");
 }
 
+void rawObjectiveEscape() {
+  for (bool restore_saved:{false,true}) {
+    HighsLpBackend kernel,reference;
+    setup(kernel,smallModel(),true); setup(reference,smallModel(),false);
+    compare(kernel,reference,"raw-objective bootstrap");
+    compare(kernel,reference,"raw-objective seed");
+    LpBasis parent; kernel.getBasis(parent);
+    check(kernel.saveIterate()==LpReturn::kOk,"raw-objective save independent parent");
+    const HighsLpBackend& readonly=kernel;
+    check(std::abs(readonly.highs().getInfo().objective_function_value-
+                   reference.objectiveValue())<1e-7,"const raw access synchronizes objective");
+    check(kernel.restoreIterate()==LpReturn::kOk,"const raw access retains independent snapshot");
+    compare(kernel,reference,"const raw snapshot remains valid");
+    (void)readonly.highs();
+    const auto const_hits=kernel.pinNodeStats().cache_hits;
+    kernel.setBasis(parent);
+    check(kernel.pinNodeStats().cache_hits>const_hits,"const raw access retains basis cache");
+    const auto hits=kernel.pinNodeStats().cache_hits;
+    check(kernel.highs().changeColCost(0,10)!=HighsStatus::kError,"raw objective mutation");
+    const int col=0; const double cost=10;
+    reference.changeColCosts(1,&col,&cost);
+    if (restore_saved) kernel.restoreIterate();
+    else kernel.setBasis(parent);
+    compare(kernel,reference,"mutable raw objective cannot restore old-cost core");
+    check(std::abs(kernel.objectiveValue()-13)<1e-7,"raw objective uses changed costs");
+    check(kernel.pinNodeStats().cache_hits==hits,"mutable raw access discards basis cache");
+  }
+}
+
 void engineSelector() {
   for (const char* engine:{"auto","packed","revised","invalid"}) {
     EngineEnvironment environment(engine);
@@ -524,7 +553,7 @@ int main(int argc,char** argv) {
   } else {
     EngineEnvironment environment("auto");
     scenarios(); fixedRelease(); finiteIterations(); iterationOverride(); revisedAdapter();
-    engineSelector(); packedHarris(); revisedDevex(); revisedTilePricing();
+    rawObjectiveEscape(); engineSelector(); packedHarris(); revisedDevex(); revisedTilePricing();
     denseSequence(12,80,false); denseSequence(13,80,false);
     std::cout<<"Pin-node LP tests passed\n";
   }

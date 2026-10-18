@@ -337,6 +337,8 @@ class HighsLpBackend : public LpSolverInterface {
   // ---- Raw solver (migration and out-of-scope features only) -------------
   // Every use is tagged LPIFACE-HATCH(<site id>) and reports mutations with
   // notifyExternalChange().  Nobody may call setCallback on it.
+  // Mutable access also discards independent checkpoints; const access
+  // synchronizes native state while retaining those read-only checkpoints.
   Highs& highs();
   const Highs& highs() const;
 

@@ -96,6 +96,10 @@ never presented as current while stale.
 A bounded cache retains up to 128 exported/replaced exact-status basis
 checkpoints and 64 MiB of charged numerical storage. State, matrix and anchor
 blocks use copy on write; packed tableaus copy only on an actual pivot.
+Taking mutable raw `Highs` access discards independent saved iterates and
+basis checkpoints before a caller can mutate costs, structure or options.
+Const raw access synchronizes native state and retains those checkpoints.
+Callers still report external mutations through `notifyExternalChange()`.
 `saveIterate` / `restoreIterate` use the same ownership. Matrix, cost and
 feasibility-tolerance generations invalidate checkpoints. Reapplying unchanged
 settings preserves them. A basis absent from the cache is imported natively.

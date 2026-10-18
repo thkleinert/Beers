@@ -413,7 +413,13 @@ void HighsLpBackend::synchronizePinForRawAccess() {
     else highs_.optimizeLp();
   }
 }
-Highs& HighsLpBackend::highs() { synchronizePinForRawAccess(); return highs_; }
+Highs& HighsLpBackend::highs() {
+  synchronizePinForRawAccess();
+  // The caller may mutate the model or options before notifying the
+  // interface. No independent state may survive that mutable escape.
+  saved_pin_.reset(); pin_cache_.clear();
+  return highs_;
+}
 const Highs& HighsLpBackend::highs() const {
   const_cast<HighsLpBackend*>(this)->synchronizePinForRawAccess(); return highs_;
 }
