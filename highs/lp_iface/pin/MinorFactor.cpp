@@ -4,6 +4,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 namespace pinlp {
 
@@ -583,6 +586,10 @@ void MinorBuilder::finish() {
   };
   emit(w_.lStart, w_.lIdx, w_.lVal, f.pivOfRow_, f.lCol_, f.lRow_);
   emit(w_.uStart, w_.uIdx, w_.uVal, f.pivOfCol_, f.uRow_, f.uCol_);
+  // Reciprocal pivots for the solves: a multiply instead of a divide on
+  // the dependency chain of every nonzero line.
+  f.invDiag_.resize(size_t(rank));
+  for (int t = 0; t < rank; ++t) f.invDiag_[size_t(t)] = 1.0 / f.diag_[size_t(t)];
 }
 
 bool MinorBuilder::run(int k, const int32_t* cbeg, const int32_t* cend,
@@ -928,11 +935,45 @@ bool MinorFactor::build(int k, const int32_t* colBegin, const int32_t* colEnd,
 
 namespace {
 
+// Work-based path choice (all costs in units of one dense-loop step, i.e.
+// the scan of one t).  The numeric work on the nonzero lines is the same on
+// both paths, so the hyper path pays only its graph search: kEdgeCost per
+// visited edge (stamp test, stack push) and kNodeCost per reached node
+// (push/pop, postorder, index write), against k for the dense scan (which
+// skips all-zero blocks, so one step is cheap).  Calibrated on the trace
+// bases of pin-factor-bench (xu rec9 U^T: 1148 edges for 49 nodes -> dense;
+// 2.5/6 and 6/15 measure within noise of these, except on neos L^T).
+constexpr double kEdgeCost = 4.0;
+constexpr double kNodeCost = 10.0;
+constexpr double kEnterRatio = 0.8;
+constexpr double kLeaveRatio = 1.2;
+// Hyper solves with less work than this do not update the predictor.
+constexpr double kTinyWork = 32;
+
 // Dense loop over all t in the given direction.  x[t] is final when t is
 // visited, so the index of the result is recorded on the fly (no separate
-// rebuild pass).
-inline void denseLoop(const TriangleView& v, const double* diag, bool ascending,
-                      IndexedVector& x) {
+// rebuild pass).  Returns the edges of the nonzero lines (predictor input).
+// True iff the kBlock doubles at p are all +0.0 (bit test; -0.0 and any
+// other value fall through to the per-entry test).  SSE2 where available:
+// the portable form goes through a stack copy on x86 compilers.
+constexpr int kBlock = 16;
+inline bool zeroBlock(const double* p) {
+#if defined(__SSE2__)
+  auto ld = [p](int i) { return _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + i)); };
+  const __m128i a = _mm_or_si128(_mm_or_si128(ld(0), ld(2)), _mm_or_si128(ld(4), ld(6)));
+  const __m128i b = _mm_or_si128(_mm_or_si128(ld(8), ld(10)), _mm_or_si128(ld(12), ld(14)));
+  return _mm_movemask_epi8(_mm_cmpeq_epi8(_mm_or_si128(a, b), _mm_setzero_si128())) == 0xFFFF;
+#else
+  uint64_t w[kBlock];
+  std::memcpy(w, p, sizeof(w));
+  uint64_t acc = 0;
+  for (int i = 0; i < kBlock; ++i) acc |= w[i];
+  return acc == 0;
+#endif
+}
+
+inline int64_t denseLoop(const TriangleView& v, const double* invDiag, bool ascending,
+                         double drop, IndexedVector& x) {
   double* const xv = x.values();
   int32_t* const out = x.index();
   const int k = x.dim();
@@ -940,37 +981,56 @@ inline void denseLoop(const TriangleView& v, const double* diag, bool ascending,
   const int32_t* const ix = v.index.data();
   const double* const vl = v.value.data();
   int n = 0;
+  int64_t edges = 0;
+  auto process = [&](int t) {
+    double xt = xv[t];
+    if (xt == 0) return;
+    if (std::fabs(xt) < drop) {
+      xv[t] = 0;
+      return;
+    }
+    if (invDiag) xv[t] = xt = xt * invDiag[t];
+    out[n++] = t;
+    const int32_t begin = st[t], end = st[t + 1];
+    edges += end - begin;
+    for (int32_t e = begin; e < end; ++e) xv[ix[e]] -= vl[e] * xt;
+  };
+  // The scan skips all-zero blocks with one test.  A block is tested before
+  // any of its entries is processed and updates only go forward in the scan
+  // direction, so a zero block stays zero until the scan has passed it.
   if (ascending) {
-    for (int t = 0; t < k; ++t) {
-      double xt = xv[t];
-      if (xt == 0) continue;
-      if (diag) xv[t] = xt = xt / diag[t];
-      out[n++] = t;
-      for (int32_t e = st[t], end = st[t + 1]; e < end; ++e) xv[ix[e]] -= vl[e] * xt;
+    int t = 0;
+    for (; t + kBlock <= k; t += kBlock) {
+      if (zeroBlock(xv + t)) continue;
+      for (int b = 0; b < kBlock; ++b) process(t + b);
     }
+    for (; t < k; ++t) process(t);
   } else {
-    for (int t = k - 1; t >= 0; --t) {
-      double xt = xv[t];
-      if (xt == 0) continue;
-      if (diag) xv[t] = xt = xt / diag[t];
-      out[n++] = t;
-      for (int32_t e = st[t], end = st[t + 1]; e < end; ++e) xv[ix[e]] -= vl[e] * xt;
+    int t = k;
+    for (; t - kBlock >= 0; t -= kBlock) {
+      if (zeroBlock(xv + t - kBlock)) continue;
+      for (int b = 1; b <= kBlock; ++b) process(t - b);
     }
+    while (t > 0) process(--t);
   }
   x.adoptIndex(n);
+  return edges;
+}
+
+void growSolveScratch(MinorWorkspace& ws, int k) {
+  ws.visited.setup(k);
+  ws.stackNode.resize(size_t(k));
+  ws.stackPos.resize(size_t(k));
+  ws.reach.resize(size_t(k));
 }
 
 // Reach of the support of x in the graph of v (edge t -> index of line t),
-// in postorder.  Returns -1 if the edge budget is exceeded.
+// in postorder.  Returns -1 if the edge budget is exceeded; edges receives
+// the visited edges either way.
 inline int computeReach(const TriangleView& v, const IndexedVector& x,
-                        int64_t budget, MinorWorkspace& ws) {
-  const int k = x.dim();
-  if (ws.visited.dim() < k) ws.visited.setup(k);
-  if (int(ws.stackNode.size()) < k) {
-    ws.stackNode.resize(size_t(k));
-    ws.stackPos.resize(size_t(k));
-  }
-  if (int(ws.reach.size()) < k) ws.reach.resize(size_t(k));
+                        int64_t budget, MinorWorkspace& ws, int64_t& edgesOut) {
+  // The scratch arrays always grow together (growSolveScratch).
+  if (ws.visited.dim() < x.dim()) growSolveScratch(ws, x.dim());
   ws.visited.reset();
   const int32_t* const st = v.start.data();
   const int32_t* const ix = v.index.data();
@@ -997,6 +1057,12 @@ inline int computeReach(const TriangleView& v, const IndexedVector& x,
         ++edges;
         if (!ws.visited.marked(nx)) {
           ws.visited.mark(nx);
+          // Leaves (empty lines; most nodes of singleton-heavy factors) go
+          // to the postorder at once, without a stack round trip.
+          if (st[nx] == st[nx + 1]) {
+            out[n++] = nx;
+            continue;
+          }
           pos[top] = p;
           ++top;
           node[top] = nx;
@@ -1005,73 +1071,131 @@ inline int computeReach(const TriangleView& v, const IndexedVector& x,
           break;
         }
       }
-      if (edges > budget) return -1;
+      if (edges > budget) {
+        edgesOut = edges;
+        return -1;
+      }
       if (!pushed) {
         out[n++] = t;
         --top;
       }
     }
   }
+  edgesOut = edges;
   return n;
 }
 
-void triangleSolve(const TriangleView& v, const double* diag, bool ascending,
+inline void updatePredictor(PathState& ps, double alpha, int64_t edges, int reach,
+                            int k) {
+  ps.predEdges = (1 - alpha) * ps.predEdges + alpha * double(edges);
+  ps.predReach = (1 - alpha) * ps.predReach + alpha * double(reach);
+  ps.predicted = (1 - alpha) * ps.predicted + alpha * (double(reach) / double(k));
+}
+
+void triangleSolve(const TriangleView& v, const double* invDiag, bool ascending,
                    IndexedVector& x, PathState& ps, const Tolerances& tol,
                    SolvePath mode, MinorWorkspace& ws) {
   const int k = x.dim();
   if (k == 0) return;
+  double* const xv = x.values();
+  const int64_t nnz = v.nnz();
+  if (nnz == 0) {
+    // Diagonal-only pass (e.g. an all-singleton L): no graph, no predictor.
+    if (invDiag) {
+      if (x.indexed()) {
+        const int32_t* const idx = x.index();
+        for (int a = 0, na = x.count(); a < na; ++a) xv[idx[a]] *= invDiag[idx[a]];
+      } else {
+        for (int t = 0; t < k; ++t)
+          if (xv[t] != 0) xv[t] *= invDiag[t];
+      }
+    }
+    return;
+  }
+  const int32_t* const st = v.start.data();
+  const int32_t* const ix = v.index.data();
+  const double* const vl = v.value.data();
   bool useHyper;
   if (mode == SolvePath::kHyper) {
     useHyper = x.indexed();
   } else if (mode == SolvePath::kDense) {
     useHyper = false;
+  } else if (!x.indexed()) {
+    useHyper = false;
   } else {
-    if (ps.hyper && ps.predicted > tol.hyperLeave) ps.hyper = false;
-    if (!ps.hyper && ps.predicted < tol.hyperEnter) ps.hyper = true;
-    useHyper = ps.hyper && x.indexed() &&
-               double(x.count()) < tol.hyperRhsDensity * double(k);
+    // Single decision: predicted hyper cost (at least what the rhs itself
+    // implies with average line length) vs the dense scan.
+    // Scaled by k to stay free of divisions (this runs on every pass).
+    const double cnt = double(x.count());
+    const double dk = double(k);
+    const double edgesK = std::max(ps.predEdges * dk, cnt * double(nnz));
+    const double reach = std::max(ps.predReach, cnt);
+    const double costK = kEdgeCost * edgesK + kNodeCost * reach * dk;
+    const double dk2 = dk * dk;
+    if (ps.hyper) {
+      if (costK > kLeaveRatio * dk2) ps.hyper = false;
+    } else if (costK < kEnterRatio * dk2) {
+      ps.hyper = true;
+    }
+    useHyper = ps.hyper;
   }
-  bool done = false;
   if (useHyper) {
-    // The dense loop costs O(k + flops), so the DFS budget is measured
-    // against nnz(view) + k (with nnz(view) alone, a view with few entries
-    // but large k aborts almost every DFS although the scan costs O(k)).
-    const int64_t budget = mode == SolvePath::kHyper
-                               ? INT64_MAX
-                               : int64_t(tol.dfsAbortFraction * double(v.nnz() + k));
-    const int n = computeReach(v, x, budget, ws);
+    // Lean case: every rhs line is empty, so the reach is the support.
+    {
+      const int32_t* const idx = x.index();
+      const int na = x.count();
+      int a = 0;
+      while (a < na && st[idx[a]] == st[idx[a] + 1]) ++a;
+      if (a == na) {
+        if (invDiag)
+          for (int b = 0; b < na; ++b) xv[idx[b]] *= invDiag[idx[b]];
+        ++ps.hyperSolves;
+        return;
+      }
+    }
+    // Abort when the search alone would cost kLeaveRatio dense scans; a
+    // misprediction then costs at most about twice the dense path.
+    const int64_t budget =
+        mode == SolvePath::kHyper ? INT64_MAX
+                                  : int64_t(kLeaveRatio * double(k) / kEdgeCost) + 16;
+    int64_t edges = 0;
+    const int n = computeReach(v, x, budget, ws, edges);
     if (n < 0) {
+      // An ordinary observation (at least budget edges): a single large
+      // solve in a stream of small ones must not pin the class to dense.
       ++ps.dfsAborts;
+      updatePredictor(ps, tol.predictorAlpha, edges, x.count(), k);
     } else {
-      double* const xv = x.values();
-      const int32_t* const st = v.start.data();
-      const int32_t* const ix = v.index.data();
-      const double* const vl = v.value.data();
-      int32_t* const list = ws.reach.data();
+      const int32_t* const list = ws.reach.data();
+      const double drop = tol.drop;
+      // x[t] is final when t is processed (reverse postorder), so the result
+      // index is recorded on the fly, straight into x's index array (the
+      // rhs support it held was consumed by the search).
+      int32_t* const out = x.index();
+      int m = 0;
       for (int a = n - 1; a >= 0; --a) {
         const int t = list[a];
         double xt = xv[t];
-        if (xt == 0) continue;
-        if (diag) xv[t] = xt = xt / diag[t];
+        if (std::fabs(xt) < drop) {
+          // Round-off residue of a cancellation: dropping it here keeps it
+          // from spreading through the remaining lines.
+          xv[t] = 0;
+          continue;
+        }
+        if (invDiag) xv[t] = xt = xt * invDiag[t];
+        out[m++] = t;
         for (int32_t e = st[t], end = st[t + 1]; e < end; ++e) xv[ix[e]] -= vl[e] * xt;
       }
-      // Result index = reach without exact zeros, written straight into
-      // x's index array (the rhs support it held is no longer needed).
-      int32_t* const out = x.index();
-      int m = 0;
-      for (int a = 0; a < n; ++a)
-        if (xv[list[a]] != 0) out[m++] = list[a];
       x.adoptIndex(m);
       ++ps.hyperSolves;
-      done = true;
+      if (double(edges) + double(n) >= kTinyWork)
+        updatePredictor(ps, tol.predictorAlpha, edges, n, k);
+      return;
     }
   }
-  if (!done) {
-    denseLoop(v, diag, ascending, x);
-    ++ps.denseSolves;
-  }
-  ps.predicted = (1 - tol.predictorAlpha) * ps.predicted +
-                 tol.predictorAlpha * (double(x.count()) / double(k));
+  const int64_t edges = denseLoop(v, invDiag, ascending, tol.drop, x);
+  ++ps.denseSolves;
+  if (mode == SolvePath::kAuto) updatePredictor(ps, tol.predictorAlpha, edges, x.count(), k);
 }
 
 }  // namespace
@@ -1084,12 +1208,12 @@ void MinorFactor::solveLower(IndexedVector& x, PathState& st,
 void MinorFactor::solveUpper(IndexedVector& x, PathState& st,
                              const Tolerances& tol, SolvePath mode,
                              MinorWorkspace& ws) const {
-  triangleSolve(uCol_, diag_.data(), false, x, st, tol, mode, ws);
+  triangleSolve(uCol_, invDiag_.data(), false, x, st, tol, mode, ws);
 }
 void MinorFactor::solveUpperT(IndexedVector& x, PathState& st,
                               const Tolerances& tol, SolvePath mode,
                               MinorWorkspace& ws) const {
-  triangleSolve(uRow_, diag_.data(), true, x, st, tol, mode, ws);
+  triangleSolve(uRow_, invDiag_.data(), true, x, st, tol, mode, ws);
 }
 void MinorFactor::solveLowerT(IndexedVector& x, PathState& st,
                               const Tolerances& tol, SolvePath mode,
