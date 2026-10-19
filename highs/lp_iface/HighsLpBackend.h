@@ -394,6 +394,13 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t sparse_snapshots=0, sparse_activations=0, sparse_activation_failures=0;
     double sparse_snapshot_seconds=0, sparse_activation_seconds=0, sparse_snapshot_mb=0;
     double sparse_ticks=0;           // synthetic ticks charged for engine solves
+    // Decline path (engine Unreliable -> native): native sync, native solve,
+    // and the next engine solve after it (derive/activation included).
+    double sparse_decline_sync_seconds=0, sparse_decline_native_seconds=0;
+    int64_t sparse_decline_native_iterations=0;
+    int64_t sparse_post_decline=0, sparse_post_decline_cold=0, sparse_post_decline_refactors=0;
+    double sparse_post_decline_seconds=0;
+    int64_t sparse_trusted_unproven=0;  // experiment knob (see solveSparsePinOnce)
     int64_t sparse_refactors=0, sparse_bound_flips=0, sparse_shifts=0;
     int64_t sparse_primal_cleanups=0, sparse_stalls=0, sparse_accuracy=0, sparse_weight_seeds=0;
     double sparse_cycles[10]={0};
@@ -479,6 +486,9 @@ class HighsLpBackend : public LpSolverInterface {
   bool solveSparsePin(const LpSolveRequest& request, LpCount iteration_limit,
                       std::chrono::steady_clock::time_point whole_start,
                       LpSolveResult& result, LpCount& attempted);
+  bool solveSparsePinOnce(const LpSolveRequest& request, LpCount iteration_limit,
+                          std::chrono::steady_clock::time_point whole_start,
+                          LpSolveResult& result, LpCount& attempted);
   // Seed from the native optimum just computed (eager, so getBasis tags it).
   void seedSparse(const LpSolveResult& native, double seconds,
                   const std::atomic<bool>* interrupt);
@@ -506,6 +516,7 @@ class HighsLpBackend : public LpSolverInterface {
   // it the deterministic work clock (synthetic ticks: heuristic warm-up and
   // pools, tick budgets) would stand still while the engine serves the tree.
   double native_tick_sum_ = 0, native_iteration_sum_ = 0;
+  bool pin_post_decline_ = false;  // the last pair-tree solve was a decline
   void chargeSparseEffort(LpCount iterations);
   LpCount native_pin_iterations_ = 0;
   LpSolveResult pin_result_;

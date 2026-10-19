@@ -390,6 +390,12 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)s.sparse_hit_hash,(long long)s.sparse_cold_restores,(long long)s.sparse_derives,
         (long long)s.sparse_snapshots,s.sparse_snapshot_mb,
         (long long)s.sparse_activations,(long long)s.sparse_activation_failures);
+      std::fprintf(stderr,"PIN_NODE_SPARSE_DECLINE trusted_unproven=%lld engine=%.6f sync=%.6f native=%.6f native_iters=%lld next_solves=%lld next_cold=%lld next_activation_refactors=%lld next_seconds=%.6f\n",
+        (long long)s.sparse_trusted_unproven,
+        s.sparse_decline_seconds,s.sparse_decline_sync_seconds,s.sparse_decline_native_seconds,
+        (long long)s.sparse_decline_native_iterations,(long long)s.sparse_post_decline,
+        (long long)s.sparse_post_decline_cold,(long long)s.sparse_post_decline_refactors,
+        s.sparse_post_decline_seconds);
       std::fprintf(stderr,"PIN_NODE_SPARSE_TICKS charged=%.0f native_rate=%.1f\n",s.sparse_ticks,
         native_iteration_sum_>0 ? native_tick_sum_/native_iteration_sum_ : 0.0);
       std::fprintf(stderr,"PIN_NODE_SPARSE_TIME warm=%.6f cold=%.6f declined=%.6f native=%.6f seed=%.6f load=%.6f derive=%.6f snapshot=%.6f activation=%.6f sync=%.6f unreliable=",
@@ -661,6 +667,23 @@ void HighsLpBackend::fillSparseResult(const pinlp::PinResult& res, LpSolveResult
 bool HighsLpBackend::solveSparsePin(const LpSolveRequest& request, LpCount iteration_limit,
                                     std::chrono::steady_clock::time_point whole_start,
                                     LpSolveResult& result, LpCount& attempted) {
+  if (!pin_post_decline_) return solveSparsePinOnce(request, iteration_limit, whole_start, result, attempted);
+  // The first engine solve after a decline: what it costs to get going again.
+  pin_post_decline_ = false;
+  const bool cold = !pin_ || pin_->sparse()->kind() == pinlp::PinEngine::kPending;
+  const int64_t refactors = pin_ws_ ? pin_ws_->ds.counters().activationRefactors : 0;
+  const auto start = std::chrono::steady_clock::now();
+  const bool ok = solveSparsePinOnce(request, iteration_limit, whole_start, result, attempted);
+  ++pin_stats_.sparse_post_decline;
+  if (cold) ++pin_stats_.sparse_post_decline_cold;
+  if (pin_ws_) pin_stats_.sparse_post_decline_refactors += pin_ws_->ds.counters().activationRefactors - refactors;
+  pin_stats_.sparse_post_decline_seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  return ok;
+}
+
+bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount iteration_limit,
+                                        std::chrono::steady_clock::time_point whole_start,
+                                        LpSolveResult& result, LpCount& attempted) {
   if (!pin_) {
     // No engine (first node, or after a decline / foreign native solve):
     // cold start from the native basis.
@@ -688,11 +711,27 @@ bool HighsLpBackend::solveSparsePin(const LpSolveRequest& request, LpCount itera
       : kLpInf;
   pin_request.interrupt = request.interrupt;
   const auto start = std::chrono::steady_clock::now();
-  const pinlp::PinResult res = engine.solve(pin_edits_, pin_request);
+  pinlp::PinResult res = engine.solve(pin_edits_, pin_request);
   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   clearPinEditLog();
   engine.logEpoch = pin_log_epoch_;
   chargeSparseEffort(res.iterations);
+  // Experiment (HBS_PIN_NODE_LP_SPARSE_TRUST_UNPROVEN=1, default off): an
+  // unproven_infeasible decline (dual ray found, but its margin does not
+  // survive the tolP relaxation of spec C5) is returned as Infeasible
+  // without a ray, i.e. with native's verdict semantics instead of a
+  // native re-solve.  Measures the decline path's share; NOT spec C5.
+  static const bool trust_unproven = [] {
+    const char* v = std::getenv("HBS_PIN_NODE_LP_SPARSE_TRUST_UNPROVEN");
+    return v && std::string(v) == "1";
+  }();
+  if (trust_unproven && res.status == pinlp::PinStatus::kUnreliable &&
+      res.reason == pinlp::PinDecline::kUnprovenInfeasible) {
+    res.status = pinlp::PinStatus::kInfeasible;
+    res.hasRay = false;
+    res.objectiveIsBound = false;
+    ++pin_stats_.sparse_trusted_unproven;
+  }
   ++pin_stats_.sparse_status[int(res.status) & 7];
   pin_stats_.pivots += res.iterations;
   if (cold) ++pin_stats_.sparse_cold; else ++pin_stats_.sparse_warm;
@@ -1807,6 +1846,7 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
   const LpCount effective_iteration_limit=request.iteration_limit<kLpCountInf ?
       request.iteration_limit : configured_iteration_limit;
   LpCount attempted_pin_pivots=0;
+  bool sparse_declined = false;
   const bool pin_shape = pin_enabled_ && !node_lp_trace_ &&
       (request.hints & kLpHintBilevelPairTree) &&
       request.start == LpStart::kWarm && num_crossed_ == 0 &&
@@ -1826,6 +1866,7 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       return LpReturn::kOk;
     if (!pin_) ++pin_stats_.decline_reason[PinNodeLp::kNumDeclines];
     ++pin_stats_.declined;
+    sparse_declined = true;
   } else if (pin_shape) {
     pin_seen_node_=true;
     ++pin_stats_.attempts;
@@ -1904,7 +1945,13 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
     if (!pin_) ++pin_stats_.decline_reason[PinNodeLp::kNumDeclines];
     ++pin_stats_.declined;
   }
-  abandonPin();
+  if (sparse_declined) {
+    const double sync_before = pin_stats_.synchronize_seconds;
+    abandonPin();
+    pin_stats_.sparse_decline_sync_seconds += pin_stats_.synchronize_seconds - sync_before;
+  } else {
+    abandonPin();
+  }
 
   // Restores the request's option overrides, stops the callback and drops
   // the pointer to the caller's flag on every exit, exceptions included.
@@ -1983,6 +2030,11 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
   if (pin_ws_) clearPinEditLog();
   if (pin_shape && pinSparse() && attempted_pin_pivots >= 0 && pin_stats_.attempts > 0)
     ++pin_stats_.sparse_decline_native[int(result.status) % 12];
+  if (sparse_declined) {
+    pin_stats_.sparse_decline_native_seconds += seconds;
+    pin_stats_.sparse_decline_native_iterations += result.simplex_iterations - attempted_pin_pivots;
+    pin_post_decline_ = true;
+  }
   if (pin_shape && pinSparse()) {
     if (result.status==LpStatus::kOptimal)
       seedSparse(result, std::max(0.0,request.time_limit-
