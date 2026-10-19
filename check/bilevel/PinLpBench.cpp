@@ -152,6 +152,7 @@ struct ArmRun {
   pinlp::Counters counters;
   pinlp::BasisFactor::CompactStats compact;
   pinlp::BasisFactor::RefactorProfile refactorProfile;
+  pinlp::BasisFactor::EtaProfile etaProfile;
   pinlp::MinorWorkspace::BuildProfile minorProfile;
   int64_t cpSaved = 0, cpHits = 0, cpMisses = 0;
   int64_t diffIncremental = 0, diffFull = 0;
@@ -159,6 +160,8 @@ struct ArmRun {
   // synthetic ticks, B the factor's solve work by class group (0: column,
   // tau, row = the per-iteration solves; 1: flip, other) and refactors.
   double ticks = 0;
+  // A: native refactorizations (num_invert deltas), all records / tree.
+  int64_t refactors = 0, treeRefactors = 0;
   // A: native ticks / iterations of the epoch-start records (the root-like
   // native solves the M4 charge took its per-iteration rate from).
   double epochTicks = 0;
@@ -278,8 +281,16 @@ void runNative(const pinreplay::Workload& w, ArmRun& run) {
     const auto t2 = Clock::now();
     if (trace) std::fprintf(stderr, "  solve fast=%d\n", int(rec.fast));
     const double tick0 = h.cumulativeSyntheticTick();
+    const int64_t inv0 = h.getSimplexStats().valid ? h.getSimplexStats().num_invert : 0;
     const HighsStatus call = rec.fast ? h.optimizeLpNodeResolve() : h.optimizeLp();
     const auto t3 = Clock::now();
+    {
+      const int64_t inv = (h.getSimplexStats().valid ? h.getSimplexStats().num_invert : 0) - inv0;
+      if (inv > 0) {
+        run.refactors += inv;
+        if ((rec.kind & 3) <= 2) run.treeRefactors += inv;
+      }
+    }
     if ((rec.kind & 3) <= 2) run.ticks += h.cumulativeSyntheticTick() - tick0;
     if (rec.epoch_start) {
       run.epochTicks += h.cumulativeSyntheticTick() - tick0;
@@ -388,6 +399,7 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
   run.counters = rp.engine().counters();
   run.compact = rp.engine().factor().compactStats();
   run.refactorProfile = rp.engine().factor().refactorProfile();
+  run.etaProfile = rp.engine().factor().etaProfile();
   run.minorProfile = rp.engine().factor().minorProfile();
   if (std::getenv("PIN_BENCH_PATHS")) {
     // Triangle-solve paths per solve class (0 column, 1 tau, 2 flip, 3 row,
@@ -611,6 +623,9 @@ int main(int argc, char** argv) {
   }
   std::printf("tree(warm+restore+anchor) A_ms=%.2f B_ms=%.2f ratio=%.3f\n", treeA * 1e3,
               treeB * 1e3, treeA > 0 ? treeB / treeA : 0.0);
+  std::printf("tree refactors: A=%lld B=%lld (A all records %lld)\n",
+              doA ? (long long)A[0].treeRefactors : -1LL, doB ? (long long)B[0].builds : -1LL,
+              doA ? (long long)A[0].refactors : -1LL);
   {
     // Deterministic work of the tree records (first repetition).
     int64_t itA = 0, itB = 0;
@@ -751,11 +766,18 @@ int main(int argc, char** argv) {
                 (long long)c.polishRounds, (long long)c.polishAborts, (long long)c.freshChecks,
                 (long long)c.freshRepairs, (long long)c.activationDiffs,
                 (long long)c.deltaColumns, (long long)c.deltaRefreshes);
-    std::printf("B refactor reasons: none %lld count %lld etaWork %lld rowPool %lld accuracy %lld rejected %lld deferred %lld\n",
+    std::printf("B refactor reasons: none %lld count %lld etaWork %lld rowPool %lld accuracy %lld rejected %lld deferred %lld cost %lld memory %lld growth %lld retry %lld\n",
                 (long long)c.refactorReasons[0], (long long)c.refactorReasons[1],
                 (long long)c.refactorReasons[2], (long long)c.refactorReasons[3],
                 (long long)c.refactorReasons[4], (long long)c.refactorReasons[5],
-                (long long)c.refactorReasons[6]);
+                (long long)c.refactorReasons[6], (long long)c.refactorReasons[7],
+                (long long)c.refactorReasons[8], (long long)c.refactorReasons[9],
+                (long long)c.refactorReasons[10]);
+    std::printf("B refactor policy: ffc=%lld ffcAlpha=%lld ffcOver1=%lld ffcRefactors=%lld ffcMaxDrift=%.3g "
+                "pivotRetries=%lld solveEnd=%lld solveEndRepairs=%lld\n",
+                (long long)c.ffcRuns, (long long)c.ffcAlpha, (long long)c.ffcOver1,
+                (long long)c.ffcRefactors, c.ffcMaxDrift, (long long)c.pivotRetries,
+                (long long)c.solveEndRefactors, (long long)c.solveEndRepairs);
     {
       const pinlp::BasisFactor::CompactStats& cs = B[0].compact;
       if (cs.appends)
@@ -791,6 +813,23 @@ int main(int argc, char** argv) {
                   double(mp.cycles[0]) / ghz / 1e3 / nb, double(mp.cycles[1]) / ghz / 1e3 / nb,
                   double(mp.cycles[2]) / ghz / 1e3 / nb, double(mp.cycles[3]) / ghz / 1e3 / nb,
                   double(mp.cycles[4]) / ghz / 1e3 / nb, double(mp.cycles[5]) / ghz / 1e3 / nb);
+      std::printf("B minor schur: updates/build=%.1f\n", double(mp.schurUpdates) / nb);
+      std::printf("B cost parts/refactor: schur=%.1f markowitz=%.2f singletons=%.2f dense=%.2f input=%.1f rows=%.1f "
+                  "recompute=%.1f buildR=%.1f | tsc GHz %.4f\n",
+                  rp.parts[0] / double(std::max<int64_t>(1, rp.calls)), rp.parts[1] / double(std::max<int64_t>(1, rp.calls)),
+                  rp.parts[2] / double(std::max<int64_t>(1, rp.calls)), rp.parts[3] / double(std::max<int64_t>(1, rp.calls)),
+                  rp.parts[4] / double(std::max<int64_t>(1, rp.calls)), rp.parts[5] / double(std::max<int64_t>(1, rp.calls)),
+                  rp.parts[6] / double(std::max<int64_t>(1, rp.calls)), rp.parts[7] / double(std::max<int64_t>(1, rp.calls)), ghz);
+      {
+        const pinlp::BasisFactor::EtaProfile& ep = B[0].etaProfile;
+        const pinlp::Counters& cc = B[0].counters;
+        std::printf("B eta profile: calls=%lld work=%lld cycles=%llu cycles/entry=%.3f | recompute cycles x=%llu d=%llu "
+                    "fullVerify cycles=%llu passes=%lld\n",
+                    (long long)ep.calls, (long long)ep.work, (unsigned long long)ep.cycles,
+                    ep.work ? double(ep.cycles) / double(ep.work) : 0.0,
+                    (unsigned long long)cc.extraCycles[17], (unsigned long long)cc.extraCycles[18],
+                    (unsigned long long)cc.fullVerifyCycles, (long long)cc.fullVerifications);
+      }
       std::printf("B restore diffs: incremental=%lld full=%lld\n", (long long)B[0].diffIncremental,
                   (long long)B[0].diffFull);
       const pinlp::Counters& dc = B[0].counters;

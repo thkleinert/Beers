@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace pinlp {
 namespace {
@@ -156,6 +157,15 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   rng_ = 0x2545F4914F6CDD1Dull ^ (perturbSeed * 0x9e3779b97f4a7c15ull);
   if (rng_ == 0) rng_ = 1;
   if (const char* e = std::getenv("HBS_PIN_MAX_UPDATES")) tol_.maxUpdates = std::max(1, std::atoi(e));
+  if (const char* e = std::getenv("HBS_PIN_REFACTOR"))
+    tol_.refactorPolicy = std::strcmp(e, "cost") == 0     ? 1
+                          : std::strcmp(e, "legacy") == 0 ? 0
+                                                          : std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_REFACTOR_RSCALE")) tol_.refactorCostScale = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_REFACTOR_KAPPA")) tol_.refactorKappaOverride = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_REFACTOR_MIN")) tol_.refactorMinUpdates = std::max(1, std::atoi(e));
+  if (const char* e = std::getenv("HBS_PIN_REFACTOR_MAX")) tol_.refactorMaxUpdates = std::max(1, std::atoi(e));
+  if (const char* e = std::getenv("HBS_PIN_REFACTOR_END")) tol_.refactorEndFraction = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_LEAN_CHECKPOINT")) leanCheckpoints = std::atoi(e) != 0;
   maxUpdates_ = tol_.maxUpdates;
   driftCleanRun_ = 0;
@@ -323,9 +333,12 @@ bool DualSimplex::refactorAndRecompute(bool computeDuals) {
     if (!factor_.refactor(s.head.data(), nullptr, nullptr, &repl)) return false;
   }
   ++counters_.refactors;
-  ++counters_.refactorReasons[int(why) & 7];
+  ++counters_.refactorReasons[std::min(int(why), 11)];
   epochUpdates_ = itersSinceRefactor_;
   itersSinceRefactor_ = 0;
+  itersSinceFresh_ = 0;
+  ffcPending_ = false;
+  pivotRetryUsed_ = false;
   for (const auto& rp : repl) {
     ++counters_.events[int(PinEvent::kSingularRepair)];
     s.pos[size_t(rp.removed)] = -1;
@@ -346,6 +359,50 @@ bool DualSimplex::refactorAndRecompute(bool computeDuals) {
   s.objective = obj.value();
   rebuildInfeasibility();
   return true;
+}
+
+double DualSimplex::freshFromCurrentFactor() {
+  DualState& s = state_;
+  ++counters_.ffcRuns;
+  recomputePrimal();
+  recomputeDuals(true);
+  CompSum obj;
+  for (int v = 0, nm = n_ + m_; v < nm; ++v)
+    if (s.cost[size_t(v)] != 0) obj.add(s.cost[size_t(v)] * s.x[size_t(v)]);
+  s.objective = obj.value();
+  rebuildInfeasibility();
+  itersSinceFresh_ = 0;
+  ffcPending_ = false;
+  const double drift = std::max(lastPrimalDrift_, lastDualDrift_);
+  counters_.ffcMaxDrift = std::max(counters_.ffcMaxDrift, drift);
+  if (drift > 1) ++counters_.ffcOver1;
+  if (drift > 1e3) factor_.flagAccuracyFailure();
+  return drift;
+}
+
+void DualSimplex::refactorAtSolveEnd() {
+  // E3: children start from a fresh epoch.  Factor only: x and d belong to
+  // the basis, so the values (and the verification base) stay.  A build
+  // that needs a singular repair is undone by restoring the old mark.
+  if (tol_.refactorPolicy != 1 || tol_.refactorEndFraction <= 0 || !state_.valid ||
+      !factor_.hasFactor())
+    return;
+  const RefactorReason why = factor_.refactorReason();
+  if (why != RefactorReason::kNone && why != RefactorReason::kCost) return;
+  if (!factor_.costDue(tol_.refactorEndFraction)) return;
+  const FactorMark old = factor_.mark();
+  endHead_.assign(state_.head.begin(), state_.head.end());
+  std::vector<BasisFactor::Replacement> repl;
+  if (factor_.refactor(endHead_.data(), nullptr, nullptr, &repl) && repl.empty()) {
+    ++counters_.refactors;
+    ++counters_.solveEndRefactors;
+    ++counters_.refactorReasons[int(RefactorReason::kCost)];
+    itersSinceRefactor_ = 0;
+    pivotRetryUsed_ = false;
+    return;
+  }
+  ++counters_.solveEndRepairs;
+  factor_.restore(old);
 }
 
 void DualSimplex::recomputePrimal() {
@@ -371,13 +428,20 @@ void DualSimplex::recomputePrimal() {
   factor_.solveColumn(colRhs_, flipCol_, SolveClass::kOther);
   colRhs_.clear();
   const double* const out = flipCol_.values();
-  double drift = 0;
+  double drift = 0, tolDrift = 0;
+  const bool costMode = tol_.refactorPolicy == 1;
   for (int r = 0; r < m_; ++r) {
     const int v = s.head[size_t(r)];
     const double nv = out[r];
-    if (s.valid) drift = std::max(drift, std::fabs(nv - s.x[size_t(v)]) / (1 + std::fabs(nv)));
+    if (s.valid) {
+      drift = std::max(drift, std::fabs(nv - s.x[size_t(v)]) / (1 + std::fabs(nv)));
+      if (costMode)
+        tolDrift = std::max(tolDrift, std::fabs(nv - s.x[size_t(v)]) /
+                                          (tolP_[size_t(v)] + driftRelative * std::fabs(nv)));
+    }
     s.x[size_t(v)] = nv;
   }
+  lastPrimalDrift_ = tolDrift;
   flipCol_.clear();
   counters_.maxDrift = std::max(counters_.maxDrift, drift);
   if (drift > freshPrimalDrift) primalDrifted_ = true;
@@ -400,7 +464,8 @@ void DualSimplex::recomputeDuals(bool measureDrift) {
   // Net drift (M4e item 1): the part of |d - d_fresh| beyond the fresh
   // value's own rounding bound, as the Optimal verification allows it.
   const int mode = driftMode >= 0 ? driftMode : (m_ >= driftRegrowMinRows ? 2 : 0);
-  const bool net = measure && (mode != 0 || driftLog);
+  const bool costMode = tol_.refactorPolicy == 1;
+  const bool net = measure && (mode != 0 || driftLog || costMode);
   constexpr double kU = 1.1102230246251565e-16;
   double drift = 0, netDrift = 0;
   int driftVar = -1;
@@ -492,6 +557,11 @@ void DualSimplex::recomputeDuals(bool measureDrift) {
                    netDrift, driftVar, driftVar >= 0 ? int(s.status[size_t(driftVar)]) : -1,
                    driftVar >= 0 && s.cost[size_t(driftVar)] != baseCost_[size_t(driftVar)] ? 1 : 0,
                    driftOld, driftNew, driftAllow, driftVar >= 0 ? tolD_[size_t(driftVar)] : 0.0);
+  }
+  if (costMode) {
+    // Addendum E2: drift is measured and logged, never a refactor trigger.
+    lastDualDrift_ = measure ? netDrift : 0.0;
+    return;
   }
   const double measured = mode == 0 ? drift : netDrift;
   if (measure && driftHalving && measured > driftThreshold) {
@@ -1445,7 +1515,9 @@ bool DualSimplex::exchangeToBasis(const LpBasis& basis) {
   }
   if (basics != m_) return false;  // repairs belong to the refactor path
   const int h = int(enterList_.size());
-  if (factor_.numUpdates() + h > std::min(maxUpdates_, tol_.maxUpdates)) {
+  const int updateCap = tol_.refactorPolicy == 1 ? tol_.refactorMaxUpdates
+                                                 : std::min(maxUpdates_, tol_.maxUpdates);
+  if (factor_.numUpdates() + h > updateCap) {
     ++counters_.exchangeDeclines[2];
     return false;
   }
@@ -2036,6 +2108,9 @@ bool DualSimplex::activate(const Checkpoint& cp) {
   // of the restored factor (M2-review LOW: they were left at the
   // pre-activate solve's count).
   itersSinceRefactor_ = factor_.numUpdates();
+  itersSinceFresh_ = std::max(itersSinceFresh_, itersSinceRefactor_);
+  ffcPending_ = false;
+  pivotRetryUsed_ = false;
   lastObjective_ = kLpInf;
   return true;
 }
@@ -2574,6 +2649,7 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   }
   for (int32_t r : rejectedList_) rejected_[size_t(r)] = 0;
   rejectedList_.clear();
+  if (status != PinStatus::kUnreliable) refactorAtSolveEnd();
   rowRhs_.clear();
   rho_.clear();
   alphaRow_.clear();
@@ -2739,7 +2815,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       return res;
     }
     // Refactor trigger (5.4): recompute x_B and d from scratch.
-    if (factor_.refactorReason() != RefactorReason::kNone || itersSinceRefactor_ >= maxUpdates_) {
+    if (factor_.refactorReason() != RefactorReason::kNone || legacyCapDue()) {
       const uint64_t tf_ = cycles();
       const bool okf_ = refactorAndRecompute(true);
       counters_.cycles[0] += cycles() - tf_;
@@ -2751,6 +2827,13 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         return res;
       }
       fixDualInfeasibility(true);
+    } else if (ffcPending_) {
+      // E2: accepted pivot with a suspect alpha (1e-9 < rel <= 1e-7):
+      // fresh values from the current factor.
+      ++counters_.ffcAlpha;
+      freshFromCurrentFactor();
+      fixDualInfeasibility(true);
+      continue;
     }
     // Auxiliary dual phase 1 (dualPhase1 = 2) for wrong signs left by the
     // repairs above or at entry.
@@ -2884,19 +2967,40 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       // |A x - s| 2.4e-8 relative.  Auto (freshValues = 0): once a refactor
       // measured primal drift above freshPrimalDrift (relative) or dual
       // drift above freshDualDrift tolD on this LP.
-      if ((freshValues == 1 || (freshValues == 0 && (primalDrifted_ || dualsDrifted_))) &&
-          freshRounds_ < 2 && itersSinceRefactor_ > 0) {
+      // Cost policy (Addendum E2): fresh values when the last measured
+      // drift exceeds 1, or after 64 iterations without fresh values (the
+      // epochs are no longer bounded by 64 updates), or once primal values
+      // drifted on this LP (the M4b case above).
+      const bool costMode = tol_.refactorPolicy == 1;
+      const bool freshDue =
+          costMode ? freshValues == 1 ||
+                         (freshValues == 0 &&
+                          (std::max(lastPrimalDrift_, lastDualDrift_) > 1 ||
+                           itersSinceFresh_ >= 64 || primalDrifted_))
+                   : freshValues == 1 || (freshValues == 0 && (primalDrifted_ || dualsDrifted_));
+      if (freshDue && freshRounds_ < 2 && (costMode ? itersSinceFresh_ : itersSinceRefactor_) > 0) {
         ++freshRounds_;
         ++counters_.freshChecks;
-        recomputePrimal();
-        recomputeDuals(false);
-        {
-          CompSum obj;
-          for (int v = 0, nm2 = n_ + m_; v < nm2; ++v)
-            if (s.cost[size_t(v)] != 0) obj.add(s.cost[size_t(v)] * s.x[size_t(v)]);
-          s.objective = obj.value();
+        if (costMode) {
+          const double drift = freshFromCurrentFactor();
+          if (drift > 1e3) {
+            // The solves, not the accumulation, are inaccurate (E2).
+            ++counters_.ffcRefactors;
+            factor_.flagAccuracyFailure();
+            polishRounds_ = 0;
+            continue;
+          }
+        } else {
+          recomputePrimal();
+          recomputeDuals(false);
+          {
+            CompSum obj;
+            for (int v = 0, nm2 = n_ + m_; v < nm2; ++v)
+              if (s.cost[size_t(v)] != 0) obj.add(s.cost[size_t(v)] * s.x[size_t(v)]);
+            s.objective = obj.value();
+          }
+          rebuildInfeasibility();
         }
-        rebuildInfeasibility();
         if (!s.infeasList.empty() || !dualFeasible()) {
           ++counters_.freshRepairs;
           if (!dualFeasible()) fixDualInfeasibility(true);
@@ -3050,6 +3154,15 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       if (pivotLog)
         std::fprintf(pivotLog, "X rejected r=%d out=%d delta=%.3e cand=%d alphaRow=%d x=%.6g lo=%.6g up=%.6g\n", r, p, delta,
                      ratio_.candidates(), alphaRow_.count(), s.x[size_t(p)], s.lower[size_t(p)], s.upper[size_t(p)]);
+      if (tol_.refactorPolicy == 1 && !pivotRetryUsed_ && factor_.numUpdates() > 0) {
+        // E2: refactor once before rejecting a row.
+        pivotRetryUsed_ = true;
+        ++counters_.pivotRetries;
+        factor_.flagPivotRetry();
+        rho_.clear();
+        alphaRow_.clear();
+        continue;
+      }
       ++counters_.rejectedRows;
       rejected_[size_t(r)] = 1;
       rejectedList_.push_back(r);
@@ -3122,6 +3235,10 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       factor_.flagAccuracyFailure();
       continue;
     }
+    // E2: accepted, but the alpha pair disagrees beyond rounding: fresh
+    // values before the next iteration.
+    if (tol_.refactorPolicy == 1 && std::fabs(acr - arq) > 1e-9 * (1 + std::fabs(acr)))
+      ffcPending_ = true;
     // DSE FTRAN tau = B^{-1} rho (exact update only).
     const bool exactUpdate =
         weightUpdate == 1 || (weightUpdate == 0 && m_ <= approxWeightRows);
@@ -3293,6 +3410,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     flipCol_.clear();
     ++solveIterations_;
     ++itersSinceRefactor_;
+    ++itersSinceFresh_;
     ++counters_.iterations;
     if (phase1Active_) ++counters_.phase1Iterations;
     // Stall detection (S1 section 7).
@@ -3343,7 +3461,7 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
       return 2;
     }
     if (solveIterations_ >= req.iterationLimit) return 3;
-    if (factor_.refactorReason() != RefactorReason::kNone || itersSinceRefactor_ >= maxUpdates_) {
+    if (factor_.refactorReason() != RefactorReason::kNone || legacyCapDue()) {
       if (!refactorAndRecompute(true)) return 1;
     }
     // Primal infeasibility (numerical) sends us back to the dual loop.
@@ -3526,6 +3644,7 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
     tau_.clear();
     ++solveIterations_;
     ++itersSinceRefactor_;
+    ++itersSinceFresh_;
     ++counters_.primalIterations;
     if (pivotLog)
       std::fprintf(pivotLog, "P it=%lld r=%d out=%d in=%d theta=%.3e\n", (long long)solveIterations_, r, p, q, theta);

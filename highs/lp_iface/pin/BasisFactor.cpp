@@ -69,7 +69,8 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
   const uint64_t r0 = tsc();
   uint64_t rMinor = 0, rMaps = 0;
   ++rprof_.calls;
-  accuracyFailure_ = deferredActivation_ = updateRejected_ = false;
+  accuracyFailure_ = deferredActivation_ = updateRejected_ = pivotRetry_ = false;
+  etaWork_ = 0;
   clearCompactState();
   if (current_) {
     spare_.push_back(std::move(current_));
@@ -268,6 +269,31 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
     // epoch (t = 0) apply it, and a recycled epoch may carry old slots.
     e.etas.reset(m, rowIndex_ && !e.compact);
     if (e.compact) e.cetas.reset(n);
+    {
+      // Build cost R (Addendum E1) in eta-entry units.
+      const MinorFactor::Stats& st = e.minor.stats();
+      rprof_.parts[0] += double(st.schurUpdates);
+      rprof_.parts[1] += double(st.markowitzPivots);
+      rprof_.parts[2] += double(st.singletonPivots);
+      rprof_.parts[3] += double(st.densePivots);
+      rprof_.parts[4] += double(e.structuralNnz);
+      rprof_.parts[5] += double(m);
+      e.buildWork = tol_.refactorWeightEntry * double(st.schurUpdates) +
+                    tol_.refactorWeightPivot * double(st.markowitzPivots) +
+                    tol_.refactorWeightSingleton * double(st.singletonPivots) +
+                    tol_.refactorWeightDensePivot * double(st.densePivots) +
+                    tol_.refactorWeightInput * double(e.structuralNnz) +
+                    tol_.refactorWeightRow * double(m);
+      // The recompute every rule refactor runs (one FTRAN + one BTRAN
+      // through the fresh factor, PRICE over the nonbasic columns) and the
+      // full verification pass it forces at the next Optimal claim.
+      const double nnzA = double(lp_->colStart()[n]);
+      const double ftran = double(e.minor.fill()) + double(e.a21Nnz) + double(m);
+      const double recompute = 2 * ftran + (nnzA - double(e.structuralNnz)) + (nnzA + double(n) + double(m));
+      rprof_.parts[6] += recompute;
+      rprof_.parts[7] += e.buildWork;  // weighted build part
+      e.buildWork += tol_.refactorWeightRecompute * recompute + tol_.refactorWeightRecomputeRow * double(m);
+    }
     current_ = std::move(ep);
     if (e.compact) rebuildCompactState();
     ++builds_;
@@ -351,7 +377,12 @@ void BasisFactor::finishColumn(IndexedVector& out, SolveClass cls) {
     }
   }
   work_.clear();
-  e.etas.applyForward(out);
+  {
+    const uint64_t c0 = tsc();
+    const int64_t w = e.etas.applyForward(out);
+    eprof_.cycles += tsc() - c0;
+    noteEtaWork(w, cls);
+  }
   out.pack(tol_.drop);
 }
 
@@ -425,7 +456,10 @@ void BasisFactor::solveRow(IndexedVector& c, IndexedVector& y, SolveClass cls) {
         (double(etas.liveEntries()) > tol_.rowIndexEtaFactor * m ||
          etas.count() > tol_.rowIndexMinUpdates) &&
         double(c.count()) < tol_.rowIndexRhsDensity * m;
-    etas.applyBackward(c, rowPath);
+    const uint64_t c0 = tsc();
+    const int64_t w = etas.applyBackward(c, rowPath);
+    eprof_.cycles += tsc() - c0;
+    noteEtaWork(w, cls);
   }
   work_.setDim(e.k);
   const int32_t* const pivotOfPos = e.pivotOfPos.data();
@@ -480,6 +514,7 @@ bool BasisFactor::update(int position, const IndexedVector& alphaCol) {
     updateRejected_ = true;
     return false;
   }
+  sampleKappa();
   if (!current_->etas.append(position, alphaCol, tol_)) {
     updateRejected_ = true;
     return false;
@@ -624,8 +659,51 @@ bool BasisFactor::restore(const FactorMark& mk) {
     me.etas.truncate(mk.t);
     clearCompactState();
   }
-  updateRejected_ = false;
+  updateRejected_ = pivotRetry_ = false;
   return true;
+}
+
+void BasisFactor::sampleKappa() {
+  if (workPaused_) return;
+  const int64_t S = storedS();
+  if (S > 0) {
+    const double k = double(etaWork_) / double(S);
+    kappa_ = kappaInit_ ? (1 - tol_.kappaAlpha) * kappa_ + tol_.kappaAlpha * k : k;
+    kappaInit_ = true;
+  }
+  etaWork_ = 0;
+}
+
+// Each slot also counts one unit (the per-slot test every pass pays), so
+// S_t = entries + t and P_t = entry prefixes + t (t + 1) / 2: still exact
+// integer functions of the slot state.
+int64_t BasisFactor::storedS() const {
+  if (!current_) return 0;
+  const int64_t t = etaCount(*current_);
+  return (current_->compact ? current_->cetas.storedS() : current_->etas.storedS()) + t;
+}
+
+int64_t BasisFactor::prefixP() const {
+  if (!current_) return 0;
+  const int64_t t = etaCount(*current_);
+  return (current_->compact ? current_->cetas.prefixP() : current_->etas.prefixP()) + t * (t + 1) / 2;
+}
+
+double BasisFactor::growthMax() const {
+  if (!current_) return 0;
+  return current_->compact ? current_->cetas.growthMax() : current_->etas.growthMax();
+}
+
+double BasisFactor::costLhs() const {
+  if (!current_) return 0;
+  const int64_t t = etaCount(*current_);
+  // t S_t - P_t exactly in integers (S_t, P_t are per-slot values).
+  return kappa() * double(t * storedS() - prefixP());
+}
+
+bool BasisFactor::costDue(double fraction) const {
+  if (!current_ || etaCount(*current_) < tol_.refactorMinUpdates) return false;
+  return costLhs() >= fraction * costR();
 }
 
 RefactorReason BasisFactor::refactorReason() const {
@@ -633,7 +711,23 @@ RefactorReason BasisFactor::refactorReason() const {
   if (accuracyFailure_) return RefactorReason::kAccuracy;
   if (updateRejected_) return RefactorReason::kUpdateRejected;
   if (deferredActivation_) return RefactorReason::kDeferredActivation;
+  if (pivotRetry_) return RefactorReason::kPivotRetry;
   const FactorEpoch& e = *current_;
+  if (tol_.refactorPolicy == 1) {
+    const int t = etaCount(e);
+    if (t >= tol_.refactorMaxUpdates) return RefactorReason::kUpdateCount;
+    const double base = double(e.minor.fill() + e.structuralNnz);
+    if (double(etaLive(e)) > std::max(tol_.refactorMemoryFloor, tol_.refactorMemoryFactor * base))
+      return RefactorReason::kMemory;
+    if (!e.compact && e.etas.hasRowIndex() &&
+        double(e.etas.rowIndexEntries()) >
+            std::max(tol_.refactorMemoryFloor,
+                     tol_.rowIndexPoolTrigger * (double(e.minor.fill()) + e.numRow)))
+      return RefactorReason::kMemory;
+    if (growthMax() > tol_.growthLimit) return RefactorReason::kGrowth;
+    if (costDue(1.0)) return RefactorReason::kCost;
+    return RefactorReason::kNone;
+  }
   if (etaCount(e) >= tol_.maxUpdates) return RefactorReason::kUpdateCount;
   const double base = double(e.minor.fill() + e.structuralNnz);
   if (double(etaLive(e)) > tol_.workTrigger * base)
@@ -716,6 +810,7 @@ void BasisFactor::ensureDirty() {
 bool BasisFactor::update(int position, int q, const IndexedVector& alphaCol) {
   FactorEpoch& e = *current_;
   if (!e.compact) return update(position, alphaCol);
+  sampleKappa();
   const uint64_t a0 = tsc();
   const double* const av = alphaCol.values();
   const double pv = av[position];
@@ -833,7 +928,7 @@ void BasisFactor::solveColumnCompact(const IndexedVector& rhs, IndexedVector& ou
   }
   uint64_t c1 = tsc();
   cstats_.cycles[0] += c1 - c0;
-  e.cetas.applyForward(v, b);
+  noteEtaWork(e.cetas.applyForward(v, b), cls);
   ensureDirty();
   c0 = tsc();
   cstats_.cycles[1] += c0 - c1;
@@ -1029,7 +1124,7 @@ void BasisFactor::solveRowCompact(IndexedVector& c, IndexedVector& y, SolveClass
   }
   uint64_t c1 = tsc();
   cstats_.cycles[3] += c1 - c0;
-  e.cetas.applyBackward(tv, y);
+  noteEtaWork(e.cetas.applyBackward(tv, y), cls);
   c0 = tsc();
   cstats_.cycles[4] += c0 - c1;
   work_.setDim(e.k);

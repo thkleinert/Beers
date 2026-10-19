@@ -52,6 +52,44 @@ struct Tolerances {
   double rowIndexEtaFactor = 4.0;    // sparse eta BTRAN when E > this * m ...
   int rowIndexMinUpdates = 16;       // ... or t > this
   double rowIndexRhsDensity = 0.05;  // ... and the rhs density is below
+
+  // Refactor policy (spec Addendum E).  0 legacy (sections 5.4/6.5: update
+  // cap, work factor, drift halving), 1 cost rule: refactor before the
+  // next iteration iff kappa (t S_t - P_t) >= R, t >= refactorMinUpdates;
+  // forced at refactorMaxUpdates and by the memory guard (S_t >
+  // refactorMemoryFactor (F + nnz(A[:,S])), row-index pool trigger above)
+  // and by eta growth > growthLimit.  Env HBS_PIN_REFACTOR=cost|legacy.
+  int refactorPolicy = 0;
+  int refactorMinUpdates = 4;
+  int refactorMaxUpdates = 256;
+  double refactorMemoryFactor = 8.0;
+  // ... but never below this many stored entries (8 MB): on small dense
+  // LPs etas outgrow the factor long before memory matters (enigma: 3.6k
+  // guard refactors at S_t ~ 3.5k), and the cost rule decides there.
+  double refactorMemoryFloor = double(1 << 20);
+  double refactorEndFraction = 0.7;  // solve-end refactor threshold (E3)
+  double growthLimit = 1e7;          // max ||eta||_inf / |eta_p| (E2)
+  double kappaAlpha = 0.1;           // EWMA weight of the newest sample
+  // Unit weights of the build cost R in eta-work units (one unit = one eta
+  // entry or slot visited in an eta pass, ~2.5 cycles: median over the 21
+  // replay traces).  Calibrated once (M4g, reports/M4g-kernel-log.md
+  // section 1) from the refactor/minor-build/recompute/verify cycle
+  // counters of a cost-mode run of the 21 traces, then fixed:
+  // cycles per counted item / 2.51 cycles per unit, medians over traces;
+  // the Markowitz phase as pivots + Schur entries by least squares.
+  double refactorWeightEntry = 2.8;      // per Schur entry updated
+  double refactorWeightPivot = 270.0;    // per Markowitz pivot
+  double refactorWeightSingleton = 40.0; // per singleton pivot
+  double refactorWeightDensePivot = 410.0; // per dense-tail pivot
+  double refactorWeightInput = 10.5;     // per minor input entry (input, compaction, views)
+  double refactorWeightRow = 20.0;       // per row (classification, epoch maps)
+  double refactorWeightRecompute = 1.0;  // per recompute / verify entry ...
+  double refactorWeightRecomputeRow = 52.0;  // ... plus per row (LS fit)
+  // Test knobs (stress extremes): R is scaled by refactorCostScale (0: the
+  // rule fires at every t >= refactorMinUpdates); kappa >= 0 overrides the
+  // measured hit factor (0: never by the rule, epochs run to the cap).
+  double refactorCostScale = 1.0;
+  double refactorKappaOverride = -1.0;
 };
 
 }  // namespace pinlp

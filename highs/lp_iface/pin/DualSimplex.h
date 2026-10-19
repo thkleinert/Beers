@@ -126,7 +126,15 @@ struct Counters {
   int64_t iterations = 0;
   int64_t boundFlips = 0;       // BFRT flips
   int64_t refactors = 0;
-  int64_t refactorReasons[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+  int64_t refactorReasons[12] = {};  // by RefactorReason
+  // Refactor policy (Addendum E, cost mode): fresh-from-current-factor
+  // recomputes (before Optimal, after an alpha mismatch in the 1e-9..1e-7
+  // band), their max relative drift and how many exceeded 1 (claims) /
+  // 1e3 (refactor), refactor-before-reject retries, solve-end refactors.
+  int64_t ffcRuns = 0, ffcAlpha = 0, ffcOver1 = 0, ffcRefactors = 0;
+  double ffcMaxDrift = 0;
+  int64_t pivotRetries = 0;
+  int64_t solveEndRefactors = 0, solveEndRepairs = 0;
   int64_t accuracyFailures = 0;
   int64_t rejectedRows = 0;
   int64_t costShifts = 0;
@@ -841,6 +849,23 @@ class DualSimplex {
   // Per solve.
   int itersSinceRefactor_ = 0;
   int maxUpdates_ = 64;          // own refactor trigger (halved on drift)
+  // Cost policy (Addendum E2): iterations since x/d were last recomputed
+  // from a factor, last measured relative drift (max of primal and dual),
+  // a pending fresh recompute, the per-epoch pivot-rejection retry.
+  int itersSinceFresh_ = 0;
+  double lastPrimalDrift_ = 0, lastDualDrift_ = 0;
+  bool ffcPending_ = false;
+  bool pivotRetryUsed_ = false;
+  bool legacyCapDue() const {
+    return tol_.refactorPolicy == 0 && itersSinceRefactor_ >= maxUpdates_;
+  }
+  // x_B, d and the objective from the current factor (no refactor);
+  // returns the measured relative drift (cost mode).
+  double freshFromCurrentFactor();
+  // Solve end (E3): factor-only refactor when the cost rule is due at
+  // refactorEndFraction.
+  void refactorAtSolveEnd();
+  std::vector<int32_t> endHead_;
   int driftCleanRun_ = 0;        // consecutive refactors below the threshold
   int epochUpdates_ = 0;         // updates of the epoch the last refactor ended
   int cleanupRounds_ = 0;

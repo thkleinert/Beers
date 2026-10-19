@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <dirent.h>
 #include <iostream>
 #include <random>
@@ -740,6 +741,216 @@ void testTriggers() {
   bad[1] = bad[0];
   check(!f.refactor(bad.data(), nullptr, nullptr), "duplicate header refused");
   std::printf("triggers: ok\n");
+}
+
+// ---- refactor cost rule (Addendum E) ----------------------------------------
+
+// Eta with pivot value pv at position p and the given off-pivot entries
+// (position, value); not a true B^{-1} a_q, which the rule never needs.
+void makeEta(IndexedVector& v, int p, double pv, const std::vector<std::pair<int, double>>& off) {
+  v.clear();
+  v.set(p, pv);
+  for (const auto& e : off) v.set(e.first, e.second);
+}
+
+uint64_t bitsOf(double x) {
+  uint64_t b;
+  std::memcpy(&b, &x, sizeof b);
+  return b;
+}
+
+void testRefactorRule() {
+  std::mt19937 rng(23);
+  RandomBasis rb = makeRandom(200, 100, 0.05, Plant::kNone, rng);
+  LpData lp;
+  lp.load(rb.model);
+  const int m = lp.numRow();
+  Tolerances tol;
+  tol.refactorPolicy = 1;
+  tol.refactorMaxUpdates = 100000;
+  tol.refactorMemoryFactor = 1e30;
+  tol.rowIndexPoolTrigger = 1e30;
+  tol.growthLimit = 1e30;
+  const double kappa = 0.75;
+  tol.refactorKappaOverride = kappa;
+  IndexedVector eta;
+  eta.setup(m);
+  // 1. Constant eta size s (+1 unit per slot): S_t = (s+1) t, P_t =
+  //    (s+1) t (t + 1) / 2, so the rule fires at the first t >= 4 with
+  //    kappa (s+1) t (t - 1) / 2 >= R; that t is
+  //    within one of the brute-force minimiser of the epoch average
+  //    (R + kappa sum_{i<T} S_i) / T.
+  for (int s : {3, 40}) {
+    BasisFactor f;
+    f.setup(lp, tol);
+    std::vector<int32_t> head = rb.head;
+    check(f.refactor(head.data(), nullptr, nullptr), "rule test refactor");
+    const double R = f.costR();
+    check(R > 0, "build cost R is positive");
+    int closed = 4;
+    const int s1 = s + 1;  // every slot also counts one unit
+    while (kappa * s1 * double(closed) * double(closed - 1) / 2 < R) ++closed;
+    int bestT = 1;
+    double bestAvg = 1e300;
+    for (int T = 1; T < 100000; ++T) {
+      const double avg = (R + kappa * s1 * double(T) * double(T - 1) / 2) / T;
+      if (avg < bestAvg) {
+        bestAvg = avg;
+        bestT = T;
+      }
+    }
+    int fired = -1;
+    for (int t = 1; t <= closed + 2 && fired < 0; ++t) {
+      std::vector<std::pair<int, double>> off;
+      for (int a = 0; a < s; ++a) off.push_back({(t + 1 + a) % m, 0.5});
+      makeEta(eta, t % m, 1.0, off);
+      check(f.update(t % m, eta), "rule test update");
+      check(f.storedS() == int64_t(s1) * t, "S_t = (s + 1) t");
+      check(f.prefixP() == int64_t(s1) * t * (t + 1) / 2, "P_t = (s + 1) t (t + 1) / 2");
+      if (f.refactorReason() == RefactorReason::kCost) fired = t;
+    }
+    check(fired == closed, "rule fires at the closed-form t* (s=" + std::to_string(s) + ")");
+    check(std::abs(fired - std::max(4, bestT)) <= 1,
+          "rule t* within one of the brute-force optimum (" + std::to_string(fired) + " vs " +
+              std::to_string(bestT) + ")");
+    std::printf("refactor rule s=%d: R=%.0f fires at t=%d (closed form %d, brute force %d)\n", s, R, fired,
+                closed, bestT);
+  }
+  // 2. Growing sizes against the brute-force optimum.
+  {
+    BasisFactor f;
+    f.setup(lp, tol);
+    std::vector<int32_t> head = rb.head;
+    f.refactor(head.data(), nullptr, nullptr);
+    const double R = f.costR();
+    std::vector<double> S(1, 0.0);
+    int fired = -1;
+    for (int t = 1; t < 150 && fired < 0; ++t) {
+      const int s = std::min(m - 1, 2 + t);
+      std::vector<std::pair<int, double>> off;
+      for (int a = 0; a < s; ++a) off.push_back({(t + 1 + a) % m, 0.25});
+      makeEta(eta, t % m, 1.0, off);
+      f.update(t % m, eta);
+      S.push_back(double(f.storedS()));
+      if (f.refactorReason() == RefactorReason::kCost) fired = t;
+    }
+    int bestT = 1;
+    double bestAvg = 1e300, cum = 0;
+    for (int T = 1; T < int(S.size()); ++T) {
+      cum += kappa * S[size_t(T - 1)];  // iteration T runs on S_{T-1}
+      const double avg = (R + cum) / T;
+      if (avg < bestAvg) {
+        bestAvg = avg;
+        bestT = T;
+      }
+    }
+    check(fired > 0 && std::abs(fired - std::max(4, bestT)) <= 1,
+          "growing etas: rule within one of the brute-force optimum (" + std::to_string(fired) + " vs " +
+              std::to_string(bestT) + ")");
+  }
+  // 3. Truncate + re-append: S, P, growth and the rule's left side are
+  //    bitwise the original evaluation; an old epoch restores its own R.
+  {
+    BasisFactor f;
+    f.setup(lp, tol);
+    std::vector<int32_t> head = rb.head;
+    f.refactor(head.data(), nullptr, nullptr);
+    const double R0 = f.costR();
+    std::uniform_real_distribution<double> uni(-2, 2);
+    std::vector<std::vector<std::pair<int, double>>> offs;
+    std::vector<double> pivs;
+    std::vector<int> pos;
+    for (int t = 1; t <= 24; ++t) {
+      std::vector<std::pair<int, double>> off;
+      const int s = 1 + int(rng() % 30u);
+      for (int a = 0; a < s; ++a) off.push_back({int(rng() % unsigned(m)), uni(rng)});
+      const int p = int(rng() % unsigned(m));
+      off.erase(std::remove_if(off.begin(), off.end(), [&](const std::pair<int, double>& e) { return e.first == p; }),
+                off.end());
+      std::sort(off.begin(), off.end());
+      off.erase(std::unique(off.begin(), off.end(),
+                            [](const std::pair<int, double>& a, const std::pair<int, double>& b) { return a.first == b.first; }),
+                off.end());
+      offs.push_back(off);
+      pivs.push_back(0.1 + std::fabs(uni(rng)));
+      pos.push_back(p);
+    }
+    struct Rec { int64_t S, P; uint64_t g, lhs; };
+    auto rec = [&]() { return Rec{f.storedS(), f.prefixP(), bitsOf(f.growthMax()), bitsOf(f.costLhs())}; };
+    auto same = [](const Rec& a, const Rec& b) { return a.S == b.S && a.P == b.P && a.g == b.g && a.lhs == b.lhs; };
+    std::vector<Rec> recs{rec()};
+    std::vector<FactorMark> marks{f.mark()};
+    for (size_t a = 0; a < offs.size(); ++a) {
+      makeEta(eta, pos[a], pivs[a], offs[a]);
+      check(f.update(pos[a], eta), "re-append test update");
+      recs.push_back(rec());
+      marks.push_back(f.mark());
+    }
+    check(f.restore(marks[10]), "restore to slot 10");
+    check(same(rec(), recs[10]), "truncation restores S, P, growth and the rule bitwise");
+    bool all = true;
+    for (size_t a = 10; a < offs.size(); ++a) {
+      makeEta(eta, pos[a], pivs[a], offs[a]);
+      f.update(pos[a], eta);
+      all = all && same(rec(), recs[a + 1]);
+    }
+    check(all, "re-appended slots evaluate the rule bitwise as before");
+    // Growth: a slot with ||eta|| / |eta_p| > limit raises kGrowth; the
+    // restore below it clears it.
+    Tolerances gtol = tol;
+    gtol.growthLimit = 1e7;
+    gtol.refactorKappaOverride = 0;  // the rule itself never fires
+    BasisFactor g;
+    g.setup(lp, gtol);
+    std::vector<int32_t> h2 = rb.head;
+    g.refactor(h2.data(), nullptr, nullptr);
+    makeEta(eta, 0, 1.0, {{1, 3.0}});
+    g.update(0, eta);
+    const FactorMark before = g.mark();
+    check(g.refactorReason() == RefactorReason::kNone, "moderate growth: no refactor");
+    makeEta(eta, 2, 1e-4, {{3, 2e4}});
+    g.update(2, eta);
+    check(g.growthMax() > 1e7 && g.refactorReason() == RefactorReason::kGrowth, "growth trigger fires");
+    check(g.restore(before) && g.growthMax() == 3.0 && g.refactorReason() == RefactorReason::kNone,
+          "growth max restores with the slot");
+    // Old epoch kept alive by a mark: its own R and slot values.
+    // (marks above slot 10 died with the truncation; slot 10 still lives.)
+    check(f.restore(marks[10]), "restore slot 10 before refactor");
+    const FactorMark mk = f.mark();
+    const Rec r15 = rec();
+    std::vector<int32_t> h3 = rb.head;
+    h3[0] = rb.head[0];
+    f.refactor(h3.data(), nullptr, nullptr);
+    check(f.numUpdates() == 0, "fresh epoch");
+    check(f.restore(mk) && same(rec(), r15) && bitsOf(f.costR()) == bitsOf(R0),
+          "old-epoch restore brings back its R, S, P and growth");
+    // Extremes: kappa 0 never fires by the rule; R scale 0 fires at the
+    // minimum update count.
+    Tolerances z = tol;
+    z.refactorKappaOverride = 0;
+    z.refactorMaxUpdates = 30;
+    BasisFactor k0;
+    k0.setup(lp, z);
+    std::vector<int32_t> h4 = rb.head;
+    k0.refactor(h4.data(), nullptr, nullptr);
+    int t0 = 0;
+    for (; t0 < 40 && k0.refactorReason() == RefactorReason::kNone; ++t0) {
+      makeEta(eta, pos[size_t(t0) % pos.size()], 1.0, offs[size_t(t0) % offs.size()]);
+      k0.update(pos[size_t(t0) % pos.size()], eta);
+    }
+    check(t0 == 30 && k0.refactorReason() == RefactorReason::kUpdateCount, "kappa 0: epochs run to the cap");
+    Tolerances r0 = tol;
+    r0.refactorCostScale = 0;
+    r0.refactorMinUpdates = 1;
+    BasisFactor q0;
+    q0.setup(lp, r0);
+    std::vector<int32_t> h5 = rb.head;
+    q0.refactor(h5.data(), nullptr, nullptr);
+    makeEta(eta, pos[0], 1.0, offs[0]);
+    q0.update(pos[0], eta);
+    check(q0.refactorReason() == RefactorReason::kCost, "R 0, min 1: refactor after every update");
+  }
+  std::printf("refactor rule: ok\n");
 }
 
 // ---- deferred rows ----------------------------------------------------------
@@ -1544,6 +1755,7 @@ int main(int argc, char** argv) {
   if (only.empty() || only == "random") testRandom();
   if (only.empty() || only == "update") testUpdates();
   if (only.empty() || only == "triggers") testTriggers();
+  if (only.empty() || only == "rule") testRefactorRule();
   if (only.empty() || only == "deferred") testDeferred();
   if (only.empty() || only == "eligible") testEligibleRows();
   if (only.empty() || only == "scaling") testScaling();

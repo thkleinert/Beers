@@ -97,7 +97,12 @@ enum class RefactorReason {
   kAccuracy,
   kUpdateRejected,
   kDeferredActivation,
+  kCost,         // cost rule (Addendum E1)
+  kMemory,       // memory guard (E1)
+  kGrowth,       // eta growth (E2)
+  kPivotRetry,   // refactor before rejecting a row (E2)
 };
+constexpr int kRefactorReasonCount = 11;
 
 struct FactorEpoch {
   int numCol = 0;
@@ -130,6 +135,10 @@ struct FactorEpoch {
   int64_t structuralNnz = 0;  // nnz(A[:, S])
   int64_t a21Nnz = 0;         // entries of A[:, S] on R2 rows
   int numDeferred = 0;
+  // Build cost R of this epoch in eta-entry units (Addendum E1): the minor
+  // build, epoch maps, and the recompute + full verification that follow a
+  // rule refactor (closed-form entry counts); addEpochWork adds more.
+  double buildWork = 0;
 };
 
 // Checkpoint handle (Addendum C1): {eta count t, serial of slot t, epoch
@@ -202,8 +211,22 @@ class BasisFactor {
   struct RefactorProfile {
     uint64_t cycles[4] = {};
     int64_t calls = 0;
+    // Cost-rule calibration (M4g): summed raw counts of R's components:
+    // 0 Schur entries, 1 Markowitz pivots, 2 singletons, 3 dense pivots,
+    // 4 input entries, 5 rows, 6 recompute + verify entries, 7 weighted
+    // build part (without the recompute).
+    double parts[8] = {};
   };
   const RefactorProfile& refactorProfile() const { return rprof_; }
+  // Eta-pass profile (M4g calibration of the cost rule's unit): rdtsc
+  // cycles of the full-mode eta passes and the eta entries they touched
+  // (all solve classes, also paused ones).
+  struct EtaProfile {
+    uint64_t cycles = 0;
+    int64_t work = 0;
+    int64_t calls = 0;
+  };
+  const EtaProfile& etaProfile() const { return eprof_; }
   // Deterministic work of the solves (M4f), per solve class: calls, result
   // entries (indexed count, else the dimension), minor pivots reached
   // (indexed count of the pivot-space vector, else k), the same weighted by
@@ -265,6 +288,24 @@ class BasisFactor {
   bool restore(const FactorMark& mark);
 
   RefactorReason refactorReason() const;
+  // Cost rule (Addendum E1): kappa (t S_t - P_t) >= fraction R with
+  // t >= refactorMinUpdates.  Deterministic, a function of the eta file
+  // state (restored exactly by truncation), the epoch's R and kappa.
+  bool costDue(double fraction) const;
+  double costLhs() const;  // kappa (t S_t - P_t)
+  double costR() const {
+    return current_ ? current_->buildWork * tol_.refactorCostScale : 0.0;
+  }
+  double kappa() const { return tol_.refactorKappaOverride >= 0 ? tol_.refactorKappaOverride : kappa_; }
+  int64_t storedS() const;
+  int64_t prefixP() const;
+  double growthMax() const;
+  void addEpochWork(double w) {
+    if (current_) current_->buildWork += w;
+  }
+  int refactorPolicy() const { return tol_.refactorPolicy; }
+  // Pivot rejection (E2): one refactor before a row is rejected.
+  void flagPivotRetry() { pivotRetry_ = true; }
   void flagAccuracyFailure() { accuracyFailure_ = true; }
   void flagDeferredActivation() { deferredActivation_ = true; }
   // Compact epochs (D3): row i, deferred at the refactor, becomes an
@@ -311,6 +352,19 @@ class BasisFactor {
   bool rowIndex_ = true;
   bool raised_ = false;
   bool accuracyFailure_ = false;
+  bool pivotRetry_ = false;
+  // Hit factor kappa (E1): eta entries touched by the iteration solves
+  // (column, tau, flip, row classes; not paused) since the last update,
+  // per S_t, as an EWMA sampled at each update.  Workspace state (C8).
+  int64_t etaWork_ = 0;
+  double kappa_ = 0;
+  bool kappaInit_ = false;
+  void noteEtaWork(int64_t w, SolveClass cls) {
+    eprof_.work += w;
+    ++eprof_.calls;
+    if (!workPaused_ && cls != SolveClass::kOther) etaWork_ += w;
+  }
+  void sampleKappa();
   bool deferredActivation_ = false;
   bool updateRejected_ = false;
   SolvePath pathMode_ = SolvePath::kAuto;
@@ -337,6 +391,7 @@ class BasisFactor {
   StampSet posStamp_;
   CompactStats cstats_;
   RefactorProfile rprof_;
+  EtaProfile eprof_;
   SolveWork work_stats_[kSolveClassCount];
   int64_t builds_ = 0, buildFill_ = 0;
   int64_t lastPivots_ = 0;  // minor pivots reached by the current solve
