@@ -342,6 +342,56 @@ void testHand() {
   }
 }
 
+// ---- soundness regressions (M2 review) ----------------------------------------
+
+// M2-review HIGH 1: a genuine small entry on an unbounded column must not be
+// dropped from the Farkas check as noise.  Columns x0 in [0,1], x1 in
+// [0,inf) (coefficients times colScale), x2 free; rows
+//   x0 + x1 - x2 = b,   -(1-eps) x1 + x2 = 0.
+// Their sum gives x0 + eps x1 = b: feasible (x1 = (b-1)/eps), so the LP
+// must never be claimed Infeasible.
+void testNoiseColumn() {
+  int runs = 0, infeasibleClaims = 0;
+  for (double eps : {5e-10, 1e-12}) {
+    for (double colScale : {1.0, 1048576.0}) {
+      for (int costCase = 0; costCase < 2; ++costCase) {
+        for (int seed = 0; seed < 4; ++seed) {
+          LpModel md;
+          md.num_col = 3;
+          md.num_row = 2;
+          md.col_cost = {0, costCase ? 1.0 : 0.0, 0};
+          md.col_lower = {0, 0, -inf};
+          md.col_upper = {1, inf, inf};
+          md.row_lower = {1.0001, 0};
+          md.row_upper = {1.0001, 0};
+          md.a_start = {0, 1, 3, 5};
+          md.a_index = {0, 0, 1, 0, 1};
+          md.a_value = {1, colScale, -(1 - eps) * colScale, -1, 1};
+          DualSimplex ds;
+          std::string why;
+          check(ds.load(md, &why), "noise-column load " + why);
+          ds.tieBreak = seed & 1;
+          LpBasis bs;
+          if (seed >= 2) {
+            bs.valid = true;
+            bs.col_status = {LpBasisStatus::kBasic, LpBasisStatus::kLower, LpBasisStatus::kBasic};
+            bs.row_status = {LpBasisStatus::kLower, LpBasisStatus::kLower};
+          }
+          PinRequest req;
+          const PinResult r = ds.solveFromBasis(bs, req);
+          ++runs;
+          if (r.status == PinStatus::kInfeasible) ++infeasibleClaims;
+          check(r.status != PinStatus::kInfeasible,
+                "noise-column eps=" + fmt(eps) + " scale=" + fmt(colScale) + " cost=" +
+                    std::to_string(costCase) + " seed=" + std::to_string(seed) +
+                    ": feasible LP claimed Infeasible");
+        }
+      }
+    }
+  }
+  std::cout << "noise-column: runs=" << runs << " infeasible_claims=" << infeasibleClaims << '\n';
+}
+
 // ---- random LPs ----------------------------------------------------------------
 
 struct RandomLp {
@@ -857,7 +907,10 @@ int main(int argc, char** argv) {
   (void)argv;
   const char* parts = std::getenv("HBS_PIN_PARTS");
   const std::string sel = parts ? parts : "hand,random,workload";
-  if (sel.find("hand") != std::string::npos) testHand();
+  if (sel.find("hand") != std::string::npos) {
+    testHand();
+    testNoiseColumn();
+  }
   if (sel.find("random") != std::string::npos) testRandom();
   if (sel.find("workload") != std::string::npos) testWorkloads();
   std::cout << "checks=" << g_checks << " failures=" << g_failures << '\n';

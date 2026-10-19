@@ -198,6 +198,12 @@ class DualSimplex {
   // Objective impact |d_j| * range_j above which a boxed wrong-sign dual is
   // flipped at optimality (relative to max(1, |objective|)).
   double cleanupImpact = 1e-9;
+  // Farkas ray conditioning (the check itself is exact for the chosen
+  // vector, so these only affect how often a claim can be certified):
+  // one refinement step of ybar on the basic columns, and ray entries
+  // below farkasDropRel * max|ybar| (scaled) set to zero.
+  int farkasRefineSteps = 1;
+  double farkasDropRel = 1e-12;
 
  private:
   // Setup / recompute.
@@ -255,6 +261,8 @@ class DualSimplex {
   IndexedVector colRhs_;   // dim m by row (flip / edit columns)
   IndexedVector flipCol_;  // dim m by position
   std::vector<double> denseRow_;  // m scratch
+  std::vector<double> rayDense_;  // m scratch (ray under check), zero between uses
+  std::vector<double> refineScratch_;  // m scratch (refinement residual by position)
   std::vector<uint8_t> rejected_; // m: rows rejected in this solve
   std::vector<int32_t> rejectedList_;
   std::vector<int32_t> refactorScratch_;

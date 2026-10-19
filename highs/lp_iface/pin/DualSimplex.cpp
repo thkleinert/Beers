@@ -95,6 +95,8 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   colRhs_.setup(m_, fill);
   flipCol_.setup(m_, fill);
   denseRow_.assign(size_t(m_), 0.0);
+  rayDense_.assign(size_t(m_), 0.0);
+  refineScratch_.assign(size_t(m_), 0.0);
   rejected_.assign(size_t(m_), 0);
   rejectedList_.clear();
   elig_.build(lp_, nullptr);
@@ -813,80 +815,162 @@ bool DualSimplex::cutoffProven(double cutoff) {
 
 bool DualSimplex::farkasProven(int r, double sign) {
   ++counters_.infeasibleChecks;
+  hasRay_ = false;
   const DualState& s = state_;
   const double* const y = rho_.values();
-  const int32_t* const yi = rho_.index();
-  const int yc = rho_.count();
   const int32_t* const cs = lp_.colStart();
   const int32_t* const ri = lp_.rowIndex();
   const double* const cv = lp_.colValue();
-  CompSum M, absSum;
   const int p = s.head[size_t(r)];
-  // Entries the ratio test treated as zero (|ahat| <= candidate tolerance,
-  // scaled) cannot move the leaving row; on an infinite side they are
-  // rounding noise of a structurally zero tableau entry and are skipped.
-  const double noise = tol_.candidate;
-  // Basic variables: z_B = sign * e_r exactly (rho^T B = e_r^T); the
-  // computed products are rounding noise and are not used.
-  for (int j = 0; j < n_; ++j) {
-    double z = 0;
-    if (s.status[size_t(j)] == kVarBasic) {
-      if (j != p) continue;
-      z = sign;
-    } else {
-      for (int32_t e = cs[j]; e < cs[j + 1]; ++e) z += y[ri[e]] * cv[e];
-      z *= sign;
-    }
-    if (z == 0) continue;
-    const double b = z > 0 ? s.upper[size_t(j)] : s.lower[size_t(j)];
-    if (std::isinf(b)) {
-      if (std::fabs(z) <= noise) continue;
-      return false;
-    }
-    M.add(z * b);
-    absSum.add(std::fabs(z) / scale_[size_t(j)]);
-  }
-  for (int a = 0; a < yc; ++a) {
-    const int i = yi[a];
-    const int v = n_ + i;
-    double z = -sign * y[i];
-    if (s.status[size_t(v)] == kVarBasic) {
-      if (v != p) continue;
-      z = sign;
-    }
-    if (z == 0) continue;
-    const double b = z > 0 ? s.upper[size_t(v)] : s.lower[size_t(v)];
-    if (std::isinf(b)) {
-      if (std::fabs(z) <= noise) continue;
-      return false;
-    }
-    M.add(z * b);
-    absSum.add(std::fabs(z) / scale_[size_t(v)]);
-  }
-  if (debugObjective && !(M.value() + tol_.primal * absSum.value() < 0))
-    std::fprintf(stderr, "unproven: M=%.6g abs=%.6g delta=%.6g tolP_p=%.3g cands=%d flips=%zu\n",
-                 M.value(), absSum.value(), s.x[size_t(p)] - (sign < 0 ? s.lower[size_t(p)] : s.upper[size_t(p)]),
-                 tolP_[size_t(p)], ratio_.candidates(), ratio_.flips().size());
-  if (!(M.value() + tol_.primal * absSum.value() < 0)) return false;
+  // The multiplier vector ybar (scaled rows) is fixed FIRST; every quantity
+  // of the check is then computed from it, and exactly this vector is
+  // exported (finding M2-review 3).  Choosing which entries to keep is a
+  // heuristic; soundness only needs the check below to be honest about the
+  // vector it certifies:
+  //  - rows with a basic logical (other than the leaving one) are 0 in
+  //    exact arithmetic (z_{n+i} = -ybar_i must vanish): set to 0;
+  //  - nonbasic logical entries the ratio test rejected as candidates
+  //    (|ahat| <= candidate tolerance) that point at an infinite side are
+  //    set to 0 (they cannot be certified either way).
   rayIndex_.clear();
   rayValue_.clear();
-  for (int a = 0; a < yc; ++a) {
-    const int i = yi[a];
-    if (y[i] == 0) continue;
-    // Rows with a basic logical (other than the leaving one) have ybar_i = 0
-    // in exact arithmetic; the computed value is rounding noise.
-    if (s.status[size_t(n_ + i)] == kVarBasic && n_ + i != p) continue;
-    // Entries skipped as noise above (infinite side) are not exported.
-    if (n_ + i != p && std::fabs(y[i]) <= noise) {
-      const double z = -sign * y[i];
-      const double b = z > 0 ? s.upper[size_t(n_ + i)] : s.lower[size_t(n_ + i)];
-      if (std::isinf(b)) continue;
+  std::vector<double>& yb = rayDense_;
+  for (int i = 0; i < m_; ++i) yb[size_t(i)] = sign * y[i];
+  rho_.clear();
+
+  for (int step = 0; step < farkasRefineSteps; ++step) {
+    // One step of iterative refinement towards ybar^T B = sign e_r^T: the
+    // residual on the basic columns (long double) is solved back through
+    // the same factor.  Reduces BTRAN noise on basic columns with an
+    // infinite side to rounding level.
+    // The residual is tiny; the solve kernels drop entries below an
+    // absolute tolerance, so it is scaled up by a power of two (exact)
+    // and the correction scaled back.
+    std::vector<double>& res = refineScratch_;
+    double resMax = 0;
+    for (int q = 0; q < m_; ++q) {
+      const int v = s.head[size_t(q)];
+      long double z = 0;
+      if (v < n_) {
+        for (int32_t e = cs[v]; e < cs[v + 1]; ++e)
+          z += static_cast<long double>(yb[size_t(ri[e])]) * cv[e];
+      } else {
+        z = -yb[size_t(v - n_)];
+      }
+      if (q == r) z -= sign;
+      res[size_t(q)] = double(z);
+      resMax = std::max(resMax, std::fabs(res[size_t(q)]));
     }
-    rayIndex_.push_back(i);
-    rayValue_.push_back(-sign * y[i] / scale_[size_t(n_ + i)]);
+    if (!(resMax > 0) || !std::isfinite(resMax)) break;
+    int ex = 0;
+    std::frexp(resMax, &ex);
+    rowRhs_.clear();
+    for (int q = 0; q < m_; ++q)
+      if (res[size_t(q)] != 0) rowRhs_.set(q, std::ldexp(res[size_t(q)], -ex));
+    factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
+    rowRhs_.clear();
+    const double* const dv = rho_.values();
+    for (int i = 0; i < m_; ++i)
+      if (dv[i] != 0) yb[size_t(i)] -= std::ldexp(dv[i], ex);
+    rho_.clear();
   }
-  hasRay_ = true;
-  return true;
+  double ymax = 0;
+  for (int i = 0; i < m_; ++i) ymax = std::max(ymax, std::fabs(yb[size_t(i)]));
+  const double yDrop = farkasDropRel * ymax;
+  for (int i = 0; i < m_; ++i) {
+    const int v = n_ + i;
+    const double yv = yb[size_t(i)];
+    if (yv == 0) continue;
+    bool keep = true;
+    if (v != p) {
+      const uint8_t st = s.status[size_t(v)];
+      if (st == kVarBasic) {
+        keep = false;
+      } else if (std::fabs(yv) <= yDrop) {
+        keep = false;
+      } else {
+        const double z = -yv;
+        const double b = z > 0 ? s.upper[size_t(v)] : s.lower[size_t(v)];
+        if (std::isinf(b) && std::fabs(yv) <= tol_.candidate) keep = false;
+      }
+    }
+    if (keep)
+      rayIndex_.push_back(i);
+    else
+      yb[size_t(i)] = 0;
+  }
+  // z_j = ybar^T a_j for EVERY structural (basic ones included), in long
+  // double.  An entry on an infinite side may be ignored only when it is
+  // indistinguishable from zero at working precision: |z_j| <= tau_j =
+  // 2 (nnz_j + 1) 2^-53 sum_i |ybar_i a_ij| (a rigorous bound on the rounding
+  // of a double evaluation of the product, with safety factor 2).  The
+  // ratio |z_j| / sum |ybar_i a_ij| is invariant under the power-of-two
+  // scaling, so the test is the same in original units.  Anything larger
+  // voids the claim (M2-review 1): the ratio test treated such a column as
+  // a non-candidate (|ahat| <= 1e-9), but it would also have failed the
+  // pivot acceptance (|ahat_q| >= 1e-7), so the correct outcome is "not
+  // certified" (refactor and retry, then Unreliable), never Infeasible.
+  constexpr double kU = 1.1102230246251565e-16;  // 2^-53
+  CompSum M, absSum;
+  double errM = 0;
+  bool claim = true;
+  for (int j = 0; j < n_ && claim; ++j) {
+    long double z = 0;
+    double zabs = 0;
+    for (int32_t e = cs[j]; e < cs[j + 1]; ++e) {
+      const double yv = yb[size_t(ri[e])];
+      if (yv == 0) continue;
+      z += static_cast<long double>(yv) * cv[e];
+      zabs += std::fabs(yv * cv[e]);
+    }
+    if (zabs == 0) continue;
+    const double zd = double(z);
+    const double tau = 2.0 * double(cs[j + 1] - cs[j] + 1) * kU * zabs;
+    if (zd == 0) continue;
+    const double b = zd > 0 ? s.upper[size_t(j)] : s.lower[size_t(j)];
+    if (std::isinf(b)) {
+      if (std::fabs(zd) <= tau) continue;
+      claim = false;
+      break;
+    }
+    M.add(zd * b);
+    errM += (tau + 2 * kU * std::fabs(zd)) * std::fabs(b);
+    absSum.add(std::fabs(zd) / scale_[size_t(j)]);
+  }
+  // Logical columns: z_{n+i} = -ybar_i exactly.
+  for (size_t a = 0; a < rayIndex_.size() && claim; ++a) {
+    const int i = rayIndex_[a];
+    const int v = n_ + i;
+    const double z = -yb[size_t(i)];
+    const double b = z > 0 ? s.upper[size_t(v)] : s.lower[size_t(v)];
+    if (std::isinf(b)) {
+      claim = false;
+      break;
+    }
+    M.add(z * b);
+    errM += 2 * kU * std::fabs(z * b);
+    absSum.add(std::fabs(z) / scale_[size_t(v)]);
+  }
+  // Infeasible even with every bound relaxed by tolP (C5), with the
+  // rounding of M accounted for.
+  const double lhs = M.value() + errM + tol_.primal * absSum.value();
+  if (debugObjective && claim && !(lhs < 0))
+    std::fprintf(stderr, "unproven: M=%.6g err=%.3g abs=%.6g delta=%.6g tolP_p=%.3g cands=%d flips=%zu\n",
+                 M.value(), errM, absSum.value(),
+                 s.x[size_t(p)] - (sign < 0 ? s.lower[size_t(p)] : s.upper[size_t(p)]),
+                 tolP_[size_t(p)], ratio_.candidates(), ratio_.flips().size());
+  claim = claim && lhs < 0;
+  if (claim) {
+    rayValue_.reserve(rayIndex_.size());
+    for (int32_t i : rayIndex_) rayValue_.push_back(-yb[size_t(i)] / scale_[size_t(n_ + i)]);
+    hasRay_ = true;
+  }
+  for (int32_t i : rayIndex_) yb[size_t(i)] = 0;
+  if (!claim) {
+    rayIndex_.clear();
+    rayValue_.clear();
+  }
+  return claim;
 }
 
 double DualSimplex::scaledObjectiveToOriginal() const {
