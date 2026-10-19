@@ -177,6 +177,7 @@ struct Counters {
   int64_t shiftsInstall = 0;     // dual infeasible at install / recompute
   int64_t shiftsRatio = 0;       // wrong-sign entering reduced cost
   int64_t cleanupFlips = 0;      // boxed wrong-sign duals flipped at optimality
+  int64_t boxedScanHits = 0;     // Optimal-exit boxed scans that found an impact wrong sign
   int64_t unprovenRows = 0;      // rays failing the relaxed Farkas check
   int64_t primalCleanups = 0;    // primal phase-2 runs after shift removal
   int64_t primalIterations = 0;
@@ -690,6 +691,16 @@ class DualSimplex {
   // Objective impact |d_j| * range_j above which a boxed wrong-sign dual is
   // flipped at optimality (relative to max(1, |objective|)).
   double cleanupImpact = 1e-9;
+  // Optimal exit scan of EVERY boxed nonbasic (structurals and logicals)
+  // for a wrong-signed reduced cost with impact above cleanupImpact (flipped,
+  // the dual loop finishes).  The verification hands only structurals to the
+  // flip cleanup, and primal phase 2 stops at tolD on boxed variables, so a
+  // ranged row at a bound with |y_i| < tolD on the wrong side survived:
+  // costedit fuzz seed 4 trial 1082 (row 7, y = -3.3e-8, range 4.9e4) was
+  // Optimal 2.8e-5 relative ABOVE the optimum.  0: solves with cost edits
+  // or a primal phase 2 run (node-LP paths unchanged); 1: every solve;
+  // -1: off.
+  int boxedWrongSignScan = 0;
   // After shift removal, unboxed nonbasics wrong-signed beyond this
   // fraction of tolD are repaired by the primal cleanup (their error is
   // unbounded in objective terms).
@@ -827,6 +838,12 @@ class DualSimplex {
     return artCount_ != 0 && artSide_[size_t(v)] == 1 ? kLpInf : state_.upper[size_t(v)];
   }
   bool cleanupWrongSign();
+  // Collects every boxed nonbasic whose reduced cost is wrong-signed with
+  // objective impact above cleanupImpact into wrongSign (O(n + m)).
+  bool collectBoxedWrongSign();
+  bool boxedScanActive() const {
+    return boxedWrongSignScan > 0 || (boxedWrongSignScan == 0 && (costEditSolve_ || primalPhase2Ran_));
+  }
   // Cost edits (M6a): applies edits.costs / edits.colCost to the state
   // (base costs, current costs, d, objective, verification base); the
   // reduced costs that moved are collected as phase-2 candidates.  Returns
@@ -963,6 +980,7 @@ class DualSimplex {
   bool pCandComplete_ = false;
   bool dualFeasibleKnown_ = false;
   bool costEditSolve_ = false;
+  bool primalPhase2Ran_ = false;  // in this solve
   // Bound perturbation of the running phase 2: variable, side (1 lower,
   // 2 upper), true bound; flags (n + m).
   std::vector<int32_t> pbVar_;
