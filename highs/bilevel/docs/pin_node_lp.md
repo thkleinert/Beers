@@ -13,13 +13,76 @@ bit explicitly. Defaults are unchanged. Cold bootstrap and unsupported or
 numerically doubtful episodes use native HiGHS. Native node-trace capture also uses the native path so its
 recorded state and solve events remain complete. This is an experiment; no general performance claim is made.
 
-`HBS_PIN_NODE_LP_ENGINE=auto|packed|revised` is sampled when the adapter is
-constructed. The default `auto` chooses packed storage within its work cap
-and the revised engine above that cap. The other values force one engine for
-controlled comparisons, including revised arithmetic on small models. They
-retain that engine's allocation/runtime limits and use native fallback when
+`HBS_PIN_NODE_LP_ENGINE=auto|sparse|packed|revised` is sampled when the
+adapter is constructed. The default `auto` selects `sparse` (below). `packed`
+and `revised` remain selectable for A/B comparisons: forced choices retain
+that engine's allocation/runtime limits and use native fallback when
 unavailable. An unrecognized value refuses independent preparation. The
 selector has no effect unless the prototype is enabled.
+
+## Engine `sparse` (pinlp, default)
+
+`pinlp::DualSimplex` (`highs/lp_iface/pin/`) is our own sparse dual simplex:
+sparse LU of the structural basis minor, product-form eta file with
+truncation, exact dual steepest edge, Harris + bound-flipping ratio test,
+power-of-two scaling, every check and export in original units. Design:
+the campaign's `N-sparse-nla-design.md` (Addenda A, C) and
+`S1-structure-design.md`. `pinlp::PinEngine` puts it behind the seam:
+
+- One resident workspace per adapter (the model loaded once per structural
+  epoch). Engines in the adapter's state slot and checkpoint cache are
+  *pending* (a basis to install by a cold start: refactor, recompute,
+  exact DSE weights when m <= 2000), *live* (their state is the
+  workspace's) or *snapshots* (a private checkpoint copy plus factor mark).
+  A live engine that is still referenced (cache, saved iterate) copies its
+  state only when another engine is about to overwrite the workspace.
+- Seeding: after a native Optimal pair-tree solve the engine cold-starts
+  from the native basis (accepted only if Optimal with the same objective
+  within 1e-6 relative); with no engine, a pair-tree solve cold-starts from
+  the current native basis.
+- Bounds: `changeColBounds`/`changeRowBounds` (and the range forms) fill an
+  edit log, so a warm solve touches only the edited indices. A state
+  reached by a restore, or one older than the log (any other solve, a
+  native solve, a log longer than (n+m)/4), takes a full O(n+m) bound diff.
+- Checkpoints: `getBasis()` tags the basis with `{serial, generation}`
+  (carried in the HiGHS payload slot, so it survives the tree's
+  `HighsBasis` round trip; native ignores it). `setBasis()` resolves the
+  tag to the engine holding that state, then the status hash, else
+  installs the basis for a cold start in the engine (no native work).
+  `saveIterate`/`restoreIterate` keep and reinstate the engine. LRU of 128
+  entries / 64 MiB.
+- Results returned to the tree: Optimal, ObjectiveCutoff (verified
+  Lagrangian bound), Infeasible (Farkas ray verified with every bound
+  relaxed by the primal tolerance; `getFarkasRay` returns w = -ybar, the
+  sign `storeDualInfProof` expects), IterationLimit and TimeLimit, all with
+  `basis_valid`. `Unreliable` (and the interrupt) declines to native with
+  the attempted pivots and elapsed time deducted from the request; a later
+  native Optimal reseeds.
+- Status mapping equals native's (a fixed nonbasic reports kLower/kUpper by
+  its dual sign as HEkk does), so bases from either side hash alike.
+  `basicHeader`, `basisInverseRow`, `tableauRow`, `tableauColumn` use the
+  engine's factor with native's logical sign (+e_i). No edge weights are
+  exported.
+- Mutable `mutableColValues`/`mutableColDuals` hand out an export buffer
+  (overlay until the next solve); the engine's own x and d are untouched.
+- Structural, cost, tolerance and option changes, mutable raw access and
+  `notifyExternalChange` drop the engines and the workspace.
+
+Diagnostic `HBS_PIN_NODE_LP_SPARSE_OPTIMAL_ONLY=1` hands every non-Optimal
+engine outcome to native (as the prototype engines did), to separate the
+effect of returned Cutoff/Infeasible answers from vertex differences.
+
+`HBS_PIN_NODE_LP_REPORT` adds `PIN_NODE_SPARSE` (seeds, native starts,
+cold/warm solves, full diffs, zero-pivot solves, logged edits, solves by
+status, iterations), `PIN_NODE_SPARSE_CACHE` (hits by tag / same basis /
+hash, cold restores, derives, snapshots and their MiB, activations),
+`PIN_NODE_SPARSE_TIME` (warm, cold, declined, native, seed, load, derive,
+snapshot, activation seconds, Unreliable by reason) and
+`PIN_NODE_SPARSE_KERNEL` (refactors, bound flips, cost shifts, primal
+cleanups, stalls, accuracy failures, kernel rdtsc giga-cycles). Lines are
+printed only by adapters that attempted a pair-tree solve.
+
+## Prototype engines `packed` and `revised`
 
 Both engines use `A x + z = 0`, with implicit logical columns `+I` and bounds
 `-row_upper <= z <= -row_lower`. Nonbasic values move to dual-feasible finite

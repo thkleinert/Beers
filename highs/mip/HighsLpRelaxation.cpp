@@ -209,7 +209,114 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
     solveTraced(request, result);
   else
     lpsolver->solve(request, result);
+  if (request.hints & kLpHintBilevelPairTree) logPairTreeSolve();
   return lpsolver->lastResult();
+}
+
+// Diagnostic (HBS_PIN_NODE_LP_DIVLOG=<path>): one line per pair-tree solve
+// so that two runs (e.g. engine on/off) can be diffed for the first solve
+// whose outcome differs.  Per solve: sequence number, status, objective,
+// iterations, the pair census of the LP point (pairs with s > tol, with
+// lambda > tol, both, both zero), the max-product pair (index, s, lambda),
+// a hash of the column values rounded to 1e-7 and of the basis statuses.
+// HBS_PIN_NODE_LP_DIVDUMP=<k> also writes solve k's columns (value, lower,
+// upper, status), rows (value, lower, upper, status, origin, index) and
+// the pair list to <path>.<k>.  Serial trees only (-j 1).
+void HighsLpRelaxation::logPairTreeSolve() {
+  static FILE* log = [] {
+    const char* path = std::getenv("HBS_PIN_NODE_LP_DIVLOG");
+    return path ? std::fopen(path, "w") : nullptr;
+  }();
+  if (!log || side_thread_mode_) return;
+  static const long long dump_at = [] {
+    const char* v = std::getenv("HBS_PIN_NODE_LP_DIVDUMP");
+    return v ? std::atoll(v) : -1LL;
+  }();
+  static long long seq = 0;
+  ++seq;
+  const LpSolveResult& r = lpsolver->lastResult();
+  const HighsInt ncol = lpsolver->numCols(), nrow = lpsolver->numRows();
+  const bool have_x = lpsolver->primalValuesValid() &&
+                      (HighsInt)lpsolver->colValues().size() == ncol;
+  int n_s = 0, n_l = 0, n_both = 0, n_zero = 0, arg = -1;
+  double best = -1, best_s = 0, best_l = 0;
+  uint64_t xhash = 1469598103934665603ULL, bhash = 1469598103934665603ULL;
+  if (have_x) {
+    const std::vector<double>& x = lpsolver->colValues();
+    const std::vector<double>& rv = lpsolver->rowValues();
+    std::vector<double> act(mipsolver.numRow(), 0.0);
+    for (HighsInt i = 0; i < nrow && i < (HighsInt)lprows.size(); ++i)
+      if (lprows[i].origin == LpRow::Origin::kModel &&
+          lprows[i].index < (HighsInt)act.size())
+        act[lprows[i].index] = rv[i];
+    const double tol = 1e-7;
+    auto census = [&](int id, double sv, double lv) {
+      const bool sp = std::fabs(sv) > tol, lp = std::fabs(lv) > tol;
+      n_s += sp; n_l += lp; n_both += sp && lp; n_zero += !sp && !lp;
+      const double prod = std::fabs(sv) * std::fabs(lv);
+      if (prod > best) { best = prod; arg = id; best_s = sv; best_l = lv; }
+    };
+    int id = 0;
+    for (const auto& p : mipsolver.model_->bilevel_.pairs) {
+      if (p.first >= 0 && p.first < ncol && p.second >= 0 && p.second < ncol)
+        census(id, p.at_upper ? p.bound_val - x[p.first] : x[p.first] - p.bound_val,
+               x[p.second]);
+      ++id;
+    }
+    for (const auto& p : mipsolver.model_->bilevel_.row_pairs) {
+      if (p.first >= 0 && p.first < (HighsInt)act.size() && p.second >= 0 &&
+          p.second < ncol)
+        census(id, p.at_upper ? p.bound_val - act[p.first] : act[p.first] - p.bound_val,
+               x[p.second]);
+      ++id;
+    }
+    for (HighsInt j = 0; j < ncol; ++j) {
+      xhash ^= (uint64_t)(int64_t)std::llround(x[j] * 1e7);
+      xhash *= 1099511628211ULL;
+    }
+  }
+  if (lpsolver->basisValid()) {
+    for (HighsInt j = 0; j < ncol; ++j) {
+      bhash ^= (uint64_t)lpsolver->colBasisStatus(j) + 1;
+      bhash *= 1099511628211ULL;
+    }
+    for (HighsInt i = 0; i < nrow; ++i) {
+      bhash ^= (uint64_t)lpsolver->rowBasisStatus(i) + 1;
+      bhash *= 1099511628211ULL;
+    }
+  }
+  std::fprintf(log,
+               "%lld st=%d obj=%.12g it=%lld rows=%d s=%d l=%d both=%d zero=%d "
+               "max=%d:%.6g:%.6g x=%016llx b=%016llx\n",
+               seq, (int)r.status, r.objective, (long long)r.simplex_iterations,
+               (int)nrow, n_s, n_l, n_both, n_zero, arg, best_s, best_l,
+               (unsigned long long)xhash, (unsigned long long)bhash);
+  if (seq == dump_at) {
+    const std::string path =
+        std::string(std::getenv("HBS_PIN_NODE_LP_DIVLOG")) + "." + std::to_string(seq);
+    if (FILE* f = std::fopen(path.c_str(), "w")) {
+      const ModelView m = getModelView();
+      const bool basis = lpsolver->basisValid();
+      for (HighsInt j = 0; j < ncol; ++j)
+        std::fprintf(f, "c %d %.17g %.17g %.17g %d\n", (int)j,
+                     have_x ? lpsolver->colValues()[j] : 0.0, m.col_lower[j],
+                     m.col_upper[j], basis ? (int)lpsolver->colBasisStatus(j) : -1);
+      for (HighsInt i = 0; i < nrow; ++i)
+        std::fprintf(f, "r %d %.17g %.17g %.17g %d %d %d\n", (int)i,
+                     have_x ? lpsolver->rowValues()[i] : 0.0, m.row_lower[i],
+                     m.row_upper[i], basis ? (int)lpsolver->rowBasisStatus(i) : -1,
+                     (int)lprows[i].origin, (int)lprows[i].index);
+      int id = 0;
+      for (const auto& p : mipsolver.model_->bilevel_.pairs)
+        std::fprintf(f, "p %d col %d %d %d %.17g\n", id++, (int)p.first,
+                     (int)p.second, (int)p.at_upper, p.bound_val);
+      for (const auto& p : mipsolver.model_->bilevel_.row_pairs)
+        std::fprintf(f, "p %d row %d %d %d %.17g\n", id++, (int)p.first,
+                     (int)p.second, (int)p.at_upper, p.bound_val);
+      std::fclose(f);
+    }
+  }
+  std::fflush(log);
 }
 
 void HighsLpRelaxation::getCutPool(HighsInt& num_col, HighsInt& num_cut,
