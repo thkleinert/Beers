@@ -305,8 +305,7 @@ void DualSimplex::rebuildInfeasibility() {
   }
 }
 
-double DualSimplex::freshReducedCost(int v) const {
-  const DualState& s = state_;
+double DualSimplex::freshReducedCost(const DualState& s, int v) const {
   if (v >= n_) return s.d[size_t(v)];
   const int32_t* const cs = lp_.colStart();
   const int32_t* const ri = lp_.rowIndex();
@@ -1526,6 +1525,121 @@ bool DualSimplex::farkasRay(LpSparseVector& ray) const {
     ray.array[size_t(rayIndex_[a])] = rayValue_[a];
     ++ray.count;
   }
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// Exports of an arbitrary state (live or checkpoint), original units.
+
+void DualSimplex::exportColValues(const DualState& s, std::vector<double>& out) const {
+  out.resize(size_t(n_));
+  for (int j = 0; j < n_; ++j) out[size_t(j)] = s.x[size_t(j)] * scale_[size_t(j)];
+}
+
+void DualSimplex::exportRowValues(const DualState& s, std::vector<double>& out) const {
+  out.resize(size_t(m_));
+  for (int i = 0; i < m_; ++i) out[size_t(i)] = s.x[size_t(n_ + i)] * scale_[size_t(n_ + i)];
+}
+
+double DualSimplex::exportColDual(const DualState& s, int j) const {
+  const uint8_t st = s.status[size_t(j)];
+  if (st == kVarBasic) return 0.0;
+  const double dj = st == kVarFixed ? freshReducedCost(s, j) : s.d[size_t(j)];
+  return dj / scale_[size_t(j)];
+}
+
+double DualSimplex::exportRowDual(const DualState& s, int i) const {
+  const size_t v = size_t(n_ + i);
+  return (s.d[v] - s.cost[v]) / scale_[v];
+}
+
+void DualSimplex::exportColDuals(const DualState& s, std::vector<double>& out) const {
+  out.resize(size_t(n_));
+  for (int j = 0; j < n_; ++j) out[size_t(j)] = exportColDual(s, j);
+}
+
+void DualSimplex::exportRowDuals(const DualState& s, std::vector<double>& out) const {
+  out.resize(size_t(m_));
+  for (int i = 0; i < m_; ++i) out[size_t(i)] = exportRowDual(s, i);
+}
+
+void DualSimplex::infeasibilities(const DualState& s, double& primal, double& dual) const {
+  primal = 0;
+  dual = 0;
+  if (!s.valid) {
+    primal = dual = kLpInf;
+    return;
+  }
+  for (int r = 0; r < m_; ++r) {
+    const size_t v = size_t(s.head[size_t(r)]);
+    const double xv = s.x[v];
+    double viol = 0;
+    if (xv < s.lower[v]) viol = s.lower[v] - xv;
+    else if (xv > s.upper[v]) viol = xv - s.upper[v];
+    if (viol > 0) primal = std::max(primal, viol * scale_[v]);
+  }
+  for (int v = 0, nm = n_ + m_; v < nm; ++v) {
+    const uint8_t st = s.status[size_t(v)];
+    if (st == kVarBasic || st == kVarFixed) continue;
+    const double dv = s.d[size_t(v)];
+    double viol = 0;
+    if (st == kVarLower) viol = -dv;
+    else if (st == kVarUpper) viol = dv;
+    else viol = std::fabs(dv);
+    if (viol > 0) dual = std::max(dual, viol / scale_[size_t(v)]);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Basis matrix queries (live state).  B' = R B diag(p) with p = positionScale
+// (LpData), so B^{-1} = diag(p) B'^{-1} R.
+
+bool DualSimplex::basisInverseRow(int r, double* out) {
+  if (!state_.valid || !factor_.hasFactor() || r < 0 || r >= m_ || !out) return false;
+  rowRhs_.clear();
+  rowRhs_.set(r, 1.0);
+  factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
+  const double pr = scale_[size_t(state_.head[size_t(r)])];
+  const double* const v = rho_.values();
+  for (int i = 0; i < m_; ++i) {
+    const double x = std::fabs(v[i]) <= kCancelled ? 0.0 : v[i];
+    out[i] = x * pr * lp_.rowScale(i);
+  }
+  rho_.clear();
+  rowRhs_.clear();
+  return true;
+}
+
+bool DualSimplex::basisTableauRow(int r, double* out) {
+  if (!state_.valid || !factor_.hasFactor() || r < 0 || r >= m_ || !out) return false;
+  rowRhs_.clear();
+  rowRhs_.set(r, 1.0);
+  factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
+  const double pr = scale_[size_t(state_.head[size_t(r)])];
+  const double* const v = rho_.values();
+  const int32_t* const cs = lp_.colStart();
+  const int32_t* const ri = lp_.rowIndex();
+  const double* const cv = lp_.colValue();
+  for (int j = 0; j < n_; ++j) {
+    double sum = 0;
+    for (int32_t e = cs[j]; e < cs[j + 1]; ++e) sum += v[ri[e]] * cv[e];
+    out[j] = std::fabs(sum) <= kCancelled ? 0.0 : sum * pr / scale_[size_t(j)];
+  }
+  rho_.clear();
+  rowRhs_.clear();
+  return true;
+}
+
+bool DualSimplex::basisTableauColumn(int j, double* out) {
+  if (!state_.valid || !factor_.hasFactor() || j < 0 || j >= n_ || !out) return false;
+  factor_.solveVariable(j, alphaCol_, SolveClass::kOther);
+  const double* const v = alphaCol_.values();
+  const double cj = scale_[size_t(j)];
+  for (int r = 0; r < m_; ++r) {
+    const double x = std::fabs(v[r]) <= kCancelled ? 0.0 : v[r];
+    out[r] = x * scale_[size_t(state_.head[size_t(r)])] / cj;
+  }
+  alphaCol_.clear();
   return true;
 }
 

@@ -1,0 +1,140 @@
+// Node-LP engine of pinlp behind the pin seam (milestone M3).
+// Available under the MIT License; see LICENSE.
+//
+// One resident DualSimplex (the workspace) serves many engine objects.  An
+// engine is one of
+//  - pending:  a basis to install with a cold start at its first solve
+//              (spec C1 refactor path: refactor, recompute, exact DSE
+//              weights when m <= 2000);
+//  - live:     its state IS the workspace's state (it owns the workspace);
+//  - snapshot: its state is a private checkpoint copy (C1).
+// Engines are shared by the caller's checkpoint cache.  Before an engine
+// overwrites the workspace state (solve, activation), a live owner that is
+// still referenced turns itself into a snapshot (copy-before-overwrite), so
+// copies are made only for states that are still reachable, and only when
+// the workspace is actually reused.  A live engine derived from a snapshot
+// activates it (state copy + eta truncation, or refactor if the factor mark
+// is no longer valid).
+//
+// serial() identifies a state: it changes at every solve and is what the
+// caller stores in a basis tag, together with generation() (bumped when the
+// workspace reloads the model).
+#ifndef LP_IFACE_PIN_PIN_ENGINE_H_
+#define LP_IFACE_PIN_PIN_ENGINE_H_
+
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+#include "lp_iface/pin/DualSimplex.h"
+
+namespace pinlp {
+
+class PinEngine;
+
+struct PinWorkspace {
+  DualSimplex ds;
+  PinEngine* owner = nullptr;  // engine whose state ds currently holds
+  uint64_t nextSerial = 0;
+  std::vector<Checkpoint> pool;  // recycled checkpoint storage
+  // Accounting.
+  int64_t snapshots = 0;
+  int64_t activations = 0;
+  int64_t activationFailures = 0;
+  double snapshotSeconds = 0;
+  double activationSeconds = 0;
+  size_t snapshotBytes = 0;
+};
+
+class PinEngine {
+ public:
+  enum Kind : uint8_t { kPending = 0, kLive, kSnapshot };
+
+  // A pending engine for `basis`.
+  PinEngine(std::shared_ptr<PinWorkspace> ws, const LpBasis& basis);
+  // A live engine with the state of `source` (copy before mutate).  If
+  // source owns the workspace it keeps it as a snapshot; a snapshot source
+  // is activated.  A pending source gives a pending engine.
+  PinEngine(std::shared_ptr<PinWorkspace> ws, PinEngine& source);
+  ~PinEngine();
+  PinEngine(const PinEngine&) = delete;
+  PinEngine& operator=(const PinEngine&) = delete;
+
+  Kind kind() const { return kind_; }
+  uint64_t serial() const { return serial_; }
+  uint64_t generation() const { return ws_->ds.generation(); }
+  const std::shared_ptr<PinWorkspace>& workspace() const { return ws_; }
+  int numCol() const { return ws_->ds.numCol(); }
+  int numRow() const { return ws_->ds.numRow(); }
+
+  // Solve of a live or pending engine.  edits.colLower.. must always point
+  // at the current bounds (used for a pending engine's cold start and for
+  // edits.full).  A pending engine becomes live.
+  PinResult solve(const PinEdits& edits, const PinRequest& request);
+  // Whether the last solve was a cold start (pending engine).
+  bool lastSolveCold() const { return lastCold_; }
+
+  // State.  nullptr for a pending engine.
+  const DualState* state() const;
+  bool hasState() const {
+    const DualState* s = state();
+    return s && s->valid;
+  }
+  const LpBasis& pendingBasis() const { return pending_; }
+  // Makes the workspace hold this engine's state (activation of a
+  // snapshot).  false: the checkpoint can no longer be installed.
+  bool claim();
+
+  // Exports of this engine's state, original units (buffers filled on
+  // first access after a solve; the mutable ones detach an overlay that
+  // lives until the next solve or invalidateExports(), spec C8).
+  const std::vector<double>& colValues() const;
+  const std::vector<double>& rowValues() const;
+  const std::vector<double>& colDuals() const;
+  const std::vector<double>& rowDuals() const;
+  std::vector<double>& mutableColValues();
+  std::vector<double>& mutableColDuals();
+  void invalidateExports() { primalFresh_ = dualFresh_ = false; }
+  double colDual(int j) const;
+  double rowDual(int i) const;
+
+  // Last solve of this state.
+  PinStatus lastStatus() const { return lastStatus_; }
+  double objective() const { return objective_; }
+  double maxPrimalInfeasibility() const { return primalInf_; }
+  double maxDualInfeasibility() const { return dualInf_; }
+  bool farkasRay(LpSparseVector& ray) const;
+
+  // Cached hash of the caller's status mapping (immutable per serial).
+  bool hashKnown = false;
+  uint64_t hash = 0;
+  // Edit-log epoch this state is relative to (maintained by the caller).
+  uint64_t logEpoch = 0;
+
+  size_t bytes() const;
+
+ private:
+  void detach();       // live owner -> snapshot (keeps ownership)
+  void evictOwner();   // the current owner (if live) detaches; no owner
+  void refreshResult();
+
+  std::shared_ptr<PinWorkspace> ws_;
+  Kind kind_ = kPending;
+  Checkpoint cp_;
+  LpBasis pending_;
+  uint64_t serial_ = 0;
+  bool lastCold_ = false;
+  PinStatus lastStatus_ = PinStatus::kNotSolved;
+  double objective_ = kLpInf;
+  double primalInf_ = kLpInf;
+  double dualInf_ = kLpInf;
+  std::vector<int32_t> rayIndex_;
+  std::vector<double> rayValue_;
+  bool hasRay_ = false;
+  mutable std::vector<double> colValue_, rowValue_, colDual_, rowDual_;
+  mutable bool primalFresh_ = false, dualFresh_ = false;
+};
+
+}  // namespace pinlp
+
+#endif

@@ -31,6 +31,7 @@
 #ifndef LP_IFACE_HIGHS_LP_BACKEND_H_
 #define LP_IFACE_HIGHS_LP_BACKEND_H_
 
+#include <chrono>
 #include <memory>
 #include <string>
 #include <vector>
@@ -373,11 +374,32 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t finite_iteration_attempts=0;
     int anchor_rank=0;
     int rows = 0, cols = 0;
+    // Engine `sparse` (pinlp, milestone M3).
+    int64_t sparse_loads=0;          // workspace builds (model load)
+    int64_t sparse_seeds=0;          // eager seeds after a native optimum
+    int64_t sparse_seed_failures=0;  // seed not Optimal / objective mismatch
+    int64_t sparse_native_starts=0;  // cold start from the native basis (no pin)
+    int64_t sparse_status[8]={0,0,0,0,0,0,0,0};  // by pinlp::PinStatus
+    int64_t sparse_unreliable[16]={0};           // by pinlp::PinDecline
+    int64_t sparse_cold=0, sparse_warm=0, sparse_full_diffs=0, sparse_zero_pivot=0;
+    int64_t sparse_hit_self=0, sparse_hit_tag=0, sparse_hit_same=0, sparse_hit_hash=0;
+    int64_t sparse_cold_restores=0;  // setBasis misses (pending cold start)
+    int64_t sparse_derives=0;        // live engines derived (copy before mutate)
+    int64_t sparse_iterations=0, sparse_declined_iterations=0;
+    int64_t sparse_edits=0;          // logged bound edits handed to warm solves
+    double sparse_warm_seconds=0, sparse_cold_seconds=0, sparse_decline_seconds=0;
+    double sparse_derive_seconds=0, sparse_seed_seconds=0, sparse_load_seconds=0;
+    // Workspace totals, accumulated when a workspace is dropped.
+    int64_t sparse_snapshots=0, sparse_activations=0, sparse_activation_failures=0;
+    double sparse_snapshot_seconds=0, sparse_activation_seconds=0, sparse_snapshot_mb=0;
+    int64_t sparse_refactors=0, sparse_bound_flips=0, sparse_shifts=0;
+    int64_t sparse_primal_cleanups=0, sparse_stalls=0, sparse_accuracy=0, sparse_weight_seeds=0;
+    double sparse_cycles[10]={0};
   };
   const PinNodeStats& pinNodeStats() const { return pin_stats_; }
   // Explicit testing / embedding override; environment HBS_PIN_NODE_LP
   // selects the same optional warm kernel, default off.
-  void enablePinNodeLp(bool on) { abandonPin(); saved_pin_.reset(); pin_cache_.clear(); pin_enabled_ = on; }
+  void enablePinNodeLp(bool on) { dropPinState(); pin_enabled_ = on; }
 
   // ---- Conversions ---------------------------------------------------------
   // HighsLp -> LpModel (column-wise copy).  kError for a non-continuous
@@ -440,6 +462,30 @@ class HighsLpBackend : public LpSolverInterface {
 
   void seedPin(double seconds = kLpInf, const std::atomic<bool>* interrupt = nullptr);
   void abandonPin();
+  // abandonPin, saved and cached states dropped, sparse workspace dropped
+  // (structural, cost, option or raw changes: spec C7).
+  void dropPinState();
+  void accumulatePinWorkspace();
+  // Engine `sparse`: the choice is in force (auto selects it).
+  bool pinSparse() const {
+    return pin_engine_ == PinEngineChoice::kSparse || pin_engine_ == PinEngineChoice::kAuto;
+  }
+  // The sparse workspace (built from the incumbent LP on first use); false
+  // if the model is refused.
+  bool sparseWorkspace();
+  // Sparse lane of solveNative: true if the engine answered `result`.
+  bool solveSparsePin(const LpSolveRequest& request, LpCount iteration_limit,
+                      std::chrono::steady_clock::time_point whole_start,
+                      LpSolveResult& result, LpCount& attempted);
+  // Seed from the native optimum just computed (eager, so getBasis tags it).
+  void seedSparse(const LpSolveResult& native, double seconds,
+                  const std::atomic<bool>* interrupt);
+  void fillSparseResult(const pinlp::PinResult& res, LpSolveResult& result) const;
+  // Edit log (spec C1): bound edits since the last solve.
+  void notePinEdits(bool cols, LpIndex num, const LpIndex* set);
+  void notePinEditRange(bool cols, LpIndex from, LpIndex to);
+  void clearPinEditLog();
+  void buildPinEdits(bool incremental);
   void invalidatePinResult() { pin_current_ = false; }
   void synchronizePinForRawAccess();
   void makePinUnique();
@@ -448,13 +494,21 @@ class HighsLpBackend : public LpSolverInterface {
   std::shared_ptr<PinNodeEngine> pin_;
   std::shared_ptr<PinNodeEngine> saved_pin_;
   mutable std::vector<PinCheckpoint> pin_cache_;
-  enum class PinEngineChoice { kAuto, kPacked, kRevised, kInvalid };
+  enum class PinEngineChoice { kAuto, kPacked, kRevised, kSparse, kInvalid };
   PinEngineChoice pin_engine_ = PinEngineChoice::kAuto;
   bool pin_enabled_ = false, pin_current_ = false, pin_seen_node_ = false;
   double pin_effort_ = 0;
   LpCount native_pin_iterations_ = 0;
   LpSolveResult pin_result_;
   mutable PinNodeStats pin_stats_;
+  // Engine `sparse`: the resident workspace and the edit log.
+  std::shared_ptr<pinlp::PinWorkspace> pin_ws_;
+  bool pin_ws_refused_ = false;
+  std::vector<LpIndex> pin_dirty_[2];      // [0] columns, [1] rows
+  std::vector<uint8_t> pin_dirty_mark_[2];
+  bool pin_log_overflow_ = false;
+  uint64_t pin_log_epoch_ = 1;
+  pinlp::PinEdits pin_edits_;
 
   Highs highs_;
   HighsLpBackendConfig config_;

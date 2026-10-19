@@ -200,6 +200,297 @@ void scenarios() {
           "corrupt inverse bootstrap refused");
   }
 }
+// ---- engine `sparse` (pinlp, M3) -----------------------------------------
+// Outcomes that prune the same node: Cutoff, Infeasible, Optimal above cutoff.
+bool pruned(const LpSolveResult& r,double cutoff) {
+  return r.status==LpStatus::kObjectiveCutoff || r.status==LpStatus::kInfeasible ||
+      (r.status==LpStatus::kOptimal && r.objective>cutoff);
+}
+LpSolveResult solveWith(HighsLpBackend& b,double cutoff,LpCount iterations=kLpCountInf) {
+  LpSolveRequest r; r.method=LpMethod::kDualSimplex; r.presolve=LpToggle::kOff;
+  r.hints=kLpHintNodeResolve|kLpHintBilevelPairTree;
+  r.objective_cutoff=cutoff; r.iteration_limit=iterations;
+  LpSolveResult result;
+  check(b.solve(r,result)!=LpReturn::kError,"solve call");
+  return result;
+}
+// The tree's Farkas consumer (HighsLpRelaxation::storeDualInfProof): w > 0
+// pairs with row upper, w < 0 with row lower; the proof w^T A x <= rhs must
+// be violated by every x in the column box.
+void checkFarkas(HighsLpBackend& b,const char* label,bool strict=true) {
+  bool has_ray=false; LpSparseVector w;
+  check(b.getFarkasRay(has_ray,w)==LpReturn::kOk && has_ray,std::string(label)+": ray exported");
+  check(b.lastResult().basis_valid,std::string(label)+": basis valid with ray");
+  LpModel model; b.getModel(model);
+  double rhs=0; std::vector<double> ap(model.num_col,0.0);
+  for (int k=0;k<w.count;++k) {
+    const int i=w.index[k]; const double wi=w.array[i];
+    if (!strict && (std::abs(wi)<=1e-9 || (wi>0 ? model.row_upper[i]>=kLpInf : model.row_lower[i]<=-kLpInf))) {
+      w.array[i]=0; continue;  // what the tree's consumer skips
+    }
+    if (wi>0) { check(model.row_upper[i]<kLpInf,std::string(label)+": finite upper"); rhs+=wi*model.row_upper[i]; }
+    else if (wi<0) { check(model.row_lower[i]>-kLpInf,std::string(label)+": finite lower"); rhs+=wi*model.row_lower[i]; }
+  }
+  for (int j=0;j<model.num_col;++j)
+    for (int e=model.a_start[j];e<model.a_start[j+1];++e) ap[j]+=w.array[model.a_index[e]]*model.a_value[e];
+  double minimum=0;
+  for (int j=0;j<model.num_col;++j) {
+    if (ap[j]>0) { check(model.col_lower[j]>-kLpInf,std::string(label)+": bounded proof"); minimum+=ap[j]*model.col_lower[j]; }
+    else if (ap[j]<0) { check(model.col_upper[j]<kLpInf,std::string(label)+": bounded proof"); minimum+=ap[j]*model.col_upper[j]; }
+  }
+  check(minimum>rhs+1e-9,std::string(label)+": proof min_x w^T A x > rhs");
+}
+void compareSparse(HighsLpBackend& kernel,HighsLpBackend& reference,const char* label,
+                   double cutoff=kLpInf) {
+  auto a=solveWith(kernel,cutoff), b=solveWith(reference,cutoff);
+  const std::string l(label);
+  if (pruned(a,cutoff) || pruned(b,cutoff)) {
+    check(pruned(a,cutoff) && pruned(b,cutoff),l+": prune-equivalent status");
+    if (a.status==LpStatus::kInfeasible && kernel.pinNodeStats().sparse_status[3]>0) checkFarkas(kernel,(l+" [kernel]").c_str());
+    if (b.status==LpStatus::kInfeasible) checkFarkas(reference,(l+" [native]").c_str(),false);
+    if (a.status==LpStatus::kObjectiveCutoff)
+      check(kernel.dualValuesValid() && kernel.rowDuals().size()==size_t(kernel.numRows()),l+": cutoff duals");
+    return;
+  }
+  check(a.status==b.status,l+": status");
+  if (a.status!=LpStatus::kOptimal) return;
+  check(std::abs(a.objective-b.objective)<1e-7*(1+std::abs(b.objective)),l+": objective");
+  check(std::abs(kernel.objectiveValue()-a.objective)<1e-9*(1+std::abs(a.objective)),l+": objectiveValue");
+  check(a.max_primal_infeasibility<=1e-7 && a.max_dual_infeasibility<=1e-7,l+": residuals");
+  check(kernel.primalValuesValid() && kernel.dualValuesValid(),l+": valid solution");
+  // Independent KKT check of the exported point in original units.
+  LpModel m; kernel.getModel(m);
+  const auto& x=kernel.colValues(); const auto& rv=kernel.rowValues();
+  const auto& y=kernel.rowDuals(); const auto& d=kernel.colDuals();
+  double obj=m.offset;
+  for (int j=0;j<m.num_col;++j) {
+    obj+=m.col_cost[j]*x[j];
+    check(x[j]>=m.col_lower[j]-1e-7 && x[j]<=m.col_upper[j]+1e-7,l+": column bound");
+    double dj=m.col_cost[j], act=0;
+    for (int e=m.a_start[j];e<m.a_start[j+1];++e) dj-=y[m.a_index[e]]*m.a_value[e];
+    (void)act;
+    check(std::abs(dj-d[j])<1e-7*(1+std::abs(dj)),l+": reduced cost = c - A^T y");
+  }
+  std::vector<double> activity(m.num_row,0.0);
+  for (int j=0;j<m.num_col;++j)
+    for (int e=m.a_start[j];e<m.a_start[j+1];++e) activity[m.a_index[e]]+=m.a_value[e]*x[j];
+  for (int i=0;i<m.num_row;++i) {
+    check(std::abs(activity[i]-rv[i])<1e-7*(1+std::abs(rv[i])),l+": row value = activity");
+    check(rv[i]>=m.row_lower[i]-1e-7 && rv[i]<=m.row_upper[i]+1e-7,l+": row bound");
+  }
+  check(std::abs(obj-a.objective)<1e-7*(1+std::abs(obj)),l+": objective of exported point");
+  LpBasis basis; kernel.getBasis(basis); check(basis.valid && basis.exact,l+": valid basis");
+}
+// Basis-matrix exports of the sparse engine equal native's on the same basis.
+void compareExports(HighsLpBackend& kernel,HighsLpBackend& reference,const char* label) {
+  LpBasis basis; kernel.getBasis(basis);
+  LpBasis plain=basis; plain.payload_backend=LpBackendKind::kNone;
+  plain.payload_tags[0]=plain.payload_tags[1]=-1;
+  check(reference.setBasis(plain)==LpReturn::kOk,"reference basis");
+  LpSolveRequest r; r.method=LpMethod::kDualSimplex; LpSolveResult result;
+  reference.solve(r,result);
+  check(result.status==LpStatus::kOptimal,"reference re-solve");
+  const int m=kernel.numRows(), n=kernel.numCols();
+  const int* hk=kernel.basicHeader(); const int* hr=reference.basicHeader();
+  check(hk && hr,std::string(label)+": headers");
+  std::vector<int> header_k(hk,hk+m), header_r(hr,hr+m);
+  std::vector<double> a(m),b(m),ta(n),tb(n);
+  for (int p=0;p<m;++p) {
+    int q=-1; for (int k=0;k<m;++k) if (header_r[k]==header_k[p]) q=k;
+    check(q>=0,std::string(label)+": same basic set");
+    check(kernel.basisInverseRowDense(p,a.data())==LpReturn::kOk &&
+          reference.basisInverseRowDense(q,b.data())==LpReturn::kOk,"inverse rows");
+    for (int i=0;i<m;++i) check(std::abs(a[i]-b[i])<1e-9*(1+std::abs(b[i])),std::string(label)+": inverse row");
+    check(kernel.tableauRowDense(p,ta.data())==LpReturn::kOk &&
+          reference.tableauRowDense(q,tb.data())==LpReturn::kOk,"tableau rows");
+    for (int j=0;j<n;++j) check(std::abs(ta[j]-tb[j])<1e-9*(1+std::abs(tb[j])),std::string(label)+": tableau row");
+  }
+  LpSparseVector ca,cb;
+  for (int j=0;j<n;++j) {
+    check(kernel.tableauColumn(j,ca)==LpReturn::kOk && reference.tableauColumn(j,cb)==LpReturn::kOk,"columns");
+    for (int p=0;p<m;++p) {
+      int q=-1; for (int k=0;k<m;++k) if (header_r[k]==header_k[p]) q=k;
+      check(std::abs(ca.array[p]-cb.array[q])<1e-9*(1+std::abs(cb.array[q])),std::string(label)+": tableau column");
+    }
+  }
+}
+void sparseScenarios() {
+  EngineEnvironment environment("sparse");
+  auto model=smallModel();
+  HighsLpBackend kernel,reference;
+  setup(kernel,model,true); setup(reference,model,false);
+  compareSparse(kernel,reference,"sparse bootstrap");
+  check(kernel.pinNodeStats().sparse_seeds==1,"seed after the native optimum");
+  compareSparse(kernel,reference,"sparse zero pivot");
+  check(kernel.pinNodeStats().accepted>0 && kernel.pinNodeStats().sparse_zero_pivot>0,"sparse accepted zero pivot");
+  compareExports(kernel,reference,"exports at seed");
+  // Pins, releases and row pins with a nonzero rhs.
+  for (int round=0;round<8;++round) {
+    const int col=round%2; double lo=0, up=round%3==0 ? 0 : 10;
+    kernel.changeColBounds(1,&col,&lo,&up); reference.changeColBounds(1,&col,&lo,&up);
+    check(!kernel.primalValuesValid(),"edit invalidates result");
+    compareSparse(kernel,reference,"sparse column pin");
+    up=10; kernel.changeColBounds(1,&col,&lo,&up); reference.changeColBounds(1,&col,&lo,&up);
+    compareSparse(kernel,reference,"sparse column release");
+    int row=0; lo=3+0.1*round; up=lo;
+    kernel.changeRowBounds(1,&row,&lo,&up); reference.changeRowBounds(1,&row,&lo,&up);
+    compareSparse(kernel,reference,"sparse row pin");
+    up=kLpInf; lo=3;
+    kernel.changeRowBounds(1,&row,&lo,&up); reference.changeRowBounds(1,&row,&lo,&up);
+    compareSparse(kernel,reference,"sparse row release");
+  }
+  check(kernel.pinNodeStats().sparse_iterations>0,"sparse pivots ran");
+  check(kernel.pinNodeStats().sparse_full_diffs==0,"warm path used the edit log only");
+  compareExports(kernel,reference,"exports after pivots");
+  // Infeasible node (x, y <= 1 against x + y >= 3): returned, not declined,
+  // with a ray the tree's proof builder accepts.
+  {
+    const int cols[2]={0,1}; const double lo[2]={0,0}, up[2]={1,1};
+    const auto declined=kernel.pinNodeStats().declined;
+    kernel.changeColBounds(2,cols,lo,up); reference.changeColBounds(2,cols,lo,up);
+    compareSparse(kernel,reference,"sparse infeasible node");
+    check(kernel.lastResult().status==LpStatus::kInfeasible,"sparse infeasible status");
+    check(kernel.pinNodeStats().declined==declined && kernel.pinNodeStats().sparse_status[3]>0,
+          "infeasible node answered by the engine");
+    const double up2[2]={10,10};
+    kernel.changeColBounds(2,cols,lo,up2); reference.changeColBounds(2,cols,lo,up2);
+    compareSparse(kernel,reference,"sparse recover after infeasible");
+  }
+  // Cutoff: a child whose bound passes the cutoff.
+  {
+    compareSparse(kernel,reference,"sparse parent");
+    const double parent=kernel.objectiveValue();
+    LpBasis parent_basis; kernel.getBasis(parent_basis);
+    int row=0; double lo=6, up=kLpInf;
+    kernel.changeRowBounds(1,&row,&lo,&up); reference.changeRowBounds(1,&row,&lo,&up);
+    compareSparse(kernel,reference,"sparse cutoff child",parent+0.5);
+    lo=3; kernel.changeRowBounds(1,&row,&lo,&up); reference.changeRowBounds(1,&row,&lo,&up);
+    const auto tags=kernel.pinNodeStats().sparse_hit_tag;
+    kernel.setBasis(parent_basis);
+    check(kernel.pinNodeStats().sparse_hit_tag==tags+1,"tagged checkpoint hit");
+    compareSparse(kernel,reference,"sparse restored parent");
+    check(std::abs(kernel.objectiveValue()-parent)<1e-9*(1+std::abs(parent)),"restored parent objective");
+    check(kernel.pinNodeStats().sparse_full_diffs>0,"restore path takes the full diff");
+    // The same statuses without the tag: hash path.
+    LpBasis untagged=parent_basis; untagged.payload_backend=LpBackendKind::kNone;
+    untagged.payload_tags[0]=untagged.payload_tags[1]=-1;
+    lo=4; kernel.changeRowBounds(1,&row,&lo,&up); reference.changeRowBounds(1,&row,&lo,&up);
+    compareSparse(kernel,reference,"sparse child before hash restore");
+    lo=3; kernel.changeRowBounds(1,&row,&lo,&up); reference.changeRowBounds(1,&row,&lo,&up);
+    const auto hashes=kernel.pinNodeStats().sparse_hit_hash+kernel.pinNodeStats().sparse_hit_same;
+    kernel.setBasis(untagged);
+    check(kernel.pinNodeStats().sparse_hit_hash+kernel.pinNodeStats().sparse_hit_same>hashes,"status hash hit");
+    compareSparse(kernel,reference,"sparse hash restored parent");
+  }
+  // Foreign basis: the slack basis -> cold start in the engine.
+  {
+    LpBasis slack; slack.valid=true; slack.exact=false;
+    slack.col_status.assign(model.num_col,LpBasisStatus::kLower);
+    slack.row_status.assign(model.num_row,LpBasisStatus::kBasic);
+    slack.col_status[2]=LpBasisStatus::kZero;
+    const auto cold=kernel.pinNodeStats().sparse_cold;
+    kernel.setBasis(slack);
+    compareSparse(kernel,reference,"sparse cold restore");
+    check(kernel.pinNodeStats().sparse_cold==cold+1 && kernel.pinNodeStats().sparse_cold_restores>0,"cold restore in engine");
+  }
+  // Iterate snapshot.
+  {
+    check(kernel.saveIterate()==LpReturn::kOk,"save");
+    const double before=kernel.objectiveValue();
+    int row=0; double lo=4, up=kLpInf;
+    kernel.changeRowBounds(1,&row,&lo,&up); reference.changeRowBounds(1,&row,&lo,&up);
+    compareSparse(kernel,reference,"sparse snapshot child");
+    lo=3; kernel.changeRowBounds(1,&row,&lo,&up); reference.changeRowBounds(1,&row,&lo,&up);
+    check(kernel.restoreIterate()==LpReturn::kOk,"restore");
+    compareSparse(kernel,reference,"sparse snapshot restored");
+    check(std::abs(kernel.objectiveValue()-before)<1e-9*(1+std::abs(before)),"snapshot objective");
+  }
+  // Mutable exports detach (C8): the next solve republishes the engine point.
+  {
+    const double x0=kernel.colValues()[0];
+    kernel.mutableColValues()[0]=1234; kernel.mutableColDuals()[0]=-1234;
+    check(kernel.colValues()[0]==1234,"overlay visible until the next solve");
+    compareSparse(kernel,reference,"sparse after overlay");
+    check(std::abs(kernel.colValues()[0]-x0)<1e-8,"engine point republished");
+  }
+  // Iteration limit is returned (with a valid basis), not declined.
+  {
+    const int cols[2]={0,1}; const double lo[2]={0,0}, up[2]={0,0};
+    kernel.changeColBounds(2,cols,lo,up); reference.changeColBounds(2,cols,lo,up);
+    const auto declined=kernel.pinNodeStats().declined;
+    auto a=solveWith(kernel,kLpInf,1);
+    check(a.status==LpStatus::kIterationLimit || a.status==LpStatus::kOptimal ||
+          a.status==LpStatus::kInfeasible,"iteration-limited outcome");
+    check(a.simplex_iterations<=1 && kernel.pinNodeStats().declined==declined,"iteration limit not declined");
+    const double up2[2]={10,10};
+    kernel.changeColBounds(2,cols,lo,up2); reference.changeColBounds(2,cols,lo,up2);
+    compareSparse(kernel,reference,"sparse after iteration limit");
+  }
+  // Raw access synchronizes; structural edits reload the workspace.
+  {
+    const HighsLpBackend& readonly=kernel;
+    check(std::abs(readonly.highs().getInfo().objective_function_value-kernel.objectiveValue())<1e-7,
+          "raw access synchronizes");
+    compareSparse(kernel,reference,"sparse after raw access");
+    const auto loads=kernel.pinNodeStats().sparse_loads;
+    kernel.changeCoefficient(0,0,1.1); reference.changeCoefficient(0,0,1.1);
+    compareSparse(kernel,reference,"sparse structural edit");
+    compareSparse(kernel,reference,"sparse after structural edit");
+    check(kernel.pinNodeStats().sparse_loads==loads+1,"workspace reloaded after structural edit");
+  }
+  // Maximize: refused by the engine, every solve is native.
+  {
+    HighsLpBackend kmax,rmax;
+    setup(kmax,smallModel(LpSense::kMaximize),true); setup(rmax,smallModel(LpSense::kMaximize),false);
+    compareSparse(kmax,rmax,"maximize bootstrap"); compareSparse(kmax,rmax,"maximize second");
+    check(kmax.pinNodeStats().accepted==0 && kmax.pinNodeStats().seed_size_refusals>0,"maximize refused");
+  }
+}
+
+// Random bounded LPs with many pin/release/restore steps: every engine
+// answer (Optimal, Cutoff, Infeasible) is checked against native.
+void sparseRandomSequences() {
+  EngineEnvironment environment("sparse");
+  std::mt19937 rng(20261019);
+  for (int instance=0;instance<12;++instance) {
+    const int rows=4+instance%7, cols=2*rows+instance%5;
+    std::uniform_real_distribution<double> coef(-1,1), cost(0.1,2);
+    LpModel m; m.num_row=rows; m.num_col=cols; m.sense=LpSense::kMinimize;
+    m.col_lower.assign(cols,0); m.col_upper.assign(cols,5);
+    m.row_lower.assign(rows,1); m.row_upper.assign(rows,kLpInf);
+    m.col_cost.resize(cols); m.a_start.push_back(0);
+    for (int j=0;j<cols;++j) {
+      m.col_cost[j]=cost(rng);
+      for (int i=0;i<rows;++i) if ((rng()%3)!=0 || i==j%rows) {
+        double v=coef(rng); if (std::abs(v)<0.1) v=0.5;
+        m.a_index.push_back(i); m.a_value.push_back(i==j%rows ? std::abs(v)+0.5 : v);
+      }
+      m.a_start.push_back(m.a_index.size());
+    }
+    HighsLpBackend kernel,reference;
+    setup(kernel,m,true); setup(reference,m,false);
+    compareSparse(kernel,reference,"random bootstrap");
+    std::vector<LpBasis> stack;
+    for (int step=0;step<60;++step) {
+      const int what=rng()%5;
+      if (what<=1) {
+        const int j=rng()%cols; const double lo=0, up=(rng()%2) ? 0 : 5;
+        kernel.changeColBounds(1,&j,&lo,&up); reference.changeColBounds(1,&j,&lo,&up);
+      } else if (what==2) {
+        const int i=rng()%rows; const double lo=1+(rng()%3), up=(rng()%2) ? lo : kLpInf;
+        kernel.changeRowBounds(1,&i,&lo,&up); reference.changeRowBounds(1,&i,&lo,&up);
+      } else if (what==3 && !stack.empty()) {
+        kernel.setBasis(stack[rng()%stack.size()]);
+      } else {
+        LpBasis b; kernel.getBasis(b); stack.push_back(b);
+      }
+      const double cutoff=(rng()%4==0) ? 3.0+(rng()%5) : kLpInf;
+      compareSparse(kernel,reference,"random step",cutoff);
+    }
+    check(kernel.pinNodeStats().accepted>0,"random sequence accepted solves");
+  }
+}
+
 LpModel denseModel(int rows) {
   std::mt19937 rng(41827);
   std::uniform_real_distribution<double> random(0.2,1.0);
@@ -369,7 +660,7 @@ void routingHints() {
 }
 
 void engineSelector() {
-  for (const char* engine:{"auto","packed","revised","invalid"}) {
+  for (const char* engine:{"auto","packed","revised","sparse","invalid"}) {
     EngineEnvironment environment(engine);
     HighsLpBackend kernel,reference;
     setup(kernel,smallModel(),true); setup(reference,smallModel(),false);
@@ -515,8 +806,17 @@ int main(int argc,char** argv) {
   if (argc>1 && std::string(argv[1])=="--benchmark") {
     denseSequence(argc>2 ? std::stoi(argv[2]) : 80,argc>3 ? std::stoi(argv[3]) : 1000,true);
   } else {
+    {
+      // The packed prototype's certificate and pivot-count controls.
+      EngineEnvironment environment("packed");
+      scenarios(); fixedRelease(); finiteIterations(); iterationOverride();
+    }
+    {
+      EngineEnvironment environment("revised");
+      revisedAdapter();
+    }
+    sparseScenarios(); sparseRandomSequences();
     EngineEnvironment environment("auto");
-    scenarios(); fixedRelease(); finiteIterations(); iterationOverride(); revisedAdapter();
     rawObjectiveEscape(); routingHints(); engineSelector(); packedHarris(); revisedDevex(); testPinNodeCsrPricing(); testPinNodeAnchorProducts();
     denseSequence(12,80,false); denseSequence(13,80,false);
     std::cout<<"Pin-node LP tests passed\n";

@@ -325,12 +325,14 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
     const std::string engine(engine_env);
     if (engine=="packed") pin_engine_=PinEngineChoice::kPacked;
     else if (engine=="revised") pin_engine_=PinEngineChoice::kRevised;
+    else if (engine=="sparse") pin_engine_=PinEngineChoice::kSparse;
     else if (engine!="auto") pin_engine_=PinEngineChoice::kInvalid;
   }
 }
 
 HighsLpBackend::~HighsLpBackend() {
-  if (pin_enabled_ && std::getenv("HBS_PIN_NODE_LP_REPORT")) {
+  if (pin_enabled_ && std::getenv("HBS_PIN_NODE_LP_REPORT") &&
+      (pin_stats_.attempts > 0 || pin_stats_.seeds > 0)) {
     std::fprintf(stderr, "PIN_NODE_LP attempts=%lld accepted=%lld declined=%lld seeds=%lld pivots=%lld rows=%d cols=%d density=%.4f prepare=%.6f repair=%.6f verify=%.6f sync=%.6f native=%.6f\n",
       (long long)pin_stats_.attempts, (long long)pin_stats_.accepted,
       (long long)pin_stats_.declined, (long long)pin_stats_.seeds,
@@ -350,7 +352,8 @@ HighsLpBackend::~HighsLpBackend() {
       std::fprintf(stderr,"%s%lld",i ? "," : "",(long long)pin_stats_.decline_reason[i]);
     const char* engine=pin_engine_==PinEngineChoice::kAuto ? "auto" :
         pin_engine_==PinEngineChoice::kPacked ? "packed" :
-        pin_engine_==PinEngineChoice::kRevised ? "revised" : "invalid";
+        pin_engine_==PinEngineChoice::kRevised ? "revised" :
+        pin_engine_==PinEngineChoice::kSparse ? "sparse" : "invalid";
     std::fprintf(stderr," revised_seeds=%lld revised_accept=%lld revised_pivots=%lld revised_refactors=%lld anchor_rank=%d finite_iter=%lld engine=%s devex_resets=%lld price_row_nnz=%lld price_row_positions=%lld price_tile_entries=%lld price_full_entries=%lld price_csr_entries=%lld price_dense_entries=%lld price_candidate_csr_entries=%lld price_csr_calls=%lld price_dense_calls=%lld\n",
       (long long)pin_stats_.revised_seeds,(long long)pin_stats_.revised_accepted,
       (long long)pin_stats_.revised_pivots,(long long)pin_stats_.revised_refactors,
@@ -372,6 +375,37 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)pin_stats_.anchor_sparse_calls[d],
         (long long)pin_stats_.anchor_dense_calls[d]);
     }
+    if (pinSparse()) {
+      const_cast<HighsLpBackend*>(this)->accumulatePinWorkspace();
+      const auto& s=pin_stats_;
+      std::fprintf(stderr,"PIN_NODE_SPARSE loads=%lld seeds=%lld seed_failed=%lld native_starts=%lld cold=%lld warm=%lld full_diffs=%lld zero_pivot=%lld edits=%lld status=opt:%lld,cutoff:%lld,infeas:%lld,iterlim:%lld,timelim:%lld,unreliable:%lld iters=%lld declined_iters=%lld\n",
+        (long long)s.sparse_loads,(long long)s.sparse_seeds,(long long)s.sparse_seed_failures,
+        (long long)s.sparse_native_starts,(long long)s.sparse_cold,(long long)s.sparse_warm,
+        (long long)s.sparse_full_diffs,(long long)s.sparse_zero_pivot,(long long)s.sparse_edits,
+        (long long)s.sparse_status[1],(long long)s.sparse_status[2],(long long)s.sparse_status[3],
+        (long long)s.sparse_status[4],(long long)s.sparse_status[5],(long long)s.sparse_status[6],
+        (long long)s.sparse_iterations,(long long)s.sparse_declined_iterations);
+      std::fprintf(stderr,"PIN_NODE_SPARSE_CACHE hit_self=%lld hit_tag=%lld hit_same=%lld hit_hash=%lld cold_restore=%lld derives=%lld snapshots=%lld snapshot_mb=%.1f activations=%lld activation_failed=%lld\n",
+        (long long)s.sparse_hit_self,(long long)s.sparse_hit_tag,(long long)s.sparse_hit_same,
+        (long long)s.sparse_hit_hash,(long long)s.sparse_cold_restores,(long long)s.sparse_derives,
+        (long long)s.sparse_snapshots,s.sparse_snapshot_mb,
+        (long long)s.sparse_activations,(long long)s.sparse_activation_failures);
+      std::fprintf(stderr,"PIN_NODE_SPARSE_TIME warm=%.6f cold=%.6f declined=%.6f native=%.6f seed=%.6f load=%.6f derive=%.6f snapshot=%.6f activation=%.6f sync=%.6f unreliable=",
+        s.sparse_warm_seconds,s.sparse_cold_seconds,s.sparse_decline_seconds,s.fallback_seconds,
+        s.sparse_seed_seconds,s.sparse_load_seconds,s.sparse_derive_seconds,
+        s.sparse_snapshot_seconds,s.sparse_activation_seconds,s.synchronize_seconds);
+      for (int i=1;i<int(pinlp::PinDecline::kCount);++i)
+        std::fprintf(stderr,"%s%s:%lld",i>1 ? "," : "",pinlp::pinDeclineName(pinlp::PinDecline(i)),
+                     (long long)s.sparse_unreliable[i]);
+      std::fprintf(stderr,"\n");
+      const double ghz=1e9;
+      std::fprintf(stderr,"PIN_NODE_SPARSE_KERNEL refactors=%lld bound_flips=%lld shifts=%lld primal_cleanups=%lld stalls=%lld accuracy=%lld weight_seeds=%lld gcycles=refactor:%.3f,chuzr:%.3f,btran:%.3f,price:%.3f,ratio:%.3f,ftran:%.3f,tau:%.3f,eta:%.3f\n",
+        (long long)s.sparse_refactors,(long long)s.sparse_bound_flips,(long long)s.sparse_shifts,
+        (long long)s.sparse_primal_cleanups,(long long)s.sparse_stalls,(long long)s.sparse_accuracy,
+        (long long)s.sparse_weight_seeds,s.sparse_cycles[0]/ghz,s.sparse_cycles[1]/ghz,
+        s.sparse_cycles[2]/ghz,s.sparse_cycles[3]/ghz,s.sparse_cycles[4]/ghz,s.sparse_cycles[5]/ghz,
+        s.sparse_cycles[6]/ghz,s.sparse_cycles[8]/ghz);
+    }
     std::fprintf(stderr,"PIN_NODE_FACTORS lower_nonzeros=%lld upper_nonzeros=%lld lower_positions=%lld upper_positions=%lld\n",
       (long long)pin_stats_.factor_lower_nonzeros,
       (long long)pin_stats_.factor_upper_nonzeros,
@@ -381,6 +415,19 @@ HighsLpBackend::~HighsLpBackend() {
 }
 
 void HighsLpBackend::makePinUnique() {
+  if (pin_ && pin_->isSparse()) {
+    // Copy before mutate (spec C1): a shared or snapshot engine is replaced
+    // by a live engine with its state; a live source that is still
+    // referenced keeps a snapshot copy, a snapshot source is activated.
+    pinlp::PinEngine* engine = pin_->sparse();
+    if (pin_.unique() && engine->kind() != pinlp::PinEngine::kSnapshot) return;
+    const auto start=std::chrono::steady_clock::now();
+    std::unique_ptr<pinlp::PinEngine> next(new pinlp::PinEngine(engine->workspace(), *engine));
+    pin_ = std::make_shared<PinNodeEngine>(std::move(next));
+    ++pin_stats_.sparse_derives;
+    pin_stats_.sparse_derive_seconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+    return;
+  }
   if (!pin_ || pin_.unique()) return;
   const auto start=std::chrono::steady_clock::now();
   pin_.reset(new PinNodeEngine(*pin_));
@@ -390,6 +437,26 @@ void HighsLpBackend::makePinUnique() {
 
 void HighsLpBackend::rememberPin() const {
   if (!pin_ || !pin_->factorsUsable()) return;
+  if (pin_->isSparse()) {
+    // Keyed by serial (the basis tag); the status hash is computed only
+    // when a setBasis without a matching tag needs it.  No copy here: a
+    // live engine is copied only when the workspace is next overwritten.
+    for (size_t i=0;i<pin_cache_.size();++i)
+      if (pin_cache_[i].state==pin_) {
+        if (i+1<pin_cache_.size()) {
+          const auto entry=pin_cache_[i];
+          pin_cache_.erase(pin_cache_.begin()+i); pin_cache_.push_back(entry);
+        }
+        return;
+      }
+    pin_cache_.push_back(PinCheckpoint{0,pin_});
+    size_t bytes=0;
+    for (const auto& item:pin_cache_) bytes+=item.state->bytes();
+    while (pin_cache_.size()>128 || bytes>64*1024*1024) {
+      bytes-=pin_cache_.front().state->bytes(); pin_cache_.erase(pin_cache_.begin());
+    }
+    return;
+  }
   const uint64_t hash=pin_->basisHash();
   for (size_t i=0;i<pin_cache_.size();++i) {
     if (pin_cache_[i].state==pin_) return;
@@ -421,6 +488,255 @@ void HighsLpBackend::abandonPin() {
       std::chrono::steady_clock::now()-start).count();
 }
 
+void HighsLpBackend::accumulatePinWorkspace() {
+  if (!pin_ws_) return;
+  PinNodeStats& t = pin_stats_;
+  const pinlp::PinWorkspace& w = *pin_ws_;
+  t.sparse_snapshots += w.snapshots;
+  t.sparse_activations += w.activations;
+  t.sparse_activation_failures += w.activationFailures;
+  t.sparse_snapshot_seconds += w.snapshotSeconds;
+  t.sparse_activation_seconds += w.activationSeconds;
+  t.sparse_snapshot_mb += w.snapshotBytes / 1048576.0;
+  const pinlp::Counters& c = w.ds.counters();
+  t.sparse_refactors += c.refactors;
+  t.sparse_bound_flips += c.boundFlips;
+  t.sparse_shifts += c.costShifts;
+  t.sparse_primal_cleanups += c.primalCleanups;
+  t.sparse_stalls += c.stalls;
+  t.sparse_accuracy += c.accuracyFailures;
+  t.sparse_weight_seeds += c.weightSeeds;
+  for (int k = 0; k < 10; ++k) t.sparse_cycles[k] += double(c.cycles[k]);
+}
+
+void HighsLpBackend::dropPinState() {
+  abandonPin();
+  saved_pin_.reset();
+  pin_cache_.clear();
+  accumulatePinWorkspace();
+  pin_ws_.reset();
+  pin_ws_refused_ = false;
+  clearPinEditLog();
+}
+
+void HighsLpBackend::notePinEdits(bool cols, LpIndex num, const LpIndex* set) {
+  if (!pin_enabled_ || !pinSparse() || !pin_ws_ || pin_log_overflow_ || !set) return;
+  const int k = cols ? 0 : 1;
+  const LpIndex dim = cols ? numCols() : numRows();
+  std::vector<uint8_t>& mark = pin_dirty_mark_[k];
+  if (mark.size() != size_t(dim)) mark.assign(size_t(dim), 0);
+  for (LpIndex a = 0; a < num; ++a) {
+    const LpIndex i = set[a];
+    if (i < 0 || i >= dim || mark[size_t(i)]) continue;
+    mark[size_t(i)] = 1;
+    pin_dirty_[k].push_back(i);
+  }
+  if (4 * (pin_dirty_[0].size() + pin_dirty_[1].size()) > size_t(numCols() + numRows()))
+    pin_log_overflow_ = true;
+}
+
+void HighsLpBackend::notePinEditRange(bool cols, LpIndex from, LpIndex to) {
+  if (!pin_enabled_ || !pinSparse() || !pin_ws_ || pin_log_overflow_) return;
+  if (4 * size_t(std::max<LpIndex>(0, to - from + 1)) > size_t(numCols() + numRows())) {
+    pin_log_overflow_ = true;
+    return;
+  }
+  for (LpIndex i = std::max<LpIndex>(from, 0); i <= to; ++i) notePinEdits(cols, 1, &i);
+}
+
+void HighsLpBackend::clearPinEditLog() {
+  for (int k = 0; k < 2; ++k) {
+    for (LpIndex i : pin_dirty_[k])
+      if (size_t(i) < pin_dirty_mark_[k].size()) pin_dirty_mark_[k][size_t(i)] = 0;
+    pin_dirty_[k].clear();
+  }
+  pin_log_overflow_ = false;
+  ++pin_log_epoch_;
+}
+
+void HighsLpBackend::buildPinEdits(bool incremental) {
+  const HighsLp& lp = highs_.getLp();
+  pin_edits_.clear();
+  pin_edits_.colLower = lp.col_lower_.data();
+  pin_edits_.colUpper = lp.col_upper_.data();
+  pin_edits_.rowLower = lp.row_lower_.data();
+  pin_edits_.rowUpper = lp.row_upper_.data();
+  if (!incremental) {
+    pin_edits_.full = true;
+    return;
+  }
+  for (LpIndex j : pin_dirty_[0])
+    pin_edits_.cols.push_back({j, lp.col_lower_[size_t(j)], lp.col_upper_[size_t(j)]});
+  for (LpIndex i : pin_dirty_[1])
+    pin_edits_.rows.push_back({i, lp.row_lower_[size_t(i)], lp.row_upper_[size_t(i)]});
+}
+
+bool HighsLpBackend::sparseWorkspace() {
+  if (pin_ws_) return true;
+  if (pin_ws_refused_) return false;
+  const auto start = std::chrono::steady_clock::now();
+  const HighsLp& lp = highs_.getLp();
+  if (lp.num_col_ <= 0 || lp.num_row_ <= 0 || lp.sense_ == ObjSense::kMaximize ||
+      lp.num_col_ + lp.num_row_ >= (1 << 30)) {
+    pin_ws_refused_ = true;
+    ++pin_stats_.seed_size_refusals;
+    return false;
+  }
+  std::shared_ptr<pinlp::PinWorkspace> ws = std::make_shared<pinlp::PinWorkspace>();
+  const auto& options = highs_.getOptions();
+  ws->ds.tolerances().primal = options.primal_feasibility_tolerance;
+  ws->ds.tolerances().dual = options.dual_feasibility_tolerance;
+  LpModel model;
+  fromHighsLp(lp, model);
+  if (!ws->ds.load(model)) {
+    pin_ws_refused_ = true;
+    ++pin_stats_.seed_failures;
+    return false;
+  }
+  pin_ws_ = std::move(ws);
+  clearPinEditLog();
+  ++pin_stats_.sparse_loads;
+  pin_stats_.rows = lp.num_row_;
+  pin_stats_.cols = lp.num_col_;
+  pin_stats_.sparse_load_seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  return true;
+}
+
+void HighsLpBackend::fillSparseResult(const pinlp::PinResult& res, LpSolveResult& result) const {
+  const pinlp::PinEngine& engine = *pin_->sparse();
+  result.call_status = LpReturn::kOk;
+  result.objective = res.objective;
+  result.basis_valid = true;
+  result.simplex_iterations = res.iterations;
+  result.ipm_iterations = 0;
+  result.crossover_iterations = 0;
+  result.primal_status = LpSolutionStatus::kNone;
+  result.dual_status = LpSolutionStatus::kFeasible;
+  result.max_primal_infeasibility = kLpInf;
+  result.max_dual_infeasibility = engine.maxDualInfeasibility();
+  switch (res.status) {
+    case pinlp::PinStatus::kOptimal:
+      result.status = LpStatus::kOptimal;
+      result.native_status = static_cast<int>(HighsModelStatus::kOptimal);
+      result.primal_status = LpSolutionStatus::kFeasible;
+      result.max_primal_infeasibility = engine.maxPrimalInfeasibility();
+      break;
+    case pinlp::PinStatus::kCutoff:
+      result.status = LpStatus::kObjectiveCutoff;
+      result.native_status = static_cast<int>(HighsModelStatus::kObjectiveBound);
+      break;
+    case pinlp::PinStatus::kInfeasible:
+      result.status = LpStatus::kInfeasible;
+      result.native_status = static_cast<int>(HighsModelStatus::kInfeasible);
+      result.primal_status = LpSolutionStatus::kInfeasible;
+      break;
+    case pinlp::PinStatus::kIterationLimit:
+      result.status = LpStatus::kIterationLimit;
+      result.native_status = static_cast<int>(HighsModelStatus::kIterationLimit);
+      break;
+    case pinlp::PinStatus::kTimeLimit:
+      result.status = LpStatus::kTimeLimit;
+      result.native_status = static_cast<int>(HighsModelStatus::kTimeLimit);
+      break;
+    default:
+      result.status = LpStatus::kError;
+      result.native_status = -1;
+      break;
+  }
+  if (res.status != pinlp::PinStatus::kOptimal) result.max_dual_infeasibility = kLpInf;
+}
+
+bool HighsLpBackend::solveSparsePin(const LpSolveRequest& request, LpCount iteration_limit,
+                                    std::chrono::steady_clock::time_point whole_start,
+                                    LpSolveResult& result, LpCount& attempted) {
+  if (!pin_) {
+    // No engine (first node, or after a decline / foreign native solve):
+    // cold start from the native basis.
+    if (!sparseWorkspace() || !highs_.getBasis().valid) return false;
+    LpBasis basis;
+    fromHighsBasis(highs_.getBasis(), basis);
+    pin_ = std::make_shared<PinNodeEngine>(
+        std::unique_ptr<pinlp::PinEngine>(new pinlp::PinEngine(pin_ws_, basis)));
+    ++pin_stats_.sparse_native_starts;
+    ++pin_stats_.seeds;
+  }
+  makePinUnique();
+  pinlp::PinEngine& engine = *pin_->sparse();
+  const bool cold = engine.kind() == pinlp::PinEngine::kPending;
+  const bool incremental = !cold && engine.logEpoch == pin_log_epoch_ && !pin_log_overflow_;
+  buildPinEdits(incremental);
+  if (!cold && !incremental) ++pin_stats_.sparse_full_diffs;
+  pin_stats_.sparse_edits += LpCount(pin_edits_.cols.size() + pin_edits_.rows.size());
+  pinlp::PinRequest pin_request;
+  pin_request.cutoff = request.objective_cutoff;
+  pin_request.iterationLimit = iteration_limit;
+  pin_request.timeLimit = request.time_limit < kLpInf
+      ? std::max(0.0, request.time_limit -
+                 std::chrono::duration<double>(std::chrono::steady_clock::now() - whole_start).count())
+      : kLpInf;
+  pin_request.interrupt = request.interrupt;
+  const auto start = std::chrono::steady_clock::now();
+  const pinlp::PinResult res = engine.solve(pin_edits_, pin_request);
+  const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  clearPinEditLog();
+  engine.logEpoch = pin_log_epoch_;
+  ++pin_stats_.sparse_status[int(res.status) & 7];
+  pin_stats_.pivots += res.iterations;
+  if (cold) ++pin_stats_.sparse_cold; else ++pin_stats_.sparse_warm;
+  if (res.zeroPivot) ++pin_stats_.sparse_zero_pivot;
+  if (res.status == pinlp::PinStatus::kUnreliable) {
+    ++pin_stats_.sparse_unreliable[int(res.reason) & 15];
+    pin_stats_.sparse_declined_iterations += res.iterations;
+    pin_stats_.sparse_decline_seconds += seconds;
+    attempted = res.iterations;
+    return false;
+  }
+  pin_stats_.sparse_iterations += res.iterations;
+  if (cold) pin_stats_.sparse_cold_seconds += seconds;
+  else pin_stats_.sparse_warm_seconds += seconds;
+  pin_stats_.repair_seconds += seconds;
+  ++pin_stats_.accepted;
+  ++pin_stats_.accepted_pivots[res.iterations == 0 ? 0 : res.iterations == 1 ? 1 :
+                               res.iterations <= 4 ? 2 : res.iterations <= 16 ? 3 : 4];
+  fillSparseResult(res, result);
+  result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - whole_start).count();
+  pin_current_ = true;
+  pin_result_ = result;
+  return true;
+}
+
+void HighsLpBackend::seedSparse(const LpSolveResult& native, double seconds,
+                                const std::atomic<bool>* interrupt) {
+  if (pin_ || !highs_.getBasis().valid || !sparseWorkspace()) return;
+  const auto start = std::chrono::steady_clock::now();
+  LpBasis basis;
+  fromHighsBasis(highs_.getBasis(), basis);
+  pin_ = std::make_shared<PinNodeEngine>(
+      std::unique_ptr<pinlp::PinEngine>(new pinlp::PinEngine(pin_ws_, basis)));
+  buildPinEdits(false);
+  pinlp::PinRequest pin_request;
+  pin_request.timeLimit = seconds;
+  pin_request.interrupt = interrupt;
+  const pinlp::PinResult res = pin_->sparse()->solve(pin_edits_, pin_request);
+  clearPinEditLog();
+  pin_->sparse()->logEpoch = pin_log_epoch_;
+  pin_stats_.sparse_seed_seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  const double tolerance = 1e-6 * std::max(1.0, std::fabs(native.objective));
+  if (res.status != pinlp::PinStatus::kOptimal ||
+      !(std::fabs(res.objective - native.objective) <= tolerance)) {
+    ++pin_stats_.sparse_seed_failures;
+    pin_.reset();
+    return;
+  }
+  ++pin_stats_.sparse_seeds;
+  ++pin_stats_.seeds;
+  pin_current_ = true;
+  pin_result_ = native;
+  pin_result_.objective = res.objective;
+  pin_result_.max_primal_infeasibility = pin_->sparse()->maxPrimalInfeasibility();
+  pin_result_.max_dual_infeasibility = pin_->sparse()->maxDualInfeasibility();
+}
+
 void HighsLpBackend::synchronizePinForRawAccess() {
   const bool solved = pin_ && pin_current_;
   abandonPin();
@@ -436,7 +752,7 @@ Highs& HighsLpBackend::highs() {
   synchronizePinForRawAccess();
   // The caller may mutate the model or options before notifying the
   // interface. No independent state may survive that mutable escape.
-  saved_pin_.reset(); pin_cache_.clear();
+  dropPinState();
   return highs_;
 }
 const Highs& HighsLpBackend::highs() const {
@@ -444,6 +760,7 @@ const Highs& HighsLpBackend::highs() const {
 }
 
 void HighsLpBackend::seedPin(double seconds, const std::atomic<bool>* interrupt) {
+  if (pinSparse()) return;  // engine `sparse`: seedSparse / solveSparsePin
   if (!pin_enabled_ || pin_ || !highs_.hasInvert() ||
       highs_.getModelStatus()!=HighsModelStatus::kOptimal ||
       !highs_.getSolution().value_valid || !highs_.getSolution().dual_valid) return;
@@ -547,7 +864,7 @@ LpReturn HighsLpBackend::configure(const LpSettings& settings) {
        settings.primal_feasibility_tolerance!=old_options.primal_feasibility_tolerance) ||
       (settings.dual_feasibility_tolerance>=0 &&
        settings.dual_feasibility_tolerance!=old_options.dual_feasibility_tolerance)) {
-    abandonPin(); saved_pin_.reset(); pin_cache_.clear();
+    dropPinState();
   }
   settings_ = settings;
   HighsStatus status = HighsStatus::kOk;
@@ -667,7 +984,7 @@ LpReturn HighsLpBackend::loadModel(const LpModel& model) {
       !lpBoundsValid(model.num_row, model.row_lower.data(),
                      model.row_upper.data()))
     return LpReturn::kError;
-  abandonPin(); saved_pin_.reset(); pin_cache_.clear();
+  dropPinState();
   HighsLp lp;
   toHighsLp(model, lp);
   dropEmulatedIterate();
@@ -683,7 +1000,7 @@ LpReturn HighsLpBackend::loadModel(LpModel&& model) {
       !lpBoundsValid(model.num_row, model.row_lower.data(),
                      model.row_upper.data()))
     return LpReturn::kError;
-  abandonPin(); saved_pin_.reset(); pin_cache_.clear();
+  dropPinState();
   HighsLp lp;
   if (convert_index_ && lp_iface_highs::kSameIndex) {
     // forceIndexConversionForTesting(): take the converting copy a HIGHSINT64 build
@@ -702,7 +1019,7 @@ LpReturn HighsLpBackend::loadModel(LpModel&& model) {
 LpReturn HighsLpBackend::loadHighsLp(const HighsLp& lp) {
   if (lp_iface_highs::hasNonContinuous(lp) || !lp_iface_highs::boundsValid(lp))
     return LpReturn::kError;
-  saved_pin_.reset(); pin_cache_.clear(); abandonPin();
+  dropPinState();
   dropEmulatedIterate();
   const LpReturn status = returnFromHighs(highs_.passModel(lp));
   recountCrossed();
@@ -712,7 +1029,7 @@ LpReturn HighsLpBackend::loadHighsLp(const HighsLp& lp) {
 LpReturn HighsLpBackend::loadHighsLp(HighsLp&& lp) {
   if (lp_iface_highs::hasNonContinuous(lp) || !lp_iface_highs::boundsValid(lp))
     return LpReturn::kError;
-  saved_pin_.reset(); pin_cache_.clear(); abandonPin();
+  dropPinState();
   dropEmulatedIterate();
   const LpReturn status = returnFromHighs(highs_.passModel(std::move(lp)));
   recountCrossed();
@@ -891,29 +1208,25 @@ LpReturn HighsLpBackend::getModel(LpModel& model) const {
 // ---- Edits ----------------------------------------------------------------------
 
 LpReturn HighsLpBackend::changeObjectiveSense(LpSense sense) {
-  saved_pin_.reset(); pin_cache_.clear();
-  abandonPin();
+  dropPinState();
   return returnFromHighs(highs_.changeObjectiveSense(lp_iface_highs::senseToHighs(sense)));
 }
 
 LpReturn HighsLpBackend::changeObjectiveOffset(double offset) {
-  saved_pin_.reset(); pin_cache_.clear();
-  abandonPin();
+  dropPinState();
   return returnFromHighs(highs_.changeObjectiveOffset(offset));
 }
 
 LpReturn HighsLpBackend::changeColCosts(LpIndex num, const LpIndex* cols,
                                         const double* cost) {
-  saved_pin_.reset(); pin_cache_.clear();
-  abandonPin();
+  dropPinState();
   return returnFromHighs(highs_.changeColsCost(
       num, highsIndex(cols, num, index_scratch_), cost));
 }
 
 LpReturn HighsLpBackend::changeColCostsRange(LpIndex from, LpIndex to,
                                              const double* cost) {
-  saved_pin_.reset(); pin_cache_.clear();
-  abandonPin();
+  dropPinState();
   return returnFromHighs(highs_.changeColsCost(HighsInt{from}, HighsInt{to},
                                                cost));
 }
@@ -959,6 +1272,7 @@ LpReturn HighsLpBackend::changeColBounds(LpIndex num, const LpIndex* cols,
                                          const double* lower,
                                          const double* upper) {
   invalidatePinResult();
+  notePinEdits(true, num, cols);
   const HighsInt before = crossedAmong(true, num, cols);
   const LpReturn status = returnFromHighs(highs_.changeColsBounds(
       num, highsIndex(cols, num, index_scratch_), lower, upper));
@@ -970,6 +1284,7 @@ LpReturn HighsLpBackend::changeColBoundsRange(LpIndex from, LpIndex to,
                                               const double* lower,
                                               const double* upper) {
   invalidatePinResult();
+  notePinEditRange(true, from, to);
   const HighsInt before = crossedInRange(true, from, to);
   const LpReturn status = returnFromHighs(highs_.changeColsBounds(
       HighsInt{from}, HighsInt{to}, lower, upper));
@@ -981,6 +1296,7 @@ LpReturn HighsLpBackend::changeRowBounds(LpIndex num, const LpIndex* rows,
                                          const double* lower,
                                          const double* upper) {
   invalidatePinResult();
+  notePinEdits(false, num, rows);
   const HighsInt before = crossedAmong(false, num, rows);
   const LpReturn status = returnFromHighs(highs_.changeRowsBounds(
       num, highsIndex(rows, num, index_scratch_), lower, upper));
@@ -992,6 +1308,7 @@ LpReturn HighsLpBackend::changeRowBoundsRange(LpIndex from, LpIndex to,
                                               const double* lower,
                                               const double* upper) {
   invalidatePinResult();
+  notePinEditRange(false, from, to);
   const HighsInt before = crossedInRange(false, from, to);
   const LpReturn status = returnFromHighs(highs_.changeRowsBounds(
       HighsInt{from}, HighsInt{to}, lower, upper));
@@ -1001,8 +1318,7 @@ LpReturn HighsLpBackend::changeRowBoundsRange(LpIndex from, LpIndex to,
 
 LpReturn HighsLpBackend::changeCoefficient(LpIndex row, LpIndex col,
                                            double value) {
-  saved_pin_.reset(); pin_cache_.clear();
-  abandonPin();
+  dropPinState();
   dropEmulatedIterate();
   return returnFromHighs(highs_.changeCoeff(row, col, value));
 }
@@ -1011,8 +1327,7 @@ LpReturn HighsLpBackend::addRows(LpIndex num, const double* lower,
                                  const double* upper, LpIndex num_nz,
                                  const LpIndex* start, const LpIndex* index,
                                  const double* value) {
-  saved_pin_.reset(); pin_cache_.clear();
-  abandonPin();
+  dropPinState();
   // Checked here: HiGHS can refuse a bad call after appending part of it
   // (the cost and bounds of an addCols refused for a duplicate index or a
   // value >= large_matrix_value stayed in col_cost_ etc.).
@@ -1031,8 +1346,7 @@ LpReturn HighsLpBackend::addCols(LpIndex num, const double* cost,
                                  const double* lower, const double* upper,
                                  LpIndex num_nz, const LpIndex* start,
                                  const LpIndex* index, const double* value) {
-  saved_pin_.reset(); pin_cache_.clear();
-  abandonPin();
+  dropPinState();
   if (!validAddVectors(num, num_nz, start, index, value, numRows()))
     return LpReturn::kError;
   dropEmulatedIterate();
@@ -1045,8 +1359,7 @@ LpReturn HighsLpBackend::addCols(LpIndex num, const double* cost,
 }
 
 LpReturn HighsLpBackend::deleteRowsRange(LpIndex from, LpIndex to) {
-  saved_pin_.reset(); pin_cache_.clear();
-  abandonPin();
+  dropPinState();
   dropEmulatedIterate();
   const LpReturn status =
       returnFromHighs(highs_.deleteRows(HighsInt{from}, HighsInt{to}));
@@ -1055,8 +1368,7 @@ LpReturn HighsLpBackend::deleteRowsRange(LpIndex from, LpIndex to) {
 }
 
 LpReturn HighsLpBackend::deleteRowsMask(LpIndex* mask) {
-  saved_pin_.reset(); pin_cache_.clear();
-  abandonPin();
+  dropPinState();
   dropEmulatedIterate();
   struct Recount {
     HighsLpBackend& self;
@@ -1076,8 +1388,7 @@ LpReturn HighsLpBackend::deleteRowsMask(LpIndex* mask) {
 }
 
 LpReturn HighsLpBackend::deleteColsRange(LpIndex from, LpIndex to) {
-  saved_pin_.reset(); pin_cache_.clear();
-  abandonPin();
+  dropPinState();
   dropEmulatedIterate();
   const LpReturn status =
       returnFromHighs(highs_.deleteCols(HighsInt{from}, HighsInt{to}));
@@ -1086,8 +1397,7 @@ LpReturn HighsLpBackend::deleteColsRange(LpIndex from, LpIndex to) {
 }
 
 LpReturn HighsLpBackend::deleteColsMask(LpIndex* mask) {
-  saved_pin_.reset(); pin_cache_.clear();
-  abandonPin();
+  dropPinState();
   dropEmulatedIterate();
   struct Recount {
     HighsLpBackend& self;
@@ -1115,6 +1425,49 @@ LpReturn HighsLpBackend::getBasis(LpBasis& basis) const {
 }
 
 LpReturn HighsLpBackend::setBasis(const LpBasis& basis) {
+  if (pin_enabled_ && pinSparse() && pin_ws_ && basis.valid &&
+      basis.col_status.size()==size_t(numCols()) && basis.row_status.size()==size_t(numRows())) {
+    // Spec C1: tag -> checkpoint, then the status hash, else a cold start.
+    const bool tagged = basis.payload_backend==LpBackendKind::kHiGHS &&
+        basis.payload_tags[0]<=-2 &&
+        basis.payload_tags[1]==static_cast<int64_t>(pin_ws_->ds.generation());
+    const uint64_t serial = tagged ? static_cast<uint64_t>(-2-basis.payload_tags[0]) : 0;
+    if (tagged && pin_ && pin_->isSparse() && pin_->sparse()->serial()==serial) {
+      invalidatePinResult(); ++pin_stats_.sparse_hit_self; return LpReturn::kOk;
+    }
+    if (tagged) {
+      for (size_t i=pin_cache_.size();i>0;--i) {
+        if (pin_cache_[i-1].state->isSparse() && pin_cache_[i-1].state->sparse()->serial()==serial) {
+          pin_=pin_cache_[i-1].state; invalidatePinResult();
+          pin_->sparse()->invalidateExports();
+          const auto entry=pin_cache_[i-1]; pin_cache_.erase(pin_cache_.begin()+i-1); pin_cache_.push_back(entry);
+          ++pin_stats_.sparse_hit_tag; ++pin_stats_.cache_hits; return LpReturn::kOk;
+        }
+      }
+    }
+    if (pin_ && pin_->isSparse() && pin_->sameBasis(basis)) {
+      invalidatePinResult(); ++pin_stats_.sparse_hit_same; return LpReturn::kOk;
+    }
+    uint64_t hash=1469598103934665603ULL;
+    for (auto status:basis.col_status) { hash^=static_cast<unsigned>(status)+1; hash*=1099511628211ULL; }
+    for (auto status:basis.row_status) { hash^=static_cast<unsigned>(status)+1; hash*=1099511628211ULL; }
+    for (size_t i=pin_cache_.size();i>0;--i) {
+      const auto& state=pin_cache_[i-1].state;
+      if (state->isSparse() && state->basisHash()==hash && state->sameBasis(basis)) {
+        pin_=state; invalidatePinResult();
+        pin_->sparse()->invalidateExports();
+        const auto entry=pin_cache_[i-1]; pin_cache_.erase(pin_cache_.begin()+i-1); pin_cache_.push_back(entry);
+        ++pin_stats_.sparse_hit_hash; ++pin_stats_.cache_hits; return LpReturn::kOk;
+      }
+    }
+    // Miss: install with a cold start at the next solve.  The native basis
+    // follows on abandonPin (which syncs from the engine's statuses).
+    pin_=std::make_shared<PinNodeEngine>(
+        std::unique_ptr<pinlp::PinEngine>(new pinlp::PinEngine(pin_ws_, basis)));
+    invalidatePinResult();
+    ++pin_stats_.sparse_cold_restores; ++pin_stats_.cache_misses;
+    return LpReturn::kOk;
+  }
   if (pin_ && pin_->sameBasis(basis)) { invalidatePinResult(); return LpReturn::kOk; }
   if (pin_enabled_ && basis.valid) {
     rememberPin();
@@ -1149,8 +1502,7 @@ LpBasisStatus HighsLpBackend::rowBasisStatus(LpIndex row) const {
 }
 
 LpReturn HighsLpBackend::clearSolverState() {
-  saved_pin_.reset(); pin_cache_.clear();
-  abandonPin();
+  dropPinState();
   return returnFromHighs(highs_.clearSolver());
 }
 
@@ -1433,7 +1785,16 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       (request.time_limit < kLpInf || highs_.getOptions().time_limit == kHighsInf) &&
       request.time_limit > 0 &&
       (!request.interrupt || !request.interrupt->load(std::memory_order_relaxed));
-  if (pin_shape) {
+  if (pin_shape && pinSparse()) {
+    pin_seen_node_=true;
+    ++pin_stats_.attempts;
+    if(effective_iteration_limit<kLpCountInf) ++pin_stats_.finite_iteration_attempts;
+    if (solveSparsePin(request, effective_iteration_limit, whole_start, result,
+                       attempted_pin_pivots))
+      return LpReturn::kOk;
+    if (!pin_) ++pin_stats_.decline_reason[PinNodeLp::kNumDeclines];
+    ++pin_stats_.declined;
+  } else if (pin_shape) {
     pin_seen_node_=true;
     ++pin_stats_.attempts;
     if(effective_iteration_limit<kLpCountInf) ++pin_stats_.finite_iteration_attempts;
@@ -1578,7 +1939,15 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
   pin_stats_.fallback_seconds+=seconds;
   native_pin_iterations_=attempted_pin_pivots;
   fillResult(call_status, result);
-  if (pin_shape && result.status==LpStatus::kOptimal) {
+  // A native solve may change bounds in place (crossed-bound repair): no
+  // engine state stays relative to the edit log across it.
+  if (pin_ws_) clearPinEditLog();
+  if (pin_shape && pinSparse()) {
+    if (result.status==LpStatus::kOptimal)
+      seedSparse(result, std::max(0.0,request.time_limit-
+          std::chrono::duration<double>(std::chrono::steady_clock::now()-whole_start).count()),
+          request.interrupt);
+  } else if (pin_shape && result.status==LpStatus::kOptimal) {
     seedPin(std::max(0.0,request.time_limit-
         std::chrono::duration<double>(std::chrono::steady_clock::now()-whole_start).count()),request.interrupt);
     if (pin_) { pin_current_=true; pin_result_=result; }
@@ -1655,7 +2024,14 @@ std::vector<double>& HighsLpBackend::mutableColDuals() {
 LpReturn HighsLpBackend::getFarkasRay(bool& has_ray,
                                       LpSparseVector& multipliers) {
   const LpIndex num_row = numRows();
-  if (pin_) { has_ray=false; lp_iface_highs::prepareDense(num_row,multipliers); return LpReturn::kOk; }
+  if (pin_) {
+    has_ray=false; lp_iface_highs::prepareDense(num_row,multipliers);
+    // Engine `sparse`: the verified Farkas multipliers w = -ybar (spec C5),
+    // the convention of the native branch below (negated dual ray).
+    if (pin_->isSparse() && pin_current_ && pin_result_.status==LpStatus::kInfeasible)
+      has_ray=pin_->sparse()->farkasRay(multipliers);
+    return LpReturn::kOk;
+  }
   if (scratch_.size != num_row) scratch_.setup(num_row);
   has_ray = false;
   const HighsStatus status = highs_.getDualRaySparse(has_ray, scratch_);
@@ -1822,13 +2198,17 @@ LpReturn HighsLpBackend::saveIterate() {
 }
 
 LpReturn HighsLpBackend::restoreIterate() {
-  if (saved_pin_) { pin_=saved_pin_; pin_current_=false; return LpReturn::kOk; }
+  if (saved_pin_) {
+    pin_=saved_pin_; pin_current_=false;
+    if (pin_->isSparse()) pin_->sparse()->invalidateExports();
+    return LpReturn::kOk;
+  }
   abandonPin();
   return returnFromHighs(highs_.getIterate());
 }
 
 void HighsLpBackend::notifyExternalChange(uint32_t changes) {
-  if (changes) { abandonPin(); saved_pin_.reset(); pin_cache_.clear(); }
+  if (changes) { dropPinState(); }
   LpSolverInterface::notifyExternalChange(changes);
   if (changes & (kLpExternalChangeBounds | kLpExternalChangeStructure))
     recountCrossed();
@@ -1837,7 +2217,7 @@ void HighsLpBackend::notifyExternalChange(uint32_t changes) {
 // ---- HiGHS-only set-up ---------------------------------------------------------
 
 HighsStatus HighsLpBackend::passHighsOptions(const HighsOptions& options) {
-  abandonPin(); saved_pin_.reset(); pin_cache_.clear();
+  dropPinState();
   const HighsStatus status = highs_.passOptions(options);
   return worseStatus(status, enforceInfiniteBound());
 }
@@ -1861,34 +2241,34 @@ void HighsLpBackend::initializeSingleThreadedProfiling(
 HighsStatus HighsLpBackend::setHighsOptionValue(const std::string& name,
                                                 bool value) {
   if (name == "infinite_bound") return HighsStatus::kError;
-  abandonPin(); saved_pin_.reset(); pin_cache_.clear();
+  dropPinState();
   return highs_.setOptionValue(name, value);
 }
 
 HighsStatus HighsLpBackend::setHighsOptionValue(const std::string& name,
                                                 HighsInt value) {
   if (name == "infinite_bound") return HighsStatus::kError;
-  abandonPin(); saved_pin_.reset(); pin_cache_.clear();
+  dropPinState();
   return highs_.setOptionValue(name, value);
 }
 
 HighsStatus HighsLpBackend::setHighsOptionValue(const std::string& name,
                                                 double value) {
   if (name == "infinite_bound") return HighsStatus::kError;
-  abandonPin(); saved_pin_.reset(); pin_cache_.clear();
+  dropPinState();
   return highs_.setOptionValue(name, value);
 }
 
 HighsStatus HighsLpBackend::setHighsOptionValue(const std::string& name,
                                                 const std::string& value) {
   if (name == "infinite_bound") return HighsStatus::kError;
-  abandonPin(); saved_pin_.reset(); pin_cache_.clear();
+  dropPinState();
   return highs_.setOptionValue(name, value);
 }
 
 HighsStatus HighsLpBackend::setHighsOptionValue(const std::string& name,
                                                 const char* value) {
-  abandonPin(); saved_pin_.reset(); pin_cache_.clear();
+  dropPinState();
   return setHighsOptionValue(name, std::string(value));
 }
 

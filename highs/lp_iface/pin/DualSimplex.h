@@ -180,6 +180,24 @@ class DualSimplex {
   // Farkas multipliers w = -ybar of the last Infeasible result (sparse,
   // original row space).
   bool farkasRay(LpSparseVector& ray) const;
+  // Exports of ANY state of this LP (the live one or a checkpoint's), in
+  // original units.  Reduced costs of fixed structurals are computed fresh.
+  void exportColValues(const DualState& s, std::vector<double>& out) const;
+  void exportRowValues(const DualState& s, std::vector<double>& out) const;
+  void exportColDuals(const DualState& s, std::vector<double>& out) const;
+  void exportRowDuals(const DualState& s, std::vector<double>& out) const;
+  double exportColDual(const DualState& s, int j) const;
+  double exportRowDual(const DualState& s, int i) const;
+  // Largest bound violation of a basic variable and largest wrong-sign
+  // reduced cost of a nonbasic (non-fixed) variable, original units.
+  void infeasibilities(const DualState& s, double& primal, double& dual) const;
+  // Basis matrix queries on the LIVE state, original units, logical column
+  // -e_i (spec 2): row r of B^{-1} (m entries), row r of B^{-1} A (n
+  // entries) and B^{-1} a_j by position (m entries).  false: no factored
+  // state or index out of range.
+  bool basisInverseRow(int r, double* out);
+  bool basisTableauRow(int r, double* out);
+  bool basisTableauColumn(int j, double* out);
   const std::vector<int32_t>& basicHeader() const { return state_.head; }
   const DualState& state() const { return state_; }
 
@@ -209,7 +227,8 @@ class DualSimplex {
   void rebuildInfeasibility();
   void fixDualInfeasibility(bool allowShift);
   void rebuildEligible();
-  double freshReducedCost(int v) const;
+  double freshReducedCost(int v) const { return freshReducedCost(state_, v); }
+  double freshReducedCost(const DualState& s, int v) const;
   void placeNonbasic(int v);
   void addShift(int v, double amount, int64_t* source);
   bool cleanupWrongSign();
