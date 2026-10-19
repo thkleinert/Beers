@@ -333,7 +333,7 @@ class DualSimplex {
   // HBS_PIN_PERTURB_SCALED=1, HBS_PIN_PERTURB_TIES=0 (ladder off).
   bool entryPerturb = true;
   double entryPerturbMultiplier = 1.0;
-  bool perturbScaled = false;  // perturbation formula in scaled units
+  int perturbScaled = 0;  // perturbation units: 0 original, 1 scaled (base and xi), 2 base only, 3 xi only
   // Lazy form: a structural is shifted (status direction, fresh random
   // value, entryPerturbBase) at its first ratio-test candidacy in the solve
   // (O(candidates); replay: OR30 warm iterations 15.0k vs 18.9k without,
@@ -352,11 +352,22 @@ class DualSimplex {
   // identical with and without it (general30, enigma, interKP, seeds 0-3).
   // HBS_PIN_PERTURB_COLD=1 restores perturbation on cold solves.
   bool perturbColdSolves = false;
+  // No entry perturbation on LPs with at least perturbMaxRows rows (M4c
+  // item 3, HBS_PIN_PERTURB_MAX_ROWS; 0 = no limit).  On the large KKT LPs
+  // the perturbation multiplies the warm iterations (replay: neos m=35k
+  // 202k vs 74k, drayage m=10k 146k vs 18k) at 0.7-0.8 ms per iteration on
+  // neos, and espresso-300 shows no node-count gain there (neos lost to the
+  // time limit with it, solved in 101 s without).
+  int perturbMaxRows = 0;
   // Harris ratio-test tolerance ramp 0.5 -> 0.99 tolD over the first 100
   // updates after a refactor (6.3); false = 0.99 throughout
   // (HBS_PIN_HARRIS_RAMP=0).
   bool harrisRamp = true;
   bool coldEntry_ = false;  // the running iterate() came from solveFromBasis
+  // HBS_PIN_SOLVE_LOG: entry facts of the running solve
+  bool logEntryCold_ = false;
+  int logEntryInfeas_ = 0;
+  int64_t logEntryShifts_ = 0;
   // HBS_PIN_TIE_AVOID_ZEROCOST=1: Harris-group entering choice avoids
   // zero-cost structurals (see RatioTest::Input::avoid).
   bool tieAvoidZeroCost = false;

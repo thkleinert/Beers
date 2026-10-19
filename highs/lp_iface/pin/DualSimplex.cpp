@@ -82,12 +82,13 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_PERTURB_UNIFORM")) perturbUniform = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_TIES")) perturbTies = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_MULT")) entryPerturbMultiplier = std::atof(e);
-  if (const char* e = std::getenv("HBS_PIN_PERTURB_SCALED")) perturbScaled = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_SCALED")) perturbScaled = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_NODE_LP_STRICT_FARKAS")) strictFarkas = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_POLISH")) polishFraction = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_CUTOFF_EXACT")) relaxedBound = std::atoi(e) == 0;
   if (const char* e = std::getenv("HBS_PIN_FRESH_VALUES")) freshValues = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_HARRIS_RAMP")) harrisRamp = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_MAX_ROWS")) perturbMaxRows = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_COLD")) perturbColdSolves = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_RESTORE_VERIFY")) restoreKeepsVerifyBase = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_DELTA_DUALS")) deltaDuals = std::atoi(e) != 0;
@@ -118,7 +119,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
     double maxAbs = 0;
     int boxed = 0;
     for (int j = 0; j < n_; ++j) {
-      maxAbs = std::max(maxAbs, std::fabs(lp_.cost()[j] / (perturbScaled ? 1.0 : lp_.positionScale(j))));
+      maxAbs = std::max(maxAbs, std::fabs(lp_.cost()[j] / ((perturbScaled == 1 || perturbScaled == 2) ? 1.0 : lp_.positionScale(j))));
       boxed += lp_.colLower()[j] > -kLpInf && lp_.colUpper()[j] < kLpInf;
     }
     for (int i = 0; i < m_; ++i) boxed += lp_.rowLower()[i] > -kLpInf && lp_.rowUpper()[i] < kLpInf;
@@ -1928,6 +1929,20 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
                    state_.objective, ex, int(status), (long long)solveIterations_);
   }
   lastObjective_ = res.objective;
+  {
+    // Diagnostic (HBS_PIN_SOLVE_LOG=<path>): one line per solve -- cold
+    // entry, primal infeasibilities at entry, columns perturbed at entry,
+    // iterations, status (M4c item 2).
+    static FILE* solveLog = [] {
+      const char* path = std::getenv("HBS_PIN_SOLVE_LOG");
+      return path ? std::fopen(path, "w") : nullptr;
+    }();
+    if (solveLog)
+      std::fprintf(solveLog, "%lld cold=%d infeas=%d perturbed=%lld it=%lld st=%d obj=%.12g\n",
+                   (long long)counters_.solves, int(logEntryCold_), logEntryInfeas_,
+                   (long long)(counters_.entryShifts - logEntryShifts_), (long long)solveIterations_,
+                   int(status), res.objective);
+  }
   res.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - solveStart_).count();
   ++counters_.status[int(status) & 7];
   if (status == PinStatus::kUnreliable) {
@@ -1973,7 +1988,7 @@ void DualSimplex::perturbAtEntry(bool repair) {
     if (perturbZeroCostOnly && baseCost_[size_t(j)] != 0) continue;
     // Units: original (sc = C_j) or, like the reference, the solver's
     // scaled space (sc = 1).
-    const double sc = perturbScaled ? 1.0 : scale_[size_t(j)];
+    const double sc = (perturbScaled == 1 || perturbScaled == 3) ? 1.0 : scale_[size_t(j)];
     const bool lf = s.lower[size_t(j)] > -kLpInf, uf = s.upper[size_t(j)] < kLpInf;
     if (lf && uf && s.lower[size_t(j)] == s.upper[size_t(j)]) continue;
     const double c = baseCost_[size_t(j)] / sc;
@@ -2021,8 +2036,11 @@ void DualSimplex::perturbAtEntry(bool repair) {
 PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
   DualState& s = state_;
   postPerturbDone_ = false;
+  logEntryInfeas_ = int(s.infeasList.size());
+  logEntryShifts_ = counters_.entryShifts;
+  logEntryCold_ = coldEntry_;
   if (entryPerturb && !lazyEntryPerturb && s.valid && !s.infeasList.empty() &&
-      (perturbColdSolves || !coldEntry_)) {
+      (perturbColdSolves || !coldEntry_) && (perturbMaxRows <= 0 || m_ < perturbMaxRows)) {
     // Mode 3 (S2): the reference solver's gate -- no perturbation when the
     // entry point is near-optimal (fewer than 1000 primal infeasibilities,
     // none larger than 1e-3 in scaled units).

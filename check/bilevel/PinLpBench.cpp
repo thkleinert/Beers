@@ -622,7 +622,7 @@ int main(int argc, char** argv) {
     std::printf("\nB counters: solves=%lld cold=%lld warm=%lld zero=%lld iters=%lld refactors=%lld "
                 "flips=%lld shifts=%lld shiftRemovals=%lld sideFlips=%lld stalls=%lld "
                 "accFail=%lld rejected=%lld cutoffChecks=%lld infChecks=%lld edits=%lld moves=%lld "
-                "checkpoints=%lld activations=%lld actRefactors=%lld weightSeeds=%lld maxDrift=%.3g "
+                "checkpoints=%lld activations=%lld actRefactors=%lld weightSeeds=%lld maxDrift=%.3g maxDualDrift=%.3g "
                 "cp_saved=%lld cp_hits=%lld cp_misses=%lld\n",
                 (long long)c.solves, (long long)c.coldSolves, (long long)c.warmSolves,
                 (long long)c.zeroPivotSolves, (long long)c.iterations, (long long)c.refactors,
@@ -631,7 +631,7 @@ int main(int argc, char** argv) {
                 (long long)c.rejectedRows, (long long)c.cutoffChecks, (long long)c.infeasibleChecks,
                 (long long)c.edits, (long long)c.editMoves, (long long)c.checkpoints,
                 (long long)c.activations, (long long)c.activationRefactors,
-                (long long)c.weightSeeds, c.maxDrift, (long long)B[0].cpSaved,
+                (long long)c.weightSeeds, c.maxDrift, c.maxDualDrift, (long long)B[0].cpSaved,
                 (long long)B[0].cpHits, (long long)B[0].cpMisses);
     std::printf("B counters2: verifications=%lld verifyFailures=%lld primalCleanups=%lld "
                 "perturbations=%lld tiePert=%lld entryPert=%lld coldExchanges=%lld exchangeSwaps=%lld full=%lld (nobase %lld period %lld "
