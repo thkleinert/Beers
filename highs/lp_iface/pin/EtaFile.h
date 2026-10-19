@@ -44,6 +44,13 @@ class EtaFile {
   bool hasRowIndex() const { return rowIndex_; }
   int pivotPosition(int j) const { return pivotPos_[size_t(j)]; }
   double pivotValue(int j) const { return pivotVal_[size_t(j)]; }
+  // Refactor cost rule (Addendum E1), all per slot so truncation restores
+  // them exactly: S_t = stored entries of slots 1..t (= liveEntries()),
+  // P_t = sum over j <= t of S_j, and the running max over slots 1..t of
+  // ||eta_j||_inf / |eta_p,j| (growth, E2).
+  int64_t storedS() const { return int64_t(start_[size_t(t_)]); }
+  int64_t prefixP() const { return prefixP_[size_t(t_)]; }
+  double growthMax() const { return growth_[size_t(t_)]; }
 
   // Appends eta (position-indexed; p = pivot position).  Refuses (returns
   // false, nothing stored) when |eta[p]| < tol.updatePivot or not finite.
@@ -52,14 +59,19 @@ class EtaFile {
   void truncate(int t);
 
   // x <- E_t^{-1} ... E_1^{-1} x (FTRAN pass, after the B0 solve).
-  void applyForward(IndexedVector& x) const;
+  // Returns the eta entries touched (slots whose pivot component is
+  // nonzero), the work count of the refactor rule (E1).
+  int64_t applyForward(IndexedVector& x) const;
   // c <- E_1^{-T} ... E_t^{-T} c (BTRAN pass, before the B0^T solve).
   // useRowIndex selects the row-index path (requires hasRowIndex()).
-  void applyBackward(IndexedVector& c, bool useRowIndex) const;
+  // Returns the eta entries touched (dot path: S_t; row path: the row
+  // entries visited).
+  int64_t applyBackward(IndexedVector& c, bool useRowIndex) const;
 
  private:
-  void applyBackwardDot(IndexedVector& c) const;
-  void applyBackwardRows(IndexedVector& c) const;
+  int64_t applyBackwardDot(IndexedVector& c) const;
+  int64_t applyBackwardRows(IndexedVector& c) const;
+  void growSlots(int j);
 
   int m_ = 0;
   int t_ = 0;
@@ -70,6 +82,8 @@ class EtaFile {
   std::vector<int32_t> pivotPos_;
   std::vector<double> pivotVal_;
   std::vector<uint64_t> slotSerial_;
+  std::vector<int64_t> prefixP_;  // per slot: P_j
+  std::vector<double> growth_;    // per slot: max growth of slots 1..j
   std::vector<int32_t> pIdx_;
   DoubleArray pVal_;
   // Row index.
@@ -113,6 +127,11 @@ class CompactEtaFile {
     return int64_t(etaEnd_[size_t(t_)]) + int64_t(patEnd_[size_t(t_)]);
   }
   int pivotPosition(int j) const { return pivotPos_[size_t(j)]; }
+  // Refactor cost rule (E1), as EtaFile: S_t = liveEntries() (etas plus
+  // leave and enter patterns), P_t, growth max.
+  int64_t storedS() const { return liveEntries(); }
+  int64_t prefixP() const { return prefixP_[size_t(t_)]; }
+  double growthMax() const { return growth_[size_t(t_)]; }
   int32_t leaving(int j) const { return leave_[size_t(j)]; }
   int32_t entering(int j) const { return enter_[size_t(j)]; }
   // Enter pattern of slot j: [enterPatternBegin(j), enterPatternEnd(j)).
@@ -141,11 +160,12 @@ class CompactEtaFile {
   void truncate(int t);
 
   // v <- structural part after the slots 1..t (FTRAN, D1); b is the
-  // right-hand side by row (dense values, zero where absent).
-  void applyForward(IndexedVector& v, const double* b) const;
+  // right-hand side by row (dense values, zero where absent).  Returns the
+  // entries touched (leave-pattern dots + etas of slots with xp != 0).
+  int64_t applyForward(IndexedVector& v, const double* b) const;
   // (t_v, t_b) <- slots t..1 transposed (BTRAN, D1); t_b accumulates into
-  // y (by row).
-  void applyBackward(IndexedVector& tv, IndexedVector& y) const;
+  // y (by row).  Returns the entries touched.
+  int64_t applyBackward(IndexedVector& tv, IndexedVector& y) const;
 
  private:
   int n_ = 0;
@@ -155,6 +175,8 @@ class CompactEtaFile {
   std::vector<int32_t> pivotPos_, leave_, enter_;
   std::vector<double> pivotVal_;
   std::vector<uint64_t> slotSerial_;
+  std::vector<int64_t> prefixP_;
+  std::vector<double> growth_;
   std::vector<int32_t> eVar_, pVar_;
   DoubleArray eVal_, pVal_;
 };

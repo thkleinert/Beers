@@ -175,7 +175,11 @@ Kkt kktCheck(const LpModel& md, const std::vector<double>& cl, const std::vector
     }
     const double djd = double(dj);
     const double allow = double(b1 - b0 + 64) * kU * mag;
-    k.redcost = std::max(k.redcost, std::fabs(djd - d[size_t(j)]) / (1 + std::fabs(djd)));
+    const double rc = std::fabs(djd - d[size_t(j)]) / (1 + std::fabs(djd));
+    if (rc > 1e-7 && std::getenv("HBS_PIN_KKT_DEBUG"))
+      std::cout << "  redcost col " << j << " d=" << d[size_t(j)] << " c-A'y=" << djd << " cost=" << md.col_cost[size_t(j)]
+                << " basic=" << int(b.valid && b.col_status[size_t(j)] == LpBasisStatus::kBasic) << '\n';
+    k.redcost = std::max(k.redcost, rc);
     const double l = cl[size_t(j)], u = cu[size_t(j)];
     k.primal = std::max(k.primal, std::max(l - x[size_t(j)], x[size_t(j)] - u));
     const LpBasisStatus st = b.col_status[size_t(j)];
@@ -603,6 +607,55 @@ void testPhase1Release() {
                 r.objective <= -10.0 * k + 1e-7 * 10 * k,
             tag + ": cutoff " + pinStatusName(r.status) + " " + fmt(r.objective));
     }
+  }
+}
+
+// R2 HBS_PIN_PERTURB_FREE: the entry perturbation of the basic zero-cost
+// column x1 moves y_0 and turns the nonbasic free column x0 dual
+// infeasible; with the knob the perturbation is dropped for the solve (the
+// reference solver's found-free -> phase-1-unbounded -> cleanup outcome),
+// without it the solve is perturbed and repaired.  Both reach the optimum.
+//   min x2; r0: x0 + x1 = 1; r1: x0 + x2 >= 2; x0 free, x1, x2 in [0, 10].
+void testPerturbFreeAbort() {
+  Dense A{2, 3, std::vector<double>(6, 0.0)};
+  A.at(0, 0) = 1;
+  A.at(0, 1) = 1;
+  A.at(1, 0) = 1;
+  A.at(1, 2) = 1;
+  LpModel md = toModel(A, {0, 0, 1}, {-inf, 0, 0}, {inf, 10, 10}, {1, 2}, {1, inf});
+  for (int mode : {0, 1, 2, 5}) {
+    DualSimplex ds;
+    ds.perturbFreeAbort = mode;
+    ds.perturbFreeMin = 1;  // mode 5: one free column of three is enough
+    ds.perturbFreeShare = 0.1;
+    ds.perturbColdSolves = true;  // perturb this (cold) entry
+    ds.entryPerturb = true;
+    check(ds.load(md), "perturb-free load");
+    LpBasis bs;
+    bs.valid = true;
+    bs.col_status = {LpBasisStatus::kZero, LpBasisStatus::kBasic, LpBasisStatus::kLower};
+    bs.row_status = {LpBasisStatus::kLower, LpBasisStatus::kBasic};
+    PinRequest req;
+    const PinResult r = ds.solveFromBasis(bs, req);
+    const std::string tag = "perturb-free mode=" + std::to_string(mode);
+    check(r.status == PinStatus::kOptimal && std::fabs(r.objective - 1.0) < 1e-9,
+          tag + ": " + pinStatusName(r.status) + " " + fmt(r.objective));
+    const Counters& c = ds.counters();
+    if (mode == 0)
+      check(c.perturbFreeAborts == 0 && c.entryPerturbations == 1,
+            tag + ": control not perturbed (aborts " + std::to_string(c.perturbFreeAborts) + ")");
+    else if (mode == 5)
+      check(c.perturbFreeSkips == 1 && c.perturbFreeAborts == 0 && c.entryPerturbations == 0,
+            tag + ": structural rule did not fire (skips " + std::to_string(c.perturbFreeSkips) + ")");
+    else
+      check(c.perturbFreeAborts == 1 && c.entryPerturbations == 0,
+            tag + ": gate did not fire (aborts " + std::to_string(c.perturbFreeAborts) + ", perturbations " +
+                std::to_string(c.entryPerturbations) + ")");
+    const Kkt kk = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
+    check(kk.ok(1e-7), tag + ": kkt " + kk.str());
+    std::cout << tag << ": aborts=" << c.perturbFreeAborts << " skips=" << c.perturbFreeSkips
+              << " perturbations=" << c.entryPerturbations
+              << " iterations=" << r.iterations << '\n';
   }
 }
 
@@ -1811,6 +1864,20 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
         if (std::getenv("HBS_PIN_KKT_DEBUG") && reported < 3) {
           const DualState& st = rp.engine().state();
           const int n = st.n;
+          {
+            std::vector<double> xs, rs;
+            rp.engine().getColValues(xs);
+            rp.engine().getRowValues(rs);
+            for (int v = 0; v < st.n + st.m; ++v) {
+              const double xv = v < n ? xs[size_t(v)] : rs[size_t(v - n)];
+              const double l = v < n ? rp.colLower()[size_t(v)] : rp.rowLower()[size_t(v - n)];
+              const double u = v < n ? rp.colUpper()[size_t(v)] : rp.rowUpper()[size_t(v - n)];
+              if (std::max(l - xv, xv - u) > 1e-7)
+                std::cout << "  primal-bad var " << v << " status=" << int(st.status[size_t(v)]) << " x=" << xv
+                          << " state x=" << st.x[size_t(v)] << " lower=" << l << " upper=" << u
+                          << " state lower=" << st.lower[size_t(v)] << " upper=" << st.upper[size_t(v)] << '\n';
+            }
+          }
           for (int v = 0; v < st.n + st.m; ++v) {
             const double dv = v < n ? rp.engine().colDual(v) : rp.engine().rowDual(v - n);
             const uint8_t ss = st.status[size_t(v)];
@@ -2023,6 +2090,16 @@ void testWorkloads() {
                           : 0;
   for (const TraceSpec& s : specs) {
     if (!only.empty() && !only.count(s.name)) continue;
+    only.erase(s.name);
+    const auto t0 = std::chrono::steady_clock::now();
+    testWorkload(s, cap);
+    std::cout << "  seconds=" << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()
+              << '\n';
+  }
+  // Names outside the unit set (HBS_PIN_WORKLOADS, any trace in the
+  // workload directory) replay in full.
+  for (const std::string& name : only) {
+    const TraceSpec s{name.c_str(), 0};
     const auto t0 = std::chrono::steady_clock::now();
     testWorkload(s, cap);
     std::cout << "  seconds=" << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count()
@@ -2194,6 +2271,7 @@ int main(int argc, char** argv) {
     testPrimalCleanupFault();
     testPhase1Release();
     testRatioGroup();
+    testPerturbFreeAbort();
     testToleranceEdges();
     testTightCutoff();
   }

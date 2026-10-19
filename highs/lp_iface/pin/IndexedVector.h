@@ -86,6 +86,12 @@ class IndexedVector {
   // Logical dimension change without reallocation; requires a clear vector
   // and dim <= capacity.
   void setDim(int dim);
+  // Logical dimension change that keeps the contents (Forrest-Tomlin pivot
+  // space, Addendum F).  Growing: storage is extended if needed (values
+  // kept).  Shrinking: listed positions >= dim are removed from the index
+  // and every value >= dim is zeroed; the vector leaves indexed mode if
+  // the remaining count exceeds the new fill limit.
+  void resizeKeep(int dim);
   int dim() const { return dim_; }
 
   double* values() { return val_.data(); }

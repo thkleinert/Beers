@@ -52,6 +52,67 @@ struct Tolerances {
   double rowIndexEtaFactor = 4.0;    // sparse eta BTRAN when E > this * m ...
   int rowIndexMinUpdates = 16;       // ... or t > this
   double rowIndexRhsDensity = 0.05;  // ... and the rhs density is below
+
+  // Refactor policy (spec Addendum E).  0 legacy (sections 5.4/6.5: update
+  // cap, work factor, drift halving), 1 cost rule: refactor before the
+  // next iteration iff kappa (t S_t - P_t) >= R, t >= refactorMinUpdates;
+  // forced at refactorMaxUpdates and by the memory guard (S_t >
+  // refactorMemoryFactor (F + nnz(A[:,S])), row-index pool trigger above)
+  // and by eta growth > growthLimit.  2 nohalve: legacy triggers (cap 64,
+  // work factor, row pool) without the drift halving of maxUpdates; drift
+  // is measured and handled by fresh values from the current factor (E2).
+  // Env HBS_PIN_REFACTOR=legacy|cost|nohalve.
+  int refactorPolicy = 2;  // default nohalve (M4g)
+  int refactorMinUpdates = 4;
+  int refactorMaxUpdates = 256;
+  double refactorMemoryFactor = 8.0;
+  // ... but never below this many stored entries (8 MB): on small dense
+  // LPs etas outgrow the factor long before memory matters (enigma: 3.6k
+  // guard refactors at S_t ~ 3.5k), and the cost rule decides there.
+  double refactorMemoryFloor = double(1 << 20);
+  double refactorEndFraction = 0.7;  // solve-end refactor threshold (E3)
+  double growthLimit = 1e7;          // max ||eta||_inf / |eta_p| (E2)
+  double kappaAlpha = 0.1;           // EWMA weight of the newest sample
+  // Unit weights of the build cost R in eta-work units (one unit = one eta
+  // entry or slot visited in an eta pass, ~2.5 cycles: median over the 21
+  // replay traces).  Calibrated once (M4g, reports/M4g-kernel-log.md
+  // section 1) from the refactor/minor-build/recompute/verify cycle
+  // counters of a cost-mode run of the 21 traces, then fixed:
+  // cycles per counted item / 2.51 cycles per unit, medians over traces;
+  // the Markowitz phase as pivots + Schur entries by least squares.
+  double refactorWeightEntry = 2.8;      // per Schur entry updated
+  double refactorWeightPivot = 270.0;    // per Markowitz pivot
+  double refactorWeightSingleton = 40.0; // per singleton pivot
+  double refactorWeightDensePivot = 410.0; // per dense-tail pivot
+  double refactorWeightInput = 10.5;     // per minor input entry (input, compaction, views)
+  double refactorWeightRow = 20.0;       // per row (classification, epoch maps)
+  double refactorWeightRecompute = 1.0;  // per recompute / verify entry ...
+  double refactorWeightRecomputeRow = 52.0;  // ... plus per row (LS fit)
+  // Test knobs (stress extremes): R is scaled by refactorCostScale (0: the
+  // rule fires at every t >= refactorMinUpdates); kappa >= 0 overrides the
+  // measured hit factor (0: never by the rule, epochs run to the cap).
+  double refactorCostScale = 1.0;
+  double refactorKappaOverride = -1.0;
+
+  // Forrest-Tomlin epochs (Addendum F4): refactor when the dead base
+  // entries exceed ftDeadFraction (F + nnz(A[:,S])), a row-eta multiplier
+  // exceeds ftMultLimit, or the running |det(M_t) / det(M_0)| leaves
+  // [1 / ftDetRange, ftDetRange]; bordering growth max(32, k0 / 4).
+  double ftDeadFraction = 0.5;
+  // 1e4, not F4's 1e7: FT eliminates without pivoting, and multipliers in
+  // [1e4, 1e7) raised the primal drift at refactor by 1e2-1e4x over PFI
+  // (OR30 3.6e-6 vs 8.3e-9; 1e4: 7e-9) for 3-13% more refactors (M5c).
+  double ftMultLimit = 1e4;
+  double ftDetRange = 1e12;
+  // Per-epoch mode selection (F5): FT iff ratio >= ftEnterRatio and eta
+  // share >= ftEnterShare; leave iff ratio < ftLeaveRatio or share <
+  // ftLeaveShare; decided once >= ftAutoMinUpdates updates were seen.
+  double ftEnterRatio = 8.0, ftEnterShare = 0.10;
+  double ftLeaveRatio = 4.0, ftLeaveShare = 0.05;
+  int ftAutoMinUpdates = 16;
+  // Weight of the newest epoch in the per-mode moving averages of ratio and
+  // share that the rule compares (1: the previous epoch alone, as F5).
+  double ftAutoAlpha = 0.25;
 };
 
 }  // namespace pinlp

@@ -161,7 +161,15 @@ struct Counters {
   int64_t iterations = 0;
   int64_t boundFlips = 0;       // BFRT flips
   int64_t refactors = 0;
-  int64_t refactorReasons[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+  int64_t refactorReasons[12] = {};  // by RefactorReason
+  // Refactor policy (Addendum E, cost mode): fresh-from-current-factor
+  // recomputes (before Optimal, after an alpha mismatch in the 1e-9..1e-7
+  // band), their max relative drift and how many exceeded 1 (claims) /
+  // 1e3 (refactor), refactor-before-reject retries, solve-end refactors.
+  int64_t ffcRuns = 0, ffcAlpha = 0, ffcOver1 = 0, ffcRefactors = 0;
+  double ffcMaxDrift = 0;
+  int64_t pivotRetries = 0;
+  int64_t solveEndRefactors = 0, solveEndRepairs = 0;
   int64_t accuracyFailures = 0;
   int64_t rejectedRows = 0;
   int64_t costShifts = 0;
@@ -224,6 +232,11 @@ struct Counters {
   int64_t stalls = 0;
   int64_t perturbations = 0;
   int64_t tiePerturbations = 0;  // lazily perturbed tied candidates
+  int64_t tieLadderIterations = 0;  // dual iterations with the tie ladder active (R2)
+  int64_t tieLadderSolves = 0;      // solves in which the tie ladder engaged (R2)
+  int64_t adaptPerturbations = 0;   // R2 adaptive perturbations (in-solve + at entry)
+  int64_t perturbFreeAborts = 0;    // R2 entry perturbations dropped (free column turned infeasible)
+  int64_t perturbFreeSkips = 0;     // R2 solves left unperturbed by the sticky free-column rule
   int64_t entryPerturbations = 0;  // solves perturbed at entry
   int64_t entryShifts = 0;         // ... columns shifted
   int64_t cutoffChecks = 0;
@@ -516,6 +529,34 @@ class DualSimplex {
   // 300 s).  The node-count gains (general30, enigma, OR, interKP) are all
   // at m <= 1.3k.
   int perturbMaxRows = 10000;
+  // R2 adaptive entry perturbation for the solves the size gate leaves
+  // unperturbed (m >= perturbMaxRows; HBS_PIN_PERTURB_ADAPT): 1 = in-solve,
+  // once at least perturbAdaptMinIters iterations ran and the share of zero
+  // dual steps reaches perturbAdaptShare, the entry perturbation (times
+  // perturbAdaptMult) is applied there (same shifts, same removal); 2 = 1
+  // plus at entry when the LP's EWMA of that share over solves with at
+  // least perturbAdaptMinIters iterations is at or above the threshold.
+  int perturbAdapt = 0;
+  double perturbAdaptShare = 0.2;    // HBS_PIN_PERTURB_ADAPT_SHARE
+  int perturbAdaptMinIters = 100;    // HBS_PIN_PERTURB_ADAPT_MIN
+  double perturbAdaptMult = 1.0;     // HBS_PIN_PERTURB_ADAPT_MULT
+  // R2 (HBS_PIN_PERTURB_FREE): 1 = no entry perturbation in a solve where
+  // it would turn a nonbasic free column dual infeasible (the reference
+  // solver's outcome: found-free -> phase 1 unbounded -> perturbation
+  // removed); 2 = also no tie ladder in such a solve; 3 = 2, and after
+  // the first such solve the LP runs without entry perturbation and tie
+  // ladder (sticky until the next load); 4 = 3, and an LP whose free
+  // structurals are at least perturbFreeShare of its columns and at least
+  // perturbFreeMin is unperturbed from the load on (the reference solver
+  // runs air04 / air05 node LPs unperturbed: every sampled record goes
+  // found-free -> phase 1 unbounded -> cleanup); 5 = only the structural
+  // rule of 4 (no per-solve check: the per-solve drop changed enigma's
+  // whole-solver trees, 6 free columns, nodes 26-33k -> 36-51k).
+  // DEFAULT 5 (R2 replay tree vs 0: air04 0.64, air05 0.46, every other
+  // trace bitwise unchanged; gate-instance trees identical).
+  int perturbFreeAbort = 5;
+  double perturbFreeShare = 0.025;  // HBS_PIN_PERTURB_FREE_SHARE
+  int perturbFreeMin = 100;         // HBS_PIN_PERTURB_FREE_MIN
   // Dual phase 1 (M4d item 2) for nonbasic variables whose reduced cost
   // demands an infinite side (cold restores of bases from other nodes,
   // releases): wrong signs up to phase1ShiftLimit * tolD_j are cost-shifted
@@ -593,6 +634,17 @@ class DualSimplex {
   // Ratio test large-alpha fallback cap (RatioTest::Input::finalCompareCap,
   // HBS_PIN_LARGE_ALPHA; 0 off, the reference solver uses 1).
   double largeAlphaCap = 0;
+  // R2 middle rule: band-limited large-alpha fallback (RatioTest::Input::
+  // alphaBand, HBS_PIN_ALPHA_BAND; 0 off) and BFRT slope reserve
+  // (RatioTest::Input::flipKeep, HBS_PIN_FLIP_KEEP; 0 = plain BFRT).
+  double alphaBand = 0;
+  double flipKeep = 0;
+  // R2 reference-like ratio-test thresholds: candidateRamp (HBS_PIN_CAND_RAMP)
+  // = candidate |alpha| threshold 1e-9 / 3e-8 / 1e-6 for < 10 / < 20 / more
+  // updates since the refactor; harrisFixed (HBS_PIN_HARRIS_FIXED) > 0 =
+  // fixed Harris factor (the reference relaxes by the full tolD: 1).
+  bool candidateRamp = false;
+  double harrisFixed = 0;
   // Harris slack for free ratio-test candidates (HBS_PIN_FREE_HARRIS).
   bool freeHarris = false;
   // Diagnostics (R1): one line per dual / primal iteration and per solve
@@ -621,6 +673,13 @@ class DualSimplex {
   uint64_t perturbSeed = 0;
   bool perturbTies = true;
   double perturbScale = 100.0;
+  // R2: tie-ladder scale on the LPs the size gate leaves without entry
+  // perturbation (m >= perturbMaxRows; HBS_PIN_TIE_SCALE_LARGE; <= 0 =
+  // perturbScale).  There the ladder is the only perturbation and 100 tolD
+  // shifts reorder real reduced costs.
+  // DEFAULT 30 (R2 replay tree vs 100: neos-933966 0.38, neos-950242
+  // 0.85, drayage 0.96).
+  double perturbScaleLarge = 30;
   bool perturbAgain = false;  // also re-perturb shifted ties
   // Perturb only after this many zero dual steps (degenerate pivots) in the
   // solve: short solves then never pay the perturbation and its removal.
@@ -858,6 +917,7 @@ class DualSimplex {
   // Iteration.
   PinResult iterate(const PinRequest& request, PinResult result);
   void perturbAtEntry(bool repair = true);
+  void adaptPerturb();  // R2: perturbAtEntry from the adaptive trigger
   int chooseRow();
   void price(const IndexedVector& rho);
   bool cutoffProven(double cutoff);
@@ -971,6 +1031,23 @@ class DualSimplex {
   // Per solve.
   int itersSinceRefactor_ = 0;
   int maxUpdates_ = 64;          // own refactor trigger (halved on drift)
+  // Cost policy (Addendum E2): iterations since x/d were last recomputed
+  // from a factor, last measured relative drift (max of primal and dual),
+  // a pending fresh recompute, the per-epoch pivot-rejection retry.
+  int itersSinceFresh_ = 0;
+  double lastPrimalDrift_ = 0, lastDualDrift_ = 0;
+  bool ffcPending_ = false;
+  bool pivotRetryUsed_ = false;
+  bool legacyCapDue() const {
+    return tol_.refactorPolicy != 1 && itersSinceRefactor_ >= maxUpdates_;
+  }
+  // x_B, d and the objective from the current factor (no refactor);
+  // returns the measured relative drift (cost mode).
+  double freshFromCurrentFactor();
+  // Solve end (E3): factor-only refactor when the cost rule is due at
+  // refactorEndFraction.
+  void refactorAtSolveEnd();
+  std::vector<int32_t> endHead_;
   int driftCleanRun_ = 0;        // consecutive refactors below the threshold
   int epochUpdates_ = 0;         // updates of the epoch the last refactor ended
   int cleanupRounds_ = 0;
@@ -986,7 +1063,15 @@ class DualSimplex {
   int stallCount_ = 0;
   double shiftObjective_ = 0;
   double perturbBaseOrig_ = 0;  // native-like perturbation base (load)
-  int degenerateSteps_ = 0;  // objective moved by cost shifts (stall test)
+  int degenerateSteps_ = 0;
+  bool tieLadderEngaged_ = false;
+  bool perturbFreeAborted_ = false;  // R2: this solve's entry perturbation was dropped
+  bool perturbFreeSticky_ = false;      // R2: a per-solve drop happened in this LP (modes 3, 4)
+  bool perturbFreeStructural_ = false;  // R2: free-column density rule holds (modes 4, 5)
+  int numFreeColumns_ = 0;
+  bool adaptPerturbed_ = false;     // R2: adaptive perturbation applied in this solve
+  double adaptDegenEwma_ = 0;       // R2: EWMA of the zero-dual-step share (mode 2)
+  int64_t adaptSamples_ = 0;  // the tie ladder engaged in this solve (counter)  // objective moved by cost shifts (stall test)
   int64_t lastCutoffCheck_ = -1000000;
   int64_t solveIterations_ = 0;
   // Last result (exports).
@@ -1000,6 +1085,17 @@ class DualSimplex {
   bool hasRay_ = false;
   Counters counters_;
   uint64_t rng_ = 0x2545F4914F6CDD1Dull;
+  // S2b (HBS_PIN_FROZEN_RANDOM=1): the random factors u of the repair
+  // margin (shiftTarget), the tie ladder and the stall perturbation are a
+  // hash of (perturbSeed, variable, purpose) instead of draws from the
+  // running stream rng_, so a variable gets the same factor at every solve
+  // of the epoch (native: simplex_freeze_random_vectors).  The entry
+  // perturbation is per-column hashed in either mode.  Measured (S2b,
+  // 4 seeds, node-limited): no tree effect beyond seed noise (OR30x100
+  // gap at 100k nodes 4.0-6.8% vs 4.8-6.8%, ic97 / panel unchanged), so
+  // off; kept as a deterministic knob.
+  bool frozenRandom = false;
+  double drawUniform(int v, uint64_t purpose);
   std::chrono::steady_clock::time_point solveStart_;
 };
 

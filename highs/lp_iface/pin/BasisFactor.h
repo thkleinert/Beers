@@ -74,6 +74,7 @@
 #include "lp_iface/pin/IndexedVector.h"
 #include "lp_iface/pin/LpData.h"
 #include "lp_iface/pin/MinorFactor.h"
+#include "lp_iface/pin/MinorUpdate.h"
 #include "lp_iface/pin/Tolerances.h"
 
 namespace pinlp {
@@ -87,6 +88,11 @@ constexpr int kSolveClassCount = 5;
 // 0.52, general30 0.30, drayage 0.10, cap6000/enigma ~0).
 enum class EtaMode : int { kFull = 0, kCompact, kAuto };
 
+// Forrest-Tomlin update of the minor (Addendum F), per epoch: kOff never,
+// kOn every epoch (that has no deferred rows), kAuto chosen at each
+// refactor from the ending epoch's counters (F5).  Env HBS_PIN_FT.
+enum class FtMode : int { kOff = 0, kOn, kAuto };
+
 enum RowTag : int8_t { kRowMinor = 0, kRowSlack = 1, kRowDeferred = 2 };
 
 enum class RefactorReason {
@@ -97,7 +103,13 @@ enum class RefactorReason {
   kAccuracy,
   kUpdateRejected,
   kDeferredActivation,
+  kCost,         // cost rule (Addendum E1)
+  kMemory,       // memory guard (E1)
+  kGrowth,       // eta growth (E2)
+  kPivotRetry,   // refactor before rejecting a row (E2)
+  kFtLimit,      // Forrest-Tomlin epoch: bordering growth, dead entries, stability (F4)
 };
+constexpr int kRefactorReasonCount = 12;
 
 struct FactorEpoch {
   int numCol = 0;
@@ -126,10 +138,23 @@ struct FactorEpoch {
   DoubleArray actVal;
   std::vector<int32_t> actOfRow;  // m: index into actRows or -1
   EtaFile etas;          // full mode
-  CompactEtaFile cetas;  // compact mode
+  CompactEtaFile cetas;  // compact mode (also the slot bookkeeping of ft epochs)
+  // Forrest-Tomlin epochs (Addendum F): compact = true (logical components
+  // regenerated as in D1; cetas holds the slots' serials, positions and
+  // enter patterns, no etas) and ftu carries the minor update.  With the
+  // shadow counter (env HBS_PIN_FT_SHADOW) ftu also follows full/compact
+  // epochs without being used by the solves (ftShadow: still in step).
+  bool ft = false;
+  bool ftShadow = false;
+  bool ftAltCompact = false;  // ft epoch: PFI alternative would be compact (F5 ratio)
+  MinorUpdate ftu;
   int64_t structuralNnz = 0;  // nnz(A[:, S])
   int64_t a21Nnz = 0;         // entries of A[:, S] on R2 rows
   int numDeferred = 0;
+  // Build cost R of this epoch in eta-entry units (Addendum E1): the minor
+  // build, epoch maps, and the recompute + full verification that follow a
+  // rule refactor (closed-form entry counts); addEpochWork adds more.
+  double buildWork = 0;
 };
 
 // Checkpoint handle (Addendum C1): {eta count t, serial of slot t, epoch
@@ -180,6 +205,41 @@ class BasisFactor {
   // Eta representation of the epochs built by later refactors.
   void setEtaMode(EtaMode mode) { etaMode_ = mode; }
   EtaMode etaMode() const { return etaMode_; }
+  void setFtMode(FtMode mode) { ftMode_ = mode; }
+  FtMode ftMode() const { return ftMode_; }
+  // Shadow Forrest-Tomlin counter (M5a): follow full/compact epochs with
+  // an FT structure that the solves do not use.
+  void setFtShadow(bool on) { ftShadowOn_ = on; }
+  // Forrest-Tomlin statistics (shadow or ft epochs).  Per accepted update:
+  // stored spike entries, row-eta entries (rho), row links (= spike),
+  // dead base entries added; rejections; the PFI comparison (full mode:
+  // entries appended to the eta file; compact: etas + patterns; alpha
+  // nonzeros).
+  struct FtStats {
+    int64_t updates = 0, spike = 0, rho = 0, links = 0, dead = 0;
+    int64_t borders = 0, kinds[4] = {0, 0, 0, 0};  // S->S, L(R2) leaves/S, S/L(R1), L(R2)/L
+    int64_t rejectAccuracy = 0, rejectSmall = 0, shadowStops = 0;
+    int64_t pfiStored = 0, alphaNnz = 0;
+    double maxRelErr = 0;  // |delta - alpha u_old| / (1 + |delta|)
+    // Running max |mult| of the epoch after each accepted update: < 1e2,
+    // < 1e4, < 1e6, >= 1e6; and |delta| / |u_old| < 1e-6 counts.
+    int64_t multHist[4] = {0, 0, 0, 0}, smallRatio = 0;
+    int64_t epochs = 0, ftEpochs = 0, spikeSaved = 0, spikeRecomputed = 0;
+    // F5 decisions: count, switches into / out of FT, sums of ratio and
+    // share at the decisions (by the ending epoch's mode: 0 PFI, 1 FT).
+    int64_t decisions[2] = {0, 0}, switchOn = 0, switchOff = 0;
+    double ratioSum[2] = {0, 0}, shareSum[2] = {0, 0};
+    // rdtsc: 0 update (row eta + append), 1 FTRAN minor part, 2 BTRAN minor
+    // part, 3 spike recompute; FTRAN 4 L, 5 forward, 6 U, 7 pivot->var map,
+    // 8 expansion; BTRAN 9 gather, 10 U^T, 11 backward + L^T + rows.
+    uint64_t cycles[12] = {};
+  };
+  const FtStats& ftStats() const { return ftStats_; }
+  // Work outside the factor of the current iteration (PRICE entries), the
+  // denominator part of the F5 eta share that the factor does not see.
+  void noteIterationWork(int64_t w) {
+    if (!workPaused_) epc_.outerWork += double(w);
+  }
   double compactShare = 0.6;  // kAuto threshold
   // Compact-mode statistics (D5.4).
   struct CompactStats {
@@ -202,8 +262,30 @@ class BasisFactor {
   struct RefactorProfile {
     uint64_t cycles[4] = {};
     int64_t calls = 0;
+    // Cost-rule calibration (M4g): summed raw counts of R's components:
+    // 0 Schur entries, 1 Markowitz pivots, 2 singletons, 3 dense pivots,
+    // 4 input entries, 5 rows, 6 recompute + verify entries, 7 weighted
+    // build part (without the recompute).
+    double parts[8] = {};
   };
   const RefactorProfile& refactorProfile() const { return rprof_; }
+  // Eta-pass profile (M4g calibration of the cost rule's unit): rdtsc
+  // cycles of the full-mode eta passes and the eta entries they touched
+  // (all solve classes, also paused ones).
+  struct EtaProfile {
+    uint64_t cycles = 0;
+    int64_t work = 0;
+    int64_t calls = 0;
+    // Anatomy (env HBS_PIN_ETA_ANATOMY, Addendum D4 gate): nonzeros of the
+    // column FTRAN's minor vector after L (FT spike) and after U, full-file
+    // appends with their stored entries and nnz of B^{-1} a_q.
+    int64_t spikeL = 0, spikeU = 0, columnSolves = 0;
+    int64_t appends = 0, appended = 0, alphaNnz = 0;
+    // rdtsc of the B0 minor passes (full-mode solves): FTRAN L, U and
+    // expansion (+ eta pass), BTRAN U^T, L^T.
+    uint64_t minorCycles[5] = {};
+  };
+  const EtaProfile& etaProfile() const { return eprof_; }
   // Deterministic work of the solves (M4f), per solve class: calls, result
   // entries (indexed count, else the dimension), minor pivots reached
   // (indexed count of the pivot-space vector, else k), the same weighted by
@@ -265,6 +347,24 @@ class BasisFactor {
   bool restore(const FactorMark& mark);
 
   RefactorReason refactorReason() const;
+  // Cost rule (Addendum E1): kappa (t S_t - P_t) >= fraction R with
+  // t >= refactorMinUpdates.  Deterministic, a function of the eta file
+  // state (restored exactly by truncation), the epoch's R and kappa.
+  bool costDue(double fraction) const;
+  double costLhs() const;  // kappa (t S_t - P_t)
+  double costR() const {
+    return current_ ? current_->buildWork * tol_.refactorCostScale : 0.0;
+  }
+  double kappa() const { return tol_.refactorKappaOverride >= 0 ? tol_.refactorKappaOverride : kappa_; }
+  int64_t storedS() const;
+  int64_t prefixP() const;
+  double growthMax() const;
+  void addEpochWork(double w) {
+    if (current_) current_->buildWork += w;
+  }
+  int refactorPolicy() const { return tol_.refactorPolicy; }
+  // Pivot rejection (E2): one refactor before a row is rejected.
+  void flagPivotRetry() { pivotRetry_ = true; }
   void flagAccuracyFailure() { accuracyFailure_ = true; }
   void flagDeferredActivation() { deferredActivation_ = true; }
   // Compact epochs (D3): row i, deferred at the refactor, becomes an
@@ -293,8 +393,44 @@ class BasisFactor {
     return e.compact ? e.cetas.serial(t) : e.etas.serial(t);
   }
   static int64_t etaLive(const FactorEpoch& e) {
+    if (e.ft) return e.ftu.storedS() + e.cetas.liveEntries();
     return e.compact ? e.cetas.liveEntries() : e.etas.liveEntries();
   }
+  // Forrest-Tomlin pieces.
+  void ftShadowUpdate(FactorEpoch& e, int position, int q, const IndexedVector& alphaCol);
+  // Steps 1-2 of FTRAN for variable q's column into ftSpike_ (dim k0 + t).
+  void ftComputeSpike(const FactorEpoch& e, int q);
+  // Row eta input (U_t^{-T} e_p or U_t^{-T} A[i, S_t]) into ftEta_; then
+  // append.  Returns the append status.
+  FtAppend ftAppend(FactorEpoch& e, int position, int q, double alpha, bool shadow);
+  bool updateFt(int position, int q, const IndexedVector& alphaCol);
+  // FT epochs with t > 0 (F2): FTRAN (rhs by row -> out by position; the
+  // spike of variable spikeVar is kept for its update) and BTRAN (c by
+  // position, consumed -> y by row).  Positions map straight to pivots;
+  // the R2 logicals' components follow from D1 (A21 rows over the current
+  // structurals), the logical minor columns' from the minor.
+  void solveColumnFt(const IndexedVector& rhs, IndexedVector& out, SolveClass cls, int spikeVar);
+  void solveRowFt(IndexedVector& c, IndexedVector& y, SolveClass cls);
+  bool updateCompact(int position, int q, const IndexedVector& alphaCol);
+  bool updateCompactOrFull(int position, int q, const IndexedVector& alphaCol);
+  // kAuto: mode of the next epoch (F5), decided at the end of each epoch.
+  bool ftAutoNext_ = false;
+  double ftRatioAvg_[2] = {0, 0}, ftShareAvg_[2] = {0, 0};  // by mode (0 PFI, 1 FT)
+  bool ftAvgInit_[2] = {false, false};
+  bool lastEndedFt_ = false;
+ public:
+  bool lastEndedFt() const { return lastEndedFt_; }
+ private:
+  bool ftSpikeValid(const FactorEpoch& e, int q) const;
+  FtMode ftMode_ = FtMode::kOff;
+  bool ftShadowOn_ = false;
+  FtStats ftStats_;
+  IndexedVector ftWork_, ftSpike_, ftEta_;
+  int ftSpikeVar_ = -1;
+  uint64_t ftSpikeEpoch_ = 0, ftSpikeSerial_ = 0;
+  int ftSpikeT_ = -1;
+  FtScratch ftScratch_;
+  PathState ftPath_[2];  // update-time U^T solves (dead pivot row / bordered row)
   // Compact mode: current header/positions of the current epoch.
   void clearCompactState();
   void rebuildCompactState();  // head0 + slots 1..t of the current epoch
@@ -311,6 +447,37 @@ class BasisFactor {
   bool rowIndex_ = true;
   bool raised_ = false;
   bool accuracyFailure_ = false;
+  bool pivotRetry_ = false;
+  // Hit factor kappa (E1): eta entries touched by the iteration solves
+  // (column, tau, flip, row classes; not paused) since the last update,
+  // per S_t, as an EWMA sampled at each update.  Workspace state (C8).
+  int64_t etaWork_ = 0;
+  double kappa_ = 0;
+  bool kappaInit_ = false;
+  void noteEtaWork(int64_t w, SolveClass cls) {
+    eprof_.work += w;
+    ++eprof_.calls;
+    if (!workPaused_ && cls != SolveClass::kOther) {
+      etaWork_ += w;
+      epc_.etaWork += double(w);
+    }
+  }
+  // Per-epoch counters of the F5 mode selection (workspace; deterministic
+  // work counts, accumulated until an epoch ends with >= ftAutoMinUpdates
+  // updates seen).
+  // The storage ratio comes from sampled updates: in PFI epochs the shadow
+  // FT structure follows the first ftAutoMinUpdates updates (exact spike +
+  // rho + links against the PFI entries stored), in FT epochs every update
+  // (FT entries against what the PFI alternative would store).  After a
+  // decision to stay PFI the shadow pauses for 1, 2, 4, ... 64 epochs.
+  struct EpochCounters {
+    int64_t updates = 0, samples = 0;
+    double rNum = 0, rDen = 0;  // PFI entries / FT entries over the samples
+    double etaWork = 0, baseWork = 0, outerWork = 0;
+  } epc_;
+  int ftShadowSkip_ = 0, ftShadowBackoff_ = 0;
+  void ftDecide(const FactorEpoch& e);
+  void sampleKappa();
   bool deferredActivation_ = false;
   bool updateRejected_ = false;
   SolvePath pathMode_ = SolvePath::kAuto;
@@ -337,6 +504,9 @@ class BasisFactor {
   StampSet posStamp_;
   CompactStats cstats_;
   RefactorProfile rprof_;
+  EtaProfile eprof_;
+  bool anatomy_ = false;
+  static int64_t nonzeros(const IndexedVector& v);
   SolveWork work_stats_[kSolveClassCount];
   int64_t builds_ = 0, buildFill_ = 0;
   int64_t lastPivots_ = 0;  // minor pivots reached by the current solve
@@ -355,6 +525,9 @@ class BasisFactor {
     if (e.k) w.lines += double(lastPivots_) * double(e.minor.fill()) / double(e.k);
     w.etas += etaCount(e);
     w.etaEntries += double(etaLive(e));
+    if (cls != SolveClass::kOther)
+      epc_.baseWork += double(out.indexed() ? out.count() : out.dim()) +
+                       (e.k ? double(lastPivots_) * double(e.minor.fill()) / double(e.k) : 0.0);
     lastPivots_ = 0;
   }
 };

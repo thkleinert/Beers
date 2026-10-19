@@ -101,6 +101,13 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_FRESH_VALUES")) freshValues = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_HARRIS_RAMP")) harrisRamp = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_MAX_ROWS")) perturbMaxRows = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_ADAPT")) perturbAdapt = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_FREE")) perturbFreeAbort = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_FREE_SHARE")) perturbFreeShare = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_FREE_MIN")) perturbFreeMin = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_ADAPT_SHARE")) perturbAdaptShare = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_ADAPT_MIN")) perturbAdaptMinIters = std::max(1, std::atoi(e));
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_ADAPT_MULT")) perturbAdaptMult = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_COLD")) perturbColdSolves = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_RESTORE_VERIFY")) restoreKeepsVerifyBase = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_DELTA_DUALS")) deltaDuals = std::atoi(e) != 0;
@@ -119,7 +126,15 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_SHIFT_MARGIN")) shiftMargin = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_SHIFT_MARGIN_SCALE")) shiftMarginScale = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_LARGE_ALPHA")) largeAlphaCap = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_ALPHA_BAND")) alphaBand = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_FLIP_KEEP")) flipKeep = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_TIE_SCALE")) perturbScale = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_TIE_SCALE_LARGE")) perturbScaleLarge = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_TIE_AFTER")) perturbAfterDegenerate = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_CAND_RAMP")) candidateRamp = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_HARRIS_FIXED")) harrisFixed = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_FREE_HARRIS")) freeHarris = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_FROZEN_RANDOM")) frozenRandom = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SEED"))
     perturbSeed = uint64_t(std::strtoull(e, nullptr, 10));
   // M4e kernel knobs.
@@ -162,10 +177,29 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
     if (maxAbs > 100) maxAbs = std::sqrt(std::sqrt(maxAbs));
     if (double(boxed) < 0.01 * double(n_ + m_)) maxAbs = std::min(maxAbs, 1.0);
     perturbBaseOrig_ = 5e-7 * maxAbs;
+    numFreeColumns_ = 0;
+    for (int j = 0; j < n_; ++j) numFreeColumns_ += lp_.colLower()[j] <= -kLpInf && lp_.colUpper()[j] >= kLpInf;
+    perturbFreeStructural_ =
+        numFreeColumns_ >= perturbFreeMin && double(numFreeColumns_) >= perturbFreeShare * double(n_);
+    perturbFreeSticky_ = false;
+    if (std::getenv("HBS_PIN_PERTURB_LOG"))
+      std::fprintf(stderr, "pinlp perturbation base %.6g (max |c| term %.6g, boxed %d of %d) m=%d n=%d\n",
+                   perturbBaseOrig_, maxAbs, boxed, n_ + m_, m_, n_);
   }
   rng_ = 0x2545F4914F6CDD1Dull ^ (perturbSeed * 0x9e3779b97f4a7c15ull);
   if (rng_ == 0) rng_ = 1;
   if (const char* e = std::getenv("HBS_PIN_MAX_UPDATES")) tol_.maxUpdates = std::max(1, std::atoi(e));
+  if (const char* e = std::getenv("HBS_PIN_REFACTOR"))
+    tol_.refactorPolicy = std::strcmp(e, "cost") == 0      ? 1
+                          : std::strcmp(e, "nohalve") == 0 ? 2
+                          : std::strcmp(e, "legacy") == 0  ? 0
+                                                           : std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_REFACTOR_RSCALE")) tol_.refactorCostScale = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_REFACTOR_KAPPA")) tol_.refactorKappaOverride = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_REFACTOR_MIN")) tol_.refactorMinUpdates = std::max(1, std::atoi(e));
+  if (const char* e = std::getenv("HBS_PIN_REFACTOR_MAX")) tol_.refactorMaxUpdates = std::max(1, std::atoi(e));
+  if (const char* e = std::getenv("HBS_PIN_REFACTOR_END")) tol_.refactorEndFraction = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_FT_MULT")) tol_.ftMultLimit = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_LEAN_CHECKPOINT")) leanCheckpoints = std::atoi(e) != 0;
   maxUpdates_ = tol_.maxUpdates;
   driftCleanRun_ = 0;
@@ -176,6 +210,14 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   factor_.setEtaMode(compactEtas == 1   ? EtaMode::kCompact
                      : compactEtas == 2 ? EtaMode::kAuto
                                         : EtaMode::kFull);
+  // Forrest-Tomlin epochs (Addendum F): per-epoch selection by default
+  // (M5d); HBS_PIN_FT=on|off|auto.
+  {
+    FtMode ft = FtMode::kAuto;
+    if (const char* e = std::getenv("HBS_PIN_FT"))
+      ft = std::strcmp(e, "on") == 0 ? FtMode::kOn : std::strcmp(e, "off") == 0 ? FtMode::kOff : FtMode::kAuto;
+    factor_.setFtMode(ft);
+  }
   state_.resize(n_, m_);
   baseCost_.assign(size_t(nm), 0.0);
   scale_.resize(size_t(nm));
@@ -347,9 +389,12 @@ bool DualSimplex::refactorAndRecompute(bool computeDuals) {
     if (!factor_.refactor(s.head.data(), nullptr, nullptr, &repl)) return false;
   }
   ++counters_.refactors;
-  ++counters_.refactorReasons[int(why) & 7];
+  ++counters_.refactorReasons[std::min(int(why), 11)];
   epochUpdates_ = itersSinceRefactor_;
   itersSinceRefactor_ = 0;
+  itersSinceFresh_ = 0;
+  ffcPending_ = false;
+  pivotRetryUsed_ = false;
   for (const auto& rp : repl) {
     ++counters_.events[int(PinEvent::kSingularRepair)];
     s.pos[size_t(rp.removed)] = -1;
@@ -370,6 +415,50 @@ bool DualSimplex::refactorAndRecompute(bool computeDuals) {
   s.objective = obj.value();
   rebuildInfeasibility();
   return true;
+}
+
+double DualSimplex::freshFromCurrentFactor() {
+  DualState& s = state_;
+  ++counters_.ffcRuns;
+  recomputePrimal();
+  recomputeDuals(true);
+  CompSum obj;
+  for (int v = 0, nm = n_ + m_; v < nm; ++v)
+    if (s.cost[size_t(v)] != 0) obj.add(s.cost[size_t(v)] * s.x[size_t(v)]);
+  s.objective = obj.value();
+  rebuildInfeasibility();
+  itersSinceFresh_ = 0;
+  ffcPending_ = false;
+  const double drift = std::max(lastPrimalDrift_, lastDualDrift_);
+  counters_.ffcMaxDrift = std::max(counters_.ffcMaxDrift, drift);
+  if (drift > 1) ++counters_.ffcOver1;
+  if (drift > 1e3) factor_.flagAccuracyFailure();
+  return drift;
+}
+
+void DualSimplex::refactorAtSolveEnd() {
+  // E3: children start from a fresh epoch.  Factor only: x and d belong to
+  // the basis, so the values (and the verification base) stay.  A build
+  // that needs a singular repair is undone by restoring the old mark.
+  if (tol_.refactorPolicy != 1 || tol_.refactorEndFraction <= 0 || !state_.valid ||
+      !factor_.hasFactor())
+    return;
+  const RefactorReason why = factor_.refactorReason();
+  if (why != RefactorReason::kNone && why != RefactorReason::kCost) return;
+  if (!factor_.costDue(tol_.refactorEndFraction)) return;
+  const FactorMark old = factor_.mark();
+  endHead_.assign(state_.head.begin(), state_.head.end());
+  std::vector<BasisFactor::Replacement> repl;
+  if (factor_.refactor(endHead_.data(), nullptr, nullptr, &repl) && repl.empty()) {
+    ++counters_.refactors;
+    ++counters_.solveEndRefactors;
+    ++counters_.refactorReasons[int(RefactorReason::kCost)];
+    itersSinceRefactor_ = 0;
+    pivotRetryUsed_ = false;
+    return;
+  }
+  ++counters_.solveEndRepairs;
+  factor_.restore(old);
 }
 
 void DualSimplex::recomputePrimal() {
@@ -395,15 +484,27 @@ void DualSimplex::recomputePrimal() {
   factor_.solveColumn(colRhs_, flipCol_, SolveClass::kOther);
   colRhs_.clear();
   const double* const out = flipCol_.values();
-  double drift = 0;
+  double drift = 0, tolDrift = 0;
+  const bool costMode = tol_.refactorPolicy != 0;  // E2 drift (cost, nohalve)
   for (int r = 0; r < m_; ++r) {
     const int v = s.head[size_t(r)];
     const double nv = out[r];
-    if (s.valid) drift = std::max(drift, std::fabs(nv - s.x[size_t(v)]) / (1 + std::fabs(nv)));
+    if (s.valid) {
+      drift = std::max(drift, std::fabs(nv - s.x[size_t(v)]) / (1 + std::fabs(nv)));
+      if (costMode)
+        tolDrift = std::max(tolDrift, std::fabs(nv - s.x[size_t(v)]) /
+                                          (tolP_[size_t(v)] + driftRelative * std::fabs(nv)));
+    }
     s.x[size_t(v)] = nv;
   }
+  lastPrimalDrift_ = tolDrift;
   flipCol_.clear();
   counters_.maxDrift = std::max(counters_.maxDrift, drift);
+  static const bool driftDebug = std::getenv("HBS_PIN_FT_DEBUG") != nullptr;  // diagnostic
+  if (drift > 1e-6 && driftDebug)
+    std::fprintf(stderr, "pin-primal-drift %.3g solve=%lld iters=%lld refactors=%lld prevFt=%d curFt=%d t=%d\n", drift,
+                 (long long)counters_.solves, (long long)counters_.iterations, (long long)counters_.refactors,
+                 int(factor_.lastEndedFt()), int(factor_.epoch().ft), factor_.numUpdates());
   if (drift > freshPrimalDrift) primalDrifted_ = true;
 }
 
@@ -424,7 +525,8 @@ void DualSimplex::recomputeDuals(bool measureDrift) {
   // Net drift (M4e item 1): the part of |d - d_fresh| beyond the fresh
   // value's own rounding bound, as the Optimal verification allows it.
   const int mode = driftMode >= 0 ? driftMode : (m_ >= driftRegrowMinRows ? 2 : 0);
-  const bool net = measure && (mode != 0 || driftLog);
+  const bool costMode = tol_.refactorPolicy != 0;  // E2 drift (cost, nohalve)
+  const bool net = measure && (mode != 0 || driftLog || costMode);
   constexpr double kU = 1.1102230246251565e-16;
   double drift = 0, netDrift = 0;
   int driftVar = -1;
@@ -516,6 +618,11 @@ void DualSimplex::recomputeDuals(bool measureDrift) {
                    netDrift, driftVar, driftVar >= 0 ? int(s.status[size_t(driftVar)]) : -1,
                    driftVar >= 0 && s.cost[size_t(driftVar)] != baseCost_[size_t(driftVar)] ? 1 : 0,
                    driftOld, driftNew, driftAllow, driftVar >= 0 ? tolD_[size_t(driftVar)] : 0.0);
+  }
+  if (costMode) {
+    // Addendum E2: drift is measured and logged, never a refactor trigger.
+    lastDualDrift_ = measure ? netDrift : 0.0;
+    return;
   }
   const double measured = mode == 0 ? drift : netDrift;
   if (measure && driftHalving && measured > driftThreshold) {
@@ -648,12 +755,22 @@ void DualSimplex::addShift(int v, double amount, int64_t* source) {
   ++counters_.costShifts;
 }
 
+double DualSimplex::drawUniform(int v, uint64_t purpose) {
+  if (!frozenRandom) return double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
+  uint64_t h = (perturbSeed + 1) * 0x9e3779b97f4a7c15ull ^ (uint64_t(v) * 0xbf58476d1ce4e5b9ull) ^
+               (purpose * 0xd6e8feb86659fd93ull);
+  h ^= h >> 31;
+  h *= 0x94d049bb133111ebull;
+  h ^= h >> 29;
+  return double(h >> 11) * (1.0 / 9007199254740992.0);
+}
+
 double DualSimplex::shiftTarget(int v, uint8_t st) {
   // Reference-solver cost shifting: the shifted reduced cost lands at
   // (1 + u) tolD on the feasible side instead of exactly 0, so repairs do
   // not manufacture exact dual-degenerate ties.
   if (shiftMargin == 0 || st == kVarFree) return 0.0;
-  const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
+  const double u = drawUniform(v, 1);
   const double t = (1 + u) * shiftMarginScale * tolD_[size_t(v)];
   return st == kVarLower ? t : -t;
 }
@@ -1469,7 +1586,9 @@ bool DualSimplex::exchangeToBasis(const LpBasis& basis) {
   }
   if (basics != m_) return false;  // repairs belong to the refactor path
   const int h = int(enterList_.size());
-  if (factor_.numUpdates() + h > std::min(maxUpdates_, tol_.maxUpdates)) {
+  const int updateCap = tol_.refactorPolicy == 1 ? tol_.refactorMaxUpdates
+                                                 : std::min(maxUpdates_, tol_.maxUpdates);
+  if (factor_.numUpdates() + h > updateCap) {
     ++counters_.exchangeDeclines[2];
     return false;
   }
@@ -2161,6 +2280,9 @@ bool DualSimplex::activate(const Checkpoint& cp) {
   // of the restored factor (M2-review LOW: they were left at the
   // pre-activate solve's count).
   itersSinceRefactor_ = factor_.numUpdates();
+  itersSinceFresh_ = std::max(itersSinceFresh_, itersSinceRefactor_);
+  ffcPending_ = false;
+  pivotRetryUsed_ = false;
   lastObjective_ = kLpInf;
   return true;
 }
@@ -2216,6 +2338,7 @@ void DualSimplex::price(const IndexedVector& rho) {
     int64_t bound = 0;
     const int64_t limit = int64_t(tol_.indexedFill * double(alphaRow_.dim()));
     for (int a = 0; a < rc && bound <= limit; ++a) bound += re[ri[a]] - rs[ri[a]];
+    factor_.noteIterationWork(bound + rc);
     if (bound <= limit) {
       for (int a = 0; a < rc; ++a) {
         const int i = ri[a];
@@ -2242,6 +2365,7 @@ void DualSimplex::price(const IndexedVector& rho) {
     int32_t* const out = alphaRow_.index();
     const double drop = tol_.drop;
     int cnt = 0;
+    factor_.noteIterationWork(int64_t(cs[n_]) + m_);
     for (int j = 0; j < n_; ++j) {
       if (!varEligible(s.status[size_t(j)])) continue;
       double sum = 0;
@@ -2606,6 +2730,11 @@ double DualSimplex::scaledObjectiveToOriginal() const {
 
 void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   CycleScope scope_(counters_.extraCycles[4]);
+  if (perturbAdapt == 2 && solveIterations_ >= perturbAdaptMinIters) {
+    const double share = double(degenerateSteps_) / double(solveIterations_);
+    adaptDegenEwma_ = adaptSamples_ == 0 ? share : 0.75 * adaptDegenEwma_ + 0.25 * share;
+    ++adaptSamples_;
+  }
   // No state with artificial bounds is returned: the next solve diffs
   // bounds against the state, and checkpoints copy it.
   {
@@ -2705,6 +2834,7 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   }
   for (int32_t r : rejectedList_) rejected_[size_t(r)] = 0;
   rejectedList_.clear();
+  if (status != PinStatus::kUnreliable) refactorAtSolveEnd();
   rowRhs_.clear();
   rho_.clear();
   alphaRow_.clear();
@@ -2712,6 +2842,18 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   tau_.clear();
   colRhs_.clear();
   flipCol_.clear();
+}
+
+void DualSimplex::adaptPerturb() {
+  adaptPerturbed_ = true;
+  ++counters_.adaptPerturbations;
+  const double keep = entryPerturbMultiplier;
+  entryPerturbMultiplier *= perturbAdaptMult;
+  perturbAtEntry();
+  entryPerturbMultiplier = keep;
+  if (pivotLog)
+    std::fprintf(pivotLog, "E adaptive perturbation it=%lld degenerate=%d shifted=%zu\n",
+                 (long long)solveIterations_, degenerateSteps_, state_.shifted.size());
 }
 
 void DualSimplex::perturbAtEntry(bool repair) {
@@ -2729,14 +2871,14 @@ void DualSimplex::perturbAtEntry(bool repair) {
   // move to their other bound, others are shifted).  Removed at optimality
   // with every other shift.
   DualState& s = state_;
+  perturbFreeAborted_ = false;
   if (!(perturbBaseOrig_ > 0)) return;
-  ++counters_.entryPerturbations;
-  rowRhs_.clear();
-  for (int j = 0; j < n_; ++j) {
+  // Shift of structural j (0: not perturbed).
+  auto shiftOf = [&](int j) -> double {
     const uint8_t st = s.status[size_t(j)];
-    if (st == kVarFixed || st == kVarFree) continue;
-    if (s.cost[size_t(j)] != baseCost_[size_t(j)]) continue;
-    if (perturbZeroCostOnly && baseCost_[size_t(j)] != 0) continue;
+    if (st == kVarFixed || st == kVarFree) return 0;
+    if (s.cost[size_t(j)] != baseCost_[size_t(j)]) return 0;
+    if (perturbZeroCostOnly && baseCost_[size_t(j)] != 0) return 0;
     // Units: original (sc = C_j) or, like the reference, the solver's
     // scaled space (sc = 1).
     const double sc = (perturbScaled == 1 || perturbScaled == 3) ? 1.0
@@ -2744,20 +2886,61 @@ void DualSimplex::perturbAtEntry(bool repair) {
                       : perturbScaled == 6 ? std::max(1.0, scale_[size_t(j)])
                                            : scale_[size_t(j)];
     const bool lf = s.lower[size_t(j)] > -kLpInf, uf = s.upper[size_t(j)] < kLpInf;
-    if (lf && uf && s.lower[size_t(j)] == s.upper[size_t(j)]) continue;
+    if (lf && uf && s.lower[size_t(j)] == s.upper[size_t(j)]) return 0;
     const double c = baseCost_[size_t(j)] / sc;
     double sigma;
     if (lf && uf) sigma = c >= 0 ? 1.0 : -1.0;
     else if (lf) sigma = 1.0;
     else if (uf) sigma = -1.0;
-    else continue;
+    else return 0;
     uint64_t h = (perturbSeed + 1) * 0x9e3779b97f4a7c15ull ^ (uint64_t(j) * 0xbf58476d1ce4e5b9ull);
     h ^= h >> 31;
     h *= 0x94d049bb133111ebull;
     h ^= h >> 29;
     const double r = perturbUniform ? 0.0 : double(h >> 11) * (1.0 / 9007199254740992.0);
-    const double xi = sigma * (1 + r) * (1 + std::fabs(c)) * perturbBaseOrig_ * entryPerturbMultiplier * sc;
-    if (st == kVarBasic) {
+    return sigma * (1 + r) * (1 + std::fabs(c)) * perturbBaseOrig_ * entryPerturbMultiplier * sc;
+  };
+  rowRhs_.clear();
+  bool deltaReady = false;  // alphaRow_ holds the d change of the basic shifts
+  if (perturbFreeAbort >= 1 && perturbFreeAbort <= 4) {
+    // R2: the reference solver never perturbs free columns, and when its
+    // perturbation turns a nonbasic free column dual infeasible it goes to
+    // dual phase 1, which ends "unbounded" and removes the perturbation:
+    // the solve runs unperturbed (air04 / air05 node LPs, every record).
+    // Same decision here, from the d change of the basic shifts.
+    bool anyFree = false;
+    for (int j = 0; j < n_ && !anyFree; ++j) anyFree = s.status[size_t(j)] == kVarFree;
+    if (anyFree) {
+      for (int j = 0; j < n_; ++j)
+        if (s.status[size_t(j)] == kVarBasic) {
+          const double xi = shiftOf(j);
+          if (xi != 0) rowRhs_.add(s.pos[size_t(j)], xi);
+        }
+      if (rowRhs_.count() > 0 || !rowRhs_.indexed()) {
+        factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
+        price(rho_);
+      }
+      deltaReady = true;
+      const double* const av = alphaRow_.values();
+      bool abort = false;
+      for (int j = 0; j < n_ && !abort; ++j)
+        if (s.status[size_t(j)] == kVarFree) abort = std::fabs(s.d[size_t(j)] - av[j]) > tolD_[size_t(j)];
+      if (abort) {
+        alphaRow_.clear();
+        rho_.clear();
+        rowRhs_.clear();
+        perturbFreeAborted_ = true;
+        if (perturbFreeAbort >= 3) perturbFreeSticky_ = true;
+        ++counters_.perturbFreeAborts;
+        return;
+      }
+    }
+  }
+  ++counters_.entryPerturbations;
+  for (int j = 0; j < n_; ++j) {
+    const double xi = shiftOf(j);
+    if (xi == 0) continue;
+    if (s.status[size_t(j)] == kVarBasic) {
       // Cost of a basic variable: y moves, its own d stays 0.
       s.shifted.push_back(j);
       s.cost[size_t(j)] += xi;
@@ -2765,14 +2948,16 @@ void DualSimplex::perturbAtEntry(bool repair) {
       shiftObjective_ += xi * s.x[size_t(j)];
       ++counters_.costShifts;
       ++counters_.entryShifts;
-      rowRhs_.add(s.pos[size_t(j)], xi);
+      if (!deltaReady) rowRhs_.add(s.pos[size_t(j)], xi);
     } else {
       addShift(j, xi, &counters_.entryShifts);
     }
   }
-  if (rowRhs_.count() > 0 || !rowRhs_.indexed()) {
-    factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
-    price(rho_);
+  if (deltaReady || rowRhs_.count() > 0 || !rowRhs_.indexed()) {
+    if (!deltaReady) {
+      factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
+      price(rho_);
+    }
     if (vBaseValid_) {
       const int32_t* const ri = rho_.index();
       for (int a = 0, c = rho_.count(); a < c; ++a) touchDualRow(ri[a]);
@@ -2813,7 +2998,13 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
   logEntryInfeas_ = int(s.infeasList.size());
   logEntryShifts_ = counters_.entryShifts;
   logEntryCold_ = coldEntry_;
-  if (entryPerturb && !lazyEntryPerturb && s.valid && !s.infeasList.empty() &&
+  perturbFreeAborted_ = false;
+  const bool freeSticky = (perturbFreeAbort >= 4 && perturbFreeStructural_) ||
+                          ((perturbFreeAbort == 3 || perturbFreeAbort == 4) && perturbFreeSticky_);
+  if (freeSticky && entryPerturb && !lazyEntryPerturb && s.valid && !s.infeasList.empty()) {
+    perturbFreeAborted_ = true;  // as dropped: no tie ladder either
+    ++counters_.perturbFreeSkips;
+  } else if (entryPerturb && !lazyEntryPerturb && s.valid && !s.infeasList.empty() &&
       (perturbColdSolves || !coldEntry_) && (perturbMaxRows <= 0 || m_ < perturbMaxRows)) {
     // Mode 3 (S2): the reference solver's gate -- no perturbation when the
     // entry point is near-optimal (fewer than 1000 primal infeasibilities,
@@ -2825,6 +3016,12 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       perturb = maxSq >= 1e-6;
     }
     if (perturb) perturbAtEntry();
+  }
+  adaptPerturbed_ = false;
+  if (perturbAdapt == 2 && entryPerturb && !lazyEntryPerturb && s.valid && !s.infeasList.empty() &&
+      (perturbColdSolves || !coldEntry_) && perturbMaxRows > 0 && m_ >= perturbMaxRows &&
+      adaptSamples_ >= 4 && adaptDegenEwma_ >= perturbAdaptShare) {
+    adaptPerturb();
   }
   if (pivotLog)
     std::fprintf(pivotLog, "S cold=%d infeas=%d entryInfeas=%d pertShifts=%lld repairFlips=%lld shifted=%zu\n",
@@ -2846,6 +3043,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
   freshRounds_ = 0;
   unboxedRounds_ = 0;
   degenerateSteps_ = 0;
+  tieLadderEngaged_ = false;
   const double* const colNorm2 = lp_.colNorm2();
   for (;;) {
     // Limits.
@@ -2870,7 +3068,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       return res;
     }
     // Refactor trigger (5.4): recompute x_B and d from scratch.
-    if (factor_.refactorReason() != RefactorReason::kNone || itersSinceRefactor_ >= maxUpdates_) {
+    if (factor_.refactorReason() != RefactorReason::kNone || legacyCapDue()) {
       const uint64_t tf_ = cycles();
       const bool okf_ = refactorAndRecompute(true);
       counters_.cycles[0] += cycles() - tf_;
@@ -2882,6 +3080,13 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         return res;
       }
       fixDualInfeasibility(true);
+    } else if (ffcPending_) {
+      // E2: accepted pivot with a suspect alpha (1e-9 < rel <= 1e-7):
+      // fresh values from the current factor.
+      ++counters_.ffcAlpha;
+      freshFromCurrentFactor();
+      fixDualInfeasibility(true);
+      continue;
     }
     // Auxiliary dual phase 1 (dualPhase1 = 2) for wrong signs left by the
     // repairs above or at entry.
@@ -2997,19 +3202,40 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       // |A x - s| 2.4e-8 relative.  Auto (freshValues = 0): once a refactor
       // measured primal drift above freshPrimalDrift (relative) or dual
       // drift above freshDualDrift tolD on this LP.
-      if ((freshValues == 1 || (freshValues == 0 && (primalDrifted_ || dualsDrifted_))) &&
-          freshRounds_ < 2 && itersSinceRefactor_ > 0) {
+      // Cost policy (Addendum E2): fresh values when the last measured
+      // drift exceeds 1, or after 64 iterations without fresh values (the
+      // epochs are no longer bounded by 64 updates), or once primal values
+      // drifted on this LP (the M4b case above).
+      const bool costMode = tol_.refactorPolicy != 0;  // E2 drift (cost, nohalve)
+      const bool freshDue =
+          costMode ? freshValues == 1 ||
+                         (freshValues == 0 &&
+                          (std::max(lastPrimalDrift_, lastDualDrift_) > 1 ||
+                           itersSinceFresh_ >= 64 || primalDrifted_))
+                   : freshValues == 1 || (freshValues == 0 && (primalDrifted_ || dualsDrifted_));
+      if (freshDue && freshRounds_ < 2 && (costMode ? itersSinceFresh_ : itersSinceRefactor_) > 0) {
         ++freshRounds_;
         ++counters_.freshChecks;
-        recomputePrimal();
-        recomputeDuals(false);
-        {
-          CompSum obj;
-          for (int v = 0, nm2 = n_ + m_; v < nm2; ++v)
-            if (s.cost[size_t(v)] != 0) obj.add(s.cost[size_t(v)] * s.x[size_t(v)]);
-          s.objective = obj.value();
+        if (costMode) {
+          const double drift = freshFromCurrentFactor();
+          if (drift > 1e3) {
+            // The solves, not the accumulation, are inaccurate (E2).
+            ++counters_.ffcRefactors;
+            factor_.flagAccuracyFailure();
+            polishRounds_ = 0;
+            continue;
+          }
+        } else {
+          recomputePrimal();
+          recomputeDuals(false);
+          {
+            CompSum obj;
+            for (int v = 0, nm2 = n_ + m_; v < nm2; ++v)
+              if (s.cost[size_t(v)] != 0) obj.add(s.cost[size_t(v)] * s.x[size_t(v)]);
+            s.objective = obj.value();
+          }
+          rebuildInfeasibility();
         }
-        rebuildInfeasibility();
         if (!s.infeasList.empty() || !dualFeasible()) {
           ++counters_.freshRepairs;
           if (!dualFeasible()) fixDualInfeasibility(true);
@@ -3084,9 +3310,19 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     // test, this equals shifting every eligible column at entry.  Local
     // perturbation of tied candidates (degeneracy ladder) covers the rest.
     const bool lazyEntry = entryPerturb && lazyEntryPerturb;
-    const bool ties = perturbTies && degenerateSteps_ >= perturbAfterDegenerate;
+    const bool ties = perturbTies && degenerateSteps_ >= perturbAfterDegenerate &&
+                      !(perturbFreeAbort >= 2 && perturbFreeAborted_);
+    if (ties) {
+      ++counters_.tieLadderIterations;
+      if (!tieLadderEngaged_) {
+        tieLadderEngaged_ = true;
+        ++counters_.tieLadderSolves;
+      }
+    }
     if (lazyEntry || ties) {
       CycleScope ts_(counters_.extraCycles[15]);
+      const double tieScale =
+          perturbScaleLarge > 0 && perturbMaxRows > 0 && m_ >= perturbMaxRows ? perturbScaleLarge : perturbScale;
       const double* const av = alphaRow_.values();
       const int32_t* const ai = alphaRow_.index();
       const double cand = tol_.candidate;
@@ -3097,7 +3333,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         if (!((st == kVarLower && ahat > cand) || (st == kVarUpper && ahat < -cand))) continue;
         if (lazyEntry && j < n_) {
           if (s.cost[size_t(j)] != baseCost_[size_t(j)]) continue;
-          const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
+          const double u = drawUniform(j, 4);
           const double cj = std::fabs(baseCost_[size_t(j)]) / scale_[size_t(j)];
           const double xi = (1 + u) * entryPerturbBase * (1 + cj) * scale_[size_t(j)];
           addShift(j, st == kVarLower ? xi : -xi, &counters_.entryShifts);
@@ -3107,8 +3343,8 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         if (!perturbAgain && s.cost[size_t(j)] != baseCost_[size_t(j)]) continue;
         const double tolDj = tolD_[size_t(j)];
         if (std::fabs(s.d[size_t(j)]) > tolDj) continue;
-        const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
-        const double xi = (1 + u) * perturbScale * tolDj;
+        const double u = drawUniform(j, 2);
+        const double xi = (1 + u) * tieScale * tolDj;
         addShift(j, st == kVarLower ? xi : -xi, &counters_.tiePerturbations);
       }
     }
@@ -3123,11 +3359,18 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     in.sign = sign;
     in.slope = std::fabs(delta);
     in.primalTol = tolP_[size_t(p)];
-    in.harrisFactor = harrisRamp ? 0.5 + 0.49 * std::min(itersSinceRefactor_, 100) / 100.0 : 0.99;
-    in.candidateTol = tol_.candidate;
+    in.harrisFactor = harrisFixed > 0 ? harrisFixed
+                      : harrisRamp    ? 0.5 + 0.49 * std::min(itersSinceRefactor_, 100) / 100.0
+                                      : 0.99;
+    in.candidateTol = !candidateRamp           ? tol_.candidate
+                      : itersSinceRefactor_ < 10 ? std::max(tol_.candidate, 1e-9)
+                      : itersSinceRefactor_ < 20 ? std::max(tol_.candidate, 3e-8)
+                                                 : std::max(tol_.candidate, 1e-6);
     in.seed = uint64_t(counters_.iterations) * 0x9e3779b97f4a7c15ull + uint64_t(r);
     in.tieBreak = tieBreak;
     in.finalCompareCap = largeAlphaCap;
+    in.alphaBand = alphaBand;
+    in.flipKeep = flipKeep;
     in.log = pivotLog;
     in.freeHarris = freeHarris;
     if (tieAvoidZeroCost) {
@@ -3155,6 +3398,15 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       if (pivotLog)
         std::fprintf(pivotLog, "X rejected r=%d out=%d delta=%.3e cand=%d alphaRow=%d x=%.6g lo=%.6g up=%.6g\n", r, p, delta,
                      ratio_.candidates(), alphaRow_.count(), s.x[size_t(p)], s.lower[size_t(p)], s.upper[size_t(p)]);
+      if (tol_.refactorPolicy == 1 && !pivotRetryUsed_ && factor_.numUpdates() > 0) {
+        // E2: refactor once before rejecting a row.
+        pivotRetryUsed_ = true;
+        ++counters_.pivotRetries;
+        factor_.flagPivotRetry();
+        rho_.clear();
+        alphaRow_.clear();
+        continue;
+      }
       ++counters_.rejectedRows;
       rejected_[size_t(r)] = 1;
       rejectedList_.push_back(r);
@@ -3227,6 +3479,10 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       factor_.flagAccuracyFailure();
       continue;
     }
+    // E2: accepted, but the alpha pair disagrees beyond rounding: fresh
+    // values before the next iteration.
+    if (tol_.refactorPolicy == 1 && std::fabs(acr - arq) > 1e-9 * (1 + std::fabs(acr)))
+      ffcPending_ = true;
     // DSE FTRAN tau = B^{-1} rho (exact update only).
     const bool exactUpdate =
         weightUpdate == 1 || (weightUpdate == 0 && m_ <= approxWeightRows);
@@ -3398,8 +3654,16 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     flipCol_.clear();
     ++solveIterations_;
     ++itersSinceRefactor_;
+    ++itersSinceFresh_;
     ++counters_.iterations;
     if (phase1Active_) ++counters_.phase1Iterations;
+    // R2 adaptive perturbation (size-gated LPs): once the solve is
+    // degenerate enough, perturb as at entry.
+    if (perturbAdapt != 0 && !adaptPerturbed_ && entryPerturb && !lazyEntryPerturb && perturbMaxRows > 0 &&
+        m_ >= perturbMaxRows && !phase1Active_ && artCount_ == 0 && solveIterations_ >= perturbAdaptMinIters &&
+        double(degenerateSteps_) >= perturbAdaptShare * double(solveIterations_)) {
+      adaptPerturb();
+    }
     // Stall detection (S1 section 7).
     if (solveIterations_ - windowStart >= window) {
       double infeasSum = 0;
@@ -3421,7 +3685,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           const uint8_t st = s.status[size_t(v)];
           if (st != kVarLower && st != kVarUpper) continue;
           if (std::fabs(s.d[size_t(v)]) > tolD_[size_t(v)]) continue;
-          const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
+          const double u = drawUniform(v, 3);
           const double xi = (1 + u) * 1e-7 * (scale_[size_t(v)] + std::fabs(baseCost_[size_t(v)]));
           addShift(v, st == kVarLower ? xi : -xi, nullptr);
         }
@@ -3448,7 +3712,7 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
       return 2;
     }
     if (solveIterations_ >= req.iterationLimit) return 3;
-    if (factor_.refactorReason() != RefactorReason::kNone || itersSinceRefactor_ >= maxUpdates_) {
+    if (factor_.refactorReason() != RefactorReason::kNone || legacyCapDue()) {
       if (!refactorAndRecompute(true)) return 1;
     }
     // Primal infeasibility (numerical) sends us back to the dual loop.
@@ -3631,6 +3895,7 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
     tau_.clear();
     ++solveIterations_;
     ++itersSinceRefactor_;
+    ++itersSinceFresh_;
     ++counters_.primalIterations;
     if (pivotLog)
       std::fprintf(pivotLog, "P it=%lld r=%d out=%d in=%d theta=%.3e\n", (long long)solveIterations_, r, p, q, theta);

@@ -1,6 +1,7 @@
 // Available under the MIT License; see LICENSE.
 #include "lp_iface/pin/EtaFile.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 
@@ -19,6 +20,8 @@ void EtaFile::reset(int m, bool rowIndex) {
   pivotPos_.assign(1, -1);
   pivotVal_.assign(1, 0.0);
   slotSerial_.assign(1, nextFactorSerial());
+  prefixP_.assign(1, 0);
+  growth_.assign(1, 0.0);
   if (rowIndex_) rowHead_.assign(size_t(m), -1);
   rowUsed_ = 0;
 }
@@ -28,12 +31,7 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
   const double pv = v[p];
   if (!std::isfinite(pv) || std::fabs(pv) < tol.updatePivot) return false;
   const int j = t_ + 1;
-  if (start_.size() <= size_t(j)) {
-    start_.resize(size_t(j) + 1);
-    pivotPos_.resize(size_t(j) + 1);
-    pivotVal_.resize(size_t(j) + 1);
-    slotSerial_.resize(size_t(j) + 1);
-  }
+  if (start_.size() <= size_t(j)) growSlots(j);
   const int32_t begin = start_[size_t(t_)];
   const size_t room = size_t(begin) + size_t(eta.indexed() ? eta.count() : eta.dim());
   if (pIdx_.size() < room) {
@@ -42,6 +40,7 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
   }
   const uint64_t serial = nextFactorSerial();
   int32_t end = begin;
+  double maxAbs = std::fabs(pv);
   const double drop = tol.drop;
   int32_t* const pIdx = pIdx_.data();
   double* const pVal = pVal_.data();
@@ -58,6 +57,7 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
       pIdx[end] = i;
       pVal[end] = a;
       ++end;
+      maxAbs = std::max(maxAbs, std::fabs(a));
       rows[used] = RowEntry{j, head[i], serial, a};
       head[i] = used++;
     };
@@ -77,6 +77,7 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
       pIdx[end] = i;
       pVal[end] = a;
       ++end;
+      maxAbs = std::max(maxAbs, std::fabs(a));
     };
     if (eta.indexed()) {
       const int32_t* const idx = eta.index();
@@ -89,8 +90,20 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
   pivotPos_[size_t(j)] = p;
   pivotVal_[size_t(j)] = pv;
   slotSerial_[size_t(j)] = serial;
+  prefixP_[size_t(j)] = prefixP_[size_t(t_)] + int64_t(end);
+  growth_[size_t(j)] = std::max(growth_[size_t(t_)], maxAbs / std::fabs(pv));
   t_ = j;
   return true;
+}
+
+void EtaFile::growSlots(int j) {
+  const size_t sz = size_t(j) + 1;
+  start_.resize(sz);
+  pivotPos_.resize(sz);
+  pivotVal_.resize(sz);
+  slotSerial_.resize(sz);
+  prefixP_.resize(sz);
+  growth_.resize(sz);
 }
 
 void EtaFile::truncate(int t) {
@@ -99,7 +112,8 @@ void EtaFile::truncate(int t) {
   t_ = t;
 }
 
-void EtaFile::applyForward(IndexedVector& x) const {
+int64_t EtaFile::applyForward(IndexedVector& x) const {
+  int64_t work = t_;  // one unit per slot visited
   double* const xv = x.values();
   const int32_t* const idx = pIdx_.data();
   const double* const val = pVal_.data();
@@ -110,6 +124,7 @@ void EtaFile::applyForward(IndexedVector& x) const {
     xp /= pivotVal_[size_t(j)];
     xv[p] = xp;
     const int32_t b = start_[size_t(j) - 1], end = start_[size_t(j)];
+    work += end - b;
     if (x.indexed()) {
       for (int32_t e = b; e < end; ++e) x.add(idx[e], -val[e] * xp);
     } else {
@@ -118,17 +133,16 @@ void EtaFile::applyForward(IndexedVector& x) const {
       for (int32_t e = b; e < end; ++e) xv[idx[e]] -= val[e] * xp;
     }
   }
+  return work;
 }
 
-void EtaFile::applyBackward(IndexedVector& c, bool useRowIndex) const {
-  if (t_ == 0) return;
-  if (useRowIndex && rowIndex_ && c.indexed())
-    applyBackwardRows(c);
-  else
-    applyBackwardDot(c);
+int64_t EtaFile::applyBackward(IndexedVector& c, bool useRowIndex) const {
+  if (t_ == 0) return 0;
+  if (useRowIndex && rowIndex_ && c.indexed()) return applyBackwardRows(c);
+  return applyBackwardDot(c);
 }
 
-void EtaFile::applyBackwardDot(IndexedVector& c) const {
+int64_t EtaFile::applyBackwardDot(IndexedVector& c) const {
   const double* const cv = c.values();
   const int32_t* const idx = pIdx_.data();
   const double* const val = pVal_.data();
@@ -140,9 +154,11 @@ void EtaFile::applyBackwardDot(IndexedVector& c) const {
     const double nv = (cv[p] - s) / pivotVal_[size_t(j)];
     c.set(p, nv);
   }
+  return int64_t(start_[size_t(t_)]) + t_;
 }
 
-void EtaFile::applyBackwardRows(IndexedVector& c) const {
+int64_t EtaFile::applyBackwardRows(IndexedVector& c) const {
+  int64_t work = t_;
   if (acc_.size() < size_t(t_) + 1) acc_.resize(size_t(t_) + 1);
   double* const acc = acc_.data();
   for (int j = 1; j <= t_; ++j) acc[j] = 0;
@@ -158,6 +174,7 @@ void EtaFile::applyBackwardRows(IndexedVector& c) const {
     if (ci == 0) continue;
     for (int32_t e = head[i]; e >= 0; e = rows[e].next) {
       const RowEntry& re = rows[e];
+      ++work;
       if (re.slot <= t && ser[re.slot] == re.serial) acc[re.slot] += re.value * ci;
     }
   }
@@ -171,9 +188,11 @@ void EtaFile::applyBackwardRows(IndexedVector& c) const {
     c.set(p, nv);
     for (int32_t e = head[p]; e >= 0; e = rows[e].next) {
       const RowEntry& re = rows[e];
+      ++work;
       if (re.slot < j && ser[re.slot] == re.serial) acc[re.slot] += re.value * delta;
     }
   }
+  return work;
 }
 
 // ---- CompactEtaFile -----------------------------------------------------
@@ -189,6 +208,8 @@ void CompactEtaFile::reset(int numCol) {
   enter_.assign(1, -1);
   pivotVal_.assign(1, 0.0);
   slotSerial_.assign(1, nextFactorSerial());
+  prefixP_.assign(1, 0);
+  growth_.assign(1, 0.0);
 }
 
 void CompactEtaFile::begin() {
@@ -224,7 +245,11 @@ void CompactEtaFile::commit(int p, int32_t lv, int32_t q, double pivot) {
     enter_.resize(sz);
     pivotVal_.resize(sz);
     slotSerial_.resize(sz);
+    prefixP_.resize(sz);
+    growth_.resize(sz);
   }
+  double maxAbs = std::fabs(pivot);
+  for (int32_t e = etaEnd_[size_t(t_)]; e < eCur_; ++e) maxAbs = std::max(maxAbs, std::fabs(eVal_.data()[e]));
   etaEnd_[size_t(j)] = eCur_;
   lvPatEnd_[size_t(j)] = lvCur_;
   patEnd_[size_t(j)] = pCur_;
@@ -233,6 +258,8 @@ void CompactEtaFile::commit(int p, int32_t lv, int32_t q, double pivot) {
   enter_[size_t(j)] = q;
   pivotVal_[size_t(j)] = pivot;
   slotSerial_[size_t(j)] = nextFactorSerial();
+  prefixP_[size_t(j)] = prefixP_[size_t(t_)] + int64_t(eCur_) + int64_t(pCur_);
+  growth_[size_t(j)] = std::max(growth_[size_t(t_)], maxAbs / std::fabs(pivot));
   t_ = j;
 }
 
@@ -242,7 +269,8 @@ void CompactEtaFile::truncate(int t) {
   t_ = t;
 }
 
-void CompactEtaFile::applyForward(IndexedVector& v, const double* b) const {
+int64_t CompactEtaFile::applyForward(IndexedVector& v, const double* b) const {
+  int64_t work = t_;
   double* const vv = v.values();
   const int32_t* const eVar = eVar_.data();
   const double* const eVal = eVal_.data();
@@ -256,10 +284,12 @@ void CompactEtaFile::applyForward(IndexedVector& v, const double* b) const {
       xp = vv[lv];
     } else {
       xp = -b[lv - n];
+      work += lvPatEnd_[size_t(j)] - patEnd_[size_t(j) - 1];
       for (int32_t e = patEnd_[size_t(j) - 1], end = lvPatEnd_[size_t(j)]; e < end; ++e)
         xp += pVal[e] * vv[pVar[e]];
     }
     if (xp == 0) continue;
+    work += etaEnd_[size_t(j)] - etaEnd_[size_t(j) - 1];
     const double theta = xp / pivotVal_[size_t(j)];
     for (int32_t e = etaEnd_[size_t(j) - 1], end = etaEnd_[size_t(j)]; e < end; ++e)
       v.add(eVar[e], -eVal[e] * theta);
@@ -267,9 +297,11 @@ void CompactEtaFile::applyForward(IndexedVector& v, const double* b) const {
     const int32_t q = enter_[size_t(j)];
     if (q < n) v.add(q, theta);
   }
+  return work;
 }
 
-void CompactEtaFile::applyBackward(IndexedVector& tv, IndexedVector& y) const {
+int64_t CompactEtaFile::applyBackward(IndexedVector& tv, IndexedVector& y) const {
+  int64_t work = int64_t(etaEnd_[size_t(t_)]) + t_;
   double* const tvv = tv.values();
   const int32_t* const eVar = eVar_.data();
   const double* const eVal = eVal_.data();
@@ -287,11 +319,13 @@ void CompactEtaFile::applyBackward(IndexedVector& tv, IndexedVector& y) const {
       tv.set(lv, sigma / pivotVal_[size_t(j)]);
     } else if (sigma != 0) {
       const double f = sigma / pivotVal_[size_t(j)];
+      work += lvPatEnd_[size_t(j)] - patEnd_[size_t(j) - 1];
       for (int32_t e = patEnd_[size_t(j) - 1], end = lvPatEnd_[size_t(j)]; e < end; ++e)
         tv.add(pVar[e], pVal[e] * f);
       y.add(lv - n, -f);
     }
   }
+  return work;
 }
 
 }  // namespace pinlp

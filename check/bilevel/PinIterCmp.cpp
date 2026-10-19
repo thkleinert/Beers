@@ -180,6 +180,8 @@ const std::vector<Knob>& knobTable() {
       PIN_KNOB(dualPhase1),            PIN_KNOB(tieBreak),           PIN_KNOB(perturbAfterDegenerate),
       PIN_KNOB(weightUpdate),          PIN_KNOB(perturbMaxRows),     PIN_KNOB(perturbScale),
       PIN_KNOB(perturbRepairShift),    PIN_KNOB(shiftMargin), PIN_KNOB(largeAlphaCap), PIN_KNOB(freeHarris), PIN_KNOB(shiftMarginScale),
+      PIN_KNOB(alphaBand), PIN_KNOB(flipKeep), PIN_KNOB(perturbAdapt), PIN_KNOB(perturbAdaptShare),
+      PIN_KNOB(perturbAdaptMinIters), PIN_KNOB(perturbAdaptMult), PIN_KNOB(candidateRamp), PIN_KNOB(harrisFixed), PIN_KNOB(perturbSeed), PIN_KNOB(perturbFreeAbort), PIN_KNOB(nearOptimalGate), PIN_KNOB(perturbScaleLarge), PIN_KNOB(perturbFreeShare), PIN_KNOB(perturbFreeMin),
   };
   return t;
 }
@@ -306,8 +308,9 @@ int main(int argc, char** argv) {
   std::fprintf(tsv,
                "serial\tkind\tpath\tnin\titN\titO\tstN\tstO\tobjN\tobjO\tagree\trfN\trfO\tflipsO\tflipItO"
                "\tdualDegO\tprimDegO\tprimalItO\tp1O\tpertO\trepairO\tsideO\tshiftRatioO\tentryInfeasO"
-               "\twAccRows\twAccOff2x\twAccMaxR\twAccMinR\twAccMeanLog");
+               "\twAccRows\twAccOff2x\twAccMaxR\twAccMinR\twAccMeanLog\ttieO\ttieItO\tstallO\tpfaO\tadaptO");
   for (const Variant& v : variants) std::fprintf(tsv, "\tit_%s", v.name.c_str());
+  for (const Variant& v : variants) std::fprintf(tsv, "\tst_%s", v.name.c_str());
   std::fprintf(tsv, "\n");
 
   // Native solver, driven as pin-lp-bench arm A.
@@ -532,6 +535,7 @@ int main(int argc, char** argv) {
     // Variants from the same incoming state: checkpoint the live state
     // (warm / forced paths read it), run each variant, restore.
     std::vector<int64_t> itV(variants.size(), -1);
+    std::vector<int> stV(variants.size(), -1);
     if (!variants.empty()) {
       pinlp::Checkpoint pre;
       const bool havePre = ds.hasState() && !rec.epoch_start;
@@ -541,7 +545,9 @@ int main(int argc, char** argv) {
         if (!havePre && !rec.epoch_start) continue;  // after a decline: no live state to restore
         const KnobSet saved = KnobSet::read(ds);
         variants[vi].apply(ds);
-        itV[vi] = runOnce(false).iterations;
+        const pinlp::PinResult rv = runOnce(false);
+        itV[vi] = rv.iterations;
+        stV[vi] = int(rv.status);
         saved.apply(ds);
         if (havePre) ds.activate(pre);
       }
@@ -606,7 +612,13 @@ int main(int argc, char** argv) {
                  (long long)(c1.shiftsRatio - c0.shiftsRatio), ds.logEntryInfeas_, accDone ? acc.rows : -1,
                  accDone ? acc.off2x : -1, accDone ? acc.maxRatio : 0.0, accDone ? acc.minRatio : 0.0,
                  accDone ? acc.meanAbsLog10 : 0.0);
+    std::fprintf(tsv, "\t%lld\t%lld\t%lld", (long long)(c1.tiePerturbations - c0.tiePerturbations),
+                 (long long)(c1.tieLadderIterations - c0.tieLadderIterations),
+                 (long long)(c1.perturbations - c0.perturbations));
+    std::fprintf(tsv, "\t%lld\t%lld", (long long)(c1.perturbFreeAborts - c0.perturbFreeAborts),
+                 (long long)(c1.adaptPerturbations - c0.adaptPerturbations));
     for (int64_t v : itV) std::fprintf(tsv, "\t%lld", (long long)v);
+    for (int v : stV) std::fprintf(tsv, "\t%s", v < 0 ? "-" : pinStatusShort(v));
     std::fprintf(tsv, "\n");
   }
   if (tsv != stdout) std::fclose(tsv);
