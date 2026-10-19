@@ -99,8 +99,20 @@ struct Tolerances {
   // exceeds ftMultLimit, or the running |det(M_t) / det(M_0)| leaves
   // [1 / ftDetRange, ftDetRange]; bordering growth max(32, k0 / 4).
   double ftDeadFraction = 0.5;
-  double ftMultLimit = 1e7;
+  // 1e4, not F4's 1e7: FT eliminates without pivoting, and multipliers in
+  // [1e4, 1e7) raised the primal drift at refactor by 1e2-1e4x over PFI
+  // (OR30 3.6e-6 vs 8.3e-9; 1e4: 7e-9) for 3-13% more refactors (M5c).
+  double ftMultLimit = 1e4;
   double ftDetRange = 1e12;
+  // Per-epoch mode selection (F5): FT iff ratio >= ftEnterRatio and eta
+  // share >= ftEnterShare; leave iff ratio < ftLeaveRatio or share <
+  // ftLeaveShare; decided once >= ftAutoMinUpdates updates were seen.
+  double ftEnterRatio = 8.0, ftEnterShare = 0.10;
+  double ftLeaveRatio = 4.0, ftLeaveShare = 0.05;
+  int ftAutoMinUpdates = 16;
+  // Weight of the newest epoch in the per-mode moving averages of ratio and
+  // share that the rule compares (1: the previous epoch alone, as F5).
+  double ftAutoAlpha = 0.25;
 };
 
 }  // namespace pinlp

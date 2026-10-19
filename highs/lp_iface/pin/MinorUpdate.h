@@ -104,7 +104,8 @@ class MinorUpdate {
   // (or -1: bordering of row borderRow); leaving = the variable leaving
   // there (structural or logical id, numCol + row for logicals); entering =
   // q.  spike = forward() result for the entering column (dim()); eta =
-  // solveUT() of e_{deadPivot} (S -> S) or of the row A[borderRow, S_t] in
+  // solveUT() of u_pp e_{deadPivot} (S -> S; scaled so that the solve's
+  // drop acts on the multipliers' own scale) or of the row A[borderRow, S_t] in
   // pivot space (bordering); spikeBorder = a_q[borderRow].  alpha = the
   // simplex pivot B_{t-1}^{-1} a_q at position.  On kOk the slot is stored;
   // otherwise nothing changes.  *delta receives the new diagonal.

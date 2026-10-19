@@ -861,6 +861,16 @@ int main(int argc, char** argv) {
                       (long long)fs.rejectAccuracy, (long long)fs.rejectSmall, (long long)fs.shadowStops, fs.maxRelErr,
                       (long long)fs.spikeSaved, (long long)fs.spikeRecomputed, fs.cycles[0] / gh, fs.cycles[1] / gh,
                       fs.cycles[2] / gh, fs.cycles[3] / gh);
+          std::printf("B ft auto: decisions pfi=%lld ft=%lld switchOn=%lld switchOff=%lld meanRatio pfi=%.1f ft=%.1f "
+                      "meanShare pfi=%.3f ft=%.3f\n",
+                      (long long)fs.decisions[0], (long long)fs.decisions[1], (long long)fs.switchOn,
+                      (long long)fs.switchOff, fs.decisions[0] ? fs.ratioSum[0] / fs.decisions[0] : 0.0,
+                      fs.decisions[1] ? fs.ratioSum[1] / fs.decisions[1] : 0.0,
+                      fs.decisions[0] ? fs.shareSum[0] / fs.decisions[0] : 0.0,
+                      fs.decisions[1] ? fs.shareSum[1] / fs.decisions[1] : 0.0);
+          std::printf("B ft stability: multMax hist(<1e2,<1e4,<1e6,>=1e6)=%lld/%lld/%lld/%lld smallDeltaRatio=%lld\n",
+                      (long long)fs.multHist[0], (long long)fs.multHist[1], (long long)fs.multHist[2],
+                      (long long)fs.multHist[3], (long long)fs.smallRatio);
           std::printf("B ft cycles (ms): L=%.1f forward=%.1f U=%.1f map=%.1f expand=%.1f | gather=%.1f UT=%.1f "
                       "backLT=%.1f\n", fs.cycles[4] / gh, fs.cycles[5] / gh, fs.cycles[6] / gh, fs.cycles[7] / gh,
                       fs.cycles[8] / gh, fs.cycles[9] / gh, fs.cycles[10] / gh, fs.cycles[11] / gh);

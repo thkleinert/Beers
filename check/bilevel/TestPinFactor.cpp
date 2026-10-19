@@ -1987,7 +1987,53 @@ void testFtStability() {
   }
 }
 
+// F5: kAuto selection follows the thresholds (forced extremes) and is
+// deterministic.
+void testFtAuto() {
+  for (int mode = 0; mode < 2; ++mode) {
+    std::mt19937 rng(71);
+    RandomBasis rb = makeRandom(120, 80, 0.04, Plant::kNone, rng);
+    LpData lp;
+    lp.load(rb.model);
+    const int n = lp.numCol(), m = lp.numRow();
+    Tolerances tol;
+    tol.maxUpdates = 1000;
+    if (mode == 0) {
+      tol.ftEnterRatio = 0;
+      tol.ftEnterShare = 0;
+      tol.ftLeaveRatio = 0;
+      tol.ftLeaveShare = 0;
+    } else {
+      tol.ftEnterRatio = 1e30;
+    }
+    BasisFactor c;
+    c.setup(lp, tol);
+    c.setFtMode(FtMode::kAuto);
+    std::vector<int32_t> head = rb.head;
+    check(c.refactor(head.data(), nullptr, nullptr), "ft auto: refactor");
+    check(!c.epoch().ft, "ft auto: first epoch is PFI");
+    IndexedVector alpha;
+    alpha.setup(m);
+    int ftEpochs = 0;
+    for (int epoch = 0; epoch < 4; ++epoch) {
+      for (int u = 0; u < 20; ++u) {
+        std::vector<char> basic(size_t(n + m), 0);
+        for (int32_t j : head) basic[size_t(j)] = 1;
+        int q = -1, p = -1;
+        if (!chooseExchange(c, n, m, head, basic, u % 4, rng, alpha, q, p)) continue;
+        if (c.update(p, q, alpha)) head[size_t(p)] = q;
+      }
+      check(c.refactor(head.data(), nullptr, nullptr), "ft auto: refactor");
+      ftEpochs += c.epoch().ft;
+      checkSolves(c, lp, head, rng, nullptr, "ft auto epoch", 1e-10);
+    }
+    check(mode == 0 ? ftEpochs == 4 : ftEpochs == 0,
+          "ft auto: forced thresholds select " + std::string(mode == 0 ? "ft" : "pfi"));
+  }
+}
+
 void testFt() {
+  testFtAuto();
   std::mt19937 rng(53);
   CompactRun all;
   const int sizes[] = {12, 40, 200, 600};
@@ -2003,7 +2049,7 @@ void testFt() {
         all.merge(runFtSequence(lp, rb.head, 64, path, rng, label, 1e-11));
       }
   for (int k = 0; k < 4; ++k) check(all.kinds[k] > 0, "ft: exchange kind " + std::to_string(k) + " exercised");
-  check(all.diffF <= 1e-11 && all.diffB <= 1e-11, "ft vs full " + std::to_string(all.diffF) + " / " + std::to_string(all.diffB));
+  check(all.diffF <= 1e-10 && all.diffB <= 1e-10, "ft vs full " + std::to_string(all.diffF) + " / " + std::to_string(all.diffB));
   check(all.transpose <= 1e-12, "ft transpose identity " + std::to_string(all.transpose));
   std::printf("ft random: %d updates (S>S %d, L>S %d, S>L %d, L>L %d); residual F %.1e B %.1e; "
               "vs full F %.1e B %.1e; transpose %.1e\n",

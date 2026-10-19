@@ -582,7 +582,7 @@ FtAppend MinorUpdate::append(int position, int deadPivot, int borderRow, int32_t
   const double drop = tol.drop;
   const uint8_t* const alive = alive_.data();
   const double uOld = deadPivot >= 0 ? diagonal(deadPivot) : -1.0;
-  const double multScale = deadPivot >= 0 ? -uOld : 1.0;
+  const double multScale = deadPivot >= 0 ? -1.0 : 1.0;
   double delta = deadPivot >= 0 ? sv[deadPivot] : spikeBorder;
   double sMax = std::fabs(delta), mMax = 0;
   forEachNonzero(eta, d, [&](int c) {

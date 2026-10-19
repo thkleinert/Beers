@@ -146,6 +146,7 @@ struct FactorEpoch {
   // epochs without being used by the solves (ftShadow: still in step).
   bool ft = false;
   bool ftShadow = false;
+  bool ftAltCompact = false;  // ft epoch: PFI alternative would be compact (F5 ratio)
   MinorUpdate ftu;
   int64_t structuralNnz = 0;  // nnz(A[:, S])
   int64_t a21Nnz = 0;         // entries of A[:, S] on R2 rows
@@ -220,13 +221,25 @@ class BasisFactor {
     int64_t rejectAccuracy = 0, rejectSmall = 0, shadowStops = 0;
     int64_t pfiStored = 0, alphaNnz = 0;
     double maxRelErr = 0;  // |delta - alpha u_old| / (1 + |delta|)
+    // Running max |mult| of the epoch after each accepted update: < 1e2,
+    // < 1e4, < 1e6, >= 1e6; and |delta| / |u_old| < 1e-6 counts.
+    int64_t multHist[4] = {0, 0, 0, 0}, smallRatio = 0;
     int64_t epochs = 0, ftEpochs = 0, spikeSaved = 0, spikeRecomputed = 0;
+    // F5 decisions: count, switches into / out of FT, sums of ratio and
+    // share at the decisions (by the ending epoch's mode: 0 PFI, 1 FT).
+    int64_t decisions[2] = {0, 0}, switchOn = 0, switchOff = 0;
+    double ratioSum[2] = {0, 0}, shareSum[2] = {0, 0};
     // rdtsc: 0 update (row eta + append), 1 FTRAN minor part, 2 BTRAN minor
     // part, 3 spike recompute; FTRAN 4 L, 5 forward, 6 U, 7 pivot->var map,
     // 8 expansion; BTRAN 9 gather, 10 U^T, 11 backward + L^T + rows.
     uint64_t cycles[12] = {};
   };
   const FtStats& ftStats() const { return ftStats_; }
+  // Work outside the factor of the current iteration (PRICE entries), the
+  // denominator part of the F5 eta share that the factor does not see.
+  void noteIterationWork(int64_t w) {
+    if (!workPaused_) epc_.outerWork += double(w);
+  }
   double compactShare = 0.6;  // kAuto threshold
   // Compact-mode statistics (D5.4).
   struct CompactStats {
@@ -399,8 +412,15 @@ class BasisFactor {
   void solveColumnFt(const IndexedVector& rhs, IndexedVector& out, SolveClass cls, int spikeVar);
   void solveRowFt(IndexedVector& c, IndexedVector& y, SolveClass cls);
   bool updateCompact(int position, int q, const IndexedVector& alphaCol);
+  bool updateCompactOrFull(int position, int q, const IndexedVector& alphaCol);
   // kAuto: mode of the next epoch (F5), decided at the end of each epoch.
   bool ftAutoNext_ = false;
+  double ftRatioAvg_[2] = {0, 0}, ftShareAvg_[2] = {0, 0};  // by mode (0 PFI, 1 FT)
+  bool ftAvgInit_[2] = {false, false};
+  bool lastEndedFt_ = false;
+ public:
+  bool lastEndedFt() const { return lastEndedFt_; }
+ private:
   bool ftSpikeValid(const FactorEpoch& e, int q) const;
   FtMode ftMode_ = FtMode::kOff;
   bool ftShadowOn_ = false;
@@ -437,8 +457,26 @@ class BasisFactor {
   void noteEtaWork(int64_t w, SolveClass cls) {
     eprof_.work += w;
     ++eprof_.calls;
-    if (!workPaused_ && cls != SolveClass::kOther) etaWork_ += w;
+    if (!workPaused_ && cls != SolveClass::kOther) {
+      etaWork_ += w;
+      epc_.etaWork += double(w);
+    }
   }
+  // Per-epoch counters of the F5 mode selection (workspace; deterministic
+  // work counts, accumulated until an epoch ends with >= ftAutoMinUpdates
+  // updates seen).
+  // The storage ratio comes from sampled updates: in PFI epochs the shadow
+  // FT structure follows the first ftAutoMinUpdates updates (exact spike +
+  // rho + links against the PFI entries stored), in FT epochs every update
+  // (FT entries against what the PFI alternative would store).  After a
+  // decision to stay PFI the shadow pauses for 1, 2, 4, ... 64 epochs.
+  struct EpochCounters {
+    int64_t updates = 0, samples = 0;
+    double rNum = 0, rDen = 0;  // PFI entries / FT entries over the samples
+    double etaWork = 0, baseWork = 0, outerWork = 0;
+  } epc_;
+  int ftShadowSkip_ = 0, ftShadowBackoff_ = 0;
+  void ftDecide(const FactorEpoch& e);
   void sampleKappa();
   bool deferredActivation_ = false;
   bool updateRejected_ = false;
@@ -487,6 +525,9 @@ class BasisFactor {
     if (e.k) w.lines += double(lastPivots_) * double(e.minor.fill()) / double(e.k);
     w.etas += etaCount(e);
     w.etaEntries += double(etaLive(e));
+    if (cls != SolveClass::kOther)
+      epc_.baseWork += double(out.indexed() ? out.count() : out.dim()) +
+                       (e.k ? double(lastPivots_) * double(e.minor.fill()) / double(e.k) : 0.0);
     lastPivots_ = 0;
   }
 };

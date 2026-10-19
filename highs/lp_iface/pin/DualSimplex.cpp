@@ -167,6 +167,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   if (const char* e = std::getenv("HBS_PIN_REFACTOR_MIN")) tol_.refactorMinUpdates = std::max(1, std::atoi(e));
   if (const char* e = std::getenv("HBS_PIN_REFACTOR_MAX")) tol_.refactorMaxUpdates = std::max(1, std::atoi(e));
   if (const char* e = std::getenv("HBS_PIN_REFACTOR_END")) tol_.refactorEndFraction = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_FT_MULT")) tol_.ftMultLimit = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_LEAN_CHECKPOINT")) leanCheckpoints = std::atoi(e) != 0;
   maxUpdates_ = tol_.maxUpdates;
   driftCleanRun_ = 0;
@@ -177,10 +178,14 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   factor_.setEtaMode(compactEtas == 1   ? EtaMode::kCompact
                      : compactEtas == 2 ? EtaMode::kAuto
                                         : EtaMode::kFull);
-  if (const char* e = std::getenv("HBS_PIN_FT"))
-    factor_.setFtMode(std::strcmp(e, "on") == 0     ? FtMode::kOn
-                      : std::strcmp(e, "auto") == 0 ? FtMode::kAuto
-                                                    : FtMode::kOff);
+  // Forrest-Tomlin epochs (Addendum F): per-epoch selection by default
+  // (M5d); HBS_PIN_FT=on|off|auto.
+  {
+    FtMode ft = FtMode::kOff;
+    if (const char* e = std::getenv("HBS_PIN_FT"))
+      ft = std::strcmp(e, "on") == 0 ? FtMode::kOn : std::strcmp(e, "off") == 0 ? FtMode::kOff : FtMode::kAuto;
+    factor_.setFtMode(ft);
+  }
   state_.resize(n_, m_);
   baseCost_.assign(size_t(nm), 0.0);
   scale_.resize(size_t(nm));
@@ -449,6 +454,11 @@ void DualSimplex::recomputePrimal() {
   lastPrimalDrift_ = tolDrift;
   flipCol_.clear();
   counters_.maxDrift = std::max(counters_.maxDrift, drift);
+  static const bool driftDebug = std::getenv("HBS_PIN_FT_DEBUG") != nullptr;  // diagnostic
+  if (drift > 1e-6 && driftDebug)
+    std::fprintf(stderr, "pin-primal-drift %.3g solve=%lld iters=%lld refactors=%lld prevFt=%d curFt=%d t=%d\n", drift,
+                 (long long)counters_.solves, (long long)counters_.iterations, (long long)counters_.refactors,
+                 int(factor_.lastEndedFt()), int(factor_.epoch().ft), factor_.numUpdates());
   if (drift > freshPrimalDrift) primalDrifted_ = true;
 }
 
@@ -2171,6 +2181,7 @@ void DualSimplex::price(const IndexedVector& rho) {
     int64_t bound = 0;
     const int64_t limit = int64_t(tol_.indexedFill * double(alphaRow_.dim()));
     for (int a = 0; a < rc && bound <= limit; ++a) bound += re[ri[a]] - rs[ri[a]];
+    factor_.noteIterationWork(bound + rc);
     if (bound <= limit) {
       for (int a = 0; a < rc; ++a) {
         const int i = ri[a];
@@ -2197,6 +2208,7 @@ void DualSimplex::price(const IndexedVector& rho) {
     int32_t* const out = alphaRow_.index();
     const double drop = tol_.drop;
     int cnt = 0;
+    factor_.noteIterationWork(int64_t(cs[n_]) + m_);
     for (int j = 0; j < n_; ++j) {
       if (!varEligible(s.status[size_t(j)])) continue;
       double sum = 0;

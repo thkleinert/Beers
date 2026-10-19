@@ -44,6 +44,10 @@ void BasisFactor::setup(const LpData& lp, const Tolerances& tol, bool rowIndex) 
   ftSpike_.setup(m + 64, tol_.indexedFill);
   ftEta_.setup(m + 64, tol_.indexedFill);
   ftSpikeVar_ = -1;
+  ftAutoNext_ = false;
+  ftAvgInit_[0] = ftAvgInit_[1] = false;
+  epc_ = EpochCounters();
+  ftShadowSkip_ = ftShadowBackoff_ = 0;
   // ftStats_ accumulate over the object lifetime (a model reload calls setup again).
   ftPath_[0] = ftPath_[1] = PathState();
   for (auto& line : paths_)
@@ -79,6 +83,8 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
   const uint64_t r0 = tsc();
   uint64_t rMinor = 0, rMaps = 0;
   ++rprof_.calls;
+  if (ftMode_ == FtMode::kAuto && current_) ftDecide(*current_);
+  lastEndedFt_ = current_ && current_->ft;
   accuracyFailure_ = deferredActivation_ = updateRejected_ = pivotRetry_ = false;
   etaWork_ = 0;
   clearCompactState();
@@ -282,8 +288,14 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
       // components are never produced) and a full-rank minor.
       const bool ftOk = e.numDeferred == 0 && e.minor.rank() == k;
       e.ft = ftOk && (ftMode_ == FtMode::kOn || (ftMode_ == FtMode::kAuto && ftAutoNext_));
+      e.ftAltCompact = e.compact;
       if (e.ft) e.compact = true;
-      e.ftShadow = ftOk && !e.ft && ftShadowOn_;
+      // kAuto: PFI epochs sample the shadow structure (F5 ratio) unless
+      // the backoff pauses it.
+      const bool sample = ftMode_ == FtMode::kAuto && !e.ft && ftShadowSkip_ == 0 &&
+                          epc_.samples < tol_.ftAutoMinUpdates;
+      if (ftMode_ == FtMode::kAuto && !e.ft && ftShadowSkip_ > 0) --ftShadowSkip_;
+      e.ftShadow = ftOk && !e.ft && (ftShadowOn_ || sample);
       if (e.ft || e.ftShadow)
         e.ftu.reset(e.minor, e.pivotOfPos.data(), m, n);
       else
@@ -916,13 +928,49 @@ void BasisFactor::ensureDirty() {
 
 bool BasisFactor::update(int position, int q, const IndexedVector& alphaCol) {
   FactorEpoch& e = *current_;
-  if (e.ft) return updateFt(position, q, alphaCol);
-  const int64_t s0 = e.ftShadow ? etaLive(e) : 0;
+  static const bool dbgCheck = std::getenv("HBS_PIN_FT_CHECK") != nullptr;
+  if (dbgCheck) {
+    const bool ok = e.ft ? updateFt(position, q, alphaCol) : updateCompactOrFull(position, q, alphaCol);
+    if (ok) {
+      WorkPause wp(*this);
+      IndexedVector chk;
+      chk.setup(lp_->numRow());
+      solveVariable(q, chk, SolveClass::kOther);
+      double err = 0;
+      for (int r = 0; r < chk.dim(); ++r) err = std::max(err, std::fabs(chk[r] - (r == position ? 1.0 : 0.0)));
+      static double worst[2] = {0, 0};
+      if (err > worst[e.ft ? 1 : 0] * 10 || err > 1e-6) {
+        worst[e.ft ? 1 : 0] = std::max(worst[e.ft ? 1 : 0], err);
+        std::fprintf(stderr, "pin-ft-check ft=%d t=%d err=%.3g pivot=%.3g\n", int(e.ft), numUpdates(), err,
+                     alphaCol.values()[position]);
+      }
+    }
+    return ok;
+  }
+  return e.ft ? updateFt(position, q, alphaCol) : updateCompactOrFull(position, q, alphaCol);
+}
+
+bool BasisFactor::updateCompactOrFull(int position, int q, const IndexedVector& alphaCol) {
+  FactorEpoch& e = *current_;
+  const int64_t s0 = etaLive(e);
   const bool ok = e.compact ? updateCompact(position, q, alphaCol) : update(position, alphaCol);
-  if (ok && e.ftShadow) {
-    ftStats_.pfiStored += etaLive(e) - s0;
+  if (!ok) return ok;
+  const bool autoMode = ftMode_ == FtMode::kAuto;
+  if (autoMode) ++epc_.updates;
+  if (e.ftShadow) {
+    const int64_t pfi = etaLive(e) - s0;
+    const int64_t f0 = e.ftu.appendedEntries();
+    ftStats_.pfiStored += pfi;
     ftStats_.alphaNnz += nonzeros(alphaCol);
     ftShadowUpdate(e, position, q, alphaCol);
+    if (autoMode && e.ftShadow) {
+      ++epc_.samples;
+      epc_.rNum += double(pfi);
+      epc_.rDen += double(e.ftu.appendedEntries() - f0);
+      // Enough samples for the next decision: the shadow stops (its
+      // structure is no longer used by this epoch).
+      if (epc_.samples >= tol_.ftAutoMinUpdates && !ftShadowOn_) e.ftShadow = false;
+    }
   }
   return ok;
 }
@@ -1518,6 +1566,42 @@ void BasisFactor::solveRowFt(IndexedVector& c, IndexedVector& y, SolveClass cls)
   ftStats_.cycles[11] += c3 - c2;
 }
 
+void BasisFactor::ftDecide(const FactorEpoch& e) {
+  EpochCounters& c = epc_;
+  // Keep accumulating until enough updates and ratio samples were seen.
+  if (c.updates < tol_.ftAutoMinUpdates || c.samples < tol_.ftAutoMinUpdates) return;
+  const double ratio = c.rNum / std::max(1.0, c.rDen);
+  // In an FT epoch the PFI eta work is estimated by scaling the measured
+  // FT eta work with the storage ratio (both are passes over the stored
+  // update entries); its own share would always look small.
+  const double etaPfi = e.ft ? c.etaWork * ratio : c.etaWork;
+  const double total = c.baseWork + c.outerWork + etaPfi;
+  const double share = total > 0 ? etaPfi / total : 0.0;
+  const int k = e.ft ? 1 : 0;
+  // Per-mode moving averages (deterministic): one epoch's estimate is
+  // noisy (ic97: mean ratio 2.9, single epochs above 8).
+  const double al = ftAvgInit_[k] ? tol_.ftAutoAlpha : 1.0;
+  ftRatioAvg_[k] = (1 - al) * ftRatioAvg_[k] + al * ratio;
+  ftShareAvg_[k] = (1 - al) * ftShareAvg_[k] + al * share;
+  ftAvgInit_[k] = true;
+  const double rA = ftRatioAvg_[k], sA = ftShareAvg_[k];
+  const bool next = e.ft ? !(rA < tol_.ftLeaveRatio || sA < tol_.ftLeaveShare)
+                         : (rA >= tol_.ftEnterRatio && sA >= tol_.ftEnterShare);
+  ++ftStats_.decisions[k];
+  ftStats_.ratioSum[k] += ratio;
+  ftStats_.shareSum[k] += share;
+  if (next && !e.ft) ++ftStats_.switchOn;
+  if (!next && e.ft) ++ftStats_.switchOff;
+  if (!next && !e.ft) {
+    ftShadowBackoff_ = std::min(64, std::max(1, 2 * ftShadowBackoff_));
+    ftShadowSkip_ = ftShadowBackoff_;
+  } else {
+    ftShadowBackoff_ = ftShadowSkip_ = 0;
+  }
+  ftAutoNext_ = next;
+  c = EpochCounters();
+}
+
 bool BasisFactor::ftSpikeValid(const FactorEpoch& e, int q) const {
   const int t = e.ftu.count();
   return ftSpikeVar_ == q && ftSpikeT_ == t && ftSpikeEpoch_ == etaSerial(e, 0) &&
@@ -1577,7 +1661,7 @@ FtAppend BasisFactor::ftAppend(FactorEpoch& e, int position, int q, double alpha
   z.setDim(ft.dim());
   if (p >= 0) {
     lv = p < k0 ? e.varOfPivot[size_t(p)] : ft.enteringOfPivot(p);
-    z.set(p, 1.0);
+    z.set(p, ft.diagonal(p));
   } else {
     lv = e.head0[size_t(position)];
     border = lv - n;
@@ -1610,6 +1694,9 @@ FtAppend BasisFactor::ftAppend(FactorEpoch& e, int position, int q, double alpha
     ftStats_.rho += ft.rowEtaEntries() - re0;
     ftStats_.dead += ft.deadEntries() - dd0;
     ftStats_.borders += border >= 0;
+    const double mm = ft.multMax();
+    ++ftStats_.multHist[mm < 1e2 ? 0 : mm < 1e4 ? 1 : mm < 1e6 ? 2 : 3];
+    ftStats_.smallRatio += std::fabs(delta) < 1e-6 * std::fabs(uOld);
     const bool qs = q < n;
     ++ftStats_.kinds[border >= 0 ? (qs ? 1 : 3) : (qs ? 0 : 2)];
   } else if (st == FtAppend::kAccuracy) {
@@ -1653,11 +1740,36 @@ bool BasisFactor::updateFt(int position, int q, const IndexedVector& alphaCol) {
     ++ftStats_.spikeRecomputed;
     ftComputeSpike(e, q);
   }
-  ftStats_.alphaNnz += nonzeros(alphaCol);
+  const int64_t nz = nonzeros(alphaCol);
+  ftStats_.alphaNnz += nz;
+  // F5 numerator: what the PFI alternative would store (compact: the
+  // structural components only).
+  int64_t nzAlt = nz;
+  if (e.ftAltCompact && ftMode_ == FtMode::kAuto) {
+    const MinorUpdate& f = e.ftu;
+    const int k0 = f.baseDim(), n = lp_->numCol();
+    const double* const av = alphaCol.values();
+    nzAlt = 0;
+    auto countPos = [&](int r) {
+      if (av[r] == 0 || r == position) return;
+      const int piv = f.pivotOfPosition(r);
+      if (piv >= 0 && (piv < k0 || f.enteringOfPivot(piv) < n)) ++nzAlt;
+    };
+    if (alphaCol.indexed()) {
+      for (int a = 0, c = alphaCol.count(); a < c; ++a) countPos(alphaCol.index()[a]);
+    } else {
+      for (int r = 0, m = alphaCol.dim(); r < m; ++r) countPos(r);
+    }
+  }
+  const int64_t a0 = e.ftu.appendedEntries();
   if (ftAppend(e, position, q, pv, false) != FtAppend::kOk) {
     updateRejected_ = true;
     return false;
   }
+  ++epc_.updates;
+  ++epc_.samples;
+  epc_.rNum += double(nzAlt);
+  epc_.rDen += double(e.ftu.appendedEntries() - a0);
   // The compact file only carries the slot (serial, position, variables).
   CompactEtaFile& ce = e.cetas;
   ce.begin();
