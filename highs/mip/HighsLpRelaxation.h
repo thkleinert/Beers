@@ -307,6 +307,8 @@ class HighsLpRelaxation {
     const double* row_upper;
   };
   ModelView getModelView() const;
+  // Diagnostic pair-tree solve log (HBS_PIN_NODE_LP_DIVLOG).
+  void logPairTreeSolve();
   // Zero-copy view of A, column-wise (model rows, then cut rows, in each
   // column), with the same validity as ModelView.
   struct MatrixView {
