@@ -187,6 +187,11 @@ class MinorFactor {
                    SolvePath mode, MinorWorkspace& ws) const;
   void solveLowerT(IndexedVector& x, PathState& st, const Tolerances& tol,
                    SolvePath mode, MinorWorkspace& ws) const;
+  // BTRAN of kSeedBlock right-hand sides at once (DSE weight seeding):
+  // X is rank() x kSeedBlock row-major in pivot space; on return it holds
+  // (L (D + U))^{-T} X (solveUpperT then solveLowerT, no drop).
+  static constexpr int kSeedBlock = 8;
+  void solveTransposedBlock(double* X) const;
 
  private:
   friend class MinorBuilder;

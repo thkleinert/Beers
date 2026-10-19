@@ -284,6 +284,8 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
   if (const char* e = std::getenv("PIN_BENCH_VERIFY_FRACTION")) rp.engine().verifyFullFraction = std::atof(e);
   if (const char* e = std::getenv("PIN_BENCH_VERIFY_PERIOD")) rp.engine().verifyFullPeriod = std::atoi(e);
   if (std::getenv("PIN_BENCH_FULL_VERIFY")) rp.engine().incrementalVerify = false;
+  if (const char* e = std::getenv("PIN_BENCH_SEED_MODE")) rp.engine().seedMode = std::atoi(e);
+  if (std::getenv("PIN_BENCH_NO_EXCHANGE")) rp.engine().exchangeRestore = false;
   for (size_t k = 0; k < nr; ++k) {
     const pinwl::Record& rec = w.records[k];
     const auto t0 = Clock::now();
@@ -550,6 +552,7 @@ int main(int argc, char** argv) {
       for (int k = 0; k < 10; ++k)
         std::printf(" %s=%.1f", names[k], double(B[0].counters.cycles[k]) / ghz / 1e6);
       std::printf(" (verify full %.1f)\n", double(B[0].counters.fullVerifyCycles) / ghz / 1e6);
+
     }
     std::printf("flagged(skipped vs dump)=%lld refereed=%lld unreliable:", (long long)flagged,
                 (long long)refereed);
@@ -579,6 +582,10 @@ int main(int argc, char** argv) {
                 (long long)c.fullVerifications, (long long)c.fullVerifyReasons[0],
                 (long long)c.fullVerifyReasons[1], (long long)c.fullVerifyReasons[2],
                 (long long)c.fullVerifyReasons[3]);
+    std::printf("B exchange declines: state %lld size %lld budget %lld pivot %lld rejected %lld\n",
+                (long long)c.exchangeDeclines[0], (long long)c.exchangeDeclines[1],
+                (long long)c.exchangeDeclines[2], (long long)c.exchangeDeclines[3],
+                (long long)c.exchangeDeclines[4]);
   }
   (void)pinStatusToNative;
   return 0;

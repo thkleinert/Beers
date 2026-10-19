@@ -1076,6 +1076,76 @@ void testRandomSeed(uint32_t seed, int trials, RandomStats& st) {
 // Default: 160 trials of one seed (ctest).  HBS_PIN_FUZZ=1: 2000 trials of
 // each of the seeds 1..6 (the review's fuzz); HBS_PIN_FUZZ_TRIALS and
 // HBS_PIN_FUZZ_SEEDS (comma list) override.
+// M4: blocked DSE weight seeding equals unit-BTRAN seeding, and a cold
+// restore through eta exchanges (C1) answers like a refactor restore.
+void testSeedAndExchange() {
+  std::mt19937 rng(4242);
+  std::uniform_real_distribution<double> U(0, 1);
+  RandomStats st;
+  int exchanged = 0;
+  for (int trial = 0; trial < 300; ++trial) {
+    const int m = 2 + int(U(rng) * 60), n = 2 + int(U(rng) * 90);
+    RandomLp R = makeRandom(rng, m, n, 0.05 + U(rng) * 0.3, trial % 3 == 2);
+    LpModel md = R.md;
+    DualSimplex ds;
+    if (!ds.load(md)) continue;
+    PinRequest req;
+    LpBasis none;
+    PinResult r = ds.solveFromBasis(none, req);
+    if (r.status != PinStatus::kOptimal) continue;
+    const std::string tag = "seed/exchange trial " + std::to_string(trial);
+    LpBasis b1;
+    ds.getBasis(b1);
+    ds.seedMode = 1;
+    check(ds.installBasis(b1, WeightMode::kExact), tag + " install block");
+    std::vector<double> w1(ds.state().w.data(), ds.state().w.data() + ds.numRow());
+    ds.seedMode = 2;
+    check(ds.installBasis(b1, WeightMode::kExact), tag + " install unit");
+    double diff = 0;
+    for (int i = 0; i < ds.numRow(); ++i)
+      diff = std::max(diff, std::fabs(w1[size_t(i)] - ds.state().w[size_t(i)]) /
+                                std::max(1.0, std::fabs(ds.state().w[size_t(i)])));
+    check(diff <= 1e-9, tag + " block vs unit weights " + std::to_string(diff));
+    ds.seedMode = 0;
+    // Move to another basis by warm edits, then cold-restore b1 (with the
+    // original bounds) from that live state: exchange path vs a fresh
+    // engine's refactor path.
+    r = ds.solveFromBasis(b1, req);
+    const std::vector<double> cl0 = md.col_lower, cu0 = md.col_upper;
+    LpModel moved = md;
+    for (int round = 0; round < 3; ++round) {
+      PinEdits ed = randomEdits(rng, moved, ds, cl0, cu0);
+      ds.solve(ed, req);
+      if (!ds.hasState()) break;
+    }
+    if (!ds.hasState()) continue;
+    PinEdits full;
+    full.full = true;
+    full.colLower = md.col_lower.data();
+    full.colUpper = md.col_upper.data();
+    full.rowLower = md.row_lower.data();
+    full.rowUpper = md.row_upper.data();
+    const int64_t before = ds.counters().coldExchanges;
+    const PinResult ra = ds.solveFromBasis(b1, req, WeightMode::kExactIfSmall, &full);
+    exchanged += int(ds.counters().coldExchanges - before);
+    DualSimplex fresh;
+    fresh.exchangeRestore = false;
+    fresh.load(md);
+    const PinResult rb = fresh.solveFromBasis(b1, req, WeightMode::kExactIfSmall, &full);
+    if (ra.status == PinStatus::kUnreliable || rb.status == PinStatus::kUnreliable) continue;
+    check(ra.status == rb.status, tag + " exchange vs refactor status");
+    if (ra.status == PinStatus::kOptimal && rb.status == PinStatus::kOptimal)
+      check(std::fabs(ra.objective - rb.objective) <= 1e-7 * std::max(1.0, std::fabs(rb.objective)),
+            tag + " exchange vs refactor objective");
+    if (ra.status == PinStatus::kOptimal) {
+      const Kkt k = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
+      check(k.ok(), tag + " exchange KKT " + k.str());
+    }
+  }
+  check(exchanged > 20, "seed/exchange: exchange path exercised " + std::to_string(exchanged));
+  std::cout << "seed/exchange: exchange restores " << exchanged << '\n';
+}
+
 void testRandom() {
   std::vector<uint32_t> seeds = {20261018u};
   int trials = 160;
@@ -1467,6 +1537,7 @@ int main(int argc, char** argv) {
   }
   if (sel.find("random") != std::string::npos) {
     testShiftCheckpoint();
+    testSeedAndExchange();
     testRandom();
   }
   if (sel.find("workload") != std::string::npos) testWorkloads();

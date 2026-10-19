@@ -156,6 +156,9 @@ struct Counters {
   uint64_t fullVerifyCycles = 0;  // part of cycles[7] spent in full passes
   int64_t coldExchanges = 0;    // cold restores done by eta exchanges (C1)
   int64_t exchangeSwaps = 0;    // ... exchanges appended
+  // Exchange attempts declined: 0 state/factor, 1 > exchangeMax, 2 update
+  // budget, 3 small pivot, 4 update rejected.
+  int64_t exchangeDeclines[5] = {0, 0, 0, 0, 0};
   int64_t status[8] = {0, 0, 0, 0, 0, 0, 0, 0};       // by PinStatus
   int64_t declines[int(PinDecline::kCount)] = {};
   int64_t events[int(PinEvent::kCount)] = {};
@@ -227,6 +230,15 @@ class DualSimplex {
   const LpData& data() const { return lp_; }
 
   // Knobs (experiments).
+  // Cold restores (solveFromBasis on a live state) whose basic set differs
+  // from the live one by at most exchangeMax exchanges replace the basics
+  // through eta updates on the current factor, carrying the DSE weights
+  // through the exchanges, instead of refactor + seeding (Addendum C1).
+  bool exchangeRestore = true;
+  // Exact DSE seeding: 0 automatic (blocked BTRANs when the unit BTRANs
+  // run dense, else unit BTRANs; deterministic), 1 blocked, 2 unit.
+  int seedMode = 0;
+  int exchangeMax = 16;
   bool tieBreak = true;
   bool driftHalving = true;     // halve maxUpdates on dual drift (6.5)
   double driftThreshold = 0.01; // ... above this fraction of tolD
@@ -259,6 +271,16 @@ class DualSimplex {
  private:
   // Setup / recompute.
   void setStatusFromBasis(const LpBasis& basis);
+  // C1 exchange path: true when the live basis was turned into the basic
+  // set of basis by at most exchangeMax eta exchanges (head, pos and DSE
+  // weights updated; statuses of the leaving variables not yet placed).
+  // false: nothing usable (the caller installs by refactor; head may be
+  // partially exchanged and is overwritten then).
+  bool exchangeToBasis(const LpBasis& basis);
+  // After exchangeToBasis: nonbasic statuses and values from basis,
+  // x_B and d recomputed through the current factor, eligibility diff,
+  // dual feasibility fix (as installBasis does after its refactor).
+  void finishExchangeInstall(const LpBasis& basis);
   bool refactorAndRecompute(bool computeDuals);
   void recomputePrimal();
   void recomputeDuals(bool measureDrift = true);
@@ -380,6 +402,8 @@ class DualSimplex {
   std::vector<uint8_t> rejected_; // m: rows rejected in this solve
   std::vector<int32_t> rejectedList_;
   std::vector<int32_t> refactorScratch_;
+  std::vector<uint8_t> targetBasic_;   // n + m scratch (exchange path)
+  std::vector<int32_t> enterList_, leavePos_;
   // Per solve.
   int itersSinceRefactor_ = 0;
   int maxUpdates_ = 64;          // own refactor trigger (halved on drift)

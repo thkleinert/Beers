@@ -422,6 +422,52 @@ bool BasisFactor::exchange(int position, int q, IndexedVector& alpha,
   return update(position, alpha);
 }
 
+bool BasisFactor::rowNormsSquared(double* w) {
+  if (!current_ || current_->etas.count() != 0) return false;
+  const FactorEpoch& e = *current_;
+  const int m = lp_->numRow();
+  const int k = e.minor.rank();
+  if (k != e.k) return false;
+  constexpr int NB = MinorFactor::kSeedBlock;
+  seedBlock_.assign(size_t(k) * NB, 0.0);
+  double* const X = seedBlock_.data();
+  const int32_t* const pivotOfPos = e.pivotOfPos.data();
+  const int32_t* const aStart = e.a21RowStart.data();
+  const int32_t* const aPivot = e.a21RowPivot.data();
+  const double* const aValue = e.a21RowValue.data();
+  // Row r of B^{-1} is y = B^{-T} e_r: a structural position (pivot t0)
+  // puts e_{t0} into the minor's BTRAN; a logical position of row i gives
+  // y_i = -1 and the minor rhs a21_i (its row of A on the basic
+  // structurals).  ||y||^2 = (logical ? 1 : 0) + ||minor result||^2 (the
+  // minor's rows map one to one onto rows).
+  for (int r0 = 0; r0 < m; r0 += NB) {
+    const int nb = std::min(NB, m - r0);
+    double base[NB] = {0, 0, 0, 0, 0, 0, 0, 0};
+    for (int b = 0; b < nb; ++b) {
+      const int r = r0 + b;
+      const int t0 = pivotOfPos[r];
+      if (t0 >= 0) {
+        X[size_t(t0) * NB + b] = 1.0;
+      } else {
+        base[b] = 1.0;
+        for (int32_t q = aStart[r], end = aStart[r + 1]; q < end; ++q)
+          X[size_t(aPivot[q]) * NB + b] += aValue[q];
+      }
+    }
+    if (k) e.minor.solveTransposedBlock(X);
+    double acc[NB] = {0, 0, 0, 0, 0, 0, 0, 0};
+    for (int t = 0; t < k; ++t) {
+      double* const xt = X + size_t(t) * NB;
+      for (int b = 0; b < NB; ++b) {
+        acc[b] += xt[b] * xt[b];
+        xt[b] = 0;
+      }
+    }
+    for (int b = 0; b < nb; ++b) w[r0 + b] = base[b] + acc[b];
+  }
+  return true;
+}
+
 FactorMark BasisFactor::mark() const {
   FactorMark mk;
   if (!current_) return mk;

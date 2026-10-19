@@ -4,9 +4,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 
 namespace pinlp {
-
 namespace {
 
 std::atomic<uint64_t> g_generation{1};
@@ -321,6 +321,24 @@ void DualSimplex::computeExactWeights() {
   DualState& s = state_;
   const uint64_t t0 = cycles();
   ++counters_.weightSeeds;
+  // Method: forced, or adaptive: 4 trial seeds of each, then the cheaper
+  // by mean cycles, re-trying the other for 4 seeds every 256.
+  // Method (deterministic): blocked BTRANs when the iterations' unit
+  // BTRANs run both triangle passes as dense loops (rows of B^{-1} are
+  // dense, e.g. general30: block ~420 vs unit ~1070 cycles per row);
+  // unit hyper-sparse BTRANs otherwise (cap6000: ~90 vs ~330 cycles).
+  int method = seedMode == 1 ? 0 : seedMode == 2 ? 1 : -1;
+  if (method < 0)
+    method = !factor_.pathState(SolveClass::kRow, 2).hyper &&
+                     !factor_.pathState(SolveClass::kRow, 3).hyper
+                 ? 0
+                 : 1;
+  if (method == 0 && factor_.rowNormsSquared(s.w.data())) {
+    for (int r = 0; r < m_; ++r) s.w[size_t(r)] = std::max(s.w[size_t(r)], tol_.weightMin);
+    counters_.cycles[9] += cycles() - t0;
+    return;
+  }
+  method = 1;
   for (int r = 0; r < m_; ++r) {
     rowRhs_.clear();
     rowRhs_.set(r, 1.0);
@@ -764,6 +782,162 @@ void DualSimplex::rebuildEligible() {
   elig_.build(lp_, flags.data());
 }
 
+bool DualSimplex::exchangeToBasis(const LpBasis& basis) {
+  DualState& s = state_;
+  if (!s.valid || !factor_.hasFactor() || factor_.refactorReason() != RefactorReason::kNone) {
+    ++counters_.exchangeDeclines[0];
+    return false;
+  }
+  if (!basis.valid || int(basis.col_status.size()) != n_ || int(basis.row_status.size()) != m_)
+    return false;
+  const int nm = n_ + m_;
+  targetBasic_.assign(size_t(nm), 0);
+  enterList_.clear();
+  int basics = 0;
+  for (int v = 0; v < nm; ++v) {
+    const bool b = (v < n_ ? basis.col_status[size_t(v)] : basis.row_status[size_t(v - n_)]) ==
+                   LpBasisStatus::kBasic;
+    if (!b) continue;
+    targetBasic_[size_t(v)] = 1;
+    ++basics;
+    if (s.status[size_t(v)] != kVarBasic) {
+      enterList_.push_back(v);
+      // Three solves per exchange against a refactor + seed: on small LPs
+      // (m / 16 < exchangeMax) only a few exchanges pay.
+      if (int(enterList_.size()) > std::min(exchangeMax, std::max(2, m_ / 16))) {
+        ++counters_.exchangeDeclines[1];
+        return false;
+      }
+    }
+  }
+  if (basics != m_) return false;  // repairs belong to the refactor path
+  const int h = int(enterList_.size());
+  if (factor_.numUpdates() + h > std::min(maxUpdates_, tol_.maxUpdates)) {
+    ++counters_.exchangeDeclines[2];
+    return false;
+  }
+  leavePos_.clear();
+  for (int r = 0; r < m_; ++r)
+    if (!targetBasic_[size_t(s.head[size_t(r)])]) leavePos_.push_back(r);
+  if (int(leavePos_.size()) != h) return false;
+  const double* const colNorm2 = lp_.colNorm2();
+  // Entering order: as listed; an entering column whose best leaving pivot
+  // is too small is deferred once (another exchange first may raise it).
+  int deferred = 0;
+  for (size_t a = 0; a < enterList_.size(); ++a) {
+    const int q = enterList_[a];
+    factor_.solveVariable(q, alphaCol_, SolveClass::kColumn);
+    const double* const av = alphaCol_.values();
+    double amax = 0;
+    {
+      const int32_t* const ai = alphaCol_.index();
+      for (int k = 0, c = alphaCol_.count(); k < c; ++k) amax = std::max(amax, std::fabs(av[ai[k]]));
+    }
+    // Leaving position: the largest |alpha_r| among the positions whose
+    // variable leaves in the target.
+    size_t best = leavePos_.size();
+    double bestAbs = 0;
+    for (size_t k = 0; k < leavePos_.size(); ++k) {
+      const double v = std::fabs(av[leavePos_[k]]);
+      if (v > bestAbs) {
+        bestAbs = v;
+        best = k;
+      }
+    }
+    if (best == leavePos_.size() || bestAbs < 0.01 * amax || bestAbs < tol_.updatePivot) {
+      alphaCol_.clear();
+      if (deferred < h && a + 1 < enterList_.size()) {
+        ++deferred;
+        enterList_.push_back(q);
+        continue;
+      }
+      ++counters_.exchangeDeclines[3];
+      return false;
+    }
+    const int r = leavePos_[best];
+    const int p = s.head[size_t(r)];
+    const double acr = av[r];
+    // DSE weights through the exchange (6.2 step 10): rho = e_r^T B^{-1},
+    // tau = B^{-1} rho.
+    rowRhs_.clear();
+    rowRhs_.set(r, 1.0);
+    factor_.solveRow(rowRhs_, rho_, SolveClass::kRow);
+    double wr = 0;
+    {
+      const double* const v = rho_.values();
+      const int32_t* const idx = rho_.index();
+      for (int k = 0, c = rho_.count(); k < c; ++k) wr += v[idx[k]] * v[idx[k]];
+    }
+    factor_.solveColumn(rho_, tau_, SolveClass::kTau);
+    {
+      const int32_t* const ci = alphaCol_.index();
+      const double* const tv = tau_.values();
+      double* const w = s.w.data();
+      const double pn2 = p < n_ ? colNorm2[p] : 1.0;
+      const double inv = 1.0 / acr;
+      const double wMin = tol_.weightMin;
+      for (int k = 0, c = alphaCol_.count(); k < c; ++k) {
+        const int i = ci[k];
+        if (i == r) continue;
+        const double kk = av[i] * inv;
+        w[i] = std::max(std::max(w[i] - 2 * kk * tv[i] + kk * kk * wr, kk * kk / pn2), wMin);
+      }
+      w[r] = std::max(wr * inv * inv, wMin);
+    }
+    rho_.clear();
+    tau_.clear();
+    if (!factor_.update(r, alphaCol_)) {
+      ++counters_.exchangeDeclines[4];
+      alphaCol_.clear();
+      return false;
+    }
+    alphaCol_.clear();
+    s.head[size_t(r)] = q;
+    s.pos[size_t(q)] = r;
+    s.pos[size_t(p)] = -1;
+    s.status[size_t(q)] = kVarBasic;
+    s.status[size_t(p)] = kVarLower;  // placed by finishExchangeInstall
+    leavePos_[best] = leavePos_.back();
+    leavePos_.pop_back();
+    ++counters_.exchangeSwaps;
+  }
+  itersSinceRefactor_ = factor_.numUpdates();
+  return true;
+}
+
+void DualSimplex::finishExchangeInstall(const LpBasis& basis) {
+  DualState& s = state_;
+  invalidateVerifyBase();
+  for (int32_t v : s.shifted) s.cost[size_t(v)] = baseCost_[size_t(v)];
+  s.shifted.clear();
+  s.valid = false;  // no drift measure against the previous basis's values
+  const int nm = n_ + m_;
+  for (int v = 0; v < nm; ++v) {
+    if (s.status[size_t(v)] == kVarBasic) {
+      s.d[size_t(v)] = 0;
+      continue;
+    }
+    const LpBasisStatus bs = v < n_ ? basis.col_status[size_t(v)] : basis.row_status[size_t(v - n_)];
+    s.status[size_t(v)] = bs == LpBasisStatus::kUpper ? kVarUpper
+                          : bs == LpBasisStatus::kZero ? kVarFree
+                                                       : kVarLower;
+    placeNonbasic(v);
+  }
+  recomputePrimal();
+  recomputeDuals(false);
+  CompSum obj;
+  for (int v = 0; v < nm; ++v)
+    if (s.cost[size_t(v)] != 0) obj.add(s.cost[size_t(v)] * s.x[size_t(v)]);
+  s.objective = obj.value();
+  rebuildInfeasibility();
+  for (int j = 0; j < n_; ++j) {
+    const bool on = varEligible(s.status[size_t(j)]);
+    if (elig_.isEligible(j) != on) elig_.setEligible(j, on);
+  }
+  fixDualInfeasibility(true);
+  s.valid = true;
+}
+
 bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights) {
   if (!loaded_) return false;
   exportBoundDuals_ = false;
@@ -896,6 +1070,12 @@ PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& re
     return res;
   }
   if (bounds) setBoundsRaw(*bounds);
+  if (exchangeRestore && exchangeToBasis(basis)) {
+    ++counters_.coldExchanges;
+    exportBoundDuals_ = false;
+    finishExchangeInstall(basis);
+    return iterate(request, res);
+  }
   if (!installBasis(basis, weights)) {
     finish(res, PinStatus::kUnreliable, PinDecline::kNoFactor);
     return res;

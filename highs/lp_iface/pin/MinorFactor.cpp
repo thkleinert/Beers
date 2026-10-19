@@ -1269,6 +1269,47 @@ void MinorFactor::solveUpperT(IndexedVector& x, PathState& st,
                               MinorWorkspace& ws) const {
   triangleSolve(uRow_, invDiag_.data(), true, x, st, tol, mode, ws);
 }
+void MinorFactor::solveTransposedBlock(double* X) const {
+  constexpr int NB = kSeedBlock;
+  const int k = rank_;
+  {
+    const int32_t* const st = uRow_.start.data();
+    const int32_t* const ix = uRow_.index.data();
+    const double* const vl = uRow_.value.data();
+    const double* const inv = invDiag_.data();
+    for (int t = 0; t < k; ++t) {
+      double* const xt = X + size_t(t) * NB;
+      double any = 0;
+      for (int b = 0; b < NB; ++b) {
+        xt[b] *= inv[t];
+        any += std::fabs(xt[b]);
+      }
+      if (any == 0) continue;
+      for (int32_t e = st[t], end = st[t + 1]; e < end; ++e) {
+        double* const xi = X + size_t(ix[e]) * NB;
+        const double a = vl[e];
+        for (int b = 0; b < NB; ++b) xi[b] -= a * xt[b];
+      }
+    }
+  }
+  {
+    const int32_t* const st = lRow_.start.data();
+    const int32_t* const ix = lRow_.index.data();
+    const double* const vl = lRow_.value.data();
+    for (int t = k - 1; t >= 0; --t) {
+      const double* const xt = X + size_t(t) * NB;
+      double any = 0;
+      for (int b = 0; b < NB; ++b) any += std::fabs(xt[b]);
+      if (any == 0) continue;
+      for (int32_t e = st[t], end = st[t + 1]; e < end; ++e) {
+        double* const xi = X + size_t(ix[e]) * NB;
+        const double a = vl[e];
+        for (int b = 0; b < NB; ++b) xi[b] -= a * xt[b];
+      }
+    }
+  }
+}
+
 void MinorFactor::solveLowerT(IndexedVector& x, PathState& st,
                               const Tolerances& tol, SolvePath mode,
                               MinorWorkspace& ws) const {

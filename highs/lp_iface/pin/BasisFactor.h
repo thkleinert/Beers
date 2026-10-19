@@ -158,6 +158,11 @@ class BasisFactor {
   bool exchange(int position, int q, IndexedVector& alpha,
                 double minRelPivot = 0.01);
 
+  // Squared norms of all rows of B^{-1} (exact DSE weights) by position,
+  // kSeedBlock rows per pass over the minor's factor (dense block).  Only
+  // on a fresh factor (no etas): false otherwise.
+  bool rowNormsSquared(double* w);
+
   FactorMark mark() const;
   uint64_t epochId() const { return current_ ? current_->etas.serial(0) : 0; }
   bool restore(const FactorMark& mark);
@@ -191,6 +196,7 @@ class BasisFactor {
   std::shared_ptr<FactorEpoch> current_;
   std::vector<std::shared_ptr<FactorEpoch>> spare_;
   MinorWorkspace ws_;
+  std::vector<double> seedBlock_;  // rank x kSeedBlock (rowNormsSquared)
   IndexedVector work_;  // pivot space, dim k of the current epoch
   // Refactor scratch.
   std::vector<int32_t> minorRowOfRow_, rowOfMinorRow_, posOfMinorCol_;
