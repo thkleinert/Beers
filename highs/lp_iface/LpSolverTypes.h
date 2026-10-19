@@ -252,6 +252,11 @@ enum LpHint : uint32_t {
   // integer branching. Distinct from the native warm fast-lane hint above:
   // root, probe, heuristic, sub-MIP and side-worker solves do not set it.
   kLpHintBilevelPairTree = 1u << 1,
+  // The lambda-cleanup auxiliary LP of pair branching (HighsLambdaCleanup::
+  // run): a persistent LP re-solved after sparse cost, column-bound and
+  // row-side edits.  The HiGHS backend may answer it with its resident
+  // pinlp instance (HBS_PIN_CLEANUP).
+  kLpHintBilevelCleanup = 1u << 2,
 };
 
 // Sticky configuration, applied by configure().  Every field has a "leave

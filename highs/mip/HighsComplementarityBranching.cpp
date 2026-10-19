@@ -453,6 +453,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   std::vector<double> lc_dual, lc_float;
   bool lc_ok = false;
   if (lambdaCleanupEnabled() && lc.built) {
+    lambdaCleanupWorker_.trace_depth = (int)getCurrentDepth();
     const HighsLambdaCleanup::Result lc_res =
         lc.run(mipdata, localdom, sol, lambdaCleanupWorker_, lc_dual, lc_float);
     if (lc_res == HighsLambdaCleanup::Result::kInfeasiblePrune) {

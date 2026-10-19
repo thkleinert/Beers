@@ -153,6 +153,15 @@ struct HighsLambdaCleanupWorker {
   // element type lives in HighsMipSolverData.h, which includes this header.
   struct Scratch;
   std::unique_ptr<Scratch> scratch;
+  // HBS_LAMBDA_CLEANUP_TRACE capture (see HighsLambdaCleanup.cpp): this
+  // worker's id in the trace (-1 before its first traced build), the tree
+  // depth of the node the next run() call serves (set by the caller; -1 =
+  // no tree node, e.g. the root overlay), and the trace call ids of the
+  // nearest recorded ancestors by depth (parent keying).
+  int trace_id = -1;
+  int trace_depth = -1;
+  int64_t trace_calls = 0;
+  std::vector<int64_t> trace_path;
   HighsLambdaCleanupWorker();
   ~HighsLambdaCleanupWorker();
 };

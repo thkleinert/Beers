@@ -420,6 +420,45 @@ class HighsLpBackend : public LpSolverInterface {
   // selects the same optional warm kernel, default off.
   void enablePinNodeLp(bool on) { dropPinState(); pin_enabled_ = on; }
 
+  // ---- Cleanup lane (M6b, HBS_PIN_CLEANUP) ---------------------------------
+  // Solves carrying kLpHintBilevelCleanup (the lambda-cleanup auxiliary LP)
+  // are answered by a second resident pinlp instance (a DualSimplex of its
+  // own, loaded lazily from the incumbent LP) when HBS_PIN_NODE_LP=1 and
+  // HBS_PIN_CLEANUP=1: warm solves apply the column-bound, row-side and
+  // cost edits since the previous lane solve (PinEdits, costs included) and
+  // run kAuto (primal phase 2 after cost-only edits, else dual); cold
+  // requests, the first solve and every solve after a fallback start from
+  // a basis (slack for kCold, else the native one) with the full bounds and
+  // costs.  Contract: Optimal (verified), Infeasible only with a Farkas ray
+  // verified under strictFarkas (bounds relaxed by tolP), Unbounded only
+  // verified; Unreliable / NotSolved fall back to ONE native solve warm
+  // from the engine's basis.  No entry perturbation.  The native model is
+  // always kept current (the fallback), its solution is not.  Work
+  // deadlines are honoured through a deterministic iteration cap derived
+  // from the engine's charged work per iteration (pin_effort_).
+  struct PinCleanupStats {
+    int64_t solves = 0;        // lane-shaped requests
+    int64_t warm = 0, cold = 0;
+    int64_t answered = 0;      // returned the engine's result
+    int64_t status[8] = {0, 0, 0, 0, 0, 0, 0, 0};  // by pinlp::PinStatus
+    int64_t unreliable[16] = {0};                  // by pinlp::PinDecline
+    int64_t fallbacks = 0;     // native solves after Unreliable / NotSolved
+    int64_t fallback_status[12] = {0};             // by LpStatus
+    int64_t not_shaped = 0;    // hinted requests the lane refused (shape)
+    int64_t clamped = 0;       // solves with a finite work deadline / limit
+    int64_t clamp_stops = 0;   // ... stopped by the derived iteration cap
+    int64_t full_edits = 0;    // warm solves with a full bound/cost diff
+    int64_t edits_col = 0, edits_row = 0, edits_cost = 0;
+    int64_t iterations = 0, primal_iterations = 0;
+    double seconds = 0, fallback_seconds = 0, ticks = 0;
+  };
+  const PinCleanupStats& pinCleanupStats() const { return clean_stats_; }
+  // The lane's engine (nullptr before its first solve); counters only.
+  const pinlp::DualSimplex* pinCleanupEngine() const { return clean_ds_.get(); }
+  // Testing / replay override of the environment switch.
+  void enablePinCleanup(bool on) { dropCleanLane(); clean_enabled_ = on; }
+  bool pinCleanupEnabled() const { return clean_enabled_; }
+
   // ---- Conversions ---------------------------------------------------------
   // HighsLp -> LpModel (column-wise copy).  kError for a non-continuous
   // integrality_; names and annotation channels are not carried.
@@ -484,7 +523,33 @@ class HighsLpBackend : public LpSolverInterface {
   // abandonPin, saved and cached states dropped, sparse workspace dropped
   // (structural, cost, option or raw changes: spec C7).
   void dropPinState();
+  // dropPinState without the cleanup lane (cost edits keep it: they are
+  // part of its edit log).
+  void dropNodePinState();
   void accumulatePinWorkspace();
+  // Cleanup lane (see enablePinCleanup).
+  void dropCleanLane();
+  void noteCleanEdits(int kind, LpIndex num, const LpIndex* set);
+  void noteCleanEditRange(int kind, LpIndex from, LpIndex to);
+  void clearCleanEditLog();
+  bool cleanLaneShaped(const LpSolveRequest& request, LpCount iteration_limit) const;
+  // true: `result` is the engine's answer.  false: solve natively (the
+  // native basis is then the engine's, when it has one).
+  bool solveCleanLane(const LpSolveRequest& request, double native_work_stop,
+                      LpCount iteration_limit, LpSolveResult& result);
+  void reportCleanLane() const;
+  std::unique_ptr<pinlp::DualSimplex> clean_ds_;
+  bool clean_enabled_ = false, clean_current_ = false, clean_refused_ = false;
+  bool clean_need_cold_ = true;
+  bool clean_overflow_ = false;
+  std::vector<LpIndex> clean_dirty_[3];    // columns, rows, costs
+  std::vector<uint8_t> clean_mark_[3];
+  pinlp::PinEdits clean_edits_;
+  std::vector<double> clean_x_;
+  LpSolveResult clean_result_;
+  double clean_work_seen_ = 0;
+  double clean_rate_ = 0;                  // charged ticks per iteration (EWMA)
+  mutable PinCleanupStats clean_stats_;
   // Engine `sparse`: the choice is in force (auto selects it).
   bool pinSparse() const {
     return pin_engine_ == PinEngineChoice::kSparse || pin_engine_ == PinEngineChoice::kAuto;
