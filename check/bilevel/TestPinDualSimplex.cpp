@@ -448,6 +448,48 @@ void testPrimalCleanupFault() {
   }
 }
 
+// M2-review MED 5: the Harris group handed to the wrong-sign cleanup must
+// contain the members with r_j < t (they turn wrong-signed by the step),
+// not the ones with r_j > t.  Three AtLower candidates, all in the Harris
+// group; the largest |ahat| (j=1, r=2e-8) enters with t = 2e-8, j=0
+// (r=1e-8) turns wrong-signed, j=2 (r=3e-8) keeps its sign.
+void testRatioGroup() {
+  const int dim = 3;
+  IndexedVector row;
+  row.setup(dim, 1.0);
+  row.set(0, 1.0);
+  row.set(1, 2.0);
+  row.set(2, 1.5);
+  std::vector<uint8_t> status(size_t(dim), kVarLower);
+  std::vector<double> d = {1e-8, 4e-8, 4.5e-8};
+  std::vector<double> lower(size_t(dim), 0.0), upper(size_t(dim), 1.0);
+  std::vector<double> dualTol(size_t(dim), 1e-7);
+  RatioTest rt;
+  RatioTest::Input in;
+  in.alphaRow = &row;
+  in.status = status.data();
+  in.d = d.data();
+  in.lower = lower.data();
+  in.upper = upper.data();
+  in.dualTol = dualTol.data();
+  in.sign = 1;
+  in.slope = 1e-3;  // below every group capacity: no bound flip
+  in.primalTol = 1e-7;
+  in.harrisFactor = 0.5;
+  in.tieBreak = false;
+  const RatioTest::Result res = rt.run(in);
+  check(res == RatioTest::kEntering && rt.entering() == 1,
+        "ratio-group: entering " + std::to_string(rt.entering()));
+  check(std::fabs(rt.step() - 2e-8) < 1e-20, "ratio-group: step " + fmt(rt.step()));
+  const std::vector<int32_t>& g = rt.group();
+  const bool has0 = std::find(g.begin(), g.end(), 0) != g.end();
+  const bool has2 = std::find(g.begin(), g.end(), 2) != g.end();
+  check(has0, "ratio-group: member with r < t (turns wrong-signed) missing");
+  check(!has2, "ratio-group: member with r > t (keeps its sign) listed");
+  // After the step the listed member is wrong-signed, the other is not.
+  check(d[0] - rt.step() * 1.0 < 0 && d[2] - rt.step() * 1.5 > 0, "ratio-group: sign premise");
+}
+
 // ---- random LPs ----------------------------------------------------------------
 
 struct RandomLp {
@@ -982,6 +1024,7 @@ int main(int argc, char** argv) {
     testHand();
     testNoiseColumn();
     testPrimalCleanupFault();
+    testRatioGroup();
   }
   if (sel.find("random") != std::string::npos) testRandom();
   if (sel.find("workload") != std::string::npos) testWorkloads();
