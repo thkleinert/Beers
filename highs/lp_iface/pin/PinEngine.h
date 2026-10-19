@@ -91,6 +91,10 @@ struct PinWorkspace {
   PinEngine* owner = nullptr;  // engine whose state ds currently holds
   uint64_t nextSerial = 0;
   std::vector<Checkpoint> pool;  // recycled checkpoint storage
+  // Expansion of the last lean snapshot whose costs/bounds were read
+  // (exports of a snapshot), by checkpoint stamp.
+  DualState exportState;
+  uint64_t exportStamp = 0;
   // Accounting.
   int64_t snapshots = 0;         // checkpoint copies made
   int64_t sharedSnapshots = 0;   // snapshots that shared their base (no copy)
@@ -180,6 +184,9 @@ class PinEngine {
   std::shared_ptr<Checkpoint> newCheckpoint();
   void evictOwner();   // the current owner (if live) detaches; no owner
   void refreshResult();
+  // state() with costs and bounds (a lean snapshot is expanded into the
+  // workspace's export buffer).
+  const DualState* fullState() const;
 
   std::shared_ptr<PinWorkspace> ws_;
   Kind kind_ = kPending;

@@ -254,6 +254,11 @@ class DualSimplex {
   // Checkpoints (C1).
   void checkpoint(Checkpoint& cp);
   bool activate(const Checkpoint& cp);
+  // Lean checkpoints (M4f, see DualState.h); env HBS_PIN_LEAN_CHECKPOINT=0
+  // stores full copies.
+  bool leanCheckpoints = true;
+  // out = the full state of cp (lean: rebuilt against this model).
+  void expandCheckpoint(const Checkpoint& cp, DualState& out) const;
   // Tests: the eligible partition is consistent and matches the statuses.
   bool checkEligible() const;
 
@@ -720,6 +725,7 @@ class DualSimplex {
   BasisFactor factor_;
   Tolerances tol_;
   DualState state_;
+  DualState expandScratch_;  // activation of lean checkpoints
   RatioTest ratio_;
   std::vector<double> baseCost_;  // n + m scaled LP costs (logicals 0)
   std::vector<double> scale_;     // n + m positionScale (power of two)

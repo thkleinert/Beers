@@ -185,6 +185,15 @@ const DualState* PinEngine::state() const {
   }
 }
 
+const DualState* PinEngine::fullState() const {
+  if (kind_ != kSnapshot || !cp_->lean) return state();
+  if (ws_->exportStamp != cp_->stamp) {
+    ws_->ds.expandCheckpoint(*cp_, ws_->exportState);
+    ws_->exportStamp = cp_->stamp;
+  }
+  return &ws_->exportState;
+}
+
 std::shared_ptr<Checkpoint> PinEngine::newCheckpoint() {
   if (ws_->pool.empty()) return std::make_shared<Checkpoint>();
   std::shared_ptr<Checkpoint> cp = std::make_shared<Checkpoint>(std::move(ws_->pool.back()));
@@ -328,7 +337,7 @@ const std::vector<double>& PinEngine::rowValues() const {
 
 const std::vector<double>& PinEngine::colDuals() const {
   if (!dualFresh_) {
-    const DualState* s = state();
+    const DualState* s = fullState();
     if (s) {
       ws_->ds.exportColDuals(*s, colDual_);
       ws_->ds.exportRowDuals(*s, rowDual_);
@@ -357,12 +366,12 @@ std::vector<double>& PinEngine::mutableColDuals() {
 }
 
 double PinEngine::colDual(int j) const {
-  const DualState* s = state();
+  const DualState* s = fullState();
   return s ? ws_->ds.exportColDual(*s, j) : 0.0;
 }
 
 double PinEngine::rowDual(int i) const {
-  const DualState* s = state();
+  const DualState* s = fullState();
   return s ? ws_->ds.exportRowDual(*s, i) : 0.0;
 }
 

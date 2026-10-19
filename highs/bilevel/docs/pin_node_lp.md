@@ -51,7 +51,8 @@ the campaign's `N-sparse-nla-design.md` (Addenda A, C) and
   installs the basis for a cold start in the engine (no native work).
   `saveIterate`/`restoreIterate` keep and reinstate the engine.
   Checkpoint cache (M4d, `~/benchmarks/pin-node-lp-20261018/reports/M4d-seam-log.md`):
-  hard bound 64 MiB; tier 0 is an LRU of 128 entries; protected tiers hold
+  byte bound max(64 MiB, min(1 GiB, 256 x the largest entry's bytes))
+  (M4f; `HBS_PIN_CACHE_MB` fixes it); tier 0 is an LRU of 128 entries; protected tiers hold
   the first checkpoint of each workspace generation (root, 2 entries), the
   first record after a far restore (a cold start, or a hit on a checkpoint
   more than 64 records old: the plunge start that `openNodesToQueue`
@@ -65,6 +66,14 @@ the campaign's `N-sparse-nla-design.md` (Addenda A, C) and
   the live state's last 256 checkpointed ancestors (measured: it removes
   the same misses but retains up to 256 unrequested dive states, cap6000
   -4% node rate); `HBS_PIN_CACHE_LOG=1|2|3` traces the cache.
+  Lean checkpoints (M4f, `HBS_PIN_LEAN_CHECKPOINT=0` stores full copies):
+  a checkpoint keeps head, statuses, x, d, DSE weights, the shift and
+  wrong-sign lists and the infeasibility list with its values; positions
+  are rebuilt from the head, bounds and costs from the loaded model plus
+  sparse diffs (the tree's pins and branchings, cost shifts). 17 (n+m) +
+  12 m bytes instead of 45 (n+m) + 21 m; the restored state is bitwise the
+  saved one. A lean snapshot whose duals are exported is expanded into the
+  workspace's export buffer first.
 - Results returned to the tree: Optimal, ObjectiveCutoff (verified
   Lagrangian bound), Infeasible (Farkas ray verified with every bound
   relaxed by the primal tolerance; `getFarkasRay` returns w = -ybar, the

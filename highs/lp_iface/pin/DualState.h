@@ -89,12 +89,36 @@ struct DualState {
 };
 
 // A checkpoint (Addendum C1): the per-state copy plus the factor mark.
+//
+// Lean form (M4f, default): state keeps head, status, x, d, w, shifted,
+// wrongSign, infeasList, objective, valid; pos, lower, upper, cost,
+// infeasVal and inList stay EMPTY.  They are rebuilt at activation: pos
+// from head (O(n + m)), bounds and costs from the loaded model / base costs
+// plus the sparse diffs below (the tree's pins and branchings, the cost
+// shifts), infeasVal/inList from the listed positions and their stored
+// values (stale zero entries included, so the restored list is bitwise the
+// saved one).  45 (n + m) + 21 m bytes per full copy become
+// 17 (n + m) + 12 m plus the diffs.  Readers of a lean snapshot that need
+// costs or bounds expand it first (DualSimplex::expandCheckpoint).
 struct Checkpoint {
   DualState state;
+  bool lean = false;
+  std::vector<int32_t> boundIdx;         // variables whose bounds differ
+  std::vector<double> boundLower, boundUpper;
+  std::vector<int32_t> costIdx;          // variables whose cost differs
+  std::vector<double> costValue;
+  std::vector<double> infeasValue;       // infeasVal of state.infeasList
   FactorMark mark;
   uint64_t generation = 0;  // DualSimplex generation (model/seed)
+  uint64_t stamp = 0;       // process-unique per checkpoint() call
   bool valid() const { return state.valid; }
-  size_t bytes() const { return state.bytes(); }
+  size_t bytes() const {
+    if (!lean) return state.bytes();
+    const size_t nm = size_t(state.n) + size_t(state.m);
+    return nm * (1 + 2 * 8) + size_t(state.m) * (4 + 8) +
+           4 * (state.infeasList.size() + state.shifted.size() + state.wrongSign.size()) +
+           20 * boundIdx.size() + 12 * costIdx.size() + 8 * infeasValue.size();
+  }
 };
 
 }  // namespace pinlp

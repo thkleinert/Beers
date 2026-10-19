@@ -554,7 +554,13 @@ class HighsLpBackend : public LpSolverInterface {
   mutable std::vector<uint64_t> pin_chain_, pin_chain_scratch_;
   void pinChainUpdate() const;
   void pinChainFlags(const std::vector<uint64_t>& serials, bool on) const;
+  // Byte bound (M4f): max(kPinCacheBytes, min(kPinCacheMaxBytes,
+  // kPinCacheScale x the largest entry's bytes)); HBS_PIN_CACHE_MB fixes it.
   static const size_t kPinCacheBytes = size_t(64) << 20;
+  static const size_t kPinCacheMaxBytes = size_t(1) << 30;
+  static const size_t kPinCacheScale = 256;
+  size_t pin_cache_bytes_fixed_ = 0;
+  size_t pinCacheByteLimit(size_t largest) const;
   void pinCacheInsert(uint64_t hash) const;   // pin_ as the most recent entry
   void pinCacheHit(size_t i) const;            // entry i served a request
   void pinCacheResetChain() const {

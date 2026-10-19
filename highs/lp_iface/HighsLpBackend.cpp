@@ -329,6 +329,8 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
     pin_cache_path_len_ = std::max<size_t>(1, size_t(std::atoll(len_env)));
   if (const char* entries_env = std::getenv("HBS_PIN_CACHE_ENTRIES"))
     pin_cache_recent_ = std::max<size_t>(1, size_t(std::atoll(entries_env)));
+  if (const char* mb_env = std::getenv("HBS_PIN_CACHE_MB"))
+    pin_cache_bytes_fixed_ = size_t(std::max(1.0, std::atof(mb_env)) * 1048576.0);
   if (const char* tick_env = std::getenv("HBS_PIN_TICKS"))
     pin_tick_rate_ = std::string(tick_env) == "rate";
   const char* engine_env = std::getenv("HBS_PIN_NODE_LP_ENGINE");
@@ -658,13 +660,27 @@ void HighsLpBackend::pinChainUpdate() const {
   pinChainFlags(chain,true);
 }
 
+size_t HighsLpBackend::pinCacheByteLimit(size_t largest) const {
+  if (pin_cache_bytes_fixed_) return pin_cache_bytes_fixed_;
+  // M4f: scaled with the LP: room for kPinCacheScale checkpoints of the
+  // largest entry's size (a live entry charges no copy yet), at least
+  // kPinCacheBytes, at most kPinCacheMaxBytes.
+  const size_t lo=kPinCacheBytes, hi=kPinCacheMaxBytes, scaled=kPinCacheScale*largest;
+  return std::max(lo,std::min(hi,scaled));
+}
+
 void HighsLpBackend::pinCacheTrim() const {
   pinChainUpdate();
   // Classes: 0 recent, 1 frequent, 2 root, 3 plunge (tiers), 4 path
   // (ancestors of the live state in tier 0 or 1).
   auto cls=[](const PinCheckpoint& e) -> int { return e.tier<2 && e.path ? 4 : e.tier; };
   size_t count[5]={0,0,0,0,0}, bytes=0;
-  for (const auto& item:pin_cache_) { ++count[cls(item)]; bytes+=item.state->bytes(); }
+  size_t largest=0;
+  for (const auto& item:pin_cache_) {
+    ++count[cls(item)];
+    const size_t b=item.state->bytes();
+    bytes+=b; largest=std::max(largest,b);
+  }
   if (pin_trace_.level) {
     PinCacheTrace& t=pin_trace_;
     t.peak_cache_bytes=std::max(t.peak_cache_bytes,bytes);
@@ -681,11 +697,12 @@ void HighsLpBackend::pinCacheTrim() const {
       }
   // Count bound: tier 0 only.  Byte bound: recent, frequent, path, plunge, root.
   static const int kByteOrder[5]={0,1,4,3,2};
-  while (count[0]>pin_cache_recent_ || bytes>kPinCacheBytes) {
+  const size_t limit=pinCacheByteLimit(largest);
+  while (count[0]>pin_cache_recent_ || bytes>limit) {
     size_t victim=pin_cache_.size();
     for (int k=0;k<5 && victim==pin_cache_.size();++k) {
       const int c=kByteOrder[k];
-      if (!count[c] || (c>0 && bytes<=kPinCacheBytes)) continue;
+      if (!count[c] || (c>0 && bytes<=limit)) continue;
       for (size_t i=0;i<pin_cache_.size();++i)
         if (cls(pin_cache_[i])==c) { victim=i; break; }
     }

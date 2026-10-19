@@ -151,6 +151,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   rng_ = 0x2545F4914F6CDD1Dull ^ (perturbSeed * 0x9e3779b97f4a7c15ull);
   if (rng_ == 0) rng_ = 1;
   if (const char* e = std::getenv("HBS_PIN_MAX_UPDATES")) tol_.maxUpdates = std::max(1, std::atoi(e));
+  if (const char* e = std::getenv("HBS_PIN_LEAN_CHECKPOINT")) leanCheckpoints = std::atoi(e) != 0;
   maxUpdates_ = tol_.maxUpdates;
   driftCleanRun_ = 0;
   dualsDrifted_ = false;
@@ -1804,16 +1805,112 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
 
 void DualSimplex::checkpoint(Checkpoint& cp) {
   CycleScope scope_(counters_.extraCycles[6]);
-  cp.state = state_;
+  static uint64_t stamps = 0;
+  cp.stamp = ++stamps;
+  cp.lean = leanCheckpoints;
+  cp.boundIdx.clear();
+  cp.boundLower.clear();
+  cp.boundUpper.clear();
+  cp.costIdx.clear();
+  cp.costValue.clear();
+  cp.infeasValue.clear();
+  if (!cp.lean) {
+    cp.state = state_;
+  } else {
+    const DualState& s = state_;
+    DualState& c = cp.state;
+    c.n = s.n;
+    c.m = s.m;
+    c.head = s.head;
+    c.status = s.status;
+    c.x = s.x;
+    c.d = s.d;
+    c.w = s.w;
+    c.infeasList = s.infeasList;
+    c.shifted = s.shifted;
+    c.wrongSign = s.wrongSign;
+    c.objective = s.objective;
+    c.valid = s.valid;
+    c.pos.clear();
+    c.lower.resize(0);
+    c.upper.resize(0);
+    c.cost.resize(0);
+    c.infeasVal.resize(0);
+    c.inList.clear();
+    for (int32_t r : s.infeasList) cp.infeasValue.push_back(s.infeasVal[size_t(r)]);
+    const double* const cl = lp_.colLower();
+    const double* const cu = lp_.colUpper();
+    const double* const rl = lp_.rowLower();
+    const double* const ru = lp_.rowUpper();
+    for (int v = 0, nm = n_ + m_; v < nm; ++v) {
+      const double lo = v < n_ ? cl[v] : rl[v - n_];
+      const double up = v < n_ ? cu[v] : ru[v - n_];
+      if (s.lower[size_t(v)] != lo || s.upper[size_t(v)] != up) {
+        cp.boundIdx.push_back(v);
+        cp.boundLower.push_back(s.lower[size_t(v)]);
+        cp.boundUpper.push_back(s.upper[size_t(v)]);
+      }
+      if (s.cost[size_t(v)] != baseCost_[size_t(v)]) {
+        cp.costIdx.push_back(v);
+        cp.costValue.push_back(s.cost[size_t(v)]);
+      }
+    }
+  }
   cp.mark = factor_.mark();
   cp.generation = generation_;
   ++counters_.checkpoints;
+}
+
+void DualSimplex::expandCheckpoint(const Checkpoint& cp, DualState& out) const {
+  if (!cp.lean) {
+    out = cp.state;
+    return;
+  }
+  const DualState& c = cp.state;
+  const int n = c.n, m = c.m, nm = n + m;
+  out.n = n;
+  out.m = m;
+  out.head = c.head;
+  out.status = c.status;
+  out.x = c.x;
+  out.d = c.d;
+  out.w = c.w;
+  out.infeasList = c.infeasList;
+  out.shifted = c.shifted;
+  out.wrongSign = c.wrongSign;
+  out.objective = c.objective;
+  out.valid = c.valid;
+  out.pos.assign(size_t(nm), -1);
+  for (int r = 0; r < m; ++r) out.pos[size_t(c.head[size_t(r)])] = r;
+  out.lower.resize(size_t(nm));
+  out.upper.resize(size_t(nm));
+  out.cost.resize(size_t(nm));
+  std::copy(lp_.colLower(), lp_.colLower() + n, out.lower.data());
+  std::copy(lp_.rowLower(), lp_.rowLower() + m, out.lower.data() + n);
+  std::copy(lp_.colUpper(), lp_.colUpper() + n, out.upper.data());
+  std::copy(lp_.rowUpper(), lp_.rowUpper() + m, out.upper.data() + n);
+  std::copy(baseCost_.begin(), baseCost_.end(), out.cost.data());
+  for (size_t a = 0; a < cp.boundIdx.size(); ++a) {
+    out.lower[size_t(cp.boundIdx[a])] = cp.boundLower[a];
+    out.upper[size_t(cp.boundIdx[a])] = cp.boundUpper[a];
+  }
+  for (size_t a = 0; a < cp.costIdx.size(); ++a) out.cost[size_t(cp.costIdx[a])] = cp.costValue[a];
+  out.infeasVal.resize(0);
+  out.infeasVal.resize(size_t(m));
+  out.inList.assign(size_t(m), 0);
+  for (size_t a = 0; a < c.infeasList.size(); ++a) {
+    const size_t r = size_t(c.infeasList[a]);
+    out.inList[r] = 1;
+    out.infeasVal[r] = cp.infeasValue[a];
+  }
 }
 
 bool DualSimplex::activate(const Checkpoint& cp) {
   CycleScope scope_(counters_.extraCycles[5]);
   if (!loaded_ || cp.generation != generation_ || !cp.state.valid) return false;
   ++counters_.activations;
+  if (cp.lean) expandCheckpoint(cp, expandScratch_);
+  const DualState& src = cp.lean ? expandScratch_ : cp.state;
   // Verification base (M4b item 2): a restore by tag keeps the incremental
   // base.  Everything the full pass checks is a function of (x, bounds,
   // status, cost, d) per variable; the variables where the checkpoint
@@ -1823,7 +1920,7 @@ bool DualSimplex::activate(const Checkpoint& cp) {
   // statuses) and exchange restores keep the full pass.
   if (vBaseValid_ && incrementalVerify && restoreKeepsVerifyBase) {
     const DualState& a = state_;
-    const DualState& b = cp.state;
+    const DualState& b = src;
     const int nm = n_ + m_;
     for (int v = 0; v < nm; ++v) {
       const size_t k = size_t(v);
@@ -1846,12 +1943,15 @@ bool DualSimplex::activate(const Checkpoint& cp) {
   artCount_ = 0;
   artM_ = 0;
   needPhase1_ = false;
-  const uint8_t* const ns = cp.state.status.data();
+  const uint8_t* const ns = src.status.data();
   for (int j = 0; j < n_; ++j) {
     const bool on = varEligible(ns[j]);
     if (elig_.isEligible(j) != on) elig_.setEligible(j, on);
   }
-  state_ = cp.state;
+  if (cp.lean)
+    std::swap(state_, expandScratch_);
+  else
+    state_ = cp.state;
   if (!factor_.restore(cp.mark)) {
     ++counters_.events[int(PinEvent::kMarkInvalid)];
     ++counters_.activationRefactors;

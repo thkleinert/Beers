@@ -849,6 +849,13 @@ RandomLp makeRandom(std::mt19937& rng, int m, int n, double density, bool badSca
   return R;
 }
 
+// The full state a checkpoint restores (lean checkpoints are expanded).
+DualState expanded(const DualSimplex& ds, const Checkpoint& cp) {
+  DualState out;
+  ds.expandCheckpoint(cp, out);
+  return out;
+}
+
 bool statesEqual(const DualState& a, const DualState& b) {
   if (a.head != b.head || a.pos != b.pos || a.status != b.status) return false;
   const size_t nm = size_t(a.n + a.m);
@@ -1048,6 +1055,7 @@ void shiftCutoffRestore(const std::string& tag, std::mt19937& rng, LpModel& md, 
                         RandomStats& st) {
   Checkpoint cp;
   ds.checkpoint(cp);
+  check(statesEqual(ds.state(), expanded(ds, cp)), tag + " lean checkpoint round trip");
   const LpModel saved = md;
   for (int k = 0; k < 3; ++k) {
     PinEdits ed = randomEdits(rng, md, ds, cl0, cu0);
@@ -1056,7 +1064,7 @@ void shiftCutoffRestore(const std::string& tag, std::mt19937& rng, LpModel& md, 
     if (r.status == PinStatus::kUnreliable) break;  // state invalid; activate still works
   }
   check(ds.activate(cp), tag + " shift-restore activate");
-  check(statesEqual(ds.state(), cp.state), tag + " shift-restore: state differs from checkpoint");
+  check(statesEqual(ds.state(), expanded(ds, cp)), tag + " shift-restore: state differs from checkpoint");
   check(ds.checkEligible(), tag + " shift-restore: eligible partition inconsistent");
   md = saved;
   PinRequest q;
@@ -1105,6 +1113,7 @@ void testRandomSeed(uint32_t seed, int trials, RandomStats& st) {
     // Checkpoint the optimum, then warm edits.
     Checkpoint cp;
     ds.checkpoint(cp);
+    check(statesEqual(ds.state(), expanded(ds, cp)), tag + " lean checkpoint round trip");
     const std::vector<double> cl0 = md.col_lower, cu0 = md.col_upper, rl0 = md.row_lower,
                               ru0 = md.row_upper;
     bool valid = true;
@@ -1165,7 +1174,7 @@ void testRandomSeed(uint32_t seed, int trials, RandomStats& st) {
     // Restore: vectors equal to the checkpoint, then solve at the original
     // bounds (full diff) reproduces the original optimum.
     check(ds.activate(cp), tag + " activate");
-    check(statesEqual(ds.state(), cp.state), tag + " restored state equals checkpoint");
+    check(statesEqual(ds.state(), expanded(ds, cp)), tag + " restored state equals checkpoint");
     check(ds.checkEligible(), tag + " restored eligible partition");
     ++st.restores;
     md.col_lower = cl0;
