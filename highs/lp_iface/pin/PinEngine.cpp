@@ -194,6 +194,16 @@ const DualState* PinEngine::fullState() const {
   return &ws_->exportState;
 }
 
+bool PinEngine::copyFullState(DualState& out) const {
+  if (kind_ == kLive) {
+    out = ws_->ds.state();
+    return true;
+  }
+  if (kind_ != kSnapshot) return false;
+  ws_->ds.expandCheckpoint(*cp_, out);
+  return true;
+}
+
 std::shared_ptr<Checkpoint> PinEngine::newCheckpoint() {
   if (ws_->pool.empty()) return std::make_shared<Checkpoint>();
   std::shared_ptr<Checkpoint> cp = std::make_shared<Checkpoint>(std::move(ws_->pool.back()));
@@ -203,10 +213,12 @@ std::shared_ptr<Checkpoint> PinEngine::newCheckpoint() {
 
 void PinEngine::detach() {
   if (kind_ != kLive) return;
-  if (base_ && base_->generation == ws_->ds.generation()) {
+  if (base_ && base_->generation == ws_->ds.generation() && (baseExact_ || ws_->shareInexact)) {
     // Share the base instead of copying (see "Shared checkpoints").
     cp_ = std::move(base_);
     kind_ = kSnapshot;
+    inexact_ = !baseExact_;
+    if (inexact_) ++ws_->sharedInexact;
     if (!baseExact_) logEpoch = 0;
     baseExact_ = false;
     ++ws_->sharedSnapshots;
@@ -218,6 +230,7 @@ void PinEngine::detach() {
   cp_ = newCheckpoint();
   ws_->ds.checkpoint(*cp_);
   kind_ = kSnapshot;
+  inexact_ = false;
   ++ws_->snapshots;
   ws_->snapshotBytes += cp_->bytes();
   ws_->snapshotSeconds += since(t0);

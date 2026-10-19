@@ -98,6 +98,10 @@ struct PinWorkspace {
   // Accounting.
   int64_t snapshots = 0;         // checkpoint copies made
   int64_t sharedSnapshots = 0;   // snapshots that shared their base (no copy)
+  int64_t sharedInexact = 0;     // of those: state != base (zero-pivot solves since)
+  // Share a base the state differs from by zero-pivot solves (restored by a
+  // full bound diff).  HBS_PIN_SHARE_INEXACT=0: copy such states instead.
+  bool shareInexact = true;
   size_t sharedBytes = 0;        // bytes those shares did not copy
   int64_t activations = 0;
   int64_t activationFailures = 0;
@@ -178,6 +182,12 @@ class PinEngine {
 
   size_t bytes() const;
 
+  // Diagnostics (HBS_PIN_DERIVE_CHECK): a snapshot sharing a base whose
+  // state it did not equal exactly (zero-pivot solves since the base).
+  bool inexactSnapshot() const { return kind_ == kSnapshot && inexact_; }
+  // The full state (bounds and costs expanded); false for a pending engine.
+  bool copyFullState(DualState& out) const;
+
  private:
   void detach();       // live owner -> snapshot (keeps ownership)
   // The checkpoint storage for a new copy (recycled from the pool).
@@ -193,6 +203,7 @@ class PinEngine {
   std::shared_ptr<Checkpoint> cp_;    // snapshot: its (shared) checkpoint
   std::shared_ptr<Checkpoint> base_;  // live: see "Shared checkpoints"
   bool baseExact_ = false;            // live state == *base_ exactly
+  bool inexact_ = false;              // snapshot: *cp_ != the state (see detach)
   LpBasis pending_;
   uint64_t serial_ = 0;
   bool lastCold_ = false;

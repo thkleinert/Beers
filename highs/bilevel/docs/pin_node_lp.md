@@ -66,6 +66,15 @@ the campaign's `N-sparse-nla-design.md` (Addenda A, C) and
   the live state's last 256 checkpointed ancestors (measured: it removes
   the same misses but retains up to 256 unrequested dive states, cap6000
   -4% node rate); `HBS_PIN_CACHE_LOG=1|2|3` traces the cache.
+  Shared checkpoints (M4): a state reached from its base only by zero-pivot
+  solves shares the base and is restored by a full bound diff
+  (`HBS_PIN_SHARE_INEXACT=0` copies it instead). R3 verified the seam with
+  `HBS_PIN_DERIVE_CHECK` (below): exact restores are bitwise the handed-out
+  state on every exact restore checked (interKP-500, air04, enigma, general30,
+  cap6000: ~80k restores); shared restores differ only in bounds, nonbasic
+  values/statuses before the diff, and sharing on/off gives identical trees
+  and iterations on the deterministic instances, while copying instead
+  costs 1.2-2.2x checkpoint bytes (cap6000 60 s: 1.8 -> 4.0 GB, -33% nodes).
   Lean checkpoints (M4f, `HBS_PIN_LEAN_CHECKPOINT=0` stores full copies):
   a checkpoint keeps head, statuses, x, d, DSE weights, the shift and
   wrong-sign lists and the infeasibility list with its values; positions

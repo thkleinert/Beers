@@ -598,6 +598,14 @@ class HighsLpBackend : public LpSolverInterface {
   void tracePinLookup(bool tagged, uint64_t serial, int outcome) const;
   void tracePinEvict(const PinCheckpoint& entry, bool by_bytes, int cls) const;
   void reportPinTrace() const;
+  // HBS_PIN_DERIVE_CHECK=1|2 (R3 diagnostic): the full state handed out with
+  // each tag (getBasis), compared with the state a restore installs, and
+  // the engine iterations split by start kind.  Bookkeeping only.
+  struct PinDeriveCheck;
+  std::shared_ptr<PinDeriveCheck> pin_check_;
+  void pinCheckHandout() const;
+  void pinCheckRestore(int kind) const;
+  void reportPinCheck() const;
   std::shared_ptr<PinNodeEngine> pin_;
   std::shared_ptr<PinNodeEngine> saved_pin_;
   mutable std::vector<PinCheckpoint> pin_cache_;

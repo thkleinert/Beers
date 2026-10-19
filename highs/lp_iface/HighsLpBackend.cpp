@@ -18,12 +18,61 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
+#include <deque>
+#include <unordered_map>
+#include <unordered_set>
 #include <type_traits>
 #include <utility>
 
 #include "mip/HighsAuxiliarySolve.h"
 #include "simplex/SimplexConst.h"
 #include "util/HighsNodeLpTrace.h"
+
+// R3 diagnostic state (HBS_PIN_DERIVE_CHECK); see pinCheckHandout.
+static uint64_t pinCheckStatusHash(const LpBasis& basis) {
+  uint64_t h = 1469598103934665603ULL;
+  for (auto st : basis.col_status) { h ^= static_cast<unsigned>(st) + 1; h *= 1099511628211ULL; }
+  for (auto st : basis.row_status) { h ^= static_cast<unsigned>(st) + 1; h *= 1099511628211ULL; }
+  return h;
+}
+
+struct HighsLpBackend::PinDeriveCheck {
+  int level = 1;
+  static constexpr size_t kCap = 4096;  // handed-out states kept (FIFO)
+  std::unordered_map<uint64_t, pinlp::DualState> handed;
+  std::deque<uint64_t> order;
+  uint64_t ws = ~uint64_t(0);  // workspace generation the serials belong to
+  // Start kinds: 0 continuation (live owner), 1 restore of an exact
+  // checkpoint, 2 restore of an inexact (shared-base) checkpoint, 3 cold
+  // (pending: native start or cache miss).
+  static constexpr int kKinds = 4;
+  int64_t solves[kKinds] = {}, iters[kKinds] = {}, zero[kKinds] = {};
+  int64_t big[kKinds] = {};  // solves with >= 64 iterations
+  // Native lane (engine off): pair-tree solves after a setBasis (restore)
+  // and without one (continuation).
+  bool native_restore = false;
+  int64_t shared_inexact = 0;  // accumulated from finished workspaces
+  // Level 5: native shadow solve of every engine solve from the engine's
+  // start statuses (same LP, bounds and cutoff), per start kind.
+  int64_t shadow_solves[kKinds] = {}, shadow_ours[kKinds] = {}, shadow_native[kKinds] = {};
+  LpBasis shadow_start;
+  // Level 3: one line per handed-out state and per restore solve.
+  uint64_t restore_hash = 0;  // status hash of the last setBasis
+  int64_t restore_seq = 0;
+  std::unordered_set<uint64_t> native_seen;  // native handouts printed
+  void sync(uint64_t generation) {  // serials are per workspace generation
+    if (ws == generation) return;
+    handed.clear(); order.clear(); ws = generation;
+  }
+  int64_t nsolves[2] = {}, niters[2] = {}, nbig[2] = {};
+  // Restore comparisons, per restore kind (1 exact, 2 inexact).
+  int64_t checked[3] = {}, missing[3] = {}, clean[3] = {};
+  // Mismatch kinds: head/pos, nonbasic status, nonbasic x, basic x, bounds,
+  // d, w, cost, shifted, wrongSign, infeasList, objective.
+  static constexpr int kItems = 12;
+  int64_t mism[3][kItems] = {};   // restores with >= 1 mismatch of the item
+  int64_t count[3][kItems] = {};  // mismatching entries
+};
 
 // ---- Layout compatibility of the neutral types ------------------------------
 static_assert(sizeof(LpBasisStatus) == sizeof(HighsBasisStatus),
@@ -321,6 +370,11 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
   const char* pin_env = std::getenv("HBS_PIN_NODE_LP");
   pin_enabled_ = pin_env && std::string(pin_env) == "1";
   if (const char* trace_env = std::getenv("HBS_PIN_CACHE_LOG")) pin_trace_.level = std::atoi(trace_env);
+  if (const char* check_env = std::getenv("HBS_PIN_DERIVE_CHECK"))
+    if (std::atoi(check_env) > 0) {
+      pin_check_ = std::make_shared<PinDeriveCheck>();
+      pin_check_->level = std::atoi(check_env);
+    }
   if (const char* policy_env = std::getenv("HBS_PIN_CACHE_POLICY"))
     pin_cache_policy_ = std::string(policy_env) == "lru" ? 0 : 1;
   if (const char* path_env = std::getenv("HBS_PIN_CACHE_PATH"))
@@ -344,6 +398,8 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
 }
 
 HighsLpBackend::~HighsLpBackend() {
+  if (!pin_enabled_ && pin_check_ && (pin_check_->nsolves[0] || pin_check_->nsolves[1]))
+    reportPinCheck();
   if (pin_enabled_ && std::getenv("HBS_PIN_NODE_LP_REPORT") &&
       (pin_stats_.attempts > 0 || pin_stats_.seeds > 0)) {
     std::fprintf(stderr, "PIN_NODE_LP attempts=%lld accepted=%lld declined=%lld seeds=%lld pivots=%lld rows=%d cols=%d density=%.4f prepare=%.6f repair=%.6f verify=%.6f sync=%.6f native=%.6f\n",
@@ -412,6 +468,7 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)s.sparse_post_decline_cold,(long long)s.sparse_post_decline_refactors,
         s.sparse_post_decline_seconds);
       reportPinTrace();
+      reportPinCheck();
       std::fprintf(stderr,"PIN_NODE_SPARSE_TICKS charged=%.0f native_rate=%.1f\n",s.sparse_ticks,
         native_iteration_sum_>0 ? native_tick_sum_/native_iteration_sum_ : 0.0);
       std::fprintf(stderr,"PIN_NODE_SPARSE_TIME warm=%.6f cold=%.6f declined=%.6f native=%.6f seed=%.6f load=%.6f derive=%.6f snapshot=%.6f activation=%.6f sync=%.6f unreliable=",
@@ -464,6 +521,99 @@ void HighsLpBackend::makePinUnique() {
   pin_.reset(new PinNodeEngine(*pin_));
   ++pin_stats_.state_copies;
   pin_stats_.state_copy_seconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+}
+
+// ---- Derive/restore check (HBS_PIN_DERIVE_CHECK, R3) ---------------------------
+// Level 1: every state handed out with a tag (getBasis) is copied in full;
+// every restore (activation of a checkpoint) is compared with it bitwise,
+// by item, and the engine iterations are split by start kind (continuation,
+// exact restore, restore of a shared inexact checkpoint, cold).  The native
+// lane splits its pair-tree iterations by "after setBasis" or not.  Level 2:
+// one line per mismatching restore.  Level 3: one line per handout and per
+// restore solve (status hashes).  Level 5: a native shadow solve from the
+// engine's start statuses after every warm engine solve (ticks taken off
+// the effort clock).  Bookkeeping only below level 5.
+
+static const char* const kPinCheckItem[12] = {
+    "head", "status", "x_nonbasic", "x_basic", "bounds", "d", "w", "cost",
+    "shifted", "wrongSign", "infeasList", "objective"};
+
+void HighsLpBackend::pinCheckHandout() const {
+  PinDeriveCheck& c = *pin_check_;
+  const pinlp::PinEngine* engine = pin_->sparse();
+  if (!engine->hasState()) return;
+  c.sync(pin_ws_->ds.generation());
+  const uint64_t serial = engine->serial();
+  if (c.handed.count(serial)) return;
+  if (!engine->copyFullState(c.handed[serial])) { c.handed.erase(serial); return; }
+  c.order.push_back(serial);
+  while (c.order.size() > PinDeriveCheck::kCap) { c.handed.erase(c.order.front()); c.order.pop_front(); }
+}
+
+void HighsLpBackend::pinCheckRestore(int kind) const {
+  PinDeriveCheck& c = *pin_check_;
+  const pinlp::PinEngine* engine = pin_->sparse();
+  const auto it = c.ws == pin_ws_->ds.generation() ? c.handed.find(engine->serial()) : c.handed.end();
+  if (it == c.handed.end()) { ++c.missing[kind]; return; }
+  ++c.checked[kind];
+  const pinlp::DualState& a = it->second;      // handed out with the tag
+  const pinlp::DualState& b = pin_ws_->ds.state();  // installed by the restore
+  int64_t n[PinDeriveCheck::kItems] = {};
+  const int nm = a.n + a.m;
+  for (int r = 0; r < a.m; ++r) if (a.head[size_t(r)] != b.head[size_t(r)]) ++n[0];
+  for (int v = 0; v < nm; ++v) {
+    const size_t k = size_t(v);
+    const bool basic = a.status[k] == pinlp::kVarBasic;
+    if (a.status[k] != b.status[k]) ++n[basic || b.status[k] == pinlp::kVarBasic ? 0 : 1];
+    if (a.x[k] != b.x[k]) ++n[basic ? 3 : 2];
+    if (a.lower[k] != b.lower[k] || a.upper[k] != b.upper[k]) ++n[4];
+    if (a.d[k] != b.d[k]) ++n[5];
+    if (a.cost[k] != b.cost[k]) ++n[7];
+  }
+  for (int r = 0; r < a.m; ++r) if (a.w[size_t(r)] != b.w[size_t(r)]) ++n[6];
+  if (a.shifted != b.shifted) n[8] = 1 + int64_t(std::max(a.shifted.size(), b.shifted.size()));
+  if (a.wrongSign != b.wrongSign) n[9] = 1 + int64_t(std::max(a.wrongSign.size(), b.wrongSign.size()));
+  if (a.infeasList.size() != b.infeasList.size()) n[10] = 1 + int64_t(std::max(a.infeasList.size(), b.infeasList.size()));
+  if (a.objective != b.objective) n[11] = 1;
+  bool any = false;
+  for (int q = 0; q < PinDeriveCheck::kItems; ++q)
+    if (n[q]) { any = true; ++c.mism[kind][q]; c.count[kind][q] += n[q]; }
+  if (!any) ++c.clean[kind];
+  if (any && c.level >= 2) {
+    std::fprintf(stderr, "PIN_DERIVE_MISMATCH serial=%llu kind=%s", (unsigned long long)engine->serial(),
+                 kind == 1 ? "exact" : "inexact");
+    for (int q = 0; q < PinDeriveCheck::kItems; ++q)
+      if (n[q]) std::fprintf(stderr, " %s=%lld", kPinCheckItem[q], (long long)n[q]);
+    std::fprintf(stderr, " obj=%.12g/%.12g\n", a.objective, b.objective);
+  }
+}
+
+void HighsLpBackend::reportPinCheck() const {
+  if (!pin_check_) return;
+  const PinDeriveCheck& c = *pin_check_;
+  static const char* const kKind[PinDeriveCheck::kKinds] = {"continue", "restore_exact", "restore_inexact", "cold"};
+  for (int k = 0; k < PinDeriveCheck::kKinds; ++k)
+    std::fprintf(stderr, "PIN_DERIVE_START kind=%s solves=%lld iters=%lld zero=%lld ge64=%lld it_per_solve=%.1f\n",
+                 kKind[k], (long long)c.solves[k], (long long)c.iters[k], (long long)c.zero[k],
+                 (long long)c.big[k], c.solves[k] ? double(c.iters[k]) / double(c.solves[k]) : 0.0);
+  for (int k = 0; k < PinDeriveCheck::kKinds; ++k)
+    if (c.shadow_solves[k])
+      std::fprintf(stderr, "PIN_DERIVE_SHADOW kind=%s solves=%lld ours=%lld native_same_start=%lld ratio=%.3f\n",
+                   kKind[k], (long long)c.shadow_solves[k], (long long)c.shadow_ours[k],
+                   (long long)c.shadow_native[k], double(c.shadow_ours[k] + 1) / double(c.shadow_native[k] + 1));
+  std::fprintf(stderr, "PIN_DERIVE_SHARES shared_inexact=%lld\n",
+               (long long)c.shared_inexact);
+  for (int k = 0; k < 2; ++k)
+    std::fprintf(stderr, "PIN_DERIVE_NATIVE kind=%s solves=%lld iters=%lld ge64=%lld it_per_solve=%.1f\n",
+                 k ? "after_setbasis" : "continue", (long long)c.nsolves[k], (long long)c.niters[k],
+                 (long long)c.nbig[k], c.nsolves[k] ? double(c.niters[k]) / double(c.nsolves[k]) : 0.0);
+  for (int k = 1; k <= 2; ++k) {
+    std::fprintf(stderr, "PIN_DERIVE_CHECK kind=%s checked=%lld missing=%lld clean=%lld", kKind[k],
+                 (long long)c.checked[k], (long long)c.missing[k], (long long)c.clean[k]);
+    for (int q = 0; q < PinDeriveCheck::kItems; ++q)
+      std::fprintf(stderr, " %s=%lld/%lld", kPinCheckItem[q], (long long)c.mism[k][q], (long long)c.count[k][q]);
+    std::fprintf(stderr, "\n");
+  }
 }
 
 // ---- Checkpoint-cache trace (HBS_PIN_CACHE_LOG) ------------------------------
@@ -769,6 +919,7 @@ void HighsLpBackend::accumulatePinWorkspace() {
   t.sparse_activation_seconds += w.activationSeconds;
   t.sparse_snapshot_mb += w.snapshotBytes / 1048576.0;
   t.sparse_shared_snapshots += w.sharedSnapshots;
+  if (pin_check_) pin_check_->shared_inexact += w.sharedInexact;
   t.sparse_shared_mb += w.sharedBytes / 1048576.0;
   const pinlp::Counters& c = w.ds.counters();
   t.sparse_refactors += c.refactors;
@@ -898,6 +1049,8 @@ bool HighsLpBackend::sparseWorkspace() {
     ++pin_stats_.seed_failures;
     return false;
   }
+  if (const char* share_env = std::getenv("HBS_PIN_SHARE_INEXACT"))
+    ws->shareInexact = std::atoi(share_env) != 0;
   pin_ws_ = std::move(ws);
   pin_work_seen_ = 0;
   clearPinEditLog();
@@ -986,9 +1139,21 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
     ++pin_stats_.sparse_native_starts;
     ++pin_stats_.seeds;
   }
+  int check_kind = 0;
+  if (pin_check_) {
+    const pinlp::PinEngine* e = pin_->sparse();
+    check_kind = e->kind() == pinlp::PinEngine::kPending ? 3
+               : e->kind() == pinlp::PinEngine::kSnapshot && pin_ws_->owner != e
+                   ? (e->inexactSnapshot() ? 2 : 1) : 0;
+  }
   makePinUnique();
   pinlp::PinEngine& engine = *pin_->sparse();
+  if (pin_check_ && (check_kind == 1 || check_kind == 2) && engine.kind() == pinlp::PinEngine::kLive)
+    pinCheckRestore(check_kind);
+  const uint64_t check_serial = engine.serial();
   const bool cold = engine.kind() == pinlp::PinEngine::kPending;
+  const bool shadow = pin_check_ && pin_check_->level >= 5 && !cold;
+  if (shadow) pin_->getBasis(pin_check_->shadow_start);
   const bool incremental = !cold && engine.logEpoch == pin_log_epoch_ && !pin_log_overflow_;
   if (incremental) {
     buildPinEdits(true);
@@ -1014,6 +1179,33 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
   clearPinEditLog(true);
   engine.logEpoch = pin_log_epoch_;
   chargeSparseEffort(res.iterations);
+  if (shadow && res.status != pinlp::PinStatus::kUnreliable) {
+    // Native from the same statuses on the same LP; its ticks are taken off
+    // the effort clock so the search does not see the shadow.
+    PinDeriveCheck& c = *pin_check_;
+    SavedOptions saved;
+    if (applyRequest(request, saved) != LpReturn::kError) {
+      toHighsBasis(c.shadow_start, basis_scratch_);
+      highs_.setBasis(basis_scratch_);
+      const double ticks0 = highs_.cumulativeSyntheticTick();
+      highs_.optimizeLp();
+      pin_effort_ -= highs_.cumulativeSyntheticTick() - ticks0;
+      ++c.shadow_solves[check_kind]; c.shadow_ours[check_kind] += res.iterations;
+      c.shadow_native[check_kind] += highs_.getInfo().simplex_iteration_count;
+      restoreRequest(saved);
+    }
+  }
+  if (pin_check_) {
+    PinDeriveCheck& c = *pin_check_;
+    ++c.solves[check_kind]; c.iters[check_kind] += res.iterations;
+    if (check_kind && c.level >= 3)
+      std::fprintf(stderr, "PIN_RESTORE seq=%lld hash=%016llx it=%lld obj=%.10g kind=%d serial=%llu edits=%zu\n",
+                   (long long)c.restore_seq++, (unsigned long long)c.restore_hash, (long long)res.iterations,
+                   res.objective, check_kind, (unsigned long long)check_serial,
+                   pin_edits_.full ? size_t(-1) : pin_edits_.cols.size() + pin_edits_.rows.size());
+    if (res.iterations == 0) ++c.zero[check_kind];
+    if (res.iterations >= 64) ++c.big[check_kind];
+  }
   // Experiment (HBS_PIN_NODE_LP_SPARSE_TRUST_UNPROVEN=1, default off): an
   // unproven_infeasible decline (dual ray found, but its margin does not
   // survive the tolP relaxation of spec C5) is returned as Infeasible
@@ -1799,12 +1991,34 @@ LpReturn HighsLpBackend::deleteColsMask(LpIndex* mask) {
 // ---- Basis --------------------------------------------------------------------
 
 LpReturn HighsLpBackend::getBasis(LpBasis& basis) const {
-  if (pin_) { ++pin_trace_.get_basis; pin_->getBasis(basis); rememberPin(); }
-  else fromHighsBasis(highs_.getBasis(), basis);
+  if (pin_) {
+    ++pin_trace_.get_basis; pin_->getBasis(basis);
+    if (pin_check_ && pin_->isSparse()) {
+      pin_check_->sync(pin_ws_->ds.generation());
+      const pinlp::PinEngine* e = pin_->sparse();
+      if (pin_check_->level >= 3 && !pin_check_->handed.count(e->serial()))
+        std::fprintf(stderr, "PIN_HANDOUT serial=%llu gen=%llu hash=%016llx kind=%d status=%d obj=%.10g seq=%lld\n",
+                     (unsigned long long)e->serial(), (unsigned long long)e->generation(),
+                     (unsigned long long)pinCheckStatusHash(basis), int(e->kind()), int(e->lastStatus()),
+                     e->objective(), (long long)pin_check_->restore_seq);
+      pinCheckHandout();
+    }
+    rememberPin();
+  } else {
+    fromHighsBasis(highs_.getBasis(), basis);
+    if (pin_check_ && pin_check_->level >= 3) {
+      const uint64_t h = pinCheckStatusHash(basis);
+      if (pin_check_->native_seen.insert(h).second)
+        std::fprintf(stderr, "PIN_HANDOUT native hash=%016llx obj=%.10g seq=%lld\n", (unsigned long long)h,
+                     highs_.getInfo().objective_function_value, (long long)pin_check_->restore_seq);
+    }
+  }
   return LpReturn::kOk;
 }
 
 LpReturn HighsLpBackend::setBasis(const LpBasis& basis) {
+  if (pin_check_ && pin_check_->level >= 3 && basis.valid)
+    pin_check_->restore_hash = pinCheckStatusHash(basis);
   if (pin_enabled_ && pinSparse() && pin_ws_ && basis.valid &&
       basis.col_status.size()==size_t(numCols()) && basis.row_status.size()==size_t(numRows())) {
     // Spec C1: tag -> checkpoint, then the status hash, else a cold start.
@@ -1880,6 +2094,7 @@ LpReturn HighsLpBackend::setBasis(const LpBasis& basis) {
     ++pin_stats_.cache_misses;
   }
   abandonPin();
+  if (pin_check_) pin_check_->native_restore = true;
   // A member scratch keeps its capacity, so installing a stored basis (once
   // per backtrack) allocates nothing; Highs::setBasis copies it in.
   toHighsBasis(basis, basis_scratch_);
@@ -2163,6 +2378,21 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
     return LpReturn::kError;
   }
 
+  // HBS_PIN_DERIVE_CHECK: native pair-tree iterations by start kind.
+  struct NativeCheckScope {
+    PinDeriveCheck* c; const LpSolveResult& r;
+    ~NativeCheckScope() {
+      if (!c) return;
+      const int k = c->native_restore ? 1 : 0;
+      c->native_restore = false;
+      if (k && c->level >= 3)
+        std::fprintf(stderr, "PIN_RESTORE seq=%lld hash=%016llx it=%lld obj=%.10g\n", (long long)c->restore_seq++,
+                     (unsigned long long)c->restore_hash, (long long)r.simplex_iterations, r.objective);
+      ++c->nsolves[k]; c->niters[k] += std::max<LpCount>(0, r.simplex_iterations);
+      if (r.simplex_iterations >= 64) ++c->nbig[k];
+    }
+  } native_check{pin_check_ && !pin_enabled_ && (request.hints & kLpHintBilevelPairTree) &&
+                 request.start == LpStart::kWarm ? pin_check_.get() : nullptr, result};
   const auto whole_start=std::chrono::steady_clock::now();
   native_pin_iterations_=0;
   const LpCount configured_iteration_limit=highs_.getOptions().simplex_iteration_limit>=kHighsIInf ?
