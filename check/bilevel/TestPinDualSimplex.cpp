@@ -20,6 +20,14 @@
 //            eligible partition, next solve vs cold).  Default 160 trials
 //            of one seed; HBS_PIN_FUZZ=1 runs 2000 trials x seeds 1..6
 //            (HBS_PIN_FUZZ_TRIALS / HBS_PIN_FUZZ_SEEDS override).
+//  cost      cost edits + primal phase 2 (M6a): hand cases (Unbounded,
+//            reversal, raw costs on a cold solve) and random cost-edit
+//            sequences (mixed with bound edits, iteration limits, methods
+//            auto / dual / primal) vs native at 1e-7 with the same
+//            certificates; checkpoints across cost edits (lean round trip,
+//            restore of a checkpoint with edited costs, full cost diff back).
+//            HBS_PIN_PARTS=costwl: cost-edit sequences on workload LPs with
+//            per-iteration costs of primal vs dual iterations.
 //  workload  .pinwl replays (~/benchmarks/pin-node-lp-20261018/workloads or
 //            HBS_PIN_WORKLOAD_DIR; skipped when absent): per epoch cold seed,
 //            warm tree records, reinstalls via checkpoint or cold restore;
@@ -863,6 +871,13 @@ bool statesEqual(const DualState& a, const DualState& b) {
     return u.size() >= len && v.size() >= len &&
            std::memcmp(u.data(), v.data(), len * sizeof(double)) == 0;
   };
+  if (std::getenv("HBS_PIN_STATE_DEBUG")) {
+    for (size_t k = 0; k < nm; ++k)
+      if (std::memcmp(a.cost.data() + k, b.cost.data() + k, sizeof(double)) != 0)
+        std::cout << "  cost[" << k << "] " << a.cost[k] << " vs " << b.cost[k] << '\n';
+    std::cout << "  x " << eq(a.x, b.x, nm) << " d " << eq(a.d, b.d, nm) << " lo " << eq(a.lower, b.lower, nm)
+              << " up " << eq(a.upper, b.upper, nm) << " cost " << eq(a.cost, b.cost, nm) << '\n';
+  }
   return eq(a.x, b.x, nm) && eq(a.d, b.d, nm) && eq(a.lower, b.lower, nm) &&
          eq(a.upper, b.upper, nm) && eq(a.cost, b.cost, nm) && eq(a.w, b.w, size_t(a.m)) &&
          eq(a.infeasVal, b.infeasVal, size_t(a.m)) && a.infeasList == b.infeasList &&
@@ -878,6 +893,7 @@ struct RandomStats {
   int limits = 0, limitBounds = 0;
   int shiftCutoffRestores = 0;  // checkpoint/restore tests at Cutoff with shifts
   int tightCutoffs = 0;
+  int unbounded = 0;            // Unbounded claims (primal phase 2), native agrees
 };
 
 // Checks one result against the independent certificates and the native
@@ -940,6 +956,7 @@ void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& d
       check(k.ok(1e-7), tag + " kkt " + k.str());
       check(std::fabs(k.objective - r.objective) <= 1e-9 * (1 + std::fabs(r.objective)),
             tag + " objective " + fmt(r.objective) + " vs c^T x " + fmt(k.objective));
+      check(ref.status != HighsModelStatus::kUnbounded, tag + " optimal " + fmt(r.objective) + " on an LP native calls unbounded");
       if (refInf) {
         ++st.nativeContradicted;  // KKT-clean point: native's claim is the tolerance artefact
       } else if (refOpt && std::fabs(r.objective - ref.objective) > refTol) {
@@ -977,6 +994,15 @@ void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& d
           }
         }
       }
+      break;
+    }
+    case PinStatus::kUnbounded: {
+      ++st.unbounded;
+      check(ref.status == HighsModelStatus::kUnbounded ||
+                ref.status == HighsModelStatus::kUnboundedOrInfeasible,
+            tag + " unbounded claim, native status " + std::to_string(int(ref.status)) + " " +
+                fmt(ref.objective));
+      check(!r.objectiveIsBound && r.objective == -inf, tag + " unbounded export " + fmt(r.objective));
       break;
     }
     case PinStatus::kUnreliable:
@@ -1368,6 +1394,264 @@ void testRandom() {
 }
 
 
+// ---- cost edits and primal phase 2 (M6a) --------------------------------------
+
+// Random cost edits of one round (applied to md): 1..6 columns, each to 0,
+// 1 (in the column's cost units), its original cost, a fresh random cost
+// or (allowUnbounded) a cost pointing at an unboxed side.
+std::vector<PinCostEdit> randomCostEdits(std::mt19937& rng, LpModel& md, const std::vector<double>& c0,
+                                         bool allowUnbounded) {
+  std::uniform_real_distribution<double> U(0, 1);
+  std::vector<PinCostEdit> out;
+  const int n = md.num_col;
+  const int ne = 1 + int(U(rng) * 6);
+  for (int e = 0; e < ne; ++e) {
+    const int j = int(U(rng) * n);
+    const double unit = c0[size_t(j)] != 0 ? std::fabs(c0[size_t(j)]) : 1.0;
+    const double lo = md.col_lower[size_t(j)], up = md.col_upper[size_t(j)];
+    const double kind = U(rng);
+    double c;
+    if (kind < 0.25) c = 0;
+    else if (kind < 0.45) c = unit;
+    else if (kind < 0.6) c = c0[size_t(j)];
+    else if (kind < 0.9) c = std::round(U(rng) * 20 - 10) * unit * 0.1;
+    else c = -unit;
+    // Keep the LP bounded unless asked: a cost may only point at a finite side.
+    if (!allowUnbounded) {
+      if (c < 0 && !std::isfinite(up)) c = -c;
+      if (c > 0 && !std::isfinite(lo)) c = std::isfinite(up) ? -c : 0.0;
+    }
+    md.col_cost[size_t(j)] = c;
+    out.push_back({LpIndex(j), c});
+  }
+  return out;
+}
+
+PinEdits fullEditsWithCosts(const LpModel& md) {
+  PinEdits full = fullEdits(md);
+  full.colCost = md.col_cost.data();
+  return full;
+}
+
+struct CostStats {
+  int64_t primalEntries = 0, primalIterations = 0, dualIterations = 0, boundPerturbations = 0,
+          primalFlips = 0, rebuilds = 0, cleanupRuns = 0, midRestores = 0, endRestores = 0;
+};
+
+void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs) {
+  std::mt19937 rng(seed);
+  std::uniform_real_distribution<double> U(0, 1);
+  for (int trial = 0; trial < trials; ++trial) {
+    const int m = 2 + int(U(rng) * 40), n = 2 + int(U(rng) * 60);
+    const bool bad = trial % 3 == 2;
+    RandomLp R = makeRandom(rng, m, n, 0.05 + U(rng) * 0.3, bad);
+    LpModel md = R.md;
+    DualSimplex ds;
+    if (!ds.load(md)) {
+      check(false, "costedit load");
+      continue;
+    }
+    // Knob coverage: pricing, weight update, bound perturbation, entry
+    // perturbation of the dual path (the cleanup instance runs it off).
+    ds.primalPricing = U(rng) < 0.8 ? 1 : 0;
+    ds.primalExactWeights = U(rng) < 0.8;
+    ds.primalPerturb = U(rng) < 0.8;
+    if (U(rng) < 0.3) ds.primalPerturbAfter = 0;
+    ds.entryPerturb = U(rng) < 0.5;
+    if (std::getenv("HBS_PIN_FULL_VERIFY")) ds.incrementalVerify = false;
+    PinRequest req;
+    LpBasis none;
+    const PinResult r0 = ds.solveFromBasis(none, req);
+    const std::string tag = "costedit seed " + std::to_string(seed) + " trial " + std::to_string(trial) +
+                            " m=" + std::to_string(m) + " n=" + std::to_string(n);
+    checkResult(tag + " cold", md, ds, r0, referenceSolve(md), inf, st);
+    if (r0.status != PinStatus::kOptimal) continue;
+    const LpModel md0 = md;
+    Checkpoint cp0, cpMid;
+    ds.checkpoint(cp0);
+    LpModel mdMid;
+    double midObjective = 0;
+    bool haveMid = false;
+    const std::vector<double> cl0 = md.col_lower, cu0 = md.col_upper;
+    const Counters c0 = ds.counters();
+    for (int round = 0; round < 8; ++round) {
+      const std::string rtag = tag + " round " + std::to_string(round);
+      PinEdits ed;
+      ed.costs = randomCostEdits(rng, md, md0.col_cost, U(rng) < 0.1);
+      if (U(rng) < 0.35) {
+        PinEdits be = randomEdits(rng, md, ds, cl0, cu0);
+        ed.cols = be.cols;
+        ed.rows = be.rows;
+      }
+      PinRequest q;
+      const double mk = U(rng);
+      q.method = mk < 0.7 ? PinMethod::kAuto : mk < 0.85 ? PinMethod::kDual : PinMethod::kPrimal;
+      const Reference ref = referenceSolve(md);
+      PinResult wr;
+      if (U(rng) < 0.15) {
+        PinRequest lq = q;
+        lq.iterationLimit = 1 + int(U(rng) * 5);
+        wr = ds.solve(ed, lq);
+        if (wr.status == PinStatus::kIterationLimit) {
+          ++st.limits;
+          if (wr.objectiveIsBound) {
+            ++st.limitBounds;
+            const double L = lagrangeCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
+            check(L >= wr.objective - 1e-9 * (1 + std::fabs(wr.objective)),
+                  rtag + " limit bound " + fmt(wr.objective) + " independent L " + fmt(L));
+            if (ref.status == HighsModelStatus::kOptimal)
+              check(wr.objective <= ref.objective + 1e-7 * (1 + std::fabs(ref.objective)),
+                    rtag + " limit bound " + fmt(wr.objective) + " above native " + fmt(ref.objective));
+          }
+          PinEdits none2;
+          wr = ds.solve(none2, q);
+        }
+      } else {
+        wr = ds.solve(ed, q);
+      }
+      if (std::getenv("HBS_PIN_COST_DEBUG"))
+        std::cout << rtag << " method=" << int(q.method) << " costs=" << ed.costs.size() << " bounds="
+                  << ed.cols.size() + ed.rows.size() << " status=" << pinStatusName(wr.status) << " zero=" << wr.zeroPivot
+                  << " it=" << wr.iterations << " entries=" << ds.counters().primalEntries
+                  << " p2it=" << ds.counters().primalPhase2Iterations << " dualit=" << ds.counters().iterations
+                  << " fullver=" << ds.counters().fullVerifications << " ver=" << ds.counters().verifications << '\n';
+      if (std::getenv("HBS_PIN_COST_DEBUG"))
+        for (int j = 0; j < md.num_col; ++j) {
+          const double ce = ds.state().cost[size_t(j)] / ds.data().colScale(j);
+          if (ce != md.col_cost[size_t(j)] || ds.colCost(j) != md.col_cost[size_t(j)])
+            std::cout << "   cost mismatch col " << j << " engine " << ce << " base " << ds.colCost(j) << " md " << md.col_cost[size_t(j)]
+                      << " shifted=" << ds.state().shifted.size() << '\n';
+        }
+      checkResult(rtag, md, ds, wr, ref, inf, st);
+      if (wr.status == PinStatus::kUnreliable) break;  // state invalid
+      if (!haveMid && wr.status == PinStatus::kOptimal && round >= 2) {
+        ds.checkpoint(cpMid);
+        check(statesEqual(ds.state(), expanded(ds, cpMid)), rtag + " lean checkpoint round trip (edited costs)");
+        mdMid = md;
+        midObjective = wr.objective;
+        haveMid = true;
+      }
+    }
+    const Counters& c1 = ds.counters();
+    cs.primalEntries += c1.primalEntries - c0.primalEntries;
+    cs.primalIterations += c1.primalPhase2Iterations - c0.primalPhase2Iterations;
+    cs.dualIterations += c1.iterations - c0.iterations;
+    cs.boundPerturbations += c1.boundPerturbations - c0.boundPerturbations;
+    cs.primalFlips += c1.primalFlips - c0.primalFlips;
+    cs.rebuilds += c1.primalRebuilds - c0.primalRebuilds;
+    cs.cleanupRuns += c1.primalRuns - c0.primalRuns - (c1.primalEntries - c0.primalEntries);
+    if (haveMid) {
+      // The checkpoint carries its costs: restored bitwise, the next solve at
+      // its bounds and costs is a zero-pivot Optimal at its objective.
+      check(ds.activate(cpMid), tag + " mid activate");
+      check(statesEqual(ds.state(), expanded(ds, cpMid)), tag + " mid restore: state differs from checkpoint");
+      check(ds.checkEligible(), tag + " mid restore: eligible partition");
+      const PinResult rm = ds.solve(fullEditsWithCosts(mdMid), req);
+      check(rm.status == PinStatus::kOptimal && rm.zeroPivot &&
+                std::fabs(rm.objective - midObjective) <= 1e-9 * std::max(1.0, std::fabs(midObjective)),
+            tag + " mid restore re-solve " + pinStatusName(rm.status) + " " + fmt(rm.objective) + " vs " +
+                fmt(midObjective));
+      ++cs.midRestores;
+      // From the restored state, the full diff back to the original costs and
+      // bounds (primal phase 2 when it stays primal feasible) must reach the
+      // original optimum.
+      PinRequest pq;
+      pq.method = U(rng) < 0.5 ? PinMethod::kPrimal : PinMethod::kAuto;
+      const PinResult rb = ds.solve(fullEditsWithCosts(md0), pq);
+      checkResult(tag + " back to the original costs", md0, ds, rb, referenceSolve(md0), inf, st);
+    }
+    // Restore of the cold optimum (original costs) and its zero-pivot re-solve.
+    check(ds.activate(cp0), tag + " activate");
+    check(statesEqual(ds.state(), expanded(ds, cp0)), tag + " restored state equals checkpoint");
+    check(ds.checkEligible(), tag + " restored eligible partition");
+    const PinResult rr = ds.solve(fullEditsWithCosts(md0), req);
+    check(rr.status == PinStatus::kOptimal && rr.zeroPivot &&
+              std::fabs(rr.objective - r0.objective) <= 1e-9 * std::max(1.0, std::fabs(r0.objective)),
+          tag + " restore re-solve " + pinStatusName(rr.status) + " " + fmt(rr.objective) + " vs " +
+              fmt(r0.objective));
+    ++cs.endRestores;
+  }
+}
+
+// Hand cases: an edit that makes the LP unbounded (Unbounded with a
+// verified ray from the primal path), its reversal (back to the optimum),
+// and a cold solve with costs passed raw.
+void testCostEditHand() {
+  // min x0 + x1 s.t. x0 - x1 <= 1, x0 - 2 x1 <= 4, x >= 0.
+  Dense A{2, 2, {1, -1, 1, -2}};
+  LpModel md = toModel(A, {1, 1}, {0, 0}, {inf, inf}, {-inf, -inf}, {1, 4});
+  DualSimplex ds;
+  ds.entryPerturb = false;
+  check(ds.load(md), "costedit-hand load");
+  PinRequest req;
+  LpBasis none;
+  PinResult r = ds.solveFromBasis(none, req);
+  check(r.status == PinStatus::kOptimal && std::fabs(r.objective) <= 1e-12, "costedit-hand cold optimum 0");
+  // c = (-1, -1): x0 = 1 + t, x1 = t is feasible for every t >= 0: unbounded.
+  PinEdits ed;
+  ed.costs = {{0, -1.0}, {1, -1.0}};
+  r = ds.solve(ed, req);
+  check(r.status == PinStatus::kUnbounded, std::string("costedit-hand unbounded: ") + pinStatusName(r.status) +
+                                               " " + pinDeclineName(r.reason));
+  // Unbounded leaves a valid (primal feasible) state: back to c = (1, 1).
+  ed.costs = {{0, 1.0}, {1, 1.0}};
+  r = ds.solve(ed, req);
+  check(r.status == PinStatus::kOptimal && std::fabs(r.objective) <= 1e-9,
+        std::string("costedit-hand back to the optimum: ") + pinStatusName(r.status) + " " + fmt(r.objective));
+  // c = (-1, 3): x0 <= 1 + x1 gives -x0 + 3 x1 >= -1 + 2 x1: optimum -1 at (1, 0).
+  ed.costs = {{0, -1.0}, {1, 3.0}};
+  md.col_cost = {-1.0, 3.0};
+  r = ds.solve(ed, req);
+  check(r.status == PinStatus::kOptimal && std::fabs(r.objective + 1) <= 1e-9,
+        std::string("costedit-hand primal phase 2: ") + pinStatusName(r.status) + " " + fmt(r.objective));
+  check(ds.counters().primalEntries >= 1, "costedit-hand: primal phase 2 not entered");
+  // Cold solve with raw costs (the pending-engine path).
+  DualSimplex cold;
+  cold.entryPerturb = false;
+  LpModel md1 = md;
+  md1.col_cost = {1.0, 1.0};
+  check(cold.load(md1), "costedit-hand cold load");
+  PinEdits raw;
+  raw.costs = {{0, -1.0}, {1, 3.0}};
+  r = cold.solveFromBasis(none, req, WeightMode::kExactIfSmall, &raw);
+  check(r.status == PinStatus::kOptimal && std::fabs(r.objective + 1) <= 1e-9,
+        std::string("costedit-hand raw costs: ") + pinStatusName(r.status) + " " + fmt(r.objective));
+  std::cout << "costedit-hand: ok\n";
+}
+
+void testCostEdits() {
+  testCostEditHand();
+  std::vector<uint32_t> seeds = {20261019u};
+  int trials = 160;
+  if (std::getenv("HBS_PIN_FUZZ")) {
+    seeds = {1, 2, 3, 4, 5, 6};
+    trials = 2000;
+  }
+  if (const char* t = std::getenv("HBS_PIN_FUZZ_TRIALS")) trials = std::atoi(t);
+  if (const char* sl = std::getenv("HBS_PIN_FUZZ_SEEDS")) {
+    seeds.clear();
+    std::stringstream ss(sl);
+    std::string item;
+    while (std::getline(ss, item, ',')) seeds.push_back(uint32_t(std::stoul(item)));
+  }
+  for (uint32_t seed : seeds) {
+    RandomStats st;
+    CostStats cs;
+    const int before = g_failures;
+    testCostEditSeed(seed, trials, st, cs);
+    std::cout << "costedit seed " << seed << " trials=" << trials << ": solves=" << st.solves
+              << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " unbounded=" << st.unbounded
+              << " unreliable=" << st.unreliable << " tolerance_level=" << st.toleranceLevel
+              << " native_contradicted=" << st.nativeContradicted << " limits=" << st.limits << " (bounded "
+              << st.limitBounds << ") primal_entries=" << cs.primalEntries << " primal_it=" << cs.primalIterations
+              << " dual_it=" << cs.dualIterations << " cleanup_runs=" << cs.cleanupRuns
+              << " bound_perturbations=" << cs.boundPerturbations << " flips=" << cs.primalFlips
+              << " rebuilds=" << cs.rebuilds << " mid_restores=" << cs.midRestores
+              << " end_restores=" << cs.endRestores << " failures=" << g_failures - before << '\n';
+    check(cs.primalEntries > 0, "costedit: primal phase 2 never entered");
+  }
+}
+
 // Proposed test 4, deterministic: the release LP of the cleanup test leaves
 // cost shifts outstanding at an iteration limit of 0 and 1; checkpoint
 // there, 3 edit rounds, activate, compare the whole state, then the next
@@ -1746,13 +2030,164 @@ void testWorkloads() {
   }
 }
 
+
+// Cost-edit sequences on workload LPs (M6a): the epoch model of a trace,
+// solved cold, then rounds of sparse cost edits (cleanup-like: zero-cost
+// columns to 1 and back, costed columns rescaled or zeroed; costs only
+// point at finite sides) on three engines with the same edits:
+//   A kAuto (primal phase 2 when the edited state is primal feasible),
+//   B kDual (C3 path: flips / shifts, dual iterations, primal cleanup),
+// both with the entry perturbation off (the cleanup instance's setting),
+// and C, the same LP under random bound edits only (pure dual iterations,
+// default settings).  Every A and B result is checked against a native
+// solve of the edited LP (certificates, objective at 1e-7).  Reports
+// iterations and wall per solve and per iteration, and the rdtsc split of
+// the primal iterations against the dual ones.
+// HBS_PIN_PARTS=costwl; HBS_PIN_COSTWL=name1,...; HBS_PIN_COSTWL_ROUNDS.
+void testCostWorkloads() {
+  std::vector<std::string> names = {"general30-30-10-20-20-2", "enigma-0.500000", "interKP-300-100-4-1",
+                                    "OR5x250-0.50_9.dat-50", "bmilplib_410_10", "cap6000-0.900000"};
+  if (const char* env = std::getenv("HBS_PIN_COSTWL")) {
+    names.clear();
+    std::stringstream ss(env);
+    std::string item;
+    while (std::getline(ss, item, ',')) names.push_back(item);
+  }
+  const int rounds = std::getenv("HBS_PIN_COSTWL_ROUNDS") ? std::atoi(std::getenv("HBS_PIN_COSTWL_ROUNDS")) : 40;
+  for (const std::string& name : names) {
+    std::string path = workloadDir() + "/" + name + ".pinwl";
+    if (!fileExists(path)) {
+      const std::string alt = workloadDir() + "/../r1/workloads/" + name + ".pinwl";
+      if (!fileExists(alt)) {
+        std::cout << "costwl " << name << ": skipped\n";
+        continue;
+      }
+      path = alt;
+    }
+    pinreplay::Workload w;
+    pinreplay::loadWorkload(path, 1, w);
+    if (w.models.empty()) continue;
+    LpModel md = pinreplay::toLpModel(w.models[0]);
+    if (md.sense == LpSense::kMaximize) {
+      std::cout << "costwl " << name << ": maximize, skipped\n";
+      continue;
+    }
+    DualSimplex A, B, C;
+    A.entryPerturb = false;
+    B.entryPerturb = false;
+    if (!A.load(md) || !B.load(md) || !C.load(md)) {
+      check(false, "costwl " + name + " load");
+      continue;
+    }
+    PinRequest req;
+    LpBasis none;
+    const PinResult ra = A.solveFromBasis(none, req), rb = B.solveFromBasis(none, req),
+                    rc = C.solveFromBasis(none, req);
+    if (ra.status != PinStatus::kOptimal || rb.status != PinStatus::kOptimal || rc.status != PinStatus::kOptimal) {
+      std::cout << "costwl " << name << ": cold solve not optimal, skipped\n";
+      continue;
+    }
+    std::mt19937 rng(17);
+    std::uniform_real_distribution<double> U(0, 1);
+    const std::vector<double> c0 = md.col_cost;
+    std::vector<int> zeroCost, costed;
+    for (int j = 0; j < md.num_col; ++j) {
+      if (!std::isfinite(md.col_lower[size_t(j)]) || md.col_lower[size_t(j)] == md.col_upper[size_t(j)]) continue;
+      (c0[size_t(j)] == 0 ? zeroCost : costed).push_back(j);
+    }
+    LpModel mdC = md;
+    const std::vector<double> cl0 = md.col_lower, cu0 = md.col_upper;
+    RandomStats stA, stB, stC;
+    const Counters a0 = A.counters(), b0 = B.counters(), cc0 = C.counters();
+    double secA = 0, secB = 0, secC = 0;
+    int64_t itA = 0, itB = 0, itC = 0;
+    int agree = 0;
+    for (int round = 0; round < rounds; ++round) {
+      PinEdits ed;
+      const int ne = 1 + int(U(rng) * 8);
+      for (int e = 0; e < ne; ++e) {
+        const bool z = !zeroCost.empty() && (costed.empty() || U(rng) < 0.7);
+        const std::vector<int>& pool = z ? zeroCost : costed;
+        if (pool.empty()) break;
+        const int j = pool[size_t(U(rng) * double(pool.size()))];
+        double c;
+        if (z)
+          c = md.col_cost[size_t(j)] == 0 ? 1.0 : 0.0;
+        else
+          c = U(rng) < 0.3 ? 0.0 : c0[size_t(j)] * (0.5 + U(rng));
+        if (c < 0 && !std::isfinite(md.col_upper[size_t(j)])) c = 0;
+        md.col_cost[size_t(j)] = c;
+        ed.costs.push_back({LpIndex(j), c});
+      }
+      const Reference ref = referenceSolve(md);
+      PinRequest qa = req, qb = req;
+      qb.method = PinMethod::kDual;
+      const std::string tag = "costwl " + name + " round " + std::to_string(round);
+      const PinResult wa = A.solve(ed, qa);
+      checkResult(tag + " auto", md, A, wa, ref, inf, stA);
+      const PinResult wb = B.solve(ed, qb);
+      checkResult(tag + " dual", md, B, wb, ref, inf, stB);
+      secA += wa.seconds;
+      secB += wb.seconds;
+      itA += wa.iterations;
+      itB += wb.iterations;
+      if (wa.status == PinStatus::kOptimal && wb.status == PinStatus::kOptimal &&
+          std::fabs(wa.objective - wb.objective) <= 1e-7 * std::max(1.0, std::fabs(wb.objective)))
+        ++agree;
+      if (wa.status == PinStatus::kUnreliable || wb.status == PinStatus::kUnreliable) break;
+      // C: bound edits only.
+      PinEdits be = randomEdits(rng, mdC, C, cl0, cu0);
+      const PinResult wc = C.solve(be, req);
+      secC += wc.seconds;
+      itC += wc.iterations;
+      if (wc.status == PinStatus::kUnreliable) {
+        C.solveFromBasis(none, req, WeightMode::kExactIfSmall, &be);
+        ++stC.unreliable;
+      }
+    }
+    const Counters& a1 = A.counters();
+    const Counters& b1 = B.counters();
+    const Counters& c1 = C.counters();
+    auto per = [](double s, int64_t it) { return it > 0 ? s * 1e6 / double(it) : 0.0; };
+    uint64_t pc = 0, dcA = 0, dcC = 0;
+    for (int k = 0; k < 6; ++k) pc += a1.primalCycles[k] - a0.primalCycles[k];
+    for (int k = 1; k <= 8; ++k) {
+      dcA += a1.cycles[k] - a0.cycles[k];
+      dcC += c1.cycles[k] - cc0.cycles[k];
+    }
+    const int64_t pIt = a1.primalPhase2Iterations - a0.primalPhase2Iterations;
+    const int64_t dItA = a1.iterations - a0.iterations;
+    const int64_t dItC = c1.iterations - cc0.iterations;
+    std::cout << "costwl " << name << " m=" << md.num_row << " n=" << md.num_col << " rounds=" << rounds
+              << "\n  A auto: solves=" << stA.solves << " optimal=" << stA.optimal << " unreliable=" << stA.unreliable
+              << " it/solve=" << fmt(double(itA) / std::max(1, stA.solves)) << " (primal " << pIt << ", dual " << dItA
+              << ", entries " << a1.primalEntries - a0.primalEntries << ", perturbs "
+              << a1.boundPerturbations - a0.boundPerturbations << ", flips " << a1.primalFlips - a0.primalFlips
+              << ") us/solve=" << fmt(secA * 1e6 / std::max(1, stA.solves)) << " us/it=" << fmt(per(secA, itA))
+              << "\n  B dual: solves=" << stB.solves << " optimal=" << stB.optimal << " unreliable=" << stB.unreliable
+              << " it/solve=" << fmt(double(itB) / std::max(1, stB.solves)) << " (dual "
+              << b1.iterations - b0.iterations << ", cleanup primal " << b1.primalIterations - b0.primalIterations
+              << ") us/solve=" << fmt(secB * 1e6 / std::max(1, stB.solves)) << " us/it=" << fmt(per(secB, itB))
+              << "\n  C bounds: it/solve=" << fmt(double(itC) / std::max(1, rounds)) << " us/it=" << fmt(per(secC, itC))
+              << "\n  cycles/it: primal kernels " << fmt(pIt ? double(pc) / double(pIt) : 0) << " [price "
+              << fmt(pIt ? double(a1.primalCycles[0] - a0.primalCycles[0]) / double(pIt) : 0) << " ftran "
+              << fmt(pIt ? double(a1.primalCycles[1] - a0.primalCycles[1]) / double(pIt) : 0) << " ratio "
+              << fmt(pIt ? double(a1.primalCycles[2] - a0.primalCycles[2]) / double(pIt) : 0) << " btran+price "
+              << fmt(pIt ? double(a1.primalCycles[3] - a0.primalCycles[3]) / double(pIt) : 0) << " tau "
+              << fmt(pIt ? double(a1.primalCycles[4] - a0.primalCycles[4]) / double(pIt) : 0) << " update "
+              << fmt(pIt ? double(a1.primalCycles[5] - a0.primalCycles[5]) / double(pIt) : 0)
+              << "]; dual kernels (C) " << fmt(dItC ? double(dcC) / double(dItC) : 0) << "; edit entry/solve "
+              << fmt(double(a1.primalCycles[6] - a0.primalCycles[6]) / std::max(1, stA.solves))
+              << "\n  agree A/B optimal=" << agree << '\n';
+  }
+}
 }  // namespace
 
 int main(int argc, char** argv) {
   (void)argc;
   (void)argv;
   const char* parts = std::getenv("HBS_PIN_PARTS");
-  const std::string sel = parts ? parts : "hand,random,workload";
+  const std::string sel = parts ? parts : "hand,random,cost,workload";
   if (sel.find("hand") != std::string::npos) {
     testHand();
     testNoiseColumn();
@@ -1767,6 +2202,14 @@ int main(int argc, char** argv) {
     testSeedAndExchange();
     testPhase1Restores();
     testRandom();
+  }
+  {
+    std::set<std::string> tokens;
+    std::stringstream ss(sel);
+    std::string item;
+    while (std::getline(ss, item, ',')) tokens.insert(item);
+    if (tokens.count("cost")) testCostEdits();
+    if (tokens.count("costwl")) testCostWorkloads();
   }
   if (sel.find("workload") != std::string::npos) testWorkloads();
   std::cout << "checks=" << g_checks << " failures=" << g_failures << '\n';
