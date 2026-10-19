@@ -22,6 +22,7 @@
 #include <cstring>
 #include <map>
 #include <mutex>
+#include <string>
 
 #include "io/HighsIO.h"
 #include "lp_data/HighsOptions.h"
@@ -651,6 +652,68 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
       : sel.source == HighsComplBranchSelection::Source::kViolated
           ? &candidates[sel.index]
           : &promoted[sel.index];
+
+  // S2 DIAGNOSTIC (HBS_S2_SHADOW): compare the branching inputs of this
+  // node's vertex with those of the shadow native vertex of the same LP
+  // (HighsLpRelaxation::s2ShadowSolve): candidate sets, cleaned duals and
+  // the simulated product+cleanup pick of each.  Never changes the search.
+  {
+    static FILE* s2b = [] {
+      const char* e = std::getenv("HBS_S2_SHADOW");
+      return e ? std::fopen((std::string(e) + ".br").c_str(), "w") : nullptr;
+    }();
+    if (s2b && lp->s2_shadow_valid && lp->s2_shadow_x.size() == sol.size()) {
+      static HighsLambdaCleanupWorker w2;
+      std::vector<double> d2, f2;
+      const std::vector<double>& xb = lp->s2_shadow_x;
+      const bool ok2 = lambdaCleanupEnabled() && lc.built &&
+                       lc.run(mipdata, localdom, xb, w2, d2, f2) ==
+                           HighsLambdaCleanup::Result::kCleaned;
+      auto simpick = [&](const std::vector<double>& x, bool ok,
+                         const std::vector<double>& cd, std::vector<char>& in,
+                         int& ncand) {
+        in.assign(numpairs, 0);
+        ncand = 0;
+        int raw = -1, cl = -1;
+        double rb = -1, cb = -1, mx = 0;
+        for (HighsInt i = 0; i < numpairs; ++i) {
+          const auto v = mipdata.complementarityPairValue(i, x, &localdom);
+          if (!v.valid || v.violation <= feastol) continue;
+          in[i] = 1;
+          ++ncand;
+          const double p = std::fabs(v.primal) * std::fabs(v.dual);
+          if (p > rb) { rb = p; raw = i; }
+          if (ok) {
+            const double c = std::fabs(v.primal) * std::fabs(cd[i]);
+            mx = std::max(mx, std::fabs(cd[i]));
+            if (c > cb) { cb = c; cl = i; }
+          }
+        }
+        return (ok && mx > feastol && cl >= 0) ? cl : raw;
+      };
+      std::vector<char> ina, inb;
+      int na = 0, nb = 0;
+      const int pa = simpick(sol, lc_ok, lc_dual, ina, na);
+      const int pb = simpick(xb, ok2, d2, inb, nb);
+      int sym = 0, ndd = 0;
+      double maxdd = 0;
+      for (HighsInt i = 0; i < numpairs; ++i) sym += ina[i] != inb[i];
+      if (lc_ok && ok2)
+        for (HighsInt i = 0; i < numpairs; ++i) {
+          const double d = std::fabs(lc_dual[i] - d2[i]);
+          ndd += d > 1e-6;
+          maxdd = std::max(maxdd, d);
+        }
+      std::fprintf(s2b,
+                   "%lld depth=%d cand=%d,%d sym=%d lc=%d,%d lcdiff=%d,%.3g "
+                   "pick=%d,%d actual=%d\n",
+                   lp->s2_seq, (int)localdom.getBranchDepth(), na, nb, sym,
+                   (int)lc_ok, (int)ok2, ndd, maxdd, pa, pb,
+                   pick && sel.source == HighsComplBranchSelection::Source::kViolated
+                       ? (int)pick->pair_index : -2);
+      std::fflush(s2b);
+    }
+  }
 
   // DIAGNOSTIC ONLY (HBS_BRANCH_TRACE): one line per complementarity
   // branching decision -- which dual column was picked and at what depth.

@@ -29,6 +29,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iomanip>
 #include <iostream>
 #include <map>
 #include <sstream>
@@ -471,7 +472,7 @@ int main(int argc, char** argv) {
         }
         ++ag.disagree;
         if (verbose)
-          std::cout << "disagree serial=" << rec.serial << " kind=" << pinwl::kindName(kind)
+          std::cout << std::setprecision(15) << "disagree serial=" << rec.serial << " kind=" << pinwl::kindName(kind)
                     << " ours=" << pinlp::pinStatusName(r.status) << " " << r.objective
                     << " native=" << nativeStatus << " " << nativeObj << " cutoff=" << w.cutoff[k]
                     << " path=" << pinreplay::pathName(B[0].path[k]) << '\n';

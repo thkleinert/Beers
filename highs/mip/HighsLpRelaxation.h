@@ -309,6 +309,14 @@ class HighsLpRelaxation {
   ModelView getModelView() const;
   // Diagnostic pair-tree solve log (HBS_PIN_NODE_LP_DIVLOG).
   void logPairTreeSolve();
+  // S2 vertex-study diagnostic (HBS_S2_SHADOW=<path>): after each Optimal
+  // pair-tree solve, re-solve the same LP from the same start basis with a
+  // fresh native solver (node-LP options) and log both vertices' statistics.
+  // The shadow point is kept for the branching-time comparison.
+  void s2ShadowSolve(const LpBasis& start);
+  std::vector<double> s2_shadow_x;
+  bool s2_shadow_valid = false;
+  long long s2_seq = 0;
   // Zero-copy view of A, column-wise (model rows, then cut rows, in each
   // column), with the same validity as ModelView.
   struct MatrixView {
