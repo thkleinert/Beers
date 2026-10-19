@@ -426,7 +426,10 @@ class DualSimplex {
   // (HBS_PIN_FRESH_VALUES).
   int freshValues = 0;
   double freshDualDrift = 1.0;
-  double freshPrimalDrift = 1e-9;
+  // Relative x_B drift threshold: general30 drifts 1e-4..4e-4 (the
+  // defect), cap6000 7e-7 (no defect; 1e-9 cost it 12.9k extra full
+  // verifications).
+  double freshPrimalDrift = 1e-5;
   double verifyFullFraction = 0.5;
   // Incremental verification of the duals by row-wise delta updates of
   // the verified d_j (work = lengths of the rows whose dual moved) instead
