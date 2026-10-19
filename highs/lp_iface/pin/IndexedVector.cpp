@@ -115,6 +115,40 @@ void IndexedVector::setDim(int dim) {
   indexed_ = true;
 }
 
+void IndexedVector::resizeKeep(int dim) {
+  if (dim >= dim_) {
+    if (size_t(dim) > val_.size()) {
+      DoubleArray v{size_t(dim)};
+      std::memcpy(v.data(), val_.data(), size_t(dim_) * sizeof(double));
+      std::vector<int32_t> idx(size_t(dim), 0);
+      std::memcpy(idx.data(), idx_.data(), size_t(count_) * sizeof(int32_t));
+      val_ = std::move(v);
+      idx_ = std::move(idx);
+    }
+    dim_ = dim;
+    limit_ = int(fill_ * dim);
+    return;
+  }
+  double* const val = val_.data();
+  if (indexed_) {
+    int32_t* const idx = idx_.data();
+    int n = 0;
+    for (int k = 0; k < count_; ++k) {
+      const int32_t i = idx[k];
+      if (i < dim)
+        idx[n++] = i;
+      else
+        val[i] = 0;
+    }
+    count_ = n;
+  } else {
+    std::memset(val + dim, 0, size_t(dim_ - dim) * sizeof(double));
+  }
+  dim_ = dim;
+  limit_ = int(fill_ * dim);
+  if (indexed_ && count_ > limit_) indexed_ = false;
+}
+
 void IndexedVector::clear() {
   double* const val = val_.data();
   if (indexed_) {

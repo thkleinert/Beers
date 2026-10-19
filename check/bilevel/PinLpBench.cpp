@@ -153,6 +153,7 @@ struct ArmRun {
   pinlp::BasisFactor::CompactStats compact;
   pinlp::BasisFactor::RefactorProfile refactorProfile;
   pinlp::BasisFactor::EtaProfile etaProfile;
+  pinlp::BasisFactor::FtStats ftStats;
   pinlp::MinorWorkspace::BuildProfile minorProfile;
   int64_t cpSaved = 0, cpHits = 0, cpMisses = 0;
   int64_t diffIncremental = 0, diffFull = 0;
@@ -400,6 +401,7 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
   run.compact = rp.engine().factor().compactStats();
   run.refactorProfile = rp.engine().factor().refactorProfile();
   run.etaProfile = rp.engine().factor().etaProfile();
+  run.ftStats = rp.engine().factor().ftStats();
   run.minorProfile = rp.engine().factor().minorProfile();
   if (std::getenv("PIN_BENCH_PATHS")) {
     // Triangle-solve paths per solve class (0 column, 1 tau, 2 flip, 3 row,
@@ -829,6 +831,12 @@ int main(int argc, char** argv) {
                     ep.work ? double(ep.cycles) / double(ep.work) : 0.0,
                     (unsigned long long)cc.extraCycles[17], (unsigned long long)cc.extraCycles[18],
                     (unsigned long long)cc.fullVerifyCycles, (long long)cc.fullVerifications);
+        {
+          const double gh = 1e6 * tscGhz;
+          std::printf("B minor cycles (ms, B0 passes of full-mode solves): L=%.1f U=%.1f expand+eta=%.1f UT=%.1f LT=%.1f\n",
+                      ep.minorCycles[0] / gh, ep.minorCycles[1] / gh, ep.minorCycles[2] / gh, ep.minorCycles[3] / gh,
+                      ep.minorCycles[4] / gh);
+        }
         if (ep.columnSolves || ep.appends)
           std::printf("B eta anatomy: columnFtrans=%lld spikeL/ftran=%.1f xS/ftran=%.1f appends=%lld "
                       "stored/fullAppend=%.1f alphaNnz/append=%.1f\n",
@@ -836,6 +844,37 @@ int main(int argc, char** argv) {
                       ep.columnSolves ? double(ep.spikeU) / double(ep.columnSolves) : 0.0, (long long)ep.appends,
                       ep.appends > B[0].compact.appends ? double(ep.appended) / double(ep.appends - B[0].compact.appends) : 0.0,
                       ep.appends ? double(ep.alphaNnz) / double(ep.appends) : 0.0);
+      }
+      {
+        const pinlp::BasisFactor::FtStats& fs = B[0].ftStats;
+        if (fs.updates || fs.epochs) {
+          const double u = fs.updates ? double(fs.updates) : 1.0;
+          const double gh = 1e6 * tscGhz;
+          std::printf("B ft: epochs=%lld ftEpochs=%lld updates=%lld spike/upd=%.1f rho/upd=%.1f links/upd=%.1f "
+                      "dead/upd=%.1f ftStored/upd=%.1f pfiStored/upd=%.1f alphaNnz/upd=%.1f ratio=%.1f "
+                      "kinds(SS,LbS,SL,LbL)=%lld/%lld/%lld/%lld rejAcc=%lld rejSmall=%lld shadowStops=%lld "
+                      "maxRelErr=%.2e spikeSaved=%lld spikeRecomputed=%lld ms(update,ftranU,btranU,spike)=%.1f/%.1f/%.1f/%.1f\n",
+                      (long long)fs.epochs, (long long)fs.ftEpochs, (long long)fs.updates, fs.spike / u, fs.rho / u,
+                      fs.links / u, fs.dead / u, (fs.spike + fs.rho + fs.links) / u, fs.pfiStored / u, fs.alphaNnz / u,
+                      double(fs.pfiStored) / std::max(1.0, double(fs.spike + fs.rho + fs.links)),
+                      (long long)fs.kinds[0], (long long)fs.kinds[1], (long long)fs.kinds[2], (long long)fs.kinds[3],
+                      (long long)fs.rejectAccuracy, (long long)fs.rejectSmall, (long long)fs.shadowStops, fs.maxRelErr,
+                      (long long)fs.spikeSaved, (long long)fs.spikeRecomputed, fs.cycles[0] / gh, fs.cycles[1] / gh,
+                      fs.cycles[2] / gh, fs.cycles[3] / gh);
+          std::printf("B ft auto: decisions pfi=%lld ft=%lld switchOn=%lld switchOff=%lld meanRatio pfi=%.1f ft=%.1f "
+                      "meanShare pfi=%.3f ft=%.3f\n",
+                      (long long)fs.decisions[0], (long long)fs.decisions[1], (long long)fs.switchOn,
+                      (long long)fs.switchOff, fs.decisions[0] ? fs.ratioSum[0] / fs.decisions[0] : 0.0,
+                      fs.decisions[1] ? fs.ratioSum[1] / fs.decisions[1] : 0.0,
+                      fs.decisions[0] ? fs.shareSum[0] / fs.decisions[0] : 0.0,
+                      fs.decisions[1] ? fs.shareSum[1] / fs.decisions[1] : 0.0);
+          std::printf("B ft stability: multMax hist(<1e2,<1e4,<1e6,>=1e6)=%lld/%lld/%lld/%lld smallDeltaRatio=%lld\n",
+                      (long long)fs.multHist[0], (long long)fs.multHist[1], (long long)fs.multHist[2],
+                      (long long)fs.multHist[3], (long long)fs.smallRatio);
+          std::printf("B ft cycles (ms): L=%.1f forward=%.1f U=%.1f map=%.1f expand=%.1f | gather=%.1f UT=%.1f "
+                      "backLT=%.1f\n", fs.cycles[4] / gh, fs.cycles[5] / gh, fs.cycles[6] / gh, fs.cycles[7] / gh,
+                      fs.cycles[8] / gh, fs.cycles[9] / gh, fs.cycles[10] / gh, fs.cycles[11] / gh);
+        }
       }
       std::printf("B restore diffs: incremental=%lld full=%lld\n", (long long)B[0].diffIncremental,
                   (long long)B[0].diffFull);

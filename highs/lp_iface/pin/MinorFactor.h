@@ -190,6 +190,7 @@ class MinorFactor {
   const std::vector<int32_t>& pivotOfRow() const { return pivOfRow_; }
   const std::vector<int32_t>& pivotOfCol() const { return pivOfCol_; }
   const DoubleArray& diag() const { return diag_; }
+  const DoubleArray& invDiag() const { return invDiag_; }
   const TriangleView& lowerByCol() const { return lCol_; }
   const TriangleView& lowerByRow() const { return lRow_; }
   const TriangleView& upperByRow() const { return uRow_; }

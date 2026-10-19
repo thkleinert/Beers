@@ -1527,6 +1527,20 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
         if (std::getenv("HBS_PIN_KKT_DEBUG") && reported < 3) {
           const DualState& st = rp.engine().state();
           const int n = st.n;
+          {
+            std::vector<double> xs, rs;
+            rp.engine().getColValues(xs);
+            rp.engine().getRowValues(rs);
+            for (int v = 0; v < st.n + st.m; ++v) {
+              const double xv = v < n ? xs[size_t(v)] : rs[size_t(v - n)];
+              const double l = v < n ? rp.colLower()[size_t(v)] : rp.rowLower()[size_t(v - n)];
+              const double u = v < n ? rp.colUpper()[size_t(v)] : rp.rowUpper()[size_t(v - n)];
+              if (std::max(l - xv, xv - u) > 1e-7)
+                std::cout << "  primal-bad var " << v << " status=" << int(st.status[size_t(v)]) << " x=" << xv
+                          << " state x=" << st.x[size_t(v)] << " lower=" << l << " upper=" << u
+                          << " state lower=" << st.lower[size_t(v)] << " upper=" << st.upper[size_t(v)] << '\n';
+            }
+          }
           for (int v = 0; v < st.n + st.m; ++v) {
             const double dv = v < n ? rp.engine().colDual(v) : rp.engine().rowDual(v - n);
             const uint8_t ss = st.status[size_t(v)];

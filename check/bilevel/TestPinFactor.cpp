@@ -1748,6 +1748,412 @@ void testCompact() {
   }
 }
 
+// ---- Forrest-Tomlin epochs (Addendum F6) -------------------------------------
+
+// F6-1/2/3 on one basis: full-eta reference and an FT factor through the
+// same exchange sequence of the four kinds; residuals vs the explicit B_t,
+// FT vs full, transpose identity; marks, bitwise truncation, stale marks,
+// mixed FT / compact / full epochs with pointer swaps.
+CompactRun runFtSequence(const LpData& lp, std::vector<int32_t> head, int maxUpdates, SolvePath path,
+                         std::mt19937& rng, const std::string& label, double resTol) {
+  const int m = lp.numRow(), n = lp.numCol();
+  CompactRun run;
+  Tolerances tol;
+  tol.maxUpdates = 1000;
+  BasisFactor f, c;
+  f.setup(lp, tol);
+  c.setup(lp, tol);
+  c.setFtMode(FtMode::kOn);
+  f.setSolvePath(path);
+  c.setSolvePath(path);
+  if (!f.refactor(head.data(), nullptr, nullptr)) {
+    check(false, label + ": refactor");
+    return run;
+  }
+  check(c.refactor(head.data(), nullptr, nullptr), label + ": ft refactor");
+  check(c.epoch().ft && c.epoch().compact && !f.epoch().compact, label + ": ft epoch");
+  std::vector<char> basic(size_t(n + m), 0);
+  for (int32_t j : head) basic[size_t(j)] = 1;
+  std::vector<std::vector<double>> rhsSet;
+  std::uniform_real_distribution<double> uni(-1, 1);
+  for (int r = 0; r < 3; ++r) {
+    std::vector<double> b(size_t(m), 0.0);
+    if (r == 0)
+      for (auto& v : b) v = uni(rng);
+    else
+      b[size_t(rng() % unsigned(m))] = 1;
+    rhsSet.push_back(b);
+  }
+  std::vector<FactorMark> marks{c.mark()};
+  std::vector<Snapshot> snaps{snapshot(c, m, rhsSet)};
+  std::vector<std::vector<int32_t>> heads{head};
+  IndexedVector alpha, alphaF;
+  alpha.setup(m);
+  alphaF.setup(m);
+  compareModes(f, c, lp, rng, run);
+  for (int u = 0; u < maxUpdates; ++u) {
+    int q = -1, p = -1, kind = u % 4;
+    bool found = false;
+    for (int k = 0; k < 4 && !found; ++k) {
+      kind = (u + k) % 4;
+      found = chooseExchange(c, n, m, head, basic, kind, rng, alpha, q, p);
+    }
+    if (!found) break;
+    // chooseExchange's FTRAN was the last column solve of q: the update
+    // reuses its saved spike.
+    f.solveVariable(q, alphaF);
+    check(f.update(p, alphaF), label + ": full update accepted");
+    check(c.update(p, q, alpha), label + ": ft update accepted");
+    basic[size_t(head[size_t(p)])] = 0;
+    basic[size_t(q)] = 1;
+    head[size_t(p)] = q;
+    ++run.kinds[kind];
+    ++run.updates;
+    const ResidualStats st = checkSolves(c, lp, head, rng, nullptr, label + " ft t=" + std::to_string(u + 1), resTol);
+    if (std::getenv("HBS_FT_TRACE"))
+      std::printf("%s u=%d kind=%d q=%d p=%d lv=%d res %.1e %.1e\n", label.c_str(), u, kind, q, p,
+                  heads.back()[size_t(p)], st.ftran, st.btran);
+    run.resF = std::max(run.resF, st.ftran);
+    run.resB = std::max(run.resB, st.btran);
+    compareModes(f, c, lp, rng, run);
+    marks.push_back(c.mark());
+    snaps.push_back(snapshot(c, m, rhsSet));
+    heads.push_back(head);
+  }
+  const int t = run.updates;
+  {
+    // F6-3: FT epoch, refactor, a compact epoch with updates, then the FT
+    // epoch's mark by pointer swap (bitwise); also over a full epoch.
+    FactorMark old = c.mark();
+    std::vector<int32_t> h0 = heads[0];
+    c.setFtMode(FtMode::kOff);
+    c.setEtaMode(EtaMode::kCompact);
+    check(c.refactor(h0.data(), nullptr, nullptr), label + ": compact refactor after ft");
+    check(c.epoch().compact && !c.epoch().ft, label + ": mixed ft/compact epochs");
+    {
+      std::vector<char> b0(size_t(n + m), 0);
+      for (int32_t j : h0) b0[size_t(j)] = 1;
+      int q = -1, p = -1;
+      if (chooseExchange(c, n, m, h0, b0, 0, rng, alpha, q, p)) check(c.update(p, q, alpha), label + ": compact update");
+    }
+    FactorMark compactMark = c.mark();
+    check(c.restore(old), label + ": old ft epoch restores over compact");
+    check(c.epoch().ft, label + ": restored epoch is ft");
+    check(bitwiseEqual(snapshot(c, m, rhsSet), snaps[size_t(t)]),
+          label + ": ft restore over a compact epoch is bitwise identical");
+    checkSolves(c, lp, heads[size_t(t)], rng, nullptr, label + " ft old-epoch restored", resTol);
+    check(c.restore(compactMark), label + ": back to the compact epoch");
+    c.setEtaMode(EtaMode::kFull);
+    check(c.refactor(h0.data(), nullptr, nullptr), label + ": full refactor after ft");
+    check(!c.epoch().compact, label + ": mixed ft/full epochs");
+    check(c.restore(old), label + ": old ft epoch restores over full");
+    check(bitwiseEqual(snapshot(c, m, rhsSet), snaps[size_t(t)]),
+          label + ": ft restore over a full epoch is bitwise identical");
+    c.setFtMode(FtMode::kOn);
+  }
+  // F6-2: truncation to random marks is bitwise identical.
+  for (int rep = 0; rep < 8 && t > 0; ++rep) {
+    const int s = int(rng() % unsigned(t + 1));
+    if (s > c.numUpdates()) continue;
+    check(c.restore(marks[size_t(s)]), label + ": ft restore to mark " + std::to_string(s));
+    check(bitwiseEqual(snapshot(c, m, rhsSet), snaps[size_t(s)]),
+          label + ": ft truncate to " + std::to_string(s) + " is bitwise identical");
+    checkSolves(c, lp, heads[size_t(s)], rng, nullptr, label + " ft restored " + std::to_string(s), resTol);
+  }
+  // Re-append after truncation: stale marks refused, solves bitwise.
+  const int s0 = c.numUpdates();
+  if (s0 < t) {
+    check(c.restore(marks[size_t(s0)]), label + ": restore to the current mark");
+    std::vector<int32_t> h = heads[size_t(s0)];
+    std::vector<char> b1(size_t(n + m), 0);
+    for (int32_t j : h) b1[size_t(j)] = 1;
+    int q = -1, p = -1;
+    if (chooseExchange(c, n, m, h, b1, 1, rng, alpha, q, p) ||
+        chooseExchange(c, n, m, h, b1, 0, rng, alpha, q, p)) {
+      check(c.update(p, q, alpha), label + ": ft append after truncation");
+      std::vector<int32_t> h2 = h;
+      h2[size_t(p)] = q;
+      checkSolves(c, lp, h2, rng, nullptr, label + " ft re-appended", resTol);
+      check(!c.restore(marks[size_t(s0) + 1]), label + ": stale ft mark refused");
+      check(c.restore(marks[size_t(s0)]), label + ": older ft mark still valid");
+      check(bitwiseEqual(snapshot(c, m, rhsSet), snaps[size_t(s0)]),
+            label + ": ft restore after re-append is bitwise identical");
+    }
+  }
+  return run;
+}
+
+// F6-4: adversarial updates.  Tiny pivots, and triggers forced by
+// tolerances, must lead to a refused update or a refactor request; solves
+// of every accepted state stay accurate.
+void testFtStability() {
+  std::mt19937 rng(61);
+  int refused = 0, triggered = 0, accepted = 0, smallTried = 0;
+  for (int rep = 0; rep < 6; ++rep) {
+    RandomBasis rb = makeRandom(80, 50, 0.06, Plant::kNone, rng);
+    LpData lp;
+    lp.load(rb.model);
+    const int n = lp.numCol(), m = lp.numRow();
+    Tolerances tol;
+    tol.maxUpdates = 1000;
+    BasisFactor c;
+    c.setup(lp, tol);
+    c.setFtMode(FtMode::kOn);
+    std::vector<int32_t> head = rb.head;
+    check(c.refactor(head.data(), nullptr, nullptr), "ft stability: refactor");
+    IndexedVector alpha;
+    alpha.setup(m);
+    for (int u = 0; u < 200; ++u) {
+      std::vector<char> basic(size_t(n + m), 0);
+      for (int32_t j : head) basic[size_t(j)] = 1;
+      // Smallest nonzero |alpha_r| of a random entering column.
+      int q = -1, p = -1;
+      for (int attempt = 0; attempt < 50 && p < 0; ++attempt) {
+        q = int(rng() % unsigned(n + m));
+        if (basic[size_t(q)]) continue;
+        c.solveVariable(q, alpha);
+        double best = 0;
+        for (int r = 0; r < m; ++r) {
+          const double a = std::fabs(alpha[r]);
+          if (a > 1e-11 && (p < 0 || a < best)) {
+            best = a;
+            p = r;
+          }
+        }
+      }
+      if (p < 0) continue;
+      ++smallTried;
+      if (!c.update(p, q, alpha)) {
+        ++refused;
+        head[size_t(p)] = q;
+        if (!c.refactor(head.data(), nullptr, nullptr)) {
+          // Singular after a refused tiny pivot: the solver repairs; here,
+          // start over from the planted basis.
+          head = rb.head;
+          check(c.refactor(head.data(), nullptr, nullptr), "ft stability: restart");
+        }
+      } else {
+        head[size_t(p)] = q;
+        ++accepted;
+        if (c.refactorReason() != RefactorReason::kNone) {
+          ++triggered;
+          if (!c.refactor(head.data(), nullptr, nullptr)) {
+            head = rb.head;
+            check(c.refactor(head.data(), nullptr, nullptr), "ft stability: restart");
+          }
+        }
+      }
+      if (c.refactorReason() == RefactorReason::kNone && c.epoch().ft) {
+        const ResidualStats st = checkSolves(c, lp, head, rng, nullptr, "ft stability u=" + std::to_string(u), 1e-8);
+        (void)st;
+      }
+    }
+  }
+  check(refused + triggered > 0, "ft stability: tiny pivots are refused or refactored");
+  std::printf("ft stability: %d tiny-pivot updates: %d refused, %d accepted (%d with a refactor request)\n",
+              smallTried, refused, accepted, triggered);
+  // Forced triggers: multiplier limit, det range, bordering growth.
+  {
+    RandomBasis rb = makeRandom(120, 20, 0.05, Plant::kNone, rng);
+    LpData lp;
+    lp.load(rb.model);
+    const int n = lp.numCol(), m = lp.numRow();
+    for (int which = 0; which < 3; ++which) {
+      Tolerances tol;
+      tol.maxUpdates = 1000;
+      if (which == 0) tol.ftMultLimit = 1e-30;
+      if (which == 1) tol.ftDetRange = 1.0 + 1e-15;
+      BasisFactor c;
+      c.setup(lp, tol);
+      c.setFtMode(FtMode::kOn);
+      std::vector<int32_t> head = rb.head;
+      check(c.refactor(head.data(), nullptr, nullptr), "ft trigger: refactor");
+      IndexedVector alpha;
+      alpha.setup(m);
+      bool fired = false;
+      for (int u = 0; u < 100 && !fired; ++u) {
+        std::vector<char> basic(size_t(n + m), 0);
+        for (int32_t j : head) basic[size_t(j)] = 1;
+        int q = -1, p = -1;
+        // which 2: bordering only (R2 logical leaves).
+        const int kind = which == 2 ? (u % 2 ? 1 : 3) : int(u % 4);
+        if (!chooseExchange(c, n, m, head, basic, kind, rng, alpha, q, p)) continue;
+        if (!c.update(p, q, alpha)) continue;
+        head[size_t(p)] = q;
+        fired = c.refactorReason() == RefactorReason::kFtLimit;
+      }
+      check(fired, "ft trigger " + std::to_string(which) + " requests a refactor");
+    }
+  }
+}
+
+// F5: kAuto selection follows the thresholds (forced extremes) and is
+// deterministic.
+void testFtAuto() {
+  for (int mode = 0; mode < 2; ++mode) {
+    std::mt19937 rng(71);
+    RandomBasis rb = makeRandom(120, 80, 0.04, Plant::kNone, rng);
+    LpData lp;
+    lp.load(rb.model);
+    const int n = lp.numCol(), m = lp.numRow();
+    Tolerances tol;
+    tol.maxUpdates = 1000;
+    if (mode == 0) {
+      tol.ftEnterRatio = 0;
+      tol.ftEnterShare = 0;
+      tol.ftLeaveRatio = 0;
+      tol.ftLeaveShare = 0;
+    } else {
+      tol.ftEnterRatio = 1e30;
+    }
+    BasisFactor c;
+    c.setup(lp, tol);
+    c.setFtMode(FtMode::kAuto);
+    std::vector<int32_t> head = rb.head;
+    check(c.refactor(head.data(), nullptr, nullptr), "ft auto: refactor");
+    check(!c.epoch().ft, "ft auto: first epoch is PFI");
+    IndexedVector alpha;
+    alpha.setup(m);
+    int ftEpochs = 0;
+    for (int epoch = 0; epoch < 4; ++epoch) {
+      for (int u = 0; u < 20; ++u) {
+        std::vector<char> basic(size_t(n + m), 0);
+        for (int32_t j : head) basic[size_t(j)] = 1;
+        int q = -1, p = -1;
+        if (!chooseExchange(c, n, m, head, basic, u % 4, rng, alpha, q, p)) continue;
+        if (c.update(p, q, alpha)) head[size_t(p)] = q;
+      }
+      check(c.refactor(head.data(), nullptr, nullptr), "ft auto: refactor");
+      ftEpochs += c.epoch().ft;
+      checkSolves(c, lp, head, rng, nullptr, "ft auto epoch", 1e-10);
+    }
+    check(mode == 0 ? ftEpochs == 4 : ftEpochs == 0,
+          "ft auto: forced thresholds select " + std::string(mode == 0 ? "ft" : "pfi"));
+  }
+}
+
+void testFt() {
+  testFtAuto();
+  std::mt19937 rng(53);
+  CompactRun all;
+  const int sizes[] = {12, 40, 200, 600};
+  for (int m : sizes)
+    for (double share : {0.3, 0.6})
+      for (SolvePath path : {SolvePath::kAuto, SolvePath::kDense, SolvePath::kHyper}) {
+        if (m == 600 && path != SolvePath::kAuto) continue;
+        RandomBasis rb = makeRandom(m, int(std::lround((1 - share) * m)), m <= 40 ? 0.15 : 0.03,
+                                    Plant::kNone, rng);
+        LpData lp;
+        lp.load(rb.model);
+        const std::string label = "ft m=" + std::to_string(m) + " share=" + std::to_string(share);
+        all.merge(runFtSequence(lp, rb.head, 64, path, rng, label, 1e-11));
+      }
+  for (int k = 0; k < 4; ++k) check(all.kinds[k] > 0, "ft: exchange kind " + std::to_string(k) + " exercised");
+  check(all.diffF <= 1e-10 && all.diffB <= 1e-10, "ft vs full " + std::to_string(all.diffF) + " / " + std::to_string(all.diffB));
+  check(all.transpose <= 1e-12, "ft transpose identity " + std::to_string(all.transpose));
+  std::printf("ft random: %d updates (S>S %d, L>S %d, S>L %d, L>L %d); residual F %.1e B %.1e; "
+              "vs full F %.1e B %.1e; transpose %.1e\n",
+              all.updates, all.kinds[0], all.kinds[1], all.kinds[2], all.kinds[3], all.resF, all.resB,
+              all.diffF, all.diffB, all.transpose);
+  testFtStability();
+  // Mixed epochs under random FT / compact / full refactors (as testMixedEpochs).
+  {
+    RandomBasis rb = makeRandom(60, 30, 0.08, Plant::kNone, rng);
+    LpData lp;
+    lp.load(rb.model);
+    const int n = lp.numCol(), m = lp.numRow();
+    Tolerances tol;
+    tol.maxUpdates = 1000;
+    BasisFactor c;
+    c.setup(lp, tol);
+    std::vector<int32_t> head = rb.head;
+    c.setFtMode(FtMode::kOn);
+    check(c.refactor(head.data(), nullptr, nullptr), "ft mixed: refactor");
+    std::vector<std::pair<FactorMark, std::vector<int32_t>>> stored;
+    IndexedVector alpha;
+    alpha.setup(m);
+    int restores = 0, refactors = 0, ftEpochs = 1;
+    double worst = 0;
+    for (int op = 0; op < 3000; ++op) {
+      const int kind = int(rng() % 10);
+      if (kind < 5) {
+        std::vector<char> basic(size_t(n + m), 0);
+        for (int32_t j : head) basic[size_t(j)] = 1;
+        int q = -1, p = -1;
+        if (chooseExchange(c, n, m, head, basic, int(rng() % 4), rng, alpha, q, p)) {
+          if (c.update(p, q, alpha)) {
+            head[size_t(p)] = q;
+          } else {
+            head[size_t(p)] = q;
+            check(c.refactor(head.data(), nullptr, nullptr), "ft mixed: refactor after refusal");
+          }
+        }
+      } else if (kind < 7) {
+        stored.push_back({c.mark(), head});
+        if (stored.size() > 40) stored.erase(stored.begin());
+      } else if (kind < 9) {
+        if (stored.empty()) continue;
+        const auto& sm = stored[rng() % stored.size()];
+        if (c.restore(sm.first)) {
+          head = sm.second;
+          ++restores;
+        }
+      }
+      if (kind == 9 || c.numUpdates() > 60 || c.refactorReason() != RefactorReason::kNone) {
+        const int mode = int(rng() % 3);
+        c.setFtMode(mode == 0 ? FtMode::kOn : FtMode::kOff);
+        c.setEtaMode(mode == 1 ? EtaMode::kCompact : EtaMode::kFull);
+        check(c.refactor(head.data(), nullptr, nullptr), "ft mixed: refactor");
+        ftEpochs += mode == 0;
+        ++refactors;
+      }
+      const ResidualStats st = checkSolves(c, lp, head, rng, nullptr, "ft mixed op " + std::to_string(op), 1e-9);
+      worst = std::max(worst, std::max(st.ftran, st.btran));
+    }
+    std::printf("ft mixed epochs: %d restores, %d refactors (%d ft epochs); worst residual %.1e\n", restores,
+                refactors, ftEpochs, worst);
+  }
+  // Real bases from the traces.
+  std::string dir;
+  if (const char* env = std::getenv("HBS_PIN_TRACE_DIR")) dir = env;
+  else if (const char* home = std::getenv("HOME"))
+    dir = std::string(home) + "/benchmarks/pin-node-lp-20261018/traces";
+  std::vector<std::string> files;
+  if (DIR* d = opendir(dir.c_str())) {
+    while (dirent* e = readdir(d)) {
+      const std::string name = e->d_name;
+      if (name.size() > 6 && name.substr(name.size() - 6) == ".trace") files.push_back(dir + "/" + name);
+    }
+    closedir(d);
+  }
+  std::sort(files.begin(), files.end());
+  for (const std::string& file : files) {
+    pintrace::Reader reader;
+    std::string error;
+    if (!reader.open(file, &error)) continue;
+    pintrace::Record rec;
+    while (reader.next(rec)) {
+      if (!rec.tree || !rec.hasBasis) continue;
+      const LpModel& model = reader.model();
+      std::vector<int32_t> head = pintrace::basisHeader(rec, model.num_col, model.num_row);
+      if (head.empty()) continue;
+      LpData lp;
+      std::string why;
+      if (!lp.load(model, &why)) break;
+      const std::string label = file.substr(file.rfind('/') + 1);
+      const int updates = lp.numRow() > 5000 ? 16 : 40;
+      const CompactRun run = runFtSequence(lp, head, updates, SolvePath::kAuto, rng, label, 1e-10);
+      check(run.diffF <= 1e-9 && run.diffB <= 1e-9, label + ": ft vs full " + std::to_string(run.diffF * 1e12) + "e-12 / " + std::to_string(run.diffB * 1e12) + "e-12");
+      check(run.transpose <= 1e-12, label + ": ft transpose identity " + std::to_string(run.transpose));
+      std::printf("ft trace %-36s m=%5d %d updates (%d/%d/%d/%d) residual F %.1e B %.1e vs full %.1e/%.1e "
+                  "transpose %.1e\n",
+                  label.c_str(), lp.numRow(), run.updates, run.kinds[0], run.kinds[1], run.kinds[2],
+                  run.kinds[3], run.resF, run.resB, run.diffF, run.diffB, run.transpose);
+      break;
+    }
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1762,6 +2168,7 @@ int main(int argc, char** argv) {
   if (only.empty() || only == "exchange") testExchange();
   if (only.empty() || only == "traces") testTraces();
   if (only.empty() || only == "compact") testCompact();
+  if (only.empty() || only == "ft") testFt();
   std::printf("%d checks, %d failures\n", g_checks, g_failures);
   return g_failures ? 1 : 0;
 }
