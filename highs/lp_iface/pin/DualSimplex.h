@@ -130,6 +130,9 @@ struct Counters {
   int64_t status[8] = {0, 0, 0, 0, 0, 0, 0, 0};       // by PinStatus
   int64_t declines[int(PinDecline::kCount)] = {};
   int64_t events[int(PinEvent::kCount)] = {};
+  // rdtsc cycles per kernel: 0 refactor+recompute, 1 CHUZR, 2 BTRAN e_r,
+  // 3 PRICE, 4 ratio test, 5 FTRAN a_q, 6 FTRAN tau, 8 eta append.
+  uint64_t cycles[10] = {};
   double maxDrift = 0;
   double maxDualDrift = 0;  // in units of the dual tolerance
 };
@@ -187,6 +190,7 @@ class DualSimplex {
 
   // Knobs (experiments).
   bool tieBreak = true;
+  bool driftHalving = true;     // halve maxUpdates on dual drift (6.5)
   bool debugObjective = false;  // tests: compare incremental vs exact objective
   bool exactWeightsOnRestore = false;  // cold restores: exact vs unit weights
   int stallWindowMin = 50;

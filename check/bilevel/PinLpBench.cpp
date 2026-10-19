@@ -279,6 +279,7 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
   run.zero.resize(nr);
   pinreplay::Replayer rp(w);
   rp.exactWeightsOnRestore = exactRestoreWeights;
+  if (std::getenv("PIN_BENCH_NO_DRIFT_HALVING")) rp.engine().driftHalving = false;
   for (size_t k = 0; k < nr; ++k) {
     const pinwl::Record& rec = w.records[k];
     const auto t0 = Clock::now();
@@ -511,6 +512,39 @@ int main(int argc, char** argv) {
       std::printf("paths %-18s", pinwl::kindName(kind));
       for (int p = 0; p < pinreplay::kPathCount; ++p)
         std::printf(" %s=%lld", pinreplay::pathName(p), (long long)paths[kind][p]);
+      std::printf("\n");
+    }
+    {
+      double pw[pinreplay::kPathCount] = {};
+      int64_t pc[pinreplay::kPathCount] = {}, pi[pinreplay::kPathCount] = {};
+      for (size_t k = 0; k < nr; ++k) {
+        pw[B[0].path[k]] += B[0].wall[k];
+        pc[B[0].path[k]]++;
+        pi[B[0].path[k]] += B[0].iterations[k];
+      }
+      std::printf("B by path (rep 0):");
+      for (int p = 0; p < pinreplay::kPathCount; ++p)
+        if (pc[p])
+          std::printf(" %s calls=%lld us/call=%.1f it/call=%.1f", pinreplay::pathName(p),
+                      (long long)pc[p], pw[p] * 1e6 / double(pc[p]), double(pi[p]) / double(pc[p]));
+      std::printf("\n");
+    }
+    {
+      // TSC calibration.
+      auto t0 = Clock::now();
+      unsigned lo, hi;
+      __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
+      const uint64_t c0 = (uint64_t(hi) << 32) | lo;
+      while (std::chrono::duration<double>(Clock::now() - t0).count() < 0.05) {
+      }
+      __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
+      const double ghz = double(((uint64_t(hi) << 32) | lo) - c0) / 0.05 / 1e9;
+      const char* names[] = {"refactor", "chuzr", "btran", "price", "ratio", "ftran", "tau", "-", "eta"};
+      double total = 0;
+      for (size_t k = 0; k < nr; ++k) total += B[0].wall[k];
+      std::printf("B kernels (rep 0, ms; total B wall %.1f ms):", total * 1e3);
+      for (int k = 0; k < 9; ++k)
+        if (k != 7) std::printf(" %s=%.1f", names[k], double(B[0].counters.cycles[k]) / ghz / 1e6);
       std::printf("\n");
     }
     std::printf("flagged(skipped vs dump)=%lld refereed=%lld unreliable:", (long long)flagged,

@@ -11,6 +11,16 @@ namespace {
 
 std::atomic<uint64_t> g_generation{1};
 
+inline uint64_t cycles() {
+#if defined(__x86_64__)
+  unsigned lo, hi;
+  __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
+  return (uint64_t(hi) << 32) | lo;
+#else
+  return 0;
+#endif
+}
+
 inline double normBound(double v) {
   if (v >= kLpInfiniteBound) return kLpInf;
   if (v <= -kLpInfiniteBound) return -kLpInf;
@@ -266,7 +276,7 @@ void DualSimplex::recomputeDuals() {
   // Drift in units of the dual tolerance (6.5): above 1% of tolD the
   // update count between refactors is halved (floor 16).
   counters_.maxDualDrift = std::max(counters_.maxDualDrift, drift);
-  if (drift > 0.01 && maxUpdates_ > 16) maxUpdates_ = std::max(16, maxUpdates_ / 2);
+  if (driftHalving && drift > 0.01 && maxUpdates_ > 16) maxUpdates_ = std::max(16, maxUpdates_ / 2);
 }
 
 void DualSimplex::computeExactWeights() {
@@ -952,7 +962,10 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     }
     // Refactor trigger (5.4): recompute x_B and d from scratch.
     if (factor_.refactorReason() != RefactorReason::kNone || itersSinceRefactor_ >= maxUpdates_) {
-      if (!refactorAndRecompute(true)) {
+      const uint64_t tf_ = cycles();
+      const bool okf_ = refactorAndRecompute(true);
+      counters_.cycles[0] += cycles() - tf_;
+      if (!okf_) {
         s.valid = false;
         finish(res, PinStatus::kUnreliable, PinDecline::kNoFactor);
         return res;
@@ -969,7 +982,9 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       }
     }
     // CHUZR.
+    const uint64_t tc_ = cycles();
     const int r = chooseRow();
+    counters_.cycles[1] += cycles() - tc_;
     if (r < 0) {
       if (!s.infeasList.empty()) {
         finish(res, PinStatus::kUnreliable,
@@ -1017,7 +1032,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     // BTRAN e_r and exact weight.
     rowRhs_.clear();
     rowRhs_.set(r, 1.0);
-    factor_.solveRow(rowRhs_, rho_, SolveClass::kRow);
+    { const uint64_t t0_ = cycles(); factor_.solveRow(rowRhs_, rho_, SolveClass::kRow); counters_.cycles[2] += cycles() - t0_; }
     double wr = 0;
     {
       const double* const v = rho_.values();
@@ -1026,7 +1041,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     }
     s.w[size_t(r)] = std::max(wr, tol_.weightMin);
     // PRICE.
-    price(rho_);
+    { const uint64_t t0_ = cycles(); price(rho_); counters_.cycles[3] += cycles() - t0_; }
     // CHUZC.
     RatioTest::Input in;
     in.alphaRow = &alphaRow_;
@@ -1042,7 +1057,9 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     in.candidateTol = tol_.candidate;
     in.seed = uint64_t(counters_.iterations) * 0x9e3779b97f4a7c15ull + uint64_t(r);
     in.tieBreak = tieBreak;
+    const uint64_t tr_ = cycles();
     const RatioTest::Result rt = ratio_.run(in);
+    counters_.cycles[4] += cycles() - tr_;
     if (rt == RatioTest::kRejected) {
       ++counters_.rejectedRows;
       rejected_[size_t(r)] = 1;
@@ -1083,7 +1100,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     }
     const int q = ratio_.entering();
     // FTRAN a_q, consistency check (6.5).
-    factor_.solveVariable(q, alphaCol_, SolveClass::kColumn);
+    { const uint64_t t0_ = cycles(); factor_.solveVariable(q, alphaCol_, SolveClass::kColumn); counters_.cycles[5] += cycles() - t0_; }
     const double acr = alphaCol_[r];
     const double arq = alphaRow_[q];
     if (!(std::fabs(acr - arq) <= tol_.alphaConsistency * (1 + std::fabs(acr))) ||
@@ -1102,7 +1119,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       continue;
     }
     // DSE FTRAN tau = B^{-1} rho.
-    factor_.solveColumn(rho_, tau_, SolveClass::kTau);
+    { const uint64_t t0_ = cycles(); factor_.solveColumn(rho_, tau_, SolveClass::kTau); counters_.cycles[6] += cycles() - t0_; }
     // Wrong-sign entering reduced cost: shift its cost (6.3, C3).
     if (ratio_.ratio() < 0) addShift(q, -s.d[size_t(q)], &counters_.shiftsRatio);
     const double thetaD = sign * ratio_.step();
@@ -1202,7 +1219,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
                                                                  : kVarUpper;
     if (q < n_) elig_.setEligible(q, false);
     if (p < n_ && s.status[size_t(p)] != kVarFixed) elig_.setEligible(p, true);
-    factor_.update(r, alphaCol_);
+    { const uint64_t t0_ = cycles(); factor_.update(r, alphaCol_); counters_.cycles[8] += cycles() - t0_; }
     // Infeasibility of touched positions.
     {
       const int32_t* const ci = alphaCol_.index();
