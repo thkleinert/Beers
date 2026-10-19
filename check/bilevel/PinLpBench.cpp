@@ -725,6 +725,10 @@ int main(int argc, char** argv) {
       for (int k = 0; k < 20; ++k)
         std::printf(" %s=%.1f", xnames[k], double(B[0].counters.extraCycles[k]) / ghz / 1e6);
       std::printf("\n");
+      std::printf("B boxed scan (rep 0): scans=%lld hits=%lld flips=%lld ms=%.2f share=%.4f\n",
+                  (long long)B[0].counters.boxedScans, (long long)B[0].counters.boxedScanHits,
+                  (long long)B[0].counters.boxedScanFlips, double(B[0].counters.boxedScanCycles) / ghz / 1e6,
+                  total > 0 ? double(B[0].counters.boxedScanCycles) / ghz / 1e9 / total : 0.0);
 
     }
     std::printf("flagged(skipped vs dump)=%lld refereed=%lld unreliable:", (long long)flagged,

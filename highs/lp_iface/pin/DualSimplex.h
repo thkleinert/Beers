@@ -25,6 +25,15 @@
 //    never reconstructed.  With no infeasibility the solve returns Optimal
 //    without pricing (zero-pivot path).  edits.full diffs all bounds
 //    against the state (used after a snapshot switch, C1).
+//  - cost edits (M6a): PinEdits::costs / colCost change the LP costs of the
+//    state (applied before the bound edits): nonbasic d_j moves by the
+//    change, basic changes move y (one BTRAN + PRICE).  With the edited
+//    state primal feasible and dual infeasible the solve runs primal phase
+//    2 (primalPhase2: maintained dual-infeasible candidate set, Devex
+//    pricing, Harris ratio test with bound flips, lazy bound perturbation
+//    against degeneracy) and ends through the dual loop's Optimal exit
+//    (same verification); otherwise the dual path repairs the wrong signs
+//    (flip boxed, C3 shift the rest).  PinRequest::method overrides.
 //  - checkpoint(cp) / activate(cp): copy of DualState + FactorMark (C1).
 //    activate restores the vectors exactly, truncates the eta file when the
 //    mark is valid (else refactors the checkpoint's basis; values are kept
@@ -62,28 +71,52 @@ struct PinBoundEdit {
   double upper;
 };
 
-// Bound edits since the last solve (original units).  full = true: the
-// engine compares all bounds in the four arrays with its state instead.
+// Cost edit of a structural column: its new cost, original units, minimize
+// sense (M6a).
+struct PinCostEdit {
+  LpIndex index;
+  double cost;
+};
+
+// Bound and cost edits since the last solve (original units).  full = true:
+// the engine compares all bounds in the four arrays with its state instead.
+// colCost != nullptr: the engine compares all n costs with its state (the
+// cost analogue of full, after a snapshot switch) and ignores costs.  Cost
+// edits are applied before the bound edits.
 struct PinEdits {
   std::vector<PinBoundEdit> cols;
   std::vector<PinBoundEdit> rows;
+  std::vector<PinCostEdit> costs;
   bool full = false;
   const double* colLower = nullptr;
   const double* colUpper = nullptr;
   const double* rowLower = nullptr;
   const double* rowUpper = nullptr;
+  const double* colCost = nullptr;
+  bool hasCostEdits() const { return !costs.empty() || colCost != nullptr; }
   void clear() {
     cols.clear();
     rows.clear();
+    costs.clear();
     full = false;
+    colCost = nullptr;
   }
 };
+
+// Simplex method at the entry of a warm solve (M6a).  kAuto: primal phase 2
+// when the edited state is primal feasible and its cost edits left a
+// wrong-signed reduced cost, else dual.  kDual: dual path always (cost-edit
+// wrong signs repaired by flips / C3 shifts).  kPrimal: primal phase 2
+// whenever the state is primal feasible and dual infeasible (also without
+// cost edits, e.g. a restored state).
+enum class PinMethod : uint8_t { kAuto = 0, kDual, kPrimal };
 
 struct PinRequest {
   double cutoff = kLpInf;               // objective_cutoff incl. offset
   LpCount iterationLimit = kLpCountInf; // per solve
   double timeLimit = kLpInf;            // seconds per solve
   const std::atomic<bool>* interrupt = nullptr;
+  PinMethod method = PinMethod::kAuto;
 };
 
 // objective (original units, offset included) by status (M2-review MED 6):
@@ -97,6 +130,8 @@ struct PinRequest {
 //    no bound: objective = -inf, objectiveIsBound = false.  The shifted
 //    incremental objective is never exported.
 //  - Infeasible: +inf (objectiveIsBound = true).
+//  - Unbounded (primal phase 2 only): -inf (objectiveIsBound = false); the
+//    point is verified primal feasible and the ray improving and unblocked.
 //  - Unreliable / NotSolved: not meaningful (objectiveIsBound = false).
 // A tree may use objective as the node's dual bound iff objectiveIsBound.
 // At Cutoff and at limits with objectiveIsBound, colDual / rowDual export
@@ -142,9 +177,33 @@ struct Counters {
   int64_t shiftsInstall = 0;     // dual infeasible at install / recompute
   int64_t shiftsRatio = 0;       // wrong-sign entering reduced cost
   int64_t cleanupFlips = 0;      // boxed wrong-sign duals flipped at optimality
+  int64_t boxedScans = 0;        // Optimal-exit boxed wrong-sign scans
+  int64_t boxedScanHits = 0;     // scans that found an impact wrong sign
+  int64_t boxedScanFlips = 0;    // flips made from those scans
+  uint64_t boxedScanCycles = 0;  // scan cycles (excluding the flips)
   int64_t unprovenRows = 0;      // rays failing the relaxed Farkas check
   int64_t primalCleanups = 0;    // primal phase-2 runs after shift removal
   int64_t primalIterations = 0;
+  // Cost edits and primal phase 2 (M6a): edited columns (basic ones move y:
+  // one BTRAN + PRICE per solve), solves with edits, phase-2 runs (entry /
+  // cleanup after shift removal), their iterations and bound flips,
+  // candidate set rebuilds (O(n + m) scans), zero steps, bound
+  // perturbations placed and solves that removed some, unbounded claims.
+  int64_t costEdits = 0;
+  int64_t costEditsBasic = 0;
+  int64_t costEditSolves = 0;
+  int64_t primalEntries = 0;
+  int64_t primalRuns = 0;
+  int64_t primalPhase2Iterations = 0;
+  int64_t primalFlips = 0;
+  int64_t primalRebuilds = 0;
+  int64_t primalZeroSteps = 0;
+  int64_t boundPerturbations = 0;
+  int64_t boundPerturbRemovals = 0;
+  int64_t unboundedClaims = 0;
+  // rdtsc cycles of primal phase 2: 0 pricing, 1 FTRAN a_q, 2 ratio test,
+  // 3 BTRAN e_r + PRICE, 4 FTRAN tau, 5 updates + eta, 6 cost-edit entry.
+  uint64_t primalCycles[7] = {};
   // R1 iteration anatomy: dual iterations with a zero dual step (dual
   // degenerate), with a zero primal step (primal degenerate), with at
   // least one BFRT flip; boxed columns moved by the entry perturbation's
@@ -297,6 +356,9 @@ class DualSimplex {
   double colValue(int j) const;
   double rowValue(int i) const;
   double colDual(int j) const;  // reduced cost c_j - a_j^T y
+  // Current LP cost of structural j (original units, cost edits applied,
+  // shifts / perturbations excluded).
+  double colCost(int j) const { return baseCost_[size_t(j)] / scale_[size_t(j)]; }
   double rowDual(int i) const;  // y_i
   void getColValues(std::vector<double>& out) const;
   void getRowValues(std::vector<double>& out) const;
@@ -632,6 +694,17 @@ class DualSimplex {
   // Objective impact |d_j| * range_j above which a boxed wrong-sign dual is
   // flipped at optimality (relative to max(1, |objective|)).
   double cleanupImpact = 1e-9;
+  // Optimal exit scan of EVERY boxed nonbasic (structurals and logicals)
+  // for a wrong-signed reduced cost with impact above cleanupImpact (flipped,
+  // the dual loop finishes).  The verification hands only structurals to the
+  // flip cleanup, and primal phase 2 stops at tolD on boxed variables, so a
+  // ranged row at a bound with |y_i| < tolD on the wrong side survived:
+  // costedit fuzz seed 4 trial 1082 (row 7, y = -3.3e-8, range 4.9e4) was
+  // Optimal 2.8e-5 relative ABOVE the optimum; node LPs have the same hole
+  // (an objective above the optimum is an unsafe node bound).  1 (default):
+  // every Optimal / zero-pivot exit; 0: only solves with cost edits or a
+  // primal phase 2 run; -1: off.  HBS_PIN_BOXED_SCAN overrides at load.
+  int boxedWrongSignScan = 1;
   // After shift removal, unboxed nonbasics wrong-signed beyond this
   // fraction of tolD are repaired by the primal cleanup (their error is
   // unbounded in objective terms).
@@ -697,6 +770,25 @@ class DualSimplex {
   // Environment HBS_PIN_DELTA_DUALS=0 restores the M4 rule.
   bool deltaDuals = true;
   double deltaDriftFraction = 0.01;
+  // Primal phase 2 (M6a).  Pricing: 1 Devex reference weights (default),
+  // 0 Dantzig (|d_j| / tolD_j); both over the maintained candidate set.
+  int primalPricing = 1;
+  // Exact DSE weight update in primal iterations (one tau FTRAN each), so
+  // a following dual solve starts from exact weights; false: the max rule
+  // (no tau FTRAN, as weightUpdate = 2).
+  bool primalExactWeights = true;
+  // Lazy bound perturbation against primal degeneracy: after
+  // primalPerturbAfter zero steps in a run, degenerate blockers get their
+  // blocking bound moved outward by (1 + u) primalPerturbScale tolP_v;
+  // removed before every exit of the run (env HBS_PIN_PRIMAL_PERTURB=0 off,
+  // HBS_PIN_PRIMAL_PERTURB_SCALE).
+  bool primalPerturb = true;
+  int primalPerturbAfter = 3;
+  double primalPerturbScale = 100.0;
+  // The C3 cleanup after shift removal uses primal phase 2 also in solves
+  // without cost edits (default false: node-LP replays keep the Dantzig
+  // primalCleanup bit for bit; env HBS_PIN_CLEANUP_PHASE2=1).
+  bool cleanupUsesPhase2 = false;
 
  private:
   // Setup / recompute.
@@ -750,6 +842,44 @@ class DualSimplex {
     return artCount_ != 0 && artSide_[size_t(v)] == 1 ? kLpInf : state_.upper[size_t(v)];
   }
   bool cleanupWrongSign();
+  // Collects every boxed nonbasic whose reduced cost is wrong-signed with
+  // objective impact above cleanupImpact into wrongSign (O(n + m)).
+  bool collectBoxedWrongSign();
+  bool boxedFlip();  // cleanupWrongSign, flips counted as boxedScanFlips
+  bool boxedScanActive() const {
+    return boxedWrongSignScan > 0 || (boxedWrongSignScan == 0 && (costEditSolve_ || primalPhase2Ran_));
+  }
+  // Cost edits (M6a): applies edits.costs / edits.colCost to the state
+  // (base costs, current costs, d, objective, verification base); the
+  // reduced costs that moved are collected as phase-2 candidates.  Returns
+  // the number of columns changed.
+  int applyCostEdits(const PinEdits& edits);
+  // Sets the scaled base cost of structural j (raw: no d update), keeping
+  // the edit list and the verification objective consistent.
+  void setBaseCost(int j, double scaledCost);
+  // Some collected candidate is wrong-signed (phase-2 tolerance rule).
+  bool candidatesDualInfeasible();
+  bool phase2Violated(int v) const;
+  // Primal simplex phase 2 from a primal feasible basis until dual feasible.
+  // Codes as primalCleanup plus 4 (unbounded, verified).
+  int primalPhase2(const PinRequest& request);
+  // The C3 cleanup after shift removal: primalPhase2 in solves with cost
+  // edits (or cleanupUsesPhase2), else primalCleanup.
+  int cleanupPrimal(const PinRequest& request);
+  // Ends the solve for a primal code (1 Unreliable(primalFailReason_), 3
+  // IterationLimit, 4 Unbounded, 5 Unreliable(UnprovenUnbounded), 6
+  // TimeLimit, 7 Unreliable(Interrupted)): true.  0: false; 2: dual
+  // infeasibilities repaired (flip boxed, shift the rest), false.
+  bool endPrimal(int code, PinResult& res);
+  PinDecline primalFailReason_ = PinDecline::kDualInfeasibleAfterShift;
+  // Bound perturbation of the running phase 2: restores the true bounds;
+  // nonbasics at a perturbed bound move back (one batched FTRAN), basics
+  // are re-marked.
+  void removeBoundPerturbation();
+  // Unblocked improving ray of entering q (direction dir, alphaCol_ holds
+  // B^{-1} a_q): verified in original units together with a fresh primal
+  // feasibility check of the current point.
+  bool verifyUnbounded(int q, double dir);
   // Primal simplex phase 2 from a primal feasible basis until dual feasible
   // (after shift removal, C3).  0 done, 1 numerical trouble, 2 primal
   // infeasibility appeared (back to the dual loop), 3 iteration limit.
@@ -838,7 +968,30 @@ class DualSimplex {
   DualState state_;
   DualState expandScratch_;  // activation of lean checkpoints
   RatioTest ratio_;
-  std::vector<double> baseCost_;  // n + m scaled LP costs (logicals 0)
+  // n + m scaled LP costs (logicals 0): the loaded model's, changed by cost
+  // edits (state: checkpointed as a diff list, restored by activate).
+  std::vector<double> baseCost_;
+  std::vector<uint8_t> costEdited_;   // n: base cost may differ from the model's
+  std::vector<int32_t> costEditList_;  // columns flagged in costEdited_
+  // Primal phase 2: candidate set (list + flags, n + m), Devex weights,
+  // whether the list is complete, whether the state was dual feasible
+  // before this solve's edits (an Optimal finish), whether this solve
+  // carried cost edits.
+  std::vector<int32_t> pCand_;
+  std::vector<uint8_t> pInCand_;
+  std::vector<double> pWeight_;
+  std::vector<uint32_t> pwStamp_;  // pWeight_ valid iff stamp == pwRun_
+  uint32_t pwRun_ = 0;
+  bool pCandComplete_ = false;
+  bool dualFeasibleKnown_ = false;
+  bool costEditSolve_ = false;
+  bool primalPhase2Ran_ = false;  // in this solve
+  // Bound perturbation of the running phase 2: variable, side (1 lower,
+  // 2 upper), true bound; flags (n + m).
+  std::vector<int32_t> pbVar_;
+  std::vector<uint8_t> pbSide_;
+  std::vector<double> pbBound_;
+  std::vector<uint8_t> pbFlag_;
   std::vector<double> scale_;     // n + m positionScale (power of two)
   std::vector<double> tolP_, tolD_;  // n + m scaled tolerances
   // Scratch.

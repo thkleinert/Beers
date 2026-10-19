@@ -286,6 +286,8 @@ PinResult PinEngine::solve(const PinEdits& edits, const PinRequest& request) {
     full.colUpper = edits.colUpper;
     full.rowLower = edits.rowLower;
     full.rowUpper = edits.rowUpper;
+    full.costs = edits.costs;      // M6a: costs ride along (set raw)
+    full.colCost = edits.colCost;
     res = ws_->ds.solveFromBasis(pending_, request, WeightMode::kExactIfSmall, &full);
     lastCold_ = true;
     kind_ = kLive;
@@ -295,8 +297,10 @@ PinResult PinEngine::solve(const PinEdits& edits, const PinRequest& request) {
     if (ws_->owner != this) claim();
     res = ws_->ds.solve(edits, request);
     // Only a zero-pivot Optimal keeps the state equal to the base up to
-    // bounds (no pivot, refactor, shift or flip).
-    if (res.zeroPivot && res.status == PinStatus::kOptimal) baseExact_ = false;
+    // bounds (no pivot, refactor, shift or flip) -- and only without cost
+    // edits: a checkpoint carries its costs (M6a), which the full bound
+    // diff of a shared base would not re-apply.
+    if (res.zeroPivot && res.status == PinStatus::kOptimal && !edits.hasCostEdits()) baseExact_ = false;
     else base_.reset();
   }
   serial_ = ++ws_->nextSerial;

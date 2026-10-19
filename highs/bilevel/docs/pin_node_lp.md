@@ -111,7 +111,9 @@ hash, cold restores, derives, snapshots and their MiB, activations),
 `PIN_NODE_SPARSE_TIME` (warm, cold, declined, native, seed, load, derive,
 snapshot, activation seconds, Unreliable by reason) and
 `PIN_NODE_SPARSE_KERNEL` (refactors, bound flips, cost shifts, primal
-cleanups, stalls, accuracy failures, kernel rdtsc giga-cycles). Lines are
+cleanups, stalls, accuracy failures, kernel rdtsc giga-cycles) and
+`PIN_NODE_SPARSE_BOXED` (Optimal-exit boxed wrong-sign scans, scans that
+found one, flips, scan giga-cycles; `HBS_PIN_BOXED_SCAN=1|0|-1`). Lines are
 printed only by adapters that attempted a pair-tree solve.
 
 ## Prototype engines `packed` and `revised`

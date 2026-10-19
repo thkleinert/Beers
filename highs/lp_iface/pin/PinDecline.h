@@ -20,6 +20,9 @@ enum class PinStatus : int {
   kIterationLimit,
   kTimeLimit,
   kUnreliable,
+  // Primal phase 2 only (cost edits): a verified improving ray with no
+  // blocking bound from a verified primal feasible point (M6a).
+  kUnbounded,
 };
 
 enum class PinDecline : int {
@@ -33,6 +36,7 @@ enum class PinDecline : int {
   kNoFactor,                  // basis could not be factored
   kNoModel,                   // nothing loaded / dimension mismatch
   kInterrupted,               // external interrupt flag
+  kUnprovenUnbounded,         // primal phase 2: unblocked ray not verified
   kCount
 };
 

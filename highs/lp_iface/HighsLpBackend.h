@@ -406,6 +406,8 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t sparse_trusted_unproven=0;  // experiment knob (see solveSparsePinOnce)
     int64_t sparse_refactors=0, sparse_bound_flips=0, sparse_shifts=0;
     int64_t sparse_primal_cleanups=0, sparse_stalls=0, sparse_accuracy=0, sparse_weight_seeds=0;
+    int64_t sparse_boxed_scans=0, sparse_boxed_hits=0, sparse_boxed_flips=0;
+    double sparse_boxed_cycles=0;
     double sparse_cycles[10]={0};
   };
   const PinNodeStats& pinNodeStats() const { return pin_stats_; }
