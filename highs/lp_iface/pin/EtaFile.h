@@ -81,6 +81,77 @@ class EtaFile {
   mutable std::vector<double> acc_;
 };
 
+// Compact (structural-only) eta file (spec Addendum D).  The update of slot
+// j exchanges leaving variable lv for entering variable q at position p;
+// both are variable ids (structural j < n, logical n + i), positions are
+// not needed by the kernels.  A slot stores the pivot value eta_p and the
+// STRUCTURAL components {(c, eta_c) : c in S_{j-1} \ {lv}} of B_{j-1}^{-1}
+// a_q, keyed by variable id; logical components are never stored (they
+// follow from x_{L,i} = a_i^T x_S - b_i for every basis, D1).  Two short
+// row patterns complete a slot:
+//  - leave pattern (lv logical, row i): (c, a_ic) for c in S_{j-1}, used for
+//    x_lv = a_i^T v - b_i in FTRAN and for its transpose in BTRAN;
+//  - enter pattern (q logical, row i'): (c, a_i'c) for c in S_0 (the
+//    epoch's structural basics), used when the solver expands logical
+//    components of positions whose variable entered in this epoch.
+// Vectors are v (structural part, by variable, dim n) for FTRAN and the
+// pair (t_v by variable, t_b by row) for BTRAN.  Serials and truncation
+// work exactly as in EtaFile; live entries count etas plus patterns.
+class CompactEtaFile {
+ public:
+  void reset(int numCol);
+  int count() const { return t_; }
+  uint64_t serial(int t) const { return slotSerial_[size_t(t)]; }
+  int64_t liveEntries() const {
+    return int64_t(etaEnd_[size_t(t_)]) + int64_t(patEnd_[size_t(t_)]);
+  }
+  int pivotPosition(int j) const { return pivotPos_[size_t(j)]; }
+  int32_t leaving(int j) const { return leave_[size_t(j)]; }
+  int32_t entering(int j) const { return enter_[size_t(j)]; }
+  // Enter pattern of slot j: [enterPatternBegin(j), enterPatternEnd(j)).
+  int32_t enterPatternBegin(int j) const { return lvPatEnd_[size_t(j)]; }
+  int32_t enterPatternEnd(int j) const { return patEnd_[size_t(j)]; }
+  const int32_t* patternVar() const { return pVar_.data(); }
+  const double* patternValue() const { return pVal_.data(); }
+
+  // Slot construction: begin(), then pushEta / pushLeavePattern (all of
+  // them) / pushEnterPattern, then commit().  Nothing is live until commit.
+  void begin();
+  void pushEta(int32_t var, double value) {
+    eVar_[size_t(eCur_)] = var;
+    eVal_[size_t(eCur_)] = value;
+    ++eCur_;
+  }
+  void reserveEta(size_t more);
+  void reservePattern(size_t more);
+  void pushPattern(int32_t var, double value) {
+    pVar_[size_t(pCur_)] = var;
+    pVal_[size_t(pCur_)] = value;
+    ++pCur_;
+  }
+  void endLeavePattern() { lvCur_ = pCur_; }
+  void commit(int p, int32_t lv, int32_t q, double pivot);
+  void truncate(int t);
+
+  // v <- structural part after the slots 1..t (FTRAN, D1); b is the
+  // right-hand side by row (dense values, zero where absent).
+  void applyForward(IndexedVector& v, const double* b) const;
+  // (t_v, t_b) <- slots t..1 transposed (BTRAN, D1); t_b accumulates into
+  // y (by row).
+  void applyBackward(IndexedVector& tv, IndexedVector& y) const;
+
+ private:
+  int n_ = 0;
+  int t_ = 0;
+  int32_t eCur_ = 0, pCur_ = 0, lvCur_ = 0;
+  std::vector<int32_t> etaEnd_, lvPatEnd_, patEnd_;  // per slot (index 0: 0)
+  std::vector<int32_t> pivotPos_, leave_, enter_;
+  std::vector<double> pivotVal_;
+  std::vector<uint64_t> slotSerial_;
+  std::vector<int32_t> eVar_, pVar_;
+  DoubleArray eVal_, pVal_;
+};
+
 // Process-wide monotone serial source (never 0).
 uint64_t nextFactorSerial();
 

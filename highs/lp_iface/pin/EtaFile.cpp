@@ -156,4 +156,122 @@ void EtaFile::applyBackwardRows(IndexedVector& c) const {
   }
 }
 
+// ---- CompactEtaFile -----------------------------------------------------
+
+void CompactEtaFile::reset(int numCol) {
+  n_ = numCol;
+  t_ = 0;
+  etaEnd_.assign(1, 0);
+  lvPatEnd_.assign(1, 0);
+  patEnd_.assign(1, 0);
+  pivotPos_.assign(1, -1);
+  leave_.assign(1, -1);
+  enter_.assign(1, -1);
+  pivotVal_.assign(1, 0.0);
+  slotSerial_.assign(1, nextFactorSerial());
+}
+
+void CompactEtaFile::begin() {
+  eCur_ = etaEnd_[size_t(t_)];
+  pCur_ = lvCur_ = patEnd_[size_t(t_)];
+}
+
+void CompactEtaFile::reserveEta(size_t more) {
+  const size_t need = size_t(eCur_) + more;
+  if (eVar_.size() < need) {
+    eVar_.resize(need + need / 2);
+    eVal_.resize(need + need / 2);
+  }
+}
+
+void CompactEtaFile::reservePattern(size_t more) {
+  const size_t need = size_t(pCur_) + more;
+  if (pVar_.size() < need) {
+    pVar_.resize(need + need / 2);
+    pVal_.resize(need + need / 2);
+  }
+}
+
+void CompactEtaFile::commit(int p, int32_t lv, int32_t q, double pivot) {
+  const int j = t_ + 1;
+  if (etaEnd_.size() <= size_t(j)) {
+    const size_t sz = size_t(j) + 1;
+    etaEnd_.resize(sz);
+    lvPatEnd_.resize(sz);
+    patEnd_.resize(sz);
+    pivotPos_.resize(sz);
+    leave_.resize(sz);
+    enter_.resize(sz);
+    pivotVal_.resize(sz);
+    slotSerial_.resize(sz);
+  }
+  etaEnd_[size_t(j)] = eCur_;
+  lvPatEnd_[size_t(j)] = lvCur_;
+  patEnd_[size_t(j)] = pCur_;
+  pivotPos_[size_t(j)] = p;
+  leave_[size_t(j)] = lv;
+  enter_[size_t(j)] = q;
+  pivotVal_[size_t(j)] = pivot;
+  slotSerial_[size_t(j)] = nextFactorSerial();
+  t_ = j;
+}
+
+void CompactEtaFile::truncate(int t) {
+  if (t < 0 || t >= t_) return;
+  for (int j = t + 1; j <= t_; ++j) slotSerial_[size_t(j)] = 0;
+  t_ = t;
+}
+
+void CompactEtaFile::applyForward(IndexedVector& v, const double* b) const {
+  double* const vv = v.values();
+  const int32_t* const eVar = eVar_.data();
+  const double* const eVal = eVal_.data();
+  const int32_t* const pVar = pVar_.data();
+  const double* const pVal = pVal_.data();
+  const int n = n_;
+  for (int j = 1; j <= t_; ++j) {
+    const int32_t lv = leave_[size_t(j)];
+    double xp;
+    if (lv < n) {
+      xp = vv[lv];
+    } else {
+      xp = -b[lv - n];
+      for (int32_t e = patEnd_[size_t(j) - 1], end = lvPatEnd_[size_t(j)]; e < end; ++e)
+        xp += pVal[e] * vv[pVar[e]];
+    }
+    if (xp == 0) continue;
+    const double theta = xp / pivotVal_[size_t(j)];
+    for (int32_t e = etaEnd_[size_t(j) - 1], end = etaEnd_[size_t(j)]; e < end; ++e)
+      v.add(eVar[e], -eVal[e] * theta);
+    if (lv < n) v.set(lv, 0.0);
+    const int32_t q = enter_[size_t(j)];
+    if (q < n) v.add(q, theta);
+  }
+}
+
+void CompactEtaFile::applyBackward(IndexedVector& tv, IndexedVector& y) const {
+  double* const tvv = tv.values();
+  const int32_t* const eVar = eVar_.data();
+  const double* const eVal = eVal_.data();
+  const int32_t* const pVar = pVar_.data();
+  const double* const pVal = pVal_.data();
+  const int n = n_;
+  for (int j = t_; j >= 1; --j) {
+    double s = 0;
+    for (int32_t e = etaEnd_[size_t(j) - 1], end = etaEnd_[size_t(j)]; e < end; ++e)
+      s += eVal[e] * tvv[eVar[e]];
+    const int32_t q = enter_[size_t(j)];
+    const double sigma = (q < n ? tvv[q] : 0.0) - s;
+    const int32_t lv = leave_[size_t(j)];
+    if (lv < n) {
+      tv.set(lv, sigma / pivotVal_[size_t(j)]);
+    } else if (sigma != 0) {
+      const double f = sigma / pivotVal_[size_t(j)];
+      for (int32_t e = patEnd_[size_t(j) - 1], end = lvPatEnd_[size_t(j)]; e < end; ++e)
+        tv.add(pVar[e], pVal[e] * f);
+      y.add(lv - n, -f);
+    }
+  }
+}
+
 }  // namespace pinlp

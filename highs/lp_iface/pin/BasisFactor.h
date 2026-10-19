@@ -50,6 +50,19 @@
 //    index only when a bound of the result size (touched x_S plus their
 //    A21 lengths, O(count)) fits the indexed fill; otherwise it accumulates
 //    raw values and leaves the result non-indexed (dense path).
+//
+// Compact etas (Addendum D, EtaMode::kCompact, chosen per epoch at refactor):
+// the epoch keeps a CompactEtaFile instead of the position-indexed file, and
+// this object tracks the current header headT_ / positions posT_ of the
+// compact epoch (rebuilt on restore).  Solves with t = 0 use the B0 kernels
+// above unchanged.  With t > 0, FTRAN = minor solve -> v (structural part by
+// variable) -> compact eta pass -> expansion of the logical components
+// x_{L,i} = a_i^T v - b_i for the current logical rows: the compact A21
+// copy for S_0 columns (positions still holding their epoch logical; the
+// others, "dirty" positions, are zeroed after that pass), full CSC columns
+// for structurals that entered in this epoch, enter patterns for logicals
+// that entered.  BTRAN is the exact transpose.  update() needs the entering
+// variable in compact mode (update(position, q, alpha)).
 #ifndef LP_IFACE_PIN_BASIS_FACTOR_H_
 #define LP_IFACE_PIN_BASIS_FACTOR_H_
 
@@ -67,6 +80,12 @@ namespace pinlp {
 
 enum class SolveClass : int { kColumn = 0, kTau, kFlip, kRow, kOther };
 constexpr int kSolveClassCount = 5;
+
+// kAuto: compact for epochs whose dependent block dominates the basic
+// columns (a21Nnz >= compactShare * nnz(A[:, S])), where full etas are
+// mostly logical entries (neos 0.87-0.90, xuLarge 0.45-0.68, bmilplib
+// 0.52, general30 0.30, drayage 0.10, cap6000/enigma ~0).
+enum class EtaMode : int { kFull = 0, kCompact, kAuto };
 
 enum RowTag : int8_t { kRowMinor = 0, kRowSlack = 1, kRowDeferred = 2 };
 
@@ -100,7 +119,14 @@ struct FactorEpoch {
   std::vector<int32_t> a21RowStart, a21RowPivot;  // m + 1, nnz
   DoubleArray a21RowValue;
   MinorFactor minor;
-  EtaFile etas;
+  bool compact = false;  // eta representation of this epoch
+  // Compact epochs: deferred rows activated without refactor (D3), each
+  // with its row restricted to S_0 (pattern [actStart[a], actStart[a+1])).
+  std::vector<int32_t> actRows, actStart, actVar;
+  DoubleArray actVal;
+  std::vector<int32_t> actOfRow;  // m: index into actRows or -1
+  EtaFile etas;          // full mode
+  CompactEtaFile cetas;  // compact mode
   int64_t structuralNnz = 0;  // nnz(A[:, S])
   int64_t a21Nnz = 0;         // entries of A[:, S] on R2 rows
   int numDeferred = 0;
@@ -149,6 +175,27 @@ class BasisFactor {
   // position).  false: |alphaCol[position]| < updatePivot; nothing stored,
   // refactorReason() reports kUpdateRejected.
   bool update(int position, const IndexedVector& alphaCol);
+  // Same with the entering variable q (required in compact mode).
+  bool update(int position, int q, const IndexedVector& alphaCol);
+  // Eta representation of the epochs built by later refactors.
+  void setEtaMode(EtaMode mode) { etaMode_ = mode; }
+  EtaMode etaMode() const { return etaMode_; }
+  double compactShare = 0.6;  // kAuto threshold
+  // Compact-mode statistics (D5.4).
+  struct CompactStats {
+    int64_t appends = 0;         // compact slots appended
+    int64_t etaEntries = 0;      // structural eta entries stored
+    int64_t patternEntries = 0;  // leave + enter pattern entries stored
+    int64_t compactColumns = 0;  // FTRANs through compact etas (t > 0)
+    int64_t compactRows = 0;     // BTRANs through compact etas (t > 0)
+    // rdtsc cycles: 0 minor FTRAN, 1 eta forward, 2 expansion, 3 BTRAN
+    // gather, 4 eta backward, 5 minor BTRAN, 6 append.
+    uint64_t cycles[7] = {};
+    int64_t vDense = 0;
+    int64_t termB = 0, vCount = 0, outDense = 0;
+    uint64_t exp[6] = {};          // FTRANs whose v left indexed mode
+  };
+  const CompactStats& compactStats() const { return cstats_; }
 
   // Cold-restore exchange primitive (Addendum C1): replaces the basic
   // variable at position by variable q through an appended eta.  alpha
@@ -164,12 +211,18 @@ class BasisFactor {
   bool rowNormsSquared(double* w);
 
   FactorMark mark() const;
-  uint64_t epochId() const { return current_ ? current_->etas.serial(0) : 0; }
+  uint64_t epochId() const { return current_ ? etaSerial(*current_, 0) : 0; }
   bool restore(const FactorMark& mark);
 
   RefactorReason refactorReason() const;
   void flagAccuracyFailure() { accuracyFailure_ = true; }
   void flagDeferredActivation() { deferredActivation_ = true; }
+  // Compact epochs (D3): row i, deferred at the refactor, becomes an
+  // ordinary slack row of the epoch without a refactor (its components are
+  // exact in every later solve, also after restoring older marks of the
+  // epoch).  false: not a compact epoch or row i is not deferred (the
+  // caller then uses flagDeferredActivation()).
+  bool activateDeferredRow(int i);
 
   void setSolvePath(SolvePath mode) { pathMode_ = mode; }
   const PathState& pathState(SolveClass cls, int pass) const {
@@ -177,10 +230,28 @@ class BasisFactor {
   }
   bool hasFactor() const { return current_ != nullptr; }
   const FactorEpoch& epoch() const { return *current_; }
-  int numUpdates() const { return current_ ? current_->etas.count() : 0; }
+  int numUpdates() const { return current_ ? etaCount(*current_) : 0; }
+  // Live eta entries of the current epoch (either representation).
+  int64_t liveEtaEntries() const { return current_ ? etaLive(*current_) : 0; }
   int liveEpochs() const;
 
  private:
+  static int etaCount(const FactorEpoch& e) {
+    return e.compact ? e.cetas.count() : e.etas.count();
+  }
+  static uint64_t etaSerial(const FactorEpoch& e, int t) {
+    return e.compact ? e.cetas.serial(t) : e.etas.serial(t);
+  }
+  static int64_t etaLive(const FactorEpoch& e) {
+    return e.compact ? e.cetas.liveEntries() : e.etas.liveEntries();
+  }
+  // Compact mode: current header/positions of the current epoch.
+  void clearCompactState();
+  void rebuildCompactState();  // head0 + slots 1..t of the current epoch
+  void ensureDirty();
+  void solveColumnCompact(const IndexedVector& rhs, IndexedVector& out,
+                          SolveClass cls);
+  void solveRowCompact(IndexedVector& c, IndexedVector& y, SolveClass cls);
   std::shared_ptr<FactorEpoch> obtainEpoch();
   void scatterRhs(int i, double v, IndexedVector& out);
   void finishColumn(IndexedVector& out, SolveClass cls);
@@ -202,6 +273,18 @@ class BasisFactor {
   std::vector<int32_t> minorRowOfRow_, rowOfMinorRow_, posOfMinorCol_;
   std::vector<int32_t> mStart_, mEnd_;
   PathState paths_[kSolveClassCount][4];
+  // Compact mode.
+  EtaMode etaMode_ = EtaMode::kFull;
+  bool stateValid_ = false;        // headT_/posT_ describe current_ at its t
+  std::vector<int32_t> headT_;     // m
+  std::vector<int32_t> posT_;      // n + m, -1 nonbasic
+  IndexedVector cv_;               // dim n: v (FTRAN) / t_v (BTRAN)
+  IndexedVector bRow_;             // dim m: rhs of solveVariable
+  // Positions whose variable differs from head0 (latest slot each).
+  bool dirtyValid_ = false;
+  std::vector<int32_t> dirtyPos_, dirtySlot_;
+  StampSet posStamp_;
+  CompactStats cstats_;
 };
 
 }  // namespace pinlp

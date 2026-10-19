@@ -133,13 +133,13 @@ void IndexedVector::pack(double drop) {
     // One pass: drop and rebuild the index together (as reindex()).
     int32_t* const idx = idx_.data();
     int n = 0;
+    // Branch-free: dense results have an unpredictable zero pattern.
     for (int i = 0; i < dim_; ++i) {
       const double v = val[i];
-      if (v == 0) continue;
-      if (std::fabs(v) < drop)
-        val[i] = 0;
-      else
-        idx[n++] = i;
+      const bool keep = !(std::fabs(v) < drop);
+      val[i] = keep ? v : 0.0;
+      idx[n] = i;
+      n += keep;
     }
     count_ = n;
     indexed_ = n <= limit_;

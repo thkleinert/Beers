@@ -1039,6 +1039,504 @@ void testTraces() {
   }
 }
 
+// ---- compact etas (Addendum D: T1-T4) ---------------------------------------
+
+double relDiff(const IndexedVector& a, const IndexedVector& b) {
+  const double scale = std::max(1.0, std::max(normInf(a), normInf(b)));
+  double d = 0;
+  for (int i = 0; i < a.dim(); ++i) d = std::max(d, std::fabs(a[i] - b[i]));
+  return d / scale;
+}
+
+struct CompactRun {
+  double resF = 0, resB = 0;      // residuals vs the explicit B_t (compact)
+  double diffF = 0, diffB = 0;    // compact vs full-eta results
+  double transpose = 0;           // y^T (B^-1 b) vs (B^-T y)^T b
+  int kinds[4] = {0, 0, 0, 0};    // S->S, L leaves/S enters, S leaves/L enters, L->L
+  int updates = 0;
+  void merge(const CompactRun& o) {
+    resF = std::max(resF, o.resF);
+    resB = std::max(resB, o.resB);
+    diffF = std::max(diffF, o.diffF);
+    diffB = std::max(diffB, o.diffB);
+    transpose = std::max(transpose, o.transpose);
+    for (int k = 0; k < 4; ++k) kinds[k] += o.kinds[k];
+    updates += o.updates;
+  }
+};
+
+// Compact vs full results and the transpose identity (T1, T3).
+void compareModes(BasisFactor& f, BasisFactor& c, const LpData& lp, std::mt19937& rng,
+                  CompactRun& run) {
+  const int m = lp.numRow(), n = lp.numCol();
+  IndexedVector rhs, a, b, cv, y1, y2;
+  rhs.setup(m);
+  a.setup(m);
+  b.setup(m);
+  cv.setup(m);
+  y1.setup(m);
+  y2.setup(m);
+  std::uniform_real_distribution<double> uni(-1, 1);
+  std::uniform_int_distribution<int> row(0, m - 1);
+  std::vector<double> v(static_cast<size_t>(m));
+  for (int kind = 0; kind < 4; ++kind) {
+    std::fill(v.begin(), v.end(), 0.0);
+    if (kind == 0)
+      for (auto& x : v) x = uni(rng);
+    else if (kind == 1)
+      for (int k = 0; k < 3; ++k) v[size_t(row(rng))] = uni(rng);
+    else
+      v[size_t(row(rng))] = 1;
+    if (kind == 3) {
+      const int var = int(rng() % unsigned(n + m));
+      f.solveVariable(var, a);
+      c.solveVariable(var, b);
+    } else {
+      loadDense(rhs, v);
+      f.solveColumn(rhs, a);
+      c.solveColumn(rhs, b);
+    }
+    check(indexCovers(b), "compact FTRAN index covers result");
+    run.diffF = std::max(run.diffF, relDiff(a, b));
+    loadDense(cv, v);
+    f.solveRow(cv, y1);
+    loadDense(cv, v);
+    c.solveRow(cv, y2);
+    check(indexCovers(y2), "compact BTRAN index covers result");
+    run.diffB = std::max(run.diffB, relDiff(y1, y2));
+  }
+  // T3: random dense b (by row) and u (by position).
+  std::vector<double> bb(static_cast<size_t>(m)), uu(static_cast<size_t>(m));
+  for (auto& x : bb) x = uni(rng);
+  for (auto& x : uu) x = uni(rng);
+  loadDense(rhs, bb);
+  c.solveColumn(rhs, a);  // x = B^-1 b by position
+  loadDense(cv, uu);
+  c.solveRow(cv, y2);     // z = B^-T u by row
+  double lhs = 0, rhsv = 0, scale = 0;
+  for (int r = 0; r < m; ++r) {
+    lhs += uu[size_t(r)] * a[r];
+    scale += std::fabs(uu[size_t(r)] * a[r]);
+  }
+  for (int i = 0; i < m; ++i) {
+    rhsv += y2[i] * bb[size_t(i)];
+    scale += std::fabs(y2[i] * bb[size_t(i)]);
+  }
+  run.transpose = std::max(run.transpose, std::fabs(lhs - rhsv) / std::max(scale, 1e-300));
+}
+
+// Picks an exchange of the given kind (0 S->S, 1 L leaves/S enters,
+// 2 S leaves/L enters, 3 L->L) with a pivot >= 0.1 of the column max.
+bool chooseExchange(BasisFactor& c, int n, int m, const std::vector<int32_t>& head,
+                    const std::vector<char>& basic, int kind, std::mt19937& rng,
+                    IndexedVector& alpha, int& q, int& p) {
+  const bool enterStructural = kind == 0 || kind == 1;
+  const bool leaveStructural = kind == 0 || kind == 2;
+  std::vector<int> cand;
+  for (int attempt = 0; attempt < 200; ++attempt) {
+    q = enterStructural ? int(rng() % unsigned(n)) : n + int(rng() % unsigned(m));
+    if (basic[size_t(q)]) continue;
+    c.solveVariable(q, alpha);
+    double amax = 0;
+    for (int r = 0; r < m; ++r) amax = std::max(amax, std::fabs(alpha[r]));
+    if (amax == 0) continue;
+    cand.clear();
+    for (int r = 0; r < m; ++r)
+      if ((head[size_t(r)] < n) == leaveStructural && std::fabs(alpha[r]) >= 0.1 * amax &&
+          std::fabs(alpha[r]) > 1e-3)
+        cand.push_back(r);
+    if (cand.empty()) continue;
+    p = cand[rng() % cand.size()];
+    return true;
+  }
+  return false;
+}
+
+// T1 + T2 + T3 on one basis: full and compact factors through the same
+// exchange sequence mixing the four kinds; marks and bitwise restores.
+CompactRun runCompactSequence(const LpData& lp, std::vector<int32_t> head, int maxUpdates,
+                              SolvePath path, std::mt19937& rng, const std::string& label,
+                              double resTol) {
+  const int m = lp.numRow(), n = lp.numCol();
+  CompactRun run;
+  Tolerances tol;
+  tol.maxUpdates = 1000;
+  BasisFactor f, c;
+  f.setup(lp, tol);
+  c.setup(lp, tol);
+  c.setEtaMode(EtaMode::kCompact);
+  f.setSolvePath(path);
+  c.setSolvePath(path);
+  if (!f.refactor(head.data(), nullptr, nullptr)) {
+    check(false, label + ": refactor");
+    return run;
+  }
+  check(c.refactor(head.data(), nullptr, nullptr), label + ": compact refactor");
+  check(c.epoch().compact && !f.epoch().compact, label + ": eta modes");
+  std::vector<char> basic(size_t(n + m), 0);
+  for (int32_t j : head) basic[size_t(j)] = 1;
+  std::vector<std::vector<double>> rhsSet;
+  std::uniform_real_distribution<double> uni(-1, 1);
+  for (int r = 0; r < 3; ++r) {
+    std::vector<double> b(size_t(m), 0.0);
+    if (r == 0)
+      for (auto& v : b) v = uni(rng);
+    else
+      b[size_t(rng() % unsigned(m))] = 1;
+    rhsSet.push_back(b);
+  }
+  std::vector<FactorMark> marks{c.mark()};
+  std::vector<Snapshot> snaps{snapshot(c, m, rhsSet)};
+  std::vector<std::vector<int32_t>> heads{head};
+  IndexedVector alpha, alphaF;
+  alpha.setup(m);
+  alphaF.setup(m);
+  compareModes(f, c, lp, rng, run);
+  for (int u = 0; u < maxUpdates; ++u) {
+    int q = -1, p = -1, kind = u % 4;
+    bool found = false;
+    for (int k = 0; k < 4 && !found; ++k) {
+      kind = (u + k) % 4;
+      found = chooseExchange(c, n, m, head, basic, kind, rng, alpha, q, p);
+    }
+    if (!found) break;
+    f.solveVariable(q, alphaF);
+    check(f.update(p, alphaF), label + ": full update accepted");
+    check(c.update(p, q, alpha), label + ": compact update accepted");
+    basic[size_t(head[size_t(p)])] = 0;
+    basic[size_t(q)] = 1;
+    head[size_t(p)] = q;
+    ++run.kinds[kind];
+    ++run.updates;
+    const ResidualStats st = checkSolves(c, lp, head, rng, nullptr, label + " compact t=" + std::to_string(u + 1), resTol);
+    run.resF = std::max(run.resF, st.ftran);
+    run.resB = std::max(run.resB, st.btran);
+    compareModes(f, c, lp, rng, run);
+    marks.push_back(c.mark());
+    snaps.push_back(snapshot(c, m, rhsSet));
+    heads.push_back(head);
+  }
+  // T2: an old epoch kept alive by a mark (pointer swap back, header
+  // rebuilt by replay).
+  const int t = run.updates;
+  {
+    FactorMark old = c.mark();
+    std::vector<int32_t> h0 = heads[0];
+    // Mixed modes: the next epoch is a full-eta epoch with one update.
+    c.setEtaMode(EtaMode::kFull);
+    check(c.refactor(h0.data(), nullptr, nullptr), label + ": full refactor for old-epoch test");
+    c.setEtaMode(EtaMode::kCompact);
+    check(!c.epoch().compact, label + ": mixed epochs");
+    FactorMark fullMark = c.mark();
+    check(c.restore(old), label + ": old compact epoch restores");
+    check(bitwiseEqual(snapshot(c, m, rhsSet), snaps[size_t(t)]),
+          label + ": old-epoch compact restore over a full epoch is bitwise identical");
+    check(c.restore(fullMark), label + ": back to the full epoch");
+    checkSolves(c, lp, heads[0], rng, nullptr, label + " full epoch after compact restore", resTol);
+    check(c.refactor(h0.data(), nullptr, nullptr), label + ": compact refactor for old-epoch test");
+    check(c.restore(old), label + ": old compact epoch restores");
+    check(bitwiseEqual(snapshot(c, m, rhsSet), snaps[size_t(t)]),
+          label + ": old-epoch compact restore is bitwise identical");
+    checkSolves(c, lp, heads[size_t(t)], rng, nullptr, label + " old-epoch restored", resTol);
+  }
+  // Truncation restores bitwise-identical solves (marks above a
+  // truncation die).
+  for (int rep = 0; rep < 8 && t > 0; ++rep) {
+    const int s = int(rng() % unsigned(t + 1));
+    if (s > c.numUpdates()) continue;
+    check(c.restore(marks[size_t(s)]), label + ": compact restore to mark " + std::to_string(s));
+    check(bitwiseEqual(snapshot(c, m, rhsSet), snaps[size_t(s)]),
+          label + ": compact truncate to " + std::to_string(s) + " is bitwise identical");
+    checkSolves(c, lp, heads[size_t(s)], rng, nullptr, label + " compact restored " + std::to_string(s), resTol);
+  }
+  // Stale mark: truncate to s0, append, the mark at s0 + 1 is refused.
+  const int s0 = c.numUpdates();
+  if (s0 < t) {
+    check(c.restore(marks[size_t(s0)]), label + ": restore to the current mark");
+    std::vector<int32_t> h = heads[size_t(s0)];
+    std::vector<char> b1(size_t(n + m), 0);
+    for (int32_t j : h) b1[size_t(j)] = 1;
+    int q = -1, p = -1;
+    if (chooseExchange(c, n, m, h, b1, 0, rng, alpha, q, p) ||
+        chooseExchange(c, n, m, h, b1, 3, rng, alpha, q, p)) {
+      check(c.update(p, q, alpha), label + ": append after truncation");
+      check(!c.restore(marks[size_t(s0) + 1]), label + ": stale compact mark refused");
+      check(c.restore(marks[size_t(s0)]), label + ": older mark still valid");
+      check(bitwiseEqual(snapshot(c, m, rhsSet), snaps[size_t(s0)]), label + ": restore after append is bitwise identical");
+    }
+  }
+  return run;
+}
+
+// T4: deferred rows activated without refactor in a compact epoch.
+void testCompactActivation() {
+  std::mt19937 rng(41);
+  RandomBasis rb = makeRandom(150, 60, 0.05, Plant::kNone, rng);
+  LpData lp;
+  lp.load(rb.model);
+  const int n = lp.numCol(), m = lp.numRow();
+  std::vector<double> rl(size_t(m), -1.0), ru(size_t(m), 1.0);
+  std::vector<int> deferredRows;
+  for (int32_t j : rb.head)
+    if (j >= n && rng() % 3 == 0) {
+      rl[size_t(j - n)] = -kLpInf;
+      ru[size_t(j - n)] = kLpInf;
+      deferredRows.push_back(j - n);
+    }
+  std::vector<char> isDeferred(size_t(m), 0);
+  for (int i : deferredRows) isDeferred[size_t(i)] = 1;
+  Tolerances tol;
+  tol.maxUpdates = 1000;
+  BasisFactor c, g;  // compact with deferral; reference without deferral
+  c.setup(lp, tol);
+  g.setup(lp, tol);
+  c.setEtaMode(EtaMode::kCompact);
+  std::vector<int32_t> head = rb.head;
+  check(c.refactor(head.data(), rl.data(), ru.data()), "T4 refactor");
+  std::vector<int32_t> hg = head;
+  check(g.refactor(hg.data(), nullptr, nullptr), "T4 reference refactor");
+  check(c.epoch().numDeferred == int(deferredRows.size()), "T4 deferred rows classified");
+  std::vector<char> basic(size_t(n + m), 0);
+  for (int32_t j : head) basic[size_t(j)] = 1;
+  IndexedVector alpha, alphaG, a, b, cv, y1, y2;
+  for (IndexedVector* v : {&alpha, &alphaG, &a, &b, &cv, &y1, &y2}) v->setup(m);
+  double worstExact = 0, worstWeight = 0;
+  int omittedChecked = 0;
+  int activatedLeaves = 0;
+  auto doUpdates = [&](int count, bool allowDeferredLeave) {
+    for (int u = 0; u < count; ++u) {
+      for (int attempt = 0; attempt < 200; ++attempt) {
+        const int q = int(rng() % unsigned(n + m));
+        if (basic[size_t(q)]) continue;
+        c.solveVariable(q, alpha);
+        g.solveVariable(q, alphaG);
+        std::vector<int> cand;
+        double amax = 0;
+        for (int r = 0; r < m; ++r) amax = std::max(amax, std::fabs(alphaG[r]));
+        for (int r = 0; r < m; ++r) {
+          const int v = head[size_t(r)];
+          // Still-deferred rows never leave (their components are omitted);
+          // activated rows may (allowDeferredLeave documents the stage).
+          if (v >= n && isDeferred[size_t(v - n)]) continue;
+          (void)allowDeferredLeave;
+          if (std::fabs(alphaG[r]) >= 0.1 * amax && std::fabs(alphaG[r]) > 1e-3) cand.push_back(r);
+        }
+        if (cand.empty()) continue;
+        const int p = cand[rng() % cand.size()];
+        {
+          const int lv = head[size_t(p)];
+          if (lv >= n && c.epoch().actOfRow[size_t(lv - n)] >= 0) ++activatedLeaves;
+        }
+        check(c.update(p, q, alpha), "T4 compact update");
+        check(g.update(p, alphaG), "T4 reference update");
+        basic[size_t(head[size_t(p)])] = 0;
+        basic[size_t(q)] = 1;
+        head[size_t(p)] = q;
+        break;
+      }
+    }
+  };
+  auto compare = [&](const char* stage) {
+    (void)stage;
+    for (int rep = 0; rep < 10; ++rep) {
+      const int q = int(rng() % unsigned(n + m));
+      c.solveVariable(q, a);
+      g.solveVariable(q, b);
+      const double scale = std::max(1.0, normInf(b));
+      for (int r = 0; r < m; ++r) {
+        const int v = head[size_t(r)];
+        if (v >= n && isDeferred[size_t(v - n)]) {
+          check(a[r] == 0, std::string("T4 deferred component omitted ") + stage);
+          ++omittedChecked;
+          continue;
+        }
+        worstExact = std::max(worstExact, std::fabs(a[r] - b[r]) / scale);
+      }
+    }
+    // Weights: ||e_p^T B^-1||^2 of every non-deferred position.
+    for (int r = 0; r < m; ++r) {
+      const int v = head[size_t(r)];
+      if (v >= n && isDeferred[size_t(v - n)]) continue;
+      cv.clear();
+      cv.set(r, 1.0);
+      c.solveRow(cv, y1);
+      cv.clear();
+      cv.set(r, 1.0);
+      g.solveRow(cv, y2);
+      double w1 = 0, w2 = 0;
+      for (int i = 0; i < m; ++i) {
+        w1 += y1[i] * y1[i];
+        w2 += y2[i] * y2[i];
+      }
+      worstWeight = std::max(worstWeight, std::fabs(w1 - w2) / std::max(1.0, w2));
+    }
+  };
+  doUpdates(12, false);
+  compare("before activation");
+  const FactorMark before = c.mark();
+  const FactorMark beforeG = g.mark();
+  const std::vector<int32_t> headBefore = head;
+  // Activate half of the deferred rows; no refactor.
+  int activated = 0;
+  for (size_t k = 0; k < deferredRows.size(); k += 2) {
+    check(c.activateDeferredRow(deferredRows[k]), "T4 activation accepted");
+    isDeferred[size_t(deferredRows[k])] = 0;
+    ++activated;
+  }
+  check(c.refactorReason() == RefactorReason::kNone, "T4 activation needs no refactor");
+  compare("after activation");
+  doUpdates(12, true);  // activated rows may now leave
+  compare("updates after activation");
+  // Older mark of the epoch: activated rows stay exact there too.
+  check(c.restore(before) && g.restore(beforeG), "T4 restore to the pre-activation mark");
+  head = headBefore;
+  basic.assign(size_t(n + m), 0);
+  for (int32_t j : head) basic[size_t(j)] = 1;
+  compare("restored");
+  check(worstExact <= 1e-12, "T4 exact components " + std::to_string(worstExact));
+  check(worstWeight <= 1e-11, "T4 weights " + std::to_string(worstWeight));
+  std::printf("compact T4: %zu deferred, %d activated without refactor (%d left the basis later); max deviation "
+              "%.2e, weights %.2e, %d omitted components checked\n",
+              deferredRows.size(), activated, activatedLeaves, worstExact, worstWeight, omittedChecked);
+}
+
+// Random operation sequences over epochs of both representations: updates,
+// marks, restores of any stored mark (valid ones must restore the stored
+// header), refactors in a random mode.
+void testMixedEpochs() {
+  std::mt19937 rng(43);
+  RandomBasis rb = makeRandom(60, 30, 0.08, Plant::kNone, rng);
+  LpData lp;
+  lp.load(rb.model);
+  const int n = lp.numCol(), m = lp.numRow();
+  Tolerances tol;
+  tol.maxUpdates = 1000;
+  BasisFactor c;
+  c.setup(lp, tol);
+  std::vector<int32_t> head = rb.head;
+  c.setEtaMode(EtaMode::kCompact);
+  check(c.refactor(head.data(), nullptr, nullptr), "mixed: refactor");
+  std::vector<std::pair<FactorMark, std::vector<int32_t>>> stored;
+  IndexedVector alpha;
+  alpha.setup(m);
+  int restores = 0, refactors = 0, updates = 0, compactEpochs = 1;
+  double worst = 0;
+  for (int op = 0; op < 3000; ++op) {
+    const int kind = int(rng() % 10);
+    if (kind < 5) {
+      std::vector<char> basic(size_t(n + m), 0);
+      for (int32_t j : head) basic[size_t(j)] = 1;
+      int q = -1, p = -1;
+      if (chooseExchange(c, n, m, head, basic, int(rng() % 4), rng, alpha, q, p)) {
+        check(c.update(p, q, alpha), "mixed: update");
+        head[size_t(p)] = q;
+        ++updates;
+      }
+    } else if (kind < 7) {
+      stored.push_back({c.mark(), head});
+      if (stored.size() > 40) stored.erase(stored.begin());
+    } else if (kind < 9) {
+      if (stored.empty()) continue;
+      const auto& sm = stored[rng() % stored.size()];
+      if (c.restore(sm.first)) {
+        head = sm.second;
+        ++restores;
+      }
+    } else {
+      bool compact = rng() % 2;
+      if (const char* f = std::getenv("HBS_MIXED_FORCE")) compact = std::atoi(f) != 0;
+      c.setEtaMode(compact ? EtaMode::kCompact : EtaMode::kFull);
+      check(c.refactor(head.data(), nullptr, nullptr), "mixed: refactor");
+      compactEpochs += compact;
+      ++refactors;
+    }
+    if (c.numUpdates() > 60) {
+      bool compact = rng() % 2;
+      if (const char* f = std::getenv("HBS_MIXED_FORCE")) compact = std::atoi(f) != 0;
+      c.setEtaMode(compact ? EtaMode::kCompact : EtaMode::kFull);
+      check(c.refactor(head.data(), nullptr, nullptr), "mixed: refactor");
+    }
+    const ResidualStats st = checkSolves(c, lp, head, rng, nullptr, "mixed op " + std::to_string(op), 1e-9);
+    if (std::getenv("HBS_MIXED_TRACE"))
+      std::printf("op %d kind %d compact=%d t=%d res %.1e\n", op, kind, int(c.epoch().compact), c.numUpdates(),
+                  std::max(st.ftran, st.btran));
+    worst = std::max(worst, std::max(st.ftran, st.btran));
+  }
+  std::printf("mixed epochs: %d updates, %d restores, %d refactors (%d compact epochs); worst residual %.1e\n",
+              updates, restores, refactors, compactEpochs, worst);
+}
+
+void testCompact() {
+  std::mt19937 rng(37);
+  CompactRun all;
+  const int sizes[] = {12, 40, 200, 600};
+  for (int m : sizes)
+    for (double share : {0.3, 0.6})
+      for (SolvePath path : {SolvePath::kAuto, SolvePath::kDense, SolvePath::kHyper}) {
+        if (m == 600 && path != SolvePath::kAuto) continue;
+        RandomBasis rb = makeRandom(m, int(std::lround((1 - share) * m)), m <= 40 ? 0.15 : 0.03,
+                                    Plant::kNone, rng);
+        LpData lp;
+        lp.load(rb.model);
+        const std::string label = "compact m=" + std::to_string(m) + " share=" + std::to_string(share);
+        all.merge(runCompactSequence(lp, rb.head, 64, path, rng, label, 1e-11));
+      }
+  for (int k = 0; k < 4; ++k) check(all.kinds[k] > 0, "compact: exchange kind " + std::to_string(k) + " exercised");
+  // Both modes are backward stable (residuals above); their difference
+  // reflects the conditioning of B_t after 64 updates, so it is checked
+  // against the same conditioning-aware bound as the row-index BTRAN test.
+  check(all.diffF <= 1e-10 && all.diffB <= 1e-10, "compact vs full");
+  check(all.transpose <= 1e-12, "compact transpose identity " + std::to_string(all.transpose));
+  std::printf("compact random: %d updates (S>S %d, L>S %d, S>L %d, L>L %d); residual F %.1e B %.1e; "
+              "vs full F %.1e B %.1e; transpose %.1e\n",
+              all.updates, all.kinds[0], all.kinds[1], all.kinds[2], all.kinds[3], all.resF, all.resB,
+              all.diffF, all.diffB, all.transpose);
+  testCompactActivation();
+  testMixedEpochs();
+  // Real bases from the traces (T1 on .pinwl/.trace bases).
+  std::string dir;
+  if (const char* env = std::getenv("HBS_PIN_TRACE_DIR")) dir = env;
+  else if (const char* home = std::getenv("HOME"))
+    dir = std::string(home) + "/benchmarks/pin-node-lp-20261018/traces";
+  std::vector<std::string> files;
+  if (DIR* d = opendir(dir.c_str())) {
+    while (dirent* e = readdir(d)) {
+      const std::string name = e->d_name;
+      if (name.size() > 6 && name.substr(name.size() - 6) == ".trace") files.push_back(dir + "/" + name);
+    }
+    closedir(d);
+  }
+  std::sort(files.begin(), files.end());
+  for (const std::string& file : files) {
+    pintrace::Reader reader;
+    std::string error;
+    if (!reader.open(file, &error)) continue;
+    pintrace::Record rec;
+    while (reader.next(rec)) {
+      if (!rec.tree || !rec.hasBasis) continue;
+      const LpModel& model = reader.model();
+      std::vector<int32_t> head = pintrace::basisHeader(rec, model.num_col, model.num_row);
+      if (head.empty()) continue;
+      LpData lp;
+      std::string why;
+      if (!lp.load(model, &why)) break;
+      const std::string label = file.substr(file.rfind('/') + 1);
+      const int updates = lp.numRow() > 5000 ? 16 : 40;
+      const CompactRun run = runCompactSequence(lp, head, updates, SolvePath::kAuto, rng, label, 1e-10);
+      // Real bases are far worse conditioned (general30: coefficient range
+      // 6e13): both modes keep residuals <= 1e-10 vs the explicit B_t
+      // (checked above); their mutual difference gets a wider bound.
+      check(run.diffF <= 1e-9 && run.diffB <= 1e-9, label + ": compact vs full " + std::to_string(run.diffF * 1e12) + "e-12 / " + std::to_string(run.diffB * 1e12) + "e-12");
+      check(run.transpose <= 1e-12, label + ": transpose identity " + std::to_string(run.transpose));
+      std::printf("compact trace %-36s m=%5d %d updates (%d/%d/%d/%d) residual F %.1e B %.1e vs full %.1e/%.1e "
+                  "transpose %.1e\n",
+                  label.c_str(), lp.numRow(), run.updates, run.kinds[0], run.kinds[1], run.kinds[2],
+                  run.kinds[3], run.resF, run.resB, run.diffF, run.diffB, run.transpose);
+      break;
+    }
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1051,6 +1549,7 @@ int main(int argc, char** argv) {
   if (only.empty() || only == "scaling") testScaling();
   if (only.empty() || only == "exchange") testExchange();
   if (only.empty() || only == "traces") testTraces();
+  if (only.empty() || only == "compact") testCompact();
   std::printf("%d checks, %d failures\n", g_checks, g_failures);
   return g_failures ? 1 : 0;
 }

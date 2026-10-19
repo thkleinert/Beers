@@ -148,6 +148,7 @@ struct ArmRun {
   std::vector<int> path;
   std::vector<uint8_t> zero;
   pinlp::Counters counters;
+  pinlp::BasisFactor::CompactStats compact;
   int64_t cpSaved = 0, cpHits = 0, cpMisses = 0;
 };
 
@@ -317,6 +318,7 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
     ks.wall += wall;
   }
   run.counters = rp.engine().counters();
+  run.compact = rp.engine().factor().compactStats();
   run.cpSaved = rp.checkpointsSaved();
   run.cpHits = rp.checkpointHits();
   run.cpMisses = rp.checkpointMisses();
@@ -547,6 +549,7 @@ int main(int argc, char** argv) {
                       (long long)pc[p], pw[p] * 1e6 / double(pc[p]), double(pi[p]) / double(pc[p]));
       std::printf("\n");
     }
+    double tscGhz = 1;
     {
       // TSC calibration.
       auto t0 = Clock::now();
@@ -557,6 +560,7 @@ int main(int argc, char** argv) {
       }
       __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
       const double ghz = double(((uint64_t(hi) << 32) | lo) - c0) / 0.05 / 1e9;
+      tscGhz = ghz;
       const char* names[] = {"refactor", "chuzr", "btran", "price", "ratio", "ftran", "tau", "verify", "eta", "wseed"};
       double total = 0;
       for (size_t k = 0; k < nr; ++k) total += B[0].wall[k];
@@ -600,6 +604,20 @@ int main(int argc, char** argv) {
                 (long long)c.refactorReasons[2], (long long)c.refactorReasons[3],
                 (long long)c.refactorReasons[4], (long long)c.refactorReasons[5],
                 (long long)c.refactorReasons[6]);
+    {
+      const pinlp::BasisFactor::CompactStats& cs = B[0].compact;
+      if (cs.appends)
+        std::printf("B compact etas: appends=%lld eta/append=%.1f pattern/append=%.1f ftran=%lld btran=%lld\n",
+                    (long long)cs.appends, double(cs.etaEntries) / double(cs.appends),
+                    double(cs.patternEntries) / double(cs.appends), (long long)cs.compactColumns,
+                    (long long)cs.compactRows);
+      const double ghz = tscGhz;
+      if (cs.appends)
+        std::printf("B compact cycles (ms): minorF=%.1f etaF=%.1f expand=%.1f gatherB=%.1f etaB=%.1f minorB=%.1f append=%.1f vDense=%lld\n",
+                    cs.cycles[0] / ghz / 1e6, cs.cycles[1] / ghz / 1e6, cs.cycles[2] / ghz / 1e6,
+                    cs.cycles[3] / ghz / 1e6, cs.cycles[4] / ghz / 1e6, cs.cycles[5] / ghz / 1e6,
+                    cs.cycles[6] / ghz / 1e6, (long long)cs.vDense);
+    }
     std::printf("B exchange declines: state %lld size %lld budget %lld pivot %lld rejected %lld\n",
                 (long long)c.exchangeDeclines[0], (long long)c.exchangeDeclines[1],
                 (long long)c.exchangeDeclines[2], (long long)c.exchangeDeclines[3],

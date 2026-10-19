@@ -71,6 +71,11 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_PERTURB_MULT")) entryPerturbMultiplier = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SCALED")) perturbScaled = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_NODE_LP_STRICT_FARKAS")) strictFarkas = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_ETA"))
+    compactEtas = std::string(e) == "compact" ? 1
+                  : std::string(e) == "full"  ? 0
+                  : std::string(e) == "auto"  ? 2
+                                              : compactEtas;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SEED"))
     perturbSeed = uint64_t(std::strtoull(e, nullptr, 10));
 }
@@ -103,6 +108,10 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   if (rng_ == 0) rng_ = 1;
   maxUpdates_ = tol_.maxUpdates;
   factor_.setup(lp_, tol_, true);
+  if (const char* e = std::getenv("HBS_PIN_ETA_SHARE")) factor_.compactShare = std::atof(e);
+  factor_.setEtaMode(compactEtas == 1   ? EtaMode::kCompact
+                     : compactEtas == 2 ? EtaMode::kAuto
+                                        : EtaMode::kFull);
   state_.resize(n_, m_);
   baseCost_.assign(size_t(nm), 0.0);
   scale_.resize(size_t(nm));
@@ -965,7 +974,7 @@ bool DualSimplex::exchangeToBasis(const LpBasis& basis) {
     }
     rho_.clear();
     tau_.clear();
-    if (!factor_.update(r, alphaCol_)) {
+    if (!factor_.update(r, q, alphaCol_)) {
       ++counters_.exchangeDeclines[4];
       alphaCol_.clear();
       return false;
@@ -2192,7 +2201,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
                                                                  : kVarUpper;
     if (q < n_) elig_.setEligible(q, false);
     if (p < n_ && s.status[size_t(p)] != kVarFixed) elig_.setEligible(p, true);
-    { const uint64_t t0_ = cycles(); factor_.update(r, alphaCol_); counters_.cycles[8] += cycles() - t0_; }
+    { const uint64_t t0_ = cycles(); factor_.update(r, q, alphaCol_); counters_.cycles[8] += cycles() - t0_; }
     // Infeasibility of touched positions.
     {
       const int32_t* const ci = alphaCol_.index();
@@ -2433,7 +2442,7 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
                                                                  : kVarUpper;
     if (q < n_) elig_.setEligible(q, false);
     if (p < n_ && s.status[size_t(p)] != kVarFixed) elig_.setEligible(p, true);
-    factor_.update(r, alphaCol_);
+    factor_.update(r, q, alphaCol_);
     for (int a = 0; a < ac; ++a) s.markPosition(ai[a], tolP_[size_t(s.head[size_t(ai[a])])]);
     rho_.clear();
     alphaRow_.clear();
