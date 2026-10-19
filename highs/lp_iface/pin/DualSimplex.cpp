@@ -70,6 +70,7 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_PERTURB_TIES")) perturbTies = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_MULT")) entryPerturbMultiplier = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SCALED")) perturbScaled = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_NODE_LP_STRICT_FARKAS")) strictFarkas = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SEED"))
     perturbSeed = uint64_t(std::strtoull(e, nullptr, 10));
 }
@@ -1611,7 +1612,12 @@ bool DualSimplex::farkasProven(int r, double sign) {
   }
   // Infeasible even with every bound relaxed by tolP (C5), with the
   // rounding of M accounted for.
-  const double lhs = M.value() + errM + tol_.primal * absSum.value();
+  // Default (coordinator decision B): the exact Farkas inequality with the
+  // rigorous rounding margin (a node infeasible in exact arithmetic may be
+  // pruned; the feasibility tolerance accepts numerical solutions, it does
+  // not enlarge the feasible set).  strictFarkas: infeasible even with
+  // every bound relaxed by tolP (C5 as first specified).
+  const double lhs = M.value() + errM + (strictFarkas ? tol_.primal * absSum.value() : 0.0);
   if (debugObjective && claim && !(lhs < 0))
     std::fprintf(stderr, "unproven: M=%.6g err=%.3g abs=%.6g delta=%.6g tolP_p=%.3g cands=%d flips=%zu\n",
                  M.value(), errM, absSum.value(),
