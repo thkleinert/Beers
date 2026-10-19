@@ -61,6 +61,9 @@ inline bool dualViolated(uint8_t st, double d, double tol) {
   const unsigned sides = unsigned(d < -tol) | (unsigned(d > tol) << 1);
   return (kDualSideMask[st & 7] & sides) != 0;
 }
+// Wrong-sign sides of a NONBASIC status (dualFeasible, unboxedWrongSign):
+// lower d < -tol, upper d > tol, free both; basic and fixed none.
+constexpr uint8_t kWrongSideMask[8] = {0, 1, 2, 3, 0, 0, 0, 0};
 inline bool outside(double x, double lo, double up, double tol) {
   return (x < lo - tol) | (x > up + tol);
 }
@@ -901,27 +904,41 @@ bool DualSimplex::unboxedWrongSign() const {
   // accepted as dual feasible): each is worth objective along its ray
   // (long fuzz seed 3 trial 581: row 24 with y = 4.3e-8 on its infinite
   // side, Optimal 1.1e-3 relative above the optimum).
+  // Branch-free blocks of 64 (M4e: an O(n + m) scan per Optimal).
   const DualState& s = state_;
-  for (int v = 0, nm = n_ + m_; v < nm; ++v) {
-    const uint8_t st = s.status[size_t(v)];
-    if (st != kVarLower && st != kVarUpper && st != kVarFree) continue;
-    if (s.upper[size_t(v)] - s.lower[size_t(v)] < kLpInf) continue;
-    const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)] * unboxedCleanupTol;
-    if ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
-        (st == kVarFree && std::fabs(dj) > tol))
-      return true;
+  const uint8_t* const st = s.status.data();
+  const double* const d = s.d.data();
+  const double* const lo = s.lower.data();
+  const double* const up = s.upper.data();
+  const double* const tolD = tolD_.data();
+  const double f = unboxedCleanupTol;
+  for (int v0 = 0, nm = n_ + m_; v0 < nm; v0 += 64) {
+    unsigned bad = 0;
+    for (int v = v0, end = std::min(nm, v0 + 64); v < end; ++v) {
+      const double tol = tolD[v] * f;
+      const unsigned sides = unsigned(d[v] < -tol) | (unsigned(d[v] > tol) << 1);
+      const unsigned unboxed = !(up[v] - lo[v] < kLpInf);
+      bad |= (kWrongSideMask[st[v] & 7] & sides) & (0u - unboxed);
+    }
+    if (bad) return true;
   }
   return false;
 }
 
 bool DualSimplex::dualFeasible() const {
+  // Branch-free blocks of 64 (M4e); same predicate per variable.
   const DualState& s = state_;
-  for (int v = 0, nm = n_ + m_; v < nm; ++v) {
-    const uint8_t st = s.status[size_t(v)];
-    const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
-    if ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
-        (st == kVarFree && std::fabs(dj) > tol))
-      return false;
+  const uint8_t* const st = s.status.data();
+  const double* const d = s.d.data();
+  const double* const tolD = tolD_.data();
+  for (int v0 = 0, nm = n_ + m_; v0 < nm; v0 += 64) {
+    unsigned bad = 0;
+    for (int v = v0, end = std::min(nm, v0 + 64); v < end; ++v) {
+      const double tol = tolD[v];
+      const unsigned sides = unsigned(d[v] < -tol) | (unsigned(d[v] > tol) << 1);
+      bad |= kWrongSideMask[st[v] & 7] & sides;
+    }
+    if (bad) return false;
   }
   return true;
 }
