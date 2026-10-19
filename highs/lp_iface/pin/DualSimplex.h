@@ -140,6 +140,8 @@ struct Counters {
   int64_t stalls = 0;
   int64_t perturbations = 0;
   int64_t tiePerturbations = 0;  // lazily perturbed tied candidates
+  int64_t entryPerturbations = 0;  // solves perturbed at entry
+  int64_t entryShifts = 0;         // ... columns shifted
   int64_t cutoffChecks = 0;
   int64_t infeasibleChecks = 0;
   int64_t edits = 0;
@@ -283,6 +285,26 @@ class DualSimplex {
   // OR30, general30, interKP).  Shifts
   // are removed before any Optimal (removeShifts + primal cleanup);
   // Cutoff and Farkas certificates do not depend on them (C5).
+  // Entry perturbation (opt-in; see perturbAtEntry): when a solve enters
+  // the pivoting loop, every structural gets the reference solver's cost
+  // perturbation as a C3 shift (persistent per column, seeded); removed at
+  // optimality with every shift; certificates use the original costs.
+  // Measured (M4): replay iterations about 2x on general30 / OR30 /
+  // cap6000 and whole-solver general30 nodes 8.2-8.6k vs 7.2-8.1k without
+  // it, invariant to magnitude, units and seed; hence off by default.
+  // Environment: HBS_PIN_PERTURB=1 native-like, =2 lazy form (below),
+  // =0 off; HBS_PIN_PERTURB_SEED=<k>, HBS_PIN_PERTURB_MULT=<x>,
+  // HBS_PIN_PERTURB_SCALED=1, HBS_PIN_PERTURB_TIES=0 (ladder off).
+  bool entryPerturb = false;
+  double entryPerturbMultiplier = 1.0;
+  bool perturbScaled = false;  // perturbation formula in scaled units
+  // Lazy form: a structural is shifted (status direction, fresh random
+  // value, entryPerturbBase) at its first ratio-test candidacy in the solve
+  // (O(candidates); replay: OR30 warm iterations 15.0k vs 18.9k without,
+  // general30 nodes 7.8-8.8k).
+  bool lazyEntryPerturb = false;
+  double entryPerturbBase = 1e-6;
+  uint64_t perturbSeed = 0;
   bool perturbTies = true;
   double perturbScale = 100.0;
   bool perturbAgain = false;  // also re-perturb shifted ties
@@ -396,6 +418,7 @@ class DualSimplex {
 
   // Iteration.
   PinResult iterate(const PinRequest& request, PinResult result);
+  void perturbAtEntry();
   int chooseRow();
   void price(const IndexedVector& rho);
   bool cutoffProven(double cutoff);
@@ -464,6 +487,7 @@ class DualSimplex {
   int verifyFailuresThisSolve_ = 0;
   int stallCount_ = 0;
   double shiftObjective_ = 0;
+  double perturbBaseOrig_ = 0;  // native-like perturbation base (load)
   int degenerateSteps_ = 0;  // objective moved by cost shifts (stall test)
   int64_t lastCutoffCheck_ = -1000000;
   int64_t solveIterations_ = 0;

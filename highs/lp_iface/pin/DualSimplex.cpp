@@ -61,7 +61,18 @@ inline uint64_t nextRandom(uint64_t& x) {
 
 }  // namespace
 
-DualSimplex::DualSimplex() = default;
+DualSimplex::DualSimplex() {
+  if (const char* e = std::getenv("HBS_PIN_PERTURB")) {
+    const int mode = std::atoi(e);
+    entryPerturb = mode != 0;
+    lazyEntryPerturb = mode == 2;
+  }
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_TIES")) perturbTies = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_MULT")) entryPerturbMultiplier = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_SCALED")) perturbScaled = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_SEED"))
+    perturbSeed = uint64_t(std::strtoull(e, nullptr, 10));
+}
 
 bool DualSimplex::load(const LpModel& model, std::string* why) {
   loaded_ = false;
@@ -75,6 +86,20 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   m_ = lp_.numRow();
   const int nm = n_ + m_;
   generation_ = g_generation.fetch_add(1);
+  {
+    double maxAbs = 0;
+    int boxed = 0;
+    for (int j = 0; j < n_; ++j) {
+      maxAbs = std::max(maxAbs, std::fabs(lp_.cost()[j] / (perturbScaled ? 1.0 : lp_.positionScale(j))));
+      boxed += lp_.colLower()[j] > -kLpInf && lp_.colUpper()[j] < kLpInf;
+    }
+    for (int i = 0; i < m_; ++i) boxed += lp_.rowLower()[i] > -kLpInf && lp_.rowUpper()[i] < kLpInf;
+    if (maxAbs > 100) maxAbs = std::sqrt(std::sqrt(maxAbs));
+    if (double(boxed) < 0.01 * double(n_ + m_)) maxAbs = std::min(maxAbs, 1.0);
+    perturbBaseOrig_ = 5e-7 * maxAbs;
+  }
+  rng_ = 0x2545F4914F6CDD1Dull ^ (perturbSeed * 0x9e3779b97f4a7c15ull);
+  if (rng_ == 0) rng_ = 1;
   maxUpdates_ = tol_.maxUpdates;
   factor_.setup(lp_, tol_, true);
   state_.resize(n_, m_);
@@ -1679,8 +1704,78 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   flipCol_.clear();
 }
 
+void DualSimplex::perturbAtEntry() {
+  // Native-like cost perturbation (as the reference solver's dual simplex
+  // does at each solve): c~_j = c_j + sigma_j (1 + r_j) (1 + |c_j|) base,
+  // base = 5e-7 * maxAbsCost (fourth root above 100, at most 1 when < 1%
+  // of the variables are boxed), r_j a persistent per-column value in
+  // [0, 1) from the seed (the same column gets the same perturbation in
+  // every solve), sigma_j = +1 lower-bounded only, -1 upper-bounded only,
+  // sign(c_j) boxed; fixed and free columns are not perturbed.  Applied as
+  // C3 shifts to every structural not yet shifted: nonbasic ones move their
+  // own d_j, basic ones move y (one BTRAN of dc_B + PRICE).  Dual
+  // infeasibility this creates is repaired as at install (boxed columns
+  // move to their other bound, others are shifted).  Removed at optimality
+  // with every other shift.
+  DualState& s = state_;
+  if (!(perturbBaseOrig_ > 0)) return;
+  ++counters_.entryPerturbations;
+  rowRhs_.clear();
+  for (int j = 0; j < n_; ++j) {
+    const uint8_t st = s.status[size_t(j)];
+    if (st == kVarFixed || st == kVarFree) continue;
+    if (s.cost[size_t(j)] != baseCost_[size_t(j)]) continue;
+    // Units: original (sc = C_j) or, like the reference, the solver's
+    // scaled space (sc = 1).
+    const double sc = perturbScaled ? 1.0 : scale_[size_t(j)];
+    const bool lf = s.lower[size_t(j)] > -kLpInf, uf = s.upper[size_t(j)] < kLpInf;
+    if (lf && uf && s.lower[size_t(j)] == s.upper[size_t(j)]) continue;
+    const double c = baseCost_[size_t(j)] / sc;
+    double sigma;
+    if (lf && uf) sigma = c >= 0 ? 1.0 : -1.0;
+    else if (lf) sigma = 1.0;
+    else if (uf) sigma = -1.0;
+    else continue;
+    uint64_t h = (perturbSeed + 1) * 0x9e3779b97f4a7c15ull ^ (uint64_t(j) * 0xbf58476d1ce4e5b9ull);
+    h ^= h >> 31;
+    h *= 0x94d049bb133111ebull;
+    h ^= h >> 29;
+    const double r = double(h >> 11) * (1.0 / 9007199254740992.0);
+    const double xi = sigma * (1 + r) * (1 + std::fabs(c)) * perturbBaseOrig_ * entryPerturbMultiplier * sc;
+    if (st == kVarBasic) {
+      // Cost of a basic variable: y moves, its own d stays 0.
+      s.shifted.push_back(j);
+      s.cost[size_t(j)] += xi;
+      s.objective += xi * s.x[size_t(j)];
+      shiftObjective_ += xi * s.x[size_t(j)];
+      ++counters_.costShifts;
+      ++counters_.entryShifts;
+      touchVar(j);
+      rowRhs_.add(s.pos[size_t(j)], xi);
+    } else {
+      addShift(j, xi, &counters_.entryShifts);
+    }
+  }
+  if (rowRhs_.count() > 0 || !rowRhs_.indexed()) {
+    factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
+    price(rho_);
+    if (vBaseValid_) {
+      const int32_t* const ri = rho_.index();
+      for (int a = 0, c = rho_.count(); a < c; ++a) touchDualRow(ri[a]);
+    }
+    const double* const av = alphaRow_.values();
+    const int32_t* const ai = alphaRow_.index();
+    for (int a = 0, c = alphaRow_.count(); a < c; ++a) s.d[size_t(ai[a])] -= av[ai[a]];
+    alphaRow_.clear();
+    rho_.clear();
+  }
+  rowRhs_.clear();
+  fixDualInfeasibility(true);
+}
+
 PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
   DualState& s = state_;
+  if (entryPerturb && !lazyEntryPerturb && s.valid && !s.infeasList.empty()) perturbAtEntry();
   const int nm = n_ + m_;
   const int64_t hardCap = 50 * int64_t(nm) + 10000;
   const int window = std::max(stallWindowMin, m_ / 20);
@@ -1845,8 +1940,14 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     s.w[size_t(r)] = std::max(wr, tol_.weightMin);
     // PRICE.
     { const uint64_t t0_ = cycles(); price(rho_); counters_.cycles[3] += cycles() - t0_; }
-    // Local perturbation of tied candidates (degeneracy ladder).
-    if (perturbTies && degenerateSteps_ >= perturbAfterDegenerate) {
+    // Cost perturbation of ratio-test candidates.  Entry perturbation
+    // (lazy form): a structural candidate not yet shifted gets its native-
+    // like shift now; since the dual path reads d_j only through the ratio
+    // test, this equals shifting every eligible column at entry.  Local
+    // perturbation of tied candidates (degeneracy ladder) covers the rest.
+    const bool lazyEntry = entryPerturb && lazyEntryPerturb;
+    const bool ties = perturbTies && degenerateSteps_ >= perturbAfterDegenerate;
+    if (lazyEntry || ties) {
       const double* const av = alphaRow_.values();
       const int32_t* const ai = alphaRow_.index();
       const double cand = tol_.candidate;
@@ -1855,6 +1956,15 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         const uint8_t st = s.status[size_t(j)];
         const double ahat = sign * av[j];
         if (!((st == kVarLower && ahat > cand) || (st == kVarUpper && ahat < -cand))) continue;
+        if (lazyEntry && j < n_) {
+          if (s.cost[size_t(j)] != baseCost_[size_t(j)]) continue;
+          const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
+          const double cj = std::fabs(baseCost_[size_t(j)]) / scale_[size_t(j)];
+          const double xi = (1 + u) * entryPerturbBase * (1 + cj) * scale_[size_t(j)];
+          addShift(j, st == kVarLower ? xi : -xi, &counters_.entryShifts);
+          continue;
+        }
+        if (!ties) continue;
         if (!perturbAgain && s.cost[size_t(j)] != baseCost_[size_t(j)]) continue;
         const double tolDj = tolD_[size_t(j)];
         if (std::fabs(s.d[size_t(j)]) > tolDj) continue;

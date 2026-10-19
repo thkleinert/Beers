@@ -288,6 +288,7 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
   if (std::getenv("PIN_BENCH_NO_EXCHANGE")) rp.engine().exchangeRestore = false;
   if (const char* e = std::getenv("PIN_BENCH_WEIGHT_UPDATE")) rp.engine().weightUpdate = std::atoi(e);
   if (std::getenv("PIN_BENCH_NO_CARRY")) rp.engine().carryWeights = false;
+  if (std::getenv("PIN_BENCH_LAZY_ENTRY")) rp.engine().lazyEntryPerturb = true;
   if (const char* e = std::getenv("PIN_BENCH_WORK_TRIGGER")) rp.engine().tolerances().workTrigger = std::atof(e);
   if (const char* e = std::getenv("PIN_BENCH_PERTURB")) {
     rp.engine().perturbScale = std::atof(e);
@@ -584,11 +585,11 @@ int main(int argc, char** argv) {
                 (long long)c.weightSeeds, c.maxDrift, (long long)B[0].cpSaved,
                 (long long)B[0].cpHits, (long long)B[0].cpMisses);
     std::printf("B counters2: verifications=%lld verifyFailures=%lld primalCleanups=%lld "
-                "perturbations=%lld tiePert=%lld coldExchanges=%lld exchangeSwaps=%lld full=%lld (nobase %lld period %lld "
+                "perturbations=%lld tiePert=%lld entryPert=%lld coldExchanges=%lld exchangeSwaps=%lld full=%lld (nobase %lld period %lld "
                 "work %lld shifted %lld)\n",
                 (long long)c.verifications, (long long)c.verifyFailures,
                 (long long)c.primalCleanups, (long long)c.perturbations,
-                (long long)c.tiePerturbations,
+                (long long)c.tiePerturbations, (long long)c.entryPerturbations,
                 (long long)c.coldExchanges, (long long)c.exchangeSwaps,
                 (long long)c.fullVerifications, (long long)c.fullVerifyReasons[0],
                 (long long)c.fullVerifyReasons[1], (long long)c.fullVerifyReasons[2],
