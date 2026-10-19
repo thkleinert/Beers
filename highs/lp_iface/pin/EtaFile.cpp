@@ -20,10 +20,7 @@ void EtaFile::reset(int m, bool rowIndex) {
   pivotVal_.assign(1, 0.0);
   slotSerial_.assign(1, nextFactorSerial());
   if (rowIndex_) rowHead_.assign(size_t(m), -1);
-  eSlot_.clear();
-  eNext_.clear();
-  eSerial_.clear();
-  eVal_.clear();
+  rowUsed_ = 0;
 }
 
 bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
@@ -46,32 +43,47 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
   const uint64_t serial = nextFactorSerial();
   int32_t end = begin;
   const double drop = tol.drop;
-  auto put = [&](int i) {
-    const double a = v[i];
-    if (i == p || !(std::fabs(a) >= drop)) return;
-    pIdx_[size_t(end)] = i;
-    pVal_[size_t(end)] = a;
-    ++end;
-    if (rowIndex_) {
-      eSlot_.push_back(j);
-      eSerial_.push_back(serial);
-      eVal_.push_back(a);
-      eNext_.push_back(rowHead_[size_t(i)]);
-      rowHead_[size_t(i)] = int32_t(eSlot_.size()) - 1;
-    }
-  };
-  if (eta.indexed()) {
-    const int32_t* const idx = eta.index();
-    for (int k = 0, n = eta.count(); k < n; ++k) put(idx[k]);
-  } else {
-    for (int i = 0, n = eta.dim(); i < n; ++i) put(i);
-  }
+  int32_t* const pIdx = pIdx_.data();
+  double* const pVal = pVal_.data();
   if (rowIndex_) {
-    eSlot_.push_back(j);
-    eSerial_.push_back(serial);
-    eVal_.push_back(pv);
-    eNext_.push_back(rowHead_[size_t(p)]);
-    rowHead_[size_t(p)] = int32_t(eSlot_.size()) - 1;
+    // Room for every stored entry plus the pivot entry.
+    const size_t need = size_t(rowUsed_) + (room - size_t(begin)) + 1;
+    if (rows_.size() < need) rows_.resize(need + need / 2 + 16);
+    RowEntry* const rows = rows_.data();
+    int32_t* const head = rowHead_.data();
+    int32_t used = rowUsed_;
+    auto put = [&](int i) {
+      const double a = v[i];
+      if (i == p || !(std::fabs(a) >= drop)) return;
+      pIdx[end] = i;
+      pVal[end] = a;
+      ++end;
+      rows[used] = RowEntry{j, head[i], serial, a};
+      head[i] = used++;
+    };
+    if (eta.indexed()) {
+      const int32_t* const idx = eta.index();
+      for (int k = 0, n = eta.count(); k < n; ++k) put(idx[k]);
+    } else {
+      for (int i = 0, n = eta.dim(); i < n; ++i) put(i);
+    }
+    rows[used] = RowEntry{j, head[p], serial, pv};
+    head[p] = used++;
+    rowUsed_ = used;
+  } else {
+    auto put = [&](int i) {
+      const double a = v[i];
+      if (i == p || !(std::fabs(a) >= drop)) return;
+      pIdx[end] = i;
+      pVal[end] = a;
+      ++end;
+    };
+    if (eta.indexed()) {
+      const int32_t* const idx = eta.index();
+      for (int k = 0, n = eta.count(); k < n; ++k) put(idx[k]);
+    } else {
+      for (int i = 0, n = eta.dim(); i < n; ++i) put(i);
+    }
   }
   start_[size_t(j)] = end;
   pivotPos_[size_t(j)] = p;
@@ -138,13 +150,15 @@ void EtaFile::applyBackwardRows(IndexedVector& c) const {
   const int32_t* const cidx = c.index();
   const uint64_t* const ser = slotSerial_.data();
   const int t = t_;
+  const RowEntry* const rows = rows_.data();
+  const int32_t* const head = rowHead_.data();
   for (int k = 0, n = c.count(); k < n; ++k) {
     const int i = cidx[k];
     const double ci = cv[i];
     if (ci == 0) continue;
-    for (int32_t e = rowHead_[size_t(i)]; e >= 0; e = eNext_[size_t(e)]) {
-      const int j = eSlot_[size_t(e)];
-      if (j <= t && ser[j] == eSerial_[size_t(e)]) acc[j] += eVal_[size_t(e)] * ci;
+    for (int32_t e = head[i]; e >= 0; e = rows[e].next) {
+      const RowEntry& re = rows[e];
+      if (re.slot <= t && ser[re.slot] == re.serial) acc[re.slot] += re.value * ci;
     }
   }
   for (int j = t; j >= 1; --j) {
@@ -155,9 +169,9 @@ void EtaFile::applyBackwardRows(IndexedVector& c) const {
     const double delta = nv - old;
     if (delta == 0) continue;
     c.set(p, nv);
-    for (int32_t e = rowHead_[size_t(p)]; e >= 0; e = eNext_[size_t(e)]) {
-      const int jj = eSlot_[size_t(e)];
-      if (jj < j && ser[jj] == eSerial_[size_t(e)]) acc[jj] += eVal_[size_t(e)] * delta;
+    for (int32_t e = head[p]; e >= 0; e = rows[e].next) {
+      const RowEntry& re = rows[e];
+      if (re.slot < j && ser[re.slot] == re.serial) acc[re.slot] += re.value * delta;
     }
   }
 }

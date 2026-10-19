@@ -40,7 +40,7 @@ class EtaFile {
   uint64_t serial(int t) const { return slotSerial_[size_t(t)]; }
   // Live off-pivot entries E (pool end of the live slots).
   int64_t liveEntries() const { return start_[size_t(t_)]; }
-  int64_t rowIndexEntries() const { return int64_t(eSlot_.size()); }
+  int64_t rowIndexEntries() const { return int64_t(rowUsed_); }
   bool hasRowIndex() const { return rowIndex_; }
   int pivotPosition(int j) const { return pivotPos_[size_t(j)]; }
   double pivotValue(int j) const { return pivotVal_[size_t(j)]; }
@@ -73,10 +73,17 @@ class EtaFile {
   std::vector<int32_t> pIdx_;
   DoubleArray pVal_;
   // Row index.
+  // One pool of row-list entries (M4e: one capacity check per append, one
+  // cache line per visited entry instead of four arrays).
+  struct RowEntry {
+    int32_t slot;
+    int32_t next;
+    uint64_t serial;
+    double value;
+  };
   std::vector<int32_t> rowHead_;
-  std::vector<int32_t> eSlot_, eNext_;
-  std::vector<uint64_t> eSerial_;
-  std::vector<double> eVal_;
+  std::vector<RowEntry> rows_;
+  int32_t rowUsed_ = 0;
   // Scratch for the row-index BTRAN (per slot accumulators).
   mutable std::vector<double> acc_;
 };

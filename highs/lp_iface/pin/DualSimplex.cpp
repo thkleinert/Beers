@@ -1939,17 +1939,34 @@ void DualSimplex::price(const IndexedVector& rho) {
       }
     }
   } else {
+    // Column-wise PRICE with the drop and the ascending index of pack()
+    // fused in (M4e: one sweep instead of two; same values, same index
+    // order: structurals ascending, then logicals ascending).
     const int32_t* const cs = lp_.colStart();
     const int32_t* const rix = lp_.rowIndex();
     const double* const cv = lp_.colValue();
     double* const av = alphaRow_.values();
-    alphaRow_.dropIndex();
+    int32_t* const out = alphaRow_.index();
+    const double drop = tol_.drop;
+    int cnt = 0;
     for (int j = 0; j < n_; ++j) {
       if (!varEligible(s.status[size_t(j)])) continue;
       double sum = 0;
       for (int32_t e = cs[j]; e < cs[j + 1]; ++e) sum += rv[rix[e]] * cv[e];
-      av[j] = sum;
+      if (!(std::fabs(sum) < drop)) {
+        av[j] = sum;
+        out[cnt++] = j;
+      }
     }
+    const uint8_t* const st = s.status.data() + n_;
+    for (int i = 0; i < m_; ++i) {
+      const double r = rv[i];
+      if (r == 0 || st[i] == kVarBasic || std::fabs(r) < drop) continue;
+      av[n_ + i] = -r;
+      out[cnt++] = n_ + i;
+    }
+    alphaRow_.adoptIndex(cnt);
+    return;
   }
   for (int a = 0; a < rc; ++a) {
     const int i = ri[a];
