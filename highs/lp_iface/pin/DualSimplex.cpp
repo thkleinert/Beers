@@ -202,10 +202,10 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   rejectedList_.clear();
   artSide_.assign(size_t(nm), 0);
   needPhase1_ = false;
+  // The adaptive phase-1 statistics (shiftCleanupEwma_, shiftSamples_)
+  // survive loads: a new epoch of the same tree (cut rows added) keeps what
+  // was learned instead of paying 8 shift-path samples again.
   solvePhase1Choice_ = -1;
-  shiftCleanupEwma_ = 0;
-  shiftSamples_ = 0;
-  phase1Choices_ = 0;
   phase1Active_ = false;
   artList_.clear();
   artCount_ = 0;
