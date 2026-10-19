@@ -9,10 +9,14 @@
 
 #include <algorithm>
 #include <cassert>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <mutex>
+#include <string>
 
 #include "bilevel/data/env_flag.hpp"
 #include "lp_iface/HighsLpBackend.h"
@@ -50,6 +54,56 @@ static LpSolveRequest cleanupRequest(const HighsMipSolverData& mipdata,
   if (worker.clamp) request.work_deadline = worker.stop_tick;
   return request;
 }
+
+// ---- HBS_LAMBDA_CLEANUP_TRACE=<path> --------------------------------------
+// Open-loop capture of the branching cleanup LP stream for pin-cleanup-replay
+// (check/bilevel/PinCleanupReplay.cpp).  Text, one line per item, doubles in
+// C99 hex (%a, exact round trip):
+//   M wid gen ncol nrow nnz iterlimit selfcontained feastol   (one per build)
+//   c/l/u <ncol doubles>  L/U <nrow doubles>  s <ncol+1>  i <nnz>  v <nnz>
+//   x k rows...       the mixed rows the infeasibility probe frees
+//   C wid call parent depth basishash    (one per run() that solves)
+//   K k (pair col primal rawdual)*      raw-violated pairs, col = cleanup col
+//   b k (j lo up)*    o k (j cost)*    r k (i lo up)*   (sparse edits, FASTLANE)
+//   S kind status objective iterations ns   kind w warm, c cold, p probe
+//   P                 the probe freed the x rows (before its S p)
+//   E result k cleaned...                result 0 fallback, 1 cleaned, 2 prune
+// Every call's edits are relative to the previous call of the same worker
+// (wid), so a replay that applies them in order holds the captured LP at
+// every solve whatever the solver did.  parent = trace call id of the
+// nearest ancestor call by depth (-1 none).  Elastic repair LPs are not
+// traced.  Only the FASTLANE route is traced.
+namespace {
+struct CleanupTraceFile {
+  FILE* f = nullptr;
+  std::mutex mu;
+  int next_id = 0;
+};
+CleanupTraceFile& cleanupTrace() {
+  static CleanupTraceFile* t = [] {
+    CleanupTraceFile* x = new CleanupTraceFile;
+    if (const char* e = std::getenv("HBS_LAMBDA_CLEANUP_TRACE"))
+      x->f = std::fopen(e, "w");
+    return x;
+  }();
+  return *t;
+}
+void traceDouble(std::string& out, double v) {
+  char buf[40];
+  std::snprintf(buf, sizeof(buf), " %a", v);
+  out += buf;
+}
+void traceInt(std::string& out, long long v) {
+  char buf[24];
+  std::snprintf(buf, sizeof(buf), " %lld", v);
+  out += buf;
+}
+void traceWrite(const std::string& text) {
+  CleanupTraceFile& t = cleanupTrace();
+  std::lock_guard<std::mutex> lock(t.mu);
+  std::fwrite(text.data(), 1, text.size(), t.f);
+}
+}  // namespace
 
 // DEFAULT ON.  HBS_LAMBDA_CLEANUP=0 restores the un-cleaned pair scoring.
 // Flipped after a 434-instance measurement: +8 solved, zero lost, search
@@ -441,6 +495,51 @@ static bool buildWorkerLp(const HighsLambdaCleanup& lc,
     model.col_lower[c] = full.col_lower_[lc.float_cols[c]];
     model.col_upper[c] = full.col_upper_[lc.float_cols[c]];
   }
+  if (!elastic && cleanupTrace().f && lambdaCleanupFastLane()) {
+    CleanupTraceFile& t = cleanupTrace();
+    if (worker.trace_id < 0) {
+      std::lock_guard<std::mutex> lock(t.mu);
+      worker.trace_id = t.next_id++;
+    }
+    worker.trace_path.clear();
+    std::string out = "M";
+    traceInt(out, worker.trace_id);
+    traceInt(out, (long long)lc.generation);
+    traceInt(out, model.num_col);
+    traceInt(out, model.num_row);
+    traceInt(out, (long long)model.a_index.size());
+    traceInt(out, iteration_limit >= kLpCountInf ? -1LL : (long long)iteration_limit);
+    traceInt(out, lc.rows_self_contained ? 1 : 0);
+    traceDouble(out, mipdata.feastol);
+    auto vec = [&](const char* tag, const std::vector<double>& v) {
+      out += "\n";
+      out += tag;
+      for (double x : v) traceDouble(out, x);
+    };
+    vec("c", model.col_cost);
+    vec("l", model.col_lower);
+    vec("u", model.col_upper);
+    vec("L", model.row_lower);
+    vec("U", model.row_upper);
+    out += "\ns";
+    for (LpIndex k : model.a_start) traceInt(out, (long long)k);
+    out += "\ni";
+    for (LpIndex k : model.a_index) traceInt(out, (long long)k);
+    vec("v", model.a_value);
+    std::string mixed;
+    long long num_mixed = 0;
+    for (HighsInt r = 0; r < m; ++r)
+      if (lc.rows[r].is_row_pair || !lc.rows[r].fixed_entries.empty()) {
+        traceInt(mixed, r);
+        ++num_mixed;
+      }
+    out += "\nx";
+    traceInt(out, num_mixed);
+    out += mixed;
+    out += "\n";
+    traceWrite(out);
+    std::fflush(t.f);
+  }
   if (!elastic) {
     worker.applied_lb = model.col_lower;
     worker.applied_ub = model.col_upper;
@@ -494,20 +593,122 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   }
   LpSolverInterface& lp = *worker.lp;
   const HighsInt n = (HighsInt)float_cols.size();
+  HighsLambdaCleanupWorker::Scratch& sc = *worker.scratch;
+  // HBS_LAMBDA_CLEANUP_TRACE (see the format above): this call's record,
+  // written once by the guard at every return.
+  struct TraceCall {
+    bool on = false;
+    std::string text;
+    std::vector<std::pair<HighsInt, HighsInt>> cand;  // (pair, cleanup col)
+    const std::vector<double>* cleaned = nullptr;
+    int result = 0;
+    ~TraceCall() {
+      if (!on) return;
+      text += "E";
+      traceInt(text, result);
+      traceInt(text, (long long)cand.size());
+      for (const auto& pc : cand)
+        traceDouble(text, cleaned && pc.second >= 0 &&
+                                  pc.second < (HighsInt)cleaned->size()
+                              ? (*cleaned)[pc.second]
+                              : std::nan(""));
+      text += "\n";
+      traceWrite(text);
+    }
+  } trace;
+  trace.on = cleanupTrace().f != nullptr && worker.trace_id >= 0 &&
+             lambdaCleanupFastLane();
+  if (trace.on) {
+    const int64_t call = worker.trace_calls++;
+    int64_t parent = -1;
+    const int depth = worker.trace_depth;
+    if (depth >= 0) {
+      if ((int)worker.trace_path.size() > depth)
+        worker.trace_path.resize(depth);
+      for (int d = (int)worker.trace_path.size() - 1; d >= 0; --d)
+        if (worker.trace_path[d] >= 0) {
+          parent = worker.trace_path[d];
+          break;
+        }
+      worker.trace_path.resize(depth + 1, -1);
+      worker.trace_path[depth] = call;
+    }
+    LpBasis basis;
+    uint64_t hash = 1469598103934665603ULL;
+    if (lp.getBasis(basis) != LpReturn::kError && basis.valid) {
+      for (LpBasisStatus st : basis.col_status) {
+        hash ^= (uint64_t)st + 1;
+        hash *= 1099511628211ULL;
+      }
+      for (LpBasisStatus st : basis.row_status) {
+        hash ^= (uint64_t)st + 1;
+        hash *= 1099511628211ULL;
+      }
+    } else {
+      hash = 0;
+    }
+    trace.text = "C";
+    traceInt(trace.text, worker.trace_id);
+    traceInt(trace.text, (long long)call);
+    traceInt(trace.text, (long long)parent);
+    traceInt(trace.text, depth);
+    char hb[24];
+    std::snprintf(hb, sizeof(hb), " %016llx", (unsigned long long)hash);
+    trace.text += hb;
+    trace.text += "\nK";
+    std::string body;
+    for (HighsInt i = 0; i < numpairs; ++i) {
+      if (!pv[i].valid || pv[i].violation <= feastol) continue;
+      trace.cand.emplace_back(i, pair_dual_col[i]);
+      traceInt(body, i);
+      traceInt(body, pair_dual_col[i]);
+      traceDouble(body, pv[i].primal);
+      traceDouble(body, pv[i].dual);
+    }
+    traceInt(trace.text, (long long)trace.cand.size());
+    trace.text += body;
+    trace.text += "\n";
+  }
+  worker.trace_depth = -1;
+  auto traceEdits = [&](const char* tag, bool two) {
+    if (!trace.on) return;
+    trace.text += tag;
+    traceInt(trace.text, (long long)sc.idx.size());
+    for (size_t k = 0; k < sc.idx.size(); ++k) {
+      traceInt(trace.text, (long long)sc.idx[k]);
+      traceDouble(trace.text, sc.v1[k]);
+      if (two) traceDouble(trace.text, sc.v2[k]);
+    }
+    trace.text += "\n";
+  };
   // HBS_LAMBDA_CLEANUP_FASTLANE: send only the entries that changed since
   // the last call, through the interface's set-form edits (every backend).
   const bool fast = lambdaCleanupFastLane();
   static const bool profile = std::getenv("HBS_LAMBDA_CLEANUP_STATS") != nullptr;
-  HighsLambdaCleanupWorker::Scratch& sc = *worker.scratch;
   if (profile && fast) ++sparse_calls_;
   // Every solve is the backend's full solve with its final status checks
   // (Highs::run() on the HiGHS backend); only the edits before it differ.
-  auto solve = [&](LpStart start, LpSolveResult& out) -> LpReturn {
+  auto solve = [&](LpStart start, LpSolveResult& out,
+                   char kind) -> LpReturn {
     const double start_time = profile ? mipdata.mipsolver.timer_.read() : 0.0;
     if (profile) ++solve_calls_;
-    const LpReturn status =
-        lp.solve(cleanupRequest(mipdata, worker, start), out);
+    const auto wall0 = std::chrono::steady_clock::now();
+    LpSolveRequest request = cleanupRequest(mipdata, worker, start);
+    request.hints |= kLpHintBilevelCleanup;
+    const LpReturn status = lp.solve(request, out);
     if (profile) solve_time_ += mipdata.mipsolver.timer_.read() - start_time;
+    if (trace.on) {
+      trace.text += "S ";
+      trace.text += kind;
+      traceInt(trace.text, status == LpReturn::kError ? -1 : (int)out.status);
+      traceDouble(trace.text, out.objective);
+      traceInt(trace.text, (long long)out.simplex_iterations);
+      traceInt(trace.text,
+               (long long)std::chrono::duration_cast<std::chrono::nanoseconds>(
+                   std::chrono::steady_clock::now() - wall0)
+                   .count());
+      trace.text += "\n";
+    }
     return status;
   };
   const double t_update = profile ? mipdata.mipsolver.timer_.read() : 0.0;
@@ -545,6 +746,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
         bounds_changed_ += (int64_t)sc.idx.size();
         bounds_skipped_ += n - (int64_t)sc.idx.size();
       }
+      traceEdits("b", true);
       if (!sc.idx.empty())
         lp_desc_ok &= lp.changeColBounds((LpIndex)sc.idx.size(), sc.idx.data(),
                                          sc.v1.data(), sc.v2.data()) !=
@@ -600,6 +802,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
         costs_changed_ += (int64_t)sc.idx.size();
         costs_skipped_ += n - (int64_t)sc.idx.size();
       }
+      traceEdits("o", false);
       if (!sc.idx.empty())
         lp_desc_ok &= lp.changeColCosts((LpIndex)sc.idx.size(), sc.idx.data(),
                                         sc.v1.data()) != LpReturn::kError;
@@ -668,6 +871,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
       rows_changed_ += (int64_t)sc.idx.size();
       rows_skipped_ += mutable_rows - (int64_t)sc.idx.size();
     }
+    traceEdits("r", true);
     if (!sc.idx.empty())
       lp_desc_ok &= lp.changeRowBounds((LpIndex)sc.idx.size(), sc.idx.data(),
                                        sc.v1.data(), sc.v2.data()) !=
@@ -685,7 +889,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   // Warm start from the retained basis is automatic (persistent instance,
   // presolve off, only costs and bounds changed).
   LpSolveResult result;
-  solve(LpStart::kWarm, result);
+  solve(LpStart::kWarm, result, 'w');
   lp_iters_ += lastRunIters(result);
   LpReturn run_status = LpReturn::kOk;
   if (result.status != LpStatus::kOptimal) {
@@ -694,7 +898,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     // plainly feasible).  These LPs are tiny; a cold re-solve costs
     // microseconds and converts nearly all of them.
     ++retries_cold_;
-    run_status = solve(LpStart::kCold, result);
+    run_status = solve(LpStart::kCold, result, 'c');
     lp_iters_ += lastRunIters(result);
   }
   // A failed solve must not feed the prune below: its status is not a
@@ -722,6 +926,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     // cannot refute the row system, and only this LP notices.  kUnknown or
     // an iteration-limit out prove nothing and fall back to raw values.
     if (rows_self_contained && st_real == LpStatus::kInfeasible) {
+      trace.result = 2;
       ++infeas_prunes_;
       time_ += mipdata.mipsolver.timer_.read() - t0;
       return Result::kInfeasiblePrune;
@@ -759,11 +964,13 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
         worker.generation = -1;
         probe_errored = true;
       } else if (has_pure_dual_row) {
-        const LpReturn probe_status = solve(LpStart::kCold, result);
+        if (trace.on) trace.text += "P\n";
+        const LpReturn probe_status = solve(LpStart::kCold, result, 'p');
         probe_errored = probe_status == LpReturn::kError;
         lp_iters_ += lastRunIters(result);
         if (probe_status != LpReturn::kError &&
             result.status == LpStatus::kInfeasible) {
+          trace.result = 2;
           ++infeas_prunes_;
           time_ += mipdata.mipsolver.timer_.read() - t0;
           return Result::kInfeasiblePrune;
@@ -785,6 +992,8 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   }
 
   cleaned_float = lp.colValues();
+  trace.result = 1;
+  trace.cleaned = &cleaned_float;
   cleaned_dual.resize(numpairs);
   for (HighsInt i = 0; i < numpairs; ++i) {
     cleaned_dual[i] = pair_dual_col[i] >= 0 ? cleaned_float[pair_dual_col[i]]
