@@ -41,6 +41,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -136,6 +137,15 @@ struct Counters {
   int64_t unprovenRows = 0;      // rays failing the relaxed Farkas check
   int64_t primalCleanups = 0;    // primal phase-2 runs after shift removal
   int64_t primalIterations = 0;
+  // R1 iteration anatomy: dual iterations with a zero dual step (dual
+  // degenerate), with a zero primal step (primal degenerate), with at
+  // least one BFRT flip; boxed columns moved by the entry perturbation's
+  // dual-feasibility repair.
+  int64_t dualDegenerate = 0;
+  int64_t primalDegenerate = 0;
+  int64_t flipIterations = 0;
+  int64_t perturbRepairFlips = 0;
+  int64_t perturbRepairShifts = 0;  // wrong signs after the entry perturbation shifted
   int64_t shiftRemovals = 0;
   int64_t sideFlipsAtStart = 0;  // boxed dual-infeasible nonbasics moved
   // Dual phase 1 by artificial bounds (M4d item 2): bounds placed, released
@@ -279,6 +289,16 @@ class DualSimplex {
   bool basisInverseRow(int r, double* out);
   bool basisTableauRow(int r, double* out);
   bool basisTableauColumn(int j, double* out);
+  // Diagnostics (R1): compares the live DSE weights with exact ones
+  // (||e_r^T B^{-1}||^2 on the current factor, scaled space) over all rows
+  // (infeasibleOnly: the rows CHUZR currently sees).  Ratios w/exact:
+  // max and min, mean |log10 ratio|, rows off by more than 2x.  false: no
+  // factored state.  Not for hot paths (one BTRAN per row).
+  struct WeightAccuracy {
+    int rows = 0, off2x = 0;
+    double maxRatio = 0, minRatio = 0, meanAbsLog10 = 0;
+  };
+  bool weightAccuracy(bool infeasibleOnly, WeightAccuracy& out);
   const std::vector<int32_t>& basicHeader() const { return state_.head; }
   const DualState& state() const { return state_; }
 
@@ -447,6 +467,15 @@ class DualSimplex {
   // updates after a refactor (6.3); false = 0.99 throughout
   // (HBS_PIN_HARRIS_RAMP=0).
   bool harrisRamp = true;
+  // Wrong-signed reduced costs created by the entry perturbation (through
+  // y) are repaired by cost shifts only, as the reference solver does
+  // (HBS_PIN_PERTURB_REPAIR=1); 0 = the install repair (flip boxed, shift
+  // or phase 1 the rest).
+  bool perturbRepairShift = false;
+  // Diagnostics (R1): one line per dual / primal iteration and per solve
+  // event (entry perturbation, refactor, shift removal, phase 1) to this
+  // stream when set.  Variables are numbered columns 0..n-1, rows n+i.
+  FILE* pivotLog = nullptr;
   bool coldEntry_ = false;  // the running iterate() came from solveFromBasis
   // HBS_PIN_SOLVE_LOG: entry facts of the running solve
   bool logEntryCold_ = false;
