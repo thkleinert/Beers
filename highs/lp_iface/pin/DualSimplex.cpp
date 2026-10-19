@@ -112,6 +112,11 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_BOUND_CLEAN_Y")) boundCleanY = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PHASE1_SHIFT")) phase1ShiftLimit = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PHASE1_BOX")) phase1Box = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_REPAIR")) perturbRepairShift = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_SHIFT_MARGIN")) shiftMargin = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_SHIFT_MARGIN_SCALE")) shiftMarginScale = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_LARGE_ALPHA")) largeAlphaCap = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_FREE_HARRIS")) freeHarris = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SEED"))
     perturbSeed = uint64_t(std::strtoull(e, nullptr, 10));
   // M4e kernel knobs.
@@ -539,6 +544,36 @@ void DualSimplex::computeExactWeights() {
   counters_.cycles[9] += cycles() - t0;
 }
 
+bool DualSimplex::weightAccuracy(bool infeasibleOnly, WeightAccuracy& out) {
+  out = WeightAccuracy();
+  if (!loaded_ || !state_.valid || !factor_.hasFactor()) return false;
+  const DualState& s = state_;
+  out.minRatio = kLpInf;
+  double sumLog = 0;
+  for (int r = 0; r < m_; ++r) {
+    if (infeasibleOnly && !(s.inList[size_t(r)] && s.infeasVal[size_t(r)] > 0)) continue;
+    rowRhs_.clear();
+    rowRhs_.set(r, 1.0);
+    factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
+    const double* const v = rho_.values();
+    const int32_t* const idx = rho_.index();
+    double w = 0;
+    for (int a = 0, c = rho_.count(); a < c; ++a) w += v[idx[a]] * v[idx[a]];
+    rho_.clear();
+    w = std::max(w, tol_.weightMin);
+    const double ratio = s.w[size_t(r)] / w;
+    out.maxRatio = std::max(out.maxRatio, ratio);
+    out.minRatio = std::min(out.minRatio, ratio);
+    sumLog += std::fabs(std::log10(ratio));
+    out.off2x += ratio > 2 || ratio < 0.5;
+    ++out.rows;
+  }
+  rowRhs_.clear();
+  if (out.rows) out.meanAbsLog10 = sumLog / out.rows;
+  else out.minRatio = 0;
+  return true;
+}
+
 void DualSimplex::rebuildInfeasibility() {
   DualState& s = state_;
   s.infeasList.clear();
@@ -589,9 +624,19 @@ void DualSimplex::addShift(int v, double amount, int64_t* source) {
   ++counters_.costShifts;
 }
 
+double DualSimplex::shiftTarget(int v, uint8_t st) {
+  // Reference-solver cost shifting: the shifted reduced cost lands at
+  // (1 + u) tolD on the feasible side instead of exactly 0, so repairs do
+  // not manufacture exact dual-degenerate ties.
+  if (shiftMargin == 0 || st == kVarFree) return 0.0;
+  const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
+  const double t = (1 + u) * shiftMarginScale * tolD_[size_t(v)];
+  return st == kVarLower ? t : -t;
+}
+
 void DualSimplex::repairUnboxed(int v, double dj, int64_t* shiftSource, IndexedVector& g) {
   if (dualPhase1 == 0 || phase1Active_ || std::fabs(dj) <= phase1ShiftLimit * tolD_[size_t(v)]) {
-    addShift(v, -dj, shiftSource);
+    addShift(v, (shiftMargin >= 2 ? shiftTarget(v, state_.status[size_t(v)]) : 0.0) - dj, shiftSource);
     return;
   }
   int mode = dualPhase1;
@@ -1327,6 +1372,10 @@ void DualSimplex::fixDualInfeasibility(bool allowShift) {
     const uint8_t st = s.status[size_t(v)];
     if (!varEligible(st)) continue;
     const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
+    if (pivotLog && ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol)))
+      std::fprintf(pivotLog, "F v=%d st=%d d=%.3e tolD=%.3e cost=%.3e base=%.3e lo=%.3e up=%.3e scale=%.3e\n", v, int(st), dj,
+                   tol, s.cost[size_t(v)], baseCost_[size_t(v)], s.lower[size_t(v)], s.upper[size_t(v)],
+                   scale_[size_t(v)]);
     if (st == kVarLower && dj < -tol) {
       if (s.upper[size_t(v)] < kLpInf) {
         const double dx = s.upper[size_t(v)] - s.x[size_t(v)];
@@ -2604,7 +2653,27 @@ void DualSimplex::perturbAtEntry(bool repair) {
     rho_.clear();
   }
   rowRhs_.clear();
-  if (repair) fixDualInfeasibility(true);
+  if (repair && perturbRepairShift) {
+    // As the reference solver after its cost perturbation (it forces phase
+    // 2 and corrects the first duals by cost shifts, never by flipping a
+    // boxed variable): every wrong sign the perturbation created through
+    // y (basic perturbed costs move all d_j) becomes a cost shift, removed
+    // at optimality with the perturbation.  Flipping instead moved boxed
+    // columns across big-M ranges (general30: 12 flips turned one pinned
+    // row into 54 infeasible rows, 69 iterations vs the reference's 5).
+    for (int v = 0, nm = n_ + m_; v < nm; ++v) {
+      const uint8_t st = s.status[size_t(v)];
+      if (!varEligible(st)) continue;
+      const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
+      if ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
+          (st == kVarFree && std::fabs(dj) > tol))
+        addShift(v, shiftTarget(v, st) - dj, &counters_.perturbRepairShifts);
+    }
+  } else if (repair) {
+    const int64_t f0 = counters_.sideFlipsAtStart;
+    fixDualInfeasibility(true);
+    counters_.perturbRepairFlips += counters_.sideFlipsAtStart - f0;
+  }
 }
 
 PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
@@ -2626,6 +2695,11 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     }
     if (perturb) perturbAtEntry();
   }
+  if (pivotLog)
+    std::fprintf(pivotLog, "S cold=%d infeas=%d entryInfeas=%d pertShifts=%lld repairFlips=%lld shifted=%zu\n",
+                 int(coldEntry_), logEntryInfeas_, int(s.infeasList.size()),
+                 (long long)(counters_.entryShifts - logEntryShifts_),
+                 (long long)counters_.perturbRepairFlips, s.shifted.size());
   const int nm = n_ + m_;
   const int64_t hardCap = 50 * int64_t(nm) + 10000;
   const int window = std::max(stallWindowMin, m_ / 20);
@@ -2669,6 +2743,8 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       const uint64_t tf_ = cycles();
       const bool okf_ = refactorAndRecompute(true);
       counters_.cycles[0] += cycles() - tf_;
+      if (pivotLog)
+        std::fprintf(pivotLog, "R it=%lld infeas=%zu\n", (long long)solveIterations_, s.infeasList.size());
       if (!okf_) {
         s.valid = false;
         finish(res, PinStatus::kUnreliable, PinDecline::kNoFactor);
@@ -2738,6 +2814,9 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           }
         }
         const bool dualInfeasible = removeShifts();
+        if (pivotLog)
+          std::fprintf(pivotLog, "U it=%lld dualInfeasible=%d wrongSign=%zu\n", (long long)solveIterations_,
+                       int(dualInfeasible), s.wrongSign.size());
         if (dualInfeasible) {
           if (shiftRounds_ >= 3) {
             finish(res, PinStatus::kUnreliable, PinDecline::kDualInfeasibleAfterShift);
@@ -2943,6 +3022,9 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     in.candidateTol = tol_.candidate;
     in.seed = uint64_t(counters_.iterations) * 0x9e3779b97f4a7c15ull + uint64_t(r);
     in.tieBreak = tieBreak;
+    in.finalCompareCap = largeAlphaCap;
+    in.log = pivotLog;
+    in.freeHarris = freeHarris;
     if (tieAvoidZeroCost) {
       if (avoidMask_.size() != size_t(nm)) {
         avoidMask_.assign(size_t(nm), 0);
@@ -2965,6 +3047,9 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       continue;
     }
     if (rt == RatioTest::kRejected) {
+      if (pivotLog)
+        std::fprintf(pivotLog, "X rejected r=%d out=%d delta=%.3e cand=%d alphaRow=%d x=%.6g lo=%.6g up=%.6g\n", r, p, delta,
+                     ratio_.candidates(), alphaRow_.count(), s.x[size_t(p)], s.lower[size_t(p)], s.upper[size_t(p)]);
       ++counters_.rejectedRows;
       rejected_[size_t(r)] = 1;
       rejectedList_.push_back(r);
@@ -3044,6 +3129,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     // Wrong-sign entering reduced cost: shift its cost (6.3, C3).
     if (ratio_.ratio() < 0) addShift(q, -s.d[size_t(q)], &counters_.shiftsRatio);
     const double thetaD = sign * ratio_.step();
+    double logThetaP = 0;
     // Zero dual steps (dual degenerate vertex); after perturbAfterDegenerate
     // of them tied candidates are perturbed (perturbTies).
     degenerateSteps_ += ratio_.step() == 0;
@@ -3117,6 +3203,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     // marked after the basis change.
     const double bound = delta < 0 ? s.lower[size_t(p)] : s.upper[size_t(p)];
     const double thetaP = (s.x[size_t(p)] - bound) / acr;
+    logThetaP = thetaP;
     {
       const double* const cv = alphaCol_.values();
       const int32_t* const ci = alphaCol_.index();
@@ -3177,6 +3264,18 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     if (q < n_) elig_.setEligible(q, false);
     if (p < n_ && s.status[size_t(p)] != kVarFixed) elig_.setEligible(p, true);
     { const uint64_t t0_ = cycles(); factor_.update(r, q, alphaCol_); counters_.cycles[8] += cycles() - t0_; }
+    counters_.dualDegenerate += ratio_.step() == 0;
+    counters_.primalDegenerate += logThetaP == 0;
+    counters_.flipIterations += !flips.empty();
+    if (pivotLog)
+      std::fprintf(pivotLog,
+                   "D it=%lld r=%d out=%d in=%d sgn=%d delta=%.3e score=%.3e w=%.3e step=%.3e ratio=%.3e "
+                   "piv=%.3e thP=%.3e cand=%d passes=%d flips=%zu grp=%zu sinceRf=%d ph1=%d art=%d shifted=%zu "
+                   "infeas=%zu\n",
+                   (long long)solveIterations_, r, p, q, int(sign), delta, delta * delta / std::max(wr, tol_.weightMin), wr,
+                   ratio_.step(), ratio_.ratio(), ratio_.pivot(), logThetaP, ratio_.candidates(),
+                   ratio_.passes(), flips.size(), ratio_.group().size(), itersSinceRefactor_,
+                   int(phase1Active_), artCount_, s.shifted.size(), s.infeasList.size());
     // Infeasibility of touched positions.
     {
       CycleScope ms_(counters_.extraCycles[14]);
@@ -3341,6 +3440,7 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
       alphaCol_.clear();
       ++solveIterations_;
       ++counters_.primalIterations;
+      if (pivotLog) std::fprintf(pivotLog, "P it=%lld flip in=%d theta=%.3e\n", (long long)solveIterations_, q, theta);
       continue;
     }
     const double acr = av[r];
@@ -3427,6 +3527,8 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
     ++solveIterations_;
     ++itersSinceRefactor_;
     ++counters_.primalIterations;
+    if (pivotLog)
+      std::fprintf(pivotLog, "P it=%lld r=%d out=%d in=%d theta=%.3e\n", (long long)solveIterations_, r, p, q, theta);
   }
   return 1;
 }

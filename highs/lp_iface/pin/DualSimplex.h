@@ -41,6 +41,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -136,6 +137,15 @@ struct Counters {
   int64_t unprovenRows = 0;      // rays failing the relaxed Farkas check
   int64_t primalCleanups = 0;    // primal phase-2 runs after shift removal
   int64_t primalIterations = 0;
+  // R1 iteration anatomy: dual iterations with a zero dual step (dual
+  // degenerate), with a zero primal step (primal degenerate), with at
+  // least one BFRT flip; boxed columns moved by the entry perturbation's
+  // dual-feasibility repair.
+  int64_t dualDegenerate = 0;
+  int64_t primalDegenerate = 0;
+  int64_t flipIterations = 0;
+  int64_t perturbRepairFlips = 0;
+  int64_t perturbRepairShifts = 0;  // wrong signs after the entry perturbation shifted
   int64_t shiftRemovals = 0;
   int64_t sideFlipsAtStart = 0;  // boxed dual-infeasible nonbasics moved
   // Dual phase 1 by artificial bounds (M4d item 2): bounds placed, released
@@ -301,6 +311,16 @@ class DualSimplex {
   bool basisInverseRow(int r, double* out);
   bool basisTableauRow(int r, double* out);
   bool basisTableauColumn(int j, double* out);
+  // Diagnostics (R1): compares the live DSE weights with exact ones
+  // (||e_r^T B^{-1}||^2 on the current factor, scaled space) over all rows
+  // (infeasibleOnly: the rows CHUZR currently sees).  Ratios w/exact:
+  // max and min, mean |log10 ratio|, rows off by more than 2x.  false: no
+  // factored state.  Not for hot paths (one BTRAN per row).
+  struct WeightAccuracy {
+    int rows = 0, off2x = 0;
+    double maxRatio = 0, minRatio = 0, meanAbsLog10 = 0;
+  };
+  bool weightAccuracy(bool infeasibleOnly, WeightAccuracy& out);
   const std::vector<int32_t>& basicHeader() const { return state_.head; }
   const DualState& state() const { return state_; }
 
@@ -491,6 +511,36 @@ class DualSimplex {
   // updates after a refactor (6.3); false = 0.99 throughout
   // (HBS_PIN_HARRIS_RAMP=0).
   bool harrisRamp = true;
+  // Wrong-signed reduced costs created by the entry perturbation (basic
+  // perturbed costs move y, hence every d_j) are repaired by cost shifts
+  // only, as the reference solver does after its perturbation (it forces
+  // phase 2 and never flips a boxed variable there).  DEFAULT (R1,
+  // HBS_PIN_PERTURB_REPAIR=0 restores the install repair: flip boxed,
+  // shift / phase 1 the rest).  Same-basis record replay (pin-iter-cmp),
+  // iterations ours/native before -> after: OR30 3.05 -> 0.88, enigma
+  // 2.76 -> 1.17, ic97 6.48 -> 0.35, ns1688347 8.5 -> 1.7, interKP 1.41 ->
+  // 0.80: each flip moved a boxed column across its range (big-M bounds
+  // on general30: one pinned row became 54 infeasible rows).
+  bool perturbRepairShift = true;
+  // Target of a repair cost shift (HBS_PIN_SHIFT_MARGIN): 0 d = 0 (C3), 1
+  // d = (1 + u) shiftMarginScale tolD on the feasible side for the
+  // perturbation repair (reference solver: (1 + u) tolD), 2 also for
+  // install / release repairs of unboxed columns.  DEFAULT 1 with scale
+  // 0.1 (R1): d = 0 targets are exact dual-degenerate ties (enigma replay
+  // 1.17 -> 1.15, OR10x500_10 0.76 -> 0.75); scale 1 iterates least but
+  // moved general30-30-10 nodes above the reference range (8 seeds
+  // 5588-5877 vs 4923-5769), scale 0.1 keeps them inside (5356-5748).
+  int shiftMargin = 1;
+  double shiftMarginScale = 0.1;  // HBS_PIN_SHIFT_MARGIN_SCALE
+  // Ratio test large-alpha fallback cap (RatioTest::Input::finalCompareCap,
+  // HBS_PIN_LARGE_ALPHA; 0 off, the reference solver uses 1).
+  double largeAlphaCap = 0;
+  // Harris slack for free ratio-test candidates (HBS_PIN_FREE_HARRIS).
+  bool freeHarris = false;
+  // Diagnostics (R1): one line per dual / primal iteration and per solve
+  // event (entry perturbation, refactor, shift removal, phase 1) to this
+  // stream when set.  Variables are numbered columns 0..n-1, rows n+i.
+  FILE* pivotLog = nullptr;
   bool coldEntry_ = false;  // the running iterate() came from solveFromBasis
   // HBS_PIN_SOLVE_LOG: entry facts of the running solve
   bool logEntryCold_ = false;
@@ -617,6 +667,7 @@ class DualSimplex {
   // (dual phase 1, see dualPhase1): cost shift when small, else an
   // artificial bound with the primal move added to g.
   void repairUnboxed(int v, double dj, int64_t* shiftSource, IndexedVector& g);
+  double shiftTarget(int v, uint8_t status);
   void placeArtificial(int v, bool wantUpper, IndexedVector& g);
   // Restores the true (infinite) bound of v; its status and value stay.
   void releaseArtificial(int v);

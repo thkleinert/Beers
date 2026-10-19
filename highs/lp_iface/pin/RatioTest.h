@@ -24,6 +24,7 @@
 #define LP_IFACE_PIN_RATIO_TEST_H_
 
 #include <cstdint>
+#include <cstdio>
 #include <vector>
 
 #include "lp_iface/pin/IndexedVector.h"
@@ -55,6 +56,15 @@ class RatioTest {
     uint64_t seed = 0;                // tie-break seed
     bool tieBreak = true;
     int maxPasses = 64;
+    // Large-alpha fallback (the reference solver's final choice): when the
+    // best |ahat| of the final group is at most finalCompare = min(0.1 *
+    // max_j |ahat_j|, finalCompareCap), the entering variable comes from
+    // the latest earlier (flipped) group whose best |ahat| exceeds it; the
+    // groups from that one on are not flipped (shorter dual step, larger
+    // pivot).  0 = off.
+    double finalCompareCap = 0;
+    FILE* log = nullptr;  // diagnostics: one line per pass
+    bool freeHarris = false;  // Harris slack for free candidates too
     // S2 experiment (HBS_PIN_TIE_AVOID_ZEROCOST): when set, entering
     // candidates with avoid[j] != 0 (zero-cost structurals) are taken only
     // if no other member of the Harris group has |ahat| >= 0.1 max.
@@ -76,16 +86,22 @@ class RatioTest {
   const std::vector<int32_t>& group() const { return group_; }
   int passes() const { return passes_; }
   int candidates() const { return numCandidates_; }
+  int64_t fallbacks() const { return fallbacks_; }  // large-alpha fallbacks taken (cumulative)
 
  private:
   std::vector<int32_t> qIdx_;
   std::vector<double> qAhat_, qRatio_, qRelaxed_, qRange_;
   std::vector<int32_t> flips_;
+  // Flipped members (fallback): ahat and ratio by flips_ position, and the
+  // flips_ size at the start of each pass.
+  std::vector<double> fAhat_, fRatio_;
+  std::vector<size_t> passStart_;
   std::vector<int32_t> group_;
   int entering_ = -1;
   double step_ = 0, ratio_ = 0, pivot_ = 0;
   int passes_ = 0;
   int numCandidates_ = 0;
+  int64_t fallbacks_ = 0;
 };
 
 }  // namespace pinlp
