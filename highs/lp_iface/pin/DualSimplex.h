@@ -150,6 +150,9 @@ struct Counters {
   int64_t checkpoints = 0;
   int64_t activations = 0;
   int64_t activationRefactors = 0;
+  int64_t activationDiffs = 0;    // activations keeping the verification base
+  int64_t deltaColumns = 0;       // columns verified through delta updates
+  int64_t deltaRefreshes = 0;     // ... recomputed fresh (drift cap)
   int64_t polishRounds = 0;       // primal polish rounds (polishFraction)
   int64_t polishAborts = 0;       // ... ended by an unpivotable row
   int64_t weightSeeds = 0;
@@ -381,11 +384,22 @@ class DualSimplex {
   // verifyFullPeriod-th verification.
   bool incrementalVerify = true;
   int verifyFullPeriod = 32;
+  // Activations (restore by tag) keep the incremental verification base,
+  // marking what differs between the live state and the checkpoint dirty
+  // (M4b); false = full pass after every activation (M4 behaviour).
+  bool restoreKeepsVerifyBase = true;
   // Primal polish before Optimal (M4b): basics violating a bound by more
   // than polishFraction * tolP are pivoted out (at most 2 rounds per
   // solve); 1 disables it.
   double polishFraction = 0.01;
   double verifyFullFraction = 0.5;
+  // Incremental verification of the duals by row-wise delta updates of
+  // the verified d_j (work = lengths of the rows whose dual moved) instead
+  // of recomputing every column meeting them (M4b); a column whose charged
+  // update drift exceeds deltaDriftFraction * tolD_j is recomputed fresh.
+  // Environment HBS_PIN_DELTA_DUALS=0 restores the M4 rule.
+  bool deltaDuals = true;
+  double deltaDriftFraction = 0.01;
 
  private:
   // Setup / recompute.
@@ -520,6 +534,11 @@ class DualSimplex {
   double vObj_ = 0, vObjC_ = 0;
   std::vector<uint8_t> vVarFlag_, vRowFlag_, vColStamp_, vActRow_;
   std::vector<int32_t> vDirtyVars_, vDirtyRows_, vCols_, vRows_;
+  // Verified reduced costs d_j^v (structurals), the full pass's rounding
+  // allowance at their last fresh computation, the charged drift of the
+  // delta updates since, and the verified row duals y^v.
+  std::vector<double> vD_, vDAllow_, vDErr_, vY_;
+  std::vector<int32_t> vDeltaCols_;
   std::vector<uint8_t> rejected_; // m: rows rejected in this solve
   std::vector<int32_t> rejectedList_;
   std::vector<int32_t> refactorScratch_;
