@@ -55,6 +55,10 @@ class RatioTest {
     uint64_t seed = 0;                // tie-break seed
     bool tieBreak = true;
     int maxPasses = 64;
+    // S2 experiment (HBS_PIN_TIE_AVOID_ZEROCOST): when set, entering
+    // candidates with avoid[j] != 0 (zero-cost structurals) are taken only
+    // if no other member of the Harris group has |ahat| >= 0.1 max.
+    const uint8_t* avoid = nullptr;
   };
 
   Result run(const Input& in);

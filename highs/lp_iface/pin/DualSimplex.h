@@ -310,6 +310,24 @@ class DualSimplex {
   // (O(candidates); replay: OR30 warm iterations 15.0k vs 18.9k without,
   // general30 nodes 7.8-8.8k).
   bool lazyEntryPerturb = false;
+  // S2 variants: HBS_PIN_PERTURB=3 = mode 1 behind the reference solver's
+  // near-optimal gate; HBS_PIN_PERTURB_ZEROCOST=1 perturbs only zero-cost
+  // structurals (the dual block of a KKT model).
+  bool nearOptimalGate = false;
+  bool perturbZeroCostOnly = false;
+  // HBS_PIN_TIE_AVOID_ZEROCOST=1: Harris-group entering choice avoids
+  // zero-cost structurals (see RatioTest::Input::avoid).
+  bool tieAvoidZeroCost = false;
+  // HBS_PIN_PERTURB_UNIFORM=1: entry perturbation with r_j = 0 (no random
+  // component: xi_j = sigma_j (1 + |c_j|) base).
+  bool perturbUniform = false;
+  // HBS_PIN_PERTURB=4 (S2): no entry perturbation; at the first optimal
+  // point of a solve apply the same perturbation and walk the optimal face
+  // with primal cleanup pivots (post-solve vertex selection), then remove
+  // it as usual.
+  bool postPerturb = false;
+  bool postPerturbDone_ = false;
+  std::vector<uint8_t> avoidMask_;
   double entryPerturbBase = 1e-6;
   uint64_t perturbSeed = 0;
   bool perturbTies = true;
@@ -433,7 +451,7 @@ class DualSimplex {
 
   // Iteration.
   PinResult iterate(const PinRequest& request, PinResult result);
-  void perturbAtEntry();
+  void perturbAtEntry(bool repair = true);
   int chooseRow();
   void price(const IndexedVector& rho);
   bool cutoffProven(double cutoff);

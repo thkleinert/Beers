@@ -66,7 +66,13 @@ DualSimplex::DualSimplex() {
     const int mode = std::atoi(e);
     entryPerturb = mode != 0;
     lazyEntryPerturb = mode == 2;
+    nearOptimalGate = mode == 3;
+    postPerturb = mode == 4;
+    if (postPerturb) entryPerturb = false;
   }
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_ZEROCOST")) perturbZeroCostOnly = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_TIE_AVOID_ZEROCOST")) tieAvoidZeroCost = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_UNIFORM")) perturbUniform = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_TIES")) perturbTies = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_MULT")) entryPerturbMultiplier = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SCALED")) perturbScaled = std::atoi(e) != 0;
@@ -113,6 +119,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
     tolP_[size_t(v)] = tol_.primal / scale_[size_t(v)];
     tolD_[size_t(v)] = tol_.dual * scale_[size_t(v)];
   }
+  avoidMask_.clear();
   for (int j = 0; j < n_; ++j) {
     baseCost_[size_t(j)] = lp_.cost()[j];
     state_.cost[size_t(j)] = lp_.cost()[j];
@@ -1717,7 +1724,7 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   flipCol_.clear();
 }
 
-void DualSimplex::perturbAtEntry() {
+void DualSimplex::perturbAtEntry(bool repair) {
   // Native-like cost perturbation (as the reference solver's dual simplex
   // does at each solve): c~_j = c_j + sigma_j (1 + r_j) (1 + |c_j|) base,
   // base = 5e-7 * maxAbsCost (fourth root above 100, at most 1 when < 1%
@@ -1738,6 +1745,7 @@ void DualSimplex::perturbAtEntry() {
     const uint8_t st = s.status[size_t(j)];
     if (st == kVarFixed || st == kVarFree) continue;
     if (s.cost[size_t(j)] != baseCost_[size_t(j)]) continue;
+    if (perturbZeroCostOnly && baseCost_[size_t(j)] != 0) continue;
     // Units: original (sc = C_j) or, like the reference, the solver's
     // scaled space (sc = 1).
     const double sc = perturbScaled ? 1.0 : scale_[size_t(j)];
@@ -1753,7 +1761,7 @@ void DualSimplex::perturbAtEntry() {
     h ^= h >> 31;
     h *= 0x94d049bb133111ebull;
     h ^= h >> 29;
-    const double r = double(h >> 11) * (1.0 / 9007199254740992.0);
+    const double r = perturbUniform ? 0.0 : double(h >> 11) * (1.0 / 9007199254740992.0);
     const double xi = sigma * (1 + r) * (1 + std::fabs(c)) * perturbBaseOrig_ * entryPerturbMultiplier * sc;
     if (st == kVarBasic) {
       // Cost of a basic variable: y moves, its own d stays 0.
@@ -1783,12 +1791,24 @@ void DualSimplex::perturbAtEntry() {
     rho_.clear();
   }
   rowRhs_.clear();
-  fixDualInfeasibility(true);
+  if (repair) fixDualInfeasibility(true);
 }
 
 PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
   DualState& s = state_;
-  if (entryPerturb && !lazyEntryPerturb && s.valid && !s.infeasList.empty()) perturbAtEntry();
+  postPerturbDone_ = false;
+  if (entryPerturb && !lazyEntryPerturb && s.valid && !s.infeasList.empty()) {
+    // Mode 3 (S2): the reference solver's gate -- no perturbation when the
+    // entry point is near-optimal (fewer than 1000 primal infeasibilities,
+    // none larger than 1e-3 in scaled units).
+    bool perturb = true;
+    if (nearOptimalGate && s.infeasList.size() < 1000) {
+      double maxSq = 0;
+      for (int32_t r : s.infeasList) maxSq = std::max(maxSq, s.infeasVal[size_t(r)]);
+      perturb = maxSq >= 1e-6;
+    }
+    if (perturb) perturbAtEntry();
+  }
   const int nm = n_ + m_;
   const int64_t hardCap = 50 * int64_t(nm) + 10000;
   const int window = std::max(stallWindowMin, m_ / 20);
@@ -1853,6 +1873,23 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         finish(res, PinStatus::kUnreliable,
                unprovenRejected ? PinDecline::kUnprovenInfeasible : PinDecline::kPivotRejected);
         return res;
+      }
+      if (postPerturb && !postPerturbDone_ && s.shifted.empty() && s.wrongSign.empty()) {
+        postPerturbDone_ = true;
+        perturbAtEntry(false);
+        if (!dualFeasible()) {
+          const int pc = primalCleanup(req);
+          if (pc == 3) {
+            finish(res, PinStatus::kIterationLimit, PinDecline::kNone);
+            return res;
+          }
+          if (pc == 1) {
+            finish(res, PinStatus::kUnreliable, PinDecline::kDualInfeasibleAfterShift);
+            return res;
+          }
+          if (pc == 2) fixDualInfeasibility(true);
+        }
+        continue;
       }
       if (!s.shifted.empty()) {
         // A cutoff claim does not need the shifts removed (C5 charges them).
@@ -2001,6 +2038,13 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     in.candidateTol = tol_.candidate;
     in.seed = uint64_t(counters_.iterations) * 0x9e3779b97f4a7c15ull + uint64_t(r);
     in.tieBreak = tieBreak;
+    if (tieAvoidZeroCost) {
+      if (avoidMask_.size() != size_t(nm)) {
+        avoidMask_.assign(size_t(nm), 0);
+        for (int j = 0; j < n_; ++j) avoidMask_[size_t(j)] = baseCost_[size_t(j)] == 0;
+      }
+      in.avoid = avoidMask_.data();
+    }
     const uint64_t tr_ = cycles();
     const RatioTest::Result rt = ratio_.run(in);
     counters_.cycles[4] += cycles() - tr_;
