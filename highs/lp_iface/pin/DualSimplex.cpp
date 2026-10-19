@@ -117,6 +117,7 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_SHIFT_MARGIN_SCALE")) shiftMarginScale = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_LARGE_ALPHA")) largeAlphaCap = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_FREE_HARRIS")) freeHarris = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_FROZEN_RANDOM")) frozenRandom = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SEED"))
     perturbSeed = uint64_t(std::strtoull(e, nullptr, 10));
   // M4e kernel knobs.
@@ -624,12 +625,22 @@ void DualSimplex::addShift(int v, double amount, int64_t* source) {
   ++counters_.costShifts;
 }
 
+double DualSimplex::drawUniform(int v, uint64_t purpose) {
+  if (!frozenRandom) return double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
+  uint64_t h = (perturbSeed + 1) * 0x9e3779b97f4a7c15ull ^ (uint64_t(v) * 0xbf58476d1ce4e5b9ull) ^
+               (purpose * 0xd6e8feb86659fd93ull);
+  h ^= h >> 31;
+  h *= 0x94d049bb133111ebull;
+  h ^= h >> 29;
+  return double(h >> 11) * (1.0 / 9007199254740992.0);
+}
+
 double DualSimplex::shiftTarget(int v, uint8_t st) {
   // Reference-solver cost shifting: the shifted reduced cost lands at
   // (1 + u) tolD on the feasible side instead of exactly 0, so repairs do
   // not manufacture exact dual-degenerate ties.
   if (shiftMargin == 0 || st == kVarFree) return 0.0;
-  const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
+  const double u = drawUniform(v, 1);
   const double t = (1 + u) * shiftMarginScale * tolD_[size_t(v)];
   return st == kVarLower ? t : -t;
 }
@@ -2992,7 +3003,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         if (!((st == kVarLower && ahat > cand) || (st == kVarUpper && ahat < -cand))) continue;
         if (lazyEntry && j < n_) {
           if (s.cost[size_t(j)] != baseCost_[size_t(j)]) continue;
-          const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
+          const double u = drawUniform(j, 4);
           const double cj = std::fabs(baseCost_[size_t(j)]) / scale_[size_t(j)];
           const double xi = (1 + u) * entryPerturbBase * (1 + cj) * scale_[size_t(j)];
           addShift(j, st == kVarLower ? xi : -xi, &counters_.entryShifts);
@@ -3002,7 +3013,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         if (!perturbAgain && s.cost[size_t(j)] != baseCost_[size_t(j)]) continue;
         const double tolDj = tolD_[size_t(j)];
         if (std::fabs(s.d[size_t(j)]) > tolDj) continue;
-        const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
+        const double u = drawUniform(j, 2);
         const double xi = (1 + u) * perturbScale * tolDj;
         addShift(j, st == kVarLower ? xi : -xi, &counters_.tiePerturbations);
       }
@@ -3316,7 +3327,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           const uint8_t st = s.status[size_t(v)];
           if (st != kVarLower && st != kVarUpper) continue;
           if (std::fabs(s.d[size_t(v)]) > tolD_[size_t(v)]) continue;
-          const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
+          const double u = drawUniform(v, 3);
           const double xi = (1 + u) * 1e-7 * (scale_[size_t(v)] + std::fabs(baseCost_[size_t(v)]));
           addShift(v, st == kVarLower ? xi : -xi, nullptr);
         }
