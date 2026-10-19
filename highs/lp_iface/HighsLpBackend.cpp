@@ -322,7 +322,7 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
   pin_enabled_ = pin_env && std::string(pin_env) == "1";
   if (const char* trace_env = std::getenv("HBS_PIN_CACHE_LOG")) pin_trace_.level = std::atoi(trace_env);
   if (const char* policy_env = std::getenv("HBS_PIN_CACHE_POLICY"))
-    pin_cache_policy_ = std::string(policy_env) == "tiered" ? 1 : 0;
+    pin_cache_policy_ = std::string(policy_env) == "lru" ? 0 : 1;
   if (const char* entries_env = std::getenv("HBS_PIN_CACHE_ENTRIES"))
     pin_cache_recent_ = std::max<size_t>(1, size_t(std::atoll(entries_env)));
   const char* engine_env = std::getenv("HBS_PIN_NODE_LP_ENGINE");

@@ -542,6 +542,60 @@ void sparseSharedSnapshots() {
   check(shared>0,"zero-pivot states shared their base checkpoint");
 }
 
+// Checkpoint cache policy (M4d): the root checkpoint (first of its
+// generation) and a checkpoint requested twice survive hundreds of younger
+// records nobody requests (the lambda-probe pattern that evicted the root
+// on OR5x500); under plain LRU (HBS_PIN_CACHE_POLICY=lru) both are cold
+// restores.  Every answer is checked against native.
+void sparseCacheTiers(bool lru) {
+  EngineEnvironment environment("sparse");
+#ifndef _WIN32
+  if (lru) setenv("HBS_PIN_CACHE_POLICY","lru",1); else unsetenv("HBS_PIN_CACHE_POLICY");
+#else
+  if (lru) return;
+#endif
+  std::mt19937 rng(20261021);
+  const int rows=6, cols=18;
+  std::uniform_real_distribution<double> coef(0.1,1), cost(0.1,2);
+  LpModel m; m.num_row=rows; m.num_col=cols; m.sense=LpSense::kMinimize;
+  m.col_lower.assign(cols,0); m.col_upper.assign(cols,4);
+  m.row_lower.assign(rows,1); m.row_upper.assign(rows,kLpInf);
+  m.col_cost.resize(cols); m.a_start.push_back(0);
+  for (int j=0;j<cols;++j) {
+    m.col_cost[j]=cost(rng);
+    for (int i=0;i<rows;++i) if ((rng()%2)!=0 || i==j%rows) {
+      m.a_index.push_back(i); m.a_value.push_back(coef(rng));
+    }
+    m.a_start.push_back(m.a_index.size());
+  }
+  HighsLpBackend kernel,reference;
+  setup(kernel,m,true); setup(reference,m,false);
+  compareSparse(kernel,reference,"tiers bootstrap");
+  LpBasis root, hot; kernel.getBasis(root);
+  for (int step=0;step<300;++step) {
+    const int j=rng()%cols; const double lo=0, up=1+(rng()%4);
+    kernel.changeColBounds(1,&j,&lo,&up); reference.changeColBounds(1,&j,&lo,&up);
+    if (step==5) kernel.getBasis(hot);
+    if (step==20 || step==40) kernel.setBasis(hot);
+    compareSparse(kernel,reference,"tiers step");
+    LpBasis b; kernel.getBasis(b);  // a record nobody requests
+  }
+  const auto& s=kernel.pinNodeStats();
+  const auto tag=s.sparse_hit_tag, cold=s.sparse_cold_restores;
+  check(tag>=2,"hot checkpoint hit while recent");
+  kernel.setBasis(hot);
+  compareSparse(kernel,reference,"tiers hot restore");
+  kernel.setBasis(root);
+  compareSparse(kernel,reference,"tiers root restore");
+  // Under LRU the tags miss (a status-hash hit or a cold restore serves them).
+  if (lru) check(s.sparse_hit_tag==tag && s.sparse_cold_restores+s.sparse_hit_hash+s.sparse_hit_same>cold,
+                 "plain LRU evicts root and hot checkpoints");
+  else check(s.sparse_hit_tag==tag+2 && s.sparse_cold_restores==cold,"root and hot checkpoints protected");
+#ifndef _WIN32
+  unsetenv("HBS_PIN_CACHE_POLICY");
+#endif
+}
+
 LpModel denseModel(int rows) {
   std::mt19937 rng(41827);
   std::uniform_real_distribution<double> random(0.2,1.0);
@@ -867,6 +921,7 @@ int main(int argc,char** argv) {
       revisedAdapter();
     }
     sparseScenarios(); sparseRandomSequences(); sparseSharedSnapshots();
+    sparseCacheTiers(false); sparseCacheTiers(true);
     EngineEnvironment environment("auto");
     rawObjectiveEscape(); routingHints(); engineSelector(); packedHarris(); revisedDevex(); testPinNodeCsrPricing(); testPinNodeAnchorProducts();
     denseSequence(12,80,false); denseSequence(13,80,false);

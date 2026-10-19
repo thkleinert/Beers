@@ -529,7 +529,7 @@ class HighsLpBackend : public LpSolverInterface {
   void pinCacheHit(size_t i) const;            // entry i served a request
   void pinCacheTrim() const;
   mutable uint64_t pin_cache_generation_ = 0;  // generation of the last root entry
-  int pin_cache_policy_ = 0;                   // 1 tiered (HBS_PIN_CACHE_POLICY=tiered)
+  int pin_cache_policy_ = 1;                   // 0 plain LRU (HBS_PIN_CACHE_POLICY=lru)
   size_t pin_cache_recent_ = kPinCacheRecent;  // HBS_PIN_CACHE_ENTRIES
   // Checkpoint-cache trace (env HBS_PIN_CACHE_LOG=1 summary, =2 per miss).
   // Ages are in cache records (insertions); the LRU stack distance of a
