@@ -74,6 +74,7 @@
 #include "lp_iface/pin/IndexedVector.h"
 #include "lp_iface/pin/LpData.h"
 #include "lp_iface/pin/MinorFactor.h"
+#include "lp_iface/pin/MinorUpdate.h"
 #include "lp_iface/pin/Tolerances.h"
 
 namespace pinlp {
@@ -86,6 +87,11 @@ constexpr int kSolveClassCount = 5;
 // mostly logical entries (neos 0.87-0.90, xuLarge 0.45-0.68, bmilplib
 // 0.52, general30 0.30, drayage 0.10, cap6000/enigma ~0).
 enum class EtaMode : int { kFull = 0, kCompact, kAuto };
+
+// Forrest-Tomlin update of the minor (Addendum F), per epoch: kOff never,
+// kOn every epoch (that has no deferred rows), kAuto chosen at each
+// refactor from the ending epoch's counters (F5).  Env HBS_PIN_FT.
+enum class FtMode : int { kOff = 0, kOn, kAuto };
 
 enum RowTag : int8_t { kRowMinor = 0, kRowSlack = 1, kRowDeferred = 2 };
 
@@ -101,8 +107,9 @@ enum class RefactorReason {
   kMemory,       // memory guard (E1)
   kGrowth,       // eta growth (E2)
   kPivotRetry,   // refactor before rejecting a row (E2)
+  kFtLimit,      // Forrest-Tomlin epoch: bordering growth, dead entries, stability (F4)
 };
-constexpr int kRefactorReasonCount = 11;
+constexpr int kRefactorReasonCount = 12;
 
 struct FactorEpoch {
   int numCol = 0;
@@ -131,7 +138,15 @@ struct FactorEpoch {
   DoubleArray actVal;
   std::vector<int32_t> actOfRow;  // m: index into actRows or -1
   EtaFile etas;          // full mode
-  CompactEtaFile cetas;  // compact mode
+  CompactEtaFile cetas;  // compact mode (also the slot bookkeeping of ft epochs)
+  // Forrest-Tomlin epochs (Addendum F): compact = true (logical components
+  // regenerated as in D1; cetas holds the slots' serials, positions and
+  // enter patterns, no etas) and ftu carries the minor update.  With the
+  // shadow counter (env HBS_PIN_FT_SHADOW) ftu also follows full/compact
+  // epochs without being used by the solves (ftShadow: still in step).
+  bool ft = false;
+  bool ftShadow = false;
+  MinorUpdate ftu;
   int64_t structuralNnz = 0;  // nnz(A[:, S])
   int64_t a21Nnz = 0;         // entries of A[:, S] on R2 rows
   int numDeferred = 0;
@@ -189,6 +204,29 @@ class BasisFactor {
   // Eta representation of the epochs built by later refactors.
   void setEtaMode(EtaMode mode) { etaMode_ = mode; }
   EtaMode etaMode() const { return etaMode_; }
+  void setFtMode(FtMode mode) { ftMode_ = mode; }
+  FtMode ftMode() const { return ftMode_; }
+  // Shadow Forrest-Tomlin counter (M5a): follow full/compact epochs with
+  // an FT structure that the solves do not use.
+  void setFtShadow(bool on) { ftShadowOn_ = on; }
+  // Forrest-Tomlin statistics (shadow or ft epochs).  Per accepted update:
+  // stored spike entries, row-eta entries (rho), row links (= spike),
+  // dead base entries added; rejections; the PFI comparison (full mode:
+  // entries appended to the eta file; compact: etas + patterns; alpha
+  // nonzeros).
+  struct FtStats {
+    int64_t updates = 0, spike = 0, rho = 0, links = 0, dead = 0;
+    int64_t borders = 0, kinds[4] = {0, 0, 0, 0};  // S->S, L(R2) leaves/S, S/L(R1), L(R2)/L
+    int64_t rejectAccuracy = 0, rejectSmall = 0, shadowStops = 0;
+    int64_t pfiStored = 0, alphaNnz = 0;
+    double maxRelErr = 0;  // |delta - alpha u_old| / (1 + |delta|)
+    int64_t epochs = 0, ftEpochs = 0, spikeSaved = 0, spikeRecomputed = 0;
+    // rdtsc: 0 update (row eta + append), 1 FTRAN minor part, 2 BTRAN minor
+    // part, 3 spike recompute; FTRAN 4 L, 5 forward, 6 U, 7 pivot->var map,
+    // 8 expansion; BTRAN 9 gather, 10 U^T, 11 backward + L^T + rows.
+    uint64_t cycles[12] = {};
+  };
+  const FtStats& ftStats() const { return ftStats_; }
   double compactShare = 0.6;  // kAuto threshold
   // Compact-mode statistics (D5.4).
   struct CompactStats {
@@ -230,6 +268,9 @@ class BasisFactor {
     // appends with their stored entries and nnz of B^{-1} a_q.
     int64_t spikeL = 0, spikeU = 0, columnSolves = 0;
     int64_t appends = 0, appended = 0, alphaNnz = 0;
+    // rdtsc of the B0 minor passes (full-mode solves): FTRAN L, U and
+    // expansion (+ eta pass), BTRAN U^T, L^T.
+    uint64_t minorCycles[5] = {};
   };
   const EtaProfile& etaProfile() const { return eprof_; }
   // Deterministic work of the solves (M4f), per solve class: calls, result
@@ -339,8 +380,37 @@ class BasisFactor {
     return e.compact ? e.cetas.serial(t) : e.etas.serial(t);
   }
   static int64_t etaLive(const FactorEpoch& e) {
+    if (e.ft) return e.ftu.storedS() + e.cetas.liveEntries();
     return e.compact ? e.cetas.liveEntries() : e.etas.liveEntries();
   }
+  // Forrest-Tomlin pieces.
+  void ftShadowUpdate(FactorEpoch& e, int position, int q, const IndexedVector& alphaCol);
+  // Steps 1-2 of FTRAN for variable q's column into ftSpike_ (dim k0 + t).
+  void ftComputeSpike(const FactorEpoch& e, int q);
+  // Row eta input (U_t^{-T} e_p or U_t^{-T} A[i, S_t]) into ftEta_; then
+  // append.  Returns the append status.
+  FtAppend ftAppend(FactorEpoch& e, int position, int q, double alpha, bool shadow);
+  bool updateFt(int position, int q, const IndexedVector& alphaCol);
+  // FT epochs with t > 0 (F2): FTRAN (rhs by row -> out by position; the
+  // spike of variable spikeVar is kept for its update) and BTRAN (c by
+  // position, consumed -> y by row).  Positions map straight to pivots;
+  // the R2 logicals' components follow from D1 (A21 rows over the current
+  // structurals), the logical minor columns' from the minor.
+  void solveColumnFt(const IndexedVector& rhs, IndexedVector& out, SolveClass cls, int spikeVar);
+  void solveRowFt(IndexedVector& c, IndexedVector& y, SolveClass cls);
+  bool updateCompact(int position, int q, const IndexedVector& alphaCol);
+  // kAuto: mode of the next epoch (F5), decided at the end of each epoch.
+  bool ftAutoNext_ = false;
+  bool ftSpikeValid(const FactorEpoch& e, int q) const;
+  FtMode ftMode_ = FtMode::kOff;
+  bool ftShadowOn_ = false;
+  FtStats ftStats_;
+  IndexedVector ftWork_, ftSpike_, ftEta_;
+  int ftSpikeVar_ = -1;
+  uint64_t ftSpikeEpoch_ = 0, ftSpikeSerial_ = 0;
+  int ftSpikeT_ = -1;
+  FtScratch ftScratch_;
+  PathState ftPath_[2];  // update-time U^T solves (dead pivot row / bordered row)
   // Compact mode: current header/positions of the current epoch.
   void clearCompactState();
   void rebuildCompactState();  // head0 + slots 1..t of the current epoch

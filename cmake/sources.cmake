@@ -377,6 +377,7 @@ set(highs_sources
     lp_iface/pin/IndexedVector.cpp
     lp_iface/pin/LpData.cpp
     lp_iface/pin/MinorFactor.cpp
+    lp_iface/pin/MinorUpdate.cpp
     lp_iface/pin/PinEngine.cpp
     lp_iface/pin/RatioTest.cpp
     lp_iface/PinNodeLp.cpp
@@ -561,6 +562,7 @@ set(highs_headers
     lp_iface/pin/IndexedVector.h
     lp_iface/pin/LpData.h
     lp_iface/pin/MinorFactor.h
+    lp_iface/pin/MinorUpdate.h
     lp_iface/pin/PinDecline.h
     lp_iface/pin/PinEngine.h
     lp_iface/pin/RatioTest.h

@@ -93,6 +93,14 @@ struct Tolerances {
   // measured hit factor (0: never by the rule, epochs run to the cap).
   double refactorCostScale = 1.0;
   double refactorKappaOverride = -1.0;
+
+  // Forrest-Tomlin epochs (Addendum F4): refactor when the dead base
+  // entries exceed ftDeadFraction (F + nnz(A[:,S])), a row-eta multiplier
+  // exceeds ftMultLimit, or the running |det(M_t) / det(M_0)| leaves
+  // [1 / ftDetRange, ftDetRange]; bordering growth max(32, k0 / 4).
+  double ftDeadFraction = 0.5;
+  double ftMultLimit = 1e7;
+  double ftDetRange = 1e12;
 };
 
 }  // namespace pinlp

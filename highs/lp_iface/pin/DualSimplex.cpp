@@ -177,6 +177,10 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   factor_.setEtaMode(compactEtas == 1   ? EtaMode::kCompact
                      : compactEtas == 2 ? EtaMode::kAuto
                                         : EtaMode::kFull);
+  if (const char* e = std::getenv("HBS_PIN_FT"))
+    factor_.setFtMode(std::strcmp(e, "on") == 0     ? FtMode::kOn
+                      : std::strcmp(e, "auto") == 0 ? FtMode::kAuto
+                                                    : FtMode::kOff);
   state_.resize(n_, m_);
   baseCost_.assign(size_t(nm), 0.0);
   scale_.resize(size_t(nm));
