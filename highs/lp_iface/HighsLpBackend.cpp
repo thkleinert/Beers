@@ -2375,6 +2375,8 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
   // HiGHS fixes crossings below the primal feasibility tolerance in place.
   if (num_crossed_ > 0) recountCrossed();
   pin_stats_.fallback_seconds+=seconds;
+  native_pin_iterations_=attempted_pin_pivots;
+  fillResult(call_status, result);
   if (clean_fallback) {
     // The lane restarts from this native basis with full bounds and costs.
     ++clean_stats_.fallback_status[int(result.status) % 12];
@@ -2382,8 +2384,6 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
     clean_need_cold_ = true;
     clearCleanEditLog();
   }
-  native_pin_iterations_=attempted_pin_pivots;
-  fillResult(call_status, result);
   // Native iterations only (result.simplex_iterations includes the engine's
   // declined pivots).
   if (result.simplex_iterations > attempted_pin_pivots) {
@@ -2858,6 +2858,22 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
     ds->entryPerturb = false;
     ds->lazyEntryPerturb = false;
     ds->postPerturb = false;
+    // Primal tolerance 1e-9 (M6b replay, 6 traces): at 1e-7 the engine's
+    // optimum leaves basic logicals up to tolP outside their (feastol-
+    // widened) rows, and these LPs are badly conditioned (row duals ~1e6 on
+    // enigma), so the objective fell up to 0.08 below the true optimum on
+    // 0.7% of enigma calls (pin_below vs a 1e-9 cold referee); at 1e-9
+    // enigma 143 -> 5 disagreements (all <= 4.2e-7 absolute), lseu 9 -> 0,
+    // us/call unchanged.  Infeasible claims stay exact with the rounding
+    // margin plus the (now 1e-9) strict relaxation.  DSE weights by the
+    // approximate update (no tau FTRAN): -5..-10% us/call on all six.
+    ds->tolerances().primal = std::min(options.primal_feasibility_tolerance, 1e-9);
+    ds->weightUpdate = 2;
+    // Experiment knobs of the lane (M6b measurements; defaults above).
+    if (const char* e = std::getenv("HBS_PIN_CLEANUP_PERTURB")) ds->entryPerturb = std::atoi(e) != 0;
+    if (const char* e = std::getenv("HBS_PIN_CLEANUP_TOLP")) ds->tolerances().primal = std::atof(e);
+    if (const char* e = std::getenv("HBS_PIN_CLEANUP_WEIGHTS"))
+      ds->weightUpdate = std::string(e) == "approx" ? 2 : 1;
     LpModel model;
     fromHighsLp(lp, model);
     if (!ds->load(model)) {
@@ -2875,6 +2891,13 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
   req.iterationLimit = iteration_limit;
   req.timeLimit = request.time_limit;
   req.interrupt = request.interrupt;
+  static const pinlp::PinMethod method = [] {
+    const char* e = std::getenv("HBS_PIN_CLEANUP_METHOD");
+    if (e && std::string(e) == "dual") return pinlp::PinMethod::kDual;
+    if (e && std::string(e) == "primal") return pinlp::PinMethod::kPrimal;
+    return pinlp::PinMethod::kAuto;
+  }();
+  req.method = method;
   bool capped = false;
   auto workLimitResult = [&]() {
     result = LpSolveResult();

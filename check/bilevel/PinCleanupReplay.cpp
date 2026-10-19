@@ -223,7 +223,7 @@ bool readTrace(const char* path, std::vector<Model>& models, std::vector<Call>& 
 struct ArmLp {
   std::unique_ptr<LpSolverInterface> lp;
   const Model* model = nullptr;
-  std::vector<double> cl, cu, rl, ru;
+  std::vector<double> cl, cu, rl, ru, cost;
 };
 
 struct CallOut {
@@ -233,11 +233,13 @@ struct CallOut {
   long long iterations = 0;
   int solves = 0;
   double us = 1e300;
+  double editUs = 1e300;
   double work = 0;
   uint64_t inHash = 0;
   double maxViol = 0;       // cleaned: max relative bound / row violation
   int farkas = -1;          // prune: 1 verified ray, 0 no / failed
   int pick = -1;
+  double referee = std::nan("");  // --referee: tight cold native optimum
 };
 
 uint64_t basisHash(LpSolverInterface& lp) {
@@ -275,6 +277,7 @@ bool buildArm(ArmLp& arm, const Model& model, bool pin) {
   arm.cu = model.lp.col_upper;
   arm.rl = model.lp.row_lower;
   arm.ru = model.lp.row_upper;
+  arm.cost = model.lp.col_cost;
   return true;
 }
 
@@ -297,25 +300,55 @@ bool verifyFarkas(const ArmLp& arm, const LpSparseVector& y) {
       scale = std::max(scale, std::fabs(v * bnd));
     }
     if (!finite) continue;
+    // z_j = y^T a_j in long double; a column on an infinite side is ignored
+    // only when |z_j| is at rounding level (2 (nnz_j + 1) u sum |y_i a_ij|,
+    // the engine's own rule), anything larger voids the certificate.
     double maxDX = 0;
     for (int j = 0; j < m.num_col && finite; ++j) {
-      double d = 0;
-      for (LpIndex k = m.a_start[size_t(j)]; k < m.a_start[size_t(j) + 1]; ++k)
-        d += sign * yd[size_t(m.a_index[size_t(k)])] * m.a_value[size_t(k)];
-      if (std::fabs(d) <= 1e-14) continue;
+      long double dl = 0;
+      double dabs = 0;
+      for (LpIndex k = m.a_start[size_t(j)]; k < m.a_start[size_t(j) + 1]; ++k) {
+        const double t = sign * yd[size_t(m.a_index[size_t(k)])] * m.a_value[size_t(k)];
+        dl += t;
+        dabs += std::fabs(t);
+      }
+      const double d = double(dl);
+      if (d == 0) continue;
+      const double tau = 2.0 * double(m.a_start[size_t(j) + 1] - m.a_start[size_t(j)] + 1) *
+                         1.1102230246251565e-16 * dabs;
       const double bnd = d > 0 ? arm.cu[size_t(j)] : arm.cl[size_t(j)];
+      if (!std::isfinite(bnd) && std::fabs(d) <= tau) continue;
+      if (!std::isfinite(bnd) && std::getenv("PCR_DEBUG_FARKAS"))
+        std::fprintf(stderr, "  col %d d %.3e bounds [%g, %g]\n", j, d, arm.cl[size_t(j)], arm.cu[size_t(j)]);
       if (!std::isfinite(bnd)) finite = false;
       maxDX += d * bnd;
       scale = std::max(scale, std::fabs(d * bnd));
     }
     if (finite && minYR > maxDX + 1e-9 * std::max(1.0, scale)) return true;
+    if (std::getenv("PCR_DEBUG_FARKAS"))
+      std::fprintf(stderr, "farkas sign %d finite %d minYR %.17g maxDX %.17g scale %g count %d\n",
+                   sign, int(finite), minYR, maxDX, scale, int(y.count));
   }
   return false;
 }
 
-double maxViolation(const ArmLp& arm, const std::vector<double>& x) {
+double maxViolation(const ArmLp& arm, const std::vector<double>& x, bool dump = false) {
   const LpModel& m = arm.model->lp;
   double viol = 0;
+  if (dump) {
+    for (int j = 0; j < m.num_col; ++j)
+      if (x[size_t(j)] < arm.cl[size_t(j)] - 1e-10 || x[size_t(j)] > arm.cu[size_t(j)] + 1e-10)
+        std::fprintf(stderr, "  col %d x %.12g [%.12g, %.12g] cost %g\n", j, x[size_t(j)], arm.cl[size_t(j)], arm.cu[size_t(j)], arm.cost[size_t(j)]);
+    std::vector<double> act(size_t(m.num_row), 0.0), amax(size_t(m.num_row), 0.0);
+    for (int j = 0; j < m.num_col; ++j)
+      for (LpIndex k = m.a_start[size_t(j)]; k < m.a_start[size_t(j) + 1]; ++k) {
+        act[size_t(m.a_index[size_t(k)])] += m.a_value[size_t(k)] * x[size_t(j)];
+        amax[size_t(m.a_index[size_t(k)])] = std::max(amax[size_t(m.a_index[size_t(k)])], std::fabs(m.a_value[size_t(k)]));
+      }
+    for (int i = 0; i < m.num_row; ++i)
+      if (act[size_t(i)] < arm.rl[size_t(i)] - 1e-10 || act[size_t(i)] > arm.ru[size_t(i)] + 1e-10)
+        std::fprintf(stderr, "  row %d act %.12g [%.12g, %.12g] amax %g\n", i, act[size_t(i)], arm.rl[size_t(i)], arm.ru[size_t(i)], amax[size_t(i)]);
+  }
   for (int j = 0; j < m.num_col; ++j) {
     const double v = x[size_t(j)];
     viol = std::max(viol, (arm.cl[size_t(j)] - v) / std::max(1.0, std::fabs(arm.cl[size_t(j)])));
@@ -346,6 +379,29 @@ int productPick(const Call& c, const std::vector<double>* x) {
   return best;
 }
 
+// A fresh native solve of the arm's current LP, cold, tolerances 1e-9.
+double refereeObjective(const ArmLp& arm) {
+  LpModel model = arm.model->lp;
+  model.col_lower = arm.cl;
+  model.col_upper = arm.cu;
+  model.row_lower = arm.rl;
+  model.row_upper = arm.ru;
+  model.col_cost = arm.cost;
+  std::unique_ptr<LpSolverInterface> lp = createLpSolver(LpBackendKind::kHiGHS);
+  LpSettings settings;
+  settings.output = LpToggle::kOff;
+  settings.presolve = LpToggle::kOff;
+  settings.threads = LpThreads::kSerial;
+  settings.primal_feasibility_tolerance = 1e-9;
+  settings.dual_feasibility_tolerance = 1e-9;
+  lp->configure(settings);
+  lp->loadModel(model);
+  LpSolveRequest req;
+  LpSolveResult res;
+  lp->solve(req, res);
+  return res.status == LpStatus::kOptimal ? res.objective : std::nan("");
+}
+
 // run()'s solve sequence on one arm.  Edits are applied inside the timing.
 void runCall(ArmLp& arm, const Call& c, CallOut& out, bool measureOnly) {
   LpSolverInterface& lp = *arm.lp;
@@ -369,6 +425,7 @@ void runCall(ArmLp& arm, const Call& c, CallOut& out, bool measureOnly) {
     for (const Edit& e : c.r) { idx.push_back(e.index); v1.push_back(e.a); v2.push_back(e.b); }
     lp.changeRowBounds(LpIndex(idx.size()), idx.data(), v1.data(), v2.data());
   }
+  const auto tEdit = std::chrono::steady_clock::now();
   LpSolveRequest req;
   req.hints = kLpHintBilevelCleanup;
   LpSolveResult res;
@@ -413,9 +470,11 @@ void runCall(ArmLp& arm, const Call& c, CallOut& out, bool measureOnly) {
   const auto t1 = std::chrono::steady_clock::now();
   const double us = std::chrono::duration<double, std::micro>(t1 - t0).count();
   out.us = std::min(out.us, us);
+  out.editUs = std::min(out.editUs, std::chrono::duration<double, std::micro>(tEdit - t0).count());
   // mirrors of the captured LP (after the edits)
   for (const Edit& e : c.b) { arm.cl[size_t(e.index)] = e.a; arm.cu[size_t(e.index)] = e.b; }
   for (const Edit& e : c.r) { arm.rl[size_t(e.index)] = e.a; arm.ru[size_t(e.index)] = e.b; }
+  for (const Edit& e : c.o) arm.cost[size_t(e.index)] = e.a;
   if (measureOnly) {
     if (probed) {
       for (int r : arm.model->mixed) {
@@ -432,8 +491,27 @@ void runCall(ArmLp& arm, const Call& c, CallOut& out, bool measureOnly) {
   out.iterations = iters;
   if (result == 1) {
     out.objective = res.objective;
+    static const bool referee = std::getenv("PCR_REFEREE") != nullptr;
+    if (referee) {
+      double capObj = std::nan("");
+      for (const Solve& sv : c.solves)
+        if (sv.kind != 'p' && sv.status == int(LpStatus::kOptimal)) capObj = sv.objective;
+      if (!(std::fabs(out.objective - capObj) <= 1e-7 * std::max(1.0, std::fabs(capObj))))
+        out.referee = refereeObjective(arm);
+    }
     const std::vector<double> x = lp.colValues();
-    out.maxViol = maxViolation(arm, x);
+    static const long long dumpCall = std::getenv("PCR_DUMP_CALL") ? std::atoll(std::getenv("PCR_DUMP_CALL")) : -1;
+    out.maxViol = maxViolation(arm, x, c.id == dumpCall);
+    if (c.id == dumpCall) {
+      double cx = 0;
+      for (size_t j = 0; j < x.size(); ++j) cx += arm.cost[j] * x[j];
+      std::fprintf(stderr, "  reported obj %.12g  c^T x (mirror costs) %.12g\n", res.objective, cx);
+      if (const HighsLpBackend* h = HighsLpBackend::from(arm.lp.get()))
+        if (const pinlp::DualSimplex* ds = h->pinCleanupEngine())
+          for (int j = 0; j < ds->numCol(); ++j)
+            if (ds->colCost(j) != arm.cost[size_t(j)])
+              std::fprintf(stderr, "  cost mismatch col %d engine %.12g mirror %.12g\n", j, ds->colCost(j), arm.cost[size_t(j)]);
+    }
     out.pick = productPick(c, &x);
   } else {
     out.pick = productPick(c, nullptr);
@@ -499,6 +577,9 @@ void runArm(ArmRun& arm, const std::vector<Model>& models, const std::vector<Cal
         arm.ds.costEditSolves += c.costEditSolves; arm.ds.refactors += c.refactors;
         arm.ds.costShifts += c.costShifts; arm.ds.primalCleanups += c.primalCleanups;
         arm.ds.boundPerturbations += c.boundPerturbations; arm.ds.unboundedClaims += c.unboundedClaims;
+        for (int k = 0; k < 10; ++k) arm.ds.cycles[k] += c.cycles[k];
+        for (int k = 0; k < 20; ++k) arm.ds.extraCycles[k] += c.extraCycles[k];
+        for (int k = 0; k < 7; ++k) arm.ds.primalCycles[k] += c.primalCycles[k];
       }
     };
     size_t done = 0;
@@ -581,13 +662,14 @@ int main(int argc, char** argv) {
 
   for (const ArmRun& r : runs) {
     long long cnt[3] = {0, 0, 0}, it = 0, farkasOk = 0, farkasBad = 0, viol = 0;
-    double us = 0, work = 0, maxViol = 0;
+    double us = 0, work = 0, maxViol = 0, editUs = 0;
     std::vector<double> usv;
     for (size_t i = 0; i < ncalls; ++i) {
       const CallOut& o = r.out[i];
       ++cnt[o.result];
       it += o.iterations;
       us += o.us;
+      editUs += o.editUs;
       usv.push_back(o.us);
       work += o.work;
       if (o.result == 2) (o.farkas == 1 ? farkasOk : farkasBad)++;
@@ -596,6 +678,7 @@ int main(int argc, char** argv) {
         if (o.maxViol > 1e-6) ++viol;
       }
     }
+    std::printf("arm %-6s edit_us/call=%.1f ", r.name.c_str(), ncalls ? editUs / ncalls : 0);
     std::printf("arm %-6s calls=%zu cleaned=%lld fallback=%lld prune=%lld iters=%lld it/call=%.2f us/call=%.1f median=%.1f work/call=%.0f prune_farkas=%lld/%lld cleaned_viol>1e-6=%lld max_viol=%.2e\n",
                 r.name.c_str(), ncalls, cnt[1], cnt[0], cnt[2], it, ncalls ? double(it) / ncalls : 0,
                 ncalls ? us / ncalls : 0, median(usv), ncalls ? work / ncalls : 0, farkasOk,
@@ -610,8 +693,9 @@ int main(int argc, char** argv) {
                   (long long)s.status[7]);
       for (int i = 1; i < int(pinlp::PinDecline::kCount); ++i)
         if (s.unreliable[i]) std::printf("%s:%lld,", pinlp::pinDeclineName(pinlp::PinDecline(i)), (long long)s.unreliable[i]);
-      std::printf(" fallback_native=opt:%lld,infeas:%lld\n", (long long)s.fallback_status[int(LpStatus::kOptimal)],
-                  (long long)s.fallback_status[int(LpStatus::kInfeasible)]);
+      std::printf(" fallback_native_by_status=");
+      for (int i = 0; i < 12; ++i) std::printf("%s%lld", i ? "," : "", (long long)s.fallback_status[i]);
+      std::printf("\n");
       const auto& d = r.ds;
       std::printf("  engine solves=%lld cold=%lld warm=%lld zero_pivot=%lld iters=%lld primal_entries=%lld primal_runs=%lld primal_iters=%lld cost_edit_solves=%lld refactors=%lld shifts=%lld primal_cleanups=%lld bound_perturb=%lld unbounded=%lld\n",
                   (long long)d.solves, (long long)d.coldSolves, (long long)d.warmSolves,
@@ -620,6 +704,15 @@ int main(int argc, char** argv) {
                   (long long)d.costEditSolves, (long long)d.refactors, (long long)d.costShifts,
                   (long long)d.primalCleanups, (long long)d.boundPerturbations,
                   (long long)d.unboundedClaims);
+      const double g = 1e-3 * double(ncalls);  // kcycles per call
+      std::printf("  kcycles/call: refactor %.1f chuzr %.1f btran %.1f price %.1f ratio %.1f ftran %.1f tau %.1f verify %.1f eta %.1f seed %.1f |",
+                  d.cycles[0] / g, d.cycles[1] / g, d.cycles[2] / g, d.cycles[3] / g, d.cycles[4] / g,
+                  d.cycles[5] / g, d.cycles[6] / g, d.cycles[7] / g, d.cycles[8] / g, d.cycles[9] / g);
+      std::printf(" extra:");
+      for (int k = 0; k < 20; ++k) std::printf(" %d:%.1f", k, d.extraCycles[k] / g);
+      std::printf(" | primal:");
+      for (int k = 0; k < 7; ++k) std::printf(" %d:%.1f", k, d.primalCycles[k] / g);
+      std::printf("\n");
     }
   }
   // G0: native arm vs the capture.
@@ -663,6 +756,8 @@ int main(int argc, char** argv) {
   if (nat && pin) {
     long long agree = 0, objDis = 0, objN = 0, falsePrune = 0, missedPrune = 0, pick = 0, pickN = 0;
     long long pinOnlyClean = 0, natOnlyClean = 0;
+    long long refUnknown = 0, refPinExact = 0, refPinBelow = 0, refPinAbove = 0;
+    double maxBelow = 0, maxAbove = 0;
     std::vector<double> ratio;
     int shown = 0;
     for (size_t i = 0; i < ncalls; ++i) {
@@ -677,6 +772,10 @@ int main(int argc, char** argv) {
         ++objN;
         if (!sameObjective(b.objective, a.objective)) {
           ++objDis;
+          if (std::isnan(b.referee)) ++refUnknown;
+          else if (sameObjective(b.objective, b.referee)) ++refPinExact;
+          else if (b.objective < b.referee) { ++refPinBelow; maxBelow = std::max(maxBelow, b.referee - b.objective); }
+          else { ++refPinAbove; maxAbove = std::max(maxAbove, b.objective - b.referee); }
           if (shown++ < 10)
             std::printf("  objective disagreement call %zu: native %.12g pin %.12g\n", i, a.objective, b.objective);
         }
@@ -684,6 +783,9 @@ int main(int argc, char** argv) {
         if (a.pick == b.pick) ++pick;
       }
     }
+    if (objDis)
+      std::printf("  disagreements vs referee (cold native, tol 1e-9): pin_exact(native off) %lld pin_below %lld (max abs %.3g) pin_above %lld (max abs %.3g) no_referee %lld\n",
+                  refPinExact, refPinBelow, maxBelow, refPinAbove, maxAbove, refUnknown);
     double usA = 0, usB = 0;
     for (size_t i = 0; i < ncalls; ++i) { usA += nat->out[i].us; usB += pin->out[i].us; }
     std::printf("PIN-vs-NATIVE: outcome %lld/%zu objective_disagree %lld/%lld false_prune %lld missed_prune %lld pin_only_cleaned %lld native_only_cleaned %lld pick %lld/%lld (%.1f%%) us/call %.1f vs %.1f ratio %.3f\n",
@@ -696,9 +798,9 @@ int main(int argc, char** argv) {
     if (f) {
       std::fprintf(f, "call\twid\tid\tparent\tdepth\tcap_result\tcap_it");
       for (const ArmRun& r : runs)
-        std::fprintf(f, "\t%s_result\t%s_status\t%s_obj\t%s_it\t%s_solves\t%s_us\t%s_work\t%s_pick",
+        std::fprintf(f, "\t%s_result\t%s_status\t%s_obj\t%s_it\t%s_solves\t%s_us\t%s_work\t%s_pick\t%s_ref",
                      r.name.c_str(), r.name.c_str(), r.name.c_str(), r.name.c_str(),
-                     r.name.c_str(), r.name.c_str(), r.name.c_str(), r.name.c_str());
+                     r.name.c_str(), r.name.c_str(), r.name.c_str(), r.name.c_str(), r.name.c_str());
       std::fprintf(f, "\n");
       for (size_t i = 0; i < ncalls; ++i) {
         const Call& c = calls[i];
@@ -708,8 +810,8 @@ int main(int argc, char** argv) {
                      c.result, capIt);
         for (const ArmRun& r : runs) {
           const CallOut& o = r.out[i];
-          std::fprintf(f, "\t%d\t%d\t%.12g\t%lld\t%d\t%.2f\t%.0f\t%d", o.result, o.finalStatus,
-                       o.objective, o.iterations, o.solves, o.us, o.work, o.pick);
+          std::fprintf(f, "\t%d\t%d\t%.12g\t%lld\t%d\t%.2f\t%.0f\t%d\t%.12g", o.result, o.finalStatus,
+                       o.objective, o.iterations, o.solves, o.us, o.work, o.pick, o.referee);
         }
         std::fprintf(f, "\n");
       }
