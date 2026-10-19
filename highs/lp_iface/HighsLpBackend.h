@@ -384,6 +384,7 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t sparse_cold=0, sparse_warm=0, sparse_full_diffs=0, sparse_zero_pivot=0;
     int64_t sparse_hit_self=0, sparse_hit_tag=0, sparse_hit_same=0, sparse_hit_hash=0;
     int64_t sparse_cold_restores=0;  // setBasis misses (pending cold start)
+    int64_t sparse_decline_native[12]={0};  // native LpStatus after a decline
     int64_t sparse_derives=0;        // live engines derived (copy before mutate)
     int64_t sparse_iterations=0, sparse_declined_iterations=0;
     int64_t sparse_edits=0;          // logged bound edits handed to warm solves

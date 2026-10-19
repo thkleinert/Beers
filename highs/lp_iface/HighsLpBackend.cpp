@@ -394,6 +394,13 @@ HighsLpBackend::~HighsLpBackend() {
         s.sparse_warm_seconds,s.sparse_cold_seconds,s.sparse_decline_seconds,s.fallback_seconds,
         s.sparse_seed_seconds,s.sparse_load_seconds,s.sparse_derive_seconds,
         s.sparse_snapshot_seconds,s.sparse_activation_seconds,s.synchronize_seconds);
+      std::fprintf(stderr,"native_after_decline=opt:%lld,infeas:%lld,cutoff:%lld,other:%lld ",
+        (long long)s.sparse_decline_native[int(LpStatus::kOptimal)],
+        (long long)s.sparse_decline_native[int(LpStatus::kInfeasible)],
+        (long long)s.sparse_decline_native[int(LpStatus::kObjectiveCutoff)],
+        (long long)(s.attempts-s.accepted-s.sparse_decline_native[int(LpStatus::kOptimal)]-
+                    s.sparse_decline_native[int(LpStatus::kInfeasible)]-
+                    s.sparse_decline_native[int(LpStatus::kObjectiveCutoff)]));
       for (int i=1;i<int(pinlp::PinDecline::kCount);++i)
         std::fprintf(stderr,"%s%s:%lld",i>1 ? "," : "",pinlp::pinDeclineName(pinlp::PinDecline(i)),
                      (long long)s.sparse_unreliable[i]);
@@ -1952,6 +1959,8 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
   // A native solve may change bounds in place (crossed-bound repair): no
   // engine state stays relative to the edit log across it.
   if (pin_ws_) clearPinEditLog();
+  if (pin_shape && pinSparse() && attempted_pin_pivots >= 0 && pin_stats_.attempts > 0)
+    ++pin_stats_.sparse_decline_native[int(result.status) % 12];
   if (pin_shape && pinSparse()) {
     if (result.status==LpStatus::kOptimal)
       seedSparse(result, std::max(0.0,request.time_limit-
