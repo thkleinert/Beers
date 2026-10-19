@@ -22,6 +22,7 @@ PinEngine::PinEngine(std::shared_ptr<PinWorkspace> ws, PinEngine& source)
   logEpoch = source.logEpoch;
   lastStatus_ = source.lastStatus_;
   objective_ = source.objective_;
+  objectiveIsBound_ = source.objectiveIsBound_;
   primalInf_ = source.primalInf_;
   dualInf_ = source.dualInf_;
   if (source.kind_ == kPending) {
@@ -151,6 +152,14 @@ PinResult PinEngine::solve(const PinEdits& edits, const PinRequest& request) {
   invalidateExports();
   lastStatus_ = res.status;
   objective_ = res.objective;
+  objectiveIsBound_ = res.objectiveIsBound;
+  if (ws_->ds.boundDualsExported()) {
+    // Cutoff / limits: the duals of the verified bound L(y) (original
+    // costs), not the basis duals of the shifted problem.
+    ws_->ds.getColDuals(colDual_);
+    ws_->ds.getRowDuals(rowDual_);
+    dualFresh_ = true;
+  }
   if (res.status == PinStatus::kInfeasible && res.hasRay) {
     LpSparseVector ray;
     if (ws_->ds.farkasRay(ray)) {

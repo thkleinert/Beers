@@ -399,12 +399,12 @@ HighsLpBackend::~HighsLpBackend() {
                      (long long)s.sparse_unreliable[i]);
       std::fprintf(stderr,"\n");
       const double ghz=1e9;
-      std::fprintf(stderr,"PIN_NODE_SPARSE_KERNEL refactors=%lld bound_flips=%lld shifts=%lld primal_cleanups=%lld stalls=%lld accuracy=%lld weight_seeds=%lld gcycles=refactor:%.3f,chuzr:%.3f,btran:%.3f,price:%.3f,ratio:%.3f,ftran:%.3f,tau:%.3f,eta:%.3f\n",
+      std::fprintf(stderr,"PIN_NODE_SPARSE_KERNEL refactors=%lld bound_flips=%lld shifts=%lld primal_cleanups=%lld stalls=%lld accuracy=%lld weight_seeds=%lld gcycles=refactor:%.3f,chuzr:%.3f,btran:%.3f,price:%.3f,ratio:%.3f,ftran:%.3f,tau:%.3f,verify:%.3f,eta:%.3f\n",
         (long long)s.sparse_refactors,(long long)s.sparse_bound_flips,(long long)s.sparse_shifts,
         (long long)s.sparse_primal_cleanups,(long long)s.sparse_stalls,(long long)s.sparse_accuracy,
         (long long)s.sparse_weight_seeds,s.sparse_cycles[0]/ghz,s.sparse_cycles[1]/ghz,
         s.sparse_cycles[2]/ghz,s.sparse_cycles[3]/ghz,s.sparse_cycles[4]/ghz,s.sparse_cycles[5]/ghz,
-        s.sparse_cycles[6]/ghz,s.sparse_cycles[8]/ghz);
+        s.sparse_cycles[6]/ghz,s.sparse_cycles[7]/ghz,s.sparse_cycles[8]/ghz);
     }
     std::fprintf(stderr,"PIN_NODE_FACTORS lower_nonzeros=%lld upper_nonzeros=%lld lower_positions=%lld upper_positions=%lld\n",
       (long long)pin_stats_.factor_lower_nonzeros,
@@ -644,6 +644,9 @@ void HighsLpBackend::fillSparseResult(const pinlp::PinResult& res, LpSolveResult
       break;
   }
   if (res.status != pinlp::PinStatus::kOptimal) result.max_dual_infeasibility = kLpInf;
+  // The engine's objective is the node's dual bound only when it says so
+  // (Cutoff: verified L(y); limits: L(y) with original costs when finite).
+  if (!res.objectiveIsBound) result.objective = -kLpInf;
 }
 
 bool HighsLpBackend::solveSparsePin(const LpSolveRequest& request, LpCount iteration_limit,

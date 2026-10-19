@@ -101,6 +101,8 @@ class PinEngine {
   // Last solve of this state.
   PinStatus lastStatus() const { return lastStatus_; }
   double objective() const { return objective_; }
+  // The objective is a valid dual bound of the node (PinResult contract).
+  bool objectiveIsBound() const { return objectiveIsBound_; }
   double maxPrimalInfeasibility() const { return primalInf_; }
   double maxDualInfeasibility() const { return dualInf_; }
   bool farkasRay(LpSparseVector& ray) const;
@@ -126,6 +128,7 @@ class PinEngine {
   bool lastCold_ = false;
   PinStatus lastStatus_ = PinStatus::kNotSolved;
   double objective_ = kLpInf;
+  bool objectiveIsBound_ = false;
   double primalInf_ = kLpInf;
   double dualInf_ = kLpInf;
   std::vector<int32_t> rayIndex_;

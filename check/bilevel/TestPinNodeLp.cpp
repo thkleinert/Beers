@@ -248,8 +248,11 @@ void compareSparse(HighsLpBackend& kernel,HighsLpBackend& reference,const char* 
     check(pruned(a,cutoff) && pruned(b,cutoff),l+": prune-equivalent status");
     if (a.status==LpStatus::kInfeasible && kernel.pinNodeStats().sparse_status[3]>0) checkFarkas(kernel,(l+" [kernel]").c_str());
     if (b.status==LpStatus::kInfeasible) checkFarkas(reference,(l+" [native]").c_str(),false);
-    if (a.status==LpStatus::kObjectiveCutoff)
+    if (a.status==LpStatus::kObjectiveCutoff) {
       check(kernel.dualValuesValid() && kernel.rowDuals().size()==size_t(kernel.numRows()),l+": cutoff duals");
+      if (kernel.pinNodeStats().sparse_status[2]>0)
+        check(a.objective>cutoff,l+": cutoff objective is the verified bound above the cutoff");
+    }
     return;
   }
   check(a.status==b.status,l+": status");
