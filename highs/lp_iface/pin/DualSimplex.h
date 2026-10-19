@@ -895,6 +895,17 @@ class DualSimplex {
   bool hasRay_ = false;
   Counters counters_;
   uint64_t rng_ = 0x2545F4914F6CDD1Dull;
+  // S2b (HBS_PIN_FROZEN_RANDOM=1): the random factors u of the repair
+  // margin (shiftTarget), the tie ladder and the stall perturbation are a
+  // hash of (perturbSeed, variable, purpose) instead of draws from the
+  // running stream rng_, so a variable gets the same factor at every solve
+  // of the epoch (native: simplex_freeze_random_vectors).  The entry
+  // perturbation is per-column hashed in either mode.  Measured (S2b,
+  // 4 seeds, node-limited): no tree effect beyond seed noise (OR30x100
+  // gap at 100k nodes 4.0-6.8% vs 4.8-6.8%, ic97 / panel unchanged), so
+  // off; kept as a deterministic knob.
+  bool frozenRandom = false;
+  double drawUniform(int v, uint64_t purpose);
   std::chrono::steady_clock::time_point solveStart_;
 };
 
