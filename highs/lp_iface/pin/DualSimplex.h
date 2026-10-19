@@ -395,6 +395,10 @@ class DualSimplex {
   // relaxed by tolP (environment HBS_PIN_NODE_LP_STRICT_FARKAS=1).
   bool strictFarkas = false;
   int boundRefineSteps = 1;  // same for y of the Lagrangian bound (C5)
+  // Cutoff claims and limit bounds use L(y) of the LP with every bound
+  // relaxed by tolP (see lagrangianBound); HBS_PIN_CUTOFF_EXACT=1 = the
+  // exact-LP bound (M2-M4).
+  bool relaxedBound = true;
   // Test hook (fault injection): when >= 0, the next primal cleanup
   // returns "primal infeasibility appeared" after this many of its
   // iterations, as if a numerical infeasibility had shown up (one-shot).

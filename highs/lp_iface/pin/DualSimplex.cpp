@@ -85,6 +85,7 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SCALED")) perturbScaled = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_NODE_LP_STRICT_FARKAS")) strictFarkas = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_POLISH")) polishFraction = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_CUTOFF_EXACT")) relaxedBound = std::atoi(e) == 0;
   if (const char* e = std::getenv("HBS_PIN_FRESH_VALUES")) freshValues = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_HARRIS_RAMP")) harrisRamp = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_COLD")) perturbColdSolves = std::atoi(e) != 0;
@@ -1585,6 +1586,11 @@ bool DualSimplex::lagrangianBound(double& bound) {
   // only tolerance is that an infinite-side d~_j indistinguishable from
   // zero, |d~_j| <= tau_j = 2 (nnz_j + 2) 2^-53 (|c_j| + sum |y_i a_ij|),
   // is ignored.  The rounding of the sum is subtracted from L.
+  // relaxedBound (default, M4b): L is the bound of the LP with every bound
+  // relaxed by tolP, L - tolP (sum |d~_j| + sum |y_i|): never above the
+  // optimum of a tolerance-feasible LP (long fuzz seed 2 trial 875: an LP
+  // infeasible only by 9.9e-8 got L = 7.91 through y_i = 6e7 against the
+  // reference's tolerance optimum 1.96).
   const DualState& s = state_;
   double* const y = boundY_.data();
   rowRhs_.clear();
@@ -1636,6 +1642,7 @@ bool DualSimplex::lagrangianBound(double& bound) {
     }
     L.add(dj * b);
     err += (tau + 2 * kU * std::fabs(dj)) * std::fabs(b);
+    if (relaxedBound) err += std::fabs(dj) * tolP_[size_t(j)];
   }
   for (int i = 0; i < m_ && claim; ++i) {
     const double yi = y[i];
@@ -1647,6 +1654,7 @@ bool DualSimplex::lagrangianBound(double& bound) {
     }
     L.add(yi * b);
     err += 2 * kU * std::fabs(yi * b);
+    if (relaxedBound) err += std::fabs(yi) * tolP_[size_t(n_ + i)];
   }
   bound = claim ? L.value() - err : -kLpInf;
   return claim;

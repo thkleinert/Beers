@@ -851,8 +851,26 @@ void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& d
             tag + " cutoff export " + fmt(r.objective) + " cutoff " + fmt(cutoff));
       check(L > cutoff, tag + " cutoff not certified: independent L(y)=" + fmt(L) + " cutoff " +
                             fmt(cutoff) + " engine " + fmt(r.objective));
-      if (refOpt && r.objective > ref.objective + refTol)
+      if (refOpt && r.objective > ref.objective + refTol) {
         check(false, tag + " cutoff bound " + fmt(r.objective) + " above native optimum " + fmt(ref.objective));
+        if (const char* path = std::getenv("HBS_PIN_DUMP_FAIL")) {
+          FILE* f = std::fopen(path, "w");
+          if (f) {
+            std::fprintf(f, "n %d m %d offset %.17g cutoff %.17g L %.17g\n", md.num_col, md.num_row, md.offset, cutoff, L);
+            for (int j = 0; j < md.num_col; ++j) {
+              std::fprintf(f, "col %d %.17g %.17g %.17g", j, md.col_cost[size_t(j)], cl[size_t(j)], cu[size_t(j)]);
+              for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e)
+                std::fprintf(f, " %d:%.17g", int(md.a_index[size_t(e)]), md.a_value[size_t(e)]);
+              std::fprintf(f, "\n");
+            }
+            for (int i = 0; i < md.num_row; ++i) std::fprintf(f, "row %d %.17g %.17g\n", i, rl[size_t(i)], ru[size_t(i)]);
+            std::vector<double> y;
+            ds.getRowDuals(y);
+            for (int i = 0; i < md.num_row; ++i) std::fprintf(f, "y %d %.17g\n", i, y[size_t(i)]);
+            std::fclose(f);
+          }
+        }
+      }
       if (refOpt && !(ref.objective > cutoff - 1e-9)) ++st.nativeContradicted;
       break;
     }
