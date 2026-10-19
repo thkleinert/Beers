@@ -307,6 +307,9 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
     const pinlp::Counters c0 = rp.engine().counters();
     const auto t0 = Clock::now();
     const pinreplay::Outcome o = rp.step(k);
+    // The wall ends here: the per-record detail below is bench bookkeeping
+    // (it was inside the timed span until M4d, about 1 us per call).
+    const double wall = std::chrono::duration<double>(Clock::now() - t0).count();
     {
       const pinlp::Counters& c1 = rp.engine().counters();
       char buf[256];
@@ -323,7 +326,6 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
                     (long long)(c1.polishRounds - c0.polishRounds));
       run.detail[k] = buf;
     }
-    const double wall = std::chrono::duration<double>(Clock::now() - t0).count();
     run.status[k] = int(o.result.status);
     run.reason[k] = int(o.result.reason);
     run.objective[k] = o.result.objective;
@@ -339,6 +341,17 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
   }
   run.counters = rp.engine().counters();
   run.compact = rp.engine().factor().compactStats();
+  if (std::getenv("PIN_BENCH_PATHS")) {
+    // Triangle-solve paths per solve class (0 column, 1 tau, 2 flip, 3 row,
+    // 4 other) and pass (FTRAN: 0 L, 1 U; BTRAN: 2 U^T, 3 L^T).
+    for (int cls = 0; cls < 5; ++cls)
+      for (int pass = 0; pass < 4; ++pass) {
+        const pinlp::PathState& ps = rp.engine().factor().pathState(pinlp::SolveClass(cls), pass);
+        if (ps.hyperSolves + ps.denseSolves == 0) continue;
+        std::fprintf(stderr, "paths class %d pass %d: hyper %llu dense %llu\n", cls, pass,
+                     (unsigned long long)ps.hyperSolves, (unsigned long long)ps.denseSolves);
+      }
+  }
   run.cpSaved = rp.checkpointsSaved();
   run.cpHits = rp.checkpointHits();
   run.cpMisses = rp.checkpointMisses();
@@ -643,6 +656,14 @@ int main(int argc, char** argv) {
                 (long long)c.fullVerifications, (long long)c.fullVerifyReasons[0],
                 (long long)c.fullVerifyReasons[1], (long long)c.fullVerifyReasons[2],
                 (long long)c.fullVerifyReasons[3]);
+    std::printf("B phase1: solves=%lld bounds=%lld released=%lld atBound=%lld shifted=%lld primalIters=%lld shiftsInstall=%lld shiftsEdit=%lld aux runs=%lld iters=%lld leftovers=%lld triggers=%lld shiftSamples=%lld p1Samples=%lld\n",
+                (long long)c.artificialSolves, (long long)c.artificialBounds,
+                (long long)c.artificialReleases, (long long)c.artificialAtBound,
+                (long long)c.artificialShifts, (long long)c.primalIterations,
+                (long long)c.shiftsInstall, (long long)c.shiftsEdit,
+                (long long)c.phase1Runs, (long long)c.phase1Iterations,
+                (long long)c.phase1Leftovers, (long long)c.phase1Triggers,
+                (long long)c.phase1ShiftSamples, (long long)c.phase1Samples);
     std::printf("B polish: rounds=%lld aborts=%lld fresh=%lld/%lld activationDiffs=%lld deltaColumns=%lld deltaRefreshes=%lld\n",
                 (long long)c.polishRounds, (long long)c.polishAborts, (long long)c.freshChecks,
                 (long long)c.freshRepairs, (long long)c.activationDiffs,

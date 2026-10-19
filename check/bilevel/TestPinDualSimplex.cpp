@@ -518,6 +518,7 @@ void testPrimalCleanupFault() {
       std::vector<double> rl(size_t(k), -inf), ru(size_t(k), 10.0);
       LpModel md = toModel(A, c, cl, cu, rl, ru);
       DualSimplex ds;
+      ds.dualPhase1 = 0;  // the shift + primal cleanup path under test
       check(ds.load(md), "cleanup-fault load");
       PinRequest req;
       LpBasis none;
@@ -542,6 +543,57 @@ void testPrimalCleanupFault() {
         const Kkt kk = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
         check(kk.ok(1e-7), tag + ": kkt " + kk.str());
       }
+    }
+  }
+}
+
+// M4d item 2: the same releases under dual phase 1 (artificial bounds,
+// auxiliary problem): Optimal without any primal cleanup, KKT-clean.
+void testPhase1Release() {
+  for (int mode : {1, 2}) {
+    for (int k : {1, 2, 3}) {
+      Dense A{k, k, std::vector<double>(size_t(k * k), 0.0)};
+      for (int j = 0; j < k; ++j) A.at(j, j) = 1;
+      std::vector<double> c(size_t(k), -1.0), cl(size_t(k), 0.0), cu(size_t(k), 5.0);
+      std::vector<double> rl(size_t(k), -inf), ru(size_t(k), 10.0);
+      LpModel md = toModel(A, c, cl, cu, rl, ru);
+      DualSimplex ds;
+      ds.dualPhase1 = mode;
+      check(ds.load(md), "phase1-release load");
+      PinRequest req;
+      LpBasis none;
+      PinResult r = ds.solveFromBasis(none, req);
+      const std::string tag = "phase1-release mode=" + std::to_string(mode) + " k=" + std::to_string(k);
+      check(r.status == PinStatus::kOptimal && std::fabs(r.objective + 5.0 * k) < 1e-9,
+            tag + ": cold " + pinStatusName(r.status) + " " + fmt(r.objective));
+      PinEdits ed;
+      for (int j = 0; j < k; ++j) {
+        ed.cols.push_back({j, 0.0, inf});
+        md.col_upper[size_t(j)] = inf;
+      }
+      // A cutoff above the optimum first (Optimal), then one below it
+      // (Cutoff, certified with the true bounds).
+      PinRequest cq;
+      cq.cutoff = -10.0 * k + 1.0;
+      r = ds.solve(ed, cq);
+      check(r.status == PinStatus::kOptimal && std::fabs(r.objective + 10.0 * k) <= 1e-9 * 10 * k,
+            tag + ": released " + pinStatusName(r.status) + " " + fmt(r.objective));
+      check(ds.counters().primalCleanups == 0, tag + ": primal cleanup ran");
+      check(ds.counters().phase1Runs + ds.counters().artificialSolves > 0, tag + ": phase 1 not used");
+      const Kkt kk = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
+      check(kk.ok(1e-7), tag + ": kkt " + kk.str());
+      // Tighten back and release again with a cutoff above the optimum.
+      PinEdits t, rel;
+      for (int j = 0; j < k; ++j) {
+        t.cols.push_back({j, 0.0, 5.0});
+        rel.cols.push_back({j, 0.0, inf});
+      }
+      ds.solve(t, req);
+      cq.cutoff = -10.0 * k - 1.0;
+      r = ds.solve(rel, cq);
+      check(r.status == PinStatus::kCutoff && r.objective > cq.cutoff &&
+                r.objective <= -10.0 * k + 1e-7 * 10 * k,
+            tag + ": cutoff " + pinStatusName(r.status) + " " + fmt(r.objective));
     }
   }
 }
@@ -691,6 +743,7 @@ void testTightCutoff() {
                            std::vector<double>(size_t(k), 5.0), std::vector<double>(size_t(k), -inf),
                            std::vector<double>(size_t(k), 10.0));
       DualSimplex ds;
+      ds.dualPhase1 = 0;  // forces the C3 shift path this case tests
       check(ds.load(md), "tight-cutoff-B load");
       PinRequest req;
       LpBasis none;
@@ -1124,6 +1177,83 @@ void testRandomSeed(uint32_t seed, int trials, RandomStats& st) {
               std::fabs(rr.objective - r.objective) <= 1e-9 * std::max(1.0, std::fabs(r.objective)),
           tag + " restore re-solve " + pinStatusName(rr.status) + " " + fmt(rr.objective) +
               " vs " + fmt(r.objective));
+  }
+}
+
+// M4d item 2: cold restores of a basis from ANOTHER node (pinned columns
+// released, the tree's dual-infeasible starts) under each dual phase-1
+// mode (0 shifts, 1 artificial bounds, 2 auxiliary problem, 3 adaptive), with random
+// cutoffs and iteration limits (the limit state must export a valid bound
+// or none and warm-start to the reference answer).  Every certificate is
+// checked independently against the true bounds.
+void testPhase1Restores() {
+  std::uniform_real_distribution<double> U(0, 1);
+  for (int mode : {0, 1, 2, 3}) {
+    std::mt19937 rng(9000u + uint32_t(mode));
+    RandomStats st;
+    const int before = g_failures;
+    int phase1 = 0;
+    const int trials = std::getenv("HBS_PIN_FUZZ") ? 1500 : 150;
+    for (int trial = 0; trial < trials; ++trial) {
+      const int m = 2 + int(U(rng) * 40), n = 2 + int(U(rng) * 60);
+      RandomLp R = makeRandom(rng, m, n, 0.05 + U(rng) * 0.3, trial % 3 == 2);
+      LpModel md = R.md;
+      DualSimplex ds;
+      ds.dualPhase1 = mode;
+      if (!ds.load(md)) continue;
+      // Node A: about a third of the columns pinned at their lower bound
+      // (or 0), the rest as in the model.
+      LpModel mdA = md;
+      for (int j = 0; j < n; ++j)
+        if (U(rng) < 0.2) {
+          const double v = std::isfinite(md.col_lower[size_t(j)]) ? md.col_lower[size_t(j)] : 0.0;
+          mdA.col_lower[size_t(j)] = mdA.col_upper[size_t(j)] = v;
+        }
+      PinRequest req;
+      LpBasis none;
+      const PinEdits boundsA = fullEdits(mdA);
+      const PinResult ra = ds.solveFromBasis(none, req, WeightMode::kExactIfSmall, &boundsA);
+      if (ra.status != PinStatus::kOptimal) continue;
+      LpBasis basisA;
+      ds.getBasis(basisA);
+      // Node B: the original bounds (releases) plus a few random edits.
+      const std::vector<double> cl0 = md.col_lower, cu0 = md.col_upper;
+      if (U(rng) < 0.5) randomEdits(rng, md, ds, cl0, cu0);
+      const Reference ref = referenceSolve(md);
+      PinRequest q;
+      if (ref.status == HighsModelStatus::kOptimal && U(rng) < 0.5)
+        q.cutoff = ref.objective + (U(rng) < 0.7 ? -1.0 : 1.0) * U(rng) * 0.3 * std::max(1.0, std::fabs(ref.objective));
+      const bool limit = U(rng) < 0.3;
+      if (limit) q.iterationLimit = 1 + int(U(rng) * 6);
+      const std::string tag = "phase1 mode " + std::to_string(mode) + " trial " + std::to_string(trial);
+      const int64_t runs0 = ds.counters().phase1Runs + ds.counters().artificialSolves;
+      const PinEdits boundsB = fullEdits(md);
+      PinResult r = ds.solveFromBasis(basisA, q, WeightMode::kExactIfSmall, &boundsB);
+      phase1 += ds.counters().phase1Runs + ds.counters().artificialSolves > runs0;
+      if (r.status == PinStatus::kIterationLimit) {
+        ++st.limits;
+        if (r.objectiveIsBound) {
+          ++st.limitBounds;
+          const double L = lagrangeCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
+          check(L >= r.objective - 1e-9 * (1 + std::fabs(r.objective)),
+                tag + " limit bound " + fmt(r.objective) + " independent L " + fmt(L));
+          if (ref.status == HighsModelStatus::kOptimal)
+            check(r.objective <= ref.objective + 1e-7 * (1 + std::fabs(ref.objective)),
+                  tag + " limit bound " + fmt(r.objective) + " above native " + fmt(ref.objective));
+        } else {
+          check(r.objective == -inf, tag + " limit without bound exports " + fmt(r.objective));
+        }
+        PinRequest q2 = q;
+        q2.iterationLimit = kLpCountInf;
+        PinEdits nothing;
+        r = ds.solve(nothing, q2);
+      }
+      checkResult(tag, md, ds, r, ref, q.cutoff, st);
+    }
+    std::cout << "phase1 restores mode " << mode << ": trials=" << trials << " phase1_solves=" << phase1
+              << " solves=" << st.solves << " optimal=" << st.optimal << " infeasible=" << st.infeasible
+              << " cutoff=" << st.cutoffs << " unreliable=" << st.unreliable << " limits=" << st.limits
+              << " (bounded " << st.limitBounds << ") failures=" << g_failures - before << '\n';
   }
 }
 
@@ -1587,7 +1717,7 @@ void testWorkloads() {
   const TraceSpec specs[] = {
       {"general30-30-10-20-20-2", 0}, {"enigma-0.500000", 0},  {"cap6000-0.900000", 3000},
       {"interKP-300-100-4-1", 0},     {"bmilplib_410_10", 0},  {"xuLarge1000-1", 0},
-      {"OR30x250-0.50_1.dat-50", 3000},
+      {"OR30x250-0.50_1.dat-50", 3000}, {"OR5x250-0.50_9.dat-50", 0}, {"OR10x500-0.50_6.dat-0", 0},
   };
   std::set<std::string> only;
   if (const char* env = std::getenv("HBS_PIN_WORKLOADS")) {
@@ -1618,6 +1748,7 @@ int main(int argc, char** argv) {
     testHand();
     testNoiseColumn();
     testPrimalCleanupFault();
+    testPhase1Release();
     testRatioGroup();
     testToleranceEdges();
     testTightCutoff();
@@ -1625,6 +1756,7 @@ int main(int argc, char** argv) {
   if (sel.find("random") != std::string::npos) {
     testShiftCheckpoint();
     testSeedAndExchange();
+    testPhase1Restores();
     testRandom();
   }
   if (sel.find("workload") != std::string::npos) testWorkloads();

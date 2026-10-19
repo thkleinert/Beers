@@ -220,8 +220,10 @@ void EligibleRows::build(const LpData& lp, const uint8_t* eligible) {
     for (int j = 0; j < n; ++j) eligible_[size_t(j)] = eligible[j] ? 1 : 0;
   rowStart_.assign(lp.rowStart(), lp.rowStart() + m + 1);
   eligEnd_.resize(size_t(m));
+  // Every slot below is written by the fill (one per CSC entry), so no
+  // clearing and no per-call allocation (M4d item 3: cold restores rebuild
+  // the partition, 13 us per call on general30).
   colOf_.resize(nnz);
-  val_.resize(0);
   val_.resize(nnz);
   cscToRow_.resize(nnz);
   rowToCsc_.resize(nnz);
@@ -229,20 +231,27 @@ void EligibleRows::build(const LpData& lp, const uint8_t* eligible) {
   const int32_t* const rindex = lp.rowIndex();
   const double* const cval = lp.colValue();
   // Eligible entries fill each row from the front, ineligible from the back.
-  std::vector<int32_t> front(rowStart_.begin(), rowStart_.end() - 1);
-  std::vector<int32_t> back(rowStart_.begin() + 1, rowStart_.end());
+  front_.assign(rowStart_.begin(), rowStart_.end() - 1);
+  back_.assign(rowStart_.begin() + 1, rowStart_.end());
+  int32_t* const front = front_.data();
+  int32_t* const back = back_.data();
+  int32_t* const colOf = colOf_.data();
+  double* const val = val_.data();
+  int32_t* const cscToRow = cscToRow_.data();
+  int32_t* const rowToCsc = rowToCsc_.data();
+  const uint8_t* const elig = eligible_.data();
   for (int j = 0; j < n; ++j) {
-    const bool on = eligible_[size_t(j)] != 0;
+    const bool on = elig[j] != 0;
     for (int32_t e = cstart[j]; e < cstart[j + 1]; ++e) {
       const int i = rindex[e];
-      const int32_t p = on ? front[size_t(i)]++ : --back[size_t(i)];
-      colOf_[size_t(p)] = j;
-      val_[size_t(p)] = cval[e];
-      cscToRow_[size_t(e)] = p;
-      rowToCsc_[size_t(p)] = e;
+      const int32_t p = on ? front[i]++ : --back[i];
+      colOf[p] = j;
+      val[p] = cval[e];
+      cscToRow[e] = p;
+      rowToCsc[p] = e;
     }
   }
-  for (int i = 0; i < m; ++i) eligEnd_[size_t(i)] = front[size_t(i)];
+  for (int i = 0; i < m; ++i) eligEnd_[size_t(i)] = front[i];
 }
 
 void EligibleRows::setEligible(int j, bool on) {
