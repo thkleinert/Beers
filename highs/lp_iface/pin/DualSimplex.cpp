@@ -105,6 +105,7 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_PHASE1_BOX")) phase1Box = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_REPAIR")) perturbRepairShift = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_SHIFT_MARGIN")) shiftMargin = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_SHIFT_MARGIN_SCALE")) shiftMarginScale = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_LARGE_ALPHA")) largeAlphaCap = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_FREE_HARRIS")) freeHarris = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SEED"))
@@ -528,7 +529,7 @@ double DualSimplex::shiftTarget(int v, uint8_t st) {
   // not manufacture exact dual-degenerate ties.
   if (shiftMargin == 0 || st == kVarFree) return 0.0;
   const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
-  const double t = (1 + u) * tolD_[size_t(v)];
+  const double t = (1 + u) * shiftMarginScale * tolD_[size_t(v)];
   return st == kVarLower ? t : -t;
 }
 
@@ -2788,6 +2789,9 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       continue;
     }
     if (rt == RatioTest::kRejected) {
+      if (pivotLog)
+        std::fprintf(pivotLog, "X rejected r=%d out=%d delta=%.3e cand=%d alphaRow=%d x=%.6g lo=%.6g up=%.6g\n", r, p, delta,
+                     ratio_.candidates(), alphaRow_.count(), s.x[size_t(p)], s.lower[size_t(p)], s.upper[size_t(p)]);
       ++counters_.rejectedRows;
       rejected_[size_t(r)] = 1;
       rejectedList_.push_back(r);

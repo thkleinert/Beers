@@ -179,7 +179,7 @@ const std::vector<Knob>& knobTable() {
       PIN_KNOB(exchangeRestore),       PIN_KNOB(perturbZeroCostOnly), PIN_KNOB(entryPerturbMultiplier),
       PIN_KNOB(dualPhase1),            PIN_KNOB(tieBreak),           PIN_KNOB(perturbAfterDegenerate),
       PIN_KNOB(weightUpdate),          PIN_KNOB(perturbMaxRows),     PIN_KNOB(perturbScale),
-      PIN_KNOB(perturbRepairShift),    PIN_KNOB(shiftMargin), PIN_KNOB(largeAlphaCap), PIN_KNOB(freeHarris),
+      PIN_KNOB(perturbRepairShift),    PIN_KNOB(shiftMargin), PIN_KNOB(largeAlphaCap), PIN_KNOB(freeHarris), PIN_KNOB(shiftMarginScale),
   };
   return t;
 }

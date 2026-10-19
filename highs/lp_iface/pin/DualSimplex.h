@@ -467,15 +467,27 @@ class DualSimplex {
   // updates after a refactor (6.3); false = 0.99 throughout
   // (HBS_PIN_HARRIS_RAMP=0).
   bool harrisRamp = true;
-  // Wrong-signed reduced costs created by the entry perturbation (through
-  // y) are repaired by cost shifts only, as the reference solver does
-  // (HBS_PIN_PERTURB_REPAIR=1); 0 = the install repair (flip boxed, shift
-  // or phase 1 the rest).
-  bool perturbRepairShift = false;
+  // Wrong-signed reduced costs created by the entry perturbation (basic
+  // perturbed costs move y, hence every d_j) are repaired by cost shifts
+  // only, as the reference solver does after its perturbation (it forces
+  // phase 2 and never flips a boxed variable there).  DEFAULT (R1,
+  // HBS_PIN_PERTURB_REPAIR=0 restores the install repair: flip boxed,
+  // shift / phase 1 the rest).  Same-basis record replay (pin-iter-cmp),
+  // iterations ours/native before -> after: OR30 3.05 -> 0.88, enigma
+  // 2.76 -> 1.17, ic97 6.48 -> 0.35, ns1688347 8.5 -> 1.7, interKP 1.41 ->
+  // 0.80: each flip moved a boxed column across its range (big-M bounds
+  // on general30: one pinned row became 54 infeasible rows).
+  bool perturbRepairShift = true;
   // Target of a repair cost shift (HBS_PIN_SHIFT_MARGIN): 0 d = 0 (C3), 1
-  // d = (1 + u) tolD on the feasible side for the perturbation repair, 2
-  // also for install / release repairs of unboxed columns.
-  int shiftMargin = 0;
+  // d = (1 + u) shiftMarginScale tolD on the feasible side for the
+  // perturbation repair (reference solver: (1 + u) tolD), 2 also for
+  // install / release repairs of unboxed columns.  DEFAULT 1 with scale
+  // 0.1 (R1): d = 0 targets are exact dual-degenerate ties (enigma replay
+  // 1.17 -> 1.15, OR10x500_10 0.76 -> 0.75); scale 1 iterates least but
+  // moved general30-30-10 nodes above the reference range (8 seeds
+  // 5588-5877 vs 4923-5769), scale 0.1 keeps them inside (5356-5748).
+  int shiftMargin = 1;
+  double shiftMarginScale = 0.1;  // HBS_PIN_SHIFT_MARGIN_SCALE
   // Ratio test large-alpha fallback cap (RatioTest::Input::finalCompareCap,
   // HBS_PIN_LARGE_ALPHA; 0 off, the reference solver uses 1).
   double largeAlphaCap = 0;
