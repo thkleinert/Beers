@@ -133,6 +133,7 @@ class EligibleRows {
   DoubleArray val_;
   std::vector<int32_t> cscToRow_, rowToCsc_;
   std::vector<uint8_t> eligible_;
+  std::vector<int32_t> front_, back_;  // build scratch (fill pointers per row)
 };
 
 }  // namespace pinlp

@@ -2853,7 +2853,10 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       const double dj = s.d[size_t(j)];
       if ((st == kVarLower && dj < 0) || (st == kVarUpper && dj > 0)) s.wrongSign.push_back(j);
     }
-    // Primal update.
+    // Primal update, DSE weights (6.2 step 10) and the infeasibility marks
+    // of the alphaCol positions in one pass (M4d item 3; the same
+    // operations per position as the former three passes).  Position r is
+    // marked after the basis change.
     const double bound = delta < 0 ? s.lower[size_t(p)] : s.upper[size_t(p)];
     const double thetaP = (s.x[size_t(p)] - bound) / acr;
     {
@@ -2862,45 +2865,45 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       double* const x = s.x.data();
       const double* const cost = s.cost.data();
       const int32_t* const head = s.head.data();
+      const double* const tv = tau_.values();
+      double* const w = s.w.data();
+      const double* const tolP = tolP_.data();
+      const double pn2 = p < n_ ? colNorm2[p] : 1.0;
+      const double inv = 1.0 / acr;
+      const double wMin = tol_.weightMin;
       double dobj = 0;
-      for (int a = 0, c = alphaCol_.count(); a < c; ++a) {
-        const int i = ci[a];
-        const int v = head[i];
-        const double step = thetaP * cv[i];
-        x[v] -= step;
-        dobj -= cost[v] * step;
+      const int c = alphaCol_.count();
+      if (exactUpdate) {
+        for (int a = 0; a < c; ++a) {
+          const int i = ci[a];
+          const int v = head[i];
+          const double step = thetaP * cv[i];
+          x[v] -= step;
+          dobj -= cost[v] * step;
+          if (i == r) continue;
+          const double k = cv[i] * inv;
+          const double wi = w[i] - 2 * k * tv[i] + k * k * wr;
+          w[i] = std::max(std::max(wi, k * k / pn2), wMin);
+          s.markPosition(i, tolP[v]);
+        }
+      } else {
+        for (int a = 0; a < c; ++a) {
+          const int i = ci[a];
+          const int v = head[i];
+          const double step = thetaP * cv[i];
+          x[v] -= step;
+          dobj -= cost[v] * step;
+          if (i == r) continue;
+          const double k = cv[i] * inv;
+          w[i] = std::max(w[i], std::max(k * k * wr, wMin));
+          s.markPosition(i, tolP[v]);
+        }
       }
       s.objective += dobj;
       s.objective += s.cost[size_t(p)] * (bound - x[p]);
       x[p] = bound;
       x[q] += thetaP;
       s.objective += s.cost[size_t(q)] * thetaP;
-    }
-    // DSE weights (6.2 step 10).
-    {
-      const double* const cv = alphaCol_.values();
-      const int32_t* const ci = alphaCol_.index();
-      const double* const tv = tau_.values();
-      double* const w = s.w.data();
-      const double pn2 = p < n_ ? colNorm2[p] : 1.0;
-      const double inv = 1.0 / acr;
-      const double wMin = tol_.weightMin;
-      if (exactUpdate) {
-        for (int a = 0, c = alphaCol_.count(); a < c; ++a) {
-          const int i = ci[a];
-          if (i == r) continue;
-          const double k = cv[i] * inv;
-          const double wi = w[i] - 2 * k * tv[i] + k * k * wr;
-          w[i] = std::max(std::max(wi, k * k / pn2), wMin);
-        }
-      } else {
-        for (int a = 0, c = alphaCol_.count(); a < c; ++a) {
-          const int i = ci[a];
-          if (i == r) continue;
-          const double k = cv[i] * inv;
-          w[i] = std::max(w[i], std::max(k * k * wr, wMin));
-        }
-      }
       w[r] = std::max(wr * inv * inv, wMin);
     }
     }
@@ -2919,9 +2922,6 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     // Infeasibility of touched positions.
     {
       CycleScope ms_(counters_.extraCycles[14]);
-      const int32_t* const ci = alphaCol_.index();
-      for (int a = 0, c = alphaCol_.count(); a < c; ++a)
-        s.markPosition(ci[a], tolP_[size_t(s.head[size_t(ci[a])])]);
       if (!flips.empty()) {
         const int32_t* const fi = flipCol_.index();
         for (int a = 0, c = flipCol_.count(); a < c; ++a)
