@@ -608,8 +608,9 @@ int main(int argc, char** argv) {
                 (long long)c.fullVerifications, (long long)c.fullVerifyReasons[0],
                 (long long)c.fullVerifyReasons[1], (long long)c.fullVerifyReasons[2],
                 (long long)c.fullVerifyReasons[3]);
-    std::printf("B polish: rounds=%lld aborts=%lld activationDiffs=%lld deltaColumns=%lld deltaRefreshes=%lld\n",
-                (long long)c.polishRounds, (long long)c.polishAborts, (long long)c.activationDiffs,
+    std::printf("B polish: rounds=%lld aborts=%lld fresh=%lld/%lld activationDiffs=%lld deltaColumns=%lld deltaRefreshes=%lld\n",
+                (long long)c.polishRounds, (long long)c.polishAborts, (long long)c.freshChecks,
+                (long long)c.freshRepairs, (long long)c.activationDiffs,
                 (long long)c.deltaColumns, (long long)c.deltaRefreshes);
     std::printf("B refactor reasons: none %lld count %lld etaWork %lld rowPool %lld accuracy %lld rejected %lld deferred %lld\n",
                 (long long)c.refactorReasons[0], (long long)c.refactorReasons[1],

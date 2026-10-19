@@ -85,6 +85,9 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SCALED")) perturbScaled = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_NODE_LP_STRICT_FARKAS")) strictFarkas = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_POLISH")) polishFraction = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_FRESH_VALUES")) freshValues = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_HARRIS_RAMP")) harrisRamp = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_COLD")) perturbColdSolves = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_RESTORE_VERIFY")) restoreKeepsVerifyBase = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_DELTA_DUALS")) deltaDuals = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_ETA"))
@@ -123,6 +126,8 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   rng_ = 0x2545F4914F6CDD1Dull ^ (perturbSeed * 0x9e3779b97f4a7c15ull);
   if (rng_ == 0) rng_ = 1;
   maxUpdates_ = tol_.maxUpdates;
+  dualsDrifted_ = false;
+  primalDrifted_ = false;
   factor_.setup(lp_, tol_, true);
   if (const char* e = std::getenv("HBS_PIN_ETA_SHARE")) factor_.compactShare = std::atof(e);
   factor_.setEtaMode(compactEtas == 1   ? EtaMode::kCompact
@@ -331,6 +336,7 @@ void DualSimplex::recomputePrimal() {
   }
   flipCol_.clear();
   counters_.maxDrift = std::max(counters_.maxDrift, drift);
+  if (drift > freshPrimalDrift) primalDrifted_ = true;
 }
 
 void DualSimplex::recomputeDuals(bool measureDrift) {
@@ -374,6 +380,7 @@ void DualSimplex::recomputeDuals(bool measureDrift) {
   // Drift in units of the dual tolerance (6.5): above 1% of tolD the
   // update count between refactors is halved (floor 16).
   counters_.maxDualDrift = std::max(counters_.maxDualDrift, drift);
+  if (drift > freshDualDrift) dualsDrifted_ = true;
   if (driftHalving && drift > driftThreshold && maxUpdates_ > 16) maxUpdates_ = std::max(16, maxUpdates_ / 2);
 }
 
@@ -1266,13 +1273,13 @@ PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& re
     ++counters_.coldExchanges;
     exportBoundDuals_ = false;
     finishExchangeInstall(basis);
-    return (counters_.extraCycles[8] += cycles() - entry0_, iterate(request, res));
+    return (counters_.extraCycles[8] += cycles() - entry0_, coldEntry_ = true, iterate(request, res));
   }
   if (!installBasis(basis, weights)) {
     finish(res, PinStatus::kUnreliable, PinDecline::kNoFactor);
     return res;
   }
-  return (counters_.extraCycles[8] += cycles() - entry0_, iterate(request, res));
+  return (counters_.extraCycles[8] += cycles() - entry0_, coldEntry_ = true, iterate(request, res));
 }
 
 PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
@@ -1338,7 +1345,7 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
       if (verified && !state_.wrongSign.empty() && cleanupWrongSign()) {
         // Fresh duals wrong-signed (within tolerance) on boxed columns with
         // objective impact: flipped, the dual loop finishes.
-        return (counters_.extraCycles[7] += cycles() - entry0_, iterate(request, res));
+        return (counters_.extraCycles[7] += cycles() - entry0_, coldEntry_ = false, iterate(request, res));
       }
       state_.wrongSign.clear();
       if (verified) {
@@ -1357,7 +1364,7 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
       fixDualInfeasibility(true);
     }
   }
-  return (counters_.extraCycles[7] += cycles() - entry0_, iterate(request, res));
+  return (counters_.extraCycles[7] += cycles() - entry0_, coldEntry_ = false, iterate(request, res));
 }
 
 void DualSimplex::checkpoint(Checkpoint& cp) {
@@ -1938,7 +1945,8 @@ void DualSimplex::perturbAtEntry(bool repair) {
 PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
   DualState& s = state_;
   postPerturbDone_ = false;
-  if (entryPerturb && !lazyEntryPerturb && s.valid && !s.infeasList.empty()) {
+  if (entryPerturb && !lazyEntryPerturb && s.valid && !s.infeasList.empty() &&
+      (perturbColdSolves || !coldEntry_)) {
     // Mode 3 (S2): the reference solver's gate -- no perturbation when the
     // entry point is near-optimal (fewer than 1000 primal infeasibilities,
     // none larger than 1e-3 in scaled units).
@@ -1962,6 +1970,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
   cleanupRounds_ = 0;
   polishRounds_ = 0;
   polishing_ = false;
+  freshRounds_ = 0;
   degenerateSteps_ = 0;
   const double* const colNorm2 = lp_.colNorm2();
   for (;;) {
@@ -2102,6 +2111,36 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           continue;
         }
       }
+      // Fresh values before Optimal on LPs whose incremental values drift
+      // (M4b): x_B = B^{-1}(-N x_N) and y = B^{-T} c_B, d from y.  The
+      // verification checks rows from A x within a rounding allowance that
+      // is large on 6e13-range rows, so drifted basic values cost objective
+      // through rows at their bounds: general30 replay serials 1480/8570
+      // were Optimal 1.1e-5 relative ABOVE the optimum, the exported y
+      // exactly optimal (L(y) = optimum, complementarity terms ~0) and
+      // |A x - s| 2.4e-8 relative.  Auto (freshValues = 0): once a refactor
+      // measured primal drift above freshPrimalDrift (relative) or dual
+      // drift above freshDualDrift tolD on this LP.
+      if ((freshValues == 1 || (freshValues == 0 && (primalDrifted_ || dualsDrifted_))) &&
+          freshRounds_ < 2 && itersSinceRefactor_ > 0) {
+        ++freshRounds_;
+        ++counters_.freshChecks;
+        recomputePrimal();
+        recomputeDuals(false);
+        {
+          CompSum obj;
+          for (int v = 0, nm2 = n_ + m_; v < nm2; ++v)
+            if (s.cost[size_t(v)] != 0) obj.add(s.cost[size_t(v)] * s.x[size_t(v)]);
+          s.objective = obj.value();
+        }
+        rebuildInfeasibility();
+        if (!s.infeasList.empty() || !dualFeasible()) {
+          ++counters_.freshRepairs;
+          if (!dualFeasible()) fixDualInfeasibility(true);
+          polishRounds_ = 0;
+          continue;
+        }
+      }
       // Final dual-feasibility check before any Optimal return.
       if (!dualFeasible()) {
         if (shiftRounds_ >= 3) {
@@ -2201,7 +2240,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     in.sign = sign;
     in.slope = std::fabs(delta);
     in.primalTol = tolP_[size_t(p)];
-    in.harrisFactor = 0.5 + 0.49 * std::min(itersSinceRefactor_, 100) / 100.0;
+    in.harrisFactor = harrisRamp ? 0.5 + 0.49 * std::min(itersSinceRefactor_, 100) / 100.0 : 0.99;
     in.candidateTol = tol_.candidate;
     in.seed = uint64_t(counters_.iterations) * 0x9e3779b97f4a7c15ull + uint64_t(r);
     in.tieBreak = tieBreak;

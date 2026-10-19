@@ -1456,6 +1456,36 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
               std::cout << "  infeasible basic " << v << " x=" << xv << " [" << lo << "," << up << "]\n";
           }
         }
+        {
+          // Complementarity gap decomposition: sum_j d_j x_j + sum_i y_i s_i
+          // per variable (fresh d from the exported y), largest terms.
+          std::vector<double> x, srow;
+          rp.engine().getColValues(x);
+          rp.engine().getRowValues(srow);
+          std::vector<std::pair<double, std::string>> terms;
+          for (int j = 0; j < md.num_col; ++j) {
+            long double dj = md.col_cost[size_t(j)];
+            for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e)
+              dj -= static_cast<long double>(y[size_t(md.a_index[size_t(e)])]) * md.a_value[size_t(e)];
+            const double lo = md.col_lower[size_t(j)], up = md.col_upper[size_t(j)];
+            const double xb = double(dj) > 0 ? lo : up;
+            const double t = double(dj) * (x[size_t(j)] - (std::isinf(xb) ? x[size_t(j)] : xb));
+            terms.push_back({std::fabs(t), "col " + std::to_string(j) + " st=" + std::to_string(int(rp.engine().state().status[size_t(j)])) +
+                                               " d=" + std::to_string(double(dj)) + " x=" + std::to_string(x[size_t(j)]) +
+                                               " [" + std::to_string(lo) + "," + std::to_string(up) + "] term=" + std::to_string(t)});
+          }
+          for (int i = 0; i < md.num_row; ++i) {
+            const double yi = y[size_t(i)];
+            const double lo = md.row_lower[size_t(i)], up = md.row_upper[size_t(i)];
+            const double sb = yi > 0 ? lo : up;
+            const double t = yi * (srow[size_t(i)] - (std::isinf(sb) ? srow[size_t(i)] : sb));
+            terms.push_back({std::fabs(t), "row " + std::to_string(i) + " st=" + std::to_string(int(rp.engine().state().status[size_t(md.num_col + i)])) +
+                                               " y=" + std::to_string(yi) + " s=" + std::to_string(srow[size_t(i)]) +
+                                               " [" + std::to_string(lo) + "," + std::to_string(up) + "] term=" + std::to_string(t)});
+          }
+          std::sort(terms.begin(), terms.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+          for (size_t q = 0; q < 6 && q < terms.size(); ++q) std::cout << "  gap term " << terms[q].second << '\n';
+        }
         const Kkt kk2 = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, rp.engine());
         std::cout << "  debug: kkt " << kk2.str() << " kktobj=" << fmt(kk2.objective) << " ours=" << fmt(r.objective) << "\n";
         std::cout << "  debug: native-from-scratch status=" << int(ref.status) << " obj=" << fmt(ref.objective)

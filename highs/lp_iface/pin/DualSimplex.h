@@ -155,6 +155,8 @@ struct Counters {
   int64_t deltaRefreshes = 0;     // ... recomputed fresh (drift cap)
   int64_t polishRounds = 0;       // primal polish rounds (polishFraction)
   int64_t polishAborts = 0;       // ... ended by an unpivotable row
+  int64_t freshChecks = 0;        // fresh x_B / d recomputations before Optimal
+  int64_t freshRepairs = 0;       // ... that found an infeasibility
   int64_t weightSeeds = 0;
   int64_t verifications = 0;    // Optimal verifications from fresh values
   int64_t verifyFailures = 0;   // ... that failed (refactor / Drift decline)
@@ -339,6 +341,19 @@ class DualSimplex {
   // perturbs only zero-cost structurals (the dual block of a KKT model).
   bool nearOptimalGate = false;
   bool perturbZeroCostOnly = true;
+  // Entry perturbation also on cold solves (solveFromBasis: restores by
+  // refactor or exchange, epochs).  Off by default (M4b item 4): on OR30
+  // the zero-cost perturbation doubled the restore iterations (replay
+  // 3000 records: 134.8 vs 64.8 per cold restore, native 48.8; tree wall
+  // -15% without it, general30 -3%) while whole-solver node counts were
+  // identical with and without it (general30, enigma, interKP, seeds 0-3).
+  // HBS_PIN_PERTURB_COLD=1 restores perturbation on cold solves.
+  bool perturbColdSolves = false;
+  // Harris ratio-test tolerance ramp 0.5 -> 0.99 tolD over the first 100
+  // updates after a refactor (6.3); false = 0.99 throughout
+  // (HBS_PIN_HARRIS_RAMP=0).
+  bool harrisRamp = true;
+  bool coldEntry_ = false;  // the running iterate() came from solveFromBasis
   // HBS_PIN_TIE_AVOID_ZEROCOST=1: Harris-group entering choice avoids
   // zero-cost structurals (see RatioTest::Input::avoid).
   bool tieAvoidZeroCost = false;
@@ -400,6 +415,13 @@ class DualSimplex {
   // than polishFraction * tolP are pivoted out (at most 2 rounds per
   // solve); 1 disables it.
   double polishFraction = 0.01;
+  // Fresh x_B and duals before Optimal: 0 auto (LPs whose refactor
+  // recompute measured primal drift above freshPrimalDrift, relative, or
+  // dual drift above freshDualDrift tolD), 1 always, 2 never
+  // (HBS_PIN_FRESH_VALUES).
+  int freshValues = 0;
+  double freshDualDrift = 1.0;
+  double freshPrimalDrift = 1e-9;
   double verifyFullFraction = 0.5;
   // Incremental verification of the duals by row-wise delta updates of
   // the verified d_j (work = lengths of the rows whose dual moved) instead
@@ -560,6 +582,9 @@ class DualSimplex {
   int maxUpdates_ = 64;          // own refactor trigger (halved on drift)
   int cleanupRounds_ = 0;
   int polishRounds_ = 0;
+  int freshRounds_ = 0;
+  bool dualsDrifted_ = false;
+  bool primalDrifted_ = false;
   bool polishing_ = false;
   int accuracyFailuresThisSolve_ = 0;
   int shiftRounds_ = 0;
