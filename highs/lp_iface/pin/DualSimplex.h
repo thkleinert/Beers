@@ -181,6 +181,7 @@ struct Counters {
   int64_t tieLadderSolves = 0;      // solves in which the tie ladder engaged (R2)
   int64_t adaptPerturbations = 0;   // R2 adaptive perturbations (in-solve + at entry)
   int64_t perturbFreeAborts = 0;    // R2 entry perturbations dropped (free column turned infeasible)
+  int64_t perturbFreeSkips = 0;     // R2 solves left unperturbed by the sticky free-column rule
   int64_t entryPerturbations = 0;  // solves perturbed at entry
   int64_t entryShifts = 0;         // ... columns shifted
   int64_t cutoffChecks = 0;
@@ -484,8 +485,18 @@ class DualSimplex {
   // R2 (HBS_PIN_PERTURB_FREE): 1 = no entry perturbation in a solve where
   // it would turn a nonbasic free column dual infeasible (the reference
   // solver's outcome: found-free -> phase 1 unbounded -> perturbation
-  // removed); 2 = also no tie ladder in such a solve.
+  // removed); 2 = also no tie ladder in such a solve; 3 = 2, and after
+  // the first such solve the LP runs without entry perturbation and tie
+  // ladder (sticky until the next load); 4 = 3, and an LP whose free
+  // structurals are at least perturbFreeShare of its columns and at least
+  // perturbFreeMin is unperturbed from the load on (the reference solver
+  // runs air04 / air05 node LPs unperturbed: every sampled record goes
+  // found-free -> phase 1 unbounded -> cleanup); 5 = only the structural
+  // rule of 4 (no per-solve check: the per-solve drop changed enigma's
+  // whole-solver trees, 6 free columns, nodes 26-33k -> 36-51k).
   int perturbFreeAbort = 0;
+  double perturbFreeShare = 0.025;  // HBS_PIN_PERTURB_FREE_SHARE
+  int perturbFreeMin = 100;         // HBS_PIN_PERTURB_FREE_MIN
   // Dual phase 1 (M4d item 2) for nonbasic variables whose reduced cost
   // demands an infinite side (cold restores of bases from other nodes,
   // releases): wrong signs up to phase1ShiftLimit * tolD_j are cost-shifted
@@ -602,6 +613,11 @@ class DualSimplex {
   uint64_t perturbSeed = 0;
   bool perturbTies = true;
   double perturbScale = 100.0;
+  // R2: tie-ladder scale on the LPs the size gate leaves without entry
+  // perturbation (m >= perturbMaxRows; HBS_PIN_TIE_SCALE_LARGE; <= 0 =
+  // perturbScale).  There the ladder is the only perturbation and 100 tolD
+  // shifts reorder real reduced costs.
+  double perturbScaleLarge = 0;
   bool perturbAgain = false;  // also re-perturb shifted ties
   // Perturb only after this many zero dual steps (degenerate pivots) in the
   // solve: short solves then never pay the perturbation and its removal.
@@ -916,6 +932,9 @@ class DualSimplex {
   int degenerateSteps_ = 0;
   bool tieLadderEngaged_ = false;
   bool perturbFreeAborted_ = false;  // R2: this solve's entry perturbation was dropped
+  bool perturbFreeSticky_ = false;      // R2: a per-solve drop happened in this LP (modes 3, 4)
+  bool perturbFreeStructural_ = false;  // R2: free-column density rule holds (modes 4, 5)
+  int numFreeColumns_ = 0;
   bool adaptPerturbed_ = false;     // R2: adaptive perturbation applied in this solve
   double adaptDegenEwma_ = 0;       // R2: EWMA of the zero-dual-step share (mode 2)
   int64_t adaptSamples_ = 0;  // the tie ladder engaged in this solve (counter)  // objective moved by cost shifts (stall test)

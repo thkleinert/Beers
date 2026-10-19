@@ -756,6 +756,9 @@ int main(int argc, char** argv) {
                 (long long)c.fullVerifications, (long long)c.fullVerifyReasons[0],
                 (long long)c.fullVerifyReasons[1], (long long)c.fullVerifyReasons[2],
                 (long long)c.fullVerifyReasons[3]);
+    std::printf("B r2: tieLadderSolves=%lld tieLadderIters=%lld freeAborts=%lld freeSkips=%lld adaptive=%lld\n",
+                (long long)c.tieLadderSolves, (long long)c.tieLadderIterations, (long long)c.perturbFreeAborts,
+                (long long)c.perturbFreeSkips, (long long)c.adaptPerturbations);
     std::printf("B phase1: solves=%lld bounds=%lld released=%lld atBound=%lld shifted=%lld primalIters=%lld shiftsInstall=%lld shiftsEdit=%lld aux runs=%lld iters=%lld leftovers=%lld triggers=%lld shiftSamples=%lld p1Samples=%lld\n",
                 (long long)c.artificialSolves, (long long)c.artificialBounds,
                 (long long)c.artificialReleases, (long long)c.artificialAtBound,
