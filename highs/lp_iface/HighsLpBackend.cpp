@@ -390,6 +390,8 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)s.sparse_hit_hash,(long long)s.sparse_cold_restores,(long long)s.sparse_derives,
         (long long)s.sparse_snapshots,s.sparse_snapshot_mb,
         (long long)s.sparse_activations,(long long)s.sparse_activation_failures);
+      std::fprintf(stderr,"PIN_NODE_SPARSE_TICKS charged=%.0f native_rate=%.1f\n",s.sparse_ticks,
+        native_iteration_sum_>0 ? native_tick_sum_/native_iteration_sum_ : 0.0);
       std::fprintf(stderr,"PIN_NODE_SPARSE_TIME warm=%.6f cold=%.6f declined=%.6f native=%.6f seed=%.6f load=%.6f derive=%.6f snapshot=%.6f activation=%.6f sync=%.6f unreliable=",
         s.sparse_warm_seconds,s.sparse_cold_seconds,s.sparse_decline_seconds,s.fallback_seconds,
         s.sparse_seed_seconds,s.sparse_load_seconds,s.sparse_derive_seconds,
@@ -690,6 +692,7 @@ bool HighsLpBackend::solveSparsePin(const LpSolveRequest& request, LpCount itera
   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   clearPinEditLog();
   engine.logEpoch = pin_log_epoch_;
+  chargeSparseEffort(res.iterations);
   ++pin_stats_.sparse_status[int(res.status) & 7];
   pin_stats_.pivots += res.iterations;
   if (cold) ++pin_stats_.sparse_cold; else ++pin_stats_.sparse_warm;
@@ -722,6 +725,17 @@ bool HighsLpBackend::solveSparsePin(const LpSolveRequest& request, LpCount itera
   return true;
 }
 
+void HighsLpBackend::chargeSparseEffort(LpCount iterations) {
+  // Native ticks per iteration; before any native simplex iteration on this
+  // backend, one tick per row and column (a sweep over the basis).
+  const double rate = native_iteration_sum_ > 0
+      ? native_tick_sum_ / native_iteration_sum_
+      : double(numRows() + numCols());
+  const double ticks = rate * double(iterations + 1);
+  pin_effort_ += ticks;
+  pin_stats_.sparse_ticks += ticks;
+}
+
 void HighsLpBackend::seedSparse(const LpSolveResult& native, double seconds,
                                 const std::atomic<bool>* interrupt) {
   if (pin_ || !highs_.getBasis().valid || !sparseWorkspace()) return;
@@ -737,6 +751,7 @@ void HighsLpBackend::seedSparse(const LpSolveResult& native, double seconds,
   const pinlp::PinResult res = pin_->sparse()->solve(pin_edits_, pin_request);
   clearPinEditLog();
   pin_->sparse()->logEpoch = pin_log_epoch_;
+  chargeSparseEffort(res.iterations);
   pin_stats_.sparse_seed_seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   const double tolerance = 1e-6 * std::max(1.0, std::fabs(native.objective));
   if (res.status != pinlp::PinStatus::kOptimal ||
@@ -1931,6 +1946,7 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
     return node_resolve ? highs_.optimizeLpNodeResolve()
                         : highs_.optimizeLp();
   };
+  const double ticks_before = highs_.cumulativeSyntheticTick();
   HighsStatus call_status;
   if (!node_lp_trace_) {
     call_status = native_call();
@@ -1956,6 +1972,12 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
   pin_stats_.fallback_seconds+=seconds;
   native_pin_iterations_=attempted_pin_pivots;
   fillResult(call_status, result);
+  // Native iterations only (result.simplex_iterations includes the engine's
+  // declined pivots).
+  if (result.simplex_iterations > attempted_pin_pivots) {
+    native_tick_sum_ += highs_.cumulativeSyntheticTick() - ticks_before;
+    native_iteration_sum_ += double(result.simplex_iterations - attempted_pin_pivots);
+  }
   // A native solve may change bounds in place (crossed-bound repair): no
   // engine state stays relative to the edit log across it.
   if (pin_ws_) clearPinEditLog();

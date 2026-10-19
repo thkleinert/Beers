@@ -393,6 +393,7 @@ class HighsLpBackend : public LpSolverInterface {
     // Workspace totals, accumulated when a workspace is dropped.
     int64_t sparse_snapshots=0, sparse_activations=0, sparse_activation_failures=0;
     double sparse_snapshot_seconds=0, sparse_activation_seconds=0, sparse_snapshot_mb=0;
+    double sparse_ticks=0;           // synthetic ticks charged for engine solves
     int64_t sparse_refactors=0, sparse_bound_flips=0, sparse_shifts=0;
     int64_t sparse_primal_cleanups=0, sparse_stalls=0, sparse_accuracy=0, sparse_weight_seeds=0;
     double sparse_cycles[10]={0};
@@ -499,6 +500,13 @@ class HighsLpBackend : public LpSolverInterface {
   PinEngineChoice pin_engine_ = PinEngineChoice::kAuto;
   bool pin_enabled_ = false, pin_current_ = false, pin_seen_node_ = false;
   double pin_effort_ = 0;
+  // Engine `sparse`: deterministic effort charged for its solves, in native
+  // synthetic ticks: (iterations + 1) times the native ticks per simplex
+  // iteration observed on this backend (sums over native solves).  Without
+  // it the deterministic work clock (synthetic ticks: heuristic warm-up and
+  // pools, tick budgets) would stand still while the engine serves the tree.
+  double native_tick_sum_ = 0, native_iteration_sum_ = 0;
+  void chargeSparseEffort(LpCount iterations);
   LpCount native_pin_iterations_ = 0;
   LpSolveResult pin_result_;
   mutable PinNodeStats pin_stats_;
