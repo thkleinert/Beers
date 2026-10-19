@@ -311,6 +311,7 @@ void MinorBuilder::eliminate(int r, int s) {
   --activeRows_;
 
   const size_t lEnd = w_.lIdx.size(), uEnd = w_.uIdx.size();
+  f_.stats_.schurUpdates += int64_t(lEnd - lBegin) * int64_t(uEnd - uBegin);
   // Schur complement update a_ic -= l_i * u_c.
   if (lEnd > lBegin) {
     for (size_t e = uBegin; e < uEnd; ++e) {
@@ -515,6 +516,7 @@ void MinorBuilder::denseTail() {
       }
     }
     w_.uStart[size_t(t)] = int32_t(w_.uIdx.size());
+    if (hi >= lo) f_.stats_.schurUpdates += int64_t(hi - lo + 1) * int64_t(cA - cc - 1);
     for (int cc2 = cc + 1; cc2 < cA; ++cc2) {
       double* const col2 = D + size_t(cc2) * rA;
       const double uv = col2[pr];
@@ -1006,6 +1008,7 @@ bool MinorBuilder::run(int k, const int32_t* cbeg, const int32_t* cend,
   prof.singletons += f.stats_.singletonPivots;
   prof.markowitz += f.stats_.markowitzPivots;
   prof.densePivots += f.stats_.densePivots;
+  prof.schurUpdates += f.stats_.schurUpdates;
   return f.rank_ == k;
 }
 

@@ -131,6 +131,7 @@ struct MinorWorkspace {
     int64_t inputNnz = 0;     // sum of minor entries
     int64_t fill = 0;         // sum of nnz(L) + nnz(U) + rank
     int64_t singletons = 0, markowitz = 0, densePivots = 0;
+    int64_t schurUpdates = 0;
     int64_t denseBuilds = 0;  // builds that switched to the dense tail
     int64_t denseArea = 0;    // sum of rows x cols of the dense blocks
   } profile;
@@ -144,6 +145,10 @@ class MinorFactor {
     int densePivots = 0;
     int denseRows = 0;  // active block at the dense switch (0: none)
     int denseCols = 0;
+    // Schur complement entries updated (sparse eliminations: |L col| x
+    // |U row|; dense tail: L entries x remaining columns), the build work
+    // count of the refactor cost rule (Addendum E1).
+    int64_t schurUpdates = 0;
   };
 
   // Factors the k x k minor given column-wise in local coordinates
