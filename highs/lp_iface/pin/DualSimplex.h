@@ -263,6 +263,12 @@ class DualSimplex {
   // ||rho||^2 either way).  0 auto: approximate when m > approxWeightRows
   // (where weights are seeded as unit, C4), 1 exact, 2 approximate.
   int weightUpdate = 1;
+  // C4: exact DSE seeding when m <= exactSeedRows (kExactIfSmall).  M4
+  // measured exact seeds (unit BTRANs on a fresh factor) paying at every
+  // size: neos-950242 (m 35k) replay 295 -> 129 s, restore iterations
+  // 114k -> 21k (native 41k); drayage (m 10k) 36.8 -> 20.7 s.  So no limit
+  // by default (the original rule was m <= 2000).
+  int exactSeedRows = 1 << 30;
   int approxWeightRows = 2000;
   // Cold restores without exact seeding (m > 2000, C4): a variable basic
   // before and after keeps its current DSE weight (by variable), new basics

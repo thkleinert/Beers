@@ -288,6 +288,7 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
   if (std::getenv("PIN_BENCH_NO_EXCHANGE")) rp.engine().exchangeRestore = false;
   if (const char* e = std::getenv("PIN_BENCH_WEIGHT_UPDATE")) rp.engine().weightUpdate = std::atoi(e);
   if (std::getenv("PIN_BENCH_NO_CARRY")) rp.engine().carryWeights = false;
+  if (const char* e = std::getenv("PIN_BENCH_EXACT_SEED_ROWS")) rp.engine().exactSeedRows = std::atoi(e);
   if (std::getenv("PIN_BENCH_LAZY_ENTRY")) rp.engine().lazyEntryPerturb = true;
   if (const char* e = std::getenv("PIN_BENCH_WORK_TRIGGER")) rp.engine().tolerances().workTrigger = std::atof(e);
   if (const char* e = std::getenv("PIN_BENCH_PERTURB")) {

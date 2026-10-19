@@ -1016,7 +1016,7 @@ bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights) {
   DualState& s = state_;
   invalidateVerifyBase();
   const bool exact = weights == WeightMode::kExact ||
-                     (weights == WeightMode::kExactIfSmall && m_ <= 2000);
+                     (weights == WeightMode::kExactIfSmall && m_ <= exactSeedRows);
   const bool carry = carryWeights && !exact && weights != WeightMode::kUnit && s.valid;
   if (carry) {
     carriedWeight_.assign(size_t(n_ + m_), 0.0);
