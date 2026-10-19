@@ -66,6 +66,9 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
                            const double* rowUpper,
                            std::vector<Replacement>* repaired) {
   const int n = lp_->numCol(), m = lp_->numRow();
+  const uint64_t r0 = tsc();
+  uint64_t rMinor = 0, rMaps = 0;
+  ++rprof_.calls;
   accuracyFailure_ = deferredActivation_ = updateRejected_ = false;
   clearCompactState();
   if (current_) {
@@ -188,9 +191,12 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
       mEnd_[size_t(c)] = cstart[j + 1];
       e.structuralNnz += cstart[j + 1] - cstart[j];
     }
+    const uint64_t rb0 = tsc();
     const bool full = e.minor.build(k, mStart_.data(), mEnd_.data(), rindex, cval,
                                     minorRowOfRow_.data(), tol_, threshold, ws_,
                                     &e.a21Col);
+    const uint64_t rb1 = tsc();
+    rMinor += rb1 - rb0;
     e.a21Nnz = int64_t(e.a21Col.target.size());
     if (!full) {
       if (attempt == 1) break;
@@ -247,6 +253,8 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
         }
       }
     }
+    const uint64_t rRest0 = tsc();
+    rMaps += rRest0 - rb1;
     e.compact = etaMode_ == EtaMode::kCompact ||
                 (etaMode_ == EtaMode::kAuto &&
                  double(e.a21Nnz) >= compactShare * double(e.structuralNnz) && e.structuralNnz > 0);
@@ -262,6 +270,11 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
     if (e.compact) e.cetas.reset(n);
     current_ = std::move(ep);
     if (e.compact) rebuildCompactState();
+    const uint64_t r1 = tsc();
+    rprof_.cycles[0] += (rRest0 - r0) - rMinor - rMaps;
+    rprof_.cycles[1] += rMinor;
+    rprof_.cycles[2] += rMaps;
+    rprof_.cycles[3] += r1 - rRest0;
     return true;
   }
   spare_.push_back(std::move(ep));

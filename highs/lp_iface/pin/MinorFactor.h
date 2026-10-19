@@ -115,12 +115,25 @@ struct MinorWorkspace {
   StampSet mark;
   std::vector<int32_t> posMap;
   // Dense tail.
-  std::vector<double> dense;
+  std::vector<double> dense, denseL;
   std::vector<int32_t> denseRows, denseCols;
   std::vector<uint8_t> denseDone;
   // Solve scratch: DFS stack and reach list.
   StampSet visited;
   std::vector<int32_t> stackNode, stackPos, reach;
+  // Build profile, accumulated over the builds of this workspace (M4e):
+  // rdtsc cycles of 0 input files, 1 phase A (singletons), 2 compaction and
+  // bucket links, 3 Markowitz pivots, 4 dense tail, 5 views (finish).
+  struct BuildProfile {
+    uint64_t cycles[6] = {};
+    int64_t builds = 0;
+    int64_t dim = 0;          // sum of k
+    int64_t inputNnz = 0;     // sum of minor entries
+    int64_t fill = 0;         // sum of nnz(L) + nnz(U) + rank
+    int64_t singletons = 0, markowitz = 0, densePivots = 0;
+    int64_t denseBuilds = 0;  // builds that switched to the dense tail
+    int64_t denseArea = 0;    // sum of rows x cols of the dense blocks
+  } profile;
 };
 
 class MinorFactor {

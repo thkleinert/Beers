@@ -196,6 +196,15 @@ class BasisFactor {
     uint64_t exp[6] = {};          // FTRANs whose v left indexed mode
   };
   const CompactStats& compactStats() const { return cstats_; }
+  // Refactor profile (M4e): rdtsc cycles of 0 classification and epoch
+  // maps before the minor build, 1 minor build, 2 pivot maps and the
+  // row-wise A21 copy, 3 eta file reset and compact state; calls.
+  struct RefactorProfile {
+    uint64_t cycles[4] = {};
+    int64_t calls = 0;
+  };
+  const RefactorProfile& refactorProfile() const { return rprof_; }
+  const MinorWorkspace::BuildProfile& minorProfile() const { return ws_.profile; }
 
   // Cold-restore exchange primitive (Addendum C1): replaces the basic
   // variable at position by variable q through an appended eta.  alpha
@@ -285,6 +294,7 @@ class BasisFactor {
   std::vector<int32_t> dirtyPos_, dirtySlot_;
   StampSet posStamp_;
   CompactStats cstats_;
+  RefactorProfile rprof_;
 };
 
 }  // namespace pinlp

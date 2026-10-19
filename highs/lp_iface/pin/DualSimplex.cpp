@@ -11,8 +11,14 @@ namespace {
 
 std::atomic<uint64_t> g_generation{1};
 
+// Kernel cycle counters (Counters::cycles / extraCycles): compiled out with
+// -DPINLP_TIMERS=0 (M4e: measures their own cost).
+#ifndef PINLP_TIMERS
+#define PINLP_TIMERS 1
+#endif
+
 inline uint64_t cycles() {
-#if defined(__x86_64__)
+#if PINLP_TIMERS && defined(__x86_64__)
   unsigned lo, hi;
   __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
   return (uint64_t(hi) << 32) | lo;
@@ -105,6 +111,14 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_PHASE1_BOX")) phase1Box = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SEED"))
     perturbSeed = uint64_t(std::strtoull(e, nullptr, 10));
+  // M4e kernel knobs.
+  if (const char* e = std::getenv("HBS_PIN_DRIFT_MODE")) driftMode = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_DRIFT_REGROW")) driftRegrowAfter = std::max(1, std::atoi(e));
+  if (const char* e = std::getenv("HBS_PIN_DRIFT_THRESHOLD")) driftThreshold = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_DRIFT_LOG")) driftLog = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_DRIFT_RELATIVE")) driftRelative = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_DRIFT_REGROW_ROWS")) driftRegrowMinRows = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_PARTIAL_SEED_ROWS")) partialSeedRows = std::atoi(e);
 }
 
 bool DualSimplex::load(const LpModel& model, std::string* why) {
@@ -133,7 +147,9 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   }
   rng_ = 0x2545F4914F6CDD1Dull ^ (perturbSeed * 0x9e3779b97f4a7c15ull);
   if (rng_ == 0) rng_ = 1;
+  if (const char* e = std::getenv("HBS_PIN_MAX_UPDATES")) tol_.maxUpdates = std::max(1, std::atoi(e));
   maxUpdates_ = tol_.maxUpdates;
+  driftCleanRun_ = 0;
   dualsDrifted_ = false;
   primalDrifted_ = false;
   factor_.setup(lp_, tol_, true);
@@ -299,6 +315,7 @@ bool DualSimplex::refactorAndRecompute(bool computeDuals) {
   }
   ++counters_.refactors;
   ++counters_.refactorReasons[int(why) & 7];
+  epochUpdates_ = itersSinceRefactor_;
   itersSinceRefactor_ = 0;
   for (const auto& rp : repl) {
     ++counters_.events[int(PinEvent::kSingularRepair)];
@@ -370,7 +387,15 @@ void DualSimplex::recomputeDuals(bool measureDrift) {
   const int32_t* const cs = lp_.colStart();
   const int32_t* const ri = lp_.rowIndex();
   const double* const cv = lp_.colValue();
-  double drift = 0;
+  const bool measure = measureDrift && s.valid;
+  // Net drift (M4e item 1): the part of |d - d_fresh| beyond the fresh
+  // value's own rounding bound, as the Optimal verification allows it.
+  const int mode = driftMode >= 0 ? driftMode : (m_ >= driftRegrowMinRows ? 2 : 0);
+  const bool net = measure && (mode != 0 || driftLog);
+  constexpr double kU = 1.1102230246251565e-16;
+  double drift = 0, netDrift = 0;
+  int driftVar = -1;
+  double driftOld = 0, driftNew = 0, driftAllow = 0;
   s.wrongSign.clear();
   for (int j = 0; j < n_; ++j) {
     if (s.status[size_t(j)] == kVarBasic) {
@@ -378,9 +403,37 @@ void DualSimplex::recomputeDuals(bool measureDrift) {
       continue;
     }
     double dj = s.cost[size_t(j)];
-    for (int32_t e = cs[j]; e < cs[j + 1]; ++e) dj -= y[ri[e]] * cv[e];
-    if (measureDrift && s.valid && s.status[size_t(j)] != kVarFixed)
-      drift = std::max(drift, std::fabs(dj - s.d[size_t(j)]) / tolD_[size_t(j)]);
+    if (!net) {
+      for (int32_t e = cs[j]; e < cs[j + 1]; ++e) dj -= y[ri[e]] * cv[e];
+    } else {
+      // Same sum in the same order (identical dj), plus the magnitudes.
+      double mag = std::fabs(dj);
+      for (int32_t e = cs[j]; e < cs[j + 1]; ++e) {
+        const double t = y[ri[e]] * cv[e];
+        dj -= t;
+        mag += std::fabs(t);
+      }
+      if (s.status[size_t(j)] != kVarFixed) {
+        const double allow = double(cs[j + 1] - cs[j] + 64) * kU * mag;
+        const double nd = std::max(0.0, std::fabs(dj - s.d[size_t(j)]) - allow) /
+                          (tolD_[size_t(j)] + driftRelative * std::fabs(dj));
+        netDrift = std::max(netDrift, nd);
+        const double rd = std::fabs(dj - s.d[size_t(j)]) / tolD_[size_t(j)];
+        if (rd > drift) {
+          driftVar = j;
+          driftOld = s.d[size_t(j)];
+          driftNew = dj;
+          driftAllow = allow;
+        }
+      }
+    }
+    if (measure && s.status[size_t(j)] != kVarFixed) {
+      const double rd = std::fabs(dj - s.d[size_t(j)]) / tolD_[size_t(j)];
+      if (rd > drift) {
+        drift = rd;
+        if (!net) driftVar = j;
+      }
+    }
     s.d[size_t(j)] = dj;
     if ((s.status[size_t(j)] == kVarLower && dj < 0) || (s.status[size_t(j)] == kVarUpper && dj > 0))
       s.wrongSign.push_back(j);
@@ -388,18 +441,62 @@ void DualSimplex::recomputeDuals(bool measureDrift) {
   for (int i = 0; i < m_; ++i) {
     const int v = n_ + i;
     const double dv = s.status[size_t(v)] == kVarBasic ? 0.0 : y[i] + s.cost[size_t(v)];
-    if (measureDrift && s.valid)
-      drift = std::max(drift, std::fabs(dv - s.d[size_t(v)]) / tolD_[size_t(v)]);
+    if (measure) {
+      const double rd = std::fabs(dv - s.d[size_t(v)]) / tolD_[size_t(v)];
+      if (net)
+        netDrift = std::max(netDrift, std::fabs(dv - s.d[size_t(v)]) /
+                                          (tolD_[size_t(v)] + driftRelative * std::fabs(dv)));
+      if (rd > drift) {
+        drift = rd;
+        driftVar = v;
+        driftOld = s.d[size_t(v)];
+        driftNew = dv;
+        driftAllow = 0;
+      }
+    }
     s.d[size_t(v)] = dv;
     if ((s.status[size_t(v)] == kVarLower && dv < 0) || (s.status[size_t(v)] == kVarUpper && dv > 0))
       s.wrongSign.push_back(v);
   }
   rho_.clear();
-  // Drift in units of the dual tolerance (6.5): above 1% of tolD the
+  // Drift in units of the dual tolerance (6.5): above driftThreshold the
   // update count between refactors is halved (floor 16).
   counters_.maxDualDrift = std::max(counters_.maxDualDrift, drift);
   if (drift > freshDualDrift) dualsDrifted_ = true;
-  if (driftHalving && drift > driftThreshold && maxUpdates_ > 16) maxUpdates_ = std::max(16, maxUpdates_ / 2);
+  if (measure) {
+    auto bin = [](double x) { return x < 0.01 ? 0 : x < 0.1 ? 1 : x < 1 ? 2 : x < 10 ? 3 : 4; };
+    ++counters_.driftMeasures;
+    ++counters_.driftHist[bin(drift)];
+    if (net) {
+      ++counters_.driftNetHist[bin(netDrift)];
+      counters_.maxNetDrift = std::max(counters_.maxNetDrift, netDrift);
+    }
+    if (driftVar >= 0) {
+      const int cls = driftVar >= n_ ? 2 : s.cost[size_t(driftVar)] != baseCost_[size_t(driftVar)] ? 1 : 0;
+      counters_.driftByClass[cls] = std::max(counters_.driftByClass[cls], drift);
+    }
+    if (driftLog)
+      std::fprintf(stderr,
+                   "pin-drift solve=%lld it=%lld maxUpd=%d raw=%.3g net=%.3g var=%d st=%d shifted=%d "
+                   "old=%.6g new=%.6g allow=%.3g tolD=%.3g\n",
+                   (long long)counters_.solves, (long long)epochUpdates_, maxUpdates_, drift,
+                   netDrift, driftVar, driftVar >= 0 ? int(s.status[size_t(driftVar)]) : -1,
+                   driftVar >= 0 && s.cost[size_t(driftVar)] != baseCost_[size_t(driftVar)] ? 1 : 0,
+                   driftOld, driftNew, driftAllow, driftVar >= 0 ? tolD_[size_t(driftVar)] : 0.0);
+  }
+  const double measured = mode == 0 ? drift : netDrift;
+  if (measure && driftHalving && measured > driftThreshold) {
+    driftCleanRun_ = 0;
+    if (maxUpdates_ > 16) {
+      maxUpdates_ = std::max(16, maxUpdates_ / 2);
+      ++counters_.driftHalvings;
+    }
+  } else if (measure && mode == 2 && maxUpdates_ < tol_.maxUpdates &&
+             ++driftCleanRun_ >= driftRegrowAfter) {
+    driftCleanRun_ = 0;
+    maxUpdates_ = std::min(tol_.maxUpdates, 2 * maxUpdates_);
+    ++counters_.driftRegrowths;
+  }
 }
 
 void DualSimplex::computeExactWeights() {

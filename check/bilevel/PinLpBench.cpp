@@ -151,7 +151,10 @@ struct ArmRun {
   std::vector<std::string> detail;  // per-record counter deltas (B, --per-record)
   pinlp::Counters counters;
   pinlp::BasisFactor::CompactStats compact;
+  pinlp::BasisFactor::RefactorProfile refactorProfile;
+  pinlp::MinorWorkspace::BuildProfile minorProfile;
   int64_t cpSaved = 0, cpHits = 0, cpMisses = 0;
+  int64_t diffIncremental = 0, diffFull = 0;
 };
 
 HighsLp toHighsLp(const pinwl::Model& m) {
@@ -341,6 +344,8 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
   }
   run.counters = rp.engine().counters();
   run.compact = rp.engine().factor().compactStats();
+  run.refactorProfile = rp.engine().factor().refactorProfile();
+  run.minorProfile = rp.engine().factor().minorProfile();
   if (std::getenv("PIN_BENCH_PATHS")) {
     // Triangle-solve paths per solve class (0 column, 1 tau, 2 flip, 3 row,
     // 4 other) and pass (FTRAN: 0 L, 1 U; BTRAN: 2 U^T, 3 L^T).
@@ -686,6 +691,40 @@ int main(int argc, char** argv) {
                     cs.cycles[0] / ghz / 1e6, cs.cycles[1] / ghz / 1e6, cs.cycles[2] / ghz / 1e6,
                     cs.cycles[3] / ghz / 1e6, cs.cycles[4] / ghz / 1e6, cs.cycles[5] / ghz / 1e6,
                     cs.cycles[6] / ghz / 1e6, (long long)cs.vDense);
+    }
+    {
+      // M4e profiles: refactor parts, minor build phases, drift.
+      const double ghz = tscGhz;
+      const pinlp::BasisFactor::RefactorProfile& rp = B[0].refactorProfile;
+      const pinlp::MinorWorkspace::BuildProfile& mp = B[0].minorProfile;
+      const double nb = mp.builds ? double(mp.builds) : 1.0;
+      std::printf("B refactor profile: calls=%lld us/call=%.2f (classify %.2f minor %.2f maps %.2f rest %.2f)\n",
+                  (long long)rp.calls,
+                  rp.calls ? double(rp.cycles[0] + rp.cycles[1] + rp.cycles[2] + rp.cycles[3]) / ghz / 1e3 / double(rp.calls) : 0.0,
+                  rp.calls ? double(rp.cycles[0]) / ghz / 1e3 / double(rp.calls) : 0.0,
+                  rp.calls ? double(rp.cycles[1]) / ghz / 1e3 / double(rp.calls) : 0.0,
+                  rp.calls ? double(rp.cycles[2]) / ghz / 1e3 / double(rp.calls) : 0.0,
+                  rp.calls ? double(rp.cycles[3]) / ghz / 1e3 / double(rp.calls) : 0.0);
+      std::printf("B minor build: builds=%lld k=%.1f nnz=%.1f fill=%.1f singletons=%.1f markowitz=%.1f dense=%.1f denseBuilds=%lld denseArea=%.1f us/build: input %.2f phaseA %.2f compact %.2f markowitz %.2f dense %.2f views %.2f\n",
+                  (long long)mp.builds, double(mp.dim) / nb, double(mp.inputNnz) / nb,
+                  double(mp.fill) / nb, double(mp.singletons) / nb, double(mp.markowitz) / nb,
+                  double(mp.densePivots) / nb, (long long)mp.denseBuilds,
+                  mp.denseBuilds ? double(mp.denseArea) / double(mp.denseBuilds) : 0.0,
+                  double(mp.cycles[0]) / ghz / 1e3 / nb, double(mp.cycles[1]) / ghz / 1e3 / nb,
+                  double(mp.cycles[2]) / ghz / 1e3 / nb, double(mp.cycles[3]) / ghz / 1e3 / nb,
+                  double(mp.cycles[4]) / ghz / 1e3 / nb, double(mp.cycles[5]) / ghz / 1e3 / nb);
+      std::printf("B restore diffs: incremental=%lld full=%lld\n", (long long)B[0].diffIncremental,
+                  (long long)B[0].diffFull);
+      const pinlp::Counters& dc = B[0].counters;
+      std::printf("B drift: measures=%lld hist(<.01,<.1,<1,<10,>=10)=%lld/%lld/%lld/%lld/%lld net=%lld/%lld/%lld/%lld/%lld "
+                  "halvings=%lld regrowths=%lld maxNet=%.3g byClass(unshifted,shifted,logical)=%.3g/%.3g/%.3g\n",
+                  (long long)dc.driftMeasures, (long long)dc.driftHist[0], (long long)dc.driftHist[1],
+                  (long long)dc.driftHist[2], (long long)dc.driftHist[3], (long long)dc.driftHist[4],
+                  (long long)dc.driftNetHist[0], (long long)dc.driftNetHist[1],
+                  (long long)dc.driftNetHist[2], (long long)dc.driftNetHist[3],
+                  (long long)dc.driftNetHist[4], (long long)dc.driftHalvings,
+                  (long long)dc.driftRegrowths, dc.maxNetDrift, dc.driftByClass[0],
+                  dc.driftByClass[1], dc.driftByClass[2]);
     }
     std::printf("B exchange declines: state %lld size %lld budget %lld pivot %lld rejected %lld\n",
                 (long long)c.exchangeDeclines[0], (long long)c.exchangeDeclines[1],

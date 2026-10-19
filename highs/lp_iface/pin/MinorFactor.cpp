@@ -12,6 +12,15 @@ namespace pinlp {
 
 namespace {
 enum : uint8_t { kActive = 0, kPivoted = 1, kDependent = 2 };
+inline uint64_t buildTsc() {
+#if defined(__x86_64__)
+  uint32_t lo, hi;
+  __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
+  return (uint64_t(hi) << 32) | lo;
+#else
+  return 0;
+#endif
+}
 }  // namespace
 
 // Elimination state machine for one build (spec section 3).
@@ -455,9 +464,13 @@ void MinorBuilder::denseTail() {
           w_.colVal[s0 + size_t(q)];
   }
   w_.denseDone.assign(size_t(rA), 0);
-  std::vector<int32_t>& lrows = w_.stackNode;  // reuse as scratch
-  std::vector<double> lvals;
-  lrows.clear();
+  // Multipliers of the current pivot by dense row (0 for done rows and zero
+  // entries): the Schur update of a column is one contiguous loop over the
+  // multiplier range (M4e; the same a -= l * u per updated entry as the
+  // former list loop, and a zero multiplier leaves an entry's value as it
+  // is, so the factor is bitwise the same).
+  w_.denseL.assign(size_t(rA), 0.0);
+  double* const lf = w_.denseL.data();
   for (int cc = 0; cc < cA; ++cc) {
     const int c = w_.denseCols[size_t(cc)];
     double* const col = D + size_t(cc) * rA;
@@ -487,14 +500,15 @@ void MinorBuilder::denseTail() {
     w_.rowState[r] = kPivoted;
     w_.denseDone[size_t(pr)] = 1;
     w_.lStart[size_t(t)] = int32_t(w_.lIdx.size());
-    lrows.clear();
-    lvals.clear();
     const double inv = 1.0 / piv;
+    int lo = rA, hi = -1;
     for (int rr = 0; rr < rA; ++rr) {
+      lf[rr] = 0;
       if (w_.denseDone[size_t(rr)] || col[rr] == 0) continue;
       const double l = col[rr] * inv;
-      lrows.push_back(rr);
-      lvals.push_back(l);
+      lf[rr] = l;
+      lo = std::min(lo, rr);
+      hi = rr;
       if (std::fabs(l) >= tol_.drop) {
         w_.lIdx.push_back(w_.denseRows[size_t(rr)]);
         w_.lVal.push_back(l);
@@ -509,7 +523,7 @@ void MinorBuilder::denseTail() {
         w_.uIdx.push_back(w_.denseCols[size_t(cc2)]);
         w_.uVal.push_back(uv);
       }
-      for (size_t g = 0; g < lrows.size(); ++g) col2[lrows[g]] -= lvals[g] * uv;
+      for (int rr = lo; rr <= hi; ++rr) col2[rr] -= lf[rr] * uv;
     }
   }
   for (int i = 0; i < k_; ++i)
@@ -595,6 +609,7 @@ void MinorBuilder::finish() {
 bool MinorBuilder::run(int k, const int32_t* cbeg, const int32_t* cend,
                        const int32_t* ri, const double* va,
                        const int32_t* rowMap, MinorFactor::Spill* spill) {
+  const uint64_t tStart = buildTsc();
   k_ = k;
   MinorFactor& f = f_;
   f.k_ = k;
@@ -720,6 +735,7 @@ bool MinorBuilder::run(int k, const int32_t* cbeg, const int32_t* cend,
   activeCols_ = activeRows_ = k;
   next_ = 0;
   phaseA_ = false;
+  const uint64_t tInput = buildTsc();
   // Phase A (singletons) with lazy deletion: only active counts change;
   // entries of pivoted lines stay in the files (skipped by state) until the
   // compaction below.  No arithmetic happens, so the row file values (kept
@@ -897,6 +913,7 @@ bool MinorBuilder::run(int k, const int32_t* cbeg, const int32_t* cend,
     next_ = next;
     f.stats_.singletonPivots += singletons;
   }
+  const uint64_t tPhaseA = buildTsc();
   // Compact both files to the active submatrix (forward, in place: a line
   // never grows, so its new region ends before the next line's old one).
   // Nothing to compact when phase A pivoted every column.
@@ -953,10 +970,17 @@ bool MinorBuilder::run(int k, const int32_t* cbeg, const int32_t* cend,
   }
 
   // Phase B: Markowitz, with the dense tail switch.
+  const uint64_t tCompact = buildTsc();
+  uint64_t denseCycles = 0;
+  MinorWorkspace::BuildProfile& prof = w_.profile;
   while (activeCols_ > 0) {
     if (activeCols_ >= tol_.denseMinSize &&
         double(nnzActive_) > tol_.denseSwitch * double(activeCols_) * double(activeRows_)) {
+      ++prof.denseBuilds;
+      prof.denseArea += int64_t(activeCols_) * int64_t(activeRows_);
+      const uint64_t td = buildTsc();
       denseTail();
+      denseCycles = buildTsc() - td;
       break;
     }
     int r = -1, s = -1;
@@ -966,7 +990,22 @@ bool MinorBuilder::run(int k, const int32_t* cbeg, const int32_t* cend,
     eliminate(r, s);
     ++f.stats_.markowitzPivots;
   }
+  const uint64_t tPhaseB = buildTsc();
   finish();
+  const uint64_t tEnd = buildTsc();
+  prof.cycles[0] += tInput - tStart;
+  prof.cycles[1] += tPhaseA - tInput;
+  prof.cycles[2] += tCompact - tPhaseA;
+  prof.cycles[3] += tPhaseB - tCompact - denseCycles;
+  prof.cycles[4] += denseCycles;
+  prof.cycles[5] += tEnd - tPhaseB;
+  ++prof.builds;
+  prof.dim += k;
+  prof.inputNnz += f.inputNnz_;
+  prof.fill += f.fill();
+  prof.singletons += f.stats_.singletonPivots;
+  prof.markowitz += f.stats_.markowitzPivots;
+  prof.densePivots += f.stats_.densePivots;
   return f.rank_ == k;
 }
 

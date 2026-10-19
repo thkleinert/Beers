@@ -179,6 +179,8 @@ struct Counters {
   int64_t freshRepairs = 0;       // ... that found an infeasibility
   int64_t unboxedCleanups = 0;    // primal cleanups for unboxed wrong signs at Optimal
   int64_t weightSeeds = 0;
+  int64_t partialSeeds = 0;      // ... of them partial (partialSeedRows)
+  int64_t partialSeedRows = 0;   // rows seeded exactly by partial seeds
   int64_t verifications = 0;    // Optimal verifications from fresh values
   int64_t verifyFailures = 0;   // ... that failed (refactor / Drift decline)
   int64_t fullVerifications = 0;  // ... of them the full O(nnz) pass
@@ -208,6 +210,21 @@ struct Counters {
   uint64_t extraCycles[20] = {};
   double maxDrift = 0;
   double maxDualDrift = 0;  // in units of the dual tolerance
+  // Refactor drift profile (M4e item 1): refactors that measured the dual
+  // drift, histogram of their max drift in tolD (< 0.01, < 0.1, < 1, < 10,
+  // >= 10), maxUpdates halvings and regrowths, the max drift by the class of
+  // the variable carrying it (0 unshifted structural, 1 shifted structural,
+  // 2 logical), and the same histogram for the net drift (|d - d_fresh| less
+  // the recompute's own rounding bound (nnz_j + 64) u (|c_j| + sum |y_i a_ij|),
+  // the verification's allowance; measured when driftMode != 0 or the drift
+  // log is on).
+  int64_t driftMeasures = 0;
+  int64_t driftHist[5] = {};
+  int64_t driftNetHist[5] = {};
+  int64_t driftHalvings = 0;
+  int64_t driftRegrowths = 0;
+  double driftByClass[3] = {};
+  double maxNetDrift = 0;
 };
 
 class DualSimplex {
@@ -306,6 +323,10 @@ class DualSimplex {
   // 114k -> 21k (native 41k); drayage (m 10k) 36.8 -> 20.7 s.  So no limit
   // by default (the original rule was m <= 2000).
   int exactSeedRows = 1 << 30;
+  // Partial exact seeding on cold restores of LPs with m >= partialSeedRows
+  // (0 = never; M4e): exact weights for the rows primal infeasible after
+  // the install, carried weights (by variable) for the rest.
+  int partialSeedRows = 0;
   int approxWeightRows = 2000;
   // Cold restores without exact seeding (m > 2000, C4): a variable basic
   // before and after keeps its current DSE weight (by variable), new basics
@@ -323,6 +344,24 @@ class DualSimplex {
   int compactEtas = 2;
   bool tieBreak = true;
   bool driftHalving = true;     // halve maxUpdates on dual drift (6.5)
+  // Drift measure for the halving (M4e item 1, HBS_PIN_DRIFT_MODE): 0 raw
+  // max |d - d_fresh| / tolD (M2-M4d), 1 net of the recompute's rounding
+  // bound and relative (driftRelative), 2 net and maxUpdates regrows (doubles, up to tol.maxUpdates)
+  // after driftRegrowAfter consecutive refactors below the threshold.
+  // -1 (DEFAULT) auto: mode 2 on LPs with m >= driftRegrowMinRows, else 0.
+  // Replay (M4e): neos-1337307 (m 7.1k, k 3.9k, sparse etas) tree 88.0 ->
+  // 76.5 s with mode 2 (refactors 16157 -> 4555, iterations +1.1%), while
+  // longer epochs cost general30 (m 121) +4.6% and enigma +4.5% (dense
+  // etas: fixed caps 8/12/16/24 measured 1.08/1.02/1.00/1.00 there).
+  int driftMode = -1;
+  int driftRegrowMinRows = 2000;
+  int driftRegrowAfter = 4;
+  // Net drift is relative to tolD_j + driftRelative |d_j|: general30's
+  // drift events (M4e drift log, 4212 refactors) are all on reduced costs
+  // of magnitude 5-50 with errors ~1e-12 (1e-13 relative), which no
+  // ratio-test or sign decision can see.
+  double driftRelative = 1e-9;
+  bool driftLog = false;        // HBS_PIN_DRIFT_LOG: one stderr line per refactor
   // ... above this fraction of tolD.  0.01 until M4c: OR10x500 (max drift
   // 0.056 tolD) then refactored every ~18 updates, 36% of its replay wall;
   // at 0.1 tree -17% there, neutral (+-1%) on the other traces, whose drift
@@ -744,6 +783,8 @@ class DualSimplex {
   // Per solve.
   int itersSinceRefactor_ = 0;
   int maxUpdates_ = 64;          // own refactor trigger (halved on drift)
+  int driftCleanRun_ = 0;        // consecutive refactors below the threshold
+  int epochUpdates_ = 0;         // updates of the epoch the last refactor ended
   int cleanupRounds_ = 0;
   int polishRounds_ = 0;
   int freshRounds_ = 0;
