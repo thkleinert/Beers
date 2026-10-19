@@ -320,6 +320,8 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
   scratch_.setup(0);
   const char* pin_env = std::getenv("HBS_PIN_NODE_LP");
   pin_enabled_ = pin_env && std::string(pin_env) == "1";
+  if (const char* clean_env = std::getenv("HBS_PIN_CLEANUP"))
+    clean_enabled_ = pin_enabled_ && std::string(clean_env) == "1";
   if (const char* trace_env = std::getenv("HBS_PIN_CACHE_LOG")) pin_trace_.level = std::atoi(trace_env);
   if (const char* policy_env = std::getenv("HBS_PIN_CACHE_POLICY"))
     pin_cache_policy_ = std::string(policy_env) == "lru" ? 0 : 1;
@@ -344,6 +346,7 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
 }
 
 HighsLpBackend::~HighsLpBackend() {
+  if (clean_stats_.solves > 0 && std::getenv("HBS_PIN_NODE_LP_REPORT")) reportCleanLane();
   if (pin_enabled_ && std::getenv("HBS_PIN_NODE_LP_REPORT") &&
       (pin_stats_.attempts > 0 || pin_stats_.seeds > 0)) {
     std::fprintf(stderr, "PIN_NODE_LP attempts=%lld accepted=%lld declined=%lld seeds=%lld pivots=%lld rows=%d cols=%d density=%.4f prepare=%.6f repair=%.6f verify=%.6f sync=%.6f native=%.6f\n",
@@ -782,6 +785,11 @@ void HighsLpBackend::accumulatePinWorkspace() {
 }
 
 void HighsLpBackend::dropPinState() {
+  dropNodePinState();
+  dropCleanLane();
+}
+
+void HighsLpBackend::dropNodePinState() {
   abandonPin();
   saved_pin_.reset();
   pin_parent_.clear();
@@ -1599,14 +1607,16 @@ LpReturn HighsLpBackend::changeObjectiveOffset(double offset) {
 
 LpReturn HighsLpBackend::changeColCosts(LpIndex num, const LpIndex* cols,
                                         const double* cost) {
-  dropPinState();
+  dropNodePinState();
+  noteCleanEdits(2, num, cols);
   return returnFromHighs(highs_.changeColsCost(
       num, highsIndex(cols, num, index_scratch_), cost));
 }
 
 LpReturn HighsLpBackend::changeColCostsRange(LpIndex from, LpIndex to,
                                              const double* cost) {
-  dropPinState();
+  dropNodePinState();
+  noteCleanEditRange(2, from, to);
   return returnFromHighs(highs_.changeColsCost(HighsInt{from}, HighsInt{to},
                                                cost));
 }
@@ -1653,6 +1663,7 @@ LpReturn HighsLpBackend::changeColBounds(LpIndex num, const LpIndex* cols,
                                          const double* upper) {
   invalidatePinResult();
   notePinEdits(true, num, cols);
+  noteCleanEdits(0, num, cols);
   const HighsInt before = crossedAmong(true, num, cols);
   const LpReturn status = returnFromHighs(highs_.changeColsBounds(
       num, highsIndex(cols, num, index_scratch_), lower, upper));
@@ -1665,6 +1676,7 @@ LpReturn HighsLpBackend::changeColBoundsRange(LpIndex from, LpIndex to,
                                               const double* upper) {
   invalidatePinResult();
   notePinEditRange(true, from, to);
+  noteCleanEditRange(0, from, to);
   const HighsInt before = crossedInRange(true, from, to);
   const LpReturn status = returnFromHighs(highs_.changeColsBounds(
       HighsInt{from}, HighsInt{to}, lower, upper));
@@ -1677,6 +1689,7 @@ LpReturn HighsLpBackend::changeRowBounds(LpIndex num, const LpIndex* rows,
                                          const double* upper) {
   invalidatePinResult();
   notePinEdits(false, num, rows);
+  noteCleanEdits(1, num, rows);
   const HighsInt before = crossedAmong(false, num, rows);
   const LpReturn status = returnFromHighs(highs_.changeRowsBounds(
       num, highsIndex(rows, num, index_scratch_), lower, upper));
@@ -1689,6 +1702,7 @@ LpReturn HighsLpBackend::changeRowBoundsRange(LpIndex from, LpIndex to,
                                               const double* upper) {
   invalidatePinResult();
   notePinEditRange(false, from, to);
+  noteCleanEditRange(1, from, to);
   const HighsInt before = crossedInRange(false, from, to);
   const LpReturn status = returnFromHighs(highs_.changeRowsBounds(
       HighsInt{from}, HighsInt{to}, lower, upper));
@@ -1799,12 +1813,18 @@ LpReturn HighsLpBackend::deleteColsMask(LpIndex* mask) {
 // ---- Basis --------------------------------------------------------------------
 
 LpReturn HighsLpBackend::getBasis(LpBasis& basis) const {
+  if (clean_current_ && clean_ds_ && clean_ds_->hasState()) {
+    clean_ds_->getBasis(basis);
+    return LpReturn::kOk;
+  }
   if (pin_) { ++pin_trace_.get_basis; pin_->getBasis(basis); rememberPin(); }
   else fromHighsBasis(highs_.getBasis(), basis);
   return LpReturn::kOk;
 }
 
 LpReturn HighsLpBackend::setBasis(const LpBasis& basis) {
+  clean_need_cold_ = true;
+  clean_current_ = false;
   if (pin_enabled_ && pinSparse() && pin_ws_ && basis.valid &&
       basis.col_status.size()==size_t(numCols()) && basis.row_status.size()==size_t(numRows())) {
     // Spec C1: tag -> checkpoint, then the status hash, else a cold start.
@@ -2169,6 +2189,20 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       kLpCountInf : static_cast<LpCount>(highs_.getOptions().simplex_iteration_limit);
   const LpCount effective_iteration_limit=request.iteration_limit<kLpCountInf ?
       request.iteration_limit : configured_iteration_limit;
+  if (clean_enabled_ && (request.hints & kLpHintBilevelCleanup)) {
+    clean_current_ = false;
+    ++clean_stats_.solves;
+    if (!cleanLaneShaped(request, effective_iteration_limit)) {
+      ++clean_stats_.not_shaped;
+      clean_need_cold_ = true;
+    } else if (solveCleanLane(request, native_work_stop, effective_iteration_limit, result)) {
+      result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now()-whole_start).count();
+      return LpReturn::kOk;
+    } else {
+      ++clean_stats_.fallbacks;
+    }
+  }
+  const bool clean_fallback = clean_enabled_ && (request.hints & kLpHintBilevelCleanup);
   LpCount attempted_pin_pivots=0;
   bool sparse_declined = false;
   const bool pin_shape = pin_enabled_ && !node_lp_trace_ &&
@@ -2341,6 +2375,13 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
   // HiGHS fixes crossings below the primal feasibility tolerance in place.
   if (num_crossed_ > 0) recountCrossed();
   pin_stats_.fallback_seconds+=seconds;
+  if (clean_fallback) {
+    // The lane restarts from this native basis with full bounds and costs.
+    ++clean_stats_.fallback_status[int(result.status) % 12];
+    clean_stats_.fallback_seconds += seconds;
+    clean_need_cold_ = true;
+    clearCleanEditLog();
+  }
   native_pin_iterations_=attempted_pin_pivots;
   fillResult(call_status, result);
   // Native iterations only (result.simplex_iterations includes the engine's
@@ -2376,6 +2417,9 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
 
 LpReturn HighsLpBackend::currentSolveState(LpSolveResult& state) const {
   state = LpSolveResult();
+  if (clean_current_) {
+    state = clean_result_; state.work = state.seconds = 0; return LpReturn::kOk;
+  }
   if (pin_) {
     if (!pin_current_) return LpReturn::kWarning;
     state=pin_result_; state.work=state.seconds=0; return LpReturn::kOk;
@@ -2395,6 +2439,7 @@ LpReturn HighsLpBackend::currentSolveState(LpSolveResult& state) const {
 // ---- Results --------------------------------------------------------------------
 
 bool HighsLpBackend::primalValuesValid() const {
+  if (clean_current_) return true;
   return pin_ ? pin_current_ : highs_.getSolution().value_valid;
 }
 
@@ -2403,6 +2448,7 @@ bool HighsLpBackend::dualValuesValid() const {
 }
 
 const std::vector<double>& HighsLpBackend::colValues() const {
+  if (clean_current_) return clean_x_;
   return pin_ ? pin_->colValues() : highs_.getSolution().col_value;
 }
 
@@ -2419,6 +2465,7 @@ const std::vector<double>& HighsLpBackend::rowDuals() const {
 }
 
 double HighsLpBackend::objectiveValue() const {
+  if (clean_current_) return clean_result_.objective;
   if (pin_) return pin_current_ ? pin_->objective() : kLpInf;
   // An LP without columns (kModelEmpty): the offset, as fillResult reports.
   if (highs_.getModelStatus() == HighsModelStatus::kModelEmpty)
@@ -2441,6 +2488,13 @@ std::vector<double>& HighsLpBackend::mutableColDuals() {
 LpReturn HighsLpBackend::getFarkasRay(bool& has_ray,
                                       LpSparseVector& multipliers) {
   const LpIndex num_row = numRows();
+  if (clean_current_) {
+    has_ray = false;
+    lp_iface_highs::prepareDense(num_row, multipliers);
+    if (clean_result_.status == LpStatus::kInfeasible)
+      has_ray = clean_ds_->farkasRay(multipliers);
+    return LpReturn::kOk;
+  }
   if (pin_) {
     has_ray=false; lp_iface_highs::prepareDense(num_row,multipliers);
     // Engine `sparse`: the verified Farkas multipliers w = -ybar (spec C5),
@@ -2723,4 +2777,298 @@ LpBackendKind lpBackendFromOptions(const HighsOptions& options) {
   if (!lpBackendFromString(options.lp_backend, kind))
     kind = defaultLpBackend();
   return kind;
+}
+
+// ---- Cleanup lane (M6b, HBS_PIN_CLEANUP) ---------------------------------------
+// See enablePinCleanup in the header for the contract.
+
+void HighsLpBackend::dropCleanLane() {
+  clean_ds_.reset();
+  clean_current_ = false;
+  clean_need_cold_ = true;
+  clean_refused_ = false;
+  clean_work_seen_ = 0;
+  clearCleanEditLog();
+}
+
+void HighsLpBackend::clearCleanEditLog() {
+  for (int k = 0; k < 3; ++k) {
+    for (LpIndex i : clean_dirty_[k])
+      if (size_t(i) < clean_mark_[k].size()) clean_mark_[k][size_t(i)] = 0;
+    clean_dirty_[k].clear();
+  }
+  clean_overflow_ = false;
+}
+
+void HighsLpBackend::noteCleanEdits(int kind, LpIndex num, const LpIndex* set) {
+  if (!clean_enabled_) return;
+  clean_current_ = false;
+  if (!clean_ds_ || clean_need_cold_ || clean_overflow_ || !set) return;
+  const LpIndex dim = kind == 1 ? numRows() : numCols();
+  std::vector<uint8_t>& mark = clean_mark_[kind];
+  if (mark.size() != size_t(dim)) mark.assign(size_t(dim), 0);
+  for (LpIndex a = 0; a < num; ++a) {
+    const LpIndex i = set[a];
+    if (i < 0 || i >= dim || mark[size_t(i)]) continue;
+    mark[size_t(i)] = 1;
+    clean_dirty_[kind].push_back(i);
+  }
+  if (4 * (clean_dirty_[0].size() + clean_dirty_[1].size() + clean_dirty_[2].size()) >
+      size_t(numCols() + numRows()))
+    clean_overflow_ = true;
+}
+
+void HighsLpBackend::noteCleanEditRange(int kind, LpIndex from, LpIndex to) {
+  if (!clean_enabled_) return;
+  clean_current_ = false;
+  if (!clean_ds_ || clean_need_cold_ || clean_overflow_) return;
+  if (4 * size_t(std::max<LpIndex>(0, to - from + 1)) > size_t(numCols() + numRows())) {
+    clean_overflow_ = true;
+    return;
+  }
+  for (LpIndex i = std::max<LpIndex>(from, 0); i <= to; ++i) noteCleanEdits(kind, 1, &i);
+}
+
+bool HighsLpBackend::cleanLaneShaped(const LpSolveRequest& request,
+                                     LpCount iteration_limit) const {
+  if (clean_refused_ || node_lp_trace_ || chain_ || num_crossed_ != 0) return false;
+  if (effectiveMethod(request.method) != LpMethod::kDualSimplex) return false;
+  if (request.presolve == LpToggle::kOn || iteration_limit <= 0 || request.time_limit <= 0)
+    return false;
+  if (request.interrupt && request.interrupt->load(std::memory_order_relaxed)) return false;
+  const HighsLp& lp = highs_.getLp();
+  return lp.num_col_ > 0 && lp.num_row_ > 0 && lp.sense_ == ObjSense::kMinimize &&
+         lp.num_col_ + lp.num_row_ < (1 << 30);
+}
+
+bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native_work_stop,
+                                    LpCount iteration_limit, LpSolveResult& result) {
+  const auto start = std::chrono::steady_clock::now();
+  const HighsLp& lp = highs_.getLp();
+  if (!clean_ds_) {
+    std::unique_ptr<pinlp::DualSimplex> ds(new pinlp::DualSimplex);
+    const HighsOptions& options = highs_.getOptions();
+    ds->tolerances().primal = options.primal_feasibility_tolerance;
+    ds->tolerances().dual = options.dual_feasibility_tolerance;
+    // Prune claims (kInfeasiblePrune) must survive the tolP relaxation: the
+    // cleanup rows are already feastol-widened (S3 correctness contract).
+    ds->strictFarkas = true;
+    // A zero-cost perturbation would act on the unweighted lambdas, i.e.
+    // change which point of the optimal face is returned (M6a, S3 item 5).
+    ds->entryPerturb = false;
+    ds->lazyEntryPerturb = false;
+    ds->postPerturb = false;
+    LpModel model;
+    fromHighsLp(lp, model);
+    if (!ds->load(model)) {
+      clean_refused_ = true;
+      return false;
+    }
+    clean_ds_ = std::move(ds);
+    clean_work_seen_ = 0;
+    clean_need_cold_ = true;
+    clearCleanEditLog();
+  }
+  pinlp::DualSimplex& ds = *clean_ds_;
+  pinlp::PinRequest req;
+  req.cutoff = request.objective_cutoff;
+  req.iterationLimit = iteration_limit;
+  req.timeLimit = request.time_limit;
+  req.interrupt = request.interrupt;
+  bool capped = false;
+  auto workLimitResult = [&]() {
+    result = LpSolveResult();
+    result.call_status = LpReturn::kOk;
+    result.status = LpStatus::kWorkLimit;
+    result.native_status = static_cast<int>(HighsModelStatus::kInterrupt);
+    result.objective = -kLpInf;
+    result.simplex_iterations = 0;
+    result.ipm_iterations = 0;
+    result.crossover_iterations = 0;
+    result.basis_valid = ds.hasState();
+    result.max_primal_infeasibility = kLpInf;
+    result.max_dual_infeasibility = kLpInf;
+    ++clean_stats_.clamp_stops;
+    ++clean_stats_.answered;
+    clean_result_ = result;
+    clean_current_ = false;
+    return true;
+  };
+  if (native_work_stop < kLpInf) {
+    // Deterministic work deadline: the engine's charged work (pin_effort_,
+    // the same iterationWork charge as the node lane, M4f) is the clock,
+    // and the remaining budget becomes an iteration cap at twice the
+    // observed work per iteration (before any sample: one work unit per
+    // row and column).  Deterministic for a deterministic input stream; a
+    // solve may overrun its deadline by the per-iteration variance only.
+    ++clean_stats_.clamped;
+    const double remaining = native_work_stop - nativeEffort();
+    if (remaining <= 0) return workLimitResult();
+    const double rate = clean_rate_ > 0 ? 2.0 * clean_rate_ : double(numRows() + numCols());
+    const double cap = std::floor(remaining / rate);
+    if (cap < double(req.iterationLimit)) {
+      req.iterationLimit = LpCount(cap);
+      capped = true;
+    }
+    if (req.iterationLimit <= 0) return workLimitResult();
+  }
+  const bool cold = clean_need_cold_ || request.start == LpStart::kCold || !ds.hasState();
+  clean_edits_.clear();
+  clean_edits_.colLower = lp.col_lower_.data();
+  clean_edits_.colUpper = lp.col_upper_.data();
+  clean_edits_.rowLower = lp.row_lower_.data();
+  clean_edits_.rowUpper = lp.row_upper_.data();
+  const int64_t primal0 = ds.counters().primalPhase2Iterations;
+  pinlp::PinResult res;
+  if (cold) {
+    clean_edits_.full = true;
+    clean_edits_.colCost = lp.col_cost_.data();
+    LpBasis basis;  // invalid: slack basis
+    if (request.start != LpStart::kCold && highs_.getBasis().valid)
+      fromHighsBasis(highs_.getBasis(), basis);
+    res = ds.solveFromBasis(basis, req, pinlp::WeightMode::kExactIfSmall, &clean_edits_);
+    ++clean_stats_.cold;
+  } else {
+    if (clean_overflow_) {
+      clean_edits_.full = true;
+      clean_edits_.colCost = lp.col_cost_.data();
+      ++clean_stats_.full_edits;
+    } else {
+      for (LpIndex j : clean_dirty_[0])
+        clean_edits_.cols.push_back({j, lp.col_lower_[size_t(j)], lp.col_upper_[size_t(j)]});
+      for (LpIndex i : clean_dirty_[1])
+        clean_edits_.rows.push_back({i, lp.row_lower_[size_t(i)], lp.row_upper_[size_t(i)]});
+      for (LpIndex j : clean_dirty_[2])
+        clean_edits_.costs.push_back({j, lp.col_cost_[size_t(j)]});
+      clean_stats_.edits_col += LpCount(clean_edits_.cols.size());
+      clean_stats_.edits_row += LpCount(clean_edits_.rows.size());
+      clean_stats_.edits_cost += LpCount(clean_edits_.costs.size());
+    }
+    res = ds.solve(clean_edits_, req);
+    ++clean_stats_.warm;
+  }
+  clean_need_cold_ = false;
+  clearCleanEditLog();
+  // Charge the engine's work to the deterministic effort clock.
+  const double work = ds.factor().iterationWork();
+  if (work < clean_work_seen_) clean_work_seen_ = 0;
+  const double ticks = kPinTicksPerWorkUnit * (work - clean_work_seen_);
+  clean_work_seen_ = work;
+  pin_effort_ += ticks;
+  clean_stats_.ticks += ticks;
+  if (res.iterations > 0) {
+    const double sample = ticks / double(res.iterations);
+    clean_rate_ = clean_rate_ > 0 ? 0.875 * clean_rate_ + 0.125 * sample : sample;
+  }
+  clean_stats_.iterations += res.iterations;
+  clean_stats_.primal_iterations += ds.counters().primalPhase2Iterations - primal0;
+  ++clean_stats_.status[int(res.status) & 7];
+  clean_stats_.seconds +=
+      std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+
+  result = LpSolveResult();
+  result.call_status = LpReturn::kOk;
+  result.objective = res.objective;
+  result.basis_valid = ds.hasState();
+  result.simplex_iterations = res.iterations;
+  result.ipm_iterations = 0;
+  result.crossover_iterations = 0;
+  result.primal_status = LpSolutionStatus::kNone;
+  result.dual_status = LpSolutionStatus::kNone;
+  result.max_primal_infeasibility = kLpInf;
+  result.max_dual_infeasibility = kLpInf;
+  bool answered = true;
+  switch (res.status) {
+    case pinlp::PinStatus::kOptimal: {
+      result.status = LpStatus::kOptimal;
+      result.native_status = static_cast<int>(HighsModelStatus::kOptimal);
+      result.primal_status = LpSolutionStatus::kFeasible;
+      result.dual_status = LpSolutionStatus::kFeasible;
+      ds.infeasibilities(ds.state(), result.max_primal_infeasibility,
+                         result.max_dual_infeasibility);
+      break;
+    }
+    case pinlp::PinStatus::kInfeasible:
+      // Only with a verified ray (strictFarkas): anything else is a decline.
+      answered = res.hasRay;
+      result.status = LpStatus::kInfeasible;
+      result.native_status = static_cast<int>(HighsModelStatus::kInfeasible);
+      result.primal_status = LpSolutionStatus::kInfeasible;
+      break;
+    case pinlp::PinStatus::kUnbounded:
+      result.status = LpStatus::kUnbounded;
+      result.native_status = static_cast<int>(HighsModelStatus::kUnbounded);
+      result.primal_status = LpSolutionStatus::kFeasible;
+      result.dual_status = LpSolutionStatus::kInfeasible;
+      break;
+    case pinlp::PinStatus::kCutoff:
+      result.status = LpStatus::kObjectiveCutoff;
+      result.native_status = static_cast<int>(HighsModelStatus::kObjectiveBound);
+      result.dual_status = LpSolutionStatus::kFeasible;
+      break;
+    case pinlp::PinStatus::kIterationLimit:
+      if (capped && res.iterations >= req.iterationLimit) {
+        ++clean_stats_.clamp_stops;
+        result.status = LpStatus::kWorkLimit;
+        result.native_status = static_cast<int>(HighsModelStatus::kInterrupt);
+      } else {
+        result.status = LpStatus::kIterationLimit;
+        result.native_status = static_cast<int>(HighsModelStatus::kIterationLimit);
+      }
+      break;
+    case pinlp::PinStatus::kTimeLimit:
+      result.status = LpStatus::kTimeLimit;
+      result.native_status = static_cast<int>(HighsModelStatus::kTimeLimit);
+      break;
+    default:
+      answered = false;
+      break;
+  }
+  if (!res.objectiveIsBound && res.status != pinlp::PinStatus::kOptimal &&
+      res.status != pinlp::PinStatus::kUnbounded)
+    result.objective = -kLpInf;
+  if (!answered) {
+    // One native solve, warm from the engine's basis; the lane restarts
+    // from the native basis afterwards (solveNative clears clean state).
+    ++clean_stats_.unreliable[int(res.reason) & 15];
+    clean_need_cold_ = true;
+    if (ds.hasState()) {
+      LpBasis basis;
+      ds.getBasis(basis);
+      HighsBasis hb;
+      toHighsBasis(basis, hb);
+      highs_.setBasis(hb);
+    }
+    return false;
+  }
+  ++clean_stats_.answered;
+  if (ds.hasState()) ds.getColValues(clean_x_);
+  clean_result_ = result;
+  clean_current_ = true;
+  return true;
+}
+
+void HighsLpBackend::reportCleanLane() const {
+  const PinCleanupStats& s = clean_stats_;
+  std::fprintf(stderr,
+               "PIN_CLEANUP solves=%lld warm=%lld cold=%lld answered=%lld not_shaped=%lld "
+               "fallbacks=%lld status=opt:%lld,cutoff:%lld,infeas:%lld,iterlim:%lld,timelim:%lld,"
+               "unreliable:%lld,unbounded:%lld clamped=%lld clamp_stops=%lld full_edits=%lld "
+               "edits=col:%lld,row:%lld,cost:%lld iters=%lld primal_iters=%lld seconds=%.6f "
+               "fallback_seconds=%.6f ticks=%.0f unreliable=",
+               (long long)s.solves, (long long)s.warm, (long long)s.cold, (long long)s.answered,
+               (long long)s.not_shaped, (long long)s.fallbacks, (long long)s.status[1],
+               (long long)s.status[2], (long long)s.status[3], (long long)s.status[4],
+               (long long)s.status[5], (long long)s.status[6], (long long)s.status[7],
+               (long long)s.clamped, (long long)s.clamp_stops, (long long)s.full_edits,
+               (long long)s.edits_col, (long long)s.edits_row, (long long)s.edits_cost,
+               (long long)s.iterations, (long long)s.primal_iterations, s.seconds,
+               s.fallback_seconds, s.ticks);
+  for (int i = 1; i < int(pinlp::PinDecline::kCount); ++i)
+    std::fprintf(stderr, "%s%s:%lld", i > 1 ? "," : "",
+                 pinlp::pinDeclineName(pinlp::PinDecline(i)), (long long)s.unreliable[i]);
+  std::fprintf(stderr, " fallback_status=");
+  for (int i = 0; i < 12; ++i)
+    std::fprintf(stderr, "%s%lld", i ? "," : "", (long long)s.fallback_status[i]);
+  std::fprintf(stderr, "\n");
 }
