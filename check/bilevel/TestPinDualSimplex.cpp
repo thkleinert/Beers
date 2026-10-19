@@ -581,12 +581,14 @@ void testRandom() {
 // Current epoch model (costs/matrix) of a replay; bounds are passed separately.
 const LpModel& toModelRef(pinreplay::Replayer& rp, const pinreplay::Workload& w, size_t k) {
   (void)rp;
-  static const pinreplay::Workload* lastW = nullptr;
+  // Keyed by path and epoch (a Workload object may be reused at the same
+  // address for the next trace).
+  static std::string lastPath;
   static int lastModel = -1;
   static LpModel cached;
-  if (lastW != &w || lastModel != w.modelOf[k]) {
+  if (lastPath != w.path || lastModel != w.modelOf[k]) {
     cached = pinreplay::toLpModel(w.models[size_t(w.modelOf[k])]);
-    lastW = &w;
+    lastPath = w.path;
     lastModel = w.modelOf[k];
   }
   return cached;
