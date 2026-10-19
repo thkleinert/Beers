@@ -97,8 +97,14 @@ void EtaFile::applyForward(IndexedVector& x) const {
     if (xp == 0) continue;
     xp /= pivotVal_[size_t(j)];
     xv[p] = xp;
-    for (int32_t e = start_[size_t(j) - 1], end = start_[size_t(j)]; e < end; ++e)
-      x.add(idx[e], -val[e] * xp);
+    const int32_t b = start_[size_t(j) - 1], end = start_[size_t(j)];
+    if (x.indexed()) {
+      for (int32_t e = b; e < end; ++e) x.add(idx[e], -val[e] * xp);
+    } else {
+      // Dense result: no index to maintain (a cancelled entry becomes 0
+      // instead of the index marker; the final pack drops both).
+      for (int32_t e = b; e < end; ++e) xv[idx[e]] -= val[e] * xp;
+    }
   }
 }
 

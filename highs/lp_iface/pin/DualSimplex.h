@@ -175,6 +175,14 @@ struct Counters {
   // 3 PRICE, 4 ratio test, 5 FTRAN a_q, 6 FTRAN tau, 7 Optimal
   // verification, 8 eta append, 9 DSE weight seeding.
   uint64_t cycles[10] = {};
+  // rdtsc cycles outside the kernels: 0 removeShifts, 1 perturbAtEntry,
+  // 2 primalCleanup, 3 fixDualInfeasibility, 4 finish, 5 activate,
+  // 6 checkpoint, 7 warm-solve entry (edits, before iterate), 8 cold-solve
+  // entry, 9 cleanupWrongSign, 10 cutoffProven, 11 farkasProven, 12 flip
+  // FTRAN, 13 dual/primal/weight updates, 14 infeasibility marks + clears,
+  // 15 tie perturbation (nested scopes count in both).
+  // 16-19: refactorAndRecompute parts (factor, x_B, d, objective + marks).
+  uint64_t extraCycles[20] = {};
   double maxDrift = 0;
   double maxDualDrift = 0;  // in units of the dual tolerance
 };

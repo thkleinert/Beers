@@ -569,6 +569,14 @@ int main(int argc, char** argv) {
       for (int k = 0; k < 10; ++k)
         std::printf(" %s=%.1f", names[k], double(B[0].counters.cycles[k]) / ghz / 1e6);
       std::printf(" (verify full %.1f)\n", double(B[0].counters.fullVerifyCycles) / ghz / 1e6);
+      const char* xnames[] = {"removeShifts", "perturbEntry", "primalCleanup", "fixDualInf", "finish",
+                              "activate", "checkpoint", "warmEntry", "coldEntry", "wrongSignCleanup",
+                              "cutoff", "farkas", "flipFtran", "updates", "marks", "ties",
+                              "rf.factor", "rf.primal", "rf.duals", "rf.rest"};
+      std::printf("B other (rep 0, ms):");
+      for (int k = 0; k < 20; ++k)
+        std::printf(" %s=%.1f", xnames[k], double(B[0].counters.extraCycles[k]) / ghz / 1e6);
+      std::printf("\n");
 
     }
     std::printf("flagged(skipped vs dump)=%lld refereed=%lld unreliable:", (long long)flagged,

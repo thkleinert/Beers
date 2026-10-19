@@ -21,6 +21,13 @@ inline uint64_t cycles() {
 #endif
 }
 
+struct CycleScope {
+  uint64_t& acc;
+  uint64_t t0;
+  explicit CycleScope(uint64_t& a) : acc(a), t0(cycles()) {}
+  ~CycleScope() { acc += cycles() - t0; }
+};
+
 inline double normBound(double v) {
   if (v >= kLpInfiniteBound) return kLpInf;
   if (v <= -kLpInfiniteBound) return -kLpInf;
@@ -263,7 +270,10 @@ bool DualSimplex::refactorAndRecompute(bool computeDuals) {
   const RefactorReason why = factor_.hasFactor() ? factor_.refactorReason() : RefactorReason::kNone;
   std::vector<BasisFactor::Replacement> repl;
   invalidateVerifyBase();
-  if (!factor_.refactor(s.head.data(), nullptr, nullptr, &repl)) return false;
+  {
+    CycleScope fs_(counters_.extraCycles[16]);
+    if (!factor_.refactor(s.head.data(), nullptr, nullptr, &repl)) return false;
+  }
   ++counters_.refactors;
   ++counters_.refactorReasons[int(why) & 7];
   itersSinceRefactor_ = 0;
@@ -278,8 +288,9 @@ bool DualSimplex::refactorAndRecompute(bool computeDuals) {
     s.w[size_t(rp.position)] = 1.0;
     if (rp.removed < n_) elig_.setEligible(rp.removed, varEligible(s.status[size_t(rp.removed)]));
   }
-  recomputePrimal();
-  if (computeDuals) recomputeDuals();
+  { CycleScope ps_(counters_.extraCycles[17]); recomputePrimal(); }
+  { CycleScope ds_(counters_.extraCycles[18]); if (computeDuals) recomputeDuals(); }
+  CycleScope os_(counters_.extraCycles[19]);
   CompSum obj;
   for (int v = 0, nm = n_ + m_; v < nm; ++v)
     if (s.cost[size_t(v)] != 0) obj.add(s.cost[size_t(v)] * s.x[size_t(v)]);
@@ -453,6 +464,7 @@ void DualSimplex::addShift(int v, double amount, int64_t* source) {
 }
 
 bool DualSimplex::removeShifts() {
+  CycleScope scope_(counters_.extraCycles[0]);
   DualState& s = state_;
   ++counters_.shiftRemovals;
   shiftedScratch_.clear();
@@ -854,6 +866,7 @@ bool DualSimplex::verifyFullPass() {
 }
 
 bool DualSimplex::cleanupWrongSign() {
+  CycleScope scope_(counters_.extraCycles[9]);
   DualState& s = state_;
   if (s.wrongSign.empty()) return false;
   const double impact = cleanupImpact * std::max(1.0, std::fabs(lp_.offset() + s.objective));
@@ -906,6 +919,7 @@ void DualSimplex::applyColumnDelta(IndexedVector& g) {
 }
 
 void DualSimplex::fixDualInfeasibility(bool allowShift) {
+  CycleScope scope_(counters_.extraCycles[3]);
   DualState& s = state_;
   colRhs_.clear();
   for (int v = 0, nm = n_ + m_; v < nm; ++v) {
@@ -1229,6 +1243,7 @@ void DualSimplex::setBoundsRaw(const PinEdits& b) {
 
 PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& request,
                                       WeightMode weights, const PinEdits* bounds) {
+  const uint64_t entry0_ = cycles();
   PinResult res;
   solveStart_ = std::chrono::steady_clock::now();
   solveIterations_ = 0;
@@ -1251,17 +1266,18 @@ PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& re
     ++counters_.coldExchanges;
     exportBoundDuals_ = false;
     finishExchangeInstall(basis);
-    return iterate(request, res);
+    return (counters_.extraCycles[8] += cycles() - entry0_, iterate(request, res));
   }
   if (!installBasis(basis, weights)) {
     finish(res, PinStatus::kUnreliable, PinDecline::kNoFactor);
     return res;
   }
-  return iterate(request, res);
+  return (counters_.extraCycles[8] += cycles() - entry0_, iterate(request, res));
 }
 
 PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
   PinResult res;
+  const uint64_t entry0_ = cycles();
   solveStart_ = std::chrono::steady_clock::now();
   solveIterations_ = 0;
   accuracyFailuresThisSolve_ = 0;
@@ -1322,7 +1338,7 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
       if (verified && !state_.wrongSign.empty() && cleanupWrongSign()) {
         // Fresh duals wrong-signed (within tolerance) on boxed columns with
         // objective impact: flipped, the dual loop finishes.
-        return iterate(request, res);
+        return (counters_.extraCycles[7] += cycles() - entry0_, iterate(request, res));
       }
       state_.wrongSign.clear();
       if (verified) {
@@ -1341,10 +1357,11 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
       fixDualInfeasibility(true);
     }
   }
-  return iterate(request, res);
+  return (counters_.extraCycles[7] += cycles() - entry0_, iterate(request, res));
 }
 
 void DualSimplex::checkpoint(Checkpoint& cp) {
+  CycleScope scope_(counters_.extraCycles[6]);
   cp.state = state_;
   cp.mark = factor_.mark();
   cp.generation = generation_;
@@ -1352,6 +1369,7 @@ void DualSimplex::checkpoint(Checkpoint& cp) {
 }
 
 bool DualSimplex::activate(const Checkpoint& cp) {
+  CycleScope scope_(counters_.extraCycles[5]);
   if (!loaded_ || cp.generation != generation_ || !cp.state.valid) return false;
   ++counters_.activations;
   // Verification base (M4b item 2): a restore by tag keeps the incremental
@@ -1469,10 +1487,26 @@ void DualSimplex::price(const IndexedVector& rho) {
     const int32_t* const re = elig_.eligEnd();
     const int32_t* const col = elig_.colOf();
     const double* const val = elig_.value();
-    for (int a = 0; a < rc; ++a) {
-      const int i = ri[a];
-      const double r = rv[i];
-      for (int32_t k = rs[i], end = re[i]; k < end; ++k) alphaRow_.add(col[k], r * val[k]);
+    // Index maintenance only while the result can stay below the indexed
+    // fill (bound: the eligible row lengths); else raw accumulation and the
+    // final pack rebuilds the index (same sums, same order).
+    int64_t bound = 0;
+    const int64_t limit = int64_t(tol_.indexedFill * double(alphaRow_.dim()));
+    for (int a = 0; a < rc && bound <= limit; ++a) bound += re[ri[a]] - rs[ri[a]];
+    if (bound <= limit) {
+      for (int a = 0; a < rc; ++a) {
+        const int i = ri[a];
+        const double r = rv[i];
+        for (int32_t k = rs[i], end = re[i]; k < end; ++k) alphaRow_.add(col[k], r * val[k]);
+      }
+    } else {
+      alphaRow_.dropIndex();
+      double* const av = alphaRow_.values();
+      for (int a = 0; a < rc; ++a) {
+        const int i = ri[a];
+        const double r = rv[i];
+        for (int32_t k = rs[i], end = re[i]; k < end; ++k) av[col[k]] += r * val[k];
+      }
     }
   } else {
     const int32_t* const cs = lp_.colStart();
@@ -1612,6 +1646,7 @@ bool DualSimplex::lagrangianBound(double& bound) {
 }
 
 bool DualSimplex::cutoffProven(double cutoff) {
+  CycleScope scope_(counters_.extraCycles[10]);
   ++counters_.cutoffChecks;
   double L;
   if (!lagrangianBound(L)) return false;
@@ -1620,6 +1655,7 @@ bool DualSimplex::cutoffProven(double cutoff) {
 }
 
 bool DualSimplex::farkasProven(int r, double sign) {
+  CycleScope scope_(counters_.extraCycles[11]);
   ++counters_.infeasibleChecks;
   hasRay_ = false;
   const DualState& s = state_;
@@ -1760,6 +1796,7 @@ double DualSimplex::scaledObjectiveToOriginal() const {
 }
 
 void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
+  CycleScope scope_(counters_.extraCycles[4]);
   res.status = status;
   res.reason = reason;
   res.iterations = solveIterations_;
@@ -1829,6 +1866,7 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
 }
 
 void DualSimplex::perturbAtEntry(bool repair) {
+  CycleScope scope_(counters_.extraCycles[1]);
   // Native-like cost perturbation (as the reference solver's dual simplex
   // does at each solve): c~_j = c_j + sigma_j (1 + r_j) (1 + |c_j|) base,
   // base = 5e-7 * maxAbsCost (fourth root above 100, at most 1 when < 1%
@@ -2126,6 +2164,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     const bool lazyEntry = entryPerturb && lazyEntryPerturb;
     const bool ties = perturbTies && degenerateSteps_ >= perturbAfterDegenerate;
     if (lazyEntry || ties) {
+      CycleScope ts_(counters_.extraCycles[15]);
       const double* const av = alphaRow_.values();
       const int32_t* const ai = alphaRow_.index();
       const double cand = tol_.candidate;
@@ -2276,7 +2315,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         touchVar(j);
       }
       counters_.boundFlips += int64_t(flips.size());
-      factor_.solveColumn(colRhs_, flipCol_, SolveClass::kFlip);
+      { CycleScope fs_(counters_.extraCycles[12]); factor_.solveColumn(colRhs_, flipCol_, SolveClass::kFlip); }
       colRhs_.clear();
       touchPositions(flipCol_);
       const double* const fv = flipCol_.values();
@@ -2288,6 +2327,8 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         s.objective -= s.cost[size_t(v)] * fv[i];
       }
     }
+    {
+    CycleScope us_(counters_.extraCycles[13]);
     // Dual update.
     if (vBaseValid_) {
       // Verification base: y moves on supp(rho) (and on the rows of a
@@ -2365,6 +2406,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       }
       w[r] = std::max(wr * inv * inv, wMin);
     }
+    }
     // Basis change.
     s.head[size_t(r)] = q;
     s.pos[size_t(q)] = r;
@@ -2378,6 +2420,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     { const uint64_t t0_ = cycles(); factor_.update(r, q, alphaCol_); counters_.cycles[8] += cycles() - t0_; }
     // Infeasibility of touched positions.
     {
+      CycleScope ms_(counters_.extraCycles[14]);
       const int32_t* const ci = alphaCol_.index();
       for (int a = 0, c = alphaCol_.count(); a < c; ++a)
         s.markPosition(ci[a], tolP_[size_t(s.head[size_t(ci[a])])]);
@@ -2431,6 +2474,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
 
 
 int DualSimplex::primalCleanup(const PinRequest& req) {
+  CycleScope scope_(counters_.extraCycles[2]);
   DualState& s = state_;
   ++counters_.primalCleanups;
   invalidateVerifyBase();
