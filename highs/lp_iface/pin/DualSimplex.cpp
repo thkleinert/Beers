@@ -239,6 +239,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   pCandComplete_ = false;
   dualFeasibleKnown_ = false;
   costEditSolve_ = false;
+  primalPhase2Ran_ = false;
   pbVar_.clear();
   pbSide_.clear();
   pbBound_.clear();
@@ -1487,6 +1488,25 @@ bool DualSimplex::cleanupWrongSign() {
   return flipped;
 }
 
+bool DualSimplex::collectBoxedWrongSign() {
+  DualState& s = state_;
+  const double impact = cleanupImpact * std::max(1.0, std::fabs(lp_.offset() + s.objective));
+  bool any = false;
+  for (int v = 0, nm = n_ + m_; v < nm; ++v) {
+    const uint8_t st = s.status[size_t(v)];
+    if (st != kVarLower && st != kVarUpper) continue;
+    const double range = s.upper[size_t(v)] - s.lower[size_t(v)];
+    if (!(range < kLpInf)) continue;
+    const double dj = s.d[size_t(v)];
+    if ((st == kVarLower && dj < 0 && -dj * range > impact) || (st == kVarUpper && dj > 0 && dj * range > impact)) {
+      s.wrongSign.push_back(v);
+      any = true;
+    }
+  }
+  if (any) ++counters_.boxedScanHits;
+  return any;
+}
+
 void DualSimplex::applyColumnDelta(IndexedVector& g) {
   if (g.count() == 0 && g.indexed()) return;
   DualState& s = state_;
@@ -1912,6 +1932,7 @@ PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& re
   solvePhase1Choice_ = -1;
   primalIters0_ = counters_.primalIterations;
   costEditSolve_ = false;
+  primalPhase2Ran_ = false;
   dualFeasibleKnown_ = false;
   if (bounds) setBoundsRaw(*bounds);
   if (exchangeRestore && exchangeToBasis(basis)) {
@@ -1946,6 +1967,7 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
   solvePhase1Choice_ = -1;
   primalIters0_ = counters_.primalIterations;
   costEditSolve_ = false;
+  primalPhase2Ran_ = false;
   if (!loaded_ || !state_.valid) {
     // Costs still follow the edits (the caller's cold solve recomputes d).
     if (loaded_ && edits.hasCostEdits()) {
@@ -2049,6 +2071,9 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
         // objective impact: flipped, the dual loop finishes.
         return (counters_.extraCycles[7] += cycles() - entry0_, coldEntry_ = false, iterate(request, res));
       }
+      state_.wrongSign.clear();
+      if (verified && boxedScanActive() && collectBoxedWrongSign() && cleanupWrongSign())
+        return (counters_.extraCycles[7] += cycles() - entry0_, coldEntry_ = false, iterate(request, res));
       state_.wrongSign.clear();
       if (verified && unboxedWrongSign())
         return (counters_.extraCycles[7] += cycles() - entry0_, coldEntry_ = false, iterate(request, res));
@@ -3276,6 +3301,14 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         fixDualInfeasibility(true);
         continue;
       }
+      if (cleanupRounds_ < 4 && boxedScanActive() && collectBoxedWrongSign()) {
+        const bool flipped = cleanupWrongSign();
+        s.wrongSign.clear();
+        if (flipped) {
+          ++cleanupRounds_;
+          continue;
+        }
+      }
       if (unboxedRounds_ < 2 && unboxedWrongSign()) {
         ++unboxedRounds_;
         ++counters_.unboxedCleanups;
@@ -4182,6 +4215,7 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
   CycleScope scope_(counters_.extraCycles[2]);
   DualState& s = state_;
   ++counters_.primalRuns;
+  primalPhase2Ran_ = true;
   const int nm = n_ + m_;
   const double* const colNorm2 = lp_.colNorm2();
   auto addCand = [&](int v) {
@@ -4239,7 +4273,7 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
       code = 1;
       break;
     }
-    if (factor_.refactorReason() != RefactorReason::kNone || itersSinceRefactor_ >= maxUpdates_) {
+    if (factor_.refactorReason() != RefactorReason::kNone || legacyCapDue()) {
       if (!refactorAndRecompute(true)) {
         primalFailReason_ = PinDecline::kNoFactor;
         code = 1;
@@ -4529,6 +4563,7 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
     ++solveIterations_;
     ++runIt;
     ++itersSinceRefactor_;
+    ++itersSinceFresh_;
     ++counters_.primalIterations;
     ++counters_.primalPhase2Iterations;
   }
