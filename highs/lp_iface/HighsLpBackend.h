@@ -34,6 +34,7 @@
 #include <chrono>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "Highs.h"
@@ -508,7 +509,52 @@ class HighsLpBackend : public LpSolverInterface {
   void synchronizePinForRawAccess();
   void makePinUnique();
   void rememberPin() const;
-  struct PinCheckpoint { uint64_t hash; std::shared_ptr<PinNodeEngine> state; };
+  // Checkpoint cache (spec C1, policy M4d).  pin_cache_ is in LRU order
+  // (front = least recently used).  Tiers: 0 recent (LRU, kPinCacheRecent
+  // entries); 1 frequent: a checkpoint the tree reinstalled twice (a plunge
+  // start or queue-jump target), kPinCacheFrequent entries, LRU within;
+  // 2 root: the first checkpoint of a workspace generation (the seeded root
+  // state every queue jump may come back to), kPinCacheRoot entries.  The
+  // measured access pattern: DFS backtracks re-request at LRU distance
+  // <= 128 (mostly <= 32), while the old checkpoints the tree keeps asking
+  // for were flushed by records nobody requests (lambda-probe states).  All
+  // tiers share the hard 64 MiB bound, evicting tier 0 first.
+  struct PinCheckpoint {
+    uint64_t hash; std::shared_ptr<PinNodeEngine> state;
+    uint8_t tier; int32_t hits;
+  };
+  static const size_t kPinCacheRecent = 128, kPinCacheFrequent = 16, kPinCacheRoot = 2;
+  static const size_t kPinCacheBytes = size_t(64) << 20;
+  void pinCacheInsert(uint64_t hash) const;   // pin_ as the most recent entry
+  void pinCacheHit(size_t i) const;            // entry i served a request
+  void pinCacheTrim() const;
+  mutable uint64_t pin_cache_generation_ = 0;  // generation of the last root entry
+  int pin_cache_policy_ = 0;                   // 1 tiered (HBS_PIN_CACHE_POLICY=tiered)
+  size_t pin_cache_recent_ = kPinCacheRecent;  // HBS_PIN_CACHE_ENTRIES
+  // Checkpoint-cache trace (env HBS_PIN_CACHE_LOG=1 summary, =2 per miss).
+  // Ages are in cache records (insertions); the LRU stack distance of a
+  // tagged lookup (distinct entries touched since this serial was last
+  // touched) gives the hit rate of any pure LRU size.
+  struct PinCacheTrace {
+    int level = 0;
+    int64_t records = 0, get_basis = 0, touches = 0;
+    int64_t lookups = 0, untagged = 0, stale_generation = 0;
+    int64_t miss_evicted = 0, miss_never = 0, miss_cleared = 0;
+    int64_t evictions = 0, evictions_by_bytes = 0, clears = 0;
+    int64_t hit_age[8] = {0}, miss_age[8] = {0}, distance[9] = {0};
+    double record_bytes = 0; size_t max_record_bytes = 0, peak_cache_bytes = 0;
+    struct Info { int64_t stored = -1, evicted = -1, touch = -1; int32_t requests = 0, misses = 0; };
+    std::unordered_map<uint64_t, Info> info;
+    std::vector<int32_t> fenwick;  // marks the last touch of each serial
+    static int bucket(int64_t age);
+    void mark(int64_t t, int delta);
+    int64_t after(int64_t t) const;  // marked touches > t
+    void touch(uint64_t serial);
+  };
+  mutable PinCacheTrace pin_trace_;
+  void tracePinLookup(bool tagged, uint64_t serial, int outcome) const;
+  void tracePinEvict(const PinCheckpoint& entry, bool by_bytes) const;
+  void reportPinTrace() const;
   std::shared_ptr<PinNodeEngine> pin_;
   std::shared_ptr<PinNodeEngine> saved_pin_;
   mutable std::vector<PinCheckpoint> pin_cache_;

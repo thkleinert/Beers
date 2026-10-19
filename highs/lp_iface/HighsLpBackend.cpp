@@ -320,6 +320,11 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
   scratch_.setup(0);
   const char* pin_env = std::getenv("HBS_PIN_NODE_LP");
   pin_enabled_ = pin_env && std::string(pin_env) == "1";
+  if (const char* trace_env = std::getenv("HBS_PIN_CACHE_LOG")) pin_trace_.level = std::atoi(trace_env);
+  if (const char* policy_env = std::getenv("HBS_PIN_CACHE_POLICY"))
+    pin_cache_policy_ = std::string(policy_env) == "tiered" ? 1 : 0;
+  if (const char* entries_env = std::getenv("HBS_PIN_CACHE_ENTRIES"))
+    pin_cache_recent_ = std::max<size_t>(1, size_t(std::atoll(entries_env)));
   const char* engine_env = std::getenv("HBS_PIN_NODE_LP_ENGINE");
   if (engine_env) {
     const std::string engine(engine_env);
@@ -397,6 +402,7 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)s.sparse_decline_native_iterations,(long long)s.sparse_post_decline,
         (long long)s.sparse_post_decline_cold,(long long)s.sparse_post_decline_refactors,
         s.sparse_post_decline_seconds);
+      reportPinTrace();
       std::fprintf(stderr,"PIN_NODE_SPARSE_TICKS charged=%.0f native_rate=%.1f\n",s.sparse_ticks,
         native_iteration_sum_>0 ? native_tick_sum_/native_iteration_sum_ : 0.0);
       std::fprintf(stderr,"PIN_NODE_SPARSE_TIME warm=%.6f cold=%.6f declined=%.6f native=%.6f seed=%.6f load=%.6f derive=%.6f snapshot=%.6f activation=%.6f sync=%.6f unreliable=",
@@ -451,6 +457,146 @@ void HighsLpBackend::makePinUnique() {
   pin_stats_.state_copy_seconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
 }
 
+// ---- Checkpoint-cache trace (HBS_PIN_CACHE_LOG) ------------------------------
+
+int HighsLpBackend::PinCacheTrace::bucket(int64_t age) {
+  static const int64_t edge[7] = {32, 64, 128, 256, 512, 1024, 4096};
+  for (int k = 0; k < 7; ++k) if (age <= edge[k]) return k;
+  return 7;
+}
+
+void HighsLpBackend::PinCacheTrace::mark(int64_t t, int delta) {
+  for (size_t i = size_t(t) + 1; i <= fenwick.size(); i += i & (~i + 1)) fenwick[i - 1] += delta;
+}
+
+int64_t HighsLpBackend::PinCacheTrace::after(int64_t t) const {
+  auto prefix = [&](size_t n) { int64_t v = 0; for (size_t i = n; i > 0; i -= i & (~i + 1)) v += fenwick[i - 1]; return v; };
+  return prefix(std::min(size_t(touches), fenwick.size())) - prefix(std::min(size_t(t) + 1, fenwick.size()));
+}
+
+void HighsLpBackend::PinCacheTrace::touch(uint64_t serial) {
+  if (fenwick.empty()) fenwick.assign(size_t(1) << 22, 0);
+  Info& in = info[serial];
+  if (in.touch >= 0 && size_t(in.touch) < fenwick.size()) mark(in.touch, -1);
+  in.touch = touches++;
+  if (size_t(in.touch) < fenwick.size()) mark(in.touch, 1);
+}
+
+// outcome: 0 self, 1 tag, 2 same, 3 hash, 4 cold restore.
+void HighsLpBackend::tracePinLookup(bool tagged, uint64_t serial, int outcome) const {
+  PinCacheTrace& t = pin_trace_;
+  ++t.lookups;
+  if (!tagged) { ++t.untagged; return; }
+  auto it = t.info.find(serial);
+  PinCacheTrace::Info* in = it == t.info.end() ? nullptr : &it->second;
+  if (in) ++in->requests;
+  if (in && in->touch >= 0 && size_t(in->touch) < t.fenwick.size())
+    ++t.distance[PinCacheTrace::bucket(t.after(in->touch))];
+  else ++t.distance[8];
+  const int64_t age = in && in->stored >= 0 ? t.records - in->stored : -1;
+  if (outcome <= 1) { if (age >= 0) ++t.hit_age[PinCacheTrace::bucket(age)]; return; }
+  // A tagged request the tag did not serve.
+  if (!in || in->stored < 0) ++t.miss_never;
+  else if (in->evicted == -2) ++t.miss_cleared;
+  else ++t.miss_evicted;
+  if (in) ++in->misses;
+  if (age >= 0) ++t.miss_age[PinCacheTrace::bucket(age)];
+  if (t.level >= 2)
+    std::fprintf(stderr, "PIN_CACHE_MISS serial=%llu outcome=%s stored=%lld age=%lld evicted_ago=%lld requests=%d cache=%zu records=%lld\n",
+                 (unsigned long long)serial, outcome == 2 ? "same" : outcome == 3 ? "hash" : "cold",
+                 in ? (long long)in->stored : -1LL, (long long)age,
+                 in && in->evicted >= 0 ? (long long)(t.records - in->evicted) : -1LL,
+                 in ? in->requests : 0, pin_cache_.size(), (long long)t.records);
+}
+
+void HighsLpBackend::tracePinEvict(const PinCheckpoint& entry, bool by_bytes) const {
+  PinCacheTrace& t = pin_trace_;
+  ++t.evictions; if (by_bytes) ++t.evictions_by_bytes;
+  if (entry.state->isSparse()) {
+    auto it = t.info.find(entry.state->sparse()->serial());
+    if (it != t.info.end()) it->second.evicted = t.records;
+  }
+}
+
+void HighsLpBackend::reportPinTrace() const {
+  const PinCacheTrace& t = pin_trace_;
+  if (!t.level) return;
+  int64_t requested = 0, missed = 0, top = 0, multi = 0, max_requests = 0; uint64_t top_serial = 0; int64_t top_stored = -1;
+  for (const auto& kv : t.info) {
+    if (kv.second.requests) ++requested;
+    if (kv.second.requests >= 2) ++multi;
+    max_requests = std::max<int64_t>(max_requests, kv.second.requests);
+    if (kv.second.misses) ++missed;
+    if (kv.second.misses > top) { top = kv.second.misses; top_serial = kv.first; top_stored = kv.second.stored; }
+  }
+  auto hist = [](const int64_t* h, int n) {
+    std::string out;
+    for (int k = 0; k < n; ++k) out += (k ? "," : "") + std::to_string(h[k]);
+    return out;
+  };
+  std::fprintf(stderr, "PIN_CACHE_TRACE get_basis=%lld records=%lld lookups=%lld untagged=%lld stale_generation=%lld miss_evicted=%lld miss_never=%lld miss_cleared=%lld evictions=%lld by_bytes=%lld clears=%lld record_kb=%.1f max_record_kb=%.1f peak_cache_mb=%.1f serials_requested=%lld multi_requested=%lld max_requests=%lld serials_missed=%lld top_missed=%lld(serial %llu stored %lld)\n",
+               (long long)t.get_basis, (long long)t.records, (long long)t.lookups, (long long)t.untagged,
+               (long long)t.stale_generation, (long long)t.miss_evicted, (long long)t.miss_never,
+               (long long)t.miss_cleared, (long long)t.evictions, (long long)t.evictions_by_bytes,
+               (long long)t.clears, t.records ? t.record_bytes / t.records / 1024 : 0.0,
+               t.max_record_bytes / 1024.0, t.peak_cache_bytes / 1048576.0, (long long)requested,
+               (long long)multi, (long long)max_requests, (long long)missed, (long long)top, (unsigned long long)top_serial, (long long)top_stored);
+  std::fprintf(stderr, "PIN_CACHE_AGES buckets=<=32,64,128,256,512,1k,4k,more hit_age=%s miss_age=%s lru_distance=%s,untouched:%lld\n",
+               hist(t.hit_age, 8).c_str(), hist(t.miss_age, 8).c_str(), hist(t.distance, 8).c_str(),
+               (long long)t.distance[8]);
+}
+
+void HighsLpBackend::pinCacheInsert(uint64_t hash) const {
+  uint8_t tier=0;
+  if (pin_cache_policy_ && pin_->isSparse() && pin_->sparse()->generation()!=pin_cache_generation_) {
+    tier=2; pin_cache_generation_=pin_->sparse()->generation();
+  }
+  pin_cache_.push_back(PinCheckpoint{hash,pin_,tier,0});
+  if (pin_trace_.level && pin_->isSparse()) {
+    PinCacheTrace& t=pin_trace_;
+    t.touch(pin_->sparse()->serial());
+    PinCacheTrace::Info& in=t.info[pin_->sparse()->serial()];
+    in.stored=t.records++; in.evicted=-1;
+    const size_t b=pin_->bytes();
+    t.record_bytes+=double(b);
+    t.max_record_bytes=std::max(t.max_record_bytes,b);
+  }
+  pinCacheTrim();
+}
+
+void HighsLpBackend::pinCacheHit(size_t i) const {
+  PinCheckpoint entry=pin_cache_[i];
+  ++entry.hits;
+  if (pin_cache_policy_ && entry.tier==0 && entry.hits>=2) entry.tier=1;
+  pin_cache_.erase(pin_cache_.begin()+i); pin_cache_.push_back(entry);
+  pinCacheTrim();
+}
+
+void HighsLpBackend::pinCacheTrim() const {
+  size_t count[3]={0,0,0}, bytes=0;
+  for (const auto& item:pin_cache_) { ++count[item.tier]; bytes+=item.state->bytes(); }
+  if (pin_trace_.level) pin_trace_.peak_cache_bytes=std::max(pin_trace_.peak_cache_bytes,bytes);
+  // Over-full protected tiers demote their least recent entry to tier 0
+  // (it keeps its LRU position, so it is the next tier-0 victim).
+  const size_t cap[3]={pin_cache_recent_,kPinCacheFrequent,kPinCacheRoot};
+  for (int tier=2;tier>=1;--tier)
+    for (size_t i=0;count[tier]>cap[tier] && i<pin_cache_.size();++i)
+      if (pin_cache_[i].tier==tier) { pin_cache_[i].tier=0; --count[tier]; ++count[0]; }
+  while (count[0]>cap[0] || bytes>kPinCacheBytes) {
+    size_t victim=pin_cache_.size();
+    for (int tier=0;tier<=2 && victim==pin_cache_.size();++tier) {
+      if (!count[tier] || (tier>0 && bytes<=kPinCacheBytes)) continue;
+      for (size_t i=0;i<pin_cache_.size();++i)
+        if (pin_cache_[i].tier==tier) { victim=i; break; }
+    }
+    if (victim==pin_cache_.size()) break;
+    const PinCheckpoint& entry=pin_cache_[victim];
+    if (pin_trace_.level) tracePinEvict(entry,count[0]<=cap[0]);
+    --count[entry.tier]; bytes-=entry.state->bytes();
+    pin_cache_.erase(pin_cache_.begin()+victim);
+  }
+}
+
 void HighsLpBackend::rememberPin() const {
   if (!pin_ || !pin_->factorsUsable()) return;
   if (pin_->isSparse()) {
@@ -459,18 +605,14 @@ void HighsLpBackend::rememberPin() const {
     // live engine is copied only when the workspace is next overwritten.
     for (size_t i=0;i<pin_cache_.size();++i)
       if (pin_cache_[i].state==pin_) {
+        if (pin_trace_.level) pin_trace_.touch(pin_->sparse()->serial());
         if (i+1<pin_cache_.size()) {
           const auto entry=pin_cache_[i];
           pin_cache_.erase(pin_cache_.begin()+i); pin_cache_.push_back(entry);
         }
         return;
       }
-    pin_cache_.push_back(PinCheckpoint{0,pin_});
-    size_t bytes=0;
-    for (const auto& item:pin_cache_) bytes+=item.state->bytes();
-    while (pin_cache_.size()>128 || bytes>64*1024*1024) {
-      bytes-=pin_cache_.front().state->bytes(); pin_cache_.erase(pin_cache_.begin());
-    }
+    pinCacheInsert(0);
     return;
   }
   const uint64_t hash=pin_->basisHash();
@@ -478,12 +620,7 @@ void HighsLpBackend::rememberPin() const {
     if (pin_cache_[i].state==pin_) return;
     if (pin_cache_[i].hash==hash) { pin_cache_.erase(pin_cache_.begin()+i); break; }
   }
-  pin_cache_.push_back(PinCheckpoint{hash,pin_});
-  size_t bytes=0;
-  for (const auto& item:pin_cache_) bytes+=item.state->bytes();
-  while (pin_cache_.size()>128 || bytes>64*1024*1024) {
-    bytes-=pin_cache_.front().state->bytes(); pin_cache_.erase(pin_cache_.begin());
-  }
+  pinCacheInsert(hash);
 }
 
 void HighsLpBackend::abandonPin() {
@@ -530,6 +667,11 @@ void HighsLpBackend::accumulatePinWorkspace() {
 void HighsLpBackend::dropPinState() {
   abandonPin();
   saved_pin_.reset();
+  if (pin_trace_.level && !pin_cache_.empty()) {
+    ++pin_trace_.clears;
+    pin_trace_.info.clear();
+    pin_trace_.fenwick.clear(); pin_trace_.touches=0;
+  }
   pin_cache_.clear();
   accumulatePinWorkspace();
   pin_ws_.reset();
@@ -1493,7 +1635,7 @@ LpReturn HighsLpBackend::deleteColsMask(LpIndex* mask) {
 // ---- Basis --------------------------------------------------------------------
 
 LpReturn HighsLpBackend::getBasis(LpBasis& basis) const {
-  if (pin_) { pin_->getBasis(basis); rememberPin(); }
+  if (pin_) { ++pin_trace_.get_basis; pin_->getBasis(basis); rememberPin(); }
   else fromHighsBasis(highs_.getBasis(), basis);
   return LpReturn::kOk;
 }
@@ -1506,7 +1648,10 @@ LpReturn HighsLpBackend::setBasis(const LpBasis& basis) {
         basis.payload_tags[0]<=-2 &&
         basis.payload_tags[1]==static_cast<int64_t>(pin_ws_->ds.generation());
     const uint64_t serial = tagged ? static_cast<uint64_t>(-2-basis.payload_tags[0]) : 0;
+    if (pin_trace_.level && !tagged && basis.payload_backend==LpBackendKind::kHiGHS &&
+        basis.payload_tags[0]<=-2) ++pin_trace_.stale_generation;
     if (tagged && pin_ && pin_->isSparse() && pin_->sparse()->serial()==serial) {
+      if (pin_trace_.level) tracePinLookup(true,serial,0);
       invalidatePinResult(); ++pin_stats_.sparse_hit_self; return LpReturn::kOk;
     }
     if (tagged) {
@@ -1514,12 +1659,14 @@ LpReturn HighsLpBackend::setBasis(const LpBasis& basis) {
         if (pin_cache_[i-1].state->isSparse() && pin_cache_[i-1].state->sparse()->serial()==serial) {
           pin_=pin_cache_[i-1].state; invalidatePinResult();
           pin_->sparse()->invalidateExports();
-          const auto entry=pin_cache_[i-1]; pin_cache_.erase(pin_cache_.begin()+i-1); pin_cache_.push_back(entry);
+          pinCacheHit(i-1);
+          if (pin_trace_.level) { tracePinLookup(true,serial,1); pin_trace_.touch(serial); }
           ++pin_stats_.sparse_hit_tag; ++pin_stats_.cache_hits; return LpReturn::kOk;
         }
       }
     }
     if (pin_ && pin_->isSparse() && pin_->sameBasis(basis)) {
+      if (pin_trace_.level) tracePinLookup(tagged,serial,2);
       invalidatePinResult(); ++pin_stats_.sparse_hit_same; return LpReturn::kOk;
     }
     uint64_t hash=1469598103934665603ULL;
@@ -1530,7 +1677,8 @@ LpReturn HighsLpBackend::setBasis(const LpBasis& basis) {
       if (state->isSparse() && state->basisHash()==hash && state->sameBasis(basis)) {
         pin_=state; invalidatePinResult();
         pin_->sparse()->invalidateExports();
-        const auto entry=pin_cache_[i-1]; pin_cache_.erase(pin_cache_.begin()+i-1); pin_cache_.push_back(entry);
+        pinCacheHit(i-1);
+        if (pin_trace_.level) { tracePinLookup(tagged,serial,3); pin_trace_.touch(pin_->sparse()->serial()); }
         ++pin_stats_.sparse_hit_hash; ++pin_stats_.cache_hits; return LpReturn::kOk;
       }
     }
@@ -1539,6 +1687,7 @@ LpReturn HighsLpBackend::setBasis(const LpBasis& basis) {
     pin_=std::make_shared<PinNodeEngine>(
         std::unique_ptr<pinlp::PinEngine>(new pinlp::PinEngine(pin_ws_, basis)));
     invalidatePinResult();
+    if (pin_trace_.level) tracePinLookup(tagged,serial,4);
     ++pin_stats_.sparse_cold_restores; ++pin_stats_.cache_misses;
     return LpReturn::kOk;
   }
