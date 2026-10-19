@@ -339,8 +339,14 @@ class DualSimplex {
   double entryPerturbMultiplier = 1.0;
   // Perturbation units (HBS_PIN_PERTURB_SCALED): 0 original, 1 scaled (base
   // and per-column value), 2 base only, 3 value only, 5/6 value with
-  // min/max(1, column scale) (M4c item 2 study).
-  int perturbScaled = 0;
+  // min/max(1, column scale) (M4c item 2 study).  DEFAULT 1 (M4d item 1):
+  // whole-solver nodes, seeds 1-4, mip_rel_gap 0, original / scaled units:
+  // general30-30-20 10.1-11.3k / 9.2-10.5k, OR5x250 581-602 / 528-560,
+  // interKP-300 527-583 / 495-573, interKP-500 797-1013 / 596-837,
+  // general30-30-10 5.4-5.7k / 5.3-5.5k (equal objectives);
+  // enigma 20.7-23.8k / 26.9-38.6k (still at or below the reference
+  // solver's 31-55k).
+  int perturbScaled = 1;
   // Lazy form: a structural is shifted (status direction, fresh random
   // value, entryPerturbBase) at its first ratio-test candidacy in the solve
   // (O(candidates); replay: OR30 warm iterations 15.0k vs 18.9k without,
