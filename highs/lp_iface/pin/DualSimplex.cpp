@@ -397,19 +397,56 @@ void DualSimplex::addShift(int v, double amount, int64_t* source) {
   s.cost[size_t(v)] += amount;
   s.d[size_t(v)] += amount;
   s.objective += amount * s.x[size_t(v)];
+  shiftObjective_ += amount * s.x[size_t(v)];
   ++counters_.costShifts;
 }
 
 bool DualSimplex::removeShifts() {
   DualState& s = state_;
   ++counters_.shiftRemovals;
+  shiftedScratch_.clear();
+  shiftAmountScratch_.clear();
   for (int32_t v : s.shifted) {
     const double amount = s.cost[size_t(v)] - baseCost_[size_t(v)];
     s.objective -= amount * s.x[size_t(v)];
+    shiftObjective_ -= amount * s.x[size_t(v)];
     s.cost[size_t(v)] = baseCost_[size_t(v)];
+    shiftedScratch_.push_back(v);
+    shiftAmountScratch_.push_back(amount);
+    touchVar(v);
   }
   s.shifted.clear();
-  recomputeDuals(false);  // d moves by the removed shifts: not drift
+  if (incrementalShiftRemoval) {
+    // d_j = c_j - y^T a_j: a nonbasic cost change moves only its own d_j;
+    // basic ones change c_B, hence y by dy (dy^T B = dc_B) and every d_j by
+    // -dy^T a_j (one BTRAN + PRICE, as a dual update).  Exact in exact
+    // arithmetic; the Optimal verification checks the result fresh.
+    rowRhs_.clear();
+    for (size_t a = 0; a < shiftedScratch_.size(); ++a) {
+      const int32_t v = shiftedScratch_[a];
+      const double amount = shiftAmountScratch_[a];
+      if (s.status[size_t(v)] == kVarBasic)
+        rowRhs_.add(s.pos[size_t(v)], -amount);
+      else
+        s.d[size_t(v)] -= amount;
+    }
+    if (rowRhs_.count() > 0 || !rowRhs_.indexed()) {
+      factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
+      price(rho_);
+      if (vBaseValid_) {
+        const int32_t* const ri = rho_.index();
+        for (int a = 0, c = rho_.count(); a < c; ++a) touchDualRow(ri[a]);
+      }
+      const double* const av = alphaRow_.values();
+      const int32_t* const ai = alphaRow_.index();
+      for (int a = 0, c = alphaRow_.count(); a < c; ++a) s.d[size_t(ai[a])] -= av[ai[a]];
+      alphaRow_.clear();
+      rho_.clear();
+    }
+    rowRhs_.clear();
+  } else {
+    recomputeDuals(false);  // d moves by the removed shifts: not drift
+  }
   bool infeasible = false;
   s.wrongSign.clear();
   for (int v = 0, nm = n_ + m_; v < nm; ++v) {
@@ -568,6 +605,9 @@ int DualSimplex::verifyIncremental() {
     badAll |= unsigned(dualViolated(st, dj, tolD));
     const double keep = s.d[size_t(j)];
     s.d[size_t(j)] = st == kVarBasic ? 0.0 : st == kVarFixed ? keep : dj;
+    if (((st == kVarLower && dj < 0) || (st == kVarUpper && dj > 0)) &&
+        s.upper[size_t(j)] - s.lower[size_t(j)] < kLpInf)
+      s.wrongSign.push_back(j);
   }
   // Activities and logical signs of the affected rows.
   const int32_t* const rowNnz = rowNnz_.data();
@@ -650,7 +690,14 @@ bool DualSimplex::verifyFullPass() {
     }
     const double tolD = tolD_[size_t(j)] + double(e1 - b + 64) * kU * mag;
     badAll |= unsigned(dualViolated(st, dj, tolD));
-    if (st != kVarBasic) s.d[size_t(j)] = dj;
+    if (st != kVarBasic) {
+      s.d[size_t(j)] = dj;
+      // The fresh value may be wrong-signed within tolerance where the
+      // incremental one was not: hand boxed ones to the flip cleanup.
+      if (((st == kVarLower && dj < 0) || (st == kVarUpper && dj > 0)) &&
+          s.upper[size_t(j)] - s.lower[size_t(j)] < kLpInf)
+        s.wrongSign.push_back(j);
+    }
   }
   // Row activities within the row bounds; logical reduced costs y_i by
   // status (basic logicals have d = 0 exactly and pass).
@@ -1141,7 +1188,14 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
     }
     s.infeasList.resize(k);
     if (k == 0) {
-      if (verifyOptimal()) {
+      const bool verified = verifyOptimal();
+      if (verified && !state_.wrongSign.empty() && cleanupWrongSign()) {
+        // Fresh duals wrong-signed (within tolerance) on boxed columns with
+        // objective impact: flipped, the dual loop finishes.
+        return iterate(request, res);
+      }
+      state_.wrongSign.clear();
+      if (verified) {
         res.zeroPivot = true;
         ++counters_.zeroPivotSolves;
         finish(res, PinStatus::kOptimal, PinDecline::kNone);
@@ -1622,12 +1676,13 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
   const int64_t hardCap = 50 * int64_t(nm) + 10000;
   const int window = std::max(stallWindowMin, m_ / 20);
   int64_t windowStart = 0;
-  double windowObj = s.objective;
+  double windowObj = s.objective - shiftObjective_;
   double windowInfeas = kLpInf;
   bool infeasRetried = false;
   bool unprovenRejected = false;
   int pivotRejections = 0;
   cleanupRounds_ = 0;
+  degenerateSteps_ = 0;
   const double* const colNorm2 = lp_.colNorm2();
   for (;;) {
     // Limits.
@@ -1739,7 +1794,15 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       }
       // Verification from fresh values in original units (6.5, C2); on
       // failure refactor, recompute and continue once, then decline.
-      if (!verifyOptimal()) {
+      const bool verified = verifyOptimal();
+      if (verified && !s.wrongSign.empty()) {
+        if (cleanupRounds_ < 4 && cleanupWrongSign()) {
+          ++cleanupRounds_;
+          continue;
+        }
+        s.wrongSign.clear();
+      }
+      if (!verified) {
         if (++verifyFailuresThisSolve_ >= 2) {
           finish(res, PinStatus::kUnreliable, PinDecline::kDrift);
           return res;
@@ -1773,6 +1836,24 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     s.w[size_t(r)] = std::max(wr, tol_.weightMin);
     // PRICE.
     { const uint64_t t0_ = cycles(); price(rho_); counters_.cycles[3] += cycles() - t0_; }
+    // Local perturbation of tied candidates (degeneracy ladder).
+    if (perturbTies && degenerateSteps_ >= perturbAfterDegenerate) {
+      const double* const av = alphaRow_.values();
+      const int32_t* const ai = alphaRow_.index();
+      const double cand = tol_.candidate;
+      for (int a = 0, c = alphaRow_.count(); a < c; ++a) {
+        const int j = ai[a];
+        const uint8_t st = s.status[size_t(j)];
+        const double ahat = sign * av[j];
+        if (!((st == kVarLower && ahat > cand) || (st == kVarUpper && ahat < -cand))) continue;
+        if (!perturbAgain && s.cost[size_t(j)] != baseCost_[size_t(j)]) continue;
+        const double tolDj = tolD_[size_t(j)];
+        if (std::fabs(s.d[size_t(j)]) > tolDj) continue;
+        const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
+        const double xi = (1 + u) * perturbScale * tolDj;
+        addShift(j, st == kVarLower ? xi : -xi, &counters_.tiePerturbations);
+      }
+    }
     // CHUZC.
     RatioTest::Input in;
     in.alphaRow = &alphaRow_;
@@ -1854,6 +1935,9 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     // Wrong-sign entering reduced cost: shift its cost (6.3, C3).
     if (ratio_.ratio() < 0) addShift(q, -s.d[size_t(q)], &counters_.shiftsRatio);
     const double thetaD = sign * ratio_.step();
+    // Zero dual steps (dual degenerate vertex); after perturbAfterDegenerate
+    // of them tied candidates are perturbed (perturbTies).
+    degenerateSteps_ += ratio_.step() == 0;
     // Bound flips (BFRT).
     const std::vector<int32_t>& flips = ratio_.flips();
     if (!flips.empty()) {
@@ -1990,7 +2074,11 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     if (solveIterations_ - windowStart >= window) {
       double infeasSum = 0;
       for (int32_t rr : s.infeasList) infeasSum += std::sqrt(s.infeasVal[size_t(rr)]);
-      const bool noGain = s.objective - windowObj <= 1e-12 * std::max(1.0, std::fabs(s.objective));
+      // Gain of the dual objective by the iterations only: cost shifts
+      // (perturbations) move the incremental objective by amount * x_v,
+      // which is not progress (nor regress) of the dual simplex.
+      const double netObj = s.objective - shiftObjective_;
+      const bool noGain = netObj - windowObj <= 1e-12 * std::max(1.0, std::fabs(s.objective));
       const bool noProgress = infeasSum >= 0.99 * windowInfeas;
       if (noGain && noProgress) {
         ++counters_.stalls;
@@ -2009,7 +2097,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         }
       }
       windowStart = solveIterations_;
-      windowObj = s.objective;
+      windowObj = s.objective - shiftObjective_;
       windowInfeas = infeasSum;
     }
   }

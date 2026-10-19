@@ -286,6 +286,13 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
   if (std::getenv("PIN_BENCH_FULL_VERIFY")) rp.engine().incrementalVerify = false;
   if (const char* e = std::getenv("PIN_BENCH_SEED_MODE")) rp.engine().seedMode = std::atoi(e);
   if (std::getenv("PIN_BENCH_NO_EXCHANGE")) rp.engine().exchangeRestore = false;
+  if (const char* e = std::getenv("PIN_BENCH_PERTURB")) {
+    rp.engine().perturbScale = std::atof(e);
+    rp.engine().perturbTies = rp.engine().perturbScale > 0;
+  }
+  if (std::getenv("PIN_BENCH_PERTURB_AGAIN")) rp.engine().perturbAgain = true;
+  if (const char* e = std::getenv("PIN_BENCH_PERTURB_AFTER")) rp.engine().perturbAfterDegenerate = std::atoi(e);
+  if (std::getenv("PIN_BENCH_FULL_SHIFT_REMOVAL")) rp.engine().incrementalShiftRemoval = false;
   for (size_t k = 0; k < nr; ++k) {
     const pinwl::Record& rec = w.records[k];
     const auto t0 = Clock::now();
@@ -574,10 +581,11 @@ int main(int argc, char** argv) {
                 (long long)c.weightSeeds, c.maxDrift, (long long)B[0].cpSaved,
                 (long long)B[0].cpHits, (long long)B[0].cpMisses);
     std::printf("B counters2: verifications=%lld verifyFailures=%lld primalCleanups=%lld "
-                "perturbations=%lld coldExchanges=%lld exchangeSwaps=%lld full=%lld (nobase %lld period %lld "
+                "perturbations=%lld tiePert=%lld coldExchanges=%lld exchangeSwaps=%lld full=%lld (nobase %lld period %lld "
                 "work %lld shifted %lld)\n",
                 (long long)c.verifications, (long long)c.verifyFailures,
                 (long long)c.primalCleanups, (long long)c.perturbations,
+                (long long)c.tiePerturbations,
                 (long long)c.coldExchanges, (long long)c.exchangeSwaps,
                 (long long)c.fullVerifications, (long long)c.fullVerifyReasons[0],
                 (long long)c.fullVerifyReasons[1], (long long)c.fullVerifyReasons[2],

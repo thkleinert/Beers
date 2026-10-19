@@ -139,6 +139,7 @@ struct Counters {
   int64_t sideFlipsAtStart = 0;  // boxed dual-infeasible nonbasics moved
   int64_t stalls = 0;
   int64_t perturbations = 0;
+  int64_t tiePerturbations = 0;  // lazily perturbed tied candidates
   int64_t cutoffChecks = 0;
   int64_t infeasibleChecks = 0;
   int64_t edits = 0;
@@ -245,6 +246,23 @@ class DualSimplex {
   bool debugObjective = false;  // tests: compare incremental vs exact objective
   bool exactWeightsOnRestore = false;  // cold restores: exact vs unit weights
   int stallWindowMin = 50;
+  // Degeneracy (S1 7, ladder step 3): after PRICE, each ratio-test
+  // candidate whose reduced cost is tied at zero (|d_j| <= tolD_j) and not
+  // yet shifted gets a seeded cost shift xi_j = (1 + u) * perturbScale *
+  // tolD_j in its feasible direction (lazy, local perturbation; scale 100
+  // = 1e-5 in original units measured best of 10/30/100/1000/10000 on
+  // OR30, general30, interKP).  Shifts
+  // are removed before any Optimal (removeShifts + primal cleanup);
+  // Cutoff and Farkas certificates do not depend on them (C5).
+  bool perturbTies = true;
+  double perturbScale = 100.0;
+  bool perturbAgain = false;  // also re-perturb shifted ties
+  // Perturb only after this many zero dual steps (degenerate pivots) in the
+  // solve: short solves then never pay the perturbation and its removal.
+  int perturbAfterDegenerate = 3;
+  // Shift removal by d updates (nonbasic: own d_j; basic: BTRAN of dc_B +
+  // PRICE) instead of a full dual recompute.
+  bool incrementalShiftRemoval = true;
   // Objective impact |d_j| * range_j above which a boxed wrong-sign dual is
   // flipped at optimality (relative to max(1, |objective|)).
   double cleanupImpact = 1e-9;
@@ -404,6 +422,8 @@ class DualSimplex {
   std::vector<int32_t> refactorScratch_;
   std::vector<uint8_t> targetBasic_;   // n + m scratch (exchange path)
   std::vector<int32_t> enterList_, leavePos_;
+  std::vector<int32_t> shiftedScratch_;
+  std::vector<double> shiftAmountScratch_;
   // Per solve.
   int itersSinceRefactor_ = 0;
   int maxUpdates_ = 64;          // own refactor trigger (halved on drift)
@@ -412,6 +432,8 @@ class DualSimplex {
   int shiftRounds_ = 0;
   int verifyFailuresThisSolve_ = 0;
   int stallCount_ = 0;
+  double shiftObjective_ = 0;
+  int degenerateSteps_ = 0;  // objective moved by cost shifts (stall test)
   int64_t lastCutoffCheck_ = -1000000;
   int64_t solveIterations_ = 0;
   // Last result (exports).
