@@ -1341,7 +1341,8 @@ void DualSimplex::fixDualInfeasibility(bool allowShift) {
 }
 
 void DualSimplex::rebuildEligible() {
-  std::vector<uint8_t> flags(static_cast<size_t>(n_), 0);
+  std::vector<uint8_t>& flags = eligFlags_;  // no per-call allocation (M4e)
+  flags.resize(size_t(n_));
   for (int j = 0; j < n_; ++j) flags[size_t(j)] = varEligible(state_.status[size_t(j)]) ? 1 : 0;
   elig_.build(lp_, flags.data());
 }
@@ -1509,7 +1510,12 @@ bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights) {
   invalidateVerifyBase();
   const bool exact = weights == WeightMode::kExact ||
                      (weights == WeightMode::kExactIfSmall && m_ <= exactSeedRows);
-  const bool carry = carryWeights && !exact && weights != WeightMode::kUnit && s.valid;
+  // Partial seeding (M4e, large LPs): exact weights only for the rows that
+  // are primal infeasible after the install (CHUZR's first candidates),
+  // carried weights for the others.
+  const bool partial = exact && partialSeedRows > 0 && m_ >= partialSeedRows && s.valid &&
+                       weights == WeightMode::kExactIfSmall;
+  const bool carry = carryWeights && (!exact || partial) && weights != WeightMode::kUnit && s.valid;
   if (carry) {
     carriedWeight_.assign(size_t(n_ + m_), 0.0);
     for (int r = 0; r < m_; ++r) carriedWeight_[size_t(s.head[size_t(r)])] = s.w[size_t(r)];
@@ -1520,7 +1526,7 @@ bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights) {
   setStatusFromBasis(basis);
   if (!refactorAndRecompute(true)) return false;
   rebuildEligible();
-  if (exact) {
+  if (exact && !partial) {
     computeExactWeights();
   } else if (carry) {
     for (int r = 0; r < m_; ++r) {
@@ -1531,6 +1537,25 @@ bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights) {
     for (int r = 0; r < m_; ++r) s.w[size_t(r)] = 1.0;
   }
   fixDualInfeasibility(true);
+  if (partial) {
+    const uint64_t t0 = cycles();
+    ++counters_.weightSeeds;
+    ++counters_.partialSeeds;
+    for (int32_t r : s.infeasList) {
+      if (s.infeasVal[size_t(r)] == 0) continue;
+      rowRhs_.clear();
+      rowRhs_.set(r, 1.0);
+      factor_.solveRow(rowRhs_, rho_, SolveClass::kRow);
+      const double* const v = rho_.values();
+      const int32_t* const idx = rho_.index();
+      double w = 0;
+      for (int a = 0, c = rho_.count(); a < c; ++a) w += v[idx[a]] * v[idx[a]];
+      s.w[size_t(r)] = std::max(w, tol_.weightMin);
+      rho_.clear();
+      ++counters_.partialSeedRows;
+    }
+    counters_.cycles[9] += cycles() - t0;
+  }
   s.valid = true;
   return true;
 }

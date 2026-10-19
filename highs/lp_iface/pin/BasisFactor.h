@@ -277,6 +277,7 @@ class BasisFactor {
   std::vector<std::shared_ptr<FactorEpoch>> spare_;
   MinorWorkspace ws_;
   std::vector<double> seedBlock_;  // rank x kSeedBlock (rowNormsSquared)
+  std::vector<int32_t> seedKey_, seedOrder_, seedCount_;  // rowNormsSquared order
   IndexedVector work_;  // pivot space, dim k of the current epoch
   // Refactor scratch.
   std::vector<int32_t> minorRowOfRow_, rowOfMinorRow_, posOfMinorCol_;

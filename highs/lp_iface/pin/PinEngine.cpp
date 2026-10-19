@@ -1,6 +1,7 @@
 // Available under the MIT License; see LICENSE.
 #include "lp_iface/pin/PinEngine.h"
 
+#include <algorithm>
 #include <chrono>
 
 namespace pinlp {
@@ -10,6 +11,92 @@ double since(std::chrono::steady_clock::time_point t0) {
   return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
 }
 }  // namespace
+
+void PinEditHistory::reset(uint64_t epoch) {
+  for (uint64_t e = first_; e < next_; ++e) {
+    Epoch& x = ring_[size_t(e % kMaxEpochs)];
+    x.cols.clear();
+    x.rows.clear();
+  }
+  first_ = next_ = epoch;
+  entries_ = 0;
+}
+
+void PinEditHistory::push(uint64_t epoch, const std::vector<LpIndex>& cols,
+                          const std::vector<LpIndex>& rows, bool overflow, size_t cap) {
+  if (overflow || epoch != next_) {
+    reset(epoch + 1);
+    return;
+  }
+  if (ring_.size() != kMaxEpochs) ring_.resize(kMaxEpochs);
+  if (next_ - first_ == kMaxEpochs) {
+    Epoch& old = ring_[size_t(first_ % kMaxEpochs)];
+    entries_ -= old.cols.size() + old.rows.size();
+    old.cols.clear();
+    old.rows.clear();
+    ++first_;
+  }
+  Epoch& x = ring_[size_t(epoch % kMaxEpochs)];
+  x.epoch = epoch;
+  x.cols.assign(cols.begin(), cols.end());
+  x.rows.assign(rows.begin(), rows.end());
+  entries_ += cols.size() + rows.size();
+  next_ = epoch + 1;
+  while (entries_ > cap && first_ < next_) {
+    Epoch& old = ring_[size_t(first_ % kMaxEpochs)];
+    entries_ -= old.cols.size() + old.rows.size();
+    old.cols.clear();
+    old.rows.clear();
+    ++first_;
+  }
+}
+
+bool PinEditHistory::collect(uint64_t since, uint64_t current,
+                             const std::vector<LpIndex>& curCols,
+                             const std::vector<LpIndex>& curRows, int numCol, int numRow,
+                             size_t cap, std::vector<LpIndex>& cols,
+                             std::vector<LpIndex>& rows) {
+  cols.clear();
+  rows.clear();
+  // Covered: every epoch in [since, current) is recorded.
+  if (current != next_ || since < first_ || since > current) {
+    ++declines;
+    return false;
+  }
+  if (markCol_.size() != size_t(numCol)) markCol_.assign(size_t(numCol), 0);
+  if (markRow_.size() != size_t(numRow)) markRow_.assign(size_t(numRow), 0);
+  bool ok = true;
+  auto add = [&](const std::vector<LpIndex>& c, const std::vector<LpIndex>& r) {
+    for (LpIndex j : c)
+      if (unsigned(j) < unsigned(numCol) && !markCol_[size_t(j)]) {
+        markCol_[size_t(j)] = 1;
+        cols.push_back(j);
+      }
+    for (LpIndex i : r)
+      if (unsigned(i) < unsigned(numRow) && !markRow_[size_t(i)]) {
+        markRow_[size_t(i)] = 1;
+        rows.push_back(i);
+      }
+    if (cols.size() + rows.size() > cap) ok = false;
+  };
+  for (uint64_t e = since; ok && e < current; ++e) {
+    const Epoch& x = ring_[size_t(e % kMaxEpochs)];
+    add(x.cols, x.rows);
+  }
+  if (ok) add(curCols, curRows);
+  for (LpIndex j : cols) markCol_[size_t(j)] = 0;
+  for (LpIndex i : rows) markRow_[size_t(i)] = 0;
+  if (!ok) {
+    cols.clear();
+    rows.clear();
+    ++declines;
+    return false;
+  }
+  std::sort(cols.begin(), cols.end());
+  std::sort(rows.begin(), rows.end());
+  ++replays;
+  return true;
+}
 
 PinEngine::PinEngine(std::shared_ptr<PinWorkspace> ws, const LpBasis& basis)
     : ws_(std::move(ws)), kind_(kPending), pending_(basis) {

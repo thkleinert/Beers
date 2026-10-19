@@ -756,6 +756,7 @@ class DualSimplex {
   std::vector<int32_t> rejectedList_;
   std::vector<int32_t> refactorScratch_;
   std::vector<uint8_t> targetBasic_;   // n + m scratch (exchange path)
+  std::vector<uint8_t> eligFlags_;     // n scratch (rebuildEligible)
   std::vector<int32_t> enterList_, leavePos_;
   std::vector<int32_t> shiftedScratch_;
   std::vector<double> carriedWeight_;  // n + m, 0 = none (carryWeights)

@@ -383,6 +383,7 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t sparse_status[8]={0,0,0,0,0,0,0,0};  // by pinlp::PinStatus
     int64_t sparse_unreliable[16]={0};           // by pinlp::PinDecline
     int64_t sparse_cold=0, sparse_warm=0, sparse_full_diffs=0, sparse_zero_pivot=0;
+    int64_t sparse_log_replays=0;    // restores served by the edit history (M4e)
     int64_t sparse_hit_self=0, sparse_hit_tag=0, sparse_hit_same=0, sparse_hit_hash=0;
     int64_t sparse_cold_restores=0;  // setBasis misses (pending cold start)
     int64_t sparse_decline_native[12]={0};  // native LpStatus after a decline
@@ -503,8 +504,13 @@ class HighsLpBackend : public LpSolverInterface {
   // Edit log (spec C1): bound edits since the last solve.
   void notePinEdits(bool cols, LpIndex num, const LpIndex* set);
   void notePinEditRange(bool cols, LpIndex from, LpIndex to);
-  void clearPinEditLog();
+  // keepHistory (after engine solves): the closing epoch's edit set joins
+  // the workspace's edit history (M4e); otherwise the history restarts.
+  void clearPinEditLog(bool keepHistory = false);
   void buildPinEdits(bool incremental);
+  // Edits since an older epoch from the edit history (M4e); false: not
+  // covered (the caller builds a full diff).
+  bool buildPinEditsSince(uint64_t epoch);
   void invalidatePinResult() { pin_current_ = false; }
   void synchronizePinForRawAccess();
   void makePinUnique();
@@ -611,6 +617,7 @@ class HighsLpBackend : public LpSolverInterface {
   std::vector<uint8_t> pin_dirty_mark_[2];
   bool pin_log_overflow_ = false;
   uint64_t pin_log_epoch_ = 1;
+  std::vector<LpIndex> pin_since_[2];  // buildPinEditsSince scratch
   pinlp::PinEdits pin_edits_;
 
   Highs highs_;

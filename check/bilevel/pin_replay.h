@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <iterator>
 #include <list>
 #include <string>
@@ -145,7 +146,9 @@ struct Outcome {
 
 class Replayer {
  public:
-  explicit Replayer(const Workload& w) : w_(w) {}
+  explicit Replayer(const Workload& w) : w_(w) {
+    if (const char* e = std::getenv("HBS_PIN_REPLAY_FULL_DIFF")) incrementalRestoreDiff = std::atoi(e) == 0;
+  }
   pinlp::DualSimplex& engine() { return ds_; }
   const std::vector<double>& colLower() const { return cl_; }
   const std::vector<double>& colUpper() const { return cu_; }
@@ -155,8 +158,17 @@ class Replayer {
   int64_t checkpointHits() const { return hits_; }
   int64_t checkpointMisses() const { return misses_; }
   int64_t invalidReinstalls() const { return invalidReinstalls_; }
+  int64_t restoreDiffsIncremental() const { return diffIncremental_; }
+  int64_t restoreDiffsFull() const { return diffFull_; }
   bool exactWeightsOnRestore = true;  // measured: fewer restore iterations (C4 rule m <= 2000)
   size_t cacheCapacity = 128;
+  // M4e: after a checkpoint hit, the bound edits since the checkpoint's
+  // record are replayed (the union of the edited indices of the records in
+  // between, ascending: the same applyBound calls in the same order as the
+  // full diff, whose other calls are no-ops) instead of a full diff, when
+  // that union is at most a quarter of n + m (HBS_PIN_REPLAY_FULL_DIFF=1:
+  // always the full diff).
+  bool incrementalRestoreDiff = true;
 
   Outcome step(size_t k) {
     const pinwl::Record& rec = w_.records[k];
@@ -193,7 +205,13 @@ class Replayer {
       if (it != index_.end() && ds_.activate(it->second->cp)) {
         ++hits_;
         edits_.clear();
-        edits_.full = true;
+        if (!incrementalRestoreDiff || !editsSince(it->second->record, k)) {
+          edits_.clear();
+          edits_.full = true;
+          ++diffFull_;
+        } else {
+          ++diffIncremental_;
+        }
         setFull();
         out.result = ds_.solve(edits_, req);
         out.path = kPathCheckpoint;
@@ -232,15 +250,56 @@ class Replayer {
       out.result = ds_.solve(edits_, req);
       out.path = kPathWarm;
     }
-    if (ds_.hasState() && w_.referenced.count(rec.serial)) save(rec.serial);
+    if (ds_.hasState() && w_.referenced.count(rec.serial)) save(rec.serial, k);
     return out;
   }
 
  private:
   struct Entry {
     int64_t serial;
+    size_t record;  // record whose post-solve state cp holds
     pinlp::Checkpoint cp;
   };
+  // Fills edits_ with the current bounds of every index edited by records
+  // (from, to] (ascending, columns and rows); false when the union exceeds
+  // (n + m) / 4 or an epoch starts in between.
+  bool editsSince(size_t from, size_t to) {
+    const int n = ds_.numCol(), m = ds_.numRow();
+    if (colMark_.size() != size_t(n)) colMark_.assign(size_t(n), 0);
+    if (rowMark_.size() != size_t(m)) rowMark_.assign(size_t(m), 0);
+    std::vector<int32_t>& cols = diffCols_;
+    std::vector<int32_t>& rows = diffRows_;
+    cols.clear();
+    rows.clear();
+    const size_t cap = size_t(n + m) / 4;
+    bool ok = from < to;
+    for (size_t r = from + 1; ok && r <= to; ++r) {
+      const pinwl::Record& rec = w_.records[r];
+      if (rec.epoch_start) {
+        ok = false;
+        break;
+      }
+      for (const auto& e : rec.col_edits)
+        if (unsigned(e.index) < unsigned(n) && !colMark_[size_t(e.index)]) {
+          colMark_[size_t(e.index)] = 1;
+          cols.push_back(e.index);
+        }
+      for (const auto& e : rec.row_edits)
+        if (unsigned(e.index) < unsigned(m) && !rowMark_[size_t(e.index)]) {
+          rowMark_[size_t(e.index)] = 1;
+          rows.push_back(e.index);
+        }
+      if (cols.size() + rows.size() > cap) ok = false;
+    }
+    for (int32_t j : cols) colMark_[size_t(j)] = 0;
+    for (int32_t i : rows) rowMark_[size_t(i)] = 0;
+    if (!ok) return false;
+    std::sort(cols.begin(), cols.end());
+    std::sort(rows.begin(), rows.end());
+    for (int32_t j : cols) edits_.cols.push_back({j, cl_[size_t(j)], cu_[size_t(j)]});
+    for (int32_t i : rows) edits_.rows.push_back({i, rl_[size_t(i)], ru_[size_t(i)]});
+    return true;
+  }
   void applyEdits(const pinwl::Record& rec) {
     for (const auto& e : rec.col_edits) {
       cl_[size_t(e.index)] = e.lower;
@@ -257,7 +316,7 @@ class Replayer {
     edits_.rowLower = rl_.data();
     edits_.rowUpper = ru_.data();
   }
-  void save(int64_t serial) {
+  void save(int64_t serial, size_t record) {
     ++saved_;
     auto it = index_.find(serial);
     if (it != index_.end()) {
@@ -270,9 +329,10 @@ class Replayer {
       cache_.splice(cache_.begin(), cache_, last);
       index_[serial] = cache_.begin();
     } else {
-      cache_.push_front(Entry{serial, pinlp::Checkpoint()});
+      cache_.push_front(Entry{serial, record, pinlp::Checkpoint()});
       index_[serial] = cache_.begin();
     }
+    cache_.front().record = record;
     ds_.checkpoint(cache_.front().cp);
   }
 
@@ -283,6 +343,9 @@ class Replayer {
   std::list<Entry> cache_;
   std::unordered_map<int64_t, std::list<Entry>::iterator> index_;
   int64_t saved_ = 0, hits_ = 0, misses_ = 0, invalidReinstalls_ = 0;
+  int64_t diffIncremental_ = 0, diffFull_ = 0;
+  std::vector<uint8_t> colMark_, rowMark_;
+  std::vector<int32_t> diffCols_, diffRows_;
 };
 
 // Agreement of our outcome with a native outcome (status numbering of the

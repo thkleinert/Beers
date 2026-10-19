@@ -387,13 +387,14 @@ HighsLpBackend::~HighsLpBackend() {
     if (pinSparse()) {
       const_cast<HighsLpBackend*>(this)->accumulatePinWorkspace();
       const auto& s=pin_stats_;
-      std::fprintf(stderr,"PIN_NODE_SPARSE loads=%lld seeds=%lld seed_failed=%lld native_starts=%lld cold=%lld warm=%lld full_diffs=%lld zero_pivot=%lld edits=%lld status=opt:%lld,cutoff:%lld,infeas:%lld,iterlim:%lld,timelim:%lld,unreliable:%lld iters=%lld declined_iters=%lld\n",
+      std::fprintf(stderr,"PIN_NODE_SPARSE loads=%lld seeds=%lld seed_failed=%lld native_starts=%lld cold=%lld warm=%lld full_diffs=%lld zero_pivot=%lld edits=%lld status=opt:%lld,cutoff:%lld,infeas:%lld,iterlim:%lld,timelim:%lld,unreliable:%lld iters=%lld declined_iters=%lld log_replays=%lld\n",
         (long long)s.sparse_loads,(long long)s.sparse_seeds,(long long)s.sparse_seed_failures,
         (long long)s.sparse_native_starts,(long long)s.sparse_cold,(long long)s.sparse_warm,
         (long long)s.sparse_full_diffs,(long long)s.sparse_zero_pivot,(long long)s.sparse_edits,
         (long long)s.sparse_status[1],(long long)s.sparse_status[2],(long long)s.sparse_status[3],
         (long long)s.sparse_status[4],(long long)s.sparse_status[5],(long long)s.sparse_status[6],
-        (long long)s.sparse_iterations,(long long)s.sparse_declined_iterations);
+        (long long)s.sparse_iterations,(long long)s.sparse_declined_iterations,
+        (long long)s.sparse_log_replays);
       std::fprintf(stderr,"PIN_NODE_SPARSE_CACHE hit_self=%lld hit_tag=%lld hit_same=%lld hit_hash=%lld cold_restore=%lld derives=%lld snapshots=%lld snapshot_mb=%.1f shared_snapshots=%lld shared_mb=%.1f activations=%lld activation_failed=%lld\n",
         (long long)s.sparse_hit_self,(long long)s.sparse_hit_tag,(long long)s.sparse_hit_same,
         (long long)s.sparse_hit_hash,(long long)s.sparse_cold_restores,(long long)s.sparse_derives,
@@ -803,7 +804,14 @@ void HighsLpBackend::notePinEditRange(bool cols, LpIndex from, LpIndex to) {
   for (LpIndex i = std::max<LpIndex>(from, 0); i <= to; ++i) notePinEdits(cols, 1, &i);
 }
 
-void HighsLpBackend::clearPinEditLog() {
+void HighsLpBackend::clearPinEditLog(bool keepHistory) {
+  if (pin_ws_) {
+    if (keepHistory)
+      pin_ws_->editHistory.push(pin_log_epoch_, pin_dirty_[0], pin_dirty_[1], pin_log_overflow_,
+                                size_t(numCols() + numRows()) / 4);
+    else
+      pin_ws_->editHistory.reset(pin_log_epoch_ + 1);
+  }
   for (int k = 0; k < 2; ++k) {
     for (LpIndex i : pin_dirty_[k])
       if (size_t(i) < pin_dirty_mark_[k].size()) pin_dirty_mark_[k][size_t(i)] = 0;
@@ -828,6 +836,25 @@ void HighsLpBackend::buildPinEdits(bool incremental) {
     pin_edits_.cols.push_back({j, lp.col_lower_[size_t(j)], lp.col_upper_[size_t(j)]});
   for (LpIndex i : pin_dirty_[1])
     pin_edits_.rows.push_back({i, lp.row_lower_[size_t(i)], lp.row_upper_[size_t(i)]});
+}
+
+bool HighsLpBackend::buildPinEditsSince(uint64_t epoch) {
+  if (!pin_ws_ || epoch == 0 || pin_log_overflow_) return false;
+  std::vector<LpIndex>& cols = pin_since_[0];
+  std::vector<LpIndex>& rows = pin_since_[1];
+  if (!pin_ws_->editHistory.collect(epoch, pin_log_epoch_, pin_dirty_[0], pin_dirty_[1],
+                                    numCols(), numRows(), size_t(numCols() + numRows()) / 4,
+                                    cols, rows))
+    return false;
+  const HighsLp& lp = highs_.getLp();
+  buildPinEdits(true);
+  pin_edits_.cols.clear();
+  pin_edits_.rows.clear();
+  for (LpIndex j : cols)
+    pin_edits_.cols.push_back({j, lp.col_lower_[size_t(j)], lp.col_upper_[size_t(j)]});
+  for (LpIndex i : rows)
+    pin_edits_.rows.push_back({i, lp.row_lower_[size_t(i)], lp.row_upper_[size_t(i)]});
+  return true;
 }
 
 bool HighsLpBackend::sparseWorkspace() {
@@ -943,8 +970,15 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
   pinlp::PinEngine& engine = *pin_->sparse();
   const bool cold = engine.kind() == pinlp::PinEngine::kPending;
   const bool incremental = !cold && engine.logEpoch == pin_log_epoch_ && !pin_log_overflow_;
-  buildPinEdits(incremental);
-  if (!cold && !incremental) ++pin_stats_.sparse_full_diffs;
+  if (incremental) {
+    buildPinEdits(true);
+  } else if (!cold && buildPinEditsSince(engine.logEpoch)) {
+    // A restored state: the edits since its epoch from the history.
+    ++pin_stats_.sparse_log_replays;
+  } else {
+    buildPinEdits(false);
+    if (!cold) ++pin_stats_.sparse_full_diffs;
+  }
   pin_stats_.sparse_edits += LpCount(pin_edits_.cols.size() + pin_edits_.rows.size());
   pinlp::PinRequest pin_request;
   pin_request.cutoff = request.objective_cutoff;
@@ -957,7 +991,7 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
   const auto start = std::chrono::steady_clock::now();
   pinlp::PinResult res = engine.solve(pin_edits_, pin_request);
   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-  clearPinEditLog();
+  clearPinEditLog(true);
   engine.logEpoch = pin_log_epoch_;
   chargeSparseEffort(res.iterations);
   // Experiment (HBS_PIN_NODE_LP_SPARSE_TRUST_UNPROVEN=1, default off): an
@@ -1032,7 +1066,7 @@ void HighsLpBackend::seedSparse(const LpSolveResult& native, double seconds,
   pin_request.timeLimit = seconds;
   pin_request.interrupt = interrupt;
   const pinlp::PinResult res = pin_->sparse()->solve(pin_edits_, pin_request);
-  clearPinEditLog();
+  clearPinEditLog(true);
   pin_->sparse()->logEpoch = pin_log_epoch_;
   chargeSparseEffort(res.iterations);
   pin_stats_.sparse_seed_seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();

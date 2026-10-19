@@ -202,9 +202,14 @@ class MinorFactor {
                    SolvePath mode, MinorWorkspace& ws) const;
   // BTRAN of kSeedBlock right-hand sides at once (DSE weight seeding):
   // X is rank() x kSeedBlock row-major in pivot space; on return it holds
-  // (L (D + U))^{-T} X (solveUpperT then solveLowerT, no drop).
-  static constexpr int kSeedBlock = 8;
-  void solveTransposedBlock(double* X) const;
+  // (L (D + U))^{-T} X (solveUpperT then solveLowerT, no drop).  Rows of X
+  // below tStart must be zero: the U^T pass starts there (U^T only pushes
+  // to later pivots, so they stay zero).  Every column's arithmetic is the
+  // same sequence of operations whatever the block size and the other
+  // columns of the block (a skipped all-zero line only changes signs of
+  // zeros), so the results do not depend on the blocking.
+  static constexpr int kSeedBlock = 16;
+  void solveTransposedBlock(double* X, int tStart = 0) const;
 
  private:
   friend class MinorBuilder;

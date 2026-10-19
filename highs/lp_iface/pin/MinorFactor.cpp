@@ -1308,7 +1308,7 @@ void MinorFactor::solveUpperT(IndexedVector& x, PathState& st,
                               MinorWorkspace& ws) const {
   triangleSolve(uRow_, invDiag_.data(), true, x, st, tol, mode, ws);
 }
-void MinorFactor::solveTransposedBlock(double* X) const {
+void MinorFactor::solveTransposedBlock(double* X, int tStart) const {
   constexpr int NB = kSeedBlock;
   const int k = rank_;
   {
@@ -1316,7 +1316,7 @@ void MinorFactor::solveTransposedBlock(double* X) const {
     const int32_t* const ix = uRow_.index.data();
     const double* const vl = uRow_.value.data();
     const double* const inv = invDiag_.data();
-    for (int t = 0; t < k; ++t) {
+    for (int t = std::max(0, tStart); t < k; ++t) {
       double* const xt = X + size_t(t) * NB;
       double any = 0;
       for (int b = 0; b < NB; ++b) {

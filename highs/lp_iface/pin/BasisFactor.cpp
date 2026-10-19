@@ -509,11 +509,40 @@ bool BasisFactor::rowNormsSquared(double* w) {
   // y_i = -1 and the minor rhs a21_i (its row of A on the basic
   // structurals).  ||y||^2 = (logical ? 1 : 0) + ||minor result||^2 (the
   // minor's rows map one to one onto rows).
-  for (int r0 = 0; r0 < m; r0 += NB) {
-    const int nb = std::min(NB, m - r0);
-    double base[NB] = {0, 0, 0, 0, 0, 0, 0, 0};
+  //
+  // M4e: positions are processed in the order of the first pivot their
+  // minor rhs touches (counting sort), so each block's U^T pass starts at
+  // its smallest first pivot; a logical position without A21 entries needs
+  // no solve (w = 1).  Each column's arithmetic is unchanged by the
+  // blocking (solveTransposedBlock), so the weights are bitwise those of
+  // positional blocks.
+  seedKey_.resize(size_t(m));
+  seedOrder_.resize(size_t(m));
+  seedCount_.assign(size_t(k) + 2, 0);
+  int32_t* const key = seedKey_.data();
+  int32_t* const cnt = seedCount_.data();
+  for (int r = 0; r < m; ++r) {
+    const int t0 = pivotOfPos[r];
+    int kr = t0;
+    if (t0 < 0) {
+      kr = k;  // no minor rhs
+      for (int32_t q = aStart[r], end = aStart[r + 1]; q < end; ++q) kr = std::min(kr, int(aPivot[q]));
+    }
+    key[r] = kr;
+    ++cnt[kr + 1];
+  }
+  for (int t = 0; t <= k; ++t) cnt[t + 1] += cnt[t];
+  int32_t* const order = seedOrder_.data();
+  for (int r = 0; r < m; ++r) order[cnt[key[r]]++] = r;
+  // cnt[k] now = number of positions with a minor rhs (keys < k).
+  const int solved = k > 0 ? cnt[k - 1] : 0;
+  for (int a = solved; a < m; ++a) w[order[a]] = 1.0;  // logical, empty A21 row
+  for (int a0 = 0; a0 < solved; a0 += NB) {
+    const int nb = std::min(NB, solved - a0);
+    double base[NB];
+    for (int b = 0; b < NB; ++b) base[b] = 0;
     for (int b = 0; b < nb; ++b) {
-      const int r = r0 + b;
+      const int r = order[a0 + b];
       const int t0 = pivotOfPos[r];
       if (t0 >= 0) {
         X[size_t(t0) * NB + b] = 1.0;
@@ -523,8 +552,9 @@ bool BasisFactor::rowNormsSquared(double* w) {
           X[size_t(aPivot[q]) * NB + b] += aValue[q];
       }
     }
-    if (k) e.minor.solveTransposedBlock(X);
-    double acc[NB] = {0, 0, 0, 0, 0, 0, 0, 0};
+    e.minor.solveTransposedBlock(X, key[order[a0]]);
+    double acc[NB];
+    for (int b = 0; b < NB; ++b) acc[b] = 0;
     for (int t = 0; t < k; ++t) {
       double* const xt = X + size_t(t) * NB;
       for (int b = 0; b < NB; ++b) {
@@ -532,7 +562,7 @@ bool BasisFactor::rowNormsSquared(double* w) {
         xt[b] = 0;
       }
     }
-    for (int b = 0; b < nb; ++b) w[r0 + b] = base[b] + acc[b];
+    for (int b = 0; b < nb; ++b) w[order[a0 + b]] = base[b] + acc[b];
   }
   return true;
 }

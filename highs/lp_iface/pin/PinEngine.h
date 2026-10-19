@@ -45,8 +45,49 @@ namespace pinlp {
 
 class PinEngine;
 
+// Edit-log history (M4e item 2).  The caller's edit log collects the
+// indices of the bounds it changes during an epoch (between two engine
+// solves) and starts a new epoch after each solve; an engine's logEpoch is
+// the epoch whose start its bounds match.  An engine restored from the
+// checkpoint cache usually has an older logEpoch, and was then solved with
+// a full O(n + m) bound diff.  The history keeps the index sets of the last
+// epochs, so the bounds changed since any covered epoch are their union:
+// applied in ascending order (columns, then rows) these are exactly the
+// non-trivial calls of the full diff, in the same order.
+class PinEditHistory {
+ public:
+  // No epoch before `epoch` is covered (new workspace, bounds changed
+  // outside the log).
+  void reset(uint64_t epoch);
+  // Records the index sets of the closing epoch `epoch` (overflow: the set
+  // is incomplete; nothing up to it stays covered).  Keeps at most
+  // kMaxEpochs epochs and cap indices in total.
+  void push(uint64_t epoch, const std::vector<LpIndex>& cols,
+            const std::vector<LpIndex>& rows, bool overflow, size_t cap);
+  // Union of the epochs since `since` and the current sets (epoch
+  // `current`), ascending, into cols / rows.  false when `since` is not
+  // covered or the union exceeds cap.
+  bool collect(uint64_t since, uint64_t current, const std::vector<LpIndex>& curCols,
+               const std::vector<LpIndex>& curRows, int numCol, int numRow, size_t cap,
+               std::vector<LpIndex>& cols, std::vector<LpIndex>& rows);
+  int64_t replays = 0;   // successful collects
+  int64_t declines = 0;  // collects refused (not covered / too large)
+
+ private:
+  static constexpr size_t kMaxEpochs = 256;
+  struct Epoch {
+    uint64_t epoch = 0;
+    std::vector<LpIndex> cols, rows;
+  };
+  std::vector<Epoch> ring_;  // epochs [first_, next_) at ring_[e % kMaxEpochs]
+  uint64_t first_ = 0, next_ = 0;
+  size_t entries_ = 0;
+  std::vector<uint8_t> markCol_, markRow_;
+};
+
 struct PinWorkspace {
   DualSimplex ds;
+  PinEditHistory editHistory;
   PinEngine* owner = nullptr;  // engine whose state ds currently holds
   uint64_t nextSerial = 0;
   std::vector<Checkpoint> pool;  // recycled checkpoint storage

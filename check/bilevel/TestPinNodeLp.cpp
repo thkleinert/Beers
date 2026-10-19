@@ -373,7 +373,12 @@ void sparseScenarios() {
     check(kernel.pinNodeStats().sparse_hit_tag==tags+1,"tagged checkpoint hit");
     compareSparse(kernel,reference,"sparse restored parent");
     check(std::abs(kernel.objectiveValue()-parent)<1e-9*(1+std::abs(parent)),"restored parent objective");
-    check(kernel.pinNodeStats().sparse_full_diffs>0,"restore path takes the full diff");
+    // M4e: the restore replays the edits since the parent's epoch from the
+    // edit history instead of a full diff.
+    // (a parent whose state is a shared base after zero-pivot solves has no
+    // epoch: full diff).
+    check(kernel.pinNodeStats().sparse_full_diffs+kernel.pinNodeStats().sparse_log_replays>0,
+          "restore path diffs the bounds (full or edit history)");
     // The same statuses without the tag: hash path.
     LpBasis untagged=parent_basis; untagged.payload_backend=LpBackendKind::kNone;
     untagged.payload_tags[0]=untagged.payload_tags[1]=-1;

@@ -360,6 +360,8 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
   run.cpSaved = rp.checkpointsSaved();
   run.cpHits = rp.checkpointHits();
   run.cpMisses = rp.checkpointMisses();
+  run.diffIncremental = rp.restoreDiffsIncremental();
+  run.diffFull = rp.restoreDiffsFull();
 }
 
 double median(std::vector<double> v) {
