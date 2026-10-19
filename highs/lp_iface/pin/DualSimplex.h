@@ -177,6 +177,10 @@ struct Counters {
   int64_t stalls = 0;
   int64_t perturbations = 0;
   int64_t tiePerturbations = 0;  // lazily perturbed tied candidates
+  int64_t tieLadderIterations = 0;  // dual iterations with the tie ladder active (R2)
+  int64_t tieLadderSolves = 0;      // solves in which the tie ladder engaged (R2)
+  int64_t adaptPerturbations = 0;   // R2 adaptive perturbations (in-solve + at entry)
+  int64_t perturbFreeAborts = 0;    // R2 entry perturbations dropped (free column turned infeasible)
   int64_t entryPerturbations = 0;  // solves perturbed at entry
   int64_t entryShifts = 0;         // ... columns shifted
   int64_t cutoffChecks = 0;
@@ -466,6 +470,22 @@ class DualSimplex {
   // 300 s).  The node-count gains (general30, enigma, OR, interKP) are all
   // at m <= 1.3k.
   int perturbMaxRows = 10000;
+  // R2 adaptive entry perturbation for the solves the size gate leaves
+  // unperturbed (m >= perturbMaxRows; HBS_PIN_PERTURB_ADAPT): 1 = in-solve,
+  // once at least perturbAdaptMinIters iterations ran and the share of zero
+  // dual steps reaches perturbAdaptShare, the entry perturbation (times
+  // perturbAdaptMult) is applied there (same shifts, same removal); 2 = 1
+  // plus at entry when the LP's EWMA of that share over solves with at
+  // least perturbAdaptMinIters iterations is at or above the threshold.
+  int perturbAdapt = 0;
+  double perturbAdaptShare = 0.2;    // HBS_PIN_PERTURB_ADAPT_SHARE
+  int perturbAdaptMinIters = 100;    // HBS_PIN_PERTURB_ADAPT_MIN
+  double perturbAdaptMult = 1.0;     // HBS_PIN_PERTURB_ADAPT_MULT
+  // R2 (HBS_PIN_PERTURB_FREE): 1 = no entry perturbation in a solve where
+  // it would turn a nonbasic free column dual infeasible (the reference
+  // solver's outcome: found-free -> phase 1 unbounded -> perturbation
+  // removed); 2 = also no tie ladder in such a solve.
+  int perturbFreeAbort = 0;
   // Dual phase 1 (M4d item 2) for nonbasic variables whose reduced cost
   // demands an infinite side (cold restores of bases from other nodes,
   // releases): wrong signs up to phase1ShiftLimit * tolD_j are cost-shifted
@@ -543,6 +563,17 @@ class DualSimplex {
   // Ratio test large-alpha fallback cap (RatioTest::Input::finalCompareCap,
   // HBS_PIN_LARGE_ALPHA; 0 off, the reference solver uses 1).
   double largeAlphaCap = 0;
+  // R2 middle rule: band-limited large-alpha fallback (RatioTest::Input::
+  // alphaBand, HBS_PIN_ALPHA_BAND; 0 off) and BFRT slope reserve
+  // (RatioTest::Input::flipKeep, HBS_PIN_FLIP_KEEP; 0 = plain BFRT).
+  double alphaBand = 0;
+  double flipKeep = 0;
+  // R2 reference-like ratio-test thresholds: candidateRamp (HBS_PIN_CAND_RAMP)
+  // = candidate |alpha| threshold 1e-9 / 3e-8 / 1e-6 for < 10 / < 20 / more
+  // updates since the refactor; harrisFixed (HBS_PIN_HARRIS_FIXED) > 0 =
+  // fixed Harris factor (the reference relaxes by the full tolD: 1).
+  bool candidateRamp = false;
+  double harrisFixed = 0;
   // Harris slack for free ratio-test candidates (HBS_PIN_FREE_HARRIS).
   bool freeHarris = false;
   // Diagnostics (R1): one line per dual / primal iteration and per solve
@@ -758,6 +789,7 @@ class DualSimplex {
   // Iteration.
   PinResult iterate(const PinRequest& request, PinResult result);
   void perturbAtEntry(bool repair = true);
+  void adaptPerturb();  // R2: perturbAtEntry from the adaptive trigger
   int chooseRow();
   void price(const IndexedVector& rho);
   bool cutoffProven(double cutoff);
@@ -881,7 +913,12 @@ class DualSimplex {
   int stallCount_ = 0;
   double shiftObjective_ = 0;
   double perturbBaseOrig_ = 0;  // native-like perturbation base (load)
-  int degenerateSteps_ = 0;  // objective moved by cost shifts (stall test)
+  int degenerateSteps_ = 0;
+  bool tieLadderEngaged_ = false;
+  bool perturbFreeAborted_ = false;  // R2: this solve's entry perturbation was dropped
+  bool adaptPerturbed_ = false;     // R2: adaptive perturbation applied in this solve
+  double adaptDegenEwma_ = 0;       // R2: EWMA of the zero-dual-step share (mode 2)
+  int64_t adaptSamples_ = 0;  // the tie ladder engaged in this solve (counter)  // objective moved by cost shifts (stall test)
   int64_t lastCutoffCheck_ = -1000000;
   int64_t solveIterations_ = 0;
   // Last result (exports).

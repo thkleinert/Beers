@@ -99,6 +99,11 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_FRESH_VALUES")) freshValues = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_HARRIS_RAMP")) harrisRamp = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_MAX_ROWS")) perturbMaxRows = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_ADAPT")) perturbAdapt = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_FREE")) perturbFreeAbort = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_ADAPT_SHARE")) perturbAdaptShare = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_ADAPT_MIN")) perturbAdaptMinIters = std::max(1, std::atoi(e));
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_ADAPT_MULT")) perturbAdaptMult = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_COLD")) perturbColdSolves = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_RESTORE_VERIFY")) restoreKeepsVerifyBase = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_DELTA_DUALS")) deltaDuals = std::atoi(e) != 0;
@@ -117,6 +122,12 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_SHIFT_MARGIN")) shiftMargin = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_SHIFT_MARGIN_SCALE")) shiftMarginScale = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_LARGE_ALPHA")) largeAlphaCap = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_ALPHA_BAND")) alphaBand = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_FLIP_KEEP")) flipKeep = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_TIE_SCALE")) perturbScale = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_TIE_AFTER")) perturbAfterDegenerate = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_CAND_RAMP")) candidateRamp = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_HARRIS_FIXED")) harrisFixed = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_FREE_HARRIS")) freeHarris = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_FROZEN_RANDOM")) frozenRandom = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SEED"))
@@ -154,6 +165,9 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
     if (maxAbs > 100) maxAbs = std::sqrt(std::sqrt(maxAbs));
     if (double(boxed) < 0.01 * double(n_ + m_)) maxAbs = std::min(maxAbs, 1.0);
     perturbBaseOrig_ = 5e-7 * maxAbs;
+    if (std::getenv("HBS_PIN_PERTURB_LOG"))
+      std::fprintf(stderr, "pinlp perturbation base %.6g (max |c| term %.6g, boxed %d of %d) m=%d n=%d\n",
+                   perturbBaseOrig_, maxAbs, boxed, n_ + m_, m_, n_);
   }
   rng_ = 0x2545F4914F6CDD1Dull ^ (perturbSeed * 0x9e3779b97f4a7c15ull);
   if (rng_ == 0) rng_ = 1;
@@ -2584,6 +2598,11 @@ double DualSimplex::scaledObjectiveToOriginal() const {
 
 void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   CycleScope scope_(counters_.extraCycles[4]);
+  if (perturbAdapt == 2 && solveIterations_ >= perturbAdaptMinIters) {
+    const double share = double(degenerateSteps_) / double(solveIterations_);
+    adaptDegenEwma_ = adaptSamples_ == 0 ? share : 0.75 * adaptDegenEwma_ + 0.25 * share;
+    ++adaptSamples_;
+  }
   // No state with artificial bounds is returned: the next solve diffs
   // bounds against the state, and checkpoints copy it.
   {
@@ -2687,6 +2706,18 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   flipCol_.clear();
 }
 
+void DualSimplex::adaptPerturb() {
+  adaptPerturbed_ = true;
+  ++counters_.adaptPerturbations;
+  const double keep = entryPerturbMultiplier;
+  entryPerturbMultiplier *= perturbAdaptMult;
+  perturbAtEntry();
+  entryPerturbMultiplier = keep;
+  if (pivotLog)
+    std::fprintf(pivotLog, "E adaptive perturbation it=%lld degenerate=%d shifted=%zu\n",
+                 (long long)solveIterations_, degenerateSteps_, state_.shifted.size());
+}
+
 void DualSimplex::perturbAtEntry(bool repair) {
   CycleScope scope_(counters_.extraCycles[1]);
   // Native-like cost perturbation (as the reference solver's dual simplex
@@ -2702,14 +2733,14 @@ void DualSimplex::perturbAtEntry(bool repair) {
   // move to their other bound, others are shifted).  Removed at optimality
   // with every other shift.
   DualState& s = state_;
+  perturbFreeAborted_ = false;
   if (!(perturbBaseOrig_ > 0)) return;
-  ++counters_.entryPerturbations;
-  rowRhs_.clear();
-  for (int j = 0; j < n_; ++j) {
+  // Shift of structural j (0: not perturbed).
+  auto shiftOf = [&](int j) -> double {
     const uint8_t st = s.status[size_t(j)];
-    if (st == kVarFixed || st == kVarFree) continue;
-    if (s.cost[size_t(j)] != baseCost_[size_t(j)]) continue;
-    if (perturbZeroCostOnly && baseCost_[size_t(j)] != 0) continue;
+    if (st == kVarFixed || st == kVarFree) return 0;
+    if (s.cost[size_t(j)] != baseCost_[size_t(j)]) return 0;
+    if (perturbZeroCostOnly && baseCost_[size_t(j)] != 0) return 0;
     // Units: original (sc = C_j) or, like the reference, the solver's
     // scaled space (sc = 1).
     const double sc = (perturbScaled == 1 || perturbScaled == 3) ? 1.0
@@ -2717,20 +2748,60 @@ void DualSimplex::perturbAtEntry(bool repair) {
                       : perturbScaled == 6 ? std::max(1.0, scale_[size_t(j)])
                                            : scale_[size_t(j)];
     const bool lf = s.lower[size_t(j)] > -kLpInf, uf = s.upper[size_t(j)] < kLpInf;
-    if (lf && uf && s.lower[size_t(j)] == s.upper[size_t(j)]) continue;
+    if (lf && uf && s.lower[size_t(j)] == s.upper[size_t(j)]) return 0;
     const double c = baseCost_[size_t(j)] / sc;
     double sigma;
     if (lf && uf) sigma = c >= 0 ? 1.0 : -1.0;
     else if (lf) sigma = 1.0;
     else if (uf) sigma = -1.0;
-    else continue;
+    else return 0;
     uint64_t h = (perturbSeed + 1) * 0x9e3779b97f4a7c15ull ^ (uint64_t(j) * 0xbf58476d1ce4e5b9ull);
     h ^= h >> 31;
     h *= 0x94d049bb133111ebull;
     h ^= h >> 29;
     const double r = perturbUniform ? 0.0 : double(h >> 11) * (1.0 / 9007199254740992.0);
-    const double xi = sigma * (1 + r) * (1 + std::fabs(c)) * perturbBaseOrig_ * entryPerturbMultiplier * sc;
-    if (st == kVarBasic) {
+    return sigma * (1 + r) * (1 + std::fabs(c)) * perturbBaseOrig_ * entryPerturbMultiplier * sc;
+  };
+  rowRhs_.clear();
+  bool deltaReady = false;  // alphaRow_ holds the d change of the basic shifts
+  if (perturbFreeAbort != 0) {
+    // R2: the reference solver never perturbs free columns, and when its
+    // perturbation turns a nonbasic free column dual infeasible it goes to
+    // dual phase 1, which ends "unbounded" and removes the perturbation:
+    // the solve runs unperturbed (air04 / air05 node LPs, every record).
+    // Same decision here, from the d change of the basic shifts.
+    bool anyFree = false;
+    for (int j = 0; j < n_ && !anyFree; ++j) anyFree = s.status[size_t(j)] == kVarFree;
+    if (anyFree) {
+      for (int j = 0; j < n_; ++j)
+        if (s.status[size_t(j)] == kVarBasic) {
+          const double xi = shiftOf(j);
+          if (xi != 0) rowRhs_.add(s.pos[size_t(j)], xi);
+        }
+      if (rowRhs_.count() > 0 || !rowRhs_.indexed()) {
+        factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
+        price(rho_);
+      }
+      deltaReady = true;
+      const double* const av = alphaRow_.values();
+      bool abort = false;
+      for (int j = 0; j < n_ && !abort; ++j)
+        if (s.status[size_t(j)] == kVarFree) abort = std::fabs(s.d[size_t(j)] - av[j]) > tolD_[size_t(j)];
+      if (abort) {
+        alphaRow_.clear();
+        rho_.clear();
+        rowRhs_.clear();
+        perturbFreeAborted_ = true;
+        ++counters_.perturbFreeAborts;
+        return;
+      }
+    }
+  }
+  ++counters_.entryPerturbations;
+  for (int j = 0; j < n_; ++j) {
+    const double xi = shiftOf(j);
+    if (xi == 0) continue;
+    if (s.status[size_t(j)] == kVarBasic) {
       // Cost of a basic variable: y moves, its own d stays 0.
       s.shifted.push_back(j);
       s.cost[size_t(j)] += xi;
@@ -2738,14 +2809,16 @@ void DualSimplex::perturbAtEntry(bool repair) {
       shiftObjective_ += xi * s.x[size_t(j)];
       ++counters_.costShifts;
       ++counters_.entryShifts;
-      rowRhs_.add(s.pos[size_t(j)], xi);
+      if (!deltaReady) rowRhs_.add(s.pos[size_t(j)], xi);
     } else {
       addShift(j, xi, &counters_.entryShifts);
     }
   }
-  if (rowRhs_.count() > 0 || !rowRhs_.indexed()) {
-    factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
-    price(rho_);
+  if (deltaReady || rowRhs_.count() > 0 || !rowRhs_.indexed()) {
+    if (!deltaReady) {
+      factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
+      price(rho_);
+    }
     if (vBaseValid_) {
       const int32_t* const ri = rho_.index();
       for (int a = 0, c = rho_.count(); a < c; ++a) touchDualRow(ri[a]);
@@ -2786,6 +2859,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
   logEntryInfeas_ = int(s.infeasList.size());
   logEntryShifts_ = counters_.entryShifts;
   logEntryCold_ = coldEntry_;
+  perturbFreeAborted_ = false;
   if (entryPerturb && !lazyEntryPerturb && s.valid && !s.infeasList.empty() &&
       (perturbColdSolves || !coldEntry_) && (perturbMaxRows <= 0 || m_ < perturbMaxRows)) {
     // Mode 3 (S2): the reference solver's gate -- no perturbation when the
@@ -2798,6 +2872,12 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       perturb = maxSq >= 1e-6;
     }
     if (perturb) perturbAtEntry();
+  }
+  adaptPerturbed_ = false;
+  if (perturbAdapt == 2 && entryPerturb && !lazyEntryPerturb && s.valid && !s.infeasList.empty() &&
+      (perturbColdSolves || !coldEntry_) && perturbMaxRows > 0 && m_ >= perturbMaxRows &&
+      adaptSamples_ >= 4 && adaptDegenEwma_ >= perturbAdaptShare) {
+    adaptPerturb();
   }
   if (pivotLog)
     std::fprintf(pivotLog, "S cold=%d infeas=%d entryInfeas=%d pertShifts=%lld repairFlips=%lld shifted=%zu\n",
@@ -2819,6 +2899,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
   freshRounds_ = 0;
   unboxedRounds_ = 0;
   degenerateSteps_ = 0;
+  tieLadderEngaged_ = false;
   const double* const colNorm2 = lp_.colNorm2();
   for (;;) {
     // Limits.
@@ -3111,7 +3192,15 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     // test, this equals shifting every eligible column at entry.  Local
     // perturbation of tied candidates (degeneracy ladder) covers the rest.
     const bool lazyEntry = entryPerturb && lazyEntryPerturb;
-    const bool ties = perturbTies && degenerateSteps_ >= perturbAfterDegenerate;
+    const bool ties = perturbTies && degenerateSteps_ >= perturbAfterDegenerate &&
+                      !(perturbFreeAbort == 2 && perturbFreeAborted_);
+    if (ties) {
+      ++counters_.tieLadderIterations;
+      if (!tieLadderEngaged_) {
+        tieLadderEngaged_ = true;
+        ++counters_.tieLadderSolves;
+      }
+    }
     if (lazyEntry || ties) {
       CycleScope ts_(counters_.extraCycles[15]);
       const double* const av = alphaRow_.values();
@@ -3150,11 +3239,18 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     in.sign = sign;
     in.slope = std::fabs(delta);
     in.primalTol = tolP_[size_t(p)];
-    in.harrisFactor = harrisRamp ? 0.5 + 0.49 * std::min(itersSinceRefactor_, 100) / 100.0 : 0.99;
-    in.candidateTol = tol_.candidate;
+    in.harrisFactor = harrisFixed > 0 ? harrisFixed
+                      : harrisRamp    ? 0.5 + 0.49 * std::min(itersSinceRefactor_, 100) / 100.0
+                                      : 0.99;
+    in.candidateTol = !candidateRamp           ? tol_.candidate
+                      : itersSinceRefactor_ < 10 ? std::max(tol_.candidate, 1e-9)
+                      : itersSinceRefactor_ < 20 ? std::max(tol_.candidate, 3e-8)
+                                                 : std::max(tol_.candidate, 1e-6);
     in.seed = uint64_t(counters_.iterations) * 0x9e3779b97f4a7c15ull + uint64_t(r);
     in.tieBreak = tieBreak;
     in.finalCompareCap = largeAlphaCap;
+    in.alphaBand = alphaBand;
+    in.flipKeep = flipKeep;
     in.log = pivotLog;
     in.freeHarris = freeHarris;
     if (tieAvoidZeroCost) {
@@ -3441,6 +3537,13 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     ++itersSinceFresh_;
     ++counters_.iterations;
     if (phase1Active_) ++counters_.phase1Iterations;
+    // R2 adaptive perturbation (size-gated LPs): once the solve is
+    // degenerate enough, perturb as at entry.
+    if (perturbAdapt != 0 && !adaptPerturbed_ && entryPerturb && !lazyEntryPerturb && perturbMaxRows > 0 &&
+        m_ >= perturbMaxRows && !phase1Active_ && artCount_ == 0 && solveIterations_ >= perturbAdaptMinIters &&
+        double(degenerateSteps_) >= perturbAdaptShare * double(solveIterations_)) {
+      adaptPerturb();
+    }
     // Stall detection (S1 section 7).
     if (solveIterations_ - windowStart >= window) {
       double infeasSum = 0;

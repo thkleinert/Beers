@@ -63,6 +63,15 @@ class RatioTest {
     // groups from that one on are not flipped (shorter dual step, larger
     // pivot).  0 = off.
     double finalCompareCap = 0;
+    // R2 middle rule (HBS_PIN_ALPHA_BAND): the same fallback, but only to
+    // flipped groups whose largest ratio is within the band of the final
+    // step, r >= (1 - alphaBand) t_final, i.e. it gives up at most the
+    // fraction alphaBand of the long step.  > 0 enables the fallback with
+    // the reference's threshold (cap 1) when finalCompareCap is 0.
+    double alphaBand = 0;
+    // R2 (HBS_PIN_FLIP_KEEP): a group is flipped only while the slope left
+    // after it exceeds flipKeep * |delta| (0: any positive slope, BFRT).
+    double flipKeep = 0;
     FILE* log = nullptr;  // diagnostics: one line per pass
     bool freeHarris = false;  // Harris slack for free candidates too
     // S2 experiment (HBS_PIN_TIE_AVOID_ZEROCOST): when set, entering

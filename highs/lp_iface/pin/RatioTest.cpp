@@ -76,7 +76,7 @@ RatioTest::Result RatioTest::run(const Input& in) {
   numCandidates_ = int(qIdx_.size());
   const double pivotMin = std::max(in.pivotAbs, in.pivotRel * maxAbs);
   double slope = in.slope;
-  const double slopeTol = in.primalTol * (1 + sumAbs);
+  const double slopeTol = std::max(in.primalTol * (1 + sumAbs), in.flipKeep * in.slope);
   size_t qn = qIdx_.size();
   for (;;) {
     if (qn == 0) return kNoCandidate;
@@ -132,14 +132,25 @@ RatioTest::Result RatioTest::run(const Input& in) {
     // Entering: largest |ahat| in G; seeded tie-break within 10%.
     double best = 0;
     for (size_t a = 0; a < gn; ++a) best = std::max(best, std::fabs(qAhat_[a]));
-    if (in.finalCompareCap > 0 && !passStart_.empty()) {
-      const double finalCompare = std::min(0.1 * maxAbs, in.finalCompareCap);
+    const double compareCap = in.finalCompareCap > 0 ? in.finalCompareCap : in.alphaBand > 0 ? 1.0 : 0.0;
+    if (compareCap > 0 && !passStart_.empty()) {
+      const double finalCompare = std::min(0.1 * maxAbs, compareCap);
+      double tFinal = 0;
+      if (in.alphaBand > 0)
+        for (size_t a = 0; a < gn; ++a) tFinal = std::max(tFinal, qRatio_[a]);
+      const double tKeep = in.alphaBand > 0 ? (1 - in.alphaBand) * tFinal : -kLpInf;
       if (best <= finalCompare) {
         // Walk back over the flipped groups, latest first.
         for (size_t g = passStart_.size(); g-- > 0;) {
           const size_t b = passStart_[g], e = g + 1 < passStart_.size() ? passStart_[g + 1] : flips_.size();
-          double gb = 0;
-          for (size_t a = b; a < e; ++a) gb = std::max(gb, std::fabs(fAhat_[a]));
+          double gb = 0, gr = -kLpInf;
+          for (size_t a = b; a < e; ++a) {
+            gb = std::max(gb, std::fabs(fAhat_[a]));
+            gr = std::max(gr, fRatio_[a]);
+          }
+          // Groups are in increasing ratio order: once one is below the
+          // band, every earlier one is too.
+          if (gr < tKeep) break;
           if (gb <= finalCompare) continue;
           // Group g becomes the final group: rebuild G from it (the later
           // groups and the current G stay nonbasic at their bounds).
