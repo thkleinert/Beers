@@ -52,6 +52,16 @@ void check(bool ok, const std::string& what) {
   }
 }
 
+inline uint64_t tsc() {
+#if defined(__x86_64__)
+  unsigned lo, hi;
+  __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
+  return (uint64_t(hi) << 32) | lo;
+#else
+  return 0;
+#endif
+}
+
 std::string fmt(double v) {
   char b[64];
   std::snprintf(b, sizeof b, "%.12g", v);
@@ -728,6 +738,9 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
   int64_t paths[pinreplay::kPathCount] = {};
   std::map<std::string, int64_t> unreliableByReason;
   int reported = 0;
+  const auto wall0 = std::chrono::steady_clock::now();
+  const uint64_t tsc0 = tsc();
+  double engineSeconds = 0;
   for (size_t k = 0; k < w.records.size(); ++k) {
     const pinwl::Record& rec = w.records[k];
     const pinreplay::Outcome o = rp.step(k);
@@ -736,6 +749,7 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
       return;
     }
     const pinlp::PinResult& r = o.result;
+    engineSeconds += r.seconds;
     const int kind = rec.kind & 3;
     ++calls[kind];
     ourIt[kind] += r.iterations;
@@ -917,6 +931,17 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
             << " primalIters=" << c.primalIterations << " unprovenRows=" << c.unprovenRows
             << " stalls=" << c.stalls << " refactors=" << c.refactors
             << " maxDualDrift=" << c.maxDualDrift << " rejected=" << c.rejectedRows;
+  {
+    // Cost of the Optimal verification (M2-review MED 4): rdtsc cycles of
+    // verifyOptimal, converted with the TSC rate measured over the replay.
+    const double wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - wall0).count();
+    const double ghz = wall > 0 ? double(tsc() - tsc0) / wall * 1e-9 : 0;
+    const double vsec = ghz > 0 ? double(c.cycles[7]) / (ghz * 1e9) : 0;
+    std::cout << "\n  verify: n=" << c.verifications << " failures=" << c.verifyFailures
+              << " total_ms=" << fmt(vsec * 1e3) << " us_per=" << fmt(c.verifications ? vsec * 1e6 / double(c.verifications) : 0)
+              << " engine_solve_ms=" << fmt(engineSeconds * 1e3)
+              << " share=" << fmt(engineSeconds > 0 ? vsec / engineSeconds : 0);
+  }
   std::cout << "\n  unreliable:";
   for (auto& kv : unreliableByReason) std::cout << ' ' << kv.first << '=' << kv.second;
   std::cout << '\n';

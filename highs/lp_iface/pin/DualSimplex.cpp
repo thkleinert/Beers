@@ -97,6 +97,11 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   denseRow_.assign(size_t(m_), 0.0);
   rayDense_.assign(size_t(m_), 0.0);
   refineScratch_.assign(size_t(m_), 0.0);
+  actScratch_.assign(size_t(m_), 0.0);
+  actAbsScratch_.assign(size_t(m_), 0.0);
+  yScratch_.assign(size_t(m_), 0.0);
+  rowNnz_.assign(size_t(m_), 0);
+  for (int32_t e = 0, ne = lp_.colStart()[n_]; e < ne; ++e) ++rowNnz_[size_t(lp_.rowIndex()[e])];
   rejected_.assign(size_t(m_), 0);
   rejectedList_.clear();
   elig_.build(lp_, nullptr);
@@ -380,6 +385,87 @@ bool DualSimplex::dualFeasible() const {
   return true;
 }
 
+bool DualSimplex::verifyOptimal() {
+  // All checks run on the scaled data; every comparison is of the form
+  // |q'| <= tol' where q' and tol' are the original-unit quantity and
+  // tolerance times the same power of two, so each check is exactly the
+  // original-unit check at 1e-7.  The only allowance beyond tolP / tolD is
+  // the rounding of the check's own sum, (nnz + 64) 2^-53 times the sum of
+  // the magnitudes of its terms (a basic solution cannot be resolved more
+  // finely than that).  One pass over the columns, O(nnz(A) + n + m).
+  const uint64_t t0 = cycles();
+  ++counters_.verifications;
+  DualState& s = state_;
+  const int32_t* const cs = lp_.colStart();
+  const int32_t* const ri = lp_.rowIndex();
+  const double* const cv = lp_.colValue();
+  constexpr double kU = 1.1102230246251565e-16;
+  bool ok = true;
+  double* const act = actScratch_.data();
+  double* const actAbs = actAbsScratch_.data();
+  double* const y = yScratch_.data();
+  for (int i = 0; i < m_; ++i) {
+    act[i] = 0;
+    actAbs[i] = 0;
+    y[i] = s.d[size_t(n_ + i)] - s.cost[size_t(n_ + i)];
+  }
+  CompSum obj;
+  for (int j = 0; j < n_; ++j) {
+    const double xj = s.x[size_t(j)];
+    const double tol = tolP_[size_t(j)];
+    // Structural value within its bounds.
+    if (xj < s.lower[size_t(j)] - tol || xj > s.upper[size_t(j)] + tol) ok = false;
+    const uint8_t st = s.status[size_t(j)];
+    const int32_t b = cs[j], e1 = cs[j + 1];
+    if (xj != 0) {
+      obj.add(s.cost[size_t(j)] * xj);
+      for (int32_t e = b; e < e1; ++e) {
+        const double t = cv[e] * xj;
+        act[ri[e]] += t;
+        actAbs[ri[e]] += std::fabs(t);
+      }
+    }
+    if (st == kVarFixed) continue;
+    // Reduced cost d_j = c_j - y^T a_j from the row duals, sign by status
+    // (basic: |d_j| <= tolD).  The fresh value replaces the incremental one
+    // so that the exported duals are the verified ones.
+    double dj = s.cost[size_t(j)], mag = std::fabs(dj);
+    for (int32_t e = b; e < e1; ++e) {
+      const double t = y[ri[e]] * cv[e];
+      dj -= t;
+      mag += std::fabs(t);
+    }
+    const double tolD = tolD_[size_t(j)] + double(e1 - b + 64) * kU * mag;
+    if ((st == kVarBasic && std::fabs(dj) > tolD) || (st == kVarLower && dj < -tolD) ||
+        (st == kVarUpper && dj > tolD) || (st == kVarFree && std::fabs(dj) > tolD))
+      ok = false;
+    else if (st != kVarBasic)
+      s.d[size_t(j)] = dj;
+  }
+  // Row activities A x (from x, not the incremental logical values) within
+  // the row bounds; logical reduced costs y_i by status.
+  const int32_t* const rowNnz = rowNnz_.data();
+  for (int i = 0; i < m_; ++i) {
+    const int v = n_ + i;
+    const double tol = tolP_[size_t(v)] + double(rowNnz[i] + 64) * kU * actAbs[i];
+    if (act[i] < s.lower[size_t(v)] - tol || act[i] > s.upper[size_t(v)] + tol) ok = false;
+    const uint8_t st = s.status[size_t(v)];
+    const double d = s.d[size_t(v)], tolD = tolD_[size_t(v)];
+    if ((st == kVarLower && d < -tolD) || (st == kVarUpper && d > tolD) ||
+        (st == kVarFree && std::fabs(d) > tolD))
+      ok = false;
+    if (s.cost[size_t(v)] != 0) obj.add(s.cost[size_t(v)] * s.x[size_t(v)]);
+  }
+  if (ok) {
+    // The exported objective is the recomputed c^T x (+ offset in finish).
+    s.objective = obj.value();
+  } else {
+    ++counters_.verifyFailures;
+  }
+  counters_.cycles[7] += cycles() - t0;
+  return ok;
+}
+
 bool DualSimplex::cleanupWrongSign() {
   DualState& s = state_;
   if (s.wrongSign.empty()) return false;
@@ -588,6 +674,7 @@ PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& re
   solveIterations_ = 0;
   accuracyFailuresThisSolve_ = 0;
   shiftRounds_ = 0;
+  verifyFailuresThisSolve_ = 0;
   stallCount_ = 0;
   lastCutoffCheck_ = -1000000;
   hasRay_ = false;
@@ -611,6 +698,7 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
   solveIterations_ = 0;
   accuracyFailuresThisSolve_ = 0;
   shiftRounds_ = 0;
+  verifyFailuresThisSolve_ = 0;
   stallCount_ = 0;
   lastCutoffCheck_ = -1000000;
   hasRay_ = false;
@@ -660,10 +748,20 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
     }
     s.infeasList.resize(k);
     if (k == 0) {
-      res.zeroPivot = true;
-      ++counters_.zeroPivotSolves;
-      finish(res, PinStatus::kOptimal, PinDecline::kNone);
-      return res;
+      if (verifyOptimal()) {
+        res.zeroPivot = true;
+        ++counters_.zeroPivotSolves;
+        finish(res, PinStatus::kOptimal, PinDecline::kNone);
+        return res;
+      }
+      // Fresh values contradict the incremental state: recompute from a
+      // fresh factor and let the dual loop finish (6.5 drift path).
+      ++verifyFailuresThisSolve_;
+      if (!refactorAndRecompute(true)) {
+        finish(res, PinStatus::kUnreliable, PinDecline::kNoFactor);
+        return res;
+      }
+      fixDualInfeasibility(true);
     }
   }
   return iterate(request, res);
@@ -1132,6 +1230,21 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           return res;
         }
         ++shiftRounds_;
+        fixDualInfeasibility(true);
+        continue;
+      }
+      // Verification from fresh values in original units (6.5, C2); on
+      // failure refactor, recompute and continue once, then decline.
+      if (!verifyOptimal()) {
+        if (++verifyFailuresThisSolve_ >= 2) {
+          finish(res, PinStatus::kUnreliable, PinDecline::kDrift);
+          return res;
+        }
+        const bool okf = refactorAndRecompute(true);
+        if (!okf) {
+          finish(res, PinStatus::kUnreliable, PinDecline::kNoFactor);
+          return res;
+        }
         fixDualInfeasibility(true);
         continue;
       }

@@ -127,11 +127,14 @@ struct Counters {
   int64_t activations = 0;
   int64_t activationRefactors = 0;
   int64_t weightSeeds = 0;
+  int64_t verifications = 0;    // Optimal verifications from fresh values
+  int64_t verifyFailures = 0;   // ... that failed (refactor / Drift decline)
   int64_t status[8] = {0, 0, 0, 0, 0, 0, 0, 0};       // by PinStatus
   int64_t declines[int(PinDecline::kCount)] = {};
   int64_t events[int(PinEvent::kCount)] = {};
   // rdtsc cycles per kernel: 0 refactor+recompute, 1 CHUZR, 2 BTRAN e_r,
-  // 3 PRICE, 4 ratio test, 5 FTRAN a_q, 6 FTRAN tau, 8 eta append.
+  // 3 PRICE, 4 ratio test, 5 FTRAN a_q, 6 FTRAN tau, 7 Optimal
+  // verification, 8 eta append.
   uint64_t cycles[10] = {};
   double maxDrift = 0;
   double maxDualDrift = 0;  // in units of the dual tolerance
@@ -230,6 +233,12 @@ class DualSimplex {
   bool removeShifts();
   // Nonbasic reduced costs have the sign their status demands (tolD).
   bool dualFeasible() const;
+  // Optimality verification from fresh values (M2-review MED 4): structural
+  // values within bounds, row activities A x (recomputed from x) within the
+  // row bounds, reduced costs c_j - y^T a_j recomputed from the row duals
+  // with the signs their statuses demand, all at 1e-7 in original units;
+  // resets the objective to c^T x.  O(nnz(A) + n + m).
+  bool verifyOptimal();
   void applyBound(int v, double lo, double up, IndexedVector& g);
   void setBoundsRaw(const PinEdits& bounds);
   void applyColumnDelta(IndexedVector& g);
@@ -269,6 +278,8 @@ class DualSimplex {
   std::vector<double> denseRow_;  // m scratch
   std::vector<double> rayDense_;  // m scratch (ray under check), zero between uses
   std::vector<double> refineScratch_;  // m scratch (refinement residual by position)
+  std::vector<double> actScratch_, actAbsScratch_, yScratch_;  // m scratch (verification)
+  std::vector<int32_t> rowNnz_;  // m: entries per row
   std::vector<uint8_t> rejected_; // m: rows rejected in this solve
   std::vector<int32_t> rejectedList_;
   std::vector<int32_t> refactorScratch_;
@@ -278,6 +289,7 @@ class DualSimplex {
   int cleanupRounds_ = 0;
   int accuracyFailuresThisSolve_ = 0;
   int shiftRounds_ = 0;
+  int verifyFailuresThisSolve_ = 0;
   int stallCount_ = 0;
   int64_t lastCutoffCheck_ = -1000000;
   int64_t solveIterations_ = 0;
