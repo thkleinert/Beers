@@ -10,7 +10,7 @@
 //    getBasis at nodes it later returns to), activate that checkpoint and
 //    solve with a full bound diff (C1 "snapshot switch");
 //    otherwise a cold restore from the reinstalled statuses (refactor path:
-//    unit weights unless exactWeightsOnRestore);
+//    exact DSE weights when m <= 2000 unless exactWeightsOnRestore is off);
 //  - otherwise: warm solve with the record's edit list.
 // The cutoff of every record comes from the .pinopt sidecar when present.
 #ifndef CHECK_BILEVEL_PIN_REPLAY_H_
@@ -155,7 +155,7 @@ class Replayer {
   int64_t checkpointHits() const { return hits_; }
   int64_t checkpointMisses() const { return misses_; }
   int64_t invalidReinstalls() const { return invalidReinstalls_; }
-  bool exactWeightsOnRestore = false;
+  bool exactWeightsOnRestore = true;  // measured: fewer restore iterations (C4 rule m <= 2000)
   size_t cacheCapacity = 128;
 
   Outcome step(size_t k) {

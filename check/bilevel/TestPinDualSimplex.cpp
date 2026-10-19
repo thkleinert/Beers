@@ -621,11 +621,11 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
   pinreplay::Workload w;
   pinreplay::loadWorkload(path, cap, w);
   pinreplay::Replayer rp(w);
-  rp.exactWeightsOnRestore = std::getenv("HBS_PIN_EXACT_RESTORE") != nullptr;
+  rp.exactWeightsOnRestore = std::getenv("HBS_PIN_UNIT_RESTORE") == nullptr;
   rp.engine().debugObjective = std::getenv("HBS_PIN_DEBUG_OBJ") != nullptr;
   const int kktEvery = std::getenv("HBS_PIN_KKT_EVERY") ? std::atoi(std::getenv("HBS_PIN_KKT_EVERY")) : 1;
   int64_t required = 0, agree = 0, prune = 0, disagree = 0, unreliable = 0, flagged = 0;
-  int64_t refereed = 0, uncertified = 0, kktFail = 0, kktChecked = 0, infeasible = 0, cutoffs = 0;
+  int64_t refereed = 0, toleranceLevel = 0, uncertified = 0, kktFail = 0, kktChecked = 0, infeasible = 0, cutoffs = 0;
   int64_t ourIt[4] = {}, natIt[4] = {}, calls[4] = {};
   int64_t paths[pinreplay::kPathCount] = {};
   std::map<std::string, int64_t> unreliableByReason;
@@ -722,6 +722,19 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
           continue;
         }
       }
+      // Tolerance-level: both optimal, ours KKT-clean (1e-7), objectives
+      // within 1e-6 relative (ill-conditioned bases; general30 has a 6e13
+      // coefficient range).  Counted separately, not a failure.
+      if (r.status == PinStatus::kOptimal && rec.model_status == 7 &&
+          std::fabs(r.objective - rec.objective) <= 1e-6 * std::max(1.0, std::fabs(rec.objective))) {
+        LpModel md = toModelRef(rp, w, k);
+        const Kkt kk = kktCheck(md, rp.colLower(), rp.colUpper(), rp.rowLower(), rp.rowUpper(),
+                                rp.engine());
+        if (kk.primal <= 1e-7 && kk.dual <= 1e-7) {
+          ++toleranceLevel;
+          continue;
+        }
+      }
       ++disagree;
       if (std::getenv("HBS_PIN_KKT_DEBUG") && reported < 30) {
         LpModel md = toModelRef(rp, w, k);
@@ -785,7 +798,8 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
   }
   std::cout << "workload " << spec.name << ": records=" << w.records.size()
             << " options=" << w.haveOptions << " required=" << required << " agree=" << agree
-            << " (prune-equivalent " << prune << ", refereed " << refereed << ") disagree=" << disagree
+            << " (prune-equivalent " << prune << ", refereed " << refereed << ") tolerance_level="
+            << toleranceLevel << " disagree=" << disagree
             << " unreliable=" << unreliable << " flagged=" << flagged << " infeasible=" << infeasible
             << " uncertified=" << uncertified << " cutoff=" << cutoffs << " kkt_checked=" << kktChecked
             << " kkt_fail=" << kktFail << '\n';

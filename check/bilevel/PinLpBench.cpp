@@ -6,7 +6,7 @@
 //       writes the per-record options sidecar (objective cutoff, tolerances,
 //       full option values; see pin_record_options.h).
 //   pin-lp-bench FILE.pinwl [--records N] [--reps R] [--cpu C] [--arms AB]
-//                [--exact-restore-weights] [--verbose]
+//                [--unit-restore-weights] [--verbose]
 //       Both arms replay the identical record sequence on one pinned CPU,
 //       alternating per repetition (A,B / B,A / ...); medians over R reps.
 //       A: resident native solver driven like the trace replay (bounds-only
@@ -323,7 +323,7 @@ int pinStatusToNative(int s) {
 
 int main(int argc, char** argv) {
   std::string file, out;
-  bool extract = false, verbose = false, exactRestore = false;
+  bool extract = false, verbose = false, exactRestore = true;
   int64_t maxRecords = 0;
   int reps = 3, cpu = -1;
   std::string arms = "AB";
@@ -335,7 +335,7 @@ int main(int argc, char** argv) {
     else if (s == "--reps" && a + 1 < argc) reps = std::atoi(argv[++a]);
     else if (s == "--cpu" && a + 1 < argc) cpu = std::atoi(argv[++a]);
     else if (s == "--arms" && a + 1 < argc) arms = argv[++a];
-    else if (s == "--exact-restore-weights") exactRestore = true;
+    else if (s == "--unit-restore-weights") exactRestore = false;
     else if (s == "--verbose") verbose = true;
     else if (!s.empty() && s[0] != '-') file = s;
     else {
@@ -388,9 +388,26 @@ int main(int argc, char** argv) {
   std::map<int, int64_t> reasons;
   int64_t paths[4][pinreplay::kPathCount] = {};
   int64_t flagged = 0;
+  std::vector<double> cl, cu, rl, ru;
+  int64_t refereed = 0;
   for (size_t k = 0; k < nr && doB; ++k) {
     const pinwl::Record& rec = w.records[k];
     const int kind = rec.kind & 3;
+    if (rec.epoch_start) {
+      const pinwl::Model& m = w.models[size_t(w.modelOf[k])];
+      cl = m.col_lower;
+      cu = m.col_upper;
+      rl = m.row_lower;
+      ru = m.row_upper;
+    }
+    for (const auto& e : rec.col_edits) {
+      cl[size_t(e.index)] = e.lower;
+      cu[size_t(e.index)] = e.upper;
+    }
+    for (const auto& e : rec.row_edits) {
+      rl[size_t(e.index)] = e.lower;
+      ru[size_t(e.index)] = e.upper;
+    }
     pinlp::PinResult r;
     r.status = pinlp::PinStatus(B[0].status[k]);
     r.reason = pinlp::PinDecline(B[0].reason[k]);
@@ -411,6 +428,26 @@ int main(int argc, char** argv) {
         ++ag.agree;
         ag.prune += prune;
       } else if (a == pinreplay::kDisagree) {
+        // Referee: fresh native solve of the same LP (the resident native
+        // answer is warm and only tolerance-exact).
+        HighsLp lp = toHighsLp(w.models[size_t(w.modelOf[k])]);
+        lp.col_lower_ = cl;
+        lp.col_upper_ = cu;
+        lp.row_lower_ = rl;
+        lp.row_upper_ = ru;
+        Highs h;
+        h.setOptionValue("output_flag", false);
+        h.setOptionValue("presolve", "off");
+        h.setOptionValue("solver", "simplex");
+        h.setOptionValue("threads", 1);
+        h.passModel(lp);
+        h.run();
+        if (pinreplay::agreement(r, int(h.getModelStatus()), h.getInfo().objective_function_value,
+                                 w.cutoff[k], nullptr) == pinreplay::kAgree) {
+          ++ag.agree;
+          ++refereed;
+          return;
+        }
         ++ag.disagree;
         if (verbose)
           std::cout << "disagree serial=" << rec.serial << " kind=" << pinwl::kindName(kind)
@@ -476,7 +513,8 @@ int main(int argc, char** argv) {
         std::printf(" %s=%lld", pinreplay::pathName(p), (long long)paths[kind][p]);
       std::printf("\n");
     }
-    std::printf("flagged(skipped vs dump)=%lld unreliable:", (long long)flagged);
+    std::printf("flagged(skipped vs dump)=%lld refereed=%lld unreliable:", (long long)flagged,
+                (long long)refereed);
     for (auto& kv : reasons)
       std::printf(" %s=%lld", pinlp::pinDeclineName(pinlp::PinDecline(kv.first)), (long long)kv.second);
     const pinlp::Counters& c = B[0].counters;
