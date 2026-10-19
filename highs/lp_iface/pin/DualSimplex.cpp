@@ -77,6 +77,7 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_PERTURB_MULT")) entryPerturbMultiplier = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SCALED")) perturbScaled = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_NODE_LP_STRICT_FARKAS")) strictFarkas = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_POLISH")) polishFraction = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_ETA"))
     compactEtas = std::string(e) == "compact" ? 1
                   : std::string(e) == "full"  ? 0
@@ -1828,6 +1829,8 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
   bool unprovenRejected = false;
   int pivotRejections = 0;
   cleanupRounds_ = 0;
+  polishRounds_ = 0;
+  polishing_ = false;
   degenerateSteps_ = 0;
   const double* const colNorm2 = lp_.colNorm2();
   for (;;) {
@@ -1945,6 +1948,29 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         continue;
       }
       s.wrongSign.clear();
+      // Primal polish: basics still beyond a bound by more than
+      // polishFraction * tolP (within tolP, so accepted by CHUZR; left by
+      // Harris steps of the primal cleanup after shift removal or of the
+      // dual ratio test) are pivoted out by more dual iterations at the
+      // tight tolerance, so an Optimal point does not buy objective with
+      // tolerated infeasibility.  general30 replay serial 1175 (zero-cost
+      // entry perturbation): basic x_19 0.9 tolP beyond its upper bound
+      // gave Optimal 3.7e-7 relative below the optimum.  A polish row that
+      // cannot be pivoted (no ratio-test candidate, rejected pivot) ends
+      // the polish; it never yields an infeasibility claim.
+      if (polishFraction < 1 && polishRounds_ < 2 && s.shifted.empty()) {
+        bool any = false;
+        for (int r2 = 0; r2 < m_; ++r2) {
+          s.markPosition(r2, polishFraction * tolP_[size_t(s.head[size_t(r2)])]);
+          any |= s.infeasVal[size_t(r2)] > 0;
+        }
+        if (any) {
+          ++polishRounds_;
+          polishing_ = true;
+          ++counters_.polishRounds;
+          continue;
+        }
+      }
       // Final dual-feasibility check before any Optimal return.
       if (!dualFeasible()) {
         if (shiftRounds_ >= 3) {
@@ -2057,6 +2083,17 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     const uint64_t tr_ = cycles();
     const RatioTest::Result rt = ratio_.run(in);
     counters_.cycles[4] += cycles() - tr_;
+    if (polishing_ && (rt == RatioTest::kRejected || rt == RatioTest::kNoCandidate)) {
+      // End the polish: back to the ordinary tolerance (the row's
+      // violation is within tolP).
+      rho_.clear();
+      alphaRow_.clear();
+      polishing_ = false;
+      polishRounds_ = 2;
+      ++counters_.polishAborts;
+      rebuildInfeasibility();
+      continue;
+    }
     if (rt == RatioTest::kRejected) {
       ++counters_.rejectedRows;
       rejected_[size_t(r)] = 1;

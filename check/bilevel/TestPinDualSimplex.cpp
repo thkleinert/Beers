@@ -1395,13 +1395,16 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
       // Tolerance-level: both optimal, ours KKT-clean (1e-7), objectives
       // within 1e-6 relative (ill-conditioned bases; general30 has a 6e13
       // coefficient range).  Counted separately, not a failure.
-      if (r.status == PinStatus::kOptimal && rec.model_status == 7 &&
+      if (!std::getenv("HBS_PIN_STRICT_TOLERANCE") && r.status == PinStatus::kOptimal && rec.model_status == 7 &&
           std::fabs(r.objective - rec.objective) <= 1e-6 * std::max(1.0, std::fabs(rec.objective))) {
         LpModel md = toModelRef(rp, w, k);
         const Kkt kk = kktCheck(md, rp.colLower(), rp.colUpper(), rp.rowLower(), rp.rowUpper(),
                                 rp.engine());
         if (kk.primal <= 1e-7 && kk.dual <= 1e-7) {
           ++toleranceLevel;
+          if (std::getenv("HBS_PIN_KKT_DEBUG"))
+            std::cout << "  tolerance-level serial " << rec.serial << " path " << pinreplay::pathName(o.path)
+                      << " ours " << fmt(r.objective) << " native " << fmt(rec.objective) << '\n';
           continue;
         }
       }

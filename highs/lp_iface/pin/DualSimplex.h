@@ -150,6 +150,8 @@ struct Counters {
   int64_t checkpoints = 0;
   int64_t activations = 0;
   int64_t activationRefactors = 0;
+  int64_t polishRounds = 0;       // primal polish rounds (polishFraction)
+  int64_t polishAborts = 0;       // ... ended by an unpivotable row
   int64_t weightSeeds = 0;
   int64_t verifications = 0;    // Optimal verifications from fresh values
   int64_t verifyFailures = 0;   // ... that failed (refactor / Drift decline)
@@ -299,17 +301,21 @@ class DualSimplex {
   // OR30, general30, interKP).  Shifts
   // are removed before any Optimal (removeShifts + primal cleanup);
   // Cutoff and Farkas certificates do not depend on them (C5).
-  // Entry perturbation (opt-in; see perturbAtEntry): when a solve enters
-  // the pivoting loop, every structural gets the reference solver's cost
+  // Entry perturbation (see perturbAtEntry): when a solve enters the
+  // pivoting loop, structurals get the reference solver's cost
   // perturbation as a C3 shift (persistent per column, seeded); removed at
   // optimality with every shift; certificates use the original costs.
-  // Measured (M4): replay iterations about 2x on general30 / OR30 /
-  // cap6000 and whole-solver general30 nodes 8.2-8.6k vs 7.2-8.1k without
-  // it, invariant to magnitude, units and seed; hence off by default.
-  // Environment: HBS_PIN_PERTURB=1 native-like, =2 lazy form (below),
-  // =0 off; HBS_PIN_PERTURB_SEED=<k>, HBS_PIN_PERTURB_MULT=<x>,
+  // DEFAULT (M4b, from the S2 vertex study): on, zero-cost structurals only
+  // (perturbZeroCostOnly; the dual block of a KKT model), which brings the
+  // pair-tree node counts into the native range (general30 5.1-5.5k vs
+  // native 4.9-5.6k, unperturbed 6.9-7.6k; enigma -45% nodes) at 1.1-1.6x
+  // replay iterations.  The all-structurals variant (M4: ~2x iterations,
+  // no node gain) stays opt-in.
+  // Environment: HBS_PIN_PERTURB=0 off, =1 native-like, =2 lazy form
+  // (below); HBS_PIN_PERTURB_ZEROCOST=0 perturbs every structural;
+  // HBS_PIN_PERTURB_SEED=<k>, HBS_PIN_PERTURB_MULT=<x>,
   // HBS_PIN_PERTURB_SCALED=1, HBS_PIN_PERTURB_TIES=0 (ladder off).
-  bool entryPerturb = false;
+  bool entryPerturb = true;
   double entryPerturbMultiplier = 1.0;
   bool perturbScaled = false;  // perturbation formula in scaled units
   // Lazy form: a structural is shifted (status direction, fresh random
@@ -318,10 +324,10 @@ class DualSimplex {
   // general30 nodes 7.8-8.8k).
   bool lazyEntryPerturb = false;
   // S2 variants: HBS_PIN_PERTURB=3 = mode 1 behind the reference solver's
-  // near-optimal gate; HBS_PIN_PERTURB_ZEROCOST=1 perturbs only zero-cost
-  // structurals (the dual block of a KKT model).
+  // near-optimal gate; perturbZeroCostOnly (default, HBS_PIN_PERTURB_ZEROCOST)
+  // perturbs only zero-cost structurals (the dual block of a KKT model).
   bool nearOptimalGate = false;
-  bool perturbZeroCostOnly = false;
+  bool perturbZeroCostOnly = true;
   // HBS_PIN_TIE_AVOID_ZEROCOST=1: Harris-group entering choice avoids
   // zero-cost structurals (see RatioTest::Input::avoid).
   bool tieAvoidZeroCost = false;
@@ -375,6 +381,10 @@ class DualSimplex {
   // verifyFullPeriod-th verification.
   bool incrementalVerify = true;
   int verifyFullPeriod = 32;
+  // Primal polish before Optimal (M4b): basics violating a bound by more
+  // than polishFraction * tolP are pivoted out (at most 2 rounds per
+  // solve); 1 disables it.
+  double polishFraction = 0.01;
   double verifyFullFraction = 0.5;
 
  private:
@@ -522,6 +532,8 @@ class DualSimplex {
   int itersSinceRefactor_ = 0;
   int maxUpdates_ = 64;          // own refactor trigger (halved on drift)
   int cleanupRounds_ = 0;
+  int polishRounds_ = 0;
+  bool polishing_ = false;
   int accuracyFailuresThisSolve_ = 0;
   int shiftRounds_ = 0;
   int verifyFailuresThisSolve_ = 0;
