@@ -824,6 +824,18 @@ bool DualSimplex::activate(const Checkpoint& cp) {
       fixDualInfeasibility(true);
     }
   }
+  // The Harris ramp and the own refactor trigger count the updates on top
+  // of the restored factor (M2-review LOW: they were left at the
+  // pre-activate solve's count).
+  itersSinceRefactor_ = factor_.numUpdates();
+  lastObjective_ = kLpInf;
+  return true;
+}
+
+bool DualSimplex::checkEligible() const {
+  if (!loaded_ || !elig_.check(lp_)) return false;
+  for (int j = 0; j < n_; ++j)
+    if (elig_.isEligible(j) != varEligible(state_.status[size_t(j)])) return false;
   return true;
 }
 
@@ -1302,6 +1314,14 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           }
           ++shiftRounds_;
           const int pc = primalCleanup(req);
+          if (pc == 3) {
+            // Iteration limit inside the cleanup: a limit, not a decline.
+            // The state is dual infeasible without shifts; the exported
+            // objective is L(y) or "no bound", and the next solve repairs
+            // the duals (final check / verification).
+            finish(res, PinStatus::kIterationLimit, PinDecline::kNone);
+            return res;
+          }
           if (pc == 1) {
             finish(res, PinStatus::kUnreliable, PinDecline::kDualInfeasibleAfterShift);
             return res;
@@ -1606,7 +1626,7 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
       faultPrimalCleanupAfter = -1;  // one-shot test hook
       return 2;
     }
-    if (solveIterations_ >= req.iterationLimit) return 1;
+    if (solveIterations_ >= req.iterationLimit) return 3;
     if (factor_.refactorReason() != RefactorReason::kNone || itersSinceRefactor_ >= maxUpdates_) {
       if (!refactorAndRecompute(true)) return 1;
     }

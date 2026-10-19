@@ -187,6 +187,8 @@ class DualSimplex {
   // Checkpoints (C1).
   void checkpoint(Checkpoint& cp);
   bool activate(const Checkpoint& cp);
+  // Tests: the eligible partition is consistent and matches the statuses.
+  bool checkEligible() const;
 
   // ---- exports (original units) ----
   bool hasState() const { return state_.valid; }
@@ -254,8 +256,8 @@ class DualSimplex {
   void addShift(int v, double amount, int64_t* source);
   bool cleanupWrongSign();
   // Primal simplex phase 2 from a primal feasible basis until dual feasible
-  // (after shift removal, C3).  0 done, 1 limit/numerical trouble, 2 primal
-  // infeasibility appeared (back to the dual loop).
+  // (after shift removal, C3).  0 done, 1 numerical trouble, 2 primal
+  // infeasibility appeared (back to the dual loop), 3 iteration limit.
   int primalCleanup(const PinRequest& request);
   bool removeShifts();
   // Nonbasic reduced costs have the sign their status demands (tolD).
