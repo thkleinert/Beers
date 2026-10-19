@@ -385,10 +385,11 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)s.sparse_status[1],(long long)s.sparse_status[2],(long long)s.sparse_status[3],
         (long long)s.sparse_status[4],(long long)s.sparse_status[5],(long long)s.sparse_status[6],
         (long long)s.sparse_iterations,(long long)s.sparse_declined_iterations);
-      std::fprintf(stderr,"PIN_NODE_SPARSE_CACHE hit_self=%lld hit_tag=%lld hit_same=%lld hit_hash=%lld cold_restore=%lld derives=%lld snapshots=%lld snapshot_mb=%.1f activations=%lld activation_failed=%lld\n",
+      std::fprintf(stderr,"PIN_NODE_SPARSE_CACHE hit_self=%lld hit_tag=%lld hit_same=%lld hit_hash=%lld cold_restore=%lld derives=%lld snapshots=%lld snapshot_mb=%.1f shared_snapshots=%lld shared_mb=%.1f activations=%lld activation_failed=%lld\n",
         (long long)s.sparse_hit_self,(long long)s.sparse_hit_tag,(long long)s.sparse_hit_same,
         (long long)s.sparse_hit_hash,(long long)s.sparse_cold_restores,(long long)s.sparse_derives,
         (long long)s.sparse_snapshots,s.sparse_snapshot_mb,
+        (long long)s.sparse_shared_snapshots,s.sparse_shared_mb,
         (long long)s.sparse_activations,(long long)s.sparse_activation_failures);
       std::fprintf(stderr,"PIN_NODE_SPARSE_DECLINE trusted_unproven=%lld engine=%.6f sync=%.6f native=%.6f native_iters=%lld next_solves=%lld next_cold=%lld next_activation_refactors=%lld next_seconds=%.6f\n",
         (long long)s.sparse_trusted_unproven,
@@ -513,6 +514,8 @@ void HighsLpBackend::accumulatePinWorkspace() {
   t.sparse_snapshot_seconds += w.snapshotSeconds;
   t.sparse_activation_seconds += w.activationSeconds;
   t.sparse_snapshot_mb += w.snapshotBytes / 1048576.0;
+  t.sparse_shared_snapshots += w.sharedSnapshots;
+  t.sparse_shared_mb += w.sharedBytes / 1048576.0;
   const pinlp::Counters& c = w.ds.counters();
   t.sparse_refactors += c.refactors;
   t.sparse_bound_flips += c.boundFlips;

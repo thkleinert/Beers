@@ -19,6 +19,19 @@
 // serial() identifies a state: it changes at every solve and is what the
 // caller stores in a basis tag, together with generation() (bumped when the
 // workspace reloads the model).
+//
+// Shared checkpoints (M4): checkpoints are immutable and shared.  A live
+// engine remembers the checkpoint it was derived from (its base) for as long
+// as its state is that checkpoint's state up to bounds: exactly (no solve
+// since the derivation) or after zero-pivot solves only (bound edits moved
+// nonbasic values; basis, duals, weights and costs unchanged).  When such an
+// engine is turned into a snapshot it shares its base instead of copying;
+// after zero-pivot solves its edit-log epoch is cleared, so the next solve
+// from it diffs the requested bounds against the checkpoint's (full diff),
+// which re-applies exactly the bound edits the zero-pivot solves applied.
+// Statuses read from such a snapshot are the base's (the caller's tag is
+// what identifies it); its solution exports are those of its last solve
+// while they were fresh.
 #ifndef LP_IFACE_PIN_PIN_ENGINE_H_
 #define LP_IFACE_PIN_PIN_ENGINE_H_
 
@@ -38,7 +51,9 @@ struct PinWorkspace {
   uint64_t nextSerial = 0;
   std::vector<Checkpoint> pool;  // recycled checkpoint storage
   // Accounting.
-  int64_t snapshots = 0;
+  int64_t snapshots = 0;         // checkpoint copies made
+  int64_t sharedSnapshots = 0;   // snapshots that shared their base (no copy)
+  size_t sharedBytes = 0;        // bytes those shares did not copy
   int64_t activations = 0;
   int64_t activationFailures = 0;
   double snapshotSeconds = 0;
@@ -117,12 +132,16 @@ class PinEngine {
 
  private:
   void detach();       // live owner -> snapshot (keeps ownership)
+  // The checkpoint storage for a new copy (recycled from the pool).
+  std::shared_ptr<Checkpoint> newCheckpoint();
   void evictOwner();   // the current owner (if live) detaches; no owner
   void refreshResult();
 
   std::shared_ptr<PinWorkspace> ws_;
   Kind kind_ = kPending;
-  Checkpoint cp_;
+  std::shared_ptr<Checkpoint> cp_;    // snapshot: its (shared) checkpoint
+  std::shared_ptr<Checkpoint> base_;  // live: see "Shared checkpoints"
+  bool baseExact_ = false;            // live state == *base_ exactly
   LpBasis pending_;
   uint64_t serial_ = 0;
   bool lastCold_ = false;

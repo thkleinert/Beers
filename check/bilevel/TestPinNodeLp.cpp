@@ -494,6 +494,54 @@ void sparseRandomSequences() {
   }
 }
 
+// Shared checkpoints (M4): states reached by zero-pivot solves share their
+// base checkpoint instead of copying it; restoring such a state (its tag)
+// diffs the requested bounds against the base.  Chains of small bound
+// edits with a getBasis after every solve and restores of random earlier
+// tags, every answer checked against native.  (A restored tag is a warm
+// start, so a wrong share costs pivots, not answers: this guards the
+// bound handling of shared restores.)
+void sparseSharedSnapshots() {
+  EngineEnvironment environment("sparse");
+  std::mt19937 rng(20261020);
+  int64_t shared=0;
+  for (int instance=0;instance<10;++instance) {
+    const int rows=5+instance%6, cols=3*rows;
+    std::uniform_real_distribution<double> coef(0.1,1), cost(0.1,2);
+    LpModel m; m.num_row=rows; m.num_col=cols; m.sense=LpSense::kMinimize;
+    m.col_lower.assign(cols,0); m.col_upper.assign(cols,4);
+    m.row_lower.assign(rows,1); m.row_upper.assign(rows,kLpInf);
+    m.col_cost.resize(cols); m.a_start.push_back(0);
+    for (int j=0;j<cols;++j) {
+      m.col_cost[j]=cost(rng);
+      for (int i=0;i<rows;++i) if ((rng()%2)!=0 || i==j%rows) {
+        m.a_index.push_back(i); m.a_value.push_back(coef(rng));
+      }
+      m.a_start.push_back(m.a_index.size());
+    }
+    HighsLpBackend kernel,reference;
+    setup(kernel,m,true); setup(reference,m,false);
+    compareSparse(kernel,reference,"shared bootstrap");
+    std::vector<LpBasis> stack;
+    for (int step=0;step<80;++step) {
+      LpBasis b; kernel.getBasis(b); stack.push_back(b);
+      const int what=rng()%6;
+      // Upper bounds of nonbasic-at-lower columns: mostly zero-pivot edits.
+      const int j=rng()%cols; const double lo=0, up=1+(rng()%4);
+      kernel.changeColBounds(1,&j,&lo,&up); reference.changeColBounds(1,&j,&lo,&up);
+      if (what==0) {
+        const int k=rng()%cols; const double z=0;
+        kernel.changeColBounds(1,&k,&z,&z); reference.changeColBounds(1,&k,&z,&z);
+      } else if (what==1) {
+        kernel.setBasis(stack[rng()%stack.size()]);
+      }
+      compareSparse(kernel,reference,"shared step",(rng()%5==0) ? 2.0+(rng()%4) : kLpInf);
+    }
+    shared+=kernel.sparseSharedSnapshots();
+  }
+  check(shared>0,"zero-pivot states shared their base checkpoint");
+}
+
 LpModel denseModel(int rows) {
   std::mt19937 rng(41827);
   std::uniform_real_distribution<double> random(0.2,1.0);
@@ -818,7 +866,7 @@ int main(int argc,char** argv) {
       EngineEnvironment environment("revised");
       revisedAdapter();
     }
-    sparseScenarios(); sparseRandomSequences();
+    sparseScenarios(); sparseRandomSequences(); sparseSharedSnapshots();
     EngineEnvironment environment("auto");
     rawObjectiveEscape(); routingHints(); engineSelector(); packedHarris(); revisedDevex(); testPinNodeCsrPricing(); testPinNodeAnchorProducts();
     denseSequence(12,80,false); denseSequence(13,80,false);

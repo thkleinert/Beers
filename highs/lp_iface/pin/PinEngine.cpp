@@ -31,13 +31,29 @@ PinEngine::PinEngine(std::shared_ptr<PinWorkspace> ws, PinEngine& source)
     return;
   }
   if (ws_->owner == &source) {
-    if (source.kind_ == kLive) source.detach();
+    if (source.kind_ == kLive) {
+      // The workspace state stays as it is: this engine's state is the
+      // source's, whose base (if any) carries over.
+      base_ = source.base_;
+      baseExact_ = source.baseExact_;
+      source.detach();
+      if (!base_) {
+        // source copied itself: its checkpoint is this state exactly.
+        base_ = source.cp_;
+        baseExact_ = true;
+      }
+    } else {
+      // A snapshot that owns the workspace (activated earlier, unsolved
+      // since): the workspace holds its checkpoint exactly.
+      base_ = source.cp_;
+      baseExact_ = true;
+    }
   } else if (!source.claim()) {
     // The checkpoint no longer installs: fall back to a cold start from
     // its statuses.
     kind_ = kPending;
     pending_.clear();
-    const DualState& s = source.cp_.state;
+    const DualState& s = source.cp_->state;
     pending_.valid = true;
     pending_.exact = true;
     pending_.col_status.resize(size_t(s.n));
@@ -53,6 +69,10 @@ PinEngine::PinEngine(std::shared_ptr<PinWorkspace> ws, PinEngine& source)
     }
     logEpoch = 0;
     return;
+  } else {
+    // Activated from source's checkpoint: exactly its state.
+    base_ = source.cp_;
+    baseExact_ = true;
   }
   // The workspace holds source's state now; take it over.
   kind_ = kLive;
@@ -64,30 +84,45 @@ PinEngine::PinEngine(std::shared_ptr<PinWorkspace> ws, PinEngine& source)
 
 PinEngine::~PinEngine() {
   if (ws_ && ws_->owner == this) ws_->owner = nullptr;
-  if (ws_ && kind_ == kSnapshot && ws_->pool.size() < 8) {
-    ws_->pool.push_back(std::move(cp_));
-  }
+  base_.reset();
+  if (ws_ && cp_ && cp_.use_count() == 1 && ws_->pool.size() < 8)
+    ws_->pool.push_back(std::move(*cp_));
 }
 
 const DualState* PinEngine::state() const {
   switch (kind_) {
     case kLive: return &ws_->ds.state();
-    case kSnapshot: return &cp_.state;
+    case kSnapshot: return &cp_->state;
     default: return nullptr;
   }
 }
 
+std::shared_ptr<Checkpoint> PinEngine::newCheckpoint() {
+  if (ws_->pool.empty()) return std::make_shared<Checkpoint>();
+  std::shared_ptr<Checkpoint> cp = std::make_shared<Checkpoint>(std::move(ws_->pool.back()));
+  ws_->pool.pop_back();
+  return cp;
+}
+
 void PinEngine::detach() {
   if (kind_ != kLive) return;
-  const auto t0 = std::chrono::steady_clock::now();
-  if (!ws_->pool.empty()) {
-    cp_ = std::move(ws_->pool.back());
-    ws_->pool.pop_back();
+  if (base_ && base_->generation == ws_->ds.generation()) {
+    // Share the base instead of copying (see "Shared checkpoints").
+    cp_ = std::move(base_);
+    kind_ = kSnapshot;
+    if (!baseExact_) logEpoch = 0;
+    baseExact_ = false;
+    ++ws_->sharedSnapshots;
+    ws_->sharedBytes += cp_->bytes();
+    return;
   }
-  ws_->ds.checkpoint(cp_);
+  base_.reset();
+  const auto t0 = std::chrono::steady_clock::now();
+  cp_ = newCheckpoint();
+  ws_->ds.checkpoint(*cp_);
   kind_ = kSnapshot;
   ++ws_->snapshots;
-  ws_->snapshotBytes += cp_.bytes();
+  ws_->snapshotBytes += cp_->bytes();
   ws_->snapshotSeconds += since(t0);
 }
 
@@ -107,7 +142,7 @@ bool PinEngine::claim() {
   if (kind_ != kSnapshot) return false;
   evictOwner();
   const auto t0 = std::chrono::steady_clock::now();
-  const bool ok = ws_->ds.activate(cp_);
+  const bool ok = ws_->ds.activate(*cp_);
   ws_->activationSeconds += since(t0);
   ++ws_->activations;
   if (!ok) {
@@ -130,6 +165,8 @@ PinResult PinEngine::solve(const PinEdits& edits, const PinRequest& request) {
       return res;
     }
     kind_ = kLive;
+    base_ = std::move(cp_);
+    baseExact_ = true;
   }
   if (kind_ == kPending) {
     claim();
@@ -143,9 +180,14 @@ PinResult PinEngine::solve(const PinEdits& edits, const PinRequest& request) {
     lastCold_ = true;
     kind_ = kLive;
     pending_.clear();
+    base_.reset();
   } else {
     if (ws_->owner != this) claim();
     res = ws_->ds.solve(edits, request);
+    // Only a zero-pivot Optimal keeps the state equal to the base up to
+    // bounds (no pivot, refactor, shift or flip).
+    if (res.zeroPivot && res.status == PinStatus::kOptimal) baseExact_ = false;
+    else base_.reset();
   }
   serial_ = ++ws_->nextSerial;
   hashKnown = false;
@@ -250,7 +292,8 @@ bool PinEngine::farkasRay(LpSparseVector& ray) const {
 size_t PinEngine::bytes() const {
   size_t b = sizeof(*this) + 8 * (colValue_.capacity() + rowValue_.capacity() +
                                   colDual_.capacity() + rowDual_.capacity());
-  if (kind_ == kSnapshot) b += cp_.bytes();
+  // A shared checkpoint is charged to its holders in equal parts.
+  if (kind_ == kSnapshot && cp_) b += cp_->bytes() / size_t(cp_.use_count());
   if (kind_ == kPending) b += pending_.col_status.size() + pending_.row_status.size();
   return b;
 }

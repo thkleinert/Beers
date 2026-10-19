@@ -393,6 +393,7 @@ class HighsLpBackend : public LpSolverInterface {
     // Workspace totals, accumulated when a workspace is dropped.
     int64_t sparse_snapshots=0, sparse_activations=0, sparse_activation_failures=0;
     double sparse_snapshot_seconds=0, sparse_activation_seconds=0, sparse_snapshot_mb=0;
+    int64_t sparse_shared_snapshots=0; double sparse_shared_mb=0;
     double sparse_ticks=0;           // synthetic ticks charged for engine solves
     // Decline path (engine Unreliable -> native): native sync, native solve,
     // and the next engine solve after it (derive/activation included).
@@ -406,6 +407,11 @@ class HighsLpBackend : public LpSolverInterface {
     double sparse_cycles[10]={0};
   };
   const PinNodeStats& pinNodeStats() const { return pin_stats_; }
+  // Engine `sparse`: snapshots that shared their base checkpoint so far
+  // (dropped workspaces and the current one).
+  int64_t sparseSharedSnapshots() const {
+    return pin_stats_.sparse_shared_snapshots + (pin_ws_ ? pin_ws_->sharedSnapshots : 0);
+  }
   // Explicit testing / embedding override; environment HBS_PIN_NODE_LP
   // selects the same optional warm kernel, default off.
   void enablePinNodeLp(bool on) { dropPinState(); pin_enabled_ = on; }
