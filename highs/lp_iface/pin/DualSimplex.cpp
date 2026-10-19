@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 namespace pinlp {
 namespace {
@@ -68,6 +69,8 @@ inline bool outside(double x, double lo, double up, double tol) {
   return (x < lo - tol) | (x > up + tol);
 }
 
+inline bool sameBits(double a, double b) { return std::memcmp(&a, &b, sizeof(double)) == 0; }
+
 inline uint64_t nextRandom(uint64_t& x) {
   x ^= x >> 12;
   x ^= x << 25;
@@ -127,6 +130,13 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_DRIFT_RELATIVE")) driftRelative = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_DRIFT_REGROW_ROWS")) driftRegrowMinRows = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_PARTIAL_SEED_ROWS")) partialSeedRows = std::atoi(e);
+  // M6a primal phase 2 knobs.
+  if (const char* e = std::getenv("HBS_PIN_PRIMAL_PRICING")) primalPricing = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_PRIMAL_EXACT_WEIGHTS")) primalExactWeights = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_PRIMAL_PERTURB")) primalPerturb = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_PRIMAL_PERTURB_AFTER")) primalPerturbAfter = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_PRIMAL_PERTURB_SCALE")) primalPerturbScale = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_CLEANUP_PHASE2")) cleanupUsesPhase2 = std::atoi(e) != 0;
 }
 
 bool DualSimplex::load(const LpModel& model, std::string* why) {
@@ -177,6 +187,20 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
     tolD_[size_t(v)] = tol_.dual * scale_[size_t(v)];
   }
   avoidMask_.clear();
+  costEdited_.assign(size_t(n_), 0);
+  costEditList_.clear();
+  pCand_.clear();
+  pInCand_.assign(size_t(nm), 0);
+  pWeight_.assign(size_t(nm), 1.0);
+  pwStamp_.assign(size_t(nm), 0u);
+  pwRun_ = 0;
+  pCandComplete_ = false;
+  dualFeasibleKnown_ = false;
+  costEditSolve_ = false;
+  pbVar_.clear();
+  pbSide_.clear();
+  pbBound_.clear();
+  pbFlag_.assign(size_t(nm), 0);
   for (int j = 0; j < n_; ++j) {
     baseCost_[size_t(j)] = lp_.cost()[j];
     state_.cost[size_t(j)] = lp_.cost()[j];
@@ -1697,6 +1721,26 @@ void DualSimplex::applyBound(int v, double lo, double up, IndexedVector& g) {
 
 void DualSimplex::setBoundsRaw(const PinEdits& b) {
   DualState& s = state_;
+  {
+    // Costs raw (cold path: d and the objective are recomputed by the
+    // install); an outstanding shift amount stays on top.
+    auto raw = [&](int j, double c) {
+      if (unsigned(j) >= unsigned(n_) || !std::isfinite(c)) return;
+      const double nc = c * scale_[size_t(j)];
+      const double delta = nc - baseCost_[size_t(j)];
+      if (delta == 0) return;
+      const bool shifted = s.cost[size_t(j)] != baseCost_[size_t(j)];
+      setBaseCost(j, nc);
+      s.cost[size_t(j)] = shifted ? s.cost[size_t(j)] + delta : nc;
+      ++counters_.costEdits;
+      costEditSolve_ = true;
+    };
+    if (b.colCost)
+      for (int j = 0; j < n_; ++j) raw(j, b.colCost[j]);
+    else
+      for (const PinCostEdit& e : b.costs) raw(int(e.index), e.cost);
+    if (costEditSolve_) ++counters_.costEditSolves;
+  }
   if (b.full) {
     for (int j = 0; j < n_; ++j) {
       s.lower[size_t(j)] = normBound(b.colLower[j]) / scale_[size_t(j)];
@@ -1748,6 +1792,8 @@ PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& re
   artM_ = 0;
   solvePhase1Choice_ = -1;
   primalIters0_ = counters_.primalIterations;
+  costEditSolve_ = false;
+  dualFeasibleKnown_ = false;
   if (bounds) setBoundsRaw(*bounds);
   if (exchangeRestore && exchangeToBasis(basis)) {
     ++counters_.coldExchanges;
@@ -1780,10 +1826,31 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
   artM_ = 0;
   solvePhase1Choice_ = -1;
   primalIters0_ = counters_.primalIterations;
+  costEditSolve_ = false;
   if (!loaded_ || !state_.valid) {
+    // Costs still follow the edits (the caller's cold solve recomputes d).
+    if (loaded_ && edits.hasCostEdits()) {
+      PinEdits costsOnly;
+      costsOnly.costs = edits.costs;
+      costsOnly.colCost = edits.colCost;
+      setBoundsRaw(costsOnly);
+    }
+    dualFeasibleKnown_ = false;
     finish(res, PinStatus::kUnreliable, loaded_ ? PinDecline::kNoFactor : PinDecline::kNoModel);
     return res;
   }
+  // Cost edits first (M6a): edited nonbasics are then placed by the new
+  // reduced costs.  The moved reduced costs are the complete phase-2
+  // candidate set when the state was dual feasible before (Optimal).
+  if (edits.hasCostEdits()) {
+    const bool wasDualFeasible = dualFeasibleKnown_;
+    if (applyCostEdits(edits) > 0) {
+      costEditSolve_ = true;
+      ++counters_.costEditSolves;
+      pCandComplete_ = wasDualFeasible;
+    }
+  }
+  dualFeasibleKnown_ = false;
   colRhs_.clear();
   if (edits.full) {
     for (int j = 0; j < n_; ++j)
@@ -1809,6 +1876,39 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
     }
   }
   applyColumnDelta(colRhs_);
+  // Primal phase 2 (M6a) when the edited state is primal feasible and dual
+  // infeasible; with primal infeasibility the dual path repairs the
+  // cost-edit wrong signs (flip boxed, C3 shift the rest) and iterates.
+  if (request.method != PinMethod::kDual && (costEditSolve_ || request.method == PinMethod::kPrimal) &&
+      artCount_ == 0 && !needPhase1_) {
+    DualState& s = state_;
+    size_t k = 0;
+    for (size_t a = 0; a < s.infeasList.size(); ++a) {
+      const int r = s.infeasList[a];
+      if (s.infeasVal[size_t(r)] == 0) {
+        s.inList[size_t(r)] = 0;
+        continue;
+      }
+      s.infeasList[k++] = r;
+    }
+    s.infeasList.resize(k);
+    if (k == 0) {
+      const bool useCand = costEditSolve_ && pCandComplete_ && request.method != PinMethod::kPrimal;
+      const bool dualInf = useCand ? candidatesDualInfeasible() : (!dualFeasible() || unboxedWrongSign());
+      if (dualInf) {
+        ++counters_.primalEntries;
+        if (!useCand) pCandComplete_ = false;
+        counters_.extraCycles[7] += cycles() - entry0_;
+        coldEntry_ = false;
+        const int pc = primalPhase2(request);
+        // The adaptive phase-1 statistic measures shift-path cleanups only.
+        primalIters0_ = counters_.primalIterations;
+        if (endPrimal(pc, res)) return res;
+        return iterate(request, res);
+      }
+    }
+  }
+  if (costEditSolve_) fixDualInfeasibility(true);
   // Zero-pivot path: no infeasible position, no shift to remove and no
   // pending wrong-sign dual to clean up.
   if (state_.shifted.empty() && state_.wrongSign.empty() && artCount_ == 0 && !needPhase1_) {
@@ -1863,6 +1963,13 @@ void DualSimplex::checkpoint(Checkpoint& cp) {
   cp.costIdx.clear();
   cp.costValue.clear();
   cp.infeasValue.clear();
+  cp.baseCostIdx.clear();
+  cp.baseCostValue.clear();
+  for (int32_t j : costEditList_)
+    if (baseCost_[size_t(j)] != lp_.cost()[j]) {
+      cp.baseCostIdx.push_back(j);
+      cp.baseCostValue.push_back(baseCost_[size_t(j)]);
+    }
   if (!cp.lean) {
     cp.state = state_;
   } else {
@@ -1899,7 +2006,9 @@ void DualSimplex::checkpoint(Checkpoint& cp) {
         cp.boundLower.push_back(s.lower[size_t(v)]);
         cp.boundUpper.push_back(s.upper[size_t(v)]);
       }
-      if (s.cost[size_t(v)] != baseCost_[size_t(v)]) {
+      // Bitwise: an edit back to a zero cost may land on +0 where the model
+      // holds -0 (the expansion must reproduce the state exactly).
+      if (!sameBits(s.cost[size_t(v)], v < n_ ? lp_.cost()[v] : 0.0)) {
         cp.costIdx.push_back(v);
         cp.costValue.push_back(s.cost[size_t(v)]);
       }
@@ -1938,7 +2047,8 @@ void DualSimplex::expandCheckpoint(const Checkpoint& cp, DualState& out) const {
   std::copy(lp_.rowLower(), lp_.rowLower() + m, out.lower.data() + n);
   std::copy(lp_.colUpper(), lp_.colUpper() + n, out.upper.data());
   std::copy(lp_.rowUpper(), lp_.rowUpper() + m, out.upper.data() + n);
-  std::copy(baseCost_.begin(), baseCost_.end(), out.cost.data());
+  std::copy(lp_.cost(), lp_.cost() + n, out.cost.data());
+  std::fill(out.cost.data() + n, out.cost.data() + nm, 0.0);
   for (size_t a = 0; a < cp.boundIdx.size(); ++a) {
     out.lower[size_t(cp.boundIdx[a])] = cp.boundLower[a];
     out.upper[size_t(cp.boundIdx[a])] = cp.boundUpper[a];
@@ -1983,6 +2093,21 @@ bool DualSimplex::activate(const Checkpoint& cp) {
   } else {
     invalidateVerifyBase();
   }
+  // LP costs of the checkpoint (M6a: costs are state, like the bounds).
+  if (!costEditList_.empty() || !cp.baseCostIdx.empty()) {
+    for (int32_t j : costEditList_) setBaseCost(j, lp_.cost()[j]);
+    for (size_t a = 0; a < cp.baseCostIdx.size(); ++a)
+      setBaseCost(cp.baseCostIdx[a], cp.baseCostValue[a]);
+    size_t k = 0;
+    for (int32_t j : costEditList_) {
+      if (baseCost_[size_t(j)] != lp_.cost()[j])
+        costEditList_[k++] = j;
+      else
+        costEdited_[size_t(j)] = 0;
+    }
+    costEditList_.resize(k);
+  }
+  dualFeasibleKnown_ = false;
   exportBoundDuals_ = false;
   hasRay_ = false;
   // Artificial bounds belong to the live state, which is replaced (a
@@ -2518,6 +2643,9 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
       res.objective = kLpInf;
       res.objectiveIsBound = true;
       break;
+    case PinStatus::kUnbounded:
+      res.objective = -kLpInf;
+      break;
     case PinStatus::kCutoff:
       // The verified Lagrangian bound of the claim, not the shifted
       // incremental objective.
@@ -2549,6 +2677,9 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
                    state_.objective, ex, int(status), (long long)solveIterations_);
   }
   lastObjective_ = res.objective;
+  // The next solve's cost edits move the only reduced costs that can turn
+  // wrong-signed iff this state is dual feasible (Optimal).
+  dualFeasibleKnown_ = status == PinStatus::kOptimal && state_.valid;
   {
     // Diagnostic (HBS_PIN_SOLVE_LOG=<path>): one line per solve -- cold
     // entry, primal infeasibilities at entry, columns perturbed at entry,
@@ -2790,16 +2921,8 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         postPerturbDone_ = true;
         perturbAtEntry(false);
         if (!dualFeasible()) {
-          const int pc = primalCleanup(req);
-          if (pc == 3) {
-            finish(res, PinStatus::kIterationLimit, PinDecline::kNone);
-            return res;
-          }
-          if (pc == 1) {
-            finish(res, PinStatus::kUnreliable, PinDecline::kDualInfeasibleAfterShift);
-            return res;
-          }
-          if (pc == 2) fixDualInfeasibility(true);
+          const int pc = cleanupPrimal(req);
+          if (endPrimal(pc, res)) return res;
         }
         continue;
       }
@@ -2823,26 +2946,16 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
             return res;
           }
           ++shiftRounds_;
-          const int pc = primalCleanup(req);
-          if (pc == 3) {
-            // Iteration limit inside the cleanup: a limit, not a decline.
-            // The state is dual infeasible without shifts; the exported
-            // objective is L(y) or "no bound", and the next solve repairs
-            // the duals (final check / verification).
-            finish(res, PinStatus::kIterationLimit, PinDecline::kNone);
-            return res;
-          }
-          if (pc == 1) {
-            finish(res, PinStatus::kUnreliable, PinDecline::kDualInfeasibleAfterShift);
-            return res;
-          }
-          if (pc == 2) {
-            // Primal infeasibility appeared before the cleanup finished:
-            // the remaining dual infeasibilities must be repaired (flip
-            // boxed, shift the rest) before the dual loop resumes, or the
-            // loop could end "optimal" with |d_j| > tolD (M2-review HIGH 2).
-            fixDualInfeasibility(true);
-          }
+          // Iteration limit inside the cleanup (3): a limit, not a
+          // decline.  The state is dual infeasible without shifts; the
+          // exported objective is L(y) or "no bound", and the next solve
+          // repairs the duals (final check / verification).  Primal
+          // infeasibility appeared before the cleanup finished (2): the
+          // remaining dual infeasibilities are repaired (flip boxed, shift
+          // the rest) before the dual loop resumes, or the loop could end
+          // "optimal" with |d_j| > tolD (M2-review HIGH 2).
+          const int pc = cleanupPrimal(req);
+          if (endPrimal(pc, res)) return res;
         }
         continue;
       }
@@ -2940,16 +3053,8 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       if (unboxedRounds_ < 2 && unboxedWrongSign()) {
         ++unboxedRounds_;
         ++counters_.unboxedCleanups;
-        const int pc = primalCleanup(req);
-        if (pc == 3) {
-          finish(res, PinStatus::kIterationLimit, PinDecline::kNone);
-          return res;
-        }
-        if (pc == 1) {
-          finish(res, PinStatus::kUnreliable, PinDecline::kDualInfeasibleAfterShift);
-          return res;
-        }
-        if (pc == 2) fixDualInfeasibility(true);
+        const int pc = cleanupPrimal(req);
+        if (endPrimal(pc, res)) return res;
         continue;
       }
       finish(res, PinStatus::kOptimal, PinDecline::kNone);
@@ -3531,6 +3636,674 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
       std::fprintf(pivotLog, "P it=%lld r=%d out=%d in=%d theta=%.3e\n", (long long)solveIterations_, r, p, q, theta);
   }
   return 1;
+}
+
+// ---------------------------------------------------------------------------
+// Cost edits and primal phase 2 (M6a).
+
+void DualSimplex::setBaseCost(int j, double c) {
+  const double old = baseCost_[size_t(j)];
+  if (c == old) return;
+  baseCost_[size_t(j)] = c;
+  if (!costEdited_[size_t(j)]) {
+    costEdited_[size_t(j)] = 1;
+    costEditList_.push_back(j);
+  }
+  avoidMask_.clear();
+  if (vBaseValid_) {
+    // The verified objective is sum base cost * verified value: keep it so
+    // for the new cost; the column's reduced cost is rechecked fresh.
+    CompSum o;
+    o.s = vObj_;
+    o.c = vObjC_;
+    o.add(c * vX_[size_t(j)]);
+    o.add(-old * vX_[size_t(j)]);
+    vObj_ = o.s;
+    vObjC_ = o.c;
+    touchVar(j);
+  }
+}
+
+int DualSimplex::applyCostEdits(const PinEdits& edits) {
+  CycleScope scope_(counters_.primalCycles[6]);
+  DualState& s = state_;
+  for (int32_t v : pCand_) pInCand_[size_t(v)] = 0;
+  pCand_.clear();
+  auto addCand = [&](int v) {
+    if (!pInCand_[size_t(v)]) {
+      pInCand_[size_t(v)] = 1;
+      pCand_.push_back(v);
+    }
+  };
+  rowRhs_.clear();
+  int changed = 0;
+  auto one = [&](int j, double c) {
+    if (unsigned(j) >= unsigned(n_) || !std::isfinite(c)) return;
+    const double nc = c * scale_[size_t(j)];
+    const double delta = nc - baseCost_[size_t(j)];
+    if (delta == 0) return;
+    // An outstanding shift (C3) or perturbation stays on top of the new
+    // cost; an unshifted column takes the new cost exactly (old + delta can
+    // miss it by an ulp, and shift membership is cost != base cost).
+    const bool shifted = s.cost[size_t(j)] != baseCost_[size_t(j)];
+    setBaseCost(j, nc);
+    s.cost[size_t(j)] = shifted ? s.cost[size_t(j)] + delta : nc;
+    s.objective += delta * s.x[size_t(j)];
+    ++changed;
+    ++counters_.costEdits;
+    if (s.status[size_t(j)] == kVarBasic) {
+      // dc_B moves y by dy (dy^T B = dc_B) and every d_k by -dy^T a_k.
+      rowRhs_.add(s.pos[size_t(j)], delta);
+      ++counters_.costEditsBasic;
+    } else {
+      s.d[size_t(j)] += delta;  // fixed columns: d is lazy, as everywhere
+      addCand(j);
+    }
+  };
+  if (edits.colCost) {
+    for (int j = 0; j < n_; ++j) one(j, edits.colCost[j]);
+  } else {
+    for (const PinCostEdit& e : edits.costs) one(int(e.index), e.cost);
+  }
+  if (rowRhs_.count() > 0 || !rowRhs_.indexed()) {
+    factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
+    price(rho_);
+    if (vBaseValid_) {
+      const int32_t* const ri = rho_.index();
+      for (int a = 0, c = rho_.count(); a < c; ++a) touchDualRow(ri[a]);
+    }
+    const double* const av = alphaRow_.values();
+    const int32_t* const ai = alphaRow_.index();
+    for (int a = 0, c = alphaRow_.count(); a < c; ++a) {
+      s.d[size_t(ai[a])] -= av[ai[a]];
+      addCand(ai[a]);
+    }
+    alphaRow_.clear();
+    rho_.clear();
+  }
+  rowRhs_.clear();
+  return changed;
+}
+
+bool DualSimplex::phase2Violated(int v) const {
+  // The dual loop's exit rule: tolD_v on boxed columns (dualFeasible),
+  // unboxedCleanupTol * tolD_v without a finite opposite bound
+  // (unboxedWrongSign).
+  const DualState& s = state_;
+  const uint8_t st = s.status[size_t(v)];
+  if (!varEligible(st)) return false;
+  const bool boxed = s.upper[size_t(v)] - s.lower[size_t(v)] < kLpInf;
+  const double tol = tolD_[size_t(v)] * (boxed ? 1.0 : unboxedCleanupTol);
+  const double dj = s.d[size_t(v)];
+  return (st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
+         (st == kVarFree && std::fabs(dj) > tol);
+}
+
+bool DualSimplex::candidatesDualInfeasible() {
+  for (int32_t v : pCand_)
+    if (phase2Violated(v)) return true;
+  return false;
+}
+
+int DualSimplex::cleanupPrimal(const PinRequest& req) {
+  primalFailReason_ = PinDecline::kDualInfeasibleAfterShift;
+  if (costEditSolve_ || cleanupUsesPhase2) {
+    pCandComplete_ = false;  // shift removal moved reduced costs untracked
+    return primalPhase2(req);
+  }
+  return primalCleanup(req);
+}
+
+bool DualSimplex::endPrimal(int code, PinResult& res) {
+  switch (code) {
+    case 0:
+      return false;
+    case 2:
+      fixDualInfeasibility(true);
+      return false;
+    case 3:
+      finish(res, PinStatus::kIterationLimit, PinDecline::kNone);
+      return true;
+    case 4:
+      finish(res, PinStatus::kUnbounded, PinDecline::kNone);
+      return true;
+    case 5:
+      finish(res, PinStatus::kUnreliable, PinDecline::kUnprovenUnbounded);
+      return true;
+    case 6:
+      finish(res, PinStatus::kTimeLimit, PinDecline::kNone);
+      return true;
+    case 7:
+      finish(res, PinStatus::kUnreliable, PinDecline::kInterrupted);
+      return true;
+    default:
+      finish(res, PinStatus::kUnreliable, primalFailReason_);
+      return true;
+  }
+}
+
+void DualSimplex::removeBoundPerturbation() {
+  DualState& s = state_;
+  colRhs_.clear();
+  bool moved = false;
+  for (size_t a = 0; a < pbVar_.size(); ++a) {
+    const int v = pbVar_[a];
+    const double tb = pbBound_[a];
+    pbFlag_[size_t(v)] = 0;
+    if (pbSide_[a] == 1)
+      s.lower[size_t(v)] = tb;
+    else
+      s.upper[size_t(v)] = tb;
+    touchVar(v);
+    const uint8_t st = s.status[size_t(v)];
+    if (st == kVarBasic) {
+      s.markPosition(s.pos[size_t(v)], tolP_[size_t(v)]);
+      continue;
+    }
+    // A nonbasic that left at its perturbed bound moves back to the true
+    // one (same side, so its reduced cost keeps its sign).
+    if ((pbSide_[a] == 1 && st == kVarLower) || (pbSide_[a] == 2 && st == kVarUpper)) {
+      const double dx = tb - s.x[size_t(v)];
+      s.x[size_t(v)] = tb;
+      if (dx != 0) {
+        s.objective += s.cost[size_t(v)] * dx;
+        addColumnTo(v, dx, colRhs_);
+        moved = true;
+      }
+    }
+    if (s.lower[size_t(v)] == s.upper[size_t(v)] && st != kVarFixed) {
+      s.status[size_t(v)] = kVarFixed;
+      if (v < n_ && elig_.isEligible(v)) elig_.setEligible(v, false);
+    }
+  }
+  pbVar_.clear();
+  pbSide_.clear();
+  pbBound_.clear();
+  ++counters_.boundPerturbRemovals;
+  if (moved)
+    applyColumnDelta(colRhs_);
+  else
+    colRhs_.clear();
+}
+
+bool DualSimplex::verifyUnbounded(int q, double dir) {
+  // (1) The current point is primal feasible, fresh, in original units
+  // (the checks of verifyFullPass's primal part).
+  const DualState& s = state_;
+  const int32_t* const cs = lp_.colStart();
+  const int32_t* const ri = lp_.rowIndex();
+  const double* const cv = lp_.colValue();
+  constexpr double kU = 1.1102230246251565e-16;
+  double* const act = actScratch_.data();
+  double* const actAbs = actAbsScratch_.data();
+  for (int i = 0; i < m_; ++i) act[i] = actAbs[i] = 0;
+  bool ok = true;
+  for (int j = 0; j < n_ && ok; ++j) {
+    const double xj = s.x[size_t(j)];
+    ok = !outside(xj, s.lower[size_t(j)], s.upper[size_t(j)], tolP_[size_t(j)]);
+    if (xj == 0) continue;
+    for (int32_t e = cs[j]; e < cs[j + 1]; ++e) {
+      act[ri[e]] += cv[e] * xj;
+      actAbs[ri[e]] += std::fabs(cv[e] * xj);
+    }
+  }
+  for (int i = 0; i < m_ && ok; ++i) {
+    const int v = n_ + i;
+    const double tol = tolP_[size_t(v)] + double(rowNnz_[size_t(i)] + 64) * kU * actAbs[i];
+    ok = !outside(act[i], s.lower[size_t(v)], s.upper[size_t(v)], tol);
+  }
+  if (!ok) return false;
+  // (2) The ray r (scaled): r_q = dir, r_head(i) = -dir alpha_i.  Every
+  // component above the ratio test's threshold points at an infinite side
+  // of its variable; components below it are dropped from r.
+  const double* const av = alphaCol_.values();
+  const int32_t* const ai = alphaCol_.index();
+  const int ac = alphaCol_.count();
+  auto unblocked = [&](int v, double rv) {
+    return rv > 0 ? !(s.upper[size_t(v)] < kLpInf) : !(s.lower[size_t(v)] > -kLpInf);
+  };
+  if (!unblocked(q, dir)) return false;
+  // Ray rows: r_s = A r_x, checked against the logical components.
+  std::vector<double>& rx = refineScratch_;  // m scratch: logical components by row
+  for (int i = 0; i < m_; ++i) rx[size_t(i)] = 0;
+  long double cr = 0;
+  double crAbs = 0, rmax = 1;
+  for (int a = 0; a < ac; ++a) rmax = std::max(rmax, std::fabs(av[ai[a]]));
+  auto structural = [&](int j, double rj) {
+    cr += static_cast<long double>(baseCost_[size_t(j)]) * rj;
+    crAbs += std::fabs(baseCost_[size_t(j)] * rj);
+  };
+  if (q < n_) structural(q, dir);
+  else rx[size_t(q - n_)] = dir;
+  for (int a = 0; a < ac; ++a) {
+    const int i = ai[a];
+    const double rate = dir * av[i];
+    if (std::fabs(rate) <= 1e-9 * rmax) continue;
+    const int v = s.head[size_t(i)];
+    if (!unblocked(v, -rate)) return false;
+    if (v < n_)
+      structural(v, -rate);
+    else
+      rx[size_t(v - n_)] = -rate;
+  }
+  // Residual of A r_x - r_s per row (scaled data; relative 1e-9).
+  for (int i = 0; i < m_; ++i) act[i] = actAbs[i] = 0;
+  auto addCol = [&](int j, double rj) {
+    for (int32_t e = cs[j]; e < cs[j + 1]; ++e) {
+      act[ri[e]] += cv[e] * rj;
+      actAbs[ri[e]] += std::fabs(cv[e] * rj);
+    }
+  };
+  if (q < n_) addCol(q, dir);
+  for (int a = 0; a < ac; ++a) {
+    const int i = ai[a];
+    const double rate = dir * av[i];
+    if (std::fabs(rate) <= 1e-9 * rmax) continue;
+    const int v = s.head[size_t(i)];
+    if (v < n_) addCol(v, -rate);
+  }
+  for (int i = 0; i < m_; ++i) {
+    const double res = act[i] - rx[size_t(i)];
+    if (std::fabs(res) > 1e-9 * (actAbs[i] + std::fabs(rx[size_t(i)]) + 1e-300)) return false;
+    rx[size_t(i)] = 0;
+  }
+  // (3) Strictly improving: c^T r < 0 beyond its rounding and the dual
+  // tolerance of the entering column (c'^T r' = c^T r in original units).
+  const double c = double(cr);
+  return c < 0 && -c > 1e-9 * crAbs && -c > tolD_[size_t(q)];
+}
+
+int DualSimplex::primalPhase2(const PinRequest& req) {
+  CycleScope scope_(counters_.extraCycles[2]);
+  DualState& s = state_;
+  ++counters_.primalRuns;
+  const int nm = n_ + m_;
+  const double* const colNorm2 = lp_.colNorm2();
+  auto addCand = [&](int v) {
+    if (!pInCand_[size_t(v)]) {
+      pInCand_[size_t(v)] = 1;
+      pCand_.push_back(v);
+    }
+  };
+  auto rebuild = [&]() {
+    for (int32_t v : pCand_) pInCand_[size_t(v)] = 0;
+    pCand_.clear();
+    for (int v = 0; v < nm; ++v)
+      if (phase2Violated(v)) addCand(v);
+    ++counters_.primalRebuilds;
+  };
+  if (!pCandComplete_) rebuild();
+  pCandComplete_ = false;  // maintained only inside this run
+  // Devex reference framework: the nonbasics at the start of this run
+  // (weights 1), stamped instead of cleared.
+  if (++pwRun_ == 0) {
+    std::fill(pwStamp_.begin(), pwStamp_.end(), 0u);
+    pwRun_ = 1;
+  }
+  auto weight = [&](int v) { return pwStamp_[size_t(v)] == pwRun_ ? pWeight_[size_t(v)] : 1.0; };
+  auto setWeight = [&](int v, double w) {
+    pWeight_[size_t(v)] = w;
+    pwStamp_[size_t(v)] = pwRun_;
+  };
+  const int64_t maxIter = 50 * int64_t(nm) + 10000;
+  int64_t runIt = 0;
+  int zeroSteps = 0;
+  bool unboundedRetried = false;
+  int code = -1;
+  int unboundedQ = -1;
+  double unboundedDir = 0;
+  for (;;) {
+    if (solveIterations_ >= req.iterationLimit) {
+      code = 3;
+      break;
+    }
+    if ((runIt & 15) == 15) {
+      if (req.interrupt && req.interrupt->load(std::memory_order_relaxed)) {
+        code = 7;
+        break;
+      }
+      if (req.timeLimit < kLpInf &&
+          std::chrono::duration<double>(std::chrono::steady_clock::now() - solveStart_).count() >
+              req.timeLimit) {
+        code = 6;
+        break;
+      }
+    }
+    if (runIt >= maxIter) {
+      primalFailReason_ = PinDecline::kStall;
+      code = 1;
+      break;
+    }
+    if (factor_.refactorReason() != RefactorReason::kNone || itersSinceRefactor_ >= maxUpdates_) {
+      if (!refactorAndRecompute(true)) {
+        primalFailReason_ = PinDecline::kNoFactor;
+        code = 1;
+        break;
+      }
+      rebuild();  // d recomputed from scratch
+    }
+    // Primal infeasibility (numerical, or a recompute) sends us back to the
+    // dual loop.
+    bool infeasible = false;
+    for (int32_t r : s.infeasList)
+      if (s.infeasVal[size_t(r)] > 0) {
+        infeasible = true;
+        break;
+      }
+    if (infeasible) {
+      code = 2;
+      break;
+    }
+    // Pricing over the candidate set (lazily compacted).
+    int q = -1;
+    {
+      CycleScope ps_(counters_.primalCycles[0]);
+      double best = 0;
+      size_t k = 0;
+      for (size_t a = 0; a < pCand_.size(); ++a) {
+        const int v = pCand_[a];
+        if (!phase2Violated(v)) {
+          pInCand_[size_t(v)] = 0;
+          continue;
+        }
+        pCand_[k++] = v;
+        const double dj = s.d[size_t(v)];
+        const double score =
+            primalPricing == 1 ? dj * dj / weight(v) : std::fabs(dj) / tolD_[size_t(v)];
+        if (score > best || (score == best && v < q)) {
+          best = score;
+          q = v;
+        }
+      }
+      pCand_.resize(k);
+    }
+    if (q < 0) {
+      code = 0;
+      break;
+    }
+    const double dir = s.d[size_t(q)] < 0 ? 1.0 : -1.0;  // x_q moves this way
+    {
+      CycleScope fs_(counters_.primalCycles[1]);
+      factor_.solveVariable(q, alphaCol_, SolveClass::kColumn);
+    }
+    const double* const av = alphaCol_.values();
+    const int32_t* const ai = alphaCol_.index();
+    const int ac = alphaCol_.count();
+    // Harris two-pass ratio test on x_B(theta) = x_B - theta dir alpha with
+    // the lazy bound perturbation of degenerate blockers.
+    int r = -1;
+    double theta = 0;
+    {
+      CycleScope rs_(counters_.primalCycles[2]);
+      const bool perturbNow = primalPerturb && zeroSteps >= primalPerturbAfter;
+      double thetaMax = s.upper[size_t(q)] - s.lower[size_t(q)];  // bound flip
+      for (int a = 0; a < ac; ++a) {
+        const int i = ai[a];
+        const double rate = dir * av[i];
+        if (std::fabs(rate) <= 1e-9) continue;
+        const int v = s.head[size_t(i)];
+        const double tol = tolP_[size_t(v)];
+        double t;
+        if (rate > 0) {
+          if (!(s.lower[size_t(v)] > -kLpInf)) continue;
+          if (perturbNow && !pbFlag_[size_t(v)] && s.x[size_t(v)] - s.lower[size_t(v)] <= tol) {
+            const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
+            pbFlag_[size_t(v)] = 1;
+            pbVar_.push_back(v);
+            pbSide_.push_back(1);
+            pbBound_.push_back(s.lower[size_t(v)]);
+            s.lower[size_t(v)] -= (1 + u) * primalPerturbScale * tol;
+            touchVar(v);
+            ++counters_.boundPerturbations;
+          }
+          t = (s.x[size_t(v)] - s.lower[size_t(v)] + tol) / rate;
+        } else {
+          if (!(s.upper[size_t(v)] < kLpInf)) continue;
+          if (perturbNow && !pbFlag_[size_t(v)] && s.upper[size_t(v)] - s.x[size_t(v)] <= tol) {
+            const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
+            pbFlag_[size_t(v)] = 1;
+            pbVar_.push_back(v);
+            pbSide_.push_back(2);
+            pbBound_.push_back(s.upper[size_t(v)]);
+            s.upper[size_t(v)] += (1 + u) * primalPerturbScale * tol;
+            touchVar(v);
+            ++counters_.boundPerturbations;
+          }
+          t = (s.x[size_t(v)] - s.upper[size_t(v)] - tol) / rate;
+        }
+        thetaMax = std::min(thetaMax, t);
+      }
+      double bestAlpha = 0;
+      if (thetaMax < kLpInf) {
+        for (int a = 0; a < ac; ++a) {
+          const int i = ai[a];
+          const double rate = dir * av[i];
+          if (std::fabs(rate) <= 1e-9) continue;
+          const int v = s.head[size_t(i)];
+          double t;
+          if (rate > 0) {
+            if (!(s.lower[size_t(v)] > -kLpInf)) continue;
+            t = (s.x[size_t(v)] - s.lower[size_t(v)]) / rate;
+          } else {
+            if (!(s.upper[size_t(v)] < kLpInf)) continue;
+            t = (s.x[size_t(v)] - s.upper[size_t(v)]) / rate;
+          }
+          if (t <= thetaMax && std::fabs(rate) > bestAlpha) {
+            bestAlpha = std::fabs(rate);
+            r = i;
+            theta = std::max(t, 0.0);
+          }
+        }
+      }
+    }
+    const double range = s.upper[size_t(q)] - s.lower[size_t(q)];
+    if (r < 0 && !(range < kLpInf)) {
+      // No blocking bound: once more from a fresh factor, then the ray.
+      if (!unboundedRetried) {
+        unboundedRetried = true;
+        alphaCol_.clear();
+        factor_.flagAccuracyFailure();
+        continue;
+      }
+      unboundedQ = q;
+      unboundedDir = dir;
+      code = 4;  // verified after the bound perturbation is removed
+      break;
+    }
+    if (r < 0 || range <= theta) {
+      // Bound flip of q: basis unchanged, reduced costs unchanged.
+      CycleScope us_(counters_.primalCycles[5]);
+      const double step = dir * range;
+      for (int a = 0; a < ac; ++a) {
+        const int i = ai[a];
+        const int v = s.head[size_t(i)];
+        s.x[size_t(v)] -= step * av[i];
+        s.objective -= s.cost[size_t(v)] * step * av[i];
+        s.markPosition(i, tolP_[size_t(v)]);
+      }
+      touchPositions(alphaCol_);
+      touchVar(q);
+      s.x[size_t(q)] = dir > 0 ? s.upper[size_t(q)] : s.lower[size_t(q)];
+      s.objective += s.cost[size_t(q)] * step;
+      s.status[size_t(q)] = dir > 0 ? kVarUpper : kVarLower;
+      alphaCol_.clear();
+      ++solveIterations_;
+      ++runIt;
+      ++counters_.primalIterations;
+      ++counters_.primalPhase2Iterations;
+      ++counters_.primalFlips;
+      if (pivotLog) std::fprintf(pivotLog, "P2 it=%lld flip in=%d\n", (long long)solveIterations_, q);
+      continue;
+    }
+    const double acr = av[r];
+    if (std::fabs(acr) < 1e-7) {
+      alphaCol_.clear();
+      primalFailReason_ = PinDecline::kPivotRejected;
+      code = 1;
+      break;
+    }
+    const int p = s.head[size_t(r)];
+    double wr = 0;
+    {
+      CycleScope bs_(counters_.primalCycles[3]);
+      rowRhs_.clear();
+      rowRhs_.set(r, 1.0);
+      factor_.solveRow(rowRhs_, rho_, SolveClass::kRow);
+      const double* const v = rho_.values();
+      const int32_t* const idx = rho_.index();
+      for (int a = 0, c = rho_.count(); a < c; ++a) wr += v[idx[a]] * v[idx[a]];
+      price(rho_);
+    }
+    const double arq = alphaRow_[q];
+    if (!(std::fabs(arq - acr) <= tol_.alphaConsistency * (1 + std::fabs(acr)))) {
+      rho_.clear();
+      alphaRow_.clear();
+      alphaCol_.clear();
+      factor_.flagAccuracyFailure();
+      ++counters_.accuracyFailures;
+      if (++accuracyFailuresThisSolve_ >= 3) {
+        primalFailReason_ = PinDecline::kAccuracy;
+        code = 1;
+        break;
+      }
+      if (accuracyFailuresThisSolve_ == 2) factor_.setRaisedThreshold(true);
+      continue;
+    }
+    if (primalExactWeights) {
+      CycleScope ts_(counters_.primalCycles[4]);
+      factor_.solveColumn(rho_, tau_, SolveClass::kTau);
+    }
+    {
+      CycleScope us_(counters_.primalCycles[5]);
+      const double thetaD = s.d[size_t(q)] / acr;
+      if (vBaseValid_) {
+        if (thetaD != 0) {
+          const int32_t* const rri = rho_.index();
+          for (int a = 0, c = rho_.count(); a < c; ++a) touchDualRow(rri[a]);
+        }
+        touchPositions(alphaCol_);
+        touchVar(p);
+        touchVar(q);
+        if (p >= n_) touchDualRow(p - n_);
+        if (q >= n_) touchDualRow(q - n_);
+      }
+      // Primal update.
+      const double step = dir * theta;
+      for (int a = 0; a < ac; ++a) {
+        const int i = ai[a];
+        const int v = s.head[size_t(i)];
+        s.x[size_t(v)] -= step * av[i];
+        s.objective -= s.cost[size_t(v)] * step * av[i];
+      }
+      const bool toLower = dir * acr > 0;
+      const double bound = toLower ? s.lower[size_t(p)] : s.upper[size_t(p)];
+      s.objective += s.cost[size_t(p)] * (bound - s.x[size_t(p)]);
+      s.x[size_t(p)] = bound;
+      s.x[size_t(q)] += step;
+      s.objective += s.cost[size_t(q)] * step;
+      // Dual update, candidates and Devex weights from the pivot row.
+      const double wq = weight(q);
+      {
+        const double* const rv = alphaRow_.values();
+        const int32_t* const rix = alphaRow_.index();
+        const double inv2 = 1.0 / (acr * acr);
+        for (int a = 0, c = alphaRow_.count(); a < c; ++a) {
+          const int j = rix[a];
+          s.d[size_t(j)] -= thetaD * rv[j];
+          if (j == q) continue;
+          if (primalPricing == 1) {
+            const double wj = rv[j] * rv[j] * inv2 * wq;
+            if (wj > weight(j)) setWeight(j, wj);
+          }
+          if (!pInCand_[size_t(j)] && phase2Violated(j)) addCand(j);
+        }
+      }
+      s.d[size_t(q)] = 0;
+      s.d[size_t(p)] = -thetaD;
+      if (primalPricing == 1) setWeight(p, std::max(wq / (acr * acr), 1.0));
+      // DSE weights (the basis-change formula of the dual iteration).
+      {
+        double* const w = s.w.data();
+        const double pn2 = p < n_ ? colNorm2[p] : 1.0;
+        const double inv = 1.0 / acr;
+        const double* const tv = tau_.values();
+        for (int a = 0; a < ac; ++a) {
+          const int i = ai[a];
+          if (i == r) continue;
+          const double k = av[i] * inv;
+          w[i] = primalExactWeights
+                     ? std::max(std::max(w[i] - 2 * k * tv[i] + k * k * wr, k * k / pn2), tol_.weightMin)
+                     : std::max(w[i], std::max(k * k * wr, tol_.weightMin));
+        }
+        w[r] = std::max(wr * inv * inv, tol_.weightMin);
+      }
+      s.head[size_t(r)] = q;
+      s.pos[size_t(q)] = r;
+      s.pos[size_t(p)] = -1;
+      s.status[size_t(q)] = kVarBasic;
+      s.status[size_t(p)] = s.lower[size_t(p)] == s.upper[size_t(p)] ? kVarFixed
+                            : toLower                              ? kVarLower
+                                                                   : kVarUpper;
+      if (q < n_) elig_.setEligible(q, false);
+      if (p < n_ && s.status[size_t(p)] != kVarFixed) elig_.setEligible(p, true);
+      if (!pInCand_[size_t(p)] && phase2Violated(p)) addCand(p);
+      factor_.update(r, q, alphaCol_);
+      for (int a = 0; a < ac; ++a) s.markPosition(ai[a], tolP_[size_t(s.head[size_t(ai[a])])]);
+    }
+    if (theta == 0) {
+      ++zeroSteps;
+      ++counters_.primalZeroSteps;
+    }
+    if (pivotLog)
+      std::fprintf(pivotLog, "P2 it=%lld r=%d out=%d in=%d theta=%.3e cand=%zu\n", (long long)solveIterations_, r,
+                   p, q, theta, pCand_.size());
+    rho_.clear();
+    alphaRow_.clear();
+    alphaCol_.clear();
+    tau_.clear();
+    ++solveIterations_;
+    ++runIt;
+    ++itersSinceRefactor_;
+    ++counters_.primalIterations;
+    ++counters_.primalPhase2Iterations;
+  }
+  rho_.clear();
+  alphaRow_.clear();
+  tau_.clear();
+  if (code != 4) alphaCol_.clear();
+  if (!pbVar_.empty()) {
+    removeBoundPerturbation();
+    // Basics outside their true bounds: the dual loop finishes (the basis
+    // is dual feasible when the run ended with code 0).
+    if (code == 0 || code == 4) {
+      for (int32_t r : s.infeasList)
+        if (s.infeasVal[size_t(r)] > 0) {
+          if (code == 4) alphaCol_.clear();
+          code = 2;
+          break;
+        }
+    }
+  }
+  if (code == 4) {
+    ++counters_.unboundedClaims;
+    code = verifyUnbounded(unboundedQ, unboundedDir) ? 4 : 5;
+    alphaCol_.clear();
+  }
+  if (code == 0) {
+    // Drop stale (feasible) entries so the dual loop's entry sees an empty
+    // list (no entry perturbation of a primal feasible state).
+    size_t k = 0;
+    for (size_t a = 0; a < s.infeasList.size(); ++a) {
+      const int r = s.infeasList[a];
+      if (s.infeasVal[size_t(r)] == 0) {
+        s.inList[size_t(r)] = 0;
+        continue;
+      }
+      s.infeasList[k++] = r;
+    }
+    s.infeasList.resize(k);
+  }
+  return code;
 }
 
 // ---------------------------------------------------------------------------

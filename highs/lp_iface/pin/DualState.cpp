@@ -47,6 +47,7 @@ const char* pinStatusName(PinStatus status) {
     case PinStatus::kIterationLimit: return "iteration_limit";
     case PinStatus::kTimeLimit: return "time_limit";
     case PinStatus::kUnreliable: return "unreliable";
+    case PinStatus::kUnbounded: return "unbounded";
   }
   return "?";
 }
@@ -63,6 +64,7 @@ const char* pinDeclineName(PinDecline reason) {
     case PinDecline::kNoFactor: return "no_factor";
     case PinDecline::kNoModel: return "no_model";
     case PinDecline::kInterrupted: return "interrupted";
+    case PinDecline::kUnprovenUnbounded: return "unproven_unbounded";
     case PinDecline::kCount: break;
   }
   return "?";
