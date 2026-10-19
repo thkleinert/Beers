@@ -305,7 +305,11 @@ class DualSimplex {
   int compactEtas = 2;
   bool tieBreak = true;
   bool driftHalving = true;     // halve maxUpdates on dual drift (6.5)
-  double driftThreshold = 0.01; // ... above this fraction of tolD
+  // ... above this fraction of tolD.  0.01 until M4c: OR10x500 (max drift
+  // 0.056 tolD) then refactored every ~18 updates, 36% of its replay wall;
+  // at 0.1 tree -17% there, neutral (+-1%) on the other traces, whose drift
+  // is either below 0.01 or far above 1 (general30 19, enigma 2400).
+  double driftThreshold = 0.1;
   bool debugObjective = false;  // tests: compare incremental vs exact objective
   bool exactWeightsOnRestore = false;  // cold restores: exact vs unit weights
   int stallWindowMin = 50;
