@@ -84,10 +84,30 @@ struct PinRequest {
   const std::atomic<bool>* interrupt = nullptr;
 };
 
+// objective (original units, offset included) by status (M2-review MED 6):
+//  - Optimal: c^T x + offset recomputed from the verified point; a bound
+//    up to the tolerances (objectiveIsBound = true).
+//  - Cutoff: the verified Lagrangian bound L(y) > cutoff (C5), shift-free;
+//    objectiveIsBound = true, dualBound = objective.
+//  - IterationLimit / TimeLimit: L(y) of the current basis (fresh y, the
+//    ORIGINAL costs, shifts charged) when finite: objectiveIsBound = true,
+//    dualBound = objective.  When some selected bound is infinite there is
+//    no bound: objective = -inf, objectiveIsBound = false.  The shifted
+//    incremental objective is never exported.
+//  - Infeasible: +inf (objectiveIsBound = true).
+//  - Unreliable / NotSolved: not meaningful (objectiveIsBound = false).
+// A tree may use objective as the node's dual bound iff objectiveIsBound.
+// At Cutoff and at limits with objectiveIsBound, colDual / rowDual export
+// the duals of that bound: rowDual = y, colDual = c_j - y^T a_j with the
+// original costs (nonzero on basic shifted variables), so that
+// L(y) = offset + sum_j min(d_j l_j, d_j u_j) + sum_i min(y_i rl_i, y_i ru_i)
+// holds for the exported values.
 struct PinResult {
   PinStatus status = PinStatus::kNotSolved;
   PinDecline reason = PinDecline::kNone;
-  double objective = kLpInf;  // original units, offset included
+  double objective = kLpInf;  // see above
+  bool objectiveIsBound = false;
+  double dualBound = -kLpInf;  // L(y) when computed (Cutoff, limits)
   LpCount iterations = 0;
   bool zeroPivot = false;     // returned without pricing
   bool hasRay = false;
@@ -127,11 +147,14 @@ struct Counters {
   int64_t activations = 0;
   int64_t activationRefactors = 0;
   int64_t weightSeeds = 0;
+  int64_t verifications = 0;    // Optimal verifications from fresh values
+  int64_t verifyFailures = 0;   // ... that failed (refactor / Drift decline)
   int64_t status[8] = {0, 0, 0, 0, 0, 0, 0, 0};       // by PinStatus
   int64_t declines[int(PinDecline::kCount)] = {};
   int64_t events[int(PinEvent::kCount)] = {};
   // rdtsc cycles per kernel: 0 refactor+recompute, 1 CHUZR, 2 BTRAN e_r,
-  // 3 PRICE, 4 ratio test, 5 FTRAN a_q, 6 FTRAN tau, 8 eta append.
+  // 3 PRICE, 4 ratio test, 5 FTRAN a_q, 6 FTRAN tau, 7 Optimal
+  // verification, 8 eta append.
   uint64_t cycles[10] = {};
   double maxDrift = 0;
   double maxDualDrift = 0;  // in units of the dual tolerance
@@ -164,10 +187,18 @@ class DualSimplex {
   // Checkpoints (C1).
   void checkpoint(Checkpoint& cp);
   bool activate(const Checkpoint& cp);
+  // Tests: the eligible partition is consistent and matches the statuses.
+  bool checkEligible() const;
 
   // ---- exports (original units) ----
   bool hasState() const { return state_.valid; }
   double objective() const { return lastObjective_; }
+  // Lagrangian bound L(y) (original units, offset included) of the last
+  // Cutoff claim or limit status (-inf when none); see PinResult.
+  double dualBound() const { return lastDualBound_; }
+  // True when colDual / rowDual currently export the duals of dualBound()
+  // (after Cutoff / limits) instead of the basis duals.
+  bool boundDualsExported() const { return exportBoundDuals_; }
   double colValue(int j) const;
   double rowValue(int i) const;
   double colDual(int j) const;  // reduced cost c_j - a_j^T y
@@ -216,6 +247,17 @@ class DualSimplex {
   // Objective impact |d_j| * range_j above which a boxed wrong-sign dual is
   // flipped at optimality (relative to max(1, |objective|)).
   double cleanupImpact = 1e-9;
+  // Farkas ray conditioning (the check itself is exact for the chosen
+  // vector, so these only affect how often a claim can be certified):
+  // one refinement step of ybar on the basic columns, and ray entries
+  // below farkasDropRel * max|ybar| (scaled) set to zero.
+  int farkasRefineSteps = 1;
+  int boundRefineSteps = 1;  // same for y of the Lagrangian bound (C5)
+  // Test hook (fault injection): when >= 0, the next primal cleanup
+  // returns "primal infeasibility appeared" after this many of its
+  // iterations, as if a numerical infeasibility had shown up (one-shot).
+  int faultPrimalCleanupAfter = -1;
+  double farkasDropRel = 1e-12;
 
  private:
   // Setup / recompute.
@@ -233,10 +275,18 @@ class DualSimplex {
   void addShift(int v, double amount, int64_t* source);
   bool cleanupWrongSign();
   // Primal simplex phase 2 from a primal feasible basis until dual feasible
-  // (after shift removal, C3).  0 done, 1 limit/numerical trouble, 2 primal
-  // infeasibility appeared (back to the dual loop).
+  // (after shift removal, C3).  0 done, 1 numerical trouble, 2 primal
+  // infeasibility appeared (back to the dual loop), 3 iteration limit.
   int primalCleanup(const PinRequest& request);
   bool removeShifts();
+  // Nonbasic reduced costs have the sign their status demands (tolD).
+  bool dualFeasible() const;
+  // Optimality verification from fresh values (M2-review MED 4): structural
+  // values within bounds, row activities A x (recomputed from x) within the
+  // row bounds, reduced costs c_j - y^T a_j recomputed from the row duals
+  // with the signs their statuses demand, all at 1e-7 in original units;
+  // resets the objective to c^T x.  O(nnz(A) + n + m).
+  bool verifyOptimal();
   void applyBound(int v, double lo, double up, IndexedVector& g);
   void setBoundsRaw(const PinEdits& bounds);
   void applyColumnDelta(IndexedVector& g);
@@ -247,6 +297,13 @@ class DualSimplex {
   int chooseRow();
   void price(const IndexedVector& rho);
   bool cutoffProven(double cutoff);
+  // L(y) with fresh y (current costs) and original costs in d~ (C5); false
+  // (bound = -inf) when a selected bound is infinite.  Leaves y and d~ in
+  // boundY_ / boundD_ (scaled).
+  bool lagrangianBound(double& bound);
+  // Iterative refinement of a dense row-space solution y of y^T B = target
+  // (target by basis position), steps rounds.
+  void refineRowSolution(double* y, const double* target, int steps);
   bool farkasProven(int r, double sign);
   void finish(PinResult& result, PinStatus status, PinDecline reason);
   double scaledObjectiveToOriginal() const;
@@ -274,6 +331,10 @@ class DualSimplex {
   IndexedVector colRhs_;   // dim m by row (flip / edit columns)
   IndexedVector flipCol_;  // dim m by position
   std::vector<double> denseRow_;  // m scratch
+  std::vector<double> rayDense_;  // m scratch (ray under check), zero between uses
+  std::vector<double> refineScratch_;  // m scratch (refinement residual by position)
+  std::vector<double> actScratch_, actAbsScratch_, yScratch_;  // m scratch (verification)
+  std::vector<int32_t> rowNnz_;  // m: entries per row
   std::vector<uint8_t> rejected_; // m: rows rejected in this solve
   std::vector<int32_t> rejectedList_;
   std::vector<int32_t> refactorScratch_;
@@ -283,11 +344,16 @@ class DualSimplex {
   int cleanupRounds_ = 0;
   int accuracyFailuresThisSolve_ = 0;
   int shiftRounds_ = 0;
+  int verifyFailuresThisSolve_ = 0;
   int stallCount_ = 0;
   int64_t lastCutoffCheck_ = -1000000;
   int64_t solveIterations_ = 0;
   // Last result (exports).
   double lastObjective_ = kLpInf;
+  double lastDualBound_ = -kLpInf;
+  bool exportBoundDuals_ = false;
+  std::vector<double> boundY_;  // m scaled y of the last L(y)
+  std::vector<double> boundD_;  // n scaled d~ (original costs) of the last L(y)
   std::vector<int32_t> rayIndex_;
   std::vector<double> rayValue_;
   bool hasRay_ = false;

@@ -131,11 +131,14 @@ RatioTest::Result RatioTest::run(const Input& in) {
         if (std::fabs(qAhat_[a]) == best && (pick == gn || qIdx_[a] < qIdx_[pick])) pick = a;
     }
     entering_ = qIdx_[pick];
-    for (size_t a = 0; a < gn; ++a)
-      if (a != pick && qRatio_[a] > std::max(qRatio_[pick], 0.0)) group_.push_back(qIdx_[a]);
     pivot_ = qAhat_[pick];
     ratio_ = qRatio_[pick];
     step_ = std::max(ratio_, 0.0);
+    // Members with r_j < t turn wrong-signed by the step (d_j - t ahat_j
+    // changes sign; r_j < 0 already is): those are the ones the wrong-sign
+    // cleanup must see (M2-review MED 5).
+    for (size_t a = 0; a < gn; ++a)
+      if (a != pick && qRatio_[a] < step_) group_.push_back(qIdx_[a]);
     return kEntering;
   }
 }

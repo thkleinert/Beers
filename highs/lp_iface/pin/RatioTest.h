@@ -66,8 +66,9 @@ class RatioTest {
   double pivot() const { return pivot_; }     // ahat_q
   // Variables to flip (kEntering and kNoCandidate).
   const std::vector<int32_t>& flips() const { return flips_; }
-  // Final group without the entering variable (kEntering): the only
-  // variables whose reduced cost can turn wrong-signed (within tolH).
+  // Members of the final group (without the entering variable) whose ratio
+  // is below the step (kEntering): exactly the variables whose reduced
+  // cost turns (or already is) wrong-signed, within tolH.
   const std::vector<int32_t>& group() const { return group_; }
   int passes() const { return passes_; }
   int candidates() const { return numCandidates_; }

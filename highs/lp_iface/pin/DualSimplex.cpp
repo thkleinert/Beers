@@ -95,6 +95,17 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   colRhs_.setup(m_, fill);
   flipCol_.setup(m_, fill);
   denseRow_.assign(size_t(m_), 0.0);
+  rayDense_.assign(size_t(m_), 0.0);
+  refineScratch_.assign(size_t(m_), 0.0);
+  actScratch_.assign(size_t(m_), 0.0);
+  actAbsScratch_.assign(size_t(m_), 0.0);
+  yScratch_.assign(size_t(m_), 0.0);
+  boundY_.assign(size_t(m_), 0.0);
+  boundD_.assign(size_t(n_), 0.0);
+  exportBoundDuals_ = false;
+  lastDualBound_ = -kLpInf;
+  rowNnz_.assign(size_t(m_), 0);
+  for (int32_t e = 0, ne = lp_.colStart()[n_]; e < ne; ++e) ++rowNnz_[size_t(lp_.rowIndex()[e])];
   rejected_.assign(size_t(m_), 0);
   rejectedList_.clear();
   elig_.build(lp_, nullptr);
@@ -365,6 +376,99 @@ bool DualSimplex::removeShifts() {
   return infeasible;
 }
 
+bool DualSimplex::dualFeasible() const {
+  const DualState& s = state_;
+  for (int v = 0, nm = n_ + m_; v < nm; ++v) {
+    const uint8_t st = s.status[size_t(v)];
+    const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
+    if ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
+        (st == kVarFree && std::fabs(dj) > tol))
+      return false;
+  }
+  return true;
+}
+
+bool DualSimplex::verifyOptimal() {
+  // All checks run on the scaled data; every comparison is of the form
+  // |q'| <= tol' where q' and tol' are the original-unit quantity and
+  // tolerance times the same power of two, so each check is exactly the
+  // original-unit check at 1e-7.  The only allowance beyond tolP / tolD is
+  // the rounding of the check's own sum, (nnz + 64) 2^-53 times the sum of
+  // the magnitudes of its terms (a basic solution cannot be resolved more
+  // finely than that).  One pass over the columns, O(nnz(A) + n + m).
+  const uint64_t t0 = cycles();
+  ++counters_.verifications;
+  DualState& s = state_;
+  const int32_t* const cs = lp_.colStart();
+  const int32_t* const ri = lp_.rowIndex();
+  const double* const cv = lp_.colValue();
+  constexpr double kU = 1.1102230246251565e-16;
+  bool ok = true;
+  double* const act = actScratch_.data();
+  double* const actAbs = actAbsScratch_.data();
+  double* const y = yScratch_.data();
+  for (int i = 0; i < m_; ++i) {
+    act[i] = 0;
+    actAbs[i] = 0;
+    y[i] = s.d[size_t(n_ + i)] - s.cost[size_t(n_ + i)];
+  }
+  CompSum obj;
+  for (int j = 0; j < n_; ++j) {
+    const double xj = s.x[size_t(j)];
+    const double tol = tolP_[size_t(j)];
+    // Structural value within its bounds.
+    if (xj < s.lower[size_t(j)] - tol || xj > s.upper[size_t(j)] + tol) ok = false;
+    const uint8_t st = s.status[size_t(j)];
+    const int32_t b = cs[j], e1 = cs[j + 1];
+    if (xj != 0) {
+      obj.add(s.cost[size_t(j)] * xj);
+      for (int32_t e = b; e < e1; ++e) {
+        const double t = cv[e] * xj;
+        act[ri[e]] += t;
+        actAbs[ri[e]] += std::fabs(t);
+      }
+    }
+    if (st == kVarFixed) continue;
+    // Reduced cost d_j = c_j - y^T a_j from the row duals, sign by status
+    // (basic: |d_j| <= tolD).  The fresh value replaces the incremental one
+    // so that the exported duals are the verified ones.
+    double dj = s.cost[size_t(j)], mag = std::fabs(dj);
+    for (int32_t e = b; e < e1; ++e) {
+      const double t = y[ri[e]] * cv[e];
+      dj -= t;
+      mag += std::fabs(t);
+    }
+    const double tolD = tolD_[size_t(j)] + double(e1 - b + 64) * kU * mag;
+    if ((st == kVarBasic && std::fabs(dj) > tolD) || (st == kVarLower && dj < -tolD) ||
+        (st == kVarUpper && dj > tolD) || (st == kVarFree && std::fabs(dj) > tolD))
+      ok = false;
+    else if (st != kVarBasic)
+      s.d[size_t(j)] = dj;
+  }
+  // Row activities A x (from x, not the incremental logical values) within
+  // the row bounds; logical reduced costs y_i by status.
+  const int32_t* const rowNnz = rowNnz_.data();
+  for (int i = 0; i < m_; ++i) {
+    const int v = n_ + i;
+    const double tol = tolP_[size_t(v)] + double(rowNnz[i] + 64) * kU * actAbs[i];
+    if (act[i] < s.lower[size_t(v)] - tol || act[i] > s.upper[size_t(v)] + tol) ok = false;
+    const uint8_t st = s.status[size_t(v)];
+    const double d = s.d[size_t(v)], tolD = tolD_[size_t(v)];
+    if ((st == kVarLower && d < -tolD) || (st == kVarUpper && d > tolD) ||
+        (st == kVarFree && std::fabs(d) > tolD))
+      ok = false;
+    if (s.cost[size_t(v)] != 0) obj.add(s.cost[size_t(v)] * s.x[size_t(v)]);
+  }
+  if (ok) {
+    // The exported objective is the recomputed c^T x (+ offset in finish).
+    s.objective = obj.value();
+  } else {
+    ++counters_.verifyFailures;
+  }
+  counters_.cycles[7] += cycles() - t0;
+  return ok;
+}
+
 bool DualSimplex::cleanupWrongSign() {
   DualState& s = state_;
   if (s.wrongSign.empty()) return false;
@@ -459,6 +563,7 @@ void DualSimplex::rebuildEligible() {
 
 bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights) {
   if (!loaded_) return false;
+  exportBoundDuals_ = false;
   DualState& s = state_;
   for (int32_t v : s.shifted) s.cost[size_t(v)] = baseCost_[size_t(v)];
   s.shifted.clear();
@@ -573,9 +678,12 @@ PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& re
   solveIterations_ = 0;
   accuracyFailuresThisSolve_ = 0;
   shiftRounds_ = 0;
+  verifyFailuresThisSolve_ = 0;
   stallCount_ = 0;
   lastCutoffCheck_ = -1000000;
   hasRay_ = false;
+  exportBoundDuals_ = false;
+  lastDualBound_ = -kLpInf;
   ++counters_.solves;
   ++counters_.coldSolves;
   if (!loaded_) {
@@ -596,9 +704,12 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
   solveIterations_ = 0;
   accuracyFailuresThisSolve_ = 0;
   shiftRounds_ = 0;
+  verifyFailuresThisSolve_ = 0;
   stallCount_ = 0;
   lastCutoffCheck_ = -1000000;
   hasRay_ = false;
+  exportBoundDuals_ = false;
+  lastDualBound_ = -kLpInf;
   ++counters_.solves;
   ++counters_.warmSolves;
   if (!loaded_ || !state_.valid) {
@@ -645,10 +756,20 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
     }
     s.infeasList.resize(k);
     if (k == 0) {
-      res.zeroPivot = true;
-      ++counters_.zeroPivotSolves;
-      finish(res, PinStatus::kOptimal, PinDecline::kNone);
-      return res;
+      if (verifyOptimal()) {
+        res.zeroPivot = true;
+        ++counters_.zeroPivotSolves;
+        finish(res, PinStatus::kOptimal, PinDecline::kNone);
+        return res;
+      }
+      // Fresh values contradict the incremental state: recompute from a
+      // fresh factor and let the dual loop finish (6.5 drift path).
+      ++verifyFailuresThisSolve_;
+      if (!refactorAndRecompute(true)) {
+        finish(res, PinStatus::kUnreliable, PinDecline::kNoFactor);
+        return res;
+      }
+      fixDualInfeasibility(true);
     }
   }
   return iterate(request, res);
@@ -664,6 +785,8 @@ void DualSimplex::checkpoint(Checkpoint& cp) {
 bool DualSimplex::activate(const Checkpoint& cp) {
   if (!loaded_ || cp.generation != generation_ || !cp.state.valid) return false;
   ++counters_.activations;
+  exportBoundDuals_ = false;
+  hasRay_ = false;
   const uint8_t* const ns = cp.state.status.data();
   for (int j = 0; j < n_; ++j) {
     const bool on = varEligible(ns[j]);
@@ -700,6 +823,18 @@ bool DualSimplex::activate(const Checkpoint& cp) {
       fixDualInfeasibility(true);
     }
   }
+  // The Harris ramp and the own refactor trigger count the updates on top
+  // of the restored factor (M2-review LOW: they were left at the
+  // pre-activate solve's count).
+  itersSinceRefactor_ = factor_.numUpdates();
+  lastObjective_ = kLpInf;
+  return true;
+}
+
+bool DualSimplex::checkEligible() const {
+  if (!loaded_ || !elig_.check(lp_)) return false;
+  for (int j = 0; j < n_; ++j)
+    if (elig_.isEligible(j) != varEligible(state_.status[size_t(j)])) return false;
   return true;
 }
 
@@ -766,126 +901,260 @@ void DualSimplex::price(const IndexedVector& rho) {
   alphaRow_.pack(tol_.drop);
 }
 
-bool DualSimplex::cutoffProven(double cutoff) {
-  ++counters_.cutoffChecks;
+void DualSimplex::refineRowSolution(double* y, const double* target, int steps) {
+  // Iterative refinement of y^T B = target^T (positions): the residual on
+  // the basic columns is computed in long double and solved back through
+  // the current factor.  The residual is tiny and the solve kernels drop
+  // entries below an absolute tolerance, so it is scaled up by a power of
+  // two (exact) and the correction scaled back.
   const DualState& s = state_;
+  const int32_t* const cs = lp_.colStart();
+  const int32_t* const ri = lp_.rowIndex();
+  const double* const cv = lp_.colValue();
+  std::vector<double>& res = refineScratch_;
+  for (int step = 0; step < steps; ++step) {
+    double resMax = 0;
+    for (int q = 0; q < m_; ++q) {
+      const int v = s.head[size_t(q)];
+      long double z = 0;
+      if (v < n_) {
+        for (int32_t e = cs[v]; e < cs[v + 1]; ++e) z += static_cast<long double>(y[ri[e]]) * cv[e];
+      } else {
+        z = -y[v - n_];
+      }
+      z -= target[q];
+      res[size_t(q)] = double(z);
+      resMax = std::max(resMax, std::fabs(res[size_t(q)]));
+    }
+    if (!(resMax > 0) || !std::isfinite(resMax)) return;
+    int ex = 0;
+    std::frexp(resMax, &ex);
+    rowRhs_.clear();
+    for (int q = 0; q < m_; ++q)
+      if (res[size_t(q)] != 0) rowRhs_.set(q, std::ldexp(res[size_t(q)], -ex));
+    factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
+    rowRhs_.clear();
+    const double* const dv = rho_.values();
+    for (int i = 0; i < m_; ++i)
+      if (dv[i] != 0) y[i] -= std::ldexp(dv[i], ex);
+    rho_.clear();
+  }
+}
+
+bool DualSimplex::lagrangianBound(double& bound) {
+  // One consistent set of values (M2-review MED 3): y is solved fresh from
+  // the current (possibly shifted) basic costs and refined; rows with a
+  // basic logical take their exact value y_i = -cost_{n+i} (a choice of
+  // y, so still one vector); then d~_j = c_j - y^T a_j is computed from
+  // that y with the ORIGINAL costs for EVERY structural, basics included,
+  // and L(y) from those d~ and y only.  Any y gives a valid bound; the
+  // only tolerance is that an infinite-side d~_j indistinguishable from
+  // zero, |d~_j| <= tau_j = 2 (nnz_j + 2) 2^-53 (|c_j| + sum |y_i a_ij|),
+  // is ignored.  The rounding of the sum is subtracted from L.
+  const DualState& s = state_;
+  double* const y = boundY_.data();
   rowRhs_.clear();
   for (int r = 0; r < m_; ++r) {
     const double c = s.cost[size_t(s.head[size_t(r)])];
     if (c != 0) rowRhs_.set(r, c);
   }
   factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
-  const double* const y = rho_.values();
+  rowRhs_.clear();
+  {
+    const double* const yv = rho_.values();
+    for (int i = 0; i < m_; ++i) y[i] = yv[i];
+  }
+  rho_.clear();
+  if (boundRefineSteps > 0) {
+    double* const target = yScratch_.data();
+    for (int q = 0; q < m_; ++q) target[q] = s.cost[size_t(s.head[size_t(q)])];
+    refineRowSolution(y, target, boundRefineSteps);
+  }
+  for (int i = 0; i < m_; ++i)
+    if (s.status[size_t(n_ + i)] == kVarBasic) y[i] = -s.cost[size_t(n_ + i)];
   const int32_t* const cs = lp_.colStart();
   const int32_t* const ri = lp_.rowIndex();
   const double* const cv = lp_.colValue();
+  constexpr double kU = 1.1102230246251565e-16;  // 2^-53
   // Products d~ * bound are scale-invariant (powers of two cancel), so the
   // scaled data give the original-unit sum exactly up to rounding.
   CompSum L;
   L.add(lp_.offset());
+  double err = 0;
   bool claim = true;
-  for (int j = 0; j < n_ && claim; ++j) {
-    double dj;
-    if (s.status[size_t(j)] == kVarBasic) {
-      // y^T a_j = cost_j exactly for basics: d~_j = -shift_j (no noise).
-      dj = baseCost_[size_t(j)] - s.cost[size_t(j)];
-    } else {
-      dj = baseCost_[size_t(j)];
-      for (int32_t e = cs[j]; e < cs[j + 1]; ++e) dj -= y[ri[e]] * cv[e];
+  for (int j = 0; j < n_; ++j) {
+    long double dl = baseCost_[size_t(j)];
+    double mag = std::fabs(baseCost_[size_t(j)]);
+    for (int32_t e = cs[j]; e < cs[j + 1]; ++e) {
+      const double yv = y[ri[e]];
+      if (yv == 0) continue;
+      dl -= static_cast<long double>(yv) * cv[e];
+      mag += std::fabs(yv * cv[e]);
     }
-    if (dj == 0) continue;
+    const double dj = double(dl);
+    boundD_[size_t(j)] = dj;
+    if (dj == 0 || !claim) continue;
+    const double tau = 2.0 * double(cs[j + 1] - cs[j] + 2) * kU * mag;
     const double b = dj > 0 ? s.lower[size_t(j)] : s.upper[size_t(j)];
-    if (std::isinf(b)) claim = false;
-    else L.add(dj * b);
+    if (std::isinf(b)) {
+      if (std::fabs(dj) > tau) claim = false;
+      continue;
+    }
+    L.add(dj * b);
+    err += (tau + 2 * kU * std::fabs(dj)) * std::fabs(b);
   }
   for (int i = 0; i < m_ && claim; ++i) {
-    // Basic logical: y_i = -cost_{n+i} exactly (0 unless shifted).
-    const double yi = s.status[size_t(n_ + i)] == kVarBasic ? -s.cost[size_t(n_ + i)] : y[i];
+    const double yi = y[i];
     if (yi == 0) continue;
     const double b = yi > 0 ? s.lower[size_t(n_ + i)] : s.upper[size_t(n_ + i)];
-    if (std::isinf(b)) claim = false;
-    else L.add(yi * b);
+    if (std::isinf(b)) {
+      claim = false;
+      break;
+    }
+    L.add(yi * b);
+    err += 2 * kU * std::fabs(yi * b);
   }
-  rho_.clear();
-  return claim && L.value() > cutoff;
+  bound = claim ? L.value() - err : -kLpInf;
+  return claim;
+}
+
+bool DualSimplex::cutoffProven(double cutoff) {
+  ++counters_.cutoffChecks;
+  double L;
+  if (!lagrangianBound(L)) return false;
+  lastDualBound_ = L;
+  return L > cutoff;
 }
 
 bool DualSimplex::farkasProven(int r, double sign) {
   ++counters_.infeasibleChecks;
+  hasRay_ = false;
   const DualState& s = state_;
   const double* const y = rho_.values();
-  const int32_t* const yi = rho_.index();
-  const int yc = rho_.count();
   const int32_t* const cs = lp_.colStart();
   const int32_t* const ri = lp_.rowIndex();
   const double* const cv = lp_.colValue();
-  CompSum M, absSum;
   const int p = s.head[size_t(r)];
-  // Entries the ratio test treated as zero (|ahat| <= candidate tolerance,
-  // scaled) cannot move the leaving row; on an infinite side they are
-  // rounding noise of a structurally zero tableau entry and are skipped.
-  const double noise = tol_.candidate;
-  // Basic variables: z_B = sign * e_r exactly (rho^T B = e_r^T); the
-  // computed products are rounding noise and are not used.
-  for (int j = 0; j < n_; ++j) {
-    double z = 0;
-    if (s.status[size_t(j)] == kVarBasic) {
-      if (j != p) continue;
-      z = sign;
-    } else {
-      for (int32_t e = cs[j]; e < cs[j + 1]; ++e) z += y[ri[e]] * cv[e];
-      z *= sign;
-    }
-    if (z == 0) continue;
-    const double b = z > 0 ? s.upper[size_t(j)] : s.lower[size_t(j)];
-    if (std::isinf(b)) {
-      if (std::fabs(z) <= noise) continue;
-      return false;
-    }
-    M.add(z * b);
-    absSum.add(std::fabs(z) / scale_[size_t(j)]);
-  }
-  for (int a = 0; a < yc; ++a) {
-    const int i = yi[a];
-    const int v = n_ + i;
-    double z = -sign * y[i];
-    if (s.status[size_t(v)] == kVarBasic) {
-      if (v != p) continue;
-      z = sign;
-    }
-    if (z == 0) continue;
-    const double b = z > 0 ? s.upper[size_t(v)] : s.lower[size_t(v)];
-    if (std::isinf(b)) {
-      if (std::fabs(z) <= noise) continue;
-      return false;
-    }
-    M.add(z * b);
-    absSum.add(std::fabs(z) / scale_[size_t(v)]);
-  }
-  if (debugObjective && !(M.value() + tol_.primal * absSum.value() < 0))
-    std::fprintf(stderr, "unproven: M=%.6g abs=%.6g delta=%.6g tolP_p=%.3g cands=%d flips=%zu\n",
-                 M.value(), absSum.value(), s.x[size_t(p)] - (sign < 0 ? s.lower[size_t(p)] : s.upper[size_t(p)]),
-                 tolP_[size_t(p)], ratio_.candidates(), ratio_.flips().size());
-  if (!(M.value() + tol_.primal * absSum.value() < 0)) return false;
+  // The multiplier vector ybar (scaled rows) is fixed FIRST; every quantity
+  // of the check is then computed from it, and exactly this vector is
+  // exported (finding M2-review 3).  Choosing which entries to keep is a
+  // heuristic; soundness only needs the check below to be honest about the
+  // vector it certifies:
+  //  - rows with a basic logical (other than the leaving one) are 0 in
+  //    exact arithmetic (z_{n+i} = -ybar_i must vanish): set to 0;
+  //  - nonbasic logical entries the ratio test rejected as candidates
+  //    (|ahat| <= candidate tolerance) that point at an infinite side are
+  //    set to 0 (they cannot be certified either way).
   rayIndex_.clear();
   rayValue_.clear();
-  for (int a = 0; a < yc; ++a) {
-    const int i = yi[a];
-    if (y[i] == 0) continue;
-    // Rows with a basic logical (other than the leaving one) have ybar_i = 0
-    // in exact arithmetic; the computed value is rounding noise.
-    if (s.status[size_t(n_ + i)] == kVarBasic && n_ + i != p) continue;
-    // Entries skipped as noise above (infinite side) are not exported.
-    if (n_ + i != p && std::fabs(y[i]) <= noise) {
-      const double z = -sign * y[i];
-      const double b = z > 0 ? s.upper[size_t(n_ + i)] : s.lower[size_t(n_ + i)];
-      if (std::isinf(b)) continue;
-    }
-    rayIndex_.push_back(i);
-    rayValue_.push_back(-sign * y[i] / scale_[size_t(n_ + i)]);
+  std::vector<double>& yb = rayDense_;
+  for (int i = 0; i < m_; ++i) yb[size_t(i)] = sign * y[i];
+  rho_.clear();
+
+  if (farkasRefineSteps > 0) {
+    // Refinement towards ybar^T B = sign e_r^T reduces BTRAN noise on
+    // basic columns with an infinite side to rounding level.
+    double* const target = yScratch_.data();
+    for (int q = 0; q < m_; ++q) target[q] = q == r ? sign : 0.0;
+    refineRowSolution(yb.data(), target, farkasRefineSteps);
   }
-  hasRay_ = true;
-  return true;
+  double ymax = 0;
+  for (int i = 0; i < m_; ++i) ymax = std::max(ymax, std::fabs(yb[size_t(i)]));
+  const double yDrop = farkasDropRel * ymax;
+  for (int i = 0; i < m_; ++i) {
+    const int v = n_ + i;
+    const double yv = yb[size_t(i)];
+    if (yv == 0) continue;
+    bool keep = true;
+    if (v != p) {
+      const uint8_t st = s.status[size_t(v)];
+      if (st == kVarBasic) {
+        keep = false;
+      } else if (std::fabs(yv) <= yDrop) {
+        keep = false;
+      } else {
+        const double z = -yv;
+        const double b = z > 0 ? s.upper[size_t(v)] : s.lower[size_t(v)];
+        if (std::isinf(b) && std::fabs(yv) <= tol_.candidate) keep = false;
+      }
+    }
+    if (keep)
+      rayIndex_.push_back(i);
+    else
+      yb[size_t(i)] = 0;
+  }
+  // z_j = ybar^T a_j for EVERY structural (basic ones included), in long
+  // double.  An entry on an infinite side may be ignored only when it is
+  // indistinguishable from zero at working precision: |z_j| <= tau_j =
+  // 2 (nnz_j + 1) 2^-53 sum_i |ybar_i a_ij| (a rigorous bound on the rounding
+  // of a double evaluation of the product, with safety factor 2).  The
+  // ratio |z_j| / sum |ybar_i a_ij| is invariant under the power-of-two
+  // scaling, so the test is the same in original units.  Anything larger
+  // voids the claim (M2-review 1): the ratio test treated such a column as
+  // a non-candidate (|ahat| <= 1e-9), but it would also have failed the
+  // pivot acceptance (|ahat_q| >= 1e-7), so the correct outcome is "not
+  // certified" (refactor and retry, then Unreliable), never Infeasible.
+  constexpr double kU = 1.1102230246251565e-16;  // 2^-53
+  CompSum M, absSum;
+  double errM = 0;
+  bool claim = true;
+  for (int j = 0; j < n_ && claim; ++j) {
+    long double z = 0;
+    double zabs = 0;
+    for (int32_t e = cs[j]; e < cs[j + 1]; ++e) {
+      const double yv = yb[size_t(ri[e])];
+      if (yv == 0) continue;
+      z += static_cast<long double>(yv) * cv[e];
+      zabs += std::fabs(yv * cv[e]);
+    }
+    if (zabs == 0) continue;
+    const double zd = double(z);
+    const double tau = 2.0 * double(cs[j + 1] - cs[j] + 1) * kU * zabs;
+    if (zd == 0) continue;
+    const double b = zd > 0 ? s.upper[size_t(j)] : s.lower[size_t(j)];
+    if (std::isinf(b)) {
+      if (std::fabs(zd) <= tau) continue;
+      claim = false;
+      break;
+    }
+    M.add(zd * b);
+    errM += (tau + 2 * kU * std::fabs(zd)) * std::fabs(b);
+    absSum.add(std::fabs(zd) / scale_[size_t(j)]);
+  }
+  // Logical columns: z_{n+i} = -ybar_i exactly.
+  for (size_t a = 0; a < rayIndex_.size() && claim; ++a) {
+    const int i = rayIndex_[a];
+    const int v = n_ + i;
+    const double z = -yb[size_t(i)];
+    const double b = z > 0 ? s.upper[size_t(v)] : s.lower[size_t(v)];
+    if (std::isinf(b)) {
+      claim = false;
+      break;
+    }
+    M.add(z * b);
+    errM += 2 * kU * std::fabs(z * b);
+    absSum.add(std::fabs(z) / scale_[size_t(v)]);
+  }
+  // Infeasible even with every bound relaxed by tolP (C5), with the
+  // rounding of M accounted for.
+  const double lhs = M.value() + errM + tol_.primal * absSum.value();
+  if (debugObjective && claim && !(lhs < 0))
+    std::fprintf(stderr, "unproven: M=%.6g err=%.3g abs=%.6g delta=%.6g tolP_p=%.3g cands=%d flips=%zu\n",
+                 M.value(), errM, absSum.value(),
+                 s.x[size_t(p)] - (sign < 0 ? s.lower[size_t(p)] : s.upper[size_t(p)]),
+                 tolP_[size_t(p)], ratio_.candidates(), ratio_.flips().size());
+  claim = claim && lhs < 0;
+  if (claim) {
+    rayValue_.reserve(rayIndex_.size());
+    for (int32_t i : rayIndex_) rayValue_.push_back(-yb[size_t(i)] / scale_[size_t(n_ + i)]);
+    hasRay_ = true;
+  }
+  for (int32_t i : rayIndex_) yb[size_t(i)] = 0;
+  if (!claim) {
+    rayIndex_.clear();
+    rayValue_.clear();
+  }
+  return claim;
 }
 
 double DualSimplex::scaledObjectiveToOriginal() const {
@@ -898,6 +1167,41 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   res.iterations = solveIterations_;
   res.hasRay = status == PinStatus::kInfeasible && hasRay_;
   res.objective = state_.valid ? scaledObjectiveToOriginal() : kLpInf;
+  res.objectiveIsBound = false;
+  res.dualBound = -kLpInf;
+  exportBoundDuals_ = false;
+  // Exported objective by status (M2-review MED 6; see PinResult).
+  switch (status) {
+    case PinStatus::kOptimal:
+      res.objectiveIsBound = true;
+      break;
+    case PinStatus::kInfeasible:
+      res.objective = kLpInf;
+      res.objectiveIsBound = true;
+      break;
+    case PinStatus::kCutoff:
+      // The verified Lagrangian bound of the claim, not the shifted
+      // incremental objective.
+      res.objective = res.dualBound = lastDualBound_;
+      res.objectiveIsBound = true;
+      exportBoundDuals_ = true;
+      break;
+    case PinStatus::kIterationLimit:
+    case PinStatus::kTimeLimit: {
+      double L = -kLpInf;
+      if (state_.valid && lagrangianBound(L)) {
+        lastDualBound_ = L;
+        res.objective = res.dualBound = L;
+        res.objectiveIsBound = true;
+        exportBoundDuals_ = true;
+      } else {
+        res.objective = -kLpInf;
+      }
+      break;
+    }
+    default:
+      break;
+  }
   if (debugObjective && state_.valid) {
     double ex = 0;
     for (int v = 0; v < n_ + m_; ++v) ex += state_.cost[size_t(v)] * state_.x[size_t(v)];
@@ -1009,9 +1313,24 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           }
           ++shiftRounds_;
           const int pc = primalCleanup(req);
+          if (pc == 3) {
+            // Iteration limit inside the cleanup: a limit, not a decline.
+            // The state is dual infeasible without shifts; the exported
+            // objective is L(y) or "no bound", and the next solve repairs
+            // the duals (final check / verification).
+            finish(res, PinStatus::kIterationLimit, PinDecline::kNone);
+            return res;
+          }
           if (pc == 1) {
             finish(res, PinStatus::kUnreliable, PinDecline::kDualInfeasibleAfterShift);
             return res;
+          }
+          if (pc == 2) {
+            // Primal infeasibility appeared before the cleanup finished:
+            // the remaining dual infeasibilities must be repaired (flip
+            // boxed, shift the rest) before the dual loop resumes, or the
+            // loop could end "optimal" with |d_j| > tolD (M2-review HIGH 2).
+            fixDualInfeasibility(true);
           }
         }
         continue;
@@ -1021,6 +1340,31 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         continue;
       }
       s.wrongSign.clear();
+      // Final dual-feasibility check before any Optimal return.
+      if (!dualFeasible()) {
+        if (shiftRounds_ >= 3) {
+          finish(res, PinStatus::kUnreliable, PinDecline::kDualInfeasibleAfterShift);
+          return res;
+        }
+        ++shiftRounds_;
+        fixDualInfeasibility(true);
+        continue;
+      }
+      // Verification from fresh values in original units (6.5, C2); on
+      // failure refactor, recompute and continue once, then decline.
+      if (!verifyOptimal()) {
+        if (++verifyFailuresThisSolve_ >= 2) {
+          finish(res, PinStatus::kUnreliable, PinDecline::kDrift);
+          return res;
+        }
+        const bool okf = refactorAndRecompute(true);
+        if (!okf) {
+          finish(res, PinStatus::kUnreliable, PinDecline::kNoFactor);
+          return res;
+        }
+        fixDualInfeasibility(true);
+        continue;
+      }
       finish(res, PinStatus::kOptimal, PinDecline::kNone);
       return res;
     }
@@ -1277,7 +1621,11 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
   const int maxIter = 10 * (m_ + 10);
   const double* const colNorm2 = lp_.colNorm2();
   for (int it = 0; it < maxIter; ++it) {
-    if (solveIterations_ >= req.iterationLimit) return 1;
+    if (faultPrimalCleanupAfter >= 0 && it >= faultPrimalCleanupAfter) {
+      faultPrimalCleanupAfter = -1;  // one-shot test hook
+      return 2;
+    }
+    if (solveIterations_ >= req.iterationLimit) return 3;
     if (factor_.refactorReason() != RefactorReason::kNone || itersSinceRefactor_ >= maxUpdates_) {
       if (!refactorAndRecompute(true)) return 1;
     }
@@ -1472,6 +1820,7 @@ double DualSimplex::rowValue(int i) const {
 }
 
 double DualSimplex::colDual(int j) const {
+  if (exportBoundDuals_) return boundD_[size_t(j)] / scale_[size_t(j)];
   const uint8_t st = state_.status[size_t(j)];
   if (st == kVarBasic) return 0.0;
   const double dj = st == kVarFixed ? freshReducedCost(j) : state_.d[size_t(j)];
@@ -1480,6 +1829,7 @@ double DualSimplex::colDual(int j) const {
 
 double DualSimplex::rowDual(int i) const {
   const size_t v = size_t(n_ + i);
+  if (exportBoundDuals_) return boundY_[size_t(i)] / scale_[v];
   return (state_.d[v] - state_.cost[v]) / scale_[v];
 }
 

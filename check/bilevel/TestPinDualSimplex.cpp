@@ -4,10 +4,22 @@
 //  hand      small hand LPs: optimal, infeasible (certified ray), cutoff
 //            (verified bound), boxed flips (BFRT), fixed/free columns,
 //            ranged rows, degenerate pairs; KKT check in original units.
+//            M2-review regressions: near-zero unbounded column (false
+//            Infeasible), forced primal-cleanup interruption, Harris group,
+//            tolerance edges (1e-8 / 1e-6 at coefficient scales 1, 1e6,
+//            1e-6), tight cutoffs with cost shifts.
 //  random    random bounded LPs (mixed column/row bound types, badly scaled
-//            rows/columns) vs a native reference solve: status, objective,
-//            KKT; warm re-solves after random bound edits; checkpoint
-//            save/activate restores the vectors exactly.
+//            rows/columns) vs a native reference solve.  Soundness is
+//            decided by independent certificates: rigorous Farkas check
+//            (long double, rounding bound, tolP relaxation), Lagrangian
+//            bound recomputed from the exported duals for Cutoff and
+//            limits, KKT at 1e-7 for Optimal; native decides objective
+//            agreement.  Warm re-solves after random edits, tight cutoffs,
+//            iteration limits 1..5 that must warm-start to the answer,
+//            checkpoint/restore with outstanding shifts (whole state,
+//            eligible partition, next solve vs cold).  Default 160 trials
+//            of one seed; HBS_PIN_FUZZ=1 runs 2000 trials x seeds 1..6
+//            (HBS_PIN_FUZZ_TRIALS / HBS_PIN_FUZZ_SEEDS override).
 //  workload  .pinwl replays (~/benchmarks/pin-node-lp-20261018/workloads or
 //            HBS_PIN_WORKLOAD_DIR; skipped when absent): per epoch cold seed,
 //            warm tree records, reinstalls via checkpoint or cold restore;
@@ -52,6 +64,16 @@ void check(bool ok, const std::string& what) {
   }
 }
 
+inline uint64_t tsc() {
+#if defined(__x86_64__)
+  unsigned lo, hi;
+  __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
+  return (uint64_t(hi) << 32) | lo;
+#else
+  return 0;
+#endif
+}
+
 std::string fmt(double v) {
   char b[64];
   std::snprintf(b, sizeof b, "%.12g", v);
@@ -59,6 +81,8 @@ std::string fmt(double v) {
 }
 
 // ---- model helpers ---------------------------------------------------------
+
+const double inf = kLpInf;
 
 struct Dense {
   int m = 0, n = 0;
@@ -90,11 +114,18 @@ LpModel toModel(Dense& A, const std::vector<double>& c, const std::vector<double
   return md;
 }
 
-// KKT check in original units from the engine's exports.  Returns the worst
-// violations; ok iff all <= tol.
+constexpr double kU = 1.1102230246251565e-16;  // 2^-53
+
+// KKT check in original units from the engine's exports (the 1e-7 contract
+// of spec C2/C5).  Primal: column values and row activities A x (from x)
+// within bounds; dual: c_j - y^T a_j and y_i with the signs their statuses
+// demand.  A violation is measured beyond the floating-point resolution of
+// the quantity, (nnz + 64) 2^-53 sum |terms|, the same allowance the
+// engine's own verification uses.  residual / redcost: consistency of the
+// exported row values and reduced costs (relative).
 struct Kkt {
   double primal = 0, dual = 0, residual = 0, redcost = 0, objective = 0;
-  bool ok(double tol = 1e-6) const {
+  bool ok(double tol = 1e-7) const {
     return primal <= tol && dual <= tol && residual <= tol && redcost <= tol;
   }
   std::string str() const {
@@ -115,33 +146,48 @@ Kkt kktCheck(const LpModel& md, const std::vector<double>& cl, const std::vector
   LpBasis b;
   ds.getBasis(b);
   const int n = md.num_col, m = md.num_row;
-  std::vector<double> act(static_cast<size_t>(m), 0.0);
-  double obj = md.offset;
+  std::vector<long double> act(static_cast<size_t>(m), 0.0L);
+  std::vector<double> actAbs(static_cast<size_t>(m), 0.0);
+  std::vector<int> rowNnz(static_cast<size_t>(m), 0);
+  long double obj = md.offset;
+  auto beyond = [](double viol, double allow) { return std::max(0.0, viol - allow); };
   for (int j = 0; j < n; ++j) {
-    obj += md.col_cost[size_t(j)] * x[size_t(j)];
-    double dj = md.col_cost[size_t(j)];
-    for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e) {
-      act[size_t(md.a_index[size_t(e)])] += md.a_value[size_t(e)] * x[size_t(j)];
-      dj -= md.a_value[size_t(e)] * y[size_t(md.a_index[size_t(e)])];
+    obj += static_cast<long double>(md.col_cost[size_t(j)]) * x[size_t(j)];
+    long double dj = md.col_cost[size_t(j)];
+    double mag = std::fabs(md.col_cost[size_t(j)]);
+    const LpIndex b0 = md.a_start[size_t(j)], b1 = md.a_start[size_t(j) + 1];
+    for (LpIndex e = b0; e < b1; ++e) {
+      const size_t i = size_t(md.a_index[size_t(e)]);
+      const double a = md.a_value[size_t(e)];
+      act[i] += static_cast<long double>(a) * x[size_t(j)];
+      actAbs[i] += std::fabs(a * x[size_t(j)]);
+      ++rowNnz[i];
+      dj -= static_cast<long double>(a) * y[i];
+      mag += std::fabs(a * y[i]);
     }
-    k.redcost = std::max(k.redcost, std::fabs(dj - d[size_t(j)]) / (1 + std::fabs(dj)));
+    const double djd = double(dj);
+    const double allow = double(b1 - b0 + 64) * kU * mag;
+    k.redcost = std::max(k.redcost, std::fabs(djd - d[size_t(j)]) / (1 + std::fabs(djd)));
     const double l = cl[size_t(j)], u = cu[size_t(j)];
     k.primal = std::max(k.primal, std::max(l - x[size_t(j)], x[size_t(j)] - u));
     const LpBasisStatus st = b.col_status[size_t(j)];
+    double viol = 0;
     if (st == LpBasisStatus::kBasic)
-      k.dual = std::max(k.dual, std::fabs(dj));
+      viol = std::fabs(djd);
     else if (l == u) {
     } else if (st == LpBasisStatus::kLower)
-      k.dual = std::max(k.dual, -dj);
+      viol = -djd;
     else if (st == LpBasisStatus::kUpper)
-      k.dual = std::max(k.dual, dj);
+      viol = djd;
     else
-      k.dual = std::max(k.dual, std::fabs(dj));
+      viol = std::fabs(djd);
+    k.dual = std::max(k.dual, beyond(viol, allow));
   }
   for (int i = 0; i < m; ++i) {
-    k.residual = std::max(k.residual, std::fabs(act[size_t(i)] - s[size_t(i)]) /
-                                          (1 + std::fabs(act[size_t(i)])));
-    k.primal = std::max(k.primal, std::max(rl[size_t(i)] - s[size_t(i)], s[size_t(i)] - ru[size_t(i)]));
+    const double a = double(act[size_t(i)]);
+    const double allow = double(rowNnz[size_t(i)] + 64) * kU * actAbs[size_t(i)];
+    k.residual = std::max(k.residual, beyond(std::fabs(a - s[size_t(i)]), allow) / (1 + std::fabs(a)));
+    k.primal = std::max(k.primal, beyond(std::max(rl[size_t(i)] - a, a - ru[size_t(i)]), allow));
     const LpBasisStatus st = b.row_status[size_t(i)];
     const double yi = y[size_t(i)];
     if (st == LpBasisStatus::kBasic)
@@ -154,49 +200,112 @@ Kkt kktCheck(const LpModel& md, const std::vector<double>& cl, const std::vector
     else
       k.dual = std::max(k.dual, std::fabs(yi));
   }
-  k.objective = obj;
+  k.objective = double(obj);
   return k;
 }
 
-// Farkas certificate check in original units: w = exported ray, proves
-// min_x w^T A x > max_s w^T s over the boxes (w_i > 0 pairs with ru).
+// Rigorous Farkas certificate check in original units, independent of the
+// engine's code path: w = exported ray proves min_x w^T A x > max_s w^T s
+// over the boxes RELAXED by tolP (C5; w_i > 0 pairs with ru).  z = w^T A in
+// long double; an entry on an infinite side is tolerated only below
+// 2 (nnz_j + 1) 2^-53 sum_i |w_i a_ij| (the agreed rounding bound, no
+// relative skip); the rounding of the sums is charged to the margin.
 bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
                  const std::vector<double>& rl, const std::vector<double>& ru,
-                 const DualSimplex& ds) {
+                 const DualSimplex& ds, std::string* why = nullptr) {
   LpSparseVector ray;
-  if (!ds.farkasRay(ray)) return false;
+  if (!ds.farkasRay(ray)) {
+    if (why) *why = "no ray";
+    return false;
+  }
   std::vector<double> w(size_t(md.num_row), 0.0);
-  for (LpIndex k = 0; k < ray.count; ++k) w[size_t(ray.index[size_t(k)])] = ray.array[size_t(ray.index[size_t(k)])];
-  double wmax = 0;
-  for (double v : w) wmax = std::max(wmax, std::fabs(v));
-  double minAx = 0, maxS = 0;
+  for (LpIndex k = 0; k < ray.count; ++k)
+    w[size_t(ray.index[size_t(k)])] = ray.array[size_t(ray.index[size_t(k)])];
+  long double minAx = 0, maxS = 0;
+  double err = 0, absSum = 0;
   for (int j = 0; j < md.num_col; ++j) {
-    double z = 0, amax = 0;
-    for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e) {
-      z += w[size_t(md.a_index[size_t(e)])] * md.a_value[size_t(e)];
-      amax = std::max(amax, std::fabs(md.a_value[size_t(e)]));
+    long double z = 0;
+    double zabs = 0;
+    const LpIndex b0 = md.a_start[size_t(j)], b1 = md.a_start[size_t(j) + 1];
+    for (LpIndex e = b0; e < b1; ++e) {
+      const double wi = w[size_t(md.a_index[size_t(e)])];
+      z += static_cast<long double>(wi) * md.a_value[size_t(e)];
+      zabs += std::fabs(wi * md.a_value[size_t(e)]);
     }
-    // Rounding noise of a basic column (z = 0 in exact arithmetic).
-    const double zabs = wmax * amax;
-    if (std::fabs(z) <= 1e-9 * zabs) continue;
-    const double b = z > 0 ? cl[size_t(j)] : cu[size_t(j)];
+    const double zd = double(z);
+    if (zd == 0) continue;
+    const double tau = 2.0 * double(b1 - b0 + 1) * kU * zabs;
+    const double b = zd > 0 ? cl[size_t(j)] : cu[size_t(j)];
     if (std::isinf(b)) {
-      if (std::getenv("HBS_PIN_KKT_DEBUG")) std::cout << "  farkasCheck: col " << j << " z=" << z << " zabs=" << zabs << " inf bound\n";
+      if (std::fabs(zd) <= tau) continue;
+      if (why) *why = "col " + std::to_string(j) + " z=" + fmt(zd) + " on an infinite side (tau " + fmt(tau) + ")";
       return false;
     }
-    minAx += z * b;
+    minAx += static_cast<long double>(zd) * b;
+    err += (tau + 2 * kU * std::fabs(zd)) * std::fabs(b);
+    absSum += std::fabs(zd);
   }
   for (int i = 0; i < md.num_row; ++i) {
-    if (w[size_t(i)] == 0) continue;
-    const double b = w[size_t(i)] > 0 ? ru[size_t(i)] : rl[size_t(i)];
+    const double wi = w[size_t(i)];
+    if (wi == 0) continue;
+    const double b = wi > 0 ? ru[size_t(i)] : rl[size_t(i)];
     if (std::isinf(b)) {
-      if (std::getenv("HBS_PIN_KKT_DEBUG")) std::cout << "  farkasCheck: row " << i << " w=" << w[size_t(i)] << " inf bound\n";
+      if (why) *why = "row " + std::to_string(i) + " w=" + fmt(wi) + " on an infinite side";
       return false;
     }
-    maxS += w[size_t(i)] * b;
+    maxS += static_cast<long double>(wi) * b;
+    err += 2 * kU * std::fabs(wi * b);
+    absSum += std::fabs(wi);
   }
-  if (std::getenv("HBS_PIN_KKT_DEBUG") && !(minAx > maxS)) std::cout << "  farkasCheck: minAx=" << fmt(minAx) << " maxS=" << fmt(maxS) << "\n";
-  return minAx > maxS;
+  const double margin = double(minAx - maxS) - err - 1e-7 * absSum;
+  if (!(margin > 0)) {
+    if (why) *why = "margin " + fmt(margin) + " (minAx-maxS=" + fmt(double(minAx - maxS)) + " tolP*sum=" + fmt(1e-7 * absSum) + ")";
+    return false;
+  }
+  return true;
+}
+
+// Independent Lagrangian bound from the exported duals (original units):
+// y = exported row duals, d~_j = c_j - y^T a_j recomputed in long double,
+// L = offset + sum_j min(d~ l, d~ u) + sum_i min(y rl, y ru), with an
+// infinite-side d~_j tolerated only below 2 (nnz_j + 2) 2^-53 (|c_j| +
+// sum |y_i a_ij|) and the rounding subtracted.  -inf when unbounded.
+double lagrangeCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
+                     const std::vector<double>& rl, const std::vector<double>& ru,
+                     const DualSimplex& ds) {
+  std::vector<double> y;
+  ds.getRowDuals(y);
+  long double L = md.offset;
+  double err = 0;
+  for (int j = 0; j < md.num_col; ++j) {
+    long double dj = md.col_cost[size_t(j)];
+    double mag = std::fabs(md.col_cost[size_t(j)]);
+    const LpIndex b0 = md.a_start[size_t(j)], b1 = md.a_start[size_t(j) + 1];
+    for (LpIndex e = b0; e < b1; ++e) {
+      const double yi = y[size_t(md.a_index[size_t(e)])];
+      dj -= static_cast<long double>(yi) * md.a_value[size_t(e)];
+      mag += std::fabs(yi * md.a_value[size_t(e)]);
+    }
+    const double d = double(dj);
+    if (d == 0) continue;
+    const double tau = 2.0 * double(b1 - b0 + 2) * kU * mag;
+    const double b = d > 0 ? cl[size_t(j)] : cu[size_t(j)];
+    if (std::isinf(b)) {
+      if (std::fabs(d) <= tau) continue;
+      return -inf;
+    }
+    L += static_cast<long double>(d) * b;
+    err += (tau + 2 * kU * std::fabs(d)) * std::fabs(b);
+  }
+  for (int i = 0; i < md.num_row; ++i) {
+    const double yi = y[size_t(i)];
+    if (yi == 0) continue;
+    const double b = yi > 0 ? rl[size_t(i)] : ru[size_t(i)];
+    if (std::isinf(b)) return -inf;
+    L += static_cast<long double>(yi) * b;
+    err += 2 * kU * std::fabs(yi * b);
+  }
+  return double(L) - err;
 }
 
 // Native reference solve (presolve off, dual simplex, serial).
@@ -231,8 +340,6 @@ Reference referenceSolve(const LpModel& md) {
 }
 
 // ---- hand LPs ----------------------------------------------------------------
-
-const double inf = kLpInf;
 
 void runHand(const std::string& name, Dense A, std::vector<double> c, std::vector<double> cl,
              std::vector<double> cu, std::vector<double> rl, std::vector<double> ru,
@@ -342,6 +449,268 @@ void testHand() {
   }
 }
 
+// ---- soundness regressions (M2 review) ----------------------------------------
+
+// M2-review HIGH 1: a genuine small entry on an unbounded column must not be
+// dropped from the Farkas check as noise.  Columns x0 in [0,1], x1 in
+// [0,inf) (coefficients times colScale), x2 free; rows
+//   x0 + x1 - x2 = b,   -(1-eps) x1 + x2 = 0.
+// Their sum gives x0 + eps x1 = b: feasible (x1 = (b-1)/eps), so the LP
+// must never be claimed Infeasible.
+void testNoiseColumn() {
+  int runs = 0, infeasibleClaims = 0;
+  for (double eps : {5e-10, 1e-12}) {
+    for (double colScale : {1.0, 1048576.0}) {
+      for (int costCase = 0; costCase < 2; ++costCase) {
+        for (int seed = 0; seed < 4; ++seed) {
+          LpModel md;
+          md.num_col = 3;
+          md.num_row = 2;
+          md.col_cost = {0, costCase ? 1.0 : 0.0, 0};
+          md.col_lower = {0, 0, -inf};
+          md.col_upper = {1, inf, inf};
+          md.row_lower = {1.0001, 0};
+          md.row_upper = {1.0001, 0};
+          md.a_start = {0, 1, 3, 5};
+          md.a_index = {0, 0, 1, 0, 1};
+          md.a_value = {1, colScale, -(1 - eps) * colScale, -1, 1};
+          DualSimplex ds;
+          std::string why;
+          check(ds.load(md, &why), "noise-column load " + why);
+          ds.tieBreak = seed & 1;
+          LpBasis bs;
+          if (seed >= 2) {
+            bs.valid = true;
+            bs.col_status = {LpBasisStatus::kBasic, LpBasisStatus::kLower, LpBasisStatus::kBasic};
+            bs.row_status = {LpBasisStatus::kLower, LpBasisStatus::kLower};
+          }
+          PinRequest req;
+          const PinResult r = ds.solveFromBasis(bs, req);
+          ++runs;
+          if (r.status == PinStatus::kInfeasible) ++infeasibleClaims;
+          check(r.status != PinStatus::kInfeasible,
+                "noise-column eps=" + fmt(eps) + " scale=" + fmt(colScale) + " cost=" +
+                    std::to_string(costCase) + " seed=" + std::to_string(seed) +
+                    ": feasible LP claimed Infeasible");
+        }
+      }
+    }
+  }
+  std::cout << "noise-column: runs=" << runs << " infeasible_claims=" << infeasibleClaims << '\n';
+}
+
+// M2-review HIGH 2: primal cleanup after shift removal returns "primal
+// infeasibility appeared" (forced by the fault hook) with dual
+// infeasibilities left.  The engine must repair them before resuming; it
+// may never return Optimal with |d_j| > tolD.
+//   min -sum x_k,  x_k <= 10 (one row each),  x_k in [0, 5]
+// solved to Optimal (x = 5), then every upper bound released to +inf: the
+// release shifts the costs, shift removal leaves d_k = -1 at lower, and the
+// primal cleanup needs k pivots.
+void testPrimalCleanupFault() {
+  for (int k : {1, 2, 3}) {
+    for (int after : {-1, 0, 1, 2}) {
+      if (after >= k) continue;
+      Dense A{k, k, std::vector<double>(size_t(k * k), 0.0)};
+      for (int j = 0; j < k; ++j) A.at(j, j) = 1;
+      std::vector<double> c(size_t(k), -1.0), cl(size_t(k), 0.0), cu(size_t(k), 5.0);
+      std::vector<double> rl(size_t(k), -inf), ru(size_t(k), 10.0);
+      LpModel md = toModel(A, c, cl, cu, rl, ru);
+      DualSimplex ds;
+      check(ds.load(md), "cleanup-fault load");
+      PinRequest req;
+      LpBasis none;
+      PinResult r = ds.solveFromBasis(none, req);
+      const std::string tag = "cleanup-fault k=" + std::to_string(k) + " after=" + std::to_string(after);
+      check(r.status == PinStatus::kOptimal && std::fabs(r.objective + 5.0 * k) < 1e-9,
+            tag + ": cold " + pinStatusName(r.status) + " " + fmt(r.objective));
+      PinEdits ed;
+      for (int j = 0; j < k; ++j) {
+        ed.cols.push_back({j, 0.0, inf});
+        md.col_upper[size_t(j)] = inf;
+      }
+      ds.faultPrimalCleanupAfter = after;
+      r = ds.solve(ed, req);
+      const int64_t cleanups = ds.counters().primalCleanups;
+      check(cleanups > 0, tag + ": primal cleanup not reached");
+      check(r.status == PinStatus::kOptimal || r.status == PinStatus::kUnreliable,
+            tag + ": status " + pinStatusName(r.status));
+      if (r.status == PinStatus::kOptimal) {
+        check(std::fabs(r.objective + 10.0 * k) <= 1e-9 * 10 * k,
+              tag + ": objective " + fmt(r.objective) + " expected " + fmt(-10.0 * k));
+        const Kkt kk = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
+        check(kk.ok(1e-7), tag + ": kkt " + kk.str());
+      }
+    }
+  }
+}
+
+// M2-review MED 5: the Harris group handed to the wrong-sign cleanup must
+// contain the members with r_j < t (they turn wrong-signed by the step),
+// not the ones with r_j > t.  Three AtLower candidates, all in the Harris
+// group; the largest |ahat| (j=1, r=2e-8) enters with t = 2e-8, j=0
+// (r=1e-8) turns wrong-signed, j=2 (r=3e-8) keeps its sign.
+void testRatioGroup() {
+  const int dim = 3;
+  IndexedVector row;
+  row.setup(dim, 1.0);
+  row.set(0, 1.0);
+  row.set(1, 2.0);
+  row.set(2, 1.5);
+  std::vector<uint8_t> status(size_t(dim), kVarLower);
+  std::vector<double> d = {1e-8, 4e-8, 4.5e-8};
+  std::vector<double> lower(size_t(dim), 0.0), upper(size_t(dim), 1.0);
+  std::vector<double> dualTol(size_t(dim), 1e-7);
+  RatioTest rt;
+  RatioTest::Input in;
+  in.alphaRow = &row;
+  in.status = status.data();
+  in.d = d.data();
+  in.lower = lower.data();
+  in.upper = upper.data();
+  in.dualTol = dualTol.data();
+  in.sign = 1;
+  in.slope = 1e-3;  // below every group capacity: no bound flip
+  in.primalTol = 1e-7;
+  in.harrisFactor = 0.5;
+  in.tieBreak = false;
+  const RatioTest::Result res = rt.run(in);
+  check(res == RatioTest::kEntering && rt.entering() == 1,
+        "ratio-group: entering " + std::to_string(rt.entering()));
+  check(std::fabs(rt.step() - 2e-8) < 1e-20, "ratio-group: step " + fmt(rt.step()));
+  const std::vector<int32_t>& g = rt.group();
+  const bool has0 = std::find(g.begin(), g.end(), 0) != g.end();
+  const bool has2 = std::find(g.begin(), g.end(), 2) != g.end();
+  check(has0, "ratio-group: member with r < t (turns wrong-signed) missing");
+  check(!has2, "ratio-group: member with r > t (keeps its sign) listed");
+  // After the step the listed member is wrong-signed, the other is not.
+  check(d[0] - rt.step() * 1.0 < 0 && d[2] - rt.step() * 1.5 > 0, "ratio-group: sign premise");
+}
+
+// Proposed test 2 (tolerance edges): min x1 + x2, a x1 + a x2 >= 2 a cu +
+// delta, x in [0, cu], at coefficient scale a in {1, 1e6, 1e-6}.  Every
+// bound relaxed by tolP = 1e-7 admits activity up to 2 a (cu + 1e-7) +
+// 1e-7, so Infeasible is certifiable only for delta > 2e-7 a + 1e-7.
+//  - delta = 1e-8 (infeasible within tolerance): never Infeasible;
+//  - delta = 1e-6: Infeasible allowed (must certify) when beyond the
+//    relaxation, never otherwise;
+//  - delta = -1e-8 (feasible by 1e-8): never Infeasible; Optimal must pass
+//    KKT at 1e-7.
+// A row-activity variant scales the row bound side instead (delta in row
+// units at a = 1e6 is far inside the relaxation).
+void testToleranceEdges() {
+  int runs = 0;
+  for (double a : {1.0, 1e6, 1e-6}) {
+    for (double delta : {1e-8, 1e-6, -1e-8}) {
+      for (double cu : {1.0, 3.0}) {
+        Dense A{1, 2, {a, a}};
+        const double rl = 2 * a * cu + delta;
+        LpModel md = toModel(A, {1, 1}, {0, 0}, {cu, cu}, {rl}, {inf});
+        DualSimplex ds;
+        check(ds.load(md), "tolerance-edge load");
+        PinRequest req;
+        LpBasis none;
+        const PinResult r = ds.solveFromBasis(none, req);
+        ++runs;
+        const std::string tag = "tolerance-edge a=" + fmt(a) + " delta=" + fmt(delta) + " cu=" + fmt(cu);
+        const double relax = 2e-7 * a + 1e-7;
+        if (r.status == PinStatus::kInfeasible) {
+          check(delta > relax, tag + ": Infeasible within the tolerance relaxation");
+          std::string why;
+          check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why),
+                tag + ": farkas " + why);
+        }
+        if (r.status == PinStatus::kOptimal) {
+          const Kkt k = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
+          check(k.ok(1e-7), tag + ": kkt " + k.str());
+        }
+        if (delta <= 1e-8) check(r.status != PinStatus::kInfeasible, tag + ": claimed Infeasible");
+      }
+    }
+  }
+  std::cout << "tolerance-edges: runs=" << runs << '\n';
+}
+
+// Proposed test 3 (tight cutoff with cost shifts).  Part A: min -x0 + c z,
+// x0 in [0,5] with row x0 <= 10, z in [0, 1e6] with c = -5e-8 (a wrong-sign
+// reduced cost within tolD on a range of 1e6): the incremental objective
+// -5 exceeds a cutoff of -5.02 but L(y) = -5.05 does not, so no Cutoff;
+// the LP optimum is -5.05.  Part B: the release LP of the cleanup test
+// (upper bounds released to +inf force cost shifts), solved warm with the
+// cutoff at the optimum -10k +- 1e-9 (1 + 10k): Cutoff only on the minus
+// side, and its exported bound must be certified independently.
+void testTightCutoff() {
+  {
+    LpModel md;
+    md.num_col = 2;
+    md.num_row = 1;
+    md.col_cost = {-1, -5e-8};
+    md.col_lower = {0, 0};
+    md.col_upper = {5, 1e6};
+    md.row_lower = {-inf};
+    md.row_upper = {10};
+    md.a_start = {0, 1, 1};
+    md.a_index = {0};
+    md.a_value = {1};
+    for (double cutoff : {-5.02, -5.05 - 1e-9 * 6.05, -5.05 + 1e-9 * 6.05}) {
+      DualSimplex ds;
+      check(ds.load(md), "tight-cutoff-A load");
+      PinRequest req;
+      req.cutoff = cutoff;
+      LpBasis none;
+      const PinResult r = ds.solveFromBasis(none, req);
+      const std::string tag = "tight-cutoff-A cutoff=" + fmt(cutoff);
+      if (cutoff > -5.05) {
+        check(r.status != PinStatus::kCutoff, tag + ": Cutoff above the LP optimum -5.05 (bound " +
+                                                  fmt(r.objective) + ")");
+        if (r.status == PinStatus::kOptimal)
+          check(std::fabs(r.objective + 5.05) <= 1e-9 * 6.05, tag + ": objective " + fmt(r.objective));
+      } else if (r.status == PinStatus::kCutoff) {
+        const double L = lagrangeCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
+        check(L > cutoff && r.objective > cutoff, tag + ": uncertified Cutoff L=" + fmt(L));
+      }
+    }
+  }
+  int cutoffClaims = 0;
+  for (int k : {1, 2, 3}) {
+    const double opt = -10.0 * k;
+    for (int side : {-1, 1}) {
+      Dense A{k, k, std::vector<double>(size_t(k * k), 0.0)};
+      for (int j = 0; j < k; ++j) A.at(j, j) = 1;
+      LpModel md = toModel(A, std::vector<double>(size_t(k), -1.0), std::vector<double>(size_t(k), 0.0),
+                           std::vector<double>(size_t(k), 5.0), std::vector<double>(size_t(k), -inf),
+                           std::vector<double>(size_t(k), 10.0));
+      DualSimplex ds;
+      check(ds.load(md), "tight-cutoff-B load");
+      PinRequest req;
+      LpBasis none;
+      ds.solveFromBasis(none, req);
+      PinEdits ed;
+      for (int j = 0; j < k; ++j) {
+        ed.cols.push_back({j, 0.0, inf});
+        md.col_upper[size_t(j)] = inf;
+      }
+      PinRequest wreq;
+      wreq.cutoff = opt + side * 1e-9 * (1 + std::fabs(opt));
+      const PinResult r = ds.solve(ed, wreq);
+      const std::string tag = "tight-cutoff-B k=" + std::to_string(k) + " side=" + std::to_string(side);
+      check(ds.counters().costShifts > 0, tag + ": no cost shift was forced");
+      if (r.status == PinStatus::kCutoff) {
+        ++cutoffClaims;
+        check(side < 0, tag + ": Cutoff above the LP optimum (bound " + fmt(r.objective) + ")");
+        const double L = lagrangeCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
+        check(L > wreq.cutoff && r.objective > wreq.cutoff && r.objective <= opt + 1e-9,
+              tag + ": uncertified Cutoff L=" + fmt(L) + " bound " + fmt(r.objective));
+      } else if (r.status == PinStatus::kOptimal) {
+        check(std::fabs(r.objective - opt) <= 1e-9 * (1 + std::fabs(opt)), tag + ": objective " + fmt(r.objective));
+      } else {
+        check(r.status == PinStatus::kUnreliable, tag + ": status " + pinStatusName(r.status));
+      }
+    }
+  }
+  std::cout << "tight-cutoff: part B cutoff claims=" << cutoffClaims << '\n';
+}
+
 // ---- random LPs ----------------------------------------------------------------
 
 struct RandomLp {
@@ -426,30 +795,188 @@ bool statesEqual(const DualState& a, const DualState& b) {
   };
   return eq(a.x, b.x, nm) && eq(a.d, b.d, nm) && eq(a.lower, b.lower, nm) &&
          eq(a.upper, b.upper, nm) && eq(a.cost, b.cost, nm) && eq(a.w, b.w, size_t(a.m)) &&
-         a.objective == b.objective && a.shifted == b.shifted;
+         eq(a.infeasVal, b.infeasVal, size_t(a.m)) && a.infeasList == b.infeasList &&
+         a.inList == b.inList && a.wrongSign == b.wrongSign && a.objective == b.objective &&
+         a.shifted == b.shifted && a.valid == b.valid;
 }
 
-bool agreeWithReference(const PinResult& r, const Reference& ref, double cutoff) {
-  // Native gave no answer (e.g. Unknown): our certified claims stand.
-  if (ref.status != HighsModelStatus::kOptimal && ref.status != HighsModelStatus::kInfeasible)
-    return r.status == PinStatus::kInfeasible || r.status == PinStatus::kOptimal ||
-           r.status == PinStatus::kCutoff;
-  if (r.status == PinStatus::kOptimal)
-    return ref.status == HighsModelStatus::kOptimal &&
-           std::fabs(r.objective - ref.objective) <= 1e-7 * std::max(1.0, std::fabs(ref.objective));
-  if (r.status == PinStatus::kInfeasible) return ref.status == HighsModelStatus::kInfeasible;
-  if (r.status == PinStatus::kCutoff)
-    return ref.status == HighsModelStatus::kInfeasible ||
-           (ref.status == HighsModelStatus::kOptimal && ref.objective > cutoff - 1e-9);
-  return false;
-}
-
-void testRandom() {
-  std::mt19937 rng(20261018);
-  std::uniform_real_distribution<double> U(0, 1);
+// Outcome classes of one checked solve.
+struct RandomStats {
   int solves = 0, optimal = 0, infeasible = 0, cutoffs = 0, unreliable = 0, restores = 0;
-  int unreliableShift = 0;
-  for (int trial = 0; trial < 160; ++trial) {
+  int toleranceLevel = 0;       // Optimal, KKT-clean at 1e-7, objective off native (see below)
+  int nativeContradicted = 0;   // our certified claim stands against native
+  int limits = 0, limitBounds = 0;
+  int shiftCutoffRestores = 0;  // checkpoint/restore tests at Cutoff with shifts
+  int tightCutoffs = 0;
+};
+
+// Checks one result against the independent certificates and the native
+// reference.  The certificates decide soundness: Infeasible needs a
+// rigorous Farkas proof, Cutoff an independent L(y) > cutoff from the
+// exported duals, Optimal KKT at 1e-7.  Native is the tie-breaker for
+// Optimal objectives: agreement within 1e-7 relative, or "tolerance level"
+// (KKT-clean, and below native or within 1e-6 relative above it; a lower
+// objective is the safe direction for a bound).
+void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& ds, const PinResult& r,
+                 const Reference& ref, double cutoff, RandomStats& st) {
+  const std::vector<double>&cl = md.col_lower, &cu = md.col_upper, &rl = md.row_lower,
+                     &ru = md.row_upper;
+  const bool refOpt = ref.status == HighsModelStatus::kOptimal;
+  const bool refInf = ref.status == HighsModelStatus::kInfeasible;
+  const double refTol = 1e-7 * std::max(1.0, std::fabs(ref.objective));
+  ++st.solves;
+  const int contradictedBefore = st.nativeContradicted;
+  switch (r.status) {
+    case PinStatus::kInfeasible: {
+      ++st.infeasible;
+      std::string why;
+      check(farkasCheck(md, cl, cu, rl, ru, ds, &why), tag + " farkas certificate: " + why);
+      if (refOpt) ++st.nativeContradicted;
+      break;
+    }
+    case PinStatus::kCutoff: {
+      ++st.cutoffs;
+      const double L = lagrangeCheck(md, cl, cu, rl, ru, ds);
+      check(r.objectiveIsBound && r.objective == r.dualBound && r.objective > cutoff,
+            tag + " cutoff export " + fmt(r.objective) + " cutoff " + fmt(cutoff));
+      check(L > cutoff, tag + " cutoff not certified: independent L(y)=" + fmt(L) + " cutoff " +
+                            fmt(cutoff) + " engine " + fmt(r.objective));
+      if (refOpt && r.objective > ref.objective + refTol)
+        check(false, tag + " cutoff bound " + fmt(r.objective) + " above native optimum " + fmt(ref.objective));
+      if (refOpt && !(ref.objective > cutoff - 1e-9)) ++st.nativeContradicted;
+      break;
+    }
+    case PinStatus::kOptimal: {
+      ++st.optimal;
+      const Kkt k = kktCheck(md, cl, cu, rl, ru, ds);
+      check(k.ok(1e-7), tag + " kkt " + k.str());
+      check(std::fabs(k.objective - r.objective) <= 1e-9 * (1 + std::fabs(r.objective)),
+            tag + " objective " + fmt(r.objective) + " vs c^T x " + fmt(k.objective));
+      if (refInf) {
+        ++st.nativeContradicted;  // KKT-clean point: native's claim is the tolerance artefact
+      } else if (refOpt && std::fabs(r.objective - ref.objective) > refTol) {
+        const bool tolLevel =
+            k.ok(1e-7) && (r.objective < ref.objective ||
+                           r.objective - ref.objective <= 1e-6 * std::max(1.0, std::fabs(ref.objective)));
+        if (tolLevel)
+          ++st.toleranceLevel;
+        else
+          check(false, tag + " optimal " + fmt(r.objective) + " native " + fmt(ref.objective));
+      }
+      break;
+    }
+    case PinStatus::kUnreliable:
+      ++st.unreliable;
+      break;
+    default:
+      check(false, tag + " unexpected status " + pinStatusName(r.status));
+  }
+  if (st.nativeContradicted != contradictedBefore && std::getenv("HBS_PIN_KKT_DEBUG"))
+    std::cout << "  native contradicted: " << tag << " ours " << pinStatusName(r.status) << " "
+              << fmt(r.objective) << " native " << int(ref.status) << " " << fmt(ref.objective)
+              << " cutoff " << fmt(cutoff) << '\n';
+}
+
+// Random bound edits of one warm round (branch-like pins, tightenings,
+// releases, occasional row edit); applied to md and returned as edits.
+PinEdits randomEdits(std::mt19937& rng, LpModel& md, const DualSimplex& ds,
+                     const std::vector<double>& cl0, const std::vector<double>& cu0) {
+  std::uniform_real_distribution<double> U(0, 1);
+  const int n = md.num_col, m = md.num_row;
+  PinEdits ed;
+  const int ne = 1 + int(U(rng) * 4);
+  std::vector<double> x;
+  ds.getColValues(x);
+  for (int e = 0; e < ne; ++e) {
+    const int j = int(U(rng) * n);
+    double lo = md.col_lower[size_t(j)], up = md.col_upper[size_t(j)];
+    const double kind = U(rng);
+    const double xv = x[size_t(j)];
+    if (kind < 0.35) {  // pin to a value (branch-like)
+      lo = up = std::isfinite(lo) ? (U(rng) < 0.5 ? lo : (std::isfinite(up) ? up : lo)) : xv;
+    } else if (kind < 0.6) {  // tighten upper below the current value
+      if (std::isfinite(lo)) up = std::max(lo, std::floor(xv * 0.5));
+    } else if (kind < 0.8) {  // tighten lower
+      if (std::isfinite(up)) lo = std::min(up, std::ceil(xv + 0.5));
+    } else {  // release to the original bounds
+      lo = cl0[size_t(j)];
+      up = cu0[size_t(j)];
+    }
+    md.col_lower[size_t(j)] = lo;
+    md.col_upper[size_t(j)] = up;
+    ed.cols.push_back({j, lo, up});
+  }
+  if (U(rng) < 0.3) {  // row edit
+    const int i = int(U(rng) * m);
+    std::vector<double> s;
+    ds.getRowValues(s);
+    double lo = md.row_lower[size_t(i)], up = md.row_upper[size_t(i)];
+    if (std::isfinite(lo) && std::isfinite(up)) lo = up = (U(rng) < 0.5 ? lo : up);
+    else if (std::isfinite(lo)) lo = lo + 0.5 * std::fabs(s[size_t(i)] - lo) + 0.1;
+    else up = up - 0.5 * std::fabs(up - s[size_t(i)]) - 0.1;
+    md.row_lower[size_t(i)] = lo;
+    md.row_upper[size_t(i)] = up;
+    ed.rows.push_back({i, lo, up});
+  }
+  return ed;
+}
+
+PinEdits fullEdits(const LpModel& md) {
+  PinEdits full;
+  full.full = true;
+  full.colLower = md.col_lower.data();
+  full.colUpper = md.col_upper.data();
+  full.rowLower = md.row_lower.data();
+  full.rowUpper = md.row_upper.data();
+  return full;
+}
+
+// Proposed test 4: at a Cutoff (or limit) with shifts still active,
+// checkpoint, run 3 edit rounds, activate.  The whole DualState (lists included) must equal
+// the checkpoint, the eligible partition must match, and the next solve at
+// the checkpoint's bounds must match a cold solve (status, or a
+// prune-equivalent pair; equal objectives when both are Optimal).
+void shiftCutoffRestore(const std::string& tag, std::mt19937& rng, LpModel& md, DualSimplex& ds,
+                        double cutoff, const std::vector<double>& cl0, const std::vector<double>& cu0,
+                        RandomStats& st) {
+  Checkpoint cp;
+  ds.checkpoint(cp);
+  const LpModel saved = md;
+  for (int k = 0; k < 3; ++k) {
+    PinEdits ed = randomEdits(rng, md, ds, cl0, cu0);
+    PinRequest q;
+    const PinResult r = ds.solve(ed, q);
+    if (r.status == PinStatus::kUnreliable) break;  // state invalid; activate still works
+  }
+  check(ds.activate(cp), tag + " shift-restore activate");
+  check(statesEqual(ds.state(), cp.state), tag + " shift-restore: state differs from checkpoint");
+  check(ds.checkEligible(), tag + " shift-restore: eligible partition inconsistent");
+  md = saved;
+  PinRequest q;
+  q.cutoff = cutoff;
+  const PinResult warm = ds.solve(fullEdits(md), q);
+  DualSimplex cold;
+  cold.load(md);
+  LpBasis none;
+  const PinResult c = cold.solveFromBasis(none, q);
+  ++st.shiftCutoffRestores;
+  auto prunes = [&](const PinResult& r) {
+    return r.status == PinStatus::kCutoff || r.status == PinStatus::kInfeasible ||
+           (r.status == PinStatus::kOptimal && r.objective > cutoff);
+  };
+  if (warm.status == PinStatus::kUnreliable || c.status == PinStatus::kUnreliable) return;
+  const bool same = warm.status == c.status &&
+                    (warm.status != PinStatus::kOptimal ||
+                     std::fabs(warm.objective - c.objective) <= 1e-7 * std::max(1.0, std::fabs(c.objective)));
+  check(same || (prunes(warm) && prunes(c)),
+        tag + " shift-restore next solve " + pinStatusName(warm.status) + " " + fmt(warm.objective) +
+            " vs cold " + pinStatusName(c.status) + " " + fmt(c.objective));
+}
+
+void testRandomSeed(uint32_t seed, int trials, RandomStats& st) {
+  std::mt19937 rng(seed);
+  std::uniform_real_distribution<double> U(0, 1);
+  for (int trial = 0; trial < trials; ++trial) {
     const int m = 2 + int(U(rng) * 40), n = 2 + int(U(rng) * 60);
     const bool bad = trial % 3 == 2;
     RandomLp R = makeRandom(rng, m, n, 0.05 + U(rng) * 0.3, bad);
@@ -464,117 +991,162 @@ void testRandom() {
     LpBasis none;
     PinResult r = ds.solveFromBasis(none, req);
     Reference ref = referenceSolve(md);
-    ++solves;
-    const std::string tag = "random trial " + std::to_string(trial) + " m=" + std::to_string(m) +
-                            " n=" + std::to_string(n);
-    if (r.status == PinStatus::kUnreliable) ++unreliable;
-    check(agreeWithReference(r, ref, inf),
-          tag + " cold: ours " + pinStatusName(r.status) + "/" + pinDeclineName(r.reason) + " " +
-              fmt(r.objective) + " native " + std::to_string(int(ref.status)) + " " +
-              fmt(ref.objective));
-    if (r.status == PinStatus::kOptimal) {
-      ++optimal;
-      const Kkt k = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
-      check(k.ok(1e-6), tag + " cold kkt " + k.str());
-    }
+    const std::string tag = "random seed " + std::to_string(seed) + " trial " + std::to_string(trial) +
+                            " m=" + std::to_string(m) + " n=" + std::to_string(n);
+    checkResult(tag + " cold", md, ds, r, ref, inf, st);
     if (r.status != PinStatus::kOptimal) continue;
     // Checkpoint the optimum, then warm edits.
     Checkpoint cp;
     ds.checkpoint(cp);
     const std::vector<double> cl0 = md.col_lower, cu0 = md.col_upper, rl0 = md.row_lower,
                               ru0 = md.row_upper;
-    for (int round = 0; round < 6; ++round) {
-      PinEdits ed;
-      const int ne = 1 + int(U(rng) * 4);
-      std::vector<double> x;
-      ds.getColValues(x);
-      for (int e = 0; e < ne; ++e) {
-        const int j = int(U(rng) * n);
-        double lo = md.col_lower[size_t(j)], up = md.col_upper[size_t(j)];
-        const double kind = U(rng);
-        const double xv = x[size_t(j)];
-        if (kind < 0.35) {  // pin to a value (branch-like)
-          lo = up = std::isfinite(lo) ? (U(rng) < 0.5 ? lo : (std::isfinite(up) ? up : lo)) : xv;
-        } else if (kind < 0.6) {  // tighten upper below the current value
-          if (std::isfinite(lo)) up = std::max(lo, std::floor(xv * 0.5));
-        } else if (kind < 0.8) {  // tighten lower
-          if (std::isfinite(up)) lo = std::min(up, std::ceil(xv + 0.5));
-        } else {  // release to the original bounds
-          lo = cl0[size_t(j)];
-          up = cu0[size_t(j)];
-        }
-        md.col_lower[size_t(j)] = lo;
-        md.col_upper[size_t(j)] = up;
-        ed.cols.push_back({j, lo, up});
-      }
-      if (U(rng) < 0.3) {  // row edit
-        const int i = int(U(rng) * m);
-        std::vector<double> s;
-        ds.getRowValues(s);
-        double lo = md.row_lower[size_t(i)], up = md.row_upper[size_t(i)];
-        if (std::isfinite(lo) && std::isfinite(up)) lo = up = (U(rng) < 0.5 ? lo : up);
-        else if (std::isfinite(lo)) lo = lo + 0.5 * std::fabs(s[size_t(i)] - lo) + 0.1;
-        else up = up - 0.5 * std::fabs(up - s[size_t(i)]) - 0.1;
-        md.row_lower[size_t(i)] = lo;
-        md.row_upper[size_t(i)] = up;
-        ed.rows.push_back({i, lo, up});
-      }
+    bool valid = true;
+    for (int round = 0; round < 6 && valid; ++round) {
+      const std::string rtag = tag + " warm round " + std::to_string(round);
+      PinEdits ed = randomEdits(rng, md, ds, cl0, cu0);
       PinRequest wreq;
-      const bool useCutoff = U(rng) < 0.3;
       Reference wref = referenceSolve(md);
-      if (useCutoff && wref.status == HighsModelStatus::kOptimal)
-        wreq.cutoff = wref.objective - 0.5 * std::max(1.0, std::fabs(wref.objective)) * U(rng);
-      PinResult wr = ds.solve(ed, wreq);
-      ++solves;
-      if (wr.status == PinStatus::kUnreliable) ++unreliable;
-      if (wr.status == PinStatus::kInfeasible) {
-        ++infeasible;
-        check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds),
-              tag + " warm farkas");
+      const double cu = U(rng);
+      if (cu < 0.3 && wref.status == HighsModelStatus::kOptimal) {
+        // Far below the optimum (cutoff claims) or tight around it: the
+        // minus side may prune, the plus side never may (proposed test 3).
+        if (U(rng) < 0.5) {
+          wreq.cutoff = wref.objective - 0.5 * std::max(1.0, std::fabs(wref.objective)) * U(rng);
+        } else {
+          ++st.tightCutoffs;
+          wreq.cutoff = wref.objective + (U(rng) < 0.5 ? -1 : 1) * 1e-9 * (1 + std::fabs(wref.objective));
+        }
       }
-      if (wr.status == PinStatus::kCutoff) ++cutoffs;
-      // Unreliable is a sound answer (fallback); only the shift-removal
-      // class is expected here (releases to infinite bounds need a primal
-      // step, which M2 does not have).  Counted, not failed.
+      PinResult wr;
+      if (U(rng) < 0.2) {
+        // Iteration limit 1..5 first: the limit result must export a
+        // valid bound (or none), and the limit state must warm-start to
+        // the uninterrupted answer.
+        PinRequest lreq = wreq;
+        lreq.iterationLimit = 1 + int(U(rng) * 5);
+        wr = ds.solve(ed, lreq);
+        if (wr.status == PinStatus::kIterationLimit) {
+          ++st.limits;
+          if (wr.objectiveIsBound) {
+            ++st.limitBounds;
+            const double L = lagrangeCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
+            check(wr.objective == wr.dualBound &&
+                      L >= wr.objective - 1e-9 * (1 + std::fabs(wr.objective)),
+                  rtag + " limit bound " + fmt(wr.objective) + " independent L " + fmt(L));
+            if (wref.status == HighsModelStatus::kOptimal)
+              check(wr.objective <= wref.objective + 1e-7 * (1 + std::fabs(wref.objective)),
+                    rtag + " limit bound " + fmt(wr.objective) + " above native " + fmt(wref.objective));
+          } else {
+            check(wr.objective == -inf, rtag + " limit without bound exports " + fmt(wr.objective));
+          }
+          if (!ds.state().shifted.empty())
+            shiftCutoffRestore(rtag + " at limit", rng, md, ds, wreq.cutoff, cl0, cu0, st);
+          PinEdits none2;
+          wr = ds.solve(none2, wreq);
+        }
+      } else {
+        wr = ds.solve(ed, wreq);
+      }
+      checkResult(rtag, md, ds, wr, wref, wreq.cutoff, st);
       if (wr.status == PinStatus::kUnreliable) {
-        check(wr.reason == PinDecline::kDualInfeasibleAfterShift,
-              tag + " unexpected unreliable class " + pinDeclineName(wr.reason));
-        ++unreliableShift;
-        continue;
+        valid = false;  // the engine state is invalid after a decline
+        break;
       }
-      check(agreeWithReference(wr, wref, wreq.cutoff),
-            tag + " warm round " + std::to_string(round) + ": ours " + pinStatusName(wr.status) +
-                "/" + pinDeclineName(wr.reason) + " " + fmt(wr.objective) + " native " +
-                std::to_string(int(wref.status)) + " " + fmt(wref.objective) + " cutoff " +
-                fmt(wreq.cutoff));
-      if (wr.status == PinStatus::kOptimal) {
-        const Kkt k = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
-        check(k.ok(1e-6), tag + " warm kkt " + k.str());
-      }
+      if (wr.status == PinStatus::kCutoff && !ds.state().shifted.empty())
+        shiftCutoffRestore(rtag, rng, md, ds, wreq.cutoff, cl0, cu0, st);
     }
     // Restore: vectors equal to the checkpoint, then solve at the original
     // bounds (full diff) reproduces the original optimum.
     check(ds.activate(cp), tag + " activate");
     check(statesEqual(ds.state(), cp.state), tag + " restored state equals checkpoint");
-    ++restores;
-    PinEdits full;
-    full.full = true;
-    full.colLower = cl0.data();
-    full.colUpper = cu0.data();
-    full.rowLower = rl0.data();
-    full.rowUpper = ru0.data();
-    PinResult rr = ds.solve(full, req);
+    check(ds.checkEligible(), tag + " restored eligible partition");
+    ++st.restores;
+    md.col_lower = cl0;
+    md.col_upper = cu0;
+    md.row_lower = rl0;
+    md.row_upper = ru0;
+    PinResult rr = ds.solve(fullEdits(md), req);
     check(rr.status == PinStatus::kOptimal && rr.zeroPivot &&
               std::fabs(rr.objective - r.objective) <= 1e-9 * std::max(1.0, std::fabs(r.objective)),
           tag + " restore re-solve " + pinStatusName(rr.status) + " " + fmt(rr.objective) +
               " vs " + fmt(r.objective));
   }
-  std::cout << "random: solves=" << solves << " optimal_cold=" << optimal
-            << " infeasible=" << infeasible << " cutoff=" << cutoffs
-            << " unreliable=" << unreliable << " (shift-removal " << unreliableShift
-            << ") restores=" << restores << '\n';
 }
 
+// Default: 160 trials of one seed (ctest).  HBS_PIN_FUZZ=1: 2000 trials of
+// each of the seeds 1..6 (the review's fuzz); HBS_PIN_FUZZ_TRIALS and
+// HBS_PIN_FUZZ_SEEDS (comma list) override.
+void testRandom() {
+  std::vector<uint32_t> seeds = {20261018u};
+  int trials = 160;
+  if (std::getenv("HBS_PIN_FUZZ")) {
+    seeds = {1, 2, 3, 4, 5, 6};
+    trials = 2000;
+  }
+  if (const char* t = std::getenv("HBS_PIN_FUZZ_TRIALS")) trials = std::atoi(t);
+  if (const char* sl = std::getenv("HBS_PIN_FUZZ_SEEDS")) {
+    seeds.clear();
+    std::stringstream ss(sl);
+    std::string item;
+    while (std::getline(ss, item, ',')) seeds.push_back(uint32_t(std::stoul(item)));
+  }
+  for (uint32_t seed : seeds) {
+    RandomStats st;
+    const int before = g_failures;
+    testRandomSeed(seed, trials, st);
+    std::cout << "random seed " << seed << " trials=" << trials << ": solves=" << st.solves
+              << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " cutoff=" << st.cutoffs
+              << " unreliable=" << st.unreliable << " tolerance_level=" << st.toleranceLevel
+              << " native_contradicted=" << st.nativeContradicted << " limits=" << st.limits
+              << " (bounded " << st.limitBounds << ") tight_cutoffs=" << st.tightCutoffs
+              << " shift_cutoff_restores=" << st.shiftCutoffRestores << " restores=" << st.restores
+              << " failures=" << g_failures - before << '\n';
+  }
+}
+
+
+// Proposed test 4, deterministic: the release LP of the cleanup test leaves
+// cost shifts outstanding at an iteration limit of 0 and 1; checkpoint
+// there, 3 edit rounds, activate, compare the whole state, then the next
+// solve at the checkpoint's bounds must match a cold solve.
+void testShiftCheckpoint() {
+  RandomStats st;
+  std::mt19937 rng(7);
+  for (int k : {2, 3}) {
+    for (int limit : {0, 1}) {
+      Dense A{k, k, std::vector<double>(size_t(k * k), 0.0)};
+      for (int j = 0; j < k; ++j) A.at(j, j) = 1;
+      LpModel md = toModel(A, std::vector<double>(size_t(k), -1.0), std::vector<double>(size_t(k), 0.0),
+                           std::vector<double>(size_t(k), 5.0), std::vector<double>(size_t(k), -inf),
+                           std::vector<double>(size_t(k), 10.0));
+      const std::vector<double> cl0 = md.col_lower, cu0 = md.col_upper;
+      DualSimplex ds;
+      check(ds.load(md), "shift-checkpoint load");
+      PinRequest req;
+      LpBasis none;
+      ds.solveFromBasis(none, req);
+      PinEdits ed;
+      for (int j = 0; j < k; ++j) {
+        ed.cols.push_back({j, 0.0, inf});
+        md.col_upper[size_t(j)] = inf;
+      }
+      PinRequest lreq;
+      lreq.iterationLimit = limit;
+      const PinResult r = ds.solve(ed, lreq);
+      const std::string tag = "shift-checkpoint k=" + std::to_string(k) + " limit=" + std::to_string(limit);
+      if (r.status != PinStatus::kIterationLimit || ds.state().shifted.empty()) {
+        check(r.status == PinStatus::kOptimal || r.status == PinStatus::kIterationLimit,
+              tag + ": status " + pinStatusName(r.status));
+        continue;
+      }
+      check(!r.objectiveIsBound && r.objective == -inf,
+            tag + ": limit with a shift on an infinite side must not export a bound (" + fmt(r.objective) + ")");
+      shiftCutoffRestore(tag, rng, md, ds, inf, cl0, cu0, st);
+    }
+  }
+  check(st.shiftCutoffRestores > 0, "shift-checkpoint: no restore with outstanding shifts was exercised");
+  std::cout << "shift-checkpoint: restores=" << st.shiftCutoffRestores << '\n';
+}
 
 // ---- workload replays ----------------------------------------------------------
 
@@ -627,11 +1199,15 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
   rp.engine().debugObjective = std::getenv("HBS_PIN_DEBUG_OBJ") != nullptr;
   const int kktEvery = std::getenv("HBS_PIN_KKT_EVERY") ? std::atoi(std::getenv("HBS_PIN_KKT_EVERY")) : 1;
   int64_t required = 0, agree = 0, prune = 0, disagree = 0, unreliable = 0, flagged = 0;
+  int64_t uncertifiedCutoffs = 0;
   int64_t refereed = 0, toleranceLevel = 0, uncertified = 0, kktFail = 0, kktChecked = 0, infeasible = 0, cutoffs = 0;
   int64_t ourIt[4] = {}, natIt[4] = {}, calls[4] = {};
   int64_t paths[pinreplay::kPathCount] = {};
   std::map<std::string, int64_t> unreliableByReason;
   int reported = 0;
+  const auto wall0 = std::chrono::steady_clock::now();
+  const uint64_t tsc0 = tsc();
+  double engineSeconds = 0;
   for (size_t k = 0; k < w.records.size(); ++k) {
     const pinwl::Record& rec = w.records[k];
     const pinreplay::Outcome o = rp.step(k);
@@ -640,6 +1216,7 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
       return;
     }
     const pinlp::PinResult& r = o.result;
+    engineSeconds += r.seconds;
     const int kind = rec.kind & 3;
     ++calls[kind];
     ourIt[kind] += r.iterations;
@@ -648,8 +1225,9 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
     if (r.status == PinStatus::kUnreliable) unreliableByReason[pinDeclineName(r.reason)]++;
     if (r.status == PinStatus::kInfeasible) {
       ++infeasible;
+      std::string why;
       const bool cert = farkasCheck(toModelRef(rp, w, k), rp.colLower(), rp.colUpper(),
-                                    rp.rowLower(), rp.rowUpper(), rp.engine());
+                                    rp.rowLower(), rp.rowUpper(), rp.engine(), &why);
       if (!cert) {
         ++uncertified;
         if (std::getenv("HBS_PIN_KKT_DEBUG")) {
@@ -663,15 +1241,24 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
                     << " dump " << rec.model_status << '\n';
         }
         check(false, std::string(spec.name) + ": uncertified infeasible serial " +
-                         std::to_string(rec.serial));
+                         std::to_string(rec.serial) + " " + why);
       }
     }
-    if (r.status == PinStatus::kCutoff) ++cutoffs;
+    if (r.status == PinStatus::kCutoff) {
+      ++cutoffs;
+      const double L = lagrangeCheck(toModelRef(rp, w, k), rp.colLower(), rp.colUpper(), rp.rowLower(),
+                                     rp.rowUpper(), rp.engine());
+      if (!(L > w.cutoff[k]) || !(r.objective > w.cutoff[k])) {
+        ++uncertifiedCutoffs;
+        check(false, std::string(spec.name) + ": uncertified cutoff serial " + std::to_string(rec.serial) +
+                         " L=" + fmt(L) + " engine " + fmt(r.objective) + " cutoff " + fmt(w.cutoff[k]));
+      }
+    }
     if (r.status == PinStatus::kOptimal && kktEvery > 0 && (k % size_t(kktEvery)) == 0) {
       ++kktChecked;
       const Kkt kk = kktCheck(toModelRef(rp, w, k), rp.colLower(), rp.colUpper(), rp.rowLower(),
                               rp.rowUpper(), rp.engine());
-      if (!kk.ok(1e-6)) {
+      if (!kk.ok(1e-7)) {
         ++kktFail;
         if (std::getenv("HBS_PIN_KKT_DEBUG") && reported < 3) {
           const DualState& st = rp.engine().state();
@@ -803,7 +1390,8 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
             << " (prune-equivalent " << prune << ", refereed " << refereed << ") tolerance_level="
             << toleranceLevel << " disagree=" << disagree
             << " unreliable=" << unreliable << " flagged=" << flagged << " infeasible=" << infeasible
-            << " uncertified=" << uncertified << " cutoff=" << cutoffs << " kkt_checked=" << kktChecked
+            << " uncertified=" << uncertified << " cutoff=" << cutoffs
+            << " uncertified_cutoff=" << uncertifiedCutoffs << " kkt_checked=" << kktChecked
             << " kkt_fail=" << kktFail << '\n';
   std::cout << "  paths:";
   for (int p = 0; p < pinreplay::kPathCount; ++p)
@@ -821,6 +1409,17 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
             << " primalIters=" << c.primalIterations << " unprovenRows=" << c.unprovenRows
             << " stalls=" << c.stalls << " refactors=" << c.refactors
             << " maxDualDrift=" << c.maxDualDrift << " rejected=" << c.rejectedRows;
+  {
+    // Cost of the Optimal verification (M2-review MED 4): rdtsc cycles of
+    // verifyOptimal, converted with the TSC rate measured over the replay.
+    const double wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - wall0).count();
+    const double ghz = wall > 0 ? double(tsc() - tsc0) / wall * 1e-9 : 0;
+    const double vsec = ghz > 0 ? double(c.cycles[7]) / (ghz * 1e9) : 0;
+    std::cout << "\n  verify: n=" << c.verifications << " failures=" << c.verifyFailures
+              << " total_ms=" << fmt(vsec * 1e3) << " us_per=" << fmt(c.verifications ? vsec * 1e6 / double(c.verifications) : 0)
+              << " engine_solve_ms=" << fmt(engineSeconds * 1e3)
+              << " share=" << fmt(engineSeconds > 0 ? vsec / engineSeconds : 0);
+  }
   std::cout << "\n  unreliable:";
   for (auto& kv : unreliableByReason) std::cout << ' ' << kv.first << '=' << kv.second;
   std::cout << '\n';
@@ -857,8 +1456,18 @@ int main(int argc, char** argv) {
   (void)argv;
   const char* parts = std::getenv("HBS_PIN_PARTS");
   const std::string sel = parts ? parts : "hand,random,workload";
-  if (sel.find("hand") != std::string::npos) testHand();
-  if (sel.find("random") != std::string::npos) testRandom();
+  if (sel.find("hand") != std::string::npos) {
+    testHand();
+    testNoiseColumn();
+    testPrimalCleanupFault();
+    testRatioGroup();
+    testToleranceEdges();
+    testTightCutoff();
+  }
+  if (sel.find("random") != std::string::npos) {
+    testShiftCheckpoint();
+    testRandom();
+  }
   if (sel.find("workload") != std::string::npos) testWorkloads();
   std::cout << "checks=" << g_checks << " failures=" << g_failures << '\n';
   return g_failures ? 1 : 0;
