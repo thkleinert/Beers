@@ -6,7 +6,7 @@
 //       writes the per-record options sidecar (objective cutoff, tolerances,
 //       full option values; see pin_record_options.h).
 //   pin-lp-bench FILE.pinwl [--records N] [--reps R] [--cpu C] [--arms AB]
-//                [--unit-restore-weights] [--verbose]
+//                [--unit-restore-weights] [--verbose] [--per-record FILE]
 //       Both arms replay the identical record sequence on one pinned CPU,
 //       alternating per repetition (A,B / B,A / ...); medians over R reps.
 //       A: resident native solver driven like the trace replay (bounds-only
@@ -148,6 +148,7 @@ struct ArmRun {
   std::vector<int> reason;
   std::vector<int> path;
   std::vector<uint8_t> zero;
+  std::vector<std::string> detail;  // per-record counter deltas (B, --per-record)
   pinlp::Counters counters;
   pinlp::BasisFactor::CompactStats compact;
   int64_t cpSaved = 0, cpHits = 0, cpMisses = 0;
@@ -300,10 +301,28 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
   if (std::getenv("PIN_BENCH_PERTURB_AGAIN")) rp.engine().perturbAgain = true;
   if (const char* e = std::getenv("PIN_BENCH_PERTURB_AFTER")) rp.engine().perturbAfterDegenerate = std::atoi(e);
   if (std::getenv("PIN_BENCH_FULL_SHIFT_REMOVAL")) rp.engine().incrementalShiftRemoval = false;
+  run.detail.resize(nr);
   for (size_t k = 0; k < nr; ++k) {
     const pinwl::Record& rec = w.records[k];
+    const pinlp::Counters c0 = rp.engine().counters();
     const auto t0 = Clock::now();
     const pinreplay::Outcome o = rp.step(k);
+    {
+      const pinlp::Counters& c1 = rp.engine().counters();
+      char buf[256];
+      std::snprintf(buf, sizeof buf, "cc=%lld ncl=%lld cbl=%lld pIt=%lld shInst=%lld shRatio=%lld shEdit=%lld side=%lld bfrt=%lld rf=%lld pc=%lld polish=%lld",
+                    (long long)(c1.cutoffChecks - c0.cutoffChecks), (long long)(c1.cutoffNoClaim - c0.cutoffNoClaim),
+                    (long long)(c1.cutoffBelow - c0.cutoffBelow),
+                    (long long)(c1.primalIterations - c0.primalIterations),
+                    (long long)(c1.shiftsInstall - c0.shiftsInstall),
+                    (long long)(c1.shiftsRatio - c0.shiftsRatio),
+                    (long long)(c1.shiftsEdit - c0.shiftsEdit),
+                    (long long)(c1.sideFlipsAtStart - c0.sideFlipsAtStart),
+                    (long long)(c1.boundFlips - c0.boundFlips), (long long)(c1.refactors - c0.refactors),
+                    (long long)(c1.primalCleanups - c0.primalCleanups),
+                    (long long)(c1.polishRounds - c0.polishRounds));
+      run.detail[k] = buf;
+    }
     const double wall = std::chrono::duration<double>(Clock::now() - t0).count();
     run.status[k] = int(o.result.status);
     run.reason[k] = int(o.result.reason);
@@ -344,7 +363,7 @@ int pinStatusToNative(int s) {
 }  // namespace
 
 int main(int argc, char** argv) {
-  std::string file, out;
+  std::string file, out, perRecord;
   bool extract = false, verbose = false, exactRestore = true;
   int64_t maxRecords = 0;
   int reps = 3, cpu = -1;
@@ -359,6 +378,7 @@ int main(int argc, char** argv) {
     else if (s == "--arms" && a + 1 < argc) arms = argv[++a];
     else if (s == "--unit-restore-weights") exactRestore = false;
     else if (s == "--verbose") verbose = true;
+    else if (s == "--per-record" && a + 1 < argc) perRecord = argv[++a];
     else if (!s.empty() && s[0] != '-') file = s;
     else {
       std::cerr << "unknown argument " << s << '\n';
@@ -483,6 +503,21 @@ int main(int argc, char** argv) {
     if (doA) tally(vsA[kind], A[0].status[k], A[0].objective[k]);
     if (!rec.captured_disagrees) tally(vsDump[kind], rec.model_status, rec.objective);
     else ++flagged;
+  }
+  // Per-record rows (rep 0): serial kind path statusA statusB itA itB usA usB.
+  if (!perRecord.empty()) {
+    FILE* f = std::fopen(perRecord.c_str(), "w");
+    if (f) {
+      std::fprintf(f, "serial kind path stA stB itA itB usA usB\n");
+      for (size_t k = 0; k < nr; ++k) {
+        const pinwl::Record& rec = w.records[k];
+        std::fprintf(f, "%lld %d %d %d %d %lld %lld %.1f %.1f %s\n", (long long)rec.serial, rec.kind & 3,
+                     doB ? B[0].path[k] : -1, doA ? A[0].status[k] : -1, doB ? B[0].status[k] : -1,
+                     doA ? (long long)A[0].iterations[k] : -1LL, doB ? (long long)B[0].iterations[k] : -1LL,
+                     doA ? 1e6 * A[0].wall[k] : -1.0, doB ? 1e6 * B[0].wall[k] : -1.0, doB ? B[0].detail[k].c_str() : "");
+      }
+      std::fclose(f);
+    }
   }
   // Timing table (medians over reps).
   std::printf("\n%-20s %7s | %10s %10s %8s %8s | %10s %10s %8s %8s | %7s\n", "kind", "calls",

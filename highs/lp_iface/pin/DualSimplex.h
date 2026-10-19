@@ -144,6 +144,8 @@ struct Counters {
   int64_t entryPerturbations = 0;  // solves perturbed at entry
   int64_t entryShifts = 0;         // ... columns shifted
   int64_t cutoffChecks = 0;
+  int64_t cutoffNoClaim = 0;     // ... L(y) not finite (infinite side)
+  int64_t cutoffBelow = 0;       // ... finite L(y) at or below the cutoff
   int64_t infeasibleChecks = 0;
   int64_t edits = 0;
   int64_t editMoves = 0;         // nonbasic endpoint moves
@@ -400,6 +402,10 @@ class DualSimplex {
   // relaxed by tolP (see lagrangianBound); HBS_PIN_CUTOFF_EXACT=1 = the
   // exact-LP bound (M2-M4).
   bool relaxedBound = true;
+  int cutoffCheckInterval = 32;  // iterations between L(y) cutoff checks
+  // L(y) tries y from the original basic costs first (HBS_PIN_BASE_COST_BOUND=0
+  // = the shifted-cost y only, M2-M4b).
+  bool baseCostBound = true;
   // Test hook (fault injection): when >= 0, the next primal cleanup
   // returns "primal infeasibility appeared" after this many of its
   // iterations, as if a numerical infeasibility had shown up (one-shot).
@@ -530,6 +536,8 @@ class DualSimplex {
   // (bound = -inf) when a selected bound is infinite.  Leaves y and d~ in
   // boundY_ / boundD_ (scaled).
   bool lagrangianBound(double& bound);
+  bool lagrangianBoundFrom(bool baseCosts, double& bound);
+  double lagrangianTarget_ = kLpInf;  // cutoff of the running check (early accept)
   // Iterative refinement of a dense row-space solution y of y^T B = target
   // (target by basis position), steps rounds.
   void refineRowSolution(double* y, const double* target, int steps);

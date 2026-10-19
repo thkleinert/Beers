@@ -96,6 +96,8 @@ DualSimplex::DualSimplex() {
                   : std::string(e) == "full"  ? 0
                   : std::string(e) == "auto"  ? 2
                                               : compactEtas;
+  if (const char* e = std::getenv("HBS_PIN_BASE_COST_BOUND")) baseCostBound = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_CUTOFF_INTERVAL")) cutoffCheckInterval = std::max(1, std::atoi(e));
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SEED"))
     perturbSeed = uint64_t(std::strtoull(e, nullptr, 10));
 }
@@ -1598,6 +1600,43 @@ void DualSimplex::refineRowSolution(double* y, const double* target, int steps) 
 }
 
 bool DualSimplex::lagrangianBound(double& bound) {
+  // y from the ORIGINAL basic costs first (M4c): a basic column carrying a
+  // cost shift or perturbation gets d~_j = -shift there, and on a column
+  // with an infinite side that alone voided every claim (OR: a perturbed
+  // basic lambda, cutoff never proven, nodes solved to optimality instead).
+  // The shifted-cost y (the dual simplex's own) is the fallback; any y is
+  // valid, so the larger finite bound is kept.
+  bool shiftedBasic = false;
+  for (int r = 0; r < m_ && !shiftedBasic; ++r) {
+    const int32_t v = state_.head[size_t(r)];
+    shiftedBasic = state_.cost[size_t(v)] != baseCost_[size_t(v)];
+  }
+  double b0 = -kLpInf;
+  const bool c0 = lagrangianBoundFrom(true, b0);
+  if (!shiftedBasic || !baseCostBound) {
+    if (!baseCostBound) return lagrangianBoundFrom(false, bound);
+    bound = b0;
+    return c0;
+  }
+  if (c0 && b0 > lagrangianTarget_) {
+    bound = b0;
+    return true;
+  }
+  double b1 = -kLpInf;
+  const bool c1 = lagrangianBoundFrom(false, b1);
+  if (c1 && (!c0 || b1 >= b0)) {
+    bound = b1;
+    return true;
+  }
+  if (!c0) {
+    bound = -kLpInf;
+    return false;
+  }
+  // The exported duals (boundY_/boundD_) must be those of the returned bound.
+  return lagrangianBoundFrom(true, bound);
+}
+
+bool DualSimplex::lagrangianBoundFrom(bool baseCosts, double& bound) {
   // One consistent set of values (M2-review MED 3): y is solved fresh from
   // the current (possibly shifted) basic costs and refined; rows with a
   // basic logical take their exact value y_i = -cost_{n+i} (a choice of
@@ -1615,8 +1654,9 @@ bool DualSimplex::lagrangianBound(double& bound) {
   const DualState& s = state_;
   double* const y = boundY_.data();
   rowRhs_.clear();
+  const double* const yc = baseCosts ? baseCost_.data() : s.cost.data();
   for (int r = 0; r < m_; ++r) {
-    const double c = s.cost[size_t(s.head[size_t(r)])];
+    const double c = yc[size_t(s.head[size_t(r)])];
     if (c != 0) rowRhs_.set(r, c);
   }
   factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
@@ -1628,11 +1668,11 @@ bool DualSimplex::lagrangianBound(double& bound) {
   rho_.clear();
   if (boundRefineSteps > 0) {
     double* const target = yScratch_.data();
-    for (int q = 0; q < m_; ++q) target[q] = s.cost[size_t(s.head[size_t(q)])];
+    for (int q = 0; q < m_; ++q) target[q] = yc[size_t(s.head[size_t(q)])];
     refineRowSolution(y, target, boundRefineSteps);
   }
   for (int i = 0; i < m_; ++i)
-    if (s.status[size_t(n_ + i)] == kVarBasic) y[i] = -s.cost[size_t(n_ + i)];
+    if (s.status[size_t(n_ + i)] == kVarBasic) y[i] = -yc[size_t(n_ + i)];
   const int32_t* const cs = lp_.colStart();
   const int32_t* const ri = lp_.rowIndex();
   const double* const cv = lp_.colValue();
@@ -1685,8 +1725,15 @@ bool DualSimplex::cutoffProven(double cutoff) {
   CycleScope scope_(counters_.extraCycles[10]);
   ++counters_.cutoffChecks;
   double L;
-  if (!lagrangianBound(L)) return false;
+  lagrangianTarget_ = cutoff;
+  const bool ok = lagrangianBound(L);
+  lagrangianTarget_ = kLpInf;
+  if (!ok) {
+    ++counters_.cutoffNoClaim;
+    return false;
+  }
   lastDualBound_ = L;
+  if (L <= cutoff) ++counters_.cutoffBelow;
   return L > cutoff;
 }
 
@@ -2039,7 +2086,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     }
     // Cutoff (C5): exact Lagrangian bound once the objective passes it.
     if (req.cutoff < kLpInf && lp_.offset() + s.objective > req.cutoff &&
-        solveIterations_ - lastCutoffCheck_ >= 32) {
+        solveIterations_ - lastCutoffCheck_ >= cutoffCheckInterval) {
       lastCutoffCheck_ = solveIterations_;
       if (cutoffProven(req.cutoff)) {
         finish(res, PinStatus::kCutoff, PinDecline::kNone);
