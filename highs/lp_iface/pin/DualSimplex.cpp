@@ -201,6 +201,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   if (const char* e = std::getenv("HBS_PIN_REFACTOR_END")) tol_.refactorEndFraction = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_FT_MULT")) tol_.ftMultLimit = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_LEAN_CHECKPOINT")) leanCheckpoints = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_BOXED_SCAN")) boxedWrongSignScan = std::atoi(e);
   maxUpdates_ = tol_.maxUpdates;
   driftCleanRun_ = 0;
   dualsDrifted_ = false;
@@ -1488,22 +1489,51 @@ bool DualSimplex::cleanupWrongSign() {
   return flipped;
 }
 
+bool DualSimplex::boxedFlip() {
+  const int64_t f0 = counters_.cleanupFlips;
+  const bool flipped = cleanupWrongSign();
+  counters_.boxedScanFlips += counters_.cleanupFlips - f0;
+  return flipped;
+}
+
 bool DualSimplex::collectBoxedWrongSign() {
+  // Branch-free blocks of 64 (as unboxedWrongSign); a block with a hit is
+  // rescanned to collect.  Statuses other than lower/upper have a zero mask;
+  // unboxed ranges are masked off (inf * 0 = NaN compares false anyway).
+  const uint64_t t0 = cycles();
+  ++counters_.boxedScans;
   DualState& s = state_;
   const double impact = cleanupImpact * std::max(1.0, std::fabs(lp_.offset() + s.objective));
+  const uint8_t* const st = s.status.data();
+  const double* const d = s.d.data();
+  const double* const lo = s.lower.data();
+  const double* const up = s.upper.data();
   bool any = false;
-  for (int v = 0, nm = n_ + m_; v < nm; ++v) {
-    const uint8_t st = s.status[size_t(v)];
-    if (st != kVarLower && st != kVarUpper) continue;
-    const double range = s.upper[size_t(v)] - s.lower[size_t(v)];
-    if (!(range < kLpInf)) continue;
-    const double dj = s.d[size_t(v)];
-    if ((st == kVarLower && dj < 0 && -dj * range > impact) || (st == kVarUpper && dj > 0 && dj * range > impact)) {
-      s.wrongSign.push_back(v);
-      any = true;
+  for (int v0 = 0, nm = n_ + m_; v0 < nm; v0 += 64) {
+    const int end = std::min(nm, v0 + 64);
+    unsigned bad = 0;
+    for (int v = v0; v < end; ++v) {
+      const double range = up[v] - lo[v];
+      const double gain = d[v] * range;
+      const unsigned sides = unsigned(gain < -impact) | (unsigned(gain > impact) << 1);
+      const unsigned boxed = range < kLpInf;
+      bad |= (kWrongSideMask[st[v] & 7] & sides) & (0u - boxed);
+    }
+    if (!bad) continue;
+    for (int v = v0; v < end; ++v) {
+      if (st[v] != kVarLower && st[v] != kVarUpper) continue;
+      const double range = up[v] - lo[v];
+      if (!(range < kLpInf)) continue;
+      const double dj = d[v];
+      if ((st[v] == kVarLower && dj < 0 && -dj * range > impact) ||
+          (st[v] == kVarUpper && dj > 0 && dj * range > impact)) {
+        s.wrongSign.push_back(v);
+        any = true;
+      }
     }
   }
   if (any) ++counters_.boxedScanHits;
+  counters_.boxedScanCycles += cycles() - t0;
   return any;
 }
 
@@ -2072,7 +2102,7 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
         return (counters_.extraCycles[7] += cycles() - entry0_, coldEntry_ = false, iterate(request, res));
       }
       state_.wrongSign.clear();
-      if (verified && boxedScanActive() && collectBoxedWrongSign() && cleanupWrongSign())
+      if (verified && boxedScanActive() && collectBoxedWrongSign() && boxedFlip())
         return (counters_.extraCycles[7] += cycles() - entry0_, coldEntry_ = false, iterate(request, res));
       state_.wrongSign.clear();
       if (verified && unboxedWrongSign())
@@ -3302,7 +3332,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         continue;
       }
       if (cleanupRounds_ < 4 && boxedScanActive() && collectBoxedWrongSign()) {
-        const bool flipped = cleanupWrongSign();
+        const bool flipped = boxedFlip();
         s.wrongSign.clear();
         if (flipped) {
           ++cleanupRounds_;

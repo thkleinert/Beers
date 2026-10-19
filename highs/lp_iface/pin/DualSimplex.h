@@ -177,7 +177,10 @@ struct Counters {
   int64_t shiftsInstall = 0;     // dual infeasible at install / recompute
   int64_t shiftsRatio = 0;       // wrong-sign entering reduced cost
   int64_t cleanupFlips = 0;      // boxed wrong-sign duals flipped at optimality
-  int64_t boxedScanHits = 0;     // Optimal-exit boxed scans that found an impact wrong sign
+  int64_t boxedScans = 0;        // Optimal-exit boxed wrong-sign scans
+  int64_t boxedScanHits = 0;     // scans that found an impact wrong sign
+  int64_t boxedScanFlips = 0;    // flips made from those scans
+  uint64_t boxedScanCycles = 0;  // scan cycles (excluding the flips)
   int64_t unprovenRows = 0;      // rays failing the relaxed Farkas check
   int64_t primalCleanups = 0;    // primal phase-2 runs after shift removal
   int64_t primalIterations = 0;
@@ -697,10 +700,11 @@ class DualSimplex {
   // flip cleanup, and primal phase 2 stops at tolD on boxed variables, so a
   // ranged row at a bound with |y_i| < tolD on the wrong side survived:
   // costedit fuzz seed 4 trial 1082 (row 7, y = -3.3e-8, range 4.9e4) was
-  // Optimal 2.8e-5 relative ABOVE the optimum.  0: solves with cost edits
-  // or a primal phase 2 run (node-LP paths unchanged); 1: every solve;
-  // -1: off.
-  int boxedWrongSignScan = 0;
+  // Optimal 2.8e-5 relative ABOVE the optimum; node LPs have the same hole
+  // (an objective above the optimum is an unsafe node bound).  1 (default):
+  // every Optimal / zero-pivot exit; 0: only solves with cost edits or a
+  // primal phase 2 run; -1: off.  HBS_PIN_BOXED_SCAN overrides at load.
+  int boxedWrongSignScan = 1;
   // After shift removal, unboxed nonbasics wrong-signed beyond this
   // fraction of tolD are repaired by the primal cleanup (their error is
   // unbounded in objective terms).
@@ -841,6 +845,7 @@ class DualSimplex {
   // Collects every boxed nonbasic whose reduced cost is wrong-signed with
   // objective impact above cleanupImpact into wrongSign (O(n + m)).
   bool collectBoxedWrongSign();
+  bool boxedFlip();  // cleanupWrongSign, flips counted as boxedScanFlips
   bool boxedScanActive() const {
     return boxedWrongSignScan > 0 || (boxedWrongSignScan == 0 && (costEditSolve_ || primalPhase2Ran_));
   }

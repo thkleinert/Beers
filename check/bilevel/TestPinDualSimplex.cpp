@@ -1742,7 +1742,7 @@ void testCostEditHand() {
 // row 7 y = -3.3e-8, range 4.9e4).  Primal phase 2 prices boxed variables at
 // tolD and the verification hands only structurals to the flip cleanup, so
 // nothing flipped the logical.  Fixed by the Optimal-exit boxed scan
-// (boxedWrongSignScan).
+// (boxedWrongSignScan; checked in both modes 0 and 1).
 struct CostRegression {
   const char* name;
   int primalPricing, primalExactWeights, primalPerturb, primalPerturbAfter, entryPerturb, method, m;
@@ -1791,7 +1791,7 @@ const std::vector<CostRegression>& costRegressions() {
 
 void testCostEditRegressions() {
   for (const CostRegression& c : costRegressions()) {
-    for (int scan : {-1, 0}) {
+    for (int scan : {-1, 0, 1}) {
       LpModel md;
       md.num_col = int(c.cost.size());
       md.num_row = c.m;

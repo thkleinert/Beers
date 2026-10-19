@@ -436,6 +436,9 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)s.sparse_weight_seeds,s.sparse_cycles[0]/ghz,s.sparse_cycles[1]/ghz,
         s.sparse_cycles[2]/ghz,s.sparse_cycles[3]/ghz,s.sparse_cycles[4]/ghz,s.sparse_cycles[5]/ghz,
         s.sparse_cycles[6]/ghz,s.sparse_cycles[7]/ghz,s.sparse_cycles[8]/ghz);
+      std::fprintf(stderr,"PIN_NODE_SPARSE_BOXED scans=%lld hits=%lld flips=%lld gcycles=%.3f\n",
+        (long long)s.sparse_boxed_scans,(long long)s.sparse_boxed_hits,(long long)s.sparse_boxed_flips,
+        s.sparse_boxed_cycles/ghz);
     }
     std::fprintf(stderr,"PIN_NODE_FACTORS lower_nonzeros=%lld upper_nonzeros=%lld lower_positions=%lld upper_positions=%lld\n",
       (long long)pin_stats_.factor_lower_nonzeros,
@@ -775,6 +778,10 @@ void HighsLpBackend::accumulatePinWorkspace() {
   t.sparse_bound_flips += c.boundFlips;
   t.sparse_shifts += c.costShifts;
   t.sparse_primal_cleanups += c.primalCleanups;
+  t.sparse_boxed_scans += c.boxedScans;
+  t.sparse_boxed_hits += c.boxedScanHits;
+  t.sparse_boxed_flips += c.boxedScanFlips;
+  t.sparse_boxed_cycles += double(c.boxedScanCycles);
   t.sparse_stalls += c.stalls;
   t.sparse_accuracy += c.accuracyFailures;
   t.sparse_weight_seeds += c.weightSeeds;
