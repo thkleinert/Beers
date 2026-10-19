@@ -225,6 +225,11 @@ class BasisFactor {
     uint64_t cycles = 0;
     int64_t work = 0;
     int64_t calls = 0;
+    // Anatomy (env HBS_PIN_ETA_ANATOMY, Addendum D4 gate): nonzeros of the
+    // column FTRAN's minor vector after L (FT spike) and after U, full-file
+    // appends with their stored entries and nnz of B^{-1} a_q.
+    int64_t spikeL = 0, spikeU = 0, columnSolves = 0;
+    int64_t appends = 0, appended = 0, alphaNnz = 0;
   };
   const EtaProfile& etaProfile() const { return eprof_; }
   // Deterministic work of the solves (M4f), per solve class: calls, result
@@ -392,6 +397,8 @@ class BasisFactor {
   CompactStats cstats_;
   RefactorProfile rprof_;
   EtaProfile eprof_;
+  bool anatomy_ = false;
+  static int64_t nonzeros(const IndexedVector& v);
   SolveWork work_stats_[kSolveClassCount];
   int64_t builds_ = 0, buildFill_ = 0;
   int64_t lastPivots_ = 0;  // minor pivots reached by the current solve

@@ -1,6 +1,8 @@
 // Available under the MIT License; see LICENSE.
 #include "lp_iface/pin/BasisFactor.h"
 
+#include <cstdlib>
+
 #include <algorithm>
 #include <cmath>
 
@@ -20,6 +22,7 @@ constexpr int kMaxSpareEpochs = 8;
 }  // namespace
 
 void BasisFactor::setup(const LpData& lp, const Tolerances& tol, bool rowIndex) {
+  anatomy_ = std::getenv("HBS_PIN_ETA_ANATOMY") != nullptr;
   lp_ = &lp;
   tol_ = tol;
   rowIndex_ = rowIndex;
@@ -323,7 +326,12 @@ void BasisFactor::finishColumn(IndexedVector& out, SolveClass cls) {
   PathState* const ps = paths_[int(cls)];
   if (e.k) {
     e.minor.solveLower(work_, ps[0], tol_, pathMode_, ws_);
+    if (anatomy_ && cls == SolveClass::kColumn) eprof_.spikeL += nonzeros(work_);
     e.minor.solveUpper(work_, ps[1], tol_, pathMode_, ws_);
+    if (anatomy_ && cls == SolveClass::kColumn) {
+      eprof_.spikeU += nonzeros(work_);
+      ++eprof_.columnSolves;
+    }
     noteMinor();
   }
   // x_S into positions, then x_L += A21 x_S over the compact copy.
@@ -515,9 +523,15 @@ bool BasisFactor::update(int position, const IndexedVector& alphaCol) {
     return false;
   }
   sampleKappa();
+  const int64_t s0 = current_->etas.liveEntries();
   if (!current_->etas.append(position, alphaCol, tol_)) {
     updateRejected_ = true;
     return false;
+  }
+  if (anatomy_) {
+    ++eprof_.appends;
+    eprof_.appended += current_->etas.liveEntries() - s0;
+    eprof_.alphaNnz += nonzeros(alphaCol);
   }
   return true;
 }
@@ -677,6 +691,17 @@ void BasisFactor::sampleKappa() {
 // Each slot also counts one unit (the per-slot test every pass pays), so
 // S_t = entries + t and P_t = entry prefixes + t (t + 1) / 2: still exact
 // integer functions of the slot state.
+int64_t BasisFactor::nonzeros(const IndexedVector& v) {
+  const double* const x = v.values();
+  int64_t c = 0;
+  if (v.indexed()) {
+    for (int a = 0; a < v.count(); ++a) c += x[v.index()[a]] != 0;
+  } else {
+    for (int i = 0; i < v.dim(); ++i) c += x[i] != 0;
+  }
+  return c;
+}
+
 int64_t BasisFactor::storedS() const {
   if (!current_) return 0;
   const int64_t t = etaCount(*current_);
@@ -811,6 +836,10 @@ bool BasisFactor::update(int position, int q, const IndexedVector& alphaCol) {
   FactorEpoch& e = *current_;
   if (!e.compact) return update(position, alphaCol);
   sampleKappa();
+  if (anatomy_) {
+    ++eprof_.appends;
+    eprof_.alphaNnz += nonzeros(alphaCol);
+  }
   const uint64_t a0 = tsc();
   const double* const av = alphaCol.values();
   const double pv = av[position];
@@ -909,7 +938,12 @@ void BasisFactor::solveColumnCompact(const IndexedVector& rhs, IndexedVector& ou
   PathState* const ps = paths_[int(cls)];
   if (e.k) {
     e.minor.solveLower(work_, ps[0], tol_, pathMode_, ws_);
+    if (anatomy_ && cls == SolveClass::kColumn) eprof_.spikeL += nonzeros(work_);
     e.minor.solveUpper(work_, ps[1], tol_, pathMode_, ws_);
+    if (anatomy_ && cls == SolveClass::kColumn) {
+      eprof_.spikeU += nonzeros(work_);
+      ++eprof_.columnSolves;
+    }
     noteMinor();
   }
   IndexedVector& v = cv_;

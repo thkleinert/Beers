@@ -58,8 +58,11 @@ struct Tolerances {
   // next iteration iff kappa (t S_t - P_t) >= R, t >= refactorMinUpdates;
   // forced at refactorMaxUpdates and by the memory guard (S_t >
   // refactorMemoryFactor (F + nnz(A[:,S])), row-index pool trigger above)
-  // and by eta growth > growthLimit.  Env HBS_PIN_REFACTOR=cost|legacy.
-  int refactorPolicy = 0;
+  // and by eta growth > growthLimit.  2 nohalve: legacy triggers (cap 64,
+  // work factor, row pool) without the drift halving of maxUpdates; drift
+  // is measured and handled by fresh values from the current factor (E2).
+  // Env HBS_PIN_REFACTOR=legacy|cost|nohalve.
+  int refactorPolicy = 2;  // default nohalve (M4g)
   int refactorMinUpdates = 4;
   int refactorMaxUpdates = 256;
   double refactorMemoryFactor = 8.0;

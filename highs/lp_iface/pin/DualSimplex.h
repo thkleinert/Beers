@@ -857,7 +857,7 @@ class DualSimplex {
   bool ffcPending_ = false;
   bool pivotRetryUsed_ = false;
   bool legacyCapDue() const {
-    return tol_.refactorPolicy == 0 && itersSinceRefactor_ >= maxUpdates_;
+    return tol_.refactorPolicy != 1 && itersSinceRefactor_ >= maxUpdates_;
   }
   // x_B, d and the objective from the current factor (no refactor);
   // returns the measured relative drift (cost mode).

@@ -829,6 +829,13 @@ int main(int argc, char** argv) {
                     ep.work ? double(ep.cycles) / double(ep.work) : 0.0,
                     (unsigned long long)cc.extraCycles[17], (unsigned long long)cc.extraCycles[18],
                     (unsigned long long)cc.fullVerifyCycles, (long long)cc.fullVerifications);
+        if (ep.columnSolves || ep.appends)
+          std::printf("B eta anatomy: columnFtrans=%lld spikeL/ftran=%.1f xS/ftran=%.1f appends=%lld "
+                      "stored/fullAppend=%.1f alphaNnz/append=%.1f\n",
+                      (long long)ep.columnSolves, ep.columnSolves ? double(ep.spikeL) / double(ep.columnSolves) : 0.0,
+                      ep.columnSolves ? double(ep.spikeU) / double(ep.columnSolves) : 0.0, (long long)ep.appends,
+                      ep.appends > B[0].compact.appends ? double(ep.appended) / double(ep.appends - B[0].compact.appends) : 0.0,
+                      ep.appends ? double(ep.alphaNnz) / double(ep.appends) : 0.0);
       }
       std::printf("B restore diffs: incremental=%lld full=%lld\n", (long long)B[0].diffIncremental,
                   (long long)B[0].diffFull);

@@ -158,9 +158,10 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   if (rng_ == 0) rng_ = 1;
   if (const char* e = std::getenv("HBS_PIN_MAX_UPDATES")) tol_.maxUpdates = std::max(1, std::atoi(e));
   if (const char* e = std::getenv("HBS_PIN_REFACTOR"))
-    tol_.refactorPolicy = std::strcmp(e, "cost") == 0     ? 1
-                          : std::strcmp(e, "legacy") == 0 ? 0
-                                                          : std::atoi(e);
+    tol_.refactorPolicy = std::strcmp(e, "cost") == 0      ? 1
+                          : std::strcmp(e, "nohalve") == 0 ? 2
+                          : std::strcmp(e, "legacy") == 0  ? 0
+                                                           : std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_REFACTOR_RSCALE")) tol_.refactorCostScale = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_REFACTOR_KAPPA")) tol_.refactorKappaOverride = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_REFACTOR_MIN")) tol_.refactorMinUpdates = std::max(1, std::atoi(e));
@@ -429,7 +430,7 @@ void DualSimplex::recomputePrimal() {
   colRhs_.clear();
   const double* const out = flipCol_.values();
   double drift = 0, tolDrift = 0;
-  const bool costMode = tol_.refactorPolicy == 1;
+  const bool costMode = tol_.refactorPolicy != 0;  // E2 drift (cost, nohalve)
   for (int r = 0; r < m_; ++r) {
     const int v = s.head[size_t(r)];
     const double nv = out[r];
@@ -464,7 +465,7 @@ void DualSimplex::recomputeDuals(bool measureDrift) {
   // Net drift (M4e item 1): the part of |d - d_fresh| beyond the fresh
   // value's own rounding bound, as the Optimal verification allows it.
   const int mode = driftMode >= 0 ? driftMode : (m_ >= driftRegrowMinRows ? 2 : 0);
-  const bool costMode = tol_.refactorPolicy == 1;
+  const bool costMode = tol_.refactorPolicy != 0;  // E2 drift (cost, nohalve)
   const bool net = measure && (mode != 0 || driftLog || costMode);
   constexpr double kU = 1.1102230246251565e-16;
   double drift = 0, netDrift = 0;
@@ -2971,7 +2972,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       // drift exceeds 1, or after 64 iterations without fresh values (the
       // epochs are no longer bounded by 64 updates), or once primal values
       // drifted on this LP (the M4b case above).
-      const bool costMode = tol_.refactorPolicy == 1;
+      const bool costMode = tol_.refactorPolicy != 0;  // E2 drift (cost, nohalve)
       const bool freshDue =
           costMode ? freshValues == 1 ||
                          (freshValues == 0 &&
