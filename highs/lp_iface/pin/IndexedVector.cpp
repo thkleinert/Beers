@@ -38,7 +38,7 @@ DoubleArray& DoubleArray::operator=(const DoubleArray& other) {
   if (capacity_ < other.size_) {
     freeAligned(data_);
     data_ = nullptr;
-    capacity_ = 0;
+    size_ = capacity_ = 0;  // reserve must not copy from the freed buffer
     reserve(other.size_);
   }
   size_ = other.size_;
