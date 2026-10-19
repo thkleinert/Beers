@@ -680,7 +680,16 @@ void testRandom() {
         check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds),
               tag + " warm farkas");
       }
-      if (wr.status == PinStatus::kCutoff) ++cutoffs;
+      if (wr.status == PinStatus::kCutoff) {
+        ++cutoffs;
+        // The exported objective is the verified bound L(y): above the
+        // cutoff and not above the LP optimum (MED 6).
+        check(wr.objectiveIsBound && wr.objective > wreq.cutoff && wr.objective == wr.dualBound &&
+                  (wref.status != HighsModelStatus::kOptimal ||
+                   wr.objective <= wref.objective + 1e-7 * (1 + std::fabs(wref.objective))),
+              tag + " cutoff bound " + fmt(wr.objective) + " cutoff " + fmt(wreq.cutoff) +
+                  " native " + fmt(wref.objective));
+      }
       // Unreliable is a sound answer (fallback); only the shift-removal
       // class is expected here (releases to infinite bounds need a primal
       // step, which M2 does not have).  Counted, not failed.

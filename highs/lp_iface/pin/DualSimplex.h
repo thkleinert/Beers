@@ -84,10 +84,30 @@ struct PinRequest {
   const std::atomic<bool>* interrupt = nullptr;
 };
 
+// objective (original units, offset included) by status (M2-review MED 6):
+//  - Optimal: c^T x + offset recomputed from the verified point; a bound
+//    up to the tolerances (objectiveIsBound = true).
+//  - Cutoff: the verified Lagrangian bound L(y) > cutoff (C5), shift-free;
+//    objectiveIsBound = true, dualBound = objective.
+//  - IterationLimit / TimeLimit: L(y) of the current basis (fresh y, the
+//    ORIGINAL costs, shifts charged) when finite: objectiveIsBound = true,
+//    dualBound = objective.  When some selected bound is infinite there is
+//    no bound: objective = -inf, objectiveIsBound = false.  The shifted
+//    incremental objective is never exported.
+//  - Infeasible: +inf (objectiveIsBound = true).
+//  - Unreliable / NotSolved: not meaningful (objectiveIsBound = false).
+// A tree may use objective as the node's dual bound iff objectiveIsBound.
+// At Cutoff and at limits with objectiveIsBound, colDual / rowDual export
+// the duals of that bound: rowDual = y, colDual = c_j - y^T a_j with the
+// original costs (nonzero on basic shifted variables), so that
+// L(y) = offset + sum_j min(d_j l_j, d_j u_j) + sum_i min(y_i rl_i, y_i ru_i)
+// holds for the exported values.
 struct PinResult {
   PinStatus status = PinStatus::kNotSolved;
   PinDecline reason = PinDecline::kNone;
-  double objective = kLpInf;  // original units, offset included
+  double objective = kLpInf;  // see above
+  bool objectiveIsBound = false;
+  double dualBound = -kLpInf;  // L(y) when computed (Cutoff, limits)
   LpCount iterations = 0;
   bool zeroPivot = false;     // returned without pricing
   bool hasRay = false;
@@ -171,6 +191,12 @@ class DualSimplex {
   // ---- exports (original units) ----
   bool hasState() const { return state_.valid; }
   double objective() const { return lastObjective_; }
+  // Lagrangian bound L(y) (original units, offset included) of the last
+  // Cutoff claim or limit status (-inf when none); see PinResult.
+  double dualBound() const { return lastDualBound_; }
+  // True when colDual / rowDual currently export the duals of dualBound()
+  // (after Cutoff / limits) instead of the basis duals.
+  bool boundDualsExported() const { return exportBoundDuals_; }
   double colValue(int j) const;
   double rowValue(int i) const;
   double colDual(int j) const;  // reduced cost c_j - a_j^T y
@@ -249,6 +275,10 @@ class DualSimplex {
   int chooseRow();
   void price(const IndexedVector& rho);
   bool cutoffProven(double cutoff);
+  // L(y) with fresh y (current costs) and original costs in d~ (C5); false
+  // (bound = -inf) when a selected bound is infinite.  Leaves y and d~ in
+  // boundY_ / boundD_ (scaled).
+  bool lagrangianBound(double& bound);
   bool farkasProven(int r, double sign);
   void finish(PinResult& result, PinStatus status, PinDecline reason);
   double scaledObjectiveToOriginal() const;
@@ -295,6 +325,10 @@ class DualSimplex {
   int64_t solveIterations_ = 0;
   // Last result (exports).
   double lastObjective_ = kLpInf;
+  double lastDualBound_ = -kLpInf;
+  bool exportBoundDuals_ = false;
+  std::vector<double> boundY_;  // m scaled y of the last L(y)
+  std::vector<double> boundD_;  // n scaled d~ (original costs) of the last L(y)
   std::vector<int32_t> rayIndex_;
   std::vector<double> rayValue_;
   bool hasRay_ = false;

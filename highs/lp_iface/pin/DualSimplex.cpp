@@ -100,6 +100,10 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   actScratch_.assign(size_t(m_), 0.0);
   actAbsScratch_.assign(size_t(m_), 0.0);
   yScratch_.assign(size_t(m_), 0.0);
+  boundY_.assign(size_t(m_), 0.0);
+  boundD_.assign(size_t(n_), 0.0);
+  exportBoundDuals_ = false;
+  lastDualBound_ = -kLpInf;
   rowNnz_.assign(size_t(m_), 0);
   for (int32_t e = 0, ne = lp_.colStart()[n_]; e < ne; ++e) ++rowNnz_[size_t(lp_.rowIndex()[e])];
   rejected_.assign(size_t(m_), 0);
@@ -560,6 +564,7 @@ void DualSimplex::rebuildEligible() {
 
 bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights) {
   if (!loaded_) return false;
+  exportBoundDuals_ = false;
   DualState& s = state_;
   for (int32_t v : s.shifted) s.cost[size_t(v)] = baseCost_[size_t(v)];
   s.shifted.clear();
@@ -678,6 +683,8 @@ PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& re
   stallCount_ = 0;
   lastCutoffCheck_ = -1000000;
   hasRay_ = false;
+  exportBoundDuals_ = false;
+  lastDualBound_ = -kLpInf;
   ++counters_.solves;
   ++counters_.coldSolves;
   if (!loaded_) {
@@ -702,6 +709,8 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
   stallCount_ = 0;
   lastCutoffCheck_ = -1000000;
   hasRay_ = false;
+  exportBoundDuals_ = false;
+  lastDualBound_ = -kLpInf;
   ++counters_.solves;
   ++counters_.warmSolves;
   if (!loaded_ || !state_.valid) {
@@ -777,6 +786,8 @@ void DualSimplex::checkpoint(Checkpoint& cp) {
 bool DualSimplex::activate(const Checkpoint& cp) {
   if (!loaded_ || cp.generation != generation_ || !cp.state.valid) return false;
   ++counters_.activations;
+  exportBoundDuals_ = false;
+  hasRay_ = false;
   const uint8_t* const ns = cp.state.status.data();
   for (int j = 0; j < n_; ++j) {
     const bool on = varEligible(ns[j]);
@@ -879,8 +890,7 @@ void DualSimplex::price(const IndexedVector& rho) {
   alphaRow_.pack(tol_.drop);
 }
 
-bool DualSimplex::cutoffProven(double cutoff) {
-  ++counters_.cutoffChecks;
+bool DualSimplex::lagrangianBound(double& bound) {
   const DualState& s = state_;
   rowRhs_.clear();
   for (int r = 0; r < m_; ++r) {
@@ -897,6 +907,7 @@ bool DualSimplex::cutoffProven(double cutoff) {
   CompSum L;
   L.add(lp_.offset());
   bool claim = true;
+  for (int j = 0; j < n_; ++j) boundD_[size_t(j)] = 0;
   for (int j = 0; j < n_ && claim; ++j) {
     double dj;
     if (s.status[size_t(j)] == kVarBasic) {
@@ -906,6 +917,7 @@ bool DualSimplex::cutoffProven(double cutoff) {
       dj = baseCost_[size_t(j)];
       for (int32_t e = cs[j]; e < cs[j + 1]; ++e) dj -= y[ri[e]] * cv[e];
     }
+    boundD_[size_t(j)] = dj;
     if (dj == 0) continue;
     const double b = dj > 0 ? s.lower[size_t(j)] : s.upper[size_t(j)];
     if (std::isinf(b)) claim = false;
@@ -914,13 +926,23 @@ bool DualSimplex::cutoffProven(double cutoff) {
   for (int i = 0; i < m_ && claim; ++i) {
     // Basic logical: y_i = -cost_{n+i} exactly (0 unless shifted).
     const double yi = s.status[size_t(n_ + i)] == kVarBasic ? -s.cost[size_t(n_ + i)] : y[i];
+    boundY_[size_t(i)] = yi;
     if (yi == 0) continue;
     const double b = yi > 0 ? s.lower[size_t(n_ + i)] : s.upper[size_t(n_ + i)];
     if (std::isinf(b)) claim = false;
     else L.add(yi * b);
   }
   rho_.clear();
-  return claim && L.value() > cutoff;
+  bound = claim ? L.value() : -kLpInf;
+  return claim;
+}
+
+bool DualSimplex::cutoffProven(double cutoff) {
+  ++counters_.cutoffChecks;
+  double L;
+  if (!lagrangianBound(L)) return false;
+  lastDualBound_ = L;
+  return L > cutoff;
 }
 
 bool DualSimplex::farkasProven(int r, double sign) {
@@ -1093,6 +1115,41 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   res.iterations = solveIterations_;
   res.hasRay = status == PinStatus::kInfeasible && hasRay_;
   res.objective = state_.valid ? scaledObjectiveToOriginal() : kLpInf;
+  res.objectiveIsBound = false;
+  res.dualBound = -kLpInf;
+  exportBoundDuals_ = false;
+  // Exported objective by status (M2-review MED 6; see PinResult).
+  switch (status) {
+    case PinStatus::kOptimal:
+      res.objectiveIsBound = true;
+      break;
+    case PinStatus::kInfeasible:
+      res.objective = kLpInf;
+      res.objectiveIsBound = true;
+      break;
+    case PinStatus::kCutoff:
+      // The verified Lagrangian bound of the claim, not the shifted
+      // incremental objective.
+      res.objective = res.dualBound = lastDualBound_;
+      res.objectiveIsBound = true;
+      exportBoundDuals_ = true;
+      break;
+    case PinStatus::kIterationLimit:
+    case PinStatus::kTimeLimit: {
+      double L = -kLpInf;
+      if (state_.valid && lagrangianBound(L)) {
+        lastDualBound_ = L;
+        res.objective = res.dualBound = L;
+        res.objectiveIsBound = true;
+        exportBoundDuals_ = true;
+      } else {
+        res.objective = -kLpInf;
+      }
+      break;
+    }
+    default:
+      break;
+  }
   if (debugObjective && state_.valid) {
     double ex = 0;
     for (int v = 0; v < n_ + m_; ++v) ex += state_.cost[size_t(v)] * state_.x[size_t(v)];
@@ -1703,6 +1760,7 @@ double DualSimplex::rowValue(int i) const {
 }
 
 double DualSimplex::colDual(int j) const {
+  if (exportBoundDuals_) return boundD_[size_t(j)] / scale_[size_t(j)];
   const uint8_t st = state_.status[size_t(j)];
   if (st == kVarBasic) return 0.0;
   const double dj = st == kVarFixed ? freshReducedCost(j) : state_.d[size_t(j)];
@@ -1711,6 +1769,7 @@ double DualSimplex::colDual(int j) const {
 
 double DualSimplex::rowDual(int i) const {
   const size_t v = size_t(n_ + i);
+  if (exportBoundDuals_) return boundY_[size_t(i)] / scale_[v];
   return (state_.d[v] - state_.cost[v]) / scale_[v];
 }
 
