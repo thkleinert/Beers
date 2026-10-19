@@ -207,6 +207,25 @@ default guards are unchanged, and the node-LP trace keeps the knob's header
 slot as reserved. Do not re-propose without a per-instance mechanism that
 predicts where a frozen tree stays healthy.
 
+### Pin node-LP degeneracy handling (R2, 2026-10-19)
+
+Same-basis record comparison against the reference dual simplex
+(`pin-iter-cmp`, `~/benchmarks/pin-node-lp-20261018/reports/R2-iterations.md`)
+closed four candidate rules for the remaining iteration excess. **A
+band-limited large-alpha fallback** (fall back only to flipped groups within
+a fraction of the long step) and **a BFRT slope reserve** are neutral
+(enigma, OR10x500, interKP-500 within 1-4%, both signs); the full fallback
+stays +12% on OR10x500. **Reference-like candidate thresholds** (1e-9 / 3e-8
+/ 1e-6 by updates) and a full-tolD Harris relaxation are neutral on air04 and
+ns1688347. **An adaptive entry perturbation** for LPs above the size gate,
+triggered by the share of zero dual steps, costs neos-933966 1.4-1.65x
+iterations; there the tie ladder's magnitude (100 tolD) was the problem, not
+missing perturbation. **Dropping the perturbation per solve when it turns a
+nonbasic free column dual infeasible** (the reference solver's outcome on
+air04/air05) is iteration-neutral on the other traces but, made sticky per
+LP, changed enigma's whole-solver trees (26-33k -> 36-51k nodes, outside the
+reference range); the shipped rule is structural (free-column density) only.
+
 ---
 
 ## 2. Unsound reductions — do not re-enable

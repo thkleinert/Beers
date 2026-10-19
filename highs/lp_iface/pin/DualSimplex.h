@@ -494,7 +494,9 @@ class DualSimplex {
   // found-free -> phase 1 unbounded -> cleanup); 5 = only the structural
   // rule of 4 (no per-solve check: the per-solve drop changed enigma's
   // whole-solver trees, 6 free columns, nodes 26-33k -> 36-51k).
-  int perturbFreeAbort = 0;
+  // DEFAULT 5 (R2 replay tree vs 0: air04 0.64, air05 0.46, every other
+  // trace bitwise unchanged; gate-instance trees identical).
+  int perturbFreeAbort = 5;
   double perturbFreeShare = 0.025;  // HBS_PIN_PERTURB_FREE_SHARE
   int perturbFreeMin = 100;         // HBS_PIN_PERTURB_FREE_MIN
   // Dual phase 1 (M4d item 2) for nonbasic variables whose reduced cost
@@ -617,7 +619,9 @@ class DualSimplex {
   // perturbation (m >= perturbMaxRows; HBS_PIN_TIE_SCALE_LARGE; <= 0 =
   // perturbScale).  There the ladder is the only perturbation and 100 tolD
   // shifts reorder real reduced costs.
-  double perturbScaleLarge = 0;
+  // DEFAULT 30 (R2 replay tree vs 100: neos-933966 0.38, neos-950242
+  // 0.85, drayage 0.96).
+  double perturbScaleLarge = 30;
   bool perturbAgain = false;  // also re-perturb shifted ties
   // Perturb only after this many zero dual steps (degenerate pivots) in the
   // solve: short solves then never pay the perturbation and its removal.
