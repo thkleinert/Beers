@@ -27,6 +27,9 @@ RatioTest::Result RatioTest::run(const Input& in) {
   qRelaxed_.clear();
   qRange_.clear();
   flips_.clear();
+  fAhat_.clear();
+  fRatio_.clear();
+  passStart_.clear();
   group_.clear();
   entering_ = -1;
   step_ = ratio_ = pivot_ = 0;
@@ -50,7 +53,11 @@ RatioTest::Result RatioTest::run(const Input& in) {
       sgn = -1;
     } else if (s == kVarFree) {
       if (std::fabs(ahat) <= in.candidateTol) continue;
-      sgn = 0;
+      // freeHarris: a free column moves in the direction of ahat, so it
+      // gets that side's Harris slack (the reference solver's free move);
+      // without it its relaxed ratio is exact and a d_j = 0 free column
+      // pins tMax at 0 (degenerate step, Harris group of exact ties only).
+      sgn = in.freeHarris ? (ahat > 0 ? 1 : -1) : 0;
     } else {
       continue;
     }
@@ -96,9 +103,20 @@ RatioTest::Result RatioTest::run(const Input& in) {
       // Only possible with NaN data; treat as the minimum relaxed ratio.
       return kRejected;
     }
+    if (in.log) {
+      std::fprintf(in.log, "  pass=%d slope=%.3e cap=%.3e tMax=%.3e G:", passes_, slope, cap, tMax);
+      for (size_t a = 0; a < gn; ++a)
+        std::fprintf(in.log, " %d(a=%.3g r=%.3g rg=%.3g)", qIdx_[a], qAhat_[a], qRatio_[a], qRange_[a]);
+      std::fprintf(in.log, "\n");
+    }
     if (slope - cap > slopeTol && passes_ < in.maxPasses) {
       slope -= cap;
-      for (size_t a = 0; a < gn; ++a) flips_.push_back(qIdx_[a]);
+      passStart_.push_back(flips_.size());
+      for (size_t a = 0; a < gn; ++a) {
+        flips_.push_back(qIdx_[a]);
+        fAhat_.push_back(qAhat_[a]);
+        fRatio_.push_back(qRatio_[a]);
+      }
       // Remove G: move the tail [gn, qn) to the front.
       size_t k = 0;
       for (size_t a = gn; a < qn; ++a, ++k) {
@@ -114,6 +132,31 @@ RatioTest::Result RatioTest::run(const Input& in) {
     // Entering: largest |ahat| in G; seeded tie-break within 10%.
     double best = 0;
     for (size_t a = 0; a < gn; ++a) best = std::max(best, std::fabs(qAhat_[a]));
+    if (in.finalCompareCap > 0 && !passStart_.empty()) {
+      const double finalCompare = std::min(0.1 * maxAbs, in.finalCompareCap);
+      if (best <= finalCompare) {
+        // Walk back over the flipped groups, latest first.
+        for (size_t g = passStart_.size(); g-- > 0;) {
+          const size_t b = passStart_[g], e = g + 1 < passStart_.size() ? passStart_[g + 1] : flips_.size();
+          double gb = 0;
+          for (size_t a = b; a < e; ++a) gb = std::max(gb, std::fabs(fAhat_[a]));
+          if (gb <= finalCompare) continue;
+          // Group g becomes the final group: rebuild G from it (the later
+          // groups and the current G stay nonbasic at their bounds).
+          qIdx_.assign(flips_.begin() + std::ptrdiff_t(b), flips_.begin() + std::ptrdiff_t(e));
+          qAhat_.assign(fAhat_.begin() + std::ptrdiff_t(b), fAhat_.begin() + std::ptrdiff_t(e));
+          qRatio_.assign(fRatio_.begin() + std::ptrdiff_t(b), fRatio_.begin() + std::ptrdiff_t(e));
+          gn = e - b;
+          flips_.resize(b);
+          fAhat_.resize(b);
+          fRatio_.resize(b);
+          passStart_.resize(g);
+          best = gb;
+          ++fallbacks_;
+          break;
+        }
+      }
+    }
     if (best < pivotMin) return kRejected;
     size_t pick = gn;
     if (in.avoid) {

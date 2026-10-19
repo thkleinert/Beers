@@ -472,6 +472,15 @@ class DualSimplex {
   // (HBS_PIN_PERTURB_REPAIR=1); 0 = the install repair (flip boxed, shift
   // or phase 1 the rest).
   bool perturbRepairShift = false;
+  // Target of a repair cost shift (HBS_PIN_SHIFT_MARGIN): 0 d = 0 (C3), 1
+  // d = (1 + u) tolD on the feasible side for the perturbation repair, 2
+  // also for install / release repairs of unboxed columns.
+  int shiftMargin = 0;
+  // Ratio test large-alpha fallback cap (RatioTest::Input::finalCompareCap,
+  // HBS_PIN_LARGE_ALPHA; 0 off, the reference solver uses 1).
+  double largeAlphaCap = 0;
+  // Harris slack for free ratio-test candidates (HBS_PIN_FREE_HARRIS).
+  bool freeHarris = false;
   // Diagnostics (R1): one line per dual / primal iteration and per solve
   // event (entry perturbation, refactor, shift removal, phase 1) to this
   // stream when set.  Variables are numbered columns 0..n-1, rows n+i.
@@ -602,6 +611,7 @@ class DualSimplex {
   // (dual phase 1, see dualPhase1): cost shift when small, else an
   // artificial bound with the primal move added to g.
   void repairUnboxed(int v, double dj, int64_t* shiftSource, IndexedVector& g);
+  double shiftTarget(int v, uint8_t status);
   void placeArtificial(int v, bool wantUpper, IndexedVector& g);
   // Restores the true (infinite) bound of v; its status and value stay.
   void releaseArtificial(int v);

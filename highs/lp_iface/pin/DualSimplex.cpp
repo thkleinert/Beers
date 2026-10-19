@@ -104,6 +104,9 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_PHASE1_SHIFT")) phase1ShiftLimit = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PHASE1_BOX")) phase1Box = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_REPAIR")) perturbRepairShift = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_SHIFT_MARGIN")) shiftMargin = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_LARGE_ALPHA")) largeAlphaCap = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_FREE_HARRIS")) freeHarris = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SEED"))
     perturbSeed = uint64_t(std::strtoull(e, nullptr, 10));
 }
@@ -519,9 +522,19 @@ void DualSimplex::addShift(int v, double amount, int64_t* source) {
   ++counters_.costShifts;
 }
 
+double DualSimplex::shiftTarget(int v, uint8_t st) {
+  // Reference-solver cost shifting: the shifted reduced cost lands at
+  // (1 + u) tolD on the feasible side instead of exactly 0, so repairs do
+  // not manufacture exact dual-degenerate ties.
+  if (shiftMargin == 0 || st == kVarFree) return 0.0;
+  const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
+  const double t = (1 + u) * tolD_[size_t(v)];
+  return st == kVarLower ? t : -t;
+}
+
 void DualSimplex::repairUnboxed(int v, double dj, int64_t* shiftSource, IndexedVector& g) {
   if (dualPhase1 == 0 || phase1Active_ || std::fabs(dj) <= phase1ShiftLimit * tolD_[size_t(v)]) {
-    addShift(v, -dj, shiftSource);
+    addShift(v, (shiftMargin >= 2 ? shiftTarget(v, state_.status[size_t(v)]) : 0.0) - dj, shiftSource);
     return;
   }
   int mode = dualPhase1;
@@ -2395,7 +2408,7 @@ void DualSimplex::perturbAtEntry(bool repair) {
       const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
       if ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
           (st == kVarFree && std::fabs(dj) > tol))
-        addShift(v, -dj, &counters_.perturbRepairShifts);
+        addShift(v, shiftTarget(v, st) - dj, &counters_.perturbRepairShifts);
     }
   } else if (repair) {
     const int64_t f0 = counters_.sideFlipsAtStart;
@@ -2750,6 +2763,9 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     in.candidateTol = tol_.candidate;
     in.seed = uint64_t(counters_.iterations) * 0x9e3779b97f4a7c15ull + uint64_t(r);
     in.tieBreak = tieBreak;
+    in.finalCompareCap = largeAlphaCap;
+    in.log = pivotLog;
+    in.freeHarris = freeHarris;
     if (tieAvoidZeroCost) {
       if (avoidMask_.size() != size_t(nm)) {
         avoidMask_.assign(size_t(nm), 0);

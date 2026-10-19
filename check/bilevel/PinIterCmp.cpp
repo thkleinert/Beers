@@ -179,7 +179,7 @@ const std::vector<Knob>& knobTable() {
       PIN_KNOB(exchangeRestore),       PIN_KNOB(perturbZeroCostOnly), PIN_KNOB(entryPerturbMultiplier),
       PIN_KNOB(dualPhase1),            PIN_KNOB(tieBreak),           PIN_KNOB(perturbAfterDegenerate),
       PIN_KNOB(weightUpdate),          PIN_KNOB(perturbMaxRows),     PIN_KNOB(perturbScale),
-      PIN_KNOB(perturbRepairShift),
+      PIN_KNOB(perturbRepairShift),    PIN_KNOB(shiftMargin), PIN_KNOB(largeAlphaCap), PIN_KNOB(freeHarris),
   };
   return t;
 }
@@ -251,6 +251,7 @@ int main(int argc, char** argv) {
   int cpu = -1, weightCheck = 0;
   bool forcedPerturb = true;
   std::vector<Variant> variants;
+  std::vector<pinopt::OptionValue> nativeOverrides;  // --native-option name=value (double)
   for (int a = 1; a < argc; ++a) {
     const std::string s = argv[a];
     if (s == "--records" && a + 1 < argc) maxRecords = std::atoll(argv[++a]);
@@ -259,6 +260,16 @@ int main(int argc, char** argv) {
     else if (s == "--pivot-dir" && a + 1 < argc) pivotDir = argv[++a];
     else if (s == "--weight-check" && a + 1 < argc) weightCheck = std::atoi(argv[++a]);
     else if (s == "--no-forced-perturb") forcedPerturb = false;
+    else if (s == "--native-option" && a + 1 < argc) {
+      const std::string nv = argv[++a];
+      const size_t eq = nv.find('=');
+      pinopt::OptionValue v;
+      v.name = nv.substr(0, eq);
+      v.type = 2;
+      v.d = std::atof(nv.substr(eq + 1).c_str());
+      v.i = std::atoll(nv.substr(eq + 1).c_str());
+      nativeOverrides.push_back(v);
+    }
     else if (s == "--variants" && a + 1 < argc) {
       if (!parseVariants(argv[++a], variants)) return 2;
     }
@@ -315,7 +326,7 @@ int main(int argc, char** argv) {
   pinlp::DualSimplex ds;
   OursCache cache;
   std::vector<double> cl, cu, rl, ru, bl, bu;  // bounds after the record's edits (by var: bl/bu)
-  std::vector<uint8_t> edited;
+  std::vector<uint8_t> edited, inCol, inRow;
   pinlp::PinEdits edits;
   LpBasis ourBasis, inBasis;
   int64_t nativeIncomingMismatch = 0;
@@ -362,16 +373,26 @@ int main(int argc, char** argv) {
       opts.write_basis_file.clear();
       opts.write_solution_to_file = false;
       opts.time_limit = kHighsInf;
+      for (pinopt::OptionValue v : nativeOverrides) {
+        for (OptionRecord* r : opts.records)
+          if (r->name == v.name) v.type = r->type == HighsOptionType::kDouble ? 2 : r->type == HighsOptionType::kBool ? 0 : 1;
+        applyValue(opts, v);
+      }
       HighsOptions o = opts;
       if (logPivots) {
         o.output_flag = true;
         o.log_to_console = false;
-        o.log_file = pivotDir + "/" + std::to_string(rec.serial) + ".native";
         o.log_dev_level = 3;
         o.highs_analysis_level = 4;
       }
       o.setLogOptions();
       h.passOptions(o);
+      if (logPivots) {
+        // passOptions does not open a log file; setOptionValue does.
+        h.setOptionValue("log_file", pivotDir + "/" + std::to_string(rec.serial) + ".native");
+        h.setOptionValue("output_flag", true);
+        h.setOptionValue("log_to_console", false);
+      }
       if (w.options[k].randvec_latched_off) h.disableFrozenRandvec();
     }
     int nin = 0;
@@ -386,6 +407,20 @@ int main(int argc, char** argv) {
       }
     }
     nativeIncomingMismatch += nin;
+    // Our arm follows the basis the native solver actually holds (equal to
+    // the recorded one unless the native replay diverged, e.g. under
+    // --native-option).
+    bool inValid = false;
+    {
+      const HighsBasis& hb = h.getBasis();
+      inValid = hb.valid && hb.col_status.size() == n && hb.row_status.size() == m;
+      if (inValid) {
+        inCol.resize(n);
+        inRow.resize(m);
+        for (size_t j = 0; j < n; ++j) inCol[j] = uint8_t(hb.col_status[j]);
+        for (size_t i = 0; i < m; ++i) inRow[i] = uint8_t(hb.row_status[i]);
+      }
+    }
     const int64_t inv0 = h.getSimplexStats().valid ? h.getSimplexStats().num_invert : 0;
     if (rec.fast) h.optimizeLpNodeResolve();
     else h.optimizeLp();
@@ -398,6 +433,8 @@ int main(int argc, char** argv) {
       HighsOptions o = opts;
       o.setLogOptions();
       h.passOptions(o);
+      h.setOptionValue("log_file", "");
+      h.setOptionValue("output_flag", false);
     }
 
     // ---- ours ----
@@ -441,19 +478,19 @@ int main(int argc, char** argv) {
     // Path decision (independent of the knobs of a variant).
     int path = 0;  // 0 warm 1 checkpoint 2 forced-exchange 3 forced-refactor 4 epoch 5 no-incoming
     OursCache::Entry* source = nullptr;
-    if (!rec.incoming_valid) {
+    if (!inValid) {
       path = 5;
     } else {
-      pinreplay::toLpBasis(rec.incoming_col, rec.incoming_row, inBasis);
+      pinreplay::toLpBasis(inCol, inRow, inBasis);
       path = 3;
       if (rec.epoch_start) path = 4;
       else if (ds.hasState()) {
         ds.getBasis(ourBasis);
-        if (sameBasis(ourBasis, rec.incoming_col, rec.incoming_row, edited, bl, bu)) path = 0;
+        if (sameBasis(ourBasis, inCol, inRow, edited, bl, bu)) path = 0;
       }
       if (path == 3 && rec.reinstalled && rec.reinstall_source >= 0) {
         source = cache.find(rec.reinstall_source);
-        if (source && sameBasis(source->basis, rec.incoming_col, rec.incoming_row, edited, bl, bu)) path = 1;
+        if (source && sameBasis(source->basis, inCol, inRow, edited, bl, bu)) path = 1;
         else source = nullptr;
       }
     }
