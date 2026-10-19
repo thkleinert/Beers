@@ -337,7 +337,10 @@ class DualSimplex {
   // HBS_PIN_PERTURB_SCALED=1, HBS_PIN_PERTURB_TIES=0 (ladder off).
   bool entryPerturb = true;
   double entryPerturbMultiplier = 1.0;
-  int perturbScaled = 0;  // perturbation units: 0 original, 1 scaled (base and xi), 2 base only, 3 xi only
+  // Perturbation units (HBS_PIN_PERTURB_SCALED): 0 original, 1 scaled (base
+  // and per-column value), 2 base only, 3 value only, 5/6 value with
+  // min/max(1, column scale) (M4c item 2 study).
+  int perturbScaled = 0;
   // Lazy form: a structural is shifted (status direction, fresh random
   // value, entryPerturbBase) at its first ratio-test candidacy in the solve
   // (O(candidates); replay: OR30 warm iterations 15.0k vs 18.9k without,
@@ -358,11 +361,15 @@ class DualSimplex {
   bool perturbColdSolves = false;
   // No entry perturbation on LPs with at least perturbMaxRows rows (M4c
   // item 3, HBS_PIN_PERTURB_MAX_ROWS; 0 = no limit).  On the large KKT LPs
-  // the perturbation multiplies the warm iterations (replay: neos m=35k
-  // 202k vs 74k, drayage m=10k 146k vs 18k) at 0.7-0.8 ms per iteration on
-  // neos, and espresso-300 shows no node-count gain there (neos lost to the
-  // time limit with it, solved in 101 s without).
-  int perturbMaxRows = 0;
+  // it multiplies the warm iterations at 0.7-0.9 ms each (replay, warm
+  // iterations perturbed / not / native: neos m=35k 136.8k / 35.0k / 23.1k,
+  // tree 108.6 s -> 46.4 s vs native 54.4 s; drayage m=10k 145.6k / 18.0k /
+  // 66.8k, 20.0 s -> 16.7 s), and espresso-300 shows no node gain from it
+  // at m >= 10k (neos: time limit with it, solved in 101 s without;
+  // nursesched-medium 26 vs 87 nodes, co-100 11 vs 13, irp 4968 vs 5509 in
+  // 300 s).  The node-count gains (general30, enigma, OR, interKP) are all
+  // at m <= 1.3k.
+  int perturbMaxRows = 10000;
   // Harris ratio-test tolerance ramp 0.5 -> 0.99 tolD over the first 100
   // updates after a refactor (6.3); false = 0.99 throughout
   // (HBS_PIN_HARRIS_RAMP=0).

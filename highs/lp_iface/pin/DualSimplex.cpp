@@ -1988,7 +1988,10 @@ void DualSimplex::perturbAtEntry(bool repair) {
     if (perturbZeroCostOnly && baseCost_[size_t(j)] != 0) continue;
     // Units: original (sc = C_j) or, like the reference, the solver's
     // scaled space (sc = 1).
-    const double sc = (perturbScaled == 1 || perturbScaled == 3) ? 1.0 : scale_[size_t(j)];
+    const double sc = (perturbScaled == 1 || perturbScaled == 3) ? 1.0
+                      : perturbScaled == 5 ? std::min(1.0, scale_[size_t(j)])
+                      : perturbScaled == 6 ? std::max(1.0, scale_[size_t(j)])
+                                           : scale_[size_t(j)];
     const bool lf = s.lower[size_t(j)] > -kLpInf, uf = s.upper[size_t(j)] < kLpInf;
     if (lf && uf && s.lower[size_t(j)] == s.upper[size_t(j)]) continue;
     const double c = baseCost_[size_t(j)] / sc;
