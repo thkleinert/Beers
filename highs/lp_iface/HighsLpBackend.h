@@ -600,11 +600,19 @@ class HighsLpBackend : public LpSolverInterface {
   bool pin_enabled_ = false, pin_current_ = false, pin_seen_node_ = false;
   double pin_effort_ = 0;
   // Engine `sparse`: deterministic effort charged for its solves, in native
-  // synthetic ticks: (iterations + 1) times the native ticks per simplex
-  // iteration observed on this backend (sums over native solves).  Without
-  // it the deterministic work clock (synthetic ticks: heuristic warm-up and
-  // pools, tick budgets) would stand still while the engine serves the tree.
+  // synthetic ticks.  Without it the deterministic work clock (synthetic
+  // ticks: heuristic warm-up and pools, tick budgets) would stand still
+  // while the engine serves the tree.  M4: (iterations + 1) times the
+  // native ticks per simplex iteration observed on this backend; that rate
+  // comes from the root and decline solves and under-charged tree work up
+  // to 35x (neos-1337307).  M4f: the engine's own solve work, below.
   double native_tick_sum_ = 0, native_iteration_sum_ = 0;
+  // M4f (default): ticks = kPinTicksPerWorkUnit x the engine's iteration
+  // solve work (BasisFactor::iterationWork) since the last charge.
+  // HBS_PIN_TICKS=rate restores the per-iteration native-rate charge.
+  static constexpr double kPinTicksPerWorkUnit = 1.0;
+  bool pin_tick_rate_ = false;
+  double pin_work_seen_ = 0;
   bool pin_post_decline_ = false;  // the last pair-tree solve was a decline
   void chargeSparseEffort(LpCount iterations);
   LpCount native_pin_iterations_ = 0;

@@ -155,7 +155,28 @@ struct ArmRun {
   pinlp::MinorWorkspace::BuildProfile minorProfile;
   int64_t cpSaved = 0, cpHits = 0, cpMisses = 0;
   int64_t diffIncremental = 0, diffFull = 0;
+  // Deterministic work over the tree records (kinds 0-2): A the native
+  // synthetic ticks, B the factor's solve work by class group (0: column,
+  // tau, row = the per-iteration solves; 1: flip, other) and refactors.
+  double ticks = 0;
+  // A: native ticks / iterations of the epoch-start records (the root-like
+  // native solves the M4 charge took its per-iteration rate from).
+  double epochTicks = 0;
+  int64_t epochIterations = 0;
+  pinlp::BasisFactor::SolveWork work[2];
+  pinlp::BasisFactor::SolveWork byClass[pinlp::kSolveClassCount];
+  int64_t builds = 0, fill = 0;
 };
+
+void addWork(pinlp::BasisFactor::SolveWork& to, const pinlp::BasisFactor::SolveWork& a,
+             const pinlp::BasisFactor::SolveWork& b, double sign) {
+  to.calls += int64_t(sign) * (a.calls - b.calls);
+  to.result += int64_t(sign) * (a.result - b.result);
+  to.pivots += int64_t(sign) * (a.pivots - b.pivots);
+  to.etas += int64_t(sign) * (a.etas - b.etas);
+  to.lines += sign * (a.lines - b.lines);
+  to.etaEntries += sign * (a.etaEntries - b.etaEntries);
+}
 
 HighsLp toHighsLp(const pinwl::Model& m) {
   HighsLp lp;
@@ -256,8 +277,14 @@ void runNative(const pinreplay::Workload& w, ArmRun& run) {
     }
     const auto t2 = Clock::now();
     if (trace) std::fprintf(stderr, "  solve fast=%d\n", int(rec.fast));
+    const double tick0 = h.cumulativeSyntheticTick();
     const HighsStatus call = rec.fast ? h.optimizeLpNodeResolve() : h.optimizeLp();
     const auto t3 = Clock::now();
+    if ((rec.kind & 3) <= 2) run.ticks += h.cumulativeSyntheticTick() - tick0;
+    if (rec.epoch_start) {
+      run.epochTicks += h.cumulativeSyntheticTick() - tick0;
+      run.epochIterations += std::max<int64_t>(0, h.getInfo().simplex_iteration_count);
+    }
     (void)call;
     const double wall = std::chrono::duration<double>((t1 - t0) + (t3 - t2)).count();
     const int64_t it = h.getInfo().simplex_iteration_count;
@@ -308,11 +335,27 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
   for (size_t k = 0; k < nr; ++k) {
     const pinwl::Record& rec = w.records[k];
     const pinlp::Counters c0 = rp.engine().counters();
+    pinlp::BasisFactor::SolveWork w0[pinlp::kSolveClassCount];
+    for (int c = 0; c < pinlp::kSolveClassCount; ++c)
+      w0[c] = rp.engine().factor().solveWork(pinlp::SolveClass(c));
+    const int64_t b0 = rp.engine().factor().refactorBuilds();
+    const int64_t f0 = rp.engine().factor().refactorFill();
     const auto t0 = Clock::now();
     const pinreplay::Outcome o = rp.step(k);
     // The wall ends here: the per-record detail below is bench bookkeeping
     // (it was inside the timed span until M4d, about 1 us per call).
     const double wall = std::chrono::duration<double>(Clock::now() - t0).count();
+    if ((rec.kind & 3) <= 2) {
+      for (int c = 0; c < pinlp::kSolveClassCount; ++c) {
+        const pinlp::SolveClass cls = pinlp::SolveClass(c);
+        const int g = cls == pinlp::SolveClass::kColumn || cls == pinlp::SolveClass::kTau ||
+                              cls == pinlp::SolveClass::kRow ? 0 : 1;
+        addWork(run.work[g], rp.engine().factor().solveWork(cls), w0[c], 1.0);
+        addWork(run.byClass[c], rp.engine().factor().solveWork(cls), w0[c], 1.0);
+      }
+      run.builds += rp.engine().factor().refactorBuilds() - b0;
+      run.fill += rp.engine().factor().refactorFill() - f0;
+    }
     {
       const pinlp::Counters& c1 = rp.engine().counters();
       char buf[256];
@@ -568,6 +611,39 @@ int main(int argc, char** argv) {
   }
   std::printf("tree(warm+restore+anchor) A_ms=%.2f B_ms=%.2f ratio=%.3f\n", treeA * 1e3,
               treeB * 1e3, treeA > 0 ? treeB / treeA : 0.0);
+  {
+    // Deterministic work of the tree records (first repetition).
+    int64_t itA = 0, itB = 0;
+    for (int kind = 0; kind <= 2; ++kind) {
+      if (doA) itA += A[0].kind[kind].iterations;
+      if (doB) itB += B[0].kind[kind].iterations;
+    }
+    int64_t callsB = 0;
+    for (int kind = 0; kind <= 2; ++kind)
+      if (doB) callsB += B[0].kind[kind].calls;
+    std::printf("work A_ticks=%.6g A_it=%lld A_epoch_ticks=%.6g A_epoch_it=%lld B_it=%lld B_calls=%lld",
+                doA ? A[0].ticks : 0.0, (long long)itA, doA ? A[0].epochTicks : 0.0,
+                doA ? (long long)A[0].epochIterations : 0LL, (long long)itB, (long long)callsB);
+    if (doB) {
+      const ArmRun& b = B[0];
+      for (int g = 0; g < 2; ++g)
+        std::printf(" g%d_calls=%lld g%d_result=%lld g%d_pivots=%lld g%d_lines=%.6g g%d_etas=%lld "
+                    "g%d_etaE=%.6g",
+                    g, (long long)b.work[g].calls, g, (long long)b.work[g].result, g,
+                    (long long)b.work[g].pivots, g, b.work[g].lines, g, (long long)b.work[g].etas,
+                    g, b.work[g].etaEntries);
+      for (int c = 0; c < pinlp::kSolveClassCount; ++c) {
+        const pinlp::BasisFactor::SolveWork& w = b.byClass[c];
+        std::printf(" c%d_calls=%lld c%d_result=%lld c%d_pivots=%lld c%d_lines=%.6g c%d_etas=%lld c%d_etaE=%.6g",
+                    c, (long long)w.calls, c, (long long)w.result, c, (long long)w.pivots, c, w.lines, c,
+                    (long long)w.etas, c, w.etaEntries);
+      }
+      std::printf(" builds=%lld fill=%lld B_units=%.6g", (long long)b.builds, (long long)b.fill,
+                  pinlp::BasisFactor::workUnits(b.byClass[0]) + pinlp::BasisFactor::workUnits(b.byClass[1]) +
+                      pinlp::BasisFactor::workUnits(b.byClass[3]));
+    }
+    std::printf("\n");
+  }
   std::printf("zero-pivot calls: ");
   for (int kind = 0; kind < 4; ++kind)
     if ((doA ? A[0].kind[kind].calls : B[0].kind[kind].calls))

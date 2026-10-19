@@ -329,6 +329,8 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
     pin_cache_path_len_ = std::max<size_t>(1, size_t(std::atoll(len_env)));
   if (const char* entries_env = std::getenv("HBS_PIN_CACHE_ENTRIES"))
     pin_cache_recent_ = std::max<size_t>(1, size_t(std::atoll(entries_env)));
+  if (const char* tick_env = std::getenv("HBS_PIN_TICKS"))
+    pin_tick_rate_ = std::string(tick_env) == "rate";
   const char* engine_env = std::getenv("HBS_PIN_NODE_LP_ENGINE");
   if (engine_env) {
     const std::string engine(engine_env);
@@ -880,6 +882,7 @@ bool HighsLpBackend::sparseWorkspace() {
     return false;
   }
   pin_ws_ = std::move(ws);
+  pin_work_seen_ = 0;
   clearPinEditLog();
   ++pin_stats_.sparse_loads;
   pin_stats_.rows = lp.num_row_;
@@ -1043,12 +1046,23 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
 }
 
 void HighsLpBackend::chargeSparseEffort(LpCount iterations) {
-  // Native ticks per iteration; before any native simplex iteration on this
-  // backend, one tick per row and column (a sweep over the basis).
-  const double rate = native_iteration_sum_ > 0
-      ? native_tick_sum_ / native_iteration_sum_
-      : double(numRows() + numCols());
-  const double ticks = rate * double(iterations + 1);
+  double ticks;
+  if (pin_tick_rate_) {
+    // M4 charge (HBS_PIN_TICKS=rate): native ticks per iteration; before
+    // any native simplex iteration, one tick per row and column.
+    const double rate = native_iteration_sum_ > 0
+        ? native_tick_sum_ / native_iteration_sum_
+        : double(numRows() + numCols());
+    ticks = rate * double(iterations + 1);
+  } else {
+    // M4f: the engine's own iteration solve work since the last charge
+    // (work units of BasisFactor::iterationWork, calibrated to native
+    // synthetic ticks on the replay panel).
+    const double work = pin_ws_ ? pin_ws_->ds.factor().iterationWork() : pin_work_seen_;
+    if (work < pin_work_seen_) pin_work_seen_ = 0;  // a new workspace
+    ticks = kPinTicksPerWorkUnit * (work - pin_work_seen_);
+    pin_work_seen_ = work;
+  }
   pin_effort_ += ticks;
   pin_stats_.sparse_ticks += ticks;
 }

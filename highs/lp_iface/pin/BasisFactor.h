@@ -204,6 +204,47 @@ class BasisFactor {
     int64_t calls = 0;
   };
   const RefactorProfile& refactorProfile() const { return rprof_; }
+  // Deterministic work of the solves (M4f), per solve class: calls, result
+  // entries (indexed count, else the dimension), minor pivots reached
+  // (indexed count of the pivot-space vector, else k), the same weighted by
+  // the epoch's mean factor line length fill / rank, the eta count t and
+  // the live eta entries at the solve.  O(1) per solve; never reset.
+  struct SolveWork {
+    int64_t calls = 0, result = 0, pivots = 0, etas = 0;
+    double lines = 0, etaEntries = 0;
+  };
+  const SolveWork& solveWork(SolveClass cls) const { return work_stats_[int(cls)]; }
+  // Work units of solve work w, in native synthetic-tick units (M4f).
+  // Fitted on the 13 replay traces against the native solver's cumulative
+  // ticks over the same records (one global set, ON/native 0.46-2.41,
+  // reports/M4f-seam-log.md): 2.5 per factor line entry reached, 7.5 per
+  // eta in the file, 1.25 per live eta entry, 3.75 per result entry.  The
+  // native count charges only update (eta) work and hyper-sparse reach, not
+  // base-factor passes, so no linear model of real work matches it closer
+  // than ~4x across classes.
+  static double workUnits(const SolveWork& w) {
+    return 2.5 * w.lines + 7.5 * double(w.etas) + 1.25 * w.etaEntries + 3.75 * double(w.result);
+  }
+  // Work units of the per-iteration solves (column, tau, row) so far.
+  double iterationWork() const {
+    return workUnits(work_stats_[int(SolveClass::kColumn)]) +
+           workUnits(work_stats_[int(SolveClass::kTau)]) +
+           workUnits(work_stats_[int(SolveClass::kRow)]);
+  }
+  // Solves inside a pause are not counted (basis installation: weight
+  // seeding and exchange restores, which a refactor-based solver does as
+  // part of its basis install, not as iteration work).
+  class WorkPause {
+   public:
+    explicit WorkPause(BasisFactor& f) : f_(f), was_(f.workPaused_) { f.workPaused_ = true; }
+    ~WorkPause() { f_.workPaused_ = was_; }
+   private:
+    BasisFactor& f_;
+    bool was_;
+  };
+  // Successful refactors and their summed fill (nnz(L) + nnz(U) + rank).
+  int64_t refactorBuilds() const { return builds_; }
+  int64_t refactorFill() const { return buildFill_; }
   const MinorWorkspace::BuildProfile& minorProfile() const { return ws_.profile; }
 
   // Cold-restore exchange primitive (Addendum C1): replaces the basic
@@ -296,6 +337,26 @@ class BasisFactor {
   StampSet posStamp_;
   CompactStats cstats_;
   RefactorProfile rprof_;
+  SolveWork work_stats_[kSolveClassCount];
+  int64_t builds_ = 0, buildFill_ = 0;
+  int64_t lastPivots_ = 0;  // minor pivots reached by the current solve
+  void noteMinor() { lastPivots_ = work_.indexed() ? work_.count() : current_->k; }
+  bool workPaused_ = false;
+  void noteSolve(const IndexedVector& out, SolveClass cls) {
+    if (workPaused_) {
+      lastPivots_ = 0;
+      return;
+    }
+    const FactorEpoch& e = *current_;
+    SolveWork& w = work_stats_[int(cls)];
+    ++w.calls;
+    w.result += out.indexed() ? out.count() : out.dim();
+    w.pivots += lastPivots_;
+    if (e.k) w.lines += double(lastPivots_) * double(e.minor.fill()) / double(e.k);
+    w.etas += etaCount(e);
+    w.etaEntries += double(etaLive(e));
+    lastPivots_ = 0;
+  }
 };
 
 }  // namespace pinlp

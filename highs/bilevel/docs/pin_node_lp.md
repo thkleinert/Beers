@@ -202,10 +202,19 @@ repair receives that budget, attempted pivots are deducted before native
 fallback, and reported iterations include both parts. This matters for live
 tree LPs, which normally have a sticky 10000-or-larger cap. Interrupts and wall
 limits are checked during preparation and repair; attempted time is deducted
-before fallback. Finite work-budget requests remain native while independent
-arithmetic-to-synthetic-effort calibration is experimental. Raw arithmetic
-counts currently enter adapter effort; do not infer equal deterministic effort
-across engines. Wall time including initialization, fallback and checkpoint
+before fallback. Finite work-budget requests remain native. Engine `sparse`
+charges the deterministic work clock (`effort()`, synthetic ticks: heuristic
+warm-up, pools and tick budgets) with its own iteration solve work (M4f,
+`BasisFactor::iterationWork`: 2.5 per factor line entry reached, 7.5 per
+eta, 1.25 per live eta entry, 3.75 per result entry over the column, DSE and
+row solves; basis installs are not charged, as native's INVERT is not),
+calibrated on the 13 replay traces: engine/native ticks over the same records
+0.46-2.43 (native's tick counts only update and hyper-sparse reach work, so
+no linear model of real work matches it closer than ~4x across classes). The
+M4 charge, `HBS_PIN_TICKS=rate` ((iterations+1) x native ticks per iteration
+of this adapter's native solves), was 0.03-1.3 and under-charged
+neos-1337307 enough that node PADM kept its full budget. The other engines'
+raw arithmetic counts are not calibrated. Wall time including initialization, fallback and checkpoint
 cost is the performance criterion.
 
 `HBS_PIN_NODE_LP_REPORT` prints `PIN_NODE_LP` summaries and `PIN_NODE_DETAIL`

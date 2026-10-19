@@ -1365,6 +1365,7 @@ void DualSimplex::rebuildEligible() {
 }
 
 bool DualSimplex::exchangeToBasis(const LpBasis& basis) {
+  BasisFactor::WorkPause workPause_(factor_);  // install work, not iterations (M4f)
   DualState& s = state_;
   if (!s.valid || !factor_.hasFactor() || factor_.refactorReason() != RefactorReason::kNone) {
     ++counters_.exchangeDeclines[0];
@@ -1521,6 +1522,7 @@ void DualSimplex::finishExchangeInstall(const LpBasis& basis) {
 }
 
 bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights) {
+  BasisFactor::WorkPause workPause_(factor_);  // install work, not iterations (M4f)
   if (!loaded_) return false;
   exportBoundDuals_ = false;
   DualState& s = state_;

@@ -270,6 +270,8 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
     if (e.compact) e.cetas.reset(n);
     current_ = std::move(ep);
     if (e.compact) rebuildCompactState();
+    ++builds_;
+    buildFill_ += e.minor.fill();
     const uint64_t r1 = tsc();
     rprof_.cycles[0] += (rRest0 - r0) - rMinor - rMaps;
     rprof_.cycles[1] += rMinor;
@@ -296,6 +298,7 @@ void BasisFactor::finishColumn(IndexedVector& out, SolveClass cls) {
   if (e.k) {
     e.minor.solveLower(work_, ps[0], tol_, pathMode_, ws_);
     e.minor.solveUpper(work_, ps[1], tol_, pathMode_, ws_);
+    noteMinor();
   }
   // x_S into positions, then x_L += A21 x_S over the compact copy.
   const int32_t* const posOfPivot = e.posOfPivot.data();
@@ -356,6 +359,7 @@ void BasisFactor::solveColumn(const IndexedVector& rhs, IndexedVector& out,
                               SolveClass cls) {
   if (current_->compact && (current_->cetas.count() > 0 || !current_->actRows.empty())) {
     solveColumnCompact(rhs, out, cls);
+    noteSolve(out, cls);
     return;
   }
   out.clear();
@@ -370,6 +374,7 @@ void BasisFactor::solveColumn(const IndexedVector& rhs, IndexedVector& out,
       if (v[i] != 0) scatterRhs(i, v[i], out);
   }
   finishColumn(out, cls);
+  noteSolve(out, cls);
 }
 
 void BasisFactor::solveVariable(int j, IndexedVector& out, SolveClass cls) {
@@ -385,6 +390,7 @@ void BasisFactor::solveVariable(int j, IndexedVector& out, SolveClass cls) {
     }
     solveColumnCompact(bRow_, out, cls);
     bRow_.clear();
+    noteSolve(out, cls);
     return;
   }
   out.clear();
@@ -399,11 +405,13 @@ void BasisFactor::solveVariable(int j, IndexedVector& out, SolveClass cls) {
       scatterRhs(rindex[q], cval[q], out);
   }
   finishColumn(out, cls);
+  noteSolve(out, cls);
 }
 
 void BasisFactor::solveRow(IndexedVector& c, IndexedVector& y, SolveClass cls) {
   if (current_->compact && (current_->cetas.count() > 0 || !current_->actRows.empty())) {
     solveRowCompact(c, y, cls);
+    noteSolve(y, cls);
     return;
   }
   const FactorEpoch& e = *current_;
@@ -449,6 +457,7 @@ void BasisFactor::solveRow(IndexedVector& c, IndexedVector& y, SolveClass cls) {
   if (e.k) {
     e.minor.solveUpperT(work_, ps[2], tol_, pathMode_, ws_);
     e.minor.solveLowerT(work_, ps[3], tol_, pathMode_, ws_);
+    noteMinor();
   }
   const double* const w = work_.values();
   const int32_t* const rowOfPivot = e.rowOfPivot.data();
@@ -463,6 +472,7 @@ void BasisFactor::solveRow(IndexedVector& c, IndexedVector& y, SolveClass cls) {
   work_.clear();
   c.clear();
   y.pack(tol_.drop);
+  noteSolve(y, cls);
 }
 
 bool BasisFactor::update(int position, const IndexedVector& alphaCol) {
@@ -805,6 +815,7 @@ void BasisFactor::solveColumnCompact(const IndexedVector& rhs, IndexedVector& ou
   if (e.k) {
     e.minor.solveLower(work_, ps[0], tol_, pathMode_, ws_);
     e.minor.solveUpper(work_, ps[1], tol_, pathMode_, ws_);
+    noteMinor();
   }
   IndexedVector& v = cv_;
   {
@@ -1043,6 +1054,7 @@ void BasisFactor::solveRowCompact(IndexedVector& c, IndexedVector& y, SolveClass
   if (e.k) {
     e.minor.solveUpperT(work_, ps[2], tol_, pathMode_, ws_);
     e.minor.solveLowerT(work_, ps[3], tol_, pathMode_, ws_);
+    noteMinor();
   }
   const double* const w = work_.values();
   const int32_t* const rowOfPivot = e.rowOfPivot.data();

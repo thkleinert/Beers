@@ -131,6 +131,8 @@ In deterministic mode the same budgets are driven by cumulative simplex WORK -- 
 
 so ticks track wall time about 13x better. The residual 3x is a documented tolerance, not exactness: a budget calibrated to T seconds is T within roughly that factor across model classes.
 
+With `HBS_PIN_NODE_LP=1` the pair-tree node LPs are solved by the own engine (`pin_node_lp.md`), which adds its own work to the same clock in native tick units (M4f, `~/benchmarks/pin-node-lp-20261018/reports/M4f-seam-log.md`). Over 13 recorded node-LP traces the engine's charge is 0.46-2.43 of native's ticks on the same records. Native's tick counts only update (eta) work and hyper-sparse reach, so it is no exact work measure either: over those traces native ticks per native second range 18x (cap6000 3.6e7/s .. OR30 6.6e8/s). The earlier charge (iterations x native ticks per iteration of the adapter's own native solves, `HBS_PIN_TICKS=rate`) was 0.03-1.3 and left node PADM unclamped on neos-1337307_0_100.
+
 # Auxiliary-LP stops and budget sizing (issue #27, 2026-10-17)
 
 ## Contract

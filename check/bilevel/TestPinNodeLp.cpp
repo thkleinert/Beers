@@ -547,6 +547,58 @@ void sparseSharedSnapshots() {
   check(shared>0,"zero-pivot states shared their base checkpoint");
 }
 
+// Deterministic work clock (M4f): engine solves charge the engine's own
+// iteration solve work (BasisFactor::iterationWork, in native tick units),
+// so effort() grows with every pivoting engine solve and stays comparable
+// to native's ticks on the same sequence (the M4 per-iteration native rate
+// charged neos-1337307 ~35x less).  The band is loose on purpose: a small
+// LP does not calibrate anything, it only catches a clock that stands still
+// or is off by orders of magnitude.  Also checks the M4 rate mode knob.
+void sparseWorkCharge() {
+  EngineEnvironment environment("sparse");
+  std::mt19937 rng(20261019);
+  const int rows=40, cols=120;
+  std::uniform_real_distribution<double> coef(0.1,1), cost(0.1,2);
+  LpModel m; m.num_row=rows; m.num_col=cols; m.sense=LpSense::kMinimize;
+  m.col_lower.assign(cols,0); m.col_upper.assign(cols,4);
+  m.row_lower.assign(rows,1); m.row_upper.assign(rows,kLpInf);
+  m.col_cost.resize(cols); m.a_start.push_back(0);
+  for (int j=0;j<cols;++j) {
+    m.col_cost[j]=cost(rng);
+    for (int i=0;i<rows;++i) if ((rng()%4)==0 || i==j%rows) {
+      m.a_index.push_back(i); m.a_value.push_back(coef(rng));
+    }
+    m.a_start.push_back(m.a_index.size());
+  }
+  HighsLpBackend kernel,reference;
+  setup(kernel,m,true); setup(reference,m,false);
+  compareSparse(kernel,reference,"work bootstrap");
+  const double kernel0=kernel.effort(), reference0=reference.effort();
+  int64_t pivoting=0, grew=0;
+  for (int step=0;step<120;++step) {
+    const int j=rng()%cols; const double lo=0, up=(rng()%3)==0 ? 0.0 : 1.0+(rng()%3);
+    kernel.changeColBounds(1,&j,&lo,&up); reference.changeColBounds(1,&j,&lo,&up);
+    const int64_t pivots0=kernel.pinNodeStats().sparse_iterations;
+    const double before=kernel.effort();
+    compareSparse(kernel,reference,"work step");
+    check(kernel.effort()>=before,"engine work clock is monotone");
+    if (kernel.pinNodeStats().sparse_iterations>pivots0) {
+      ++pivoting;
+      grew+=kernel.effort()>before;
+    }
+  }
+  check(pivoting>10,"work sequence pivots in the engine");
+  check(grew==pivoting,"every pivoting engine solve charges work");
+  const double charged=kernel.effort()-kernel0, native=reference.effort()-reference0;
+  check(native>0 && charged>0.05*native && charged<20*native,
+        "engine work charge within 20x of native ticks on the same sequence");
+  // Last: the raw accessor synchronizes the native solver.
+  const double nativeTicks=static_cast<const HighsLpBackend&>(kernel).highs().cumulativeSyntheticTick();
+  check(std::fabs(kernel.pinNodeStats().sparse_ticks-(kernel.effort()-nativeTicks))<=
+            1e-6*std::max(1.0,kernel.pinNodeStats().sparse_ticks),
+        "sparse_ticks reports the charged engine work");
+}
+
 // Checkpoint cache policy (M4d): the root checkpoint (first of its
 // generation) and a checkpoint requested twice survive hundreds of younger
 // records nobody requests (the lambda-probe pattern that evicted the root
@@ -1029,7 +1081,7 @@ int main(int argc,char** argv) {
       EngineEnvironment environment("revised");
       revisedAdapter();
     }
-    sparseScenarios(); sparseRandomSequences(); sparseSharedSnapshots();
+    sparseScenarios(); sparseRandomSequences(); sparseSharedSnapshots(); sparseWorkCharge();
     sparseCacheTiers(false); sparseCacheTiers(true); sparseCachePath(true); sparseCachePath(false);
     sparseCachePlunge(false); sparseCachePlunge(true);
     EngineEnvironment environment("auto");
