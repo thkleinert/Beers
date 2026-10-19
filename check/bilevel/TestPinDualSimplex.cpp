@@ -1197,6 +1197,7 @@ void testWorkload(const TraceSpec& spec, int64_t capOverride) {
   pinreplay::Replayer rp(w);
   rp.exactWeightsOnRestore = std::getenv("HBS_PIN_UNIT_RESTORE") == nullptr;
   rp.engine().debugObjective = std::getenv("HBS_PIN_DEBUG_OBJ") != nullptr;
+  if (std::getenv("HBS_PIN_FULL_VERIFY")) rp.engine().incrementalVerify = false;
   const int kktEvery = std::getenv("HBS_PIN_KKT_EVERY") ? std::atoi(std::getenv("HBS_PIN_KKT_EVERY")) : 1;
   int64_t required = 0, agree = 0, prune = 0, disagree = 0, unreliable = 0, flagged = 0;
   int64_t uncertifiedCutoffs = 0;

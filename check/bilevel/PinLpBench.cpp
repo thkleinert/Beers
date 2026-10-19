@@ -281,6 +281,9 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
   rp.exactWeightsOnRestore = exactRestoreWeights;
   if (std::getenv("PIN_BENCH_NO_DRIFT_HALVING")) rp.engine().driftHalving = false;
   if (const char* e = std::getenv("PIN_BENCH_DRIFT_THRESHOLD")) rp.engine().driftThreshold = std::atof(e);
+  if (const char* e = std::getenv("PIN_BENCH_VERIFY_FRACTION")) rp.engine().verifyFullFraction = std::atof(e);
+  if (const char* e = std::getenv("PIN_BENCH_VERIFY_PERIOD")) rp.engine().verifyFullPeriod = std::atoi(e);
+  if (std::getenv("PIN_BENCH_FULL_VERIFY")) rp.engine().incrementalVerify = false;
   for (size_t k = 0; k < nr; ++k) {
     const pinwl::Record& rec = w.records[k];
     const auto t0 = Clock::now();
@@ -540,13 +543,13 @@ int main(int argc, char** argv) {
       }
       __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
       const double ghz = double(((uint64_t(hi) << 32) | lo) - c0) / 0.05 / 1e9;
-      const char* names[] = {"refactor", "chuzr", "btran", "price", "ratio", "ftran", "tau", "-", "eta"};
+      const char* names[] = {"refactor", "chuzr", "btran", "price", "ratio", "ftran", "tau", "verify", "eta", "wseed"};
       double total = 0;
       for (size_t k = 0; k < nr; ++k) total += B[0].wall[k];
       std::printf("B kernels (rep 0, ms; total B wall %.1f ms):", total * 1e3);
-      for (int k = 0; k < 9; ++k)
-        if (k != 7) std::printf(" %s=%.1f", names[k], double(B[0].counters.cycles[k]) / ghz / 1e6);
-      std::printf("\n");
+      for (int k = 0; k < 10; ++k)
+        std::printf(" %s=%.1f", names[k], double(B[0].counters.cycles[k]) / ghz / 1e6);
+      std::printf(" (verify full %.1f)\n", double(B[0].counters.fullVerifyCycles) / ghz / 1e6);
     }
     std::printf("flagged(skipped vs dump)=%lld refereed=%lld unreliable:", (long long)flagged,
                 (long long)refereed);
@@ -567,6 +570,15 @@ int main(int argc, char** argv) {
                 (long long)c.activations, (long long)c.activationRefactors,
                 (long long)c.weightSeeds, c.maxDrift, (long long)B[0].cpSaved,
                 (long long)B[0].cpHits, (long long)B[0].cpMisses);
+    std::printf("B counters2: verifications=%lld verifyFailures=%lld primalCleanups=%lld "
+                "perturbations=%lld coldExchanges=%lld exchangeSwaps=%lld full=%lld (nobase %lld period %lld "
+                "work %lld shifted %lld)\n",
+                (long long)c.verifications, (long long)c.verifyFailures,
+                (long long)c.primalCleanups, (long long)c.perturbations,
+                (long long)c.coldExchanges, (long long)c.exchangeSwaps,
+                (long long)c.fullVerifications, (long long)c.fullVerifyReasons[0],
+                (long long)c.fullVerifyReasons[1], (long long)c.fullVerifyReasons[2],
+                (long long)c.fullVerifyReasons[3]);
   }
   (void)pinStatusToNative;
   return 0;

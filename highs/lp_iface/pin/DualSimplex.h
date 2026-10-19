@@ -149,12 +149,19 @@ struct Counters {
   int64_t weightSeeds = 0;
   int64_t verifications = 0;    // Optimal verifications from fresh values
   int64_t verifyFailures = 0;   // ... that failed (refactor / Drift decline)
+  int64_t fullVerifications = 0;  // ... of them the full O(nnz) pass
+  // ... by reason: 0 no base (refactor, recompute, restore, failure),
+  // 1 period, 2 dirty work above the fraction, 3 shifts outstanding.
+  int64_t fullVerifyReasons[4] = {0, 0, 0, 0};
+  uint64_t fullVerifyCycles = 0;  // part of cycles[7] spent in full passes
+  int64_t coldExchanges = 0;    // cold restores done by eta exchanges (C1)
+  int64_t exchangeSwaps = 0;    // ... exchanges appended
   int64_t status[8] = {0, 0, 0, 0, 0, 0, 0, 0};       // by PinStatus
   int64_t declines[int(PinDecline::kCount)] = {};
   int64_t events[int(PinEvent::kCount)] = {};
   // rdtsc cycles per kernel: 0 refactor+recompute, 1 CHUZR, 2 BTRAN e_r,
   // 3 PRICE, 4 ratio test, 5 FTRAN a_q, 6 FTRAN tau, 7 Optimal
-  // verification, 8 eta append.
+  // verification, 8 eta append, 9 DSE weight seeding.
   uint64_t cycles[10] = {};
   double maxDrift = 0;
   double maxDualDrift = 0;  // in units of the dual tolerance
@@ -240,6 +247,14 @@ class DualSimplex {
   // iterations, as if a numerical infeasibility had shown up (one-shot).
   int faultPrimalCleanupAfter = -1;
   double farkasDropRel = 1e-12;
+  // Optimal verification (M4): incremental after a fully verified Optimal;
+  // the full pass runs after any refactor / recompute / restore, when the
+  // dirty work exceeds verifyFullFraction * (2 nnz(A) + n + m) (the full
+  // pass's work), and on every
+  // verifyFullPeriod-th verification.
+  bool incrementalVerify = true;
+  int verifyFullPeriod = 32;
+  double verifyFullFraction = 0.5;
 
  private:
   // Setup / recompute.
@@ -268,6 +283,42 @@ class DualSimplex {
   // with the signs their statuses demand, all at 1e-7 in original units;
   // resets the objective to c^T x.  O(nnz(A) + n + m).
   bool verifyOptimal();
+  // Incremental form (M4): after a fully verified Optimal, only what moved
+  // since is rechecked: structurals whose value, bounds or status changed
+  // (value deltas update a persistent A x), rows whose bounds changed or
+  // whose activity moved, and every column meeting a row whose dual moved.
+  // Unchanged columns keep their verified d_j (y on their rows did not
+  // move) and unchanged rows their verified activity.  Returns -1 when the
+  // dirty set is too large (caller runs the full pass).
+  int verifyIncremental();
+  bool verifyFullPass();
+  void invalidateVerifyBase() {
+    if (!vBaseValid_) return;
+    vBaseValid_ = false;
+    for (int32_t v : vDirtyVars_) vVarFlag_[size_t(v)] = 0;
+    for (int32_t i : vDirtyRows_) vRowFlag_[size_t(i)] = 0;
+    vDirtyVars_.clear();
+    vDirtyRows_.clear();
+  }
+  // Records a variable whose value, bounds, status or reduced cost changed.
+  void touchVar(int v) {
+    if (vBaseValid_ && !vVarFlag_[size_t(v)]) {
+      vVarFlag_[size_t(v)] = 1;
+      vDirtyVars_.push_back(v);
+    }
+  }
+  // Records a row whose dual y_i changed.
+  void touchDualRow(int i) {
+    if (vBaseValid_ && !vRowFlag_[size_t(i)]) {
+      vRowFlag_[size_t(i)] = 1;
+      vDirtyRows_.push_back(i);
+    }
+  }
+  void touchPositions(const IndexedVector& byPosition) {
+    if (!vBaseValid_) return;
+    const int32_t* const idx = byPosition.index();
+    for (int a = 0, c = byPosition.count(); a < c; ++a) touchVar(state_.head[size_t(idx[a])]);
+  }
   void applyBound(int v, double lo, double up, IndexedVector& g);
   void setBoundsRaw(const PinEdits& bounds);
   void applyColumnDelta(IndexedVector& g);
@@ -316,6 +367,16 @@ class DualSimplex {
   std::vector<double> refineScratch_;  // m scratch (refinement residual by position)
   std::vector<double> actScratch_, actAbsScratch_, yScratch_;  // m scratch (verification)
   std::vector<int32_t> rowNnz_;  // m: entries per row
+  // Incremental verification base (valid after a successful full pass):
+  // A x and sum |a_ij x_j| per row, structural values and c^T x at the last
+  // verification, update counts per row since the full pass.
+  bool vBaseValid_ = false;
+  int vSinceFull_ = 0;
+  std::vector<double> vAct_, vActAbs_, vX_;
+  std::vector<int32_t> vUpd_;
+  double vObj_ = 0, vObjC_ = 0;
+  std::vector<uint8_t> vVarFlag_, vRowFlag_, vColStamp_, vActRow_;
+  std::vector<int32_t> vDirtyVars_, vDirtyRows_, vCols_, vRows_;
   std::vector<uint8_t> rejected_; // m: rows rejected in this solve
   std::vector<int32_t> rejectedList_;
   std::vector<int32_t> refactorScratch_;
