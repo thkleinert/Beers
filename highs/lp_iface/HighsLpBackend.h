@@ -626,6 +626,7 @@ class HighsLpBackend : public LpSolverInterface {
   // HBS_PIN_TICKS=rate restores the per-iteration native-rate charge.
   static constexpr double kPinTicksPerWorkUnit = 1.0;
   bool pin_tick_rate_ = false;
+  double pin_tick_cap_min_iters_ = 2000;  // HBS_PIN_TICKS_CAP_MIN_ITERS: native sample needed to cap
   double pin_tick_cap_ = 1.5;  // HBS_PIN_TICKS_CAP: x native ticks/iteration, 0 = off
   double pin_charge_native_ = 0, pin_charge_uncapped_ = 0;  // diagnostics
   double pin_work_seen_ = 0;

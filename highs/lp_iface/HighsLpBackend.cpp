@@ -389,6 +389,8 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
     pin_tick_rate_ = std::string(tick_env) == "rate";
   if (const char* cap_env = std::getenv("HBS_PIN_TICKS_CAP"))
     pin_tick_cap_ = std::max(0.0, std::atof(cap_env));
+  if (const char* min_env = std::getenv("HBS_PIN_TICKS_CAP_MIN_ITERS"))
+    pin_tick_cap_min_iters_ = std::max(0.0, std::atof(min_env));
   const char* engine_env = std::getenv("HBS_PIN_NODE_LP_ENGINE");
   if (engine_env) {
     const std::string engine(engine_env);
@@ -471,7 +473,7 @@ HighsLpBackend::~HighsLpBackend() {
         s.sparse_post_decline_seconds);
       reportPinTrace();
       reportPinCheck();
-      std::fprintf(stderr,"PIN_NODE_SPARSE_TICKS charged=%.0f uncapped=%.0f native_rate=%.1f\n",s.sparse_ticks,pin_charge_uncapped_,
+      std::fprintf(stderr,"PIN_NODE_SPARSE_TICKS charged=%.0f uncapped=%.0f native_iters=%.0f native_rate=%.1f\n",s.sparse_ticks,pin_charge_uncapped_,native_iteration_sum_,
         native_iteration_sum_>0 ? native_tick_sum_/native_iteration_sum_ : 0.0);
       std::fprintf(stderr,"PIN_NODE_SPARSE_TIME warm=%.6f cold=%.6f declined=%.6f native=%.6f seed=%.6f load=%.6f derive=%.6f snapshot=%.6f activation=%.6f sync=%.6f unreliable=",
         s.sparse_warm_seconds,s.sparse_cold_seconds,s.sparse_decline_seconds,s.fallback_seconds,
@@ -1277,7 +1279,8 @@ void HighsLpBackend::chargeSparseEffort(LpCount iterations) {
   // Cap at pin_tick_cap_ x the running native ticks-per-iteration mean (seed
   // and native fallback solves on this backend); no estimate, no cap.
   pin_charge_uncapped_ += ticks;
-  if (pin_tick_cap_ > 0 && native_iteration_sum_ > 0) {
+  if (pin_tick_cap_ > 0 && native_iteration_sum_ > 0 &&
+      native_iteration_sum_ >= pin_tick_cap_min_iters_) {
     const double cap = pin_tick_cap_ * (native_tick_sum_ / native_iteration_sum_) *
                        double(iterations + 1);
     ticks = std::min(ticks, cap);
