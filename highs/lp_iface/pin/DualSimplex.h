@@ -236,6 +236,17 @@ class DualSimplex {
   // through eta updates on the current factor, carrying the DSE weights
   // through the exchanges, instead of refactor + seeding (Addendum C1).
   bool exchangeRestore = true;
+  // Dual edge weights: exact DSE update (tau FTRAN per iteration) or the
+  // Devex-style max rule w_i = max(w_i, (alpha_i / alpha_r)^2 w_r) without
+  // the tau FTRAN (the chosen row's weight is recomputed exactly as
+  // ||rho||^2 either way).  0 auto: approximate when m > approxWeightRows
+  // (where weights are seeded as unit, C4), 1 exact, 2 approximate.
+  int weightUpdate = 1;
+  int approxWeightRows = 2000;
+  // Cold restores without exact seeding (m > 2000, C4): a variable basic
+  // before and after keeps its current DSE weight (by variable), new basics
+  // start at 1, instead of all-unit weights.
+  bool carryWeights = true;
   // Exact DSE seeding: 0 automatic (blocked BTRANs when the unit BTRANs
   // run dense, else unit BTRANs; deterministic), 1 blocked, 2 unit.
   int seedMode = 0;
@@ -423,6 +434,7 @@ class DualSimplex {
   std::vector<uint8_t> targetBasic_;   // n + m scratch (exchange path)
   std::vector<int32_t> enterList_, leavePos_;
   std::vector<int32_t> shiftedScratch_;
+  std::vector<double> carriedWeight_;  // n + m, 0 = none (carryWeights)
   std::vector<double> shiftAmountScratch_;
   // Per solve.
   int itersSinceRefactor_ = 0;

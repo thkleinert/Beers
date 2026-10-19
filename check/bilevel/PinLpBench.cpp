@@ -286,6 +286,9 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
   if (std::getenv("PIN_BENCH_FULL_VERIFY")) rp.engine().incrementalVerify = false;
   if (const char* e = std::getenv("PIN_BENCH_SEED_MODE")) rp.engine().seedMode = std::atoi(e);
   if (std::getenv("PIN_BENCH_NO_EXCHANGE")) rp.engine().exchangeRestore = false;
+  if (const char* e = std::getenv("PIN_BENCH_WEIGHT_UPDATE")) rp.engine().weightUpdate = std::atoi(e);
+  if (std::getenv("PIN_BENCH_NO_CARRY")) rp.engine().carryWeights = false;
+  if (const char* e = std::getenv("PIN_BENCH_WORK_TRIGGER")) rp.engine().tolerances().workTrigger = std::atof(e);
   if (const char* e = std::getenv("PIN_BENCH_PERTURB")) {
     rp.engine().perturbScale = std::atof(e);
     rp.engine().perturbTies = rp.engine().perturbScale > 0;
@@ -590,6 +593,11 @@ int main(int argc, char** argv) {
                 (long long)c.fullVerifications, (long long)c.fullVerifyReasons[0],
                 (long long)c.fullVerifyReasons[1], (long long)c.fullVerifyReasons[2],
                 (long long)c.fullVerifyReasons[3]);
+    std::printf("B refactor reasons: none %lld count %lld etaWork %lld rowPool %lld accuracy %lld rejected %lld deferred %lld\n",
+                (long long)c.refactorReasons[0], (long long)c.refactorReasons[1],
+                (long long)c.refactorReasons[2], (long long)c.refactorReasons[3],
+                (long long)c.refactorReasons[4], (long long)c.refactorReasons[5],
+                (long long)c.refactorReasons[6]);
     std::printf("B exchange declines: state %lld size %lld budget %lld pivot %lld rejected %lld\n",
                 (long long)c.exchangeDeclines[0], (long long)c.exchangeDeclines[1],
                 (long long)c.exchangeDeclines[2], (long long)c.exchangeDeclines[3],

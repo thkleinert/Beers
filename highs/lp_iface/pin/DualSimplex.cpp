@@ -990,16 +990,26 @@ bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights) {
   exportBoundDuals_ = false;
   DualState& s = state_;
   invalidateVerifyBase();
+  const bool exact = weights == WeightMode::kExact ||
+                     (weights == WeightMode::kExactIfSmall && m_ <= 2000);
+  const bool carry = carryWeights && !exact && weights != WeightMode::kUnit && s.valid;
+  if (carry) {
+    carriedWeight_.assign(size_t(n_ + m_), 0.0);
+    for (int r = 0; r < m_; ++r) carriedWeight_[size_t(s.head[size_t(r)])] = s.w[size_t(r)];
+  }
   for (int32_t v : s.shifted) s.cost[size_t(v)] = baseCost_[size_t(v)];
   s.shifted.clear();
   s.valid = false;
   setStatusFromBasis(basis);
   if (!refactorAndRecompute(true)) return false;
   rebuildEligible();
-  const bool exact = weights == WeightMode::kExact ||
-                     (weights == WeightMode::kExactIfSmall && m_ <= 2000);
   if (exact) {
     computeExactWeights();
+  } else if (carry) {
+    for (int r = 0; r < m_; ++r) {
+      const double cw = carriedWeight_[size_t(s.head[size_t(r)])];
+      s.w[size_t(r)] = cw > 0 ? cw : 1.0;
+    }
   } else {
     for (int r = 0; r < m_; ++r) s.w[size_t(r)] = 1.0;
   }
@@ -1930,8 +1940,10 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       factor_.flagAccuracyFailure();
       continue;
     }
-    // DSE FTRAN tau = B^{-1} rho.
-    { const uint64_t t0_ = cycles(); factor_.solveColumn(rho_, tau_, SolveClass::kTau); counters_.cycles[6] += cycles() - t0_; }
+    // DSE FTRAN tau = B^{-1} rho (exact update only).
+    const bool exactUpdate =
+        weightUpdate == 1 || (weightUpdate == 0 && m_ <= approxWeightRows);
+    if (exactUpdate) { const uint64_t t0_ = cycles(); factor_.solveColumn(rho_, tau_, SolveClass::kTau); counters_.cycles[6] += cycles() - t0_; }
     // Wrong-sign entering reduced cost: shift its cost (6.3, C3).
     if (ratio_.ratio() < 0) addShift(q, -s.d[size_t(q)], &counters_.shiftsRatio);
     const double thetaD = sign * ratio_.step();
@@ -2030,12 +2042,21 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       const double pn2 = p < n_ ? colNorm2[p] : 1.0;
       const double inv = 1.0 / acr;
       const double wMin = tol_.weightMin;
-      for (int a = 0, c = alphaCol_.count(); a < c; ++a) {
-        const int i = ci[a];
-        if (i == r) continue;
-        const double k = cv[i] * inv;
-        const double wi = w[i] - 2 * k * tv[i] + k * k * wr;
-        w[i] = std::max(std::max(wi, k * k / pn2), wMin);
+      if (exactUpdate) {
+        for (int a = 0, c = alphaCol_.count(); a < c; ++a) {
+          const int i = ci[a];
+          if (i == r) continue;
+          const double k = cv[i] * inv;
+          const double wi = w[i] - 2 * k * tv[i] + k * k * wr;
+          w[i] = std::max(std::max(wi, k * k / pn2), wMin);
+        }
+      } else {
+        for (int a = 0, c = alphaCol_.count(); a < c; ++a) {
+          const int i = ci[a];
+          if (i == r) continue;
+          const double k = cv[i] * inv;
+          w[i] = std::max(w[i], std::max(k * k * wr, wMin));
+        }
       }
       w[r] = std::max(wr * inv * inv, wMin);
     }
