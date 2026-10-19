@@ -181,7 +181,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   // Forrest-Tomlin epochs (Addendum F): per-epoch selection by default
   // (M5d); HBS_PIN_FT=on|off|auto.
   {
-    FtMode ft = FtMode::kOff;
+    FtMode ft = FtMode::kAuto;
     if (const char* e = std::getenv("HBS_PIN_FT"))
       ft = std::strcmp(e, "on") == 0 ? FtMode::kOn : std::strcmp(e, "off") == 0 ? FtMode::kOff : FtMode::kAuto;
     factor_.setFtMode(ft);
