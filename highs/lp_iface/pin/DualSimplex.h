@@ -157,6 +157,7 @@ struct Counters {
   int64_t polishAborts = 0;       // ... ended by an unpivotable row
   int64_t freshChecks = 0;        // fresh x_B / d recomputations before Optimal
   int64_t freshRepairs = 0;       // ... that found an infeasibility
+  int64_t unboxedCleanups = 0;    // primal cleanups for unboxed wrong signs at Optimal
   int64_t weightSeeds = 0;
   int64_t verifications = 0;    // Optimal verifications from fresh values
   int64_t verifyFailures = 0;   // ... that failed (refactor / Drift decline)
@@ -467,6 +468,8 @@ class DualSimplex {
   bool removeShifts();
   // Nonbasic reduced costs have the sign their status demands (tolD).
   bool dualFeasible() const;
+  // An unboxed nonbasic wrong-signed beyond unboxedCleanupTol * tolD.
+  bool unboxedWrongSign() const;
   // Optimality verification from fresh values (M2-review MED 4): structural
   // values within bounds, row activities A x (recomputed from x) within the
   // row bounds, reduced costs c_j - y^T a_j recomputed from the row duals
@@ -587,6 +590,7 @@ class DualSimplex {
   int cleanupRounds_ = 0;
   int polishRounds_ = 0;
   int freshRounds_ = 0;
+  int unboxedRounds_ = 0;
   bool dualsDrifted_ = false;
   bool primalDrifted_ = false;
   bool polishing_ = false;

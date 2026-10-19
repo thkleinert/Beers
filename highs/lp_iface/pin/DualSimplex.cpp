@@ -539,6 +539,25 @@ bool DualSimplex::removeShifts() {
   return infeasible;
 }
 
+bool DualSimplex::unboxedWrongSign() const {
+  // Nonbasic variables without a finite opposite bound whose reduced cost
+  // is wrong-signed beyond unboxedCleanupTol * tolD (within tolD, so
+  // accepted as dual feasible): each is worth objective along its ray
+  // (long fuzz seed 3 trial 581: row 24 with y = 4.3e-8 on its infinite
+  // side, Optimal 1.1e-3 relative above the optimum).
+  const DualState& s = state_;
+  for (int v = 0, nm = n_ + m_; v < nm; ++v) {
+    const uint8_t st = s.status[size_t(v)];
+    if (st != kVarLower && st != kVarUpper && st != kVarFree) continue;
+    if (s.upper[size_t(v)] - s.lower[size_t(v)] < kLpInf) continue;
+    const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)] * unboxedCleanupTol;
+    if ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
+        (st == kVarFree && std::fabs(dj) > tol))
+      return true;
+  }
+  return false;
+}
+
 bool DualSimplex::dualFeasible() const {
   const DualState& s = state_;
   for (int v = 0, nm = n_ + m_; v < nm; ++v) {
@@ -1349,6 +1368,8 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
         return (counters_.extraCycles[7] += cycles() - entry0_, coldEntry_ = false, iterate(request, res));
       }
       state_.wrongSign.clear();
+      if (verified && unboxedWrongSign())
+        return (counters_.extraCycles[7] += cycles() - entry0_, coldEntry_ = false, iterate(request, res));
       if (verified) {
         res.zeroPivot = true;
         ++counters_.zeroPivotSolves;
@@ -1979,6 +2000,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
   polishRounds_ = 0;
   polishing_ = false;
   freshRounds_ = 0;
+  unboxedRounds_ = 0;
   degenerateSteps_ = 0;
   const double* const colNorm2 = lp_.colNorm2();
   for (;;) {
@@ -2180,6 +2202,21 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           return res;
         }
         fixDualInfeasibility(true);
+        continue;
+      }
+      if (unboxedRounds_ < 2 && unboxedWrongSign()) {
+        ++unboxedRounds_;
+        ++counters_.unboxedCleanups;
+        const int pc = primalCleanup(req);
+        if (pc == 3) {
+          finish(res, PinStatus::kIterationLimit, PinDecline::kNone);
+          return res;
+        }
+        if (pc == 1) {
+          finish(res, PinStatus::kUnreliable, PinDecline::kDualInfeasibleAfterShift);
+          return res;
+        }
+        if (pc == 2) fixDualInfeasibility(true);
         continue;
       }
       finish(res, PinStatus::kOptimal, PinDecline::kNone);

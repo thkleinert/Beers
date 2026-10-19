@@ -888,8 +888,34 @@ void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& d
                            r.objective - ref.objective <= 1e-6 * std::max(1.0, std::fabs(ref.objective)));
         if (tolLevel)
           ++st.toleranceLevel;
-        else
+        else {
           check(false, tag + " optimal " + fmt(r.objective) + " native " + fmt(ref.objective));
+          if (const char* path = std::getenv("HBS_PIN_DUMP_FAIL")) {
+            FILE* f = std::fopen(path, "w");
+            if (f) {
+              std::vector<double> x, srow, y, d;
+              ds.getColValues(x);
+              ds.getRowValues(srow);
+              ds.getRowDuals(y);
+              ds.getColDuals(d);
+              LpBasis b;
+              ds.getBasis(b);
+              std::fprintf(f, "n %d m %d offset %.17g ours %.17g native %.17g\n", md.num_col, md.num_row, md.offset,
+                           r.objective, ref.objective);
+              for (int j = 0; j < md.num_col; ++j) {
+                std::fprintf(f, "col %d %.17g %.17g %.17g x %.17g d %.17g st %d :", j, md.col_cost[size_t(j)], cl[size_t(j)],
+                             cu[size_t(j)], x[size_t(j)], d[size_t(j)], int(b.col_status[size_t(j)]));
+                for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e)
+                  std::fprintf(f, " %d:%.17g", int(md.a_index[size_t(e)]), md.a_value[size_t(e)]);
+                std::fprintf(f, "\n");
+              }
+              for (int i = 0; i < md.num_row; ++i)
+                std::fprintf(f, "row %d %.17g %.17g s %.17g y %.17g st %d\n", i, rl[size_t(i)], ru[size_t(i)], srow[size_t(i)],
+                             y[size_t(i)], int(b.row_status[size_t(i)]));
+              std::fclose(f);
+            }
+          }
+        }
       }
       break;
     }
