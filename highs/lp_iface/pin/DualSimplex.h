@@ -138,6 +138,24 @@ struct Counters {
   int64_t primalIterations = 0;
   int64_t shiftRemovals = 0;
   int64_t sideFlipsAtStart = 0;  // boxed dual-infeasible nonbasics moved
+  // Dual phase 1 by artificial bounds (M4d item 2): bounds placed, released
+  // (entered the basis or flipped to the true side), still at the
+  // artificial bound when released at the end (moved to the true side,
+  // cost shift if wrong-signed beyond tolD), and solves that placed any.
+  int64_t artificialBounds = 0;
+  int64_t artificialReleases = 0;
+  int64_t artificialAtBound = 0;
+  int64_t artificialShifts = 0;
+  int64_t artificialSolves = 0;
+  // Auxiliary-problem dual phase 1 (dualPhase1 = 2): runs, iterations,
+  // variables still dual infeasible at its end (shifted), and wrong signs
+  // that triggered a run.
+  int64_t phase1Runs = 0;
+  int64_t phase1Iterations = 0;
+  int64_t phase1Leftovers = 0;
+  int64_t phase1Triggers = 0;
+  int64_t phase1ShiftSamples = 0;  // adaptive: solves measured on the shift path
+  int64_t phase1Samples = 0;       // ... on the phase-1 path
   int64_t stalls = 0;
   int64_t perturbations = 0;
   int64_t tiePerturbations = 0;  // lazily perturbed tied candidates
@@ -376,6 +394,55 @@ class DualSimplex {
   // 300 s).  The node-count gains (general30, enigma, OR, interKP) are all
   // at m <= 1.3k.
   int perturbMaxRows = 10000;
+  // Dual phase 1 (M4d item 2) for nonbasic variables whose reduced cost
+  // demands an infinite side (cold restores of bases from other nodes,
+  // releases): wrong signs up to phase1ShiftLimit * tolD_j are cost-shifted
+  // (C3); larger ones get an ARTIFICIAL finite bound on the demanded side,
+  // at distance M = phase1Box * max(1, max_v |x_v|) (scaled units) from the
+  // opposite bound (0 for free columns), and the variable moves there (one
+  // batched FTRAN).  The basis is then dual feasible for the boxed LP and
+  // the ordinary dual simplex (Harris + BFRT) runs on it.  An artificial
+  // bound is released as soon as its variable enters the basis or flips to
+  // its true side; the remaining ones are released when CHUZR finds no
+  // infeasible row (variable moved to its true side, cost shift if its
+  // reduced cost is wrong-signed beyond tolD: the M4c path, counted as
+  // artificialAtBound).  Certificates always use the TRUE bounds: L(y)
+  // selects an infinite bound (no claim) for a variable whose fresh d~
+  // points at an artificial side, and a Farkas ray that leans on an
+  // artificial bound is not certified (all artificial bounds are then
+  // released and the loop continues).  No state with artificial bounds is
+  // ever returned (finish releases them) or checkpointed.  Before M4d every
+  // such wrong sign was shifted, the dual ran on the distorted costs and a
+  // primal cleanup finished (OR5x250 cold restores: median 102 iterations
+  // vs the reference's 18).  0: cost shifts only (HBS_PIN_DUAL_PHASE1=0);
+  // HBS_PIN_PHASE1_SHIFT, HBS_PIN_PHASE1_BOX override the two constants.
+  // 2: auxiliary-problem phase 1 instead of artificial bounds on the
+  // original LP: every variable gets the box of the reference solvers'
+  // dual phase 1 (boxed and fixed [0, 0], lower-only [0, 1], upper-only
+  // [-1, 0], free [-1000, 1000]; a free nonbasic with |d| <= tolD stays
+  // free) and the dual simplex runs on that LP (no cutoff or infeasibility
+  // claim: it is feasible at x = 0), minimising the total dual
+  // infeasibility; at its optimum the true bounds come back, nonbasics
+  // move to the side their d demands (still wrong-signed: cost shift) and
+  // the ordinary dual phase 2 continues from a dual-feasible basis with
+  // valid L(y) at every check.
+  // 3 (DEFAULT): adaptive, per LP, for the solves that meet a large wrong
+  // sign.  Neither path wins everywhere (replay iterations warm + restore,
+  // shifts / phase 1): OR5x250 cold restores 17.9k / 9.4k, cap6000 279k /
+  // 357k, enigma 338k / 385k, general30 84k / 88k.  The shift path is
+  // expensive exactly when the shifted columns stay nonbasic and the
+  // primal cleanup has to move them after shift removal (OR5x250: ~34
+  // cleanup iterations per such solve, general30 ~11, cap6000 / enigma
+  // ~0); a phase-1 run costs 4-8 iterations plus a different phase-2
+  // start.  The engine keeps an EWMA of the primal-cleanup iterations of
+  // shift-path solves; above phase1SwitchIters (after 8 samples) such
+  // solves run phase 1 instead, except every 16th, which keeps measuring
+  // the shift path.  (An EWMA of whole-solve iterations per path was
+  // measured worse: cap6000 324k, enigma 360k, from noisy comparisons.)
+  int dualPhase1 = 3;
+  double phase1SwitchIters = 16.0;
+  double phase1ShiftLimit = 100.0;
+  double phase1Box = 1000.0;
   // Harris ratio-test tolerance ramp 0.5 -> 0.99 tolD over the first 100
   // updates after a refactor (6.3); false = 0.99 throughout
   // (HBS_PIN_HARRIS_RAMP=0).
@@ -434,6 +501,11 @@ class DualSimplex {
   // L(y) tries y from the original basic costs first (HBS_PIN_BASE_COST_BOUND=0
   // = the shifted-cost y only, M2-M4b).
   bool baseCostBound = true;
+  // L(y) cleans y before computing d~ (M4d item 2): entries below
+  // boundDropRel * max |y| and entries pointing at an infinite row side
+  // are set to 0 (any y gives a valid bound).  HBS_PIN_BOUND_CLEAN_Y=0 off.
+  bool boundCleanY = true;
+  double boundDropRel = 1e-14;
   // Test hook (fault injection): when >= 0, the next primal cleanup
   // returns "primal infeasibility appeared" after this many of its
   // iterations, as if a numerical infeasibility had shown up (one-shot).
@@ -497,6 +569,32 @@ class DualSimplex {
   double freshReducedCost(const DualState& s, int v) const;
   void placeNonbasic(int v);
   void addShift(int v, double amount, int64_t* source);
+  // Dual infeasibility of a nonbasic v whose demanded side is infinite
+  // (dual phase 1, see dualPhase1): cost shift when small, else an
+  // artificial bound with the primal move added to g.
+  void repairUnboxed(int v, double dj, int64_t* shiftSource, IndexedVector& g);
+  void placeArtificial(int v, bool wantUpper, IndexedVector& g);
+  // Restores the true (infinite) bound of v; its status and value stay.
+  void releaseArtificial(int v);
+  // Releases every artificial bound.  move: a variable still at its
+  // artificial bound moves to its true side (batched FTRAN) and is shifted
+  // when wrong-signed; !move: bounds only (the state is reinstalled or
+  // invalid anyway).
+  void releaseAllArtificial(bool move);
+  // Auxiliary phase 1 (dualPhase1 = 2).
+  void startPhase1();
+  // move: x_B recomputed for the true bounds (valid state); remaining
+  // wrong signs are shifted.  !move: bounds only.
+  void endPhase1(bool move);
+  // Shifts every unboxed wrong-sign nonbasic beyond tolD (C3).
+  void shiftUnboxedWrongSigns();
+  // True bounds of v (artificial sides read as infinite).
+  double trueLower(int v) const {
+    return artCount_ != 0 && artSide_[size_t(v)] == 2 ? -kLpInf : state_.lower[size_t(v)];
+  }
+  double trueUpper(int v) const {
+    return artCount_ != 0 && artSide_[size_t(v)] == 1 ? kLpInf : state_.upper[size_t(v)];
+  }
   bool cleanupWrongSign();
   // Primal simplex phase 2 from a primal feasible basis until dual feasible
   // (after shift removal, C3).  0 done, 1 numerical trouble, 2 primal
@@ -623,6 +721,26 @@ class DualSimplex {
   std::vector<int32_t> shiftedScratch_;
   std::vector<double> carriedWeight_;  // n + m, 0 = none (carryWeights)
   std::vector<double> shiftAmountScratch_;
+  // Artificial bounds (dual phase 1): side per variable (0 none, 1 upper,
+  // 2 lower; the true bound on that side is infinite), the list of placed
+  // ones, the number still active, and M of the running solve (0 = not yet
+  // computed).
+  std::vector<uint8_t> artSide_;
+  std::vector<int32_t> artList_;
+  int artCount_ = 0;
+  double artM_ = 0;
+  // Adaptive phase 1 (dualPhase1 = 3): choice of the running solve (-1
+  // undecided, 0 shifts, 1 phase 1), primal iterations at its start, EWMA
+  // of the cleanup iterations of shift-path solves, their samples, and
+  // decisions taken (exploration counter).
+  int solvePhase1Choice_ = -1;
+  int64_t primalIters0_ = 0;
+  double shiftCleanupEwma_ = 0;
+  int64_t shiftSamples_ = 0;
+  int64_t phase1Choices_ = 0;
+  bool needPhase1_ = false;   // a wrong sign was left for the aux phase 1
+  bool phase1Active_ = false; // the aux phase 1 bounds are installed
+  std::vector<double> p1Lower_, p1Upper_;  // n + m: true bounds during it
   // Per solve.
   int itersSinceRefactor_ = 0;
   int maxUpdates_ = 64;          // own refactor trigger (halved on drift)

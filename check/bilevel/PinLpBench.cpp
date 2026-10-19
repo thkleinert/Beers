@@ -643,6 +643,14 @@ int main(int argc, char** argv) {
                 (long long)c.fullVerifications, (long long)c.fullVerifyReasons[0],
                 (long long)c.fullVerifyReasons[1], (long long)c.fullVerifyReasons[2],
                 (long long)c.fullVerifyReasons[3]);
+    std::printf("B phase1: solves=%lld bounds=%lld released=%lld atBound=%lld shifted=%lld primalIters=%lld shiftsInstall=%lld shiftsEdit=%lld aux runs=%lld iters=%lld leftovers=%lld triggers=%lld shiftSamples=%lld p1Samples=%lld\n",
+                (long long)c.artificialSolves, (long long)c.artificialBounds,
+                (long long)c.artificialReleases, (long long)c.artificialAtBound,
+                (long long)c.artificialShifts, (long long)c.primalIterations,
+                (long long)c.shiftsInstall, (long long)c.shiftsEdit,
+                (long long)c.phase1Runs, (long long)c.phase1Iterations,
+                (long long)c.phase1Leftovers, (long long)c.phase1Triggers,
+                (long long)c.phase1ShiftSamples, (long long)c.phase1Samples);
     std::printf("B polish: rounds=%lld aborts=%lld fresh=%lld/%lld activationDiffs=%lld deltaColumns=%lld deltaRefreshes=%lld\n",
                 (long long)c.polishRounds, (long long)c.polishAborts, (long long)c.freshChecks,
                 (long long)c.freshRepairs, (long long)c.activationDiffs,

@@ -99,6 +99,10 @@ DualSimplex::DualSimplex() {
                                               : compactEtas;
   if (const char* e = std::getenv("HBS_PIN_BASE_COST_BOUND")) baseCostBound = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_CUTOFF_INTERVAL")) cutoffCheckInterval = std::max(1, std::atoi(e));
+  if (const char* e = std::getenv("HBS_PIN_DUAL_PHASE1")) dualPhase1 = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_BOUND_CLEAN_Y")) boundCleanY = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_PHASE1_SHIFT")) phase1ShiftLimit = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_PHASE1_BOX")) phase1Box = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SEED"))
     perturbSeed = uint64_t(std::strtoull(e, nullptr, 10));
 }
@@ -196,6 +200,16 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   for (int32_t e = 0, ne = lp_.colStart()[n_]; e < ne; ++e) ++rowNnz_[size_t(lp_.rowIndex()[e])];
   rejected_.assign(size_t(m_), 0);
   rejectedList_.clear();
+  artSide_.assign(size_t(nm), 0);
+  needPhase1_ = false;
+  solvePhase1Choice_ = -1;
+  shiftCleanupEwma_ = 0;
+  shiftSamples_ = 0;
+  phase1Choices_ = 0;
+  phase1Active_ = false;
+  artList_.clear();
+  artCount_ = 0;
+  artM_ = 0;
   elig_.build(lp_, nullptr);
   hasRay_ = false;
   lastObjective_ = kLpInf;
@@ -472,6 +486,248 @@ void DualSimplex::addShift(int v, double amount, int64_t* source) {
   s.objective += amount * s.x[size_t(v)];
   shiftObjective_ += amount * s.x[size_t(v)];
   ++counters_.costShifts;
+}
+
+void DualSimplex::repairUnboxed(int v, double dj, int64_t* shiftSource, IndexedVector& g) {
+  if (dualPhase1 == 0 || phase1Active_ || std::fabs(dj) <= phase1ShiftLimit * tolD_[size_t(v)]) {
+    addShift(v, -dj, shiftSource);
+    return;
+  }
+  int mode = dualPhase1;
+  if (mode == 3) {
+    if (solvePhase1Choice_ < 0) {
+      bool p1 = shiftSamples_ >= 8 && shiftCleanupEwma_ > phase1SwitchIters;
+      if (p1 && (++phase1Choices_ & 15) == 0) p1 = false;  // keep measuring
+      solvePhase1Choice_ = p1 ? 1 : 0;
+    }
+    if (solvePhase1Choice_ == 0) {
+      addShift(v, -dj, shiftSource);
+      return;
+    }
+    mode = 2;
+  }
+  if (mode == 2) {
+    // Left dual infeasible; the next pass of the dual loop runs phase 1.
+    needPhase1_ = true;
+    ++counters_.phase1Triggers;
+    return;
+  }
+  placeArtificial(v, dj < 0, g);
+}
+
+void DualSimplex::shiftUnboxedWrongSigns() {
+  DualState& s = state_;
+  for (int v = 0, nm = n_ + m_; v < nm; ++v) {
+    const uint8_t st = s.status[size_t(v)];
+    if (!varEligible(st)) continue;
+    const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
+    if ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
+        (st == kVarFree && std::fabs(dj) > tol)) {
+      addShift(v, -dj, &counters_.phase1Leftovers);
+    }
+  }
+  needPhase1_ = false;
+}
+
+void DualSimplex::startPhase1() {
+  DualState& s = state_;
+  const int nm = n_ + m_;
+  ++counters_.phase1Runs;
+  needPhase1_ = false;
+  phase1Active_ = true;
+  p1Lower_.assign(s.lower.data(), s.lower.data() + nm);
+  p1Upper_.assign(s.upper.data(), s.upper.data() + nm);
+  for (int v = 0; v < nm; ++v) {
+    const double l = s.lower[size_t(v)], u = s.upper[size_t(v)];
+    const bool lf = l > -kLpInf, uf = u < kLpInf;
+    const uint8_t st = s.status[size_t(v)];
+    const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
+    double al, au;
+    if (lf && uf) {
+      al = au = 0;
+    } else if (lf) {
+      al = 0, au = 1;
+    } else if (uf) {
+      al = -1, au = 0;
+    } else if (st == kVarFree && std::fabs(dj) <= tol) {
+      continue;  // dual feasible free nonbasic: stays free
+    } else {
+      al = -1000, au = 1000;
+    }
+    s.lower[size_t(v)] = al;
+    s.upper[size_t(v)] = au;
+    if (st == kVarBasic) continue;
+    // Nonbasic: the aux side its d demands (boxed: fixed at 0; the eligible
+    // partition is left as is and restored at the end).
+    uint8_t ns;
+    if (al == au) ns = kVarFixed;
+    else if (dj < 0) ns = kVarUpper;
+    else if (dj > 0) ns = kVarLower;
+    else ns = lf ? kVarLower : uf ? kVarUpper : kVarLower;
+    s.status[size_t(v)] = ns;
+    s.x[size_t(v)] = ns == kVarUpper ? au : al;
+  }
+  const bool valid = s.valid;
+  s.valid = false;  // no drift measure between the two problems
+  recomputePrimal();
+  s.valid = valid;
+  CompSum obj;
+  for (int v = 0; v < nm; ++v)
+    if (s.cost[size_t(v)] != 0) obj.add(s.cost[size_t(v)] * s.x[size_t(v)]);
+  s.objective = obj.value();
+  rebuildInfeasibility();
+}
+
+void DualSimplex::endPhase1(bool move) {
+  DualState& s = state_;
+  const int nm = n_ + m_;
+  phase1Active_ = false;
+  for (int v = 0; v < nm; ++v) {
+    s.lower[size_t(v)] = p1Lower_[size_t(v)];
+    s.upper[size_t(v)] = p1Upper_[size_t(v)];
+  }
+  if (!move) {
+    for (int v = 0; v < nm; ++v)
+      if (s.status[size_t(v)] != kVarBasic) {
+        if (s.status[size_t(v)] == kVarFixed && s.lower[size_t(v)] != s.upper[size_t(v)])
+          s.status[size_t(v)] = kVarLower;
+        placeNonbasic(v);
+      }
+    rebuildEligible();
+    return;
+  }
+  // Fresh duals (columns that left the basis onto an aux [0, 0] box were
+  // not priced since) and the true-bound placement by d sign.
+  recomputeDuals(false);
+  for (int v = 0; v < nm; ++v) {
+    const uint8_t st = s.status[size_t(v)];
+    if (st == kVarBasic) continue;
+    const double l = s.lower[size_t(v)], u = s.upper[size_t(v)];
+    const bool lf = l > -kLpInf, uf = u < kLpInf;
+    const double dj = s.d[size_t(v)];
+    uint8_t ns;
+    if (l == u) ns = kVarFixed;
+    else if (lf && uf) ns = dj < 0 ? kVarUpper : dj > 0 ? kVarLower : (st == kVarUpper ? kVarUpper : kVarLower);
+    else if (lf) ns = kVarLower;
+    else if (uf) ns = kVarUpper;
+    else ns = kVarFree;
+    s.status[size_t(v)] = ns;
+    s.x[size_t(v)] = ns == kVarLower || ns == kVarFixed ? l : ns == kVarUpper ? u : 0.0;
+    if (v < n_) {
+      const bool on = varEligible(ns);
+      if (elig_.isEligible(v) != on) elig_.setEligible(v, on);
+    }
+  }
+  const bool valid = s.valid;
+  s.valid = false;
+  recomputePrimal();
+  s.valid = valid;
+  CompSum obj;
+  for (int v = 0; v < nm; ++v)
+    if (s.cost[size_t(v)] != 0) obj.add(s.cost[size_t(v)] * s.x[size_t(v)]);
+  s.objective = obj.value();
+  rebuildInfeasibility();
+  // What phase 1 could not fix (the LP is dual infeasible or numerics):
+  // the C3 shifts of the M4c path.
+  shiftUnboxedWrongSigns();
+  s.wrongSign.clear();
+}
+
+void DualSimplex::placeArtificial(int v, bool wantUpper, IndexedVector& g) {
+  DualState& s = state_;
+  if (artM_ == 0) {
+    // M from the data of the running solve: phase1Box times the largest
+    // finite value of the current point (scaled units), at least 1.
+    double mag = 1;
+    for (int u = 0, nm = n_ + m_; u < nm; ++u) {
+      const double xu = std::fabs(s.x[size_t(u)]);
+      if (xu > mag && xu < kLpInf) mag = xu;
+    }
+    artM_ = phase1Box * mag;
+  }
+  const double xOld = s.x[size_t(v)];
+  double xn;
+  if (wantUpper) {
+    const double base = s.lower[size_t(v)] > -kLpInf ? s.lower[size_t(v)] : 0.0;
+    xn = s.upper[size_t(v)] = base + artM_;
+    s.status[size_t(v)] = kVarUpper;
+    artSide_[size_t(v)] = 1;
+  } else {
+    const double base = s.upper[size_t(v)] < kLpInf ? s.upper[size_t(v)] : 0.0;
+    xn = s.lower[size_t(v)] = base - artM_;
+    s.status[size_t(v)] = kVarLower;
+    artSide_[size_t(v)] = 2;
+  }
+  if (artCount_ == 0) ++counters_.artificialSolves;
+  artList_.push_back(v);
+  ++artCount_;
+  ++counters_.artificialBounds;
+  s.x[size_t(v)] = xn;
+  const double dx = xn - xOld;
+  s.objective += s.cost[size_t(v)] * dx;
+  addColumnTo(v, dx, g);
+  touchVar(v);
+}
+
+void DualSimplex::releaseArtificial(int v) {
+  DualState& s = state_;
+  const uint8_t side = artSide_[size_t(v)];
+  if (side == 0) return;
+  if (side == 1)
+    s.upper[size_t(v)] = kLpInf;
+  else
+    s.lower[size_t(v)] = -kLpInf;
+  artSide_[size_t(v)] = 0;
+  --artCount_;
+  ++counters_.artificialReleases;
+  touchVar(v);
+}
+
+void DualSimplex::releaseAllArtificial(bool move) {
+  DualState& s = state_;
+  if (move) colRhs_.clear();
+  bool moved = false;
+  for (int32_t v : artList_) {
+    const uint8_t side = artSide_[size_t(v)];
+    if (side == 0) continue;
+    const uint8_t st = s.status[size_t(v)];
+    const bool atArtificial = (side == 1 && st == kVarUpper) || (side == 2 && st == kVarLower);
+    releaseArtificial(v);
+    if (!atArtificial) continue;
+    ++counters_.artificialAtBound;
+    // To the true side: the finite opposite bound, else free at 0.
+    uint8_t ns;
+    double xn;
+    if (side == 1) {
+      ns = s.lower[size_t(v)] > -kLpInf ? kVarLower : kVarFree;
+      xn = ns == kVarLower ? s.lower[size_t(v)] : 0.0;
+    } else {
+      ns = s.upper[size_t(v)] < kLpInf ? kVarUpper : kVarFree;
+      xn = ns == kVarUpper ? s.upper[size_t(v)] : 0.0;
+    }
+    s.status[size_t(v)] = ns;
+    if (!move) {
+      s.x[size_t(v)] = xn;
+      continue;
+    }
+    const double dx = xn - s.x[size_t(v)];
+    s.x[size_t(v)] = xn;
+    if (dx != 0) {
+      s.objective += s.cost[size_t(v)] * dx;
+      addColumnTo(v, dx, colRhs_);
+      moved = true;
+    }
+    const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
+    if ((ns == kVarLower && dj < -tol) || (ns == kVarUpper && dj > tol) ||
+        (ns == kVarFree && std::fabs(dj) > tol))
+      addShift(v, -dj, &counters_.artificialShifts);
+  }
+  artList_.clear();
+  artCount_ = 0;
+  if (move && moved)
+    applyColumnDelta(colRhs_);
+  else if (move)
+    colRhs_.clear();
 }
 
 bool DualSimplex::removeShifts() {
@@ -966,7 +1222,7 @@ void DualSimplex::fixDualInfeasibility(bool allowShift) {
         touchVar(v);
         ++counters_.sideFlipsAtStart;
       } else if (allowShift) {
-        addShift(v, -dj, &counters_.shiftsInstall);
+        repairUnboxed(v, dj, &counters_.shiftsInstall, colRhs_);
       }
     } else if (st == kVarUpper && dj > tol) {
       if (s.lower[size_t(v)] > -kLpInf) {
@@ -978,10 +1234,10 @@ void DualSimplex::fixDualInfeasibility(bool allowShift) {
         touchVar(v);
         ++counters_.sideFlipsAtStart;
       } else if (allowShift) {
-        addShift(v, -dj, &counters_.shiftsInstall);
+        repairUnboxed(v, dj, &counters_.shiftsInstall, colRhs_);
       }
     } else if (st == kVarFree && std::fabs(dj) > tol && allowShift) {
-      addShift(v, -dj, &counters_.shiftsInstall);
+      repairUnboxed(v, dj, &counters_.shiftsInstall, colRhs_);
     }
   }
   applyColumnDelta(colRhs_);
@@ -1187,7 +1443,11 @@ bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights) {
 
 void DualSimplex::applyBound(int v, double lo, double up, IndexedVector& g) {
   DualState& s = state_;
-  if (s.lower[size_t(v)] == lo && s.upper[size_t(v)] == up) return;
+  // An artificial bound (placed by an activate repair) is replaced by the
+  // edit: always take the edit path, which re-places the variable.
+  const bool artificial = artCount_ != 0 && artSide_[size_t(v)] != 0;
+  if (artificial) releaseArtificial(v);
+  if (!artificial && s.lower[size_t(v)] == lo && s.upper[size_t(v)] == up) return;
   ++counters_.edits;
   touchVar(v);
   s.lower[size_t(v)] = lo;
@@ -1238,7 +1498,7 @@ void DualSimplex::applyBound(int v, double lo, double up, IndexedVector& g) {
   }
   if ((ns == kVarLower && dj < -tol) || (ns == kVarUpper && dj > tol) ||
       (ns == kVarFree && std::fabs(dj) > tol))
-    addShift(v, -dj, &counters_.shiftsEdit);
+    repairUnboxed(v, dj, &counters_.shiftsEdit, g);
 }
 
 // ---------------------------------------------------------------------------
@@ -1291,6 +1551,12 @@ PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& re
     finish(res, PinStatus::kUnreliable, PinDecline::kNoModel);
     return res;
   }
+  if (artCount_ != 0) releaseAllArtificial(false);  // statuses are reinstalled
+  if (phase1Active_) endPhase1(false);
+  needPhase1_ = false;
+  artM_ = 0;
+  solvePhase1Choice_ = -1;
+  primalIters0_ = counters_.primalIterations;
   if (bounds) setBoundsRaw(*bounds);
   if (exchangeRestore && exchangeToBasis(basis)) {
     ++counters_.coldExchanges;
@@ -1320,6 +1586,9 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
   lastDualBound_ = -kLpInf;
   ++counters_.solves;
   ++counters_.warmSolves;
+  artM_ = 0;
+  solvePhase1Choice_ = -1;
+  primalIters0_ = counters_.primalIterations;
   if (!loaded_ || !state_.valid) {
     finish(res, PinStatus::kUnreliable, loaded_ ? PinDecline::kNoFactor : PinDecline::kNoModel);
     return res;
@@ -1351,7 +1620,7 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
   applyColumnDelta(colRhs_);
   // Zero-pivot path: no infeasible position, no shift to remove and no
   // pending wrong-sign dual to clean up.
-  if (state_.shifted.empty() && state_.wrongSign.empty()) {
+  if (state_.shifted.empty() && state_.wrongSign.empty() && artCount_ == 0 && !needPhase1_) {
     DualState& s = state_;
     size_t k = 0;
     for (size_t a = 0; a < s.infeasList.size(); ++a) {
@@ -1429,6 +1698,13 @@ bool DualSimplex::activate(const Checkpoint& cp) {
   }
   exportBoundDuals_ = false;
   hasRay_ = false;
+  // Artificial bounds belong to the live state, which is replaced (a
+  // checkpoint never holds any: finish releases them).
+  for (int32_t v : artList_) artSide_[size_t(v)] = 0;
+  artList_.clear();
+  artCount_ = 0;
+  artM_ = 0;
+  needPhase1_ = false;
   const uint8_t* const ns = cp.state.status.data();
   for (int j = 0; j < n_; ++j) {
     const bool on = varEligible(ns[j]);
@@ -1674,6 +1950,22 @@ bool DualSimplex::lagrangianBoundFrom(bool baseCosts, double& bound) {
   }
   for (int i = 0; i < m_; ++i)
     if (s.status[size_t(n_ + i)] == kVarBasic) y[i] = -yc[size_t(n_ + i)];
+  if (boundCleanY) {
+    // A different y is still a valid multiplier vector (M4d item 2): BTRAN
+    // noise on the entries that should vanish (y_i ~ 1e-18 against O(1)
+    // entries, on rows whose demanded side is infinite) voided most claims
+    // on cold restores (OR5x250).  Entries below boundDropRel * max |y| are
+    // set to 0, and so is any entry pointing at an infinite side of its
+    // row (its term would be -inf); d~ is computed from this y below.
+    double ymax = 0;
+    for (int i = 0; i < m_; ++i) ymax = std::max(ymax, std::fabs(y[i]));
+    const double drop = boundDropRel * ymax;
+    for (int i = 0; i < m_; ++i) {
+      const double yi = y[i];
+      if (yi == 0) continue;
+      if (std::fabs(yi) <= drop || std::isinf(yi > 0 ? trueLower(n_ + i) : trueUpper(n_ + i))) y[i] = 0;
+    }
+  }
   const int32_t* const cs = lp_.colStart();
   const int32_t* const ri = lp_.rowIndex();
   const double* const cv = lp_.colValue();
@@ -1697,7 +1989,8 @@ bool DualSimplex::lagrangianBoundFrom(bool baseCosts, double& bound) {
     boundD_[size_t(j)] = dj;
     if (dj == 0 || !claim) continue;
     const double tau = 2.0 * double(cs[j + 1] - cs[j] + 2) * kU * mag;
-    const double b = dj > 0 ? s.lower[size_t(j)] : s.upper[size_t(j)];
+    // True bounds: an artificial side (dual phase 1) reads as infinite.
+    const double b = dj > 0 ? trueLower(j) : trueUpper(j);
     if (std::isinf(b)) {
       if (std::fabs(dj) > tau) claim = false;
       continue;
@@ -1709,7 +2002,7 @@ bool DualSimplex::lagrangianBoundFrom(bool baseCosts, double& bound) {
   for (int i = 0; i < m_ && claim; ++i) {
     const double yi = y[i];
     if (yi == 0) continue;
-    const double b = yi > 0 ? s.lower[size_t(n_ + i)] : s.upper[size_t(n_ + i)];
+    const double b = yi > 0 ? trueLower(n_ + i) : trueUpper(n_ + i);
     if (std::isinf(b)) {
       claim = false;
       break;
@@ -1787,7 +2080,7 @@ bool DualSimplex::farkasProven(int r, double sign) {
         keep = false;
       } else {
         const double z = -yv;
-        const double b = z > 0 ? s.upper[size_t(v)] : s.lower[size_t(v)];
+        const double b = z > 0 ? trueUpper(v) : trueLower(v);
         if (std::isinf(b) && std::fabs(yv) <= tol_.candidate) keep = false;
       }
     }
@@ -1824,7 +2117,7 @@ bool DualSimplex::farkasProven(int r, double sign) {
     const double zd = double(z);
     const double tau = 2.0 * double(cs[j + 1] - cs[j] + 1) * kU * zabs;
     if (zd == 0) continue;
-    const double b = zd > 0 ? s.upper[size_t(j)] : s.lower[size_t(j)];
+    const double b = zd > 0 ? trueUpper(j) : trueLower(j);
     if (std::isinf(b)) {
       if (std::fabs(zd) <= tau) continue;
       claim = false;
@@ -1839,7 +2132,7 @@ bool DualSimplex::farkasProven(int r, double sign) {
     const int i = rayIndex_[a];
     const int v = n_ + i;
     const double z = -yb[size_t(i)];
-    const double b = z > 0 ? s.upper[size_t(v)] : s.lower[size_t(v)];
+    const double b = z > 0 ? trueUpper(v) : trueLower(v);
     if (std::isinf(b)) {
       claim = false;
       break;
@@ -1881,6 +2174,26 @@ double DualSimplex::scaledObjectiveToOriginal() const {
 
 void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   CycleScope scope_(counters_.extraCycles[4]);
+  // No state with artificial bounds is returned: the next solve diffs
+  // bounds against the state, and checkpoints copy it.
+  {
+    const bool move = state_.valid && status != PinStatus::kUnreliable &&
+                      factor_.refactorReason() == RefactorReason::kNone;
+    if (artCount_ != 0) releaseAllArtificial(move);
+    if (phase1Active_) endPhase1(move);
+    if (needPhase1_ && move) shiftUnboxedWrongSigns();
+    needPhase1_ = false;
+    if (solvePhase1Choice_ == 0) {
+      // Adaptive phase 1: cleanup cost of the shift path in this solve.
+      const double x = double(counters_.primalIterations - primalIters0_);
+      shiftCleanupEwma_ = shiftSamples_ == 0 ? x : 0.875 * shiftCleanupEwma_ + 0.125 * x;
+      ++shiftSamples_;
+      ++counters_.phase1ShiftSamples;
+    } else if (solvePhase1Choice_ == 1) {
+      ++counters_.phase1Samples;
+    }
+    solvePhase1Choice_ = -1;
+  }
   res.status = status;
   res.reason = reason;
   res.iterations = solveIterations_;
@@ -2105,8 +2418,11 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       }
       fixDualInfeasibility(true);
     }
+    // Auxiliary dual phase 1 (dualPhase1 = 2) for wrong signs left by the
+    // repairs above or at entry.
+    if (needPhase1_ && !phase1Active_) startPhase1();
     // Cutoff (C5): exact Lagrangian bound once the objective passes it.
-    if (req.cutoff < kLpInf && lp_.offset() + s.objective > req.cutoff &&
+    if (!phase1Active_ && req.cutoff < kLpInf && lp_.offset() + s.objective > req.cutoff &&
         solveIterations_ - lastCutoffCheck_ >= cutoffCheckInterval) {
       lastCutoffCheck_ = solveIterations_;
       if (cutoffProven(req.cutoff)) {
@@ -2123,6 +2439,18 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         finish(res, PinStatus::kUnreliable,
                unprovenRejected ? PinDecline::kUnprovenInfeasible : PinDecline::kPivotRejected);
         return res;
+      }
+      if (phase1Active_) {
+        // Optimal for the auxiliary LP: true bounds, phase 2.
+        endPhase1(true);
+        continue;
+      }
+      if (artCount_ != 0) {
+        // Optimal for the boxed LP: release the artificial bounds; the ones
+        // still at their bound move to the true side (primal infeasibility,
+        // the loop continues) and are shifted when wrong-signed.
+        releaseAllArtificial(true);
+        continue;
       }
       if (postPerturb && !postPerturbDone_ && s.shifted.empty() && s.wrongSign.empty()) {
         postPerturbDone_ = true;
@@ -2390,6 +2718,14 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       }
       continue;
     }
+    if (rt == RatioTest::kNoCandidate && phase1Active_) {
+      // The auxiliary LP is feasible (x = 0): numerical trouble.  Phase 2
+      // with the leftovers shifted.
+      rho_.clear();
+      alphaRow_.clear();
+      endPhase1(true);
+      continue;
+    }
     if (rt == RatioTest::kNoCandidate) {
       if (farkasProven(r, sign)) {
         finish(res, PinStatus::kInfeasible, PinDecline::kNone);
@@ -2397,6 +2733,13 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       }
       rho_.clear();
       alphaRow_.clear();
+      if (artCount_ != 0) {
+        // The boxed LP is infeasible along this row but the ray leans on an
+        // artificial bound (the true-bound check failed): release them all
+        // (M4c fallback for the ones still at their bound) and continue.
+        releaseAllArtificial(true);
+        continue;
+      }
       if (!infeasRetried) {
         // Recompute from a fresh factor once and retry.
         infeasRetried = true;
@@ -2465,6 +2808,8 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         s.objective += s.cost[size_t(j)] * dx;
         addColumnTo(j, dx, colRhs_);
         touchVar(j);
+        // Flipped off its artificial bound to the true side.
+        if (artCount_ != 0) releaseArtificial(j);
       }
       counters_.boundFlips += int64_t(flips.size());
       { CycleScope fs_(counters_.extraCycles[12]); factor_.solveColumn(colRhs_, flipCol_, SolveClass::kFlip); }
@@ -2564,6 +2909,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     s.pos[size_t(q)] = r;
     s.pos[size_t(p)] = -1;
     s.status[size_t(q)] = kVarBasic;
+    if (artCount_ != 0) releaseArtificial(q);
     s.status[size_t(p)] = s.lower[size_t(p)] == s.upper[size_t(p)] ? kVarFixed
                           : delta < 0                            ? kVarLower
                                                                  : kVarUpper;
@@ -2591,6 +2937,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     ++solveIterations_;
     ++itersSinceRefactor_;
     ++counters_.iterations;
+    if (phase1Active_) ++counters_.phase1Iterations;
     // Stall detection (S1 section 7).
     if (solveIterations_ - windowStart >= window) {
       double infeasSum = 0;
@@ -2807,6 +3154,7 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
     s.pos[size_t(q)] = r;
     s.pos[size_t(p)] = -1;
     s.status[size_t(q)] = kVarBasic;
+    if (artCount_ != 0) releaseArtificial(q);
     s.status[size_t(p)] = s.lower[size_t(p)] == s.upper[size_t(p)] ? kVarFixed
                           : toLower                              ? kVarLower
                                                                  : kVarUpper;
