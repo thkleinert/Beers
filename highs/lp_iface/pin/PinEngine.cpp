@@ -20,6 +20,7 @@ PinEngine::PinEngine(std::shared_ptr<PinWorkspace> ws, PinEngine& source)
     : ws_(std::move(ws)) {
   serial_ = source.serial_;
   logEpoch = source.logEpoch;
+  anchor = source.anchor;
   lastStatus_ = source.lastStatus_;
   objective_ = source.objective_;
   objectiveIsBound_ = source.objectiveIsBound_;

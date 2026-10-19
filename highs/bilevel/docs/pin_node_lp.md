@@ -49,8 +49,22 @@ the campaign's `N-sparse-nla-design.md` (Addenda A, C) and
   `HighsBasis` round trip; native ignores it). `setBasis()` resolves the
   tag to the engine holding that state, then the status hash, else
   installs the basis for a cold start in the engine (no native work).
-  `saveIterate`/`restoreIterate` keep and reinstate the engine. LRU of 128
-  entries / 64 MiB.
+  `saveIterate`/`restoreIterate` keep and reinstate the engine.
+  Checkpoint cache (M4d, `~/benchmarks/pin-node-lp-20261018/reports/M4d-seam-log.md`):
+  hard bound 64 MiB; tier 0 is an LRU of 128 entries; protected tiers hold
+  the first checkpoint of each workspace generation (root, 2 entries), the
+  first record after a far restore (a cold start, or a hit on a checkpoint
+  more than 64 records old: the plunge start that `openNodesToQueue`
+  reinstalls at the end of the plunge, 4 entries) and checkpoints the tree
+  requested twice (16 entries). Measured access pattern: DFS backtracks
+  re-request at LRU distance <= 128 (mostly <= 32); every evicted miss was
+  a plunge start re-requested after a 130-250-record dive (OR5x500: the
+  root 240 times; OR30: 475 misses). The byte bound evicts recent,
+  frequent, path, plunge, then root entries. `HBS_PIN_CACHE_POLICY=lru`
+  restores the plain LRU; `HBS_PIN_CACHE_PATH=1` adds an opt-in class for
+  the live state's last 256 checkpointed ancestors (measured: it removes
+  the same misses but retains up to 256 unrequested dive states, cap6000
+  -4% node rate); `HBS_PIN_CACHE_LOG=1|2|3` traces the cache.
 - Results returned to the tree: Optimal, ObjectiveCutoff (verified
   Lagrangian bound), Infeasible (Farkas ray verified with every bound
   relaxed by the primal tolerance; `getFarkasRay` returns w = -ybar, the

@@ -596,6 +596,110 @@ void sparseCacheTiers(bool lru) {
 #endif
 }
 
+// Path class (M4d, opt-in HBS_PIN_CACHE_PATH=1): a checkpoint P whose
+// subtree is explored DFS (60 dives of 4 records under its child Q, about
+// 240 younger records) is an ancestor of the live state throughout and
+// survives; with HBS_PIN_CACHE_PATH=0 (default) it is evicted.  Every
+// answer is checked against native.
+void sparseCachePath(bool path) {
+  EngineEnvironment environment("sparse");
+#ifndef _WIN32
+  setenv("HBS_PIN_CACHE_PATH",path ? "1" : "0",1);
+#else
+  if (!path) return;
+#endif
+  std::mt19937 rng(20261022);
+  const int rows=6, cols=18;
+  std::uniform_real_distribution<double> coef(0.1,1), cost(0.1,2);
+  LpModel m; m.num_row=rows; m.num_col=cols; m.sense=LpSense::kMinimize;
+  m.col_lower.assign(cols,0); m.col_upper.assign(cols,4);
+  m.row_lower.assign(rows,1); m.row_upper.assign(rows,kLpInf);
+  m.col_cost.resize(cols); m.a_start.push_back(0);
+  for (int j=0;j<cols;++j) {
+    m.col_cost[j]=cost(rng);
+    for (int i=0;i<rows;++i) if ((rng()%2)!=0 || i==j%rows) {
+      m.a_index.push_back(i); m.a_value.push_back(coef(rng));
+    }
+    m.a_start.push_back(m.a_index.size());
+  }
+  HighsLpBackend kernel,reference;
+  setup(kernel,m,true); setup(reference,m,false);
+  compareSparse(kernel,reference,"path bootstrap");
+  auto step=[&](const char* label) {
+    const int j=rng()%cols; const double lo=0, up=1+(rng()%4);
+    kernel.changeColBounds(1,&j,&lo,&up); reference.changeColBounds(1,&j,&lo,&up);
+    compareSparse(kernel,reference,label);
+  };
+  LpBasis b, P, Q;
+  for (int k=0;k<3;++k) { step("path prefix"); kernel.getBasis(b); }
+  step("path P"); kernel.getBasis(P);
+  step("path Q"); kernel.getBasis(Q);
+  for (int dive=0;dive<60;++dive) {
+    kernel.setBasis(Q);
+    for (int k=0;k<4;++k) { step("path dive"); kernel.getBasis(b); }
+  }
+  const auto& s=kernel.pinNodeStats();
+  const auto tag=s.sparse_hit_tag;
+  kernel.setBasis(P);
+  compareSparse(kernel,reference,"path restore P");
+  if (path) check(s.sparse_hit_tag==tag+1,"ancestor checkpoint protected");
+  else check(s.sparse_hit_tag==tag,"ancestor evicted without the path class");
+#ifndef _WIN32
+  unsetenv("HBS_PIN_CACHE_PATH");
+#endif
+}
+
+// Plunge tier (M4d): the first record after a far restore (a checkpoint
+// more than 64 records old, or a cold start) is the plunge start the tree
+// reinstalls when the plunge ends; it survives a 200-record dive.  Plain
+// LRU (HBS_PIN_CACHE_POLICY=lru) evicts it.  Answers checked against native.
+void sparseCachePlunge(bool lru) {
+  EngineEnvironment environment("sparse");
+#ifndef _WIN32
+  if (lru) setenv("HBS_PIN_CACHE_POLICY","lru",1); else unsetenv("HBS_PIN_CACHE_POLICY");
+#else
+  if (lru) return;
+#endif
+  std::mt19937 rng(20261023);
+  const int rows=6, cols=18;
+  std::uniform_real_distribution<double> coef(0.1,1), cost(0.1,2);
+  LpModel m; m.num_row=rows; m.num_col=cols; m.sense=LpSense::kMinimize;
+  m.col_lower.assign(cols,0); m.col_upper.assign(cols,4);
+  m.row_lower.assign(rows,1); m.row_upper.assign(rows,kLpInf);
+  m.col_cost.resize(cols); m.a_start.push_back(0);
+  for (int j=0;j<cols;++j) {
+    m.col_cost[j]=cost(rng);
+    for (int i=0;i<rows;++i) if ((rng()%2)!=0 || i==j%rows) {
+      m.a_index.push_back(i); m.a_value.push_back(coef(rng));
+    }
+    m.a_start.push_back(m.a_index.size());
+  }
+  HighsLpBackend kernel,reference;
+  setup(kernel,m,true); setup(reference,m,false);
+  compareSparse(kernel,reference,"plunge bootstrap");
+  auto step=[&](const char* label) {
+    const int j=rng()%cols; const double lo=0, up=1+(rng()%4);
+    kernel.changeColBounds(1,&j,&lo,&up); reference.changeColBounds(1,&j,&lo,&up);
+    compareSparse(kernel,reference,label);
+  };
+  LpBasis b, old, R;
+  step("plunge first"); kernel.getBasis(b);
+  step("plunge old"); kernel.getBasis(old);
+  for (int k=0;k<100;++k) { step("plunge filler"); kernel.getBasis(b); }
+  kernel.setBasis(old);  // 100 records back: a far restore
+  step("plunge start"); kernel.getBasis(R);
+  for (int k=0;k<200;++k) { step("plunge dive"); kernel.getBasis(b); }
+  const auto& s=kernel.pinNodeStats();
+  const auto tag=s.sparse_hit_tag;
+  kernel.setBasis(R);
+  compareSparse(kernel,reference,"plunge restore");
+  if (lru) check(s.sparse_hit_tag==tag,"plain LRU evicts the plunge start");
+  else check(s.sparse_hit_tag==tag+1,"plunge start protected");
+#ifndef _WIN32
+  unsetenv("HBS_PIN_CACHE_POLICY");
+#endif
+}
+
 LpModel denseModel(int rows) {
   std::mt19937 rng(41827);
   std::uniform_real_distribution<double> random(0.2,1.0);
@@ -921,7 +1025,8 @@ int main(int argc,char** argv) {
       revisedAdapter();
     }
     sparseScenarios(); sparseRandomSequences(); sparseSharedSnapshots();
-    sparseCacheTiers(false); sparseCacheTiers(true);
+    sparseCacheTiers(false); sparseCacheTiers(true); sparseCachePath(true); sparseCachePath(false);
+    sparseCachePlunge(false); sparseCachePlunge(true);
     EngineEnvironment environment("auto");
     rawObjectiveEscape(); routingHints(); engineSelector(); packedHarris(); revisedDevex(); testPinNodeCsrPricing(); testPinNodeAnchorProducts();
     denseSequence(12,80,false); denseSequence(13,80,false);
