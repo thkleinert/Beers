@@ -191,6 +191,7 @@ class DualSimplex {
   // Knobs (experiments).
   bool tieBreak = true;
   bool driftHalving = true;     // halve maxUpdates on dual drift (6.5)
+  double driftThreshold = 0.01; // ... above this fraction of tolD
   bool debugObjective = false;  // tests: compare incremental vs exact objective
   bool exactWeightsOnRestore = false;  // cold restores: exact vs unit weights
   int stallWindowMin = 50;
@@ -203,7 +204,7 @@ class DualSimplex {
   void setStatusFromBasis(const LpBasis& basis);
   bool refactorAndRecompute(bool computeDuals);
   void recomputePrimal();
-  void recomputeDuals();
+  void recomputeDuals(bool measureDrift = true);
   void computeExactWeights();
   void rebuildInfeasibility();
   void fixDualInfeasibility(bool allowShift);

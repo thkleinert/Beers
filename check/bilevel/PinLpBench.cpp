@@ -280,6 +280,7 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
   pinreplay::Replayer rp(w);
   rp.exactWeightsOnRestore = exactRestoreWeights;
   if (std::getenv("PIN_BENCH_NO_DRIFT_HALVING")) rp.engine().driftHalving = false;
+  if (const char* e = std::getenv("PIN_BENCH_DRIFT_THRESHOLD")) rp.engine().driftThreshold = std::atof(e);
   for (size_t k = 0; k < nr; ++k) {
     const pinwl::Record& rec = w.records[k];
     const auto t0 = Clock::now();

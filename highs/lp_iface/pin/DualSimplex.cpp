@@ -237,7 +237,7 @@ void DualSimplex::recomputePrimal() {
   counters_.maxDrift = std::max(counters_.maxDrift, drift);
 }
 
-void DualSimplex::recomputeDuals() {
+void DualSimplex::recomputeDuals(bool measureDrift) {
   DualState& s = state_;
   rowRhs_.clear();
   for (int r = 0; r < m_; ++r) {
@@ -258,7 +258,7 @@ void DualSimplex::recomputeDuals() {
     }
     double dj = s.cost[size_t(j)];
     for (int32_t e = cs[j]; e < cs[j + 1]; ++e) dj -= y[ri[e]] * cv[e];
-    if (s.valid && s.status[size_t(j)] != kVarFixed)
+    if (measureDrift && s.valid && s.status[size_t(j)] != kVarFixed)
       drift = std::max(drift, std::fabs(dj - s.d[size_t(j)]) / tolD_[size_t(j)]);
     s.d[size_t(j)] = dj;
     if ((s.status[size_t(j)] == kVarLower && dj < 0) || (s.status[size_t(j)] == kVarUpper && dj > 0))
@@ -267,7 +267,8 @@ void DualSimplex::recomputeDuals() {
   for (int i = 0; i < m_; ++i) {
     const int v = n_ + i;
     const double dv = s.status[size_t(v)] == kVarBasic ? 0.0 : y[i] + s.cost[size_t(v)];
-    if (s.valid) drift = std::max(drift, std::fabs(dv - s.d[size_t(v)]) / tolD_[size_t(v)]);
+    if (measureDrift && s.valid)
+      drift = std::max(drift, std::fabs(dv - s.d[size_t(v)]) / tolD_[size_t(v)]);
     s.d[size_t(v)] = dv;
     if ((s.status[size_t(v)] == kVarLower && dv < 0) || (s.status[size_t(v)] == kVarUpper && dv > 0))
       s.wrongSign.push_back(v);
@@ -276,7 +277,7 @@ void DualSimplex::recomputeDuals() {
   // Drift in units of the dual tolerance (6.5): above 1% of tolD the
   // update count between refactors is halved (floor 16).
   counters_.maxDualDrift = std::max(counters_.maxDualDrift, drift);
-  if (driftHalving && drift > 0.01 && maxUpdates_ > 16) maxUpdates_ = std::max(16, maxUpdates_ / 2);
+  if (driftHalving && drift > driftThreshold && maxUpdates_ > 16) maxUpdates_ = std::max(16, maxUpdates_ / 2);
 }
 
 void DualSimplex::computeExactWeights() {
@@ -350,7 +351,7 @@ bool DualSimplex::removeShifts() {
     s.cost[size_t(v)] = baseCost_[size_t(v)];
   }
   s.shifted.clear();
-  recomputeDuals();
+  recomputeDuals(false);  // d moves by the removed shifts: not drift
   bool infeasible = false;
   s.wrongSign.clear();
   for (int v = 0, nm = n_ + m_; v < nm; ++v) {
