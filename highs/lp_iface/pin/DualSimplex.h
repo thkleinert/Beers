@@ -324,6 +324,10 @@ class DualSimplex {
   // Objective impact |d_j| * range_j above which a boxed wrong-sign dual is
   // flipped at optimality (relative to max(1, |objective|)).
   double cleanupImpact = 1e-9;
+  // After shift removal, unboxed nonbasics wrong-signed beyond this
+  // fraction of tolD are repaired by the primal cleanup (their error is
+  // unbounded in objective terms).
+  double unboxedCleanupTol = 0.01;
   // Farkas ray conditioning (the check itself is exact for the chosen
   // vector, so these only affect how often a claim can be certified):
   // one refinement step of ybar on the basic columns, and ray entries

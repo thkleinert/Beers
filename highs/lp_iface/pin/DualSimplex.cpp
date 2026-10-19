@@ -476,7 +476,14 @@ bool DualSimplex::removeShifts() {
   s.wrongSign.clear();
   for (int v = 0, nm = n_ + m_; v < nm; ++v) {
     const uint8_t st = s.status[size_t(v)];
-    const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
+    // A wrong sign within tolD on a column without a finite opposite bound
+    // can be worth any objective along its ray (fuzz: 5e-5 relative above
+    // the optimum after a tie-perturbation removal): beyond
+    // unboxedCleanupTol * tolD it goes to the primal cleanup.  Boxed ones
+    // within tolD go to the flip cleanup (wrongSign).
+    const bool boxed = s.upper[size_t(v)] - s.lower[size_t(v)] < kLpInf;
+    const double dj = s.d[size_t(v)],
+                 tol = tolD_[size_t(v)] * (boxed ? 1.0 : unboxedCleanupTol);
     if ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
         (st == kVarFree && std::fabs(dj) > tol))
       infeasible = true;
@@ -2265,7 +2272,9 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
     for (int v = 0; v < nm; ++v) {
       const uint8_t st = s.status[size_t(v)];
       if (!varEligible(st)) continue;
-      const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
+      const bool boxed = s.upper[size_t(v)] - s.lower[size_t(v)] < kLpInf;
+      const double dj = s.d[size_t(v)],
+                   tol = tolD_[size_t(v)] * (boxed ? 1.0 : unboxedCleanupTol);
       double viol = 0;
       if (st == kVarLower && dj < -tol) viol = -dj;
       else if (st == kVarUpper && dj > tol) viol = dj;
