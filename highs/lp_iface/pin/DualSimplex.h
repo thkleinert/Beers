@@ -203,6 +203,10 @@ class DualSimplex {
   // one refinement step of ybar on the basic columns, and ray entries
   // below farkasDropRel * max|ybar| (scaled) set to zero.
   int farkasRefineSteps = 1;
+  // Test hook (fault injection): when >= 0, the next primal cleanup
+  // returns "primal infeasibility appeared" after this many of its
+  // iterations, as if a numerical infeasibility had shown up (one-shot).
+  int faultPrimalCleanupAfter = -1;
   double farkasDropRel = 1e-12;
 
  private:
@@ -224,6 +228,8 @@ class DualSimplex {
   // infeasibility appeared (back to the dual loop).
   int primalCleanup(const PinRequest& request);
   bool removeShifts();
+  // Nonbasic reduced costs have the sign their status demands (tolD).
+  bool dualFeasible() const;
   void applyBound(int v, double lo, double up, IndexedVector& g);
   void setBoundsRaw(const PinEdits& bounds);
   void applyColumnDelta(IndexedVector& g);

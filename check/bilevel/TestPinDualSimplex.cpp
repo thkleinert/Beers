@@ -392,6 +392,52 @@ void testNoiseColumn() {
   std::cout << "noise-column: runs=" << runs << " infeasible_claims=" << infeasibleClaims << '\n';
 }
 
+// M2-review HIGH 2: primal cleanup after shift removal returns "primal
+// infeasibility appeared" (forced by the fault hook) with dual
+// infeasibilities left.  The engine must repair them before resuming; it
+// may never return Optimal with |d_j| > tolD.
+//   min -sum x_k,  x_k <= 10 (one row each),  x_k in [0, 5]
+// solved to Optimal (x = 5), then every upper bound released to +inf: the
+// release shifts the costs, shift removal leaves d_k = -1 at lower, and the
+// primal cleanup needs k pivots.
+void testPrimalCleanupFault() {
+  for (int k : {1, 2, 3}) {
+    for (int after : {-1, 0, 1, 2}) {
+      if (after >= k) continue;
+      Dense A{k, k, std::vector<double>(size_t(k * k), 0.0)};
+      for (int j = 0; j < k; ++j) A.at(j, j) = 1;
+      std::vector<double> c(size_t(k), -1.0), cl(size_t(k), 0.0), cu(size_t(k), 5.0);
+      std::vector<double> rl(size_t(k), -inf), ru(size_t(k), 10.0);
+      LpModel md = toModel(A, c, cl, cu, rl, ru);
+      DualSimplex ds;
+      check(ds.load(md), "cleanup-fault load");
+      PinRequest req;
+      LpBasis none;
+      PinResult r = ds.solveFromBasis(none, req);
+      const std::string tag = "cleanup-fault k=" + std::to_string(k) + " after=" + std::to_string(after);
+      check(r.status == PinStatus::kOptimal && std::fabs(r.objective + 5.0 * k) < 1e-9,
+            tag + ": cold " + pinStatusName(r.status) + " " + fmt(r.objective));
+      PinEdits ed;
+      for (int j = 0; j < k; ++j) {
+        ed.cols.push_back({j, 0.0, inf});
+        md.col_upper[size_t(j)] = inf;
+      }
+      ds.faultPrimalCleanupAfter = after;
+      r = ds.solve(ed, req);
+      const int64_t cleanups = ds.counters().primalCleanups;
+      check(cleanups > 0, tag + ": primal cleanup not reached");
+      check(r.status == PinStatus::kOptimal || r.status == PinStatus::kUnreliable,
+            tag + ": status " + pinStatusName(r.status));
+      if (r.status == PinStatus::kOptimal) {
+        check(std::fabs(r.objective + 10.0 * k) <= 1e-9 * 10 * k,
+              tag + ": objective " + fmt(r.objective) + " expected " + fmt(-10.0 * k));
+        const Kkt kk = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
+        check(kk.ok(1e-7), tag + ": kkt " + kk.str());
+      }
+    }
+  }
+}
+
 // ---- random LPs ----------------------------------------------------------------
 
 struct RandomLp {
@@ -910,6 +956,7 @@ int main(int argc, char** argv) {
   if (sel.find("hand") != std::string::npos) {
     testHand();
     testNoiseColumn();
+    testPrimalCleanupFault();
   }
   if (sel.find("random") != std::string::npos) testRandom();
   if (sel.find("workload") != std::string::npos) testWorkloads();

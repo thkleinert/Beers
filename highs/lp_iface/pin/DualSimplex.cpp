@@ -368,6 +368,18 @@ bool DualSimplex::removeShifts() {
   return infeasible;
 }
 
+bool DualSimplex::dualFeasible() const {
+  const DualState& s = state_;
+  for (int v = 0, nm = n_ + m_; v < nm; ++v) {
+    const uint8_t st = s.status[size_t(v)];
+    const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
+    if ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
+        (st == kVarFree && std::fabs(dj) > tol))
+      return false;
+  }
+  return true;
+}
+
 bool DualSimplex::cleanupWrongSign() {
   DualState& s = state_;
   if (s.wrongSign.empty()) return false;
@@ -1098,6 +1110,13 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
             finish(res, PinStatus::kUnreliable, PinDecline::kDualInfeasibleAfterShift);
             return res;
           }
+          if (pc == 2) {
+            // Primal infeasibility appeared before the cleanup finished:
+            // the remaining dual infeasibilities must be repaired (flip
+            // boxed, shift the rest) before the dual loop resumes, or the
+            // loop could end "optimal" with |d_j| > tolD (M2-review HIGH 2).
+            fixDualInfeasibility(true);
+          }
         }
         continue;
       }
@@ -1106,6 +1125,16 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         continue;
       }
       s.wrongSign.clear();
+      // Final dual-feasibility check before any Optimal return.
+      if (!dualFeasible()) {
+        if (shiftRounds_ >= 3) {
+          finish(res, PinStatus::kUnreliable, PinDecline::kDualInfeasibleAfterShift);
+          return res;
+        }
+        ++shiftRounds_;
+        fixDualInfeasibility(true);
+        continue;
+      }
       finish(res, PinStatus::kOptimal, PinDecline::kNone);
       return res;
     }
@@ -1362,6 +1391,10 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
   const int maxIter = 10 * (m_ + 10);
   const double* const colNorm2 = lp_.colNorm2();
   for (int it = 0; it < maxIter; ++it) {
+    if (faultPrimalCleanupAfter >= 0 && it >= faultPrimalCleanupAfter) {
+      faultPrimalCleanupAfter = -1;  // one-shot test hook
+      return 2;
+    }
     if (solveIterations_ >= req.iterationLimit) return 1;
     if (factor_.refactorReason() != RefactorReason::kNone || itersSinceRefactor_ >= maxUpdates_) {
       if (!refactorAndRecompute(true)) return 1;
