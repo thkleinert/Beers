@@ -232,6 +232,7 @@ class DualSimplex {
   // one refinement step of ybar on the basic columns, and ray entries
   // below farkasDropRel * max|ybar| (scaled) set to zero.
   int farkasRefineSteps = 1;
+  int boundRefineSteps = 1;  // same for y of the Lagrangian bound (C5)
   // Test hook (fault injection): when >= 0, the next primal cleanup
   // returns "primal infeasibility appeared" after this many of its
   // iterations, as if a numerical infeasibility had shown up (one-shot).
@@ -279,6 +280,9 @@ class DualSimplex {
   // (bound = -inf) when a selected bound is infinite.  Leaves y and d~ in
   // boundY_ / boundD_ (scaled).
   bool lagrangianBound(double& bound);
+  // Iterative refinement of a dense row-space solution y of y^T B = target
+  // (target by basis position), steps rounds.
+  void refineRowSolution(double* y, const double* target, int steps);
   bool farkasProven(int r, double sign);
   void finish(PinResult& result, PinStatus status, PinDecline reason);
   double scaledObjectiveToOriginal() const;

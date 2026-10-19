@@ -890,50 +890,120 @@ void DualSimplex::price(const IndexedVector& rho) {
   alphaRow_.pack(tol_.drop);
 }
 
-bool DualSimplex::lagrangianBound(double& bound) {
+void DualSimplex::refineRowSolution(double* y, const double* target, int steps) {
+  // Iterative refinement of y^T B = target^T (positions): the residual on
+  // the basic columns is computed in long double and solved back through
+  // the current factor.  The residual is tiny and the solve kernels drop
+  // entries below an absolute tolerance, so it is scaled up by a power of
+  // two (exact) and the correction scaled back.
   const DualState& s = state_;
+  const int32_t* const cs = lp_.colStart();
+  const int32_t* const ri = lp_.rowIndex();
+  const double* const cv = lp_.colValue();
+  std::vector<double>& res = refineScratch_;
+  for (int step = 0; step < steps; ++step) {
+    double resMax = 0;
+    for (int q = 0; q < m_; ++q) {
+      const int v = s.head[size_t(q)];
+      long double z = 0;
+      if (v < n_) {
+        for (int32_t e = cs[v]; e < cs[v + 1]; ++e) z += static_cast<long double>(y[ri[e]]) * cv[e];
+      } else {
+        z = -y[v - n_];
+      }
+      z -= target[q];
+      res[size_t(q)] = double(z);
+      resMax = std::max(resMax, std::fabs(res[size_t(q)]));
+    }
+    if (!(resMax > 0) || !std::isfinite(resMax)) return;
+    int ex = 0;
+    std::frexp(resMax, &ex);
+    rowRhs_.clear();
+    for (int q = 0; q < m_; ++q)
+      if (res[size_t(q)] != 0) rowRhs_.set(q, std::ldexp(res[size_t(q)], -ex));
+    factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
+    rowRhs_.clear();
+    const double* const dv = rho_.values();
+    for (int i = 0; i < m_; ++i)
+      if (dv[i] != 0) y[i] -= std::ldexp(dv[i], ex);
+    rho_.clear();
+  }
+}
+
+bool DualSimplex::lagrangianBound(double& bound) {
+  // One consistent set of values (M2-review MED 3): y is solved fresh from
+  // the current (possibly shifted) basic costs and refined; rows with a
+  // basic logical take their exact value y_i = -cost_{n+i} (a choice of
+  // y, so still one vector); then d~_j = c_j - y^T a_j is computed from
+  // that y with the ORIGINAL costs for EVERY structural, basics included,
+  // and L(y) from those d~ and y only.  Any y gives a valid bound; the
+  // only tolerance is that an infinite-side d~_j indistinguishable from
+  // zero, |d~_j| <= tau_j = 2 (nnz_j + 2) 2^-53 (|c_j| + sum |y_i a_ij|),
+  // is ignored.  The rounding of the sum is subtracted from L.
+  const DualState& s = state_;
+  double* const y = boundY_.data();
   rowRhs_.clear();
   for (int r = 0; r < m_; ++r) {
     const double c = s.cost[size_t(s.head[size_t(r)])];
     if (c != 0) rowRhs_.set(r, c);
   }
   factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
-  const double* const y = rho_.values();
+  rowRhs_.clear();
+  {
+    const double* const yv = rho_.values();
+    for (int i = 0; i < m_; ++i) y[i] = yv[i];
+  }
+  rho_.clear();
+  if (boundRefineSteps > 0) {
+    double* const target = yScratch_.data();
+    for (int q = 0; q < m_; ++q) target[q] = s.cost[size_t(s.head[size_t(q)])];
+    refineRowSolution(y, target, boundRefineSteps);
+  }
+  for (int i = 0; i < m_; ++i)
+    if (s.status[size_t(n_ + i)] == kVarBasic) y[i] = -s.cost[size_t(n_ + i)];
   const int32_t* const cs = lp_.colStart();
   const int32_t* const ri = lp_.rowIndex();
   const double* const cv = lp_.colValue();
+  constexpr double kU = 1.1102230246251565e-16;  // 2^-53
   // Products d~ * bound are scale-invariant (powers of two cancel), so the
   // scaled data give the original-unit sum exactly up to rounding.
   CompSum L;
   L.add(lp_.offset());
+  double err = 0;
   bool claim = true;
-  for (int j = 0; j < n_; ++j) boundD_[size_t(j)] = 0;
-  for (int j = 0; j < n_ && claim; ++j) {
-    double dj;
-    if (s.status[size_t(j)] == kVarBasic) {
-      // y^T a_j = cost_j exactly for basics: d~_j = -shift_j (no noise).
-      dj = baseCost_[size_t(j)] - s.cost[size_t(j)];
-    } else {
-      dj = baseCost_[size_t(j)];
-      for (int32_t e = cs[j]; e < cs[j + 1]; ++e) dj -= y[ri[e]] * cv[e];
+  for (int j = 0; j < n_; ++j) {
+    long double dl = baseCost_[size_t(j)];
+    double mag = std::fabs(baseCost_[size_t(j)]);
+    for (int32_t e = cs[j]; e < cs[j + 1]; ++e) {
+      const double yv = y[ri[e]];
+      if (yv == 0) continue;
+      dl -= static_cast<long double>(yv) * cv[e];
+      mag += std::fabs(yv * cv[e]);
     }
+    const double dj = double(dl);
     boundD_[size_t(j)] = dj;
-    if (dj == 0) continue;
+    if (dj == 0 || !claim) continue;
+    const double tau = 2.0 * double(cs[j + 1] - cs[j] + 2) * kU * mag;
     const double b = dj > 0 ? s.lower[size_t(j)] : s.upper[size_t(j)];
-    if (std::isinf(b)) claim = false;
-    else L.add(dj * b);
+    if (std::isinf(b)) {
+      if (std::fabs(dj) > tau) claim = false;
+      continue;
+    }
+    L.add(dj * b);
+    err += (tau + 2 * kU * std::fabs(dj)) * std::fabs(b);
   }
   for (int i = 0; i < m_ && claim; ++i) {
-    // Basic logical: y_i = -cost_{n+i} exactly (0 unless shifted).
-    const double yi = s.status[size_t(n_ + i)] == kVarBasic ? -s.cost[size_t(n_ + i)] : y[i];
-    boundY_[size_t(i)] = yi;
+    const double yi = y[i];
     if (yi == 0) continue;
     const double b = yi > 0 ? s.lower[size_t(n_ + i)] : s.upper[size_t(n_ + i)];
-    if (std::isinf(b)) claim = false;
-    else L.add(yi * b);
+    if (std::isinf(b)) {
+      claim = false;
+      break;
+    }
+    L.add(yi * b);
+    err += 2 * kU * std::fabs(yi * b);
   }
-  rho_.clear();
-  bound = claim ? L.value() : -kLpInf;
+  bound = claim ? L.value() - err : -kLpInf;
   return claim;
 }
 
@@ -970,41 +1040,12 @@ bool DualSimplex::farkasProven(int r, double sign) {
   for (int i = 0; i < m_; ++i) yb[size_t(i)] = sign * y[i];
   rho_.clear();
 
-  for (int step = 0; step < farkasRefineSteps; ++step) {
-    // One step of iterative refinement towards ybar^T B = sign e_r^T: the
-    // residual on the basic columns (long double) is solved back through
-    // the same factor.  Reduces BTRAN noise on basic columns with an
-    // infinite side to rounding level.
-    // The residual is tiny; the solve kernels drop entries below an
-    // absolute tolerance, so it is scaled up by a power of two (exact)
-    // and the correction scaled back.
-    std::vector<double>& res = refineScratch_;
-    double resMax = 0;
-    for (int q = 0; q < m_; ++q) {
-      const int v = s.head[size_t(q)];
-      long double z = 0;
-      if (v < n_) {
-        for (int32_t e = cs[v]; e < cs[v + 1]; ++e)
-          z += static_cast<long double>(yb[size_t(ri[e])]) * cv[e];
-      } else {
-        z = -yb[size_t(v - n_)];
-      }
-      if (q == r) z -= sign;
-      res[size_t(q)] = double(z);
-      resMax = std::max(resMax, std::fabs(res[size_t(q)]));
-    }
-    if (!(resMax > 0) || !std::isfinite(resMax)) break;
-    int ex = 0;
-    std::frexp(resMax, &ex);
-    rowRhs_.clear();
-    for (int q = 0; q < m_; ++q)
-      if (res[size_t(q)] != 0) rowRhs_.set(q, std::ldexp(res[size_t(q)], -ex));
-    factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
-    rowRhs_.clear();
-    const double* const dv = rho_.values();
-    for (int i = 0; i < m_; ++i)
-      if (dv[i] != 0) yb[size_t(i)] -= std::ldexp(dv[i], ex);
-    rho_.clear();
+  if (farkasRefineSteps > 0) {
+    // Refinement towards ybar^T B = sign e_r^T reduces BTRAN noise on
+    // basic columns with an infinite side to rounding level.
+    double* const target = yScratch_.data();
+    for (int q = 0; q < m_; ++q) target[q] = q == r ? sign : 0.0;
+    refineRowSolution(yb.data(), target, farkasRefineSteps);
   }
   double ymax = 0;
   for (int i = 0; i < m_; ++i) ymax = std::max(ymax, std::fabs(yb[size_t(i)]));
