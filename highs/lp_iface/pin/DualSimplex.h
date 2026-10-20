@@ -1224,7 +1224,9 @@ class DualSimplex {
   bool ffcPending_ = false;
   bool pivotRetryUsed_ = false;
   bool legacyCapDue() const {
-    return tol_.refactorPolicy != 1 && itersSinceRefactor_ >= maxUpdates_;
+    if (tol_.refactorPolicy == 1 || itersSinceRefactor_ < maxUpdates_) return false;
+    // R11: FT / full PFI epochs past the cap end when the cost rule is due.
+    return !factor_.extendPastCap(itersSinceRefactor_);
   }
   // x_B, d and the objective from the current factor (no refactor);
   // returns the measured relative drift (cost mode).

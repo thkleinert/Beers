@@ -162,6 +162,7 @@ struct FactorEpoch {
   // build, epoch maps, and the recompute + full verification that follow a
   // rule refactor (closed-form entry counts); addEpochWork adds more.
   double buildWork = 0;
+  double buildCost = 0;  // R11: the build part of buildWork (no recompute)
 };
 
 // Checkpoint handle (Addendum C1): {eta count t, serial of slot t, epoch
@@ -396,6 +397,10 @@ class BasisFactor {
   bool restore(const FactorMark& mark);
 
   RefactorReason refactorReason() const;
+  // R11: the update cap does not end the current epoch at t updates
+  // (iterations) yet: nohalve FT epoch, cost rule not due, below
+  // extendMaxUpdates.
+  bool extendPastCap(int t) const;
   // Cost rule (Addendum E1): kappa (t S_t - P_t) >= fraction R with
   // t >= refactorMinUpdates.  Deterministic, a function of the eta file
   // state (restored exactly by truncation), the epoch's R and kappa.

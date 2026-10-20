@@ -63,6 +63,22 @@ struct Tolerances {
   // is measured and handled by fresh values from the current factor (E2).
   // Env HBS_PIN_REFACTOR=legacy|cost|nohalve.
   int refactorPolicy = 2;  // default nohalve (M4g)
+  // R11 (nohalve only): the update cap maxUpdates ends a Forrest-Tomlin or
+  // full PFI epoch only once the cost rule is due (kappa (t S_t - P_t) >= R: the
+  // update overhead of the epoch has paid a rebuild) or at
+  // extendMaxUpdates.  The rule never ends an epoch before maxUpdates, so
+  // it only lengthens epochs whose rebuild (R in work units) outweighs
+  // their update overhead: large bases.  Compact PFI epochs keep the cap
+  // (they pay expansion passes over the dirty positions that the eta work
+  // does not count: mushroom 0.88x -> 1.19x when extended).  Env
+  // HBS_PIN_REFACTOR_EXTEND=0|1, _EXTEND_MAX.
+  int refactorExtend = 2;  // 0 off, 1 FT epochs, 2 FT and full PFI, 3 all
+  int extendMaxUpdates = 256;
+  // ... on epochs whose build part of R is at least this (work units,
+  // ~2.5 cycles each: 3e6 ~ 3 ms).  Below it the cap stays: on mid-size
+  // bases longer epochs mostly moved the pivot path (air04 +70%
+  // iterations, neos-950242 +20%).  Env HBS_PIN_REFACTOR_EXTEND_MIN.
+  double extendMinBuild = 3e6;
   int refactorMinUpdates = 4;
   int refactorMaxUpdates = 256;
   double refactorMemoryFactor = 8.0;
@@ -110,6 +126,11 @@ struct Tolerances {
   double ftEnterRatio = 8.0, ftEnterShare = 0.10;
   double ftLeaveRatio = 4.0, ftLeaveShare = 0.05;
   int ftAutoMinUpdates = 16;
+  // R11: auto mode starts epochs in FT while undecided when the minor has
+  // at least this many pivots (0: off; co-100 25k, supportcase6 66k;
+  // nursesched 13k and square47 13.5k stay sampled: FT there moved the
+  // path or stores as much as PFI).  Env HBS_PIN_FT_LARGE.
+  int ftLargeMinor = 15000;
   // Weight of the newest epoch in the per-mode moving averages of ratio and
   // share that the rule compares (1: the previous epoch alone, as F5).
   double ftAutoAlpha = 0.25;
