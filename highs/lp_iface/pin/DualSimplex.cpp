@@ -1316,7 +1316,22 @@ int DualSimplex::verifyIncremental() {
   const int32_t* const rs = lp_.rowStart();
   const int32_t* const rci = lp_.colIndex();
   const uint64_t t0 = cycles();
-  const int64_t limit = int64_t(verifyFullFraction * double(2 * int64_t(cs[n_]) + n_ + m_));
+  int64_t fullWork = 2 * int64_t(cs[n_]) + n_ + m_;
+  if (rowwiseDualFraction > 0 && int64_t(cs[n_]) > 8 * int64_t(n_ + m_)) {
+    // M7b: on dense A the full pass reads A row-wise for the rows with
+    // y_i != 0 (when sparse) and column-wise only for x_j != 0; the
+    // incremental pass must beat that estimate, not two sweeps of A
+    // (xuLarge: incremental 0.2 ms vs full 0.1 ms per verification).
+    const int32_t* const rst = lp_.rowStart();
+    int64_t dualWork = 0, primalWork = 0;
+    for (int i = 0; i < m_; ++i)
+      if (s.d[size_t(n_ + i)] != s.cost[size_t(n_ + i)]) dualWork += rst[i + 1] - rst[i];
+    if (dualWork > int64_t(rowwiseDualFraction * double(cs[n_]))) dualWork = cs[n_];
+    for (int j = 0; j < n_; ++j)
+      if (s.x[size_t(j)] != 0) primalWork += cs[j + 1] - cs[j];
+    fullWork = std::min(fullWork, dualWork + primalWork + n_ + m_);
+  }
+  const int64_t limit = int64_t(verifyFullFraction * double(fullWork));
   vRows_.clear();
   vCols_.clear();
   auto addRow = [&](int i) {
