@@ -1,9 +1,18 @@
 // Available under the MIT License; see LICENSE.
 #include "lp_iface/pin/DualState.h"
 
+#include <cstdlib>
+
 #include "lp_iface/pin/PinDecline.h"
+#include "lp_iface/pin/PinTimers.h"
 
 namespace pinlp {
+
+// Cycle counters off unless HBS_PIN_TIMERS=1 (PinTimers.h).
+bool g_pinTimers = [] {
+  const char* e = std::getenv("HBS_PIN_TIMERS");
+  return e != nullptr && std::atoi(e) != 0;
+}();
 
 void DualState::resize(int numCol, int numRow) {
   n = numCol;

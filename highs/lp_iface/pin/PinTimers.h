@@ -1,0 +1,38 @@
+// Kernel cycle counters of pinlp: runtime switch (R4).
+// Available under the MIT License; see LICENSE.
+//
+// The rdtsc reads behind Counters::cycles / extraCycles / primalCycles and
+// the BasisFactor profiles cost ~6% of the lambda-cleanup LP's wall and ~2%
+// of node LPs (R4, general30), and no decision reads them.  They are off
+// unless the environment sets HBS_PIN_TIMERS=1 at startup or a tool calls
+// setPinTimers(true) (the replay benches and the unit tests do).
+// -DPINLP_TIMERS=0 still compiles them out.
+#ifndef LP_IFACE_PIN_PIN_TIMERS_H_
+#define LP_IFACE_PIN_PIN_TIMERS_H_
+
+#include <cstdint>
+
+#ifndef PINLP_TIMERS
+#define PINLP_TIMERS 1
+#endif
+
+namespace pinlp {
+
+extern bool g_pinTimers;
+inline void setPinTimers(bool on) { g_pinTimers = on; }
+inline bool pinTimers() { return g_pinTimers; }
+
+inline uint64_t pinTsc() {
+#if PINLP_TIMERS && defined(__x86_64__)
+  if (!g_pinTimers) return 0;
+  uint32_t lo, hi;
+  __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
+  return (uint64_t(hi) << 32) | lo;
+#else
+  return 0;
+#endif
+}
+
+}  // namespace pinlp
+
+#endif

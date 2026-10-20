@@ -21,11 +21,6 @@ inline uint64_t mixHash(uint64_t a) {
 }  // namespace
 
 RatioTest::Result RatioTest::run(const Input& in) {
-  qIdx_.clear();
-  qAhat_.clear();
-  qRatio_.clear();
-  qRelaxed_.clear();
-  qRange_.clear();
   flips_.clear();
   fAhat_.clear();
   fRatio_.clear();
@@ -38,6 +33,21 @@ RatioTest::Result RatioTest::run(const Input& in) {
   const double* const av = row.values();
   const int32_t* const idx = row.index();
   const int cnt = row.count();
+  // Candidate arrays written in place (R4: no push_back per candidate).
+  if (qIdx_.size() < size_t(cnt)) {
+    const size_t cap = size_t(cnt) + size_t(cnt) / 2 + 16;
+    qIdx_.resize(cap);
+    qAhat_.resize(cap);
+    qRatio_.resize(cap);
+    qRelaxed_.resize(cap);
+    qRange_.resize(cap);
+  }
+  int32_t* const qIdx = qIdx_.data();
+  double* const qAhat = qAhat_.data();
+  double* const qRatio = qRatio_.data();
+  double* const qRelaxed = qRelaxed_.data();
+  double* const qRange = qRange_.data();
+  size_t nq = 0;
   double maxAbs = 0, sumAbs = 0;
   for (int a = 0; a < cnt; ++a) {
     const int j = idx[a];
@@ -66,18 +76,19 @@ RatioTest::Result RatioTest::run(const Input& in) {
     const double tolH = sgn == 0 ? 0.0 : in.harrisFactor * in.dualTol[j];
     const double rr = (dj + sgn * tolH) / ahat;
     const double range = in.upper[j] - in.lower[j];
-    qIdx_.push_back(j);
-    qAhat_.push_back(ahat);
-    qRatio_.push_back(r);
-    qRelaxed_.push_back(rr);
-    qRange_.push_back(range);
+    qIdx[nq] = j;
+    qAhat[nq] = ahat;
+    qRatio[nq] = r;
+    qRelaxed[nq] = rr;
+    qRange[nq] = range;
+    ++nq;
     maxAbs = std::max(maxAbs, std::fabs(ahat));
   }
-  numCandidates_ = int(qIdx_.size());
+  numCandidates_ = int(nq);
   const double pivotMin = std::max(in.pivotAbs, in.pivotRel * maxAbs);
   double slope = in.slope;
   const double slopeTol = std::max(in.primalTol * (1 + sumAbs), in.flipKeep * in.slope);
-  size_t qn = qIdx_.size();
+  size_t qn = nq;
   for (;;) {
     if (qn == 0) return kNoCandidate;
     ++passes_;

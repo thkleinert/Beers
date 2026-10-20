@@ -21,6 +21,7 @@
 //   dump), Unreliable returns by reason, B path histogram.
 //
 // The comparison arm links HiGHS; pinlp itself (highs/lp_iface/pin) does not.
+#include "lp_iface/pin/PinTimers.h"
 #include <sched.h>
 
 #include <algorithm>
@@ -440,6 +441,12 @@ int pinStatusToNative(int s) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  // Kernel cycle counters on for the reports (R4: off by default in the
+  // solver); HBS_PIN_TIMERS=0 measures without them.
+  {
+    const char* e = std::getenv("HBS_PIN_TIMERS");
+    pinlp::setPinTimers(e == nullptr || std::atoi(e) != 0);
+  }
   std::string file, out, perRecord;
   bool extract = false, verbose = false, exactRestore = true;
   int64_t maxRecords = 0;

@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "PinTraceReader.h"
+#include "lp_iface/pin/PinTimers.h"
 #include "lp_iface/pin/BasisFactor.h"
 #include "lp_iface/pin/LpData.h"
 #include "util/HFactor.h"
@@ -242,6 +243,12 @@ Times medianTimes(const std::vector<Times>& all) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  // Kernel cycle counters on for the reports (R4: off by default in the
+  // solver); HBS_PIN_TIMERS=0 measures without them.
+  {
+    const char* e = std::getenv("HBS_PIN_TIMERS");
+    pinlp::setPinTimers(e == nullptr || std::atoi(e) != 0);
+  }
   int maxBases = 3, reps = 3, alt = 0;
   std::vector<std::string> files;
   for (int a = 1; a < argc; ++a) {

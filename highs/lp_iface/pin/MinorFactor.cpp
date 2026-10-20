@@ -1,5 +1,6 @@
 // Available under the MIT License; see LICENSE.
 #include "lp_iface/pin/MinorFactor.h"
+#include "lp_iface/pin/PinTimers.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,15 +13,7 @@ namespace pinlp {
 
 namespace {
 enum : uint8_t { kActive = 0, kPivoted = 1, kDependent = 2 };
-inline uint64_t buildTsc() {
-#if defined(__x86_64__)
-  uint32_t lo, hi;
-  __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
-  return (uint64_t(hi) << 32) | lo;
-#else
-  return 0;
-#endif
-}
+inline uint64_t buildTsc() { return pinTsc(); }
 }  // namespace
 
 // Elimination state machine for one build (spec section 3).
