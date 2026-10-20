@@ -5276,10 +5276,13 @@ void DualSimplex::relayout(const LpData& next, const std::vector<int32_t>& newOf
       const int v = s.head[size_t(r)];
       const int nv = mapVar(v);
       if (nv < 0) {
-        if (s.cost[size_t(v)] != 0) {
-          dualsStale = true;  // y_i = -c_s moved the other duals
-          objDrop.add(s.cost[size_t(v)] * s.x[size_t(v)]);
-        }
+        // Exactly y_i = -c_s, but the maintained reduced costs carry the
+        // computed y_i of the factor (rounding noise when the slack entered
+        // through an eta, e.g. the exchange of an active delete): with the
+        // row gone that noise would stay in d.  Fresh duals on the new rows
+        // (one BTRAN + PRICE per delete batch).
+        dualsStale = true;
+        if (s.cost[size_t(v)] != 0) objDrop.add(s.cost[size_t(v)] * s.x[size_t(v)]);
         continue;
       }
       if (r2 >= mNew) {
@@ -5323,12 +5326,18 @@ void DualSimplex::relayout(const LpData& next, const std::vector<int32_t>& newOf
   rebuildEligible();
   if (!state_.valid) return;
   DualState& u = state_;
-  if (!factor_.hasFactor() || !factor_.layoutOk()) {
-    ++counters_.layoutRefactors;
+  // G2: ghost rows above ghostRefactorShare (10%) of the live rows (and
+  // above ghostRefactorMin) force a compaction refactor: the epoch's factor
+  // still carries them in every solve.
+  const bool compact = factor_.hasFactor() && factor_.layoutOk() &&
+                       factor_.ghostRows() > std::max(double(ghostRefactorMin), ghostRefactorShare * m_);
+  if (!factor_.hasFactor() || !factor_.layoutOk() || compact) {
+    ++(compact ? counters_.compactionRefactors : counters_.layoutRefactors);
     if (!refactorAndRecompute(true)) {
       u.valid = false;
       return;
     }
+    fixDualInfeasibility(true);
     dualsStale = false;
   }
   // Appended slacks: value = activity; DSE weight 1 + ||B^{-T} n_i||^2 with

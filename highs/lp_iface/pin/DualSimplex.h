@@ -308,7 +308,7 @@ struct Counters {
   // they appended and dropped, and DSE weight BTRANs of appended rows.
   int64_t rowAppendBatches = 0, rowsAppended = 0, rowDeleteBatches = 0, rowsDeleted = 0;
   int64_t activeDeletes = 0, activeDeleteRefactors = 0, activeDeleteFailures = 0;
-  int64_t blockRefactors = 0, layoutRefactors = 0;
+  int64_t blockRefactors = 0, layoutRefactors = 0, compactionRefactors = 0;
   int64_t reconciles = 0, reconcileAppends = 0, reconcileDrops = 0, reconcileActive = 0;
   int64_t appendWeightSolves = 0;
   double maxDrift = 0;
@@ -494,6 +494,10 @@ class DualSimplex {
   // run dense, else unit BTRANs; deterministic), 1 blocked, 2 unit.
   int seedMode = 0;
   int exchangeMax = 16;
+  // M9 (G2): compaction refactor after a row deletion once the factor's
+  // ghost rows exceed max(ghostRefactorMin, ghostRefactorShare * m).
+  double ghostRefactorShare = 0.1;
+  int ghostRefactorMin = 8;
   // Eta representation (Addendum D): 0 full (position-indexed PFI etas),
   // 1 compact (structural-only etas keyed by variable), 2 auto (compact
   // for epochs whose A21 block holds >= 60% of the basic columns' entries,
