@@ -22,7 +22,21 @@ void EtaFile::reset(int m, bool rowIndex) {
   slotSerial_.assign(1, nextFactorSerial());
   prefixP_.assign(1, 0);
   growth_.assign(1, 0.0);
-  if (rowIndex_) rowHead_.assign(size_t(m), -1);
+  if (rowIndex_) {
+    if (rowList_.size() < size_t(m)) rowList_.resize(size_t(m));
+    if (rowCount_.size() != size_t(m)) rowCount_.assign(size_t(m), 0);
+    for (int32_t i : rowTouched_) {
+      if (size_t(i) < rowList_.size()) rowList_[size_t(i)].clear();
+      if (size_t(i) < rowCount_.size()) rowCount_[size_t(i)] = 0;
+    }
+  } else {
+    for (int32_t i : rowTouched_) {
+      if (size_t(i) < rowList_.size()) rowList_[size_t(i)].clear();
+      if (size_t(i) < rowCount_.size()) rowCount_[size_t(i)] = 0;
+    }
+  }
+  rowTouched_.clear();
+  rowTruncated_ = false;
   rowUsed_ = 0;
 }
 
@@ -45,12 +59,6 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
   int32_t* const pIdx = pIdx_.data();
   double* const pVal = pVal_.data();
   if (rowIndex_) {
-    // Room for every stored entry plus the pivot entry.
-    const size_t need = size_t(rowUsed_) + (room - size_t(begin)) + 1;
-    if (rows_.size() < need) rows_.resize(need + need / 2 + 16);
-    RowEntry* const rows = rows_.data();
-    int32_t* const head = rowHead_.data();
-    int32_t used = rowUsed_;
     auto put = [&](int i) {
       const double a = v[i];
       if (i == p || !(std::fabs(a) >= drop)) return;
@@ -58,8 +66,7 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
       pVal[end] = a;
       ++end;
       maxAbs = std::max(maxAbs, std::fabs(a));
-      rows[used] = RowEntry{j, head[i], serial, a};
-      head[i] = used++;
+      pushRow(i, j, serial, a);
     };
     if (eta.indexed()) {
       const int32_t* const idx = eta.index();
@@ -67,9 +74,7 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
     } else {
       for (int i = 0, n = eta.dim(); i < n; ++i) put(i);
     }
-    rows[used] = RowEntry{j, head[p], serial, pv};
-    head[p] = used++;
-    rowUsed_ = used;
+    pushRow(p, j, serial, pv);
   } else {
     auto put = [&](int i) {
       const double a = v[i];
@@ -96,6 +101,20 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
   return true;
 }
 
+void EtaFile::pushRow(int i, int32_t slot, uint64_t serial, double value) {
+  std::vector<RowEntry>& row = rowList_[size_t(i)];
+  if (rowCount_[size_t(i)] == 0) rowTouched_.push_back(i);
+  ++rowCount_[size_t(i)];
+  ++rowUsed_;
+  // Dead tail: slots >= the new one (truncated) or stale serials; only
+  // possible after a truncation since the reset.
+  if (rowTruncated_) {
+    const uint64_t* const ser = slotSerial_.data();
+    while (!row.empty() && (row.back().slot >= slot || ser[row.back().slot] != row.back().serial)) row.pop_back();
+  }
+  row.push_back(RowEntry{slot, serial, value});
+}
+
 void EtaFile::growSlots(int j) {
   const size_t sz = size_t(j) + 1;
   start_.resize(sz);
@@ -110,6 +129,7 @@ void EtaFile::truncate(int t) {
   if (t < 0 || t >= t_) return;
   for (int j = t + 1; j <= t_; ++j) slotSerial_[size_t(j)] = 0;
   t_ = t;
+  rowTruncated_ = true;
 }
 
 int64_t EtaFile::applyForward(IndexedVector& x) const {
@@ -158,6 +178,8 @@ int64_t EtaFile::applyBackwardDot(IndexedVector& c) const {
 }
 
 int64_t EtaFile::applyBackwardRows(IndexedVector& c) const {
+  // Same terms in the same order per accumulator as the linked-list form
+  // (see the file comment); the work count is the linked-list traversal's.
   int64_t work = t_;
   if (acc_.size() < size_t(t_) + 1) acc_.resize(size_t(t_) + 1);
   double* const acc = acc_.data();
@@ -166,16 +188,16 @@ int64_t EtaFile::applyBackwardRows(IndexedVector& c) const {
   const int32_t* const cidx = c.index();
   const uint64_t* const ser = slotSerial_.data();
   const int t = t_;
-  const RowEntry* const rows = rows_.data();
-  const int32_t* const head = rowHead_.data();
+  const int32_t* const rowCount = rowCount_.data();
+  const std::vector<RowEntry>* const lists = rowList_.data();
   for (int k = 0, n = c.count(); k < n; ++k) {
     const int i = cidx[k];
     const double ci = cv[i];
     if (ci == 0) continue;
-    for (int32_t e = head[i]; e >= 0; e = rows[e].next) {
-      const RowEntry& re = rows[e];
-      ++work;
-      if (re.slot <= t && ser[re.slot] == re.serial) acc[re.slot] += re.value * ci;
+    work += rowCount[i];
+    for (const RowEntry& re : lists[i]) {
+      if (re.slot > t || ser[re.slot] != re.serial) break;
+      acc[re.slot] += re.value * ci;
     }
   }
   for (int j = t; j >= 1; --j) {
@@ -186,10 +208,10 @@ int64_t EtaFile::applyBackwardRows(IndexedVector& c) const {
     const double delta = nv - old;
     if (delta == 0) continue;
     c.set(p, nv);
-    for (int32_t e = head[p]; e >= 0; e = rows[e].next) {
-      const RowEntry& re = rows[e];
-      ++work;
-      if (re.slot < j && ser[re.slot] == re.serial) acc[re.slot] += re.value * delta;
+    work += rowCount[p];
+    for (const RowEntry& re : lists[p]) {
+      if (re.slot >= j || ser[re.slot] != re.serial) break;
+      acc[re.slot] += re.value * delta;
     }
   }
   return work;

@@ -25,6 +25,7 @@
 // prune claims with a verified Farkas ray) and the agreement of the product
 // pick argmax |primal| * |cleaned dual| over the raw-violated pairs (the
 // tree-impact proxy).
+#include "lp_iface/pin/PinTimers.h"
 #include <sched.h>
 
 #include <algorithm>
@@ -577,6 +578,7 @@ void runArm(ArmRun& arm, const std::vector<Model>& models, const std::vector<Cal
         arm.ds.costEditSolves += c.costEditSolves; arm.ds.refactors += c.refactors;
         arm.ds.costShifts += c.costShifts; arm.ds.primalCleanups += c.primalCleanups;
         arm.ds.boundPerturbations += c.boundPerturbations; arm.ds.unboundedClaims += c.unboundedClaims;
+        arm.ds.dualRefines += c.dualRefines; arm.ds.rayExempts += c.rayExempts;
         for (int k = 0; k < 10; ++k) arm.ds.cycles[k] += c.cycles[k];
         for (int k = 0; k < 20; ++k) arm.ds.extraCycles[k] += c.extraCycles[k];
         for (int k = 0; k < 7; ++k) arm.ds.primalCycles[k] += c.primalCycles[k];
@@ -619,6 +621,12 @@ double median(std::vector<double> v) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  // Kernel cycle counters on for the reports (R4: off by default in the
+  // solver); HBS_PIN_TIMERS=0 measures without them.
+  {
+    const char* e = std::getenv("HBS_PIN_TIMERS");
+    pinlp::setPinTimers(e == nullptr || std::atoi(e) != 0);
+  }
   if (argc < 2) {
     std::fprintf(stderr, "usage: %s FILE.trace [--cpu C] [--arms native,pin] [--reps R] [--tsv FILE] [--max-calls N]\n", argv[0]);
     return 1;

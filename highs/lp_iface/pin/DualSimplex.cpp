@@ -1,5 +1,6 @@
 // Available under the MIT License; see LICENSE.
 #include "lp_iface/pin/DualSimplex.h"
+#include "lp_iface/pin/PinTimers.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,27 +13,18 @@ namespace {
 
 std::atomic<uint64_t> g_generation{1};
 
-// Kernel cycle counters (Counters::cycles / extraCycles): compiled out with
-// -DPINLP_TIMERS=0 (M4e: measures their own cost).
-#ifndef PINLP_TIMERS
-#define PINLP_TIMERS 1
-#endif
-
-inline uint64_t cycles() {
-#if PINLP_TIMERS && defined(__x86_64__)
-  unsigned lo, hi;
-  __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
-  return (uint64_t(hi) << 32) | lo;
-#else
-  return 0;
-#endif
-}
+// Kernel cycle counters (Counters::cycles / extraCycles): runtime switch
+// (PinTimers.h, off by default since R4), compiled out with -DPINLP_TIMERS=0.
+inline uint64_t cycles() { return pinTsc(); }
 
 struct CycleScope {
-  uint64_t& acc;
+  // No counter traffic at all while the timers are off (R4).
+  uint64_t* acc;
   uint64_t t0;
-  explicit CycleScope(uint64_t& a) : acc(a), t0(cycles()) {}
-  ~CycleScope() { acc += cycles() - t0; }
+  explicit CycleScope(uint64_t& a) : acc(pinTimers() ? &a : nullptr), t0(acc ? cycles() : 0) {}
+  ~CycleScope() {
+    if (acc) *acc += cycles() - t0;
+  }
 };
 
 inline double normBound(double v) {
@@ -3197,9 +3189,11 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       }
     }
     // CHUZR.
-    const uint64_t tc_ = cycles();
-    const int r = chooseRow();
-    counters_.cycles[1] += cycles() - tc_;
+    int r;
+    {
+      CycleScope cs_(counters_.cycles[1]);
+      r = chooseRow();
+    }
     if (r < 0) {
       if (!s.infeasList.empty()) {
         finish(res, PinStatus::kUnreliable,
@@ -3400,7 +3394,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     // BTRAN e_r and exact weight.
     rowRhs_.clear();
     rowRhs_.set(r, 1.0);
-    { const uint64_t t0_ = cycles(); factor_.solveRow(rowRhs_, rho_, SolveClass::kRow); counters_.cycles[2] += cycles() - t0_; }
+    { CycleScope cs_(counters_.cycles[2]); factor_.solveRow(rowRhs_, rho_, SolveClass::kRow); }
     double wr = 0;
     {
       const double* const v = rho_.values();
@@ -3409,7 +3403,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     }
     s.w[size_t(r)] = std::max(wr, tol_.weightMin);
     // PRICE.
-    { const uint64_t t0_ = cycles(); price(rho_); counters_.cycles[3] += cycles() - t0_; }
+    { CycleScope cs_(counters_.cycles[3]); price(rho_); }
     // Cost perturbation of ratio-test candidates.  Entry perturbation
     // (lazy form): a structural candidate not yet shifted gets its native-
     // like shift now; since the dual path reads d_j only through the ratio
@@ -3486,9 +3480,11 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       }
       in.avoid = avoidMask_.data();
     }
-    const uint64_t tr_ = cycles();
-    const RatioTest::Result rt = ratio_.run(in);
-    counters_.cycles[4] += cycles() - tr_;
+    RatioTest::Result rt;
+    {
+      CycleScope cs_(counters_.cycles[4]);
+      rt = ratio_.run(in);
+    }
     if (polishing_ && (rt == RatioTest::kRejected || rt == RatioTest::kNoCandidate)) {
       // End the polish: back to the ordinary tolerance (the row's
       // violation is within tolP).
@@ -3567,7 +3563,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     }
     const int q = ratio_.entering();
     // FTRAN a_q, consistency check (6.5).
-    { const uint64_t t0_ = cycles(); factor_.solveVariable(q, alphaCol_, SolveClass::kColumn); counters_.cycles[5] += cycles() - t0_; }
+    { CycleScope cs_(counters_.cycles[5]); factor_.solveVariable(q, alphaCol_, SolveClass::kColumn); }
     const double acr = alphaCol_[r];
     const double arq = alphaRow_[q];
     if (!(std::fabs(acr - arq) <= tol_.alphaConsistency * (1 + std::fabs(acr))) ||
@@ -3592,7 +3588,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     // DSE FTRAN tau = B^{-1} rho (exact update only).
     const bool exactUpdate =
         weightUpdate == 1 || (weightUpdate == 0 && m_ <= approxWeightRows);
-    if (exactUpdate) { const uint64_t t0_ = cycles(); factor_.solveColumn(rho_, tau_, SolveClass::kTau); counters_.cycles[6] += cycles() - t0_; }
+    if (exactUpdate) { CycleScope cs_(counters_.cycles[6]); factor_.solveColumn(rho_, tau_, SolveClass::kTau); }
     // Wrong-sign entering reduced cost: shift its cost (6.3, C3).
     if (ratio_.ratio() < 0) addShift(q, -s.d[size_t(q)], &counters_.shiftsRatio);
     const double thetaD = sign * ratio_.step();
@@ -3730,7 +3726,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
                                                                  : kVarUpper;
     if (q < n_) elig_.setEligible(q, false);
     if (p < n_ && s.status[size_t(p)] != kVarFixed) elig_.setEligible(p, true);
-    { const uint64_t t0_ = cycles(); factor_.update(r, q, alphaCol_); counters_.cycles[8] += cycles() - t0_; }
+    { CycleScope cs_(counters_.cycles[8]); factor_.update(r, q, alphaCol_); }
     counters_.dualDegenerate += ratio_.step() == 0;
     counters_.primalDegenerate += logThetaP == 0;
     counters_.flipIterations += !flips.empty();
