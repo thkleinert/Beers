@@ -1532,6 +1532,13 @@ bool DualSimplex::verifyFullPass() {
   // lazy), c^T x.
   CompSum obj;
   unsigned badAll = 0;
+  // M7b: sparse row duals -> the reduced costs row-wise over their rows;
+  // the column sweep then reads A only for the columns with x_j != 0.
+  double* const dRow = dRowScratch_.data();
+  double* const magRow = magRowScratch_.data();
+  const bool rowwise =
+      rowwiseReducedCosts(lp_, y, nullptr, s.cost.data(), rowwiseDualFraction, dRow, magRow);
+  ++(rowwise ? counters_.rowwiseDualPasses : counters_.columnwiseDualPasses);
   for (int j = 0; j < n_; ++j) {
     const double xj = s.x[size_t(j)];
     const uint8_t st = s.status[size_t(j)];
@@ -1547,10 +1554,15 @@ bool DualSimplex::verifyFullPass() {
     }
     if (st == kVarFixed) continue;
     double dj = s.cost[size_t(j)], mag = std::fabs(dj);
-    for (int32_t e = b; e < e1; ++e) {
-      const double t = y[ri[e]] * cv[e];
-      dj -= t;
-      mag += std::fabs(t);
+    if (rowwise) {
+      dj = dRow[j];
+      mag = magRow[j];
+    } else {
+      for (int32_t e = b; e < e1; ++e) {
+        const double t = y[ri[e]] * cv[e];
+        dj -= t;
+        mag += std::fabs(t);
+      }
     }
     const double allowD = double(e1 - b + 64) * kU * mag;
     const double tolD = tolD_[size_t(j)] + allowD;

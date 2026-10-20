@@ -743,11 +743,12 @@ int main(int argc, char** argv) {
           std::printf(" %s=%.1f/%lld", pnames[k], double(pc.passCycles[k]) / ghz / 1e6,
                       (long long)pc.passCalls[k]);
         std::printf("\nB cutoff (rep 0): checks=%lld passes=%lld claims=%lld below=%lld noClaim=%lld "
-                    "screens=%lld screenSkips=%lld ms=%.1f freshObjErrors=%lld\n",
+                    "screens=%lld screenSkips=%lld ms=%.1f freshObjErrors=%lld dualPasses rowwise=%lld columnwise=%lld\n",
                     (long long)pc.cutoffChecks, (long long)pc.cutoffPasses, (long long)pc.cutoffClaims,
                     (long long)pc.cutoffBelow, (long long)pc.cutoffNoClaim, (long long)pc.cutoffScreens,
                     (long long)pc.cutoffScreenSkips, double(pc.extraCycles[10]) / ghz / 1e6,
-                    (long long)pc.freshObjErrors);
+                    (long long)pc.freshObjErrors, (long long)pc.rowwiseDualPasses,
+                    (long long)pc.columnwiseDualPasses);
       }
       std::printf("B boxed scan (rep 0): scans=%lld hits=%lld flips=%lld ms=%.2f share=%.4f\n",
                   (long long)B[0].counters.boxedScans, (long long)B[0].counters.boxedScanHits,
