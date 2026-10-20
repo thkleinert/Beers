@@ -387,6 +387,10 @@ class DualSimplex {
   // Version of the live LP's row set (checkpoints of another version are
   // reconciled at activation, G3).
   uint64_t layoutVersion() const { return lp_.version(); }
+  // Statuses of a checkpoint mapped onto the live rows by row id (rows
+  // appended since: basic; rows deleted since: dropped), native-style
+  // (kBasic, kLower, kUpper, kZero), for a cold start when activation fails.
+  void checkpointBasis(const Checkpoint& cp, LpBasis& out) const;
   const LpData& liveLp() const { return lp_; }
 
   // ---- exports (original units) ----
@@ -415,12 +419,14 @@ class DualSimplex {
   bool farkasRay(LpSparseVector& ray) const;
   // Exports of ANY state of this LP (the live one or a checkpoint's), in
   // original units.  Reduced costs of fixed structurals are computed fresh.
+  // lp (M9): the state's row set when it is not the live one (a checkpoint
+  // taken before a row event: Checkpoint::lp); null = live rows.
   void exportColValues(const DualState& s, std::vector<double>& out) const;
-  void exportRowValues(const DualState& s, std::vector<double>& out) const;
-  void exportColDuals(const DualState& s, std::vector<double>& out) const;
-  void exportRowDuals(const DualState& s, std::vector<double>& out) const;
-  double exportColDual(const DualState& s, int j) const;
-  double exportRowDual(const DualState& s, int i) const;
+  void exportRowValues(const DualState& s, std::vector<double>& out, const LpData* lp = nullptr) const;
+  void exportColDuals(const DualState& s, std::vector<double>& out, const LpData* lp = nullptr) const;
+  void exportRowDuals(const DualState& s, std::vector<double>& out, const LpData* lp = nullptr) const;
+  double exportColDual(const DualState& s, int j, const LpData* lp = nullptr) const;
+  double exportRowDual(const DualState& s, int i, const LpData* lp = nullptr) const;
   // Largest bound violation of a basic variable and largest wrong-sign
   // reduced cost of a nonbasic (non-fixed) variable, original units.
   void infeasibilities(const DualState& s, double& primal, double& dual) const;
@@ -863,6 +869,9 @@ class DualSimplex {
   // each; leaving positions avoid the slacks of rows in `del` and block
   // positions.  false: no acceptable pivot (after one refactor).
   bool exchangeInSlacks(const std::vector<int32_t>& rows, const uint8_t* del);
+  // G3: activation of a checkpoint taken on another row set (see activate).
+  bool reconcileTo(const LpData& live);
+  bool activateRows(const Checkpoint& cp);  // activate on the checkpoint's row set
   void setStatusFromBasis(const LpBasis& basis);
   // C1 exchange path: true when the live basis was turned into the basic
   // set of basis by at most exchangeMax eta exchanges (head, pos and DSE

@@ -2223,6 +2223,7 @@ void DualSimplex::checkpoint(Checkpoint& cp) {
     }
   }
   cp.mark = factor_.mark();
+  cp.lp = lp_;
   cp.generation = generation_;
   ++counters_.checkpoints;
 }
@@ -2251,11 +2252,13 @@ void DualSimplex::expandCheckpoint(const Checkpoint& cp, DualState& out) const {
   out.lower.resize(size_t(nm));
   out.upper.resize(size_t(nm));
   out.cost.resize(size_t(nm));
-  std::copy(lp_.colLower(), lp_.colLower() + n, out.lower.data());
-  std::copy(lp_.rowLower(), lp_.rowLower() + m, out.lower.data() + n);
-  std::copy(lp_.colUpper(), lp_.colUpper() + n, out.upper.data());
-  std::copy(lp_.rowUpper(), lp_.rowUpper() + m, out.upper.data() + n);
-  std::copy(lp_.cost(), lp_.cost() + n, out.cost.data());
+  // M9: the model bounds of the checkpoint's own row set.
+  const LpData& L = cp.lp.numRow() == m && cp.lp.numCol() == n ? cp.lp : lp_;
+  std::copy(L.colLower(), L.colLower() + n, out.lower.data());
+  std::copy(L.rowLower(), L.rowLower() + m, out.lower.data() + n);
+  std::copy(L.colUpper(), L.colUpper() + n, out.upper.data());
+  std::copy(L.rowUpper(), L.rowUpper() + m, out.upper.data() + n);
+  std::copy(L.cost(), L.cost() + n, out.cost.data());
   std::fill(out.cost.data() + n, out.cost.data() + nm, 0.0);
   for (size_t a = 0; a < cp.boundIdx.size(); ++a) {
     out.lower[size_t(cp.boundIdx[a])] = cp.boundLower[a];
@@ -2272,7 +2275,7 @@ void DualSimplex::expandCheckpoint(const Checkpoint& cp, DualState& out) const {
   }
 }
 
-bool DualSimplex::activate(const Checkpoint& cp) {
+bool DualSimplex::activateRows(const Checkpoint& cp) {
   CycleScope scope_(counters_.extraCycles[5]);
   if (!loaded_ || cp.generation != generation_ || !cp.state.valid) return false;
   ++counters_.activations;
@@ -5006,31 +5009,52 @@ void DualSimplex::exportColValues(const DualState& s, std::vector<double>& out) 
   for (int j = 0; j < n_; ++j) out[size_t(j)] = s.x[size_t(j)] * scale_[size_t(j)];
 }
 
-void DualSimplex::exportRowValues(const DualState& s, std::vector<double>& out) const {
-  out.resize(size_t(m_));
-  for (int i = 0; i < m_; ++i) out[size_t(i)] = s.x[size_t(n_ + i)] * scale_[size_t(n_ + i)];
+void DualSimplex::exportRowValues(const DualState& s, std::vector<double>& out, const LpData* lp) const {
+  const int m = s.m;
+  out.resize(size_t(m));
+  if (!lp || lp->version() == lp_.version()) {
+    for (int i = 0; i < m; ++i) out[size_t(i)] = s.x[size_t(n_ + i)] * scale_[size_t(n_ + i)];
+    return;
+  }
+  // M9: a state of another row set (its own row scales).
+  for (int i = 0; i < m; ++i) out[size_t(i)] = s.x[size_t(n_ + i)] / lp->rowScale(i);
 }
 
-double DualSimplex::exportColDual(const DualState& s, int j) const {
+double DualSimplex::exportColDual(const DualState& s, int j, const LpData* lp) const {
   const uint8_t st = s.status[size_t(j)];
   if (st == kVarBasic) return 0.0;
-  const double dj = st == kVarFixed ? freshReducedCost(s, j) : s.d[size_t(j)];
+  double dj = s.d[size_t(j)];
+  if (st == kVarFixed) {
+    if (!lp || lp->version() == lp_.version()) {
+      dj = freshReducedCost(s, j);
+    } else {
+      const int32_t* const cs = lp->colStart();
+      const int32_t* const ri = lp->rowIndex();
+      const double* const cv = lp->colValue();
+      dj = s.cost[size_t(j)];
+      for (int32_t e = cs[j]; e < cs[j + 1]; ++e) {
+        const size_t li = size_t(n_ + ri[e]);
+        dj -= (s.d[li] - s.cost[li]) * cv[e];
+      }
+    }
+  }
   return dj / scale_[size_t(j)];
 }
 
-double DualSimplex::exportRowDual(const DualState& s, int i) const {
+double DualSimplex::exportRowDual(const DualState& s, int i, const LpData* lp) const {
   const size_t v = size_t(n_ + i);
-  return (s.d[v] - s.cost[v]) / scale_[v];
+  if (!lp || lp->version() == lp_.version()) return (s.d[v] - s.cost[v]) / scale_[v];
+  return (s.d[v] - s.cost[v]) * lp->rowScale(i);
 }
 
-void DualSimplex::exportColDuals(const DualState& s, std::vector<double>& out) const {
+void DualSimplex::exportColDuals(const DualState& s, std::vector<double>& out, const LpData* lp) const {
   out.resize(size_t(n_));
-  for (int j = 0; j < n_; ++j) out[size_t(j)] = exportColDual(s, j);
+  for (int j = 0; j < n_; ++j) out[size_t(j)] = exportColDual(s, j, lp);
 }
 
-void DualSimplex::exportRowDuals(const DualState& s, std::vector<double>& out) const {
-  out.resize(size_t(m_));
-  for (int i = 0; i < m_; ++i) out[size_t(i)] = exportRowDual(s, i);
+void DualSimplex::exportRowDuals(const DualState& s, std::vector<double>& out, const LpData* lp) const {
+  out.resize(size_t(s.m));
+  for (int i = 0; i < s.m; ++i) out[size_t(i)] = exportRowDual(s, i, lp);
 }
 
 void DualSimplex::infeasibilities(const DualState& s, double& primal, double& dual) const {
@@ -5542,6 +5566,83 @@ bool DualSimplex::deleteRows(const uint8_t* del) {
   counters_.rowsDeleted += count;
   relayout(next, newOfOld);
   return ok;
+}
+
+bool DualSimplex::reconcileTo(const LpData& live) {
+  // state_ (valid) is on the checkpoint's rows (lp_): rows deleted since get
+  // their slacks into the basis, then the state moves onto the live rows.
+  std::vector<int32_t> newOfOld;
+  mapRowsById(lp_, live, newOfOld);
+  std::vector<uint8_t> del(size_t(m_), 0);
+  std::vector<int32_t> active;
+  int drops = 0;
+  for (int i = 0; i < m_; ++i)
+    if (newOfOld[size_t(i)] < 0) {
+      del[size_t(i)] = 1;
+      ++drops;
+      if (state_.status[size_t(n_ + i)] != kVarBasic) active.push_back(i);
+    }
+  ++counters_.reconciles;
+  counters_.reconcileDrops += drops;
+  counters_.reconcileActive += int64_t(active.size());
+  counters_.reconcileAppends += live.numRow() - (m_ - drops);
+  bool ok = true;
+  if (!active.empty() && !exchangeInSlacks(active, del.data())) {
+    ok = false;
+    state_.valid = false;
+  }
+  relayout(live, newOfOld);
+  return ok && state_.valid;
+}
+
+bool DualSimplex::activate(const Checkpoint& cp) {
+  if (!loaded_ || cp.generation != generation_ || !cp.state.valid) return false;
+  if (cp.lp.sameRows(lp_)) return activateRows(cp);
+  // G3: activate on the checkpoint's rows, then reconcile onto the live ones.
+  LpData live = lp_;
+  invalidateVerifyBase();
+  lp_ = cp.lp;
+  m_ = lp_.numRow();
+  resizeRowArrays();
+  factor_.noteLayoutChange();
+  rebuildEligible();
+  const bool a1 = activateRows(cp);
+  const bool a2 = a1 && reconcileTo(live);
+  if (std::getenv("HBS_PIN_M9_DEBUG") && !(a1 && a2))
+    std::fprintf(stderr, "m9 activate fail: activateRows=%d reconcile=%d valid=%d\n", int(a1), int(a2), int(state_.valid));
+  if (!a1 || !a2) {
+    if (!lp_.sameRows(live)) {
+      std::vector<int32_t> newOfOld;
+      mapRowsById(lp_, live, newOfOld);
+      state_.valid = false;
+      relayout(live, newOfOld);
+    }
+    state_.valid = false;
+    return false;
+  }
+  return true;
+}
+
+void DualSimplex::checkpointBasis(const Checkpoint& cp, LpBasis& out) const {
+  const DualState& s = cp.state;
+  std::vector<int32_t> newOfOld;
+  mapRowsById(cp.lp.numRow() == s.m ? cp.lp : lp_, lp_, newOfOld);
+  out.clear();
+  out.valid = true;
+  out.exact = false;
+  out.col_status.resize(size_t(n_));
+  out.row_status.assign(size_t(m_), LpBasisStatus::kBasic);
+  auto conv = [](uint8_t st) {
+    return st == kVarBasic   ? LpBasisStatus::kBasic
+           : st == kVarUpper ? LpBasisStatus::kUpper
+           : st == kVarFree  ? LpBasisStatus::kZero
+                             : LpBasisStatus::kLower;
+  };
+  for (int j = 0; j < n_; ++j) out.col_status[size_t(j)] = conv(s.status[size_t(j)]);
+  for (int i = 0; i < s.m; ++i) {
+    const int k = newOfOld[size_t(i)];
+    if (k >= 0) out.row_status[size_t(k)] = conv(s.status[size_t(n_ + i)]);
+  }
 }
 
 }  // namespace pinlp

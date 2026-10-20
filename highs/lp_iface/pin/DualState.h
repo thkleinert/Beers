@@ -115,6 +115,9 @@ struct Checkpoint {
   std::vector<int32_t> baseCostIdx;
   std::vector<double> baseCostValue;
   FactorMark mark;
+  // M9: the LP version (row set) the state belongs to; lean bounds expand
+  // against its rows.  Activation on another row set reconciles (G3).
+  LpData lp;
   uint64_t generation = 0;  // DualSimplex generation (model/seed)
   uint64_t stamp = 0;       // process-unique per checkpoint() call
   bool valid() const { return state.valid; }

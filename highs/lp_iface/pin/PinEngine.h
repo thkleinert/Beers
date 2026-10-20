@@ -129,7 +129,13 @@ class PinEngine {
   uint64_t generation() const { return ws_->ds.generation(); }
   const std::shared_ptr<PinWorkspace>& workspace() const { return ws_; }
   int numCol() const { return ws_->ds.numCol(); }
-  int numRow() const { return ws_->ds.numRow(); }
+  // Rows of THIS engine's state: a snapshot keeps the row set it was taken
+  // on (M9 row events reconcile it at activation, G3).
+  int numRow() const {
+    if (kind_ == kSnapshot && cp_) return cp_->state.m;
+    if (kind_ == kPending && pending_.valid) return int(pending_.row_status.size());
+    return ws_->ds.numRow();
+  }
 
   // Solve of a live or pending engine.  edits.colLower.. must always point
   // at the current bounds (used for a pending engine's cold start and for
@@ -159,6 +165,16 @@ class PinEngine {
   std::vector<double>& mutableColValues();
   std::vector<double>& mutableColDuals();
   void invalidateExports() { primalFresh_ = dualFresh_ = false; }
+  // M9: the live owner's state just went through a row event in place (the
+  // workspace appended / deleted rows): it no longer equals its base
+  // checkpoint, its status hash and exports are stale.
+  void noteRowEvent() {
+    base_.reset();
+    baseExact_ = false;
+    hashKnown = false;
+    hasRay_ = false;
+    invalidateExports();
+  }
   double colDual(int j) const;
   double rowDual(int i) const;
 
@@ -197,6 +213,10 @@ class PinEngine {
   // state() with costs and bounds (a lean snapshot is expanded into the
   // workspace's export buffer).
   const DualState* fullState() const;
+  // Row set of a snapshot taken before a row event (exports), else null.
+  const LpData* rowSet() const {
+    return kind_ == kSnapshot && cp_ && cp_->lp.version() != ws_->ds.layoutVersion() ? &cp_->lp : nullptr;
+  }
 
   std::shared_ptr<PinWorkspace> ws_;
   Kind kind_ = kPending;

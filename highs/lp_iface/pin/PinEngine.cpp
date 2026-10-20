@@ -140,21 +140,8 @@ PinEngine::PinEngine(std::shared_ptr<PinWorkspace> ws, PinEngine& source)
     // The checkpoint no longer installs: fall back to a cold start from
     // its statuses.
     kind_ = kPending;
-    pending_.clear();
-    const DualState& s = source.cp_->state;
-    pending_.valid = true;
-    pending_.exact = true;
-    pending_.col_status.resize(size_t(s.n));
-    pending_.row_status.resize(size_t(s.m));
-    for (int v = 0; v < s.n + s.m; ++v) {
-      const uint8_t st = s.status[size_t(v)];
-      const LpBasisStatus bs = st == kVarBasic   ? LpBasisStatus::kBasic
-                               : st == kVarUpper ? LpBasisStatus::kUpper
-                               : st == kVarFree  ? LpBasisStatus::kZero
-                                                 : LpBasisStatus::kLower;
-      if (v < s.n) pending_.col_status[size_t(v)] = bs;
-      else pending_.row_status[size_t(v - s.n)] = bs;
-    }
+    // Statuses on the live rows (M9: the checkpoint may hold another row set).
+    ws_->ds.checkpointBasis(*source.cp_, pending_);
     logEpoch = 0;
     return;
   } else {
@@ -337,7 +324,7 @@ const std::vector<double>& PinEngine::colValues() const {
     const DualState* s = state();
     if (s) {
       ws_->ds.exportColValues(*s, colValue_);
-      ws_->ds.exportRowValues(*s, rowValue_);
+      ws_->ds.exportRowValues(*s, rowValue_, rowSet());
     } else {
       colValue_.assign(size_t(numCol()), 0.0);
       rowValue_.assign(size_t(numRow()), 0.0);
@@ -356,8 +343,8 @@ const std::vector<double>& PinEngine::colDuals() const {
   if (!dualFresh_) {
     const DualState* s = fullState();
     if (s) {
-      ws_->ds.exportColDuals(*s, colDual_);
-      ws_->ds.exportRowDuals(*s, rowDual_);
+      ws_->ds.exportColDuals(*s, colDual_, rowSet());
+      ws_->ds.exportRowDuals(*s, rowDual_, rowSet());
     } else {
       colDual_.assign(size_t(numCol()), 0.0);
       rowDual_.assign(size_t(numRow()), 0.0);
@@ -384,12 +371,12 @@ std::vector<double>& PinEngine::mutableColDuals() {
 
 double PinEngine::colDual(int j) const {
   const DualState* s = fullState();
-  return s ? ws_->ds.exportColDual(*s, j) : 0.0;
+  return s ? ws_->ds.exportColDual(*s, j, rowSet()) : 0.0;
 }
 
 double PinEngine::rowDual(int i) const {
   const DualState* s = fullState();
-  return s ? ws_->ds.exportRowDual(*s, i) : 0.0;
+  return s ? ws_->ds.exportRowDual(*s, i, rowSet()) : 0.0;
 }
 
 bool PinEngine::farkasRay(LpSparseVector& ray) const {

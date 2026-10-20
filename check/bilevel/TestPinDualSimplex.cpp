@@ -2573,6 +2573,513 @@ void testCostWorkloads() {
 }
 }  // namespace
 
+// ---- M9 row events (Addendum G) -------------------------------------------------
+
+// Model of the row-event tests: the dense matrix plus the bounds/costs of
+// the LpModel the engine sees (bound edits go through md).
+struct RowModel {
+  Dense A;
+  LpModel md;
+  void rebuild() {
+    LpModel next = toModel(A, md.col_cost, md.col_lower, md.col_upper, md.row_lower, md.row_upper, md.offset);
+    md = next;
+  }
+};
+
+// Eta-mode configurations of the row-event tests.
+struct EtaConfig {
+  const char* name;
+  int compact;     // DualSimplex::compactEtas
+  const char* ft;  // HBS_PIN_FT
+};
+const EtaConfig kEtaConfigs[3] = {{"full", 0, "off"}, {"compact", 1, "off"}, {"ft", 1, "on"}};
+
+void loadWithConfig(DualSimplex& ds, const LpModel& md, const EtaConfig& cfg) {
+  setenv("HBS_PIN_FT", cfg.ft, 1);
+  ds.compactEtas = cfg.compact;
+  ds.load(md);
+  unsetenv("HBS_PIN_FT");
+}
+
+// Appends k random cut rows (violated, loose or equality at the current
+// point) to the model and the engine.
+void appendCuts(std::mt19937& rng, RowModel& M, DualSimplex& ds, int k) {
+  std::uniform_real_distribution<double> U(0, 1);
+  std::vector<double> x;
+  ds.getColValues(x);
+  const int n = M.A.n;
+  std::vector<double> lo, up, val;
+  std::vector<LpIndex> start{0}, index;
+  Dense B{M.A.m + k, n, std::vector<double>(size_t(M.A.m + k) * size_t(n), 0.0)};
+  std::copy(M.A.a.begin(), M.A.a.end(), B.a.begin());
+  for (int a = 0; a < k; ++a) {
+    double act = 0, mag = 0;
+    const double dens = 0.1 + 0.5 * U(rng);
+    for (int j = 0; j < n; ++j) {
+      if (U(rng) >= dens) continue;
+      const double v = std::round(U(rng) * 12 - 6);
+      if (v == 0) continue;
+      index.push_back(j);
+      val.push_back(v);
+      B.at(M.A.m + a, j) = v;
+      act += v * x[size_t(j)];
+      mag += std::fabs(v);
+    }
+    if (index.size() == size_t(start.back())) {  // keep rows nonempty
+      const int j = int(U(rng) * n);
+      index.push_back(j);
+      val.push_back(1.0);
+      B.at(M.A.m + a, j) = 1.0;
+      act += x[size_t(j)];
+      mag += 1;
+    }
+    start.push_back(LpIndex(index.size()));
+    const double kind = U(rng), delta = (0.05 + U(rng)) * (1 + 0.1 * mag);
+    double l = -inf, u = inf;
+    if (kind < 0.45) u = std::floor(act - delta);         // violated <= cut
+    else if (kind < 0.7) l = std::ceil(act + delta);      // violated >= cut
+    else if (kind < 0.85) u = act + delta;                // loose
+    else if (kind < 0.92) l = u = std::round(act);        // equality
+    else { l = act - delta; u = act + delta; }            // boxed, satisfied
+    lo.push_back(l);
+    up.push_back(u);
+  }
+  check(ds.appendRows(k, lo.data(), up.data(), start.data(), index.data(), val.data()), "appendRows accepted");
+  M.A = B;
+  for (int a = 0; a < k; ++a) {
+    M.md.row_lower.push_back(lo[size_t(a)]);
+    M.md.row_upper.push_back(up[size_t(a)]);
+  }
+  M.rebuild();
+}
+
+// Deletes rows with basic (active = false) or nonbasic (active = true)
+// slacks, at most `count`; returns how many.
+int deleteSome(std::mt19937& rng, RowModel& M, DualSimplex& ds, bool active, int count, bool* ok = nullptr) {
+  std::uniform_real_distribution<double> U(0, 1);
+  LpBasis b;
+  ds.getBasis(b);
+  const int m = M.A.m, n = M.A.n;
+  std::vector<uint8_t> del(size_t(m), 0);
+  std::vector<int> cand;
+  for (int i = 0; i < m; ++i)
+    if ((b.row_status[size_t(i)] == LpBasisStatus::kBasic) != active) cand.push_back(i);
+  std::shuffle(cand.begin(), cand.end(), rng);
+  int k = 0;
+  for (int i : cand) {
+    if (k >= count || m - k <= 1) break;
+    del[size_t(i)] = 1;
+    ++k;
+  }
+  if (k == 0) return 0;
+  const bool r = ds.deleteRows(del.data());
+  if (ok) *ok = r;
+  Dense B{m - k, n, {}};
+  B.a.reserve(size_t(m - k) * size_t(n));
+  LpModel& md = M.md;
+  std::vector<double> rl, ru;
+  for (int i = 0; i < m; ++i) {
+    if (del[size_t(i)]) continue;
+    for (int j = 0; j < n; ++j) B.a.push_back(M.A.at(i, j));
+    rl.push_back(md.row_lower[size_t(i)]);
+    ru.push_back(md.row_upper[size_t(i)]);
+  }
+  M.A = B;
+  md.row_lower = rl;
+  md.row_upper = ru;
+  M.rebuild();
+  return k;
+}
+
+// Exact (scaled) DSE weights of the given positions from the exported rows
+// of B^{-1}: w_r = ||e_r^T B'^{-1}||^2, B'^{-1} = diag(1/p) B^{-1} R^{-1}.
+double exactWeight(DualSimplex& ds, int r) {
+  const int m = ds.numRow(), n = ds.numCol();
+  std::vector<double> row(static_cast<size_t>(m));
+  if (!ds.basisInverseRow(r, row.data())) return -1;
+  const LpData& lp = ds.data();
+  const double pr = lp.positionScale(ds.basicHeader()[size_t(r)]);
+  double w = 0;
+  for (int i = 0; i < m; ++i) {
+    const double y = row[size_t(i)] / (pr * lp.rowScale(i));
+    w += y * y;
+  }
+  (void)n;
+  return w;
+}
+
+struct FreshCompare {
+  int compared = 0, optimal = 0, certifiedDisagreements = 0, toleranceLevel = 0, nativeOnly = 0;
+};
+
+// The live engine's answer against a fresh seed of the same model (and the
+// certificates / native reference through checkResult).
+void compareFresh(const std::string& tag, const RowModel& M, DualSimplex& ds, const PinResult& r,
+                  const EtaConfig& cfg, double cutoff, RandomStats& st, FreshCompare& fc) {
+  Reference ref = referenceSolve(M.md);
+  PinResult f;
+  {
+    DualSimplex fresh;
+    loadWithConfig(fresh, M.md, cfg);
+    LpBasis none;
+    PinRequest q;
+    q.cutoff = cutoff;
+    f = fresh.solveFromBasis(none, q);
+  }
+  if (std::getenv("HBS_PIN_ROW_LOG"))
+    std::printf("LOG fresh %s: ours %s %.12g fresh %s %.12g\n", tag.c_str(), pinStatusName(r.status), r.objective,
+                pinStatusName(f.status), f.objective);
+  // The row events must reproduce a fresh seed of the same model.  Where
+  // ours and the fresh seed agree on an Optimal objective (1e-9) and native
+  // is off by more than its tolerance, the referee for the native check is
+  // the fresh seed: a pinlp-vs-native tolerance case of that LP, not a row
+  // event (both pinlp answers are KKT-verified by checkResult).
+  if (r.status == PinStatus::kOptimal && f.status == PinStatus::kOptimal &&
+      ref.status == HighsModelStatus::kOptimal &&
+      std::fabs(r.objective - f.objective) <= 1e-9 * std::max(1.0, std::fabs(f.objective)) &&
+      std::fabs(ref.objective - f.objective) > 1e-7 * std::max(1.0, std::fabs(ref.objective))) {
+    ++fc.nativeOnly;
+    ref.objective = f.objective;
+  }
+  checkResult(tag, M.md, ds, r, ref, cutoff, st);
+  if (r.status == PinStatus::kUnreliable || f.status == PinStatus::kUnreliable) return;
+  ++fc.compared;
+  auto prunes = [&](const PinResult& x) {
+    return x.status == PinStatus::kCutoff || x.status == PinStatus::kInfeasible ||
+           (x.status == PinStatus::kOptimal && x.objective > cutoff);
+  };
+  if (r.status == PinStatus::kOptimal && f.status == PinStatus::kOptimal) {
+    ++fc.optimal;
+    // Both are verified optima (KKT at 1e-7, checkResult): equal within
+    // 1e-9, else at tolerance level (1e-6 relative, as against native).
+    const double diff = std::fabs(r.objective - f.objective), scale = std::max(1.0, std::fabs(f.objective));
+    if (diff > 1e-9 * scale) {
+      ++fc.toleranceLevel;
+      check(diff <= 1e-6 * scale, tag + " vs fresh seed: " + fmt(r.objective) + " vs " + fmt(f.objective));
+    }
+  } else if (!(r.status == f.status || (prunes(r) && prunes(f)))) {
+    // A certified Infeasible / Cutoff (checkResult verified its Farkas ray
+    // or L(y) independently) against a fresh Optimal is a tolerance edge
+    // (the fresh seed's point is feasible within tolP only), as against
+    // native (RandomStats::nativeContradicted).
+    const bool certified = r.status == PinStatus::kInfeasible || r.status == PinStatus::kCutoff;
+    if (certified)
+      ++fc.certifiedDisagreements;
+    else
+      check(false, tag + " vs fresh seed: " + pinStatusName(r.status) + " vs " + pinStatusName(f.status));
+  }
+}
+
+// Tableau columns of a few structurals by basic variable (original units).
+std::map<int, double> tableauByVar(DualSimplex& ds, int j) {
+  std::map<int, double> out;
+  const int m = ds.numRow();
+  std::vector<double> col(static_cast<size_t>(m));
+  if (!ds.basisTableauColumn(j, col.data())) return out;
+  for (int r = 0; r < m; ++r) out[ds.basicHeader()[size_t(r)]] = col[size_t(r)];
+  return out;
+}
+
+struct RowEventStats {
+  int appends = 0, deletes = 0, activeDeletes = 0, reconciles = 0, bitwise = 0, compactions = 0;
+  int weightChecks = 0, activityChecks = 0;
+};
+
+// G5 tests 1-5 on one random LP in one eta mode.
+void rowEventTrial(std::mt19937& rng, const EtaConfig& cfg, const std::string& tag, RandomStats& st,
+                   FreshCompare& fc, RowEventStats& rs) {
+  std::uniform_real_distribution<double> U(0, 1);
+  const int m = 3 + int(U(rng) * 30), n = 3 + int(U(rng) * 40);
+  RandomLp R = makeRandom(rng, m, n, 0.1 + U(rng) * 0.3, false);
+  RowModel M{R.A, R.md};
+  DualSimplex ds;
+  loadWithConfig(ds, M.md, cfg);
+  PinRequest req;
+  LpBasis none;
+  PinResult r = ds.solveFromBasis(none, req);
+  if (r.status != PinStatus::kOptimal) return;
+  const std::vector<double> cl0 = M.md.col_lower, cu0 = M.md.col_upper;
+  // Some warm rounds: etas on the factor before the row events.
+  for (int k = 0; k < 3; ++k) {
+    PinEdits ed = randomEdits(rng, M.md, ds, cl0, cu0);
+    r = ds.solve(ed, req);
+    if (r.status == PinStatus::kUnreliable) return;
+  }
+  if (r.status != PinStatus::kOptimal) {
+    // back to a feasible point: release everything
+    M.md.col_lower = cl0;
+    M.md.col_upper = cu0;
+    r = ds.solve(fullEdits(M.md), req);
+    if (r.status != PinStatus::kOptimal) return;
+  }
+  Checkpoint cp0;
+  ds.checkpoint(cp0);
+  const LpModel md0 = M.md;
+  // ---- 1. append ----
+  const int m0 = ds.numRow();
+  const int k = 1 + int(U(rng) * 5);
+  appendCuts(rng, M, ds, k);
+  ++rs.appends;
+  check(ds.numRow() == m0 + k, tag + " rows after append");
+  {
+    std::vector<double> x, srow;
+    ds.getColValues(x);
+    ds.getRowValues(srow);
+    for (int i = m0; i < m0 + k; ++i) {
+      double act = 0;
+      for (int j = 0; j < n; ++j) act += M.A.at(i, j) * x[size_t(j)];
+      check(std::fabs(act - srow[size_t(i)]) <= 1e-9 * (1 + std::fabs(act)),
+            tag + " appended slack value " + fmt(srow[size_t(i)]) + " activity " + fmt(act));
+      ++rs.activityChecks;
+    }
+    for (int i = m0; i < m0 + k; ++i) {
+      const int p = ds.state().pos[size_t(n + i)];
+      const double w = ds.state().w[size_t(p)], ex = exactWeight(ds, p);
+      check(p >= m0 && std::fabs(w - ex) <= 1e-10 * ex,
+            tag + " appended row weight " + fmt(w) + " exact " + fmt(ex));
+      ++rs.weightChecks;
+    }
+  }
+  // Bitwise truncation with block rows: checkpoint, edits, restore.
+  Checkpoint cp1;
+  ds.checkpoint(cp1);
+  const LpModel md1 = M.md;
+  const int probe = int(U(rng) * n);
+  const std::map<int, double> col1 = tableauByVar(ds, probe);
+  r = ds.solve(PinEdits(), req);
+  compareFresh(tag + " after append", M, ds, r, cfg, inf, st, fc);
+  if (r.status == PinStatus::kUnreliable) return;
+  for (int k2 = 0; k2 < 2; ++k2) {
+    PinEdits ed = randomEdits(rng, M.md, ds, cl0, cu0);
+    if (ds.solve(ed, req).status == PinStatus::kUnreliable) break;
+  }
+  check(ds.activate(cp1), tag + " activate block checkpoint");
+  check(statesEqual(ds.state(), expanded(ds, cp1)), tag + " block checkpoint restored bitwise");
+  check(tableauByVar(ds, probe) == col1, tag + " block checkpoint: tableau column bitwise");
+  ++rs.bitwise;
+  M.md = md1;
+  r = ds.solve(fullEdits(M.md), req);
+  compareFresh(tag + " block restore", M, ds, r, cfg, inf, st, fc);
+  if (r.status == PinStatus::kUnreliable) return;
+  // ---- 2./3. deletes (basic, then active) ----
+  bool ok = true;
+  const int kb = deleteSome(rng, M, ds, false, 1 + int(U(rng) * 3), &ok);
+  if (kb) {
+    ++rs.deletes;
+    check(ok && ds.state().valid, tag + " basic delete keeps the state");
+    check(ds.numRow() == M.A.m, tag + " rows after delete");
+    r = ds.solve(PinEdits(), req);
+    compareFresh(tag + " after basic delete", M, ds, r, cfg, inf, st, fc);
+    if (r.status == PinStatus::kUnreliable) return;
+  }
+  // Ghost checkpoint (deleted rows still in the epoch): bitwise restore.
+  Checkpoint cp2;
+  ds.checkpoint(cp2);
+  const LpModel md2 = M.md;
+  const std::map<int, double> col2 = tableauByVar(ds, probe);
+  const int ka = deleteSome(rng, M, ds, true, 1 + int(U(rng) * 2), &ok);
+  if (ka) {
+    ++rs.activeDeletes;
+    if (ok) {
+      r = ds.solve(PinEdits(), req);
+      compareFresh(tag + " after active delete", M, ds, r, cfg, inf, st, fc);
+      if (r.status == PinStatus::kUnreliable) return;
+    }
+  }
+  // Reconciling restore across the active delete (cp2 has the rows).
+  if (ka && ok) {
+    check(ds.activate(cp2), tag + " activate across an active delete");
+    r = ds.solve(fullEdits(M.md), req);
+    compareFresh(tag + " reconcile (active delete)", M, ds, r, cfg, inf, st, fc);
+    ++rs.reconciles;
+    if (r.status == PinStatus::kUnreliable) return;
+  } else if (!ka) {
+    check(ds.activate(cp2), tag + " activate ghost checkpoint");
+    check(statesEqual(ds.state(), expanded(ds, cp2)), tag + " ghost checkpoint restored bitwise");
+    check(tableauByVar(ds, probe) == col2, tag + " ghost checkpoint: tableau column bitwise");
+    ++rs.bitwise;
+    M.md = md2;
+  }
+  // ---- 4. reconcile the pre-append checkpoint onto the current rows ----
+  check(ds.activate(cp0), tag + " activate pre-append checkpoint");
+  check(ds.numRow() == M.A.m && ds.state().m == M.A.m, tag + " reconciled row count");
+  r = ds.solve(fullEdits(M.md), req);
+  compareFresh(tag + " reconcile pre-append", M, ds, r, cfg, inf, st, fc);
+  ++rs.reconciles;
+  if (r.status == PinStatus::kUnreliable) return;
+  // ---- 5. compaction refactor: tableau columns before and after agree ----
+  appendCuts(rng, M, ds, 1 + int(U(rng) * 2));
+  deleteSome(rng, M, ds, false, 1);
+  if (ds.factor().epoch().lpv.version() != ds.layoutVersion()) {
+    const std::map<int, double> before = tableauByVar(ds, probe);
+    LpBasis b;
+    ds.getBasis(b);
+    check(ds.installBasis(b, WeightMode::kExact), tag + " compaction refactor");
+    check(ds.factor().epoch().lpv.version() == ds.layoutVersion(), tag + " refactor compacts the epoch");
+    check(ds.checkEligible(), tag + " eligible partition after compaction");
+    const std::map<int, double> after = tableauByVar(ds, probe);
+    bool same = before.size() == after.size();
+    for (const auto& kv : before) {
+      auto it = after.find(kv.first);
+      if (it == after.end() || std::fabs(it->second - kv.second) > 1e-12 * (1 + std::fabs(kv.second))) same = false;
+    }
+    check(same, tag + " tableau column before/after compaction");
+    ++rs.compactions;
+    r = ds.solve(fullEdits(M.md), req);
+    compareFresh(tag + " after compaction", M, ds, r, cfg, inf, st, fc);
+  }
+}
+
+// G5 test 6: random interleavings of appends, deletes (basic and active),
+// bound edits, checkpoints, restores (same and foreign row sets) and
+// refactors; every solve is certified and compared with a fresh seed.
+void rowEventFuzzTrial(std::mt19937& rng, const EtaConfig& cfg, const std::string& tag, RandomStats& st,
+                       FreshCompare& fc, RowEventStats& rs) {
+  std::uniform_real_distribution<double> U(0, 1);
+  const int m = 3 + int(U(rng) * 25), n = 3 + int(U(rng) * 35);
+  RandomLp R = makeRandom(rng, m, n, 0.1 + U(rng) * 0.3, U(rng) < 0.2);
+  RowModel M{R.A, R.md};
+  DualSimplex ds;
+  loadWithConfig(ds, M.md, cfg);
+  PinRequest req;
+  LpBasis none;
+  PinResult r = ds.solveFromBasis(none, req);
+  if (r.status == PinStatus::kUnreliable) return;
+  const std::vector<double> cl0 = M.md.col_lower, cu0 = M.md.col_upper;
+  struct Saved {
+    Checkpoint cp;
+    LpModel md;
+  };
+  std::vector<std::unique_ptr<Saved>> saved;
+  static const char* logTag = std::getenv("HBS_PIN_ROW_LOG");
+  const bool log = logTag && tag.find(logTag) != std::string::npos;
+  auto rowResidual = [&]() {
+    std::vector<double> x, sr;
+    ds.getColValues(x);
+    ds.getRowValues(sr);
+    double worst = 0;
+    for (int i = 0; i < M.A.m; ++i) {
+      double act = 0;
+      for (int j = 0; j < M.A.n; ++j) act += M.A.at(i, j) * x[size_t(j)];
+      worst = std::max(worst, std::fabs(act - sr[size_t(i)]) / (1 + std::fabs(act)));
+    }
+    return worst;
+  };
+  auto basisError = [&]() {
+    double worst = 0;
+    const int mm = ds.numRow();
+    std::vector<double> col(static_cast<size_t>(mm));
+    for (int r = 0; r < mm; ++r) {
+      const int v = ds.basicHeader()[size_t(r)];
+      if (v >= M.A.n) continue;
+      if (!ds.basisTableauColumn(v, col.data())) return -1.0;
+      for (int k = 0; k < mm; ++k) worst = std::max(worst, std::fabs(col[size_t(k)] - (k == r ? 1.0 : 0.0)));
+    }
+    return worst;
+  };
+  for (int step = 0; step < 14; ++step) {
+    const double e = U(rng);
+    const std::string stag = tag + " step " + std::to_string(step);
+    if (log) std::printf("LOG basis error %.3g\n", ds.state().valid ? basisError() : -2.0);
+    if (log)
+      std::printf("LOG %s e=%.3f valid=%d m=%d t=%d block=%d ghosts=%d resid=%.3g\n", stag.c_str(), e,
+                  int(ds.state().valid), ds.numRow(), ds.factor().numUpdates(),
+                  ds.state().valid ? const_cast<BasisFactor&>(ds.factor()).blockRows() : -1,
+                  ds.state().valid ? const_cast<BasisFactor&>(ds.factor()).ghostRows() : -1,
+                  ds.state().valid ? rowResidual() : -1.0);
+    if (!ds.state().valid) {
+      r = ds.solveFromBasis(none, req);
+      if (r.status == PinStatus::kUnreliable) return;
+      continue;
+    }
+    if (e < 0.2) {
+      appendCuts(rng, M, ds, 1 + int(U(rng) * 4));
+      ++rs.appends;
+    } else if (e < 0.32) {
+      if (deleteSome(rng, M, ds, false, 1 + int(U(rng) * 3))) ++rs.deletes;
+    } else if (e < 0.42) {
+      bool ok = true;
+      if (deleteSome(rng, M, ds, true, 1 + int(U(rng) * 2), &ok)) ++rs.activeDeletes;
+      if (!ok) continue;
+    } else if (e < 0.55) {
+      saved.emplace_back(new Saved);
+      ds.checkpoint(saved.back()->cp);
+      saved.back()->md = M.md;
+      continue;
+    } else if (e < 0.68 && !saved.empty()) {
+      Saved& sv = *saved[size_t(U(rng) * saved.size())];
+      const bool sameRows = sv.cp.lp.sameRows(ds.liveLp());
+      check(ds.activate(sv.cp), stag + " activate");
+      if (sameRows) {
+        check(statesEqual(ds.state(), expanded(ds, sv.cp)), stag + " restore bitwise");
+        ++rs.bitwise;
+      } else {
+        ++rs.reconciles;
+      }
+      r = ds.solve(fullEdits(M.md), req);
+      compareFresh(stag + " restore", M, ds, r, cfg, inf, st, fc);
+      continue;
+    } else if (e < 0.75) {
+      LpBasis b;
+      ds.getBasis(b);
+      check(ds.installBasis(b, WeightMode::kExact), stag + " refactor");
+      ++rs.compactions;
+    } else {
+      PinEdits ed = randomEdits(rng, M.md, ds, cl0, cu0);
+      PinRequest q = req;
+      if (U(rng) < 0.2) q.cutoff = -1e3 * U(rng);
+      r = ds.solve(ed, q);
+      compareFresh(stag + " edit", M, ds, r, cfg, q.cutoff, st, fc);
+      continue;
+    }
+    check(ds.numRow() == M.A.m, stag + " row count");
+    r = ds.solve(PinEdits(), req);
+    compareFresh(stag, M, ds, r, cfg, inf, st, fc);
+  }
+}
+
+void testRowEvents() {
+  const bool fuzz = std::getenv("HBS_PIN_FUZZ") != nullptr;
+  int trials = fuzz ? 1000 : 60;
+  if (const char* t = std::getenv("HBS_PIN_FUZZ_TRIALS")) trials = std::atoi(t);
+  std::vector<uint32_t> seeds = {1};
+  if (fuzz) seeds = {1, 2, 3, 4, 5, 6};
+  if (const char* sl = std::getenv("HBS_PIN_FUZZ_SEEDS")) {
+    seeds.clear();
+    std::stringstream ss(sl);
+    std::string it;
+    while (std::getline(ss, it, ',')) seeds.push_back(uint32_t(std::atoi(it.c_str())));
+  }
+  const char* only = std::getenv("HBS_PIN_ROW_CONFIGS");
+  for (const EtaConfig& cfg : kEtaConfigs) {
+    if (only && std::string(only).find(cfg.name) == std::string::npos) continue;
+    RandomStats st;
+    FreshCompare fc;
+    RowEventStats rs;
+    const int before = g_failures;
+    for (uint32_t seed : seeds) {
+      std::mt19937 rng(31000u + seed * 7u + uint32_t(cfg.compact) * 101u + uint32_t(cfg.ft[1]));
+      const int nTests = fuzz ? trials / 4 : trials / 2;
+      for (int t = 0; t < nTests; ++t)
+        rowEventTrial(rng, cfg, std::string("rows ") + cfg.name + " seed " + std::to_string(seed) + " trial " +
+                                    std::to_string(t), st, fc, rs);
+      for (int t = 0; t < trials - nTests; ++t)
+        rowEventFuzzTrial(rng, cfg, std::string("rowfuzz ") + cfg.name + " seed " + std::to_string(seed) +
+                                        " trial " + std::to_string(t), st, fc, rs);
+    }
+    std::cout << "row events " << cfg.name << ": appends=" << rs.appends << " deletes=" << rs.deletes
+              << " active=" << rs.activeDeletes << " reconciles=" << rs.reconciles << " bitwise=" << rs.bitwise
+              << " compactions=" << rs.compactions << " weight_checks=" << rs.weightChecks
+              << " fresh=" << fc.compared << " (optimal " << fc.optimal << ", certified disagreements "
+              << fc.certifiedDisagreements << ", tolerance level " << fc.toleranceLevel << ", native-only "
+              << fc.nativeOnly
+              << ") solves=" << st.solves
+              << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " cutoff=" << st.cutoffs
+              << " unreliable=" << st.unreliable << " failures=" << g_failures - before << '\n';
+  }
+}
+
+
 int main(int argc, char** argv) {
   // Kernel cycle counters on for the reports (R4: off by default in the
   // solver); HBS_PIN_TIMERS=0 measures without them.
@@ -2583,7 +3090,7 @@ int main(int argc, char** argv) {
   (void)argc;
   (void)argv;
   const char* parts = std::getenv("HBS_PIN_PARTS");
-  const std::string sel = parts ? parts : "hand,random,cost,workload";
+  const std::string sel = parts ? parts : "hand,random,cost,rows,workload";
   if (sel.find("hand") != std::string::npos) {
     testHand();
     testNoiseColumn();
@@ -2607,6 +3114,7 @@ int main(int argc, char** argv) {
     std::string item;
     while (std::getline(ss, item, ',')) tokens.insert(item);
     if (tokens.count("cost")) testCostEdits();
+    if (tokens.count("rows")) testRowEvents();
     if (tokens.count("costwl")) testCostWorkloads();
   }
   if (sel.find("workload") != std::string::npos) testWorkloads();
