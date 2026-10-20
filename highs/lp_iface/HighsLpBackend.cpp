@@ -397,6 +397,8 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
     pin_tick_cap_ = std::max(0.0, std::atof(cap_env));
   if (const char* min_env = std::getenv("HBS_PIN_TICKS_CAP_MIN_ITERS"))
     pin_tick_cap_min_iters_ = std::max(0.0, std::atof(min_env));
+  if (const char* floor_env = std::getenv("HBS_PIN_TICKS_FLOOR"))
+    pin_tick_floor_ = std::max(0.0, std::atof(floor_env));
   const char* engine_env = std::getenv("HBS_PIN_NODE_LP_ENGINE");
   if (engine_env) {
     const std::string engine(engine_env);
@@ -1375,11 +1377,12 @@ void HighsLpBackend::chargeSparseEffort(LpCount iterations) {
   // Cap at pin_tick_cap_ x the running native ticks-per-iteration mean (seed
   // and native fallback solves on this backend); no estimate, no cap.
   pin_charge_uncapped_ += ticks;
-  if (pin_tick_cap_ > 0 && native_iteration_sum_ > 0 &&
-      native_iteration_sum_ >= pin_tick_cap_min_iters_) {
-    const double cap = pin_tick_cap_ * (native_tick_sum_ / native_iteration_sum_) *
-                       double(iterations + 1);
-    ticks = std::min(ticks, cap);
+  // Symmetric floor at pin_tick_floor_ x the same rate (same sample rule):
+  // the work counter under-charges ~2-3x on some trees (M8b).
+  if (native_iteration_sum_ > 0 && native_iteration_sum_ >= pin_tick_cap_min_iters_) {
+    const double unit = (native_tick_sum_ / native_iteration_sum_) * double(iterations + 1);
+    if (pin_tick_floor_ > 0) ticks = std::max(ticks, pin_tick_floor_ * unit);
+    if (pin_tick_cap_ > 0) ticks = std::min(ticks, pin_tick_cap_ * unit);
   }
   pin_effort_ += ticks;
   pin_stats_.sparse_ticks += ticks;
