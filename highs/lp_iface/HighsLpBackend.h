@@ -418,7 +418,7 @@ class HighsLpBackend : public LpSolverInterface {
   }
   // Explicit testing / embedding override; environment HBS_PIN_NODE_LP
   // selects the same optional warm kernel, default off.
-  void enablePinNodeLp(bool on) { dropPinState(); pin_enabled_ = on; }
+  void enablePinNodeLp(bool on) { dropPinState(); pin_enabled_ = on; if (!on) clean_enabled_ = false; }
 
   // ---- Cleanup lane (M6b, HBS_PIN_CLEANUP) ---------------------------------
   // Solves carrying kLpHintBilevelCleanup (the lambda-cleanup auxiliary LP)

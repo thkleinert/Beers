@@ -181,7 +181,7 @@ Reference material — read these before changing the corresponding subsystem.
 | [`propagation_hardening.md`](docs/propagation_hardening.md) | Propagation soundness work (the longest doc here) |
 | [`lp_groundwork.md`](docs/lp_groundwork.md) | LP relaxation, simplex, and node-throughput changes |
 | [`lp_solver_interface.md`](docs/lp_solver_interface.md) | Solver-neutral LP interface (CPLEX as second backend): contract, capabilities, effort units, stage plan |
-| [`pin_node_lp.md`](docs/pin_node_lp.md) | Optional independent packed and revised warm-node prototypes |
+| [`pin_node_lp.md`](docs/pin_node_lp.md) | Independent warm-node LP engine (default on; `HBS_PIN_NODE_LP=0` / `HBS_PIN_CLEANUP=0` disable) |
 
 | [`node_lp_performance_plan.md`](docs/node_lp_performance_plan.md) | Capture/replay measurements, incremental node-LP specialization, and the decision about a separate backend |
 | [`node_lp_trace.md`](docs/node_lp_trace.md) | Serial resident-LP capture/replay, timing scopes, validation, and format limits |
