@@ -11,6 +11,10 @@
 namespace pinlp {
 namespace {
 
+// Process-unique on purpose (M11b audit): a basis tag {serial, generation}
+// can travel to another backend's cache with a copied HighsBasis, and the
+// generation is what makes a foreign tag never match.  Lock-free atomic:
+// engines on different threads draw from it without a race.
 std::atomic<uint64_t> g_generation{1};
 
 // Kernel cycle counters (Counters::cycles / extraCycles): runtime switch
@@ -2386,8 +2390,7 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
 
 void DualSimplex::checkpoint(Checkpoint& cp) {
   CycleScope scope_(counters_.extraCycles[6]);
-  static uint64_t stamps = 0;
-  cp.stamp = ++stamps;
+  cp.stamp = ++checkpointStamps_;
   cp.lean = leanCheckpoints;
   cp.boundIdx.clear();
   cp.boundLower.clear();

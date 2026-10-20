@@ -963,9 +963,9 @@ bool BasisFactor::updateE(int position, int q, const IndexedVector& alphaCol) {
       solveVariableE(q, chk, SolveClass::kOther);
       double err = 0;
       for (int r = 0; r < chk.dim(); ++r) err = std::max(err, std::fabs(chk[r] - (r == position ? 1.0 : 0.0)));
-      static double worst[2] = {0, 0};
-      if (err > worst[e.ft ? 1 : 0] * 10 || err > 1e-6) {
-        worst[e.ft ? 1 : 0] = std::max(worst[e.ft ? 1 : 0], err);
+      double& worst = ftCheckWorst_[e.ft ? 1 : 0];
+      if (err > worst * 10 || err > 1e-6) {
+        worst = std::max(worst, err);
         std::fprintf(stderr, "pin-ft-check ft=%d t=%d err=%.3g pivot=%.3g\n", int(e.ft), numUpdates(), err,
                      alphaCol.values()[position]);
       }

@@ -119,7 +119,7 @@ struct Checkpoint {
   // against its rows.  Activation on another row set reconciles (G3).
   LpData lp;
   uint64_t generation = 0;  // DualSimplex generation (model/seed)
-  uint64_t stamp = 0;       // process-unique per checkpoint() call
+  uint64_t stamp = 0;       // unique per checkpoint() call of one DualSimplex
   bool valid() const { return state.valid; }
   size_t bytes() const {
     if (!lean) return state.bytes() + 12 * baseCostIdx.size();

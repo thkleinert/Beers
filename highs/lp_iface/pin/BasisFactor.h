@@ -473,6 +473,9 @@ class BasisFactor {
   bool ftSpikeValid(const FactorEpoch& e, int q) const;
   FtMode ftMode_ = FtMode::kOff;
   bool ftShadowOn_ = false;
+  // HBS_PIN_FT_CHECK diagnostic: worst update error printed so far, by
+  // mode (0 PFI, 1 FT); per instance (M11b: no shared statics).
+  double ftCheckWorst_[2] = {0, 0};
   FtStats ftStats_;
   IndexedVector ftWork_, ftSpike_, ftEta_;
   int ftSpikeVar_ = -1;
