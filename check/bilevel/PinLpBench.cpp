@@ -358,6 +358,13 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
     // The wall ends here: the per-record detail below is bench bookkeeping
     // (it was inside the timed span until M4d, about 1 us per call).
     const double wall = std::chrono::duration<double>(Clock::now() - t0).count();
+    if (const char* e = std::getenv("PIN_BENCH_DEBUG_SERIAL")) {
+      if (std::atoll(e) == (long long)rec.serial) {
+        std::fprintf(stderr, "serial %lld status %d obj %.12g path %d it %lld\n", (long long)rec.serial,
+                     int(o.result.status), o.result.objective, o.path, (long long)o.result.iterations);
+        rp.engine().debugGap(stderr);
+      }
+    }
     if ((rec.kind & 3) <= 2) {
       for (int c = 0; c < pinlp::kSolveClassCount; ++c) {
         const pinlp::SolveClass cls = pinlp::SolveClass(c);
@@ -732,6 +739,24 @@ int main(int argc, char** argv) {
       for (int k = 0; k < 20; ++k)
         std::printf(" %s=%.1f", xnames[k], double(B[0].counters.extraCycles[k]) / ghz / 1e6);
       std::printf("\n");
+      {
+        // M7b per-solve pass anatomy (Counters::passCycles / passCalls).
+        const char* pnames[] = {"inst.factor+recompute", "inst.elig", "inst.weights", "inst.dualRepair",
+                                "exch.solves", "exch.finish", "cutoff.screen", "perturb.price",
+                                "unshift.price", "verify.full", "refactor.d", "spare"};
+        const pinlp::Counters& pc = B[0].counters;
+        std::printf("B passes (rep 0, ms/calls):");
+        for (int k = 0; k < 12; ++k)
+          std::printf(" %s=%.1f/%lld", pnames[k], double(pc.passCycles[k]) / ghz / 1e6,
+                      (long long)pc.passCalls[k]);
+        std::printf("\nB cutoff (rep 0): checks=%lld passes=%lld claims=%lld below=%lld noClaim=%lld "
+                    "screens=%lld screenSkips=%lld ms=%.1f freshObjErrors=%lld dualPasses rowwise=%lld columnwise=%lld\n",
+                    (long long)pc.cutoffChecks, (long long)pc.cutoffPasses, (long long)pc.cutoffClaims,
+                    (long long)pc.cutoffBelow, (long long)pc.cutoffNoClaim, (long long)pc.cutoffScreens,
+                    (long long)pc.cutoffScreenSkips, double(pc.extraCycles[10]) / ghz / 1e6,
+                    (long long)pc.freshObjErrors, (long long)pc.rowwiseDualPasses,
+                    (long long)pc.columnwiseDualPasses);
+      }
       std::printf("B boxed scan (rep 0): scans=%lld hits=%lld flips=%lld ms=%.2f share=%.4f\n",
                   (long long)B[0].counters.boxedScans, (long long)B[0].counters.boxedScanHits,
                   (long long)B[0].counters.boxedScanFlips, double(B[0].counters.boxedScanCycles) / ghz / 1e6,

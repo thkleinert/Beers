@@ -254,6 +254,10 @@ struct Counters {
   int64_t cutoffChecks = 0;
   int64_t cutoffNoClaim = 0;     // ... L(y) not finite (infinite side)
   int64_t cutoffBelow = 0;       // ... finite L(y) at or below the cutoff
+  int64_t cutoffClaims = 0;      // ... L(y) above the cutoff (Cutoff claims)
+  int64_t cutoffPasses = 0;      // full L(y) passes (fresh y + d~ over all columns)
+  int64_t cutoffScreens = 0;     // cheap screens of the maintained bound (M7b)
+  int64_t cutoffScreenSkips = 0; // ... that skipped the full check
   int64_t infeasibleChecks = 0;
   int64_t edits = 0;
   int64_t editMoves = 0;         // nonbasic endpoint moves
@@ -267,6 +271,10 @@ struct Counters {
   int64_t polishAborts = 0;       // ... ended by an unpivotable row
   int64_t freshChecks = 0;        // fresh x_B / d recomputations before Optimal
   int64_t freshRepairs = 0;       // ... that found an infeasibility
+  int64_t freshObjErrors = 0;     // verifications whose objective error asked for fresh values (M7b)
+  int64_t rowwisePrices = 0;      // per-solve PRICE passes run row-wise (priceRows, M7b)
+  int64_t rowwiseDualPasses = 0;  // full reduced-cost passes run row-wise (sparse y, M7b)
+  int64_t columnwiseDualPasses = 0;  // ... column-wise (L(y) and verification only)
   int64_t unboxedCleanups = 0;    // primal cleanups for unboxed wrong signs at Optimal
   int64_t weightSeeds = 0;
   int64_t priceRowsAscending = 0;  // R5: dense-rho PRICE taken row-wise (bitwise column result)
@@ -311,6 +319,13 @@ struct Counters {
   int64_t blockRefactors = 0, layoutRefactors = 0, compactionRefactors = 0;
   int64_t reconciles = 0, reconcileAppends = 0, reconcileDrops = 0, reconcileActive = 0;
   int64_t appendWeightSolves = 0;
+  // M7b per-solve pass anatomy (rdtsc): 0 install refactor+recompute, 1
+  // install eligible partition, 2 install weights, 3 install dual repair,
+  // 4 exchange solves, 5 exchange finish (recompute), 6 cutoff screen, 7
+  // entry-perturbation BTRAN+PRICE, 8 shift-removal BTRAN+PRICE, 9 full
+  // verification, 10 refactor d recompute (iterate only), 11 spare.
+  uint64_t passCycles[12] = {};
+  int64_t passCalls[12] = {};
   double maxDrift = 0;
   double maxDualDrift = 0;  // in units of the dual tolerance
   // Refactor drift profile (M4e item 1): refactors that measured the dual
@@ -417,6 +432,9 @@ class DualSimplex {
   // Farkas multipliers w = -ybar of the last Infeasible result (sparse,
   // original row space).
   bool farkasRay(LpSparseVector& ray) const;
+  // Diagnostic: the gap c^T x - L(y0) of the current state with its largest
+  // charges (wrong-sign duals times range, primal violations).
+  void debugGap(FILE* out);
   // Exports of ANY state of this LP (the live one or a checkpoint's), in
   // original units.  Reduced costs of fixed structurals are computed fresh.
   // lp (M9): the state's row set when it is not the live one (a checkpoint
@@ -785,7 +803,23 @@ class DualSimplex {
   // relaxed by tolP (see lagrangianBound); HBS_PIN_CUTOFF_EXACT=1 = the
   // exact-LP bound (M2-M4).
   bool relaxedBound = true;
-  int cutoffCheckInterval = 32;  // iterations between L(y) cutoff checks
+  int cutoffCheckInterval = 32;  // iterations between L(y) cutoff checks (cutoffScreenMode 0)
+  // M7b cutoff trigger (HBS_PIN_CUTOFF_SCREEN): 0 the fixed cadence above
+  // (full check every cutoffCheckInterval iterations while the objective is
+  // above the cutoff); 1 every full check is gated by cutoffScreen() >
+  // cutoff + margin; failed screens back off geometrically up to
+  // cutoffScreenEvery iterations (1: screen every iteration), failed full
+  // checks up to cutoffBackoffCap; 2 as 1, but the first crossing runs the
+  // full check unscreened.
+  int cutoffScreenMode = 1;
+  double cutoffScreenMargin = 1e-9;  // relative to 1 + |cutoff| (HBS_PIN_CUTOFF_MARGIN)
+  int cutoffBackoffCap = 32;         // HBS_PIN_CUTOFF_BACKOFF (failed full checks)
+  int cutoffScreenEvery = 1;         // cap of the failed-screen back-off (HBS_PIN_CUTOFF_SCREEN_EVERY)
+  bool cutoffScreenShadow = false;   // diagnostic: log screen vs exact L(y0) (HBS_PIN_CUTOFF_SHADOW)
+  // M7b: install moves only the columns whose eligibility changed when
+  // their entries times this cost stay below nnz(A) (else full partition
+  // build); <= 0 always builds (HBS_PIN_ELIG_DIFF).
+  double eligDiffCost = 3.0;
   // L(y) tries y from the original basic costs first (HBS_PIN_BASE_COST_BOUND=0
   // = the shifted-cost y only, M2-M4b).
   bool baseCostBound = true;
@@ -824,6 +858,22 @@ class DualSimplex {
   // defect), cap6000 7e-7 (no defect; 1e-9 cost it 12.9k extra full
   // verifications).
   double freshPrimalDrift = 1e-5;
+  // M7b: verification-measured objective error sum_i |y_i| |(A x)_i - s_i|
+  // over rows at a bound, relative to max(1, |objective|), above which the
+  // Optimal exit takes fresh values (HBS_PIN_FRESH_OBJ_ERROR; <= 0 off).
+  double freshObjError = 1e-8;
+  // M7b: full reduced-cost passes (d recompute, L(y), verification) run
+  // row-wise over the rows with y_i != 0 when those hold at most this
+  // fraction of nnz(A) (HBS_PIN_ROWWISE_DUALS; <= 0 always column-wise).
+  double rowwiseDualFraction = 0.3;
+  // M7b: the dense-A passes (row-wise reduced costs, PRICE and Farkas sums,
+  // the eligible-partition diff at install, the verification estimate) are
+  // used only when nnz(A) >= denseRatio (n + m) (HBS_PIN_DENSE_RATIO; 0 =
+  // always): on sparse LPs their gain is small and their different rounding
+  // and partition order only move the pivot path (21-trace gate:
+  // ns1688347 10061 -> 15798 iterations, air04 +7%).  xuLarge 344,
+  // bmilplib 141; general30 9, OR30 9, air04 7.5, drayage 2, cap6000 2.
+  double denseRatio = 32.0;
   double verifyFullFraction = 0.5;
   // Incremental verification of the duals by row-wise delta updates of
   // the verified d_j (work = lengths of the rows whose dual moved) instead
@@ -876,6 +926,7 @@ class DualSimplex {
   // G3: activation of a checkpoint taken on another row set (see activate).
   bool reconcileTo(const LpData& live);
   bool activateRows(const Checkpoint& cp);  // activate on the checkpoint's row set
+  void buildEligibleFull();
   void setStatusFromBasis(const LpBasis& basis);
   // C1 exchange path: true when the live basis was turned into the basic
   // set of basis by at most exchangeMax eta exchanges (head, pos and DSE
@@ -1026,6 +1077,10 @@ class DualSimplex {
   void adaptPerturb();  // R2: perturbAtEntry from the adaptive trigger
   int chooseRow();
   void price(const IndexedVector& rho);
+  // M7b: row-wise PRICE of a per-solve rho weighted by row lengths; false
+  // (nothing done) when its rows hold more than rowwiseDualFraction of A.
+  bool priceRows(const IndexedVector& rho);
+  std::vector<int32_t> rowList_;  // priceRows scratch
   bool priceRowsCheaper(const IndexedVector& rho) const;
   bool cutoffProven(double cutoff);
   // L(y) with fresh y (current costs) and original costs in d~ (C5); false
@@ -1034,6 +1089,16 @@ class DualSimplex {
   bool lagrangianBound(double& bound);
   bool lagrangianBoundFrom(bool baseCosts, double& bound);
   double lagrangianTarget_ = kLpInf;  // cutoff of the running check (early accept)
+  // M7b cutoff screen: c^T x with the original costs at the current point,
+  // the y0 Lagrangian bound before its wrong-sign and relaxed-bound charges
+  // (an upper estimate, no matrix pass).  Only a filter: claims are C5's.
+  double cutoffScreen();
+  std::vector<int32_t> costNz_;   // variables with a nonzero original cost (screen)
+  bool costNzDirty_ = true;
+  // The cutoff trigger (iterate): screen / full check with geometric
+  // back-off; true = Cutoff proven.  atShiftRemoval: the check before the
+  // shifts are removed (no cadence, one per iteration).
+  bool cutoffTrigger(double cutoff, bool atShiftRemoval);
   // Iterative refinement of a dense row-space solution y of y^T B = target
   // (target by basis position), steps rounds.
   void refineRowSolution(double* y, const double* target, int steps);
@@ -1119,6 +1184,7 @@ class DualSimplex {
   std::vector<int32_t> refactorScratch_;
   std::vector<uint8_t> targetBasic_;   // n + m scratch (exchange path)
   std::vector<uint8_t> eligFlags_;     // n scratch (rebuildEligible)
+  std::vector<int32_t> eligDiff_;      // changed columns (rebuildEligible diff)
   std::vector<int32_t> enterList_, leavePos_;
   std::vector<int32_t> shiftedScratch_;
   std::vector<double> carriedWeight_;  // n + m, 0 = none (carryWeights)
@@ -1171,6 +1237,7 @@ class DualSimplex {
   int unboxedRounds_ = 0;
   bool dualsDrifted_ = false;
   bool primalDrifted_ = false;
+  double verifyObjErr_ = 0;  // objective error measured by the last verification
   bool polishing_ = false;
   int accuracyFailuresThisSolve_ = 0;
   int shiftRounds_ = 0;
@@ -1217,6 +1284,10 @@ class DualSimplex {
   double adaptDegenEwma_ = 0;       // R2: EWMA of the zero-dual-step share (mode 2)
   int64_t adaptSamples_ = 0;  // the tie ladder engaged in this solve (counter)  // objective moved by cost shifts (stall test)
   int64_t lastCutoffCheck_ = -1000000;
+  int64_t nextCutoffAt_ = 0;     // M7b: first iteration of the next screen / check
+  int cutoffBackoff_ = 1;        // ... current back-off after failed full checks (iterations)
+  int screenBackoff_ = 1;        // ... current back-off after failed screens
+  bool cutoffCrossed_ = false;   // ... the objective crossed the cutoff in this solve
   int64_t solveIterations_ = 0;
   // Last result (exports).
   double lastObjective_ = kLpInf;
@@ -1224,6 +1295,12 @@ class DualSimplex {
   bool exportBoundDuals_ = false;
   std::vector<double> boundY_;  // m scaled y of the last L(y)
   std::vector<double> boundD_;  // n scaled d~ (original costs) of the last L(y)
+  std::vector<double> boundY0_, boundD0_;  // the y0 bound's vectors while the y' bound runs
+  std::vector<double> dRowScratch_, magRowScratch_;  // n: row-wise reduced costs (M7b)
+  std::vector<long double> dlRowScratch_;            // n: row-wise L(y) sums (M7b)
+  std::vector<double> zeroCost_;                     // n zeros (row-wise Farkas sums)
+  bool denseA_ = false;                              // nnz(A) >= denseRatio (n + m) (M7b)
+  double rowwiseFraction() const { return denseA_ ? rowwiseDualFraction : 0.0; }
   std::vector<int32_t> rayIndex_;
   std::vector<double> rayValue_;
   bool hasRay_ = false;
@@ -1241,6 +1318,55 @@ class DualSimplex {
   bool frozenRandom = false;
   double drawUniform(int v, uint64_t purpose);
   std::chrono::steady_clock::time_point solveStart_;
+
+  // ---- M7 census of margin deferral (B.5), HBS_PIN_DEFER_CENSUS=1 ----
+  // Shadow simulation: nothing is deferred; per variant (norm inf/1,
+  // threshold multiplier c) the deferred set, budgets and heap pops are
+  // tracked against the exact values.  Summary on stderr at destruction.
+ public:
+  ~DualSimplex();
+ private:
+  struct DeferCensus {
+    bool on = false;
+    std::vector<double> rowL1, rowLinf;  // scaled row norms
+    std::vector<double> ring;            // last dx_inf (structural)
+    std::vector<double> ring1;           // last dx_1
+    size_t ringPos = 0;
+    double Ginf = 0, G1 = 0;
+    int64_t iterations = 0, classifications = 0, slackRows = 0, a21Total = 0;
+    int64_t hist[6] = {}, histA21[6] = {};  // budget / (mean dx * maxUpd): <.01 <.1 <.25 <1 <4 >=4
+    struct Var {
+      int norm = 0;  // 0 inf, 1 one-norm
+      double c = 4;
+      std::vector<uint8_t> on;
+      std::vector<double> key;
+      std::vector<std::pair<double, int32_t>> heap;
+      int64_t pops = 0, redefers = 0, acts = 0, entryActs = 0, deferredRows = 0, viol = 0;
+      double lambdaSum = 0;
+      int64_t defA21 = 0;  // current deferred A21 nnz
+    } var[6];
+    int64_t curA21 = 0;
+    std::vector<int32_t> a21Row;
+    uint64_t epochId = 0;
+    // Oracle: deferred from the classification until the first iteration
+    // with margin <= 10 tolP (exact values), compact-style activation.
+    std::vector<uint8_t> oracle;
+    std::vector<int32_t> oracleList;
+    int64_t oracleA21 = 0, oracleActs = 0, oracleRows = 0;
+    double oracleSum = 0;
+    // Split bound: |d act_i| <= |a_i[S0]|_1 max_{S0}|dx| + sum_{movers not in S0} colMax_j |dx_j|.
+    std::vector<double> colMax, rowS0;   // n, m
+    std::vector<uint8_t> inS0;           // n
+    double GS = 0, GN = 0;
+    std::vector<uint8_t> son;
+    std::vector<double> sKeyS, sKeyN;
+    int64_t sA21 = 0, sActs = 0, sRedef = 0, sRows = 0;
+    double sSum = 0;
+    std::vector<double> dxs;  // all dx_inf samples (median)
+  } dc_;
+  void censusClassify(bool entry);
+  void censusIteration(double dxInf, double dx1);
+  double censusMargin(int i) const;
 };
 
 }  // namespace pinlp
