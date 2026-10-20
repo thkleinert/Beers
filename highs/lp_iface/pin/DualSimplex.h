@@ -1168,6 +1168,7 @@ class DualSimplex {
   std::vector<double> boundY0_, boundD0_;  // the y0 bound's vectors while the y' bound runs
   std::vector<double> dRowScratch_, magRowScratch_;  // n: row-wise reduced costs (M7b)
   std::vector<long double> dlRowScratch_;            // n: row-wise L(y) sums (M7b)
+  std::vector<double> zeroCost_;                     // n zeros (row-wise Farkas sums)
   std::vector<int32_t> rayIndex_;
   std::vector<double> rayValue_;
   bool hasRay_ = false;

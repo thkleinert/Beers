@@ -337,6 +337,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   dRowScratch_.assign(size_t(n_), 0.0);
   magRowScratch_.assign(size_t(n_), 0.0);
   dlRowScratch_.assign(size_t(n_), 0.0L);
+  zeroCost_.assign(size_t(n_), 0.0);
   exportBoundDuals_ = false;
   lastDualBound_ = -kLpInf;
   rowNnz_.assign(size_t(m_), 0);
@@ -3100,14 +3101,25 @@ bool DualSimplex::farkasProven(int r, double sign) {
   CompSum M, absSum;
   double errM = 0;
   bool claim = true;
+  // M7b: sparse ybar -> row-wise sums (0 - sum = -z exactly).
+  long double* const zRow = dlRowScratch_.data();
+  double* const zabsRow = magRowScratch_.data();
+  const bool rowwise =
+      rowwiseReducedCosts(lp_, yb.data(), nullptr, zeroCost_.data(), rowwiseDualFraction, zRow, zabsRow);
+  ++(rowwise ? counters_.rowwiseDualPasses : counters_.columnwiseDualPasses);
   for (int j = 0; j < n_ && claim; ++j) {
     long double z = 0;
     double zabs = 0;
-    for (int32_t e = cs[j]; e < cs[j + 1]; ++e) {
-      const double yv = yb[size_t(ri[e])];
-      if (yv == 0) continue;
-      z += static_cast<long double>(yv) * cv[e];
-      zabs += std::fabs(yv * cv[e]);
+    if (rowwise) {
+      z = -zRow[j];
+      zabs = zabsRow[j];
+    } else {
+      for (int32_t e = cs[j]; e < cs[j + 1]; ++e) {
+        const double yv = yb[size_t(ri[e])];
+        if (yv == 0) continue;
+        z += static_cast<long double>(yv) * cv[e];
+        zabs += std::fabs(yv * cv[e]);
+      }
     }
     if (zabs == 0) continue;
     const double zd = double(z);
