@@ -532,6 +532,23 @@ if(BUILD_BILEVEL)
     PROPERTIES ENVIRONMENT "HBS_SD_EXACT=1"
   )
 
+  # HBS_PIN_MIP_NODES (docs/pin_node_lp.md, M8): node LPs of trees with
+  # integer branching and of sub-MIP trees go to the pin node engine.  These
+  # binarized-leader models have no complementarity pair, so before M8 no
+  # node LP reached the engine.  Proven optimum, and the report must show
+  # engine solves in the main tree (level=0) and in a sub-MIP tree (level>=1).
+  # The engine knobs are set explicitly so the HBS_PIN_NODE_LP=0 and
+  # HBS_PIN_MIP_NODES=0 ctest modes still exercise the route.
+  foreach(_inst tree-25_1-3-3_001 rndgraph-25_1-3-3_002)
+    _hbs_test(hbs_pin_mip_nodes_${_inst}
+              "benchmark-network-interdiction/${_inst}" 30 ""
+              --require-optimal
+              --require "PIN_NODE_MIP level=0 mip_attempts=[1-9]"
+              --require "PIN_NODE_MIP level=[1-9][0-9]* mip_attempts=[1-9]")
+    set_tests_properties(hbs_pin_mip_nodes_${_inst}_highs_bnb PROPERTIES
+      ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_MIP_NODES=1;HBS_PIN_NODE_LP_REPORT=1")
+  endforeach()
+
   # Brute force (brief Section 6, test 2): small hand-built synthetic
   # instance (n<=15), enumerate every binary leader assignment, and check
   # the real B&C solver (both sd_cut and the exact HBS_SD_EXACT row)

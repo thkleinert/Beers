@@ -455,6 +455,12 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)pin_stats_.anchor_sparse_calls[d],
         (long long)pin_stats_.anchor_dense_calls[d]);
     }
+    std::fprintf(stderr,"PIN_NODE_MIP level=%d mip_attempts=%lld mip_accepted=%lld engine_s=%.6f native_s=%.6f drops=%lld row_add=%lld row_delete=%lld loads=%lld seeds=%lld native_starts=%lld\n",
+      pin_report_level_,(long long)pin_stats_.mip_attempts,(long long)pin_stats_.mip_accepted,
+      pin_stats_.mip_engine_seconds,pin_stats_.mip_native_seconds,
+      (long long)pin_stats_.drops_all,(long long)pin_stats_.drops_row_add,
+      (long long)pin_stats_.drops_row_delete,(long long)pin_stats_.sparse_loads,
+      (long long)pin_stats_.sparse_seeds,(long long)pin_stats_.sparse_native_starts);
     if (pinSparse()) {
       const_cast<HighsLpBackend*>(this)->accumulatePinWorkspace();
       const auto& s=pin_stats_;
@@ -956,6 +962,7 @@ void HighsLpBackend::dropPinState() {
 }
 
 void HighsLpBackend::dropNodePinState() {
+  notePinStructuralDrop(&PinNodeStats::drops_all);
   abandonPin();
   saved_pin_.reset();
   pin_parent_.clear();
@@ -1453,6 +1460,7 @@ std::unique_ptr<LpSolverInterface> HighsLpBackend::clone() const {
   toHighsBasis(cloned_basis, copy->basis_scratch_);
   copy->highs_.setBasis(copy->basis_scratch_);
   copy->pin_enabled_ = pin_enabled_;
+  copy->pin_report_level_ = pin_report_level_;
   copy->settings_ = settings_;
   copy->convert_index_ = convert_index_;
   copy->recountCrossed();
@@ -1937,6 +1945,7 @@ LpReturn HighsLpBackend::addRows(LpIndex num, const double* lower,
                                  const double* upper, LpIndex num_nz,
                                  const LpIndex* start, const LpIndex* index,
                                  const double* value) {
+  notePinStructuralDrop(&PinNodeStats::drops_row_add);
   dropPinState();
   // Checked here: HiGHS can refuse a bad call after appending part of it
   // (the cost and bounds of an addCols refused for a duplicate index or a
@@ -1969,6 +1978,7 @@ LpReturn HighsLpBackend::addCols(LpIndex num, const double* cost,
 }
 
 LpReturn HighsLpBackend::deleteRowsRange(LpIndex from, LpIndex to) {
+  notePinStructuralDrop(&PinNodeStats::drops_row_delete);
   dropPinState();
   dropEmulatedIterate();
   const LpReturn status =
@@ -1978,6 +1988,7 @@ LpReturn HighsLpBackend::deleteRowsRange(LpIndex from, LpIndex to) {
 }
 
 LpReturn HighsLpBackend::deleteRowsMask(LpIndex* mask) {
+  notePinStructuralDrop(&PinNodeStats::drops_row_delete);
   dropPinState();
   dropEmulatedIterate();
   struct Recount {
@@ -2460,7 +2471,7 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
   LpCount attempted_pin_pivots=0;
   bool sparse_declined = false;
   const bool pin_shape = pin_enabled_ && !node_lp_trace_ &&
-      (request.hints & kLpHintBilevelPairTree) &&
+      (request.hints & (kLpHintBilevelPairTree | kLpHintMipTreeNode)) &&
       request.start == LpStart::kWarm && num_crossed_ == 0 &&
       effectiveMethod(request.method) == LpMethod::kDualSimplex &&
       request.presolve != LpToggle::kOn && !chain_ &&
@@ -2469,13 +2480,21 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       (request.time_limit < kLpInf || highs_.getOptions().time_limit == kHighsInf) &&
       request.time_limit > 0 &&
       (!request.interrupt || !request.interrupt->load(std::memory_order_relaxed));
+  const bool mip_node = pin_shape && (request.hints & kLpHintMipTreeNode);
+  if (mip_node) ++pin_stats_.mip_attempts;
   if (pin_shape && pinSparse()) {
     pin_seen_node_=true;
     ++pin_stats_.attempts;
     if(effective_iteration_limit<kLpCountInf) ++pin_stats_.finite_iteration_attempts;
     if (solveSparsePin(request, effective_iteration_limit, whole_start, result,
-                       attempted_pin_pivots))
+                       attempted_pin_pivots)) {
+      if (mip_node) {
+        ++pin_stats_.mip_accepted;
+        pin_stats_.mip_engine_seconds += std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - whole_start).count();
+      }
       return LpReturn::kOk;
+    }
     if (!pin_) ++pin_stats_.decline_reason[PinNodeLp::kNumDeclines];
     ++pin_stats_.declined;
     sparse_declined = true;
@@ -2665,6 +2684,9 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
     if (pin_) { pin_current_=true; pin_result_=result; }
   }
   result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now()-whole_start).count();
+  // Declined or not engine-shaped MIP tree solves: their whole wall
+  // (engine attempt, sync, native solve, reseed) is the native share.
+  if (request.hints & kLpHintMipTreeNode) pin_stats_.mip_native_seconds += result.seconds;
   (void)seconds;
   return result.call_status;
 }

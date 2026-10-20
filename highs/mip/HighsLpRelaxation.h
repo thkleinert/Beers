@@ -149,6 +149,10 @@ class HighsLpRelaxation {
   std::unique_ptr<HighsNodeLpTrace> node_lp_trace_;
   bool node_lp_trace_attempted_ = false;
   bool tree_lp_trace_context_ = false;
+  // HBS_PIN_MIP_NODES: a tree-node solve of this MIP (main or sub-MIP tree;
+  // not root, heuristic or probing), set around HighsSearch::evaluateNode's
+  // main solve.
+  bool pin_tree_node_context_ = false;
   // lpsolver->solve, recorded by HBS_NODE_LP_TRACE when a trace is open
   // (HighsLpBackend::setNodeLpTrace arms it for this one call).
   LpReturn solveTraced(const LpSolveRequest& request, LpSolveResult& result);
@@ -184,6 +188,11 @@ class HighsLpRelaxation {
   // Called only around HighsSearch::evaluateNode's main solve. Root, probing,
   // and heuristic calls cannot become tree records through resolveLp alone.
   void setTreeLpTraceContext(bool tree) { tree_lp_trace_context_ = tree; }
+  void setPinTreeNodeContext(bool tree) { pin_tree_node_context_ = tree; }
+  // HBS_PIN_MIP_NODES (M8): route tree-node LPs with integral columns, of
+  // models without complementarity pairs, and of sub-MIP trees to the pin
+  // node engine (kLpHintMipTreeNode).
+  static bool pinMipNodesEnabled();
 
   void setProfiling(HighsProfiling* profiling);
   // A private profiling target for a copy solved off the MIP's solve thread

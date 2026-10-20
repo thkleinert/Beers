@@ -310,6 +310,9 @@ class HighsLpBackend : public LpSolverInterface {
   // the solves it wants recorded and disarms it with nullptr; the backend
   // does not own the trace.  A tuned-backend diagnostic: no other backend
   // has it.
+  // Label of the PIN_NODE_LP report lines (HBS_PIN_NODE_LP_REPORT): the
+  // owning MIP's sub-MIP level (0 = main MIP), -1 when not set.
+  void setPinReportLevel(int level) { pin_report_level_ = level; }
   void setNodeLpTrace(HighsNodeLpTrace* trace, bool tree) {
     node_lp_trace_ = trace;
     node_lp_trace_tree_ = tree;
@@ -409,6 +412,13 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t sparse_boxed_scans=0, sparse_boxed_hits=0, sparse_boxed_flips=0;
     double sparse_boxed_cycles=0;
     double sparse_cycles[10]={0};
+    // M8 (HBS_PIN_MIP_NODES): tree solves routed by kLpHintMipTreeNode, and
+    // the structural epochs that drop a loaded engine workspace (the next
+    // tree solve reloads and reseeds): rows added (cuts), rows deleted
+    // (aging), and all drops (column add, coefficient, raw access...).
+    int64_t mip_attempts=0, mip_accepted=0;
+    double mip_engine_seconds=0, mip_native_seconds=0;
+    int64_t drops_all=0, drops_row_add=0, drops_row_delete=0;
   };
   const PinNodeStats& pinNodeStats() const { return pin_stats_; }
   // Engine `sparse`: snapshots that shared their base checkpoint so far
@@ -679,6 +689,11 @@ class HighsLpBackend : public LpSolverInterface {
   enum class PinEngineChoice { kAuto, kPacked, kRevised, kSparse, kInvalid };
   PinEngineChoice pin_engine_ = PinEngineChoice::kAuto;
   bool pin_enabled_ = false, pin_current_ = false, pin_seen_node_ = false;
+  int pin_report_level_ = -1;
+  // Counts a structural drop of a loaded engine workspace (M8 report).
+  void notePinStructuralDrop(int64_t PinNodeStats::*counter) {
+    if (pin_ws_) ++(pin_stats_.*counter);
+  }
   double pin_effort_ = 0;
   // Engine `sparse`: deterministic effort charged for its solves, in native
   // synthetic ticks.  Without it the deterministic work clock (synthetic

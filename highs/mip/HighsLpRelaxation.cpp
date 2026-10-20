@@ -177,6 +177,14 @@ void HighsLpRelaxation::setSerialNodeLps() {
   applySettings();
 }
 
+bool HighsLpRelaxation::pinMipNodesEnabled() {
+  static const bool on = [] {
+    const char* v = std::getenv("HBS_PIN_MIP_NODES");
+    return v && std::string(v) == "1";
+  }();
+  return on;
+}
+
 LpSolveRequest HighsLpRelaxation::makeRequest(LpMethod method) const {
   LpSolveRequest request;
   request.method = method;
@@ -204,6 +212,13 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
       mipsolver.mipdata_->integral_cols.empty() &&
       mipsolver.mipdata_->numComplementarityPairs()>0)
     request.hints |= kLpHintBilevelPairTree;
+  // M8: every other tree node (integer branching, no pairs, sub-MIP trees)
+  // under HBS_PIN_MIP_NODES.  An integer branching bound is a column bound
+  // edit like a pair pin; cuts and aging are structural epochs the backend
+  // answers by dropping the engine (reseed at the next tree solve).
+  else if (pin_tree_node_context_ && !side_thread_mode_ &&
+           pinMipNodesEnabled())
+    request.hints |= kLpHintMipTreeNode;
   static const bool s2_on = std::getenv("HBS_S2_SHADOW") != nullptr;
   LpBasis s2_start;
   const bool s2 = s2_on && (request.hints & kLpHintBilevelPairTree) &&
@@ -698,6 +713,7 @@ HighsLpRelaxation::HighsLpRelaxation(const HighsMipSolver& mipsolver)
   // simplex tuning block.
   if (HighsLpBackend* backend = HighsLpBackend::from(lpsolver.get())) {
     backend->setEntry(HighsLpEntry::kOptimizeLp);
+    backend->setPinReportLevel(int(mipsolver.submip_level));
     backend->setBarrierSolver(mipsolver.options_mip_->mip_lp_solver ==
                                       kHipoString
                                   ? kHipoString

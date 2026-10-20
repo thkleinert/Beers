@@ -257,6 +257,12 @@ enum LpHint : uint32_t {
   // row-side edits.  The HiGHS backend may answer it with its resident
   // pinlp instance (HBS_PIN_CLEANUP).
   kLpHintBilevelCleanup = 1u << 2,
+  // Actual tree node (main tree or a sub-MIP's own tree) of a model that
+  // the pair-tree hint does not cover: integer branching and/or no
+  // complementarity pairs.  Same solve contract as kLpHintBilevelPairTree
+  // (bound edits since the last solve, cutoff, statuses); set only under
+  // HBS_PIN_MIP_NODES (HighsLpRelaxation::solveLpWith).
+  kLpHintMipTreeNode = 1u << 3,
 };
 
 // Sticky configuration, applied by configure().  Every field has a "leave

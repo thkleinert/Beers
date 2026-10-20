@@ -6,7 +6,7 @@ owner sets that distinct bit only within actual main-tree evaluation of a
 continuous complementarity model: real tree context, no side worker, no
 integral columns and at least one complementarity pair. Roots, probes,
 heuristics, sub-MIPs and mixed-integer relaxations stay native and do not
-prepare independent state. The existing `kLpHintNodeResolve` retains its
+prepare independent state (unless `HBS_PIN_MIP_NODES=1`, below). The existing `kLpHintNodeResolve` retains its
 native fast-lane meaning; it does not enable independent preparation or
 repair. Direct backend controls and tree-record replays must set the new
 bit explicitly. The lambda-cleanup lane (`HBS_PIN_CLEANUP`) is likewise on by default and `=0` keeps native cleanup. Cold bootstrap and unsupported or
@@ -19,6 +19,35 @@ and `revised` remain selectable for A/B comparisons: forced choices retain
 that engine's allocation/runtime limits and use native fallback when
 unavailable. An unrecognized value refuses independent preparation. The
 selector has no effect unless the prototype is enabled.
+
+## Integer-branching and sub-MIP trees (`HBS_PIN_MIP_NODES`, M8, default off)
+
+`HBS_PIN_MIP_NODES=1` lets every other actual tree node reach the engine
+through a second hint, `kLpHintMipTreeNode`: nodes whose relaxation has
+integral columns, models without complementarity pairs (the binarized-leader
+network-interdiction family `rndgraph-*`/`tree-*`), and the node LPs of
+sub-MIP trees (`HighsSearch::evaluateNode` sets the context for any MIP
+level; roots, dives, strong branching and probing stay native). The backend
+treats both hints alike: an integer branching bound is a column bound edit,
+and the Cutoff/Infeasible/limit contracts, LP-point exports and
+deterministic tick charging are the pair tree's. Each sub-MIP relaxation is
+its own backend, so it loads its own workspace and cold-starts from its
+native root basis. Row additions (cuts) and deletions are structural
+epochs: the workspace is dropped and the next tree solve reloads and
+reseeds (incremental row append is a follow-up). With
+`HBS_PIN_NODE_LP_REPORT=1` each backend prints `PIN_NODE_MIP level=<sub-MIP
+level> mip_attempts mip_accepted engine_s native_s drops row_add row_delete
+loads seeds native_starts`. When the knob is off, the pure-pair routing is
+unchanged.
+
+Default off by measurement (M8 panel: 8 instances, 2 seeds, -t 120,
+`~/benchmarks/pin-node-lp-20261018/reports/M8-seam-log.md`). All 16 pairs
+agree on the optimum, but B&B time is 1.13x of native (geomean; rndgraph
+1.21x, tree 1.06x). On these LPs (m ~1000, 30-115 iterations per solve) the
+engine runs at about native speed per iteration, with 1.4-2.1M cost shifts
+per run. Every strong-branching or dive solve between nodes is native, so
+the engine is abandoned and the native basis reinverted (318-507 cold
+starts per main tree). Cuts reseed about once per 60 engine solves.
 
 ## Engine `sparse` (pinlp, default)
 

@@ -1087,12 +1087,20 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
     {
       struct TreeTraceScope {
         HighsLpRelaxation& lp;
-        TreeTraceScope(HighsLpRelaxation& l, bool tree) : lp(l) {
+        TreeTraceScope(HighsLpRelaxation& l, bool tree, bool pin_node)
+            : lp(l) {
           lp.setTreeLpTraceContext(tree);
+          lp.setPinTreeNodeContext(pin_node);
         }
-        ~TreeTraceScope() { lp.setTreeLpTraceContext(false); }
-      } trace_scope(*lp, !inheuristic && !mipsolver.submip &&
-                          !mipsolver.mipdata_->root_eval_active_);
+        ~TreeTraceScope() {
+          lp.setTreeLpTraceContext(false);
+          lp.setPinTreeNodeContext(false);
+        }
+      } trace_scope(*lp,
+                    !inheuristic && !mipsolver.submip &&
+                        !mipsolver.mipdata_->root_eval_active_,
+                    // HBS_PIN_MIP_NODES: sub-MIP trees too.
+                    !inheuristic && !mipsolver.mipdata_->root_eval_active_);
       status = lp->resolveLp(&localdom);
     }
     if (lprobe) {
