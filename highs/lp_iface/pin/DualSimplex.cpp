@@ -174,6 +174,7 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_CUTOFF_SCREEN")) cutoffScreenMode = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_FRESH_OBJ_ERROR")) freshObjError = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_ROWWISE_DUALS")) rowwiseDualFraction = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_DENSE_RATIO")) denseRatio = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_CUTOFF_MARGIN")) cutoffScreenMargin = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_CUTOFF_BACKOFF")) cutoffBackoffCap = std::max(1, std::atoi(e));
   if (const char* e = std::getenv("HBS_PIN_CUTOFF_SHADOW")) cutoffScreenShadow = std::atoi(e) != 0;
@@ -338,6 +339,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   magRowScratch_.assign(size_t(n_), 0.0);
   dlRowScratch_.assign(size_t(n_), 0.0L);
   zeroCost_.assign(size_t(n_), 0.0);
+  denseA_ = double(lp_.numNz()) >= denseRatio * double(n_ + m_);
   exportBoundDuals_ = false;
   lastDualBound_ = -kLpInf;
   rowNnz_.assign(size_t(m_), 0);
@@ -651,7 +653,7 @@ void DualSimplex::recomputeDuals(bool measureDrift) {
   double* const dRow = dRowScratch_.data();
   double* const magRow = magRowScratch_.data();
   const bool rowwise =
-      rowwiseReducedCosts(lp_, y, &rho_, s.cost.data(), rowwiseDualFraction, dRow, net ? magRow : nullptr);
+      rowwiseReducedCosts(lp_, y, &rho_, s.cost.data(), rowwiseFraction(), dRow, net ? magRow : nullptr);
   if (rowwise) ++counters_.rowwiseDualPasses;
   constexpr double kU = 1.1102230246251565e-16;
   double drift = 0, netDrift = 0;
@@ -1317,7 +1319,7 @@ int DualSimplex::verifyIncremental() {
   const int32_t* const rci = lp_.colIndex();
   const uint64_t t0 = cycles();
   int64_t fullWork = 2 * int64_t(cs[n_]) + n_ + m_;
-  if (rowwiseDualFraction > 0 && int64_t(cs[n_]) > 32 * int64_t(n_ + m_)) {
+  if (rowwiseFraction() > 0) {
     // M7b: on dense A the full pass reads A row-wise for the rows with
     // y_i != 0 (when sparse) and column-wise only for x_j != 0; the
     // incremental pass must beat that estimate, not two sweeps of A
@@ -1326,7 +1328,7 @@ int DualSimplex::verifyIncremental() {
     int64_t dualWork = 0, primalWork = 0;
     for (int i = 0; i < m_; ++i)
       if (s.d[size_t(n_ + i)] != s.cost[size_t(n_ + i)]) dualWork += rst[i + 1] - rst[i];
-    if (dualWork > int64_t(rowwiseDualFraction * double(cs[n_]))) dualWork = cs[n_];
+    if (dualWork > int64_t(rowwiseFraction() * double(cs[n_]))) dualWork = cs[n_];
     for (int j = 0; j < n_; ++j)
       if (s.x[size_t(j)] != 0) primalWork += cs[j + 1] - cs[j];
     fullWork = std::min(fullWork, dualWork + primalWork + n_ + m_);
@@ -1553,7 +1555,7 @@ bool DualSimplex::verifyFullPass() {
   double* const dRow = dRowScratch_.data();
   double* const magRow = magRowScratch_.data();
   const bool rowwise =
-      rowwiseReducedCosts(lp_, y, nullptr, s.cost.data(), rowwiseDualFraction, dRow, magRow);
+      rowwiseReducedCosts(lp_, y, nullptr, s.cost.data(), rowwiseFraction(), dRow, magRow);
   ++(rowwise ? counters_.rowwiseDualPasses : counters_.columnwiseDualPasses);
   for (int j = 0; j < n_; ++j) {
     const double xj = s.x[size_t(j)];
@@ -1781,7 +1783,7 @@ void DualSimplex::rebuildEligible() {
   std::vector<uint8_t>& flags = eligFlags_;  // no per-call allocation (M4e)
   flags.resize(size_t(n_));
   for (int j = 0; j < n_; ++j) flags[size_t(j)] = varEligible(state_.status[size_t(j)]) ? 1 : 0;
-  if (eligDiffCost > 0) {
+  if (eligDiffCost > 0 && denseA_) {
     // M7b: an install changes few columns' eligibility (a cold restore's
     // basis differs from the current one in a few positions), while the
     // full build rewrites the whole row-wise copy (xuLarge: 1.27M entries,
@@ -2606,11 +2608,11 @@ bool DualSimplex::priceRows(const IndexedVector& rho) {
   // their eligible lengths: on xuLarge rho has 30-40% of m nonzeros but
   // its rows hold 11-15% of A.  Row-wise when they hold at most
   // rowwiseDualFraction of nnz(A); same values up to summation order.
-  if (!(rowwiseDualFraction > 0)) return false;
+  if (!(rowwiseFraction() > 0)) return false;
   const int32_t* const rs = elig_.rowStart();
   const int32_t* const re = elig_.eligEnd();
   const double* const rv = rho.values();
-  const int64_t limit = int64_t(rowwiseDualFraction * double(lp_.numNz()));
+  const int64_t limit = int64_t(rowwiseFraction() * double(lp_.numNz()));
   int64_t work = 0;
   rowList_.clear();
   if (rho.indexed()) {
@@ -2871,7 +2873,7 @@ bool DualSimplex::lagrangianBoundFrom(bool baseCosts, double& bound) {
   long double* const dlRow = dlRowScratch_.data();
   double* const magRow = magRowScratch_.data();
   const bool rowwise =
-      rowwiseReducedCosts(lp_, y, nullptr, baseCost_.data(), rowwiseDualFraction, dlRow, magRow);
+      rowwiseReducedCosts(lp_, y, nullptr, baseCost_.data(), rowwiseFraction(), dlRow, magRow);
   ++(rowwise ? counters_.rowwiseDualPasses : counters_.columnwiseDualPasses);
   for (int j = 0; j < n_; ++j) {
     long double dl = baseCost_[size_t(j)];
@@ -3120,7 +3122,7 @@ bool DualSimplex::farkasProven(int r, double sign) {
   long double* const zRow = dlRowScratch_.data();
   double* const zabsRow = magRowScratch_.data();
   const bool rowwise =
-      rowwiseReducedCosts(lp_, yb.data(), nullptr, zeroCost_.data(), rowwiseDualFraction, zRow, zabsRow);
+      rowwiseReducedCosts(lp_, yb.data(), nullptr, zeroCost_.data(), rowwiseFraction(), zRow, zabsRow);
   ++(rowwise ? counters_.rowwiseDualPasses : counters_.columnwiseDualPasses);
   for (int j = 0; j < n_ && claim; ++j) {
     long double z = 0;

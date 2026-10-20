@@ -804,6 +804,14 @@ class DualSimplex {
   // row-wise over the rows with y_i != 0 when those hold at most this
   // fraction of nnz(A) (HBS_PIN_ROWWISE_DUALS; <= 0 always column-wise).
   double rowwiseDualFraction = 0.3;
+  // M7b: the dense-A passes (row-wise reduced costs, PRICE and Farkas sums,
+  // the eligible-partition diff at install, the verification estimate) are
+  // used only when nnz(A) >= denseRatio (n + m) (HBS_PIN_DENSE_RATIO; 0 =
+  // always): on sparse LPs their gain is small and their different rounding
+  // and partition order only move the pivot path (21-trace gate:
+  // ns1688347 10061 -> 15798 iterations, air04 +7%).  xuLarge 344,
+  // bmilplib 141; general30 9, OR30 9, air04 7.5, drayage 2, cap6000 2.
+  double denseRatio = 32.0;
   double verifyFullFraction = 0.5;
   // Incremental verification of the duals by row-wise delta updates of
   // the verified d_j (work = lengths of the rows whose dual moved) instead
@@ -1169,6 +1177,8 @@ class DualSimplex {
   std::vector<double> dRowScratch_, magRowScratch_;  // n: row-wise reduced costs (M7b)
   std::vector<long double> dlRowScratch_;            // n: row-wise L(y) sums (M7b)
   std::vector<double> zeroCost_;                     // n zeros (row-wise Farkas sums)
+  bool denseA_ = false;                              // nnz(A) >= denseRatio (n + m) (M7b)
+  double rowwiseFraction() const { return denseA_ ? rowwiseDualFraction : 0.0; }
   std::vector<int32_t> rayIndex_;
   std::vector<double> rayValue_;
   bool hasRay_ = false;
