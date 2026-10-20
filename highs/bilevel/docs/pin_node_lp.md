@@ -6,7 +6,8 @@ owner sets that distinct bit only within actual main-tree evaluation of a
 continuous complementarity model: real tree context, no side worker, no
 integral columns and at least one complementarity pair. Roots, probes,
 heuristics, sub-MIPs and mixed-integer relaxations stay native and do not
-prepare independent state (unless `HBS_PIN_MIP_NODES=1`, below). The existing `kLpHintNodeResolve` retains its
+prepare independent state (unless `HBS_PIN_MIP_NODES=1`, below; the
+complementarity probe's own LP copy has its own lane, M11 below). The existing `kLpHintNodeResolve` retains its
 native fast-lane meaning; it does not enable independent preparation or
 repair. Direct backend controls and tree-record replays must set the new
 bit explicitly. The lambda-cleanup lane (`HBS_PIN_CLEANUP`) is likewise on by default and `=0` keeps native cleanup. Cold bootstrap and unsupported or
@@ -98,6 +99,54 @@ other objects (complementarity probe, heuristic dives). Root seconds
 unchanged on 10 instances x 2 seeds (geo 1.002), 0 declines; the root loop can follow
 another degenerate vertex (general30-10: 11 -> 13 rounds, different root
 bound and tree).
+
+### Complementarity probe (M11, `HBS_PIN_PROBE_ROUTE`, default on)
+
+The root complementarity probe (`HighsMipSolverData::probePass`) solves its
+own LP copy (`complprobelp`, copied from the root relaxation) once per
+forced pair side: a column bound (`lambda <= 0`, `s` at its bound) or a row
+pin, under the probe's cutoff (the incumbent) and its iteration cap
+(`HBS_PROBE_ITERLIMIT`, 200), and reads back the status, the objective, the
+dual-feasibility / infeasibility maxima, the iteration-limit status, dual
+proofs and, for decided sides, the solution and basis statuses. With the
+route on (unset or `1`; `0` keeps every probe solve native; inert when
+`HBS_PIN_NODE_LP=0`) every solve of that copy after its first one carries
+`kLpHintComplProbe` (plus `kLpHintBilevelPairTree` on a pure-pair model,
+MIP-node workspace settings otherwise) and is answered by that copy's own
+engine, with the tree's statuses (Cutoff as `kObjectiveCutoff` with a
+verified bound, Infeasible with a Farkas ray), exports, work charge and
+decline path. The first (warm) solve of each pass stays native; at its
+Optimal end the engine is seeded from that native basis and the pass base
+is checkpointed (`saveIterate`). Each forced side restores the checkpoint
+(`restoreIterate`) and replays the bound edits since it; once sides have
+been decided, the next LP-backed side first re-solves the base from the
+checkpoint and checkpoints it again (`rebase`, its effort kept off the
+probe's gate clock), so a side never replays a growing list of decisions.
+Probe policy (order, stalls, gates, decisions) is unchanged. The parallel
+pass's side workers (`setSideThreadMode` copies) and the pre-sniff copy stay
+native; each copy has its own backend, so no engine is shared.
+`HBS_PIN_PROBE_RESTORE=chain|base|optimal|rebase` (diagnostic, default
+`rebase`): chain = each solve warm from the previous one's end (as native);
+base = from the pass-base checkpoint without re-basing; optimal =
+checkpoint at every Optimal solve, restored after other outcomes. Report
+lines `PIN_NODE_PROBE` (solves, shaped, accepted, declined, engine pivots,
+native starts, engine / native wall, accepted by status) and
+`PIN_NODE_PROBE_CUTOFF` (the probe workspace's cutoff checks / claims /
+screens). Census `HBS_PIN_PROBE_LOG=<path>`: one `PROBELP` line per probe LP
+solve (kind warm / colU / colL / rowU / rowL / rebase / base / sniff,
+statuses, iterations, wall, bound, refuted, proof, engine outcome), one
+`PROBEPASS` per pass and one `PROBEDEC` with the pass's sorted decided sides
+(compare two runs as sets).
+
+Measured (M11, `~/benchmarks/pin-node-lp-20261018/reports/M11-seam-log.md`):
+chain restore costs 1.4-1.6x native probe LP wall on xuLarge1000-1 (3.4x
+iterations from degraded warm starts, late cutoff claims, 13 fixings lost to
+limit-outs); base restore replays every decision (xu 112 iterations per
+side); optimal restore limit-outs on OR5x250 (36 of 43 fixings); rebase keeps
+every fixing. Panel (8 instances x 2 seeds, -t 300 / OR30 120): probe LP
+wall geo 0.39-0.43x of native, root 0.68-0.74x, total of solved runs 0.90x;
+fixings identical in 15 of 16 runs (OR30x100-10 seed 0: one more, a native
+limit-out), objectives identical, 0 declines.
 
 ## Engine `sparse` (pinlp, default)
 

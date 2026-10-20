@@ -181,6 +181,16 @@ class HighsLpRelaxation {
   } root_pre_;
   // M8b: a node solve of a heuristic search's evaluateNode (dives).
   bool pin_dive_context_ = false;
+  // M11: this is the complementarity probe's private LP copy (complprobelp;
+  // not copied by the copy constructor, so the parallel pass's worker copies
+  // stay native).
+  bool pin_probe_context_ = false;
+  // M11: the last solve's engine outcome under kLpHintComplProbe: 0 not
+  // routed, 1 engine accepted, -1 declined to native, 2 routed but not
+  // engine-shaped (native).
+  int last_probe_engine_ = 0;
+  bool probe_ckpt_ = false;  // pinProbeCheckpoint holds an engine checkpoint
+  bool probe_restore_due_ = false;  // mode 3: the last solve was not Optimal
   // lpsolver->solve, recorded by HBS_NODE_LP_TRACE when a trace is open
   // (HighsLpBackend::setNodeLpTrace arms it for this one call).
   LpReturn solveTraced(const LpSolveRequest& request, LpSolveResult& result);
@@ -241,6 +251,30 @@ class HighsLpRelaxation {
   // kLpHintRootResolve.  The first (cold) root solve, sub-MIPs, side-thread
   // copies and every other LP object (probes, heuristics, SD) stay native.
   static bool pinRootEnabled();
+  // M11 (HBS_PIN_PROBE_ROUTE): the complementarity probe's warm re-solves
+  // (complprobelp past its first solve, main thread) on the node engine,
+  // kLpHintComplProbe.
+  static bool pinProbeEnabled();
+  void setPinProbeContext(bool on) { pin_probe_context_ = on; }
+  // HBS_PIN_PROBE_RESTORE=base|rebase: every forced side starts from the engine
+  // checkpoint of the pass base (taken by pinProbeCheckpoint after the warm
+  // solve, seeding the engine from that native optimum if none is loaded);
+  // pinProbeRestore reinstalls it before the next probe solve, which then
+  // replays the bound edits since the checkpoint.
+  static int pinProbeMode();
+  bool pinProbeCheckpoint();
+  void pinProbeRestore();
+  // HBS_PIN_PROBE_RESTORE=optimal: a probe solve that ends Optimal becomes the
+  // checkpoint; after any other outcome (cutoff, infeasible, limit) the
+  // next probe solve starts from the last checkpoint instead.
+  void pinProbeAfterSolve(Status st);
+  bool pinProbeHasCheckpoint() const { return probe_ckpt_; }
+  // A new pass: forget the previous pass's checkpoint.
+  void pinProbeResetCheckpoint() {
+    probe_ckpt_ = false;
+    probe_restore_due_ = false;
+  }
+  int lastProbeEngineOutcome() const { return last_probe_engine_; }
 
   void setProfiling(HighsProfiling* profiling);
   // A private profiling target for a copy solved off the MIP's solve thread

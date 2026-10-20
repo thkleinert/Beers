@@ -230,6 +230,67 @@ bool HighsLpRelaxation::pinRootEnabled() {
   return on;
 }
 
+// M11 (HBS_PIN_PROBE_ROUTE, default on; =0 native): the complementarity
+// probe's warm re-solves on the engine (inert when HBS_PIN_NODE_LP=0).
+// Panel (reports/M11-seam-log.md, 8 instances x 2 seeds): probe LP wall geo
+// 0.39-0.43x, root 0.68-0.74x, total of solved runs 0.90x, fixings
+// identical in 15 of 16 runs (OR30x100-10 seed 0: one more), objectives
+// identical, 0 declines.
+// 0 off; else the restore policy (HBS_PIN_PROBE_RESTORE, diagnostic): 1
+// chain (each probe solve warm from the previous one's end state, as the
+// native probe), 2 base (every probe from the pass base's checkpoint, the
+// decided sides replayed), 3 optimal (checkpoint at every Optimal probe
+// solve, restored after any other outcome), 4 rebase (default: base
+// checkpoint, re-solved and re-taken before the next probe once sides were
+// decided).  M11 census: chain 1.4-1.6x native LP wall on xu (iterations
+// 3.4x, cutoff claims late, 28 limit-outs, 13 fixings lost), base replays
+// the decisions (xu 112 iterations/probe), optimal loses OR5x250 fixings
+// (200 limit-outs); rebase keeps every fixing at 0.15-0.4x native LP wall.
+int HighsLpRelaxation::pinProbeMode() {
+  static const int mode = [] {
+    const char* v = std::getenv("HBS_PIN_PROBE_ROUTE");
+    if (v != nullptr && std::string(v) == "0") return 0;
+    const char* r = std::getenv("HBS_PIN_PROBE_RESTORE");
+    const std::string s = r ? r : "rebase";
+    return s == "chain" ? 1 : s == "base" ? 2 : s == "optimal" ? 3 : 4;
+  }();
+  return mode;
+}
+
+bool HighsLpRelaxation::pinProbeEnabled() { return pinProbeMode() > 0; }
+
+bool HighsLpRelaxation::pinProbeCheckpoint() {
+  probe_ckpt_ = false;
+  if (!pin_probe_context_ || side_thread_mode_ || pinProbeMode() < 2)
+    return false;
+  HighsLpBackend* backend = HighsLpBackend::from(lpsolver.get());
+  if (!backend) return false;
+  const bool pair_model = mipsolver.mipdata_->integral_cols.empty() &&
+                          mipsolver.mipdata_->numComplementarityPairs() > 0;
+  if (!backend->seedProbeEngine(!pair_model)) return false;
+  probe_ckpt_ = lpsolver->saveIterate() == LpReturn::kOk &&
+                backend->hasSavedPinIterate();
+  return probe_ckpt_;
+}
+
+void HighsLpRelaxation::pinProbeAfterSolve(Status st) {
+  if (pinProbeMode() != 3 || !pin_probe_context_ || side_thread_mode_) return;
+  probe_restore_due_ = st != Status::kOptimal;
+  if (!probe_restore_due_) pinProbeCheckpoint();
+}
+
+void HighsLpRelaxation::pinProbeRestore() {
+  if (!probe_ckpt_) return;
+  if (pinProbeMode() == 3 && !probe_restore_due_) return;
+  probe_restore_due_ = false;
+  HighsLpBackend* backend = HighsLpBackend::from(lpsolver.get());
+  if (!backend || !backend->hasSavedPinIterate()) {
+    probe_ckpt_ = false;
+    return;
+  }
+  lpsolver->restoreIterate();
+}
+
 bool HighsLpRelaxation::pinRootRouteApplies() const {
   const HighsMipSolverData* md = mipsolver.mipdata_.get();
   return md && md->root_eval_active_ && !mipsolver.submip &&
@@ -421,6 +482,16 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
     request.hints |= kLpHintRootResolve;
     if (pair_model) request.hints |= kLpHintBilevelPairTree;
   }
+  // M11: the complementarity probe's private LP copy, past its first
+  // (native) solve: each forced side is bound edits since the previous
+  // solve (the release of the last side, decided sides, the new force)
+  // under the probe's cutoff and iteration cap.  Main thread only: the
+  // parallel pass's side workers (setSideThreadMode copies) stay native.
+  else if (pin_probe_context_ && !side_thread_mode_ && pinProbeEnabled() &&
+           solves_since_load_ > 0 && lpsolver->basisValid()) {
+    request.hints |= kLpHintComplProbe;
+    if (pair_model) request.hints |= kLpHintBilevelPairTree;
+  }
   else if (!side_thread_mode_ && (pin_trial_context_ || pin_dive_context_)) {
     const bool route =
         pin_trial_context_
@@ -438,7 +509,8 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
   if (pin_dive_context_) request.hints |= kLpHintHeurDive;
   const bool tree_node = !(request.hints & (kLpHintStrongTrial |
                                              kLpHintHeurDive |
-                                             kLpHintRootResolve));
+                                             kLpHintRootResolve |
+                                             kLpHintComplProbe));
   const bool census = rootCensusFile() != nullptr;
   if (census) rootCensus(true, request.hints, 0.0);
   const auto census_t0 = std::chrono::steady_clock::now();
@@ -450,11 +522,27 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
   if (s2) lpsolver->getBasis(s2_start);
   s2_shadow_valid = false;
   LpSolveResult result;
+  HighsLpBackend* probe_backend =
+      (request.hints & kLpHintComplProbe) ? HighsLpBackend::from(lpsolver.get())
+                                          : nullptr;
+  const int64_t probe_acc0 =
+      probe_backend ? probe_backend->pinNodeStats().probe_accepted : 0;
+  const int64_t probe_dec0 =
+      probe_backend ? probe_backend->pinNodeStats().probe_declined : 0;
   if (trace)
     solveTraced(request, result);
   else
     lpsolver->solve(request, result);
   ++solves_since_load_;
+  last_probe_engine_ = 0;
+  if (probe_backend) {
+    if (probe_backend->pinNodeStats().probe_accepted > probe_acc0)
+      last_probe_engine_ = 1;
+    else if (probe_backend->pinNodeStats().probe_declined > probe_dec0)
+      last_probe_engine_ = -1;
+    else
+      last_probe_engine_ = 2;  // routed, not engine-shaped (native)
+  }
   if (census)
     rootCensus(false, request.hints,
                std::chrono::duration<double>(

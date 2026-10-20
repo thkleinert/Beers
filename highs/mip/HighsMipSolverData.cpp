@@ -7,7 +7,9 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 #include "mip/HighsMipSolverData.h"
 
+#include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -16,6 +18,7 @@
 #include <mutex>
 #include <random>
 #include <sstream>
+#include <string>
 
 #include "../extern/pdqsort/pdqsort.h"
 #include "bilevel/core/det_effort.hpp"
@@ -89,6 +92,17 @@ constexpr HighsInt kPresniffIterLimit = 1000;
 // (was HBS_PROBE_PERTURB).  The per-side explore-then-commit stall is
 // unconditional (was HBS_PROBE_ADAPT); the improving-solution bound and the
 // dual proofs are always harvested (were HBS_PROBE_ROOTLB / _DUALPROOF).
+// M11 diagnostic (HBS_PIN_PROBE_LOG=<path>): the probe LP census -- one
+// PROBELP line per LP solve of a probe pass (warm base solve, forced side,
+// base re-solve, pre-sniff copy), one PROBEPASS line per pass and one
+// PROBEDEC line with the pass's decided sides.  nullptr when off.
+static FILE* probeCensusFile() {
+  static FILE* f = [] {
+    const char* path = std::getenv("HBS_PIN_PROBE_LOG");
+    return path ? std::fopen(path, "w") : nullptr;
+  }();
+  return f;
+}
 constexpr double kProbeFutilitySecs = 30.0;    // was HBS_PROBE_FUTILITY
 constexpr int kProbeDecPropBatch = 8;          // was HBS_PROBE_DECPROP
 constexpr double kProbeTailFrac = 1.0;         // was HBS_PROBE_TAIL_FRAC
@@ -1262,6 +1276,9 @@ void HighsMipSolverData::complementarityProbeSeedLp(
   // recovery: that recovery costs orders of magnitude more than the probe LP
   // and replaces the warm basis wholesale.
   complprobelp->setNoRecoveryResolve();
+  // M11: its warm re-solves may run on the node engine (HBS_PIN_PROBE_ROUTE);
+  // the first solve after the copy stays native.
+  complprobelp->setPinProbeContext(true);
   // Cost perturbation stays ON for probe LPs -- it is LOAD-BEARING, not just
   // anti-cycling: the PERTURBED dual objective crossing the cutoff triggers
   // the objective-bound bailout (confirmed by the exact Lagrangian check).
@@ -1472,11 +1489,49 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   if (dom.infeasible()) return true;
   const bool use_lp = lp != nullptr;
   HighsLpRelaxation::Status warm_status = HighsLpRelaxation::Status::kNotSet;
+  FILE* const census = probeCensusFile();
+  static std::atomic<int> census_pass_seq{0};
+  const int census_pass = census ? ++census_pass_seq : 0;
+  const double census_pass_t0 = census ? mipsolver.timer_.read() : 0.0;
+  size_t census_solves = 0;
+  int64_t census_iters = 0;
+  double census_lp_s = 0.0;
+  // One PROBELP line: kind, HighsLpRelaxation status, LP status, iterations,
+  // wall, the bound it gave (z), refuted, dual proof harvested, engine
+  // outcome (0 native, 1 engine, -1 declined, 2 routed but not shaped).
+  auto censusSolve = [&](HighsLpRelaxation* l, const char* kind,
+                         HighsLpRelaxation::Status st, int64_t iters,
+                         double secs, double z, bool proof) {
+    if (!census) return;
+    ++census_solves;
+    census_iters += iters;
+    census_lp_s += secs;
+    std::fprintf(census,
+                 "PROBELP pass=%d par=%d kind=%s st=%d lpst=%d it=%lld "
+                 "ms=%.3f z=%.10g ref=%d proof=%d eng=%d dfeas=%d\n",
+                 census_pass, share ? 1 : 0, kind, int(st),
+                 int(l->currentLpStatus()), (long long)iters, 1e3 * secs, z,
+                 int(z >= cutoff), int(proof), l->lastProbeEngineOutcome(),
+                 int(l->unscaledDualFeasible(st)));
+  };
   if (use_lp) {
     lp->setObjectiveLimit(cutoff);
+    const int64_t census_it0 = lp->getNumLpIterations();
+    const auto census_t0 = std::chrono::steady_clock::now();
     HighsLpRelaxation::Status wst =
         lp->resolveLp(&dom);  // warm the LP against the capped base domain
     warm_status = wst;
+    if (census)
+      censusSolve(lp, "warm", wst, lp->getNumLpIterations() - census_it0,
+                  std::chrono::duration<double>(
+                      std::chrono::steady_clock::now() - census_t0)
+                      .count(),
+                  lp->unscaledDualFeasible(wst) ? lp->getObjective() : -kHighsInf,
+                  false);
+    // HBS_PIN_PROBE_ROUTE: the pass base becomes the engine checkpoint
+    // every forced side starts from.
+    lp->pinProbeResetCheckpoint();
+    if (wst == HighsLpRelaxation::Status::kOptimal) lp->pinProbeCheckpoint();
     if (probeEnv().trace)
       fprintf(stderr,
               "[probe] warm: rows=%d st=%d dualfeas=%d obj=%.6g cutoff=%.6g\n",
@@ -1625,9 +1680,38 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   // below the cutoff, or -inf when no valid bound is available (LP not
   // dual-feasible / propagation-only mode). Leaves `dom` unchanged -- the force
   // is backtracked. A returned bound >= cutoff means the side is refuted.
+  // HBS_PIN_PROBE_RESTORE=rebase (the route's default): decided sides since
+  // the engine checkpoint of the pass base; the next LP-backed eval first
+  // re-solves the base (from the checkpoint) and checkpoints it again, so
+  // forced sides do not replay a growing list of decisions.  The re-solve's effort is kept off the gate
+  // clock (it is checkpoint upkeep, not a probe).
+  const bool rebase_mode =
+      use_lp && HighsLpRelaxation::pinProbeMode() == 4;
+  size_t dec_since_ckpt = 0;
   auto evalSide = [&](const HighsDomainChange& force,
                       bool lp_allowed = true) -> double {
     ++dbg_scanned;
+    if (rebase_mode && dec_since_ckpt > 0 && lp_allowed && !in_presniff &&
+        !(lp_off && dbg_scanned < capout_resume_at) && !dom.infeasible() &&
+        lp->pinProbeHasCheckpoint()) {
+      dec_since_ckpt = 0;
+      const double e0 = futilityElapsed();
+      const int64_t census_it0 = lp->getNumLpIterations();
+      const auto census_t0 = std::chrono::steady_clock::now();
+      lp->pinProbeRestore();
+      const HighsLpRelaxation::Status st = lp->resolveLp(&dom);
+      lp_dirty = false;
+      if (census)
+        censusSolve(lp, "rebase", st, lp->getNumLpIterations() - census_it0,
+                    std::chrono::duration<double>(
+                        std::chrono::steady_clock::now() - census_t0)
+                        .count(),
+                    lp->unscaledDualFeasible(st) ? lp->getObjective()
+                                                 : -kHighsInf,
+                    false);
+      gate_excluded_effort += futilityElapsed() - e0;
+      if (st == HighsLpRelaxation::Status::kOptimal) lp->pinProbeCheckpoint();
+    }
     // Per-eval propagation of the force (HBS_PROBE_EVALPROP: 2 = adaptive,
     // the default; 1 = always; 0 = never).  Skipping is VALID: the LP solves
     // a weaker relaxation, so z can only be weaker -- fewer decisions at
@@ -1663,7 +1747,17 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       const double capout_e0 = capout_k > 0 ? futilityElapsed() : 0.0;
       const int64_t it_before = lp->getNumLpIterations();
       const double gate_e0 = gate_drain_pending ? futilityElapsed() : 0.0;
+      const auto census_t0 = census ? std::chrono::steady_clock::now()
+                                    : std::chrono::steady_clock::time_point();
+      lp->pinProbeRestore();
       HighsLpRelaxation::Status st = lp->resolveLp(&dom);
+      lp->pinProbeAfterSolve(st);
+      const double census_secs =
+          census ? std::chrono::duration<double>(
+                       std::chrono::steady_clock::now() - census_t0)
+                       .count()
+                 : 0.0;
+      const size_t census_proofs0 = proofs ? proofs->size() : 0;
       if (gate_drain_pending) {
         gate_excluded_effort += futilityElapsed() - gate_e0;
         gate_drain_pending = false;
@@ -1761,6 +1855,16 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       } else {
         z = -kHighsInf;  // no valid bound
       }
+      if (census)
+        censusSolve(lp,
+                    in_presniff ? "sniff"
+                    : force.isRow
+                        ? (force.boundtype == HighsBoundType::kUpper ? "rowU"
+                                                                      : "rowL")
+                        : (force.boundtype == HighsBoundType::kUpper ? "colU"
+                                                                      : "colL"),
+                    st, last_lp_iters, census_secs, z,
+                    proofs && proofs->size() > census_proofs0);
     } else {
       // LP skipped: aborted direction, or unavailable.  No valid lower bound
       // either way.
@@ -1810,6 +1914,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
               "[probe] first decision after %zu evals / %.2f effort-secs\n",
               dbg_scanned, futilityElapsed());
     out.push_back(side);
+    ++dec_since_ckpt;
     if (trace_time) {
       dbg_last_dec_eval = dbg_scanned;
       dbg_last_dec_lpwall = dbg_t_lp;
@@ -1882,6 +1987,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       }
       dom.changeBound(d, HighsDomain::Reason::unspecified());
       lp_dirty = true;
+      ++dec_since_ckpt;
       dbg_drain_pending = true;
       gate_drain_pending = true;
       if (!dom.infeasible() && dec_prop > 0 && ++dec_since_prop >= dec_prop) {
@@ -2461,7 +2567,18 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
     if (redcost_on && !proved && use_lp) {
       if (sweep_decisions > 0 || !lp->solveInfoCurrent()) {
         // Re-solve the base so the duals describe the swept domain.
+        const int64_t census_it0 = lp->getNumLpIterations();
+        const auto census_t0 = std::chrono::steady_clock::now();
         HighsLpRelaxation::Status st = lp->resolveLp(&dom);
+        if (census)
+          censusSolve(lp, "base", st, lp->getNumLpIterations() - census_it0,
+                      std::chrono::duration<double>(
+                          std::chrono::steady_clock::now() - census_t0)
+                          .count(),
+                      lp->unscaledDualFeasible(st) ? lp->getObjective()
+                                                   : -kHighsInf,
+                      false);
+        if (st == HighsLpRelaxation::Status::kOptimal) lp->pinProbeCheckpoint();
         last_lp_genuine = lpGenuineOptimal(st);
         lp_dirty = false;
       } else {
@@ -2612,6 +2729,15 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
               dbg_t_lp);
     }
   }
+  if (census)
+    std::fprintf(census,
+                 "PROBEPASS pass=%d par=%d evals=%zu lp_solves=%zu iters=%lld "
+                 "lp_s=%.6f pass_s=%.6f prop_ref=%zu lp_ref=%zu decisions=%zu "
+                 "proved=%d cutoff=%.10g\n",
+                 census_pass, share ? 1 : 0, dbg_scanned, census_solves,
+                 (long long)census_iters, census_lp_s,
+                 mipsolver.timer_.read() - census_pass_t0, dbg_prop, dbg_lpref,
+                 out.size(), int(proved), cutoff);
   // Signal closure to the peer workers of a parallel pass (their drains and
   // the shared cancel pick it up).
   if (share && proved) share->proved.store(true, std::memory_order_relaxed);
@@ -2917,6 +3043,27 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
                   order, stall_limit, no_cancel, decisions, cfg, sinks);
   }
 
+  // M11 census: the decided sides of this root probe (sorted, so two runs
+  // compare as sets).
+  if (FILE* census = probeCensusFile()) {
+    std::vector<std::string> keys;
+    keys.reserve(decisions.size());
+    for (const HighsDomainChange& d : decisions) {
+      char buf[96];
+      std::snprintf(buf, sizeof buf, "%c%d%c%.9g", d.isRow ? 'r' : 'c',
+                    int(d.column),
+                    d.boundtype == HighsBoundType::kUpper ? 'U' : 'L',
+                    d.boundval);
+      keys.emplace_back(buf);
+    }
+    std::sort(keys.begin(), keys.end());
+    std::fprintf(census, "PROBEDEC t=%.3f cutoff=%.10g proved=%d n=%zu",
+                 mipsolver.timer_.read(), upper_limit,
+                 int(proved_no_improvement), keys.size());
+    for (const std::string& k : keys) std::fprintf(census, " %s", k.c_str());
+    std::fprintf(census, "\n");
+    std::fflush(census);
+  }
   // Seed pseudocosts from the harvested one-sided bounds (rule 2 only): each
   // forced column moved from its root LP value down to 0 with the observed
   // objective degradation -- exactly a down-branch pseudocost observation. Done
