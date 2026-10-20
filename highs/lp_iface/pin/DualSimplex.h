@@ -264,6 +264,7 @@ struct Counters {
   int64_t freshChecks = 0;        // fresh x_B / d recomputations before Optimal
   int64_t freshRepairs = 0;       // ... that found an infeasibility
   int64_t freshObjErrors = 0;     // verifications whose objective error asked for fresh values (M7b)
+  int64_t rowwisePrices = 0;      // per-solve PRICE passes run row-wise (priceRows, M7b)
   int64_t rowwiseDualPasses = 0;  // full reduced-cost passes run row-wise (sparse y, M7b)
   int64_t columnwiseDualPasses = 0;  // ... column-wise (L(y) and verification only)
   int64_t unboxedCleanups = 0;    // primal cleanups for unboxed wrong signs at Optimal
@@ -983,6 +984,10 @@ class DualSimplex {
   void adaptPerturb();  // R2: perturbAtEntry from the adaptive trigger
   int chooseRow();
   void price(const IndexedVector& rho);
+  // M7b: row-wise PRICE of a per-solve rho weighted by row lengths; false
+  // (nothing done) when its rows hold more than rowwiseDualFraction of A.
+  bool priceRows(const IndexedVector& rho);
+  std::vector<int32_t> rowList_;  // priceRows scratch
   bool cutoffProven(double cutoff);
   // L(y) with fresh y (current costs) and original costs in d~ (C5); false
   // (bound = -inf) when a selected bound is infinite.  Leaves y and d~ in

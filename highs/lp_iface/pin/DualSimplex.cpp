@@ -1194,7 +1194,7 @@ bool DualSimplex::removeShifts() {
     if (rowRhs_.count() > 0 || !rowRhs_.indexed()) {
       PassScope p_(counters_, 8);
       factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
-      price(rho_);
+      if (!priceRows(rho_)) price(rho_);
       if (vBaseValid_) {
         const int32_t* const ri = rho_.index();
         for (int a = 0, c = rho_.count(); a < c; ++a) touchDualRow(ri[a]);
@@ -2583,6 +2583,53 @@ int DualSimplex::chooseRow() {
   return best;
 }
 
+bool DualSimplex::priceRows(const IndexedVector& rho) {
+  // M7b: the per-solve PRICE passes (entry perturbation, shift removal)
+  // price rho = B^-T dc_B over every eligible column.  price() goes
+  // row-wise only below 10% of m nonzeros; here the rows are weighted by
+  // their eligible lengths: on xuLarge rho has 30-40% of m nonzeros but
+  // its rows hold 11-15% of A.  Row-wise when they hold at most
+  // rowwiseDualFraction of nnz(A); same values up to summation order.
+  if (!(rowwiseDualFraction > 0)) return false;
+  const int32_t* const rs = elig_.rowStart();
+  const int32_t* const re = elig_.eligEnd();
+  const double* const rv = rho.values();
+  const int64_t limit = int64_t(rowwiseDualFraction * double(lp_.numNz()));
+  int64_t work = 0;
+  rowList_.clear();
+  if (rho.indexed()) {
+    const int32_t* const ri = rho.index();
+    for (int a = 0, c = rho.count(); a < c && work <= limit; ++a)
+      if (rv[ri[a]] != 0) {
+        rowList_.push_back(ri[a]);
+        work += re[ri[a]] - rs[ri[a]];
+      }
+  } else {
+    for (int i = 0; i < m_ && work <= limit; ++i)
+      if (rv[i] != 0) {
+        rowList_.push_back(i);
+        work += re[i] - rs[i];
+      }
+  }
+  if (work > limit) return false;
+  ++counters_.rowwisePrices;
+  factor_.noteIterationWork(work + int64_t(rowList_.size()));
+  const DualState& s = state_;
+  const int32_t* const col = elig_.colOf();
+  const double* const val = elig_.value();
+  alphaRow_.clear();
+  alphaRow_.dropIndex();
+  double* const av = alphaRow_.values();
+  for (int32_t i : rowList_) {
+    const double r = rv[i];
+    for (int32_t k = rs[i], end = re[i]; k < end; ++k) av[col[k]] += r * val[k];
+  }
+  for (int32_t i : rowList_)
+    if (s.status[size_t(n_ + i)] != kVarBasic) av[n_ + i] = -rv[i];
+  alphaRow_.pack(tol_.drop);
+  return true;
+}
+
 void DualSimplex::price(const IndexedVector& rho) {
   const DualState& s = state_;
   alphaRow_.clear();
@@ -3312,7 +3359,7 @@ void DualSimplex::perturbAtEntry(bool repair) {
       if (rowRhs_.count() > 0 || !rowRhs_.indexed()) {
         PassScope p_(counters_, 7);
         factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
-        price(rho_);
+        if (!priceRows(rho_)) price(rho_);
       }
       deltaReady = true;
       const double* const av = alphaRow_.values();
@@ -3351,7 +3398,7 @@ void DualSimplex::perturbAtEntry(bool repair) {
     if (!deltaReady) {
       PassScope p_(counters_, 7);
       factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
-      price(rho_);
+      if (!priceRows(rho_)) price(rho_);
     }
     if (vBaseValid_) {
       const int32_t* const ri = rho_.index();
