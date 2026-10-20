@@ -1081,6 +1081,20 @@ bool HighsLpBackend::sparseWorkspace() {
   }
   if (const char* share_env = std::getenv("HBS_PIN_SHARE_INEXACT"))
     ws->shareInexact = std::atoi(share_env) != 0;
+  // R5: integer-branching node LPs (binarized-leader rndgraph/tree, sub-MIP
+  // trees) run without the zero-cost entry perturbation.  It was tuned for
+  // the pair trees' vertex choice (M4b); here it moved the trees off the
+  // reference solver's: 6 seeds x 4 instances, engine ON vs OFF, nodes /
+  // LP iterations with it 1.01-1.25 / 1.02-1.37, without 0.86-1.01 /
+  // 0.93-0.98 (rndgraph-80: 1.25 / 1.37 -> 1.01 / 0.98), B&B geomean 1.23
+  // -> 1.10.  HBS_PIN_MIP_PERTURB=1 keeps the engine default.
+  if (pin_mip_lp_) {
+    static const bool keep = [] {
+      const char* e = std::getenv("HBS_PIN_MIP_PERTURB");
+      return e != nullptr && std::atoi(e) != 0;
+    }();
+    if (!keep) ws->ds.entryPerturb = false;
+  }
   pin_ws_ = std::move(ws);
   pin_work_seen_ = 0;
   clearPinEditLog();
@@ -2481,7 +2495,16 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       request.time_limit > 0 &&
       (!request.interrupt || !request.interrupt->load(std::memory_order_relaxed));
   const bool mip_node = pin_shape && (request.hints & kLpHintMipTreeNode);
-  if (mip_node) ++pin_stats_.mip_attempts;
+  if (mip_node) {
+    ++pin_stats_.mip_attempts;
+    // The routing of a backend does not change (a relaxation is either a
+    // pair tree or a MIP tree); a workspace built before the first MIP-node
+    // request is rebuilt with the MIP-node settings.
+    if (!pin_mip_lp_) {
+      pin_mip_lp_ = true;
+      if (pin_ws_) dropNodePinState();
+    }
+  }
   if (pin_shape && pinSparse()) {
     pin_seen_node_=true;
     ++pin_stats_.attempts;

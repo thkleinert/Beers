@@ -720,6 +720,10 @@ class HighsLpBackend : public LpSolverInterface {
   // Engine `sparse`: the resident workspace and the edit log.
   std::shared_ptr<pinlp::PinWorkspace> pin_ws_;
   bool pin_ws_refused_ = false;
+  // R5: this backend's tree solves are integer-branching MIP nodes
+  // (kLpHintMipTreeNode); their workspace runs without the entry cost
+  // perturbation (see sparseWorkspace).
+  bool pin_mip_lp_ = false;
   std::vector<LpIndex> pin_dirty_[2];      // [0] columns, [1] rows
   std::vector<uint8_t> pin_dirty_mark_[2];
   bool pin_log_overflow_ = false;
