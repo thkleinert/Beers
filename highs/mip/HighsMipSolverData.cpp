@@ -2658,6 +2658,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
         // 200 mushroom's aggregate pair capped out on the copy, lost its
         // promotion and the tree went 5 -> 1257 nodes (7.2 -> 11.0 s).
         sniff_lp->setIterationLimit(kPresniffIterLimit);
+        main_lp->sniffGuardTo(*sniff_lp);
         lp = sniff_lp.get();
         // M11b (HBS_PIN_PROBE_COPIES): the copy's own engine.  Its first
         // solve (warm, against the pass base) stays native; its optimum
@@ -2692,6 +2693,8 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       force_eval_prop = false;
       presniff_decisions = out.size();
       {
+        // R9: the copy's route-guard samples and verdict (sniff regime).
+        main_lp->sniffGuardFrom(*sniff_lp);
         lp = main_lp;
         if (!proved) {
           const HighsInt ncol = (HighsInt)dom.col_lower_.size();

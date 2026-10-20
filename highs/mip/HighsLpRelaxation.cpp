@@ -6,6 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 #include "mip/HighsLpRelaxation.h"
+#include "bilevel/core/det_effort.hpp"
 #include "util/HighsNodeLpTrace.h"
 
 #include <algorithm>
@@ -278,9 +279,149 @@ bool HighsLpRelaxation::pinProbeCopiesEnabled() {
   return on && pinProbeEnabled();
 }
 
+// R9 (HBS_PIN_PROBE_GUARD): the probe route's wall-rate guard
+// (ProbeRouteGuard).  Default on in wall mode (HBS_DETERMINISTIC=0) only: its
+// verdict reads the wall clock, which the deterministic contract excludes
+// (docs/determinism.md); =1 forces it on, =0 off.  Its unit of comparison is
+// the CAPPED solve: a probe solve that hits its iteration cap has done
+// exactly the cap's iterations from a probe start on either solver, so its
+// wall per iteration compares the two solvers on the same work.  Converged
+// solves are not compared: there the engine's checkpoint restore changes the
+// iteration count itself (opm2-z10-s4: engine sides 2-3 iterations where
+// native's chain caps out at 200), so neither a per-iteration nor a per-side
+// rate is like for like.  A route whose sides never cap out is never sampled.
+// HBS_PIN_PROBE_GUARD_RATIO (default 1.2): the engine/native ratio above
+// which the probe LP goes native.  HBS_PIN_PROBE_GUARD_ITERS (default 200,
+// one capped side): capped iterations per sample.  The engine sample ends
+// at the first capped solve, before the first base re-solve (rebase, 10x
+// cap) is due: co-100 paid 3 s for one inside a 400-iteration sample.
+// HBS_PIN_PROBE_GUARD_FLOOR_US (default 200): an engine sample at most this
+// many microseconds per iteration (a capped side <= 40 ms) is kept without
+// a native sample -- there is little to save, and a native sample changes
+// a few sides' warm starts.
+// Measured (~/benchmarks/pin-node-lp-20261018/reports/R9-probe-route-large-lps.md):
+// capped engine sides cost 1.4-6.5x native's on the large MIP-derived LPs
+// where the route lost (square47, supportcase6, co-100, irp, nursesched)
+// and 0.5-0.8x where it wins (neos-950242, opm2); a size rule does not
+// separate them, nor does the LP work count (engine vs native ticks per
+// capped iteration: 2.2x on neos-950242 and 2.8x on opm2, where the wall
+// ratio is 0.5x and 0.7x).
+namespace {
+struct ProbeGuardConfig {
+  bool on = true;
+  double ratio = 1.2;
+  int64_t iters = 200;
+  double floor_us = 200.0;
+  int max_native_solves = 32;
+  bool report = false;
+};
+const ProbeGuardConfig& probeGuardConfig() {
+  static const ProbeGuardConfig cfg = [] {
+    ProbeGuardConfig c;
+    // Wall-clock verdicts are outside the deterministic contract
+    // (docs/determinism.md): on by default only in wall mode
+    // (HBS_DETERMINISTIC=0); HBS_PIN_PROBE_GUARD=1 forces it on, =0 off.
+    c.on = !::highs::bilevel::core::det_effort();
+    if (const char* v = std::getenv("HBS_PIN_PROBE_GUARD"))
+      c.on = std::string(v) != "0";
+    if (const char* v = std::getenv("HBS_PIN_PROBE_GUARD_RATIO"))
+      c.ratio = std::max(0.0, std::atof(v));
+    if (const char* v = std::getenv("HBS_PIN_PROBE_GUARD_ITERS"))
+      c.iters = std::max<int64_t>(1, std::atoll(v));
+    if (const char* v = std::getenv("HBS_PIN_PROBE_GUARD_FLOOR_US"))
+      c.floor_us = std::max(0.0, std::atof(v));
+    c.report = std::getenv("HBS_PIN_NODE_LP_REPORT") != nullptr;
+    return c;
+  }();
+  return cfg;
+}
+}  // namespace
+
+int HighsLpRelaxation::probeGuardVerdict() const {
+  if (!probeGuardConfig().on) return 1;
+  switch (probe_guard_.phase) {
+    case ProbeRouteGuard::kEngine: return 1;
+    case ProbeRouteGuard::kNative: return 2;
+    default: return 0;
+  }
+}
+
+void HighsLpRelaxation::probeGuardRecord(bool engine, bool capped,
+                                         double secs, int64_t iters,
+                                         double work) {
+  const ProbeGuardConfig& cfg = probeGuardConfig();
+  ProbeRouteGuard& g = probe_guard_;
+  if (!cfg.on) return;
+  const char* verdict = nullptr;
+  if (g.phase == ProbeRouteGuard::kEngineSample) {
+    if (!engine || !capped || iters <= 0) return;
+    g.eng_s += secs;
+    g.eng_w += work;
+    g.eng_it += iters;
+    if (g.eng_it < cfg.iters) return;
+    if (1e6 * g.eng_s / double(g.eng_it) <= cfg.floor_us) {
+      g.phase = ProbeRouteGuard::kEngine;
+      verdict = "engine_floor";
+    } else {
+      g.phase = ProbeRouteGuard::kNativeSample;
+      probe_guard_release_ = true;
+      return;
+    }
+  } else if (g.phase == ProbeRouteGuard::kNativeSample) {
+    if (engine) return;
+    // Native's first probe solve pays its one-time start (measured 2.7 s on
+    // square47, 4.4 s on opm2 in the native probe itself): not its rate.
+    if (g.nat_solves++ == 0) return;
+    if (capped && iters > 0) {
+      g.nat_s += secs;
+      g.nat_w += work;
+      g.nat_it += iters;
+    }
+    if (g.nat_it >= cfg.iters) {
+      const double eng_rate = g.eng_s / double(g.eng_it);
+      const double nat_rate = g.nat_s / double(g.nat_it);
+      if (eng_rate > cfg.ratio * nat_rate) {
+        g.phase = ProbeRouteGuard::kNative;
+        verdict = "native";
+        // The engine checkpoint is not restored any more; no rebase.
+        probe_ckpt_ = false;
+        probe_restore_due_ = false;
+      } else {
+        g.phase = ProbeRouteGuard::kEngine;
+        verdict = "engine";
+      }
+    } else if (g.nat_solves > cfg.max_native_solves) {
+      // Native sides that do not cap out: no like-for-like sample.
+      g.phase = ProbeRouteGuard::kEngine;
+      verdict = "engine_nosample";
+    } else {
+      return;
+    }
+  } else {
+    return;
+  }
+  if (cfg.report)
+    std::fprintf(stderr,
+                 "PIN_NODE_PROBE_GUARD verdict=%s eng_it=%lld eng_us_it=%.1f "
+                 "nat_it=%lld nat_us_it=%.1f nat_solves=%d ratio=%.3f "
+                 "eng_w_it=%.1f nat_w_it=%.1f\n",
+                 verdict, (long long)g.eng_it,
+                 g.eng_it > 0 ? 1e6 * g.eng_s / double(g.eng_it) : 0.0,
+                 (long long)g.nat_it,
+                 g.nat_it > 0 ? 1e6 * g.nat_s / double(g.nat_it) : 0.0,
+                 g.nat_solves,
+                 g.eng_it > 0 && g.nat_it > 0 && g.nat_s > 0
+                     ? (g.eng_s / double(g.eng_it)) /
+                           (g.nat_s / double(g.nat_it))
+                     : 0.0,
+                 g.eng_it > 0 ? g.eng_w / double(g.eng_it) : 0.0,
+                 g.nat_it > 0 ? g.nat_w / double(g.nat_it) : 0.0);
+}
+
 bool HighsLpRelaxation::pinProbeCheckpoint() {
   probe_ckpt_ = false;
-  if (!pin_probe_context_ || pinProbeMode() < 2)
+  if (!pin_probe_context_ || pinProbeMode() < 2 ||
+      probe_guard_.phase == ProbeRouteGuard::kNative)
     return false;
   HighsLpBackend* backend = HighsLpBackend::from(lpsolver.get());
   if (!backend) return false;
@@ -299,7 +440,7 @@ void HighsLpRelaxation::pinProbeAfterSolve(Status st) {
 }
 
 void HighsLpRelaxation::pinProbeRestore() {
-  if (!probe_ckpt_) return;
+  if (!probe_ckpt_ || !probeGuardRoutes()) return;
   if (pinProbeMode() == 3 && !probe_restore_due_) return;
   probe_restore_due_ = false;
   HighsLpBackend* backend = HighsLpBackend::from(lpsolver.get());
@@ -509,7 +650,8 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
   // own backend and engine per thread) when HBS_PIN_PROBE_COPIES gives them
   // the probe context.
   else if (pin_probe_context_ && pinProbeEnabled() &&
-           solves_since_load_ > 0 && lpsolver->basisValid()) {
+           solves_since_load_ > 0 && lpsolver->basisValid() &&
+           probeGuardRoutes()) {
     request.hints |= kLpHintComplProbe;
     if (pair_model) request.hints |= kLpHintBilevelPairTree;
   }
@@ -550,6 +692,21 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
       probe_backend ? probe_backend->pinNodeStats().probe_accepted : 0;
   const int64_t probe_dec0 =
       probe_backend ? probe_backend->pinNodeStats().probe_declined : 0;
+  // R9: a probe solve the route would carry (engine, or native under the
+  // guard's native sample) feeds the guard.
+  const bool guard_solve = pin_probe_context_ && pinProbeEnabled() &&
+                           solves_since_load_ > 0 &&
+                           (probe_backend != nullptr ||
+                            probe_guard_.phase ==
+                                ProbeRouteGuard::kNativeSample);
+  if (probe_guard_release_ && !(request.hints & kLpHintComplProbe)) {
+    probe_guard_release_ = false;
+    if (HighsLpBackend* b = HighsLpBackend::from(lpsolver.get()))
+      b->dropPinKeepNative();
+  }
+  const auto guard_t0 = guard_solve ? std::chrono::steady_clock::now()
+                                    : std::chrono::steady_clock::time_point();
+  const double guard_w0 = guard_solve ? lpsolver->effort() : 0.0;
   if (trace)
     solveTraced(request, result);
   else
@@ -564,6 +721,14 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
     else
       last_probe_engine_ = 2;  // routed, not engine-shaped (native)
   }
+  if (guard_solve && last_probe_engine_ != -1)
+    probeGuardRecord(last_probe_engine_ == 1,
+                     result.status == LpStatus::kIterationLimit,
+                     std::chrono::duration<double>(
+                         std::chrono::steady_clock::now() - guard_t0)
+                         .count(),
+                     std::max<int64_t>(0, result.simplex_iterations),
+                     lpsolver->effort() - guard_w0);
   if (census)
     rootCensus(false, request.hints,
                std::chrono::duration<double>(
@@ -1088,6 +1253,7 @@ HighsLpRelaxation::HighsLpRelaxation(const HighsLpRelaxation& other)
       currentbasisstored(other.currentbasisstored),
       adjustSymBranchingCol(other.adjustSymBranchingCol),
       worker_(nullptr) {
+  probe_guard_ = other.probe_guard_;
   // clone() is the copy recipe: same options (HiGHS: output_flag off,
   // passOptions), model and basis; no callback, no profiling target.
   lpsolver = other.lpsolver->clone();

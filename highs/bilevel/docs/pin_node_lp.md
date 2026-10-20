@@ -148,6 +148,40 @@ wall geo 0.39-0.43x of native, root 0.68-0.74x, total of solved runs 0.90x;
 fixings identical in 15 of 16 runs (OR30x100-10 seed 0: one more, a native
 limit-out), objectives identical, 0 declines.
 
+Large MIP-derived LPs (R9, `~/benchmarks/pin-node-lp-20261018/reports/R9-probe-route-large-lps.md`).
+On square47, supportcase6, co-100, irp, nursesched and mushroom the route
+made the probe slower than native (probe 1.1-2x). Causes, from the census:
+(1) a capped engine side costs 1.4-6.5x a capped native side (same 200
+iterations; the engine refactors every ~60 updates, native far less, which
+dominates on dense or very large bases); (2) the base re-solve (`rebase`,
+10x cap) never converges on co-100 / supportcase6 / irp (2000-iteration
+re-solves, 3-6 s each, native solves no base at all); (3) on the pre-sniff
+the engine's restored 1-pivot sides reset the cap-out run that native's
+chain completes (square47: 8 instead of 4 solves of up to 1000 iterations);
+(4) on nursesched and mushroom the restored sides converge where native's
+chain caps out and pauses its LP, so the engine runs more LP solves for the
+same (zero) decisions. Remedies: after two consecutive capped base
+re-solves the pass stops re-solving the base (sides restore the carried
+checkpoint; a converging continuation resets the count, as on
+neos-686190), and an engine side that needs at most one pivot leaves the
+cap-out run unchanged (M11b's no-op rule, one pivot = the forced basic
+column leaving). Both are deterministic and on by default. The
+like-for-like fix for (1) and (4) is a wall-rate guard
+(`HBS_PIN_PROBE_GUARD`), on by default only in wall mode
+(`HBS_DETERMINISTIC=0`) because its verdict reads the clock: once an engine
+solve of the probe LP caps out, the following probe solves run natively
+(the engine is released without handing its basis over, so native
+continues from its own iterate; native's first solve, its one-time start,
+is not counted) until a native solve caps out; if the engine's wall per
+capped iteration exceeds 1.2x native's the LP stays native for the rest of
+the run, else the engine resumes from its checkpoint. The pre-sniff copies
+keep their own guard on the main LP, and a native verdict there carries
+over to the pass LP (the 1000-iteration solves amortise the engine's
+per-solve start better than the pass's 200-iteration sides). Engine samples
+below 200 us per capped iteration keep the engine without a native sample.
+Report line `PIN_NODE_PROBE_GUARD` (verdict, sampled iterations and wall
+per iteration of both solvers, ratio).
+
 ## Engine `sparse` (pinlp, default)
 
 `pinlp::DualSimplex` (`highs/lp_iface/pin/`) is our own sparse dual simplex:
