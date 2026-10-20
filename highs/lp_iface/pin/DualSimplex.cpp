@@ -139,7 +139,7 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_PARTIAL_SEED_ROWS")) partialSeedRows = std::atoi(e);
   // M6a primal phase 2 knobs.
   if (const char* e = std::getenv("HBS_PIN_PRIMAL_PRICING")) primalPricing = std::atoi(e);
-  if (const char* e = std::getenv("HBS_PIN_PRIMAL_EXACT_WEIGHTS")) primalExactWeights = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_PRIMAL_EXACT_WEIGHTS")) primalExactWeights = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_PRIMAL_PERTURB")) primalPerturb = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PRIMAL_PERTURB_AFTER")) primalPerturbAfter = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_PRIMAL_PERTURB_SCALE")) primalPerturbScale = std::atof(e);
@@ -230,6 +230,8 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   costEditList_.clear();
   pCand_.clear();
   pInCand_.assign(size_t(nm), 0);
+  pRej_.assign(size_t(nm), 0);
+  pRejList_.clear();
   rayExemptTol_.assign(size_t(nm), 0.0);
   rayExemptList_.clear();
   pWeight_.assign(size_t(nm), 1.0);
@@ -3922,6 +3924,11 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
     const double acr = av[r];
     if (std::fabs(acr) < 1e-7) {
       if (pivotLog) std::fprintf(pivotLog, "PC-smallpivot q=%d acr=%.3e\n", q, acr);
+      // R4: blocked only below the pivot tolerance: a zero-cost ray?
+      if (noiseRay(q, dir) != 0) {
+        alphaCol_.clear();
+        continue;
+      }
       alphaCol_.clear();
       return 1;
     }
@@ -4411,6 +4418,9 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
   primalPhase2Ran_ = true;
   const int nm = n_ + m_;
   const double* const colNorm2 = lp_.colNorm2();
+  const bool exactWeights =
+      primalExactWeights > 0 ||
+      (primalExactWeights < 0 && (weightUpdate == 1 || (weightUpdate == 0 && m_ <= approxWeightRows)));
   auto addCand = [&](int v) {
     if (!pInCand_[size_t(v)]) {
       pInCand_[size_t(v)] = 1;
@@ -4426,6 +4436,11 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
   };
   if (!pCandComplete_) rebuild();
   pCandComplete_ = false;  // maintained only inside this run
+  auto clearRejected = [&]() {
+    for (int32_t v : pRejList_) pRej_[size_t(v)] = 0;
+    pRejList_.clear();
+  };
+  clearRejected();
   // Devex reference framework: the nonbasics at the start of this run
   // (weights 1), stamped instead of cleared.
   if (++pwRun_ == 0) {
@@ -4499,6 +4514,7 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
           continue;
         }
         pCand_[k++] = v;
+        if (pRej_[size_t(v)]) continue;
         const double dj = s.d[size_t(v)];
         const double score =
             primalPricing == 1 ? dj * dj / weight(v) : std::fabs(dj) / tolD_[size_t(v)];
@@ -4510,7 +4526,12 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
       pCand_.resize(k);
     }
     if (q < 0) {
-      code = 0;
+      if (!pRejList_.empty()) {
+        primalFailReason_ = PinDecline::kPivotRejected;
+        code = 1;
+      } else {
+        code = 0;
+      }
       break;
     }
     const double dir = s.d[size_t(q)] < 0 ? 1.0 : -1.0;  // x_q moves this way
@@ -4529,60 +4550,70 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
       CycleScope rs_(counters_.primalCycles[2]);
       const bool perturbNow = primalPerturb && zeroSteps >= primalPerturbAfter;
       double thetaMax = s.upper[size_t(q)] - s.lower[size_t(q)];  // bound flip
+      // Pass 1 keeps the blocking candidates (position, exact ratio) so
+      // pass 2 scans only them (R4; same expressions, same results).
+      if (prPos_.size() < size_t(ac)) {
+        prPos_.resize(size_t(ac));
+        prT_.resize(size_t(ac));
+        prRate_.resize(size_t(ac));
+      }
+      int32_t* const cPos = prPos_.data();
+      double* const cT = prT_.data();
+      double* const cRate = prRate_.data();
+      int nc = 0;
+      const int32_t* const head = s.head.data();
+      double* const lo = s.lower.data();
+      double* const up = s.upper.data();
+      const double* const xv = s.x.data();
+      const double* const tolP = tolP_.data();
       for (int a = 0; a < ac; ++a) {
         const int i = ai[a];
         const double rate = dir * av[i];
         if (std::fabs(rate) <= 1e-9) continue;
-        const int v = s.head[size_t(i)];
-        const double tol = tolP_[size_t(v)];
+        const int v = head[i];
+        const double tol = tolP[v];
         double t;
         if (rate > 0) {
-          if (!(s.lower[size_t(v)] > -kLpInf)) continue;
-          if (perturbNow && !pbFlag_[size_t(v)] && s.x[size_t(v)] - s.lower[size_t(v)] <= tol) {
+          if (!(lo[v] > -kLpInf)) continue;
+          if (perturbNow && !pbFlag_[size_t(v)] && xv[v] - lo[v] <= tol) {
             const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
             pbFlag_[size_t(v)] = 1;
             pbVar_.push_back(v);
             pbSide_.push_back(1);
-            pbBound_.push_back(s.lower[size_t(v)]);
-            s.lower[size_t(v)] -= (1 + u) * primalPerturbScale * tol;
+            pbBound_.push_back(lo[v]);
+            lo[v] -= (1 + u) * primalPerturbScale * tol;
             touchVar(v);
             ++counters_.boundPerturbations;
           }
-          t = (s.x[size_t(v)] - s.lower[size_t(v)] + tol) / rate;
+          t = (xv[v] - lo[v] + tol) / rate;
+          cT[nc] = (xv[v] - lo[v]) / rate;
         } else {
-          if (!(s.upper[size_t(v)] < kLpInf)) continue;
-          if (perturbNow && !pbFlag_[size_t(v)] && s.upper[size_t(v)] - s.x[size_t(v)] <= tol) {
+          if (!(up[v] < kLpInf)) continue;
+          if (perturbNow && !pbFlag_[size_t(v)] && up[v] - xv[v] <= tol) {
             const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
             pbFlag_[size_t(v)] = 1;
             pbVar_.push_back(v);
             pbSide_.push_back(2);
-            pbBound_.push_back(s.upper[size_t(v)]);
-            s.upper[size_t(v)] += (1 + u) * primalPerturbScale * tol;
+            pbBound_.push_back(up[v]);
+            up[v] += (1 + u) * primalPerturbScale * tol;
             touchVar(v);
             ++counters_.boundPerturbations;
           }
-          t = (s.x[size_t(v)] - s.upper[size_t(v)] - tol) / rate;
+          t = (xv[v] - up[v] - tol) / rate;
+          cT[nc] = (xv[v] - up[v]) / rate;
         }
+        cPos[nc] = i;
+        cRate[nc] = std::fabs(rate);
+        ++nc;
         thetaMax = std::min(thetaMax, t);
       }
       double bestAlpha = 0;
       if (thetaMax < kLpInf) {
-        for (int a = 0; a < ac; ++a) {
-          const int i = ai[a];
-          const double rate = dir * av[i];
-          if (std::fabs(rate) <= 1e-9) continue;
-          const int v = s.head[size_t(i)];
-          double t;
-          if (rate > 0) {
-            if (!(s.lower[size_t(v)] > -kLpInf)) continue;
-            t = (s.x[size_t(v)] - s.lower[size_t(v)]) / rate;
-          } else {
-            if (!(s.upper[size_t(v)] < kLpInf)) continue;
-            t = (s.x[size_t(v)] - s.upper[size_t(v)]) / rate;
-          }
-          if (t <= thetaMax && std::fabs(rate) > bestAlpha) {
-            bestAlpha = std::fabs(rate);
-            r = i;
+        for (int c = 0; c < nc; ++c) {
+          const double t = cT[c];
+          if (t <= thetaMax && cRate[c] > bestAlpha) {
+            bestAlpha = cRate[c];
+            r = cPos[c];
             theta = std::max(t, 0.0);
           }
         }
@@ -4636,6 +4667,30 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
     }
     const double acr = av[r];
     if (std::fabs(acr) < 1e-7) {
+      // R4: blocked only by entries below the pivot tolerance (enigma:
+      // alpha 1.4e-9 at theta 6e10, max |alpha| 2): with those dropped the
+      // direction is a zero-cost ray -> d_q is noise (refine / exempt).
+      if (const int nr = noiseRay(q, dir)) {
+        alphaCol_.clear();
+        if (nr == 1) rebuild();
+        continue;
+      }
+    }
+    if (std::fabs(acr) < 1e-7 && pRejList_.size() < 8) {
+      // R4: another entering candidate first (the run declined here).
+      if (pivotLog) {
+        double amax = 0;
+        for (int k2 = 0; k2 < ac; ++k2) amax = std::max(amax, std::fabs(av[ai[k2]]));
+        std::fprintf(pivotLog, "PR q=%d acr=%.3e amax=%.3e theta=%.3e d/tolD=%.3e cand=%zu\n", q, acr, amax, theta,
+                     s.d[size_t(q)] / tolD_[size_t(q)], pCand_.size());
+      }
+      alphaCol_.clear();
+      pRej_[size_t(q)] = 1;
+      pRejList_.push_back(q);
+      ++counters_.primalPivotRejects;
+      continue;
+    }
+    if (std::fabs(acr) < 1e-7) {
       alphaCol_.clear();
       primalFailReason_ = PinDecline::kPivotRejected;
       code = 1;
@@ -4668,7 +4723,7 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
       if (accuracyFailuresThisSolve_ == 2) factor_.setRaisedThreshold(true);
       continue;
     }
-    if (primalExactWeights) {
+    if (exactWeights) {
       CycleScope ts_(counters_.primalCycles[4]);
       factor_.solveColumn(rho_, tau_, SolveClass::kTau);
     }
@@ -4730,7 +4785,7 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
           const int i = ai[a];
           if (i == r) continue;
           const double k = av[i] * inv;
-          w[i] = primalExactWeights
+          w[i] = exactWeights
                      ? std::max(std::max(w[i] - 2 * k * tv[i] + k * k * wr, k * k / pn2), tol_.weightMin)
                      : std::max(w[i], std::max(k * k * wr, tol_.weightMin));
         }
@@ -4746,6 +4801,7 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
       if (q < n_) elig_.setEligible(q, false);
       if (p < n_ && s.status[size_t(p)] != kVarFixed) elig_.setEligible(p, true);
       if (!pInCand_[size_t(p)] && phase2Violated(p)) addCand(p);
+      clearRejected();
       factor_.update(r, q, alphaCol_);
       for (int a = 0; a < ac; ++a) s.markPosition(ai[a], tolP_[size_t(s.head[size_t(ai[a])])]);
     }
@@ -4770,6 +4826,7 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
   rho_.clear();
   alphaRow_.clear();
   tau_.clear();
+  clearRejected();
   if (code != 4) alphaCol_.clear();
   if (!pbVar_.empty()) {
     removeBoundPerturbation();

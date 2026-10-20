@@ -2391,6 +2391,14 @@ void testCostWorkloads() {
     DualSimplex A, B, C;
     A.entryPerturb = false;
     B.entryPerturb = false;
+    // HBS_PIN_COSTWL_LANE=1: the lambda-cleanup lane's configuration
+    // (approximate DSE update, tolP 1e-9; R4).
+    if (const char* e = std::getenv("HBS_PIN_COSTWL_LANE"))
+      if (std::atoi(e) != 0)
+        for (DualSimplex* x : {&A, &B, &C}) {
+          x->weightUpdate = 2;
+          x->tolerances().primal = 1e-9;
+        }
     if (!A.load(md) || !B.load(md) || !C.load(md)) {
       check(false, "costwl " + name + " load");
       continue;

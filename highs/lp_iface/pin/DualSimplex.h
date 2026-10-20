@@ -208,6 +208,7 @@ struct Counters {
   // exempted when still wrong-signed within tolD (rayExempts).
   int64_t rayExempts = 0;
   int64_t dualRefines = 0;
+  int64_t primalPivotRejects = 0;  // R4: primal entering candidates skipped (|alpha_r| < 1e-7)
   // rdtsc cycles of primal phase 2: 0 pricing, 1 FTRAN a_q, 2 ratio test,
   // 3 BTRAN e_r + PRICE, 4 FTRAN tau, 5 updates + eta, 6 cost-edit entry.
   uint64_t primalCycles[7] = {};
@@ -780,10 +781,13 @@ class DualSimplex {
   // Primal phase 2 (M6a).  Pricing: 1 Devex reference weights (default),
   // 0 Dantzig (|d_j| / tolD_j); both over the maintained candidate set.
   int primalPricing = 1;
-  // Exact DSE weight update in primal iterations (one tau FTRAN each), so
-  // a following dual solve starts from exact weights; false: the max rule
-  // (no tau FTRAN, as weightUpdate = 2).
-  bool primalExactWeights = true;
+  // DSE weight update in primal iterations: exact (one tau FTRAN each, so
+  // a following dual solve starts from exact weights) or the max rule (no
+  // tau FTRAN, as weightUpdate = 2).  R4: -1 (default) follows the dual
+  // loop's update (exact iff weightUpdate == 1, or 0 with m <=
+  // approxWeightRows): the lambda-cleanup lane runs approximate weights, so
+  // its primal iterations skip the tau FTRAN too; 1 exact, 0 approximate.
+  int primalExactWeights = -1;
   // Lazy bound perturbation against primal degeneracy: after
   // primalPerturbAfter zero steps in a run, degenerate blockers get their
   // blocking bound moved outward by (1 + u) primalPerturbScale tolP_v;
@@ -990,6 +994,13 @@ class DualSimplex {
   // carried cost edits.
   std::vector<int32_t> pCand_;
   std::vector<uint8_t> pInCand_;
+  // R4: entering candidates whose ratio-test pivot was below 1e-7, skipped
+  // until the next basis change of the run (then the run declines only
+  // when every candidate is rejected).
+  std::vector<uint8_t> pRej_;
+  std::vector<int32_t> pRejList_;
+  std::vector<int32_t> prPos_;  // primal ratio test candidates (R4)
+  std::vector<double> prT_, prRate_;
   std::vector<double> pWeight_;
   std::vector<uint32_t> pwStamp_;  // pWeight_ valid iff stamp == pwRun_
   uint32_t pwRun_ = 0;
