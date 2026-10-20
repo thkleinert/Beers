@@ -35,6 +35,14 @@ struct CycleScope {
   ~CycleScope() { acc += cycles() - t0; }
 };
 
+// M7b pass anatomy: cycles and calls of Counters::passCycles[k].
+struct PassScope {
+  uint64_t& acc;
+  uint64_t t0;
+  PassScope(Counters& c, int k) : acc(c.passCycles[k]), t0(cycles()) { ++c.passCalls[k]; }
+  ~PassScope() { acc += cycles() - t0; }
+};
+
 inline double normBound(double v) {
   if (v >= kLpInfiniteBound) return kLpInf;
   if (v <= -kLpInfiniteBound) return -kLpInf;
@@ -118,6 +126,13 @@ DualSimplex::DualSimplex() {
                                               : compactEtas;
   if (const char* e = std::getenv("HBS_PIN_BASE_COST_BOUND")) baseCostBound = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_CUTOFF_INTERVAL")) cutoffCheckInterval = std::max(1, std::atoi(e));
+  if (const char* e = std::getenv("HBS_PIN_ELIG_DIFF")) eligDiffCost = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_CUTOFF_SCREEN")) cutoffScreenMode = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_FRESH_OBJ_ERROR")) freshObjError = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_CUTOFF_MARGIN")) cutoffScreenMargin = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_CUTOFF_BACKOFF")) cutoffBackoffCap = std::max(1, std::atoi(e));
+  if (const char* e = std::getenv("HBS_PIN_CUTOFF_SHADOW")) cutoffScreenShadow = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_CUTOFF_SCREEN_EVERY")) cutoffScreenEvery = std::max(1, std::atoi(e));
   if (const char* e = std::getenv("HBS_PIN_DUAL_PHASE1")) dualPhase1 = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_BOUND_CLEAN_Y")) boundCleanY = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PHASE1_SHIFT")) phase1ShiftLimit = std::atof(e);
@@ -221,6 +236,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   }
   state_.resize(n_, m_);
   baseCost_.assign(size_t(nm), 0.0);
+  costNzDirty_ = true;
   scale_.resize(size_t(nm));
   tolP_.resize(size_t(nm));
   tolD_.resize(size_t(nm));
@@ -271,6 +287,8 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   yScratch_.assign(size_t(m_), 0.0);
   boundY_.assign(size_t(m_), 0.0);
   boundD_.assign(size_t(n_), 0.0);
+  boundY0_.assign(size_t(m_), 0.0);
+  boundD0_.assign(size_t(n_), 0.0);
   exportBoundDuals_ = false;
   lastDualBound_ = -kLpInf;
   rowNnz_.assign(size_t(m_), 0);
@@ -449,7 +467,17 @@ bool DualSimplex::refactorAndRecompute(bool computeDuals) {
     if (rp.removed < n_) elig_.setEligible(rp.removed, varEligible(s.status[size_t(rp.removed)]));
   }
   { CycleScope ps_(counters_.extraCycles[17]); recomputePrimal(); }
-  { CycleScope ds_(counters_.extraCycles[18]); if (computeDuals) recomputeDuals(); }
+  {
+    CycleScope ds_(counters_.extraCycles[18]);
+    if (computeDuals) {
+      if (s.valid) {
+        PassScope p_(counters_, 10);
+        recomputeDuals();
+      } else {
+        recomputeDuals();
+      }
+    }
+  }
   CycleScope os_(counters_.extraCycles[19]);
   CompSum obj;
   for (int v = 0, nm = n_ + m_; v < nm; ++v)
@@ -1091,6 +1119,7 @@ bool DualSimplex::removeShifts() {
         s.d[size_t(v)] -= amount;
     }
     if (rowRhs_.count() > 0 || !rowRhs_.indexed()) {
+      PassScope p_(counters_, 8);
       factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
       price(rho_);
       if (vBaseValid_) {
@@ -1392,6 +1421,7 @@ int DualSimplex::verifyIncremental() {
 }
 
 bool DualSimplex::verifyFullPass() {
+  PassScope p_(counters_, 9);
   // All checks run on the scaled data; every comparison is of the form
   // |q'| <= tol' where q' and tol' are the original-unit quantity and
   // tolerance times the same power of two, so each check is exactly the
@@ -1648,6 +1678,7 @@ void DualSimplex::rebuildEligible() {
 
 bool DualSimplex::exchangeToBasis(const LpBasis& basis) {
   BasisFactor::WorkPause workPause_(factor_);  // install work, not iterations (M4f)
+  PassScope p_(counters_, 4);
   DualState& s = state_;
   if (!s.valid || !factor_.hasFactor() || factor_.refactorReason() != RefactorReason::kNone) {
     ++counters_.exchangeDeclines[0];
@@ -1773,6 +1804,7 @@ bool DualSimplex::exchangeToBasis(const LpBasis& basis) {
 }
 
 void DualSimplex::finishExchangeInstall(const LpBasis& basis) {
+  PassScope p_(counters_, 5);
   DualState& s = state_;
   invalidateVerifyBase();
   for (int32_t v : s.shifted) s.cost[size_t(v)] = baseCost_[size_t(v)];
@@ -1826,10 +1858,17 @@ bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights) {
   for (int32_t v : s.shifted) s.cost[size_t(v)] = baseCost_[size_t(v)];
   s.shifted.clear();
   s.valid = false;
-  setStatusFromBasis(basis);
-  if (!refactorAndRecompute(true)) return false;
-  rebuildEligible();
+  {
+    PassScope p_(counters_, 0);
+    setStatusFromBasis(basis);
+    if (!refactorAndRecompute(true)) return false;
+  }
+  {
+    PassScope p_(counters_, 1);
+    rebuildEligible();
+  }
   if (exact && !partial) {
+    PassScope p_(counters_, 2);
     computeExactWeights();
   } else if (carry) {
     for (int r = 0; r < m_; ++r) {
@@ -1839,7 +1878,10 @@ bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights) {
   } else {
     for (int r = 0; r < m_; ++r) s.w[size_t(r)] = 1.0;
   }
-  fixDualInfeasibility(true);
+  {
+    PassScope p_(counters_, 3);
+    fixDualInfeasibility(true);
+  }
   if (partial) {
     const uint64_t t0 = cycles();
     ++counters_.weightSeeds;
@@ -1987,6 +2029,10 @@ PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& re
   verifyFailuresThisSolve_ = 0;
   stallCount_ = 0;
   lastCutoffCheck_ = -1000000;
+  nextCutoffAt_ = 0;
+  cutoffBackoff_ = 1;
+  screenBackoff_ = 1;
+  cutoffCrossed_ = false;
   hasRay_ = false;
   exportBoundDuals_ = false;
   lastDualBound_ = -kLpInf;
@@ -2029,6 +2075,10 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
   verifyFailuresThisSolve_ = 0;
   stallCount_ = 0;
   lastCutoffCheck_ = -1000000;
+  nextCutoffAt_ = 0;
+  cutoffBackoff_ = 1;
+  screenBackoff_ = 1;
+  cutoffCrossed_ = false;
   hasRay_ = false;
   exportBoundDuals_ = false;
   lastDualBound_ = -kLpInf;
@@ -2551,6 +2601,13 @@ bool DualSimplex::lagrangianBound(double& bound) {
     bound = b0;
     return true;
   }
+  // The y0 vectors are kept (M7b) so that returning b0 after the y' pass
+  // needs no third pass: the exported duals (boundY_/boundD_) must be those
+  // of the returned bound.
+  if (c0) {
+    std::copy(boundY_.begin(), boundY_.end(), boundY0_.begin());
+    std::copy(boundD_.begin(), boundD_.end(), boundD0_.begin());
+  }
   double b1 = -kLpInf;
   const bool c1 = lagrangianBoundFrom(false, b1);
   if (c1 && (!c0 || b1 >= b0)) {
@@ -2561,8 +2618,10 @@ bool DualSimplex::lagrangianBound(double& bound) {
     bound = -kLpInf;
     return false;
   }
-  // The exported duals (boundY_/boundD_) must be those of the returned bound.
-  return lagrangianBoundFrom(true, bound);
+  boundY_.swap(boundY0_);
+  boundD_.swap(boundD0_);
+  bound = b0;
+  return true;
 }
 
 bool DualSimplex::lagrangianBoundFrom(bool baseCosts, double& bound) {
@@ -2581,6 +2640,7 @@ bool DualSimplex::lagrangianBoundFrom(bool baseCosts, double& bound) {
   // infeasible only by 9.9e-8 got L = 7.91 through y_i = 6e7 against the
   // reference's tolerance optimum 1.96).
   const DualState& s = state_;
+  ++counters_.cutoffPasses;
   double* const y = boundY_.data();
   rowRhs_.clear();
   const double* const yc = baseCosts ? baseCost_.data() : s.cost.data();
@@ -2667,6 +2727,115 @@ bool DualSimplex::lagrangianBoundFrom(bool baseCosts, double& bound) {
   return claim;
 }
 
+double DualSimplex::cutoffScreen() {
+  // L(y0) with y0 from the original basic costs: sum_j d~0_j x_j = c^T x
+  // for every x with A x = s and d~0 = 0 on the basics, so L(y0) = c^T x
+  // (original costs, current point) less the wrong-sign charges of d~0 and
+  // the C5 relaxed-bound charge.  The screen is c^T x: an upper estimate of
+  // the y0 bound without a matrix pass (shadow census on xu / bmilplib /
+  // general30: every claim had c^T x above the cutoff, and every failed
+  // check on xu and bmilplib had it below).  The shifted incremental
+  // objective c~^T x is the old trigger; it includes the perturbation.
+  // O(number of nonzero original costs).
+  if (costNzDirty_) {
+    costNz_.clear();
+    for (int v = 0, nm = n_ + m_; v < nm; ++v)
+      if (baseCost_[size_t(v)] != 0) costNz_.push_back(v);
+    costNzDirty_ = false;
+  }
+  const double* const x = state_.x.data();
+  const double* const c0 = baseCost_.data();
+  double L = lp_.offset();
+  for (int32_t v : costNz_) L += c0[v] * x[v];
+  return L;
+}
+
+bool DualSimplex::cutoffTrigger(double cutoff, bool atShiftRemoval) {
+  if (cutoffScreenMode <= 0) {
+    if (atShiftRemoval ? solveIterations_ == lastCutoffCheck_
+                       : solveIterations_ - lastCutoffCheck_ < cutoffCheckInterval)
+      return false;
+    lastCutoffCheck_ = solveIterations_;
+    return cutoffProven(cutoff);
+  }
+  // Screen when the shifted objective is above the cutoff (every
+  // cutoffScreenEvery-th iteration at first, doubling while screens fail);
+  // full check only when the screen clears the cutoff; a failed full check
+  // backs the next one off geometrically (1, 2, 4, ... cutoffBackoffCap).
+  if (atShiftRemoval ? solveIterations_ == lastCutoffCheck_ : solveIterations_ < nextCutoffAt_)
+    return false;
+  const bool first = !cutoffCrossed_;
+  cutoffCrossed_ = true;
+  bool full = cutoffScreenMode == 2 && first;
+  double est = -kLpInf;
+  if (!full) {
+    PassScope p_(counters_, 6);
+    ++counters_.cutoffScreens;
+    est = cutoffScreen();
+    full = est > cutoff + cutoffScreenMargin * (1 + std::fabs(cutoff));
+  }
+  if (cutoffScreenShadow) {
+    double exact = -kLpInf;
+    const bool ok = lagrangianBoundFrom(true, exact);
+    std::fprintf(stderr, "pin-cutoff-screen solve=%lld it=%lld est=%.12g exact=%.12g ok=%d cutoff=%.12g shifted=%zu obj=%.12g\n",
+                 (long long)counters_.solves, (long long)solveIterations_, est, exact, int(ok), cutoff,
+                 state_.shifted.size(), lp_.offset() + state_.objective);
+  }
+  if (!full) {
+    ++counters_.cutoffScreenSkips;
+    nextCutoffAt_ = solveIterations_ + screenBackoff_;
+    screenBackoff_ = std::min(2 * screenBackoff_, cutoffScreenEvery);
+    return false;
+  }
+  lastCutoffCheck_ = solveIterations_;
+  if (cutoffProven(cutoff)) return true;
+  nextCutoffAt_ = solveIterations_ + cutoffBackoff_;
+  cutoffBackoff_ = std::min(2 * cutoffBackoff_, cutoffBackoffCap);
+  return false;
+}
+
+void DualSimplex::debugGap(FILE* out) {
+  const DualState& s = state_;
+  double L = -kLpInf, Lx = -kLpInf;
+  const bool keepRelaxed = relaxedBound;
+  relaxedBound = false;
+  lagrangianBoundFrom(true, Lx);
+  relaxedBound = keepRelaxed;
+  std::fprintf(out, "gap: unrelaxed L0=%.12g\n", Lx);
+  const bool ok = lagrangianBoundFrom(true, L);
+  double ctx = lp_.offset();
+  for (int v = 0; v < n_ + m_; ++v) ctx += baseCost_[size_t(v)] * s.x[size_t(v)];
+  std::fprintf(out, "gap: ctx=%.12g L0=%.12g ok=%d obj=%.12g shifted=%zu valid=%d\n", ctx, L, int(ok),
+               lp_.offset() + s.objective, s.shifted.size(), int(s.valid));
+  std::vector<std::pair<double, int>> top;
+  for (int v = 0; v < n_ + m_; ++v) {
+    const uint8_t st = s.status[size_t(v)];
+    const double dt = v < n_ ? boundD_[size_t(v)] : boundY_[size_t(v - n_)];
+    const double lo = s.lower[size_t(v)], up = s.upper[size_t(v)], x = s.x[size_t(v)];
+    double charge = 0;
+    if (st == kVarBasic) {
+      charge = std::fabs(dt) * std::max(std::fabs(x - lo), std::fabs(up - x));
+      if (std::isinf(charge)) charge = std::fabs(dt) * 1e30;
+    } else if (dt != 0) {
+      const double b = dt > 0 ? lo : up;
+      charge = std::isinf(b) ? 1e30 * std::fabs(dt) : dt * (x - b);
+    }
+    double pinf = 0;
+    if (x < lo) pinf = lo - x;
+    if (x > up) pinf = x - up;
+    if (charge > 1e-6 || pinf > 0) top.push_back({std::max(charge, pinf), v});
+  }
+  std::sort(top.begin(), top.end(), [](const std::pair<double, int>& a, const std::pair<double, int>& b) { return a.first > b.first; });
+  for (size_t k = 0; k < top.size() && k < 15; ++k) {
+    const int v = top[k].second;
+    const double dt = v < n_ ? boundD_[size_t(v)] : boundY_[size_t(v - n_)];
+    std::fprintf(out, "  v=%d%s st=%d x=%.9g lo=%.9g up=%.9g d~=%.3e dmaint=%.3e tolD=%.2e tolP=%.2e cost=%.4g base=%.4g scale=%.3g score=%.3e\n",
+                 v, v < n_ ? "" : "(row)", int(s.status[size_t(v)]), s.x[size_t(v)], s.lower[size_t(v)],
+                 s.upper[size_t(v)], dt, s.d[size_t(v)], tolD_[size_t(v)], tolP_[size_t(v)], s.cost[size_t(v)],
+                 baseCost_[size_t(v)], scale_[size_t(v)], top[k].first);
+  }
+}
+
 bool DualSimplex::cutoffProven(double cutoff) {
   CycleScope scope_(counters_.extraCycles[10]);
   ++counters_.cutoffChecks;
@@ -2680,6 +2849,7 @@ bool DualSimplex::cutoffProven(double cutoff) {
   }
   lastDualBound_ = L;
   if (L <= cutoff) ++counters_.cutoffBelow;
+  else ++counters_.cutoffClaims;
   return L > cutoff;
 }
 
@@ -3013,6 +3183,7 @@ void DualSimplex::perturbAtEntry(bool repair) {
           if (xi != 0) rowRhs_.add(s.pos[size_t(j)], xi);
         }
       if (rowRhs_.count() > 0 || !rowRhs_.indexed()) {
+        PassScope p_(counters_, 7);
         factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
         price(rho_);
       }
@@ -3051,6 +3222,7 @@ void DualSimplex::perturbAtEntry(bool repair) {
   }
   if (deltaReady || rowRhs_.count() > 0 || !rowRhs_.indexed()) {
     if (!deltaReady) {
+      PassScope p_(counters_, 7);
       factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
       price(rho_);
     }
@@ -3190,12 +3362,9 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     if (needPhase1_ && !phase1Active_) startPhase1();
     // Cutoff (C5): exact Lagrangian bound once the objective passes it.
     if (!phase1Active_ && req.cutoff < kLpInf && lp_.offset() + s.objective > req.cutoff &&
-        solveIterations_ - lastCutoffCheck_ >= cutoffCheckInterval) {
-      lastCutoffCheck_ = solveIterations_;
-      if (cutoffProven(req.cutoff)) {
-        finish(res, PinStatus::kCutoff, PinDecline::kNone);
-        return res;
-      }
+        cutoffTrigger(req.cutoff, false)) {
+      finish(res, PinStatus::kCutoff, PinDecline::kNone);
+      return res;
     }
     // CHUZR.
     const uint64_t tc_ = cycles();
@@ -3231,12 +3400,9 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       if (!s.shifted.empty()) {
         // A cutoff claim does not need the shifts removed (C5 charges them).
         if (req.cutoff < kLpInf && lp_.offset() + s.objective > req.cutoff &&
-            solveIterations_ != lastCutoffCheck_) {
-          lastCutoffCheck_ = solveIterations_;
-          if (cutoffProven(req.cutoff)) {
-            finish(res, PinStatus::kCutoff, PinDecline::kNone);
-            return res;
-          }
+            cutoffTrigger(req.cutoff, true)) {
+          finish(res, PinStatus::kCutoff, PinDecline::kNone);
+          return res;
         }
         const bool dualInfeasible = removeShifts();
         if (pivotLog)
@@ -4074,6 +4240,7 @@ void DualSimplex::setBaseCost(int j, double c) {
   const double old = baseCost_[size_t(j)];
   if (c == old) return;
   baseCost_[size_t(j)] = c;
+  costNzDirty_ = true;
   if (!costEdited_[size_t(j)]) {
     costEdited_[size_t(j)] = 1;
     costEditList_.push_back(j);
