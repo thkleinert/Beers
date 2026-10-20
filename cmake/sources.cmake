@@ -559,6 +559,7 @@ set(highs_headers
     lp_iface/pin/DualSimplex.h
     lp_iface/pin/DualState.h
     lp_iface/pin/EtaFile.h
+    lp_iface/pin/ExactSign.h
     lp_iface/pin/IndexedVector.h
     lp_iface/pin/LpData.h
     lp_iface/pin/MinorFactor.h

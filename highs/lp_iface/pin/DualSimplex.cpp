@@ -1,5 +1,6 @@
 // Available under the MIT License; see LICENSE.
 #include "lp_iface/pin/DualSimplex.h"
+#include "lp_iface/pin/ExactSign.h"
 #include "lp_iface/pin/PinTimers.h"
 
 #include <algorithm>
@@ -398,6 +399,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   artM_ = 0;
   elig_.build(lp_, nullptr);
   hasRay_ = false;
+  hasPrimalRay_ = false;
   lastObjective_ = kLpInf;
   dc_.on = std::getenv("HBS_PIN_DEFER_CENSUS") != nullptr;
   if (dc_.on) {
@@ -1543,6 +1545,7 @@ int DualSimplex::verifyIncremental() {
     const double tol =
         tolP_[size_t(v)] + double(rowNnz[i] + 64 + 4 * int64_t(upd[i])) * kU * actAbs[i];
     badAll |= unsigned(outside(act[i], s.lower[size_t(v)], s.upper[size_t(v)], tol)) |
+              unsigned(std::fabs(act[i] - s.x[size_t(v)]) > tol) |
               unsigned(dualViolated(s.status[size_t(v)], s.d[size_t(v)], tolD_[size_t(v)]) &&
                        !rayExempt(v, s.d[size_t(v)]));
     if (s.status[size_t(v)] != kVarBasic)
@@ -1653,7 +1656,11 @@ bool DualSimplex::verifyFullPass() {
   for (int i = 0; i < m_; ++i) {
     const int v = n_ + i;
     const double tol = tolP_[size_t(v)] + double(rowNnz[i] + 64) * kU * actAbs[i];
+    // The logical's value is the exported row activity: it must be A x
+    // within the same tolerance (R14: an FT-drifted basic logical 7.6e-6
+    // relative off A x passed when only A x was checked against the bounds).
     badAll |= unsigned(outside(act[i], s.lower[size_t(v)], s.upper[size_t(v)], tol)) |
+              unsigned(std::fabs(act[i] - s.x[size_t(v)]) > tol) |
               unsigned(dualViolated(s.status[size_t(v)], s.d[size_t(v)], tolD_[size_t(v)]) &&
                        !rayExempt(v, s.d[size_t(v)]));
     if (s.cost[size_t(v)] != 0) obj.add(s.cost[size_t(v)] * s.x[size_t(v)]);
@@ -2221,6 +2228,7 @@ PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& re
   screenBackoff_ = 1;
   cutoffCrossed_ = false;
   hasRay_ = false;
+  hasPrimalRay_ = false;
   exportBoundDuals_ = false;
   lastDualBound_ = -kLpInf;
   ++counters_.solves;
@@ -2359,6 +2367,7 @@ PinResult DualSimplex::solveWarm(const PinEdits& edits, const PinRequest& reques
   screenBackoff_ = 1;
   cutoffCrossed_ = false;
   hasRay_ = false;
+  hasPrimalRay_ = false;
   exportBoundDuals_ = false;
   lastDualBound_ = -kLpInf;
   ++counters_.solves;
@@ -2656,6 +2665,7 @@ bool DualSimplex::activateRows(const Checkpoint& cp) {
   dualFeasibleKnown_ = false;
   exportBoundDuals_ = false;
   hasRay_ = false;
+  hasPrimalRay_ = false;
   // Artificial bounds belong to the live state, which is replaced (a
   // checkpoint never holds any: finish releases them).
   for (int32_t v : artList_) artSide_[size_t(v)] = 0;
@@ -3260,6 +3270,7 @@ bool DualSimplex::farkasProven(int r, double sign) {
   CycleScope scope_(counters_.extraCycles[11]);
   ++counters_.infeasibleChecks;
   hasRay_ = false;
+  hasPrimalRay_ = false;
   const DualState& s = state_;
   const double* const y = rho_.values();
   const int32_t* const cs = lp_.colStart();
@@ -5108,7 +5119,87 @@ bool DualSimplex::verifyUnbounded(int q, double dir) {
   if (!ok) return false;
   // (2) + (3): the ray is unblocked, a recession direction and strictly
   // improving (rayCertificate).
-  return rayCertificate(q, dir) == 1;
+  if (rayCertificate(q, dir) != 1) return false;
+  // (4) R14: the same ray certified exactly.
+  return exactRayCertificate(q, dir);
+}
+
+bool DualSimplex::exactRayCertificate(int q, double dir) {
+  // rayCertificate accepts residuals of 1e-9 relative, so a ray of an
+  // ill-conditioned basis can pass on an LP that is bounded (native's
+  // optimum is then right).  Here the ray's structural part r (the
+  // components rayCertificate keeps, scaled units) is certified in exact
+  // arithmetic: every structural r_j moves towards an infinite bound, every
+  // row activity (A r)_i (exact sign) moves towards an infinite row bound
+  // (0 on a row bounded on both sides), and c^T r < 0 exactly.  The
+  // logicals' components are (A r)_i by definition, so no residual remains.
+  // Scaling is by powers of two: the signs are those of the original data.
+  // Exported in original units (primalRay).  Declined (Unreliable) when the
+  // float ray does not satisfy it exactly, e.g. a nonzero rounding residue
+  // on an equality row.
+  const DualState& s = state_;
+  const int32_t* const cs = lp_.colStart();
+  const int32_t* const ri = lp_.rowIndex();
+  const double* const cv = lp_.colValue();
+  const double* const av = alphaCol_.values();
+  const int32_t* const ai = alphaCol_.index();
+  const int ac = alphaCol_.count();
+  hasPrimalRay_ = false;
+  primalRay_.assign(size_t(n_), 0.0);
+  double rmax = 1;
+  for (int a = 0; a < ac; ++a) rmax = std::max(rmax, std::fabs(av[ai[a]]));
+  std::vector<int32_t> support;
+  auto blocked = [&](int v, double rv) {
+    return rv > 0 ? s.upper[size_t(v)] < kLpInf : s.lower[size_t(v)] > -kLpInf;
+  };
+  if (q < n_) {
+    primalRay_[size_t(q)] = dir;
+    support.push_back(q);
+  }
+  for (int a = 0; a < ac; ++a) {
+    const int i = ai[a];
+    const double rate = dir * av[i];
+    if (std::fabs(rate) <= 1e-9 * rmax) continue;
+    const int v = s.head[size_t(i)];
+    if (v < n_) {
+      primalRay_[size_t(v)] = -rate;
+      support.push_back(v);
+    }
+  }
+  ExactSum sum;
+  for (int32_t j : support) {
+    if (blocked(j, primalRay_[size_t(j)])) return false;
+    sum.addProduct(baseCost_[size_t(j)], primalRay_[size_t(j)]);
+  }
+  if (sum.sign() != -1) return false;
+  // Row activities: terms grouped by row.
+  struct Term {
+    int32_t row;
+    double a, r;
+  };
+  std::vector<Term> terms;
+  for (int32_t j : support)
+    for (int32_t e = cs[j]; e < cs[j + 1]; ++e) terms.push_back({ri[e], cv[e], primalRay_[size_t(j)]});
+  std::sort(terms.begin(), terms.end(), [](const Term& x, const Term& y) { return x.row < y.row; });
+  for (size_t k = 0; k < terms.size();) {
+    const int32_t i = terms[k].row;
+    sum.clear();
+    for (; k < terms.size() && terms[k].row == i; ++k) sum.addProduct(terms[k].a, terms[k].r);
+    const int sg = sum.sign();
+    if (sg == 2 || (sg != 0 && blocked(n_ + i, double(sg)))) return false;
+  }
+  for (int32_t j : support) primalRay_[size_t(j)] *= scale_[size_t(j)];
+  hasPrimalRay_ = true;
+  return true;
+}
+
+bool DualSimplex::primalRay(std::vector<double>& ray) const {
+  if (!hasPrimalRay_) {
+    ray.clear();
+    return false;
+  }
+  ray = primalRay_;
+  return true;
 }
 
 int DualSimplex::primalPhase2(const PinRequest& req) {
@@ -5841,6 +5932,7 @@ void DualSimplex::resizeRowArrays() {
   exportBoundDuals_ = false;
   lastDualBound_ = -kLpInf;
   hasRay_ = false;
+  hasPrimalRay_ = false;
   rowNnz_.assign(size_t(m_), 0);
   for (int32_t e = 0, ne = lp_.colStart()[n_]; e < ne; ++e) ++rowNnz_[size_t(lp_.rowIndex()[e])];
   vSinceFull_ = 0;

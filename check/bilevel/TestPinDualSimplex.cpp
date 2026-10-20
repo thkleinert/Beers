@@ -228,6 +228,86 @@ Kkt kktCheck(const LpModel& md, const std::vector<double>& cl, const std::vector
 // long double; an entry on an infinite side is tolerated only below
 // 2 (nnz_j + 1) 2^-53 sum_i |w_i a_ij| (the agreed rounding bound, no
 // relative skip); the rounding of the sums is charged to the margin.
+// Exact sign of sum_k a_k b_k, independently of the engine's ExactSign:
+// each product split exactly (fma), then error-free vector-sum passes
+// (two-sum, ascending magnitude) until the pass's sum is exact or dominates
+// its rounding errors.  2: undetermined (range or no convergence).
+int exactDotSign(const std::vector<std::pair<double, double>>& prods) {
+  std::vector<double> t;
+  for (const auto& pr : prods) {
+    const double p = pr.first * pr.second;
+    if (p == 0 && pr.first != 0 && pr.second != 0) return 2;
+    if (p == 0) continue;
+    if (!(std::fabs(p) >= 1.2e-271 && std::fabs(p) <= 1e301)) return 2;
+    t.push_back(p);
+    t.push_back(std::fma(pr.first, pr.second, -p));
+  }
+  for (int pass = 0; pass < 200; ++pass) {
+    std::sort(t.begin(), t.end(), [](double a, double b) { return std::fabs(a) < std::fabs(b); });
+    double sum = 0;
+    std::vector<double> err;
+    for (double x : t) {
+      const double ns = sum + x;
+      const double bv = ns - sum;
+      const double e = (sum - (ns - bv)) + (x - bv);
+      sum = ns;
+      if (e != 0) err.push_back(e);
+    }
+    if (err.empty()) return sum > 0 ? 1 : sum < 0 ? -1 : 0;
+    // The pass preserved the exact total sum + sum(err); the sum decides
+    // its sign once it dominates the errors by a margin far above the
+    // rounding of their magnitude sum.
+    double errAbs = 0;
+    for (double e : err) errAbs += std::fabs(e);
+    if (std::fabs(sum) > 2 * errAbs) return sum > 0 ? 1 : -1;
+    err.push_back(sum);
+    t.swap(err);
+  }
+  return 2;
+}
+
+// Unbounded certificate (R14), checked exactly on the original data: the
+// exported point is feasible within 1e-7 (KKT primal part), the exported
+// ray r moves every structural towards an infinite bound, every row
+// activity (A r)_i towards an infinite row bound, and c^T r < 0.
+bool unboundedCheck(const LpModel& md, const DualSimplex& ds, std::string* why) {
+  std::vector<double> r;
+  if (!ds.primalRay(r) || int(r.size()) != md.num_col) {
+    *why = "no primal ray";
+    return false;
+  }
+  const Kkt k = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
+  if (k.primal > 1e-7) {
+    *why = "point not feasible " + fmt(k.primal);
+    return false;
+  }
+  std::vector<std::pair<double, double>> cost;
+  std::vector<std::vector<std::pair<double, double>>> rows(size_t(md.num_row));
+  for (int j = 0; j < md.num_col; ++j) {
+    const double rj = r[size_t(j)];
+    if (rj == 0) continue;
+    if ((rj > 0 && md.col_upper[size_t(j)] < inf) || (rj < 0 && md.col_lower[size_t(j)] > -inf)) {
+      *why = "column " + std::to_string(j) + " blocked";
+      return false;
+    }
+    cost.push_back({md.col_cost[size_t(j)], rj});
+    for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e)
+      rows[size_t(md.a_index[size_t(e)])].push_back({md.a_value[size_t(e)], rj});
+  }
+  if (exactDotSign(cost) != -1) {
+    *why = "c^T r not negative";
+    return false;
+  }
+  for (int i = 0; i < md.num_row; ++i) {
+    const int sg = exactDotSign(rows[size_t(i)]);
+    if (sg == 2 || (sg > 0 && md.row_upper[size_t(i)] < inf) || (sg < 0 && md.row_lower[size_t(i)] > -inf)) {
+      *why = "row " + std::to_string(i) + " blocked (sign " + std::to_string(sg) + ")";
+      return false;
+    }
+  }
+  return true;
+}
+
 bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::vector<double>& cu,
                  const std::vector<double>& rl, const std::vector<double>& ru,
                  const DualSimplex& ds, std::string* why = nullptr) {
@@ -1056,10 +1136,16 @@ void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& d
     }
     case PinStatus::kUnbounded: {
       ++st.unbounded;
-      check(ref.status == HighsModelStatus::kUnbounded ||
-                ref.status == HighsModelStatus::kUnboundedOrInfeasible,
-            tag + " unbounded claim, native status " + std::to_string(int(ref.status)) + " " +
-                fmt(ref.objective));
+      // R14: the claim is certified exactly (unboundedCheck); native's
+      // Optimal / Unknown on such an LP is its dual-tolerance artefact (e.g.
+      // a ray improving by 4e-8 per unit of its largest component), counted
+      // as nativeContradicted.
+      std::string why;
+      const bool certified = unboundedCheck(md, ds, &why);
+      check(certified, tag + " unbounded certificate: " + why + ", native status " +
+                                              std::to_string(int(ref.status)) + " " + fmt(ref.objective));
+      if (ref.status != HighsModelStatus::kUnbounded && ref.status != HighsModelStatus::kUnboundedOrInfeasible)
+        ++st.nativeContradicted;
       check(!r.objectiveIsBound && r.objective == -inf, tag + " unbounded export " + fmt(r.objective));
       break;
     }
@@ -1921,6 +2007,109 @@ const std::vector<CostRegression>& costRegressions() {
   return cases;
 }
 
+// R14: cost-edit rounds whose primal phase 2 ended on an unblocked
+// improving ray.  seed 11: an empty column with cost -1.8 (native: Unknown);
+// the ray e_j is exact, the claim stands.  seed 15: native Optimal -188.24,
+// but the exact ray (rational arithmetic) is unblocked with c^T r = -2.2e-3
+// per unit of x_3 while x_45 moves by 5e4 (native's dual tolerance hides
+// it); the float ray leaves rounding residue on equality rows, so the claim
+// is declined.  Either way: Unbounded only with an exact certificate.
+const std::vector<CostRegression>& unboundedRegressions() {
+  static const std::vector<CostRegression> cases = {
+{"costedit seed 11 trial 1521 m=27 n=42 round 0", 0, 1, 1, 3, 1, 0, 27, 2.9314138536780505,
+  /*cost*/ {3, -6, -4, -2, 0, 6, -8, 1, 5, 0, 7, -7, -3, 0, 7, 2, -4, 2, 1, 6, -2, 0, 9, 6, 8, 0, 1, 1, 9, 3, 1, 7, -10, -4, 4, 9, 7, -9, 5, 1, 0, 3},
+  /*col_lower*/ {3, 0, 2, 0, -inf, 0, 0, 0, 1, -inf, 0, 0, 0, -inf, 0, 0, 0, 0, 0, 0, 0, -inf, 0, 0, 0, -inf, 0, 0, 0, 0, 0, 0, 0, -inf, 0, 1, 0, 0, 0, 0, -inf, 0},
+  /*col_upper*/ {3, 4, 2, 5, inf, 3, 2, 2, 1, inf, inf, 2, 4, inf, 5, 1, 1, 5, 2, 4, 5, inf, 4, inf, 3, inf, inf, 5, inf, inf, 3, 1, 0, 5, 2, 1, 3, 3, 3, 5, inf, 1},
+  /*row_lower*/ {-inf, -inf, -3.1442079346738421, -11.223875454990829, -29.9522573092272, -inf, 10.540421450233115, -18.319939605802745, -inf, -3.8359080343355805, -inf, -inf, -10.085120516998215, 1, -16.452557457596313, -inf, -inf, -0.20479638134721867, -inf, -5.923620937535806, -7.2861897320303495, -inf, -31.806269804665174, 28.124833191436313, -13.294442133271001, 3.2321066748158436, -inf},
+  /*row_upper*/ {-5.8589053556813715, -0.98155051127751092, -3.1442079346738421, inf, inf, -4.6834898870873509, 10.540421450233115, -18.319939605802745, -6.0529678210986582, inf, 7.7125688691612817, -16.157024647062972, -10.085120516998215, 1, -12.634993687801664, -19.559637134998511, 4.8110857966842255, -0.20479638134721867, 13.505242106508307, -3.4158074356091861, inf, -13.112985694361296, -24.613463508295215, 34.695782452513221, -8.0810026024457002, 3.2321066748158436, -7.1990142906946488},
+  /*a_start*/ {0, 2, 5, 9, 11, 13, 13, 14, 17, 18, 19, 20, 21, 23, 26, 26, 28, 30, 31, 31, 33, 33, 36, 40, 42, 44, 46, 49, 50, 50, 52, 52, 52, 52, 53, 57, 59, 60, 60, 63, 66, 69, 71},
+  /*a_index*/ {4, 8, 4, 5, 11, 21, 22, 23, 26, 1, 8, 10, 16, 25, 6, 12, 17, 18, 18, 24, 22, 1, 16, 0, 2, 23, 4, 20, 10, 24, 12, 12, 23, 9, 15, 24, 5, 9, 23, 24, 3, 15, 23, 24, 4, 11, 6, 18, 19, 18, 9, 12, 1, 9, 17, 21, 23, 13, 18, 20, 7, 9, 14, 4, 15, 26, 14, 22, 25, 21, 25},
+  /*a_value*/ {-4, -5, -8, -7, 3, -9, -10, 8, 1, 6, 4, 3, -1, 2, -1, 6, 5, 7, 7, 5, -3, -5, 8, -9, -3, -9, -1, -6, 3, 9, 2, 5, -6, 1, -7, 1, -1, 6, 7, -4, -6, -10, 1, -10, -8, -8, 8, 2, -3, -6, -5, -10, -6, -3, -8, -5, 3, 1, -6, -1, -8, -3, -5, 7, 8, -8, -7, -5, -4, 7, 1},
+  /*col_status*/ {0, 1, 0, 1, 1, 0, 2, 0, 0, 3, 0, 2, 1, 1, 0, 0, 0, 0, 0, 0, 2, 1, 1, 0, 1, 1, 1, 0, 0, 1, 0, 0, 0, 2, 1, 0, 0, 2, 1, 2, 1, 0},
+  /*row_status*/ {1, 1, 0, 1, 0, 1, 0, 0, 2, 1, 2, 2, 0, 1, 1, 2, 2, 0, 1, 1, 1, 1, 1, 0, 2, 0, 1},
+  /*cost edits*/ {{23, -6}, {10, -7}, {28, -1.8}, {24, -0.80000000000000004}, {35, 9}},
+  /*col edits*/ {},
+  /*row edits*/ {}},
+{"costedit seed 15 trial 1403 m=9 n=44 round 2", 1, 1, 1, 3, 0, 0, 9, 6.068130438075265,
+  /*cost*/ {240, 5000, 0, 0, 8000, -0.0070000000000000001, 0.080000000000000002, 0.0060000000000000001, 0.20000000000000001, -0.10000000000000001, -0.20000000000000001, 0.0060000000000000001, 0, -0.70000000000000007, 0, 0.001, 900, 0, 100, -0.30000000000000004, 0, 0.02, 70, 0.070000000000000007, -10, 0.050000000000000003, -0.099999999999999992, 0.001, 0, 0.5, 4000, 0.029999999999999999, 50, -7000, 110, -3000, 0, 0, 0, -2, -500, -0.0060000000000000001, 0.029999999999999999, -0.0070000000000000001},
+  /*col_lower*/ {0, 0, -inf, -inf, 0, 0, 0, 0, 20, 0, -inf, 0, -inf, 10, 0, 0, 0, -inf, 0, 0, -inf, 0, 0, 0, -inf, 0, -inf, 0, -inf, 0, 0, 0, 0, 0, 0, -inf, 0, 0, -inf, 0, 0, 0, 0, 0},
+  /*col_upper*/ {0.01, 0.0040000000000000001, inf, inf, 0.002, 1000, inf, inf, 20, 500, 50, inf, inf, 10, 0.10000000000000001, 1000, 0.029999999999999999, inf, 0.10000000000000001, 10, inf, inf, 0.20000000000000001, 100, 0.5, inf, 500, inf, inf, 40, 0.001, 100, 0.40000000000000002, 0.002, inf, 0.0050000000000000001, 5, 0, inf, 0, 0.040000000000000001, 3000, 200, 1000},
+  /*row_lower*/ {112058.33891378593, -inf, -0.0017545408603350638, -inf, -20766.268231502909, -inf, -39762.818751440922, -inf, 0.00034688266972984685},
+  /*row_upper*/ {163713.95478719944, -16274.972754581315, 0.0058921769673440753, -0.0075060824957585226, -14628.8682225023, 57.935692184392863, -34016.485353424388, 235294.19585484074, 0.00034688266972984685},
+  /*a_start*/ {0, 3, 7, 9, 11, 11, 15, 17, 20, 22, 24, 25, 27, 30, 30, 32, 35, 36, 38, 41, 43, 45, 49, 51, 53, 55, 57, 61, 61, 64, 65, 67, 70, 71, 75, 79, 81, 85, 90, 92, 97, 99, 100, 101, 101},
+  /*a_index*/ {2, 5, 6, 0, 1, 2, 7, 5, 6, 1, 5, 2, 4, 5, 8, 6, 7, 2, 4, 6, 1, 5, 5, 8, 5, 1, 8, 2, 6, 8, 4, 6, 0, 3, 5, 8, 5, 7, 5, 6, 8, 2, 7, 4, 6, 1, 2, 4, 7, 0, 1, 0, 6, 3, 4, 2, 5, 2, 3, 5, 6, 2, 3, 7, 7, 3, 8, 0, 2, 6, 0, 2, 3, 7, 8, 4, 5, 7, 8, 3, 6, 2, 3, 5, 7, 0, 1, 3, 4, 7, 7, 8, 0, 2, 3, 5, 8, 1, 3, 8, 8},
+  /*a_value*/ {0.10000000000000001, 700, 900000, 40000000, -10000000, -5, -60000000, 600, 100000, 50000, 50, 3.9999999999999998e-06, 2, -0.002, -3.0000000000000004e-07, 70, -300, 6.0000000000000002e-06, -9, -1, -300, 0.10000000000000001, 0.070000000000000007, 4.0000000000000007e-06, -0.60000000000000009, -5, 8.0000000000000007e-07, -0.0070000000000000001, -9000, -0.00020000000000000001, -70000, -90000, 50, -9.9999999999999995e-07, -0.002, -0.10000000000000001, -0.080000000000000002, 200, -40, 90000, 0.0040000000000000001, 0.001, -6000, -300000, -400000, 30, -1.0000000000000001e-05, 30, -600, 400000, 20000, -500, -90, -0.040000000000000001, -100000, 5.0000000000000002e-05, 0.10000000000000001, -5.0000000000000002e-05, -9.0000000000000006e-05, 0.040000000000000001, -20, 0.001, -0.0030000000000000001, 60000, 2000, -6, -0.20000000000000001, -900, -6.0000000000000002e-05, -50, 300000, -2, 7, 90000000, -0.40000000000000002, 20000, 70, -600000, 0.0050000000000000001, 3, -5000000, 0.0040000000000000001, -0.0060000000000000001, -7, -10000, -30000000, 1000000, 2, -8000000, -60000000, 90000000, -0.40000000000000002, -70000, 0.0050000000000000001, 0.0040000000000000001, 1, 0.00030000000000000003, -400000, -0.80000000000000004, 2.0000000000000002e-07, -8.0000000000000013e-06},
+  /*col_status*/ {0, 1, 1, 3, 0, 2, 0, 0, 0, 2, 2, 0, 1, 0, 0, 2, 0, 3, 0, 2, 1, 0, 0, 0, 2, 0, 2, 0, 1, 0, 0, 0, 0, 2, 0, 2, 2, 0, 1, 0, 2, 2, 0, 2},
+  /*row_status*/ {0, 1, 0, 1, 0, 1, 2, 2, 0},
+  /*cost edits*/ {{5, -0.0063}, {43, -0.0070000000000000001}, {2, -0.10000000000000001}, {28, 0}, {36, -0.90000000000000002}},
+  /*col edits*/ {{40, 0, 0.040000000000000001}, {8, 20, 20}, {36, 0, 2}, {39, 0, 0}},
+  /*row edits*/ {}},
+  };
+  return cases;
+}
+
+void testUnboundedRegressions() {
+  int certified = 0, declined = 0;
+  for (const CostRegression& c : unboundedRegressions()) {
+    LpModel md;
+    md.num_col = int(c.cost.size());
+    md.num_row = c.m;
+    md.offset = c.offset;
+    md.col_cost = c.cost;
+    md.col_lower = c.colLower;
+    md.col_upper = c.colUpper;
+    md.row_lower = c.rowLower;
+    md.row_upper = c.rowUpper;
+    md.a_start.assign(c.aStart.begin(), c.aStart.end());
+    md.a_index.assign(c.aIndex.begin(), c.aIndex.end());
+    md.a_value = c.aValue;
+    DualSimplex ds;
+    ds.primalPricing = c.primalPricing;
+    ds.primalExactWeights = c.primalExactWeights != 0;
+    ds.primalPerturb = c.primalPerturb != 0;
+    ds.primalPerturbAfter = c.primalPerturbAfter;
+    ds.entryPerturb = c.entryPerturb != 0;
+    const std::string tag = std::string("unbounded regression ") + c.name;
+    check(ds.load(md), tag + " load");
+    LpBasis b;
+    b.valid = true;
+    b.exact = true;
+    for (int v : c.colStatus) b.col_status.push_back(LpBasisStatus(v));
+    for (int v : c.rowStatus) b.row_status.push_back(LpBasisStatus(v));
+    PinRequest req;
+    const PinResult r0 = ds.solveFromBasis(b, req);
+    check(r0.status == PinStatus::kOptimal, tag + " start " + pinStatusName(r0.status));
+    PinEdits ed;
+    ed.costs = c.costs;
+    ed.cols = c.cols;
+    ed.rows = c.rows;
+    for (const PinCostEdit& e : c.costs) md.col_cost[size_t(e.index)] = e.cost;
+    for (const PinBoundEdit& e : c.cols) {
+      md.col_lower[size_t(e.index)] = e.lower;
+      md.col_upper[size_t(e.index)] = e.upper;
+    }
+    for (const PinBoundEdit& e : c.rows) {
+      md.row_lower[size_t(e.index)] = e.lower;
+      md.row_upper[size_t(e.index)] = e.upper;
+    }
+    PinRequest q;
+    q.method = PinMethod(c.method);
+    const PinResult r = ds.solve(ed, q);
+    std::string why;
+    if (r.status == PinStatus::kUnbounded) {
+      ++certified;
+      const bool ok = unboundedCheck(md, ds, &why);
+      check(ok, tag + " certificate: " + why);
+    } else {
+      ++declined;
+      check(r.status == PinStatus::kUnreliable, tag + " status " + pinStatusName(r.status));
+    }
+  }
+  check(certified == 1 && declined == 1, "unbounded regressions: certified " + std::to_string(certified) +
+                                             " declined " + std::to_string(declined));
+  std::cout << "unbounded regressions: certified=" << certified << " declined=" << declined << '\n';
+}
+
 void testCostEditRegressions() {
   for (const CostRegression& c : costRegressions()) {
     for (int scan : {-1, 0, 1}) {
@@ -1987,6 +2176,7 @@ void testCostEditRegressions() {
 
 void testCostEdits() {
   testCostEditHand();
+  testUnboundedRegressions();
   testZeroCostRay();
   testCostEditRegressions();
   std::vector<uint32_t> seeds = {20261019u};
@@ -2723,7 +2913,7 @@ double exactWeight(DualSimplex& ds, int r) {
 
 struct FreshCompare {
   int compared = 0, optimal = 0, certifiedDisagreements = 0, toleranceLevel = 0, nativeOnly = 0;
-  int unboundedTolerance = 0, freshOnly = 0;
+  int unboundedTolerance = 0, freshOnly = 0, freshUnboundedTolerance = 0, primalTolerance = 0;
 };
 
 // The live engine's answer against a fresh seed of the same model (and the
@@ -2757,10 +2947,40 @@ bool subTolUnboundedWrongSign(const LpModel& md, const DualSimplex& ds) {
   return false;
 }
 
+// Weak-duality attribution (R14): for the fresh seed's duals (y, d), exact
+// and complementary at its optimum x_f, c^T x >= c^T x_f - sum_i |y_i|
+// viol_i(A x) - sum_j |d_j| viol_j(x) for any x.  The return value is that
+// price of ours' (within-tolerance) bound violations: ours below the fresh
+// optimum by at most this much is a primal-tolerance outcome of ours (seed 7
+// trial 300: a basic fixed column 9.1e-9 off its value, priced ~9.4e3).
+double pricedViolations(const LpModel& md, const DualSimplex& ours, const DualSimplex& fresh) {
+  std::vector<double> x, y, d;
+  ours.getColValues(x);
+  fresh.getRowDuals(y);
+  fresh.getColDuals(d);
+  std::vector<long double> act(size_t(md.num_row), 0.0L);
+  long double price = 0;
+  for (int j = 0; j < md.num_col; ++j) {
+    const double xj = x[size_t(j)];
+    const double viol = std::max(0.0, std::max(md.col_lower[size_t(j)] - xj, xj - md.col_upper[size_t(j)]));
+    price += std::fabs(d[size_t(j)]) * viol;
+    for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e)
+      act[size_t(md.a_index[size_t(e)])] += static_cast<long double>(md.a_value[size_t(e)]) * xj;
+  }
+  for (int i = 0; i < md.num_row; ++i) {
+    const double a = double(act[size_t(i)]);
+    const double viol = std::max(0.0, std::max(md.row_lower[size_t(i)] - a, a - md.row_upper[size_t(i)]));
+    price += std::fabs(y[size_t(i)]) * viol;
+  }
+  return double(price);
+}
+
 void compareFresh(const std::string& tag, const RowModel& M, DualSimplex& ds, const PinResult& r,
                   const EtaConfig& cfg, double cutoff, RandomStats& st, FreshCompare& fc) {
   Reference ref = referenceSolve(M.md);
   PinResult f;
+  bool freshSubTol = false;
+  double oursPriced = 0;
   {
     DualSimplex fresh;
     loadWithConfig(fresh, M.md, cfg);
@@ -2768,6 +2988,9 @@ void compareFresh(const std::string& tag, const RowModel& M, DualSimplex& ds, co
     PinRequest q;
     q.cutoff = cutoff;
     f = fresh.solveFromBasis(none, q);
+    freshSubTol = f.status == PinStatus::kOptimal && subTolUnboundedWrongSign(M.md, fresh);
+    if (f.status == PinStatus::kOptimal && r.status == PinStatus::kOptimal)
+      oursPriced = pricedViolations(M.md, ds, fresh);
     if (std::getenv("HBS_PIN_ROW_LOG") && f.status == PinStatus::kOptimal)
       std::printf("LOG fresh kkt %s\n", kktCheck(M.md, M.md.col_lower, M.md.col_upper, M.md.row_lower,
                                                   M.md.row_upper, fresh).str().c_str());
@@ -2814,10 +3037,26 @@ void compareFresh(const std::string& tag, const RowModel& M, DualSimplex& ds, co
     const double diff = std::fabs(r.objective - f.objective), scale = std::max(1.0, std::fabs(f.objective));
     const bool oursNative = ref.status == HighsModelStatus::kOptimal &&
                             std::fabs(r.objective - ref.objective) <= 1e-7 * std::max(1.0, std::fabs(ref.objective));
+    // R14: ours below the fresh seed beyond that, with the fresh seed's
+    // dual wrong-signed within tolerance on an unbounded side (the
+    // subTolUnboundedWrongSign case on the fresh side; seed 13 trial 451:
+    // y = 3.4e-10 on a row free to fall, 1.3e-6 relative): the fresh seed's
+    // dual-tolerance outcome, ours KKT-verified by checkResult.
+    // Ours below the fresh seed by no more than the fresh duals' price of
+    // ours' within-tolerance violations (pricedViolations): ours' primal-
+    // tolerance outcome, not a row-event error.
+    const bool freshTol = r.objective < f.objective && freshSubTol;
+    const bool primalTol =
+        r.objective < f.objective && f.objective - r.objective <= 1.01 * oursPriced + 1e-9 * scale;
     if (diff > 1e-9 * scale) {
       ++fc.toleranceLevel;
-      check(diff <= 1e-6 * scale || oursNative,
-            tag + " vs fresh seed: " + fmt(r.objective) + " vs " + fmt(f.objective));
+      if (diff > 1e-6 * scale && !oursNative && freshTol)
+        ++fc.freshUnboundedTolerance;
+      else if (diff > 1e-6 * scale && !oursNative && primalTol)
+        ++fc.primalTolerance;
+      else
+        check(diff <= 1e-6 * scale || oursNative,
+              tag + " vs fresh seed: " + fmt(r.objective) + " vs " + fmt(f.objective));
     }
   } else if (!(r.status == f.status || (prunes(r) && prunes(f)))) {
     // A certified Infeasible / Cutoff (checkResult verified its Farkas ray
@@ -3178,7 +3417,8 @@ void testRowEvents() {
               << " compactions=" << rs.compactions << " weight_checks=" << rs.weightChecks
               << " fresh=" << fc.compared << " (optimal " << fc.optimal << ", certified disagreements "
               << fc.certifiedDisagreements << ", tolerance level " << fc.toleranceLevel << ", native-only "
-              << fc.nativeOnly << ", unbounded-side tolerance " << fc.unboundedTolerance << ", fresh-only "
+              << fc.nativeOnly << ", unbounded-side tolerance " << fc.unboundedTolerance << " (fresh side "
+              << fc.freshUnboundedTolerance << "), primal-tolerance " << fc.primalTolerance << ", fresh-only "
               << fc.freshOnly
               << ") solves=" << st.solves
               << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " cutoff=" << st.cutoffs
