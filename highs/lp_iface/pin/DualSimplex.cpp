@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 
 namespace pinlp {
 namespace {
@@ -174,6 +175,7 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_CUTOFF_MARGIN")) cutoffScreenMargin = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_CUTOFF_BACKOFF")) cutoffBackoffCap = std::max(1, std::atoi(e));
   if (const char* e = std::getenv("HBS_PIN_CUTOFF_SHADOW")) cutoffScreenShadow = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_CUTOFF_EARLY")) cutoffEarly = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_CUTOFF_SCREEN_EVERY")) cutoffScreenEvery = std::max(1, std::atoi(e));
   if (const char* e = std::getenv("HBS_PIN_DUAL_PHASE1")) dualPhase1 = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_BOUND_CLEAN_Y")) boundCleanY = std::atoi(e) != 0;
@@ -188,6 +190,7 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_TIE_SCALE")) perturbScale = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_TIE_SCALE_LARGE")) perturbScaleLarge = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_TIE_AFTER")) perturbAfterDegenerate = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_AGAIN")) perturbAgain = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_CAND_RAMP")) candidateRamp = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_HARRIS_FIXED")) harrisFixed = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_FREE_HARRIS")) freeHarris = std::atoi(e) != 0;
@@ -2241,7 +2244,97 @@ PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& re
   return (counters_.extraCycles[8] += cycles() - entry0_, coldEntry_ = true, iterate(request, res));
 }
 
+namespace {
+// R10 start dump (HBS_PIN_START_DUMP): one process-wide stream.
+struct StartDump {
+  FILE* f = nullptr;
+  int minIterations = 1;
+  std::mutex mu;
+  uint64_t lastKey[2] = {~0ull, ~0ull};
+  StartDump() {
+    if (const char* p = std::getenv("HBS_PIN_START_DUMP")) f = std::fopen(p, "wb");
+    if (const char* e = std::getenv("HBS_PIN_START_DUMP_MIN")) minIterations = std::atoi(e);
+  }
+  ~StartDump() {
+    if (f) std::fclose(f);
+  }
+};
+StartDump& startDump() {
+  static StartDump d;
+  return d;
+}
+}  // namespace
+
 PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
+  StartDump& sd = startDump();
+  if (!sd.f || !loaded_ || !state_.valid) return solveWarm(edits, request);
+  LpBasis start;
+  getBasis(start);
+  std::vector<double> lo0(static_cast<size_t>(n_ + m_)), up0(static_cast<size_t>(n_ + m_));
+  for (int v = 0; v < n_ + m_; ++v) {
+    lo0[size_t(v)] = state_.lower[size_t(v)] * scale_[size_t(v)];
+    up0[size_t(v)] = state_.upper[size_t(v)] * scale_[size_t(v)];
+  }
+  PinResult res = solveWarm(edits, request);
+  if (res.iterations >= sd.minIterations && (res.status == PinStatus::kOptimal || res.status == PinStatus::kCutoff))
+    dumpStart(start, lo0, up0, request, res);
+  return res;
+}
+
+void DualSimplex::dumpStart(const LpBasis& start, const std::vector<double>& lo0, const std::vector<double>& up0,
+                            const PinRequest& request, const PinResult& res) {
+  StartDump& sd = startDump();
+  std::lock_guard<std::mutex> lock(sd.mu);
+  FILE* f = sd.f;
+  auto i64 = [&](int64_t v) { std::fwrite(&v, sizeof v, 1, f); };
+  auto f64 = [&](double v) { std::fwrite(&v, sizeof v, 1, f); };
+  auto vec = [&](const double* p, size_t k) { std::fwrite(p, sizeof(double), k, f); };
+  const uint64_t key[2] = {generation_, lp_.version()};
+  if (key[0] != sd.lastKey[0] || key[1] != sd.lastKey[1]) {
+    // Model record: 'M', n, m, nnz, offset, CSC of A (original values).
+    sd.lastKey[0] = key[0];
+    sd.lastKey[1] = key[1];
+    std::fputc('M', f);
+    const int32_t* cs = lp_.colStart();
+    const int32_t* ri = lp_.rowIndex();
+    i64(n_);
+    i64(m_);
+    i64(cs[n_]);
+    f64(lp_.offset());
+    std::vector<int32_t> idx(ri, ri + cs[n_]);
+    std::vector<double> val(static_cast<size_t>(cs[n_]));
+    for (int j = 0; j < n_; ++j)
+      for (int32_t e = cs[j]; e < cs[j + 1]; ++e) val[size_t(e)] = lp_.originalValue(e, j);
+    std::fwrite(cs, sizeof(int32_t), size_t(n_ + 1), f);
+    std::fwrite(idx.data(), sizeof(int32_t), idx.size(), f);
+    vec(val.data(), val.size());
+  }
+  // Solve record: 'S', costs, bounds before / after (by variable), start
+  // statuses, cutoff, our status / iterations / objective.
+  std::fputc('S', f);
+  std::vector<double> c(static_cast<size_t>(n_)), lo1(static_cast<size_t>(n_ + m_)), up1(static_cast<size_t>(n_ + m_));
+  for (int j = 0; j < n_; ++j) c[size_t(j)] = baseCost_[size_t(j)] / scale_[size_t(j)];
+  for (int v = 0; v < n_ + m_; ++v) {
+    lo1[size_t(v)] = state_.lower[size_t(v)] * scale_[size_t(v)];
+    up1[size_t(v)] = state_.upper[size_t(v)] * scale_[size_t(v)];
+  }
+  vec(c.data(), c.size());
+  vec(lo0.data(), lo0.size());
+  vec(up0.data(), up0.size());
+  vec(lo1.data(), lo1.size());
+  vec(up1.data(), up1.size());
+  std::vector<uint8_t> st(static_cast<size_t>(n_ + m_));
+  for (int j = 0; j < n_; ++j) st[size_t(j)] = uint8_t(start.col_status[size_t(j)]);
+  for (int i = 0; i < m_; ++i) st[size_t(n_ + i)] = uint8_t(start.row_status[size_t(i)]);
+  std::fwrite(st.data(), 1, st.size(), f);
+  f64(request.cutoff);
+  i64(int64_t(res.status));
+  i64(int64_t(res.iterations));
+  f64(res.objective);
+  std::fflush(f);
+}
+
+PinResult DualSimplex::solveWarm(const PinEdits& edits, const PinRequest& request) {
   PinResult res;
   const uint64_t entry0_ = cycles();
   solveStart_ = std::chrono::steady_clock::now();
@@ -3696,7 +3789,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       }
     }
     // Cutoff (C5): exact Lagrangian bound once the objective passes it.
-    if (!phase1Active_ && req.cutoff < kLpInf && lp_.offset() + s.objective > req.cutoff &&
+    if (!phase1Active_ && req.cutoff < kLpInf && lp_.offset() + s.objective > req.cutoff - cutoffEarly &&
         cutoffTrigger(req.cutoff, false)) {
       finish(res, PinStatus::kCutoff, PinDecline::kNone);
       return res;

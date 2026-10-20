@@ -813,6 +813,11 @@ class DualSimplex {
   // full check unscreened.
   int cutoffScreenMode = 1;
   double cutoffScreenMargin = 1e-9;  // relative to 1 + |cutoff| (HBS_PIN_CUTOFF_MARGIN)
+  // R10 diagnostic (HBS_PIN_CUTOFF_EARLY = x, absolute): the cutoff trigger
+  // runs once the shifted objective is above cutoff - x (with
+  // HBS_PIN_CUTOFF_SCREEN=0 HBS_PIN_CUTOFF_INTERVAL=1 and a large x: the
+  // exact L(y) every iteration, i.e. the first iteration it proves).
+  double cutoffEarly = 0;
   int cutoffBackoffCap = 32;         // HBS_PIN_CUTOFF_BACKOFF (failed full checks)
   int cutoffScreenEvery = 1;         // cap of the failed-screen back-off (HBS_PIN_CUTOFF_SCREEN_EVERY)
   bool cutoffScreenShadow = false;   // diagnostic: log screen vs exact L(y0) (HBS_PIN_CUTOFF_SHADOW)
@@ -1070,6 +1075,14 @@ class DualSimplex {
   void setBoundsRaw(const PinEdits& bounds);
   void applyColumnDelta(IndexedVector& g);
   void addColumnTo(int v, double scale, IndexedVector& g) const;
+
+  // Warm solve body (solve() adds the R10 start dump around it).
+  PinResult solveWarm(const PinEdits& edits, const PinRequest& request);
+  // R10 diagnostic (HBS_PIN_START_DUMP=path): the LP (original units), the
+  // start statuses and bounds before / after the edits of every warm solve
+  // that pivots, for the offline same-start bench (pin-start-bench).
+  void dumpStart(const LpBasis& start, const std::vector<double>& lo0, const std::vector<double>& up0,
+                 const PinRequest& request, const PinResult& res);
 
   // Iteration.
   PinResult iterate(const PinRequest& request, PinResult result);
