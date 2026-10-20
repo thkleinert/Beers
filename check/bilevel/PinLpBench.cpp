@@ -767,6 +767,11 @@ int main(int argc, char** argv) {
                 (long long)c.fullVerifications, (long long)c.fullVerifyReasons[0],
                 (long long)c.fullVerifyReasons[1], (long long)c.fullVerifyReasons[2],
                 (long long)c.fullVerifyReasons[3]);
+    std::printf("B r5: costShifts=%lld entryShifts=%lld perturbRepairShifts=%lld shiftsRatio=%lld shiftsInstall=%lld "
+                "shiftsEdit=%lld shiftRemovals=%lld priceColumnRegime=%lld priceRowsAscending=%lld\n",
+                (long long)c.costShifts, (long long)c.entryShifts, (long long)c.perturbRepairShifts,
+                (long long)c.shiftsRatio, (long long)c.shiftsInstall, (long long)c.shiftsEdit,
+                (long long)c.shiftRemovals, (long long)c.priceColumnPasses, (long long)c.priceRowsAscending);
     std::printf("B r2: tieLadderSolves=%lld tieLadderIters=%lld freeAborts=%lld freeSkips=%lld adaptive=%lld\n",
                 (long long)c.tieLadderSolves, (long long)c.tieLadderIterations, (long long)c.perturbFreeAborts,
                 (long long)c.perturbFreeSkips, (long long)c.adaptPerturbations);

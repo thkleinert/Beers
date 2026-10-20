@@ -269,6 +269,8 @@ struct Counters {
   int64_t freshRepairs = 0;       // ... that found an infeasibility
   int64_t unboxedCleanups = 0;    // primal cleanups for unboxed wrong signs at Optimal
   int64_t weightSeeds = 0;
+  int64_t priceRowsAscending = 0;  // R5: dense-rho PRICE taken row-wise (bitwise column result)
+  int64_t priceColumnPasses = 0;   // R5: PRICE calls in the column regime (rho >= 10% dense)
   int64_t partialSeeds = 0;      // ... of them partial (partialSeedRows)
   int64_t partialSeedRows = 0;   // rows seeded exactly by partial seeds
   int64_t verifications = 0;    // Optimal verifications from fresh values
@@ -425,6 +427,13 @@ class DualSimplex {
   // ||rho||^2 either way).  0 auto: approximate when m > approxWeightRows
   // (where weights are seeded as unit, C4), 1 exact, 2 approximate.
   int weightUpdate = 1;
+  // R5 PRICE: at rho density >= 10% (the column-wise regime) take the
+  // ascending row-wise pass when its work (eligible lengths of the rho rows
+  // plus O(n + m)) is below priceRowsShare times the column pass's
+  // (HBS_PIN_PRICE_ROWS=0 off, HBS_PIN_PRICE_ROWS_SHARE).  Bitwise the same
+  // alphaRow as the column pass.
+  bool priceAscendingRows = true;
+  double priceRowsShare = 0.7;
   // C4: exact DSE seeding when m <= exactSeedRows (kExactIfSmall).  M4
   // measured exact seeds (unit BTRANs on a fresh factor) paying at every
   // size: neos-950242 (m 35k) replay 295 -> 129 s, restore iterations
@@ -957,6 +966,7 @@ class DualSimplex {
   void adaptPerturb();  // R2: perturbAtEntry from the adaptive trigger
   int chooseRow();
   void price(const IndexedVector& rho);
+  bool priceRowsCheaper(const IndexedVector& rho) const;
   bool cutoffProven(double cutoff);
   // L(y) with fresh y (current costs) and original costs in d~ (C5); false
   // (bound = -inf) when a selected bound is infinite.  Leaves y and d~ in

@@ -187,6 +187,13 @@ bool LpData::load(const LpModel& model, std::string* why, bool scale) {
     colNorm2_[j] = norm2;
   }
   if (rowIndex_.empty()) minAbs_ = 0;
+  rowSortedColumns_ = true;
+  for (int j = 0; j < n_ && rowSortedColumns_; ++j)
+    for (int32_t k = colStart_[size_t(j)] + 1; k < colStart_[size_t(j) + 1]; ++k)
+      if (rowIndex_[size_t(k) - 1] > rowIndex_[size_t(k)]) {
+        rowSortedColumns_ = false;
+        break;
+      }
   computeScaling(scale);
 
   // CSR by counting sort, with cross maps.

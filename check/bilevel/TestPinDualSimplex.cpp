@@ -1419,6 +1419,64 @@ void testSeedAndExchange() {
   std::cout << "seed/exchange: exchange restores " << exchanged << '\n';
 }
 
+// R5: PRICE in the column regime (rho >= 10% dense) taken row-wise over the
+// ascending rho rows must give bitwise the column pass's alphaRow, hence
+// identical pivots: two engines, row pass forced vs off, run the same cold
+// solve and warm edit rounds (incl. fixings, whose columns may still sit in
+// the eligible row lists) and must agree on status, iterations and the
+// objective bits.
+void testPriceRowsBitwise() {
+  std::mt19937 rng(5150);
+  std::uniform_real_distribution<double> U(0, 1);
+  int64_t rowPasses = 0;
+  int compared = 0;
+  for (int trial = 0; trial < 200; ++trial) {
+    const int m = 5 + int(U(rng) * 60), n = 5 + int(U(rng) * 90);
+    RandomLp R = makeRandom(rng, m, n, 0.1 + U(rng) * 0.4, trial % 3 == 2);
+    LpModel md = R.md;
+    DualSimplex a, b;
+    a.priceAscendingRows = true;
+    a.priceRowsShare = 1e30;  // every column-regime PRICE row-wise
+    b.priceAscendingRows = false;
+    if (!a.load(md) || !b.load(md)) continue;
+    if (!a.data().rowSortedColumns()) continue;
+    PinRequest req;
+    LpBasis none;
+    PinResult ra = a.solveFromBasis(none, req), rb = b.solveFromBasis(none, req);
+    const std::string tag = "price-rows trial " + std::to_string(trial);
+    auto same = [&](const PinResult& x, const PinResult& y, const std::string& t) {
+      check(x.status == y.status && x.iterations == y.iterations &&
+                std::memcmp(&x.objective, &y.objective, sizeof(double)) == 0,
+            t + ": " + pinStatusName(x.status) + "/" + pinStatusName(y.status) + " it " +
+                std::to_string(x.iterations) + "/" + std::to_string(y.iterations) + " obj " +
+                fmt(x.objective) + "/" + fmt(y.objective));
+      // The updated reduced costs carry every PRICE result of the solve.
+      if (a.hasState() && b.hasState()) {
+        const size_t nv = size_t(a.numCol() + a.numRow());
+        check(std::memcmp(a.state().d.data(), b.state().d.data(), nv * sizeof(double)) == 0 &&
+                  std::memcmp(a.state().x.data(), b.state().x.data(), nv * sizeof(double)) == 0,
+              t + ": d / x bits differ");
+      }
+    };
+    same(ra, rb, tag + " cold");
+    if (ra.status != PinStatus::kOptimal || !a.hasState() || !b.hasState()) continue;
+    const std::vector<double> cl0 = md.col_lower, cu0 = md.col_upper;
+    LpModel moved = md;
+    for (int round = 0; round < 6; ++round) {
+      PinEdits ed = randomEdits(rng, moved, a, cl0, cu0);
+      ra = a.solve(ed, req);
+      rb = b.solve(ed, req);
+      same(ra, rb, tag + " warm " + std::to_string(round));
+      if (!a.hasState() || !b.hasState()) break;
+    }
+    ++compared;
+    rowPasses += a.counters().priceRowsAscending;
+    check(b.counters().priceRowsAscending == 0, tag + ": row pass ran while off");
+  }
+  check(rowPasses > 0, "price-rows: the row pass never ran");
+  std::cout << "price-rows: lps=" << compared << " rowPasses=" << rowPasses << '\n';
+}
+
 void testRandom() {
   std::vector<uint32_t> seeds = {20261018u};
   int trials = 160;
@@ -2533,6 +2591,7 @@ int main(int argc, char** argv) {
     testPhase1Release();
     testRatioGroup();
     testPerturbFreeAbort();
+    testPriceRowsBitwise();
     testToleranceEdges();
     testTightCutoff();
   }

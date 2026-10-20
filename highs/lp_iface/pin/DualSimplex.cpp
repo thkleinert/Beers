@@ -198,6 +198,8 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   if (const char* e = std::getenv("HBS_PIN_FT_MULT")) tol_.ftMultLimit = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_LEAN_CHECKPOINT")) leanCheckpoints = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_BOXED_SCAN")) boxedWrongSignScan = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_PRICE_ROWS")) priceAscendingRows = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_PRICE_ROWS_SHARE")) priceRowsShare = std::atof(e);
   maxUpdates_ = tol_.maxUpdates;
   driftCleanRun_ = 0;
   dualsDrifted_ = false;
@@ -2441,6 +2443,40 @@ void DualSimplex::price(const IndexedVector& rho) {
         for (int32_t k = rs[i], end = re[i]; k < end; ++k) av[col[k]] += r * val[k];
       }
     }
+  } else if (++counters_.priceColumnPasses, priceAscendingRows && lp_.rowSortedColumns() &&
+             priceRowsCheaper(rho)) {
+    // R5: the column-wise PRICE below, computed row-wise over the eligible
+    // row lists with the rows of rho visited in ascending order: each
+    // alphaRow_j is the same sum in the same order (rows ascending, zero
+    // rho skipped), the same drop and the same ascending index (dense pack),
+    // i.e. bitwise the column-wise result, at the cost of the rho rows
+    // instead of every eligible column.  Taken when that is cheaper
+    // (rndgraph/tree MIP nodes: rho 15-25% dense with short rows).  Work
+    // is charged as the column-wise pass (unchanged refactor and tick
+    // accounting).
+    ++counters_.priceRowsAscending;
+    factor_.noteIterationWork(int64_t(lp_.colStart()[n_]) + m_);
+    const int32_t* const rs = elig_.rowStart();
+    const int32_t* const re = elig_.eligEnd();
+    const int32_t* const col = elig_.colOf();
+    const double* const val = elig_.value();
+    alphaRow_.dropIndex();
+    double* const av = alphaRow_.values();
+    // The eligible lists may still hold a column fixed by a bound edit
+    // (status kVarFixed; the column pass skips it): filter by status.
+    const uint8_t* const stv = s.status.data();
+    const uint8_t* const st = stv + n_;
+    for (int i = 0; i < m_; ++i) {
+      const double r = rv[i];
+      if (r == 0) continue;
+      for (int32_t k = rs[i], end = re[i]; k < end; ++k) {
+        const int j = col[k];
+        if (stv[j] != kVarFixed) av[j] += r * val[k];
+      }
+      if (st[i] != kVarBasic) av[n_ + i] = -r;
+    }
+    alphaRow_.pack(tol_.drop);
+    return;
   } else {
     // Column-wise PRICE with the drop and the ascending index of pack()
     // fused in (M4e: one sweep instead of two; same values, same index
@@ -2477,6 +2513,25 @@ void DualSimplex::price(const IndexedVector& rho) {
     if (s.status[size_t(n_ + i)] != kVarBasic) alphaRow_.set(n_ + i, -rv[i]);
   }
   alphaRow_.pack(tol_.drop);
+}
+
+bool DualSimplex::priceRowsCheaper(const IndexedVector& rho) const {
+  // Row pass: the eligible lengths of the rho rows plus the O(m) scan and
+  // the O(n + m) dense pack; column pass: every column (eligible ones are
+  // summed; the rest cost the status test) plus the O(m) logical loop.
+  const int32_t* const rs = elig_.rowStart();
+  const int32_t* const re = elig_.eligEnd();
+  const int64_t colWork = int64_t(lp_.colStart()[n_]) + n_ + m_;
+  int64_t rowWork = int64_t(m_) + (n_ + m_) / 2;
+  const double* const rv = rho.values();
+  if (rho.indexed()) {
+    const int32_t* const ri = rho.index();
+    for (int a = 0, c = rho.count(); a < c && rowWork < colWork; ++a) rowWork += re[ri[a]] - rs[ri[a]];
+  } else {
+    for (int i = 0; i < m_ && rowWork < colWork; ++i)
+      if (rv[i] != 0) rowWork += re[i] - rs[i];
+  }
+  return double(rowWork) < priceRowsShare * double(colWork);
 }
 
 void DualSimplex::refineRowSolution(double* y, const double* target, int steps) {
