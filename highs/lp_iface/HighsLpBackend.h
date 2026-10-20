@@ -422,6 +422,12 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t sparse_boxed_scans=0, sparse_boxed_hits=0, sparse_boxed_flips=0;
     double sparse_boxed_cycles=0;
     double sparse_cycles[10]={0};
+    int64_t sparse_refactor_reasons[12]={0};  // R7: by pinlp::RefactorReason
+    int64_t sparse_solve_end_refactors=0;
+    double sparse_extra_cycles[20]={0};
+    double sparse_pass_cycles[12]={0};
+    double sparse_rprof_cycles[4]={0}; int64_t sparse_rprof_calls=0;
+    double sparse_minor[10]={0};  // builds, dim, input, fill, singletons, markowitz, dense, denseBuilds, denseArea, schur
     // M8 (HBS_PIN_MIP_NODES): tree solves routed by kLpHintMipTreeNode, and
     // the structural epochs that drop a loaded engine workspace (the next
     // tree solve reloads and reseeds): rows added (cuts), rows deleted
@@ -705,6 +711,10 @@ class HighsLpBackend : public LpSolverInterface {
   static const int64_t kPinCacheFar = 64;  // restore of a checkpoint this many records old
   mutable int64_t pin_records_ = 0;        // insertions so far
   mutable bool pin_plunge_next_ = false;   // the next record starts a plunge
+  // R7 diagnostic (HBS_PIN_START_LOG): last setBasis lookup outcome (0 none,
+  // 1 self, 2 tag, 3 same, 4 hash, 5 miss) and the checkpoint's age.
+  mutable int pin_last_lookup_ = 0;
+  mutable int64_t pin_last_lookup_age_ = -1;
   mutable std::unordered_map<uint64_t, uint64_t> pin_parent_;  // record -> recorded ancestor
   // The live state's checkpointed ancestors, oldest first, at most
   // pin_cache_path_len_; maintained incrementally (extend on a record, cut
