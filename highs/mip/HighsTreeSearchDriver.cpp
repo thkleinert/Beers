@@ -602,7 +602,15 @@ bool HighsTreeSearchDriver::separateAndStoreBasis(HighsInt i) {
       DrvTimer _dts(_drv_prof, timer_, mipdata_->drv_sepa_separate_time_);
       if (!mipdata_->parallelLockActive())
         profiling_->start(kMipClockNodeSearchSeparation);
-      worker.sepa_ptr_->separate(worker.search_ptr_->getLocalDomain());
+      {
+        // M9 follow-up: the node's separation re-solves on the node engine.
+        struct SepaScope {
+          HighsLpRelaxation& lp;
+          explicit SepaScope(HighsLpRelaxation& l) : lp(l) { lp.setPinSepaContext(true); }
+          ~SepaScope() { lp.setPinSepaContext(false); }
+        } sepa_scope(worker.getLpRelaxation());
+        worker.sepa_ptr_->separate(worker.search_ptr_->getLocalDomain());
+      }
       if (!mipdata_->parallelLockActive())
         profiling_->stop(kMipClockNodeSearchSeparation);
     } else {

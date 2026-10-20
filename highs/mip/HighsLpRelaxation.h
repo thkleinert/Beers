@@ -157,6 +157,7 @@ class HighsLpRelaxation {
   // (the trials and the Playground's restore re-solve): 0 none, 1 a tree
   // search (main or sub-MIP), 2 a heuristic search.
   uint8_t pin_trial_context_ = 0;
+  bool pin_sepa_context_ = false;  // M9 follow-up: node separation / aging re-solves
   // M8b: a node solve of a heuristic search's evaluateNode (dives).
   bool pin_dive_context_ = false;
   // lpsolver->solve, recorded by HBS_NODE_LP_TRACE when a trace is open
@@ -206,6 +207,14 @@ class HighsLpRelaxation {
   void setPinDiveContext(bool dive) { pin_dive_context_ = dive; }
   static bool pinStrongEnabled();
   static bool pinDiveEnabled();
+  // M9 follow-up (HBS_PIN_SEPA_ROUTE, default on): the re-solves of a tree
+  // node's separation rounds (resolveLp after addCuts, the re-solve inside
+  // performAging / removeCuts) under the tree route of the model, so the
+  // node engine absorbs the row events instead of being evicted by a
+  // native solve.  Set by the tree search around node separation and the
+  // conflict-path aging; roots, probes and heuristics stay native.
+  void setPinSepaContext(bool on) { pin_sepa_context_ = on; }
+  static bool pinSepaEnabled();
 
   void setProfiling(HighsProfiling* profiling);
   // A private profiling target for a copy solved off the MIP's solve thread

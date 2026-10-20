@@ -251,7 +251,13 @@ void HighsSearch::addBoundExceedingConflict() {
 
 void HighsSearch::addInfeasibleConflict() {
   double rhs;
-  if (lp->currentLpStatus() == LpStatus::kObjectiveCutoff) lp->performAging();
+  if (lp->currentLpStatus() == LpStatus::kObjectiveCutoff) {
+    // M9 follow-up: the aging re-solve of a tree node under the tree route.
+    const bool route = !inheuristic && !mipsolver.mipdata_->root_eval_active_;
+    if (route) lp->setPinSepaContext(true);
+    lp->performAging();
+    if (route) lp->setPinSepaContext(false);
+  }
 
   if (lp->computeDualInfProof(getDomain(), inds, vals, rhs)) {
     if (getDomain().infeasible()) return;

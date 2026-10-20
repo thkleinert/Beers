@@ -207,6 +207,14 @@ bool HighsLpRelaxation::pinDiveEnabled() {
   return on;
 }
 
+bool HighsLpRelaxation::pinSepaEnabled() {
+  static const bool on = [] {
+    const char* v = std::getenv("HBS_PIN_SEPA_ROUTE");
+    return v == nullptr || std::string(v) != "0";
+  }();
+  return on;
+}
+
 LpSolveRequest HighsLpRelaxation::makeRequest(LpMethod method) const {
   LpSolveRequest request;
   request.method = method;
@@ -249,6 +257,15 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
   // Routed under the same tree hint as the search's node solves, so a trial
   // runs on the engine only where the nodes do (a trial of a heuristic
   // search needs HBS_PIN_DIVE as well).
+  // M9 follow-up: node separation and aging re-solves of the tree search
+  // (the node's LP with cut rows appended / deleted) under the tree route.
+  else if (pin_sepa_context_ && !side_thread_mode_ && !pin_trial_context_ &&
+           !pin_dive_context_ && pinSepaEnabled()) {
+    if (pair_model && !mipsolver.submip)
+      request.hints |= kLpHintBilevelPairTree;
+    else if (pinMipNodesEnabled())
+      request.hints |= kLpHintMipTreeNode;
+  }
   else if (!side_thread_mode_ && (pin_trial_context_ || pin_dive_context_)) {
     const bool route =
         pin_trial_context_

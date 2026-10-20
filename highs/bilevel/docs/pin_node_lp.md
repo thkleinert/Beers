@@ -158,10 +158,12 @@ the campaign's `N-sparse-nla-design.md` (Addenda A, C) and
   reconciled by row id when activated (appended rows basic, deleted rows
   dropped). The report line `PIN_NODE_ROWS` counts batches, rows, the
   events that still dropped, active deletes, refactors forced by a block
-  slack leaving and reconciliations. In integer-branching trees the engine
-  is still evicted after most cut rounds by the native re-solves of
-  `HighsLpRelaxation::resolveLp` and `removeCuts` (`HBS_PIN_ABANDON_LOG=1`
-  names the callers), so native starts did not fall (M9 log). Column, coefficient, cost, tolerance and option
+  slack leaving and reconciliations. The re-solves of a tree node's
+  separation rounds and of cut aging run on the engine under the tree route
+  (`HBS_PIN_SEPA_ROUTE`, default on; before, they were native and evicted
+  the engine after most cut rounds); the remaining evictions are
+  `recoverBasis` on backtracks (`HBS_PIN_ABANDON_LOG=1` names the callers).
+  Column, coefficient, cost, tolerance and option
   changes, mutable raw access and `notifyExternalChange` drop the engines
   and the workspace.
 
