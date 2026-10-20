@@ -665,10 +665,9 @@ void DualSimplex::recomputeDuals(bool measureDrift) {
       s.d[size_t(j)] = 0;
       continue;
     }
-    // Fixed nonbasics are not eligible: their d_j is lazy (exports and
-    // releases recompute it fresh), so the column-wise pass skips them
-    // (M7b: only the eligible columns are priced).
-    if (s.status[size_t(j)] == kVarFixed && !rowwise) continue;
+    // Fixed nonbasics are priced too: endPhase1 places the columns that sat
+    // on an auxiliary [0, 0] box (status fixed) by these d_j (M7b tried
+    // skipping them: OR5x250 13195 -> 15799 iterations).
     double dj = s.cost[size_t(j)];
     if (rowwise) {
       dj = dRow[j];
@@ -2943,11 +2942,20 @@ double DualSimplex::cutoffScreen() {
 }
 
 bool DualSimplex::cutoffTrigger(double cutoff, bool atShiftRemoval) {
-  if (cutoffScreenMode <= 0) {
+  if (cutoffScreenMode <= 0 || cutoffScreenMode == 3) {
     if (atShiftRemoval ? solveIterations_ == lastCutoffCheck_
                        : solveIterations_ - lastCutoffCheck_ < cutoffCheckInterval)
       return false;
     lastCutoffCheck_ = solveIterations_;
+    if (cutoffScreenMode == 3) {
+      // Mode 3: the fixed cadence, each check screened first.
+      PassScope p_(counters_, 6);
+      ++counters_.cutoffScreens;
+      if (!(cutoffScreen() > cutoff + cutoffScreenMargin * (1 + std::fabs(cutoff)))) {
+        ++counters_.cutoffScreenSkips;
+        return false;
+      }
+    }
     return cutoffProven(cutoff);
   }
   // Screen when the shifted objective is above the cutoff (every
