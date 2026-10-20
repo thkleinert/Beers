@@ -2,6 +2,7 @@
 #include "lp_iface/pin/LpData.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <limits>
 
@@ -19,12 +20,12 @@ bool fail(std::string* why, const char* text) {
 }
 }  // namespace
 
-double LpData::originalValue(int32_t e, int col) const {
+double LpTable::originalValue(int32_t e, int col) const {
   return std::ldexp(colValue_[size_t(e)],
                     -(rowExp_[size_t(rowIndex_[size_t(e)])] + colExp_[size_t(col)]));
 }
 
-void LpData::computeScaling(bool scale) {
+void LpTable::computeScaling(bool scale) {
   rowExp_.assign(size_t(m_), 0);
   colExp_.assign(size_t(n_), 0);
   scalePasses_ = 0;
@@ -111,7 +112,7 @@ void LpData::computeScaling(bool scale) {
   }
 }
 
-bool LpData::load(const LpModel& model, std::string* why, bool scale) {
+bool LpTable::load(const LpModel& model, std::string* why, bool scale) {
   if (!model.consistent()) return fail(why, "inconsistent model");
   if (model.a_value.size() >= size_t(std::numeric_limits<int32_t>::max()))
     return fail(why, "nnz(A) too large");
@@ -196,6 +197,14 @@ bool LpData::load(const LpModel& model, std::string* why, bool scale) {
       }
   computeScaling(scale);
 
+  rowId_.resize(size_t(m_));
+  const uint64_t first = LpData::drawRowIds(uint64_t(m_));
+  for (int i = 0; i < m_; ++i) rowId_[size_t(i)] = first + uint64_t(i);
+  buildCsr();
+  return true;
+}
+
+void LpTable::buildCsr() {
   // CSR by counting sort, with cross maps.
   const size_t nnz = rowIndex_.size();
   rowStart_.assign(size_t(m_) + 1, 0);
@@ -215,6 +224,153 @@ bool LpData::load(const LpModel& model, std::string* why, bool scale) {
       cscToCsr_[size_t(k)] = p;
       csrToCsc_[size_t(p)] = k;
     }
+}
+
+bool LpTable::rebuild(const LpTable& b, const uint8_t* del, int k, const double* lower,
+                      const double* upper, const LpIndex* start, const LpIndex* index,
+                      const double* value, uint64_t firstId, std::string* why) {
+  n_ = b.n_;
+  maximize_ = b.maximize_;
+  offset_ = b.offset_;
+  cost_ = b.cost_;
+  colLower_ = b.colLower_;
+  colUpper_ = b.colUpper_;
+  colExp_ = b.colExp_;
+  colScale_ = b.colScale_;
+  scalePasses_ = b.scalePasses_;
+  // Kept rows and their new indices.
+  std::vector<int32_t> newOf(size_t(b.m_), -1);
+  int kept = 0;
+  for (int i = 0; i < b.m_; ++i)
+    if (!del || !del[i]) newOf[size_t(i)] = kept++;
+  m_ = kept + k;
+  rowLower_.resize(0);
+  rowLower_.resize(size_t(m_));
+  rowUpper_.resize(0);
+  rowUpper_.resize(size_t(m_));
+  rowExp_.resize(size_t(m_));
+  rowScale_.resize(size_t(m_));
+  rowId_.resize(size_t(m_));
+  for (int i = 0; i < b.m_; ++i) {
+    const int r = newOf[size_t(i)];
+    if (r < 0) continue;
+    rowLower_[size_t(r)] = b.rowLower_[size_t(i)];
+    rowUpper_[size_t(r)] = b.rowUpper_[size_t(i)];
+    rowExp_[size_t(r)] = b.rowExp_[size_t(i)];
+    rowScale_[size_t(r)] = b.rowScale_[size_t(i)];
+    rowId_[size_t(r)] = b.rowId_[size_t(i)];
+  }
+  // Appended rows: duplicates summed, zeros dropped (stamp per row).
+  std::vector<int32_t> aCol;
+  std::vector<double> aVal;
+  std::vector<int32_t> aStart(size_t(k) + 1, 0);
+  {
+    std::vector<int32_t> where(size_t(n_), -1);
+    for (int a = 0; a < k; ++a) {
+      const int32_t begin = int32_t(aCol.size());
+      for (LpIndex q = start[a]; q < start[a + 1]; ++q) {
+        const double v = value[q];
+        const LpIndex j = index[q];
+        if (!std::isfinite(v)) return fail(why, "non-finite coefficient");
+        if (j < 0 || j >= n_) return fail(why, "column index out of range");
+        if (v == 0) continue;
+        if (where[size_t(j)] >= begin) {
+          aVal[size_t(where[size_t(j)])] += v;
+        } else {
+          where[size_t(j)] = int32_t(aCol.size());
+          aCol.push_back(int32_t(j));
+          aVal.push_back(v);
+        }
+      }
+      int32_t out = begin;
+      for (int32_t q = begin; q < int32_t(aCol.size()); ++q)
+        if (aVal[size_t(q)] != 0) {
+          aCol[size_t(out)] = aCol[size_t(q)];
+          aVal[size_t(out)] = aVal[size_t(q)];
+          ++out;
+        }
+      aCol.resize(size_t(out));
+      aVal.resize(size_t(out));
+      aStart[size_t(a) + 1] = out;
+      const double l = lower[a], u = upper[a];
+      if (std::isnan(l) || std::isnan(u)) return fail(why, "NaN bound");
+    }
+  }
+  const bool scaled = b.scalePasses_ > 0;
+  auto clampExp = [](double v) { return int32_t(std::max(-30.0, std::min(30.0, std::round(v)))); };
+  for (int a = 0; a < k; ++a) {
+    const int r = kept + a;
+    int32_t ex = 0;
+    if (scaled && aStart[size_t(a) + 1] > aStart[size_t(a)]) {
+      double lo = std::numeric_limits<double>::infinity(), hi = -lo;
+      for (int32_t q = aStart[size_t(a)]; q < aStart[size_t(a) + 1]; ++q) {
+        int e2 = 0;
+        const double mant = std::frexp(std::fabs(aVal[size_t(q)]), &e2);
+        const double la = double(e2) + std::log2(mant) + colExp_[size_t(aCol[size_t(q)])];
+        lo = std::min(lo, la);
+        hi = std::max(hi, la);
+      }
+      ex = clampExp(-0.5 * (lo + hi));
+    }
+    rowExp_[size_t(r)] = ex;
+    rowScale_[size_t(r)] = std::ldexp(1.0, ex);
+    rowLower_[size_t(r)] = std::ldexp(normalizedBound(lower[a]), ex);
+    rowUpper_[size_t(r)] = std::ldexp(normalizedBound(upper[a]), ex);
+    rowId_[size_t(r)] = firstId + uint64_t(a);
+  }
+  // CSC: kept entries in the base order (renumbered), then the appended
+  // rows' entries in ascending row order.
+  std::vector<int32_t> addCount(size_t(n_) + 1, 0);
+  for (int32_t c : aCol) ++addCount[size_t(c) + 1];
+  for (int j = 0; j < n_; ++j) addCount[size_t(j) + 1] += addCount[size_t(j)];
+  colStart_.assign(size_t(n_) + 1, 0);
+  rowIndex_.clear();
+  colValue_.clear();
+  rowIndex_.reserve(b.rowIndex_.size() + aCol.size());
+  colValue_.reserve(b.rowIndex_.size() + aCol.size());
+  // Appended entries grouped by column (stable in row order).
+  std::vector<int32_t> addRow(aCol.size());
+  std::vector<double> addVal(aCol.size());
+  {
+    std::vector<int32_t> next(addCount.begin(), addCount.end() - 1);
+    for (int a = 0; a < k; ++a)
+      for (int32_t q = aStart[size_t(a)]; q < aStart[size_t(a) + 1]; ++q) {
+        const int32_t p = next[size_t(aCol[size_t(q)])]++;
+        addRow[size_t(p)] = kept + a;
+        addVal[size_t(p)] = std::ldexp(aVal[size_t(q)], rowExp_[size_t(kept + a)] + colExp_[size_t(aCol[size_t(q)])]);
+      }
+  }
+  colNorm2_.resize(size_t(n_));
+  maxAbs_ = 0;
+  minAbs_ = std::numeric_limits<double>::infinity();
+  rowSortedColumns_ = b.rowSortedColumns_;
+  for (int j = 0; j < n_; ++j) {
+    double norm2 = 0;
+    for (int32_t e = b.colStart_[size_t(j)]; e < b.colStart_[size_t(j) + 1]; ++e) {
+      const int r = newOf[size_t(b.rowIndex_[size_t(e)])];
+      if (r < 0) continue;
+      const double a = b.colValue_[size_t(e)];
+      rowIndex_.push_back(r);
+      colValue_.push_back(a);
+      norm2 += a * a;
+      maxAbs_ = std::max(maxAbs_, std::fabs(a));
+      minAbs_ = std::min(minAbs_, std::fabs(a));
+    }
+    for (int32_t p = addCount[size_t(j)]; p < addCount[size_t(j) + 1]; ++p) {
+      const double a = addVal[size_t(p)];
+      rowIndex_.push_back(addRow[size_t(p)]);
+      colValue_.push_back(a);
+      norm2 += a * a;
+      maxAbs_ = std::max(maxAbs_, std::fabs(a));
+      minAbs_ = std::min(minAbs_, std::fabs(a));
+    }
+    colStart_[size_t(j) + 1] = int32_t(rowIndex_.size());
+    colNorm2_[j] = norm2;
+  }
+  if (rowIndex_.empty()) minAbs_ = 0;
+  if (rowIndex_.size() >= size_t(std::numeric_limits<int32_t>::max()))
+    return fail(why, "nnz(A) too large");
+  buildCsr();
   return true;
 }
 
@@ -307,6 +463,51 @@ bool EligibleRows::check(const LpData& lp) const {
     }
   }
   return true;
+}
+
+namespace {
+std::atomic<uint64_t> g_rowIds{1};
+std::atomic<uint64_t> g_tableVersion{1};
+}  // namespace
+
+uint64_t LpData::drawRowIds(uint64_t count) { return g_rowIds.fetch_add(count == 0 ? 1 : count); }
+
+LpData::LpData() : t_(std::make_shared<LpTable>()) {}
+
+bool LpData::load(const LpModel& model, std::string* why, bool scale) {
+  auto t = std::make_shared<LpTable>();
+  if (!t->load(model, why, scale)) return false;
+  t->version_ = g_tableVersion.fetch_add(1);
+  t_ = std::move(t);
+  return true;
+}
+
+bool LpData::sameRows(const LpData& other) const {
+  if (t_ == other.t_ || t_->version_ == other.t_->version_) return true;
+  return t_->m_ == other.t_->m_ && t_->n_ == other.t_->n_ &&
+         std::equal(t_->rowId_.begin(), t_->rowId_.end(), other.t_->rowId_.begin());
+}
+
+bool LpData::appendRows(int k, const double* lower, const double* upper, const LpIndex* start,
+                        const LpIndex* index, const double* value, std::string* why) {
+  if (k <= 0) return k == 0;
+  auto t = std::make_shared<LpTable>();
+  if (!t->rebuild(*t_, nullptr, k, lower, upper, start, index, value, drawRowIds(uint64_t(k)), why))
+    return false;
+  t->version_ = g_tableVersion.fetch_add(1);
+  t_ = std::move(t);
+  return true;
+}
+
+void LpData::deleteRows(const uint8_t* del) {
+  bool any = false;
+  for (int i = 0; i < t_->m_ && !any; ++i) any = del[i] != 0;
+  if (!any) return;
+  auto t = std::make_shared<LpTable>();
+  const LpIndex zero = 0;
+  t->rebuild(*t_, del, 0, nullptr, nullptr, &zero, nullptr, nullptr, 0, nullptr);
+  t->version_ = g_tableVersion.fetch_add(1);
+  t_ = std::move(t);
 }
 
 }  // namespace pinlp

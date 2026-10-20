@@ -31,6 +31,7 @@
 #define LP_IFACE_PIN_LP_DATA_H_
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -39,60 +40,26 @@
 
 namespace pinlp {
 
-class LpData {
+// Immutable table of one LP version (the data of LpData).  Shared by every
+// holder of that version: the DualSimplex's live LpData, factor epochs built
+// on it and checkpoints taken on it (M9: row events make a NEW table, so old
+// epochs and checkpoints keep the rows they were built on).
+class LpTable {
  public:
-  // scale = false keeps R = C = I (tests and A/B only).
-  bool load(const LpModel& model, std::string* why = nullptr, bool scale = true);
-
-  int numCol() const { return n_; }
-  int numRow() const { return m_; }
-  int64_t numNz() const { return int64_t(rowIndex_.size()); }
-  bool maximize() const { return maximize_; }
-  double offset() const { return offset_; }
-
-  // CSC: column j holds rowIndex/colValue [colStart[j], colStart[j+1]).
-  const int32_t* colStart() const { return colStart_.data(); }
-  const int32_t* rowIndex() const { return rowIndex_.data(); }
-  const double* colValue() const { return colValue_.data(); }
-  // Every column lists its rows in ascending order (R5: a row-wise pass in
-  // ascending rows then sums each column in the CSC order).
-  bool rowSortedColumns() const { return rowSortedColumns_; }
-  // CSR: row i holds colIndex/rowValue [rowStart[i], rowStart[i+1]).
-  const int32_t* rowStart() const { return rowStart_.data(); }
-  const int32_t* colIndex() const { return colIndex_.data(); }
-  const double* rowValue() const { return rowValue_.data(); }
-  // Entry e of the CSC sits at cscToCsr[e] in the CSR, and back.
-  const int32_t* cscToCsr() const { return cscToCsr_.data(); }
-  const int32_t* csrToCsc() const { return csrToCsc_.data(); }
-
-  // Cost in minimize convention.
-  const double* cost() const { return cost_.data(); }
-  const double* colLower() const { return colLower_.data(); }
-  const double* colUpper() const { return colUpper_.data(); }
-  const double* rowLower() const { return rowLower_.data(); }
-  const double* rowUpper() const { return rowUpper_.data(); }
-  // ||a_j||^2 for structurals (logicals have norm 1).
-  const double* colNorm2() const { return colNorm2_.data(); }
-
-  // Of the scaled matrix.
-  double maxAbsValue() const { return maxAbs_; }
-  double minAbsValue() const { return minAbs_; }
-
-  // Scale factors (powers of two) and their exponents.
-  double rowScale(int i) const { return rowScale_[size_t(i)]; }
-  double colScale(int j) const { return colScale_[size_t(j)]; }
-  int rowScaleExp(int i) const { return rowExp_[size_t(i)]; }
-  int colScaleExp(int j) const { return colExp_[size_t(j)]; }
-  // C_j for a structural, 1 / R_i for the logical n + i.
-  double positionScale(int var) const {
-    return var < n_ ? colScale_[size_t(var)] : 1.0 / rowScale_[size_t(var - n_)];
-  }
-  // Original coefficient of CSC entry e (exact).
+  bool load(const LpModel& model, std::string* why, bool scale);
+  // Rows of `base` without the rows marked in del (may be null), followed by
+  // k appended rows given row-wise in ORIGINAL units (start[k + 1], index,
+  // value; zeros dropped, duplicates summed).  Existing scales and scaled
+  // values are kept bitwise; an appended row gets the power-of-two scale
+  // of one geometric pass over its entries with the existing column scales
+  // (C2 applied to that row alone).  Appended rows take the ids firstId,
+  // firstId + 1, ...  false (why set) for a non-finite coefficient, a NaN
+  // bound or an index out of range.
+  bool rebuild(const LpTable& base, const uint8_t* del, int k, const double* lower,
+               const double* upper, const LpIndex* start, const LpIndex* index,
+               const double* value, uint64_t firstId, std::string* why);
   double originalValue(int32_t e, int col) const;
-  int scalePasses() const { return scalePasses_; }
 
- private:
-  void computeScaling(bool scale);
   int n_ = 0;
   int m_ = 0;
   bool maximize_ = false;
@@ -109,6 +76,91 @@ class LpData {
   std::vector<int32_t> rowExp_, colExp_;
   std::vector<double> rowScale_, colScale_;
   int scalePasses_ = 0;
+  // M9: stable row ids (ascending in row order: rows are only appended at
+  // the end, deletions keep the order) and the process-unique version.
+  std::vector<uint64_t> rowId_;
+  uint64_t version_ = 0;
+
+ private:
+  void computeScaling(bool scale);
+  void buildCsr();
+};
+
+// Handle of an immutable LpTable (cheap to copy: copies share the table).
+// load() and the row events (appendRows / deleteRows) install a new table;
+// copies made before keep the old one.
+class LpData {
+ public:
+  LpData();
+  // scale = false keeps R = C = I (tests and A/B only).
+  bool load(const LpModel& model, std::string* why = nullptr, bool scale = true);
+
+  int numCol() const { return t_->n_; }
+  int numRow() const { return t_->m_; }
+  int64_t numNz() const { return int64_t(t_->rowIndex_.size()); }
+  bool maximize() const { return t_->maximize_; }
+  double offset() const { return t_->offset_; }
+
+  // CSC: column j holds rowIndex/colValue [colStart[j], colStart[j+1]).
+  const int32_t* colStart() const { return t_->colStart_.data(); }
+  const int32_t* rowIndex() const { return t_->rowIndex_.data(); }
+  const double* colValue() const { return t_->colValue_.data(); }
+  // Every column lists its rows in ascending order (R5: a row-wise pass in
+  // ascending rows then sums each column in the CSC order).
+  bool rowSortedColumns() const { return t_->rowSortedColumns_; }
+  // CSR: row i holds colIndex/rowValue [rowStart[i], rowStart[i+1]).
+  const int32_t* rowStart() const { return t_->rowStart_.data(); }
+  const int32_t* colIndex() const { return t_->colIndex_.data(); }
+  const double* rowValue() const { return t_->rowValue_.data(); }
+  // Entry e of the CSC sits at cscToCsr[e] in the CSR, and back.
+  const int32_t* cscToCsr() const { return t_->cscToCsr_.data(); }
+  const int32_t* csrToCsc() const { return t_->csrToCsc_.data(); }
+
+  // Cost in minimize convention.
+  const double* cost() const { return t_->cost_.data(); }
+  const double* colLower() const { return t_->colLower_.data(); }
+  const double* colUpper() const { return t_->colUpper_.data(); }
+  const double* rowLower() const { return t_->rowLower_.data(); }
+  const double* rowUpper() const { return t_->rowUpper_.data(); }
+  // ||a_j||^2 for structurals (logicals have norm 1).
+  const double* colNorm2() const { return t_->colNorm2_.data(); }
+
+  // Of the scaled matrix.
+  double maxAbsValue() const { return t_->maxAbs_; }
+  double minAbsValue() const { return t_->minAbs_; }
+
+  // Scale factors (powers of two) and their exponents.
+  double rowScale(int i) const { return t_->rowScale_[size_t(i)]; }
+  double colScale(int j) const { return t_->colScale_[size_t(j)]; }
+  int rowScaleExp(int i) const { return t_->rowExp_[size_t(i)]; }
+  int colScaleExp(int j) const { return t_->colExp_[size_t(j)]; }
+  // C_j for a structural, 1 / R_i for the logical n + i.
+  double positionScale(int var) const {
+    return var < t_->n_ ? t_->colScale_[size_t(var)] : 1.0 / t_->rowScale_[size_t(var - t_->n_)];
+  }
+  // Original coefficient of CSC entry e (exact).
+  double originalValue(int32_t e, int col) const { return t_->originalValue(e, col); }
+  int scalePasses() const { return t_->scalePasses_; }
+
+  // ---- M9 row events (Addendum G) ----
+  // Process-unique version of the table (changes at load and row events).
+  uint64_t version() const { return t_->version_; }
+  // Stable id of row i (ascending in i).
+  uint64_t rowId(int i) const { return t_->rowId_[size_t(i)]; }
+  const uint64_t* rowIds() const { return t_->rowId_.data(); }
+  // Same row set (ids) as other (true for the same table).
+  bool sameRows(const LpData& other) const;
+  // Appends k rows (original units, row-wise; see LpTable::rebuild) with
+  // fresh ids.  false: nothing changed.
+  bool appendRows(int k, const double* lower, const double* upper, const LpIndex* start,
+                  const LpIndex* index, const double* value, std::string* why = nullptr);
+  // Deletes the rows i with del[i] != 0 (order of the rest kept).
+  void deleteRows(const uint8_t* del);
+  // Monotone process-wide row-id source (load and appends draw from it).
+  static uint64_t drawRowIds(uint64_t count);
+
+ private:
+  std::shared_ptr<const LpTable> t_;
 };
 
 // Partitioned row-wise copy of the structural columns (spec 6.1/7).  The
