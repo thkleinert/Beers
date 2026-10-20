@@ -1120,6 +1120,55 @@ class DualSimplex {
   bool frozenRandom = false;
   double drawUniform(int v, uint64_t purpose);
   std::chrono::steady_clock::time_point solveStart_;
+
+  // ---- M7 census of margin deferral (B.5), HBS_PIN_DEFER_CENSUS=1 ----
+  // Shadow simulation: nothing is deferred; per variant (norm inf/1,
+  // threshold multiplier c) the deferred set, budgets and heap pops are
+  // tracked against the exact values.  Summary on stderr at destruction.
+ public:
+  ~DualSimplex();
+ private:
+  struct DeferCensus {
+    bool on = false;
+    std::vector<double> rowL1, rowLinf;  // scaled row norms
+    std::vector<double> ring;            // last dx_inf (structural)
+    std::vector<double> ring1;           // last dx_1
+    size_t ringPos = 0;
+    double Ginf = 0, G1 = 0;
+    int64_t iterations = 0, classifications = 0, slackRows = 0, a21Total = 0;
+    int64_t hist[6] = {}, histA21[6] = {};  // budget / (mean dx * maxUpd): <.01 <.1 <.25 <1 <4 >=4
+    struct Var {
+      int norm = 0;  // 0 inf, 1 one-norm
+      double c = 4;
+      std::vector<uint8_t> on;
+      std::vector<double> key;
+      std::vector<std::pair<double, int32_t>> heap;
+      int64_t pops = 0, redefers = 0, acts = 0, entryActs = 0, deferredRows = 0, viol = 0;
+      double lambdaSum = 0;
+      int64_t defA21 = 0;  // current deferred A21 nnz
+    } var[6];
+    int64_t curA21 = 0;
+    std::vector<int32_t> a21Row;
+    uint64_t epochId = 0;
+    // Oracle: deferred from the classification until the first iteration
+    // with margin <= 10 tolP (exact values), compact-style activation.
+    std::vector<uint8_t> oracle;
+    std::vector<int32_t> oracleList;
+    int64_t oracleA21 = 0, oracleActs = 0, oracleRows = 0;
+    double oracleSum = 0;
+    // Split bound: |d act_i| <= |a_i[S0]|_1 max_{S0}|dx| + sum_{movers not in S0} colMax_j |dx_j|.
+    std::vector<double> colMax, rowS0;   // n, m
+    std::vector<uint8_t> inS0;           // n
+    double GS = 0, GN = 0;
+    std::vector<uint8_t> son;
+    std::vector<double> sKeyS, sKeyN;
+    int64_t sA21 = 0, sActs = 0, sRedef = 0, sRows = 0;
+    double sSum = 0;
+    std::vector<double> dxs;  // all dx_inf samples (median)
+  } dc_;
+  void censusClassify(bool entry);
+  void censusIteration(double dxInf, double dx1);
+  double censusMargin(int i) const;
 };
 
 }  // namespace pinlp

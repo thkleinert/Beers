@@ -306,6 +306,46 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   elig_.build(lp_, nullptr);
   hasRay_ = false;
   lastObjective_ = kLpInf;
+  dc_.on = std::getenv("HBS_PIN_DEFER_CENSUS") != nullptr;
+  if (dc_.on) {
+    dc_.rowL1.assign(size_t(m_), 0.0);
+    dc_.rowLinf.assign(size_t(m_), 0.0);
+    const int32_t* rs = lp_.rowStart();
+    const double* rv = lp_.rowValue();
+    for (int i = 0; i < m_; ++i) {
+      for (int32_t k = rs[i]; k < rs[i + 1]; ++k) {
+        dc_.rowL1[size_t(i)] += std::fabs(rv[k]);
+        dc_.rowLinf[size_t(i)] = std::max(dc_.rowLinf[size_t(i)], std::fabs(rv[k]));
+      }
+      if (dc_.rowL1[size_t(i)] == 0) dc_.rowL1[size_t(i)] = dc_.rowLinf[size_t(i)] = 1;
+    }
+    dc_.a21Row.assign(size_t(m_), 0);
+    dc_.oracle.assign(size_t(m_), 0);
+    dc_.son.assign(size_t(m_), 0);
+    dc_.sKeyS.assign(size_t(m_), 0.0);
+    dc_.sKeyN.assign(size_t(m_), 0.0);
+    dc_.rowS0.assign(size_t(m_), 0.0);
+    dc_.inS0.assign(size_t(n_), 0);
+    dc_.colMax.assign(size_t(n_), 0.0);
+    {
+      const int32_t* cs = lp_.colStart();
+      const double* cv = lp_.colValue();
+      for (int j = 0; j < n_; ++j)
+        for (int32_t k = cs[j]; k < cs[j + 1]; ++k)
+          dc_.colMax[size_t(j)] = std::max(dc_.colMax[size_t(j)], std::fabs(cv[k]));
+    }
+    const double cs[3] = {4, 1, 0.25};
+    for (int a = 0; a < 6; ++a) {
+      auto& v = dc_.var[a];
+      v.norm = a / 3;
+      v.c = cs[a % 3];
+      v.on.assign(size_t(m_), 0);
+      v.key.assign(size_t(m_), 0.0);
+      v.heap.clear();
+      v.defA21 = 0;
+    }
+    dc_.epochId = 0;
+  }
   loaded_ = true;
   return true;
 }
@@ -416,6 +456,7 @@ bool DualSimplex::refactorAndRecompute(bool computeDuals) {
     if (s.cost[size_t(v)] != 0) obj.add(s.cost[size_t(v)] * s.x[size_t(v)]);
   s.objective = obj.value();
   rebuildInfeasibility();
+  if (dc_.on) censusClassify(false);
   return true;
 }
 
@@ -3083,6 +3124,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
                  int(coldEntry_), logEntryInfeas_, int(s.infeasList.size()),
                  (long long)(counters_.entryShifts - logEntryShifts_),
                  (long long)counters_.perturbRepairFlips, s.shifted.size());
+  if (dc_.on) censusClassify(true);
   const int nm = n_ + m_;
   const int64_t hardCap = 50 * int64_t(nm) + 10000;
   const int window = std::max(stallWindowMin, m_ / 20);
@@ -3675,6 +3717,65 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       s.objective += s.cost[size_t(q)] * thetaP;
       w[r] = std::max(wr * inv * inv, wMin);
     }
+    }
+    if (dc_.on) {
+      double dInf = 0, dOne = 0, fInf = 0;
+      const double* const cv = alphaCol_.values();
+      const int32_t* const ci = alphaCol_.index();
+      for (int a = 0, c = alphaCol_.count(); a < c; ++a) {
+        if (s.head[size_t(ci[a])] >= n_) continue;
+        const double dv = std::fabs(logThetaP * cv[ci[a]]);
+        dInf = std::max(dInf, dv);
+        dOne += dv;
+      }
+      if (q < n_) {
+        dInf = std::max(dInf, std::fabs(logThetaP));
+        dOne += std::fabs(logThetaP);
+      }
+      for (int32_t j : flips)
+        if (j < n_) {
+          const double dv = s.upper[size_t(j)] - s.lower[size_t(j)];
+          fInf = std::max(fInf, dv);
+          dOne += dv;
+        }
+      if (!flips.empty()) {
+        const double* const fv = flipCol_.values();
+        const int32_t* const fi = flipCol_.index();
+        for (int a = 0, c = flipCol_.count(); a < c; ++a) {
+          if (s.head[size_t(fi[a])] >= n_) continue;
+          fInf = std::max(fInf, std::fabs(fv[fi[a]]));
+          dOne += std::fabs(fv[fi[a]]);
+        }
+      }
+      {
+        // Split-bound increments: max |dx| over S0 members, colMax |dx| for movers outside S0.
+        double sMax = 0, nSum = 0;
+        auto mv = [&](int j, double dv) {
+          if (dc_.inS0[size_t(j)]) sMax = std::max(sMax, dv);
+          else nSum += dc_.colMax[size_t(j)] * dv;
+        };
+        for (int a = 0, c = alphaCol_.count(); a < c; ++a) {
+          const int v = s.head[size_t(ci[a])];
+          if (v < n_) mv(v, std::fabs(logThetaP * cv[ci[a]]));
+        }
+        if (q < n_) mv(q, std::fabs(logThetaP));
+        double fsMax = 0;
+        for (int32_t j : flips)
+          if (j < n_) nSum += dc_.colMax[size_t(j)] * (s.upper[size_t(j)] - s.lower[size_t(j)]);
+        if (!flips.empty()) {
+          const double* const fv = flipCol_.values();
+          const int32_t* const fi = flipCol_.index();
+          for (int a = 0, c = flipCol_.count(); a < c; ++a) {
+            const int v = s.head[size_t(fi[a])];
+            if (v >= n_) continue;
+            if (dc_.inS0[size_t(v)]) fsMax = std::max(fsMax, std::fabs(fv[fi[a]]));
+            else nSum += dc_.colMax[size_t(v)] * std::fabs(fv[fi[a]]);
+          }
+        }
+        dc_.GS += sMax + fsMax;
+        dc_.GN += nSum;
+      }
+      censusIteration(dInf + fInf, dOne);
     }
     // Basis change.
     s.head[size_t(r)] = q;
@@ -4817,6 +4918,236 @@ bool DualSimplex::basisTableauColumn(int j, double* out) {
   }
   alphaCol_.clear();
   return true;
+}
+
+// ---- M7 deferral census (diagnostic) ----------------------------------------
+
+DualSimplex::~DualSimplex() {
+  if (!dc_.on || dc_.iterations == 0) return;
+  std::fprintf(stderr,
+               "pin-defer-census m=%d n=%d iters=%lld classify=%lld slackRows/cls=%.1f a21/cls=%.1f "
+               "Ginf/it=%.3g G1/it=%.3g\n",
+               m_, n_, (long long)dc_.iterations, (long long)dc_.classifications,
+               dc_.classifications ? double(dc_.slackRows) / double(dc_.classifications) : 0.0,
+               dc_.classifications ? double(dc_.a21Total) / double(dc_.classifications) : 0.0,
+               dc_.Ginf / double(dc_.iterations), dc_.G1 / double(dc_.iterations));
+  std::fprintf(stderr, "pin-defer-census budget/(mean*maxUpd) rows <.01 %lld <.1 %lld <.25 %lld <1 %lld <4 %lld >=4 %lld | a21 %lld %lld %lld %lld %lld %lld\n",
+               (long long)dc_.hist[0], (long long)dc_.hist[1], (long long)dc_.hist[2], (long long)dc_.hist[3],
+               (long long)dc_.hist[4], (long long)dc_.hist[5], (long long)dc_.histA21[0], (long long)dc_.histA21[1],
+               (long long)dc_.histA21[2], (long long)dc_.histA21[3], (long long)dc_.histA21[4], (long long)dc_.histA21[5]);
+  {
+    std::vector<double> d = dc_.dxs;
+    double med = 0, p90 = 0;
+    if (!d.empty()) {
+      std::sort(d.begin(), d.end());
+      med = d[d.size() / 2];
+      p90 = d[d.size() * 9 / 10];
+    }
+    std::fprintf(stderr,
+                 "pin-defer-census dxinf median=%.3g p90=%.3g | oracle deferred/cls=%.1f lambda=%.3f acts=%lld | split "
+                 "deferred/cls=%.1f lambda=%.3f acts=%lld redefer=%lld GS/it=%.3g GN/it=%.3g\n",
+                 med, p90, dc_.classifications ? double(dc_.oracleRows) / double(dc_.classifications) : 0.0,
+                 dc_.iterations ? dc_.oracleSum / double(dc_.iterations) : 0.0, (long long)dc_.oracleActs,
+                 dc_.classifications ? double(dc_.sRows) / double(dc_.classifications) : 0.0,
+                 dc_.iterations ? dc_.sSum / double(dc_.iterations) : 0.0, (long long)dc_.sActs,
+                 (long long)dc_.sRedef, dc_.GS / double(dc_.iterations), dc_.GN / double(dc_.iterations));
+  }
+  for (const auto& v : dc_.var)
+    std::fprintf(stderr,
+                 "pin-defer-census var norm=%s c=%.2f deferred/cls=%.1f lambda=%.3f pops=%lld redefer=%lld act=%lld "
+                 "entryAct=%lld viol=%lld\n",
+                 v.norm ? "1" : "inf", v.c,
+                 dc_.classifications ? double(v.deferredRows) / double(dc_.classifications) : 0.0,
+                 dc_.iterations ? v.lambdaSum / double(dc_.iterations) : 0.0, (long long)v.pops,
+                 (long long)v.redefers, (long long)v.acts, (long long)v.entryActs, (long long)v.viol);
+}
+
+double DualSimplex::censusMargin(int i) const {
+  const DualState& s = state_;
+  const size_t v = size_t(n_ + i);
+  double mg = kLpInf;
+  if (s.lower[v] > -kLpInf) mg = std::min(mg, s.x[v] - s.lower[v]);
+  if (s.upper[v] < kLpInf) mg = std::min(mg, s.upper[v] - s.x[v]);
+  return mg;
+}
+
+void DualSimplex::censusClassify(bool entry) {
+  if (!dc_.on || !factor_.hasFactor() || !state_.valid) return;
+  const FactorEpoch& e = factor_.epoch();
+  const uint64_t eid = factor_.epochId();
+  auto cmp = [](const std::pair<double, int32_t>& a, const std::pair<double, int32_t>& b) { return a.first > b.first; };
+  if (entry && eid == dc_.epochId) {
+    for (auto& v : dc_.var) {
+      v.heap.clear();
+      const double G = v.norm ? dc_.G1 : dc_.Ginf;
+      for (int i = 0; i < m_; ++i) {
+        if (!v.on[size_t(i)]) continue;
+        const double mg = censusMargin(i);
+        if (state_.pos[size_t(n_ + i)] < 0 || !(mg > 10 * tolP_[size_t(n_ + i)])) {
+          v.on[size_t(i)] = 0;
+          v.defA21 -= dc_.a21Row[size_t(i)];
+          ++v.entryActs;
+          continue;
+        }
+        v.key[size_t(i)] = G + mg / (v.norm ? dc_.rowLinf[size_t(i)] : dc_.rowL1[size_t(i)]);
+        v.heap.push_back({v.key[size_t(i)], i});
+      }
+      std::make_heap(v.heap.begin(), v.heap.end(), cmp);
+    }
+    return;
+  }
+  dc_.epochId = eid;
+  ++dc_.classifications;
+  double meanInf = 0, mean1 = 0;
+  for (double x : dc_.ring) meanInf += x;
+  for (double x : dc_.ring1) mean1 += x;
+  const size_t nr = dc_.ring.size();
+  if (nr) {
+    meanInf /= double(nr);
+    mean1 /= double(nr);
+  }
+  const double maxUpd = double(tol_.maxUpdates);
+  dc_.curA21 = 0;
+  for (auto& v : dc_.var) {
+    std::fill(v.on.begin(), v.on.end(), 0);
+    v.heap.clear();
+    v.defA21 = 0;
+  }
+  for (int32_t i : dc_.oracleList) dc_.oracle[size_t(i)] = 0;
+  dc_.oracleList.clear();
+  dc_.oracleA21 = 0;
+  std::fill(dc_.son.begin(), dc_.son.end(), 0);
+  dc_.sA21 = 0;
+  std::fill(dc_.inS0.begin(), dc_.inS0.end(), 0);
+  std::fill(dc_.rowS0.begin(), dc_.rowS0.end(), 0.0);
+  for (int r = 0; r < m_; ++r) {
+    const int j = state_.head[size_t(r)];
+    if (j < n_) dc_.inS0[size_t(j)] = 1;
+  }
+  {
+    const int32_t* cs = lp_.colStart();
+    const int32_t* ri = lp_.rowIndex();
+    const double* cv = lp_.colValue();
+    for (int j = 0; j < n_; ++j)
+      if (dc_.inS0[size_t(j)])
+        for (int32_t k = cs[j]; k < cs[j + 1]; ++k) dc_.rowS0[size_t(ri[k])] += std::fabs(cv[k]);
+  }
+  for (int i = 0; i < m_; ++i) {
+    dc_.a21Row[size_t(i)] = 0;
+    if (e.rowTag[size_t(i)] != kRowSlack) continue;
+    {
+      const int pos0 = e.slackPos[size_t(i)];
+      const int a210 = e.a21RowStart[size_t(pos0) + 1] - e.a21RowStart[size_t(pos0)];
+      const double mg0 = censusMargin(i);
+      if (mg0 > 10 * tolP_[size_t(n_ + i)]) {
+        dc_.oracle[size_t(i)] = 1;
+        dc_.oracleList.push_back(i);
+        dc_.oracleA21 += a210;
+        ++dc_.oracleRows;
+        dc_.son[size_t(i)] = 1;
+        dc_.sKeyS[size_t(i)] = dc_.GS + 0.5 * mg0 / std::max(dc_.rowS0[size_t(i)], 1e-300);
+        dc_.sKeyN[size_t(i)] = dc_.GN + 0.5 * mg0;
+        dc_.sA21 += a210;
+        ++dc_.sRows;
+      }
+    }
+    const int pos = e.slackPos[size_t(i)];
+    const int a21 = e.a21RowStart[size_t(pos) + 1] - e.a21RowStart[size_t(pos)];
+    dc_.a21Row[size_t(i)] = a21;
+    ++dc_.slackRows;
+    dc_.a21Total += a21;
+    dc_.curA21 += a21;
+    const double mg = censusMargin(i);
+    if (nr >= 16 && meanInf > 0) {
+      const double ratio = std::max(mg, 0.0) / dc_.rowL1[size_t(i)] / (meanInf * maxUpd);
+      const int b = ratio < 0.01 ? 0 : ratio < 0.1 ? 1 : ratio < 0.25 ? 2 : ratio < 1 ? 3 : ratio < 4 ? 4 : 5;
+      ++dc_.hist[b];
+      dc_.histA21[b] += a21;
+    }
+    if (nr < 16 || !(mg > 10 * tolP_[size_t(n_ + i)])) continue;
+    for (auto& v : dc_.var) {
+      const double bud = mg / (v.norm ? dc_.rowLinf[size_t(i)] : dc_.rowL1[size_t(i)]);
+      const double mean = v.norm ? mean1 : meanInf;
+      if (!(bud > v.c * mean * maxUpd)) continue;
+      v.on[size_t(i)] = 1;
+      v.key[size_t(i)] = (v.norm ? dc_.G1 : dc_.Ginf) + bud;
+      v.heap.push_back({v.key[size_t(i)], i});
+      v.defA21 += a21;
+      ++v.deferredRows;
+    }
+  }
+  for (auto& v : dc_.var) std::make_heap(v.heap.begin(), v.heap.end(), cmp);
+}
+
+void DualSimplex::censusIteration(double dxInf, double dx1) {
+  ++dc_.iterations;
+  dc_.dxs.push_back(dxInf);
+  {
+    // Oracle and split bound (exact margins, O(m) per iteration).
+    for (size_t a = 0; a < dc_.oracleList.size();) {
+      const int i = dc_.oracleList[a];
+      if (state_.pos[size_t(n_ + i)] < 0 || !(censusMargin(i) > 10 * tolP_[size_t(n_ + i)])) {
+        dc_.oracle[size_t(i)] = 0;
+        dc_.oracleA21 -= dc_.a21Row[size_t(i)];
+        ++dc_.oracleActs;
+        dc_.oracleList[a] = dc_.oracleList.back();
+        dc_.oracleList.pop_back();
+        continue;
+      }
+      ++a;
+    }
+    if (dc_.curA21 > 0) dc_.oracleSum += double(dc_.oracleA21) / double(dc_.curA21);
+    for (int i = 0; i < m_; ++i) {
+      if (!dc_.son[size_t(i)]) continue;
+      if (dc_.GS < dc_.sKeyS[size_t(i)] && dc_.GN < dc_.sKeyN[size_t(i)]) continue;
+      const double mg = censusMargin(i);
+      if (state_.pos[size_t(n_ + i)] >= 0 && mg > 10 * tolP_[size_t(n_ + i)]) {
+        ++dc_.sRedef;
+        dc_.sKeyS[size_t(i)] = dc_.GS + 0.5 * mg / std::max(dc_.rowS0[size_t(i)], 1e-300);
+        dc_.sKeyN[size_t(i)] = dc_.GN + 0.5 * mg;
+      } else {
+        dc_.son[size_t(i)] = 0;
+        dc_.sA21 -= dc_.a21Row[size_t(i)];
+        ++dc_.sActs;
+      }
+    }
+    if (dc_.curA21 > 0) dc_.sSum += double(dc_.sA21) / double(dc_.curA21);
+  }
+  if (dc_.ring.size() < 256) {
+    dc_.ring.push_back(dxInf);
+    dc_.ring1.push_back(dx1);
+  } else {
+    dc_.ring[dc_.ringPos] = dxInf;
+    dc_.ring1[dc_.ringPos] = dx1;
+    dc_.ringPos = (dc_.ringPos + 1) & 255;
+  }
+  dc_.Ginf += dxInf;
+  dc_.G1 += dx1;
+  auto cmp = [](const std::pair<double, int32_t>& a, const std::pair<double, int32_t>& b) { return a.first > b.first; };
+  for (auto& v : dc_.var) {
+    const double G = v.norm ? dc_.G1 : dc_.Ginf;
+    while (!v.heap.empty() && v.heap.front().first <= G) {
+      std::pop_heap(v.heap.begin(), v.heap.end(), cmp);
+      const auto top = v.heap.back();
+      v.heap.pop_back();
+      const int i = top.second;
+      if (!v.on[size_t(i)] || v.key[size_t(i)] != top.first) continue;
+      ++v.pops;
+      const double mg = censusMargin(i);
+      if (mg < -tolP_[size_t(n_ + i)]) ++v.viol;
+      if (state_.pos[size_t(n_ + i)] >= 0 && mg > 10 * tolP_[size_t(n_ + i)]) {
+        ++v.redefers;
+        v.key[size_t(i)] = G + mg / (v.norm ? dc_.rowLinf[size_t(i)] : dc_.rowL1[size_t(i)]);
+        v.heap.push_back({v.key[size_t(i)], i});
+        std::push_heap(v.heap.begin(), v.heap.end(), cmp);
+      } else {
+        v.on[size_t(i)] = 0;
+        v.defA21 -= dc_.a21Row[size_t(i)];
+        ++v.acts;
+      }
+    }
+    if (dc_.curA21 > 0) v.lambdaSum += double(v.defA21) / double(dc_.curA21);
+  }
 }
 
 }  // namespace pinlp
