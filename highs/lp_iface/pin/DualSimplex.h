@@ -132,7 +132,8 @@ struct PinRequest {
 //    incremental objective is never exported.
 //  - Infeasible: +inf (objectiveIsBound = true).
 //  - Unbounded (primal phase 2 only): -inf (objectiveIsBound = false); the
-//    point is verified primal feasible and the ray improving and unblocked.
+//    point is verified primal feasible and the ray improving and unblocked,
+//    in exact arithmetic (R14: primalRay exports it).
 //  - Unreliable / NotSolved: not meaningful (objectiveIsBound = false).
 // A tree may use objective as the node's dual bound iff objectiveIsBound.
 // At Cutoff and at limits with objectiveIsBound, colDual / rowDual export
@@ -432,6 +433,10 @@ class DualSimplex {
   // Farkas multipliers w = -ybar of the last Infeasible result (sparse,
   // original row space).
   bool farkasRay(LpSparseVector& ray) const;
+  // Primal ray of the last Unbounded result (dense, structurals, original
+  // units), certified exactly: unblocked, A r towards infinite row bounds,
+  // c^T r < 0 (exactRayCertificate).
+  bool primalRay(std::vector<double>& ray) const;
   // Diagnostic: the gap c^T x - L(y0) of the current state with its largest
   // charges (wrong-sign duals times range, primal violations).
   void debugGap(FILE* out);
@@ -1020,6 +1025,7 @@ class DualSimplex {
   // B^{-1} a_q): verified in original units together with a fresh primal
   // feasibility check of the current point.
   bool verifyUnbounded(int q, double dir);
+  bool exactRayCertificate(int q, double dir);
   // Primal simplex phase 2 from a primal feasible basis until dual feasible
   // (after shift removal, C3).  0 done, 1 numerical trouble, 2 primal
   // infeasibility appeared (back to the dual loop), 3 iteration limit.
@@ -1323,6 +1329,8 @@ class DualSimplex {
   std::vector<int32_t> rayIndex_;
   std::vector<double> rayValue_;
   bool hasRay_ = false;
+  std::vector<double> primalRay_;  // n (exactRayCertificate)
+  bool hasPrimalRay_ = false;
   Counters counters_;
   uint64_t rng_ = 0x2545F4914F6CDD1Dull;
   // S2b (HBS_PIN_FROZEN_RANDOM=1): the random factors u of the repair

@@ -21,7 +21,9 @@ enum class PinStatus : int {
   kTimeLimit,
   kUnreliable,
   // Primal phase 2 only (cost edits): a verified improving ray with no
-  // blocking bound from a verified primal feasible point (M6a).
+  // blocking bound from a verified primal feasible point (M6a), certified
+  // in exact arithmetic (R14, DualSimplex::primalRay); otherwise declined
+  // as kUnprovenUnbounded.
   kUnbounded,
 };
 
