@@ -2564,7 +2564,9 @@ bool DualSimplex::activateRows(const Checkpoint& cp) {
     std::swap(state_, expandScratch_);
   else
     state_ = cp.state;
-  if (!factor_.restore(cp.mark)) {
+  // A restored mark whose epoch cannot serve the live rows (layoutOk()
+  // false: header not rebuildable or a ghost slack nonbasic) refactors.
+  if (!factor_.restore(cp.mark) || !factor_.layoutOk()) {
     ++counters_.events[int(PinEvent::kMarkInvalid)];
     ++counters_.activationRefactors;
     std::vector<BasisFactor::Replacement> repl;

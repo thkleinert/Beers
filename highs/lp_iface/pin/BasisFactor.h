@@ -462,6 +462,9 @@ class BasisFactor {
   void solveRowFt(IndexedVector& c, IndexedVector& y, SolveClass cls);
   bool updateCompact(int position, int q, const IndexedVector& alphaCol);
   bool updateCompactOrFull(int position, int q, const IndexedVector& alphaCol);
+  // Full-mode eta append in epoch positions (the public two-argument
+  // update without the layout check).
+  bool updateFullE(int position, const IndexedVector& alphaCol);
   // kAuto: mode of the next epoch (F5), decided at the end of each epoch.
   bool ftAutoNext_ = false;
   double ftRatioAvg_[2] = {0, 0}, ftShareAvg_[2] = {0, 0};  // by mode (0 PFI, 1 FT)

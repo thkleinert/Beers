@@ -375,7 +375,7 @@ RandomBasis makeRandom(int m, int k, double dens, Plant plant, std::mt19937& rng
   std::vector<std::vector<std::pair<int, double>>> colEntries(static_cast<size_t>(n));
   std::vector<char> inR1(size_t(m), 0);
   for (int t = 0; t < k; ++t) inR1[size_t(rows[size_t(t)])] = 1;
-  const int denseBlock = plant == Plant::kDenseTail ? std::max(2, k / 4) : 0;
+  const int denseBlock = plant == Plant::kDenseTail ? std::min(k, std::max(2, k / 4)) : 0;  // <= k (k = 1: rows[-1])
   for (int j = 0; j < n; ++j) {
     std::vector<double> col(size_t(m), 0.0);
     const int basicT = -1;

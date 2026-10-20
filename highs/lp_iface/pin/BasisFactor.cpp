@@ -6,6 +6,30 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+
+// Bounds of the per-epoch arrays (pivotOfRow, slackPos, rowTag, ... are
+// sized to the epoch's numRow, which is smaller than the live row count
+// after appends and than the shared scratch vectors (sized to the largest
+// row count seen, growRows) after deletes; recycled epochs keep the larger
+// capacity, so an overrun reads stale data instead of faulting).  Checked
+// in debug builds and with -DPIN_BOUNDS_CHECK.
+#if !defined(NDEBUG) || defined(PIN_BOUNDS_CHECK)
+#define PIN_FACTOR_CHECK(cond, what)                                                     \
+  do {                                                                                   \
+    if (!(cond)) {                                                                       \
+      std::fprintf(stderr, "pinlp: %s at %s:%d\n", what, __FILE__, __LINE__);          \
+      std::abort();                                                                      \
+    }                                                                                    \
+  } while (0)
+#else
+#define PIN_FACTOR_CHECK(cond, what) \
+  do {                               \
+  } while (0)
+#endif
+#define PIN_ROW_CHECK(e, i)                                                                     \
+  PIN_FACTOR_CHECK(size_t(i) < size_t((e).numRow) && (e).pivotOfRow.size() >= size_t((e).numRow), \
+                   "epoch row out of range")
 
 namespace pinlp {
 
@@ -357,6 +381,7 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
 
 inline void BasisFactor::scatterRhs(int i, double v, IndexedVector& out) {
   const FactorEpoch& e = *current_;
+  PIN_ROW_CHECK(e, i);
   const int t = e.pivotOfRow[size_t(i)];
   if (t >= 0)
     work_.add(t, v);
@@ -464,7 +489,8 @@ void BasisFactor::solveColumnE(const IndexedVector& rhs, IndexedVector& out,
     for (int a = 0, na = rhs.count(); a < na; ++a)
       if (v[idx[a]] != 0) scatterRhs(idx[a], v[idx[a]], out);
   } else {
-    for (int i = 0, m = rhs.dim(); i < m; ++i)
+    // Epoch rows only (rhs may be a scratch vector of a larger dimension).
+    for (int i = 0, m = std::min(rhs.dim(), current_->numRow); i < m; ++i)
       if (v[i] != 0) scatterRhs(i, v[i], out);
   }
   finishColumn(out, cls);
@@ -596,6 +622,17 @@ void BasisFactor::solveRowE(IndexedVector& c, IndexedVector& y, SolveClass cls) 
 }
 
 bool BasisFactor::update(int position, const IndexedVector& alphaCol) {
+  // Untranslated (no entering variable to map): refused while rows were
+  // appended or deleted since the epoch was built (the caller refactors).
+  if (ensureLayout()) {
+    ++lstats_.blockRejects;
+    updateRejected_ = true;
+    return false;
+  }
+  return updateFullE(position, alphaCol);
+}
+
+bool BasisFactor::updateFullE(int position, const IndexedVector& alphaCol) {
   if (current_->compact) {  // the entering variable is required
     updateRejected_ = true;
     return false;
@@ -978,7 +1015,7 @@ bool BasisFactor::updateE(int position, int q, const IndexedVector& alphaCol) {
 bool BasisFactor::updateCompactOrFull(int position, int q, const IndexedVector& alphaCol) {
   FactorEpoch& e = *current_;
   const int64_t s0 = etaLive(e);
-  const bool ok = e.compact ? updateCompact(position, q, alphaCol) : update(position, alphaCol);
+  const bool ok = e.compact ? updateCompact(position, q, alphaCol) : updateFullE(position, alphaCol);
   if (!ok) return ok;
   const bool autoMode = ftMode_ == FtMode::kAuto;
   if (autoMode) ++epc_.updates;
@@ -1093,6 +1130,7 @@ void BasisFactor::solveColumnCompact(const IndexedVector& rhs, IndexedVector& ou
     const int32_t* const idx = rhs.index();
     for (int a = 0, na = rhs.count(); a < na; ++a) {
       const int i = idx[a];
+      PIN_ROW_CHECK(e, i);
       const int t = pivotOfRow[i];
       if (t >= 0 && b[i] != 0) work_.add(t, b[i]);
     }
@@ -1385,6 +1423,7 @@ void BasisFactor::solveColumnFt(const IndexedVector& rhs, IndexedVector& out, So
     const int32_t* const idx = rhs.index();
     for (int a = 0, na = rhs.count(); a < na; ++a) {
       const int i = idx[a];
+      PIN_ROW_CHECK(e, i);
       const int t = pivotOfRow[i];
       if (t >= 0 && b[i] != 0) z.add(t, b[i]);
     }
@@ -1650,15 +1689,20 @@ void BasisFactor::ftComputeSpike(const FactorEpoch& e, int q) {
     for (int32_t k = cstart[q]; k < cstart[q + 1]; ++k) bRow_.add(rindex[k], cval[k]);
   }
   {
+    // q is an epoch variable (update() translates live ones and refuses
+    // block slacks), so bRow_ holds epoch rows only; bRow_ itself is sized
+    // to the largest live row count (growRows), so its dense loop runs over
+    // the epoch's rows, never bRow_.dim() (M11b: read past pivotOfRow).
     const double* const b = bRow_.values();
     if (bRow_.indexed()) {
       const int32_t* const idx = bRow_.index();
       for (int a = 0, na = bRow_.count(); a < na; ++a) {
+        PIN_ROW_CHECK(e, idx[a]);
         const int t = pivotOfRow[idx[a]];
         if (t >= 0 && b[idx[a]] != 0) z.add(t, b[idx[a]]);
       }
     } else {
-      for (int i = 0, m = bRow_.dim(); i < m; ++i) {
+      for (int i = 0, m = e.numRow; i < m; ++i) {
         const int t = pivotOfRow[i];
         if (t >= 0 && b[i] != 0) z.add(t, b[i]);
       }
@@ -1848,7 +1892,9 @@ bool BasisFactor::ensureHeadF() {
   if (headFCurrent()) return true;
   const FactorEpoch& e = *current_;
   const int t = etaCount(e);
-  if (int(e.slotEnter.size()) <= t) return false;
+  // t = 0 (e.g. a restored mark of an epoch without updates): the header
+  // is head0 even if no slot was ever recorded.
+  if (t > 0 && int(e.slotEnter.size()) <= t) return false;
   for (int j = 1; j <= t; ++j)
     if (e.slotEnter[size_t(j)] < 0) return false;
   setHeadF(e.head0.data(), e.numRow);
@@ -1967,6 +2013,10 @@ bool BasisFactor::buildLayout() {
 void BasisFactor::solveColumnT(const IndexedVector& rhs, IndexedVector& out, SolveClass cls, int var) {
   const RowLayout& L = layout_;
   const int n = cur_->numCol();
+  // An unserved layout (layoutOk() false) has no position maps: the
+  // caller refactors before solving.
+  PIN_FACTOR_CHECK(!layoutError_ && int(L.blockPos.size()) == L.nb && int(L.facPosOfCur.size()) >= L.m,
+                   "translated FTRAN on an unserved layout");
   ++lstats_.columnSolves;
   double* const bv = blockVal_.data();
   outF_.setDim(L.mE);
@@ -2046,6 +2096,8 @@ void BasisFactor::solveColumnT(const IndexedVector& rhs, IndexedVector& out, Sol
 
 void BasisFactor::solveRowT(IndexedVector& c, IndexedVector& y, SolveClass cls) {
   const RowLayout& L = layout_;
+  PIN_FACTOR_CHECK(!layoutError_ && int(L.blockPos.size()) == L.nb && int(L.facPosOfCur.size()) >= L.m,
+                   "translated BTRAN on an unserved layout");
   ++lstats_.rowSolves;
   double* const bv = blockVal_.data();
   cF_.setDim(L.mE);

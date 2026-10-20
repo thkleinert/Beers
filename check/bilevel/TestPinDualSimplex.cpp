@@ -2605,7 +2605,10 @@ struct EtaConfig {
 const EtaConfig kEtaConfigs[3] = {{"full", 0, "off"}, {"compact", 1, "off"}, {"ft", 1, "on"}};
 
 void loadWithConfig(DualSimplex& ds, const LpModel& md, const EtaConfig& cfg) {
-  setenv("HBS_PIN_FT", cfg.ft, 1);
+  // HBS_PIN_TEST_PFI_FT replaces the PFI configs' "off" (e.g. auto: the
+  // full/compact epochs then run the FT shadow structure).
+  const char* pfiFt = std::getenv("HBS_PIN_TEST_PFI_FT");
+  setenv("HBS_PIN_FT", pfiFt && std::string(cfg.ft) == "off" ? pfiFt : cfg.ft, 1);
   ds.compactEtas = cfg.compact;
   ds.load(md);
   unsetenv("HBS_PIN_FT");
