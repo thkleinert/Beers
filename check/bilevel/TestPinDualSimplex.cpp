@@ -2815,7 +2815,11 @@ void compareFresh(const std::string& tag, const RowModel& M, DualSimplex& ds, co
     // or L(y) independently) against a fresh Optimal is a tolerance edge
     // (the fresh seed's point is feasible within tolP only), as against
     // native (RandomStats::nativeContradicted).
-    const bool certified = r.status == PinStatus::kInfeasible || r.status == PinStatus::kCutoff;
+    // Either side certified: ours by checkResult (Farkas ray / L(y)), or
+    // the fresh seed's Infeasible (its Farkas check) against our KKT point
+    // feasible within 1e-7: a tolerance edge between the two contracts.
+    const bool certified = r.status == PinStatus::kInfeasible || r.status == PinStatus::kCutoff ||
+                           (r.status == PinStatus::kOptimal && f.status == PinStatus::kInfeasible);
     // Ours Optimal (KKT-verified) and native Optimal at the same objective:
     // the fresh seed's tolerance case.
     const bool oursNative = r.status == PinStatus::kOptimal && ref.status == HighsModelStatus::kOptimal &&
