@@ -1501,6 +1501,13 @@ void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs)
     RandomLp R = makeRandom(rng, m, n, 0.05 + U(rng) * 0.3, bad);
     LpModel md = R.md;
     DualSimplex ds;
+    // HBS_PIN_FUZZ_LANE=1: the lambda-cleanup lane's configuration (R4):
+    // approximate DSE update (primal weights follow it), tolP 1e-9.
+    static const bool lane = std::getenv("HBS_PIN_FUZZ_LANE") && std::atoi(std::getenv("HBS_PIN_FUZZ_LANE")) != 0;
+    if (lane) {
+      ds.weightUpdate = 2;
+      ds.tolerances().primal = 1e-9;
+    }
     if (!ds.load(md)) {
       check(false, "costedit load");
       continue;
@@ -1509,6 +1516,7 @@ void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs)
     // perturbation of the dual path (the cleanup instance runs it off).
     ds.primalPricing = U(rng) < 0.8 ? 1 : 0;
     ds.primalExactWeights = U(rng) < 0.8;
+    if (lane) ds.primalExactWeights = -1;
     ds.primalPerturb = U(rng) < 0.8;
     if (U(rng) < 0.3) ds.primalPerturbAfter = 0;
     ds.entryPerturb = U(rng) < 0.5;
