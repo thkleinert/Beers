@@ -64,6 +64,10 @@ struct HighsMipSolverData;
 // process).
 bool lambdaProbeEnabled();
 
+// HBS_LAMBDA_PROBE_DEEP_SHARE: the deep gate's cheap clause, a share of
+// the node LPs' work (default HighsLambdaProbeWorker::kDeepShare = 0.05).
+double lambdaProbeDeepShare();
+
 // Shared structure (mipdata), rebuilt by runSetup after every (re)presolve.
 struct HighsLambdaProbe {
   // model column -> 1 if it is the dual member of some complementarity pair
@@ -171,7 +175,7 @@ struct HighsLambdaProbeWorker {
   bool deepWanted() const {
     const double lp = meanLpWork();
     if (lp <= 0.0) return false;
-    return deep_spent < kDeepShare * kWorkPerTick * lp_ticks_all ||
+    return deep_spent < lambdaProbeDeepShare() * kWorkPerTick * lp_ticks_all ||
            deep_hits * kDeepLpsPerHit * lp >= deep_work;
   }
   void recordDeep(double w, bool refuted) {

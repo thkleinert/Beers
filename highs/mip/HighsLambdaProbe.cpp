@@ -24,6 +24,19 @@ bool lambdaProbeEnabled() {
   return on;
 }
 
+// The deep gate closes for good once the cheap clause is spent without a
+// deep refutation: closed, only every kExplore-th evaluation probes deep
+// (one mean node LP of work), and a tree grown without pins rarely offers a
+// refutable candidate there.  OR10x500-0.50_6.dat-0 lands in that state on
+// 7/10 seeds ON and 2/10 OFF (96 -> 360-424 nodes); with the gate forced
+// open both arms take 92 nodes, and a share of 0.2 left 1/6 seeds per arm
+// above 92 (R8).  Opt-in until measured on the full set.
+double lambdaProbeDeepShare() {
+  static const double share = highs::bilevel::util::hbs_env_double(
+      "HBS_LAMBDA_PROBE_DEEP_SHARE", HighsLambdaProbeWorker::kDeepShare);
+  return share;
+}
+
 // HBS_LAMBDA_PROBE_STATS: process totals of the probe's decisions, printed
 // at exit, with the wall time spent in lambdaProbeNode after the incremental
 // skip (diagnostic only; no decision reads a clock).  Print-only; the
