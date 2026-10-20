@@ -151,6 +151,13 @@ struct FactorEpoch {
   int64_t structuralNnz = 0;  // nnz(A[:, S])
   int64_t a21Nnz = 0;         // entries of A[:, S] on R2 rows
   int numDeferred = 0;
+  // M9 (Addendum G): the LP version the epoch was built on (rows and their
+  // numbering of every structure above), and per accepted update slot j
+  // (1-based) its position and entering variable in this epoch's numbering
+  // (-1: unknown, the two-argument update), so the epoch's current header
+  // can be rebuilt after a truncation.
+  LpData lpv;
+  std::vector<int32_t> slotPos, slotEnter;
   // Build cost R of this epoch in eta-entry units (Addendum E1): the minor
   // build, epoch maps, and the recompute + full verification that follow a
   // rule refactor (closed-form entry counts); addEpochWork adds more.
@@ -185,6 +192,48 @@ class BasisFactor {
                 std::vector<Replacement>* repaired = nullptr);
   // Markowitz threshold for the following builds (u or the raised value).
   void setRaisedThreshold(bool raised) { raised_ = raised; }
+
+  // ---- M9 row events (Addendum G) ----
+  // The live LP (the object passed to setup) may hold a newer table than
+  // the current epoch was built on: rows appended since (the BLOCK: their
+  // slacks are basic and are eliminated outside the factor, G1) and rows
+  // deleted since (GHOSTS: their slacks are basic in the epoch's basis and
+  // are dropped from every result, G2).  All solves, updates and exchanges
+  // take and return LIVE rows and positions; live positions are the
+  // epoch's positions in order without the ghost slacks' positions,
+  // followed by the block rows' slacks in live row order (the caller keeps
+  // its header in exactly this order: deletions remove positions, appends
+  // add them at the end).  The translation costs O(nnz of the rhs and the
+  // result) plus the block rows' entries per solve and is off (bitwise the
+  // untranslated kernels) while the live LP is the epoch's.  A refactor
+  // builds on the live LP (compaction).  Call noteLayoutChange() after the
+  // live LP's table changed.
+  void noteLayoutChange();
+  // Translation in effect for the current epoch and live LP.
+  bool layoutActive() { return ensureLayout(); }
+  // false: the layout cannot be served (a deleted row's slack is not basic
+  // in the epoch's header); the caller refactors.
+  bool layoutOk() {
+    ensureLayout();
+    return !layoutError_;
+  }
+  // Live position p holds the slack of a block row (cannot leave: the
+  // caller refactors first, G1 full mode; update() refuses).
+  bool isBlockPosition(int p) {
+    return ensureLayout() && layout_.facPosOfCur[size_t(p)] < 0;
+  }
+  int blockRows() { return ensureLayout() ? layout_.nb : 0; }
+  int ghostRows() { return ensureLayout() ? layout_.ghosts : 0; }
+  struct LayoutStats {
+    int64_t builds = 0;          // layouts computed with translation
+    int64_t columnSolves = 0;    // translated FTRANs
+    int64_t rowSolves = 0;       // translated BTRANs
+    int64_t blockEntries = 0;    // block-row entries visited
+    int64_t updates = 0;         // translated updates
+    int64_t blockRejects = 0;    // updates refused: a block slack leaving
+    int64_t errors = 0;          // layouts that could not be served
+  };
+  const LayoutStats& layoutStats() const { return lstats_; }
 
   // FTRAN: out (by position) = B^{-1} rhs (by row).  rhs is not modified.
   void solveColumn(const IndexedVector& rhs, IndexedVector& out,
@@ -442,7 +491,57 @@ class BasisFactor {
   void scatterRhs(int i, double v, IndexedVector& out);
   void finishColumn(IndexedVector& out, SolveClass cls);
 
-  const LpData* lp_ = nullptr;
+  // Untranslated kernels (epoch rows and positions).
+  void solveColumnE(const IndexedVector& rhs, IndexedVector& out, SolveClass cls);
+  void solveVariableE(int j, IndexedVector& out, SolveClass cls);
+  void solveRowE(IndexedVector& c, IndexedVector& y, SolveClass cls);
+  bool updateE(int position, int q, const IndexedVector& alphaCol);
+  // M9 layout translation (see noteLayoutChange).
+  struct RowLayout {
+    bool valid = false;
+    bool active = false;
+    const FactorEpoch* epoch = nullptr;
+    uint64_t liveVersion = 0;
+    int mE = 0, m = 0, nb = 0, ghosts = 0;
+    std::vector<int32_t> facRowOfCur;  // live row -> epoch row, or -1 - block
+    std::vector<int32_t> curRowOfFac;  // epoch row -> live row or -1 (ghost)
+    std::vector<int32_t> facPosOfCur;  // live position -> epoch position, or -1 - block
+    std::vector<int32_t> curPosOfFac;  // epoch position -> live position or -1 (ghost slack)
+    std::vector<int32_t> blockRow, blockPos;  // per block row: live row, live position
+  };
+  bool ensureLayout() {
+    if (layout_.valid && layout_.epoch == current_.get() && layout_.liveVersion == cur_->version())
+      return layout_.active;
+    return buildLayout();
+  }
+  bool buildLayout();
+  void growRows(int m);
+  // Current header of the current epoch in its own numbering (headF_ by
+  // epoch position, posF_ by epoch variable), keyed by (epoch, t, serial).
+  struct HeadKey {
+    const FactorEpoch* epoch = nullptr;
+    int t = -1;
+    uint64_t serial = 0;
+  };
+  bool headFCurrent() const {
+    return current_ && headFKey_.epoch == current_.get() && headFKey_.t == etaCount(*current_) &&
+           headFKey_.serial == etaSerial(*current_, headFKey_.t);
+  }
+  void setHeadF(const int32_t* head, int m);
+  bool ensureHeadF();
+  void recordSlot(int position, int q);
+  void solveColumnT(const IndexedVector& rhs, IndexedVector& out, SolveClass cls, int var);
+  void solveRowT(IndexedVector& c, IndexedVector& y, SolveClass cls);
+  const LpData* cur_ = nullptr;  // the live LP (setup's object)
+  int maxRows_ = 0;              // scratch covers this many rows
+  RowLayout layout_;
+  bool layoutError_ = false;
+  HeadKey headFKey_;
+  std::vector<int32_t> headF_, posF_;
+  IndexedVector rhsF_, outF_, cF_, yF_, alphaF_;
+  std::vector<double> blockVal_;
+  LayoutStats lstats_;
+  const LpData* lp_ = nullptr;  // the current epoch's LP (cur_ while none)
   Tolerances tol_;
   bool rowIndex_ = true;
   bool raised_ = false;

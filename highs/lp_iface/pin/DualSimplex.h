@@ -300,6 +300,17 @@ struct Counters {
   // 15 tie perturbation (nested scopes count in both).
   // 16-19: refactorAndRecompute parts (factor, x_B, d, objective + marks).
   uint64_t extraCycles[20] = {};
+  // M9 row events (Addendum G): append / delete batches and rows, deleted
+  // rows whose slack was nonbasic (one exchange each; refactor retries,
+  // failures), refactors because a block slack (row appended after the
+  // epoch) was chosen to leave, layouts the factor could not serve,
+  // checkpoint activations across row sets (reconciliations) with the rows
+  // they appended and dropped, and DSE weight BTRANs of appended rows.
+  int64_t rowAppendBatches = 0, rowsAppended = 0, rowDeleteBatches = 0, rowsDeleted = 0;
+  int64_t activeDeletes = 0, activeDeleteRefactors = 0, activeDeleteFailures = 0;
+  int64_t blockRefactors = 0, layoutRefactors = 0;
+  int64_t reconciles = 0, reconcileAppends = 0, reconcileDrops = 0, reconcileActive = 0;
+  int64_t appendWeightSolves = 0;
   double maxDrift = 0;
   double maxDualDrift = 0;  // in units of the dual tolerance
   // Refactor drift profile (M4e item 1): refactors that measured the dual
@@ -353,6 +364,30 @@ class DualSimplex {
   void expandCheckpoint(const Checkpoint& cp, DualState& out) const;
   // Tests: the eligible partition is consistent and matches the statuses.
   bool checkEligible() const;
+
+  // ---- M9 row events (Addendum G) ----
+  // Appends k rows at the end (ORIGINAL units, row-wise: entries
+  // [start[a], start[a + 1]) of index / value, bounds lower / upper).  The
+  // new slacks are basic with value = row activity, y = 0, DSE weight
+  // 1 + ||B^{-T} n_i||^2 (one BTRAN per row); values, duals and the other
+  // weights are unchanged (G1); no refactor (the factor eliminates the new
+  // rows outside its epoch, BasisFactor M9).  false: invalid data, nothing
+  // changed.
+  bool appendRows(int k, const double* lower, const double* upper, const LpIndex* start,
+                  const LpIndex* index, const double* value);
+  // Deletes the rows i with del[i] != 0 (order of the rest kept).  A
+  // deleted row whose slack is nonbasic is first made basic by one exchange
+  // on the current factor (G2); then the rows and their basic slacks are
+  // removed from the state and the LP (the factor keeps them as ghosts
+  // until its next refactor).  Values of the remaining variables, duals
+  // (unless a removed basic slack carried a cost shift) and weights are
+  // unchanged.  false: an active row could not be exchanged; the state is
+  // then invalid (the next solve needs a basis) but the LP is updated.
+  bool deleteRows(const uint8_t* del);
+  // Version of the live LP's row set (checkpoints of another version are
+  // reconciled at activation, G3).
+  uint64_t layoutVersion() const { return lp_.version(); }
+  const LpData& liveLp() const { return lp_; }
 
   // ---- exports (original units) ----
   bool hasState() const { return state_.valid; }
@@ -816,6 +851,18 @@ class DualSimplex {
 
  private:
   // Setup / recompute.
+  // M9: sizes every row-dimensioned member for the live LP (between
+  // solves; scratch is reset, per-variable data of the structurals kept).
+  void resizeRowArrays();
+  // Moves the state onto `next` (rows mapped by newOfOld: old row -> new row
+  // or -1; rows of next not hit are appended as basic slacks).  Every
+  // dropped row's slack must be basic.  Positions keep their order, dropped
+  // ones removed, appended ones at the end (the factor's live order).
+  void relayout(const LpData& next, const std::vector<int32_t>& newOfOld);
+  // G2: makes the slacks of the listed rows (nonbasic) basic, one exchange
+  // each; leaving positions avoid the slacks of rows in `del` and block
+  // positions.  false: no acceptable pivot (after one refactor).
+  bool exchangeInSlacks(const std::vector<int32_t>& rows, const uint8_t* del);
   void setStatusFromBasis(const LpBasis& basis);
   // C1 exchange path: true when the live basis was turned into the basic
   // set of basis by at most exchangeMax eta exchanges (head, pos and DSE

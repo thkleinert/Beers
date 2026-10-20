@@ -17,6 +17,10 @@ constexpr int kMaxSpareEpochs = 8;
 void BasisFactor::setup(const LpData& lp, const Tolerances& tol, bool rowIndex) {
   anatomy_ = std::getenv("HBS_PIN_ETA_ANATOMY") != nullptr;
   lp_ = &lp;
+  cur_ = &lp;
+  maxRows_ = 0;
+  layout_ = RowLayout();
+  headFKey_ = HeadKey();
   tol_ = tol;
   rowIndex_ = rowIndex;
   current_.reset();
@@ -45,6 +49,7 @@ void BasisFactor::setup(const LpData& lp, const Tolerances& tol, bool rowIndex) 
   ftPath_[0] = ftPath_[1] = PathState();
   for (auto& line : paths_)
     for (PathState& ps : line) ps = PathState();
+  growRows(m);
 }
 
 int BasisFactor::liveEpochs() const {
@@ -72,6 +77,10 @@ std::shared_ptr<FactorEpoch> BasisFactor::obtainEpoch() {
 bool BasisFactor::refactor(int32_t* head, const double* rowLower,
                            const double* rowUpper,
                            std::vector<Replacement>* repaired) {
+  // M9: the new epoch is built on the live LP (row events since the last
+  // build are absorbed here: compaction of deleted rows, appended rows join).
+  lp_ = cur_;
+  growRows(cur_->numRow());
   const int n = lp_->numCol(), m = lp_->numRow();
   const uint64_t r0 = tsc();
   uint64_t rMinor = 0, rMaps = 0;
@@ -152,6 +161,7 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
     posOfMinorCol_.resize(size_t(nS));
     if (bad) {
       spare_.push_back(std::move(ep));
+      lp_ = current_ ? &current_->lpv : cur_;
       return false;
     }
     const int k = nS;
@@ -189,6 +199,7 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
     }
     if (int(rowOfMinorRow_.size()) != k) {
       spare_.push_back(std::move(ep));
+      lp_ = current_ ? &current_->lpv : cur_;
       return false;
     }
     // The minor is read straight from the CSC through the row map.
@@ -323,7 +334,12 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
       rprof_.parts[7] += e.buildWork;  // weighted build part
       e.buildWork += tol_.refactorWeightRecompute * recompute + tol_.refactorWeightRecomputeRow * double(m);
     }
+    e.lpv = *cur_;
     current_ = std::move(ep);
+    lp_ = &current_->lpv;
+    layout_.valid = false;
+    // Factor-space header of the fresh epoch (M9 layout translation).
+    setHeadF(e.head0.data(), m);
     if (e.compact && !e.ft) rebuildCompactState();
     ++builds_;
     buildFill_ += e.minor.fill();
@@ -335,6 +351,7 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
     return true;
   }
   spare_.push_back(std::move(ep));
+  lp_ = current_ ? &current_->lpv : cur_;
   return false;
 }
 
@@ -427,8 +444,8 @@ void BasisFactor::finishColumn(IndexedVector& out, SolveClass cls) {
   eprof_.minorCycles[2] += tsc() - m2;
 }
 
-void BasisFactor::solveColumn(const IndexedVector& rhs, IndexedVector& out,
-                              SolveClass cls) {
+void BasisFactor::solveColumnE(const IndexedVector& rhs, IndexedVector& out,
+                               SolveClass cls) {
   if (current_->ft && current_->ftu.count() > 0) {
     solveColumnFt(rhs, out, cls, -1);
     noteSolve(out, cls);
@@ -454,7 +471,7 @@ void BasisFactor::solveColumn(const IndexedVector& rhs, IndexedVector& out,
   noteSolve(out, cls);
 }
 
-void BasisFactor::solveVariable(int j, IndexedVector& out, SolveClass cls) {
+void BasisFactor::solveVariableE(int j, IndexedVector& out, SolveClass cls) {
   const int n = lp_->numCol();
   if (current_->ft && current_->ftu.count() > 0) {
     if (j >= n) {
@@ -499,7 +516,7 @@ void BasisFactor::solveVariable(int j, IndexedVector& out, SolveClass cls) {
   noteSolve(out, cls);
 }
 
-void BasisFactor::solveRow(IndexedVector& c, IndexedVector& y, SolveClass cls) {
+void BasisFactor::solveRowE(IndexedVector& c, IndexedVector& y, SolveClass cls) {
   if (current_->ft && current_->ftu.count() > 0) {
     solveRowFt(c, y, cls);
     noteSolve(y, cls);
@@ -594,6 +611,17 @@ bool BasisFactor::update(int position, const IndexedVector& alphaCol) {
     eprof_.appended += current_->etas.liveEntries() - s0;
     eprof_.alphaNnz += nonzeros(alphaCol);
   }
+  {
+    // Entering variable unknown here (the three-argument update records it).
+    FactorEpoch& e = *current_;
+    const int t = etaCount(e);
+    if (int(e.slotPos.size()) <= t) {
+      e.slotPos.resize(size_t(t) + 16, -1);
+      e.slotEnter.resize(size_t(t) + 16, -1);
+    }
+    e.slotPos[size_t(t)] = position;
+    e.slotEnter[size_t(t)] = -1;
+  }
   return true;
 }
 
@@ -613,6 +641,7 @@ bool BasisFactor::exchange(int position, int q, IndexedVector& alpha,
 
 bool BasisFactor::rowNormsSquared(double* w) {
   if (!current_ || etaCount(*current_) != 0 || !current_->actRows.empty()) return false;
+  if (ensureLayout()) return false;  // M9: the block-diagonal seeding runs on the epoch's rows only
   const FactorEpoch& e = *current_;
   const int m = lp_->numRow();
   const int k = e.minor.rank();
@@ -712,7 +741,9 @@ bool BasisFactor::restore(const FactorMark& mk) {
       }
     if (current_) spare_.push_back(std::move(current_));
     current_ = mk.epoch;
+    lp_ = &current_->lpv;
   }
+  layout_.valid = false;
   if (me.ft) {
     me.ftu.truncate(mk.t);
     me.cetas.truncate(mk.t);
@@ -854,6 +885,7 @@ RefactorReason BasisFactor::refactorReason() const {
 // ---- compact etas (Addendum D) ---------------------------------------------
 
 bool BasisFactor::activateDeferredRow(int i) {
+  if (ensureLayout()) return false;
   if (!current_ || !current_->compact) return false;
   FactorEpoch& e = *current_;
   if (i < 0 || i >= e.numRow || e.rowTag[size_t(i)] != kRowDeferred) return false;
@@ -919,7 +951,7 @@ void BasisFactor::ensureDirty() {
   dirtyValid_ = true;
 }
 
-bool BasisFactor::update(int position, int q, const IndexedVector& alphaCol) {
+bool BasisFactor::updateE(int position, int q, const IndexedVector& alphaCol) {
   FactorEpoch& e = *current_;
   static const bool dbgCheck = std::getenv("HBS_PIN_FT_CHECK") != nullptr;
   if (dbgCheck) {
@@ -928,7 +960,7 @@ bool BasisFactor::update(int position, int q, const IndexedVector& alphaCol) {
       WorkPause wp(*this);
       IndexedVector chk;
       chk.setup(lp_->numRow());
-      solveVariable(q, chk, SolveClass::kOther);
+      solveVariableE(q, chk, SolveClass::kOther);
       double err = 0;
       for (int r = 0; r < chk.dim(); ++r) err = std::max(err, std::fabs(chk[r] - (r == position ? 1.0 : 0.0)));
       static double worst[2] = {0, 0};
@@ -1768,6 +1800,375 @@ bool BasisFactor::updateFt(int position, int q, const IndexedVector& alphaCol) {
   ce.begin();
   ce.endLeavePattern();
   ce.commit(position, e.ftu.leavingOfSlot(e.ftu.count()), q, pv);
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// M9 (Addendum G): live rows and positions on top of an older epoch.
+
+void BasisFactor::growRows(int m) {
+  if (m <= maxRows_) return;
+  maxRows_ = m;
+  const int n = cur_->numCol();
+  minorRowOfRow_.resize(size_t(m), -1);
+  headT_.resize(size_t(m), -1);
+  posT_.resize(size_t(n + m), -1);
+  posF_.resize(size_t(n + m), -1);
+  bRow_.setup(m, tol_.indexedFill);
+  posStamp_.setup(m);
+  ftWork_.setup(m + 64, tol_.indexedFill);
+  ftSpike_.setup(m + 64, tol_.indexedFill);
+  ftEta_.setup(m + 64, tol_.indexedFill);
+  ftSpikeVar_ = -1;
+  rhsF_.setup(m, tol_.indexedFill);
+  outF_.setup(m, tol_.indexedFill);
+  cF_.setup(m, tol_.indexedFill);
+  yF_.setup(m, tol_.indexedFill);
+  alphaF_.setup(m, tol_.indexedFill);
+  dirtyValid_ = false;
+}
+
+void BasisFactor::noteLayoutChange() {
+  growRows(cur_->numRow());
+  layout_.valid = false;
+}
+
+void BasisFactor::setHeadF(const int32_t* head, int m) {
+  // Clear the previous header's marks (posF_ holds only basic variables).
+  for (int32_t v : headF_)
+    if (v >= 0 && size_t(v) < posF_.size()) posF_[size_t(v)] = -1;
+  headF_.assign(head, head + m);
+  for (int r = 0; r < m; ++r) posF_[size_t(headF_[size_t(r)])] = r;
+  headFKey_.epoch = current_.get();
+  headFKey_.t = current_ ? etaCount(*current_) : -1;
+  headFKey_.serial = current_ ? etaSerial(*current_, headFKey_.t) : 0;
+}
+
+bool BasisFactor::ensureHeadF() {
+  if (headFCurrent()) return true;
+  const FactorEpoch& e = *current_;
+  const int t = etaCount(e);
+  if (int(e.slotEnter.size()) <= t) return false;
+  for (int j = 1; j <= t; ++j)
+    if (e.slotEnter[size_t(j)] < 0) return false;
+  setHeadF(e.head0.data(), e.numRow);
+  for (int j = 1; j <= t; ++j) {
+    const int p = e.slotPos[size_t(j)];
+    const int32_t q = e.slotEnter[size_t(j)];
+    posF_[size_t(headF_[size_t(p)])] = -1;
+    headF_[size_t(p)] = q;
+    posF_[size_t(q)] = p;
+  }
+  return true;
+}
+
+void BasisFactor::recordSlot(int position, int q) {
+  FactorEpoch& e = *current_;
+  const int t = etaCount(e);
+  const bool track = headFKey_.epoch == current_.get() && headFKey_.t == t - 1 &&
+                     headFKey_.serial == etaSerial(e, t - 1);
+  if (int(e.slotPos.size()) <= t) {
+    e.slotPos.resize(size_t(t) + 16, -1);
+    e.slotEnter.resize(size_t(t) + 16, -1);
+  }
+  e.slotPos[size_t(t)] = position;
+  e.slotEnter[size_t(t)] = q;
+  if (track && q >= 0) {
+    posF_[size_t(headF_[size_t(position)])] = -1;
+    headF_[size_t(position)] = q;
+    posF_[size_t(q)] = position;
+    headFKey_.t = t;
+    headFKey_.serial = etaSerial(e, t);
+  }
+}
+
+bool BasisFactor::buildLayout() {
+  RowLayout& L = layout_;
+  L.valid = true;
+  L.active = false;
+  L.epoch = current_.get();
+  L.liveVersion = cur_->version();
+  layoutError_ = false;
+  if (!current_) return false;
+  const FactorEpoch& e = *current_;
+  const LpData& E = e.lpv;
+  if (E.version() == cur_->version() || E.sameRows(*cur_)) return false;
+  const int n = cur_->numCol(), mE = E.numRow(), m = cur_->numRow();
+  L.mE = mE;
+  L.m = m;
+  L.facRowOfCur.assign(size_t(m), -1);
+  L.curRowOfFac.assign(size_t(mE), -1);
+  L.blockRow.clear();
+  L.blockPos.clear();
+  // Merge by row id (both ascending).
+  const uint64_t* const idE = E.rowIds();
+  const uint64_t* const idC = cur_->rowIds();
+  int f = 0;
+  for (int i = 0; i < m; ++i) {
+    while (f < mE && idE[f] < idC[i]) ++f;
+    if (f < mE && idE[f] == idC[i]) {
+      L.facRowOfCur[size_t(i)] = f;
+      L.curRowOfFac[size_t(f)] = i;
+      ++f;
+    } else {
+      L.facRowOfCur[size_t(i)] = -1 - int(L.blockRow.size());
+      L.blockRow.push_back(i);
+    }
+  }
+  L.nb = int(L.blockRow.size());
+  L.ghosts = 0;
+  for (int g = 0; g < mE; ++g) L.ghosts += L.curRowOfFac[size_t(g)] < 0;
+  L.active = true;
+  ++lstats_.builds;
+  if (!ensureHeadF()) {
+    layoutError_ = true;
+    ++lstats_.errors;
+    return true;
+  }
+  // Ghost slacks: their epoch positions drop out of the live order.
+  L.curPosOfFac.assign(size_t(mE), 0);
+  for (int g = 0; g < mE; ++g) {
+    if (L.curRowOfFac[size_t(g)] >= 0) continue;
+    const int p = posF_[size_t(n + g)];
+    if (p < 0) {
+      layoutError_ = true;
+      ++lstats_.errors;
+      return true;
+    }
+    L.curPosOfFac[size_t(p)] = -1;
+  }
+  L.facPosOfCur.assign(size_t(m), -1);
+  int cp = 0;
+  for (int p = 0; p < mE; ++p) {
+    if (L.curPosOfFac[size_t(p)] < 0) continue;
+    L.curPosOfFac[size_t(p)] = cp;
+    L.facPosOfCur[size_t(cp)] = p;
+    ++cp;
+  }
+  for (int b = 0; b < L.nb; ++b) {
+    L.blockPos.push_back(cp);
+    L.facPosOfCur[size_t(cp)] = -1 - b;
+    ++cp;
+  }
+  if (cp != m) {
+    layoutError_ = true;
+    ++lstats_.errors;
+    return true;
+  }
+  if (blockVal_.size() < size_t(L.nb)) blockVal_.resize(size_t(L.nb), 0.0);
+  return true;
+}
+
+// FTRAN on the live rows: the epoch part through the untranslated kernels
+// (rhs restricted to epoch rows; ghost rows carry their entries, which only
+// reach the ghost slacks' components), then the block rows' slacks from
+// G1: x_i = a_i^T x_S - b_i over the basic structurals.  var >= 0: the rhs
+// is the column of that LIVE variable (rhs ignored).
+void BasisFactor::solveColumnT(const IndexedVector& rhs, IndexedVector& out, SolveClass cls, int var) {
+  const RowLayout& L = layout_;
+  const int n = cur_->numCol();
+  ++lstats_.columnSolves;
+  double* const bv = blockVal_.data();
+  outF_.setDim(L.mE);
+  if (var >= 0) {
+    if (var < n) {
+      const int32_t* const cs = cur_->colStart();
+      const int32_t* const ri = cur_->rowIndex();
+      const double* const cvv = cur_->colValue();
+      for (int32_t q = cs[var]; q < cs[var + 1]; ++q) {
+        const int f = L.facRowOfCur[size_t(ri[q])];
+        if (f < 0) bv[-1 - f] += cvv[q];
+      }
+      solveVariableE(var, outF_, cls);
+    } else {
+      const int f = L.facRowOfCur[size_t(var - n)];
+      if (f < 0)
+        bv[-1 - f] -= 1.0;  // the block slack's own column: x = e_position
+      else
+        solveVariableE(n + f, outF_, cls);
+    }
+  } else {
+    rhsF_.setDim(L.mE);
+    const double* const v = rhs.values();
+    auto take = [&](int i) {
+      const double a = v[i];
+      if (a == 0) return;
+      const int f = L.facRowOfCur[size_t(i)];
+      if (f >= 0)
+        rhsF_.add(f, a);
+      else
+        bv[-1 - f] += a;
+    };
+    if (rhs.indexed()) {
+      const int32_t* const idx = rhs.index();
+      for (int a = 0, c = rhs.count(); a < c; ++a) take(idx[a]);
+    } else {
+      for (int i = 0; i < L.m; ++i) take(i);
+    }
+    solveColumnE(rhsF_, outF_, cls);
+    rhsF_.clear();
+  }
+  out.clear();
+  const double* const ov = outF_.values();
+  const int32_t* const cpos = L.curPosOfFac.data();
+  if (outF_.indexed()) {
+    const int32_t* const idx = outF_.index();
+    for (int a = 0, c = outF_.count(); a < c; ++a) {
+      const int p = idx[a];
+      if (ov[p] != 0 && cpos[p] >= 0) out.add(cpos[p], ov[p]);
+    }
+  } else {
+    for (int p = 0; p < L.mE; ++p)
+      if (ov[p] != 0 && cpos[p] >= 0) out.add(cpos[p], ov[p]);
+  }
+  if (L.nb) {
+    const int32_t* const rs = cur_->rowStart();
+    const int32_t* const ci = cur_->colIndex();
+    const double* const rv = cur_->rowValue();
+    const int32_t* const pf = posF_.data();
+    for (int b = 0; b < L.nb; ++b) {
+      const int i = L.blockRow[size_t(b)];
+      double x = -bv[b];
+      bv[b] = 0;
+      for (int32_t k = rs[i]; k < rs[i + 1]; ++k) {
+        const int p = pf[ci[k]];
+        if (p >= 0) x += rv[k] * ov[p];
+      }
+      lstats_.blockEntries += rs[i + 1] - rs[i];
+      if (x != 0) out.add(L.blockPos[size_t(b)], x);
+    }
+  }
+  outF_.clear();
+  // Callers walk index()/count() (as after the untranslated kernels, whose
+  // pack rebuilds the index of a dense result).
+  out.pack(tol_.drop);
+}
+
+void BasisFactor::solveRowT(IndexedVector& c, IndexedVector& y, SolveClass cls) {
+  const RowLayout& L = layout_;
+  ++lstats_.rowSolves;
+  double* const bv = blockVal_.data();
+  cF_.setDim(L.mE);
+  const int32_t* const rs = cur_->rowStart();
+  const int32_t* const ci = cur_->colIndex();
+  const double* const rv = cur_->rowValue();
+  const int32_t* const pf = posF_.data();
+  const double* const v = c.values();
+  bool anyBlock = false;
+  auto take = [&](int cp) {
+    const double a = v[cp];
+    if (a == 0) return;
+    const int fp = L.facPosOfCur[size_t(cp)];
+    if (fp >= 0) {
+      cF_.add(fp, a);
+      return;
+    }
+    // Block slack: y_i = -c_r; its row's entries on the basic structurals
+    // move into their positions' rhs (B^T y_old = c_old + N^T c_block).
+    const int b = -1 - fp;
+    const int i = L.blockRow[size_t(b)];
+    bv[b] = -a;
+    anyBlock = true;
+    for (int32_t k = rs[i]; k < rs[i + 1]; ++k) {
+      const int p = pf[ci[k]];
+      if (p >= 0) cF_.add(p, rv[k] * a);
+    }
+    lstats_.blockEntries += rs[i + 1] - rs[i];
+  };
+  if (c.indexed()) {
+    const int32_t* const idx = c.index();
+    for (int a = 0, cnt = c.count(); a < cnt; ++a) take(idx[a]);
+  } else {
+    for (int cp = 0; cp < L.m; ++cp) take(cp);
+  }
+  c.clear();
+  yF_.setDim(L.mE);
+  solveRowE(cF_, yF_, cls);
+  y.clear();
+  const double* const yv = yF_.values();
+  const int32_t* const crow = L.curRowOfFac.data();
+  if (yF_.indexed()) {
+    const int32_t* const idx = yF_.index();
+    for (int a = 0, cnt = yF_.count(); a < cnt; ++a) {
+      const int f = idx[a];
+      if (yv[f] != 0 && crow[f] >= 0) y.add(crow[f], yv[f]);
+    }
+  } else {
+    for (int f = 0; f < L.mE; ++f)
+      if (yv[f] != 0 && crow[f] >= 0) y.add(crow[f], yv[f]);
+  }
+  yF_.clear();
+  if (anyBlock)
+    for (int b = 0; b < L.nb; ++b)
+      if (bv[b] != 0) {
+        y.add(L.blockRow[size_t(b)], bv[b]);
+        bv[b] = 0;
+      }  y.pack(tol_.drop);
+}
+
+void BasisFactor::solveColumn(const IndexedVector& rhs, IndexedVector& out, SolveClass cls) {
+  if (!ensureLayout()) {
+    solveColumnE(rhs, out, cls);
+    return;
+  }
+  solveColumnT(rhs, out, cls, -1);
+}
+
+void BasisFactor::solveVariable(int j, IndexedVector& out, SolveClass cls) {
+  if (!ensureLayout()) {
+    solveVariableE(j, out, cls);
+    return;
+  }
+  solveColumnT(out, out, cls, j);
+}
+
+void BasisFactor::solveRow(IndexedVector& c, IndexedVector& y, SolveClass cls) {
+  if (!ensureLayout()) {
+    solveRowE(c, y, cls);
+    return;
+  }
+  solveRowT(c, y, cls);
+}
+
+bool BasisFactor::update(int position, int q, const IndexedVector& alphaCol) {
+  if (!ensureLayout()) {
+    if (!updateE(position, q, alphaCol)) return false;
+    recordSlot(position, q);
+    return true;
+  }
+  const RowLayout& L = layout_;
+  const int n = cur_->numCol();
+  ++lstats_.updates;
+  const int fp = L.facPosOfCur[size_t(position)];
+  const int qf = q < n ? q : L.facRowOfCur[size_t(q - n)] >= 0 ? n + L.facRowOfCur[size_t(q - n)] : -1;
+  if (fp < 0 || qf < 0 || layoutError_) {
+    ++lstats_.blockRejects;
+    updateRejected_ = true;
+    return false;
+  }
+  // alpha in epoch positions (block components dropped: the eta of an
+  // exchange at an epoch position is the epoch part of B'^{-1} a_q; ghost
+  // slacks get none: no eta pivots there and BTRAN rhs vectors are zero
+  // there, so their components are never read).
+  alphaF_.setDim(L.mE);
+  const double* const av = alphaCol.values();
+  const int32_t* const fpos = L.facPosOfCur.data();
+  if (alphaCol.indexed()) {
+    const int32_t* const idx = alphaCol.index();
+    for (int a = 0, c = alphaCol.count(); a < c; ++a) {
+      const int cp = idx[a];
+      if (av[cp] != 0 && fpos[cp] >= 0) alphaF_.add(fpos[cp], av[cp]);
+    }
+  } else {
+    for (int cp = 0; cp < L.m; ++cp)
+      if (av[cp] != 0 && fpos[cp] >= 0) alphaF_.add(fpos[cp], av[cp]);
+  }
+  const bool ok = updateE(fp, qf, alphaF_);
+  alphaF_.clear();
+  if (!ok) return false;
+  recordSlot(fp, qf);
+  // The epoch and live version are unchanged and no ghost slack moved: the
+  // layout stays valid.
   return true;
 }
 
