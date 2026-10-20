@@ -244,6 +244,26 @@ void HEkk::recordPersistCheck(const char* what, const double error,
 // Diagnostic accumulators (HBS_NODE_PROFILE) live in the shared
 // HighsNodeProfile instance; see util/HighsNodeProfile.h.
 static const bool g_ekk_prof = std::getenv("HBS_NODE_PROFILE") != nullptr;
+// Basic-column noise in the dual-ray proof (HBS_EKK_PROOF_BASIC_NOISE,
+// default on).  The proof row is y^T A with y = e_p^T B^-1, so every basic
+// column other than the leaving one has an exactly zero coefficient; what the
+// product carries there is cancellation noise.  On a basic column with an
+// infinite bound that noise alone (1e-10..3e-8 against proof entries of
+// 1e2..1e4, eil33-2 CLNS search LPs) pushes sumInf past small_matrix_value
+// and refutes a proof whose gap is 1e3..1e6: the row is made taboo, the
+// next row is tried, and one infeasible LP took up to ~8000 failed proofs
+// (each a full A^T y product plus a rebuild).  Such entries are dropped when
+// they are noise-sized relative to the proof (|v| <= small_matrix_value x
+// max(1, max |proof entry|)); a larger entry on a basic column means the
+// factor is inaccurate and the proof keeps failing as before.
+static bool proofBasicNoiseEnabled() {
+  static const bool enabled = [] {
+    const char* value = std::getenv("HBS_EKK_PROOF_BASIC_NOISE");
+    return !value || std::atoi(value) != 0;
+  }();
+  return enabled;
+}
+
 static bool infeasibilityRowMaxEnabled() {
 #if defined(__FAST_MATH__) || defined(_M_FP_FAST) || \
     (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__ > 0)
@@ -5764,11 +5784,25 @@ bool HEkk::proofOfPrimalInfeasibility(HVector& row_ep, const HighsInt move_out,
       }
     }
   }
+  double basic_noise = -1.0;  // < 0: no basic entry is dropped
+  HighsInt leaving_var = -1;
+  if (proofBasicNoiseEnabled() && row_out >= 0 && row_out < lp.num_row_) {
+    double proof_max = 0.0;
+    for (HighsInt i = 0; i < proof_num_nz; ++i)
+      proof_max = std::max(proof_max, std::abs(proof_value[i]));
+    if (std::isfinite(proof_max)) {
+      basic_noise = options_->small_matrix_value * std::max(1.0, proof_max);
+      leaving_var = basis_.basicIndex_[row_out];
+    }
+  }
   HighsCDouble implied_upper = 0.0;
   HighsCDouble sumInf = 0.0;
   for (HighsInt i = 0; i < proof_num_nz; ++i) {
     const HighsInt iCol = proof_index[i];
     const double value = proof_value[i];
+    if (basic_noise >= 0 && !basis_.nonbasicFlag_[iCol] &&
+        iCol != leaving_var && std::abs(value) <= basic_noise)
+      continue;
     if (value > 0) {
       if (highs_isInfinity(lp.col_upper_[iCol])) {
         sumInf += value;

@@ -48,6 +48,22 @@ static bool firstCrossingCheckEnabled() {
   return v;
 }
 
+// A refuted exact objective-bound check is not repeated while the dual
+// simplex has not moved: same iteration count and same updated (perturbed)
+// dual objective as the last miss.  The exact value is then the one just
+// computed, so the recompute (a full pi^T A price) is pure waste.  The case
+// that needs it: a run of possibly-dual-unbounded rounds (rebuild, ray
+// assessment, rebuild) at one iteration, each of which re-entered the check
+// -- 35-61 exact prices per iteration on the eil33-2 CLNS search LP.
+// Skipping a bailout check is always safe: the solve continues.
+static bool sameStateSkipEnabled() {
+  static const bool v = [] {
+    const char* p = std::getenv("HBS_EKK_OBJBOUND_SAMESTATE");
+    return !p || std::atoi(p) != 0;
+  }();
+  return v;
+}
+
 static bool cutoffPriceShadowEnabled() {
   static const bool enabled = [] {
     const char* value = std::getenv("HBS_EKK_CUTOFF_PRICE_SHADOW");
@@ -675,6 +691,7 @@ void HEkkDual::initialiseSolve() {
   // Fresh solve: the first perturbed objective-bound crossing checks the
   // exact value immediately (see reachedExactObjectiveBound).
   exact_obj_bound_misses_ = 0;
+  last_miss_iteration_ = -1;
   exact_cutoff_price_.clear();
 
   initial_basis_is_logical_ = true;
@@ -3005,6 +3022,13 @@ bool HEkkDual::reachedExactObjectiveBound() {
       (firstCrossingCheckEnabled() && exact_obj_bound_misses_ == 0) ||
       ekk_instance_.info_.update_count % check_frequency == 0;
 
+  if (check_exact_dual_objective_value && exact_obj_bound_misses_ > 0 &&
+      sameStateSkipEnabled() &&
+      ekk_instance_.iteration_count_ == last_miss_iteration_ &&
+      ekk_instance_.info_.updated_dual_objective_value ==
+          last_miss_dual_objective_)
+    check_exact_dual_objective_value = false;
+
   if (check_exact_dual_objective_value) {
     const double objective_bound = ekk_instance_.options_->objective_bound;
     const double perturbed_dual_objective_value =
@@ -3063,6 +3087,8 @@ bool HEkkDual::reachedExactObjectiveBound() {
       // Perturbation-gap false alarm: hand the remaining crossings of this
       // solve to the density-based throttle.
       ++exact_obj_bound_misses_;
+      last_miss_iteration_ = ekk_instance_.iteration_count_;
+      last_miss_dual_objective_ = perturbed_dual_objective_value;
       if (auto* trace = nodeLpTimingSink()) ++trace->exact_objective_misses;
     }
     highsLogDev(ekk_instance_.options_->log_options, HighsLogType::kInfo,

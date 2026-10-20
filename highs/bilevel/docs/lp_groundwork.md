@@ -199,6 +199,23 @@ Free-format MPS parsing, unrelated to bilevel except that large instances made i
   files seen so far is under a millisecond.
 - A character-membership table for whitespace scanning (`stringutil.cpp`).
 
+## 9. Dual phase 2 on refuted infeasibility proofs — `HEkk.cpp`, `HEkkDual.{h,cpp}`
+
+Two behaviours that changed nothing about results but cost seconds on one degenerate LP
+family (eil33-2 complementarity-RINS search LPs, R8 2026-10-20):
+
+- `HBS_EKK_PROOF_BASIC_NOISE` (default on). A possibly-dual-unbounded step is accepted
+  only with a proof of primal infeasibility, y^T A x >= y^T b with y = e_p^T B^-1. Every
+  basic column other than the leaving one has an exactly zero proof coefficient; the
+  quad-precision product left 1e-10..3e-8 there, and on a basic column with an infinite
+  bound that alone exceeded `small_matrix_value` and refuted proofs with gaps of 1e3..1e6.
+  Each refutation makes the row taboo and rebuilds, so one infeasible LP ran thousands of
+  rounds. Noise-sized entries (`small_matrix_value * max(1, max |proof entry|)`) on such
+  columns are now dropped; anything larger still refutes the proof.
+- `HBS_EKK_OBJBOUND_SAMESTATE` (default on). After a refuted exact objective-bound check,
+  a recheck at the same iteration count and the same updated dual objective is skipped:
+  its result is known. Those rounds re-entered the check up to 61 times per iteration.
+
 ---
 
 ## Auditing this layer
