@@ -518,6 +518,14 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t edits_col = 0, edits_row = 0, edits_cost = 0;
     int64_t iterations = 0, primal_iterations = 0;
     double seconds = 0, fallback_seconds = 0, ticks = 0;
+    // Lexicographic second stage (HBS_PIN_CLEANUP_SECONDARY, R6).
+    int64_t sec_runs = 0, sec_skipped = 0, sec_accepted = 0, sec_iterations = 0;
+    int64_t sec_not_optimal = 0, sec_objective_rejects = 0, sec_moved = 0;
+    int64_t sec_fixed_cols = 0, sec_fixed_rows = 0, sec_costs = 0;
+    double sec_seconds = 0;
+    // R6 lane cap: solves stopped by the lane's own iteration cap (then
+    // re-solved natively) and clamped requests left to the native solver.
+    int64_t cap_declines = 0, cap_iterations = 0, clamp_native = 0;
   };
   const PinCleanupStats& pinCleanupStats() const { return clean_stats_; }
   // The lane's engine (nullptr before its first solve); counters only.
@@ -605,7 +613,23 @@ class HighsLpBackend : public LpSolverInterface {
   bool solveCleanLane(const LpSolveRequest& request, double native_work_stop,
                       LpCount iteration_limit, LpSolveResult& result);
   void reportCleanLane() const;
+  // R6: after an Optimal cleanup solve, minimise the lambda mass over the
+  // optimal face (fix the nonbasics with nonzero reduced cost, swap to the
+  // mass objective, primal phase 2); clean_x_ receives the face point.
+  void cleanSecondary(const pinlp::PinRequest& primary);
+  void markCleanRestore(int kind, LpIndex i);
   std::unique_ptr<pinlp::DualSimplex> clean_ds_;
+  int clean_secondary_ = 0;                // HBS_PIN_CLEANUP_SECONDARY
+  double clean_cap_mult_ = 3;              // HBS_PIN_CLEANUP_CAP (0 = off)
+  double clean_cap_min_ = 1000;            // HBS_PIN_CLEANUP_CAP_MIN
+  double clean_it_ewma_ = 0;               // iterations of Optimal lane solves
+  int clean_clamp_route_ = 0;              // HBS_PIN_CLEANUP_CLAMP (0 = native)
+  pinlp::PinEdits clean_sec_edits_;
+  std::vector<double> clean_sec_d_, clean_sec_y_, clean_sec_r_, clean_sec_x_;
+  // Secondary mode 3: static mass term eps * sign_j on the engine's costs.
+  std::vector<double> clean_mass_;         // eps * sign_j per column (empty: off)
+  std::vector<double> clean_cost_buf_;     // model costs + clean_mass_
+  const double* cleanCosts();
   bool clean_enabled_ = false, clean_current_ = false, clean_refused_ = false;
   bool clean_need_cold_ = true;
   bool clean_overflow_ = false;

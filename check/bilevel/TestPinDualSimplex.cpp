@@ -1582,6 +1582,12 @@ void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs)
     ds.primalPerturb = U(rng) < 0.8;
     if (U(rng) < 0.3) ds.primalPerturbAfter = 0;
     ds.entryPerturb = U(rng) < 0.5;
+    // R6 lane (HBS_PIN_CLEANUP_PERTURB=2 on cleanup LPs >= 1000 rows): the
+    // perturbation also on cold solves and with free structurals.
+    if (lane && ds.entryPerturb) {
+      ds.perturbColdSolves = true;
+      ds.perturbFreeAbort = 0;
+    }
     if (std::getenv("HBS_PIN_FULL_VERIFY")) ds.incrementalVerify = false;
     if (const char* bs = std::getenv("HBS_PIN_BOXED_SCAN")) ds.boxedWrongSignScan = std::atoi(bs);
     PinRequest req;
