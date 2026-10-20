@@ -153,6 +153,12 @@ class HighsLpRelaxation {
   // not root, heuristic or probing), set around HighsSearch::evaluateNode's
   // main solve.
   bool pin_tree_node_context_ = false;
+  // M8b: strong-branching trials of HighsSearch::selectBranchingCandidate
+  // (the trials and the Playground's restore re-solve): 0 none, 1 a tree
+  // search (main or sub-MIP), 2 a heuristic search.
+  uint8_t pin_trial_context_ = 0;
+  // M8b: a node solve of a heuristic search's evaluateNode (dives).
+  bool pin_dive_context_ = false;
   // lpsolver->solve, recorded by HBS_NODE_LP_TRACE when a trace is open
   // (HighsLpBackend::setNodeLpTrace arms it for this one call).
   LpReturn solveTraced(const LpSolveRequest& request, LpSolveResult& result);
@@ -193,6 +199,13 @@ class HighsLpRelaxation {
   // models without complementarity pairs, and of sub-MIP trees to the pin
   // node engine (kLpHintMipTreeNode).
   static bool pinMipNodesEnabled();
+  // M8b: strong-branching trials (HBS_PIN_STRONG, default on) and heuristic
+  // dive node solves (HBS_PIN_DIVE=1, default off) on the node engine, under
+  // the tree route of the model (pair tree, or HBS_PIN_MIP_NODES).
+  void setPinTrialContext(uint8_t trial) { pin_trial_context_ = trial; }
+  void setPinDiveContext(bool dive) { pin_dive_context_ = dive; }
+  static bool pinStrongEnabled();
+  static bool pinDiveEnabled();
 
   void setProfiling(HighsProfiling* profiling);
   // A private profiling target for a copy solved off the MIP's solve thread
@@ -730,6 +743,8 @@ class HighsLpRelaxation {
   }
 
   double getObjective() const { return objective; }
+  // The LP solver's objective of its last solve (diagnostics).
+  double lastLpObjective() const { return lpsolver->objectiveValue(); }
 
   void setIterationLimit(HighsInt limit = kHighsIInf) {
     lp_settings_.iteration_limit =

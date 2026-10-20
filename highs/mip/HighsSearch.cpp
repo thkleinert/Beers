@@ -294,6 +294,18 @@ void HighsSearch::addInfeasibleConflict() {
   }
 }
 
+// Diagnostic (HBS_PIN_SB_LOG=<path>, main MIP only): one line per strong-
+// branching trial (T: column, direction, LP status, objective, iterations)
+// and per decision (D: chosen candidate column or -1, the two child bounds),
+// so that two runs can be diffed for the first trial whose outcome differs.
+static FILE* sbLogFile() {
+  static FILE* f = [] {
+    const char* path = std::getenv("HBS_PIN_SB_LOG");
+    return path ? std::fopen(path, "w") : nullptr;
+  }();
+  return f;
+}
+
 HighsInt HighsSearch::selectBranchingCandidate(int64_t maxSbIters,
                                                double& downNodeLb,
                                                double& upNodeLb) {
@@ -632,6 +644,9 @@ HighsInt HighsSearch::selectBranchingCandidate(int64_t maxSbIters,
       numiters = lp->getNumLpIterations() - numiters;
       lpiterations += numiters;
       sblpiterations += numiters;
+      if (FILE* f = !mipsolver.submip && !inheuristic ? sbLogFile() : nullptr)
+        std::fprintf(f, "T %d %d %d %.12g %lld\n", int(col), int(upbranch),
+                     int(status), lp->lastLpObjective(), (long long)numiters);
 
       if (lp->scaledOptimal(status)) {
         lp->performAging();
@@ -1087,20 +1102,25 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
     {
       struct TreeTraceScope {
         HighsLpRelaxation& lp;
-        TreeTraceScope(HighsLpRelaxation& l, bool tree, bool pin_node)
+        TreeTraceScope(HighsLpRelaxation& l, bool tree, bool pin_node,
+                       bool pin_dive)
             : lp(l) {
           lp.setTreeLpTraceContext(tree);
           lp.setPinTreeNodeContext(pin_node);
+          lp.setPinDiveContext(pin_dive);
         }
         ~TreeTraceScope() {
           lp.setTreeLpTraceContext(false);
           lp.setPinTreeNodeContext(false);
+          lp.setPinDiveContext(false);
         }
       } trace_scope(*lp,
                     !inheuristic && !mipsolver.submip &&
                         !mipsolver.mipdata_->root_eval_active_,
                     // HBS_PIN_MIP_NODES: sub-MIP trees too.
-                    !inheuristic && !mipsolver.mipdata_->root_eval_active_);
+                    !inheuristic && !mipsolver.mipdata_->root_eval_active_,
+                    // M8b (HBS_PIN_DIVE): heuristic dives on their LP copy.
+                    inheuristic && !mipsolver.mipdata_->root_eval_active_);
       status = lp->resolveLp(&localdom);
     }
     if (lprobe) {
@@ -1400,8 +1420,27 @@ HighsSearch::NodeResult HighsSearch::branch() {
     //         pseudocost.getMinReliable());
     double downNodeLb = getCurrentLowerBound();
     double upNodeLb = getCurrentLowerBound();
-    HighsInt branchcand =
-        selectBranchingCandidate(sbmaxiters, downNodeLb, upNodeLb);
+    // M8b: the trials (and the Playground's restore re-solve, which runs
+    // when selectBranchingCandidate returns) are strong-branching solves.
+    HighsInt branchcand;
+    {
+      struct TrialScope {
+        HighsLpRelaxation& lp;
+        TrialScope(HighsLpRelaxation& l, uint8_t trial) : lp(l) {
+          lp.setPinTrialContext(trial);
+        }
+        ~TrialScope() { lp.setPinTrialContext(0); }
+      } trial_scope(*lp, mipsolver.mipdata_->root_eval_active_ ? 0
+                         : inheuristic                         ? 2
+                                                               : 1);
+      branchcand = selectBranchingCandidate(sbmaxiters, downNodeLb, upNodeLb);
+    }
+    if (FILE* f = !mipsolver.submip && !inheuristic ? sbLogFile() : nullptr)
+      std::fprintf(f, "D %d %.12g %.12g\n",
+                   branchcand == -1
+                       ? -1
+                       : int(lp->getFractionalIntegers()[branchcand].first),
+                   downNodeLb, upNodeLb);
     // if (!mipsolver.submip)
     //   printf("branching cand returned as %d\n", branchcand);
     NodeData& currnode = nodestack.back();

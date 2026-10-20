@@ -549,6 +549,20 @@ if(BUILD_BILEVEL)
       ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_MIP_NODES=1;HBS_PIN_NODE_LP_REPORT=1")
   endforeach()
 
+  # HBS_PIN_STRONG / HBS_PIN_DIVE (M8b): strong-branching trials of the main
+  # tree and heuristic dive node solves on the pin node engine (checkpoint,
+  # child bound edits, trial, restore).  Proven optimum, and the report must
+  # show engine-accepted trials in the main tree and engine dive solves.
+  foreach(_inst tree-25_1-3-3_001 rndgraph-25_1-3-3_002)
+    _hbs_test(hbs_pin_strong_${_inst}
+              "benchmark-network-interdiction/${_inst}" 30 ""
+              --require-optimal
+              --require "PIN_NODE_AUX level=0 sb_solves=[0-9]+ sb_shaped=[0-9]+ sb_accepted=[1-9]"
+              --require "dive_accepted=[1-9]")
+    set_tests_properties(hbs_pin_strong_${_inst}_highs_bnb PROPERTIES
+      ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_MIP_NODES=1;HBS_PIN_STRONG=1;HBS_PIN_DIVE=1;HBS_PIN_NODE_LP_REPORT=1")
+  endforeach()
+
   # Brute force (brief Section 6, test 2): small hand-built synthetic
   # instance (n<=15), enumerate every binary leader assignment, and check
   # the real B&C solver (both sd_cut and the exact HBS_SD_EXACT row)

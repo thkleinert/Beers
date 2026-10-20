@@ -27,7 +27,8 @@ through a second hint, `kLpHintMipTreeNode`: nodes whose relaxation has
 integral columns, models without complementarity pairs (the binarized-leader
 network-interdiction family `rndgraph-*`/`tree-*`), and the node LPs of
 sub-MIP trees (`HighsSearch::evaluateNode` sets the context for any MIP
-level; roots, dives, strong branching and probing stay native). The backend
+level; roots and probing stay native, strong branching and dives see
+below). The backend
 treats both hints alike: an integer branching bound is a column bound edit,
 and the Cutoff/Infeasible/limit contracts, LP-point exports and
 deterministic tick charging are the pair tree's. Each sub-MIP relaxation is
@@ -48,6 +49,27 @@ engine runs at about native speed per iteration, with 1.4-2.1M cost shifts
 per run. Every strong-branching or dive solve between nodes is native, so
 the engine is abandoned and the native basis reinverted (318-507 cold
 starts per main tree). Cuts reseed about once per 60 engine solves.
+
+### Strong-branching trials and heuristic dives (M8b)
+
+`HBS_PIN_STRONG` (default on; `=0` keeps trials native) routes the trials of
+`HighsSearch::selectBranchingCandidate` and the Playground's restore re-solve
+under the search's tree hint: `saveIterate` keeps the node's engine state as
+the checkpoint, the child bound edits enter the edit log, the trial solves
+with the request's cutoff and limits, `restoreIterate` reinstalls the
+checkpoint and the next solve replays the edits since it. Trials of a
+heuristic search are routed only with `HBS_PIN_DIVE` as well. Limits and
+time-outs map as native's (`Status::kError` in `run(false)`); ticks are
+charged as for node solves. `HBS_PIN_DIVE=1` (default off) routes the node
+solves of heuristic searches (RENS/RINS dives) on their LP copies. Both are
+inert where no tree route applies; pure pair trees have no strong branching,
+so their behaviour is unchanged. The hints `kLpHintStrongTrial` /
+`kLpHintHeurDive` also mark the solves for the report line `PIN_NODE_AUX`
+(solves, engine-shaped, accepted, declined, iterations, wall); diagnostics
+`HBS_PIN_SB_SHADOW=1` (each engine trial re-solved natively from the same
+start: `PIN_NODE_SB_SHADOW`) and `HBS_PIN_SB_LOG=<path>` (trial outcomes and
+decisions of the main tree). Panel and decision:
+`~/benchmarks/pin-node-lp-20261018/reports/M8b-seam-log.md`.
 
 ## Engine `sparse` (pinlp, default)
 

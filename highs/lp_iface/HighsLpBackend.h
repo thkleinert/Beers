@@ -419,6 +419,18 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t mip_attempts=0, mip_accepted=0;
     double mip_engine_seconds=0, mip_native_seconds=0;
     int64_t drops_all=0, drops_row_add=0, drops_row_delete=0;
+    // M8b: solves marked kLpHintStrongTrial [0] / kLpHintHeurDive [1]: all,
+    // engine-shaped, accepted by the engine, declined to native; wall of all
+    // and of the accepted ones; simplex iterations of all.
+    int64_t aux_solves[2]={0,0}, aux_shaped[2]={0,0}, aux_accepted[2]={0,0};
+    int64_t aux_declined[2]={0,0}, aux_iterations[2]={0,0};
+    double aux_seconds[2]={0,0}, aux_engine_seconds[2]={0,0};
+    // HBS_PIN_SB_SHADOW=1: engine trials re-solved natively from the same
+    // start statuses: compared, same verdict class (prune = cutoff or
+    // infeasible; optimal; other), both optimal, of those objective within
+    // 1e-9 relative and same vertex (max |x| difference <= 1e-7); native
+    // iterations.
+    int64_t sb_shadow[6]={0,0,0,0,0,0};
   };
   const PinNodeStats& pinNodeStats() const { return pin_stats_; }
   // Engine `sparse`: snapshots that shared their base checkpoint so far
