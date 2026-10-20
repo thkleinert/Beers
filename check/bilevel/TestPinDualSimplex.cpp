@@ -2913,7 +2913,7 @@ double exactWeight(DualSimplex& ds, int r) {
 
 struct FreshCompare {
   int compared = 0, optimal = 0, certifiedDisagreements = 0, toleranceLevel = 0, nativeOnly = 0;
-  int unboundedTolerance = 0, freshOnly = 0;
+  int unboundedTolerance = 0, freshOnly = 0, freshUnboundedTolerance = 0, primalTolerance = 0;
 };
 
 // The live engine's answer against a fresh seed of the same model (and the
@@ -2947,10 +2947,40 @@ bool subTolUnboundedWrongSign(const LpModel& md, const DualSimplex& ds) {
   return false;
 }
 
+// Weak-duality attribution (R14): for the fresh seed's duals (y, d), exact
+// and complementary at its optimum x_f, c^T x >= c^T x_f - sum_i |y_i|
+// viol_i(A x) - sum_j |d_j| viol_j(x) for any x.  The return value is that
+// price of ours' (within-tolerance) bound violations: ours below the fresh
+// optimum by at most this much is a primal-tolerance outcome of ours (seed 7
+// trial 300: a basic fixed column 9.1e-9 off its value, priced ~9.4e3).
+double pricedViolations(const LpModel& md, const DualSimplex& ours, const DualSimplex& fresh) {
+  std::vector<double> x, y, d;
+  ours.getColValues(x);
+  fresh.getRowDuals(y);
+  fresh.getColDuals(d);
+  std::vector<long double> act(size_t(md.num_row), 0.0L);
+  long double price = 0;
+  for (int j = 0; j < md.num_col; ++j) {
+    const double xj = x[size_t(j)];
+    const double viol = std::max(0.0, std::max(md.col_lower[size_t(j)] - xj, xj - md.col_upper[size_t(j)]));
+    price += std::fabs(d[size_t(j)]) * viol;
+    for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e)
+      act[size_t(md.a_index[size_t(e)])] += static_cast<long double>(md.a_value[size_t(e)]) * xj;
+  }
+  for (int i = 0; i < md.num_row; ++i) {
+    const double a = double(act[size_t(i)]);
+    const double viol = std::max(0.0, std::max(md.row_lower[size_t(i)] - a, a - md.row_upper[size_t(i)]));
+    price += std::fabs(y[size_t(i)]) * viol;
+  }
+  return double(price);
+}
+
 void compareFresh(const std::string& tag, const RowModel& M, DualSimplex& ds, const PinResult& r,
                   const EtaConfig& cfg, double cutoff, RandomStats& st, FreshCompare& fc) {
   Reference ref = referenceSolve(M.md);
   PinResult f;
+  bool freshSubTol = false;
+  double oursPriced = 0;
   {
     DualSimplex fresh;
     loadWithConfig(fresh, M.md, cfg);
@@ -2958,6 +2988,9 @@ void compareFresh(const std::string& tag, const RowModel& M, DualSimplex& ds, co
     PinRequest q;
     q.cutoff = cutoff;
     f = fresh.solveFromBasis(none, q);
+    freshSubTol = f.status == PinStatus::kOptimal && subTolUnboundedWrongSign(M.md, fresh);
+    if (f.status == PinStatus::kOptimal && r.status == PinStatus::kOptimal)
+      oursPriced = pricedViolations(M.md, ds, fresh);
     if (std::getenv("HBS_PIN_ROW_LOG") && f.status == PinStatus::kOptimal)
       std::printf("LOG fresh kkt %s\n", kktCheck(M.md, M.md.col_lower, M.md.col_upper, M.md.row_lower,
                                                   M.md.row_upper, fresh).str().c_str());
@@ -3004,10 +3037,26 @@ void compareFresh(const std::string& tag, const RowModel& M, DualSimplex& ds, co
     const double diff = std::fabs(r.objective - f.objective), scale = std::max(1.0, std::fabs(f.objective));
     const bool oursNative = ref.status == HighsModelStatus::kOptimal &&
                             std::fabs(r.objective - ref.objective) <= 1e-7 * std::max(1.0, std::fabs(ref.objective));
+    // R14: ours below the fresh seed beyond that, with the fresh seed's
+    // dual wrong-signed within tolerance on an unbounded side (the
+    // subTolUnboundedWrongSign case on the fresh side; seed 13 trial 451:
+    // y = 3.4e-10 on a row free to fall, 1.3e-6 relative): the fresh seed's
+    // dual-tolerance outcome, ours KKT-verified by checkResult.
+    // Ours below the fresh seed by no more than the fresh duals' price of
+    // ours' within-tolerance violations (pricedViolations): ours' primal-
+    // tolerance outcome, not a row-event error.
+    const bool freshTol = r.objective < f.objective && freshSubTol;
+    const bool primalTol =
+        r.objective < f.objective && f.objective - r.objective <= 1.01 * oursPriced + 1e-9 * scale;
     if (diff > 1e-9 * scale) {
       ++fc.toleranceLevel;
-      check(diff <= 1e-6 * scale || oursNative,
-            tag + " vs fresh seed: " + fmt(r.objective) + " vs " + fmt(f.objective));
+      if (diff > 1e-6 * scale && !oursNative && freshTol)
+        ++fc.freshUnboundedTolerance;
+      else if (diff > 1e-6 * scale && !oursNative && primalTol)
+        ++fc.primalTolerance;
+      else
+        check(diff <= 1e-6 * scale || oursNative,
+              tag + " vs fresh seed: " + fmt(r.objective) + " vs " + fmt(f.objective));
     }
   } else if (!(r.status == f.status || (prunes(r) && prunes(f)))) {
     // A certified Infeasible / Cutoff (checkResult verified its Farkas ray
@@ -3368,7 +3417,8 @@ void testRowEvents() {
               << " compactions=" << rs.compactions << " weight_checks=" << rs.weightChecks
               << " fresh=" << fc.compared << " (optimal " << fc.optimal << ", certified disagreements "
               << fc.certifiedDisagreements << ", tolerance level " << fc.toleranceLevel << ", native-only "
-              << fc.nativeOnly << ", unbounded-side tolerance " << fc.unboundedTolerance << ", fresh-only "
+              << fc.nativeOnly << ", unbounded-side tolerance " << fc.unboundedTolerance << " (fresh side "
+              << fc.freshUnboundedTolerance << "), primal-tolerance " << fc.primalTolerance << ", fresh-only "
               << fc.freshOnly
               << ") solves=" << st.solves
               << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " cutoff=" << st.cutoffs
