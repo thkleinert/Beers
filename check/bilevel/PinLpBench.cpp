@@ -35,6 +35,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "Highs.h"
@@ -132,6 +133,91 @@ int extractOptions(const std::string& pinwl, std::string out) {
   return dumper.count ? 0 : 1;
 }
 
+// ---- carried DSE weights of the captured reinstalls --------------------------
+// The live tree re-installs the HighsBasis it took with getBasis() after the
+// source node's solve, DSE weights included, and the live matrix generation
+// accepts them.  The .pinwl keeps statuses only, so the native arm re-solves
+// every restore with freshly computed weights (m BTRANs) -- the dominant part
+// of the replay's native per-iteration inflation on rndgraph.  The sidecar
+// .pinwts holds the traced weights of every non-epoch reinstall:
+//   "PINWTS01", per record i64 serial, i32 dse_num_col, u32 n, f64 x n; i64 -1.
+struct CarriedWeights {
+  int numCol = -1;
+  std::vector<double> w;
+};
+std::unordered_map<int64_t, CarriedWeights> g_weights;
+
+std::string weightsPathFor(const std::string& pinwl) {
+  std::string p = pinwl;
+  const size_t dot = p.rfind(".pinwl");
+  if (dot != std::string::npos) p.resize(dot);
+  return p + ".pinwts";
+}
+
+class WeightsDumper : public HighsNodeLpReplayObserver {
+ public:
+  explicit WeightsDumper(const std::string& out) { f_ = std::fopen(out.c_str(), "wb"); if (f_) std::fwrite("PINWTS01", 1, 8, f_); }
+  ~WeightsDumper() { if (f_) std::fclose(f_); }
+  bool good() const { return f_ != nullptr; }
+  void beforeSolve(const HighsNodeLpReplayRecord& r, Highs&) override {
+    if (!f_ || r.epoch || !r.reinstalled_basis || !r.reinstalled_basis->valid ||
+        r.reinstalled_basis->scattered_dual_edge_weight.empty())
+      return;
+    const int64_t serial = int64_t(r.serial);
+    const int32_t nc = int32_t(r.reinstalled_basis->dse_num_col);
+    const uint32_t n = uint32_t(r.reinstalled_basis->scattered_dual_edge_weight.size());
+    std::fwrite(&serial, 8, 1, f_);
+    std::fwrite(&nc, 4, 1, f_);
+    std::fwrite(&n, 4, 1, f_);
+    std::fwrite(r.reinstalled_basis->scattered_dual_edge_weight.data(), 8, n, f_);
+    ++count;
+  }
+  void finish() { if (f_) { const int64_t t = -1; std::fwrite(&t, 8, 1, f_); } }
+  uint64_t count = 0;
+
+ private:
+  FILE* f_ = nullptr;
+};
+
+int extractWeights(const std::string& pinwl, std::string out) {
+  if (out.empty()) out = weightsPathFor(pinwl);
+  std::string trace;
+  {
+    pinwl::Reader rd(pinwl);
+    trace = rd.source();
+  }
+  WeightsDumper dumper(out);
+  if (!dumper.good()) return 1;
+  HighsNodeLpReplayResult result;
+  std::ostringstream report;
+  const bool ok = replayNodeLpTrace(trace, result, report, false, false, false,
+                                    /*ignore_time_limit=*/true, false, false, false, &dumper);
+  dumper.finish();
+  std::cout << "extract-weights trace=" << trace << " records_with_weights=" << dumper.count
+            << " replay_ok=" << ok << " out=" << out << '\n';
+  return 0;
+}
+
+void loadWeights(const std::string& pinwl) {
+  g_weights.clear();
+  FILE* f = std::fopen(weightsPathFor(pinwl).c_str(), "rb");
+  if (!f) return;
+  char magic[8];
+  if (std::fread(magic, 1, 8, f) == 8 && std::memcmp(magic, "PINWTS01", 8) == 0) {
+    for (;;) {
+      int64_t serial;
+      if (std::fread(&serial, 8, 1, f) != 1 || serial < 0) break;
+      CarriedWeights cw;
+      uint32_t n = 0;
+      if (std::fread(&cw.numCol, 4, 1, f) != 1 || std::fread(&n, 4, 1, f) != 1) break;
+      cw.w.resize(n);
+      if (std::fread(cw.w.data(), 8, n, f) != n) break;
+      g_weights[serial] = std::move(cw);
+    }
+  }
+  std::fclose(f);
+}
+
 // ---- benchmark ---------------------------------------------------------------
 
 struct KindStats {
@@ -214,7 +300,7 @@ HighsBasis toHighsBasis(const std::vector<uint8_t>& col, const std::vector<uint8
   return b;
 }
 
-void runNative(const pinreplay::Workload& w, ArmRun& run) {
+void runNative(const pinreplay::Workload& w, ArmRun& run, int fixOverride = -1) {
   const size_t nr = w.records.size();
   run = ArmRun();
   run.status.resize(nr);
@@ -232,13 +318,58 @@ void runNative(const pinreplay::Workload& w, ArmRun& run) {
   HighsOptions opts;
   std::vector<HighsInt> idx;
   std::vector<double> lo, up;
+  // Live fidelity of the native arm (the trace replay and the old bench ran
+  // every epoch as clearModel + passModel, which the live solver does not do):
+  //  - reset epochs (trace reason 4: the live solver only called
+  //    Highs::clearSolver on an unchanged LP) are replayed as
+  //    bound refresh + clearSolver when the matrix and costs equal the
+  //    previous epoch's (HiGHS bumps its matrix generation only on matrix
+  //    changes, so basis-carried DSE weights stay valid across them);
+  //  - the live tree re-installs the HighsBasis object it took with
+  //    getBasis() after the source node's solve, which carries the DSE
+  //    weights; the .pinwl has statuses only, so a reinstall with a
+  //    reinstall_source gets that record's post-solve HighsBasis.
+  // PIN_BENCH_NATIVE_FIX bits: 1 reset epochs via clearSolver, 2 stored
+  // post-solve bases on reinstall 4 traced DSE weights
+  // from the .pinwts sidecar.  Default 1: bit 1 keeps iterations and removes
+  // the per-epoch model reload cost; bits 2 and 4 are opt-in (the live matrix
+  // generation's acceptance of carried weights is not recorded in the trace, and
+  // on air05 accepting them doubles the restore iterations).  0 = old behaviour.
+  const char* fixEnv = std::getenv("PIN_BENCH_NATIVE_FIX");
+  const int fix = fixOverride >= 0 ? fixOverride : (fixEnv ? std::atoi(fixEnv) : 1);
+  const bool resetLive = (fix & 1) != 0, dseCarry = (fix & 2) != 0;
+  std::unordered_map<int64_t, HighsBasis> stored;
+  int prevModel = -1, lastGen = -9, curGen = -9;
+  const bool traceWeights = (fix & 4) != 0 && !g_weights.empty();
+  double dbgSolve = 0, dbgPre = 0;
+  int64_t dbgIt = 0;
   for (size_t k = 0; k < nr; ++k) {
     const pinwl::Record& rec = w.records[k];
     const bool trace = std::getenv("PIN_BENCH_TRACE") != nullptr;
     if (trace) std::fprintf(stderr, "A rec %zu epoch=%d reinst=%d\n", k, int(rec.epoch_start), int(rec.reinstalled));
     if (rec.epoch_start) {
-      h.clearModel();
-      h.passModel(toHighsLp(w.models[size_t(w.modelOf[k])]));
+      const int mi = w.modelOf[k];
+      const pinwl::Model& cur = w.models[size_t(mi)];
+      bool resetOnly = false;
+      if (resetLive && prevModel >= 0) {
+        const pinwl::Model& pm = w.models[size_t(prevModel)];
+        resetOnly = pm.num_col == cur.num_col && pm.num_row == cur.num_row && pm.sense == cur.sense &&
+                    pm.offset == cur.offset && pm.col_cost == cur.col_cost && pm.start == cur.start &&
+                    pm.index == cur.index && pm.value == cur.value;
+      }
+      if (resetOnly) {
+        std::vector<HighsInt> all(size_t(std::max(cur.num_col, cur.num_row)));
+        for (size_t i = 0; i < all.size(); ++i) all[i] = HighsInt(i);
+        h.changeColsBounds(HighsInt(cur.num_col), all.data(), cur.col_lower.data(), cur.col_upper.data());
+        h.changeRowsBounds(HighsInt(cur.num_row), all.data(), cur.row_lower.data(), cur.row_upper.data());
+        h.clearSolver();
+      } else {
+        h.clearModel();
+        h.passModel(toHighsLp(cur));
+        stored.clear();
+        curGen = -9;
+      }
+      prevModel = mi;
     }
     const auto t0 = Clock::now();
     if (!rec.epoch_start) {
@@ -260,13 +391,24 @@ void runNative(const pinreplay::Workload& w, ArmRun& run) {
       }
     }
     if (rec.reinstalled) {
-      if (rec.reinstall_valid)
+      const auto st = dseCarry && rec.reinstall_source >= 0 ? stored.find(rec.reinstall_source) : stored.end();
+      const auto cw = traceWeights && !rec.epoch_start && curGen >= 0 ? g_weights.find(rec.serial) : g_weights.end();
+      if (cw != g_weights.end() && rec.reinstall_valid) {
+        HighsBasis hb = toHighsBasis(rec.reinstall_col, rec.reinstall_row);
+        hb.scattered_dual_edge_weight = cw->second.w;
+        hb.dse_generation = curGen;
+        hb.dse_num_col = cw->second.numCol;
+        h.setBasis(hb, "pin-lp-bench");
+      } else if (st != stored.end())
+        h.setBasis(st->second, "pin-lp-bench");
+      else if (rec.reinstall_valid)
         h.setBasis(toHighsBasis(rec.reinstall_col, rec.reinstall_row), "pin-lp-bench");
       else
         h.setBasis();
     }
     const auto t1 = Clock::now();
     if (w.haveOptions) {
+      const bool optChanged = k == 0 || !w.options[k].changed.empty();
       for (const auto& v : w.options[k].changed) applyValue(opts, v);
       // As the trace replay's getOptions: no output files, log options set.
       opts.output_flag = false;
@@ -277,7 +419,7 @@ void runNative(const pinreplay::Workload& w, ArmRun& run) {
       opts.write_solution_to_file = false;
       opts.time_limit = kHighsInf;
       opts.setLogOptions();
-      h.passOptions(opts);
+      if (optChanged || !std::getenv("PIN_BENCH_PASSOPT_ONCHANGE")) h.passOptions(opts);
       if (w.options[k].randvec_latched_off) h.disableFrozenRandvec();
     }
     const auto t2 = Clock::now();
@@ -301,16 +443,28 @@ void runNative(const pinreplay::Workload& w, ArmRun& run) {
     (void)call;
     const double wall = std::chrono::duration<double>((t1 - t0) + (t3 - t2)).count();
     const int64_t it = h.getInfo().simplex_iteration_count;
+    lastGen = h.getBasis().dse_generation;
+    if (lastGen >= 0) curGen = lastGen;
+    if (dseCarry && w.referenced.count(rec.serial)) stored[rec.serial] = h.getBasis();
     run.status[k] = int(h.getModelStatus());
     run.objective[k] = h.getInfo().objective_function_value;
     run.iterations[k] = it;
     run.wall[k] = wall;
     KindStats& ks = run.kind[rec.kind & 3];
+    if ((rec.kind & 3) <= 2) {
+      dbgSolve += std::chrono::duration<double>(t3 - t2).count();
+      dbgPre += std::chrono::duration<double>(t1 - t0).count();
+      dbgIt += std::max<int64_t>(0, it);
+    }
     ++ks.calls;
     ks.iterations += std::max<int64_t>(0, it);
     ks.zeroPivot += it == 0;
     ks.wall += wall;
   }
+  if (std::getenv("PIN_BENCH_SPLIT"))
+    std::fprintf(stderr, "A tree split: solve %.1f ms pre(edits+setBasis) %.1f ms its %lld -> solve %.2f us/it pre %.2f us/it\n",
+                 dbgSolve * 1e3, dbgPre * 1e3, (long long)dbgIt, dbgSolve * 1e6 / std::max<int64_t>(1, dbgIt),
+                 dbgPre * 1e6 / std::max<int64_t>(1, dbgIt));
 }
 
 void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights) {
@@ -455,13 +609,14 @@ int main(int argc, char** argv) {
     pinlp::setPinTimers(e == nullptr || std::atoi(e) != 0);
   }
   std::string file, out, perRecord;
-  bool extract = false, verbose = false, exactRestore = true;
+  bool extractW = false, extract = false, verbose = false, exactRestore = true;
   int64_t maxRecords = 0;
   int reps = 3, cpu = -1;
   std::string arms = "AB";
   for (int a = 1; a < argc; ++a) {
     const std::string s = argv[a];
     if (s == "--extract-options") extract = true;
+    else if (s == "--extract-weights") extractW = true;
     else if (s == "-o" && a + 1 < argc) out = argv[++a];
     else if (s == "--records" && a + 1 < argc) maxRecords = std::atoll(argv[++a]);
     else if (s == "--reps" && a + 1 < argc) reps = std::atoi(argv[++a]);
@@ -481,6 +636,7 @@ int main(int argc, char** argv) {
     return 2;
   }
   if (extract) return extractOptions(file, out);
+  if (extractW) return extractWeights(file, out);
   // Pin to one CPU (the first of the current mask unless --cpu).
   {
     cpu_set_t set;
@@ -498,18 +654,22 @@ int main(int argc, char** argv) {
   }
   pinreplay::Workload w;
   pinreplay::loadWorkload(file, maxRecords, w);
+  loadWeights(file);
   std::cout << "workload=" << file << " records=" << w.records.size()
             << " models=" << w.models.size() << " options=" << w.haveOptions << " cpu=" << cpu
             << " reps=" << reps << '\n';
   const bool doA = arms.find('A') != std::string::npos;
   const bool doB = arms.find('B') != std::string::npos;
-  std::vector<ArmRun> A(static_cast<size_t>(reps)), B(static_cast<size_t>(reps));
+  const bool doC = arms.find('C') != std::string::npos;  // native with the live-fidelity fixes (PIN_BENCH_C_FIX, default 1); A is then the old behaviour (0)
+  const int cFix = std::getenv("PIN_BENCH_C_FIX") ? std::atoi(std::getenv("PIN_BENCH_C_FIX")) : 1;
+  std::vector<ArmRun> A(static_cast<size_t>(reps)), B(static_cast<size_t>(reps)), C(static_cast<size_t>(reps));
   for (int r = 0; r < reps; ++r) {
-    const bool aFirst = (r % 2) == 0;
-    for (int s = 0; s < 2; ++s) {
-      const bool runA = (s == 0) == aFirst;
-      if (runA && doA) runNative(w, A[size_t(r)]);
-      if (!runA && doB) runOurs(w, B[size_t(r)], exactRestore);
+    // Arms rotate per repetition so every arm sees each position.
+    for (int s = 0; s < 3; ++s) {
+      const int arm = (s + r) % 3;
+      if (arm == 0 && doA) runNative(w, A[size_t(r)], doC ? 0 : -1);
+      if (arm == 1 && doB) runOurs(w, B[size_t(r)], exactRestore);
+      if (arm == 2 && doC) runNative(w, C[size_t(r)], cFix);
     }
   }
   const size_t nr = w.records.size();
@@ -636,6 +796,24 @@ int main(int argc, char** argv) {
                 ka.iterations ? ma * 1e6 / ka.iterations : 0.0, mb * 1e3,
                 (long long)kb.iterations, kb.calls ? mb * 1e6 / kb.calls : 0.0,
                 kb.iterations ? mb * 1e6 / kb.iterations : 0.0, ma > 0 ? mb / ma : 0.0);
+  }
+  if (doC) {
+    double cw = 0;
+    int64_t cit = 0, ait = 0;
+    std::vector<double> tw[3];
+    for (int r = 0; r < reps; ++r) {
+      double wc = 0;
+      for (int kind = 0; kind < 3; ++kind) wc += C[size_t(r)].kind[kind].wall;
+      tw[0].push_back(wc);
+    }
+    cw = median(tw[0]);
+    for (int kind = 0; kind < 3; ++kind) {
+      cit += C[0].kind[kind].iterations;
+      if (doA) ait += A[0].kind[kind].iterations;
+    }
+    std::printf("TREE_C_ms=%.2f C_iter=%lld A_iter=%lld C_us/it=%.2f A_us/it=%.2f B/C=%.3f\n", cw * 1e3,
+                (long long)cit, (long long)ait, cit ? cw * 1e6 / double(cit) : 0.0,
+                ait ? treeA * 1e6 / double(ait) : 0.0, cw > 0 ? treeB / cw : 0.0);
   }
   std::printf("tree(warm+restore+anchor) A_ms=%.2f B_ms=%.2f ratio=%.3f\n", treeA * 1e3,
               treeB * 1e3, treeA > 0 ? treeB / treeA : 0.0);
