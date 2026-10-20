@@ -10,6 +10,7 @@
 #ifndef LP_IFACE_PIN_PIN_TIMERS_H_
 #define LP_IFACE_PIN_PIN_TIMERS_H_
 
+#include <atomic>
 #include <cstdint>
 
 #ifndef PINLP_TIMERS
@@ -18,13 +19,15 @@
 
 namespace pinlp {
 
-extern bool g_pinTimers;
-inline void setPinTimers(bool on) { g_pinTimers = on; }
-inline bool pinTimers() { return g_pinTimers; }
+// Process-wide switch, read on every counter tick from any engine thread
+// (M11b): relaxed atomic, a plain load on x86.
+extern std::atomic<bool> g_pinTimers;
+inline void setPinTimers(bool on) { g_pinTimers.store(on, std::memory_order_relaxed); }
+inline bool pinTimers() { return g_pinTimers.load(std::memory_order_relaxed); }
 
 inline uint64_t pinTsc() {
 #if PINLP_TIMERS && defined(__x86_64__)
-  if (!g_pinTimers) return 0;
+  if (!pinTimers()) return 0;
   uint32_t lo, hi;
   __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
   return (uint64_t(hi) << 32) | lo;

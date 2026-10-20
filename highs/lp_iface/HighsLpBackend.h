@@ -247,6 +247,16 @@ class HighsLpBackend : public LpSolverInterface {
   LpReturn saveIterate() override;
   LpReturn restoreIterate() override;
   void notifyExternalChange(uint32_t changes) override;
+  // M11 (complementarity probe, HBS_PIN_PROBE_ROUTE): with no engine
+  // loaded, seed the sparse engine from the last native Optimal solve (a
+  // zero-edit engine solve from the native basis, kept only on the same
+  // objective); true when an engine holds the current state afterwards.
+  // mip_workspace selects the MIP-node workspace settings (as a probe solve
+  // without the pair-tree hint).
+  bool seedProbeEngine(bool mip_workspace);
+  // An engine checkpoint is held by saveIterate (restoreIterate reinstalls
+  // it rather than the native iterate).
+  bool hasSavedPinIterate() const { return saved_pin_ != nullptr; }
 
   // ---- HiGHS-only set-up (reached through from()) ------------------------
   // kLpInfiniteBound holds as long as the HiGHS option infinite_bound keeps
@@ -445,6 +455,27 @@ class HighsLpBackend : public LpSolverInterface {
     // 1e-9 relative and same vertex (max |x| difference <= 1e-7); native
     // iterations.
     int64_t sb_shadow[6]={0,0,0,0,0,0};
+    // M10 (HBS_PIN_ROOT_ROUTE): solves marked kLpHintRootResolve: all,
+    // engine-shaped, accepted, declined; wall of the accepted ones and of
+    // the native ones (declined or not shaped: the whole call); engine
+    // pivots of the accepted ones; native starts among them.
+    int64_t root_solves=0, root_shaped=0, root_accepted=0, root_declined=0;
+    int64_t root_iterations=0, root_native_starts=0;
+    double root_engine_seconds=0, root_native_seconds=0;
+    // M10 diagnostic: basis-inverse / tableau exports (basisInverseRow,
+    // tableauRow, tableauColumn, sparse forms) answered by the engine [0] or
+    // natively [1]: calls and wall.
+    int64_t export_calls[2]={0,0}; double export_seconds[2]={0,0};
+    // M11 (HBS_PIN_PROBE_ROUTE): solves marked kLpHintComplProbe: all,
+    // engine-shaped, accepted, declined; engine pivots of the accepted ones;
+    // native starts among them; wall of the accepted ones and of the native
+    // ones (declined or not shaped: the whole call); accepted solves by
+    // engine status (0 optimal, 1 cutoff, 2 infeasible, 3 iteration / time
+    // limit, 4 other).
+    int64_t probe_solves=0, probe_shaped=0, probe_accepted=0, probe_declined=0;
+    int64_t probe_iterations=0, probe_native_starts=0;
+    double probe_engine_seconds=0, probe_native_seconds=0;
+    int64_t probe_status[5]={0,0,0,0,0};
   };
   const PinNodeStats& pinNodeStats() const { return pin_stats_; }
   // Engine `sparse`: snapshots that shared their base checkpoint so far

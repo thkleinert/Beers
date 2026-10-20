@@ -7,6 +7,8 @@
 
 namespace pinlp {
 
+// Process-unique eta-slot serials (lock-free atomic, safe from any thread,
+// M11b): a factor mark never matches another factor's slot.
 uint64_t nextFactorSerial() {
   static std::atomic<uint64_t> counter{1};
   return counter.fetch_add(1, std::memory_order_relaxed);

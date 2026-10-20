@@ -1111,6 +1111,10 @@ class DualSimplex {
   bool loaded_ = false;
   int n_ = 0, m_ = 0;
   uint64_t generation_ = 0;
+  // M11b: checkpoint() stamps, per instance (a stamp is only compared with
+  // the export cache of this workspace, PinWorkspace::exportStamp), so
+  // engines on different threads share no counter.
+  uint64_t checkpointStamps_ = 0;
   LpData lp_;
   EligibleRows elig_;
   BasisFactor factor_;

@@ -466,6 +466,9 @@ bool EligibleRows::check(const LpData& lp) const {
 }
 
 namespace {
+// Process-unique row ids and table versions (lock-free atomics, safe from
+// any thread, M11b): checkpoints reconcile row sets by id and compare table
+// versions, so ids must never collide across tables.
 std::atomic<uint64_t> g_rowIds{1};
 std::atomic<uint64_t> g_tableVersion{1};
 }  // namespace

@@ -272,6 +272,22 @@ enum LpHint : uint32_t {
   // class to the node engine.
   kLpHintStrongTrial = 1u << 4,
   kLpHintHeurDive = 1u << 5,
+  // M10: a warm re-solve of the main MIP's root LP after its first solve
+  // (cut rows appended / deleted, propagated bound edits; same solve
+  // contract as the tree hints).  Set under HBS_PIN_ROOT_ROUTE; with
+  // kLpHintBilevelPairTree as well for a pure-pair model (the engine
+  // workspace then carries on into the pair tree), alone otherwise (MIP-node
+  // workspace settings).
+  kLpHintRootResolve = 1u << 6,
+  // M11: a warm re-solve of the complementarity probe's private LP copy
+  // (HighsMipSolverData::probePass, complprobelp) after its first solve: one
+  // forced pair side (column or row bound edits, plus the release of the
+  // previous side and any decided sides), the probe's cutoff and iteration
+  // cap.  Same solve contract as the tree hints.  Set under
+  // HBS_PIN_PROBE_ROUTE; with kLpHintBilevelPairTree as well on a pure-pair
+  // model (pair-tree workspace settings), alone otherwise (MIP-node
+  // workspace settings).
+  kLpHintComplProbe = 1u << 7,
 };
 
 // Sticky configuration, applied by configure().  Every field has a "leave
