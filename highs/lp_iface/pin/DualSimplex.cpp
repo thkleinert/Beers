@@ -1317,7 +1317,7 @@ int DualSimplex::verifyIncremental() {
   const int32_t* const rci = lp_.colIndex();
   const uint64_t t0 = cycles();
   int64_t fullWork = 2 * int64_t(cs[n_]) + n_ + m_;
-  if (rowwiseDualFraction > 0 && int64_t(cs[n_]) > 8 * int64_t(n_ + m_)) {
+  if (rowwiseDualFraction > 0 && int64_t(cs[n_]) > 32 * int64_t(n_ + m_)) {
     // M7b: on dense A the full pass reads A row-wise for the rows with
     // y_i != 0 (when sparse) and column-wise only for x_j != 0; the
     // incremental pass must beat that estimate, not two sweeps of A

@@ -803,7 +803,7 @@ class DualSimplex {
   // M7b: full reduced-cost passes (d recompute, L(y), verification) run
   // row-wise over the rows with y_i != 0 when those hold at most this
   // fraction of nnz(A) (HBS_PIN_ROWWISE_DUALS; <= 0 always column-wise).
-  double rowwiseDualFraction = 0.5;
+  double rowwiseDualFraction = 0.3;
   double verifyFullFraction = 0.5;
   // Incremental verification of the duals by row-wise delta updates of
   // the verified d_j (work = lengths of the rows whose dual moved) instead
