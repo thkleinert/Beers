@@ -1125,6 +1125,7 @@ class DualSimplex {
   int unboxedRounds_ = 0;
   bool dualsDrifted_ = false;
   bool primalDrifted_ = false;
+  double verifyObjErr_ = 0;  // objective error measured by the last verification
   bool polishing_ = false;
   int accuracyFailuresThisSolve_ = 0;
   int shiftRounds_ = 0;

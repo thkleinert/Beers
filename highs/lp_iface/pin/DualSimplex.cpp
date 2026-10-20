@@ -1397,6 +1397,7 @@ int DualSimplex::verifyIncremental() {
   }
   // Activities and logical signs of the affected rows.
   const int32_t* const rowNnz = rowNnz_.data();
+  double objErr = 0;
   for (int32_t i : vRows_) {
     vActRow_[size_t(i)] = 0;
     const int v = n_ + i;
@@ -1404,7 +1405,10 @@ int DualSimplex::verifyIncremental() {
         tolP_[size_t(v)] + double(rowNnz[i] + 64 + 4 * int64_t(upd[i])) * kU * actAbs[i];
     badAll |= unsigned(outside(act[i], s.lower[size_t(v)], s.upper[size_t(v)], tol)) |
               unsigned(dualViolated(s.status[size_t(v)], s.d[size_t(v)], tolD_[size_t(v)]));
+    if (s.status[size_t(v)] != kVarBasic)
+      objErr += std::fabs((s.d[size_t(v)] - s.cost[size_t(v)]) * (act[i] - s.x[size_t(v)]));
   }
+  verifyObjErr_ = objErr;
   const bool ok = badAll == 0;
   if (ok) {
     s.objective = obj.value();
@@ -1493,13 +1497,16 @@ bool DualSimplex::verifyFullPass() {
   // Row activities within the row bounds; logical reduced costs y_i by
   // status (basic logicals have d = 0 exactly and pass).
   const int32_t* const rowNnz = rowNnz_.data();
+  double objErr = 0;
   for (int i = 0; i < m_; ++i) {
     const int v = n_ + i;
     const double tol = tolP_[size_t(v)] + double(rowNnz[i] + 64) * kU * actAbs[i];
     badAll |= unsigned(outside(act[i], s.lower[size_t(v)], s.upper[size_t(v)], tol)) |
               unsigned(dualViolated(s.status[size_t(v)], s.d[size_t(v)], tolD_[size_t(v)]));
     if (s.cost[size_t(v)] != 0) obj.add(s.cost[size_t(v)] * s.x[size_t(v)]);
+    if (s.status[size_t(v)] != kVarBasic) objErr += std::fabs(y[i] * (act[i] - s.x[size_t(v)]));
   }
+  verifyObjErr_ = objErr;
   ok = badAll == 0;
   if (ok) {
     // The exported objective is the recomputed c^T x (+ offset in finish).
@@ -3543,6 +3550,20 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       // Verification from fresh values in original units (6.5, C2); on
       // failure refactor, recompute and continue once, then decline.
       const bool verified = verifyOptimal();
+      // Objective error of the basic values (M7b): rows at a bound whose
+      // activity from x differs from the bound cost |y_i| |A x - s|_i of
+      // objective, within tolP each but large on big-dual rows (general30
+      // serial 8570: x_B drifted, c^T x 1.2e-5 relative above the optimum
+      // with the exported y exactly optimal).  Measured by the verification
+      // (no extra pass): above freshObjError relative, the LP is marked as
+      // primal-drifting and the Optimal exit takes fresh values (above).
+      if (verified && freshObjError > 0 && freshRounds_ < 2 && itersSinceFresh_ > 0 &&
+          verifyObjErr_ > freshObjError * std::max(1.0, std::fabs(lp_.offset() + s.objective))) {
+        ++counters_.freshObjErrors;
+        primalDrifted_ = true;
+        invalidateVerifyBase();
+        continue;
+      }
       if (verified && !s.wrongSign.empty()) {
         if (cleanupRounds_ < 4 && cleanupWrongSign()) {
           ++cleanupRounds_;
