@@ -48,6 +48,7 @@
 #define LP_IFACE_PIN_DUAL_SIMPLEX_H_
 
 #include <atomic>
+#include <cmath>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -201,6 +202,12 @@ struct Counters {
   int64_t boundPerturbations = 0;
   int64_t boundPerturbRemovals = 0;
   int64_t unboundedClaims = 0;
+  // Zero-cost recession rays (R4): unblocked primal directions whose
+  // cleaned ray costs nothing (the entering wrong sign is rounding noise of
+  // y ~ 1e6-1e7): duals recomputed with iterative refinement (dualRefines),
+  // exempted when still wrong-signed within tolD (rayExempts).
+  int64_t rayExempts = 0;
+  int64_t dualRefines = 0;
   // rdtsc cycles of primal phase 2: 0 pricing, 1 FTRAN a_q, 2 ratio test,
   // 3 BTRAN e_r + PRICE, 4 FTRAN tau, 5 updates + eta, 6 cost-edit entry.
   uint64_t primalCycles[7] = {};
@@ -789,6 +796,10 @@ class DualSimplex {
   // without cost edits (default false: node-LP replays keep the Dantzig
   // primalCleanup bit for bit; env HBS_PIN_CLEANUP_PHASE2=1).
   bool cleanupUsesPhase2 = false;
+  // R4: certify zero-cost unblocked rays as noise (HBS_PIN_RAY_EXEMPT=0 off).
+  bool rayExemptOn = true;
+  double rayZeroFraction = 0.1;
+  int maxNoiseRefines = 2;  // refined dual recomputes per solve before exempting
 
  private:
   // Setup / recompute.
@@ -1082,6 +1093,35 @@ class DualSimplex {
   bool polishing_ = false;
   int accuracyFailuresThisSolve_ = 0;
   int shiftRounds_ = 0;
+  // pivotLog diagnostics (R4).
+  void logDualViolations(const char* tag, int round) const;
+  void logRay(const char* tag, int q, double dir) const;
+  // Zero-cost ray exemptions (R4).  A nonbasic q whose primal direction
+  // (alphaCol_ = B^{-1} a_q) is unblocked, a recession direction (residual
+  // checked) and costs nothing up to 1e-9 relative / rayZeroFraction tolD_q
+  // has its wrong-signed d_q certified as noise: for the rest of the solve
+  // |d_q| <= rayExemptTol_[q] = tolD_q counts as dual
+  // feasible in every predicate (dualFeasible, unboxedWrongSign, shift
+  // removal, repairs, phase-2 pricing, verification).  Since the refined
+  // dual recompute (noiseRay) came first, exemptions are only granted for
+  // |d_q| <= tolD_q, i.e. the exported duals stay within the 1e-7 contract.
+  std::vector<double> rayExemptTol_;
+  std::vector<int32_t> rayExemptList_;
+  // 0 not a ray (blocked / residual), 1 strictly improving, 2 zero-cost.
+  int rayCertificate(int q, double dir);
+  bool exemptRay(int q, double dir);
+  int noiseRay(int q, double dir);
+  void refineDuals();
+  int dualRefineSteps_ = 0;
+  int noiseRefines_ = 0;
+  std::vector<double> yRefine_, refineTarget_;
+  void clearRayExempt() {
+    for (int32_t v : rayExemptList_) rayExemptTol_[size_t(v)] = 0;
+    rayExemptList_.clear();
+  }
+  bool rayExempt(int v, double dj) const {
+    return !rayExemptList_.empty() && std::fabs(dj) <= rayExemptTol_[size_t(v)];
+  }
   int verifyFailuresThisSolve_ = 0;
   int stallCount_ = 0;
   double shiftObjective_ = 0;

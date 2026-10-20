@@ -697,21 +697,21 @@ int main(int argc, char** argv) {
       for (int i = 0; i < 12; ++i) std::printf("%s%lld", i ? "," : "", (long long)s.fallback_status[i]);
       std::printf("\n");
       const auto& d = r.ds;
-      std::printf("  engine solves=%lld cold=%lld warm=%lld zero_pivot=%lld iters=%lld primal_entries=%lld primal_runs=%lld primal_iters=%lld cost_edit_solves=%lld refactors=%lld shifts=%lld primal_cleanups=%lld bound_perturb=%lld unbounded=%lld\n",
+      std::printf("  engine solves=%lld cold=%lld warm=%lld zero_pivot=%lld iters=%lld primal_entries=%lld primal_runs=%lld primal_iters=%lld cost_edit_solves=%lld refactors=%lld shifts=%lld primal_cleanups=%lld bound_perturb=%lld unbounded=%lld dual_refines=%lld ray_exempts=%lld\n",
                   (long long)d.solves, (long long)d.coldSolves, (long long)d.warmSolves,
                   (long long)d.zeroPivotSolves, (long long)d.iterations, (long long)d.primalEntries,
                   (long long)d.primalRuns, (long long)d.primalPhase2Iterations,
                   (long long)d.costEditSolves, (long long)d.refactors, (long long)d.costShifts,
                   (long long)d.primalCleanups, (long long)d.boundPerturbations,
-                  (long long)d.unboundedClaims);
-      const double g = 1e-3 * double(ncalls);  // kcycles per call
-      std::printf("  kcycles/call: refactor %.1f chuzr %.1f btran %.1f price %.1f ratio %.1f ftran %.1f tau %.1f verify %.1f eta %.1f seed %.1f |",
+                  (long long)d.unboundedClaims, (long long)d.dualRefines, (long long)d.rayExempts);
+      const double g = 1e3 * double(ncalls);  // kcycles per call (rep 0)
+      std::printf("  kcycles/call: refactor %.2f chuzr %.2f btran %.2f price %.2f ratio %.2f ftran %.2f tau %.2f verify %.2f eta %.2f seed %.2f |",
                   d.cycles[0] / g, d.cycles[1] / g, d.cycles[2] / g, d.cycles[3] / g, d.cycles[4] / g,
                   d.cycles[5] / g, d.cycles[6] / g, d.cycles[7] / g, d.cycles[8] / g, d.cycles[9] / g);
       std::printf(" extra:");
-      for (int k = 0; k < 20; ++k) std::printf(" %d:%.1f", k, d.extraCycles[k] / g);
+      for (int k = 0; k < 20; ++k) std::printf(" %d:%.2f", k, d.extraCycles[k] / g);
       std::printf(" | primal:");
-      for (int k = 0; k < 7; ++k) std::printf(" %d:%.1f", k, d.primalCycles[k] / g);
+      for (int k = 0; k < 7; ++k) std::printf(" %d:%.2f", k, d.primalCycles[k] / g);
       std::printf("\n");
     }
   }

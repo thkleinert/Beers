@@ -152,6 +152,10 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_PRIMAL_PERTURB_AFTER")) primalPerturbAfter = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_PRIMAL_PERTURB_SCALE")) primalPerturbScale = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_CLEANUP_PHASE2")) cleanupUsesPhase2 = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_RAY_EXEMPT")) rayExemptOn = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_NOISE_REFINES")) maxNoiseRefines = std::atoi(e);
+  // Diagnostics: pivot log of every instance to a file (appended).
+  if (const char* e = std::getenv("HBS_PIN_PIVOT_LOG")) pivotLog = std::fopen(e, "a");
 }
 
 bool DualSimplex::load(const LpModel& model, std::string* why) {
@@ -234,6 +238,8 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   costEditList_.clear();
   pCand_.clear();
   pInCand_.assign(size_t(nm), 0);
+  rayExemptTol_.assign(size_t(nm), 0.0);
+  rayExemptList_.clear();
   pWeight_.assign(size_t(nm), 1.0);
   pwStamp_.assign(size_t(nm), 0u);
   pwRun_ = 0;
@@ -519,7 +525,18 @@ void DualSimplex::recomputeDuals(bool measureDrift) {
     if (c != 0) rowRhs_.set(r, c);
   }
   factor_.solveRow(rowRhs_, rho_, SolveClass::kOther);
-  const double* const y = rho_.values();
+  const double* y = rho_.values();
+  if (dualRefineSteps_ > 0) {
+    // R4: iterative refinement of y^T B = c_B (ill-conditioned bases: the
+    // forward error of y ~ 1e6-1e7 leaves d_j noise of many tolD).
+    yRefine_.assign(rho_.values(), rho_.values() + m_);
+    rho_.clear();
+    std::vector<double>& tgt = refineTarget_;
+    tgt.resize(size_t(m_));
+    for (int r = 0; r < m_; ++r) tgt[size_t(r)] = s.cost[size_t(s.head[size_t(r)])];
+    refineRowSolution(yRefine_.data(), tgt.data(), dualRefineSteps_);
+    y = yRefine_.data();
+  }
   const int32_t* const cs = lp_.colStart();
   const int32_t* const ri = lp_.rowIndex();
   const double* const cv = lp_.colValue();
@@ -1079,9 +1096,9 @@ bool DualSimplex::removeShifts() {
     const double dj = s.d[size_t(v)],
                  tol = tolD_[size_t(v)] * (boxed ? 1.0 : unboxedCleanupTol);
     if ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
-        (st == kVarFree && std::fabs(dj) > tol))
-      infeasible = true;
-    else if ((st == kVarLower && dj < 0) || (st == kVarUpper && dj > 0))
+        (st == kVarFree && std::fabs(dj) > tol)) {
+      if (!rayExempt(v, dj)) infeasible = true;
+    } else if ((st == kVarLower && dj < 0) || (st == kVarUpper && dj > 0))
       s.wrongSign.push_back(v);
   }
   return infeasible;
@@ -1109,7 +1126,14 @@ bool DualSimplex::unboxedWrongSign() const {
       const unsigned unboxed = !(up[v] - lo[v] < kLpInf);
       bad |= (kWrongSideMask[st[v] & 7] & sides) & (0u - unboxed);
     }
-    if (bad) return true;
+    if (bad) {
+      if (rayExemptList_.empty()) return true;
+      for (int v = v0, end = std::min(nm, v0 + 64); v < end; ++v) {
+        const double tol = tolD[v] * f;
+        const unsigned sides = unsigned(d[v] < -tol) | (unsigned(d[v] > tol) << 1);
+        if ((kWrongSideMask[st[v] & 7] & sides) && !(up[v] - lo[v] < kLpInf) && !rayExempt(v, d[v])) return true;
+      }
+    }
   }
   return false;
 }
@@ -1127,7 +1151,14 @@ bool DualSimplex::dualFeasible() const {
       const unsigned sides = unsigned(d[v] < -tol) | (unsigned(d[v] > tol) << 1);
       bad |= kWrongSideMask[st[v] & 7] & sides;
     }
-    if (bad) return false;
+    if (bad) {
+      if (rayExemptList_.empty()) return false;
+      for (int v = v0, end = std::min(nm, v0 + 64); v < end; ++v) {
+        const double tol = tolD[v];
+        const unsigned sides = unsigned(d[v] < -tol) | (unsigned(d[v] > tol) << 1);
+        if ((kWrongSideMask[st[v] & 7] & sides) && !rayExempt(v, d[v])) return false;
+      }
+    }
   }
   return true;
 }
@@ -1294,7 +1325,7 @@ int DualSimplex::verifyIncremental() {
     const uint8_t st = s.status[size_t(j)];
     const double dj = vD_[size_t(j)];
     const double tolD = tolD_[size_t(j)] + vDAllow_[size_t(j)] + vDErr_[size_t(j)];
-    badAll |= unsigned(dualViolated(st, dj, tolD));
+    badAll |= unsigned(dualViolated(st, dj, tolD) && !rayExempt(j, dj));
     s.d[size_t(j)] = st == kVarBasic ? 0.0 : dj;
     if (((st == kVarLower && dj < 0) || (st == kVarUpper && dj > 0)) &&
         s.upper[size_t(j)] - s.lower[size_t(j)] < kLpInf)
@@ -1315,7 +1346,7 @@ int DualSimplex::verifyIncremental() {
     }
     const double allow = double(cs[j + 1] - cs[j] + 64) * kU * mag;
     const double tolD = tolD_[size_t(j)] + allow;
-    badAll |= unsigned(dualViolated(st, dj, tolD));
+    badAll |= unsigned(dualViolated(st, dj, tolD) && !rayExempt(j, dj));
     vD_[size_t(j)] = dj;
     vDAllow_[size_t(j)] = allow;
     vDErr_[size_t(j)] = 0;
@@ -1333,7 +1364,8 @@ int DualSimplex::verifyIncremental() {
     const double tol =
         tolP_[size_t(v)] + double(rowNnz[i] + 64 + 4 * int64_t(upd[i])) * kU * actAbs[i];
     badAll |= unsigned(outside(act[i], s.lower[size_t(v)], s.upper[size_t(v)], tol)) |
-              unsigned(dualViolated(s.status[size_t(v)], s.d[size_t(v)], tolD_[size_t(v)]));
+              unsigned(dualViolated(s.status[size_t(v)], s.d[size_t(v)], tolD_[size_t(v)]) &&
+                       !rayExempt(v, s.d[size_t(v)]));
   }
   const bool ok = badAll == 0;
   if (ok) {
@@ -1406,7 +1438,7 @@ bool DualSimplex::verifyFullPass() {
     }
     const double allowD = double(e1 - b + 64) * kU * mag;
     const double tolD = tolD_[size_t(j)] + allowD;
-    badAll |= unsigned(dualViolated(st, dj, tolD));
+    badAll |= unsigned(dualViolated(st, dj, tolD) && !rayExempt(j, dj));
     vD_[size_t(j)] = dj;
     vDAllow_[size_t(j)] = allowD;
     vDErr_[size_t(j)] = 0;
@@ -1426,7 +1458,8 @@ bool DualSimplex::verifyFullPass() {
     const int v = n_ + i;
     const double tol = tolP_[size_t(v)] + double(rowNnz[i] + 64) * kU * actAbs[i];
     badAll |= unsigned(outside(act[i], s.lower[size_t(v)], s.upper[size_t(v)], tol)) |
-              unsigned(dualViolated(s.status[size_t(v)], s.d[size_t(v)], tolD_[size_t(v)]));
+              unsigned(dualViolated(s.status[size_t(v)], s.d[size_t(v)], tolD_[size_t(v)]) &&
+                       !rayExempt(v, s.d[size_t(v)]));
     if (s.cost[size_t(v)] != 0) obj.add(s.cost[size_t(v)] * s.x[size_t(v)]);
   }
   ok = badAll == 0;
@@ -1563,6 +1596,7 @@ void DualSimplex::fixDualInfeasibility(bool allowShift) {
     const uint8_t st = s.status[size_t(v)];
     if (!varEligible(st)) continue;
     const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
+    if (rayExempt(v, dj)) continue;
     if (pivotLog && ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol)))
       std::fprintf(pivotLog, "F v=%d st=%d d=%.3e tolD=%.3e cost=%.3e base=%.3e lo=%.3e up=%.3e scale=%.3e\n", v, int(st), dj,
                    tol, s.cost[size_t(v)], baseCost_[size_t(v)], s.lower[size_t(v)], s.upper[size_t(v)],
@@ -1943,6 +1977,8 @@ PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& re
   solveIterations_ = 0;
   accuracyFailuresThisSolve_ = 0;
   shiftRounds_ = 0;
+  noiseRefines_ = 0;
+  clearRayExempt();
   verifyFailuresThisSolve_ = 0;
   stallCount_ = 0;
   lastCutoffCheck_ = -1000000;
@@ -1985,6 +2021,8 @@ PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
   solveIterations_ = 0;
   accuracyFailuresThisSolve_ = 0;
   shiftRounds_ = 0;
+  noiseRefines_ = 0;
+  clearRayExempt();
   verifyFailuresThisSolve_ = 0;
   stallCount_ = 0;
   lastCutoffCheck_ = -1000000;
@@ -2813,6 +2851,9 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   res.status = status;
   res.reason = reason;
   res.iterations = solveIterations_;
+  if (pivotLog)
+    std::fprintf(pivotLog, "Z status=%d reason=%s it=%lld\n", int(status), pinDeclineName(reason),
+                 (long long)solveIterations_);
   res.hasRay = status == PinStatus::kInfeasible && hasRay_;
   res.objective = state_.valid ? scaledObjectiveToOriginal() : kLpInf;
   res.objectiveIsBound = false;
@@ -3201,6 +3242,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           std::fprintf(pivotLog, "U it=%lld dualInfeasible=%d wrongSign=%zu\n", (long long)solveIterations_,
                        int(dualInfeasible), s.wrongSign.size());
         if (dualInfeasible) {
+          if (pivotLog) logDualViolations("U", shiftRounds_);
           if (shiftRounds_ >= 3) {
             finish(res, PinStatus::kUnreliable, PinDecline::kDualInfeasibleAfterShift);
             return res;
@@ -3300,6 +3342,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       }
       // Final dual-feasibility check before any Optimal return.
       if (!dualFeasible()) {
+        if (pivotLog) logDualViolations("V", shiftRounds_);
         if (shiftRounds_ >= 3) {
           finish(res, PinStatus::kUnreliable, PinDecline::kDualInfeasibleAfterShift);
           return res;
@@ -3794,7 +3837,7 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
       if (st == kVarLower && dj < -tol) viol = -dj;
       else if (st == kVarUpper && dj > tol) viol = dj;
       else if (st == kVarFree && std::fabs(dj) > tol) viol = std::fabs(dj);
-      if (viol > 0) {
+      if (viol > 0 && !rayExempt(v, dj)) {
         viol /= tol;
         if (viol > best) {
           best = viol;
@@ -3827,6 +3870,11 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
       thetaMax = std::min(thetaMax, t);
     }
     if (!(thetaMax < kLpInf)) {
+      if (pivotLog) logRay("PC-noblock", q, dir);
+      if (noiseRay(q, dir) != 0) {
+        alphaCol_.clear();
+        continue;
+      }
       alphaCol_.clear();
       return 1;  // unbounded direction: not expected in tree LPs
     }
@@ -3877,6 +3925,7 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
     }
     const double acr = av[r];
     if (std::fabs(acr) < 1e-7) {
+      if (pivotLog) std::fprintf(pivotLog, "PC-smallpivot q=%d acr=%.3e\n", q, acr);
       alphaCol_.clear();
       return 1;
     }
@@ -3963,6 +4012,7 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
     if (pivotLog)
       std::fprintf(pivotLog, "P it=%lld r=%d out=%d in=%d theta=%.3e\n", (long long)solveIterations_, r, p, q, theta);
   }
+  if (pivotLog) std::fprintf(pivotLog, "PC-maxiter\n");
   return 1;
 }
 
@@ -4063,8 +4113,9 @@ bool DualSimplex::phase2Violated(int v) const {
   const bool boxed = s.upper[size_t(v)] - s.lower[size_t(v)] < kLpInf;
   const double tol = tolD_[size_t(v)] * (boxed ? 1.0 : unboxedCleanupTol);
   const double dj = s.d[size_t(v)];
-  return (st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
-         (st == kVarFree && std::fabs(dj) > tol);
+  return ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
+          (st == kVarFree && std::fabs(dj) > tol)) &&
+         !rayExempt(v, dj);
 }
 
 bool DualSimplex::candidatesDualInfeasible() {
@@ -4082,7 +4133,45 @@ int DualSimplex::cleanupPrimal(const PinRequest& req) {
   return primalCleanup(req);
 }
 
+void DualSimplex::logRay(const char* tag, int q, double dir) const {
+  const DualState& s = state_;
+  std::fprintf(pivotLog, "%s q=%d dir=%g d/tolD=%.3e st=%d lo=%.3e up=%.3e x=%.3e cost=%.3e alphaNnz=%d\n", tag, q, dir,
+               s.d[size_t(q)] / tolD_[size_t(q)], int(s.status[size_t(q)]), s.lower[size_t(q)], s.upper[size_t(q)],
+               s.x[size_t(q)], baseCost_[size_t(q)], alphaCol_.count());
+  const double* const av = alphaCol_.values();
+  const int32_t* const ai = alphaCol_.index();
+  for (int a = 0; a < alphaCol_.count(); ++a) {
+    const int i = ai[a];
+    const int v = s.head[size_t(i)];
+    std::fprintf(pivotLog, "   pos=%d v=%d rate=%.3e x=%.6e lo=%.3e up=%.3e cost=%.3e\n", i, v, dir * av[i],
+                 s.x[size_t(v)], s.lower[size_t(v)], s.upper[size_t(v)], baseCost_[size_t(v)]);
+  }
+}
+
+void DualSimplex::logDualViolations(const char* tag, int round) const {
+  const DualState& s = state_;
+  double ymax = 0;
+  for (int i = 0; i < m_; ++i) {
+    const int v = n_ + i;
+    if (s.status[size_t(v)] != kVarBasic) ymax = std::max(ymax, std::fabs(s.d[size_t(v)] / scale_[size_t(v)]));
+  }
+  std::fprintf(pivotLog, "%s round=%d it=%lld shifted=%zu ymax_nonbasic_orig=%.3e\n", tag, round,
+               (long long)solveIterations_, s.shifted.size(), ymax);
+  for (int v = 0, nm = n_ + m_; v < nm; ++v) {
+    const uint8_t st = s.status[size_t(v)];
+    if (!varEligible(st)) continue;
+    const bool boxed = s.upper[size_t(v)] - s.lower[size_t(v)] < kLpInf;
+    const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
+    if ((st == kVarLower && dj < -tol * (boxed ? 1 : unboxedCleanupTol)) ||
+        (st == kVarUpper && dj > tol * (boxed ? 1 : unboxedCleanupTol)) || (st == kVarFree && std::fabs(dj) > tol))
+      std::fprintf(pivotLog, "  viol v=%d st=%d d/tolD=%.3e fresh/tolD=%.3e boxed=%d cost=%.3e base=%.3e\n", v,
+                   int(st), dj / tol, freshReducedCost(s, v) / tol, int(boxed), s.cost[size_t(v)],
+                   baseCost_[size_t(v)]);
+  }
+}
+
 bool DualSimplex::endPrimal(int code, PinResult& res) {
+  if (pivotLog) std::fprintf(pivotLog, "EP code=%d reason=%s\n", code, pinDeclineName(primalFailReason_));
   switch (code) {
     case 0:
       return false;
@@ -4154,6 +4243,139 @@ void DualSimplex::removeBoundPerturbation() {
     colRhs_.clear();
 }
 
+int DualSimplex::rayCertificate(int q, double dir) {
+  // The ray r (scaled): r_q = dir, r_head(i) = -dir alpha_i (alphaCol_).
+  // Components at or below 1e-9 max |alpha| are dropped (as the ratio
+  // tests do).  0: some kept component is blocked, or A r_x - r_s fails
+  // the 1e-9 relative residual check; 1: c^T r < 0 beyond its rounding and
+  // tolD_q (verifyUnbounded's improving test); 2: |c^T r| within
+  // max(1e-9 sum |c_j r_j|, rayZeroFraction tolD_q), i.e. d_q = c^T r / dir
+  // is zero up to noise; 0 otherwise as well.
+  const DualState& s = state_;
+  const int32_t* const cs = lp_.colStart();
+  const int32_t* const ri = lp_.rowIndex();
+  const double* const cv = lp_.colValue();
+  double* const act = actScratch_.data();
+  double* const actAbs = actAbsScratch_.data();
+  const double* const av = alphaCol_.values();
+  const int32_t* const ai = alphaCol_.index();
+  const int ac = alphaCol_.count();
+  auto unblocked = [&](int v, double rv) {
+    return rv > 0 ? !(s.upper[size_t(v)] < kLpInf) : !(s.lower[size_t(v)] > -kLpInf);
+  };
+  if (!unblocked(q, dir)) return 0;
+  std::vector<double>& rx = refineScratch_;  // m scratch: logical components by row
+  for (int i = 0; i < m_; ++i) rx[size_t(i)] = 0;
+  long double cr = 0;
+  double crAbs = 0, rmax = 1;
+  for (int a = 0; a < ac; ++a) rmax = std::max(rmax, std::fabs(av[ai[a]]));
+  auto structural = [&](int j, double rj) {
+    cr += static_cast<long double>(baseCost_[size_t(j)]) * rj;
+    crAbs += std::fabs(baseCost_[size_t(j)] * rj);
+  };
+  if (q < n_) structural(q, dir);
+  else rx[size_t(q - n_)] = dir;
+  for (int a = 0; a < ac; ++a) {
+    const int i = ai[a];
+    const double rate = dir * av[i];
+    if (std::fabs(rate) <= 1e-9 * rmax) continue;
+    const int v = s.head[size_t(i)];
+    if (!unblocked(v, -rate)) {
+      for (int k = 0; k < m_; ++k) rx[size_t(k)] = 0;
+      return 0;
+    }
+    if (v < n_)
+      structural(v, -rate);
+    else
+      rx[size_t(v - n_)] = -rate;
+  }
+  for (int i = 0; i < m_; ++i) act[i] = actAbs[i] = 0;
+  auto addCol = [&](int j, double rj) {
+    for (int32_t e = cs[j]; e < cs[j + 1]; ++e) {
+      act[ri[e]] += cv[e] * rj;
+      actAbs[ri[e]] += std::fabs(cv[e] * rj);
+    }
+  };
+  if (q < n_) addCol(q, dir);
+  for (int a = 0; a < ac; ++a) {
+    const int i = ai[a];
+    const double rate = dir * av[i];
+    if (std::fabs(rate) <= 1e-9 * rmax) continue;
+    const int v = s.head[size_t(i)];
+    if (v < n_) addCol(v, -rate);
+  }
+  bool ok = true;
+  for (int i = 0; i < m_; ++i) {
+    const double res = act[i] - rx[size_t(i)];
+    if (std::fabs(res) > 1e-9 * (actAbs[i] + std::fabs(rx[size_t(i)]) + 1e-300)) ok = false;
+    rx[size_t(i)] = 0;
+  }
+  if (!ok) return 0;
+  const double c = double(cr);
+  const double tq = tolD_[size_t(q)];
+  if (c < 0 && -c > 1e-9 * crAbs && -c > tq) return 1;
+  if (std::fabs(c) <= std::max(1e-9 * crAbs, rayZeroFraction * tq)) return 2;
+  return 0;
+}
+
+void DualSimplex::refineDuals() {
+  dualRefineSteps_ = 2;
+  recomputeDuals(false);
+  dualRefineSteps_ = 0;
+  ++noiseRefines_;
+  ++counters_.dualRefines;
+}
+
+int DualSimplex::noiseRay(int q, double dir) {
+  // R4: an unblocked primal direction.  A zero-cost ray (certificate 2)
+  // says d_q is noise of y's forward error (ill-conditioned bases, y ~
+  // 1e6-1e7 on the enigma cleanup LP): the duals are recomputed with
+  // iterative refinement (1: the caller re-prices; one refinement step
+  // takes such d_q from ~100 tolD to ~1e-9 tolD).  After maxNoiseRefines
+  // refinements in a solve, a d_q within tolD (only the unboxed cleanup
+  // threshold of 0.01 tolD flags it) is exempted for the rest of the solve
+  // (2); beyond tolD the refinements continue up to 4 x maxNoiseRefines.
+  // 0: not a zero-cost ray, or out of refinements (the caller's
+  // unboundedness / decline path).
+  if (!rayExemptOn || rayCertificate(q, dir) != 2) return 0;
+  const bool within = std::fabs(state_.d[size_t(q)]) <= tolD_[size_t(q)];
+  if (noiseRefines_ >= maxNoiseRefines && within) return exemptRay(q, dir) ? 2 : 0;
+  if (noiseRefines_ >= 4 * std::max(1, maxNoiseRefines)) return 0;
+  if (pivotLog) std::fprintf(pivotLog, "RF q=%d d/tolD=%.3e\n", q, state_.d[size_t(q)] / tolD_[size_t(q)]);
+  refineDuals();
+  return 1;
+}
+
+bool DualSimplex::exemptRay(int q, double dir) {
+  (void)dir;
+  const double dq = state_.d[size_t(q)];
+  if (rayExemptTol_[size_t(q)] == 0) rayExemptList_.push_back(q);
+  rayExemptTol_[size_t(q)] = tolD_[size_t(q)];
+  ++counters_.rayExempts;
+  if (pivotLog) {
+    // Diagnostics: d_q from refined y (iterative refinement of y^T B = c_B).
+    const DualState& s = state_;
+    std::vector<double> y(static_cast<size_t>(m_), 0.0), tgt(static_cast<size_t>(m_), 0.0);
+    for (int i = 0; i < m_; ++i) y[size_t(i)] = s.d[size_t(n_ + i)] - s.cost[size_t(n_ + i)];
+    for (int r = 0; r < m_; ++r) tgt[size_t(r)] = s.cost[size_t(s.head[size_t(r)])];
+    auto dOf = [&](const std::vector<double>& yy) {
+      if (q >= n_) return yy[size_t(q - n_)] + s.cost[size_t(q)];
+      long double dj = s.cost[size_t(q)];
+      for (int32_t e = lp_.colStart()[q]; e < lp_.colStart()[q + 1]; ++e)
+        dj -= static_cast<long double>(yy[size_t(lp_.rowIndex()[e])]) * lp_.colValue()[e];
+      return double(dj);
+    };
+    const double d0 = dOf(y);
+    refineRowSolution(y.data(), tgt.data(), 1);
+    const double d1 = dOf(y);
+    refineRowSolution(y.data(), tgt.data(), 2);
+    const double d2 = dOf(y);
+    std::fprintf(pivotLog, "RX q=%d d/tolD=%.3e ydq/tolD=%.3e refined1=%.3e refined3=%.3e\n", q, dq / tolD_[size_t(q)],
+                 d0 / tolD_[size_t(q)], d1 / tolD_[size_t(q)], d2 / tolD_[size_t(q)]);
+  }
+  return true;
+}
+
 bool DualSimplex::verifyUnbounded(int q, double dir) {
   // (1) The current point is primal feasible, fresh, in original units
   // (the checks of verifyFullPass's primal part).
@@ -4181,64 +4403,9 @@ bool DualSimplex::verifyUnbounded(int q, double dir) {
     ok = !outside(act[i], s.lower[size_t(v)], s.upper[size_t(v)], tol);
   }
   if (!ok) return false;
-  // (2) The ray r (scaled): r_q = dir, r_head(i) = -dir alpha_i.  Every
-  // component above the ratio test's threshold points at an infinite side
-  // of its variable; components below it are dropped from r.
-  const double* const av = alphaCol_.values();
-  const int32_t* const ai = alphaCol_.index();
-  const int ac = alphaCol_.count();
-  auto unblocked = [&](int v, double rv) {
-    return rv > 0 ? !(s.upper[size_t(v)] < kLpInf) : !(s.lower[size_t(v)] > -kLpInf);
-  };
-  if (!unblocked(q, dir)) return false;
-  // Ray rows: r_s = A r_x, checked against the logical components.
-  std::vector<double>& rx = refineScratch_;  // m scratch: logical components by row
-  for (int i = 0; i < m_; ++i) rx[size_t(i)] = 0;
-  long double cr = 0;
-  double crAbs = 0, rmax = 1;
-  for (int a = 0; a < ac; ++a) rmax = std::max(rmax, std::fabs(av[ai[a]]));
-  auto structural = [&](int j, double rj) {
-    cr += static_cast<long double>(baseCost_[size_t(j)]) * rj;
-    crAbs += std::fabs(baseCost_[size_t(j)] * rj);
-  };
-  if (q < n_) structural(q, dir);
-  else rx[size_t(q - n_)] = dir;
-  for (int a = 0; a < ac; ++a) {
-    const int i = ai[a];
-    const double rate = dir * av[i];
-    if (std::fabs(rate) <= 1e-9 * rmax) continue;
-    const int v = s.head[size_t(i)];
-    if (!unblocked(v, -rate)) return false;
-    if (v < n_)
-      structural(v, -rate);
-    else
-      rx[size_t(v - n_)] = -rate;
-  }
-  // Residual of A r_x - r_s per row (scaled data; relative 1e-9).
-  for (int i = 0; i < m_; ++i) act[i] = actAbs[i] = 0;
-  auto addCol = [&](int j, double rj) {
-    for (int32_t e = cs[j]; e < cs[j + 1]; ++e) {
-      act[ri[e]] += cv[e] * rj;
-      actAbs[ri[e]] += std::fabs(cv[e] * rj);
-    }
-  };
-  if (q < n_) addCol(q, dir);
-  for (int a = 0; a < ac; ++a) {
-    const int i = ai[a];
-    const double rate = dir * av[i];
-    if (std::fabs(rate) <= 1e-9 * rmax) continue;
-    const int v = s.head[size_t(i)];
-    if (v < n_) addCol(v, -rate);
-  }
-  for (int i = 0; i < m_; ++i) {
-    const double res = act[i] - rx[size_t(i)];
-    if (std::fabs(res) > 1e-9 * (actAbs[i] + std::fabs(rx[size_t(i)]) + 1e-300)) return false;
-    rx[size_t(i)] = 0;
-  }
-  // (3) Strictly improving: c^T r < 0 beyond its rounding and the dual
-  // tolerance of the entering column (c'^T r' = c^T r in original units).
-  const double c = double(cr);
-  return c < 0 && -c > 1e-9 * crAbs && -c > tolD_[size_t(q)];
+  // (2) + (3): the ray is unblocked, a recession direction and strictly
+  // improving (rayCertificate).
+  return rayCertificate(q, dir) == 1;
 }
 
 int DualSimplex::primalPhase2(const PinRequest& req) {
@@ -4427,7 +4594,13 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
     }
     const double range = s.upper[size_t(q)] - s.lower[size_t(q)];
     if (r < 0 && !(range < kLpInf)) {
-      // No blocking bound: once more from a fresh factor, then the ray.
+      // No blocking bound: a zero-cost ray (noise wrong sign) is exempted;
+      // otherwise once more from a fresh factor, then the ray.
+      if (const int nr = noiseRay(q, dir)) {
+        alphaCol_.clear();
+        if (nr == 1) rebuild();  // d recomputed (refined)
+        continue;
+      }
       if (!unboundedRetried) {
         unboundedRetried = true;
         alphaCol_.clear();
@@ -4436,6 +4609,7 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
       }
       unboundedQ = q;
       unboundedDir = dir;
+      if (pivotLog) logRay("P2-noblock", q, dir);
       code = 4;  // verified after the bound perturbation is removed
       break;
     }

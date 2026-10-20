@@ -1733,6 +1733,61 @@ void testCostEditHand() {
 }
 
 
+// R4: zero-cost recession rays.  min x2 s.t. x0 - x1 = 0, x0 + x2 >= 1,
+// x0, x1 >= 0 unbounded above, 0 <= x2 <= 10.  x0 = x1 = t grows without
+// bound at cost c0 t.  A cost edit c0 = -5e-9 (-0.05 tolD) leaves an
+// unboxed wrong sign beyond the 0.01 tolD cleanup threshold whose primal
+// direction is unblocked but improves by less than the dual tolerance: the
+// lambda-cleanup lane on enigma hit exactly this (zero-cost lambda rays,
+// d_q noise of y ~ 1e7) and declined (unproven_unbounded /
+// dual_infeasible_after_shift).  Certified as a zero-cost ray it is
+// exempted: Optimal.  Without the exemption: the decline.  A real
+// improvement (c0 = -1e-3) stays Unbounded.
+void testZeroCostRay() {
+  Dense A{2, 3, {1, -1, 0, 1, 0, 1}};
+  const LpModel md = toModel(A, {0, 0, 1}, {0, 0, 0}, {inf, inf, 10}, {0, 1}, {0, inf});
+  for (int on : {1, 0}) {
+    for (int method : {0, 2}) {
+      DualSimplex ds;
+      ds.entryPerturb = false;
+      ds.rayExemptOn = on != 0;
+      const std::string tag = std::string("zero-cost ray exempt=") + std::to_string(on) + " method=" +
+                              std::to_string(method);
+      check(ds.load(md), tag + " load");
+      PinRequest req;
+      LpBasis none;
+      PinResult r = ds.solveFromBasis(none, req);
+      check(r.status == PinStatus::kOptimal && std::fabs(r.objective) <= 1e-12, tag + " cold optimum 0");
+      PinEdits ed;
+      ed.costs = {{0, -5e-9}};
+      req.method = method == 0 ? PinMethod::kAuto : PinMethod::kPrimal;
+      r = ds.solve(ed, req);
+      if (on) {
+        check(r.status == PinStatus::kOptimal && std::fabs(r.objective) <= 1e-6,
+              tag + " tiny improvement: " + pinStatusName(r.status) + " " + pinDeclineName(r.reason) + " " +
+                  fmt(r.objective));
+        check(ds.counters().rayExempts >= 1, tag + " no exemption counted");
+      } else {
+        check(r.status != PinStatus::kOptimal || ds.counters().rayExempts == 0, tag + " exemption while off");
+        check(r.status != PinStatus::kUnbounded, tag + " tiny improvement claimed Unbounded");
+      }
+      // A real improvement along the same ray stays Unbounded.
+      DualSimplex ub;
+      ub.entryPerturb = false;
+      ub.rayExemptOn = on != 0;
+      check(ub.load(md), tag + " load 2");
+      req.method = PinMethod::kAuto;
+      r = ub.solveFromBasis(none, req);
+      ed.costs = {{0, -1e-3}};
+      req.method = method == 0 ? PinMethod::kAuto : PinMethod::kPrimal;
+      r = ub.solve(ed, req);
+      check(r.status == PinStatus::kUnbounded,
+            tag + " real improvement: " + pinStatusName(r.status) + " " + pinDeclineName(r.reason));
+    }
+  }
+  std::cout << "zero-cost-ray: ok\n";
+}
+
 // Regressions of the long cost-edit fuzz (HBS_PIN_FUZZ=1): seed 1 trial 1745
 // round 5 and seed 4 trial 1082 round 7, captured with
 // HBS_PIN_COST_CAPTURE=seed,trial,round,path (round start: model, basis,
@@ -1855,6 +1910,7 @@ void testCostEditRegressions() {
 
 void testCostEdits() {
   testCostEditHand();
+  testZeroCostRay();
   testCostEditRegressions();
   std::vector<uint32_t> seeds = {20261019u};
   int trials = 160;
