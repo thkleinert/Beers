@@ -34,8 +34,8 @@ and the Cutoff/Infeasible/limit contracts, LP-point exports and
 deterministic tick charging are the pair tree's. Each sub-MIP relaxation is
 its own backend, so it loads its own workspace and cold-starts from its
 native root basis. Row additions (cuts) and deletions are structural
-epochs: the workspace is dropped and the next tree solve reloads and
-reseeds (incremental row append is a follow-up). With
+epochs handled in place since M9 (`HBS_PIN_ROW_EVENTS`, see the result
+contract below); before M9 the workspace was dropped and reseeded. With
 `HBS_PIN_NODE_LP_REPORT=1` each backend prints `PIN_NODE_MIP level=<sub-MIP
 level> mip_attempts mip_accepted engine_s native_s drops row_add row_delete
 loads seeds native_starts`. When the knob is off, the pure-pair routing is
@@ -148,8 +148,22 @@ the campaign's `N-sparse-nla-design.md` (Addenda A, C) and
   exported.
 - Mutable `mutableColValues`/`mutableColDuals` hand out an export buffer
   (overlay until the next solve); the engine's own x and d are untouched.
-- Structural, cost, tolerance and option changes, mutable raw access and
-  `notifyExternalChange` drop the engines and the workspace.
+- Row additions and deletions (cuts, aging) go to the loaded workspace in
+  place (M9, `HBS_PIN_ROW_EVENTS`, default on; `=0` restores the drop):
+  appended rows get basic slacks (value = activity, exact DSE weight
+  `1 + ||B^-T n_i||^2`), deleted rows with a nonbasic slack are first
+  exchanged into the basis, and the factor keeps its epoch (rows appended
+  since are eliminated outside it, deleted rows stay as ghosts until the
+  next refactor). Checkpoints keep the row set they were taken on and are
+  reconciled by row id when activated (appended rows basic, deleted rows
+  dropped). The report line `PIN_NODE_ROWS` counts batches, rows, the
+  events that still dropped, active deletes, refactors forced by a block
+  slack leaving and reconciliations. In integer-branching trees the engine
+  is still evicted after most cut rounds by the native re-solves of
+  `HighsLpRelaxation::resolveLp` and `removeCuts` (`HBS_PIN_ABANDON_LOG=1`
+  names the callers), so native starts did not fall (M9 log). Column, coefficient, cost, tolerance and option
+  changes, mutable raw access and `notifyExternalChange` drop the engines
+  and the workspace.
 
 Diagnostic `HBS_PIN_NODE_LP_SPARSE_OPTIMAL_ONLY=1` hands every non-Optimal
 engine outcome to native (as the prototype engines did), to separate the

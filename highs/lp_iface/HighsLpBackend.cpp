@@ -19,6 +19,8 @@
 #include <cstdlib>
 #include <cstdio>
 #include <deque>
+#include <execinfo.h>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <type_traits>
@@ -479,9 +481,20 @@ HighsLpBackend::~HighsLpBackend() {
       (long long)pin_stats_.drops_all,(long long)pin_stats_.drops_row_add,
       (long long)pin_stats_.drops_row_delete,(long long)pin_stats_.sparse_loads,
       (long long)pin_stats_.sparse_seeds,(long long)pin_stats_.sparse_native_starts);
+
     if (pinSparse()) {
       const_cast<HighsLpBackend*>(this)->accumulatePinWorkspace();
       const auto& s=pin_stats_;
+      std::fprintf(stderr,"PIN_NODE_ROWS append_batches=%lld rows_appended=%lld delete_batches=%lld rows_deleted=%lld event_drops=%lld active_deletes=%lld block_refactors=%lld reconciles=%lld reconcile_appends=%lld reconcile_drops=%lld reconcile_active=%lld\n",
+        (long long)s.row_append_batches,(long long)s.rows_appended,
+        (long long)s.row_delete_batches,(long long)s.rows_deleted,
+        (long long)s.row_event_drops,(long long)s.row_active_deletes,
+        (long long)s.row_block_refactors,(long long)s.row_reconciles,
+        (long long)s.row_reconcile_appends,(long long)s.row_reconcile_drops,
+        (long long)s.row_reconcile_active);
+      std::fprintf(stderr,"PIN_NODE_ROWS_LAYOUT builds=%lld ftran=%lld btran=%lld block_entries=%lld compaction_refactors=%lld\n",
+        (long long)s.row_layout_builds,(long long)s.row_layout_columns,(long long)s.row_layout_rows,
+        (long long)s.row_layout_block_entries,(long long)s.row_compaction_refactors);
       std::fprintf(stderr,"PIN_NODE_SPARSE loads=%lld seeds=%lld seed_failed=%lld native_starts=%lld cold=%lld warm=%lld full_diffs=%lld zero_pivot=%lld edits=%lld status=opt:%lld,cutoff:%lld,infeas:%lld,iterlim:%lld,timelim:%lld,unreliable:%lld iters=%lld declined_iters=%lld log_replays=%lld\n",
         (long long)s.sparse_loads,(long long)s.sparse_seeds,(long long)s.sparse_seed_failures,
         (long long)s.sparse_native_starts,(long long)s.sparse_cold,(long long)s.sparse_warm,
@@ -928,8 +941,37 @@ void HighsLpBackend::rememberPin() const {
   pinCacheInsert(hash);
 }
 
+namespace {
+// Diagnostic (HBS_PIN_ABANDON_LOG=1): callers of abandonPin with a loaded
+// sparse engine, aggregated by the three frames above it, printed at exit.
+struct AbandonLog {
+  std::unordered_map<std::string, int64_t> count;
+  ~AbandonLog() {
+    for (const auto& kv : count) std::fprintf(stderr, "PIN_ABANDON %lld %s\n", (long long)kv.second, kv.first.c_str());
+  }
+};
+void noteAbandon() {
+  static const bool on = std::getenv("HBS_PIN_ABANDON_LOG") != nullptr;
+  if (!on) return;
+  static AbandonLog log;
+  void* frames[6];
+  const int n = backtrace(frames, 6);
+  char** names = backtrace_symbols(frames, n);
+  std::string key;
+  for (int k = 2; k < n && k < 6; ++k) {
+    std::string f = names ? names[k] : "?";
+    const size_t a = f.find('('), b = f.find('+', a == std::string::npos ? 0 : a);
+    if (a != std::string::npos && b != std::string::npos) f = f.substr(a + 1, b - a - 1);
+    key += (k > 2 ? " < " : "") + f;
+  }
+  std::free(names);
+  ++log.count[key];
+}
+}  // namespace
+
 void HighsLpBackend::abandonPin() {
   if (!pin_) return;
+  if (pin_->isSparse()) noteAbandon();
   const auto start = std::chrono::steady_clock::now();
   LpBasis basis;
   pin_->getBasis(basis);
@@ -971,6 +1013,20 @@ void HighsLpBackend::accumulatePinWorkspace() {
   t.sparse_stalls += c.stalls;
   t.sparse_accuracy += c.accuracyFailures;
   t.sparse_weight_seeds += c.weightSeeds;
+  t.row_active_deletes += c.activeDeletes;
+  t.row_block_refactors += c.blockRefactors;
+  t.row_reconciles += c.reconciles;
+  t.row_reconcile_appends += c.reconcileAppends;
+  t.row_reconcile_drops += c.reconcileDrops;
+  t.row_reconcile_active += c.reconcileActive;
+  {
+    const pinlp::BasisFactor::LayoutStats& ls = w.ds.factor().layoutStats();
+    t.row_layout_columns += ls.columnSolves;
+    t.row_layout_rows += ls.rowSolves;
+    t.row_layout_block_entries += ls.blockEntries;
+    t.row_layout_builds += ls.builds;
+    t.row_compaction_refactors += c.compactionRefactors;
+  }
   for (int k = 0; k < 10; ++k) t.sparse_cycles[k] += double(c.cycles[k]);
 }
 
@@ -2018,19 +2074,31 @@ LpReturn HighsLpBackend::addRows(LpIndex num, const double* lower,
                                  const double* upper, LpIndex num_nz,
                                  const LpIndex* start, const LpIndex* index,
                                  const double* value) {
-  notePinStructuralDrop(&PinNodeStats::drops_row_add);
-  dropPinState();
   // Checked here: HiGHS can refuse a bad call after appending part of it
   // (the cost and bounds of an addCols refused for a duplicate index or a
   // value >= large_matrix_value stayed in col_cost_ etc.).
-  if (!validAddVectors(num, num_nz, start, index, value, numCols()))
-    return LpReturn::kError;
+  const bool valid = validAddVectors(num, num_nz, start, index, value, numCols());
+  // M9: a loaded engine workspace takes the rows in place (G1).
+  const bool engine = valid && pinRowEventReady();
+  if (engine) {
+    pinPrepareRowEvent();
+  } else {
+    notePinStructuralDrop(&PinNodeStats::drops_row_add);
+    dropPinState();
+  }
+  if (!valid) return LpReturn::kError;
   dropEmulatedIterate();
   const LpIndex m0 = numRows();
   const LpReturn status = returnFromHighs(highs_.addRows(
       num, lower, upper, num_nz, highsIndex(start, num, index_scratch_),
       highsIndex(index, num_nz, index_scratch2_), value));
   num_crossed_ += crossedInRange(false, m0, numRows() - 1);
+  if (engine && (status == LpReturn::kError || numRows() != m0 + num ||
+                 !pinAppendRows(num, lower, upper, num_nz, start, index, value))) {
+    ++pin_stats_.row_event_drops;
+    notePinStructuralDrop(&PinNodeStats::drops_row_add);
+    dropPinState();
+  }
   return status;
 }
 
@@ -2051,18 +2119,46 @@ LpReturn HighsLpBackend::addCols(LpIndex num, const double* cost,
 }
 
 LpReturn HighsLpBackend::deleteRowsRange(LpIndex from, LpIndex to) {
-  notePinStructuralDrop(&PinNodeStats::drops_row_delete);
-  dropPinState();
+  const LpIndex m0 = numRows();
+  // M9: a loaded engine workspace deletes the rows in place (G2).
+  const bool engine = pinRowEventReady() && from >= 0 && to < m0 && from <= to;
+  if (engine) {
+    pinPrepareRowEvent();
+    pin_row_del_.assign(size_t(m0), 0);
+    for (LpIndex i = from; i <= to; ++i) pin_row_del_[size_t(i)] = 1;
+  } else {
+    notePinStructuralDrop(&PinNodeStats::drops_row_delete);
+    dropPinState();
+  }
   dropEmulatedIterate();
   const LpReturn status =
       returnFromHighs(highs_.deleteRows(HighsInt{from}, HighsInt{to}));
   if (num_crossed_ > 0) recountCrossed();
+  if (engine && (status == LpReturn::kError || numRows() != m0 - (to - from + 1) ||
+                 !pinDeleteRows(pin_row_del_))) {
+    ++pin_stats_.row_event_drops;
+    notePinStructuralDrop(&PinNodeStats::drops_row_delete);
+    dropPinState();
+  }
   return status;
 }
 
 LpReturn HighsLpBackend::deleteRowsMask(LpIndex* mask) {
-  notePinStructuralDrop(&PinNodeStats::drops_row_delete);
-  dropPinState();
+  const LpIndex m0 = numRows();
+  const bool engine = pinRowEventReady();
+  LpIndex deleted = 0;
+  if (engine) {
+    pinPrepareRowEvent();
+    pin_row_del_.assign(size_t(m0), 0);
+    for (LpIndex i = 0; i < m0; ++i)
+      if (mask[i]) {
+        pin_row_del_[size_t(i)] = 1;
+        ++deleted;
+      }
+  } else {
+    notePinStructuralDrop(&PinNodeStats::drops_row_delete);
+    dropPinState();
+  }
   dropEmulatedIterate();
   struct Recount {
     HighsLpBackend& self;
@@ -2070,15 +2166,106 @@ LpReturn HighsLpBackend::deleteRowsMask(LpIndex* mask) {
       if (self.num_crossed_ > 0) self.recountCrossed();
     }
   } recount{*this};
-  if (!convert_index_)
-    return returnFromHighs(
+  LpReturn status;
+  if (!convert_index_) {
+    status = returnFromHighs(
         highs_.deleteRows(reinterpret_cast<HighsInt*>(mask)));
-  const LpIndex num = numRows();
-  lp_iface_highs::convertVector(std::vector<LpIndex>(mask, mask + num), index_scratch_);
-  const HighsStatus status = highs_.deleteRows(index_scratch_.data());
-  for (LpIndex i = 0; i < num; i++)
-    mask[i] = static_cast<LpIndex>(index_scratch_[i]);
-  return returnFromHighs(status);
+  } else {
+    const LpIndex num = numRows();
+    lp_iface_highs::convertVector(std::vector<LpIndex>(mask, mask + num), index_scratch_);
+    const HighsStatus hs = highs_.deleteRows(index_scratch_.data());
+    for (LpIndex i = 0; i < num; i++)
+      mask[i] = static_cast<LpIndex>(index_scratch_[i]);
+    status = returnFromHighs(hs);
+  }
+  if (engine && (status == LpReturn::kError || numRows() != m0 - deleted ||
+                 !pinDeleteRows(pin_row_del_))) {
+    ++pin_stats_.row_event_drops;
+    notePinStructuralDrop(&PinNodeStats::drops_row_delete);
+    dropPinState();
+  }
+  return status;
+}
+
+// ---- M9 row events on the engine (Addendum G) ------------------------------
+// Default on; HBS_PIN_ROW_EVENTS=0 restores the drop (reseed at the next
+// tree solve).  The workspace's model, the live owner's state (in place)
+// and the edit log follow the event; snapshots keep their row set and are
+// reconciled at activation; a pending engine (a basis to install) is
+// abandoned first (its statuses go to the native basis, which HiGHS then
+// extends / shrinks itself).
+
+bool HighsLpBackend::pinRowEventReady() const {
+  static const bool on = [] {
+    const char* e = std::getenv("HBS_PIN_ROW_EVENTS");
+    return e == nullptr || std::atoi(e) != 0;
+  }();
+  return on && pin_enabled_ && pinSparse() && pin_ws_ && pin_ws_->ds.loaded() &&
+         pin_ws_->ds.numRow() == numRows() && pin_ws_->ds.numCol() == numCols();
+}
+
+void HighsLpBackend::pinPrepareRowEvent() {
+  invalidatePinResult();
+  if (pin_ && pin_->isSparse() && pin_->sparse()->kind() == pinlp::PinEngine::kPending) abandonPin();
+  // The cleanup lane runs on its own model (dropped as before).
+  dropCleanLane();
+}
+
+bool HighsLpBackend::pinAppendRows(LpIndex num, const double* lower, const double* upper,
+                                   LpIndex num_nz, const LpIndex* start, const LpIndex* index,
+                                   const double* value) {
+  pinlp::DualSimplex& ds = pin_ws_->ds;
+  // Row-wise with an end entry; entries HiGHS drops as small are dropped.
+  const double small = highs_.getOptions().small_matrix_value;
+  std::vector<LpIndex> st(size_t(num) + 1, 0), idx;
+  std::vector<double> val;
+  idx.reserve(size_t(num_nz));
+  val.reserve(size_t(num_nz));
+  for (LpIndex a = 0; a < num; ++a) {
+    const LpIndex end = a + 1 < num ? start[a + 1] : num_nz;
+    for (LpIndex q = start[a]; q < end; ++q)
+      if (std::fabs(value[q]) > small) {
+        idx.push_back(index[q]);
+        val.push_back(value[q]);
+      }
+    st[size_t(a) + 1] = LpIndex(idx.size());
+  }
+  if (!ds.appendRows(int(num), lower, upper, st.data(), idx.data(), val.data())) return false;
+  if (ds.numRow() != numRows()) return false;
+  if (pin_ws_->owner) pin_ws_->owner->noteRowEvent();
+  ++pin_stats_.row_append_batches;
+  pin_stats_.rows_appended += num;
+  return true;
+}
+
+bool HighsLpBackend::pinDeleteRows(const std::vector<uint8_t>& del) {
+  pinlp::DualSimplex& ds = pin_ws_->ds;
+  const bool ok = ds.deleteRows(del.data());
+  if (ds.numRow() != numRows() || !ok) return false;
+  if (pin_ws_->owner) pin_ws_->owner->noteRowEvent();
+  // Edit log: row indices shift (the current epoch's set is remapped; the
+  // history of older epochs is no longer covered: their restores diff).
+  {
+    std::vector<LpIndex> newIndex(del.size());
+    LpIndex next = 0;
+    for (size_t i = 0; i < del.size(); ++i) newIndex[i] = del[i] ? -1 : next++;
+    std::vector<LpIndex>& dirty = pin_dirty_[1];
+    std::vector<uint8_t>& mark = pin_dirty_mark_[1];
+    for (LpIndex i : dirty)
+      if (size_t(i) < mark.size()) mark[size_t(i)] = 0;
+    size_t k = 0;
+    for (LpIndex i : dirty)
+      if (size_t(i) < newIndex.size() && newIndex[size_t(i)] >= 0) dirty[k++] = newIndex[size_t(i)];
+    dirty.resize(k);
+    mark.assign(size_t(numRows()), 0);
+    for (LpIndex i : dirty) mark[size_t(i)] = 1;
+    pin_ws_->editHistory.reset(pin_log_epoch_);
+  }
+  int64_t count = 0;
+  for (uint8_t d : del) count += d != 0;
+  ++pin_stats_.row_delete_batches;
+  pin_stats_.rows_deleted += count;
+  return true;
 }
 
 LpReturn HighsLpBackend::deleteColsRange(LpIndex from, LpIndex to) {

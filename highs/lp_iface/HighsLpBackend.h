@@ -419,6 +419,20 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t mip_attempts=0, mip_accepted=0;
     double mip_engine_seconds=0, mip_native_seconds=0;
     int64_t drops_all=0, drops_row_add=0, drops_row_delete=0;
+    // M9 (HBS_PIN_ROW_EVENTS, default on): row adds / deletes applied to the
+    // loaded workspace in place instead of a drop: batches and rows, and
+    // events that still dropped (engine refusal, active-row exchange failure).
+    int64_t row_append_batches=0, rows_appended=0, row_delete_batches=0, rows_deleted=0;
+    int64_t row_event_drops=0;
+    // ... engine side (DualSimplex counters): active deletes (exchanges),
+    // refactors because a block slack had to leave, checkpoint activations
+    // across row sets, rows they appended / dropped / exchanged.
+    int64_t row_active_deletes=0, row_block_refactors=0, row_reconciles=0;
+    int64_t row_reconcile_appends=0, row_reconcile_drops=0, row_reconcile_active=0;
+    // ... factor translation (BasisFactor::LayoutStats): translated FTRANs,
+    // BTRANs, block-row entries visited, layouts computed.
+    int64_t row_layout_columns=0, row_layout_rows=0, row_layout_block_entries=0, row_layout_builds=0;
+    int64_t row_compaction_refactors=0;
     // M8b: solves marked kLpHintStrongTrial [0] / kLpHintHeurDive [1]: all,
     // engine-shaped, accepted by the engine, declined to native; wall of all
     // and of the accepted ones; simplex iterations of all.
@@ -703,6 +717,13 @@ class HighsLpBackend : public LpSolverInterface {
   bool pin_enabled_ = false, pin_current_ = false, pin_seen_node_ = false;
   int pin_report_level_ = -1;
   // Counts a structural drop of a loaded engine workspace (M8 report).
+  // M9 row events on the engine (see PinNodeStats::row_append_batches).
+  bool pinRowEventReady() const;
+  void pinPrepareRowEvent();
+  bool pinAppendRows(LpIndex num, const double* lower, const double* upper, LpIndex num_nz,
+                     const LpIndex* start, const LpIndex* index, const double* value);
+  bool pinDeleteRows(const std::vector<uint8_t>& del);
+  std::vector<uint8_t> pin_row_del_;
   void notePinStructuralDrop(int64_t PinNodeStats::*counter) {
     if (pin_ws_) ++(pin_stats_.*counter);
   }
