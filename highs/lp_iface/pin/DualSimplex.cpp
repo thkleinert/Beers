@@ -84,6 +84,10 @@ struct PassScope {
   ~PassScope() { acc += cycles() - t0; }
 };
 
+// R11: update columns with at least this many entries mark their
+// infeasibilities in a separate branch-free pass.
+constexpr int kMarkPassMin = 256;
+
 inline double normBound(double v) {
   if (v >= kLpInfiniteBound) return kLpInf;
   if (v <= -kLpInfiniteBound) return -kLpInf;
@@ -265,6 +269,10 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
                           : std::strcmp(e, "nohalve") == 0 ? 2
                           : std::strcmp(e, "legacy") == 0  ? 0
                                                            : std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_REFACTOR_EXTEND")) tol_.refactorExtend = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_REFACTOR_EXTEND_MAX")) tol_.extendMaxUpdates = std::max(1, std::atoi(e));
+  if (const char* e = std::getenv("HBS_PIN_REFACTOR_EXTEND_MIN")) tol_.extendMinBuild = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_FT_LARGE")) tol_.ftLargeMinor = std::max(0, std::atoi(e));
   if (const char* e = std::getenv("HBS_PIN_REFACTOR_RSCALE")) tol_.refactorCostScale = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_REFACTOR_KAPPA")) tol_.refactorKappaOverride = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_REFACTOR_MIN")) tol_.refactorMinUpdates = std::max(1, std::atoi(e));
@@ -4310,6 +4318,10 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       const double wMin = tol_.weightMin;
       double dobj = 0;
       const int c = alphaCol_.count();
+      // R11: on long columns the infeasibility marks run as a second,
+      // branch-free pass (DualState::markPositions: same values, same list
+      // order; a position's mark reads only its own variable).
+      const bool marksAfter = c >= kMarkPassMin;
       if (exactUpdate) {
         for (int a = 0; a < c; ++a) {
           const int i = ci[a];
@@ -4321,7 +4333,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           const double k = cv[i] * inv;
           const double wi = w[i] - 2 * k * tv[i] + k * k * wr;
           w[i] = std::max(std::max(wi, k * k / pn2), wMin);
-          s.markPosition(i, tolP[v]);
+          if (!marksAfter) s.markPosition(i, tolP[v]);
         }
       } else {
         for (int a = 0; a < c; ++a) {
@@ -4333,9 +4345,10 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           if (i == r) continue;
           const double k = cv[i] * inv;
           w[i] = std::max(w[i], std::max(k * k * wr, wMin));
-          s.markPosition(i, tolP[v]);
+          if (!marksAfter) s.markPosition(i, tolP[v]);
         }
       }
+      if (marksAfter) s.markPositions(ci, c, r, tolP);
       s.objective += dobj;
       s.objective += s.cost[size_t(p)] * (bound - x[p]);
       x[p] = bound;

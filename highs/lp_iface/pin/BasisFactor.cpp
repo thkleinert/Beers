@@ -315,7 +315,14 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
       // Forrest-Tomlin epochs (Addendum F): no deferred rows (their
       // components are never produced) and a full-rank minor.
       const bool ftOk = e.numDeferred == 0 && e.minor.rank() == k;
-      e.ft = ftOk && (ftMode_ == FtMode::kOn || (ftMode_ == FtMode::kAuto && ftAutoNext_));
+      // R11: before the first decision (no ratio sample yet) a large
+      // minor starts in FT: PFI epochs there store dense alpha columns
+      // (co-100: 21k entries per update, eta-work refactor every ~57
+      // updates) and the sampled start (shadow, backoff) spends the first
+      // epochs of a short run in PFI.  The rule may leave FT as usual.
+      const bool ftFirst = ftMode_ == FtMode::kAuto && !ftAvgInit_[0] && !ftAvgInit_[1] &&
+                           tol_.ftLargeMinor > 0 && k >= tol_.ftLargeMinor;
+      e.ft = ftOk && (ftMode_ == FtMode::kOn || (ftMode_ == FtMode::kAuto && (ftAutoNext_ || ftFirst)));
       e.ftAltCompact = e.compact;
       if (e.ft) e.compact = true;
       // kAuto: PFI epochs sample the shadow structure (F5 ratio) unless
@@ -356,6 +363,7 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
       const double recompute = 2 * ftran + (nnzA - double(e.structuralNnz)) + (nnzA + double(n) + double(m));
       rprof_.parts[6] += recompute;
       rprof_.parts[7] += e.buildWork;  // weighted build part
+      e.buildCost = e.buildWork;
       e.buildWork += tol_.refactorWeightRecompute * recompute + tol_.refactorWeightRecomputeRow * double(m);
     }
     e.lpv = *cur_;
@@ -876,6 +884,17 @@ bool BasisFactor::costDue(double fraction) const {
   return costLhs() >= fraction * costR();
 }
 
+bool BasisFactor::extendPastCap(int t) const {
+  // R11 (Tolerances::refactorExtend): a nohalve Forrest-Tomlin or full PFI
+  // epoch runs past the update cap until the cost rule is due or
+  // extendMaxUpdates.
+  if (tol_.refactorPolicy != 2 || tol_.refactorExtend <= 0 || !current_) return false;
+  const FactorEpoch& e = *current_;
+  const bool kind = e.ft || (tol_.refactorExtend >= 2 && !e.compact) || tol_.refactorExtend >= 3;
+  return kind && e.buildCost >= tol_.extendMinBuild &&
+         t < tol_.extendMaxUpdates && !costDue(1.0);
+}
+
 RefactorReason BasisFactor::refactorReason() const {
   if (!current_) return RefactorReason::kUpdateCount;
   if (accuracyFailure_) return RefactorReason::kAccuracy;
@@ -908,7 +927,12 @@ RefactorReason BasisFactor::refactorReason() const {
     if (costDue(1.0)) return RefactorReason::kCost;
     return RefactorReason::kNone;
   }
-  if (etaCount(e) >= tol_.maxUpdates) return RefactorReason::kUpdateCount;
+  {
+    const int t = etaCount(e);
+    if (t >= tol_.maxUpdates && !extendPastCap(t))
+      return t > tol_.maxUpdates && t < tol_.extendMaxUpdates ? RefactorReason::kCost
+                                                              : RefactorReason::kUpdateCount;
+  }
   const double base = double(e.minor.fill() + e.structuralNnz);
   if (double(etaLive(e)) > tol_.workTrigger * base)
     return RefactorReason::kEtaWork;

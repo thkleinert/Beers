@@ -294,6 +294,10 @@ class HighsLpRelaxation {
   // M11b: the pre-sniff copy and the parallel side workers route too.
   static bool pinProbeCopiesEnabled();
   void setPinProbeContext(bool on) { pin_probe_context_ = on; }
+  // R11 diagnostic (HBS_NODE_LP_TRACE_PROBE=<path>): record this probe LP
+  // copy's solves as a node-LP trace (resident_auxiliary records), same
+  // restrictions as HBS_NODE_LP_TRACE.  Off unless the variable is set.
+  void openProbeTrace(const char* path);
   // HBS_PIN_PROBE_RESTORE=base|rebase: every forced side starts from the engine
   // checkpoint of the pass base (taken by pinProbeCheckpoint after the warm
   // solve, seeding the engine from that native optimum if none is loaded);

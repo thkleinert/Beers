@@ -26,6 +26,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 #include "lp_iface/pin/BasisFactor.h"
@@ -68,23 +69,57 @@ struct DualState {
   size_t bytes() const;
   // Marks position r infeasible/feasible from x[head[r]] and the bounds.
   // tolP is the scaled primal tolerance of head[r].
+  // Violation of x_v beyond tolP: lower - x below lower - tolP, x - upper
+  // above upper + tolP, else 0 (NaN: 0).  Selected by bit masks: on dense
+  // update columns the outcome is random per position and the branchy form
+  // mispredicted (R11: supportcase6, 70% of 63k positions infeasible).
+  static double violation(double xv, double lo, double up, double tolP) {
+    const uint64_t mb = uint64_t(0) - uint64_t(xv < lo - tolP);
+    const uint64_t ma = (uint64_t(0) - uint64_t(xv > up + tolP)) & ~mb;
+    const double dl = lo - xv, du = xv - up;
+    uint64_t bl, bu;
+    std::memcpy(&bl, &dl, sizeof bl);
+    std::memcpy(&bu, &du, sizeof bu);
+    const uint64_t b = (bl & mb) | (bu & ma);
+    double viol;
+    std::memcpy(&viol, &b, sizeof viol);
+    return viol;
+  }
   void markPosition(int r, double tolP) {
     const int v = head[size_t(r)];
-    const double xv = x[size_t(v)];
-    double viol = 0;
-    if (xv < lower[size_t(v)] - tolP)
-      viol = lower[size_t(v)] - xv;
-    else if (xv > upper[size_t(v)] + tolP)
-      viol = xv - upper[size_t(v)];
-    if (viol > 0) {
-      infeasVal[size_t(r)] = viol * viol;
-      if (!inList[size_t(r)]) {
-        inList[size_t(r)] = 1;
-        infeasList.push_back(r);
-      }
-    } else {
-      infeasVal[size_t(r)] = 0;
+    const double viol = violation(x[size_t(v)], lower[size_t(v)], upper[size_t(v)], tolP);
+    infeasVal[size_t(r)] = viol * viol;
+    if (viol > 0 && !inList[size_t(r)]) {
+      inList[size_t(r)] = 1;
+      infeasList.push_back(r);
     }
+  }
+  // markPosition(pos[a], tolP[head[pos[a]]]) for a = 0..count-1 except
+  // position skip, in that order (same values and list order), with the
+  // list appends branch-free.
+  void markPositions(const int32_t* pos, int count, int skip, const double* tolP) {
+    const int32_t* const hd = head.data();
+    const double* const xv = x.data();
+    const double* const lo = lower.data();
+    const double* const up = upper.data();
+    double* const iv = infeasVal.data();
+    uint8_t* const in = inList.data();
+    size_t sz = infeasList.size();
+    infeasList.resize(sz + size_t(count));
+    int32_t* const out = infeasList.data();
+    for (int a = 0; a < count; ++a) {
+      const int r = pos[a];
+      const int v = hd[r];
+      const double viol = violation(xv[v], lo[v], up[v], tolP[v]);
+      const uint32_t keep = uint32_t(r != skip);
+      const double old = iv[r];
+      iv[r] = keep ? viol * viol : old;
+      const uint32_t add = keep & uint32_t(viol > 0) & uint32_t(in[r] == 0);
+      in[r] = uint8_t(in[r] | add);
+      out[sz] = r;
+      sz += add;
+    }
+    infeasList.resize(sz);
   }
 };
 
