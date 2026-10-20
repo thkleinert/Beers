@@ -14,6 +14,27 @@ namespace pinlp {
 namespace {
 enum : uint8_t { kActive = 0, kPivoted = 1, kDependent = 2 };
 inline uint64_t buildTsc() { return pinTsc(); }
+
+// Index of the first p[q] == v, q < n, or -1.  Same result as the plain
+// loop; SSE2 compares 16 entries per step (R7: the Markowitz phase spent
+// most of its time in these scans when a few long rows -- dense cut rows --
+// lose one entry per pivot: ~1.1M scanned entries per build on interKP).
+inline int findIndex(const int32_t* p, int n, int32_t v) {
+  int q = 0;
+#if defined(__SSE2__)
+  const __m128i key = _mm_set1_epi32(v);
+  for (; q + 16 <= n; q += 16) {
+    const __m128i a = _mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p + q)), key);
+    const __m128i b = _mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p + q + 4)), key);
+    const __m128i c = _mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p + q + 8)), key);
+    const __m128i d = _mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p + q + 12)), key);
+    if (_mm_movemask_epi8(_mm_or_si128(_mm_or_si128(a, b), _mm_or_si128(c, d))) != 0) break;
+  }
+#endif
+  for (; q < n; ++q)
+    if (p[q] == v) return q;
+  return -1;
+}
 }  // namespace
 
 // Elimination state machine for one build (spec section 3).
@@ -34,20 +55,16 @@ class MinorBuilder {
   void compactCols(size_t extra);
   void compactRows(size_t extra);
   int findInCol(int c, int r) const {
-    const int32_t* p = &w_.colIdx[size_t(w_.colStart[c])];
-    for (int q = 0, n = w_.colLen[c]; q < n; ++q)
-      if (p[q] == r) return q;
-    return -1;
+    return findIndex(&w_.colIdx[size_t(w_.colStart[c])], w_.colLen[c], r);
   }
   void rowRemove(int i, int c) {
     int32_t* p = &w_.rowIdx[size_t(w_.rowStart[i])];
     const int n = w_.rowLen[i];
-    for (int q = 0; q < n; ++q)
-      if (p[q] == c) {
-        p[q] = p[n - 1];
-        --w_.rowLen[i];
-        return;
-      }
+    const int q = findIndex(p, n, c);
+    if (q >= 0) {
+      p[q] = p[n - 1];
+      --w_.rowLen[i];
+    }
   }
   // Removes row r from column c and returns its value.
   double colTake(int c, int r) {
