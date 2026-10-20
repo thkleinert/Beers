@@ -1545,6 +1545,7 @@ int DualSimplex::verifyIncremental() {
     const double tol =
         tolP_[size_t(v)] + double(rowNnz[i] + 64 + 4 * int64_t(upd[i])) * kU * actAbs[i];
     badAll |= unsigned(outside(act[i], s.lower[size_t(v)], s.upper[size_t(v)], tol)) |
+              unsigned(std::fabs(act[i] - s.x[size_t(v)]) > tol) |
               unsigned(dualViolated(s.status[size_t(v)], s.d[size_t(v)], tolD_[size_t(v)]) &&
                        !rayExempt(v, s.d[size_t(v)]));
     if (s.status[size_t(v)] != kVarBasic)
@@ -1655,7 +1656,11 @@ bool DualSimplex::verifyFullPass() {
   for (int i = 0; i < m_; ++i) {
     const int v = n_ + i;
     const double tol = tolP_[size_t(v)] + double(rowNnz[i] + 64) * kU * actAbs[i];
+    // The logical's value is the exported row activity: it must be A x
+    // within the same tolerance (R14: an FT-drifted basic logical 7.6e-6
+    // relative off A x passed when only A x was checked against the bounds).
     badAll |= unsigned(outside(act[i], s.lower[size_t(v)], s.upper[size_t(v)], tol)) |
+              unsigned(std::fabs(act[i] - s.x[size_t(v)]) > tol) |
               unsigned(dualViolated(s.status[size_t(v)], s.d[size_t(v)], tolD_[size_t(v)]) &&
                        !rayExempt(v, s.d[size_t(v)]));
     if (s.cost[size_t(v)] != 0) obj.add(s.cost[size_t(v)] * s.x[size_t(v)]);
