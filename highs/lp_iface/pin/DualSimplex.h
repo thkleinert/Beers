@@ -264,6 +264,8 @@ struct Counters {
   int64_t freshChecks = 0;        // fresh x_B / d recomputations before Optimal
   int64_t freshRepairs = 0;       // ... that found an infeasibility
   int64_t freshObjErrors = 0;     // verifications whose objective error asked for fresh values (M7b)
+  int64_t rowwiseDualPasses = 0;  // full reduced-cost passes run row-wise (sparse y, M7b)
+  int64_t columnwiseDualPasses = 0;  // ... column-wise (L(y) and verification only)
   int64_t unboxedCleanups = 0;    // primal cleanups for unboxed wrong signs at Optimal
   int64_t weightSeeds = 0;
   int64_t partialSeeds = 0;      // ... of them partial (partialSeedRows)
@@ -797,6 +799,10 @@ class DualSimplex {
   // over rows at a bound, relative to max(1, |objective|), above which the
   // Optimal exit takes fresh values (HBS_PIN_FRESH_OBJ_ERROR; <= 0 off).
   double freshObjError = 1e-8;
+  // M7b: full reduced-cost passes (d recompute, L(y), verification) run
+  // row-wise over the rows with y_i != 0 when those hold at most this
+  // fraction of nnz(A) (HBS_PIN_ROWWISE_DUALS; <= 0 always column-wise).
+  double rowwiseDualFraction = 0.5;
   double verifyFullFraction = 0.5;
   // Incremental verification of the duals by row-wise delta updates of
   // the verified d_j (work = lengths of the rows whose dual moved) instead
@@ -1155,6 +1161,8 @@ class DualSimplex {
   std::vector<double> boundY_;  // m scaled y of the last L(y)
   std::vector<double> boundD_;  // n scaled d~ (original costs) of the last L(y)
   std::vector<double> boundY0_, boundD0_;  // the y0 bound's vectors while the y' bound runs
+  std::vector<double> dRowScratch_, magRowScratch_;  // n: row-wise reduced costs (M7b)
+  std::vector<long double> dlRowScratch_;            // n: row-wise L(y) sums (M7b)
   std::vector<int32_t> rayIndex_;
   std::vector<double> rayValue_;
   bool hasRay_ = false;

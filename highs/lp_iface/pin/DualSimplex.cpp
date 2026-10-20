@@ -35,6 +35,50 @@ struct CycleScope {
   ~CycleScope() { acc += cycles() - t0; }
 };
 
+// M7b: d_j = c_j - sum_i y_i a_ij for every structural j through the
+// row-wise copy of A, rows in ascending order, when the rows with y_i != 0
+// hold at most frac * nnz(A) entries (node-LP duals are sparse on the
+// dense-A families: xuLarge / bmilplib rows with y_i != 0 hold 8% of A).
+// mag (optional) receives |c_j| + sum |y_i a_ij|.  The per-column sums
+// differ from the column-wise ones only in their order.  False: denser.
+template <typename T>
+bool rowwiseReducedCosts(const LpData& lp, const double* y, const IndexedVector* yv, const double* cost,
+                         double frac, T* out, double* mag) {
+  if (!(frac > 0)) return false;
+  const int n = lp.numCol(), m = lp.numRow();
+  const int32_t* const rs = lp.rowStart();
+  const int64_t limit = int64_t(frac * double(lp.numNz()));
+  int64_t work = 0;
+  if (yv && yv->indexed()) {
+    const int32_t* const idx = yv->index();
+    for (int a = 0, c = yv->count(); a < c && work <= limit; ++a)
+      if (y[idx[a]] != 0) work += rs[idx[a] + 1] - rs[idx[a]];
+  } else {
+    for (int i = 0; i < m && work <= limit; ++i)
+      if (y[i] != 0) work += rs[i + 1] - rs[i];
+  }
+  if (work > limit) return false;
+  const int32_t* const ci = lp.colIndex();
+  const double* const rv = lp.rowValue();
+  for (int j = 0; j < n; ++j) out[j] = cost[j];
+  if (mag)
+    for (int j = 0; j < n; ++j) mag[j] = std::fabs(cost[j]);
+  for (int i = 0; i < m; ++i) {
+    const double yi = y[i];
+    if (yi == 0) continue;
+    if (mag) {
+      for (int32_t k = rs[i]; k < rs[i + 1]; ++k) {
+        const int j = ci[k];
+        out[j] -= static_cast<T>(yi) * rv[k];
+        mag[j] += std::fabs(yi * rv[k]);
+      }
+    } else {
+      for (int32_t k = rs[i]; k < rs[i + 1]; ++k) out[ci[k]] -= static_cast<T>(yi) * rv[k];
+    }
+  }
+  return true;
+}
+
 // M7b pass anatomy: cycles and calls of Counters::passCycles[k].
 struct PassScope {
   uint64_t& acc;
@@ -129,6 +173,7 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_ELIG_DIFF")) eligDiffCost = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_CUTOFF_SCREEN")) cutoffScreenMode = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_FRESH_OBJ_ERROR")) freshObjError = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_ROWWISE_DUALS")) rowwiseDualFraction = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_CUTOFF_MARGIN")) cutoffScreenMargin = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_CUTOFF_BACKOFF")) cutoffBackoffCap = std::max(1, std::atoi(e));
   if (const char* e = std::getenv("HBS_PIN_CUTOFF_SHADOW")) cutoffScreenShadow = std::atoi(e) != 0;
@@ -289,6 +334,9 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   boundD_.assign(size_t(n_), 0.0);
   boundY0_.assign(size_t(m_), 0.0);
   boundD0_.assign(size_t(n_), 0.0);
+  dRowScratch_.assign(size_t(n_), 0.0);
+  magRowScratch_.assign(size_t(n_), 0.0);
+  dlRowScratch_.assign(size_t(n_), 0.0L);
   exportBoundDuals_ = false;
   lastDualBound_ = -kLpInf;
   rowNnz_.assign(size_t(m_), 0);
@@ -598,6 +646,12 @@ void DualSimplex::recomputeDuals(bool measureDrift) {
   const int mode = driftMode >= 0 ? driftMode : (m_ >= driftRegrowMinRows ? 2 : 0);
   const bool costMode = tol_.refactorPolicy != 0;  // E2 drift (cost, nohalve)
   const bool net = measure && (mode != 0 || driftLog || costMode);
+  // M7b: sparse y -> row-wise sums over its rows (all structurals).
+  double* const dRow = dRowScratch_.data();
+  double* const magRow = magRowScratch_.data();
+  const bool rowwise =
+      rowwiseReducedCosts(lp_, y, &rho_, s.cost.data(), rowwiseDualFraction, dRow, net ? magRow : nullptr);
+  if (rowwise) ++counters_.rowwiseDualPasses;
   constexpr double kU = 1.1102230246251565e-16;
   double drift = 0, netDrift = 0;
   int driftVar = -1;
@@ -608,8 +662,27 @@ void DualSimplex::recomputeDuals(bool measureDrift) {
       s.d[size_t(j)] = 0;
       continue;
     }
+    // Fixed nonbasics are not eligible: their d_j is lazy (exports and
+    // releases recompute it fresh), so the column-wise pass skips them
+    // (M7b: only the eligible columns are priced).
+    if (s.status[size_t(j)] == kVarFixed && !rowwise) continue;
     double dj = s.cost[size_t(j)];
-    if (!net) {
+    if (rowwise) {
+      dj = dRow[j];
+      if (net && s.status[size_t(j)] != kVarFixed) {
+        const double allow = double(cs[j + 1] - cs[j] + 64) * kU * magRow[j];
+        const double nd = std::max(0.0, std::fabs(dj - s.d[size_t(j)]) - allow) /
+                          (tolD_[size_t(j)] + driftRelative * std::fabs(dj));
+        netDrift = std::max(netDrift, nd);
+        const double rd = std::fabs(dj - s.d[size_t(j)]) / tolD_[size_t(j)];
+        if (rd > drift) {
+          driftVar = j;
+          driftOld = s.d[size_t(j)];
+          driftNew = dj;
+          driftAllow = allow;
+        }
+      }
+    } else if (!net) {
       for (int32_t e = cs[j]; e < cs[j + 1]; ++e) dj -= y[ri[e]] * cv[e];
     } else {
       // Same sum in the same order (identical dj), plus the magnitudes.
@@ -2719,14 +2792,25 @@ bool DualSimplex::lagrangianBoundFrom(bool baseCosts, double& bound) {
   L.add(lp_.offset());
   double err = 0;
   bool claim = true;
+  // M7b: sparse y (after the clean-up above) -> row-wise sums.
+  long double* const dlRow = dlRowScratch_.data();
+  double* const magRow = magRowScratch_.data();
+  const bool rowwise =
+      rowwiseReducedCosts(lp_, y, nullptr, baseCost_.data(), rowwiseDualFraction, dlRow, magRow);
+  ++(rowwise ? counters_.rowwiseDualPasses : counters_.columnwiseDualPasses);
   for (int j = 0; j < n_; ++j) {
     long double dl = baseCost_[size_t(j)];
     double mag = std::fabs(baseCost_[size_t(j)]);
-    for (int32_t e = cs[j]; e < cs[j + 1]; ++e) {
-      const double yv = y[ri[e]];
-      if (yv == 0) continue;
-      dl -= static_cast<long double>(yv) * cv[e];
-      mag += std::fabs(yv * cv[e]);
+    if (rowwise) {
+      dl = dlRow[j];
+      mag = magRow[j];
+    } else {
+      for (int32_t e = cs[j]; e < cs[j + 1]; ++e) {
+        const double yv = y[ri[e]];
+        if (yv == 0) continue;
+        dl -= static_cast<long double>(yv) * cv[e];
+        mag += std::fabs(yv * cv[e]);
+      }
     }
     const double dj = double(dl);
     boundD_[size_t(j)] = dj;
