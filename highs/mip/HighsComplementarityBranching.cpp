@@ -490,6 +490,17 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
         if (mc >= 0 && mc < (HighsInt)overlay.size() && c < lc_float.size())
           overlay[mc] = lc_float[c];
       }
+      // R13 diagnostic (HBS_OVERLAY_DIAG, print-only): every overlay
+      // attempt with its complementarity verdict and acceptance.
+      static const bool overlay_diag = std::getenv("HBS_OVERLAY_DIAG") != nullptr;
+      if (overlay_diag) {
+        HighsInt nviol = 0;
+        double maxviol = 0.0;
+        mipdata.complementarityFeasible(overlay, &nviol, &maxviol);
+        std::fprintf(stderr, "[overlay] node=%lld depth=%d obj=%.10g upper=%.10g nviol=%d maxviol=%.3e\n",
+                     (long long)mipdata.num_nodes, (int)getCurrentDepth(),
+                     lp->getObjective(), mipdata.upper_limit, (int)nviol, maxviol);
+      }
       if (mipdata.complementarityFeasible(overlay)) {
         ++lc.gapzero_nodes_;
         ++lc.incumbent_attempts_;
@@ -505,8 +516,12 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
         // improving overlay.  Quality only, never unsound.
         if (addIncumbent(overlay, lp->getObjective(),
                          inheuristic ? heuristic_source
-                                     : kSolutionSourceBilevelLambdaOverlay))
+                                     : kSolutionSourceBilevelLambdaOverlay)) {
           ++lc.incumbents_;
+          if (overlay_diag) std::fprintf(stderr, "[overlay] accepted upper=%.10g\n", mipdata.upper_limit);
+        } else if (overlay_diag) {
+          std::fprintf(stderr, "[overlay] rejected\n");
+        }
         if (getUpperLimit() < cutoffbnd) lp->setObjectiveLimit(getUpperLimit());
         if (lp->unscaledDualFeasible(lp->getStatus()) &&
             lp->getObjective() >= getUpperLimit()) {

@@ -241,6 +241,10 @@ struct CallOut {
   int farkas = -1;          // prune: 1 verified ray, 0 no / failed
   int pick = -1;
   double referee = std::nan("");  // --referee: tight cold native optimum
+  std::vector<double> cvals;      // --cand: cleaned value per candidate
+  double massAll = 0;             // --cand: sum |x_j| over all columns
+  double massFree = 0;            // --cand: sum |x_j| over free columns
+  int nzFree = 0, nzBounded = 0;  // --cand: nonzero free / bounded columns
 };
 
 uint64_t basisHash(LpSolverInterface& lp) {
@@ -270,6 +274,10 @@ bool buildArm(ArmLp& arm, const Model& model, bool pin) {
   HighsLpBackend* h = HighsLpBackend::from(arm.lp.get());
   h->setHighsOptionValue("simplex_carry_densities", true);
   h->setHighsOptionValue("simplex_carry_dse_weights", true);
+  if (const char* e = std::getenv("PCR_NATIVE_PERTURB"))
+    h->setHighsOptionValue("dual_simplex_cost_perturbation_multiplier", std::atof(e));
+  if (const char* e = std::getenv("PCR_NATIVE_SEED"))
+    h->setHighsOptionValue("random_seed", HighsInt(std::atoi(e)));
   h->enablePinCleanup(pin);
   if (arm.lp->loadModel(model.lp) == LpReturn::kError) return false;
   h->enablePinCleanup(pin);
@@ -514,6 +522,18 @@ void runCall(ArmLp& arm, const Call& c, CallOut& out, bool measureOnly) {
               std::fprintf(stderr, "  cost mismatch col %d engine %.12g mirror %.12g\n", j, ds->colCost(j), arm.cost[size_t(j)]);
     }
     out.pick = productPick(c, &x);
+    out.cvals.clear();
+    for (const Cand& k : c.cand)
+      out.cvals.push_back(k.col >= 0 && size_t(k.col) < x.size() ? x[size_t(k.col)] : k.dual);
+    out.massAll = 0;
+    out.massFree = 0;
+    out.nzFree = out.nzBounded = 0;
+    for (size_t j = 0; j < x.size(); ++j) {
+      const bool fr = arm.cl[j] <= -kLpInf && arm.cu[j] >= kLpInf;
+      out.massAll += std::fabs(x[j]);
+      if (fr) out.massFree += std::fabs(x[j]);
+      if (std::fabs(x[j]) > 1e-9) ++(fr ? out.nzFree : out.nzBounded);
+    }
   } else {
     out.pick = productPick(c, nullptr);
   }
@@ -634,7 +654,7 @@ int main(int argc, char** argv) {
   const char* path = argv[1];
   int cpu = -1, reps = 1;
   size_t maxCalls = size_t(-1);
-  std::string arms = "native,pin", tsv;
+  std::string arms = "native,pin", tsv, candPath;
   for (int a = 2; a < argc; ++a) {
     const std::string k = argv[a];
     if (k == "--cpu" && a + 1 < argc) cpu = std::atoi(argv[++a]);
@@ -642,6 +662,7 @@ int main(int argc, char** argv) {
     else if (k == "--reps" && a + 1 < argc) reps = std::max(1, std::atoi(argv[++a]));
     else if (k == "--tsv" && a + 1 < argc) tsv = argv[++a];
     else if (k == "--max-calls" && a + 1 < argc) maxCalls = size_t(std::atoll(argv[++a]));
+    else if (k == "--cand" && a + 1 < argc) candPath = argv[++a];
   }
   if (cpu >= 0) {
     cpu_set_t set;
@@ -800,6 +821,26 @@ int main(int argc, char** argv) {
                 agree, ncalls, objDis, objN, falsePrune, missedPrune, pinOnlyClean, natOnlyClean,
                 pick, pickN, pickN ? 100.0 * pick / pickN : 0, ncalls ? usB / ncalls : 0,
                 ncalls ? usA / ncalls : 0, usA > 0 ? usB / usA : 0);
+  }
+  if (!candPath.empty()) {
+    // --cand: one line per (call, arm, candidate): raw primal/dual and the
+    // arm's cleaned value (R13 vertex study).
+    FILE* f = std::fopen(candPath.c_str(), "w");
+    if (f) {
+      std::fprintf(f, "call\tid\tdepth\tarm\tresult\tmass_all\tpick\tpair\tprimal\traw_dual\tcleaned\tmass_free\tnz_free\tnz_bounded\n");
+      for (size_t i = 0; i < ncalls; ++i) {
+        const Call& c = calls[i];
+        for (const ArmRun& r : runs) {
+          const CallOut& o = r.out[i];
+          for (size_t k = 0; k < c.cand.size(); ++k)
+            std::fprintf(f, "%zu\t%lld\t%d\t%s\t%d\t%.10g\t%d\t%d\t%.10g\t%.10g\t%.10g\t%.10g\t%d\t%d\n", i, c.id, c.depth,
+                         r.name.c_str(), o.result, o.massAll, o.pick, c.cand[k].pair, c.cand[k].primal,
+                         c.cand[k].dual, k < o.cvals.size() ? o.cvals[k] : std::nan(""), o.massFree, o.nzFree,
+                         o.nzBounded);
+        }
+      }
+      std::fclose(f);
+    }
   }
   if (!tsv.empty()) {
     FILE* f = std::fopen(tsv.c_str(), "w");
