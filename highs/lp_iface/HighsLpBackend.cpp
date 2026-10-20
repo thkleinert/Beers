@@ -367,10 +367,14 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
   // HVector's default constructor leaves `size` uninitialised, and the
   // queries below compare it with num_row before calling setup().
   scratch_.setup(0);
+  // Both lanes are on by default on this branch (decision campaigns of
+  // 2026-10-20: espresso total 0.91x / lungo 0.95x of native, 0 wrong
+  // results).  HBS_PIN_NODE_LP=0 restores native node LPs; HBS_PIN_CLEANUP=0
+  // keeps the native lambda-cleanup solver.
   const char* pin_env = std::getenv("HBS_PIN_NODE_LP");
-  pin_enabled_ = pin_env && std::string(pin_env) == "1";
-  if (const char* clean_env = std::getenv("HBS_PIN_CLEANUP"))
-    clean_enabled_ = pin_enabled_ && std::string(clean_env) == "1";
+  pin_enabled_ = !pin_env || std::string(pin_env) == "1";
+  const char* clean_env = std::getenv("HBS_PIN_CLEANUP");
+  clean_enabled_ = pin_enabled_ && (!clean_env || std::string(clean_env) == "1");
   if (const char* trace_env = std::getenv("HBS_PIN_CACHE_LOG")) pin_trace_.level = std::atoi(trace_env);
   if (const char* check_env = std::getenv("HBS_PIN_DERIVE_CHECK"))
     if (std::atoi(check_env) > 0) {

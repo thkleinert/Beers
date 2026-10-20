@@ -1,6 +1,6 @@
 # Independent warm-node LP prototype
 
-`HBS_PIN_NODE_LP=1` opts the HiGHS adapter into independent bounded-variable
+The HiGHS adapter uses by default (`HBS_PIN_NODE_LP=0` disables; decision campaigns 2026-10-20: espresso total 0.91x, lungo 0.95x of native, 0 wrong results) the independent bounded-variable
 dual-simplex arithmetic for warm `kLpHintBilevelPairTree` requests. The MIP
 owner sets that distinct bit only within actual main-tree evaluation of a
 continuous complementarity model: real tree context, no side worker, no
@@ -9,9 +9,9 @@ heuristics, sub-MIPs and mixed-integer relaxations stay native and do not
 prepare independent state. The existing `kLpHintNodeResolve` retains its
 native fast-lane meaning; it does not enable independent preparation or
 repair. Direct backend controls and tree-record replays must set the new
-bit explicitly. Defaults are unchanged. Cold bootstrap and unsupported or
+bit explicitly. The lambda-cleanup lane (`HBS_PIN_CLEANUP`) is likewise on by default and `=0` keeps native cleanup. Cold bootstrap and unsupported or
 numerically doubtful episodes use native HiGHS. Native node-trace capture also uses the native path so its
-recorded state and solve events remain complete. This is an experiment; no general performance claim is made.
+recorded state and solve events remain complete. Performance claims are limited to the decision campaigns cited above.
 
 `HBS_PIN_NODE_LP_ENGINE=auto|sparse|packed|revised` is sampled when the
 adapter is constructed. The default `auto` selects `sparse` (below). `packed`

@@ -30,6 +30,7 @@ solver, replay, instance = options.solver, options.replay, options.instance
 base_env = {k: v for k, v in os.environ.items()
             if not k.startswith("HBS_EKK_") and k not in (
                 "HBS_NODE_LP_TRACE", "HBS_PIN_NODE_LP", "HBS_PIN_NODE_LP_REPORT")}
+base_env["HBS_PIN_NODE_LP"] = "0"  # the engine is on by default; the trace is native
 
 
 def run(args, env, allow_fail=False):

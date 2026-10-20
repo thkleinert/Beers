@@ -20,6 +20,7 @@ base_env = dict(os.environ)
 for name in ("HBS_NODE_LP_TRACE", "HBS_PIN_NODE_LP", "HBS_PIN_NODE_LP_REPORT",
              "HBS_PIN_NODE_LP_ENGINE"):
     base_env.pop(name, None)
+base_env["HBS_PIN_NODE_LP"] = "0"  # the engine is on by default; capture needs native
 
 
 def run(args, env):
