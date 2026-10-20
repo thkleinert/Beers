@@ -2862,7 +2862,7 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
   const bool clean_fallback = clean_enabled_ && (request.hints & kLpHintBilevelCleanup);
   LpCount attempted_pin_pivots=0;
   bool sparse_declined = false;
-  const bool pin_shape = pin_enabled_ && !node_lp_trace_ &&
+  bool pin_shape = pin_enabled_ && !node_lp_trace_ &&
       (request.hints & (kLpHintBilevelPairTree | kLpHintMipTreeNode | kLpHintRootResolve |
                         kLpHintComplProbe)) &&
       request.start == LpStart::kWarm && num_crossed_ == 0 &&
@@ -2873,6 +2873,16 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       (request.time_limit < kLpInf || highs_.getOptions().time_limit == kHighsInf) &&
       request.time_limit > 0 &&
       (!request.interrupt || !request.interrupt->load(std::memory_order_relaxed));
+  // R12 diagnostic (HBS_PIN_TREE_ROUTE=0): pair-tree node solves stay
+  // native while root re-solves and probe re-solves keep the engine route
+  // (separates the root the probe route builds from the tree engine).
+  static const bool tree_route = [] {
+    const char* e = std::getenv("HBS_PIN_TREE_ROUTE");
+    return e == nullptr || std::atoi(e) != 0;
+  }();
+  if (!tree_route && pin_shape && (request.hints & kLpHintBilevelPairTree) &&
+      !(request.hints & (kLpHintRootResolve | kLpHintComplProbe)))
+    pin_shape = false;
   const bool mip_node = pin_shape && (request.hints & kLpHintMipTreeNode);
   // M10: a root re-solve without the pair-tree hint is a MIP-model root
   // (MIP-node workspace settings).

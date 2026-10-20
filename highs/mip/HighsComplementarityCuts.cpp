@@ -699,6 +699,11 @@ struct HighsComplementarityCuts::BuiltCut {
   // ray census: entities with a finite exit step, and how many of the
   // column rays are lambda columns sitting at a finite upper bound
   int n_colray = 0, n_rowray = 0, n_lamray = 0, n_lamray_up = 0;
+  // R12 density attribution (HBS_CUT_DIAG): structural nonzeros before the
+  // row expansion, and the row rays whose rows are long (> 200 entries),
+  // split into model rows and LP cut rows, plus the longest such row.
+  int nz_struct = 0, n_longrow_model = 0, n_longrow_cut = 0;
+  HighsInt longest_row = -1, longest_len = 0;
 };
 
 // Upper bound on the residual of a row pair via interval arithmetic on the
@@ -1471,6 +1476,27 @@ bool HighsComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
   for (HighsInt k = 0; k < numRow; ++k)
     if (row_inv_t_[k] != 0.0) { any_row_slack = true; break; }
 
+  if (cdiag.enabled) {
+    out.nz_struct = 0;
+    for (HighsInt j = 0; j < numCol; ++j) out.nz_struct += cut_coeff_[j] != 0.0;
+    out.n_longrow_model = out.n_longrow_cut = 0;
+    out.longest_row = -1;
+    out.longest_len = 0;
+    if (any_row_slack) {
+      std::vector<HighsInt> len(numRow, 0);
+      for (HighsInt el = 0; el < A.start[numCol]; ++el) ++len[A.index[el]];
+      for (HighsInt k = 0; k < numRow; ++k) {
+        if (row_inv_t_[k] == 0.0) continue;
+        if (len[k] > 200) {
+          if (k < numModelRow) ++out.n_longrow_model; else ++out.n_longrow_cut;
+        }
+        if (len[k] > out.longest_len) {
+          out.longest_len = len[k];
+          out.longest_row = k;
+        }
+      }
+    }
+  }
   if (any_row_slack) {
     // A is column-wise (the LP interface's matrix view).
     for (HighsInt j = 0; j < numCol; ++j) {
@@ -2229,6 +2255,7 @@ void HighsComplementarityCuts::buildCutCandidates(
 
     debugCheckCut(ctx, vi, win, atRoot ? "root" : "local");
 
+
     if (cdiag.enabled) {
       const double minmarg = std::min(s_val, l_val);
       ++cdiag.cuts;
@@ -2254,7 +2281,8 @@ void HighsComplementarityCuts::buildCutCandidates(
         std::fprintf(stderr,
                      "[cutrow] s=%.6g l=%.6g s_ub=%.6g l_ub=%.6g mint=%.6g "
                      "viol=%.6g score=%.6g supp=%d nrm=%.4g cray=%d rray=%d "
-                     "lray=%d lrayup=%d bind=%c kind=%d lam=%d\n",
+                     "lray=%d lrayup=%d bind=%c kind=%d lam=%d nzs=%d "
+                     "longm=%d longc=%d longest=%d/%d mrows=%d\n",
                      s_val, l_val, vp.s_ub, vp.l_ub, win.min_t,
                      win.score * double(win.inds.size()) * win.norm, win.score,
                      (int)win.inds.size(), win.norm, win.n_colray, win.n_rowray,
@@ -2264,7 +2292,10 @@ void HighsComplementarityCuts::buildCutCandidates(
                       win.idx < (HighsInt)is_lambda_col.size() &&
                       is_lambda_col[win.idx])
                          ? 1
-                         : 0);
+                         : 0,
+                     win.nz_struct, win.n_longrow_model, win.n_longrow_cut,
+                     (int)win.longest_row, (int)win.longest_len,
+                     (int)numModelRow);
     }
 
     if (atRoot) {

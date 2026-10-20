@@ -1608,6 +1608,18 @@ void HighsLpRelaxation::addCuts(HighsCutSet& cutset) {
     currentbasisstored = false;
     basischeckpoint.reset();
 
+    // R12 diagnostic (HBS_LP_CUTLEN_DIAG=1): length of every cut row added
+    // to the LP (one line per batch: LP rows before, node count, lengths).
+    static const bool cutlenDiag = std::getenv("HBS_LP_CUTLEN_DIAG") != nullptr;
+    if (cutlenDiag) {
+      std::string lens;
+      for (HighsInt i = 0; i != numcuts; ++i)
+        lens += " " + std::to_string(cutset.ARstart_[i + 1] - cutset.ARstart_[i]);
+      std::fprintf(stderr, "[lpcuts] rows=%d nodes=%lld add=%d len:%s\n",
+                   (int)lprows.size(),
+                   (long long)mipsolver.mipdata_->num_nodes, (int)numcuts,
+                   lens.c_str());
+    }
     lprows.reserve(lprows.size() + numcuts);
     for (HighsInt i = 0; i != numcuts; ++i)
       lprows.push_back(LpRow::cut(cutset.cutindices[i], cutset.cutpools[i]));
