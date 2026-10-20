@@ -598,6 +598,20 @@ if(BUILD_BILEVEL)
       ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PIN_NODE_LP_REPORT=1")
   endforeach()
 
+  # M11c: the route's base re-solve (rebase) keeps its progress across a
+  # capped-out solve.  Without it interKP-400-100-4-3 re-solved the base
+  # 474 times at the 200-iteration cap, every side then capped out too and
+  # the probe decided 1 side instead of 224 (tree 333 -> 445 nodes, 2.6x
+  # wall).  Proven optimum, and the probe must still decide (at least) a
+  # three-digit number of sides on the engine route.
+  _hbs_test(hbs_pin_probe_rebase_interKP-400-100-4-3
+            "benchmark-interdiction/interKP-400-100-4-3" 60 ""
+            --require-optimal
+            --require "Compl. probe +[1-9][0-9][0-9]+ sides decided"
+            --require "PIN_NODE_PROBE level=0 solves=[1-9][0-9]* shaped=[1-9][0-9]* accepted=[1-9]")
+  set_tests_properties(hbs_pin_probe_rebase_interKP-400-100-4-3_highs_bnb PROPERTIES
+    ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PIN_NODE_LP_REPORT=1")
+
   # Brute force (brief Section 6, test 2): small hand-built synthetic
   # instance (n<=15), enumerate every binary leader assignment, and check
   # the real B&C solver (both sd_cut and the exact HBS_SD_EXACT row)

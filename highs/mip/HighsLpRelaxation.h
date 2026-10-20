@@ -817,6 +817,11 @@ class HighsLpRelaxation {
   // The LP solver's objective of its last solve (diagnostics).
   double lastLpObjective() const { return lpsolver->objectiveValue(); }
 
+  HighsInt iterationLimit() const {
+    return lp_settings_.iteration_limit >= kLpCountInf
+               ? kHighsIInf
+               : static_cast<HighsInt>(lp_settings_.iteration_limit);
+  }
   void setIterationLimit(HighsInt limit = kHighsIInf) {
     lp_settings_.iteration_limit =
         limit >= kHighsIInf ? kLpCountInf : static_cast<LpCount>(limit);

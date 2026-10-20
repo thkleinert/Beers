@@ -128,6 +128,16 @@ struct ProbeEnvConfig {
   // per-solve simplex iteration cap of EVERY probe LP (serial, parallel
   // workers, background copy).
   int iter_limit;
+  // HBS_PIN_PROBE_REBASE_CAP (M11c, default 10 x iter_limit, at least
+  // 1000; 0 = the pass cap, no carry-over): the per-solve iteration cap of
+  // the engine route's base re-solve (rebase).  A capped-out re-solve keeps
+  // its end state as the checkpoint and continues at the next LP-backed
+  // eval, so its work accumulates instead of being redone from the old
+  // checkpoint (interKP-500-100-4-5: 474 re-solves x 200 iterations, every
+  // one capped, 3.3 s against 0.95 s native; the sides then start from a
+  // state 500 decisions behind and cap out too, 223 of 224 fixings lost on
+  // interKP-400-100-4-3).
+  int rebase_cap;
   // HBS_PROBE_PROPSWEEP (default 1): propagation-only sweep over ALL pairs
   // before any LP work (classic probing).  Bounded by kPropsweepEvals (never
   // binds), the kPropsweepStall yield stall and the propsweep_work budget.
@@ -164,6 +174,9 @@ const ProbeEnvConfig& probeEnv() {
     c.capout = intKnob("HBS_PROBE_CAPOUT", 3);
     c.iter_limit = intKnob("HBS_PROBE_ITERLIMIT", 200);
     if (c.iter_limit <= 0) c.iter_limit = 200;
+    c.rebase_cap = intKnob("HBS_PIN_PROBE_REBASE_CAP",
+                           std::max(10 * c.iter_limit, 1000));
+    if (c.rebase_cap < 0) c.rebase_cap = 0;
     c.propsweep = intKnob("HBS_PROBE_PROPSWEEP", 1) != 0;
     c.propsweep_work = dblKnob("HBS_PROBE_PROPSWEEP_WORK", 5e8);
     c.redcost = intKnob("HBS_PROBE_REDCOST", 1) != 0;
@@ -1688,18 +1701,25 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   const bool rebase_mode =
       use_lp && HighsLpRelaxation::pinProbeMode() == 4;
   size_t dec_since_ckpt = 0;
+  // M11c: a base re-solve that hit its cap; its end state is the checkpoint
+  // and the next LP-backed eval continues it (see ProbeEnvConfig::rebase_cap).
+  bool rebase_open = false;
+  const int rebase_cap = probeEnv().rebase_cap;
   auto evalSide = [&](const HighsDomainChange& force,
                       bool lp_allowed = true) -> double {
     ++dbg_scanned;
-    if (rebase_mode && dec_since_ckpt > 0 && lp_allowed && !in_presniff &&
-        !(lp_off && dbg_scanned < capout_resume_at) && !dom.infeasible() &&
-        lp->pinProbeHasCheckpoint()) {
+    if (rebase_mode && (dec_since_ckpt > 0 || rebase_open) && lp_allowed &&
+        !in_presniff && !(lp_off && dbg_scanned < capout_resume_at) &&
+        !dom.infeasible() && lp->pinProbeHasCheckpoint()) {
       dec_since_ckpt = 0;
       const double e0 = futilityElapsed();
       const int64_t census_it0 = lp->getNumLpIterations();
       const auto census_t0 = std::chrono::steady_clock::now();
       lp->pinProbeRestore();
+      const HighsInt pass_cap = lp->iterationLimit();
+      if (rebase_cap > 0) lp->setIterationLimit(std::max<HighsInt>(rebase_cap, pass_cap));
       const HighsLpRelaxation::Status st = lp->resolveLp(&dom);
+      if (rebase_cap > 0) lp->setIterationLimit(pass_cap);
       lp_dirty = false;
       if (census)
         censusSolve(lp, "rebase", st, lp->getNumLpIterations() - census_it0,
@@ -1710,7 +1730,16 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
                                                  : -kHighsInf,
                     false);
       gate_excluded_effort += futilityElapsed() - e0;
-      if (st == HighsLpRelaxation::Status::kOptimal) lp->pinProbeCheckpoint();
+      rebase_open = false;
+      if (st == HighsLpRelaxation::Status::kOptimal) {
+        lp->pinProbeCheckpoint();
+      } else if (rebase_cap > 0 &&
+                 lp->currentLpStatus() == LpStatus::kIterationLimit) {
+        // Keep the progress: the capped state becomes the checkpoint (any
+        // basis is a valid warm start; bounds come from the domain) and
+        // the re-solve resumes from it next time.
+        rebase_open = lp->pinProbeCheckpoint();
+      }
     }
     // Per-eval propagation of the force (HBS_PROBE_EVALPROP: 2 = adaptive,
     // the default; 1 = always; 0 = never).  Skipping is VALID: the LP solves
