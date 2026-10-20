@@ -20,6 +20,33 @@ bool fail(std::string* why, const char* text) {
   if (why) *why = text;
   return false;
 }
+// R10 dense-row thresholds (HBS_PIN_SCALE_DENSE, 0 = off; ..._MINNZ): a row
+// is dense when it has more than max(dense * n, minNz) entries.
+double denseFraction() {
+  static const double v = [] {
+    const char* e = std::getenv("HBS_PIN_SCALE_DENSE");
+    return e ? std::atof(e) : 0.3;
+  }();
+  return v;
+}
+int denseMinEntries() {
+  static const int v = [] {
+    const char* e = std::getenv("HBS_PIN_SCALE_DENSE_MINNZ");
+    return e ? std::atoi(e) : 200;
+  }();
+  return v;
+}
+// R12 (HBS_PIN_SCALE_DENSE_APPEND, default 1): a dense row appended by a
+// row event takes its exponent from its largest entry under the kept
+// column scaling (max |a| -> about 1), the rule R10 gives the loaded dense
+// block; 0 restores the geometric centre for every appended row.
+bool denseAppendMax() {
+  static const bool v = [] {
+    const char* e = std::getenv("HBS_PIN_SCALE_DENSE_APPEND");
+    return e == nullptr || std::atoi(e) != 0;
+  }();
+  return v;
+}
 }  // namespace
 
 double LpTable::originalValue(int32_t e, int col) const {
@@ -58,18 +85,12 @@ void LpTable::computeScaling(bool scale) {
     // interKP-500-100-4-2 the node LPs then took 2x the dual iterations of
     // the same LPs scaled without them, in both this engine and the
     // reference solver (whose live scaling predates the cuts; R10 report).
-    static const double dense = [] {
-      const char* e = std::getenv("HBS_PIN_SCALE_DENSE");
-      return e ? std::atof(e) : 0.3;
-    }();
+    const double dense = denseFraction();
     static const int denseMin = [] {
       const char* e = std::getenv("HBS_PIN_SCALE_DENSE_MIN");
       return e ? std::atoi(e) : 8;
     }();
-    static const int denseMinNz = [] {
-      const char* e = std::getenv("HBS_PIN_SCALE_DENSE_MINNZ");
-      return e ? std::atoi(e) : 200;
-    }();
+    const int denseMinNz = denseMinEntries();
     static const double denseMaxShare = [] {
       const char* e = std::getenv("HBS_PIN_SCALE_DENSE_MAXSHARE");
       return e ? std::atof(e) : 0.1;
@@ -466,9 +487,17 @@ bool LpTable::rebuild(const LpTable& b, const uint8_t* del, int k, const double*
   }
   const bool scaled = b.scalePasses_ > 0;
   auto clampExp = [](double v) { return int32_t(std::max(-30.0, std::min(30.0, std::round(v)))); };
+  // Appended rows never touch the column scaling (kept from the base); the
+  // row exponent centres the row's entries, except for a dense row
+  // (denseAppendMax), which is max-scaled as computeScaling's dense block.
+  const double denseAppendNz =
+      denseAppendMax() && denseFraction() > 0
+          ? std::max(denseFraction() * double(n_), double(denseMinEntries()))
+          : std::numeric_limits<double>::infinity();
   for (int a = 0; a < k; ++a) {
     const int r = kept + a;
     int32_t ex = 0;
+    const bool denseRow = double(aStart[size_t(a) + 1] - aStart[size_t(a)]) > denseAppendNz;
     if (scaled && aStart[size_t(a) + 1] > aStart[size_t(a)]) {
       double lo = std::numeric_limits<double>::infinity(), hi = -lo;
       for (int32_t q = aStart[size_t(a)]; q < aStart[size_t(a) + 1]; ++q) {
@@ -478,7 +507,12 @@ bool LpTable::rebuild(const LpTable& b, const uint8_t* del, int k, const double*
         lo = std::min(lo, la);
         hi = std::max(hi, la);
       }
-      ex = clampExp(-0.5 * (lo + hi));
+      ex = clampExp(denseRow ? -hi : -0.5 * (lo + hi));
+      static const bool denseLog = std::getenv("HBS_PIN_SCALE_DENSE_LOG") != nullptr;
+      if (denseLog && double(aStart[size_t(a) + 1] - aStart[size_t(a)]) > 0.3 * double(n_))
+        std::fprintf(stderr, "pinlp-scale-append n=%d nnz=%d max=%d centre=%d dense=%d\n", n_,
+                     int(aStart[size_t(a) + 1] - aStart[size_t(a)]), int(clampExp(-hi)),
+                     int(clampExp(-0.5 * (lo + hi))), int(denseRow));
     }
     rowExp_[size_t(r)] = ex;
     rowScale_[size_t(r)] = std::ldexp(1.0, ex);
