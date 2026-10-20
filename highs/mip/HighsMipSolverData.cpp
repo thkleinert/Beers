@@ -1789,6 +1789,13 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
                       capout_pause, retry_failed ? "a capping retry" : "consecutive cap-outs",
                       dbg_scanned, out.size());
           }
+        } else if (last_lp_iters == 0 && lp->lastProbeEngineOutcome() == 1) {
+          // M11b: an engine side restored from the pass-base checkpoint
+          // that needed no pivot (a no-op force) is neither a cap-out nor a
+          // converging solve.  Native's warm chain starts such a side from
+          // the previous capped state and caps again; counting the no-op as
+          // convergence disarmed the pause on neos-933966's pre-sniff (4
+          // instead of 3 capped 1000-iteration solves, +0.8 s).
         } else {
           capout_run = 0;
           if (lp_off) {
@@ -2607,6 +2614,30 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
         // promotion and the tree went 5 -> 1257 nodes (7.2 -> 11.0 s).
         sniff_lp->setIterationLimit(kPresniffIterLimit);
         lp = sniff_lp.get();
+        // M11b (HBS_PIN_PROBE_COPIES): the copy's own engine.  Its first
+        // solve (warm, against the pass base) stays native; its optimum
+        // seeds the engine and becomes the checkpoint every sniff side
+        // starts from.  Without that checkpoint the copy stays native.
+        if (HighsLpRelaxation::pinProbeCopiesEnabled() &&
+            HighsLpRelaxation::pinProbeMode() >= 2) {
+          const int64_t census_it0 = lp->getNumLpIterations();
+          const auto census_t0 = std::chrono::steady_clock::now();
+          lp->setPinProbeContext(true);
+          const HighsLpRelaxation::Status st = lp->resolveLp(&dom);
+          if (census)
+            censusSolve(lp, "sniffwarm", st,
+                        lp->getNumLpIterations() - census_it0,
+                        std::chrono::duration<double>(
+                            std::chrono::steady_clock::now() - census_t0)
+                            .count(),
+                        lp->unscaledDualFeasible(st) ? lp->getObjective()
+                                                     : -kHighsInf,
+                        false);
+          lp->pinProbeResetCheckpoint();
+          if (st != HighsLpRelaxation::Status::kOptimal ||
+              !lp->pinProbeCheckpoint())
+            lp->setPinProbeContext(false);
+        }
       }
       scan_phase = 4;
       force_eval_prop = true;
@@ -2975,6 +3006,10 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
       workers[w].dom->detachFromPools();
       workers[w].lp.reset(new HighsLpRelaxation(*complprobelp));
       workers[w].lp->setSideThreadMode();
+      // M11b: each side worker's copy on its own engine (own backend), as
+      // worker 0's complprobelp; its warm solve in probePass stays native.
+      if (HighsLpRelaxation::pinProbeCopiesEnabled())
+        workers[w].lp->setPinProbeContext(true);
       workers[w].lp->setNoRecoveryResolve();
       workers[w].prof.reset(new HighsProfiling());
       workers[w].lp->setSingleThreadedProfiling(workers[w].prof.get());

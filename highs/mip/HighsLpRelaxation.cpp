@@ -259,9 +259,28 @@ int HighsLpRelaxation::pinProbeMode() {
 
 bool HighsLpRelaxation::pinProbeEnabled() { return pinProbeMode() > 0; }
 
+// M11b (HBS_PIN_PROBE_COPIES, default on; =0 native): the probe's other LP
+// copies -- the pre-sniff copy (after its native warm solve) and the
+// parallel pass's side workers (each on its own thread, own backend, own
+// engine) -- route their probe solves like complprobelp.  Needs the route
+// (pinProbeEnabled) and pin engines without shared mutable state (M11b).
+// M11b (reports/M11b-seam-log.md): fixings identical at -j 1 (xuLarge1000-1,
+// OR5x250, neos-933966); sniff LP xu 0.16 -> 0.08 s, neos unchanged (~3 s
+// of 1000-iteration limit-outs at native per-iteration speed).  Parallel
+// pass (HBS_DETERMINISTIC=0 -j 4): probe LP wall summed over workers xu
+// 11.0-11.3 -> 5.2-5.5 s, air04 9.3-10.7 -> 5.2-6.4, air03 18 -> 13, root
+// xu 8.4-8.6 -> 6.6-6.7, air04 10.1-10.8 -> 8.0-8.2; 0 declines.
+bool HighsLpRelaxation::pinProbeCopiesEnabled() {
+  static const bool on = [] {
+    const char* v = std::getenv("HBS_PIN_PROBE_COPIES");
+    return v == nullptr || std::string(v) != "0";
+  }();
+  return on && pinProbeEnabled();
+}
+
 bool HighsLpRelaxation::pinProbeCheckpoint() {
   probe_ckpt_ = false;
-  if (!pin_probe_context_ || side_thread_mode_ || pinProbeMode() < 2)
+  if (!pin_probe_context_ || pinProbeMode() < 2)
     return false;
   HighsLpBackend* backend = HighsLpBackend::from(lpsolver.get());
   if (!backend) return false;
@@ -274,7 +293,7 @@ bool HighsLpRelaxation::pinProbeCheckpoint() {
 }
 
 void HighsLpRelaxation::pinProbeAfterSolve(Status st) {
-  if (pinProbeMode() != 3 || !pin_probe_context_ || side_thread_mode_) return;
+  if (pinProbeMode() != 3 || !pin_probe_context_) return;
   probe_restore_due_ = st != Status::kOptimal;
   if (!probe_restore_due_) pinProbeCheckpoint();
 }
@@ -485,9 +504,11 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
   // M11: the complementarity probe's private LP copy, past its first
   // (native) solve: each forced side is bound edits since the previous
   // solve (the release of the last side, decided sides, the new force)
-  // under the probe's cutoff and iteration cap.  Main thread only: the
-  // parallel pass's side workers (setSideThreadMode copies) stay native.
-  else if (pin_probe_context_ && !side_thread_mode_ && pinProbeEnabled() &&
+  // under the probe's cutoff and iteration cap.  M11b: also the pre-sniff
+  // copy and the parallel pass's side workers (setSideThreadMode copies,
+  // own backend and engine per thread) when HBS_PIN_PROBE_COPIES gives them
+  // the probe context.
+  else if (pin_probe_context_ && pinProbeEnabled() &&
            solves_since_load_ > 0 && lpsolver->basisValid()) {
     request.hints |= kLpHintComplProbe;
     if (pair_model) request.hints |= kLpHintBilevelPairTree;

@@ -182,8 +182,8 @@ class HighsLpRelaxation {
   // M8b: a node solve of a heuristic search's evaluateNode (dives).
   bool pin_dive_context_ = false;
   // M11: this is the complementarity probe's private LP copy (complprobelp;
-  // not copied by the copy constructor, so the parallel pass's worker copies
-  // stay native).
+  // not copied by the copy constructor: the pre-sniff copy and the parallel
+  // pass's worker copies get it explicitly, M11b HBS_PIN_PROBE_COPIES).
   bool pin_probe_context_ = false;
   // M11: the last solve's engine outcome under kLpHintComplProbe: 0 not
   // routed, 1 engine accepted, -1 declined to native, 2 routed but not
@@ -255,6 +255,8 @@ class HighsLpRelaxation {
   // (complprobelp past its first solve, main thread) on the node engine,
   // kLpHintComplProbe.
   static bool pinProbeEnabled();
+  // M11b: the pre-sniff copy and the parallel side workers route too.
+  static bool pinProbeCopiesEnabled();
   void setPinProbeContext(bool on) { pin_probe_context_ = on; }
   // HBS_PIN_PROBE_RESTORE=base|rebase: every forced side starts from the engine
   // checkpoint of the pass base (taken by pinProbeCheckpoint after the warm
