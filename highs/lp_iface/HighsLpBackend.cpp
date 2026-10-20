@@ -67,6 +67,7 @@ struct HighsLpBackend::PinDeriveCheck {
     handed.clear(); order.clear(); ws = generation;
   }
   int64_t nsolves[2] = {}, niters[2] = {}, nbig[2] = {};
+  int64_t ncut[2] = {}, ncutiters[2] = {};  // R7: ... of them objective cutoffs
   // Restore comparisons, per restore kind (1 exact, 2 inexact).
   int64_t checked[3] = {}, missing[3] = {}, clean[3] = {};
   // Mismatch kinds: head/pos, nonbasic status, nonbasic x, basic x, bounds,
@@ -572,6 +573,21 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)s.sparse_weight_seeds,s.sparse_cycles[0]/ghz,s.sparse_cycles[1]/ghz,
         s.sparse_cycles[2]/ghz,s.sparse_cycles[3]/ghz,s.sparse_cycles[4]/ghz,s.sparse_cycles[5]/ghz,
         s.sparse_cycles[6]/ghz,s.sparse_cycles[7]/ghz,s.sparse_cycles[8]/ghz);
+      std::fprintf(stderr,"PIN_NODE_SPARSE_REFACTORS solve_end=%lld reasons=",(long long)s.sparse_solve_end_refactors);
+      for (int k = 0; k < 12; ++k) std::fprintf(stderr,"%s%lld",k?",":"",(long long)s.sparse_refactor_reasons[k]);
+      std::fprintf(stderr," extra_gcycles=");
+      for (int k = 0; k < 20; ++k) std::fprintf(stderr,"%s%.3f",k?",":"",s.sparse_extra_cycles[k]/ghz);
+      std::fprintf(stderr," pass_gcycles=");
+      for (int k = 0; k < 12; ++k) std::fprintf(stderr,"%s%.3f",k?",":"",s.sparse_pass_cycles[k]/ghz);
+      std::fprintf(stderr,"\n");
+      {
+        const double nb = s.sparse_minor[0] > 0 ? s.sparse_minor[0] : 1.0;
+        std::fprintf(stderr,"PIN_NODE_SPARSE_FACTOR refactor_calls=%lld gcycles=classify:%.3f,minor:%.3f,maps:%.3f,rest:%.3f builds=%.0f k=%.1f nnz=%.1f fill=%.1f singletons=%.1f markowitz=%.1f dense=%.1f dense_builds=%.0f dense_area=%.1f schur=%.1f\n",
+          (long long)s.sparse_rprof_calls,s.sparse_rprof_cycles[0]/ghz,s.sparse_rprof_cycles[1]/ghz,
+          s.sparse_rprof_cycles[2]/ghz,s.sparse_rprof_cycles[3]/ghz,s.sparse_minor[0],s.sparse_minor[1]/nb,
+          s.sparse_minor[2]/nb,s.sparse_minor[3]/nb,s.sparse_minor[4]/nb,s.sparse_minor[5]/nb,s.sparse_minor[6]/nb,
+          s.sparse_minor[7],s.sparse_minor[7]>0?s.sparse_minor[8]/s.sparse_minor[7]:0.0,s.sparse_minor[9]/nb);
+      }
       std::fprintf(stderr,"PIN_NODE_SPARSE_BOXED scans=%lld hits=%lld flips=%lld gcycles=%.3f\n",
         (long long)s.sparse_boxed_scans,(long long)s.sparse_boxed_hits,(long long)s.sparse_boxed_flips,
         s.sparse_boxed_cycles/ghz);
@@ -686,9 +702,10 @@ void HighsLpBackend::reportPinCheck() const {
   std::fprintf(stderr, "PIN_DERIVE_SHARES shared_inexact=%lld\n",
                (long long)c.shared_inexact);
   for (int k = 0; k < 2; ++k)
-    std::fprintf(stderr, "PIN_DERIVE_NATIVE kind=%s solves=%lld iters=%lld ge64=%lld it_per_solve=%.1f\n",
+    std::fprintf(stderr, "PIN_DERIVE_NATIVE kind=%s solves=%lld iters=%lld ge64=%lld it_per_solve=%.1f cutoffs=%lld cutoff_iters=%lld\n",
                  k ? "after_setbasis" : "continue", (long long)c.nsolves[k], (long long)c.niters[k],
-                 (long long)c.nbig[k], c.nsolves[k] ? double(c.niters[k]) / double(c.nsolves[k]) : 0.0);
+                 (long long)c.nbig[k], c.nsolves[k] ? double(c.niters[k]) / double(c.nsolves[k]) : 0.0,
+                 (long long)c.ncut[k], (long long)c.ncutiters[k]);
   for (int k = 1; k <= 2; ++k) {
     std::fprintf(stderr, "PIN_DERIVE_CHECK kind=%s checked=%lld missing=%lld clean=%lld", kKind[k],
                  (long long)c.checked[k], (long long)c.missing[k], (long long)c.clean[k]);
@@ -1059,6 +1076,20 @@ void HighsLpBackend::accumulatePinWorkspace() {
     t.row_compaction_refactors += c.compactionRefactors;
   }
   for (int k = 0; k < 10; ++k) t.sparse_cycles[k] += double(c.cycles[k]);
+  for (int k = 0; k < 12; ++k) t.sparse_refactor_reasons[k] += c.refactorReasons[k];
+  t.sparse_solve_end_refactors += c.solveEndRefactors;
+  for (int k = 0; k < 20; ++k) t.sparse_extra_cycles[k] += double(c.extraCycles[k]);
+  for (int k = 0; k < 12; ++k) t.sparse_pass_cycles[k] += double(c.passCycles[k]);
+  {
+    const pinlp::BasisFactor::RefactorProfile& rp = w.ds.factor().refactorProfile();
+    for (int k = 0; k < 4; ++k) t.sparse_rprof_cycles[k] += double(rp.cycles[k]);
+    t.sparse_rprof_calls += rp.calls;
+    const pinlp::MinorWorkspace::BuildProfile& mp = w.ds.factor().minorProfile();
+    const double v[10] = {double(mp.builds), double(mp.dim), double(mp.inputNnz), double(mp.fill),
+                          double(mp.singletons), double(mp.markowitz), double(mp.densePivots),
+                          double(mp.denseBuilds), double(mp.denseArea), double(mp.schurUpdates)};
+    for (int k = 0; k < 10; ++k) t.sparse_minor[k] += v[k];
+  }
 }
 
 void HighsLpBackend::dropPinState() {
@@ -1329,8 +1360,22 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
                  std::chrono::duration<double>(std::chrono::steady_clock::now() - whole_start).count())
       : kLpInf;
   pin_request.interrupt = request.interrupt;
+  static FILE* start_log = [] {
+    const char* path = std::getenv("HBS_PIN_START_LOG");
+    return path ? std::fopen(path, "w") : nullptr;
+  }();
+  const size_t log_cols = pin_edits_.cols.size(), log_rows = pin_edits_.rows.size();
+  const int log_lookup = pin_last_lookup_;
+  const int64_t log_age = pin_last_lookup_age_;
+  pin_last_lookup_ = 0; pin_last_lookup_age_ = -1;
   const auto start = std::chrono::steady_clock::now();
   pinlp::PinResult res = engine.solve(pin_edits_, pin_request);
+  if (start_log)
+    std::fprintf(start_log, "ws=%p lookup=%d age=%lld cold=%d incremental=%d cols=%zu rows=%zu full=%d it=%lld st=%d obj=%.10g cutoff=%.10g us=%.0f\n",
+                 (const void*)pin_ws_.get(), log_lookup, (long long)log_age, int(cold), int(incremental), log_cols, log_rows,
+                 int(pin_edits_.full), (long long)res.iterations, int(res.status), res.objective,
+                 request.objective_cutoff,
+                 1e6 * std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   clearPinEditLog(true);
   engine.logEpoch = pin_log_epoch_;
@@ -1348,6 +1393,41 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
       pin_effort_ -= highs_.cumulativeSyntheticTick() - ticks0;
       ++c.shadow_solves[check_kind]; c.shadow_ours[check_kind] += res.iterations;
       c.shadow_native[check_kind] += highs_.getInfo().simplex_iteration_count;
+      if (c.level >= 8 && res.iterations > 300 && res.status == pinlp::PinStatus::kCutoff) {
+        // R7 diagnostic: native trajectory from the same start (objective at
+        // iteration limits), joined with HBS_PIN_TRAJ lines by ds/solve.
+        const HighsInt keep_limit = highs_.getOptions().simplex_iteration_limit;
+        for (int lim = 25; lim <= 600; lim += 25) {
+          toHighsBasis(c.shadow_start, basis_scratch_);
+          highs_.setBasis(basis_scratch_);
+          highs_.setOptionValue("simplex_iteration_limit", lim);
+          highs_.optimizeLp();
+          std::fprintf(stderr, "PIN_NATIVE_TRAJ ds=%p solve=%lld lim=%d it=%lld status=%d obj-c=%.6g\n",
+                       (const void*)&pin_ws_->ds, (long long)pin_ws_->ds.counters().solves, lim,
+                       (long long)highs_.getInfo().simplex_iteration_count, int(highs_.getModelStatus()),
+                       highs_.getInfo().objective_function_value - request.objective_cutoff);
+          if (highs_.getModelStatus() != HighsModelStatus::kIterationLimit) break;
+        }
+        highs_.setOptionValue("simplex_iteration_limit", keep_limit);
+      }
+      long long ours_cold = -1;
+      int ours_cold_status = -1;
+      if (c.level >= 7) {
+        // R7 diagnostic: our engine cold from the same start statuses (exact
+        // weights, fresh perturbation); the live engine is snapshotted by
+        // the eviction and reactivated by its next solve.
+        pinlp::PinEngine tmp(pin_ws_, c.shadow_start);
+        buildPinEdits(false);
+        pinlp::PinResult r2 = tmp.solve(pin_edits_, pin_request);
+        ours_cold = (long long)r2.iterations;
+        ours_cold_status = int(r2.status);
+      }
+      if (c.level >= 6)
+        std::fprintf(stderr, "PIN_SHADOW_SOLVE ours_cold=%lld ours_cold_status=%d kind=%d ours=%lld native=%lld status=%d native_status=%d edit_cols=%zu edit_rows=%zu costs=%zu cutoff=%.10g obj=%.10g native_obj=%.10g\n",
+                     ours_cold, ours_cold_status, check_kind, (long long)res.iterations, (long long)highs_.getInfo().simplex_iteration_count,
+                     int(res.status), int(highs_.getModelStatus()), pin_edits_.cols.size(), pin_edits_.rows.size(),
+                     pin_edits_.costs.size(), request.objective_cutoff, res.objective,
+                     highs_.getInfo().objective_function_value);
       restoreRequest(saved);
     }
   }
@@ -2379,7 +2459,7 @@ LpReturn HighsLpBackend::setBasis(const LpBasis& basis) {
         basis.payload_tags[0]<=-2) ++pin_trace_.stale_generation;
     if (tagged && pin_ && pin_->isSparse() && pin_->sparse()->serial()==serial) {
       if (pin_trace_.level) tracePinLookup(true,serial,0);
-      invalidatePinResult(); ++pin_stats_.sparse_hit_self; return LpReturn::kOk;
+      pin_last_lookup_=1; pin_last_lookup_age_=0; invalidatePinResult(); ++pin_stats_.sparse_hit_self; return LpReturn::kOk;
     }
     if (tagged) {
       for (size_t i=pin_cache_.size();i>0;--i) {
@@ -2387,6 +2467,7 @@ LpReturn HighsLpBackend::setBasis(const LpBasis& basis) {
           pin_=pin_cache_[i-1].state; invalidatePinResult();
           pin_->sparse()->invalidateExports();
           pin_plunge_next_=pin_records_-pin_cache_[i-1].record>kPinCacheFar;
+          pin_last_lookup_=2; pin_last_lookup_age_=pin_records_-pin_cache_[i-1].record;
           pinCacheHit(i-1);
           if (pin_trace_.level) { tracePinLookup(true,serial,1); pin_trace_.touch(serial); }
           ++pin_stats_.sparse_hit_tag; ++pin_stats_.cache_hits; return LpReturn::kOk;
@@ -2395,7 +2476,7 @@ LpReturn HighsLpBackend::setBasis(const LpBasis& basis) {
     }
     if (pin_ && pin_->isSparse() && pin_->sameBasis(basis)) {
       if (pin_trace_.level) tracePinLookup(tagged,serial,2);
-      invalidatePinResult(); ++pin_stats_.sparse_hit_same; return LpReturn::kOk;
+      pin_last_lookup_=3; pin_last_lookup_age_=0; invalidatePinResult(); ++pin_stats_.sparse_hit_same; return LpReturn::kOk;
     }
     uint64_t hash=1469598103934665603ULL;
     for (auto status:basis.col_status) { hash^=static_cast<unsigned>(status)+1; hash*=1099511628211ULL; }
@@ -2406,6 +2487,7 @@ LpReturn HighsLpBackend::setBasis(const LpBasis& basis) {
         pin_=state; invalidatePinResult();
         pin_->sparse()->invalidateExports();
         pin_plunge_next_=pin_records_-pin_cache_[i-1].record>kPinCacheFar;
+        pin_last_lookup_=4; pin_last_lookup_age_=pin_records_-pin_cache_[i-1].record;
         pinCacheHit(i-1);
         if (pin_trace_.level) { tracePinLookup(tagged,serial,3); pin_trace_.touch(pin_->sparse()->serial()); }
         ++pin_stats_.sparse_hit_hash; ++pin_stats_.cache_hits; return LpReturn::kOk;
@@ -2420,6 +2502,7 @@ LpReturn HighsLpBackend::setBasis(const LpBasis& basis) {
     pin_plunge_next_=true;
     invalidatePinResult();
     if (pin_trace_.level) tracePinLookup(tagged,serial,4);
+    pin_last_lookup_=5; pin_last_lookup_age_=-1;
     ++pin_stats_.sparse_cold_restores; ++pin_stats_.cache_misses;
     return LpReturn::kOk;
   }
@@ -2736,6 +2819,10 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
                      (unsigned long long)c->restore_hash, (long long)r.simplex_iterations, r.objective);
       ++c->nsolves[k]; c->niters[k] += std::max<LpCount>(0, r.simplex_iterations);
       if (r.simplex_iterations >= 64) ++c->nbig[k];
+      if (r.status == LpStatus::kObjectiveCutoff) {
+        ++c->ncut[k];
+        c->ncutiters[k] += std::max<LpCount>(0, r.simplex_iterations);
+      }
     }
   } native_check{pin_check_ && !pin_enabled_ && (request.hints & kLpHintBilevelPairTree) &&
                  request.start == LpStart::kWarm ? pin_check_.get() : nullptr, result};

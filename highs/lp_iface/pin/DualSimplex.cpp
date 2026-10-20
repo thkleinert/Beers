@@ -222,7 +222,13 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
     if (why) *why = "maximize model";
     return false;
   }
-  if (!lp_.load(model, why, true)) return false;
+  static const bool scaleLp = [] {
+    // R7 A/B only (0 = unscaled): the 31-trace replay saw declines on
+    // general30 / enigma and one enigma disagreement -- never a default.
+    const char* e = std::getenv("HBS_PIN_SCALE");
+    return !e || std::atoi(e) != 0;
+  }();
+  if (!lp_.load(model, why, scaleLp)) return false;
   n_ = lp_.numCol();
   m_ = lp_.numRow();
   const int nm = n_ + m_;
@@ -250,6 +256,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   rng_ = 0x2545F4914F6CDD1Dull ^ (perturbSeed * 0x9e3779b97f4a7c15ull);
   if (rng_ == 0) rng_ = 1;
   if (const char* e = std::getenv("HBS_PIN_MAX_UPDATES")) tol_.maxUpdates = std::max(1, std::atoi(e));
+  if (const char* e = std::getenv("HBS_PIN_DENSE_SWITCH")) tol_.denseSwitch = std::atof(e);  // R7 A/B
   if (const char* e = std::getenv("HBS_PIN_REFACTOR"))
     tol_.refactorPolicy = std::strcmp(e, "cost") == 0      ? 1
                           : std::strcmp(e, "nohalve") == 0 ? 2
@@ -3072,8 +3079,8 @@ bool DualSimplex::cutoffTrigger(double cutoff, bool atShiftRemoval) {
   if (cutoffScreenShadow) {
     double exact = -kLpInf;
     const bool ok = lagrangianBoundFrom(true, exact);
-    std::fprintf(stderr, "pin-cutoff-screen solve=%lld it=%lld est=%.12g exact=%.12g ok=%d cutoff=%.12g shifted=%zu obj=%.12g\n",
-                 (long long)counters_.solves, (long long)solveIterations_, est, exact, int(ok), cutoff,
+    std::fprintf(stderr, "pin-cutoff-screen ds=%p solve=%lld it=%lld est=%.12g exact=%.12g ok=%d cutoff=%.12g shifted=%zu obj=%.12g\n",
+                 (const void*)this, (long long)counters_.solves, (long long)solveIterations_, est, exact, int(ok), cutoff,
                  state_.shifted.size(), lp_.offset() + state_.objective);
   }
   if (!full) {
@@ -3669,6 +3676,25 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     // Auxiliary dual phase 1 (dualPhase1 = 2) for wrong signs left by the
     // repairs above or at entry.
     if (needPhase1_ && !phase1Active_) startPhase1();
+    {
+      // R7 diagnostic (HBS_PIN_TRAJ=k): every k-th iteration of a solve with
+      // a cutoff, the shifted objective, the screen and L(y) from the base
+      // and the shifted basic costs, relative to the cutoff (stderr).
+      static const int trajEvery = [] {
+        const char* e = std::getenv("HBS_PIN_TRAJ");
+        return e ? std::atoi(e) : 0;
+      }();
+      if (trajEvery > 0 && req.cutoff < kLpInf && solveIterations_ % trajEvery == 0 && !phase1Active_) {
+        double exact = -kLpInf;
+        const bool ok = lagrangianBoundFrom(true, exact);
+        double exactS = -kLpInf;
+        const bool okS = lagrangianBoundFrom(false, exactS);
+        std::fprintf(stderr, "pin-traj ds=%p solve=%lld it=%lld obj-c=%.6g est-c=%.6g L0-c=%.6g ok=%d Ls-c=%.6g okS=%d shifted=%zu infeas=%zu\n",
+                     (const void*)this, (long long)counters_.solves, (long long)solveIterations_,
+                     lp_.offset() + s.objective - req.cutoff, cutoffScreen() - req.cutoff, exact - req.cutoff, int(ok),
+                     exactS - req.cutoff, int(okS), s.shifted.size(), s.infeasList.size());
+      }
+    }
     // Cutoff (C5): exact Lagrangian bound once the objective passes it.
     if (!phase1Active_ && req.cutoff < kLpInf && lp_.offset() + s.objective > req.cutoff &&
         cutoffTrigger(req.cutoff, false)) {

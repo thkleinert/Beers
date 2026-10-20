@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <limits>
 
 namespace pinlp {
@@ -58,8 +60,43 @@ void LpTable::computeScaling(bool scale) {
     auto clampExp = [](double v) {
       return int32_t(std::max(-30.0, std::min(30.0, std::round(v))));
     };
+    static const int scaleMode = [] {
+      const char* e = std::getenv("HBS_PIN_SCALE_MODE");  // R7 A/B
+      return e ? std::atoi(e) : 0;
+    }();
+    if (scaleMode == 1) {
+      // Alternating column-then-row geometric equilibration, six fixed
+      // passes on real-valued factors, each factor clamped to 2^[-20, 20]
+      // and rounded to a power of two at the end (no early stop).
+      std::vector<double> rs(size_t(m_), 0.0), cs(size_t(n_), 0.0);  // log2 factors
+      for (int pass = 0; pass < 6; ++pass) {
+        std::fill(lo.begin(), lo.begin() + m_, inf);
+        std::fill(hi.begin(), hi.begin() + m_, -inf);
+        for (int j = 0; j < n_; ++j) {
+          double l = inf, h = -inf;
+          for (int32_t e = colStart_[size_t(j)]; e < colStart_[size_t(j) + 1]; ++e) {
+            const double v = la[size_t(e)] + rs[size_t(rowIndex_[size_t(e)])];
+            l = std::min(l, v);
+            h = std::max(h, v);
+          }
+          if (h >= l) cs[size_t(j)] = std::max(-20.0, std::min(20.0, -0.5 * (l + h)));
+          for (int32_t e = colStart_[size_t(j)]; e < colStart_[size_t(j) + 1]; ++e) {
+            const int i = rowIndex_[size_t(e)];
+            const double v = la[size_t(e)] + cs[size_t(j)];
+            lo[size_t(i)] = std::min(lo[size_t(i)], v);
+            hi[size_t(i)] = std::max(hi[size_t(i)], v);
+          }
+        }
+        for (int i = 0; i < m_; ++i)
+          if (hi[size_t(i)] >= lo[size_t(i)])
+            rs[size_t(i)] = std::max(-20.0, std::min(20.0, -0.5 * (lo[size_t(i)] + hi[size_t(i)])));
+      }
+      for (int i = 0; i < m_; ++i) rowExp_[size_t(i)] = int32_t(std::floor(rs[size_t(i)] + 0.5));
+      for (int j = 0; j < n_; ++j) colExp_[size_t(j)] = int32_t(std::floor(cs[size_t(j)] + 0.5));
+      scalePasses_ = 6;
+    }
     double before = worstRowRatio();
-    for (int pass = 0; pass < 4; ++pass) {
+    for (int pass = 0; pass < 4 && scaleMode != 1; ++pass) {
       // Rows (lo/hi hold the row extremes of the current scaling, from the
       // initial or the previous pass's ratio evaluation).
       for (int i = 0; i < m_; ++i)
@@ -82,6 +119,38 @@ void LpTable::computeScaling(bool scale) {
       const bool small = after > before - std::log2(1.0 / 0.9);
       before = after;
       if (pass >= 1 && small) break;
+    }
+  }
+  if (const char* e = std::getenv("HBS_PIN_SCALE_SHIFT")) {
+    // R7 A/B: global row/column split (B' = R B C is unchanged): rows by
+    // 2^k, columns by 2^-k (costs and duals / 2^k, primal values * 2^k).
+    const int k = std::atoi(e);
+    for (int i = 0; i < m_; ++i) rowExp_[size_t(i)] += k;
+    for (int j = 0; j < n_; ++j) colExp_[size_t(j)] -= k;
+  }
+  if (const char* path = std::getenv("HBS_PIN_SCALE_LOG")) {
+    // R7 diagnostic: the exponents of this load (one line per row / column).
+    if (FILE* f = std::fopen(path, "a")) {
+      std::fprintf(f, "LOAD m=%d n=%d passes=%d\n", m_, n_, scalePasses_);
+      std::vector<int> rn(size_t(m_), 0);
+      std::vector<double> rlo(size_t(m_), 1e300), rhi(size_t(m_), 0);
+      for (int j = 0; j < n_; ++j) {
+        double l = 1e300, h = 0;
+        for (int32_t e = colStart_[size_t(j)]; e < colStart_[size_t(j) + 1]; ++e) {
+          const int i = rowIndex_[size_t(e)];
+          const double a = std::fabs(colValue_[size_t(e)]);
+          ++rn[size_t(i)];
+          rlo[size_t(i)] = std::min(rlo[size_t(i)], a);
+          rhi[size_t(i)] = std::max(rhi[size_t(i)], a);
+          l = std::min(l, a);
+          h = std::max(h, a);
+        }
+        std::fprintf(f, "C %d nnz=%d exp=%d lo=%g hi=%g cost=%g\n", j, colStart_[size_t(j) + 1] - colStart_[size_t(j)],
+                     colExp_[size_t(j)], l, h, cost_[size_t(j)]);
+      }
+      for (int i = 0; i < m_; ++i)
+        std::fprintf(f, "R %d nnz=%d exp=%d lo=%g hi=%g\n", i, rn[size_t(i)], rowExp_[size_t(i)], rlo[size_t(i)], rhi[size_t(i)]);
+      std::fclose(f);
     }
   }
   rowScale_.resize(size_t(m_));
