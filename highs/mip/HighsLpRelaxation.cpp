@@ -1330,6 +1330,15 @@ void HighsLpRelaxation::loadModel() {
   }
 }
 
+void HighsLpRelaxation::openProbeTrace(const char* path) {
+  if (node_lp_trace_ || !path || !*path || mipsolver.submip) return;
+  if (!HighsLpBackend::from(lpsolver.get()) || mipsolver.options_mip_->threads != 1 ||
+      mipsolver.options_mip_->parallel == kHighsOnString)
+    return;
+  node_lp_trace_attempted_ = true;
+  node_lp_trace_.reset(new HighsNodeLpTrace(path, *mipsolver.model_));
+}
+
 void HighsLpRelaxation::resetToGlobalDomain(const HighsDomain& globaldom) {
   lpsolver->changeColBoundsRange(0, mipsolver.numCol() - 1,
                                  globaldom.col_lower_.data(),
