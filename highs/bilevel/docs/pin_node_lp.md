@@ -71,6 +71,34 @@ start: `PIN_NODE_SB_SHADOW`) and `HBS_PIN_SB_LOG=<path>` (trial outcomes and
 decisions of the main tree). Panel and decision:
 `~/benchmarks/pin-node-lp-20261018/reports/M8b-seam-log.md`.
 
+### Root re-solves (M10, `HBS_PIN_ROOT_ROUTE`, default off)
+
+`HBS_PIN_ROOT_ROUTE=1` routes the warm re-solves of the main MIP's root LP
+(`lps[0]` while `root_eval_active_`: the separation rounds' `resolveLp` after
+`addCuts`, the aging / `removeCuts` re-solve, `evaluateRootLp` after
+propagated bound changes) to the engine under `kLpHintRootResolve`, plus
+`kLpHintBilevelPairTree` on a pure-pair model (so the workspace carries on
+into the pair tree) or MIP-node workspace settings otherwise. The first solve
+after each `loadModel` (the cold root LP, or the warm one from a stored root
+basis after a restart) stays native; the engine starts from that native
+basis at the first routed solve (native start). Sub-MIPs, side-thread copies
+and every other LP object (complementarity probe, heuristic searches, SD,
+lambda probe) stay native. Statuses, exports, work charge and the decline
+path are the tree's. Report line `PIN_NODE_ROOT` (solves, shaped, accepted,
+declined, engine pivots, native starts, engine / native wall). Diagnostic
+`HBS_PIN_ROOT_LOG=<path>`: one `ROOTLP` line per solve of any LP object of
+the main MIP during the root evaluation (main / aux, first, warm, rows added /
+deleted since that object's previous solve, changed column / row bounds and
+costs, status, iterations, wall, engine outcome, three caller frames).
+Measured (M10, `~/benchmarks/pin-node-lp-20261018/reports/M10-seam-log.md`):
+the main LP's root re-solves are 5-15 per root and a few ms to 0.2 s in
+total except where the separation LP itself is large (neos-933966: 5 rounds,
+8.8-11.5 s native -> 6.1-8.0 s engine); the rest of the root's LP time is on
+other objects (complementarity probe, heuristic dives). Root seconds
+unchanged on 10 instances x 2 seeds (geo 1.002), 0 declines; the root loop can follow
+another degenerate vertex (general30-10: 11 -> 13 rounds, different root
+bound and tree).
+
 ## Engine `sparse` (pinlp, default)
 
 `pinlp::DualSimplex` (`highs/lp_iface/pin/`) is our own sparse dual simplex:

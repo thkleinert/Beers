@@ -272,6 +272,13 @@ enum LpHint : uint32_t {
   // class to the node engine.
   kLpHintStrongTrial = 1u << 4,
   kLpHintHeurDive = 1u << 5,
+  // M10: a warm re-solve of the main MIP's root LP after its first solve
+  // (cut rows appended / deleted, propagated bound edits; same solve
+  // contract as the tree hints).  Set under HBS_PIN_ROOT_ROUTE; with
+  // kLpHintBilevelPairTree as well for a pure-pair model (the engine
+  // workspace then carries on into the pair tree), alone otherwise (MIP-node
+  // workspace settings).
+  kLpHintRootResolve = 1u << 6,
 };
 
 // Sticky configuration, applied by configure().  Every field has a "leave

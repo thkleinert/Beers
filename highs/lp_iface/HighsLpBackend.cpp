@@ -475,6 +475,15 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)pin_stats_.anchor_sparse_calls[d],
         (long long)pin_stats_.anchor_dense_calls[d]);
     }
+    if (pin_stats_.root_solves > 0)
+      std::fprintf(stderr,"PIN_NODE_ROOT level=%d solves=%lld shaped=%lld accepted=%lld declined=%lld iters=%lld native_starts=%lld engine_s=%.6f native_s=%.6f\n",
+        pin_report_level_,(long long)pin_stats_.root_solves,(long long)pin_stats_.root_shaped,
+        (long long)pin_stats_.root_accepted,(long long)pin_stats_.root_declined,
+        (long long)pin_stats_.root_iterations,(long long)pin_stats_.root_native_starts,
+        pin_stats_.root_engine_seconds,pin_stats_.root_native_seconds);
+    std::fprintf(stderr,"PIN_NODE_EXPORTS level=%d engine_calls=%lld engine_s=%.6f native_calls=%lld native_s=%.6f\n",
+      pin_report_level_,(long long)pin_stats_.export_calls[0],pin_stats_.export_seconds[0],
+      (long long)pin_stats_.export_calls[1],pin_stats_.export_seconds[1]);
     std::fprintf(stderr,"PIN_NODE_MIP level=%d mip_attempts=%lld mip_accepted=%lld engine_s=%.6f native_s=%.6f drops=%lld row_add=%lld row_delete=%lld loads=%lld seeds=%lld native_starts=%lld\n",
       pin_report_level_,(long long)pin_stats_.mip_attempts,(long long)pin_stats_.mip_accepted,
       pin_stats_.mip_engine_seconds,pin_stats_.mip_native_seconds,
@@ -2745,7 +2754,7 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
   LpCount attempted_pin_pivots=0;
   bool sparse_declined = false;
   const bool pin_shape = pin_enabled_ && !node_lp_trace_ &&
-      (request.hints & (kLpHintBilevelPairTree | kLpHintMipTreeNode)) &&
+      (request.hints & (kLpHintBilevelPairTree | kLpHintMipTreeNode | kLpHintRootResolve)) &&
       request.start == LpStart::kWarm && num_crossed_ == 0 &&
       effectiveMethod(request.method) == LpMethod::kDualSimplex &&
       request.presolve != LpToggle::kOn && !chain_ &&
@@ -2755,8 +2764,26 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       request.time_limit > 0 &&
       (!request.interrupt || !request.interrupt->load(std::memory_order_relaxed));
   const bool mip_node = pin_shape && (request.hints & kLpHintMipTreeNode);
-  if (mip_node) {
-    ++pin_stats_.mip_attempts;
+  // M10: a root re-solve without the pair-tree hint is a MIP-model root
+  // (MIP-node workspace settings).
+  const bool root_solve = (request.hints & kLpHintRootResolve) != 0;
+  const bool mip_workspace = mip_node ||
+      (pin_shape && root_solve && !(request.hints & kLpHintBilevelPairTree));
+  struct RootScope {
+    PinNodeStats* s; bool on; bool accepted;
+    std::chrono::steady_clock::time_point t0;
+    ~RootScope() {
+      if (!on) return;
+      const double w = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      if (accepted) s->root_engine_seconds += w; else s->root_native_seconds += w;
+    }
+  } root_scope{&pin_stats_, root_solve, false, whole_start};
+  if (root_solve) {
+    ++pin_stats_.root_solves;
+    if (pin_shape) ++pin_stats_.root_shaped;
+  }
+  if (mip_node) ++pin_stats_.mip_attempts;
+  if (mip_workspace) {
     // The routing of a backend does not change (a relaxation is either a
     // pair tree or a MIP tree); a workspace built before the first MIP-node
     // request is rebuilt with the MIP-node settings.
@@ -2770,8 +2797,20 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
     ++pin_stats_.attempts;
     if (aux_class >= 0) ++pin_stats_.aux_shaped[aux_class];
     if(effective_iteration_limit<kLpCountInf) ++pin_stats_.finite_iteration_attempts;
-    if (solveSparsePin(request, effective_iteration_limit, whole_start, result,
-                       attempted_pin_pivots)) {
+    const int64_t native_starts_before = pin_stats_.sparse_native_starts;
+    const bool sparse_ok = solveSparsePin(request, effective_iteration_limit, whole_start,
+                                          result, attempted_pin_pivots);
+    if (root_solve) {
+      pin_stats_.root_native_starts += pin_stats_.sparse_native_starts - native_starts_before;
+      if (sparse_ok) {
+        root_scope.accepted = true;
+        ++pin_stats_.root_accepted;
+        pin_stats_.root_iterations += std::max<LpCount>(0, result.simplex_iterations);
+      } else {
+        ++pin_stats_.root_declined;
+      }
+    }
+    if (sparse_ok) {
       if (aux_class >= 0) {
         ++pin_stats_.aux_accepted[aux_class];
         pin_stats_.aux_engine_seconds[aux_class] += std::chrono::duration<double>(
@@ -3095,8 +3134,23 @@ const LpIndex* HighsLpBackend::basicHeader() const {
   return header_scratch_.data();
 }
 
+namespace {
+// M10 diagnostic: wall of one export call, by the side that answers it.
+struct ExportTimer {
+  int64_t* calls; double* seconds;
+  std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+  ExportTimer(int64_t* c, double* s) : calls(c), seconds(s) {}
+  ~ExportTimer() {
+    ++*calls;
+    *seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+  }
+};
+}  // namespace
+
 LpReturn HighsLpBackend::basisInverseRow(LpIndex position,
                                          LpSparseVector& row) {
+  const int side = pin_ ? 0 : 1;
+  ExportTimer timer(&pin_stats_.export_calls[side], &pin_stats_.export_seconds[side]);
   const LpIndex num_row = numRows();
   if (pin_) {
     lp_iface_highs::prepareDense(num_row,row);
@@ -3118,6 +3172,8 @@ LpReturn HighsLpBackend::basisInverseRow(LpIndex position,
 }
 
 LpReturn HighsLpBackend::basisInverseRowDense(LpIndex position, double* row) {
+  const int side = pin_ ? 0 : 1;
+  ExportTimer timer(&pin_stats_.export_calls[side], &pin_stats_.export_seconds[side]);
   if (row == nullptr) return LpReturn::kError;
   if (pin_) return pin_->inverseRow(position,row) ? LpReturn::kOk : LpReturn::kError;
   return returnFromHighs(
@@ -3126,6 +3182,8 @@ LpReturn HighsLpBackend::basisInverseRowDense(LpIndex position, double* row) {
 
 LpReturn HighsLpBackend::tableauRow(LpIndex position, LpSparseVector& row,
                                     const LpSparseVector* binv_row) {
+  const int side = pin_ ? 0 : 1;
+  ExportTimer timer(&pin_stats_.export_calls[side], &pin_stats_.export_seconds[side]);
   const LpIndex num_col = numCols();
   if (pin_) {
     lp_iface_highs::prepareDense(num_col,row);
@@ -3166,6 +3224,8 @@ LpReturn HighsLpBackend::tableauRow(LpIndex position, LpSparseVector& row,
 
 LpReturn HighsLpBackend::tableauRowDense(LpIndex position, double* row,
                                         const double* binv_row) {
+  const int side = pin_ ? 0 : 1;
+  ExportTimer timer(&pin_stats_.export_calls[side], &pin_stats_.export_seconds[side]);
   if (row == nullptr) return LpReturn::kError;
   if (pin_) return pin_->tableauRow(position,row,binv_row) ? LpReturn::kOk : LpReturn::kError;
   return returnFromHighs(
@@ -3173,6 +3233,8 @@ LpReturn HighsLpBackend::tableauRowDense(LpIndex position, double* row,
 }
 
 LpReturn HighsLpBackend::tableauColumn(LpIndex col, LpSparseVector& column) {
+  const int side = pin_ ? 0 : 1;
+  ExportTimer timer(&pin_stats_.export_calls[side], &pin_stats_.export_seconds[side]);
   const LpIndex num_row = numRows();
   lp_iface_highs::prepareDense(num_row, column);
   if (pin_) {

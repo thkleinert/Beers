@@ -158,6 +158,27 @@ class HighsLpRelaxation {
   // search (main or sub-MIP), 2 a heuristic search.
   uint8_t pin_trial_context_ = 0;
   bool pin_sepa_context_ = false;  // M9 follow-up: node separation / aging re-solves
+  // M10: this is the main MIP's LP inside the root evaluation, past its
+  // first solve, warm: the root re-solve route applies.
+  bool pinRootRouteApplies() const;
+  // M10 diagnostic (HBS_PIN_ROOT_LOG=<path>): one line per solve of any LP
+  // object of the main MIP during the root evaluation, with what changed
+  // in this object's LP since its previous logged solve.
+  struct RootCensusSnap {
+    bool valid = false;
+    std::vector<double> col_lower, col_upper, col_cost, row_lower, row_upper;
+    std::vector<std::pair<int, int>> rows;  // (origin, index) per LP row
+  };
+  RootCensusSnap root_snap_;
+  // Solves of this LP since its last loadModel (M10: the first one of the
+  // root, cold or from a stored root basis, stays native).
+  int64_t solves_since_load_ = 0;
+  void rootCensus(bool before, uint32_t hints, double seconds);
+  struct RootCensusPre {
+    bool on = false, warm = false, first = false;
+    int rows_add = 0, rows_del = 0, col_bnd = 0, row_bnd = 0, cost = 0;
+    int64_t accepted = 0, declined = 0;
+  } root_pre_;
   // M8b: a node solve of a heuristic search's evaluateNode (dives).
   bool pin_dive_context_ = false;
   // lpsolver->solve, recorded by HBS_NODE_LP_TRACE when a trace is open
@@ -215,6 +236,11 @@ class HighsLpRelaxation {
   // conflict-path aging; roots, probes and heuristics stay native.
   void setPinSepaContext(bool on) { pin_sepa_context_ = on; }
   static bool pinSepaEnabled();
+  // M10 (HBS_PIN_ROOT_ROUTE): the warm re-solves of the main MIP's root LP
+  // (after cuts, aging, propagated bound changes) on the node engine,
+  // kLpHintRootResolve.  The first (cold) root solve, sub-MIPs, side-thread
+  // copies and every other LP object (probes, heuristics, SD) stay native.
+  static bool pinRootEnabled();
 
   void setProfiling(HighsProfiling* profiling);
   // A private profiling target for a copy solved off the MIP's solve thread
