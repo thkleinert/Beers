@@ -52,6 +52,7 @@
 #include <vector>
 
 #include "Highs.h"
+#include "lp_iface/pin/PinTimers.h"
 #include "lp_iface/pin/DualSimplex.h"
 #include "pin_record_options.h"
 #include "pin_replay.h"
@@ -1418,6 +1419,64 @@ void testSeedAndExchange() {
   std::cout << "seed/exchange: exchange restores " << exchanged << '\n';
 }
 
+// R5: PRICE in the column regime (rho >= 10% dense) taken row-wise over the
+// ascending rho rows must give bitwise the column pass's alphaRow, hence
+// identical pivots: two engines, row pass forced vs off, run the same cold
+// solve and warm edit rounds (incl. fixings, whose columns may still sit in
+// the eligible row lists) and must agree on status, iterations and the
+// objective bits.
+void testPriceRowsBitwise() {
+  std::mt19937 rng(5150);
+  std::uniform_real_distribution<double> U(0, 1);
+  int64_t rowPasses = 0;
+  int compared = 0;
+  for (int trial = 0; trial < 200; ++trial) {
+    const int m = 5 + int(U(rng) * 60), n = 5 + int(U(rng) * 90);
+    RandomLp R = makeRandom(rng, m, n, 0.1 + U(rng) * 0.4, trial % 3 == 2);
+    LpModel md = R.md;
+    DualSimplex a, b;
+    a.priceAscendingRows = true;
+    a.priceRowsShare = 1e30;  // every column-regime PRICE row-wise
+    b.priceAscendingRows = false;
+    if (!a.load(md) || !b.load(md)) continue;
+    if (!a.data().rowSortedColumns()) continue;
+    PinRequest req;
+    LpBasis none;
+    PinResult ra = a.solveFromBasis(none, req), rb = b.solveFromBasis(none, req);
+    const std::string tag = "price-rows trial " + std::to_string(trial);
+    auto same = [&](const PinResult& x, const PinResult& y, const std::string& t) {
+      check(x.status == y.status && x.iterations == y.iterations &&
+                std::memcmp(&x.objective, &y.objective, sizeof(double)) == 0,
+            t + ": " + pinStatusName(x.status) + "/" + pinStatusName(y.status) + " it " +
+                std::to_string(x.iterations) + "/" + std::to_string(y.iterations) + " obj " +
+                fmt(x.objective) + "/" + fmt(y.objective));
+      // The updated reduced costs carry every PRICE result of the solve.
+      if (a.hasState() && b.hasState()) {
+        const size_t nv = size_t(a.numCol() + a.numRow());
+        check(std::memcmp(a.state().d.data(), b.state().d.data(), nv * sizeof(double)) == 0 &&
+                  std::memcmp(a.state().x.data(), b.state().x.data(), nv * sizeof(double)) == 0,
+              t + ": d / x bits differ");
+      }
+    };
+    same(ra, rb, tag + " cold");
+    if (ra.status != PinStatus::kOptimal || !a.hasState() || !b.hasState()) continue;
+    const std::vector<double> cl0 = md.col_lower, cu0 = md.col_upper;
+    LpModel moved = md;
+    for (int round = 0; round < 6; ++round) {
+      PinEdits ed = randomEdits(rng, moved, a, cl0, cu0);
+      ra = a.solve(ed, req);
+      rb = b.solve(ed, req);
+      same(ra, rb, tag + " warm " + std::to_string(round));
+      if (!a.hasState() || !b.hasState()) break;
+    }
+    ++compared;
+    rowPasses += a.counters().priceRowsAscending;
+    check(b.counters().priceRowsAscending == 0, tag + ": row pass ran while off");
+  }
+  check(rowPasses > 0, "price-rows: the row pass never ran");
+  std::cout << "price-rows: lps=" << compared << " rowPasses=" << rowPasses << '\n';
+}
+
 void testRandom() {
   std::vector<uint32_t> seeds = {20261018u};
   int trials = 160;
@@ -1500,6 +1559,13 @@ void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs)
     RandomLp R = makeRandom(rng, m, n, 0.05 + U(rng) * 0.3, bad);
     LpModel md = R.md;
     DualSimplex ds;
+    // HBS_PIN_FUZZ_LANE=1: the lambda-cleanup lane's configuration (R4):
+    // approximate DSE update (primal weights follow it), tolP 1e-9.
+    static const bool lane = std::getenv("HBS_PIN_FUZZ_LANE") && std::atoi(std::getenv("HBS_PIN_FUZZ_LANE")) != 0;
+    if (lane) {
+      ds.weightUpdate = 2;
+      ds.tolerances().primal = 1e-9;
+    }
     if (!ds.load(md)) {
       check(false, "costedit load");
       continue;
@@ -1508,6 +1574,7 @@ void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs)
     // perturbation of the dual path (the cleanup instance runs it off).
     ds.primalPricing = U(rng) < 0.8 ? 1 : 0;
     ds.primalExactWeights = U(rng) < 0.8;
+    if (lane) ds.primalExactWeights = -1;
     ds.primalPerturb = U(rng) < 0.8;
     if (U(rng) < 0.3) ds.primalPerturbAfter = 0;
     ds.entryPerturb = U(rng) < 0.5;
@@ -1733,6 +1800,61 @@ void testCostEditHand() {
 }
 
 
+// R4: zero-cost recession rays.  min x2 s.t. x0 - x1 = 0, x0 + x2 >= 1,
+// x0, x1 >= 0 unbounded above, 0 <= x2 <= 10.  x0 = x1 = t grows without
+// bound at cost c0 t.  A cost edit c0 = -5e-9 (-0.05 tolD) leaves an
+// unboxed wrong sign beyond the 0.01 tolD cleanup threshold whose primal
+// direction is unblocked but improves by less than the dual tolerance: the
+// lambda-cleanup lane on enigma hit exactly this (zero-cost lambda rays,
+// d_q noise of y ~ 1e7) and declined (unproven_unbounded /
+// dual_infeasible_after_shift).  Certified as a zero-cost ray it is
+// exempted: Optimal.  Without the exemption: the decline.  A real
+// improvement (c0 = -1e-3) stays Unbounded.
+void testZeroCostRay() {
+  Dense A{2, 3, {1, -1, 0, 1, 0, 1}};
+  const LpModel md = toModel(A, {0, 0, 1}, {0, 0, 0}, {inf, inf, 10}, {0, 1}, {0, inf});
+  for (int on : {1, 0}) {
+    for (int method : {0, 2}) {
+      DualSimplex ds;
+      ds.entryPerturb = false;
+      ds.rayExemptOn = on != 0;
+      const std::string tag = std::string("zero-cost ray exempt=") + std::to_string(on) + " method=" +
+                              std::to_string(method);
+      check(ds.load(md), tag + " load");
+      PinRequest req;
+      LpBasis none;
+      PinResult r = ds.solveFromBasis(none, req);
+      check(r.status == PinStatus::kOptimal && std::fabs(r.objective) <= 1e-12, tag + " cold optimum 0");
+      PinEdits ed;
+      ed.costs = {{0, -5e-9}};
+      req.method = method == 0 ? PinMethod::kAuto : PinMethod::kPrimal;
+      r = ds.solve(ed, req);
+      if (on) {
+        check(r.status == PinStatus::kOptimal && std::fabs(r.objective) <= 1e-6,
+              tag + " tiny improvement: " + pinStatusName(r.status) + " " + pinDeclineName(r.reason) + " " +
+                  fmt(r.objective));
+        check(ds.counters().rayExempts >= 1, tag + " no exemption counted");
+      } else {
+        check(r.status != PinStatus::kOptimal || ds.counters().rayExempts == 0, tag + " exemption while off");
+        check(r.status != PinStatus::kUnbounded, tag + " tiny improvement claimed Unbounded");
+      }
+      // A real improvement along the same ray stays Unbounded.
+      DualSimplex ub;
+      ub.entryPerturb = false;
+      ub.rayExemptOn = on != 0;
+      check(ub.load(md), tag + " load 2");
+      req.method = PinMethod::kAuto;
+      r = ub.solveFromBasis(none, req);
+      ed.costs = {{0, -1e-3}};
+      req.method = method == 0 ? PinMethod::kAuto : PinMethod::kPrimal;
+      r = ub.solve(ed, req);
+      check(r.status == PinStatus::kUnbounded,
+            tag + " real improvement: " + pinStatusName(r.status) + " " + pinDeclineName(r.reason));
+    }
+  }
+  std::cout << "zero-cost-ray: ok\n";
+}
+
 // Regressions of the long cost-edit fuzz (HBS_PIN_FUZZ=1): seed 1 trial 1745
 // round 5 and seed 4 trial 1082 round 7, captured with
 // HBS_PIN_COST_CAPTURE=seed,trial,round,path (round start: model, basis,
@@ -1855,6 +1977,7 @@ void testCostEditRegressions() {
 
 void testCostEdits() {
   testCostEditHand();
+  testZeroCostRay();
   testCostEditRegressions();
   std::vector<uint32_t> seeds = {20261019u};
   int trials = 160;
@@ -2334,6 +2457,14 @@ void testCostWorkloads() {
     DualSimplex A, B, C;
     A.entryPerturb = false;
     B.entryPerturb = false;
+    // HBS_PIN_COSTWL_LANE=1: the lambda-cleanup lane's configuration
+    // (approximate DSE update, tolP 1e-9; R4).
+    if (const char* e = std::getenv("HBS_PIN_COSTWL_LANE"))
+      if (std::atoi(e) != 0)
+        for (DualSimplex* x : {&A, &B, &C}) {
+          x->weightUpdate = 2;
+          x->tolerances().primal = 1e-9;
+        }
     if (!A.load(md) || !B.load(md) || !C.load(md)) {
       check(false, "costwl " + name + " load");
       continue;
@@ -2443,6 +2574,12 @@ void testCostWorkloads() {
 }  // namespace
 
 int main(int argc, char** argv) {
+  // Kernel cycle counters on for the reports (R4: off by default in the
+  // solver); HBS_PIN_TIMERS=0 measures without them.
+  {
+    const char* e = std::getenv("HBS_PIN_TIMERS");
+    pinlp::setPinTimers(e == nullptr || std::atoi(e) != 0);
+  }
   (void)argc;
   (void)argv;
   const char* parts = std::getenv("HBS_PIN_PARTS");
@@ -2454,6 +2591,7 @@ int main(int argc, char** argv) {
     testPhase1Release();
     testRatioGroup();
     testPerturbFreeAbort();
+    testPriceRowsBitwise();
     testToleranceEdges();
     testTightCutoff();
   }

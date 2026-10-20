@@ -310,6 +310,9 @@ class HighsLpBackend : public LpSolverInterface {
   // the solves it wants recorded and disarms it with nullptr; the backend
   // does not own the trace.  A tuned-backend diagnostic: no other backend
   // has it.
+  // Label of the PIN_NODE_LP report lines (HBS_PIN_NODE_LP_REPORT): the
+  // owning MIP's sub-MIP level (0 = main MIP), -1 when not set.
+  void setPinReportLevel(int level) { pin_report_level_ = level; }
   void setNodeLpTrace(HighsNodeLpTrace* trace, bool tree) {
     node_lp_trace_ = trace;
     node_lp_trace_tree_ = tree;
@@ -409,6 +412,25 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t sparse_boxed_scans=0, sparse_boxed_hits=0, sparse_boxed_flips=0;
     double sparse_boxed_cycles=0;
     double sparse_cycles[10]={0};
+    // M8 (HBS_PIN_MIP_NODES): tree solves routed by kLpHintMipTreeNode, and
+    // the structural epochs that drop a loaded engine workspace (the next
+    // tree solve reloads and reseeds): rows added (cuts), rows deleted
+    // (aging), and all drops (column add, coefficient, raw access...).
+    int64_t mip_attempts=0, mip_accepted=0;
+    double mip_engine_seconds=0, mip_native_seconds=0;
+    int64_t drops_all=0, drops_row_add=0, drops_row_delete=0;
+    // M8b: solves marked kLpHintStrongTrial [0] / kLpHintHeurDive [1]: all,
+    // engine-shaped, accepted by the engine, declined to native; wall of all
+    // and of the accepted ones; simplex iterations of all.
+    int64_t aux_solves[2]={0,0}, aux_shaped[2]={0,0}, aux_accepted[2]={0,0};
+    int64_t aux_declined[2]={0,0}, aux_iterations[2]={0,0};
+    double aux_seconds[2]={0,0}, aux_engine_seconds[2]={0,0};
+    // HBS_PIN_SB_SHADOW=1: engine trials re-solved natively from the same
+    // start statuses: compared, same verdict class (prune = cutoff or
+    // infeasible; optimal; other), both optimal, of those objective within
+    // 1e-9 relative and same vertex (max |x| difference <= 1e-7); native
+    // iterations.
+    int64_t sb_shadow[6]={0,0,0,0,0,0};
   };
   const PinNodeStats& pinNodeStats() const { return pin_stats_; }
   // Engine `sparse`: snapshots that shared their base checkpoint so far
@@ -679,6 +701,11 @@ class HighsLpBackend : public LpSolverInterface {
   enum class PinEngineChoice { kAuto, kPacked, kRevised, kSparse, kInvalid };
   PinEngineChoice pin_engine_ = PinEngineChoice::kAuto;
   bool pin_enabled_ = false, pin_current_ = false, pin_seen_node_ = false;
+  int pin_report_level_ = -1;
+  // Counts a structural drop of a loaded engine workspace (M8 report).
+  void notePinStructuralDrop(int64_t PinNodeStats::*counter) {
+    if (pin_ws_) ++(pin_stats_.*counter);
+  }
   double pin_effort_ = 0;
   // Engine `sparse`: deterministic effort charged for its solves, in native
   // synthetic ticks.  Without it the deterministic work clock (synthetic
@@ -695,6 +722,7 @@ class HighsLpBackend : public LpSolverInterface {
   bool pin_tick_rate_ = false;
   double pin_tick_cap_min_iters_ = 2000;  // HBS_PIN_TICKS_CAP_MIN_ITERS: native sample needed to cap
   double pin_tick_cap_ = 1.5;  // HBS_PIN_TICKS_CAP: x native ticks/iteration, 0 = off
+  double pin_tick_floor_ = 0.7;  // HBS_PIN_TICKS_FLOOR: x native ticks/iteration, 0 = off
   double pin_charge_native_ = 0, pin_charge_uncapped_ = 0;  // diagnostics
   double pin_work_seen_ = 0;
   bool pin_post_decline_ = false;  // the last pair-tree solve was a decline
@@ -705,6 +733,10 @@ class HighsLpBackend : public LpSolverInterface {
   // Engine `sparse`: the resident workspace and the edit log.
   std::shared_ptr<pinlp::PinWorkspace> pin_ws_;
   bool pin_ws_refused_ = false;
+  // R5: this backend's tree solves are integer-branching MIP nodes
+  // (kLpHintMipTreeNode); their workspace runs without the entry cost
+  // perturbation (see sparseWorkspace).
+  bool pin_mip_lp_ = false;
   std::vector<LpIndex> pin_dirty_[2];      // [0] columns, [1] rows
   std::vector<uint8_t> pin_dirty_mark_[2];
   bool pin_log_overflow_ = false;

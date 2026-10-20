@@ -54,6 +54,9 @@ class LpData {
   const int32_t* colStart() const { return colStart_.data(); }
   const int32_t* rowIndex() const { return rowIndex_.data(); }
   const double* colValue() const { return colValue_.data(); }
+  // Every column lists its rows in ascending order (R5: a row-wise pass in
+  // ascending rows then sums each column in the CSC order).
+  bool rowSortedColumns() const { return rowSortedColumns_; }
   // CSR: row i holds colIndex/rowValue [rowStart[i], rowStart[i+1]).
   const int32_t* rowStart() const { return rowStart_.data(); }
   const int32_t* colIndex() const { return colIndex_.data(); }
@@ -95,6 +98,7 @@ class LpData {
   bool maximize_ = false;
   double offset_ = 0;
   std::vector<int32_t> colStart_, rowIndex_;
+  bool rowSortedColumns_ = true;
   DoubleArray colValue_;
   std::vector<int32_t> rowStart_, colIndex_;
   DoubleArray rowValue_;

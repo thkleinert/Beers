@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "PinTraceReader.h"
+#include "lp_iface/pin/PinTimers.h"
 #include "lp_iface/pin/BasisFactor.h"
 #include "lp_iface/pin/LpData.h"
 
@@ -2157,6 +2158,12 @@ void testFt() {
 }  // namespace
 
 int main(int argc, char** argv) {
+  // Kernel cycle counters on for the reports (R4: off by default in the
+  // solver); HBS_PIN_TIMERS=0 measures without them.
+  {
+    const char* e = std::getenv("HBS_PIN_TIMERS");
+    pinlp::setPinTimers(e == nullptr || std::atoi(e) != 0);
+  }
   const std::string only = argc > 1 ? argv[1] : "";
   if (only.empty() || only == "random") testRandom();
   if (only.empty() || only == "update") testUpdates();

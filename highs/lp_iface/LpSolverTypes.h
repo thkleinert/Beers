@@ -257,6 +257,21 @@ enum LpHint : uint32_t {
   // row-side edits.  The HiGHS backend may answer it with its resident
   // pinlp instance (HBS_PIN_CLEANUP).
   kLpHintBilevelCleanup = 1u << 2,
+  // Actual tree node (main tree or a sub-MIP's own tree) of a model that
+  // the pair-tree hint does not cover: integer branching and/or no
+  // complementarity pairs.  Same solve contract as kLpHintBilevelPairTree
+  // (bound edits since the last solve, cutoff, statuses); set only under
+  // HBS_PIN_MIP_NODES (HighsLpRelaxation::solveLpWith).
+  kLpHintMipTreeNode = 1u << 3,
+  // Class markers (M8b), counted by the HiGHS backend's report; they route
+  // nothing by themselves.  A strong-branching trial solve (child bound
+  // edits from the node's iterate, then the iterate restored) or the
+  // re-solve of the node after its trials; and a node solve of a heuristic
+  // dive (an inheuristic search on its own LP copy).  The relaxation adds
+  // the tree hint above as well when HBS_PIN_STRONG / HBS_PIN_DIVE route the
+  // class to the node engine.
+  kLpHintStrongTrial = 1u << 4,
+  kLpHintHeurDive = 1u << 5,
 };
 
 // Sticky configuration, applied by configure().  Every field has a "leave

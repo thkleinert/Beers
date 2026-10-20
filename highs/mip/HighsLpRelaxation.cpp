@@ -177,6 +177,36 @@ void HighsLpRelaxation::setSerialNodeLps() {
   applySettings();
 }
 
+bool HighsLpRelaxation::pinMipNodesEnabled() {
+  static const bool on = [] {
+    const char* v = std::getenv("HBS_PIN_MIP_NODES");
+    return v && std::string(v) == "1";
+  }();
+  return on;
+}
+
+// Default on (M8b panel: B&B 0.835x of the MIP-node route without it, SB
+// time share 0.21-0.33 -> 0.09-0.16, main-tree engine restarts 247-475 ->
+// 12-116); inert unless a tree route is on.  HBS_PIN_STRONG=0 keeps trials
+// native.
+bool HighsLpRelaxation::pinStrongEnabled() {
+  static const bool on = [] {
+    const char* v = std::getenv("HBS_PIN_STRONG");
+    return !v || std::string(v) == "1";
+  }();
+  return on;
+}
+
+// Default off (M8b panel: no gain; dives run on their own LP copies, so they
+// never evicted the tree's engine, and each copy pays a workspace load).
+bool HighsLpRelaxation::pinDiveEnabled() {
+  static const bool on = [] {
+    const char* v = std::getenv("HBS_PIN_DIVE");
+    return v && std::string(v) == "1";
+  }();
+  return on;
+}
+
 LpSolveRequest HighsLpRelaxation::makeRequest(LpMethod method) const {
   LpSolveRequest request;
   request.method = method;
@@ -200,13 +230,46 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
   request.hints = hints;
   // The native warm fast lane also serves roots, probes and auxiliaries.
   // Independent node engines need the narrower actual pure-pair tree route.
-  if (tree_lp_trace_context_ && !side_thread_mode_ &&
-      mipsolver.mipdata_->integral_cols.empty() &&
-      mipsolver.mipdata_->numComplementarityPairs()>0)
+  const bool pair_model = mipsolver.mipdata_->integral_cols.empty() &&
+                          mipsolver.mipdata_->numComplementarityPairs() > 0;
+  if (tree_lp_trace_context_ && !side_thread_mode_ && pair_model)
     request.hints |= kLpHintBilevelPairTree;
+  // M8: every other tree node (integer branching, no pairs, sub-MIP trees)
+  // under HBS_PIN_MIP_NODES.  An integer branching bound is a column bound
+  // edit like a pair pin; cuts and aging are structural epochs the backend
+  // answers by dropping the engine (reseed at the next tree solve).
+  else if (pin_tree_node_context_ && !side_thread_mode_ &&
+           pinMipNodesEnabled())
+    request.hints |= kLpHintMipTreeNode;
+  // M8b: strong-branching trials and heuristic dive nodes.  A trial is the
+  // checkpoint pattern of the engine's contract: saveIterate keeps the
+  // node's engine state, the child's bound edits go into the edit log, the
+  // trial solves with this request's cutoff and limits, restoreIterate
+  // reinstalls the state and the next solve replays the edits since it.
+  // Routed under the same tree hint as the search's node solves, so a trial
+  // runs on the engine only where the nodes do (a trial of a heuristic
+  // search needs HBS_PIN_DIVE as well).
+  else if (!side_thread_mode_ && (pin_trial_context_ || pin_dive_context_)) {
+    const bool route =
+        pin_trial_context_
+            ? pinStrongEnabled() &&
+                  (pin_trial_context_ == 1 || pinDiveEnabled())
+            : pinDiveEnabled();
+    if (route) {
+      if (pair_model && !mipsolver.submip)
+        request.hints |= kLpHintBilevelPairTree;
+      else if (pinMipNodesEnabled())
+        request.hints |= kLpHintMipTreeNode;
+    }
+  }
+  if (pin_trial_context_) request.hints |= kLpHintStrongTrial;
+  if (pin_dive_context_) request.hints |= kLpHintHeurDive;
+  const bool tree_node =
+      !(request.hints & (kLpHintStrongTrial | kLpHintHeurDive));
   static const bool s2_on = std::getenv("HBS_S2_SHADOW") != nullptr;
   LpBasis s2_start;
-  const bool s2 = s2_on && (request.hints & kLpHintBilevelPairTree) &&
+  const bool s2 = s2_on && tree_node &&
+                  (request.hints & kLpHintBilevelPairTree) &&
                   !side_thread_mode_ && lpsolver->basisValid();
   if (s2) lpsolver->getBasis(s2_start);
   s2_shadow_valid = false;
@@ -215,7 +278,7 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
     solveTraced(request, result);
   else
     lpsolver->solve(request, result);
-  if (request.hints & kLpHintBilevelPairTree) logPairTreeSolve();
+  if (tree_node && (request.hints & kLpHintBilevelPairTree)) logPairTreeSolve();
   if (s2) s2ShadowSolve(s2_start);
   return lpsolver->lastResult();
 }
@@ -698,6 +761,7 @@ HighsLpRelaxation::HighsLpRelaxation(const HighsMipSolver& mipsolver)
   // simplex tuning block.
   if (HighsLpBackend* backend = HighsLpBackend::from(lpsolver.get())) {
     backend->setEntry(HighsLpEntry::kOptimizeLp);
+    backend->setPinReportLevel(int(mipsolver.submip_level));
     backend->setBarrierSolver(mipsolver.options_mip_->mip_lp_solver ==
                                       kHipoString
                                   ? kHipoString

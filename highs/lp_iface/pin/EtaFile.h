@@ -11,13 +11,21 @@
 // After truncation the pool is reused from start[t'] on, so the live eta
 // work E = start[t] is a function of the live state only.
 //
-// Row index (5.3): per-row singly linked lists over an append-only entry
-// pool (slot, serial, value, next); appends link the off-pivot entries and
-// the pivot entry.  An entry is live iff slot <= t and slotSerial[slot] ==
-// serial.  It is maintained whenever enabled at reset (simplest: the
-// decision which BTRAN path to use is then per call, from E, t and the
-// rhs density).  Stale entries stay until the next reset; their count feeds
-// the refactor trigger.
+// Row index (5.3): per-row contiguous lists of (slot, value, serial),
+// ascending in slot (R4; was singly linked lists over one pool); appends
+// add the off-pivot entries and the pivot entry.  An entry is live iff
+// slot <= t and slotSerial[slot] == serial.  Before an append to a row,
+// its dead tail (slot >= the new slot, or a stale serial) is popped, so a
+// row is always a live prefix followed by a dead tail (truncation only
+// kills slots above t): traversals stop at the first dead entry, and the
+// backward substitution of slot j stops at the first entry with slot >= j.
+// Each (row, slot) pair has at most one entry, so the per-slot
+// accumulators receive the same terms in the same order as with the
+// linked lists (bitwise identical results).  The work counts and the
+// refactor trigger use the linked-list lengths (rowCount_: entries ever
+// appended to the row since reset; rowUsed_: the pool size), as before.
+// It is maintained whenever enabled at reset (simplest: the decision which
+// BTRAN path to use is then per call, from E, t and the rhs density).
 #ifndef LP_IFACE_PIN_ETA_FILE_H_
 #define LP_IFACE_PIN_ETA_FILE_H_
 
@@ -86,18 +94,18 @@ class EtaFile {
   std::vector<double> growth_;    // per slot: max growth of slots 1..j
   std::vector<int32_t> pIdx_;
   DoubleArray pVal_;
-  // Row index.
-  // One pool of row-list entries (M4e: one capacity check per append, one
-  // cache line per visited entry instead of four arrays).
+  // Row index (R4: contiguous per-row lists, see the file comment).
   struct RowEntry {
     int32_t slot;
-    int32_t next;
     uint64_t serial;
     double value;
   };
-  std::vector<int32_t> rowHead_;
-  std::vector<RowEntry> rows_;
+  void pushRow(int i, int32_t slot, uint64_t serial, double value);
+  std::vector<std::vector<RowEntry>> rowList_;
+  std::vector<int32_t> rowCount_;   // linked-list length (work counts)
+  std::vector<int32_t> rowTouched_; // rows with entries since reset
   int32_t rowUsed_ = 0;
+  bool rowTruncated_ = false;  // a truncation since the reset (dead tails possible)
   // Scratch for the row-index BTRAN (per slot accumulators).
   mutable std::vector<double> acc_;
 };

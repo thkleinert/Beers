@@ -48,6 +48,7 @@
 #define LP_IFACE_PIN_DUAL_SIMPLEX_H_
 
 #include <atomic>
+#include <cmath>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -201,6 +202,13 @@ struct Counters {
   int64_t boundPerturbations = 0;
   int64_t boundPerturbRemovals = 0;
   int64_t unboundedClaims = 0;
+  // Zero-cost recession rays (R4): unblocked primal directions whose
+  // cleaned ray costs nothing (the entering wrong sign is rounding noise of
+  // y ~ 1e6-1e7): duals recomputed with iterative refinement (dualRefines),
+  // exempted when still wrong-signed within tolD (rayExempts).
+  int64_t rayExempts = 0;
+  int64_t dualRefines = 0;
+  int64_t primalPivotRejects = 0;  // R4: primal entering candidates skipped (|alpha_r| < 1e-7)
   // rdtsc cycles of primal phase 2: 0 pricing, 1 FTRAN a_q, 2 ratio test,
   // 3 BTRAN e_r + PRICE, 4 FTRAN tau, 5 updates + eta, 6 cost-edit entry.
   uint64_t primalCycles[7] = {};
@@ -269,6 +277,8 @@ struct Counters {
   int64_t columnwiseDualPasses = 0;  // ... column-wise (L(y) and verification only)
   int64_t unboxedCleanups = 0;    // primal cleanups for unboxed wrong signs at Optimal
   int64_t weightSeeds = 0;
+  int64_t priceRowsAscending = 0;  // R5: dense-rho PRICE taken row-wise (bitwise column result)
+  int64_t priceColumnPasses = 0;   // R5: PRICE calls in the column regime (rho >= 10% dense)
   int64_t partialSeeds = 0;      // ... of them partial (partialSeedRows)
   int64_t partialSeedRows = 0;   // rows seeded exactly by partial seeds
   int64_t verifications = 0;    // Optimal verifications from fresh values
@@ -435,6 +445,13 @@ class DualSimplex {
   // ||rho||^2 either way).  0 auto: approximate when m > approxWeightRows
   // (where weights are seeded as unit, C4), 1 exact, 2 approximate.
   int weightUpdate = 1;
+  // R5 PRICE: at rho density >= 10% (the column-wise regime) take the
+  // ascending row-wise pass when its work (eligible lengths of the rho rows
+  // plus O(n + m)) is below priceRowsShare times the column pass's
+  // (HBS_PIN_PRICE_ROWS=0 off, HBS_PIN_PRICE_ROWS_SHARE).  Bitwise the same
+  // alphaRow as the column pass.
+  bool priceAscendingRows = true;
+  double priceRowsShare = 0.7;
   // C4: exact DSE seeding when m <= exactSeedRows (kExactIfSmall).  M4
   // measured exact seeds (unit BTRANs on a fresh factor) paying at every
   // size: neos-950242 (m 35k) replay 295 -> 129 s, restore iterations
@@ -823,10 +840,13 @@ class DualSimplex {
   // Primal phase 2 (M6a).  Pricing: 1 Devex reference weights (default),
   // 0 Dantzig (|d_j| / tolD_j); both over the maintained candidate set.
   int primalPricing = 1;
-  // Exact DSE weight update in primal iterations (one tau FTRAN each), so
-  // a following dual solve starts from exact weights; false: the max rule
-  // (no tau FTRAN, as weightUpdate = 2).
-  bool primalExactWeights = true;
+  // DSE weight update in primal iterations: exact (one tau FTRAN each, so
+  // a following dual solve starts from exact weights) or the max rule (no
+  // tau FTRAN, as weightUpdate = 2).  R4: -1 (default) follows the dual
+  // loop's update (exact iff weightUpdate == 1, or 0 with m <=
+  // approxWeightRows): the lambda-cleanup lane runs approximate weights, so
+  // its primal iterations skip the tau FTRAN too; 1 exact, 0 approximate.
+  int primalExactWeights = -1;
   // Lazy bound perturbation against primal degeneracy: after
   // primalPerturbAfter zero steps in a run, degenerate blockers get their
   // blocking bound moved outward by (1 + u) primalPerturbScale tolP_v;
@@ -839,6 +859,10 @@ class DualSimplex {
   // without cost edits (default false: node-LP replays keep the Dantzig
   // primalCleanup bit for bit; env HBS_PIN_CLEANUP_PHASE2=1).
   bool cleanupUsesPhase2 = false;
+  // R4: certify zero-cost unblocked rays as noise (HBS_PIN_RAY_EXEMPT=0 off).
+  bool rayExemptOn = true;
+  double rayZeroFraction = 0.1;
+  int maxNoiseRefines = 2;  // refined dual recomputes per solve before exempting
 
  private:
   // Setup / recompute.
@@ -996,6 +1020,7 @@ class DualSimplex {
   // (nothing done) when its rows hold more than rowwiseDualFraction of A.
   bool priceRows(const IndexedVector& rho);
   std::vector<int32_t> rowList_;  // priceRows scratch
+  bool priceRowsCheaper(const IndexedVector& rho) const;
   bool cutoffProven(double cutoff);
   // L(y) with fresh y (current costs) and original costs in d~ (C5); false
   // (bound = -inf) when a selected bound is infinite.  Leaves y and d~ in
@@ -1043,6 +1068,13 @@ class DualSimplex {
   // carried cost edits.
   std::vector<int32_t> pCand_;
   std::vector<uint8_t> pInCand_;
+  // R4: entering candidates whose ratio-test pivot was below 1e-7, skipped
+  // until the next basis change of the run (then the run declines only
+  // when every candidate is rejected).
+  std::vector<uint8_t> pRej_;
+  std::vector<int32_t> pRejList_;
+  std::vector<int32_t> prPos_;  // primal ratio test candidates (R4)
+  std::vector<double> prT_, prRate_;
   std::vector<double> pWeight_;
   std::vector<uint32_t> pwStamp_;  // pWeight_ valid iff stamp == pwRun_
   uint32_t pwRun_ = 0;
@@ -1148,6 +1180,35 @@ class DualSimplex {
   bool polishing_ = false;
   int accuracyFailuresThisSolve_ = 0;
   int shiftRounds_ = 0;
+  // pivotLog diagnostics (R4).
+  void logDualViolations(const char* tag, int round) const;
+  void logRay(const char* tag, int q, double dir) const;
+  // Zero-cost ray exemptions (R4).  A nonbasic q whose primal direction
+  // (alphaCol_ = B^{-1} a_q) is unblocked, a recession direction (residual
+  // checked) and costs nothing up to 1e-9 relative / rayZeroFraction tolD_q
+  // has its wrong-signed d_q certified as noise: for the rest of the solve
+  // |d_q| <= rayExemptTol_[q] = tolD_q counts as dual
+  // feasible in every predicate (dualFeasible, unboxedWrongSign, shift
+  // removal, repairs, phase-2 pricing, verification).  Since the refined
+  // dual recompute (noiseRay) came first, exemptions are only granted for
+  // |d_q| <= tolD_q, i.e. the exported duals stay within the 1e-7 contract.
+  std::vector<double> rayExemptTol_;
+  std::vector<int32_t> rayExemptList_;
+  // 0 not a ray (blocked / residual), 1 strictly improving, 2 zero-cost.
+  int rayCertificate(int q, double dir);
+  bool exemptRay(int q, double dir);
+  int noiseRay(int q, double dir);
+  void refineDuals();
+  int dualRefineSteps_ = 0;
+  int noiseRefines_ = 0;
+  std::vector<double> yRefine_, refineTarget_;
+  void clearRayExempt() {
+    for (int32_t v : rayExemptList_) rayExemptTol_[size_t(v)] = 0;
+    rayExemptList_.clear();
+  }
+  bool rayExempt(int v, double dj) const {
+    return !rayExemptList_.empty() && std::fabs(dj) <= rayExemptTol_[size_t(v)];
+  }
   int verifyFailuresThisSolve_ = 0;
   int stallCount_ = 0;
   double shiftObjective_ = 0;
