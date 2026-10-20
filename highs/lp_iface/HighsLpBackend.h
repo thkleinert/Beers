@@ -257,6 +257,13 @@ class HighsLpBackend : public LpSolverInterface {
   // An engine checkpoint is held by saveIterate (restoreIterate reinstalls
   // it rather than the native iterate).
   bool hasSavedPinIterate() const { return saved_pin_ != nullptr; }
+  // R9 (probe route guard): release the live engine WITHOUT handing its
+  // basis to HiGHS, so the next native solve continues from HiGHS's own
+  // iterate (basis, factor, edge weights) as the native probe's warm chain
+  // does; a sync would cost a refactor and fresh dual edge weights (square47:
+  // +2.5 s on the first native solve).  The checkpoint (saveIterate) is
+  // kept.  Call only between solves whose results have been read.
+  void dropPinKeepNative();
 
   // ---- HiGHS-only set-up (reached through from()) ------------------------
   // kLpInfiniteBound holds as long as the HiGHS option infinite_bound keeps

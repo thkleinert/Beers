@@ -191,6 +191,42 @@ class HighsLpRelaxation {
   int last_probe_engine_ = 0;
   bool probe_ckpt_ = false;  // pinProbeCheckpoint holds an engine checkpoint
   bool probe_restore_due_ = false;  // mode 3: the last solve was not Optimal
+  // R9 (HBS_PIN_PROBE_GUARD): wall-rate guard of the probe route on this LP
+  // object, on capped solves (exactly the cap's iterations on either
+  // solver).  The engine answers the probe solves; once its capped solves
+  // reach the sample size (HBS_PIN_PROBE_GUARD_ITERS iterations) the
+  // following probe solves run natively (native sample: chained warm as the
+  // native probe, no rebase, native's first solve not counted) until its
+  // capped solves reach the same size; the engine stays only if its wall per
+  // capped iteration is at most the guard ratio times native's.  A native
+  // verdict drops the checkpoint and keeps every later probe solve of this
+  // object native.  An engine sample at or below the floor takes the engine
+  // verdict without a native sample.  At the switch the engine is released
+  // without handing its basis to the native solver (dropPinKeepNative): the
+  // native sample continues from the native solver's own iterate, as the
+  // native probe would.  Copied with the LP (parallel workers); the
+  // pre-sniff copy runs under sniff_guard_.
+  struct ProbeRouteGuard {
+    enum Phase : int { kEngineSample = 0, kNativeSample, kEngine, kNative };
+    Phase phase = kEngineSample;
+    double eng_s = 0.0, nat_s = 0.0;
+    double eng_w = 0.0, nat_w = 0.0;  // LP work units (effort()), report
+    int64_t eng_it = 0, nat_it = 0;
+    int nat_solves = 0;
+  } probe_guard_;
+  // R9: the pre-sniff copies' guard (a separate regime: 1000-iteration cap,
+  // top pairs), kept here across passes; each copy starts from it and hands
+  // it back (sniffGuardFrom).
+  ProbeRouteGuard sniff_guard_;
+  // R9: the guard left the engine; release the engine before the next
+  // (native) solve without syncing its basis into the native solver.
+  bool probe_guard_release_ = false;
+  bool probeGuardRoutes() const {
+    return probe_guard_.phase == ProbeRouteGuard::kEngineSample ||
+           probe_guard_.phase == ProbeRouteGuard::kEngine;
+  }
+  void probeGuardRecord(bool engine, bool capped, double secs,
+                        int64_t iters, double work);
   // lpsolver->solve, recorded by HBS_NODE_LP_TRACE when a trace is open
   // (HighsLpBackend::setNodeLpTrace arms it for this one call).
   LpReturn solveTraced(const LpSolveRequest& request, LpSolveResult& result);
@@ -270,13 +306,40 @@ class HighsLpRelaxation {
   // checkpoint; after any other outcome (cutoff, infeasible, limit) the
   // next probe solve starts from the last checkpoint instead.
   void pinProbeAfterSolve(Status st);
-  bool pinProbeHasCheckpoint() const { return probe_ckpt_; }
+  // R9: no checkpoint while the route guard keeps the probe native (no
+  // rebase re-solve on the native sample).
+  bool pinProbeHasCheckpoint() const {
+    return probe_ckpt_ && probeGuardRoutes();
+  }
   // A new pass: forget the previous pass's checkpoint.
   void pinProbeResetCheckpoint() {
     probe_ckpt_ = false;
     probe_restore_due_ = false;
   }
   int lastProbeEngineOutcome() const { return last_probe_engine_; }
+  // R9: the pre-sniff copy runs under the main LP's sniff guard and hands
+  // its samples and verdict back after the pre-sniff.
+  void sniffGuardTo(HighsLpRelaxation& copy) const {
+    copy.probe_guard_ = sniff_guard_;
+  }
+  // A native verdict of the pre-sniff carries over to this LP while its own
+  // guard is still sampling the engine: the pre-sniff's 1000-iteration
+  // solves amortise the engine's per-solve start (checkpoint restore,
+  // refactor) over 5x the iterations of a pass side, so an engine slower
+  // there is slower on the sides too (square47: 1.6x on the pre-sniff, 9.6x
+  // on capped sides; nursesched: 0.4x vs 1.8x).
+  void sniffGuardFrom(const HighsLpRelaxation& copy) {
+    sniff_guard_ = copy.probe_guard_;
+    if (sniff_guard_.phase == ProbeRouteGuard::kNative &&
+        probe_guard_.phase == ProbeRouteGuard::kEngineSample) {
+      probe_guard_.phase = ProbeRouteGuard::kNative;
+      probe_ckpt_ = false;
+      probe_restore_due_ = false;
+      probe_guard_release_ = true;
+    }
+  }
+  // R9: 0 sampling, 1 engine verdict, 2 native verdict (guard off: 1).
+  int probeGuardVerdict() const;
 
   void setProfiling(HighsProfiling* profiling);
   // A private profiling target for a copy solved off the MIP's solve thread

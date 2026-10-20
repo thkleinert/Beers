@@ -1705,10 +1705,20 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   // and the next LP-backed eval continues it (see ProbeEnvConfig::rebase_cap).
   bool rebase_open = false;
   const int rebase_cap = probeEnv().rebase_cap;
+  // R9: consecutive base re-solves that hit rebase_cap.  At
+  // kRebaseCapoutStop the base of this pass is out of the re-solve's reach
+  // (co-100: 4 x 2000 iterations, 12.7 s, never Optimal; supportcase6 3 x,
+  // 16 s; native solves no base at all): the re-solves stop for the rest of
+  // the pass and the sides restore the last (carried) checkpoint.  A
+  // continuation that converges resets the count (neos-686190: 2000
+  // capped, then Optimal after 712 more, 2693 Optimal re-solves after).
+  int rebase_capouts = 0;
+  constexpr int kRebaseCapoutStop = 2;
   auto evalSide = [&](const HighsDomainChange& force,
                       bool lp_allowed = true) -> double {
     ++dbg_scanned;
     if (rebase_mode && (dec_since_ckpt > 0 || rebase_open) && lp_allowed &&
+        rebase_capouts < kRebaseCapoutStop &&
         !in_presniff && !(lp_off && dbg_scanned < capout_resume_at) &&
         !dom.infeasible() && lp->pinProbeHasCheckpoint()) {
       dec_since_ckpt = 0;
@@ -1732,9 +1742,11 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       gate_excluded_effort += futilityElapsed() - e0;
       rebase_open = false;
       if (st == HighsLpRelaxation::Status::kOptimal) {
+        rebase_capouts = 0;
         lp->pinProbeCheckpoint();
       } else if (rebase_cap > 0 &&
                  lp->currentLpStatus() == LpStatus::kIterationLimit) {
+        ++rebase_capouts;
         // Keep the progress: the capped state becomes the checkpoint (any
         // basis is a valid warm start; bounds come from the domain) and
         // the re-solve resumes from it next time.
@@ -1818,13 +1830,17 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
                       capout_pause, retry_failed ? "a capping retry" : "consecutive cap-outs",
                       dbg_scanned, out.size());
           }
-        } else if (last_lp_iters == 0 && lp->lastProbeEngineOutcome() == 1) {
+        } else if (last_lp_iters <= 1 && lp->lastProbeEngineOutcome() == 1) {
           // M11b: an engine side restored from the pass-base checkpoint
           // that needed no pivot (a no-op force) is neither a cap-out nor a
           // converging solve.  Native's warm chain starts such a side from
           // the previous capped state and caps again; counting the no-op as
           // convergence disarmed the pause on neos-933966's pre-sniff (4
-          // instead of 3 capped 1000-iteration solves, +0.8 s).
+          // instead of 3 capped 1000-iteration solves, +0.8 s).  R9: one
+          // pivot is the same no-op -- the forced basic column leaves and
+          // the rest of the checkpoint basis stays optimal (square47's
+          // pre-sniff alternated 1-pivot sides and capped sides: 8 instead
+          // of native's 4 solves of up to 1000 iterations, +17 s).
         } else {
           capout_run = 0;
           if (lp_off) {
@@ -2642,6 +2658,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
         // 200 mushroom's aggregate pair capped out on the copy, lost its
         // promotion and the tree went 5 -> 1257 nodes (7.2 -> 11.0 s).
         sniff_lp->setIterationLimit(kPresniffIterLimit);
+        main_lp->sniffGuardTo(*sniff_lp);
         lp = sniff_lp.get();
         // M11b (HBS_PIN_PROBE_COPIES): the copy's own engine.  Its first
         // solve (warm, against the pass base) stays native; its optimum
@@ -2676,6 +2693,8 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       force_eval_prop = false;
       presniff_decisions = out.size();
       {
+        // R9: the copy's route-guard samples and verdict (sniff regime).
+        main_lp->sniffGuardFrom(*sniff_lp);
         lp = main_lp;
         if (!proved) {
           const HighsInt ncol = (HighsInt)dom.col_lower_.size();

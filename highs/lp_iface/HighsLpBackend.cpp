@@ -3453,6 +3453,12 @@ bool HighsLpBackend::seedProbeEngine(bool mip_workspace) {
   return pin_ && pin_current_;
 }
 
+void HighsLpBackend::dropPinKeepNative() {
+  if (!pin_) return;
+  pin_.reset();
+  pin_current_ = false;
+}
+
 LpReturn HighsLpBackend::restoreIterate() {
   if (saved_pin_) {
     pin_=saved_pin_; pin_current_=false;
