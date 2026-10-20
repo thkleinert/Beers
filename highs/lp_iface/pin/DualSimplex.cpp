@@ -1673,6 +1673,30 @@ void DualSimplex::rebuildEligible() {
   std::vector<uint8_t>& flags = eligFlags_;  // no per-call allocation (M4e)
   flags.resize(size_t(n_));
   for (int j = 0; j < n_; ++j) flags[size_t(j)] = varEligible(state_.status[size_t(j)]) ? 1 : 0;
+  if (eligDiffCost > 0) {
+    // M7b: an install changes few columns' eligibility (a cold restore's
+    // basis differs from the current one in a few positions), while the
+    // full build rewrites the whole row-wise copy (xuLarge: 1.27M entries,
+    // 9 ms per cold solve).  Move only the changed columns when their
+    // entries, weighted by the per-entry cost of a move against a build
+    // entry, stay below nnz(A).
+    const int32_t* const cs = lp_.colStart();
+    const int64_t nnz = int64_t(cs[n_]);
+    const int64_t budget = int64_t(double(nnz) / eligDiffCost);
+    int64_t moved = 0;
+    eligDiff_.clear();
+    for (int j = 0; j < n_ && moved <= budget; ++j)
+      if ((flags[size_t(j)] != 0) != elig_.isEligible(j)) {
+        eligDiff_.push_back(j);
+        moved += cs[j + 1] - cs[j];
+      }
+    if (moved <= budget) {
+      for (int32_t j : eligDiff_) elig_.setEligible(j, flags[size_t(j)] != 0);
+      eligDiff_.clear();
+      return;
+    }
+    eligDiff_.clear();
+  }
   elig_.build(lp_, flags.data());
 }
 
