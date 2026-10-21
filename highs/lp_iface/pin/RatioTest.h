@@ -78,6 +78,11 @@ class RatioTest {
     // candidates with avoid[j] != 0 (zero-cost structurals) are taken only
     // if no other member of the Harris group has |ahat| >= 0.1 max.
     const uint8_t* avoid = nullptr;
+    // R19 (HBS_PIN_TIE_BREAK=2): when set, the seeded tie-break among the
+    // members within 10% of the largest |ahat| prefers the fewest entries
+    // of the constraint column (colNnz[j]; logicals 1), hash on equal
+    // counts.
+    const int32_t* colNnz = nullptr;
   };
 
   Result run(const Input& in);

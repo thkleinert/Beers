@@ -226,6 +226,23 @@ air04/air05) is iteration-neutral on the other traces but, made sticky per
 LP, changed enigma's whole-solver trees (26-33k -> 36-51k nodes, outside the
 reference range); the shipped rule is structural (free-column density) only.
 
+### Pin dense pivot path on large LPs (R19, 2026-10-21)
+
+(`~/benchmarks/pin-node-lp-20261018/reports/R19-dense-pivot-path.md`.)
+Measured and not shipped: **the tie ladder off on every LP with m >= 10k**
+(ptr-supportcase6 halves, but mushroom root 1.6k -> 5.7k, neos-950242
+30.1k -> 43.5k, drayage 68k -> 83k replay iterations); **the pinned gate on
+every LP** (ns1688347 replay 10.1k -> 16.1k); **the largest-pivot
+tie-break (mode 0) with the gate** (mushroom primal cleanup 128k
+iterations, 44 s, Unreliable); **both from 10k rows** (mushroom root 1.6k
+-> 5.2k); **only free columns pin** (neos-950242 36.3k); **Harris slack
+for free candidates** (`HBS_PIN_FREE_HARRIS`, denser: 29.4k alpha nonzeros
+per iteration on ptr-supportcase6); **the entry perturbation on large LPs,
+also all-structural and on cold solves** (27.9-33.3k, no density gain);
+**the large-alpha fallback** (unchanged); **auxiliary / artificial-bound
+dual phase 1 on square47** (BTRAN rows 1090 -> 1653-1713 nonzeros: the
+reference's phase-1 path leaves on sparse rows, ours does not follow it).
+
 ### Pin tie ladder and the probe route on ns1688347 (R16, 2026-10-21)
 
 (`~/benchmarks/pin-node-lp-20261018/reports/R16-interKP14-ns1688347.md`.)

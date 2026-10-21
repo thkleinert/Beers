@@ -245,6 +245,7 @@ struct Counters {
   int64_t stalls = 0;
   int64_t perturbations = 0;
   int64_t tiePerturbations = 0;  // lazily perturbed tied candidates
+  int64_t tiePinnedSkips = 0;  // R19: ladder iterations skipped as pinned (tieStepPinned)
   int64_t tieLadderIterations = 0;  // dual iterations with the tie ladder active (R2)
   int64_t tieLadderSolves = 0;      // solves in which the tie ladder engaged (R2)
   int64_t positionGathers = 0;     // R17: O(m) gathers of the position arrays
@@ -796,6 +797,43 @@ class DualSimplex {
   // iterations each) take 16.3k iterations without it vs 10.7k (replay).
   // 0 = ladder in every solve (old); a huge value has the same effect.
   int tiePerturbedMinInfeas = 10;
+  FILE* itLog = nullptr;  // HBS_PIN_ITLOG (R19 diagnostic)
+  // R19 (HBS_PIN_TIE_PINNED, HBS_PIN_TIE_PINNED_ROWS): no tie ladder in an
+  // iteration whose dual step is pinned at zero by a candidate the ladder
+  // does not shift (tieStepPinned: a free column at d_j = 0, or an
+  // infinite-range candidate wrong-signed beyond the Harris slack), on LPs
+  // with at least tiePinnedMinRows rows (0 = all).  There the ladder cannot
+  // make the step positive; it only took the shifted (mostly sparse)
+  // candidates out of the Harris group, so the entering column came from
+  // the free / previously shifted rest.  Same-basis probe records
+  // (pin-iter-cmp, alpha-column nonzeros per iteration, ours / reference):
+  // ptr-supportcase6 27.6k -> 13.9k / 7.9k, ptr-co-100 21.2k -> 9.0k / 5.3k
+  // (the reference itself takes zero dual steps there: 2378 of 2400 and
+  // 1992 of 2000 iterations).  DEFAULT on at m >= 20000; on every LP it
+  // cost ns1688347's replay 10.1k -> 16.1k iterations (its warm solves need
+  // the ladder, R16); with tieBreakLarge from 10000 rows it took mushroom's
+  // root replay (m 12.8k) from 1.6k to 5.2k iterations.
+  bool tiePinnedGate = true;
+  int tiePinnedMinRows = 20000;
+  bool tiePinnedFreeOnly = false;  // HBS_PIN_TIE_PINNED=2: only free columns pin
+  // R19 (HBS_PIN_TIE_BREAK_LARGE): ratio-test tie-break on LPs with at
+  // least tiePinnedMinRows rows (HBS_PIN_TIE_PINNED_ROWS; 0 = every LP):
+  // -1 as on smaller LPs (tieBreak /
+  // tieSparse), 0 the largest |ahat| (lowest index on equal values), 1 the
+  // seeded hash within 10% (S1 7(c), the small-LP default), 2 the fewest
+  // column entries within 10% of the largest |ahat|, hash on equal counts
+  // (a column with few entries tends to give a sparse alpha column).
+  // DEFAULT 2, with the pinned gate (R19 replay, ours iterations / wall:
+  // supportcase6 root 148.6k / 249 s -> 149.9k / 105 s, nursesched 35.2k /
+  // 24.7 s -> 20.9k / 6.0 s, ptr-supportcase6 3.8 s -> 0.7 s, drayage
+  // 68.0k -> 58.8k).  Mode 0 with the gate sent a mushroom primal cleanup
+  // into 128k iterations (44 s, Unreliable): rejected.
+  int tieBreakLarge = 2;
+  bool tieSparse = false;  // HBS_PIN_TIE_BREAK=2: mode 2 on every LP
+  std::vector<int32_t> colNnz_;
+  std::vector<std::pair<int, double>> tieShiftList_;  // R19 fused ladder pass
+  int64_t colNnzEntries_ = -1;
+  bool tieStepPinned(double sign, double harrisF, double cand) const;
   bool tieLadderOff_ = false;  // the running solve qualifies (see above)
   // R17: position-indexed basic arrays (see posX_ below).  posMirror: 0 off
   // (every update reads through head), 1 on (default), 2 on from the first

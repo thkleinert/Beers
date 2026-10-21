@@ -205,6 +205,16 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_CAND_RAMP")) candidateRamp = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_HARRIS_FIXED")) harrisFixed = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_FREE_HARRIS")) freeHarris = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_TIE_BREAK")) {
+    tieBreak = std::atoi(e) != 0;
+    tieSparse = std::atoi(e) == 2;
+  }
+  if (const char* e = std::getenv("HBS_PIN_TIE_PINNED")) {
+    tiePinnedGate = std::atoi(e) != 0;
+    tiePinnedFreeOnly = std::atoi(e) == 2;
+  }
+  if (const char* e = std::getenv("HBS_PIN_TIE_BREAK_LARGE")) tieBreakLarge = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_TIE_PINNED_ROWS")) tiePinnedMinRows = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_FROZEN_RANDOM")) frozenRandom = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SEED"))
     perturbSeed = uint64_t(std::strtoull(e, nullptr, 10));
@@ -227,6 +237,17 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_NOISE_REFINES")) maxNoiseRefines = std::atoi(e);
   // Diagnostics: pivot log of every instance to a file (appended).
   if (const char* e = std::getenv("HBS_PIN_PIVOT_LOG")) pivotLog = std::fopen(e, "a");
+  // R19 diagnostics: one line per ordinary dual iteration (densities of
+  // rho / alphaRow / alphaCol, leaving weight and violation, ratio-test
+  // outcome) and one per solve entry.
+  if (const char* e = std::getenv("HBS_PIN_ITLOG")) {
+    static FILE* f = [](const char* path) {
+      FILE* g = std::fopen(path, "a");
+      if (g) std::setvbuf(g, nullptr, _IOFBF, 1 << 20);
+      return g;
+    }(e);
+    itLog = f;
+  }
 }
 
 bool DualSimplex::load(const LpModel& model, std::string* why) {
@@ -2788,6 +2809,41 @@ void DualSimplex::checkPositionArrays(const char* where) const {
   }
 }
 
+bool DualSimplex::tieStepPinned(double sign, double harrisF, double cand) const {
+  // The ratio test's tMax is the minimum relaxed ratio over the
+  // candidates (RatioTest::run).  Among the candidates the tie ladder
+  // leaves alone (free columns, columns already shifted, reduced costs
+  // beyond tolD), one with a relaxed ratio <= 0 and an infinite range
+  // (no bound flip can pass it) keeps tMax <= 0 and so the step at zero,
+  // whatever the ladder shifts.
+  const DualState& s = state_;
+  const double* const av = alphaRow_.values();
+  const int32_t* const ai = alphaRow_.index();
+  for (int a = 0, c = alphaRow_.count(); a < c; ++a) {
+    const int j = ai[a];
+    const uint8_t st = s.status[size_t(j)];
+    const double ahat = sign * av[j];
+    const double dj = s.d[size_t(j)];
+    if (st == kVarFree) {
+      if (std::fabs(ahat) <= cand) continue;
+      const double tolH = freeHarris ? harrisF * tolD_[size_t(j)] : 0.0;
+      if ((dj + (ahat > 0 ? tolH : -tolH)) / ahat <= 0) return true;
+      continue;
+    }
+    double sgn;
+    if (st == kVarLower && ahat > cand) sgn = 1;
+    else if (st == kVarUpper && ahat < -cand) sgn = -1;
+    else continue;
+    const double tolDj = tolD_[size_t(j)];
+    const bool shiftable = std::fabs(dj) <= tolDj && (perturbAgain || s.cost[size_t(j)] == baseCost_[size_t(j)]);
+    if (shiftable || tiePinnedFreeOnly) continue;
+    // A boxed candidate may be flipped past (BFRT): it pins nothing.
+    if (s.upper[size_t(j)] - s.lower[size_t(j)] < kLpInf) continue;
+    if ((dj + sgn * harrisF * tolDj) / ahat <= 0) return true;
+  }
+  return false;
+}
+
 int DualSimplex::chooseRow() {
   DualState& s = state_;
   int best = -1;
@@ -3785,6 +3841,34 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
                  int(coldEntry_), logEntryInfeas_, int(s.infeasList.size()),
                  (long long)(counters_.entryShifts - logEntryShifts_),
                  (long long)counters_.perturbRepairFlips, s.shifted.size());
+  if (itLog)
+    std::fprintf(itLog, "OS cold=%d entryInfeas=%d pertShifts=%lld m=%d ladderOff=%d\n", int(coldEntry_),
+                 logEntryInfeas_, (long long)(counters_.entryShifts - logEntryShifts_), m_, int(tieLadderOff_));
+  if (itLog) {
+    static const std::vector<int> watch = [] {
+      std::vector<int> v;
+      if (const char* e = std::getenv("HBS_PIN_ITLOG_VARS")) {
+        for (const char* c = e; *c;) {
+          v.push_back(std::atoi(c));
+          while (*c && *c != ',') ++c;
+          if (*c == ',') ++c;
+        }
+      }
+      return v;
+    }();
+    if (!watch.empty()) {
+      std::vector<int> pos(size_t(n_ + m_), -1);
+      for (int r = 0; r < m_; ++r) pos[size_t(s.head[size_t(r)])] = r;
+      for (int v : watch) {
+        if (v < 0 || v >= n_ + m_) continue;
+        const int r = pos[size_t(v)];
+        std::fprintf(itLog, "OV v=%d st=%d r=%d x=%.6e lo=%.6e up=%.6e scale=%.6e infeas=%.6e w=%.6e\n", v,
+                     int(s.status[size_t(v)]), r, r >= 0 ? (posValid_ ? posX_[size_t(r)] : s.x[size_t(v)]) : s.x[size_t(v)],
+                     s.lower[size_t(v)], s.upper[size_t(v)], scale_[size_t(v)], r >= 0 ? s.infeasVal[size_t(r)] : -1.0,
+                     r >= 0 ? s.w[size_t(r)] : -1.0);
+      }
+    }
+  }
   if (dc_.on) censusClassify(true);
   const int nm = n_ + m_;
   const int64_t hardCap = 50 * int64_t(nm) + 10000;
@@ -4154,9 +4238,74 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     // test, this equals shifting every eligible column at entry.  Local
     // perturbation of tied candidates (degeneracy ladder) covers the rest.
     const bool lazyEntry = entryPerturb && lazyEntryPerturb;
-    const bool ties = perturbTies && degenerateSteps_ >= perturbAfterDegenerate &&
-                      !(perturbFreeAbort >= 2 && perturbFreeAborted_) &&
-                      !tieLadderOff_;
+    const double candTol = !candidateRamp           ? tol_.candidate
+                           : itersSinceRefactor_ < 10 ? std::max(tol_.candidate, 1e-9)
+                           : itersSinceRefactor_ < 20 ? std::max(tol_.candidate, 3e-8)
+                                                      : std::max(tol_.candidate, 1e-6);
+    const double harrisF = harrisFixed > 0 ? harrisFixed
+                           : harrisRamp    ? 0.5 + 0.49 * std::min(itersSinceRefactor_, 100) / 100.0
+                                           : 0.99;
+    bool ties = perturbTies && degenerateSteps_ >= perturbAfterDegenerate &&
+                !(perturbFreeAbort >= 2 && perturbFreeAborted_) && !tieLadderOff_;
+    const bool pinGate = ties && tiePinnedGate && (tiePinnedMinRows <= 0 || m_ >= tiePinnedMinRows);
+    bool ladderDone = false;
+    if (pinGate && !lazyEntry) {
+      // R19: one pass collects the ladder's shifts and looks for a
+      // candidate the ladder does not shift that pins the dual step at zero
+      // (tieStepPinned); the shifts are applied only when nothing pins it.
+      CycleScope ts_(counters_.extraCycles[15]);
+      const double tieScale =
+          perturbScaleLarge > 0 && perturbMaxRows > 0 && m_ >= perturbMaxRows ? perturbScaleLarge : perturbScale;
+      const double* const av = alphaRow_.values();
+      const int32_t* const ai = alphaRow_.index();
+      const double cand = tol_.candidate;
+      tieShiftList_.clear();
+      bool pinned = false;
+      for (int a = 0, c = alphaRow_.count(); a < c && !pinned; ++a) {
+        const int j = ai[a];
+        const uint8_t st = s.status[size_t(j)];
+        const double ahat = sign * av[j];
+        const double dj = s.d[size_t(j)];
+        if (st == kVarFree) {
+          if (std::fabs(ahat) <= candTol) continue;
+          const double tolH = freeHarris ? harrisF * tolD_[size_t(j)] : 0.0;
+          pinned = (dj + (ahat > 0 ? tolH : -tolH)) / ahat <= 0;
+          continue;
+        }
+        const double tolDj = tolD_[size_t(j)];
+        const bool fresh = perturbAgain || s.cost[size_t(j)] == baseCost_[size_t(j)];
+        if ((st == kVarLower && ahat > cand) || (st == kVarUpper && ahat < -cand)) {
+          if (fresh && std::fabs(dj) <= tolDj) {
+            // The draw waits for the decision: drawUniform advances the
+            // engine's generator unless frozenRandom.
+            tieShiftList_.push_back({j, st == kVarLower ? 1.0 : -1.0});
+            continue;
+          }
+        }
+        if (tiePinnedFreeOnly) continue;
+        double sgn;
+        if (st == kVarLower && ahat > candTol) sgn = 1;
+        else if (st == kVarUpper && ahat < -candTol) sgn = -1;
+        else continue;
+        if (fresh && std::fabs(dj) <= tolDj) continue;  // shiftable (candidate within candTol only)
+        if (s.upper[size_t(j)] - s.lower[size_t(j)] < kLpInf) continue;  // BFRT may pass it
+        pinned = (dj + sgn * harrisF * tolDj) / ahat <= 0;
+      }
+      if (pinned) {
+        ties = false;
+        ++counters_.tiePinnedSkips;
+      } else {
+        for (const auto& sh : tieShiftList_) {
+          // Same draw order and the same expression as the plain ladder.
+          const double xi = (1 + drawUniform(sh.first, 2)) * tieScale * tolD_[size_t(sh.first)];
+          addShift(sh.first, sh.second > 0 ? xi : -xi, &counters_.tiePerturbations);
+        }
+      }
+      ladderDone = true;
+    } else if (pinGate && tieStepPinned(sign, harrisF, candTol)) {
+      ties = false;
+      ++counters_.tiePinnedSkips;
+    }
     if (ties) {
       ++counters_.tieLadderIterations;
       if (!tieLadderEngaged_) {
@@ -4164,7 +4313,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         ++counters_.tieLadderSolves;
       }
     }
-    if (lazyEntry || ties) {
+    if (lazyEntry || (ties && !ladderDone)) {
       CycleScope ts_(counters_.extraCycles[15]);
       const double tieScale =
           perturbScaleLarge > 0 && perturbMaxRows > 0 && m_ >= perturbMaxRows ? perturbScaleLarge : perturbScale;
@@ -4204,20 +4353,26 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     in.sign = sign;
     in.slope = std::fabs(delta);
     in.primalTol = tolP_[size_t(p)];
-    in.harrisFactor = harrisFixed > 0 ? harrisFixed
-                      : harrisRamp    ? 0.5 + 0.49 * std::min(itersSinceRefactor_, 100) / 100.0
-                                      : 0.99;
-    in.candidateTol = !candidateRamp           ? tol_.candidate
-                      : itersSinceRefactor_ < 10 ? std::max(tol_.candidate, 1e-9)
-                      : itersSinceRefactor_ < 20 ? std::max(tol_.candidate, 3e-8)
-                                                 : std::max(tol_.candidate, 1e-6);
+    in.harrisFactor = harrisF;
+    in.candidateTol = candTol;
     in.seed = uint64_t(counters_.iterations) * 0x9e3779b97f4a7c15ull + uint64_t(r);
-    in.tieBreak = tieBreak;
+    const bool largeLp = tiePinnedMinRows <= 0 || m_ >= tiePinnedMinRows;
+    const int tbMode = largeLp && tieBreakLarge >= 0 ? tieBreakLarge : !tieBreak ? 0 : tieSparse ? 2 : 1;
+    in.tieBreak = tbMode != 0;
     in.finalCompareCap = largeAlphaCap;
     in.alphaBand = alphaBand;
     in.flipKeep = flipKeep;
     in.log = pivotLog;
     in.freeHarris = freeHarris;
+    if (tbMode == 2) {
+      if (colNnz_.size() != size_t(nm) || colNnzEntries_ != lp_.numNz()) {
+        colNnz_.assign(size_t(nm), 1);
+        const int32_t* const cs = lp_.colStart();
+        for (int j = 0; j < n_; ++j) colNnz_[size_t(j)] = cs[j + 1] - cs[j];
+        colNnzEntries_ = lp_.numNz();
+      }
+      in.colNnz = colNnz_.data();
+    }
     if (tieAvoidZeroCost) {
       if (avoidMask_.size() != size_t(nm)) {
         avoidMask_.assign(size_t(nm), 0);
@@ -4331,6 +4486,23 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     // values before the next iteration.
     if (tol_.refactorPolicy == 1 && std::fabs(acr - arq) > 1e-9 * (1 + std::fabs(acr)))
       ffcPending_ = true;
+    if (itLog) {
+      int aq = 0;
+      const double* const cv = alphaCol_.values();
+      if (alphaCol_.indexed()) {
+        const int32_t* const ci = alphaCol_.index();
+        for (int a = 0, c = alphaCol_.count(); a < c; ++a) aq += cv[ci[a]] != 0;
+      } else {
+        for (int i = 0; i < m_; ++i) aq += cv[i] != 0;
+      }
+      std::fprintf(itLog,
+                   "O it=%lld r=%d out=%d in=%d ep=%d ap=%d aq=%d w=%.6e infeas=%.6e ratio=%.6e step=%.6e alpha=%.6e "
+                   "ties=%d qshift=%d g=%zu flips=%zu cand=%d passes=%d qst=%d qc0=%d\n",
+                   (long long)solveIterations_, r, p, q, rho_.count(), alphaRow_.count(), aq, s.w[size_t(r)],
+                   s.infeasVal[size_t(r)], ratio_.ratio(), ratio_.step(), acr, int(ties),
+                   int(s.cost[size_t(q)] != baseCost_[size_t(q)]), ratio_.group().size(), ratio_.flips().size(),
+                   ratio_.candidates(), ratio_.passes(), int(s.status[size_t(q)]), int(baseCost_[size_t(q)] == 0));
+    }
     // DSE FTRAN tau = B^{-1} rho (exact update only).
     const bool exactUpdate =
         weightUpdate == 1 || (weightUpdate == 0 && m_ <= approxWeightRows);
