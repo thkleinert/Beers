@@ -245,6 +245,28 @@ to OFF). **Floor the probe copy's tick charge from its parent's native
 sample**, **probe restore modes chain / base / optimal**: no change to the
 pass length.
 
+### Probe decision-value gate (R18, 2026-10-21)
+
+(`~/benchmarks/pin-node-lp-20261018/reports/R18-probe-decision-value-gate.md`.)
+Shipped: `HBS_PROBE_VALUE_GATE=1` (idle refutations do not revive the
+yield stall). **The dead-tail clock alone (bit 2)** stops ns1688347 at
+eval 1190 of 1376 instead of ~730: with no moving decision the allowance is
+the 2 effort-s floor, and the engine's probe solves are charged ~8k ticks
+per iteration against native's 43-58k on this LP (equal wall per
+iteration), so 2 effort-s is most of the pass. **Fixing the tick charge
+(c)** does not stop the pass on its own: the tail allowance scales with the
+charge (decisions every 0.2 effort-s at any uniform scale 1-10x; census
+simulation), the probe copy has no native iteration sample on ns1688347
+(warm solve 0 iterations; native zero-iteration solves charge 0 ticks, so
+no per-solve calibration exists), and native's own rate on the same LP is
+15.6k/it on the cold root vs 43-58k/it on probe sides. **The base
+objective** is not a value signal: it is constant over every base
+re-solve of the pass on ns1688347 (decisions worthless for the tree),
+neos-686190 (decisive) and interKP-500-100-3-1. **An effort or
+iteration budget relative to the root LP** has no separating threshold:
+neos-686190 needs > 23x root iterations between moving decisions (5.8k vs
+256), ns1688347's native pass ends at 27x (14.4k vs 526).
+
 ---
 
 ## 2. Unsound reductions — do not re-enable

@@ -154,6 +154,26 @@ struct ProbeEnvConfig {
   // every new base optimum (the decided side's own solve), not only the
   // root's.
   bool redcost;
+  // HBS_PROBE_VALUE_GATE (R18, bit mask, default 1; 0 = off): decision-value
+  // gate of the engine route's rebase policy.  The base re-solve that
+  // follows a batch of decisions tells whether the batch moved the base LP:
+  // a re-solve that ends Optimal after <= value_idle_it iterations with the
+  // checkpoint's objective found the decided sides already satisfied by the
+  // base optimum (an IDLE batch).  Bit 1 (default): an idle refutation does
+  // not revive its side's yield stall -- once the verdict is in it counts as
+  // a miss, so a side that only refutes idly stops after stall_limit evals
+  // as a side that refutes nothing does.  ns1688347: every engine decision is
+  // idle (30 of them, worthless for the tree), the pass scanned all 1376
+  // evals where native's capped chain let the tail gate stop at 686; with
+  // bit 1 it stops at ~730 (probe 2.9 -> 0.65 s, native 0.94).  neos-686190
+  // (389 moving of 2695 batches, at most ~60 evals apart per side) and the
+  // interKP / OR5 / xu passes keep every decision.  Bit 2 (opt-in, measured
+  // weak): an idle decision does not refresh the dead-tail clock -- on the
+  // engine's under-charged clock the 2 effort-s floor still lets ns1688347
+  // run to eval 1190.  Native passes (no rebase) are unchanged.
+  int value_gate;
+  // HBS_PROBE_VALUE_IDLE_IT (default 0): iteration bound of an idle re-solve.
+  int value_idle_it;
 };
 const ProbeEnvConfig& probeEnv() {
   static const ProbeEnvConfig cfg = [] {
@@ -180,6 +200,8 @@ const ProbeEnvConfig& probeEnv() {
     c.propsweep = intKnob("HBS_PROBE_PROPSWEEP", 1) != 0;
     c.propsweep_work = dblKnob("HBS_PROBE_PROPSWEEP_WORK", 5e8);
     c.redcost = intKnob("HBS_PROBE_REDCOST", 1) != 0;
+    c.value_gate = intKnob("HBS_PROBE_VALUE_GATE", 1);
+    c.value_idle_it = intKnob("HBS_PROBE_VALUE_IDLE_IT", 0);
     return c;
   }();
   return cfg;
@@ -1509,6 +1531,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   size_t census_solves = 0;
   int64_t census_iters = 0;
   double census_lp_s = 0.0;
+  double census_e0 = 0.0;  // effort() at the start of the solve being logged
   // One PROBELP line: kind, HighsLpRelaxation status, LP status, iterations,
   // wall, the bound it gave (z), refuted, dual proof harvested, engine
   // outcome (0 native, 1 engine, -1 declined, 2 routed but not shaped).
@@ -1521,16 +1544,17 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
     census_lp_s += secs;
     std::fprintf(census,
                  "PROBELP pass=%d par=%d kind=%s st=%d lpst=%d it=%lld "
-                 "ms=%.3f z=%.10g ref=%d proof=%d eng=%d dfeas=%d\n",
+                 "ms=%.3f z=%.10g ref=%d proof=%d eng=%d dfeas=%d tk=%.0f\n",
                  census_pass, share ? 1 : 0, kind, int(st),
                  int(l->currentLpStatus()), (long long)iters, 1e3 * secs, z,
                  int(z >= cutoff), int(proof), l->lastProbeEngineOutcome(),
-                 int(l->unscaledDualFeasible(st)));
+                 int(l->unscaledDualFeasible(st)), l->effort() - census_e0);
   };
   if (use_lp) {
     lp->setObjectiveLimit(cutoff);
     const int64_t census_it0 = lp->getNumLpIterations();
     const auto census_t0 = std::chrono::steady_clock::now();
+    census_e0 = lp->effort();
     HighsLpRelaxation::Status wst =
         lp->resolveLp(&dom);  // warm the LP against the capped base domain
     warm_status = wst;
@@ -1714,6 +1738,20 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   // capped, then Optimal after 712 more, 2693 Optimal re-solves after).
   int rebase_capouts = 0;
   constexpr int kRebaseCapoutStop = 2;
+  // R18 decision-value gate (ProbeEnvConfig::value_gate): verdict of the
+  // base re-solves since the loops last consumed one (-1 none, 0 idle, 1
+  // moved the base), and the tail clock's last decision that moved it.
+  const int value_gate = rebase_mode ? probeEnv().value_gate : 0;
+  int rebase_verdict = -1;
+  size_t value_idle_batches = 0, value_eff_batches = 0;
+  // Trace: sides the gate aborted at a verdict, and the largest miss count
+  // a side reached only because idle refutations counted as misses (its
+  // margin to stall_limit; 0 = the gate never held a count up).
+  size_t value_aborts = 0, value_max_run = 0;
+  double tail_last_eff = 0.0;
+  // Objective of the base the checkpoint holds (warm solve, base re-solve,
+  // last Optimal re-solve): an idle re-solve must also leave it unchanged.
+  double value_base_z = base_lb;
   auto evalSide = [&](const HighsDomainChange& force,
                       bool lp_allowed = true) -> double {
     ++dbg_scanned;
@@ -1723,8 +1761,10 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
         !dom.infeasible() && lp->pinProbeHasCheckpoint()) {
       dec_since_ckpt = 0;
       const double e0 = futilityElapsed();
-      const int64_t census_it0 = lp->getNumLpIterations();
+      const int64_t rebase_it0 = lp->getNumLpIterations();
+      const int64_t census_it0 = rebase_it0;
       const auto census_t0 = std::chrono::steady_clock::now();
+      census_e0 = lp->effort();
       lp->pinProbeRestore();
       const HighsInt pass_cap = lp->iterationLimit();
       if (rebase_cap > 0) lp->setIterationLimit(std::max<HighsInt>(rebase_cap, pass_cap));
@@ -1741,6 +1781,24 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
                     false);
       gate_excluded_effort += futilityElapsed() - e0;
       rebase_open = false;
+      if (value_gate) {
+        const double z = lp->getObjective();
+        const bool idle =
+            st == HighsLpRelaxation::Status::kOptimal &&
+            lp->getNumLpIterations() - rebase_it0 <=
+                (int64_t)probeEnv().value_idle_it &&
+            std::fabs(z - value_base_z) <=
+                1e-9 * std::max(1.0, std::fabs(z));
+        if (st == HighsLpRelaxation::Status::kOptimal) value_base_z = z;
+        rebase_verdict = std::max(rebase_verdict, idle ? 0 : 1);
+        ++(idle ? value_idle_batches : value_eff_batches);
+        if (value_gate & 2) {
+          if (idle)
+            tail_last_dec = tail_last_eff;  // the batch does not count
+          else
+            tail_last_eff = tail_last_dec;
+        }
+      }
       if (st == HighsLpRelaxation::Status::kOptimal) {
         rebase_capouts = 0;
         lp->pinProbeCheckpoint();
@@ -1790,6 +1848,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       const double gate_e0 = gate_drain_pending ? futilityElapsed() : 0.0;
       const auto census_t0 = census ? std::chrono::steady_clock::now()
                                     : std::chrono::steady_clock::time_point();
+      if (census) census_e0 = lp->effort();
       lp->pinProbeRestore();
       HighsLpRelaxation::Status st = lp->resolveLp(&dom);
       lp->pinProbeAfterSolve(st);
@@ -2061,9 +2120,53 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   // correctness holds regardless of stall_limit.
   size_t missA_c = 0, missB_c = 0;      // column-loop per-side consecutive misses
   bool abortA_c = false, abortB_c = false;
-  auto updateSide = [&](bool refuted, bool did_lp, size_t& miss, bool& aborted) {
-    if (refuted) { miss = 0; aborted = false; }
-    else if (did_lp && ++miss >= stall_limit) aborted = true;
+  // R18 (value_gate bit 1): `shadow` counts the side's misses as if its
+  // refutations still awaiting a re-solve verdict were misses; an idle
+  // verdict makes it the side's miss count, a moving one resets it.
+  struct IdleShadow {
+    size_t shadow = 0;
+    bool pend = false;
+    size_t raw = 0;  // trace: the miss count without the gate
+  };
+  IdleShadow shA_c, shB_c;
+  auto updateSide = [&](bool refuted, bool did_lp, size_t& miss, bool& aborted,
+                        IdleShadow& sh) {
+    if (refuted) {
+      miss = 0;
+      aborted = false;
+      sh.raw = 0;
+      if (value_gate & 1) {
+        if (did_lp) ++sh.shadow;
+        sh.pend = true;
+      }
+    } else if (did_lp) {
+      ++sh.shadow;
+      ++sh.raw;
+      if (++miss >= stall_limit) aborted = true;
+      if (miss > sh.raw) value_max_run = std::max(value_max_run, miss);
+    }
+  };
+  auto consumeVerdict = [&](size_t& missA, bool& abortA, IdleShadow& shA,
+                            size_t& missB, bool& abortB, IdleShadow& shB) {
+    if (!(value_gate & 1) || rebase_verdict < 0) return;
+    for (int k = 0; k < 2; ++k) {
+      size_t& miss = k ? missB : missA;
+      bool& aborted = k ? abortB : abortA;
+      IdleShadow& sh = k ? shB : shA;
+      if (!sh.pend) continue;
+      sh.pend = false;
+      if (rebase_verdict == 0) {
+        miss = sh.shadow;
+        if (miss > sh.raw) value_max_run = std::max(value_max_run, miss);
+        if (miss >= stall_limit && !aborted) {
+          aborted = true;
+          ++value_aborts;
+        }
+      } else {
+        sh.shadow = miss;
+      }
+    }
+    rebase_verdict = -1;
   };
   // Futility gate (HBS_PROBE_FUTILITY = effort-seconds, default 30, 0
   // disables): abort a pass that has produced NO decision anywhere -- own,
@@ -2375,6 +2478,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
     if (!tail_on) return;
     tail_loop_start = gateElapsed();
     tail_last_dec = std::max(tail_last_dec, tail_loop_start);
+    tail_last_eff = std::max(tail_last_eff, tail_loop_start);
   };
   auto columnLoop = [&]() {
   gateEnter(0);
@@ -2491,8 +2595,9 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
     if (rA || rB) harvestPairDecision(rA, rB, v0);
     if (proved) break;
     // A side's miss counts whenever its LP was asked (doA / doB).
-    updateSide(rA, doA, missA_c, abortA_c);
-    updateSide(rB, doB, missB_c, abortB_c);
+    consumeVerdict(missA_c, abortA_c, shA_c, missB_c, abortB_c, shB_c);
+    updateSide(rA, doA, missA_c, abortA_c, shA_c);
+    updateSide(rB, doB, missB_c, abortB_c, shB_c);
     if (abortA_c && abortB_c) break;   // both column-loop sides unproductive
   }
   };  // columnLoop
@@ -2507,6 +2612,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       do_row_pairs && (mode & 2) && num_nodes == num_nodes_before_run;
   size_t missA_r = 0, missB_r = 0;      // row-loop per-side consecutive misses
   bool abortA_r = false, abortB_r = false;
+  IdleShadow shA_r, shB_r;
   const size_t num_row_iter = row_order ? row_order->size() : row_pairs.size();
   for (size_t k = 0; k < num_row_iter && allow_row_pins && !proved; ++k) {
     const size_t i = row_order ? (*row_order)[k] : k;
@@ -2572,8 +2678,9 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       applyDecision({0.0, lam, HighsBoundType::kUpper});
     if (rA || rB) harvestPairDecision(rA, rB, v0);
     if (proved) break;
-    updateSide(rA, doA, missA_r, abortA_r);
-    updateSide(rB, doB, missB_r, abortB_r);
+    consumeVerdict(missA_r, abortA_r, shA_r, missB_r, abortB_r, shB_r);
+    updateSide(rA, doA, missA_r, abortA_r, shA_r);
+    updateSide(rB, doB, missB_r, abortB_r, shB_r);
     if (abortA_r && abortB_r) break;   // both row-loop sides unproductive
   }
   };  // rowLoop
@@ -2606,6 +2713,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       scan_phase = 1;
       abortA_c = abortB_c = false;
       missA_c = missB_c = 0;
+      shA_c = shB_c = IdleShadow();
       if (probeEnv().trace)
         fprintf(stderr,
                 "[probe-sweep] propagation-only sweep: %zu evals, %zu decisions, "
@@ -2621,6 +2729,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
         // Re-solve the base so the duals describe the swept domain.
         const int64_t census_it0 = lp->getNumLpIterations();
         const auto census_t0 = std::chrono::steady_clock::now();
+        census_e0 = lp->effort();
         HighsLpRelaxation::Status st = lp->resolveLp(&dom);
         if (census)
           censusSolve(lp, "base", st, lp->getNumLpIterations() - census_it0,
@@ -2630,7 +2739,10 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
                       lp->unscaledDualFeasible(st) ? lp->getObjective()
                                                    : -kHighsInf,
                       false);
-        if (st == HighsLpRelaxation::Status::kOptimal) lp->pinProbeCheckpoint();
+        if (st == HighsLpRelaxation::Status::kOptimal) {
+          lp->pinProbeCheckpoint();
+          value_base_z = lp->getObjective();
+        }
         last_lp_genuine = lpGenuineOptimal(st);
         lp_dirty = false;
       } else {
@@ -2668,6 +2780,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
             HighsLpRelaxation::pinProbeMode() >= 2) {
           const int64_t census_it0 = lp->getNumLpIterations();
           const auto census_t0 = std::chrono::steady_clock::now();
+          census_e0 = lp->effort();
           lp->setPinProbeContext(true);
           const HighsLpRelaxation::Status st = lp->resolveLp(&dom);
           if (census)
@@ -2706,6 +2819,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       scan_phase = 1;
       abortA_c = abortB_c = false;
       missA_c = missB_c = 0;
+      shA_c = shB_c = IdleShadow();
       if (probeEnv().trace)
         fprintf(stderr, "[probe-order] pre-sniff of the top %zu pairs decided %zu\n",
                 kPresniffLen, presniff_decisions);
@@ -2724,6 +2838,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       scan_phase = 2;
       abortA_c = abortB_c = false;
       missA_c = missB_c = 0;
+      shA_c = shB_c = IdleShadow();
       fallback_start = futilityElapsed();
       fallback_dec0 = out.size();
       fallback_budget =
@@ -2740,9 +2855,12 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
     fprintf(stderr,
             "[probe] pass done: scanned=%zu refuted=%zu (prop=%zu lp=%zu) "
             "decided=%zu stall_limit=%zu forced-obj[min=%.6g max=%.6g] "
-            "cutoff=%.6g\n",
+            "cutoff=%.6g value-gate=%d idle/moving batches=%zu/%zu "
+            "gate-aborts=%zu gate-max-run=%zu\n",
             dbg_scanned, dbg_prop + dbg_lpref, dbg_prop, dbg_lpref, out.size(),
-            stall_limit, dbg_minobj, dbg_maxobj, cutoff);
+            stall_limit, dbg_minobj, dbg_maxobj, cutoff, value_gate,
+            value_idle_batches, value_eff_batches, value_aborts,
+            value_max_run);
   if (probeEnv().trace && (propsweep_on || redcost_on))
     fprintf(stderr, "[probe-opts] sweep-decisions=%zu redcost-fixes=%zu\n",
             sweep_decisions, redcost_fixes);
@@ -2812,11 +2930,12 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
     std::fprintf(census,
                  "PROBEPASS pass=%d par=%d evals=%zu lp_solves=%zu iters=%lld "
                  "lp_s=%.6f pass_s=%.6f prop_ref=%zu lp_ref=%zu decisions=%zu "
-                 "proved=%d cutoff=%.10g\n",
+                 "proved=%d cutoff=%.10g idle_batches=%zu moving_batches=%zu\n",
                  census_pass, share ? 1 : 0, dbg_scanned, census_solves,
                  (long long)census_iters, census_lp_s,
                  mipsolver.timer_.read() - census_pass_t0, dbg_prop, dbg_lpref,
-                 out.size(), int(proved), cutoff);
+                 out.size(), int(proved), cutoff, value_idle_batches,
+                 value_eff_batches);
   // Signal closure to the peer workers of a parallel pass (their drains and
   // the shared cancel pick it up).
   if (share && proved) share->proved.store(true, std::memory_order_relaxed);
