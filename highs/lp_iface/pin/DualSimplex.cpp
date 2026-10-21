@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <mutex>
 
 namespace pinlp {
@@ -197,6 +198,10 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_TIE_AFTER")) perturbAfterDegenerate = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_AGAIN")) perturbAgain = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_TIE_PERTURBED_MININF")) tiePerturbedMinInfeas = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_POS_MIRROR")) posMirror = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_POS_CHECK")) posCheck = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_POS_FUSED")) posFused = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_POS_LAZY")) posLazy = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_CAND_RAMP")) candidateRamp = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_HARRIS_FIXED")) harrisFixed = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_FREE_HARRIS")) freeHarris = std::atoi(e) != 0;
@@ -890,6 +895,7 @@ bool DualSimplex::weightAccuracy(bool infeasibleOnly, WeightAccuracy& out) {
 }
 
 void DualSimplex::rebuildInfeasibility() {
+  flushPositionX();
   DualState& s = state_;
   s.infeasList.clear();
   for (int r = 0; r < m_; ++r) {
@@ -2737,6 +2743,51 @@ bool DualSimplex::checkEligible() const {
 // ---------------------------------------------------------------------------
 // Iteration.
 
+void DualSimplex::gatherPositionArrays() {
+  flushPositionX();
+  const DualState& s = state_;
+  const size_t m = size_t(m_);
+  if (posX_.size() != m) {
+    posX_.resize(m);
+    posLower_.resize(m);
+    posUpper_.resize(m);
+    posTolP_.resize(m);
+    posCost_.resize(m);
+  }
+  const int32_t* const head = s.head.data();
+  for (size_t r = 0; r < m; ++r) {
+    const size_t v = size_t(head[r]);
+    posX_[r] = s.x[v];
+    posLower_[r] = s.lower[v];
+    posUpper_[r] = s.upper[v];
+    posTolP_[r] = tolP_[v];
+    posCost_[r] = s.cost[v];
+  }
+  posValid_ = true;
+  ++counters_.positionGathers;
+}
+
+void DualSimplex::checkPositionArrays(const char* where) const {
+  const DualState& s = state_;
+  for (int r = 0; r < m_; ++r) {
+    const size_t v = size_t(s.head[size_t(r)]);
+    const size_t i = size_t(r);
+    if ((!xStale_ && std::memcmp(posX_.data() + i, s.x.data() + v, sizeof(double)) != 0) ||
+        std::memcmp(posLower_.data() + i, s.lower.data() + v, sizeof(double)) != 0 ||
+        std::memcmp(posUpper_.data() + i, s.upper.data() + v, sizeof(double)) != 0 ||
+        std::memcmp(posTolP_.data() + i, tolP_.data() + v, sizeof(double)) != 0 ||
+        std::memcmp(posCost_.data() + i, s.cost.data() + v, sizeof(double)) != 0) {
+      std::fprintf(stderr,
+                   "pin position arrays stale at %s: solve=%lld it=%lld r=%d v=%d x %.17g/%.17g lo %.17g/%.17g "
+                   "up %.17g/%.17g tol %.17g/%.17g cost %.17g/%.17g\n",
+                   where, (long long)counters_.solves, (long long)solveIterations_, r, int(v), posX_[i], s.x[v],
+                   posLower_[i], s.lower[v], posUpper_[i], s.upper[v], posTolP_[i], tolP_[v], posCost_[i],
+                   s.cost[v]);
+      std::abort();
+    }
+  }
+}
+
 int DualSimplex::chooseRow() {
   DualState& s = state_;
   int best = -1;
@@ -3019,6 +3070,7 @@ bool DualSimplex::lagrangianBound(double& bound) {
 }
 
 bool DualSimplex::lagrangianBoundFrom(bool baseCosts, double& bound) {
+  flushPositionX();
   // One consistent set of values (M2-review MED 3): y is solved fresh from
   // the current (possibly shifted) basic costs and refined; rows with a
   // basic logical take their exact value y_i = -cost_{n+i} (a choice of
@@ -3133,6 +3185,7 @@ bool DualSimplex::lagrangianBoundFrom(bool baseCosts, double& bound) {
 }
 
 double DualSimplex::cutoffScreen() {
+  flushPositionX();
   // L(y0) with y0 from the original basic costs: sum_j d~0_j x_j = c^T x
   // for every x with A x = s and d~0 = 0 on the basics, so L(y0) = c^T x
   // (original costs, current point) less the wrong-sign charges of d~0 and
@@ -3251,6 +3304,7 @@ void DualSimplex::debugGap(FILE* out) {
 }
 
 bool DualSimplex::cutoffProven(double cutoff) {
+  flushPositionX();
   CycleScope scope_(counters_.extraCycles[10]);
   ++counters_.cutoffChecks;
   double L;
@@ -3268,6 +3322,7 @@ bool DualSimplex::cutoffProven(double cutoff) {
 }
 
 bool DualSimplex::farkasProven(int r, double sign) {
+  flushPositionX();
   CycleScope scope_(counters_.extraCycles[11]);
   ++counters_.infeasibleChecks;
   hasRay_ = false;
@@ -3421,6 +3476,7 @@ double DualSimplex::scaledObjectiveToOriginal() const {
 }
 
 void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
+  flushPositionX();
   CycleScope scope_(counters_.extraCycles[4]);
   if (perturbAdapt == 2 && solveIterations_ >= perturbAdaptMinIters) {
     const double share = double(degenerateSteps_) / double(solveIterations_);
@@ -3540,6 +3596,7 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
 }
 
 void DualSimplex::adaptPerturb() {
+  flushPositionX();
   adaptPerturbed_ = true;
   ++counters_.adaptPerturbations;
   const double keep = entryPerturbMultiplier;
@@ -3746,7 +3803,17 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
   degenerateSteps_ = 0;
   tieLadderEngaged_ = false;
   const double* const colNorm2 = lp_.colNorm2();
+  flushPositionX();
+  posValid_ = false;
+  posCarry_ = false;
   for (;;) {
+    // R17: the position arrays carry over only from an ordinary iteration
+    // straight into the next one.
+    if (!posCarry_) {
+      flushPositionX();
+      posValid_ = false;
+    }
+    posCarry_ = false;
     // Limits.
     if (solveIterations_ >= req.iterationLimit) {
       finish(res, PinStatus::kIterationLimit, PinDecline::kNone);
@@ -3770,6 +3837,8 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     }
     // Refactor trigger (5.4): recompute x_B and d from scratch.
     if (factor_.refactorReason() != RefactorReason::kNone || legacyCapDue()) {
+      flushPositionX();
+      posValid_ = false;
       const uint64_t tf_ = cycles();
       const bool okf_ = refactorAndRecompute(true);
       counters_.cycles[0] += cycles() - tf_;
@@ -3784,6 +3853,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     } else if (ffcPending_) {
       // E2: accepted pivot with a suspect alpha (1e-9 < rel <= 1e-7):
       // fresh values from the current factor.
+      flushPositionX();
       ++counters_.ffcAlpha;
       freshFromCurrentFactor();
       fixDualInfeasibility(true);
@@ -3791,7 +3861,11 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     }
     // Auxiliary dual phase 1 (dualPhase1 = 2) for wrong signs left by the
     // repairs above or at entry.
-    if (needPhase1_ && !phase1Active_) startPhase1();
+    if (needPhase1_ && !phase1Active_) {
+      flushPositionX();
+      posValid_ = false;
+      startPhase1();
+    }
     {
       // R7 diagnostic (HBS_PIN_TRAJ=k): every k-th iteration of a solve with
       // a cutoff, the shifted objective, the screen and L(y) from the base
@@ -3801,6 +3875,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         return e ? std::atoi(e) : 0;
       }();
       if (trajEvery > 0 && req.cutoff < kLpInf && solveIterations_ % trajEvery == 0 && !phase1Active_) {
+        flushPositionX();
         double exact = -kLpInf;
         const bool ok = lagrangianBoundFrom(true, exact);
         double exactS = -kLpInf;
@@ -3826,6 +3901,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     if (r >= 0 && factor_.isBlockPosition(r)) {
       // M9 (G1): the slack of a row appended after the epoch leaves:
       // refactor (the new epoch holds every live row), then CHUZR again.
+      flushPositionX();
       ++counters_.blockRefactors;
       if (!refactorAndRecompute(true)) {
         s.valid = false;
@@ -3836,6 +3912,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       continue;
     }
     if (r < 0) {
+      flushPositionX();
       if (!s.infeasList.empty()) {
         finish(res, PinStatus::kUnreliable,
                unprovenRejected ? PinDecline::kUnprovenInfeasible : PinDecline::kPivotRejected);
@@ -4054,7 +4131,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       return res;
     }
     const int p = s.head[size_t(r)];
-    const double xp0 = s.x[size_t(p)];
+    const double xp0 = posValid_ ? posX_[size_t(r)] : s.x[size_t(p)];
     const double delta = xp0 < s.lower[size_t(p)] ? xp0 - s.lower[size_t(p)]
                                                   : xp0 - s.upper[size_t(p)];
     const double sign = delta > 0 ? 1.0 : -1.0;
@@ -4153,6 +4230,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       CycleScope cs_(counters_.cycles[4]);
       rt = ratio_.run(in);
     }
+    if (rt == RatioTest::kRejected || rt == RatioTest::kNoCandidate) flushPositionX();
     if (polishing_ && (rt == RatioTest::kRejected || rt == RatioTest::kNoCandidate)) {
       // End the polish: back to the ordinary tolerance (the row's
       // violation is within tolP).
@@ -4292,15 +4370,31 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       touchPositions(flipCol_);
       const double* const fv = flipCol_.values();
       const int32_t* const fi = flipCol_.index();
-      for (int a = 0, c = flipCol_.count(); a < c; ++a) {
-        const int i = fi[a];
-        const int v = s.head[size_t(i)];
-        s.x[size_t(v)] -= fv[i];
-        s.objective -= s.cost[size_t(v)] * fv[i];
+      if (posValid_) {
+        if (posCheck) checkPositionArrays("flips");
+        double* const bx = posX_.data();
+        const double* const bc = posCost_.data();
+        xStale_ |= posLazy;
+        for (int a = 0, c = flipCol_.count(); a < c; ++a) {
+          const int i = fi[a];
+          const double xi = bx[i] - fv[i];
+          bx[i] = xi;
+          if (!posLazy) s.x[size_t(s.head[size_t(i)])] = xi;
+          else if (posCheck) s.x[size_t(s.head[size_t(i)])] = std::numeric_limits<double>::quiet_NaN();
+          s.objective -= bc[i] * fv[i];
+        }
+      } else {
+        for (int a = 0, c = flipCol_.count(); a < c; ++a) {
+          const int i = fi[a];
+          const int v = s.head[size_t(i)];
+          s.x[size_t(v)] -= fv[i];
+          s.objective -= s.cost[size_t(v)] * fv[i];
+        }
       }
     }
     {
     CycleScope us_(counters_.extraCycles[13]);
+    const uint64_t tu0_ = pinTimers() ? cycles() : 0;
     // Dual update.
     if (vBaseValid_) {
       // Verification base: y moves on supp(rho) (and on the rows of a
@@ -4333,7 +4427,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     // operations per position as the former three passes).  Position r is
     // marked after the basis change.
     const double bound = delta < 0 ? s.lower[size_t(p)] : s.upper[size_t(p)];
-    const double thetaP = (s.x[size_t(p)] - bound) / acr;
+    const double thetaP = ((posValid_ ? posX_[size_t(r)] : s.x[size_t(p)]) - bound) / acr;
     logThetaP = thetaP;
     {
       const double* const cv = alphaCol_.values();
@@ -4353,7 +4447,95 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       // branch-free pass (DualState::markPositions: same values, same list
       // order; a position's mark reads only its own variable).
       const bool marksAfter = c >= kMarkPassMin;
-      if (exactUpdate) {
+      uint64_t tu1_ = 0;
+      if (pinTimers()) {
+        tu1_ = cycles();
+        counters_.updateCycles[0] += tu1_ - tu0_;
+        counters_.updateEntries += c;
+      }
+      // R17: long columns (or carried arrays) run on the position arrays.
+      if (!posValid_ && posMirror != 0 && (marksAfter || posMirror == 2)) {
+        gatherPositionArrays();
+        if (pinTimers()) {
+          const uint64_t t = cycles();
+          counters_.updateCycles[3] += t - tu1_;
+          tu1_ = t;
+        }
+      }
+      if (posValid_) {
+        if (posCheck) checkPositionArrays("update");
+        double* const bx = posX_.data();
+        const double* const bc = posCost_.data();
+        const double* const blo = posLower_.data();
+        const double* const bup = posUpper_.data();
+        const double* const btol = posTolP_.data();
+        const bool storeX = !posLazy;
+        xStale_ |= posLazy;
+        if (exactUpdate && marksAfter && posFused) {
+          // One pass: update, weight and branch-free mark per position (the
+          // values and list appends of the two-pass form, same order).
+          double* const iv = s.infeasVal.data();
+          uint8_t* const in = s.inList.data();
+          size_t sz = s.infeasList.size();
+          s.infeasList.resize(sz + size_t(c));
+          int32_t* const out = s.infeasList.data();
+          for (int a = 0; a < c; ++a) {
+            const int i = ci[a];
+            const double step = thetaP * cv[i];
+            const double xi = bx[i] - step;
+            bx[i] = xi;
+            if (storeX) x[head[i]] = xi;
+            dobj -= bc[i] * step;
+            if (i == r) continue;
+            const double k = cv[i] * inv;
+            const double wi = w[i] - 2 * k * tv[i] + k * k * wr;
+            w[i] = std::max(std::max(wi, k * k / pn2), wMin);
+            const double viol = DualState::violation(xi, blo[i], bup[i], btol[i]);
+            iv[i] = viol * viol;
+            const uint32_t add = uint32_t(viol > 0) & uint32_t(in[i] == 0);
+            in[i] = uint8_t(in[i] | add);
+            out[sz] = i;
+            sz += add;
+          }
+          s.infeasList.resize(sz);
+        } else if (exactUpdate) {
+          for (int a = 0; a < c; ++a) {
+            const int i = ci[a];
+            const double step = thetaP * cv[i];
+            const double xi = bx[i] - step;
+            bx[i] = xi;
+            if (storeX) x[head[i]] = xi;
+            dobj -= bc[i] * step;
+            if (i == r) continue;
+            const double k = cv[i] * inv;
+            const double wi = w[i] - 2 * k * tv[i] + k * k * wr;
+            w[i] = std::max(std::max(wi, k * k / pn2), wMin);
+            if (!marksAfter) s.markPositionWith(i, xi, blo[i], bup[i], btol[i]);
+          }
+        } else {
+          for (int a = 0; a < c; ++a) {
+            const int i = ci[a];
+            const double step = thetaP * cv[i];
+            const double xi = bx[i] - step;
+            bx[i] = xi;
+            if (storeX) x[head[i]] = xi;
+            dobj -= bc[i] * step;
+            if (i == r) continue;
+            const double k = cv[i] * inv;
+            w[i] = std::max(w[i], std::max(k * k * wr, wMin));
+            if (!marksAfter) s.markPositionWith(i, xi, blo[i], bup[i], btol[i]);
+          }
+        }
+        uint64_t tu2_ = 0;
+        if (pinTimers()) {
+          tu2_ = cycles();
+          counters_.updateCycles[1] += tu2_ - tu1_;
+        }
+        if (marksAfter && !(exactUpdate && posFused)) s.markPositionsAt(ci, c, r, bx, blo, bup, btol);
+        if (pinTimers()) counters_.updateCycles[2] += cycles() - tu2_;
+        if (posLazy && posCheck)
+          for (int a = 0; a < c; ++a) x[head[ci[a]]] = std::numeric_limits<double>::quiet_NaN();
+      } else if (exactUpdate) {
         for (int a = 0; a < c; ++a) {
           const int i = ci[a];
           const int v = head[i];
@@ -4379,9 +4561,17 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           if (!marksAfter) s.markPosition(i, tolP[v]);
         }
       }
-      if (marksAfter) s.markPositions(ci, c, r, tolP);
+      if (!posValid_) {
+        uint64_t tu2_ = 0;
+        if (pinTimers()) {
+          tu2_ = cycles();
+          counters_.updateCycles[1] += tu2_ - tu1_;
+        }
+        if (marksAfter) s.markPositions(ci, c, r, tolP);
+        if (pinTimers()) counters_.updateCycles[2] += cycles() - tu2_;
+      }
       s.objective += dobj;
-      s.objective += s.cost[size_t(p)] * (bound - x[p]);
+      s.objective += s.cost[size_t(p)] * (bound - (posValid_ ? posX_[size_t(r)] : x[p]));
       x[p] = bound;
       x[q] += thetaP;
       s.objective += s.cost[size_t(q)] * thetaP;
@@ -4458,6 +4648,13 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
                                                                  : kVarUpper;
     if (q < n_) elig_.setEligible(q, false);
     if (p < n_ && s.status[size_t(p)] != kVarFixed) elig_.setEligible(p, true);
+    if (posValid_) {
+      posX_[size_t(r)] = s.x[size_t(q)];
+      posLower_[size_t(r)] = s.lower[size_t(q)];
+      posUpper_[size_t(r)] = s.upper[size_t(q)];
+      posTolP_[size_t(r)] = tolP_[size_t(q)];
+      posCost_[size_t(r)] = s.cost[size_t(q)];
+    }
     { CycleScope cs_(counters_.cycles[8]); factor_.update(r, q, alphaCol_); }
     counters_.dualDegenerate += ratio_.step() == 0;
     counters_.primalDegenerate += logThetaP == 0;
@@ -4476,8 +4673,15 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       CycleScope ms_(counters_.extraCycles[14]);
       if (!flips.empty()) {
         const int32_t* const fi = flipCol_.index();
-        for (int a = 0, c = flipCol_.count(); a < c; ++a)
-          s.markPosition(fi[a], tolP_[size_t(s.head[size_t(fi[a])])]);
+        if (posValid_) {
+          for (int a = 0, c = flipCol_.count(); a < c; ++a) {
+            const int i = fi[a];
+            s.markPositionWith(i, posX_[size_t(i)], posLower_[size_t(i)], posUpper_[size_t(i)], posTolP_[size_t(i)]);
+          }
+        } else {
+          for (int a = 0, c = flipCol_.count(); a < c; ++a)
+            s.markPosition(fi[a], tolP_[size_t(s.head[size_t(fi[a])])]);
+        }
       }
       s.markPosition(r, tolP_[size_t(q)]);
     }
@@ -4491,11 +4695,13 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     ++itersSinceFresh_;
     ++counters_.iterations;
     if (phase1Active_) ++counters_.phase1Iterations;
+    posCarry_ = posValid_;
     // R2 adaptive perturbation (size-gated LPs): once the solve is
     // degenerate enough, perturb as at entry.
     if (perturbAdapt != 0 && !adaptPerturbed_ && entryPerturb && !lazyEntryPerturb && perturbMaxRows > 0 &&
         m_ >= perturbMaxRows && !phase1Active_ && artCount_ == 0 && solveIterations_ >= perturbAdaptMinIters &&
         double(degenerateSteps_) >= perturbAdaptShare * double(solveIterations_)) {
+      posCarry_ = false;
       adaptPerturb();
     }
     // Stall detection (S1 section 7).
@@ -4509,6 +4715,8 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       const bool noGain = netObj - windowObj <= 1e-12 * std::max(1.0, std::fabs(s.objective));
       const bool noProgress = infeasSum >= 0.99 * windowInfeas;
       if (noGain && noProgress) {
+        flushPositionX();
+        posCarry_ = false;
         ++counters_.stalls;
         if (++stallCount_ >= 2) {
           finish(res, PinStatus::kUnreliable, PinDecline::kStall);
