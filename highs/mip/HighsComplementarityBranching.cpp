@@ -435,17 +435,23 @@ HighsComplBranchCandidate makeCandidate(
 struct FaceCanonCounters {
   HighsLpRelaxation::FaceCanonStats lp;
   long long viol_face = 0, resolved = 0, incumbents = 0, prunes = 0,
-            fallback = 0, used = 0;
+            fallback = 0, used = 0, gated = 0, viol_raw = 0, symdiff = 0,
+            setdiff_calls = 0;
+  double node_ticks = 0.0;
   ~FaceCanonCounters() {
     if (lp.calls == 0) return;
     std::fprintf(stdout,
                  "[face-canon] calls %lld ok %lld iters %lld fail_status %lld "
                  "fail_obj %lld seconds %.3f setup %.3f rebuilds %lld viol_face %lld used %lld "
                  "resolved %lld incumbents %lld prunes %lld fallback %lld "
-                 "check %lld diff %lld maxdiff %.3g\n",
+                 "check %lld diff %lld maxdiff %.3g ticks %.4g node_ticks %.4g "
+                 "gated %lld viol_raw %lld symdiff %lld setdiff_calls %lld "
+                 "dd_nonbasic %lld\n",
                  lp.calls, lp.ok, lp.iters, lp.fail_status, lp.fail_obj,
                  lp.seconds, lp.setup_seconds, lp.rebuilds, viol_face, used, resolved, incumbents, prunes,
-                 fallback, lp.check_calls, lp.check_diff, lp.check_maxdiff);
+                 fallback, lp.check_calls, lp.check_diff, lp.check_maxdiff,
+                 lp.ticks, node_ticks, gated, viol_raw, symdiff, setdiff_calls,
+                 lp.dd_nonbasic);
     std::fflush(stdout);
   }
 };
@@ -453,7 +459,21 @@ FaceCanonCounters& faceCanonStats() {
   static FaceCanonCounters c;
   return c;
 }
-int faceCanonMode() {
+// HBS_FACE_CANON=auto: decided once, at the first tree branching (see
+// complementarityBranch): mode 2 without the cleanup ranking when the model
+// has inequality lower-level rows (row pairs), no free columns (no
+// equality-row duals) and at least HBS_FACE_CANON_AUTO_MINCAND (30) violated
+// pairs at that node; off otherwise.
+bool faceCanonAuto() {
+  static const bool a = [] {
+    const char* e = std::getenv("HBS_FACE_CANON");
+    return e != nullptr && std::strcmp(e, "auto") == 0;
+  }();
+  return a;
+}
+int faceCanonMode(const HighsMipSolverData* mipdata = nullptr) {
+  if (faceCanonAuto())
+    return mipdata && mipdata->face_canon_auto_state_ > 0 ? 2 : 0;
   static const int mode = [] {
     const char* e = std::getenv("HBS_FACE_CANON");
     return e ? std::atoi(e) : 0;
@@ -462,6 +482,13 @@ int faceCanonMode() {
 }
 // Deterministic weight in [1, 2) from an index and a purpose.
 double faceCanonHash(uint64_t a, uint64_t b) {
+  // HBS_FACE_CANON_SALT (default 0): another generic objective, for
+  // measuring how much of a tree is the luck of one canonical rule.
+  static const uint64_t salt = [] {
+    const char* e = std::getenv("HBS_FACE_CANON_SALT");
+    return e ? (uint64_t)std::atoll(e) : (uint64_t)0;
+  }();
+  b += salt * 0xD1B54A32D192ED03ull;
   uint64_t h = a * 0x9E3779B97F4A7C15ull ^ (b + 0x632BE59BD9B4E019ull);
   h ^= h >> 31;
   h *= 0xBF58476D1CE4E5B9ull;
@@ -482,20 +509,44 @@ bool faceCanonPoint(const HighsMipSolver& mipsolver, HighsLpRelaxation& lp,
     const char* e = std::getenv("HBS_FACE_CANON_DTOL");
     return e ? std::atof(e) : 1e-7;
   }();
+  // Every weight pushes its column towards a FINITE global bound (+ for a
+  // finite lower bound, - for an upper-only one, 0 for a free column), so
+  // g^T r >= 0 on every recession direction r of the face: the face LP is
+  // never unbounded (free equality-row duals would otherwise make it so).
+  const auto& glb = mipsolver.model_->col_lower_;
+  const auto& gub = mipsolver.model_->col_upper_;
+  auto dir = [&](HighsInt j) {
+    if (j >= (HighsInt)glb.size()) return 1.0;
+    if (glb[j] > -kHighsInf) return 1.0;
+    if (gub[j] < kHighsInf) return -1.0;
+    return 0.0;
+  };
+  static const bool census = [&] {
+    if (std::getenv("HBS_FACE_CANON_CENSUS")) {
+      HighsInt nfree = 0;
+      for (size_t j = 0; j < glb.size(); ++j)
+        nfree += glb[j] == -kHighsInf && gub[j] == kHighsInf;
+      std::fprintf(stdout, "[face-canon-census] cols %d free %d pairs %d rowpairs %d\n",
+                   (int)glb.size(), (int)nfree, (int)mipsolver.model_->bilevel_.pairs.size(),
+                   (int)mipsolver.model_->bilevel_.row_pairs.size());
+    }
+    return true;
+  }();
+  (void)census;
   std::vector<double> cost(ncol, 0.0);
-  for (HighsInt j = 0; j < ncol; ++j) cost[j] = eps * faceCanonHash(j, 0);
+  for (HighsInt j = 0; j < ncol; ++j) cost[j] = eps * dir(j) * faceCanonHash(j, 0);
   const auto& pairs = mipsolver.model_->bilevel_.pairs;
   const auto& row_pairs = mipsolver.model_->bilevel_.row_pairs;
   // Mode 1: both sides; 2: dual sides only; 3: primal sides only.
-  const bool dual_only = faceCanonMode() == 2;
-  const bool primal_only = faceCanonMode() == 3;
+  const bool dual_only = faceCanonMode(&mipdata) == 2;
+  const bool primal_only = faceCanonMode(&mipdata) == 3;
   for (size_t k = 0; k < pairs.size(); ++k) {
     const auto& p = pairs[k];
     if (p.first < 0 || p.second < 0 || p.first >= ncol || p.second >= ncol)
       continue;
     if (!dual_only)
       cost[p.first] += (p.at_upper ? -1.0 : 1.0) * faceCanonHash(k, 1);
-    if (!primal_only) cost[p.second] += faceCanonHash(k, 2);
+    if (!primal_only) cost[p.second] += dir(p.second) * faceCanonHash(k, 2);
   }
   for (size_t k = 0; k < row_pairs.size(); ++k) {
     const auto& p = row_pairs[k];
@@ -509,7 +560,7 @@ bool faceCanonPoint(const HighsMipSolver& mipsolver, HighsLpRelaxation& lp,
         if (mipdata.ARindex_[q] < ncol)
           cost[mipdata.ARindex_[q]] += w * mipdata.ARvalue_[q];
     }
-    if (!primal_only) cost[p.second] += faceCanonHash(k, 4);
+    if (!primal_only) cost[p.second] += dir(p.second) * faceCanonHash(k, 4);
   }
   return lp.faceCanonicalPoint(cost, dtol, out, faceCanonStats().lp);
 }
@@ -540,15 +591,59 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
     const char* e = std::getenv("HBS_FACE_CANON_MAXDEPTH");
     return e ? std::atoi(e) : 1 << 30;
   }();
-  if (faceCanonMode() != 0 && !inheuristic &&
+  if (faceCanonAuto() && mipdata.face_canon_auto_state_ < 0 && !inheuristic &&
+      lp->getStatus() == HighsLpRelaxation::Status::kOptimal) {
+    static const HighsInt mincand = [] {
+      const char* e = std::getenv("HBS_FACE_CANON_AUTO_MINCAND");
+      return e ? (HighsInt)std::atoi(e) : (HighsInt)30;
+    }();
+    const auto& glb = mipsolver.model_->col_lower_;
+    const auto& gub = mipsolver.model_->col_upper_;
+    HighsInt nfree = 0;
+    for (size_t j = 0; j < glb.size(); ++j)
+      nfree += glb[j] == -kHighsInf && gub[j] == kHighsInf;
+    HighsInt nviol = 0;
+    for (HighsInt i = 0; i < mipdata.numComplementarityPairs(); ++i) {
+      const auto pv = mipdata.complementarityPairValue(i, rawsol, &localdom);
+      nviol += pv.valid && pv.violation > mipdata.feastol;
+    }
+    const bool on = !mipsolver.model_->bilevel_.row_pairs.empty() &&
+                    nfree == 0 && nviol >= mincand;
+    mipdata.face_canon_auto_state_ = on ? 1 : 0;
+    highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
+                 "Face-canonical branching (auto): %s (row pairs %d, free "
+                 "columns %d, violated pairs at first branching %d)\n",
+                 on ? "on" : "off",
+                 (int)mipsolver.model_->bilevel_.row_pairs.size(), (int)nfree,
+                 (int)nviol);
+  }
+  if (faceCanonMode(&mipdata) != 0 && !inheuristic &&
       (int)getCurrentDepth() <= fc_maxdepth &&
       lp->getStatus() == HighsLpRelaxation::Status::kOptimal) {
-    if (faceCanonPoint(mipsolver, *lp, facesol)) {
-      HighsInt nviol = 0;
+    // Work gate (HBS_FACE_CANON_SHARE, 0 = none): face-LP ticks stay within
+    // a share of this relaxation's node-LP work.
+    static const double fc_share = [] {
+      const char* e = std::getenv("HBS_FACE_CANON_SHARE");
+      return e ? std::atof(e) : 0.0;
+    }();
+    FaceCanonCounters& fcs = faceCanonStats();
+    fcs.node_ticks = lp->effort();
+    const bool fc_open = !(fc_share > 0.0) || fcs.lp.ticks <= fc_share * lp->effort();
+    if (!fc_open) ++fcs.gated;
+    if (fc_open && faceCanonPoint(mipsolver, *lp, facesol)) {
+      HighsInt nviol = 0, nraw = 0, nsym = 0;
       for (HighsInt i = 0; i < mipdata.numComplementarityPairs(); ++i) {
         const auto pv = mipdata.complementarityPairValue(i, facesol, &localdom);
-        if (pv.valid && pv.violation > mipdata.feastol) ++nviol;
+        const bool vf = pv.valid && pv.violation > mipdata.feastol;
+        const auto pr = mipdata.complementarityPairValue(i, rawsol, &localdom);
+        const bool vr = pr.valid && pr.violation > mipdata.feastol;
+        nviol += vf;
+        nraw += vr;
+        nsym += vf != vr;
       }
+      faceCanonStats().viol_raw += nraw;
+      faceCanonStats().symdiff += nsym;
+      faceCanonStats().setdiff_calls += nsym > 0;
       faceCanonStats().viol_face += nviol;
       if (nviol == 0) {
         ++faceCanonStats().resolved;
@@ -589,7 +684,19 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   HighsLambdaCleanup& lc = mipdata.lambda_cleanup_;
   std::vector<double> lc_dual, lc_float;
   bool lc_ok = false;
-  if (lambdaCleanupEnabled() && lc.built) {
+  // HBS_FACE_CANON_NOCLEANUP=1: the canonical point's own duals already
+  // minimise a fixed weighted dual mass over the face, so the auxiliary
+  // cleanup LP is skipped and the product reads them directly.
+  // =2: the cleanup still runs (gap-zero overlay incumbents, infeasibility
+  // prunes) but its duals do not rank: the product reads the canonical
+  // point's own duals.
+  static const int fc_nocleanup = [] {
+    if (faceCanonAuto()) return 1;
+    const char* e = std::getenv("HBS_FACE_CANON_NOCLEANUP");
+    return e ? std::max(1, std::atoi(e)) : 0;
+  }();
+  if (lambdaCleanupEnabled() && lc.built &&
+      !(fc_nocleanup == 1 && solp != &rawsol)) {
     lambdaCleanupWorker_.trace_depth = (int)getCurrentDepth();
     const HighsLambdaCleanup::Result lc_res =
         lc.run(mipdata, localdom, sol, lambdaCleanupWorker_, lc_dual, lc_float);
@@ -804,7 +911,8 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   HighsComplBranchSelection sel;
   if (!candidates.empty()) {
     HighsComplBranchContext ctx(candidates, promoted, feastol);
-    ctx.cleaned_dual = lc_ok ? &lc_dual : nullptr;
+    ctx.cleaned_dual =
+        lc_ok && !(fc_nocleanup == 2 && solp != &rawsol) ? &lc_dual : nullptr;
     ctx.pseudocost = &pseudocost;
     ctx.localdom = &localdom;
     ctx.depth = localdom.getBranchDepth();

@@ -601,6 +601,9 @@ struct HighsMipSolverData {
   // Rebuilt by complementarityRootProbe (per restart, in the CURRENT index
   // space); empty when the probe did not run.
   std::vector<HighsInt> compl_leverage_pairs_;
+  // HBS_FACE_CANON=auto decision of this solve: -1 undecided, 0 off, 1 on
+  // (HighsComplementarityBranching.cpp).
+  int face_canon_auto_state_ = -1;
 
   // HBS_NODE_PROFILE diagnostic: cumulative wall time in the per-node entry
   // FBBT propagation (localdom.propagate() at evaluateNode entry -- the dense

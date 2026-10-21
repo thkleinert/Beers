@@ -892,6 +892,9 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
       const double v = std::max(cl[j], std::min(cu[j], x[j]));
       cl[j] = v;
       cu[j] = v;
+    } else if (!fix && cl[j] < cu[j] &&
+               lpsolver->colBasisStatus(j) != LpBasisStatus::kBasic) {
+      ++stats.dd_nonbasic;  // dual-degenerate nonbasic: the face extends here
     }
   }
   for (HighsInt i = 0; i < nrow; ++i) {
@@ -971,7 +974,9 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
     stats.setup_seconds += std::chrono::duration<double>(
                                std::chrono::steady_clock::now() - t0)
                                .count();
+    const double tick0 = h.cumulativeSyntheticTick();
     h.run();
+    stats.ticks += h.cumulativeSyntheticTick() - tick0;
     stats.iters += h.getInfo().simplex_iteration_count;
     if (h.getModelStatus() == HighsModelStatus::kOptimal) {
       const std::vector<double>& z = h.getSolution().col_value;
@@ -1006,6 +1011,11 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
       }
     } else {
       ++stats.fail_status;
+      static const bool dbg = std::getenv("HBS_FACE_CANON_DEBUG") != nullptr;
+      if (dbg)
+        std::fprintf(stderr, "[face-canon-dbg] status %s rebuild %d iters %d\n",
+                     h.modelStatusToString(h.getModelStatus()).c_str(),
+                     (int)rebuild, (int)h.getInfo().simplex_iteration_count);
     }
   }
   stats.seconds += std::chrono::duration<double>(

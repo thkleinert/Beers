@@ -486,8 +486,9 @@ class HighsLpRelaxation {
   // point keeps the node objective within tolerance.
   struct FaceCanonStats {
     long long calls = 0, ok = 0, iters = 0, fail_status = 0, fail_obj = 0;
-    long long check_calls = 0, check_diff = 0, rebuilds = 0;
+    long long check_calls = 0, check_diff = 0, rebuilds = 0, dd_nonbasic = 0;
     double seconds = 0.0, check_maxdiff = 0.0, setup_seconds = 0.0;
+    double ticks = 0.0;
   };
   bool faceCanonicalPoint(const std::vector<double>& cost, double dtol,
                           std::vector<double>& out, FaceCanonStats& stats);
