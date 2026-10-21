@@ -31,6 +31,7 @@ class HighsMipWorker;
 class HighsImplications;
 class HighsCliqueTable;
 struct HighsComplBranchingState;
+struct HighsComplBranchCandidate;
 
 class HighsSearch {
  public:
@@ -155,6 +156,8 @@ class HighsSearch {
   // Turn a complementarity node's remaining child into the sibling child
   // (dual column fixed to 0).  Returns false for any other node.
   bool openComplementaritySibling(NodeData& currnode);
+  // R22 rule trial (HBS_FACE_CANON=trial), see complementarityBranch.
+  void faceRuleTrial(const HighsComplBranchCandidate* defpick);
 
  public:
   HighsLambdaCleanupWorker& getLambdaCleanupWorker() {
