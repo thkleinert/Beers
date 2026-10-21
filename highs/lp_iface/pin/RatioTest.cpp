@@ -193,12 +193,15 @@ RatioTest::Result RatioTest::run(const Input& in) {
     if (pick != gn) {
     } else if (in.tieBreak) {
       uint64_t bestKey = 0;
+      int32_t bestNnz = 0;
       for (size_t a = 0; a < gn; ++a) {
         if (std::fabs(qAhat_[a]) < 0.9 * best || std::fabs(qAhat_[a]) < pivotMin) continue;
         const uint64_t key = mixHash(in.seed ^ (uint64_t(qIdx_[a]) * 0x9e3779b97f4a7c15ull));
-        if (pick == gn || key < bestKey) {
+        const int32_t nz = in.colNnz ? in.colNnz[qIdx_[a]] : 0;
+        if (pick == gn || nz < bestNnz || (nz == bestNnz && key < bestKey)) {
           pick = a;
           bestKey = key;
+          bestNnz = nz;
         }
       }
     } else {
