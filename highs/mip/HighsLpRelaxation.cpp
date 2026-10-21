@@ -952,14 +952,44 @@ void HighsLpRelaxation::s2ShadowSolve(const LpBasis& start) {
   }
   for (HighsInt i = 0; i < nrow; ++i)
     nbd += (int)lpsolver->rowBasisStatus(i) != (int)hbo.row_status[i];
+  // R15: reduced-cost fixing opportunity of each vertex: unfixed integral
+  // columns whose |reduced cost| exceeds the cutoff gap (A ours, B shadow)
+  int rca = 0, rcb = 0;
+  const double ulim = mipsolver.mipdata_->upper_limit;
+  if (ulim < kHighsInf) {
+    const double ga = ulim - r.objective;
+    const double gb = ulim - h.getInfo().objective_function_value;
+    const std::vector<double>& cda = lpsolver->colDuals();
+    for (HighsInt j : mipsolver.mipdata_->integral_cols) {
+      if (j >= ncol || m.col_upper[j] - m.col_lower[j] < 0.5) continue;
+      rca += std::fabs(cda[j]) > ga + 1e-9 * (1 + std::fabs(ga));
+      rcb += std::fabs(hs.col_dual[j]) > gb + 1e-9 * (1 + std::fabs(gb));
+    }
+  }
+  // and the share of each column's range reduced-cost tightening removes,
+  // summed over all columns (continuous included)
+  double rta = 0, rtb = 0;
+  if (ulim < kHighsInf) {
+    const double ga = std::max(1e-9, ulim - r.objective);
+    const double gb = std::max(1e-9, ulim - h.getInfo().objective_function_value);
+    const std::vector<double>& cda = lpsolver->colDuals();
+    for (HighsInt j = 0; j < ncol; ++j) {
+      const double rng = m.col_upper[j] - m.col_lower[j];
+      if (!(rng > 1e-9) || rng == kHighsInf) continue;
+      rta += std::min(1.0, std::max(0.0, 1.0 - ga / (std::fabs(cda[j]) * rng + 1e-300)));
+      rtb += std::min(1.0, std::max(0.0, 1.0 - gb / (std::fabs(hs.col_dual[j]) * rng + 1e-300)));
+    }
+  }
   std::fprintf(f,
                "%lld obj=%.10g,%.10g it=%lld,%lld diff=%d,%d,%d "
                "A viol=%d suml=%.6g nl=%d nbl=%d nbl0=%d degb=%d dd=%d arg=%d prod=%.6g "
-               "B viol=%d suml=%.6g nl=%d nbl=%d nbl0=%d degb=%d dd=%d arg=%d prod=%.6g\n",
+               "B viol=%d suml=%.6g nl=%d nbl=%d nbl0=%d degb=%d dd=%d arg=%d prod=%.6g "
+               "rcfix=%d,%d rctight=%.4g,%.4g\n",
                s2_seq, r.objective, h.getInfo().objective_function_value,
                (long long)r.simplex_iterations, (long long)h.getInfo().simplex_iteration_count,
                nd, ndl, nbd, a.viol, a.suml, a.nl, a.nbl, a.nbl0, a.degb, a.dd, a.arg, a.best,
-               b.viol, b.suml, b.nl, b.nbl, b.nbl0, b.degb, b.dd, b.arg, b.best);
+               b.viol, b.suml, b.nl, b.nbl, b.nbl0, b.degb, b.dd, b.arg, b.best,
+               rca, rcb, rta, rtb);
   std::fflush(f);
   s2_shadow_x = hs.col_value;
   s2_shadow_valid = true;
@@ -1360,7 +1390,29 @@ void HighsLpRelaxation::computeBasicDegenerateDuals(
     double threshold, HighsDomain& localdom, HighsDomain& globaldom,
     HighsConflictPool& conflictpool, HighsPseudocost& pseudocost,
     bool getdualproof) {
-  if (!lpsolver->hasFactorization()) return;
+  // R15 diagnostic (HBS_DEGDUAL_STATS, print-only): calls, returns for want
+  // of a factorization, calls without a degenerate basic integral column,
+  // and degenerate basic integral columns found.
+  struct DegDualStats {
+    long long calls = 0, nofactor = 0, nocand = 0, cand = 0;
+    ~DegDualStats() {
+      if (calls)
+        std::fprintf(stderr,
+                     "[degdual-stats] calls %lld nofactor %lld nocand %lld "
+                     "cand %lld\n",
+                     calls, nofactor, nocand, cand);
+    }
+  };
+  static DegDualStats* dstats =
+      std::getenv("HBS_DEGDUAL_STATS") ? new DegDualStats() : nullptr;
+  static struct DegDualFlush {
+    ~DegDualFlush() { delete dstats; }
+  } dflush;
+  if (dstats) ++dstats->calls;
+  if (!lpsolver->hasFactorization()) {
+    if (dstats) ++dstats->nofactor;
+    return;
+  }
 
   HighsInt k = 0;
   const ModelView lp = getModelView();
@@ -1389,6 +1441,10 @@ void HighsLpRelaxation::computeBasicDegenerateDuals(
     }
   }
 
+  if (dstats) {
+    if (k == 0) ++dstats->nocand;
+    dstats->cand += k;
+  }
   if (k == 0) return;
 
   const HighsInt num_row = lp.num_row;

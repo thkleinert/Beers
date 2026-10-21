@@ -30,11 +30,36 @@ bool lambdaProbeEnabled() {
 // refutable candidate there.  OR10x500-0.50_6.dat-0 lands in that state on
 // 7/10 seeds ON and 2/10 OFF (96 -> 360-424 nodes); with the gate forced
 // open both arms take 92 nodes, and a share of 0.2 left 1/6 seeds per arm
-// above 92 (R8).  Opt-in until measured on the full set.
+// above 92 (R8).  R15 (seeds 0-4 per arm, OR family + controls): the gate
+// closes at evaluation ~14, after ten shallow-tree evaluations that never
+// refute deep, and the closing is a lottery of which candidates the next
+// exploring evaluation reaches.  A share of 0.1 keeps it open past that
+// point: OR10x500_6 ON 365 -> 92 median nodes, OR5x500_6 ON 809 -> 619,
+// OR30x250-0.50_1 ON 1505 -> 1087 (15 seeds); OR panel ON nodes 0.83 / B&B
+// 0.97, native arm 0.995 / 1.02 (noise); the six controls bit-identical in
+// nodes (their gate never binds).  Default since R15.
 double lambdaProbeDeepShare() {
   static const double share = highs::bilevel::util::hbs_env_double(
       "HBS_LAMBDA_PROBE_DEEP_SHARE", HighsLambdaProbeWorker::kDeepShare);
   return share;
+}
+
+double lambdaProbeDeepUntilHit() {
+  static const double v = highs::bilevel::util::hbs_env_double(
+      "HBS_LAMBDA_PROBE_DEEP_UNTIL_HIT", 0.0);
+  return v;
+}
+
+double lambdaProbeDeepExploreGrow() {
+  static const double v = highs::bilevel::util::hbs_env_double(
+      "HBS_LAMBDA_PROBE_DEEP_EXPLORE_GROW", 0.0);
+  return v;
+}
+
+bool lambdaProbeExploreRotate() {
+  static const bool on = highs::bilevel::util::hbs_env_on(
+      "HBS_LAMBDA_PROBE_EXPLORE_ROTATE", false);
+  return on;
 }
 
 // HBS_LAMBDA_PROBE_STATS: process totals of the probe's decisions, printed
@@ -46,7 +71,9 @@ double lambdaProbeDeepShare() {
 namespace {
 struct LambdaProbeStats {
   std::atomic<int64_t> evals{0}, probed{0}, cand{0}, tier1{0}, shallow{0},
-      deep{0}, refuted{0}, pins{0}, work{0}, nanos{0}, prefiltered{0};
+      deep{0}, refuted{0}, pins{0}, work{0}, nanos{0}, prefiltered{0},
+      deep_refuted{0}, gate_closes{0}, gate_opens{0}, closed_evals{0},
+      first_close_eval{-1}, first_deep_hit_eval{-1};
   std::atomic<uint64_t> fingerprint{1469598103934665603ull};
   void mix(uint64_t v) {
     uint64_t h = fingerprint.load(std::memory_order_relaxed);
@@ -57,13 +84,19 @@ struct LambdaProbeStats {
     fprintf(stderr,
             "[lambda-probe-stats] evals %lld probed %lld candidates %lld "
             "tier1 %lld shallow %lld deep %lld refuted %lld pins %lld work "
-            "%lld fingerprint %016llx time %.3f prefiltered %lld\n",
+            "%lld fingerprint %016llx time %.3f prefiltered %lld deep_refuted "
+            "%lld gate_closes %lld gate_opens %lld closed_evals %lld "
+            "first_close_eval %lld first_deep_hit_eval %lld\n",
             (long long)evals.load(), (long long)probed.load(),
             (long long)cand.load(), (long long)tier1.load(),
             (long long)shallow.load(), (long long)deep.load(),
             (long long)refuted.load(), (long long)pins.load(),
             (long long)work.load(), (unsigned long long)fingerprint.load(),
-            1e-9 * (double)nanos.load(), (long long)prefiltered.load());
+            1e-9 * (double)nanos.load(), (long long)prefiltered.load(),
+            (long long)deep_refuted.load(), (long long)gate_closes.load(),
+            (long long)gate_opens.load(), (long long)closed_evals.load(),
+            (long long)first_close_eval.load(),
+            (long long)first_deep_hit_eval.load());
   }
 };
 LambdaProbeStats* lambdaProbeStats() {
@@ -72,6 +105,13 @@ LambdaProbeStats* lambdaProbeStats() {
   if (!on) return nullptr;
   static LambdaProbeStats stats;
   return &stats;
+}
+// HBS_LAMBDA_PROBE_TRACE: one stderr line per probed evaluation (gate
+// state, candidates, deep probes and refutations, pins); print-only.
+bool lambdaProbeTrace() {
+  static const bool on =
+      highs::bilevel::util::hbs_env_on("HBS_LAMBDA_PROBE_TRACE", false);
+  return on;
 }
 }  // namespace
 
@@ -196,6 +236,23 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
   const bool exploring = worker.evals % HighsLambdaProbeWorker::kExplore == 0;
   const bool gated = worker.yieldGated();
   if (gated && worker.evals % worker.explore_every != 0) return 0;
+  if (stats) {
+    // deep-gate trace (print-only): the gate's state at the start of each
+    // probed evaluation
+    const bool open = worker.deepWanted();
+    if (!open) stats->closed_evals.fetch_add(1, std::memory_order_relaxed);
+    if (worker.trace_seen && open != worker.trace_open) {
+      if (open)
+        stats->gate_opens.fetch_add(1, std::memory_order_relaxed);
+      else {
+        stats->gate_closes.fetch_add(1, std::memory_order_relaxed);
+        int64_t no = -1;
+        stats->first_close_eval.compare_exchange_strong(no, worker.evals);
+      }
+    }
+    worker.trace_seen = true;
+    worker.trace_open = open;
+  }
 
   const double feastol = md.feastol;
   const HighsLp& model = *md.mipsolver.model_;
@@ -230,14 +287,20 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
   }
 
   const int64_t w0 = localdom.getPropWork();
+  const bool trace = lambdaProbeTrace();
+  const bool tr_open = trace && worker.deepWanted();
+  int64_t tr_deep = 0, tr_deep_ref = 0, tr_ref = 0;
   double explore_work = 0.0;
   // A probe propagates one round; a survivor continues to the fixpoint
   // while the deep gate is open, or within the exploring allowance.
+  const double grow_cap = lambdaProbeDeepExploreGrow();
+  const double explore_lps =
+      grow_cap > 0.0 ? worker.explore_lps
+                     : HighsLambdaProbeWorker::kDeepExploreLps;
+  const int64_t hits_before = worker.deep_hits_total;
   auto deepNow = [&]() {
     return worker.deepWanted() ||
-           (exploring &&
-            explore_work <
-                HighsLambdaProbeWorker::kDeepExploreLps * worker.meanLpWork());
+           (exploring && explore_work < explore_lps * worker.meanLpWork());
   };
   // Tentatively apply chg, propagate, undo; true when the propagation proved
   // the domain infeasible.
@@ -253,7 +316,17 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
       const double dw = (double)(localdom.getPropWork() - wd);
       explore_work += dw;
       worker.recordDeep(dw, localdom.infeasible());
-      if (stats) stats->deep.fetch_add(1, std::memory_order_relaxed);
+      ++tr_deep;
+      if (localdom.infeasible()) ++tr_deep_ref;
+      if (stats) {
+        stats->deep.fetch_add(1, std::memory_order_relaxed);
+        if (localdom.infeasible()) {
+          stats->deep_refuted.fetch_add(1, std::memory_order_relaxed);
+          int64_t no = -1;
+          stats->first_deep_hit_eval.compare_exchange_strong(no,
+                                                             worker.evals);
+        }
+      }
     } else {
       localdom.clearPropagationQueues();
     }
@@ -267,7 +340,20 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
   // the pin and backtracked its consequences.
   std::vector<HighsInt> topin;
   localdom.setPropagateRoundLimit(1);
-  for (const auto& c : cand) {
+  // Rotation (opt-in): an exploring evaluation with the gate closed visits
+  // the candidates from the cursor on, so the allowance reaches different
+  // candidates each time.  Every candidate is still probed (shallow at
+  // least) and the pins are applied after the loop, so only which
+  // candidates go deep changes.
+  size_t rot = 0;
+  const bool rotate =
+      exploring && lambdaProbeExploreRotate() && !cand.empty() &&
+      !worker.deepWanted();
+  if (rotate) rot = (size_t)(worker.explore_cursor % (int64_t)cand.size());
+  int64_t deep_in_eval = 0;
+  for (size_t k = 0; k < cand.size(); ++k) {
+    const auto& c = cand[(k + rot) % cand.size()];
+    const double ew0 = explore_work;
     const HighsInt dc = c.second;
     // Tier 1 first: lambda_i <= 0 already crosses a row of lambda_i's own
     // column at the current activities -- the infeasibility the bound change
@@ -278,12 +364,25 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
     } else {
       if (stats) stats->shallow.fetch_add(1, std::memory_order_relaxed);
       if (refuted(HighsDomainChange(0.0, dc, HighsBoundType::kUpper))) {
+        ++tr_ref;
         if (stats) stats->refuted.fetch_add(1, std::memory_order_relaxed);
         topin.push_back(c.first);
       }
     }
+    if (explore_work > ew0) ++deep_in_eval;
   }
   localdom.setPropagateRoundLimit(-1);
+  if (rotate) {
+    worker.explore_cursor += deep_in_eval;
+    // pins in candidate order, as without the rotation
+    std::sort(topin.begin(), topin.end());
+  }
+  if (grow_cap > 0.0 && exploring) {
+    if (worker.deep_hits_total > hits_before)
+      worker.explore_lps = HighsLambdaProbeWorker::kDeepExploreLps;
+    else
+      worker.explore_lps = std::min(grow_cap, 2.0 * worker.explore_lps);
+  }
 
   HighsInt nfix = 0;
   for (HighsInt i : topin) {
@@ -314,6 +413,18 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
     worker.last_pos = -1;
   }
   worker.work += (double)(localdom.getPropWork() - w0) + (double)np;
+  if (trace)
+    fprintf(stderr,
+            "[lambda-probe-trace] eval %lld depth %d open %d explore %d gated "
+            "%d cand %d tier1 %d refuted %lld deep %lld deep_refuted %lld "
+            "pins %d meanlp %.0f deep_spent %.0f lpwork %.0f hits %.3f\n",
+            (long long)worker.evals, (int)localdom.getBranchDepth(),
+            (int)tr_open, (int)exploring, (int)gated, (int)cand.size(),
+            (int)(topin.size() - tr_ref), (long long)tr_ref,
+            (long long)tr_deep, (long long)tr_deep_ref, (int)nfix,
+            worker.meanLpWork(), worker.deep_spent,
+            HighsLambdaProbeWorker::kWorkPerTick * worker.lp_ticks_all,
+            worker.deep_hits);
   if (stats) {
     stats->probed.fetch_add(1, std::memory_order_relaxed);
     stats->cand.fetch_add((int64_t)cand.size(), std::memory_order_relaxed);
