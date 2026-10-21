@@ -66,7 +66,7 @@ struct HighsMipSolverData;
 bool lambdaProbeEnabled();
 
 // HBS_LAMBDA_PROBE_DEEP_SHARE: the deep gate's cheap clause, a share of
-// the node LPs' work (default HighsLambdaProbeWorker::kDeepShare = 0.05).
+// the node LPs' work (default HighsLambdaProbeWorker::kDeepShare = 0.1).
 double lambdaProbeDeepShare();
 
 // R15 opt-in variants of the deep gate (each default off = unchanged):
@@ -182,10 +182,12 @@ struct HighsLambdaProbeWorker {
   // 0.9998 decay (window ~5000 deep probes) carry over from the time gate's
   // dev-set tuning (with 4 and 0.999 a refutation-free stretch switched
   // OR5x250 off: nodes 1.14x).  kDeepShare = 0.02 instead of 0.05 moved
-  // OR / general / interKP nodes by under 3 % on the dev set.
+  // OR / general / interKP nodes by under 3 % on the dev set; 0.1 since R15
+  // (the 0.05 budget closed the gate before the tree reached refutable
+  // depths on OR10x500 / OR5x500 / OR30x250, see lambdaProbeDeepShare).
   double deep_work = 0.0, deep_hits = 0.0, deep_spent = 0.0;
   static constexpr double kDeepDecay = 0.9998, kDeepLpsPerHit = 8.0,
-                          kDeepShare = 0.05, kDeepExploreLps = 1.0;
+                          kDeepShare = 0.1, kDeepExploreLps = 1.0;
   // R15 variants: deep refutations so far, the exploring allowance in mean
   // node LPs and the rotation cursor (unused unless their knobs are set)
   int64_t deep_hits_total = 0;

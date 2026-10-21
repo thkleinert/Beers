@@ -30,7 +30,14 @@ bool lambdaProbeEnabled() {
 // refutable candidate there.  OR10x500-0.50_6.dat-0 lands in that state on
 // 7/10 seeds ON and 2/10 OFF (96 -> 360-424 nodes); with the gate forced
 // open both arms take 92 nodes, and a share of 0.2 left 1/6 seeds per arm
-// above 92 (R8).  Opt-in until measured on the full set.
+// above 92 (R8).  R15 (seeds 0-4 per arm, OR family + controls): the gate
+// closes at evaluation ~14, after ten shallow-tree evaluations that never
+// refute deep, and the closing is a lottery of which candidates the next
+// exploring evaluation reaches.  A share of 0.1 keeps it open past that
+// point: OR10x500_6 ON 365 -> 92 median nodes, OR5x500_6 ON 809 -> 619,
+// OR30x250-0.50_1 ON 1505 -> 1087 (15 seeds); OR panel ON nodes 0.83 / B&B
+// 0.97, native arm 0.995 / 1.02 (noise); the six controls bit-identical in
+// nodes (their gate never binds).  Default since R15.
 double lambdaProbeDeepShare() {
   static const double share = highs::bilevel::util::hbs_env_double(
       "HBS_LAMBDA_PROBE_DEEP_SHARE", HighsLambdaProbeWorker::kDeepShare);
