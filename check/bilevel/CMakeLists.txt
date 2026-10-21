@@ -636,6 +636,18 @@ if(BUILD_BILEVEL)
   set_tests_properties(hbs_pin_probe_rebase_interKP-400-100-4-3_highs_bnb PROPERTIES
     ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PIN_NODE_LP_REPORT=1")
 
+  # R18: the probe route's decision-value gate (HBS_PROBE_VALUE_GATE=1,
+  # default).  The base re-solves after decisions must hand out verdicts
+  # (moving batches > 0) and the gate must keep a productive pass's fixings:
+  # interKP-400-100-4-3 decides 224 sides with 209 moving batches.
+  _hbs_test(hbs_pin_probe_value_gate_interKP-400-100-4-3
+            "benchmark-interdiction/interKP-400-100-4-3" 60 ""
+            --require-optimal
+            --require "Compl. probe +[1-9][0-9][0-9]+ sides decided"
+            --require "value-gate=1 idle/moving batches=[0-9]+/[1-9][0-9]*")
+  set_tests_properties(hbs_pin_probe_value_gate_interKP-400-100-4-3_highs_bnb PROPERTIES
+    ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PROBE_VALUE_GATE=1;HBS_PROBE_TRACE=1")
+
   # Brute force (brief Section 6, test 2): small hand-built synthetic
   # instance (n<=15), enumerate every binary leader assignment, and check
   # the real B&C solver (both sd_cut and the exact HBS_SD_EXACT row)
