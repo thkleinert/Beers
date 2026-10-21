@@ -277,6 +277,7 @@ int main(int argc, char** argv) {
       v.type = 2;
       v.d = std::atof(nv.substr(eq + 1).c_str());
       v.i = std::atoll(nv.substr(eq + 1).c_str());
+      v.s = nv.substr(eq + 1);  // string options (e.g. presolve=off)
       nativeOverrides.push_back(v);
     }
     else if (s == "--variants" && a + 1 < argc) {
@@ -385,7 +386,11 @@ int main(int argc, char** argv) {
       opts.time_limit = kHighsInf;
       for (pinopt::OptionValue v : nativeOverrides) {
         for (OptionRecord* r : opts.records)
-          if (r->name == v.name) v.type = r->type == HighsOptionType::kDouble ? 2 : r->type == HighsOptionType::kBool ? 0 : 1;
+          if (r->name == v.name)
+            v.type = r->type == HighsOptionType::kDouble   ? 2
+                     : r->type == HighsOptionType::kBool   ? 0
+                     : r->type == HighsOptionType::kString ? 3
+                                                           : 1;
         applyValue(opts, v);
       }
       HighsOptions o = opts;

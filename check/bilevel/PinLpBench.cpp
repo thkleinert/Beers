@@ -987,17 +987,17 @@ int main(int argc, char** argv) {
                 (long long)c.shiftsRatio, (long long)c.shiftsInstall, (long long)c.shiftsEdit,
                 (long long)c.shiftRemovals, (long long)c.priceColumnPasses, (long long)c.priceRowsAscending);
     std::printf("B r2: tieLadderSolves=%lld tieLadderIters=%lld freeAborts=%lld freeSkips=%lld adaptive=%lld "
-                "tiePinnedSkips=%lld\n",
+                "tiePinnedSkips=%lld tiePinnedLargeTies=%lld\n",
                 (long long)c.tieLadderSolves, (long long)c.tieLadderIterations, (long long)c.perturbFreeAborts,
-                (long long)c.perturbFreeSkips, (long long)c.adaptPerturbations, (long long)c.tiePinnedSkips);
-    std::printf("B phase1: solves=%lld bounds=%lld released=%lld atBound=%lld shifted=%lld primalIters=%lld shiftsInstall=%lld shiftsEdit=%lld aux runs=%lld iters=%lld leftovers=%lld triggers=%lld shiftSamples=%lld p1Samples=%lld\n",
+                (long long)c.perturbFreeSkips, (long long)c.adaptPerturbations, (long long)c.tiePinnedSkips, (long long)c.tiePinnedLargeTies);
+    std::printf("B phase1: solves=%lld bounds=%lld released=%lld atBound=%lld shifted=%lld primalIters=%lld shiftsInstall=%lld shiftsEdit=%lld aux runs=%lld iters=%lld leftovers=%lld triggers=%lld shiftSamples=%lld p1Samples=%lld freeBoxRuns=%lld resumes=%lld\n",
                 (long long)c.artificialSolves, (long long)c.artificialBounds,
                 (long long)c.artificialReleases, (long long)c.artificialAtBound,
                 (long long)c.artificialShifts, (long long)c.primalIterations,
                 (long long)c.shiftsInstall, (long long)c.shiftsEdit,
                 (long long)c.phase1Runs, (long long)c.phase1Iterations,
                 (long long)c.phase1Leftovers, (long long)c.phase1Triggers,
-                (long long)c.phase1ShiftSamples, (long long)c.phase1Samples);
+                (long long)c.phase1ShiftSamples, (long long)c.phase1Samples, (long long)c.phase1FreeBoxRuns, (long long)c.phase1Resumes);
     std::printf("B polish: rounds=%lld aborts=%lld fresh=%lld/%lld activationDiffs=%lld deltaColumns=%lld deltaRefreshes=%lld\n",
                 (long long)c.polishRounds, (long long)c.polishAborts, (long long)c.freshChecks,
                 (long long)c.freshRepairs, (long long)c.activationDiffs,

@@ -3818,8 +3818,15 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
     LpBasis basis;  // invalid: slack basis
     if (request.start != LpStart::kCold && highs_.getBasis().valid)
       fromHighsBasis(highs_.getBasis(), basis);
+    const auto slack_start = std::chrono::steady_clock::now();
     res = ds.solveFromBasis(basis, req, pinlp::WeightMode::kExactIfSmall, &clean_edits_);
     ++clean_stats_.cold;
+    if (!basis.valid) {
+      ++clean_stats_.cold_slack;
+      clean_stats_.cold_slack_iterations += res.iterations;
+      clean_stats_.cold_slack_seconds +=
+          std::chrono::duration<double>(std::chrono::steady_clock::now() - slack_start).count();
+    }
   } else {
     if (clean_overflow_) {
       clean_edits_.full = true;
@@ -4146,6 +4153,9 @@ void HighsLpBackend::reportCleanLane() const {
     std::fprintf(stderr, " lane_cap=declines:%lld,iters:%lld clamp_native=%lld",
                  (long long)s.cap_declines, (long long)s.cap_iterations,
                  (long long)s.clamp_native);
+  if (s.cold_slack)
+    std::fprintf(stderr, " cold_slack=%lld cold_slack_iters=%lld cold_slack_seconds=%.6f", (long long)s.cold_slack,
+                 (long long)s.cold_slack_iterations, s.cold_slack_seconds);
   if (s.sec_runs)
     std::fprintf(stderr,
                  " secondary=runs:%lld,skipped:%lld,accepted:%lld,moved:%lld,not_optimal:%lld,obj_rejects:%lld,"

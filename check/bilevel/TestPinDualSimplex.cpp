@@ -1013,6 +1013,11 @@ bool statesEqual(const DualState& a, const DualState& b) {
     for (size_t k = 0; k < nm; ++k)
       if (std::memcmp(a.cost.data() + k, b.cost.data() + k, sizeof(double)) != 0)
         std::cout << "  cost[" << k << "] " << a.cost[k] << " vs " << b.cost[k] << '\n';
+    for (size_t k = 0; k < nm; ++k)
+      if (std::memcmp(a.lower.data() + k, b.lower.data() + k, sizeof(double)) != 0 ||
+          std::memcmp(a.upper.data() + k, b.upper.data() + k, sizeof(double)) != 0)
+        std::cout << "  bound[" << k << "] " << a.lower[k] << "," << a.upper[k] << " vs " << b.lower[k] << ","
+                  << b.upper[k] << " status " << int(a.status[k]) << '\n';
     std::cout << "  x " << eq(a.x, b.x, nm) << " d " << eq(a.d, b.d, nm) << " lo " << eq(a.lower, b.lower, nm)
               << " up " << eq(a.upper, b.upper, nm) << " cost " << eq(a.cost, b.cost, nm) << '\n';
   }
@@ -1367,18 +1372,47 @@ void testRandomSeed(uint32_t seed, int trials, RandomStats& st) {
 // checked independently against the true bounds.
 void testPhase1Restores() {
   std::uniform_real_distribution<double> U(0, 1);
-  for (int mode : {0, 1, 2, 3}) {
+  // Modes 4 / 5 (R21): the auxiliary phase 1 with every free column boxed
+  // (4: mode 2 + phase1FreeBox on every LP; 5: the large-LP rule forced on
+  // every LP: mode 3 with phase1LargeRows = 1 and phase1FreeBox = 2), on
+  // LPs with free columns.
+  for (int mode : {0, 1, 2, 3, 4, 5}) {
     std::mt19937 rng(9000u + uint32_t(mode));
     RandomStats st;
     const int before = g_failures;
     int phase1 = 0;
+    int64_t freeBoxRuns = 0, resumes = 0, iterations = 0;
     const int trials = std::getenv("HBS_PIN_FUZZ") ? 1500 : 150;
     for (int trial = 0; trial < trials; ++trial) {
       const int m = 2 + int(U(rng) * 40), n = 2 + int(U(rng) * 60);
       RandomLp R = makeRandom(rng, m, n, 0.05 + U(rng) * 0.3, trial % 3 == 2);
       LpModel md = R.md;
+      if (mode >= 4 && n >= 2) {
+        // Free columns, half of them duplicates of another column with its
+        // cost (d = 0 exactly while the original is basic: the free
+        // nonbasics at d = 0 the free box is about).
+        std::vector<double> c = md.col_cost, cl = md.col_lower, cu = md.col_upper;
+        for (int j = 0; j < n; ++j) {
+          if (U(rng) >= 0.15) continue;
+          cl[size_t(j)] = -kLpInf;
+          cu[size_t(j)] = kLpInf;
+          if (U(rng) < 0.5) {
+            const int k = (j + 1 + int(U(rng) * (n - 1))) % n;
+            for (int i = 0; i < m; ++i) R.A.at(i, j) = R.A.at(i, k);
+            c[size_t(j)] = c[size_t(k)];
+          } else if (U(rng) < 0.4) {
+            c[size_t(j)] = 0;
+          }
+        }
+        md = toModel(R.A, c, cl, cu, md.row_lower, md.row_upper, md.offset);
+      }
       DualSimplex ds;
-      ds.dualPhase1 = mode;
+      ds.dualPhase1 = mode == 4 ? 2 : mode == 5 ? 3 : mode;
+      if (mode == 4) ds.phase1FreeBox = 1;
+      if (mode == 5) {
+        ds.phase1LargeRows = 1;
+        ds.phase1FreeBox = 2;
+      }
       if (!ds.load(md)) continue;
       // Node A: about a third of the columns pinned at their lower bound
       // (or 0), the rest as in the model.
@@ -1402,7 +1436,7 @@ void testPhase1Restores() {
       PinRequest q;
       if (ref.status == HighsModelStatus::kOptimal && U(rng) < 0.5)
         q.cutoff = ref.objective + (U(rng) < 0.7 ? -1.0 : 1.0) * U(rng) * 0.3 * std::max(1.0, std::fabs(ref.objective));
-      const bool limit = U(rng) < 0.3;
+      const bool limit = U(rng) < (mode == 5 ? 0.6 : 0.3);
       if (limit) q.iterationLimit = 1 + int(U(rng) * 6);
       const std::string tag = "phase1 mode " + std::to_string(mode) + " trial " + std::to_string(trial);
       const int64_t runs0 = ds.counters().phase1Runs + ds.counters().artificialSolves;
@@ -1428,11 +1462,18 @@ void testPhase1Restores() {
         r = ds.solve(nothing, q2);
       }
       checkResult(tag, md, ds, r, ref, q.cutoff, st);
+      freeBoxRuns += ds.counters().phase1FreeBoxRuns;
+      resumes += ds.counters().phase1Resumes;
+      iterations += ds.counters().iterations;
     }
+    if (mode >= 4) check(freeBoxRuns > 0, "phase1 mode " + std::to_string(mode) + ": no free-box phase-1 run");
+    if (mode == 5) check(resumes > 0, "phase1 mode 5: no phase-1 resume after a limit");
     std::cout << "phase1 restores mode " << mode << ": trials=" << trials << " phase1_solves=" << phase1
               << " solves=" << st.solves << " optimal=" << st.optimal << " infeasible=" << st.infeasible
               << " cutoff=" << st.cutoffs << " unreliable=" << st.unreliable << " limits=" << st.limits
-              << " (bounded " << st.limitBounds << ") failures=" << g_failures - before << '\n';
+              << " (bounded " << st.limitBounds << ") freeBoxRuns=" << freeBoxRuns << " resumes=" << resumes
+              << " iterations=" << iterations
+              << " failures=" << g_failures - before << '\n';
   }
 }
 
@@ -1630,7 +1671,7 @@ void testTieLadderGate() {
 void testTiePinnedGate() {
   std::mt19937 rng(1919);
   std::uniform_real_distribution<double> U(0, 1);
-  int64_t pinned = 0, ladderA = 0, ladderB = 0;
+  int64_t pinned = 0, ladderA = 0, ladderB = 0, largeTies = 0;
   int compared = 0;
   for (int trial = 0; trial < 200; ++trial) {
     const int m = 5 + int(U(rng) * 60), n = 5 + int(U(rng) * 90);
@@ -1643,17 +1684,25 @@ void testTiePinnedGate() {
         md.col_upper[size_t(j)] = kLpInf;
       }
     }
-    DualSimplex a, b;
+    DualSimplex a, b, c;
     a.tiePinnedGate = true;
     a.tiePinnedMinRows = 0;
     a.tieSparse = true;
     b.tiePinnedGate = false;
     a.perturbAfterDegenerate = 0;
     b.perturbAfterDegenerate = 0;
-    if (!a.load(md) || !b.load(md)) continue;
+    // c (R21): the gate with the large-tie / many-free refinements.
+    c.tiePinnedGate = true;
+    c.tiePinnedMinRows = 0;
+    c.tieSparse = true;
+    c.perturbAfterDegenerate = 0;
+    c.tiePinnedMaxShifts = 2;
+    c.tiePinnedMaxFree = 1;
+    if (!a.load(md) || !b.load(md) || !c.load(md)) continue;
     PinRequest req;
     LpBasis none;
     PinResult ra = a.solveFromBasis(none, req), rb = b.solveFromBasis(none, req);
+    PinResult rc = c.solveFromBasis(none, req);
     const std::string tag = "tie-pinned trial " + std::to_string(trial);
     auto agree = [&](const PinResult& x, const PinResult& y, const std::string& t) {
       if (x.status == PinStatus::kUnreliable || y.status == PinStatus::kUnreliable) return;
@@ -1663,7 +1712,9 @@ void testTiePinnedGate() {
               t + ": objective " + fmt(x.objective) + " / " + fmt(y.objective));
     };
     agree(ra, rb, tag + " cold");
+    agree(rc, rb, tag + " cold (refined)");
     if (ra.status != PinStatus::kOptimal || rb.status != PinStatus::kOptimal) continue;
+    const bool withC = rc.status == PinStatus::kOptimal;
     const std::vector<double> cl0 = md.col_lower, cu0 = md.col_upper;
     LpModel moved = md;
     for (int round = 0; round < 8; ++round) {
@@ -1671,17 +1722,23 @@ void testTiePinnedGate() {
       ra = a.solve(ed, req);
       rb = b.solve(ed, req);
       agree(ra, rb, tag + " warm " + std::to_string(round));
+      if (withC && c.hasState()) {
+        rc = c.solve(ed, req);
+        agree(rc, rb, tag + " warm (refined) " + std::to_string(round));
+      }
       if (!a.hasState() || !b.hasState()) break;
     }
     ++compared;
+    largeTies += c.counters().tiePinnedLargeTies;
     pinned += a.counters().tiePinnedSkips;
     ladderA += a.counters().tieLadderIterations;
     ladderB += b.counters().tieLadderIterations;
     check(b.counters().tiePinnedSkips == 0, tag + ": pinned gate fired while off");
   }
   check(pinned > 0, "tie-pinned: the gate never fired");
+  check(largeTies > 0, "tie-pinned: the refinements never overruled a pin");
   std::cout << "tie-pinned: lps=" << compared << " pinnedSkips=" << pinned << " ladderIterations=" << ladderA << "/"
-            << ladderB << '\n';
+            << ladderB << " refinedOverrules=" << largeTies << '\n';
 }
 
 void testRandom() {
