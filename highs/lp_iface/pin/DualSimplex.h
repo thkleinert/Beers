@@ -277,6 +277,7 @@ struct Counters {
   int64_t rowwiseDualPasses = 0;  // full reduced-cost passes run row-wise (sparse y, M7b)
   int64_t columnwiseDualPasses = 0;  // ... column-wise (L(y) and verification only)
   int64_t unboxedCleanups = 0;    // primal cleanups for unboxed wrong signs at Optimal
+  int64_t cleanupCapDeclines = 0; // R16: wrong signs left at the cleanup round caps -> Unreliable
   int64_t weightSeeds = 0;
   int64_t priceRowsAscending = 0;  // R5: dense-rho PRICE taken row-wise (bitwise column result)
   int64_t priceColumnPasses = 0;   // R5: PRICE calls in the column regime (rho >= 10% dense)

@@ -4031,6 +4031,21 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         if (endPrimal(pc, res)) return res;
         continue;
       }
+      // R16: the cleanup round caps end the loop, not the wrong signs.  A
+      // boxed nonbasic still wrong-signed with impact above cleanupImpact,
+      // or an unboxed one beyond unboxedCleanupTol * tolD, is objective the
+      // point leaves on the table: after the caps the solve is no Optimal
+      // claim.  general30 replay serial 2174 (R16, with the tie ladder off
+      // in every entry-perturbed solve, an A/B variant): the flips and the dual iterations
+      // they caused cycled through the same 7 pivots until the 4 rounds
+      // were used up, and the exit was Optimal 2.5e-4 (5e-7 relative) above
+      // the optimum (native and a fresh solve agree on the lower value).
+      if ((cleanupRounds_ >= 4 && collectBoxedWrongSign()) || (unboxedRounds_ >= 2 && unboxedWrongSign())) {
+        s.wrongSign.clear();
+        ++counters_.cleanupCapDeclines;
+        finish(res, PinStatus::kUnreliable, PinDecline::kDualInfeasibleAfterShift);
+        return res;
+      }
       finish(res, PinStatus::kOptimal, PinDecline::kNone);
       return res;
     }
