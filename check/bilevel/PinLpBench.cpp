@@ -1021,6 +1021,11 @@ int main(int argc, char** argv) {
                     (long long)cs.compactRows);
       const double ghz = tscGhz;
       if (cs.appends)
+        std::printf("B compact expand: v/ftran=%.1f a21/ftran=%.1f out/ftran=%.1f denseOut=%lld\n",
+                    cs.compactColumns ? double(cs.vCount) / double(cs.compactColumns) : 0.0,
+                    cs.compactColumns ? double(cs.termB) / double(cs.compactColumns) : 0.0,
+                    cs.compactColumns ? double(cs.exp[0]) / double(cs.compactColumns) : 0.0, (long long)cs.outDense);
+      if (cs.appends)
         std::printf("B compact cycles (ms): minorF=%.1f etaF=%.1f expand=%.1f gatherB=%.1f etaB=%.1f minorB=%.1f append=%.1f vDense=%lld\n",
                     cs.cycles[0] / ghz / 1e6, cs.cycles[1] / ghz / 1e6, cs.cycles[2] / ghz / 1e6,
                     cs.cycles[3] / ghz / 1e6, cs.cycles[4] / ghz / 1e6, cs.cycles[5] / ghz / 1e6,
@@ -1106,6 +1111,12 @@ int main(int argc, char** argv) {
           std::printf("B ft cycles (ms): L=%.1f forward=%.1f U=%.1f map=%.1f expand=%.1f | gather=%.1f UT=%.1f "
                       "backLT=%.1f\n", fs.cycles[4] / gh, fs.cycles[5] / gh, fs.cycles[6] / gh, fs.cycles[7] / gh,
                       fs.cycles[8] / gh, fs.cycles[9] / gh, fs.cycles[10] / gh, fs.cycles[11] / gh);
+          std::printf("B ft expand (ms): bound=%.1f expand=%.1f minusB=%.1f clear=%.1f pack=%.1f | solves=%lld denseU=%lld "
+                      "denseUOut/solve=%.1f out/solve=%.1f uWork/solve=%.1f\n", fs.expand[0] / gh, fs.expand[1] / gh, fs.expand[2] / gh,
+                      fs.expand[3] / gh, fs.expand[4] / gh, (long long)fs.solves, (long long)fs.denseU,
+                      fs.denseU ? double(fs.denseUOut) / double(fs.denseU) : 0.0,
+                      fs.solves ? double(fs.outCount) / double(fs.solves) : 0.0,
+                      fs.solves ? double(fs.uWork) / double(fs.solves) : 0.0);
         }
       }
       std::printf("B restore diffs: incremental=%lld full=%lld\n", (long long)B[0].diffIncremental,

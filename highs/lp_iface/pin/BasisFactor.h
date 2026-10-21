@@ -128,6 +128,10 @@ struct FactorEpoch {
   // position (FTRAN), and row-wise by logical position with the pivot
   // index (BTRAN).  Deferred rows are excluded.
   MinorFactor::Spill a21Col;
+  // R17: base pivots whose minor column has A21 entries, ascending (the
+  // fused dense FTRAN expansion visits only these for the logical
+  // positions).
+  std::vector<int32_t> a21Pivots;
   std::vector<int32_t> a21RowStart, a21RowPivot;  // m + 1, nnz
   DoubleArray a21RowValue;
   MinorFactor minor;
@@ -283,6 +287,11 @@ class BasisFactor {
     // part, 3 spike recompute; FTRAN 4 L, 5 forward, 6 U, 7 pivot->var map,
     // 8 expansion; BTRAN 9 gather, 10 U^T, 11 backward + L^T + rows.
     uint64_t cycles[12] = {};
+    // R17: FTRAN expansion (cycles[8]) split: 0 sparse-bound pre-pass, 1
+    // pivots and A21 into positions, 2 minus b, 3 work clear, 4 pack; with
+    // the solves that ran the dense U pass, their U outputs and positions.
+    uint64_t expand[5] = {};
+    int64_t denseU = 0, denseUOut = 0, outCount = 0, solves = 0, uWork = 0;
   };
   const FtStats& ftStats() const { return ftStats_; }
   // Work outside the factor of the current iteration (PRICE entries), the
@@ -485,6 +494,9 @@ class BasisFactor {
   // mode (0 PFI, 1 FT); per instance (M11b: no shared statics).
   double ftCheckWorst_[2] = {0, 0};
   FtStats ftStats_;
+  // R17: the dense FT U pass stores its results at their positions
+  // (HBS_PIN_FUSED_EXPAND, default on; 0 = separate expansion loop).
+  bool fusedExpand_ = true;
   IndexedVector ftWork_, ftSpike_, ftEta_;
   int ftSpikeVar_ = -1;
   uint64_t ftSpikeEpoch_ = 0, ftSpikeSerial_ = 0;

@@ -284,7 +284,9 @@ int MinorUpdate::reachU(const IndexedVector& x, int64_t budget, FtScratch& ws,
 }
 
 int64_t MinorUpdate::solveU(IndexedVector& z, PathState& ps, const Tolerances& tol,
-                            SolvePath mode, FtScratch& ws) const {
+                            SolvePath mode, FtScratch& ws, double* posOut, const int32_t* posOfBase,
+                            bool* posWritten) const {
+  if (posWritten) *posWritten = false;
   const int d = dim();
   if (d == 0) return 0;
   double* const zv = z.values();
@@ -345,6 +347,61 @@ int64_t MinorUpdate::solveU(IndexedVector& z, PathState& ps, const Tolerances& t
     }
     ++ps.dfsAborts;
     updatePredictor(ps, tol.predictorAlpha, searched, z.count(), d);
+  }
+  if (posOut) {
+    // The dense pass with the results stored at their positions too.
+    *posWritten = true;
+    const int32_t* const slotPos = slotPos_.data();
+    auto processAt = [&](int id) {
+      double x = zv[id];
+      if (x == 0) return;
+      if (!alive[id] || std::fabs(x) < drop) {
+        zv[id] = 0;
+        return;
+      }
+      const int j = id - k0_ + 1;
+      x *= slotInvDelta_[size_t(j)];
+      const int32_t b = spStart_[size_t(j - 1)], e = spStart_[size_t(j)];
+      zv[id] = x;
+      posOut[slotPos[j]] = x;
+      out[m++] = id;
+      edges += e - b;
+      for (int32_t q = b; q < e; ++q) zv[sp[q]] -= sv[q] * x;
+    };
+    for (int id = d - 1; id >= k0_; --id) processAt(id);
+    auto baseAt = [&](int t) {
+      double x = zv[t];
+      if (x == 0) return;
+      if (std::fabs(x) < drop) {
+        zv[t] = 0;
+        return;
+      }
+      x *= inv[t];
+      zv[t] = x;
+      posOut[posOfBase[t]] = x;
+      out[m++] = t;
+      const int32_t b = st[t], e = st[t + 1];
+      edges += e - b;
+      for (int32_t q = b; q < e; ++q) zv[ix[q]] -= vl[q] * x;
+    };
+    int hi = k0_;
+    for (int di = int(deadBase_.size()) - 1; di >= -1; --di) {
+      const int lo = di >= 0 ? deadBase_[size_t(di)] + 1 : 0;
+      int t = hi;
+      for (; t - 16 >= lo; t -= 16) {
+        if (zeroBlock16(zv + t - 16)) continue;
+        for (int b = 1; b <= 16; ++b) baseAt(t - b);
+      }
+      while (t > lo) baseAt(--t);
+      if (di >= 0) {
+        zv[deadBase_[size_t(di)]] = 0;
+        hi = deadBase_[size_t(di)];
+      }
+    }
+    z.adoptIndex(m);
+    ++ps.denseSolves;
+    if (mode == SolvePath::kAuto) updatePredictor(ps, tol.predictorAlpha, edges, m, d);
+    return edges + (d - k0_);
   }
   for (int id = d - 1; id >= k0_; --id) process(id);
   // Base ids: the tight loop of MinorFactor's dense pass between the dead

@@ -91,8 +91,13 @@ class MinorUpdate {
   // the row-eta entries touched.
   int64_t forward(IndexedVector& z, const double* b) const;
   // FTRAN U pass over the alive pivots (descending id).  Returns work.
+  // R17: with posOut, the dense pass (not the hyper-sparse one) also
+  // stores every listed result at its basis position (posOfBase[id] for
+  // base ids, the slot position for appended ids; posOut must be zero
+  // there) and sets *posWritten.
   int64_t solveU(IndexedVector& z, PathState& ps, const Tolerances& tol, SolvePath mode,
-                 FtScratch& ws) const;
+                 FtScratch& ws, double* posOut = nullptr, const int32_t* posOfBase = nullptr,
+                 bool* posWritten = nullptr) const;
   // BTRAN U^T pass over the alive pivots (ascending id).  Returns work.
   int64_t solveUT(IndexedVector& z, PathState& ps, const Tolerances& tol, SolvePath mode,
                   FtScratch& ws) const;

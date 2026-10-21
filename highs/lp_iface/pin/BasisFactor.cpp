@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 
 // Bounds of the per-epoch arrays (pivotOfRow, slackPos, rowTag, ... are
 // sized to the epoch's numRow, which is smaller than the live row count
@@ -40,6 +41,12 @@ constexpr int kMaxSpareEpochs = 8;
 
 void BasisFactor::setup(const LpData& lp, const Tolerances& tol, bool rowIndex) {
   anatomy_ = std::getenv("HBS_PIN_ETA_ANATOMY") != nullptr;
+  if (const char* e = std::getenv("HBS_PIN_FUSED_EXPAND")) fusedExpand_ = std::atoi(e) != 0;
+  // Stress knob (R17): force the triangular solve path of every solve.
+  if (const char* e = std::getenv("HBS_PIN_SOLVE_PATH")) {
+    if (std::strcmp(e, "dense") == 0) pathMode_ = SolvePath::kDense;
+    else if (std::strcmp(e, "hyper") == 0) pathMode_ = SolvePath::kHyper;
+  }
   lp_ = &lp;
   cur_ = &lp;
   maxRows_ = 0;
@@ -296,6 +303,11 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
           e.a21RowPivot[size_t(p)] = t;
           e.a21RowValue[size_t(p)] = sp.value[size_t(q)];
         }
+      }
+      e.a21Pivots.clear();
+      for (int t = 0; t < k; ++t) {
+        const int c = colOfPiv[size_t(t)];
+        if (sp.start[size_t(c) + 1] > sp.start[size_t(c)]) e.a21Pivots.push_back(t);
       }
     }
     const uint64_t rRest0 = tsc();
@@ -1245,8 +1257,10 @@ void BasisFactor::solveColumnCompact(const IndexedVector& rhs, IndexedVector& ou
       if (p < 0) continue;  // cancelled leaving structural
       add(p, val);
       const int t0 = pivotOfVar[c];
+      ++cstats_.vCount;
       if (t0 >= 0) {
         const int cl = colOfPiv[t0];
+        cstats_.termB += aStart[cl + 1] - aStart[cl];
         for (int32_t q = aStart[cl], end = aStart[cl + 1]; q < end; ++q) add(aTarget[q], aValue[q] * val);
       } else {
         for (int32_t q = cstart[c]; q < cstart[c + 1]; ++q) {
@@ -1312,6 +1326,8 @@ void BasisFactor::solveColumnCompact(const IndexedVector& rhs, IndexedVector& ou
   }
   v.clear();
   out.pack(tol_.drop);
+  cstats_.outDense += !sparse;
+  cstats_.exp[0] += uint64_t(out.count());
   cstats_.cycles[2] += tsc() - c0;
 }
 
@@ -1474,7 +1490,23 @@ void BasisFactor::solveColumnFt(const IndexedVector& rhs, IndexedVector& out, So
     ftSpikeSerial_ = etaSerial(e, ft.count());
   }
   const uint64_t c3 = tsc();
-  ft.solveU(z, ps[1], tol_, pathMode_, ftScratch_);
+  // R17: a dense U pass stores the pivots' results at their positions as
+  // it goes (out is clear here).  Kept when the result is dense (the
+  // expansion below then adds only the logical positions' terms); taken
+  // back when it came out sparse.
+  bool posWritten = false;
+  ftStats_.uWork += ft.solveU(z, ps[1], tol_, pathMode_, ftScratch_, fusedExpand_ ? out.values() : nullptr,
+                              e.posOfPivot.data(), &posWritten);
+  if (posWritten && z.indexed()) {
+    double* const ov0 = out.values();
+    const int32_t* const idx = z.index();
+    const int k0b = ft.baseDim();
+    for (int a = 0, na = z.count(); a < na; ++a) {
+      const int id = idx[a];
+      ov0[id < k0b ? e.posOfPivot[size_t(id)] : ft.positionOfPivot(id)] = 0;
+    }
+    posWritten = false;
+  }
   const uint64_t c4 = tsc();
   w += ft.spikeEntries();
   if (anatomy_ && cls == SolveClass::kColumn) {
@@ -1499,7 +1531,12 @@ void BasisFactor::solveColumnFt(const IndexedVector& rhs, IndexedVector& out, So
   const int32_t* const rindex = lp_->rowIndex();
   const double* const cval = lp_->colValue();
   const double* const zv = z.values();
+  if (!z.indexed()) {
+    ++ftStats_.denseU;
+    ftStats_.denseUOut += z.count();
+  }
   bool sparse = z.indexed();
+  const uint64_t e0 = tsc();
   if (sparse) {
     const int32_t* const idx = z.index();
     int64_t bound = 0;
@@ -1550,22 +1587,57 @@ void BasisFactor::solveColumnFt(const IndexedVector& rhs, IndexedVector& out, So
     const int32_t p = slackPos[i];
     if (p >= 0 && pop[p] < 0) add(p, -bi);
   };
+  const uint64_t e1 = tsc();
   if (z.indexed()) {
     const int32_t* const idx = z.index();
     for (int a = 0, na = z.count(); a < na; ++a) expand(idx[a]);
+  } else if (posWritten) {
+    // The pivots' own positions are written (each once; a pivot position
+    // is never an A21 or b target, those hold no pivot).  The logical
+    // positions take the A21 and appended-column terms in ascending pivot
+    // id, as the full loop below adds them.
+    for (const int32_t id : e.a21Pivots) {
+      const double x = zv[id];
+      if (x == 0) continue;
+      const int c = colOfPiv[id];
+      for (int32_t q = aStart[c], end = aStart[c + 1]; q < end; ++q) {
+        const int32_t p = aTarget[q];
+        if (pop[p] < 0) ov[p] += aValue[q] * x;
+      }
+    }
+    for (int id = k0, d = ft.dim(); id < d; ++id) {
+      const double x = zv[id];
+      if (x == 0) continue;
+      const int32_t var = ft.enteringOfPivot(id);
+      if (var < n)
+        for (int32_t q = cstart[var]; q < cstart[var + 1]; ++q) {
+          const int32_t p = slackPos[rindex[q]];
+          if (p >= 0 && pop[p] < 0) ov[p] += cval[q] * x;
+        }
+    }
   } else {
     for (int id = 0, d = ft.dim(); id < d; ++id) expand(id);
   }
+  const uint64_t e2 = tsc();
   if (rhs.indexed()) {
     const int32_t* const idx = rhs.index();
     for (int a = 0, na = rhs.count(); a < na; ++a) minusB(idx[a]);
   } else {
     for (int i = 0; i < m; ++i) minusB(i);
   }
+  const uint64_t e3 = tsc();
   z.clear();
+  const uint64_t e4 = tsc();
   out.pack(tol_.drop);
   noteEtaWork(w, cls);
   const uint64_t c5 = tsc();
+  ftStats_.expand[0] += e1 - e0;
+  ftStats_.expand[1] += e2 - e1;
+  ftStats_.expand[2] += e3 - e2;
+  ftStats_.expand[3] += e4 - e3;
+  ftStats_.expand[4] += c5 - e4;
+  ftStats_.outCount += out.count();
+  ++ftStats_.solves;
   ftStats_.cycles[1] += c5 - c0;
   ftStats_.cycles[4] += c2 - c1;
   ftStats_.cycles[5] += c3 - c2;
