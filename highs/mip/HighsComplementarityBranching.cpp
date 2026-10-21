@@ -438,8 +438,10 @@ struct FaceCanonCounters {
             fallback = 0, used = 0, gated = 0, viol_raw = 0, symdiff = 0,
             setdiff_calls = 0;
   double node_ticks = 0.0;
+  // Printed at exit only with HBS_FACE_CANON_STATS (it carries wall time,
+  // which log-comparing tests must not see).
   ~FaceCanonCounters() {
-    if (lp.calls == 0) return;
+    if (lp.calls == 0 || !std::getenv("HBS_FACE_CANON_STATS")) return;
     std::fprintf(stdout,
                  "[face-canon] calls %lld ok %lld iters %lld fail_status %lld "
                  "fail_obj %lld seconds %.3f setup %.3f rebuilds %lld viol_face %lld used %lld "
