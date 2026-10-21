@@ -94,6 +94,38 @@ struct DualState {
       infeasList.push_back(r);
     }
   }
+  // markPosition with the basic value, bounds and tolerance of position r
+  // passed in (R17 position arrays): the same value and list effect.
+  void markPositionWith(int r, double xv, double lo, double up, double tolP) {
+    const double viol = violation(xv, lo, up, tolP);
+    infeasVal[size_t(r)] = viol * viol;
+    if (viol > 0 && !inList[size_t(r)]) {
+      inList[size_t(r)] = 1;
+      infeasList.push_back(r);
+    }
+  }
+  // markPositions reading position-indexed basic arrays (R17): bx[r],
+  // blo[r], bup[r], btol[r] are x, lower, upper and tolP of head[r].
+  void markPositionsAt(const int32_t* pos, int count, int skip, const double* bx, const double* blo,
+                       const double* bup, const double* btol) {
+    double* const iv = infeasVal.data();
+    uint8_t* const in = inList.data();
+    size_t sz = infeasList.size();
+    infeasList.resize(sz + size_t(count));
+    int32_t* const out = infeasList.data();
+    for (int a = 0; a < count; ++a) {
+      const int r = pos[a];
+      const double viol = violation(bx[r], blo[r], bup[r], btol[r]);
+      const uint32_t keep = uint32_t(r != skip);
+      const double old = iv[r];
+      iv[r] = keep ? viol * viol : old;
+      const uint32_t add = keep & uint32_t(viol > 0) & uint32_t(in[r] == 0);
+      in[r] = uint8_t(in[r] | add);
+      out[sz] = r;
+      sz += add;
+    }
+    infeasList.resize(sz);
+  }
   // markPosition(pos[a], tolP[head[pos[a]]]) for a = 0..count-1 except
   // position skip, in that order (same values and list order), with the
   // list appends branch-free.

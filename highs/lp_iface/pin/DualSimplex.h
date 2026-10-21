@@ -247,6 +247,7 @@ struct Counters {
   int64_t tiePerturbations = 0;  // lazily perturbed tied candidates
   int64_t tieLadderIterations = 0;  // dual iterations with the tie ladder active (R2)
   int64_t tieLadderSolves = 0;      // solves in which the tie ladder engaged (R2)
+  int64_t positionGathers = 0;     // R17: O(m) gathers of the position arrays
   int64_t tieLadderGated = 0;       // R16: solves run without it (tiePerturbedMinInfeas)
   int64_t adaptPerturbations = 0;   // R2 adaptive perturbations (in-solve + at entry)
   int64_t perturbFreeAborts = 0;    // R2 entry perturbations dropped (free column turned infeasible)
@@ -303,6 +304,12 @@ struct Counters {
   // 3 PRICE, 4 ratio test, 5 FTRAN a_q, 6 FTRAN tau, 7 Optimal
   // verification, 8 eta append, 9 DSE weight seeding.
   uint64_t cycles[10] = {};
+  // R17: the update block (extraCycles[13]) split: 0 dual update (verify
+  // touches, d over alphaRow, group signs), 1 primal/weight loop, 2 the
+  // branch-free mark pass, 3 position-array gathers; 4 entries summed by
+  // updateEntries (alphaCol counts).
+  uint64_t updateCycles[4] = {};
+  int64_t updateEntries = 0;
   // rdtsc cycles outside the kernels: 0 removeShifts, 1 perturbAtEntry,
   // 2 primalCleanup, 3 fixDualInfeasibility, 4 finish, 5 activate,
   // 6 checkpoint, 7 warm-solve entry (edits, before iterate), 8 cold-solve
@@ -790,6 +797,14 @@ class DualSimplex {
   // 0 = ladder in every solve (old); a huge value has the same effect.
   int tiePerturbedMinInfeas = 10;
   bool tieLadderOff_ = false;  // the running solve qualifies (see above)
+  // R17: position-indexed basic arrays (see posX_ below).  posMirror: 0 off
+  // (every update reads through head), 1 on (default), 2 on from the first
+  // update column of any length (stress).  posCheck: compare
+  // the carried arrays with x/lower/upper/tolP/cost through head at every
+  // use and abort on a mismatch (diagnostic).
+  int posMirror = 1;
+  bool posCheck = false;
+  bool posFused = true;  // single update+mark pass on long columns
   // Perturb only after this many zero dual steps (degenerate pivots) in the
   // solve: short solves then never pay the perturbation and its removal.
   int perturbAfterDegenerate = 3;
@@ -1114,6 +1129,11 @@ class DualSimplex {
   PinResult iterate(const PinRequest& request, PinResult result);
   void perturbAtEntry(bool repair = true);
   void adaptPerturb();  // R2: perturbAtEntry from the adaptive trigger
+  // R17: gathers posX_ .. posCost_ from head (posValid_ afterwards).
+  void gatherPositionArrays();
+  // R17 diagnostic (posCheck): aborts unless the position arrays equal the
+  // variable arrays through head bitwise.
+  void checkPositionArrays(const char* where) const;
   int chooseRow();
   void price(const IndexedVector& rho);
   // M7b: row-wise PRICE of a per-solve rho weighted by row lengths; false
@@ -1194,6 +1214,19 @@ class DualSimplex {
   std::vector<uint8_t> pbFlag_;
   std::vector<double> scale_;     // n + m positionScale (power of two)
   std::vector<double> tolP_, tolD_;  // n + m scaled tolerances
+  // R17: the basic values, bounds, primal tolerances and costs by basis
+  // position (posX_[r] == x[head[r]] etc.), as the reference solver keeps
+  // its basic arrays, so the update loop and the infeasibility marks of
+  // long update columns read contiguous position arrays instead of five
+  // n + m arrays through head (R11: 5-8 ns per entry on 50-80%-dense
+  // columns of 63k positions).  x stays the canonical store (the loop
+  // writes both).  Valid only across consecutive ordinary dual iterations
+  // of one solve (posCarry_): any refactor, repair, cleanup or other
+  // non-pivot step in between drops it, and the next long column gathers
+  // it afresh (O(m)).
+  DoubleArray posX_, posLower_, posUpper_, posTolP_, posCost_;
+  bool posValid_ = false;
+  bool posCarry_ = false;
   // Scratch.
   IndexedVector rowRhs_;   // dim m: unit vector / cost vector by position
   IndexedVector rho_;      // dim m: BTRAN result by row

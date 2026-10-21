@@ -532,8 +532,8 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
     }
     {
       const pinlp::Counters& c1 = rp.engine().counters();
-      char buf[256];
-      std::snprintf(buf, sizeof buf, "cc=%lld ncl=%lld cbl=%lld pIt=%lld shInst=%lld shRatio=%lld shEdit=%lld side=%lld bfrt=%lld rf=%lld pc=%lld polish=%lld",
+      char buf[320];
+      std::snprintf(buf, sizeof buf, "cc=%lld ncl=%lld cbl=%lld pIt=%lld shInst=%lld shRatio=%lld shEdit=%lld side=%lld bfrt=%lld rf=%lld pc=%lld polish=%lld obj=%.17g",
                     (long long)(c1.cutoffChecks - c0.cutoffChecks), (long long)(c1.cutoffNoClaim - c0.cutoffNoClaim),
                     (long long)(c1.cutoffBelow - c0.cutoffBelow),
                     (long long)(c1.primalIterations - c0.primalIterations),
@@ -543,7 +543,7 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
                     (long long)(c1.sideFlipsAtStart - c0.sideFlipsAtStart),
                     (long long)(c1.boundFlips - c0.boundFlips), (long long)(c1.refactors - c0.refactors),
                     (long long)(c1.primalCleanups - c0.primalCleanups),
-                    (long long)(c1.polishRounds - c0.polishRounds));
+                    (long long)(c1.polishRounds - c0.polishRounds), o.result.objective);
       run.detail[k] = buf;
     }
     run.status[k] = int(o.result.status);
@@ -934,6 +934,16 @@ int main(int argc, char** argv) {
                     (long long)pc.cutoffScreenSkips, double(pc.extraCycles[10]) / ghz / 1e6,
                     (long long)pc.freshObjErrors, (long long)pc.rowwiseDualPasses,
                     (long long)pc.columnwiseDualPasses);
+      }
+      {
+        const pinlp::Counters& uc = B[0].counters;
+        std::printf("B update split (rep 0, ms): dual=%.1f primal+weights=%.1f marks=%.1f gather=%.1f entries=%lld "
+                    "ns/entry(primal+marks)=%.2f gathers=%lld\n",
+                    double(uc.updateCycles[0]) / ghz / 1e6, double(uc.updateCycles[1]) / ghz / 1e6,
+                    double(uc.updateCycles[2]) / ghz / 1e6, double(uc.updateCycles[3]) / ghz / 1e6,
+                    (long long)uc.updateEntries,
+                    uc.updateEntries ? double(uc.updateCycles[1] + uc.updateCycles[2]) / ghz / double(uc.updateEntries) : 0.0,
+                    (long long)uc.positionGathers);
       }
       std::printf("B boxed scan (rep 0): scans=%lld hits=%lld flips=%lld ms=%.2f share=%.4f\n",
                   (long long)B[0].counters.boxedScans, (long long)B[0].counters.boxedScanHits,
