@@ -9,6 +9,7 @@
 #define MIP_HIGHS_LAMBDA_PROBE_H_
 
 #include <cstdint>
+#include <algorithm>
 #include <vector>
 
 #include "mip/HighsDomainChange.h"
@@ -67,6 +68,19 @@ bool lambdaProbeEnabled();
 // HBS_LAMBDA_PROBE_DEEP_SHARE: the deep gate's cheap clause, a share of
 // the node LPs' work (default HighsLambdaProbeWorker::kDeepShare = 0.05).
 double lambdaProbeDeepShare();
+
+// R15 opt-in variants of the deep gate (each default off = unchanged):
+// HBS_LAMBDA_PROBE_DEEP_UNTIL_HIT=<share>: until this search's first deep
+//   refutation the cheap clause uses max(share, the deep share);
+// HBS_LAMBDA_PROBE_DEEP_EXPLORE_GROW=<cap>: the exploring allowance doubles
+//   with every exploring evaluation that refutes nothing deep (up to cap
+//   mean node LPs) and returns to one on a deep refutation;
+// HBS_LAMBDA_PROBE_EXPLORE_ROTATE=1: an exploring evaluation with the gate
+//   closed starts its deep probes where the previous one stopped (the
+//   candidates rotate through the allowance; same work).
+double lambdaProbeDeepUntilHit();
+double lambdaProbeDeepExploreGrow();
+bool lambdaProbeExploreRotate();
 
 // Shared structure (mipdata), rebuilt by runSetup after every (re)presolve.
 struct HighsLambdaProbe {
@@ -172,21 +186,31 @@ struct HighsLambdaProbeWorker {
   double deep_work = 0.0, deep_hits = 0.0, deep_spent = 0.0;
   static constexpr double kDeepDecay = 0.9998, kDeepLpsPerHit = 8.0,
                           kDeepShare = 0.05, kDeepExploreLps = 1.0;
+  // R15 variants: deep refutations so far, the exploring allowance in mean
+  // node LPs and the rotation cursor (unused unless their knobs are set)
+  int64_t deep_hits_total = 0;
+  double explore_lps = kDeepExploreLps;
+  int64_t explore_cursor = 0;
   bool deepWanted() const {
     const double lp = meanLpWork();
     if (lp <= 0.0) return false;
-    return deep_spent < lambdaProbeDeepShare() * kWorkPerTick * lp_ticks_all ||
+    double share = lambdaProbeDeepShare();
+    if (deep_hits_total == 0) share = std::max(share, lambdaProbeDeepUntilHit());
+    return deep_spent < share * kWorkPerTick * lp_ticks_all ||
            deep_hits * kDeepLpsPerHit * lp >= deep_work;
   }
   void recordDeep(double w, bool refuted) {
     deep_work = kDeepDecay * deep_work + w;
     deep_hits = kDeepDecay * deep_hits + (refuted ? 1.0 : 0.0);
     deep_spent += w;
+    if (refuted) ++deep_hits_total;
   }
 
   // set by a pin round: the next evaluateNode call is the node's
   // re-evaluation
   bool reeval_pending = false;
+  // HBS_LAMBDA_PROBE_STATS deep-gate trace only (no decision reads them)
+  bool trace_seen = false, trace_open = false;
 };
 
 // Probe the node in `localdom` (LP point `sol`, node start position
