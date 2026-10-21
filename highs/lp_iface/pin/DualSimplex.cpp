@@ -196,6 +196,7 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_TIE_SCALE_LARGE")) perturbScaleLarge = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_TIE_AFTER")) perturbAfterDegenerate = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_AGAIN")) perturbAgain = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_TIE_PERTURBED_MININF")) tiePerturbedMinInfeas = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_CAND_RAMP")) candidateRamp = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_HARRIS_FIXED")) harrisFixed = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_FREE_HARRIS")) freeHarris = std::atoi(e) != 0;
@@ -3713,6 +3714,9 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     }
     if (perturb) perturbAtEntry();
   }
+  tieLadderOff_ = tiePerturbedMinInfeas > 0 && counters_.entryShifts > logEntryShifts_ &&
+                         !perturbFreeAborted_ && logEntryInfeas_ >= tiePerturbedMinInfeas;
+  counters_.tieLadderGated += tieLadderOff_;
   adaptPerturbed_ = false;
   if (perturbAdapt == 2 && entryPerturb && !lazyEntryPerturb && s.valid && !s.infeasList.empty() &&
       (perturbColdSolves || !coldEntry_) && perturbMaxRows > 0 && m_ >= perturbMaxRows &&
@@ -4074,7 +4078,8 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     // perturbation of tied candidates (degeneracy ladder) covers the rest.
     const bool lazyEntry = entryPerturb && lazyEntryPerturb;
     const bool ties = perturbTies && degenerateSteps_ >= perturbAfterDegenerate &&
-                      !(perturbFreeAbort >= 2 && perturbFreeAborted_);
+                      !(perturbFreeAbort >= 2 && perturbFreeAborted_) &&
+                      !tieLadderOff_;
     if (ties) {
       ++counters_.tieLadderIterations;
       if (!tieLadderEngaged_) {

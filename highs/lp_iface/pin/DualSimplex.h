@@ -247,6 +247,7 @@ struct Counters {
   int64_t tiePerturbations = 0;  // lazily perturbed tied candidates
   int64_t tieLadderIterations = 0;  // dual iterations with the tie ladder active (R2)
   int64_t tieLadderSolves = 0;      // solves in which the tie ladder engaged (R2)
+  int64_t tieLadderGated = 0;       // R16: solves run without it (tiePerturbedMinInfeas)
   int64_t adaptPerturbations = 0;   // R2 adaptive perturbations (in-solve + at entry)
   int64_t perturbFreeAborts = 0;    // R2 entry perturbations dropped (free column turned infeasible)
   int64_t perturbFreeSkips = 0;     // R2 solves left unperturbed by the sticky free-column rule
@@ -771,6 +772,24 @@ class DualSimplex {
   // 0.85, drayage 0.96).
   double perturbScaleLarge = 30;
   bool perturbAgain = false;  // also re-perturb shifted ties
+  // R16 (HBS_PIN_TIE_PERTURBED_MININF, default 10): no tie ladder in a
+  // solve that took the entry perturbation with at least this many primal
+  // infeasibilities at entry (node switches, large bound diffs); the ladder
+  // stays in every other solve (cold entries, LPs past the size gate,
+  // perturbed solves entering near-feasible).  In the large-diff solves the
+  // ladder's 100 tolD shifts on the logicals the zero-cost entry
+  // perturbation leaves tied outweigh it: interKP-500-100-1-4 seed 0
+  // node-switch solves with 50-100 entry infeasibilities ran 320 dual
+  // iterations each, tree 80.5k iterations vs 50-53k without the ladder there
+  // (B&B 3.42 -> 2.1 s, OFF 2.44 s); over seeds 0-9 the ladder gave a
+  // bimodal B&B (4 seeds 3.2-3.4 s).  A late ladder (after 10 / 30 / 100
+  // zero steps) keeps the slow mode, structurals-only ladder fixes it,
+  // logicals-only does not.  The near-feasible solves need the ladder:
+  // ns1688347's tree warm solves (1-4 entry infeasibilities, ~70 dual
+  // iterations each) take 16.3k iterations without it vs 10.7k (replay).
+  // 0 = ladder in every solve (old); a huge value has the same effect.
+  int tiePerturbedMinInfeas = 10;
+  bool tieLadderOff_ = false;  // the running solve qualifies (see above)
   // Perturb only after this many zero dual steps (degenerate pivots) in the
   // solve: short solves then never pay the perturbation and its removal.
   int perturbAfterDegenerate = 3;

@@ -1567,6 +1567,61 @@ void testPriceRowsBitwise() {
   std::cout << "price-rows: lps=" << compared << " rowPasses=" << rowPasses << '\n';
 }
 
+// R16: the tie-ladder gate (tiePerturbedMinInfeas).  Engine a gates every
+// entry-perturbed solve (threshold 1), engine b never (0, the old ladder);
+// same LPs, same edits.  The gate must fire on a and never on b, and the
+// two must agree on every outcome (status; objectives when both Optimal).
+void testTieLadderGate() {
+  std::mt19937 rng(1616);
+  std::uniform_real_distribution<double> U(0, 1);
+  int64_t gated = 0, ladderA = 0, ladderB = 0;
+  int compared = 0;
+  for (int trial = 0; trial < 200; ++trial) {
+    const int m = 5 + int(U(rng) * 60), n = 5 + int(U(rng) * 90);
+    RandomLp R = makeRandom(rng, m, n, 0.1 + U(rng) * 0.4, trial % 3 == 2);
+    LpModel md = R.md;
+    // Dual degeneracy: most columns cost-free (the dual block of a KKT
+    // model), so ratio-test ties are common and the ladder has work.
+    for (int j = 0; j < n; ++j)
+      if (U(rng) < 0.7) md.col_cost[size_t(j)] = 0;
+    DualSimplex a, b;
+    a.tiePerturbedMinInfeas = 1;
+    b.tiePerturbedMinInfeas = 0;
+    if (!a.load(md) || !b.load(md)) continue;
+    PinRequest req;
+    LpBasis none;
+    PinResult ra = a.solveFromBasis(none, req), rb = b.solveFromBasis(none, req);
+    const std::string tag = "tie-gate trial " + std::to_string(trial);
+    auto agree = [&](const PinResult& x, const PinResult& y, const std::string& t) {
+      if (x.status == PinStatus::kUnreliable || y.status == PinStatus::kUnreliable) return;
+      check(x.status == y.status, t + ": " + pinStatusName(x.status) + "/" + pinStatusName(y.status));
+      if (x.status == PinStatus::kOptimal && y.status == PinStatus::kOptimal)
+        check(std::fabs(x.objective - y.objective) <= 1e-7 * std::max(1.0, std::fabs(y.objective)),
+              t + ": objective " + fmt(x.objective) + " / " + fmt(y.objective));
+    };
+    agree(ra, rb, tag + " cold");
+    if (ra.status != PinStatus::kOptimal || rb.status != PinStatus::kOptimal) continue;
+    const std::vector<double> cl0 = md.col_lower, cu0 = md.col_upper;
+    LpModel moved = md;
+    for (int round = 0; round < 8; ++round) {
+      PinEdits ed = randomEdits(rng, moved, b, cl0, cu0);
+      ra = a.solve(ed, req);
+      rb = b.solve(ed, req);
+      agree(ra, rb, tag + " warm " + std::to_string(round));
+      if (!a.hasState() || !b.hasState()) break;
+    }
+    ++compared;
+    gated += a.counters().tieLadderGated;
+    ladderA += a.counters().tieLadderSolves;
+    ladderB += b.counters().tieLadderSolves;
+    check(b.counters().tieLadderGated == 0, tag + ": gate fired at threshold 0");
+  }
+  check(gated > 0, "tie-gate: the gate never fired");
+  check(ladderA < ladderB, "tie-gate: the gate kept every ladder");
+  std::cout << "tie-gate: lps=" << compared << " gated=" << gated << " ladderSolves=" << ladderA << "/" << ladderB
+            << '\n';
+}
+
 void testRandom() {
   std::vector<uint32_t> seeds = {20261018u};
   int trials = 160;
@@ -3446,6 +3501,7 @@ int main(int argc, char** argv) {
     testRatioGroup();
     testPerturbFreeAbort();
     testPriceRowsBitwise();
+    testTieLadderGate();
     testToleranceEdges();
     testTightCutoff();
   }

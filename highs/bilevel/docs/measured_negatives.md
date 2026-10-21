@@ -226,6 +226,25 @@ air04/air05) is iteration-neutral on the other traces but, made sticky per
 LP, changed enigma's whole-solver trees (26-33k -> 36-51k nodes, outside the
 reference range); the shipped rule is structural (free-column density) only.
 
+### Pin tie ladder and the probe route on ns1688347 (R16, 2026-10-21)
+
+(`~/benchmarks/pin-node-lp-20261018/reports/R16-interKP14-ns1688347.md`.)
+The shipped rule turns the tie ladder off only in entry-perturbed solves
+with at least 10 entry infeasibilities (`HBS_PIN_TIE_PERTURBED_MININF`).
+**Off in every entry-perturbed solve** fixes interKP-500-100-1-4 too but
+costs ns1688347's near-feasible tree warm solves 1.5x iterations (replay
+10.7k -> 16.3k) and interKP-400-100-4-3's probe 45 capped sides. **A late
+ladder** (after 10 / 30 / 100 zero steps instead of 3) keeps interKP-1-4's
+slow mode; **a logicals-only ladder** keeps it as well. On ns1688347 the
+ON root loss (probe 3.1 s vs OFF 1.0 s, seeds 0-9) is not an engine
+per-iteration cost (49 vs 52 us per capped iteration): native's chained
+sides cap out between evals 638 and 686 and the yield gate stops the pass at
+686 of 1376 evals with 7 decisions, while the engine refutes sides there and
+scans all 1376 (27-33 decisions, which leave the native-tree run identical
+to OFF). **Floor the probe copy's tick charge from its parent's native
+sample**, **probe restore modes chain / base / optimal**: no change to the
+pass length.
+
 ---
 
 ## 2. Unsound reductions — do not re-enable
