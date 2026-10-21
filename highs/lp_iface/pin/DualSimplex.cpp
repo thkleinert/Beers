@@ -187,6 +187,11 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_BOUND_CLEAN_Y")) boundCleanY = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PHASE1_SHIFT")) phase1ShiftLimit = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PHASE1_BOX")) phase1Box = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_PHASE1_FREE_BOX")) phase1FreeBox = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_PHASE1_LARGE_ROWS")) phase1LargeRows = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_PHASE1_LIMIT_KEEP")) phase1LimitKeep = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_UNBOXED_TOL")) unboxedCleanupTol = std::atof(e);
+  if (const char* e = std::getenv("HBS_PIN_UNBOXED_TOL_LARGE")) unboxedCleanupTolLarge = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_REPAIR")) perturbRepairShift = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_SHIFT_MARGIN")) shiftMargin = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_SHIFT_MARGIN_SCALE")) shiftMarginScale = std::atof(e);
@@ -215,6 +220,8 @@ DualSimplex::DualSimplex() {
   }
   if (const char* e = std::getenv("HBS_PIN_TIE_BREAK_LARGE")) tieBreakLarge = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_TIE_PINNED_ROWS")) tiePinnedMinRows = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_TIE_PINNED_MAX_SHIFTS")) tiePinnedMaxShifts = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_TIE_PINNED_MAX_FREE")) tiePinnedMaxFree = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_FROZEN_RANDOM")) frozenRandom = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SEED"))
     perturbSeed = uint64_t(std::strtoull(e, nullptr, 10));
@@ -421,6 +428,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   // was learned instead of paying 8 shift-path samples again.
   solvePhase1Choice_ = -1;
   phase1Active_ = false;
+  phase1Resume_ = false;
   artList_.clear();
   artCount_ = 0;
   artM_ = 0;
@@ -992,6 +1000,7 @@ void DualSimplex::repairUnboxed(int v, double dj, int64_t* shiftSource, IndexedV
     return;
   }
   int mode = dualPhase1;
+  if (mode == 3 && phase1LargeRows > 0 && m_ >= phase1LargeRows) mode = 2;
   if (mode == 3) {
     if (solvePhase1Choice_ < 0) {
       bool p1 = shiftSamples_ >= 8 && shiftCleanupEwma_ > phase1SwitchIters;
@@ -1033,6 +1042,8 @@ void DualSimplex::startPhase1() {
   ++counters_.phase1Runs;
   needPhase1_ = false;
   phase1Active_ = true;
+  const bool boxFree = phase1FreeBox == 1 || (phase1FreeBox == 2 && phase1LargeRows > 0 && m_ >= phase1LargeRows);
+  if (boxFree) ++counters_.phase1FreeBoxRuns;
   p1Lower_.assign(s.lower.data(), s.lower.data() + nm);
   p1Upper_.assign(s.upper.data(), s.upper.data() + nm);
   for (int v = 0; v < nm; ++v) {
@@ -1047,7 +1058,7 @@ void DualSimplex::startPhase1() {
       al = 0, au = 1;
     } else if (uf) {
       al = -1, au = 0;
-    } else if (st == kVarFree && std::fabs(dj) <= tol) {
+    } else if (st == kVarFree && std::fabs(dj) <= tol && !boxFree) {
       continue;  // dual feasible free nonbasic: stays free
     } else {
       al = -1000, au = 1000;
@@ -1287,7 +1298,7 @@ bool DualSimplex::removeShifts() {
     // within tolD go to the flip cleanup (wrongSign).
     const bool boxed = s.upper[size_t(v)] - s.lower[size_t(v)] < kLpInf;
     const double dj = s.d[size_t(v)],
-                 tol = tolD_[size_t(v)] * (boxed ? 1.0 : unboxedCleanupTol);
+                 tol = tolD_[size_t(v)] * (boxed ? 1.0 : unboxedTol());
     if ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
         (st == kVarFree && std::fabs(dj) > tol)) {
       if (!rayExempt(v, dj)) infeasible = true;
@@ -1310,7 +1321,7 @@ bool DualSimplex::unboxedWrongSign() const {
   const double* const lo = s.lower.data();
   const double* const up = s.upper.data();
   const double* const tolD = tolD_.data();
-  const double f = unboxedCleanupTol;
+  const double f = unboxedTol();
   for (int v0 = 0, nm = n_ + m_; v0 < nm; v0 += 64) {
     unsigned bad = 0;
     for (int v = v0, end = std::min(nm, v0 + 64); v < end; ++v) {
@@ -2058,6 +2069,7 @@ void DualSimplex::finishExchangeInstall(const LpBasis& basis) {
 }
 
 bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights) {
+  phase1Resume_ = false;
   BasisFactor::WorkPause workPause_(factor_);  // install work, not iterations (M4f)
   if (!loaded_) return false;
   exportBoundDuals_ = false;
@@ -2454,6 +2466,17 @@ PinResult DualSimplex::solveWarm(const PinEdits& edits, const PinRequest& reques
     }
   }
   applyColumnDelta(colRhs_);
+  if (phase1Resume_) {
+    // R21: the previous solve's limit cut its phase 1 (large LP): its
+    // leftover wrong signs were shifted at the exit; take every shift out
+    // and repair afresh (phase 1 again for the large ones), as the
+    // reference solver re-enters its dual phase 1.
+    phase1Resume_ = false;
+    ++counters_.phase1Resumes;
+    if (!state_.shifted.empty()) removeShifts();
+    state_.wrongSign.clear();
+    fixDualInfeasibility(true);
+  }
   // Primal phase 2 (M6a) when the edited state is primal feasible and dual
   // infeasible; with primal infeasibility the dual path repairs the
   // cost-edit wrong signs (flip boxed, C3 shift the rest) and iterates.
@@ -2581,7 +2604,11 @@ void DualSimplex::checkpoint(Checkpoint& cp) {
     for (int v = 0, nm = n_ + m_; v < nm; ++v) {
       const double lo = v < n_ ? cl[v] : rl[v - n_];
       const double up = v < n_ ? cu[v] : ru[v - n_];
-      if (s.lower[size_t(v)] != lo || s.upper[size_t(v)] != up) {
+      // Bitwise (R21): an edit to -0 on a +0 model bound is a difference
+      // too, or the restored state is not the checkpointed one bit for bit
+      // (fuzz seed 30 trial 1398, mode 2).
+      if (std::memcmp(s.lower.data() + v, &lo, sizeof(double)) != 0 ||
+          std::memcmp(s.upper.data() + v, &up, sizeof(double)) != 0) {
         cp.boundIdx.push_back(v);
         cp.boundLower.push_back(s.lower[size_t(v)]);
         cp.boundUpper.push_back(s.upper[size_t(v)]);
@@ -3545,6 +3572,11 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
     const bool move = state_.valid && status != PinStatus::kUnreliable &&
                       factor_.refactorReason() == RefactorReason::kNone;
     if (artCount_ != 0) releaseAllArtificial(move);
+    // R21: a limit exit inside phase 1 on a large LP: the next warm solve
+    // removes the shifts and runs phase 1 again (phase1Resume_).
+    phase1Resume_ = phase1LimitKeep && move && phase1LargeRows > 0 && m_ >= phase1LargeRows &&
+                    (phase1Active_ || needPhase1_) &&
+                    (status == PinStatus::kIterationLimit || status == PinStatus::kTimeLimit);
     if (phase1Active_) endPhase1(move);
     if (needPhase1_ && move) shiftUnboxedWrongSigns();
     needPhase1_ = false;
@@ -4261,7 +4293,16 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       const double cand = tol_.candidate;
       tieShiftList_.clear();
       bool pinned = false;
-      for (int a = 0, c = alphaRow_.count(); a < c && !pinned; ++a) {
+      // R21: with tiePinnedMaxShifts >= 0 the scan goes on after a pin
+      // until the ladder's tie exceeds that many shifts (a pin then does
+      // not skip the ladder).
+      const size_t maxShifts = tiePinnedMaxShifts < 0 ? size_t(-1) : size_t(tiePinnedMaxShifts);
+      const bool scanOn = tiePinnedMaxShifts >= 0 || tiePinnedMaxFree >= 0;
+      int pinFree = 0;
+      for (int a = 0, c = alphaRow_.count();
+           a < c && (!pinned || (scanOn && tieShiftList_.size() <= maxShifts &&
+                                 (tiePinnedMaxFree < 0 || pinFree <= tiePinnedMaxFree)));
+           ++a) {
         const int j = ai[a];
         const uint8_t st = s.status[size_t(j)];
         const double ahat = sign * av[j];
@@ -4269,7 +4310,10 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         if (st == kVarFree) {
           if (std::fabs(ahat) <= candTol) continue;
           const double tolH = freeHarris ? harrisF * tolD_[size_t(j)] : 0.0;
-          pinned = (dj + (ahat > 0 ? tolH : -tolH)) / ahat <= 0;
+          if ((dj + (ahat > 0 ? tolH : -tolH)) / ahat <= 0) {
+            pinned = true;
+            ++pinFree;
+          }
           continue;
         }
         const double tolDj = tolD_[size_t(j)];
@@ -4289,7 +4333,61 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         else continue;
         if (fresh && std::fabs(dj) <= tolDj) continue;  // shiftable (candidate within candTol only)
         if (s.upper[size_t(j)] - s.lower[size_t(j)] < kLpInf) continue;  // BFRT may pass it
-        pinned = (dj + sgn * harrisF * tolDj) / ahat <= 0;
+        if (!pinned) pinned = (dj + sgn * harrisF * tolDj) / ahat <= 0;
+      }
+      if (pinned && (tieShiftList_.size() > maxShifts || (tiePinnedMaxFree >= 0 && pinFree > tiePinnedMaxFree))) {
+        // A large tie: the ladder runs (and must see every shift).
+        pinned = false;
+        ++counters_.tiePinnedLargeTies;
+        tieShiftList_.clear();
+        for (int a = 0, c = alphaRow_.count(); a < c; ++a) {
+          const int j = ai[a];
+          const uint8_t st = s.status[size_t(j)];
+          const double ahat = sign * av[j];
+          if (!((st == kVarLower && ahat > cand) || (st == kVarUpper && ahat < -cand))) continue;
+          if (!(perturbAgain || s.cost[size_t(j)] == baseCost_[size_t(j)])) continue;
+          if (std::fabs(s.d[size_t(j)]) > tolD_[size_t(j)]) continue;
+          tieShiftList_.push_back({j, st == kVarLower ? 1.0 : -1.0});
+        }
+      }
+      static const bool pinDiag = std::getenv("HBS_PIN_PIN_DIAG") != nullptr;
+      if (pinDiag) {
+        // R21 diagnostic: what pins (free d==0 / free other / bound) and the
+        // largest |alpha| of the pinning vs the shiftable tied candidates.
+        int nFree0 = 0, nFreeX = 0, nBound = 0;
+        double aPin = 0, aShift = 0, aFree0 = 0;
+        for (int a = 0, c = alphaRow_.count(); a < c; ++a) {
+          const int j = ai[a];
+          const uint8_t st = s.status[size_t(j)];
+          const double ahat = sign * av[j];
+          const double dj = s.d[size_t(j)];
+          if (st == kVarFree) {
+            if (std::fabs(ahat) <= candTol) continue;
+            if ((dj + 0.0) / ahat <= 0) {
+              if (dj == 0) ++nFree0, aFree0 = std::max(aFree0, std::fabs(ahat));
+              else ++nFreeX;
+              aPin = std::max(aPin, std::fabs(ahat));
+            }
+            continue;
+          }
+          const double tolDj = tolD_[size_t(j)];
+          const bool fresh = perturbAgain || s.cost[size_t(j)] == baseCost_[size_t(j)];
+          if ((st == kVarLower && ahat > cand) || (st == kVarUpper && ahat < -cand)) {
+            if (fresh && std::fabs(dj) <= tolDj) {
+              aShift = std::max(aShift, std::fabs(ahat));
+              continue;
+            }
+          }
+          double sgn;
+          if (st == kVarLower && ahat > candTol) sgn = 1;
+          else if (st == kVarUpper && ahat < -candTol) sgn = -1;
+          else continue;
+          if (fresh && std::fabs(dj) <= tolDj) continue;
+          if (s.upper[size_t(j)] - s.lower[size_t(j)] < kLpInf) continue;
+          if ((dj + sgn * harrisF * tolDj) / ahat <= 0) ++nBound, aPin = std::max(aPin, std::fabs(ahat));
+        }
+        std::fprintf(stderr, "PINDIAG m=%d pinned=%d free0=%d freeX=%d bound=%d aPin=%.3e aFree0=%.3e aShift=%.3e nShift=%zu\n", m_,
+                     int(pinned), nFree0, nFreeX, nBound, aPin, aFree0, aShift, tieShiftList_.size());
       }
       if (pinned) {
         ties = false;
@@ -4940,7 +5038,7 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
       if (!varEligible(st)) continue;
       const bool boxed = s.upper[size_t(v)] - s.lower[size_t(v)] < kLpInf;
       const double dj = s.d[size_t(v)],
-                   tol = tolD_[size_t(v)] * (boxed ? 1.0 : unboxedCleanupTol);
+                   tol = tolD_[size_t(v)] * (boxed ? 1.0 : unboxedTol());
       double viol = 0;
       if (st == kVarLower && dj < -tol) viol = -dj;
       else if (st == kVarUpper && dj > tol) viol = dj;
@@ -5225,7 +5323,7 @@ bool DualSimplex::phase2Violated(int v) const {
   const uint8_t st = s.status[size_t(v)];
   if (!varEligible(st)) return false;
   const bool boxed = s.upper[size_t(v)] - s.lower[size_t(v)] < kLpInf;
-  const double tol = tolD_[size_t(v)] * (boxed ? 1.0 : unboxedCleanupTol);
+  const double tol = tolD_[size_t(v)] * (boxed ? 1.0 : unboxedTol());
   const double dj = s.d[size_t(v)];
   return ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
           (st == kVarFree && std::fabs(dj) > tol)) &&
@@ -5276,8 +5374,8 @@ void DualSimplex::logDualViolations(const char* tag, int round) const {
     if (!varEligible(st)) continue;
     const bool boxed = s.upper[size_t(v)] - s.lower[size_t(v)] < kLpInf;
     const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
-    if ((st == kVarLower && dj < -tol * (boxed ? 1 : unboxedCleanupTol)) ||
-        (st == kVarUpper && dj > tol * (boxed ? 1 : unboxedCleanupTol)) || (st == kVarFree && std::fabs(dj) > tol))
+    if ((st == kVarLower && dj < -tol * (boxed ? 1 : unboxedTol())) ||
+        (st == kVarUpper && dj > tol * (boxed ? 1 : unboxedTol())) || (st == kVarFree && std::fabs(dj) > tol))
       std::fprintf(pivotLog, "  viol v=%d st=%d d/tolD=%.3e fresh/tolD=%.3e boxed=%d cost=%.3e base=%.3e\n", v,
                    int(st), dj / tol, freshReducedCost(s, v) / tol, int(boxed), s.cost[size_t(v)],
                    baseCost_[size_t(v)]);
@@ -6361,6 +6459,7 @@ void DualSimplex::buildEligibleFull() {
 }
 
 void DualSimplex::relayout(const LpData& next, const std::vector<int32_t>& newOfOld) {
+  phase1Resume_ = false;
   DualState& s = state_;
   const int n = n_, mOld = m_, mNew = next.numRow();
   std::vector<uint8_t> hit(size_t(mNew), 0);
@@ -6740,6 +6839,7 @@ bool DualSimplex::reconcileTo(const LpData& live) {
 }
 
 bool DualSimplex::activate(const Checkpoint& cp) {
+  phase1Resume_ = false;
   if (!loaded_ || cp.generation != generation_ || !cp.state.valid) return false;
   if (cp.lp.sameRows(lp_)) return activateRows(cp);
   // G3: activate on the checkpoint's rows, then reconcile onto the live ones.

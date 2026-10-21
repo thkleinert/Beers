@@ -539,6 +539,10 @@ class HighsLpBackend : public LpSolverInterface {
     // R6 lane cap: solves stopped by the lane's own iteration cap (then
     // re-solved natively) and clamped requests left to the native solver.
     int64_t cap_declines = 0, cap_iterations = 0, clamp_native = 0;
+    // R21: cold solves that start from the slack basis (no native basis to
+    // seed them), their iterations and seconds.
+    int64_t cold_slack = 0, cold_slack_iterations = 0;
+    double cold_slack_seconds = 0;
   };
   const PinCleanupStats& pinCleanupStats() const { return clean_stats_; }
   // The lane's engine (nullptr before its first solve); counters only.

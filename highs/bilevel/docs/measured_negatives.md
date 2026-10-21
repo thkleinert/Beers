@@ -226,6 +226,29 @@ air04/air05) is iteration-neutral on the other traces but, made sticky per
 LP, changed enigma's whole-solver trees (26-33k -> 36-51k nodes, outside the
 reference range); the shipped rule is structural (free-column density) only.
 
+### Pin dual phase 1 on large LPs and the pinned gate (R21, 2026-10-21)
+
+(`~/benchmarks/pin-node-lp-20261018/reports/R21-phase1-and-leftovers.md`.)
+Measured and not shipped: **the auxiliary phase 1 forced on large LPs
+without the free box** (`HBS_PIN_PHASE1_FREE_BOX=0`: ptr-mushroom 0.25 s
+like the shipped rule, but ptr-square47 unchanged: the d = 0 free columns
+stay at 0 and the auxiliary LP leaves on dense rows, rho 1713 nonzeros per
+iteration); **the free box on every LP** (`HBS_PIN_PHASE1_FREE_BOX=1` with
+`HBS_PIN_DUAL_PHASE1=2`: fuzz seed 19 trial 644 Optimal 3.4e-6 relative
+above the optimum at a KKT-clean vertex, an unboxed row wrong-signed by
+5.8e-10 inside the 0.01 tolD unboxed-cleanup band; the shipped rule pairs
+the box with 0.001 on large LPs); **shifting phase-1 leftovers at a limit
+exit and continuing in phase 2** (the old exit: 3 of 7 ptr-square47 capped
+sides Unreliable, pivot rejected three times on basic values up to 3e8);
+**a tie-size limit for the pinned gate** (`HBS_PIN_TIE_PINNED_MAX_SHIFTS`
+32-1024: neos-950242 31.8-32.7k replay iterations vs 30.1k for the shipped
+free-count limit; at 128 co-100 root +3.3%, supportcase6 root +2.6%);
+**free-count limits 16 / 40** (neos 27.4k / 29.0k but co-100 root 62.1k /
+61.3k vs 60.6k at 32). The root-trace record 0 (88k / 32k iterations vs
+the reference's 4.4k / 414) is not an engine gap: the reference ran that
+record with presolve on; with presolve off it needs 87.0k / 37.0k
+iterations, ours 70.0k / 32.3k.
+
 ### Pin dense pivot path on large LPs (R19, 2026-10-21)
 
 (`~/benchmarks/pin-node-lp-20261018/reports/R19-dense-pivot-path.md`.)

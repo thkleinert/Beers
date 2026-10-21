@@ -239,6 +239,8 @@ struct Counters {
   int64_t phase1Runs = 0;
   int64_t phase1Iterations = 0;
   int64_t phase1Leftovers = 0;
+  int64_t phase1FreeBoxRuns = 0;  // R21: auxiliary phase-1 runs with every free column boxed
+  int64_t phase1Resumes = 0;      // R21: warm solves that resumed a phase 1 cut by the previous limit
   int64_t phase1Triggers = 0;
   int64_t phase1ShiftSamples = 0;  // adaptive: solves measured on the shift path
   int64_t phase1Samples = 0;       // ... on the phase-1 path
@@ -246,6 +248,7 @@ struct Counters {
   int64_t perturbations = 0;
   int64_t tiePerturbations = 0;  // lazily perturbed tied candidates
   int64_t tiePinnedSkips = 0;  // R19: ladder iterations skipped as pinned (tieStepPinned)
+  int64_t tiePinnedLargeTies = 0;  // R21: pins overruled (tiePinnedMaxFree / tiePinnedMaxShifts)
   int64_t tieLadderIterations = 0;  // dual iterations with the tie ladder active (R2)
   int64_t tieLadderSolves = 0;      // solves in which the tie ladder engaged (R2)
   int64_t positionGathers = 0;     // R17: O(m) gathers of the position arrays
@@ -705,6 +708,40 @@ class DualSimplex {
   double phase1SwitchIters = 16.0;
   double phase1ShiftLimit = 100.0;
   double phase1Box = 1000.0;
+  // R21 (HBS_PIN_PHASE1_LARGE_ROWS): on LPs with at least this many rows
+  // the adaptive mode 3 runs the auxiliary phase 1 (mode 2) on every large
+  // wrong sign (0 = off).  The adaptive choice learns from the primal
+  // cleanup after shift-path solves; capped probe sides never reach it
+  // (square47: 5 shift samples with 0 cleanup iterations), so it never
+  // switched there.
+  // R21 (HBS_PIN_PHASE1_FREE_BOX): the auxiliary phase 1 boxes every
+  // nonbasic free column to [-1000, 1000] as the reference solver's dual
+  // phase 1 does, also those with |d| <= tolD (placed at -1000 when
+  // d >= 0, at 1000 otherwise) (1 = every LP, 2 = LPs with at least
+  // phase1LargeRows rows, 0 = off).  The free columns at +-1000 make the
+  // rows they meet primal infeasible in the auxiliary LP, so CHUZR leaves
+  // on those (low DSE weight, sparse BTRAN) and the free columns enter.
+  // Without the box the d = 0 free columns sit at 0 and the auxiliary LP
+  // leaves on dense rows.  Same-basis ptr-square47 probe records (R21,
+  // pin-iter-cmp, rho / alpha-row nonzeros per iteration ours / reference):
+  // shift path 1090 / 11851, auxiliary phase 1 1713 / 25404, with the box
+  // 375 / 5359 vs 424 / 5048; median leaving weight 177 / 282 / 2 vs 2.
+  // DEFAULT on LPs with m >= 10000, with phase1LimitKeep (replay, quiet
+  // A/B: ptr-square47 15.3 -> 7.2 s at 1400 iterations, reference 5.5 s;
+  // ptr-mushroom 1211 -> 827 iterations, 0.86 -> 0.23 s, reference 0.84 s;
+  // no other workload of the 51 runs a phase 1 at that size).
+  int phase1LargeRows = 10000;
+  int phase1FreeBox = 2;
+  // R21 (HBS_PIN_PHASE1_LIMIT_KEEP): on LPs with at least phase1LargeRows
+  // rows, when an iteration / time limit cuts a solve's phase 1 (its
+  // leftover wrong signs are cost-shifted at the exit as before), the next
+  // warm solve on that state removes every shift and repairs afresh, so
+  // phase 1 runs again, as the reference solver re-enters its dual phase 1.
+  // Without it the next solve ran phase 2 on 1.2-1.5k shifted costs with
+  // basic values up to 3e8 and the ratio test rejected three rows in a row
+  // (ptr-square47: 3 of 7 capped sides Unreliable).  Installs, restores
+  // and loads drop the mark.  1 = on (default), 0 = off.
+  bool phase1LimitKeep = true;
   // Harris ratio-test tolerance ramp 0.5 -> 0.99 tolD over the first 100
   // updates after a refactor (6.3); false = 0.99 throughout
   // (HBS_PIN_HARRIS_RAMP=0).
@@ -816,6 +853,21 @@ class DualSimplex {
   bool tiePinnedGate = true;
   int tiePinnedMinRows = 20000;
   bool tiePinnedFreeOnly = false;  // HBS_PIN_TIE_PINNED=2: only free columns pin
+  // R21 (HBS_PIN_TIE_PINNED_MAX_SHIFTS): a pin skips the ladder only when
+  // the ladder would shift at most this many tied candidates (-1: always).
+  int tiePinnedMaxShifts = -1;
+  // R21 (HBS_PIN_TIE_PINNED_MAX_FREE): ... and only when at most this many
+  // free columns pin the step (-1: always).  With many tied free columns at
+  // d = 0 the ladder restricts the Harris group to them, a free column
+  // enters and stays basic; skipping the ladder there kept them nonbasic
+  // and pinning (neos-950242, 35k rows: 44-75 pinning free columns per
+  // pinned iteration vs 5-8 on supportcase6 and 9-25 on co-100).  DEFAULT
+  // 32: neos-950242 replay 33075 -> 30094 iterations (pre-R19 30110),
+  // supportcase6 root / ptr bitwise, co-100 root 60872 -> 60606, ptr-co-100
+  // 2000 (5 overrules).  16: neos 27.4k but co-100 62.1k; 40: 29.0k / 61.3k.
+  // Shift-count limit (tiePinnedMaxShifts 32..1024): neos 31.8-32.7k,
+  // co-100 +3.3%, supportcase6 +2.6% at 128.
+  int tiePinnedMaxFree = 32;
   // R19 (HBS_PIN_TIE_BREAK_LARGE): ratio-test tie-break on LPs with at
   // least tiePinnedMinRows rows (HBS_PIN_TIE_PINNED_ROWS; 0 = every LP):
   // -1 as on smaller LPs (tieBreak /
@@ -873,6 +925,13 @@ class DualSimplex {
   // fraction of tolD are repaired by the primal cleanup (their error is
   // unbounded in objective terms).
   double unboxedCleanupTol = 0.01;
+  // R21 (HBS_PIN_UNBOXED_TOL_LARGE): the same fraction on LPs with at least
+  // phase1LargeRows rows (0 = unboxedCleanupTol).  The phase-1 paths there
+  // (auxiliary phase 1 with the free box) reached a KKT-clean vertex whose
+  // only defect was an unboxed row logical wrong-signed by 5.8e-10 (inside
+  // 0.01 tolD), 3.4e-6 relative above the optimum (fuzz seed 19 trial 644
+  // with the rule forced on every LP); 0.001 sends it to the primal cleanup.
+  double unboxedCleanupTolLarge = 0.001;
   // Farkas ray conditioning (the check itself is exact for the chosen
   // vector, so these only affect how often a claim can be certified):
   // one refinement step of ybar on the basic columns, and ray entries
@@ -1337,6 +1396,12 @@ class DualSimplex {
   int64_t phase1Choices_ = 0;
   bool needPhase1_ = false;   // a wrong sign was left for the aux phase 1
   bool phase1Active_ = false; // the aux phase 1 bounds are installed
+  bool phase1Resume_ = false;  // R21: see phase1LimitKeep
+  // Effective unboxedCleanupTol of the loaded LP (R21).
+  double unboxedTol() const {
+    return phase1LargeRows > 0 && m_ >= phase1LargeRows && unboxedCleanupTolLarge > 0 ? unboxedCleanupTolLarge
+                                                                                      : unboxedCleanupTol;
+  }
   std::vector<double> p1Lower_, p1Upper_;  // n + m: true bounds during it
   // Per solve.
   int itersSinceRefactor_ = 0;
