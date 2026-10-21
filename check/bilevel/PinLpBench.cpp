@@ -572,8 +572,9 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
       for (int pass = 0; pass < 4; ++pass) {
         const pinlp::PathState& ps = rp.engine().factor().pathState(pinlp::SolveClass(cls), pass);
         if (ps.hyperSolves + ps.denseSolves == 0) continue;
-        std::fprintf(stderr, "paths class %d pass %d: hyper %llu dense %llu\n", cls, pass,
-                     (unsigned long long)ps.hyperSolves, (unsigned long long)ps.denseSolves);
+        std::fprintf(stderr, "paths class %d pass %d: hyper %llu dense %llu dfsAborts %llu\n", cls, pass,
+                     (unsigned long long)ps.hyperSolves, (unsigned long long)ps.denseSolves,
+                     (unsigned long long)ps.dfsAborts);
       }
   }
   run.cpSaved = rp.checkpointsSaved();

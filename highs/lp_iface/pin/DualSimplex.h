@@ -805,6 +805,12 @@ class DualSimplex {
   int posMirror = 1;
   bool posCheck = false;
   bool posFused = true;  // single update+mark pass on long columns
+  // R17: inside a carried run of ordinary iterations posX_ is the only
+  // store of the basic values (x[head[r]] stale, written back by
+  // flushPositionX before anything else reads x), as the reference solver
+  // keeps its basic values by position.  posCheck then poisons the stale
+  // x entries with NaN.
+  bool posLazy = true;
   // Perturb only after this many zero dual steps (degenerate pivots) in the
   // solve: short solves then never pay the perturbation and its removal.
   int perturbAfterDegenerate = 3;
@@ -1227,6 +1233,15 @@ class DualSimplex {
   DoubleArray posX_, posLower_, posUpper_, posTolP_, posCost_;
   bool posValid_ = false;
   bool posCarry_ = false;
+  bool xStale_ = false;  // posLazy: x[head[r]] behind posX_[r]
+  void flushPositionX() {
+    if (!xStale_) return;
+    const int32_t* const h = state_.head.data();
+    double* const x = state_.x.data();
+    const double* const b = posX_.data();
+    for (int r = 0; r < m_; ++r) x[h[r]] = b[r];
+    xStale_ = false;
+  }
   // Scratch.
   IndexedVector rowRhs_;   // dim m: unit vector / cost vector by position
   IndexedVector rho_;      // dim m: BTRAN result by row
