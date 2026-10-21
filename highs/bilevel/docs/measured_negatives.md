@@ -285,7 +285,18 @@ to OFF). **Floor the probe copy's tick charge from its parent's native
 sample**, **probe restore modes chain / base / optimal**: no change to the
 pass length.
 
-### Probe decision-value gate (R18, 2026-10-21)
+### Probe decision-value gate (R18, 2026-10-21) -- default withdrawn
+
+**Withdrawn as default (2026-10-21, lungo campaign on b2a2a57c7):** with the
+gate on, the probe decided far fewer sides on 10 lungo instances whose
+base re-solves were idle but whose fixings still mattered: h80x6320d 4294
+-> 867 sides, root bound after separation 36554 -> 16356, gap at 300 s
+0.98% -> 24.3%; OR10x500-0.50_2 88 -> 23, OR10x500-0.50_8 86 -> 28,
+OR10x250-0.50_1/_2 46/40 -> 12/15, sp97ar 3189 -> 2840. An idle base
+re-solve only says the LP optimum already satisfies the decided side; the
+fixing still feeds propagation, separation and the final root bound. The
+R18 panel had no such instance. `HBS_PROBE_VALUE_GATE=1` stays as an opt-in.
+
 
 (`~/benchmarks/pin-node-lp-20261018/reports/R18-probe-decision-value-gate.md`.)
 Shipped: `HBS_PROBE_VALUE_GATE=1` (idle refutations do not revive the

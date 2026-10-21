@@ -154,7 +154,8 @@ struct ProbeEnvConfig {
   // every new base optimum (the decided side's own solve), not only the
   // root's.
   bool redcost;
-  // HBS_PROBE_VALUE_GATE (R18, bit mask, default 1; 0 = off): decision-value
+  // HBS_PROBE_VALUE_GATE (R18, bit mask, default 0 = off since the
+  // b2a2a57c7 lungo campaign, see below): decision-value
   // gate of the engine route's rebase policy.  The base re-solve that
   // follows a batch of decisions tells whether the batch moved the base LP:
   // a re-solve that ends Optimal after <= value_idle_it iterations with the
@@ -171,6 +172,15 @@ struct ProbeEnvConfig {
   // weak): an idle decision does not refresh the dead-tail clock -- on the
   // engine's under-charged clock the 2 effort-s floor still lets ns1688347
   // run to eval 1190.  Native passes (no rebase) are unchanged.
+  // Default OFF: an idle batch (decided sides already satisfied by the
+  // base optimum) is not a worthless batch.  The lungo campaign on
+  // b2a2a57c7 showed the gate cutting the decided sides on 10 instances:
+  // h80x6320d 4294 -> 867 (root bound after separation 36554 -> 16356,
+  // gap at 300 s 0.98% -> 24.3%), OR10x500-0.50_2 88 -> 23, OR10x500_8
+  // 86 -> 28, OR10x250_1/_2 46/40 -> 12/15, sp97ar 3189 -> 2840.  Those
+  // fixings tighten the root through propagation and separation, which
+  // the base re-solve does not see.  Only ns1688347 gained (probe 2.9 ->
+  // 0.7 s, worthless decisions there).
   int value_gate;
   // HBS_PROBE_VALUE_IDLE_IT (default 0): iteration bound of an idle re-solve.
   int value_idle_it;
@@ -200,7 +210,7 @@ const ProbeEnvConfig& probeEnv() {
     c.propsweep = intKnob("HBS_PROBE_PROPSWEEP", 1) != 0;
     c.propsweep_work = dblKnob("HBS_PROBE_PROPSWEEP_WORK", 5e8);
     c.redcost = intKnob("HBS_PROBE_REDCOST", 1) != 0;
-    c.value_gate = intKnob("HBS_PROBE_VALUE_GATE", 1);
+    c.value_gate = intKnob("HBS_PROBE_VALUE_GATE", 0);
     c.value_idle_it = intKnob("HBS_PROBE_VALUE_IDLE_IT", 0);
     return c;
   }();

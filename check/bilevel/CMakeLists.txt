@@ -636,8 +636,18 @@ if(BUILD_BILEVEL)
   set_tests_properties(hbs_pin_probe_rebase_interKP-400-100-4-3_highs_bnb PROPERTIES
     ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PIN_NODE_LP_REPORT=1")
 
+  # The probe route keeps the fixings of idle batches by default (the R18
+  # value gate is opt-in): on h80x6320d the gate cut the decided sides from
+  # 4294 to 867 and the root bound after separation from 36554 to 16356.
+  # Root-only run; the probe must decide a four-digit number of sides.
+  _hbs_test(hbs_pin_probe_keeps_idle_fixings_h80x6320d
+            "benchmark-mixed-integer/h80x6320d_0_100" 12 ""
+            --require "Compl. probe +[1-9][0-9][0-9][0-9]+ sides decided")
+  set_tests_properties(hbs_pin_probe_keeps_idle_fixings_h80x6320d_highs_bnb PROPERTIES
+    ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1")
+
   # R18: the probe route's decision-value gate (HBS_PROBE_VALUE_GATE=1,
-  # default).  The base re-solves after decisions must hand out verdicts
+  # opt-in).  The base re-solves after decisions must hand out verdicts
   # (moving batches > 0) and the gate must keep a productive pass's fixings:
   # interKP-400-100-4-3 decides 224 sides with 209 moving batches.
   _hbs_test(hbs_pin_probe_value_gate_interKP-400-100-4-3
