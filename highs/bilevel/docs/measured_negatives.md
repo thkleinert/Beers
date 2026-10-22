@@ -285,6 +285,34 @@ to OFF). **Floor the probe copy's tick charge from its parent's native
 sample**, **probe restore modes chain / base / optimal**: no change to the
 pass length.
 
+### Lambda-probe and lambda-cleanup lanes (R26, 2026-10-22)
+
+Shipped: `HBS_LAMBDA_PROBE_SURVIVOR_SKIP` (see solver_options) and
+`HBS_LAMBDA_CLEANUP_SHARE_PV`. Measured and dropped
+(`~/benchmarks/pin-node-lp-20261018/reports/R26-lambda-lanes.md`):
+**implied refutations** (stop a deep probe once its cascade sets the dual of
+an already refuted candidate to <= 0): OR10x250 seed 0, 145764 deep probes,
+not one cascade reaches another candidate's dual bound -- the cascades
+(141 bound changes per deep probe, 2-3 rounds, spread over the length-7
+stationarity rows) never touch other duals' upper bounds. **A round cap on
+deep probes**: 95 % of surviving deep probes end within 7 rounds, none
+beyond 31, so there is no long tail to cut. **Survivor marks across
+non-descendant nodes** (mode "3" of the first prototype: keep the marks
+after a backtrack or queue jump): OR10x250 seed 0 refutations 15544 ->
+13924, nodes 4346 -> 4607, B&B no better. **The survivor skip without a
+cost gate**: lseu-0.9 nodes 1.10-1.19x, ic97 1.12-1.21x (seeds 0-4) where a
+deep probe costs 36-61 work units -- hence the 256-unit gate.
+**Warm-starting the cleanup LP from the parent call's basis after a jump**
+(replay, `PCR_PARENT_BASIS=1`): eilB101 iterations -15 %, time -7 %
+(~3 % of B&B), not worth a per-node basis store. **Primal phase-2 knobs on
+the eilB101 cleanup lane** (Dantzig pricing, exact weights, no bound
+perturbation): 111 -> 135 / 114 / 111 iterations per call, all slower.
+**Sparse weight / bound passes in the cleanup update** (only the pair-dual
+columns): bitwise but no measurable time on ic97 / 2AP05 / lseu.
+**Skipping the cleanup when the ranking cannot change the pick** (one
+candidate): 0.1-6 % of calls except lseu (13 %), and the skipped solve
+changes the next call's warm start, so it is not trajectory-neutral.
+
 ### Probe decision-value gate refinement (R24, 2026-10-22)
 
 Shipped: `HBS_PROBE_VALUE_GATE=5` (bit 4: propagation refutations and

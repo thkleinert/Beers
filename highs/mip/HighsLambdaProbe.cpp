@@ -56,6 +56,25 @@ double lambdaProbeDeepExploreGrow() {
   return v;
 }
 
+int lambdaProbeSurvivorSkip() {
+  static const int v = (int)highs::bilevel::util::hbs_env_double(
+      "HBS_LAMBDA_PROBE_SURVIVOR_SKIP", 3.0);
+  return v;
+}
+
+int lambdaProbeSurvivorAge() {
+  static const int v = std::max(
+      1, std::min(250, (int)highs::bilevel::util::hbs_env_double(
+                           "HBS_LAMBDA_PROBE_SURVIVOR_AGE", 250.0)));
+  return v;
+}
+
+double lambdaProbeSurvivorMinWork() {
+  static const double v = highs::bilevel::util::hbs_env_double(
+      "HBS_LAMBDA_PROBE_SURVIVOR_MINWORK", 128.0);
+  return v;
+}
+
 bool lambdaProbeExploreRotate() {
   static const bool on = highs::bilevel::util::hbs_env_on(
       "HBS_LAMBDA_PROBE_EXPLORE_ROTATE", false);
@@ -298,7 +317,9 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
       grow_cap > 0.0 ? worker.explore_lps
                      : HighsLambdaProbeWorker::kDeepExploreLps;
   const int64_t hits_before = worker.deep_hits_total;
+  bool no_deep = false;
   auto deepNow = [&]() {
+    if (no_deep) return false;
     return worker.deepWanted() ||
            (exploring && explore_work < explore_lps * worker.meanLpWork());
   };
@@ -351,10 +372,60 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
       !worker.deepWanted();
   if (rotate) rot = (size_t)(worker.explore_cursor % (int64_t)cand.size());
   int64_t deep_in_eval = 0;
+  // Survivor skip (HBS_LAMBDA_PROBE_SURVIVOR_SKIP): the marks apply when
+  // this node descends from the last probed evaluation (its stack starts
+  // with that evaluation's stack, pins included).  R26 census, seed 0: at a
+  // re-evaluation 0-8 of 1170-25265 earlier deep survivors refute (OR,
+  // general30, lseu, ic97, interKP), in a child 0.3-2.5 %.
+  const int surv_mode = lambdaProbeSurvivorSkip();
+  const int surv_age = lambdaProbeSurvivorAge();
+  bool surv_desc = false;
+  if (surv_mode > 0) {
+    if (worker.surv_mark.size() != (size_t)np) {
+      worker.surv_mark.assign(np, 0);
+      worker.surv_marked.clear();
+      worker.surv_stack.clear();
+    }
+    if (!worker.surv_marked.empty() &&
+        stack.size() >= worker.surv_stack.size()) {
+      surv_desc = true;
+      for (size_t q = 0; q < worker.surv_stack.size(); ++q) {
+        const HighsDomainChange& a = worker.surv_stack[q];
+        const HighsDomainChange& b = stack[q];
+        if (a.column != b.column || a.boundval != b.boundval ||
+            a.boundtype != b.boundtype || a.isRow != b.isRow) {
+          surv_desc = false;
+          break;
+        }
+      }
+    }
+    if (!surv_desc) {
+      for (HighsInt i : worker.surv_marked) worker.surv_mark[i] = 0;
+      worker.surv_marked.clear();
+    }
+  }
+  const bool surv_reeval = surv_desc && worker.in_reeval;
+  const bool surv_costly =
+      surv_mode >= 2 && worker.deep_n > 0 &&
+      worker.deep_spent >= lambdaProbeSurvivorMinWork() * (double)worker.deep_n;
+  // the marks of this pass: (pair, mark); a pair without an entry is unmarked
+  std::vector<std::pair<HighsInt, uint8_t>> surv_next;
   for (size_t k = 0; k < cand.size(); ++k) {
     const auto& c = cand[(k + rot) % cand.size()];
     const double ew0 = explore_work;
     const HighsInt dc = c.second;
+    const uint8_t mark = surv_desc ? worker.surv_mark[c.first] : 0;
+    if (mark > 0 && surv_reeval) {
+      surv_next.emplace_back(c.first, mark);
+      continue;
+    }
+    const bool shallow_only =
+        mark > 0 && surv_costly && (int)mark <= surv_age;
+    if (shallow_only && surv_mode >= 3) {
+      // mode 3: not probed at all, the mark ages
+      surv_next.emplace_back(c.first, (uint8_t)(mark + 1));
+      continue;
+    }
     // Tier 1 first: lambda_i <= 0 already crosses a row of lambda_i's own
     // column at the current activities -- the infeasibility the bound change
     // itself would flag, read without making it.
@@ -363,10 +434,19 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
       topin.push_back(c.first);
     } else {
       if (stats) stats->shallow.fetch_add(1, std::memory_order_relaxed);
-      if (refuted(HighsDomainChange(0.0, dc, HighsBoundType::kUpper))) {
+      no_deep = shallow_only;
+      const bool ref =
+          refuted(HighsDomainChange(0.0, dc, HighsBoundType::kUpper));
+      no_deep = false;
+      if (ref) {
         ++tr_ref;
         if (stats) stats->refuted.fetch_add(1, std::memory_order_relaxed);
         topin.push_back(c.first);
+      } else if (surv_mode > 0) {
+        if (explore_work > ew0)
+          surv_next.emplace_back(c.first, 1);
+        else if (shallow_only)
+          surv_next.emplace_back(c.first, (uint8_t)(mark + 1));
       }
     }
     if (explore_work > ew0) ++deep_in_eval;
@@ -400,6 +480,17 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
     ++nfix;
   }
 
+  if (surv_mode > 0) {
+    for (HighsInt i : worker.surv_marked) worker.surv_mark[i] = 0;
+    worker.surv_marked.clear();
+    if (!localdom.infeasible()) {
+      for (const auto& e : surv_next) {
+        worker.surv_mark[e.first] = e.second;
+        worker.surv_marked.push_back(e.first);
+      }
+      worker.surv_stack.assign(stack.begin(), stack.end());
+    }
+  }
   worker.recordYield(gated, nfix);
   worker.probe_n = HighsLambdaProbeWorker::kYieldDecay * worker.probe_n +
                    (double)cand.size();

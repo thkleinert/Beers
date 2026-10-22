@@ -79,6 +79,28 @@ double lambdaProbeDeepShare();
 //   closed starts its deep probes where the previous one stopped (the
 //   candidates rotate through the allowance; same work).
 double lambdaProbeDeepUntilHit();
+
+// HBS_LAMBDA_PROBE_SURVIVOR_SKIP (R26): candidates whose deep probe survived
+// at the last probed evaluation of an ancestor (or of this node, before its
+// pin round) are not probed again.
+//   0  off;
+//   1  re-evaluation only: after a pin round the survivors of the node's
+//      previous pass are skipped outright (no shallow, no deep probe);
+//   2  as 1, and in a descendant node a survivor is probed shallow only,
+//      for at most HBS_LAMBDA_PROBE_SURVIVOR_AGE (default 250) consecutive
+//      descendant evaluations before it is probed deep again;
+//   3  as 2, but the survivor is not probed at all in the descendant.
+// Skipping a probe is always sound (pins are optional); it changes which
+// pins a node gets, so it is a search-side knob.
+// Modes 2/3 apply only while this search's mean deep-probe work (rows +
+// activity-update entries per deep probe, HighsDomain::getPropWork) is at
+// least HBS_LAMBDA_PROBE_SURVIVOR_MINWORK (default 128): where deep probes
+// are cheap (lseu, ic97, general30: 36-73 units) skipping them saves little
+// and the pins they still find are worth nodes; OR and interKP spend
+// 163 (OR30x100) to 2088 per deep probe.
+int lambdaProbeSurvivorSkip();
+int lambdaProbeSurvivorAge();
+double lambdaProbeSurvivorMinWork();
 double lambdaProbeDeepExploreGrow();
 bool lambdaProbeExploreRotate();
 
@@ -201,7 +223,9 @@ struct HighsLambdaProbeWorker {
     return deep_spent < share * kWorkPerTick * lp_ticks_all ||
            deep_hits * kDeepLpsPerHit * lp >= deep_work;
   }
+  int64_t deep_n = 0;  // deep probes so far (survivor-skip work gate)
   void recordDeep(double w, bool refuted) {
+    ++deep_n;
     deep_work = kDeepDecay * deep_work + w;
     deep_hits = kDeepDecay * deep_hits + (refuted ? 1.0 : 0.0);
     deep_spent += w;
@@ -211,6 +235,15 @@ struct HighsLambdaProbeWorker {
   // set by a pin round: the next evaluateNode call is the node's
   // re-evaluation
   bool reeval_pending = false;
+  // HBS_LAMBDA_PROBE_SURVIVOR_SKIP: true while evaluateNode runs a
+  // re-evaluation after a pin round (set by HighsSearch::evaluateNode); the
+  // domain-change stack after the last probed evaluation; per pair 0, or
+  // 1 + the descendant evaluations it was probed shallow only since its
+  // last surviving deep probe there; the pairs with a nonzero mark.
+  bool in_reeval = false;
+  std::vector<HighsDomainChange> surv_stack;
+  std::vector<uint8_t> surv_mark;
+  std::vector<HighsInt> surv_marked;
   // HBS_LAMBDA_PROBE_STATS deep-gate trace only (no decision reads them)
   bool trace_seen = false, trace_open = false;
 };
