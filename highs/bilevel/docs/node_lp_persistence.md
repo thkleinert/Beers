@@ -14,7 +14,7 @@ Profiles of the serial tree attributed large shares to `computeDual`,
 The replay counters (`<group>_ekk` lines, see [node_lp_trace.md](node_lp_trace.md))
 separate the causes:
 
-- The fresh-dual reuse (`HBS_EKK_DUAL_REUSE`, default on) already removes
+- The fresh-dual reuse (unconditional; formerly `HBS_EKK_DUAL_REUSE`) already removes
   the duplicate unperturbed `computeDual()` calls. The largest remaining
   avoidable call is the perturbed-cost one: a warm re-solve with a basic
   variable infeasible by more than 1e-3 perturbs its costs and recomputes the
@@ -40,6 +40,16 @@ other traces. No mechanism was added for them.
 
 ## Validity tokens
 
+Primal snapshots are retained only when the original computation actually ran
+FTRAN. A zero RHS leaves `local_density = -1`; in that case the cache is
+invalidated without scanning or copying the basis, nonbasic values or result.
+The next call reconstructs the same zero RHS and basic values through the
+original path. There is no FTRAN to save, and the cache validation/snapshot
+passes can cost more than that original computation on sparse node LPs.
+Computations that did run FTRAN keep the existing exact-reuse guards and
+density-update behavior. This is a profitability change, not a new arithmetic
+path or a global disable of persistence.
+
 `HEkk::factor_generation_` is bumped by every INVERT, factor update, pivot,
 iterate restore and NLA reset and is never reset. `PersistentWorkKey` adds the
 matrix generation, dimensions, nonzero count and scaling space (the unscaled
@@ -61,13 +71,16 @@ bitwise;
 `HBS_EKK_PERSIST_CHECK_CORRUPT=1` offsets each reused value before the
 comparison so that every check must fail.
 
-## Gates
+## Reuses
 
-| Gate | Mechanism | Pivots |
+Unconditional since 2026-10-20; the former default-on gate names are given
+for reference to the evidence below.
+
+| Reuse (former gate) | Mechanism | Pivots |
 |---|---|---|
-| `HBS_EKK_SOLVE_ERROR_CACHE` | reuse the last `factorSolveError()` value for an unchanged key, basic index and expected density | identical |
-| `HBS_EKK_PRIMAL_REUSE` | reuse the last `computePrimal()` result for an unchanged key, basic index and nonbasic values | identical in every control |
-| `HBS_EKK_AR_REPARTITION` | keep the row-wise matrix through partition-only invalidations; rewrite only reordered or repartitioned rows from a canonical copy | identical (bitwise equal to a fresh build) |
+| solve-error cache (`HBS_EKK_SOLVE_ERROR_CACHE`) | reuse the last `factorSolveError()` value for an unchanged key, basic index and expected density | identical |
+| primal reuse (`HBS_EKK_PRIMAL_REUSE`) | reuse the last `computePrimal()` result for an unchanged key, basic index and nonbasic values | identical in every control |
+| row-wise repartition (`HBS_EKK_AR_REPARTITION`) | keep the row-wise matrix through partition-only invalidations; rewrite only reordered or repartitioned rows from a canonical copy | identical (bitwise equal to a fresh build) |
 
 Two further gates of the original branch, `HBS_EKK_PRIMAL_DELTA` (update
 `x_B -= B^{-1} sum a_j dx_j` with one FTRAN when only nonbasic values
@@ -91,9 +104,9 @@ keeps every decision.
 
 The integration into `perf/node-lp-integration` also contains PR #17. Its
 proof-local row-max scan remains the sole owner of proof-only column maxima;
-`HBS_EKK_AR_REPARTITION` only retains and repartitions row coefficient storage.
-Turning `HBS_EKK_INFEAS_ROWMAX=0` independently restores the original proof
-accessor. A canonical row copy costs `nnz * (sizeof(HighsInt) + sizeof(double))`
+The row-wise repartition only retains and repartitions row coefficient storage.
+Finite-math builds keep the original proof accessor (the
+`HBS_EKK_INFEAS_ROWMAX=0` switch was removed on 2026-10-20). A canonical row copy costs `nnz * (sizeof(HighsInt) + sizeof(double))`
 for column indices and coefficients, plus one byte per column and row and
 a dirty-row index list (up to `num_row * sizeof(HighsInt)`, excluding allocator
 capacity). It shares the resident row starts. With 32-bit indices, the
@@ -192,13 +205,15 @@ cost there because restore solves dominate that tree.
   instances with every gate on (two builds): no failure; the largest deviation of an
   incremental update was 9.4e-7 absolute (mitre-0.1, within 1e-9 relative).
 - Bilevel CTest suite green with gates off and with every gate on; the HiGHS
-  `[highs_lp_solver]` unit cases with every gate on are a registered test
-  (`hbs_ekk_persist_lp_unit`), which caught a retained row-wise matrix reused
-  after a direct `invalidateBasisArtifacts()` during development.
+  `[highs_lp_solver]` unit cases with every gate on (then the registered
+  `hbs_ekk_persist_lp_unit`, now part of `unit_tests_all`) caught a retained
+  row-wise matrix reused after a direct `invalidateBasisArtifacts()` during
+  development.
 
 ## Recommendation
 
-Default on (since 2026-10-15; `=0` disables each): the exact bundle (`HBS_EKK_SOLVE_ERROR_CACHE`,
+Default on since 2026-10-15 and unconditional since 2026-10-20 (the `=0`
+switches were removed): the exact bundle (`HBS_EKK_SOLVE_ERROR_CACHE`,
 `HBS_EKK_PRIMAL_REUSE`, `HBS_EKK_AR_REPARTITION`). The original controls matched final nodes and LP iterations
 and reported 1-15% higher nodes per second on 8 of 9 instances. This is
 historical local evidence; the combined build needs separate evaluation.

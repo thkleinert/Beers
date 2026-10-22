@@ -116,12 +116,6 @@ caller's time limit.
 
 max_iteration(20) bounds the alternations, but the time limit is frequently the binding stop: simply removing it cost interdiction45-3 +24% time and +72% nodes. Deterministic mode therefore replaces it with an equivalent budget -- the same seconds converted to synthetic ticks, which is what PADM then stops on.
 
-## PADM block solves: per-iteration work floor (T1, 2026-10-19)
-
-Native ticks count factor solves only; PRICE and CHUZC are free. A PADM block whose basis is tiny and whose rows are long is therefore almost uncharged: nw04-0.100000's 1st block (37 rows, 87482 columns, 724k nonzeros) charged 2950 ticks per primal iteration against 1.65 ms of wall (3.5e5 ticks at the 2.1e8/s policy rate). A node PADM run with a 14.5 s budget let one block LP run 109618 iterations (165 s wall, charged 0.33 s), because the terminator reads the budget only between block solves. With `HBS_PIN_NODE_LP=1` that one run cost 64% of the B&B wall and left 1025 nodes against 3056 with native node LPs.
-
-Each LP block solve is now charged max(native ticks, iterations x `HBS_PADM_TICKS_PER_NZ` x nnz(A)), default 0.5 ticks per nonzero, which is the low end of the measured 0.47-1.55 over the PADM blocks of 16 instances. The per-solve clamp uses the same measure, and node PADM clamps every block solve to the run's remaining budget (`clamp_every_solve`). After the fix, node PADM effort tracks wall within 1.0-1.3x on nw04. Two parts of the work remain uncharged. A MIP 1st block (imposed integrality) solves its LPs on internal instances the outer counter never sees. Some primal solves have a per-iteration cost the nonzero count does not explain: neos-1337307_0_100 had one block LP at 531 us/iteration against 128 us normally, charged 2.0 effort-s for 12.9 s wall.
-
 ## Flat nominal pool charge: dead end (from kkt_reformulation.h, padm_run_node)
 
 A flat nominal charge per node-PADM run was tried first and was badly wrong: real node-PADM runs cost ~5e-4 s, so charging 1 s each drained the 15 s pool after a handful of runs (10 runs -> 6) and changed the search far more than the nondeterminism it was meant to remove. ticks_used() is measured, proportional to real cost, and reproducible.
@@ -141,13 +135,43 @@ With `HBS_PIN_NODE_LP=1` the pair-tree node LPs are solved by the own engine (`p
 
 # Auxiliary-LP stops and budget sizing (issue #27, 2026-10-17)
 
-## Contract
+**Merged into the LP-interface tree (#25, 2026-10-18).**  #27's fixes were
+written against the raw `Highs` polish of the bilevel branch (PR #31).  In
+this tree the polish is an auxiliary LP behind the solver-neutral
+`LpSolverInterface`, so they now apply through the interface on every
+backend (`highs`, `highs-upstream`, `cplex`):
+
+- every `LpSolveRequest` limit is relative to that solve (the HiGHS backends
+  offset `time_limit` by the instance's run clock and restore it), so the
+  lifetime-budget bug cannot recur on any persistent auxiliary LP;
+- under `HBS_DETERMINISTIC` each polish solve stops on the backend's work
+  units (`work_deadline` = the polish LP's current `effort()` + max(1, the
+  fire's remaining effort x `HBS_TICKS_PER_SEC`)), not on a callback on a
+  concrete `Highs`;
+- one wall deadline per FIRE (`BilevelRounding::run`'s `wall_left`, from
+  `HeuristicManager::wall_left`) is shared by all its solves; in deterministic
+  mode it is the `-t` wall left only, because the current contract above
+  supersedes the relative `kHeurWallFactor` nets (#30 removed them from DVS,
+  the user services and the PADM lanes in deterministic mode; #31's
+  max(1, 5 x cap) + 0.05 s polish net was therefore not ported);
+- `build_polish()` clears its bookkeeping before a rebuild;
+- the no-point DVS cap reads `nominal_time_limit`; deterministic mode already
+  keeps `bnb_time_limit` nominal (`set_budget_after_preparation`), so the
+  change only matters in wall mode there.
+
+The subsections below are #31's record as written for the raw-`Highs`
+branch.  Where they describe a deterministic-mode wall net or a budget sized
+from the wall-reduced `bnb_time_limit`, they hold in this tree only for wall
+mode (`HBS_DETERMINISTIC=0`).
+
+## Contract (as of #31, raw-`Highs` polish)
 
 Under `HBS_DETERMINISTIC` an auxiliary LP that can run into its budget stops
 on WORK: a `kCallbackSimplexInterrupt` callback compares the model's
 `cumulativeSyntheticTick()` with a per-solve stop tick.  Its `time_limit` is
 only a wall safety net, and every site clamps that net to the `-t` wall left
-(`HeuristicManager::wall_left`).  The nets are NOT uniform:
+(`HeuristicManager::wall_left`).  The nets are NOT uniform (in this tree:
+the relative parts apply in wall mode only, see above):
 
 | Site | Wall net under `HBS_DETERMINISTIC` |
 |---|---|
@@ -155,6 +179,7 @@ only a wall safety net, and every site clamps that net to the `-t` wall left
 | user dual completion (`user_complete_duals`) | per solve: min(`-t` deadline left, max(1, kHeurWallFactor x budget) + 0.05 s) |
 | user follower response | per call: min(`-t` left, max(1, kHeurWallFactor x cap) + 0.05 s) |
 | PADM (`padm_run_root`) | max(1, `-t` left): the `-t` deadline only, floored at 1 s, no factor x cap |
+| node PADM (`padm_run_node`) | per run: min(`-t` left, max(1, kHeurWallFactor x F x budget) + 0.05 s), F = the block-solve clamp factor (1 with an incumbent, 5 without); see "Node-PADM work budget" |
 | PADM lane (`padm_run_lane`; default on at `-j` >= 2, `HBS_PADM_LANES=1`) | min(max(1, `-t` left), max(1, kLaneWallFactor x time_cap) - time spent since the lane's t0); kLaneWallFactor = 2 (`kkt_heuristics.h`) |
 | greedy follower LP (`BilevelGreedy::give_budget`) | the `-t` deadline only (no factor x cap) |
 | rounding polish (`BilevelRounding::run`, #27) | per FIRE: min(`-t` left, max(1, kHeurWallFactor x cap) + 0.05 s), shared by its solves |
@@ -168,7 +193,8 @@ per solve and ignored the `-t` wall left, which b15881cfed corrected.
 `Highs::time_limit` is read against the instance's CUMULATIVE run clock.
 Every model that persists across solves must offset it by `getRunTime()`;
 the polish wrote an absolute cap, which made one fire's cap a budget over
-all fires together (#27).
+all fires together (#27).  Behind the LP interface the HiGHS backends do this
+offset for every request.
 
 ## Size effort budgets from deterministic quantities only
 
@@ -182,7 +208,9 @@ cap: then the stop tick of its last LP moves with it.  mine-90-10_50_50 at
 given, and `hbs_dvs_nopoint_repro` repeats that run three times.
 
 Still sized from `bnb_time_limit` (effort budgets that can carry load-dependent
-digits when they bind exactly):
+digits when they bind exactly; in this tree wall mode only, since
+deterministic mode keeps `bnb_time_limit` nominal and charges the pool in
+work):
 
 - `bnb_time_left()`, and so every `heur_budget()` clamp near the end of the
   effort budget;
@@ -238,3 +266,135 @@ A DVS call whose work model underestimates its LPs by more than
 `kHeurWallFactor` still ends on the wall net (archived `-t 300` logs:
 `DVS (no point)` 150.05 s on neos-5049753-cuanza_50_50, i.e. exactly
 5 x 30 + 0.05), and is load-dependent there by construction.
+
+# Node-PADM work budget inside block solves (2026-10-19)
+
+## Symptom
+
+On the #24 lever arm (`HBS_LAMBDA_CLEANUP_CHOOSE_SIMPLEX=1
+HBS_LAMBDA_CLEANUP_PATH_BASIS=1`), neos-1337307_0_100 at `-t 300 -j 1 -r
+lp-lp` dropped from 9494 to 202 nodes: 287.8 s of node heuristics in two
+node-PADM runs. The levers only moved the tree to a node where node PADM is
+expensive. The budget should have stopped those runs.
+
+## Cause
+
+Three things together:
+
+1. Under the 2026-10-17 contract, node PADM's wall limit in deterministic mode
+   is the global deadline. Before that it was the run's budget in seconds.
+2. The run's tick budget was checked only between ADM block solves
+   (`DefaultTerminator`). Node PADM did not tick-clamp its block solves
+   (`clamp_every_solve`), so a single solve could run until the deadline.
+3. HEkk synthetic ticks count FTRAN/BTRAN/DSE updates only. The expensive
+   1st-block solve was a primal simplex that refactorized every ~3.4
+   iterations (`kRebuildReasonPossiblySingularBasis` caused 102468 of the
+   run's 102654 primal PADM rebuilds). On the Mac it ran 296k iterations in 86 s, 42 s of it in
+   INVERT. That solve produced 4.0e8 ticks, i.e. 2 s of policy work, and
+   7.6e11 HFactor build ticks that nothing counted. On metalgearray the second
+   run took 164 s and was charged 3.3 s. Its 14.7 s tick budget would have
+   lasted about 750 s, so the per-solve clamp alone does not fix the case.
+
+## Fix
+
+- HEkk keeps a separate `cumulative_build_synthetic_tick_` (the sum of
+  `HFactor::build_synthetic_tick` over factorizations). PADM's work measure
+  (`PadmReformulation::synthetic_ticks()`, and the clamp in
+  `arm_tick_clamp`) adds it divided by `kBuildTicksPerPolicyTick = 64`. The
+  existing HEkk tick counter and every other budget are unchanged.
+- In deterministic mode node PADM tick-clamps every LP block solve
+  (`clamp_every_solve`) at `Options::clamp_factor()` x the run's remaining
+  budget. The factor depends on whether the search holds an incumbent: the
+  MIP's primal bound at the node callback, which is deterministic in serial
+  deterministic mode.
+  - With an incumbent: factor 1. PADM's point is only an improvement
+    candidate, so the budget binds inside the solve.
+  - Without one: `kNodePadmSafetyClampFactor = 5`. PADM's point is worth
+    finishing, and normal block solves finish exactly as on the unclamped
+    serial root path (`options.hpp`: a clamp there "would cut a block solve
+    mid-run that today finishes and is only then judged against the
+    budget"). A PADM block LP is a penalty subproblem, not the node
+    relaxation, so a hard PADM LP does not mean the tree's LPs are hard.
+    On neos-1337307 the node LPs were normal while the PADM 1st block spent
+    42 s of 86 s refactorizing in a possibly-singular-basis loop. The
+    safety clamp only stops such runaways.
+- PADM's two block models are raw `Highs` instances (not behind the LP
+  interface) that persist across solves and node-PADM runs, so their
+  per-solve `time_limit` is offset by `getRunTime()` ("Auxiliary-LP stops"
+  above; ported from #34). Without it, once a model's block solves added up
+  to the per-call budget, every later solve was refused near iteration 0
+  (#34 measured node-PADM runs ending `limit=wall` after 0.03-0.08 s on
+  `bilevel`).
+- Wall mode (`HBS_DETERMINISTIC=0`) is unchanged: wall time limit = the run
+  budget, no tick clamp. The root lanes keep factor 1. The serial root path
+  keeps no per-solve clamp.
+
+The conversion 64 is measured. The eight node-PADM instances with measurable
+INVERT time (OR10x250-0.50_1, air03-0.1, h80x6320d, l152lav-0.5,
+mod010-0.5, nw04-0.1, pb6, neos-1337307; Apple M-series) gave 0.7-2.0e10
+build ticks per second of INVERT time. `det_ticks_per_sec()` is 2.1e8
+policy ticks per second. So 64 charges the neos solve 57 policy-seconds for
+86 s of wall. Ordinary runs have about equal build and update ticks (HiGHS
+reinverts when the two balance), so the factor adds ~1.5% to their
+measured work.
+
+The safety factor 5 is measured too. Over every node-PADM block solve in
+the ten-instance A/B below (`-t 120`), no single solve used more than 0.066
+of the run's remaining budget (h80x6320d; most stay below 0.007). So 5 is
+about 75x above any normal solve. On the lever reproducer with the node
+pool raised so the pathological run happens (`HBS_NODE_HEUR_POOL_FRAC=0.05`,
+`-t 300`), the 1x clamp stopped that solve after 13.8 s of wall. Forcing
+the 5x safety clamp stopped it after 76.5 s (charged 43 s, 4.97x its
+budget). Before the fix it ran to the deadline.
+
+## Effect
+
+- **Lever reproducer** (Mac, `-t 300`, default pool). Node PADM ran once,
+  charged 6.3 s of work in 8.9 s of wall, with no clamp hit. The counted
+  INVERT work exhausted the 2% node-heuristic pool, so the pathological
+  second run never started. B&B reached 18354 nodes (202 before).
+- **ctest `hbs_node_padm_work_budget`** (`check_node_padm_budget.py`) runs
+  neos-1337307_0_100 with `HBS_TICKS_PER_SEC=1e6` in two configurations:
+  - Default, with an incumbent. Before the fix the first run used 4.0e7
+    ticks of a 1e6 budget; after it, 1.0006e6.
+  - No incumbent: root heuristics, HiGHS heuristics and λ-cleanup off.
+    Before the fix the first run used 2.14e7; after it, 5.0035e6, inside
+    the 5x safety clamp.
+- **`-t 120` A/B against the pre-fix #25 tip** (9c4c290ec4) on ten
+  instances. Every node-PADM run had an incumbent, so only the 1x clamp
+  applied. It fired on irp_0_100 (one run) and neos-1337307_0_100 (one run
+  at its full 6 s budget instead of 8 short runs).
+  - Incumbent events agree at identical node numbers on all ten instances.
+  - Final incumbents match except l152lav-0.5. There the fixed run, slowed
+    by trace output, missed the prefix's node-21317 improvement before the
+    deadline.
+  - Node counts differ only by deadline truncation.
+  - Root PADM on neos-1337307 now ends at its tick limit. Trees that reach
+    INVERT-heavy PADM LPs change by design.
+
+- **ctest `hbs_node_padm_load_independent`** (from #34) runs
+  neos-1337307_0_100 with forced node PADM (`HBS_LAMBDA_CLEANUP=0
+  HBS_PADM_NODE=1 HBS_NODE_HEUR_START=0`, root and HiGHS heuristics off) at
+  the default rate twice, once with every core busy: the node-PADM runs, their
+  work and the tree must agree. Linux x86-64 does not reach the INVERT-heavy
+  solve in those 100 nodes, so there it is a plain reproducibility check.
+
+## Remaining gaps
+
+- Only PADM counts INVERT work. The other tick-stopped auxiliary LPs (DVS,
+  rounding polish, greedy follower LPs, user dual completion,
+  lambda-cleanup, root-primal workers, the tree's own work clocks) still
+  read `cumulativeSyntheticTick()` alone, deliberately: adding the term
+  would move every one of their budgets, and none has shown a
+  refactorization-heavy solve. #34 measured it with a temporary per-site
+  instrument (build ticks / 64 against update ticks, per solve; 16
+  instances, `-t 60 -j 1 lp-lp`, Mac, on `bilevel`): the INVERT share of
+  DVS, greedy, rounding polish and the lambda-cleanup / SD-aggregation
+  auxiliary LPs is 0.3-3% of their work, and no single solve reaches 0.13x.
+  The tree LP's share is 1.4-4.3% (ic97_potential 11%). Only PADM's 1st
+  block on neos-1337307_0_100 is heavy: 8 of 24 solves, up to 327x.
+- PRICE/CHUZC work is not counted either. nw04-0.100000 (87k columns) spent
+  24 s of wall in node PADM for 1 s charged at `-t 120`, before and after
+  this fix.
+- A MIP 1st block (`mip-lp` with certified integrality) still cannot be
+  tick-clamped. In deterministic mode only the global deadline bounds it.

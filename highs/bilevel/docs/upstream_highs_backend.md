@@ -10,6 +10,10 @@ no effect and `HBS_NODE_LP_TRACE` is refused, while the backend-neutral λ-clean
 changes apply ([feature table](lp_solver_interface.md#tuned-backend-node-lp-features)).
 Shared MIP and bilevel logic stays in the fork.
 
+`--preset literature` selects this backend by default (2026-10-20), so the
+literature-only arm runs on pristine HiGHS LPs; a build without it refuses
+that preset unless `--lp-backend highs` is given ([solver_options.md](solver_options.md)).
+
 ## Build and provenance
 
 CMake only, native GNU/Clang builds on macOS or Linux, shared libhighs:
@@ -90,6 +94,15 @@ engines. See [determinism.md](determinism.md). Ordinary non-bilevel HiGHS
 parallel behavior is unchanged. Upstream scheduler configuration remains
 isolated from the fork's scheduler.
 
+Upstream keeps its own scheduler per calling thread, created by the first
+upstream solve on that thread at that solve's `threads` option. Every
+thread policy therefore names a count: `kSerial` and `kInherit` (the MIP
+relaxation's policy) use the scheduler already on the thread, else one
+thread; `kFixed` its `num_threads`. Upstream's default `threads = 0` is never
+left in force: on each thread it would start an automatic-width scheduler
+and refuse every later `threads = 1` solve there, whatever the caller's
+`threads` option was.
+
 ## Validation
 
 The conformance executable instantiates both engines in one process,
@@ -101,6 +114,9 @@ A serial auxiliary clone also works after an upstream two-thread scheduler
 has been initialized: the adapter preserves that scheduler size while
 setting upstream `parallel=off`; a fresh thread creates a one-thread
 upstream scheduler. A deliberate pre-fix control reproduces the mismatch.
+A MIP on this backend at `threads = 1`, and a `kInherit` LP on a fresh
+thread, leave a later `threads = 1` LP on the same thread solvable
+(`hbs_upstream_lp_inherit_policy`).
 A separate executable links directly to pristine upstream, with no adapter,
 for matching cold/warm controls. Dynamic symbol exports and pristine source
 integrity are independently inspectable. These functional checks do not

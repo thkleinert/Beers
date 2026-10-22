@@ -22,7 +22,11 @@ if(BUILD_BILEVEL)
   set(HBS_INSTANCE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/instances")
 
   add_executable(hbs-test-pin-node-lp TestPinNodeLp.cpp TestPinNodeCsrPricing.cpp TestPinNodeAnchorProducts.cpp)
-  target_link_libraries(hbs-test-pin-node-lp PRIVATE ${PROJECT_NAMESPACE}::highs)
+  # pthread_create is referenced from this executable after LTO inlining;
+  # see unit_tests in ../CMakeLists.txt for the glibc < 2.34 link rule.
+  find_package(Threads REQUIRED)
+  target_link_libraries(hbs-test-pin-node-lp PRIVATE ${PROJECT_NAMESPACE}::highs
+    Threads::Threads)
   target_compile_features(hbs-test-pin-node-lp PRIVATE cxx_std_17)
   if(PIN_NODE_LAPACK)
     target_compile_definitions(hbs-test-pin-node-lp PRIVATE HBS_PIN_NODE_TEST_REVISED=1)
@@ -93,14 +97,25 @@ if(BUILD_BILEVEL)
     add_test(NAME "hbs_deterministic_backend_${_backend}"
       COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_deterministic_backend.py"
         "$<TARGET_FILE:highs-bilevel-bin>" "${HBS_INSTANCE_ROOT}" "${_backend}")
-    foreach(_case effort zero deadline integer invalid-rate persistent-wall)
+    foreach(_case effort retry-budget zero deadline integer invalid-rate
+                  invalid-rate-inf persistent-wall)
       set(_test "hbs_rounding_budget_${_backend}_${_case}")
-      add_test(NAME "${_test}" COMMAND hbs-test-rounding-budget "${_case}" "${_backend}")
+      set(_mode "${_case}")
+      if(_case STREQUAL "invalid-rate-inf")
+        set(_mode "invalid-rate")
+      endif()
+      add_test(NAME "${_test}" COMMAND hbs-test-rounding-budget "${_mode}" "${_backend}")
       if(_case STREQUAL "persistent-wall")
         set_tests_properties("${_test}" PROPERTIES ENVIRONMENT "HBS_DETERMINISTIC=0")
       elseif(_case STREQUAL "invalid-rate")
         set_tests_properties("${_test}" PROPERTIES
           ENVIRONMENT "HBS_DETERMINISTIC=1;HBS_TICKS_PER_SEC=nan")
+      elseif(_case STREQUAL "invalid-rate-inf")
+        set_tests_properties("${_test}" PROPERTIES
+          ENVIRONMENT "HBS_DETERMINISTIC=1;HBS_TICKS_PER_SEC=inf")
+      elseif(_case STREQUAL "retry-budget")
+        set_tests_properties("${_test}" PROPERTIES
+          ENVIRONMENT "HBS_DETERMINISTIC=1;HBS_TICKS_PER_SEC=210000000")
       else()
         set_tests_properties("${_test}" PROPERTIES
           ENVIRONMENT "HBS_DETERMINISTIC=1;HBS_TICKS_PER_SEC=1")
@@ -185,11 +200,32 @@ if(BUILD_BILEVEL)
   # --preset literature (app/presets.cpp): the reference optimum, the banner
   # rows, and a root heuristics table holding PADM alone.  On this instance
   # the defaults also run DVS (root LP), PADM (alt) and CLNS, so the --forbid
-  # is not vacuous.
+  # is not vacuous.  The preset runs on pristine upstream HiGHS
+  # (highs-upstream); a build without it refuses the bare preset, so there
+  # the cases pass --lp-backend highs and the banner names the override.
+  if(LP_IFACE_UPSTREAM)
+    set(_hbs_preset_lit --solver-arg=--preset --solver-arg=literature)
+    set(_hbs_preset_lit_banner "^  Preset +literature$")
+    set(_hbs_preset_lit_backend "^  LP backend +highs-upstream$")
+  else()
+    set(_hbs_preset_lit --solver-arg=--preset --solver-arg=literature
+                        --solver-arg=--lp-backend --solver-arg=highs)
+    set(_hbs_preset_lit_banner "^  Preset +literature [(]overridden: --lp-backend[)]$")
+    set(_hbs_preset_lit_backend "^  LP backend +highs$")
+    add_test(
+      NAME hbs_preset_literature_upstream_refused
+      COMMAND $<TARGET_FILE:highs-bilevel-bin>
+              -i "${HBS_INSTANCE_ROOT}/synthetic/synth_optimistic"
+              --preset literature
+    )
+    set_tests_properties(hbs_preset_literature_upstream_refused PROPERTIES
+      PASS_REGULAR_EXPRESSION "--preset literature runs on the highs-upstream LP backend, which is not compiled into this build")
+  endif()
   _hbs_test(hbs_general20-20-10-20-20-4 "benchmark-interdiction/general20-20-10-20-20-4" 60
             "_preset_literature"
-            --solver-arg=--preset --solver-arg=literature
-            --require "^  Preset +literature$"
+            ${_hbs_preset_lit}
+            --require "${_hbs_preset_lit_banner}"
+            --require "${_hbs_preset_lit_backend}"
             --require "^  Compl[.] cuts +off$"
             --require "^ +[*] PADM +-?[0-9]"
             --forbid  "^ +[*]? +(DVS|CLNS|Greedy|Round|PADM [(])")
@@ -225,6 +261,19 @@ if(BUILD_BILEVEL)
     set_tests_properties(hbs_lp_backend_cplex_refused PROPERTIES
       PASS_REGULAR_EXPRESSION "Invalid --lp-backend 'cplex': expected highs( or highs-upstream)? [(]cplex is not compiled into this build[)]")
   endif()
+
+  # --memory-limit: a (near-)zero cap on the open-node storage estimate stops
+  # the solve at the first node with the dedicated status, reporting bounds
+  # instead of being killed.  The live available-memory check is not exercised
+  # here: it only fires for a process holding >= 1 GB.
+  add_test(
+    NAME hbs_memory_limit_stop
+    COMMAND $<TARGET_FILE:highs-bilevel-bin>
+            -i "${HBS_INSTANCE_ROOT}/benchmark-mixed-integer/bmilplib_410_8"
+            -t 30 --memory-limit 1e-9
+  )
+  set_tests_properties(hbs_memory_limit_stop PROPERTIES
+    PASS_REGULAR_EXPRESSION "Status +Memory limit reached")
 
   # Every knob a preset sets has a row in solver_options.md, so a renamed or
   # deleted knob fails here instead of silently measuring the defaults.
@@ -363,7 +412,7 @@ if(BUILD_BILEVEL)
             --require "Empty-D rows +1$"
             --require "Dominated bnds +2 ")
   _hbs_test(hbs_synth_optimistic "synthetic/synth_optimistic" 30 "_preset_literature"
-            --solver-arg=--preset --solver-arg=literature)
+            ${_hbs_preset_lit})
   _hbs_test(hbs_synth_optimistic "synthetic/synth_optimistic" 30 "_llbcoff")
   _hbs_test(hbs_synth_optimistic "synthetic/synth_optimistic" 30 "_alloff"
             --solver-arg=-p --solver-arg=off)
@@ -911,6 +960,25 @@ if(BUILD_BILEVEL)
   )
   set_tests_properties(hbs_dvs_nopoint_repro
     PROPERTIES ENVIRONMENT "HBS_ROOT_PRIMAL_LOG=1;HBS_DVS_TIME=0.02")
+  # Node PADM stops on its WORK budget under HBS_DETERMINISTIC
+  # (check_node_padm_budget.py; docs/determinism.md, "Node-PADM work
+  # budget").  neos-1337307_0_100's node-PADM 1st block refactorizes every
+  # few iterations, so update ticks alone miss most of its work.
+  #  * work_budget: with HBS_TICKS_PER_SEC=1e6 the clamp binds inside the
+  #    first block solve, at 1x the budget with an incumbent and at the 5x
+  #    safety clamp without one (both overshot 17-40x before).
+  #  * load: at the default rate, two runs, one with every core busy, give
+  #    the same node-PADM runs, work and tree, and no run ends on its wall
+  #    cap (before, on macOS arm64: the per-call wall cap ended the
+  #    INVERT-heavy run, and its work and the run count moved with load).
+  #    Linux x86-64 does not reach that solve in these 100 nodes, so there
+  #    it is a plain reproducibility check.
+  add_test(NAME hbs_node_padm_work_budget
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_padm_budget.py"
+      budget "$<TARGET_FILE:highs-bilevel-bin>" "${HBS_INSTANCE_ROOT}")
+  add_test(NAME hbs_node_padm_load_independent
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_padm_budget.py"
+      load "$<TARGET_FILE:highs-bilevel-bin>" "${HBS_INSTANCE_ROOT}")
 
   # ---------------------------------------------------------------------------
   # User-defined bilevel heuristics (highs/bilevel/core/bilevel_heuristic.h,
@@ -968,11 +1036,13 @@ if(BUILD_BILEVEL)
   add_hbs_user_heur(accept  "${HBS_UH_MIBLP}") # injected point, Src letter
   add_hbs_user_heur(reject  "${HBS_UH_GEN}")   # not follower-optimal -> refused
   add_hbs_user_heur(invalid "${HBS_UH_GEN}")   # sizes / NaN -> kInvalid
-  # The det case loads every core with busy threads; the cases that assert
-  # wall-clock budgets must not run beside it.
+  # The det case and hbs_node_padm_load_independent load every core with
+  # busy threads; the cases that assert wall-clock budgets must not run
+  # beside them.
   set_tests_properties(hbs_user_heur_det hbs_user_heur_cap hbs_user_heur_flood
     hbs_user_heur_flooddet hbs_user_heur_nodepub hbs_user_heur_sepa
-    hbs_user_heur_throw PROPERTIES RESOURCE_LOCK hbs_user_heur_cpu)
+    hbs_user_heur_throw hbs_node_padm_load_independent
+    PROPERTIES RESOURCE_LOCK hbs_user_heur_cpu)
   # Default portfolio unchanged: no-op registrations leave the built-in log
   # (everything but timings and the user rows) identical to highs-bilevel's.
   add_test(NAME hbs_user_heur_portfolio_general20
@@ -1071,42 +1141,18 @@ if(BUILD_BILEVEL)
         "hbs_lambda_sparse_identity_${_backend}" PROPERTIES TIMEOUT 240)
     endif()
   endforeach()
-  # HBS_EKK_* warm re-solve persistence gates: exact gates keep the replay
-  # digest, the persistence check passes (and fails under corruption), and a
-  # gated full solve keeps the optimum.
+  # Warm re-solve persistence reuses: they fire, the persistence check passes
+  # (and fails under corruption) with a stable replay digest, and a full
+  # solve keeps the optimum.
   add_test(NAME hbs_ekk_persist_integration
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_ekk_persist.py"
       "$<TARGET_FILE:highs-bilevel-bin>" "$<TARGET_FILE:highs-node-lp-replay>"
       "${HBS_INSTANCE_ROOT}/benchmark-mixed-integer/bmilplib_110_10"
       "${HBS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-10-20-20-4")
   set_tests_properties(hbs_ekk_persist_integration PROPERTIES TIMEOUT 600)
-  # The HiGHS LP-solver unit tests (built with ALL_TESTS) with every gate on:
-  # the gates are process-wide environment switches, so the default unit run
-  # cannot exercise them (e.g. the row-wise matrix lifecycle checks).
-  if (TARGET unit_tests)
-    add_test(NAME hbs_ekk_persist_lp_unit
-      COMMAND unit_tests "[highs_lp_solver]")
-    set_tests_properties(hbs_ekk_persist_lp_unit PROPERTIES TIMEOUT 600
-      ENVIRONMENT "HBS_EKK_SOLVE_ERROR_CACHE=1;HBS_EKK_PRIMAL_REUSE=1;HBS_EKK_AR_REPARTITION=1")
-    # HBS_EKK_AR_POSITION_UPDATE (default on): the LP unit cases with its
-    # maps explicitly on and off, each process-wide. Tests compare each
-    # update to the original scan and detect a deliberately corrupted map.
-    # Separate working directories: some cases write model files to the
-    # current directory, and ctest -j runs these beside unit_tests_all.
-    foreach(variant maps off)
-      file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ar_position_${variant}")
-      add_test(NAME hbs_ekk_ar_position_lp_unit_${variant}
-        COMMAND unit_tests "[highs_lp_solver]"
-        WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/ar_position_${variant}")
-    endforeach()
-    set_tests_properties(hbs_ekk_ar_position_lp_unit_maps PROPERTIES
-      TIMEOUT 600 ENVIRONMENT "HBS_EKK_AR_POSITION_UPDATE=1")
-    set_tests_properties(hbs_ekk_ar_position_lp_unit_off PROPERTIES
-      TIMEOUT 600 ENVIRONMENT "HBS_EKK_AR_POSITION_UPDATE=0")
-  endif()
-  # Full solves with the position update on and off agree exactly
-  # and counting fires; large direct unit cases prove positioned updates.
-  # The trace records the gate and replay guards its value.
+  # A captured solve replays with zero mismatches and the row-wise position
+  # update counts or positions; the [highs_lp_solver] unit cases (run by
+  # unit_tests_all) compare positioned updates with a scanning oracle.
   add_test(NAME hbs_ekk_ar_position_integration
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_ar_position.py"
       "$<TARGET_FILE:highs-bilevel-bin>" "$<TARGET_FILE:highs-node-lp-replay>"
@@ -1141,5 +1187,16 @@ if(BUILD_BILEVEL)
     COMMAND hbs-test-compl-branching "[.compl_branching_promotion]")
   set_tests_properties(hbs_unit_compl_branching_promotion PROPERTIES
     ENVIRONMENT "HBS_BRANCH_LEVERAGE_FRAC=0" TIMEOUT 120)
+
+  # Original-space check consistency (issue #38): solutionFeasible and
+  # verifyComplementarityInOriginalSpace judge a trento1-type row (b = 1e10,
+  # activity 0, 1 and 2 ulps from b) on the same activities, and the row-bound
+  # and row-/column-pair tests round alike (TestComplCheckConsistency.cpp).
+  add_executable(hbs-test-compl-check-consistency TestComplCheckConsistency.cpp)
+  target_link_libraries(hbs-test-compl-check-consistency PRIVATE ${PROJECT_NAMESPACE}::highs)
+  target_compile_features(hbs-test-compl-check-consistency PRIVATE cxx_std_17)
+  set_target_properties(hbs-test-compl-check-consistency PROPERTIES UNITY_BUILD OFF)
+  add_test(NAME hbs_unit_compl_check_consistency
+           COMMAND hbs-test-compl-check-consistency)
 
 endif()

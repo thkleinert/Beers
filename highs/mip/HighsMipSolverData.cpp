@@ -7,9 +7,12 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 #include "mip/HighsMipSolverData.h"
 
+#include "util/HighsMemoryProbe.h"
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <unordered_map>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -548,6 +551,89 @@ bool HighsMipSolverData::complementarityFeasible(
     }
   }
   return feasible;
+}
+
+void HighsMipSolverData::notePresolveRowScale(HighsInt orig_row,
+                                              double scale) {
+  const HighsInt num_orig_row = mipsolver.orig_model_->num_row_;
+  if (orig_row < 0 || orig_row >= num_orig_row) return;  // appended cut row
+  if (orig_row_scale_.empty()) orig_row_scale_.assign(num_orig_row, 1.0);
+  orig_row_scale_[orig_row] *= scale;
+}
+
+double HighsMipSolverData::presolvedRowScale(HighsInt row) const {
+  if (orig_row_scale_.empty() || row < 0 ||
+      row >= postSolveStack.getNumRowIndex())
+    return 1.0;
+  const HighsInt orow = postSolveStack.getOrigRowIndex(row);
+  if (orow < 0 || orow >= (HighsInt)orig_row_scale_.size()) return 1.0;
+  return std::fabs(orig_row_scale_[orow]);
+}
+
+void HighsMipSolverData::originalSpaceViolatedPairs(
+    const std::vector<double>& sol, std::vector<HighsInt>& violated) {
+  violated.clear();
+  const auto& pairs = mipsolver.model_->bilevel_.pairs;
+  const auto& row_pairs = mipsolver.model_->bilevel_.row_pairs;
+  if (sol.empty() || (pairs.empty() && row_pairs.empty())) return;
+  const HighsLp& orig = *mipsolver.orig_model_;
+  HighsSolution solution;
+  solution.col_value = sol;
+  solution.value_valid = true;
+  postSolveStack.undoPrimal(*mipsolver.options_mip_, solution, -1, true);
+  if (calculateRowValuesQuad(orig, solution) != HighsStatus::kOk) return;
+  const std::vector<double>& x = solution.col_value;
+  const std::vector<double>& ax = solution.row_value;
+  const HighsInt* orig_col = postSolveStack.getOrigColsIndex();
+  const HighsInt* orig_row = postSolveStack.getOrigRowsIndex();
+  const HighsInt num_col = mipsolver.model_->num_col_;
+  const HighsInt num_row = mipsolver.model_->num_row_;
+  auto origCol = [&](HighsInt col) -> HighsInt {
+    if (col < 0 || col >= num_col) return -1;
+    const HighsInt oc = orig_col[col];
+    return oc >= 0 && oc < orig.num_col_ && oc < (HighsInt)x.size() ? oc : -1;
+  };
+  // solutionFeasible's pair verdict (complPairViolation, bound-form residual
+  // test), so the pairs named here are the ones that rejected the point
+  auto isViolated = [&](double value, double bound_val, bool at_upper,
+                        double lam) {
+    return complPairViolation(value, bound_val, at_upper, lam, feastol) >
+               feastol ||
+           lam < -feastol;
+  };
+  // Column pairs: a surviving pair's (at_upper, bound_val) is the original
+  // pair's, and a bound-aware member is never transformed (see
+  // remapComplementarityPairs), so the residual can be measured directly on
+  // the postsolved columns.
+  for (size_t i = 0; i < pairs.size(); ++i) {
+    const HighsInt os = origCol(pairs[i].first);
+    const HighsInt ol = origCol(pairs[i].second);
+    if (os < 0 || ol < 0) continue;
+    if (isViolated(x[os], pairs[i].bound_val, pairs[i].at_upper, x[ol]))
+      violated.push_back((HighsInt)i);
+  }
+  // Row pairs: the presolved pair's side metadata describes the PRESOLVED
+  // row, so look up the original pair of the original row.
+  if (row_pairs.empty()) return;
+  const auto& orig_row_pairs = orig.bilevel_.row_pairs;
+  std::unordered_map<HighsInt, size_t> orig_pair_of_row;
+  orig_pair_of_row.reserve(orig_row_pairs.size());
+  for (size_t k = 0; k < orig_row_pairs.size(); ++k)
+    orig_pair_of_row.emplace(orig_row_pairs[k].first, k);
+  for (size_t k = 0; k < row_pairs.size(); ++k) {
+    const HighsInt row = row_pairs[k].first;
+    if (row < 0 || row >= num_row) continue;
+    const HighsInt orow = orig_row[row];
+    if (orow < 0 || orow >= orig.num_row_ || orow >= (HighsInt)ax.size())
+      continue;
+    const auto it = orig_pair_of_row.find(orow);
+    if (it == orig_pair_of_row.end()) continue;
+    const auto& opair = orig_row_pairs[it->second];
+    if (opair.second < 0 || opair.second >= (HighsInt)x.size()) continue;
+    if (isViolated(ax[orow], opair.bound_val, opair.at_upper,
+                   x[opair.second]))
+      violated.push_back((HighsInt)(pairs.size() + k));
+  }
 }
 
 /// Check whether the given LP's current solution has any violated
@@ -3603,6 +3689,12 @@ void HighsMipSolverData::init() {
   total_repair_lp = 0;
   total_repair_lp_feasible = 0;
   total_repair_lp_iterations = 0;
+  num_rejected_points_ = 0;
+  max_rejected_violation_ = 0.0;
+  rejected_leaves_retried_ = 0;
+  rejected_leaves_rescued_ = 0;
+  rejected_leaves_branched_ = 0;
+  rejected_leaves_pruned_ = 0;
   total_lp_iterations = 0;
   heuristic_lp_iterations = 0;
   sepa_lp_iterations = 0;
@@ -3795,9 +3887,17 @@ void HighsMipSolverData::remapComplementarityPairs() {
     // skips scaling such members (colBoundPairPrimal), so this is the
     // last-line defence the zero-set check is for the historic pairs.
     // Dropping the pair relaxes the model; the final solve re-checks all
-    // pairs in the original space.
+    // pairs in the original space.  Only a pair whose dual column SURVIVES
+    // can be relaxed: a member's pair vanishes from the presolve only
+    // through dropResolvedComplementarityPairs, i.e. once one side is
+    // resolved (the dual pinned at zero, or the primal side resolved), and
+    // then it is satisfied whatever happened to the primal's units (the
+    // pl < 0 branch below counts it).  Without this test the
+    // sibling bound pair of a column that shares both a lower- and an
+    // upper-side pair (atlanta-ip: 301 of them) was reported as relaxed
+    // after the column's other pair let scaleMIP scale it.
     if ((orig_pair.at_upper || orig_pair.bound_val != 0.0) && ps >= 0 &&
-        postSolveStack.origColTransformed(s)) {
+        pl >= 0 && postSolveStack.origColTransformed(s)) {
       ++zero_set_changed;
       continue;
     }
@@ -4263,6 +4363,8 @@ void HighsMipSolverData::runSetup() {
   checkObjIntegrality();
   rootlpsol.clear();
   firstlpsol.clear();
+  firstlp_solved_ = false;
+  rootlp_solved_ = false;
   HighsInt num_binary = 0;
   HighsInt num_domain_fixed = 0;
   maxTreeSizeLog2 = 0;
@@ -4541,8 +4643,8 @@ static std::unique_ptr<LpSolverInterface> newRepairLp(
 }
 
 double HighsMipSolverData::transformNewIntegerFeasibleSolution(
-    const std::vector<double>& sol,
-    const bool possibly_store_as_new_incumbent) {
+    const std::vector<double>& sol, const bool possibly_store_as_new_incumbent,
+    bool* rejected) {
   // A caller's repair tick cap (rootLambdaOverlay) applies to THIS
   // transform only: consume it here, before anything below can recurse.
   // The improving addIncumbent that follows fires complementarityRootProbe,
@@ -4577,6 +4679,7 @@ try_again:
       bound_violation_, row_violation_, integrality_violation_,
       complementarity_violation_, mipsolver_quad_objective_value);
   double mipsolver_objective_value = double(mipsolver_quad_objective_value);
+  if (!feasible && allow_try_again && rejected) *rejected = true;
   if (!feasible && allow_try_again) {
     const HighsLp& orig_lp = *mipsolver.orig_model_;
     // The repair LP is orig_model_ as a pure LP (see newRepairLp) with
@@ -4790,10 +4893,16 @@ try_again:
       // values from the snapped columns instead of trusting the LP's own
       // row_value, since that's what solutionFeasible and the final
       // complementarity check both use.
+      // Recomputed for every pair model, not only after a snap: the LP's
+      // row_value differs from calculateRowValuesQuad by ulps on long rows,
+      // and verifyComplementarityInOriginalSpace re-judges the stored point
+      // on calculateRowValuesQuad activities (issue #38).  Plain MIP keeps
+      // the LP's row values.
       for (const auto& cp : complementarity_zero_cols)
         if (cp.first >= 0 && cp.first < (HighsInt)solution.col_value.size())
           solution.col_value[cp.first] = cp.second;
-      if (!complementarity_zero_cols.empty())
+      if (!mipsolver.orig_model_->bilevel_.pairs.empty() ||
+          !mipsolver.orig_model_->bilevel_.row_pairs.empty())
         calculateRowValuesQuad(*mipsolver.orig_model_, solution);
       allow_try_again = false;
       goto try_again;
@@ -4860,6 +4969,10 @@ try_again:
               mipsolver.options_mip_->mip_feasibility_tolerance &&
           mipsolver.complementarity_violation_ <=
               mipsolver.options_mip_->mip_feasibility_tolerance;
+      ++num_rejected_points_;
+      max_rejected_violation_ = std::max(
+          {max_rejected_violation_, bound_violation_, integrality_violation_,
+           row_violation_, complementarity_violation_});
       highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kWarning,
                    "Solution with objective %g has untransformed violations: "
                    "bound = %.4g; integrality = %.4g; row = %.4g; "
@@ -5304,7 +5417,8 @@ const std::vector<double>& HighsMipSolverData::getSolution() const {
 bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
                                       double solobj, const int solution_source,
                                       const bool print_display_line,
-                                      const bool is_user_solution) {
+                                      const bool is_user_solution,
+                                      bool* rejected) {
   assert(!parallelLockActive());
   // profile for the [clns] cost line (cheap; no behaviour depends on it)
   ++addinc_calls_;
@@ -5333,9 +5447,13 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
   // Get the transformed objective and solution if required
   const double t_transform0 = mipsolver.timer_.read();
   const double transformed_solobj =
-      get_transformed_solution ? transformNewIntegerFeasibleSolution(
-                                     sol, possibly_store_as_new_incumbent)
-                               : 0;
+      get_transformed_solution
+          ? transformNewIntegerFeasibleSolution(
+                sol, possibly_store_as_new_incumbent,
+                // A transform run only for the solution callback (point not
+                // improving) is not a rejected candidate.
+                possibly_store_as_new_incumbent ? rejected : nullptr)
+          : 0;
   transform_time_ += mipsolver.timer_.read() - t_transform0;
   const bool highs_solution_report = false;
   if (solution_source == kSolutionSourceHighsSolution && highs_solution_report
@@ -6435,6 +6553,8 @@ bool HighsMipSolverData::seedRootLpFromVacuousProbe() {
   if ((HighsInt)sd_probe_basis.col_status.size() != num_col ||
       (HighsInt)sd_probe_basis.row_status.size() > num_row) {
     sd_probe_basis = HighsBasis();
+    sd_probe_iters = 0;
+    sd_probe_ticks = 0.0;
     return false;
   }
   const HighsInt probe_rows = (HighsInt)sd_probe_basis.row_status.size();
@@ -6450,6 +6570,10 @@ bool HighsMipSolverData::seedRootLpFromVacuousProbe() {
   // The probe did this root's cold solve; count it for the root LP.
   getLp().creditRootWork(sd_probe_iters);
   sd_probe_iters = 0;
+  // ... and its ticks to firstlp_ticks_, the root primal stack's yardstick
+  // for the root LP's cost (issue #46).
+  root_seed_ticks_ += sd_probe_ticks;
+  sd_probe_ticks = 0.0;
   if (highs::bilevel::util::hbs_verbose())
     highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
                  "[sd-root-agg] vacuous gate: root LP seeded with the probe's "
@@ -6598,9 +6722,16 @@ restart:
     return clockOff(profiling);
 
   firstlpsol = getLp().getSolution().col_value;
+  firstlp_solved_ =
+      HighsLpRelaxation::scaledOptimal(status);
   // simplex ticks of the root LP up to its first optimum (root-primal-stack
-  // budgets are scaled by it: HBS_ROOT_OVERLAY's clamp, the [clns] line)
-  firstlp_ticks_ = getLp().effort();
+  // budgets are scaled by it: HBS_ROOT_OVERLAY's clamp, the [clns] line).
+  // First round only, like firstrootlpiters: the HEkk tick counter is never
+  // reset, so after a restart it would add the whole pre-restart run, and
+  // the restarted root LP starts from firstrootbasis (no cold solve), so
+  // its own ticks would not measure the instance's root LP cost either.
+  if (numRestarts == 0)
+    firstlp_ticks_ = getLp().effort() + root_seed_ticks_;
   firstlpsolobj = getLp().getObjective();
   rootlpsolobj = firstlpsolobj;
 
@@ -6811,6 +6942,8 @@ restart:
     return clockOff(profiling);
 
   rootlpsol = getLp().colValues();
+  rootlp_solved_ =
+      HighsLpRelaxation::scaledOptimal(status);
   rootlpsolobj = getLp().getObjective();
   getLp().setIterationLimit(std::max(10000, int(10 * avgrootlpiters)));
 
@@ -6977,6 +7110,55 @@ restart:
   clockOff(profiling);
 }
 
+bool HighsMipSolverData::memoryStop() const {
+  const HighsOptions& options = *mipsolver.options_mip_;
+  if (memory_stop_.load(std::memory_order_relaxed)) return true;
+
+  // (1) Explicit cap on the open-node storage estimate.  Depends only on the
+  // queue contents, so it is deterministic.
+  if (options.mip_max_tree_memory < kHighsInf) {
+    const double est_mb = nodequeue.estimatedBytes() / 1048576.0;
+    if (est_mb >= options.mip_max_tree_memory) {
+      if (!memory_stop_.exchange(true) &&
+          mipsolver.modelstatus_ == HighsModelStatus::kNotset) {
+        highsLogUser(options.log_options, HighsLogType::kWarning,
+                     "Open-node storage estimate %g MB reached "
+                     "mip_max_tree_memory = %g MB: stopping\n",
+                     est_mb, options.mip_max_tree_memory);
+        mipsolver.modelstatus_ = HighsModelStatus::kMemoryStop;
+      }
+      return true;
+    }
+  }
+
+  // (2) Live check: stop before the system runs out, but only when this
+  // process holds a sizeable share, so the process that grew is the one that
+  // stops and not a small neighbour that happened to poll first.  The stop
+  // depends on what else runs on the machine (not deterministic).
+  if (options.mip_min_free_memory == 0.0) return false;
+  constexpr double kCheckIntervalSeconds = 0.25;
+  constexpr double kMinOwnRssMb = 1024.0;
+  const double now = mipsolver.timer_.read();
+  if (now < memory_next_check_.load(std::memory_order_relaxed)) return false;
+  memory_next_check_.store(now + kCheckIntervalSeconds,
+                           std::memory_order_relaxed);
+  const highs_memory_probe::Reading r = highs_memory_probe::read();
+  if (!r.valid) return false;
+  const double floor_mb = options.mip_min_free_memory >= 0.0
+                              ? options.mip_min_free_memory
+                              : std::max(2048.0, 0.03 * r.total_mb);
+  if (r.available_mb >= floor_mb || r.rss_mb < kMinOwnRssMb) return false;
+  if (!memory_stop_.exchange(true) &&
+      mipsolver.modelstatus_ == HighsModelStatus::kNotset) {
+    highsLogUser(options.log_options, HighsLogType::kWarning,
+                 "Available memory %.0f MB is below the floor of %.0f MB "
+                 "(this process holds %.0f MB): stopping\n",
+                 r.available_mb, floor_mb, r.rss_mb);
+    mipsolver.modelstatus_ = HighsModelStatus::kMemoryStop;
+  }
+  return true;
+}
+
 bool HighsMipSolverData::checkLimits(int64_t nodeOffset) const {
   const HighsOptions& options = *mipsolver.options_mip_;
 
@@ -7059,6 +7241,9 @@ bool HighsMipSolverData::checkLimits(int64_t nodeOffset) const {
     }
     return true;
   }
+
+  // Memory stop.  Sub-MIPs keep their own small queues and are exempt.
+  if (!mipsolver.submip && memoryStop()) return true;
 
   //  const double time = mipsolver.timer_.read();
   //  printf("checkLimits: time = %g\n", time);
@@ -8181,11 +8366,14 @@ void HighsMipSolverData::queryExternalSolution(
     if (external_solution_query_origin ==
             kExternalMipSolutionQueryOriginRootFirstLp &&
         firstlpsol.size() == static_cast<size_t>(mipsolver.numCol())) {
-      publish_src = &firstlpsol;
+      // A seed from an LP that did not finish is an interrupted simplex
+      // iterate, not a relaxation point (see firstlp_solved_): run the
+      // heuristics without a seed instead.
+      if (firstlp_solved_) publish_src = &firstlpsol;
     } else if (external_solution_query_origin ==
                    kExternalMipSolutionQueryOriginEvaluateRootNode4 &&
                rootlpsol.size() == static_cast<size_t>(mipsolver.numCol())) {
-      publish_src = &rootlpsol;
+      if (rootlp_solved_) publish_src = &rootlpsol;
     } else if (external_solution_query_origin ==
                    kExternalMipSolutionQueryOriginDive ||
                external_solution_query_origin ==

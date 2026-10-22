@@ -29,25 +29,6 @@
 
 using std::fabs;
 
-// A/B gates for the warm-resolve levers (both default ON; set =0 to measure
-// the pre-lever behavior against the same library build -- the app links
-// libhighs.so dynamically, so separately saved binaries do NOT freeze old
-// code and env gates are the only honest single-machine A/B).
-static bool dualValueReuseEnabled() {
-  static const bool v = [] {
-    const char* p = std::getenv("HBS_EKK_DUAL_REUSE");
-    return !p || std::atoi(p) != 0;
-  }();
-  return v;
-}
-static bool firstCrossingCheckEnabled() {
-  static const bool v = [] {
-    const char* p = std::getenv("HBS_EKK_OBJBOUND_FIRSTCHECK");
-    return !p || std::atoi(p) != 0;
-  }();
-  return v;
-}
-
 // A refuted exact objective-bound check is not repeated while the dual
 // simplex has not moved: same iteration count and same updated (perturbed)
 // dual objective as the last miss.  The exact value is then the one just
@@ -63,67 +44,6 @@ static bool sameStateSkipEnabled() {
   }();
   return v;
 }
-
-static bool cutoffPriceShadowEnabled() {
-  static const bool enabled = [] {
-    const char* value = std::getenv("HBS_EKK_CUTOFF_PRICE_SHADOW");
-    return value && std::atoi(value) != 0;
-  }();
-  return enabled;
-}
-
-static bool cutoffRowPriceEnabled() {
-  static const bool enabled = [] {
-    const char* value = std::getenv("HBS_EKK_CUTOFF_ROW_PRICE");
-    return !value || std::atoi(value) != 0;
-  }();
-  return enabled;
-}
-
-static bool cutoffPriceReuseEnabled() {
-  static const bool enabled = [] {
-    const char* value = std::getenv("HBS_EKK_CUTOFF_PRICE_REUSE");
-    return !value || std::atoi(value) != 0;
-  }();
-  return enabled;
-}
-
-namespace {
-// The direct row kernel visits every indexed row's nonbasic prefix unless a
-// zero multiplier is skipped in its hyper-sparse prefix. Only that uncommon
-// case needs a second traversal to reproduce its sparse-to-dense switch.
-uint64_t cutoffShadowVisitedNnz(const HighsSparseMatrix& matrix,
-                                const HVector& column) {
-  uint64_t all_nnz = 0;
-  bool has_zero = false;
-  for (HighsInt ix = 0; ix < column.count; ++ix) {
-    const HighsInt row = column.index[ix];
-    all_nnz += uint64_t(matrix.p_end_[row] - matrix.start_[row]);
-    has_zero |= column.array[row] == 0;
-  }
-  if (!has_zero) return all_nnz;
-  std::vector<char> seen(matrix.num_col_, 0);
-  HighsInt filled = 0;
-  uint64_t visited = 0;
-  bool dense = false;
-  for (HighsInt ix = 0; ix < column.count; ++ix) {
-    const HighsInt row = column.index[ix];
-    const HighsInt length = matrix.p_end_[row] - matrix.start_[row];
-    if (!dense && filled + length >= matrix.num_col_) dense = true;
-    if (dense) {
-      visited += uint64_t(length);
-      continue;
-    }
-    if (column.array[row] == 0) continue;
-    visited += uint64_t(length);
-    for (HighsInt el = matrix.start_[row]; el < matrix.p_end_[row]; ++el) {
-      const HighsInt col = matrix.index_[el];
-      if (!seen[col]) { seen[col] = 1; ++filled; }
-    }
-  }
-  return visited;
-}
-}  // namespace
 
 HighsStatus HEkkDual::solve(const bool pass_force_phase2) {
   // Initialise control data for a particular solve
@@ -164,7 +84,7 @@ HighsStatus HEkkDual::solve(const bool pass_force_phase2) {
   {
     HighsNodeLpTimer entry_timer(&HighsNodeLpTiming::dual_entry_unperturbed);
     ekk_instance_.initialiseCost(SimplexAlgorithm::kDual, kSolvePhaseUnknown);
-    if (!dualValueReuseEnabled() || !ekk_instance_.freshDualValuesReusable())
+    if (!ekk_instance_.freshDualValuesReusable())
       ekk_instance_.computeDual();
     else
       nodeLpCount(&HighsEkkWorkCounters::fresh_dual_reuses);
@@ -1232,7 +1152,7 @@ void HEkkDual::rebuild() {
   // Recompute dual solution -- unless the basis and effective costs still
   // match the last computeDual snapshot (first rebuild of a warm bounds-only
   // re-solve), in which case workDual_ is already exact.
-  if (!dualValueReuseEnabled() || !ekk_instance_.freshDualValuesReusable()) {
+  if (!ekk_instance_.freshDualValuesReusable()) {
     HighsNodeLpTimer dual_timer(&HighsNodeLpTiming::dual_rebuild_dual);
     ekk_instance_.computeDual();
   } else {
@@ -2255,9 +2175,20 @@ void HEkkDual::updateFtranDSE(HVector* DSE_Vector) {
   simplex_nla->unapplyBasisMatrixRowScale(*DSE_Vector);
 
   // Perform FTRAN DSE
-  simplex_nla->ftranInScaledSpace(*DSE_Vector,
-                                  ekk_instance_.info_.row_DSE_density,
-                                  analysis->pointer_serial_factor_clocks);
+  // The serial DSE consumer reads the result array and count, not index
+  // order. Its original packed BTRAN data remain intact for factor updates.
+  // Task/multi strategies keep the ordinary ordered-output path.
+  if (ekk_instance_.info_.simplex_strategy == kSimplexStrategyDualPlain) {
+    const bool reused_indices = simplex_nla->ftranDseInScaledSpace(
+        *DSE_Vector, ekk_instance_.info_.row_DSE_density,
+        analysis->pointer_serial_factor_clocks);
+    if (reused_indices)
+      ++ekk_instance_.simplex_stats_.num_dse_ftran_index_reuses;
+  } else {
+    simplex_nla->ftranInScaledSpace(*DSE_Vector,
+                                    ekk_instance_.info_.row_DSE_density,
+                                    analysis->pointer_serial_factor_clocks);
+  }
   if (analysis->analyse_simplex_summary_data)
     analysis->operationRecordAfter(kSimplexNlaFtranDse, *DSE_Vector);
   analysis->simplexTimerStop(FtranDseClock);
@@ -3019,7 +2950,7 @@ bool HEkkDual::reachedExactObjectiveBound() {
   // gap) does the density-based throttle take over, so the expensive exact
   // recompute cannot run every iteration on a false-alarm plateau.
   bool check_exact_dual_objective_value =
-      (firstCrossingCheckEnabled() && exact_obj_bound_misses_ == 0) ||
+      exact_obj_bound_misses_ == 0 ||
       ekk_instance_.info_.update_count % check_frequency == 0;
 
   if (check_exact_dual_objective_value && exact_obj_bound_misses_ > 0 &&
@@ -3078,8 +3009,7 @@ bool HEkkDual::reachedExactObjectiveBound() {
       // return above: no pivot, restore or LP mutation can intervene. Capture
       // refuses shifts/nonfinite data; computeDual keeps its own full BTRAN
       // and tests the actual pi before reusing any product.
-      if (cutoffPriceReuseEnabled())
-        exact_cutoff_price_.capture(ekk_instance_, dual_col, dual_row);
+      exact_cutoff_price_.capture(ekk_instance_, dual_col, dual_row);
       reached_exact_objective_bound = true;
       ekk_instance_.model_status_ = HighsModelStatus::kObjectiveBound;
     } else {
@@ -3108,7 +3038,6 @@ double HEkkDual::computeExactDualObjectiveValue(HVector& dual_col,
   HighsNodeLpTimer trace_timer(&HighsNodeLpTiming::exact_objective);
   HighsNodeLpTiming* trace = nodeLpTimingSink();
   if (trace) ++trace->exact_objective_checks;
-  const bool shadow_on = trace && cutoffPriceShadowEnabled();
   const HighsLp& lp = ekk_instance_.lp_;
   const SimplexBasis& basis = ekk_instance_.basis_;
   const HighsSimplexInfo& info = ekk_instance_.info_;
@@ -3133,14 +3062,13 @@ double HEkkDual::computeExactDualObjectiveValue(HVector& dual_col,
   bool omitted_zero_columns = false;
   bool row_priced = false;
   uint64_t eligible_nnz = 0;
-  const bool row_gate = cutoffRowPriceEnabled();
   if (dual_col.count) {
     price_select.resize(lp.num_col_);
     for (HighsInt iCol = 0; iCol < lp.num_col_; ++iCol) {
       const bool fixed_zero = lp.col_lower_[iCol] == 0 && lp.col_upper_[iCol] == 0;
       price_select[iCol] = basis.nonbasicFlag_[iCol] && !fixed_zero;
       omitted_zero_columns |= basis.nonbasicFlag_[iCol] && fixed_zero;
-      if (row_gate && price_select[iCol])
+      if (price_select[iCol])
         eligible_nnz += uint64_t(lp.a_matrix_.start_[iCol + 1] -
                                  lp.a_matrix_.start_[iCol]);
       if (trace && basis.nonbasicFlag_[iCol]) {
@@ -3163,7 +3091,7 @@ double HEkkDual::computeExactDualObjectiveValue(HVector& dual_col,
     // needed if the cutoff succeeds and reduced costs will be published.
     // Nonzero fixed columns still contribute and must be priced.
     uint64_t row_nnz = 0;
-    row_priced = row_gate && useCutoffRowPricing(dual_col, eligible_nnz, row_nnz);
+    row_priced = useCutoffRowPricing(dual_col, eligible_nnz, row_nnz);
     if (row_priced) {
       if (trace) {
         ++trace->exact_row_checks;
@@ -3173,7 +3101,7 @@ double HEkkDual::computeExactDualObjectiveValue(HVector& dual_col,
       ekk_instance_.ar_matrix_.priceByRowSelectOrdered(
           price_select.data(), dual_row, dual_col);
     } else {
-      if (trace && row_gate) ++trace->exact_row_unavailable;
+      if (trace) ++trace->exact_row_unavailable;
       HighsNodeLpTimer price_timer(&HighsNodeLpTiming::exact_price);
       lp.a_matrix_.priceByColumnSelect(price_select.data(), dual_row, dual_col);
     }
@@ -3201,31 +3129,16 @@ double HEkkDual::computeExactDualObjectiveValue(HVector& dual_col,
 
   double row_value = 0;
   bool row_confirmed = false;
-  std::vector<double> row_products;
   if (row_priced) {
     row_value = cutoffObjectiveFromProducts(dual_col, dual_row);
     const bool confirm = !std::isfinite(row_value) ||
                          row_value > ekk_instance_.options_->objective_bound;
-    if (!confirm) {
-      if (shadow_on) {
-        HVector column_products;
-        column_products.setup(lp.num_col_);
-        {
-          HighsNodeLpTimer price_timer(&HighsNodeLpTiming::exact_shadow_price);
-          lp.a_matrix_.priceByColumnSelect(price_select.data(), column_products,
-                                          dual_col);
-        }
-        compareOrderedCutoffPricing(
-            dual_row.array, column_products, row_value,
-            cutoffObjectiveFromProducts(dual_col, column_products), *trace);
-      }
-    } else {
+    if (confirm) {
       row_confirmed = true;
       if (trace) {
         ++trace->exact_row_confirmations;
-        if (!shadow_on && !std::isfinite(row_value)) ++trace->exact_row_nonfinite;
+        if (!std::isfinite(row_value)) ++trace->exact_row_nonfinite;
       }
-      if (shadow_on) row_products = dual_row.array;
       dual_row.clear();
       {
         HighsNodeLpTimer confirmation_timer(
@@ -3258,14 +3171,7 @@ double HEkkDual::computeExactDualObjectiveValue(HVector& dual_col,
 
     // when the active value is infinite the dual objective lower bound is
     // -infinity
-    if (highs_isInfinity(fabs(active_value))) {
-      if (shadow_on && row_confirmed)
-        compareOrderedCutoffPricing(row_products, dual_row, row_value,
-                                    -kHighsInf, *trace);
-      else if (shadow_on && !row_priced)
-        compareCutoffPricingShadow(dual_col, dual_row, -kHighsInf, *trace);
-      return -kHighsInf;
-    }
+    if (highs_isInfinity(fabs(active_value))) return -kHighsInf;
 
     double residual = fabs(exact_dual - info.workDual_[iCol]);
     norm_dual += fabs(exact_dual);
@@ -3298,14 +3204,7 @@ double HEkkDual::computeExactDualObjectiveValue(HVector& dual_col,
 
     // when the active value is infinite the dual objective lower bound is
     // -infinity
-    if (highs_isInfinity(fabs(active_value))) {
-      if (shadow_on && row_confirmed)
-        compareOrderedCutoffPricing(row_products, dual_row, row_value,
-                                    -kHighsInf, *trace);
-      else if (shadow_on && !row_priced)
-        compareCutoffPricingShadow(dual_col, dual_row, -kHighsInf, *trace);
-      return -kHighsInf;
-    }
+    if (highs_isInfinity(fabs(active_value))) return -kHighsInf;
 
     double residual = fabs(exact_dual + info.workDual_[iVar]);
     norm_dual += fabs(exact_dual);
@@ -3329,10 +3228,6 @@ double HEkkDual::computeExactDualObjectiveValue(HVector& dual_col,
   // compiler treatment of this second sum cannot introduce a new cutoff.
   const double value = row_priced && !row_confirmed ? row_value :
                                                     double(dual_objective);
-  if (shadow_on && row_confirmed)
-    compareOrderedCutoffPricing(row_products, dual_row, row_value, value, *trace);
-  else if (shadow_on && !row_priced)
-    compareCutoffPricingShadow(dual_col, dual_row, value, *trace);
   if (value > ekk_instance_.options_->objective_bound && omitted_zero_columns &&
       dual_col.count) {
     // A successful cutoff publishes all nonbasic reduced costs. Complete the
@@ -3440,118 +3335,6 @@ double HEkkDual::cutoffObjectiveFromProducts(const HVector& dual_col,
     objective += active * dual;
   }
   return double(objective);
-}
-
-void HEkkDual::compareOrderedCutoffPricing(
-    const std::vector<double>& row_products, const HVector& column_products,
-    const double row_value, const double column_value,
-    HighsNodeLpTiming& timing) const {
-  const HighsLp& lp = ekk_instance_.lp_;
-  const SimplexBasis& basis = ekk_instance_.basis_;
-  bool nonfinite = !std::isfinite(row_value) || !std::isfinite(column_value);
-  for (HighsInt col = 0; col < lp.num_col_; ++col) {
-    if (!basis.nonbasicFlag_[col] ||
-        (lp.col_lower_[col] == 0 && lp.col_upper_[col] == 0))
-      continue;
-    const double candidate = row_products[col];
-    const double original = column_products.array[col];
-    timing.exact_row_product_bit_mismatches +=
-        std::memcmp(&candidate, &original, sizeof(double)) != 0;
-    const double error = fabs(candidate - original);
-    if (!std::isfinite(candidate) || !std::isfinite(original) ||
-        !std::isfinite(error))
-      nonfinite = true;
-    else
-      timing.exact_row_max_product_error =
-          std::max(timing.exact_row_max_product_error, error);
-  }
-  const double error = fabs(row_value - column_value);
-  if (!std::isfinite(error))
-    nonfinite = true;
-  else
-    timing.exact_row_max_bound_error =
-        std::max(timing.exact_row_max_bound_error, error);
-  const double bound = ekk_instance_.options_->objective_bound;
-  timing.exact_row_decision_mismatches +=
-      (row_value > bound) != (column_value > bound);
-  if (nonfinite) ++timing.exact_row_nonfinite;
-}
-
-void HEkkDual::compareCutoffPricingShadow(const HVector& dual_col,
-                                          const HVector& dual_row,
-                                          const double column_value,
-                                          HighsNodeLpTiming& timing) const {
-  const HighsLp& lp = ekk_instance_.lp_;
-  const HighsSparseMatrix& matrix = ekk_instance_.ar_matrix_;
-  if (!ekk_instance_.status_.has_ar_matrix ||
-      matrix.format_ != MatrixFormat::kRowwisePartitioned ||
-      matrix.num_row_ != lp.num_row_ || matrix.num_col_ != lp.num_col_ ||
-      matrix.start_.size() != size_t(lp.num_row_) + 1 ||
-      matrix.p_end_.size() != size_t(lp.num_row_) ||
-      matrix.index_.size() != matrix.value_.size() ||
-      matrix.value_.size() != lp.a_matrix_.value_.size() ||
-      ekk_instance_.simplex_in_scaled_space_ != lp.is_scaled_) {
-    ++timing.exact_shadow_unavailable;
-    return;
-  }
-  // Column pricing accepts dense sentinels; row pricing requires indices.
-  // Normalize into a shadow-only copy rather than changing the primary pi.
-  const HVector* row_input = &dual_col;
-  HVector normalized;
-  if (dual_col.count < 0 || dual_col.count > lp.num_row_) {
-    normalized.setup(lp.num_row_);
-    for (HighsInt row = 0; row < lp.num_row_; ++row) {
-      if (dual_col.array[row] == 0) continue;
-      normalized.index[normalized.count++] = row;
-      normalized.array[row] = dual_col.array[row];
-    }
-    row_input = &normalized;
-  }
-  for (HighsInt ix = 0; ix < row_input->count; ++ix) {
-    if (row_input->index[ix] < 0 || row_input->index[ix] >= lp.num_row_) {
-      ++timing.exact_shadow_unavailable;
-      return;
-    }
-  }
-  HVector shadow;
-  shadow.setup(lp.num_col_);
-  timing.exact_shadow_visited_nnz += cutoffShadowVisitedNnz(matrix, *row_input);
-  {
-    HighsNodeLpTimer price_timer(&HighsNodeLpTiming::exact_shadow_price);
-    // Deliberately preserve the existing row kernel's intermediate kHighsTiny
-    // clipping and final tight() boundary. This diagnostic measures those
-    // differences; it does not normalize them or update pricing history.
-    matrix.priceByRow(false, shadow, *row_input);
-  }
-  ++timing.exact_shadow_checks;
-  bool nonfinite = !std::isfinite(column_value);
-  const SimplexBasis& basis = ekk_instance_.basis_;
-  for (HighsInt col = 0; col < lp.num_col_; ++col) {
-    if (!basis.nonbasicFlag_[col]) continue;
-    if (lp.col_lower_[col] == 0 && lp.col_upper_[col] == 0) continue;
-    const double original = dual_row.array[col];
-    const double candidate = shadow.array[col];
-    const double error = fabs(candidate - original);
-    if (!std::isfinite(original) || !std::isfinite(candidate) ||
-        !std::isfinite(error)) {
-      nonfinite = true;
-    } else {
-      timing.exact_shadow_max_product_error =
-          std::max(timing.exact_shadow_max_product_error, error);
-    }
-  }
-  const double shadow_value = cutoffObjectiveFromProducts(dual_col, shadow);
-  const double error = fabs(shadow_value - column_value);
-  if (!std::isfinite(shadow_value) || !std::isfinite(error)) {
-    nonfinite = true;
-  } else {
-    timing.exact_shadow_max_bound_error =
-        std::max(timing.exact_shadow_max_bound_error, error);
-  }
-  const double bound = ekk_instance_.options_->objective_bound;
-  timing.exact_shadow_decision_mismatches +=
-      (shadow_value > bound) != (column_value > bound);
-  if (nonfinite) ++timing.exact_shadow_nonfinite;
 }
 
 HighsDebugStatus HEkkDual::debugDualSimplex(const std::string message,

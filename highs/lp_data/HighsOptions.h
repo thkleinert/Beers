@@ -508,6 +508,8 @@ struct HighsOptionsStruct {
   double mip_feasibility_tolerance;
   double mip_rel_gap;
   double mip_abs_gap;
+  double mip_max_tree_memory;
+  double mip_min_free_memory;
   double mip_heuristic_effort;
   bool mip_heuristic_run_feasibility_jump;
   bool mip_heuristic_run_rins;
@@ -688,6 +690,8 @@ struct HighsOptionsStruct {
         mip_feasibility_tolerance(0.0),
         mip_rel_gap(0.0),
         mip_abs_gap(0.0),
+        mip_max_tree_memory(0.0),
+        mip_min_free_memory(0.0),
         mip_heuristic_effort(0.0),
         mip_heuristic_run_feasibility_jump(false),
         mip_heuristic_run_rins(false),
@@ -1394,6 +1398,25 @@ class HighsOptions : public HighsOptionsStruct {
     records.push_back(record_double);
 
     record_double = new OptionRecordDouble(
+        "mip_max_tree_memory",
+        "MIP solver limit, in MB, on the estimated storage of the open-node "
+        "queue; the solve stops with model status kMemoryStop when "
+        "reached (infinite: no limit). Deterministic, unlike "
+        "mip_min_free_memory",
+        advanced, &mip_max_tree_memory, 0.0, kHighsInf, kHighsInf);
+    records.push_back(record_double);
+
+    record_double = new OptionRecordDouble(
+        "mip_min_free_memory",
+        "MIP solver floor, in MB, on the memory still available to the "
+        "process (system MemAvailable, or the cgroup headroom when lower): "
+        "the solve stops with model status kMemoryStop when available memory "
+        "falls below it while this process holds at least 1 GB. -1: "
+        "max(2048 MB, 3% of the total); 0: no live check",
+        advanced, &mip_min_free_memory, -1.0, -1.0, kHighsInf);
+    records.push_back(record_double);
+
+    record_double = new OptionRecordDouble(
         "mip_min_logging_interval", "MIP minimum logging interval", advanced,
         &mip_min_logging_interval, 0, 5, kHighsInf);
     records.push_back(record_double);
@@ -1817,7 +1840,7 @@ class HighsOptions : public HighsOptionsStruct {
         "O(num_col+num_row) allocate-and-scatter on every basis copy-out and "
         "grows every HighsBasis a caller holds by ~8(num_col+num_row) bytes, "
         "for a benefit only a re-installer sees. Off by default; the MIP node "
-        "LP turns it on. HBS_DSE_CARRY=0 still forces it off everywhere.",
+        "LP turns it on.",
         advanced, &simplex_carry_dse_weights, false);
     records.push_back(record_bool);
 

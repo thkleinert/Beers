@@ -108,13 +108,7 @@ class HighsNodeLpReplayObserver {
 // Parsing, updates, and basis installation are outside solve_seconds.
 bool replayNodeLpTrace(const std::string& filename,
                        HighsNodeLpReplayResult& result, std::ostream& report,
-                       bool allow_cutoff_row_price_change = false,
-                       bool allow_cutoff_price_reuse_change = false,
-                       bool allow_infeas_rowmax_change = false,
                        bool ignore_time_limit = false,
-                       bool allow_persistence_change = false,
-                       bool allow_dual_row_price_change = false,
-                       bool allow_ar_position_change = false,
                        HighsNodeLpReplayObserver* observer = nullptr);
 
 #endif

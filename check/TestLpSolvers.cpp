@@ -7,8 +7,8 @@
 
 #include "HCheckConfig.h"
 #include "Highs.h"
-#include "bilevel/data/env_flag.hpp"
 #include "catch.hpp"
+#include "simplex/HEkk.h"
 #include "simplex/HEkkDual.h"
 #include "util/HighsNodeLpTiming.h"
 #include "util/HighsSparseMatrix.h"
@@ -17,52 +17,15 @@
 const bool dev_run = false;
 
 namespace {
-bool cutoffRowTestEnabled() {
-  const char* value = std::getenv("HBS_EKK_CUTOFF_ROW_PRICE");
-  return !value || std::atoi(value) != 0;
-}
-
-bool cutoffPriceReuseTestEnabled() {
+// Finite-math builds keep the original paths of the guarded node-LP
+// features (cutoff price reuse, proof row maxima, row-wise PRICE).
+constexpr bool kFiniteMathBuild =
 #if defined(__FAST_MATH__) || defined(_M_FP_FAST) || \
     (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__ > 0)
-  return false;
+    true;
 #else
-  const char* value = std::getenv("HBS_EKK_CUTOFF_PRICE_REUSE");
-  return !value || std::atoi(value) != 0;
+    false;
 #endif
-}
-
-bool infeasibilityRowMaxTestEnabled() {
-#if defined(__FAST_MATH__) || defined(_M_FP_FAST) || \
-    (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__ > 0)
-  return false;
-#else
-  const char* value = std::getenv("HBS_EKK_INFEAS_ROWMAX");
-  return !value || std::atoi(value) != 0;
-#endif
-}
-
-bool dualRowPriceTestEnabled() {
-#if defined(__FAST_MATH__) || defined(_M_FP_FAST) || \
-    (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__ > 0)
-  return false;
-#else
-  return ::highs::bilevel::util::hbs_env_on("HBS_EKK_DUAL_ROW_PRICE", true);
-#endif
-}
-
-bool dualRowPriceShadowTestEnabled() {
-  return ::highs::bilevel::util::hbs_env_on("HBS_EKK_DUAL_ROW_PRICE_SHADOW",
-                                           false);
-}
-
-bool repartitionTestEnabled() {
-  return ::highs::bilevel::util::hbs_env_on("HBS_EKK_AR_REPARTITION", true);
-}
-
-bool arPositionTestEnabled() {
-  return ::highs::bilevel::util::hbs_env_on("HBS_EKK_AR_POSITION_UPDATE", true);
-}
 
 // Bitwise equality of two partitioned row-wise layouts.
 bool sameRowwiseLayout(const HighsSparseMatrix& a, const HighsSparseMatrix& b) {
@@ -306,7 +269,7 @@ TEST_CASE("dual cutoff retains fixed column contributions and releases",
   }
   REQUIRE(highs.getModelStatus() == HighsModelStatus::kObjectiveBound);
   REQUIRE(timing.exact_objective_checks > 0);
-  if (cutoffPriceReuseTestEnabled()) {
+  if (!kFiniteMathBuild) {
     REQUIRE(timing.cutoff_price_reuse_attempts == 1);
     REQUIRE(timing.cutoff_price_reuse_hits == 1);
     REQUIRE(timing.cutoff_price_reuse_state_refusals == 0);
@@ -366,7 +329,7 @@ TEST_CASE("scaled infeasibility proof avoids row matrix reconstruction",
   }
   REQUIRE(highs.getModelStatus() == HighsModelStatus::kInfeasible);
   REQUIRE(highs.getLp().scale_.has_scaling);
-  if (infeasibilityRowMaxTestEnabled()) {
+  if (!kFiniteMathBuild) {
     REQUIRE(timing.proof_rowmax_column_builds == 1);
     REQUIRE(timing.proof_rowmax_matrix_builds == 0);
   } else {
@@ -474,7 +437,7 @@ TEST_CASE("infeasibility row maxima preserve filtering and failed proof recovery
     REQUIRE(timing.proof_rowmax_column_builds == 0);
     REQUIRE(timing.proof_rowmax_matrix_builds == 0);
     REQUIRE(ekk.status_.has_ar_matrix == resident);
-  } else if (infeasibilityRowMaxTestEnabled()) {
+  } else if (!kFiniteMathBuild) {
     REQUIRE(timing.proof_rowmax_column_builds == 1);
     REQUIRE(timing.proof_rowmax_matrix_builds == 0);
     REQUIRE_FALSE(ekk.status_.has_ar_matrix);
@@ -529,12 +492,9 @@ TEST_CASE("dual cutoff retains a usable warm basis", "[highs_lp_solver]") {
   highs.resetGlobalScheduler(true);
 }
 
-TEST_CASE("dual cutoff shadow is observational", "[.cutoff_price_shadow]") {
-  // Explicitly selected with HBS_EKK_CUTOFF_PRICE_SHADOW=1. The no-sink arm
-  // controls for the enabled environment; the diagnostic cannot fire there.
-  const char* enabled = std::getenv("HBS_EKK_CUTOFF_PRICE_SHADOW");
-  REQUIRE(enabled != nullptr);
-  REQUIRE(std::atoi(enabled) != 0);
+TEST_CASE("dual cutoff timing sink is observational", "[highs_lp_solver]") {
+  // The no-sink arm is the control: the cutoff counters must not change the
+  // solve they observe.
   struct Result {
     HighsModelStatus cutoff_status;
     HighsInfo cutoff_info;
@@ -601,22 +561,14 @@ TEST_CASE("dual cutoff shadow is observational", "[.cutoff_price_shadow]") {
   };
   const Result control = run(false);
   const Result observed = run(true);
-  REQUIRE(control.timing.exact_shadow_checks == 0);
+  REQUIRE(control.timing.exact_objective_checks == 0);
   REQUIRE(observed.timing.exact_objective_checks > 0);
-  REQUIRE(observed.timing.exact_shadow_checks ==
-          observed.timing.exact_objective_checks);
-  REQUIRE(observed.timing.exact_shadow_unavailable == 0);
-  REQUIRE(observed.timing.exact_shadow_decision_mismatches == 0);
-  REQUIRE(observed.timing.exact_shadow_nonfinite == 0);
-  REQUIRE(observed.timing.exact_shadow_max_product_error == 0);
-  REQUIRE(observed.timing.exact_shadow_max_bound_error == 0);
   REQUIRE(observed.timing.exact_pi_samples ==
           observed.timing.exact_objective_checks);
   REQUIRE(observed.timing.exact_pi_density_sum > 0);
   REQUIRE(observed.timing.exact_price_eligible_nnz > 0);
   REQUIRE(observed.timing.exact_price_deferred_nnz > 0);
   REQUIRE(observed.timing.exact_price_completion_nnz > 0);
-  REQUIRE(observed.timing.exact_shadow_visited_nnz > 0);
   REQUIRE(observed.cutoff_status == control.cutoff_status);
   REQUIRE(observed.cutoff_info.objective_function_value ==
           control.cutoff_info.objective_function_value);
@@ -644,10 +596,7 @@ TEST_CASE("dual cutoff shadow is observational", "[.cutoff_price_shadow]") {
   REQUIRE(observed.released_solution.row_dual == control.released_solution.row_dual);
 }
 
-TEST_CASE("dual cutoff shadow records zero pi", "[.cutoff_price_shadow]") {
-  const char* enabled = std::getenv("HBS_EKK_CUTOFF_PRICE_SHADOW");
-  REQUIRE(enabled != nullptr);
-  REQUIRE(std::atoi(enabled) != 0);
+TEST_CASE("dual cutoff timing records zero pi", "[highs_lp_solver]") {
   // Every feasible solution has objective zero, so a cutoff at -1 can be
   // established from the logical basis before a pivot, with pi exactly zero.
   HighsLp lp;
@@ -685,10 +634,6 @@ TEST_CASE("dual cutoff shadow records zero pi", "[.cutoff_price_shadow]") {
   REQUIRE(timing.exact_price_eligible_nnz == 0);
   REQUIRE(timing.exact_price_deferred_nnz == 0);
   REQUIRE(timing.exact_price_completion_nnz == 0);
-  REQUIRE(timing.exact_shadow_checks == timing.exact_objective_checks);
-  REQUIRE(timing.exact_shadow_visited_nnz == 0);
-  REQUIRE(timing.exact_shadow_decision_mismatches == 0);
-  REQUIRE(timing.exact_shadow_nonfinite == 0);
   highs.resetGlobalScheduler(true);
 }
 
@@ -937,14 +882,10 @@ TEST_CASE("ordered cutoff row pricing confirms native pins and releases",
   };
   const Result candidate = run(true);
   const Result control = run(false);
-  if (cutoffRowTestEnabled()) {
-    REQUIRE(candidate.timing.exact_row_checks > 0);
-    REQUIRE(candidate.timing.exact_row_confirmations > 0);
-    REQUIRE(candidate.timing.exact_row_visited_nnz > 0);
-    REQUIRE(control.timing.exact_row_unavailable > 0);
-  } else {
-    REQUIRE(candidate.timing.exact_row_checks == 0);
-  }
+  REQUIRE(candidate.timing.exact_row_checks > 0);
+  REQUIRE(candidate.timing.exact_row_confirmations > 0);
+  REQUIRE(candidate.timing.exact_row_visited_nnz > 0);
+  REQUIRE(control.timing.exact_row_unavailable > 0);
   REQUIRE(control.timing.exact_row_checks == 0);
   REQUIRE(candidate.cutoff.col_dual == control.cutoff.col_dual);
   REQUIRE(candidate.cutoff.row_dual == control.cutoff.row_dual);
@@ -1029,17 +970,9 @@ TEST_CASE("ordered cutoff column confirmation corrects differing row estimates",
     REQUIRE(products.array[2] == pi.array[0]);  // zero-fixed completion
   else
     REQUIRE(products.array[2] == 0);
-  if (cutoffRowTestEnabled()) {
-    REQUIRE(timing.exact_row_checks == 1);
-    REQUIRE(timing.exact_row_confirmations == 1);
-    if (expected == 0) REQUIRE(timing.exact_row_nonfinite == 1);
-    const char* shadow = std::getenv("HBS_EKK_CUTOFF_PRICE_SHADOW");
-    if (shadow && std::atoi(shadow) != 0) {
-      REQUIRE(timing.exact_row_product_bit_mismatches > 0);
-      if (options.objective_bound == 0)
-        REQUIRE(timing.exact_row_decision_mismatches == 1);
-    }
-  }
+  REQUIRE(timing.exact_row_checks == 1);
+  REQUIRE(timing.exact_row_confirmations == 1);
+  if (expected == 0) REQUIRE(timing.exact_row_nonfinite == 1);
   settings.resetGlobalScheduler(true);
 }
 
@@ -1136,6 +1069,109 @@ TEST_CASE("cutoff pricing reuse refuses stale and nonfinite inputs",
   REQUIRE((cache.matchesState(ekk) && cache.matchesPi(expected_pi)) == expect_hit);
 }
 
+TEST_CASE("DSE unordered FTRAN preserves a scaled solve and bound release",
+          "[highs_lp_solver][highs_dse_ftran]") {
+  const bool scale = GENERATE(false, true);
+  const HighsInt strategy = GENERATE(kSimplexStrategyDualPlain,
+      kSimplexStrategyDualTasks, kSimplexStrategyDualMulti);
+  CAPTURE(scale, strategy);
+  const HighsInt m = 32;
+  // In z_j = x_j / C_j coordinates this is
+  //   min (m+1) sum z_j,  z_i + sum z_j >= m+1, 0 <= z <= 10.
+  // The unique optimum is z=1, with value m(m+1). Pinning z_0=0
+  // raises the minimum sum to m+1, giving value (m+1)^2.
+  HighsLp lp;
+  lp.num_col_ = lp.num_row_ = m;
+  lp.col_cost_.resize(m);
+  lp.col_lower_.assign(m, 0);
+  lp.col_upper_.resize(m);
+  lp.row_lower_.resize(m);
+  lp.row_upper_.assign(m, kHighsInf);
+  std::vector<double> row_scale(m), col_scale(m);
+  for (HighsInt j = 0; j < m; ++j) {
+    row_scale[j] = std::ldexp(1.0, int(j % 7) - 3);
+    col_scale[j] = std::ldexp(1.0, int(j % 5) - 2);
+    lp.col_cost_[j] = (m + 1) / col_scale[j];
+    lp.col_upper_[j] = 10 * col_scale[j];
+    lp.row_lower_[j] = (m + 1) / row_scale[j];
+  }
+  lp.a_matrix_.format_ = MatrixFormat::kColwise;
+  lp.a_matrix_.num_col_ = lp.a_matrix_.num_row_ = m;
+  lp.a_matrix_.start_ = {0};
+  for (HighsInt col = 0; col < m; ++col) {
+    for (HighsInt row = 0; row < m; ++row) {
+      lp.a_matrix_.index_.push_back(row);
+      lp.a_matrix_.value_.push_back((row == col ? 2.0 : 1.0) /
+                                    (row_scale[row] * col_scale[col]));
+    }
+    lp.a_matrix_.start_.push_back(HighsInt(lp.a_matrix_.index_.size()));
+  }
+  Highs highs;
+  REQUIRE(highs.setOptionValue("output_flag", false) == HighsStatus::kOk);
+  REQUIRE(highs.setOptionValue("threads", 1) == HighsStatus::kOk);
+  REQUIRE(highs.setOptionValue("parallel", "off") == HighsStatus::kOk);
+  REQUIRE(highs.setOptionValue("presolve", "off") == HighsStatus::kOk);
+  REQUIRE(highs.setOptionValue("solver", "simplex") == HighsStatus::kOk);
+  REQUIRE(highs.setOptionValue("simplex_strategy", strategy) ==
+          HighsStatus::kOk);
+  // Explicit task/multi strategies retain their concurrency even with a
+  // single scheduler thread; chooseSimplexStrategyThreads supports serial
+  // execution of their task graphs. Avoid relying on automatic selection.
+  const HighsInt concurrency = strategy == kSimplexStrategyDualTasks ? 3 :
+      strategy == kSimplexStrategyDualMulti ? 2 : 1;
+  REQUIRE(highs.setOptionValue("simplex_min_concurrency", concurrency) ==
+          HighsStatus::kOk);
+  REQUIRE(highs.setOptionValue("simplex_max_concurrency", concurrency) ==
+          HighsStatus::kOk);
+  REQUIRE(highs.setOptionValue("simplex_dual_edge_weight_strategy",
+                               kSimplexEdgeWeightStrategySteepestEdge) ==
+          HighsStatus::kOk);
+  REQUIRE(highs.setOptionValue("simplex_scale_strategy", scale ?
+      kSimplexScaleStrategyForcedEquilibration : kSimplexScaleStrategyOff) ==
+          HighsStatus::kOk);
+  REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
+  REQUIRE(highs.initializeMultiThreading() == HighsStatus::kOk);
+  HEkk configuration;
+  HighsSimplexInfo resolved{};
+  resolved.num_primal_infeasibilities = 1;
+  configuration.chooseSimplexStrategyThreads(highs.getOptions(), resolved);
+  REQUIRE(resolved.simplex_strategy == strategy);
+  REQUIRE(resolved.num_concurrency == concurrency);
+  HighsInt reuses = 0;
+  const auto check = [&](const double expected, const bool unique) {
+    REQUIRE(highs.run() == HighsStatus::kOk);
+    REQUIRE(highs.getModelStatus() == HighsModelStatus::kOptimal);
+    REQUIRE(highs.getInfo().objective_function_value ==
+            Approx(expected).epsilon(1e-9));
+    REQUIRE(highs.getInfo().num_primal_infeasibilities == 0);
+    REQUIRE(highs.getInfo().num_dual_infeasibilities == 0);
+    reuses += highs.getSimplexStats().num_dse_ftran_index_reuses;
+    const HighsSolution& solution = highs.getSolution();
+    double sum = 0;
+    for (HighsInt j = 0; j < m; ++j) {
+      sum += solution.col_value[j] / col_scale[j];
+      if (unique) {
+        REQUIRE(solution.col_value[j] == Approx(col_scale[j]).epsilon(1e-8));
+        REQUIRE(solution.row_dual[j] == Approx(row_scale[j]).epsilon(1e-7));
+      }
+    }
+    REQUIRE(sum == Approx(expected / (m + 1)).epsilon(1e-9));
+  };
+  check(double(m * (m + 1)), true);
+  REQUIRE(highs.getInfo().simplex_iteration_count > 0);
+  if (scale) REQUIRE(highs.getLp().scale_.has_scaling);
+  REQUIRE(highs.changeColBounds(0, 0, 0) == HighsStatus::kOk);
+  check(double((m + 1) * (m + 1)), false);
+  REQUIRE(highs.getSolution().col_value[0] == 0);
+  REQUIRE(highs.changeColBounds(0, 0, lp.col_upper_[0]) == HighsStatus::kOk);
+  check(double(m * (m + 1)), true);
+  if (!kFiniteMathBuild && strategy == kSimplexStrategyDualPlain)
+    REQUIRE(reuses > 0);
+  else
+    REQUIRE(reuses == 0);
+  highs.resetGlobalScheduler(true);
+}
+
 void testDualObjective(const std::string model) {
   HighsStatus return_status;
 
@@ -1166,14 +1202,6 @@ TEST_CASE("dual row price matches the column scan bitwise",
   HEkk ekk;
   setupDualRowPriceEkk(ekk, dualRowPriceTestLp(m, std::vector<HighsInt>(30, m)),
                        {5, 9});
-  if (!repartitionTestEnabled()) {
-    HVector pi;
-    pi.setup(m);
-    pi.array[0] = 1;
-    REQUIRE(requireDualPriceMatchesColumns(ekk, pi) ==
-            HEkk::DualRowPriceChoice::kGuard);
-    return;
-  }
   HighsNodeLpTiming timing;
   HighsNodeLpTimingScope scope(&timing);
   HVector pi;
@@ -1211,7 +1239,7 @@ TEST_CASE("dual row price matches the column scan bitwise",
     pi.array[row] = (row % 2 ? -1.0 : 1.0) / double(row + 1);
   REQUIRE(requireDualPriceMatchesColumns(ekk, pi) ==
           HEkk::DualRowPriceChoice::kRow);
-  if (dualRowPriceTestEnabled()) {
+  if (!kFiniteMathBuild) {
     REQUIRE(timing.compute_dual_row_calls == 3);
     REQUIRE(timing.compute_dual_visited_nnz < timing.compute_dual_column_nnz);
   } else {
@@ -1219,15 +1247,10 @@ TEST_CASE("dual row price matches the column scan bitwise",
     REQUIRE(timing.compute_dual_visited_nnz == timing.compute_dual_column_nnz);
   }
   REQUIRE(timing.compute_dual_price_calls == 3);
-  if (dualRowPriceShadowTestEnabled()) {
-    REQUIRE(timing.compute_dual_shadow_checks == 3);
-    REQUIRE(timing.compute_dual_shadow_bit_mismatches == 0);
-  }
 }
 
 TEST_CASE("dual row price density switch selects both kernels",
           "[highs_lp_solver]") {
-  if (!repartitionTestEnabled()) return;
   // Short columns: a sparse pi selects rows, a dense pi the column scan.
   const HighsInt m = 60;
   std::vector<HighsInt> lengths(200);
@@ -1316,9 +1339,7 @@ TEST_CASE("dual row price refuses unordered nonfinite and stale inputs",
   HEkk ekk;
   setupDualRowPriceEkk(ekk, denseCutoffTestLp());
   uint64_t row_nnz = 0, column_nnz = 0;
-  const HEkk::DualRowPriceChoice usable =
-      repartitionTestEnabled() ? HEkk::DualRowPriceChoice::kRow
-                               : HEkk::DualRowPriceChoice::kGuard;
+  const HEkk::DualRowPriceChoice usable = HEkk::DualRowPriceChoice::kRow;
   REQUIRE(ekk.dualRowPriceChoice(pi, row_nnz, column_nnz) == usable);
   // Nonfinite multipliers.
   pi.array[3] = kHighsInf;
@@ -1410,14 +1431,10 @@ TEST_CASE("dual row price keeps fixed column pins and releases identical",
   const Result control = run(false);
   REQUIRE(control.timing.compute_dual_row_calls == 0);
   REQUIRE(control.timing.compute_dual_price_calls > 0);
-  if (dualRowPriceTestEnabled() && repartitionTestEnabled())
+  if (!kFiniteMathBuild)
     REQUIRE(candidate.timing.compute_dual_row_calls > 0);
   else
     REQUIRE(candidate.timing.compute_dual_row_calls == 0);
-  if (dualRowPriceShadowTestEnabled() && repartitionTestEnabled()) {
-    REQUIRE(candidate.timing.compute_dual_shadow_checks > 0);
-    REQUIRE(candidate.timing.compute_dual_shadow_bit_mismatches == 0);
-  }
   REQUIRE(candidate.fixed.col_dual == control.fixed.col_dual);
   REQUIRE(candidate.fixed.row_dual == control.fixed.row_dual);
   REQUIRE(candidate.fixed_iterations == control.fixed_iterations);
@@ -1437,8 +1454,6 @@ TEST_CASE("row-wise position update reproduces the scanned partition update",
   HighsNodeLpTiming timing;
   HighsNodeLpTimingScope scope(&timing);
   setupDualRowPriceEkk(ekk, dualRowPriceTestLp(m, lengths), {3, 7, 11});
-  const bool gate = arPositionTestEnabled();
-  const bool retained = repartitionTestEnabled();
   // Maps are built only after the scans have paid for them.
   REQUIRE_FALSE(ekk.ar_position_valid_);
   HighsSparseMatrix reference;
@@ -1447,18 +1462,13 @@ TEST_CASE("row-wise position update reproduces the scanned partition update",
   REQUIRE(sameRowwiseLayout(ekk.ar_matrix_, reference));
   HighsInt structural = pivotAndCompare(ekk, reference, 150, 17);
   // Long rows: the scans pay for the maps within the first pivots.
-  const bool maps = retained && gate;
-  REQUIRE(ekk.ar_position_valid_ == maps);
-  REQUIRE(timing.ar_position_builds == (maps ? 1 : 0));
-  if (gate && retained) {
-    REQUIRE(timing.ar_scan_steps >=
-            HEkk::kArPositionBuildScanFactor * ekk.lp_.a_matrix_.numNz());
-    REQUIRE(timing.ar_scan_steps >=
-            HEkk::kArPositionMinScanPerEntry * timing.ar_scan_entries);
-    REQUIRE(timing.ar_position_updates > 0);
-  } else {
-    REQUIRE(timing.ar_scan_steps == 0);
-  }
+  REQUIRE(ekk.ar_position_valid_);
+  REQUIRE(timing.ar_position_builds == 1);
+  REQUIRE(timing.ar_scan_steps >=
+          HEkk::kArPositionBuildScanFactor * ekk.lp_.a_matrix_.numNz());
+  REQUIRE(timing.ar_scan_steps >=
+          HEkk::kArPositionMinScanPerEntry * timing.ar_scan_entries);
+  REQUIRE(timing.ar_position_updates > 0);
   // A basis reinstall: the retained matrix is repartitioned and the maps
   // follow the rewritten rows, then pivots continue on them.
   const HighsInt n = ekk.lp_.num_col_;
@@ -1472,21 +1482,17 @@ TEST_CASE("row-wise position update reproduces the scanned partition update",
   reference.createRowwisePartitioned(ekk.lp_.a_matrix_,
                                      ekk.basis_.nonbasicFlag_.data());
   REQUIRE(sameRowwiseLayout(ekk.ar_matrix_, reference));
-  REQUIRE(ekk.ar_position_valid_ == maps);
-  if (maps) requireArPositionBijection(ekk);
+  REQUIRE(ekk.ar_position_valid_);
+  requireArPositionBijection(ekk);
   const uint64_t positioned_before = timing.ar_position_updates;
   structural += pivotAndCompare(ekk, reference, 150, 29);
-  REQUIRE(timing.ar_position_builds == (maps ? 1 : 0));
+  REQUIRE(timing.ar_position_builds == 1);
   REQUIRE(timing.ar_update_calls == 300);
   // After the build every structural pivot is positioned.
-  if (gate && retained)
-    REQUIRE(timing.ar_position_updates > positioned_before);
-  else
-    REQUIRE(timing.ar_position_updates == 0);
-  REQUIRE(timing.ar_position_fallbacks ==
-          uint64_t(gate && !retained ? structural : 0));
-  // A matrix change drops the maps with the retained matrix; the gate
-  // rebuilds them only after new scans.
+  REQUIRE(timing.ar_position_updates > positioned_before);
+  REQUIRE(timing.ar_position_fallbacks == 0);
+  // A matrix change drops the maps with the retained matrix; they are
+  // rebuilt only after new scans.
   ekk.invalidateBasisMatrix();
   REQUIRE_FALSE(ekk.arPositionsUsable());
   ekk.initialisePartitionedRowwiseMatrix();
@@ -1520,21 +1526,17 @@ TEST_CASE("row-wise position update keeps the scan on short rows",
   reference.createRowwisePartitioned(ekk.lp_.a_matrix_,
                                      ekk.basis_.nonbasicFlag_.data());
   pivotAndCompare(ekk, reference, 400, 11);
-  if (arPositionTestEnabled() && repartitionTestEnabled()) {
-    REQUIRE(timing.ar_scan_steps >
-            HEkk::kArPositionBuildScanFactor * ekk.lp_.a_matrix_.numNz());
-    REQUIRE(timing.ar_scan_steps <
-            HEkk::kArPositionMinScanPerEntry * timing.ar_scan_entries);
-    REQUIRE(timing.ar_position_builds == 0);
-    REQUIRE(timing.ar_position_updates == 0);
-    REQUIRE_FALSE(ekk.ar_position_valid_);
-  }
+  REQUIRE(timing.ar_scan_steps >
+          HEkk::kArPositionBuildScanFactor * ekk.lp_.a_matrix_.numNz());
+  REQUIRE(timing.ar_scan_steps <
+          HEkk::kArPositionMinScanPerEntry * timing.ar_scan_entries);
+  REQUIRE(timing.ar_position_builds == 0);
+  REQUIRE(timing.ar_position_updates == 0);
+  REQUIRE_FALSE(ekk.ar_position_valid_);
 }
 
 TEST_CASE("row-wise position maps invalidate after coefficient and scale changes",
           "[highs_lp_solver]") {
-  if (!repartitionTestEnabled() || !arPositionTestEnabled())
-    return;
   HEkk ekk;
   HighsNodeLpTiming timing;
   HighsNodeLpTimingScope scope(&timing);
@@ -1617,8 +1619,6 @@ TEST_CASE("row-wise position maps invalidate after coefficient and scale changes
 
 TEST_CASE("row-wise position build refuses a malformed partition scatter",
           "[highs_lp_solver]") {
-  if (!repartitionTestEnabled() || !arPositionTestEnabled())
-    return;
   HEkk ekk;
   HighsNodeLpTiming timing;
   HighsNodeLpTimingScope scope(&timing);
@@ -1674,18 +1674,15 @@ TEST_CASE("row-wise position maps accept unordered unique columns without pricin
   setupDualRowPriceEkk(ekk, lp, {3, 7, 11});
   REQUIRE_FALSE(ekk.ar_matrix_cutoff_eligible_);
   ekk.buildArPositions();
-  const bool maps = repartitionTestEnabled() && arPositionTestEnabled();
-  REQUIRE(ekk.ar_position_valid_ == maps);
-  if (maps) {
-    REQUIRE(ekk.ar_position_row_ids_ == row_ids);
-    requireArPositionBijection(ekk);
-    REQUIRE(timing.ar_position_builds == 1);
-  }
+  REQUIRE(ekk.ar_position_valid_);
+  REQUIRE(ekk.ar_position_row_ids_ == row_ids);
+  requireArPositionBijection(ekk);
+  REQUIRE(timing.ar_position_builds == 1);
   HighsSparseMatrix reference;
   reference.createRowwisePartitioned(original, ekk.basis_.nonbasicFlag_.data());
   REQUIRE(sameRowwiseLayout(ekk.ar_matrix_, reference));
   HighsInt structural = pivotAndCompare(ekk, reference, 150, 41);
-  if (maps) requireArPositionBijection(ekk);
+  requireArPositionBijection(ekk);
 
   HVector pi;
   pi.setup(m);
@@ -1707,18 +1704,15 @@ TEST_CASE("row-wise position maps accept unordered unique columns without pricin
   ekk.status_.has_ar_matrix = false;
   ekk.initialisePartitionedRowwiseMatrix();
   REQUIRE_FALSE(ekk.ar_matrix_cutoff_eligible_);
-  REQUIRE(ekk.ar_position_valid_ == maps);
-  if (maps) {
-    REQUIRE(ekk.ar_position_row_ids_ == row_ids);
-    requireArPositionBijection(ekk);
-    REQUIRE(timing.ar_position_builds == 1);
-  }
+  REQUIRE(ekk.ar_position_valid_);
+  REQUIRE(ekk.ar_position_row_ids_ == row_ids);
+  requireArPositionBijection(ekk);
+  REQUIRE(timing.ar_position_builds == 1);
   reference.createRowwisePartitioned(original, ekk.basis_.nonbasicFlag_.data());
   REQUIRE(sameRowwiseLayout(ekk.ar_matrix_, reference));
   structural += pivotAndCompare(ekk, reference, 150, 53);
-  if (maps) requireArPositionBijection(ekk);
-  REQUIRE(timing.ar_position_updates ==
-          uint64_t(maps && arPositionTestEnabled() ? structural : 0));
+  requireArPositionBijection(ekk);
+  REQUIRE(timing.ar_position_updates == uint64_t(structural));
   REQUIRE_FALSE(ekk.ar_matrix_cutoff_eligible_);
   REQUIRE_FALSE(dual.useCutoffRowPricing(pi, uint64_t(original.numNz()), visited));
   REQUIRE(ekk.dualRowPriceChoice(pi, visited, column_nnz) ==
@@ -1755,8 +1749,6 @@ TEST_CASE("row-wise position maps refuse duplicate and nonfinite columns",
 
 TEST_CASE("row-wise position update exposes corrupted maps",
           "[highs_lp_solver]") {
-  if (!repartitionTestEnabled() || !arPositionTestEnabled())
-    return;
 #ifdef NDEBUG
   // A deliberately corrupted map (the release build has no slot assertion)
   // produces a different layout. The test-local scanning comparison must
@@ -2009,6 +2001,35 @@ TEST_CASE("dual-objective-max", "[highs_lp_solver]") {
   REQUIRE(relative_primal_dual_gap < 1e-12);
 
   highs.resetGlobalScheduler(true);
+}
+
+TEST_CASE("primal reuse snapshots only computations that used FTRAN",
+          "[highs_lp_solver]") {
+  HEkk ekk;
+  ekk.lp_.num_col_ = 2;
+  ekk.lp_.num_row_ = 1;
+  ekk.basis_.basicIndex_ = {2};
+  ekk.basis_.nonbasicFlag_ = {1, 1, 0};
+  ekk.info_.workValue_ = {0.0, -0.0, 0.0};
+  ekk.info_.baseValue_ = {-0.0};
+  // A no-FTRAN computation must not pay to create any snapshot storage.
+  ekk.storeComputedPrimal(0.1, -1);
+  REQUIRE_FALSE(ekk.has_primal_cache_);
+  REQUIRE(ekk.primal_cache_basic_index_.empty());
+  REQUIRE(ekk.primal_cache_work_value_.empty());
+  REQUIRE(ekk.primal_cache_base_value_.empty());
+  // A real FTRAN still gets the exact snapshot, including signed zeros.
+  ekk.storeComputedPrimal(0.1, 0.5);
+  REQUIRE(ekk.has_primal_cache_);
+  REQUIRE(std::memcmp(ekk.info_.baseValue_.data(),
+                      ekk.primal_cache_base_value_.data(), sizeof(double)) == 0);
+  REQUIRE(std::memcmp(ekk.info_.workValue_.data(),
+                      ekk.primal_cache_work_value_.data(), 3*sizeof(double)) == 0);
+  // Declining a later zero-RHS snapshot must invalidate the old nonzero one.
+  ekk.info_.baseValue_[0] = 12;
+  ekk.storeComputedPrimal(0.1, -1);
+  REQUIRE_FALSE(ekk.has_primal_cache_);
+  REQUIRE(ekk.primal_cache_base_value_[0] == 0);
 }
 
 TEST_CASE("dual-objective", "[highs_lp_solver]") {

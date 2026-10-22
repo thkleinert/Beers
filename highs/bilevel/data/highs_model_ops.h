@@ -136,7 +136,7 @@ namespace highs::bilevel
       //
       // Still defended per-object: HEkk's adaptive guard latches freezing off
       // for the rest of an HEkk's life if the windowed iteration mean
-      // degrades, and HBS_NO_FROZEN_RANDVEC=1 disables it outright.
+      // degrades.
       m.setOptionValue("simplex_freeze_random_vectors", true);
     }
 
@@ -802,6 +802,7 @@ namespace highs::bilevel
         case HighsModelStatus::kInterrupt:             return MIPSolverExitCode::TIME_LIMIT;
         case HighsModelStatus::kIterationLimit:        return MIPSolverExitCode::ITERATION_LIMIT;
         case HighsModelStatus::kSolutionLimit:         return MIPSolverExitCode::SOLUTION_LIMIT;
+        case HighsModelStatus::kMemoryStop:            return MIPSolverExitCode::MEMORY_STOP;
         case HighsModelStatus::kSolveError:            return MIPSolverExitCode::NUMERIC;
         case HighsModelStatus::kUnknown:               return MIPSolverExitCode::SUBOPTIMAL;
         default:

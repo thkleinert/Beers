@@ -317,12 +317,13 @@ int verify(const std::string& path, int count) {
 int main(int argc, char** argv) {
   std::string trace, out, file;
   int every = 25, verify_count = 0;
-  bool do_summary = false, do_verify = false, allow_env = false;
+  bool do_summary = false, do_verify = false;
   for (int i = 1; i < argc; ++i) {
     const std::string a = argv[i];
     if (a == "-o" && i + 1 < argc) out = argv[++i];
     else if (a == "--solution" && i + 1 < argc) every = std::atoi(argv[++i]);
-    else if (a == "--allow-env-change") allow_env = true;
+    // accepted for old scripts: the replay no longer has env-gated levers
+    else if (a == "--allow-env-change") {}
     else if (a == "--summary") do_summary = true;
     else if (a == "--verify" && i + 1 < argc) { do_verify = true; verify_count = std::atoi(argv[++i]); }
     else if (!a.empty() && a[0] != '-') (trace.empty() ? trace : file) = a;
@@ -335,8 +336,8 @@ int main(int argc, char** argv) {
       Dumper dumper(out, trace, every);
       HighsNodeLpReplayResult result;
       std::ostringstream report;
-      const bool ok = replayNodeLpTrace(trace, result, report, allow_env, allow_env, allow_env,
-                                        true, allow_env, allow_env, allow_env, &dumper);
+      const bool ok = replayNodeLpTrace(trace, result, report,
+                                    /*ignore_time_limit=*/true, &dumper);
       std::cout << report.str();
       if (report.str().find("replay error") != std::string::npos) {
         std::cerr << "replay error; dump not finalized\n";

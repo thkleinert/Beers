@@ -204,6 +204,9 @@ class HEkk {
 
   const HighsSimplexStats& getSimplexStats() const { return simplex_stats_; }
   double cumulativeSyntheticTick() const { return cumulative_synthetic_tick_; }
+  double cumulativeBuildSyntheticTick() const {
+    return cumulative_build_synthetic_tick_;
+  }
   void initialiseSimplexStats() { simplex_stats_.initialise(iteration_count_); }
   void reportSimplexStats(FILE* file, const std::string message = "") const {
     simplex_stats_.report(file, message);
@@ -247,7 +250,7 @@ class HEkk {
   // values. It is usable only while status_.has_ar_matrix remains true.
   bool ar_matrix_cutoff_eligible_ = false;
 
-  // HBS_EKK_DUAL_ROW_PRICE (see bilevel/docs/node_lp_dual_row_price.md):
+  // Row-wise dual PRICE (see bilevel/docs/node_lp_dual_row_price.md):
   // computeDual's nonbasic PRICE through the ordered nonbasic prefix of the
   // partitioned row-wise matrix when pi is sparse. The products are bitwise
   // those of priceByColumnSelect(nonbasicFlag_); every guard failure keeps
@@ -261,8 +264,8 @@ class HEkk {
   // The nonbasic products of computeDual: dual_row is set up by the caller
   // for num_col_ entries and zero; dual_col is the BTRAN result pi.
   void computeDualPrice(const HVector& dual_col, HVector& dual_row);
+  // False only in finite-math builds, which keep the column scan.
   static bool dualRowPriceEnabled();
-  static bool dualRowPriceShadowEnabled();
   // One-time check that this build's row and column kernels give bitwise
   // equal products on inputs where FMA contraction or tiny clipping differs.
   static bool orderedRowPriceArithmeticAgrees();
@@ -373,7 +376,7 @@ class HEkk {
     return key;
   }
 
-  // HBS_EKK_SOLVE_ERROR_CACHE: the last factorSolveError() result and the
+  // Solve-error cache: the last factorSolveError() result and the
   // state it was computed from. The check is deterministic (fixed seed), so
   // an identical state reproduces the identical value.
   bool has_solve_error_cache_ = false;
@@ -383,7 +386,7 @@ class HEkk {
   double solve_error_value_ = 0;
   double cachedFactorSolveError();
 
-  // HBS_EKK_PRIMAL_REUSE: the inputs and result of the last computePrimal().
+  // Primal reuse: the inputs and result of the last computePrimal().
   // baseValue_ = -B^{-1} sum_{j nonbasic} a_j x_j depends only on the factor
   // (key), the basic index and the nonbasic values, so an unchanged state
   // reproduces the stored result.
@@ -409,7 +412,7 @@ class HEkk {
   // any matrix-changing LpAction. Never reset.
   uint64_t lp_matrix_epoch_ = 0;
 
-  // HBS_EKK_AR_REPARTITION: the row-wise matrix data are retained when only
+  // Row-wise repartition: the row-wise matrix data are retained when only
   // the partition (nonbasicFlag_) is invalidated -- by a basis install, an
   // iterate restore or a move of the LP into the other scaling space -- and
   // its rows are restored to exactly what createRowwisePartitioned() would
@@ -431,7 +434,7 @@ class HEkk {
   void markArColumnDirty(HighsInt iCol);
   bool repartitionRetainedRowwiseMatrix();
 
-  // HBS_EKK_AR_POSITION_UPDATE (see bilevel/docs/node_lp_ar_position_update.md):
+  // Positioned partition update (see bilevel/docs/node_lp_ar_position_update.md):
   // the per-pivot partition update of ar_matrix_ finds each entry of the
   // entering and leaving columns by a linear scan of its row. With unique
   // (row, column) entries each has one slot, even if CSC row order is arbitrary, so
@@ -468,7 +471,6 @@ class HEkk {
   // policy only chooses between kernels that produce the same layout.
   static constexpr double kArPositionBuildScanFactor = 12;
   static constexpr double kArPositionMinScanPerEntry = 32;
-  static bool arPositionUpdateEnabled();
   bool arPositionsUsable() const;
   // The retained matrix can carry maps (eligible, matching, sized).
   bool arPositionsBuildable() const;
@@ -524,15 +526,8 @@ class HEkk {
   // accessor.  Driven by the `simplex_carry_dse_weights` option, default OFF
   // so a plain Highs pays neither the O(num_col+num_row) scatter nor the
   // matching growth of every HighsBasis it hands out; the MIP node LP (the
-  // only re-installer) turns it on.  HBS_DSE_CARRY=0 remains a process-wide
-  // force-off for A/B runs -- it used to be the whole gate, defaulting ON.
-  bool dseCarryEnabled() const {
-    static const bool env_forced_off = [] {
-      const char* e = std::getenv("HBS_DSE_CARRY");
-      return e && std::atoi(e) == 0;
-    }();
-    return options_->simplex_carry_dse_weights && !env_forced_off;
-  }
+  // only re-installer) turns it on.
+  bool dseCarryEnabled() const { return options_->simplex_carry_dse_weights; }
 
   // Drop any carried weights.  Called from every path that installs a
   // different basis or tears down edge-weight state, so a stash can never
@@ -646,6 +641,11 @@ class HEkk {
   // what a raw simplex-iteration count could NOT provide (a small model burns
   // iterations far faster in wall-clock than a large one).
   double cumulative_synthetic_tick_ = 0.0;
+  // INVERT work: the sum of HFactor::build_synthetic_tick over every
+  // factorization.  Kept apart from cumulative_synthetic_tick_, which counts
+  // only FTRAN/BTRAN/DSE updates, so adding it changes no existing budget;
+  // callers that must bound refactorization-heavy solves add it themselves.
+  double cumulative_build_synthetic_tick_ = 0.0;
   HighsInt debug_solve_call_num_;
   HighsInt debug_basis_id_;
   bool time_report_;

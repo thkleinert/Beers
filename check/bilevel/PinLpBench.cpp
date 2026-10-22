@@ -125,8 +125,8 @@ int extractOptions(const std::string& pinwl, std::string out) {
   OptionDumper dumper(out, trace);
   HighsNodeLpReplayResult result;
   std::ostringstream report;
-  const bool ok = replayNodeLpTrace(trace, result, report, false, false, false,
-                                    /*ignore_time_limit=*/true, false, false, false, &dumper);
+  const bool ok = replayNodeLpTrace(trace, result, report,
+                                    /*ignore_time_limit=*/true, &dumper);
   dumper.finish();
   std::cout << "extract-options trace=" << trace << " records=" << dumper.count
             << " replay_ok=" << ok << " mismatches=" << result.mismatches << " out=" << out << '\n';
@@ -190,8 +190,8 @@ int extractWeights(const std::string& pinwl, std::string out) {
   if (!dumper.good()) return 1;
   HighsNodeLpReplayResult result;
   std::ostringstream report;
-  const bool ok = replayNodeLpTrace(trace, result, report, false, false, false,
-                                    /*ignore_time_limit=*/true, false, false, false, &dumper);
+  const bool ok = replayNodeLpTrace(trace, result, report,
+                                    /*ignore_time_limit=*/true, &dumper);
   dumper.finish();
   std::cout << "extract-weights trace=" << trace << " records_with_weights=" << dumper.count
             << " replay_ok=" << ok << " out=" << out << '\n';

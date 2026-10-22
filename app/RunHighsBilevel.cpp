@@ -57,7 +57,8 @@ enum HighsBilevelExitCode : int {
   kExitTimeLimit  = 3,  // time limit reached; incumbent may or may not exist
   kExitNumeric    = 4,  // numerical trouble / any other MIP exit code
   kExitSuboptimal = 5,  // (not currently produced) unproven incumbent
-  kExitInProgress = 6   // (not currently produced) solve() set no status
+  kExitInProgress = 6,  // (not currently produced) solve() set no status
+  kExitMemoryLimit = 7  // stopped by the memory limit; incumbent may or may not exist
 };
 
 // getopt_long values for the long-only options (no short letter): any
@@ -73,7 +74,8 @@ enum HighsBilevelLongOpt : int {
   kOptCheckFollowerUnboundedness = 1007,
   kOptFollowerUnboundednessTimeLimit = 1008,
   kOptNoCheckFollowerUnboundedness = 1009,
-  kOptLpBackend    = 1010   // --lp-backend <highs|cplex>
+  kOptLpBackend    = 1010,  // --lp-backend <highs|highs-upstream|cplex>
+  kOptMemoryLimit  = 1011   // --memory-limit <GB>
 };
 
 static int
@@ -85,6 +87,7 @@ exit_code_of(highs::bilevel::core::StatusCode status)
     case SC::OPTIMAL:     return kExitOptimal;
     case SC::INFEASIBLE:  return kExitInfeasible;
     case SC::TIME_LIMIT:  return kExitTimeLimit;
+    case SC::MEMORY_LIMIT: return kExitMemoryLimit;
     case SC::NUMERIC:     return kExitNumeric;
     case SC::SUBOPTIMAL:  return kExitSuboptimal;
     case SC::INPROGRESS:  return kExitInProgress;
@@ -135,6 +138,7 @@ main(int argc, char** argv)
     { "check-follower-unboundedness", no_argument, nullptr, kOptCheckFollowerUnboundedness },
     { "no-check-follower-unboundedness", no_argument, nullptr, kOptNoCheckFollowerUnboundedness },
     { "follower-unboundedness-time-limit", required_argument, nullptr, kOptFollowerUnboundednessTimeLimit },
+    { "memory-limit",         required_argument, nullptr, kOptMemoryLimit },
     { "help",                 no_argument,       nullptr, 'h' },
     // Accept and ignore -s (solver backend) for compatibility with test script
     { nullptr, no_argument, nullptr, 0 }
@@ -146,6 +150,7 @@ main(int argc, char** argv)
   int         time_limit    = 3600;
   bool        check_follower_unboundedness = true;
   double      follower_unboundedness_time_limit = 1.0;
+  double      memory_limit_gb = 0.0;  // 0 = no deterministic cap (live check only)
   // The root-aggregated SD block is unconditional (only HBS_SD_EXACT
   // pre-empts it), so there is no option for it.  -R and -X are GONE: they
   // are absent from short_opts_ext above, so both are REJECTED with
@@ -161,8 +166,9 @@ main(int argc, char** argv)
   // effective bool is resolved from this and the thread count below.
   int         parallel_tree_mode = -1;
   int         random_seed = 0;     // HiGHS random_seed for the KKT model (0 = default)
-  // --preset <name>: a knob bundle from app/presets.cpp.  An explicit -C
-  // or an already-set env knob beats the preset's value.
+  // --preset <name>: a knob bundle from app/presets.cpp.  An explicit -C,
+  // --lp-backend (or --highs-option lp_backend=) or an already-set env knob
+  // beats the preset's value.
   std::string preset_name;
   bool        cut_mode_given = false;
   // --lp-backend <name>: LP backend of the LP interface ("" = default).
@@ -211,6 +217,11 @@ main(int argc, char** argv)
     + " -i <instance> [options]\n"
       "\n  -i, --instance <path>     instance to solve (required)\n"
       "  -t, --time-limit <secs>   wall-clock limit\n"
+      "      --memory-limit <GB>   deterministic cap on the open-node storage\n"
+      "                            estimate (default: none). Independent of this,\n"
+      "                            the solve stops when the memory still available\n"
+      "                            to the process runs low (--highs-option\n"
+      "                            mip_min_free_memory=<MB>; 0 turns it off)\n"
       "  -r, --relaxation <mode>   lp-lp (default) | mip-lp\n"
       "  -b, --branching-rule <r>  max-product (default) | pseudocost\n"
       "  -j, --threads <n>         thread count (default 1). At -j >= 2 the\n"
@@ -225,7 +236,8 @@ main(int argc, char** argv)
       "                            last; repeatable (measurement passthrough)\n"
       "  -C, --cut-mode <mode>     none | root (default) | node | both\n"
       "      --preset <name>       named configuration (app/presets.cpp); an\n"
-      "                            explicit -C or env knob overrides it\n"
+      "                            explicit -C, --lp-backend or env knob\n"
+      "                            overrides it\n"
       "  -P, --padm <mode>         off | first | stationary | improve (default)\n"
       "  -Q, --padm-penalty <x>    0 = scale-aware default\n"
       "      --no-builtin-root-heur  switch the built-in bilevel ROOT\n"
@@ -243,7 +255,8 @@ main(int argc, char** argv)
       "  -h, --help                this message\n"
       "\n  The root-aggregated SD block is ON unconditionally.\n"
       "\nExit status: 0 optimal, 1 error (usage/instance/exception),\n"
-      "  2 infeasible, 3 time limit, 4 numerical trouble, 5 suboptimal.\n";
+      "  2 infeasible, 3 time limit, 4 numerical trouble, 5 suboptimal,\n"
+      "  7 memory limit.\n";
 
   // strict numeric parse: atoi/atof silently return 0 on garbage, which
   // turns "-t abc" into an instant timeout instead of a diagnostic
@@ -316,6 +329,10 @@ main(int argc, char** argv)
         case 'j': threads       = std::max(1, parse_int(optarg, "thread count (-j)")); break;
         case kOptParallelTree: parallel_tree_mode = 1; break;
         case kOptSerialTree:   parallel_tree_mode = 0; break;
+        case kOptMemoryLimit:
+          memory_limit_gb = parse_double(optarg, "memory limit in GB (--memory-limit)");
+          if (memory_limit_gb < 0.0) { std::cerr << "--memory-limit must be >= 0\n" << usage_string << std::endl; return kExitError; }
+          break;
         case kOptSeed: random_seed = parse_int(optarg, "random seed (--seed)"); break;
         case kOptLpBackend:
           {
@@ -432,6 +449,30 @@ main(int argc, char** argv)
       std::vector<std::string> overridden = kept;
       if (cut_mode_given && preset->cut_mode[0] != '\0')
         overridden.insert(overridden.begin(), "-C");
+      if (preset->lp_backend[0] != '\0')
+        {
+          bool lp_backend_given = !lp_backend.empty();
+          for (const auto& kv : highs_options)
+            if (kv.first == "lp_backend") lp_backend_given = true;
+          LpBackendKind kind;
+          if (lp_backend_given)
+            overridden.insert(overridden.begin(), "--lp-backend");
+          else if (!lpBackendFromString(preset->lp_backend, kind) ||
+                   !lpBackendAvailable(kind))
+            {
+              // Refused rather than run on another backend: a preset arm
+              // must measure what its name says.
+              std::cerr << "--preset " << preset_name << " runs on the "
+                        << preset->lp_backend << " LP backend, which is not "
+                        << "compiled into this build; rebuild with "
+                        << "-DLP_IFACE_UPSTREAM=ON or pass --lp-backend "
+                        << "highs to run it on the specialized backend\n"
+                        << usage_string << std::endl;
+              return kExitError;
+            }
+          else
+            lp_backend = preset->lp_backend;
+        }
       if (!overridden.empty())
         {
           preset_banner += " (overridden:";
@@ -492,6 +533,7 @@ main(int argc, char** argv)
         .time_limit(Real(time_limit))
         .check_follower_unboundedness(check_follower_unboundedness)
         .follower_unboundedness_time_limit(follower_unboundedness_time_limit)
+        .memory_limit_gb(Real(memory_limit_gb))
         .branching_rule(branching_rule)
         .verbose(verbose)
         .complementarity_cuts(complementarity_cuts)

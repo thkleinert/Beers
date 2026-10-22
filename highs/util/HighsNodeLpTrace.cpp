@@ -35,37 +35,36 @@ const uint64_t kMagicV8 = UINT64_C(0x4842534e4c505438);
 const uint64_t kMagicV9 = UINT64_C(0x4842534e4c505439);
 const uint64_t kMagic = UINT64_C(0x4842534e4c50543a);
 const uint64_t kLimit = UINT64_C(100000000);
-const char* const kEnvironment[] = {
-    "HBS_EKK_DUAL_REUSE", "HBS_EKK_OBJBOUND_FIRSTCHECK", "HBS_DSE_CARRY",
-    "HBS_NO_FROZEN_RANDVEC"};
-
-// V8 persistence gates. The fourth and fifth slots belonged to the removed
-// HBS_EKK_PRIMAL_DELTA and HBS_EKK_DUAL_PERTURBED_REUSE gates, the sixth to
-// the removed HBS_FREEZE_GUARD_TREE knob: captures write "unset" there and
-// replay reports but never compares them, so the V10 layout (and every older
-// reader layout) is unchanged.
-struct PersistenceGate {
+// Header strings after the capture version and git hash, in file order,
+// with the trace version that introduced each. They recorded LP gates and
+// diagnostics that no longer exist (the features they switched are
+// unconditional or gone): captures write "unset" in every slot and replay
+// reports each captured value but never compares it, so the V10 layout
+// (and every older reader layout) is unchanged. A null name is a reserved
+// slot that is not reported.
+struct RetiredHeaderSlot {
   const char* name;
-  bool retired;
+  int version;
 };
-const PersistenceGate kPersistenceEnvironment[] = {
-    {"HBS_EKK_SOLVE_ERROR_CACHE", false},
-    {"HBS_EKK_PRIMAL_REUSE", false},
-    {"HBS_EKK_AR_REPARTITION", false},
-    {"HBS_EKK_PRIMAL_DELTA", true},
-    {"HBS_EKK_DUAL_PERTURBED_REUSE", true},
-    {"HBS_FREEZE_GUARD_TREE", true}};
-
-// V9: computeDual PRICE kernel gate, then its observational shadow.
-const char* const kDualRowPriceEnvironment = "HBS_EKK_DUAL_ROW_PRICE";
-const char* const kDualRowPriceShadowEnvironment =
-    "HBS_EKK_DUAL_ROW_PRICE_SHADOW";
-// V10: row-wise partition update gate, then a reserved legacy string.
-const char* const kArPositionEnvironment = "HBS_EKK_AR_POSITION_UPDATE";
-std::string environmentValue(const char* name) {
-  const char* value = std::getenv(name);
-  return value ? std::string("set:") + value : "unset";
-}
+const RetiredHeaderSlot kRetiredHeaderSlots[] = {
+    {"HBS_EKK_DUAL_REUSE", 1},
+    {"HBS_EKK_OBJBOUND_FIRSTCHECK", 1},
+    {"HBS_DSE_CARRY", 1},
+    {"HBS_NO_FROZEN_RANDVEC", 1},
+    {"HBS_EKK_CUTOFF_PRICE_SHADOW", 3},
+    {"HBS_EKK_CUTOFF_ROW_PRICE", 4},
+    {"HBS_EKK_CUTOFF_PRICE_REUSE", 6},
+    {"HBS_EKK_INFEAS_ROWMAX", 7},
+    {"HBS_EKK_SOLVE_ERROR_CACHE", 8},
+    {"HBS_EKK_PRIMAL_REUSE", 8},
+    {"HBS_EKK_AR_REPARTITION", 8},
+    {"HBS_EKK_PRIMAL_DELTA", 8},
+    {"HBS_EKK_DUAL_PERTURBED_REUSE", 8},
+    {"HBS_FREEZE_GUARD_TREE", 8},
+    {"HBS_EKK_DUAL_ROW_PRICE", 9},
+    {"HBS_EKK_DUAL_ROW_PRICE_SHADOW", 9},
+    {"HBS_EKK_AR_POSITION_UPDATE", 10},
+    {nullptr, 10}};  // reserved V10 development diagnostic
 
 void require(bool ok, const char* message) {
   if (!ok) throw std::runtime_error(message);
@@ -354,23 +353,20 @@ void putTiming(std::ostream& out, const HighsNodeLpTiming& t) {
   putDouble(out, t.exact_pi_density_sum); putInt(out, t.exact_pi_samples);
   putInt(out, t.exact_price_eligible_nnz); putInt(out, t.exact_price_deferred_nnz);
   putInt(out, t.exact_price_completion_nnz);
-  putDouble(out, t.exact_shadow_price);
-  putDouble(out, t.exact_shadow_max_product_error);
-  putDouble(out, t.exact_shadow_max_bound_error);
-  putInt(out, t.exact_shadow_checks); putInt(out, t.exact_shadow_unavailable);
-  putInt(out, t.exact_shadow_visited_nnz);
-  putInt(out, t.exact_shadow_decision_mismatches); putInt(out, t.exact_shadow_nonfinite);
+  // Three time and five counter slots of the removed cutoff pricing shadow.
+  for (int i = 0; i < 3; ++i) putDouble(out, 0);
+  for (int i = 0; i < 5; ++i) putInt(out, 0);
   putDouble(out, t.exact_row_price);
   putDouble(out, t.exact_row_confirmation_price);
-  putDouble(out, t.exact_row_max_product_error);
-  putDouble(out, t.exact_row_max_bound_error);
+  // Two reserved slots of the removed row/column shadow comparison errors.
+  for (int i = 0; i < 2; ++i) putDouble(out, 0);
   putInt(out, t.exact_row_checks);
   putInt(out, t.exact_row_unavailable);
   putInt(out, t.exact_row_visited_nnz);
   putInt(out, t.exact_row_confirmations);
   putInt(out, t.exact_row_nonfinite);
-  putInt(out, t.exact_row_product_bit_mismatches);
-  putInt(out, t.exact_row_decision_mismatches);
+  // Two reserved slots of the removed row/column shadow mismatch counters.
+  for (int i = 0; i < 2; ++i) putInt(out, 0);
   putDouble(out, t.compute_dual);
   putDouble(out, t.compute_dual_btran);
   putDouble(out, t.compute_dual_price);
@@ -426,15 +422,15 @@ void putTiming(std::ostream& out, const HighsNodeLpTiming& t) {
   putInt(out, t.ekk.invert_calls);
   putInt(out, t.ekk.randvec_regenerations);
   putDouble(out, t.compute_dual_row_price);
-  putDouble(out, t.compute_dual_shadow_price);
+  putDouble(out, 0);  // reserved slot of the removed computeDual PRICE shadow
   putInt(out, t.compute_dual_price_calls);
   putInt(out, t.compute_dual_row_calls);
   putInt(out, t.compute_dual_visited_nnz);
   putInt(out, t.compute_dual_column_nnz);
   putInt(out, t.compute_dual_row_guard_refusals);
   putInt(out, t.compute_dual_row_dense_refusals);
-  putInt(out, t.compute_dual_shadow_checks);
-  putInt(out, t.compute_dual_shadow_bit_mismatches);
+  // Two reserved slots of the removed computeDual PRICE shadow counters.
+  for (int i = 0; i < 2; ++i) putInt(out, 0);
   putDouble(out, t.ar_update);
   putDouble(out, 0);  // reserved V10 development diagnostic
   putDouble(out, t.ar_position_build);
@@ -464,25 +460,22 @@ HighsNodeLpTiming getTiming(std::istream& in, const int version) {
     t.exact_pi_density_sum = getDouble(in); t.exact_pi_samples = getCounter(in);
     t.exact_price_eligible_nnz = getCounter(in); t.exact_price_deferred_nnz = getCounter(in);
     t.exact_price_completion_nnz = getCounter(in);
-    t.exact_shadow_price = getDouble(in);
-    t.exact_shadow_max_product_error = getDouble(in);
-    t.exact_shadow_max_bound_error = getDouble(in);
-    t.exact_shadow_checks = getCounter(in); t.exact_shadow_unavailable = getCounter(in);
-    t.exact_shadow_visited_nnz = getCounter(in);
-    t.exact_shadow_decision_mismatches = getCounter(in); t.exact_shadow_nonfinite = getCounter(in);
+    // Removed cutoff pricing shadow (older captures may hold values).
+    for (int i = 0; i < 3; ++i) getDouble(in);
+    for (int i = 0; i < 5; ++i) getCounter(in);
   }
   if (version >= 4) {
     t.exact_row_price = getDouble(in);
     t.exact_row_confirmation_price = getDouble(in);
-    t.exact_row_max_product_error = getDouble(in);
-    t.exact_row_max_bound_error = getDouble(in);
+    // Removed row/column shadow comparison errors.
+    for (int i = 0; i < 2; ++i) getDouble(in);
     t.exact_row_checks = getCounter(in);
     t.exact_row_unavailable = getCounter(in);
     t.exact_row_visited_nnz = getCounter(in);
     t.exact_row_confirmations = getCounter(in);
     t.exact_row_nonfinite = getCounter(in);
-    t.exact_row_product_bit_mismatches = getCounter(in);
-    t.exact_row_decision_mismatches = getCounter(in);
+    // Removed row/column shadow mismatch counters.
+    for (int i = 0; i < 2; ++i) getCounter(in);
   }
   if (version >= 5) {
     t.compute_dual = getDouble(in);
@@ -548,15 +541,15 @@ HighsNodeLpTiming getTiming(std::istream& in, const int version) {
   }
   if (version >= 9) {
     t.compute_dual_row_price = getDouble(in);
-    t.compute_dual_shadow_price = getDouble(in);
+    getDouble(in);  // removed computeDual PRICE shadow time
     t.compute_dual_price_calls = getCounter(in);
     t.compute_dual_row_calls = getCounter(in);
     t.compute_dual_visited_nnz = getCounter(in);
     t.compute_dual_column_nnz = getCounter(in);
     t.compute_dual_row_guard_refusals = getCounter(in);
     t.compute_dual_row_dense_refusals = getCounter(in);
-    t.compute_dual_shadow_checks = getCounter(in);
-    t.compute_dual_shadow_bit_mismatches = getCounter(in);
+    // Removed computeDual PRICE shadow counters.
+    for (int i = 0; i < 2; ++i) getCounter(in);
   }
   if (version >= 10) {
     t.ar_update = getDouble(in);
@@ -588,24 +581,13 @@ void addTiming(HighsNodeLpTiming& a, const HighsNodeLpTiming& b) {
   a.exact_price_eligible_nnz += b.exact_price_eligible_nnz;
   a.exact_price_deferred_nnz += b.exact_price_deferred_nnz;
   a.exact_price_completion_nnz += b.exact_price_completion_nnz;
-  a.exact_shadow_price += b.exact_shadow_price;
-  a.exact_shadow_max_product_error = std::max(a.exact_shadow_max_product_error, b.exact_shadow_max_product_error);
-  a.exact_shadow_max_bound_error = std::max(a.exact_shadow_max_bound_error, b.exact_shadow_max_bound_error);
-  a.exact_shadow_checks += b.exact_shadow_checks; a.exact_shadow_unavailable += b.exact_shadow_unavailable;
-  a.exact_shadow_visited_nnz += b.exact_shadow_visited_nnz;
-  a.exact_shadow_decision_mismatches += b.exact_shadow_decision_mismatches;
-  a.exact_shadow_nonfinite += b.exact_shadow_nonfinite;
   a.exact_row_price += b.exact_row_price;
   a.exact_row_confirmation_price += b.exact_row_confirmation_price;
-  a.exact_row_max_product_error = std::max(a.exact_row_max_product_error, b.exact_row_max_product_error);
-  a.exact_row_max_bound_error = std::max(a.exact_row_max_bound_error, b.exact_row_max_bound_error);
   a.exact_row_checks += b.exact_row_checks;
   a.exact_row_unavailable += b.exact_row_unavailable;
   a.exact_row_visited_nnz += b.exact_row_visited_nnz;
   a.exact_row_confirmations += b.exact_row_confirmations;
   a.exact_row_nonfinite += b.exact_row_nonfinite;
-  a.exact_row_product_bit_mismatches += b.exact_row_product_bit_mismatches;
-  a.exact_row_decision_mismatches += b.exact_row_decision_mismatches;
   a.compute_dual += b.compute_dual;
   a.compute_dual_btran += b.compute_dual_btran;
   a.compute_dual_price += b.compute_dual_price;
@@ -636,15 +618,12 @@ void addTiming(HighsNodeLpTiming& a, const HighsNodeLpTiming& b) {
   a.proof_rowmax_column_builds += b.proof_rowmax_column_builds;
   a.proof_rowmax_matrix_builds += b.proof_rowmax_matrix_builds;
   a.compute_dual_row_price += b.compute_dual_row_price;
-  a.compute_dual_shadow_price += b.compute_dual_shadow_price;
   a.compute_dual_price_calls += b.compute_dual_price_calls;
   a.compute_dual_row_calls += b.compute_dual_row_calls;
   a.compute_dual_visited_nnz += b.compute_dual_visited_nnz;
   a.compute_dual_column_nnz += b.compute_dual_column_nnz;
   a.compute_dual_row_guard_refusals += b.compute_dual_row_guard_refusals;
   a.compute_dual_row_dense_refusals += b.compute_dual_row_dense_refusals;
-  a.compute_dual_shadow_checks += b.compute_dual_shadow_checks;
-  a.compute_dual_shadow_bit_mismatches += b.compute_dual_shadow_bit_mismatches;
   a.ar_update += b.ar_update;
   a.ar_position_build += b.ar_position_build;
   a.ar_update_calls += b.ar_update_calls;
@@ -676,25 +655,13 @@ void reportGroup(std::ostream& out, const char* name,
       << " exact_eligible_nnz=" << t.exact_price_eligible_nnz
       << " exact_deferred_nnz=" << t.exact_price_deferred_nnz
       << " exact_completion_nnz=" << t.exact_price_completion_nnz
-      << " shadow_price_s=" << t.exact_shadow_price
-      << " shadow_max_product_error=" << t.exact_shadow_max_product_error
-      << " shadow_max_bound_error=" << t.exact_shadow_max_bound_error
-      << " shadow_checks=" << t.exact_shadow_checks
-      << " shadow_unavailable=" << t.exact_shadow_unavailable
-      << " shadow_visited_nnz=" << t.exact_shadow_visited_nnz
-      << " shadow_decision_mismatches=" << t.exact_shadow_decision_mismatches
-      << " shadow_nonfinite=" << t.exact_shadow_nonfinite
       << " row_price_s=" << t.exact_row_price
       << " row_confirmation_price_s=" << t.exact_row_confirmation_price
-      << " row_max_product_error=" << t.exact_row_max_product_error
-      << " row_max_bound_error=" << t.exact_row_max_bound_error
       << " row_checks=" << t.exact_row_checks
       << " row_unavailable=" << t.exact_row_unavailable
       << " row_visited_nnz=" << t.exact_row_visited_nnz
       << " row_confirmations=" << t.exact_row_confirmations
       << " row_nonfinite=" << t.exact_row_nonfinite
-      << " row_product_bit_mismatches=" << t.exact_row_product_bit_mismatches
-      << " row_decision_mismatches=" << t.exact_row_decision_mismatches
       << " compute_dual_s=" << t.compute_dual
       << " compute_dual_btran_s=" << t.compute_dual_btran
       << " compute_dual_price_s=" << t.compute_dual_price
@@ -725,15 +692,12 @@ void reportGroup(std::ostream& out, const char* name,
       << " proof_rowmax_column_builds=" << t.proof_rowmax_column_builds
       << " proof_rowmax_matrix_builds=" << t.proof_rowmax_matrix_builds
       << " compute_dual_row_price_s=" << t.compute_dual_row_price
-      << " compute_dual_shadow_price_s=" << t.compute_dual_shadow_price
       << " compute_dual_price_calls=" << t.compute_dual_price_calls
       << " compute_dual_row_calls=" << t.compute_dual_row_calls
       << " compute_dual_visited_nnz=" << t.compute_dual_visited_nnz
       << " compute_dual_column_nnz=" << t.compute_dual_column_nnz
       << " compute_dual_row_guard_refusals=" << t.compute_dual_row_guard_refusals
       << " compute_dual_row_dense_refusals=" << t.compute_dual_row_dense_refusals
-      << " compute_dual_shadow_checks=" << t.compute_dual_shadow_checks
-      << " compute_dual_shadow_bit_mismatches=" << t.compute_dual_shadow_bit_mismatches
       << " ar_update_s=" << t.ar_update
       << " ar_position_build_s=" << t.ar_position_build
       << " ar_update_calls=" << t.ar_update_calls
@@ -784,24 +748,10 @@ HighsNodeLpTrace::HighsNodeLpTrace(const std::string& filename,
   putDouble(out_, 1.2345678901234567);
   Highs h;
   putString(out_, h.version()); putString(out_, h.githash());
-  for (const char* name : kEnvironment) {
-    const char* value = std::getenv(name);
-    putString(out_, value ? std::string("set:") + value : "unset");
+  for (const RetiredHeaderSlot& slot : kRetiredHeaderSlots) {
+    static_cast<void>(slot);
+    putString(out_, "unset");
   }
-  const char* shadow = std::getenv("HBS_EKK_CUTOFF_PRICE_SHADOW");
-  putString(out_, shadow ? std::string("set:") + shadow : "unset");
-  const char* row = std::getenv("HBS_EKK_CUTOFF_ROW_PRICE");
-  putString(out_, row ? std::string("set:") + row : "unset");
-  const char* reuse = std::getenv("HBS_EKK_CUTOFF_PRICE_REUSE");
-  putString(out_, reuse ? std::string("set:") + reuse : "unset");
-  const char* rowmax = std::getenv("HBS_EKK_INFEAS_ROWMAX");
-  putString(out_, rowmax ? std::string("set:") + rowmax : "unset");
-  for (const PersistenceGate& gate : kPersistenceEnvironment)
-    putString(out_, gate.retired ? "unset" : environmentValue(gate.name));
-  putString(out_, environmentValue(kDualRowPriceEnvironment));
-  putString(out_, environmentValue(kDualRowPriceShadowEnvironment));
-  putString(out_, environmentValue(kArPositionEnvironment));
-  putString(out_, "unset");  // reserved V10 development diagnostic
 }
 HighsNodeLpTrace::~HighsNodeLpTrace() {
   if (out_.is_open()) {
@@ -869,13 +819,7 @@ void HighsNodeLpTrace::end(Highs& solver, HighsStatus call_status) {
 
 bool replayNodeLpTrace(const std::string& filename,
                        HighsNodeLpReplayResult& result, std::ostream& report,
-                       const bool allow_cutoff_row_price_change,
-                       const bool allow_cutoff_price_reuse_change,
-                       const bool allow_infeas_rowmax_change,
                        const bool ignore_time_limit,
-                       const bool allow_persistence_change,
-                       const bool allow_dual_row_price_change,
-                       const bool allow_ar_position_change,
                        HighsNodeLpReplayObserver* observer) {
   result = HighsNodeLpReplayResult();
   try {
@@ -906,79 +850,14 @@ bool replayNodeLpTrace(const std::string& filename,
     solver.initializeSingleThreadedProfiling(&profiling);
     const std::string version = getString(in), git = getString(in);
     report << "capture_version=" << version << " capture_git=" << git << '\n';
-    for (const char* name : kEnvironment) {
-      const std::string expected = getString(in);
-      const char* value = std::getenv(name);
-      require(expected == (value ? std::string("set:") + value : "unset"),
-              "LP environment differs from capture; reproduce recorded LP gates");
-    }
-    const std::string captured_shadow = timing_version >= 3 ? getString(in) : "unrecorded";
-    const char* replay_shadow = std::getenv("HBS_EKK_CUTOFF_PRICE_SHADOW");
-    report << "captured_shadow_environment=" << captured_shadow
-           << " replay_shadow_environment=" << (replay_shadow ? std::string("set:") + replay_shadow : "unset") << '\n';
-    const std::string captured_row = timing_version >= 4 ? getString(in) : "unrecorded";
-    const char* row = std::getenv("HBS_EKK_CUTOFF_ROW_PRICE");
-    const std::string replay_row = row ? std::string("set:") + row : "unset";
-    report << "captured_cutoff_row_environment=" << captured_row
-           << " replay_cutoff_row_environment=" << replay_row
-           << " cutoff_row_change_allowed=" << allow_cutoff_row_price_change
-           << " time_limit_ignored=" << ignore_time_limit << '\n';
-    require(timing_version < 4 || captured_row == replay_row || allow_cutoff_row_price_change,
-            "cutoff row-pricing environment differs; use --allow-cutoff-row-price-change for an explicit A/B replay");
-    const std::string captured_reuse = timing_version >= 6 ? getString(in) : "unrecorded";
-    const char* reuse = std::getenv("HBS_EKK_CUTOFF_PRICE_REUSE");
-    const std::string replay_reuse = reuse ? std::string("set:") + reuse : "unset";
-    report << "captured_cutoff_price_reuse_environment=" << captured_reuse
-           << " replay_cutoff_price_reuse_environment=" << replay_reuse
-           << " cutoff_price_reuse_change_allowed=" << allow_cutoff_price_reuse_change << '\n';
-    require(timing_version < 6 || captured_reuse == replay_reuse || allow_cutoff_price_reuse_change,
-            "cutoff price-reuse environment differs; use --allow-cutoff-price-reuse-change for an explicit A/B replay");
-    const std::string captured_rowmax = timing_version >= 7 ? getString(in) : "unrecorded";
-    const char* rowmax = std::getenv("HBS_EKK_INFEAS_ROWMAX");
-    const std::string replay_rowmax = rowmax ? std::string("set:") + rowmax : "unset";
-    report << "captured_infeas_rowmax_environment=" << captured_rowmax
-           << " replay_infeas_rowmax_environment=" << replay_rowmax
-           << " infeas_rowmax_change_allowed=" << allow_infeas_rowmax_change << '\n';
-    require(timing_version < 7 || captured_rowmax == replay_rowmax || allow_infeas_rowmax_change,
-            "infeasibility row-max environment differs; use --allow-infeas-rowmax-change for an explicit A/B replay");
-    for (const PersistenceGate& gate : kPersistenceEnvironment) {
-      const std::string captured = timing_version >= 8 ? getString(in) : "unrecorded";
-      if (gate.retired) {
-        // The gate no longer exists: replay always runs without it.
-        report << "retired_persistence_environment=" << gate.name
+    for (const RetiredHeaderSlot& slot : kRetiredHeaderSlots) {
+      if (timing_version < slot.version) continue;
+      const std::string captured = getString(in);
+      if (slot.name)
+        report << "retired_environment=" << slot.name
                << " captured=" << captured << " ignored=1\n";
-        continue;
-      }
-      const std::string current = environmentValue(gate.name);
-      report << "persistence_environment=" << gate.name << " captured=" << captured
-             << " replay=" << current << " change_allowed=" << allow_persistence_change << '\n';
-      require(timing_version < 8 || captured == current || allow_persistence_change,
-              "persistence environment differs; use --allow-persistence-change for an explicit A/B replay");
     }
-    const std::string captured_dual_row =
-        timing_version >= 9 ? getString(in) : "unrecorded";
-    const std::string captured_dual_row_shadow =
-        timing_version >= 9 ? getString(in) : "unrecorded";
-    const std::string replay_dual_row = environmentValue(kDualRowPriceEnvironment);
-    report << "captured_dual_row_price_environment=" << captured_dual_row
-           << " replay_dual_row_price_environment=" << replay_dual_row
-           << " dual_row_price_change_allowed=" << allow_dual_row_price_change
-           << " captured_dual_row_price_shadow_environment=" << captured_dual_row_shadow
-           << " replay_dual_row_price_shadow_environment="
-           << environmentValue(kDualRowPriceShadowEnvironment) << '\n';
-    require(timing_version < 9 || captured_dual_row == replay_dual_row ||
-                allow_dual_row_price_change,
-            "dual row-pricing environment differs; use --allow-dual-row-price-change for an explicit A/B replay");
-    const std::string captured_ar_position =
-        timing_version >= 10 ? getString(in) : "unrecorded";
-    if (timing_version >= 10) getString(in);  // reserved legacy diagnostic
-    const std::string replay_ar_position = environmentValue(kArPositionEnvironment);
-    report << "captured_ar_position_environment=" << captured_ar_position
-           << " replay_ar_position_environment=" << replay_ar_position
-           << " ar_position_change_allowed=" << allow_ar_position_change << '\n';
-    require(timing_version < 10 || captured_ar_position == replay_ar_position ||
-                allow_ar_position_change,
-            "row-wise position-update environment differs; use --allow-ar-position-change for an explicit A/B replay");
+    report << "time_limit_ignored=" << ignore_time_limit << '\n';
     uint64_t sequence = 0;
     bool complete = false;
     for (;;) {

@@ -603,6 +603,36 @@ bool faceCanonPoint(const HighsMipSolver& mipsolver, HighsLpRelaxation& lp,
 
 }  // namespace
 
+namespace {
+
+// Rejected-leaf branching (issue #36).  Both children must strictly
+// tighten, as for the violated loop: the dual-zero child and the
+// primal-tight child (no side flip here -- a pair whose pin side is already
+// at the reference is not branchable).
+bool rejectedPairBranchable(
+    const HighsDomain& localdom,
+    const HighsMipSolverData::ComplementarityPairValue& pv) {
+  if (!pv.valid || pv.dual_col < 0) return false;
+  if (!(localdom.col_upper_[pv.dual_col] > 0.0)) return false;
+  return primalChildTightens(localdom, pv);
+}
+
+}  // namespace
+
+void HighsSearch::filterBranchableRejectedPairs() {
+  const auto& sol = lp->colValues();
+  const HighsMipSolverData& mipdata = *mipsolver.mipdata_;
+  const HighsInt numpairs = mipdata.numComplementarityPairs();
+  size_t keep = 0;
+  for (HighsInt i : rejectedLeafPairs_) {
+    if (i < 0 || i >= numpairs) continue;
+    if (rejectedPairBranchable(
+            localdom, mipdata.complementarityPairValue(i, sol, &localdom)))
+      rejectedLeafPairs_[keep++] = i;
+  }
+  rejectedLeafPairs_.resize(keep);
+}
+
 bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
                                         NodeResult& result) {
   if (mipsolver.model_->bilevel_.pairs.empty() &&
@@ -1031,6 +1061,28 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   }
   if (solp != &rawsol) ++faceCanonStats().used;
 
+  // ---- Rejected leaf: pairs violated in the original space --------------
+  // evaluateNode kept this node open because its LP point passed the
+  // presolved test but failed the original-space check (issue #36), and it
+  // already filtered rejectedLeafPairs_ to branchable pairs
+  // (filterBranchableRejectedPairs).  The presolved test finds no candidate
+  // here, so branch on those pairs instead.  They were found on the node's
+  // own LP point, so they are evaluated there (rawsol), never on a
+  // face-canonical point: by now an empty candidate list has already fallen
+  // back to the raw vertex above.
+  if (candidates.empty() && !rejectedLeafPairs_.empty()) {
+    for (HighsInt i : rejectedLeafPairs_) {
+      if (i < 0 || i >= numpairs) continue;
+      const auto pairval =
+          mipdata.complementarityPairValue(i, rawsol, &localdom);
+      if (!rejectedPairBranchable(localdom, pairval)) continue;
+      candidates.push_back(makeCandidate(localdom, i, pairval, false));
+      candidates.back().no_pseudocost = true;
+    }
+    if (!candidates.empty()) ++mipdata.rejected_leaves_branched_;
+    rejectedLeafPairs_.clear();
+  }
+
   // ---- Probe-promoted open pairs ----------------------------------------
   // Offered only when there is a violated candidate (a promotion reorders a
   // branching decision, it never creates one).  Both children must still
@@ -1166,6 +1218,9 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
           pick && pick->value.is_row ? (int)pick->value.row : -1, sel.score);
   }
   if (pick == nullptr) return false;
+  // See HighsComplBranchCandidate::no_pseudocost: a branching point equal to
+  // the bound value makes every pseudocost site skip the observation.
+  const bool no_pc = pick->no_pseudocost;
 
   // ---- Execution ---------------------------------------------------------
   // Branching points come from the clamped values: they feed pseudocost
@@ -1179,7 +1234,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
     currnode.branchingdecision.boundtype = pv.row_boundtype;
     currnode.branchingdecision.boundval = pv.row_boundval;
     currnode.branchingdecision.isRow = true;
-    currnode.branching_point = pv.row_activity;
+    currnode.branching_point = no_pc ? pv.row_boundval : pv.row_activity;
   } else {
     currnode.branchingdecision.column = pv.primal_col;
     // Pin the primal member AT its pair's reference bound: {kUpper, 0}
@@ -1192,10 +1247,10 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
     // -- pseudocost deltas are boundval - point.  They coincide only for
     // the historic at_upper=false, bound_val=0 encoding.
     // (bug history: docs/lambda_cleanup.md)
-    currnode.branching_point = pv.col_value;
+    currnode.branching_point = no_pc ? pv.col_boundval : pv.col_value;
   }
   currnode.compl_sibling_col = pv.dual_col;
-  currnode.compl_sibling_branching_point = pv.dual;
+  currnode.compl_sibling_branching_point = no_pc ? 0.0 : pv.dual;
   currnode.other_child_lb = childLb;
   return false;
 }

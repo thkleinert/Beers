@@ -4,8 +4,8 @@
 PRICE, `priceByColumnSelect(nonbasicFlag_)`. On dense node LPs that PRICE
 dominates the call although the BTRAN result is usually sparse:
 [the reconstruction profile](node_lp_reconstruction.md) attributes about 98%
-of `computeDual` time to it on xuLarge1000. `HBS_EKK_DUAL_ROW_PRICE` (default
-on) computes the same products through the nonbasic prefix of the resident
+of `computeDual` time to it on xuLarge1000. The row-wise PRICE (formerly the
+default-on `HBS_EKK_DUAL_ROW_PRICE`) computes the same products through the nonbasic prefix of the resident
 partitioned row matrix, visiting only rows whose multiplier is nonzero. It
 uses the same `priceByRowSelectOrdered` kernel as
 [ordered cutoff pricing](node_lp_ordered_pricing.md). Every `computeDual`
@@ -50,7 +50,7 @@ runs unchanged:
 - `status_.has_ar_matrix`, the matrix had strictly ordered finite columns when
   built (`ar_matrix_cutoff_eligible_`), and the retained canonical copy still
   matches the current matrix epoch, generation, scaling and size
-  (`arRetainedMatches()`, i.e. `HBS_EKK_AR_REPARTITION` on);
+  (`arRetainedMatches()`);
 - `ar_partition_flag_` equals `nonbasicFlag_` for every structural column
   (an O(n) proof that the nonbasic prefix is exactly the current nonbasic
   set; it is maintained by every pivot, repartition and rebuild);
@@ -83,18 +83,16 @@ only speed, not results.
 
 ## Diagnostics
 
-`HBS_EKK_DUAL_ROW_PRICE=0` disables the row path. `HBS_EKK_DUAL_ROW_PRICE_SHADOW=1`
-runs the other kernel on every call whose guards pass (including dense
-refusals and the gate-off control) and compares the full result (`memcmp` of
-all products including signed zeros, plus count and index list). It prints a
-process summary to stderr and, with an active trace/replay sink, records
-`compute_dual_shadow_checks` and `compute_dual_shadow_bit_mismatches`. Shadow
-time is excluded from `compute_dual_price` but is not throughput evidence.
+The row path is unconditional outside finite-math builds since 2026-10-20
+(the `HBS_EKK_DUAL_ROW_PRICE=0` A/B switch was removed). Bitwise agreement with
+the column scan is checked directly by the `[highs_lp_solver]` unit cases, which
+compare both kernels on every selected input. (An observational shadow mode,
+`HBS_EKK_DUAL_ROW_PRICE_SHADOW`, ran the other kernel on every call during
+development; it was removed on 2026-10-20 and its trace slots are reserved.)
 
 Trace version 9 records per-record PRICE calls, row calls, guard and density
-refusals, coefficients visited and the column-scan equivalent, and row/shadow
-time. The header records both environment values; replay refuses a changed
-gate unless `--allow-dual-row-price-change` is given.
+refusals, coefficients visited and the column-scan equivalent, and row time.
+The header slot of the removed gate is reported and ignored on replay.
 
 ## Local evidence (2026-10-15, Mac arm64)
 

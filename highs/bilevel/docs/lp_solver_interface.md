@@ -231,11 +231,17 @@ The backend owns the `Highs` callback slot. Nobody else may call
 `LpSettings::threads` is applied at solve time, because an instance can be
 built on one thread and solved on another.
 
-| Policy | HiGHS | CPLEX |
-|---|---|---|
-| `kInherit` | touch nothing (the node LP keeps its configured options) | the instance's own setting: one thread from construction (stage 5b; CPLEX's default 0 would be its automatic count), `LpSettings::parallel = kOn` -> automatic |
-| `kSerial` | `threads = auxiliarySolveThreads()` (`mip/HighsAuxiliarySolve.h`), `parallel = off`: the former `runAuxiliary`, deleted in stage 4a | `CPX_PARAM_THREADS = 1` |
-| `kFixed` | `threads = num_threads`. Invalid on a scheduler thread of another size | `CPX_PARAM_THREADS = num_threads` |
+| Policy | HiGHS | CPLEX | HiGHS upstream |
+|---|---|---|---|
+| `kInherit` | touch nothing (the node LP keeps its configured options) | the instance's own setting: one thread from construction (stage 5b; CPLEX's default 0 would be its automatic count), whatever `LpSettings::parallel` says (`LpIfaceCplexThreadPolicy`) | `threads` = the size of the pristine scheduler already on the calling thread, else 1; `parallel` as configured. Upstream's default `threads = 0` would start an automatic-width scheduler on each thread's first solve and refuse every later `threads = 1` LP there |
+| `kSerial` | `threads = auxiliarySolveThreads()` (`mip/HighsAuxiliarySolve.h`), `parallel = off`: the former `runAuxiliary`, deleted in stage 4a | `CPX_PARAM_THREADS = 1` | as `kInherit`, plus `parallel = off` |
+| `kFixed` | `threads = num_threads`. Invalid on a scheduler thread of another size | `CPX_PARAM_THREADS = num_threads` | `threads = num_threads`. Invalid on a thread whose pristine scheduler has another size |
+
+Neither CPLEX nor the upstream plugin can see the fork's scheduler, so
+`kInherit` there never means the backend's automatic count: an LP owner
+on a `-j N` worker (the node LP) then runs one thread per worker, as the
+tuned backend's serial node simplex does. An owner that wants more threads
+names them with `kFixed`.
 
 `hgs_optimize`'s conditional swap-and-restore has the same effect as
 `kSerial` for every serial auxiliary model: the solve is serial on the
@@ -2619,7 +2625,7 @@ follows; no new hatch was added.
 
 | Feature | MIP-side form | `highs` | `highs-upstream` | `cplex` |
 |---|---|---|---|---|
-| `HBS_EKK_*` simplex gates and `HBS_EKK_PERSIST_CHECK` | none: internal to `HEkk` | active (defaults as in [solver_options.md](solver_options.md)) | no effect: pristine source, the gates do not exist | no effect |
+| `HBS_EKK_PERSIST_CHECK` (and its `_CORRUPT` control) | none: internal to `HEkk` | active (defaults as in [solver_options.md](solver_options.md)) | no effect: pristine source, the instrument does not exist | no effect |
 | `HBS_NODE_LP_TRACE` capture | `HighsLpRelaxation::solveTraced` arms `HighsLpBackend::setNodeLpTrace` around the recorded solves; `solveNative` records the native `Highs` call after the request's per-solve options are applied | records; `highs-node-lp-replay` replays on a raw fork `Highs` | refused at load with a warning, no file | refused at load with a warning, no file |
 | `HBS_LAMBDA_CLEANUP_FASTLANE` | neutral set-form edits of only the changed bounds, costs and row sides | active; solves through `Highs::run` | active | active |
 | `HBS_PROP_*`, `HBS_LAMBDA_PROBE_*` | MIP domain code, no LP call | active | active | active |

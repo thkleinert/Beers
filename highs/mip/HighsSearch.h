@@ -146,6 +146,15 @@ class HighsSearch {
   // this search's policy instance and candidate buffers, created on the
   // first pair branch.  shared_ptr only because the type is incomplete here.
   std::shared_ptr<HighsComplBranchingState> complBranching_;
+  // Pairs (numComplementarityPairs() indices) violated in the ORIGINAL space
+  // by the current node's LP point, filled by evaluateNode when a leaf that
+  // passed the presolved complementarity test was rejected after postsolve.
+  // complementarityBranch branches on them when the presolved test finds no
+  // candidate, so the leaf is not pruned with its point (issue #36).
+  std::vector<HighsInt> rejectedLeafPairs_;
+  // Set by evaluateNode on a rejected leaf: the next evaluation of the same
+  // node re-solves its LP once at a tighter primal feasibility tolerance.
+  bool tightLeafRetry_ = false;
 
   // Engine side of complementarity pair branching, defined in
   // HighsComplementarityBranching.cpp.  complementarityBranch returns true
@@ -158,6 +167,9 @@ class HighsSearch {
   bool openComplementaritySibling(NodeData& currnode);
   // R22 rule trial (HBS_FACE_CANON=trial), see complementarityBranch.
   void faceRuleTrial(const HighsComplBranchCandidate* defpick);
+  // Rejected-leaf branching (issue #36): filters rejectedLeafPairs_ in place
+  // to pairs whose two children both strictly tighten the local domain.
+  void filterBranchableRejectedPairs();
 
  public:
   HighsLambdaCleanupWorker& getLambdaCleanupWorker() {
@@ -331,9 +343,12 @@ class HighsSearch {
 
   HighsSymmetries& getSymmetries() const;
 
+  // `rejected`: set to true iff the point was rejected by the
+  // original-space check (HighsMipSolverData::transformNewIntegerFeasibleSolution).
   bool addIncumbent(const std::vector<double>& sol, double solobj,
                     const int solution_source,
-                    const bool print_display_line = true);
+                    const bool print_display_line = true,
+                    bool* rejected = nullptr);
 };
 
 #endif

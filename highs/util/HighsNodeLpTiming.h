@@ -76,25 +76,13 @@ struct HighsNodeLpTiming {
   uint64_t exact_price_eligible_nnz = 0;
   uint64_t exact_price_deferred_nnz = 0;
   uint64_t exact_price_completion_nnz = 0;
-  double exact_shadow_price = 0;
-  double exact_shadow_max_product_error = 0;
-  double exact_shadow_max_bound_error = 0;
-  uint64_t exact_shadow_checks = 0;
-  uint64_t exact_shadow_unavailable = 0;
-  uint64_t exact_shadow_visited_nnz = 0;
-  uint64_t exact_shadow_decision_mismatches = 0;
-  uint64_t exact_shadow_nonfinite = 0;
   double exact_row_price = 0;
   double exact_row_confirmation_price = 0;
-  double exact_row_max_product_error = 0;
-  double exact_row_max_bound_error = 0;
   uint64_t exact_row_checks = 0;
   uint64_t exact_row_unavailable = 0;
   uint64_t exact_row_visited_nnz = 0;
   uint64_t exact_row_confirmations = 0;
   uint64_t exact_row_nonfinite = 0;
-  uint64_t exact_row_product_bit_mismatches = 0;
-  uint64_t exact_row_decision_mismatches = 0;
   double compute_dual = 0;
   double compute_dual_btran = 0;
   double compute_dual_price = 0;
@@ -124,11 +112,10 @@ struct HighsNodeLpTiming {
   double proof_rowmax = 0;
   uint64_t proof_rowmax_column_builds = 0;
   uint64_t proof_rowmax_matrix_builds = 0;
-  // V9: computeDual PRICE kernel selection (HBS_EKK_DUAL_ROW_PRICE).
+  // V9: computeDual PRICE kernel selection (row-wise or column scan).
   // compute_dual_price above still times whichever kernel ran; row time is
-  // its subset. Shadow time is extra diagnostic work outside both.
+  // its subset.
   double compute_dual_row_price = 0;
-  double compute_dual_shadow_price = 0;
   uint64_t compute_dual_price_calls = 0;
   uint64_t compute_dual_row_calls = 0;
   // Coefficients visited by the selected kernels, and the nonbasic column
@@ -137,10 +124,8 @@ struct HighsNodeLpTiming {
   uint64_t compute_dual_column_nnz = 0;
   uint64_t compute_dual_row_guard_refusals = 0;
   uint64_t compute_dual_row_dense_refusals = 0;
-  uint64_t compute_dual_shadow_checks = 0;
-  uint64_t compute_dual_shadow_bit_mismatches = 0;
-  // V10: per-pivot partition update of the row-wise matrix
-  // (HBS_EKK_AR_POSITION_UPDATE). ar_update times every HEkk::updateMatrix
+  // V10: per-pivot partition update of the row-wise matrix (positioned or
+  // scanning). ar_update times every HEkk::updateMatrix
   // call, whichever kernel ran, and is nested in factor_update for dual
   // pivots. Map construction can be nested in ar_update; these are
   // inclusive times. V10 retains reserved slots for retired diagnostics.
@@ -152,7 +137,7 @@ struct HighsNodeLpTiming {
   uint64_t ar_position_builds = 0;
   uint64_t ar_position_build_refusals = 0;
   // Slots visited and entries moved by the counting scan before the maps
-  // are built (gate on).
+  // are built.
   uint64_t ar_scan_steps = 0;
   uint64_t ar_scan_entries = 0;
   HighsEkkWorkCounters ekk;
