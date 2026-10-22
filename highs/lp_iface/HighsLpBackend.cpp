@@ -2827,6 +2827,35 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
   } native_check{pin_check_ && !pin_enabled_ && (request.hints & kLpHintBilevelPairTree) &&
                  request.start == LpStart::kWarm ? pin_check_.get() : nullptr, result};
   const auto whole_start=std::chrono::steady_clock::now();
+  // HBS_LP_SLOW_LOG=S (diagnostic, R25): one stderr line per solve taking
+  // more than S seconds (hints, time limit handed in, outcome, which lane
+  // answered, method / IPM / crossover iterations); HBS_LP_SLOW_BT adds the
+  // caller's backtrace.
+  static const double slow_log = [] {
+    const char* e = std::getenv("HBS_LP_SLOW_LOG");
+    return e ? std::atof(e) : -1.0;
+  }();
+  struct SlowScope {
+    const LpSolveRequest& q; const LpSolveResult& r; const int64_t& acc; const int64_t& cl;
+    std::chrono::steady_clock::time_point t0; int64_t acc0, clean0;
+    ~SlowScope() {
+      if (slow_log < 0) return;
+      const double w = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      if (w <= slow_log) return;
+      std::fprintf(stderr, "LPSLOW s=%.3f hints=0x%x tlim=%.3f ilim=%lld status=%d it=%lld engine=%d clean=%d\n",
+                   w, unsigned(q.hints), q.time_limit, (long long)q.iteration_limit, int(r.status),
+                   (long long)r.simplex_iterations, int(acc - acc0), int(cl - clean0));
+      std::fprintf(stderr, "LPSLOW+ method=%d ipm=%lld xo=%lld start=%d presolve=%d\n", int(q.method),
+                   (long long)r.ipm_iterations, (long long)r.crossover_iterations, int(q.start), int(q.presolve));
+      static const bool bt_on = std::getenv("HBS_LP_SLOW_BT") != nullptr;
+      if (bt_on) {
+        void* bt[24];
+        const int nb = backtrace(bt, 24);
+        backtrace_symbols_fd(bt, nb, 2);
+      }
+    }
+  } slow_scope{request, result, pin_stats_.accepted, clean_stats_.answered, whole_start,
+                         pin_stats_.accepted, clean_stats_.answered};
   // M8b: wall and iterations of strong-branching trials / dive solves.
   const int aux_class = (request.hints & kLpHintStrongTrial) ? 0
                       : (request.hints & kLpHintHeurDive) ? 1 : -1;
