@@ -3583,7 +3583,17 @@ LpBackendKind lpBackendFromOptions(const HighsOptions& options) {
 // ---- Cleanup lane (M6b, HBS_PIN_CLEANUP) ---------------------------------------
 // See enablePinCleanup in the header for the contract.
 
+void HighsLpBackend::accumulateCleanKernel() const {
+  if (!clean_ds_) return;
+  const auto& c = clean_ds_->counters();
+  for (int k = 0; k < 10; ++k) clean_stats_.cycles[k] += double(c.cycles[k]);
+  for (int k = 0; k < 7; ++k) clean_stats_.primal_cycles[k] += double(c.primalCycles[k]);
+  for (int k = 0; k < 20; ++k) clean_stats_.extra_cycles[k] += double(c.extraCycles[k]);
+  clean_stats_.refactors += c.refactors;
+}
+
 void HighsLpBackend::dropCleanLane() {
+  accumulateCleanKernel();
   clean_ds_.reset();
   clean_current_ = false;
   clean_need_cold_ = true;
@@ -4165,4 +4175,22 @@ void HighsLpBackend::reportCleanLane() const {
                  (long long)s.sec_iterations, (long long)s.sec_fixed_cols,
                  (long long)s.sec_fixed_rows, (long long)s.sec_costs, s.sec_seconds);
   std::fprintf(stderr, "\n");
+  {
+    // R23: kernel cycles of the lane engines (zero unless HBS_PIN_TIMERS=1).
+    PinCleanupStats k = clean_stats_;
+    if (clean_ds_) {
+      const auto& c = clean_ds_->counters();
+      for (int i = 0; i < 10; ++i) k.cycles[i] += double(c.cycles[i]);
+      for (int i = 0; i < 7; ++i) k.primal_cycles[i] += double(c.primalCycles[i]);
+      for (int i = 0; i < 20; ++i) k.extra_cycles[i] += double(c.extraCycles[i]);
+      k.refactors += c.refactors;
+    }
+    std::fprintf(stderr, "PIN_CLEANUP_KERNEL refactors=%lld gcycles=", (long long)k.refactors);
+    for (int i = 0; i < 10; ++i) std::fprintf(stderr, "%s%.3f", i ? "," : "", k.cycles[i] / 1e9);
+    std::fprintf(stderr, " primal_gcycles=");
+    for (int i = 0; i < 7; ++i) std::fprintf(stderr, "%s%.3f", i ? "," : "", k.primal_cycles[i] / 1e9);
+    std::fprintf(stderr, " extra_gcycles=");
+    for (int i = 0; i < 20; ++i) std::fprintf(stderr, "%s%.3f", i ? "," : "", k.extra_cycles[i] / 1e9);
+    std::fprintf(stderr, "\n");
+  }
 }

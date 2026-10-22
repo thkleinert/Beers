@@ -9,6 +9,7 @@
 #define HIGHS_LP_RELAXATION_H_
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -492,7 +493,21 @@ class HighsLpRelaxation {
   };
   bool faceCanonicalPoint(const std::vector<double>& cost, double dtol,
                           std::vector<double>& out, FaceCanonStats& stats);
+  bool faceCanonicalLane(const std::vector<double>& cost, double obj0,
+                         const double* model_cost, std::vector<double>& out,
+                         FaceCanonStats& stats,
+                         std::chrono::steady_clock::time_point t0,
+                         bool no_persist);
   std::unique_ptr<Highs> face_lp_;
+  // R23 (HBS_PIN_FACE_LP, default on): the face LP as an LpSolverInterface
+  // of the relaxation's backend, solved under kLpHintBilevelCleanup, so the
+  // backend's resident pinlp cleanup lane answers it (sparse bound edits,
+  // native fallback).  Only when that lane exists (HBS_PIN_NODE_LP and
+  // HBS_PIN_CLEANUP on, `highs` backend); else face_lp_ as before.
+  std::unique_ptr<LpSolverInterface> face_lane_;
+  int face_route_ = -1;  // -1 undecided, 0 native face_lp_, 1 face_lane_
+  std::vector<LpIndex> face_edit_index_;
+  std::vector<double> face_edit_lower_, face_edit_upper_;
   std::vector<std::pair<HighsInt, HighsInt>> face_sig_rows_;
   int64_t face_sig_nnz_ = -1;
   std::vector<double> face_col_lower_, face_col_upper_, face_row_lower_,

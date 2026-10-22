@@ -543,6 +543,12 @@ class HighsLpBackend : public LpSolverInterface {
     // seed them), their iterations and seconds.
     int64_t cold_slack = 0, cold_slack_iterations = 0;
     double cold_slack_seconds = 0;
+    // R23: the lane engines' rdtsc kernel counters (HBS_PIN_TIMERS=1),
+    // accumulated over every lane engine of this backend: dual kernels
+    // (DualSimplex::Counters::cycles), primal phase 2 (primalCycles) and the
+    // out-of-kernel blocks (extraCycles); printed as PIN_CLEANUP_KERNEL.
+    double cycles[10] = {}, primal_cycles[7] = {}, extra_cycles[20] = {};
+    int64_t refactors = 0;
   };
   const PinCleanupStats& pinCleanupStats() const { return clean_stats_; }
   // The lane's engine (nullptr before its first solve); counters only.
@@ -658,6 +664,7 @@ class HighsLpBackend : public LpSolverInterface {
   double clean_work_seen_ = 0;
   double clean_rate_ = 0;                  // charged ticks per iteration (EWMA)
   mutable PinCleanupStats clean_stats_;
+  void accumulateCleanKernel() const;
   // Engine `sparse`: the choice is in force (auto selects it).
   bool pinSparse() const {
     return pin_engine_ == PinEngineChoice::kSparse || pin_engine_ == PinEngineChoice::kAuto;
