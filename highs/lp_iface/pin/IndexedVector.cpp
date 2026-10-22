@@ -6,6 +6,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <new>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 namespace pinlp {
 
@@ -161,14 +164,68 @@ void IndexedVector::clear() {
   indexed_ = true;
 }
 
+// R23 (HBS_PIN_PACK_SIMD, default on): the dense pack in blocks of four
+// with SSE2: |v| < drop as one compare per pair, the kept values masked in
+// place, and the kept positions of the block written from a 16-entry table
+// (one 4-lane store, count += popcount).  Same values, same index order as
+// the scalar loop (NaN and -0 included: !(|v| < drop) keeps NaN, a dropped
+// slot becomes +0).
+bool packSimdEnabled() {
+  static const bool on = [] {
+    const char* e = std::getenv("HBS_PIN_PACK_SIMD");
+    return !e || std::atoi(e) != 0;
+  }();
+  return on;
+}
+
+#if defined(__SSE2__)
+namespace {
+struct PackTable {
+  alignas(16) int32_t pos[16][4];
+  int8_t cnt[16];
+  PackTable() {
+    for (int m = 0; m < 16; ++m) {
+      int k = 0;
+      for (int b = 0; b < 4; ++b)
+        if (m & (1 << b)) pos[m][k++] = b;
+      cnt[m] = int8_t(k);
+      for (; k < 4; ++k) pos[m][k] = 0;
+    }
+  }
+};
+const PackTable kPackTable;
+}  // namespace
+#endif
+
 void IndexedVector::pack(double drop) {
   double* const val = val_.data();
   if (!indexed_) {
     // One pass: drop and rebuild the index together (as reindex()).
     int32_t* const idx = idx_.data();
     int n = 0;
+    int i0 = 0;
+#if defined(__SSE2__)
+    if (packSimdEnabled()) {
+      // idx has dim slots and n <= i, so the 4-lane store at idx + n stays
+      // inside [0, i + 4) <= dim for every full block.
+      const __m128d absMask = _mm_castsi128_pd(_mm_set1_epi64x(0x7fffffffffffffffLL));
+      const __m128d vdrop = _mm_set1_pd(drop);
+      for (; i0 + 4 <= dim_; i0 += 4) {
+        const __m128d a = _mm_loadu_pd(val + i0);
+        const __m128d b = _mm_loadu_pd(val + i0 + 2);
+        const __m128d ka = _mm_cmpnlt_pd(_mm_and_pd(a, absMask), vdrop);
+        const __m128d kb = _mm_cmpnlt_pd(_mm_and_pd(b, absMask), vdrop);
+        _mm_storeu_pd(val + i0, _mm_and_pd(a, ka));
+        _mm_storeu_pd(val + i0 + 2, _mm_and_pd(b, kb));
+        const int mask = _mm_movemask_pd(ka) | (_mm_movemask_pd(kb) << 2);
+        const __m128i p = _mm_load_si128(reinterpret_cast<const __m128i*>(kPackTable.pos[mask]));
+        _mm_storeu_si128(reinterpret_cast<__m128i*>(idx + n), _mm_add_epi32(p, _mm_set1_epi32(i0)));
+        n += kPackTable.cnt[mask];
+      }
+    }
+#endif
     // Branch-free: dense results have an unpredictable zero pattern.
-    for (int i = 0; i < dim_; ++i) {
+    for (int i = i0; i < dim_; ++i) {
       const double v = val[i];
       const bool keep = !(std::fabs(v) < drop);
       val[i] = keep ? v : 0.0;
