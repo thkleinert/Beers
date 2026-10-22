@@ -1470,6 +1470,22 @@ class DualSimplex {
   int stallCount_ = 0;
   double shiftObjective_ = 0;
   double perturbBaseOrig_ = 0;  // native-like perturbation base (load)
+  // R23 (HBS_PIN_PERTURB_CACHE, default on): per structural, the
+  // status-independent part of perturbAtEntry's shift, |xi_j| =
+  // ((((1 + r_j)(1 + |c_j|)) base) mult) sc_j (0: not perturbable by cost),
+  // and the sign of c_j for boxed columns; the shift is sigma_j |xi_j|,
+  // bitwise the expression it replaces (round-to-nearest is sign
+  // symmetric).  Rebuilt when a parameter of the formula changes; a column
+  // entry when its base cost changes.
+  std::vector<double> perturbMag_;
+  std::vector<uint8_t> perturbCostNonNeg_;
+  bool perturbMagValid_ = false;
+  double perturbMagKey_[2] = {0, 0};  // base, multiplier of the cache
+  int perturbMagScaled_ = -1;
+  bool perturbMagZeroOnly_ = false, perturbMagUniform_ = false;
+  uint64_t perturbMagSeed_ = 0;
+  void perturbMagEntry(int j);
+  void perturbMagRefresh();
   int degenerateSteps_ = 0;
   bool tieLadderEngaged_ = false;
   bool perturbFreeAborted_ = false;  // R2: this solve's entry perturbation was dropped

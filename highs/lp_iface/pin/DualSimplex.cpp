@@ -338,6 +338,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   state_.resize(n_, m_);
   baseCost_.assign(size_t(nm), 0.0);
   costNzDirty_ = true;
+  perturbMagValid_ = false;
   scale_.resize(size_t(nm));
   tolP_.resize(size_t(nm));
   tolD_.resize(size_t(nm));
@@ -3696,6 +3697,46 @@ void DualSimplex::adaptPerturb() {
                  (long long)solveIterations_, degenerateSteps_, state_.shifted.size());
 }
 
+void DualSimplex::perturbMagEntry(int j) {
+  // The status-independent factors of perturbAtEntry's formula, in its
+  // evaluation order.
+  if (perturbZeroCostOnly && baseCost_[size_t(j)] != 0) {
+    perturbMag_[size_t(j)] = 0;
+    perturbCostNonNeg_[size_t(j)] = 1;
+    return;
+  }
+  const double sc = (perturbScaled == 1 || perturbScaled == 3) ? 1.0
+                    : perturbScaled == 5 ? std::min(1.0, scale_[size_t(j)])
+                    : perturbScaled == 6 ? std::max(1.0, scale_[size_t(j)])
+                                         : scale_[size_t(j)];
+  const double c = baseCost_[size_t(j)] / sc;
+  uint64_t h = (perturbSeed + 1) * 0x9e3779b97f4a7c15ull ^ (uint64_t(j) * 0xbf58476d1ce4e5b9ull);
+  h ^= h >> 31;
+  h *= 0x94d049bb133111ebull;
+  h ^= h >> 29;
+  const double r = perturbUniform ? 0.0 : double(h >> 11) * (1.0 / 9007199254740992.0);
+  perturbCostNonNeg_[size_t(j)] = c >= 0 ? 1 : 0;
+  perturbMag_[size_t(j)] = (1 + r) * (1 + std::fabs(c)) * perturbBaseOrig_ * entryPerturbMultiplier * sc;
+}
+
+void DualSimplex::perturbMagRefresh() {
+  if (perturbMagValid_ && perturbMag_.size() == size_t(n_) && perturbMagKey_[0] == perturbBaseOrig_ &&
+      perturbMagKey_[1] == entryPerturbMultiplier && perturbMagScaled_ == perturbScaled &&
+      perturbMagZeroOnly_ == perturbZeroCostOnly && perturbMagUniform_ == perturbUniform &&
+      perturbMagSeed_ == perturbSeed)
+    return;
+  perturbMag_.resize(size_t(n_));
+  perturbCostNonNeg_.resize(size_t(n_));
+  for (int j = 0; j < n_; ++j) perturbMagEntry(j);
+  perturbMagKey_[0] = perturbBaseOrig_;
+  perturbMagKey_[1] = entryPerturbMultiplier;
+  perturbMagScaled_ = perturbScaled;
+  perturbMagZeroOnly_ = perturbZeroCostOnly;
+  perturbMagUniform_ = perturbUniform;
+  perturbMagSeed_ = perturbSeed;
+  perturbMagValid_ = true;
+}
+
 void DualSimplex::perturbAtEntry(bool repair) {
   CycleScope scope_(counters_.extraCycles[1]);
   // Native-like cost perturbation (as the reference solver's dual simplex
@@ -3714,7 +3755,12 @@ void DualSimplex::perturbAtEntry(bool repair) {
   perturbFreeAborted_ = false;
   if (!(perturbBaseOrig_ > 0)) return;
   // Shift of structural j (0: not perturbed).
-  auto shiftOf = [&](int j) -> double {
+  static const bool cacheOn = [] {
+    const char* e = std::getenv("HBS_PIN_PERTURB_CACHE");
+    return !e || std::atoi(e) != 0;
+  }();
+  if (cacheOn) perturbMagRefresh();
+  auto shiftOfFormula = [&](int j) -> double {
     const uint8_t st = s.status[size_t(j)];
     if (st == kVarFixed || st == kVarFree) return 0;
     if (s.cost[size_t(j)] != baseCost_[size_t(j)]) return 0;
@@ -3739,6 +3785,26 @@ void DualSimplex::perturbAtEntry(bool repair) {
     h ^= h >> 29;
     const double r = perturbUniform ? 0.0 : double(h >> 11) * (1.0 / 9007199254740992.0);
     return sigma * (1 + r) * (1 + std::fabs(c)) * perturbBaseOrig_ * entryPerturbMultiplier * sc;
+  };
+  // R23: the cached form (perturbMag_): same value bit for bit.
+  const double* const pmag = perturbMag_.data();
+  const uint8_t* const pnonneg = perturbCostNonNeg_.data();
+  auto shiftOf = [&](int j) -> double {
+    if (!cacheOn) return shiftOfFormula(j);
+    const double mag = pmag[j];
+    if (mag == 0) return 0;
+    const uint8_t st = s.status[size_t(j)];
+    if (st == kVarFixed || st == kVarFree) return 0;
+    if (s.cost[size_t(j)] != baseCost_[size_t(j)]) return 0;
+    const double lo = s.lower[size_t(j)], up = s.upper[size_t(j)];
+    const bool lf = lo > -kLpInf, uf = up < kLpInf;
+    if (lf && uf) {
+      if (lo == up) return 0;
+      return pnonneg[j] ? mag : -mag;
+    }
+    if (lf) return mag;
+    if (uf) return -mag;
+    return 0;
   };
   rowRhs_.clear();
   bool deltaReady = false;  // alphaRow_ holds the d change of the basic shifts
@@ -5235,6 +5301,7 @@ void DualSimplex::setBaseCost(int j, double c) {
   if (c == old) return;
   baseCost_[size_t(j)] = c;
   costNzDirty_ = true;
+  if (perturbMagValid_ && size_t(j) < perturbMag_.size()) perturbMagEntry(j);
   if (!costEdited_[size_t(j)]) {
     costEdited_[size_t(j)] = 1;
     costEditList_.push_back(j);
@@ -6392,6 +6459,7 @@ void DualSimplex::resizeRowArrays() {
   }
   baseCost_.resize(size_t(nm));
   for (int v = n_; v < nm; ++v) baseCost_[size_t(v)] = 0;
+  perturbMagValid_ = false;
   avoidMask_.clear();
   pCand_.clear();
   pInCand_.assign(size_t(nm), 0);
