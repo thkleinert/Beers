@@ -675,6 +675,19 @@ if(BUILD_BILEVEL)
   set_tests_properties(hbs_pin_probe_value_gate_ns1688347_highs_bnb PROPERTIES
     ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PROBE_TRACE=1")
 
+  # R24: the route's cap-out run counts misses (HBS_PROBE_CAPOUT_MISSRUN=1):
+  # a forced side that converges without refuting re-pauses the LP instead
+  # of lifting the pause.  neos-1337307_50_50 (all 6 decisions from
+  # propagation): the fallback scan must re-pause after converged misses,
+  # keep its 6 sides and prove the optimum.
+  _hbs_test(hbs_pin_probe_capout_missrun_neos-1337307
+            "benchmark-pure-integer/neos-1337307_50_50" 60 ""
+            --require-optimal
+            --require "Compl. probe +6 sides decided"
+            --require "LP paused again for [0-9]+ evals after a converged miss")
+  set_tests_properties(hbs_pin_probe_capout_missrun_neos-1337307_highs_bnb PROPERTIES
+    ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PROBE_TRACE=1")
+
   # Brute force (brief Section 6, test 2): small hand-built synthetic
   # instance (n<=15), enumerate every binary leader assignment, and check
   # the real B&C solver (both sd_cut and the exact HBS_SD_EXACT row)

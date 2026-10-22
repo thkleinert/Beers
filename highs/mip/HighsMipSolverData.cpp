@@ -124,6 +124,19 @@ struct ProbeEnvConfig {
   // 8 evals; a retry that caps again doubles the pause, a converging retry
   // resets it.
   int capout;
+  // HBS_PROBE_CAPOUT_MISSRUN (R24, default 1; engine route with restore
+  // `rebase` only, native passes unchanged): the cap-out run is a run of
+  // MISSES, not of consecutive cap-outs.  A forced side that converges
+  // without refuting neither ends the run nor (as a retry) lifts the
+  // pause -- it re-pauses at the same length; only an LP refutation resets
+  // both.  Native's chained sides start from the previous capped state, so
+  // after the first cap-out its retries cap again and the pause doubles to
+  // the end of the loop; the engine restores every side from the base
+  // checkpoint, its sides alternate converged misses and cap-outs, and the
+  // consecutive-cap-out run never reached the effort floor
+  // (nursesched-medium-hint03: 0 decisions, 9.5 vs 3.5 effort-s, probe
+  // 14.1 vs 6.6 s native).
+  int capout_missrun;
   // HBS_PROBE_ITERLIMIT (default 200; <= 0 or unparsable = default): the
   // per-solve simplex iteration cap of EVERY probe LP (serial, parallel
   // workers, background copy).
@@ -214,6 +227,7 @@ const ProbeEnvConfig& probeEnv() {
     c.trace = flagSet("HBS_PROBE_TRACE");
     c.tail_min = dblKnob("HBS_PROBE_TAIL_MIN", 2.0);
     c.capout = intKnob("HBS_PROBE_CAPOUT", 3);
+    c.capout_missrun = intKnob("HBS_PROBE_CAPOUT_MISSRUN", 1);
     c.iter_limit = intKnob("HBS_PROBE_ITERLIMIT", 200);
     if (c.iter_limit <= 0) c.iter_limit = 200;
     c.rebase_cap = intKnob("HBS_PIN_PROBE_REBASE_CAP",
@@ -1734,7 +1748,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   int capout_run = 0;
   bool lp_off = false;
   size_t capout_pause = 8, capout_resume_at = 0;
-  size_t capout_pauses = 0;
+  size_t capout_pauses = 0, capout_miss_repauses = 0;
   const double capout_secs = kProbeCapoutSecs;
   double capout_run_effort0 = 0.0;  // effort at the start of the current run
   // The LP holds un-flushed state (the last eval's force, or a decision's
@@ -1755,6 +1769,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   // clock (it is checkpoint upkeep, not a probe).
   const bool rebase_mode =
       use_lp && HighsLpRelaxation::pinProbeMode() == 4;
+  const bool capout_missrun = rebase_mode && probeEnv().capout_missrun != 0;
   size_t dec_since_ckpt = 0;
   // M11c: a base re-solve that hit its cap; its end state is the checkpoint
   // and the next LP-backed eval continues it (see ProbeEnvConfig::rebase_cap).
@@ -1963,6 +1978,22 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
           // the rest of the checkpoint basis stays optimal (square47's
           // pre-sniff alternated 1-pivot sides and capped sides: 8 instead
           // of native's 4 solves of up to 1000 iterations, +17 s).
+        } else if (capout_missrun && capout_run > 0 &&
+                   !(st == HighsLpRelaxation::Status::kInfeasible ||
+                     (lp->unscaledDualFeasible(st) &&
+                      lp->getObjective() >= cutoff))) {
+          // R24 (ProbeEnvConfig::capout_missrun): a converged miss keeps
+          // the run (and its effort) going; as a retry it pauses again.
+          if (lp_off) {
+            capout_resume_at = dbg_scanned + capout_pause;
+            ++capout_pauses;
+            ++capout_miss_repauses;
+            if (probeEnv().trace && capout_miss_repauses <= 4)
+              fprintf(stderr,
+                      "[probe-capout] LP paused again for %zu evals after a "
+                      "converged miss (%zu evals, %zu decisions)\n",
+                      capout_pause, dbg_scanned, out.size());
+          }
         } else {
           capout_run = 0;
           if (lp_off) {
@@ -2941,11 +2972,12 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
             "decided=%zu stall_limit=%zu forced-obj[min=%.6g max=%.6g] "
             "cutoff=%.6g value-gate=%d idle/moving batches=%zu/%zu "
             "gate-aborts=%zu gate-max-run=%zu cascade=%zu "
-            "informative-idle=%zu\n",
+            "informative-idle=%zu capout-pauses=%zu miss-repauses=%zu\n",
             dbg_scanned, dbg_prop + dbg_lpref, dbg_prop, dbg_lpref, out.size(),
             stall_limit, dbg_minobj, dbg_maxobj, cutoff, value_gate,
             value_idle_batches, value_eff_batches, value_aborts,
-            value_max_run, dec_cascade, value_cascade_batches);
+            value_max_run, dec_cascade, value_cascade_batches,
+            capout_pauses, capout_miss_repauses);
   if (probeEnv().trace && (propsweep_on || redcost_on))
     fprintf(stderr, "[probe-opts] sweep-decisions=%zu redcost-fixes=%zu\n",
             sweep_decisions, redcost_fixes);
@@ -3016,12 +3048,13 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
                  "PROBEPASS pass=%d par=%d evals=%zu lp_solves=%zu iters=%lld "
                  "lp_s=%.6f pass_s=%.6f prop_ref=%zu lp_ref=%zu decisions=%zu "
                  "proved=%d cutoff=%.10g idle_batches=%zu moving_batches=%zu "
-                 "cascade=%zu\n",
+                 "cascade=%zu capout_pauses=%zu miss_repauses=%zu\n",
                  census_pass, share ? 1 : 0, dbg_scanned, census_solves,
                  (long long)census_iters, census_lp_s,
                  mipsolver.timer_.read() - census_pass_t0, dbg_prop, dbg_lpref,
                  out.size(), int(proved), cutoff, value_idle_batches,
-                 value_eff_batches, dec_cascade);
+                 value_eff_batches, dec_cascade, capout_pauses,
+                 capout_miss_repauses);
   // Signal closure to the peer workers of a parallel pass (their drains and
   // the shared cancel pick it up).
   if (share && proved) share->proved.store(true, std::memory_order_relaxed);
