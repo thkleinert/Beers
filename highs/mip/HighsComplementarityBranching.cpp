@@ -818,6 +818,11 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   HighsLambdaCleanup& lc = mipdata.lambda_cleanup_;
   std::vector<double> lc_dual, lc_float;
   bool lc_ok = false;
+  // The pair values the cleanup computed at (sol, localdom), reused by the
+  // candidate loop below (HBS_LAMBDA_CLEANUP_SHARE_PV); dropped when an
+  // overlay incumbent attempt runs in between.
+  const std::vector<HighsMipSolverData::ComplementarityPairValue>* lc_pv =
+      nullptr;
   // HBS_FACE_CANON_NOCLEANUP=1: the canonical point's own duals already
   // minimise a fixed weighted dual mass over the face, so the auxiliary
   // cleanup LP is skipped and the product reads them directly.
@@ -855,6 +860,8 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
       return true;
     }
     lc_ok = lc_res == HighsLambdaCleanup::Result::kCleaned;
+    if (lambdaCleanupSharePairValues())
+      lc_pv = lambdaCleanupPairValues(lambdaCleanupWorker_, sol);
     if (lc_ok && lp->getFractionalIntegers().empty() &&
         lp->unscaledPrimalFeasible(lp->getStatus())) {
       // Gap-zero incumbent hunt: if the cleaned duals resolve every pair,
@@ -880,6 +887,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
                      lp->getObjective(), mipdata.upper_limit, (int)nviol, maxviol);
       }
       if (mipdata.complementarityFeasible(overlay)) {
+        lc_pv = nullptr;
         ++lc.gapzero_nodes_;
         ++lc.incumbent_attempts_;
         double cutoffbnd = getCutoffBound();
@@ -936,7 +944,8 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
     // the question is what is still open in THIS node.  Without it a node
     // LP that is only scaled-optimal reports violations of pairs the node
     // has already resolved -- see the comment on the no-op guard below.
-    auto pairval = mipdata.complementarityPairValue(i, sol, &localdom);
+    auto pairval = lc_pv ? (*lc_pv)[i]
+                         : mipdata.complementarityPairValue(i, sol, &localdom);
     // A pair is a branching candidate only if it fails the same per-part
     // test the leaf check uses; the product is used only for scoring.
     if (!pairval.valid || pairval.violation <= feastol) continue;

@@ -116,6 +116,15 @@ bool lambdaCleanupEnabled() {
   return on;
 }
 
+// HBS_LAMBDA_CLEANUP_SHARE_PV (R26, DEFAULT ON): the branching candidate
+// loop reads the pair values run() computed at the same point and domain
+// instead of evaluating every pair again (bitwise the same values).
+bool lambdaCleanupSharePairValues() {
+  static const bool on = highs::bilevel::util::hbs_env_on(
+      "HBS_LAMBDA_CLEANUP_SHARE_PV", true);
+  return on;
+}
+
 bool lambdaCleanupFastLane() {
   static const bool on = highs::bilevel::util::hbs_env_on(
       "HBS_LAMBDA_CLEANUP_FASTLANE", true);
@@ -148,7 +157,18 @@ struct HighsLambdaCleanupWorker::Scratch {
   std::vector<double> zeros, w, vals;
   std::vector<LpIndex> idx;
   std::vector<double> v1, v2;
+  // pv holds the pair values of the last run() call at pv_sol (see
+  // lambdaCleanupPairValues)
+  bool pv_filled = false;
+  const std::vector<double>* pv_sol = nullptr;
 };
+
+const std::vector<HighsMipSolverData::ComplementarityPairValue>*
+lambdaCleanupPairValues(const HighsLambdaCleanupWorker& worker,
+                        const std::vector<double>& sol) {
+  const HighsLambdaCleanupWorker::Scratch* sc = worker.scratch.get();
+  return sc && sc->pv_filled && sc->pv_sol == &sol ? &sc->pv : nullptr;
+}
 
 HighsLambdaCleanupWorker::HighsLambdaCleanupWorker() : scratch(new Scratch()) {}
 HighsLambdaCleanupWorker::~HighsLambdaCleanupWorker() = default;
@@ -569,6 +589,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     const HighsMipSolverData& mipdata, const HighsDomain& localdom,
     const std::vector<double>& sol, HighsLambdaCleanupWorker& worker,
     std::vector<double>& cleaned_dual, std::vector<double>& cleaned_float) {
+  worker.scratch->pv_filled = false;
   if (!built) return Result::kFallback;
   const double feastol = mipdata.feastol;
   const HighsInt numpairs = mipdata.numComplementarityPairs();
@@ -584,6 +605,8 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     pv[i] = mipdata.complementarityPairValue(i, sol, &localdom);
     if (pv[i].valid && pv[i].violation > feastol) ++num_violated;
   }
+  worker.scratch->pv_filled = true;
+  worker.scratch->pv_sol = &sol;
   if (num_violated == 0) return Result::kFallback;
 
   ++calls_;
