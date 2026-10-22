@@ -636,10 +636,13 @@ if(BUILD_BILEVEL)
   set_tests_properties(hbs_pin_probe_rebase_interKP-400-100-4-3_highs_bnb PROPERTIES
     ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PIN_NODE_LP_REPORT=1")
 
-  # The probe route keeps the fixings of idle batches by default (the R18
-  # value gate is opt-in): on h80x6320d the gate cut the decided sides from
-  # 4294 to 867 and the root bound after separation from 36554 to 16356.
-  # Root-only run; the probe must decide a four-digit number of sides.
+  # The probe route keeps the fixings of informative idle batches: with the
+  # R18 value gate alone (HBS_PROBE_VALUE_GATE=1) h80x6320d's decided sides
+  # fell from 4294 to 867 (4292 of them are propagation refutations) and the
+  # root bound after separation from 36554 to 16356; the default gate (5,
+  # R24) counts propagation refutations and decision cascades as
+  # information.  Root-only run; the probe must decide a four-digit number
+  # of sides.
   _hbs_test(hbs_pin_probe_keeps_idle_fixings_h80x6320d
             "benchmark-mixed-integer/h80x6320d_0_100" 12 ""
             --require "Compl. probe +[1-9][0-9][0-9][0-9]+ sides decided")
@@ -657,6 +660,20 @@ if(BUILD_BILEVEL)
             --require "value-gate=1 idle/moving batches=[0-9]+/[1-9][0-9]*")
   set_tests_properties(hbs_pin_probe_value_gate_interKP-400-100-4-3_highs_bnb PROPERTIES
     ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PROBE_VALUE_GATE=1;HBS_PROBE_TRACE=1")
+
+  # R24: the default value gate (HBS_PROBE_VALUE_GATE=5) stops a pass whose
+  # decisions are idle in every sense -- base re-solves without a pivot, no
+  # propagation cascade, LP refutations only.  ns1688347: the route decided
+  # 30 such sides over all 1376 evals (3.4 s; native 7 sides, 0.9 s); the
+  # gate must hand out idle verdicts only, abort a side and stop the pass
+  # below 25 decisions, and the optimum must be proven.
+  _hbs_test(hbs_pin_probe_value_gate_ns1688347
+            "benchmark-pure-integer/ns1688347_0_100" 60 ""
+            --require-optimal
+            --require "Compl. probe +([1-9]|1[0-9]|2[0-4]) sides? decided"
+            --require "value-gate=5 idle/moving batches=[1-9][0-9]*/0 gate-aborts=[1-9]")
+  set_tests_properties(hbs_pin_probe_value_gate_ns1688347_highs_bnb PROPERTIES
+    ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PROBE_TRACE=1")
 
   # Brute force (brief Section 6, test 2): small hand-built synthetic
   # instance (n<=15), enumerate every binary leader assignment, and check

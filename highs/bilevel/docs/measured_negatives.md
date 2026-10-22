@@ -285,6 +285,28 @@ to OFF). **Floor the probe copy's tick charge from its parent's native
 sample**, **probe restore modes chain / base / optimal**: no change to the
 pass length.
 
+### Probe decision-value gate refinement (R24, 2026-10-22)
+
+Shipped: `HBS_PROBE_VALUE_GATE=5` (bit 4: propagation refutations and
+decision cascades make a batch informative). Tried and rejected on the way:
+**propagate every decision while the gate is on** (to have each batch's
+cascade complete at its own verdict): h80x6320d fell from 4294 to 3
+decisions. Its fixings are rediscovered one by one as propagation
+refutations of the evals while the decision cascade waits for its 8th
+decision; propagated at once they become 779 cascade bound changes, the
+first 50 evals then refute nothing by propagation and the adaptive
+per-eval propagation switches itself off for the rest of the pass. The
+shipped gate keeps the 8-decision cadence and withholds the verdict until
+the group has propagated. **An engine tick floor per row** (to align the
+probe gates' wall with native's): over 31 probe passes native's ticks per
+iteration range 3.4-331 per row and native's ticks per wall-microsecond
+222-1408, so no per-row or per-wall rule reproduces native's clock; the
+engine/native tick ratio spans 0.01-2.7 on the same panel. **Ratio-test
+knobs on mushroom-best's probe sides** (`HBS_PIN_PERTURB_TIES=0`: 7.2k ->
+35.6k iterations; `HBS_PIN_TIE_BREAK=2`, `HBS_PIN_TIE_PINNED_ROWS=10000`:
+iterations and per-iteration cost unchanged).
+(`~/benchmarks/pin-node-lp-20261018/reports/R24-probe-root-losses.md`.)
+
 ### Probe decision-value gate (R18, 2026-10-21) -- default withdrawn
 
 **Withdrawn as default (2026-10-21, lungo campaign on b2a2a57c7):** with the
