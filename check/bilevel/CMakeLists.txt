@@ -979,6 +979,21 @@ if(BUILD_BILEVEL)
   add_test(NAME hbs_node_padm_load_independent
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_padm_budget.py"
       load "$<TARGET_FILE:highs-bilevel-bin>" "${HBS_INSTANCE_ROOT}")
+  # PADM's one work measure, max(update + build/64, iterations x pricing
+  # floor), read by the clamp callback and charged by synthetic_ticks()
+  # alike (docs/determinism.md, "PADM work measure"):
+  #  * work_measure: deterministic, node PADM at every node; every traced
+  #    block solve obeys the formula, callback and charge agree, both an
+  #    INVERT-bound and a pricing-bound solve occur; HBS_PADM_TICKS_PER_NZ=0
+  #    control charges the factor work alone.
+  #  * work_wall: wall mode with and without an incumbent; no tick clamp,
+  #    the same measure, and per-call wall limits on the persistent models.
+  add_test(NAME hbs_padm_work_measure
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_padm_budget.py"
+      measure "$<TARGET_FILE:highs-bilevel-bin>" "${HBS_INSTANCE_ROOT}")
+  add_test(NAME hbs_padm_work_wall
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_padm_budget.py"
+      wall "$<TARGET_FILE:highs-bilevel-bin>" "${HBS_INSTANCE_ROOT}")
 
   # ---------------------------------------------------------------------------
   # User-defined bilevel heuristics (highs/bilevel/core/bilevel_heuristic.h,

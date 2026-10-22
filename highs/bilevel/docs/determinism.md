@@ -393,8 +393,76 @@ budget). Before the fix it ran to the deadline.
   auxiliary LPs is 0.3-3% of their work, and no single solve reaches 0.13x.
   The tree LP's share is 1.4-4.3% (ic97_potential 11%). Only PADM's 1st
   block on neos-1337307_0_100 is heavy: 8 of 24 solves, up to 327x.
-- PRICE/CHUZC work is not counted either. nw04-0.100000 (87k columns) spent
+- PRICE/CHUZC work was not counted either. nw04-0.100000 (87k columns) spent
   24 s of wall in node PADM for 1 s charged at `-t 120`, before and after
-  this fix.
+  this fix. Closed by the pricing floor, next section.
 - A MIP 1st block (`mip-lp` with certified integrality) still cannot be
   tick-clamped. In deterministic mode only the global deadline bounds it.
+
+# PADM work measure: factor work and pricing floor (2026-10-22)
+
+PADM charges every LP block solve ONE quantity, used both by the clamp
+callback (`arm_tick_clamp`, read at every simplex iteration) and by
+`synthetic_ticks()` after the solve (`charge_solve`):
+
+    work = max(update ticks + build ticks / 64,
+               iterations x HBS_PADM_TICKS_PER_NZ x nnz(A))
+
+The first term is the factor work of the previous section (FTRAN/BTRAN/DSE
+updates plus INVERT). The second is a pricing floor: native ticks leave PRICE
+and CHUZC free, and on a wide block with a tiny basis they are nearly all of
+an iteration. nw04-0.100000's node-PADM 1st block (37 rows, 87482 columns,
+724k nonzeros) charged 2950 ticks per primal iteration against 1.65 ms of
+wall (3.5e5 ticks at the 2.1e8/s policy rate); one node-PADM run with a
+14.5 s budget ran a 109618-iteration LP for 165 s and was charged 0.33 s.
+With `HBS_PIN_NODE_LP=1` that one run cost 64% of the B&B wall and left 1025
+nodes against 3056 with native node LPs. Over the PADM blocks of 16
+instances wall per iteration measured 0.47-1.55 ticks per nonzero wherever
+the matrix term dominates; the default 0.5 is the conservative end
+(feature branch T1, c9b89b8bb3, 2026-10-19: nw04 `-t 300` 3571 / 4843 nodes
+native / pin, before 3056-3240 / 971-1025; node-PADM effort/wall 1.0-1.3;
+trees unchanged on drayage, neos-1337307, cap6000, xuLarge1000-1,
+bmilplib_410, general30 and interKP).
+
+Why the maximum, not the sum: the floor was calibrated against the whole
+wall of an iteration, factor solves included, so adding it to the factor
+work would charge those twice wherever it binds. Where the factor work binds
+(an INVERT-heavy solve) the floor adds nothing, and the build work is charged
+in full. The T1 floor was max(native update ticks, floor); merged onto the
+INVERT accounting it takes the factor work as its first term, so neither
+mechanism replaces the other (neos-1337307_0_100 at `-t 60`, Linux: one
+1st-block solve 3.76e8 build / 64 against a 1.42e8 floor and 4.9e6 update
+ticks, stopped by the 1x clamp at its budget; ns1688347, mine-90 and
+bmilplib_110 have 7-9 pricing-bound solves each).
+
+Iteration scope: the callback reads `simplex_iteration_count` from
+`HEkk::bailout`, and `charge_solve` reads `getInfo().simplex_iteration_count`
+after the run. Both are the per-run counter (`Highs::run` zeroes it at entry),
+on the persistent block models too, so the floor never accumulates over
+earlier solves. The clamp stops within one iteration (or one refactorization)
+of its cap, and the callback's last reading equals the booked charge when
+the solve ends on an iteration boundary.
+
+Unchanged: the clamp policy (node PADM clamps every solve only in
+deterministic mode, 1x with an incumbent and 5x without; root lanes 1x;
+serial root unclamped), the cumulative-clock `time_limit` offset, and wall
+mode (no tick clamp; the measure is still what `ticks_used()` reports and
+what the root lanes' tick budget reads). Still uncharged by the floor: a MIP
+1st block (its iterations run on internal LPs with other matrices, which the
+outer model can neither see nor clamp; only its factor work at the outer
+level is counted) and barrier iterations (crossover's simplex iterations are
+not in `simplex_iteration_count`). Some primal solves have a per-iteration
+cost the nonzero count does not explain (neos-1337307_0_100: one block LP at
+531 us/iteration against 128 us normally).
+
+`HBS_PADM_TICKS_PER_NZ=0` restores the factor-work measure alone.
+`HBS_PADM_SUBSOLVE_TRACE` prints one `[padm-sub]` line per LP block solve
+(both terms, the charge, the callback's last reading, the clamp, the
+per-call time limit and the run clock at its start).
+ctest: `hbs_padm_work_measure` (deterministic; every traced solve obeys the
+formula, callback and charge agree, `synthetic_ticks()` grows by the charge,
+per-solve iteration counts; both an INVERT-bound and a pricing-bound solve
+must occur; floor-off control) and `hbs_padm_work_wall` (wall mode with and
+without an incumbent: no clamp, same measure, no block solve stops on its
+time limit before that limit elapsed in its own wall time);
+`hbs_node_padm_work_budget` checks the same measure in its two clamped runs.
