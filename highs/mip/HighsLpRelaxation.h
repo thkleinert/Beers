@@ -192,6 +192,14 @@ class HighsLpRelaxation {
   int last_probe_engine_ = 0;
   bool probe_ckpt_ = false;  // pinProbeCheckpoint holds an engine checkpoint
   bool probe_restore_due_ = false;  // mode 3: the last solve was not Optimal
+  // R25 (pinProbeChainRows): the last probe side was an engine solve
+  // stopped by its iteration cap; the point and the basic columns of the
+  // checkpoint (taken after an Optimal solve on a large enough LP).
+  bool probe_last_capped_ = false;
+  bool probe_base_x_ = false;
+  std::vector<double> probe_base_col_, probe_base_row_;
+  std::vector<uint8_t> probe_base_basic_;
+  bool probe_last_chained_ = false;
   // R9 (HBS_PIN_PROBE_GUARD): wall-rate guard of the probe route on this LP
   // object, on capped solves (exactly the cap's iterations on either
   // solver).  The engine answers the probe solves; once its capped solves
@@ -306,7 +314,11 @@ class HighsLpRelaxation {
   // replays the bound edits since the checkpoint.
   static int pinProbeMode();
   bool pinProbeCheckpoint();
-  void pinProbeRestore();
+  // dom (a forced side's domain before its solve, rebase mode): see
+  // pinProbeChainRows.  The base re-solve passes none and always restores.
+  void pinProbeRestore(const HighsDomain* dom = nullptr);
+  static int pinProbeChainRows();
+  bool lastProbeChained() const { return probe_last_chained_; }
   // HBS_PIN_PROBE_RESTORE=optimal: a probe solve that ends Optimal becomes the
   // checkpoint; after any other outcome (cutoff, infeasible, limit) the
   // next probe solve starts from the last checkpoint instead.
@@ -320,6 +332,8 @@ class HighsLpRelaxation {
   void pinProbeResetCheckpoint() {
     probe_ckpt_ = false;
     probe_restore_due_ = false;
+    probe_last_capped_ = false;
+    probe_base_x_ = false;
   }
   int lastProbeEngineOutcome() const { return last_probe_engine_; }
   // R9: the pre-sniff copy runs under the main LP's sniff guard and hands

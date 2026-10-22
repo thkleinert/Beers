@@ -429,20 +429,95 @@ bool HighsLpRelaxation::pinProbeCheckpoint() {
   const bool pair_model = mipsolver.mipdata_->integral_cols.empty() &&
                           mipsolver.mipdata_->numComplementarityPairs() > 0;
   if (!backend->seedProbeEngine(!pair_model)) return false;
+  const bool base_optimal = currentLpStatus() == LpStatus::kOptimal &&
+                            lpsolver->primalValuesValid();
   probe_ckpt_ = lpsolver->saveIterate() == LpReturn::kOk &&
                 backend->hasSavedPinIterate();
+  probe_last_capped_ = false;
+  probe_base_x_ = false;
+  const int chain_rows = pinProbeChainRows();
+  if (probe_ckpt_ && base_optimal && chain_rows > 0 && pinProbeMode() == 4 &&
+      lpsolver->numRows() >= chain_rows) {
+    LpBasis basis;
+    if (lpsolver->getBasis(basis) == LpReturn::kOk && basis.valid &&
+        basis.col_status.size() == size_t(lpsolver->numCols())) {
+      probe_base_col_ = lpsolver->colValues();
+      probe_base_row_ = lpsolver->rowValues();
+      probe_base_basic_.resize(basis.col_status.size());
+      for (size_t j = 0; j < basis.col_status.size(); ++j)
+        probe_base_basic_[j] = basis.col_status[j] == LpBasisStatus::kBasic;
+      probe_base_x_ = true;
+    }
+  }
   return probe_ckpt_;
 }
 
+// R25 (HBS_PIN_PROBE_CHAIN_CAPPED_ROWS, default 10000; 0 off; rebase mode
+// only): on LPs with at least this many rows, a forced side after an
+// engine side that hit its iteration cap starts from that capped end state
+// (as native's warm chain does) instead of the base checkpoint, when the
+// base point violates one of the side's new bounds on a row or on a column
+// nonbasic at the base.  From the base, such a side shifts the basic values
+// by a dense B^-1 a_j and its pivots leave on rows through the dense part
+// of B^-1 (square47: 2220 rho nonzeros per iteration, PRICE over the whole
+// matrix, 9-10 ms/it); each capped side restored there pays that again,
+// while from the capped state the leaving rows are sparse logicals
+// (1-2.5 ms/it, native's chained sides too).  The base stays the start of
+// the no-op sides: a base point that satisfies the new bounds is optimal
+// at once, and a basic forced column leaves in about one pivot (square47's
+// pre-sniff alternates such sides with capped ones).  Pure chaining
+// (HBS_PIN_PROBE_RESTORE=chain) loses on nursesched-medium-hint03,
+// neos-950242 and opm2-z10-s4, whose sides converge from the base.
+int HighsLpRelaxation::pinProbeChainRows() {
+  static const int rows = [] {
+    const char* v = std::getenv("HBS_PIN_PROBE_CHAIN_CAPPED_ROWS");
+    return v ? std::max(0, std::atoi(v)) : 10000;
+  }();
+  return rows;
+}
+
 void HighsLpRelaxation::pinProbeAfterSolve(Status st) {
-  if (pinProbeMode() != 3 || !pin_probe_context_) return;
+  if (!pin_probe_context_) return;
+  probe_last_capped_ = probe_base_x_ && last_probe_engine_ == 1 &&
+                       currentLpStatus() == LpStatus::kIterationLimit;
+  if (pinProbeMode() != 3) return;
   probe_restore_due_ = st != Status::kOptimal;
   if (!probe_restore_due_) pinProbeCheckpoint();
 }
 
-void HighsLpRelaxation::pinProbeRestore() {
+void HighsLpRelaxation::pinProbeRestore(const HighsDomain* dom) {
+  probe_last_chained_ = false;
   if (!probe_ckpt_ || !probeGuardRoutes()) return;
   if (pinProbeMode() == 3 && !probe_restore_due_) return;
+  if (dom && probe_last_capped_ && probe_base_x_ &&
+      probe_base_col_.size() == size_t(lpsolver->numCols()) &&
+      probe_base_row_.size() == size_t(lpsolver->numRows())) {
+    const double tol = mipsolver.mipdata_->feastol;
+    bool chain = false;
+    for (HighsInt c : dom->getChangedCols()) {
+      if (c < 0 || size_t(c) >= probe_base_col_.size() ||
+          probe_base_basic_[size_t(c)])
+        continue;
+      const double x = probe_base_col_[size_t(c)];
+      if (x < dom->col_lower_[c] - tol || x > dom->col_upper_[c] + tol) {
+        chain = true;
+        break;
+      }
+    }
+    if (!chain)
+      for (HighsInt r : dom->getChangedRows()) {
+        if (r < 0 || size_t(r) >= probe_base_row_.size()) continue;
+        const double x = probe_base_row_[size_t(r)];
+        if (x < dom->row_lower_[r] - tol || x > dom->row_upper_[r] + tol) {
+          chain = true;
+          break;
+        }
+      }
+    if (chain) {
+      probe_last_chained_ = true;
+      return;
+    }
+  }
   probe_restore_due_ = false;
   HighsLpBackend* backend = HighsLpBackend::from(lpsolver.get());
   if (!backend || !backend->hasSavedPinIterate()) {

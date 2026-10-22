@@ -1579,6 +1579,8 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   // One PROBELP line: kind, HighsLpRelaxation status, LP status, iterations,
   // wall, the bound it gave (z), refuted, dual proof harvested, engine
   // outcome (0 native, 1 engine, -1 declined, 2 routed but not shaped).
+  // R25: sides continued from the previous capped state (pinProbeRestore).
+  size_t chained_sides = 0;
   auto censusSolve = [&](HighsLpRelaxation* l, const char* kind,
                          HighsLpRelaxation::Status st, int64_t iters,
                          double secs, double z, bool proof) {
@@ -1589,13 +1591,13 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
     std::fprintf(census,
                  "PROBELP pass=%d par=%d kind=%s st=%d lpst=%d it=%lld "
                  "ms=%.3f z=%.10g ref=%d proof=%d eng=%d dfeas=%d tk=%.0f "
-                 "ev=%zu ph=%d loop=%d side=%c etot=%.0f\n",
+                 "ev=%zu ph=%d loop=%d side=%c etot=%.0f chain=%d\n",
                  census_pass, share ? 1 : 0, kind, int(st),
                  int(l->currentLpStatus()), (long long)iters, 1e3 * secs, z,
                  int(z >= cutoff), int(proof), l->lastProbeEngineOutcome(),
                  int(l->unscaledDualFeasible(st)), l->effort() - census_e0,
                  census_ev, census_ph, census_loop, census_side,
-                 l->effort() - census_pass_e0);
+                 l->effort() - census_pass_e0, int(l->lastProbeChained()));
   };
   if (use_lp) {
     lp->setObjectiveLimit(cutoff);
@@ -1938,7 +1940,8 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       const auto census_t0 = census ? std::chrono::steady_clock::now()
                                     : std::chrono::steady_clock::time_point();
       if (census) census_e0 = lp->effort();
-      lp->pinProbeRestore();
+      lp->pinProbeRestore(&dom);
+      if (lp->lastProbeChained()) ++chained_sides;
       HighsLpRelaxation::Status st = lp->resolveLp(&dom);
       lp->pinProbeAfterSolve(st);
       const double census_secs =
@@ -3060,13 +3063,13 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
                  "PROBEPASS pass=%d par=%d evals=%zu lp_solves=%zu iters=%lld "
                  "lp_s=%.6f pass_s=%.6f prop_ref=%zu lp_ref=%zu decisions=%zu "
                  "proved=%d cutoff=%.10g idle_batches=%zu moving_batches=%zu "
-                 "cascade=%zu capout_pauses=%zu miss_repauses=%zu\n",
+                 "cascade=%zu capout_pauses=%zu miss_repauses=%zu chained=%zu\n",
                  census_pass, share ? 1 : 0, dbg_scanned, census_solves,
                  (long long)census_iters, census_lp_s,
                  mipsolver.timer_.read() - census_pass_t0, dbg_prop, dbg_lpref,
                  out.size(), int(proved), cutoff, value_idle_batches,
                  value_eff_batches, dec_cascade, capout_pauses,
-                 capout_miss_repauses);
+                 capout_miss_repauses, chained_sides);
   // Signal closure to the peer workers of a parallel pass (their drains and
   // the shared cancel pick it up).
   if (share && proved) share->proved.store(true, std::memory_order_relaxed);
