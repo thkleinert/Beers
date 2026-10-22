@@ -205,7 +205,9 @@ struct ProbeEnvConfig {
   // whose cascades fix further columns (260-2638 bound changes per pass).
   // With bit 4 those passes keep every decision; ns1688347's decisions are
   // idle in every sense (0 re-solve pivots, 0 cascade, LP refutations) and
-  // its pass stops at ~eval 780 of 1376 (probe 3.4 -> 1.0 s).
+  // its pass stops at ~eval 780 of 1376 (probe 3.4 -> 1.0 s).  Bit 4 also
+  // stands the gate down for the rest of a pass once one of its verdicts
+  // was moving.
   int value_gate;
   // HBS_PROBE_VALUE_IDLE_IT (default 0): iteration bound of an idle re-solve.
   int value_idle_it;
@@ -1802,6 +1804,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   const int dec_prop = kProbeDecPropBatch;  // see applyDecision
   int dec_since_prop = 0;
   size_t dec_cascade = 0, batch_cascade = 0, value_cascade_batches = 0;
+  size_t value_disarmed = 0;  // idle groups judged moving after a moving one
   bool batch_nonlp = false, group_lp_idle = true;
   size_t value_idle_batches = 0, value_eff_batches = 0;
   // Trace: sides the gate aborted at a verdict, and the largest miss count
@@ -1860,6 +1863,14 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
             const bool informative = batch_cascade > 0 || batch_nonlp;
             if (group_lp_idle && informative) ++value_cascade_batches;
             idle = group_lp_idle && !informative;
+            // Once a batch of this pass has moved the base, the pass's
+            // decisions are not worthless as a whole: the gate stands down
+            // (OR10x500-0.50_2 seed 3: 2 idle groups among 8 verdicts cut
+            // 90 decisions to 64 without it).
+            if (idle && value_eff_batches > 0) {
+              idle = false;
+              ++value_disarmed;
+            }
             group_lp_idle = true;
             batch_cascade = 0;
             batch_nonlp = false;
@@ -2972,12 +2983,13 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
             "decided=%zu stall_limit=%zu forced-obj[min=%.6g max=%.6g] "
             "cutoff=%.6g value-gate=%d idle/moving batches=%zu/%zu "
             "gate-aborts=%zu gate-max-run=%zu cascade=%zu "
-            "informative-idle=%zu capout-pauses=%zu miss-repauses=%zu\n",
+            "informative-idle=%zu disarmed=%zu capout-pauses=%zu "
+            "miss-repauses=%zu\n",
             dbg_scanned, dbg_prop + dbg_lpref, dbg_prop, dbg_lpref, out.size(),
             stall_limit, dbg_minobj, dbg_maxobj, cutoff, value_gate,
             value_idle_batches, value_eff_batches, value_aborts,
             value_max_run, dec_cascade, value_cascade_batches,
-            capout_pauses, capout_miss_repauses);
+            value_disarmed, capout_pauses, capout_miss_repauses);
   if (probeEnv().trace && (propsweep_on || redcost_on))
     fprintf(stderr, "[probe-opts] sweep-decisions=%zu redcost-fixes=%zu\n",
             sweep_decisions, redcost_fixes);
