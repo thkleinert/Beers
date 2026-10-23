@@ -428,6 +428,24 @@ LPs with many free columns), the shift margin `(1 + u) 0.1 tolD`, the
 adaptive phase-1 choice, the Harris tolerance ramp and the refactor cost
 rule are this engine's own measured choices.
 
+**When to perturb (R28, 2026-10-23).** Koberstein's section 6.3.1 (p. 82)
+perturbs at the start only when fewer than a quarter of the structural costs
+are distinct ("significantly dual degenerate"; always true on the KKT node
+LPs, whose dual block has zero cost), and otherwise "if the problem was not
+perturbed at the start and the objective function value does not improve for
+at least maxcycle iterations [...], then we perturb only the degenerate
+positions of the above subset of the cost vector" (maxcycle = 3 phi, phi the
+refactorization frequency). That second
+rule is selectable (`HBS_PIN_PERTURB_LAZY=1`, with the engine's stall window
+in place of maxcycle) and measured negative, as are two cheaper entry forms
+of our own (nonbasic columns only, `HBS_PIN_PERTURB_BASIC=0`; only solves
+entering with at least k infeasibilities, `HBS_PIN_PERTURB_MININF`): each
+saves per-solve work but loses the optimal-face vertex the full entry
+perturbation selects, and the pair trees grow (12-instance panel B&B 1.10x
+to 1.36x; general30, lseu and ic97 nodes 1.3x to 4x;
+`~/benchmarks/pin-node-lp-20261018/reports/R28-small-lp-fixed-cost.md`). The
+default stays the unconditional entry perturbation of warm solves.
+
 **Ideas taken from observing the reference solver's behaviour (no code).**
 Kept, identified for the owner: repairing the wrong signs that the entry
 perturbation creates by cost shifts only, never by flipping boxed columns
