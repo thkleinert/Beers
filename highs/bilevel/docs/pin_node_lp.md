@@ -1,32 +1,87 @@
 # Independent warm-node LP engine
 
-The HiGHS adapter uses by default (`HBS_PIN_NODE_LP=0` disables; decision campaigns 2026-10-20: espresso total 0.91x, lungo 0.95x of native, 0 wrong results) the independent bounded-variable
-dual-simplex arithmetic for warm `kLpHintBilevelPairTree` requests. The MIP
-owner sets that distinct bit only within actual main-tree evaluation of a
-continuous complementarity model: real tree context, no side worker, no
-integral columns and at least one complementarity pair. Roots, probes,
-heuristics, sub-MIPs and mixed-integer relaxations stay native and do not
-prepare independent state (unless `HBS_PIN_MIP_NODES=1`, below; the
-complementarity probe's own LP copy has its own lane, M11 below). The existing `kLpHintNodeResolve` retains its
-native fast-lane meaning; it does not enable independent preparation or
-repair. Direct backend controls and tree-record replays must set the new
-bit explicitly. The lambda-cleanup lane (`HBS_PIN_CLEANUP`) is likewise on by default and `=0` keeps native cleanup. Cold bootstrap and unsupported or
-numerically doubtful episodes use native HiGHS. Native node-trace capture also uses the native path so its
-recorded state and solve events remain complete. Performance claims are limited to the decision campaigns cited above.
-The engine is internal to `HighsLpBackend`: callers reach it only through
-request hints and the neutral route surface of `LpSolverInterface`
+The `highs` LP backend (`HighsLpBackend`) contains an independent
+bounded-variable dual simplex (`pinlp`, engine `sparse`, below) that answers
+warm, pin-heavy LPs of the bilevel KKT workload: the pair tree's node LPs,
+their separation re-solves, the root complementarity probe and the λ-cleanup
+and face LPs. It is on by default (`HBS_PIN_NODE_LP=0` disables every route;
+decision campaigns 2026-10-20 on `9dfb38f8b`: espresso total 0.91x, lungo
+0.95x of native, 0 wrong results; historical: measured before the probe
+route, the face strategy and the audit changes existed. The later campaigns
+on `a5029c652`, `b2a2a57c7` and `efe0803e9` ran native arms that still
+carried the probe route's mechanics; see
+the completion report). Cold
+bootstrap and unsupported or numerically doubtful episodes use native HiGHS
+inside the adapter. Native node-trace capture also uses the native path so
+its recorded state and solve events remain complete.
+
+## Architecture and selection controls
+
+**Interface boundary.** The engine is internal to `HighsLpBackend`; it is
+not a separate backend kind (it needs the adapter's native solver for its
+bootstrap, fallback and checkpoints). Callers reach it only through request
+hints and the neutral route surface of `LpSolverInterface`
 (`LpSolveResult::route`, `saveIterateForHints`, `hintedIterateSaved`,
-`leaveHintedRoute`); selecting another `lp_backend` removes it everywhere.
-The face LP of the face-canonical branching point (R23, `HBS_PIN_FACE_LP`) is
-an interface instance of the selected backend, hinted `kLpHintBilevelCleanup`
-so that this backend's cleanup lane answers it.
+`leaveHintedRoute`); no caller downcasts to seed, inspect or release it.
+Selecting another `lp_backend` (`highs-upstream`, `cplex`) removes it from
+every site, the face LP included. Contract, bootstrap, fallback and budget
+rules: [lp_solver_interface.md](lp_solver_interface.md#independent-node-engine-inside-the-highs-backend).
+
+**Routes.** The MIP layer marks each solve with a hint; the adapter decides
+whether the engine answers.
+
+| Solve | Hint | Switch | Default |
+|---|---|---|---|
+| pair-tree node LPs (continuous complementarity models, main tree) | `kLpHintBilevelPairTree` | `HBS_PIN_NODE_LP` | on |
+| node separation and aging re-solves under a tree route | tree hint | `HBS_PIN_SEPA_ROUTE` | on |
+| root complementarity probe, after each pass's first (native) solve | `kLpHintComplProbe` | `HBS_PIN_PROBE_ROUTE` | on |
+| pre-sniff copy and parallel probe workers | `kLpHintComplProbe` | `HBS_PIN_PROBE_COPIES` | on |
+| λ-cleanup LP | `kLpHintBilevelCleanup` | `HBS_PIN_CLEANUP` | on |
+| face LP of the `face` / `auto` branching-point strategy | `kLpHintBilevelCleanup` | `HBS_PIN_FACE_LP` | on |
+| integer-branching and sub-MIP tree nodes | `kLpHintMipTreeNode` | `HBS_PIN_MIP_NODES` | off |
+| strong-branching trials under a tree route | `kLpHintStrongTrial` + tree hint | `HBS_PIN_STRONG` | on (only reached with `HBS_PIN_MIP_NODES=1`) |
+| heuristic dives | `kLpHintHeurDive` + tree hint | `HBS_PIN_DIVE` | off |
+| main root LP re-solves | `kLpHintRootResolve` | `HBS_PIN_ROOT_ROUTE` | off |
+
+Every switch is inert when `HBS_PIN_NODE_LP` is not `1` (unset counts as
+`1`). The existing `kLpHintNodeResolve` keeps its native fast-lane meaning.
+Direct backend controls and tree-record replays must set the hint bits
+explicitly.
+
+**Engine vs search policy.** The branch also changed search-policy defaults
+that act on native LPs too (branching point, λ-cleanup weights, dense-cut
+rule, λ-probe effort, probe gates, PADM work measure, two native-simplex
+gates). They are inventoried, with their knobs and evidence, in
+[solver_options.md](solver_options.md#engine-choice-vs-search-policy-audit-item-7-2026-10-23).
+`--preset legacy-search` restores the pre-feature policy, so an engine-only
+comparison is that preset with and without `HBS_PIN_NODE_LP=0`, and a
+policy-only comparison is `HBS_PIN_NODE_LP=0` with and without the preset.
+The face-canonical branching point is a branching-point strategy
+(`mip_complementarity_branching_point`,
+[branching_policies.md](branching_policies.md#7-branching-point-strategies)),
+not part of the engine; only its face LP may be answered by the engine's
+cleanup lane.
+
+**What still lives in the relaxation.** The hint selection per solve context
+(`setPin*Context`, the `HBS_PIN_*` route switches) and the probe pass's
+checkpoint policy (rebase, the cap-out and chain rules, the wall-mode route
+guard). These are expressed on the neutral surface: on a backend without a
+hinted route no checkpoint is saved and the pass chains warm. The probe
+policy is *not* unchanged from the pre-feature solver: the engine route has
+its own semantic gates (`HBS_PROBE_VALUE_GATE`, `HBS_PROBE_CAPOUT_MISSRUN`)
+and checkpoint mechanics, listed in the inventory as class (c).
+
+**Sources.** Which parts of engine `sparse` are textbook methods, literature
+recipes, adaptations, behaviour-modelled choices or removed reproductions of
+native recipes is stated in
+[Algorithmic sources](#algorithmic-sources-of-engine-sparse-audit-item-4-2026-10-23).
 
 `HBS_PIN_NODE_LP_ENGINE=auto|sparse|packed|revised` is sampled when the
 adapter is constructed. The default `auto` selects `sparse` (below). `packed`
 and `revised` remain selectable for A/B comparisons: forced choices retain
 that engine's allocation/runtime limits and use native fallback when
 unavailable. An unrecognized value refuses independent preparation. The
-selector has no effect unless the prototype is enabled.
+selector has no effect while `HBS_PIN_NODE_LP` is not `1`.
 
 ## Integer-branching and sub-MIP trees (`HBS_PIN_MIP_NODES`, M8, default off)
 
@@ -133,9 +188,18 @@ a solve from `LpSolveResult::route` (see
 been decided, the next LP-backed side first re-solves the base from the
 checkpoint and checkpoints it again (`rebase`, its effort kept off the
 probe's gate clock), so a side never replays a growing list of decisions.
-Probe policy (order, stalls, gates, decisions) is unchanged. The parallel
-pass's side workers (`setSideThreadMode` copies) and the pre-sniff copy stay
-native; each copy has its own backend, so no engine is shared.
+M11 left the probe policy (order, stalls, gates, decisions) as it was; later
+milestones added engine-route rules to it (the R9 rebase stop and no-op rule
+below, R18/R24 `HBS_PROBE_VALUE_GATE`, R24 `HBS_PROBE_CAPOUT_MISSRUN`, R25
+capped-side chaining), all listed as class (c) in the
+[inventory](solver_options.md#engine-choice-vs-search-policy-audit-item-7-2026-10-23).
+Since M11b (`f75d6363f`, `HBS_PIN_PROBE_COPIES`, default on) the pre-sniff
+copy (after one native warm solve against the pass base, whose optimum seeds
+its engine and becomes its checkpoint) and the parallel pass's side workers
+(`setSideThreadMode` copies) run their probe solves on engines too; each
+copy has its own backend and engine, so no engine state is shared
+(`hbs_unit_pin_threads`). Until `27bb8cd58` that extra warm solve and the
+probe hints also ran at `HBS_PIN_NODE_LP=0`.
 `HBS_PIN_PROBE_RESTORE=chain|base|optimal|rebase` (diagnostic, default
 `rebase`): chain = each solve warm from the previous one's end (as native);
 base = from the pass-base checkpoint without re-basing; optimal =

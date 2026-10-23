@@ -324,7 +324,9 @@ adapter or `nullptr` for any other backend.
 the backend is not compiled in (or, for CPLEX, its environment does not
 open). `lpBackendAvailable(kCplex)` is true only with the optional target.
 `defaultLpBackend()` returns `kHiGHS`. Since stage 5b the HiGHS option
-`lp_backend` (`highs` | `cplex`, default `highs`) selects the backend:
+`lp_backend` (`highs` | `cplex` | `highs-upstream`, default `highs`; the
+last two only in builds with `-DLP_IFACE_CPLEX=ON` / `-DLP_IFACE_UPSTREAM=ON`)
+selects the backend:
 `lpBackendFromOptions(const HighsOptions&)` (`HighsLpBackend.h`) reads it
 from the options of the model a site serves, so the choice is per solver
 instance, not a process-wide setting. The option is validated when set (an
@@ -2609,33 +2611,66 @@ distinct kind would have duplicated the whole adapter.
 
 Every engine decision is internal to the adapter:
 
+- **Bootstrap.** The engine always starts from a native basis. After a
+  native Optimal hinted solve it is seeded by a cold start of its own from
+  that basis (refactor, recompute, steepest-edge weights) and kept only if it
+  reproduces Optimal with the same objective within 1e-6 relative; a hinted
+  solve that finds no engine installs the current native basis the same way.
+  The cold root LP and each probe pass's first solve are native solves that
+  provide those bases; a neutral `saveIterateForHints(hints)` (the probe's
+  pass base) seeds the engine from the last native optimum. Native seed
+  solves are charged in native ticks; basis installs are not charged.
 - **Routes.** A request reaches the engine only through its hints:
   `kLpHintBilevelPairTree` / `kLpHintMipTreeNode` (tree nodes, strong
-  branching trials, separation re-solves), `kLpHintRootResolve`,
-  `kLpHintComplProbe`, and `kLpHintBilevelCleanup` for the cleanup lane
-  (the λ-cleanup LP and the face LP). The adapter accepts a request only if
-  it fits the engine: warm start, dual simplex, no presolve, no finite work
-  limit or deadline, a positive iteration and time limit, no raised
-  interrupt, no crossed bound, no trace armed. Anything else goes to the
-  native solver.
+  branching trials, separation re-solves), `kLpHintRootResolve` and
+  `kLpHintComplProbe` go to the node engine; `kLpHintBilevelCleanup` goes to
+  the cleanup lane (the λ-cleanup LP and the face LP). Which contexts set
+  which hint, and their switches and defaults, is tabulated in
+  [pin_node_lp.md](pin_node_lp.md#architecture-and-selection-controls).
+  The node engine accepts a request only if it is a warm start, dual
+  simplex, no presolve, no finite work limit or work deadline, a positive
+  iteration limit and time limit, no raised interrupt, no crossed bound and
+  no node-LP trace armed. The cleanup lane also accepts cold requests
+  (installing the basis with full bounds and costs) but needs a minimisation
+  model, dual simplex, no presolve, no crossed bound, no trace and positive
+  limits; requests with a work deadline go native by default
+  (`HBS_PIN_CLEANUP_CLAMP`). Anything else is solved by the native solver.
 - **Results.** Engine answers are Optimal, ObjectiveCutoff (verified
-  Lagrangian bound), Infeasible (verified Farkas ray), IterationLimit and
-  TimeLimit, all with a basis. The earlier "optimal-only prototype without
-  Farkas certificates or finite work" description no longer holds for
-  `sparse`. Unreliable answers decline to the native solver.
+  Lagrangian bound), Infeasible (verified Farkas ray; `getFarkasRay`
+  returns it), IterationLimit and TimeLimit, all with a basis. Engine
+  `sparse` therefore covers the full node-LP result contract, certificates
+  included; the prototype engines `packed` / `revised` remain optimal-only
+  A/B arms.
+- **Fallback.** An Unreliable engine answer (failed verification, an
+  unproven ray or cutoff, numerical trouble, an unsupported shape inside the
+  engine) or an interrupt declines the episode; the request is then solved
+  by the native solver in the same `solve()` call, warm from the native
+  basis, and the result reports `route = kStandardAfterDecline`. A later
+  native Optimal reseeds the engine.
 - **Limits and accounting.** A declined attempt's pivots are deducted from the
   request's iteration limit and its elapsed time from the time limit before
   the native fallback runs, so falling back never resets a budget. The
   result's `simplex_iterations`, `work` and `seconds` include both parts.
-  `effort()` is native ticks plus the engine's charged solve work, and the
-  bootstrap (seed) solves are native solves counted in native ticks. An
-  interrupt raised during an engine episode declines it. Requests with a
-  finite work limit stay native.
+  `effort()` is native ticks plus the engine's charged solve work (its own
+  iteration work, clamped into [0.7, 1.5] x the adapter's native ticks per
+  iteration once 2000 native iterations were sampled; `HBS_PIN_TICKS*`).
+  Requests with a finite work limit or deadline stay native, because the
+  engine's work unit is not the native tick.
+- **Capabilities.** `capabilities()` of the `highs` backend is the same with
+  and without the engine. Tableau and basis queries (`basicHeader`,
+  `basisInverseRow`, `tableauRow`, `tableauColumn`) are served from the
+  engine's factor while its state is current; it exports no edge weights,
+  and raw `Highs` access first synchronises the native state.
 - **State.** The engine's workspace, checkpoint cache and basis tags (carried
   in the `LpBasis` payload slot under `payload_backend = kHiGHS`) are private
   to the adapter. `clone()` copies the engine switches (node engine and
   cleanup lane), never engine state. Each instance owns its own engine, so
   concurrent instances share nothing.
+- **Backend selection.** The engine exists only inside the `highs` backend.
+  `lp_backend=highs-upstream` or `cplex` routes every site, the face LP
+  included, to that backend; the hints are then ignored and the neutral
+  route surface reports its defaults below. `HBS_PIN_NODE_LP=0` keeps the
+  `highs` backend but disables every route.
 
 Callers see only neutral surface:
 
@@ -2650,7 +2685,13 @@ The complementarity probe uses these for its pass-base checkpoint, its
 "engine side" bookkeeping and the wall-mode route guard
 (`HighsLpRelaxation::pinProbe*`, `ProbeRouteGuard`). These are probing
 policy expressed on the neutral surface; on a backend without a route they
-reduce to the native warm chain. No caller downcasts to control the engine.
+reduce to the native warm chain. They are keyed on the environment switches
+(`HBS_PIN_PROBE_ROUTE`, `HBS_PIN_PROBE_COPIES`), not on the backend: on
+`highs-upstream` or `cplex` the pre-sniff copy still takes its extra warm
+solve and `HBS_PROBE_CAPOUT_MISSRUN` still applies unless
+`HBS_PIN_NODE_LP=0` is set (see the
+[inventory](solver_options.md#engine-choice-vs-search-policy-audit-item-7-2026-10-23)).
+No caller downcasts to control the engine.
 The remaining `HighsLpBackend::from()` uses in the MIP layer are the set-up
 calls listed above, the node-LP trace (`HBS_NODE_LP_TRACE`,
 `HBS_NODE_LP_TRACE_PROBE`) and one opt-in native-comparison diagnostic,
