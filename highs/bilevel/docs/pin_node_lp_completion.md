@@ -13,7 +13,8 @@ mark where a number comes from:
   stated revision;
 - **historical**: from the branch's development campaigns and reports before
   the audit (`STATE.md`, reports M*/R*/S*/T*). These ran on earlier revisions;
-- **pending**: the whole-solver campaign on `e27aef395` that is running now.
+- **campaign**: the whole-solver campaign of 2026-10-23 on `e27aef395` /
+  `977280876` (section 10).
 
 The working reports are machine-local:
 `~/benchmarks/pin-node-lp-20261018/reports/{AUDIT-5c32dbef0,A1-reconcile,A2-strategy-interface,A3-provenance-portability,A4-native-gates-policy}.md`.
@@ -393,8 +394,9 @@ neutral result *in both the engine and the native arm*:
 
 The evidence for these defaults is historical, except the A4 gate panel and
 the A1/A3 panels. Most of it was measured before `27bb8cd58`, against native
-arms that still carried the probe route's mechanics. The pending campaign
-re-measures the policy-only contrast on a pure native arm.
+arms that still carried the probe route's mechanics. Section 10 re-measures
+the policy-only contrast on a pure native arm (A / L0): 0.97x espresso and
+0.93x lungo total time, with a 5-6 % loss on pure-integer general bilevel.
 
 ## 8. Unresolved limitations
 
@@ -452,14 +454,17 @@ docs pass found, the probe-route rules ignoring the selected backend, is
 fixed (section 8): the gate reads `lpBackendFromOptions` first. No other
 open question remains from the docs reconciliation.
 
-## 10. Whole-solver results on `e27aef395`
+## 10. Whole-solver results on `e27aef395` / `977280876`
 
-> **PLACEHOLDER: to be filled from the campaign that is running now.** Do not
-> quote numbers from this section until it is filled.
-
-The campaign runs on the pinned binary of `e27aef395`. The A5 commits change
-documentation only, so this binary is also the documented tip. It runs four
-arms on espresso (155 instances) and lungo (264 instances), 300 s, `-j 1`:
+Campaign of 2026-10-23 on metalgearray, 300 s, `-j 1`, single pinned binary
+per family, arms differing only by environment. Espresso (155 instances, 12
+affined slots) ran the pin of `e27aef395`; lungo (264 instances, 4 affined
+slots) ran the pin of `977280876`. The five commits between the two pins are
+four documentation commits and the probe-route backend gate, which only
+changes behaviour on a non-HiGHS LP backend, so both pins are the audited
+branch for every arm here. Results:
+`~/benchmarks/pin-node-lp-espresso-20261019/reports/RESULTS-e27aef395.md` and
+`~/benchmarks/pin-node-lp-lungo-20261019/reports/RESULTS-977280876.md`.
 
 | arm | configuration | role |
 |---|---|---|
@@ -468,20 +473,97 @@ arms on espresso (155 instances) and lungo (264 instances), 300 s, `-j 1`:
 | L0 `LEGACY-OFF` | `--preset legacy-search` knobs + `HBS_PIN_NODE_LP=0` | the pre-feature integration (`237ecd43d`) |
 | L1 `LEGACY-ON` | `--preset legacy-search` knobs | engine with the pre-feature policy |
 
-Contrasts to report (whole-solver wall time and correctness: solved counts,
-objective disagreements, stop-the-line flags):
+### 10.1 Correctness
 
-- engine only: L1 / L0;
-- policy only: A / L0;
-- engine at today's default policy: B / A;
-- whole feature against the integration: B / L0.
+- Stop-the-line (primal beyond another arm's proven dual bound by more than
+  1e-6 relative, Infeasible against Optimal, crashes), all six arm pairs:
+  **none** on either family.
+- Within-gap primal differences (both arms Optimal, objectives differ, all
+  below `mip_rel_gap` 1e-4): espresso 1 instance (xuLarge1000-10, 6.5e-5);
+  lungo 13 instances, largest 8.5e-5 (OR10x250-0.50_1). These are different
+  incumbents inside the accepted gap, not disagreements.
+- Engine declines (B arm): espresso 157 of 4.78 M node LPs (144 on
+  enigma-0.9); lungo 161 of 8.23 M (97 on general30-30-20-20-20-9). Every
+  decline fell back to the native solver.
 
-| contrast | espresso total | espresso B&B | lungo total | lungo B&B | solved | disagreements |
+### 10.2 Contrasts (shifted geometric means, all instances, time limit counted at 300 s)
+
+| contrast | espresso total | espresso B&B | lungo total | lungo B&B |
+|---|---|---|---|---|
+| L1 / L0 (engine only, legacy policy) | 0.860 | 0.884 | 0.867 | 0.901 |
+| A / L0 (policy only, native engine) | 0.971 | 0.983 | 0.927 | 0.915 |
+| B / L1 (policy only, pin engine) | 0.942 | 0.933 | 0.881 | 0.863 |
+| B / A (engine only, current policy) | 0.835 | 0.839 | 0.825 | 0.850 |
+| B / L0 (whole feature vs integration) | 0.810 | 0.825 | 0.764 | 0.777 |
+
+Solved counts (A / B / L0 / L1): espresso 138 / 139 / 138 / 139 of 155; lungo 240 / 243 / 239 / 236 of 264.
+
+Per family, total time, shifted geometric mean ratio:
+
+| family | n (esp/lun) | esp B/A | esp L1/L0 | esp A/L0 | lun B/A | lun L1/L0 | lun A/L0 |
+|---|---|---|---|---|---|---|---|
+| overall, solved by all | 138/236 | 0.802 | 0.836 | 0.965 | 0.800 | 0.840 | 0.932 |
+| general-bilevel/mixed-integer | 51/82 | 0.906 | 0.904 | 0.958 | 0.882 | 0.893 | 0.960 |
+| general-bilevel/pure-integer | 45/60 | 0.917 | 0.986 | 1.060 | 0.920 | 0.978 | 1.048 |
+| interdiction/assignment-interdiction | 17/16 | 0.514 | 0.523 | 0.992 | 0.510 | 0.526 | 1.001 |
+| interdiction/clique-interdiction | 3/5 | 0.754 | 0.830 | 1.073 | 0.762 | 0.808 | 1.034 |
+| interdiction/generalized-interdiction | 3/3 | 0.755 | 0.768 | 0.999 | 0.805 | 0.813 | 0.992 |
+| interdiction/knapsack-interdiction | 22/34 | 0.577 | 0.640 | 0.761 | 0.572 | 0.608 | 0.756 |
+| interdiction/multidimensional-knapsack-interdiction | 7/39 | 0.802 | 0.834 | 0.890 | 0.775 | 0.916 | 0.763 |
+| interdiction/network-interdiction | 7/25 | 1.006 | 1.005 | 0.999 | 1.000 | 1.000 | 0.999 |
+
+Per family, B&B time:
+
+| family | n (esp/lun) | esp B/A | esp L1/L0 | esp A/L0 | lun B/A | lun L1/L0 | lun A/L0 |
+|---|---|---|---|---|---|---|---|
+| overall, solved by all | 138/236 | 0.757 | 0.832 | 0.975 | 0.808 | 0.865 | 0.912 |
+| general-bilevel/mixed-integer | 51/82 | 0.951 | 0.945 | 0.936 | 0.941 | 0.949 | 0.957 |
+| general-bilevel/pure-integer | 45/60 | 0.880 | 0.992 | 1.113 | 0.891 | 0.982 | 1.088 |
+| interdiction/assignment-interdiction | 17/16 | 0.488 | 0.497 | 0.990 | 0.483 | 0.499 | 1.001 |
+| interdiction/clique-interdiction | 3/5 | 0.717 | 0.811 | 1.110 | 0.783 | 0.884 | 1.051 |
+| interdiction/generalized-interdiction | 3/3 | 0.737 | 0.751 | 0.997 | 0.803 | 0.810 | 0.988 |
+| interdiction/knapsack-interdiction | 22/34 | 0.626 | 0.715 | 0.715 | 0.614 | 0.639 | 0.692 |
+| interdiction/multidimensional-knapsack-interdiction | 7/39 | 0.951 | 1.022 | 0.855 | 0.848 | 1.011 | 0.731 |
+| interdiction/network-interdiction | 7/25 | 1.006 | 1.005 | 0.999 | 1.000 | 1.000 | 1.000 |
+
+### 10.3 Time-limited instances (limited in all four arms)
+
+Espresso 14 instances, lungo 20. Node throughput (nodes per B&B second) and
+nodes reached, ratio geometric mean:
+
+| pair | esp node rate | esp nodes | esp gap ratio | lun node rate | lun nodes | lun gap ratio |
 |---|---|---|---|---|---|---|
-| L1 / L0 (engine only) | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ |
-| A / L0 (policy only) | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ |
-| B / A | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ |
-| B / L0 | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ | _pending_ |
+| B / A | 1.708 | 1.687 | 0.771 (6 better, 2 worse, 8 equal) | 1.760 | 1.762 | 0.893 (8 / 4 / 9) |
+| L1 / A | 1.573 | 1.564 | 0.842 (4 / 3 / 9) | 1.649 | 1.650 | 1.110 (8 / 4 / 9) |
+| L0 / A | 1.010 | 1.003 | 1.053 (2 / 2 / 12) | 0.970 | 0.969 | 1.197 (6 / 6 / 9) |
+
+Median gap at the limit: espresso A 2.40 %, B 1.54 %, L0 1.86 %, L1 1.73 %;
+lungo A 0.88 %, B 0.84 %, L0 0.97 %, L1 0.86 %.
+
+### 10.4 Reading
+
+- **Engine only** (L1 / L0, same pre-feature policy, same trees up to LP
+  ties): 0.86x total on both families, 0.88x / 0.90x B&B. Assignment
+  interdiction halves, knapsack interdiction 0.61-0.64x, clique and
+  generalized interdiction about 0.8x, mixed-integer general bilevel 0.9x.
+  Pure-integer general bilevel and network interdiction are unchanged because
+  the engine rarely or never runs there (no complementarity pairs, or LPs
+  outside its acceptance window).
+- **Policy only on the native engine** (A / L0): 0.97x espresso, 0.93x lungo.
+  The policy is a net win from knapsack interdiction (0.76x) and
+  multidimensional knapsack interdiction (lungo 0.76x) and costs 5-6 % on
+  pure-integer general bilevel (1.05-1.06x total, 1.09-1.11x B&B). The
+  pure-integer loss is the λ-cleanup and probe-gate changes documented in
+  `measured_negatives.md`.
+- **Policy only on the pin engine** (B / L1): 0.94x espresso, 0.88x lungo. The
+  policy helps more on the new engine than on the native one; the extra
+  λ-cleanup and probe work it schedules is cheaper there.
+- **Engine at today's default policy** (B / A): 0.835x espresso, 0.825x lungo
+  total; 0.839x / 0.850x B&B. Node throughput on the time-limited instances
+  is 1.71x / 1.76x and the median gap at the limit drops on both families.
+  B solves one more espresso instance and three more lungo instances than A.
+- **Whole feature against the integration** (B / L0): 0.81x espresso, 0.76x
+  lungo total.
 
 **Historical numbers are not comparable.** The figures in `STATE.md` and in
 earlier reports were measured on earlier revisions:
@@ -491,12 +573,8 @@ earlier reports were measured on earlier revisions:
   and 0.85 lungo.
 
 The last three were measured against a native (OFF) arm that was not the
-pure native solver. None of them includes:
-
-- the reconciliation with `237ecd43d`;
-- the PADM measure;
-- the refined-ray proof rule;
-- the literature perturbation, which costs about 1.06x on A3's panel;
-- the branching-strategy and interface refactors (bitwise-preserving).
-
-This section supersedes them for any statement about the audited branch.
+pure native solver (the probe-route bug fixed in `27bb8cd58`). None of them
+includes the reconciliation with `237ecd43d`, the PADM measure, the
+refined-ray proof rule, the literature perturbation (about 1.06x on A3's
+panel) or the branching-strategy and interface refactors. This section
+supersedes them for any statement about the audited branch.
