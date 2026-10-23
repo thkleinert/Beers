@@ -253,7 +253,11 @@ bool HighsLpRelaxation::pinRootEnabled() {
 // 3.4x, cutoff claims late, 28 limit-outs, 13 fixings lost), base replays
 // the decisions (xu 112 iterations/probe), optimal loses OR5x250 fixings
 // (200 limit-outs); rebase keeps every fixing at 0.15-0.4x native LP wall.
-int HighsLpRelaxation::pinProbeMode() {
+int HighsLpRelaxation::pinProbeMode(const HighsOptions& options) {
+  // A5: the route lives in the HiGHS hybrid backend only; another selected
+  // backend (highs-upstream, cplex) has no engine, and the route's
+  // mechanics must not change its probe pass either.
+  if (lpBackendFromOptions(options) != LpBackendKind::kHiGHS) return 0;
   static const int mode = [] {
     // Off with the engine (HBS_PIN_NODE_LP, parsed as HighsLpBackend does):
     // the route's solves would decline anyway, but its mechanics (the
@@ -271,7 +275,9 @@ int HighsLpRelaxation::pinProbeMode() {
   return mode;
 }
 
-bool HighsLpRelaxation::pinProbeEnabled() { return pinProbeMode() > 0; }
+bool HighsLpRelaxation::pinProbeEnabled(const HighsOptions& options) {
+  return pinProbeMode(options) > 0;
+}
 
 // M11b (HBS_PIN_PROBE_COPIES, default on; =0 native): the probe's other LP
 // copies -- the pre-sniff copy (after its native warm solve) and the
@@ -284,12 +290,12 @@ bool HighsLpRelaxation::pinProbeEnabled() { return pinProbeMode() > 0; }
 // pass (HBS_DETERMINISTIC=0 -j 4): probe LP wall summed over workers xu
 // 11.0-11.3 -> 5.2-5.5 s, air04 9.3-10.7 -> 5.2-6.4, air03 18 -> 13, root
 // xu 8.4-8.6 -> 6.6-6.7, air04 10.1-10.8 -> 8.0-8.2; 0 declines.
-bool HighsLpRelaxation::pinProbeCopiesEnabled() {
+bool HighsLpRelaxation::pinProbeCopiesEnabled(const HighsOptions& options) {
   static const bool on = [] {
     const char* v = std::getenv("HBS_PIN_PROBE_COPIES");
     return v == nullptr || std::string(v) != "0";
   }();
-  return on && pinProbeEnabled();
+  return on && pinProbeEnabled(options);
 }
 
 // R9 (HBS_PIN_PROBE_GUARD): the probe route's wall-rate guard
@@ -433,7 +439,7 @@ void HighsLpRelaxation::probeGuardRecord(bool engine, bool capped,
 
 bool HighsLpRelaxation::pinProbeCheckpoint() {
   probe_ckpt_ = false;
-  if (!pin_probe_context_ || pinProbeMode() < 2 ||
+  if (!pin_probe_context_ || pinProbeMode(*mipsolver.options_mip_) < 2 ||
       probe_guard_.phase == ProbeRouteGuard::kNative)
     return false;
   // A checkpoint held by the solver that answers the probe's hinted
@@ -451,7 +457,7 @@ bool HighsLpRelaxation::pinProbeCheckpoint() {
   probe_last_capped_ = false;
   probe_base_x_ = false;
   const int chain_rows = pinProbeChainRows();
-  if (probe_ckpt_ && base_optimal && chain_rows > 0 && pinProbeMode() == 4 &&
+  if (probe_ckpt_ && base_optimal && chain_rows > 0 && pinProbeMode(*mipsolver.options_mip_) == 4 &&
       lpsolver->numRows() >= chain_rows) {
     LpBasis basis;
     if (lpsolver->getBasis(basis) == LpReturn::kOk && basis.valid &&
@@ -495,7 +501,7 @@ void HighsLpRelaxation::pinProbeAfterSolve(Status st) {
   if (!pin_probe_context_) return;
   probe_last_capped_ = probe_base_x_ && last_probe_engine_ == 1 &&
                        currentLpStatus() == LpStatus::kIterationLimit;
-  if (pinProbeMode() != 3) return;
+  if (pinProbeMode(*mipsolver.options_mip_) != 3) return;
   probe_restore_due_ = st != Status::kOptimal;
   if (!probe_restore_due_) pinProbeCheckpoint();
 }
@@ -503,7 +509,7 @@ void HighsLpRelaxation::pinProbeAfterSolve(Status st) {
 void HighsLpRelaxation::pinProbeRestore(const HighsDomain* dom) {
   probe_last_chained_ = false;
   if (!probe_ckpt_ || !probeGuardRoutes()) return;
-  if (pinProbeMode() == 3 && !probe_restore_due_) return;
+  if (pinProbeMode(*mipsolver.options_mip_) == 3 && !probe_restore_due_) return;
   if (dom && probe_last_capped_ && probe_base_x_ &&
       probe_base_col_.size() == size_t(lpsolver->numCols()) &&
       probe_base_row_.size() == size_t(lpsolver->numRows())) {
@@ -734,7 +740,7 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
   // copy and the parallel pass's side workers (setSideThreadMode copies,
   // own backend and engine per thread) when HBS_PIN_PROBE_COPIES gives them
   // the probe context.
-  else if (pin_probe_context_ && pinProbeEnabled() &&
+  else if (pin_probe_context_ && pinProbeEnabled(*mipsolver.options_mip_) &&
            solves_since_load_ > 0 && lpsolver->basisValid() &&
            probeGuardRoutes()) {
     request.hints |= kLpHintComplProbe;
@@ -773,7 +779,7 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
   const bool probe_hinted = (request.hints & kLpHintComplProbe) != 0;
   // R9: a probe solve the route would carry (specialised route, or the
   // standard solver under the guard's native sample) feeds the guard.
-  const bool guard_solve = pin_probe_context_ && pinProbeEnabled() &&
+  const bool guard_solve = pin_probe_context_ && pinProbeEnabled(*mipsolver.options_mip_) &&
                            solves_since_load_ > 0 &&
                            (probe_hinted || probe_guard_.phase ==
                                                 ProbeRouteGuard::kNativeSample);

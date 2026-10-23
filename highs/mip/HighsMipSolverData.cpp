@@ -1858,7 +1858,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   // forced sides do not replay a growing list of decisions.  The re-solve's effort is kept off the gate
   // clock (it is checkpoint upkeep, not a probe).
   const bool rebase_mode =
-      use_lp && HighsLpRelaxation::pinProbeMode() == 4;
+      use_lp && HighsLpRelaxation::pinProbeMode(*mipsolver.options_mip_) == 4;
   const bool capout_missrun = rebase_mode && probeEnv().capout_missrun != 0;
   size_t dec_since_ckpt = 0;
   // M11c: a base re-solve that hit its cap; its end state is the checkpoint
@@ -2991,8 +2991,8 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
         // solve (warm, against the pass base) stays native; its optimum
         // seeds the engine and becomes the checkpoint every sniff side
         // starts from.  Without that checkpoint the copy stays native.
-        if (HighsLpRelaxation::pinProbeCopiesEnabled() &&
-            HighsLpRelaxation::pinProbeMode() >= 2) {
+        if (HighsLpRelaxation::pinProbeCopiesEnabled(*mipsolver.options_mip_) &&
+            HighsLpRelaxation::pinProbeMode(*mipsolver.options_mip_) >= 2) {
           const int64_t census_it0 = lp->getNumLpIterations();
           const auto census_t0 = std::chrono::steady_clock::now();
           census_e0 = lp->effort();
@@ -3404,7 +3404,7 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
       workers[w].lp->setSideThreadMode();
       // M11b: each side worker's copy on its own engine (own backend), as
       // worker 0's complprobelp; its warm solve in probePass stays native.
-      if (HighsLpRelaxation::pinProbeCopiesEnabled())
+      if (HighsLpRelaxation::pinProbeCopiesEnabled(*mipsolver.options_mip_))
         workers[w].lp->setPinProbeContext(true);
       workers[w].lp->setNoRecoveryResolve();
       workers[w].prof.reset(new HighsProfiling());

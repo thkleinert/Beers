@@ -298,9 +298,12 @@ class HighsLpRelaxation {
   // M11 (HBS_PIN_PROBE_ROUTE): the complementarity probe's warm re-solves
   // (complprobelp past its first solve, main thread) on the node engine,
   // kLpHintComplProbe.
-  static bool pinProbeEnabled();
+  // Both read the selected LP backend (lp_backend): only the HiGHS hybrid
+  // backend carries the engine, so on highs-upstream / cplex the route and
+  // its mechanics (pre-sniff warm solve, cap-out miss run) stay off.
+  static bool pinProbeEnabled(const HighsOptions& options);
   // M11b: the pre-sniff copy and the parallel side workers route too.
-  static bool pinProbeCopiesEnabled();
+  static bool pinProbeCopiesEnabled(const HighsOptions& options);
   void setPinProbeContext(bool on) { pin_probe_context_ = on; }
   // R11 diagnostic (HBS_NODE_LP_TRACE_PROBE=<path>): record this probe LP
   // copy's solves as a node-LP trace (resident_auxiliary records), same
@@ -311,7 +314,7 @@ class HighsLpRelaxation {
   // solve, seeding the engine from that native optimum if none is loaded);
   // pinProbeRestore reinstalls it before the next probe solve, which then
   // replays the bound edits since the checkpoint.
-  static int pinProbeMode();
+  static int pinProbeMode(const HighsOptions& options);
   bool pinProbeCheckpoint();
   // dom (a forced side's domain before its solve, rebase mode): see
   // pinProbeChainRows.  The base re-solve passes none and always restores.

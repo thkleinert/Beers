@@ -2685,11 +2685,12 @@ The complementarity probe uses these for its pass-base checkpoint, its
 "engine side" bookkeeping and the wall-mode route guard
 (`HighsLpRelaxation::pinProbe*`, `ProbeRouteGuard`). These are probing
 policy expressed on the neutral surface; on a backend without a route they
-reduce to the native warm chain. They are keyed on the environment switches
-(`HBS_PIN_PROBE_ROUTE`, `HBS_PIN_PROBE_COPIES`), not on the backend: on
-`highs-upstream` or `cplex` the pre-sniff copy still takes its extra warm
-solve and `HBS_PROBE_CAPOUT_MISSRUN` still applies unless
-`HBS_PIN_NODE_LP=0` is set (see the
+reduce to the native warm chain. `HighsLpRelaxation::pinProbeMode` reads the
+selected backend (`lpBackendFromOptions`) before the environment switches
+(`HBS_PIN_PROBE_ROUTE`, `HBS_PIN_PROBE_COPIES`): on `highs-upstream` or
+`cplex` the route and its mechanics (the pre-sniff copy's extra warm solve,
+`HBS_PROBE_CAPOUT_MISSRUN`) are off without any environment setting, so
+those backends run the pre-feature probe pass (see the
 [inventory](solver_options.md#engine-choice-vs-search-policy-audit-item-7-2026-10-23)).
 No caller downcasts to control the engine.
 The remaining `HighsLpBackend::from()` uses in the MIP layer are the set-up

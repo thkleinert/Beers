@@ -406,19 +406,17 @@ re-measures the policy-only contrast on a pure native arm.
   native arms of the reports run on revisions in that range. ON/OFF ratios
   from them use a slightly different native solver. The campaigns on
   `9dfb38f8b` and `b51999777` predate `f75d6363f`.
-- **The probe-route rules are keyed on the environment, not on the backend.**
-  `pinProbeMode()`, `pinProbeCopiesEnabled()` and the probe pass's
-  `rebase_mode` read `HBS_PIN_NODE_LP` / `HBS_PIN_PROBE_ROUTE` only. On
-  `--lp-backend highs-upstream` or `cplex` with the default environment,
-  there is no engine and no checkpoint is saved, but two pre-feature
-  differences remain:
-  - the pre-sniff copy still takes its extra native warm solve, the same
-    mechanism that changed eilB101's native tree;
-  - `HBS_PROBE_CAPOUT_MISSRUN` still acts.
-
-  A pre-feature probe pass on those backends needs `HBS_PIN_NODE_LP=0` as
-  well. This is documented, not fixed: it is a code question for the owner
-  (section 9).
+- **The probe-route rules were keyed on the environment, not on the
+  backend** (found by the A5 docs pass, fixed after it): on
+  `--lp-backend highs-upstream` or `cplex` with the default environment the
+  pre-sniff copy still took its extra native warm solve and
+  `HBS_PROBE_CAPOUT_MISSRUN` still acted. `pinProbeMode`,
+  `pinProbeEnabled` and `pinProbeCopiesEnabled` now take the MIP options and
+  return "off" unless `lpBackendFromOptions` selects the HiGHS hybrid, so
+  those backends run the pre-feature probe pass without any environment
+  setting. Verified on eilB101_0_100: `--lp-backend highs-upstream` with the
+  default environment and with `HBS_PIN_NODE_LP=0` now give the same tree
+  (see the commit message of the fix).
 - **Probe checkpoint policy and the wall-mode route guard still live in
   `HighsLpRelaxation`.** They use only the neutral surface, but the
   separation of probing policy from the engine's checkpoint mechanics (audit
@@ -449,13 +447,10 @@ re-measures the policy-only contrast on a pure native arm.
 
 ## 9. Documentation versus code: open questions for the owner
 
-The documentation now describes the code as it is. One point looks like a
-code defect rather than a documentation gap: the probe-route rules ignore the
-selected backend (section 8). A backend-aware gate would make
-`--lp-backend highs-upstream` / `cplex` reproduce the pre-feature probe pass
-without extra environment settings. For example, the probe route could be
-turned off when the relaxation's solver reports no hinted route. No code was
-changed here: this report's scope was documentation only.
+The documentation now describes the code as it is. The one code defect the
+docs pass found, the probe-route rules ignoring the selected backend, is
+fixed (section 8): the gate reads `lpBackendFromOptions` first. No other
+open question remains from the docs reconciliation.
 
 ## 10. Whole-solver results on `e27aef395`
 
