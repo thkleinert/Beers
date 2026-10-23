@@ -41,6 +41,8 @@ whether the engine answers.
 | integer-branching and sub-MIP tree nodes | `kLpHintMipTreeNode` | `HBS_PIN_MIP_NODES` | off |
 | strong-branching trials under a tree route | `kLpHintStrongTrial` + tree hint | `HBS_PIN_STRONG` | on (only reached with `HBS_PIN_MIP_NODES=1`) |
 | heuristic dives | `kLpHintHeurDive` + tree hint | `HBS_PIN_DIVE` | off |
+| heuristic dives of root evaluation (CLNS rungs) | `kLpHintHeurDive` + tree hint | `HBS_PIN_DIVE=2` | off |
+| any of the above under a deterministic work limit / deadline | as the route | `HBS_PIN_WORK_CAP` (remaining work as an iteration cap, native-rate charge; R27) | off |
 | main root LP re-solves | `kLpHintRootResolve` | `HBS_PIN_ROOT_ROUTE` | off |
 
 Every switch is inert when `HBS_PIN_NODE_LP` is not `1` (unset counts as
