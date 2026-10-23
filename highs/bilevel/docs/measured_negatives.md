@@ -336,6 +336,34 @@ to OFF). **Floor the probe copy's tick charge from its parent's native
 sample**, **probe restore modes chain / base / optimal**: no change to the
 pass length.
 
+### Small-LP entry perturbation cost and the eilB101 cleanup (R28, 2026-10-23)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R28-small-lp-fixed-cost.md`.
+**Cheaper entry perturbation** (ic97: perturbation + shift removal are 40 %
+of the engine's warm-solve time, 77 of 191 us per solve): Koberstein's
+section 6.3.1 stall rule instead of the entry perturbation
+(`HBS_PIN_PERTURB_LAZY=1`), nonbasic columns only (`HBS_PIN_PERTURB_BASIC=0`)
+and only solves entering with >= 5 infeasibilities
+(`HBS_PIN_PERTURB_MININF=5`) all need fewer replay iterations, but the trees
+grow: 12-instance panel B&B 1.36x / 1.10x / 1.15x, general30 1.34-1.56x,
+lseu 1.22-1.89x, ic97 nodes 1.9-5x. The perturbation's tree value is the
+optimal-face vertex it selects, which needs the basic columns perturbed.
+**Bitwise loop tightening** (perturbable-column list, fused removal,
+branch-free block prefilters for the repair and removal scans): 0 of
+243,098 replay records differ, wall 0.999-1.001 -- the blocks almost
+always contain a wrong sign and the loops are not the cost; removed.
+**Reusing the shift removal's BTRAN + PRICE at the next entry** (negated,
+bitwise when the factor state and the input match): the input matched on
+0 of 39,403 ic97 entries (removals see 2-3 basic shifted columns after cold
+restores, entries 30+); not kept. **Adaptive DSE weight pick on the cleanup
+lane** (alternate approximate / exact over the first 2 x 16 warm solves,
+keep the cheaper by charged work, then by iterations): the work model
+charges the tau FTRAN above its time and the alternating trial does not
+predict the sustained iteration counts (eilB101 trial 121 vs 137
+iterations in favour of approximate, sustained 127 vs 104 for exact);
+removed. Kept opt-in: `HBS_PIN_CLEANUP_EXACT_ROWS`,
+`HBS_LAMBDA_CLEANUP_BASIS_POOL` (see solver_options).
+
 ### Lambda-probe and lambda-cleanup lanes (R26, 2026-10-22)
 
 Shipped: `HBS_LAMBDA_PROBE_SURVIVOR_SKIP` (see solver_options) and

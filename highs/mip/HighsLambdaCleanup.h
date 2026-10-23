@@ -148,6 +148,20 @@ struct HighsLambdaCleanupWorker {
   // use these mirrors.
   std::vector<double> applied_lb, applied_ub, applied_cost;
   std::vector<double> applied_rl, applied_ru;
+  // HBS_LAMBDA_CLEANUP_BASIS_POOL (R28): optimal bases of recent calls with
+  // the LP description they were optimal for (the applied_* mirrors), so a
+  // call whose description is far from the previous call's (a tree jump)
+  // starts from the nearest one instead.  pool_next is the ring position,
+  // it_ewma the running iterations per main warm solve over it_samples
+  // solves (the pool's gate).
+  struct BasisSnap {
+    std::vector<double> lb, ub, cost, rl, ru;
+    LpBasis basis;
+  };
+  std::vector<BasisSnap> pool;
+  size_t pool_next = 0;
+  double it_ewma = 0.0;
+  int64_t it_samples = 0;
   // Per-call scratch buffers of HighsLambdaCleanup::run, persisted here so
   // their heap capacity is reused across nodes.  Opaque: the pair-value
   // element type lives in HighsMipSolverData.h, which includes this header.
@@ -271,6 +285,8 @@ struct HighsLambdaCleanup {
   // or a solve failed -- never expected.
   HighsRelaxedStat<int64_t> fallback_error_ = 0;
   HighsRelaxedStat<int64_t> retries_cold_ = 0;
+  // Main solves started from a pooled basis (HBS_LAMBDA_CLEANUP_BASIS_POOL).
+  HighsRelaxedStat<int64_t> pool_restores_ = 0;
   HighsRelaxedStat<int64_t> infeas_prunes_ = 0;
   // Prune verdicts re-checked at the full (pre-#36) widening.
   HighsRelaxedStat<int64_t> prune_rechecks_ = 0;

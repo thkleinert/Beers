@@ -3828,6 +3828,20 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
       }
     }
     if (const char* e = std::getenv("HBS_PIN_CLEANUP_TOLP")) ds->tolerances().primal = std::atof(e);
+    // R28 (HBS_PIN_CLEANUP_EXACT_ROWS=<m>, 0 = never): exact DSE weights on
+    // cleanup LPs with at least m rows.  The approximate update saves the
+    // tau FTRAN per iteration, which wins on the small cleanup LPs, but on
+    // the larger, degenerate ones it costs more iterations than it saves
+    // (pin-cleanup-replay, us/call approx -> exact: air05 m=593 3836 ->
+    // 2496, eilB101 m=1409 8582 -> 7461, air04 m=680 446 -> 397; OR10x250
+    // m=254 120 -> 147, general30 m=52 56 -> 66, lseu 36 -> 40).
+    {
+      static const int exact_rows = [] {
+        const char* e = std::getenv("HBS_PIN_CLEANUP_EXACT_ROWS");
+        return e ? std::atoi(e) : 0;
+      }();
+      if (exact_rows > 0 && lp.num_row_ >= exact_rows) ds->weightUpdate = 1;
+    }
     if (const char* e = std::getenv("HBS_PIN_CLEANUP_WEIGHTS"))
       ds->weightUpdate = std::string(e) == "approx" ? 2 : 1;
     LpModel model;

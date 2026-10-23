@@ -152,6 +152,9 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_TIE_AVOID_ZEROCOST")) tieAvoidZeroCost = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_UNIFORM")) perturbUniform = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_TIES")) perturbTies = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_BASIC")) perturbBasic = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_MININF")) perturbMinInfeas = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_LAZY")) perturbLazyStall = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_MULT")) entryPerturbMultiplier = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SCALED")) perturbScaled = std::atoi(e) == 0 ? 0 : 1;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SIGN")) perturbSignMode = std::atoi(e);
@@ -3778,6 +3781,7 @@ void DualSimplex::perturbAtEntry(bool repair) {
     if (mag == 0) return 0;
     const uint8_t st = s.status[size_t(j)];
     if (st == kVarFixed || st == kVarFree) return 0;
+    if (!perturbBasic && st == kVarBasic) return 0;
     if (s.cost[size_t(j)] != baseCost_[size_t(j)]) return 0;
     const double lo = s.lower[size_t(j)], up = s.upper[size_t(j)];
     const bool lf = lo > -kLpInf, uf = up < kLpInf;
@@ -3897,7 +3901,8 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     perturbFreeAborted_ = true;  // as dropped: no tie ladder either
     ++counters_.perturbFreeSkips;
   } else if (entryPerturb && !lazyEntryPerturb && s.valid && !s.infeasList.empty() &&
-      (perturbColdSolves || !coldEntry_) && (perturbMaxRows <= 0 || m_ < perturbMaxRows)) {
+      (perturbColdSolves || !coldEntry_) && (perturbMaxRows <= 0 || m_ < perturbMaxRows) &&
+      !perturbLazyStall && int(s.infeasList.size()) >= perturbMinInfeas) {
     perturbAtEntry();
   }
   tieLadderOff_ = tiePerturbedMinInfeas > 0 && counters_.entryShifts > logEntryShifts_ &&
@@ -5028,10 +5033,22 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           return res;
         }
         ++counters_.perturbations;
+        const bool kob = perturbLazyStall && entryPerturb && !lazyEntryPerturb;
+        if (kob) perturbMagRefresh();
         for (int v = 0; v < nm; ++v) {
           const uint8_t st = s.status[size_t(v)];
           if (st != kVarLower && st != kVarUpper) continue;
           if (std::fabs(s.d[size_t(v)]) > tolD_[size_t(v)]) continue;
+          if (kob && v < n_ && perturbMag_[size_t(v)] != 0) {
+            // Section 6.3.1 magnitude on a degenerate position of the
+            // perturbable subset, signed for dual feasibility at its bound
+            // (step 2).
+            if (s.cost[size_t(v)] == baseCost_[size_t(v)]) {
+              const double mag = perturbMag_[size_t(v)];
+              addShift(v, st == kVarLower ? mag : -mag, &counters_.entryShifts);
+            }
+            continue;
+          }
           const double u = drawUniform(v, 3);
           const double xi = (1 + u) * 1e-7 * (scale_[size_t(v)] + std::fabs(baseCost_[size_t(v)]));
           addShift(v, st == kVarLower ? xi : -xi, nullptr);

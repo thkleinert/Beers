@@ -125,6 +125,24 @@ bool lambdaCleanupSharePairValues() {
   return on;
 }
 
+// HBS_LAMBDA_CLEANUP_BASIS_POOL=<K> (R28; 0 = off): keep the optimal bases
+// of the last K calls with the LP description each was optimal for.  A call
+// whose sparse update changed at least HBS_LAMBDA_CLEANUP_POOL_EDITS
+// entries (default 16) starts from the pooled basis whose description
+// differs from the current one in the fewest entries, when that is less
+// than half the update (a tree jump: the previous call served a node on
+// another branch).  Gated per worker on an iteration EWMA of at least
+// HBS_LAMBDA_CLEANUP_POOL_ITERS (default 20, after 32 solves): on the small
+// cleanup LPs a warm call costs a few iterations and the snapshots would not
+// pay.
+static int lambdaCleanupPoolSize() {
+  static const int k = [] {
+    const char* e = std::getenv("HBS_LAMBDA_CLEANUP_BASIS_POOL");
+    return e ? std::max(0, std::atoi(e)) : 0;
+  }();
+  return k;
+}
+
 bool lambdaCleanupFastLane() {
   static const bool on = highs::bilevel::util::hbs_env_on(
       "HBS_LAMBDA_CLEANUP_FASTLANE", true);
@@ -573,6 +591,8 @@ static bool buildWorkerLp(const HighsLambdaCleanup& lc,
     traceWrite(out);
     std::fflush(t.f);
   }
+  worker.pool.clear();  // HBS_LAMBDA_CLEANUP_BASIS_POOL: bases of the old LP
+  worker.pool_next = 0;
   if (!elastic) {
     worker.applied_lb = model.col_lower;
     worker.applied_ub = model.col_upper;
@@ -748,6 +768,8 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     return status;
   };
   const double t_update = profile ? mipdata.mipsolver.timer_.read() : 0.0;
+  // Entries the sparse per-call update changes (bounds, costs, rows).
+  int64_t call_edits = 0;
 
   // Float column bounds = the node's local domain (branching fixings + FBBT
   // tightenings); anything else would score a different subproblem.
@@ -778,6 +800,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
         worker.applied_lb[c] = lb[c];
         worker.applied_ub[c] = ub[c];
       }
+      call_edits += (int64_t)sc.idx.size();
       if (profile) {
         bounds_changed_ += (int64_t)sc.idx.size();
         bounds_skipped_ += n - (int64_t)sc.idx.size();
@@ -851,6 +874,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
         sc.v1.push_back(w[c]);
         worker.applied_cost[c] = w[c];
       }
+      call_edits += (int64_t)sc.idx.size();
       if (profile) {
         costs_changed_ += (int64_t)sc.idx.size();
         costs_skipped_ += n - (int64_t)sc.idx.size();
@@ -936,6 +960,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
       }
     }
     if (sparse) {
+      call_edits += (int64_t)sc.idx.size();
       if (profile) {
         rows_changed_ += (int64_t)sc.idx.size();
         rows_skipped_ += mutable_rows - (int64_t)sc.idx.size();
@@ -958,11 +983,71 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     return Result::kFallback;
   }
 
+  // HBS_LAMBDA_CLEANUP_BASIS_POOL: on a far update, the nearest pooled basis.
+  const int pool_k = fast ? lambdaCleanupPoolSize() : 0;
+  static const int64_t pool_min_edits = [] {
+    const char* e = std::getenv("HBS_LAMBDA_CLEANUP_POOL_EDITS");
+    return e ? (int64_t)std::atoll(e) : (int64_t)16;
+  }();
+  static const double pool_min_iters = [] {
+    const char* e = std::getenv("HBS_LAMBDA_CLEANUP_POOL_ITERS");
+    return e ? std::atof(e) : 20.0;
+  }();
+  // The gate opens only after 32 sampled solves: the first calls (root,
+  // cold starts) are long on every LP and would open it on the small ones.
+  const bool pool_on =
+      pool_k > 0 && worker.it_samples >= 32 && worker.it_ewma >= pool_min_iters;
+  if (pool_on && call_edits >= pool_min_edits && !worker.pool.empty()) {
+    const size_t nr = rows.size();
+    auto differ = [](const std::vector<double>& a, const std::vector<double>& b,
+                     size_t len, int64_t count, int64_t stop) {
+      for (size_t k = 0; k < len && count < stop; ++k)
+        count += !sameCleanupValue(a[k], b[k]);
+      return count;
+    };
+    int64_t best = call_edits / 2;  // must beat half the update
+    int best_k = -1;
+    for (size_t k = 0; k < worker.pool.size(); ++k) {
+      const HighsLambdaCleanupWorker::BasisSnap& p = worker.pool[k];
+      if (!p.basis.valid) continue;
+      int64_t d = differ(p.lb, worker.applied_lb, (size_t)n, 0, best);
+      d = differ(p.ub, worker.applied_ub, (size_t)n, d, best);
+      d = differ(p.cost, worker.applied_cost, (size_t)n, d, best);
+      d = differ(p.rl, worker.applied_rl, nr, d, best);
+      d = differ(p.ru, worker.applied_ru, nr, d, best);
+      if (d < best) {
+        best = d;
+        best_k = (int)k;
+      }
+    }
+    if (best_k >= 0 &&
+        lp.setBasis(worker.pool[(size_t)best_k].basis) != LpReturn::kError)
+      ++pool_restores_;
+  }
   // Warm start from the retained basis is automatic (persistent instance,
   // presolve off, only costs and bounds changed).
   LpSolveResult result;
   solve(LpStart::kWarm, result, 'w');
   lp_iters_ += lastRunIters(result);
+  if (pool_k > 0) {
+    worker.it_ewma = 0.875 * worker.it_ewma + 0.125 * (double)lastRunIters(result);
+    ++worker.it_samples;
+    if (pool_on && result.status == LpStatus::kOptimal) {
+      if (worker.pool.size() < (size_t)pool_k) worker.pool.emplace_back();
+      HighsLambdaCleanupWorker::BasisSnap& p =
+          worker.pool[worker.pool_next % worker.pool.size()];
+      worker.pool_next = (worker.pool_next + 1) % (size_t)pool_k;
+      if (lp.getBasis(p.basis) == LpReturn::kError) {
+        p.basis.valid = false;  // skipped by the search
+      } else {
+        p.lb = worker.applied_lb;
+        p.ub = worker.applied_ub;
+        p.cost = worker.applied_cost;
+        p.rl = worker.applied_rl;
+        p.ru = worker.applied_ru;
+      }
+    }
+  }
   LpReturn run_status = LpReturn::kOk;
   if (result.status != LpStatus::kOptimal) {
     // The persistent warm basis degrades under the stream of exact ub=0
