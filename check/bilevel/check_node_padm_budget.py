@@ -67,7 +67,12 @@ RUN_RE = re.compile(r'^\[padm-node-dbg\] run=(\d+) incumbent=(\d) clamp=(\S+)x '
 
 
 def solve(extra_env, extra_args, nodes, time_limit=120):
-    env = dict(os.environ, HBS_DETERMINISTIC='1', HBS_PADM_DEBUG='1')
+    # The default work measure (pricing floor 0.5) unless an arm sets it, so
+    # an ambient HBS_PADM_TICKS_PER_NZ (e.g. --preset legacy-search knobs
+    # exported for a whole ctest run) cannot turn the measured arm into the
+    # control.
+    env = dict(os.environ, HBS_DETERMINISTIC='1', HBS_PADM_DEBUG='1',
+               HBS_PADM_TICKS_PER_NZ='0.5')
     env.update(extra_env)
     run = subprocess.run([solver, '-i', str(instance), '-r', 'lp-lp',
                           '-t', str(time_limit), '-j', '1',

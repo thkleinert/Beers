@@ -56,6 +56,41 @@ namespace highs::bilevel::app
           {"HBS_PAIR_RESTART",         "0"},
         },
       },
+      {
+        "legacy-search",
+        "search policy of the pre-pin integration (237ecd43d); the LP "
+        "engine is left alone",
+        // Cut mode and LP backend untouched: this preset fixes the search
+        // policy only, so `--preset legacy-search` with and without
+        // HBS_PIN_NODE_LP=0 is an engine-only comparison, and with
+        // HBS_PIN_NODE_LP=0 against the defaults a policy-only one.
+        "",
+        "",
+        {
+          // Branching point: the LP vertex (face canonicalization off).
+          {"HBS_FACE_CANON",                 "0"},
+          // Lambda cleanup: uniform objective weights, no shared pair
+          // values (the latter is trajectory-neutral; cost only).
+          {"HBS_LAMBDA_CLEANUP_NONCAND_W",   "1"},
+          {"HBS_LAMBDA_CLEANUP_SHARE_PV",    "0"},
+          // Root intersection cuts: no density rule.
+          {"HBS_CUT_DENSE_BUDGET",           "-1"},
+          // Lambda-side node probing: old deep-gate share, no survivor skip.
+          {"HBS_LAMBDA_PROBE_DEEP_SHARE",    "0.05"},
+          {"HBS_LAMBDA_PROBE_SURVIVOR_SKIP", "0"},
+          // Root complementarity probe on the engine route: no decision-
+          // value gate, no converged-miss cap-out (native passes have
+          // neither; the route's checkpoint mechanics stay).
+          {"HBS_PROBE_VALUE_GATE",           "0"},
+          {"HBS_PROBE_CAPOUT_MISSRUN",       "0"},
+          // PADM block work: factor work only (PR #34 measure).
+          {"HBS_PADM_TICKS_PER_NZ",          "0"},
+          // Native dual simplex: no proof-noise verification, no
+          // same-state skip of the exact objective-bound check.
+          {"HBS_EKK_PROOF_BASIC_NOISE",      "0"},
+          {"HBS_EKK_OBJBOUND_SAMESTATE",     "0"},
+        },
+      },
     };
     return kPresets;
   }

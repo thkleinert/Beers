@@ -736,6 +736,21 @@ if(BUILD_BILEVEL)
             --require "Compl. probe +([1-9]|1[0-9]|2[0-4]) sides? decided"
             --require "value-gate=5 idle/moving batches=[1-9][0-9]*/0 gate-aborts=[1-9]")
   set_tests_properties(hbs_pin_probe_value_gate_ns1688347_highs_bnb PROPERTIES
+    ENVIRONMENT "HBS_PROBE_VALUE_GATE=5;HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PROBE_TRACE=1")
+
+  # --preset legacy-search (app/presets.cpp, audit item 7) restores the
+  # pre-pin search policy without touching the LP engine.  On the case above
+  # its probe pass on the engine route runs without the value gate: the
+  # trace must report value-gate=0 with no idle verdicts, the pass keeps
+  # its 30 decisions (16 with the gate) and the optimum is proven.
+  _hbs_test(hbs_ns1688347 "benchmark-pure-integer/ns1688347_0_100" 60
+            "_preset_legacy_search"
+            --solver-arg=--preset --solver-arg=legacy-search
+            --require-optimal
+            --require "^  Preset +legacy-search( [(]overridden: .*[)])?$"
+            --require "Compl. probe +(2[5-9]|[3-9][0-9]) sides decided"
+            --require "value-gate=0 idle/moving batches=0/0 gate-aborts=0")
+  set_tests_properties(hbs_ns1688347_preset_legacy_search_highs_bnb PROPERTIES
     ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PROBE_TRACE=1")
 
   # R24: the route's cap-out run counts misses (HBS_PROBE_CAPOUT_MISSRUN=1):
@@ -749,7 +764,7 @@ if(BUILD_BILEVEL)
             --require "Compl. probe +6 sides decided"
             --require "LP paused again for [0-9]+ evals after a converged miss")
   set_tests_properties(hbs_pin_probe_capout_missrun_neos-1337307_highs_bnb PROPERTIES
-    ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PROBE_TRACE=1")
+    ENVIRONMENT "HBS_PROBE_CAPOUT_MISSRUN=1;HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PROBE_TRACE=1")
 
   # Brute force (brief Section 6, test 2): small hand-built synthetic
   # instance (n<=15), enumerate every binary leader assignment, and check
