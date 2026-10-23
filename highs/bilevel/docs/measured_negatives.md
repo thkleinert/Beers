@@ -59,6 +59,20 @@ do not generalize here.
 
 **λ-cleanup share is the noise floor.** Varying it gives 10 better / 11 worse — not a lever.
 
+**Face-canonical point selectors that look at picks or children (R22, 2026-10-21; code
+removed 2026-10-23).** Deciding per solve between the LP vertex and the face-canonical point
+(`branching_policies.md` section 7) by comparing the two points' picks failed. A one-level
+LP lookahead (solve both children of each pick on a private LP copy, product of capped
+bound gains) was **anti-correlated** with tree size: on the interKP losers the face picks
+scored far higher (mean log ratio +2 to +15 over the first 40 differing nodes) while the
+face tree was 7x larger; the default's picks pay through propagation, which an LP-only
+lookahead cannot see. Counting violated pairs of both points over the first 20 default nodes
+did not separate winners (OR5x500 0.94-1.05) from losers (interKP 1.00). Keeping the
+λ-cleanup ranking with the face candidate set (`HBS_FACE_CANON=2`) cost interKP 1.47-1.52x
+nodes. The shipped `auto` selector uses structural gates instead (coupled follower rows,
+violated-pair ratio at the first branching). Report:
+`~/benchmarks/pin-node-lp-20261018/reports/R22-face-canon-selector.md`.
+
 ### Probing and propagation
 
 **The probe dual-side LP skip has no sound win under the SD block.** It was worth ~14–16% on
@@ -246,6 +260,22 @@ cost concentrates in eilB101 (1.50x / 1.69x vs 1.19x / 1.41x from
 re-seeding) and ic97 (time-limited at 3 of 5 seeds in both arms). Scaling
 the magnitude by 0.1 (`HBS_PIN_PERTURB_MULT=0.1`) was equal overall
 (1.056x) with a different family profile.
+
+### Native proof-noise verification: the strict variant (A4, 2026-10-23)
+
+(`~/benchmarks/pin-node-lp-20261018/reports/A4-native-gates-policy.md`.)
+`HBS_EKK_PROOF_BASIC_NOISE` re-assesses an infeasibility proof refuted only by noise on
+basic infinite-bound columns from a once-refined ray. The first implementation required the
+refined ray to pass the unmodified reference criterion (infinite-bound mass <= 1e-9
+absolute). That is **too strict to be useful**: on enigma's native node LPs the proof entries
+reach 7e7, and refinement cannot push the rounding below 2e-9..7e-9 absolute because the
+products are rounded to double before the compensated sum, so 924 of 1030 noise-only proofs
+were still refused although their gaps (400-2600) exceed the residual mass by ~1e11. The
+shipped rule accepts a refined ray whose remaining basic noise mass is at most 1e-9 x its
+gap, which certifies infeasibility for every point whose noise columns stay below 1e9 in
+magnitude (`lp_groundwork.md` section 9). The rule before it (8ac723ae0, drop every
+small basic entry and judge the rest) accepted invalid certificates in two hand-made cases
+(a wrong ray on a feasible LP; noise on a large finite bound) and was replaced.
 
 ### Pin dual phase 1 on large LPs and the pinned gate (R21, 2026-10-21)
 

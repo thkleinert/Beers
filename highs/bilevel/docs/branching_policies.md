@@ -220,9 +220,14 @@ highs-bilevel -i model --highs-option mip_complementarity_branching_point=face \
 | `auto` | decides once per solve, at the first tree branching, between `node` and `face` | skipped when on |
 
 The option `mip_complementarity_branching_point` is empty by default, which reads the
-legacy switch `HBS_FACE_CANON` (unset = `auto`); [solver_options.md](solver_options.md)
-lists its values and the selector's rules. With `node`, every policy receives exactly the
-inputs it received before strategies existed.
+legacy switch `HBS_FACE_CANON`: unset, `auto` or `trial` give `auto`; `0` gives `node`;
+`1`, `2` or `3` give `face` with that face objective and the cleanup behaviour of
+`HBS_FACE_CANON_NOCLEANUP`. An explicit option value beats the environment.
+[solver_options.md](solver_options.md) lists the values and the selector's rules. With
+`node`, every policy receives exactly the inputs it received before strategies existed;
+`--preset legacy-search` selects it (through `HBS_FACE_CANON=0`) as part of the
+pre-feature search policy. In the parallel tree the `auto` decision is taken
+unsynchronised at the first branching of whichever worker gets there first.
 
 **What the strategy decides and what it does not.** `prepare()` returns a point (or none)
 and the cleanup behaviour for it (`kRun`, `kSkip`, `kRunUnranked`). The engine keeps the
@@ -265,7 +270,11 @@ identification (a reduced cost near `DTOL` may put a column in or out of the fac
 the LP tolerances. `HBS_FACE_CANON_CHECK=1` measures what is achieved: it re-solves every
 face LP cold, from a slack basis, and records the largest relative point difference and
 objective difference between the warm and cold solves in the `[face-canon]` summary
-(`HBS_FACE_CANON_STATS=1`).
+(`HBS_FACE_CANON_STATS=1`). Measured with it (A2, 2026-10-23): OR10x250-0.50_2.dat-50
+2388 face LPs and OR10x500-0.50_6.dat-0 47, all accepted cold as well, largest relative
+point difference 5.35e-12 and face-objective difference 1.16e-14 (native face LP:
+1.61e-12 and 5.26e-14); the check left the trees unchanged. This measures agreement within
+the identified face, not uniqueness.
 
 **Writing one.** Register a factory with `ComplementarityBranchingPointRegistry::
 registerStrategy(name, description, factory)` (same naming rules as policies; the built-ins
