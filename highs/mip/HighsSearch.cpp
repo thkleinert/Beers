@@ -1142,8 +1142,10 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
                         !mipsolver.mipdata_->root_eval_active_,
                     // HBS_PIN_MIP_NODES: sub-MIP trees too.
                     !inheuristic && !mipsolver.mipdata_->root_eval_active_,
-                    // M8b (HBS_PIN_DIVE): heuristic dives on their LP copy.
-                    inheuristic && !mipsolver.mipdata_->root_eval_active_);
+                    // M8b (HBS_PIN_DIVE): heuristic dives on their LP copy;
+                    // R27 (HBS_PIN_DIVE=2): also those of root evaluation.
+                    inheuristic && (!mipsolver.mipdata_->root_eval_active_ ||
+                                    HighsLpRelaxation::pinDiveRootEnabled()));
       status = lp->resolveLp(&localdom);
     }
     if (tight_retry) lp->setPrimalFeasibilityTolerance(saved_primal_tol);

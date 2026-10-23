@@ -275,6 +275,7 @@ class HighsLpRelaxation {
   // models without complementarity pairs, and of sub-MIP trees to the pin
   // node engine (kLpHintMipTreeNode).
   static bool pinMipNodesEnabled();
+  static bool pinDiveRootEnabled();
   // M8b: strong-branching trials (HBS_PIN_STRONG, default on) and heuristic
   // dive node solves (HBS_PIN_DIVE=1, default off) on the node engine, under
   // the tree route of the model (pair tree, or HBS_PIN_MIP_NODES).

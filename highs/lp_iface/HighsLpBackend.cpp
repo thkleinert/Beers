@@ -409,6 +409,8 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
     pin_tick_cap_min_iters_ = std::max(0.0, std::atof(min_env));
   if (const char* floor_env = std::getenv("HBS_PIN_TICKS_FLOOR"))
     pin_tick_floor_ = std::max(0.0, std::atof(floor_env));
+  if (const char* e = std::getenv("HBS_PIN_WORK_CAP"))
+    pin_work_cap_ = std::string(e) == "1";
   const char* engine_env = std::getenv("HBS_PIN_NODE_LP_ENGINE");
   if (engine_env) {
     const std::string engine(engine_env);
@@ -509,6 +511,11 @@ HighsLpBackend::~HighsLpBackend() {
     std::fprintf(stderr,"PIN_NODE_EXPORTS level=%d engine_calls=%lld engine_s=%.6f native_calls=%lld native_s=%.6f\n",
       pin_report_level_,(long long)pin_stats_.export_calls[0],pin_stats_.export_seconds[0],
       (long long)pin_stats_.export_calls[1],pin_stats_.export_seconds[1]);
+    if (pin_stats_.work_capped > 0)
+      std::fprintf(stderr,"PIN_NODE_WORKCAP level=%d capped=%lld cap_declines=%lld native=%lld ticks_per_iter=%.1f\n",
+        pin_report_level_,(long long)pin_stats_.work_capped,(long long)pin_stats_.work_cap_declines,
+        (long long)pin_stats_.work_cap_native,
+        pin_work_cap_iters_ > 0 ? pin_work_cap_ticks_ / pin_work_cap_iters_ : 0.0);
     std::fprintf(stderr,"PIN_NODE_MIP level=%d mip_attempts=%lld mip_accepted=%lld engine_s=%.6f native_s=%.6f drops=%lld row_add=%lld row_delete=%lld loads=%lld seeds=%lld native_starts=%lld\n",
       pin_report_level_,(long long)pin_stats_.mip_attempts,(long long)pin_stats_.mip_accepted,
       pin_stats_.mip_engine_seconds,pin_stats_.mip_native_seconds,
@@ -1424,12 +1431,29 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
         ours_cold = (long long)r2.iterations;
         ours_cold_status = int(r2.status);
       }
+      // R27: max column difference of the two optimal vertices (-1 unless
+      // both are Optimal), and how many basic statuses differ.
+      double xdiff = -1;
+      long long basis_diff = -1;
+      if (c.level >= 6 && res.status == pinlp::PinStatus::kOptimal &&
+          highs_.getModelStatus() == HighsModelStatus::kOptimal) {
+        const std::vector<double>& xn = highs_.getSolution().col_value;
+        const double* xp = engine.colValues().data();
+        xdiff = 0;
+        for (size_t j = 0; j < xn.size(); ++j) xdiff = std::max(xdiff, std::fabs(xn[j] - xp[j]));
+        LpBasis ours;
+        pin_->getBasis(ours);
+        const HighsBasis& nb = highs_.getBasis();
+        basis_diff = 0;
+        for (size_t j = 0; j < nb.col_status.size() && j < ours.col_status.size(); ++j)
+          if ((nb.col_status[j] == HighsBasisStatus::kBasic) != (ours.col_status[j] == LpBasisStatus::kBasic)) ++basis_diff;
+      }
       if (c.level >= 6)
-        std::fprintf(stderr, "PIN_SHADOW_SOLVE ours_cold=%lld ours_cold_status=%d kind=%d ours=%lld native=%lld status=%d native_status=%d edit_cols=%zu edit_rows=%zu costs=%zu cutoff=%.10g obj=%.10g native_obj=%.10g\n",
+        std::fprintf(stderr, "PIN_SHADOW_SOLVE ours_cold=%lld ours_cold_status=%d kind=%d ours=%lld native=%lld status=%d native_status=%d edit_cols=%zu edit_rows=%zu costs=%zu cutoff=%.10g obj=%.10g native_obj=%.10g xdiff=%.3g basis_diff=%lld\n",
                      ours_cold, ours_cold_status, check_kind, (long long)res.iterations, (long long)highs_.getInfo().simplex_iteration_count,
                      int(res.status), int(highs_.getModelStatus()), pin_edits_.cols.size(), pin_edits_.rows.size(),
                      pin_edits_.costs.size(), request.objective_cutoff, res.objective,
-                     highs_.getInfo().objective_function_value);
+                     highs_.getInfo().objective_function_value, xdiff, basis_diff);
       restoreRequest(saved);
     }
   }
@@ -1548,7 +1572,14 @@ void HighsLpBackend::chargeSparseEffort(LpCount iterations) {
   pin_charge_uncapped_ += ticks;
   // Symmetric floor at pin_tick_floor_ x the same rate (same sample rule):
   // the work counter under-charges ~2-3x on some trees (M8b).
-  if (native_iteration_sum_ > 0 && native_iteration_sum_ >= pin_tick_cap_min_iters_) {
+  if (pin_charge_work_capped_ && native_iteration_sum_ > 0) {
+    // R27: a work-capped solve (a budgeted heuristic search) is charged at
+    // most the native rate per iteration, so the engine never spends the
+    // caller's budget faster than the native solver would.
+    const double unit = (native_tick_sum_ / native_iteration_sum_) * double(iterations + 1);
+    ticks = std::min(ticks, unit);
+    if (pin_tick_floor_ > 0) ticks = std::max(ticks, pin_tick_floor_ * unit);
+  } else if (native_iteration_sum_ > 0 && native_iteration_sum_ >= pin_tick_cap_min_iters_) {
     const double unit = (native_tick_sum_ / native_iteration_sum_) * double(iterations + 1);
     if (pin_tick_floor_ > 0) ticks = std::max(ticks, pin_tick_floor_ * unit);
     if (pin_tick_cap_ > 0) ticks = std::min(ticks, pin_tick_cap_ * unit);
@@ -2905,7 +2936,8 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       request.start == LpStart::kWarm && num_crossed_ == 0 &&
       effectiveMethod(request.method) == LpMethod::kDualSimplex &&
       request.presolve != LpToggle::kOn && !chain_ &&
-      request.work_limit == kLpInf && request.work_deadline == kLpInf &&
+      ((request.work_limit == kLpInf && request.work_deadline == kLpInf) ||
+       (pin_work_cap_ && pinSparse() && native_work_stop < kLpInf)) &&
       effective_iteration_limit>0 &&
       (request.time_limit < kLpInf || highs_.getOptions().time_limit == kHighsInf) &&
       request.time_limit > 0 &&
@@ -2973,8 +3005,45 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
     if (aux_class >= 0) ++pin_stats_.aux_shaped[aux_class];
     if(effective_iteration_limit<kLpCountInf) ++pin_stats_.finite_iteration_attempts;
     const int64_t native_starts_before = pin_stats_.sparse_native_starts;
-    const bool sparse_ok = solveSparsePin(request, effective_iteration_limit, whole_start,
-                                          result, attempted_pin_pivots);
+    // R27 (HBS_PIN_WORK_CAP): the remaining work as an iteration cap at the
+    // engine's mean charge per iteration on this backend (before any
+    // sample: one tick per row and column).  No budget left: native.
+    LpCount pin_limit = effective_iteration_limit;
+    LpCount work_cap = kLpCountInf;
+    bool work_native = false;
+    if (native_work_stop < kLpInf) {
+      ++pin_stats_.work_capped;
+      const double remaining = native_work_stop - nativeEffort();
+      const double rate = pin_work_cap_iters_ > 0 ? pin_work_cap_ticks_ / pin_work_cap_iters_
+                                                  : double(numRows() + numCols());
+      const double cap = remaining > 0 && rate > 0 ? std::floor(remaining / rate) : 0.0;
+      // The first work-capped solves stay native until this backend has a
+      // native sample of kWorkCapSample warm iterations: the reference rate
+      // the engine is charged against (a root's cold rate overstates it
+      // several-fold).
+      if (cap < 1.0 || native_iteration_sum_ < kWorkCapSample) work_native = true;
+      else if (cap < double(pin_limit)) pin_limit = work_cap = LpCount(cap);
+    }
+    const double effort_before = pin_effort_;
+    pin_charge_work_capped_ = native_work_stop < kLpInf;
+    bool sparse_ok = !work_native && solveSparsePin(request, pin_limit, whole_start,
+                                                     result, attempted_pin_pivots);
+    pin_charge_work_capped_ = false;
+    if (sparse_ok && native_work_stop < kLpInf && result.simplex_iterations > 0) {
+      pin_work_cap_ticks_ += pin_effort_ - effort_before;
+      pin_work_cap_iters_ += double(result.simplex_iterations);
+    }
+    if (sparse_ok && work_cap < kLpCountInf && result.status == LpStatus::kIterationLimit &&
+        result.simplex_iterations >= work_cap) {
+      // Stopped by the derived cap, not by the caller's limit: native
+      // finishes under the request's work stop.
+      ++pin_stats_.work_cap_declines;
+      --pin_stats_.accepted;
+      pin_current_ = false;
+      attempted_pin_pivots = result.simplex_iterations;
+      sparse_ok = false;
+    }
+    if (work_native) ++pin_stats_.work_cap_native;
     if (root_solve) {
       pin_stats_.root_native_starts += pin_stats_.sparse_native_starts - native_starts_before;
       if (sparse_ok) {

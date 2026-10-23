@@ -414,6 +414,7 @@ class HighsLpBackend : public LpSolverInterface {
     double sparse_snapshot_seconds=0, sparse_activation_seconds=0, sparse_snapshot_mb=0;
     int64_t sparse_shared_snapshots=0; double sparse_shared_mb=0;
     double sparse_ticks=0;           // synthetic ticks charged for engine solves
+    int64_t work_capped=0, work_cap_declines=0, work_cap_native=0;  // R27 HBS_PIN_WORK_CAP
     // Decline path (engine Unreliable -> native): native sync, native solve,
     // and the next engine solve after it (derive/activation included).
     double sparse_decline_sync_seconds=0, sparse_decline_native_seconds=0;
@@ -832,6 +833,16 @@ class HighsLpBackend : public LpSolverInterface {
   double pin_charge_native_ = 0, pin_charge_uncapped_ = 0;  // diagnostics
   double pin_work_seen_ = 0;
   bool pin_post_decline_ = false;  // the last pair-tree solve was a decline
+  // R27 (HBS_PIN_WORK_CAP=1, default off): engine routes also take requests
+  // under a deterministic work limit or deadline (heuristic dives under
+  // HBS_PIN_DIVE, e.g. the complementarity RINS rungs).  The remaining work
+  // becomes an iteration cap at the engine's observed charge per iteration;
+  // an engine solve stopped by that cap is declined to native, which then
+  // runs under the request's own work stop.
+  bool pin_work_cap_ = false;
+  bool pin_charge_work_capped_ = false;  // the current engine solve is work-capped
+  static constexpr double kWorkCapSample = 100;  // native iterations before the engine
+  double pin_work_cap_ticks_ = 0, pin_work_cap_iters_ = 0;  // charge sample
   void chargeSparseEffort(LpCount iterations);
   LpCount native_pin_iterations_ = 0;
   LpSolveResult pin_result_;

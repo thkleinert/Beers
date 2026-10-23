@@ -211,7 +211,17 @@ bool HighsLpRelaxation::pinStrongEnabled() {
 bool HighsLpRelaxation::pinDiveEnabled() {
   static const bool on = [] {
     const char* v = std::getenv("HBS_PIN_DIVE");
-    return v && std::string(v) == "1";
+    return v && (std::string(v) == "1" || std::string(v) == "2");
+  }();
+  return on;
+}
+
+// R27: HBS_PIN_DIVE=2 also routes the heuristic searches that run during
+// root evaluation (the complementarity RINS rungs on their LP copy).
+bool HighsLpRelaxation::pinDiveRootEnabled() {
+  static const bool on = [] {
+    const char* v = std::getenv("HBS_PIN_DIVE");
+    return v && std::string(v) == "2";
   }();
   return on;
 }

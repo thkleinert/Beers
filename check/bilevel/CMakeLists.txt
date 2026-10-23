@@ -677,6 +677,24 @@ if(BUILD_BILEVEL)
       ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_MIP_NODES=1;HBS_PIN_STRONG=1;HBS_PIN_DIVE=1;HBS_PIN_NODE_LP_REPORT=1")
   endforeach()
 
+  # HBS_PIN_DIVE=2 + HBS_PIN_WORK_CAP=1 (R27): the complementarity RINS
+  # rungs of a pure-pair model run during root evaluation on their own LP
+  # copy under a deterministic work deadline; with both knobs their node
+  # solves go to the pin engine with the remaining work as an iteration cap.
+  # Proven optimum, and the report must show engine-accepted dive solves and
+  # work-capped requests (knobs explicit so every ctest mode exercises it).
+  # (bmilplib_410_8's rungs stay below the 100-iteration native sample the
+  # route needs first, so they never reach the engine.)
+  foreach(_inst bmilplib_110_10)
+    _hbs_test(hbs_pin_dive_workcap_${_inst}
+              "benchmark-mixed-integer/${_inst}" 30 ""
+              --require-optimal
+              --require "dive_accepted=[1-9]"
+              --require "PIN_NODE_WORKCAP level=0 capped=[1-9]")
+    set_tests_properties(hbs_pin_dive_workcap_${_inst}_highs_bnb PROPERTIES
+      ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_DIVE=2;HBS_PIN_WORK_CAP=1;HBS_PIN_NODE_LP_REPORT=1")
+  endforeach()
+
   # HBS_PIN_ROOT_ROUTE (M10): warm re-solves of the main LP during the root
   # evaluation (after cuts, aging, propagated bounds) on the pin node engine;
   # the first root solve stays native.  Proven optimum, and the report must
