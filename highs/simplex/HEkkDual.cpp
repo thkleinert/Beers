@@ -2957,8 +2957,10 @@ bool HEkkDual::reachedExactObjectiveBound() {
       sameStateSkipEnabled() &&
       ekk_instance_.iteration_count_ == last_miss_iteration_ &&
       ekk_instance_.info_.updated_dual_objective_value ==
-          last_miss_dual_objective_)
+          last_miss_dual_objective_) {
     check_exact_dual_objective_value = false;
+    ++ekk_instance_.objbound_samestate_skips_;
+  }
 
   if (check_exact_dual_objective_value) {
     const double objective_bound = ekk_instance_.options_->objective_bound;
