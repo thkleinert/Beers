@@ -44,6 +44,46 @@ if(BUILD_BILEVEL)
   set_target_properties(hbs-test-pin-dual-simplex PROPERTIES UNITY_BUILD OFF)
   add_test(NAME hbs_unit_pin_dual_simplex COMMAND hbs-test-pin-dual-simplex)
   set_tests_properties(hbs_unit_pin_dual_simplex PROPERTIES TIMEOUT 3000)
+  # Reproducible real-trace fixtures (audit item 8d).  The unit runs above
+  # read machine-local campaign traces/workloads when present and print
+  # "OPTIONAL ... skipped" otherwise.  These tests capture a small native
+  # node-LP trace of bmilplib_110_10 at test time (setup fixture), convert it
+  # to a .pinwl workload, and rerun the real-trace factorization cases and a
+  # workload replay on it with HBS_PIN_FIXTURE_REQUIRED=1 (a missing trace,
+  # no usable basis or a missing workload fails).
+  set(_hbs_pin_fixture_dir "${CMAKE_CURRENT_BINARY_DIR}/pin-fixtures")
+  add_test(NAME hbs_pin_fixture_capture
+    COMMAND ${CMAKE_COMMAND} -E env
+            "HBS_NODE_LP_TRACE=${_hbs_pin_fixture_dir}/bmilplib_110_10.trace" HBS_PIN_NODE_LP=0
+            "$<TARGET_FILE:highs-bilevel-bin>"
+            -i "${HBS_INSTANCE_ROOT}/benchmark-mixed-integer/bmilplib_110_10"
+            -r lp-lp -t 60 -j 1)
+  add_test(NAME hbs_pin_fixture_workload
+    COMMAND pin-trace-bases "${_hbs_pin_fixture_dir}/bmilplib_110_10.trace"
+            -o "${_hbs_pin_fixture_dir}/workloads/bmilplib_110_10.pinwl")
+  add_test(NAME hbs_pin_fixture_clean
+    COMMAND ${CMAKE_COMMAND} -E rm -rf "${_hbs_pin_fixture_dir}")
+  add_test(NAME hbs_pin_fixture_mkdir
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${_hbs_pin_fixture_dir}/workloads")
+  set_tests_properties(hbs_pin_fixture_clean PROPERTIES FIXTURES_SETUP hbs_pin_fixture_dir)
+  set_tests_properties(hbs_pin_fixture_mkdir PROPERTIES FIXTURES_SETUP hbs_pin_fixture_dir
+    DEPENDS hbs_pin_fixture_clean)
+  set_tests_properties(hbs_pin_fixture_capture PROPERTIES FIXTURES_SETUP hbs_pin_trace_fixture
+    FIXTURES_REQUIRED hbs_pin_fixture_dir TIMEOUT 240)
+  set_tests_properties(hbs_pin_fixture_workload PROPERTIES FIXTURES_SETUP hbs_pin_workload_fixture
+    FIXTURES_REQUIRED "hbs_pin_fixture_dir;hbs_pin_trace_fixture" DEPENDS hbs_pin_fixture_capture
+    TIMEOUT 240)
+  foreach(_part traces compact ft)
+    add_test(NAME hbs_unit_pin_factor_traces_${_part}
+      COMMAND hbs-test-pin-factor ${_part})
+    set_tests_properties(hbs_unit_pin_factor_traces_${_part} PROPERTIES
+      FIXTURES_REQUIRED hbs_pin_trace_fixture TIMEOUT 600
+      ENVIRONMENT "HBS_PIN_TRACE_DIR=${_hbs_pin_fixture_dir};HBS_PIN_FIXTURE_REQUIRED=1")
+  endforeach()
+  add_test(NAME hbs_unit_pin_dual_simplex_workload COMMAND hbs-test-pin-dual-simplex)
+  set_tests_properties(hbs_unit_pin_dual_simplex_workload PROPERTIES
+    FIXTURES_REQUIRED hbs_pin_workload_fixture TIMEOUT 600
+    ENVIRONMENT "HBS_PIN_PARTS=workload;HBS_PIN_WORKLOADS=bmilplib_110_10;HBS_PIN_WORKLOAD_DIR=${_hbs_pin_fixture_dir}/workloads;HBS_PIN_FIXTURE_REQUIRED=1")
   # M11b: engines on concurrent threads share no state (bitwise traces).
   add_executable(hbs-test-pin-threads TestPinThreads.cpp)
   target_link_libraries(hbs-test-pin-threads PRIVATE ${PROJECT_NAMESPACE}::highs)
@@ -727,16 +767,23 @@ if(BUILD_BILEVEL)
   # R24: the default value gate (HBS_PROBE_VALUE_GATE=5) stops a pass whose
   # decisions are idle in every sense -- base re-solves without a pivot, no
   # propagation cascade, LP refutations only.  ns1688347: the route decided
-  # 30 such sides over all 1376 evals (3.4 s; native 7 sides, 0.9 s); the
-  # gate must hand out idle verdicts only, abort a side and stop the pass
-  # below 25 decisions, and the optimum must be proven.
-  _hbs_test(hbs_pin_probe_value_gate_ns1688347
-            "benchmark-pure-integer/ns1688347_0_100" 60 ""
-            --require-optimal
-            --require "Compl. probe +([1-9]|1[0-9]|2[0-4]) sides? decided"
-            --require "value-gate=5 idle/moving batches=[1-9][0-9]*/0 gate-aborts=[1-9]")
-  set_tests_properties(hbs_pin_probe_value_gate_ns1688347_highs_bnb PROPERTIES
-    ENVIRONMENT "HBS_PROBE_VALUE_GATE=5;HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PROBE_TRACE=1")
+  # 30 such sides over all 1376 evals (3.4 s; native 7 sides, 0.9 s).  The
+  # gate must hand out idle verdicts only (idle batches >= 1, no moving
+  # batch) and stop the pass early: fewer evals and fewer decisions than the
+  # same binary with the gate off (HBS_PROBE_VALUE_GATE=0), same proven
+  # optimum.  Matched control, not absolute counts: the decided count and
+  # whether a side is aborted at a verdict or by the ordinary stall limit
+  # follow the LP pivot path (macOS ARM64 / FMA contraction: 16 decided,
+  # gate-aborts 0 vs 1 on x86-64; control 30-31 decided).
+  add_test(NAME hbs_pin_probe_value_gate_ns1688347_highs_bnb
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_probe_matched.py"
+            --solver "$<TARGET_FILE:highs-bilevel-bin>"
+            --instance "${HBS_INSTANCE_ROOT}/benchmark-pure-integer/ns1688347_0_100"
+            --common "HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PROBE_TRACE=1"
+            --test "HBS_PROBE_VALUE_GATE=5" --control "HBS_PROBE_VALUE_GATE=0"
+            --require "value-gate=5 idle/moving batches=[1-9][0-9]*/0 "
+            --expect "decided<control" --expect "scanned<control")
+  set_tests_properties(hbs_pin_probe_value_gate_ns1688347_highs_bnb PROPERTIES TIMEOUT 300)
 
   # --preset legacy-search (app/presets.cpp, audit item 7) restores the
   # pre-pin search policy without touching the LP engine.  On the case above
@@ -755,16 +802,22 @@ if(BUILD_BILEVEL)
 
   # R24: the route's cap-out run counts misses (HBS_PROBE_CAPOUT_MISSRUN=1):
   # a forced side that converges without refuting re-pauses the LP instead
-  # of lifting the pause.  neos-1337307_50_50 (all 6 decisions from
+  # of lifting the pause.  neos-1337307_50_50 (all decisions from
   # propagation): the fallback scan must re-pause after converged misses,
-  # keep its 6 sides and prove the optimum.
-  _hbs_test(hbs_pin_probe_capout_missrun_neos-1337307
-            "benchmark-pure-integer/neos-1337307_50_50" 60 ""
-            --require-optimal
-            --require "Compl. probe +6 sides decided"
-            --require "LP paused again for [0-9]+ evals after a converged miss")
-  set_tests_properties(hbs_pin_probe_capout_missrun_neos-1337307_highs_bnb PROPERTIES
-    ENVIRONMENT "HBS_PROBE_CAPOUT_MISSRUN=1;HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PROBE_TRACE=1")
+  # keep every side the same binary decides without the miss run
+  # (HBS_PROBE_CAPOUT_MISSRUN=0) and prove the optimum.  The side count
+  # itself follows the pivot path (6 on x86-64, 4 on macOS ARM64 and with
+  # FMA contraction, in both arms), so it is compared with that control.
+  add_test(NAME hbs_pin_probe_capout_missrun_neos-1337307_highs_bnb
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_probe_matched.py"
+            --solver "$<TARGET_FILE:highs-bilevel-bin>"
+            --instance "${HBS_INSTANCE_ROOT}/benchmark-pure-integer/neos-1337307_50_50"
+            --common "HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PROBE_TRACE=1"
+            --test "HBS_PROBE_CAPOUT_MISSRUN=1" --control "HBS_PROBE_CAPOUT_MISSRUN=0"
+            --require "LP paused again for [0-9]+ evals after a converged miss"
+            --require "Compl. probe +[1-9][0-9]* sides? decided"
+            --expect "decided>=control")
+  set_tests_properties(hbs_pin_probe_capout_missrun_neos-1337307_highs_bnb PROPERTIES TIMEOUT 300)
 
   # Brute force (brief Section 6, test 2): small hand-built synthetic
   # instance (n<=15), enumerate every binary leader assignment, and check

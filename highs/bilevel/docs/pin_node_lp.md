@@ -465,3 +465,37 @@ dense BTRAN route after three retained eta updates.
 `--benchmark ROWS REPETITIONS` is a controlled
 repeated-bound-edit helper that respects the engine selector; authentic traces and full
 tree solves are still needed for application performance claims.
+
+### Engine `sparse` tests, fixtures and platform notes
+
+`hbs_unit_pin_factor` and `hbs_unit_pin_dual_simplex` run synthetic cases
+everywhere; their real-trace and workload cases read the campaign's
+machine-local `~/benchmarks/pin-node-lp-20261018/{traces,workloads}` (or
+`HBS_PIN_TRACE_DIR` / `HBS_PIN_WORKLOAD_DIR`) and print `OPTIONAL ...
+skipped` when those are absent. The reproducible real-data coverage is the
+fixture chain `hbs_pin_fixture_*`: it captures a native node-LP trace of
+`bmilplib_110_10` at test time, converts it with `pin-trace-bases`, and runs
+`hbs_unit_pin_factor_traces_{traces,compact,ft}` and
+`hbs_unit_pin_dual_simplex_workload` on it with `HBS_PIN_FIXTURE_REQUIRED=1`
+(a missing fixture or zero tested bases fails).
+
+The hyper-sparse vs dense triangular-solve comparison checks the normwise
+backward difference `||B (x_hyper - x_dense)|| / (||B|| ||x||) <= 2e-14` and
+the forward difference against `1e-13 * max(1, kappa_est)`, `kappa_est =
+||B|| ||x|| / ||b||` (a lower bound on the condition number): both paths are
+backward-stable solves that sum in different orders, so their forward
+difference scales with conditioning. Measured forward maxima: macOS ARM64
+1.08e-13, x86-64 8.9e-14, x86-64 with `-mfma -ffp-contract=fast` 5.8e-14,
+all at `kappa_est >= 166`; backward maxima <= 3e-15. `HBS_PIN_PATH_DIAG=1`
+prints every case at full precision.
+
+Probe-decision counts follow the LP pivot path, which moves with last-bit
+differences (an x86-64 build with FMA contraction reproduces the macOS
+ARM64 counts: ns1688347 16 decided with 0 gate-aborts, neos-1337307_50_50 4
+instead of 6 sides, in both the gated and the control arm). The value-gate and
+cap-out miss-run tests therefore compare against the same binary with the
+gate off (`check_probe_matched.py`). The bench tools (`pin-lp-bench`,
+`pin-iter-cmp`, `pin-start-bench`, `pin-cleanup-replay`) pin CPUs only on
+Linux and use `check/bilevel/pin_bench_platform.h` for the cycle counter.
+The library's forced Apple unity build (batch 8) is exercised on Linux
+with `-DCMAKE_UNITY_BUILD=ON -DCMAKE_UNITY_BUILD_BATCH_SIZE=8`.

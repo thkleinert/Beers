@@ -2467,7 +2467,15 @@ bool fileExists(const std::string& p) {
 void testWorkload(const TraceSpec& spec, int64_t capOverride) {
   const std::string path = workloadDir() + "/" + spec.name + ".pinwl";
   if (!fileExists(path)) {
-    std::cout << "workload " << spec.name << ": skipped (no " << path << ")\n";
+    // Machine-local campaign workloads are OPTIONAL in the default unit run;
+    // the registered fixture test hbs_unit_pin_dual_simplex_workload
+    // generates its workload at test time and sets HBS_PIN_FIXTURE_REQUIRED=1.
+    const char* req = std::getenv("HBS_PIN_FIXTURE_REQUIRED");
+    if (req && std::atoi(req) != 0)
+      check(false, std::string("workload ") + spec.name + ": required fixture missing: " + path);
+    else
+      std::cout << "workload " << spec.name << ": OPTIONAL, skipped (no " << path
+                << "; set HBS_PIN_WORKLOAD_DIR or run ctest -R hbs_unit_pin_dual_simplex_workload)\n";
     return;
   }
   const int64_t cap = capOverride > 0 ? capOverride : spec.maxRecords;

@@ -308,18 +308,63 @@ ResidualStats checkSolves(BasisFactor& f, const LpData& lp,
 }
 
 // Hyper-sparse vs dense-loop agreement on unit and sparse rhs.
-double comparePaths(BasisFactor& f, int m, std::mt19937& rng, const std::string& label) {
+//
+// Both paths apply the same factors; they differ only in the order in which
+// the triangular passes visit (and therefore sum) the entries.  Each is a
+// backward-stable solve (Higham, Accuracy and Stability of Numerical
+// Algorithms, 2nd ed., Thm 8.5: (T + dT) x^ = b with |dT| <= gamma_n |T|),
+// so the difference delta = x_hyper - x_dense of the two computed solutions
+// satisfies ||B delta|| <= ||r_hyper|| + ||r_dense|| = O(u) ||B|| ||x||
+// whatever the conditioning, while the forward difference itself can reach
+// O(u) cond(B) ||x||.  The hard check is therefore the normwise backward
+// measure ||B delta||_inf / (||B||_inf ||x||_inf) (B^T and ||B||_1 for row
+// solves) against 2e-14 (180 u; measured maxima 2.3e-15 on x86-64 and 3.0e-15
+// with FMA contraction, m <= 600).  The forward difference relative to
+// max(1, ||x||_inf) is reported with full precision and checked against
+// 1e-13 * max(1, kappa_est), kappa_est = ||B||_inf ||x||_inf / ||b||_inf, a
+// lower bound on cond_inf(B) from the solve itself: on well-conditioned
+// bases this is the old 1e-13 bound; it widens only where the basis is
+// demonstrably ill-conditioned.  (macOS ARM64 measured 1.08e-13 against the
+// old fixed 1e-13; x86-64 measures 8.9e-14 without and 5.8e-14 with FMA
+// contraction (-mfma -ffp-contract=fast), every case above 4e-14 with
+// kappa_est >= 166: summation-order noise amplified by conditioning, not a
+// path defect.  HBS_PIN_PATH_DIAG=1 prints every case.)
+struct PathDiff {
+  double forward = 0;   // max |a_i - b_i| / max(1, ||b||_inf), worst case
+  double backward = 0;  // ||B (a - b)|| / (||B|| ||b||), worst case
+  double kappa = 1;     // kappa_est of the forward-worst case
+  std::string where;
+};
+
+double comparePaths(BasisFactor& f, const LpData& lp, const std::vector<int32_t>& head, std::mt19937& rng,
+                    const std::string& label, PathDiff* out = nullptr) {
+  const int m = lp.numRow(), n = lp.numCol();
+  Explicit ex{&lp, &head};
+  const double normB = ex.normInf();
+  double normB1 = 0;  // ||B||_1 = ||B^T||_inf: max column sum
+  for (int r = 0; r < m; ++r) {
+    const int j = head[size_t(r)];
+    double s = 0;
+    if (j >= n) s = 1;
+    else
+      for (int32_t q = lp.colStart()[j]; q < lp.colStart()[j + 1]; ++q) s += std::fabs(lp.colValue()[q]);
+    normB1 = std::max(normB1, s);
+  }
   IndexedVector rhs, a, b, c;
   rhs.setup(m);
   a.setup(m);
   b.setup(m);
   c.setup(m);
   std::uniform_int_distribution<int> row(0, m - 1);
-  double worst = 0;
+  PathDiff pd;
+  bool fwdOk = true;
+  std::vector<double> diffVec(static_cast<size_t>(m), 0.0), image;
   for (int rep = 0; rep < 8; ++rep) {
     rhs.clear();
     const int nz = rep < 4 ? 1 : 3;
     for (int k = 0; k < nz; ++k) rhs.set(row(rng), 1.0 + k);
+    double rhsNorm = 0;
+    for (int i = 0; i < m; ++i) rhsNorm = std::max(rhsNorm, std::fabs(rhs[i]));
     for (int dir = 0; dir < 2; ++dir) {
       f.setSolvePath(SolvePath::kHyper);
       if (dir == 0) {
@@ -336,16 +381,38 @@ double comparePaths(BasisFactor& f, int m, std::mt19937& rng, const std::string&
         f.solveRow(c, b);
       }
       check(indexCovers(a) && indexCovers(b), label + ": path results indexed correctly");
-      const double scale = std::max(1.0, normInf(b));
+      const double xNorm = normInf(b);
+      const double scale = std::max(1.0, xNorm);
+      double fwd = 0;
       for (int i = 0; i < m; ++i) {
-        const double d = std::fabs(a[i] - b[i]) / scale;
-        worst = std::max(worst, d);
+        diffVec[size_t(i)] = a[i] - b[i];
+        fwd = std::max(fwd, std::fabs(diffVec[size_t(i)]) / scale);
+      }
+      // Column solves: x by position, B x by row; row solves: y by row,
+      // B^T y by position.
+      if (dir == 0) ex.multiply(diffVec.data(), image);
+      else ex.multiplyT(diffVec.data(), image);
+      const double nb = dir == 0 ? normB : normB1;
+      const double bwd = normInf(image) / (nb * xNorm + 1e-300);
+      const double kappa = std::max(1.0, nb * xNorm / (rhsNorm + 1e-300));
+      pd.backward = std::max(pd.backward, bwd);
+      if (fwd > 1e-13 * kappa) fwdOk = false;
+      if (fwd > pd.forward) {
+        pd.forward = fwd;
+        pd.kappa = kappa;
+        pd.where = std::string(dir == 0 ? "FTRAN" : "BTRAN") + " rep " + std::to_string(rep);
       }
     }
   }
   f.setSolvePath(SolvePath::kAuto);
-  check(worst <= 1e-13, label + ": hyper vs dense paths " + std::to_string(worst));
-  return worst;
+  char buf[256];
+  std::snprintf(buf, sizeof buf, ": hyper vs dense paths forward %.17g (kappa_est %.6g, %s) backward %.17g",
+                pd.forward, pd.kappa, pd.where.c_str(), pd.backward);
+  check(pd.backward <= 2e-14, label + buf);
+  check(fwdOk, label + buf);
+  if (std::getenv("HBS_PIN_PATH_DIAG")) std::printf("path %s%s\n", label.c_str(), buf);
+  if (out) *out = pd;
+  return pd.forward;
 }
 
 // ---- random instances -------------------------------------------------------
@@ -503,7 +570,7 @@ void testRandom() {
           check(ref2Full, label + ": repaired basis nonsingular");
           ResidualStats st = checkSolves(f, lp, head, rng, ref2Full ? &ref2 : nullptr, label);
           all.merge(st);
-          if (m >= 5) pathWorst = std::max(pathWorst, comparePaths(f, m, rng, label));
+          if (m >= 5) pathWorst = std::max(pathWorst, comparePaths(f, lp, head, rng, label));
         }
   std::printf("random: %d cases (%d singular, %d with dense tail); max residual FTRAN %.2e BTRAN %.2e; "
               "max diff vs dense ref %.2e; hyper vs dense %.2e\n",
@@ -1177,7 +1244,19 @@ void testEligibleRows() {
 
 // ---- traces -----------------------------------------------------------------
 
-void testTraces() {
+// Real-basis cases read node-LP traces (HighsNodeLpTrace format) from
+// HBS_PIN_TRACE_DIR, else from the campaign's machine-local directory.  They
+// are OPTIONAL in the default unit run: absent traces print an explicit
+// "OPTIONAL ... skipped" line.  The registered fixture test
+// hbs_unit_pin_factor_traces captures a small trace at test time and sets
+// HBS_PIN_FIXTURE_REQUIRED=1, which turns "no trace" or "no basis tested"
+// into a failure.
+bool fixtureRequired() {
+  const char* e = std::getenv("HBS_PIN_FIXTURE_REQUIRED");
+  return e && std::atoi(e) != 0;
+}
+
+std::vector<std::string> traceFiles(const char* section) {
   std::string dir;
   if (const char* env = std::getenv("HBS_PIN_TRACE_DIR")) dir = env;
   else if (const char* home = std::getenv("HOME"))
@@ -1192,9 +1271,25 @@ void testTraces() {
   }
   std::sort(files.begin(), files.end());
   if (files.empty()) {
-    std::printf("traces: none under %s, skipped\n", dir.c_str());
-    return;
+    if (fixtureRequired())
+      check(false, std::string(section) + ": required trace fixture missing under " + dir);
+    else
+      std::printf("%s: OPTIONAL real-trace cases skipped (no .trace under %s; set HBS_PIN_TRACE_DIR, "
+                  "or run ctest -R hbs_unit_pin_factor_traces)\n",
+                  section, dir.c_str());
   }
+  return files;
+}
+
+void requireTested(const char* section, int tested) {
+  if (fixtureRequired()) check(tested > 0, std::string(section) + ": required trace fixture gave no usable basis");
+  std::printf("%s: %d real-trace bases tested\n", section, tested);
+}
+
+void testTraces() {
+  const std::vector<std::string> files = traceFiles("traces");
+  if (files.empty()) return;
+  int testedAll = 0;
   std::mt19937 rng(23);
   Tolerances tol;
   const int maxBases = std::getenv("HBS_PIN_TRACE_BASES") ? std::atoi(std::getenv("HBS_PIN_TRACE_BASES")) : 3;
@@ -1233,7 +1328,7 @@ void testTraces() {
       g.refactor(head.data(), nullptr, nullptr);
       const std::string label = file.substr(file.rfind('/') + 1) + " rec " + std::to_string(rec.serial);
       ResidualStats st = checkSolves(g, lp, head, rng, nullptr, label, 1e-11);
-      comparePaths(g, lp.numRow(), rng, label);
+      comparePaths(g, lp, head, rng, label);
       const FactorEpoch& e = g.epoch();
       const MinorFactor::Stats& ms = e.minor.stats();
       const double waste = e.a21Nnz ? double(e.structuralNnz - e.a21Nnz) / double(e.a21Nnz) : 0.0;
@@ -1248,7 +1343,9 @@ void testTraces() {
     if (!reader.error().empty()) std::printf("trace %s: reader stopped: %s\n", file.c_str(), reader.error().c_str());
     const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     if (!tested) std::printf("trace %s: no usable basis (%.1fs)\n", file.c_str(), secs);
+    testedAll += tested;
   }
+  requireTested("traces", testedAll);
 }
 
 // ---- compact etas (Addendum D: T1-T4) ---------------------------------------
@@ -1706,19 +1803,8 @@ void testCompact() {
   testCompactActivation();
   testMixedEpochs();
   // Real bases from the traces (T1 on .pinwl/.trace bases).
-  std::string dir;
-  if (const char* env = std::getenv("HBS_PIN_TRACE_DIR")) dir = env;
-  else if (const char* home = std::getenv("HOME"))
-    dir = std::string(home) + "/benchmarks/pin-node-lp-20261018/traces";
-  std::vector<std::string> files;
-  if (DIR* d = opendir(dir.c_str())) {
-    while (dirent* e = readdir(d)) {
-      const std::string name = e->d_name;
-      if (name.size() > 6 && name.substr(name.size() - 6) == ".trace") files.push_back(dir + "/" + name);
-    }
-    closedir(d);
-  }
-  std::sort(files.begin(), files.end());
+  const std::vector<std::string> files = traceFiles("compact traces");
+  int testedAll = 0;
   for (const std::string& file : files) {
     pintrace::Reader reader;
     std::string error;
@@ -1744,9 +1830,11 @@ void testCompact() {
                   "transpose %.1e\n",
                   label.c_str(), lp.numRow(), run.updates, run.kinds[0], run.kinds[1], run.kinds[2],
                   run.kinds[3], run.resF, run.resB, run.diffF, run.diffB, run.transpose);
+      ++testedAll;
       break;
     }
   }
+  requireTested("compact traces", testedAll);
 }
 
 // ---- Forrest-Tomlin epochs (Addendum F6) -------------------------------------
@@ -2115,19 +2203,8 @@ void testFt() {
                 refactors, ftEpochs, worst);
   }
   // Real bases from the traces.
-  std::string dir;
-  if (const char* env = std::getenv("HBS_PIN_TRACE_DIR")) dir = env;
-  else if (const char* home = std::getenv("HOME"))
-    dir = std::string(home) + "/benchmarks/pin-node-lp-20261018/traces";
-  std::vector<std::string> files;
-  if (DIR* d = opendir(dir.c_str())) {
-    while (dirent* e = readdir(d)) {
-      const std::string name = e->d_name;
-      if (name.size() > 6 && name.substr(name.size() - 6) == ".trace") files.push_back(dir + "/" + name);
-    }
-    closedir(d);
-  }
-  std::sort(files.begin(), files.end());
+  const std::vector<std::string> files = traceFiles("ft traces");
+  int testedAll = 0;
   for (const std::string& file : files) {
     pintrace::Reader reader;
     std::string error;
@@ -2150,9 +2227,11 @@ void testFt() {
                   "transpose %.1e\n",
                   label.c_str(), lp.numRow(), run.updates, run.kinds[0], run.kinds[1], run.kinds[2],
                   run.kinds[3], run.resF, run.resB, run.diffF, run.diffB, run.transpose);
+      ++testedAll;
       break;
     }
   }
+  requireTested("ft traces", testedAll);
 }
 
 }  // namespace
