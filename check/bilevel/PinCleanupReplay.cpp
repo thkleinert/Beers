@@ -26,7 +26,7 @@
 // pick argmax |primal| * |cleaned dual| over the raw-violated pairs (the
 // tree-impact proxy).
 #include "lp_iface/pin/PinTimers.h"
-#include <sched.h>
+#include "pin_bench_platform.h"
 
 #include <algorithm>
 #include <chrono>
@@ -683,12 +683,8 @@ int main(int argc, char** argv) {
     else if (k == "--max-calls" && a + 1 < argc) maxCalls = size_t(std::atoll(argv[++a]));
     else if (k == "--cand" && a + 1 < argc) candPath = argv[++a];
   }
-  if (cpu >= 0) {
-    cpu_set_t set;
-    CPU_ZERO(&set);
-    CPU_SET(cpu, &set);
-    sched_setaffinity(0, sizeof(set), &set);
-  }
+  if (cpu >= 0 && !pinbench::pinToCpu(cpu))
+    std::fprintf(stderr, "--cpu %d: CPU affinity not supported on this platform, ignored\n", cpu);
   std::vector<Model> models;
   std::vector<Call> calls;
   std::vector<Event> events;

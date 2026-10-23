@@ -22,7 +22,7 @@
 //
 // The comparison arm links HiGHS; pinlp itself (highs/lp_iface/pin) does not.
 #include "lp_iface/pin/PinTimers.h"
-#include <sched.h>
+#include "pin_bench_platform.h"
 
 #include <algorithm>
 #include <chrono>
@@ -639,19 +639,13 @@ int main(int argc, char** argv) {
   if (extract) return extractOptions(file, out);
   if (extractW) return extractWeights(file, out);
   // Pin to one CPU (the first of the current mask unless --cpu).
-  {
-    cpu_set_t set;
-    CPU_ZERO(&set);
-    if (cpu < 0 && sched_getaffinity(0, sizeof set, &set) == 0) {
-      for (int c = 0; c < CPU_SETSIZE; ++c)
-        if (CPU_ISSET(c, &set)) {
-          cpu = c;
-          break;
-        }
-    }
-    CPU_ZERO(&set);
-    CPU_SET(cpu < 0 ? 0 : cpu, &set);
-    sched_setaffinity(0, sizeof set, &set);
+  // No affinity outside Linux: cpu stays -1 and is reported as such.
+  if (pinbench::affinitySupported()) {
+    if (cpu < 0) cpu = pinbench::firstAllowedCpu();
+    if (!pinbench::pinToCpu(cpu < 0 ? 0 : cpu)) std::fprintf(stderr, "cpu %d: affinity refused\n", cpu);
+  } else if (cpu >= 0) {
+    std::fprintf(stderr, "--cpu %d: CPU affinity not supported on this platform, ignored\n", cpu);
+    cpu = -1;
   }
   pinreplay::Workload w;
   pinreplay::loadWorkload(file, maxRecords, w);
@@ -895,13 +889,10 @@ int main(int argc, char** argv) {
     {
       // TSC calibration.
       auto t0 = Clock::now();
-      unsigned lo, hi;
-      __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
-      const uint64_t c0 = (uint64_t(hi) << 32) | lo;
+      const uint64_t c0 = pinbench::cycleCounter();
       while (std::chrono::duration<double>(Clock::now() - t0).count() < 0.05) {
       }
-      __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi));
-      const double ghz = double(((uint64_t(hi) << 32) | lo) - c0) / 0.05 / 1e9;
+      const double ghz = double(pinbench::cycleCounter() - c0) / 0.05 / 1e9;
       tscGhz = ghz;
       const char* names[] = {"refactor", "chuzr", "btran", "price", "ratio", "ftran", "tau", "verify", "eta", "wseed"};
       double total = 0;

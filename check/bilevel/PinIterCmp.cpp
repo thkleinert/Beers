@@ -32,7 +32,7 @@
 //
 // The comparison arm links HiGHS; pinlp itself (highs/lp_iface/pin) does not.
 #include "lp_iface/pin/PinTimers.h"
-#include <sched.h>
+#include "pin_bench_platform.h"
 
 #include <algorithm>
 #include <cmath>
@@ -299,12 +299,8 @@ int main(int argc, char** argv) {
     return 2;
   }
   if (!pivotSerials.empty() && pivotDir.empty()) pivotDir = ".";
-  if (cpu >= 0) {
-    cpu_set_t set;
-    CPU_ZERO(&set);
-    CPU_SET(cpu, &set);
-    sched_setaffinity(0, sizeof set, &set);
-  }
+  if (cpu >= 0 && !pinbench::pinToCpu(cpu))
+    std::fprintf(stderr, "--cpu %d: CPU affinity not supported on this platform, ignored\n", cpu);
   pinreplay::Workload w;
   pinreplay::loadWorkload(file, maxRecords, w);
   const size_t nr = w.records.size();

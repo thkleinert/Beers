@@ -20,7 +20,7 @@
 // TSV row per record.
 //
 // The comparison arm links HiGHS; pinlp itself (highs/lp_iface/pin) does not.
-#include <sched.h>
+#include "pin_bench_platform.h"
 
 #include <algorithm>
 #include <chrono>
@@ -175,12 +175,8 @@ int main(int argc, char** argv) {
                          "[--arms AB|A|B] [--native F.tsv] [--out F.tsv] [--min-live N] [--cpu C]\n");
     return 2;
   }
-  if (cpu >= 0) {
-    cpu_set_t set;
-    CPU_ZERO(&set);
-    CPU_SET(cpu, &set);
-    sched_setaffinity(0, sizeof set, &set);
-  }
+  if (cpu >= 0 && !pinbench::pinToCpu(cpu))
+    std::fprintf(stderr, "--cpu %d: CPU affinity not supported on this platform, ignored\n", cpu);
   std::vector<Model> models;
   std::vector<Rec> recs;
   if (!readAll(file, models, recs, skip, maxRecords, kind, minLive)) {
