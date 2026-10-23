@@ -225,6 +225,27 @@ nonbasic free column dual infeasible** (the reference solver's outcome on
 air04/air05) is iteration-neutral on the other traces but, made sticky per
 LP, changed enigma's whole-solver trees (26-33k -> 36-51k nodes, outside the
 reference range); the shipped rule is structural (free-column density) only.
+The fallback and the candidate-threshold arms reproduced HiGHS constants and
+were removed on 2026-10-23 (audit item 4; `solver_options.md` Removed
+options).
+
+### Pin entry perturbation from the literature (A3, 2026-10-23)
+
+(`~/benchmarks/pin-node-lp-20261018/reports/A3-provenance-portability.md`.)
+Replacing the HiGHS-derived entry perturbation by Koberstein's (2005,
+section 6.3.1) as published is **negative on the pair trees**: its sign rule
+(eq. 6.36, negative whenever the upper bound is finite) pushes big-M-boxed
+KKT multipliers up and selects other optimal-face vertices, 14 instances x
+seeds 0-4 B&B 1.32x (ic97 2.26, OR10x250 1.72, eilB101 1.65); the
+status-aware variant 1.28x. With the lower-bound-first sign the column
+density weights (eq. 6.37-6.38) still cost 1.13x (2AP05 1.17, OR10x250
+1.12, eilB101 1.66). The shipped form (steps 1, 2, 4, lower-bound-first
+sign) is 1.056x / 1.069x (perturbation seeds 0 / 1) against the removed
+recipe at seed 0, whose own re-seeding moves it by 1.031x / 1.053x; the
+cost concentrates in eilB101 (1.50x / 1.69x vs 1.19x / 1.41x from
+re-seeding) and ic97 (time-limited at 3 of 5 seeds in both arms). Scaling
+the magnitude by 0.1 (`HBS_PIN_PERTURB_MULT=0.1`) was equal overall
+(1.056x) with a different family profile.
 
 ### Pin dual phase 1 on large LPs and the pinned gate (R21, 2026-10-21)
 

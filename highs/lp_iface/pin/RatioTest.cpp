@@ -22,9 +22,6 @@ inline uint64_t mixHash(uint64_t a) {
 
 RatioTest::Result RatioTest::run(const Input& in) {
   flips_.clear();
-  fAhat_.clear();
-  fRatio_.clear();
-  passStart_.clear();
   group_.clear();
   entering_ = -1;
   step_ = ratio_ = pivot_ = 0;
@@ -122,11 +119,8 @@ RatioTest::Result RatioTest::run(const Input& in) {
     }
     if (slope - cap > slopeTol && passes_ < in.maxPasses) {
       slope -= cap;
-      passStart_.push_back(flips_.size());
       for (size_t a = 0; a < gn; ++a) {
         flips_.push_back(qIdx_[a]);
-        fAhat_.push_back(qAhat_[a]);
-        fRatio_.push_back(qRatio_[a]);
       }
       // Remove G: move the tail [gn, qn) to the front.
       size_t k = 0;
@@ -143,42 +137,6 @@ RatioTest::Result RatioTest::run(const Input& in) {
     // Entering: largest |ahat| in G; seeded tie-break within 10%.
     double best = 0;
     for (size_t a = 0; a < gn; ++a) best = std::max(best, std::fabs(qAhat_[a]));
-    const double compareCap = in.finalCompareCap > 0 ? in.finalCompareCap : in.alphaBand > 0 ? 1.0 : 0.0;
-    if (compareCap > 0 && !passStart_.empty()) {
-      const double finalCompare = std::min(0.1 * maxAbs, compareCap);
-      double tFinal = 0;
-      if (in.alphaBand > 0)
-        for (size_t a = 0; a < gn; ++a) tFinal = std::max(tFinal, qRatio_[a]);
-      const double tKeep = in.alphaBand > 0 ? (1 - in.alphaBand) * tFinal : -kLpInf;
-      if (best <= finalCompare) {
-        // Walk back over the flipped groups, latest first.
-        for (size_t g = passStart_.size(); g-- > 0;) {
-          const size_t b = passStart_[g], e = g + 1 < passStart_.size() ? passStart_[g + 1] : flips_.size();
-          double gb = 0, gr = -kLpInf;
-          for (size_t a = b; a < e; ++a) {
-            gb = std::max(gb, std::fabs(fAhat_[a]));
-            gr = std::max(gr, fRatio_[a]);
-          }
-          // Groups are in increasing ratio order: once one is below the
-          // band, every earlier one is too.
-          if (gr < tKeep) break;
-          if (gb <= finalCompare) continue;
-          // Group g becomes the final group: rebuild G from it (the later
-          // groups and the current G stay nonbasic at their bounds).
-          qIdx_.assign(flips_.begin() + std::ptrdiff_t(b), flips_.begin() + std::ptrdiff_t(e));
-          qAhat_.assign(fAhat_.begin() + std::ptrdiff_t(b), fAhat_.begin() + std::ptrdiff_t(e));
-          qRatio_.assign(fRatio_.begin() + std::ptrdiff_t(b), fRatio_.begin() + std::ptrdiff_t(e));
-          gn = e - b;
-          flips_.resize(b);
-          fAhat_.resize(b);
-          fRatio_.resize(b);
-          passStart_.resize(g);
-          best = gb;
-          ++fallbacks_;
-          break;
-        }
-      }
-    }
     if (best < pivotMin) return kRejected;
     size_t pick = gn;
     if (in.avoid) {

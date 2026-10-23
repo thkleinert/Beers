@@ -305,6 +305,86 @@ cleanups, stalls, accuracy failures, kernel rdtsc giga-cycles) and
 found one, flips, scan giga-cycles; `HBS_PIN_BOXED_SCAN=1|0|-1`). Lines are
 printed only by adapters that attempted a pair-tree solve.
 
+## Algorithmic sources of engine `sparse` (audit item 4, 2026-10-23)
+
+No HiGHS source, type or member naming is used in `highs/lp_iface/pin/`.
+Earlier milestones did, however, deliberately reproduce some HiGHS-specific
+*recipes* (constants and rules read from `HEkk*`, `HEkkDualRow`); those were
+replaced or removed on 2026-10-23 (details and measurements:
+`~/benchmarks/pin-node-lp-20261018/reports/A3-provenance-portability.md`).
+This section separates standard methods, adaptations and the engine's own
+work. It is a statement of sources, not a clean-room claim: the engine was
+tuned throughout by comparing its pivot paths and iteration counts with the
+native solver on the same records.
+
+**Standard methods (textbook / literature).** Bounded dual simplex with
+logical columns (basis `[A_S, -I_L]`); dual steepest
+edge pricing (Forrest and Goldfarb 1992) with exact weight recomputation of
+the leaving row; Harris two-pass ratio test (Harris 1973) with bound-flipping
+(long-step) ratio test (Fourer 1994; Maros 2003; Koberstein 2005, sections
+3.2, 6.2.2); cost shifting of wrong-signed reduced costs (Koberstein 2005,
+section 4.4 eq. 4.36 and section 6.2.2.3); dual phase 1 by the subproblem
+approach (Fourer 1994; Koberstein 2005, section 4.2.1, problem 4.7) and by
+artificial bounding; primal simplex clean-up after shift/perturbation removal
+(Koberstein 2005, section 6.3.1); Markowitz threshold LU with singleton
+phases and a dense tail (Duff, Erisman and Reid; threshold u = 0.1 and a
+small Markowitz search are textbook values); hyper-sparse triangular solves
+by depth-first reach (Gilbert and Peierls 1988; Hall and McKinnon 2005);
+product-form eta file (Dantzig and Orchard-Hays 1954) and a Forrest-Tomlin
+update (Forrest and Tomlin 1972); power-of-two geometric-mean scaling
+(Fulkerson and Wolfe 1962; Curtis and Reid 1972); Farkas-ray and Lagrangian
+cutoff certificates checked in original units.
+
+**Literature recipes adopted as such.**
+- Entry cost perturbation magnitude: Koberstein (2005), "The dual simplex
+  method, techniques for a fast and stable implementation", PhD thesis,
+  Universitaet Paderborn, section 6.3.1, steps 1, 2 and 4 (p. 83): magnitude
+  `100 eps_D + psi |c_j|` (psi = 1e-5), randomised to `0.5 (1 + mu_j)`, and
+  clamped by powers of 10 into `[min(1e-2 eps_D, psi), max(1e3 eps_D,
+  10 psi mean|c|)]` (eq. 6.36, 6.39, 6.40). Step 3 (column-density weights,
+  eq. 6.37-6.38) is implemented and selectable (`HBS_PIN_PERTURB_DENSITY`).
+  Default: steps 1, 2 and 4 with the sign below. Measured against the
+  removed HiGHS-derived recipe on 14 instances x seeds 0-4: B&B 1.056x
+  (re-seeding the removed recipe alone moves it 1.03-1.05x), replay
+  iterations 1.005x over 40 workloads, 0 disagreements; see
+  [measured negatives](measured_negatives.md).
+- Auxiliary dual phase 1 free box: Koberstein's free-variable weight 1e4
+  (section 4.2.1, eq. 4.8), `HBS_PIN_PHASE1_FREE_BOUND`.
+
+**Adaptations (literature idea, own parameters or scope).** Sign of the
+perturbation: towards the finite lower bound (`HBS_PIN_PERTURB_SIGN=2`,
+default), chosen because at optimality the perturbed objective selects the
+optimal-face vertex minimising `sum xi_j x_j`, i.e. least multiplier mass on
+the KKT dual block (S2 vertex study), where Koberstein's eq. 6.36 sign
+(negative whenever the upper bound is finite) flips it for big-M-boxed
+multipliers (measured: B&B 1.32x over the panel; with sign 2, density
+weights 1.13x, without 1.056x). What and when to perturb
+(zero-cost structurals only, warm solves only, below 10000 rows, not on
+LPs with many free columns), the shift margin `(1 + u) 0.1 tolD`, the
+adaptive phase-1 choice, the Harris tolerance ramp and the refactor cost
+rule are this engine's own measured choices.
+
+**Ideas taken from observing the reference solver's behaviour (no code).**
+Kept, identified for the owner: repairing the wrong signs that the entry
+perturbation creates by cost shifts only, never by flipping boxed columns
+(`HBS_PIN_PERTURB_REPAIR`, R1); dropping the entry perturbation and tie
+ladder on LPs with many free structurals (`HBS_PIN_PERTURB_FREE=5`, R2:
+modelled on the native outcome found-free -> phase 1 -> unperturbed); and
+re-entering phase 1 after a limit cut it short (`HBS_PIN_PHASE1_LIMIT_KEEP`).
+Each has an independent justification in its knob row, and none reproduces a
+native constant.
+
+**Removed reproductions.** The HiGHS cost-perturbation base (`5e-7 *
+max|c|`, fourth root above 100, cap 1 below 1 % boxed variables) and
+magnitude/sign rule (`(1 + r)(1 + |c|) base`, sign of `c` for boxed
+columns); the near-optimal perturbation gate (`HBS_PIN_PERTURB=3`); the
+large-alpha final entering fallback (`finalCompare = min(0.1 max|alpha|, 1)`,
+`HBS_PIN_LARGE_ALPHA`, `HBS_PIN_ALPHA_BAND`); the candidate threshold ramp
+1e-9 / 3e-8 / 1e-6 (`HBS_PIN_CAND_RAMP`); the six-pass, 2^±20 geometric
+scaling replica (`HBS_PIN_SCALE_MODE=1`); the phase-1 free box 1000; the
+method name `chooseRow` (now `selectLeavingRow`). All but the perturbation
+and the free box were default-off measurement arms.
+
 ## Prototype engines `packed` and `revised`
 
 Both engines use `A x + z = 0`, with implicit logical columns `+I` and bounds

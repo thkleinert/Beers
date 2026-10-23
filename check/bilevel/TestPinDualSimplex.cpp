@@ -715,6 +715,11 @@ void testPerturbFreeAbort() {
     ds.perturbFreeShare = 0.1;
     ds.perturbColdSolves = true;  // perturb this (cold) entry
     ds.entryPerturb = true;
+    // Column 1 (the perturbed basic one) has a single entry, which gets
+    // Koberstein's smallest density weight 1e-2 (xi ~ 5e-8..1e-7 <= tolD):
+    // scale it so the shift it moves into the free column's d is clearly
+    // beyond tolD.
+    ds.entryPerturbMultiplier = 10;
     check(ds.load(md), "perturb-free load");
     LpBasis bs;
     bs.valid = true;

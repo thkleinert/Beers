@@ -56,19 +56,6 @@ class RatioTest {
     uint64_t seed = 0;                // tie-break seed
     bool tieBreak = true;
     int maxPasses = 64;
-    // Large-alpha fallback (the reference solver's final choice): when the
-    // best |ahat| of the final group is at most finalCompare = min(0.1 *
-    // max_j |ahat_j|, finalCompareCap), the entering variable comes from
-    // the latest earlier (flipped) group whose best |ahat| exceeds it; the
-    // groups from that one on are not flipped (shorter dual step, larger
-    // pivot).  0 = off.
-    double finalCompareCap = 0;
-    // R2 middle rule (HBS_PIN_ALPHA_BAND): the same fallback, but only to
-    // flipped groups whose largest ratio is within the band of the final
-    // step, r >= (1 - alphaBand) t_final, i.e. it gives up at most the
-    // fraction alphaBand of the long step.  > 0 enables the fallback with
-    // the reference's threshold (cap 1) when finalCompareCap is 0.
-    double alphaBand = 0;
     // R2 (HBS_PIN_FLIP_KEEP): a group is flipped only while the slope left
     // after it exceeds flipKeep * |delta| (0: any positive slope, BFRT).
     double flipKeep = 0;
@@ -100,22 +87,16 @@ class RatioTest {
   const std::vector<int32_t>& group() const { return group_; }
   int passes() const { return passes_; }
   int candidates() const { return numCandidates_; }
-  int64_t fallbacks() const { return fallbacks_; }  // large-alpha fallbacks taken (cumulative)
 
  private:
   std::vector<int32_t> qIdx_;
   std::vector<double> qAhat_, qRatio_, qRelaxed_, qRange_;
   std::vector<int32_t> flips_;
-  // Flipped members (fallback): ahat and ratio by flips_ position, and the
-  // flips_ size at the start of each pass.
-  std::vector<double> fAhat_, fRatio_;
-  std::vector<size_t> passStart_;
   std::vector<int32_t> group_;
   int entering_ = -1;
   double step_ = 0, ratio_ = 0, pivot_ = 0;
   int passes_ = 0;
   int numCandidates_ = 0;
-  int64_t fallbacks_ = 0;
 };
 
 }  // namespace pinlp

@@ -576,41 +576,50 @@ class DualSimplex {
   // OR30, general30, interKP).  Shifts
   // are removed before any Optimal (removeShifts + primal cleanup);
   // Cutoff and Farkas certificates do not depend on them (C5).
-  // Entry perturbation (see perturbAtEntry): when a solve enters the
-  // pivoting loop, structurals get the reference solver's cost
-  // perturbation as a C3 shift (persistent per column, seeded); removed at
-  // optimality with every shift; certificates use the original costs.
+  // Entry perturbation (see perturbAtEntry / perturbMagEntry): when a
+  // solve enters the pivoting loop, structurals get a cost perturbation
+  // after Koberstein (2005), section 6.3.1, as a C3 shift (persistent per
+  // column, seeded); removed at optimality with every shift; certificates
+  // use the original costs.  When / what to perturb (warm solves only,
+  // zero-cost structurals, LPs below perturbMaxRows, free-column rule) are
+  // this engine's own measured choices, not part of that recipe.
   // DEFAULT (M4b, from the S2 vertex study): on, zero-cost structurals only
   // (perturbZeroCostOnly; the dual block of a KKT model), which brings the
   // pair-tree node counts into the native range (general30 5.1-5.5k vs
   // native 4.9-5.6k, unperturbed 6.9-7.6k; enigma -45% nodes) at 1.1-1.6x
   // replay iterations.  The all-structurals variant (M4: ~2x iterations,
   // no node gain) stays opt-in.
-  // Environment: HBS_PIN_PERTURB=0 off, =1 native-like, =2 lazy form
-  // (below); HBS_PIN_PERTURB_ZEROCOST=0 perturbs every structural;
-  // HBS_PIN_PERTURB_SEED=<k>, HBS_PIN_PERTURB_MULT=<x>,
-  // HBS_PIN_PERTURB_SCALED=1, HBS_PIN_PERTURB_TIES=0 (ladder off).
+  // Environment: HBS_PIN_PERTURB=0 off, =1 entry form, =2 lazy form
+  // (below), =4 post-solve form; HBS_PIN_PERTURB_ZEROCOST=0 perturbs every
+  // structural; HBS_PIN_PERTURB_SEED=<k>, HBS_PIN_PERTURB_MULT=<x>,
+  // HBS_PIN_PERTURB_SCALED=0|1, HBS_PIN_PERTURB_SIGN=0|1,
+  // HBS_PIN_PERTURB_TIES=0 (ladder off).
   bool entryPerturb = true;
   double entryPerturbMultiplier = 1.0;
-  // Perturbation units (HBS_PIN_PERTURB_SCALED): 0 original, 1 scaled (base
-  // and per-column value), 2 base only, 3 value only, 5/6 value with
-  // min/max(1, column scale) (M4c item 2 study).  DEFAULT 1 (M4d item 1):
-  // whole-solver nodes, seeds 1-4, mip_rel_gap 0, original / scaled units:
-  // general30-30-20 10.1-11.3k / 9.2-10.5k, OR5x250 581-602 / 528-560,
-  // interKP-300 527-583 / 495-573, interKP-500 797-1013 / 596-837,
-  // general30-30-10 5.4-5.7k / 5.3-5.5k (equal objectives);
-  // enigma 20.7-23.8k / 26.9-38.6k (still at or below the reference
-  // solver's 31-55k).
+  // Perturbation units (HBS_PIN_PERTURB_SCALED): 1 (default) the costs as
+  // stored, 0 relative to the column scale (see perturbMagEntry).
   int perturbScaled = 1;
+  // Sign rule (HBS_PIN_PERTURB_SIGN).  2 (DEFAULT): +1 when the lower
+  // bound is finite, -1 otherwise (towards the finite lower bound: at
+  // optimality the perturbed objective picks the optimal-face vertex with
+  // least multiplier mass, the S2 vertex-study objective).  0: Koberstein's
+  // eq. 6.36 (-1 iff the upper bound is finite; it pushes big-M-boxed
+  // multipliers up instead).  1: as 0, except that a nonbasic boxed column
+  // takes the sign that keeps it dual feasible at its current bound.
+  // A3 panel (14 instances x seeds 0-4, B&B shifted geomean vs the removed
+  // HiGHS-derived recipe): 0 1.32x, 1 1.28x, 2 1.13x with density weights.
+  int perturbSignMode = 2;
+  // Koberstein's step 3, the column-density weight w[nu_j]
+  // (HBS_PIN_PERTURB_DENSITY=1; DEFAULT off: with sign 2 the A3 panel gave
+  // 1.13x with it and 1.06x without, see pin_node_lp.md).
+  bool perturbDensityWeight = false;
   // Lazy form: a structural is shifted (status direction, fresh random
   // value, entryPerturbBase) at its first ratio-test candidacy in the solve
   // (O(candidates); replay: OR30 warm iterations 15.0k vs 18.9k without,
   // general30 nodes 7.8-8.8k).
   bool lazyEntryPerturb = false;
-  // S2 variants: HBS_PIN_PERTURB=3 = mode 1 behind the reference solver's
-  // near-optimal gate; perturbZeroCostOnly (default, HBS_PIN_PERTURB_ZEROCOST)
-  // perturbs only zero-cost structurals (the dual block of a KKT model).
-  bool nearOptimalGate = false;
+  // perturbZeroCostOnly (default, HBS_PIN_PERTURB_ZEROCOST) perturbs only
+  // zero-cost structurals (the dual block of a KKT model).
   bool perturbZeroCostOnly = true;
   // Entry perturbation also on cold solves (solveFromBasis: restores by
   // refactor or exchange, epochs).  Off by default (M4b item 4): on OR30
@@ -682,10 +691,12 @@ class DualSimplex {
   // vs the reference's 18).  0: cost shifts only (HBS_PIN_DUAL_PHASE1=0);
   // HBS_PIN_PHASE1_SHIFT, HBS_PIN_PHASE1_BOX override the two constants.
   // 2: auxiliary-problem phase 1 instead of artificial bounds on the
-  // original LP: every variable gets the box of the reference solvers'
-  // dual phase 1 (boxed and fixed [0, 0], lower-only [0, 1], upper-only
-  // [-1, 0], free [-1000, 1000]; a free nonbasic with |d| <= tolD stays
-  // free) and the dual simplex runs on that LP (no cutoff or infeasibility
+  // original LP: the subproblem approach (Fourer 1994; Koberstein 2005,
+  // section 4.2.1, problem 4.7): boxed and fixed [0, 0] (not eligible),
+  // lower-only [0, 1], upper-only [-1, 0], free [-F, F] with F =
+  // phase1FreeBound (Koberstein's free-variable weight 1e4, eq. 4.8, which
+  // favours pivoting free variables into the basis); a free nonbasic with
+  // |d| <= tolD stays free; the dual simplex runs on that LP (no cutoff or infeasibility
   // claim: it is feasible at x = 0), minimising the total dual
   // infeasibility; at its optimum the true bounds come back, nonbasics
   // move to the side their d demands (still wrong-signed: cost shift) and
@@ -715,10 +726,10 @@ class DualSimplex {
   // (square47: 5 shift samples with 0 cleanup iterations), so it never
   // switched there.
   // R21 (HBS_PIN_PHASE1_FREE_BOX): the auxiliary phase 1 boxes every
-  // nonbasic free column to [-1000, 1000] as the reference solver's dual
-  // phase 1 does, also those with |d| <= tolD (placed at -1000 when
-  // d >= 0, at 1000 otherwise) (1 = every LP, 2 = LPs with at least
-  // phase1LargeRows rows, 0 = off).  The free columns at +-1000 make the
+  // nonbasic free column to [-F, F] (phase1FreeBound, as problem 4.7 boxes
+  // every free variable), also those with |d| <= tolD (placed at -F when
+  // d >= 0, at F otherwise) (1 = every LP, 2 = LPs with at least
+  // phase1LargeRows rows, 0 = off).  The free columns at +-F make the
   // rows they meet primal infeasible in the auxiliary LP, so CHUZR leaves
   // on those (low DSE weight, sparse BTRAN) and the free columns enter.
   // Without the box the d = 0 free columns sit at 0 and the auxiliary LP
@@ -732,6 +743,8 @@ class DualSimplex {
   // no other workload of the 51 runs a phase 1 at that size).
   int phase1LargeRows = 10000;
   int phase1FreeBox = 2;
+  // F of the auxiliary phase 1 free box (HBS_PIN_PHASE1_FREE_BOUND).
+  double phase1FreeBound = 1e4;
   // R21 (HBS_PIN_PHASE1_LIMIT_KEEP): on LPs with at least phase1LargeRows
   // rows, when an iteration / time limit cuts a solve's phase 1 (its
   // leftover wrong signs are cost-shifted at the exit as before), the next
@@ -767,19 +780,11 @@ class DualSimplex {
   // 5588-5877 vs 4923-5769), scale 0.1 keeps them inside (5356-5748).
   int shiftMargin = 1;
   double shiftMarginScale = 0.1;  // HBS_PIN_SHIFT_MARGIN_SCALE
-  // Ratio test large-alpha fallback cap (RatioTest::Input::finalCompareCap,
-  // HBS_PIN_LARGE_ALPHA; 0 off, the reference solver uses 1).
-  double largeAlphaCap = 0;
-  // R2 middle rule: band-limited large-alpha fallback (RatioTest::Input::
-  // alphaBand, HBS_PIN_ALPHA_BAND; 0 off) and BFRT slope reserve
-  // (RatioTest::Input::flipKeep, HBS_PIN_FLIP_KEEP; 0 = plain BFRT).
-  double alphaBand = 0;
+  // R2 BFRT slope reserve (RatioTest::Input::flipKeep, HBS_PIN_FLIP_KEEP;
+  // 0 = plain BFRT).
   double flipKeep = 0;
-  // R2 reference-like ratio-test thresholds: candidateRamp (HBS_PIN_CAND_RAMP)
-  // = candidate |alpha| threshold 1e-9 / 3e-8 / 1e-6 for < 10 / < 20 / more
-  // updates since the refactor; harrisFixed (HBS_PIN_HARRIS_FIXED) > 0 =
-  // fixed Harris factor (the reference relaxes by the full tolD: 1).
-  bool candidateRamp = false;
+  // harrisFixed (HBS_PIN_HARRIS_FIXED) > 0 = fixed Harris factor instead
+  // of the ramp (harrisRamp).
   double harrisFixed = 0;
   // Harris slack for free ratio-test candidates (HBS_PIN_FREE_HARRIS).
   bool freeHarris = false;
@@ -795,8 +800,8 @@ class DualSimplex {
   // HBS_PIN_TIE_AVOID_ZEROCOST=1: Harris-group entering choice avoids
   // zero-cost structurals (see RatioTest::Input::avoid).
   bool tieAvoidZeroCost = false;
-  // HBS_PIN_PERTURB_UNIFORM=1: entry perturbation with r_j = 0 (no random
-  // component: xi_j = sigma_j (1 + |c_j|) base).
+  // HBS_PIN_PERTURB_UNIFORM=1: entry perturbation with mu_j = 0 (no random
+  // component).
   bool perturbUniform = false;
   // HBS_PIN_PERTURB=4 (S2): no entry perturbation; at the first optimal
   // point of a solve apply the same perturbation and walk the optimal face
@@ -1237,7 +1242,7 @@ class DualSimplex {
   // R17 diagnostic (posCheck): aborts unless the position arrays equal the
   // variable arrays through head bitwise.
   void checkPositionArrays(const char* where) const;
-  int chooseRow();
+  int selectLeavingRow();
   void price(const IndexedVector& rho);
   // M7b: row-wise PRICE of a per-solve rho weighted by row lengths; false
   // (nothing done) when its rows hold more than rowwiseDualFraction of A.
@@ -1469,21 +1474,20 @@ class DualSimplex {
   int verifyFailuresThisSolve_ = 0;
   int stallCount_ = 0;
   double shiftObjective_ = 0;
-  double perturbBaseOrig_ = 0;  // native-like perturbation base (load)
-  // R23 (HBS_PIN_PERTURB_CACHE, default on): per structural, the
-  // status-independent part of perturbAtEntry's shift, |xi_j| =
-  // ((((1 + r_j)(1 + |c_j|)) base) mult) sc_j (0: not perturbable by cost),
-  // and the sign of c_j for boxed columns; the shift is sigma_j |xi_j|,
-  // bitwise the expression it replaces (round-to-nearest is sign
-  // symmetric).  Rebuilt when a parameter of the formula changes; a column
-  // entry when its base cost changes.
+  // Entry-perturbation magnitude bounds (load; Koberstein eq. 6.39-6.40).
+  double perturbXiMin_ = 0, perturbXiMax_ = 0;
+  // Per structural, |xi_j| of the entry perturbation (perturbMagEntry; 0:
+  // not perturbable by cost); the sign is applied at use.  Rebuilt when a
+  // parameter of the formula or the matrix changes; a column entry when
+  // its base cost changes.
   std::vector<double> perturbMag_;
-  std::vector<uint8_t> perturbCostNonNeg_;
   bool perturbMagValid_ = false;
-  double perturbMagKey_[2] = {0, 0};  // base, multiplier of the cache
+  double perturbMagKey_[2] = {0, 0};  // xi_max, multiplier of the cache
   int perturbMagScaled_ = -1;
   bool perturbMagZeroOnly_ = false, perturbMagUniform_ = false;
   uint64_t perturbMagSeed_ = 0;
+  int64_t perturbMagNnz_ = -1;
+  bool perturbMagDensity_ = false;
   void perturbMagEntry(int j);
   void perturbMagRefresh();
   int degenerateSteps_ = 0;

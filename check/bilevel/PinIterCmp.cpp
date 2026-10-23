@@ -180,9 +180,9 @@ const std::vector<Knob>& knobTable() {
       PIN_KNOB(exchangeRestore),       PIN_KNOB(perturbZeroCostOnly), PIN_KNOB(entryPerturbMultiplier),
       PIN_KNOB(dualPhase1),            PIN_KNOB(tieBreak),           PIN_KNOB(perturbAfterDegenerate),
       PIN_KNOB(weightUpdate),          PIN_KNOB(perturbMaxRows),     PIN_KNOB(perturbScale),
-      PIN_KNOB(perturbRepairShift),    PIN_KNOB(shiftMargin), PIN_KNOB(largeAlphaCap), PIN_KNOB(freeHarris), PIN_KNOB(shiftMarginScale),
-      PIN_KNOB(alphaBand), PIN_KNOB(flipKeep), PIN_KNOB(perturbAdapt), PIN_KNOB(perturbAdaptShare),
-      PIN_KNOB(perturbAdaptMinIters), PIN_KNOB(perturbAdaptMult), PIN_KNOB(candidateRamp), PIN_KNOB(harrisFixed), PIN_KNOB(perturbSeed), PIN_KNOB(perturbFreeAbort), PIN_KNOB(nearOptimalGate), PIN_KNOB(perturbScaleLarge), PIN_KNOB(perturbFreeShare), PIN_KNOB(perturbFreeMin),
+      PIN_KNOB(perturbRepairShift),    PIN_KNOB(shiftMargin), PIN_KNOB(freeHarris), PIN_KNOB(shiftMarginScale),
+      PIN_KNOB(flipKeep), PIN_KNOB(perturbSignMode), PIN_KNOB(perturbAdapt), PIN_KNOB(perturbAdaptShare),
+      PIN_KNOB(perturbAdaptMinIters), PIN_KNOB(perturbAdaptMult), PIN_KNOB(harrisFixed), PIN_KNOB(perturbSeed), PIN_KNOB(perturbFreeAbort), PIN_KNOB(perturbScaleLarge), PIN_KNOB(perturbFreeShare), PIN_KNOB(perturbFreeMin),
   };
   return t;
 }

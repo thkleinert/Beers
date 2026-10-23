@@ -69,10 +69,6 @@ void LpTable::computeScaling(bool scale) {
     }
     const double inf = std::numeric_limits<double>::infinity();
     std::vector<double> lo(size_t(std::max(m_, n_))), hi(lo.size());
-    static const int scaleMode = [] {
-      const char* e = std::getenv("HBS_PIN_SCALE_MODE");  // R7 A/B
-      return e ? std::atoi(e) : 0;
-    }();
     // R10 dense block (HBS_PIN_SCALE_DENSE): when the LP carries a block
     // of dense rows (at least denseMin rows with more than max(dense * n,
     // denseMinNz) entries, at most denseMaxShare of the rows; defaults 8,
@@ -102,7 +98,7 @@ void LpTable::computeScaling(bool scale) {
     static const bool denseLog = std::getenv("HBS_PIN_SCALE_DENSE_LOG") != nullptr;
     std::vector<uint8_t> out;
     int numOut = 0;
-    if (scaleMode == 0 && (dense > 0 || scaleRows >= 0 || denseLog)) {
+    if (dense > 0 || scaleRows >= 0 || denseLog) {
       std::vector<int32_t> rn(size_t(m_), 0);
       for (size_t e = 0; e < nnz; ++e) ++rn[size_t(rowIndex_[e])];
       out.assign(size_t(m_), 0);
@@ -153,39 +149,8 @@ void LpTable::computeScaling(bool scale) {
     auto clampExp = [](double v) {
       return int32_t(std::max(-30.0, std::min(30.0, std::round(v))));
     };
-    if (scaleMode == 1) {
-      // Alternating column-then-row geometric equilibration, six fixed
-      // passes on real-valued factors, each factor clamped to 2^[-20, 20]
-      // and rounded to a power of two at the end (no early stop).
-      std::vector<double> rs(size_t(m_), 0.0), cs(size_t(n_), 0.0);  // log2 factors
-      for (int pass = 0; pass < 6; ++pass) {
-        std::fill(lo.begin(), lo.begin() + m_, inf);
-        std::fill(hi.begin(), hi.begin() + m_, -inf);
-        for (int j = 0; j < n_; ++j) {
-          double l = inf, h = -inf;
-          for (int32_t e = colStart_[size_t(j)]; e < colStart_[size_t(j) + 1]; ++e) {
-            const double v = la[size_t(e)] + rs[size_t(rowIndex_[size_t(e)])];
-            l = std::min(l, v);
-            h = std::max(h, v);
-          }
-          if (h >= l) cs[size_t(j)] = std::max(-20.0, std::min(20.0, -0.5 * (l + h)));
-          for (int32_t e = colStart_[size_t(j)]; e < colStart_[size_t(j) + 1]; ++e) {
-            const int i = rowIndex_[size_t(e)];
-            const double v = la[size_t(e)] + cs[size_t(j)];
-            lo[size_t(i)] = std::min(lo[size_t(i)], v);
-            hi[size_t(i)] = std::max(hi[size_t(i)], v);
-          }
-        }
-        for (int i = 0; i < m_; ++i)
-          if (hi[size_t(i)] >= lo[size_t(i)])
-            rs[size_t(i)] = std::max(-20.0, std::min(20.0, -0.5 * (lo[size_t(i)] + hi[size_t(i)])));
-      }
-      for (int i = 0; i < m_; ++i) rowExp_[size_t(i)] = int32_t(std::floor(rs[size_t(i)] + 0.5));
-      for (int j = 0; j < n_; ++j) colExp_[size_t(j)] = int32_t(std::floor(cs[size_t(j)] + 0.5));
-      scalePasses_ = 6;
-    }
     double before = worstRowRatio();
-    for (int pass = 0; pass < 4 && scaleMode != 1; ++pass) {
+    for (int pass = 0; pass < 4; ++pass) {
       // Rows (lo/hi hold the row extremes of the current scaling, from the
       // initial or the previous pass's ratio evaluation).
       for (int i = 0; i < m_; ++i)
