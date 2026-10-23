@@ -568,6 +568,7 @@ set(highs_headers
     lp_iface/pin/PinDecline.h
     lp_iface/pin/PinEngine.h
     lp_iface/pin/RatioTest.h
+    lp_iface/pin/SolvePathModel.h
     lp_iface/pin/Tolerances.h
     lp_iface/PinNodeLp.h
     lp_iface/HighsLpBackend.h

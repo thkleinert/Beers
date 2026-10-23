@@ -1,6 +1,7 @@
 // Available under the MIT License; see LICENSE.
 #include "lp_iface/pin/MinorFactor.h"
 #include "lp_iface/pin/PinTimers.h"
+#include "lp_iface/pin/SolvePathModel.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1041,43 +1042,18 @@ bool MinorFactor::build(int k, const int32_t* colBegin, const int32_t* colEnd,
 
 namespace {
 
-// Work-based path choice (all costs in units of one dense-loop step, i.e.
-// the scan of one t).  The numeric work on the nonzero lines is the same on
-// both paths, so the hyper path pays only its graph search: kEdgeCost per
-// visited edge (stamp test, stack push) and kNodeCost per reached node
-// (push/pop, postorder, index write), against k for the dense scan (which
-// skips all-zero blocks, so one step is cheap).  Calibrated on the trace
-// bases of pin-factor-bench (xu rec9 U^T: 1148 edges for 49 nodes -> dense;
-// 2.5/6 and 6/15 measure within noise of these, except on neos L^T).
-constexpr double kEdgeCost = 4.0;
-constexpr double kNodeCost = 10.0;
-constexpr double kEnterRatio = 0.8;
-constexpr double kLeaveRatio = 1.2;
-// Hyper solves with less work than this do not update the predictor.
-constexpr double kTinyWork = 32;
+using pathmodel::kEdgeCost;
+using pathmodel::kEnterRatio;
+using pathmodel::kLeaveRatio;
+using pathmodel::kNodeCost;
+using pathmodel::kTinyWork;
+using pathmodel::updatePredictor;
+using pathmodel::zeroBlock;
+constexpr int kBlock = pathmodel::kZeroBlock;
 
 // Dense loop over all t in the given direction.  x[t] is final when t is
 // visited, so the index of the result is recorded on the fly (no separate
 // rebuild pass).  Returns the edges of the nonzero lines (predictor input).
-// True iff the kBlock doubles at p are all +0.0 (bit test; -0.0 and any
-// other value fall through to the per-entry test).  SSE2 where available:
-// the portable form goes through a stack copy on x86 compilers.
-constexpr int kBlock = 16;
-inline bool zeroBlock(const double* p) {
-#if defined(__SSE2__)
-  auto ld = [p](int i) { return _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + i)); };
-  const __m128i a = _mm_or_si128(_mm_or_si128(ld(0), ld(2)), _mm_or_si128(ld(4), ld(6)));
-  const __m128i b = _mm_or_si128(_mm_or_si128(ld(8), ld(10)), _mm_or_si128(ld(12), ld(14)));
-  return _mm_movemask_epi8(_mm_cmpeq_epi8(_mm_or_si128(a, b), _mm_setzero_si128())) == 0xFFFF;
-#else
-  uint64_t w[kBlock];
-  std::memcpy(w, p, sizeof(w));
-  uint64_t acc = 0;
-  for (int i = 0; i < kBlock; ++i) acc |= w[i];
-  return acc == 0;
-#endif
-}
-
 inline int64_t denseLoop(const TriangleView& v, const double* invDiag, bool ascending,
                          double drop, IndexedVector& x) {
   double* const xv = x.values();
@@ -1189,13 +1165,6 @@ inline int computeReach(const TriangleView& v, const IndexedVector& x,
   }
   edgesOut = edges;
   return n;
-}
-
-inline void updatePredictor(PathState& ps, double alpha, int64_t edges, int reach,
-                            int k) {
-  ps.predEdges = (1 - alpha) * ps.predEdges + alpha * double(edges);
-  ps.predReach = (1 - alpha) * ps.predReach + alpha * double(reach);
-  ps.predicted = (1 - alpha) * ps.predicted + alpha * (double(reach) / double(k));
 }
 
 void triangleSolve(const TriangleView& v, const double* invDiag, bool ascending,

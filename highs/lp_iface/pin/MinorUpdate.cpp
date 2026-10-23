@@ -5,26 +5,20 @@
 #include <climits>
 #include <cmath>
 #include <cstring>
-#if defined(__SSE2__)
-#include <emmintrin.h>
-#endif
+
+#include "lp_iface/pin/SolvePathModel.h"
 
 namespace pinlp {
 
 namespace {
-// Path model of MinorFactor.cpp (same constants: one predictor per pass).
-constexpr double kEdgeCost = 4.0;
-constexpr double kNodeCost = 10.0;
-constexpr double kEnterRatio = 0.8;
-constexpr double kLeaveRatio = 1.2;
-constexpr double kTinyWork = 32;
+// Path model shared with MinorFactor.cpp (one predictor per pass).
+using pathmodel::kEdgeCost;
+using pathmodel::kEnterRatio;
+using pathmodel::kLeaveRatio;
+using pathmodel::kNodeCost;
+using pathmodel::kTinyWork;
+using pathmodel::updatePredictor;
 constexpr int kInitialSlots = 64;
-
-inline void updatePredictor(PathState& ps, double alpha, int64_t edges, int reach, int k) {
-  ps.predEdges = (1 - alpha) * ps.predEdges + alpha * double(edges);
-  ps.predReach = (1 - alpha) * ps.predReach + alpha * double(reach);
-  ps.predicted = (1 - alpha) * ps.predicted + alpha * (double(reach) / double(k));
-}
 
 bool chooseHyper(const IndexedVector& x, PathState& ps, SolvePath mode, int64_t nnz, int k) {
   if (mode == SolvePath::kHyper) return x.indexed();
@@ -55,21 +49,7 @@ void forEachNonzero(const IndexedVector& v, int d, F f) {
   }
 }
 
-// As MinorFactor.cpp: true iff the 16 doubles at p are all +0.0.
-inline bool zeroBlock16(const double* p) {
-#if defined(__SSE2__)
-  auto ld = [p](int i) { return _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + i)); };
-  const __m128i a = _mm_or_si128(_mm_or_si128(ld(0), ld(2)), _mm_or_si128(ld(4), ld(6)));
-  const __m128i b = _mm_or_si128(_mm_or_si128(ld(8), ld(10)), _mm_or_si128(ld(12), ld(14)));
-  return _mm_movemask_epi8(_mm_cmpeq_epi8(_mm_or_si128(a, b), _mm_setzero_si128())) == 0xFFFF;
-#else
-  uint64_t w[16];
-  std::memcpy(w, p, sizeof(w));
-  uint64_t acc = 0;
-  for (int i = 0; i < 16; ++i) acc |= w[i];
-  return acc == 0;
-#endif
-}
+inline bool zeroBlock16(const double* p) { return pathmodel::zeroBlock(p); }
 }  // namespace
 
 void FtScratch::grow(int dim) {
