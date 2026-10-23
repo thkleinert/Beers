@@ -255,6 +255,13 @@ bool HighsLpRelaxation::pinRootEnabled() {
 // (200 limit-outs); rebase keeps every fixing at 0.15-0.4x native LP wall.
 int HighsLpRelaxation::pinProbeMode() {
   static const int mode = [] {
+    // Off with the engine (HBS_PIN_NODE_LP, parsed as HighsLpBackend does):
+    // the route's solves would decline anyway, but its mechanics (the
+    // pre-sniff copy's extra warm solve, the probe hints) changed native
+    // probe passes (A4: eilB101_0_100 617 -> 1288 nodes at
+    // HBS_PIN_NODE_LP=0 since f75d6363f).
+    const char* n = std::getenv("HBS_PIN_NODE_LP");
+    if (n != nullptr && std::string(n) != "1") return 0;
     const char* v = std::getenv("HBS_PIN_PROBE_ROUTE");
     if (v != nullptr && std::string(v) == "0") return 0;
     const char* r = std::getenv("HBS_PIN_PROBE_RESTORE");
