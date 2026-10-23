@@ -178,7 +178,6 @@ class HighsLpRelaxation {
   struct RootCensusPre {
     bool on = false, warm = false, first = false;
     int rows_add = 0, rows_del = 0, col_bnd = 0, row_bnd = 0, cost = 0;
-    int64_t accepted = 0, declined = 0;
   } root_pre_;
   // M8b: a node solve of a heuristic search's evaluateNode (dives).
   bool pin_dive_context_ = false;
@@ -498,7 +497,8 @@ class HighsLpRelaxation {
   // which optimal vertex the node solve returned.  Integer columns stay
   // fixed at their node values.  Never touches the node LP or its basis.
   // Returns false (out untouched) unless the face LP solves Optimal and its
-  // point keeps the node objective within tolerance.
+  // point keeps the node objective within tolerance (1e-6 relative).
+  // HBS_FACE_CANON_ITERS (default 20000) caps its simplex iterations.
   struct FaceCanonStats {
     long long calls = 0, ok = 0, iters = 0, fail_status = 0, fail_obj = 0;
     long long check_calls = 0, check_diff = 0, rebuilds = 0, dd_nonbasic = 0;
@@ -513,14 +513,13 @@ class HighsLpRelaxation {
                          FaceCanonStats& stats,
                          std::chrono::steady_clock::time_point t0,
                          bool no_persist);
-  std::unique_ptr<Highs> face_lp_;
-  // R23 (HBS_PIN_FACE_LP, default on): the face LP as an LpSolverInterface
-  // of the relaxation's backend, solved under kLpHintBilevelCleanup, so the
-  // backend's resident pinlp cleanup lane answers it (sparse bound edits,
-  // native fallback).  Only when that lane exists (HBS_PIN_NODE_LP and
-  // HBS_PIN_CLEANUP on, `highs` backend); else face_lp_ as before.
+  // The face LP: an LpSolverInterface of the MIP's selected backend
+  // (lp_backend), created on first use and kept across nodes.  Solved under
+  // kLpHintBilevelCleanup (R23, HBS_PIN_FACE_LP, default on), so the HiGHS
+  // backend's resident pinlp cleanup lane answers it when that lane is on
+  // (HBS_PIN_NODE_LP, HBS_PIN_CLEANUP); every other backend and route
+  // solves it natively.  No raw solver is involved.
   std::unique_ptr<LpSolverInterface> face_lane_;
-  int face_route_ = -1;  // -1 undecided, 0 native face_lp_, 1 face_lane_
   std::vector<LpIndex> face_edit_index_;
   std::vector<double> face_edit_lower_, face_edit_upper_;
   std::vector<std::pair<HighsInt, HighsInt>> face_sig_rows_;

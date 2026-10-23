@@ -1125,6 +1125,77 @@ void cleanupSecondary() {
   }
   unsetenv("HBS_PIN_CLEANUP_SECONDARY");
 }
+// The neutral route surface (LpSolverInterface: LpSolveResult::route,
+// saveIterateForHints / hintedIterateSaved / leaveHintedRoute), exercised
+// through the base class only, as the MIP relaxation uses it; plus clone()
+// carrying the engine switches and a native backend answering nothing.
+void neutralRoutes() {
+  const uint32_t probe = kLpHintComplProbe | kLpHintBilevelPairTree;
+  std::unique_ptr<LpSolverInterface> lp = createLpSolver(LpBackendKind::kHiGHS);
+  check(lp != nullptr, "routes: create");
+  HighsLpBackend* hb = HighsLpBackend::from(lp.get());  // set-up only
+  setup(*hb, smallModel(), true);
+  HighsLpBackend reference;
+  setup(reference, smallModel(), false);
+  LpSolveRequest request; request.method = LpMethod::kDualSimplex;
+  request.presolve = LpToggle::kOff;
+  LpSolveResult res, ref;
+  check(lp->solve(request, res) != LpReturn::kError &&
+        res.status == LpStatus::kOptimal && res.route == LpSolveRoute::kStandard,
+        "routes: unhinted solve is standard");
+  check(reference.solve(request, ref) != LpReturn::kError, "routes: reference");
+  check(lp->saveIterateForHints(kLpHintNone) == LpReturn::kWarning &&
+        !lp->hintedIterateSaved(), "routes: no route for no hints");
+  check(lp->saveIterateForHints(probe) == LpReturn::kOk && lp->hintedIterateSaved(),
+        "routes: probe checkpoint held by the engine");
+  const LpIndex col = 0; const double lo = 1.5, up = 10;
+  lp->changeColBounds(1, &col, &lo, &up);
+  reference.changeColBounds(1, &col, &lo, &up);
+  request.hints = probe;
+  check(lp->solve(request, res) != LpReturn::kError &&
+        res.route == LpSolveRoute::kSpecialised, "routes: hinted solve answered by the engine");
+  check(reference.solve(request, ref) != LpReturn::kError &&
+        res.status == ref.status && std::abs(res.objective - ref.objective) < 1e-7,
+        "routes: engine answer matches native");
+  check(lp->restoreIterate() == LpReturn::kOk && lp->hintedIterateSaved(),
+        "routes: restore keeps the checkpoint");
+  check(lp->solve(request, res) != LpReturn::kError &&
+        res.route == LpSolveRoute::kSpecialised &&
+        std::abs(res.objective - ref.objective) < 1e-7, "routes: re-solve from the checkpoint");
+  lp->leaveHintedRoute();
+  request.hints = kLpHintNone;
+  check(lp->solve(request, res) != LpReturn::kError && res.route == LpSolveRoute::kStandard &&
+        res.status == LpStatus::kOptimal && std::abs(res.objective - ref.objective) < 1e-7,
+        "routes: standard solve after leaving the route");
+  check(lp->hintedIterateSaved(), "routes: checkpoint survives leaving the route");
+  // clone: same switches (cleanup lane off carries), no checkpoint
+  hb->enablePinCleanup(false);
+  std::unique_ptr<LpSolverInterface> copy = lp->clone();
+  check(copy != nullptr && !copy->hintedIterateSaved(), "routes: clone has no checkpoint");
+  request.hints = kLpHintBilevelCleanup;
+  check(copy->solve(request, res) != LpReturn::kError && res.route == LpSolveRoute::kStandard &&
+        std::abs(res.objective - ref.objective) < 1e-7, "routes: clone keeps the cleanup lane off");
+  request.hints = probe;
+  check(copy->solve(request, res) != LpReturn::kError && res.status == LpStatus::kOptimal,
+        "routes: clone solves hinted requests");
+  // a backend whose engine is off answers everything with its standard solver
+  HighsLpBackend native;
+  setup(native, smallModel(), false);
+  check(native.solve(request, res) != LpReturn::kError && res.route == LpSolveRoute::kStandard,
+        "routes: native backend is standard");
+  check(native.saveIterateForHints(probe) == LpReturn::kWarning && !native.hintedIterateSaved(),
+        "routes: native backend saves no hinted checkpoint");
+  native.leaveHintedRoute();  // no-op
+  if (lpBackendAvailable(LpBackendKind::kHiGHSUpstream)) {
+    std::unique_ptr<LpSolverInterface> up = createLpSolver(LpBackendKind::kHiGHSUpstream);
+    check(up != nullptr && up->loadModel(smallModel()) != LpReturn::kError, "routes: upstream load");
+    check(up->solve(request, res) != LpReturn::kError && res.route == LpSolveRoute::kStandard,
+          "routes: upstream is standard");
+    check(up->saveIterateForHints(probe) == LpReturn::kWarning && !up->hintedIterateSaved(),
+          "routes: upstream has no hinted route");
+  }
+}
+
 int main(int argc,char** argv) {
   // Kernel cycle counters on for the reports (R4: off by default in the
   // solver); HBS_PIN_TIMERS=0 measures without them.
@@ -1148,7 +1219,7 @@ int main(int argc,char** argv) {
     sparseCacheTiers(false); sparseCacheTiers(true); sparseCachePath(true); sparseCachePath(false);
     sparseCachePlunge(false); sparseCachePlunge(true);
     EngineEnvironment environment("auto");
-    rawObjectiveEscape(); routingHints(); cleanupSecondary(); engineSelector(); packedHarris(); revisedDevex(); testPinNodeCsrPricing(); testPinNodeAnchorProducts();
+    rawObjectiveEscape(); routingHints(); neutralRoutes(); cleanupSecondary(); engineSelector(); packedHarris(); revisedDevex(); testPinNodeCsrPricing(); testPinNodeAnchorProducts();
     denseSequence(12,80,false); denseSequence(13,80,false);
     std::cout<<"Pin-node LP tests passed\n";
   }

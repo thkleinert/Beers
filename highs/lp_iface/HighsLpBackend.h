@@ -247,23 +247,20 @@ class HighsLpBackend : public LpSolverInterface {
   LpReturn saveIterate() override;
   LpReturn restoreIterate() override;
   void notifyExternalChange(uint32_t changes) override;
-  // M11 (complementarity probe, HBS_PIN_PROBE_ROUTE): with no engine
-  // loaded, seed the sparse engine from the last native Optimal solve (a
-  // zero-edit engine solve from the native basis, kept only on the same
-  // objective); true when an engine holds the current state afterwards.
-  // mip_workspace selects the MIP-node workspace settings (as a probe solve
-  // without the pair-tree hint).
-  bool seedProbeEngine(bool mip_workspace);
-  // An engine checkpoint is held by saveIterate (restoreIterate reinstalls
-  // it rather than the native iterate).
-  bool hasSavedPinIterate() const { return saved_pin_ != nullptr; }
-  // R9 (probe route guard): release the live engine WITHOUT handing its
-  // basis to HiGHS, so the next native solve continues from HiGHS's own
-  // iterate (basis, factor, edge weights) as the native probe's warm chain
-  // does; a sync would cost a refactor and fresh dual edge weights (square47:
-  // +2.5 s on the first native solve).  The checkpoint (saveIterate) is
-  // kept.  Call only between solves whose results have been read.
-  void dropPinKeepNative();
+  // Hinted-route checkpoints (LpSolverInterface).  The specialised solver
+  // is the node engine (pinlp, HBS_PIN_NODE_LP); its routes are the tree,
+  // root and probe hints.  saveIterateForHints seeds the engine from the
+  // last native Optimal solve when none is loaded (M11, the
+  // complementarity probe's pass base; MIP-node workspace settings unless
+  // `hints` carries kLpHintBilevelPairTree) and keeps it as the checkpoint.
+  // leaveHintedRoute releases the live engine WITHOUT handing its basis to
+  // HiGHS (R9 probe route guard): the next native solve continues from
+  // HiGHS's own iterate (basis, factor, edge weights) as the native probe's
+  // warm chain does; a sync would cost a refactor and fresh dual edge
+  // weights (square47: +2.5 s on the first native solve).
+  LpReturn saveIterateForHints(uint32_t hints) override;
+  bool hintedIterateSaved() const override { return saved_pin_ != nullptr; }
+  void leaveHintedRoute() override;
 
   // ---- HiGHS-only set-up (reached through from()) ------------------------
   // kLpInfiniteBound holds as long as the HiGHS option infinite_bound keeps
@@ -616,6 +613,11 @@ class HighsLpBackend : public LpSolverInterface {
   const HighsInt* highsIndex(const LpIndex* data, LpIndex num,
                              std::vector<HighsInt>& buffer) const;
 
+  // See saveIterateForHints: with no engine loaded, seed the sparse engine
+  // from the last native Optimal solve (a zero-edit engine solve from the
+  // native basis, kept only on the same objective); true when an engine
+  // holds the current state afterwards.
+  bool seedProbeEngine(bool mip_workspace);
   void seedPin(double seconds = kLpInf, const std::atomic<bool>* interrupt = nullptr);
   void abandonPin();
   // abandonPin, saved and cached states dropped, sparse workspace dropped

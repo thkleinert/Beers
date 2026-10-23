@@ -303,6 +303,28 @@ class LpSolverInterface {
   virtual LpReturn saveIterate();
   virtual LpReturn restoreIterate();
 
+  // ---- Optional: hinted-route checkpoints ---------------------------------
+  // For a backend that answers requests carrying certain hints with a
+  // specialised solver of its own (LpSolveRoute).  A backend without one
+  // keeps the defaults: nothing saved, nothing to leave.
+  //
+  // saveIterate() for re-solves that will carry `hints`: the backend may
+  // first hand the current iterate (after an Optimal solve) to the solver
+  // that answers such requests, so that restoreIterate() reinstates it
+  // there.  kOk: such a checkpoint is held.  kWarning: the backend has no
+  // route for `hints` (or cannot hand the iterate over); nothing is saved
+  // and an earlier checkpoint is left as it was.
+  virtual LpReturn saveIterateForHints(uint32_t hints);
+  // A checkpoint taken by saveIterateForHints() is still held (edits that
+  // invalidate it, raw access or a reload drop it).
+  virtual bool hintedIterateSaved() const;
+  // The caller stops sending requests the specialised solver answers (a
+  // route decision of its own, e.g. a measured comparison).  The next solve
+  // continues from the standard solver's own last iterate instead of the
+  // specialised solver's current one; a saveIterateForHints() checkpoint
+  // stays.  Call only between solves whose results have been read.
+  virtual void leaveHintedRoute();
+
   // ---- Changes made outside the interface --------------------------------
   // Whoever mutates the backend's native solver directly (design note,
   // access rule) reports it here.  LpExternalChange bits.

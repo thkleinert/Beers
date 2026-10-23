@@ -436,15 +436,18 @@ bool HighsLpRelaxation::pinProbeCheckpoint() {
   if (!pin_probe_context_ || pinProbeMode() < 2 ||
       probe_guard_.phase == ProbeRouteGuard::kNative)
     return false;
-  HighsLpBackend* backend = HighsLpBackend::from(lpsolver.get());
-  if (!backend) return false;
+  // A checkpoint held by the solver that answers the probe's hinted
+  // re-solves (LpSolverInterface::saveIterateForHints); a backend without
+  // such a route saves nothing and the probe chains warm as natively.
   const bool pair_model = mipsolver.mipdata_->integral_cols.empty() &&
                           mipsolver.mipdata_->numComplementarityPairs() > 0;
-  if (!backend->seedProbeEngine(!pair_model)) return false;
+  probe_ckpt_ =
+      lpsolver->saveIterateForHints(
+          kLpHintComplProbe | (pair_model ? kLpHintBilevelPairTree : 0)) ==
+      LpReturn::kOk;
+  if (!probe_ckpt_) return false;
   const bool base_optimal = currentLpStatus() == LpStatus::kOptimal &&
                             lpsolver->primalValuesValid();
-  probe_ckpt_ = lpsolver->saveIterate() == LpReturn::kOk &&
-                backend->hasSavedPinIterate();
   probe_last_capped_ = false;
   probe_base_x_ = false;
   const int chain_rows = pinProbeChainRows();
@@ -531,8 +534,7 @@ void HighsLpRelaxation::pinProbeRestore(const HighsDomain* dom) {
     }
   }
   probe_restore_due_ = false;
-  HighsLpBackend* backend = HighsLpBackend::from(lpsolver.get());
-  if (!backend || !backend->hasSavedPinIterate()) {
+  if (!lpsolver->hintedIterateSaved()) {
     probe_ckpt_ = false;
     return;
   }
@@ -595,7 +597,6 @@ void HighsLpRelaxation::rootCensus(bool before, uint32_t hints,
   if (!f || !md || !md->root_eval_active_ || mipsolver.submip ||
       side_thread_mode_)
     return;
-  HighsLpBackend* backend = HighsLpBackend::from(lpsolver.get());
   if (before) {
     RootCensusPre& p = root_pre_;
     p = RootCensusPre();
@@ -641,10 +642,6 @@ void HighsLpRelaxation::rootCensus(bool before, uint32_t hints,
     s.row_lower.assign(v.row_lower, v.row_lower + v.num_row);
     s.row_upper.assign(v.row_upper, v.row_upper + v.num_row);
     s.rows.swap(rows);
-    if (backend) {
-      p.accepted = backend->pinNodeStats().root_accepted;
-      p.declined = backend->pinNodeStats().root_declined;
-    }
     return;
   }
   if (!root_pre_.on) return;
@@ -653,10 +650,10 @@ void HighsLpRelaxation::rootCensus(bool before, uint32_t hints,
   const LpSolveResult& r = lpsolver->lastResult();
   const bool main = !md->lps.empty() && &md->lps[0] == this;
   int engine = 0;
-  if (backend) {
-    if (backend->pinNodeStats().root_accepted > p.accepted) engine = 1;
-    else if (backend->pinNodeStats().root_declined > p.declined) engine = -1;
-  }
+  if (hints & kLpHintRootResolve)
+    engine = r.route == LpSolveRoute::kSpecialised ? 1
+             : r.route == LpSolveRoute::kStandardAfterDecline ? -1
+                                                              : 0;
   std::fprintf(f,
                "ROOTLP seq=%lld obj=%s first=%d warm=%d rows=%d cols=%d "
                "add=%d del=%d colbnd=%d rowbnd=%d cost=%d hints=%u "
@@ -773,24 +770,16 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
   if (s2) lpsolver->getBasis(s2_start);
   s2_shadow_valid = false;
   LpSolveResult result;
-  HighsLpBackend* probe_backend =
-      (request.hints & kLpHintComplProbe) ? HighsLpBackend::from(lpsolver.get())
-                                          : nullptr;
-  const int64_t probe_acc0 =
-      probe_backend ? probe_backend->pinNodeStats().probe_accepted : 0;
-  const int64_t probe_dec0 =
-      probe_backend ? probe_backend->pinNodeStats().probe_declined : 0;
-  // R9: a probe solve the route would carry (engine, or native under the
-  // guard's native sample) feeds the guard.
+  const bool probe_hinted = (request.hints & kLpHintComplProbe) != 0;
+  // R9: a probe solve the route would carry (specialised route, or the
+  // standard solver under the guard's native sample) feeds the guard.
   const bool guard_solve = pin_probe_context_ && pinProbeEnabled() &&
                            solves_since_load_ > 0 &&
-                           (probe_backend != nullptr ||
-                            probe_guard_.phase ==
-                                ProbeRouteGuard::kNativeSample);
-  if (probe_guard_release_ && !(request.hints & kLpHintComplProbe)) {
+                           (probe_hinted || probe_guard_.phase ==
+                                                ProbeRouteGuard::kNativeSample);
+  if (probe_guard_release_ && !probe_hinted) {
     probe_guard_release_ = false;
-    if (HighsLpBackend* b = HighsLpBackend::from(lpsolver.get()))
-      b->dropPinKeepNative();
+    lpsolver->leaveHintedRoute();
   }
   const auto guard_t0 = guard_solve ? std::chrono::steady_clock::now()
                                     : std::chrono::steady_clock::time_point();
@@ -801,13 +790,12 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
     lpsolver->solve(request, result);
   ++solves_since_load_;
   last_probe_engine_ = 0;
-  if (probe_backend) {
-    if (probe_backend->pinNodeStats().probe_accepted > probe_acc0)
-      last_probe_engine_ = 1;
-    else if (probe_backend->pinNodeStats().probe_declined > probe_dec0)
-      last_probe_engine_ = -1;
-    else
-      last_probe_engine_ = 2;  // routed, not engine-shaped (native)
+  if (probe_hinted) {
+    switch (lpsolver->lastResult().route) {
+      case LpSolveRoute::kSpecialised: last_probe_engine_ = 1; break;
+      case LpSolveRoute::kStandardAfterDecline: last_probe_engine_ = -1; break;
+      default: last_probe_engine_ = 2;  // routed, not engine-shaped (native)
+    }
   }
   if (guard_solve && last_probe_engine_ != -1)
     probeGuardRecord(last_probe_engine_ == 1,
@@ -991,166 +979,43 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
     ru[i] = v;
   }
 
-  // Persistent face LP: rebuilt (and started primal from the node basis)
-  // only when the LP's rows change; otherwise only the bounds move and the
-  // previous face optimum's basis -- dual feasible for the unchanged cost
-  // on every column it kept fixed -- starts a dual simplex.
+  // Persistent face LP on the MIP's selected LP backend (lp_backend): rebuilt
+  // from the node LP (with the node basis as its start) only when the LP's
+  // rows change or its previous solve was not Optimal; otherwise only the
+  // bounds that moved are sent and the previous face optimum's basis --
+  // dual feasible for the unchanged cost on every column it kept fixed --
+  // starts the solve.
   static const bool no_persist = std::getenv("HBS_FACE_CANON_REBUILD") != nullptr;
-  if (face_route_ < 0) {
-    // R23: route the face LP to the backend's pinlp cleanup lane when it
-    // has one (HBS_PIN_FACE_LP=0 keeps the native Highs instance).
-    face_route_ = 0;
-    static const bool lane_on = [] {
-      const char* e = std::getenv("HBS_PIN_FACE_LP");
-      return !e || std::string(e) != "0";
-    }();
-    if (lane_on) {
-      std::unique_ptr<LpSolverInterface> lane =
-          createLpSolver(lpBackendFromOptions(*mipsolver.options_mip_));
-      HighsLpBackend* backend = lane ? HighsLpBackend::from(lane.get()) : nullptr;
-      if (backend && backend->pinCleanupEnabled()) {
-        LpSettings settings;
-        settings.output = LpToggle::kOff;
-        settings.presolve = LpToggle::kOff;
-        settings.threads = LpThreads::kSerial;
-        settings.iteration_limit = 20000;
-        if (lane->configure(settings) != LpReturn::kError) {
-          backend->setProfiling(mipsolver.profiling_);
-          backend->setHighsOptionValue("random_seed", (HighsInt)0);
-          face_lane_ = std::move(lane);
-          face_route_ = 1;
-        }
-      }
-    }
-  }
-  if (face_route_ == 1)
-    return faceCanonicalLane(cost, obj0, m.col_cost, out, stats, t0, no_persist);
-  bool rebuild = !face_lp_ || no_persist ||
-                 face_sig_rows_.size() != (size_t)nrow ||
-                 face_sig_nnz_ != (int64_t)lpsolver->numNonzeros() ||
-                 face_lp_->getModelStatus() != HighsModelStatus::kOptimal;
-  if (!rebuild)
-    for (HighsInt i = 0; i < nrow; ++i) {
-      const LpRow& lr = lprows[i];
-      const auto& sg = face_sig_rows_[i];
-      if (sg.first != (lr.origin == LpRow::kModel ? lr.index : -1 - lr.index) ||
-          sg.second != lr.cutpoolindex) {
-        rebuild = true;
-        break;
-      }
-    }
-  if (!face_lp_) {
-    face_lp_.reset(new Highs());
-    Highs& h = *face_lp_;
-    h.setOptionValue("output_flag", false);
-    h.setOptionValue("presolve", "off");
-    h.setOptionValue("solver", "simplex");
-    h.setOptionValue("threads", 1);
-    h.setOptionValue("random_seed", 0);
-    h.setOptionValue("simplex_iteration_limit", 20000);
-  }
-  Highs& h = *face_lp_;
-  bool ok = false;
-  bool ready = false;
-  if (rebuild) {
-    ++stats.rebuilds;
-    HighsLp hlp;
-    exportLp(hlp);
-    hlp.col_cost_ = cost;
-    hlp.offset_ = 0.0;
-    hlp.col_lower_ = cl;
-    hlp.col_upper_ = cu;
-    hlp.row_lower_ = rl;
-    hlp.row_upper_ = ru;
-    face_sig_rows_.resize(nrow);
-    for (HighsInt i = 0; i < nrow; ++i)
-      face_sig_rows_[i] = {lprows[i].origin == LpRow::kModel
-                               ? lprows[i].index
-                               : -1 - lprows[i].index,
-                           lprows[i].cutpoolindex};
-    face_sig_nnz_ = (int64_t)lpsolver->numNonzeros();
-    h.setOptionValue("simplex_strategy", (HighsInt)kSimplexStrategyPrimal);
-    if (h.passModel(std::move(hlp)) != HighsStatus::kError) {
-      LpBasis lb;
-      lpsolver->getBasis(lb);
-      HighsBasis hb;
-      HighsLpBackend::toHighsBasis(lb, hb);
-      hb.scattered_dual_edge_weight.clear();
-      hb.dse_generation = -1;
-      ready = h.setBasis(hb) != HighsStatus::kError;
-    }
-  } else {
-    h.setOptionValue("simplex_strategy", (HighsInt)kSimplexStrategyDual);
-    ready = h.changeColsBounds(0, ncol - 1, cl.data(), cu.data()) !=
-                HighsStatus::kError &&
-            h.changeRowsBounds(0, nrow - 1, rl.data(), ru.data()) !=
-                HighsStatus::kError;
-  }
-  if (ready) {
-    stats.setup_seconds += std::chrono::duration<double>(
-                               std::chrono::steady_clock::now() - t0)
-                               .count();
-    const double tick0 = h.cumulativeSyntheticTick();
-    h.run();
-    stats.ticks += h.cumulativeSyntheticTick() - tick0;
-    stats.iters += h.getInfo().simplex_iteration_count;
-    if (h.getModelStatus() == HighsModelStatus::kOptimal) {
-      const std::vector<double>& z = h.getSolution().col_value;
-      double obj1 = 0.0;
-      for (HighsInt j = 0; j < ncol; ++j) obj1 += m.col_cost[j] * z[j];
-      if (obj1 <= obj0 + 1e-6 * (1.0 + std::fabs(obj0))) {
-        out = z;
-        ok = true;
-        ++stats.ok;
-        // Invariance check (HBS_FACE_CANON_CHECK=1, diagnostic): re-solve
-        // the same face LP cold (a different start vertex) and compare.
-        static const bool check =
-            std::getenv("HBS_FACE_CANON_CHECK") != nullptr;
-        if (check) {
-          const HighsBasis keep = h.getBasis();
-          h.clearSolver();
-          h.run();
-          ++stats.check_calls;
-          if (h.getModelStatus() == HighsModelStatus::kOptimal) {
-            const std::vector<double>& z2 = h.getSolution().col_value;
-            double md = 0.0, o1 = 0.0, o2 = 0.0;
-            for (HighsInt j = 0; j < ncol; ++j) {
-              md = std::max(md, std::fabs(z2[j] - out[j]) /
-                                    (1.0 + std::fabs(out[j])));
-              o1 += cost[j] * out[j];
-              o2 += cost[j] * z2[j];
-            }
-            stats.check_maxdiff = std::max(stats.check_maxdiff, md);
-            stats.check_maxobjdiff =
-                std::max(stats.check_maxobjdiff,
-                         std::fabs(o2 - o1) / (1.0 + std::fabs(o1)));
-            if (md > 1e-6) ++stats.check_diff;
-          }
-          h.setBasis(keep);
-        }
-      } else {
-        ++stats.fail_obj;
-      }
-    } else {
+  if (!face_lane_) {
+    std::unique_ptr<LpSolverInterface> lane =
+        createLpSolver(lpBackendFromOptions(*mipsolver.options_mip_));
+    if (!lane) {
       ++stats.fail_status;
-      static const bool dbg = std::getenv("HBS_FACE_CANON_DEBUG") != nullptr;
-      if (dbg)
-        std::fprintf(stderr, "[face-canon-dbg] status %s rebuild %d iters %d\n",
-                     h.modelStatusToString(h.getModelStatus()).c_str(),
-                     (int)rebuild, (int)h.getInfo().simplex_iteration_count);
+      return false;
     }
+    LpSettings settings;
+    settings.output = LpToggle::kOff;
+    settings.presolve = LpToggle::kOff;
+    settings.threads = LpThreads::kSerial;
+    settings.iteration_limit = 20000;
+    settings.random_seed = 0;
+    if (lane->configure(settings) == LpReturn::kError) {
+      ++stats.fail_status;
+      return false;
+    }
+    face_lane_ = std::move(lane);
   }
-  stats.seconds += std::chrono::duration<double>(
-                       std::chrono::steady_clock::now() - t0)
-                       .count();
-  return ok;
+  return faceCanonicalLane(cost, obj0, m.col_cost, out, stats, t0, no_persist);
 }
 
-// R23 lane form of faceCanonicalPoint's solve (face_route_ == 1): the face
-// bounds already sit in face_col_lower_ / ... ; the lane LP receives only the
-// entries that changed since its previous solve (the cleanup lane then
-// applies them as sparse PinEdits), or the whole LP on a rebuild with the
-// node basis as its start.  Same acceptance rule as the native form.
+// The face LP solve of faceCanonicalPoint: the face bounds already sit in
+// face_col_lower_ / ... ; the lane LP receives only the entries that changed
+// since its previous solve, or the whole LP on a rebuild with the node basis
+// as its start.  Every solve carries the MIP's remaining time and, when this
+// relaxation has one, its remaining work deadline; kLpHintBilevelCleanup
+// lets a backend with a resident cleanup solver answer it (R23, the HiGHS
+// backend's pinlp lane: sparse PinEdits, native fallback inside the
+// adapter); HBS_PIN_FACE_LP=0 drops the hint.
 bool HighsLpRelaxation::faceCanonicalLane(
     const std::vector<double>& cost, double obj0, const double* model_cost,
     std::vector<double>& out, FaceCanonStats& stats,
@@ -1232,18 +1097,31 @@ bool HighsLpRelaxation::faceCanonicalLane(
     stats.setup_seconds += std::chrono::duration<double>(
                                std::chrono::steady_clock::now() - t0)
                                .count();
+    static const bool lane_hint = [] {
+      const char* e = std::getenv("HBS_PIN_FACE_LP");
+      return !e || std::string(e) != "0";
+    }();
+    static const LpCount iteration_limit = [] {
+      const char* e = std::getenv("HBS_FACE_CANON_ITERS");
+      return e ? (LpCount)std::max(0, std::atoi(e)) : (LpCount)20000;
+    }();
     LpSolveRequest request;
     request.start = LpStart::kWarm;
     request.method = LpMethod::kDualSimplex;
-    request.iteration_limit = 20000;
+    request.iteration_limit = iteration_limit;
     request.time_limit = std::max(
         mipsolver.options_mip_->time_limit - mipsolver.timer_.read(), 0.0);
-    request.hints = kLpHintBilevelCleanup;
+    // The relaxation's work deadline is an absolute stop on ITS effort;
+    // the face LP gets what is left of it on its own counter.
+    if (work_deadline_ < kHighsInf)
+      request.work_deadline =
+          L.effort() + std::max(0.0, work_deadline_ - lpsolver->effort());
+    request.hints = lane_hint ? kLpHintBilevelCleanup : kLpHintNone;
     const double effort0 = L.effort();
     LpSolveResult res;
     const LpReturn rs = L.solve(request, res);
     stats.ticks += L.effort() - effort0;
-    stats.iters += res.simplex_iterations;
+    stats.iters += std::max<LpCount>(0, res.simplex_iterations);
     if (rs != LpReturn::kError && res.status == LpStatus::kOptimal &&
         L.primalValuesValid()) {
       const std::vector<double>& z = L.colValues();
@@ -1253,162 +1131,54 @@ bool HighsLpRelaxation::faceCanonicalLane(
         out = z;
         ok = true;
         ++stats.ok;
+        // Invariance check (HBS_FACE_CANON_CHECK=1, diagnostic): re-solve
+        // the same face LP cold (a different start vertex) and compare the
+        // points and the face objective.  The lane is then restored to the
+        // warm optimum's basis, which perturbs its later warm starts.
+        static const bool check =
+            std::getenv("HBS_FACE_CANON_CHECK") != nullptr;
+        if (check) {
+          LpBasis keep;
+          L.getBasis(keep);
+          L.clearSolverState();
+          LpSolveRequest cold = request;
+          cold.start = LpStart::kCold;
+          LpSolveResult res2;
+          ++stats.check_calls;
+          if (L.solve(cold, res2) != LpReturn::kError &&
+              res2.status == LpStatus::kOptimal && L.primalValuesValid()) {
+            const std::vector<double>& z2 = L.colValues();
+            double md = 0.0, o1 = 0.0, o2 = 0.0;
+            for (HighsInt j = 0; j < ncol; ++j) {
+              md = std::max(md, std::fabs(z2[j] - out[j]) /
+                                    (1.0 + std::fabs(out[j])));
+              o1 += cost[j] * out[j];
+              o2 += cost[j] * z2[j];
+            }
+            stats.check_maxdiff = std::max(stats.check_maxdiff, md);
+            stats.check_maxobjdiff =
+                std::max(stats.check_maxobjdiff,
+                         std::fabs(o2 - o1) / (1.0 + std::fabs(o1)));
+            if (md > 1e-6) ++stats.check_diff;
+          }
+          if (keep.valid) L.setBasis(keep);
+        }
       } else {
         ++stats.fail_obj;
       }
     } else {
       ++stats.fail_status;
+      static const bool dbg = std::getenv("HBS_FACE_CANON_DEBUG") != nullptr;
+      if (dbg)
+        std::fprintf(stderr, "[face-canon-dbg] status %s rebuild %d iters %d\n",
+                     lpStatusToString(res.status), (int)rebuild,
+                     (int)res.simplex_iterations);
     }
   }
   stats.seconds += std::chrono::duration<double>(
                        std::chrono::steady_clock::now() - t0)
                        .count();
   return ok;
-}
-
-void HighsLpRelaxation::s2ShadowSolve(const LpBasis& start) {
-  ++s2_seq;
-  static FILE* f = std::fopen(std::getenv("HBS_S2_SHADOW"), "w");
-  if (!f) return;
-  const LpSolveResult& r = lpsolver->lastResult();
-  if (r.status != LpStatus::kOptimal || !lpsolver->primalValuesValid() ||
-      !lpsolver->dualValuesValid() || !lpsolver->basisValid())
-    return;
-  HighsLpBackend* be = HighsLpBackend::from(lpsolver.get());
-  if (!be) return;
-  HighsLp lp;
-  exportLp(lp);
-  Highs h;
-  h.passOptions(be->highs().getOptions());
-  h.setOptionValue("output_flag", false);
-  h.setOptionValue("presolve", "off");
-  h.setOptionValue("solver", "simplex");
-  h.setOptionValue("time_limit", kHighsInf);
-  h.setOptionValue("objective_bound", kHighsInf);
-  if (h.passModel(lp) == HighsStatus::kError) return;
-  HighsBasis hb;
-  HighsLpBackend::toHighsBasis(start, hb);
-  hb.scattered_dual_edge_weight.clear();
-  hb.dse_generation = -1;
-  if (h.setBasis(hb) == HighsStatus::kError) return;
-  h.run();
-  const HighsInt ncol = lpsolver->numCols(), nrow = lpsolver->numRows();
-  if (h.getModelStatus() != HighsModelStatus::kOptimal) {
-    std::fprintf(f, "%lld shadow_status=%d\n", s2_seq, (int)h.getModelStatus());
-    std::fflush(f);
-    return;
-  }
-  const HighsSolution& hs = h.getSolution();
-  const HighsBasis& hbo = h.getBasis();
-  const double feastol = mipsolver.mipdata_->feastol;
-  const auto& pairs = mipsolver.model_->bilevel_.pairs;
-  const auto& row_pairs = mipsolver.model_->bilevel_.row_pairs;
-  std::vector<char> is_lam(ncol, 0);
-  for (const auto& p : pairs)
-    if (p.second >= 0 && p.second < ncol) is_lam[p.second] = 1;
-  for (const auto& p : row_pairs)
-    if (p.second >= 0 && p.second < ncol) is_lam[p.second] = 1;
-  const ModelView m = getModelView();
-  struct St { int viol = 0, nl = 0, nbl = 0, nbl0 = 0, degb = 0, dd = 0, arg = -1; double suml = 0, best = -1; };
-  auto stats = [&](const std::vector<double>& x, const std::vector<double>& rv,
-                   const std::vector<double>& cd, const std::vector<double>& rd,
-                   const std::function<int(HighsInt)>& colst,
-                   const std::function<int(HighsInt)>& rowst) {
-    St s;
-    std::vector<double> act(mipsolver.numRow(), 0.0);
-    for (HighsInt i = 0; i < nrow && i < (HighsInt)lprows.size(); ++i)
-      if (lprows[i].origin == LpRow::Origin::kModel &&
-          lprows[i].index < (HighsInt)act.size())
-        act[lprows[i].index] = rv[i];
-    int id = 0;
-    auto census = [&](double sv, double lv, HighsInt lc) {
-      sv = std::fabs(sv); lv = std::fabs(lv);
-      s.viol += std::min(sv, lv) > feastol;
-      s.nl += lv > feastol;
-      s.suml += lv;
-      if (colst(lc) == 1) { ++s.nbl; s.nbl0 += lv <= 1e-9; }
-      if (std::min(sv, lv) > feastol && sv * lv > s.best) { s.best = sv * lv; s.arg = id; }
-      ++id;
-    };
-    for (const auto& p : pairs)
-      if (p.first >= 0 && p.first < ncol && p.second >= 0 && p.second < ncol)
-        census(p.at_upper ? p.bound_val - x[p.first] : x[p.first] - p.bound_val, x[p.second], p.second);
-      else ++id;
-    for (const auto& p : row_pairs)
-      if (p.first >= 0 && p.first < (HighsInt)act.size() && p.second >= 0 && p.second < ncol)
-        census(p.at_upper ? p.bound_val - act[p.first] : act[p.first] - p.bound_val, x[p.second], p.second);
-      else ++id;
-    auto deg = [&](double v, double lo, double up) {
-      return (lo > -kHighsInf && std::fabs(v - lo) <= 1e-9 * (1 + std::fabs(lo))) ||
-             (up < kHighsInf && std::fabs(v - up) <= 1e-9 * (1 + std::fabs(up)));
-    };
-    for (HighsInt j = 0; j < ncol; ++j) {
-      if (colst(j) == 1) s.degb += deg(x[j], m.col_lower[j], m.col_upper[j]);
-      else if (m.col_lower[j] < m.col_upper[j] && std::fabs(cd[j]) <= 1e-7) ++s.dd;
-    }
-    for (HighsInt i = 0; i < nrow; ++i) {
-      if (rowst(i) == 1) s.degb += deg(rv[i], m.row_lower[i], m.row_upper[i]);
-      else if (m.row_lower[i] < m.row_upper[i] && std::fabs(rd[i]) <= 1e-7) ++s.dd;
-    }
-    return s;
-  };
-  const St a = stats(lpsolver->colValues(), lpsolver->rowValues(), lpsolver->colDuals(),
-                     lpsolver->rowDuals(),
-                     [&](HighsInt j) { return (int)lpsolver->colBasisStatus(j); },
-                     [&](HighsInt i) { return (int)lpsolver->rowBasisStatus(i); });
-  const St b = stats(hs.col_value, hs.row_value, hs.col_dual, hs.row_dual,
-                     [&](HighsInt j) { return (int)hbo.col_status[j]; },
-                     [&](HighsInt i) { return (int)hbo.row_status[i]; });
-  int nd = 0, ndl = 0, nbd = 0;
-  const std::vector<double>& x = lpsolver->colValues();
-  for (HighsInt j = 0; j < ncol; ++j) {
-    const bool d = std::fabs(x[j] - hs.col_value[j]) > 1e-6 * (1 + std::fabs(x[j]));
-    nd += d; ndl += d && is_lam[j];
-    nbd += (int)lpsolver->colBasisStatus(j) != (int)hbo.col_status[j];
-  }
-  for (HighsInt i = 0; i < nrow; ++i)
-    nbd += (int)lpsolver->rowBasisStatus(i) != (int)hbo.row_status[i];
-  // R15: reduced-cost fixing opportunity of each vertex: unfixed integral
-  // columns whose |reduced cost| exceeds the cutoff gap (A ours, B shadow)
-  int rca = 0, rcb = 0;
-  const double ulim = mipsolver.mipdata_->upper_limit;
-  if (ulim < kHighsInf) {
-    const double ga = ulim - r.objective;
-    const double gb = ulim - h.getInfo().objective_function_value;
-    const std::vector<double>& cda = lpsolver->colDuals();
-    for (HighsInt j : mipsolver.mipdata_->integral_cols) {
-      if (j >= ncol || m.col_upper[j] - m.col_lower[j] < 0.5) continue;
-      rca += std::fabs(cda[j]) > ga + 1e-9 * (1 + std::fabs(ga));
-      rcb += std::fabs(hs.col_dual[j]) > gb + 1e-9 * (1 + std::fabs(gb));
-    }
-  }
-  // and the share of each column's range reduced-cost tightening removes,
-  // summed over all columns (continuous included)
-  double rta = 0, rtb = 0;
-  if (ulim < kHighsInf) {
-    const double ga = std::max(1e-9, ulim - r.objective);
-    const double gb = std::max(1e-9, ulim - h.getInfo().objective_function_value);
-    const std::vector<double>& cda = lpsolver->colDuals();
-    for (HighsInt j = 0; j < ncol; ++j) {
-      const double rng = m.col_upper[j] - m.col_lower[j];
-      if (!(rng > 1e-9) || rng == kHighsInf) continue;
-      rta += std::min(1.0, std::max(0.0, 1.0 - ga / (std::fabs(cda[j]) * rng + 1e-300)));
-      rtb += std::min(1.0, std::max(0.0, 1.0 - gb / (std::fabs(hs.col_dual[j]) * rng + 1e-300)));
-    }
-  }
-  std::fprintf(f,
-               "%lld obj=%.10g,%.10g it=%lld,%lld diff=%d,%d,%d "
-               "A viol=%d suml=%.6g nl=%d nbl=%d nbl0=%d degb=%d dd=%d arg=%d prod=%.6g "
-               "B viol=%d suml=%.6g nl=%d nbl=%d nbl0=%d degb=%d dd=%d arg=%d prod=%.6g "
-               "rcfix=%d,%d rctight=%.4g,%.4g\n",
-               s2_seq, r.objective, h.getInfo().objective_function_value,
-               (long long)r.simplex_iterations, (long long)h.getInfo().simplex_iteration_count,
-               nd, ndl, nbd, a.viol, a.suml, a.nl, a.nbl, a.nbl0, a.degb, a.dd, a.arg, a.best,
-               b.viol, b.suml, b.nl, b.nbl, b.nbl0, b.degb, b.dd, b.arg, b.best,
-               rca, rcb, rta, rtb);
-  std::fflush(f);
-  s2_shadow_x = hs.col_value;
-  s2_shadow_valid = true;
 }
 
 void HighsLpRelaxation::getCutPool(HighsInt& num_col, HighsInt& num_cut,

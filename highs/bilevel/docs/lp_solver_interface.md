@@ -260,9 +260,10 @@ adapter or `nullptr` for any other backend.
 
 | Mechanism | Purpose | Rule |
 |---|---|---|
-| Hints (`LpSolveRequest::hints`) | Neutral performance hints. `kLpHintNodeResolve` maps to `optimizeLpNodeResolve`; distinct `kLpHintBilevelPairTree` marks actual continuous pure-pair main-tree nodes for the optional independent engine | Never change the result contract; unknown hints are ignored |
+| Hints (`LpSolveRequest::hints`) | Neutral performance hints. `kLpHintNodeResolve` maps to `optimizeLpNodeResolve`; distinct `kLpHintBilevelPairTree` marks actual continuous pure-pair main-tree nodes for the independent engine (and the other route hints, [below](#independent-node-engine-inside-the-highs-backend)) | Never change the result contract; unknown hints are ignored |
+| Hinted-route surface | `LpSolveResult::route`, `saveIterateForHints`, `hintedIterateSaved`, `leaveHintedRoute` ([below](#independent-node-engine-inside-the-highs-backend)) | Neutral, with defaults for backends without a route; never a downcast |
 | HiGHS set-up on `HighsLpBackend` | `HighsLpBackendConfig` (entry `kRun`/`kOptimizeLp`, options, profiling, barrier solver string), `setEntry`, `setBarrierSolver`, `passHighsOptions`, `setHighsOptionValue` (one HiGHS option; `infinite_bound` refused), `setProfiling`, `initializeSingleThreadedProfiling`, `setCallbackChain`, the frozen-randvec guard (`sampleNodeResolveIterations`), the node-LP trace hook (`setNodeLpTrace`), `loadHighsLp`; the static load helper `loadHighsLpInto` (stage 4a: `loadHighsLp` on this adapter, `fromHighsLp` + `loadModel` on any other backend); the static conversions (`fromHighsLp`, `toHighsLp`, `fromHighsBasis`, `toHighsBasis`) | May stay permanently. Used at set-up time, for performance-only latches, or as performance-only tuning toggled around a single solve (stage 4b: the dual-vertex search's `simplex_scale_strategy` for its presolved dual start), restored afterwards. Must never change what a solve means. Fast setters (`setObjectiveBoundFast`, `setTimeLimitFast`, `setSolverFast`) and the carry options are *implementation* of request fields or config, not API |
-| Raw solver `HighsLpBackend::highs()` | The underlying `Highs` | Allowed only for (a) out-of-scope features (M9; M8 until the [neutral race](#root-race-on-the-interface)) and (b) not-yet-migrated code during stages 2-4. Each cast that leads to it carries `LPIFACE-HATCH(<site id>): <reason>`, handles a `nullptr` from `from()`, and reports mutations with `notifyExternalChange()`. The tagged-cast count is tracked per stage and must fall: a newly migrated feature with a neutral meaning gets a neutral form (as the primal start did in stage 4b), never a new hatch. Since stage 4b the count was 1 (M8); since the [CPLEX tuning](#cplex-tuning) branch's neutral root race it is 0 |
+| Raw solver `HighsLpBackend::highs()` | The underlying `Highs` | Allowed only for (a) out-of-scope features (M9; M8 until the [neutral race](#root-race-on-the-interface)) and (b) not-yet-migrated code during stages 2-4. Each cast that leads to it carries `LPIFACE-HATCH(<site id>): <reason>`, handles a `nullptr` from `from()`, and reports mutations with `notifyExternalChange()`. The tagged-cast count is tracked per stage and must fall: a newly migrated feature with a neutral meaning gets a neutral form (as the primal start did in stage 4b), never a new hatch. Since stage 4b the count was 1 (M8); since the [CPLEX tuning](#cplex-tuning) branch's neutral root race it is 0 on every production path; the one tagged use left is the opt-in diagnostic `LPIFACE-HATCH(s2-shadow)` (`HBS_S2_SHADOW`, const access, `mip/HighsLpRelaxationDiagnostics.cpp`) |
 
 ## Ownership and lifetime
 
@@ -2591,20 +2592,73 @@ Related: [lp_groundwork.md](lp_groundwork.md),
 [solver_options.md](solver_options.md),
 [measured_negatives.md](measured_negatives.md).
 
-## Optional independent warm-node prototype
+## Independent node engine inside the HiGHS backend
 
-`HighsLpBackend` can delegate supported bound-only node requests to the
-independent packed `PinNodeLp` or optional LAPACK `PinNodeRevisedLp`
-dual-simplex kernels with `HBS_PIN_NODE_LP=1`. Independent preparation and
-repair require `kLpHintBilevelPairTree`; the MIP owner emits it only for actual
-main-tree pure-pair nodes with no integral columns or side worker. Existing
-`kLpHintNodeResolve` native routing remains unchanged, including auxiliaries.
-The adapter retains all interface capabilities through explicit HiGHS
-fallback; the kernel itself accepts validated optimal results only and
-does not implement cold solves, Farkas certificates or finite work limits.
-See [pin_node_lp.md](pin_node_lp.md) for state ownership, verification,
-accounting and the experimental limitations. The default forwarding
-behavior is unchanged.
+The `highs` backend (`HighsLpBackend`) is a hybrid: besides its native HiGHS
+solver it holds the independent dual-simplex engine of
+[pin_node_lp.md](pin_node_lp.md) (`pinlp`, engine `sparse`; the prototype
+engines `packed` / `revised` stay selectable for A/B). Since 2026-10-20 the
+engine is **on by default** (`HBS_PIN_NODE_LP=0` disables it, `HBS_PIN_CLEANUP=0`
+its cleanup lane). It is not a separate backend kind: the factory still
+creates one `HighsLpBackend` per instance, and selecting `highs-upstream` or
+`cplex` (`lp_backend`) removes the engine from every site, the face LP of the
+branching-point strategy included. A separate kind was not introduced
+because the engine depends on the adapter's native solver for its bootstrap
+(seeding from a native optimum), its fallback and its checkpoints, so a
+distinct kind would have duplicated the whole adapter.
+
+Every engine decision is internal to the adapter:
+
+- **Routes.** A request reaches the engine only through its hints:
+  `kLpHintBilevelPairTree` / `kLpHintMipTreeNode` (tree nodes, strong
+  branching trials, separation re-solves), `kLpHintRootResolve`,
+  `kLpHintComplProbe`, and `kLpHintBilevelCleanup` for the cleanup lane
+  (the λ-cleanup LP and the face LP). The adapter accepts a request only if
+  it fits the engine: warm start, dual simplex, no presolve, no finite work
+  limit or deadline, a positive iteration and time limit, no raised
+  interrupt, no crossed bound, no trace armed. Anything else goes to the
+  native solver.
+- **Results.** Engine answers are Optimal, ObjectiveCutoff (verified
+  Lagrangian bound), Infeasible (verified Farkas ray), IterationLimit and
+  TimeLimit, all with a basis. The earlier "optimal-only prototype without
+  Farkas certificates or finite work" description no longer holds for
+  `sparse`. Unreliable answers decline to the native solver.
+- **Limits and accounting.** A declined attempt's pivots are deducted from the
+  request's iteration limit and its elapsed time from the time limit before
+  the native fallback runs, so falling back never resets a budget. The
+  result's `simplex_iterations`, `work` and `seconds` include both parts.
+  `effort()` is native ticks plus the engine's charged solve work, and the
+  bootstrap (seed) solves are native solves counted in native ticks. An
+  interrupt raised during an engine episode declines it. Requests with a
+  finite work limit stay native.
+- **State.** The engine's workspace, checkpoint cache and basis tags (carried
+  in the `LpBasis` payload slot under `payload_backend = kHiGHS`) are private
+  to the adapter. `clone()` copies the engine switches (node engine and
+  cleanup lane), never engine state. Each instance owns its own engine, so
+  concurrent instances share nothing.
+
+Callers see only neutral surface:
+
+| Surface | Meaning | Default (any backend) |
+|---|---|---|
+| `LpSolveResult::route` | `kStandard`, `kSpecialised` (the hinted solver answered), `kStandardAfterDecline` | `kStandard` |
+| `saveIterateForHints(hints)` | `saveIterate()` held by the solver that answers `hints`; seeds it from the last native optimum if needed | `kWarning`, nothing saved |
+| `hintedIterateSaved()` | that checkpoint is still held | `false` |
+| `leaveHintedRoute()` | the caller stops hinting; the next solve continues from the standard solver's own iterate (no basis hand-over) | no-op |
+
+The complementarity probe uses these for its pass-base checkpoint, its
+"engine side" bookkeeping and the wall-mode route guard
+(`HighsLpRelaxation::pinProbe*`, `ProbeRouteGuard`). These are probing
+policy expressed on the neutral surface; on a backend without a route they
+reduce to the native warm chain. No caller downcasts to control the engine.
+The remaining `HighsLpBackend::from()` uses in the MIP layer are the set-up
+calls listed above, the node-LP trace (`HBS_NODE_LP_TRACE`,
+`HBS_NODE_LP_TRACE_PROBE`) and one opt-in native-comparison diagnostic,
+`LPIFACE-HATCH(s2-shadow)` (`HBS_S2_SHADOW`), which is kept in its own
+translation unit, `mip/HighsLpRelaxationDiagnostics.cpp`. The face LP of the
+branching-point strategy has no raw-`Highs` path. It is an `LpSolverInterface`
+of the selected backend and gets the MIP's remaining time and the
+relaxation's remaining work deadline on every solve.
 
 ## Pristine upstream backend
 

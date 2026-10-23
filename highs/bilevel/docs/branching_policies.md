@@ -247,7 +247,11 @@ rest:
   failed), the strategy proposes no point and the node takes the ordinary path.
 
 The strategy reaches the LP only through `HighsComplBranchPointLp`, which the engine
-implements over the node relaxation (`HighsLpRelaxation::faceCanonicalPoint`).
+implements over the node relaxation (`HighsLpRelaxation::faceCanonicalPoint`). The face
+LP is an `LpSolverInterface` instance of the MIP's selected backend (`lp_backend`:
+`highs`, `highs-upstream` or `cplex`). Every solve carries the MIP's remaining time, the
+relaxation's remaining work deadline and an iteration limit (`HBS_FACE_CANON_ITERS`,
+20000). On `highs` it is hinted so that the backend's pinlp cleanup lane may answer it.
 
 **The face-canonical point and its tolerances.** The face is identified from the node LP's
 approximate duals: every column whose reduced cost exceeds `HBS_FACE_CANON_DTOL` (1e-7) in

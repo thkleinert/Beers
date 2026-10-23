@@ -256,10 +256,11 @@ enum LpHint : uint32_t {
   // integer branching. Distinct from the native warm fast-lane hint above:
   // root, probe, heuristic, sub-MIP and side-worker solves do not set it.
   kLpHintBilevelPairTree = 1u << 1,
-  // The lambda-cleanup auxiliary LP of pair branching (HighsLambdaCleanup::
-  // run): a persistent LP re-solved after sparse cost, column-bound and
-  // row-side edits.  The HiGHS backend may answer it with its resident
-  // pinlp instance (HBS_PIN_CLEANUP).
+  // A persistent auxiliary LP of pair branching re-solved after sparse
+  // cost, column-bound and row-side edits: the lambda-cleanup LP
+  // (HighsLambdaCleanup::run) and the face LP of the face-canonical
+  // branching point (HighsLpRelaxation::faceCanonicalPoint).  The HiGHS
+  // backend may answer it with its resident pinlp instance (HBS_PIN_CLEANUP).
   kLpHintBilevelCleanup = 1u << 2,
   // Actual tree node (main tree or a sub-MIP's own tree) of a model that
   // the pair-tree hint does not cover: integer branching and/or no
@@ -358,6 +359,17 @@ struct LpSolveRequest {
   uint32_t hints = kLpHintNone;  // LpHint bits
 };
 
+// Which of a backend's solvers produced a result.  A backend may answer
+// requests whose hints select a specialised route with a solver of its own
+// and fall back to its standard solver; the result contract is the same
+// either way.  For diagnostics and for callers' route policies (warm-start
+// bookkeeping, measured route comparisons), never for correctness.
+enum class LpSolveRoute {
+  kStandard = 0,         // the backend's standard solver (also: no route)
+  kSpecialised,          // the specialised solver the hints selected
+  kStandardAfterDecline  // that solver declined; the standard one answered
+};
+
 // What a solve produced.  Vectors are not copied here; read them through
 // the interface accessors.
 struct LpSolveResult {
@@ -383,9 +395,12 @@ struct LpSolveResult {
   LpCount simplex_iterations = -1;
   LpCount ipm_iterations = -1;
   LpCount crossover_iterations = -1;
-  // Work of this solve in LP work units, and wall seconds.
+  // Work of this solve in LP work units, and wall seconds.  Both include
+  // every route the backend tried (a declined specialised attempt and its
+  // fallback alike).
   double work = 0.0;
   double seconds = 0.0;
+  LpSolveRoute route = LpSolveRoute::kStandard;
 };
 
 // Mutations made directly on a backend's native solver (outside this

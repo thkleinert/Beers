@@ -1702,6 +1702,9 @@ std::unique_ptr<LpSolverInterface> HighsLpBackend::clone() const {
   toHighsBasis(cloned_basis, copy->basis_scratch_);
   copy->highs_.setBasis(copy->basis_scratch_);
   copy->pin_enabled_ = pin_enabled_;
+  // The cleanup lane switch too (the constructor derives it from the
+  // environment; an enablePinNodeLp/enablePinCleanup override must carry).
+  copy->clean_enabled_ = clean_enabled_;
   copy->pin_report_level_ = pin_report_level_;
   copy->settings_ = settings_;
   copy->convert_index_ = convert_index_;
@@ -2877,6 +2880,7 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       kLpCountInf : static_cast<LpCount>(highs_.getOptions().simplex_iteration_limit);
   const LpCount effective_iteration_limit=request.iteration_limit<kLpCountInf ?
       request.iteration_limit : configured_iteration_limit;
+  bool clean_declined = false;
   if (clean_enabled_ && (request.hints & kLpHintBilevelCleanup)) {
     clean_current_ = false;
     ++clean_stats_.solves;
@@ -2885,14 +2889,16 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       clean_need_cold_ = true;
     } else if (solveCleanLane(request, native_work_stop, effective_iteration_limit, result)) {
       result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now()-whole_start).count();
+      result.route = LpSolveRoute::kSpecialised;
       return LpReturn::kOk;
     } else {
       ++clean_stats_.fallbacks;
+      clean_declined = true;
     }
   }
   const bool clean_fallback = clean_enabled_ && (request.hints & kLpHintBilevelCleanup);
   LpCount attempted_pin_pivots=0;
-  bool sparse_declined = false;
+  bool sparse_declined = false, packed_declined = false;
   bool pin_shape = pin_enabled_ && !node_lp_trace_ &&
       (request.hints & (kLpHintBilevelPairTree | kLpHintMipTreeNode | kLpHintRootResolve |
                         kLpHintComplProbe)) &&
@@ -2996,6 +3002,7 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       }
     }
     if (sparse_ok) {
+      result.route = LpSolveRoute::kSpecialised;
       if (aux_class >= 0) {
         ++pin_stats_.aux_accepted[aux_class];
         pin_stats_.aux_engine_seconds[aux_class] += std::chrono::duration<double>(
@@ -3084,11 +3091,13 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
         ++pin_stats_.accepted; pin_current_=true;
         result.native_status=static_cast<int>(HighsModelStatus::kOptimal);
         result.seconds=std::chrono::duration<double>(std::chrono::steady_clock::now()-whole_start).count();
+        result.route=LpSolveRoute::kSpecialised;
         pin_result_=result; return LpReturn::kOk;
       }
     }
     if (!pin_) ++pin_stats_.decline_reason[PinNodeLp::kNumDeclines];
     ++pin_stats_.declined;
+    packed_declined = true;
   }
   if (sparse_declined) {
     const double sync_before = pin_stats_.synchronize_seconds;
@@ -3164,6 +3173,8 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
   pin_stats_.fallback_seconds+=seconds;
   native_pin_iterations_=attempted_pin_pivots;
   fillResult(call_status, result);
+  if (sparse_declined || packed_declined || clean_declined)
+    result.route = LpSolveRoute::kStandardAfterDecline;
   if (clean_fallback) {
     // The lane restarts from this native basis with full bounds and costs.
     ++clean_stats_.fallback_status[int(result.status) % 12];
@@ -3494,7 +3505,17 @@ bool HighsLpBackend::seedProbeEngine(bool mip_workspace) {
   return pin_ && pin_current_;
 }
 
-void HighsLpBackend::dropPinKeepNative() {
+LpReturn HighsLpBackend::saveIterateForHints(uint32_t hints) {
+  if (!(hints & (kLpHintBilevelPairTree | kLpHintMipTreeNode |
+                 kLpHintRootResolve | kLpHintComplProbe)))
+    return LpReturn::kWarning;
+  if (!seedProbeEngine(!(hints & kLpHintBilevelPairTree)))
+    return LpReturn::kWarning;
+  if (saveIterate() != LpReturn::kOk || !saved_pin_) return LpReturn::kWarning;
+  return LpReturn::kOk;
+}
+
+void HighsLpBackend::leaveHintedRoute() {
   if (!pin_) return;
   pin_.reset();
   pin_current_ = false;

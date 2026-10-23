@@ -231,3 +231,11 @@ bool LpSolverInterface::validAddVectors(LpIndex num, LpIndex num_nz,
   }
   return valid;
 }
+
+LpReturn LpSolverInterface::saveIterateForHints(uint32_t) {
+  return LpReturn::kWarning;
+}
+
+bool LpSolverInterface::hintedIterateSaved() const { return false; }
+
+void LpSolverInterface::leaveHintedRoute() {}

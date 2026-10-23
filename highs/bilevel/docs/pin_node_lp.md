@@ -1,4 +1,4 @@
-# Independent warm-node LP prototype
+# Independent warm-node LP engine
 
 The HiGHS adapter uses by default (`HBS_PIN_NODE_LP=0` disables; decision campaigns 2026-10-20: espresso total 0.91x, lungo 0.95x of native, 0 wrong results) the independent bounded-variable
 dual-simplex arithmetic for warm `kLpHintBilevelPairTree` requests. The MIP
@@ -13,6 +13,13 @@ repair. Direct backend controls and tree-record replays must set the new
 bit explicitly. The lambda-cleanup lane (`HBS_PIN_CLEANUP`) is likewise on by default and `=0` keeps native cleanup. Cold bootstrap and unsupported or
 numerically doubtful episodes use native HiGHS. Native node-trace capture also uses the native path so its
 recorded state and solve events remain complete. Performance claims are limited to the decision campaigns cited above.
+The engine is internal to `HighsLpBackend`: callers reach it only through
+request hints and the neutral route surface of `LpSolverInterface`
+(`LpSolveResult::route`, `saveIterateForHints`, `hintedIterateSaved`,
+`leaveHintedRoute`); selecting another `lp_backend` removes it everywhere.
+The face LP of the face-canonical branching point (R23, `HBS_PIN_FACE_LP`) is
+an interface instance of the selected backend, hinted `kLpHintBilevelCleanup`
+so that this backend's cleanup lane answers it.
 
 `HBS_PIN_NODE_LP_ENGINE=auto|sparse|packed|revised` is sampled when the
 adapter is constructed. The default `auto` selects `sparse` (below). `packed`
@@ -116,8 +123,12 @@ MIP-node workspace settings otherwise) and is answered by that copy's own
 engine, with the tree's statuses (Cutoff as `kObjectiveCutoff` with a
 verified bound, Infeasible with a Farkas ray), exports, work charge and
 decline path. The first (warm) solve of each pass stays native; at its
-Optimal end the engine is seeded from that native basis and the pass base
-is checkpointed (`saveIterate`). Each forced side restores the checkpoint
+Optimal end the pass base is checkpointed through the neutral
+`saveIterateForHints(kLpHintComplProbe | ...)`, which seeds the engine from
+that native basis inside the adapter; the relaxation checks
+`hintedIterateSaved()` before each restore and reads the engine outcome of
+a solve from `LpSolveResult::route` (see
+[lp_solver_interface.md](lp_solver_interface.md#independent-node-engine-inside-the-highs-backend)). Each forced side restores the checkpoint
 (`restoreIterate`) and replays the bound edits since it; once sides have
 been decided, the next LP-backed side first re-solves the base from the
 checkpoint and checkpoints it again (`rebase`, its effort kept off the
@@ -170,8 +181,8 @@ like-for-like fix for (1) and (4) is a wall-rate guard
 (`HBS_PIN_PROBE_GUARD`), on by default only in wall mode
 (`HBS_DETERMINISTIC=0`) because its verdict reads the clock: once an engine
 solve of the probe LP caps out, the following probe solves run natively
-(the engine is released without handing its basis over, so native
-continues from its own iterate; native's first solve, its one-time start,
+(the engine is released without handing its basis over
+(`leaveHintedRoute()`), so native continues from its own iterate; native's first solve, its one-time start,
 is not counted) until a native solve caps out; if the engine's wall per
 capped iteration exceeds 1.2x native's the LP stays native for the rest of
 the run, else the engine resumes from its checkpoint. The pre-sniff copies
