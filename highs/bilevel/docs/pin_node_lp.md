@@ -10,7 +10,7 @@ decision campaigns 2026-10-20 on `9dfb38f8b`: espresso total 0.91x, lungo
 route, the face strategy and the audit changes existed. The later campaigns
 on `a5029c652`, `b2a2a57c7` and `efe0803e9` ran native arms that still
 carried the probe route's mechanics; see
-the completion report). Cold
+[the completion report](pin_node_lp_completion.md)). Cold
 bootstrap and unsupported or numerically doubtful episodes use native HiGHS
 inside the adapter. Native node-trace capture also uses the native path so
 its recorded state and solve events remain complete.

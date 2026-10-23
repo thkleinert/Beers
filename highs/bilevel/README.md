@@ -142,12 +142,16 @@ are looking for the complementarity machinery itself, it is here:
 | **The annotations** that carry bilevel structure into the solver | `highs/lp_data/HighsLp.h` — `HighsBilevelAnnotations` |
 | **Complementarity presolve** | `highs/presolve/HPresolve.cpp` — the `compl*` routines |
 | **Propagation and row-active branching** | `highs/mip/HighsDomain.{h,cpp}`, `HighsDomainChange.h` |
-| **Pair branching** | `highs/mip/HighsComplementarityBranching.{h,cpp}` — the engine step and the `ComplementarityBranchingPolicy` registry (how to add a rule: [`docs/branching_policies.md`](docs/branching_policies.md)); `HighsSearch.cpp` only calls it |
+| **Pair branching** | `highs/mip/HighsComplementarityBranching.{h,cpp}` — the engine step, the `ComplementarityBranchingPolicy` registry and the `ComplementarityBranchingPointStrategy` registry (`node` / `face` / `auto`, option `mip_complementarity_branching_point`; how to add either: [`docs/branching_policies.md`](docs/branching_policies.md)); `HighsSearch.cpp` only calls it; the face LP is `HighsLpRelaxation::faceCanonicalPoint` |
 | **Cuts** | `highs/mip/HighsComplementarityCuts`, `HighsSdCapBoundCuts`, `HighsSdRootAggregate`, `HighsCutSafety`, `HighsCutSense` |
 | **Dual degeneracy** | `highs/mip/HighsLambdaCleanup.{h,cpp}` |
 | **Pair remapping across presolve** | `highs/mip/HighsMipSolverData.cpp` — `remap*` |
 | **LP / simplex groundwork** | see [`docs/lp_groundwork.md`](docs/lp_groundwork.md) |
-| **Solver-neutral LP interface** (stage 2: the MIP node LP uses it) | `highs/lp_iface/` — see [`docs/lp_solver_interface.md`](docs/lp_solver_interface.md) |
+| **Solver-neutral LP interface** (the MIP and bilevel LP sites; per-site exceptions in its stage 5b) | `highs/lp_iface/` — `LpSolverInterface.h` (contract, including the neutral route surface), `LpSolverTypes.h` (request hints), `LpSolverFactory.cpp`, `HighsLpBackend` (`highs`), `CplexLpBackend` (`cplex`, optional build); see [`docs/lp_solver_interface.md`](docs/lp_solver_interface.md) |
+| **Independent node-LP engine** (inside the `highs` backend) | `highs/lp_iface/HighsLpBackend.cpp` (routes, bootstrap, fallback, accounting), `PinNodeEngine.h`, `PinNodeLp.{h,cpp}` / `PinNodeRevisedLp.{h,cpp}` (A/B engines `packed` / `revised`), and `highs/lp_iface/pin/` for engine `sparse`: `PinEngine` (workspace, checkpoints), `DualSimplex` (dual / primal simplex, certificates), `BasisFactor` + `MinorFactor` + `MinorUpdate` + `EtaFile` (LU, PFI and Forrest-Tomlin updates), `SolvePathModel.h` (the triangular-solve path model both factor files share), `RatioTest`, `LpData` (scaled model), `DualState`, `IndexedVector`, `Tolerances.h`, `ExactSign.h`, `PinDecline.h`, `PinTimers.h`; see [`docs/pin_node_lp.md`](docs/pin_node_lp.md) |
+| **Native-simplex proof and bound-check gates** | `highs/simplex/HEkk.cpp` (`HBS_EKK_PROOF_BASIC_NOISE`), `HEkkDual.cpp` (`HBS_EKK_OBJBOUND_SAMESTATE`); see [`docs/lp_groundwork.md`](docs/lp_groundwork.md) section 9 |
+| **Opt-in LP diagnostics with raw solver access** | `highs/mip/HighsLpRelaxationDiagnostics.cpp` (`HBS_S2_SHADOW`, the one tagged `LPIFACE-HATCH`) |
+| **Driver presets** | `app/presets.{h,cpp}` (`--preset literature`, `--preset legacy-search`; documented in [`docs/solver_options.md`](docs/solver_options.md)) |
 
 ---
 
@@ -181,8 +185,8 @@ Reference material — read these before changing the corresponding subsystem.
 | [`propagation_hardening.md`](docs/propagation_hardening.md) | Propagation soundness work (the longest doc here) |
 | [`lp_groundwork.md`](docs/lp_groundwork.md) | LP relaxation, simplex, and node-throughput changes |
 | [`lp_solver_interface.md`](docs/lp_solver_interface.md) | Solver-neutral LP interface (CPLEX as second backend): contract, capabilities, effort units, stage plan |
-| [`pin_node_lp.md`](docs/pin_node_lp.md) | Independent warm-node LP engine (default on; `HBS_PIN_NODE_LP=0` / `HBS_PIN_CLEANUP=0` disable) |
-
+| [`pin_node_lp.md`](docs/pin_node_lp.md) | Independent warm-node LP engine inside the `highs` backend (default on; `HBS_PIN_NODE_LP=0` disables every route): routes, architecture, algorithmic sources, kernel |
+| [`pin_node_lp_completion.md`](docs/pin_node_lp_completion.md) | Completion report of the 2026-10-22 audit of `feat/pin-node-lp`: revisions, selection controls, evidence, open limitations |
 | [`node_lp_performance_plan.md`](docs/node_lp_performance_plan.md) | Capture/replay measurements, incremental node-LP specialization, and the decision about a separate backend |
 | [`node_lp_trace.md`](docs/node_lp_trace.md) | Serial resident-LP capture/replay, timing scopes, validation, and format limits |
 | [`node_lp_reconstruction.md`](docs/node_lp_reconstruction.md) | Native reconstruction attribution and guarded cutoff/proof shortcuts |
@@ -235,7 +239,7 @@ ctest --test-dir build -R hbs        # the bilevel test cases
 
 Tests live in [`../../check/bilevel`](../../check/bilevel), every case named `hbs_*`:
 
-- **Eight unit-test binaries** — `TestUserHeuristics` (user-defined heuristics: registration
+- **Unit-test binaries**, among them `TestUserHeuristics` (user-defined heuristics: registration
   order and slots, node dispatch, the per-call cap, exception isolation, accepted / rejected /
   invalid candidates, an unchanged built-in log with no-op registrations; `hbs_user_heur_*`),
   `TestLLPresolve` (the presolve sign conventions and rules C1.b
@@ -244,7 +248,17 @@ Tests live in [`../../check/bilevel`](../../check/bilevel), every case named `hb
   binarization certificate *refuse*), `TestSdBruteForce`, `TestCutValidity` (cuts checked
   against verified bilevel-feasible points, with a vacuity guard),
   `TestSdRootAggDelivery`, and `TestComplementarityBranching` (the branching-policy
-  registry, the built-in rules, and the engine's candidate contract).
+  registry, the built-in rules, the engine's candidate contract and the branching-point
+  strategies), and `TestEkkGates` (the native-simplex proof-noise and same-state bound-check
+  gates, including proofs that must be refused).
+- **Pin engine tests** — `TestPinNodeLp` (adapter routes, neutral route surface, fallback
+  accounting), `TestPinDualSimplex`, `TestPinFactor`, `TestPinThreads`,
+  `TestPinNodeAnchorProducts`, `TestPinNodeCsrPricing`; the fixture chain
+  `hbs_pin_fixture_*` captures a real node-LP trace at test time; the probe tests compare
+  against the same binary with the gate off (`check_probe_matched.py`). The bench tools
+  (`PinLpBench`, `PinIterCmp`, `PinStartBench`, `PinCleanupReplay`, `PinFactorBench`,
+  `app/PinTraceBases.cpp`) take CPU pinning and cycle counters from
+  `check/bilevel/pin_bench_platform.h` (Linux / x86-64 / AArch64 guards).
 - **End-to-end solves** against `reference_optima.txt` — 21 instances: 10 from four benchmark
   families (interdiction, network interdiction, pure-integer, mixed-integer) and 11 hand-built
   synthetic ones whose optima are *derived* in the test's own comments. Plus malformed `.aux`
