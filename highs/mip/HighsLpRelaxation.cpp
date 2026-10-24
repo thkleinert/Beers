@@ -998,6 +998,9 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
   rl.assign(m.row_lower, m.row_lower + nrow);
   ru.assign(m.row_upper, m.row_upper + nrow);
   double obj0 = 0.0;
+  // dd_nonbasic is printed by HBS_FACE_CANON_STATS only: the per-column
+  // basis-status query runs only then (R39).
+  static const bool count_dd = std::getenv("HBS_FACE_CANON_STATS") != nullptr;
   for (HighsInt j = 0; j < ncol; ++j) {
     obj0 += m.col_cost[j] * x[j];
     const bool fix = std::fabs(cd[j]) > dtol ||
@@ -1006,7 +1009,7 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
       const double v = std::max(cl[j], std::min(cu[j], x[j]));
       cl[j] = v;
       cu[j] = v;
-    } else if (!fix && cl[j] < cu[j] &&
+    } else if (count_dd && !fix && cl[j] < cu[j] &&
                lpsolver->colBasisStatus(j) != LpBasisStatus::kBasic) {
       ++stats.dd_nonbasic;  // dual-degenerate nonbasic: the face extends here
     }
