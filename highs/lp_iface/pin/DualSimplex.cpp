@@ -2738,13 +2738,27 @@ bool DualSimplex::activateRows(const Checkpoint& cp) {
     const DualState& a = state_;
     const DualState& b = src;
     const int nm = n_ + m_;
+    // Two passes (R40): branch-free flags over the six arrays, then the
+    // touches in ascending order, as the single fused loop made them
+    // (touchVar / touchDualRow read no state).
+    if (activateDiff_.size() < size_t(nm)) activateDiff_.resize(size_t(nm));
+    uint8_t* const f = activateDiff_.data();
+    {
+      const double *const ax = a.x.data(), *const bx = b.x.data();
+      const double *const al = a.lower.data(), *const bl = b.lower.data();
+      const double *const au = a.upper.data(), *const bu = b.upper.data();
+      const double *const ac = a.cost.data(), *const bc = b.cost.data();
+      const double *const ad = a.d.data(), *const bd = b.d.data();
+      const uint8_t *const as = a.status.data(), *const bs = b.status.data();
+      for (int v = 0; v < nm; ++v)
+        f[v] = uint8_t((ax[v] != bx[v]) | (al[v] != bl[v]) | (au[v] != bu[v]) |
+                       (as[v] != bs[v]) | (ac[v] != bc[v]) | (ad[v] != bd[v]));
+    }
     for (int v = 0; v < nm; ++v) {
+      if (!f[v]) continue;
       const size_t k = size_t(v);
-      if (a.x[k] != b.x[k] || a.lower[k] != b.lower[k] || a.upper[k] != b.upper[k] ||
-          a.status[k] != b.status[k] || a.cost[k] != b.cost[k] || a.d[k] != b.d[k]) {
-        touchVar(v);
-        if (v >= n_ && a.d[k] != b.d[k]) touchDualRow(v - n_);
-      }
+      touchVar(v);
+      if (v >= n_ && a.d[k] != b.d[k]) touchDualRow(v - n_);
     }
     ++counters_.activationDiffs;
   } else {

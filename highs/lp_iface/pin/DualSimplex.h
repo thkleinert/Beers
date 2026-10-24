@@ -1316,6 +1316,7 @@ class DualSimplex {
   Tolerances tol_;
   DualState state_;
   DualState expandScratch_;  // activation of lean checkpoints
+  std::vector<uint8_t> activateDiff_;  // n + m: activation's per-variable diff flags
   RatioTest ratio_;
   // n + m scaled LP costs (logicals 0): the loaded model's, changed by cost
   // edits (state: checkpointed as a diff list, restored by activate).
