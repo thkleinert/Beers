@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "bilevel/data/env_flag.hpp"
+#include "mip/HighsBnbAnatomy.h"
 #include "mip/HighsDomain.h"
 #include "mip/HighsMipSolverData.h"
 
@@ -278,6 +279,7 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
   const HighsInt np = md.numComplementarityPairs();
   std::vector<std::pair<HighsInt, HighsInt>> cand;  // (pair, dual column)
   const bool dual_first = lambdaProbeDualFirst();
+  bnb_anatomy::Scope anat_scan(bnb_anatomy::kProbeScan);
   for (HighsInt i = 0; i < np; ++i) {
     if (dual_first && dualSideRulesOut(model, i, sol, localdom, feastol)) {
       if (stats) stats->prefiltered.fetch_add(1, std::memory_order_relaxed);
@@ -304,6 +306,7 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
     }
     cand.emplace_back(i, pv.dual_col);
   }
+  anat_scan.close();
 
   const int64_t w0 = localdom.getPropWork();
   const bool trace = lambdaProbeTrace();
@@ -326,9 +329,16 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
   // Tentatively apply chg, propagate, undo; true when the propagation proved
   // the domain infeasible.
   auto refuted = [&](const HighsDomainChange& chg) {
-    localdom.changeBound(chg, HighsDomain::Reason::branching());
-    if (!localdom.infeasible()) localdom.propagate();
+    {
+      bnb_anatomy::Scope anat(bnb_anatomy::kProbeShallowChg);
+      localdom.changeBound(chg, HighsDomain::Reason::branching());
+    }
+    if (!localdom.infeasible()) {
+      bnb_anatomy::Scope anat(bnb_anatomy::kProbeShallow);
+      localdom.propagate();
+    }
     if (!localdom.infeasible() && deepNow()) {
+      bnb_anatomy::Scope anat(bnb_anatomy::kProbeDeep);
       // continue the same propagation to its fixpoint
       const int64_t wd = localdom.getPropWork();
       localdom.setPropagateRoundLimit(-1);
@@ -349,9 +359,11 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
         }
       }
     } else {
+      bnb_anatomy::Scope anat(bnb_anatomy::kProbeUndo);
       localdom.clearPropagationQueues();
     }
     const bool inf = localdom.infeasible();
+    bnb_anatomy::Scope anat(bnb_anatomy::kProbeUndo);
     localdom.backtrack();
     return inf;
   };
@@ -429,7 +441,10 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
     // Tier 1 first: lambda_i <= 0 already crosses a row of lambda_i's own
     // column at the current activities -- the infeasibility the bound change
     // itself would flag, read without making it.
-    if (localdom.upperBoundChangeInfeasible(dc, 0.0)) {
+    bnb_anatomy::Scope anat_t1(bnb_anatomy::kProbeTier1);
+    const bool tier1 = localdom.upperBoundChangeInfeasible(dc, 0.0);
+    anat_t1.close();
+    if (tier1) {
       if (stats) stats->tier1.fetch_add(1, std::memory_order_relaxed);
       topin.push_back(c.first);
     } else {
@@ -464,6 +479,7 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
       worker.explore_lps = std::min(grow_cap, 2.0 * worker.explore_lps);
   }
 
+  bnb_anatomy::Scope anat_pins(bnb_anatomy::kProbePins);
   HighsInt nfix = 0;
   for (HighsInt i : topin) {
     if (localdom.infeasible()) break;

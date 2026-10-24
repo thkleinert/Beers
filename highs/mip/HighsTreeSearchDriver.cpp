@@ -6,6 +6,7 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 #include "mip/HighsTreeSearchDriver.h"
+#include "mip/HighsBnbAnatomy.h"
 
 #include <atomic>
 #include <chrono>
@@ -525,6 +526,7 @@ void HighsTreeSearchDriver::getSearchIndicesWithNoNodes(std::vector<HighsInt>& i
 void HighsTreeSearchDriver::installNodes(std::vector<HighsInt>& indices,
                           bool& limit_reached) {
     DrvTimer _dt(_drv_prof, timer_, mipdata_->drv_queue_time_);
+    bnb_anatomy::Scope _anat(bnb_anatomy::kQueue, !submip);
     const HighsInt bb_interval =
         options_mip_->mip_best_bound_node_interval > 0
             ? options_mip_->mip_best_bound_node_interval
@@ -581,6 +583,7 @@ bool HighsTreeSearchDriver::evaluateNode(HighsInt i) {
 }
 bool HighsTreeSearchDriver::pruneNode(HighsInt i) {
     DrvTimer _dt(_drv_prof, timer_, mipdata_->drv_prune_time_);
+    bnb_anatomy::Scope _anat(bnb_anatomy::kPrune, !submip);
     if (!mipdata_->parallelLockActive())
       profiling_->start(kMipClockNodePrunedLoop);
     bool pruned = false;
@@ -597,6 +600,7 @@ bool HighsTreeSearchDriver::pruneNode(HighsInt i) {
 }
 bool HighsTreeSearchDriver::separateAndStoreBasis(HighsInt i) {
     DrvTimer _dt(_drv_prof, timer_, mipdata_->drv_sepa_time_);
+    bnb_anatomy::Scope _anat(bnb_anatomy::kSepa, !submip);
     HighsMipWorker& worker = mipdata_->workers[i];
     if (options_mip_->mip_allow_cut_separation_at_nodes) {
       DrvTimer _dts(_drv_prof, timer_, mipdata_->drv_sepa_separate_time_);
@@ -650,6 +654,7 @@ bool HighsTreeSearchDriver::separateAndStoreBasis(HighsInt i) {
 }
 bool HighsTreeSearchDriver::backtrackPlunge(HighsInt i) {
     DrvTimer _dt(_drv_prof, timer_, mipdata_->drv_plunge_time_);
+    bnb_anatomy::Scope _anat(bnb_anatomy::kPlunge, !submip);
     if (!mipdata_->parallelLockActive())
       profiling_->start(kMipClockBacktrackPlunge);
     const bool backtrack_plunge =
@@ -687,6 +692,7 @@ bool HighsTreeSearchDriver::runHeuristics(HighsInt i) {
       return false;
     }
 
+    bnb_anatomy::Scope _anat(bnb_anatomy::kHeur, !submip);
     if (!mipdata_->parallelLockActive())
       profiling_->start(kMipClockDivePrimalHeuristics);
     if (mipdata_->incumbent.empty()) {
@@ -883,11 +889,14 @@ bool HighsTreeSearchDriver::run() {
   // Serial until armed (nodeLim = inf); the parallel ramp (nodeLim 1->inf) begins
   // the first time we arm.
   HighsInt nodeLim = kHighsIInf;
+  bnb_anatomy::Scope _anat_drv(bnb_anatomy::kDriver, !submip);
   while (!mipdata_->nodequeue.empty()) {
     // Possibly query existence of an external solution
-    if (!submip)
+    if (!submip) {
+      bnb_anatomy::Scope _anat_h(bnb_anatomy::kHeur);
       mipdata_->queryExternalSolution(
           solution_objective_, kExternalMipSolutionQueryOriginBeforeDive);
+    }
 
     // Update global pseudo-cost with worker information
     syncGlobalPseudoCost();
@@ -901,6 +910,7 @@ bool HighsTreeSearchDriver::run() {
     // Assign nodes to workers
     bool limit_reached = false;
     if (root_node) {
+      bnb_anatomy::Scope _anat_q(bnb_anatomy::kQueue, !submip);
       master_worker.search_ptr_->installNode(
           mipdata_->nodequeue.popBestBoundNode());
     } else {
