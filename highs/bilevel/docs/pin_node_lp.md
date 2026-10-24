@@ -419,6 +419,30 @@ R38 made the probe's propagation cheaper without changing a deduction:
 skip deep probes, survivor carry-over by column and a restoring undo were
 measured and dropped ([measured negatives](measured_negatives.md)).
 
+## Face-canonical LP lane (R39, 2026-10-24)
+
+Anatomy at `4183e98d8` (seed 0, `-r lp-lp -j 1`, `HBS_FACE_CANON_STATS`
+line `[face-canon-lane]`, report
+`~/benchmarks/pin-node-lp-20261018/reports/R39-face-lane.md`): the face LP
+is 15.5 % of B&B on OR30x100-0.50_10 (71456 solves, 9.7 iterations, 146 us
+each), 3-7 % on the other OR cells, 31 % on OR10x500-0.50_6.dat-0 (47 solves
+of 136 iterations) and 39 % on neos-933966_0_100 (1.4 s per solve).  The lane
+solve is 83 % of the face bucket; face bounds, edit send, extraction and the
+strategy's own work (objective build, pair scan) the rest.  The iteration
+count is set by the tree move: dives (92 % of the OR30x100 solves) take 3
+dual iterations from the previous face optimum, while backtracks and queue
+pops (8 %) take 81 and carry 59 % of the lane time.  From the node's own
+basis with primal simplex those take 31 iterations (the node vertex lies on
+the face, so it is primal feasible); for dives that start is 10x worse.
+
+Shipped: the strategy keeps its objective across nodes and its pair scan
+stops at the first violated pair (bitwise, face bucket OR30x100 10.2 ->
+9.3 s), and `HBS_PIN_FACE_START=1` (opt-in, proposed default): jumps start
+from the node basis with primal simplex; on the cleanup lane this is the
+engine's cold primal start (`solveFromBasis` with `PinMethod::kPrimal`,
+weights carried by `WeightMode::kCarry`).  Rejected ideas are in
+[measured negatives](measured_negatives.md).
+
 ## Algorithmic sources of engine `sparse` (audit item 4, 2026-10-23)
 
 No HiGHS source, type or member naming is used in `highs/lp_iface/pin/`.

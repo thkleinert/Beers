@@ -368,6 +368,32 @@ decisions. **An LP-point witness filter for candidates**: the child excludes
 the parent's point (it branched on a pair the point violates), so earlier
 LP points do not witness the child's dual side.
 
+### Face-canonical LP: start bases and skips (R39, 2026-10-24)
+
+Shipped: the face strategy's objective cache and lean pair scan, and
+`HBS_PIN_FACE_START` (see solver_options).  Measured and dropped
+(`~/benchmarks/pin-node-lp-20261018/reports/R39-face-lane.md`, seed 0):
+**Primal simplex from the node basis for every face solve**: native,
+OR10x250-0.50_2 49 iterations per solve against 11 warm dual (dives 33-49
+vs 3-5); only after jumps does it win. **Dual simplex from the node basis**
+(the face objective makes it dual infeasible): 146 iterations per solve.
+**Skipping the face LP when the node point is already the face optimum**:
+the returned point equals the node point on 1-7 % of the solves (OR30x100
+1746 of 71456), and those are the 0-1 iteration solves; proving it needs a
+pricing pass with the node basis.  **Restoring the parent's face basis
+after a backtrack** (per-depth slots, cold restore): jumps 81 -> 69
+iterations on OR30x100 (choosing the closer of slots d-1 / d by bound
+distance: -13 % lane iterations, fires on 3 % of the solves) -- the parent's
+face is not much closer than the last one, the node vertex is.  **Keeping
+factor and DSE weights across solves** is already the lane's behaviour (one
+resident engine, constant cost; refactors are the update cap's).  **A
+cheaper edit path**: the two bound sends cost ~6 us per solve (4 % of the
+face bucket), mostly in the HiGHS model's `changeColsBounds` /
+`changeRowsBounds`; not changed.  **The node-start rule on neos-933966**:
+optimal faces with ~27k dual-degenerate nonbasics; the first primal start
+ran into the 20000-iteration limit, hence the 1000-iteration cap and the
+sticky switch-off.
+
 ### Probe policy on the engine route (R35, 2026-10-24)
 
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R35-probe-policy.md`;

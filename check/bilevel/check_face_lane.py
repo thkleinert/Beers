@@ -9,7 +9,8 @@
 2. HBS_PIN_FACE_START=1 (start a face solve after a jump from the node's
    basis with primal simplex) must fire (node_starts > 0), on the pinlp
    cleanup lane as the engine's cold primal start (PIN_CLEANUP
-   primal_starts > 0) and with the native face LP (HBS_PIN_FACE_LP=0), and
+   primal_starts > 0, unless the environment turns the lane off) and with
+   the native face LP (HBS_PIN_FACE_LP=0), and
    reach the reference optimum; the default arm must not fire it.
 
 usage: check_face_lane.py <highs-bilevel> <instance-root> <reference_optima>
@@ -81,7 +82,9 @@ for arm, extra in (("lane", {}), ("native", {"HBS_PIN_FACE_LP": "0"})):
     assert abs(primal - reference) <= 1e-5 * max(1.0, abs(reference)), (
         arm, primal, reference)
     assert lane_counter(text, "node_starts") > 0, (arm, text)
-    if arm == "lane":
+    lane_on = all(os.environ.get(k, "1") != "0"
+                  for k in ("HBS_PIN_NODE_LP", "HBS_PIN_CLEANUP"))
+    if arm == "lane" and lane_on:
         starts = re.findall(r"primal_starts=(\d+)", text)
         assert starts and max(int(s) for s in starts) > 0, text
     print(f"{arm}: node_starts {lane_counter(text, 'node_starts')} {got}")
