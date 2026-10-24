@@ -420,6 +420,7 @@ set(highs_sources
     mip/HighsComplementarityCuts.cpp
     mip/HighsLambdaCleanup.cpp
     mip/HighsLambdaProbe.cpp
+    mip/HighsBnbAnatomy.cpp
     mip/HighsSdRootAggregate.cpp
     mip/HighsSdCapBoundCuts.cpp
     mip/HighsTransformedLp.cpp
@@ -609,6 +610,7 @@ set(highs_headers
     mip/HighsAuxiliarySolve.h
     mip/HighsLambdaCleanup.h
     mip/HighsLambdaProbe.h
+    mip/HighsBnbAnatomy.h
     mip/HighsSdRootAggregate.h
     mip/HighsTransformedLp.h
     mip/MipTimer.h

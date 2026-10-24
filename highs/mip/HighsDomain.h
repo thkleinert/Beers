@@ -644,6 +644,18 @@ class HighsDomain {
                              HighsDomainChange* boundchgs,
                              double* capacity = nullptr) const;
 
+  // HBS_PROP_ROW_BOTH: propagateRowUpper and propagateRowLower of one row in
+  // a single pass over its entries (ninfmin <= 1, ninfmax <= 1).  Writes the
+  // upper side's deductions to boundchgs[0, nup) and the lower side's to
+  // boundchgs[nup, nup + nlo), exactly what the two calls write; boundchgs
+  // must hold 2 * Rlen entries.  capacity as for propagateRowUpper.
+  void propagateRowBoth(const HighsInt* Rindex, const double* Rvalue,
+                        HighsInt Rlen, double Rupper,
+                        const HighsCDouble& minactivity, HighsInt ninfmin,
+                        double Rlower, const HighsCDouble& maxactivity,
+                        HighsInt ninfmax, HighsDomainChange* boundchgs,
+                        HighsInt& nup, HighsInt& nlo, double* capacity) const;
+
   const std::vector<HighsInt>& getChangedCols() const { return changedcols_; }
 
   // Rows whose node-local bounds changed since the last flush to the LP.

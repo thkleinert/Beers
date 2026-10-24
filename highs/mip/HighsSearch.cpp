@@ -16,6 +16,7 @@
 #include "mip/HighsCutGeneration.h"
 #include "mip/HighsDomainChange.h"
 #include "mip/HighsMipSolverData.h"
+#include "mip/HighsBnbAnatomy.h"
 
 static bool hbsBnbTrace() {
   static const bool on = std::getenv("HBS_BNB_TRACE") != nullptr;
@@ -988,6 +989,9 @@ void HighsSearch::installNode(HighsNodeQueue::OpenNode&& node) {
 }
 
 HighsSearch::NodeResult HighsSearch::evaluateNode() {
+  // HBS_BNB_ANATOMY (diagnostic): self-time buckets of the main search.
+  const bool _anat = !inheuristic && !mipsolver.submip;
+  bnb_anatomy::Scope _anat_eval(bnb_anatomy::kEval, _anat);
   assert(!nodestack.empty());
   NodeData& currnode = nodestack.back();
   const NodeData* parent = getParentNodeData();
@@ -1020,6 +1024,7 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
     }
   } _eval_total_timer{_prof_eval, _eval_t0, &mipsolver.timer_,
                       &mipsolver.mipdata_->node_eval_total_time_};
+  bnb_anatomy::Scope _anat_eprop(bnb_anatomy::kEntryProp, _anat);
   if (node_profile && !inheuristic) {
     ++mipsolver.mipdata_->node_eval_count_;
     const size_t _nchg0 = domchgstack.size();
@@ -1032,6 +1037,7 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
   } else {
     localdom.propagate();
   }
+  _anat_eprop.close();
 
   const double _prelp_t0 = _prof_eval ? mipsolver.timer_.read() : 0.0;
   if (!inheuristic && !localdom.infeasible()) {
@@ -1147,6 +1153,7 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
                     // R27 (HBS_PIN_DIVE=2): also those of root evaluation.
                     inheuristic && (!mipsolver.mipdata_->root_eval_active_ ||
                                     HighsLpRelaxation::pinDiveRootEnabled()));
+      bnb_anatomy::Scope _anat_lp(bnb_anatomy::kNodeLp, _anat);
       status = lp->resolveLp(&localdom);
     }
     if (tight_retry) lp->setPrimalFeasibilityTolerance(saved_primal_tol);
@@ -1179,9 +1186,11 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
     // cutoff-conditional like the bounds they were derived from.
     if (lprobe && lp->scaledOptimal(status) && !localdom.infeasible()) {
       const bool clean_before = localdom.getChangedCols().empty();
+      bnb_anatomy::Scope _anat_probe(bnb_anatomy::kProbeOther, _anat);
       const HighsInt npin = lambdaProbeNode(
           *mipsolver.mipdata_, lambdaProbeWorker_, localdom,
           lp->colValues(), currnode.domgchgStackPos);
+      _anat_probe.close();
       // The probes' bound changes are undone, but their columns stay on the
       // changed list, which the redcost section below reads as "re-evaluate"
       // -- an endless loop.  Nothing is pending unless a pin was applied.
@@ -1319,6 +1328,7 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
             result = NodeResult::kBoundExceeding;
             addBoundExceedingConflict();
           } else if (getUpperLimit() != kHighsInf) {
+            bnb_anatomy::Scope _anat_rc(bnb_anatomy::kRedcost, _anat);
             const double _rc_t0 = _prof_eval ? mipsolver.timer_.read() : 0.0;
             const size_t _rc_nchg0 = domchgstack.size();
             if (!inheuristic) {
@@ -1341,6 +1351,7 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
               if (localdom.infeasible())
                 ++mipsolver.mipdata_->node_redcost_infeas_;
             }
+            _anat_rc.close();
             if (localdom.infeasible()) {
               result = NodeResult::kDomainInfeasible;
               localdom.clearChangedCols();
@@ -1434,6 +1445,8 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
 
 HighsSearch::NodeResult HighsSearch::branch() {
   assert(localdom.getChangedCols().empty());
+  const bool _anat = !inheuristic && !mipsolver.submip;
+  bnb_anatomy::Scope _anat_branch(bnb_anatomy::kBranch, _anat);
 
   // Whole-branch() wall (residual decomposition): branching-candidate
   // selection (incl. any strong-branching LPs) + child-node open. Note it also
@@ -1501,6 +1514,7 @@ HighsSearch::NodeResult HighsSearch::branch() {
       } trial_scope(*lp, mipsolver.mipdata_->root_eval_active_ ? 0
                          : inheuristic                         ? 2
                                                                : 1);
+      bnb_anatomy::Scope _anat_sel(bnb_anatomy::kBranchSelect, _anat);
       branchcand = selectBranchingCandidate(sbmaxiters, downNodeLb, upNodeLb);
     }
     if (FILE* f = !mipsolver.submip && !inheuristic ? sbLogFile() : nullptr)
@@ -1795,9 +1809,10 @@ HighsSearch::NodeResult HighsSearch::branch() {
   // Complementarity branching: if no integer column was selected but
   // complementarity pairs are present, branch on the pair the configured
   // policy picks (mip/HighsComplementarityBranching.h).
-  if (currnode.branchingdecision.column == -1 &&
-      complementarityBranch(currnode, childLb, result))
-    return result;
+  if (currnode.branchingdecision.column == -1) {
+    bnb_anatomy::Scope _anat_sel(bnb_anatomy::kBranchSelect, _anat);
+    if (complementarityBranch(currnode, childLb, result)) return result;
+  }
 
   if (currnode.branchingdecision.column == -1) {
     // Gated on inheuristic: only CLNS's effort clamp is meant to produce
@@ -1921,6 +1936,8 @@ HighsSearch::NodeResult HighsSearch::branch() {
 }
 
 bool HighsSearch::backtrack(bool recoverBasis) {
+  bnb_anatomy::Scope _anat_bt(bnb_anatomy::kBacktrack,
+                              !inheuristic && !mipsolver.submip);
   if (nodestack.empty()) return false;
   assert(!nodestack.empty());
   assert(nodestack.back().opensubtrees == 0);
@@ -2354,9 +2371,11 @@ HighsSearch::NodeResult HighsSearch::dive(int64_t nodeLim) {
     // Possibly publish this node's LP point to the user-solution callback
     // (external heuristic re-seeding, HIGHS_USERSOL_NODE_FREQ cadence with
     // an optional HIGHS_USERSOL_MIN_DEPTH gate)
-    if (!mipsolver.submip)
+    if (!mipsolver.submip) {
+      bnb_anatomy::Scope _anat_h(bnb_anatomy::kHeur, !inheuristic);
       mipsolver.mipdata_->possiblyQueryExternalSolutionAtNode(
           getCurrentDepth());
+    }
 
     result = branch();
     if (result != NodeResult::kBranched) return result;
