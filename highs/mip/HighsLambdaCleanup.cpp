@@ -68,6 +68,10 @@ static LpSolveRequest cleanupRequest(const HighsMipSolverData& mipdata,
 //   S kind status objective iterations ns   kind w warm, c cold, p probe
 //   P                 the probe freed the x rows (before its S p)
 //   E result k cleaned...                result 0 fallback, 1 cleaned, 2 prune
+//   N nodeiters weighted                 node LP iterations of the served
+//                     evaluation (-1 unknown), cleanup columns with w != 0
+//   Q wid call changed ncand   after E, written by the caller: the cleaned
+//                     duals changed the pick (0/1), branching candidates
 // Every call's edits are relative to the previous call of the same worker
 // (wid), so a replay that applies them in order holds the captured LP at
 // every solve whatever the solver did.  parent = trace call id of the
@@ -104,6 +108,20 @@ void traceWrite(const std::string& text) {
   std::fwrite(text.data(), 1, text.size(), t.f);
 }
 }  // namespace
+
+void HighsLambdaCleanup::traceOutcome(HighsLambdaCleanupWorker& worker,
+                                      bool changed, int64_t num_candidates) {
+  const int64_t call = worker.trace_last_call;
+  worker.trace_last_call = -1;
+  if (call < 0 || cleanupTrace().f == nullptr) return;
+  std::string text = "Q";
+  traceInt(text, (long long)worker.trace_id);
+  traceInt(text, (long long)call);
+  traceInt(text, changed ? 1 : 0);
+  traceInt(text, (long long)num_candidates);
+  text += "\n";
+  traceWrite(text);
+}
 
 // DEFAULT ON.  HBS_LAMBDA_CLEANUP=0 restores the un-cleaned pair scoring.
 // Flipped after a 434-instance measurement: +8 solved, zero lost, search
@@ -608,11 +626,21 @@ static bool buildWorkerLp(const HighsLambdaCleanup& lc,
   return true;
 }
 
+// HBS_LAMBDA_CLEANUP_BACKOFF (R31), see run().
+static bool cleanupBackoff() {
+  static const bool on = [] {
+    const char* e = std::getenv("HBS_LAMBDA_CLEANUP_BACKOFF");
+    return e != nullptr && std::atoi(e) != 0;
+  }();
+  return on;
+}
+
 HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     const HighsMipSolverData& mipdata, const HighsDomain& localdom,
     const std::vector<double>& sol, HighsLambdaCleanupWorker& worker,
     std::vector<double>& cleaned_dual, std::vector<double>& cleaned_float) {
   worker.scratch->pv_filled = false;
+  worker.trace_last_call = -1;
   if (!built) return Result::kFallback;
   const double feastol = mipdata.feastol;
   const HighsInt numpairs = mipdata.numComplementarityPairs();
@@ -632,6 +660,11 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   worker.scratch->pv_sol = &sol;
   if (num_violated == 0) return Result::kFallback;
 
+  if (cleanupBackoff() && worker.skip_left > 0) {
+    --worker.skip_left;
+    ++futile_skips_;
+    return Result::kFallback;
+  }
   ++calls_;
   pairs_violated_ += num_violated;
 
@@ -676,6 +709,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
              lambdaCleanupFastLane();
   if (trace.on) {
     const int64_t call = worker.trace_calls++;
+    worker.trace_last_call = call;
     int64_t parent = -1;
     const int depth = worker.trace_depth;
     if (depth >= 0) {
@@ -880,6 +914,14 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
         costs_skipped_ += n - (int64_t)sc.idx.size();
       }
       traceEdits("o", false);
+      if (trace.on) {
+        int64_t weighted = 0;
+        for (HighsInt c = 0; c < n; ++c) weighted += w[c] != 0.0;
+        trace.text += "N";
+        traceInt(trace.text, (long long)worker.node_iters);
+        traceInt(trace.text, (long long)weighted);
+        trace.text += "\n";
+      }
       if (!sc.idx.empty())
         lp_desc_ok &= lp.changeColCosts((LpIndex)sc.idx.size(), sc.idx.data(),
                                         sc.v1.data()) != LpReturn::kError;
@@ -1049,6 +1091,25 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     }
   }
   LpReturn run_status = LpReturn::kOk;
+  // HBS_LAMBDA_CLEANUP_BACKOFF=1 (R31; default 0 = off): a warm solve of
+  // an unclamped worker stopped by the iteration or time limit is futile --
+  // no cold retry (R31 traces, seed 0: every such retry on nursesched-medium
+  // (19, 114 s), co-100, s250r10 and supportcase6 hit the 10000-iteration
+  // limit again), and the worker skips its next 2^k - 1 calls after the
+  // k-th consecutive futile call (at most 1023), falling back to the raw
+  // ranking; an Optimal main solve resets k.
+  if (cleanupBackoff() && !worker.clamp &&
+      (result.status == LpStatus::kIterationLimit ||
+       result.status == LpStatus::kTimeLimit)) {
+    worker.futile_streak = std::min(worker.futile_streak + 1, 10);
+    worker.skip_left = ((int64_t)1 << worker.futile_streak) - 1;
+    ++futile_calls_;
+    ++fallbacks_;
+    ++fallback_iterlimit_;
+    time_ += mipdata.mipsolver.timer_.read() - t0;
+    return Result::kFallback;
+  }
+  if (result.status == LpStatus::kOptimal) worker.futile_streak = 0;
   if (result.status != LpStatus::kOptimal) {
     // The persistent warm basis degrades under the stream of exact ub=0
     // fixings (observed as kUnknown verdicts on a 106-column LP that is

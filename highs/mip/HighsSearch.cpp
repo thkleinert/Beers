@@ -1104,6 +1104,7 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
     }
 #endif
     int64_t oldnumiters = lp->getNumLpIterations();
+    if (!lprobe_reeval) nodeEvalIters0_ = oldnumiters;
     const double _lp_t0 =
         node_profile && !inheuristic ? mipsolver.timer_.read() : 0.0;
     // HBS_LAMBDA_PROBE: the node LPs' simplex work (synthetic ticks) is the
