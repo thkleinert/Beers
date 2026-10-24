@@ -351,8 +351,14 @@ saves 9 % of a futile call but moves where long progress calls stop
 (co-100 nodes 217 -> 105, trees change on irp and air04_0_100).
 **A fixed larger update cap on the cleanup lane** (256): h80x replay
 0.585x but air03-0.1 1.42x, l152lav 1.36x, mod010 1.21x, sp98ic 1.30x.
-Kept opt-in: `HBS_LAMBDA_CLEANUP_GIVEUP`, `HBS_LAMBDA_CLEANUP_PV_INCR`,
-`HBS_PIN_CLEANUP_EXTEND_MIN`, `HBS_PIN_ROW_POOL_TRIGGER` (see solver_options).
+**The give-up as a default** (`HBS_LAMBDA_CLEANUP_GIVEUP=3`, seed panel 0-4): more
+nodes on nursesched-medium / s250r10 on every seed but no gap or time gain, and on co-100
+seed 2 the worker gave up before its first optimum and lost the overlay incumbent (gap
+0.0558 -> 0.208 %); stays opt-in. **The lane extension floor as a default**
+(`HBS_PIN_CLEANUP_EXTEND_MIN=0`): pooled gap 0.927 but air04-0.1 B&B 1.15x (4 of 5 seeds
+slower); stays opt-in. Kept opt-in: `HBS_LAMBDA_CLEANUP_GIVEUP`,
+`HBS_PIN_CLEANUP_EXTEND_MIN`, `HBS_PIN_ROW_POOL_TRIGGER`; proposed default
+`HBS_LAMBDA_CLEANUP_PV_INCR=1` (see solver_options).
 
 ### Lambda-cleanup lane on the time-limited set (R31, 2026-10-24)
 
