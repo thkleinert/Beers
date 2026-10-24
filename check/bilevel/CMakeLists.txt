@@ -695,6 +695,27 @@ if(BUILD_BILEVEL)
       ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_DIVE=2;HBS_PIN_WORK_CAP=1;HBS_PIN_NODE_LP_REPORT=1")
   endforeach()
 
+  # HBS_PIN_TICKS_MODEL=1 (R36): the engine charges its wall-calibrated
+  # work model (PRICE, sweeps, per-iteration O(m), per-solve m + n) instead
+  # of the M4f work units, without the native-rate band.  Proven optimum;
+  # the report must show tallied engine solves whose charge IS the model
+  # (model_charged=1); control without the knob: the charge is the M4f work
+  # (model_charged=0).
+  foreach(_inst bmilplib_110_10)
+    _hbs_test(hbs_pin_ticks_model_${_inst}
+              "benchmark-mixed-integer/${_inst}" 30 ""
+              --require-optimal
+              --require "PIN_NODE_SPARSE_WORK solves=[1-9][0-9]* .* model_charged=1")
+    set_tests_properties(hbs_pin_ticks_model_${_inst}_highs_bnb PROPERTIES
+      ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_TICKS_MODEL=1;HBS_PIN_NODE_LP_REPORT=1")
+    _hbs_test(hbs_pin_ticks_model_control_${_inst}
+              "benchmark-mixed-integer/${_inst}" 30 ""
+              --require-optimal
+              --require "PIN_NODE_SPARSE_WORK solves=[1-9][0-9]* .* model_charged=0")
+    set_tests_properties(hbs_pin_ticks_model_control_${_inst}_highs_bnb PROPERTIES
+      ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_TICKS_MODEL=0;HBS_PIN_NODE_LP_REPORT=1")
+  endforeach()
+
   # HBS_PIN_ROOT_ROUTE (M10): warm re-solves of the main LP during the root
   # evaluation (after cuts, aging, propagated bounds) on the pin node engine;
   # the first root solve stays native.  Proven optimum, and the report must
