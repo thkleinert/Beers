@@ -259,6 +259,19 @@ below 200 us per capped iteration keep the engine without a native sample.
 Report line `PIN_NODE_PROBE_GUARD` (verdict, sampled iterations and wall
 per iteration of both solvers, ratio).
 
+Large-LP size gate (R33, `reports/R33-probe-large-lp.md`, opt-in):
+`HBS_PIN_PROBE_NATIVE_NNZ=N` (default 0, off) with
+`HBS_PIN_PROBE_NATIVE_ROWS` (10000) runs every probe pass on an LP with at
+least N nonzeros and that many rows natively, with the pre-feature
+mechanics (no checkpoint, rebase, sniff engine or cap-out miss run); the
+pass is then the `HBS_PIN_NODE_LP=0` pass. The deterministic counterpart of
+the wall-mode guard: R33's census found the remaining engine probe losses
+on such LPs to be path and mechanics (base restarts with dense first
+pivots, capped base re-solves, more LP solves than native's cap-out
+pauses, the engine bootstrap per probe copy), not kernel cost per
+iteration; supportcase6 and nursesched-medium iterate faster on the engine
+than natively.
+
 ## Engine `sparse` (pinlp, default)
 
 `pinlp::DualSimplex` (`highs/lp_iface/pin/`) is our own sparse dual simplex:

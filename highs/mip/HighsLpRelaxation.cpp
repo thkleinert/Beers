@@ -507,6 +507,29 @@ int HighsLpRelaxation::pinProbeChainRows() {
   return rows;
 }
 
+// R33 (HBS_PIN_PROBE_NATIVE_NNZ, default 0 = off; rows gate
+// HBS_PIN_PROBE_NATIVE_ROWS, default 10000): probe passes on an LP with at
+// least that many nonzeros and rows stay native, with the pre-feature pass
+// mechanics (no checkpoint, no rebase, no pre-sniff warm solve, no
+// cap-out miss run).  On such LPs the engine loses the probe to native
+// (reports/R33-probe-large-lp.md): its sides restart from the pass base
+// (dense first pivots, column-wise PRICE over the whole matrix: square47
+// 6.7 vs 3.3 ms per capped iteration), its base re-solves cap out without
+// converging (co-100, supportcase6: 2 x 2000 iterations), and each probe
+// copy pays the engine's load + DSE-weight seeding (square47 1.07 s per
+// copy); none of their decisions come from the LP.
+bool HighsLpRelaxation::pinProbeSizeNative() const {
+  static const std::pair<long long, long long> gate = [] {
+    const char* n = std::getenv("HBS_PIN_PROBE_NATIVE_NNZ");
+    const char* r = std::getenv("HBS_PIN_PROBE_NATIVE_ROWS");
+    return std::make_pair(n ? std::max(0LL, std::atoll(n)) : 0LL,
+                          r ? std::max(0LL, std::atoll(r)) : 10000LL);
+  }();
+  if (gate.first <= 0) return false;
+  return (long long)lpsolver->numNonzeros() >= gate.first &&
+         (long long)lpsolver->numRows() >= gate.second;
+}
+
 void HighsLpRelaxation::pinProbeAfterSolve(Status st) {
   if (!pin_probe_context_) return;
   probe_last_capped_ = probe_base_x_ && last_probe_engine_ == 1 &&
