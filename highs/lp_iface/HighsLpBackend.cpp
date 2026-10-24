@@ -1584,7 +1584,7 @@ pinlp::BasisFactor::WorkParts HighsLpBackend::tallyDelta(PinWorkTally& t,
 // leave out: PRICE entries (the pivot row and the per-solve pricing
 // passes), the CHUZR / ratio-test sweeps, one O(m) pass per iteration and a
 // per-solve cost in m + n.  Coefficients: minimax fit over 15 instances x
-// two lanes on metalgearray (ticks/wall spread 487x -> 1.9x), scaled so
+// two lanes on metalgearray (ticks/wall spread 457x -> 2.0x), scaled so
 // that the small sparse anchors (lseu, 2AP05) keep their charge
 // (~/benchmarks/pin-node-lp-20261018/reports/R36-tick-calibration.md).
 double HighsLpBackend::modelTicks(const pinlp::BasisFactor::WorkParts& d,

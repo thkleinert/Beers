@@ -599,7 +599,18 @@ calibrated on the 13 replay traces: engine/native ticks over the same records
 no linear model of real work matches it closer than ~4x across classes). The
 M4 charge, `HBS_PIN_TICKS=rate` ((iterations+1) x native ticks per iteration
 of this adapter's native solves), was 0.03-1.3 and under-charged
-neos-1337307 enough that node PADM kept its full budget. The other engines'
+neos-1337307 enough that node PADM kept its full budget. Against wall at
+the 2.1e8/s policy rate (R36, 15 instances x node and cleanup lanes on one
+pinned metalgearray CPU) the M4f charge is 0.01-5.4x: the factor terms
+over-charge mid-size and dense LPs 3-5x (OR10x250, eilB101, nw04,
+xuLarge, bmilplib), and solves of a few iterations on a large LP pay
+per-solve passes the units never see (sp98ic, h80x6320d 0.08-0.28x).
+`HBS_PIN_TICKS_MODEL=1` (opt-in) charges a minimax fit over the engine's
+own counts instead (factor lines, etas, eta entries, results, PRICE entries,
+CHUZR and ratio-test sweeps, m per iteration, m + n and a constant per
+solve; `HighsLpBackend::modelTicks`), without the native-rate band: 1.0-2.0x
+on the same lanes, lseu and 2AP05 unchanged. `HBS_PIN_TICK_TRACE` prints the
+per-solve components (R36-tick-calibration.md). The other engines'
 raw arithmetic counts are not calibrated. Wall time including initialization, fallback and checkpoint
 cost is the performance criterion.
 
