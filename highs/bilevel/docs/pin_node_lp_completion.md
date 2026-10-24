@@ -587,3 +587,31 @@ includes the reconciliation with `237ecd43d`, the PADM measure, the
 refined-ray proof rule, the literature perturbation (about 1.06x on A3's
 panel) or the branching-strategy and interface refactors. This section
 supersedes them for any statement about the audited branch.
+
+## 11. Candidates measured after the audit (campaign of 2026-10-24)
+
+Six arms of the `64a9de5ec` binary (the audited branch plus the opt-in
+knobs of R27 and R28), espresso 155 and lungo 264 at 300 s, `-j 1`, arms
+differing only by environment; results in
+`~/benchmarks/pin-node-lp-{espresso,lungo}-20261019/reports/RESULTS-64a9de5ec.md`.
+No stop-the-line flags on any pair. The engine contrast reproduces section
+10 (OFF / ON total 1.202 espresso, 1.209 lungo, i.e. ON / OFF 0.832 / 0.827).
+
+| arm (vs ON) | knobs | espresso total | espresso B&B | lungo total | lungo B&B |
+|---|---|---|---|---|---|
+| ON-DIVE | `HBS_PIN_DIVE=2 HBS_PIN_WORK_CAP=1` | 1.008 | 1.011 | 0.994 | 0.998 |
+| ON-EXACT | `HBS_PIN_CLEANUP_EXACT_ROWS=500` | 1.006 | 1.005 | 0.995 | 0.998 |
+| ON-EXACT-POOL | `... + HBS_LAMBDA_CLEANUP_BASIS_POOL=32` | 1.008 | 1.002 | 0.992 | 0.994 |
+| ON-MIPNODES | `HBS_PIN_MIP_NODES=1` | 0.999 | 0.995 | 0.997 | 1.000 |
+
+Solved counts are identical to ON in every arm. None of the four moves
+either family beyond 1 %, so all four stay off. Family detail: the CLNS
+route costs clique interdiction 1.17 / 1.08 (sub-second instances paying
+the copy load) and is neutral on mixed-integer general bilevel; the two
+cleanup knobs are neutral everywhere; the MIP-node route on network
+interdiction is 0.92 on espresso's 7 instances and 1.05 on lungo's 25, with
+per-instance trees reseeding in both directions, so the R23 / R27 estimate
+of 0.97 was within that noise. The follow-up rounds R30 (policy cost,
+no change), R31 (cleanup lane on time-limited trees) and R33 (probe route
+on large LPs) are reported in `~/benchmarks/pin-node-lp-20261018/reports/`.
+
