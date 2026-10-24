@@ -434,6 +434,13 @@ about twice as long in wall time (1.03-1.06x on identical trees, against
 0.97x for `HBS_PADM_PROBE=0.2` alone). **`HBS_PIN_TICKS_SPLIT=2` is pure
 neutral** (1.001, identical decisions on every solved instance-seed): moving
 the deadline-like budgets to the calibrated model changes nothing measurable.
+**A smaller root-PADM progress probe (`HBS_PADM_PROBE=0.2`) is not a free
+win.** 39 instances x 5 seeds: 0.980 overall from cutting dead first
+alternations (mushroom-best x2 0.69, air04 0.97), but air05-0.5's useful
+first alternation (0.85-0.86 of the 0.25 probe) is cut on 3 of 5 seeds, its
+root incumbent is lost and the time-limited gap doubles (7.3-8.7 ->
+15.1-15.3 %). Dead and useful first alternations share the 0.8-1.0 band of
+the probe, so the fraction alone cannot separate them.
 
 ### Lambda-cleanup lane on the time-limited set (R31, 2026-10-24)
 
