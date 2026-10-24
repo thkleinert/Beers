@@ -374,6 +374,35 @@ engine charges 75-92k ticks per iteration against native's 155-173k, so
 its tail lasts longer in wall. The tick clamp (`HBS_PIN_TICKS_FLOOR`) never
 arms on the probe copy (no native iterations sampled there).
 
+### Tick calibration: engine work model and PADM floor (R36, 2026-10-24)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R36-tick-calibration.md`.
+**"Dense LPs over-charge 2x relative to sparse ones" is not a density
+effect.** Against wall at 2.1e8/s the M4f engine units over-charge sparse
+mid-size LPs as much as dense ones (OR10x250 3.2, interKP 2.9, eilB101 5.4
+at 7-28 nonzeros per row against xuLarge 4.2 / bmilplib 4.4); the 2x was
+engine against native ticks, and native ticks are no wall measure (the
+`HBS_PIN_TICKS_CAP` band lifts h80x6320d's charge 4.7x towards them). A
+per-nonzero (density) correction of PRICE alone does not close it: the
+engine's PRICE is a minority of its wall; the per-solve passes and the
+factor-line rate are the error. **Features that did not help** the
+engine fit (least squares, 15 instances x 2 lanes, ticks/wall spread):
+the CHUZR / ratio-test sweep counter in place of an O(m) per-iteration term
+(5.0 vs 2.7), lane-specific coefficients (2.7-2.9), refactor count / fill,
+nnz per solve or per iteration (no gain); a minimax refit reaches 1.8-2.0,
+not 1.5, and leave-one-instance-out fails on the large-m few-iteration
+family (h80x node 0.37, neos-950242 node 0.51, sp98ic node 2.91 of the
+centre): their per-solve cost has no counted proxy yet. **PADM:** a
+per-solve nnz term without the cold-start flag (fit 21 ticks per nonzero per
+solve) would charge every warm 0-iteration re-solve; only solves that start
+without a basis pay it. The nnz floor's over-charge is not its only error:
+HEkk's update ticks alone run 2-7x the wall on factor-bound blocks (OR,
+eil33, l152lav, mod010, air03 2nd blocks), outside any floor. **R30's
+nursesched-sprint02 knife edge is not a floor artefact:** with a floor
+that tracks wall (0.8x on that block) the root PADM 1st block still stops at
+93% of the 15.4k iterations it needs on seeds 0 and 1 (completes on 2, 4);
+its first alternation overruns the 3.74 s probe in wall time too.
+
 ### Lambda-cleanup lane on the time-limited set (R31, 2026-10-24)
 
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R31-cleanup-lane-tl.md`.

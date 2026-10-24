@@ -843,7 +843,27 @@ class HighsLpBackend : public LpSolverInterface {
   bool pin_charge_work_capped_ = false;  // the current engine solve is work-capped
   static constexpr double kWorkCapSample = 100;  // native iterations before the engine
   double pin_work_cap_ticks_ = 0, pin_work_cap_iters_ = 0;  // charge sample
-  void chargeSparseEffort(LpCount iterations);
+  void chargeSparseEffort(LpCount iterations, double seconds = -1);
+  // R36 tick calibration: the engine work components since the last charge
+  // of a lane (node tree / cleanup), their totals and the solves' wall, for
+  // the PIN_*_WORK report lines and the HBS_PIN_TICK_TRACE per-solve lines;
+  // modelTicks() is the HBS_PIN_TICKS_MODEL charge of one delta.
+  struct PinWorkTally {
+    pinlp::BasisFactor::WorkParts seen, sum;
+    double iterations = 0, solves = 0, seconds = 0, ticks = 0, model_ticks = 0, charged = 0;
+  };
+  PinWorkTally pin_tally_, clean_tally_;
+  pinlp::BasisFactor::WorkParts tallyDelta(PinWorkTally& t, const pinlp::BasisFactor& f);
+  void tallySolve(PinWorkTally& t, const pinlp::BasisFactor::WorkParts& d, LpCount iterations,
+                  double seconds, double ticks, double model_ticks, const char* lane);
+  void reportWorkTally(const PinWorkTally& t, const char* label) const;
+  double modelTicks(const pinlp::BasisFactor::WorkParts& d, LpCount iterations) const;
+  int pin_ticks_model_ = 0;  // HBS_PIN_TICKS_MODEL: 0 = M4f work units, 1 = R36 wall-calibrated
+  // R36 model coefficients (ticks per unit; see modelTicks()).
+  struct TickModel {
+    double lines, etas, etaEntries, result, price, scan, solve, solveRowCol, iterationRow;
+  };
+  static constexpr TickModel kTm{0.27, 4.6, 0.66, 1.0, 0.13, 0.87, 2530, 5.4, 0.83};
   LpCount native_pin_iterations_ = 0;
   LpSolveResult pin_result_;
   mutable PinNodeStats pin_stats_;

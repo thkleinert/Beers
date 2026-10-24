@@ -988,6 +988,7 @@ void HEkkPrimal::chooseColumn(const bool hyper_sparse) {
     if (!initialise_hyper_chuzc) hyperChooseColumn();
     if (initialise_hyper_chuzc) {
       analysis->simplexTimerStart(ChuzcHyperInitialiselClock);
+      ekk_instance_.cumulative_scan_work_ += double(num_tot);
       num_hyper_chuzc_candidates = 0;
       if (num_nonbasic_free_col) {
         const vector<HighsInt>& nonbasic_free_col_set_entry =
@@ -1037,6 +1038,7 @@ void HEkkPrimal::chooseColumn(const bool hyper_sparse) {
     }
   } else {
     analysis->simplexTimerStart(ChuzcPrimalClock);
+    ekk_instance_.cumulative_scan_work_ += double(num_tot);
     // Choose any attractive nonbasic free column
     if (num_nonbasic_free_col) {
       const vector<HighsInt>& nonbasic_free_col_set_entry =
@@ -2197,10 +2199,13 @@ void HEkkPrimal::basicFeasibilityChangeBtran() {
     analysis->operationRecordBefore(
         kSimplexNlaBtranBasicFeasibilityChange, col_basic_feasibility_change,
         ekk_instance_.info_.col_basic_feasibility_change_density);
+  const double aux_tick0 = col_basic_feasibility_change.synthetic_tick;
   ekk_instance_.simplex_nla_.btran(
       col_basic_feasibility_change,
       ekk_instance_.info_.col_basic_feasibility_change_density,
       analysis->pointer_serial_factor_clocks);
+  ekk_instance_.cumulative_aux_solve_tick_ +=
+      col_basic_feasibility_change.synthetic_tick - aux_tick0;
 
   if (analysis->analyse_simplex_summary_data)
     analysis->operationRecordAfter(kSimplexNlaBtranBasicFeasibilityChange,
@@ -2242,6 +2247,8 @@ void HEkkPrimal::basicFeasibilityChangePrice() {
     }
   }
   row_basic_feasibility_change.clear();
+  ekk_instance_.notePriceWork(col_basic_feasibility_change, use_col_price,
+                              use_row_price_w_switch);
   const bool quad_precision = false;
   if (use_col_price) {
     // Perform column-wise PRICE
@@ -2381,9 +2388,12 @@ double HEkkPrimal::computePrimalSteepestEdgeWeight(const HighsInt iVar,
   local_col_aq.clear();
   ekk_instance_.lp_.a_matrix_.collectAj(local_col_aq, iVar, 1);
   local_col_aq.packFlag = false;
+  const double aux_tick0 = local_col_aq.synthetic_tick;
   ekk_instance_.simplex_nla_.ftran(
       local_col_aq, ekk_instance_.info_.col_aq_density,
       ekk_instance_.analysis_.pointer_serial_factor_clocks);
+  ekk_instance_.cumulative_aux_solve_tick_ +=
+      local_col_aq.synthetic_tick - aux_tick0;
   const double local_col_aq_density =
       (1.0 * local_col_aq.count) / ekk_instance_.lp_.num_row_;
   ekk_instance_.updateOperationResultDensity(
@@ -2428,6 +2438,7 @@ void HEkkPrimal::updatePrimalSteepestEdgeWeights() {
   assert(ekk_instance_.basis_.nonbasicFlag_[variable_in]);
   HighsInt iVar;
   double pivotal_row_value;
+  double pse_work = double(row_ap.count + row_ep.count);  // counter only
   for (HighsInt iX = 0; iX < row_ap.count + row_ep.count; iX++) {
     if (iX < row_ap.count) {
       iVar = row_ap.index[iX];
@@ -2442,6 +2453,7 @@ void HEkkPrimal::updatePrimalSteepestEdgeWeights() {
     const double lambda = pivotal_row_value / alpha_col;
     double mu_aj = 0;
     if (iVar < num_col) {
+      pse_work += double(a_matrix.start_[iVar + 1] - a_matrix.start_[iVar]);
       for (HighsInt iEl = a_matrix.start_[iVar];
            iEl < a_matrix.start_[iVar + 1]; iEl++)
         mu_aj += col_steepest_edge.array[a_matrix.index_[iEl]] *
@@ -2476,6 +2488,7 @@ void HEkkPrimal::updatePrimalSteepestEdgeWeights() {
   edge_weight_[variable_out] =
       (1 + col_aq_squared_2norm) / (alpha_col * alpha_col);
   edge_weight_[variable_in] = 0;
+  ekk_instance_.cumulative_price_work_ += pse_work;
 }
 
 void HEkkPrimal::updateDualSteepestEdgeWeights() {
@@ -2513,9 +2526,12 @@ void HEkkPrimal::updateFtranDSE(HVector& col_steepest_edge) {
   ekk_instance_.simplex_nla_.unapplyBasisMatrixRowScale(col_steepest_edge);
 
   // Perform FTRAN DSE
+  const double aux_tick0 = col_steepest_edge.synthetic_tick;
   ekk_instance_.simplex_nla_.ftranInScaledSpace(
       col_steepest_edge, ekk_instance_.info_.row_DSE_density,
       analysis->pointer_serial_factor_clocks);
+  ekk_instance_.cumulative_aux_solve_tick_ +=
+      col_steepest_edge.synthetic_tick - aux_tick0;
   if (analysis->analyse_simplex_summary_data)
     analysis->operationRecordAfter(kSimplexNlaFtranDse, col_steepest_edge);
   analysis->simplexTimerStop(FtranDseClock);
@@ -2532,9 +2548,12 @@ void HEkkPrimal::updateBtranPSE(HVector& col_steepest_edge) {
         kSimplexNlaBtranPse, col_steepest_edge,
         ekk_instance_.info_.col_steepest_edge_density);
   // Perform BTRAN PSE
+  const double aux_tick0 = col_steepest_edge.synthetic_tick;
   ekk_instance_.simplex_nla_.btran(
       col_steepest_edge, ekk_instance_.info_.col_steepest_edge_density,
       analysis->pointer_serial_factor_clocks);
+  ekk_instance_.cumulative_aux_solve_tick_ +=
+      col_steepest_edge.synthetic_tick - aux_tick0;
   if (analysis->analyse_simplex_summary_data)
     analysis->operationRecordAfter(kSimplexNlaBtranPse, col_steepest_edge);
   analysis->simplexTimerStop(BtranPseClock);

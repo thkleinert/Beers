@@ -1493,6 +1493,17 @@ class Highs {
   double cumulativeBuildSyntheticTick() const {
     return ekk_instance_.cumulativeBuildSyntheticTick();
   }
+  // Cumulative tableau-row PRICE entries (see HEkk::cumulative_price_work_);
+  // part of neither value above.
+  double cumulativePriceWork() const {
+    return ekk_instance_.cumulativePriceWork();
+  }
+  double cumulativeScanWork() const {
+    return ekk_instance_.cumulativeScanWork();
+  }
+  double cumulativeAuxSolveTick() const {
+    return ekk_instance_.cumulativeAuxSolveTick();
+  }
   const HighsSimplexStats& getSimplexStats() const {
     return ekk_instance_.getSimplexStats();
   }
