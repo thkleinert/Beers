@@ -122,6 +122,23 @@ are unchanged.
 `HBS_PROP_FUSED_CAPACITY_SHADOW=1` recomputes after every fused scan, keeps
 the recomputed value and counts bitwise differences.
 
+### `HBS_PROP_ROW_BOTH`: both sides of a row in one scan (R38)
+
+The dual-block rows are mostly equalities (stationarity), and a queued
+equality usually propagates both sides: `propagate()` then read the row
+twice, once per side.  `propagateRowBoth` reads it once and runs both sides'
+per-entry code on the same column bounds.  The deductions of a scan are only
+applied after the whole round's scan, so neither side sees the other's
+output; the upper side writes to `boundchgs[0, nup)`, the lower side to
+`boundchgs[Rlen, Rlen + nlo)`, moved down to `nup` afterwards, which is
+where `propagateRowLower` would have written them.  The capacity threshold
+is requested exactly when the separate upper call would have requested it
+(at most one infinite contribution on the minimal-activity side) and is the
+same expression over the same entries in the same order.  The activity
+renormalizations and side conditions are evaluated in the original order.
+Rows with more than one infinite contribution on a side, and every row while
+a shadow runs, keep the separate calls.
+
 ### `HBS_LAMBDA_PROBE_DUAL_FIRST`: activity-free candidate pre-filter
 
 The candidate scan now tests the conditions that need no row activity first:

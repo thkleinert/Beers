@@ -2,10 +2,11 @@
 """Prove the probe-propagation speedups fire and keep solves bit-identical.
 
 HBS_PROP_ROW_SKIP (range pre-test in propagateRowUpper/Lower),
-HBS_PROP_ROW_SKIP_REL (its relative-improvement clause),
-HBS_PROP_FUSED_CAPACITY (capacity threshold computed in the propagation
-scan) and HBS_LAMBDA_PROBE_DUAL_FIRST (activity-free candidate pre-filter of
-the lambda-side probe) only skip work whose result is known.  Full solves
+HBS_PROP_ROW_SKIP_REL (its relative-improvement clause), HBS_PROP_ROW_BOTH
+(both sides of a row in one scan), HBS_PROP_FUSED_CAPACITY (capacity
+threshold computed in the propagation scan) and HBS_LAMBDA_PROBE_DUAL_FIRST
+(activity-free candidate pre-filter of the lambda-side probe) only skip work
+whose result is known.  Full solves
 with all gates on (default), each gate off, all off and the two shadows must
 agree on status, bounds, nodes, LP iterations, synthetic ticks and every
 HBS_LAMBDA_PROBE_STATS decision counter including the probe fingerprint.  The
@@ -25,7 +26,7 @@ import sys
 from pathlib import Path
 
 solver, highs, root, plain_mip = sys.argv[1:5]
-GATES = ("HBS_PROP_ROW_SKIP", "HBS_PROP_ROW_SKIP_REL",
+GATES = ("HBS_PROP_ROW_SKIP", "HBS_PROP_ROW_SKIP_REL", "HBS_PROP_ROW_BOTH",
          "HBS_PROP_FUSED_CAPACITY", "HBS_LAMBDA_PROBE_DUAL_FIRST")
 base_env = {k: v for k, v in os.environ.items()
             if not k.startswith("HBS_PROP_") and not k.startswith("HBS_LAMBDA_PROBE")}

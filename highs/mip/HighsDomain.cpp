@@ -1764,6 +1764,120 @@ HighsInt HighsDomain::propagateRowLower(const HighsInt* Rindex,
   return numchgs;
 }
 
+// HBS_PROP_ROW_BOTH (default on): a row whose two sides both propagate is
+// scanned once.  The per-entry code of each side is that of
+// propagateRowUpper / propagateRowLower; the sides read the same column
+// bounds (deductions are applied after the scan), the capacity threshold is
+// the same expression over the same entries in the same order, and the
+// lower side's deductions are written behind the upper side's in entry
+// order.  The output array, its counts and the threshold are therefore those
+// of the two separate calls.
+static bool propRowBothEnabled() {
+  static const bool on =
+      highs::bilevel::util::hbs_env_on("HBS_PROP_ROW_BOTH", true);
+  return on;
+}
+
+void HighsDomain::propagateRowBoth(
+    const HighsInt* Rindex, const double* Rvalue, HighsInt Rlen, double Rupper,
+    const HighsCDouble& minactivity, HighsInt ninfmin, double Rlower,
+    const HighsCDouble& maxactivity, HighsInt ninfmax,
+    HighsDomainChange* boundchgs, HighsInt& nup, HighsInt& nlo,
+    double* capacity) const {
+  assert(std::isfinite(double(minactivity)));
+  assert(std::isfinite(double(maxactivity)));
+  assert(ninfmin <= 1 && ninfmax <= 1);
+  const double captol = mipsolver->mipdata_->feastol;
+  const double feastol = mipsolver->mipdata_->feastol;
+  double cap = -captol;
+  const PropRowSkip mode = propRowSkipMode();
+  assert(mode != PropRowSkip::kShadow);
+  const bool skipup = ninfmin == 0 && mode == PropRowSkip::kOn;
+  const bool skiplo = ninfmax == 0 && mode == PropRowSkip::kOn;
+  const double upslack = Rupper - double(minactivity);
+  const double upmargin =
+      kPropRowSkipRel * (std::fabs(Rupper) + std::fabs(double(minactivity)));
+  const double loslack = double(maxactivity) - Rlower;
+  const double lomargin =
+      kPropRowSkipRel * (std::fabs(Rlower) + std::fabs(double(maxactivity)));
+  const double skipeps = mipsolver->mipdata_->epsilon;
+  const bool skiprel = propRowSkipRel();
+  HighsDomainChange* lobuf = boundchgs + Rlen;
+  HighsInt nu = 0, nl = 0;
+  for (HighsInt i = 0; i != Rlen; ++i) {
+    const HighsInt col = Rindex[i];
+    const double val = Rvalue[i];
+    const double lb = col_lower_[col], ub = col_upper_[col];
+    if (capacity && ub != lb) {
+      const double threshold =
+          std::fabs(val) *
+          boundRange(ub, lb, captol, mipsolver->variableType(col));
+      cap = std::max({cap, threshold, captol});
+    }
+    const bool integral = (skipup || skiplo) && mipsolver->isColIntegral(col);
+    // upper side (propagateRowUpper's loop body)
+    if (!(skipup && propRowEntryCannotTighten(val, lb, ub, integral, upslack,
+                                              upmargin, skipeps, skiprel))) {
+      const double actcontribution = activityContributionMin(val, lb, ub);
+      bool take = true;
+      HighsCDouble minresact;
+      if (ninfmin == 1) {
+        if (actcontribution != -kHighsInf)
+          take = false;
+        else
+          minresact = minactivity;
+      } else {
+        minresact = minactivity - actcontribution;
+      }
+      if (take) {
+        HighsCDouble boundVal = (Rupper - minresact) / val;
+        if (!(std::fabs(double(boundVal) * kHighsTiny) > feastol)) {
+          bool accept;
+          if (val > 0) {
+            double bound = adjustedUb(col, boundVal, accept);
+            if (accept) boundchgs[nu++] = {bound, col, HighsBoundType::kUpper};
+          } else {
+            double bound = adjustedLb(col, boundVal, accept);
+            if (accept) boundchgs[nu++] = {bound, col, HighsBoundType::kLower};
+          }
+        }
+      }
+    }
+    // lower side (propagateRowLower's loop body)
+    if (!(skiplo && propRowEntryCannotTighten(val, lb, ub, integral, loslack,
+                                              lomargin, skipeps, skiprel))) {
+      const double actcontribution = activityContributionMax(val, lb, ub);
+      bool take = true;
+      HighsCDouble maxresact;
+      if (ninfmax == 1) {
+        if (actcontribution != kHighsInf)
+          take = false;
+        else
+          maxresact = maxactivity;
+      } else {
+        maxresact = maxactivity - actcontribution;
+      }
+      if (take) {
+        HighsCDouble boundVal = (Rlower - maxresact) / val;
+        if (!(std::fabs(double(boundVal) * kHighsTiny) > feastol)) {
+          bool accept;
+          if (val < 0) {
+            double bound = adjustedUb(col, boundVal, accept);
+            if (accept) lobuf[nl++] = {bound, col, HighsBoundType::kUpper};
+          } else {
+            double bound = adjustedLb(col, boundVal, accept);
+            if (accept) lobuf[nl++] = {bound, col, HighsBoundType::kLower};
+          }
+        }
+      }
+    }
+  }
+  if (nl > 0 && nu != Rlen) std::copy(lobuf, lobuf + nl, boundchgs + nu);
+  nup = nu;
+  nlo = nl;
+  if (capacity) *capacity = cap;
+}
+
 void HighsDomain::updateThresholdLbChange(HighsInt col, double newbound,
                                           double val, double& threshold) const {
   if (newbound != col_upper_[col]) {
@@ -2964,6 +3078,9 @@ bool HighsDomain::propagate() {
         propRowNumChangedBounds_.assign(
             numproprows, std::make_pair(HighsInt{0}, HighsInt{0}));
 
+        const bool propRowBoth =
+            propRowBothEnabled() && propRowSkipMode() != PropRowSkip::kShadow &&
+            propFusedCapacityMode() != PropFusedCapacity::kShadow;
         auto propagateIndex = [&](HighsInt k) {
           // for (HighsInt k = 0; k != numproprows; ++k) {
           HighsInt i = propagateinds[k];
@@ -2983,9 +3100,35 @@ bool HighsDomain::propagate() {
           // complementarity branching, which tightens row_upper_/row_lower_,
           // propagates to implied column bounds.  These equal the model row
           // bounds for every row that has not been branched on.
-          if (row_upper_[i] != kHighsInf &&
+          // HBS_PROP_ROW_BOTH: both sides in one scan (same output)
+          const bool doupper =
+              row_upper_[i] != kHighsInf &&
               (activitymaxinf_[i] != 0 ||
-               activitymax_[i] > row_upper_[i] + mipsolver->mipdata_->feastol)) {
+               activitymax_[i] > row_upper_[i] + mipsolver->mipdata_->feastol);
+          if (doupper && propRowBoth && activitymininf_[i] <= 1) {
+            activitymin_[i].renormalize();
+            const bool dolower =
+                row_lower_[i] != -kHighsInf &&
+                (activitymininf_[i] != 0 ||
+                 activitymin_[i] <
+                     row_lower_[i] - mipsolver->mipdata_->feastol);
+            if (dolower && activitymaxinf_[i] <= 1) {
+              activitymax_[i].renormalize();
+              propagateRowBoth(Rindex, Rvalue, Rlen, row_upper_[i],
+                               activitymin_[i], activitymininf_[i],
+                               row_lower_[i], activitymax_[i],
+                               activitymaxinf_[i], &changedbounds[2 * start],
+                               propRowNumChangedBounds_[k].first,
+                               propRowNumChangedBounds_[k].second,
+                               fuse ? &fusedcap : nullptr);
+              if (fuse)
+                capacityThreshold_[i] = fusedcap;
+              else
+                recomputeCapacityThreshold(i);
+              return;
+            }
+          }
+          if (doupper) {
             activitymin_[i].renormalize();
             const bool cap = fuse && activitymininf_[i] <= 1;
             propRowNumChangedBounds_[k].first = propagateRowUpper(
