@@ -98,7 +98,7 @@ one tagged hatch is the opt-in diagnostic `HBS_S2_SHADOW`, in
 | `lp_backend` / `--lp-backend` | `highs`, `highs-upstream` (pristine 1.15.1, optional build) or `cplex` (optional build); the engine exists only in `highs` | `highs` |
 | `HBS_PIN_*` route switches | per-context routes: `HBS_PIN_SEPA_ROUTE`, `_PROBE_ROUTE`, `_PROBE_COPIES`, `_CLEANUP`, `_FACE_LP` (on); `_MIP_NODES`, `_ROOT_ROUTE`, `_DIVE` (off) | see [solver_options.md](solver_options.md) |
 | HiGHS option `mip_complementarity_branching_point` | branching-point strategy `node`, `face`, `auto` or a registered one, composed with any pair-selection policy (`mip_complementarity_branching_policy`); empty reads `HBS_FACE_CANON` (unset = `auto`) | empty = `auto` |
-| `--preset legacy-search` | the 11 class (b) and (c-semantic) policy knobs at their `237ecd43d` values; leaves the engine, cut mode and backend alone | off |
+| `--preset legacy-search` | the 12 class (b) and (c-semantic) policy knobs (11 of the audit plus `HBS_LAMBDA_CLEANUP_BACKOFF` since the R31 merge) at their `237ecd43d` values; leaves the engine, cut mode and backend alone | off |
 
 **Comparison recipes.**
 

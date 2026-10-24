@@ -630,7 +630,7 @@ static bool buildWorkerLp(const HighsLambdaCleanup& lc,
 static bool cleanupBackoff() {
   static const bool on = [] {
     const char* e = std::getenv("HBS_LAMBDA_CLEANUP_BACKOFF");
-    return e != nullptr && std::atoi(e) != 0;
+    return e == nullptr || std::atoi(e) != 0;
   }();
   return on;
 }
@@ -1091,7 +1091,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     }
   }
   LpReturn run_status = LpReturn::kOk;
-  // HBS_LAMBDA_CLEANUP_BACKOFF=1 (R31; default 0 = off): a warm solve of
+  // HBS_LAMBDA_CLEANUP_BACKOFF (R31; default on, 0 = off): a warm solve of
   // an unclamped worker stopped by the iteration or time limit is futile --
   // no cold retry (R31 traces, seed 0: every such retry on nursesched-medium
   // (19, 114 s), co-100, s250r10 and supportcase6 hit the 10000-iteration
