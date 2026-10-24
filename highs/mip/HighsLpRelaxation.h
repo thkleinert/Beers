@@ -306,6 +306,11 @@ class HighsLpRelaxation {
   // M11b: the pre-sniff copy and the parallel side workers route too.
   static bool pinProbeCopiesEnabled(const HighsOptions& options);
   void setPinProbeContext(bool on) { pin_probe_context_ = on; }
+  bool pinProbeContext() const { return pin_probe_context_; }
+  // R33 (HBS_PIN_PROBE_NATIVE_NNZ, default 0 = off; HBS_PIN_PROBE_NATIVE_ROWS,
+  // default 10000): a probe pass on an LP with at least that many nonzeros
+  // and rows runs natively (probePass drops the copy's probe context).
+  bool pinProbeSizeNative() const;
   // R11 diagnostic (HBS_NODE_LP_TRACE_PROBE=<path>): record this probe LP
   // copy's solves as a node-LP trace (resident_auxiliary records), same
   // restrictions as HBS_NODE_LP_TRACE.  Off unless the variable is set.

@@ -428,10 +428,30 @@ the policy-only contrast on a pure native arm (A / L0): 0.97x espresso and
 - **eilB101 λ-cleanup cost.** The cleanup is 54 % of eilB101's B&B time
   (R23, historical), and the literature perturbation costs it 1.50x /
   1.69x B&B (A3).
-- **Large-LP probe.** On square47 the probe is still slower than native: R25
-  measured 25.1 s against 18.5 s (historical), from colL sides and the
-  pre-sniff. On mushroom the engine's cost per iteration is 2.2x native's,
-  and its tick charge is low.
+- **Large-LP probe.** R33 (`reports/R33-probe-large-lp.md`) found that the
+  remaining engine probe losses on large LPs are path and route mechanics,
+  not kernel cost per iteration. On square47, sides restart from the pass
+  base with dense rho: column-wise PRICE costs 6.7 vs 3.3 ms per capped
+  iteration. On co-100 and supportcase6 the base re-solves cap out. On
+  supportcase6 and nursesched-medium there are more LP solves than native's
+  cap-out pauses allow. Each probe copy also pays the engine bootstrap. The
+  opt-in gate `HBS_PIN_PROBE_NATIVE_NNZ` / `_ROWS` runs those passes
+  natively. Seed panel 0-4:
+  - it reproduces the `HBS_PIN_NODE_LP=0` pass exactly (evals, LP solves,
+    iterations, decided sides) on square47, co-100, supportcase6,
+    nursesched-medium-hint03 and s250r10 at 25/25 instance-seeds;
+  - probe time is 0.85x / 0.82x / 0.92x / 1.10x / 0.69x of the engine's
+    on those instances;
+  - final gaps are unchanged (all time-limited);
+  - the 9 control instances below the gate are untouched (decided sides
+    45/45, solved trees identical);
+  - there are 0 stop-the-line entries.
+
+  Recommended default: 500000 nonzeros with 10000 rows (not yet the code
+  default). Still open: on mushroom the engine costs 2.3x native per
+  iteration (205k nonzeros, path effect), and on nursesched-sprint02 with
+  a good PADM start the engine probe decides 423 more sides at 11x the LP
+  solves (a probe-policy question).
 - **ic97 perturbation cost.** Entry perturbation and its removal are 46 % of
   per-solve cost on ic97's small LPs (R23). ic97 times out at 3 of 5 seeds in
   every A3 arm.
