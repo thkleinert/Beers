@@ -395,6 +395,30 @@ cleanups, stalls, accuracy failures, kernel rdtsc giga-cycles) and
 found one, flips, scan giga-cycles; `HBS_PIN_BOXED_SCAN=1|0|-1`). Lines are
 printed only by adapters that attempted a pair-tree solve.
 
+## B&B outside the engine (R38, 2026-10-24)
+
+`HBS_BNB_ANATOMY` splits the whole B&B into disjoint self-time buckets
+(`mip/HighsBnbAnatomy.h`; report
+`~/benchmarks/pin-node-lp-20261018/reports/R38-bnb-outside-lp.md`).  At
+`e5f699ecd` (seed 0, `-r lp-lp -j 1`) the R23 "other B&B" (B&B minus engine,
+cleanup lane, face LP, propagation outside the probe and separation) is
+18-40 % of B&B on the ten pair-tree instances.  On OR it is the lambda probe's
+node pass (OR10x250-0.50_2 2.26 of 8.87 s, OR30x100-0.50_10 19.0 of 64.0 s,
+OR5x500-0.50_2 1.19 of 3.50 s), and 97-98 % of that is `HighsDomain` work
+in the probe: row scans 44-57 %, applying deductions 22-32 %, undo 16-20 %.
+The candidate scan, tier 1, pins and the gates are below 3 % of the probe.  On
+the small-LP instances the probe is 2-11 %; their "other" is the adapter
+outside the engine (ic97 8 %, 2AP05 / enigma 6 %), evaluateNode / branch /
+driver bookkeeping (7-10 %) and node selection, plunging and backtracking
+(lseu, enigma 6-7 %).  The cleanup lane (11-22 % on the small-LP instances)
+and the face LP (OR 5-15 %) are engine work and outside this split.
+
+R38 made the probe's propagation cheaper without changing a deduction:
+`HBS_PROP_ROW_SKIP_REL`, `HBS_PROP_ROW_BOTH` and per-column activity updates
+([lambda_probe_propagation.md](lambda_probe_propagation.md)).  Gates that
+skip deep probes, survivor carry-over by column and a restoring undo were
+measured and dropped ([measured negatives](measured_negatives.md)).
+
 ## Algorithmic sources of engine `sparse` (audit item 4, 2026-10-23)
 
 No HiGHS source, type or member naming is used in `highs/lp_iface/pin/`.

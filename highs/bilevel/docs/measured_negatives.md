@@ -336,6 +336,38 @@ to OFF). **Floor the probe copy's tick charge from its parent's native
 sample**, **probe restore modes chain / base / optimal**: no change to the
 pass length.
 
+### Lambda-probe propagation: what else was measured (R38, 2026-10-24)
+
+Shipped: `HBS_BNB_ANATOMY`, `HBS_PROP_ROW_SKIP_REL`, `HBS_PROP_ROW_BOTH`
+and the hoisted activity updates (see solver_options and
+[lambda_probe_propagation.md](lambda_probe_propagation.md)). Measured and
+dropped (`~/benchmarks/pin-node-lp-20261018/reports/R38-bnb-outside-lp.md`,
+seed 0 traces of every deep probe):
+**A deep gate on the shallow round's yield**: deep probes whose first round
+deduces nothing cost nothing (OR10x250-0.50_2: 64k of 85k deep probes, 0 %
+of the deep work, 0 refutations); those with 1-4 shallow deductions refute
+at 6-49 % (OR10x250) or 1-28 % (OR30x100-0.50_10), and no bucket of shallow
+deductions or shallow work separates refuting from surviving probes.
+**Skipping a column's deep probe after k consecutive survivals** (across all
+nodes, reset on a refutation): OR10x250 k=8 saves 22 % of the deep work and
+loses 18 % of the deep refutations, OR30x100 k=32 saves 34 % and loses 24 %
+-- the R26 survivor carry-over across non-descendant nodes measured worse
+for the same reason. **Deduplicating a round's deductions per column**:
+nothing to remove, applied bound changes equal distinct columns per round
+(OR5x500 3.02M / 3.02M, OR10x250 5.63M / 5.63M). **Undo by restoring saved
+activities** instead of reverse updates: not bitwise (HighsCDouble
+`a + d - d`, the scan renormalizes activities in place, capacity thresholds,
+cut / conflict / objective propagators) and its ceiling is the undo share,
+about 4 % of B&B on OR. **Skipping probes that queue no row** with a dry
+run: 600k of 955k OR30x100 deep probes queue nothing, but each costs two
+activity updates of a ~6-entry column (< 0.3 s of a 17 s probe).
+**A capacity-free scan of sides with one infinite contribution** (54 % of
+the entries the OR30x100 probe visits): the fused capacity threshold needs
+the full scan, and keeping the stale value changes later `markPropagate`
+decisions. **An LP-point witness filter for candidates**: the child excludes
+the parent's point (it branched on a pair the point violates), so earlier
+LP points do not witness the child's dual side.
+
 ### Probe policy on the engine route (R35, 2026-10-24)
 
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R35-probe-policy.md`;
