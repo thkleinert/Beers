@@ -2,7 +2,9 @@
 """Prove the probe-propagation speedups fire and keep solves bit-identical.
 
 HBS_PROP_ROW_SKIP (range pre-test in propagateRowUpper/Lower),
-HBS_PROP_ROW_SKIP_REL (its relative-improvement clause), HBS_PROP_ROW_BOTH
+HBS_PROP_ROW_SKIP_REL (its relative-improvement clause),
+HBS_PROP_ROW_INF_SKIP (the pre-test of a one-infinity side's infinite
+entry), HBS_PROP_ROW_BOTH
 (both sides of a row in one scan), HBS_PROP_FUSED_CAPACITY (capacity
 threshold computed in the propagation scan) and HBS_LAMBDA_PROBE_DUAL_FIRST
 (activity-free candidate pre-filter of the lambda-side probe) only skip work
@@ -26,7 +28,8 @@ import sys
 from pathlib import Path
 
 solver, highs, root, plain_mip = sys.argv[1:5]
-GATES = ("HBS_PROP_ROW_SKIP", "HBS_PROP_ROW_SKIP_REL", "HBS_PROP_ROW_BOTH",
+GATES = ("HBS_PROP_ROW_SKIP", "HBS_PROP_ROW_SKIP_REL", "HBS_PROP_ROW_INF_SKIP",
+         "HBS_PROP_ROW_BOTH",
          "HBS_PROP_FUSED_CAPACITY", "HBS_LAMBDA_PROBE_DUAL_FIRST")
 base_env = {k: v for k, v in os.environ.items()
             if not k.startswith("HBS_PROP_") and not k.startswith("HBS_LAMBDA_PROBE")}
@@ -68,6 +71,11 @@ def outcome(text, fields):
     return out
 
 
+def opt_counter(text, tag, name):
+    found = re.search(rf"\[{tag}\] .*?\b{name} (\d+)", text)
+    return int(found.group(1)) if found else 0
+
+
 def counter(text, tag, name):
     found = re.search(rf"\[{tag}\] .*?\b{name} (\d+)", text)
     assert found, (tag, name, text)
@@ -93,6 +101,10 @@ for rel, mode, needs_pins in cases:
     assert counter(shadow, "prop-row-skip-shadow", "tests") > 0, shadow
     assert counter(shadow, "prop-row-skip-shadow", "would-skip") > 0, shadow
     assert counter(shadow, "prop-row-skip-shadow", "mismatches") == 0, shadow
+    # the one-infinity pre-test prints only once it has run
+    assert opt_counter(shadow, "prop-row-inf-skip-shadow", "mismatches") == 0, shadow
+    if needs_pins:
+        assert counter(shadow, "prop-row-inf-skip-shadow", "would-skip") > 0, shadow
     norel = texts["row-skip-shadow-norel"]
     assert counter(norel, "prop-row-skip-shadow", "mismatches") == 0, norel
     if needs_pins:
@@ -122,6 +134,7 @@ for arm, text in plain.items():
     assert outcome(text, PLAIN_FIELDS) == ref, (arm, outcome(text, PLAIN_FIELDS), ref)
 assert counter(plain["row-skip-shadow"], "prop-row-skip-shadow", "would-skip") > 0
 assert counter(plain["row-skip-shadow"], "prop-row-skip-shadow", "mismatches") == 0
+assert opt_counter(plain["row-skip-shadow"], "prop-row-inf-skip-shadow", "mismatches") == 0
 assert counter(plain["fused-capacity-shadow"], "prop-fused-capacity-shadow", "checks") > 0
 assert counter(plain["fused-capacity-shadow"], "prop-fused-capacity-shadow", "mismatches") == 0
 print(f"{Path(plain_mip).name} (plain MIP): {ref}")

@@ -1563,6 +1563,66 @@ inline bool propRowEntryCannotTighten(double val, double lb, double ub,
          s > kPropRowSkipRelImprove * range;
 }
 
+// HBS_PROP_ROW_INF_SKIP -- the same kind of pre-test for a side with one
+// infinite contribution, where only that entry can deduce: its column's
+// bound on the side of the infinite contribution is infinite, so the
+// candidate (side - finite activity) / a_j tightens the opposite bound.  An
+// upper-bound candidate c is rejected by adjustedUb when c + 1000 feastol
+// >= ub (continuous; lb is -inf, so no snap and no relative rule applies
+// first) or floor(c + feastol) >= ub (integral), which c >= ceil(ub) -
+// feastol guarantees; a lower-bound candidate symmetrically when c - 1000
+// feastol <= lb, or ceil(c - feastol) <= lb, guaranteed by c <= floor(lb) +
+// feastol.  c is evaluated in double from the renormalized activity; the
+// margin of 1e-12 times |side| + |activity| (over |a_j|), |c|, the bound and
+// 1 is orders above the rounding of that evaluation, of the HighsCDouble
+// candidate and of the comparisons in adjustedUb / adjustedLb, so the test
+// skips only candidates the full computation rejects.  The sole deduction a
+// one-infinity side can make is therefore emitted exactly when it was
+// before.  Shadowed by HBS_PROP_ROW_SKIP_SHADOW like the range pre-test.
+namespace {
+bool propRowInfSkip() {
+  static const bool on =
+      highs::bilevel::util::hbs_env_on("HBS_PROP_ROW_INF_SKIP", true);
+  return on;
+}
+struct PropRowInfSkipShadow {
+  std::atomic<int64_t> tests{0}, skips{0}, mismatches{0};
+  ~PropRowInfSkipShadow() {
+    fprintf(stderr,
+            "[prop-row-inf-skip-shadow] tests %lld would-skip %lld "
+            "mismatches %lld\n",
+            (long long)tests.load(), (long long)skips.load(),
+            (long long)mismatches.load());
+  }
+};
+PropRowInfSkipShadow& propRowInfSkipShadow() {
+  static PropRowInfSkipShadow shadow;
+  return shadow;
+}
+// True when the infinite-contribution entry (val, [lb, ub]) of a side with
+// right-hand side `side` and finite activity part `act` cannot yield an
+// accepted bound change; `upper` selects the deduced bound (upper side and
+// val > 0, or lower side and val < 0).
+inline bool propRowInfEntryCannotTighten(bool upper, double side, double act,
+                                         double val, double lb, double ub,
+                                         bool integral, double feastol) {
+  const double c = (side - act) / val;
+  const double bound = upper ? ub : lb;
+  if (std::fabs(bound) == kHighsInf) return false;
+  const double margin =
+      kPropRowSkipRel * ((std::fabs(side) + std::fabs(act)) / std::fabs(val) +
+                         std::fabs(c) + std::fabs(bound) + 1.0);
+  if (upper) {
+    const double t =
+        integral ? std::ceil(ub) - feastol : ub - 1000.0 * feastol;
+    return c >= t + margin;
+  }
+  const double t =
+      integral ? std::floor(lb) + feastol : lb + 1000.0 * feastol;
+  return c <= t - margin;
+}
+}  // namespace
+
 // HBS_PROP_FUSED_CAPACITY -- a model row that propagate() scans with
 // propagateRowUpper / propagateRowLower then rescans in
 // recomputeCapacityThreshold, with the same column bounds (the scans are
@@ -1613,6 +1673,10 @@ HighsInt HighsDomain::propagateRowUpper(const HighsInt* Rindex,
   HighsInt numchgs = 0;
   const PropRowSkip skipmode =
       ninfmin == 0 ? propRowSkipMode() : PropRowSkip::kOff;
+  // HBS_PROP_ROW_INF_SKIP: the one-infinity side's pre-test (shadowed with
+  // the range pre-test)
+  const PropRowSkip infskipmode =
+      ninfmin == 1 && propRowInfSkip() ? propRowSkipMode() : PropRowSkip::kOff;
   const double skipslack = Rupper - double(minactivity);
   const double skiprowmargin =
       kPropRowSkipRel * (std::fabs(Rupper) + std::fabs(double(minactivity)));
@@ -1641,8 +1705,17 @@ HighsInt HighsDomain::propagateRowUpper(const HighsInt* Rindex,
     HighsCDouble minresact;
     double actcontribution = activityContributionMin(
         Rvalue[i], col_lower_[Rindex[i]], col_upper_[Rindex[i]]);
+    bool infskiptest = false;
     if (ninfmin == 1) {
       if (actcontribution != -kHighsInf) continue;
+      if (infskipmode != PropRowSkip::kOff) {
+        infskiptest = true;
+        wouldskip = propRowInfEntryCannotTighten(
+            Rvalue[i] > 0, Rupper, double(minactivity), Rvalue[i],
+            col_lower_[Rindex[i]], col_upper_[Rindex[i]],
+            mipsolver->isColIntegral(Rindex[i]), mipsolver->mipdata_->feastol);
+        if (wouldskip && infskipmode == PropRowSkip::kOn) continue;
+      }
 
       minresact = minactivity;
     } else {
@@ -1675,6 +1748,14 @@ HighsInt HighsDomain::propagateRowUpper(const HighsInt* Rindex,
         if (numchgs != numchgsbefore)
           shadow.mismatches.fetch_add(1, std::memory_order_relaxed);
       }
+    } else if (infskiptest && infskipmode == PropRowSkip::kShadow) {
+      PropRowInfSkipShadow& shadow = propRowInfSkipShadow();
+      shadow.tests.fetch_add(1, std::memory_order_relaxed);
+      if (wouldskip) {
+        shadow.skips.fetch_add(1, std::memory_order_relaxed);
+        if (numchgs != numchgsbefore)
+          shadow.mismatches.fetch_add(1, std::memory_order_relaxed);
+      }
     }
   }
 
@@ -1696,6 +1777,10 @@ HighsInt HighsDomain::propagateRowLower(const HighsInt* Rindex,
   HighsInt numchgs = 0;
   const PropRowSkip skipmode =
       ninfmax == 0 ? propRowSkipMode() : PropRowSkip::kOff;
+  // HBS_PROP_ROW_INF_SKIP: the one-infinity side's pre-test (shadowed with
+  // the range pre-test)
+  const PropRowSkip infskipmode =
+      ninfmax == 1 && propRowInfSkip() ? propRowSkipMode() : PropRowSkip::kOff;
   const double skipslack = double(maxactivity) - Rlower;
   const double skiprowmargin =
       kPropRowSkipRel * (std::fabs(Rlower) + std::fabs(double(maxactivity)));
@@ -1724,8 +1809,17 @@ HighsInt HighsDomain::propagateRowLower(const HighsInt* Rindex,
     HighsCDouble maxresact;
     double actcontribution = activityContributionMax(
         Rvalue[i], col_lower_[Rindex[i]], col_upper_[Rindex[i]]);
+    bool infskiptest = false;
     if (ninfmax == 1) {
       if (actcontribution != kHighsInf) continue;
+      if (infskipmode != PropRowSkip::kOff) {
+        infskiptest = true;
+        wouldskip = propRowInfEntryCannotTighten(
+            Rvalue[i] < 0, Rlower, double(maxactivity), Rvalue[i],
+            col_lower_[Rindex[i]], col_upper_[Rindex[i]],
+            mipsolver->isColIntegral(Rindex[i]), mipsolver->mipdata_->feastol);
+        if (wouldskip && infskipmode == PropRowSkip::kOn) continue;
+      }
 
       maxresact = maxactivity;
     } else {
@@ -1751,6 +1845,14 @@ HighsInt HighsDomain::propagateRowLower(const HighsInt* Rindex,
     }
     if (skipmode == PropRowSkip::kShadow) {
       PropRowSkipShadow& shadow = propRowSkipShadow();
+      shadow.tests.fetch_add(1, std::memory_order_relaxed);
+      if (wouldskip) {
+        shadow.skips.fetch_add(1, std::memory_order_relaxed);
+        if (numchgs != numchgsbefore)
+          shadow.mismatches.fetch_add(1, std::memory_order_relaxed);
+      }
+    } else if (infskiptest && infskipmode == PropRowSkip::kShadow) {
+      PropRowInfSkipShadow& shadow = propRowInfSkipShadow();
       shadow.tests.fetch_add(1, std::memory_order_relaxed);
       if (wouldskip) {
         shadow.skips.fetch_add(1, std::memory_order_relaxed);
@@ -1794,6 +1896,10 @@ void HighsDomain::propagateRowBoth(
   assert(mode != PropRowSkip::kShadow);
   const bool skipup = ninfmin == 0 && mode == PropRowSkip::kOn;
   const bool skiplo = ninfmax == 0 && mode == PropRowSkip::kOn;
+  const bool infskipup =
+      ninfmin == 1 && mode == PropRowSkip::kOn && propRowInfSkip();
+  const bool infskiplo =
+      ninfmax == 1 && mode == PropRowSkip::kOn && propRowInfSkip();
   const double upslack = Rupper - double(minactivity);
   const double upmargin =
       kPropRowSkipRel * (std::fabs(Rupper) + std::fabs(double(minactivity)));
@@ -1822,7 +1928,10 @@ void HighsDomain::propagateRowBoth(
       bool take = true;
       HighsCDouble minresact;
       if (ninfmin == 1) {
-        if (actcontribution != -kHighsInf)
+        if (actcontribution != -kHighsInf ||
+            (infskipup && propRowInfEntryCannotTighten(
+                              val > 0, Rupper, double(minactivity), val, lb,
+                              ub, mipsolver->isColIntegral(col), feastol)))
           take = false;
         else
           minresact = minactivity;
@@ -1850,7 +1959,10 @@ void HighsDomain::propagateRowBoth(
       bool take = true;
       HighsCDouble maxresact;
       if (ninfmax == 1) {
-        if (actcontribution != kHighsInf)
+        if (actcontribution != kHighsInf ||
+            (infskiplo && propRowInfEntryCannotTighten(
+                              val < 0, Rlower, double(maxactivity), val, lb,
+                              ub, mipsolver->isColIntegral(col), feastol)))
           take = false;
         else
           maxresact = maxactivity;
