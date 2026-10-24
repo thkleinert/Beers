@@ -272,6 +272,17 @@ pauses, the engine bootstrap per probe copy), not kernel cost per
 iteration; supportcase6 and nursesched-medium iterate faster on the engine
 than natively.
 
+Probe policy on the engine route that was measured and rejected (R35,
+`reports/R35-probe-policy.md`, [measured negatives](measured_negatives.md)):
+a decision-yield floor on the LP loops (nursesched-sprint02's extra LP
+refutations come at 18-27 per effort-second, OR10x500's at 6-8, and both
+sets carry the tree), and suspending base re-solves after a capped one
+until the pass's first LP refutation (irp saves one 2000-iteration
+re-solve, neos-686190 loses all 2693 LP refutations and its solve). The
+engine's extra decisions on these instances are the information the
+native pass's capped chain never reaches, so the remaining probe-time
+differences are a price, not a waste.
+
 ## Engine `sparse` (pinlp, default)
 
 `pinlp::DualSimplex` (`highs/lp_iface/pin/`) is our own sparse dual simplex:

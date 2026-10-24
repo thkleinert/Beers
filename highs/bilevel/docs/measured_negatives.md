@@ -336,6 +336,44 @@ to OFF). **Floor the probe copy's tick charge from its parent's native
 sample**, **probe restore modes chain / base / optimal**: no change to the
 pass length.
 
+### Probe policy on the engine route (R35, 2026-10-24)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R35-probe-policy.md`;
+prototype patch `r35/g1-prototype.patch`, never committed.
+**Decision-yield floor** (`HBS_PROBE_YIELD_GATE` / `_WINDOW`: stop an LP
+loop of an engine pass once its decisions over the trailing W effort-s fall
+below theta x W). Exact prefix simulation over 96 pass censuses (R33 seed panel + R35): no (W,
+theta) cuts nursesched-sprint02's good-start row loop (420 LP refutations,
+15.6 effort-s, 18-27 per effort-s) without cutting OR10x500-0.50_2's
+(88 refutations, 6-8 per effort-s); the gainers' LP loops are too short to
+reach a window. Live, W=3 theta=6: OR10x500 88 -> 18 sides, total 1.23x at
+seeds 0 and 3 (nodes +35-48 %); nursesched good start (PADM floor off) seed 4
+pass 16.4 -> 4.8 s but nodes 113 -> 592 (total 44.3 -> 24.9 s), seed 2
+26.2 -> 12.4 s; nursesched default seed 0 1043 -> 1022 sides and
+11.7 -> 37.4 s (59 -> 1771 nodes). The engine's extra LP refutations are
+worth their price where they come at a moderate rate, and their rate does
+not tell the instances apart (cost per decision, LP solves per decision,
+iterations per decision relative to the root LP, base objective movement,
+re-solve pivots and decision cascades were all checked; nursesched sits
+mid-pack in each). **Rebase hold** (`HBS_PIN_PROBE_REBASE_HOLD`: no base
+re-solve after a capped one until the pass's first LP refutation): irp
+saves one capped 2000-iteration re-solve (pass LP 2.33 -> 2.03 s, same
+1643 sides), but neos-686190's first re-solve caps and the next one
+converges at the same signal (sweep decisions only, no LP refutation):
+held, its sides start from the capped state, never refute, and the pass
+keeps 981 of 3674 sides; full runs seeds 0/1 go from Optimal in 196 / 183 s
+to the time limit at 3.5 / 3.1 % gap. The two-capout stop
+(`kRebaseCapoutStop`) stays.
+**mushroom-best per-iteration gap**: not a phase / leaving-row lever. The
+engine's sides cost 241-282 us per iteration whether chained from a capped
+state or restored from the base, and native's converged sides cost 249-374;
+only native's capped chained sides are cheap (68-127 us, dual phase 1, R21),
+and those decide nothing in either arm. Both passes end at the dead-tail
+gate after 2 effort-s with the same single (propagation) decision; the
+engine charges 75-92k ticks per iteration against native's 155-173k, so
+its tail lasts longer in wall. The tick clamp (`HBS_PIN_TICKS_FLOOR`) never
+arms on the probe copy (no native iterations sampled there).
+
 ### Lambda-cleanup lane on the time-limited set (R31, 2026-10-24)
 
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R31-cleanup-lane-tl.md`.
