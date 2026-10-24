@@ -1017,6 +1017,36 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
     rl[i] = v;
     ru[i] = v;
   }
+  static const bool lane_stats = std::getenv("HBS_FACE_CANON_STATS") != nullptr;
+  if (lane_stats) {
+    // R39 anatomy: path delta (node bounds that moved since the previous
+    // call) and fix-status flips of columns / rows.
+    const bool have = face_prev_lo_.size() == (size_t)ncol &&
+                      face_prev_rfix_.size() == (size_t)nrow;
+    face_prev_lo_.resize(ncol);
+    face_prev_up_.resize(ncol);
+    face_prev_fix_.resize(ncol);
+    face_prev_rfix_.resize(nrow);
+    for (HighsInt j = 0; j < ncol; ++j) {
+      const uint8_t f = cl[j] == cu[j] && m.col_lower[j] < m.col_upper[j];
+      if (have) {
+        stats.path_cols += m.col_lower[j] != face_prev_lo_[j] ||
+                           m.col_upper[j] != face_prev_up_[j];
+        stats.fix_flips += f != face_prev_fix_[j];
+      }
+      face_prev_lo_[j] = m.col_lower[j];
+      face_prev_up_[j] = m.col_upper[j];
+      face_prev_fix_[j] = f;
+    }
+    for (HighsInt i = 0; i < nrow; ++i) {
+      const uint8_t f = std::fabs(rd[i]) > dtol;
+      if (have) stats.row_fix_flips += f != face_prev_rfix_[i];
+      face_prev_rfix_[i] = f;
+    }
+    stats.t_bounds += std::chrono::duration<double>(
+                          std::chrono::steady_clock::now() - t0)
+                          .count();
+  }
 
   // Persistent face LP on the MIP's selected LP backend (lp_backend): rebuilt
   // from the node LP (with the node basis as its start) only when the LP's
@@ -1079,6 +1109,8 @@ bool HighsLpRelaxation::faceCanonicalLane(
         break;
       }
     }
+  static const bool lane_stats = std::getenv("HBS_FACE_CANON_STATS") != nullptr;
+  const auto te0 = lane_stats ? std::chrono::steady_clock::now() : t0;
   bool ready = false;
   if (rebuild) {
     ++stats.rebuilds;
@@ -1122,6 +1154,7 @@ bool HighsLpRelaxation::faceCanonicalLane(
         }
       if (face_edit_index_.empty()) continue;
       const LpIndex num = (LpIndex)face_edit_index_.size();
+      (pass == 0 ? stats.edit_cols : stats.edit_rows) += num;
       ready = (pass == 0 ? L.changeColBounds(num, face_edit_index_.data(),
                                              face_edit_lower_.data(),
                                              face_edit_upper_.data())
@@ -1158,9 +1191,19 @@ bool HighsLpRelaxation::faceCanonicalLane(
     request.hints = lane_hint ? kLpHintBilevelCleanup : kLpHintNone;
     const double effort0 = L.effort();
     LpSolveResult res;
+    const auto ts0 = lane_stats ? std::chrono::steady_clock::now() : t0;
     const LpReturn rs = L.solve(request, res);
+    const auto ts1 = lane_stats ? std::chrono::steady_clock::now() : t0;
     stats.ticks += L.effort() - effort0;
     stats.iters += std::max<LpCount>(0, res.simplex_iterations);
+    if (lane_stats) {
+      stats.t_edits += std::chrono::duration<double>(ts0 - te0).count();
+      stats.t_solve += std::chrono::duration<double>(ts1 - ts0).count();
+      stats.warm_solves += !rebuild;
+      const LpCount it = std::max<LpCount>(0, res.simplex_iterations);
+      stats.hist[it == 0 ? 0 : it == 1 ? 1 : it == 2 ? 2 : it <= 5 ? 3
+                 : it <= 10 ? 4 : it <= 20 ? 5 : it <= 50 ? 6 : 7]++;
+    }
     if (rs != LpReturn::kError && res.status == LpStatus::kOptimal &&
         L.primalValuesValid()) {
       const std::vector<double>& z = L.colValues();
@@ -1170,6 +1213,16 @@ bool HighsLpRelaxation::faceCanonicalLane(
         out = z;
         ok = true;
         ++stats.ok;
+        if (lane_stats) {
+          const std::vector<double>& xn = lpsolver->colValues();
+          double md = 0.0;
+          for (HighsInt j = 0; j < ncol; ++j)
+            md = std::max(md, std::fabs(z[j] - xn[j]));
+          stats.same_point += md <= 1e-9;
+          stats.t_extract += std::chrono::duration<double>(
+                                 std::chrono::steady_clock::now() - ts1)
+                                 .count();
+        }
         // Invariance check (HBS_FACE_CANON_CHECK=1, diagnostic): re-solve
         // the same face LP cold (a different start vertex) and compare the
         // points and the face objective.  The lane is then restored to the

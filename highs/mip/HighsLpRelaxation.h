@@ -514,6 +514,15 @@ class HighsLpRelaxation {
     double seconds = 0.0, check_maxdiff = 0.0, setup_seconds = 0.0;
     double check_maxobjdiff = 0.0;
     double ticks = 0.0;
+    // R39 lane anatomy (filled only with HBS_FACE_CANON_STATS): iterations
+    // per solve in buckets 0, 1, 2, 3-5, 6-10, 11-20, 21-50, > 50; edits
+    // sent; node-bound changes since the previous call (the path delta) and
+    // fix-status flips; returned point equal to the node point; seconds
+    // split into face bounds / edit send / solve / extraction.
+    long long hist[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    long long edit_cols = 0, edit_rows = 0, path_cols = 0, fix_flips = 0,
+              row_fix_flips = 0, same_point = 0, warm_solves = 0;
+    double t_bounds = 0.0, t_edits = 0.0, t_solve = 0.0, t_extract = 0.0;
   };
   bool faceCanonicalPoint(const std::vector<double>& cost, double dtol,
                           std::vector<double>& out, FaceCanonStats& stats);
@@ -535,6 +544,10 @@ class HighsLpRelaxation {
   int64_t face_sig_nnz_ = -1;
   std::vector<double> face_col_lower_, face_col_upper_, face_row_lower_,
       face_row_upper_;
+  // R39 anatomy only (HBS_FACE_CANON_STATS): the previous call's node
+  // bounds and fix marks.
+  std::vector<double> face_prev_lo_, face_prev_up_;
+  std::vector<uint8_t> face_prev_fix_, face_prev_rfix_;
   bool s2_shadow_valid = false;
   long long s2_seq = 0;
   // Zero-copy view of A, column-wise (model rows, then cut rows, in each
