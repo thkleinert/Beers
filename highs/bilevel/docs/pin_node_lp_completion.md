@@ -635,3 +635,25 @@ of 0.97 was within that noise. The follow-up rounds R30 (policy cost,
 no change), R31 (cleanup lane on time-limited trees) and R33 (probe route
 on large LPs) are reported in `~/benchmarks/pin-node-lp-20261018/reports/`.
 
+
+## 12. Defaults changed after the audit (R31, R33 seed panels of 2026-10-24)
+
+Two knobs that were opt-in on the audited tip are default-on since the
+merges `13c8f5207` (R31) and `02ab813ba` (R33); the audit's engine and
+policy contrasts of section 10 were measured without them. Both decisions
+rest on five-seed panels at 300 s (`-j 1`, timing grade), reported in
+`~/benchmarks/pin-node-lp-20261018/reports/R31-cleanup-lane-tl.md` (section
+5) and `R33-probe-large-lp.md` (section 6); no stop-the-line entry in
+either (350 runs).
+
+| knob, new default | class | where it acts | seed-panel evidence |
+|---|---|---|---|
+| `HBS_LAMBDA_CLEANUP_BACKOFF=1` (`ccc65885a`) | b (also native cleanup LPs; `--preset legacy-search` sets `0`) | a cleanup worker whose warm solve hit its iteration or time limit skips the cold retry and its next `2^k - 1` calls | co-100 / nursesched-medium / s250r10 / supportcase6: nodes reached 16.7x / 29.6x / 8.1x / 3.8x on every seed, cleanup seconds 210 -> 137 / 277 -> 76 / 158 -> 127 / 118 -> 42, co-100 gap better 5/5 seeds, the other three gaps equal; W2 (eilB101, air04/05, l152lav, mod010) and the controls bitwise identical at seed 0; air04_0_100 nodes 0.975x with the gap alternating between the default's own two seed values |
+| `HBS_PIN_PROBE_NATIVE_NNZ=500000` with `_ROWS=10000` (`80ce27442`) | c-mechanics (engine route only) | a root probe pass on an LP of at least that size runs natively with the pre-feature mechanics | gate = the `HBS_PIN_NODE_LP=0` pass (evals, LP solves, iterations, decided sides) at 25/25 instance-seeds on square47, co-100, s250r10, supportcase6, nursesched-medium-hint03; probe time vs the engine 0.85 / 0.82 / 0.69 / 0.92 / 1.10 (the last at most 2.5 s); final gaps unchanged; the 9 controls below the gate never trigger it (decided sides 45/45, solved trees identical) |
+
+Dropped on the same evidence: `HBS_LAMBDA_CLEANUP_ITER_CAP` (code removed
+in `1a02c19c7`; air04-0.1 total 1.73x slower on 5/5 seeds, l152lav gap
+0.45 -> 1.75 %, and it cancels the back-off's co-100 gain because a capped
+call returns before the futility check), recorded in
+`measured_negatives.md`. The campaign binary that carries both defaults is
+the next whole-solver measurement; only instances with huge LPs can move.
