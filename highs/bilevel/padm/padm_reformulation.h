@@ -538,6 +538,7 @@ namespace highs::bilevel
       struct FloorBase
       {
 	double price = 0.0, scan = 0.0, aux = 0.0;
+	double nz = 0.0;  ///< nnz(A) at the start of the solve
 	bool cold = false;
       };
     private:

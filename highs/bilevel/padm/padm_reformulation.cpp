@@ -104,7 +104,7 @@ model_floor(const Highs& m, const PadmReformulation::FloorBase& b)
   return kFloor.price * (m.cumulativePriceWork() - b.price)
     + kFloor.scan * (m.cumulativeScanWork() - b.scan)
     + kFloor.aux * (m.cumulativeAuxSolveTick() - b.aux)
-    + (b.cold ? kFloor.cold_nz * double(m.getLp().a_matrix_.numNz()) : 0.0);
+    + (b.cold ? kFloor.cold_nz * b.nz : 0.0);
 }
 
 // One block solve's work: the larger of its factor work (update ticks +
@@ -299,6 +299,9 @@ PadmReformulation::begin_solve(const Highs& m, double time_limit)
 	floor_base_.scan = m.cumulativeScanWork();
 	floor_base_.aux = m.cumulativeAuxSolveTick();
 	floor_base_.cold = !m.getBasis().valid;
+	// read here, not in the clamp callback: during the simplex run Highs
+	// has moved its LP into the solver instance, so getLp() is empty there
+	floor_base_.nz = double(m.getLp().a_matrix_.numNz());
 	trace_run_time0_ = m.getRunTime();
 	trace_time_limit_ = time_limit;
       }
