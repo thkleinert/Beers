@@ -657,3 +657,23 @@ in `1a02c19c7`; air04-0.1 total 1.73x slower on 5/5 seeds, l152lav gap
 call returns before the futility check), recorded in
 `measured_negatives.md`. The campaign binary that carries both defaults is
 the next whole-solver measurement; only instances with huge LPs can move.
+
+**Confirmation campaign (`177665647`, 2026-10-24).** Two arms (ON, OFF)
+on both families, compared against the archived `64a9de5ec` arms of the
+same campaign dirs (same box, same CPUs; reports
+`RESULTS-177665647.md` in `~/benchmarks/pin-node-lp-{espresso,lungo}-20261019/reports/`).
+No stop-the-line entry across the four arms; solved counts unchanged
+(espresso 139 / 138, lungo 243 / 240).
+
+| contrast | espresso total | espresso B&B | lungo total | lungo B&B |
+|---|---|---|---|---|
+| OFF / ON (new tip) | 1.213 | 1.197 | 1.215 | 1.177 |
+| old ON / new ON | 1.002 | 1.002 | 1.001 | 1.002 |
+| old OFF / new OFF | 0.993 | 0.995 | 0.996 | 0.997 |
+
+The two defaults are neutral on every solved instance (as the panels
+predicted: only time-limited huge-LP trees can move). At the time limit the
+new ON reaches more nodes (old / new node geomean 0.62 espresso over 14
+instances, 0.74 lungo over 20, median 0.98 / 1.00, i.e. the back-off
+instances) with gaps equal on 13 / 14 of them and the rest within seed
+noise (espresso 3 better, lungo 4 better / 3 worse).
