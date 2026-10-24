@@ -507,7 +507,7 @@ int HighsLpRelaxation::pinProbeChainRows() {
   return rows;
 }
 
-// R33 (HBS_PIN_PROBE_NATIVE_NNZ, default 0 = off; rows gate
+// R33 (HBS_PIN_PROBE_NATIVE_NNZ, default 500000, 0 = off; rows gate
 // HBS_PIN_PROBE_NATIVE_ROWS, default 10000): probe passes on an LP with at
 // least that many nonzeros and rows stay native, with the pre-feature pass
 // mechanics (no checkpoint, no rebase, no pre-sniff warm solve, no
@@ -522,7 +522,7 @@ bool HighsLpRelaxation::pinProbeSizeNative() const {
   static const std::pair<long long, long long> gate = [] {
     const char* n = std::getenv("HBS_PIN_PROBE_NATIVE_NNZ");
     const char* r = std::getenv("HBS_PIN_PROBE_NATIVE_ROWS");
-    return std::make_pair(n ? std::max(0LL, std::atoll(n)) : 0LL,
+    return std::make_pair(n ? std::max(0LL, std::atoll(n)) : 500000LL,
                           r ? std::max(0LL, std::atoll(r)) : 10000LL);
   }();
   if (gate.first <= 0) return false;

@@ -307,7 +307,7 @@ class HighsLpRelaxation {
   static bool pinProbeCopiesEnabled(const HighsOptions& options);
   void setPinProbeContext(bool on) { pin_probe_context_ = on; }
   bool pinProbeContext() const { return pin_probe_context_; }
-  // R33 (HBS_PIN_PROBE_NATIVE_NNZ, default 0 = off; HBS_PIN_PROBE_NATIVE_ROWS,
+  // R33 (HBS_PIN_PROBE_NATIVE_NNZ, default 500000, 0 = off; HBS_PIN_PROBE_NATIVE_ROWS,
   // default 10000): a probe pass on an LP with at least that many nonzeros
   // and rows runs natively (probePass drops the copy's probe context).
   bool pinProbeSizeNative() const;

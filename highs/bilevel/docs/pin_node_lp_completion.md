@@ -435,8 +435,8 @@ the policy-only contrast on a pure native arm (A / L0): 0.97x espresso and
   iteration. On co-100 and supportcase6 the base re-solves cap out. On
   supportcase6 and nursesched-medium there are more LP solves than native's
   cap-out pauses allow. Each probe copy also pays the engine bootstrap. The
-  opt-in gate `HBS_PIN_PROBE_NATIVE_NNZ` / `_ROWS` runs those passes
-  natively. Seed panel 0-4:
+  gate `HBS_PIN_PROBE_NATIVE_NNZ` / `_ROWS` (default 500000 / 10000 since
+  the R33 merge) runs those passes natively. Seed panel 0-4:
   - it reproduces the `HBS_PIN_NODE_LP=0` pass exactly (evals, LP solves,
     iterations, decided sides) on square47, co-100, supportcase6,
     nursesched-medium-hint03 and s250r10 at 25/25 instance-seeds;

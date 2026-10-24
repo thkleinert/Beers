@@ -259,8 +259,8 @@ below 200 us per capped iteration keep the engine without a native sample.
 Report line `PIN_NODE_PROBE_GUARD` (verdict, sampled iterations and wall
 per iteration of both solvers, ratio).
 
-Large-LP size gate (R33, `reports/R33-probe-large-lp.md`, opt-in):
-`HBS_PIN_PROBE_NATIVE_NNZ=N` (default 0, off) with
+Large-LP size gate (R33, `reports/R33-probe-large-lp.md`, default on since
+the R33 merge): `HBS_PIN_PROBE_NATIVE_NNZ=N` (default 500000, 0 = off) with
 `HBS_PIN_PROBE_NATIVE_ROWS` (10000) runs every probe pass on an LP with at
 least N nonzeros and that many rows natively, with the pre-feature
 mechanics (no checkpoint, rebase, sniff engine or cap-out miss run); the
