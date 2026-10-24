@@ -1500,9 +1500,23 @@ constexpr double kPropRowSkipRel = 1e-12;
 // True when entry (val, column bounds [lb, ub]) of a row with slack `slack`
 // cannot yield an accepted bound change; `rowmargin` is kPropRowSkipRel
 // times the magnitudes of the row side and its activity.
+// HBS_PROP_ROW_SKIP_REL -- the pre-test also applies adjustedUb / adjustedLb's
+// relative-improvement rule for continuous columns with two finite bounds:
+// a candidate bound is accepted only if it moves the bound by at least 30 %
+// of the range ub - lb, and the move is slack / |a_j|.  A move above
+// 0.7 (1 + 1e-9) of the range (on the margin-reduced slack, and above
+// epsilon so the snap to the opposite bound cannot apply) leaves a relative
+// improvement below 0.3 - 7e-10 and is rejected there.
+bool propRowSkipRel() {
+  static const bool on =
+      highs::bilevel::util::hbs_env_on("HBS_PROP_ROW_SKIP_REL", true);
+  return on;
+}
+constexpr double kPropRowSkipRelImprove = 0.7 * (1.0 + 1e-9);
 inline bool propRowEntryCannotTighten(double val, double lb, double ub,
                                       bool integral, double slack,
-                                      double rowmargin, double epsilon) {
+                                      double rowmargin, double epsilon,
+                                      bool relrule) {
   const double a = std::fabs(val);
   const double margin =
       rowmargin +
@@ -1514,7 +1528,10 @@ inline bool propRowEntryCannotTighten(double val, double lb, double ub,
   const double range = a * (ub - lb);  // +inf for an infinite bound
   if (!(range >= 0.0)) return false;   // inconsistent bounds or NaN
   const double s = slack - margin;
-  return s >= range && s > a * epsilon;
+  if (!(s > a * epsilon)) return false;
+  if (s >= range) return true;
+  return relrule && !integral && range != kHighsInf &&
+         s > kPropRowSkipRelImprove * range;
 }
 
 // HBS_PROP_FUSED_CAPACITY -- a model row that propagate() scans with
@@ -1571,6 +1588,7 @@ HighsInt HighsDomain::propagateRowUpper(const HighsInt* Rindex,
   const double skiprowmargin =
       kPropRowSkipRel * (std::fabs(Rupper) + std::fabs(double(minactivity)));
   const double skipeps = mipsolver->mipdata_->epsilon;
+  const bool skiprel = propRowSkipRel();
   for (HighsInt i = 0; i != Rlen; ++i) {
     if (capacity) {
       // recomputeCapacityThreshold's loop body, fused (see HBS_PROP_FUSED_CAPACITY)
@@ -1587,7 +1605,7 @@ HighsInt HighsDomain::propagateRowUpper(const HighsInt* Rindex,
       wouldskip = propRowEntryCannotTighten(
           Rvalue[i], col_lower_[Rindex[i]], col_upper_[Rindex[i]],
           mipsolver->isColIntegral(Rindex[i]), skipslack, skiprowmargin,
-          skipeps);
+          skipeps, skiprel);
       if (wouldskip && skipmode == PropRowSkip::kOn) continue;
     }
     const HighsInt numchgsbefore = numchgs;
@@ -1653,6 +1671,7 @@ HighsInt HighsDomain::propagateRowLower(const HighsInt* Rindex,
   const double skiprowmargin =
       kPropRowSkipRel * (std::fabs(Rlower) + std::fabs(double(maxactivity)));
   const double skipeps = mipsolver->mipdata_->epsilon;
+  const bool skiprel = propRowSkipRel();
   for (HighsInt i = 0; i != Rlen; ++i) {
     if (capacity) {
       // recomputeCapacityThreshold's loop body, fused (see HBS_PROP_FUSED_CAPACITY)
@@ -1669,7 +1688,7 @@ HighsInt HighsDomain::propagateRowLower(const HighsInt* Rindex,
       wouldskip = propRowEntryCannotTighten(
           Rvalue[i], col_lower_[Rindex[i]], col_upper_[Rindex[i]],
           mipsolver->isColIntegral(Rindex[i]), skipslack, skiprowmargin,
-          skipeps);
+          skipeps, skiprel);
       if (wouldskip && skipmode == PropRowSkip::kOn) continue;
     }
     const HighsInt numchgsbefore = numchgs;
