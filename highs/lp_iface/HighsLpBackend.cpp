@@ -3881,7 +3881,14 @@ void HighsLpBackend::noteCleanEditRange(int kind, LpIndex from, LpIndex to) {
 bool HighsLpBackend::cleanLaneShaped(const LpSolveRequest& request,
                                      LpCount iteration_limit) const {
   if (clean_refused_ || node_lp_trace_ || chain_ || num_crossed_ != 0) return false;
-  if (effectiveMethod(request.method) != LpMethod::kDualSimplex) return false;
+  // R39: a primal request is the lane's cold primal start from the basis
+  // the caller just set (setBasis marks the lane cold); any other primal
+  // request stays native.
+  const LpMethod method = effectiveMethod(request.method);
+  if (method != LpMethod::kDualSimplex &&
+      !(method == LpMethod::kPrimalSimplex && clean_ds_ && clean_need_cold_ &&
+        request.start != LpStart::kCold && highs_.getBasis().valid))
+    return false;
   if (request.presolve == LpToggle::kOn || iteration_limit <= 0 || request.time_limit <= 0)
     return false;
   if (request.interrupt && request.interrupt->load(std::memory_order_relaxed)) return false;
@@ -4091,7 +4098,22 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
     if (request.start != LpStart::kCold && highs_.getBasis().valid)
       fromHighsBasis(highs_.getBasis(), basis);
     const auto slack_start = std::chrono::steady_clock::now();
-    res = ds.solveFromBasis(basis, req, pinlp::WeightMode::kExactIfSmall, &clean_edits_);
+    // R39 cold primal start (cleanLaneShaped admitted it): primal phase 2
+    // from the given basis, DSE weights carried from the live state.
+    const bool primal_start =
+        effectiveMethod(request.method) == LpMethod::kPrimalSimplex && basis.valid;
+    pinlp::PinRequest creq = req;
+    if (primal_start) creq.method = pinlp::PinMethod::kPrimal;
+    const int64_t infeas0 = ds.counters().primalColdInfeasible;
+    res = ds.solveFromBasis(basis, creq,
+                            primal_start ? pinlp::WeightMode::kCarry
+                                         : pinlp::WeightMode::kExactIfSmall,
+                            &clean_edits_);
+    if (primal_start) {
+      ++clean_stats_.primal_starts;
+      clean_stats_.primal_start_iterations += res.iterations;
+      clean_stats_.primal_start_infeasible += ds.counters().primalColdInfeasible - infeas0;
+    }
     ++clean_stats_.cold;
     if (!basis.valid) {
       ++clean_stats_.cold_slack;
@@ -4444,6 +4466,10 @@ void HighsLpBackend::reportCleanLane() const {
   if (s.cold_slack)
     std::fprintf(stderr, " cold_slack=%lld cold_slack_iters=%lld cold_slack_seconds=%.6f", (long long)s.cold_slack,
                  (long long)s.cold_slack_iterations, s.cold_slack_seconds);
+  if (s.primal_starts)
+    std::fprintf(stderr, " primal_starts=%lld primal_start_iters=%lld primal_start_infeasible=%lld",
+                 (long long)s.primal_starts, (long long)s.primal_start_iterations,
+                 (long long)s.primal_start_infeasible);
   if (s.sec_runs)
     std::fprintf(stderr,
                  " secondary=runs:%lld,skipped:%lld,accepted:%lld,moved:%lld,not_optimal:%lld,obj_rejects:%lld,"

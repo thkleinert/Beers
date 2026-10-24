@@ -153,7 +153,10 @@ struct PinResult {
   double seconds = 0;
 };
 
-enum class WeightMode { kExactIfSmall = 0, kExact, kUnit };
+// kCarry (R39): the DSE weights of variables that stay basic are carried
+// from the live state (unit for the others, unit without a live state);
+// never seeded exactly.
+enum class WeightMode { kExactIfSmall = 0, kExact, kUnit, kCarry };
 
 struct Counters {
   int64_t solves = 0;
@@ -195,6 +198,8 @@ struct Counters {
   int64_t costEditsBasic = 0;
   int64_t costEditSolves = 0;
   int64_t primalEntries = 0;
+  int64_t primalColdStarts = 0;      // R39: cold primal starts (kPrimal) ...
+  int64_t primalColdInfeasible = 0;  // ... whose installed vertex was infeasible
   int64_t primalRuns = 0;
   int64_t primalPhase2Iterations = 0;
   int64_t primalFlips = 0;
@@ -373,13 +378,17 @@ class DualSimplex {
 
   // Cold start from statuses (LpBasis col/row status; an invalid basis
   // means the slack basis).  bounds (optional) are installed first without
-  // any pin algebra (the basis is rebuilt anyway).
+  // any pin algebra (the basis is rebuilt anyway).  request.method kPrimal
+  // (R39): the install keeps every reduced-cost sign; when the installed
+  // vertex is primal feasible, primal phase 2 runs from it and the dual
+  // loop finishes (as a warm primal entry); otherwise the dual repair and
+  // loop run as for any cold start.
   PinResult solveFromBasis(const LpBasis& basis, const PinRequest& request,
                            WeightMode weights = WeightMode::kExactIfSmall,
                            const PinEdits* bounds = nullptr);
   // Installs a basis without iterating (factor, recompute, weights, dual
   // feasibility fix).  false: not factorable.
-  bool installBasis(const LpBasis& basis, WeightMode weights);
+  bool installBasis(const LpBasis& basis, WeightMode weights, bool fixDual = true);
   // Warm solve after bound edits.
   PinResult solve(const PinEdits& edits, const PinRequest& request);
 

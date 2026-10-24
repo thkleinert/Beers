@@ -466,6 +466,18 @@ struct FaceCanonCounters {
                  fallback, lp.check_calls, lp.check_diff, lp.check_maxdiff,
                  lp.ticks, node_ticks, gated, viol_raw, symdiff, setdiff_calls,
                  lp.dd_nonbasic, lp.check_maxobjdiff);
+    std::fprintf(stdout,
+                 "[face-canon-lane] warm %lld hist %lld,%lld,%lld,%lld,%lld,%lld,"
+                 "%lld,%lld edits col %lld row %lld path_cols %lld fix_flips "
+                 "%lld row_fix_flips %lld same_point %lld t_bounds %.3f "
+                 "t_edits %.3f t_solve %.3f t_extract %.3f node_starts %lld "
+                 "node_start_iters %lld node_start_offs %lld\n",
+                 lp.warm_solves, lp.hist[0], lp.hist[1], lp.hist[2], lp.hist[3],
+                 lp.hist[4], lp.hist[5], lp.hist[6], lp.hist[7], lp.edit_cols,
+                 lp.edit_rows, lp.path_cols, lp.fix_flips, lp.row_fix_flips,
+                 lp.same_point, lp.t_bounds, lp.t_edits, lp.t_solve,
+                 lp.t_extract, lp.node_starts, lp.node_start_iters,
+                 lp.node_start_offs);
     std::fflush(stdout);
   }
 };
@@ -498,16 +510,47 @@ double faceCanonHash(uint64_t a, uint64_t b) {
 // only.  The generic weights make ties on the face unlikely; they do not
 // guarantee a unique minimiser (face identification from approximate duals
 // and the LP tolerances decide the rest; docs: branching_policies.md).
+// The objective depends only on the model, the LP width and the mode, so a
+// caller may keep it across nodes (FaceCostCache, R39): rebuilt when the
+// MIP data, its restart count, the width, the mode or the pair lists change.
+struct FaceCostCache {
+  const void* mipdata = nullptr;
+  HighsInt restarts = -1, ncol = -1;
+  int mode = -1;
+  size_t pairs = 0, row_pairs = 0, ar = 0;
+  std::vector<double> cost;
+  bool matches(const HighsMipSolver& ms, HighsInt n, int md) const {
+    const HighsMipSolverData& d = *ms.mipdata_;
+    return mipdata == (const void*)&d && restarts == d.numRestarts &&
+           ncol == n && mode == md &&
+           pairs == ms.model_->bilevel_.pairs.size() &&
+           row_pairs == ms.model_->bilevel_.row_pairs.size() &&
+           ar == d.ARindex_.size() && cost.size() == (size_t)n;
+  }
+  void key(const HighsMipSolver& ms, HighsInt n, int md) {
+    const HighsMipSolverData& d = *ms.mipdata_;
+    mipdata = &d;
+    restarts = d.numRestarts;
+    ncol = n;
+    mode = md;
+    pairs = ms.model_->bilevel_.pairs.size();
+    row_pairs = ms.model_->bilevel_.row_pairs.size();
+    ar = d.ARindex_.size();
+  }
+};
 bool faceCanonPoint(const HighsMipSolver& mipsolver, HighsComplBranchPointLp& lp,
-                    HighsInt ncol, int mode, std::vector<double>& out) {
+                    HighsInt ncol, int mode, std::vector<double>& out,
+                    FaceCostCache* cache = nullptr) {
   const HighsMipSolverData& mipdata = *mipsolver.mipdata_;
-  static const double eps = [] {
-    const char* e = std::getenv("HBS_FACE_CANON_EPS");
-    return e ? std::atof(e) : 1e-3;
-  }();
   static const double dtol = [] {
     const char* e = std::getenv("HBS_FACE_CANON_DTOL");
     return e ? std::atof(e) : 1e-7;
+  }();
+  if (cache != nullptr && cache->matches(mipsolver, ncol, mode))
+    return lp.faceOptimum(cache->cost, dtol, out, faceCanonStats().lp);
+  static const double eps = [] {
+    const char* e = std::getenv("HBS_FACE_CANON_EPS");
+    return e ? std::atof(e) : 1e-3;
   }();
   // Every weight pushes its column towards a FINITE global bound (+ for a
   // finite lower bound, - for an upper-only one, 0 for a free column), so
@@ -560,6 +603,11 @@ bool faceCanonPoint(const HighsMipSolver& mipsolver, HighsComplBranchPointLp& lp
           cost[mipdata.ARindex_[q]] += w * mipdata.ARvalue_[q];
     }
     if (!primal_only) cost[p.second] += dir(p.second) * faceCanonHash(k, 4);
+  }
+  if (cache != nullptr) {
+    cache->key(mipsolver, ncol, mode);
+    cache->cost = std::move(cost);
+    return lp.faceOptimum(cache->cost, dtol, out, faceCanonStats().lp);
   }
   return lp.faceOptimum(cost, dtol, out, faceCanonStats().lp);
 }
@@ -622,6 +670,7 @@ class FaceCanonicalStrategy : public ComplementarityBranchingPointStrategy {
   int mode_;
   HighsComplBranchPoint::Cleanup cleanup_;
   std::vector<double> point_;
+  FaceCostCache cost_cache_;
 };
 
 bool faceCanonTrialEnv() {
@@ -750,23 +799,38 @@ HighsComplBranchPoint FaceCanonicalStrategy::prepare(
     return bp;
   }
   if (!faceCanonPoint(mipsolver, *ctx.lp, (HighsInt)ctx.node_point.size(),
-                      mode_, point_))
+                      mode_, point_, &cost_cache_))
     return bp;
+  // The violated-pair counts feed the trial and the HBS_FACE_CANON_STATS
+  // line only; otherwise the engine needs just "does the point leave a
+  // violated pair" (resolves_all), so the scan stops at the first one and
+  // skips the node point (R39).
+  static const bool full_count = std::getenv("HBS_FACE_CANON_STATS") != nullptr;
   HighsInt nviol = 0, nraw = 0, nsym = 0;
-  for (HighsInt i = 0; i < mipdata.numComplementarityPairs(); ++i) {
-    const auto pv = mipdata.complementarityPairValue(i, point_, &ctx.localdom);
-    const bool vf = pv.valid && pv.violation > mipdata.feastol;
-    const auto pr =
-        mipdata.complementarityPairValue(i, ctx.node_point, &ctx.localdom);
-    const bool vr = pr.valid && pr.violation > mipdata.feastol;
-    nviol += vf;
-    nraw += vr;
-    nsym += vf != vr;
+  if (full_count || ss.trial_pending) {
+    for (HighsInt i = 0; i < mipdata.numComplementarityPairs(); ++i) {
+      const auto pv = mipdata.complementarityPairValue(i, point_, &ctx.localdom);
+      const bool vf = pv.valid && pv.violation > mipdata.feastol;
+      const auto pr =
+          mipdata.complementarityPairValue(i, ctx.node_point, &ctx.localdom);
+      const bool vr = pr.valid && pr.violation > mipdata.feastol;
+      nviol += vf;
+      nraw += vr;
+      nsym += vf != vr;
+    }
+    fcs.viol_raw += nraw;
+    fcs.symdiff += nsym;
+    fcs.setdiff_calls += nsym > 0;
+    fcs.viol_face += nviol;
+  } else {
+    for (HighsInt i = 0; i < mipdata.numComplementarityPairs(); ++i) {
+      const auto pv = mipdata.complementarityPairValue(i, point_, &ctx.localdom);
+      if (pv.valid && pv.violation > mipdata.feastol) {
+        nviol = 1;
+        break;
+      }
+    }
   }
-  fcs.viol_raw += nraw;
-  fcs.symdiff += nsym;
-  fcs.setdiff_calls += nsym > 0;
-  fcs.viol_face += nviol;
   if (ss.trial_pending) {
     static const int tn = faceTrialEnvInt("HBS_FACE_TRIAL_NODES", 20);
     static const double tr = [] {
@@ -972,7 +1036,8 @@ std::unique_ptr<ComplementarityBranchingPointStrategy> createConfiguredStrategy(
 // The engine's LP service for the strategy: the node relaxation.
 class NodeRelaxationPointLp : public HighsComplBranchPointLp {
  public:
-  explicit NodeRelaxationPointLp(HighsLpRelaxation& lp) : lp_(lp) {}
+  NodeRelaxationPointLp(HighsLpRelaxation& lp, HighsInt depth)
+      : lp_(lp), depth_(depth) {}
   bool optimal() const override {
     return lp_.getStatus() == HighsLpRelaxation::Status::kOptimal;
   }
@@ -980,11 +1045,12 @@ class NodeRelaxationPointLp : public HighsComplBranchPointLp {
   bool faceOptimum(const std::vector<double>& cost, double dual_tolerance,
                    std::vector<double>& out,
                    HighsLpRelaxation::FaceCanonStats& stats) override {
-    return lp_.faceCanonicalPoint(cost, dual_tolerance, out, stats);
+    return lp_.faceCanonicalPoint(cost, dual_tolerance, out, stats, depth_);
   }
 
  private:
   HighsLpRelaxation& lp_;
+  HighsInt depth_;  // the node's depth (face-LP start rule, R39)
 };
 
 // An engine-usable strategy point: one finite value per column.
@@ -1053,7 +1119,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
     state.point_strategy = createConfiguredStrategy(*mipsolver.options_mip_);
   HighsComplBranchPoint bpoint;
   {
-    NodeRelaxationPointLp point_lp(*lp);
+    NodeRelaxationPointLp point_lp(*lp, (HighsInt)getCurrentDepth());
     const HighsComplBranchPointContext pctx{
         mipsolver, rawsol,       localdom, (HighsInt)getCurrentDepth(),
         inheuristic, &point_lp, mipdata.compl_branch_point_};
