@@ -48,7 +48,9 @@ struct Tolerances {
   // Eta file and refactor triggers (sections 5.3, 5.4) [CENSUS].
   int maxUpdates = 64;
   double workTrigger = 2.0;       // E > workTrigger * (F + nnz(A[:,S]))
-  double rowIndexPoolTrigger = 4.0;  // row-index pool > this * (F + m)
+  // row-index pool > this * (F + m) forces a refactor; 16 since the R34
+  // panels (4 before: neos-686190 refactored every 40 iterations)
+  double rowIndexPoolTrigger = 16.0;
   double rowIndexEtaFactor = 4.0;    // sparse eta BTRAN when E > this * m ...
   int rowIndexMinUpdates = 16;       // ... or t > this
   double rowIndexRhsDensity = 0.05;  // ... and the rhs density is below
