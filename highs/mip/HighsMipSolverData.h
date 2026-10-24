@@ -1079,7 +1079,16 @@ struct HighsMipSolverData {
   // the same argument that makes integer branching safe on a bad point.
   ComplementarityPairValue complementarityPairValue(
       HighsInt index, const std::vector<double>& colvalue,
-      const HighsDomain* clampdom = nullptr) const;
+      const HighsDomain* clampdom = nullptr,
+      const double* row_activity = nullptr) const;
+  // The row-pair activity sum of complementarityPairValue (before the row
+  // clamp): sum_k a_k * colVal(col_k) in row order.  `row_activity` above
+  // passes a value computed by this function for the same (row, colvalue,
+  // clampdom), e.g. cached because no input of the sum changed (R34,
+  // HBS_LAMBDA_CLEANUP_PV_INCR); the result is then bitwise the same.
+  double complementarityRowActivity(HighsInt row,
+                                    const std::vector<double>& colvalue,
+                                    const HighsDomain* clampdom) const;
   // True when no pair is violated by more than feastol.  Optionally reports
   // the number of violated pairs and the largest violation over all pairs (the
   // display line's #Viol / MaxViol); requesting either forces a full sweep,

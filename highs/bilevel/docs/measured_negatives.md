@@ -403,6 +403,30 @@ that tracks wall (0.8x on that block) the root PADM 1st block still stops at
 93% of the 15.4k iterations it needs on seeds 0 and 1 (completes on 2, 4);
 its first alternation overruns the 3.74 s probe in wall time too.
 
+### Lambda-cleanup residuals: W1 first calls, refactor interval (R34, 2026-10-24)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R34-cleanup-residuals.md`.
+**A size-relative per-call iteration limit** (`HBS_LAMBDA_CLEANUP_ROW_ITERS`,
+limit = 1e8 / cleanup rows): s250r10 cleanup 137.7 -> 6.4 s, but co-100
+never reaches its first optimal cleanup basis (it needs 2 x 10000 + 8767
+iterations, then answers 109+ calls, some of 5000-9555 iterations) and
+loses the gap-zero overlay incumbent (gap 0.0645 % -> 0.208 %, seed 0). A
+node-relative budget fails the same way (R31: W2 Optimal calls reach
+1394-8136x the node LP's iterations). **Counting the lane's iterations
+against the native continuation's limit** (`HBS_PIN_CLEANUP_LIMIT_TOTAL`):
+saves 9 % of a futile call but moves where long progress calls stop
+(co-100 nodes 217 -> 105, trees change on irp and air04_0_100).
+**A fixed larger update cap on the cleanup lane** (256): h80x replay
+0.585x but air03-0.1 1.42x, l152lav 1.36x, mod010 1.21x, sp98ic 1.30x.
+**The give-up as a default** (`HBS_LAMBDA_CLEANUP_GIVEUP=3`, seed panel 0-4): more
+nodes on nursesched-medium / s250r10 on every seed but no gap or time gain, and on co-100
+seed 2 the worker gave up before its first optimum and lost the overlay incumbent (gap
+0.0558 -> 0.208 %); stays opt-in. **The lane extension floor as a default**
+(`HBS_PIN_CLEANUP_EXTEND_MIN=0`): pooled gap 0.927 but air04-0.1 B&B 1.15x (4 of 5 seeds
+slower); stays opt-in. Kept opt-in: `HBS_LAMBDA_CLEANUP_GIVEUP`,
+`HBS_PIN_CLEANUP_EXTEND_MIN`, `HBS_PIN_ROW_POOL_TRIGGER`; proposed default
+`HBS_LAMBDA_CLEANUP_PV_INCR=1` (see solver_options).
+
 ### Lambda-cleanup lane on the time-limited set (R31, 2026-10-24)
 
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R31-cleanup-lane-tl.md`.

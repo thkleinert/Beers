@@ -440,10 +440,25 @@ bool HighsMipSolverData::checkSolution(
   return true;
 }
 
+double HighsMipSolverData::complementarityRowActivity(
+    HighsInt row, const std::vector<double>& colvalue,
+    const HighsDomain* clampdom) const {
+  double activity = 0.0;
+  for (HighsInt k = ARstart_[row]; k < ARstart_[row + 1]; ++k) {
+    const HighsInt col = ARindex_[k];
+    double v = colvalue[col];
+    if (clampdom && col < (HighsInt)clampdom->col_lower_.size())
+      v = std::max(clampdom->col_lower_[col],
+                   std::min(v, clampdom->col_upper_[col]));
+    activity += ARvalue_[k] * v;
+  }
+  return activity;
+}
+
 HighsMipSolverData::ComplementarityPairValue
 HighsMipSolverData::complementarityPairValue(
     HighsInt index, const std::vector<double>& colvalue,
-    const HighsDomain* clampdom) const {
+    const HighsDomain* clampdom, const double* row_activity) const {
   ComplementarityPairValue value;
   const auto& pairs = mipsolver.model_->bilevel_.pairs;
   const auto& row_pairs = mipsolver.model_->bilevel_.row_pairs;
@@ -489,9 +504,9 @@ HighsMipSolverData::complementarityPairValue(
     // Row activity is computed from the column solution and the row-wise
     // matrix: getSolution().row_value is NOT reliably populated in the node-LP
     // context, so reading it would silently test garbage.
-    double activity = 0.0;
-    for (HighsInt k = ARstart_[row]; k < ARstart_[row + 1]; ++k)
-      activity += ARvalue_[k] * colVal(ARindex_[k]);
+    double activity = row_activity
+                          ? *row_activity
+                          : complementarityRowActivity(row, colvalue, clampdom);
     // Clamping the columns does NOT make an activity respect a ROW pin, so the
     // activity is clamped in its own right -- that is the step that makes a
     // row an ancestor pinned to equality report residual 0 instead of the

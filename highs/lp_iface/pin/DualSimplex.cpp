@@ -313,6 +313,9 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   if (const char* e = std::getenv("HBS_PIN_REFACTOR_EXTEND")) tol_.refactorExtend = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_REFACTOR_EXTEND_MAX")) tol_.extendMaxUpdates = std::max(1, std::atoi(e));
   if (const char* e = std::getenv("HBS_PIN_REFACTOR_EXTEND_MIN")) tol_.extendMinBuild = std::atof(e);
+  // R34 diagnostic: the row-index pool refactor trigger (pool entries > this
+  // x (factor fill + m); default 4).
+  if (const char* e = std::getenv("HBS_PIN_ROW_POOL_TRIGGER")) tol_.rowIndexPoolTrigger = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_FT_LARGE")) tol_.ftLargeMinor = std::max(0, std::atoi(e));
   if (const char* e = std::getenv("HBS_PIN_REFACTOR_RSCALE")) tol_.refactorCostScale = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_REFACTOR_KAPPA")) tol_.refactorKappaOverride = std::atof(e);
