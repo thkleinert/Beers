@@ -552,9 +552,18 @@ lungo A 0.88 %, B 0.84 %, L0 0.97 %, L1 0.86 %.
 - **Policy only on the native engine** (A / L0): 0.97x espresso, 0.93x lungo.
   The policy is a net win from knapsack interdiction (0.76x) and
   multidimensional knapsack interdiction (lungo 0.76x) and costs 5-6 % on
-  pure-integer general bilevel (1.05-1.06x total, 1.09-1.11x B&B). The
-  pure-integer loss is the λ-cleanup and probe-gate changes documented in
-  `measured_negatives.md`.
+  pure-integer general bilevel (1.05-1.06x total, 1.09-1.11x B&B). R30
+  (`~/benchmarks/pin-node-lp-20261018/reports/R30-policy-cost-pure-integer.md`,
+  one-knob reverts on both engines, seeds 0-4) attributes that loss to one
+  instance: on the native engine the PADM tick floor
+  (`HBS_PADM_TICKS_PER_NZ`) makes the root PADM abort on
+  nursesched-sprint02_0_100 at seed 0 (85 s and 1375 nodes against 5.4 s and
+  1 node), and the effect reverses at seed 4. Without that instance the
+  policy is neutral on the native engine (1.002 total) and a win on the pin
+  engine; the λ-cleanup non-candidate weight is a seed-validated win on
+  pure-integer (air04 1.8-2.4x worse without it). The probe-gate knobs do
+  nothing on the native engine. The clique interdiction difference is
+  per-seed noise on the one instance with a tree. All 11 defaults stay.
 - **Policy only on the pin engine** (B / L1): 0.94x espresso, 0.88x lungo. The
   policy helps more on the new engine than on the native one; the extra
   λ-cleanup and probe work it schedules is cheaper there.
