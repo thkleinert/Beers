@@ -162,6 +162,14 @@ struct HighsLambdaCleanupWorker {
   size_t pool_next = 0;
   double it_ewma = 0.0;
   int64_t it_samples = 0;
+  // HBS_LAMBDA_CLEANUP_ITER_CAP_EWMA (R31): running iterations of the
+  // worker's Optimal main solves and their count.
+  double cap_ewma = 0.0;
+  int64_t cap_samples = 0;
+  // HBS_LAMBDA_CLEANUP_BACKOFF (R31): consecutive futile calls (warm solve
+  // stopped by the iteration or time limit) and the calls still to skip.
+  int futile_streak = 0;
+  int64_t skip_left = 0;
   // Per-call scratch buffers of HighsLambdaCleanup::run, persisted here so
   // their heap capacity is reused across nodes.  Opaque: the pair-value
   // element type lives in HighsMipSolverData.h, which includes this header.
@@ -175,6 +183,13 @@ struct HighsLambdaCleanupWorker {
   int trace_id = -1;
   int trace_depth = -1;
   int64_t trace_calls = 0;
+  // Trace call id of the last traced run() (for the caller's 'Q' outcome
+  // record), -1 when the last run() wrote no record.
+  int64_t trace_last_call = -1;
+  // Simplex iterations of the node LP evaluation this run() serves (set by
+  // the caller; -1 = unknown, e.g. the root overlay).  Feeds the trace's 'N'
+  // record and HBS_LAMBDA_CLEANUP_ITER_CAP.
+  int64_t node_iters = -1;
   std::vector<int64_t> trace_path;
   HighsLambdaCleanupWorker();
   ~HighsLambdaCleanupWorker();
@@ -295,6 +310,12 @@ struct HighsLambdaCleanup {
   HighsRelaxedStat<int64_t> incumbent_attempts_ = 0;
   HighsRelaxedStat<int64_t> incumbents_ = 0;
   HighsRelaxedStat<int64_t> picks_changed_ = 0;
+  // HBS_LAMBDA_CLEANUP_ITER_CAP: warm solves stopped by the per-call cap
+  // (fallback to the raw ranking, no cold retry).
+  HighsRelaxedStat<int64_t> iter_capped_ = 0;
+  // HBS_LAMBDA_CLEANUP_BACKOFF: futile calls and the calls skipped after them.
+  HighsRelaxedStat<int64_t> futile_calls_ = 0;
+  HighsRelaxedStat<int64_t> futile_skips_ = 0;
   HighsRelaxedStat<int64_t> pairs_zeroed_ = 0;
   HighsRelaxedStat<int64_t> pairs_violated_ = 0;
   // repairAtFixedPrimal (user-solution dual re-derivation) -- kept apart from
@@ -334,6 +355,13 @@ struct HighsLambdaCleanup {
   };
 
   // Solve the cleanup LP at the node described by (sol, localdom).
+  // HBS_LAMBDA_CLEANUP_TRACE: the caller's outcome of the worker's last
+  // traced run() ('Q' record: pick changed by the cleaned duals, number of
+  // branching candidates).  No-op when tracing is off or the last run()
+  // wrote no record.
+  static void traceOutcome(HighsLambdaCleanupWorker& worker, bool changed,
+                           int64_t num_candidates);
+
   Result run(const HighsMipSolverData& mipdata, const HighsDomain& localdom,
              const std::vector<double>& sol, HighsLambdaCleanupWorker& worker,
              std::vector<double>& cleaned_dual,

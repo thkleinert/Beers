@@ -336,6 +336,18 @@ to OFF). **Floor the probe copy's tick charge from its parent's native
 sample**, **probe restore modes chain / base / optimal**: no change to the
 pass length.
 
+### Lambda-cleanup lane on the time-limited set (R31, 2026-10-24)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R31-cleanup-lane-tl.md`.
+**Node-basis start after a tree jump** (`HBS_LAMBDA_CLEANUP_NODE_START`,
+never committed): jump-call iterations 2.2-10.8x on 7 of 8 instances
+(0.88x eilB101); the pool (`HBS_LAMBDA_CLEANUP_BASIS_POOL`) is the better
+jump start. **Removing the candidacy weight flips** (1 <-> 1.1 of
+`HBS_LAMBDA_CLEANUP_NONCAND_W`, which are the bulk of the cost edits on
+air05/air03/h80x): replay iterations 0.92-1.06x on 14 traces, so the
+primal phase-2 work comes from the weights switching on and off with the
+node point, not from the tie-break; no knob.
+
 ### Small-LP entry perturbation cost and the eilB101 cleanup (R28, 2026-10-23)
 
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R28-small-lp-fixed-cost.md`.

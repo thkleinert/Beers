@@ -1116,6 +1116,8 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   if (lambdaCleanupEnabled() && lc.built &&
       point_cleanup != HighsComplBranchPoint::Cleanup::kSkip) {
     lambdaCleanupWorker_.trace_depth = (int)getCurrentDepth();
+    lambdaCleanupWorker_.node_iters =
+        nodeEvalIters0_ >= 0 ? lp->getNumLpIterations() - nodeEvalIters0_ : -1;
     const HighsLambdaCleanup::Result lc_res =
         lc.run(mipdata, localdom, sol, lambdaCleanupWorker_, lc_dual, lc_float);
     if (lc_res == HighsLambdaCleanup::Result::kInfeasiblePrune) {
@@ -1364,6 +1366,9 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
     ctx.strategy_point = solp != &rawsol;
     sel = state.policy->select(ctx);
     if (sel.cleanup_changed_pick) ++lc.picks_changed_;
+    HighsLambdaCleanup::traceOutcome(lambdaCleanupWorker_,
+                                     sel.cleanup_changed_pick,
+                                     (int64_t)candidates.size());
     const bool sel_ok =
         (sel.source == HighsComplBranchSelection::Source::kViolated &&
          sel.index >= 0 && sel.index < (HighsInt)candidates.size()) ||

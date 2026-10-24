@@ -140,6 +140,9 @@ class HighsSearch {
   // λ-cleanup (HBS_LAMBDA_CLEANUP): this search's persistent cleanup LP.
   // Per-search so concurrent workers never share a solver instance.
   HighsLambdaCleanupWorker lambdaCleanupWorker_;
+  // Node LP iteration count at the start of the current node's evaluation
+  // (not reset by a lambda-probe re-evaluation); -1 before the first.
+  int64_t nodeEvalIters0_ = -1;
   // lambda-side node probing (HBS_LAMBDA_PROBE): this search's skip state.
   HighsLambdaProbeWorker lambdaProbeWorker_;
   // Complementarity pair branching (mip/HighsComplementarityBranching.h):

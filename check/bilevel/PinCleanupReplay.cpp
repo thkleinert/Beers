@@ -83,6 +83,10 @@ struct Call {
   std::vector<Solve> solves;
   bool probe = false;
   int result = 0;
+  long long nodeIters = -1;  // N record (R31): node LP iterations, -1 unknown
+  long long weighted = -1;   // N record: cleanup columns with w != 0
+  int qChanged = -1;         // Q record: cleaned duals changed the pick
+  long long qCand = -1;      // Q record: branching candidates
   std::vector<double> cleaned;
 };
 struct Event {
@@ -201,6 +205,20 @@ bool readTrace(const char* path, std::vector<Model>& models, std::vector<Call>& 
       s.kind = kind.empty() ? '?' : kind[0];
       s.objective = std::strtod(obj.c_str(), nullptr);
       cc->solves.push_back(s);
+    } else if (cc && t == 'N') {
+      ss >> cc->nodeIters >> cc->weighted;
+    } else if (t == 'Q') {
+      int wid;
+      long long id;
+      int ch;
+      long long nc;
+      ss >> wid >> id >> ch >> nc;
+      for (size_t k = calls.size(); k-- > 0;)
+        if (calls[k].wid == wid && calls[k].id == id) {
+          calls[k].qChanged = ch;
+          calls[k].qCand = nc;
+          break;
+        }
     } else if (cc && t == 'P') {
       cc->probe = true;
     } else if (cc && t == 'E') {
@@ -226,6 +244,9 @@ struct ArmLp {
   std::unique_ptr<LpSolverInterface> lp;
   const Model* model = nullptr;
   std::vector<double> cl, cu, rl, ru, cost;
+  // PCR_ITER_CAP_EWMA (R31): running iterations of Optimal main solves
+  double capEwma = 0;
+  long long capSamples = 0;
   // PCR_PARENT_BASIS: optimal bases by call id, the previous call's id
   std::map<long long, LpBasis> bases;
   long long lastId = -1;
@@ -249,6 +270,11 @@ struct CallOut {
   double massAll = 0;             // --cand: sum |x_j| over all columns
   double massFree = 0;            // --cand: sum |x_j| over free columns
   int nzFree = 0, nzBounded = 0;  // --cand: nonzero free / bounded columns
+  // R31: engine counters of this call (pin arm): dual-loop iterations,
+  // primal phase-2 iterations, primal entries, cost-edit solve, lane
+  // fallback (native) iterations; capped by PCR_ITER_CAP
+  long long dualIt = 0, primIt = 0, nativeIt = 0;
+  int primEntry = 0, costEdit = 0, capped = 0;
 };
 
 uint64_t basisHash(LpSolverInterface& lp) {
@@ -428,10 +454,18 @@ void runCall(ArmLp& arm, const Call& c, CallOut& out, bool measureOnly) {
     for (const Edit& e : c.b) { idx.push_back(e.index); v1.push_back(e.a); v2.push_back(e.b); }
     lp.changeColBounds(LpIndex(idx.size()), idx.data(), v1.data(), v2.data());
   }
+  // PCR_NOFLIP=1 (R31): drop the cost edits between two nonzero weights
+  // (the 1 <-> HBS_LAMBDA_CLEANUP_NONCAND_W candidacy flips); the LP keeps
+  // the previous nonzero weight.  Open loop on the bounds and rows; the
+  // costs follow the filtered stream (arm.cost holds the applied costs).
+  static const bool noFlip = std::getenv("PCR_NOFLIP") && std::atoi(std::getenv("PCR_NOFLIP")) != 0;
   if (!c.o.empty()) {
     idx.clear(); v1.clear();
-    for (const Edit& e : c.o) { idx.push_back(e.index); v1.push_back(e.a); }
-    lp.changeColCosts(LpIndex(idx.size()), idx.data(), v1.data());
+    for (const Edit& e : c.o) {
+      if (noFlip && e.a != 0.0 && arm.cost[size_t(e.index)] != 0.0) continue;
+      idx.push_back(e.index); v1.push_back(e.a);
+    }
+    if (!idx.empty()) lp.changeColCosts(LpIndex(idx.size()), idx.data(), v1.data());
   }
   if (!c.r.empty()) {
     idx.clear(); v1.clear(); v2.clear();
@@ -453,17 +487,66 @@ void runCall(ArmLp& arm, const Call& c, CallOut& out, bool measureOnly) {
     auto it = arm.bases.find(c.parent);
     if (it != arm.bases.end()) lp.setBasis(it->second);
   }
+  // R31 per-call engine counters (pin arm)
+  const pinlp::DualSimplex* eng = nullptr;
+  if (const HighsLpBackend* h = HighsLpBackend::from(arm.lp.get())) eng = h->pinCleanupEngine();
+  long long c0It = 0, c0Prim = 0, c0Entry = 0, c0Cost = 0, l0It = 0;
+  auto laneIts = [&]() -> long long {
+    const HighsLpBackend* h = HighsLpBackend::from(arm.lp.get());
+    return h ? (long long)h->pinCleanupStats().iterations : 0;
+  };
+  if (eng) {
+    const pinlp::Counters& cc0 = eng->counters();
+    c0It = cc0.iterations; c0Prim = cc0.primalPhase2Iterations;
+    c0Entry = cc0.primalEntries; c0Cost = cc0.costEditSolves;
+  }
+  l0It = laneIts();
+  // PCR_ITER_CAP=f (R31): the warm solve stops after max(PCR_ITER_CAP_MIN,
+  // f * node LP iterations) iterations (N record); a capped call is a
+  // fallback without the cold retry, as HBS_LAMBDA_CLEANUP_ITER_CAP.
+  static const double capF = std::getenv("PCR_ITER_CAP") ? std::atof(std::getenv("PCR_ITER_CAP")) : 0.0;
+  static const long long capMin = std::getenv("PCR_ITER_CAP_MIN") ? std::atoll(std::getenv("PCR_ITER_CAP_MIN")) : 50;
+  long long cap = -1;
+  if (capF > 0 && c.nodeIters >= 0)
+    cap = std::max(capMin, (long long)std::ceil(capF * double(c.nodeIters)));
+  static const double capG = std::getenv("PCR_ITER_CAP_EWMA") ? std::atof(std::getenv("PCR_ITER_CAP_EWMA")) : 0.0;
+  if (capG > 0 && arm.capSamples >= 32) {
+    const long long cg = std::max(capMin, (long long)std::ceil(capG * arm.capEwma));
+    cap = cap < 0 ? cg : std::min(cap, cg);
+  }
+  if (cap >= 0) req.iteration_limit = cap;
   lp.solve(req, res);
+  req.iteration_limit = kLpCountInf;
   ++solves;
   iters += std::max<LpCount>(0, res.simplex_iterations);
   LpReturn rs = LpReturn::kOk;
-  if (res.status != LpStatus::kOptimal) {
+  const bool wasCapped = cap >= 0 && res.status == LpStatus::kIterationLimit &&
+                         res.simplex_iterations >= cap;
+  if (!measureOnly) out.capped = wasCapped ? 1 : 0;
+  if (capG > 0 && res.status == LpStatus::kOptimal) {
+    const double it = double(std::max<LpCount>(0, res.simplex_iterations));
+    arm.capEwma = arm.capSamples == 0 ? it : 0.875 * arm.capEwma + 0.125 * it;
+    ++arm.capSamples;
+  }
+  if (wasCapped) {
+    // fallback: no cold retry, no probe
+  } else if (res.status != LpStatus::kOptimal) {
     req.start = LpStart::kCold;
     rs = lp.solve(req, res);
     ++solves;
     iters += std::max<LpCount>(0, res.simplex_iterations);
   }
-  const LpStatus stReal = res.status;
+  const LpStatus stReal = wasCapped ? LpStatus::kIterationLimit : res.status;
+  if (!measureOnly) {
+    if (eng) {
+      const pinlp::Counters& cc1 = eng->counters();
+      out.primIt = cc1.primalPhase2Iterations - c0Prim;
+      out.dualIt = (cc1.iterations - c0It) - out.primIt;
+      out.primEntry = int(cc1.primalEntries - c0Entry);
+      out.costEdit = int(cc1.costEditSolves - c0Cost);
+    }
+    out.nativeIt = iters - (laneIts() - l0It);
+  }
   if (parentBasis > 0) {
     arm.lastId = c.id;
     if (stReal == LpStatus::kOptimal) {
@@ -502,7 +585,8 @@ void runCall(ArmLp& arm, const Call& c, CallOut& out, bool measureOnly) {
   // mirrors of the captured LP (after the edits)
   for (const Edit& e : c.b) { arm.cl[size_t(e.index)] = e.a; arm.cu[size_t(e.index)] = e.b; }
   for (const Edit& e : c.r) { arm.rl[size_t(e.index)] = e.a; arm.ru[size_t(e.index)] = e.b; }
-  for (const Edit& e : c.o) arm.cost[size_t(e.index)] = e.a;
+  for (const Edit& e : c.o)
+    if (!(noFlip && e.a != 0.0 && arm.cost[size_t(e.index)] != 0.0)) arm.cost[size_t(e.index)] = e.a;
   if (measureOnly) {
     if (probed) {
       for (int r : arm.model->mixed) {
@@ -621,6 +705,7 @@ void runArm(ArmRun& arm, const std::vector<Model>& models, const std::vector<Cal
         for (int k = 0; k < 10; ++k) arm.ds.cycles[k] += c.cycles[k];
         for (int k = 0; k < 20; ++k) arm.ds.extraCycles[k] += c.extraCycles[k];
         for (int k = 0; k < 7; ++k) arm.ds.primalCycles[k] += c.primalCycles[k];
+        for (int k = 0; k < 12; ++k) arm.ds.refactorReasons[k] += c.refactorReasons[k];
       }
     };
     size_t done = 0;
@@ -748,6 +833,9 @@ int main(int argc, char** argv) {
                   (long long)d.costEditSolves, (long long)d.refactors, (long long)d.costShifts,
                   (long long)d.primalCleanups, (long long)d.boundPerturbations,
                   (long long)d.unboundedClaims, (long long)d.dualRefines, (long long)d.rayExempts);
+      std::printf("  refactor_reasons=");
+      for (int k = 0; k < 12; ++k) std::printf("%s%lld", k ? "," : "", (long long)r.ds.refactorReasons[k]);
+      std::printf("\n");
       const double g = 1e3 * double(ncalls);  // kcycles per call (rep 0)
       std::printf("  kcycles/call: refactor %.2f chuzr %.2f btran %.2f price %.2f ratio %.2f ftran %.2f tau %.2f verify %.2f eta %.2f seed %.2f |",
                   d.cycles[0] / g, d.cycles[1] / g, d.cycles[2] / g, d.cycles[3] / g, d.cycles[4] / g,
@@ -860,22 +948,29 @@ int main(int argc, char** argv) {
   if (!tsv.empty()) {
     FILE* f = std::fopen(tsv.c_str(), "w");
     if (f) {
-      std::fprintf(f, "call\twid\tid\tparent\tdepth\tcap_result\tcap_it");
+      std::fprintf(f, "call\twid\tid\tparent\tdepth\tcap_result\tcap_it\tnb\tno\tnr\tnode_it\tweighted\tq_changed\tq_cand\tncand\tcap_ns");
       for (const ArmRun& r : runs)
-        std::fprintf(f, "\t%s_result\t%s_status\t%s_obj\t%s_it\t%s_solves\t%s_us\t%s_work\t%s_pick\t%s_ref",
+        std::fprintf(f, "\t%s_result\t%s_status\t%s_obj\t%s_it\t%s_solves\t%s_us\t%s_work\t%s_pick\t%s_ref"
+                        "\t%s_dit\t%s_pit\t%s_nit\t%s_pentry\t%s_costedit\t%s_capped",
                      r.name.c_str(), r.name.c_str(), r.name.c_str(), r.name.c_str(),
-                     r.name.c_str(), r.name.c_str(), r.name.c_str(), r.name.c_str(), r.name.c_str());
+                     r.name.c_str(), r.name.c_str(), r.name.c_str(), r.name.c_str(), r.name.c_str(),
+                     r.name.c_str(), r.name.c_str(), r.name.c_str(), r.name.c_str(), r.name.c_str(),
+                     r.name.c_str());
       std::fprintf(f, "\n");
       for (size_t i = 0; i < ncalls; ++i) {
         const Call& c = calls[i];
         long long capIt = 0;
         for (const Solve& s : c.solves) capIt += std::max(0LL, s.iterations);
-        std::fprintf(f, "%zu\t%d\t%lld\t%lld\t%d\t%d\t%lld", i, c.wid, c.id, c.parent, c.depth,
-                     c.result, capIt);
+        long long capNs = 0;
+        for (const Solve& s : c.solves) capNs += std::max(0LL, s.ns);
+        std::fprintf(f, "%zu\t%d\t%lld\t%lld\t%d\t%d\t%lld\t%zu\t%zu\t%zu\t%lld\t%lld\t%d\t%lld\t%zu\t%lld", i, c.wid, c.id,
+                     c.parent, c.depth, c.result, capIt, c.b.size(), c.o.size(), c.r.size(), c.nodeIters,
+                     c.weighted, c.qChanged, c.qCand, c.cand.size(), capNs);
         for (const ArmRun& r : runs) {
           const CallOut& o = r.out[i];
-          std::fprintf(f, "\t%d\t%d\t%.12g\t%lld\t%d\t%.2f\t%.0f\t%d\t%.12g", o.result, o.finalStatus,
-                       o.objective, o.iterations, o.solves, o.us, o.work, o.pick, o.referee);
+          std::fprintf(f, "\t%d\t%d\t%.12g\t%lld\t%d\t%.2f\t%.0f\t%d\t%.12g\t%lld\t%lld\t%lld\t%d\t%d\t%d",
+                       o.result, o.finalStatus, o.objective, o.iterations, o.solves, o.us, o.work, o.pick,
+                       o.referee, o.dualIt, o.primIt, o.nativeIt, o.primEntry, o.costEdit, o.capped);
         }
         std::fprintf(f, "\n");
       }
