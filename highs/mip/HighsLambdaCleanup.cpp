@@ -220,12 +220,13 @@ struct HighsLambdaCleanupWorker::Scratch {
   std::vector<HighsInt> uncached;       // pairs evaluated on every call
 };
 
-// HBS_LAMBDA_CLEANUP_PV_INCR=1 (R34, default off): incremental row-pair
-// activities in run()'s pair pass (see Scratch).  HBS_LAMBDA_CLEANUP_PV_CHECK=1
+// HBS_LAMBDA_CLEANUP_PV_INCR=1 (R34, default on since the R34 merge; 0 = full
+// pass): incremental row-pair activities in run()'s pair pass (see Scratch).
+// Bitwise the full pass, so no search-policy preset reverts it.  HBS_LAMBDA_CLEANUP_PV_CHECK=1
 // (diagnostic) recomputes every pair in full and aborts on any bit difference.
 static bool lambdaCleanupPvIncr() {
   static const bool on = highs::bilevel::util::hbs_env_on(
-      "HBS_LAMBDA_CLEANUP_PV_INCR", false);
+      "HBS_LAMBDA_CLEANUP_PV_INCR", true);
   return on;
 }
 
