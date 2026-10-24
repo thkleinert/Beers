@@ -347,6 +347,12 @@ jump start. **Removing the candidacy weight flips** (1 <-> 1.1 of
 air05/air03/h80x): replay iterations 0.92-1.06x on 14 traces, so the
 primal phase-2 work comes from the weights switching on and off with the
 node point, not from the tie-break; no knob.
+**Node-relative iteration cap** (`HBS_LAMBDA_CLEANUP_ITER_CAP=4`, removed
+after the seed panel): seeds 0-4, total time air04-0.1 1.73x (5/5 slower),
+air05-0.1 1.24x (4/5), final gap l152lav-0.5 0.45 -> 1.75 % (4/5 worse),
+mod010-0.5 0.069 -> 0.185 % (3/4); the picks it gives up cost more than the
+iterations it saves. Kept: `HBS_LAMBDA_CLEANUP_BACKOFF` (W1 gain on all seeds,
+no seed-robust loss).
 
 ### Small-LP entry perturbation cost and the eilB101 cleanup (R28, 2026-10-23)
 

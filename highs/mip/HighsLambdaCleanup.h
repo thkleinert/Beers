@@ -162,10 +162,6 @@ struct HighsLambdaCleanupWorker {
   size_t pool_next = 0;
   double it_ewma = 0.0;
   int64_t it_samples = 0;
-  // HBS_LAMBDA_CLEANUP_ITER_CAP_EWMA (R31): running iterations of the
-  // worker's Optimal main solves and their count.
-  double cap_ewma = 0.0;
-  int64_t cap_samples = 0;
   // HBS_LAMBDA_CLEANUP_BACKOFF (R31): consecutive futile calls (warm solve
   // stopped by the iteration or time limit) and the calls still to skip.
   int futile_streak = 0;
@@ -188,7 +184,7 @@ struct HighsLambdaCleanupWorker {
   int64_t trace_last_call = -1;
   // Simplex iterations of the node LP evaluation this run() serves (set by
   // the caller; -1 = unknown, e.g. the root overlay).  Feeds the trace's 'N'
-  // record and HBS_LAMBDA_CLEANUP_ITER_CAP.
+  // record.
   int64_t node_iters = -1;
   std::vector<int64_t> trace_path;
   HighsLambdaCleanupWorker();
@@ -310,9 +306,6 @@ struct HighsLambdaCleanup {
   HighsRelaxedStat<int64_t> incumbent_attempts_ = 0;
   HighsRelaxedStat<int64_t> incumbents_ = 0;
   HighsRelaxedStat<int64_t> picks_changed_ = 0;
-  // HBS_LAMBDA_CLEANUP_ITER_CAP: warm solves stopped by the per-call cap
-  // (fallback to the raw ranking, no cold retry).
-  HighsRelaxedStat<int64_t> iter_capped_ = 0;
   // HBS_LAMBDA_CLEANUP_BACKOFF: futile calls and the calls skipped after them.
   HighsRelaxedStat<int64_t> futile_calls_ = 0;
   HighsRelaxedStat<int64_t> futile_skips_ = 0;

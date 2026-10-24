@@ -778,36 +778,6 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   if (profile && fast) ++sparse_calls_;
   // Every solve is the backend's full solve with its final status checks
   // (Highs::run() on the HiGHS backend); only the edits before it differ.
-  // HBS_LAMBDA_CLEANUP_ITER_CAP=<f> (R31, default 0 = off): the warm solve
-  // of a call whose node LP evaluation took k simplex iterations stops after
-  // max(HBS_LAMBDA_CLEANUP_ITER_CAP_MIN, f * k) iterations.
-  // HBS_LAMBDA_CLEANUP_ITER_CAP_EWMA=<g> (default 0 = off): a cap of
-  // max(_MIN, g * the running mean iterations of this worker's Optimal main
-  // solves), active after 32 of them (cuts the tail of the call
-  // distribution).  With both set the smaller cap applies.  A capped call
-  // falls back to the raw ranking without the cold retry; the next call
-  // continues warm from the stopped basis.
-  static const double iter_cap_f = [] {
-    const char* e = std::getenv("HBS_LAMBDA_CLEANUP_ITER_CAP");
-    return e ? std::atof(e) : 0.0;
-  }();
-  static const double iter_cap_g = [] {
-    const char* e = std::getenv("HBS_LAMBDA_CLEANUP_ITER_CAP_EWMA");
-    return e ? std::atof(e) : 0.0;
-  }();
-  static const int64_t iter_cap_min = [] {
-    const char* e = std::getenv("HBS_LAMBDA_CLEANUP_ITER_CAP_MIN");
-    return e ? (int64_t)std::atoll(e) : (int64_t)50;
-  }();
-  int64_t iter_cap = -1;
-  if (iter_cap_f > 0.0 && worker.node_iters >= 0)
-    iter_cap = std::max(iter_cap_min, (int64_t)std::ceil(
-                                          iter_cap_f * (double)worker.node_iters));
-  if (iter_cap_g > 0.0 && worker.cap_samples >= 32) {
-    const int64_t c = std::max(
-        iter_cap_min, (int64_t)std::ceil(iter_cap_g * worker.cap_ewma));
-    iter_cap = iter_cap < 0 ? c : std::min(iter_cap, c);
-  }
   auto solve = [&](LpStart start, LpSolveResult& out,
                    char kind) -> LpReturn {
     const double start_time = profile ? mipdata.mipsolver.timer_.read() : 0.0;
@@ -815,7 +785,6 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     const auto wall0 = std::chrono::steady_clock::now();
     LpSolveRequest request = cleanupRequest(mipdata, worker, start);
     request.hints |= kLpHintBilevelCleanup;
-    if (kind == 'w' && iter_cap >= 0) request.iteration_limit = iter_cap;
     const LpReturn status = lp.solve(request, out);
     if (profile) solve_time_ += mipdata.mipsolver.timer_.read() - start_time;
     if (trace.on) {
@@ -1121,24 +1090,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
       }
     }
   }
-  if (iter_cap_g > 0.0 && result.status == LpStatus::kOptimal) {
-    worker.cap_ewma =
-        worker.cap_samples == 0
-            ? (double)lastRunIters(result)
-            : 0.875 * worker.cap_ewma + 0.125 * (double)lastRunIters(result);
-    ++worker.cap_samples;
-  }
   LpReturn run_status = LpReturn::kOk;
-  if (iter_cap >= 0 && result.status == LpStatus::kIterationLimit &&
-      lastRunIters(result) >= iter_cap) {
-    // HBS_LAMBDA_CLEANUP_ITER_CAP: the cap, not a failure; the raw ranking
-    // stands and the next call continues warm from this basis.
-    ++iter_capped_;
-    ++fallbacks_;
-    ++fallback_iterlimit_;
-    time_ += mipdata.mipsolver.timer_.read() - t0;
-    return Result::kFallback;
-  }
   // HBS_LAMBDA_CLEANUP_BACKOFF=1 (R31; default 0 = off): a warm solve of
   // an unclamped worker stopped by the iteration or time limit is futile --
   // no cold retry (R31 traces, seed 0: every such retry on nursesched-medium

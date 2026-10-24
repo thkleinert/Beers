@@ -836,7 +836,6 @@ if (!submip && lambdaCleanupEnabled() &&
               << " incumbent-attempts=" << lc.incumbent_attempts_
               << " accepted=" << lc.incumbents_
               << " picks-changed=" << lc.picks_changed_
-              << " iter-capped=" << lc.iter_capped_
               << " futile=" << lc.futile_calls_ << "/" << lc.futile_skips_
               << " pairs-zeroed/violated=" << lc.pairs_zeroed_ << "/"
               << lc.pairs_violated_
