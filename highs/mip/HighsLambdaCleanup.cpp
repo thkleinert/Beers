@@ -1025,27 +1025,25 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   // prune verdict below must never be derived from that.
   bool lp_desc_ok = true;
   {
-    std::vector<double>& lb = worker.scratch->lb;
-    std::vector<double>& ub = worker.scratch->ub;
-    lb.resize(n);
-    ub.resize(n);
-    for (HighsInt c = 0; c < n; ++c) {
-      lb[c] = localdom.col_lower_[float_cols[c]];
-      ub[c] = localdom.col_upper_[float_cols[c]];
-    }
     if (fast) {
       sc.idx.clear();
       sc.v1.clear();
       sc.v2.clear();
+      // One pass: read the node's bound and compare it with the applied
+      // one (R40; the gather into scratch arrays was a second pass).
+      const double* const dl = localdom.col_lower_.data();
+      const double* const du = localdom.col_upper_.data();
+      double* const al = worker.applied_lb.data();
+      double* const au = worker.applied_ub.data();
+      const HighsInt* const fc = float_cols.data();
       for (HighsInt c = 0; c < n; ++c) {
-        if (sameCleanupValue(lb[c], worker.applied_lb[c]) &&
-            sameCleanupValue(ub[c], worker.applied_ub[c]))
-          continue;
+        const double l = dl[fc[c]], u = du[fc[c]];
+        if (sameCleanupValue(l, al[c]) && sameCleanupValue(u, au[c])) continue;
         sc.idx.push_back((LpIndex)c);
-        sc.v1.push_back(lb[c]);
-        sc.v2.push_back(ub[c]);
-        worker.applied_lb[c] = lb[c];
-        worker.applied_ub[c] = ub[c];
+        sc.v1.push_back(l);
+        sc.v2.push_back(u);
+        al[c] = l;
+        au[c] = u;
       }
       call_edits += (int64_t)sc.idx.size();
       if (profile) {
@@ -1058,6 +1056,14 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
                                          sc.v1.data(), sc.v2.data()) !=
                       LpReturn::kError;
     } else {
+      std::vector<double>& lb = worker.scratch->lb;
+      std::vector<double>& ub = worker.scratch->ub;
+      lb.resize(n);
+      ub.resize(n);
+      for (HighsInt c = 0; c < n; ++c) {
+        lb[c] = localdom.col_lower_[float_cols[c]];
+        ub[c] = localdom.col_upper_[float_cols[c]];
+      }
       lp_desc_ok &= lp.changeColBoundsRange(0, n - 1, lb.data(), ub.data()) !=
                     LpReturn::kError;
     }
