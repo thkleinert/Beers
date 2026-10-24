@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <limits>
 #include <mutex>
 #include <string>
 
@@ -197,7 +198,208 @@ struct HighsLambdaCleanupWorker::Scratch {
   // lambdaCleanupPairValues)
   bool pv_filled = false;
   const std::vector<double>* pv_sol = nullptr;
+  // HBS_LAMBDA_CLEANUP_PV_INCR (R34): pv persists across calls and only
+  // the pairs with a changed input are re-evaluated.  The inputs of a pair
+  // value are the clamped values of its columns (and of its row's support
+  // for a row pair) and, for a row pair, its row's local bounds; a pair
+  // whose inputs are all bitwise unchanged keeps its value, the others are
+  // re-evaluated by complementarityPairValue (a row pair's activity sum only
+  // when a support value changed), so pv is bitwise that of a full pass.
+  int64_t inc_gen = -1;
+  size_t inc_ncol = 0;
+  bool inc_valid = false;
+  std::vector<HighsInt> inc_cols;       // referenced columns
+  std::vector<double> inc_colval;       // their clamped values, last call
+  std::vector<HighsInt> inc_col_start;  // column -> 2 * pair + (1: row support)
+  std::vector<HighsInt> inc_col_ref;
+  std::vector<uint8_t> inc_summed;      // row pair r is summed (cacheable)
+  std::vector<double> inc_rowlo, inc_rowup;  // row pair's clamp bounds
+  std::vector<double> act;              // activity per row pair
+  std::vector<uint8_t> dirty;           // per pair: 1 value, 2 activity
+  std::vector<HighsInt> dirty_list;
+  std::vector<HighsInt> uncached;       // pairs evaluated on every call
 };
+
+// HBS_LAMBDA_CLEANUP_PV_INCR=1 (R34, default off): incremental row-pair
+// activities in run()'s pair pass (see Scratch).  HBS_LAMBDA_CLEANUP_PV_CHECK=1
+// (diagnostic) recomputes every pair in full and aborts on any bit difference.
+static bool lambdaCleanupPvIncr() {
+  static const bool on = highs::bilevel::util::hbs_env_on(
+      "HBS_LAMBDA_CLEANUP_PV_INCR", false);
+  return on;
+}
+
+static bool sameBits(double a, double b) {
+  return std::memcmp(&a, &b, sizeof(double)) == 0;
+}
+
+// Fill sc.pv for every pair at (sol, localdom), incrementally (see Scratch).
+static void pairValuesIncremental(
+    const HighsMipSolverData& mipdata, const HighsLambdaCleanup& lc,
+    const HighsDomain& localdom, const std::vector<double>& sol,
+    HighsLambdaCleanupWorker::Scratch& sc) {
+  const HighsLp& model = *mipdata.mipsolver.model_;
+  const auto& pairs = model.bilevel_.pairs;
+  const auto& row_pairs = model.bilevel_.row_pairs;
+  const HighsInt ncp = (HighsInt)pairs.size();
+  const HighsInt num_rp = (HighsInt)row_pairs.size();
+  const HighsInt numpairs = ncp + num_rp;
+  const HighsInt numcol = (HighsInt)sol.size();
+  const size_t clampcols = localdom.col_lower_.size();
+  const size_t clamprows = localdom.row_lower_.size();
+  auto rowLo = [&](HighsInt row) {
+    return (size_t)row < clamprows ? localdom.row_lower_[row] : -kHighsInf;
+  };
+  auto rowUp = [&](HighsInt row) {
+    return (size_t)row < clamprows ? localdom.row_upper_[row] : kHighsInf;
+  };
+  if (sc.inc_gen != lc.generation || sc.inc_ncol != sol.size() ||
+      sc.pv.size() != (size_t)numpairs) {
+    sc.inc_gen = lc.generation;
+    sc.inc_ncol = sol.size();
+    sc.inc_valid = false;
+    sc.pv.assign(numpairs, HighsMipSolverData::ComplementarityPairValue());
+    sc.inc_summed.assign(num_rp, 0);
+    sc.uncached.clear();
+    std::vector<HighsInt> pos(numcol, -1), count;
+    sc.inc_cols.clear();
+    std::vector<std::pair<HighsInt, HighsInt>> refs;  // (column, ref)
+    auto ref = [&](HighsInt c, HighsInt r) {
+      if (pos[c] < 0) {
+        pos[c] = (HighsInt)sc.inc_cols.size();
+        sc.inc_cols.push_back(c);
+      }
+      refs.emplace_back(c, r);
+    };
+    for (HighsInt i = 0; i < ncp; ++i) {
+      const auto& pr = pairs[i];
+      if (pr.first < 0 || pr.second < 0 || pr.first >= numcol ||
+          pr.second >= numcol) {
+        sc.uncached.push_back(i);
+        continue;
+      }
+      ref(pr.first, 2 * i);
+      ref(pr.second, 2 * i);
+    }
+    for (HighsInt r = 0; r < num_rp; ++r) {
+      const auto& pr = row_pairs[r];
+      const HighsInt row = pr.first, i = ncp + r;
+      if (row < 0 || pr.second < 0 || pr.second >= numcol ||
+          row + 1 >= (HighsInt)mipdata.ARstart_.size()) {
+        sc.uncached.push_back(i);
+        continue;
+      }
+      sc.inc_summed[r] = 1;
+      ref(pr.second, 2 * i);
+      for (HighsInt k = mipdata.ARstart_[row]; k < mipdata.ARstart_[row + 1]; ++k)
+        ref(mipdata.ARindex_[k], 2 * i + 1);
+    }
+    const size_t ns = sc.inc_cols.size();
+    sc.inc_col_start.assign(ns + 1, 0);
+    for (const auto& cr : refs) ++sc.inc_col_start[pos[cr.first] + 1];
+    for (size_t j = 0; j < ns; ++j) sc.inc_col_start[j + 1] += sc.inc_col_start[j];
+    sc.inc_col_ref.assign(refs.size(), 0);
+    std::vector<HighsInt> fill(sc.inc_col_start.begin(), sc.inc_col_start.end() - 1);
+    for (const auto& cr : refs) sc.inc_col_ref[fill[pos[cr.first]]++] = cr.second;
+    sc.inc_colval.assign(ns, 0.0);
+    sc.inc_rowlo.assign(num_rp, 0.0);
+    sc.inc_rowup.assign(num_rp, 0.0);
+    sc.act.assign(num_rp, 0.0);
+    sc.dirty.assign(numpairs, 0);
+  }
+  auto evalPair = [&](HighsInt i) {
+    if (i < ncp) {
+      sc.pv[i] = mipdata.complementarityPairValue(i, sol, &localdom);
+      return;
+    }
+    const HighsInt r = i - ncp;
+    if (!sc.inc_summed[r]) {
+      sc.pv[i] = mipdata.complementarityPairValue(i, sol, &localdom);
+      return;
+    }
+    sc.pv[i] = mipdata.complementarityPairValue(i, sol, &localdom, &sc.act[r]);
+  };
+  for (HighsInt i : sc.uncached)
+    sc.pv[i] = mipdata.complementarityPairValue(i, sol, &localdom);
+  if (!sc.inc_valid) {
+    for (size_t j = 0; j < sc.inc_cols.size(); ++j) {
+      const HighsInt c = sc.inc_cols[j];
+      double v = sol[c];
+      if ((size_t)c < clampcols)
+        v = std::max(localdom.col_lower_[c], std::min(v, localdom.col_upper_[c]));
+      sc.inc_colval[j] = v;
+    }
+    for (HighsInt r = 0; r < num_rp; ++r) {
+      if (!sc.inc_summed[r]) continue;
+      const HighsInt row = row_pairs[r].first;
+      sc.inc_rowlo[r] = rowLo(row);
+      sc.inc_rowup[r] = rowUp(row);
+      sc.act[r] = mipdata.complementarityRowActivity(row, sol, &localdom);
+    }
+    for (HighsInt i = 0; i < ncp; ++i)
+      evalPair(i);
+    for (HighsInt r = 0; r < num_rp; ++r)
+      if (sc.inc_summed[r]) evalPair(ncp + r);
+    sc.inc_valid = true;
+  } else {
+    sc.dirty_list.clear();
+    auto mark = [&](HighsInt i, uint8_t what) {
+      if (!sc.dirty[i]) sc.dirty_list.push_back(i);
+      sc.dirty[i] |= what;
+    };
+    for (size_t j = 0; j < sc.inc_cols.size(); ++j) {
+      const HighsInt c = sc.inc_cols[j];
+      double v = sol[c];
+      if ((size_t)c < clampcols)
+        v = std::max(localdom.col_lower_[c], std::min(v, localdom.col_upper_[c]));
+      if (sameBits(v, sc.inc_colval[j])) continue;
+      sc.inc_colval[j] = v;
+      for (HighsInt k = sc.inc_col_start[j]; k < sc.inc_col_start[j + 1]; ++k)
+        mark(sc.inc_col_ref[k] >> 1, (sc.inc_col_ref[k] & 1) ? 2 : 1);
+    }
+    for (HighsInt r = 0; r < num_rp; ++r) {
+      if (!sc.inc_summed[r]) continue;
+      const HighsInt row = row_pairs[r].first;
+      const double lo = rowLo(row), up = rowUp(row);
+      if (sameBits(lo, sc.inc_rowlo[r]) && sameBits(up, sc.inc_rowup[r])) continue;
+      sc.inc_rowlo[r] = lo;
+      sc.inc_rowup[r] = up;
+      mark(ncp + r, 1);
+    }
+    for (HighsInt i : sc.dirty_list) {
+      if ((sc.dirty[i] & 2) && i >= ncp)
+        sc.act[i - ncp] = mipdata.complementarityRowActivity(
+            row_pairs[i - ncp].first, sol, &localdom);
+      sc.dirty[i] = 0;
+      evalPair(i);
+    }
+  }
+  // PV_CHECK=2: the failing control -- perturb one cached value by one ulp
+  // first, so a live check must abort.
+  static const int check = std::getenv("HBS_LAMBDA_CLEANUP_PV_CHECK")
+                               ? std::atoi(std::getenv("HBS_LAMBDA_CLEANUP_PV_CHECK"))
+                               : 0;
+  if (check == 0) return;
+  if (check == 2 && numpairs > 0)
+    sc.pv[0].violation = std::nextafter(sc.pv[0].violation, kHighsInf);
+  for (HighsInt i = 0; i < numpairs; ++i) {
+    const auto ref = mipdata.complementarityPairValue(i, sol, &localdom);
+    const auto& v = sc.pv[i];
+    if (ref.valid != v.valid || ref.is_row != v.is_row ||
+        ref.primal_col != v.primal_col || ref.row != v.row ||
+        ref.dual_col != v.dual_col || !sameBits(ref.primal, v.primal) ||
+        !sameBits(ref.dual, v.dual) || !sameBits(ref.violation, v.violation) ||
+        !sameBits(ref.col_value, v.col_value) ||
+        !sameBits(ref.col_boundval, v.col_boundval) ||
+        ref.col_boundtype != v.col_boundtype ||
+        !sameBits(ref.row_activity, v.row_activity) ||
+        !sameBits(ref.row_boundval, v.row_boundval) ||
+        ref.row_boundtype != v.row_boundtype) {
+      std::fprintf(stderr, "HBS_LAMBDA_CLEANUP_PV_CHECK mismatch pair %d\n", (int)i);
+      std::abort();
+    }
+  }
+}
 
 const std::vector<HighsMipSolverData::ComplementarityPairValue>*
 lambdaCleanupPairValues(const HighsLambdaCleanupWorker& worker,
@@ -434,6 +636,7 @@ static bool buildWorkerLp(const HighsLambdaCleanup& lc,
   if (worker.clamp && worker.tick_budget > 0.0)
     worker.stop_tick = worker.tick_budget;
   worker.elastic = elastic;
+  worker.ever_optimal = false;
   worker.cost_cols.clear();
   worker.elastic_lo.clear();
   worker.elastic_hi.clear();
@@ -645,20 +848,29 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   const double feastol = mipdata.feastol;
   const HighsInt numpairs = mipdata.numComplementarityPairs();
   const double t0 = mipdata.mipsolver.timer_.read();
+  static const bool stats_on = std::getenv("HBS_LAMBDA_CLEANUP_STATS") != nullptr;
 
   // Pair values with the same local-domain clamp the branching loop uses, so
   // the weights describe what is still open in THIS node.
   std::vector<HighsMipSolverData::ComplementarityPairValue>& pv =
       worker.scratch->pv;
-  pv.assign(numpairs, HighsMipSolverData::ComplementarityPairValue());
   HighsInt num_violated = 0;
-  for (HighsInt i = 0; i < numpairs; ++i) {
-    pv[i] = mipdata.complementarityPairValue(i, sol, &localdom);
-    if (pv[i].valid && pv[i].violation > feastol) ++num_violated;
+  if (!lambdaCleanupPvIncr())
+    pv.assign(numpairs, HighsMipSolverData::ComplementarityPairValue());
+  if (lambdaCleanupPvIncr()) {
+    pairValuesIncremental(mipdata, *this, localdom, sol, *worker.scratch);
+    for (HighsInt i = 0; i < numpairs; ++i)
+      if (pv[i].valid && pv[i].violation > feastol) ++num_violated;
+  } else {
+    for (HighsInt i = 0; i < numpairs; ++i) {
+      pv[i] = mipdata.complementarityPairValue(i, sol, &localdom);
+      if (pv[i].valid && pv[i].violation > feastol) ++num_violated;
+    }
   }
   worker.scratch->pv_filled = true;
   worker.scratch->pv_sol = &sol;
   if (num_violated == 0) return Result::kFallback;
+  if (stats_on) pass_time_ += mipdata.mipsolver.timer_.read() - t0;
 
   if (cleanupBackoff() && worker.skip_left > 0) {
     --worker.skip_left;
@@ -1103,13 +1315,25 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
        result.status == LpStatus::kTimeLimit)) {
     worker.futile_streak = std::min(worker.futile_streak + 1, 10);
     worker.skip_left = ((int64_t)1 << worker.futile_streak) - 1;
+    // HBS_LAMBDA_CLEANUP_GIVEUP=<k> (R34, 0 = off): after k consecutive
+    // futile calls on an LP that has never been solved to optimality the
+    // worker stops calling it (until a rebuild).
+    static const int giveup = [] {
+      const char* e = std::getenv("HBS_LAMBDA_CLEANUP_GIVEUP");
+      return e ? std::max(0, std::atoi(e)) : 0;
+    }();
+    if (giveup > 0 && !worker.ever_optimal && worker.futile_streak >= giveup)
+      worker.skip_left = std::numeric_limits<int64_t>::max();
     ++futile_calls_;
     ++fallbacks_;
     ++fallback_iterlimit_;
     time_ += mipdata.mipsolver.timer_.read() - t0;
     return Result::kFallback;
   }
-  if (result.status == LpStatus::kOptimal) worker.futile_streak = 0;
+  if (result.status == LpStatus::kOptimal) {
+    worker.futile_streak = 0;
+    if (!worker.clamp) worker.ever_optimal = true;
+  }
   if (result.status != LpStatus::kOptimal) {
     // The persistent warm basis degrades under the stream of exact ub=0
     // fixings (observed as kUnknown verdicts on a 106-column LP that is
@@ -1128,6 +1352,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     return Result::kFallback;
   }
   const bool ok = result.status == LpStatus::kOptimal;
+  if (ok && !worker.clamp) worker.ever_optimal = true;
   // Status of the REAL system, before the mixed-row probe below can overwrite
   // it; the fallback counters classify against this.
   const LpStatus st_real = result.status;
@@ -1266,6 +1491,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     return Result::kFallback;
   }
 
+  const double t_extract = stats_on ? mipdata.mipsolver.timer_.read() : 0.0;
   cleaned_float = lp.colValues();
   trace.result = 1;
   trace.cleaned = &cleaned_float;
@@ -1277,7 +1503,11 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
         std::fabs(cleaned_dual[i]) <= feastol)
       ++pairs_zeroed_;
   }
-  time_ += mipdata.mipsolver.timer_.read() - t0;
+  {
+    const double t_end = mipdata.mipsolver.timer_.read();
+    if (stats_on) extract_time_ += t_end - t_extract;
+    time_ += t_end - t0;
+  }
   return Result::kCleaned;
 }
 

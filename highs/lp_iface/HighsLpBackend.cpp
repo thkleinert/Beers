@@ -3844,6 +3844,16 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
     }
     if (const char* e = std::getenv("HBS_PIN_CLEANUP_WEIGHTS"))
       ds->weightUpdate = std::string(e) == "approx" ? 2 : 1;
+    // R34 (HBS_PIN_CLEANUP_EXTEND_MIN=<units>, unset = the engine default
+    // 3e6): the extension rule's build-cost floor on the lane.  The cleanup
+    // LPs are warm re-solved call after call on one factor (bound and cost
+    // edits do not refactor), so nearly every refactor of the lane is the
+    // 64-update cap's (h80x: 11014 of 11040), and each pays the build plus
+    // a full primal and dual recompute that the cost rule's R does not
+    // count; the 3e6 floor is never reached on these sparse bases.  At 0
+    // every epoch past the cap runs on until the cost rule is due (or 256).
+    if (const char* e = std::getenv("HBS_PIN_CLEANUP_EXTEND_MIN"))
+      ds->tolerances().extendMinBuild = std::max(0.0, std::atof(e));
     LpModel model;
     fromHighsLp(lp, model);
     clean_mass_.clear();
