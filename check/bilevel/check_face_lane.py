@@ -11,7 +11,8 @@
    cleanup lane as the engine's cold primal start (PIN_CLEANUP
    primal_starts > 0, unless the environment turns the lane off) and with
    the native face LP (HBS_PIN_FACE_LP=0), and
-   reach the reference optimum; the default arm must not fire it.
+   reach the reference optimum; HBS_PIN_FACE_START=0 (the pre-R39 start)
+   must not fire it, and the default (1 since the R39 merge) must.
 
 usage: check_face_lane.py <highs-bilevel> <instance-root> <reference_optima>
 """
@@ -68,10 +69,12 @@ for line in Path(refs).read_text().splitlines():
         reference = float(parts[1])
 assert reference is not None
 
-plain = run({})
-stats = run({"HBS_FACE_CANON_STATS": "1"})
+plain = run({"HBS_PIN_FACE_START": "0"})
+stats = run({"HBS_FACE_CANON_STATS": "1", "HBS_PIN_FACE_START": "0"})
 assert outcome(plain) == outcome(stats), (outcome(plain), outcome(stats))
 assert lane_counter(stats, "node_starts") == 0, stats
+default = run({"HBS_FACE_CANON_STATS": "1"})
+assert lane_counter(default, "node_starts") > 0, default
 
 for arm, extra in (("lane", {}), ("native", {"HBS_PIN_FACE_LP": "0"})):
     text = run({"HBS_FACE_CANON_STATS": "1", "HBS_PIN_FACE_START": "1",
