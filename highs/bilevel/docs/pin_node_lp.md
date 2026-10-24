@@ -437,7 +437,7 @@ the face, so it is primal feasible); for dives that start is 10x worse.
 
 Shipped: the strategy keeps its objective across nodes and its pair scan
 stops at the first violated pair (bitwise, face bucket OR30x100 10.2 ->
-9.3 s), and `HBS_PIN_FACE_START=1` (opt-in, proposed default): jumps start
+9.3 s), and `HBS_PIN_FACE_START=1` (default since the R39 merge; `0` = old start): jumps start
 from the node basis with primal simplex; on the cleanup lane this is the
 engine's cold primal start (`solveFromBasis` with `PinMethod::kPrimal`,
 weights carried by `WeightMode::kCarry`).  Rejected ideas are in

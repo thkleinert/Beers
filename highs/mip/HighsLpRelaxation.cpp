@@ -1195,7 +1195,8 @@ bool HighsLpRelaxation::faceCanonicalLane(
       request.work_deadline =
           L.effort() + std::max(0.0, work_deadline_ - lpsolver->effort());
     request.hints = lane_hint ? kLpHintBilevelCleanup : kLpHintNone;
-    // Start rule (HBS_PIN_FACE_START, R39).  0 (default): every warm solve
+    // Start rule (HBS_PIN_FACE_START, R39; default 1 since the R39 merge).
+    // 0: every warm solve
     // starts from the previous face optimum (dual simplex; the cost never
     // changes, so that basis stays dual feasible).  1: a solve whose node
     // is not a child of the previous face solve's node (a backtrack or a
@@ -1209,7 +1210,7 @@ bool HighsLpRelaxation::faceCanonicalLane(
     // solve.
     static const int start_rule = [] {
       const char* e = std::getenv("HBS_PIN_FACE_START");
-      return e ? std::atoi(e) : 0;
+      return e ? std::atoi(e) : 1;
     }();
     const bool jump = depth >= 0 && face_prev_depth_ >= 0 &&
                       depth != face_prev_depth_ + 1;
