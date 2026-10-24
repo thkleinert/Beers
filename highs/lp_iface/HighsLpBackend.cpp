@@ -841,6 +841,8 @@ void HighsLpBackend::pinCacheInsert(uint64_t hash) const {
       }
     }
     engine->anchor=serial;
+    // A buffer handed out mutably may have been replaced (R40 bound).
+    engine->noteExportBytes();
   }
   if (pin_cache_policy_ && pin_plunge_next_ && tier==0) tier=3;
   pin_plunge_next_=false;
@@ -940,6 +942,36 @@ void HighsLpBackend::pinCacheTrim() const {
   // Classes: 0 recent, 1 frequent, 2 root, 3 plunge (tiers), 4 path
   // (ancestors of the live state in tier 0 or 1).
   auto cls=[](const PinCheckpoint& e) -> int { return e.tier<2 && e.path ? 4 : e.tier; };
+  // Over-full root and plunge tiers demote their least recent entry to
+  // tier 0 (it keeps its LRU position: the next tier-0 victim).
+  const size_t cap[4]={0,0,kPinCacheRoot,kPinCachePlunge};
+  auto demote=[&](size_t* count) {
+    for (int tier=2;tier<=3;++tier)
+      for (size_t i=0;count[tier]>cap[tier] && i<pin_cache_.size();++i)
+        if (pin_cache_[i].tier==tier) {
+          pin_cache_[i].tier=0; --count[tier]; ++count[cls(pin_cache_[i])];
+        }
+  };
+  // R40: when the entries' bytes provably fit the smallest byte bound
+  // (every engine's bytes() <= the workspace's running bound, and the
+  // limit is never below kPinCacheBytes), the byte bound cannot evict and
+  // the per-entry visit (a pointer chase per entry, ~6 us per insert on
+  // 100-row LPs) is skipped; the count bound evicts exactly as below.
+  if (!pin_trace_.level && !pin_cache_bytes_fixed_ && pinSparse() && pin_ws_ &&
+      pin_cache_.size() <= kPinCacheBytes/pinlp::PinEngine::bytesBound(*pin_ws_)) {
+    size_t count[5]={0,0,0,0,0};
+    for (const auto& item:pin_cache_) ++count[cls(item)];
+    demote(count);
+    while (count[0]>pin_cache_recent_) {
+      size_t victim=pin_cache_.size();
+      for (size_t i=0;i<pin_cache_.size();++i)
+        if (cls(pin_cache_[i])==0) { victim=i; break; }
+      if (victim==pin_cache_.size()) break;
+      --count[0];
+      pin_cache_.erase(pin_cache_.begin()+victim);
+    }
+    return;
+  }
   size_t count[5]={0,0,0,0,0}, bytes=0;
   size_t largest=0;
   for (const auto& item:pin_cache_) {
@@ -953,14 +985,7 @@ void HighsLpBackend::pinCacheTrim() const {
     t.max_path=std::max(t.max_path,count[4]);
     t.max_entries=std::max(t.max_entries,pin_cache_.size());
   }
-  // Over-full root and plunge tiers demote their least recent entry to
-  // tier 0 (it keeps its LRU position: the next tier-0 victim).
-  const size_t cap[4]={0,0,kPinCacheRoot,kPinCachePlunge};
-  for (int tier=2;tier<=3;++tier)
-    for (size_t i=0;count[tier]>cap[tier] && i<pin_cache_.size();++i)
-      if (pin_cache_[i].tier==tier) {
-        pin_cache_[i].tier=0; --count[tier]; ++count[cls(pin_cache_[i])];
-      }
+  demote(count);
   // Count bound: tier 0 only.  Byte bound: recent, frequent, path, plunge, root.
   static const int kByteOrder[5]={0,1,4,3,2};
   const size_t limit=pinCacheByteLimit(largest);

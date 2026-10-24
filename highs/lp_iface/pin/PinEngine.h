@@ -108,6 +108,15 @@ struct PinWorkspace {
   double snapshotSeconds = 0;
   double activationSeconds = 0;
   size_t snapshotBytes = 0;
+  // R40: running maxima of the parts of PinEngine::bytes() over every
+  // engine of this workspace, so the caller's cache can bound the sum of
+  // its entries' bytes without visiting them (bytesBound()).  Checkpoints
+  // are immutable once written (detach is the only writer), export
+  // buffers grow only in PinEngine's own fills (noteExportBytes), and a
+  // pending basis is sized once.
+  size_t maxCheckpointBytes = 0;
+  size_t maxExportBytes = 0;
+  size_t maxPendingBytes = 0;
 };
 
 class PinEngine {
@@ -197,6 +206,17 @@ class PinEngine {
   uint64_t anchor = 0;
 
   size_t bytes() const;
+  // An upper bound of bytes() for every engine of workspace `ws` (R40).
+  static size_t bytesBound(const PinWorkspace& ws) {
+    return sizeof(PinEngine) + ws.maxExportBytes + ws.maxCheckpointBytes + ws.maxPendingBytes;
+  }
+  // Folds this engine's export-buffer bytes into the workspace maximum
+  // (after a fill, and by the caller after handing out a mutable buffer).
+  void noteExportBytes() const {
+    const size_t b = 8 * (colValue_.capacity() + rowValue_.capacity() + colDual_.capacity() +
+                          rowDual_.capacity());
+    if (b > ws_->maxExportBytes) ws_->maxExportBytes = b;
+  }
 
   // Diagnostics (HBS_PIN_DERIVE_CHECK): a snapshot sharing a base whose
   // state it did not equal exactly (zero-pivot solves since the base).
@@ -210,6 +230,10 @@ class PinEngine {
   std::shared_ptr<Checkpoint> newCheckpoint();
   void evictOwner();   // the current owner (if live) detaches; no owner
   void refreshResult();
+  void notePendingBytes() {
+    const size_t b = pending_.col_status.size() + pending_.row_status.size();
+    if (b > ws_->maxPendingBytes) ws_->maxPendingBytes = b;
+  }
   // state() with costs and bounds (a lean snapshot is expanded into the
   // workspace's export buffer).
   const DualState* fullState() const;

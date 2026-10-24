@@ -101,6 +101,7 @@ bool PinEditHistory::collect(uint64_t since, uint64_t current,
 PinEngine::PinEngine(std::shared_ptr<PinWorkspace> ws, const LpBasis& basis)
     : ws_(std::move(ws)), kind_(kPending), pending_(basis) {
   serial_ = ++ws_->nextSerial;
+  notePendingBytes();
 }
 
 PinEngine::PinEngine(std::shared_ptr<PinWorkspace> ws, PinEngine& source)
@@ -142,6 +143,7 @@ PinEngine::PinEngine(std::shared_ptr<PinWorkspace> ws, PinEngine& source)
     kind_ = kPending;
     // Statuses on the live rows (M9: the checkpoint may hold another row set).
     ws_->ds.checkpointBasis(*source.cp_, pending_);
+    notePendingBytes();
     logEpoch = 0;
     return;
   } else {
@@ -219,7 +221,9 @@ void PinEngine::detach() {
   kind_ = kSnapshot;
   inexact_ = false;
   ++ws_->snapshots;
-  ws_->snapshotBytes += cp_->bytes();
+  const size_t cpBytes = cp_->bytes();
+  ws_->snapshotBytes += cpBytes;
+  if (cpBytes > ws_->maxCheckpointBytes) ws_->maxCheckpointBytes = cpBytes;
   ws_->snapshotSeconds += since(t0);
 }
 
@@ -301,6 +305,7 @@ PinResult PinEngine::solve(const PinEdits& edits, const PinRequest& request) {
     // costs), not the basis duals of the shifted problem.
     ws_->ds.getColDuals(colDual_);
     ws_->ds.getRowDuals(rowDual_);
+    noteExportBytes();
     dualFresh_ = true;
   }
   if (res.status == PinStatus::kInfeasible && res.hasRay) {
@@ -329,6 +334,7 @@ const std::vector<double>& PinEngine::colValues() const {
       colValue_.assign(size_t(numCol()), 0.0);
       rowValue_.assign(size_t(numRow()), 0.0);
     }
+    noteExportBytes();
     primalFresh_ = true;
   }
   return colValue_;
@@ -349,6 +355,7 @@ const std::vector<double>& PinEngine::colDuals() const {
       colDual_.assign(size_t(numCol()), 0.0);
       rowDual_.assign(size_t(numRow()), 0.0);
     }
+    noteExportBytes();
     dualFresh_ = true;
   }
   return colDual_;
