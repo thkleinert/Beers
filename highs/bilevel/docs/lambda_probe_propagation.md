@@ -95,6 +95,18 @@ OR10x250-0.50_2.dat-50 (seed 0) it cut the probe's entries that reach the
 HighsCDouble path from 17.4M to 12.5M; the shadow (which evaluates the whole
 test) found 0 mismatches in 1.12G tests over the R38 instances.
 
+### Activity updates: per-column parts evaluated once (R38, no knob)
+
+`updateActivityLbChange` / `updateActivityUbChange` evaluated
+`computeDelta` and `updateThreshold*Change` per matrix entry, although only
+the entry's coefficient varies: the case split on infinite bounds, the
+HighsCDouble difference `newbound - oldbound` and `boundRange` of the
+column's new range are now evaluated once per call (`BoundMoveDelta`,
+`movethreshold`).  Per entry the same counter step, the same product
+`base * val` and the same `max(threshold, |val| * range, feastol)` are
+computed, so every activity and threshold is bitwise the old one.  Forward
+updates and the probe's backtracking both run through these loops.
+
 ### `HBS_PROP_FUSED_CAPACITY`: capacity threshold in the propagation scan
 
 After `propagateRowUpper/Lower`, `propagate()` called

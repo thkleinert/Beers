@@ -85,6 +85,35 @@ static HighsCDouble computeDelta(double val, double oldbound, double newbound,
   }
 }
 
+// computeDelta for one column's bound move, with the parts that do not depend
+// on the matrix entry evaluated once: the case split on the infinite bounds
+// and the HighsCDouble bound difference.  Per entry it does what
+// computeDelta's branch does -- the same counter step and the same product
+// base * val -- so every delta is bitwise computeDelta's.
+namespace {
+struct BoundMoveDelta {
+  int step;  // change of the row's infinite-contribution counter
+  HighsCDouble base;
+  BoundMoveDelta(double oldbound, double newbound, double inf) {
+    if (oldbound == inf) {
+      step = -1;
+      base = static_cast<HighsCDouble>(newbound);
+    } else if (newbound == inf) {
+      step = 1;
+      base = static_cast<HighsCDouble>(-oldbound);
+    } else {
+      step = 0;
+      base = static_cast<HighsCDouble>(newbound) -
+             static_cast<HighsCDouble>(oldbound);
+    }
+  }
+  HighsCDouble operator()(double val, HighsInt& numinfs) const {
+    numinfs += step;
+    return base * val;
+  }
+};
+}  // namespace
+
 // A/B switch for the INFINITY-REMOVAL MARK (see updateActivityLbChange):
 // HBS_FBBT_INFMARK=0 restores the pre-fix delta-sign guard, so both arms live
 // in ONE binary and an A/B cannot be confounded by binary layout.  Read once
@@ -1779,6 +1808,19 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
     if (infeasible_) return;
   }
 
+  const BoundMoveDelta movedelta(oldbound, newbound, -kHighsInf);
+  // updateThresholdLbChange's entry-independent part, evaluated once
+  const bool thr_on = newbound != col_upper_[col];
+  const double thr_range =
+      thr_on ? boundRange(col_upper_[col], newbound,
+                          mipsolver->mipdata_->feastol, variableType(col))
+             : 0.0;
+  const double thr_feastol = mipsolver->mipdata_->feastol;
+  auto movethreshold = [&](double val, double& threshold) {
+    if (thr_on)
+      threshold = std::max({threshold, std::fabs(val) * thr_range, thr_feastol});
+  };
+
   for (HighsInt i = start; i != end; ++i) {
     if (mip->a_matrix_.value_[i] > 0) {
       // INFINITY-REMOVAL MARK.  computeDelta expresses a bound move off
@@ -1802,9 +1844,8 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
       // literals produced zero deductions.  (docs: reported in the
       // mushroom-best FBBT investigation, 2026-09-03.)
       const HighsInt ninf_before_a = activitymininf_[mip->a_matrix_.index_[i]];
-      HighsCDouble deltamin =
-          computeDelta(mip->a_matrix_.value_[i], oldbound, newbound, -kHighsInf,
-                       activitymininf_[mip->a_matrix_.index_[i]]);
+      HighsCDouble deltamin = movedelta(
+          mip->a_matrix_.value_[i], activitymininf_[mip->a_matrix_.index_[i]]);
       activitymin_[mip->a_matrix_.index_[i]] += deltamin;
 
 #ifndef NDEBUG
@@ -1831,8 +1872,8 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
       if (deltamin <= 0 &&
           (!kFbbtInfMark ||
            activitymininf_[mip->a_matrix_.index_[i]] >= ninf_before_a)) {
-        updateThresholdLbChange(col, newbound, mip->a_matrix_.value_[i],
-                                capacityThreshold_[mip->a_matrix_.index_[i]]);
+        movethreshold(mip->a_matrix_.value_[i],
+                      capacityThreshold_[mip->a_matrix_.index_[i]]);
         continue;
       }
 
@@ -1856,9 +1897,8 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
     } else {
       // Infinity-removal mark: see updateActivityLbChange's first branch.
       const HighsInt ninf_before_b = activitymaxinf_[mip->a_matrix_.index_[i]];
-      HighsCDouble deltamax =
-          computeDelta(mip->a_matrix_.value_[i], oldbound, newbound, -kHighsInf,
-                       activitymaxinf_[mip->a_matrix_.index_[i]]);
+      HighsCDouble deltamax = movedelta(
+          mip->a_matrix_.value_[i], activitymaxinf_[mip->a_matrix_.index_[i]]);
       activitymax_[mip->a_matrix_.index_[i]] += deltamax;
 
 #ifndef NDEBUG
@@ -1885,8 +1925,8 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
       if (deltamax >= 0 &&
           (!kFbbtInfMark ||
            activitymaxinf_[mip->a_matrix_.index_[i]] >= ninf_before_b)) {
-        updateThresholdLbChange(col, newbound, mip->a_matrix_.value_[i],
-                                capacityThreshold_[mip->a_matrix_.index_[i]]);
+        movethreshold(mip->a_matrix_.value_[i],
+                      capacityThreshold_[mip->a_matrix_.index_[i]]);
         continue;
       }
 
@@ -1976,13 +2016,25 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
     if (infeasible_) return;
   }
 
+  const BoundMoveDelta movedelta(oldbound, newbound, kHighsInf);
+  // updateThresholdUbChange's entry-independent part, evaluated once
+  const bool thr_on = newbound != col_lower_[col];
+  const double thr_range =
+      thr_on ? boundRange(newbound, col_lower_[col],
+                          mipsolver->mipdata_->feastol, variableType(col))
+             : 0.0;
+  const double thr_feastol = mipsolver->mipdata_->feastol;
+  auto movethreshold = [&](double val, double& threshold) {
+    if (thr_on)
+      threshold = std::max({threshold, std::fabs(val) * thr_range, thr_feastol});
+  };
+
   for (HighsInt i = start; i != end; ++i) {
     if (mip->a_matrix_.value_[i] > 0) {
       // Infinity-removal mark: see updateActivityLbChange's first branch.
       const HighsInt ninf_before_c = activitymaxinf_[mip->a_matrix_.index_[i]];
-      HighsCDouble deltamax =
-          computeDelta(mip->a_matrix_.value_[i], oldbound, newbound, kHighsInf,
-                       activitymaxinf_[mip->a_matrix_.index_[i]]);
+      HighsCDouble deltamax = movedelta(
+          mip->a_matrix_.value_[i], activitymaxinf_[mip->a_matrix_.index_[i]]);
       activitymax_[mip->a_matrix_.index_[i]] += deltamax;
 
 #ifndef NDEBUG
@@ -2009,8 +2061,8 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
       if (deltamax >= 0 &&
           (!kFbbtInfMark ||
            activitymaxinf_[mip->a_matrix_.index_[i]] >= ninf_before_c)) {
-        updateThresholdUbChange(col, newbound, mip->a_matrix_.value_[i],
-                                capacityThreshold_[mip->a_matrix_.index_[i]]);
+        movethreshold(mip->a_matrix_.value_[i],
+                      capacityThreshold_[mip->a_matrix_.index_[i]]);
         continue;
       }
 
@@ -2037,9 +2089,8 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
     } else {
       // Infinity-removal mark: see updateActivityLbChange's first branch.
       const HighsInt ninf_before_d = activitymininf_[mip->a_matrix_.index_[i]];
-      HighsCDouble deltamin =
-          computeDelta(mip->a_matrix_.value_[i], oldbound, newbound, kHighsInf,
-                       activitymininf_[mip->a_matrix_.index_[i]]);
+      HighsCDouble deltamin = movedelta(
+          mip->a_matrix_.value_[i], activitymininf_[mip->a_matrix_.index_[i]]);
       activitymin_[mip->a_matrix_.index_[i]] += deltamin;
 
 #ifndef NDEBUG
@@ -2066,8 +2117,8 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
       if (deltamin <= 0 &&
           (!kFbbtInfMark ||
            activitymininf_[mip->a_matrix_.index_[i]] >= ninf_before_d)) {
-        updateThresholdUbChange(col, newbound, mip->a_matrix_.value_[i],
-                                capacityThreshold_[mip->a_matrix_.index_[i]]);
+        movethreshold(mip->a_matrix_.value_[i],
+                      capacityThreshold_[mip->a_matrix_.index_[i]]);
         continue;
       }
 
