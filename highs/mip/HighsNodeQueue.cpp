@@ -252,10 +252,20 @@ void HighsNodeQueue::setNumCol(HighsInt numCol) {
 void HighsNodeQueue::checkGlobalBounds(HighsInt col, double lb, double ub,
                                        double feastol,
                                        HighsCDouble& treeweight) {
-  std::set<int64_t> delnodes;
-
   auto colLowerNodes = colLowerNodesPtr.get();
   auto colUpperNodes = colUpperNodesPtr.get();
+
+  // O(1) exit (called for every column at every driver round): no open node
+  // has a lower bound at or above ub + feastol (the largest key is below
+  // it) and none has an upper bound at or below lb - feastol (the smallest
+  // key is above it), so both ranges below are empty.  Ties fall through.
+  const NodeSet& lowerSet = colLowerNodes[col];
+  const NodeSet& upperSet = colUpperNodes[col];
+  if ((lowerSet.empty() || lowerSet.rbegin()->first < ub + feastol) &&
+      (upperSet.empty() || upperSet.begin()->first > lb - feastol))
+    return;
+
+  std::set<int64_t> delnodes;
 
   auto prunestart =
       colLowerNodes[col].lower_bound(std::make_pair(ub + feastol, -1));
