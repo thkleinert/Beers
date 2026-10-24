@@ -858,6 +858,20 @@ if(BUILD_BILEVEL)
             --expect "decided>=control")
   set_tests_properties(hbs_pin_probe_capout_missrun_neos-1337307_highs_bnb PROPERTIES TIMEOUT 300)
 
+  # R37: HBS_PIN_TICKS_SPLIT=1 charges the wall-calibrated engine model to
+  # the effort clock (model_charged=1) and keeps the probe's gates on the
+  # default clock (LpSolverInterface::gateEffort): the probe pass must
+  # decide and scan exactly what the same binary does without the knob.
+  add_test(NAME hbs_pin_ticks_split_ns1688347_highs_bnb
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_probe_matched.py"
+            --solver "$<TARGET_FILE:highs-bilevel-bin>"
+            --instance "${HBS_INSTANCE_ROOT}/benchmark-pure-integer/ns1688347_0_100"
+            --common "HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PROBE_TRACE=1;HBS_PIN_NODE_LP_REPORT=1"
+            --test "HBS_PIN_TICKS_SPLIT=1" --control "HBS_PIN_TICKS_SPLIT=0"
+            --require "PIN_NODE_SPARSE_WORK solves=[1-9][0-9]* .* model_charged=1"
+            --expect "decided==control" --expect "scanned==control")
+  set_tests_properties(hbs_pin_ticks_split_ns1688347_highs_bnb PROPERTIES TIMEOUT 300)
+
   # Brute force (brief Section 6, test 2): small hand-built synthetic
   # instance (n<=15), enumerate every binary leader assignment, and check
   # the real B&C solver (both sd_cut and the exact HBS_SD_EXACT row)
