@@ -71,6 +71,42 @@ pricing_floor_per_iteration(const Highs& m)
   return pricing_ticks_per_nz() * double(m.getLp().a_matrix_.numNz());
 }
 
+// R36 (HBS_PADM_FLOOR_MODEL=1, default off): the pricing floor from the
+// simplex's own counted work instead of iterations x nnz(A).  The nnz floor
+// assumes every iteration prices the whole matrix; a hyper-sparse PRICE
+// touches 0.1-3% of it (sp98ic, xuLarge 2nd block, h80x6320d: floor 2.5-6.6x
+// the wall), while a wide block with a dense row_ep does price all of it
+// (nw04).  The model charges the entries PRICE and the primal
+// steepest-edge update actually visited, the CHUZC / update sweeps, the
+// auxiliary BTRAN/FTRAN ticks the update count leaves out, and, for a solve
+// that starts without a basis (presolve, crash, initial factorization), a
+// per-nonzero setup cost.  Coefficients: fit to wall at the 2.1e8/s policy
+// rate over the PADM blocks of 23 instances
+// (~/benchmarks/pin-node-lp-20261018/reports/R36-tick-calibration.md).
+int
+floor_model()
+{
+  static const int model = []() {
+    const char* e = std::getenv("HBS_PADM_FLOOR_MODEL");
+    return e ? std::atoi(e) : 0;
+  }();
+  return model;
+}
+
+struct FloorCoefficients {
+  double price, scan, aux, cold_nz;
+};
+constexpr FloorCoefficients kFloor{0.5, 0.5, 0.5, 88.0};
+
+double
+model_floor(const Highs& m, const PadmReformulation::FloorBase& b)
+{
+  return kFloor.price * (m.cumulativePriceWork() - b.price)
+    + kFloor.scan * (m.cumulativeScanWork() - b.scan)
+    + kFloor.aux * (m.cumulativeAuxSolveTick() - b.aux)
+    + (b.cold ? kFloor.cold_nz * double(m.getLp().a_matrix_.numNz()) : 0.0);
+}
+
 // One block solve's work: the larger of its factor work (update ticks +
 // build ticks / 64, the padm_work delta) and its pricing floor (iterations
 // x the per-iteration floor).  max, not sum: the floor was calibrated
@@ -189,19 +225,23 @@ PadmReformulation::arm_tick_clamp(Highs& m, double tick_clamp)
 	  ? tick_clamp : std::numeric_limits<double>::infinity();
 	const double work0 = padm_work(m);
 	const double per_iter = pricing_floor_per_iteration(m);
+	const bool model = floor_model() == 1;
+	const FloorBase base = floor_base_;
 	Highs* mp = &m;
 	const std::atomic<bool>* flag = stop_flag_;
 	ClampObservation* seen = &clamp_seen_;
 	*seen = ClampObservation();
 	m.setCallback(
-	  [mp, cap, work0, per_iter, flag, seen](int, const std::string&,
+	  [mp, cap, work0, per_iter, model, base, flag, seen](int, const std::string&,
 				const HighsCallbackOutput* data_out,
 				HighsCallbackInput* data_in, void*)
 	  {
 	    const double iters = data_out
 	      ? double(std::max<HighsInt>(0, data_out->simplex_iteration_count))
 	      : 0.0;
-	    const double used = solve_work(padm_work(*mp) - work0, iters, per_iter);
+	    const double used = model
+	      ? std::max(padm_work(*mp) - work0, model_floor(*mp, base))
+	      : solve_work(padm_work(*mp) - work0, iters, per_iter);
 	    seen->iterations = iters;
 	    seen->work = used;
 	    if (used > cap
@@ -221,7 +261,9 @@ PadmReformulation::charge_solve(const Highs& m, double work0,
 	const double iters =
 	  double(std::max<HighsInt>(0, m.getInfo().simplex_iteration_count));
 	const double per_iter = pricing_floor_per_iteration(m);
-	const double work = solve_work(factor, iters, per_iter);
+	const double floor = floor_model() == 1 ? model_floor(m, floor_base_)
+						: iters * per_iter;
+	const double work = std::max(factor, floor);
 	// synthetic_ticks() already holds the factor part through padm_work
 	floor_excess_ += work - factor;
 	static const bool trace =
@@ -231,18 +273,21 @@ PadmReformulation::charge_solve(const Highs& m, double work0,
 		       "[padm-sub] %s m=%d n=%d nz=%lld status=%d it=%.17g "
 		       "update=%.17g build=%.17g floor=%.17g work=%.17g clamp=%.17g "
 		       "cb_it=%.17g cb_work=%.17g time_limit=%.17g run_time0=%.17g "
-		       "wall=%.17g inst=%p total=%.17g\n", block,
+		       "wall=%.17g inst=%p total=%.17g price=%.17g scan=%.17g aux=%.17g cold=%d\n", block,
 		       int(m.getLp().num_row_), int(m.getLp().num_col_),
 		       (long long)m.getLp().a_matrix_.numNz(),
 		       int(m.getModelStatus()), iters,
 		       m.cumulativeSyntheticTick() - trace_update0_,
 		       (m.cumulativeBuildSyntheticTick() - trace_build0_)
 			 / kBuildTicksPerPolicyTick,
-		       iters * per_iter, work, clamped ? tick_clamp : 0.0,
+		       floor, work, clamped ? tick_clamp : 0.0,
 		       clamped ? clamp_seen_.iterations : -1.0,
 		       clamped ? clamp_seen_.work : -1.0,
 		       trace_time_limit_, trace_run_time0_, wall_secs,
-		       static_cast<const void*>(this), synthetic_ticks());
+		       static_cast<const void*>(this), synthetic_ticks(),
+		       m.cumulativePriceWork() - floor_base_.price,
+		       m.cumulativeScanWork() - floor_base_.scan,
+		       m.cumulativeAuxSolveTick() - floor_base_.aux, int(floor_base_.cold));
       }
 
 void
@@ -250,6 +295,10 @@ PadmReformulation::begin_solve(const Highs& m, double time_limit)
       {
 	trace_update0_ = m.cumulativeSyntheticTick();
 	trace_build0_ = m.cumulativeBuildSyntheticTick();
+	floor_base_.price = m.cumulativePriceWork();
+	floor_base_.scan = m.cumulativeScanWork();
+	floor_base_.aux = m.cumulativeAuxSolveTick();
+	floor_base_.cold = !m.getBasis().valid;
 	trace_run_time0_ = m.getRunTime();
 	trace_time_limit_ = time_limit;
       }

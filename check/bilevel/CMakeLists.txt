@@ -1115,6 +1115,14 @@ if(BUILD_BILEVEL)
   add_test(NAME hbs_padm_work_wall
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_padm_budget.py"
       wall "$<TARGET_FILE:highs-bilevel-bin>" "${HBS_INSTANCE_ROOT}")
+  #  * floor_model (R36, HBS_PADM_FLOOR_MODEL=1): the same one-measure
+  #    contract with the floor computed from the simplex's counted PRICE /
+  #    sweep / auxiliary-solve work and the cold-start setup term; every
+  #    traced floor equals that formula, a pricing-bound solve occurs, and
+  #    on some solve the model floor differs from iterations x 0.5 x nnz(A).
+  add_test(NAME hbs_padm_floor_model
+    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_padm_budget.py"
+      floor_model "$<TARGET_FILE:highs-bilevel-bin>" "${HBS_INSTANCE_ROOT}")
 
   # ---------------------------------------------------------------------------
   # User-defined bilevel heuristics (highs/bilevel/core/bilevel_heuristic.h,

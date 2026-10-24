@@ -531,6 +531,17 @@ namespace highs::bilevel
       double floor_excess_ = 0.0;    //< pricing-floor work above factor work (charge_solve)
       double trace_update0_ = 0.0;   //< begin_solve baselines (trace only)
       double trace_build0_ = 0.0;
+    public:
+      /// begin_solve baselines of the simplex work counters (R36 floor
+      /// model, HBS_PADM_FLOOR_MODEL) and whether the solve starts without
+      /// a basis.
+      struct FloorBase
+      {
+	double price = 0.0, scan = 0.0, aux = 0.0;
+	bool cold = false;
+      };
+    private:
+      FloorBase floor_base_;
       double trace_run_time0_ = 0.0;
       double trace_time_limit_ = 0.0;
       bool quiet_ = false;           //< see set_quiet
