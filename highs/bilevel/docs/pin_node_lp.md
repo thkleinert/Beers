@@ -621,7 +621,7 @@ own counts instead (factor lines, etas, eta entries, results, PRICE entries,
 CHUZR and ratio-test sweeps, m per iteration, m + n and a constant per
 solve; `HighsLpBackend::modelTicks`), without the native-rate band: 1.0-2.0x
 on the same lanes, lseu and 2AP05 unchanged. `HBS_PIN_TICK_TRACE` prints the
-per-solve components (R36-tick-calibration.md). The other engines'
+per-solve components (R36-tick-calibration.md). `HBS_PIN_TICKS_SPLIT` (R37, opt-in) charges the model to the effort clock and keeps the default charge on a separate gate clock for the probe's gates (`determinism.md`, "Two clocks"). The other engines'
 raw arithmetic counts are not calibrated. Wall time including initialization, fallback and checkpoint
 cost is the performance criterion.
 

@@ -1683,7 +1683,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   size_t census_ev = 0;
   int census_ph = 0, census_loop = -1;
   char census_side = '-';
-  double census_pass_e0 = (census && lp) ? lp->effort() : 0.0;
+  double census_pass_e0 = (census && lp) ? lp->gateEffort() : 0.0;
   // One PROBELP line: kind, HighsLpRelaxation status, LP status, iterations,
   // wall, the bound it gave (z), refuted, dual proof harvested, engine
   // outcome (0 native, 1 engine, -1 declined, 2 routed but not shaped).
@@ -1703,15 +1703,15 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
                  census_pass, share ? 1 : 0, kind, int(st),
                  int(l->currentLpStatus()), (long long)iters, 1e3 * secs, z,
                  int(z >= cutoff), int(proof), l->lastProbeEngineOutcome(),
-                 int(l->unscaledDualFeasible(st)), l->effort() - census_e0,
+                 int(l->unscaledDualFeasible(st)), l->gateEffort() - census_e0,
                  census_ev, census_ph, census_loop, census_side,
-                 l->effort() - census_pass_e0, int(l->lastProbeChained()));
+                 l->gateEffort() - census_pass_e0, int(l->lastProbeChained()));
   };
   if (use_lp) {
     lp->setObjectiveLimit(cutoff);
     const int64_t census_it0 = lp->getNumLpIterations();
     const auto census_t0 = std::chrono::steady_clock::now();
-    census_e0 = lp->effort();
+    census_e0 = lp->gateEffort();
     HighsLpRelaxation::Status wst =
         lp->resolveLp(&dom);  // warm the LP against the capped base domain
     warm_status = wst;
@@ -1745,11 +1745,11 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   const bool futility_det = ::highs::bilevel::core::det_effort();
   const double futility_effort0 =
       !use_lp ? 0.0
-      : futility_det ? lp->effort()
+      : futility_det ? lp->gateEffort()
                      : mipsolver.timer_.read();
   auto futilityElapsed = [&]() -> double {
     if (!use_lp) return 0.0;
-    return futility_det ? (lp->effort() -
+    return futility_det ? (lp->gateEffort() -
                            futility_effort0) /
                               ::highs::bilevel::core::det_ticks_per_sec()
                         : mipsolver.timer_.read() - futility_effort0;
@@ -1941,7 +1941,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       const int64_t rebase_it0 = lp->getNumLpIterations();
       const int64_t census_it0 = rebase_it0;
       const auto census_t0 = std::chrono::steady_clock::now();
-      census_e0 = lp->effort();
+      census_e0 = lp->gateEffort();
       lp->pinProbeRestore();
       const HighsInt pass_cap = lp->iterationLimit();
       if (rebase_cap > 0) lp->setIterationLimit(std::max<HighsInt>(rebase_cap, pass_cap));
@@ -2048,7 +2048,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       const double gate_e0 = gate_drain_pending ? futilityElapsed() : 0.0;
       const auto census_t0 = census ? std::chrono::steady_clock::now()
                                     : std::chrono::steady_clock::time_point();
-      if (census) census_e0 = lp->effort();
+      if (census) census_e0 = lp->gateEffort();
       lp->pinProbeRestore(&dom);
       if (lp->lastProbeChained()) ++chained_sides;
       HighsLpRelaxation::Status st = lp->resolveLp(&dom);
@@ -2967,7 +2967,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
         // Re-solve the base so the duals describe the swept domain.
         const int64_t census_it0 = lp->getNumLpIterations();
         const auto census_t0 = std::chrono::steady_clock::now();
-        census_e0 = lp->effort();
+        census_e0 = lp->gateEffort();
         HighsLpRelaxation::Status st = lp->resolveLp(&dom);
         if (census)
           censusSolve(lp, "base", st, lp->getNumLpIterations() - census_it0,
@@ -3019,7 +3019,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
             !size_native) {
           const int64_t census_it0 = lp->getNumLpIterations();
           const auto census_t0 = std::chrono::steady_clock::now();
-          census_e0 = lp->effort();
+          census_e0 = lp->gateEffort();
           lp->setPinProbeContext(true);
           const HighsLpRelaxation::Status st = lp->resolveLp(&dom);
           if (census)
@@ -3361,7 +3361,7 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
   // recorded decisions are applied back to the global domain at the end.
   HighsDomain probedom(getDomain());
   const auto probe_prop0 = probedom.getPropWork();
-  const double probe_work0 = use_lp ? complprobelp->effort() : 0.0;
+  const double probe_work0 = use_lp ? complprobelp->gateEffort() : 0.0;
   // Value-ordered scan: finds more decisions on some instances, never fewer
   // -- ordering is aggressiveness, not validity.
   const std::vector<size_t> order = complementarityProbeOrder();
@@ -3590,7 +3590,7 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
     if (det_budget) {
       // One propagation work unit is one backend policy work unit here.
       // This is a deterministic admission proxy, not a wall calibration.
-      const double work = (use_lp ? complprobelp->effort() - probe_work0 : 0.0) +
+      const double work = (use_lp ? complprobelp->gateEffort() - probe_work0 : 0.0) +
                           double(probedom.getPropWork() - probe_prop0);
       const double spent = work / ::highs::bilevel::core::det_ticks_per_sec();
       complprobeeffort_ += spent;
@@ -8158,8 +8158,18 @@ void HighsMipSolverData::setCallbackDataOut(
   double mip_rel_gap;
   limitsToBounds(dual_bound, primal_bound, mip_rel_gap);
   mipsolver.callback_->data_out.running_time = mipsolver.timer_.read();
+  // R37 HBS_PIN_TICKS_SPLIT=2: the callbacks' work clock (the bilevel
+  // heuristics' heur_clock: node-heuristic warm-up, pools, the time left)
+  // stays on the gate clock too.  It reads the main LP only, and the default
+  // charge's over-count of the engine's node LPs stood in for the lanes it
+  // does not see (cleanup workers, probe copies, PADM).
+  static const bool heur_gate_clock = [] {
+    const char* e = std::getenv("HBS_PIN_TICKS_SPLIT");
+    return e != nullptr && std::atoi(e) == 2;
+  }();
   mipsolver.callback_->data_out.synthetic_ticks =
-      mipsolver.mipdata_->getLp().effort();
+      heur_gate_clock ? mipsolver.mipdata_->getLp().gateEffort()
+                      : mipsolver.mipdata_->getLp().effort();
   mipsolver.callback_->data_out.objective_function_value =
       mipsolver_objective_value;
   mipsolver.callback_->data_out.mip_node_count = mipsolver.mipdata_->num_nodes;

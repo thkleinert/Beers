@@ -427,6 +427,38 @@ slower); stays opt-in. Kept opt-in: `HBS_LAMBDA_CLEANUP_GIVEUP`,
 `HBS_PIN_CLEANUP_EXTEND_MIN`, `HBS_PIN_ROW_POOL_TRIGGER`; proposed default
 `HBS_LAMBDA_CLEANUP_PV_INCR=1` (see solver_options).
 
+### Wall-calibrated work clock for the heuristics (R37, 2026-10-24)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R37-tick-split.md`.
+**Moving the heuristics' clock to the R36 engine model loses search.** With
+the probe's gates held on the default clock (`HBS_PIN_TICKS_SPLIT=1`), the
+callbacks' `synthetic_ticks` read the main LP's model charge, which is
+0.2-0.6x the default on mid-size engine node LPs, and that clock sees no
+other lane (cleanup workers, probe copies, PADM). Node heuristics then
+start late: seed 0, `-t 300`, eilB101 node-PADM improvements 8 -> 0 and
+1.13x; time-limited air03-0.1 loses its pair restart (gap 1.89 -> 7.41 %),
+mod010-0.5 gap 0.053 -> 0.149 %; wins OR10x500-0.50_2 0.93x and l152lav-0.5
+gap 0.145 -> 0.072 %; total over 31 instances 1.000. The default charge's
+over-count of the node LP was standing in for the unseen lanes. `=2`
+(heuristics stay on the gate clock) reproduces the default trees. A wall
+clock for the heuristics has to sum all lanes, not recalibrate one.
+**The root-PADM probe re-tune is instance-shaped.** `HBS_PADM_PROBE=0.2`
+with `HBS_PADM_FLOOR_MODEL=1` is chosen so nursesched-sprint02's first
+alternation (charged 3.59-3.74 s under the floor model) stops again on all
+seeds; it keeps nw04 (needs 6.6 of 9.0 s) and stops mushroom-best's dead
+first alternation at 9.0 of 9.09 s, both by margin of the same order as
+the seed spread, so it stays an opt-in pairing.
+**The floor model carries no win of its own (R37 seed panel).** The pairing
+(`HBS_PIN_TICKS_SPLIT=2` + `HBS_PADM_FLOOR_MODEL=1` + `HBS_PADM_PROBE=0.2`,
+31 instances x 5 seeds) is 0.988 overall, but both seed-robust wins (air04
+0.955, mushroom-best 0.689: dead first alternations cut shorter) come from
+the probe fraction alone; the floor itself only adds sp97ar's root incumbent
+(no gap change) and makes nursesched-sprint02 run its stopped first block
+about twice as long in wall time (1.03-1.06x on identical trees, against
+0.97x for `HBS_PADM_PROBE=0.2` alone). **`HBS_PIN_TICKS_SPLIT=2` is pure
+neutral** (1.001, identical decisions on every solved instance-seed): moving
+the deadline-like budgets to the calibrated model changes nothing measurable.
+
 ### Lambda-cleanup lane on the time-limited set (R31, 2026-10-24)
 
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R31-cleanup-lane-tl.md`.

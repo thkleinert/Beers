@@ -238,6 +238,14 @@ class LpSolverInterface {
   // unit's calibration is in the design note.  Work outside the counted
   // part of a method (honoursWorkLimit) may not be counted (it may add 0).
   double effort() const { return nativeEffort() / nativeEffortPerUnit(); }
+  // The same work on the clock the search's effort GATES were tuned on
+  // (relative and threshold gates of the probe and similar policies), in
+  // LP work units.  A backend whose effort() is a wall-calibrated model
+  // may keep its earlier work units here so those gates do not move when
+  // the budget clock is recalibrated.  Default: effort().  Monotone.
+  double gateEffort() const {
+    return nativeGateEffort() / nativeEffortPerUnit();
+  }
 
   // ---- Optional: Farkas ray (kLpCapabilityFarkasRay) ---------------------
   // After kInfeasible: multipliers w over rows such that the aggregated row
@@ -341,6 +349,9 @@ class LpSolverInterface {
                                LpSolveResult& result) = 0;
   // Cumulative native effort of this instance.
   virtual double nativeEffort() const = 0;
+  // Cumulative native effort on the gate clock (gateEffort()); default the
+  // effort clock itself.
+  virtual double nativeGateEffort() const { return nativeEffort(); }
   // Native effort per LP work unit (design note, effort normalisation).
   virtual double nativeEffortPerUnit() const = 0;
 
