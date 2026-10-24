@@ -3931,6 +3931,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
         static const std::vector<HighsInt> kNoScanCols;
         const std::vector<HighsInt>& scan_cols =
             side_thread_mode_ ? kNoScanCols : mipsolver.mipdata_->integral_cols;
+        const bool lp_has_cuts = lp.num_row > mipsolver.numRow();
         for (HighsInt i : scan_cols) {
           // for the fractionality we assume that LP bounds are not violated
           // bounds that are violated by the unscaled LP are indicated by the
@@ -3990,14 +3991,20 @@ HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
             pair.first += val;
             pair.second += 1;
           } else {
-            if (lpsolver->colBasisStatus(i) == LpBasisStatus::kBasic)
-              continue;
+            // Resets the age of tight cut rows only: nothing to do on an
+            // LP without cuts.  The three skip tests below have no side
+            // effect, so the cheap ones go first (R40: the basis status
+            // is a call into the backend per integral column per node).
+            if (!lp_has_cuts) continue;
 
             const double glb = globaldom.col_lower_[i];
             const double gub = globaldom.col_upper_[i];
 
             if (std::min(gub - sol.col_value[i], sol.col_value[i] - glb) <=
                 mipsolver.mipdata_->feastol)
+              continue;
+
+            if (lpsolver->colBasisStatus(i) == LpBasisStatus::kBasic)
               continue;
 
             const HighsInt colStart = matrix.start[i];
