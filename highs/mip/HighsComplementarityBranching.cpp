@@ -470,12 +470,14 @@ struct FaceCanonCounters {
                  "[face-canon-lane] warm %lld hist %lld,%lld,%lld,%lld,%lld,%lld,"
                  "%lld,%lld edits col %lld row %lld path_cols %lld fix_flips "
                  "%lld row_fix_flips %lld same_point %lld t_bounds %.3f "
-                 "t_edits %.3f t_solve %.3f t_extract %.3f\n",
+                 "t_edits %.3f t_solve %.3f t_extract %.3f node_starts %lld "
+                 "node_start_iters %lld node_start_offs %lld\n",
                  lp.warm_solves, lp.hist[0], lp.hist[1], lp.hist[2], lp.hist[3],
                  lp.hist[4], lp.hist[5], lp.hist[6], lp.hist[7], lp.edit_cols,
                  lp.edit_rows, lp.path_cols, lp.fix_flips, lp.row_fix_flips,
                  lp.same_point, lp.t_bounds, lp.t_edits, lp.t_solve,
-                 lp.t_extract);
+                 lp.t_extract, lp.node_starts, lp.node_start_iters,
+                 lp.node_start_offs);
     std::fflush(stdout);
   }
 };
@@ -1034,7 +1036,8 @@ std::unique_ptr<ComplementarityBranchingPointStrategy> createConfiguredStrategy(
 // The engine's LP service for the strategy: the node relaxation.
 class NodeRelaxationPointLp : public HighsComplBranchPointLp {
  public:
-  explicit NodeRelaxationPointLp(HighsLpRelaxation& lp) : lp_(lp) {}
+  NodeRelaxationPointLp(HighsLpRelaxation& lp, HighsInt depth)
+      : lp_(lp), depth_(depth) {}
   bool optimal() const override {
     return lp_.getStatus() == HighsLpRelaxation::Status::kOptimal;
   }
@@ -1042,11 +1045,12 @@ class NodeRelaxationPointLp : public HighsComplBranchPointLp {
   bool faceOptimum(const std::vector<double>& cost, double dual_tolerance,
                    std::vector<double>& out,
                    HighsLpRelaxation::FaceCanonStats& stats) override {
-    return lp_.faceCanonicalPoint(cost, dual_tolerance, out, stats);
+    return lp_.faceCanonicalPoint(cost, dual_tolerance, out, stats, depth_);
   }
 
  private:
   HighsLpRelaxation& lp_;
+  HighsInt depth_;  // the node's depth (face-LP start rule, R39)
 };
 
 // An engine-usable strategy point: one finite value per column.
@@ -1115,7 +1119,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
     state.point_strategy = createConfiguredStrategy(*mipsolver.options_mip_);
   HighsComplBranchPoint bpoint;
   {
-    NodeRelaxationPointLp point_lp(*lp);
+    NodeRelaxationPointLp point_lp(*lp, (HighsInt)getCurrentDepth());
     const HighsComplBranchPointContext pctx{
         mipsolver, rawsol,       localdom, (HighsInt)getCurrentDepth(),
         inheuristic, &point_lp, mipdata.compl_branch_point_};

@@ -2078,7 +2078,7 @@ void DualSimplex::finishExchangeInstall(const LpBasis& basis) {
   s.valid = true;
 }
 
-bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights) {
+bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights, bool fixDual) {
   phase1Resume_ = false;
   BasisFactor::WorkPause workPause_(factor_);  // install work, not iterations (M4f)
   if (!loaded_) return false;
@@ -2092,7 +2092,8 @@ bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights) {
   // carried weights for the others.
   const bool partial = exact && partialSeedRows > 0 && m_ >= partialSeedRows && s.valid &&
                        weights == WeightMode::kExactIfSmall;
-  const bool carry = carryWeights && (!exact || partial) && weights != WeightMode::kUnit && s.valid;
+  const bool carry = (carryWeights || weights == WeightMode::kCarry) && (!exact || partial) &&
+                     weights != WeightMode::kUnit && s.valid;
   if (carry) {
     carriedWeight_.assign(size_t(n_ + m_), 0.0);
     for (int r = 0; r < m_; ++r) carriedWeight_[size_t(s.head[size_t(r)])] = s.w[size_t(r)];
@@ -2120,7 +2121,7 @@ bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights) {
   } else {
     for (int r = 0; r < m_; ++r) s.w[size_t(r)] = 1.0;
   }
-  {
+  if (fixDual) {
     PassScope p_(counters_, 3);
     fixDualInfeasibility(true);
   }
@@ -2297,6 +2298,42 @@ PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& re
   primalPhase2Ran_ = false;
   dualFeasibleKnown_ = false;
   if (bounds) setBoundsRaw(*bounds);
+  if (request.method == PinMethod::kPrimal && basis.valid) {
+    // R39 cold primal start: install without the dual repair; primal
+    // phase 2 from a primal feasible vertex, else the ordinary dual path.
+    ++counters_.primalColdStarts;
+    if (!installBasis(basis, weights, false)) {
+      finish(res, PinStatus::kUnreliable, PinDecline::kNoFactor);
+      return res;
+    }
+    DualState& s = state_;
+    size_t k = 0;
+    for (size_t a = 0; a < s.infeasList.size(); ++a) {
+      const int r = s.infeasList[a];
+      if (s.infeasVal[size_t(r)] == 0) {
+        s.inList[size_t(r)] = 0;
+        continue;
+      }
+      s.infeasList[k++] = r;
+    }
+    s.infeasList.resize(k);
+    if (k == 0 && artCount_ == 0 && !needPhase1_) {
+      pCandComplete_ = false;
+      ++counters_.primalEntries;
+      counters_.extraCycles[8] += cycles() - entry0_;
+      coldEntry_ = true;
+      const int pc = primalPhase2(request);
+      primalIters0_ = counters_.primalIterations;
+      if (endPrimal(pc, res)) return res;
+      return iterate(request, res);
+    }
+    ++counters_.primalColdInfeasible;
+    {
+      PassScope p_(counters_, 3);
+      fixDualInfeasibility(true);
+    }
+    return (counters_.extraCycles[8] += cycles() - entry0_, coldEntry_ = true, iterate(request, res));
+  }
   if (exchangeRestore && exchangeToBasis(basis)) {
     ++counters_.coldExchanges;
     exportBoundDuals_ = false;

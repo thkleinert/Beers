@@ -541,6 +541,9 @@ class HighsLpBackend : public LpSolverInterface {
     // seed them), their iterations and seconds.
     int64_t cold_slack = 0, cold_slack_iterations = 0;
     double cold_slack_seconds = 0;
+    // R39: cold primal starts (request method primal after setBasis), their
+    // iterations, and those whose installed vertex was primal infeasible.
+    int64_t primal_starts = 0, primal_start_iterations = 0, primal_start_infeasible = 0;
     // R23: the lane engines' rdtsc kernel counters (HBS_PIN_TIMERS=1),
     // accumulated over every lane engine of this backend: dual kernels
     // (DualSimplex::Counters::cycles), primal phase 2 (primalCycles) and the

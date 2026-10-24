@@ -1332,6 +1332,16 @@ if(BUILD_BILEVEL)
   endif()
 
 
+  # Face-canonical LP lane (R39): the strategy's objective cache and lean
+  # pair scan keep forced-face solves bit-identical; HBS_PIN_FACE_START=1
+  # fires on the cleanup lane and natively and keeps the optimum.
+  add_test(NAME hbs_face_lane_start
+    COMMAND ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/check_face_lane.py"
+      "$<TARGET_FILE:highs-bilevel-bin>" "${HBS_INSTANCE_ROOT}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/reference_optima.txt")
+  set_tests_properties(hbs_face_lane_start PROPERTIES TIMEOUT 600)
+
   add_executable(hbs-test-compl-branching TestComplementarityBranching.cpp)
   target_link_libraries(hbs-test-compl-branching PRIVATE ${PROJECT_NAMESPACE}::highs)
   target_include_directories(hbs-test-compl-branching PRIVATE
