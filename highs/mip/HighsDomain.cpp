@@ -1707,6 +1707,21 @@ PropRowFixpoint propRowFixpointMode() {
                                    : PropRowFixpoint::kOff;
   return mode;
 }
+// HBS_PROP_ROW_STALE_CAP (with HBS_PROP_ROW_FIXPOINT): a dequeued row none
+// of whose sides needs a scan keeps its capacity threshold instead of
+// recomputing it, provided no bound has been loosened since the threshold
+// was last computed exactly (PropRowFix::capEpoch is the current epoch).
+// Since then bounds have only tightened, which can only lower the row's
+// true capacity, so the kept threshold is at least the recomputed one and
+// markPropagate queues at least what it would have queued.  Deductions never
+// read the threshold (every candidate is derived from the exact
+// activities), so they stay sound; the queue decisions, the work counters
+// and therefore the tree change.
+bool propRowStaleCap() {
+  static const bool on =
+      highs::bilevel::util::hbs_env_on("HBS_PROP_ROW_STALE_CAP", false);
+  return on;
+}
 struct PropRowFixpointShadow {
   std::atomic<int64_t> tests{0}, skips{0}, mismatches{0}, entries{0},
       rows{0}, rowsall{0}, fragile{0}, infskips{0}, infmismatches{0},
@@ -3459,7 +3474,10 @@ HBS_PROP_NOINLINE void HighsDomain::propagateRowFixpoint(
     if ((!upscan || upfix || upinf) && (!loscan || lofix || loinf))
       sh.noscan.fetch_add(1, std::memory_order_relaxed);
   }
-  if (doupper || dolower) {
+  if ((doupper || dolower) &&
+      !(skipping && !runup && !runlo && rec.capEpoch == propFixEpoch_ &&
+        propRowStaleCap())) {
+    rec.capEpoch = propFixEpoch_;
     if (!havecap) {
       recomputeCapacityThreshold(i);
     } else if (propFusedCapacityMode() ==

@@ -100,6 +100,14 @@ for rel, mode, needs_pins in cases:
     args = [solver, "-i", instance, "-t", "60", "-j", "1", "-r", mode]
     texts = {arm: run(args, env) for arm, env in ARMS.items()}
     ref = outcome(texts["on"], BILEVEL_FIELDS)
+    # HBS_PROP_ROW_STALE_CAP changes queue decisions (not bitwise): same
+    # status and, at optimality, the same objective
+    stale = run(args, dict(ARMS["fixpoint-2"], HBS_PROP_ROW_STALE_CAP="1"))
+    got = outcome(stale, ("Status", "Primal bound"))
+    assert got["Status"] == ref["Status"], (rel, "stale-cap", got, ref)
+    if ref["Status"] == "Optimal":
+        a, b = float(got["Primal bound"]), float(ref["Primal bound"])
+        assert abs(a - b) <= 1e-6 * max(1.0, abs(b)), (rel, "stale-cap", a, b)
     for arm, text in texts.items():
         got = outcome(text, BILEVEL_FIELDS)
         assert got == ref, (rel, arm, got, ref)

@@ -344,6 +344,7 @@ class HighsDomain {
   // is current is at a fixpoint (see propRowFixpointMode in the .cpp).
   struct PropRowFix {
     uint64_t upEpoch = 0, loEpoch = 0;
+    uint64_t capEpoch = 0;  // epoch of the last exact capacity threshold
   };
   // (uint16_t, not a char type: a char store would alias every other
   // array the activity-update loop reads)
