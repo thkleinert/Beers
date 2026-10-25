@@ -948,3 +948,29 @@ engine routes are now the pair tree (with its separation re-solves), the
 complementarity probe and the cleanup lane. Numbers in measured_negatives.md
 (R55 section) and solver_options' `Removed options`; defaults bitwise
 unchanged against `fc78ff64e` (report `R55-pruning-2.md`).
+
+**Pruning round R56 (2026-10-25; no default changes).** The third pass
+took the remaining 41 opt-in names of R55's surface table. Removed: the
+engine arms `HBS_PIN_PERTURB_ADAPT` (with `_SHARE`, `_MIN`, `_MULT`),
+`HBS_PIN_PERTURB_BASIC`, `_MININF`, `_LAZY`, `HBS_PIN_TIE_AVOID_ZEROCOST`,
+`HBS_PIN_FLIP_KEEP`, `HBS_PIN_HARRIS_FIXED`, `HBS_PIN_FROZEN_RANDOM`,
+`HBS_PIN_PERTURB_AGAIN`, `HBS_PIN_FREE_HARRIS`, `HBS_PIN_PARTIAL_SEED_ROWS`,
+`HBS_PIN_CLEANUP_PHASE2`, `HBS_PIN_NODE_LP_STRICT_FARKAS`,
+`HBS_PIN_CUTOFF_EXACT`, the A/B values `HBS_PIN_SCALE=0`,
+`HBS_PIN_PERTURB=2|4` and `HBS_PIN_TICKS=rate`; on the lanes
+`HBS_PIN_CLEANUP_SECONDARY` (with `_TOL`, `_EPS`), `HBS_PIN_CLEANUP_WEIGHTS`
+and `HBS_PIN_NODE_LP_SPARSE_OPTIMAL_ONLY`; outside the programme the cut,
+node-LP, heuristic and PADM opt-ins (`HBS_CCUT_NO_BTRAN_REUSE`,
+`HBS_CUT_DEPTH`, `_DEPTH_STEP`, `HBS_CUT_LIMIT`, `HBS_NODE_EDGEWT`,
+`HBS_NODE_NO_PERTURB`, `HBS_SD_CAPBOUND`, the greedy corner knobs,
+`HBS_GREEDY_FOLL_WARMSTART`, `HBS_HEUR_ALL`, `HBS_HEUR_POOL_FULL`,
+`HBS_ROUND_NODES`, `HBS_SLATER` with its pipeline, `HBS_PADM_IPM`,
+`HBS_PADM_NODE_DEPTH`, `HBS_PADM_PENALTY`). Kept with a reason:
+`HBS_PIN_CLEANUP_EXTEND_MIN` (campaign `a37cab53d` arm `CX0` 0.985 total,
+one seed-robust loss on air04-0.1: a default candidate once a row gate
+exists), the `HBS_PIN_REFACTOR` policies (`cost` is TestPinFactor's) and
+the prototype engines behind `HBS_PIN_NODE_LP_ENGINE=packed|revised` (with
+the `PIN_NODE_LAPACK` build option, a structural removal of its own). The
+six undocumented names have rows. Numbers in measured_negatives.md (R56
+section) and solver_options' `Removed options`; defaults bitwise unchanged
+against `6cfe10732` (report `R56-pruning-3.md`).
