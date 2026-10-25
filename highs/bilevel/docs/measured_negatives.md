@@ -1298,6 +1298,7 @@ value is deleted); defaults bitwise unchanged against `fc78ff64e` (report
 Third pruning pass under the owner's rule (an opt-in path without measured
 value is deleted); defaults bitwise unchanged against `6cfe10732` (report
 `~/benchmarks/pin-node-lp-20261018/reports/R56-pruning-3.md`). The numbers:
+
 - **`HBS_PIN_PERTURB_ADAPT`** (`_SHARE`, `_MIN`, `_MULT`; R2: entry
   perturbation applied mid-solve, or at entry from an EWMA, on the LPs the
   size gate leaves unperturbed): neos-933966 same-basis iterations 1.4x
