@@ -4117,7 +4117,13 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
   flushPositionX();
   posValid_ = false;
   posCarry_ = false;
+  // R44: the previous pass ended with a shift removal that found no dual
+  // infeasibility; this pass's final dualFeasible() is implied while
+  // nothing changed d or a status in between (see its use).
+  bool afterCleanRemoval = false;
   for (;;) {
+    bool removalHolds = afterCleanRemoval;
+    afterCleanRemoval = false;
     // R17: the position arrays carry over only from an ordinary iteration
     // straight into the next one.
     if (!posCarry_) {
@@ -4150,6 +4156,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     if (factor_.refactorReason() != RefactorReason::kNone || legacyCapDue()) {
       flushPositionX();
       posValid_ = false;
+      removalHolds = false;
       const uint64_t tf_ = cycles();
       const bool okf_ = refactorAndRecompute(true);
       counters_.cycles[0] += cycles() - tf_;
@@ -4175,6 +4182,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     if (needPhase1_ && !phase1Active_) {
       flushPositionX();
       posValid_ = false;
+      removalHolds = false;
       startPhase1();
     }
     {
@@ -4199,7 +4207,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     }
     // Cutoff (C5): exact Lagrangian bound once the objective passes it.
     if (!phase1Active_ && req.cutoff < kLpInf && lp_.offset() + s.objective > req.cutoff - cutoffEarly &&
-        cutoffTrigger(req.cutoff, false)) {
+        (removalHolds = false, cutoffTrigger(req.cutoff, false))) {
       finish(res, PinStatus::kCutoff, PinDecline::kNone);
       return res;
     }
@@ -4279,6 +4287,11 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           // "optimal" with |d_j| > tolD (M2-review HIGH 2).
           const int pc = cleanupPrimal(req);
           if (endPrimal(pc, res)) return res;
+        } else {
+          // removeShifts' test implies dualFeasible()'s: the same statuses
+          // and exemptions, tolD on boxed columns and unboxedTol() * tolD
+          // (<= tolD) on the others.
+          afterCleanRemoval = unboxedTol() <= 1;
         }
         continue;
       }
@@ -4334,6 +4347,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       if (freshDue && freshRounds_ < 2 && (costMode ? itersSinceFresh_ : itersSinceRefactor_) > 0) {
         ++freshRounds_;
         ++counters_.freshChecks;
+        removalHolds = false;
         if (costMode) {
           const double drift = freshFromCurrentFactor();
           if (drift > 1e3) {
@@ -4361,8 +4375,11 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           continue;
         }
       }
-      // Final dual-feasibility check before any Optimal return.
-      if (!dualFeasible()) {
+      // Final dual-feasibility check before any Optimal return (implied
+      // right after a clean shift removal: this pass changed no d and no
+      // status before here -- no refactor, phase 1, cutoff check, pivot,
+      // flip, polish pivot or fresh values).
+      if (!removalHolds && !dualFeasible()) {
         if (pivotLog) logDualViolations("V", shiftRounds_);
         if (shiftRounds_ >= 3) {
           finish(res, PinStatus::kUnreliable, PinDecline::kDualInfeasibleAfterShift);
