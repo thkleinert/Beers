@@ -977,10 +977,10 @@ int main(int argc, char** argv) {
                 (long long)c.costShifts, (long long)c.entryShifts, (long long)c.perturbRepairShifts,
                 (long long)c.shiftsRatio, (long long)c.shiftsInstall, (long long)c.shiftsEdit,
                 (long long)c.shiftRemovals, (long long)c.priceColumnPasses, (long long)c.priceRowsAscending);
-    std::printf("B r2: tieLadderSolves=%lld tieLadderIters=%lld freeAborts=%lld freeSkips=%lld adaptive=%lld "
+    std::printf("B r2: tieLadderSolves=%lld tieLadderIters=%lld freeAborts=%lld freeSkips=%lld "
                 "tiePinnedSkips=%lld tiePinnedLargeTies=%lld\n",
                 (long long)c.tieLadderSolves, (long long)c.tieLadderIterations, (long long)c.perturbFreeAborts,
-                (long long)c.perturbFreeSkips, (long long)c.adaptPerturbations, (long long)c.tiePinnedSkips, (long long)c.tiePinnedLargeTies);
+                (long long)c.perturbFreeSkips, (long long)c.tiePinnedSkips, (long long)c.tiePinnedLargeTies);
     std::printf("B phase1: solves=%lld bounds=%lld released=%lld atBound=%lld shifted=%lld primalIters=%lld shiftsInstall=%lld shiftsEdit=%lld aux runs=%lld iters=%lld leftovers=%lld triggers=%lld shiftSamples=%lld p1Samples=%lld freeBoxRuns=%lld resumes=%lld\n",
                 (long long)c.artificialSolves, (long long)c.artificialBounds,
                 (long long)c.artificialReleases, (long long)c.artificialAtBound,

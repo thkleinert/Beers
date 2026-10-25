@@ -265,7 +265,6 @@ struct Counters {
   int64_t tieLadderSolves = 0;      // solves in which the tie ladder engaged (R2)
   int64_t positionGathers = 0;     // R17: O(m) gathers of the position arrays
   int64_t tieLadderGated = 0;       // R16: solves run without it (tiePerturbedMinInfeas)
-  int64_t adaptPerturbations = 0;   // R2 adaptive perturbations (in-solve + at entry)
   int64_t perturbFreeAborts = 0;    // R2 entry perturbations dropped (free column turned infeasible)
   int64_t perturbFreeSkips = 0;     // R2 solves left unperturbed by the sticky free-column rule
   int64_t entryPerturbations = 0;  // solves perturbed at entry
@@ -674,17 +673,6 @@ class DualSimplex {
   // iterations, neos-1337307 gap 0.863 -> 0.886 %).  HBS_PIN_PERTURB_MAX_ROWS=
   // 10000 restores the old gate.
   int perturbMaxRows = 5000;
-  // R2 adaptive entry perturbation for the solves the size gate leaves
-  // unperturbed (m >= perturbMaxRows; HBS_PIN_PERTURB_ADAPT): 1 = in-solve,
-  // once at least perturbAdaptMinIters iterations ran and the share of zero
-  // dual steps reaches perturbAdaptShare, the entry perturbation (times
-  // perturbAdaptMult) is applied there (same shifts, same removal); 2 = 1
-  // plus at entry when the LP's EWMA of that share over solves with at
-  // least perturbAdaptMinIters iterations is at or above the threshold.
-  int perturbAdapt = 0;
-  double perturbAdaptShare = 0.2;    // HBS_PIN_PERTURB_ADAPT_SHARE
-  int perturbAdaptMinIters = 100;    // HBS_PIN_PERTURB_ADAPT_MIN
-  double perturbAdaptMult = 1.0;     // HBS_PIN_PERTURB_ADAPT_MULT
   // R2 (HBS_PIN_PERTURB_FREE): 1 = no entry perturbation in a solve where
   // it would turn a nonbasic free column dual infeasible (the reference
   // solver's outcome: found-free -> phase 1 unbounded -> perturbation
@@ -1321,7 +1309,6 @@ class DualSimplex {
   // Iteration.
   PinResult iterate(const PinRequest& request, PinResult result);
   void perturbAtEntry(bool repair = true);
-  void adaptPerturb();  // R2: perturbAtEntry from the adaptive trigger
   // R17: gathers posX_ .. posCost_ from head (posValid_ afterwards).
   void gatherPositionArrays();
   // R17 diagnostic (posCheck): aborts unless the position arrays equal the
@@ -1593,9 +1580,6 @@ class DualSimplex {
   bool perturbFreeSticky_ = false;      // R2: a per-solve drop happened in this LP (modes 3, 4)
   bool perturbFreeStructural_ = false;  // R2: free-column density rule holds (modes 4, 5)
   int numFreeColumns_ = 0;
-  bool adaptPerturbed_ = false;     // R2: adaptive perturbation applied in this solve
-  double adaptDegenEwma_ = 0;       // R2: EWMA of the zero-dual-step share (mode 2)
-  int64_t adaptSamples_ = 0;  // the tie ladder engaged in this solve (counter)  // objective moved by cost shifts (stall test)
   int64_t lastCutoffCheck_ = -1000000;
   int64_t nextCutoffAt_ = 0;     // M7b: first iteration of the next screen / check
   int cutoffBackoff_ = 1;        // ... current back-off after failed full checks (iterations)

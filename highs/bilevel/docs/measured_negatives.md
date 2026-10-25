@@ -1291,6 +1291,17 @@ value is deleted); defaults bitwise unchanged against `fc78ff64e` (report
   UNTIL_HIT=0.2 reproduced `DEEP_SHARE=0.2` (OR10x500_6 92 nodes both).
   None was measured on top of the 0.1 default or campaigned.
 
+### Opt-in paths removed in R56 (2026-10-25)
+
+Third pruning pass under the owner's rule (an opt-in path without measured
+value is deleted); defaults bitwise unchanged against `6cfe10732` (report
+`~/benchmarks/pin-node-lp-20261018/reports/R56-pruning-3.md`). The numbers:
+- **`HBS_PIN_PERTURB_ADAPT`** (`_SHARE`, `_MIN`, `_MULT`; R2: entry
+  perturbation applied mid-solve, or at entry from an EWMA, on the LPs the
+  size gate leaves unperturbed): neos-933966 same-basis iterations 1.4x
+  (in-solve trigger, share 0.2 after 100 iterations) and 1.65x (EWMA entry
+  form) of the unperturbed default; the all-structural form neutral.
+
 ## 2. Unsound reductions — do not re-enable
 
 **Forcing a row active from an implied λ bound.** Triggering on `implColLower[λ_i] > ε` and

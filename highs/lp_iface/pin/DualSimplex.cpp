@@ -230,13 +230,9 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_FRESH_VALUES")) freshValues = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_HARRIS_RAMP")) harrisRamp = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_MAX_ROWS")) perturbMaxRows = std::atoi(e);
-  if (const char* e = std::getenv("HBS_PIN_PERTURB_ADAPT")) perturbAdapt = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_FREE")) perturbFreeAbort = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_FREE_SHARE")) perturbFreeShare = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_FREE_MIN")) perturbFreeMin = std::atoi(e);
-  if (const char* e = std::getenv("HBS_PIN_PERTURB_ADAPT_SHARE")) perturbAdaptShare = std::atof(e);
-  if (const char* e = std::getenv("HBS_PIN_PERTURB_ADAPT_MIN")) perturbAdaptMinIters = std::max(1, std::atoi(e));
-  if (const char* e = std::getenv("HBS_PIN_PERTURB_ADAPT_MULT")) perturbAdaptMult = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_RESTORE_VERIFY")) restoreKeepsVerifyBase = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_DELTA_DUALS")) deltaDuals = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_ETA"))
@@ -3829,11 +3825,6 @@ double DualSimplex::scaledObjectiveToOriginal() const {
 void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   flushPositionX();
   CycleScope scope_(counters_.extraCycles[4]);
-  if (perturbAdapt == 2 && solveIterations_ >= perturbAdaptMinIters) {
-    const double share = double(degenerateSteps_) / double(solveIterations_);
-    adaptDegenEwma_ = adaptSamples_ == 0 ? share : 0.75 * adaptDegenEwma_ + 0.25 * share;
-    ++adaptSamples_;
-  }
   // No state with artificial bounds is returned: the next solve diffs
   // bounds against the state, and checkpoints copy it.
   {
@@ -3952,19 +3943,6 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   tau_.clear();
   colRhs_.clear();
   flipCol_.clear();
-}
-
-void DualSimplex::adaptPerturb() {
-  flushPositionX();
-  adaptPerturbed_ = true;
-  ++counters_.adaptPerturbations;
-  const double keep = entryPerturbMultiplier;
-  entryPerturbMultiplier *= perturbAdaptMult;
-  perturbAtEntry();
-  entryPerturbMultiplier = keep;
-  if (pivotLog)
-    std::fprintf(pivotLog, "E adaptive perturbation it=%lld degenerate=%d shifted=%zu\n",
-                 (long long)solveIterations_, degenerateSteps_, state_.shifted.size());
 }
 
 void DualSimplex::perturbMagEntry(int j) {
@@ -4192,12 +4170,6 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
   tieLadderOff_ = tiePerturbedMinInfeas > 0 && counters_.entryShifts > logEntryShifts_ &&
                          !perturbFreeAborted_ && logEntryInfeas_ >= tiePerturbedMinInfeas;
   counters_.tieLadderGated += tieLadderOff_;
-  adaptPerturbed_ = false;
-  if (perturbAdapt == 2 && entryPerturb && !lazyEntryPerturb && s.valid && !s.infeasList.empty() &&
-      (perturbColdSolves || !coldEntry_) && perturbMaxRows > 0 && m_ >= perturbMaxRows &&
-      adaptSamples_ >= 4 && adaptDegenEwma_ >= perturbAdaptShare) {
-    adaptPerturb();
-  }
   if (pivotLog)
     std::fprintf(pivotLog, "S cold=%d infeas=%d entryInfeas=%d pertShifts=%lld repairFlips=%lld shifted=%zu\n",
                  int(coldEntry_), logEntryInfeas_, int(s.infeasList.size()),
@@ -5337,14 +5309,6 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     ++counters_.iterations;
     if (phase1Active_) ++counters_.phase1Iterations;
     posCarry_ = posValid_;
-    // R2 adaptive perturbation (size-gated LPs): once the solve is
-    // degenerate enough, perturb as at entry.
-    if (perturbAdapt != 0 && !adaptPerturbed_ && entryPerturb && !lazyEntryPerturb && perturbMaxRows > 0 &&
-        m_ >= perturbMaxRows && !phase1Active_ && artCount_ == 0 && solveIterations_ >= perturbAdaptMinIters &&
-        double(degenerateSteps_) >= perturbAdaptShare * double(solveIterations_)) {
-      posCarry_ = false;
-      adaptPerturb();
-    }
     // Stall detection (S1 section 7).
     if (solveIterations_ - windowStart >= window) {
       double infeasSum = 0;
