@@ -1219,17 +1219,29 @@ void BasisFactor::solveColumnCompact(const IndexedVector& rhs, IndexedVector& ou
   }
   IndexedVector& v = cv_;
   {
-    const double* const w = work_.values();
+    // v is clear and the pivots' variables are distinct: each add() would
+    // store into a zero slot (addFresh).  R59: the pivot-space vector is
+    // cleared on the way.
+    double* const w = work_.values();
     const int32_t* const varOfPivot = e.varOfPivot.data();
     if (work_.indexed()) {
       const int32_t* const idx = work_.index();
-      for (int a = 0, na = work_.count(); a < na; ++a)
-        if (w[idx[a]] != 0) v.add(varOfPivot[idx[a]], w[idx[a]]);
+      for (int a = 0, na = work_.count(); a < na; ++a) {
+        const int t = idx[a];
+        const double x = w[t];
+        if (x == 0) continue;
+        w[t] = 0;
+        v.addFresh(varOfPivot[t], x);
+      }
     } else {
-      for (int t = 0; t < e.k; ++t)
-        if (w[t] != 0) v.add(varOfPivot[t], w[t]);
+      for (int t = 0; t < e.k; ++t) {
+        const double x = w[t];
+        if (x == 0) continue;
+        w[t] = 0;
+        v.addFresh(varOfPivot[t], x);
+      }
     }
-    work_.clear();
+    work_.markCleared();
   }
   uint64_t c1 = tsc();
   cstats_.cycles[0] += c1 - c0;
@@ -1272,34 +1284,57 @@ void BasisFactor::solveColumnCompact(const IndexedVector& rhs, IndexedVector& ou
   }
   if (!sparse) out.dropIndex();
   double* const ov = out.values();
-  auto add = [&](int i, double x) {
-    if (sparse)
-      out.add(i, x);
-    else
-      ov[i] += x;
-  };
   {
-    for (int a = 0; a < vCount; ++a) {
-      const int c = vIndexed ? vIdx[a] : a;
-      const double val = vv[c];
-      if (val == 0) continue;
-      const int p = posT[c];
-      if (p < 0) continue;  // cancelled leaving structural
-      add(p, val);
-      const int t0 = pivotOfVar[c];
-      ++cstats_.vCount;
-      if (t0 >= 0) {
-        const int cl = colOfPiv[t0];
-        cstats_.termB += aStart[cl + 1] - aStart[cl];
-        for (int32_t q = aStart[cl], end = aStart[cl + 1]; q < end; ++q) add(aTarget[q], aValue[q] * val);
-      } else {
-        for (int32_t q = cstart[c]; q < cstart[c + 1]; ++q) {
-          const int i = rindex[q];
-          const int pp = posT[n + i];
-          if (pp >= 0 && tag[i] != kRowDeferred) add(pp, cval[q] * val);
+    // R59: one loop per mode (indexed adds / raw accumulation), the
+    // statistics counted in registers; same terms in the same order.
+    int64_t vCountAdd = 0, termBAdd = 0;
+    if (sparse) {
+      for (int a = 0; a < vCount; ++a) {
+        const int c = vIndexed ? vIdx[a] : a;
+        const double val = vv[c];
+        if (val == 0) continue;
+        const int p = posT[c];
+        if (p < 0) continue;  // cancelled leaving structural
+        out.add(p, val);
+        const int t0 = pivotOfVar[c];
+        ++vCountAdd;
+        if (t0 >= 0) {
+          const int cl = colOfPiv[t0];
+          termBAdd += aStart[cl + 1] - aStart[cl];
+          for (int32_t q = aStart[cl], end = aStart[cl + 1]; q < end; ++q) out.add(aTarget[q], aValue[q] * val);
+        } else {
+          for (int32_t q = cstart[c]; q < cstart[c + 1]; ++q) {
+            const int i = rindex[q];
+            const int pp = posT[n + i];
+            if (pp >= 0 && tag[i] != kRowDeferred) out.add(pp, cval[q] * val);
+          }
+        }
+      }
+    } else {
+      for (int a = 0; a < vCount; ++a) {
+        const int c = vIndexed ? vIdx[a] : a;
+        const double val = vv[c];
+        if (val == 0) continue;
+        const int p = posT[c];
+        if (p < 0) continue;  // cancelled leaving structural
+        ov[p] += val;
+        const int t0 = pivotOfVar[c];
+        ++vCountAdd;
+        if (t0 >= 0) {
+          const int cl = colOfPiv[t0];
+          termBAdd += aStart[cl + 1] - aStart[cl];
+          for (int32_t q = aStart[cl], end = aStart[cl + 1]; q < end; ++q) ov[aTarget[q]] += aValue[q] * val;
+        } else {
+          for (int32_t q = cstart[c]; q < cstart[c + 1]; ++q) {
+            const int i = rindex[q];
+            const int pp = posT[n + i];
+            if (pp >= 0 && tag[i] != kRowDeferred) ov[pp] += cval[q] * val;
+          }
         }
       }
     }
+    cstats_.vCount += vCountAdd;
+    cstats_.termB += termBAdd;
   }
   // Pass 2: a dirty position whose epoch variable was a logical received
   // that row's A21 product in pass 1: subtract it (row-wise A21 copy).
@@ -1438,39 +1473,56 @@ void BasisFactor::solveRowCompact(IndexedVector& c, IndexedVector& y, SolveClass
   cstats_.cycles[4] += c0 - c1;
   work_.setDim(e.k);
   {
-    const double* const tvv = tv.values();
+    // work_ is clear and the variables' pivots are distinct: each add()
+    // would store into a zero slot (addFresh).  R59: tv is cleared on the
+    // way (every listed entry; every entry when not indexed).
+    double* const tvv = tv.values();
     if (tv.indexed()) {
       const int32_t* const idx = tv.index();
       for (int a = 0, na = tv.count(); a < na; ++a) {
         const int var = idx[a];
+        const double x = tvv[var];
+        tvv[var] = 0;
         const int t0 = pivotOfVar[var];
-        if (t0 >= 0 && tvv[var] != 0) work_.add(t0, tvv[var]);
+        if (t0 >= 0 && x != 0) work_.addFresh(t0, x);
       }
     } else {
       for (int var = 0; var < n; ++var) {
+        const double x = tvv[var];
+        tvv[var] = 0;
         const int t0 = pivotOfVar[var];
-        if (t0 >= 0 && tvv[var] != 0) work_.add(t0, tvv[var]);
+        if (t0 >= 0 && x != 0) work_.addFresh(t0, x);
       }
     }
+    tv.markCleared();
   }
-  tv.clear();
   PathState* const ps = paths_[int(cls)];
   if (e.k) {
     e.minor.solveUpperT(work_, ps[2], tol_, pathMode_, ws_);
     e.minor.solveLowerT(work_, ps[3], tol_, pathMode_, ws_);
     noteMinor();
   }
-  const double* const w = work_.values();
+  // R59: the pivot-space vector is cleared on the way.
+  double* const w = work_.values();
   const int32_t* const rowOfPivot = e.rowOfPivot.data();
   if (work_.indexed()) {
     const int32_t* const idx = work_.index();
-    for (int a = 0, na = work_.count(); a < na; ++a)
-      if (w[idx[a]] != 0) y.add(rowOfPivot[idx[a]], w[idx[a]]);
+    for (int a = 0, na = work_.count(); a < na; ++a) {
+      const int t = idx[a];
+      const double x = w[t];
+      if (x == 0) continue;
+      w[t] = 0;
+      y.add(rowOfPivot[t], x);
+    }
   } else {
-    for (int t = 0; t < e.k; ++t)
-      if (w[t] != 0) y.add(rowOfPivot[t], w[t]);
+    for (int t = 0; t < e.k; ++t) {
+      const double x = w[t];
+      if (x == 0) continue;
+      w[t] = 0;
+      y.add(rowOfPivot[t], x);
+    }
   }
-  work_.clear();
+  work_.markCleared();
   c.clear();
   y.pack(tol_.drop);
   cstats_.cycles[5] += tsc() - c0;
