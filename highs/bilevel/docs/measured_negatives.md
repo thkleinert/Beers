@@ -1363,6 +1363,10 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   question is answered: returned Cutoff / Infeasible claims do not drive
   the tree differences (M3 interKP, STOP-air04 267 nodes as the default,
   R15 inside ON's band on OR10x500_2 / OR30x100).
+- **`HBS_PIN_SCALE=0`** (R7; unscaled engine LP): declines on general30 /
+  enigma and one enigma disagreement in R7's 31-trace replay; its interKP
+  advantage (cutoff iterations 1.02x native vs 2.06x) was R10's scaling
+  defect, fixed in the scaling, after which `SCALE=0` gave no gain (R16).
 
 ## 2. Unsound reductions — do not re-enable
 

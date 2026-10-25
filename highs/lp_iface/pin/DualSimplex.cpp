@@ -318,13 +318,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
     if (why) *why = "maximize model";
     return false;
   }
-  static const bool scaleLp = [] {
-    // R7 A/B only (0 = unscaled): the 31-trace replay saw declines on
-    // general30 / enigma and one enigma disagreement -- never a default.
-    const char* e = std::getenv("HBS_PIN_SCALE");
-    return !e || std::atoi(e) != 0;
-  }();
-  if (!lp_.load(model, why, scaleLp)) return false;
+  if (!lp_.load(model, why, true)) return false;
   n_ = lp_.numCol();
   m_ = lp_.numRow();
   const int nm = n_ + m_;
