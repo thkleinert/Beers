@@ -434,12 +434,9 @@ class HighsLpBackend : public LpSolverInterface {
     double sparse_pass_cycles[12]={0};
     double sparse_rprof_cycles[4]={0}; int64_t sparse_rprof_calls=0;
     double sparse_minor[10]={0};  // builds, dim, input, fill, singletons, markowitz, dense, denseBuilds, denseArea, schur
-    // M8 (HBS_PIN_MIP_NODES): tree solves routed by kLpHintMipTreeNode, and
-    // the structural epochs that drop a loaded engine workspace (the next
+    // M8: the structural epochs that drop a loaded engine workspace (the next
     // tree solve reloads and reseeds): rows added (cuts), rows deleted
     // (aging), and all drops (column add, coefficient, raw access...).
-    int64_t mip_attempts=0, mip_accepted=0;
-    double mip_engine_seconds=0, mip_native_seconds=0;
     int64_t drops_all=0, drops_row_add=0, drops_row_delete=0;
     // M9 (HBS_PIN_ROW_EVENTS, default on): row adds / deletes applied to the
     // loaded workspace in place instead of a drop: batches and rows, and
@@ -455,18 +452,10 @@ class HighsLpBackend : public LpSolverInterface {
     // BTRANs, block-row entries visited, layouts computed.
     int64_t row_layout_columns=0, row_layout_rows=0, row_layout_block_entries=0, row_layout_builds=0;
     int64_t row_compaction_refactors=0;
-    // M8b: solves marked kLpHintStrongTrial [0] / kLpHintHeurDive [1]: all,
-    // engine-shaped, accepted by the engine, declined to native; wall of all
-    // and of the accepted ones; simplex iterations of all.
-    int64_t aux_solves[2]={0,0}, aux_shaped[2]={0,0}, aux_accepted[2]={0,0};
-    int64_t aux_declined[2]={0,0}, aux_iterations[2]={0,0};
-    double aux_seconds[2]={0,0}, aux_engine_seconds[2]={0,0};
-    // HBS_PIN_SB_SHADOW=1: engine trials re-solved natively from the same
-    // start statuses: compared, same verdict class (prune = cutoff or
-    // infeasible; optimal; other), both optimal, of those objective within
-    // 1e-9 relative and same vertex (max |x| difference <= 1e-7); native
-    // iterations.
-    int64_t sb_shadow[6]={0,0,0,0,0,0};
+    // M8b: solves marked kLpHintStrongTrial [0] / kLpHintHeurDive [1]
+    // (native): count, simplex iterations, wall.
+    int64_t aux_solves[2]={0,0}, aux_iterations[2]={0,0};
+    double aux_seconds[2]={0,0};
     // M10 (HBS_PIN_ROOT_ROUTE): solves marked kLpHintRootResolve: all,
     // engine-shaped, accepted, declined; wall of the accepted ones and of
     // the native ones (declined or not shaped: the whole call); engine
@@ -844,9 +833,10 @@ class HighsLpBackend : public LpSolverInterface {
   // Engine `sparse`: the resident workspace and the edit log.
   std::shared_ptr<pinlp::PinWorkspace> pin_ws_;
   bool pin_ws_refused_ = false;
-  // R5: this backend's tree solves are integer-branching MIP nodes
-  // (kLpHintMipTreeNode); their workspace runs without the entry cost
-  // perturbation (see sparseWorkspace).
+  // R5: this backend's engine solves are root or probe re-solves without
+  // the pair-tree hint (a model with integer columns or without pairs);
+  // their workspace runs without the entry cost perturbation (see
+  // sparseWorkspace).
   bool pin_mip_lp_ = false;
   std::vector<LpIndex> pin_dirty_[2];      // [0] columns, [1] rows
   std::vector<uint8_t> pin_dirty_mark_[2];

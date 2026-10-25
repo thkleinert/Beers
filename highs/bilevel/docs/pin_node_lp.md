@@ -38,8 +38,6 @@ whether the engine answers.
 | pre-sniff copy and parallel probe workers | `kLpHintComplProbe` | `HBS_PIN_PROBE_COPIES` | on |
 | λ-cleanup LP | `kLpHintBilevelCleanup` | `HBS_PIN_CLEANUP` | on |
 | face LP of the `face` / `auto` branching-point strategy | `kLpHintBilevelCleanup` | `HBS_PIN_FACE_LP` | on |
-| integer-branching and sub-MIP tree nodes | `kLpHintMipTreeNode` | `HBS_PIN_MIP_NODES` | off |
-| strong-branching trials under a tree route | `kLpHintStrongTrial` + tree hint | `HBS_PIN_STRONG` | on (only reached with `HBS_PIN_MIP_NODES=1`) |
 | main root LP re-solves | `kLpHintRootResolve` | `HBS_PIN_ROOT_ROUTE` | off |
 
 Every switch is inert when `HBS_PIN_NODE_LP` is not `1` (unset counts as
@@ -82,56 +80,20 @@ that engine's allocation/runtime limits and use native fallback when
 unavailable. An unrecognized value refuses independent preparation. The
 selector has no effect while `HBS_PIN_NODE_LP` is not `1`.
 
-## Integer-branching and sub-MIP trees (`HBS_PIN_MIP_NODES`, M8, default off)
+## Integer-branching trees, strong branching and dives (M8, M8b; routes removed in R55)
 
-`HBS_PIN_MIP_NODES=1` lets every other actual tree node reach the engine
-through a second hint, `kLpHintMipTreeNode`: nodes whose relaxation has
-integral columns, models without complementarity pairs (the binarized-leader
-network-interdiction family `rndgraph-*`/`tree-*`), and the node LPs of
-sub-MIP trees (`HighsSearch::evaluateNode` sets the context for any MIP
-level; roots and probing stay native, strong branching and dives see
-below). The backend
-treats both hints alike: an integer branching bound is a column bound edit,
-and the Cutoff/Infeasible/limit contracts, LP-point exports and
-deterministic tick charging are the pair tree's. Each sub-MIP relaxation is
-its own backend, so it loads its own workspace and cold-starts from its
-native root basis. Row additions (cuts) and deletions are structural
-epochs handled in place since M9 (`HBS_PIN_ROW_EVENTS`, see the result
-contract below); before M9 the workspace was dropped and reseeded. With
-`HBS_PIN_NODE_LP_REPORT=1` each backend prints `PIN_NODE_MIP level=<sub-MIP
-level> mip_attempts mip_accepted engine_s native_s drops row_add row_delete
-loads seeds native_starts`. When the knob is off, the pure-pair routing is
-unchanged.
-
-Default off by measurement (M8 panel: 8 instances, 2 seeds, -t 120,
-`~/benchmarks/pin-node-lp-20261018/reports/M8-seam-log.md`). All 16 pairs
-agree on the optimum, but B&B time is 1.13x of native (geomean; rndgraph
-1.21x, tree 1.06x). On these LPs (m ~1000, 30-115 iterations per solve) the
-engine runs at about native speed per iteration, with 1.4-2.1M cost shifts
-per run. Every strong-branching or dive solve between nodes is native, so
-the engine is abandoned and the native basis reinverted (318-507 cold
-starts per main tree). Cuts reseed about once per 60 engine solves.
-
-### Strong-branching trials and heuristic dives (M8b)
-
-`HBS_PIN_STRONG` (default on; `=0` keeps trials native) routes the trials of
-`HighsSearch::selectBranchingCandidate` and the Playground's restore re-solve
-under the search's tree hint: `saveIterate` keeps the node's engine state as
-the checkpoint, the child bound edits enter the edit log, the trial solves
-with the request's cutoff and limits, `restoreIterate` reinstalls the
-checkpoint and the next solve replays the edits since it. Trials of a
-heuristic search and the node solves of heuristic dives stay native
-(`HBS_PIN_DIVE` and `HBS_PIN_WORK_CAP` measured neutral, removed in R55:
-solver_options' Removed options). Limits and time-outs map as native's
-(`Status::kError` in `run(false)`); ticks are charged as for node solves.
-The route is inert where no tree route applies; pure pair trees have no strong branching,
-so their behaviour is unchanged. The hints `kLpHintStrongTrial` /
-`kLpHintHeurDive` also mark the solves for the report line `PIN_NODE_AUX`
-(solves, engine-shaped, accepted, declined, iterations, wall); diagnostics
-`HBS_PIN_SB_SHADOW=1` (each engine trial re-solved natively from the same
-start: `PIN_NODE_SB_SHADOW`) and `HBS_PIN_SB_LOG=<path>` (trial outcomes and
-decisions of the main tree). Panel and decision:
-`~/benchmarks/pin-node-lp-20261018/reports/M8b-seam-log.md`.
+Tree nodes of models with integer columns or without pairs, sub-MIP tree
+nodes (`HBS_PIN_MIP_NODES`, M8), strong-branching trials under that route
+(`HBS_PIN_STRONG`, M8b) and heuristic dive node solves (`HBS_PIN_DIVE`,
+M8b / R27) stay native: the routes were opt-in, measured neutral at campaign
+scale (2026-10-24) and removed in R55 (solver_options' Removed options,
+measured_negatives' R55 section). The hints `kLpHintStrongTrial` /
+`kLpHintHeurDive` still mark those solves for the report line `PIN_NODE_AUX`
+(solves, iterations, wall); `HBS_PIN_SB_LOG=<path>` writes the main tree's
+strong-branching outcomes and decisions. The workspace settings of the M8
+route (no zero-cost entry perturbation, R5) remain for the probe and root
+re-solves of models outside the pair-tree route; `PIN_NODE_MIP` reports the
+structural epochs (drops, row adds / deletes, loads, seeds, native starts).
 
 ### Root re-solves (M10, `HBS_PIN_ROOT_ROUTE`, default off)
 

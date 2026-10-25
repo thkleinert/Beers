@@ -2621,8 +2621,8 @@ Every engine decision is internal to the adapter:
   pass base) seeds the engine from the last native optimum. Native seed
   solves are charged in native ticks; basis installs are not charged.
 - **Routes.** A request reaches the engine only through its hints:
-  `kLpHintBilevelPairTree` / `kLpHintMipTreeNode` (tree nodes, strong
-  branching trials, separation re-solves), `kLpHintRootResolve` and
+  `kLpHintBilevelPairTree` (pair-tree nodes and their separation
+  re-solves), `kLpHintRootResolve` and
   `kLpHintComplProbe` go to the node engine; `kLpHintBilevelCleanup` goes to
   the cleanup lane (the λ-cleanup LP and the face LP). Which contexts set
   which hint, and their switches and defaults, is tabulated in

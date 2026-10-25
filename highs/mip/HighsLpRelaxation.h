@@ -157,10 +157,6 @@ class HighsLpRelaxation {
   std::unique_ptr<HighsNodeLpTrace> node_lp_trace_;
   bool node_lp_trace_attempted_ = false;
   bool tree_lp_trace_context_ = false;
-  // HBS_PIN_MIP_NODES: a tree-node solve of this MIP (main or sub-MIP tree;
-  // not root, heuristic or probing), set around HighsSearch::evaluateNode's
-  // main solve.
-  bool pin_tree_node_context_ = false;
   // M8b: strong-branching trials of HighsSearch::selectBranchingCandidate
   // (the trials and the Playground's restore re-solve): 0 none, 1 a tree
   // search (main or sub-MIP), 2 a heuristic search.
@@ -277,18 +273,11 @@ class HighsLpRelaxation {
   // Called only around HighsSearch::evaluateNode's main solve. Root, probing,
   // and heuristic calls cannot become tree records through resolveLp alone.
   void setTreeLpTraceContext(bool tree) { tree_lp_trace_context_ = tree; }
-  void setPinTreeNodeContext(bool tree) { pin_tree_node_context_ = tree; }
-  // HBS_PIN_MIP_NODES (M8): route tree-node LPs with integral columns, of
-  // models without complementarity pairs, and of sub-MIP trees to the pin
-  // node engine (kLpHintMipTreeNode).
-  static bool pinMipNodesEnabled();
-  // M8b: strong-branching trials (HBS_PIN_STRONG, default on) on the node
-  // engine, under the tree route of the model (pair tree, or
-  // HBS_PIN_MIP_NODES).  Heuristic dive node solves stay native (the dive
-  // context only marks them, kLpHintHeurDive).
+  // M8b: strong-branching trials (selectBranchingCandidate) and heuristic
+  // dive node solves; they stay native and only mark their solves
+  // (kLpHintStrongTrial / kLpHintHeurDive) for the backend's report.
   void setPinTrialContext(uint8_t trial) { pin_trial_context_ = trial; }
   void setPinDiveContext(bool dive) { pin_dive_context_ = dive; }
-  static bool pinStrongEnabled();
   // M9 follow-up (HBS_PIN_SEPA_ROUTE, default on): the re-solves of a tree
   // node's separation rounds (resolveLp after addCuts, the re-solve inside
   // performAging / removeCuts) under the tree route of the model, so the

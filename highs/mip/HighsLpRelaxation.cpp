@@ -187,26 +187,6 @@ void HighsLpRelaxation::setSerialNodeLps() {
   applySettings();
 }
 
-bool HighsLpRelaxation::pinMipNodesEnabled() {
-  static const bool on = [] {
-    const char* v = std::getenv("HBS_PIN_MIP_NODES");
-    return v && std::string(v) == "1";
-  }();
-  return on;
-}
-
-// Default on (M8b panel: B&B 0.835x of the MIP-node route without it, SB
-// time share 0.21-0.33 -> 0.09-0.16, main-tree engine restarts 247-475 ->
-// 12-116); inert unless a tree route is on.  HBS_PIN_STRONG=0 keeps trials
-// native.
-bool HighsLpRelaxation::pinStrongEnabled() {
-  static const bool on = [] {
-    const char* v = std::getenv("HBS_PIN_STRONG");
-    return !v || std::string(v) == "1";
-  }();
-  return on;
-}
-
 bool HighsLpRelaxation::pinSepaEnabled() {
   static const bool on = [] {
     const char* v = std::getenv("HBS_PIN_SEPA_ROUTE");
@@ -716,29 +696,16 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
                           mipsolver.mipdata_->numComplementarityPairs() > 0;
   if (tree_lp_trace_context_ && !side_thread_mode_ && pair_model)
     request.hints |= kLpHintBilevelPairTree;
-  // M8: every other tree node (integer branching, no pairs, sub-MIP trees)
-  // under HBS_PIN_MIP_NODES.  An integer branching bound is a column bound
-  // edit like a pair pin; cuts and aging are structural epochs the backend
-  // answers by dropping the engine (reseed at the next tree solve).
-  else if (pin_tree_node_context_ && !side_thread_mode_ &&
-           pinMipNodesEnabled())
-    request.hints |= kLpHintMipTreeNode;
-  // M8b: strong-branching trials and heuristic dive nodes.  A trial is the
-  // checkpoint pattern of the engine's contract: saveIterate keeps the
-  // node's engine state, the child's bound edits go into the edit log, the
-  // trial solves with this request's cutoff and limits, restoreIterate
-  // reinstalls the state and the next solve replays the edits since it.
-  // Routed under the same tree hint as the search's node solves, so a trial
-  // runs on the engine only where the nodes do (trials of a heuristic
-  // search and dive node solves stay native).
+  // Tree nodes of models with integer columns or without pairs, sub-MIP
+  // trees, strong-branching trials and heuristic dive nodes stay native
+  // (R55 removed their opt-in routes; trials and dives keep their class
+  // markers below for the backend's report).
   // M9 follow-up: node separation and aging re-solves of the tree search
   // (the node's LP with cut rows appended / deleted) under the tree route.
   else if (pin_sepa_context_ && !side_thread_mode_ && !pin_trial_context_ &&
            !pin_dive_context_ && pinSepaEnabled()) {
     if (pair_model && !mipsolver.submip)
       request.hints |= kLpHintBilevelPairTree;
-    else if (pinMipNodesEnabled())
-      request.hints |= kLpHintMipTreeNode;
   }
   // M10: warm root re-solves of the main LP (after cuts, aging, propagated
   // bounds) under their own hint; the pair-tree hint as well on a
@@ -759,15 +726,6 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
            probeGuardRoutes()) {
     request.hints |= kLpHintComplProbe;
     if (pair_model) request.hints |= kLpHintBilevelPairTree;
-  }
-  else if (!side_thread_mode_ && (pin_trial_context_ || pin_dive_context_)) {
-    const bool route = pin_trial_context_ == 1 && pinStrongEnabled();
-    if (route) {
-      if (pair_model && !mipsolver.submip)
-        request.hints |= kLpHintBilevelPairTree;
-      else if (pinMipNodesEnabled())
-        request.hints |= kLpHintMipTreeNode;
-    }
   }
   if (pin_trial_context_) request.hints |= kLpHintStrongTrial;
   if (pin_dive_context_) request.hints |= kLpHintHeurDive;

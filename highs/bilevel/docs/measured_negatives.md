@@ -1249,6 +1249,21 @@ value is deleted); defaults bitwise unchanged against `fc78ff64e` (report
   CLNS LP copy pays a workspace load that sub-second instances never earn
   back), mixed-integer general bilevel 1.008 / 0.989. The R27 panel's gain
   did not survive the families.
+- **`HBS_PIN_MIP_NODES`** with `HBS_PIN_STRONG`, `HBS_PIN_MIP_PERTURB`,
+  `HBS_PIN_SB_SHADOW` (M8, M8b, R5; integer-branching and sub-MIP tree
+  nodes, their strong-branching trials on the engine): M8 panel B&B 1.13x
+  native (8 instances x 2 seeds; every native trial or dive between nodes
+  evicted the engine); with `STRONG` (M8b) the route's B&B 0.835x of itself
+  without it; R5 without the entry perturbation (B&B 1.23 -> 1.10); R23 25
+  network instances x 3 seeds B&B 0.978, R27 10 x 5 seeds total 0.972, B&B
+  0.959, nodes 1.003 (the trees differ on every run, node-ratio spread equal
+  to native's seed spread: a reseed). Campaign `64a9de5ec` arm ON-MIPNODES
+  total 0.999 espresso / 0.997 lungo, B&B 0.995 / 1.000; network
+  interdiction 0.919 on espresso's 7 instances and 1.047 on lungo's 25,
+  per-instance trees reseeding both ways. At `-r lp-lp` the route reaches
+  only the binarized-leader network-interdiction models; the strong-branching
+  route was reached only through it (default runs: `sb_shaped=0` on every
+  mip-lp run of the R55 bitwise set).
 
 ## 2. Unsound reductions — do not re-enable
 

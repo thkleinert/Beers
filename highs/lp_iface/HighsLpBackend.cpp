@@ -423,18 +423,10 @@ HighsLpBackend::~HighsLpBackend() {
   if (std::getenv("HBS_PIN_NODE_LP_REPORT") &&
       (pin_stats_.aux_solves[0] > 0 || pin_stats_.aux_solves[1] > 0)) {
     const auto& s = pin_stats_;
-    std::fprintf(stderr, "PIN_NODE_AUX level=%d sb_solves=%lld sb_shaped=%lld sb_accepted=%lld sb_declined=%lld sb_iters=%lld sb_s=%.6f sb_engine_s=%.6f dive_solves=%lld dive_shaped=%lld dive_accepted=%lld dive_declined=%lld dive_iters=%lld dive_s=%.6f dive_engine_s=%.6f native_starts=%lld\n",
-      pin_report_level_, (long long)s.aux_solves[0], (long long)s.aux_shaped[0],
-      (long long)s.aux_accepted[0], (long long)s.aux_declined[0], (long long)s.aux_iterations[0],
-      s.aux_seconds[0], s.aux_engine_seconds[0],
-      (long long)s.aux_solves[1], (long long)s.aux_shaped[1], (long long)s.aux_accepted[1],
-      (long long)s.aux_declined[1], (long long)s.aux_iterations[1], s.aux_seconds[1],
-      s.aux_engine_seconds[1], (long long)s.sparse_native_starts);
-    if (s.sb_shadow[0] > 0)
-      std::fprintf(stderr, "PIN_NODE_SB_SHADOW level=%d compared=%lld same_class=%lld both_optimal=%lld same_objective=%lld same_vertex=%lld native_iters=%lld\n",
-        pin_report_level_, (long long)s.sb_shadow[0], (long long)s.sb_shadow[1],
-        (long long)s.sb_shadow[2], (long long)s.sb_shadow[3], (long long)s.sb_shadow[4],
-        (long long)s.sb_shadow[5]);
+    std::fprintf(stderr, "PIN_NODE_AUX level=%d sb_solves=%lld sb_iters=%lld sb_s=%.6f dive_solves=%lld dive_iters=%lld dive_s=%.6f\n",
+      pin_report_level_, (long long)s.aux_solves[0], (long long)s.aux_iterations[0],
+      s.aux_seconds[0], (long long)s.aux_solves[1], (long long)s.aux_iterations[1],
+      s.aux_seconds[1]);
   }
   if (!pin_enabled_ && pin_check_ && (pin_check_->nsolves[0] || pin_check_->nsolves[1]))
     reportPinCheck();
@@ -511,10 +503,8 @@ HighsLpBackend::~HighsLpBackend() {
     std::fprintf(stderr,"PIN_NODE_EXPORTS level=%d engine_calls=%lld engine_s=%.6f native_calls=%lld native_s=%.6f\n",
       pin_report_level_,(long long)pin_stats_.export_calls[0],pin_stats_.export_seconds[0],
       (long long)pin_stats_.export_calls[1],pin_stats_.export_seconds[1]);
-    std::fprintf(stderr,"PIN_NODE_MIP level=%d mip_attempts=%lld mip_accepted=%lld engine_s=%.6f native_s=%.6f drops=%lld row_add=%lld row_delete=%lld loads=%lld seeds=%lld native_starts=%lld\n",
-      pin_report_level_,(long long)pin_stats_.mip_attempts,(long long)pin_stats_.mip_accepted,
-      pin_stats_.mip_engine_seconds,pin_stats_.mip_native_seconds,
-      (long long)pin_stats_.drops_all,(long long)pin_stats_.drops_row_add,
+    std::fprintf(stderr,"PIN_NODE_MIP level=%d drops=%lld row_add=%lld row_delete=%lld loads=%lld seeds=%lld native_starts=%lld\n",
+      pin_report_level_,(long long)pin_stats_.drops_all,(long long)pin_stats_.drops_row_add,
       (long long)pin_stats_.drops_row_delete,(long long)pin_stats_.sparse_loads,
       (long long)pin_stats_.sparse_seeds,(long long)pin_stats_.sparse_native_starts);
 
@@ -1258,14 +1248,9 @@ bool HighsLpBackend::sparseWorkspace() {
   // reference solver's: 6 seeds x 4 instances, engine ON vs OFF, nodes /
   // LP iterations with it 1.01-1.25 / 1.02-1.37, without 0.86-1.01 /
   // 0.93-0.98 (rndgraph-80: 1.25 / 1.37 -> 1.01 / 0.98), B&B geomean 1.23
-  // -> 1.10.  HBS_PIN_MIP_PERTURB=1 keeps the engine default.
-  if (pin_mip_lp_) {
-    static const bool keep = [] {
-      const char* e = std::getenv("HBS_PIN_MIP_PERTURB");
-      return e != nullptr && std::atoi(e) != 0;
-    }();
-    if (!keep) ws->ds.entryPerturb = false;
-  }
+  // -> 1.10.  Since R55 the users of these settings are the probe and root
+  // re-solves of models outside the pair-tree route.
+  if (pin_mip_lp_) ws->ds.entryPerturb = false;
   pin_ws_ = std::move(ws);
   pin_work_seen_ = 0;
   clearPinEditLog();
@@ -1369,13 +1354,6 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
   const bool cold = engine.kind() == pinlp::PinEngine::kPending;
   const bool shadow = pin_check_ && pin_check_->level >= 5 && !cold;
   if (shadow) pin_->getBasis(pin_check_->shadow_start);
-  static const bool sb_shadow_on = [] {
-    const char* v = std::getenv("HBS_PIN_SB_SHADOW");
-    return v && std::string(v) == "1";
-  }();
-  const bool sb_shadow = sb_shadow_on && !shadow && !cold && (request.hints & kLpHintStrongTrial);
-  LpBasis sb_shadow_start;
-  if (sb_shadow) pin_->getBasis(sb_shadow_start);
   const bool incremental = !cold && engine.logEpoch == pin_log_epoch_ && !pin_log_overflow_;
   if (incremental) {
     buildPinEdits(true);
@@ -1480,39 +1458,6 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
                      int(res.status), int(highs_.getModelStatus()), pin_edits_.cols.size(), pin_edits_.rows.size(),
                      pin_edits_.costs.size(), request.objective_cutoff, res.objective,
                      highs_.getInfo().objective_function_value, xdiff, basis_diff);
-      restoreRequest(saved);
-    }
-  }
-  if (sb_shadow && res.status != pinlp::PinStatus::kUnreliable) {
-    // M8b diagnostic: the trial natively from the same start statuses; its
-    // ticks are taken off the effort clock.
-    SavedOptions saved;
-    if (applyRequest(request, saved) != LpReturn::kError) {
-      toHighsBasis(sb_shadow_start, basis_scratch_);
-      highs_.setBasis(basis_scratch_);
-      const double ticks0 = highs_.cumulativeSyntheticTick();
-      highs_.optimizeLp();
-      pin_effort_ -= highs_.cumulativeSyntheticTick() - ticks0;
-      const HighsModelStatus ns = highs_.getModelStatus();
-      const int native_cls = ns == HighsModelStatus::kOptimal ? 1
-          : (ns == HighsModelStatus::kObjectiveBound || ns == HighsModelStatus::kInfeasible) ? 0 : 2;
-      const int pin_cls = res.status == pinlp::PinStatus::kOptimal ? 1
-          : (res.status == pinlp::PinStatus::kCutoff || res.status == pinlp::PinStatus::kInfeasible) ? 0 : 2;
-      ++pin_stats_.sb_shadow[0];
-      pin_stats_.sb_shadow[5] += highs_.getInfo().simplex_iteration_count;
-      if (native_cls == pin_cls) {
-        ++pin_stats_.sb_shadow[1];
-        if (pin_cls == 1) {
-          ++pin_stats_.sb_shadow[2];
-          const double a = res.objective, b = highs_.getInfo().objective_function_value;
-          if (std::fabs(a - b) <= 1e-9 * std::max(1.0, std::fabs(b))) ++pin_stats_.sb_shadow[3];
-          const std::vector<double>& xn = highs_.getSolution().col_value;
-          const double* xp = engine.colValues().data();
-          double d = 0;
-          for (size_t j = 0; j < xn.size(); ++j) d = std::max(d, std::fabs(xn[j] - xp[j]));
-          if (d <= 1e-7) ++pin_stats_.sb_shadow[4];
-        }
-      }
       restoreRequest(saved);
     }
   }
@@ -2912,7 +2857,8 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
     }
   } slow_scope{request, result, pin_stats_.accepted, clean_stats_.answered, whole_start,
                          pin_stats_.accepted, clean_stats_.answered};
-  // M8b: wall and iterations of strong-branching trials / dive solves.
+  // M8b: wall and iterations of strong-branching trials / dive solves (all
+  // native: no route gives them a tree hint).
   const int aux_class = (request.hints & kLpHintStrongTrial) ? 0
                       : (request.hints & kLpHintHeurDive) ? 1 : -1;
   struct AuxScope {
@@ -2951,7 +2897,7 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
   LpCount attempted_pin_pivots=0;
   bool sparse_declined = false, packed_declined = false;
   bool pin_shape = pin_enabled_ && !node_lp_trace_ &&
-      (request.hints & (kLpHintBilevelPairTree | kLpHintMipTreeNode | kLpHintRootResolve |
+      (request.hints & (kLpHintBilevelPairTree | kLpHintRootResolve |
                         kLpHintComplProbe)) &&
       request.start == LpStart::kWarm && num_crossed_ == 0 &&
       effectiveMethod(request.method) == LpMethod::kDualSimplex &&
@@ -2971,7 +2917,6 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
   if (!tree_route && pin_shape && (request.hints & kLpHintBilevelPairTree) &&
       !(request.hints & (kLpHintRootResolve | kLpHintComplProbe)))
     pin_shape = false;
-  const bool mip_node = pin_shape && (request.hints & kLpHintMipTreeNode);
   // M10: a root re-solve without the pair-tree hint is a MIP-model root
   // (MIP-node workspace settings).
   const bool root_solve = (request.hints & kLpHintRootResolve) != 0;
@@ -2979,9 +2924,8 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
   // pair-tree hint it runs with the MIP-node workspace settings, as M10's
   // root re-solves.
   const bool probe_solve = (request.hints & kLpHintComplProbe) != 0;
-  const bool mip_workspace = mip_node ||
-      (pin_shape && (root_solve || probe_solve) &&
-       !(request.hints & kLpHintBilevelPairTree));
+  const bool mip_workspace = pin_shape && (root_solve || probe_solve) &&
+      !(request.hints & kLpHintBilevelPairTree);
   struct RootScope {
     PinNodeStats* s; bool on; bool accepted;
     std::chrono::steady_clock::time_point t0;
@@ -3008,7 +2952,6 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
     ++pin_stats_.root_solves;
     if (pin_shape) ++pin_stats_.root_shaped;
   }
-  if (mip_node) ++pin_stats_.mip_attempts;
   if (mip_workspace) {
     // The routing of a backend does not change (a relaxation is either a
     // pair tree or a MIP tree); a workspace built before the first MIP-node
@@ -3021,7 +2964,6 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
   if (pin_shape && pinSparse()) {
     pin_seen_node_=true;
     ++pin_stats_.attempts;
-    if (aux_class >= 0) ++pin_stats_.aux_shaped[aux_class];
     if(effective_iteration_limit<kLpCountInf) ++pin_stats_.finite_iteration_attempts;
     const int64_t native_starts_before = pin_stats_.sparse_native_starts;
     bool sparse_ok = solveSparsePin(request, effective_iteration_limit, whole_start,
@@ -3054,21 +2996,10 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
     }
     if (sparse_ok) {
       result.route = LpSolveRoute::kSpecialised;
-      if (aux_class >= 0) {
-        ++pin_stats_.aux_accepted[aux_class];
-        pin_stats_.aux_engine_seconds[aux_class] += std::chrono::duration<double>(
-            std::chrono::steady_clock::now() - whole_start).count();
-      }
-      if (mip_node) {
-        ++pin_stats_.mip_accepted;
-        pin_stats_.mip_engine_seconds += std::chrono::duration<double>(
-            std::chrono::steady_clock::now() - whole_start).count();
-      }
       return LpReturn::kOk;
     }
     if (!pin_) ++pin_stats_.decline_reason[PinNodeLp::kNumDeclines];
     ++pin_stats_.declined;
-    if (aux_class >= 0) ++pin_stats_.aux_declined[aux_class];
     sparse_declined = true;
   } else if (pin_shape) {
     pin_seen_node_=true;
@@ -3260,9 +3191,6 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
     if (pin_) { pin_current_=true; pin_result_=result; }
   }
   result.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now()-whole_start).count();
-  // Declined or not engine-shaped MIP tree solves: their whole wall
-  // (engine attempt, sync, native solve, reseed) is the native share.
-  if (request.hints & kLpHintMipTreeNode) pin_stats_.mip_native_seconds += result.seconds;
   (void)seconds;
   return result.call_status;
 }
@@ -3561,8 +3489,8 @@ bool HighsLpBackend::seedProbeEngine(bool mip_workspace) {
 }
 
 LpReturn HighsLpBackend::saveIterateForHints(uint32_t hints) {
-  if (!(hints & (kLpHintBilevelPairTree | kLpHintMipTreeNode |
-                 kLpHintRootResolve | kLpHintComplProbe)))
+  if (!(hints & (kLpHintBilevelPairTree | kLpHintRootResolve |
+                 kLpHintComplProbe)))
     return LpReturn::kWarning;
   if (!seedProbeEngine(!(hints & kLpHintBilevelPairTree)))
     return LpReturn::kWarning;
