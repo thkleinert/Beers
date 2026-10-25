@@ -797,11 +797,9 @@ by the ratio test for pivots below tolerance), 150 per 300 s run until
 (longer eta files); native proves 1095 of 1102 infeasible, and the
 declines cost 0.2 % of the run (engine, native re-solve and next solve
 0.66 s of 300 s).  Every rejected row a census offered to the Farkas check
-verified (197 / 197).  `HBS_PIN_REJECT_FARKAS=1` makes that the rule
-(sound: the check certifies the exported multipliers against the true
-bounds in long arithmetic): declines enigma-0.9 203 -> 7, general30 125 ->
-44 over five seeds, B&B 1.000 over 35 seed pairs (generals 0.97-0.98,
-enigma-0.5 1.02), statuses and primal bounds identical.  Opt-in.
+verified (197 / 197).  Making that the rule (`HBS_PIN_REJECT_FARKAS`)
+was neutral and was removed in R54; see
+[measured negatives](measured_negatives.md#adapter-exports-checkpoint-cache-and-enigma-declines-r49-2026-10-25).
 
 The lambda-cleanup lane, 33 % of enigma-0.9's B&B, is engine solve time
 (92 %): 167.7k calls per 300k nodes, 21 iterations per call on an 89-row,

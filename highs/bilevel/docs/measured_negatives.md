@@ -361,9 +361,18 @@ not built.
 ### Adapter exports, checkpoint cache and enigma declines (R49, 2026-10-25)
 
 Shipped (bitwise, no knob): the node resolve's deferred dual export and
-the unshared-engine skip of the cache record scan; opt-in
-`HBS_PIN_REJECT_FARKAS` (see
+the unshared-engine skip of the cache record scan (see
 [pin_node_lp.md](pin_node_lp.md#deferred-dual-export-and-engine-declines-r49-2026-10-25)).
+**`HBS_PIN_REJECT_FARKAS=1`** (a pivot-rejected leaving row is first
+offered to the Farkas check; sound, the check certifies the exported
+multipliers against the true bounds in long arithmetic): the enigma-0.9
+declines are `pivot_rejected` in the node lane (1098 of 1102 per 300 s
+run), cost 0.2 % of the run (engine, native re-solve and next solve 0.66 s
+of 300 s), and every rejected row a census offered to the check verified
+(197 / 197). The rule cuts declines enigma-0.9 203 -> 7 and general30
+125 -> 44 over five seeds at B&B 1.000 over 35 seed pairs (general20 0.972,
+general30 0.984, enigma-0.5 1.022, enigma-0.9 1.007), statuses and primal
+bounds identical: a robustness arm with nothing to win; code removed in R54.
 Measured and dropped (`~/benchmarks/pin-node-lp-20261018/reports/R49-export-cache-enigma.md`;
 seed 0 rdtsc scopes keyed by caller, two interleaved pairs per arm):
 **`std::deque` for the checkpoint cache's LRU order** (front erases move

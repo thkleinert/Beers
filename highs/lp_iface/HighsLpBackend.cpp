@@ -584,13 +584,13 @@ HighsLpBackend::~HighsLpBackend() {
                      (long long)s.sparse_unreliable[i]);
       std::fprintf(stderr,"\n");
       const double ghz=1e9;
-      std::fprintf(stderr,"PIN_NODE_SPARSE_KERNEL refactors=%lld bound_flips=%lld shifts=%lld primal_cleanups=%lld stalls=%lld accuracy=%lld weight_seeds=%lld gcycles=refactor:%.3f,chuzr:%.3f,btran:%.3f,price:%.3f,ratio:%.3f,ftran:%.3f,tau:%.3f,verify:%.3f,eta:%.3f rejected_rows=%lld rejected_proofs=%lld\n",
+      std::fprintf(stderr,"PIN_NODE_SPARSE_KERNEL refactors=%lld bound_flips=%lld shifts=%lld primal_cleanups=%lld stalls=%lld accuracy=%lld weight_seeds=%lld gcycles=refactor:%.3f,chuzr:%.3f,btran:%.3f,price:%.3f,ratio:%.3f,ftran:%.3f,tau:%.3f,verify:%.3f,eta:%.3f rejected_rows=%lld\n",
         (long long)s.sparse_refactors,(long long)s.sparse_bound_flips,(long long)s.sparse_shifts,
         (long long)s.sparse_primal_cleanups,(long long)s.sparse_stalls,(long long)s.sparse_accuracy,
         (long long)s.sparse_weight_seeds,s.sparse_cycles[0]/ghz,s.sparse_cycles[1]/ghz,
         s.sparse_cycles[2]/ghz,s.sparse_cycles[3]/ghz,s.sparse_cycles[4]/ghz,s.sparse_cycles[5]/ghz,
         s.sparse_cycles[6]/ghz,s.sparse_cycles[7]/ghz,s.sparse_cycles[8]/ghz,
-        (long long)s.sparse_rejected_rows,(long long)s.sparse_rejected_proofs);
+        (long long)s.sparse_rejected_rows);
       std::fprintf(stderr,"PIN_NODE_SPARSE_REFACTORS solve_end=%lld reasons=",(long long)s.sparse_solve_end_refactors);
       for (int k = 0; k < 12; ++k) std::fprintf(stderr,"%s%lld",k?",":"",(long long)s.sparse_refactor_reasons[k]);
       std::fprintf(stderr," extra_gcycles=");
@@ -1108,7 +1108,6 @@ void HighsLpBackend::accumulatePinWorkspace() {
   t.sparse_stalls += c.stalls;
   t.sparse_accuracy += c.accuracyFailures;
   t.sparse_rejected_rows += c.rejectedRows;
-  t.sparse_rejected_proofs += c.rejectedRowProofs;
   t.sparse_weight_seeds += c.weightSeeds;
   t.row_active_deletes += c.activeDeletes;
   t.row_block_refactors += c.blockRefactors;

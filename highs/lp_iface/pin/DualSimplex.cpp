@@ -389,7 +389,6 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   if (const char* e = std::getenv("HBS_PIN_REFACTOR_END")) tol_.refactorEndFraction = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_FT_MULT")) tol_.ftMultLimit = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_LEAN_CHECKPOINT")) leanCheckpoints = std::atoi(e) != 0;
-  if (const char* e = std::getenv("HBS_PIN_REJECT_FARKAS")) rejectFarkas = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_BOXED_SCAN")) boxedWrongSignScan = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_PRICE_ROWS")) priceAscendingRows = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PRICE_ROWS_SHARE")) priceRowsShare = std::atof(e);
@@ -4867,13 +4866,6 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       continue;
     }
     if (rt == RatioTest::kRejected) {
-      // R49 (rejectFarkas): a rejected row whose ray verifies proves the
-      // LP infeasible (phase 1 rows belong to the auxiliary problem).
-      if (rejectFarkas && !phase1Active_ && farkasProven(r, sign)) {
-        ++counters_.rejectedRowProofs;
-        finish(res, PinStatus::kInfeasible, PinDecline::kNone);
-        return res;
-      }
       if (pivotLog)
         std::fprintf(pivotLog, "X rejected r=%d out=%d delta=%.3e cand=%d alphaRow=%d x=%.6g lo=%.6g up=%.6g\n", r, p, delta,
                      ratio_.candidates(), alphaRow_.count(), s.x[size_t(p)], s.lower[size_t(p)], s.upper[size_t(p)]);
