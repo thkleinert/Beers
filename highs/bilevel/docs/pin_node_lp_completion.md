@@ -694,7 +694,11 @@ fixpoint is not rescanned; trajectory-identical, shadow 0 mismatches on
 14 instances) and `HBS_PROP_ROW_STALE_CAP` (class b, preset entry), both
 sound and both opt-in: panel B&B 0.996 against the same binary with the
 knobs off, inside the +-3 % batch drift of the long OR runs; the next
-campaign carries them as an arm.
+campaign carries them as an arm: on espresso (`a6138a399` pin,
+`RESULTS-a6138a399.md`) the `FIXSTALE` arm (`FIXPOINT=2`,
+`STALE_CAP=1`) is 1.047 total / 1.028 B&B against ON with 11 % fewer
+nodes at the time limit (OR 1.028, xuLarge 1.116, neos 1.079), so both
+stay opt-in and are recorded in `measured_negatives.md`.
 R46 (`R46-probe-apply-undo-node-queue.md`, knob-free, merged after the
 campaign pin): the node queue keeps the bound keys of open nodes in
 per-value buckets (up to 16 distinct values per column side; the ordered
@@ -707,6 +711,20 @@ enigma-0.9 0.947, lseu-0.9 0.962, ic97 0.983). The probe's apply / undo
 of deductions (10 % + 5 % of B&B on OR10x500) is measured dead: the
 double-double arithmetic is a sixth of the update time and an unsound
 plain-double build bounds the saving at 1.2-1.8 %.
+R45 (`R45-large-kkt-solve-costs.md`): on the large KKT node LPs
+(sp97ar / sp98ic, 9.4k / 6.6k rows, about one iteration per solve) 80 %
+of a node solve is outside the pivots (entry perturbation 245-337 µs,
+its removal 206-279 µs, verification 278-381 µs). Knob-free: the entry
+perturbation visits only the columns it can perturb and the polish
+check only the basics changed since the last clean one (85 / 85 seed
+pairs identical; sp97ar 0.980, sp98ic 0.989 B&B on identical trees).
+Opt-in, campaign arm `SR`: `HBS_PIN_PERTURB_SHADOW=1` (shadow duals
+replace the removal's BTRAN and PRICE) with `HBS_PIN_PERTURB_REUSE=32`
+(the perturbation's dual response is carried through the pivots and
+reused at the next solve; 86 % of sp98ic solves reuse it): panel of 13
+instances x 5 seeds, solved runs B&B 0.951 (18 / 5), time-limited runs
+nodes 1.068 (21 better / 0 worse; sp97ar 1.092, sp98ic 1.086, nw04 gap
+2.37 -> 1.10 %), 0 disagreements.
 
 Dropped on the same evidence: `HBS_LAMBDA_CLEANUP_ITER_CAP` (code removed
 in `1a02c19c7`; air04-0.1 total 1.73x slower on 5/5 seeds, l152lav gap

@@ -376,6 +376,12 @@ touches every user of the activity arrays.
 
 Shipped opt-in: `HBS_PROP_ROW_FIXPOINT` and `HBS_PROP_ROW_STALE_CAP` (see
 solver_options and [lambda_probe_propagation.md](lambda_probe_propagation.md)).
+**Campaign verdict (espresso 155 at 300 s, pin `a6138a399`, arm `FIXSTALE` =
+`HBS_PROP_ROW_FIXPOINT=2 HBS_PROP_ROW_STALE_CAP=1`, single run against the ON
+arm of the same binary): total 1.047, B&B 1.028, 11 % fewer nodes at the time
+limit (OR 1.028, xuLarge 1.116, sorrell 1.148, ex 1.107, neos 1.079; no
+family under 0.95) -- NEGATIVE at scale, both knobs stay off
+(`~/benchmarks/pin-node-lp-espresso-20261019/reports/RESULTS-a6138a399.md`).
 Measured and dropped (`~/benchmarks/pin-node-lp-20261018/reports/R43-probe-propagation-levers.md`;
 metalgearray, seed 0 anatomy pairs or 5-seed panels as stated):
 **Fixpoint by own deductions only** (a side's record stays valid while every
