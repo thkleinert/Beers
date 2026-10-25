@@ -93,6 +93,8 @@ class HighsLpRelaxation {
   std::vector<std::pair<HighsInt, double>> fractionalints;
   std::vector<double> dualproofvals;
   std::vector<HighsInt> dualproofinds;
+  // computeBasicDegenerateDuals: candidate columns (~col for the upper side)
+  std::vector<HighsInt> degenerateCands_;
   std::vector<double> dualproofbuffer;
   std::vector<double> colLbBuffer;
   std::vector<double> colUbBuffer;
