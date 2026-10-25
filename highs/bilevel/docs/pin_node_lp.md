@@ -843,22 +843,15 @@ HBS_PIN_PERTURB_REUSE=32`, 16 instances x seeds 0-4 at node caps):
 Lane replay us/call 0.984-0.999; 13-instance panel B&B 0.995 (cap6000-0.9
 0.980, enigma-0.9 0.974, general30 0.977).
 
-Opt-in `HBS_PIN_CLEANUP_DENSE=<rows>` (default 0): on lane LPs with at most
-that many rows the engine keeps B^{-1} explicitly (column-major), formed
-after each refactor from the fresh factor in blocks of rows (as the DSE
-seeding); FTRAN adds the columns of the rhs support, BTRAN of e_r gathers
-one row, and an update rescales row r and subtracts it from the rows in
-supp(alpha) on the columns where row r is nonzero (pattern from the
-iteration's BTRAN); no etas, a refactor every 64 updates
-(`HBS_PIN_CLEANUP_DENSE_UPDATES`).  Lane replay with 200: BTRAN 0.18-0.42k,
-FTRAN 0.17-0.50k, dual pivot 2.8-5.2k, us/call 2AP05 0.66, enigma-0.5 0.65,
-enigma-0.9 0.73, general30 0.68, lseu 0.77, plusBCP 0.68, cap6000-0.9
-(m = 145) 0.83; ic97 (m = 365) is above the limit (at 512 it is 1.21x
-slower).  Panel (13 instances x 5 seeds): B&B 0.997, nodes 1.022; the
-trees change (other optimal vertices of the degenerate cleanup LPs):
-enigma-0.9 0.927 (5 / 0, node cap), general30 0.965 (5 / 0), 2AP05 0.973,
-but enigma-0.5 1.034 (nodes 1.11), lseu 1.027 (nodes 1.09), cap6000-0.9
-1.039 at the same node cap.  Not seed-robust: stays off.
+A dense explicit inverse for the lane's small LPs (R50, `HBS_PIN_CLEANUP_DENSE`;
+removed in R53): B^{-1} kept column-major on LPs up to 200 rows, formed
+after each refactor, FTRAN / BTRAN as column sums / row gathers, an update
+as a rank-one row operation, a refactor every 64 updates.  Lane replay
+us/call 0.65-0.83 (2AP05 0.66, enigma-0.5 0.65, enigma-0.9 0.73, lseu
+0.77, cap6000-0.9 0.83), but its summation order returns other points of
+the degenerate min-gap face and moves the trees (panel B&B 0.997, nodes
+1.022); no tie-break makes it tree-preserving without costing more than
+it saves (next section), so it is not kept.
 
 The same cache on the node route (B0^{-1} per epoch, the etas kept as the
 factor of record, the cache rebuilt from B0^{-1} plus an eta replay after a
@@ -866,27 +859,29 @@ restore) was measured negative on lseu (rebuild per restore ~40k cycles
 against ~17k saved per solve) and mixed on enigma-0.9; not shipped
 ([measured negatives](measured_negatives.md)).
 
-## Cleanup-lane vertex determinism (R52, 2026-10-25)
+## Cleanup-lane vertex determinism (R52 / R53, 2026-10-25)
 
-R50's dense lane factor (`HBS_PIN_CLEANUP_DENSE=200`) returns other points
-of the degenerate min-gap face than the sparse factor: on the R42 traces
-0-4.2 % of the picks differ (0 objective disagreements among them), and
-closed loop only 30 / 60 node-capped trees survive.  Opt-in
-`HBS_LAMBDA_CLEANUP_TIEBREAK=1` ([lambda_cleanup.md](lambda_cleanup.md),
-"Vertex tie-break") makes the pick a function of the LP: generic fixed
-weight factors (1 + eps (1 + u_c) / 2, eps 1e-3) and a tolerance in the
-rerank.  Under it the dense factor is a pure speed gain -- 12 instances x
-5 seeds, same trees on 51 of the 52 runs that end before the time limit,
-B&B 0.975 with 30 / 0 wins beyond 2 % (enigma-0.9 0.900, enigma-0.5 0.933,
-2AP05 0.955, general30 0.956, lseu and plusBCP 0.970) -- and the engine
-lane and the native lane agree on 100 % of the replayed picks on 9 of 10
-traces (19 / 24 identical closed-loop trees, 5 / 24 without).  The lane
-pays 0-8 % more iterations per call (sp98ic 1.67x: the unique optimum must
-be reached, not any vertex of the face).  The tie-break changes trees by
-itself (B&B 1.038: ic97 1.32, plusBCP 1.24, enigma-0.5 1.15, eilB101
-0.82), so the pair measures 1.012 against knobs off and both stay off.
-The shadow / reuse perturbation knobs never move a lane pick on these
-traces; their tree changes come from the node LPs.
+R50's dense lane factor returned other points of the degenerate min-gap
+face than the sparse factor (0-4.2 % of the replayed picks, 0 objective
+disagreements; closed loop 30 / 60 node-capped trees).  R52 added a
+generic tie-break (hashed weight factors 1 + eps (1 + u_c) / 2 and a
+tolerance in the rerank), under which the dense factor was a pure speed
+gain (B&B 0.975, 30 / 0, same trees) but the tie-break alone moved the
+trees (B&B 1.038).  R53 looked for a tree-neutral variant: factors
+anchored to the previous cleaned point's support (only the weighted
+coordinates, which are unique; spread x4 / x32 outside the anchor; anchor
+cut-off 23.6 feastol so feastol-wide sliver residues do not flip it),
+rerank tolerance 1.3 / 3.7, pair-order or max-|primal| order in the
+window.  All of them make the lanes agree (replay 0 / 10 traces differ;
+closed loop 59 / 60 at 1.3, 20 / 20 enigma-0.9 + cap6000 at 3.7) and
+none is tree-neutral: on five small-LP instances x seeds 0-19 they grow
+the trees by 5-8 % (B&B 1.037-1.052, every 95 % CI above 1), against
+nodes 1.017 / B&B 0.979 for the dense factor without a tie-break.  The
+warm lane's pivot-history point (the vertex reached from the previous
+call's basis) is systematically better than any fixed generic choice.
+Both knobs were removed ([lambda_cleanup.md](lambda_cleanup.md),
+[measured negatives](measured_negatives.md)); report
+`~/benchmarks/pin-node-lp-20261018/reports/R53-tree-neutral-tiebreak.md`.
 
 ## Verification and exit scans on large KKT node LPs (R48, 2026-10-25)
 
