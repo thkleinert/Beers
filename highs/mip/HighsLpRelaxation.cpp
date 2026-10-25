@@ -195,19 +195,6 @@ bool HighsLpRelaxation::pinSepaEnabled() {
   return on;
 }
 
-// Default off (M10, reports/M10-seam-log.md): root seconds geo 1.002 over
-// 10 instances x 2 seeds, 0 declines, objectives identical; the routable
-// root LP time is milliseconds except where the separation LP is large
-// (neos-933966: 8.8-11.5 s -> 6.1-8.0 s), and the root cut loop can follow
-// another degenerate vertex (general30-10: 11 -> 13 rounds, another tree).
-bool HighsLpRelaxation::pinRootEnabled() {
-  static const bool on = [] {
-    const char* v = std::getenv("HBS_PIN_ROOT_ROUTE");
-    return v != nullptr && std::string(v) == "1";
-  }();
-  return on;
-}
-
 // M11 (HBS_PIN_PROBE_ROUTE, default on; =0 native): the complementarity
 // probe's warm re-solves on the engine (inert when HBS_PIN_NODE_LP=0).
 // Panel (reports/M11-seam-log.md, 8 instances x 2 seeds): probe LP wall geo
@@ -541,14 +528,6 @@ void HighsLpRelaxation::pinProbeRestore(const HighsDomain* dom) {
   lpsolver->restoreIterate();
 }
 
-bool HighsLpRelaxation::pinRootRouteApplies() const {
-  const HighsMipSolverData* md = mipsolver.mipdata_.get();
-  return md && md->root_eval_active_ && !mipsolver.submip &&
-         !side_thread_mode_ && !pin_trial_context_ && !pin_dive_context_ &&
-         solves_since_load_ > 0 && !md->lps.empty() && &md->lps[0] == this &&
-         lpsolver->basisValid();
-}
-
 namespace {
 // HBS_PIN_ROOT_LOG=<path>: the root census file (nullptr when off).
 FILE* rootCensusFile() {
@@ -649,21 +628,16 @@ void HighsLpRelaxation::rootCensus(bool before, uint32_t hints,
   static long long seq = 0;
   const LpSolveResult& r = lpsolver->lastResult();
   const bool main = !md->lps.empty() && &md->lps[0] == this;
-  int engine = 0;
-  if (hints & kLpHintRootResolve)
-    engine = r.route == LpSolveRoute::kSpecialised ? 1
-             : r.route == LpSolveRoute::kStandardAfterDecline ? -1
-                                                              : 0;
   std::fprintf(f,
                "ROOTLP seq=%lld obj=%s first=%d warm=%d rows=%d cols=%d "
                "add=%d del=%d colbnd=%d rowbnd=%d cost=%d hints=%u "
-               "status=%d iters=%lld ms=%.3f engine=%d lpobj=%.10g "
+               "status=%d iters=%lld ms=%.3f lpobj=%.10g "
                "t=%.3f caller=%s\n",
                ++seq, main ? "main" : "aux", int(p.first), int(p.warm),
                int(lpsolver->numRows()), int(lpsolver->numCols()), p.rows_add,
                p.rows_del, p.col_bnd, p.row_bnd, p.cost, unsigned(hints),
                int(r.status), (long long)r.simplex_iterations, 1e3 * seconds,
-               engine, r.objective, mipsolver.timer_.read(),
+               r.objective, mipsolver.timer_.read(),
                rootCensusCaller().c_str());
   std::fflush(f);
   root_pre_.on = false;
@@ -707,13 +681,6 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
     if (pair_model && !mipsolver.submip)
       request.hints |= kLpHintBilevelPairTree;
   }
-  // M10: warm root re-solves of the main LP (after cuts, aging, propagated
-  // bounds) under their own hint; the pair-tree hint as well on a
-  // pure-pair model, so the engine workspace carries on into the tree.
-  else if (pinRootEnabled() && pinRootRouteApplies()) {
-    request.hints |= kLpHintRootResolve;
-    if (pair_model) request.hints |= kLpHintBilevelPairTree;
-  }
   // M11: the complementarity probe's private LP copy, past its first
   // (native) solve: each forced side is bound edits since the previous
   // solve (the release of the last side, decided sides, the new force)
@@ -731,7 +698,6 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
   if (pin_dive_context_) request.hints |= kLpHintHeurDive;
   const bool tree_node = !(request.hints & (kLpHintStrongTrial |
                                              kLpHintHeurDive |
-                                             kLpHintRootResolve |
                                              kLpHintComplProbe));
   const bool census = rootCensusFile() != nullptr;
   if (census) rootCensus(true, request.hints, 0.0);

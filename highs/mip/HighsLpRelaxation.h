@@ -162,9 +162,6 @@ class HighsLpRelaxation {
   // search (main or sub-MIP), 2 a heuristic search.
   uint8_t pin_trial_context_ = 0;
   bool pin_sepa_context_ = false;  // M9 follow-up: node separation / aging re-solves
-  // M10: this is the main MIP's LP inside the root evaluation, past its
-  // first solve, warm: the root re-solve route applies.
-  bool pinRootRouteApplies() const;
   // M10 diagnostic (HBS_PIN_ROOT_LOG=<path>): one line per solve of any LP
   // object of the main MIP during the root evaluation, with what changed
   // in this object's LP since its previous logged solve.
@@ -174,8 +171,8 @@ class HighsLpRelaxation {
     std::vector<std::pair<int, int>> rows;  // (origin, index) per LP row
   };
   RootCensusSnap root_snap_;
-  // Solves of this LP since its last loadModel (M10: the first one of the
-  // root, cold or from a stored root basis, stays native).
+  // Solves of this LP since its last loadModel (the probe route starts
+  // after the first, native one).
   int64_t solves_since_load_ = 0;
   void rootCensus(bool before, uint32_t hints, double seconds);
   struct RootCensusPre {
@@ -286,11 +283,6 @@ class HighsLpRelaxation {
   // conflict-path aging; roots, probes and heuristics stay native.
   void setPinSepaContext(bool on) { pin_sepa_context_ = on; }
   static bool pinSepaEnabled();
-  // M10 (HBS_PIN_ROOT_ROUTE): the warm re-solves of the main MIP's root LP
-  // (after cuts, aging, propagated bound changes) on the node engine,
-  // kLpHintRootResolve.  The first (cold) root solve, sub-MIPs, side-thread
-  // copies and every other LP object (probes, heuristics, SD) stay native.
-  static bool pinRootEnabled();
   // M11 (HBS_PIN_PROBE_ROUTE): the complementarity probe's warm re-solves
   // (complprobelp past its first solve, main thread) on the node engine,
   // kLpHintComplProbe.

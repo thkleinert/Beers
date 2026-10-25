@@ -477,12 +477,6 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)pin_stats_.anchor_sparse_calls[d],
         (long long)pin_stats_.anchor_dense_calls[d]);
     }
-    if (pin_stats_.root_solves > 0)
-      std::fprintf(stderr,"PIN_NODE_ROOT level=%d solves=%lld shaped=%lld accepted=%lld declined=%lld iters=%lld native_starts=%lld engine_s=%.6f native_s=%.6f\n",
-        pin_report_level_,(long long)pin_stats_.root_solves,(long long)pin_stats_.root_shaped,
-        (long long)pin_stats_.root_accepted,(long long)pin_stats_.root_declined,
-        (long long)pin_stats_.root_iterations,(long long)pin_stats_.root_native_starts,
-        pin_stats_.root_engine_seconds,pin_stats_.root_native_seconds);
     if (pin_stats_.probe_solves > 0 && pin_ws_) {
       // The probe backend's workspace serves only probe solves: its cutoff
       // trigger counters (checks, claims, screens, screens that skipped).
@@ -2897,8 +2891,7 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
   LpCount attempted_pin_pivots=0;
   bool sparse_declined = false, packed_declined = false;
   bool pin_shape = pin_enabled_ && !node_lp_trace_ &&
-      (request.hints & (kLpHintBilevelPairTree | kLpHintRootResolve |
-                        kLpHintComplProbe)) &&
+      (request.hints & (kLpHintBilevelPairTree | kLpHintComplProbe)) &&
       request.start == LpStart::kWarm && num_crossed_ == 0 &&
       effectiveMethod(request.method) == LpMethod::kDualSimplex &&
       request.presolve != LpToggle::kOn && !chain_ &&
@@ -2915,26 +2908,13 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
     return e == nullptr || std::atoi(e) != 0;
   }();
   if (!tree_route && pin_shape && (request.hints & kLpHintBilevelPairTree) &&
-      !(request.hints & (kLpHintRootResolve | kLpHintComplProbe)))
+      !(request.hints & kLpHintComplProbe))
     pin_shape = false;
-  // M10: a root re-solve without the pair-tree hint is a MIP-model root
-  // (MIP-node workspace settings).
-  const bool root_solve = (request.hints & kLpHintRootResolve) != 0;
   // M11: a complementarity probe re-solve (its own LP object); without the
-  // pair-tree hint it runs with the MIP-node workspace settings, as M10's
-  // root re-solves.
+  // pair-tree hint it runs with the MIP workspace settings (R5).
   const bool probe_solve = (request.hints & kLpHintComplProbe) != 0;
-  const bool mip_workspace = pin_shape && (root_solve || probe_solve) &&
+  const bool mip_workspace = pin_shape && probe_solve &&
       !(request.hints & kLpHintBilevelPairTree);
-  struct RootScope {
-    PinNodeStats* s; bool on; bool accepted;
-    std::chrono::steady_clock::time_point t0;
-    ~RootScope() {
-      if (!on) return;
-      const double w = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-      if (accepted) s->root_engine_seconds += w; else s->root_native_seconds += w;
-    }
-  } root_scope{&pin_stats_, root_solve, false, whole_start};
   struct ProbeScope {
     PinNodeStats* s; bool on; bool accepted;
     std::chrono::steady_clock::time_point t0;
@@ -2948,14 +2928,10 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
     ++pin_stats_.probe_solves;
     if (pin_shape) ++pin_stats_.probe_shaped;
   }
-  if (root_solve) {
-    ++pin_stats_.root_solves;
-    if (pin_shape) ++pin_stats_.root_shaped;
-  }
   if (mip_workspace) {
     // The routing of a backend does not change (a relaxation is either a
-    // pair tree or a MIP tree); a workspace built before the first MIP-node
-    // request is rebuilt with the MIP-node settings.
+    // pair model or not); a workspace built before the first such request
+    // is rebuilt with the MIP workspace settings.
     if (!pin_mip_lp_) {
       pin_mip_lp_ = true;
       if (pin_ws_) dropNodePinState();
@@ -2968,16 +2944,6 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
     const int64_t native_starts_before = pin_stats_.sparse_native_starts;
     bool sparse_ok = solveSparsePin(request, effective_iteration_limit, whole_start,
                                     result, attempted_pin_pivots);
-    if (root_solve) {
-      pin_stats_.root_native_starts += pin_stats_.sparse_native_starts - native_starts_before;
-      if (sparse_ok) {
-        root_scope.accepted = true;
-        ++pin_stats_.root_accepted;
-        pin_stats_.root_iterations += std::max<LpCount>(0, result.simplex_iterations);
-      } else {
-        ++pin_stats_.root_declined;
-      }
-    }
     if (probe_solve) {
       pin_stats_.probe_native_starts += pin_stats_.sparse_native_starts - native_starts_before;
       if (sparse_ok) {
@@ -3489,8 +3455,7 @@ bool HighsLpBackend::seedProbeEngine(bool mip_workspace) {
 }
 
 LpReturn HighsLpBackend::saveIterateForHints(uint32_t hints) {
-  if (!(hints & (kLpHintBilevelPairTree | kLpHintRootResolve |
-                 kLpHintComplProbe)))
+  if (!(hints & (kLpHintBilevelPairTree | kLpHintComplProbe)))
     return LpReturn::kWarning;
   if (!seedProbeEngine(!(hints & kLpHintBilevelPairTree)))
     return LpReturn::kWarning;

@@ -646,20 +646,6 @@ if(BUILD_BILEVEL)
     PROPERTIES ENVIRONMENT "HBS_SD_EXACT=1"
   )
 
-  # HBS_PIN_ROOT_ROUTE (M10): warm re-solves of the main LP during the root
-  # evaluation (after cuts, aging, propagated bounds) on the pin node engine;
-  # the first root solve stays native.  Proven optimum, and the report must
-  # show engine-accepted root solves (knobs explicit so every ctest mode
-  # exercises the route).
-  foreach(_inst bmilplib_110_10 bmilplib_410_8)
-    _hbs_test(hbs_pin_root_route_${_inst}
-              "benchmark-mixed-integer/${_inst}" 30 ""
-              --require-optimal
-              --require "PIN_NODE_ROOT level=0 solves=[1-9][0-9]* shaped=[1-9][0-9]* accepted=[1-9]")
-    set_tests_properties(hbs_pin_root_route_${_inst}_highs_bnb PROPERTIES
-      ENVIRONMENT "HBS_PIN_NODE_LP=1;HBS_PIN_ROOT_ROUTE=1;HBS_PIN_NODE_LP_REPORT=1")
-  endforeach()
-
   # HBS_PIN_PROBE_ROUTE (M11): the complementarity probe's warm re-solves
   # (its private LP copy past the first, native solve) on the pin engine,
   # checkpointed at the pass base.  Proven optimum, and the probe backend's

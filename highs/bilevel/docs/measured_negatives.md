@@ -1264,6 +1264,13 @@ value is deleted); defaults bitwise unchanged against `fc78ff64e` (report
   only the binarized-leader network-interdiction models; the strong-branching
   route was reached only through it (default runs: `sb_shaped=0` on every
   mip-lp run of the R55 bitwise set).
+- **`HBS_PIN_ROOT_ROUTE`** (M10; warm re-solves of the main root LP on the
+  engine): 10 instances x 2 seeds root seconds geo 1.002, total of solved
+  runs 1.020, 0 declines, objectives identical; the main LP's root
+  re-solves are 5-15 per root and milliseconds in total except on a large
+  separation LP (neos-933966 8.8-11.5 -> 6.1-8.0 s); the root cut loop can
+  follow another degenerate vertex (general30-10: 11 -> 13 rounds, another
+  tree). Neutral on time, a tree reseed elsewhere; never campaigned.
 
 ## 2. Unsound reductions — do not re-enable
 

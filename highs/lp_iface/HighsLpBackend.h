@@ -456,13 +456,6 @@ class HighsLpBackend : public LpSolverInterface {
     // (native): count, simplex iterations, wall.
     int64_t aux_solves[2]={0,0}, aux_iterations[2]={0,0};
     double aux_seconds[2]={0,0};
-    // M10 (HBS_PIN_ROOT_ROUTE): solves marked kLpHintRootResolve: all,
-    // engine-shaped, accepted, declined; wall of the accepted ones and of
-    // the native ones (declined or not shaped: the whole call); engine
-    // pivots of the accepted ones; native starts among them.
-    int64_t root_solves=0, root_shaped=0, root_accepted=0, root_declined=0;
-    int64_t root_iterations=0, root_native_starts=0;
-    double root_engine_seconds=0, root_native_seconds=0;
     // M10 diagnostic: basis-inverse / tableau exports (basisInverseRow,
     // tableauRow, tableauColumn, sparse forms) answered by the engine [0] or
     // natively [1]: calls and wall.
