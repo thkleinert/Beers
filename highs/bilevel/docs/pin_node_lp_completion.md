@@ -805,6 +805,20 @@ degenerate cleanup LPs and the trees move (panel B&B 0.997, nodes
 1.022; enigma-0.9 0.927 5 / 0, general30 0.965 5 / 0, against enigma-0.5
 1.034, lseu 1.027, cap6000 1.039); a vertex tie-break that makes both
 paths agree is the open item.
+R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
+objective are unique but the point it reads at the candidates' dual
+columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
+vs native on 0-16 %, always other points of the same optimal face).
+Opt-in `HBS_LAMBDA_CLEANUP_TIEBREAK=1` (class b, preset entry: a fixed
+hashed factor 1 + eps (1 + u_c) / 2 on every cleanup weight plus a
+tolerant rerank) makes the picks vertex-independent: dense vs sparse 0
+disagreements in replay on 10 / 10 traces and the same tree on 51 / 52
+panel runs, pinlp vs native 19 / 24 trees identical (5 / 24 without).
+With it the dense inverse is a pure gain (tie-break + dense vs tie-break
+0.975, 30 / 0), but the tie-break alone moves the trees (1.038, ic97
+1.32, plusBCP 1.24, eilB101 0.82), so the pair is 1.012 against the
+knobs off and nothing flips; a tree-neutral tie-break is the open item.
+New ctest `hbs_lambda_tiebreak_lane_agree_interKP-400-100-4-3`.
 
 **Campaign `a6138a399` (2026-10-25; R40-R44 merged, R41 `INF_SKIP`
 default).** Four arms (ON, OFF, `PERT5K` = `HBS_PIN_PERTURB_MAX_ROWS=5000`,
