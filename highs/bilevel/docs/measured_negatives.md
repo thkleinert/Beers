@@ -1358,6 +1358,11 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   +2-17 % us/call R28 measured on every cleanup LP below 500 rows (and
   air03 / nw04 1.20x / 1.17x). M6b chose the approximate update for -5..-10 %
   us/call on all six replay traces.
+- **`HBS_PIN_NODE_LP_SPARSE_OPTIMAL_ONLY`** (M3; native re-solve of every
+  non-Optimal engine outcome): an A/B of the result contract whose
+  question is answered: returned Cutoff / Infeasible claims do not drive
+  the tree differences (M3 interKP, STOP-air04 267 nodes as the default,
+  R15 inside ON's band on OR10x500_2 / OR30x100).
 
 ## 2. Unsound reductions — do not re-enable
 

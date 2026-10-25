@@ -321,9 +321,9 @@ the campaign's `N-sparse-nla-design.md` (Addenda A, C) and
   changes, mutable raw access and `notifyExternalChange` drop the engines
   and the workspace.
 
-Diagnostic `HBS_PIN_NODE_LP_SPARSE_OPTIMAL_ONLY=1` hands every non-Optimal
-engine outcome to native (as the prototype engines did), to separate the
-effect of returned Cutoff/Infeasible answers from vertex differences.
+The diagnostic `HBS_PIN_NODE_LP_SPARSE_OPTIMAL_ONLY=1` (every non-Optimal
+engine outcome to native) answered whether returned Cutoff/Infeasible
+claims change trees (M3, STOP-air04: they do not); removed in R56.
 
 `HBS_PIN_NODE_LP_REPORT` adds `PIN_NODE_SPARSE` (seeds, native starts,
 cold/warm solves, full diffs, zero-pivot solves, logged edits, solves by

@@ -1416,14 +1416,7 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
   pin_stats_.pivots += res.iterations;
   if (cold) ++pin_stats_.sparse_cold; else ++pin_stats_.sparse_warm;
   if (res.zeroPivot) ++pin_stats_.sparse_zero_pivot;
-  // Diagnostic (HBS_PIN_NODE_LP_SPARSE_OPTIMAL_ONLY=1): every non-Optimal
-  // outcome is answered by native, as the prototype engines did.
-  static const bool optimal_only = [] {
-    const char* v = std::getenv("HBS_PIN_NODE_LP_SPARSE_OPTIMAL_ONLY");
-    return v && std::string(v) == "1";
-  }();
-  if (res.status == pinlp::PinStatus::kUnreliable ||
-      (optimal_only && res.status != pinlp::PinStatus::kOptimal)) {
+  if (res.status == pinlp::PinStatus::kUnreliable) {
     ++pin_stats_.sparse_unreliable[int(res.reason) & 15];
     pin_stats_.sparse_declined_iterations += res.iterations;
     pin_stats_.sparse_decline_seconds += seconds;
