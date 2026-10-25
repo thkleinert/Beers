@@ -1655,6 +1655,12 @@ class DualSimplex {
     }
   }
   void dropPerturbDelta() { pdValid_ = false; }
+  // Carries the shadow duals and the perturbation response through a dual
+  // pivot (alphaRow_ of the leaving row); returns the shadow step.
+#if defined(__GNUC__)
+  __attribute__((noinline))
+#endif
+  double carryPivot(int p, int q);
   // R45 polish check: the last successful verification followed a polish
   // check that found no basic beyond polishFraction * tolP (polishClean_),
   // so the next check needs only the basics changed since (vDirtyVars_).

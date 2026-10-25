@@ -4100,34 +4100,50 @@ void DualSimplex::perturbAtEntry(bool repair) {
   const bool buildDelta = perturbReuse > 0 && tookShadow && !deltaReady && !reuse;
   bool priced = false;
   if (buildDelta) pdXi_.assign(size_t(n_), 0.0);
-  for (const int32_t j : perturbCand_) {
-    const double xi = shiftOf(j);
-    if (buildDelta) pdXi_[size_t(j)] = xi;
-    if (reuse) {
-      const double old = pdXi_[size_t(j)];
-      if (xi != old) {
-        pdXi_[size_t(j)] = xi;
-        if (s.status[size_t(j)] == kVarBasic) {
-          rowRhs_.add(s.pos[size_t(j)], xi - old);
-          ++counters_.perturbReuseFixes;
-        } else {
-          pdD_[size_t(j)] += xi - old;
-        }
+  // Cost of a basic variable: y moves, its own d stays 0 (with reuse also
+  // the nonbasic ones: their own part is in Delta, applied below).
+  auto shiftCost = [&](int j, double xi) {
+    s.shifted.push_back(j);
+    s.cost[size_t(j)] += xi;
+    s.objective += xi * s.x[size_t(j)];
+    shiftObjective_ += xi * s.x[size_t(j)];
+    ++counters_.costShifts;
+    ++counters_.entryShifts;
+  };
+  if (!reuse && !buildDelta) {
+    for (const int32_t j : perturbCand_) {
+      const double xi = shiftOf(j);
+      if (xi == 0) continue;
+      if (s.status[size_t(j)] == kVarBasic) {
+        shiftCost(j, xi);
+        if (!deltaReady) rowRhs_.add(s.pos[size_t(j)], xi);
+      } else {
+        addShift(j, xi, &counters_.entryShifts);
       }
     }
-    if (xi == 0) continue;
-    if (s.status[size_t(j)] == kVarBasic || reuse) {
-      // Cost of a basic variable: y moves, its own d stays 0.  With reuse
-      // the own part of a nonbasic one is in Delta (applied below).
-      s.shifted.push_back(j);
-      s.cost[size_t(j)] += xi;
-      s.objective += xi * s.x[size_t(j)];
-      shiftObjective_ += xi * s.x[size_t(j)];
-      ++counters_.costShifts;
-      ++counters_.entryShifts;
-      if (!deltaReady && !reuse) rowRhs_.add(s.pos[size_t(j)], xi);
-    } else {
-      addShift(j, xi, &counters_.entryShifts);
+  } else {
+    for (const int32_t j : perturbCand_) {
+      const double xi = shiftOf(j);
+      if (buildDelta) pdXi_[size_t(j)] = xi;
+      if (reuse) {
+        const double old = pdXi_[size_t(j)];
+        if (xi != old) {
+          pdXi_[size_t(j)] = xi;
+          if (s.status[size_t(j)] == kVarBasic) {
+            rowRhs_.add(s.pos[size_t(j)], xi - old);
+            ++counters_.perturbReuseFixes;
+          } else {
+            pdD_[size_t(j)] += xi - old;
+          }
+        }
+      }
+      if (xi == 0) continue;
+      if (s.status[size_t(j)] == kVarBasic || reuse) {
+        shiftCost(j, xi);
+        if (!reuse) rowRhs_.add(s.pos[size_t(j)], xi);
+      } else {
+        addShift(j, xi, &counters_.entryShifts);
+      }
     }
   }
   if (reuse) {
@@ -4235,6 +4251,37 @@ void DualSimplex::perturbAtEntry(bool repair) {
     fixDualInfeasibility(true);
     counters_.perturbRepairFlips += counters_.sideFlipsAtStart - f0;
   }
+}
+
+double DualSimplex::carryPivot(int p, int q) {
+  // A dual pivot moves every reduced-cost vector d(c) by -(d_q(c) /
+  // alpha_q) alphaRow, with d_q = 0 and d_p = -(d_q(c) / alpha_q) after it
+  // (d(c) is linear in the costs).  R45 shadow duals: c = the original
+  // costs; perturbation response: c = xi.  Returns the shadow step.
+  const double* const av = alphaRow_.values();
+  const int32_t* const ai = alphaRow_.index();
+  const int c = alphaRow_.count();
+  const double aq = av[q];
+  double shadowTheta = 0;
+  if (shadowValid_) {
+    shadowTheta = aq != 0 ? shadowD_[size_t(q)] / aq : 0.0;
+    if (shadowTheta != 0) {
+      double* const d0 = shadowD_.data();
+      for (int a = 0; a < c; ++a) d0[ai[a]] -= shadowTheta * av[ai[a]];
+    }
+    shadowD_[size_t(q)] = 0;
+    shadowD_[size_t(p)] = -shadowTheta;
+  }
+  if (pdValid_) {
+    const double t = aq != 0 ? pdD_[size_t(q)] / aq : 0.0;
+    if (t != 0) {
+      double* const dd = pdD_.data();
+      for (int a = 0; a < c; ++a) dd[ai[a]] -= t * av[ai[a]];
+    }
+    pdD_[size_t(q)] = 0;
+    pdD_[size_t(p)] = -t;
+  }
+  return shadowTheta;
 }
 
 PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
@@ -5104,34 +5151,9 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     CycleScope us_(counters_.extraCycles[13]);
     const uint64_t tu0_ = pinTimers() ? cycles() : 0;
     // Dual update.
-    // R45 shadow duals: the same pivot with the copy's own step.
-    double shadowTheta = 0;
-    if (shadowValid_) {
-      const double aq = alphaRow_.values()[q];
-      shadowTheta = aq != 0 ? shadowD_[size_t(q)] / aq : 0.0;
-      if (shadowTheta != 0) {
-        const double* const av = alphaRow_.values();
-        const int32_t* const ai = alphaRow_.index();
-        double* const d0 = shadowD_.data();
-        for (int a = 0, c = alphaRow_.count(); a < c; ++a) d0[ai[a]] -= shadowTheta * av[ai[a]];
-      }
-      shadowD_[size_t(q)] = 0;
-      shadowD_[size_t(p)] = -shadowTheta;
-    }
-    // R45 perturbation response: carried by the same pivot (d(xi) is
-    // linear in the costs, so its own step is Delta_q / alpha_q).
-    if (pdValid_) {
-      const double aq = alphaRow_.values()[q];
-      const double t = aq != 0 ? pdD_[size_t(q)] / aq : 0.0;
-      if (t != 0) {
-        const double* const av = alphaRow_.values();
-        const int32_t* const ai = alphaRow_.index();
-        double* const dd = pdD_.data();
-        for (int a = 0, c = alphaRow_.count(); a < c; ++a) dd[ai[a]] -= t * av[ai[a]];
-      }
-      pdD_[size_t(q)] = 0;
-      pdD_[size_t(p)] = -t;
-    }
+    // R45: the shadow duals and the perturbation response follow the
+    // pivot with their own steps (out of line: off by default).
+    const double shadowTheta = (shadowValid_ || pdValid_) ? carryPivot(p, q) : 0.0;
     if (vBaseValid_) {
       // Verification base: y moves on supp(rho) (and on the rows of a
       // logical p / q); x moves on supp(alphaCol) and at p, q.
