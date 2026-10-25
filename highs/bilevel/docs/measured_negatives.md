@@ -1388,6 +1388,9 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
 - **`HBS_NODE_EDGEWT`** (node-LP dual edge-weight override): a
   self-labelled experiment, never set in a recorded run; the HiGHS option
   `simplex_dual_edge_weight_strategy` still reaches the node LP.
+- **`HBS_NODE_NO_PERTURB`** (node-LP native cost perturbation off): an
+  ablation arm never set in a recorded run; the HiGHS option
+  `dual_simplex_cost_perturbation_multiplier` still reaches the node LP.
 
 ## 2. Unsound reductions — do not re-enable
 

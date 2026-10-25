@@ -1420,17 +1420,8 @@ void HighsLpRelaxation::applyRelaxationTuning(HighsLpBackend& lpsolver,
   // logging, seed and tolerances through.
   lpsolver.setHighsOptionValue("simplex_dual_edge_weight_strategy",
                                mo.simplex_dual_edge_weight_strategy);
-  // EXPERIMENT: warm B&B node re-solves start from a near-optimal parent basis;
-  // cost perturbation then costs extra cleanup pivots.  HBS_NODE_NO_PERTURB=1
-  // disables it for the node LP to measure the iterations/node effect.
-  {
-    const char* np = std::getenv("HBS_NODE_NO_PERTURB");
-    lpsolver.setHighsOptionValue(
-        "dual_simplex_cost_perturbation_multiplier",
-        (np && std::atoi(np) != 0)
-            ? 0.0
-            : mo.dual_simplex_cost_perturbation_multiplier);
-  }
+  lpsolver.setHighsOptionValue("dual_simplex_cost_perturbation_multiplier",
+                               mo.dual_simplex_cost_perturbation_multiplier);
   // The node LP is the warm, same-dimension re-solve pattern the frozen
   // random-vector reuse was measured on, so enable it HERE rather than
   // globally: on a plain Highs object the option stays off and the simplex
