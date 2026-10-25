@@ -751,6 +751,20 @@ every rejected row offered to a Farkas check was proven: opt-in
 pairs, bounds identical); a robustness arm, not a speed lever. The
 unused checkpoint snapshots have no bitwise skip (the open sibling still
 holds the parent's basis when the copy is made).
+R48 (`R48-large-kkt-verification-exit-scan.md`, knob-free): the engine's
+full-length reduced-cost scans (exit scan, shift removal, perturbation
+and dual repair, `dualFeasible`, the boxed / unboxed scans and the
+infeasibility measures) first pick out the nonbasic variables whose
+reduced cost has the wrong sign and run the full test only on those
+(sp98ic exit scan 112 -> 20 µs, nw04 368 -> 62 µs), and the
+verification's delta loop works through local array pointers. 80 / 80
+seed pairs identical with the `SR` knobs off and 80 / 80 with them on;
+B&B on identical trees sp97ar 0.928, sp98ic 0.941, ic97 0.917, small
+trees 0.976-0.985. The reuse limit stays 32 (8: air04 1.200; 128:
+identical runs). R45's "30 % more cleanup-lane iterations under
+`SHADOW`" is a perturbation-seed draw, not systematic (sp97ar -8 %,
+sp98ic +13 % over seeds, the others identical): the shadow's exact
+reduced costs break the degenerate cleanup LPs' ties differently.
 
 **Campaign `a6138a399` (2026-10-25; R40-R44 merged, R41 `INF_SKIP`
 default).** Four arms (ON, OFF, `PERT5K` = `HBS_PIN_PERTURB_MAX_ROWS=5000`,
