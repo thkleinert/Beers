@@ -1379,6 +1379,9 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
 - **`HBS_CCUT_NO_BTRAN_REUSE`** (complementarity cuts: no reuse of the
   basis-inverse row for the tableau row): bit-identical coefficients by
   construction; never set in a recorded run.
+- **`HBS_CUT_DEPTH`, `HBS_CUT_DEPTH_STEP`** (depth gate and decaying
+  budget of node complementarity cuts): never set in a recorded run; they
+  tune node separation, off by default since 2026-09-09.
 
 ## 2. Unsound reductions — do not re-enable
 

@@ -367,14 +367,6 @@ static CandStat cstat;
 // ---------------------------------------------------------------------------
 // Node-cut DEPTH gate + per-depth accounting.
 //
-// Node complementarity cuts had no notion of search depth anywhere in the
-// stack before this.  Two shapes are exposed, both read once from the
-// environment (so a run is a single fixed policy, deterministic):
-//
-//   HBS_CUT_DEPTH=D    hard cutoff: no node cuts at depth > D (0/unset=off).
-//   HBS_CUT_DEPTH_STEP=k  decaying budget: the per-node accepted-cut cap
-//                      becomes max(1, cut_limit - depth/k) (0/unset=off).
-//
 // HBS_DEPTHSTAT=1 prints, per log2 depth bucket, how many node separation
 // calls happened and how many cuts they accepted.
 // ---------------------------------------------------------------------------
@@ -387,27 +379,10 @@ static int cutDepthBucket(HighsInt d) {
 static const char* const kCutDepthName[13] = {
     "0",      "1",       "2-3",     "4-7",    "8-15", "16-31", "32-63",
     "64-127", "128-255", "256-511", "512-1k", "1k-2k", "2k+"};
-// Hard depth cutoff for node cuts; 0 = disabled.
-static HighsInt cutDepthMax() {
-  static const HighsInt v = [] {
-    const char* p = std::getenv("HBS_CUT_DEPTH");
-    return p ? (HighsInt)std::atoi(p) : (HighsInt)0;
-  }();
-  return v;
-}
-// Depth step for the decaying budget; 0 = disabled (flat budget).
-static HighsInt cutDepthStep() {
-  static const HighsInt v = [] {
-    const char* p = std::getenv("HBS_CUT_DEPTH_STEP");
-    return p ? (HighsInt)std::atoi(p) : (HighsInt)0;
-  }();
-  return v;
-}
 struct CutDepthStat {
   const bool enabled = std::getenv("HBS_DEPTHSTAT") != nullptr;
   std::atomic<long> calls[13];
   std::atomic<long> cuts[13];
-  std::atomic<long> gated{0};
   CutDepthStat() {
     for (int i = 0; i < 13; ++i) {
       calls[i].store(0);
@@ -423,8 +398,8 @@ struct CutDepthStat {
     }
     std::fprintf(stderr,
                  "[depthstat-cut] main-node sepa calls %ld, cuts accepted %ld "
-                 "(%.2f/call), depth-gated calls %ld\n",
-                 tc, tk, tc ? (double)tk / tc : 0.0, gated.load());
+                 "(%.2f/call)\n",
+                 tc, tk, tc ? (double)tk / tc : 0.0);
     for (int i = 0; i < 13; ++i) {
       const long c = calls[i].load();
       if (!c) continue;
@@ -2461,13 +2436,9 @@ void HighsComplementarityCuts::separateLpSolution(
       mip.mipdata_->cutuse_phase_.load(std::memory_order_relaxed) == 2)
     return;
 
-  // Depth gate (node cuts only).  nodeDepth() is the search depth of the node
-  // being separated, refreshed once per HighsSeparation::separate() call.
+  // nodeDepth() is the search depth of the node being separated, refreshed
+  // once per HighsSeparation::separate() call.
   const HighsInt node_depth = atRoot ? HighsInt{0} : nodeDepth();
-  if (!atRoot && cutDepthMax() > 0 && node_depth > cutDepthMax()) {
-    if (cdepth.enabled && !mip.submip) ++cdepth.gated;
-    return;
-  }
 
   const HighsInt freq = mip.options_mip_->mip_complementarity_cut_frequency;
   if (freq <= 0) return;
@@ -2547,13 +2518,7 @@ void HighsComplementarityCuts::separateLpSolution(
           : (mip.options_mip_->mip_complementarity_cut_limit > 0
                  ? mip.options_mip_->mip_complementarity_cut_limit
                  : kDefaultCutLimit);
-  // Decaying budget: at node depth d the accepted-cut cap shrinks by one per
-  // HBS_CUT_DEPTH_STEP levels, floored at 1.  Root cuts are unaffected (they
-  // use the fixed cap 100 below).
-  const HighsInt cut_limit =
-      (!atRoot && cutDepthStep() > 0)
-          ? std::max(HighsInt{1}, base_cut_limit - node_depth / cutDepthStep())
-          : base_cut_limit;
+  const HighsInt cut_limit = base_cut_limit;
 
   // Process most-violated pairs first.
   // At the root node (atRoot above -- root_eval_active_, NOT num_nodes == 0)
