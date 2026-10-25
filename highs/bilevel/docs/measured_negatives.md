@@ -946,7 +946,7 @@ the probe, so the fraction alone cannot separate them.
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R31-cleanup-lane-tl.md`.
 **Node-basis start after a tree jump** (`HBS_LAMBDA_CLEANUP_NODE_START`,
 never committed): jump-call iterations 2.2-10.8x on 7 of 8 instances
-(0.88x eilB101); the pool (`HBS_LAMBDA_CLEANUP_BASIS_POOL`) is the better
+(0.88x eilB101); the pool (`HBS_LAMBDA_CLEANUP_BASIS_POOL`, removed in R55) is the better
 jump start. **Removing the candidacy weight flips** (1 <-> 1.1 of
 `HBS_LAMBDA_CLEANUP_NONCAND_W`, which are the bulk of the cost edits on
 air05/air03/h80x): replay iterations 0.92-1.06x on 14 traces, so the
@@ -1231,6 +1231,14 @@ value is deleted); defaults bitwise unchanged against `fc78ff64e` (report
   pin_node_lp_completion.md) total 1.006 espresso / 0.995 lungo, B&B
   1.005 / 0.998. No family moves beyond 1 %; no size gate separates
   air03 / nw04 from eilB101 / air05.
+- **`HBS_LAMBDA_CLEANUP_BASIS_POOL`** (R28; pooled optimal bases for cleanup
+  calls after a tree jump, gated on 16 edits and an iteration EWMA of 20):
+  on eilB101 the 14 % of calls after a jump take 49 % of the cleanup time;
+  seeds 0-9, `=32`: per call eilB101 9.6 -> 8.7 ms, air05-0.1 4.1 -> 3.1 ms,
+  air04-0.1 2.9 -> 1.7 ms, B&B 0.896 / 0.933 / 0.957, ic97 and lseu trees
+  change; campaign `64a9de5ec` arm EXACT-POOL (with `EXACT_ROWS=500`) total
+  1.008 espresso / 0.992 lungo, B&B 1.002 / 0.994. The jump calls are too
+  small a share of whole runs to move a family.
 
 ## 2. Unsound reductions — do not re-enable
 

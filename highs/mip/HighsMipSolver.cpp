@@ -826,7 +826,6 @@ if (!submip && lambdaCleanupEnabled() &&
               << " costs-changed/skipped=" << lc.costs_changed_ << "/" << lc.costs_skipped_
               << " rows-changed/skipped=" << lc.rows_changed_ << "/" << lc.rows_skipped_
               << " cold-retries=" << lc.retries_cold_
-              << " pool-restores=" << lc.pool_restores_
               << " fallbacks=" << lc.fallbacks_ << " (infeas="
               << lc.fallback_infeasible_
               << " iterlim=" << lc.fallback_iterlimit_
