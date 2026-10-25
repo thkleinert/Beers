@@ -318,7 +318,7 @@ PinResult PinEngine::solve(const PinEdits& edits, const PinRequest& request) {
     }
   }
   if (res.status == PinStatus::kOptimal)
-    ws_->ds.infeasibilities(ws_->ds.state(), primalInf_, dualInf_);
+    ws_->ds.infeasibilitiesAfter(res, primalInf_, dualInf_);
   else
     primalInf_ = dualInf_ = kLpInf;
   return res;

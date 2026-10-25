@@ -151,6 +151,10 @@ struct PinResult {
   bool zeroPivot = false;     // returned without pricing
   bool hasRay = false;
   double seconds = 0;
+  // Optimal exits measured by the exit scan: the largest wrong-sign
+  // reduced cost of a nonbasic (non-fixed) variable, original units (the
+  // dual part of infeasibilities() on the returned state); -1 not measured.
+  double dualInfeasibility = -1;
 };
 
 // kCarry (R39): the DSE weights of variables that stay basic are carried
@@ -475,6 +479,18 @@ class DualSimplex {
   // Largest bound violation of a basic variable and largest wrong-sign
   // reduced cost of a nonbasic (non-fixed) variable, original units.
   void infeasibilities(const DualState& s, double& primal, double& dual) const;
+  // The primal part of infeasibilities() alone.
+  double primalInfeasibility(const DualState& s) const;
+  // infeasibilities() of the live state right after the solve that returned
+  // res: the dual part from res.dualInfeasibility when the exit measured it.
+  void infeasibilitiesAfter(const PinResult& res, double& primal, double& dual) const {
+    if (res.dualInfeasibility >= 0 && state_.valid) {
+      primal = primalInfeasibility(state_);
+      dual = res.dualInfeasibility;
+      return;
+    }
+    infeasibilities(state_, primal, dual);
+  }
   // Basis matrix queries on the LIVE state, original units, logical column
   // -e_i (spec 2): row r of B^{-1} (m entries), row r of B^{-1} A (n
   // entries) and B^{-1} a_j by position (m entries).  false: no factored
@@ -1161,6 +1177,24 @@ class DualSimplex {
   // Collects every boxed nonbasic whose reduced cost is wrong-signed with
   // objective impact above cleanupImpact into wrongSign (O(n + m)).
   bool collectBoxedWrongSign();
+  // R44: one pass over the nonbasic variables evaluating, on the same
+  // state, collectBoxedWrongSign's block filter (boxed), unboxedWrongSign's
+  // block filter without the ray exemptions (unboxed: a hit is confirmed by
+  // unboxedWrongSign itself) and the dual part of infeasibilities() (dual).
+  // A clear
+  // filter bit implies the function it stands for returns false; the
+  // Optimal exits run that function only on a hit.
+  struct ExitScan {
+    bool boxed = false;
+    bool unboxed = false;
+    double dual = 0;
+  };
+  void exitScan(ExitScan& out) const;
+  // finish(kOptimal) right after exitScan with no state change in between:
+  // exports out.dual with the result.
+  void finishOptimalScanned(PinResult& res, const ExitScan& xs);
+  bool exitScanned_ = false;
+  double exitScanDual_ = 0;
   bool boxedFlip();  // cleanupWrongSign, flips counted as boxedScanFlips
   bool boxedScanActive() const {
     return boxedWrongSignScan > 0 || (boxedWrongSignScan == 0 && (costEditSolve_ || primalPhase2Ran_));

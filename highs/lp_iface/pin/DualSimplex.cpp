@@ -1824,6 +1824,47 @@ bool DualSimplex::collectBoxedWrongSign() {
   return any;
 }
 
+void DualSimplex::exitScan(ExitScan& out) const {
+  const DualState& s = state_;
+  const double impact = cleanupImpact * std::max(1.0, std::fabs(lp_.offset() + s.objective));
+  const double f = unboxedTol();
+  const uint8_t* const st = s.status.data();
+  const double* const d = s.d.data();
+  const double* const lo = s.lower.data();
+  const double* const up = s.upper.data();
+  const double* const tolD = tolD_.data();
+  const double* const sc = scale_.data();
+  unsigned boxedBits = 0, unboxedBits = 0;
+  double dual = 0;
+  for (int v = 0, nm = n_ + m_; v < nm; ++v) {
+    const unsigned mask = kWrongSideMask[st[v] & 7];
+    const double dv = d[v];
+    const double range = up[v] - lo[v];
+    const double gain = dv * range;
+    const double tol = tolD[v];
+    const double tolU = tol * f;
+    const unsigned boxed = range < kLpInf;
+    boxedBits |= mask & (unsigned(gain < -impact) | (unsigned(gain > impact) << 1)) & (0u - boxed);
+    unboxedBits |= mask & (unsigned(dv < -tolU) | (unsigned(dv > tolU) << 1)) & (0u - (boxed ^ 1u));
+    if (mask) {
+      // infeasibilities(): lower -d, upper d, free |d| (mask 1, 2, 3).
+      const double viol = mask == 1 ? -dv : mask == 2 ? dv : std::fabs(dv);
+      if (viol > 0) dual = std::max(dual, viol / sc[v]);
+    }
+  }
+  out.boxed = boxedBits != 0;
+  out.unboxed = unboxedBits != 0;
+  out.dual = dual;
+}
+
+void DualSimplex::finishOptimalScanned(PinResult& res, const ExitScan& xs) {
+  // finish() changes neither d nor statuses on an Optimal exit without
+  // artificial bounds or a phase 1 (both end before the exit scans).
+  exitScanned_ = artCount_ == 0 && !phase1Active_ && !needPhase1_;
+  exitScanDual_ = xs.dual;
+  finish(res, PinStatus::kOptimal, PinDecline::kNone);
+}
+
 void DualSimplex::applyColumnDelta(IndexedVector& g) {
   if (g.count() == 0 && g.indexed()) return;
   DualState& s = state_;
@@ -2579,15 +2620,18 @@ PinResult DualSimplex::solveWarm(const PinEdits& edits, const PinRequest& reques
         return (counters_.extraCycles[7] += cycles() - entry0_, coldEntry_ = false, iterate(request, res));
       }
       state_.wrongSign.clear();
-      if (verified && boxedScanActive() && collectBoxedWrongSign() && boxedFlip())
+      ExitScan xs;
+      if (verified) exitScan(xs);
+      if (verified && boxedScanActive() && !xs.boxed) ++counters_.boxedScans;
+      if (verified && boxedScanActive() && xs.boxed && collectBoxedWrongSign() && boxedFlip())
         return (counters_.extraCycles[7] += cycles() - entry0_, coldEntry_ = false, iterate(request, res));
       state_.wrongSign.clear();
-      if (verified && unboxedWrongSign())
+      if (verified && xs.unboxed && unboxedWrongSign())
         return (counters_.extraCycles[7] += cycles() - entry0_, coldEntry_ = false, iterate(request, res));
       if (verified) {
         res.zeroPivot = true;
         ++counters_.zeroPivotSolves;
-        finish(res, PinStatus::kOptimal, PinDecline::kNone);
+        finishOptimalScanned(res, xs);
         return res;
       }
       // Fresh values contradict the incremental state: recompute from a
@@ -3661,6 +3705,8 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   res.status = status;
   res.reason = reason;
   res.iterations = solveIterations_;
+  res.dualInfeasibility = exitScanned_ && status == PinStatus::kOptimal ? exitScanDual_ : -1;
+  exitScanned_ = false;
   if (pivotLog)
     std::fprintf(pivotLog, "Z status=%d reason=%s it=%lld\n", int(status), pinDeclineName(reason),
                  (long long)solveIterations_);
@@ -4320,7 +4366,11 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         fixDualInfeasibility(true);
         continue;
       }
-      if (cleanupRounds_ < 4 && boxedScanActive() && collectBoxedWrongSign()) {
+      ExitScan xs;
+      exitScan(xs);
+      const bool boxedDue = cleanupRounds_ < 4 && boxedScanActive();
+      if (boxedDue && !xs.boxed) ++counters_.boxedScans;  // as collectBoxedWrongSign without a hit
+      if (boxedDue && xs.boxed && collectBoxedWrongSign()) {
         const bool flipped = boxedFlip();
         s.wrongSign.clear();
         if (flipped) {
@@ -4328,7 +4378,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           continue;
         }
       }
-      if (unboxedRounds_ < 2 && unboxedWrongSign()) {
+      if (unboxedRounds_ < 2 && xs.unboxed && unboxedWrongSign()) {
         ++unboxedRounds_;
         ++counters_.unboxedCleanups;
         const int pc = cleanupPrimal(req);
@@ -4344,13 +4394,15 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       // they caused cycled through the same 7 pivots until the 4 rounds
       // were used up, and the exit was Optimal 2.5e-4 (5e-7 relative) above
       // the optimum (native and a fresh solve agree on the lower value).
-      if ((cleanupRounds_ >= 4 && collectBoxedWrongSign()) || (unboxedRounds_ >= 2 && unboxedWrongSign())) {
+      if (cleanupRounds_ >= 4 && !xs.boxed) ++counters_.boxedScans;
+      if ((cleanupRounds_ >= 4 && xs.boxed && collectBoxedWrongSign()) ||
+          (unboxedRounds_ >= 2 && xs.unboxed && unboxedWrongSign())) {
         s.wrongSign.clear();
         ++counters_.cleanupCapDeclines;
         finish(res, PinStatus::kUnreliable, PinDecline::kDualInfeasibleAfterShift);
         return res;
       }
-      finish(res, PinStatus::kOptimal, PinDecline::kNone);
+      finishOptimalScanned(res, xs);
       return res;
     }
     const int p = s.head[size_t(r)];
@@ -6394,13 +6446,9 @@ void DualSimplex::exportRowDuals(const DualState& s, std::vector<double>& out, c
   for (int i = 0; i < s.m; ++i) out[size_t(i)] = exportRowDual(s, i, lp);
 }
 
-void DualSimplex::infeasibilities(const DualState& s, double& primal, double& dual) const {
-  primal = 0;
-  dual = 0;
-  if (!s.valid) {
-    primal = dual = kLpInf;
-    return;
-  }
+double DualSimplex::primalInfeasibility(const DualState& s) const {
+  if (!s.valid) return kLpInf;
+  double primal = 0;
   for (int r = 0; r < m_; ++r) {
     const size_t v = size_t(s.head[size_t(r)]);
     const double xv = s.x[v];
@@ -6409,6 +6457,17 @@ void DualSimplex::infeasibilities(const DualState& s, double& primal, double& du
     else if (xv > s.upper[v]) viol = xv - s.upper[v];
     if (viol > 0) primal = std::max(primal, viol * scale_[v]);
   }
+  return primal;
+}
+
+void DualSimplex::infeasibilities(const DualState& s, double& primal, double& dual) const {
+  primal = 0;
+  dual = 0;
+  if (!s.valid) {
+    primal = dual = kLpInf;
+    return;
+  }
+  primal = primalInfeasibility(s);
   for (int v = 0, nm = n_ + m_; v < nm; ++v) {
     const uint8_t st = s.status[size_t(v)];
     if (st == kVarBasic || st == kVarFixed) continue;
