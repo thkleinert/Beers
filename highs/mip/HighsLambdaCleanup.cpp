@@ -224,6 +224,25 @@ struct HighsLambdaCleanupWorker::Scratch {
   std::vector<uint8_t> dirty;           // per pair: 1 value, 2 activity
   std::vector<HighsInt> dirty_list;
   std::vector<HighsInt> uncached;       // pairs evaluated on every call
+  // R42: what the incremental pass maintains for run()'s per-call update.
+  // viol[i] = pair i violated (valid, violation > feastol) at the last
+  // evaluation, num_viol their count.  wdirty / wdirty_list: pairs
+  // re-evaluated since the last weight pass (their value may have
+  // changed); w_full: the next weight pass recomputes every weight (no
+  // incremental history, or the LP's applied costs were reset).
+  std::vector<uint8_t> viol;
+  int64_t num_viol = 0;
+  double viol_tol = -1.0;
+  std::vector<uint8_t> wdirty;
+  std::vector<HighsInt> wdirty_list;
+  bool w_full = true;
+  // Pairs of each cleanup column (ascending), for the incremental weight
+  // pass: a column's weight is re-summed over its pairs in the same order
+  // as the full pass, so it is bitwise the full pass's value.
+  int64_t colpairs_gen = -1;
+  std::vector<HighsInt> colpairs_start, colpairs;
+  std::vector<uint8_t> wcol_mark;
+  std::vector<HighsInt> wcols;
 };
 
 // HBS_LAMBDA_CLEANUP_PV_INCR=1 (R34, default on since the R34 merge; 0 = full
@@ -244,7 +263,7 @@ static bool sameBits(double a, double b) {
 static void pairValuesIncremental(
     const HighsMipSolverData& mipdata, const HighsLambdaCleanup& lc,
     const HighsDomain& localdom, const std::vector<double>& sol,
-    HighsLambdaCleanupWorker::Scratch& sc) {
+    const double feastol, HighsLambdaCleanupWorker::Scratch& sc) {
   const HighsLp& model = *mipdata.mipsolver.model_;
   const auto& pairs = model.bilevel_.pairs;
   const auto& row_pairs = model.bilevel_.row_pairs;
@@ -261,7 +280,7 @@ static void pairValuesIncremental(
     return (size_t)row < clamprows ? localdom.row_upper_[row] : kHighsInf;
   };
   if (sc.inc_gen != lc.generation || sc.inc_ncol != sol.size() ||
-      sc.pv.size() != (size_t)numpairs) {
+      sc.pv.size() != (size_t)numpairs || sc.viol_tol != feastol) {
     sc.inc_gen = lc.generation;
     sc.inc_ncol = sol.size();
     sc.inc_valid = false;
@@ -313,7 +332,24 @@ static void pairValuesIncremental(
     sc.inc_rowup.assign(num_rp, 0.0);
     sc.act.assign(num_rp, 0.0);
     sc.dirty.assign(numpairs, 0);
+    sc.viol.assign(numpairs, 0);
+    sc.num_viol = 0;
+    sc.viol_tol = feastol;
+    sc.wdirty.assign(numpairs, 0);
+    sc.wdirty_list.clear();
+    sc.w_full = true;
   }
+  // Record pair i's (re-)evaluated value: violated flag, count, and the
+  // weight pass's dirty mark.
+  auto noteEval = [&](HighsInt i) {
+    const uint8_t v = sc.pv[i].valid && sc.pv[i].violation > feastol;
+    sc.num_viol += (int64_t)v - (int64_t)sc.viol[i];
+    sc.viol[i] = v;
+    if (!sc.wdirty[i]) {
+      sc.wdirty[i] = 1;
+      sc.wdirty_list.push_back(i);
+    }
+  };
   auto evalPair = [&](HighsInt i) {
     if (i < ncp) {
       sc.pv[i] = mipdata.complementarityPairValue(i, sol, &localdom);
@@ -326,8 +362,10 @@ static void pairValuesIncremental(
     }
     sc.pv[i] = mipdata.complementarityPairValue(i, sol, &localdom, &sc.act[r]);
   };
-  for (HighsInt i : sc.uncached)
+  for (HighsInt i : sc.uncached) {
     sc.pv[i] = mipdata.complementarityPairValue(i, sol, &localdom);
+    noteEval(i);
+  }
   if (!sc.inc_valid) {
     for (size_t j = 0; j < sc.inc_cols.size(); ++j) {
       const HighsInt c = sc.inc_cols[j];
@@ -348,6 +386,13 @@ static void pairValuesIncremental(
     for (HighsInt r = 0; r < num_rp; ++r)
       if (sc.inc_summed[r]) evalPair(ncp + r);
     sc.inc_valid = true;
+    // Every pair holds a fresh value: count afresh, full weight pass next.
+    sc.num_viol = 0;
+    for (HighsInt i = 0; i < numpairs; ++i) {
+      sc.viol[i] = sc.pv[i].valid && sc.pv[i].violation > feastol;
+      sc.num_viol += sc.viol[i];
+    }
+    sc.w_full = true;
   } else {
     sc.dirty_list.clear();
     auto mark = [&](HighsInt i, uint8_t what) {
@@ -379,6 +424,7 @@ static void pairValuesIncremental(
             row_pairs[i - ncp].first, sol, &localdom);
       sc.dirty[i] = 0;
       evalPair(i);
+      noteEval(i);
     }
   }
   // PV_CHECK=2: the failing control -- perturb one cached value by one ulp
@@ -820,6 +866,8 @@ static bool buildWorkerLp(const HighsLambdaCleanup& lc,
     std::fflush(t.f);
   }
   worker.pool.clear();  // HBS_LAMBDA_CLEANUP_BASIS_POOL: bases of the old LP
+  // applied_cost restarts from the model's zeros: next weight pass in full
+  if (worker.scratch) worker.scratch->w_full = true;
   worker.pool_next = 0;
   if (!elastic) {
     worker.applied_lb = model.col_lower;
@@ -865,14 +913,15 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   if (!lambdaCleanupPvIncr())
     pv.assign(numpairs, HighsMipSolverData::ComplementarityPairValue());
   if (lambdaCleanupPvIncr()) {
-    pairValuesIncremental(mipdata, *this, localdom, sol, *worker.scratch);
-    for (HighsInt i = 0; i < numpairs; ++i)
-      if (pv[i].valid && pv[i].violation > feastol) ++num_violated;
+    pairValuesIncremental(mipdata, *this, localdom, sol, feastol,
+                          *worker.scratch);
+    num_violated = (HighsInt)worker.scratch->num_viol;
   } else {
     for (HighsInt i = 0; i < numpairs; ++i) {
       pv[i] = mipdata.complementarityPairValue(i, sol, &localdom);
       if (pv[i].valid && pv[i].violation > feastol) ++num_violated;
     }
+    worker.scratch->w_full = true;
   }
   worker.scratch->pv_filled = true;
   worker.scratch->pv_sol = &sol;
@@ -1098,43 +1147,104 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   }();
   {
     std::vector<double>& w = worker.scratch->w;
-    w.assign(n, 0.0);
     static const double noncand_w = [] {
       const char* e = std::getenv("HBS_LAMBDA_CLEANUP_NONCAND_W");
       return e ? std::atof(e) : 1.1;
     }();
-    double* const wd = w.data();
-    for (HighsInt i = 0; i < numpairs; ++i) {
-      if (!pv[i].valid || pair_dual_col[i] < 0) continue;
+    // Incremental weight pass (R42, bitwise): with the fast lane and the
+    // incremental pair values, w and applied_cost hold the previous pass's
+    // weights, and only the columns of pairs re-evaluated since then can
+    // change.  Each such column is re-summed over its own pairs in
+    // ascending order -- the additions the full pass makes to it, in the
+    // same order -- and the changed ones are sent in ascending column
+    // order, as the full compare sends them.
+    const bool w_inc = fast && lambdaCleanupPvIncr() && !sc.w_full &&
+                       w.size() == (size_t)n &&
+                       worker.applied_cost.size() == (size_t)n;
+    auto weightTerm = [&](HighsInt i) {
       const double s = std::fabs(pv[i].primal);
-      // Pairs with a ~zero partner get weight 0: they are free to absorb
-      // dual mass, which is exactly what lets the gap reach 0 when possible.
-      // Added as +0.0 instead of skipped (R40, branch-free): w holds sums
-      // of positive terms from +0.0, never -0.0, so x + 0.0 == x bitwise.
-      // Pairs the node solution does NOT violate (raw dual <= feastol, so
-      // not branching candidates) weigh HBS_LAMBDA_CLEANUP_NONCAND_W
-      // (default 1.1; 1 = the old uniform objective).  The min-gap face is
-      // usually not a point, and with equal weights its residual gap could
-      // sit on candidates or on these satisfied pairs at no cost difference
-      // -- the solver's pivot history decided.  Where all of it lands on
-      // satisfied pairs, every candidate's cleaned dual is zero and the
-      // product rank falls back to the raw pick (R13: the warm pinlp lane did that on 42-50%
-      // of air04 calls vs 28-34% native, ic97 19% vs 1.5%; air04 nodes
-      // 1065 vs 391).  The tie-break keeps the residual on candidates; gap
-      // zero still means every weighted dual is zero, so the overlay and
-      // prune contracts are unchanged.
       const double f = pv[i].violation > feastol ? 1.0 : noncand_w;
       const double add = (uniform_w ? 1.0 : s) * f;
-      wd[pair_dual_col[i]] += s <= feastol ? 0.0 : add;
+      return s <= feastol ? 0.0 : add;
+    };
+    if (w_inc) {
+      if (sc.colpairs_gen != generation) {
+        sc.colpairs_gen = generation;
+        sc.colpairs_start.assign(n + 1, 0);
+        for (HighsInt i = 0; i < numpairs; ++i)
+          if (pair_dual_col[i] >= 0) ++sc.colpairs_start[pair_dual_col[i] + 1];
+        for (HighsInt c = 0; c < n; ++c)
+          sc.colpairs_start[c + 1] += sc.colpairs_start[c];
+        sc.colpairs.assign(sc.colpairs_start[n], 0);
+        std::vector<HighsInt> fill(sc.colpairs_start.begin(),
+                                   sc.colpairs_start.end() - 1);
+        for (HighsInt i = 0; i < numpairs; ++i)
+          if (pair_dual_col[i] >= 0) sc.colpairs[fill[pair_dual_col[i]]++] = i;
+        sc.wcol_mark.assign(n, 0);
+      }
+      sc.wcols.clear();
+      for (HighsInt i : sc.wdirty_list) {
+        sc.wdirty[i] = 0;
+        const HighsInt c = pair_dual_col[i];
+        if (c < 0 || sc.wcol_mark[c]) continue;
+        sc.wcol_mark[c] = 1;
+        sc.wcols.push_back(c);
+      }
+      sc.wdirty_list.clear();
+      std::sort(sc.wcols.begin(), sc.wcols.end());
+      for (HighsInt c : sc.wcols) {
+        sc.wcol_mark[c] = 0;
+        double sum = 0.0;
+        const HighsInt k1 = sc.colpairs_start[c + 1];
+        for (HighsInt k = sc.colpairs_start[c]; k < k1; ++k) {
+          const HighsInt i = sc.colpairs[k];
+          if (pv[i].valid) sum += weightTerm(i);
+        }
+        w[c] = sum;
+      }
+    } else {
+      w.assign(n, 0.0);
+      for (HighsInt i : sc.wdirty_list) sc.wdirty[i] = 0;
+      sc.wdirty_list.clear();
+      sc.w_full = !fast;
+      double* const wd = w.data();
+      for (HighsInt i = 0; i < numpairs; ++i) {
+        if (!pv[i].valid || pair_dual_col[i] < 0) continue;
+        const double s = std::fabs(pv[i].primal);
+        // Pairs with a ~zero partner get weight 0: they are free to absorb
+        // dual mass, which is exactly what lets the gap reach 0 when possible.
+        // Added as +0.0 instead of skipped (R40, branch-free): w holds sums
+        // of positive terms from +0.0, never -0.0, so x + 0.0 == x bitwise.
+        // Pairs the node solution does NOT violate (raw dual <= feastol, so
+        // not branching candidates) weigh HBS_LAMBDA_CLEANUP_NONCAND_W
+        // (default 1.1; 1 = the old uniform objective).  The min-gap face is
+        // usually not a point, and with equal weights its residual gap could
+        // sit on candidates or on these satisfied pairs at no cost difference
+        // -- the solver's pivot history decided.  Where all of it lands on
+        // satisfied pairs, every candidate's cleaned dual is zero and the
+        // product rank falls back to the raw pick (R13: the warm pinlp lane did that on 42-50%
+        // of air04 calls vs 28-34% native, ic97 19% vs 1.5%; air04 nodes
+        // 1065 vs 391).  The tie-break keeps the residual on candidates; gap
+        // zero still means every weighted dual is zero, so the overlay and
+        // prune contracts are unchanged.
+        const double f = pv[i].violation > feastol ? 1.0 : noncand_w;
+        const double add = (uniform_w ? 1.0 : s) * f;
+        wd[pair_dual_col[i]] += s <= feastol ? 0.0 : add;
+      }
     }
     if (fast) {
       sc.idx.clear();
       sc.v1.clear();
-      for (HighsInt c = 0; c < n; ++c) {
-        if (sameCleanupValue(w[c], worker.applied_cost[c])) continue;
+      auto sendCost = [&](HighsInt c) {
+        if (sameCleanupValue(w[c], worker.applied_cost[c])) return;
         sc.idx.push_back((LpIndex)c);
         sc.v1.push_back(w[c]);
         worker.applied_cost[c] = w[c];
+      };
+      if (w_inc) {
+        for (HighsInt c : sc.wcols) sendCost(c);
+      } else {
+        for (HighsInt c = 0; c < n; ++c) sendCost(c);
       }
       call_edits += (int64_t)sc.idx.size();
       if (profile) {
