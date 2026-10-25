@@ -1411,6 +1411,8 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   the soft pool): a measurement arm whose measurement is done
   (`heurattr-attr-300`, the evidence behind the greedy coupling gate).
   Re-adding it is the way to re-attribute the chain.
+- **`HBS_HEUR_POOL_FULL`** (lift the legacy pool ceiling): never set in a
+  recorded run; redundant since the fraction pool became the default.
 
 ## 2. Unsound reductions — do not re-enable
 
