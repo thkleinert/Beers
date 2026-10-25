@@ -358,6 +358,45 @@ them needs basis lifetimes the backend does not see, and is not bitwise
 anyway (an untagged `setBasis` can hit any cached entry by status hash);
 not built.
 
+### Adapter exports, checkpoint cache and enigma declines (R49, 2026-10-25)
+
+Shipped (bitwise, no knob): the node resolve's deferred dual export and
+the unshared-engine skip of the cache record scan; opt-in
+`HBS_PIN_REJECT_FARKAS` (see
+[pin_node_lp.md](pin_node_lp.md#deferred-dual-export-and-engine-declines-r49-2026-10-25)).
+Measured and dropped (`~/benchmarks/pin-node-lp-20261018/reports/R49-export-cache-enigma.md`;
+seed 0 rdtsc scopes keyed by caller, two interleaved pairs per arm):
+**`std::deque` for the checkpoint cache's LRU order** (front erases move
+the shorter side): bitwise; per 300k nodes on cap6000-0.9 the eviction
+0.42 -> 0.36 s, but the class count 0.08 -> 0.14 s, the tag scan 0.017 ->
+0.040 s and the hit 0.020 -> 0.041 s (enigma-0.9 the same pattern): a net
+loss.  Most of the eviction is destroying the evicted engines
+(checkpoint and factor-epoch frees), which no container choice removes.
+**Two-pass column-dual export** (statuses first, the fixed columns'
+reduced costs from a once-per-export y = d_logical - cost_logical when
+their nonzeros outnumber the rows: one load per nonzero instead of two):
+bitwise, export time cap6000-0.9 1.289 -> 1.286 s, ic97 0.488 -> 0.481,
+enigma-0.9 0.471 -> 0.496; B&B 1.000-1.008 on five instances (the R47
+inlined variant measured the same way).  **Row duals alone for an owed
+export** (`performAging` reads only the cut rows' duals): bitwise, B&B
+0.995-1.013 on six instances -- the same nodes' `getBasis` and reduced-cost
+fixing fill the column duals right after.  **Refactor interval in the
+lambda-cleanup lane** (enigma-0.9, 33 % of B&B, 5.2 us per iteration on
+an 89 x 199 LP): `HBS_PIN_MAX_UPDATES=32` / `16`,
+`HBS_PIN_ROW_POOL_TRIGGER=4` give 5.1-5.4 us per iteration on two seeds
+(trees change): the eta file length is not the lane's cost.
+**Avoiding the copy-before-mutate snapshots no node restores** (R47 open
+item, 0.4-1.0 % of B&B): no bitwise form exists.  At every copy (the
+child's solve overwrites the workspace) the parent's basis is still held by
+the open sibling, so a lifetime token on `LpBasis` would still be alive;
+whether the copy is ever restored depends on whether that sibling is
+later pruned by bound -- a future event.  Not built.  **In-place
+activation instead of the lean checkpoint's expansion** (0.43 s of 50 s on
+cap6000-0.9): only the bounds, costs and positions would be saved (about
+60 % of the expansion); a copy restricted to the flagged variables needs
+bit-pattern flags (the verification flags compare values: +-0 differ in
+bits only), a second compare pass; net ceiling about 0.3 %.  Not built.
+
 ### Applying and undoing probe deductions; node-queue bookkeeping (R46, 2026-10-25)
 
 Shipped (bitwise, no knob): the empty-name-hash guard, the node queue's

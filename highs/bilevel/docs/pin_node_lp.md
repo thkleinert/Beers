@@ -752,6 +752,67 @@ cap6000-0.9 0.974, lseu-0.9 0.984, enigma-0.9 0.986, ic97 0.986, 2AP05
 item on cap6000-0.9: getBasis 1.08 -> 0.50 s, the objective sum about
 -0.8 s, export buffers -0.06 s, activation flags -0.17 s.
 
+## Deferred dual export and engine declines (R49, 2026-10-25)
+
+Census at `0351b829d` (seed 0, `-r lp-lp -j 1`, rdtsc scopes keyed by the
+caller's stack; report
+`~/benchmarks/pin-node-lp-20261018/reports/R49-export-cache-enigma.md`):
+every export fill of the node engine came from `HighsLpRelaxation::
+getSolution()` in `resolveLp`, which reads only the column and row values
+but made the engine export all four vectors at every node.  The column-dual
+fill (a fresh reduced cost per fixed column) was 2.3 % of B&B on
+cap6000-0.9 (100k nodes), 1.6 % on ic97, 0.9 % on enigma-0.9, and only
+57-81 % of those nodes are recorded by `getBasis` afterwards (the others
+are pruned and never read a dual).
+
+Shipped (no knob; bitwise by construction):
+- `resolveLp` reads the primal vectors and marks the dual export as owed
+  (`LpSolverInterface::deferDualExport`, a no-op for the native and CPLEX
+  backends).  An owed export is filled by its first reader as before, by
+  `getBasis` when the state is recorded (whose fixed signs then come from
+  it, R47), and in any case before the engine stops being live (`detach`),
+  so every dual vector anyone reads is the export of the live state the
+  eager fill read.  That last rule matters: a snapshot sharing an inexact
+  base (zero-pivot solves since; a bound edit can make a column fixed) or
+  one exported after a row event (other row scales) would export other
+  bits.
+- `rememberPin` skips its scan of the checkpoint cache when the live
+  engine is held by `pin_` alone (each entry holds a reference; 287665 of
+  287666 records on cap6000-0.9) and otherwise scans from the recent end.
+
+Effect against `0351b829d` (9 instances x seeds 0-4, interleaved, CPUs
+9-11): 45/45 identical (status, nodes, LP iterations, primal bound, probe
+fingerprint, cleanup iterations), B&B shifted geomean 0.994, 3 wins / 0
+losses beyond 2 %; ic97 0.988, cap6000-0.9 0.990, OR30x100 0.992,
+enigma-0.9 / lseu 0.993, plusBCP 0.994, 2AP05 0.996, interKP 0.997,
+general30 0.999.
+
+The rest of the checkpoint cache's per-record time is the eviction (on
+cap6000-0.9 0.42 s of 0.55 s per 300k nodes, most of it destroying the
+evicted engines: checkpoint and factor-epoch frees) and the class count
+(0.08 s); a `std::deque` for the LRU order cut the eviction to 0.36 s but
+made the count, the tag scan and the hit 2x slower (net loss, see
+[measured negatives](measured_negatives.md)).
+
+Engine declines on enigma-0.9 (the campaign's only instance with more than
+a few): all `pivot_rejected` (three rows, or every violated row, rejected
+by the ratio test for pivots below tolerance), 150 per 300 s run until
+`HBS_PIN_ROW_POOL_TRIGGER=16` became the default and about 1090 since
+(longer eta files); native proves 1095 of 1102 infeasible, and the
+declines cost 0.2 % of the run (engine, native re-solve and next solve
+0.66 s of 300 s).  Every rejected row a census offered to the Farkas check
+verified (197 / 197).  `HBS_PIN_REJECT_FARKAS=1` makes that the rule
+(sound: the check certifies the exported multipliers against the true
+bounds in long arithmetic): declines enigma-0.9 203 -> 7, general30 125 ->
+44 over five seeds, B&B 1.000 over 35 seed pairs (generals 0.97-0.98,
+enigma-0.5 1.02), statuses and primal bounds identical.  Opt-in.
+
+The lambda-cleanup lane, 33 % of enigma-0.9's B&B, is engine solve time
+(92 %): 167.7k calls per 300k nodes, 21 iterations per call on an 89-row,
+199-column LP at about 5.2 us per iteration.  The refactor interval does
+not move that cost (`HBS_PIN_MAX_UPDATES=32` / `16`,
+`HBS_PIN_ROW_POOL_TRIGGER=4`: 5.1-5.4 us per iteration, trees change).
+
 ## Algorithmic sources of engine `sparse` (audit item 4, 2026-10-23)
 
 No HiGHS source, type or member naming is used in `highs/lp_iface/pin/`.
