@@ -1043,6 +1043,12 @@ bool HighsLpRelaxation::faceCanonicalLane(
   const auto te0 = lane_stats ? std::chrono::steady_clock::now() : t0;
   bool ready = false;
   HighsInt num_edits = 0;  // bound edits sent on a warm call
+  // The relaxation's first face solve (the auto selector's) runs cold on
+  // the standard solver: from the node basis, dual simplex faces every
+  // dual-degenerate nonbasic of the optimal face with the face objective's
+  // wrong signs (neos-933966_0_100: 17350 iterations, 14 s, on every seed;
+  // cold 11917 iterations, 7 s; R58).  Later rebuilds keep the node basis.
+  const bool first_face_solve = face_prev_depth_ < 0 && rebuild;
   face_prev_basis_.valid = false;
   if (rebuild) {
     ++stats.rebuilds;
@@ -1062,9 +1068,14 @@ bool HighsLpRelaxation::faceCanonicalLane(
                            lprows[i].cutpoolindex};
     face_sig_nnz_ = (int64_t)lpsolver->numNonzeros();
     if (HighsLpBackend::loadHighsLpInto(L, std::move(hlp)) != LpReturn::kError) {
-      LpBasis lb;
-      lpsolver->getBasis(lb);
-      ready = L.setBasis(lb) != LpReturn::kError;
+      if (first_face_solve) {
+        L.clearSolverState();
+        ready = true;  // cold, see below
+      } else {
+        LpBasis lb;
+        lpsolver->getBasis(lb);
+        ready = L.setBasis(lb) != LpReturn::kError;
+      }
     }
   } else {
     // Sparse diff against the lane LP's current bounds: both passes first,
@@ -1142,6 +1153,10 @@ bool HighsLpRelaxation::faceCanonicalLane(
                                                     : kLpHintNone;
     // The face code reads statuses, the objective and column values only.
     request.hints |= kLpHintNoQualityMeasures;
+    if (first_face_solve) {
+      request.start = LpStart::kCold;
+      request.hints = kLpHintNoQualityMeasures;
+    }
     // Start rule (HBS_PIN_FACE_START, R39; default 1 since the R39 merge).
     // 0: every warm solve
     // starts from the previous face optimum (dual simplex; the cost never
