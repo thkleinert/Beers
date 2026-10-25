@@ -97,7 +97,7 @@ namespace highs::bilevel
     // The capacity bound h_v <= w_v + phi(y) max(outdeg(v) / Lambda, 1) is
     // OPTIMALITY-valid only; it is applied lazily from the real incumbent by
     // HighsSdCapBoundCuts (docs/sd_capacity_bound.md).  Its eager static
-    // provider (HBS_SD_CAPBOUND=<Z>) was removed in R56.
+    // provider from a hand-supplied Z was removed in R56.
   }  // namespace core
 }  // namespace highs::bilevel
 

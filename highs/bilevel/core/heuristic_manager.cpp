@@ -350,7 +350,7 @@ HeuristicManager::configure_root_engines(const InstanceData& data,
         //                45.4 s, and it STAYS ON -- see the polish asymmetry
         //                at its call site.
         // The node re-fires of the rounding polish were retired in the
-        // 2026-07-30 node-heuristic sweep (HBS_ROUND_NODES, removed in R56).
+        // 2026-07-30 node-heuristic sweep (code removed in R56).
       }
 
 } // namespace highs::bilevel::core

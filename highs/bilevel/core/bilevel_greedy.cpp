@@ -351,8 +351,7 @@ BilevelGreedy::run(const std::vector<Real>& leader0, Real incumbent, Real time_c
           // One seed: the supplied leader point (relaxation/node completion
           // -- the general primitive).  The all-lb corner was a SWEEP seed and
           // the sweep is gone; see below for why a completion does not want
-          // it (its revert knobs HBS_GREEDY_COMPLETION_CORNER and
-          // HBS_GREEDY_CORNER_FIRST were removed in R56).
+          // it (its two revert knobs were removed in R56).
           std::vector<Real> seed_relax(data_.ul_num_primal_vars, Real(0));
           for (Index v = 0; v < data_.ul_num_primal_vars; ++v)
             {
