@@ -1429,6 +1429,8 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
 - **`HBS_PADM_NODE_DEPTH`, `HIGHS_USERSOL_MIN_DEPTH`** (depth gate of the
   node-PADM cadence and its transport): within noise, losing 2 TL-edge
   solves in the 2026-07-04 sweep; never installed since.
+- **`HBS_PADM_PENALTY`** (environment alias of `-Q`): never set in a
+  recorded run; `-Q` stays.
 
 ## 2. Unsound reductions — do not re-enable
 
