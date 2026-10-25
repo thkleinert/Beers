@@ -725,6 +725,19 @@ reused at the next solve; 86 % of sp98ic solves reuse it): panel of 13
 instances x 5 seeds, solved runs B&B 0.951 (18 / 5), time-limited runs
 nodes 1.068 (21 better / 0 worse; sp97ar 1.092, sp98ic 1.086, nw04 gap
 2.37 -> 1.10 %), 0 disagreements.
+R47 (`R47-adapter-per-node-costs.md`, knob-free): basis statuses read
+the fixed variables' dual signs from the dual export `resolveLp` just
+made, `resolveLp` sums the objective over the nonzero-cost columns
+(exact by the two-sum argument in the code; full sum on any non-finite
+value) and builds its fractional-column table only when a fractional
+column appears, export buffers of destroyed engines are recycled, and
+the activation's change flags compare two variables per SSE2 step.
+45 / 45 seed pairs identical, plain MIP and `-r mip-lp` identical;
+B&B 0.988, 14 wins / 0 losses (cap6000-0.9 0.974, lseu 0.984). The
+copy-before-mutate snapshot (spec C1) is measured not worth avoiding:
+only 39-86 % of the copies are ever restored, but skipping the rest
+needs basis lifetimes the backend cannot see and is bounded at
+0.4-1.0 % of B&B.
 
 **Campaign `a6138a399` (2026-10-25; R40-R44 merged, R41 `INF_SKIP`
 default).** Four arms (ON, OFF, `PERT5K` = `HBS_PIN_PERTURB_MAX_ROWS=5000`,
