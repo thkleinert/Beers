@@ -6,6 +6,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -2869,7 +2872,22 @@ bool DualSimplex::activateRows(const Checkpoint& cp) {
       const double *const ac = a.cost.data(), *const bc = b.cost.data();
       const double *const ad = a.d.data(), *const bd = b.d.data();
       const uint8_t *const as = a.status.data(), *const bs = b.status.data();
-      for (int v = 0; v < nm; ++v)
+      int v = 0;
+#if defined(__SSE2__)
+      // R47: two variables per step; _mm_cmpneq_pd is C's != (true when
+      // unordered), so the flags are the scalar loop's bit for bit.
+      for (; v + 2 <= nm; v += 2) {
+        __m128d q = _mm_cmpneq_pd(_mm_loadu_pd(ax + v), _mm_loadu_pd(bx + v));
+        q = _mm_or_pd(q, _mm_cmpneq_pd(_mm_loadu_pd(al + v), _mm_loadu_pd(bl + v)));
+        q = _mm_or_pd(q, _mm_cmpneq_pd(_mm_loadu_pd(au + v), _mm_loadu_pd(bu + v)));
+        q = _mm_or_pd(q, _mm_cmpneq_pd(_mm_loadu_pd(ac + v), _mm_loadu_pd(bc + v)));
+        q = _mm_or_pd(q, _mm_cmpneq_pd(_mm_loadu_pd(ad + v), _mm_loadu_pd(bd + v)));
+        const int bits = _mm_movemask_pd(q);
+        f[v] = uint8_t((bits & 1) | (as[v] != bs[v]));
+        f[v + 1] = uint8_t((bits >> 1) | (as[v + 1] != bs[v + 1]));
+      }
+#endif
+      for (; v < nm; ++v)
         f[v] = uint8_t((ax[v] != bx[v]) | (al[v] != bl[v]) | (au[v] != bu[v]) |
                        (as[v] != bs[v]) | (ac[v] != bc[v]) | (ad[v] != bd[v]));
     }
