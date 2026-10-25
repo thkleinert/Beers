@@ -117,6 +117,11 @@ struct PinWorkspace {
   size_t maxCheckpointBytes = 0;
   size_t maxExportBytes = 0;
   size_t maxPendingBytes = 0;
+  // R47: export buffers of destroyed engines, handed to new engines whose
+  // buffer of the same capacity is still empty (no allocation and zero
+  // fill per node; every export overwrites the whole buffer).
+  static constexpr size_t kExportPool = 32;
+  std::vector<std::vector<double>> exportPool;
 };
 
 class PinEngine {
@@ -238,6 +243,8 @@ class PinEngine {
   std::shared_ptr<Checkpoint> newCheckpoint();
   void evictOwner();   // the current owner (if live) detaches; no owner
   void refreshResult();
+  // An empty export buffer takes a pooled one of capacity `size` (R47).
+  void reuseBuffer(std::vector<double>& v, size_t size) const;
   void notePendingBytes() {
     const size_t b = pending_.col_status.size() + pending_.row_status.size();
     if (b > ws_->maxPendingBytes) ws_->maxPendingBytes = b;
