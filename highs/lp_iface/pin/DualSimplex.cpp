@@ -296,7 +296,6 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_PRIMAL_PERTURB")) primalPerturb = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PRIMAL_PERTURB_AFTER")) primalPerturbAfter = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_PRIMAL_PERTURB_SCALE")) primalPerturbScale = std::atof(e);
-  if (const char* e = std::getenv("HBS_PIN_CLEANUP_PHASE2")) cleanupUsesPhase2 = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_RAY_EXEMPT")) rayExemptOn = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_NOISE_REFINES")) maxNoiseRefines = std::atoi(e);
   // Diagnostics: pivot log of every instance to a file (appended).
@@ -5624,7 +5623,7 @@ bool DualSimplex::candidatesDualInfeasible() {
 
 int DualSimplex::cleanupPrimal(const PinRequest& req) {
   primalFailReason_ = PinDecline::kDualInfeasibleAfterShift;
-  if (costEditSolve_ || cleanupUsesPhase2) {
+  if (costEditSolve_) {
     pCandComplete_ = false;  // shift removal moved reduced costs untracked
     return primalPhase2(req);
   }

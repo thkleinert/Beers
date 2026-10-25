@@ -1336,6 +1336,10 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   drayage 1.8x and neos-950242 2.3x slower (M4e); R5 replay 1.08 / 0.99 /
   1.00, with 268 live exact seeds per run (checkpoint hits serve the
   restores).
+- **`HBS_PIN_CLEANUP_PHASE2`** (M6a; primal phase 2 for the shift-removal
+  clean-up of node-LP solves without cost edits): never measured. Removed
+  as an opt-in path without shown value; the cost-edit solves of the
+  cleanup lane keep primal phase 2.
 
 ## 2. Unsound reductions — do not re-enable
 

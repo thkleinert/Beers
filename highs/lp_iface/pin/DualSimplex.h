@@ -1056,10 +1056,6 @@ class DualSimplex {
   bool primalPerturb = true;
   int primalPerturbAfter = 3;
   double primalPerturbScale = 100.0;
-  // The C3 cleanup after shift removal uses primal phase 2 also in solves
-  // without cost edits (default false: node-LP replays keep the Dantzig
-  // primalCleanup bit for bit; env HBS_PIN_CLEANUP_PHASE2=1).
-  bool cleanupUsesPhase2 = false;
   // R4: certify zero-cost unblocked rays as noise (HBS_PIN_RAY_EXEMPT=0 off).
   bool rayExemptOn = true;
   double rayZeroFraction = 0.1;
@@ -1187,7 +1183,7 @@ class DualSimplex {
   // Codes as primalCleanup plus 4 (unbounded, verified).
   int primalPhase2(const PinRequest& request);
   // The C3 cleanup after shift removal: primalPhase2 in solves with cost
-  // edits (or cleanupUsesPhase2), else primalCleanup.
+  // edits, else the Dantzig primalCleanup.
   int cleanupPrimal(const PinRequest& request);
   // Ends the solve for a primal code (1 Unreliable(primalFailReason_), 3
   // IterationLimit, 4 Unbounded, 5 Unreliable(UnprovenUnbounded), 6
