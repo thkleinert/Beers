@@ -269,7 +269,6 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_POS_FUSED")) posFused = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_POS_LAZY")) posLazy = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PHASE1_FREE_BOUND")) phase1FreeBound = std::atof(e);
-  if (const char* e = std::getenv("HBS_PIN_FREE_HARRIS")) freeHarris = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_TIE_BREAK")) {
     tieBreak = std::atoi(e) != 0;
     tieSparse = std::atoi(e) == 2;
@@ -3102,8 +3101,7 @@ bool DualSimplex::tieStepPinned(double sign, double harrisF, double cand) const 
     const double dj = s.d[size_t(j)];
     if (st == kVarFree) {
       if (std::fabs(ahat) <= cand) continue;
-      const double tolH = freeHarris ? harrisF * tolD_[size_t(j)] : 0.0;
-      if ((dj + (ahat > 0 ? tolH : -tolH)) / ahat <= 0) return true;
+      if (dj / ahat <= 0) return true;
       continue;
     }
     double sgn;
@@ -4633,8 +4631,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         const double dj = s.d[size_t(j)];
         if (st == kVarFree) {
           if (std::fabs(ahat) <= candTol) continue;
-          const double tolH = freeHarris ? harrisF * tolD_[size_t(j)] : 0.0;
-          if ((dj + (ahat > 0 ? tolH : -tolH)) / ahat <= 0) {
+          if (dj / ahat <= 0) {
             pinned = true;
             ++pinFree;
           }
@@ -4780,7 +4777,6 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     const int tbMode = largeLp && tieBreakLarge >= 0 ? tieBreakLarge : !tieBreak ? 0 : tieSparse ? 2 : 1;
     in.tieBreak = tbMode != 0;
     in.log = pivotLog;
-    in.freeHarris = freeHarris;
     if (tbMode == 2) {
       if (colNnz_.size() != size_t(nm) || colNnzEntries_ != lp_.numNz()) {
         colNnz_.assign(size_t(nm), 1);

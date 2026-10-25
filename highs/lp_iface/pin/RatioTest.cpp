@@ -60,11 +60,10 @@ RatioTest::Result RatioTest::run(const Input& in) {
       sgn = -1;
     } else if (s == kVarFree) {
       if (std::fabs(ahat) <= in.candidateTol) continue;
-      // freeHarris: a free column moves in the direction of ahat, so it
-      // gets that side's Harris slack (the reference solver's free move);
-      // without it its relaxed ratio is exact and a d_j = 0 free column
-      // pins tMax at 0 (degenerate step, Harris group of exact ties only).
-      sgn = in.freeHarris ? (ahat > 0 ? 1 : -1) : 0;
+      // A free column's relaxed ratio is exact (no Harris slack): a d_j = 0
+      // free column pins tMax at 0 (degenerate step, Harris group of exact
+      // ties only).
+      sgn = 0;
     } else {
       continue;
     }

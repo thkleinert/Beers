@@ -802,8 +802,6 @@ class DualSimplex {
   // 5588-5877 vs 4923-5769), scale 0.1 keeps them inside (5356-5748).
   int shiftMargin = 1;
   double shiftMarginScale = 0.1;  // HBS_PIN_SHIFT_MARGIN_SCALE
-  // Harris slack for free ratio-test candidates (HBS_PIN_FREE_HARRIS).
-  bool freeHarris = false;
   // Diagnostics (R1): one line per dual / primal iteration and per solve
   // event (entry perturbation, refactor, shift removal, phase 1) to this
   // stream when set.  Variables are numbered columns 0..n-1, rows n+i.

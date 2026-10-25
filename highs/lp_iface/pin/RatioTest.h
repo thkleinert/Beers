@@ -57,7 +57,6 @@ class RatioTest {
     bool tieBreak = true;
     int maxPasses = 64;
     FILE* log = nullptr;  // diagnostics: one line per pass
-    bool freeHarris = false;  // Harris slack for free candidates too
     // R19 (HBS_PIN_TIE_BREAK=2): when set, the seeded tie-break among the
     // members within 10% of the largest |ahat| prefers the fewest entries
     // of the constraint column (colNnz[j]; logicals 1), hash on equal

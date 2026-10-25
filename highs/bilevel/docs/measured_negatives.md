@@ -1327,6 +1327,10 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   interKP cutoff records from identical starts, 54.6k -> 47.9k iterations
   (at most 12 %, against 2x from the scaling fix R10 shipped instead); R16
   restores 61-70k against native 44k, rejected. Never run as a tree arm.
+- **`HBS_PIN_FREE_HARRIS`** (R1; Harris slack for free ratio-test
+  candidates): measured neutral in R1's air04 / air05 degenerate-pivot
+  study; R7's interKP cutoff replay inside the 1.75-2.14 band (default
+  2.06) of all ratio-test variants. Never a tree arm.
 
 ## 2. Unsound reductions — do not re-enable
 
