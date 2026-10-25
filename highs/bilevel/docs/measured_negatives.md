@@ -1331,6 +1331,11 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   candidates): measured neutral in R1's air04 / air05 degenerate-pivot
   study; R7's interKP cutoff replay inside the 1.75-2.14 band (default
   2.06) of all ratio-test variants. Never a tree arm.
+- **`HBS_PIN_PARTIAL_SEED_ROWS`** (M4e; exact DSE weights only for the
+  rows infeasible after a cold install on large LPs): neos-1337307 -17 %,
+  drayage 1.8x and neos-950242 2.3x slower (M4e); R5 replay 1.08 / 0.99 /
+  1.00, with 268 live exact seeds per run (checkpoint hits serve the
+  restores).
 
 ## 2. Unsound reductions — do not re-enable
 

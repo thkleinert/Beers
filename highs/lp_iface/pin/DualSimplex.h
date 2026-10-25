@@ -298,8 +298,6 @@ struct Counters {
   int64_t weightSeeds = 0;
   int64_t priceRowsAscending = 0;  // R5: dense-rho PRICE taken row-wise (bitwise column result)
   int64_t priceColumnPasses = 0;   // R5: PRICE calls in the column regime (rho >= 10% dense)
-  int64_t partialSeeds = 0;      // ... of them partial (partialSeedRows)
-  int64_t partialSeedRows = 0;   // rows seeded exactly by partial seeds
   int64_t verifications = 0;    // Optimal verifications from fresh values
   int64_t verifyFailures = 0;   // ... that failed (refactor / Drift decline)
   int64_t fullVerifications = 0;  // ... of them the full O(nnz) pass
@@ -544,10 +542,6 @@ class DualSimplex {
   // 114k -> 21k (native 41k); drayage (m 10k) 36.8 -> 20.7 s.  So no limit
   // by default (the original rule was m <= 2000).
   int exactSeedRows = 1 << 30;
-  // Partial exact seeding on cold restores of LPs with m >= partialSeedRows
-  // (0 = never; M4e): exact weights for the rows primal infeasible after
-  // the install, carried weights (by variable) for the rest.
-  int partialSeedRows = 0;
   int approxWeightRows = 2000;
   // Cold restores without exact seeding (m > 2000, C4): a variable basic
   // before and after keeps its current DSE weight (by variable), new basics

@@ -290,7 +290,6 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_DRIFT_LOG")) driftLog = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_DRIFT_RELATIVE")) driftRelative = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_DRIFT_REGROW_ROWS")) driftRegrowMinRows = std::atoi(e);
-  if (const char* e = std::getenv("HBS_PIN_PARTIAL_SEED_ROWS")) partialSeedRows = std::atoi(e);
   // M6a primal phase 2 knobs.
   if (const char* e = std::getenv("HBS_PIN_PRIMAL_PRICING")) primalPricing = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_PRIMAL_EXACT_WEIGHTS")) primalExactWeights = std::atoi(e);
@@ -2236,12 +2235,7 @@ bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights, bool fi
   invalidateVerifyBase();
   const bool exact = weights == WeightMode::kExact ||
                      (weights == WeightMode::kExactIfSmall && m_ <= exactSeedRows);
-  // Partial seeding (M4e, large LPs): exact weights only for the rows that
-  // are primal infeasible after the install (CHUZR's first candidates),
-  // carried weights for the others.
-  const bool partial = exact && partialSeedRows > 0 && m_ >= partialSeedRows && s.valid &&
-                       weights == WeightMode::kExactIfSmall;
-  const bool carry = (carryWeights || weights == WeightMode::kCarry) && (!exact || partial) &&
+  const bool carry = (carryWeights || weights == WeightMode::kCarry) && !exact &&
                      weights != WeightMode::kUnit && s.valid;
   if (carry) {
     carriedWeight_.assign(size_t(n_ + m_), 0.0);
@@ -2259,7 +2253,7 @@ bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights, bool fi
     PassScope p_(counters_, 1);
     rebuildEligible();
   }
-  if (exact && !partial) {
+  if (exact) {
     PassScope p_(counters_, 2);
     computeExactWeights();
   } else if (carry) {
@@ -2273,25 +2267,6 @@ bool DualSimplex::installBasis(const LpBasis& basis, WeightMode weights, bool fi
   if (fixDual) {
     PassScope p_(counters_, 3);
     fixDualInfeasibility(true);
-  }
-  if (partial) {
-    const uint64_t t0 = cycles();
-    ++counters_.weightSeeds;
-    ++counters_.partialSeeds;
-    for (int32_t r : s.infeasList) {
-      if (s.infeasVal[size_t(r)] == 0) continue;
-      rowRhs_.clear();
-      rowRhs_.set(r, 1.0);
-      factor_.solveRow(rowRhs_, rho_, SolveClass::kRow);
-      const double* const v = rho_.values();
-      const int32_t* const idx = rho_.index();
-      double w = 0;
-      for (int a = 0, c = rho_.count(); a < c; ++a) w += v[idx[a]] * v[idx[a]];
-      s.w[size_t(r)] = std::max(w, tol_.weightMin);
-      rho_.clear();
-      ++counters_.partialSeedRows;
-    }
-    counters_.cycles[9] += cycles() - t0;
   }
   s.valid = true;
   return true;
