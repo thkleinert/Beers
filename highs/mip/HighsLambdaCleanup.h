@@ -316,6 +316,8 @@ struct HighsLambdaCleanup {
   // HBS_LAMBDA_CLEANUP_BACKOFF: futile calls and the calls skipped after them.
   HighsRelaxedStat<int64_t> futile_calls_ = 0;
   HighsRelaxedStat<int64_t> futile_skips_ = 0;
+  // HBS_LAMBDA_CLEANUP_SKIP_SINGLE: calls skipped with one violated pair.
+  HighsRelaxedStat<int64_t> single_skips_ = 0;
   HighsRelaxedStat<int64_t> pairs_zeroed_ = 0;
   HighsRelaxedStat<int64_t> pairs_violated_ = 0;
   // repairAtFixedPrimal (user-solution dual re-derivation) -- kept apart from

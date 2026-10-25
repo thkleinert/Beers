@@ -952,6 +952,19 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     ++futile_skips_;
     return Result::kFallback;
   }
+  // HBS_LAMBDA_CLEANUP_SKIP_SINGLE=1 (R42, default off): with exactly one
+  // raw-violated pair the cleaned duals cannot change the branching pick
+  // (the candidates are a subset of the violated pairs), so the solve is
+  // skipped and the caller ranks raw.  Gives up what such a call can
+  // still deduce -- a gap-zero overlay incumbent or an infeasibility
+  // prune -- and the next call starts from an older basis, so trees
+  // change.  Unclamped (tree) workers only.
+  static const bool skip_single = highs::bilevel::util::hbs_env_on(
+      "HBS_LAMBDA_CLEANUP_SKIP_SINGLE", false);
+  if (skip_single && num_violated == 1 && !worker.clamp) {
+    ++single_skips_;
+    return Result::kFallback;
+  }
   ++calls_;
   pairs_violated_ += num_violated;
 
