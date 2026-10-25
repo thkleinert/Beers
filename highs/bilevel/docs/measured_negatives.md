@@ -399,6 +399,26 @@ decisions. **An LP-point witness filter for candidates**: the child excludes
 the parent's point (it branched on a pair the point violates), so earlier
 LP points do not witness the child's dual side.
 
+### Engine per-solve fixed costs (R44, 2026-10-25)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R44-engine-solve-fixed-costs.md`.
+**The exit scan as branch-free 64-blocks with a filtered dual measure**
+(divide only where the quotient can reach the running maximum, an exact
+filter): bitwise (34 / 34 seed pairs), but the scan was 1.3-1.8x slower
+than the plain fused loop (sp97ar node 161 vs 118 us per exit, anatomy
+instrument) -- the per-variable predicate work, not memory, bounds these
+scans, so fusing three predicates saves little over three block scans
+(microbenchmark `r44/mb/scan_bench.cpp`).  **The fused exit scan with the
+measure on the cleanup lane** (which reads none): lane zero-pivot scans
++35-55 % until the measure was made optional.  **`HBS_PIN_DRIFT_RESET=1 /
+2`** (clear the drift mark after a clean measurement): 5 seeds x 16
+instances B&B 0.993 / 0.995 but enigma-0.5 1.10 (nodes 1.14, 4 of 5 seeds
+worse), lseu 1.06 / 1.03 (nodes 1.11) against general30 0.96, ic97 0.93,
+sp98ic 0.96; the fresh values at the exits change the trees where the mark
+was set, so the saving is not seed-robust.  Not retried: R28's
+perturbation forms (the entry perturbation and its removal are the
+largest per-solve fixed cost on sp9x, 190-300 us each).
+
 ### Lambda-cleanup lane on small-LP trees (R42, 2026-10-25)
 
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R42-cleanup-lane-small-lp.md`.

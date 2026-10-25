@@ -545,6 +545,56 @@ method, parent-basis jump starts, and the edit-API ceiling (B&B 0.975-1.006
 with HiGHS's edit calls removed outright), which does not pay for a
 deferred-edit layer in the backend.
 
+## Engine per-solve fixed costs (R44, 2026-10-25)
+
+Anatomy at `aced153ac` (seed 0, `-r lp-lp -j 1`, a throw-away rdtsc
+instrument per route; report
+`~/benchmarks/pin-node-lp-20261018/reports/R44-engine-solve-fixed-costs.md`):
+outside the pivot loop a solve spends 6-14 us on the small trees (22-35 %
+of a 29-42 us node solve; 6-12 us of a 19-39 us lane solve), and on
+sp97ar / sp98ic (node LPs of 9.4k / 6.6k rows, about one iteration per
+solve) 61-65 % of the node solve (630-830 us).  The items: the entry
+perturbation and its removal (two BTRAN + PRICE passes and O(n + m) loops;
+sp9x 190-300 us each, small trees 3-6 us), the Optimal verification
+(incremental passes made dirty by those BTRANs; sp9x 214-286 us), the
+O(n + m) scans (dual repair after cost edits, polish, final
+dualFeasible(), boxed / unboxed wrong-sign scans, the caller's
+infeasibility measures; sp9x node 170-235 us, ic97 19 us, small 1-2.5 us),
+the edits (0.4-3 us) and the fresh values at Optimal exits on LPs carrying
+the drift mark (lseu / enigma / general30: 4-7 us per solve).
+
+Shipped (no knob; bitwise identical status, nodes, LP and cleanup
+iterations, primal bound and probe fingerprint on 79 of 80 seed pairs, the
+80th a time-limited ic97 seed identical under a node cap; `mip-lp` checks
+identical):
+- one exit scan evaluates the boxed and unboxed wrong-sign filters, the
+  dual-repair test and the dual infeasibility measure on the Optimal exit
+  state; the two wrong-sign functions run only on a filter hit and the
+  measure travels with the result (`PinResult::dualInfeasibility`), so the
+  callers measure only the primal side;
+- the dual repair after cost edits visits the cost-edit candidates when
+  the previous exit's scan found no violator and nothing changed the state
+  since (lane: sp97ar / sp98ic 36 -> 2 us per solve);
+- the final dualFeasible() is skipped when a clean shift removal in the
+  previous pass implies it (sp9x node 29-37 -> 1-2 us);
+- the cleanup lane's exit scan skips the measure it does not read
+  (`PinRequest::measureDual`).
+
+Effect (5 seeds x 16 instances against `aced153ac`): B&B 0.997, total
+0.998, 12 / 3 runs beyond 2 %; paired anatomy (same CPUs, swapped): lane
+engine us per solve sp98ic 0.74, sp97ar 0.89, ic97 0.92; node scans
+-16 to -18 % on sp9x, node engine 0.95-0.98.  The trees whose node LP is
+only fixed costs (sp9x) are bounded by the perturbation and the
+verification, not by the scans.
+
+Opt-in `HBS_PIN_DRIFT_RESET` (solver_options): the drift mark is set once
+per LP and then forces fresh values on 67-99 % of the Optimal exits of
+lseu / enigma / general30 although every later measurement is clean; the
+reset saves them, but the fresh values matter for the trees there
+(enigma-0.5 B&B 1.10 with 14 % more nodes, lseu 1.03-1.06) while the
+trees without a drift effect gain 1-4 % (sp98ic 0.96 with identical
+trees).  Not seed-robust; off.
+
 ## Algorithmic sources of engine `sparse` (audit item 4, 2026-10-23)
 
 No HiGHS source, type or member naming is used in `highs/lp_iface/pin/`.
