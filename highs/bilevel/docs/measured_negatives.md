@@ -1398,6 +1398,12 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   when Z undershoots. C1.d's stand-down under it (`witness_ubs_final`) went
   with it; a future optimality-valid writer of witness ubs must bring that
   stand-down back (`ll_presolve.h`, `apply_dominated`).
+- **`HBS_GREEDY_COMPLETION_CORNER`, `HBS_GREEDY_CORNER_FIRST`** (root greedy:
+  the all-lb corner as a completion seed, and corner-first order): the
+  reorder alone is inert (supportcase6, eilA101-2, tbfp-network: every seed
+  TIME_LIMIT), the corner is an arbitrary leader whose follower LP may be
+  infeasible, and two full-cap seeds doubled cuanza's greedy-root time
+  (42.43 -> 84.35 s, nothing found).
 
 ## 2. Unsound reductions — do not re-enable
 
