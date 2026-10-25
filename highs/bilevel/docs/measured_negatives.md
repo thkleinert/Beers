@@ -1413,6 +1413,9 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   Re-adding it is the way to re-attribute the chain.
 - **`HBS_HEUR_POOL_FULL`** (lift the legacy pool ceiling): never set in a
   recorded run; redundant since the fraction pool became the default.
+- **`HBS_ROUND_NODES`, `HBS_ROUND_NODE_SECS`** (node re-fires of the
+  rounding polish): retired as negative in the 2026-07-30 node-heuristic
+  sweep, off since; root rounding stays.
 
 ## 2. Unsound reductions — do not re-enable
 
