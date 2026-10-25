@@ -802,12 +802,6 @@ class DualSimplex {
   // 5588-5877 vs 4923-5769), scale 0.1 keeps them inside (5356-5748).
   int shiftMargin = 1;
   double shiftMarginScale = 0.1;  // HBS_PIN_SHIFT_MARGIN_SCALE
-  // R2 BFRT slope reserve (RatioTest::Input::flipKeep, HBS_PIN_FLIP_KEEP;
-  // 0 = plain BFRT).
-  double flipKeep = 0;
-  // harrisFixed (HBS_PIN_HARRIS_FIXED) > 0 = fixed Harris factor instead
-  // of the ramp (harrisRamp).
-  double harrisFixed = 0;
   // Harris slack for free ratio-test candidates (HBS_PIN_FREE_HARRIS).
   bool freeHarris = false;
   // Diagnostics (R1): one line per dual / primal iteration and per solve

@@ -1313,6 +1313,11 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   avoids zero-cost structurals): general30 7704-8615 nodes, against
   6909-7581 unperturbed and 5068-5424 with the entry perturbation (S2
   vertex study, 8 seeds).
+- **`HBS_PIN_FLIP_KEEP`, `HBS_PIN_HARRIS_FIXED`** (R2; BFRT slope reserve,
+  fixed Harris factor): same-basis iterations with reserve 0.1 / 0.01
+  enigma 1.01 / 1.00, OR10x500_10 0.97 / 1.03, interKP-500 1.00; a fixed
+  full-tolD Harris factor air04 1.00 / 0.98, ns1688347 within noise.
+  Neutral.
 
 ## 2. Unsound reductions — do not re-enable
 

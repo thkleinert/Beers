@@ -84,7 +84,7 @@ RatioTest::Result RatioTest::run(const Input& in) {
   numCandidates_ = int(nq);
   const double pivotMin = std::max(in.pivotAbs, in.pivotRel * maxAbs);
   double slope = in.slope;
-  const double slopeTol = std::max(in.primalTol * (1 + sumAbs), in.flipKeep * in.slope);
+  const double slopeTol = in.primalTol * (1 + sumAbs);
   size_t qn = nq;
   for (;;) {
     if (qn == 0) return kNoCandidate;

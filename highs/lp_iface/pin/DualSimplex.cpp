@@ -260,7 +260,6 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_PERTURB_REPAIR")) perturbRepairShift = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_SHIFT_MARGIN")) shiftMargin = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_SHIFT_MARGIN_SCALE")) shiftMarginScale = std::atof(e);
-  if (const char* e = std::getenv("HBS_PIN_FLIP_KEEP")) flipKeep = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_TIE_SCALE")) perturbScale = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_TIE_SCALE_LARGE")) perturbScaleLarge = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_TIE_AFTER")) perturbAfterDegenerate = std::atoi(e);
@@ -270,7 +269,6 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_POS_CHECK")) posCheck = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_POS_FUSED")) posFused = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_POS_LAZY")) posLazy = std::atoi(e) != 0;
-  if (const char* e = std::getenv("HBS_PIN_HARRIS_FIXED")) harrisFixed = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PHASE1_FREE_BOUND")) phase1FreeBound = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_FREE_HARRIS")) freeHarris = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_TIE_BREAK")) {
@@ -4610,9 +4608,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     const bool lazyEntry = entryPerturb && lazyEntryPerturb;
     const double candTol = tol_.candidate;
     if (lazyEntry) perturbMagRefresh();
-    const double harrisF = harrisFixed > 0 ? harrisFixed
-                           : harrisRamp    ? 0.5 + 0.49 * std::min(itersSinceRefactor_, 100) / 100.0
-                                           : 0.99;
+    const double harrisF = harrisRamp ? 0.5 + 0.49 * std::min(itersSinceRefactor_, 100) / 100.0 : 0.99;
     bool ties = perturbTies && degenerateSteps_ >= perturbAfterDegenerate &&
                 !(perturbFreeAbort >= 2 && perturbFreeAborted_) && !tieLadderOff_;
     const bool pinGate = ties && tiePinnedGate && (tiePinnedMinRows <= 0 || m_ >= tiePinnedMinRows);
@@ -4791,7 +4787,6 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     const bool largeLp = tiePinnedMinRows <= 0 || m_ >= tiePinnedMinRows;
     const int tbMode = largeLp && tieBreakLarge >= 0 ? tieBreakLarge : !tieBreak ? 0 : tieSparse ? 2 : 1;
     in.tieBreak = tbMode != 0;
-    in.flipKeep = flipKeep;
     in.log = pivotLog;
     in.freeHarris = freeHarris;
     if (tbMode == 2) {

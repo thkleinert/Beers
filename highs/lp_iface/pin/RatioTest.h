@@ -56,9 +56,6 @@ class RatioTest {
     uint64_t seed = 0;                // tie-break seed
     bool tieBreak = true;
     int maxPasses = 64;
-    // R2 (HBS_PIN_FLIP_KEEP): a group is flipped only while the slope left
-    // after it exceeds flipKeep * |delta| (0: any positive slope, BFRT).
-    double flipKeep = 0;
     FILE* log = nullptr;  // diagnostics: one line per pass
     bool freeHarris = false;  // Harris slack for free candidates too
     // R19 (HBS_PIN_TIE_BREAK=2): when set, the seeded tie-break among the
