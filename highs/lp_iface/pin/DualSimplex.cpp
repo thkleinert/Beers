@@ -120,6 +120,11 @@ inline bool dualViolated(uint8_t st, double d, double tol) {
 // Wrong-sign sides of a NONBASIC status (dualFeasible, unboxedWrongSign):
 // lower d < -tol, upper d > tol, free both; basic and fixed none.
 constexpr uint8_t kWrongSideMask[8] = {0, 1, 2, 3, 0, 0, 0, 0};
+// fixDualInfeasibility's test: a nonbasic (non-fixed) variable whose reduced
+// cost is wrong-signed beyond tol (lower d < -tol, upper d > tol, free both).
+inline bool dualFixDue(uint8_t st, double d, double tol) {
+  return (st == kVarLower && d < -tol) || (st == kVarUpper && d > tol) || (st == kVarFree && std::fabs(d) > tol);
+}
 inline bool outside(double x, double lo, double up, double tol) {
   return (x < lo - tol) | (x > up + tol);
 }
@@ -1834,7 +1839,7 @@ void DualSimplex::exitScan(ExitScan& out) const {
   const double* const up = s.upper.data();
   const double* const tolD = tolD_.data();
   const double* const sc = scale_.data();
-  unsigned boxedBits = 0, unboxedBits = 0;
+  unsigned boxedBits = 0, unboxedBits = 0, plainBits = 0;
   double dual = 0;
   for (int v = 0, nm = n_ + m_; v < nm; ++v) {
     const unsigned mask = kWrongSideMask[st[v] & 7];
@@ -1846,6 +1851,7 @@ void DualSimplex::exitScan(ExitScan& out) const {
     const unsigned boxed = range < kLpInf;
     boxedBits |= mask & (unsigned(gain < -impact) | (unsigned(gain > impact) << 1)) & (0u - boxed);
     unboxedBits |= mask & (unsigned(dv < -tolU) | (unsigned(dv > tolU) << 1)) & (0u - (boxed ^ 1u));
+    plainBits |= mask & (unsigned(dv < -tol) | (unsigned(dv > tol) << 1));
     if (mask) {
       // infeasibilities(): lower -d, upper d, free |d| (mask 1, 2, 3).
       const double viol = mask == 1 ? -dv : mask == 2 ? dv : std::fabs(dv);
@@ -1854,6 +1860,7 @@ void DualSimplex::exitScan(ExitScan& out) const {
   }
   out.boxed = boxedBits != 0;
   out.unboxed = unboxedBits != 0;
+  out.plain = plainBits != 0;
   out.dual = dual;
 }
 
@@ -1862,6 +1869,7 @@ void DualSimplex::finishOptimalScanned(PinResult& res, const ExitScan& xs) {
   // artificial bounds or a phase 1 (both end before the exit scans).
   exitScanned_ = artCount_ == 0 && !phase1Active_ && !needPhase1_;
   exitScanDual_ = xs.dual;
+  exitScanPlain_ = xs.plain;
   finish(res, PinStatus::kOptimal, PinDecline::kNone);
 }
 
@@ -1885,13 +1893,36 @@ void DualSimplex::applyColumnDelta(IndexedVector& g) {
 
 void DualSimplex::fixDualInfeasibility(bool allowShift) {
   CycleScope scope_(counters_.extraCycles[3]);
-  DualState& s = state_;
+  const DualState& s = state_;
   colRhs_.clear();
-  for (int v = 0, nm = n_ + m_; v < nm; ++v) {
+  for (int v = 0, nm = n_ + m_; v < nm; ++v)
+    if (dualFixDue(s.status[size_t(v)], s.d[size_t(v)], tolD_[size_t(v)])) fixDualOne(v, allowShift);
+  applyColumnDelta(colRhs_);
+}
+
+void DualSimplex::fixDualInfeasibilityIn(const std::vector<int32_t>& cand, bool allowShift) {
+  CycleScope scope_(counters_.extraCycles[3]);
+  // Only violators act in fixDualOne (and they do not change another
+  // variable's test): collect them, then repair in ascending order.
+  const DualState& s = state_;
+  fixCand_.clear();
+  for (int32_t v : cand) {
+    if (dualFixDue(s.status[size_t(v)], s.d[size_t(v)], tolD_[size_t(v)])) fixCand_.push_back(v);
+  }
+  std::sort(fixCand_.begin(), fixCand_.end());
+  colRhs_.clear();
+  for (int32_t v : fixCand_) fixDualOne(v, allowShift);
+  applyColumnDelta(colRhs_);
+}
+
+// The repair of one variable passing dualFixDue (anything else is a no-op).
+void DualSimplex::fixDualOne(int v, bool allowShift) {
+  DualState& s = state_;
+  {
     const uint8_t st = s.status[size_t(v)];
-    if (!varEligible(st)) continue;
+    if (!varEligible(st)) return;
     const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
-    if (rayExempt(v, dj)) continue;
+    if (rayExempt(v, dj)) return;
     if (pivotLog && ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol)))
       std::fprintf(pivotLog, "F v=%d st=%d d=%.3e tolD=%.3e cost=%.3e base=%.3e lo=%.3e up=%.3e scale=%.3e\n", v, int(st), dj,
                    tol, s.cost[size_t(v)], baseCost_[size_t(v)], s.lower[size_t(v)], s.upper[size_t(v)],
@@ -1924,7 +1955,6 @@ void DualSimplex::fixDualInfeasibility(bool allowShift) {
       repairUnboxed(v, dj, &counters_.shiftsInstall, colRhs_);
     }
   }
-  applyColumnDelta(colRhs_);
 }
 
 void DualSimplex::rebuildEligible() {
@@ -2520,6 +2550,13 @@ PinResult DualSimplex::solveWarm(const PinEdits& edits, const PinRequest& reques
   // Cost edits first (M6a): edited nonbasics are then placed by the new
   // reduced costs.  The moved reduced costs are the complete phase-2
   // candidate set when the state was dual feasible before (Optimal).
+  // R44: the last exit left no violator of fixDualInfeasibility's test and
+  // nothing changed the state since (dualFeasibleKnown_): after the edits
+  // below, only the cost-edit candidates can violate it (bound edits place
+  // or shift their variable; a phase-1 or artificial repair is excluded at
+  // the use).
+  const bool entryClean = exitDualClean_ && dualFeasibleKnown_;
+  exitDualClean_ = false;
   if (edits.hasCostEdits()) {
     const bool wasDualFeasible = dualFeasibleKnown_;
     if (applyCostEdits(edits) > 0) {
@@ -2597,7 +2634,12 @@ PinResult DualSimplex::solveWarm(const PinEdits& edits, const PinRequest& reques
       }
     }
   }
-  if (costEditSolve_) fixDualInfeasibility(true);
+  if (costEditSolve_) {
+    if (entryClean && rayExemptList_.empty() && !needPhase1_ && artCount_ == 0)
+      fixDualInfeasibilityIn(pCand_, true);
+    else
+      fixDualInfeasibility(true);
+  }
   // Zero-pivot path: no infeasible position, no shift to remove and no
   // pending wrong-sign dual to clean up.
   if (state_.shifted.empty() && state_.wrongSign.empty() && artCount_ == 0 && !needPhase1_) {
@@ -3706,6 +3748,7 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   res.reason = reason;
   res.iterations = solveIterations_;
   res.dualInfeasibility = exitScanned_ && status == PinStatus::kOptimal ? exitScanDual_ : -1;
+  exitDualClean_ = exitScanned_ && status == PinStatus::kOptimal && !exitScanPlain_;
   exitScanned_ = false;
   if (pivotLog)
     std::fprintf(pivotLog, "Z status=%d reason=%s it=%lld\n", int(status), pinDeclineName(reason),

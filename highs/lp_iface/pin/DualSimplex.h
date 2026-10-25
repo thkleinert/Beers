@@ -1141,6 +1141,10 @@ class DualSimplex {
   void computeExactWeights();
   void rebuildInfeasibility();
   void fixDualInfeasibility(bool allowShift);
+  // fixDualInfeasibility restricted to the variables in cand: the same
+  // repairs in the same (ascending) order when every violator is in cand.
+  void fixDualInfeasibilityIn(const std::vector<int32_t>& cand, bool allowShift);
+  void fixDualOne(int v, bool allowShift);
   void rebuildEligible();
   double freshReducedCost(int v) const { return freshReducedCost(state_, v); }
   double freshReducedCost(const DualState& s, int v) const;
@@ -1180,13 +1184,14 @@ class DualSimplex {
   // R44: one pass over the nonbasic variables evaluating, on the same
   // state, collectBoxedWrongSign's block filter (boxed), unboxedWrongSign's
   // block filter without the ray exemptions (unboxed: a hit is confirmed by
-  // unboxedWrongSign itself) and the dual part of infeasibilities() (dual).
-  // A clear
+  // unboxedWrongSign itself), fixDualInfeasibility's violation test
+  // (plain), and the dual part of infeasibilities() (dual).  A clear
   // filter bit implies the function it stands for returns false; the
   // Optimal exits run that function only on a hit.
   struct ExitScan {
     bool boxed = false;
     bool unboxed = false;
+    bool plain = false;
     double dual = 0;
   };
   void exitScan(ExitScan& out) const;
@@ -1195,6 +1200,12 @@ class DualSimplex {
   void finishOptimalScanned(PinResult& res, const ExitScan& xs);
   bool exitScanned_ = false;
   double exitScanDual_ = 0;
+  bool exitScanPlain_ = false;
+  // The last solve ended Optimal through the exit scan with no nonbasic
+  // variable violating fixDualInfeasibility's test (ray exemptions
+  // ignored); valid together with dualFeasibleKnown_.
+  bool exitDualClean_ = false;
+  std::vector<int32_t> fixCand_;
   bool boxedFlip();  // cleanupWrongSign, flips counted as boxedScanFlips
   bool boxedScanActive() const {
     return boxedWrongSignScan > 0 || (boxedWrongSignScan == 0 && (costEditSolve_ || primalPhase2Ran_));
