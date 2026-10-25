@@ -3490,6 +3490,10 @@ std::vector<double>& HighsLpBackend::mutableColValues() {
   return const_cast<std::vector<double>&>(highs_.getSolution().col_value);
 }
 
+void HighsLpBackend::deferDualExport() {
+  if (pin_ && pin_->isSparse()) pin_->sparse()->deferDualExport();
+}
+
 std::vector<double>& HighsLpBackend::mutableColDuals() {
   if (pin_) { makePinUnique(); return pin_->mutableColDuals(); }
   return const_cast<std::vector<double>&>(highs_.getSolution().col_dual);

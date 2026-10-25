@@ -206,6 +206,8 @@ std::shared_ptr<Checkpoint> PinEngine::newCheckpoint() {
 
 void PinEngine::detach() {
   if (kind_ != kLive) return;
+  // R49: an owed dual export is filled from the live state first.
+  if (dualExportOwed()) colDuals();
   if (base_ && base_->generation == ws_->ds.generation() && (baseExact_ || ws_->shareInexact)) {
     // Share the base instead of copying (see "Shared checkpoints").
     cp_ = std::move(base_);
@@ -381,6 +383,7 @@ const std::vector<double>& PinEngine::colDuals() const {
     noteExportBytes();
     dualFresh_ = true;
     dualPlain_ = s != nullptr;
+    dualOwed_ = false;
   }
   return colDual_;
 }

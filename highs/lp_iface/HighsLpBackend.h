@@ -224,6 +224,7 @@ class HighsLpBackend : public LpSolverInterface {
   // basis from them (basisForSolution) when the basis is not valid.
   std::vector<double>& mutableColValues() override;
   std::vector<double>& mutableColDuals() override;
+  void deferDualExport() override;
 
   LpReturn getFarkasRay(bool& has_ray, LpSparseVector& multipliers) override;
   bool hasFactorization() const override;

@@ -178,7 +178,19 @@ class PinEngine {
   const std::vector<double>& rowDuals() const;
   std::vector<double>& mutableColValues();
   std::vector<double>& mutableColDuals();
-  void invalidateExports() { primalFresh_ = dualFresh_ = dualPlain_ = false; }
+  void invalidateExports() { primalFresh_ = dualFresh_ = dualPlain_ = dualOwed_ = false; }
+  // R49: the caller read this solve's primal export and skipped the dual
+  // one it used to fill alongside (the node LP's resolve reads x only).
+  // The dual export is then owed: filled at its first access as before,
+  // and in any case before this engine stops being live (detach), so it
+  // is always the export of the live state the eager fill would have read
+  // (a snapshot sharing an inexact base, or one exported after a row event,
+  // would export other bits).  Only a live engine without a fresh dual
+  // export owes one.
+  void deferDualExport() {
+    if (kind_ == kLive && !dualFresh_) dualOwed_ = true;
+  }
+  bool dualExportOwed() const { return dualOwed_ && !dualFresh_ && kind_ == kLive; }
   // R47: the dual buffers when they hold the plain exports of the live
   // state (colDuals() / rowDuals() of a live engine, not handed out
   // mutably, not the verified bound duals of a cutoff), else nullptr.
@@ -279,6 +291,8 @@ class PinEngine {
   // The dual buffers are the plain export of the state they were filled
   // from (see plainColDuals).
   mutable bool dualPlain_ = false;
+  // See deferDualExport.
+  mutable bool dualOwed_ = false;
   bool dualPlainLive() const { return dualFresh_ && dualPlain_ && kind_ == kLive; }
 };
 

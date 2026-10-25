@@ -3961,7 +3961,13 @@ HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
                     maxNumFractional));
           return *fracints_table;
         };
-        const Solution sol = getSolution();
+        // R49: the scan below reads the primal values only.  The duals
+        // are exported when a consumer reads them (getSolution() here
+        // exported all four vectors at every node; the column duals cost
+        // a reduced cost per fixed column).
+        lpsolver->deferDualExport();
+        const std::vector<double>& sol_col_value = lpsolver->colValues();
+        const std::vector<double>& sol_row_value = lpsolver->rowValues();
         ModelView lp = getModelView();
         const MatrixView matrix = getMatrixView();
 
@@ -3985,7 +3991,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
           // for the fractionality we assume that LP bounds are not violated
           // bounds that are violated by the unscaled LP are indicated by the
           // return status already
-          double val = std::max(std::min(sol.col_value[i], lp.col_upper[i]),
+          double val = std::max(std::min(sol_col_value[i], lp.col_upper[i]),
                                 lp.col_lower[i]);
 
           if (fractionality(val) > mipsolver.mipdata_->feastol) {
@@ -4049,7 +4055,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
             const double glb = globaldom.col_lower_[i];
             const double gub = globaldom.col_upper_[i];
 
-            if (std::min(gub - sol.col_value[i], sol.col_value[i] - glb) <=
+            if (std::min(gub - sol_col_value[i], sol_col_value[i] - glb) <=
                 mipsolver.mipdata_->feastol)
               continue;
 
@@ -4075,7 +4081,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
               if (lprows[row].age == 0) continue;
 
               // check that row has no slack in the current solution
-              if (sol.row_value[row] <
+              if (sol_row_value[row] <
                   lp.row_upper[row] - mipsolver.mipdata_->feastol)
                 continue;
 
@@ -4101,7 +4107,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
           }
 
         if (roundable && !fractionalints.empty() && !side_thread_mode_) {
-          std::vector<double> roundsol = sol.col_value;
+          std::vector<double> roundsol = sol_col_value;
 
           for (const std::pair<HighsInt, double>& fracint : fractionalints) {
             // get column index
@@ -4152,7 +4158,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
           objsum = 0;
         }
 
-        objsum = lpObjectiveSum(sol.col_value);
+        objsum = lpObjectiveSum(sol_col_value);
 
         // Repair: the unscaled point misses primal feasibility, but nothing is
         // left to branch on, so try clamping it back inside the bounds and
@@ -4165,7 +4171,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
         // has to be applied to the REPAIRED point, since clamping moves it.
         if (fractionalints.empty() && !unscaledPrimalFeasible(status)) {
           lp = getModelView();  // re-read after the incumbent call above
-          std::vector<double> fixSol = sol.col_value;
+          std::vector<double> fixSol = sol_col_value;
           for (HighsInt i = 0; i < mipsolver.numCol(); ++i) {
             if (fixSol[i] < lp.col_lower[i])
               fixSol[i] = lp.col_lower[i];
