@@ -678,7 +678,13 @@ class DualSimplex {
   // nursesched-medium 26 vs 87 nodes, co-100 11 vs 13, irp 4968 vs 5509 in
   // 300 s).  The node-count gains (general30, enigma, OR, interKP) are all
   // at m <= 1.3k.
-  int perturbMaxRows = 10000;
+  // R51 (2026-10-25): 5000 by default (10000 before).  LPs with 5000-9999
+  // rows (sp97ar, sp98ic, h80x6320d, neos-686190, ...) solve 33-45 % faster
+  // per node unperturbed; five-seed panels B&B 0.945-0.969, time-limited
+  // nodes 1.11-1.14, 18 wins / 2 losses (cmflsp50 cleanup lane 1.8x
+  // iterations, neos-1337307 gap 0.863 -> 0.886 %).  HBS_PIN_PERTURB_MAX_ROWS=
+  // 10000 restores the old gate.
+  int perturbMaxRows = 5000;
   // R2 adaptive entry perturbation for the solves the size gate leaves
   // unperturbed (m >= perturbMaxRows; HBS_PIN_PERTURB_ADAPT): 1 = in-solve,
   // once at least perturbAdaptMinIters iterations ran and the share of zero

@@ -638,18 +638,18 @@ on large LPs) are reported in `~/benchmarks/pin-node-lp-20261018/reports/`.
 
 ## 12. Defaults changed after the audit (R31, R33 seed panels of 2026-10-24)
 
-Six knobs that were opt-in (or did not exist) on the audited tip are
+Seven knobs that were opt-in (or did not exist) on the audited tip are
 default-on since the merges `13c8f5207` (R31), `02ab813ba` (R33),
 `0b0f8109e` (R34), `8a561f740` (R39), the R34 panel 2 flip of the
-row-pool trigger (`e04411b34`) and `9bad86440` (R41); the audit's engine
-and policy contrasts of section 10 were measured without them. All six
-decisions rest on five-seed panels at 300 s (`-j 1`, timing grade),
-reported in
+row-pool trigger (`e04411b34`), `9bad86440` (R41) and the R51 merge
+(perturbation row gate); the audit's engine and policy contrasts of
+section 10 were measured without them. All seven decisions rest on
+five-seed panels at 300 s (`-j 1`, timing grade), reported in
 `~/benchmarks/pin-node-lp-20261018/reports/R31-cleanup-lane-tl.md` (section
 5), `R33-probe-large-lp.md` (section 6), `R34-cleanup-residuals.md`
-(panel sections), `R39-face-lane.md` and
-`R41-dual-block-propagation.md`; no stop-the-line entry in any
-(350 + 275 + 79 + 150 + 30 runs). R38's propagation speedups (`4183e98d8`) carry no
+(panel sections), `R39-face-lane.md`, `R41-dual-block-propagation.md`
+and `R51-perturbation-gates.md`; no stop-the-line entry in any
+(350 + 275 + 79 + 150 + 30 + 190 runs). R38's propagation speedups (`4183e98d8`) carry no
 knob decision: their deductions are bitwise the old ones.
 
 | knob, new default | class | where it acts | seed-panel evidence |
@@ -660,6 +660,7 @@ knob decision: their deductions are bitwise the old ones.
 | `HBS_PIN_FACE_START=1` (after the R39 merge) | c-mechanics (face lane start basis; no preset entry) | a face solve after a backtrack or queue pop starts from the node LP's optimal basis with primal simplex instead of the previous face optimum with dual simplex (dives unchanged; sticky off after one 1000-iteration failure) | 79 face-fired seed runs on 17 OR cells: B&B 0.985 / 0.990, nodes 1.000, all primal bounds equal, 70/79 trees identical, 20 wins / 4 losses beyond 2 %, OR30x100-0.50_10 0.93; controls never fire the face rule (identical); neos-933966 neutral |
 | `HBS_PIN_ROW_POOL_TRIGGER=16` (after the R34 panel 2; constant in `Tolerances.h`) | c-mechanics (engine refactor trigger, every pinlp lane; no preset entry) | the row-index pool forces a refactor at 16x (F + m) instead of 4x | R34 panel (8 inst): neos-686190 total 0.905 on 5/5 seeds, l152lav gap better 5/5; espresso campaign `a37cab53d` RP16/ON 0.987 total, time-limited gap 5 better / 1 worse; panel 2 (`r34/panel2`, 15 inst x 5 seeds, 150 runs, 0 stop-the-line, 7 primal differences all inside the 1e-4 gap): total 0.983, ic97 0.80 (4/0), enigma-0.5 0.87 (3/1), 2AP05-25 0.90 (4/0), 2AP05-18 0.93 (4/1); eilB101 1.12 (2/3, trees 550-1760 nodes), lseu 1.07 (1/3), general30 1.05 (0/2) are seed-mixed, no instance loses on 4 or more seeds |
 | `HBS_PROP_ROW_INF_SKIP=1` (new in R41, `8fd60c080`) | a (bitwise; no preset entry) | `HighsDomain` row propagation: on a row side with exactly one infinite contribution the single candidate bound is pre-tested in double (1e-12 relative margin) before the double-double evaluation; skips only candidates the acceptance check rejects | R41 anatomy: on OR the λ-probe scans the stationarity equalities (OR30x100-0.50_10: 80.7M scans, the one-infinity side evaluated 72M times for 68k deductions); shadow 0 mismatches on 6 instances (skips 89-100 % of tested candidates); 30 seed pairs identical in status, bound, nodes, LP iterations and probe fingerprint; B&B 0.989, probe time OR 0.91-0.96; seven other bitwise rewrites of the scan and update loops neutral or slower (`measured_negatives.md`) |
+| `HBS_PIN_PERTURB_MAX_ROWS=5000` (R51; constant `perturbMaxRows` in `DualSimplex.h`, was 10000) | c-mechanics (engine entry perturbation gate; no preset entry) | no entry perturbation on node LPs with 5000 or more rows (the large KKT LPs: sp97ar, sp98ic, h80x6320d, neos-686190, cmflsp50, neos-1337307 among the campaign sets; LPs below the gate and above the old one are bitwise unchanged) | node solves 33-45 % faster on sp97ar / sp98ic / h80x6320d; three five-seed panels with the arms run concurrently (15 campaign-moved instances: B&B 0.969, time-limited nodes 1.112, sp97ar 1.30, sp98ic 1.24; 6 large-LP + 3 controls: 0.945, 7 / 1; 14 other changeable instances: 0.952, 11 / 1, neos-686190 0.626 on 5 / 5 seeds, ns1688347 0.458); losses cmflsp50 (cleanup lane 1.8x iterations, nodes 0.673, gap 0.314 -> 0.308 %) and neos-1337307 (gap 0.863 -> 0.886 % on one usable seed); 0 disagreements. The two campaigns' "mixed" `PERT5K` verdict was arm-order drift (identical runs moved 2 %, correlation -0.51 between families); R45's shadow duals / response reuse were removed (nothing on top of the gate: B&B 1.006) |
 
 Knob-free since the R40 merge (branch `feat/pin-node-lp-r40`, ten
 commits `5123aa629`..`b741d2037`, report
