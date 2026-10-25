@@ -185,6 +185,7 @@ struct Counters {
   int64_t solveEndRefactors = 0, solveEndRepairs = 0;
   int64_t accuracyFailures = 0;
   int64_t rejectedRows = 0;
+  int64_t rejectedRowProofs = 0;  // R49 rejectFarkas: rejected rows proven infeasible
   int64_t costShifts = 0;
   int64_t shiftsEdit = 0;        // releases whose d sign wants an infinite side
   int64_t shiftsInstall = 0;     // dual infeasible at install / recompute
@@ -411,6 +412,12 @@ class DualSimplex {
   // Lean checkpoints (M4f, see DualState.h); env HBS_PIN_LEAN_CHECKPOINT=0
   // stores full copies.
   bool leanCheckpoints = true;
+  // R49: a row the ratio test rejects (every candidate pivot below the
+  // pivot tolerance) is first offered to the Farkas check, which certifies
+  // the multiplier vector it exports in long arithmetic against the true
+  // bounds; a proven row ends the solve Infeasible instead of counting
+  // towards the pivot_rejected decline.  Env HBS_PIN_REJECT_FARKAS=1.
+  bool rejectFarkas = false;
   // out = the full state of cp (lean: rebuilt against this model).
   void expandCheckpoint(const Checkpoint& cp, DualState& out) const;
   // Tests: the eligible partition is consistent and matches the statuses.

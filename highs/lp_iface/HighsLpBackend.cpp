@@ -584,12 +584,13 @@ HighsLpBackend::~HighsLpBackend() {
                      (long long)s.sparse_unreliable[i]);
       std::fprintf(stderr,"\n");
       const double ghz=1e9;
-      std::fprintf(stderr,"PIN_NODE_SPARSE_KERNEL refactors=%lld bound_flips=%lld shifts=%lld primal_cleanups=%lld stalls=%lld accuracy=%lld weight_seeds=%lld gcycles=refactor:%.3f,chuzr:%.3f,btran:%.3f,price:%.3f,ratio:%.3f,ftran:%.3f,tau:%.3f,verify:%.3f,eta:%.3f\n",
+      std::fprintf(stderr,"PIN_NODE_SPARSE_KERNEL refactors=%lld bound_flips=%lld shifts=%lld primal_cleanups=%lld stalls=%lld accuracy=%lld weight_seeds=%lld gcycles=refactor:%.3f,chuzr:%.3f,btran:%.3f,price:%.3f,ratio:%.3f,ftran:%.3f,tau:%.3f,verify:%.3f,eta:%.3f rejected_rows=%lld rejected_proofs=%lld\n",
         (long long)s.sparse_refactors,(long long)s.sparse_bound_flips,(long long)s.sparse_shifts,
         (long long)s.sparse_primal_cleanups,(long long)s.sparse_stalls,(long long)s.sparse_accuracy,
         (long long)s.sparse_weight_seeds,s.sparse_cycles[0]/ghz,s.sparse_cycles[1]/ghz,
         s.sparse_cycles[2]/ghz,s.sparse_cycles[3]/ghz,s.sparse_cycles[4]/ghz,s.sparse_cycles[5]/ghz,
-        s.sparse_cycles[6]/ghz,s.sparse_cycles[7]/ghz,s.sparse_cycles[8]/ghz);
+        s.sparse_cycles[6]/ghz,s.sparse_cycles[7]/ghz,s.sparse_cycles[8]/ghz,
+        (long long)s.sparse_rejected_rows,(long long)s.sparse_rejected_proofs);
       std::fprintf(stderr,"PIN_NODE_SPARSE_REFACTORS solve_end=%lld reasons=",(long long)s.sparse_solve_end_refactors);
       for (int k = 0; k < 12; ++k) std::fprintf(stderr,"%s%lld",k?",":"",(long long)s.sparse_refactor_reasons[k]);
       std::fprintf(stderr," extra_gcycles=");
@@ -1011,15 +1012,19 @@ void HighsLpBackend::rememberPin() const {
     // Keyed by serial (the basis tag); the status hash is computed only
     // when a setBasis without a matching tag needs it.  No copy here: a
     // live engine is copied only when the workspace is next overwritten.
-    for (size_t i=0;i<pin_cache_.size();++i)
-      if (pin_cache_[i].state==pin_) {
-        if (pin_trace_.level) pin_trace_.touch(pin_->sparse()->serial());
-        if (i+1<pin_cache_.size()) {
-          const auto entry=pin_cache_[i];
-          pin_cache_.erase(pin_cache_.begin()+i); pin_cache_.push_back(entry);
+    // R49: an engine held by pin_ alone is in no entry (each entry holds a
+    // reference); otherwise its entry (entries are distinct) is searched
+    // from the most recent end, where a restored or recorded one sits.
+    if (pin_.use_count()>1)
+      for (size_t i=pin_cache_.size();i>0;--i)
+        if (pin_cache_[i-1].state==pin_) {
+          if (pin_trace_.level) pin_trace_.touch(pin_->sparse()->serial());
+          if (i<pin_cache_.size()) {
+            const auto entry=pin_cache_[i-1];
+            pin_cache_.erase(pin_cache_.begin()+(i-1)); pin_cache_.push_back(entry);
+          }
+          return;
         }
-        return;
-      }
     pinCacheInsert(0);
     return;
   }
@@ -1102,6 +1107,8 @@ void HighsLpBackend::accumulatePinWorkspace() {
   t.sparse_boxed_cycles += double(c.boxedScanCycles);
   t.sparse_stalls += c.stalls;
   t.sparse_accuracy += c.accuracyFailures;
+  t.sparse_rejected_rows += c.rejectedRows;
+  t.sparse_rejected_proofs += c.rejectedRowProofs;
   t.sparse_weight_seeds += c.weightSeeds;
   t.row_active_deletes += c.activeDeletes;
   t.row_block_refactors += c.blockRefactors;
@@ -3488,6 +3495,10 @@ double HighsLpBackend::objectiveValue() const {
 std::vector<double>& HighsLpBackend::mutableColValues() {
   if (pin_) { makePinUnique(); return pin_->mutableColValues(); }
   return const_cast<std::vector<double>&>(highs_.getSolution().col_value);
+}
+
+void HighsLpBackend::deferDualExport() {
+  if (pin_ && pin_->isSparse()) pin_->sparse()->deferDualExport();
 }
 
 std::vector<double>& HighsLpBackend::mutableColDuals() {

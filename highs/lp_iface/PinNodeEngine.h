@@ -181,6 +181,10 @@ class PinNodeEngine {
           t[pinlp::kVarFree]=LpBasisStatus::kZero;
         }
       } table;
+      // R49: an owed dual export (PinEngine::deferDualExport) is filled
+      // here: a recorded state is detached later, which would fill it
+      // anyway, and the fixed signs below then come from it.
+      if (sparse_->dualExportOwed()) sparse_->colDuals();
       const uint8_t* const st=sparse_->state()->status.data();
       // R47: a fixed variable's sign from the fresh plain dual export
       // when there is one (bitwise the value colDual / rowDual recompute;

@@ -231,6 +231,11 @@ class LpSolverInterface {
   // Edit only values the caller would hand the backend anyway.
   virtual std::vector<double>& mutableColValues() = 0;
   virtual std::vector<double>& mutableColDuals() = 0;
+  // The caller reads the primal values of the last solve and may not read
+  // its duals.  A backend that exports lazily may postpone the dual export
+  // to the first colDuals() / rowDuals(); the values read then are the
+  // ones an immediate export would have returned.  Default: nothing.
+  virtual void deferDualExport() {}
 
   // ---- Effort --------------------------------------------------------------
   // Cumulative work this instance has done, in LP work units: native effort
