@@ -18,12 +18,16 @@ void EtaFile::reset(int m, bool rowIndex) {
   m_ = m;
   t_ = 0;
   rowIndex_ = rowIndex;
-  start_.assign(1, 0);
-  pivotPos_.assign(1, -1);
-  pivotVal_.assign(1, 0.0);
-  slotSerial_.assign(1, nextFactorSerial());
-  prefixP_.assign(1, 0);
-  growth_.assign(1, 0.0);
+  // R50: the slot arrays keep their size (slots above t_ are never read:
+  // marks are checked against count() and the slot-0 serial first), so
+  // appends do not grow six vectors by one element each.
+  if (start_.empty()) growSlots(0);
+  start_[0] = 0;
+  pivotPos_[0] = -1;
+  pivotVal_[0] = 0.0;
+  slotSerial_[0] = nextFactorSerial();
+  prefixP_[0] = 0;
+  growth_[0] = 0.0;
   if (rowIndex_) {
     if (rowList_.size() < size_t(m)) rowList_.resize(size_t(m));
     if (rowCount_.size() != size_t(m)) rowCount_.assign(size_t(m), 0);
@@ -118,7 +122,7 @@ void EtaFile::pushRow(int i, int32_t slot, uint64_t serial, double value) {
 }
 
 void EtaFile::growSlots(int j) {
-  const size_t sz = size_t(j) + 1;
+  const size_t sz = std::max(size_t(j) + 1, start_.size() + start_.size() / 2 + 8);
   start_.resize(sz);
   pivotPos_.resize(sz);
   pivotVal_.resize(sz);
