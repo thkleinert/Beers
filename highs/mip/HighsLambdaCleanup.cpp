@@ -243,6 +243,21 @@ struct HighsLambdaCleanupWorker::Scratch {
   std::vector<HighsInt> colpairs_start, colpairs;
   std::vector<uint8_t> wcol_mark;
   std::vector<HighsInt> wcols;
+  // R42 incremental row update: the mutable rows (fixed support or row
+  // pair), the distinct model columns of their fixed entries with the
+  // rows using each (rows ascending), the node-solution value of each such
+  // column and the local row bounds of each row-pair row at the last
+  // sparse row update (bit compared), and whether applied_rl / applied_ru
+  // hold that update's values for every mutable row (rows_valid).
+  int64_t rows_gen = -1;
+  std::vector<HighsInt> mut_rows;
+  std::vector<HighsInt> fix_cols, fix_start, fix_rows;
+  std::vector<double> fix_val;
+  std::vector<double> rp_lo, rp_up;  // by mutable-row slot
+  std::vector<HighsInt> mut_slot;    // row -> mutable-row slot, -1 constant
+  std::vector<uint8_t> row_mark;
+  std::vector<HighsInt> row_dirty;
+  bool rows_valid = false;
 };
 
 // HBS_LAMBDA_CLEANUP_PV_INCR=1 (R34, default on since the R34 merge; 0 = full
@@ -866,8 +881,12 @@ static bool buildWorkerLp(const HighsLambdaCleanup& lc,
     std::fflush(t.f);
   }
   worker.pool.clear();  // HBS_LAMBDA_CLEANUP_BASIS_POOL: bases of the old LP
-  // applied_cost restarts from the model's zeros: next weight pass in full
-  if (worker.scratch) worker.scratch->w_full = true;
+  // applied_cost restarts from the model's zeros: next weight pass in full;
+  // the applied row sides are the model's: next row update in full
+  if (worker.scratch) {
+    worker.scratch->w_full = true;
+    worker.scratch->rows_valid = false;
+  }
   worker.pool_next = 0;
   if (!elastic) {
     worker.applied_lb = model.col_lower;
@@ -1295,6 +1314,69 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   // restore them after a full-widen solve).  Only the per-call update
   // (neither flag) uses the fast lane's skip-unchanged path; the re-check
   // writes every row it touches and keeps the applied caches in step.
+  // One row's per-call sides (bit for bit what every update path sends).
+  auto rowSides = [&](size_t r, bool full_widen, double& rl, double& ru) {
+    const Row& row = rows[r];
+    double shift = 0.0;
+    // Guarded for the same reason complementarityPairValue guards: the
+    // codebase treats a short node solution as reachable, and this indexes
+    // it by MODEL column.  Practically unreachable (the relaxation carries
+    // numCol columns), but it is a read off the end if it ever is.
+    for (const auto& e : row.fixed_entries)
+      if (e.first >= 0 && e.first < (HighsInt)sol.size())
+        shift += e.second * sol[e.first];
+    const double tol = feastol * (full_widen ? 1.0 : row.widen);
+    rl = row.is_row_pair ? localdom.row_lower_[row.model_row] : row.lower;
+    ru = row.is_row_pair ? localdom.row_upper_[row.model_row] : row.upper;
+    if (rl != -kHighsInf) rl -= shift + tol;
+    if (ru != kHighsInf) ru -= shift - tol;
+  };
+  // Incremental sparse row update (R42, bitwise): a mutable row's sides
+  // depend only on the node-solution values of its fixed entries and, for
+  // a row-pair row, its local row bounds.  With applied_rl / applied_ru
+  // holding the last sparse update's sides (rows_valid), only the rows
+  // with a bitwise changed input are recomputed and compared, in
+  // ascending row order as the full loop sends them.  The column lists are
+  // built once per structure generation.
+  auto rowInputs = [&]() {
+    if (sc.rows_gen == generation) return;
+    sc.rows_gen = generation;
+    sc.rows_valid = false;
+    sc.mut_rows.clear();
+    sc.mut_slot.assign(rows.size(), -1);
+    std::vector<std::pair<HighsInt, HighsInt>> refs;  // (column, row)
+    for (size_t r = 0; r < rows.size(); ++r) {
+      const Row& row = rows[r];
+      if (!row.is_row_pair && row.fixed_entries.empty()) continue;
+      sc.mut_slot[r] = (HighsInt)sc.mut_rows.size();
+      sc.mut_rows.push_back((HighsInt)r);
+      for (const auto& e : row.fixed_entries)
+        if (e.first >= 0) refs.emplace_back(e.first, (HighsInt)r);
+    }
+    std::sort(refs.begin(), refs.end());
+    refs.erase(std::unique(refs.begin(), refs.end()), refs.end());
+    sc.fix_cols.clear();
+    sc.fix_start.assign(1, 0);
+    sc.fix_rows.clear();
+    for (size_t k = 0; k < refs.size(); ++k) {
+      if (k == 0 || refs[k].first != refs[k - 1].first) {
+        if (k > 0) sc.fix_start.push_back((HighsInt)sc.fix_rows.size());
+        sc.fix_cols.push_back(refs[k].first);
+      }
+      sc.fix_rows.push_back(refs[k].second);
+    }
+    if (!refs.empty()) sc.fix_start.push_back((HighsInt)sc.fix_rows.size());
+    sc.fix_val.assign(sc.fix_cols.size(), 0.0);
+    sc.rp_lo.assign(sc.mut_rows.size(), 0.0);
+    sc.rp_up.assign(sc.mut_rows.size(), 0.0);
+    sc.row_mark.assign(rows.size(), 0);
+    sc.row_dirty.clear();
+  };
+  // The inputs a mutable row's sides read: column values (absent past the
+  // end of sol, as rowSides skips them) and a row pair's local bounds.
+  auto fixValue = [&](HighsInt c) {
+    return c < (HighsInt)sol.size() ? sol[c] : 0.0;
+  };
   auto setRowBounds = [&](bool full_widen, bool all_rows) {
     const bool sparse = fast && !full_widen && !all_rows;
     if (sparse) {
@@ -1304,40 +1386,78 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     }
     bool desc_ok = true;
     int64_t mutable_rows = 0;
-    for (size_t r = 0; r < rows.size(); ++r) {
-      const Row& row = rows[r];
-      const bool constant_row = !row.is_row_pair && row.fixed_entries.empty();
-      if (constant_row && !full_widen && !all_rows) continue;
-      if (!constant_row) ++mutable_rows;
-      double shift = 0.0;
-      // Guarded for the same reason complementarityPairValue guards: the
-      // codebase treats a short node solution as reachable, and this indexes
-      // it by MODEL column.  Practically unreachable (the relaxation carries
-      // numCol columns), but it is a read off the end if it ever is.
-      for (const auto& e : row.fixed_entries)
-        if (e.first >= 0 && e.first < (HighsInt)sol.size())
-          shift += e.second * sol[e.first];
-      const double tol = feastol * (full_widen ? 1.0 : row.widen);
-      double rl =
-          row.is_row_pair ? localdom.row_lower_[row.model_row] : row.lower;
-      double ru =
-          row.is_row_pair ? localdom.row_upper_[row.model_row] : row.upper;
-      if (rl != -kHighsInf) rl -= shift + tol;
-      if (ru != kHighsInf) ru -= shift - tol;
-      const LpIndex ri = (LpIndex)r;
-      if (sparse) {
-        if (sameCleanupValue(rl, worker.applied_rl[r]) &
-            sameCleanupValue(ru, worker.applied_ru[r]))
-          continue;
-        sc.idx.push_back(ri);
-        sc.v1.push_back(rl);
-        sc.v2.push_back(ru);
+    auto sendSparse = [&](size_t r) {
+      double rl, ru;
+      rowSides(r, false, rl, ru);
+      if (sameCleanupValue(rl, worker.applied_rl[r]) &
+          sameCleanupValue(ru, worker.applied_ru[r]))
+        return;
+      sc.idx.push_back((LpIndex)r);
+      sc.v1.push_back(rl);
+      sc.v2.push_back(ru);
+      worker.applied_rl[r] = rl;
+      worker.applied_ru[r] = ru;
+    };
+    if (sparse) {
+      rowInputs();
+      mutable_rows = (int64_t)sc.mut_rows.size();
+      if (sc.rows_valid) {
+        sc.row_dirty.clear();
+        auto markRow = [&](HighsInt r) {
+          if (sc.row_mark[r]) return;
+          sc.row_mark[r] = 1;
+          sc.row_dirty.push_back(r);
+        };
+        for (size_t j = 0; j < sc.fix_cols.size(); ++j) {
+          const double v = fixValue(sc.fix_cols[j]);
+          if (sameBits(v, sc.fix_val[j])) continue;
+          sc.fix_val[j] = v;
+          for (HighsInt k = sc.fix_start[j]; k < sc.fix_start[j + 1]; ++k)
+            markRow(sc.fix_rows[k]);
+        }
+        for (size_t t = 0; t < sc.mut_rows.size(); ++t) {
+          const Row& row = rows[sc.mut_rows[t]];
+          if (!row.is_row_pair) continue;
+          const double lo = localdom.row_lower_[row.model_row];
+          const double up = localdom.row_upper_[row.model_row];
+          if (sameBits(lo, sc.rp_lo[t]) && sameBits(up, sc.rp_up[t])) continue;
+          sc.rp_lo[t] = lo;
+          sc.rp_up[t] = up;
+          markRow(sc.mut_rows[t]);
+        }
+        std::sort(sc.row_dirty.begin(), sc.row_dirty.end());
+        for (HighsInt r : sc.row_dirty) {
+          sc.row_mark[r] = 0;
+          sendSparse((size_t)r);
+        }
       } else {
-        desc_ok &= lp.changeRowBounds(1, &ri, &rl, &ru) != LpReturn::kError;
+        for (HighsInt r : sc.mut_rows) sendSparse((size_t)r);
+        for (size_t j = 0; j < sc.fix_cols.size(); ++j)
+          sc.fix_val[j] = fixValue(sc.fix_cols[j]);
+        for (size_t t = 0; t < sc.mut_rows.size(); ++t) {
+          const Row& row = rows[sc.mut_rows[t]];
+          if (!row.is_row_pair) continue;
+          sc.rp_lo[t] = localdom.row_lower_[row.model_row];
+          sc.rp_up[t] = localdom.row_upper_[row.model_row];
+        }
+        sc.rows_valid = true;
       }
-      if (fast) {
-        worker.applied_rl[r] = rl;
-        worker.applied_ru[r] = ru;
+    } else {
+      // Full rewrites (non-fast lane, full-widening re-check, restore):
+      // the next sparse update starts over.
+      sc.rows_valid = false;
+      for (size_t r = 0; r < rows.size(); ++r) {
+        const Row& row = rows[r];
+        const bool constant_row = !row.is_row_pair && row.fixed_entries.empty();
+        if (constant_row && !full_widen && !all_rows) continue;
+        double rl, ru;
+        rowSides(r, full_widen, rl, ru);
+        const LpIndex ri = (LpIndex)r;
+        desc_ok &= lp.changeRowBounds(1, &ri, &rl, &ru) != LpReturn::kError;
+        if (fast) {
+          worker.applied_rl[r] = rl;
+          worker.applied_ru[r] = ru;
+        }
       }
     }
     if (sparse) {
@@ -1550,6 +1670,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
           // Force the next sparse call to restore every row freed here.
           worker.applied_rl[r] = -kLpInf;
           worker.applied_ru[r] = kLpInf;
+          sc.rows_valid = false;
         } else {
           has_pure_dual_row = true;
         }
@@ -1580,6 +1701,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
                            LpReturn::kError;
                 worker.applied_rl[r] = -kLpInf;
                 worker.applied_ru[r] = kLpInf;
+                sc.rows_valid = false;
               }
             recheck_infeasible = false;
             if (desc_ok) {
