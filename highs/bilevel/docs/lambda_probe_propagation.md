@@ -95,6 +95,34 @@ OR10x250-0.50_2.dat-50 (seed 0) it cut the probe's entries that reach the
 HighsCDouble path from 17.4M to 12.5M; the shadow (which evaluates the whole
 test) found 0 mismatches in 1.12G tests over the R38 instances.
 
+### `HBS_PROP_ROW_INF_SKIP`: the infinite entry of a one-infinity side (R41)
+
+A side with exactly one infinite contribution can only deduce on that
+entry: its column's bound on the side of the infinite contribution is
+infinite, and the candidate `c = (side - finite activity) / a_j` tightens the
+opposite bound.  On the stationarity rows of the pair model this is the
+dominant case (OR30x100-0.50_10.dat-50, seed 0: 72M one-infinity sides per
+solve, almost all on the lower side, against 67.6k accepted deductions), and
+each candidate paid the full HighsCDouble quotient plus `adjustedLb/Ub`.
+The pre-test skips the candidate when an upper-bound candidate satisfies
+`c >= ub - 1000 feastol` (continuous; the column's lower bound is `-inf`, so
+neither the snap nor the relative rule applies first and `adjustedUb` rejects
+`bound + 1000 feastol >= ub`) or `c >= ceil(ub) - feastol` (integral:
+`floor(c + feastol) >= ub`), and a lower-bound candidate symmetrically with
+`c <= lb + 1000 feastol` or `c <= floor(lb) + feastol`.  `c` is evaluated in
+double from the renormalized activity; the margin is `1e-12` times
+`(|side| + |activity|) / |a_j| + |c| + |bound| + 1`, orders above the
+rounding of that evaluation, of the HighsCDouble quotient and of the
+comparisons in `adjustedUb/Lb`.  A side's single deduction is therefore
+emitted exactly when it was before.  The test follows `HBS_PROP_ROW_SKIP`
+(off when the range pre-test is off) and is shadowed with it:
+`HBS_PROP_ROW_SKIP_SHADOW=1` also prints
+`[prop-row-inf-skip-shadow] tests / would-skip / mismatches`.  R41 shadow,
+seed 0: 0 mismatches; it skips 98.9 % (OR10x250-0.50_2), 98.4 % (OR5x500),
+88.9 % (OR10x500-0.50_6), 93.3 % (general30-30-20-20-20-2) and all of
+interKP-500-100-2-2's tested candidates.  5-seed panel (6 instances, 30
+seed pairs, all trees identical): probe time OR 0.91-0.96, B&B sgm 0.989.
+
 ### Activity updates: per-column parts evaluated once (R38, no knob)
 
 `updateActivityLbChange` / `updateActivityUbChange` evaluated

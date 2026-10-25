@@ -336,6 +336,37 @@ to OFF). **Floor the probe copy's tick charge from its parent's native
 sample**, **probe restore modes chain / base / optimal**: no change to the
 pass length.
 
+### Lambda-probe propagation: per-entry costs (R41, 2026-10-25)
+
+Shipped: `HBS_PROP_ROW_INF_SKIP` (see solver_options and
+[lambda_probe_propagation.md](lambda_probe_propagation.md)).  Measured and
+dropped (`~/benchmarks/pin-node-lp-20261018/reports/R41-dual-block-propagation.md`;
+seed 0, anatomy buckets in 2 alternating runs per arm, PC-sampling profiles):
+all were bitwise and did not move the probe's row-scan time beyond noise, or
+made it slower.  **Two-phase scan of the stationarity rows** (one-infinity
+sides locate their infinite entry in the loop and evaluate it after;
+hoisted integrality and bound pointers): OR30x100-0.50_10 8.75 -> 8.69 s,
+OR10x250-0.50_2 0.77 -> 0.78.  **Branch-free range pre-test** (no
+short-circuits): OR30x100 8.73 -> 9.18 s.  **Out-of-line HighsCDouble
+candidate path** (small scan loop): OR10x250 -2.5 %, OR30x100 +0.8 %.
+**Capacity in a separate pass**: no change in the profile.  **Branch-free
+capacity step** (select instead of skipping fixed columns): OR30x100
+8.73 -> 11.1 s.  **Capacity folded into two running maxima** with the floor
+applied once: +10-18 % on all four instances.  **Hoisting two_product's
+split of the per-column delta in the activity updates**
+(`HighsCDouble::mulSplit`): apply and undo unchanged.  The scan is bound by
+the gathered column bounds and the capacity maximum's carried chain, and
+the activity updates by their HighsCDouble arithmetic, not by instruction
+count or mispredictions.  Ceilings measured with a census (`census2.patch`)
+and not built: **a row-level skip of zero-deduction sides** (the side's
+largest entry test proves all entries skip) hits 26 % of the no-infinity
+sides on OR30x100, 55-72 % elsewhere, but needs the same per-entry
+quantities as the pre-test it replaces; **memoising a row's scan** within a
+node evaluation: identical inputs in 0.07 % (OR30x100) to 2.6 % (OR5x500)
+of the scans, and those deduced nothing; **an exact incremental capacity**
+would move an O(row) maximum into every activity update (480M entries on
+OR30x100 against 80M row scans).
+
 ### Lambda-probe propagation: what else was measured (R38, 2026-10-24)
 
 Shipped: `HBS_BNB_ANATOMY`, `HBS_PROP_ROW_SKIP_REL`, `HBS_PROP_ROW_BOTH`
