@@ -638,15 +638,18 @@ on large LPs) are reported in `~/benchmarks/pin-node-lp-20261018/reports/`.
 
 ## 12. Defaults changed after the audit (R31, R33 seed panels of 2026-10-24)
 
-Five knobs that were opt-in on the audited tip are default-on since the
-merges `13c8f5207` (R31), `02ab813ba` (R33), `0b0f8109e` (R34),
-`8a561f740` (R39) and the R34 panel 2 flip of the row-pool trigger; the audit's engine and policy contrasts of section 10
-were measured without them. All five decisions rest on five-seed panels at
-300 s (`-j 1`, timing grade), reported in
+Six knobs that were opt-in (or did not exist) on the audited tip are
+default-on since the merges `13c8f5207` (R31), `02ab813ba` (R33),
+`0b0f8109e` (R34), `8a561f740` (R39), the R34 panel 2 flip of the
+row-pool trigger (`e04411b34`) and `9bad86440` (R41); the audit's engine
+and policy contrasts of section 10 were measured without them. All six
+decisions rest on five-seed panels at 300 s (`-j 1`, timing grade),
+reported in
 `~/benchmarks/pin-node-lp-20261018/reports/R31-cleanup-lane-tl.md` (section
 5), `R33-probe-large-lp.md` (section 6), `R34-cleanup-residuals.md`
-(panel section) and `R39-face-lane.md`; no stop-the-line entry in any
-(350 + 275 + 79 runs). R38's propagation speedups (`4183e98d8`) carry no
+(panel sections), `R39-face-lane.md` and
+`R41-dual-block-propagation.md`; no stop-the-line entry in any
+(350 + 275 + 79 + 150 + 30 runs). R38's propagation speedups (`4183e98d8`) carry no
 knob decision: their deductions are bitwise the old ones.
 
 | knob, new default | class | where it acts | seed-panel evidence |
@@ -656,6 +659,22 @@ knob decision: their deductions are bitwise the old ones.
 | `HBS_LAMBDA_CLEANUP_PV_INCR=1` (after the R34 merge) | a (bitwise; no preset entry) | the cleanup lane's pair-value pass re-evaluates only the pairs whose clamped inputs changed since the worker's last call | sp98ic / sp97ar (10.9k / 14k pairs, dense row pairs): nodes reached 1.074x / 1.084x, more on 5/5 seeds each, cleanup 49.4 -> 35.2 / 48.9 -> 34.8 s; `_PV_CHECK=1` (full recompute, abort on any bit difference) silent; 0 stop-the-line in 275 runs; the other R34 knobs (`_GIVEUP`, `HBS_PIN_CLEANUP_EXTEND_MIN`, `HBS_PIN_ROW_POOL_TRIGGER`) stay opt-in (`measured_negatives.md`, R34 report) |
 | `HBS_PIN_FACE_START=1` (after the R39 merge) | c-mechanics (face lane start basis; no preset entry) | a face solve after a backtrack or queue pop starts from the node LP's optimal basis with primal simplex instead of the previous face optimum with dual simplex (dives unchanged; sticky off after one 1000-iteration failure) | 79 face-fired seed runs on 17 OR cells: B&B 0.985 / 0.990, nodes 1.000, all primal bounds equal, 70/79 trees identical, 20 wins / 4 losses beyond 2 %, OR30x100-0.50_10 0.93; controls never fire the face rule (identical); neos-933966 neutral |
 | `HBS_PIN_ROW_POOL_TRIGGER=16` (after the R34 panel 2; constant in `Tolerances.h`) | c-mechanics (engine refactor trigger, every pinlp lane; no preset entry) | the row-index pool forces a refactor at 16x (F + m) instead of 4x | R34 panel (8 inst): neos-686190 total 0.905 on 5/5 seeds, l152lav gap better 5/5; espresso campaign `a37cab53d` RP16/ON 0.987 total, time-limited gap 5 better / 1 worse; panel 2 (`r34/panel2`, 15 inst x 5 seeds, 150 runs, 0 stop-the-line, 7 primal differences all inside the 1e-4 gap): total 0.983, ic97 0.80 (4/0), enigma-0.5 0.87 (3/1), 2AP05-25 0.90 (4/0), 2AP05-18 0.93 (4/1); eilB101 1.12 (2/3, trees 550-1760 nodes), lseu 1.07 (1/3), general30 1.05 (0/2) are seed-mixed, no instance loses on 4 or more seeds |
+| `HBS_PROP_ROW_INF_SKIP=1` (new in R41, `8fd60c080`) | a (bitwise; no preset entry) | `HighsDomain` row propagation: on a row side with exactly one infinite contribution the single candidate bound is pre-tested in double (1e-12 relative margin) before the double-double evaluation; skips only candidates the acceptance check rejects | R41 anatomy: on OR the λ-probe scans the stationarity equalities (OR30x100-0.50_10: 80.7M scans, the one-infinity side evaluated 72M times for 68k deductions); shadow 0 mismatches on 6 instances (skips 89-100 % of tested candidates); 30 seed pairs identical in status, bound, nodes, LP iterations and probe fingerprint; B&B 0.989, probe time OR 0.91-0.96; seven other bitwise rewrites of the scan and update loops neutral or slower (`measured_negatives.md`) |
+
+Knob-free since the R40 merge (branch `feat/pin-node-lp-r40`, ten
+commits `5123aa629`..`b741d2037`, report
+`R40-small-lp-node-overhead.md`): per-node overhead outside the engine
+kernel on small-LP trees (node-queue prune check O(1) exit and end-hinted
+bound-set inserts, checkpoint-cache byte bound kept incrementally,
+one-pass basis-status export, cheap-first integral-column scan, two-pass
+activation diff, split checkpoint bound diff, one-pass branch-free
+cleanup-lane update). Trees bitwise identical on 70 seed pairs (status,
+nodes, LP iterations, bound, probe fingerprint, cleanup iterations; the
+three ic97 exceptions are the tip's time limit, identical under a node
+cap), plain MIP and `-r mip-lp` identical; B&B 0.962, 48 wins / 0 losses
+beyond 2 % (cap6000-0.9 0.874, enigma-0.9 0.931, lseu-0.9 0.938,
+enigma-0.5 0.950, ic97 0.953, plusBCP 0.956, 2AP05-25 0.960, controls
+0.963-0.998).
 
 Dropped on the same evidence: `HBS_LAMBDA_CLEANUP_ITER_CAP` (code removed
 in `1a02c19c7`; air04-0.1 total 1.73x slower on 5/5 seeds, l152lav gap
