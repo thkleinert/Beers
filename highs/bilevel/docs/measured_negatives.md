@@ -537,7 +537,7 @@ OR30x100 against 80M row scans).
 
 ### Lambda-probe propagation: what else was measured (R38, 2026-10-24)
 
-Shipped: `HBS_BNB_ANATOMY`, `HBS_PROP_ROW_SKIP_REL`, `HBS_PROP_ROW_BOTH`
+Shipped: `HBS_BNB_ANATOMY` (diagnostic, removed in R54), `HBS_PROP_ROW_SKIP_REL`, `HBS_PROP_ROW_BOTH`
 and the hoisted activity updates (see solver_options and
 [lambda_probe_propagation.md](lambda_probe_propagation.md)). Measured and
 dropped (`~/benchmarks/pin-node-lp-20261018/reports/R38-bnb-outside-lp.md`,

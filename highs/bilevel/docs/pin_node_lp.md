@@ -397,8 +397,9 @@ printed only by adapters that attempted a pair-tree solve.
 
 ## B&B outside the engine (R38, 2026-10-24)
 
-`HBS_BNB_ANATOMY` splits the whole B&B into disjoint self-time buckets
-(`mip/HighsBnbAnatomy.h`; report
+`HBS_BNB_ANATOMY` (removed in R54; the instrument lives on as a patch
+with the round scripts) split the whole B&B into disjoint self-time buckets
+(report
 `~/benchmarks/pin-node-lp-20261018/reports/R38-bnb-outside-lp.md`).  At
 `e5f699ecd` (seed 0, `-r lp-lp -j 1`) the R23 "other B&B" (B&B minus engine,
 cleanup lane, face LP, propagation outside the probe and separation) is

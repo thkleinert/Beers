@@ -6,7 +6,6 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 #include "mip/HighsDomain.h"
-#include "mip/HighsBnbAnatomy.h"
 
 #include <algorithm>
 #include <atomic>
@@ -3156,8 +3155,6 @@ bool HighsDomain::propagate() {
   HighsDomainChange* changedbounds = changedboundbuf_.data();
 
   HighsInt rounds = 0;
-  bnb_anatomy::Scope anat_other(bnb_anatomy::kPropOther,
-                                bnb_anatomy::Scope::Prop{});
   while (havePropagationRows()) {
     if (propagateRoundLimit_ >= 0 && rounds++ >= propagateRoundLimit_) break;
     if (objProp_.isActive()) objProp_.propagate();
@@ -3282,13 +3279,9 @@ bool HighsDomain::propagate() {
         // printf("numproprows (model): %" HIGHSINT_FORMAT "\n", numproprows);
 
         {
-          bnb_anatomy::Scope anat(bnb_anatomy::kPropScan,
-                                  bnb_anatomy::Scope::Prop{});
           for (HighsInt k = 0; k != numproprows; ++k) propagateIndex(k);
         }
 
-        bnb_anatomy::Scope anat_apply(bnb_anatomy::kPropApply,
-                                      bnb_anatomy::Scope::Prop{});
         for (HighsInt k = 0; k != numproprows; ++k) {
           HighsInt i = propagateinds[k];
 

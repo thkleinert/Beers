@@ -12,7 +12,6 @@
  * how-to for new policies: HighsComplementarityBranching.h.
  */
 #include "mip/HighsComplementarityBranching.h"
-#include "mip/HighsBnbAnatomy.h"
 
 #include <algorithm>
 #include <cassert>
@@ -1123,8 +1122,6 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
     const HighsComplBranchPointContext pctx{
         mipsolver, rawsol,       localdom, (HighsInt)getCurrentDepth(),
         inheuristic, &point_lp, mipdata.compl_branch_point_};
-    bnb_anatomy::Scope _anat_face(bnb_anatomy::kFace,
-                                  !inheuristic && !mipsolver.submip);
     bpoint = state.point_strategy->prepare(pctx);
   }
   const std::vector<double>* solp = &rawsol;
@@ -1187,11 +1184,8 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
     lambdaCleanupWorker_.trace_depth = (int)getCurrentDepth();
     lambdaCleanupWorker_.node_iters =
         nodeEvalIters0_ >= 0 ? lp->getNumLpIterations() - nodeEvalIters0_ : -1;
-    bnb_anatomy::Scope _anat_lc(bnb_anatomy::kCleanup,
-                                !inheuristic && !mipsolver.submip);
     const HighsLambdaCleanup::Result lc_res =
         lc.run(mipdata, localdom, sol, lambdaCleanupWorker_, lc_dual, nullptr);
-    _anat_lc.close();
     if (lc_res == HighsLambdaCleanup::Result::kInfeasiblePrune) {
       // The subtree's dual-completion system is empty under the current
       // local bounds (see HighsLambdaCleanup::run).  Those bounds include
