@@ -738,6 +738,19 @@ copy-before-mutate snapshot (spec C1) is measured not worth avoiding:
 only 39-86 % of the copies are ever restored, but skipping the rest
 needs basis lifetimes the backend cannot see and is bounded at
 0.4-1.0 % of B&B.
+R49 (`R49-export-cache-enigma.md`, knob-free part): the node resolve
+reads only the primal vectors and owes the dual export to its first
+reader (filled at the latest before the engine is detached, which keeps
+it bitwise), and the checkpoint-cache record skips its entry scan for an
+unshared engine (287,665 of 287,666 records on cap6000-0.9). 45 / 45
+seed pairs identical; B&B 0.994 (ic97 0.988, cap6000-0.9 0.990). The
+enigma-0.9 decline rise (150 to about 1090 since the row-pool trigger
+16) is `pivot_rejected` in the node lane, costs 0.2 % of the run, and
+every rejected row offered to a Farkas check was proven: opt-in
+`HBS_PIN_REJECT_FARKAS=1` cuts the declines 30x at B&B 1.000 (35 seed
+pairs, bounds identical); a robustness arm, not a speed lever. The
+unused checkpoint snapshots have no bitwise skip (the open sibling still
+holds the parent's basis when the copy is made).
 
 **Campaign `a6138a399` (2026-10-25; R40-R44 merged, R41 `INF_SKIP`
 default).** Four arms (ON, OFF, `PERT5K` = `HBS_PIN_PERTURB_MAX_ROWS=5000`,
