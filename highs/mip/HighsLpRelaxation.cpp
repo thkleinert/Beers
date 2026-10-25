@@ -823,7 +823,7 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
   }
   const auto guard_t0 = guard_solve ? std::chrono::steady_clock::now()
                                     : std::chrono::steady_clock::time_point();
-  const double guard_w0 = guard_solve ? lpsolver->gateEffort() : 0.0;
+  const double guard_w0 = guard_solve ? lpsolver->effort() : 0.0;
   if (trace)
     solveTraced(request, result);
   else
@@ -844,7 +844,7 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
                          std::chrono::steady_clock::now() - guard_t0)
                          .count(),
                      std::max<int64_t>(0, result.simplex_iterations),
-                     lpsolver->gateEffort() - guard_w0);
+                     lpsolver->effort() - guard_w0);
   if (census)
     rootCensus(false, request.hints,
                std::chrono::duration<double>(

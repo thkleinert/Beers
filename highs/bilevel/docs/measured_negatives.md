@@ -818,7 +818,14 @@ the CHUZR / ratio-test sweep counter in place of an O(m) per-iteration term
 nnz per solve or per iteration (no gain); a minimax refit reaches 1.8-2.0,
 not 1.5, and leave-one-instance-out fails on the large-m few-iteration
 family (h80x node 0.37, neos-950242 node 0.51, sp98ic node 2.91 of the
-centre): their per-solve cost has no counted proxy yet. **PADM:** a
+centre): their per-solve cost has no counted proxy yet. **The model as
+the charge (`HBS_PIN_TICKS_MODEL=1`)**, R36 seed panel (31 instances x 5
+seeds, `-t 300`): total 1.018, seed-robust losses air04-0.1 1.124 (0 / 5),
+mushroom-best 1.057, OR30x500-0.50_5 1.025, eilB101 1.162, nursesched-sprint02
+1.168, no robust win: the probe's effort-second gates were tuned on the
+over-charging M4f units and its cap-outs double. With R37's split (below)
+the model, the gate clock, the `PIN_TICK` trace and the work tallies were
+removed in R54. **PADM:** a
 per-solve nnz term without the cold-start flag (fit 21 ticks per nonzero per
 solve) would charge every warm 0-iteration re-solve; only solves that start
 without a basis pay it. The nnz floor's over-charge is not its only error:
@@ -891,6 +898,7 @@ about twice as long in wall time (1.03-1.06x on identical trees, against
 0.97x for `HBS_PADM_PROBE=0.2` alone). **`HBS_PIN_TICKS_SPLIT=2` is pure
 neutral** (1.001, identical decisions on every solved instance-seed): moving
 the deadline-like budgets to the calibrated model changes nothing measurable.
+Code removed in R54 (the split, the model, `gateEffort()`).
 **A smaller root-PADM progress probe (`HBS_PADM_PROBE=0.2`) is not a free
 win.** 39 instances x 5 seeds: 0.980 overall from cutting dead first
 alternations (mushroom-best x2 0.69, air04 0.97), but air05-0.5's useful

@@ -1224,12 +1224,9 @@ pinned metalgearray CPU) the M4f charge is 0.01-5.4x: the factor terms
 over-charge mid-size and dense LPs 3-5x (OR10x250, eilB101, nw04,
 xuLarge, bmilplib), and solves of a few iterations on a large LP pay
 per-solve passes the units never see (sp98ic, h80x6320d 0.08-0.28x).
-`HBS_PIN_TICKS_MODEL=1` (opt-in) charges a minimax fit over the engine's
-own counts instead (factor lines, etas, eta entries, results, PRICE entries,
-CHUZR and ratio-test sweeps, m per iteration, m + n and a constant per
-solve; `HighsLpBackend::modelTicks`), without the native-rate band: 1.0-2.0x
-on the same lanes, lseu and 2AP05 unchanged. `HBS_PIN_TICK_TRACE` prints the
-per-solve components (R36-tick-calibration.md). `HBS_PIN_TICKS_SPLIT` (R37, opt-in) charges the model to the effort clock and keeps the default charge on a separate gate clock for the probe's gates (`determinism.md`, "Two clocks"). The other engines'
+A minimax-fitted wall model (R36, `HBS_PIN_TICKS_MODEL`, 1.0-2.0x of wall)
+lost at seed-panel scale and was removed in R54 with R37's gate-clock split;
+see [measured negatives](measured_negatives.md#tick-calibration-engine-work-model-and-padm-floor-r36-2026-10-24). The other engines'
 raw arithmetic counts are not calibrated. Wall time including initialization, fallback and checkpoint
 cost is the performance criterion.
 

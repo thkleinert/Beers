@@ -297,16 +297,7 @@ class BasisFactor {
   // Work outside the factor of the current iteration (PRICE entries), the
   // denominator part of the F5 eta share that the factor does not see.
   void noteIterationWork(int64_t w) {
-    if (!workPaused_) {
-      epc_.outerWork += double(w);
-      outerWorkTotal_ += w;
-    }
-  }
-  // R36 calibration: entries the iteration scans outside PRICE and the
-  // factor (CHUZR candidate list, ratio-test / update sweep over the
-  // pivot row).  Counted only: no refactor rule reads it.
-  void noteScanWork(int64_t w) {
-    if (!workPaused_) scanWorkTotal_ += w;
+    if (!workPaused_) epc_.outerWork += double(w);
   }
   double compactShare = 0.6;  // kAuto threshold
   // Compact-mode statistics (D5.4).
@@ -374,30 +365,6 @@ class BasisFactor {
   // than ~4x across classes.
   static double workUnits(const SolveWork& w) {
     return 2.5 * w.lines + 7.5 * double(w.etas) + 1.25 * w.etaEntries + 3.75 * double(w.result);
-  }
-  // R36 calibration: the components of iterationWork() (column, tau and
-  // row classes summed) plus the PRICE entries noted outside the factor
-  // (noteIterationWork) and the refactor count and fill, cumulative over
-  // the workspace's life (never reset).
-  struct WorkParts {
-    double calls = 0, result = 0, lines = 0, etas = 0, etaEntries = 0;
-    double outer = 0, builds = 0, fill = 0, scan = 0;
-  };
-  WorkParts workParts() const {
-    WorkParts p;
-    for (SolveClass c : {SolveClass::kColumn, SolveClass::kTau, SolveClass::kRow}) {
-      const SolveWork& w = work_stats_[int(c)];
-      p.calls += double(w.calls);
-      p.result += double(w.result);
-      p.lines += w.lines;
-      p.etas += double(w.etas);
-      p.etaEntries += w.etaEntries;
-    }
-    p.outer = double(outerWorkTotal_);
-    p.builds = double(builds_);
-    p.fill = double(buildFill_);
-    p.scan = double(scanWorkTotal_);
-    return p;
   }
   // Work units of the per-iteration solves (column, tau, row) so far.
   double iterationWork() const {
@@ -711,8 +678,6 @@ class BasisFactor {
   void denseVariable(int j, IndexedVector& out);
   void denseRow(IndexedVector& c, IndexedVector& y);
   bool denseUpdate(int position, const IndexedVector& alphaCol);
-  int64_t outerWorkTotal_ = 0;  // R36: noteIterationWork total (WorkParts::outer)
-  int64_t scanWorkTotal_ = 0;   // R36: noteScanWork total (WorkParts::scan)
   int64_t lastPivots_ = 0;  // minor pivots reached by the current solve
   void noteMinor() { lastPivots_ = work_.indexed() ? work_.count() : current_->k; }
   bool workPaused_ = false;

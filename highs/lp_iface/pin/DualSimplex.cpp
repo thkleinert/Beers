@@ -4351,7 +4351,6 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     int r;
     {
       CycleScope cs_(counters_.cycles[1]);
-      factor_.noteScanWork(int64_t(s.infeasList.size()));
       r = selectLeavingRow();
     }
     if (r >= 0 && factor_.isBlockPosition(r)) {
@@ -4639,7 +4638,6 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     s.w[size_t(r)] = std::max(wr, tol_.weightMin);
     // PRICE.
     { CycleScope cs_(counters_.cycles[3]); price(rho_); }
-    factor_.noteScanWork(alphaRow_.indexed() ? alphaRow_.count() : alphaRow_.dim());
     // Cost perturbation of ratio-test candidates.  Entry perturbation
     // (lazy form): a structural candidate not yet shifted gets its entry
     // shift (perturbMagEntry, sign of its feasible direction) now; since the dual path reads d_j only through the ratio
@@ -6188,7 +6186,6 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
     int q = -1;
     {
       CycleScope ps_(counters_.primalCycles[0]);
-      factor_.noteScanWork(int64_t(pCand_.size()));
       double best = 0;
       size_t k = 0;
       for (size_t a = 0; a < pCand_.size(); ++a) {
@@ -6232,7 +6229,6 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
     double theta = 0;
     {
       CycleScope rs_(counters_.primalCycles[2]);
-      factor_.noteScanWork(int64_t(ac));
       const bool perturbNow = primalPerturb && zeroSteps >= primalPerturbAfter;
       double thetaMax = s.upper[size_t(q)] - s.lower[size_t(q)];  // bound flip
       // Pass 1 keeps the blocking candidates (position, exact ratio) so
@@ -6394,7 +6390,6 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
       const int32_t* const idx = rho_.index();
       for (int a = 0, c = rho_.count(); a < c; ++a) wr += v[idx[a]] * v[idx[a]];
       price(rho_);
-      factor_.noteScanWork(alphaRow_.indexed() ? alphaRow_.count() : alphaRow_.dim());
     }
     const double arq = alphaRow_[q];
     if (!(std::fabs(arq - acr) <= tol_.alphaConsistency * (1 + std::fabs(acr)))) {

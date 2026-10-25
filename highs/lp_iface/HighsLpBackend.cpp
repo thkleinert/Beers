@@ -411,10 +411,6 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
     pin_tick_floor_ = std::max(0.0, std::atof(floor_env));
   if (const char* e = std::getenv("HBS_PIN_WORK_CAP"))
     pin_work_cap_ = std::string(e) == "1";
-  if (const char* e = std::getenv("HBS_PIN_TICKS_MODEL"))
-    pin_ticks_model_ = std::atoi(e);
-  if (const char* e = std::getenv("HBS_PIN_TICKS_SPLIT"))
-    pin_ticks_split_ = std::atoi(e) >= 1;  // 2: see the heuristic clock (HighsMipSolverData)
   const char* engine_env = std::getenv("HBS_PIN_NODE_LP_ENGINE");
   if (engine_env) {
     const std::string engine(engine_env);
@@ -446,7 +442,6 @@ HighsLpBackend::~HighsLpBackend() {
     reportPinCheck();
   if (clean_stats_.solves > 0 && std::getenv("HBS_PIN_NODE_LP_REPORT")) {
     reportCleanLane();
-    reportWorkTally(clean_tally_, "PIN_CLEANUP_WORK");
   }
   if (pin_enabled_ && std::getenv("HBS_PIN_NODE_LP_REPORT") &&
       (pin_stats_.attempts > 0 || pin_stats_.seeds > 0)) {
@@ -565,7 +560,6 @@ HighsLpBackend::~HighsLpBackend() {
         s.sparse_post_decline_seconds);
       reportPinTrace();
       reportPinCheck();
-      reportWorkTally(pin_tally_, "PIN_NODE_SPARSE_WORK");
       std::fprintf(stderr,"PIN_NODE_SPARSE_TICKS charged=%.0f uncapped=%.0f native_iters=%.0f native_rate=%.1f\n",s.sparse_ticks,pin_charge_uncapped_,native_iteration_sum_,
         native_iteration_sum_>0 ? native_tick_sum_/native_iteration_sum_ : 0.0);
       std::fprintf(stderr,"PIN_NODE_SPARSE_TIME warm=%.6f cold=%.6f declined=%.6f native=%.6f seed=%.6f load=%.6f derive=%.6f snapshot=%.6f activation=%.6f sync=%.6f unreliable=",
@@ -1427,7 +1421,7 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
   const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   clearPinEditLog(true);
   engine.logEpoch = pin_log_epoch_;
-  chargeSparseEffort(res.iterations, seconds);
+  chargeSparseEffort(res.iterations);
   if (shadow && res.status != pinlp::PinStatus::kUnreliable) {
     // Native from the same statuses on the same LP; its ticks are taken off
     // the effort clock so the search does not see the shadow.
@@ -1438,8 +1432,7 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
       highs_.setBasis(basis_scratch_);
       const double ticks0 = highs_.cumulativeSyntheticTick();
       highs_.optimizeLp();
-      { const double shadow_ticks = highs_.cumulativeSyntheticTick() - ticks0;
-        pin_effort_ -= shadow_ticks; pin_gate_effort_ -= shadow_ticks; }
+      pin_effort_ -= highs_.cumulativeSyntheticTick() - ticks0;
       ++c.shadow_solves[check_kind]; c.shadow_ours[check_kind] += res.iterations;
       c.shadow_native[check_kind] += highs_.getInfo().simplex_iteration_count;
       if (c.level >= 8 && res.iterations > 300 && res.status == pinlp::PinStatus::kCutoff) {
@@ -1506,8 +1499,7 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
       highs_.setBasis(basis_scratch_);
       const double ticks0 = highs_.cumulativeSyntheticTick();
       highs_.optimizeLp();
-      { const double shadow_ticks = highs_.cumulativeSyntheticTick() - ticks0;
-        pin_effort_ -= shadow_ticks; pin_gate_effort_ -= shadow_ticks; }
+      pin_effort_ -= highs_.cumulativeSyntheticTick() - ticks0;
       const HighsModelStatus ns = highs_.getModelStatus();
       const int native_cls = ns == HighsModelStatus::kOptimal ? 1
           : (ns == HighsModelStatus::kObjectiveBound || ns == HighsModelStatus::kInfeasible) ? 0 : 2;
@@ -1590,86 +1582,7 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
   return true;
 }
 
-pinlp::BasisFactor::WorkParts HighsLpBackend::tallyDelta(PinWorkTally& t,
-                                                        const pinlp::BasisFactor& f) {
-  pinlp::BasisFactor::WorkParts now = f.workParts(), d;
-  // A new workspace restarts the cumulative counters.
-  if (now.lines < t.seen.lines || now.calls < t.seen.calls || now.outer < t.seen.outer)
-    t.seen = pinlp::BasisFactor::WorkParts();
-  d.calls = now.calls - t.seen.calls;
-  d.result = now.result - t.seen.result;
-  d.lines = now.lines - t.seen.lines;
-  d.etas = now.etas - t.seen.etas;
-  d.etaEntries = now.etaEntries - t.seen.etaEntries;
-  d.outer = now.outer - t.seen.outer;
-  d.builds = now.builds - t.seen.builds;
-  d.fill = now.fill - t.seen.fill;
-  d.scan = now.scan - t.seen.scan;
-  t.seen = now;
-  return d;
-}
-
-// R36 wall-calibrated charge of one engine solve (HBS_PIN_TICKS_MODEL=1).
-// The M4f work units were fitted to the native solver's ticks, which count
-// update work and hyper-sparse reach only; against wall at the policy rate
-// they over-charge 3-5x on mid-size LPs (factor lines, OR10x250 / eilB101 /
-// xuLarge / nw04) and under-charge 7-12x where a solve is a few iterations
-// on a large LP (per-solve passes: sp98ic, h80x6320d).  This model charges
-// the factor solves at a lower rate per entry plus the work the M4f units
-// leave out: PRICE entries (the pivot row and the per-solve pricing
-// passes), the CHUZR / ratio-test sweeps, one O(m) pass per iteration and a
-// per-solve cost in m + n.  Coefficients: minimax fit over 15 instances x
-// two lanes on metalgearray (ticks/wall spread 457x -> 2.0x), scaled so
-// that the small sparse anchors (lseu, 2AP05) keep their charge
-// (~/benchmarks/pin-node-lp-20261018/reports/R36-tick-calibration.md).
-double HighsLpBackend::modelTicks(const pinlp::BasisFactor::WorkParts& d,
-                                  LpCount iterations) const {
-  const double m = double(numRows()), n = double(numCols());
-  return kTm.lines * d.lines + kTm.etas * d.etas + kTm.etaEntries * d.etaEntries +
-         kTm.result * d.result + kTm.price * d.outer + kTm.scan * d.scan +
-         kTm.solve + kTm.solveRowCol * (m + n) + kTm.iterationRow * double(iterations) * m;
-}
-
-void HighsLpBackend::tallySolve(PinWorkTally& t, const pinlp::BasisFactor::WorkParts& d,
-                                LpCount iterations, double seconds, double ticks,
-                                double model_ticks, const char* lane) {
-  t.sum.calls += d.calls;
-  t.sum.result += d.result;
-  t.sum.lines += d.lines;
-  t.sum.etas += d.etas;
-  t.sum.etaEntries += d.etaEntries;
-  t.sum.outer += d.outer;
-  t.sum.builds += d.builds;
-  t.sum.fill += d.fill;
-  t.sum.scan += d.scan;
-  t.iterations += double(iterations);
-  t.solves += 1;
-  if (seconds > 0) t.seconds += seconds;
-  t.ticks += ticks;
-  t.model_ticks += model_ticks;
-  static const bool trace = std::getenv("HBS_PIN_TICK_TRACE") != nullptr;
-  if (trace)
-    std::fprintf(stderr,
-                 "PIN_TICK lane=%s m=%d n=%d it=%lld calls=%.0f result=%.0f lines=%.0f etas=%.0f "
-                 "eta_entries=%.0f price=%.0f builds=%.0f fill=%.0f scan=%.0f nz=%lld ticks=%.0f model=%.0f us=%.1f\n",
-                 lane, int(numRows()), int(numCols()), (long long)iterations, d.calls, d.result,
-                 d.lines, d.etas, d.etaEntries, d.outer, d.builds, d.fill, d.scan,
-                 (long long)highs_.getLp().a_matrix_.numNz(), ticks, model_ticks, seconds * 1e6);
-}
-
-void HighsLpBackend::reportWorkTally(const PinWorkTally& t, const char* label) const {
-  if (t.solves <= 0) return;
-  std::fprintf(stderr,
-               "%s solves=%.0f iters=%.0f calls=%.0f result=%.0f lines=%.0f etas=%.0f "
-               "eta_entries=%.0f price=%.0f builds=%.0f fill=%.0f scan=%.0f ticks=%.0f model_ticks=%.0f "
-               "charged=%.0f seconds=%.6f m=%d n=%d model_charged=%d\n",
-               label, t.solves, t.iterations, t.sum.calls, t.sum.result, t.sum.lines, t.sum.etas,
-               t.sum.etaEntries, t.sum.outer, t.sum.builds, t.sum.fill, t.sum.scan, t.ticks,
-               t.model_ticks, t.charged, t.seconds, int(numRows()), int(numCols()),
-               int(std::fabs(t.charged - t.model_ticks) <= 1e-9 * std::max(1.0, t.model_ticks)));
-}
-
-void HighsLpBackend::chargeSparseEffort(LpCount iterations, double seconds) {
+void HighsLpBackend::chargeSparseEffort(LpCount iterations) {
   double ticks;
   if (pin_tick_rate_) {
     // M4 charge (HBS_PIN_TICKS=rate): native ticks per iteration; before
@@ -1687,32 +1600,9 @@ void HighsLpBackend::chargeSparseEffort(LpCount iterations, double seconds) {
     ticks = kPinTicksPerWorkUnit * (work - pin_work_seen_);
     pin_work_seen_ = work;
   }
-  // R37 split: the effort clock takes the model, the gate clock keeps the
-  // default charge (M4f, band) bit for bit.
-  double gate_ticks = ticks;
-  // (TICKS_MODEL alone skips the band on every charge, as R36 shipped it.)
-  bool modelled = pin_ticks_model_ == 1 && !pin_ticks_split_;
-  if (pin_ws_) {
-    const pinlp::BasisFactor::WorkParts d = tallyDelta(pin_tally_, pin_ws_->ds.factor());
-    const double model = modelTicks(d, iterations);
-    tallySolve(pin_tally_, d, iterations, seconds, ticks, model, "node");
-    if ((pin_ticks_model_ == 1 || pin_ticks_split_) && !pin_tick_rate_) {
-      ticks = model;
-      modelled = true;
-    }
-  }
   // Cap at pin_tick_cap_ x the running native ticks-per-iteration mean (seed
   // and native fallback solves on this backend); no estimate, no cap.
   pin_charge_uncapped_ += ticks;
-  ticks = bandSparseCharge(ticks, iterations, modelled);
-  // (read only under the split; without it nativeGateEffort() is nativeEffort())
-  if (pin_ticks_split_) pin_gate_effort_ += bandSparseCharge(gate_ticks, iterations, false);
-  pin_effort_ += ticks;
-  pin_stats_.sparse_ticks += ticks;
-  if (pin_ws_) pin_tally_.charged += ticks;
-}
-
-double HighsLpBackend::bandSparseCharge(double ticks, LpCount iterations, bool modelled) const {
   // Symmetric floor at pin_tick_floor_ x the same rate (same sample rule):
   // the work counter under-charges ~2-3x on some trees (M8b).
   if (pin_charge_work_capped_ && native_iteration_sum_ > 0) {
@@ -1722,15 +1612,14 @@ double HighsLpBackend::bandSparseCharge(double ticks, LpCount iterations, bool m
     const double unit = (native_tick_sum_ / native_iteration_sum_) * double(iterations + 1);
     ticks = std::min(ticks, unit);
     if (pin_tick_floor_ > 0) ticks = std::max(ticks, pin_tick_floor_ * unit);
-  } else if (!modelled && native_iteration_sum_ > 0 &&
+  } else if (native_iteration_sum_ > 0 &&
              native_iteration_sum_ >= pin_tick_cap_min_iters_) {
-    // (R36: the density-aware model tracks wall itself; the band would pull
-    // it back towards native's ticks, which are no wall measure either.)
     const double unit = (native_tick_sum_ / native_iteration_sum_) * double(iterations + 1);
     if (pin_tick_floor_ > 0) ticks = std::max(ticks, pin_tick_floor_ * unit);
     if (pin_tick_cap_ > 0) ticks = std::min(ticks, pin_tick_cap_ * unit);
   }
-  return ticks;
+  pin_effort_ += ticks;
+  pin_stats_.sparse_ticks += ticks;
 }
 
 void HighsLpBackend::seedSparse(const LpSolveResult& native, double seconds,
@@ -1748,8 +1637,7 @@ void HighsLpBackend::seedSparse(const LpSolveResult& native, double seconds,
   const pinlp::PinResult res = pin_->sparse()->solve(pin_edits_, pin_request);
   clearPinEditLog(true);
   pin_->sparse()->logEpoch = pin_log_epoch_;
-  chargeSparseEffort(res.iterations,
-                     std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+  chargeSparseEffort(res.iterations);
   pin_stats_.sparse_seed_seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
   const double tolerance = 1e-6 * std::max(1.0, std::fabs(native.objective));
   if (res.status != pinlp::PinStatus::kOptimal ||
@@ -1826,7 +1714,6 @@ void HighsLpBackend::seedPin(double seconds, const std::atomic<bool>* interrupt)
       options.primal_feasibility_tolerance,options.dual_feasibility_tolerance,
       std::max(0.0,seconds-std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count()),interrupt);
   pin_effort_+=next->operations();
-  pin_gate_effort_+=next->operations();
   pin_stats_.prepare_seconds+=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
   pin_stats_.full_verifications+=next->fullVerifications();
   pin_stats_.priced_row_nonzeros+=next->pricedRowNonzeros();
@@ -3268,7 +3155,6 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
       bool ok=pin_->repair(lp.col_lower_.data(),lp.col_upper_.data(),
           lp.row_lower_.data(),lp.row_upper_.data(),repair_request,result);
       pin_effort_+=pin_->operations()-ops;
-      pin_gate_effort_+=pin_->operations()-ops;
       const auto episode_pivots=pin_->pivots()-pivots;
       attempted_pin_pivots+=episode_pivots;
       if(revised) { pin_stats_.revised_pivots+=episode_pivots; pin_stats_.revised_refactors+=pin_->factorizations()-refactors; pin_stats_.revised_devex_resets+=pin_->devexResets()-devex_resets; if(ok) ++pin_stats_.revised_accepted; }
@@ -4196,18 +4082,8 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
   // Charge the engine's work to the deterministic effort clock.
   const double work = ds.factor().iterationWork();
   if (work < clean_work_seen_) clean_work_seen_ = 0;
-  double ticks = kPinTicksPerWorkUnit * (work - clean_work_seen_);
+  const double ticks = kPinTicksPerWorkUnit * (work - clean_work_seen_);
   clean_work_seen_ = work;
-  {
-    const pinlp::BasisFactor::WorkParts d = tallyDelta(clean_tally_, ds.factor());
-    const double model = modelTicks(d, res.iterations);
-    tallySolve(clean_tally_, d, res.iterations,
-               std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(),
-               ticks, model, "clean");
-    pin_gate_effort_ += ticks;  // the default charge (read only under the split)
-    if (pin_ticks_model_ == 1 || pin_ticks_split_) ticks = model;
-    clean_tally_.charged += ticks;
-  }
   pin_effort_ += ticks;
   clean_stats_.ticks += ticks;
   if (res.iterations > 0) {
@@ -4452,13 +4328,7 @@ void HighsLpBackend::cleanSecondary(const pinlp::PinRequest& primary) {
   for (const pinlp::PinCostEdit& c : e.costs) markCleanRestore(2, c.index);
   const double work = ds.factor().iterationWork();
   if (work >= work0) {
-    double ticks = kPinTicksPerWorkUnit * (work - work0);
-    const pinlp::BasisFactor::WorkParts d = tallyDelta(clean_tally_, ds.factor());
-    const double model = modelTicks(d, res.iterations);
-    tallySolve(clean_tally_, d, res.iterations, -1, ticks, model, "clean2");
-    pin_gate_effort_ += ticks;  // the default charge (read only under the split)
-    if (pin_ticks_model_ == 1 || pin_ticks_split_) ticks = model;
-    clean_tally_.charged += ticks;
+    const double ticks = kPinTicksPerWorkUnit * (work - work0);
     pin_effort_ += ticks;
     clean_stats_.ticks += ticks;
   }

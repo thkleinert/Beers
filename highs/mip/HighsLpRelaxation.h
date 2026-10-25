@@ -628,11 +628,6 @@ class HighsLpRelaxation {
   // Cumulative work of this LP in LP work units (one HEkk synthetic tick on
   // the HiGHS backend); never reset.
   double effort() const { return lpsolver->effort(); }
-  // The effort gates' clock (LpSolverInterface::gateEffort): the probe's
-  // futility / dead-tail / cap-out / fallback gates, its admission budget,
-  // the probe route guard and the lambda-probe yardstick read this one, so
-  // a recalibrated effort() (HBS_PIN_TICKS_SPLIT) leaves them unchanged.
-  double gateEffort() const { return lpsolver->gateEffort(); }
 
   double slackUpper(HighsInt row, const HighsDomain& globaldom) const;
 

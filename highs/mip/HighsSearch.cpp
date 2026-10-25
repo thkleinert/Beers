@@ -1117,7 +1117,7 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
     // probe gates' yardstick; the first solve of each evaluation is kept
     // apart from the re-solves after a pin round.
     const double _lpp_tick0 =
-        lprobe ? lp->gateEffort() : 0.0;
+        lprobe ? lp->effort() : 0.0;
     // Rejected-leaf retry: the node LP's primal feasibility tolerance is the
     // absolute mip_feasibility_tolerance in presolved (scaleMIP) units,
     // which can be far looser in original units (issue #36).  Re-solve once
@@ -1158,7 +1158,7 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
     }
     if (tight_retry) lp->setPrimalFeasibilityTolerance(saved_primal_tol);
     if (lprobe) {
-      const double ticks = lp->gateEffort() - _lpp_tick0;
+      const double ticks = lp->effort() - _lpp_tick0;
       lambdaProbeWorker_.lp_ticks_all += ticks;
       if (!lprobe_reeval) {
         lambdaProbeWorker_.lp_ticks += ticks;
