@@ -368,6 +368,30 @@ decisions. **An LP-point witness filter for candidates**: the child excludes
 the parent's point (it branched on a pair the point violates), so earlier
 LP points do not witness the child's dual side.
 
+### Small-LP per-node overhead (R40, 2026-10-25)
+
+Shipped: the bitwise per-node changes listed in
+[pin_node_lp.md](pin_node_lp.md#per-node-overhead-on-small-lp-trees-r40-2026-10-25).
+Measured and dropped (`~/benchmarks/pin-node-lp-20261018/reports/R40-small-lp-node-overhead.md`):
+**A branch-free `DualSimplex::infeasibilities`** (primal side by the
+violation bit masks, dual side as 64-variable blocks flagged branch-free
+and rescanned with the division): bitwise, but ic97_potential B&B 40.8 ->
+42.2 s (means of 5 runs each, +3 %); the flagged blocks are the common
+case at an optimum (small in-tolerance wrong-signed reduced costs), so most
+blocks are scanned twice.  Considered and not built: **reusing the exported
+column duals for the fixed-variable statuses of `getBasis`** (1.6M of the
+dual recomputations on ic97, < 0.1 s; an inexact shared snapshot reports
+its base's duals, so the reuse needs a live-state-only guard);
+**splitting the row-dual export from the column duals** (the redcost
+callers fetch both through `getSolution`); **skipping zero-cost columns in
+`resolveLp`'s objective sum** (about 1 % on cap6000-0.9, exact only with a
+finiteness scan of the skipped values); **bypassing HiGHS's sort and copies
+in `changeColsBounds`** (maxHeapsort 1-2 % on enigma-0.5, but the node
+domain's changed-column list is unsorted and the HiGHS model must stay in
+step); **linking queued nodes' bound sets lazily** (cap6000-0.9 still spends
+several % of B&B inserting into them after the end hint; numNodesUp/Down and the prune check
+read them, so a lazy form must flush before every query).
+
 ### Face-canonical LP: start bases and skips (R39, 2026-10-24)
 
 Shipped: the face strategy's objective cache and lean pair scan, and
