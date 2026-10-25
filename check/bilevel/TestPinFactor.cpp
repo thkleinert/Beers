@@ -736,6 +736,94 @@ void testUpdates() {
     }
 }
 
+// ---- R50 dense inverse --------------------------------------------------------
+
+// setDenseInverse: after the refactor every solve and update runs on the
+// explicit inverse; the results must solve the current basis as the sparse
+// factor does, the update cap must report kUpdateCount, marks taken after
+// a dense update must be refused and a restore of an epoch-start mark must
+// drop the inverse (the sparse epoch factor is that state).
+void testDense() {
+  std::mt19937 rng(29);
+  Tolerances tol;
+  tol.maxUpdates = 1000;
+  for (int m : {30, 120}) {
+    RandomBasis rb = makeRandom(m, (2 * m) / 3, 0.05, Plant::kNone, rng);
+    LpData lp;
+    lp.load(rb.model);
+    const int n = lp.numCol();
+    BasisFactor f, d;
+    f.setup(lp, tol);
+    d.setup(lp, tol);
+    d.setDenseInverse(200, 48);
+    std::vector<int32_t> head = rb.head, headD = rb.head;
+    check(f.refactor(head.data(), nullptr, nullptr), "dense test refactor (sparse)");
+    check(d.refactor(headD.data(), nullptr, nullptr), "dense test refactor (dense)");
+    check(head == headD, "same repaired header");
+    check(d.denseActive(), "dense inverse built");
+    const FactorMark start = d.mark();
+    {
+      std::vector<double> wf(static_cast<size_t>(m)), wd(static_cast<size_t>(m));
+      check(f.rowNormsSquared(wf.data()) && d.rowNormsSquared(wd.data()), "row norms available");
+      double err = 0;
+      for (int p = 0; p < m; ++p) err = std::max(err, std::fabs(wf[size_t(p)] - wd[size_t(p)]) / std::max(1.0, wf[size_t(p)]));
+      check(err <= 1e-10, "dense row norms match the sparse factor " + std::to_string(err));
+    }
+    checkSolves(d, lp, head, rng, nullptr, "dense fresh", 1e-10);
+    std::vector<char> basic(size_t(n + m), 0);
+    for (int32_t j : head) basic[size_t(j)] = 1;
+    IndexedVector af, ad, c, yf, yd;
+    af.setup(m);
+    ad.setup(m);
+    c.setup(m);
+    yf.setup(m);
+    yd.setup(m);
+    int t = 0;
+    double diff = 0;
+    for (int attempt = 0; attempt < 4000 && t < 48; ++attempt) {
+      const int q = int(rng() % unsigned(n + m));
+      if (basic[size_t(q)]) continue;
+      f.solveVariable(q, af);
+      d.solveVariable(q, ad);
+      const int p = int(rng() % unsigned(m));
+      if (std::fabs(af[p]) <= 1e-3) continue;
+      for (int i = 0; i < m; ++i) diff = std::max(diff, std::fabs(af[i] - ad[i]) / std::max(1.0, normInf(af)));
+      // The unit BTRAN of the leaving row first (its pattern feeds the update).
+      c.clear();
+      c.set(p, 1.0);
+      d.solveRow(c, yd);
+      check(f.update(p, q, af), "sparse update accepted");
+      check(d.update(p, q, ad), "dense update accepted");
+      basic[size_t(head[size_t(p)])] = 0;
+      basic[size_t(q)] = 1;
+      head[size_t(p)] = q;
+      ++t;
+      checkSolves(d, lp, head, rng, nullptr, "dense after update " + std::to_string(t), 1e-9);
+      for (int rep = 0; rep < 2; ++rep) {
+        const int r = int(rng() % unsigned(m));
+        c.clear();
+        c.set(r, 1.0);
+        f.solveRow(c, yf);
+        c.clear();
+        c.set(r, 1.0);
+        d.solveRow(c, yd);
+        const double scale = std::max(1.0, normInf(yf));
+        for (int i = 0; i < m; ++i) diff = std::max(diff, std::fabs(yf[i] - yd[i]) / scale);
+      }
+      if (t < 48) check(d.refactorReason() == RefactorReason::kNone, "no refactor before the dense cap");
+    }
+    check(t == 48, "48 dense updates performed");
+    check(d.numUpdates() == 48, "dense update count");
+    check(d.refactorReason() == RefactorReason::kUpdateCount, "dense cap requests a refactor");
+    check(diff <= 1e-8, "dense vs sparse solves " + std::to_string(diff));
+    check(!d.mark().epoch, "marks after a dense update are refused");
+    check(d.restore(start), "epoch-start mark restores");
+    check(!d.denseActive(), "restore drops the dense inverse");
+    checkSolves(d, lp, rb.head, rng, nullptr, "sparse epoch start after the dense restore", 1e-10);
+    std::printf("dense m=%d: 48 updates, dense vs sparse %.2e\n", m, diff);
+  }
+}
+
 // ---- triggers ---------------------------------------------------------------
 
 void testTriggers() {
@@ -2246,6 +2334,7 @@ int main(int argc, char** argv) {
   const std::string only = argc > 1 ? argv[1] : "";
   if (only.empty() || only == "random") testRandom();
   if (only.empty() || only == "update") testUpdates();
+  if (only.empty() || only == "dense") testDense();
   if (only.empty() || only == "triggers") testTriggers();
   if (only.empty() || only == "rule") testRefactorRule();
   if (only.empty() || only == "deferred") testDeferred();

@@ -1993,13 +1993,17 @@ void DualSimplex::applyColumnDelta(IndexedVector& g) {
   touchPositions(flipCol_);
   const double* const fv = flipCol_.values();
   const int32_t* const fi = flipCol_.index();
+  // R50: the objective accumulates in a register (same operations in the
+  // same order; the x stores no longer force a store/reload of it).
+  double obj = s.objective;
   for (int a = 0, c = flipCol_.count(); a < c; ++a) {
     const int r = fi[a];
     const int v = s.head[size_t(r)];
     s.x[size_t(v)] -= fv[r];
-    s.objective -= s.cost[size_t(v)] * fv[r];
+    obj -= s.cost[size_t(v)] * fv[r];
     s.markPosition(r, tolP_[size_t(v)]);
   }
+  s.objective = obj;
   flipCol_.clear();
 }
 
@@ -5232,21 +5236,25 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         double* const bx = posX_.data();
         const double* const bc = posCost_.data();
         xStale_ |= posLazy;
+        double obj = s.objective;  // R50: register accumulation
         for (int a = 0, c = flipCol_.count(); a < c; ++a) {
           const int i = fi[a];
           const double xi = bx[i] - fv[i];
           bx[i] = xi;
           if (!posLazy) s.x[size_t(s.head[size_t(i)])] = xi;
           else if (posCheck) s.x[size_t(s.head[size_t(i)])] = std::numeric_limits<double>::quiet_NaN();
-          s.objective -= bc[i] * fv[i];
+          obj -= bc[i] * fv[i];
         }
+        s.objective = obj;
       } else {
+        double obj = s.objective;  // R50: register accumulation
         for (int a = 0, c = flipCol_.count(); a < c; ++a) {
           const int i = fi[a];
           const int v = s.head[size_t(i)];
           s.x[size_t(v)] -= fv[i];
-          s.objective -= s.cost[size_t(v)] * fv[i];
+          obj -= s.cost[size_t(v)] * fv[i];
         }
+        s.objective = obj;
       }
     }
     {
@@ -5721,13 +5729,15 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
       }
       // Bound flip of q: basis unchanged.
       const double step = dir * range;
+      double obj = s.objective;  // R50: register accumulation
       for (int a = 0; a < ac; ++a) {
         const int i = ai[a];
         const int v = s.head[size_t(i)];
         s.x[size_t(v)] -= step * av[i];
-        s.objective -= s.cost[size_t(v)] * step * av[i];
+        obj -= s.cost[size_t(v)] * step * av[i];
         s.markPosition(i, tolP_[size_t(v)]);
       }
+      s.objective = obj;
       s.x[size_t(q)] += step;
       s.objective += s.cost[size_t(q)] * step;
       s.status[size_t(q)] = dir > 0 ? kVarUpper : kVarLower;
@@ -5773,12 +5783,14 @@ int DualSimplex::primalCleanup(const PinRequest& req) {
     factor_.solveColumn(rho_, tau_, SolveClass::kTau);
     // Primal update.
     const double step = dir * theta;
+    double obj = s.objective;  // R50: register accumulation
     for (int a = 0; a < ac; ++a) {
       const int i = ai[a];
       const int v = s.head[size_t(i)];
       s.x[size_t(v)] -= step * av[i];
-      s.objective -= s.cost[size_t(v)] * step * av[i];
+      obj -= s.cost[size_t(v)] * step * av[i];
     }
+    s.objective = obj;
     const bool toLower = dir * acr > 0;
     const double bound = toLower ? s.lower[size_t(p)] : s.upper[size_t(p)];
     s.objective += s.cost[size_t(p)] * (bound - s.x[size_t(p)]);
@@ -6549,13 +6561,15 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
       // Bound flip of q: basis unchanged, reduced costs unchanged.
       CycleScope us_(counters_.primalCycles[5]);
       const double step = dir * range;
+      double obj = s.objective;  // R50: register accumulation
       for (int a = 0; a < ac; ++a) {
         const int i = ai[a];
         const int v = s.head[size_t(i)];
         s.x[size_t(v)] -= step * av[i];
-        s.objective -= s.cost[size_t(v)] * step * av[i];
+        obj -= s.cost[size_t(v)] * step * av[i];
         s.markPosition(i, tolP_[size_t(v)]);
       }
+      s.objective = obj;
       touchPositions(alphaCol_);
       touchVar(q);
       s.x[size_t(q)] = dir > 0 ? s.upper[size_t(q)] : s.lower[size_t(q)];
@@ -6649,12 +6663,14 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
       }
       // Primal update.
       const double step = dir * theta;
+      double obj = s.objective;  // R50: register accumulation
       for (int a = 0; a < ac; ++a) {
         const int i = ai[a];
         const int v = s.head[size_t(i)];
         s.x[size_t(v)] -= step * av[i];
-        s.objective -= s.cost[size_t(v)] * step * av[i];
+        obj -= s.cost[size_t(v)] * step * av[i];
       }
+      s.objective = obj;
       const bool toLower = dir * acr > 0;
       const double bound = toLower ? s.lower[size_t(p)] : s.upper[size_t(p)];
       s.objective += s.cost[size_t(p)] * (bound - s.x[size_t(p)]);

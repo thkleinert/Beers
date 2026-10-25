@@ -669,6 +669,7 @@ struct ArmRun {
   std::vector<CallOut> out;
   HighsLpBackend::PinCleanupStats lane;
   pinlp::Counters ds;
+  pinlp::BasisFactor::DenseStats dense;
 };
 
 void runArm(ArmRun& arm, const std::vector<Model>& models, const std::vector<Call>& calls,
@@ -706,6 +707,9 @@ void runArm(ArmRun& arm, const std::vector<Model>& models, const std::vector<Cal
         for (int k = 0; k < 20; ++k) arm.ds.extraCycles[k] += c.extraCycles[k];
         for (int k = 0; k < 7; ++k) arm.ds.primalCycles[k] += c.primalCycles[k];
         for (int k = 0; k < 12; ++k) arm.ds.refactorReasons[k] += c.refactorReasons[k];
+        const pinlp::BasisFactor::DenseStats& dz = ds->factor().denseStats();
+        arm.dense.builds += dz.builds; arm.dense.solves += dz.solves; arm.dense.updates += dz.updates;
+        arm.dense.rejected += dz.rejected; arm.dense.buildCycles += dz.buildCycles;
       }
     };
     size_t done = 0;
@@ -833,6 +837,10 @@ int main(int argc, char** argv) {
                   (long long)d.costEditSolves, (long long)d.refactors, (long long)d.costShifts,
                   (long long)d.primalCleanups, (long long)d.boundPerturbations,
                   (long long)d.unboundedClaims, (long long)d.dualRefines, (long long)d.rayExempts);
+      if (r.dense.builds)
+        std::printf("  dense builds=%lld solves=%lld updates=%lld rejected=%lld build_kcycles/call=%.2f\n",
+                    (long long)r.dense.builds, (long long)r.dense.solves, (long long)r.dense.updates,
+                    (long long)r.dense.rejected, double(r.dense.buildCycles) / 1e3 / double(std::max<size_t>(1, ncalls)));
       std::printf("  refactor_reasons=");
       for (int k = 0; k < 12; ++k) std::printf("%s%lld", k ? "," : "", (long long)r.ds.refactorReasons[k]);
       std::printf("\n");
