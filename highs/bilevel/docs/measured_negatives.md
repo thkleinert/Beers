@@ -399,6 +399,27 @@ decisions. **An LP-point witness filter for candidates**: the child excludes
 the parent's point (it branched on a pair the point violates), so earlier
 LP points do not witness the child's dual side.
 
+### Lambda-cleanup lane on small-LP trees (R42, 2026-10-25)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R42-cleanup-lane-small-lp.md`.
+Replay of seed-0 traces (`pin-cleanup-replay --arms pin`, 8 small-LP
+trees, us per call relative to the default lane): **bound edits before
+cost edits** (dual simplex under the old costs, then primal phase 2 under
+the new ones, instead of shifting the cost-edit wrong signs): iterations
+0.89-1.08x, time 0.98-1.09x (only ic97 below 1) -- the shifted solves are the hard ones, not
+wasteful ones; **a higher eta-work refactor trigger on the lane**
+(workTrigger 4 / 8 instead of 2): refactors 0.4-0.9x, time 0.99-1.08x;
+**dual-only method** (`HBS_PIN_CLEANUP_METHOD=dual`): 0.99-1.16x;
+**the parent call's basis after a tree jump** (`PCR_PARENT_BASIS=1`):
+iterations 0.84-0.98x (enigma-0.9 jumps 53 -> 33), but the cold install
+costs more than it saves on these LPs: time 1.01-1.60x except enigma-0.9
+0.92x.  **Removing HiGHS's edit calls from the lane** (ceiling, values
+written into the HiGHS model directly, 3 seeds x 8 trees): B&B
+0.975-1.006, lane 0.90-1.00 -- not worth a deferred-edit layer over every
+backend entry point.  **`HBS_LAMBDA_CLEANUP_SKIP_SINGLE`** (skip the solve
+with one violated pair) stays opt-in: seed panel B&B 0.995 over 80 runs,
+lseu 0.909 but enigma-0.5 1.100 (nodes 1.105).
+
 ### Small-LP per-node overhead (R40, 2026-10-25)
 
 Shipped: the bitwise per-node changes listed in
