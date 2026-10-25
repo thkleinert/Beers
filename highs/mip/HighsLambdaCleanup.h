@@ -166,9 +166,6 @@ struct HighsLambdaCleanupWorker {
   // stopped by the iteration or time limit) and the calls still to skip.
   int futile_streak = 0;
   int64_t skip_left = 0;
-  // HBS_LAMBDA_CLEANUP_GIVEUP (R34): an unclamped main solve of this LP
-  // has reached Optimal (reset by buildWorkerLp).
-  bool ever_optimal = false;
   // Per-call scratch buffers of HighsLambdaCleanup::run, persisted here so
   // their heap capacity is reused across nodes.  Opaque: the pair-value
   // element type lives in HighsMipSolverData.h, which includes this header.
@@ -316,8 +313,6 @@ struct HighsLambdaCleanup {
   // HBS_LAMBDA_CLEANUP_BACKOFF: futile calls and the calls skipped after them.
   HighsRelaxedStat<int64_t> futile_calls_ = 0;
   HighsRelaxedStat<int64_t> futile_skips_ = 0;
-  // HBS_LAMBDA_CLEANUP_SKIP_SINGLE: calls skipped with one violated pair.
-  HighsRelaxedStat<int64_t> single_skips_ = 0;
   HighsRelaxedStat<int64_t> pairs_zeroed_ = 0;
   HighsRelaxedStat<int64_t> pairs_violated_ = 0;
   // repairAtFixedPrimal (user-solution dual re-derivation) -- kept apart from

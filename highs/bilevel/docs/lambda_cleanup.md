@@ -307,8 +307,8 @@ call is one cold solve from the slack basis (< 0.5 ms on these trees); on
 the W1 instances no donor basis exists (the root overlay worker is
 work-clamped and never optimal on co-100, and a restart changes the
 structure).  Skipping the solve when one pair is violated
-(`HBS_LAMBDA_CLEANUP_SKIP_SINGLE`) changes trees through the warm-start
-chain and is not seed-robust (lseu 0.91, enigma-0.5 1.10).
+(`HBS_LAMBDA_CLEANUP_SKIP_SINGLE`) changed trees through the warm-start
+chain and was not seed-robust (lseu 0.91, enigma-0.5 1.10); removed in R54.
 
 ## Vertex tie-break (`HBS_LAMBDA_CLEANUP_TIEBREAK`, R52 2026-10-25; removed in R53)
 

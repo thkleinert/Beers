@@ -704,7 +704,6 @@ static bool buildWorkerLp(const HighsLambdaCleanup& lc,
   if (worker.clamp && worker.tick_budget > 0.0)
     worker.stop_tick = worker.tick_budget;
   worker.elastic = elastic;
-  worker.ever_optimal = false;
   worker.cost_cols.clear();
   worker.elastic_lo.clear();
   worker.elastic_hi.clear();
@@ -950,19 +949,6 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   if (cleanupBackoff() && worker.skip_left > 0) {
     --worker.skip_left;
     ++futile_skips_;
-    return Result::kFallback;
-  }
-  // HBS_LAMBDA_CLEANUP_SKIP_SINGLE=1 (R42, default off): with exactly one
-  // raw-violated pair the cleaned duals cannot change the branching pick
-  // (the candidates are a subset of the violated pairs), so the solve is
-  // skipped and the caller ranks raw.  Gives up what such a call can
-  // still deduce -- a gap-zero overlay incumbent or an infeasibility
-  // prune -- and the next call starts from an older basis, so trees
-  // change.  Unclamped (tree) workers only.
-  static const bool skip_single = highs::bilevel::util::hbs_env_on(
-      "HBS_LAMBDA_CLEANUP_SKIP_SINGLE", false);
-  if (skip_single && num_violated == 1 && !worker.clamp) {
-    ++single_skips_;
     return Result::kFallback;
   }
   ++calls_;
@@ -1575,25 +1561,13 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
        result.status == LpStatus::kTimeLimit)) {
     worker.futile_streak = std::min(worker.futile_streak + 1, 10);
     worker.skip_left = ((int64_t)1 << worker.futile_streak) - 1;
-    // HBS_LAMBDA_CLEANUP_GIVEUP=<k> (R34, 0 = off): after k consecutive
-    // futile calls on an LP that has never been solved to optimality the
-    // worker stops calling it (until a rebuild).
-    static const int giveup = [] {
-      const char* e = std::getenv("HBS_LAMBDA_CLEANUP_GIVEUP");
-      return e ? std::max(0, std::atoi(e)) : 0;
-    }();
-    if (giveup > 0 && !worker.ever_optimal && worker.futile_streak >= giveup)
-      worker.skip_left = std::numeric_limits<int64_t>::max();
     ++futile_calls_;
     ++fallbacks_;
     ++fallback_iterlimit_;
     time_ += mipdata.mipsolver.timer_.read() - t0;
     return Result::kFallback;
   }
-  if (result.status == LpStatus::kOptimal) {
-    worker.futile_streak = 0;
-    if (!worker.clamp) worker.ever_optimal = true;
-  }
+  if (result.status == LpStatus::kOptimal) worker.futile_streak = 0;
   if (result.status != LpStatus::kOptimal) {
     // The persistent warm basis degrades under the stream of exact ub=0
     // fixings (observed as kUnknown verdicts on a 106-column LP that is
@@ -1612,7 +1586,6 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     return Result::kFallback;
   }
   const bool ok = result.status == LpStatus::kOptimal;
-  if (ok && !worker.clamp) worker.ever_optimal = true;
   // Status of the REAL system, before the mixed-row probe below can overwrite
   // it; the fallback counters classify against this.
   const LpStatus st_real = result.status;

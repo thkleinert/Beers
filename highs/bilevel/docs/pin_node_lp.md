@@ -537,8 +537,9 @@ probe fingerprint on 80 seed pairs, `mip-lp` checks identical):
 Effect (5 seeds x 16 instances, against `1ab45af2a`): lane time sp98ic
 0.780, sp97ar 0.756, cap6000-0.9 0.915, ic97 0.932, small cleanup LPs
 unchanged; B&B sp98ic 0.975, sp97ar 0.973, all 80 runs 1.001 (noise; a
-re-run of the small ones in swapped order gives 1.000).  Opt-in
-`HBS_LAMBDA_CLEANUP_SKIP_SINGLE` (see solver_options) is not seed-robust.
+re-run of the small ones in swapped order gives 1.000).  Skipping the
+solve with one violated pair (`HBS_LAMBDA_CLEANUP_SKIP_SINGLE`) was not
+seed-robust and was removed in R54; see [measured negatives](measured_negatives.md#lambda-cleanup-lane-on-small-lp-trees-r42-2026-10-25).
 Measured negative (measured_negatives): bound edits before cost edits
 (dual, then primal phase 2), a higher eta-work refactor trigger, dual-only
 method, parent-basis jump starts, and the edit-API ceiling (B&B 0.975-1.006

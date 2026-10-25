@@ -736,8 +736,13 @@ costs more than it saves on these LPs: time 1.01-1.60x except enigma-0.9
 written into the HiGHS model directly, 3 seeds x 8 trees): B&B
 0.975-1.006, lane 0.90-1.00 -- not worth a deferred-edit layer over every
 backend entry point.  **`HBS_LAMBDA_CLEANUP_SKIP_SINGLE`** (skip the solve
-with one violated pair) stays opt-in: seed panel B&B 0.995 over 80 runs,
-lseu 0.909 but enigma-0.5 1.100 (nodes 1.105).
+with one violated pair; R42 replay, seed 0: 16 % of enigma-0.9's calls
+and 24 % of its lane time, lseu 13 % / 9 %): seed panel (seeds 0-4, 16
+instances) B&B 0.995 over 80 runs, 24 wins / 14 losses beyond 2 %, lseu
+0.909 (nodes 0.932), 2AP05 0.968, but enigma-0.5 1.100 (nodes 1.105),
+plusBCP 1.010, cap6000-0.9 1.019; the next call starts from an older basis,
+so trees change on every small-LP instance.  Not seed-robust; code removed
+in R54.
 
 ### Small-LP per-node overhead (R40, 2026-10-25)
 
@@ -888,9 +893,11 @@ saves 9 % of a futile call but moves where long progress calls stop
 **The give-up as a default** (`HBS_LAMBDA_CLEANUP_GIVEUP=3`, seed panel 0-4): more
 nodes on nursesched-medium / s250r10 on every seed but no gap or time gain, and on co-100
 seed 2 the worker gave up before its first optimum and lost the overlay incumbent (gap
-0.0558 -> 0.208 %); stays opt-in. **The lane extension floor as a default**
+0.0558 -> 0.208 %); seed 0 it cut cleanup time on nursesched-medium 71.7 -> 18.6 s
+and s250r10 137.7 -> 64.0 s with identical final gaps.  No time or gap gain on the
+panel; code removed in R54. **The lane extension floor as a default**
 (`HBS_PIN_CLEANUP_EXTEND_MIN=0`): pooled gap 0.927 but air04-0.1 B&B 1.15x (4 of 5 seeds
-slower); stays opt-in. Kept opt-in: `HBS_LAMBDA_CLEANUP_GIVEUP`,
+slower); stays opt-in. Kept opt-in:
 `HBS_PIN_CLEANUP_EXTEND_MIN`, `HBS_PIN_ROW_POOL_TRIGGER`; proposed default
 `HBS_LAMBDA_CLEANUP_PV_INCR=1` (see solver_options).
 
