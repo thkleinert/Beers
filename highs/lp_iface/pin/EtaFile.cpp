@@ -4,6 +4,9 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <new>
 
 namespace pinlp {
 
@@ -28,22 +31,32 @@ void EtaFile::reset(int m, bool rowIndex) {
   slotSerial_[0] = nextFactorSerial();
   prefixP_[0] = 0;
   growth_[0] = 0.0;
-  if (rowIndex_) {
-    if (rowList_.size() < size_t(m)) rowList_.resize(size_t(m));
-    if (rowCount_.size() != size_t(m)) rowCount_.assign(size_t(m), 0);
-    for (int32_t i : rowTouched_) {
-      if (size_t(i) < rowList_.size()) rowList_[size_t(i)].clear();
-      if (size_t(i) < rowCount_.size()) rowCount_[size_t(i)] = 0;
-    }
-  } else {
-    for (int32_t i : rowTouched_) {
-      if (size_t(i) < rowList_.size()) rowList_[size_t(i)].clear();
-      if (size_t(i) < rowCount_.size()) rowCount_[size_t(i)] = 0;
-    }
+  // The segments keep their place and capacity (like per-row vectors).
+  for (int32_t i : rowTouched_) {
+    RowSeg& seg = rowSeg_[size_t(i)];
+    seg.len = seg.count = 0;
   }
+  if (rowIndex_ && rowSeg_.size() < size_t(m)) rowSeg_.resize(size_t(m), RowSeg{0, 0, 0, 0});
   rowTouched_.clear();
   rowTruncated_ = false;
   rowUsed_ = 0;
+  genNext_ = 1;
+}
+
+EtaFile::RowPool::~RowPool() { std::free(raw_); }
+
+void EtaFile::RowPool::reserve(size_t n, size_t keep) {
+  if (n <= capacity_) return;
+  n = (n + 3) & ~size_t(3);
+  void* raw = std::malloc(n * sizeof(RowEntry) + 64);
+  if (!raw) throw std::bad_alloc();
+  const uintptr_t aligned = (reinterpret_cast<uintptr_t>(raw) + 63) & ~uintptr_t(63);
+  RowEntry* const p = reinterpret_cast<RowEntry*>(aligned);
+  if (keep) std::memcpy(p, data_, keep * sizeof(RowEntry));
+  std::free(raw_);
+  raw_ = raw;
+  data_ = p;
+  capacity_ = n;
 }
 
 bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
@@ -59,6 +72,8 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
     pVal_.resize(room + room / 2);
   }
   const uint64_t serial = nextFactorSerial();
+  if (rowIndex_ && genNext_ == UINT32_MAX) rebuildRows();
+  const uint32_t gen = genNext_++;
   int32_t end = begin;
   double maxAbs = std::fabs(pv);
   const double drop = tol.drop;
@@ -72,7 +87,7 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
       pVal[end] = a;
       ++end;
       maxAbs = std::max(maxAbs, std::fabs(a));
-      pushRow(i, j, serial, a);
+      pushRow(i, j, gen, a);
     };
     if (eta.indexed()) {
       const int32_t* const idx = eta.index();
@@ -80,7 +95,7 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
     } else {
       for (int i = 0, n = eta.dim(); i < n; ++i) put(i);
     }
-    pushRow(p, j, serial, pv);
+    pushRow(p, j, gen, pv);
   } else {
     auto put = [&](int i) {
       const double a = v[i];
@@ -101,24 +116,64 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
   pivotPos_[size_t(j)] = p;
   pivotVal_[size_t(j)] = pv;
   slotSerial_[size_t(j)] = serial;
+  slotGen_[size_t(j)] = gen;
   prefixP_[size_t(j)] = prefixP_[size_t(t_)] + int64_t(end);
   growth_[size_t(j)] = std::max(growth_[size_t(t_)], maxAbs / std::fabs(pv));
   t_ = j;
   return true;
 }
 
-void EtaFile::pushRow(int i, int32_t slot, uint64_t serial, double value) {
-  std::vector<RowEntry>& row = rowList_[size_t(i)];
-  if (rowCount_[size_t(i)] == 0) rowTouched_.push_back(i);
-  ++rowCount_[size_t(i)];
+void EtaFile::pushRow(int i, int32_t slot, uint32_t gen, double value) {
+  RowSeg& seg = rowSeg_[size_t(i)];
+  if (seg.count == 0) rowTouched_.push_back(i);
+  ++seg.count;
   ++rowUsed_;
-  // Dead tail: slots >= the new one (truncated) or stale serials; only
+  // Dead tail: slots >= the new one (truncated) or stale generations; only
   // possible after a truncation since the reset.
   if (rowTruncated_) {
-    const uint64_t* const ser = slotSerial_.data();
-    while (!row.empty() && (row.back().slot >= slot || ser[row.back().slot] != row.back().serial)) row.pop_back();
+    const uint32_t* const g = slotGen_.data();
+    const RowEntry* const row = pool_.data() + seg.begin;
+    while (seg.len > 0) {
+      const RowEntry& b = row[seg.len - 1];
+      if (b.slot < slot && g[b.slot] == b.gen) break;
+      --seg.len;
+    }
   }
-  row.push_back(RowEntry{slot, serial, value});
+  if (seg.len == seg.cap) growRow(seg);
+  pool_.data()[seg.begin + seg.len] = RowEntry{slot, gen, value};
+  ++seg.len;
+}
+
+void EtaFile::growRow(RowSeg& seg) {
+  const int32_t cap = seg.cap ? 2 * seg.cap : 4;
+  const size_t need = size_t(poolEnd_) + size_t(cap);
+  if (pool_.capacity() < need) pool_.reserve(std::max(need, 2 * pool_.capacity()), size_t(poolEnd_));
+  RowEntry* const pool = pool_.data();
+  if (seg.len) std::memcpy(pool + poolEnd_, pool + seg.begin, size_t(seg.len) * sizeof(RowEntry));
+  seg.begin = poolEnd_;
+  seg.cap = cap;
+  poolEnd_ += cap;
+}
+
+void EtaFile::rebuildRows() {
+  // Fresh lists of the live slots 1..t with generations 1..t (ascending
+  // slots per row, no dead tails); the work counts are kept.
+  for (int32_t i : rowTouched_) rowSeg_[size_t(i)].len = 0;
+  auto put = [this](int i, int32_t slot, uint32_t gen, double value) {
+    RowSeg& seg = rowSeg_[size_t(i)];
+    if (seg.len == seg.cap) growRow(seg);
+    pool_.data()[seg.begin + seg.len] = RowEntry{slot, gen, value};
+    ++seg.len;
+  };
+  for (int j = 1; j <= t_; ++j) {
+    const uint32_t gen = uint32_t(j);
+    slotGen_[size_t(j)] = gen;
+    for (int32_t e = start_[size_t(j) - 1], end = start_[size_t(j)]; e < end; ++e)
+      put(pIdx_[size_t(e)], j, gen, pVal_[size_t(e)]);
+    put(pivotPos_[size_t(j)], j, gen, pivotVal_[size_t(j)]);
+  }
+  genNext_ = uint32_t(t_) + 1;
+  rowTruncated_ = false;
 }
 
 void EtaFile::growSlots(int j) {
@@ -127,6 +182,7 @@ void EtaFile::growSlots(int j) {
   pivotPos_.resize(sz);
   pivotVal_.resize(sz);
   slotSerial_.resize(sz);
+  slotGen_.resize(sz);
   prefixP_.resize(sz);
   growth_.resize(sz);
 }
@@ -194,18 +250,18 @@ int64_t EtaFile::applyBackwardRows(IndexedVector& c) const {
   for (int j = 1; j <= t_; ++j) acc[j] = 0;
   const double* const cv = c.values();
   const int32_t* const cidx = c.index();
-  const uint64_t* const ser = slotSerial_.data();
+  const uint32_t* const gen = slotGen_.data();
   const int t = t_;
-  const int32_t* const rowCount = rowCount_.data();
-  const std::vector<RowEntry>* const lists = rowList_.data();
+  const RowSeg* const seg = rowSeg_.data();
+  const RowEntry* const pool = pool_.data();
   for (int k = 0, n = c.count(); k < n; ++k) {
     const int i = cidx[k];
     const double ci = cv[i];
     if (ci == 0) continue;
-    work += rowCount[i];
-    for (const RowEntry& re : lists[i]) {
-      if (re.slot > t || ser[re.slot] != re.serial) break;
-      acc[re.slot] += re.value * ci;
+    work += seg[i].count;
+    for (const RowEntry *re = pool + seg[i].begin, *end = re + seg[i].len; re < end; ++re) {
+      if (re->slot > t || gen[re->slot] != re->gen) break;
+      acc[re->slot] += re->value * ci;
     }
   }
   for (int j = t; j >= 1; --j) {
@@ -220,10 +276,10 @@ int64_t EtaFile::applyBackwardRows(IndexedVector& c) const {
     const double delta = nv - old;
     if (delta == 0) continue;
     c.set(p, nv);
-    work += rowCount[p];
-    for (const RowEntry& re : lists[p]) {
-      if (re.slot >= j || ser[re.slot] != re.serial) break;
-      acc[re.slot] += re.value * delta;
+    work += seg[p].count;
+    for (const RowEntry *re = pool + seg[p].begin, *end = re + seg[p].len; re < end; ++re) {
+      if (re->slot >= j || gen[re->slot] != re->gen) break;
+      acc[re->slot] += re->value * delta;
     }
   }
   return work;

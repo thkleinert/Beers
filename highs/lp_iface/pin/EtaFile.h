@@ -11,10 +11,14 @@
 // After truncation the pool is reused from start[t'] on, so the live eta
 // work E = start[t] is a function of the live state only.
 //
-// Row index (5.3): per-row contiguous lists of (slot, value, serial),
+// Row index (5.3): per-row contiguous lists of (slot, value, generation),
 // ascending in slot (R4; was singly linked lists over one pool); appends
-// add the off-pivot entries and the pivot entry.  An entry is live iff
-// slot <= t and slotSerial[slot] == serial.  Before an append to a row,
+// add the off-pivot entries and the pivot entry.  R57: the lists are
+// segments of one flat pool (16-byte entries, capacities of 4 entries
+// doubling, a full segment moves to the pool end; segments keep their
+// place across resets, as the per-row vectors kept their capacity), and an entry carries the 32-bit generation of its append (one
+// counter per epoch) instead of the slot serial.  An entry is live iff
+// slot <= t and slotGen[slot] == gen.  Before an append to a row,
 // its dead tail (slot >= the new slot, or a stale serial) is popped, so a
 // row is always a live prefix followed by a dead tail (truncation only
 // kills slots above t): traversals stop at the first dead entry, and the
@@ -24,6 +28,8 @@
 // linked lists (bitwise identical results).  The work counts and the
 // refactor trigger use the linked-list lengths (rowCount_: entries ever
 // appended to the row since reset; rowUsed_: the pool size), as before.
+// A generation counter about to wrap rebuilds the live lists (once per
+// 2^32 appends of one epoch).
 // It is maintained whenever enabled at reset (simplest: the decision which
 // BTRAN path to use is then per call, from E, t and the rhs density).
 #ifndef LP_IFACE_PIN_ETA_FILE_H_
@@ -65,6 +71,11 @@ class EtaFile {
   bool append(int p, const IndexedVector& eta, const Tolerances& tol);
   // Drops slots above t (t <= count()).  O(count() - t).
   void truncate(int t);
+  // Test hook: the generation counter jumps forward to g (never back); at
+  // UINT32_MAX the next append rebuilds the row lists, as a wrap does.
+  void setNextGenerationForTest(uint32_t g) {
+    if (g > genNext_) genNext_ = g;
+  }
 
   // x <- E_t^{-1} ... E_1^{-1} x (FTRAN pass, after the B0 solve).
   // Returns the eta entries touched (slots whose pivot component is
@@ -94,15 +105,45 @@ class EtaFile {
   std::vector<double> growth_;    // per slot: max growth of slots 1..j
   std::vector<int32_t> pIdx_;
   DoubleArray pVal_;
-  // Row index (R4: contiguous per-row lists, see the file comment).
+  // Row index (R4 contiguous per-row lists in one flat pool, R57; see the
+  // file comment).
   struct RowEntry {
     int32_t slot;
-    uint64_t serial;
+    uint32_t gen;
     double value;
   };
-  void pushRow(int i, int32_t slot, uint64_t serial, double value);
-  std::vector<std::vector<RowEntry>> rowList_;
-  std::vector<int32_t> rowCount_;   // linked-list length (work counts)
+  struct RowSeg {
+    int32_t begin;  // pool offset of the row's list
+    int32_t len;    // entries in the list (live prefix + dead tail)
+    int32_t cap;    // pool entries reserved at begin
+    int32_t count;  // linked-list length (work counts)
+  };
+  // 64-byte aligned pool of row entries (capacity only grows).
+  class RowPool {
+   public:
+    RowPool() = default;
+    RowPool(const RowPool&) = delete;
+    RowPool& operator=(const RowPool&) = delete;
+    ~RowPool();
+    RowEntry* data() { return data_; }
+    const RowEntry* data() const { return data_; }
+    // Ensures capacity >= n entries, keeping the first `keep` entries.
+    void reserve(size_t n, size_t keep);
+    size_t capacity() const { return capacity_; }
+
+   private:
+    RowEntry* data_ = nullptr;
+    void* raw_ = nullptr;
+    size_t capacity_ = 0;
+  };
+  void pushRow(int i, int32_t slot, uint32_t gen, double value);
+  void growRow(RowSeg& seg);
+  void rebuildRows();
+  RowPool pool_;
+  int32_t poolEnd_ = 0;
+  std::vector<RowSeg> rowSeg_;
+  std::vector<uint32_t> slotGen_;   // per slot: generation of its append
+  uint32_t genNext_ = 1;
   std::vector<int32_t> rowTouched_; // rows with entries since reset
   int32_t rowUsed_ = 0;
   bool rowTruncated_ = false;  // a truncation since the reset (dead tails possible)

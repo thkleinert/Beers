@@ -144,6 +144,19 @@ class IndexedVector {
   }
   // Leaves indexed mode (index maintenance stops until reindex()).
   void dropIndex() { indexed_ = false; }
+  // Kernel interface (R57): the caller zeroed every listed position (every
+  // position when not indexed); the vector is clear.
+  void markCleared() {
+    count_ = 0;
+    indexed_ = true;
+  }
+  // Index capacity of indexed mode: an append beyond it leaves the mode.
+  int limit() const { return limit_; }
+  // Kernel interface (R57): val[i] is 0 and v is not; same as add(i, v).
+  void addFresh(int i, double v) {
+    append(i);
+    val_.data()[i] = v;
+  }
   // Copies values and index of other (same dim); this must be clear.
   void copyFrom(const IndexedVector& other);
 

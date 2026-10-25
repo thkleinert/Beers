@@ -434,7 +434,7 @@ void BasisFactor::finishColumn(IndexedVector& out, SolveClass cls) {
   const int32_t* const aStart = e.a21Col.start.data();
   const int32_t* const aTarget = e.a21Col.target.data();
   const double* const aValue = e.a21Col.value.data();
-  const double* const w = work_.values();
+  double* const w = work_.values();
   // Index maintenance only pays when the result stays sparse: bound the
   // result size by the touched x_S and their A21 lengths (O(count)).
   bool sparse = work_.indexed();
@@ -454,6 +454,7 @@ void BasisFactor::finishColumn(IndexedVector& out, SolveClass cls) {
       const int t = idx[a];
       const double wt = w[t];
       if (wt == 0) continue;
+      w[t] = 0;  // R57: the pivot-space vector is cleared on the way
       out.add(posOfPivot[t], wt);
       const int c = colOfPiv[t];
       for (int32_t q = aStart[c], end = aStart[c + 1]; q < end; ++q)
@@ -466,6 +467,7 @@ void BasisFactor::finishColumn(IndexedVector& out, SolveClass cls) {
     auto expand = [&](int t) {
       const double wt = w[t];
       if (wt == 0) return;
+      w[t] = 0;
       ov[posOfPivot[t]] += wt;
       const int c = colOfPiv[t];
       for (int32_t q = aStart[c], end = aStart[c + 1]; q < end; ++q)
@@ -478,7 +480,7 @@ void BasisFactor::finishColumn(IndexedVector& out, SolveClass cls) {
       for (int t = 0, k = e.k; t < k; ++t) expand(t);
     }
   }
-  work_.clear();
+  work_.markCleared();
   {
     const uint64_t c0 = tsc();
     const int64_t w = e.etas.applyForward(out);
@@ -595,25 +597,45 @@ void BasisFactor::solveRowE(IndexedVector& c, IndexedVector& y, SolveClass cls) 
   const int32_t* const aStart = e.a21RowStart.data();
   const int32_t* const aPivot = e.a21RowPivot.data();
   const double* const aValue = e.a21RowValue.data();
-  const double* const cv = c.values();
+  double* const cv = c.values();
+  // R57: y's entries are written once each (the logical rows of R2 here,
+  // the R1 rows of the pivots below: disjoint), so the final drop of tiny
+  // entries is applied as they are written.  nw counts the writes the
+  // unfused form appended (v != 0): beyond y's index capacity that form
+  // ended non-indexed and its pack rebuilt the index by position, which
+  // the end of this function then repeats.
+  const double drop = tol_.drop;
+  int nw = 0;
+  auto putY = [&](int i, double v) {
+    if (v == 0) return;
+    ++nw;
+    if (std::fabs(v) < drop) return;
+    y.addFresh(i, v);
+  };
   auto gather = [&](int r) {
     const double v = cv[r];
     const int t0 = pivotOfPos[r];
     if (t0 >= 0) {
       work_.add(t0, v);
     } else {
-      y.add(head0[r] - n, -v);
+      putY(head0[r] - n, -v);
       for (int32_t q = aStart[r], end = aStart[r + 1]; q < end; ++q)
         work_.add(aPivot[q], aValue[q] * v);
     }
   };
   if (c.indexed()) {
+    // c is consumed: its listed positions are zeroed on the way.
     const int32_t* const idx = c.index();
-    for (int a = 0, na = c.count(); a < na; ++a)
-      if (cv[idx[a]] != 0) gather(idx[a]);
+    for (int a = 0, na = c.count(); a < na; ++a) {
+      const int r = idx[a];
+      if (cv[r] != 0) gather(r);
+      cv[r] = 0;
+    }
+    c.markCleared();
   } else {
     for (int r = 0; r < m; ++r)
       if (cv[r] != 0) gather(r);
+    c.clear();
   }
   PathState* const ps = paths_[int(cls)];
   if (e.k) {
@@ -625,19 +647,27 @@ void BasisFactor::solveRowE(IndexedVector& c, IndexedVector& y, SolveClass cls) 
     eprof_.minorCycles[4] += tsc() - m1;
     noteMinor();
   }
-  const double* const w = work_.values();
+  double* const w = work_.values();
   const int32_t* const rowOfPivot = e.rowOfPivot.data();
+  // The pivot-space vector is cleared on the way (R57).
   if (work_.indexed()) {
     const int32_t* const idx = work_.index();
-    for (int a = 0, na = work_.count(); a < na; ++a)
-      if (w[idx[a]] != 0) y.add(rowOfPivot[idx[a]], w[idx[a]]);
+    for (int a = 0, na = work_.count(); a < na; ++a) {
+      const int t = idx[a];
+      putY(rowOfPivot[t], w[t]);
+      w[t] = 0;
+    }
   } else {
-    for (int t = 0; t < e.k; ++t)
-      if (w[t] != 0) y.add(rowOfPivot[t], w[t]);
+    for (int t = 0; t < e.k; ++t) {
+      putY(rowOfPivot[t], w[t]);
+      w[t] = 0;
+    }
   }
-  work_.clear();
-  c.clear();
-  y.pack(tol_.drop);
+  work_.markCleared();
+  if (nw > y.limit()) {
+    y.dropIndex();
+    y.pack(drop);
+  }
   noteSolve(y, cls);
 }
 

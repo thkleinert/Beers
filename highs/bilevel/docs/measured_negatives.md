@@ -640,6 +640,32 @@ built by m FTRANs of unit vectors** instead of row blocks: 2x the build
 default** (13 x 5 panel): B&B 0.997 with enigma-0.5 1.034, lseu 1.027,
 cap6000-0.9 1.039 against enigma-0.9 0.927 -- tree changes, not seed-robust.
 
+### Engine iteration leftovers (R57, 2026-10-25)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R57-engine-iteration-leftovers.md`
+(patches under `r57/scripts/rej-*.patch`).  All bitwise by construction;
+timing by the lane replay (deterministic, identical iterations) and node
+panels with the arms run concurrently.  **A nonzero bit mask in the
+dense triangular loop** (SSE2 compare per 16-block, visit only the set
+bits in scan order, re-read the mask after a line was applied): lane
+us/call 1.005-1.021 (plusBCP 1.021, 2AP05 1.017); **only for blocks with
+<= 4 nonzeros**: 0.996-1.014 -- the branchy per-entry scan is not the
+cost.  **The flat row pool emptied per epoch** (segments regrown at every
+refactor): lane 1.006-1.014; kept with segments that persist.  **The
+column FTRAN of a_q and the DSE FTRAN of rho in one pass** (two
+pivot-space vectors, one sweep over the eta slots with the two divisions
+independent, the tau part's path states and work counts withdrawn when
+the alpha check rejects the pivot): node panel 1.000 against the same
+code without it (2 / 2 of 24) -- the shared work is loop control, not
+arithmetic.  **Skipping zero components in the dot-path eta BTRAN**
+(bitwise: the sum starts at +0 and is never -0, so val * (+-0) changes
+nothing for finite stored values): branchy 1.011-1.034 lane, node panel
+1.012 (0 / 6); branch-free compaction of the nonzero terms before the add
+chain 1.000-1.013 -- the add chain is not the bottleneck.  **A lazily
+built row index** (catch up at the first row-path BTRAN): probe counts
+show 67-92 % of the pushes are needed anyway (8-33 % saved of a ~2 %
+item); not built.
+
 ### Verification and exit scans on large KKT node LPs (R48, 2026-10-25)
 
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R48-large-kkt-verification-exit-scan.md`.
