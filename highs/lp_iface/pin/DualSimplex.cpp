@@ -158,6 +158,7 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_PERTURB_UNIFORM")) perturbUniform = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_TIES")) perturbTies = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_BASIC")) perturbBasic = std::atoi(e) != 0;
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_SHADOW")) perturbShadow = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_MININF")) perturbMinInfeas = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_LAZY")) perturbLazyStall = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_MULT")) entryPerturbMultiplier = std::atof(e);
@@ -521,6 +522,7 @@ void DualSimplex::placeNonbasic(int v) {
 }
 
 void DualSimplex::setStatusFromBasis(const LpBasis& basis) {
+  dropShadow();
   DualState& s = state_;
   const int nm = n_ + m_;
   const bool ok = basis.valid && int(basis.col_status.size()) == n_ &&
@@ -569,6 +571,7 @@ void DualSimplex::setStatusFromBasis(const LpBasis& basis) {
 
 bool DualSimplex::refactorAndRecompute(bool computeDuals) {
   DualState& s = state_;
+  dropShadow();
   const RefactorReason why = factor_.hasFactor() ? factor_.refactorReason() : RefactorReason::kNone;
   std::vector<BasisFactor::Replacement> repl;
   invalidateVerifyBase();
@@ -714,6 +717,7 @@ void DualSimplex::recomputePrimal() {
 }
 
 void DualSimplex::recomputeDuals(bool measureDrift) {
+  dropShadow();
   DualState& s = state_;
   invalidateVerifyBase();
   rowRhs_.clear();
@@ -1059,6 +1063,7 @@ void DualSimplex::shiftUnboxedWrongSigns() {
 }
 
 void DualSimplex::startPhase1() {
+  dropShadow();
   DualState& s = state_;
   const int nm = n_ + m_;
   ++counters_.phase1Runs;
@@ -1110,6 +1115,7 @@ void DualSimplex::startPhase1() {
 }
 
 void DualSimplex::endPhase1(bool move) {
+  dropShadow();
   DualState& s = state_;
   const int nm = n_ + m_;
   phase1Active_ = false;
@@ -1277,7 +1283,13 @@ bool DualSimplex::removeShifts() {
     if (v >= n_) touchDualRow(v - n_);  // see addShift
   }
   s.shifted.clear();
-  if (incrementalShiftRemoval) {
+  if (shadowValid_ && incrementalShiftRemoval) {
+    // R45: the shadow duals are d without any shift (see perturbShadow).
+    s.d.swap(shadowD_);
+    shadowValid_ = false;
+    shadowRows_.clear();
+    ++counters_.shadowRemovals;
+  } else if (incrementalShiftRemoval) {
     // d_j = c_j - y^T a_j: a nonbasic cost change moves only its own d_j;
     // basic ones change c_B, hence y by dy (dy^T B = dc_B) and every d_j by
     // -dy^T a_j (one BTRAN + PRICE, as a dual update).  Exact in exact
@@ -2148,6 +2160,7 @@ bool DualSimplex::exchangeToBasis(const LpBasis& basis) {
 }
 
 void DualSimplex::finishExchangeInstall(const LpBasis& basis) {
+  dropShadow();
   PassScope p_(counters_, 5);
   DualState& s = state_;
   invalidateVerifyBase();
@@ -3746,6 +3759,7 @@ double DualSimplex::scaledObjectiveToOriginal() const {
 }
 
 void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
+  dropShadow();
   flushPositionX();
   CycleScope scope_(counters_.extraCycles[4]);
   if (perturbAdapt == 2 && solveIterations_ >= perturbAdaptMinIters) {
@@ -4026,6 +4040,14 @@ void DualSimplex::perturbAtEntry(bool repair) {
     }
   }
   ++counters_.entryPerturbations;
+  if (perturbShadow && !shadowValid_ && s.shifted.empty() && !phase1Active_ && !needPhase1_ &&
+      artCount_ == 0) {
+    shadowD_.resize(s.d.size());
+    std::copy(s.d.data(), s.d.data() + s.d.size(), shadowD_.data());
+    shadowRows_.clear();
+    shadowValid_ = true;
+    ++counters_.shadowSolves;
+  }
   for (const int32_t j : perturbCand_) {
     const double xi = shiftOf(j);
     if (xi == 0) continue;
@@ -4050,7 +4072,10 @@ void DualSimplex::perturbAtEntry(bool repair) {
     }
     if (vBaseValid_) {
       const int32_t* const ri = rho_.index();
-      for (int a = 0, c = rho_.count(); a < c; ++a) touchDualRow(ri[a]);
+      if (shadowValid_)
+        shadowRows_.insert(shadowRows_.end(), ri, ri + rho_.count());
+      else
+        for (int a = 0, c = rho_.count(); a < c; ++a) touchDualRow(ri[a]);
     }
     const double* const av = alphaRow_.values();
     const int32_t* const ai = alphaRow_.index();
@@ -4949,10 +4974,24 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     CycleScope us_(counters_.extraCycles[13]);
     const uint64_t tu0_ = pinTimers() ? cycles() : 0;
     // Dual update.
+    // R45 shadow duals: the same pivot with the copy's own step.
+    double shadowTheta = 0;
+    if (shadowValid_) {
+      const double aq = alphaRow_.values()[q];
+      shadowTheta = aq != 0 ? shadowD_[size_t(q)] / aq : 0.0;
+      if (shadowTheta != 0) {
+        const double* const av = alphaRow_.values();
+        const int32_t* const ai = alphaRow_.index();
+        double* const d0 = shadowD_.data();
+        for (int a = 0, c = alphaRow_.count(); a < c; ++a) d0[ai[a]] -= shadowTheta * av[ai[a]];
+      }
+      shadowD_[size_t(q)] = 0;
+      shadowD_[size_t(p)] = -shadowTheta;
+    }
     if (vBaseValid_) {
       // Verification base: y moves on supp(rho) (and on the rows of a
       // logical p / q); x moves on supp(alphaCol) and at p, q.
-      if (thetaD != 0) {
+      if (thetaD != 0 || shadowTheta != 0) {
         const int32_t* const ri = rho_.index();
         for (int a = 0, c = rho_.count(); a < c; ++a) touchDualRow(ri[a]);
       }
@@ -5306,6 +5345,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
 
 
 int DualSimplex::primalCleanup(const PinRequest& req) {
+  dropShadow();
   CycleScope scope_(counters_.extraCycles[2]);
   DualState& s = state_;
   ++counters_.primalCleanups;
@@ -6000,6 +6040,7 @@ bool DualSimplex::primalRay(std::vector<double>& ray) const {
 }
 
 int DualSimplex::primalPhase2(const PinRequest& req) {
+  dropShadow();
   CycleScope scope_(counters_.extraCycles[2]);
   DualState& s = state_;
   ++counters_.primalRuns;
@@ -6769,6 +6810,7 @@ void DualSimplex::buildEligibleFull() {
 }
 
 void DualSimplex::relayout(const LpData& next, const std::vector<int32_t>& newOfOld) {
+  dropShadow();
   phase1Resume_ = false;
   DualState& s = state_;
   const int n = n_, mOld = m_, mNew = next.numRow();
@@ -6927,6 +6969,7 @@ void DualSimplex::relayout(const LpData& next, const std::vector<int32_t>& newOf
 }
 
 bool DualSimplex::exchangeInSlacks(const std::vector<int32_t>& rows, const uint8_t* del) {
+  dropShadow();
   BasisFactor::WorkPause workPause_(factor_);
   DualState& s = state_;
   const double* const colNorm2 = lp_.colNorm2();

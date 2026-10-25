@@ -271,6 +271,8 @@ struct Counters {
   int64_t perturbFreeSkips = 0;     // R2 solves left unperturbed by the sticky free-column rule
   int64_t entryPerturbations = 0;  // solves perturbed at entry
   int64_t entryShifts = 0;         // ... columns shifted
+  int64_t shadowSolves = 0;        // R45: solves that kept the shadow duals (perturbShadow)
+  int64_t shadowRemovals = 0;      // ... shift removals that took them (no BTRAN/PRICE)
   int64_t cutoffChecks = 0;
   int64_t cutoffNoClaim = 0;     // ... L(y) not finite (infinite side)
   int64_t cutoffBelow = 0;       // ... finite L(y) at or below the cutoff
@@ -859,6 +861,17 @@ class DualSimplex {
   // 1.15x / 1.36x): they save per-solve work but lose the optimal-face
   // vertex the full entry perturbation selects.
   bool perturbBasic = true;
+  // R45 (HBS_PIN_PERTURB_SHADOW, default 0): shadow duals of the original
+  // costs.  When the entry perturbation is applied to a state without
+  // shifts, d is copied (shadowD_) and every dual pivot of the solve also
+  // updates the copy with its own step (d_q / alpha_q of the copy).  The
+  // shift removal then takes the copy instead of the BTRAN of dc_B and the
+  // PRICE, and the rows the perturbation's y move touched are not handed
+  // to the incremental verification (the copy's y moved only by the
+  // pivots).  Any other change of d (refactor or fresh values, phase 1,
+  // primal pivots, basis installs) drops the copy and the removal runs as
+  // before.  Same values in exact arithmetic, different rounding.
+  bool perturbShadow = false;
   int perturbMinInfeas = 0;
   bool perturbLazyStall = false;
   double perturbScale = 100.0;
@@ -1582,6 +1595,19 @@ class DualSimplex {
   // entry perturbation visits only these; shiftOf is 0 elsewhere).
   std::vector<int32_t> perturbCand_;
   bool perturbCandValid_ = false;
+  // R45 shadow duals (perturbShadow): valid from the entry perturbation to
+  // the shift removal while only dual pivots changed d; the rows the
+  // perturbation's y move would have marked for the verification wait in
+  // shadowRows_ (marked when the copy is dropped).
+  DoubleArray shadowD_;
+  std::vector<int32_t> shadowRows_;
+  bool shadowValid_ = false;
+  void dropShadow() {
+    if (!shadowValid_) return;
+    shadowValid_ = false;
+    for (int32_t i : shadowRows_) touchDualRow(i);
+    shadowRows_.clear();
+  }
   // R45 polish check: the last successful verification followed a polish
   // check that found no basic beyond polishFraction * tolP (polishClean_),
   // so the next check needs only the basics changed since (vDirtyVars_).
