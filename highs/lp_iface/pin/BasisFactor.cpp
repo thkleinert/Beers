@@ -1612,7 +1612,7 @@ void BasisFactor::solveColumnFt(const IndexedVector& rhs, IndexedVector& out, So
   const int32_t* const cstart = lp_->colStart();
   const int32_t* const rindex = lp_->rowIndex();
   const double* const cval = lp_->colValue();
-  const double* const zv = z.values();
+  double* const zv = z.values();
   if (!z.indexed()) {
     ++ftStats_.denseU;
     ftStats_.denseUOut += z.count();
@@ -1670,9 +1670,17 @@ void BasisFactor::solveColumnFt(const IndexedVector& rhs, IndexedVector& out, So
     if (p >= 0 && pop[p] < 0) add(p, -bi);
   };
   const uint64_t e1 = tsc();
+  // R59: z is cleared on the way where the expansion visits every entry
+  // (the listed ones, or all of them); the posWritten pass visits only
+  // the pivots with A21 or appended terms and keeps the separate clear.
+  bool zCleared = false;
   if (z.indexed()) {
     const int32_t* const idx = z.index();
-    for (int a = 0, na = z.count(); a < na; ++a) expand(idx[a]);
+    for (int a = 0, na = z.count(); a < na; ++a) {
+      expand(idx[a]);
+      zv[idx[a]] = 0;
+    }
+    zCleared = true;
   } else if (posWritten) {
     // The pivots' own positions are written (each once; a pivot position
     // is never an A21 or b target, those hold no pivot).  The logical
@@ -1698,7 +1706,11 @@ void BasisFactor::solveColumnFt(const IndexedVector& rhs, IndexedVector& out, So
         }
     }
   } else {
-    for (int id = 0, d = ft.dim(); id < d; ++id) expand(id);
+    for (int id = 0, d = ft.dim(); id < d; ++id) {
+      expand(id);
+      zv[id] = 0;
+    }
+    zCleared = true;
   }
   const uint64_t e2 = tsc();
   if (rhs.indexed()) {
@@ -1708,7 +1720,10 @@ void BasisFactor::solveColumnFt(const IndexedVector& rhs, IndexedVector& out, So
     for (int i = 0; i < m; ++i) minusB(i);
   }
   const uint64_t e3 = tsc();
-  z.clear();
+  if (zCleared)
+    z.markCleared();
+  else
+    z.clear();
   const uint64_t e4 = tsc();
   out.pack(tol_.drop);
   noteEtaWork(w, cls);
@@ -1788,17 +1803,28 @@ void BasisFactor::solveRowFt(IndexedVector& c, IndexedVector& y, SolveClass cls)
   z.resizeKeep(e.k);
   if (e.k) e.minor.solveLowerT(z, ps[3], tol_, pathMode_, ws_);
   lastPivots_ = z.indexed() ? z.count() : e.k;
-  const double* const zv = z.values();
+  // R59: the pivot-space vector is cleared on the way (z has dimension k
+  // here: every listed entry, every entry when not indexed).
+  double* const zv = z.values();
   const int32_t* const rowOfPivot = e.rowOfPivot.data();
   if (z.indexed()) {
     const int32_t* const idx = z.index();
-    for (int a = 0, na = z.count(); a < na; ++a)
-      if (zv[idx[a]] != 0) y.add(rowOfPivot[idx[a]], zv[idx[a]]);
+    for (int a = 0, na = z.count(); a < na; ++a) {
+      const int t = idx[a];
+      const double x = zv[t];
+      if (x == 0) continue;
+      zv[t] = 0;
+      y.add(rowOfPivot[t], x);
+    }
   } else {
-    for (int t = 0; t < e.k; ++t)
-      if (zv[t] != 0) y.add(rowOfPivot[t], zv[t]);
+    for (int t = 0; t < e.k; ++t) {
+      const double x = zv[t];
+      if (x == 0) continue;
+      zv[t] = 0;
+      y.add(rowOfPivot[t], x);
+    }
   }
-  z.clear();
+  z.markCleared();
   y.pack(tol_.drop);
   noteEtaWork(w, cls);
   const uint64_t c3 = tsc();
