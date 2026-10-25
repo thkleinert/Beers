@@ -501,6 +501,50 @@ enigma-0.9 (cap) 0.931, lseu-0.9 0.938, ic97 0.953 (0.931 under a 300k-node
 cap), the other small-LP trees 0.95-0.98, the controls 0.96-1.00.  Rejected
 ideas are in [measured negatives](measured_negatives.md).
 
+## Lambda-cleanup lane on small-LP trees (R42, 2026-10-25)
+
+Anatomy at `1ab45af2a` (seed 0, `-r lp-lp -j 1`, a throw-away per-call
+instrument; report
+`~/benchmarks/pin-node-lp-20261018/reports/R42-cleanup-lane-small-lp.md`)
+on the R40 trees plus sp98ic / sp97ar: the lane is 12-32 % of B&B, one
+solved call per two nodes, 31-114 us per call on the small trees (cleanup
+LPs of 26-365 rows) and 580-850 us on sp98ic / sp97ar (5-7k rows, 11-15k
+columns).  The engine solve is 60-90 % of a small-tree call (4-21
+iterations, about 5 us each plus a 4-7 us fixed part); the rest is the
+LP-interface edits (3.3-4.6 us, HiGHS's set-form edit calls), the update
+compares, the pair pass and the extraction.  By solve path, the solves
+with cost-edit shifts (primal and dual infeasible after the edits) are
+21-51 % of the solves and 47-76 % of the engine time; jump calls (the
+previous call served another branch) are 17-32 % of the calls and 36-49 %
+of the time.  The lane's refactors are eta-work triggered (one per 15-48
+iterations).  On sp98ic / sp97ar most of a call is outside the engine: the
+pair pass, O(pairs) loops over the pair records, the row-side update and
+the infeasibility measures.
+
+Shipped (no knob; bitwise identical trees, LP and cleanup iterations and
+probe fingerprint on 80 seed pairs, `mip-lp` checks identical):
+- the violated-pair count and the weight pass from the incremental pair
+  pass (only the columns of re-evaluated pairs are re-summed, over their
+  pairs in ascending order, and compared);
+- extraction in place: no copy of the column values
+  (`HighsLambdaCleanup::cleanedFloat`), pair records read only for pairs
+  without a dual column;
+- `kLpHintNoQualityMeasures`: the lane skips its O(n + m) infeasibility
+  measures for `run()`'s solves;
+- the row-side update recomputes only rows whose fixed-entry values or
+  row-pair bounds changed.
+
+Effect (5 seeds x 16 instances, against `1ab45af2a`): lane time sp98ic
+0.780, sp97ar 0.756, cap6000-0.9 0.915, ic97 0.932, small cleanup LPs
+unchanged; B&B sp98ic 0.975, sp97ar 0.973, all 80 runs 1.001 (noise; a
+re-run of the small ones in swapped order gives 1.000).  Opt-in
+`HBS_LAMBDA_CLEANUP_SKIP_SINGLE` (see solver_options) is not seed-robust.
+Measured negative (measured_negatives): bound edits before cost edits
+(dual, then primal phase 2), a higher eta-work refactor trigger, dual-only
+method, parent-basis jump starts, and the edit-API ceiling (B&B 0.975-1.006
+with HiGHS's edit calls removed outright), which does not pay for a
+deferred-edit layer in the backend.
+
 ## Algorithmic sources of engine `sparse` (audit item 4, 2026-10-23)
 
 No HiGHS source, type or member naming is used in `highs/lp_iface/pin/`.

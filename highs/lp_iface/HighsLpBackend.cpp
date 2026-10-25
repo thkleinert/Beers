@@ -4213,8 +4213,9 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
       result.native_status = static_cast<int>(HighsModelStatus::kOptimal);
       result.primal_status = LpSolutionStatus::kFeasible;
       result.dual_status = LpSolutionStatus::kFeasible;
-      ds.infeasibilities(ds.state(), result.max_primal_infeasibility,
-                         result.max_dual_infeasibility);
+      if (!(request.hints & kLpHintNoQualityMeasures))
+        ds.infeasibilities(ds.state(), result.max_primal_infeasibility,
+                           result.max_dual_infeasibility);
       break;
     }
     case pinlp::PinStatus::kInfeasible:

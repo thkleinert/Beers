@@ -1170,7 +1170,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   // overlay here -- never the LP solution, pseudocosts, or the domain (see
   // HighsLambdaCleanup.h).
   HighsLambdaCleanup& lc = mipdata.lambda_cleanup_;
-  std::vector<double> lc_dual, lc_float;
+  std::vector<double> lc_dual;
   bool lc_ok = false;
   // The pair values the cleanup computed at (sol, localdom), reused by the
   // candidate loop below (HBS_LAMBDA_CLEANUP_SHARE_PV); dropped when an
@@ -1190,7 +1190,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
     bnb_anatomy::Scope _anat_lc(bnb_anatomy::kCleanup,
                                 !inheuristic && !mipsolver.submip);
     const HighsLambdaCleanup::Result lc_res =
-        lc.run(mipdata, localdom, sol, lambdaCleanupWorker_, lc_dual, lc_float);
+        lc.run(mipdata, localdom, sol, lambdaCleanupWorker_, lc_dual, nullptr);
     _anat_lc.close();
     if (lc_res == HighsLambdaCleanup::Result::kInfeasiblePrune) {
       // The subtree's dual-completion system is empty under the current
@@ -1223,6 +1223,12 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
       // original-space feasibility, so a rejected overlay just falls
       // through to raw branching.
       std::vector<double> overlay(sol);
+      // The cleaned float values, read in place from the worker's LP (no
+      // LP call in between).
+      static const std::vector<double> kNoValues;
+      const std::vector<double>* lc_fp =
+          HighsLambdaCleanup::cleanedFloat(lambdaCleanupWorker_);
+      const std::vector<double>& lc_float = lc_fp ? *lc_fp : kNoValues;
       for (size_t c = 0; c < lc.float_cols.size(); ++c) {
         const HighsInt mc = lc.float_cols[c];
         if (mc >= 0 && mc < (HighsInt)overlay.size() && c < lc_float.size())
@@ -1480,7 +1486,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
       std::vector<double> d2, f2;
       const std::vector<double>& xb = lp->s2_shadow_x;
       const bool ok2 = lambdaCleanupEnabled() && lc.built &&
-                       lc.run(mipdata, localdom, xb, w2, d2, f2) ==
+                       lc.run(mipdata, localdom, xb, w2, d2, &f2) ==
                            HighsLambdaCleanup::Result::kCleaned;
       auto simpick = [&](const std::vector<double>& x, bool ok,
                          const std::vector<double>& cd, std::vector<char>& in,
