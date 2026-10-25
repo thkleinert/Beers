@@ -695,6 +695,18 @@ fixpoint is not rescanned; trajectory-identical, shadow 0 mismatches on
 sound and both opt-in: panel B&B 0.996 against the same binary with the
 knobs off, inside the +-3 % batch drift of the long OR runs; the next
 campaign carries them as an arm.
+R46 (`R46-probe-apply-undo-node-queue.md`, knob-free, merged after the
+campaign pin): the node queue keeps the bound keys of open nodes in
+per-value buckets (up to 16 distinct values per column side; the ordered
+set keeps the rest, every order-dependent reader sorts a copy), an empty
+name hash is no longer cleared on every model edit, and the degenerate-
+dual search no longer copies the shared engine before finding a
+candidate. 75 / 75 seed pairs identical (plain MIP and `-r mip-lp`
+identical too); B&B 0.983, 18 wins / 0 losses (cap6000-0.9 0.903,
+enigma-0.9 0.947, lseu-0.9 0.962, ic97 0.983). The probe's apply / undo
+of deductions (10 % + 5 % of B&B on OR10x500) is measured dead: the
+double-double arithmetic is a sixth of the update time and an unsound
+plain-double build bounds the saving at 1.2-1.8 %.
 
 Dropped on the same evidence: `HBS_LAMBDA_CLEANUP_ITER_CAP` (code removed
 in `1a02c19c7`; air04-0.1 total 1.73x slower on 5/5 seeds, l152lav gap
