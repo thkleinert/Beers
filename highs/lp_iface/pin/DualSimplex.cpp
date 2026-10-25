@@ -1846,28 +1846,45 @@ void DualSimplex::exitScan(ExitScan& out) const {
   const double* const up = s.upper.data();
   const double* const tolD = tolD_.data();
   const double* const sc = scale_.data();
+  const int nm = n_ + m_;
   unsigned boxedBits = 0, unboxedBits = 0, plainBits = 0;
   double dual = 0;
-  for (int v = 0, nm = n_ + m_; v < nm; ++v) {
-    const unsigned mask = kWrongSideMask[st[v] & 7];
-    const double dv = d[v];
-    const double range = up[v] - lo[v];
-    const double gain = dv * range;
-    const double tol = tolD[v];
-    const double tolU = tol * f;
-    const unsigned boxed = range < kLpInf;
-    boxedBits |= mask & (unsigned(gain < -impact) | (unsigned(gain > impact) << 1)) & (0u - boxed);
-    unboxedBits |= mask & (unsigned(dv < -tolU) | (unsigned(dv > tolU) << 1)) & (0u - (boxed ^ 1u));
-    plainBits |= mask & (unsigned(dv < -tol) | (unsigned(dv > tol) << 1));
-    if (mask) {
-      // infeasibilities(): lower -d, upper d, free |d| (mask 1, 2, 3).
-      const double viol = mask == 1 ? -dv : mask == 2 ? dv : std::fabs(dv);
-      if (viol > 0) dual = std::max(dual, viol / sc[v]);
+  if (measureDual_) {
+    for (int v = 0; v < nm; ++v) {
+      const unsigned mask = kWrongSideMask[st[v] & 7];
+      const double dv = d[v];
+      const double range = up[v] - lo[v];
+      const double gain = dv * range;
+      const double tol = tolD[v];
+      const double tolU = tol * f;
+      const unsigned boxed = range < kLpInf;
+      boxedBits |= mask & (unsigned(gain < -impact) | (unsigned(gain > impact) << 1)) & (0u - boxed);
+      unboxedBits |= mask & (unsigned(dv < -tolU) | (unsigned(dv > tolU) << 1)) & (0u - (boxed ^ 1u));
+      plainBits |= mask & (unsigned(dv < -tol) | (unsigned(dv > tol) << 1));
+      if (mask) {
+        // infeasibilities(): lower -d, upper d, free |d| (mask 1, 2, 3).
+        const double viol = mask == 1 ? -dv : mask == 2 ? dv : std::fabs(dv);
+        if (viol > 0) dual = std::max(dual, viol / sc[v]);
+      }
+    }
+  } else {
+    for (int v = 0; v < nm; ++v) {
+      const unsigned mask = kWrongSideMask[st[v] & 7];
+      const double dv = d[v];
+      const double range = up[v] - lo[v];
+      const double gain = dv * range;
+      const double tol = tolD[v];
+      const double tolU = tol * f;
+      const unsigned boxed = range < kLpInf;
+      boxedBits |= mask & (unsigned(gain < -impact) | (unsigned(gain > impact) << 1)) & (0u - boxed);
+      unboxedBits |= mask & (unsigned(dv < -tolU) | (unsigned(dv > tolU) << 1)) & (0u - (boxed ^ 1u));
+      plainBits |= mask & (unsigned(dv < -tol) | (unsigned(dv > tol) << 1));
     }
   }
   out.boxed = boxedBits != 0;
   out.unboxed = unboxedBits != 0;
   out.plain = plainBits != 0;
+  out.measured = measureDual_;
   out.dual = dual;
 }
 
@@ -1875,6 +1892,7 @@ void DualSimplex::finishOptimalScanned(PinResult& res, const ExitScan& xs) {
   // finish() changes neither d nor statuses on an Optimal exit without
   // artificial bounds or a phase 1 (both end before the exit scans).
   exitScanned_ = artCount_ == 0 && !phase1Active_ && !needPhase1_;
+  exitScanMeasured_ = xs.measured;
   exitScanDual_ = xs.dual;
   exitScanPlain_ = xs.plain;
   finish(res, PinStatus::kOptimal, PinDecline::kNone);
@@ -2343,6 +2361,7 @@ PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& re
                                       WeightMode weights, const PinEdits* bounds) {
   const uint64_t entry0_ = cycles();
   PinResult res;
+  measureDual_ = request.measureDual;
   solveStart_ = std::chrono::steady_clock::now();
   solveIterations_ = 0;
   accuracyFailuresThisSolve_ = 0;
@@ -2518,6 +2537,7 @@ void DualSimplex::dumpStart(const LpBasis& start, const std::vector<double>& lo0
 PinResult DualSimplex::solveWarm(const PinEdits& edits, const PinRequest& request) {
   PinResult res;
   const uint64_t entry0_ = cycles();
+  measureDual_ = request.measureDual;
   solveStart_ = std::chrono::steady_clock::now();
   solveIterations_ = 0;
   accuracyFailuresThisSolve_ = 0;
@@ -3754,7 +3774,7 @@ void DualSimplex::finish(PinResult& res, PinStatus status, PinDecline reason) {
   res.status = status;
   res.reason = reason;
   res.iterations = solveIterations_;
-  res.dualInfeasibility = exitScanned_ && status == PinStatus::kOptimal ? exitScanDual_ : -1;
+  res.dualInfeasibility = exitScanned_ && exitScanMeasured_ && status == PinStatus::kOptimal ? exitScanDual_ : -1;
   exitDualClean_ = exitScanned_ && status == PinStatus::kOptimal && !exitScanPlain_;
   exitScanned_ = false;
   if (pivotLog)

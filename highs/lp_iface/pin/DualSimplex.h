@@ -118,6 +118,9 @@ struct PinRequest {
   double timeLimit = kLpInf;            // seconds per solve
   const std::atomic<bool>* interrupt = nullptr;
   PinMethod method = PinMethod::kAuto;
+  // The Optimal exit measures the dual infeasibility for the caller
+  // (PinResult::dualInfeasibility); false: the caller reads no measure.
+  bool measureDual = true;
 };
 
 // objective (original units, offset included) by status (M2-review MED 6):
@@ -1200,13 +1203,16 @@ class DualSimplex {
     bool boxed = false;
     bool unboxed = false;
     bool plain = false;
+    bool measured = false;  // dual computed (measureDual_)
     double dual = 0;
   };
   void exitScan(ExitScan& out) const;
   // finish(kOptimal) right after exitScan with no state change in between:
   // exports out.dual with the result.
   void finishOptimalScanned(PinResult& res, const ExitScan& xs);
+  bool measureDual_ = true;  // the current solve's request.measureDual
   bool exitScanned_ = false;
+  bool exitScanMeasured_ = false;
   double exitScanDual_ = 0;
   bool exitScanPlain_ = false;
   // The last solve ended Optimal through the exit scan with no nonbasic

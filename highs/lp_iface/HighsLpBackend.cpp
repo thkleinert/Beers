@@ -4038,6 +4038,7 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
   req.iterationLimit = iteration_limit;
   req.timeLimit = request.time_limit;
   req.interrupt = request.interrupt;
+  req.measureDual = !(request.hints & kLpHintNoQualityMeasures);
   static const pinlp::PinMethod method = [] {
     const char* e = std::getenv("HBS_PIN_CLEANUP_METHOD");
     if (e && std::string(e) == "dual") return pinlp::PinMethod::kDual;
