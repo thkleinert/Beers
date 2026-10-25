@@ -1391,6 +1391,13 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
 - **`HBS_NODE_NO_PERTURB`** (node-LP native cost perturbation off): an
   ablation arm never set in a recorded run; the HiGHS option
   `dual_simplex_cost_perturbation_multiplier` still reaches the node LP.
+- **`HBS_SD_CAPBOUND=<Z>`** (eager capacity bound in the static McCormick
+  rows from a hand-supplied incumbent): dominated by the default lazy
+  separator (`HBS_SD_CAPBOUND_LAZY`, 23 of 24 rndgraph-50/80 stems closed
+  at 60 s against 21 for the eager knob with a hand-supplied Z) and unsafe
+  when Z undershoots. C1.d's stand-down under it (`witness_ubs_final`) went
+  with it; a future optimality-valid writer of witness ubs must bring that
+  stand-down back (`ll_presolve.h`, `apply_dominated`).
 
 ## 2. Unsound reductions — do not re-enable
 
