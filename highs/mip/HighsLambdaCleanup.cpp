@@ -1052,7 +1052,8 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     if (profile) ++solve_calls_;
     const auto wall0 = std::chrono::steady_clock::now();
     LpSolveRequest request = cleanupRequest(mipdata, worker, start);
-    request.hints |= kLpHintBilevelCleanup;
+    // run() reads statuses, objectives and column values only.
+    request.hints |= kLpHintBilevelCleanup | kLpHintNoQualityMeasures;
     const LpReturn status = lp.solve(request, out);
     if (profile) solve_time_ += mipdata.mipsolver.timer_.read() - start_time;
     if (trace.on) {

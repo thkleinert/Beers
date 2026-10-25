@@ -293,6 +293,11 @@ enum LpHint : uint32_t {
   // model (pair-tree workspace settings), alone otherwise (MIP-node
   // workspace settings).
   kLpHintComplProbe = 1u << 7,
+  // The caller does not read max_primal_infeasibility /
+  // max_dual_infeasibility of this solve's result; a backend may leave them
+  // unknown (+kLpInf) instead of computing them (R42: the lambda-cleanup
+  // solves, where the measures cost an O(n + m) pass per call).
+  kLpHintNoQualityMeasures = 1u << 8,
 };
 
 // Sticky configuration, applied by configure().  Every field has a "leave
