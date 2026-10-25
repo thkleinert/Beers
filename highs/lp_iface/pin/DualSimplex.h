@@ -1582,6 +1582,13 @@ class DualSimplex {
   // entry perturbation visits only these; shiftOf is 0 elsewhere).
   std::vector<int32_t> perturbCand_;
   bool perturbCandValid_ = false;
+  // R45 polish check: the last successful verification followed a polish
+  // check that found no basic beyond polishFraction * tolP (polishClean_),
+  // so the next check needs only the basics changed since (vDirtyVars_).
+  // polishCheckClean_ hands the result of this pass's check to the
+  // verification right after it (consumed there).
+  bool polishClean_ = false;
+  bool polishCheckClean_ = false;
   void perturbMagRefresh();
   int degenerateSteps_ = 0;
   bool tieLadderEngaged_ = false;

@@ -1390,18 +1390,25 @@ bool DualSimplex::dualFeasible() const {
 }
 
 bool DualSimplex::verifyOptimal() {
+  const bool polished = polishCheckClean_;
+  polishCheckClean_ = false;
   int reason = 0;
   if (incrementalVerify && vBaseValid_) {
     if (vSinceFull_ >= verifyFullPeriod) {
       reason = 1;
     } else {
       const int r = verifyIncremental();
-      if (r >= 0) return r == 1;
+      if (r >= 0) {
+        polishClean_ = r == 1 && polished && vBaseValid_;
+        return r == 1;
+      }
       reason = state_.shifted.empty() ? 2 : 3;
     }
   }
   ++counters_.fullVerifyReasons[reason];
-  return verifyFullPass();
+  const bool ok = verifyFullPass();
+  polishClean_ = ok && polished && vBaseValid_;
+  return ok;
 }
 
 int DualSimplex::verifyIncremental() {
@@ -4348,12 +4355,30 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       // gave Optimal 3.7e-7 relative below the optimum.  A polish row that
       // cannot be pivoted (no ratio-test candidate, rejected pivot) ends
       // the polish; it never yields an infeasibility claim.
+      bool polishCheckClean = false;
       if (polishFraction < 1 && polishRounds_ < 2 && s.shifted.empty()) {
         bool any = false;
-        for (int r2 = 0; r2 < m_; ++r2) {
-          s.markPosition(r2, polishFraction * tolP_[size_t(s.head[size_t(r2)])]);
-          any |= s.infeasVal[size_t(r2)] > 0;
+        // R45: after a clean check and a successful verification, only
+        // basics changed since (the verification's dirty variables) can be
+        // beyond the polish tolerance; the marking pass below runs only
+        // when one is (with no violator it writes the zeros already there).
+        bool full = true;
+        if (polishClean_ && vBaseValid_) {
+          full = false;
+          for (const int32_t v : vDirtyVars_)
+            if (s.status[size_t(v)] == kVarBasic &&
+                DualState::violation(s.x[size_t(v)], s.lower[size_t(v)], s.upper[size_t(v)],
+                                     polishFraction * tolP_[size_t(v)]) > 0) {
+              full = true;
+              break;
+            }
         }
+        if (full)
+          for (int r2 = 0; r2 < m_; ++r2) {
+            s.markPosition(r2, polishFraction * tolP_[size_t(s.head[size_t(r2)])]);
+            any |= s.infeasVal[size_t(r2)] > 0;
+          }
+        polishCheckClean = !any;
         if (any) {
           ++polishRounds_;
           polishing_ = true;
@@ -4383,6 +4408,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
                            itersSinceFresh_ >= 64 || primalDrifted_))
                    : freshValues == 1 || (freshValues == 0 && (primalDrifted_ || dualsDrifted_));
       if (freshDue && freshRounds_ < 2 && (costMode ? itersSinceFresh_ : itersSinceRefactor_) > 0) {
+        polishCheckClean = false;
         ++freshRounds_;
         ++counters_.freshChecks;
         removalHolds = false;
@@ -4433,6 +4459,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       }
       // Verification from fresh values in original units (6.5, C2); on
       // failure refactor, recompute and continue once, then decline.
+      polishCheckClean_ = polishCheckClean;
       const bool verified = verifyOptimal();
       // Objective error of the basic values (M7b): rows at a bound whose
       // activity from x differs from the bound cost |y_i| |A x - s|_i of
