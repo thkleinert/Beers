@@ -345,7 +345,7 @@ struct HighsLambdaCleanup {
     // Structure not built, no raw-violated pair, or the LP failed to reach a
     // definitive status: caller proceeds with raw values.
     kFallback,
-    // cleaned_dual / cleaned_float are filled.
+    // cleaned_dual (and *cleaned_float when given) are filled.
     kCleaned,
     // The self-contained dual-completion system is infeasible under the
     // node's local domain (proven by a cold solve): the subtree holds no
@@ -362,10 +362,18 @@ struct HighsLambdaCleanup {
   static void traceOutcome(HighsLambdaCleanupWorker& worker, bool changed,
                            int64_t num_candidates);
 
+  // cleaned_float may be nullptr: the values then stay readable through
+  // cleanedFloat(worker) until the worker's next run().
   Result run(const HighsMipSolverData& mipdata, const HighsDomain& localdom,
              const std::vector<double>& sol, HighsLambdaCleanupWorker& worker,
              std::vector<double>& cleaned_dual,
-             std::vector<double>& cleaned_float);
+             std::vector<double>* cleaned_float);
+
+  // The cleanup LP's column values of the worker's last kCleaned run() (by
+  // cleanup column), without a copy; nullptr when the worker has no LP.
+  // Valid until the worker's next run() / repairAtFixedPrimal.
+  static const std::vector<double>* cleanedFloat(
+      const HighsLambdaCleanupWorker& worker);
 
   // ---------------------------------------------------------------------
   // Re-derive a candidate's DUALS at a fixed primal point.

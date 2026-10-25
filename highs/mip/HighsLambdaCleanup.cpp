@@ -896,7 +896,7 @@ static bool cleanupBackoff() {
 HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     const HighsMipSolverData& mipdata, const HighsDomain& localdom,
     const std::vector<double>& sol, HighsLambdaCleanupWorker& worker,
-    std::vector<double>& cleaned_dual, std::vector<double>& cleaned_float) {
+    std::vector<double>& cleaned_dual, std::vector<double>* cleaned_float) {
   worker.scratch->pv_filled = false;
   worker.trace_last_call = -1;
   if (!built) return Result::kFallback;
@@ -1618,16 +1618,35 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   }
 
   const double t_extract = stats_on ? mipdata.mipsolver.timer_.read() : 0.0;
-  cleaned_float = lp.colValues();
+  // R42: the column values are read in place (no copy unless asked for),
+  // the pair records only for pairs without a dual column, and the
+  // violated flags from the incremental pass when it ran.
+  const std::vector<double>& cf = lp.colValues();
+  if (cleaned_float) *cleaned_float = cf;
   trace.result = 1;
-  trace.cleaned = &cleaned_float;
+  trace.cleaned = &cf;
   cleaned_dual.resize(numpairs);
-  for (HighsInt i = 0; i < numpairs; ++i) {
-    cleaned_dual[i] = pair_dual_col[i] >= 0 ? cleaned_float[pair_dual_col[i]]
-                                            : pv[i].dual;
-    if (pv[i].valid && pv[i].violation > feastol &&
-        std::fabs(cleaned_dual[i]) <= feastol)
-      ++pairs_zeroed_;
+  {
+    const HighsInt* const pdc = pair_dual_col.data();
+    const double* const cfv = cf.data();
+    double* const cd = cleaned_dual.data();
+    for (HighsInt i = 0; i < numpairs; ++i) {
+      if (pdc[i] >= 0)
+        cd[i] = cfv[pdc[i]];
+      else
+        cd[i] = pv[i].dual;
+    }
+    int64_t zeroed = 0;
+    if (lambdaCleanupPvIncr() && sc.viol.size() == (size_t)numpairs) {
+      const uint8_t* const vf = sc.viol.data();
+      for (HighsInt i = 0; i < numpairs; ++i)
+        zeroed += vf[i] & (std::fabs(cd[i]) <= feastol);
+    } else {
+      for (HighsInt i = 0; i < numpairs; ++i)
+        zeroed += pv[i].valid && pv[i].violation > feastol &&
+                  std::fabs(cd[i]) <= feastol;
+    }
+    pairs_zeroed_ += zeroed;
   }
   {
     const double t_end = mipdata.mipsolver.timer_.read();
@@ -1635,6 +1654,11 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     time_ += t_end - t0;
   }
   return Result::kCleaned;
+}
+
+const std::vector<double>* HighsLambdaCleanup::cleanedFloat(
+    const HighsLambdaCleanupWorker& worker) {
+  return worker.lp ? &worker.lp->colValues() : nullptr;
 }
 
 bool HighsLambdaCleanup::repairAtFixedPrimal(
