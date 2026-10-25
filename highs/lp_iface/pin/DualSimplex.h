@@ -947,12 +947,12 @@ class DualSimplex {
   int farkasRefineSteps = 1;
   // Infeasible claims: false (default) = exact Farkas inequality with the
   // rigorous rounding margin; true = also infeasible with every bound
-  // relaxed by tolP (environment HBS_PIN_NODE_LP_STRICT_FARKAS=1).
+  // relaxed by tolP (the cleanup lane sets it).
   bool strictFarkas = false;
   int boundRefineSteps = 1;  // same for y of the Lagrangian bound (C5)
   // Cutoff claims and limit bounds use L(y) of the LP with every bound
-  // relaxed by tolP (see lagrangianBound); HBS_PIN_CUTOFF_EXACT=1 = the
-  // exact-LP bound (M2-M4).
+  // relaxed by tolP (see lagrangianBound); false = the exact-LP bound
+  // (M2-M4; used internally where the exact bound is needed).
   bool relaxedBound = true;
   int cutoffCheckInterval = 32;  // iterations between L(y) cutoff checks (cutoffScreenMode 0)
   // M7b cutoff trigger (HBS_PIN_CUTOFF_SCREEN): 0 the fixed cadence above

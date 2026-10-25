@@ -1340,6 +1340,11 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   clean-up of node-LP solves without cost edits): never measured. Removed
   as an opt-in path without shown value; the cost-edit solves of the
   cleanup lane keep primal phase 2.
+- **`HBS_PIN_NODE_LP_STRICT_FARKAS`, `HBS_PIN_CUTOFF_EXACT`** (M2-M4b;
+  stricter Infeasible certificate on node LPs, exact-LP cutoff bound):
+  never run as arms. The engine members stay (the cleanup lane sets
+  `strictFarkas`; `relaxedBound` is toggled where the exact bound is
+  needed); only the environment switches are gone.
 
 ## 2. Unsound reductions — do not re-enable
 

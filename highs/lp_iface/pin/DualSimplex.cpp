@@ -220,9 +220,7 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SCALED")) perturbScaled = std::atoi(e) == 0 ? 0 : 1;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SIGN")) perturbSignMode = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_DENSITY")) perturbDensityWeight = std::atoi(e) != 0;
-  if (const char* e = std::getenv("HBS_PIN_NODE_LP_STRICT_FARKAS")) strictFarkas = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_POLISH")) polishFraction = std::atof(e);
-  if (const char* e = std::getenv("HBS_PIN_CUTOFF_EXACT")) relaxedBound = std::atoi(e) == 0;
   if (const char* e = std::getenv("HBS_PIN_FRESH_VALUES")) freshValues = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_HARRIS_RAMP")) harrisRamp = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_MAX_ROWS")) perturbMaxRows = std::atoi(e);
