@@ -1613,27 +1613,42 @@ int DualSimplex::verifyIncremental() {
   // (2 u (|a_ij| (|y_i| + |y_i^v|) + |d_j|)), and a column whose charged
   // drift exceeds deltaDriftFraction * tolD_j is recomputed fresh instead.
   vDeltaCols_.clear();
-  for (int32_t i : vDirtyRows_) {
-    vRowFlag_[size_t(i)] = 0;
-    addRow(i);
-    if (!deltaDuals) continue;
-    const size_t li = size_t(n_ + i);
-    const double yi = s.d[li] - s.cost[li];
-    const double yo = vY_[size_t(i)];
-    vY_[size_t(i)] = yi;
-    const double dy = yi - yo;
-    if (dy == 0) continue;
-    const double ymag = std::fabs(yi) + std::fabs(yo);
-    for (int32_t k = rs[i]; k < rs[i + 1]; ++k) {
-      const int j = rci[k];
-      if (vColStamp_[size_t(j)] == 1 || s.status[size_t(j)] == kVarFixed) continue;
-      const double a = lp_.rowValue()[k];
-      const double nd = vD_[size_t(j)] - a * dy;
-      vD_[size_t(j)] = nd;
-      vDErr_[size_t(j)] += 2 * kU * (std::fabs(a) * ymag + std::fabs(nd));
-      if (vColStamp_[size_t(j)] == 0) {
-        vColStamp_[size_t(j)] = 2;
-        vDeltaCols_.push_back(j);
+  {
+    // R48: the arrays through local pointers (the stamp stores are byte
+    // stores, which otherwise force every member pointer to be reloaded);
+    // the same operations per entry in the same order.
+    double* const vD = vD_.data();
+    double* const vErr = vDErr_.data();
+    uint8_t* const stamp = vColStamp_.data();
+    const uint8_t* const stat = s.status.data();
+    const double* const rv = lp_.rowValue();
+    const double* const sd = s.d.data();
+    const double* const scost = s.cost.data();
+    double* const vy = vY_.data();
+    uint8_t* const rowFlag = vRowFlag_.data();
+    for (int32_t i : vDirtyRows_) {
+      rowFlag[size_t(i)] = 0;
+      addRow(i);
+      if (!deltaDuals) continue;
+      const size_t li = size_t(n_ + i);
+      const double yi = sd[li] - scost[li];
+      const double yo = vy[size_t(i)];
+      vy[size_t(i)] = yi;
+      const double dy = yi - yo;
+      if (dy == 0) continue;
+      const double ymag = std::fabs(yi) + std::fabs(yo);
+      for (int32_t k = rs[i], k1 = rs[i + 1]; k < k1; ++k) {
+        const int j = rci[k];
+        const uint8_t sj = stamp[j];
+        if (sj == 1 || stat[j] == kVarFixed) continue;
+        const double a = rv[k];
+        const double nd = vD[j] - a * dy;
+        vD[j] = nd;
+        vErr[j] += 2 * kU * (std::fabs(a) * ymag + std::fabs(nd));
+        if (sj == 0) {
+          stamp[j] = 2;
+          vDeltaCols_.push_back(j);
+        }
       }
     }
   }
