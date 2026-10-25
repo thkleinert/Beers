@@ -542,6 +542,25 @@ decisions. **An LP-point witness filter for candidates**: the child excludes
 the parent's point (it branched on a pair the point violates), so earlier
 LP points do not witness the child's dual side.
 
+### Engine iteration cost on small LPs (R50, 2026-10-25)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R50-engine-iteration-small-lp.md`.
+**Dense inverse cache on the node route** (`HBS_PIN_NODE_DENSE`, patch
+`r50/scripts/wip-node-dense.patch`, not committed): B0^{-1} per epoch, etas
+kept, the cache rebuilt by a copy of B0^{-1} and a replay of the etas after
+every restore.  lseu seed 0 (timers): BTRAN 0.56 -> 0.13, FTRAN 0.51 ->
+0.14, DSE FTRAN 0.65 -> 0.43 Gcycles, but refactor 0.40 -> 0.87 (builds
+0.55), eta 0.43 -> 0.72 and the rebuilds 0.97 Gcycles (24k rebuilds, 525k
+eta replays, ~40k cycles each against ~17k saved per solve); warm us per
+solve +19 %.  enigma-0.9 (100k nodes): kernel 16.7 -> 13.4 Gcycles, B&B
+0.93 on a different tree -- mixed.  **The lane's dense inverse above 200
+rows**: ic97 (m = 365) replay 1.21x slower.  **A lane dense refactor every
+32 updates**: 7-9 % slower than 64 (128 equal).  **The dense inverse
+built by m FTRANs of unit vectors** instead of row blocks: 2x the build
+(enigma-0.9 22.9 vs 12.0 kcycles per call).  **The lane's dense knob as a
+default** (13 x 5 panel): B&B 0.997 with enigma-0.5 1.034, lseu 1.027,
+cap6000-0.9 1.039 against enigma-0.9 0.927 -- tree changes, not seed-robust.
+
 ### Verification and exit scans on large KKT node LPs (R48, 2026-10-25)
 
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R48-large-kkt-verification-exit-scan.md`.

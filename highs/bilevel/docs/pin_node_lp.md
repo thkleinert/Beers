@@ -812,6 +812,60 @@ The lambda-cleanup lane, 33 % of enigma-0.9's B&B, is engine solve time
 199-column LP at about 5.2 us per iteration.  The refactor interval does
 not move that cost (`HBS_PIN_MAX_UPDATES=32` / `16`,
 `HBS_PIN_ROW_POOL_TRIGGER=4`: 5.1-5.4 us per iteration, trees change).
+## Engine iteration cost on small LPs (R50, 2026-10-25)
+
+Anatomy at `94fb65eb7` (seed 0; report
+`~/benchmarks/pin-node-lp-20261018/reports/R50-engine-iteration-small-lp.md`;
+throw-away rdtsc scopes plus the engine's own `HBS_PIN_TIMERS`; TSC
+2.645 GHz).  A dual pivot of the cleanup lane costs 5.4-9.2k TSC cycles
+(2.0-3.5 us) on the 26-89-row lane LPs and a primal phase-2 iteration
+4.8-11k; a node-route dual pivot (61-123 rows, exact DSE) 12-17k with the
+refactor amortised.  The factor solves dominate: BTRAN of e_r 1.5-2.3k
+(eta backward pass 0.7-1.2k, U^T and L^T 0.2-0.9k each, gather / scatter /
+pack 0.3-0.7k), FTRAN 1.0-2.2k, the DSE FTRAN 2.2-3.6k (node route), the
+eta append 0.5-2.2k (the per-row index); CHUZR, PRICE, the ratio test and
+the updates are 0.2-0.9k each.  The cost is nearly independent of m: at
+m = 26 a pivot still costs 5.4k, i.e. most of it is the fixed cost of the
+sparse machinery (several index-maintaining passes, path decisions and
+eta bookkeeping per solve), not arithmetic.
+
+Shipped bitwise (no knob; identical status, nodes, LP iterations, primal /
+dual bound, probe fingerprint and cleanup iterations on 80 / 80 seed pairs
+with SR off and 80 / 80 with `HBS_PIN_PERTURB_SHADOW=1
+HBS_PIN_PERTURB_REUSE=32`, 16 instances x seeds 0-4 at node caps):
+- the eta BTRAN skips a slot whose pivot component and accumulated row
+  terms are both zero before the division (its result is +-0 and changes
+  nothing);
+- the eta file's slot arrays keep their size across epochs (every append
+  grew six vectors by one element);
+- the primal and flip update loops accumulate the objective in a register
+  (the x stores forced a store / reload per entry).
+Lane replay us/call 0.984-0.999; 13-instance panel B&B 0.995 (cap6000-0.9
+0.980, enigma-0.9 0.974, general30 0.977).
+
+Opt-in `HBS_PIN_CLEANUP_DENSE=<rows>` (default 0): on lane LPs with at most
+that many rows the engine keeps B^{-1} explicitly (column-major), formed
+after each refactor from the fresh factor in blocks of rows (as the DSE
+seeding); FTRAN adds the columns of the rhs support, BTRAN of e_r gathers
+one row, and an update rescales row r and subtracts it from the rows in
+supp(alpha) on the columns where row r is nonzero (pattern from the
+iteration's BTRAN); no etas, a refactor every 64 updates
+(`HBS_PIN_CLEANUP_DENSE_UPDATES`).  Lane replay with 200: BTRAN 0.18-0.42k,
+FTRAN 0.17-0.50k, dual pivot 2.8-5.2k, us/call 2AP05 0.66, enigma-0.5 0.65,
+enigma-0.9 0.73, general30 0.68, lseu 0.77, plusBCP 0.68, cap6000-0.9
+(m = 145) 0.83; ic97 (m = 365) is above the limit (at 512 it is 1.21x
+slower).  Panel (13 instances x 5 seeds): B&B 0.997, nodes 1.022; the
+trees change (other optimal vertices of the degenerate cleanup LPs):
+enigma-0.9 0.927 (5 / 0, node cap), general30 0.965 (5 / 0), 2AP05 0.973,
+but enigma-0.5 1.034 (nodes 1.11), lseu 1.027 (nodes 1.09), cap6000-0.9
+1.039 at the same node cap.  Not seed-robust: stays off.
+
+The same cache on the node route (B0^{-1} per epoch, the etas kept as the
+factor of record, the cache rebuilt from B0^{-1} plus an eta replay after a
+restore) was measured negative on lseu (rebuild per restore ~40k cycles
+against ~17k saved per solve) and mixed on enigma-0.9; not shipped
+([measured negatives](measured_negatives.md)).
+
 ## Verification and exit scans on large KKT node LPs (R48, 2026-10-25)
 
 Anatomy at `b7cc39aef` (seed 0, node caps, throw-away rdtsc instrument;
