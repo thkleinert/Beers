@@ -840,22 +840,6 @@ if(BUILD_BILEVEL)
             --expect "decided>=control")
   set_tests_properties(hbs_pin_probe_capout_missrun_neos-1337307_highs_bnb PROPERTIES TIMEOUT 300)
 
-  # R52: HBS_LAMBDA_CLEANUP_TIEBREAK makes the lambda-cleanup pick
-  # independent of which point of the degenerate min-gap face the solver
-  # returns (generic weight factors + a tolerance in the rerank), so the
-  # engine lane and the native lane must grow the same tree.  Matched
-  # control on interKP-400-100-4-3: without the knob the two lanes end one
-  # LP iteration apart (36984 vs 36983 on x86-64, a different vertex on one
-  # cleanup call); with it nodes and LP iterations are equal.
-  add_test(NAME hbs_lambda_tiebreak_lane_agree_interKP-400-100-4-3
-    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_probe_matched.py"
-            --solver "$<TARGET_FILE:highs-bilevel-bin>"
-            --instance "${HBS_INSTANCE_ROOT}/benchmark-interdiction/interKP-400-100-4-3"
-            --common "HBS_PIN_NODE_LP=1;HBS_LAMBDA_CLEANUP_TIEBREAK=1"
-            --test "HBS_PIN_CLEANUP=1" --control "HBS_PIN_CLEANUP=0"
-            --expect "nodes==control" --expect "lpiters==control")
-  set_tests_properties(hbs_lambda_tiebreak_lane_agree_interKP-400-100-4-3 PROPERTIES TIMEOUT 300)
-
   # Brute force (brief Section 6, test 2): small hand-built synthetic
   # instance (n<=15), enumerate every binary leader assignment, and check
   # the real B&C solver (both sd_cut and the exact HBS_SD_EXACT row)

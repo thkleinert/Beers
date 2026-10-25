@@ -593,6 +593,33 @@ large / small |primal| pairs; 5 instances x 5 seeds): 1.057 / 1.089 /
 1.006 / 1.141 -- the per-instance effect is a lottery, but enigma-0.5,
 plusBCP and lseu lose under every fixed choice.
 
+### Tree-neutral cleanup tie-break (R53, 2026-10-25)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R53-tree-neutral-tiebreak.md`.
+Judged on five small-LP instances (2AP05-25, enigma-0.5, general30,
+lseu-0.9, plusBCP) x seeds 0-19 against knobs off (5 seeds were too few:
+R52's 12 x 5 panel ratio 1.038 had a 95 % CI of [0.98, 1.10]).
+**Anchoring the generic factors to the previous cleaned point**
+(`HBS_LAMBDA_CLEANUP_TIEBREAK=2`, prototype: spread x K on columns that
+were zero there; weighted coordinates only, cut-off 23.6 feastol): lanes
+agree (replay 0 / 10 traces differ, closed loop 59 / 60), but nodes / B&B
+1.053 / 1.039 at K = 4, 1.050 / 1.037 at K = 32 (1.060 / 1.038 with the
+final cut-off).  **R52's hashed factors** on the same set: 1.054 / 1.040.
+**Rerank tolerance 3.7** (closes the last closed-loop divergence: 20 / 20
+enigma-0.9 + cap6000 seeds 0-9): 1.083 / 1.052; **with max-|primal|
+order in the window** 1.069 / 1.040.  **The tolerance rerank alone** fixes
+no vertex disagreement (offline on R52's replay values: 2AP05 160 -> 159,
+plusBCP 30 -> 24, cap6000 782 -> 782 differing picks).  **Parent-pick
+anchor in the rerank**: vacuous (the parent's pick is branched, never a
+candidate in the child).  **Smaller eps**: selects the same generic point,
+only less robustly.  Every 95 % CI above 1: the warm lane's pivot-history
+point is systematically better on small trees, so no generic tie-break is
+tree-neutral.  **The dense lane inverse** (`HBS_PIN_CLEANUP_DENSE=200`,
+R50) without a tie-break: nodes 1.017, B&B 0.979 (CI [0.957, 1.001]);
+with the anchored tie-break 1.060 / 1.005.  Both knobs, R52's replay
+mirror and agreement ctest were removed (no opt-in path without a default
+use).
+
 ### Engine iteration cost on small LPs (R50, 2026-10-25)
 
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R50-engine-iteration-small-lp.md`.

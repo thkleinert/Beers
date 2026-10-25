@@ -310,9 +310,11 @@ structure).  Skipping the solve when one pair is violated
 (`HBS_LAMBDA_CLEANUP_SKIP_SINGLE`) changes trees through the warm-start
 chain and is not seed-robust (lseu 0.91, enigma-0.5 1.10).
 
-## Vertex tie-break (`HBS_LAMBDA_CLEANUP_TIEBREAK`, R52 2026-10-25)
+## Vertex tie-break (`HBS_LAMBDA_CLEANUP_TIEBREAK`, R52 2026-10-25; removed in R53)
 
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R52-cleanup-vertex-determinism.md`.
+The knob and the dense lane factor were removed after R53 (next section);
+this section keeps what R52 measured.
 
 **What the rerank reads, and what is not unique.**  `run()` hands the
 caller the status (unique: it decides the infeasibility prune), the
@@ -395,6 +397,48 @@ plusBCP (1.17-1.28) and lseu (1.05-1.19) lose under every salt and under
 data-dependent factors (residual mass steered to large or to small
 |primal| pairs: 1.141 / 1.006 on the same five), so on these small trees
 the pivot-history point the warm lane returns is systematically a little
-better than any fixed choice tried.  Default: off.  Campaign arm, if any:
-`HBS_LAMBDA_CLEANUP_TIEBREAK=1 HBS_PIN_CLEANUP_DENSE=200` (panel 1.012 vs
-off; the pair is the deterministic, engine-independent configuration).
+better than any fixed choice tried.  R52 left it opt-in; R53 removed it.
+
+## No tree-neutral tie-break (R53 2026-10-25)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R53-tree-neutral-tiebreak.md`.
+
+**Noise first.**  R52's 12 x 5 panel ratio 1.038 had a bootstrap 95 % CI
+of [0.98, 1.10]; whether a tie-break is tree-neutral was decided on five
+small-LP instances (2AP05-25, enigma-0.5, general30, lseu-0.9, plusBCP;
+cleanup LPs of 26-75 rows) x seeds 0-19, paired with knobs off.
+
+**Variants.**  (a) Preferring the parent's pick in the rerank is vacuous:
+the parent branched on that pair, so it is never a candidate in the
+child.  (b) Anchored factors: the hashed spread multiplied by K (4, 32)
+on columns that were zero at this worker's previous cleaned point, so the
+generic optimum prefers the previous support -- deterministic given the
+history because the anchor reads only weighted coordinates (unique on the
+face; reading all columns left 0.01-0.35 % replay disagreements) above
+23.6 feastol (at 1.618 feastol a 2-feastol sliver residue flipped an
+anchor on enigma-0.9).  (c) A smaller eps does not change which face point
+is selected (the generic optimum is the same for every eps above the
+engine tolerance), only its robustness; R52's 1e-4 divergence was such a
+case.  (d) The rerank tolerance alone changes the pick on 0.1-4.2 % of the
+calls (window first in pair order) but fixes almost none of the dense /
+sparse disagreements, which are vertex choices (2AP05 160 -> 159, cap6000
+782 -> 782 offline on R52's replay values).
+
+**Agreement.**  (b) at K = 32: replay dense vs sparse 0 pick differences
+on 10 / 10 traces; closed loop 59 / 60 node-capped trees at tolerance
+1.3 (enigma-0.9 seed 1: a 2-feastol sliver on the best candidate, 4 vs
+3.999998, moved a second candidate in and out of the window) and 20 / 20
+enigma-0.9 + cap6000 x seeds 0-9 at 3.7.  Lane iterations +0.8-9.7 % on
+the small LPs, sp98ic 1.17x (hash 1.67x).
+
+**Tree effect (seeds 0-19, small-LP five).**  Nodes / B&B vs off:
+hashed 1.054 / 1.040, anchored K4 1.053 / 1.039, K32 1.050 / 1.037 (with
+the 23.6 cut-off 1.060 / 1.038), tolerance 3.7 1.083 / 1.052, 3.7 with
+max-|primal| order in the window 1.069 / 1.040 -- every 95 % CI above 1.
+The dense factor alone (no tie-break): nodes 1.017, B&B 0.979; anchored
+K32 + dense 1.060 / 1.005.  The point the warm lane returns -- the vertex
+reached from the previous call's basis -- is systematically a little
+better on these trees than any generic choice, including one steered to
+the previous point's support, so no tie-break is tree-neutral; the knob
+and the dense lane factor (whose only path to a default was that
+tie-break) were removed.

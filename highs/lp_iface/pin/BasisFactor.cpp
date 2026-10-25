@@ -111,7 +111,6 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
   // M9: the new epoch is built on the live LP (row events since the last
   // build are absorbed here: compaction of deleted rows, appended rows join).
   lp_ = cur_;
-  dinv_.valid = false;
   growRows(cur_->numRow());
   const int n = lp_->numCol(), m = lp_->numRow();
   const uint64_t r0 = tsc();
@@ -388,7 +387,6 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
     if (e.compact && !e.ft) rebuildCompactState();
     ++builds_;
     buildFill_ += e.minor.fill();
-    if (denseRows_ > 0 && m <= denseRows_ && !e.ft && !e.compact && e.numDeferred == 0) buildDense();
     const uint64_t r1 = tsc();
     rprof_.cycles[0] += (rRest0 - r0) - rMinor - rMaps;
     rprof_.cycles[1] += rMinor;
@@ -644,7 +642,6 @@ void BasisFactor::solveRowE(IndexedVector& c, IndexedVector& y, SolveClass cls) 
 }
 
 bool BasisFactor::update(int position, const IndexedVector& alphaCol) {
-  if (dinv_.valid) return denseUpdate(position, alphaCol);
   // Untranslated (no entering variable to map): refused while rows were
   // appended or deleted since the epoch was built (the caller refactors).
   if (ensureLayout()) {
@@ -700,16 +697,6 @@ bool BasisFactor::exchange(int position, int q, IndexedVector& alpha,
 }
 
 bool BasisFactor::rowNormsSquared(double* w) {
-  if (dinv_.valid) {
-    const int m = dinv_.m;
-    const double* const a = dinv_.a.data();
-    for (int p = 0; p < m; ++p) w[p] = 0;
-    for (int i = 0; i < m; ++i) {
-      const double* const col = a + size_t(i) * size_t(m);
-      for (int p = 0; p < m; ++p) w[p] += col[p] * col[p];
-    }
-    return true;
-  }
   if (!current_ || etaCount(*current_) != 0 || !current_->actRows.empty()) return false;
   if (ensureLayout()) return false;  // M9: the block-diagonal seeding runs on the epoch's rows only
   const FactorEpoch& e = *current_;
@@ -789,7 +776,6 @@ bool BasisFactor::rowNormsSquared(double* w) {
 FactorMark BasisFactor::mark() const {
   FactorMark mk;
   if (!current_) return mk;
-  if (dinv_.valid && dinv_.updates > 0) return mk;  // R50: not restorable
   mk.epoch = current_;
   mk.t = etaCount(*current_);
   mk.serial = etaSerial(*current_, mk.t);
@@ -803,9 +789,6 @@ bool BasisFactor::restore(const FactorMark& mk) {
   if (mk.t > etaCount(me) || etaSerial(me, mk.t) != mk.serial ||
       etaSerial(me, 0) != mk.epochId)
     return false;
-  // R50: a valid mark of a dense epoch has t = 0 (mark() refuses after a
-  // dense update): the epoch's sparse factor is that state.
-  dinv_.valid = false;
   const bool sameEpoch = mk.epoch == current_;
   if (!sameEpoch) {
     for (size_t a = 0; a < spare_.size(); ++a)
@@ -930,7 +913,6 @@ RefactorReason BasisFactor::refactorReason() const {
   if (updateRejected_) return RefactorReason::kUpdateRejected;
   if (deferredActivation_) return RefactorReason::kDeferredActivation;
   if (pivotRetry_) return RefactorReason::kPivotRetry;
-  if (dinv_.valid) return dinv_.updates >= denseMaxUpdates_ ? RefactorReason::kUpdateCount : RefactorReason::kNone;
   const FactorEpoch& e = *current_;
   if (e.ft && e.ftu.count() > 0) {
     // F4: bordering growth, dead base entries, stability.
@@ -1989,12 +1971,6 @@ void BasisFactor::growRows(int m) {
 void BasisFactor::noteLayoutChange() {
   growRows(cur_->numRow());
   layout_.valid = false;
-  // R50: the dense inverse is for engines without row events (the cleanup
-  // lane drops its engine on them); if one comes, refactor before reuse.
-  if (dinv_.valid) {
-    dinv_.valid = false;
-    accuracyFailure_ = true;
-  }
 }
 
 void BasisFactor::setHeadF(const int32_t* head, int m) {
@@ -2279,11 +2255,6 @@ void BasisFactor::solveRowT(IndexedVector& c, IndexedVector& y, SolveClass cls) 
 }
 
 void BasisFactor::solveColumn(const IndexedVector& rhs, IndexedVector& out, SolveClass cls) {
-  if (dinv_.valid) {
-    denseColumn(rhs, out);
-    noteSolve(out, cls);
-    return;
-  }
   if (!ensureLayout()) {
     solveColumnE(rhs, out, cls);
     return;
@@ -2292,11 +2263,6 @@ void BasisFactor::solveColumn(const IndexedVector& rhs, IndexedVector& out, Solv
 }
 
 void BasisFactor::solveVariable(int j, IndexedVector& out, SolveClass cls) {
-  if (dinv_.valid) {
-    denseVariable(j, out);
-    noteSolve(out, cls);
-    return;
-  }
   if (!ensureLayout()) {
     solveVariableE(j, out, cls);
     return;
@@ -2305,11 +2271,6 @@ void BasisFactor::solveVariable(int j, IndexedVector& out, SolveClass cls) {
 }
 
 void BasisFactor::solveRow(IndexedVector& c, IndexedVector& y, SolveClass cls) {
-  if (dinv_.valid) {
-    denseRow(c, y);
-    noteSolve(y, cls);
-    return;
-  }
   if (!ensureLayout()) {
     solveRowE(c, y, cls);
     return;
@@ -2318,7 +2279,6 @@ void BasisFactor::solveRow(IndexedVector& c, IndexedVector& y, SolveClass cls) {
 }
 
 bool BasisFactor::update(int position, int q, const IndexedVector& alphaCol) {
-  if (dinv_.valid) return denseUpdate(position, alphaCol);
   if (!ensureLayout()) {
     if (!updateE(position, q, alphaCol)) return false;
     recordSlot(position, q);
@@ -2357,243 +2317,6 @@ bool BasisFactor::update(int position, int q, const IndexedVector& alphaCol) {
   recordSlot(fp, qf);
   // The epoch and live version are unchanged and no ghost slack moved: the
   // layout stays valid.
-  return true;
-}
-
-}  // namespace pinlp
-
-namespace pinlp {
-
-// ---- R50 dense inverse ------------------------------------------------------
-
-void BasisFactor::buildDense() {
-  const uint64_t c0 = tsc();
-  const int m = lp_->numRow();
-  WorkPause wp(*this);
-  dinv_.m = m;
-  dinv_.a.resize(size_t(m) * size_t(m));
-  dinv_.valid = false;
-  if (dRhs_.dim() < m) dRhs_.setup(m);
-  if (dOut_.dim() < m) dOut_.setup(m);
-  dRhs_.setDim(m);
-  dOut_.setDim(m);
-  double* const a = dinv_.a.data();
-  dRowPos_ = -1;
-  if (buildDenseBlocks()) {
-    dinv_.updates = 0;
-    dinv_.valid = true;
-    ++dstats_.builds;
-    dstats_.buildCycles += tsc() - c0;
-    return;
-  }
-  for (int i = 0; i < m; ++i) {
-    dRhs_.set(i, 1.0);
-    solveColumnE(dRhs_, dOut_, SolveClass::kOther);
-    dRhs_.clear();
-    double* const col = a + size_t(i) * size_t(m);
-    const double* const ov = dOut_.values();
-    for (int p = 0; p < m; ++p) col[p] = ov[p];
-    dOut_.clear();
-  }
-  dinv_.updates = 0;
-  dinv_.valid = true;
-  ++dstats_.builds;
-  dstats_.buildCycles += tsc() - c0;
-}
-
-bool BasisFactor::buildDenseBlocks() {
-  // Rows of B^{-1} in blocks of kSeedBlock (as rowNormsSquared): row r is
-  // y = B^{-T} e_r; a structural position (pivot t0) solves the minor with
-  // e_t0, a logical position of row i has y_i = -1 and solves the minor
-  // with row i of A21; the minor result of pivot t is y at rowOfPivot[t].
-  if (!current_ || etaCount(*current_) != 0 || !current_->actRows.empty()) return false;
-  if (ensureLayout()) return false;
-  const FactorEpoch& e = *current_;
-  const int m = lp_->numRow(), n = lp_->numCol();
-  const int k = e.minor.rank();
-  if (k != e.k) return false;
-  constexpr int NB = MinorFactor::kSeedBlock;
-  seedBlock_.assign(size_t(k) * NB, 0.0);
-  double* const X = seedBlock_.data();
-  double* const a = dinv_.a.data();
-  std::memset(a, 0, sizeof(double) * size_t(m) * size_t(m));
-  const int32_t* const pivotOfPos = e.pivotOfPos.data();
-  const int32_t* const aStart = e.a21RowStart.data();
-  const int32_t* const aPivot = e.a21RowPivot.data();
-  const double* const aValue = e.a21RowValue.data();
-  const int32_t* const rowOfPivot = e.rowOfPivot.data();
-  const int32_t* const head0 = e.head0.data();
-  for (int r0 = 0; r0 < m; r0 += NB) {
-    const int nb = std::min(NB, m - r0);
-    int start = k;
-    for (int b = 0; b < nb; ++b) {
-      const int r = r0 + b;
-      const int t0 = pivotOfPos[r];
-      if (t0 >= 0) {
-        X[size_t(t0) * NB + b] = 1.0;
-        start = std::min(start, t0);
-      } else {
-        a[size_t(r) + size_t(head0[r] - n) * size_t(m)] = -1.0;
-        for (int32_t q = aStart[r], end = aStart[r + 1]; q < end; ++q) {
-          X[size_t(aPivot[q]) * NB + b] += aValue[q];
-          start = std::min(start, int(aPivot[q]));
-        }
-      }
-    }
-    if (start < k) {
-      e.minor.solveTransposedBlock(X, start);
-      for (int t = 0; t < k; ++t) {
-        double* const xt = X + size_t(t) * NB;
-        double* const dst = a + size_t(rowOfPivot[t]) * size_t(m) + size_t(r0);
-        for (int b = 0; b < nb; ++b) {
-          dst[b] = xt[b];
-          xt[b] = 0;
-        }
-      }
-    }
-  }
-  return true;
-}
-
-void BasisFactor::denseColumn(const IndexedVector& rhs, IndexedVector& out) {
-  const int m = dinv_.m;
-  const double* const a = dinv_.a.data();
-  out.clear();
-  out.dropIndex();
-  double* const ov = out.values();
-  const double* const bv = rhs.values();
-  auto addCol = [&](int i, double v) {
-    const double* const col = a + size_t(i) * size_t(m);
-    for (int p = 0; p < m; ++p) ov[p] += v * col[p];
-  };
-  if (rhs.indexed()) {
-    const int32_t* const idx = rhs.index();
-    for (int k = 0, c = rhs.count(); k < c; ++k)
-      if (idx[k] < m && bv[idx[k]] != 0) addCol(idx[k], bv[idx[k]]);
-  } else {
-    for (int i = 0, mm = std::min(m, rhs.dim()); i < mm; ++i)
-      if (bv[i] != 0) addCol(i, bv[i]);
-  }
-  out.pack(tol_.drop);
-  ++dstats_.solves;
-}
-
-void BasisFactor::denseVariable(int j, IndexedVector& out) {
-  const int m = dinv_.m;
-  const int n = lp_->numCol();
-  const double* const a = dinv_.a.data();
-  out.clear();
-  out.dropIndex();
-  double* const ov = out.values();
-  if (j >= n) {
-    const double* const col = a + size_t(j - n) * size_t(m);
-    for (int p = 0; p < m; ++p) ov[p] = -col[p];
-  } else {
-    const int32_t* const cs = lp_->colStart();
-    const int32_t* const ri = lp_->rowIndex();
-    const double* const cv = lp_->colValue();
-    for (int32_t q = cs[j]; q < cs[j + 1]; ++q) {
-      const double v = cv[q];
-      const double* const col = a + size_t(ri[q]) * size_t(m);
-      for (int p = 0; p < m; ++p) ov[p] += v * col[p];
-    }
-  }
-  out.pack(tol_.drop);
-  ++dstats_.solves;
-}
-
-void BasisFactor::denseRow(IndexedVector& c, IndexedVector& y) {
-  const int m = dinv_.m;
-  const double* const a = dinv_.a.data();
-  y.clear();
-  y.dropIndex();
-  double* const yv = y.values();
-  const double* const cv = c.values();
-  dIdx_.clear();
-  if (c.indexed()) {
-    const int32_t* const idx = c.index();
-    for (int k = 0, n = c.count(); k < n; ++k)
-      if (cv[idx[k]] != 0) dIdx_.push_back(idx[k]);
-  } else {
-    for (int p = 0; p < m; ++p)
-      if (cv[p] != 0) dIdx_.push_back(p);
-  }
-  const int nc = int(dIdx_.size());
-  const int32_t* const ci = dIdx_.data();
-  if (nc == 1) {
-    const int r = ci[0];
-    const double v = cv[r];
-    if (dRowNz_.size() < size_t(m)) dRowNz_.resize(size_t(m));
-    int32_t* const nz = dRowNz_.data();
-    int cnt = 0;
-    const double* ar = a + r;
-    for (int i = 0; i < m; ++i, ar += m) {
-      const double bi = *ar;
-      yv[i] = v * bi;
-      nz[cnt] = i;
-      cnt += bi != 0;
-    }
-    dRowCount_ = cnt;
-    dRowPos_ = r;
-    dRowVer_ = dinv_.updates;
-  } else if (nc * 4 < m) {
-    for (int i = 0; i < m; ++i) {
-      const double* const col = a + size_t(i) * size_t(m);
-      double s = 0;
-      for (int k = 0; k < nc; ++k) s += cv[ci[k]] * col[ci[k]];
-      yv[i] = s;
-    }
-  } else {
-    for (int i = 0; i < m; ++i) {
-      const double* const col = a + size_t(i) * size_t(m);
-      double s = 0;
-      for (int p = 0; p < m; ++p) s += cv[p] * col[p];
-      yv[i] = s;
-    }
-  }
-  c.clear();
-  y.pack(tol_.drop);
-  ++dstats_.solves;
-}
-
-bool BasisFactor::denseUpdate(int position, const IndexedVector& alphaCol) {
-  const int m = dinv_.m;
-  const double* const av = alphaCol.values();
-  const double pv = av[position];
-  if (!std::isfinite(pv) || std::fabs(pv) < tol_.updatePivot) {
-    updateRejected_ = true;
-    ++dstats_.rejected;
-    return false;
-  }
-  dIdx_.clear();
-  if (alphaCol.indexed()) {
-    const int32_t* const idx = alphaCol.index();
-    for (int k = 0, c = alphaCol.count(); k < c; ++k)
-      if (idx[k] != position && av[idx[k]] != 0) dIdx_.push_back(idx[k]);
-  } else {
-    for (int p = 0; p < m; ++p)
-      if (p != position && av[p] != 0) dIdx_.push_back(p);
-  }
-  const int na = int(dIdx_.size());
-  const int32_t* const ai = dIdx_.data();
-  double* const a = dinv_.a.data();
-  const double inv = 1.0 / pv;
-  auto apply = [&](int i) {
-    double* const col = a + size_t(i) * size_t(m);
-    const double v = col[position];
-    if (v == 0) return;
-    const double vr = v * inv;
-    col[position] = vr;
-    for (int k = 0; k < na; ++k) col[ai[k]] -= av[ai[k]] * vr;
-  };
-  if (dRowPos_ == position && dRowVer_ == dinv_.updates) {
-    for (int k = 0; k < dRowCount_; ++k) apply(dRowNz_[size_t(k)]);
-  } else {
-    for (int i = 0; i < m; ++i) apply(i);
-  }
-  dRowPos_ = -1;
-  ++dinv_.updates;
-  ++dstats_.updates;
   return true;
 }
 
