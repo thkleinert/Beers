@@ -730,3 +730,21 @@ is the only candidate that wins on both the campaign and a seed panel
 `CX0` wins 1.5 % on the campaign but loses air04 on 4 / 5 seeds and
 stays opt-in. The confirmation campaign of `e04411b34` (`FACE_START` and
 the trigger as defaults) runs against this campaign's archive.
+
+**Confirmation campaign `e04411b34` (2026-10-25; `FACE_START` and the
+row-pool trigger as defaults), lungo.** Two arms against the
+`a37cab53d` archive (report `RESULTS-e04411b34.md` in the lungo campaign
+dir): no stop-the-line entry; solved 244 / 240 (ON / OFF) against
+243 / 241 before; OFF / ON 1.225 total (solved by all 1.257), 1.185 B&B;
+old ON / new ON 1.015 total, 1.010 B&B (solved by all 1.013 / 1.006);
+time-limited node geomean old / new 0.997, gaps 3 better / 5 worse /
+12 equal. Espresso (five arms: the archive's `RP16` arm isolates the
+`FACE_START` flip): no stop-the-line entry; solved 139 / 138 as before;
+OFF / ON 1.191 total (solved by all 1.238), 1.184 B&B; old ON / new ON
+1.001 / 1.000; `RP16` (old) / new ON 0.982 total, 0.990 B&B, of which
+satellites (five root-only runs, B&B 0.02-0.04 s) and the root-only
+`ex10_50_50` are the movers while the OR, interKP and xuLarge families
+are within 1 %; time-limited gaps 1.54 % (ON) vs 2.40 % (OFF) median,
+old / new equal on 11 of 14. The `FACE_START` flip is therefore neutral
+on espresso and worth 1.5 % on lungo, as the R39 panel's face-fired
+cells predicted.
