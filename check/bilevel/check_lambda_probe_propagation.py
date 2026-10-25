@@ -8,11 +8,14 @@ entry), HBS_PROP_ROW_BOTH
 (both sides of a row in one scan), HBS_PROP_FUSED_CAPACITY (capacity
 threshold computed in the propagation scan) and HBS_LAMBDA_PROBE_DUAL_FIRST
 (activity-free candidate pre-filter of the lambda-side probe) only skip work
-whose result is known.  Full solves
+whose result is known, and so do the opt-in HBS_PROP_ROW_FIXPOINT levels 1
+and 2 (a row side at its propagation fixpoint; a one-infinity side whose
+cached infinite entry cannot tighten).  Full solves
 with all gates on (default), each gate off, all off and the two shadows must
 agree on status, bounds, nodes, LP iterations, synthetic ticks and every
 HBS_LAMBDA_PROBE_STATS decision counter including the probe fingerprint.  The
-shadows must report checks and no mismatch, the pre-test must skip entries
+shadows must report checks and no mismatch (the fixpoint shadow must also
+find skippable sides on the first instance), the pre-test must skip entries
 (more of them with the relative clause),
 the pre-filter must rule out pairs, and the probe must have pinned on the
 first instance.  A plain MIP solved with the `highs` binary checks the shared
@@ -42,6 +45,9 @@ ARMS = {
     "row-skip-shadow-norel": {"HBS_PROP_ROW_SKIP_SHADOW": "1",
                               "HBS_PROP_ROW_SKIP_REL": "0"},
     "fused-capacity-shadow": {"HBS_PROP_FUSED_CAPACITY_SHADOW": "1"},
+    "fixpoint-1": {"HBS_PROP_ROW_FIXPOINT": "1"},
+    "fixpoint-2": {"HBS_PROP_ROW_FIXPOINT": "2"},
+    "fixpoint-shadow": {"HBS_PROP_ROW_FIXPOINT_SHADOW": "1"},
 }
 for g in GATES:
     ARMS[g.lower() + "-off"] = {g: "0"}
@@ -114,6 +120,12 @@ for rel, mode, needs_pins in cases:
     shadow = texts["fused-capacity-shadow"]
     assert counter(shadow, "prop-fused-capacity-shadow", "checks") > 0, shadow
     assert counter(shadow, "prop-fused-capacity-shadow", "mismatches") == 0, shadow
+    shadow = texts["fixpoint-shadow"]
+    assert counter(shadow, "prop-row-fixpoint-shadow", "side-tests") > 0, shadow
+    assert counter(shadow, "prop-row-fixpoint-shadow", "mismatches") == 0, shadow
+    assert counter(shadow, "prop-row-fixpoint-shadow", "inf-mismatches") == 0, shadow
+    if needs_pins:
+        assert counter(shadow, "prop-row-fixpoint-shadow", "would-skip") > 0, shadow
     if needs_pins:
         on = texts["on"]
         assert counter(on, "lambda-probe-stats", "pins") > 0, on
@@ -128,7 +140,9 @@ plain = {arm: run([highs, plain_mip], env)
          for arm, env in (("on", {}), ("all-off", {g: "0" for g in GATES}),
                           ("row-skip-shadow", ARMS["row-skip-shadow"]),
                           ("fused-capacity-shadow",
-                           ARMS["fused-capacity-shadow"]))}
+                           ARMS["fused-capacity-shadow"]),
+                          ("fixpoint-2", ARMS["fixpoint-2"]),
+                          ("fixpoint-shadow", ARMS["fixpoint-shadow"]))}
 ref = outcome(plain["on"], PLAIN_FIELDS)
 for arm, text in plain.items():
     assert outcome(text, PLAIN_FIELDS) == ref, (arm, outcome(text, PLAIN_FIELDS), ref)
@@ -137,4 +151,7 @@ assert counter(plain["row-skip-shadow"], "prop-row-skip-shadow", "mismatches") =
 assert opt_counter(plain["row-skip-shadow"], "prop-row-inf-skip-shadow", "mismatches") == 0
 assert counter(plain["fused-capacity-shadow"], "prop-fused-capacity-shadow", "checks") > 0
 assert counter(plain["fused-capacity-shadow"], "prop-fused-capacity-shadow", "mismatches") == 0
+assert counter(plain["fixpoint-shadow"], "prop-row-fixpoint-shadow", "side-tests") > 0
+assert counter(plain["fixpoint-shadow"], "prop-row-fixpoint-shadow", "mismatches") == 0
+assert counter(plain["fixpoint-shadow"], "prop-row-fixpoint-shadow", "inf-mismatches") == 0
 print(f"{Path(plain_mip).name} (plain MIP): {ref}")
