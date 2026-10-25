@@ -1407,6 +1407,10 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
 - **`HBS_GREEDY_FOLL_WARMSTART`** (greedy's first follower solve from the
   root LP point): `ex9_0_100` 22.90 s cold -> 44.98 s warm, same
   incumbent; with first-solve presolve nothing found (61.41 s).
+- **`HBS_HEUR_ALL`** (attribution mode: every root chain engine runs past
+  the soft pool): a measurement arm whose measurement is done
+  (`heurattr-attr-300`, the evidence behind the greedy coupling gate).
+  Re-adding it is the way to re-attribute the chain.
 
 ## 2. Unsound reductions — do not re-enable
 
