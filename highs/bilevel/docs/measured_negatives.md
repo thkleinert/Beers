@@ -1209,6 +1209,19 @@ need more iterations (node-capped 1.85x, lane 3.3x); at 300 s it reaches
 1.10x the nodes with gap 0.863 -> 0.886 % (seed 0; seed 1's root PADM runs
 past the budget in every arm, an unrelated open item).
 
+### Opt-in paths removed in R55 (2026-10-25)
+
+Second pruning pass under the owner's rule (an opt-in path without measured
+value is deleted); defaults bitwise unchanged against `fc78ff64e` (report
+`~/benchmarks/pin-node-lp-20261018/reports/R55-pruning-2.md`). The numbers:
+
+- **`HBS_PIN_PERTURB_COLD`** (M4b; entry perturbation on cold restores):
+  OR30 replay of 3000 records, 134.8 vs 64.8 iterations per cold restore
+  (native 48.8), tree wall -15 % (general30 -3 %) without it; node counts
+  identical with and without it on general30, enigma, interKP (seeds 0-3);
+  R15 (`reports/R15-or-trees.md`): `=1` stays inside ON's band on
+  OR10x500_2 / OR30x100. Negative on time, neutral on trees.
+
 ## 2. Unsound reductions — do not re-enable
 
 **Forcing a row active from an implied λ bound.** Triggering on `implColLower[λ_i] > ε` and

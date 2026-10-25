@@ -237,7 +237,6 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_PERTURB_ADAPT_SHARE")) perturbAdaptShare = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_ADAPT_MIN")) perturbAdaptMinIters = std::max(1, std::atoi(e));
   if (const char* e = std::getenv("HBS_PIN_PERTURB_ADAPT_MULT")) perturbAdaptMult = std::atof(e);
-  if (const char* e = std::getenv("HBS_PIN_PERTURB_COLD")) perturbColdSolves = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_RESTORE_VERIFY")) restoreKeepsVerifyBase = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_DELTA_DUALS")) deltaDuals = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_ETA"))

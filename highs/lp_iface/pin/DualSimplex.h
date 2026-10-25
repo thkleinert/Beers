@@ -655,7 +655,7 @@ class DualSimplex {
   // 3000 records: 134.8 vs 64.8 per cold restore, native 48.8; tree wall
   // -15% without it, general30 -3%) while whole-solver node counts were
   // identical with and without it (general30, enigma, interKP, seeds 0-3).
-  // HBS_PIN_PERTURB_COLD=1 restores perturbation on cold solves.
+  // The cleanup lane sets it on its large LPs (HBS_PIN_CLEANUP_PERTURB=2).
   bool perturbColdSolves = false;
   // No entry perturbation on LPs with at least perturbMaxRows rows (M4c
   // item 3, HBS_PIN_PERTURB_MAX_ROWS; 0 = no limit).  On the large KKT LPs
