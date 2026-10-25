@@ -636,7 +636,6 @@ cuts cost what they save.
 
 | Variable | Gate | Exercised? | Verdict | Values | Meaning |
 |---|---|---|---|---|---|
-| `HBS_CUT_LIMIT` | `-C node`/`both` (`effective_limit`'s non-root arm, `:2519`) | 3 runs (`candsel-sweep`, `=5`), all under the then-default node separation; those runs carry no notes | sweep left no recorded verdict | int, **default 0 (off)** | Overrides `mip_complementarity_cut_limit` (`:2444`) |
 | `HBS_CUT_MINSCORE` | `-C node`/`both` (`selectNodeCuts`, `:1788`) | 5 runs, all `=2` — which is the CURRENT default (they are the certification runs `minscore-300`, `localcut-floor-300`, `bpc-abc-300`) | **POSITIVE when node cuts ran:** `localcut-floor-300` — the floor survives on the corrected `[cutuse]` signal at 0.9939 (plusBCPIns 0.849, 2AP05 0.926, general30 0.983). Moot on today's default, which never enters the node pass. **In-code comment at `HighsComplementarityCuts.cpp:463` is stale**: it says "0 = off (default)" while `:475` returns **2** when unset | `0`/`1`/`2`, **default 2** | Add-time efficacy floor mode |
 | `HBS_CUT_MINSCORE_DEPTH` | `-C node`/`both` | 5 runs, all `=8` (= the default) | part of the floor certification above; not isolated | int, **default 8** | Depth below which the score floor is not applied (`:487`) |
 | `HBS_CUT_MINSCORE_F0` | `-C node`/`both` | 5 runs, all `=0.5` (= the default) | part of the floor certification above; not isolated | float, **default 0.5** | Initial/only floor factor, used by both floor modes (`:495`) |
@@ -854,6 +853,7 @@ so the first four rows below tune the LIVE DEFAULT path.
 
 | Removed | When | Why |
 |---|---|---|
+| `HBS_CUT_LIMIT` (TEMPORARY override of the node complementarity cut cap `mip_complementarity_cut_limit`, for an A/B against `HIGHS_COMPL_CAND_MULT`) | 2026-10-25 (R56) | **No recorded verdict**: 3 runs (`candsel-sweep`, `=5`, under the then-default node separation) with empty notes; node separation is off by default since 2026-09-09. |
 | `HBS_CUT_DEPTH` (no node complementarity cuts below depth D; the `depth-gated calls` field of `HBS_DEPTHSTAT`), `HBS_CUT_DEPTH_STEP` (per-node accepted-cut cap max(1, limit - depth / k)) | 2026-10-25 (R56) | **Never measured**: never set in any of the 157 recorded runs; both gate node separation (`-C node` / `both`), which is off by default since 2026-09-09 and whose removal measured as a small win (`nonodesep-300`). |
 | `HBS_CCUT_NO_BTRAN_REUSE` (complementarity cuts, both passes: recompute B^-T e_p for the tableau row instead of reusing the basis-inverse row) | 2026-10-25 (R56) | **Inert A/B of a settled optimization**: the reuse is documented bit-identical in the cut coefficients; never set in any of the 157 recorded runs. |
 | `HBS_PIN_TICKS` (`rate`: the M4 deterministic work charge of the engine, (iterations + 1) x native ticks per iteration of the adapter's native solves, instead of the M4f work model) | 2026-10-25 (R56; added M4f) | **Negative / neutral**: M4f replay engine / native ticks 0.03-1.30 for `rate` against 0.46-2.43 for the work model, under-charging neos-1337307 enough that node PADM kept its full budget; R15 (`~/benchmarks/pin-node-lp-20261018/reports/R15-or-trees.md`) inside ON's band on OR10x500_2 / OR30x100. See [measured negatives](measured_negatives.md#opt-in-paths-removed-in-r56-2026-10-25) |
@@ -1020,7 +1020,7 @@ stale, not wrong-at-the-time.
    and `HBS_DBGSOL_LPSCAN` are marked "not recorded", never "never exercised".
 4. **Three sweeps ran but their conclusions were never written down.**
    `candmult-sweep` (`HIGHS_COMPL_CAND_MULT` = 2/4/8), `candsel-sweep`
-   (`HBS_CUT_LIMIT=5`, `HIGHS_COMPL_PAR=0.7`) and the `gaudit-*` arms all carry
+   (`HBS_CUT_LIMIT=5`, removed in R56, `HIGHS_COMPL_PAR=0.7`) and the `gaudit-*` arms all carry
    empty `notes`.  The runs exist and the per-instance results are on disk, so
    the verdicts for those three knobs are recoverable but are not on record
    today.

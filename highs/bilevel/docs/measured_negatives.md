@@ -1382,6 +1382,9 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
 - **`HBS_CUT_DEPTH`, `HBS_CUT_DEPTH_STEP`** (depth gate and decaying
   budget of node complementarity cuts): never set in a recorded run; they
   tune node separation, off by default since 2026-09-09.
+- **`HBS_CUT_LIMIT`** (temporary override of the node cut cap): three
+  `candsel-sweep` runs at `=5` without a recorded verdict; node separation
+  is off by default.
 
 ## 2. Unsound reductions — do not re-enable
 

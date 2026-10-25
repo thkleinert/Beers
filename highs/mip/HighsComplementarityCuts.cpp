@@ -2504,21 +2504,9 @@ void HighsComplementarityCuts::separateLpSolution(
 
   if (violated.empty()) return;
 
-  // TEMPORARY (HBS_CUT_LIMIT=n): override the node cut cap from the
-  // environment so a A/B can hold the accepted-cut budget fixed while
-  // widening the candidate pool (HIGHS_COMPL_CAND_MULT).  There is no CLI
-  // or env for mip_complementarity_cut_limit otherwise.
-  static const HighsInt env_cut_limit = [] {
-    const char* p = std::getenv("HBS_CUT_LIMIT");
-    return p ? (HighsInt)std::atoi(p) : (HighsInt)0;
-  }();
-  const HighsInt base_cut_limit =
-      env_cut_limit > 0
-          ? env_cut_limit
-          : (mip.options_mip_->mip_complementarity_cut_limit > 0
-                 ? mip.options_mip_->mip_complementarity_cut_limit
-                 : kDefaultCutLimit);
-  const HighsInt cut_limit = base_cut_limit;
+  const HighsInt cut_limit = mip.options_mip_->mip_complementarity_cut_limit > 0
+                                 ? mip.options_mip_->mip_complementarity_cut_limit
+                                 : kDefaultCutLimit;
 
   // Process most-violated pairs first.
   // At the root node (atRoot above -- root_eval_active_, NOT num_nodes == 0)
