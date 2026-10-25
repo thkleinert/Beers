@@ -273,8 +273,8 @@ enum LpHint : uint32_t {
   // edits from the node's iterate, then the iterate restored) or the
   // re-solve of the node after its trials; and a node solve of a heuristic
   // dive (an inheuristic search on its own LP copy).  The relaxation adds
-  // the tree hint above as well when HBS_PIN_STRONG / HBS_PIN_DIVE route the
-  // class to the node engine.
+  // the tree hint above as well when HBS_PIN_STRONG routes a trial to the
+  // node engine; dive solves stay native.
   kLpHintStrongTrial = 1u << 4,
   kLpHintHeurDive = 1u << 5,
   // M10: a warm re-solve of the main MIP's root LP after its first solve

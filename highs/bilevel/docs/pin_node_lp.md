@@ -40,9 +40,6 @@ whether the engine answers.
 | face LP of the `face` / `auto` branching-point strategy | `kLpHintBilevelCleanup` | `HBS_PIN_FACE_LP` | on |
 | integer-branching and sub-MIP tree nodes | `kLpHintMipTreeNode` | `HBS_PIN_MIP_NODES` | off |
 | strong-branching trials under a tree route | `kLpHintStrongTrial` + tree hint | `HBS_PIN_STRONG` | on (only reached with `HBS_PIN_MIP_NODES=1`) |
-| heuristic dives | `kLpHintHeurDive` + tree hint | `HBS_PIN_DIVE` | off |
-| heuristic dives of root evaluation (CLNS rungs) | `kLpHintHeurDive` + tree hint | `HBS_PIN_DIVE=2` | off |
-| any of the above under a deterministic work limit / deadline | as the route | `HBS_PIN_WORK_CAP` (remaining work as an iteration cap, native-rate charge; R27) | off |
 | main root LP re-solves | `kLpHintRootResolve` | `HBS_PIN_ROOT_ROUTE` | off |
 
 Every switch is inert when `HBS_PIN_NODE_LP` is not `1` (unset counts as
@@ -123,11 +120,11 @@ under the search's tree hint: `saveIterate` keeps the node's engine state as
 the checkpoint, the child bound edits enter the edit log, the trial solves
 with the request's cutoff and limits, `restoreIterate` reinstalls the
 checkpoint and the next solve replays the edits since it. Trials of a
-heuristic search are routed only with `HBS_PIN_DIVE` as well. Limits and
-time-outs map as native's (`Status::kError` in `run(false)`); ticks are
-charged as for node solves. `HBS_PIN_DIVE=1` (default off) routes the node
-solves of heuristic searches (RENS/RINS dives) on their LP copies. Both are
-inert where no tree route applies; pure pair trees have no strong branching,
+heuristic search and the node solves of heuristic dives stay native
+(`HBS_PIN_DIVE` and `HBS_PIN_WORK_CAP` measured neutral, removed in R55:
+solver_options' Removed options). Limits and time-outs map as native's
+(`Status::kError` in `run(false)`); ticks are charged as for node solves.
+The route is inert where no tree route applies; pure pair trees have no strong branching,
 so their behaviour is unchanged. The hints `kLpHintStrongTrial` /
 `kLpHintHeurDive` also mark the solves for the report line `PIN_NODE_AUX`
 (solves, engine-shaped, accepted, declined, iterations, wall); diagnostics

@@ -282,14 +282,13 @@ class HighsLpRelaxation {
   // models without complementarity pairs, and of sub-MIP trees to the pin
   // node engine (kLpHintMipTreeNode).
   static bool pinMipNodesEnabled();
-  static bool pinDiveRootEnabled();
-  // M8b: strong-branching trials (HBS_PIN_STRONG, default on) and heuristic
-  // dive node solves (HBS_PIN_DIVE=1, default off) on the node engine, under
-  // the tree route of the model (pair tree, or HBS_PIN_MIP_NODES).
+  // M8b: strong-branching trials (HBS_PIN_STRONG, default on) on the node
+  // engine, under the tree route of the model (pair tree, or
+  // HBS_PIN_MIP_NODES).  Heuristic dive node solves stay native (the dive
+  // context only marks them, kLpHintHeurDive).
   void setPinTrialContext(uint8_t trial) { pin_trial_context_ = trial; }
   void setPinDiveContext(bool dive) { pin_dive_context_ = dive; }
   static bool pinStrongEnabled();
-  static bool pinDiveEnabled();
   // M9 follow-up (HBS_PIN_SEPA_ROUTE, default on): the re-solves of a tree
   // node's separation rounds (resolveLp after addCuts, the re-solve inside
   // performAging / removeCuts) under the tree route of the model, so the

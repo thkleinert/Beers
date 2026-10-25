@@ -207,26 +207,6 @@ bool HighsLpRelaxation::pinStrongEnabled() {
   return on;
 }
 
-// Default off (M8b panel: no gain; dives run on their own LP copies, so they
-// never evicted the tree's engine, and each copy pays a workspace load).
-bool HighsLpRelaxation::pinDiveEnabled() {
-  static const bool on = [] {
-    const char* v = std::getenv("HBS_PIN_DIVE");
-    return v && (std::string(v) == "1" || std::string(v) == "2");
-  }();
-  return on;
-}
-
-// R27: HBS_PIN_DIVE=2 also routes the heuristic searches that run during
-// root evaluation (the complementarity RINS rungs on their LP copy).
-bool HighsLpRelaxation::pinDiveRootEnabled() {
-  static const bool on = [] {
-    const char* v = std::getenv("HBS_PIN_DIVE");
-    return v && std::string(v) == "2";
-  }();
-  return on;
-}
-
 bool HighsLpRelaxation::pinSepaEnabled() {
   static const bool on = [] {
     const char* v = std::getenv("HBS_PIN_SEPA_ROUTE");
@@ -749,8 +729,8 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
   // trial solves with this request's cutoff and limits, restoreIterate
   // reinstalls the state and the next solve replays the edits since it.
   // Routed under the same tree hint as the search's node solves, so a trial
-  // runs on the engine only where the nodes do (a trial of a heuristic
-  // search needs HBS_PIN_DIVE as well).
+  // runs on the engine only where the nodes do (trials of a heuristic
+  // search and dive node solves stay native).
   // M9 follow-up: node separation and aging re-solves of the tree search
   // (the node's LP with cut rows appended / deleted) under the tree route.
   else if (pin_sepa_context_ && !side_thread_mode_ && !pin_trial_context_ &&
@@ -781,11 +761,7 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
     if (pair_model) request.hints |= kLpHintBilevelPairTree;
   }
   else if (!side_thread_mode_ && (pin_trial_context_ || pin_dive_context_)) {
-    const bool route =
-        pin_trial_context_
-            ? pinStrongEnabled() &&
-                  (pin_trial_context_ == 1 || pinDiveEnabled())
-            : pinDiveEnabled();
+    const bool route = pin_trial_context_ == 1 && pinStrongEnabled();
     if (route) {
       if (pair_model && !mipsolver.submip)
         request.hints |= kLpHintBilevelPairTree;

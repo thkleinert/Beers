@@ -1239,6 +1239,16 @@ value is deleted); defaults bitwise unchanged against `fc78ff64e` (report
   change; campaign `64a9de5ec` arm EXACT-POOL (with `EXACT_ROWS=500`) total
   1.008 espresso / 0.992 lungo, B&B 1.002 / 0.994. The jump calls are too
   small a share of whole runs to move a family.
+- **`HBS_PIN_DIVE` (`=1`, `=2`) with `HBS_PIN_WORK_CAP`** (M8b, R27;
+  heuristic dive node solves and the root-evaluation CLNS rungs on the
+  engine, the remaining deterministic work as an iteration cap): M8b `=1`
+  no gain; R27 CLNS wall 20-35 % lower on xuLarge / bmilplib, and on 18
+  general-bilevel instances x seeds 0-4 total 0.965, B&B 0.941, nodes 0.947
+  (78 vs 77 solved); campaign `64a9de5ec` arm ON-DIVE total 1.008 espresso
+  / 0.994 lungo, B&B 1.011 / 0.998, clique interdiction 1.17 / 1.08 (each
+  CLNS LP copy pays a workspace load that sub-second instances never earn
+  back), mixed-integer general bilevel 1.008 / 0.989. The R27 panel's gain
+  did not survive the families.
 
 ## 2. Unsound reductions — do not re-enable
 
