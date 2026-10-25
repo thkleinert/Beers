@@ -998,6 +998,24 @@ reports and scripts: evaluation `scratchpad/overnight-node-lp-20261017/`
 
 ---
 
+### Perturbation candidates at campaign scale (2026-10-25, pins a6138a399 and b7cc39aef)
+
+`HBS_PIN_PERTURB_MAX_ROWS=5000` (`PERT5K`, no entry perturbation on the
+large KKT LPs) and `HBS_PIN_PERTURB_SHADOW=1 HBS_PIN_PERTURB_REUSE=32`
+(`SR`, R45) against the ON arm of the same binary, 300 s, single runs:
+
+| arm | espresso total / B&B | espresso TL nodes | lungo total / B&B | lungo TL nodes |
+|---|---|---|---|---|
+| `PERT5K` (a6138a399) | 0.990 / 0.992 | 0.978 | 0.990 / 0.990 | 1.014 |
+| `PERT5K` (b7cc39aef) | 1.018 / 1.008 | 0.943 | 0.976 / 0.983 | 1.059 |
+| `SR` (b7cc39aef) | 1.021 / 1.013 | 0.941 | 0.969 / 0.977 | 1.086 |
+
+MIXED: 2-3 % gains on lungo (sp97ar, sp98ic, h80x6320d, nw04 reach
+6-15 % more nodes) against 2 % losses on espresso (`SR` also slows
+root-only runs via the probe route: sorrell3 4.6 -> 5.9 s). Neither is
+a default; a size / route gate is R51's question. Reports
+`RESULTS-{a6138a399,b7cc39aef}.md` in the campaign dirs.
+
 ## 2. Unsound reductions — do not re-enable
 
 **Forcing a row active from an implied λ bound.** Triggering on `implColLower[λ_i] > ε` and

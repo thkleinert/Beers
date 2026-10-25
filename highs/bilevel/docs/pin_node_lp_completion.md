@@ -766,6 +766,30 @@ identical runs). R45's "30 % more cleanup-lane iterations under
 sp98ic +13 % over seeds, the others identical): the shadow's exact
 reduced costs break the degenerate cleanup LPs' ties differently.
 
+**Campaign `b7cc39aef` (2026-10-25; R40-R46 merged).** Four arms (ON,
+OFF, `PERT5K`, `SR` = `HBS_PIN_PERTURB_SHADOW=1 HBS_PIN_PERTURB_REUSE=32`)
+on both families against the `a6138a399` archive (reports
+`RESULTS-b7cc39aef.md`; the first espresso run of this pin was
+load-contaminated and set aside under
+`archive/results-300-b7cc39aef-loaded`, the rerun below ran on an
+otherwise idle box). No stop-the-line entry in any pair; solved espresso
+139 / 138, lungo 244 / 240.
+
+| contrast | espresso total | espresso B&B | lungo total | lungo B&B |
+|---|---|---|---|---|
+| OFF / ON | 1.250 | 1.226 | 1.219 | 1.185 |
+| old ON / new ON | 1.017 | 1.010 | 0.995 | 1.000 |
+| `PERT5K` / ON | 1.018 | 1.008 | 0.976 | 0.983 |
+| `SR` / ON | 1.021 | 1.013 | 0.969 | 0.977 |
+
+Time-limited nodes (new / arm): `PERT5K` 0.943 espresso, 1.059 lungo;
+`SR` 0.941 espresso (l152lav gap 0.08 -> 0.21 %, nursesched 3602 ->
+3141 nodes), 1.086 lungo (sp97ar 70k -> 81k, sp98ic 88k -> 95k, nw04
+gap 1.04 -> 0.95 %). Both candidates win 2-3 % on lungo's large KKT
+trees and lose 2 % on espresso (`SR` also on root-only runs through the
+probe route: sorrell3 4.6 -> 5.9 s, sing326 9.0 -> 9.8 s), so neither is
+a default; R51 looks for a size / route gate that keeps the lungo gain.
+
 **Campaign `a6138a399` (2026-10-25; R40-R44 merged, R41 `INF_SKIP`
 default).** Four arms (ON, OFF, `PERT5K` = `HBS_PIN_PERTURB_MAX_ROWS=5000`,
 `FIXSTALE`) on both families against the `e04411b34` archive (reports
