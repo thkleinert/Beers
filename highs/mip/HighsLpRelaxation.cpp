@@ -1131,7 +1131,15 @@ bool HighsLpRelaxation::faceCanonicalLane(
     if (work_deadline_ < kHighsInf)
       request.work_deadline =
           L.effort() + std::max(0.0, work_deadline_ - lpsolver->effort());
-    request.hints = lane_hint ? kLpHintBilevelCleanup : kLpHintNone;
+    // A face lane whose specialised solves keep being declined (the
+    // backend answered with its standard solver after the specialised one
+    // gave up: on the HiGHS backend the cleanup lane's iteration cap) goes
+    // to the standard solver for the rest of this relaxation (R58): on
+    // neos-933966_0_100 9 of 19 face solves ran 1000 engine iterations and
+    // were then finished natively, and the next solve restarted the lane
+    // cold; the native face LP alone was twice as fast there.
+    request.hints = lane_hint && !face_lane_native_ ? kLpHintBilevelCleanup
+                                                    : kLpHintNone;
     // Start rule (HBS_PIN_FACE_START, R39; default 1 since the R39 merge).
     // 0: every warm solve
     // starts from the previous face optimum (dual simplex; the cost never
@@ -1209,6 +1217,15 @@ bool HighsLpRelaxation::faceCanonicalLane(
     }
     const auto ts1 = lane_stats ? std::chrono::steady_clock::now() : t0;
     stats.ticks += L.effort() - effort0;
+    if (request.hints & kLpHintBilevelCleanup) {
+      ++face_lane_solves_;
+      if (res.route == LpSolveRoute::kStandardAfterDecline) ++face_lane_declines_;
+      if (face_lane_declines_ >= 3 &&
+          4 * face_lane_declines_ >= face_lane_solves_) {
+        face_lane_native_ = true;
+        ++stats.lane_native;
+      }
+    }
     if (lane_stats) {
       stats.t_edits += std::chrono::duration<double>(ts0 - te0).count();
       stats.t_solve += std::chrono::duration<double>(ts1 - ts0).count();

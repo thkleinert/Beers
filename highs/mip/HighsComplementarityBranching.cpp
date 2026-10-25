@@ -470,13 +470,13 @@ struct FaceCanonCounters {
                  "%lld,%lld edits col %lld row %lld path_cols %lld fix_flips "
                  "%lld row_fix_flips %lld same_point %lld t_bounds %.3f "
                  "t_edits %.3f t_solve %.3f t_extract %.3f node_starts %lld "
-                 "node_start_iters %lld node_start_offs %lld\n",
+                 "node_start_iters %lld node_start_offs %lld lane_native %lld\n",
                  lp.warm_solves, lp.hist[0], lp.hist[1], lp.hist[2], lp.hist[3],
                  lp.hist[4], lp.hist[5], lp.hist[6], lp.hist[7], lp.edit_cols,
                  lp.edit_rows, lp.path_cols, lp.fix_flips, lp.row_fix_flips,
                  lp.same_point, lp.t_bounds, lp.t_edits, lp.t_solve,
                  lp.t_extract, lp.node_starts, lp.node_start_iters,
-                 lp.node_start_offs);
+                 lp.node_start_offs, lp.lane_native);
     std::fflush(stdout);
   }
 };
