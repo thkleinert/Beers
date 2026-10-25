@@ -817,6 +817,23 @@ nodes, gap equal) is the one worse gap pair. Everything outside the
 5000-9999-row band is bitwise the b7cc39aef binary, so the rest of the
 old / new contrast is the environment (about +-2 %).
 
+**Campaign `04694e586` (2026-10-25; R55-R58 merged: two pruning passes,
+R57's eta index, R58's six face-lane defaults).** Two arms (ON, OFF) on
+both families against the `fc78ff64e` archive (reports
+`RESULTS-04694e586.md`): no stop-the-line entry; solved espresso
+139 / 138, lungo 244 / 241.
+
+| contrast | espresso total | espresso B&B | lungo total | lungo B&B |
+|---|---|---|---|---|
+| OFF / ON | 1.253 | 1.238 | 1.259 | 1.216 |
+| old ON / new ON | 1.003 | 1.005 | 1.001 | 0.999 |
+
+Neutral at scale, as the face-lane flips only act on the OR face cells
+(OR30x500-0.50_5 B&B 4.03 -> 3.33 s, espresso OR family 1.024) and on
+neos-933966 (83 -> 101 nodes at the limit, gap equal); time-limited
+gaps espresso 4 better / 1 worse, lungo 4 / 3. Engine OFF / ON stands
+at 1.25 on both families against 1.20 at the audit tip.
+
 R50 (`R50-engine-iteration-small-lp.md`): a dual pivot on the small
 lane LPs costs 5.4-9.2k cycles regardless of size (26 rows as much as
 200): fixed sparse-machinery overhead, the factor solves dominating
