@@ -1011,15 +1011,19 @@ void HighsLpBackend::rememberPin() const {
     // Keyed by serial (the basis tag); the status hash is computed only
     // when a setBasis without a matching tag needs it.  No copy here: a
     // live engine is copied only when the workspace is next overwritten.
-    for (size_t i=0;i<pin_cache_.size();++i)
-      if (pin_cache_[i].state==pin_) {
-        if (pin_trace_.level) pin_trace_.touch(pin_->sparse()->serial());
-        if (i+1<pin_cache_.size()) {
-          const auto entry=pin_cache_[i];
-          pin_cache_.erase(pin_cache_.begin()+i); pin_cache_.push_back(entry);
+    // R49: an engine held by pin_ alone is in no entry (each entry holds a
+    // reference); otherwise its entry (entries are distinct) is searched
+    // from the most recent end, where a restored or recorded one sits.
+    if (pin_.use_count()>1)
+      for (size_t i=pin_cache_.size();i>0;--i)
+        if (pin_cache_[i-1].state==pin_) {
+          if (pin_trace_.level) pin_trace_.touch(pin_->sparse()->serial());
+          if (i<pin_cache_.size()) {
+            const auto entry=pin_cache_[i-1];
+            pin_cache_.erase(pin_cache_.begin()+(i-1)); pin_cache_.push_back(entry);
+          }
+          return;
         }
-        return;
-      }
     pinCacheInsert(0);
     return;
   }
