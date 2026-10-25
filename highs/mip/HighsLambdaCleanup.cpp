@@ -241,6 +241,10 @@ struct HighsLambdaCleanupWorker::Scratch {
   // as the full pass, so it is bitwise the full pass's value.
   int64_t colpairs_gen = -1;
   std::vector<HighsInt> colpairs_start, colpairs;
+  // HBS_LAMBDA_CLEANUP_TIEBREAK: per-column weight factors of the current
+  // structure generation (lambdaCleanupTieBreakFactor).
+  int64_t tb_gen = -1;
+  std::vector<double> tb_factor;
   std::vector<uint8_t> wcol_mark;
   std::vector<HighsInt> wcols;
   // R42 incremental row update: the mutable rows (fixed support or row
@@ -268,6 +272,34 @@ static bool lambdaCleanupPvIncr() {
   static const bool on = highs::bilevel::util::hbs_env_on(
       "HBS_LAMBDA_CLEANUP_PV_INCR", true);
   return on;
+}
+
+// HBS_LAMBDA_CLEANUP_TIEBREAK=1 (R52, default off): generic weight factors
+// here and a tolerance in the rerank (complBranchCleanupRerank), so that the
+// pick does not depend on which point of the min-gap face the solver lands
+// on (see lambdaCleanupTieBreakFactor in the header and
+// docs/lambda_cleanup.md).  HBS_LAMBDA_CLEANUP_TIEBREAK_EPS: the factor
+// spread eps (default 1e-3); HBS_LAMBDA_CLEANUP_TIEBREAK_TOL: the rerank
+// tolerance (lambdaCleanupTieTol).
+static double lambdaCleanupTieBreakEps() {
+  static const double eps = [] {
+    if (!highs::bilevel::util::hbs_env_on("HBS_LAMBDA_CLEANUP_TIEBREAK", false))
+      return 0.0;
+    const char* e = std::getenv("HBS_LAMBDA_CLEANUP_TIEBREAK_EPS");
+    const double v = e ? std::atof(e) : 1e-3;
+    return v > 0 ? v : 0.0;
+  }();
+  return eps;
+}
+
+double lambdaCleanupTieTol() {
+  static const double tol = [] {
+    if (!(lambdaCleanupTieBreakEps() > 0)) return 0.0;
+    const char* e = std::getenv("HBS_LAMBDA_CLEANUP_TIEBREAK_TOL");
+    const double v = e ? std::atof(e) : 1.3;
+    return v > 0 ? v : 0.0;
+  }();
+  return tol;
 }
 
 static bool sameBits(double a, double b) {
@@ -1191,6 +1223,17 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     // ascending order -- the additions the full pass makes to it, in the
     // same order -- and the changed ones are sent in ascending column
     // order, as the full compare sends them.
+    // HBS_LAMBDA_CLEANUP_TIEBREAK: each column's summed weight times its
+    // fixed factor (in both passes, so the incremental one stays bitwise
+    // the full one).
+    const double tb_eps = lambdaCleanupTieBreakEps();
+    const bool tb_on = tb_eps > 0;
+    if (tb_on && (sc.tb_gen != generation || sc.tb_factor.size() != (size_t)n)) {
+      sc.tb_gen = generation;
+      sc.tb_factor.resize(n);
+      for (HighsInt c = 0; c < n; ++c)
+        sc.tb_factor[c] = lambdaCleanupTieBreakFactor(c, tb_eps);
+    }
     const bool w_inc = fast && lambdaCleanupPvIncr() && !sc.w_full &&
                        w.size() == (size_t)n &&
                        worker.applied_cost.size() == (size_t)n;
@@ -1233,7 +1276,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
           const HighsInt i = sc.colpairs[k];
           if (pv[i].valid) sum += weightTerm(i);
         }
-        w[c] = sum;
+        w[c] = tb_on ? sum * sc.tb_factor[c] : sum;
       }
     } else {
       w.assign(n, 0.0);
@@ -1264,6 +1307,8 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
         const double add = (uniform_w ? 1.0 : s) * f;
         wd[pair_dual_col[i]] += s <= feastol ? 0.0 : add;
       }
+      if (tb_on)
+        for (HighsInt c = 0; c < n; ++c) wd[c] *= sc.tb_factor[c];
     }
     if (fast) {
       sc.idx.clear();

@@ -866,6 +866,28 @@ restore) was measured negative on lseu (rebuild per restore ~40k cycles
 against ~17k saved per solve) and mixed on enigma-0.9; not shipped
 ([measured negatives](measured_negatives.md)).
 
+## Cleanup-lane vertex determinism (R52, 2026-10-25)
+
+R50's dense lane factor (`HBS_PIN_CLEANUP_DENSE=200`) returns other points
+of the degenerate min-gap face than the sparse factor: on the R42 traces
+0-4.2 % of the picks differ (0 objective disagreements among them), and
+closed loop only 30 / 60 node-capped trees survive.  Opt-in
+`HBS_LAMBDA_CLEANUP_TIEBREAK=1` ([lambda_cleanup.md](lambda_cleanup.md),
+"Vertex tie-break") makes the pick a function of the LP: generic fixed
+weight factors (1 + eps (1 + u_c) / 2, eps 1e-3) and a tolerance in the
+rerank.  Under it the dense factor is a pure speed gain -- 12 instances x
+5 seeds, same trees on 51 of the 52 runs that end before the time limit,
+B&B 0.975 with 30 / 0 wins beyond 2 % (enigma-0.9 0.900, enigma-0.5 0.933,
+2AP05 0.955, general30 0.956, lseu and plusBCP 0.970) -- and the engine
+lane and the native lane agree on 100 % of the replayed picks on 9 of 10
+traces (19 / 24 identical closed-loop trees, 5 / 24 without).  The lane
+pays 0-8 % more iterations per call (sp98ic 1.67x: the unique optimum must
+be reached, not any vertex of the face).  The tie-break changes trees by
+itself (B&B 1.038: ic97 1.32, plusBCP 1.24, enigma-0.5 1.15, eilB101
+0.82), so the pair measures 1.012 against knobs off and both stay off.
+The shadow / reuse perturbation knobs never move a lane pick on these
+traces; their tree changes come from the node LPs.
+
 ## Verification and exit scans on large KKT node LPs (R48, 2026-10-25)
 
 Anatomy at `b7cc39aef` (seed 0, node caps, throw-away rdtsc instrument;

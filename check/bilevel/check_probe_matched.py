@@ -10,9 +10,10 @@ The gate's effect relative to its own control on the same build is not.
 
 Checks: both arms Optimal with equal objective (and the reference optimum
 when known), every --require pattern in the TEST output, and every
---expect relation "metric OP control" (metric: decided, scanned; OP: <, <=,
-==, >=, >).  decided = "Compl. probe N sides decided" of the root,
-scanned = the first "[probe] pass done: scanned=N".
+--expect relation "metric OP control" (metric: decided, scanned, nodes,
+lpiters; OP: <, <=, ==, >=, >).  decided = "Compl. probe N sides decided"
+of the root, scanned = the first "[probe] pass done: scanned=N", nodes /
+lpiters = the summary's "Nodes" / "LP iterations" (R52: equal trees).
 """
 import argparse
 import math
@@ -43,8 +44,11 @@ def parse(text):
     ob = re.findall(r"^\s*Primal bound\s+(\S+)\s*$", text, re.M)
     dec = re.findall(r"Compl\. probe +(\d+) sides? decided", text)
     sc = re.findall(r"\[probe\] pass done: scanned=(\d+)", text)
+    nd = re.findall(r"^\s*Nodes\s+(\d+)\s*$", text, re.M)
+    it = re.findall(r"^\s*LP iterations\s+(\d+)\s*$", text, re.M)
     return {"status": st[-1] if st else None, "objective": float(ob[-1]) if ob else None,
-            "decided": int(dec[0]) if dec else None, "scanned": int(sc[0]) if sc else None}
+            "decided": int(dec[0]) if dec else None, "scanned": int(sc[0]) if sc else None,
+            "nodes": int(nd[-1]) if nd else None, "lpiters": int(it[-1]) if it else None}
 
 
 def main():
@@ -82,7 +86,7 @@ def main():
     ops = {"<": lambda x, y: x < y, "<=": lambda x, y: x <= y, "==": lambda x, y: x == y,
            ">=": lambda x, y: x >= y, ">": lambda x, y: x > y}
     for e in a.expect:
-        m = re.fullmatch(r"\s*(decided|scanned)\s*(<=|>=|==|<|>)\s*control\s*", e)
+        m = re.fullmatch(r"\s*(decided|scanned|nodes|lpiters)\s*(<=|>=|==|<|>)\s*control\s*", e)
         if not m:
             fails.append(f"bad --expect {e!r}")
             continue

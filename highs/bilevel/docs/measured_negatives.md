@@ -542,6 +542,32 @@ decisions. **An LP-point witness filter for candidates**: the child excludes
 the parent's point (it branched on a pair the point violates), so earlier
 LP points do not witness the child's dual side.
 
+### Cleanup-lane vertex determinism (R52, 2026-10-25)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R52-cleanup-vertex-determinism.md`.
+**A lexicographic second stage with generic costs inside the lane**
+(prototype `HBS_PIN_CLEANUP_SECONDARY=4/5` in `cleanSecondary`, not
+committed: fix the nonbasics with nonzero reduced cost, minimise a hashed
+mass or the hashed weights over the face): dense vs sparse picks agreed on
+6 of 8 traces, but the lane cost 1.4-3.4x per call (ic97 3.4x) -- the
+face's bound edits and their restore overflow the dirty lists, so every
+next warm solve is a full edit.  **Snapping the cleaned values to a grid**
+(36-bit, feastol / 1024 dyadic, feastol / 1024 and feastol / 8 irrational):
+the dyadic grids put the values' dyadic clusters on rounding boundaries;
+the irrational ones still split equal values that differ by 1e-9..1e-7
+inside the feastol-widened sliver (enigma-0.9 closed loop diverged at
+1/1024 and at 1/8); replaced by the tolerance rerank.  **Dyadic rerank
+cut-offs** (`_TOL` 0.5 / 2 / 8, positivity at 1 or 1.5 feastol): replay
+disagreements 4-65 per trace against 0 for 0.37 / 0.618 / 1.3 / 3.7.
+**`_EPS` 1e-4**: one enigma-0.9 seed in five diverges (a 0.01 move of one
+dual changed the perturbed objective by 3e-9).  **The tie-break as a
+default** (12 x 5 panel): B&B 1.038, nodes 1.036, 15 / 22 (ic97 1.32,
+plusBCP 1.24, enigma-0.5 1.15; eilB101 0.82); with the dense factor 1.012
+vs off.  **Other hash salts and data-dependent factors** (mass steered to
+large / small |primal| pairs; 5 instances x 5 seeds): 1.057 / 1.089 /
+1.006 / 1.141 -- the per-instance effect is a lottery, but enigma-0.5,
+plusBCP and lseu lose under every fixed choice.
+
 ### Engine iteration cost on small LPs (R50, 2026-10-25)
 
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R50-engine-iteration-small-lp.md`.

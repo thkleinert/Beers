@@ -309,3 +309,92 @@ work-clamped and never optimal on co-100, and a restart changes the
 structure).  Skipping the solve when one pair is violated
 (`HBS_LAMBDA_CLEANUP_SKIP_SINGLE`) changes trees through the warm-start
 chain and is not seed-robust (lseu 0.91, enigma-0.5 1.10).
+
+## Vertex tie-break (`HBS_LAMBDA_CLEANUP_TIEBREAK`, R52 2026-10-25)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R52-cleanup-vertex-determinism.md`.
+
+**What the rerank reads, and what is not unique.**  `run()` hands the
+caller the status (unique: it decides the infeasibility prune), the
+objective (unique), and the column values of the cleanup LP's optimum.
+The pair branching reads those values at the candidates' dual columns
+(product: argmax |primal| x cleaned dual, with the raw pick standing when
+no cleaned dual exceeds feastol; veto: the cleaned-dual filter); the
+gap-zero overlay reads all float columns, but only when every weighted
+column is zero, so its acceptance does not depend on the point.  The
+min-gap optimum is a face: on the R42 seed-0 traces the dense lane factor
+(`HBS_PIN_CLEANUP_DENSE=200`) picks differently from the sparse one on
+0-4.2 % of the calls (cap6000-0.9 782 of 18546, plusBCP 3.1 %, 2AP05
+1.9 %), the native lane on 0-16 %, and never with a different min-gap
+objective: the paths return other points of the same face (about a third
+of the disagreements on enigma / lseu were pure rounding ties between
+equal products).  Open loop that is 0.1-4 % of the calls; closed loop the
+first disagreement moves the tree, so the dense factor alone kept only
+30 / 60 node-capped trees.
+
+**The tie-break.**  (1) Every cleanup column's weight is multiplied by
+the fixed factor 1 + eps (1 + u_c) / 2, u_c in [0, 1) hashed from the
+column index (`_EPS`, default 1e-3).  A generic linear functional has one
+minimiser on the projection of the face onto the weighted coordinates,
+and the candidates' dual columns are weighted columns, so the values the
+rerank reads are a function of the LP alone.  (2) The rerank reads them
+with a tolerance: a cleaned dual counts as positive above 1.618 feastol,
+and the pick is the first candidate (pair order) whose score is within
+`_TOL` x feastol x max |primal| of the best (`_TOL`, default 1.3).  The
+system is feastol-widened, and two paths still end at points that differ
+by up to ~feastol inside such a sliver (enigma-0.9: two equal candidates
+at 2^-10 - 1e-9 and 2^-10 + 4e-9) -- below anything a cost perturbation
+can resolve against the engine's dual tolerance.  Both cut-offs are
+non-dyadic on purpose: the values cluster on dyadic multiples of feastol
+and dyadic fractions, and a cut-off at 1, 1.5, 2 or 8 feastol (or a
+dyadic rounding grid) splits equal true values by noise again (replay:
+65 disagreements on 2AP05 at `_TOL=2`, 0 at 0.37 / 0.618 / 1.3 / 3.7).
+`_EPS` 1e-4 is too small: a 0.01 move of one candidate's dual changed
+the perturbed objective by 3e-9, which the engine accepts as optimal
+(enigma-0.9 one seed in five diverged; 1e-3 and 1e-2: 25 / 25).
+
+**Contract.**  Zero weights stay zero, so a gap-zero optimum is still
+exactly gap zero and the overlay and prune contracts are unchanged; the
+status of the system does not depend on costs, so the prune is
+unchanged too.  The min-gap value is within a factor 1 + eps of the
+unperturbed one (every weighted term is >= 0, every factor in
+[1 + eps/2, 1 + eps)), and the candidate-preferring order of
+`HBS_LAMBDA_CLEANUP_NONCAND_W` (1 vs 1.1) is kept.  The rerank's
+tolerance only reorders near-ties among the raw candidates; the
+candidate set and the committed winner's fields are untouched.
+
+**Agreement.**  Replay (10 traces, open loop): dense vs sparse 0
+disagreements on every trace, pinlp vs native lane 100 % on 9 traces and
+19888 / 19894 on enigma-0.9 (without the knob 84-100 %); the shadow /
+reuse perturbation knobs (`HBS_PIN_PERTURB_SHADOW=1
+HBS_PIN_PERTURB_REUSE=32`) never moved a pick on these traces with or
+without the tie-break -- their tree changes come from the node LPs, which
+the lane cannot absorb.  Closed loop: knob off is bitwise the previous
+code (24 / 24); dense vs sparse under the knob identical on 59 / 60
+node-capped runs at eps 1e-4 and on every non-time-limited panel run at
+1e-3 but one enigma-0.9 seed at the 300k-node cap (51 / 52); pinlp vs
+native lane 19 / 24 identical (5 / 24 without).  The lane costs 0-8 %
+more iterations per call (the unique optimum has to be reached rather
+than any vertex of the face), sp98ic 1.67x (a time-limited instance,
+nodes at the limit unchanged).
+
+**Search effect -- why it stays opt-in.**  Seed panel (12 instances x
+5 seeds, 300 s; cap6000-0.9 / enigma-0.9 at 300k nodes): the knob changes
+trees by itself, B&B 1.038 (nodes 1.036, 15 / 22 beyond 2 %): eilB101
+0.821, OR30x100 0.977, 2AP05 0.978, but ic97 1.324 (nodes 1.38),
+plusBCP 1.240, enigma-0.5 1.147, cap6000-0.9 / enigma-0.9 1.05 (other
+trees to the same node cap, plus the lane's extra iterations).  With the knob the dense factor is the pure speed gain
+R50 measured, same trees: B&B 0.975, 30 / 0 wins (enigma-0.9 0.900,
+enigma-0.5 0.933, 2AP05 0.955, general30 0.956); against knobs off the
+pair is 1.012.  The components split (5 losing / winning instances x 5
+seeds): weights alone 1.070 (ic97 1.31, eilB101 0.82), the tolerance rerank
+alone 1.034 (enigma-0.5 1.13, plusBCP 1.13, ic97 0.99).  Which face point
+the weights select is a lottery per instance -- two other hash salts give
+ic97 0.957 / 1.016 and eilB101 0.900 / 1.079 -- but enigma-0.5 (1.09-1.24),
+plusBCP (1.17-1.28) and lseu (1.05-1.19) lose under every salt and under
+data-dependent factors (residual mass steered to large or to small
+|primal| pairs: 1.141 / 1.006 on the same five), so on these small trees
+the pivot-history point the warm lane returns is systematically a little
+better than any fixed choice tried.  Default: off.  Campaign arm, if any:
+`HBS_LAMBDA_CLEANUP_TIEBREAK=1 HBS_PIN_CLEANUP_DENSE=200` (panel 1.012 vs
+off; the pair is the deterministic, engine-independent configuration).
