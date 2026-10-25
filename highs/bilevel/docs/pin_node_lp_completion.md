@@ -676,6 +676,26 @@ beyond 2 % (cap6000-0.9 0.874, enigma-0.9 0.931, lseu-0.9 0.938,
 enigma-0.5 0.950, ic97 0.953, plusBCP 0.956, 2AP05-25 0.960, controls
 0.963-0.998).
 
+Knob-free since the R42 and R44 merges (reports
+`R42-cleanup-lane-small-lp.md`, `R44-engine-solve-fixed-costs.md`):
+the cleanup lane's pair-value, extraction and row-side passes visit only
+changed inputs and skip the infeasibility measures nobody reads
+(sp98ic / sp97ar lane time 0.78 / 0.76, B&B 0.975 / 0.973, small trees
+unchanged; 79 / 80 seed pairs identical), and the engine's Optimal-exit
+scans are one fused pass, the dual repair after cost edits visits only
+the edit candidates when the previous exit was clean, and the final
+dual-feasibility check is implied by a clean shift removal (sp98ic lane
+solve 0.74, panel B&B 0.997, 79 / 80 identical). Opt-in and off on the
+same evidence: `HBS_LAMBDA_CLEANUP_SKIP_SINGLE` (enigma-0.5 1.10 with 10 %
+more nodes) and `HBS_PIN_DRIFT_RESET` (enigma-0.5 1.10 on 4 / 5 seeds,
+lseu 1.03-1.06). R43 (`R43-probe-propagation-levers.md`) added the
+probe-propagation levers `HBS_PROP_ROW_FIXPOINT` (a row side at its
+fixpoint is not rescanned; trajectory-identical, shadow 0 mismatches on
+14 instances) and `HBS_PROP_ROW_STALE_CAP` (class b, preset entry), both
+sound and both opt-in: panel B&B 0.996 against the same binary with the
+knobs off, inside the +-3 % batch drift of the long OR runs; the next
+campaign carries them as an arm.
+
 Dropped on the same evidence: `HBS_LAMBDA_CLEANUP_ITER_CAP` (code removed
 in `1a02c19c7`; air04-0.1 total 1.73x slower on 5/5 seeds, l152lav gap
 0.45 -> 1.75 %, and it cancels the back-off's co-100 gain because a capped
