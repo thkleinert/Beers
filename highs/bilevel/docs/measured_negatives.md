@@ -1404,6 +1404,9 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   TIME_LIMIT), the corner is an arbitrary leader whose follower LP may be
   infeasible, and two full-cap seeds doubled cuanza's greedy-root time
   (42.43 -> 84.35 s, nothing found).
+- **`HBS_GREEDY_FOLL_WARMSTART`** (greedy's first follower solve from the
+  root LP point): `ex9_0_100` 22.90 s cold -> 44.98 s warm, same
+  incumbent; with first-solve presolve nothing found (61.41 s).
 
 ## 2. Unsound reductions — do not re-enable
 
