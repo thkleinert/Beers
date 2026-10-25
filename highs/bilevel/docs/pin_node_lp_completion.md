@@ -799,7 +799,7 @@ Knob-free: the eta BTRAN skips slots whose result stays zero, the eta
 slot arrays keep their size across epochs, and the primal / flip updates
 accumulate the objective in a register (160 / 160 seed pairs identical
 in both `SR` settings; B&B 0.995, enigma-0.9 0.974, cap6000-0.9 0.980).
-Opt-in `HBS_PIN_CLEANUP_DENSE=200` (explicit inverse by column for lane
+`HBS_PIN_CLEANUP_DENSE=200` (opt-in, removed in R53) (explicit inverse by column for lane
 LPs up to 200 rows): lane call time 0.65-0.77 in replay, but the
 different summation order returns other optimal vertices of the
 degenerate cleanup LPs and the trees move (panel B&B 0.997, nodes
@@ -820,6 +820,8 @@ With it the dense inverse is a pure gain (tie-break + dense vs tie-break
 1.32, plusBCP 1.24, eilB101 0.82), so the pair is 1.012 against the
 knobs off and nothing flips; a tree-neutral tie-break is the open item.
 New ctest `hbs_lambda_tiebreak_lane_agree_interKP-400-100-4-3`.
+1.034, lseu 1.027, cap6000 1.039); R52 / R53 found no tree-neutral vertex
+tie-break that would make both paths agree, so both were removed.
 
 **Campaign `a6138a399` (2026-10-25; R40-R44 merged, R41 `INF_SKIP`
 default).** Four arms (ON, OFF, `PERT5K` = `HBS_PIN_PERTURB_MAX_ROWS=5000`,

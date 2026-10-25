@@ -48,29 +48,6 @@ class HighsRelaxedStat {
   std::atomic<T> v_;
 };
 
-// HBS_LAMBDA_CLEANUP_TIEBREAK (R52): the min-gap optimum is a face, and
-// which of its vertices the solver returns is pivot history.  With the
-// tie-break, every weight w_c of cleanup column c is multiplied by the
-// fixed factor 1 + eps (1 + u_c) / 2, u_c in [0, 1) a hash of the column
-// index, so the weighted coordinates of the optimum are unique for almost
-// every LP (a generic linear functional has one minimiser on the face's
-// projection onto them); the rerank then reads the cleaned duals with a
-// tolerance (complBranchCleanupRerank), because points of the feastol-
-// widened system still differ by up to ~feastol between solve paths.
-// Shared with pin-cleanup-replay.
-inline double lambdaCleanupTieBreakFactor(int64_t col, double eps) {
-  uint64_t z = uint64_t(col) + 0x9e3779b97f4a7c15ULL;
-  z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
-  z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
-  z ^= z >> 31;
-  const double u = double(z >> 11) * (1.0 / 9007199254740992.0);
-  return 1.0 + eps * 0.5 * (1.0 + u);
-}
-// The rerank's tolerance under the tie-break, in units of feastol times the
-// largest candidate |primal| (HBS_LAMBDA_CLEANUP_TIEBREAK_TOL, default 1.3;
-// 0 when the tie-break is off).
-double lambdaCleanupTieTol();
-
 // HBS_LAMBDA_CLEANUP -- canonical dual values for complementarity pair
 // branching.  DEFAULT ON; HBS_LAMBDA_CLEANUP=0 disables it.
 //
