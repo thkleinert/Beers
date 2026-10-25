@@ -439,6 +439,34 @@ decisions. **An LP-point witness filter for candidates**: the child excludes
 the parent's point (it branched on a pair the point violates), so earlier
 LP points do not witness the child's dual side.
 
+### Per-solve costs on large KKT node LPs (R45, 2026-10-25)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R45-large-kkt-solve-costs.md`.
+**Premise measured false (R44)**: that the sp9x Optimal verification is
+expensive because the entry perturbation's and the removal's BTRANs mark
+its rows.  86 % of those rows (sp98ic 4542 of 5283 per pass) come back
+with dy = 0 exactly (BTRAN of xi and of -xi on the same factor) and are
+skipped; the verification's cost is the pivot's own y move (about 720 rows
+of rho and 1300 delta columns per pass on sp98ic, 170-250 us), present
+with any perturbation form; the shadow duals take the 4.5k rows out
+(verification 291 -> 219 us), not the delta work.  **The verification's
+per-column data (reduced cost, allowance, drift, stamp) interleaved in one
+array** so a delta update touches one line: bitwise, but neutral in the
+paired rotation (delta loop sp98ic 178 vs 178 us, sp97ar 248 vs 253, nw04
+1031 vs 1024, h80x6320d 16.9 vs 15.7) -- not shipped.  **`HBS_PIN_PERTURB_SHADOW=1`
+alone**: solved B&B 0.987, time-limited nodes 1.045, air04 1.042 (2 / 2
+seeds beyond 2 %); with `HBS_PIN_PERTURB_REUSE=32` the same panel gives
+0.951 / 1.068 and air04 0.824, so the shadow is measured as the reuse's
+prerequisite, not as an arm of its own.  Not built, with the reason:
+**caching the exit scan per 64-block from the removal scan** (the
+verification rewrites about 1800 scattered reduced costs per pass on
+sp98ic, so nearly every block would be recomputed); **restricting the
+removal / repair scans to the changed columns** (they also list wrong signs
+within tolerance that predate the solve; not provably bitwise); **a delta
+verification from the pivot's PRICE** (alphaRow times the step is not the
+y difference the certificate charges; a coarser error bound would refresh
+more columns fresh).
+
 ### Engine per-solve fixed costs (R44, 2026-10-25)
 
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R44-engine-solve-fixed-costs.md`.
