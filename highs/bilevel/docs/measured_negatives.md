@@ -141,7 +141,8 @@ derives dual bounds the gate never imports.
 **Slater-type aggregate dual bounds measured negative** on the curated set in both their apply
 and certificate-row forms (the row form inert, identical on every common instance). The
 measurement predates both a deadline fix and a later default change, so it is no longer a
-measurement of current code — but it is the reason the mechanism is opt-in.
+measurement of current code — but it is the reason the mechanism was opt-in; the code was
+removed in R56 (section below).
 
 ### Heuristics
 
@@ -1416,6 +1417,12 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
 - **`HBS_ROUND_NODES`, `HBS_ROUND_NODE_SECS`** (node re-fires of the
   rounding polish): retired as negative in the 2026-07-30 node-heuristic
   sweep, off since; root rounding stays.
+- **`HBS_SLATER`, `HBS_SLATER_ALPHA_LP`** (Slater-type aggregate dual
+  bounds, 850 lines): `slater-apply-300` geomean 1.275, 64 slower / 0
+  faster, 29 setup SIGKILLs; `slater-row-300` identical to `apply` (the
+  certificate row inert). The later deadline and box-alpha default were
+  never re-measured. Exact alpha LPs (`ALPHA_LP`) gave the same coverage
+  as the box value at ~580x its time on general20-20-10-20-20-4.
 
 ## 2. Unsound reductions — do not re-enable
 
