@@ -283,7 +283,6 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_TIE_PINNED_ROWS")) tiePinnedMinRows = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_TIE_PINNED_MAX_SHIFTS")) tiePinnedMaxShifts = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_TIE_PINNED_MAX_FREE")) tiePinnedMaxFree = std::atoi(e);
-  if (const char* e = std::getenv("HBS_PIN_FROZEN_RANDOM")) frozenRandom = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_SEED"))
     perturbSeed = uint64_t(std::strtoull(e, nullptr, 10));
   // M4e kernel knobs.
@@ -1037,14 +1036,8 @@ void DualSimplex::addShift(int v, double amount, int64_t* source) {
   ++counters_.costShifts;
 }
 
-double DualSimplex::drawUniform(int v, uint64_t purpose) {
-  if (!frozenRandom) return double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
-  uint64_t h = (perturbSeed + 1) * 0x9e3779b97f4a7c15ull ^ (uint64_t(v) * 0xbf58476d1ce4e5b9ull) ^
-               (purpose * 0xd6e8feb86659fd93ull);
-  h ^= h >> 31;
-  h *= 0x94d049bb133111ebull;
-  h ^= h >> 29;
-  return double(h >> 11) * (1.0 / 9007199254740992.0);
+double DualSimplex::drawUniform(int /*v*/, uint64_t /*purpose*/) {
+  return double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
 }
 
 double DualSimplex::shiftTarget(int v, uint8_t st) {
@@ -4653,7 +4646,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         if ((st == kVarLower && ahat > cand) || (st == kVarUpper && ahat < -cand)) {
           if (fresh && std::fabs(dj) <= tolDj) {
             // The draw waits for the decision: drawUniform advances the
-            // engine's generator unless frozenRandom.
+            // engine's generator.
             tieShiftList_.push_back({j, st == kVarLower ? 1.0 : -1.0});
             continue;
           }

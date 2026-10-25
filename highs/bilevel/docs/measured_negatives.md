@@ -1318,6 +1318,10 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   enigma 1.01 / 1.00, OR10x500_10 0.97 / 1.03, interKP-500 1.00; a fixed
   full-tolD Harris factor air04 1.00 / 0.98, ns1688347 within noise.
   Neutral.
+- **`HBS_PIN_FROZEN_RANDOM`** (S2b; hashed per-variable random factors,
+  the analogue of frozen random vectors): 4 seeds, node-limited, no tree
+  effect beyond seed noise (OR30x100 gap at 100k nodes 4.0-6.8 % vs
+  4.8-6.8 %, ic97 and the panel unchanged).
 
 ## 2. Unsound reductions — do not re-enable
 
