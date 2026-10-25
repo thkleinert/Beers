@@ -970,7 +970,8 @@ and only solves entering with >= 5 infeasibilities
 (`HBS_PIN_PERTURB_MININF=5`) all need fewer replay iterations, but the trees
 grow: 12-instance panel B&B 1.36x / 1.10x / 1.15x, general30 1.34-1.56x,
 lseu 1.22-1.89x, ic97 nodes 1.9-5x. The perturbation's tree value is the
-optimal-face vertex it selects, which needs the basic columns perturbed.
+optimal-face vertex it selects, which needs the basic columns perturbed. Code
+removed in R56 (section below).
 **Bitwise loop tightening** (perturbable-column list, fused removal,
 branch-free block prefilters for the repair and removal scans): 0 of
 243,098 replay records differ, wall 0.999-1.001 -- the blocks almost
@@ -1301,6 +1302,13 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   size gate leaves unperturbed): neos-933966 same-basis iterations 1.4x
   (in-solve trigger, share 0.2 after 100 iterations) and 1.65x (EWMA entry
   form) of the unperturbed default; the all-structural form neutral.
+- **`HBS_PIN_PERTURB_BASIC=0`, `HBS_PIN_PERTURB_MININF=<k>`,
+  `HBS_PIN_PERTURB_LAZY=1`** (R28; cheaper forms of the entry perturbation
+  on small node LPs): fewer replay iterations (ic97 0.91-0.94x, `MININF=5`
+  ic97 replay wall 0.82x), but the trees grow: 12-instance panel B&B
+  1.10x / 1.15x / 1.36x, general30 1.34-1.56x, lseu 1.22-1.89x, ic97 nodes
+  1.8-4.3x in every arm, one extra ic97 time limit with `LAZY=1`. See the
+  R28 section above.
 
 ## 2. Unsound reductions — do not re-enable
 

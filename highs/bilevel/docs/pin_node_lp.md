@@ -1009,10 +1009,11 @@ perturbed at the start and the objective function value does not improve for
 at least maxcycle iterations [...], then we perturb only the degenerate
 positions of the above subset of the cost vector" (maxcycle = 3 phi, phi the
 refactorization frequency). That second
-rule is selectable (`HBS_PIN_PERTURB_LAZY=1`, with the engine's stall window
-in place of maxcycle) and measured negative, as are two cheaper entry forms
+rule was measured (R28, `HBS_PIN_PERTURB_LAZY=1`, with the engine's stall
+window in place of maxcycle) and is negative, as are two cheaper entry forms
 of our own (nonbasic columns only, `HBS_PIN_PERTURB_BASIC=0`; only solves
-entering with at least k infeasibilities, `HBS_PIN_PERTURB_MININF`): each
+entering with at least k infeasibilities, `HBS_PIN_PERTURB_MININF`; all three
+removed in R56): each
 saves per-solve work but loses the optimal-face vertex the full entry
 perturbation selects, and the pair trees grow (12-instance panel B&B 1.10x
 to 1.36x; general30, lseu and ic97 nodes 1.3x to 4x;

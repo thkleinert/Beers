@@ -835,25 +835,6 @@ class DualSimplex {
   double entryPerturbBase = 1e-6;
   uint64_t perturbSeed = 0;
   bool perturbTies = true;
-  // R28 measurement arms for the per-solve cost of the entry perturbation
-  // on small node LPs (tree-changing, default off):
-  // HBS_PIN_PERTURB_BASIC=0: perturb only the nonbasic perturbable
-  //   structurals at entry (no BTRAN/PRICE of basic cost changes, no y move).
-  // HBS_PIN_PERTURB_MININF=<k>: entry perturbation only when the solve
-  //   enters with at least k primal infeasibilities.
-  // HBS_PIN_PERTURB_LAZY=1: Koberstein (2005), section 6.3.1, second rule
-  //   ("if the problem was not perturbed at the start and the objective
-  //   function value does not improve for at least maxcycle iterations ...
-  //   we perturb only the degenerate positions"): no entry perturbation; at
-  //   a stall window (stallWindowMin, the engine's no-gain test) the
-  //   degenerate nonbasic positions of the perturbable subset get the
-  //   section 6.3.1 magnitudes, signed for dual feasibility (step 2).
-  // All three are measured NEGATIVE (R28, 12-instance panel, B&B 1.10x /
-  // 1.15x / 1.36x): they save per-solve work but lose the optimal-face
-  // vertex the full entry perturbation selects.
-  bool perturbBasic = true;
-  int perturbMinInfeas = 0;
-  bool perturbLazyStall = false;
   double perturbScale = 100.0;
   // R2: tie-ladder scale on the LPs the size gate leaves without entry
   // perturbation (m >= perturbMaxRows; HBS_PIN_TIE_SCALE_LARGE; <= 0 =
