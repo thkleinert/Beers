@@ -812,6 +812,67 @@ The lambda-cleanup lane, 33 % of enigma-0.9's B&B, is engine solve time
 199-column LP at about 5.2 us per iteration.  The refactor interval does
 not move that cost (`HBS_PIN_MAX_UPDATES=32` / `16`,
 `HBS_PIN_ROW_POOL_TRIGGER=4`: 5.1-5.4 us per iteration, trees change).
+## Verification and exit scans on large KKT node LPs (R48, 2026-10-25)
+
+Anatomy at `b7cc39aef` (seed 0, node caps, throw-away rdtsc instrument;
+report `~/benchmarks/pin-node-lp-20261018/reports/R48-large-kkt-verification-exit-scan.md`),
+with `HBS_PIN_PERTURB_SHADOW=1 HBS_PIN_PERTURB_REUSE=32` ("SR") off and on:
+under SR an sp98ic node solve (one iteration) is 720 us, of which the
+incremental verification 178 (the delta updates of the pivot's y move:
+24.4k row entries over 714 rows, 1317 columns per pass, 14 cycles per
+entry), the entry perturbation 116 (shift loop 56, reuse pass 40), the
+exit scan 103, the removal 77 (its wrong-sign scan 55).  The O(n + m)
+scans read up to six arrays per variable (41 bytes) for 29k-103k
+variables per solve, 3.5-4.5 ns per variable.
+
+Shipped (no knob; bitwise identical status, nodes, LP and cleanup
+iterations, primal / dual bound and probe fingerprint on 80 / 80 seed
+pairs with SR off and 80 / 80 with SR on (16 instances x seeds 0-4),
+neos-933966 on idle CPUs 4 / 4, `-r mip-lp` 6 / 6):
+- a wrong-sign prefilter for the O(n + m) reduced-cost scans: every test
+  of the exit scan (boxed / unboxed filters, plain wrong sign, the dual
+  infeasibility measure), the removal scan, the perturbation repair, the
+  dual repair after cost edits, `dualFeasible`, the unboxed / boxed
+  wrong-sign scans and `infeasibilities` implies that a nonbasic reduced
+  cost has the wrong sign against 0 when its threshold is non-negative, so
+  each block of 64 variables is first reduced to those candidates from the
+  status byte and d (SSE2 compares and byte movemasks; a portable loop
+  elsewhere) and the full test runs on the candidates in ascending order.
+  A negative threshold (knob values) scans everything as before.  Paired
+  anatomy (three rotated rounds): exit scan sp98ic 112 -> 20 us, sp97ar
+  157 -> 34, h80x6320d 110 -> 12, nw04 368 -> 62; removal scan 58 -> 19,
+  82 -> 27, 74 -> 14, 113 -> 35; perturbation repair 33 -> 18;
+- the verification's row-wise delta updates through local array pointers
+  (the column-stamp byte stores made the compiler reload every member
+  pointer per entry): delta pass nw04 1062 -> 931 us, sp9x -1 to -5 %.
+
+Effect (B&B on identical trees at a node cap, three rotated rounds,
+non-instrumented): SR off sp98ic 0.941, sp97ar 0.928, h80x6320d 0.942,
+ic97 0.917, neos-686190 0.972, nw04 0.984, the small trees (lseu,
+enigma-0.5, 2AP05, OR30x100) 0.976-0.985; SR on sp98ic 0.926, sp97ar
+0.917, h80x6320d 0.943, ic97 0.917, neos-686190 0.973, nw04 0.975, small
+0.979-0.985.  Under SR the sp98ic node solve is 810 us against 940 us
+(instrumented).
+
+The cleanup lane's extra iterations under SR (R45: sp98ic +30 % at 2000
+nodes) are not a systematic cost: an open-loop `pin-cleanup-replay` of one
+SR-off trace with `HBS_PIN_PERTURB_SHADOW=1` in the lane engine alone gives
+sp98ic +25 % (seed 0) but +13 % over perturbation seeds 0-4 with seed 1
+lower, sp97ar -8 % (all three seeds lower), neos-686190 +0.6 %, the lanes
+below 1000 rows (no lane perturbation) identical.  The first divergence is
+the removal's wrong-sign list at the first lane Optimal after a
+perturbation (identical pivots and basis; the shadow restores exact
+reduced costs where the BTRAN + PRICE removal leaves 1e-20 noise), after
+which ratio-test ties on the degenerate cleanup LPs break differently and
+the calls' optimal bases differ.
+
+The reuse limit of `HBS_PIN_PERTURB_REUSE` (12 instances x 5 seeds, SR):
+8 against 32 solved B&B 1.016 (air04 1.200), time-limited nodes 0.996;
+128 against 32 0.998 / 1.001 with most runs identical (the limit rarely
+binds: the other rebuilds are basis changes outside the tracked pivots);
+32 stays.  Measured negative (measured_negatives): locals in the entry
+shift loop, the reuse pass writing into the swapped buffer, a branch-free
+delta loop.
 
 ## Algorithmic sources of engine `sparse` (audit item 4, 2026-10-23)
 

@@ -13,6 +13,9 @@
 #include <cstring>
 #include <limits>
 #include <mutex>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 namespace pinlp {
 namespace {
@@ -127,6 +130,60 @@ constexpr uint8_t kWrongSideMask[8] = {0, 1, 2, 3, 0, 0, 0, 0};
 // cost is wrong-signed beyond tol (lower d < -tol, upper d > tol, free both).
 inline bool dualFixDue(uint8_t st, double d, double tol) {
   return (st == kVarLower && d < -tol) || (st == kVarUpper && d > tol) || (st == kVarFree && std::fabs(d) > tol);
+}
+// R48: the nonbasic variables of [v0, v0 + count) (count <= 64) whose
+// reduced cost is wrong-signed against 0 -- lower or free with d < 0, upper
+// or free with d > 0 -- as bit k for variable v0 + k.  Status bit 0 is set
+// for lower and free, bit 1 for upper and free; basic and fixed have
+// neither.  Every wrong-sign test of the O(n + m) scans (beyond tolD, beyond
+// the flip impact, the dual infeasibility measure) implies this one when its
+// threshold is >= 0, so those scans evaluate their full test only on these
+// candidates, in ascending order: the same verdicts, lists and maxima,
+// reading the status byte and d (9 bytes per variable) instead of up to six
+// arrays.  NaN reduced costs fail every test either way.
+static_assert(kVarBasic == 0 && kVarLower == 1 && kVarUpper == 2 && kVarFree == 3 && kVarFixed == 4,
+              "wrongSignBits reads the status bits");
+inline uint64_t wrongSignBits(const uint8_t* st, const double* d, int count) {
+  uint64_t bits = 0;
+  int k = 0;
+#if defined(__SSE2__)
+  const __m128d zero = _mm_setzero_pd();
+  for (; k + 16 <= count; k += 16) {
+    const __m128i sv = _mm_loadu_si128(reinterpret_cast<const __m128i*>(st + k));
+    // Bit 7 of every byte after the shift is its status bit 0 (bit 1).
+    const unsigned lowSide = unsigned(_mm_movemask_epi8(_mm_slli_epi16(sv, 7)));
+    const unsigned upSide = unsigned(_mm_movemask_epi8(_mm_slli_epi16(sv, 6)));
+    unsigned neg = 0, pos = 0;
+    for (int a = 0; a < 16; a += 2) {
+      const __m128d x = _mm_loadu_pd(d + k + a);
+      neg |= unsigned(_mm_movemask_pd(_mm_cmplt_pd(x, zero))) << a;
+      pos |= unsigned(_mm_movemask_pd(_mm_cmpgt_pd(x, zero))) << a;
+    }
+    bits |= uint64_t((lowSide & neg) | (upSide & pos)) << k;
+  }
+#endif
+  for (; k < count; ++k) {
+    const unsigned sk = st[k];
+    bits |= uint64_t(((sk & unsigned(d[k] < 0)) | ((sk >> 1) & unsigned(d[k] > 0))) & 1u) << k;
+  }
+  return bits;
+}
+// The candidate bits of a block: all of them when a threshold is negative.
+inline uint64_t scanBits(const uint8_t* st, const double* d, int count, bool all) {
+  if (all) return count == 64 ? ~uint64_t(0) : (uint64_t(1) << count) - 1;
+  return wrongSignBits(st, d, count);
+}
+inline int lowestBit(uint64_t b) {
+#if defined(__GNUC__)
+  return __builtin_ctzll(b);
+#else
+  int k = 0;
+  while (!(b & 1)) {
+    b >>= 1;
+    ++k;
+  }
+  return k;
+#endif
 }
 inline bool outside(double x, double lo, double up, double tol) {
   return (x < lo - tol) | (x > up + tol);
@@ -1333,21 +1390,30 @@ bool DualSimplex::removeShifts() {
   }
   bool infeasible = false;
   s.wrongSign.clear();
-  for (int v = 0, nm = n_ + m_; v < nm; ++v) {
-    const uint8_t st = s.status[size_t(v)];
-    // A wrong sign within tolD on a column without a finite opposite bound
-    // can be worth any objective along its ray (fuzz: 5e-5 relative above
-    // the optimum after a tie-perturbation removal): beyond
-    // unboxedCleanupTol * tolD it goes to the primal cleanup.  Boxed ones
-    // within tolD go to the flip cleanup (wrongSign).
-    const bool boxed = s.upper[size_t(v)] - s.lower[size_t(v)] < kLpInf;
-    const double dj = s.d[size_t(v)],
-                 tol = tolD_[size_t(v)] * (boxed ? 1.0 : unboxedTol());
-    if ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
-        (st == kVarFree && std::fabs(dj) > tol)) {
-      if (!rayExempt(v, dj)) infeasible = true;
-    } else if ((st == kVarLower && dj < 0) || (st == kVarUpper && dj > 0))
-      s.wrongSign.push_back(v);
+  // R48: both outcomes need a wrong sign against 0 (wrongSignBits).
+  const bool all = !(unboxedTol() >= 0) || !(tol_.dual >= 0);
+  const uint8_t* const stv = s.status.data();
+  const double* const dv = s.d.data();
+  for (int v0 = 0, nm = n_ + m_; v0 < nm; v0 += 64) {
+    uint64_t b = scanBits(stv + v0, dv + v0, std::min(64, nm - v0), all);
+    while (b) {
+      const int v = v0 + lowestBit(b);
+      b &= b - 1;
+      const uint8_t st = stv[v];
+      // A wrong sign within tolD on a column without a finite opposite bound
+      // can be worth any objective along its ray (fuzz: 5e-5 relative above
+      // the optimum after a tie-perturbation removal): beyond
+      // unboxedCleanupTol * tolD it goes to the primal cleanup.  Boxed ones
+      // within tolD go to the flip cleanup (wrongSign).
+      const bool boxed = s.upper[size_t(v)] - s.lower[size_t(v)] < kLpInf;
+      const double dj = dv[v],
+                   tol = tolD_[size_t(v)] * (boxed ? 1.0 : unboxedTol());
+      if ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
+          (st == kVarFree && std::fabs(dj) > tol)) {
+        if (!rayExempt(v, dj)) infeasible = true;
+      } else if ((st == kVarLower && dj < 0) || (st == kVarUpper && dj > 0))
+        s.wrongSign.push_back(v);
+    }
   }
   return infeasible;
 }
@@ -1358,7 +1424,7 @@ bool DualSimplex::unboxedWrongSign() const {
   // accepted as dual feasible): each is worth objective along its ray
   // (long fuzz seed 3 trial 581: row 24 with y = 4.3e-8 on its infinite
   // side, Optimal 1.1e-3 relative above the optimum).
-  // Branch-free blocks of 64 (M4e: an O(n + m) scan per Optimal).
+  // R48: only wrong-signed nonbasics are tested (wrongSignBits).
   const DualState& s = state_;
   const uint8_t* const st = s.status.data();
   const double* const d = s.d.data();
@@ -1366,46 +1432,38 @@ bool DualSimplex::unboxedWrongSign() const {
   const double* const up = s.upper.data();
   const double* const tolD = tolD_.data();
   const double f = unboxedTol();
+  const bool all = !(f >= 0) || !(tol_.dual >= 0);
   for (int v0 = 0, nm = n_ + m_; v0 < nm; v0 += 64) {
-    unsigned bad = 0;
-    for (int v = v0, end = std::min(nm, v0 + 64); v < end; ++v) {
+    uint64_t b = scanBits(st + v0, d + v0, std::min(64, nm - v0), all);
+    while (b) {
+      const int v = v0 + lowestBit(b);
+      b &= b - 1;
       const double tol = tolD[v] * f;
       const unsigned sides = unsigned(d[v] < -tol) | (unsigned(d[v] > tol) << 1);
-      const unsigned unboxed = !(up[v] - lo[v] < kLpInf);
-      bad |= (kWrongSideMask[st[v] & 7] & sides) & (0u - unboxed);
-    }
-    if (bad) {
-      if (rayExemptList_.empty()) return true;
-      for (int v = v0, end = std::min(nm, v0 + 64); v < end; ++v) {
-        const double tol = tolD[v] * f;
-        const unsigned sides = unsigned(d[v] < -tol) | (unsigned(d[v] > tol) << 1);
-        if ((kWrongSideMask[st[v] & 7] & sides) && !(up[v] - lo[v] < kLpInf) && !rayExempt(v, d[v])) return true;
-      }
+      if ((kWrongSideMask[st[v] & 7] & sides) && !(up[v] - lo[v] < kLpInf) &&
+          (rayExemptList_.empty() || !rayExempt(v, d[v])))
+        return true;
     }
   }
   return false;
 }
 
 bool DualSimplex::dualFeasible() const {
-  // Branch-free blocks of 64 (M4e); same predicate per variable.
+  // R48: only wrong-signed nonbasics are tested (wrongSignBits); same
+  // predicate per variable as before.
   const DualState& s = state_;
   const uint8_t* const st = s.status.data();
   const double* const d = s.d.data();
   const double* const tolD = tolD_.data();
+  const bool all = !(tol_.dual >= 0);
   for (int v0 = 0, nm = n_ + m_; v0 < nm; v0 += 64) {
-    unsigned bad = 0;
-    for (int v = v0, end = std::min(nm, v0 + 64); v < end; ++v) {
+    uint64_t b = scanBits(st + v0, d + v0, std::min(64, nm - v0), all);
+    while (b) {
+      const int v = v0 + lowestBit(b);
+      b &= b - 1;
       const double tol = tolD[v];
       const unsigned sides = unsigned(d[v] < -tol) | (unsigned(d[v] > tol) << 1);
-      bad |= kWrongSideMask[st[v] & 7] & sides;
-    }
-    if (bad) {
-      if (rayExemptList_.empty()) return false;
-      for (int v = v0, end = std::min(nm, v0 + 64); v < end; ++v) {
-        const double tol = tolD[v];
-        const unsigned sides = unsigned(d[v] < -tol) | (unsigned(d[v] > tol) << 1);
-        if ((kWrongSideMask[st[v] & 7] & sides) && !rayExempt(v, d[v])) return false;
-      }
+      if ((kWrongSideMask[st[v] & 7] & sides) && (rayExemptList_.empty() || !rayExempt(v, d[v]))) return false;
     }
   }
   return true;
@@ -1559,27 +1617,42 @@ int DualSimplex::verifyIncremental() {
   // (2 u (|a_ij| (|y_i| + |y_i^v|) + |d_j|)), and a column whose charged
   // drift exceeds deltaDriftFraction * tolD_j is recomputed fresh instead.
   vDeltaCols_.clear();
-  for (int32_t i : vDirtyRows_) {
-    vRowFlag_[size_t(i)] = 0;
-    addRow(i);
-    if (!deltaDuals) continue;
-    const size_t li = size_t(n_ + i);
-    const double yi = s.d[li] - s.cost[li];
-    const double yo = vY_[size_t(i)];
-    vY_[size_t(i)] = yi;
-    const double dy = yi - yo;
-    if (dy == 0) continue;
-    const double ymag = std::fabs(yi) + std::fabs(yo);
-    for (int32_t k = rs[i]; k < rs[i + 1]; ++k) {
-      const int j = rci[k];
-      if (vColStamp_[size_t(j)] == 1 || s.status[size_t(j)] == kVarFixed) continue;
-      const double a = lp_.rowValue()[k];
-      const double nd = vD_[size_t(j)] - a * dy;
-      vD_[size_t(j)] = nd;
-      vDErr_[size_t(j)] += 2 * kU * (std::fabs(a) * ymag + std::fabs(nd));
-      if (vColStamp_[size_t(j)] == 0) {
-        vColStamp_[size_t(j)] = 2;
-        vDeltaCols_.push_back(j);
+  {
+    // R48: the arrays through local pointers (the stamp stores are byte
+    // stores, which otherwise force every member pointer to be reloaded);
+    // the same operations per entry in the same order.
+    double* const vD = vD_.data();
+    double* const vErr = vDErr_.data();
+    uint8_t* const stamp = vColStamp_.data();
+    const uint8_t* const stat = s.status.data();
+    const double* const rv = lp_.rowValue();
+    const double* const sd = s.d.data();
+    const double* const scost = s.cost.data();
+    double* const vy = vY_.data();
+    uint8_t* const rowFlag = vRowFlag_.data();
+    for (int32_t i : vDirtyRows_) {
+      rowFlag[size_t(i)] = 0;
+      addRow(i);
+      if (!deltaDuals) continue;
+      const size_t li = size_t(n_ + i);
+      const double yi = sd[li] - scost[li];
+      const double yo = vy[size_t(i)];
+      vy[size_t(i)] = yi;
+      const double dy = yi - yo;
+      if (dy == 0) continue;
+      const double ymag = std::fabs(yi) + std::fabs(yo);
+      for (int32_t k = rs[i], k1 = rs[i + 1]; k < k1; ++k) {
+        const int j = rci[k];
+        const uint8_t sj = stamp[j];
+        if (sj == 1 || stat[j] == kVarFixed) continue;
+        const double a = rv[k];
+        const double nd = vD[j] - a * dy;
+        vD[j] = nd;
+        vErr[j] += 2 * kU * (std::fabs(a) * ymag + std::fabs(nd));
+        if (sj == 0) {
+          stamp[j] = 2;
+          vDeltaCols_.push_back(j);
+        }
       }
     }
   }
@@ -1825,9 +1898,8 @@ bool DualSimplex::boxedFlip() {
 }
 
 bool DualSimplex::collectBoxedWrongSign() {
-  // Branch-free blocks of 64 (as unboxedWrongSign); a block with a hit is
-  // rescanned to collect.  Statuses other than lower/upper have a zero mask;
-  // unboxed ranges are masked off (inf * 0 = NaN compares false anyway).
+  // R48: a flip needs a wrong sign against 0 (wrongSignBits); candidates
+  // are collected in ascending order as by the full pass.
   const uint64_t t0 = cycles();
   ++counters_.boxedScans;
   DualState& s = state_;
@@ -1836,19 +1908,13 @@ bool DualSimplex::collectBoxedWrongSign() {
   const double* const d = s.d.data();
   const double* const lo = s.lower.data();
   const double* const up = s.upper.data();
+  const bool all = !(impact >= 0);
   bool any = false;
   for (int v0 = 0, nm = n_ + m_; v0 < nm; v0 += 64) {
-    const int end = std::min(nm, v0 + 64);
-    unsigned bad = 0;
-    for (int v = v0; v < end; ++v) {
-      const double range = up[v] - lo[v];
-      const double gain = d[v] * range;
-      const unsigned sides = unsigned(gain < -impact) | (unsigned(gain > impact) << 1);
-      const unsigned boxed = range < kLpInf;
-      bad |= (kWrongSideMask[st[v] & 7] & sides) & (0u - boxed);
-    }
-    if (!bad) continue;
-    for (int v = v0; v < end; ++v) {
+    uint64_t b = scanBits(st + v0, d + v0, std::min(64, nm - v0), all);
+    while (b) {
+      const int v = v0 + lowestBit(b);
+      b &= b - 1;
       if (st[v] != kVarLower && st[v] != kVarUpper) continue;
       const double range = up[v] - lo[v];
       if (!(range < kLpInf)) continue;
@@ -1878,8 +1944,13 @@ void DualSimplex::exitScan(ExitScan& out) const {
   const int nm = n_ + m_;
   unsigned boxedBits = 0, unboxedBits = 0, plainBits = 0;
   double dual = 0;
-  if (measureDual_) {
-    for (int v = 0; v < nm; ++v) {
+  // R48: only wrong-signed nonbasics can set a bit or the measure.
+  const bool all = !(impact >= 0) || !(f >= 0) || !(tol_.dual >= 0);
+  for (int v0 = 0; v0 < nm; v0 += 64) {
+    uint64_t b = scanBits(st + v0, d + v0, std::min(64, nm - v0), all);
+    while (b) {
+      const int v = v0 + lowestBit(b);
+      b &= b - 1;
       const unsigned mask = kWrongSideMask[st[v] & 7];
       const double dv = d[v];
       const double range = up[v] - lo[v];
@@ -1890,24 +1961,11 @@ void DualSimplex::exitScan(ExitScan& out) const {
       boxedBits |= mask & (unsigned(gain < -impact) | (unsigned(gain > impact) << 1)) & (0u - boxed);
       unboxedBits |= mask & (unsigned(dv < -tolU) | (unsigned(dv > tolU) << 1)) & (0u - (boxed ^ 1u));
       plainBits |= mask & (unsigned(dv < -tol) | (unsigned(dv > tol) << 1));
-      if (mask) {
+      if (measureDual_ && mask) {
         // infeasibilities(): lower -d, upper d, free |d| (mask 1, 2, 3).
         const double viol = mask == 1 ? -dv : mask == 2 ? dv : std::fabs(dv);
         if (viol > 0) dual = std::max(dual, viol / sc[v]);
       }
-    }
-  } else {
-    for (int v = 0; v < nm; ++v) {
-      const unsigned mask = kWrongSideMask[st[v] & 7];
-      const double dv = d[v];
-      const double range = up[v] - lo[v];
-      const double gain = dv * range;
-      const double tol = tolD[v];
-      const double tolU = tol * f;
-      const unsigned boxed = range < kLpInf;
-      boxedBits |= mask & (unsigned(gain < -impact) | (unsigned(gain > impact) << 1)) & (0u - boxed);
-      unboxedBits |= mask & (unsigned(dv < -tolU) | (unsigned(dv > tolU) << 1)) & (0u - (boxed ^ 1u));
-      plainBits |= mask & (unsigned(dv < -tol) | (unsigned(dv > tol) << 1));
     }
   }
   out.boxed = boxedBits != 0;
@@ -1949,8 +2007,17 @@ void DualSimplex::fixDualInfeasibility(bool allowShift) {
   CycleScope scope_(counters_.extraCycles[3]);
   const DualState& s = state_;
   colRhs_.clear();
-  for (int v = 0, nm = n_ + m_; v < nm; ++v)
-    if (dualFixDue(s.status[size_t(v)], s.d[size_t(v)], tolD_[size_t(v)])) fixDualOne(v, allowShift);
+  // R48: a repair needs a wrong sign against 0 (wrongSignBits); fixDualOne
+  // changes only v itself.
+  const bool all = !(tol_.dual >= 0);
+  for (int v0 = 0, nm = n_ + m_; v0 < nm; v0 += 64) {
+    uint64_t b = scanBits(s.status.data() + v0, s.d.data() + v0, std::min(64, nm - v0), all);
+    while (b) {
+      const int v = v0 + lowestBit(b);
+      b &= b - 1;
+      if (dualFixDue(s.status[size_t(v)], s.d[size_t(v)], tolD_[size_t(v)])) fixDualOne(v, allowShift);
+    }
+  }
   applyColumnDelta(colRhs_);
 }
 
@@ -4257,13 +4324,22 @@ void DualSimplex::perturbAtEntry(bool repair) {
     // at optimality with the perturbation.  Flipping instead moved boxed
     // columns across big-M ranges (general30: 12 flips turned one pinned
     // row into 54 infeasible rows, 69 iterations vs the reference's 5).
-    for (int v = 0, nm = n_ + m_; v < nm; ++v) {
-      const uint8_t st = s.status[size_t(v)];
-      if (!varEligible(st)) continue;
-      const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
-      if ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
-          (st == kVarFree && std::fabs(dj) > tol))
-        addShift(v, shiftTarget(v, st) - dj, &counters_.perturbRepairShifts);
+    // R48: a repair needs a wrong sign against 0 (wrongSignBits); addShift
+    // changes only v's own d (nonbasic), so later blocks read what the
+    // full pass read.
+    const bool all = !(tol_.dual >= 0);
+    for (int v0 = 0, nm = n_ + m_; v0 < nm; v0 += 64) {
+      uint64_t b = scanBits(s.status.data() + v0, s.d.data() + v0, std::min(64, nm - v0), all);
+      while (b) {
+        const int v = v0 + lowestBit(b);
+        b &= b - 1;
+        const uint8_t st = s.status[size_t(v)];
+        if (!varEligible(st)) continue;
+        const double dj = s.d[size_t(v)], tol = tolD_[size_t(v)];
+        if ((st == kVarLower && dj < -tol) || (st == kVarUpper && dj > tol) ||
+            (st == kVarFree && std::fabs(dj) > tol))
+          addShift(v, shiftTarget(v, st) - dj, &counters_.perturbRepairShifts);
+      }
     }
   } else if (repair) {
     const int64_t f0 = counters_.sideFlipsAtStart;
@@ -6839,15 +6915,22 @@ void DualSimplex::infeasibilities(const DualState& s, double& primal, double& du
     return;
   }
   primal = primalInfeasibility(s);
-  for (int v = 0, nm = n_ + m_; v < nm; ++v) {
-    const uint8_t st = s.status[size_t(v)];
-    if (st == kVarBasic || st == kVarFixed) continue;
-    const double dv = s.d[size_t(v)];
-    double viol = 0;
-    if (st == kVarLower) viol = -dv;
-    else if (st == kVarUpper) viol = dv;
-    else viol = std::fabs(dv);
-    if (viol > 0) dual = std::max(dual, viol / scale_[size_t(v)]);
+  // R48: viol > 0 only on wrong-signed nonbasics (wrongSignBits).
+  const uint8_t* const stv = s.status.data();
+  const double* const d = s.d.data();
+  for (int v0 = 0, nm = n_ + m_; v0 < nm; v0 += 64) {
+    uint64_t b = wrongSignBits(stv + v0, d + v0, std::min(64, nm - v0));
+    while (b) {
+      const int v = v0 + lowestBit(b);
+      b &= b - 1;
+      const uint8_t st = stv[v];
+      const double dv = d[v];
+      double viol = 0;
+      if (st == kVarLower) viol = -dv;
+      else if (st == kVarUpper) viol = dv;
+      else viol = std::fabs(dv);
+      if (viol > 0) dual = std::max(dual, viol / scale_[size_t(v)]);
+    }
   }
 }
 
