@@ -3920,8 +3920,15 @@ void DualSimplex::perturbMagRefresh() {
       perturbMagKey_[1] == entryPerturbMultiplier && perturbMagScaled_ == perturbScaled &&
       perturbMagZeroOnly_ == perturbZeroCostOnly && perturbMagUniform_ == perturbUniform &&
       perturbMagSeed_ == perturbSeed && perturbMagNnz_ == lp_.numNz() &&
-      perturbMagDensity_ == perturbDensityWeight)
+      perturbMagDensity_ == perturbDensityWeight) {
+    if (!perturbCandValid_) {
+      perturbCand_.clear();
+      for (int j = 0; j < n_; ++j)
+        if (perturbMag_[size_t(j)] != 0) perturbCand_.push_back(j);
+      perturbCandValid_ = true;
+    }
     return;
+  }
   perturbMag_.resize(size_t(n_));
   for (int j = 0; j < n_; ++j) perturbMagEntry(j);
   perturbMagKey_[0] = perturbXiMax_;
@@ -3933,6 +3940,10 @@ void DualSimplex::perturbMagRefresh() {
   perturbMagNnz_ = lp_.numNz();
   perturbMagDensity_ = perturbDensityWeight;
   perturbMagValid_ = true;
+  perturbCand_.clear();
+  for (int j = 0; j < n_; ++j)
+    if (perturbMag_[size_t(j)] != 0) perturbCand_.push_back(j);
+  perturbCandValid_ = true;
 }
 
 void DualSimplex::perturbAtEntry(bool repair) {
@@ -4008,7 +4019,7 @@ void DualSimplex::perturbAtEntry(bool repair) {
     }
   }
   ++counters_.entryPerturbations;
-  for (int j = 0; j < n_; ++j) {
+  for (const int32_t j : perturbCand_) {
     const double xi = shiftOf(j);
     if (xi == 0) continue;
     if (s.status[size_t(j)] == kVarBasic) {
@@ -5492,7 +5503,10 @@ void DualSimplex::setBaseCost(int j, double c) {
   if (c == old) return;
   baseCost_[size_t(j)] = c;
   costNzDirty_ = true;
-  if (perturbMagValid_ && size_t(j) < perturbMag_.size()) perturbMagEntry(j);
+  if (perturbMagValid_ && size_t(j) < perturbMag_.size()) {
+    perturbMagEntry(j);
+    perturbCandValid_ = false;
+  }
   if (!costEdited_[size_t(j)]) {
     costEdited_[size_t(j)] = 1;
     costEditList_.push_back(j);

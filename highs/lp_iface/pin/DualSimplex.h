@@ -1578,6 +1578,10 @@ class DualSimplex {
   int64_t perturbMagNnz_ = -1;
   bool perturbMagDensity_ = false;
   void perturbMagEntry(int j);
+  // R45: the structurals with perturbMag_ != 0 in ascending order (the
+  // entry perturbation visits only these; shiftOf is 0 elsewhere).
+  std::vector<int32_t> perturbCand_;
+  bool perturbCandValid_ = false;
   void perturbMagRefresh();
   int degenerateSteps_ = 0;
   bool tieLadderEngaged_ = false;
