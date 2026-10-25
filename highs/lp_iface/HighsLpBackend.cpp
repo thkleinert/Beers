@@ -384,7 +384,6 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
     clean_secondary_ = std::atoi(sec_env);
   if (const char* e = std::getenv("HBS_PIN_CLEANUP_CAP")) clean_cap_mult_ = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_CLEANUP_CAP_MIN")) clean_cap_min_ = std::atof(e);
-  if (const char* e = std::getenv("HBS_PIN_CLEANUP_CLAMP")) clean_clamp_route_ = std::atoi(e);
   if (const char* trace_env = std::getenv("HBS_PIN_CACHE_LOG")) pin_trace_.level = std::atoi(trace_env);
   if (const char* check_env = std::getenv("HBS_PIN_DERIVE_CHECK"))
     if (std::atoi(check_env) > 0) {
@@ -3700,29 +3699,9 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
     return pinlp::PinMethod::kAuto;
   }();
   req.method = method;
-  bool capped = false;
-  auto workLimitResult = [&]() {
-    result = LpSolveResult();
-    result.call_status = LpReturn::kOk;
-    result.status = LpStatus::kWorkLimit;
-    result.native_status = static_cast<int>(HighsModelStatus::kInterrupt);
-    result.objective = -kLpInf;
-    result.simplex_iterations = 0;
-    result.ipm_iterations = 0;
-    result.crossover_iterations = 0;
-    result.basis_valid = ds.hasState();
-    result.max_primal_infeasibility = kLpInf;
-    result.max_dual_infeasibility = kLpInf;
-    ++clean_stats_.clamp_stops;
-    ++clean_stats_.answered;
-    clean_result_ = result;
-    clean_current_ = false;
-    return true;
-  };
-  if (native_work_stop < kLpInf && clean_clamp_route_ == 0) {
-    // R6 (HBS_PIN_CLEANUP_CLAMP=1 restores the engine): clamped requests
-    // (root overlay, deterministic workers) stay on the native solver; the
-    // lane restarts cold afterwards.  Under the derived iteration cap the
+  if (native_work_stop < kLpInf) {
+    // R6: clamped requests (root overlay, deterministic workers) stay on
+    // the native solver; the lane restarts cold afterwards.  Under the derived iteration cap the
     // engine, charged 0.5-0.6x native work per iteration, ran 2.9x native's
     // iterations per clamped call on eilB101 and still stopped short of
     // Optimal on 174 of 191 solves (11.3 s against native's 2.1 s).
@@ -3738,30 +3717,12 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
   // inherit it and run to the 10000-iteration limit, and run()'s cold retry
   // restarts from the slack basis -- a cascade of 20000-iteration calls.
   LpCount lane_cap = kLpCountInf;
-  if (clean_cap_mult_ > 0 && native_work_stop >= kLpInf) {
+  if (clean_cap_mult_ > 0) {
     const double cap = std::max(clean_cap_min_, clean_cap_mult_ * clean_it_ewma_);
     if (cap < double(req.iterationLimit)) {
       lane_cap = LpCount(std::ceil(cap));
       req.iterationLimit = lane_cap;
     }
-  }
-  if (native_work_stop < kLpInf) {
-    // Deterministic work deadline: the engine's charged work (pin_effort_,
-    // the same iterationWork charge as the node lane, M4f) is the clock,
-    // and the remaining budget becomes an iteration cap at twice the
-    // observed work per iteration (before any sample: one work unit per
-    // row and column).  Deterministic for a deterministic input stream; a
-    // solve may overrun its deadline by the per-iteration variance only.
-    ++clean_stats_.clamped;
-    const double remaining = native_work_stop - nativeEffort();
-    if (remaining <= 0) return workLimitResult();
-    const double rate = clean_rate_ > 0 ? 2.0 * clean_rate_ : double(numRows() + numCols());
-    const double cap = std::floor(remaining / rate);
-    if (cap < double(req.iterationLimit)) {
-      req.iterationLimit = LpCount(cap);
-      capped = true;
-    }
-    if (req.iterationLimit <= 0) return workLimitResult();
   }
   const bool cold = clean_need_cold_ || request.start == LpStart::kCold || !ds.hasState();
   clean_edits_.clear();
@@ -3830,10 +3791,6 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
   clean_work_seen_ = work;
   pin_effort_ += ticks;
   clean_stats_.ticks += ticks;
-  if (res.iterations > 0) {
-    const double sample = ticks / double(res.iterations);
-    clean_rate_ = clean_rate_ > 0 ? 0.875 * clean_rate_ + 0.125 * sample : sample;
-  }
   clean_stats_.iterations += res.iterations;
   clean_stats_.primal_iterations += ds.counters().primalPhase2Iterations - primal0;
   ++clean_stats_.status[int(res.status) & 7];
@@ -3889,14 +3846,8 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
         answered = false;
         break;
       }
-      if (capped && res.iterations >= req.iterationLimit) {
-        ++clean_stats_.clamp_stops;
-        result.status = LpStatus::kWorkLimit;
-        result.native_status = static_cast<int>(HighsModelStatus::kInterrupt);
-      } else {
-        result.status = LpStatus::kIterationLimit;
-        result.native_status = static_cast<int>(HighsModelStatus::kIterationLimit);
-      }
+      result.status = LpStatus::kIterationLimit;
+      result.native_status = static_cast<int>(HighsModelStatus::kIterationLimit);
       break;
     case pinlp::PinStatus::kTimeLimit:
       result.status = LpStatus::kTimeLimit;
@@ -3935,8 +3886,7 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
     for (size_t j = 0; j < clean_x_.size(); ++j) mass += clean_mass_[j] * clean_x_[j];
     result.objective -= mass;
   }
-  if ((clean_secondary_ == 1 || clean_secondary_ == 2) && res.status == pinlp::PinStatus::kOptimal && !capped &&
-      native_work_stop >= kLpInf) {
+  if ((clean_secondary_ == 1 || clean_secondary_ == 2) && res.status == pinlp::PinStatus::kOptimal) {
     pinlp::PinRequest sec = req;
     sec.iterationLimit = req.iterationLimit < kLpCountInf
                              ? std::max<LpCount>(1, req.iterationLimit - res.iterations)
@@ -4107,14 +4057,14 @@ void HighsLpBackend::reportCleanLane() const {
   std::fprintf(stderr,
                "PIN_CLEANUP solves=%lld warm=%lld cold=%lld answered=%lld not_shaped=%lld "
                "fallbacks=%lld status=opt:%lld,cutoff:%lld,infeas:%lld,iterlim:%lld,timelim:%lld,"
-               "unreliable:%lld,unbounded:%lld clamped=%lld clamp_stops=%lld full_edits=%lld "
+               "unreliable:%lld,unbounded:%lld full_edits=%lld "
                "edits=col:%lld,row:%lld,cost:%lld iters=%lld primal_iters=%lld seconds=%.6f "
                "fallback_seconds=%.6f ticks=%.0f unreliable=",
                (long long)s.solves, (long long)s.warm, (long long)s.cold, (long long)s.answered,
                (long long)s.not_shaped, (long long)s.fallbacks, (long long)s.status[1],
                (long long)s.status[2], (long long)s.status[3], (long long)s.status[4],
                (long long)s.status[5], (long long)s.status[6], (long long)s.status[7],
-               (long long)s.clamped, (long long)s.clamp_stops, (long long)s.full_edits,
+               (long long)s.full_edits,
                (long long)s.edits_col, (long long)s.edits_row, (long long)s.edits_cost,
                (long long)s.iterations, (long long)s.primal_iterations, s.seconds,
                s.fallback_seconds, s.ticks);

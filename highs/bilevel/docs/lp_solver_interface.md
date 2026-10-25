@@ -2634,7 +2634,8 @@ Every engine decision is internal to the adapter:
   (installing the basis with full bounds and costs) but needs a minimisation
   model, dual simplex, no presolve, no crossed bound, no trace and positive
   limits; requests with a work deadline go native by default
-  (`HBS_PIN_CLEANUP_CLAMP`). Anything else is solved by the native solver.
+  (R6; the engine path for them, `HBS_PIN_CLEANUP_CLAMP`, was removed in
+  R55). Anything else is solved by the native solver.
 - **Results.** Engine answers are Optimal, ObjectiveCutoff (verified
   Lagrangian bound), Infeasible (verified Farkas ray; `getFarkasRay`
   returns it), IterationLimit and TimeLimit, all with a basis. Engine

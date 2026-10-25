@@ -1276,6 +1276,12 @@ value is deleted); defaults bitwise unchanged against `fc78ff64e` (report
   plunge starts) like the default plunge tier, but keeps up to 256
   unrequested dive states: cap6000 node rate -4 %, up to 33 MB. Dominated
   by the plunge tier.
+- **`HBS_PIN_CLEANUP_CLAMP=1`** (R6; the M6b behaviour: work-deadline
+  cleanup requests on the lane engine under a derived iteration cap): on
+  eilB101 the engine ran 2.9x native's iterations per clamped call and
+  stopped short of Optimal on 174 of 191 solves (11.3 s vs native 2.1 s);
+  B&B 21.5 s vs 12.2 s geo (4 seeds) with native routing, the default
+  since R6.
 
 ## 2. Unsound reductions — do not re-enable
 

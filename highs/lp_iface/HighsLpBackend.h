@@ -506,8 +506,6 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t fallbacks = 0;     // native solves after Unreliable / NotSolved
     int64_t fallback_status[12] = {0};             // by LpStatus
     int64_t not_shaped = 0;    // hinted requests the lane refused (shape)
-    int64_t clamped = 0;       // solves with a finite work deadline / limit
-    int64_t clamp_stops = 0;   // ... stopped by the derived iteration cap
     int64_t full_edits = 0;    // warm solves with a full bound/cost diff
     int64_t edits_col = 0, edits_row = 0, edits_cost = 0;
     int64_t iterations = 0, primal_iterations = 0;
@@ -635,7 +633,6 @@ class HighsLpBackend : public LpSolverInterface {
   double clean_cap_mult_ = 3;              // HBS_PIN_CLEANUP_CAP (0 = off)
   double clean_cap_min_ = 1000;            // HBS_PIN_CLEANUP_CAP_MIN
   double clean_it_ewma_ = 0;               // iterations of Optimal lane solves
-  int clean_clamp_route_ = 0;              // HBS_PIN_CLEANUP_CLAMP (0 = native)
   pinlp::PinEdits clean_sec_edits_;
   std::vector<double> clean_sec_d_, clean_sec_y_, clean_sec_r_, clean_sec_x_;
   // Secondary mode 3: static mass term eps * sign_j on the engine's costs.
@@ -651,7 +648,6 @@ class HighsLpBackend : public LpSolverInterface {
   std::vector<double> clean_x_;
   LpSolveResult clean_result_;
   double clean_work_seen_ = 0;
-  double clean_rate_ = 0;                  // charged ticks per iteration (EWMA)
   mutable PinCleanupStats clean_stats_;
   void accumulateCleanKernel() const;
   // Engine `sparse`: the choice is in force (auto selects it).
