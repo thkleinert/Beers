@@ -117,14 +117,29 @@ HighsInt complBranchCleanupRerank(const HighsComplBranchContext& ctx,
     const char* p = std::getenv("HBS_LAMBDA_CLEANUP_RANK");
     return p != nullptr && std::strcmp(p, "veto") == 0;
   }();
+  // HBS_LAMBDA_CLEANUP_TIEBREAK (ctx.cleanup_tie_tol > 0): the cleaned
+  // duals are a point of the feastol-widened min-gap face, and two solve
+  // paths can return points that differ by up to ~feastol even with the
+  // generic weights (R52), so they are read with a tolerance: a dual counts
+  // as positive above 1.618 feastol, and the pick is the FIRST candidate
+  // whose score is within tie_tol * feastol * max |primal| of the best --
+  // equal true scores then resolve by candidate order, not by solver noise.
+  // Both cut-offs are deliberately non-dyadic: the cleaned values cluster on
+  // dyadic multiples of feastol (the widening residues) and dyadic fractions,
+  // and a cut-off at such a value (1, 1.5, 2 feastol were measured) splits
+  // equal true values by noise again.
+  const double tie_tol = ctx.cleanup_tie_tol;
+  const double lc_pos = tie_tol > 0 ? 1.618 * ctx.feastol : ctx.feastol;
   double lc_best_score = -kHighsInf;
   HighsInt lc_best = -1;
   double lc_max_dual = 0.0;
+  double lc_max_primal = 0.0;
   for (size_t k = 0; k < ctx.candidates.size(); ++k) {
     const HighsComplBranchCandidate& c = ctx.candidates[k];
     const double cd = std::fabs(lc_dual[c.pair_index]);
     lc_max_dual = std::max(lc_max_dual, cd);
-    if (lc_veto && cd <= ctx.feastol) continue;
+    if (lc_veto && cd <= lc_pos) continue;
+    lc_max_primal = std::max(lc_max_primal, std::fabs(c.value.primal));
     const double cscore =
         std::fabs(c.value.primal) * (lc_veto ? std::fabs(c.value.dual) : cd);
     if (cscore > lc_best_score) {
@@ -132,7 +147,22 @@ HighsInt complBranchCleanupRerank(const HighsComplBranchContext& ctx,
       lc_best = (HighsInt)k;
     }
   }
-  if (!(lc_max_dual > ctx.feastol && lc_best >= 0)) return current;
+  if (!(lc_max_dual > lc_pos && lc_best >= 0)) return current;
+  if (tie_tol > 0) {
+    const double floor_score =
+        lc_best_score - tie_tol * ctx.feastol * lc_max_primal;
+    for (size_t k = 0; k < (size_t)lc_best; ++k) {
+      const HighsComplBranchCandidate& c = ctx.candidates[k];
+      const double cd = std::fabs(lc_dual[c.pair_index]);
+      if (lc_veto && cd <= lc_pos) continue;
+      const double cscore =
+          std::fabs(c.value.primal) * (lc_veto ? std::fabs(c.value.dual) : cd);
+      if (cscore >= floor_score) {
+        lc_best = (HighsInt)k;
+        break;
+      }
+    }
+  }
   if (changed) {
     // Same pair identity test the inline version used (by row / primal
     // column, not by list index).
@@ -1433,6 +1463,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   HighsComplBranchSelection sel;
   if (!candidates.empty()) {
     HighsComplBranchContext ctx(candidates, promoted, feastol);
+    ctx.cleanup_tie_tol = lambdaCleanupTieTol();
     ctx.cleaned_dual =
         lc_ok && point_cleanup != HighsComplBranchPoint::Cleanup::kRunUnranked
             ? &lc_dual

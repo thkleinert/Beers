@@ -199,6 +199,10 @@ struct HighsComplBranchContext {
   // strategy_point is set.  nullptr in unit tests.
   const std::vector<double>* point;
   bool strategy_point;
+  // HBS_LAMBDA_CLEANUP_TIEBREAK (lambdaCleanupTieTol): > 0 makes the
+  // cleanup rerank read cleaned duals with this tolerance (units: feastol
+  // times the largest candidate |primal|); 0 = exact comparisons.
+  double cleanup_tie_tol;
 
   HighsComplBranchContext(
       const std::vector<HighsComplBranchCandidate>& candidates_,
@@ -211,7 +215,8 @@ struct HighsComplBranchContext {
         depth(0),
         feastol(feastol_),
         point(nullptr),
-        strategy_point(false) {}
+        strategy_point(false),
+        cleanup_tie_tol(0.0) {}
 };
 
 // What a policy returns: an index into one of the context's lists.
