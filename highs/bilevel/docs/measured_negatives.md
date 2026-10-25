@@ -1016,6 +1016,80 @@ root-only runs via the probe route: sorrell3 4.6 -> 5.9 s). Neither is
 a default; a size / route gate is R51's question. Reports
 `RESULTS-{a6138a399,b7cc39aef}.md` in the campaign dirs.
 
+**R51 correction (2026-10-25,
+`~/benchmarks/pin-node-lp-20261018/reports/R51-perturbation-gates.md`):
+the espresso "losses" are environment drift between the sequentially run
+arms, not the knobs.**  The pin-free phases moved with the arms
+(Preparation / Presolve espresso PERT5K 1.008 / 1.016, SR 1.008 / 1.019;
+lungo PERT5K 0.994 / 0.986, SR 0.993 / 0.983), runs identical to ON in
+nodes and LP iterations moved by the same amount (espresso PERT5K 1.020 on
+134 instances, SR 1.021 on 96; lungo 0.978 / 0.972), and on the 93
+instances common to both campaigns the PERT5K per-instance ratios
+correlate negatively between the campaigns (r = -0.51).  sorrell3 and
+sing326 have no engine LP at all (the SR slowdown is Preparation 1.21 ->
+1.61 s and Presolve 3.06 -> 3.67 s at load 44 vs 17); nursesched-medium's
+node LP (m = 24428) is unperturbed in every arm; neos-686190 was faster
+under PERT5K (Optimal 115 vs 184 s).  `HBS_PIN_PERTURB_MAX_ROWS=5000` is
+R51's recommended default (solver_options); `SR` is removed (below).
+
+### Shadow duals, response reuse and their gates (R51, 2026-10-25; code removed)
+
+R45's `HBS_PIN_PERTURB_SHADOW=1` (a copy of d carried through the dual
+pivots replaces the shift removal's BTRAN + PRICE) and
+`HBS_PIN_PERTURB_REUSE=32` (the perturbation's response d(xi) carried and
+re-applied at the next entry) were removed from `DualSimplex` after R51;
+R45's two bitwise commits (perturbation over the perturbable columns only,
+polish check on changed basics) and R48's scans stay.  Same exact-arithmetic
+duals, different rounding, so the trees change.  Measured (report
+`~/benchmarks/pin-node-lp-20261018/reports/R51-perturbation-gates.md`,
+seed-paired concurrent panels, seeds 0-4, 300 s, 0 disagreements):
+
+- ungated `SR` against off, 15 campaign-moved instances: B&B 0.991, solved
+  0.983, time-limited nodes 1.051 (nw04 1.12, sp98ic 1.07, h80x6320d 1.05;
+  nursesched 1.075 although it is unperturbed there: the noise floor);
+  no seed-robust loss, but a smaller gain than the size gate;
+- on top of `HBS_PIN_PERTURB_MAX_ROWS=5000` (which leaves the large LPs,
+  where `SR` saved its time, unperturbed) with a 2000-row gate: B&B 1.006,
+  W/L 0 / 7, time-limited nodes 1.004 (9 instances); on the 14 other campaign
+  instances where either knob acts: B&B 1.005, W/L 2 / 2, time-limited nodes
+  1.000 (nursesched-sprint02 1.085);
+- the effect below 2000 rows is the exact removal's different ratio-test
+  ties, both signs, at 3-8 % cheaper iterations: node-capped engine
+  iterations (same node count) l152lav 1.19, neos-686190 1.23, OR30x100
+  1.03, mod010 0.97, 2AP05 0.93, ic97 0.88; shadow alone ic97 1.15,
+  l152lav 1.12;
+- the probe route pays the copy without using it (sp97ar 526 shadow solves,
+  18 removals): probe solve 956 -> 1161 us, 0.3 s per run;
+- gates built and dropped (not default candidates):
+  `HBS_PIN_PERTURB_SHADOW_MIN_ROWS=2000` (bitwise off below the gate,
+  80 / 80 runs) alone: B&B 0.987, solved 0.969, time-limited nodes 1.067;
+  `HBS_PIN_PERTURB_SHADOW_ROUTE` (lane mask; node lane only, node-capped
+  B&B against ungated: sp97ar / sp98ic / h80x6320d within 3 %, nw04 1.075
+  vs 1.015, neos-1337307 0.994 vs 0.969); a "lazy"
+  shadow after the first perturbed solve is what the code already did
+  (shadow and response exist only from a perturbed entry); the response
+  carry on unperturbed pivots (l152lav 446k of 805k pivots) costs less than
+  the removal saves.
+
+### Size gate variants for `HBS_PIN_PERTURB_MAX_ROWS=5000` (R51, 2026-10-25)
+
+Node-capped, seeds 0-1, same node count, against `5000` alone (build CPUs,
+B&B indicative, iterations exact):
+- **λ-cleanup lane kept perturbed** (`MAX_ROWS=10000` on the lane only):
+  B&B nw04 1.224 (5000: 0.942), sp98ic 0.893 (0.821), sp97ar 0.814 (0.794);
+  the lane gains from the unperturbed vertex too (sp98ic lane iterations
+  0.475 vs 1.229 of the perturbed default) -- not kept;
+- **tie ladder scale on the newly unperturbed LPs**
+  (`HBS_PIN_TIE_SCALE_LARGE`): `0` (= 100) nw04 iterations 0.70 (30: 0.885),
+  neos-1337307 1.65 (1.85), but node solves sp97ar / sp98ic / h80x6320d
+  +5-17 % and neos-686190 worse; `10` worse everywhere -- 30 stays;
+- **gate 6000** (excludes neos-686190, m = 5500) not run: neos-686190 is
+  the size gate's largest win (B&B 0.626, 5 / 5 seeds).
+neos-1337307 (m = 7115) is the one instance where the unperturbed node LPs
+need more iterations (node-capped 1.85x, lane 3.3x); at 300 s it reaches
+1.10x the nodes with gap 0.863 -> 0.886 % (seed 0; seed 1's root PADM runs
+past the budget in every arm, an unrelated open item).
+
 ## 2. Unsound reductions — do not re-enable
 
 **Forcing a row active from an implied λ bound.** Triggering on `implColLower[λ_i] > ε` and

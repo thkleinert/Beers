@@ -679,8 +679,9 @@ Paired B&B on identical trees (three rotated rounds): sp97ar 0.980,
 sp98ic 0.989, h80x6320d 0.997, ic97 0.989, lseu 0.993, the other small
 trees within 0.5 %.
 
-Opt-in, measured as the campaign candidate (`HBS_PIN_PERTURB_SHADOW=1
-HBS_PIN_PERTURB_REUSE=32`, solver_options): shadow duals of the original
+Removed in R51 (see below; the record is in measured_negatives), formerly
+opt-in as the campaign candidate (`HBS_PIN_PERTURB_SHADOW=1
+HBS_PIN_PERTURB_REUSE=32`): shadow duals of the original
 costs (a copy of d at the perturbation, updated by each dual pivot with its
 own step) replace the BTRAN + PRICE of the shift removal and keep the
 perturbation's rows out of the verification; the perturbation's response
@@ -816,7 +817,8 @@ not move that cost (`HBS_PIN_MAX_UPDATES=32` / `16`,
 
 Anatomy at `b7cc39aef` (seed 0, node caps, throw-away rdtsc instrument;
 report `~/benchmarks/pin-node-lp-20261018/reports/R48-large-kkt-verification-exit-scan.md`),
-with `HBS_PIN_PERTURB_SHADOW=1 HBS_PIN_PERTURB_REUSE=32` ("SR") off and on:
+with `HBS_PIN_PERTURB_SHADOW=1 HBS_PIN_PERTURB_REUSE=32` ("SR", removed in
+R51) off and on:
 under SR an sp98ic node solve (one iteration) is 720 us, of which the
 incremental verification 178 (the delta updates of the pivot's y move:
 24.4k row entries over 714 rows, 1317 columns per pass, 14 cycles per
@@ -873,6 +875,64 @@ binds: the other rebuilds are basis changes outside the tracked pivots);
 32 stays.  Measured negative (measured_negatives): locals in the entry
 shift loop, the reuse pass writing into the swapped buffer, a branch-free
 delta loop.
+
+## Perturbation size gate and the shadow duals at campaign scale (R51, 2026-10-25)
+
+The b7cc39aef campaigns rated `PERT5K` (`HBS_PIN_PERTURB_MAX_ROWS=5000`)
+and `SR` (R45's shadow duals and response reuse) as mixed: lungo total
+0.976 / 0.969, espresso 1.018 / 1.021.  Report
+`~/benchmarks/pin-node-lp-20261018/reports/R51-perturbation-gates.md`.
+
+**The mixed verdict is environment drift between sequential arms.**  The
+campaign runs one arm after the other; the solver phases no engine touches
+(Preparation, Presolve) are 0.8-1.9 % slower in the espresso PERT5K / SR
+arms than in ON and 0.6-1.7 % faster in the lungo ones, and on the
+instances whose nodes and LP iterations are identical to ON the arms still
+differ by the same amount (espresso PERT5K 1.020 on 134 instances, SR 1.021
+on 96; lungo 0.978 on 242 and 0.972 on 157).  `PERT5K` can only act on
+LPs with 5000 <= m < 10000: 3 of the 155 espresso instances (neos-686190,
+nursesched-sprint02, nw04) and 10 of the 264 lungo ones; the other
+instances run bitwise as ON.  The named espresso losses are noise or
+misread: nursesched-medium-hint03's node LP has m = 24428 (no entry
+perturbation in any arm); sorrell3 and sing326 solve at the root without a
+single engine LP (their slower SR runs are Preparation and Presolve);
+xuLarge1000-10 is bitwise identical across the arms; neos-686190 under
+`PERT5K` was faster (Optimal in 115 s against 184 s, with fewer nodes).
+Arms of one campaign therefore need interleaving or an environment control
+before a 2 % verdict.
+
+Controlled panels (seed-paired, arms of one instance and seed run
+concurrently on CPUs 1, 2, 7-11, 300 s, seeds 0-4, 0 status / objective
+disagreements): `HBS_PIN_PERTURB_MAX_ROWS=5000` against 10000 on the 15
+campaign-moved instances: all runs B&B 0.969, solved 0.943, time-limited
+nodes 1.112 (sp97ar 1.30, sp98ic 1.24, h80x6320d 1.19, nw04 1.00),
+neos-686190 B&B 0.626 (5 / 5 seeds faster); on the 6 large-LP instances
+plus controls: B&B 0.945, solved 0.873, W/L 7 / 1, time-limited nodes
+1.140, neos-1337307 nodes 1.10 with gap 0.863 -> 0.886 %; on the 14 other
+campaign instances where it acts: B&B 0.952, solved 0.914, W/L 11 / 1
+(ns1688347 0.458), time-limited nodes 0.879 (cmflsp50-24-8-8: its 7686-row
+cleanup lane needs 1.8x the iterations unperturbed, nodes 0.673, gap 0.314
+-> 0.308 %; neos-1337307_50_50's probe no longer caps out, total +1 s).
+Per node solve
+(the same panels, summed over seeds): sp97ar 1190 -> 657 us, sp98ic 869 ->
+475, h80x6320d 1784 -> 1209, nw04 5379 -> 4944 (its cleanup lane, m =
+8748, 3047 -> 3933), neos-686190 1640 -> 1887 us with half the nodes.
+**Recommended default: `HBS_PIN_PERTURB_MAX_ROWS=5000`** (the fixture
+`hbs_pin_probe_capout_missrun_neos-1337307` pins 10000, its probe stops
+capping out without the perturbation).
+
+R45's shadow duals and response reuse are removed.  On the large LPs they
+save per-solve work (node solve sp98ic 869 -> 687 us, sp97ar 1190 ->
+1066) that the size gate saves more of by not perturbing; with the gate at
+5000 they act only on LPs below 5000 rows, where `SR` on top of
+`MAX_ROWS=5000` measured B&B 1.006, W/L 0 / 7, time-limited nodes 1.004.
+Below 2000 rows their effect is the exact removal's different ratio-test
+ties (node-capped iterations l152lav 1.19, neos-686190 1.23, OR30x100
+1.03, ic97 0.88, 2AP05 0.93; per iteration they are 3-8 % cheaper), and a
+row gate at 2000 alone gave B&B 0.987, time-limited nodes 1.067.  The
+gates built to answer the brief (`HBS_PIN_PERTURB_SHADOW_MIN_ROWS`,
+`HBS_PIN_PERTURB_SHADOW_ROUTE`, a cleanup-lane `MAX_ROWS`) and the tie
+ladder variants are recorded in measured_negatives with their numbers.
 
 ## Algorithmic sources of engine `sparse` (audit item 4, 2026-10-23)
 
