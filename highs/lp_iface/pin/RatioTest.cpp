@@ -139,17 +139,7 @@ RatioTest::Result RatioTest::run(const Input& in) {
     for (size_t a = 0; a < gn; ++a) best = std::max(best, std::fabs(qAhat_[a]));
     if (best < pivotMin) return kRejected;
     size_t pick = gn;
-    if (in.avoid) {
-      double bestOther = 0;
-      for (size_t a = 0; a < gn; ++a)
-        if (!in.avoid[qIdx_[a]] && std::fabs(qAhat_[a]) >= 0.1 * best &&
-            std::fabs(qAhat_[a]) >= pivotMin && std::fabs(qAhat_[a]) > bestOther) {
-          bestOther = std::fabs(qAhat_[a]);
-          pick = a;
-        }
-    }
-    if (pick != gn) {
-    } else if (in.tieBreak) {
+    if (in.tieBreak) {
       uint64_t bestKey = 0;
       int32_t bestNnz = 0;
       for (size_t a = 0; a < gn; ++a) {

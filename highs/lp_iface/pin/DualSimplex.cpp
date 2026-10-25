@@ -214,7 +214,6 @@ DualSimplex::DualSimplex() {
     if (postPerturb) entryPerturb = false;
   }
   if (const char* e = std::getenv("HBS_PIN_PERTURB_ZEROCOST")) perturbZeroCostOnly = std::atoi(e) != 0;
-  if (const char* e = std::getenv("HBS_PIN_TIE_AVOID_ZEROCOST")) tieAvoidZeroCost = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_UNIFORM")) perturbUniform = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_TIES")) perturbTies = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_MULT")) entryPerturbMultiplier = std::atof(e);
@@ -413,7 +412,6 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
     tolP_[size_t(v)] = tol_.primal / scale_[size_t(v)];
     tolD_[size_t(v)] = tol_.dual * scale_[size_t(v)];
   }
-  avoidMask_.clear();
   costEdited_.assign(size_t(n_), 0);
   costEditList_.clear();
   pCand_.clear();
@@ -4805,13 +4803,6 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
       }
       in.colNnz = colNnz_.data();
     }
-    if (tieAvoidZeroCost) {
-      if (avoidMask_.size() != size_t(nm)) {
-        avoidMask_.assign(size_t(nm), 0);
-        for (int j = 0; j < n_; ++j) avoidMask_[size_t(j)] = baseCost_[size_t(j)] == 0;
-      }
-      in.avoid = avoidMask_.data();
-    }
     RatioTest::Result rt;
     {
       CycleScope cs_(counters_.cycles[4]);
@@ -5577,7 +5568,6 @@ void DualSimplex::setBaseCost(int j, double c) {
     costEdited_[size_t(j)] = 1;
     costEditList_.push_back(j);
   }
-  avoidMask_.clear();
   if (vBaseValid_) {
     // The verified objective is sum base cost * verified value: keep it so
     // for the new cost; the column's reduced cost is rechecked fresh.
@@ -6749,7 +6739,6 @@ void DualSimplex::resizeRowArrays() {
   baseCost_.resize(size_t(nm));
   for (int v = n_; v < nm; ++v) baseCost_[size_t(v)] = 0;
   perturbMagValid_ = false;
-  avoidMask_.clear();
   pCand_.clear();
   pInCand_.assign(size_t(nm), 0);
   pCandComplete_ = false;

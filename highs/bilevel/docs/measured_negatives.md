@@ -1309,6 +1309,10 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   1.10x / 1.15x / 1.36x, general30 1.34-1.56x, lseu 1.22-1.89x, ic97 nodes
   1.8-4.3x in every arm, one extra ic97 time limit with `LAZY=1`. See the
   R28 section above.
+- **`HBS_PIN_TIE_AVOID_ZEROCOST`** (S2; Harris-group entering choice that
+  avoids zero-cost structurals): general30 7704-8615 nodes, against
+  6909-7581 unperturbed and 5068-5424 with the entry perturbation (S2
+  vertex study, 8 seeds).
 
 ## 2. Unsound reductions — do not re-enable
 

@@ -819,9 +819,6 @@ class DualSimplex {
   bool logEntryCold_ = false;
   int logEntryInfeas_ = 0;
   int64_t logEntryShifts_ = 0;
-  // HBS_PIN_TIE_AVOID_ZEROCOST=1: Harris-group entering choice avoids
-  // zero-cost structurals (see RatioTest::Input::avoid).
-  bool tieAvoidZeroCost = false;
   // HBS_PIN_PERTURB_UNIFORM=1: entry perturbation with mu_j = 0 (no random
   // component).
   bool perturbUniform = false;
@@ -831,7 +828,6 @@ class DualSimplex {
   // it as usual.
   bool postPerturb = false;
   bool postPerturbDone_ = false;
-  std::vector<uint8_t> avoidMask_;
   double entryPerturbBase = 1e-6;
   uint64_t perturbSeed = 0;
   bool perturbTies = true;
