@@ -791,6 +791,31 @@ gap 1.04 -> 0.95 %). Both candidates win 2-3 % on lungo's large KKT
 trees and lose 2 % on espresso (`SR` also on root-only runs through the
 probe route: sorrell3 4.6 -> 5.9 s, sing326 9.0 -> 9.8 s), so neither is
 a default; R51 looks for a size / route gate that keeps the lungo gain.
+R51 then showed that verdict was arm-order drift (identical runs moved
+2 %, in opposite directions on the two families) and flipped the row
+gate on concurrent-arm panels (section 12 table).
+
+**Campaign `fc78ff64e` (2026-10-25; pruned tip: R40-R54 merged,
+`HBS_PIN_PERTURB_MAX_ROWS=5000` default, SR / tie-break / dense inverse
+and eight dead knob groups removed).** Two arms (ON, OFF) on both
+families against the `b7cc39aef` archive (its clean espresso rerun;
+reports `RESULTS-fc78ff64e.md`): no stop-the-line entry; solved
+espresso 139 / 138, lungo 244 / 241.
+
+| contrast | espresso total | espresso B&B | lungo total | lungo B&B |
+|---|---|---|---|---|
+| OFF / ON | 1.237 | 1.228 | 1.242 | 1.210 |
+| old ON / new ON | 1.014 | 1.017 | 1.036 | 1.033 |
+
+Time-limited nodes old / new 0.952 espresso (gaps 3 better / 0 worse)
+and 0.868 lungo (7 better / 1 worse, median gap 0.85 -> 0.79 %). The
+row gate acts where R51 said: neos-686190 Optimal in 108 s instead of
+184 s, ns1688347 4.8 -> 3.0 s, sp97ar 70k -> 119k and sp98ic 88k ->
+141k nodes at the limit, h80x6320d 46k -> 65k (gap 0.84 -> 0.73 %),
+nw04 gap 1.04 -> 0.85 %; the predicted loss cmflsp50 (2472 -> 1547
+nodes, gap equal) is the one worse gap pair. Everything outside the
+5000-9999-row band is bitwise the b7cc39aef binary, so the rest of the
+old / new contrast is the environment (about +-2 %).
 
 R50 (`R50-engine-iteration-small-lp.md`): a dual pivot on the small
 lane LPs costs 5.4-9.2k cycles regardless of size (26 rows as much as
