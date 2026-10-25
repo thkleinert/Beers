@@ -790,6 +790,22 @@ trees and lose 2 % on espresso (`SR` also on root-only runs through the
 probe route: sorrell3 4.6 -> 5.9 s, sing326 9.0 -> 9.8 s), so neither is
 a default; R51 looks for a size / route gate that keeps the lungo gain.
 
+R50 (`R50-engine-iteration-small-lp.md`): a dual pivot on the small
+lane LPs costs 5.4-9.2k cycles regardless of size (26 rows as much as
+200): fixed sparse-machinery overhead, the factor solves dominating
+(BTRAN 1.5-2.3k, FTRAN 1.0-2.2k, DSE FTRAN 2.2-3.6k on the node route).
+Knob-free: the eta BTRAN skips slots whose result stays zero, the eta
+slot arrays keep their size across epochs, and the primal / flip updates
+accumulate the objective in a register (160 / 160 seed pairs identical
+in both `SR` settings; B&B 0.995, enigma-0.9 0.974, cap6000-0.9 0.980).
+Opt-in `HBS_PIN_CLEANUP_DENSE=200` (explicit inverse by column for lane
+LPs up to 200 rows): lane call time 0.65-0.77 in replay, but the
+different summation order returns other optimal vertices of the
+degenerate cleanup LPs and the trees move (panel B&B 0.997, nodes
+1.022; enigma-0.9 0.927 5 / 0, general30 0.965 5 / 0, against enigma-0.5
+1.034, lseu 1.027, cap6000 1.039); a vertex tie-break that makes both
+paths agree is the open item.
+
 **Campaign `a6138a399` (2026-10-25; R40-R44 merged, R41 `INF_SKIP`
 default).** Four arms (ON, OFF, `PERT5K` = `HBS_PIN_PERTURB_MAX_ROWS=5000`,
 `FIXSTALE`) on both families against the `e04411b34` archive (reports
