@@ -307,6 +307,7 @@ PinResult PinEngine::solve(const PinEdits& edits, const PinRequest& request) {
     ws_->ds.getRowDuals(rowDual_);
     noteExportBytes();
     dualFresh_ = true;
+    dualPlain_ = false;
   }
   if (res.status == PinStatus::kInfeasible && res.hasRay) {
     LpSparseVector ray;
@@ -357,6 +358,7 @@ const std::vector<double>& PinEngine::colDuals() const {
     }
     noteExportBytes();
     dualFresh_ = true;
+    dualPlain_ = s != nullptr;
   }
   return colDual_;
 }
@@ -373,6 +375,7 @@ std::vector<double>& PinEngine::mutableColValues() {
 
 std::vector<double>& PinEngine::mutableColDuals() {
   colDuals();
+  dualPlain_ = false;
   return colDual_;
 }
 
