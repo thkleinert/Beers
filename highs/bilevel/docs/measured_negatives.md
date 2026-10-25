@@ -336,6 +336,46 @@ to OFF). **Floor the probe copy's tick charge from its parent's native
 sample**, **probe restore modes chain / base / optimal**: no change to the
 pass length.
 
+### Lambda-probe propagation: behaviour levers (R43, 2026-10-25)
+
+Shipped opt-in: `HBS_PROP_ROW_FIXPOINT` and `HBS_PROP_ROW_STALE_CAP` (see
+solver_options and [lambda_probe_propagation.md](lambda_probe_propagation.md)).
+Measured and dropped (`~/benchmarks/pin-node-lp-20261018/reports/R43-probe-propagation-levers.md`;
+metalgearray, seed 0 anatomy pairs or 5-seed panels as stated):
+**Fixpoint by own deductions only** (a side's record stays valid while every
+change since its scan was one of its own applied deductions; exact without
+any monotonicity argument): would-skip 2-15 % of the sides (OR30x100-0.50_10
+2.5M of 131M, OR10x250-0.50_2 1.0M of 20M) -- other rows' deductions on the
+shared dual columns void it; the monotone record skips 30 %.  **Skipping one
+side of a both-sides scan** is worth little on its own: 676M skipped entries
+on OR30x100-0.50_10 took the probe's scan bucket from 8.68 to 8.38 s; the
+row's cost is its bound loads and capacity maximum, not one side's pre-test,
+so only whole-row skips pay.  **Reporting the near-tie and the infinite
+entry through the default scans** (a mutable member written in the scan, or
+an extra pointer argument tested in the loop): the default path's scan
+bucket +8 % / +13 % on OR30x100-0.50_10 (knob off), so the fixpoint path got
+its own instantiations.  **64-bit change stamps instead of dirty flags**:
+apply +0.36 s on OR30x100-0.50_10 against +0.14-0.17 s for 16-bit flags (an
+8-bit flag aliases every array of the update loop).  **A minimum row length
+for the fixpoint path** (`HBS_PROP_ROW_FIXPOINT_MINLEN=8`, panel 2): no
+change on the short-row instances (OR5x500-0.50_2 1.019, interKP 1.009 vs
+the frozen tip), whose cost is the flag stores every row pays; not kept.
+**Snapshot undo of the probe (R41 lever 2)**, ceiling only: doubling the
+undo's activity arithmetic (a second HighsCDouble product and sum per entry)
+moved the probe's undo bucket by +0.25-0.45 s on OR30x100-0.50_10 (of
+53-55 s B&B), +0.03 s OR10x250-0.50_2, +0.015 s OR5x500-0.50_2, +0.004 s
+general30: a restore saves at most 0.15-0.8 % of B&B before paying its own
+first-touch saves, and the rest of the undo bucket is per-change bookkeeping
+(stack, complementarity marks, cut-pool and objective updates) a restore
+keeps.  Not built.  **Deep-gate share 0.15** (probe budget re-tune, panel 1,
+70 seed pairs): B&B 0.997, 14 wins / 8 losses beyond 2 %, OR30x100-0.50_5
+1.055 against OR30x100-0.50_10 0.956 and OR5x100-0.25_7 0.971: noise; the
+probe's work-unit rate on the box (40-53 M units/s on OR, 24 M general30)
+sits inside `kWorkPerTick`'s calibration, so the gate's budget in seconds has
+not moved enough to re-tune.  **Memoising identical rescans** (the R41
+census's 0.07-2.6 %) is subsumed by the fixpoint record: identical inputs
+are the special case of an unchanged contributing side.
+
 ### Lambda-probe propagation: per-entry costs (R41, 2026-10-25)
 
 Shipped: `HBS_PROP_ROW_INF_SKIP` (see solver_options and
