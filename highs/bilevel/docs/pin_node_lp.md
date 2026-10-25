@@ -417,11 +417,18 @@ face optimum and finishes the call with dual simplex; and a face lane
 whose engine solves are declined by the cleanup lane's iteration cap
 (at least 3, covering a quarter of its solves) sends the face LP to the
 native solver for the rest of the relaxation (neos-933966: 27k-row face
-LPs, engine 3-4 ms per iteration against native 1 ms).  Seeds 0-4 against
-the same base, arms concurrent: OR face cells B&B 0.985 (85 runs, trees
-identical on 80), OR10x500-0.50_6.dat-0 0.80, OR30x500-0.50_5.dat-0 0.89,
-controls identical; neos-933966 nodes and gap at the 300 s limit
-unchanged.  The face LP requests no quality measures (bitwise).
+LPs, engine 3-4 ms per iteration against native 1 ms).  The relaxation's
+first face solve (the selector's) runs cold on the native solver: from the
+node basis dual simplex starts against every dual-degenerate nonbasic of
+the face (neos-933966: 17350 iterations, 14 s, on every seed although the
+selector turns the rule off on four of five; cold 11917, 7 s).  Seeds 0-4
+against the same base, arms concurrent: OR face cells B&B 0.985 (85 runs,
+trees identical on 80), OR10x500-0.50_6.dat-0 0.80, OR30x500-0.50_5.dat-0
+0.89, controls identical; the cold first solve on top: OR 0.999 (trees 84
+of 85 identical), neos-933966 at a 25-node cap 0.88 (seeds 1-4 -10 to -31
+%, seed 0 +18 % on a moved tree); neos-933966 nodes and gap at the 300 s
+limit unchanged throughout.  The face LP requests no quality measures
+(bitwise).
 
 ## Per-node overhead on small-LP trees (R40, 2026-10-25)
 

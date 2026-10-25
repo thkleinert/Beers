@@ -799,7 +799,8 @@ sticky switch-off.
 
 Shipped: the selector's face point reused by the strategy, node starts for
 dives whose face moved like a jump, restore after a failed node start,
-the native face lane after repeated cap declines, no quality measures
+the native face lane after repeated cap declines, a cold first face solve,
+no quality measures
 (see [pin_node_lp.md](pin_node_lp.md#face-canonical-lp-lane-r39-2026-10-24)).
 Measured and dropped (`~/benchmarks/pin-node-lp-20261018/reports/R58-face-lane-2.md`,
 seed 0, shadow lanes that re-solve every face LP without touching the
@@ -816,13 +817,12 @@ neos-933966_0_100: the first face solve ran the engine into the
 20000-iteration limit, the selector got no point and turned the face rule
 off.  **The face LP native everywhere** (`HBS_PIN_FACE_LP=0`): faster only on
 neos-933966 (30-node cap: face 37.6 vs 45.3 s); on the OR cells the lane is
-2-3x faster (R23), hence the decline-driven switch instead.  **Another start
-for the first face solve on neos-933966** (seed 0, the selector's solve,
-17350 dual iterations from the node basis, 14.4 s): native primal from the
-node basis hit 20000 iterations (13.9 s), barrier + crossover 15.7 s, native
-cold dual simplex 11917 iterations 6.9 s -- one instance whose nodes at the
-300 s limit do not move with the face cost at all (face rule off: 84/89/85/
-129/83 nodes over seeds 0-4 against 83/87/75/132/83), so not shipped.
+2-3x faster (R23), hence the decline-driven switch instead.  **Other starts for the first face solve** (the selector's, seed 0 on
+neos-933966_0_100: 17350 dual iterations from the node basis, 14.4 s):
+native primal from the node basis hit 20000 iterations (13.9 s), barrier +
+crossover 15.7 s; native cold dual simplex (11917 iterations, 6.9 s) was
+shipped for the first solve only -- cold on every lane rebuild costs the OR
+cells 2-3x the iterations (OR10x500-0.50_9 805 vs 263 per rebuild).
 **Bitwise ceilings below 1 %**: reusing the node engine's factor for node
 starts (~6000 starts x ~65 us install on OR30x100 = 0.4 s of 52 s; two
 engine instances, no shared factor), certifying "node point is the face
