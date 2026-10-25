@@ -173,6 +173,8 @@ int64_t EtaFile::applyBackwardDot(IndexedVector& c) const {
     for (int32_t e = start_[size_t(j) - 1], end = start_[size_t(j)]; e < end; ++e)
       s += val[e] * cv[idx[e]];
     const int p = pivotPos_[size_t(j)];
+    // R50: (0 - 0) / pivot is +-0, which set() does not store.
+    if (cv[p] == 0 && s == 0) continue;
     const double nv = (cv[p] - s) / pivotVal_[size_t(j)];
     c.set(p, nv);
   }
@@ -204,8 +206,12 @@ int64_t EtaFile::applyBackwardRows(IndexedVector& c) const {
   }
   for (int j = t; j >= 1; --j) {
     const int p = pivotPos_[size_t(j)];
-    const double pv = pivotVal_[size_t(j)];
     const double old = cv[p];
+    // R50: a zero pivot component with a zero accumulator gives nv = +-0
+    // and delta = +-0 below (no write, no row pass): skipped before the
+    // division (acc is a sum from +0.0, never -0.0).
+    if (old == 0 && acc[j] == 0) continue;
+    const double pv = pivotVal_[size_t(j)];
     const double nv = (old - (acc[j] - pv * old)) / pv;
     const double delta = nv - old;
     if (delta == 0) continue;
