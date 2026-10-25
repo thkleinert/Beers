@@ -1755,11 +1755,11 @@ void HighsLpRelaxation::computeBasicDegenerateDuals(
   HighsInt k = 0;
   const ModelView lp = getModelView();
   // The degenerate duals are written into the solution in place (callers
-  // read them back through getSolution()).
+  // read them back through getSolution()).  The candidates are found first:
+  // mutable access to a shared engine's solution copies the engine, which
+  // most calls (no degenerate basic integral column) do not need.
   const std::vector<double>& col_value = lpsolver->colValues();
-  std::vector<double>& col_dual = lpsolver->mutableColDuals();
-  const std::vector<double>& row_value = lpsolver->rowValues();
-  const std::vector<double>& row_dual = lpsolver->rowDuals();
+  degenerateCands_.clear();
   for (HighsInt col : mipsolver.mipdata_->integral_cols) {
     if (lpsolver->colBasisStatus(col) != LpBasisStatus::kBasic) continue;
     const double lb = lp.col_lower[col];
@@ -1769,12 +1769,12 @@ void HighsLpRelaxation::computeBasicDegenerateDuals(
     if (col_value[col] - lb < ub - col_value[col]) {
       if (col_value[col] > lb + mipsolver.mipdata_->feastol) continue;
 
-      col_dual[col] = 1.0;
+      degenerateCands_.push_back(col);
       ++k;
     } else {
       if (col_value[col] < ub - mipsolver.mipdata_->feastol) continue;
 
-      col_dual[col] = -1.0;
+      degenerateCands_.push_back(~col);
       ++k;
     }
   }
@@ -1784,6 +1784,11 @@ void HighsLpRelaxation::computeBasicDegenerateDuals(
     dstats->cand += k;
   }
   if (k == 0) return;
+
+  std::vector<double>& col_dual = lpsolver->mutableColDuals();
+  const std::vector<double>& row_value = lpsolver->rowValues();
+  const std::vector<double>& row_dual = lpsolver->rowDuals();
+  for (HighsInt c : degenerateCands_) col_dual[c >= 0 ? c : ~c] = c >= 0 ? 1.0 : -1.0;
 
   const HighsInt num_row = lp.num_row;
   const HighsInt num_col = lp.num_col;

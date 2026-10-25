@@ -244,6 +244,27 @@ would have queued.  Deductions never read the threshold.  More queueing
 means more dequeued rows, more `prop_work_` and different gate decisions, so
 the tree changes (class b; `--preset legacy-search` sets it to 0).
 
+### Applying and undoing deductions (R46, measured, nothing shipped)
+
+On the OR cells the probe's deductions fall mostly on dual columns that
+appear in every stationarity row: on OR10x500-0.50_10 (seed 0) 88.9M forward
+activity updates in probes touch 561M matrix entries, 72.6M of the updates
+on length-1 columns and 0.84M on the dual columns of the follower rows
+(about 500 entries each), which carry three quarters of the entries; OR30x100-0.50_10 43.0M updates /
+247M entries.  Every probe update is a tightening; 384M entries call
+`markPropagate` (155M queue the row, 113M find it queued), 33M touch a side
+that cannot propagate.  47 % (OR10x500) and 29 % (OR30x100) of the forward
+entries are undone before any scan of their row reads them.  By profile
+(samples split by anatomy bucket), applying is 63 % activity updates (of
+which the HighsCDouble arithmetic is about a sixth), 12 % `markPropagate`,
+8 % `changeBound`, 6 % the apply loop, 4 % `doChangeBound`, 2 %
+complementarity marks, 1 % objective propagation; undoing is 68 % activity
+updates, 14 % `doChangeBound`, 7 % `backtrack`, 5 % complementarity marks.
+No bitwise restructuring of the update loop moved it (two passes, a
+branch-free side select), and a plain-double activity bounds what a
+cheaper arithmetic can save at 1.2-1.8 % of B&B; see
+[measured negatives](measured_negatives.md) (R46).
+
 ## Evidence
 
 All on a Mac (arm64, 8 cores) on 2026-10-15/16, `-t 300 -j 1 -r lp-lp

@@ -595,6 +595,55 @@ reset saves them, but the fresh values matter for the trees there
 trees without a drift effect gain 1-4 % (sp98ic 0.96 with identical
 trees).  Not seed-robust; off.
 
+## Node queue and per-node bookkeeping (R46, 2026-10-25)
+
+Profiles split by anatomy bucket at `bfc20eab9` (seed 0, `-r lp-lp -j 1`,
+300k-node cap; report
+`~/benchmarks/pin-node-lp-20261018/reports/R46-probe-apply-undo-node-queue.md`):
+after R40, queue / plunge / driver / backtrack of cap6000-0.9 still cost
+about 29 us per node (enigma-0.9 18 us), and the largest single item was
+the per-column bound sets of the queued nodes: `link_domchgs` inserts every
+domain change of a queued node's stack into a red-black tree keyed by
+(bound value, node), whose search walks nodes scattered over the heap (8 %
+of the cap6000-0.9 run, 5 % of enigma-0.9).  Two more per-node costs showed
+up outside the queue: 4 % of cap6000-0.9 zeroed hash-bucket arrays (every
+Highs modifier of the node-LP sync clears the presolved model, and
+`unordered_map::clear()` zeroes the whole bucket array of the empty column
+and row name hashes, which keep the bucket count of the last hash formed),
+and the redcost block copied the shared engine at every node because
+`computeBasicDegenerateDuals` took mutable access to the solution before
+looking for a candidate (none was found in any call on the five trees
+checked).
+
+Shipped (no knob; bitwise identical status, nodes, LP and cleanup
+iterations, primal bound and probe fingerprint on 75 seed pairs -- seeds
+0-4 of cap6000-0.9, enigma-0.9 and ic97 (300k-node cap), lseu-0.9,
+enigma-0.5, 2AP05-25, plusBCPIns_8_7_3, general30, four OR cells,
+interKP-500-100-2-2, air04-0.1, eilB101, xuLarge1000-6 -- and on plain
+HiGHS MIP (six models, node cap) and `mip-lp` (six instances, 40k-node
+cap)):
+- `HighsNameHash::clear()` leaves an empty map alone;
+- the node queue keeps the (bound value, node) keys of a column side in
+  per-value buckets of unordered node lists while the side holds at most 16
+  distinct values (keys of further values, and -0.0, in the ordered set as
+  before).  Inserts are a search over the side's few values and a push;
+  erases a swap-remove that fixes the moved entry's link.  Every query is
+  order-free (the global-bound prune collects node ids into an ordered set,
+  counts are sums, the extreme keys break value ties as the set did) or
+  reads a sorted copy (the clique table's range scan);
+- `computeBasicDegenerateDuals` collects its candidates before taking
+  mutable access to the duals.  The engine copy then happens where the next
+  mutation needs it, without the redcost block's extra exports.
+
+Effect against `bfc20eab9`: B&B shifted geomean 0.983 over the 75 pairs,
+18 wins / 0 losses beyond 2 %; cap6000-0.9 0.903, enigma-0.9 0.947,
+lseu-0.9 0.962, ic97 0.983, enigma-0.5 0.986, the OR cells and the other
+controls 0.99-1.00.  Queue / plunge / backtrack / driver per node (seed 0):
+cap6000-0.9 29 -> 18 us, enigma-0.9 18 -> 10 us; redcost block on
+cap6000-0.9 3.6 -> 0.9 s (the engine copy it no longer makes moves to the
+next node LP, +1.7 s).  What remains of plunge is the domain backtrack's
+activity updates and the continuous-value keys beyond 16 per column side.
+
 ## Algorithmic sources of engine `sparse` (audit item 4, 2026-10-23)
 
 No HiGHS source, type or member naming is used in `highs/lp_iface/pin/`.
