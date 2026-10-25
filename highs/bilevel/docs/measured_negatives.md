@@ -1322,6 +1322,11 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   the analogue of frozen random vectors): 4 seeds, node-limited, no tree
   effect beyond seed noise (OR30x100 gap at 100k nodes 4.0-6.8 % vs
   4.8-6.8 %, ic97 and the panel unchanged).
+- **`HBS_PIN_PERTURB_AGAIN`** (R10 switch for an M4 member: the tie ladder
+  re-shifts columns whose cost is already shifted): replay only. R10, 447
+  interKP cutoff records from identical starts, 54.6k -> 47.9k iterations
+  (at most 12 %, against 2x from the scaling fix R10 shipped instead); R16
+  restores 61-70k against native 44k, rejected. Never run as a tree arm.
 
 ## 2. Unsound reductions — do not re-enable
 

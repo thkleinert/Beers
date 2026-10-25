@@ -833,7 +833,6 @@ class DualSimplex {
   // DEFAULT 30 (R2 replay tree vs 100: neos-933966 0.38, neos-950242
   // 0.85, drayage 0.96).
   double perturbScaleLarge = 30;
-  bool perturbAgain = false;  // also re-perturb shifted ties
   // R16 (HBS_PIN_TIE_PERTURBED_MININF, default 10): no tie ladder in a
   // solve that took the entry perturbation with at least this many primal
   // infeasibilities at entry (node switches, large bound diffs); the ladder

@@ -495,7 +495,6 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
     rp.engine().perturbScale = std::atof(e);
     rp.engine().perturbTies = rp.engine().perturbScale > 0;
   }
-  if (std::getenv("PIN_BENCH_PERTURB_AGAIN")) rp.engine().perturbAgain = true;
   if (const char* e = std::getenv("PIN_BENCH_PERTURB_AFTER")) rp.engine().perturbAfterDegenerate = std::atoi(e);
   if (std::getenv("PIN_BENCH_FULL_SHIFT_REMOVAL")) rp.engine().incrementalShiftRemoval = false;
   run.detail.resize(nr);

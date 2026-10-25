@@ -263,7 +263,6 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_TIE_SCALE")) perturbScale = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_TIE_SCALE_LARGE")) perturbScaleLarge = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_TIE_AFTER")) perturbAfterDegenerate = std::atoi(e);
-  if (const char* e = std::getenv("HBS_PIN_PERTURB_AGAIN")) perturbAgain = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_TIE_PERTURBED_MININF")) tiePerturbedMinInfeas = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_POS_MIRROR")) posMirror = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_POS_CHECK")) posCheck = std::atoi(e) != 0;
@@ -3112,7 +3111,7 @@ bool DualSimplex::tieStepPinned(double sign, double harrisF, double cand) const 
     else if (st == kVarUpper && ahat < -cand) sgn = -1;
     else continue;
     const double tolDj = tolD_[size_t(j)];
-    const bool shiftable = std::fabs(dj) <= tolDj && (perturbAgain || s.cost[size_t(j)] == baseCost_[size_t(j)]);
+    const bool shiftable = std::fabs(dj) <= tolDj && s.cost[size_t(j)] == baseCost_[size_t(j)];
     if (shiftable || tiePinnedFreeOnly) continue;
     // A boxed candidate may be flipped past (BFRT): it pins nothing.
     if (s.upper[size_t(j)] - s.lower[size_t(j)] < kLpInf) continue;
@@ -4642,7 +4641,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           continue;
         }
         const double tolDj = tolD_[size_t(j)];
-        const bool fresh = perturbAgain || s.cost[size_t(j)] == baseCost_[size_t(j)];
+        const bool fresh = s.cost[size_t(j)] == baseCost_[size_t(j)];
         if ((st == kVarLower && ahat > cand) || (st == kVarUpper && ahat < -cand)) {
           if (fresh && std::fabs(dj) <= tolDj) {
             // The draw waits for the decision: drawUniform advances the
@@ -4670,7 +4669,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           const uint8_t st = s.status[size_t(j)];
           const double ahat = sign * av[j];
           if (!((st == kVarLower && ahat > cand) || (st == kVarUpper && ahat < -cand))) continue;
-          if (!(perturbAgain || s.cost[size_t(j)] == baseCost_[size_t(j)])) continue;
+          if (s.cost[size_t(j)] != baseCost_[size_t(j)]) continue;
           if (std::fabs(s.d[size_t(j)]) > tolD_[size_t(j)]) continue;
           tieShiftList_.push_back({j, st == kVarLower ? 1.0 : -1.0});
         }
@@ -4696,7 +4695,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
             continue;
           }
           const double tolDj = tolD_[size_t(j)];
-          const bool fresh = perturbAgain || s.cost[size_t(j)] == baseCost_[size_t(j)];
+          const bool fresh = s.cost[size_t(j)] == baseCost_[size_t(j)];
           if ((st == kVarLower && ahat > cand) || (st == kVarUpper && ahat < -cand)) {
             if (fresh && std::fabs(dj) <= tolDj) {
               aShift = std::max(aShift, std::fabs(ahat));
@@ -4755,7 +4754,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
           continue;
         }
         if (!ties) continue;
-        if (!perturbAgain && s.cost[size_t(j)] != baseCost_[size_t(j)]) continue;
+        if (s.cost[size_t(j)] != baseCost_[size_t(j)]) continue;
         const double tolDj = tolD_[size_t(j)];
         if (std::fabs(s.d[size_t(j)]) > tolDj) continue;
         const double u = drawUniform(j, 2);
