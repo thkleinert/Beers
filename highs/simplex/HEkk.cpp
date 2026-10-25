@@ -3594,7 +3594,6 @@ void HEkk::tableauRowPrice(const bool quad_precision, const HVector& row_ep,
     }
   }
   row_ap.clear();
-  notePriceWork(row_ep, use_col_price, use_row_price_w_switch);
   if (use_col_price) {
     // Perform column-wise PRICE
     lp_.a_matrix_.priceByColumn(quad_precision, row_ap, row_ep, debug_report);
@@ -3617,8 +3616,6 @@ void HEkk::tableauRowPrice(const bool quad_precision, const HVector& row_ep,
     for (HighsInt iCol = 0; iCol < solver_num_col; iCol++)
       row_ap.array[iCol] *= nonbasicFlag[iCol];
   }
-  // Work counter only: the entries the dual / candidate updates visit.
-  cumulative_scan_work_ += double(row_ap.count) + double(std::max<HighsInt>(row_ep.count, 0));
   // Update the record of average row_ap density
   const double local_row_ap_density = (double)row_ap.count / solver_num_col;
   updateOperationResultDensity(local_row_ap_density, info_.row_ap_density);
@@ -3627,33 +3624,8 @@ void HEkk::tableauRowPrice(const bool quad_precision, const HVector& row_ep,
   analysis_.simplexTimerStop(PriceClock);
 }
 
-void HEkk::notePriceWork(const HVector& row_ep, const bool use_col_price,
-                         const bool use_row_price_w_switch) {
-  // Work counter only (cumulative_price_work_): no decision reads it.
-  const HighsInt solver_num_row = lp_.num_row_;
-  if (use_col_price || row_ep.count < 0 || row_ep.count >= solver_num_row) {
-    cumulative_price_work_ += double(lp_.a_matrix_.numNz()) +
-                              double(lp_.num_col_) + solver_num_row;
-    return;
-  }
-  double visited = 0;
-  const bool partitioned =
-      ar_matrix_.format_ == MatrixFormat::kRowwisePartitioned;
-  for (HighsInt iEl = 0; iEl < row_ep.count; iEl++) {
-    const HighsInt iRow = row_ep.index[iEl];
-    const HighsInt to = partitioned ? ar_matrix_.p_end_[iRow]
-                                    : ar_matrix_.start_[iRow + 1];
-    visited += double(to - ar_matrix_.start_[iRow]);
-  }
-  if (use_row_price_w_switch)
-    visited = std::min(visited, double(lp_.a_matrix_.numNz()));
-  cumulative_price_work_ += visited + double(row_ep.count);
-}
-
 void HEkk::fullPrice(const HVector& full_col, HVector& full_row) {
   analysis_.simplexTimerStart(PriceFullClock);
-  cumulative_price_work_ +=
-      double(lp_.a_matrix_.numNz()) + double(lp_.num_col_);
   full_row.clear();
   if (analysis_.analyse_simplex_summary_data) {
     const double expected_density = 1;

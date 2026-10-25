@@ -812,6 +812,13 @@ nursesched-sprint02 knife edge is not a floor artefact:** with a floor
 that tracks wall (0.8x on that block) the root PADM 1st block still stops at
 93% of the 15.4k iterations it needs on seeds 0 and 1 (completes on 2, 4);
 its first alternation overruns the 3.74 s probe in wall time too.
+**The floor model as a knob (`HBS_PADM_FLOOR_MODEL=1`)** tracks wall
+better (charge/wall 0.24-1.61 against 0.00-5.0) but the R36 seed panel
+(31 instances x 5 seeds, `-t 300`) is 1.008 total with no seed-robust win
+or loss; its decision changes are nursesched-sprint02 seeds 2 and 4 (root
+PADM completes, total 15.0 -> 25.8 s and 15.7 -> 43.4 s) and sp97ar's root
+clamp stops 5 -> 0 (no wall change). Code removed in R54, with the HEkk
+PRICE / sweep / auxiliary-solve counters that fed it.
 
 ### Lambda-cleanup residuals: W1 first calls, refactor interval (R34, 2026-10-24)
 

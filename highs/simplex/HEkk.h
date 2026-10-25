@@ -207,12 +207,6 @@ class HEkk {
   double cumulativeBuildSyntheticTick() const {
     return cumulative_build_synthetic_tick_;
   }
-  double cumulativePriceWork() const { return cumulative_price_work_; }
-  double cumulativeScanWork() const { return cumulative_scan_work_; }
-  double cumulativeAuxSolveTick() const { return cumulative_aux_solve_tick_; }
-  // Adds one PRICE pass of row_ep to cumulative_price_work_ (counter only).
-  void notePriceWork(const HVector& row_ep, const bool use_col_price,
-                     const bool use_row_price_w_switch);
   void initialiseSimplexStats() { simplex_stats_.initialise(iteration_count_); }
   void reportSimplexStats(FILE* file, const std::string message = "") const {
     simplex_stats_.report(file, message);
@@ -662,21 +656,6 @@ class HEkk {
   // only FTRAN/BTRAN/DSE updates, so adding it changes no existing budget;
   // callers that must bound refactorization-heavy solves add it themselves.
   double cumulative_build_synthetic_tick_ = 0.0;
-  // Matrix entries visited by PRICE passes (tableau row, basic-feasibility
-  // change, full price; row-wise: the nonbasic part of the row_ep rows;
-  // column-wise: nnz(A) + num_col; plus row_ep's count) and by the primal
-  // steepest-edge update (the column of each row_ap entry).  Counted only, never read by the solver: callers that charge
-  // pricing work (the bilevel PADM work model, HBS_PADM_PRICE_MODEL) add it
-  // themselves.
-  double cumulative_price_work_ = 0.0;
-  // Entries visited outside PRICE and the factor: full primal CHUZC scans
-  // (num_col + num_row each) and the row_ap / row_ep results the dual and
-  // candidate updates walk.  Counted only, like cumulative_price_work_.
-  double cumulative_scan_work_ = 0.0;
-  // Synthetic ticks of the primal simplex's auxiliary solves (BTRAN PSE,
-  // FTRAN DSE, basic-feasibility-change BTRAN), which
-  // cumulative_synthetic_tick_ leaves out.  Counted only.
-  double cumulative_aux_solve_tick_ = 0.0;
   HighsInt debug_solve_call_num_;
   HighsInt debug_basis_id_;
   bool time_report_;

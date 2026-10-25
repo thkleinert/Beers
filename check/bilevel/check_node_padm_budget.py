@@ -166,30 +166,6 @@ def measure_mode():
           'control %d solves' % (len(subs), len(inv), len(wide), len(subs0)))
 
 
-# R36 floor model coefficients (padm_reformulation.cpp, kFloor).
-FLOOR_PRICE, FLOOR_SCAN, FLOOR_AUX, FLOOR_COLD_NZ = 0.5, 0.5, 0.5, 88.0
-
-
-def floor_model_mode():
-    env = dict(EVERY_NODE_ENV, HBS_PADM_FLOOR_MODEL='1')
-    _, log = solve(env, [], 300, 60)
-    subs = subsolves(log)
-    check_measure(subs, 'floor model', per_solve_iterations=True)
-    differs = 0
-    for s in subs:
-        assert all(k in s for k in ('price', 'scan', 'aux', 'cold')), s
-        model = (FLOOR_PRICE * s['price'] + FLOOR_SCAN * s['scan'] + FLOOR_AUX * s['aux']
-                 + (FLOOR_COLD_NZ * s['nz'] if s['cold'] else 0.0))
-        assert close(s['floor'], model, rel=1e-9, abs_=1e-3), ('floor is not the model', model, s)
-        if not close(s['floor'], s['it'] * 0.5 * s['nz'], rel=1e-6, abs_=1.0):
-            differs += 1
-    wide = [s for s in subs if s['floor'] > s['update'] + s['build']]
-    assert wide, ('no pricing-dominated block solve under the floor model', subs)
-    assert differs, ('the model floor never differs from the nnz floor', subs)
-    print('PADM floor model: %d solves, %d pricing-dominated, %d differ from the nnz floor'
-          % (len(subs), len(wide), differs))
-
-
 def wall_mode():
     env = {'HBS_DETERMINISTIC': '0', 'HBS_PADM_SUBSOLVE_TRACE': '1'}
     for label, extra_env, args in (('incumbent', {}, []),
@@ -300,4 +276,4 @@ if __name__ == '__main__':
     mode, solver, instances = sys.argv[1:4]
     instance = pathlib.Path(instances) / 'benchmark-pure-integer' / 'neos-1337307_0_100'
     {'budget': budget_mode, 'load': load_mode, 'measure': measure_mode,
-     'wall': wall_mode, 'floor_model': floor_model_mode}[mode]()
+     'wall': wall_mode}[mode]()

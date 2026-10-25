@@ -459,31 +459,10 @@ cost the nonzero count does not explain (neos-1337307_0_100: one block LP at
 
 `HBS_PADM_TICKS_PER_NZ=0` restores the factor-work measure alone.
 
-**R36 floor model (`HBS_PADM_FLOOR_MODEL=1`, opt-in, 2026-10-24).** The nnz
-floor assumes every iteration prices the whole matrix. Over the PADM blocks
-of 23 instances on metalgearray (single pinned CPU, minimum of two runs) its
-charge on the solves the factor work under-counts ran 0.00-5.0x the wall:
-HEkk's PRICE is hyper-sparse on sp98ic / sp97ar / xuLarge 2nd blocks /
-nursesched-medium (0.1-3% of nnz(A) per iteration, 2.2-5.0x over), while a
-cold dense 1st block (xuLarge, bmilplib) spends its wall in presolve and the
-first factorization (0.1-0.2x). HEkk now counts, without reading them,
-the entries its PRICE passes and the primal steepest-edge update visit
-(`cumulativePriceWork`), its CHUZC / update sweeps (`cumulativeScanWork`) and
-the auxiliary BTRAN / FTRAN ticks the update count leaves out
-(`cumulativeAuxSolveTick`). With the knob the floor is
-
-    floor = 0.5 x (price + scan + aux) + (no basis at the start ? 88 x nnz(A) : 0)
-
-and the charge stays max(update + build / 64, floor), in the callback and in
-`synthetic_ticks()`. Its charge/wall on the same solves is 0.24-1.61 (nw04's
-wide 1st block 1.05 -> 1.26). The factor work itself over-charges 2-7x on
-factor-bound blocks (OR, eil33, l152lav, mod010 2nd blocks); the floor never
-binds there and the knob leaves them alone. nursesched-sprint02's root PADM
-(R30's knife edge) is over its probe budget in wall terms as well: with the
-model the 1st block stops at 93% of the iterations it needs on seeds 0 and 1
-and completes on seeds 2 and 4 (incumbent 1090.5), against a stop on all
-four seeds with the nnz floor. ctest `hbs_padm_floor_model`
-(R36-tick-calibration.md).
+A floor from the simplex's counted PRICE / sweep work (R36,
+`HBS_PADM_FLOOR_MODEL`) tracked wall better but added nothing at seed-panel
+scale and was removed in R54; see
+[measured negatives](measured_negatives.md#tick-calibration-engine-work-model-and-padm-floor-r36-2026-10-24).
 `HBS_PADM_SUBSOLVE_TRACE` prints one `[padm-sub]` line per LP block solve
 (both terms, the charge, the callback's last reading, the clamp, the
 per-call time limit and the run clock at its start).
