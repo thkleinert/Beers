@@ -1156,8 +1156,8 @@ row solves; basis installs are not charged, as native's INVERT is not),
 calibrated on the 13 replay traces: engine/native ticks over the same records
 0.46-2.43 (native's tick counts only update and hyper-sparse reach work, so
 no linear model of real work matches it closer than ~4x across classes). The
-M4 charge, `HBS_PIN_TICKS=rate` ((iterations+1) x native ticks per iteration
-of this adapter's native solves), was 0.03-1.3 and under-charged
+M4 charge (`HBS_PIN_TICKS=rate`, removed in R56: (iterations+1) x native
+ticks per iteration of this adapter's native solves) was 0.03-1.3 and under-charged
 neos-1337307 enough that node PADM kept its full budget. Against wall at
 the 2.1e8/s policy rate (R36, 15 instances x node and cleanup lanes on one
 pinned metalgearray CPU) the M4f charge is 0.01-5.4x: the factor terms

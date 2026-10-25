@@ -770,11 +770,9 @@ class HighsLpBackend : public LpSolverInterface {
   // comes from the root and decline solves and under-charged tree work up
   // to 35x (neos-1337307).  M4f: the engine's own solve work, below.
   double native_tick_sum_ = 0, native_iteration_sum_ = 0;
-  // M4f (default): ticks = kPinTicksPerWorkUnit x the engine's iteration
-  // solve work (BasisFactor::iterationWork) since the last charge.
-  // HBS_PIN_TICKS=rate restores the per-iteration native-rate charge.
+  // M4f: ticks = kPinTicksPerWorkUnit x the engine's iteration solve work
+  // (BasisFactor::iterationWork) since the last charge.
   static constexpr double kPinTicksPerWorkUnit = 1.0;
-  bool pin_tick_rate_ = false;
   double pin_tick_cap_min_iters_ = 2000;  // HBS_PIN_TICKS_CAP_MIN_ITERS: native sample needed to cap
   double pin_tick_cap_ = 1.5;  // HBS_PIN_TICKS_CAP: x native ticks/iteration, 0 = off
   double pin_tick_floor_ = 0.7;  // HBS_PIN_TICKS_FLOOR: x native ticks/iteration, 0 = off

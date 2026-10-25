@@ -394,8 +394,6 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
     pin_cache_recent_ = std::max<size_t>(1, size_t(std::atoll(entries_env)));
   if (const char* mb_env = std::getenv("HBS_PIN_CACHE_MB"))
     pin_cache_bytes_fixed_ = size_t(std::max(1.0, std::atof(mb_env)) * 1048576.0);
-  if (const char* tick_env = std::getenv("HBS_PIN_TICKS"))
-    pin_tick_rate_ = std::string(tick_env) == "rate";
   if (const char* cap_env = std::getenv("HBS_PIN_TICKS_CAP"))
     pin_tick_cap_ = std::max(0.0, std::atof(cap_env));
   if (const char* min_env = std::getenv("HBS_PIN_TICKS_CAP_MIN_ITERS"))
@@ -1438,23 +1436,13 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
 }
 
 void HighsLpBackend::chargeSparseEffort(LpCount iterations) {
-  double ticks;
-  if (pin_tick_rate_) {
-    // M4 charge (HBS_PIN_TICKS=rate): native ticks per iteration; before
-    // any native simplex iteration, one tick per row and column.
-    const double rate = native_iteration_sum_ > 0
-        ? native_tick_sum_ / native_iteration_sum_
-        : double(numRows() + numCols());
-    ticks = rate * double(iterations + 1);
-  } else {
-    // M4f: the engine's own iteration solve work since the last charge
-    // (work units of BasisFactor::iterationWork, calibrated to native
-    // synthetic ticks on the replay panel).
-    const double work = pin_ws_ ? pin_ws_->ds.factor().iterationWork() : pin_work_seen_;
-    if (work < pin_work_seen_) pin_work_seen_ = 0;  // a new workspace
-    ticks = kPinTicksPerWorkUnit * (work - pin_work_seen_);
-    pin_work_seen_ = work;
-  }
+  // M4f: the engine's own iteration solve work since the last charge
+  // (work units of BasisFactor::iterationWork, calibrated to native
+  // synthetic ticks on the replay panel).
+  const double work = pin_ws_ ? pin_ws_->ds.factor().iterationWork() : pin_work_seen_;
+  if (work < pin_work_seen_) pin_work_seen_ = 0;  // a new workspace
+  double ticks = kPinTicksPerWorkUnit * (work - pin_work_seen_);
+  pin_work_seen_ = work;
   // Cap at pin_tick_cap_ x the running native ticks-per-iteration mean (seed
   // and native fallback solves on this backend); no estimate, no cap.
   pin_charge_uncapped_ += ticks;

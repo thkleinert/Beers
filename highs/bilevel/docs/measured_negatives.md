@@ -1372,6 +1372,10 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   `=4` general30 5971 / 6149 / 6822 and enigma 39337 / 57080 / 88409 nodes
   (min / median / max, 8 seeds) against the default `=1` 5068 / 5105 / 5424
   and 19337 / 20406 / 29455.
+- **`HBS_PIN_TICKS=rate`** (the M4 per-iteration native-rate charge of the
+  engine): 0.03-1.30 of native's ticks on the M4f replay records against
+  0.46-2.43 for the work model; it under-charged neos-1337307 so that node
+  PADM kept its full budget; trees inside ON's band in R15.
 
 ## 2. Unsound reductions — do not re-enable
 
