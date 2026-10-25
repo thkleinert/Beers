@@ -75,9 +75,6 @@ namespace highs::bilevel::app
           {"HBS_LAMBDA_CLEANUP_SHARE_PV",    "0"},
           // No back-off after futile cleanup calls (R31).
           {"HBS_LAMBDA_CLEANUP_BACKOFF",     "0"},
-          // No vertex tie-break in the cleanup weights / rerank (R52;
-          // default off, listed for a later default flip).
-          {"HBS_LAMBDA_CLEANUP_TIEBREAK",    "0"},
           // Root intersection cuts: no density rule.
           {"HBS_CUT_DENSE_BUDGET",           "-1"},
           // Lambda-side node probing: old deep-gate share, no survivor skip.
