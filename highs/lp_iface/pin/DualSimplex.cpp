@@ -228,7 +228,6 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_POLISH")) polishFraction = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_CUTOFF_EXACT")) relaxedBound = std::atoi(e) == 0;
   if (const char* e = std::getenv("HBS_PIN_FRESH_VALUES")) freshValues = std::atoi(e);
-  if (const char* e = std::getenv("HBS_PIN_DRIFT_RESET")) driftReset = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_HARRIS_RAMP")) harrisRamp = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_MAX_ROWS")) perturbMaxRows = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_ADAPT")) perturbAdapt = std::atoi(e);
@@ -765,13 +764,7 @@ void DualSimplex::recomputePrimal() {
     std::fprintf(stderr, "pin-primal-drift %.3g solve=%lld iters=%lld refactors=%lld prevFt=%d curFt=%d t=%d\n", drift,
                  (long long)counters_.solves, (long long)counters_.iterations, (long long)counters_.refactors,
                  int(factor_.lastEndedFt()), int(factor_.epoch().ft), factor_.numUpdates());
-  if (s.valid) lastRelPrimalDrift_ = drift;
-  if (drift > freshPrimalDrift) {
-    primalDrifted_ = true;
-  } else if (driftReset == 1 && s.valid && primalDrifted_) {
-    primalDrifted_ = false;
-    ++counters_.driftClears;
-  }
+  if (drift > freshPrimalDrift) primalDrifted_ = true;
 }
 
 void DualSimplex::recomputeDuals(bool measureDrift) {
@@ -4513,10 +4506,6 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         removalHolds = false;
         if (costMode) {
           const double drift = freshFromCurrentFactor();
-          if (driftReset == 2 && primalDrifted_ && lastRelPrimalDrift_ <= freshPrimalDrift) {
-            primalDrifted_ = false;
-            ++counters_.driftClears;
-          }
           if (drift > 1e3) {
             // The solves, not the accumulation, are inaccurate (E2).
             ++counters_.ffcRefactors;

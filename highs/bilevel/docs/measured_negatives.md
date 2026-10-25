@@ -662,7 +662,7 @@ measure on the cleanup lane** (which reads none): lane zero-pivot scans
 instances B&B 0.993 / 0.995 but enigma-0.5 1.10 (nodes 1.14, 4 of 5 seeds
 worse), lseu 1.06 / 1.03 (nodes 1.11) against general30 0.96, ic97 0.93,
 sp98ic 0.96; the fresh values at the exits change the trees where the mark
-was set, so the saving is not seed-robust.  Not retried: R28's
+was set, so the saving is not seed-robust (code removed in R54).  Not retried: R28's
 perturbation forms (the entry perturbation and its removal are the
 largest per-solve fixed cost on sp9x, 190-300 us each).
 

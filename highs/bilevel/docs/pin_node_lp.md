@@ -587,13 +587,8 @@ engine us per solve sp98ic 0.74, sp97ar 0.89, ic97 0.92; node scans
 only fixed costs (sp9x) are bounded by the perturbation and the
 verification, not by the scans.
 
-Opt-in `HBS_PIN_DRIFT_RESET` (solver_options): the drift mark is set once
-per LP and then forces fresh values on 67-99 % of the Optimal exits of
-lseu / enigma / general30 although every later measurement is clean; the
-reset saves them, but the fresh values matter for the trees there
-(enigma-0.5 B&B 1.10 with 14 % more nodes, lseu 1.03-1.06) while the
-trees without a drift effect gain 1-4 % (sp98ic 0.96 with identical
-trees).  Not seed-robust; off.
+A drift-mark reset (`HBS_PIN_DRIFT_RESET`, R44) was not seed-robust and was
+removed in R54; see [measured negatives](measured_negatives.md#engine-per-solve-fixed-costs-r44-2026-10-25).
 
 ## Node queue and per-node bookkeeping (R46, 2026-10-25)
 

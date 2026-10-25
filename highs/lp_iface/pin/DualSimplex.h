@@ -179,7 +179,6 @@ struct Counters {
   // band), their max relative drift and how many exceeded 1 (claims) /
   // 1e3 (refactor), refactor-before-reject retries, solve-end refactors.
   int64_t ffcRuns = 0, ffcAlpha = 0, ffcOver1 = 0, ffcRefactors = 0;
-  int64_t driftClears = 0;  // R44: drift marks cleared (driftReset)
   double ffcMaxDrift = 0;
   int64_t pivotRetries = 0;
   int64_t solveEndRefactors = 0, solveEndRepairs = 0;
@@ -1075,13 +1074,6 @@ class DualSimplex {
   // defect), cap6000 7e-7 (no defect; 1e-9 cost it 12.9k extra full
   // verifications).
   double freshPrimalDrift = 1e-5;
-  // R44: when the drift mark (fresh values at every Optimal exit) clears
-  // (HBS_PIN_DRIFT_RESET): 0 never on the loaded LP; 1 whenever a recompute
-  // of x_B from a valid state (refactor or fresh values) measures relative
-  // drift within freshPrimalDrift; 2 only when an Optimal exit's fresh
-  // values measure it within freshPrimalDrift.  The verification's
-  // objective-error test (freshObjError) sets the mark as before.
-  int driftReset = 0;
   // M7b: verification-measured objective error sum_i |y_i| |(A x)_i - s_i|
   // over rows at a bound, relative to max(1, |objective|), above which the
   // Optimal exit takes fresh values (HBS_PIN_FRESH_OBJ_ERROR; <= 0 off).
@@ -1542,7 +1534,6 @@ class DualSimplex {
   int unboxedRounds_ = 0;
   bool dualsDrifted_ = false;
   bool primalDrifted_ = false;
-  double lastRelPrimalDrift_ = 0;  // relative x_B drift of the last measured recompute
   double verifyObjErr_ = 0;  // objective error measured by the last verification
   bool polishing_ = false;
   int accuracyFailuresThisSolve_ = 0;
