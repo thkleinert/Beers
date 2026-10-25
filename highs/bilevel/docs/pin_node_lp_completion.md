@@ -718,7 +718,7 @@ its removal 206-279 µs, verification 278-381 µs). Knob-free: the entry
 perturbation visits only the columns it can perturb and the polish
 check only the basics changed since the last clean one (85 / 85 seed
 pairs identical; sp97ar 0.980, sp98ic 0.989 B&B on identical trees).
-Opt-in, campaign arm `SR`: `HBS_PIN_PERTURB_SHADOW=1` (shadow duals
+Opt-in until R51 removed it (pin_node_lp.md, R51), campaign arm `SR`: `HBS_PIN_PERTURB_SHADOW=1` (shadow duals
 replace the removal's BTRAN and PRICE) with `HBS_PIN_PERTURB_REUSE=32`
 (the perturbation's dual response is carried through the pivots and
 reused at the next solve; 86 % of sp98ic solves reuse it): panel of 13

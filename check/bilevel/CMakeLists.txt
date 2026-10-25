@@ -847,11 +847,14 @@ if(BUILD_BILEVEL)
   # (HBS_PROBE_CAPOUT_MISSRUN=0) and prove the optimum.  The side count
   # itself follows the pivot path (6 on x86-64, 4 on macOS ARM64 and with
   # FMA contraction, in both arms), so it is compared with that control.
+  # The cap-out needs the perturbed probe LPs (m = 7108): R51 measured that
+  # with HBS_PIN_PERTURB_MAX_ROWS=5000 the probe never caps out (same
+  # decided sides and optimum, no trigger line), so the size gate is pinned.
   add_test(NAME hbs_pin_probe_capout_missrun_neos-1337307_highs_bnb
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_probe_matched.py"
             --solver "$<TARGET_FILE:highs-bilevel-bin>"
             --instance "${HBS_INSTANCE_ROOT}/benchmark-pure-integer/neos-1337307_50_50"
-            --common "HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PROBE_TRACE=1"
+            --common "HBS_PIN_NODE_LP=1;HBS_PIN_PROBE_ROUTE=1;HBS_PROBE_TRACE=1;HBS_PIN_PERTURB_MAX_ROWS=10000"
             --test "HBS_PROBE_CAPOUT_MISSRUN=1" --control "HBS_PROBE_CAPOUT_MISSRUN=0"
             --require "LP paused again for [0-9]+ evals after a converged miss"
             --require "Compl. probe +[1-9][0-9]* sides? decided"
