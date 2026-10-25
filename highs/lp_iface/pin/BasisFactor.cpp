@@ -1637,37 +1637,48 @@ void BasisFactor::solveColumnFt(const IndexedVector& rhs, IndexedVector& out, So
   }
   if (!sparse) out.dropIndex();
   double* const ov = out.values();
-  auto add = [&](int p, double v) {
-    if (sparse)
-      out.add(p, v);
-    else
-      ov[p] += v;
-  };
-  auto expand = [&](int id) {
+  // R59: one expansion per mode (indexed adds when the result stays
+  // sparse, raw accumulation otherwise) instead of a mode test per term;
+  // same terms in the same order.
+  auto expandS = [&](int id) {
     const double x = zv[id];
     if (x == 0) return;
     if (id < k0) {
-      add(posOfPivot[id], x);
+      out.add(posOfPivot[id], x);
       const int c = colOfPiv[id];
       for (int32_t q = aStart[c], end = aStart[c + 1]; q < end; ++q) {
         const int32_t p = aTarget[q];
-        if (pop[p] < 0) add(p, aValue[q] * x);
+        if (pop[p] < 0) out.add(p, aValue[q] * x);
       }
     } else {
-      add(ft.positionOfPivot(id), x);
+      out.add(ft.positionOfPivot(id), x);
       const int32_t var = ft.enteringOfPivot(id);
       if (var < n)
         for (int32_t q = cstart[var]; q < cstart[var + 1]; ++q) {
           const int32_t p = slackPos[rindex[q]];
-          if (p >= 0 && pop[p] < 0) add(p, cval[q] * x);
+          if (p >= 0 && pop[p] < 0) out.add(p, cval[q] * x);
         }
     }
   };
-  auto minusB = [&](int i) {
-    const double bi = b[i];
-    if (bi == 0) return;
-    const int32_t p = slackPos[i];
-    if (p >= 0 && pop[p] < 0) add(p, -bi);
+  auto expandD = [&](int id) {
+    const double x = zv[id];
+    if (x == 0) return;
+    if (id < k0) {
+      ov[posOfPivot[id]] += x;
+      const int c = colOfPiv[id];
+      for (int32_t q = aStart[c], end = aStart[c + 1]; q < end; ++q) {
+        const int32_t p = aTarget[q];
+        if (pop[p] < 0) ov[p] += aValue[q] * x;
+      }
+    } else {
+      ov[ft.positionOfPivot(id)] += x;
+      const int32_t var = ft.enteringOfPivot(id);
+      if (var < n)
+        for (int32_t q = cstart[var]; q < cstart[var + 1]; ++q) {
+          const int32_t p = slackPos[rindex[q]];
+          if (p >= 0 && pop[p] < 0) ov[p] += cval[q] * x;
+        }
+    }
   };
   const uint64_t e1 = tsc();
   // R59: z is cleared on the way where the expansion visits every entry
@@ -1676,9 +1687,16 @@ void BasisFactor::solveColumnFt(const IndexedVector& rhs, IndexedVector& out, So
   bool zCleared = false;
   if (z.indexed()) {
     const int32_t* const idx = z.index();
-    for (int a = 0, na = z.count(); a < na; ++a) {
-      expand(idx[a]);
-      zv[idx[a]] = 0;
+    if (sparse) {
+      for (int a = 0, na = z.count(); a < na; ++a) {
+        expandS(idx[a]);
+        zv[idx[a]] = 0;
+      }
+    } else {
+      for (int a = 0, na = z.count(); a < na; ++a) {
+        expandD(idx[a]);
+        zv[idx[a]] = 0;
+      }
     }
     zCleared = true;
   } else if (posWritten) {
@@ -1707,17 +1725,30 @@ void BasisFactor::solveColumnFt(const IndexedVector& rhs, IndexedVector& out, So
     }
   } else {
     for (int id = 0, d = ft.dim(); id < d; ++id) {
-      expand(id);
+      expandD(id);
       zv[id] = 0;
     }
     zCleared = true;
   }
   const uint64_t e2 = tsc();
-  if (rhs.indexed()) {
-    const int32_t* const idx = rhs.index();
-    for (int a = 0, na = rhs.count(); a < na; ++a) minusB(idx[a]);
-  } else {
-    for (int i = 0; i < m; ++i) minusB(i);
+  {
+    auto minusB = [&](int i) {
+      const double bi = b[i];
+      if (bi == 0) return;
+      const int32_t p = slackPos[i];
+      if (p >= 0 && pop[p] < 0) {
+        if (sparse)
+          out.add(p, -bi);
+        else
+          ov[p] += -bi;
+      }
+    };
+    if (rhs.indexed()) {
+      const int32_t* const idx = rhs.index();
+      for (int a = 0, na = rhs.count(); a < na; ++a) minusB(idx[a]);
+    } else {
+      for (int i = 0; i < m; ++i) minusB(i);
+    }
   }
   const uint64_t e3 = tsc();
   if (zCleared)
