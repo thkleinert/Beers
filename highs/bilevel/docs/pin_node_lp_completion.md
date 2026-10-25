@@ -683,3 +683,31 @@ new ON reaches more nodes (old / new node geomean 0.62 espresso over 14
 instances, 0.74 lungo over 20, median 0.98 / 1.00, i.e. the back-off
 instances) with gaps equal on 13 / 14 of them and the rest within seed
 noise (espresso 3 better, lungo 4 better / 3 worse).
+
+**Campaign `a37cab53d` (2026-10-24/25; binary `4183e98d8` = R34
+`PV_INCR` and R38 propagation defaults).** Espresso ran four arms (ON,
+OFF, `RP16` = `HBS_PIN_ROW_POOL_TRIGGER=16`, `CX0` =
+`HBS_PIN_CLEANUP_EXTEND_MIN=0`), lungo two (ON, OFF), each compared
+against the archived `177665647` arms (reports `RESULTS-a37cab53d.md` in
+the two campaign dirs). No stop-the-line entry in any pair (six arms on
+espresso, four on lungo); solved counts espresso 139 / 138 (ON / OFF),
+lungo 243 / 241.
+
+| contrast | espresso total | espresso B&B | lungo total | lungo B&B |
+|---|---|---|---|---|
+| OFF / ON | 1.124 (solved by all 1.215) | 1.122 (1.431) | 1.206 (1.240) | 1.174 (1.226) |
+| old ON / new ON | 0.990 | 0.998 | 1.001 | 1.007 |
+| `RP16` / ON | 0.987 | 0.994 | - | - |
+| `CX0` / ON | 0.985 | 0.991 | - | - |
+
+The two bitwise flips are neutral at campaign scale, as expected (the
+lane they speed up is a few percent of the total on most trees). The
+espresso OFF / ON of 1.124 against 1.213 on `177665647` is the ON arm
+of this campaign being slower on `ex10_50_50` (root-only, 77 to 105 s
+across identical binaries) and on the time-limited air cells; the
+solved-by-all contrast is unchanged (1.215 vs 1.197 B&B before). `RP16`
+is the only candidate that wins on both the campaign and a seed panel
+(section 12 table, `r34/panel2`), hence the default in `e04411b34`;
+`CX0` wins 1.5 % on the campaign but loses air04 on 4 / 5 seeds and
+stays opt-in. The confirmation campaign of `e04411b34` (`FACE_START` and
+the trigger as defaults) runs against this campaign's archive.
