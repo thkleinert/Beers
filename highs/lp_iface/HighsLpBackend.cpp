@@ -4014,6 +4014,20 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
     // every epoch past the cap runs on until the cost rule is due (or 256).
     if (const char* e = std::getenv("HBS_PIN_CLEANUP_EXTEND_MIN"))
       ds->tolerances().extendMinBuild = std::max(0.0, std::atof(e));
+    {
+      // R50 (HBS_PIN_CLEANUP_DENSE=<rows>, default 0 = off): the lane's
+      // engine keeps an explicit dense B^{-1} on LPs with at most that many
+      // rows; HBS_PIN_CLEANUP_DENSE_UPDATES (default 64) updates per epoch.
+      static const int dense_rows = [] {
+        const char* e = std::getenv("HBS_PIN_CLEANUP_DENSE");
+        return e ? std::atoi(e) : 0;
+      }();
+      static const int dense_updates = [] {
+        const char* e = std::getenv("HBS_PIN_CLEANUP_DENSE_UPDATES");
+        return e ? std::atoi(e) : 64;
+      }();
+      if (dense_rows > 0) ds->setDenseInverse(dense_rows, dense_updates);
+    }
     LpModel model;
     fromHighsLp(lp, model);
     clean_mass_.clear();
