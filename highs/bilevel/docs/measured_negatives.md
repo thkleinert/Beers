@@ -1282,6 +1282,14 @@ value is deleted); defaults bitwise unchanged against `fc78ff64e` (report
   stopped short of Optimal on 174 of 191 solves (11.3 s vs native 2.1 s);
   B&B 21.5 s vs 12.2 s geo (4 seeds) with native routing, the default
   since R6.
+- **`HBS_LAMBDA_PROBE_EXPLORE_ROTATE`, `_DEEP_EXPLORE_GROW`,
+  `_DEEP_UNTIL_HIT`** (R15 variants of the λ-probe deep gate,
+  `reports/R15-or-trees.md`): against the then default deep share 0.05,
+  ROTATE and GROW=8 took OR10x500-0.50_6.dat-0 from 365 to 131 / 129
+  median nodes (OR panel nodes 0.89 / 0.88, controls bit-identical), but
+  the deep share 0.1 that R15 made the default reaches 92 on the same case;
+  UNTIL_HIT=0.2 reproduced `DEEP_SHARE=0.2` (OR10x500_6 92 nodes both).
+  None was measured on top of the 0.1 default or campaigned.
 
 ## 2. Unsound reductions — do not re-enable
 

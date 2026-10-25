@@ -69,17 +69,6 @@ bool lambdaProbeEnabled();
 // the node LPs' work (default HighsLambdaProbeWorker::kDeepShare = 0.1).
 double lambdaProbeDeepShare();
 
-// R15 opt-in variants of the deep gate (each default off = unchanged):
-// HBS_LAMBDA_PROBE_DEEP_UNTIL_HIT=<share>: until this search's first deep
-//   refutation the cheap clause uses max(share, the deep share);
-// HBS_LAMBDA_PROBE_DEEP_EXPLORE_GROW=<cap>: the exploring allowance doubles
-//   with every exploring evaluation that refutes nothing deep (up to cap
-//   mean node LPs) and returns to one on a deep refutation;
-// HBS_LAMBDA_PROBE_EXPLORE_ROTATE=1: an exploring evaluation with the gate
-//   closed starts its deep probes where the previous one stopped (the
-//   candidates rotate through the allowance; same work).
-double lambdaProbeDeepUntilHit();
-
 // HBS_LAMBDA_PROBE_SURVIVOR_SKIP (R26): candidates whose deep probe survived
 // at the last probed evaluation of an ancestor (or of this node, before its
 // pin round) are not probed again.
@@ -101,8 +90,6 @@ double lambdaProbeDeepUntilHit();
 int lambdaProbeSurvivorSkip();
 int lambdaProbeSurvivorAge();
 double lambdaProbeSurvivorMinWork();
-double lambdaProbeDeepExploreGrow();
-bool lambdaProbeExploreRotate();
 
 // Shared structure (mipdata), rebuilt by runSetup after every (re)presolve.
 struct HighsLambdaProbe {
@@ -210,16 +197,10 @@ struct HighsLambdaProbeWorker {
   double deep_work = 0.0, deep_hits = 0.0, deep_spent = 0.0;
   static constexpr double kDeepDecay = 0.9998, kDeepLpsPerHit = 8.0,
                           kDeepShare = 0.1, kDeepExploreLps = 1.0;
-  // R15 variants: deep refutations so far, the exploring allowance in mean
-  // node LPs and the rotation cursor (unused unless their knobs are set)
-  int64_t deep_hits_total = 0;
-  double explore_lps = kDeepExploreLps;
-  int64_t explore_cursor = 0;
   bool deepWanted() const {
     const double lp = meanLpWork();
     if (lp <= 0.0) return false;
-    double share = lambdaProbeDeepShare();
-    if (deep_hits_total == 0) share = std::max(share, lambdaProbeDeepUntilHit());
+    const double share = lambdaProbeDeepShare();
     return deep_spent < share * kWorkPerTick * lp_ticks_all ||
            deep_hits * kDeepLpsPerHit * lp >= deep_work;
   }
@@ -229,7 +210,6 @@ struct HighsLambdaProbeWorker {
     deep_work = kDeepDecay * deep_work + w;
     deep_hits = kDeepDecay * deep_hits + (refuted ? 1.0 : 0.0);
     deep_spent += w;
-    if (refuted) ++deep_hits_total;
   }
 
   // set by a pin round: the next evaluateNode call is the node's

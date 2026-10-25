@@ -44,18 +44,6 @@ double lambdaProbeDeepShare() {
   return share;
 }
 
-double lambdaProbeDeepUntilHit() {
-  static const double v = highs::bilevel::util::hbs_env_double(
-      "HBS_LAMBDA_PROBE_DEEP_UNTIL_HIT", 0.0);
-  return v;
-}
-
-double lambdaProbeDeepExploreGrow() {
-  static const double v = highs::bilevel::util::hbs_env_double(
-      "HBS_LAMBDA_PROBE_DEEP_EXPLORE_GROW", 0.0);
-  return v;
-}
-
 int lambdaProbeSurvivorSkip() {
   static const int v = (int)highs::bilevel::util::hbs_env_double(
       "HBS_LAMBDA_PROBE_SURVIVOR_SKIP", 3.0);
@@ -73,12 +61,6 @@ double lambdaProbeSurvivorMinWork() {
   static const double v = highs::bilevel::util::hbs_env_double(
       "HBS_LAMBDA_PROBE_SURVIVOR_MINWORK", 128.0);
   return v;
-}
-
-bool lambdaProbeExploreRotate() {
-  static const bool on = highs::bilevel::util::hbs_env_on(
-      "HBS_LAMBDA_PROBE_EXPLORE_ROTATE", false);
-  return on;
 }
 
 // HBS_LAMBDA_PROBE_STATS: process totals of the probe's decisions, printed
@@ -312,11 +294,7 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
   double explore_work = 0.0;
   // A probe propagates one round; a survivor continues to the fixpoint
   // while the deep gate is open, or within the exploring allowance.
-  const double grow_cap = lambdaProbeDeepExploreGrow();
-  const double explore_lps =
-      grow_cap > 0.0 ? worker.explore_lps
-                     : HighsLambdaProbeWorker::kDeepExploreLps;
-  const int64_t hits_before = worker.deep_hits_total;
+  const double explore_lps = HighsLambdaProbeWorker::kDeepExploreLps;
   bool no_deep = false;
   auto deepNow = [&]() {
     if (no_deep) return false;
@@ -365,17 +343,6 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
   // the pin and backtracked its consequences.
   std::vector<HighsInt> topin;
   localdom.setPropagateRoundLimit(1);
-  // Rotation (opt-in): an exploring evaluation with the gate closed visits
-  // the candidates from the cursor on, so the allowance reaches different
-  // candidates each time.  Every candidate is still probed (shallow at
-  // least) and the pins are applied after the loop, so only which
-  // candidates go deep changes.
-  size_t rot = 0;
-  const bool rotate =
-      exploring && lambdaProbeExploreRotate() && !cand.empty() &&
-      !worker.deepWanted();
-  if (rotate) rot = (size_t)(worker.explore_cursor % (int64_t)cand.size());
-  int64_t deep_in_eval = 0;
   // Survivor skip (HBS_LAMBDA_PROBE_SURVIVOR_SKIP): the marks apply when
   // this node descends from the last probed evaluation (its stack starts
   // with that evaluation's stack, pins included).  R26 census, seed 0: at a
@@ -415,7 +382,7 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
   // the marks of this pass: (pair, mark); a pair without an entry is unmarked
   std::vector<std::pair<HighsInt, uint8_t>> surv_next;
   for (size_t k = 0; k < cand.size(); ++k) {
-    const auto& c = cand[(k + rot) % cand.size()];
+    const auto& c = cand[k];
     const double ew0 = explore_work;
     const HighsInt dc = c.second;
     const uint8_t mark = surv_desc ? worker.surv_mark[c.first] : 0;
@@ -454,20 +421,8 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, HighsLambdaProbeWorker& worker,
           surv_next.emplace_back(c.first, (uint8_t)(mark + 1));
       }
     }
-    if (explore_work > ew0) ++deep_in_eval;
   }
   localdom.setPropagateRoundLimit(-1);
-  if (rotate) {
-    worker.explore_cursor += deep_in_eval;
-    // pins in candidate order, as without the rotation
-    std::sort(topin.begin(), topin.end());
-  }
-  if (grow_cap > 0.0 && exploring) {
-    if (worker.deep_hits_total > hits_before)
-      worker.explore_lps = HighsLambdaProbeWorker::kDeepExploreLps;
-    else
-      worker.explore_lps = std::min(grow_cap, 2.0 * worker.explore_lps);
-  }
 
   HighsInt nfix = 0;
   for (HighsInt i : topin) {
