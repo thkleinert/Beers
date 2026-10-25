@@ -2648,25 +2648,31 @@ void DualSimplex::checkpoint(Checkpoint& cp) {
     const double* const cu = lp_.colUpper();
     const double* const rl = lp_.rowLower();
     const double* const ru = lp_.rowUpper();
-    for (int v = 0, nm = n_ + m_; v < nm; ++v) {
-      const double lo = v < n_ ? cl[v] : rl[v - n_];
-      const double up = v < n_ ? cu[v] : ru[v - n_];
-      // Bitwise (R21): an edit to -0 on a +0 model bound is a difference
-      // too, or the restored state is not the checkpointed one bit for bit
-      // (fuzz seed 30 trial 1398, mode 2).
-      if (std::memcmp(s.lower.data() + v, &lo, sizeof(double)) != 0 ||
-          std::memcmp(s.upper.data() + v, &up, sizeof(double)) != 0) {
-        cp.boundIdx.push_back(v);
-        cp.boundLower.push_back(s.lower[size_t(v)]);
-        cp.boundUpper.push_back(s.upper[size_t(v)]);
+    // Columns, then rows (R40: two loops instead of a per-variable
+    // column/row select; the same differences in the same order).
+    const double* const mc = lp_.cost();
+    auto diff = [&](int from, int to, const double* lo0, const double* up0, const double* c0) {
+      for (int v = from; v < to; ++v) {
+        const int k = v - from;
+        // Bitwise (R21): an edit to -0 on a +0 model bound is a difference
+        // too, or the restored state is not the checkpointed one bit for
+        // bit (fuzz seed 30 trial 1398, mode 2).
+        if (std::memcmp(s.lower.data() + v, lo0 + k, sizeof(double)) != 0 ||
+            std::memcmp(s.upper.data() + v, up0 + k, sizeof(double)) != 0) {
+          cp.boundIdx.push_back(v);
+          cp.boundLower.push_back(s.lower[size_t(v)]);
+          cp.boundUpper.push_back(s.upper[size_t(v)]);
+        }
+        // Bitwise: an edit back to a zero cost may land on +0 where the
+        // model holds -0 (the expansion must reproduce the state exactly).
+        if (!sameBits(s.cost[size_t(v)], c0 ? c0[k] : 0.0)) {
+          cp.costIdx.push_back(v);
+          cp.costValue.push_back(s.cost[size_t(v)]);
+        }
       }
-      // Bitwise: an edit back to a zero cost may land on +0 where the model
-      // holds -0 (the expansion must reproduce the state exactly).
-      if (!sameBits(s.cost[size_t(v)], v < n_ ? lp_.cost()[v] : 0.0)) {
-        cp.costIdx.push_back(v);
-        cp.costValue.push_back(s.cost[size_t(v)]);
-      }
-    }
+    };
+    diff(0, n_, cl, cu, mc);
+    diff(n_, n_ + m_, rl, ru, nullptr);
   }
   cp.mark = factor_.mark();
   cp.lp = lp_;
@@ -2738,13 +2744,27 @@ bool DualSimplex::activateRows(const Checkpoint& cp) {
     const DualState& a = state_;
     const DualState& b = src;
     const int nm = n_ + m_;
+    // Two passes (R40): branch-free flags over the six arrays, then the
+    // touches in ascending order, as the single fused loop made them
+    // (touchVar / touchDualRow read no state).
+    if (activateDiff_.size() < size_t(nm)) activateDiff_.resize(size_t(nm));
+    uint8_t* const f = activateDiff_.data();
+    {
+      const double *const ax = a.x.data(), *const bx = b.x.data();
+      const double *const al = a.lower.data(), *const bl = b.lower.data();
+      const double *const au = a.upper.data(), *const bu = b.upper.data();
+      const double *const ac = a.cost.data(), *const bc = b.cost.data();
+      const double *const ad = a.d.data(), *const bd = b.d.data();
+      const uint8_t *const as = a.status.data(), *const bs = b.status.data();
+      for (int v = 0; v < nm; ++v)
+        f[v] = uint8_t((ax[v] != bx[v]) | (al[v] != bl[v]) | (au[v] != bu[v]) |
+                       (as[v] != bs[v]) | (ac[v] != bc[v]) | (ad[v] != bd[v]));
+    }
     for (int v = 0; v < nm; ++v) {
+      if (!f[v]) continue;
       const size_t k = size_t(v);
-      if (a.x[k] != b.x[k] || a.lower[k] != b.lower[k] || a.upper[k] != b.upper[k] ||
-          a.status[k] != b.status[k] || a.cost[k] != b.cost[k] || a.d[k] != b.d[k]) {
-        touchVar(v);
-        if (v >= n_ && a.d[k] != b.d[k]) touchDualRow(v - n_);
-      }
+      touchVar(v);
+      if (v >= n_ && a.d[k] != b.d[k]) touchDualRow(v - n_);
     }
     ++counters_.activationDiffs;
   } else {

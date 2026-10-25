@@ -164,8 +164,35 @@ class PinNodeEngine {
     basis.clear();
     const int n=numCols(), m=numRows();
     basis.col_status.resize(size_t(n)); basis.row_status.resize(size_t(m));
-    for (int j=0;j<n;++j) basis.col_status[j]=sparseStatus(j);
-    for (int i=0;i<m;++i) basis.row_status[i]=sparseStatus(n+i);
+    if (sparse_->kind()==pinlp::PinEngine::kPending) {
+      for (int j=0;j<n;++j) basis.col_status[j]=sparseStatus(j);
+      for (int i=0;i<m;++i) basis.row_status[i]=sparseStatus(n+i);
+    } else {
+      // sparseStatus with the state and dimensions read once (R40: the
+      // per-index form was ~4 ns per variable on 3400-variable LPs).
+      // A table for the non-fixed statuses (the switch's branches
+      // mispredicted on mixed statuses), the dual sign for fixed ones.
+      static const struct StatusTable {
+        LpBasisStatus t[256];
+        StatusTable() {
+          for (int k=0;k<256;++k) t[k]=LpBasisStatus::kLower;
+          t[pinlp::kVarBasic]=LpBasisStatus::kBasic;
+          t[pinlp::kVarUpper]=LpBasisStatus::kUpper;
+          t[pinlp::kVarFree]=LpBasisStatus::kZero;
+        }
+      } table;
+      const uint8_t* const st=sparse_->state()->status.data();
+      auto map=[&](int v) -> LpBasisStatus {
+        const uint8_t k=st[size_t(v)];
+        if (k!=pinlp::kVarFixed) return table.t[k];
+        if (v<n) return sparse_->colDual(v)>=0 ? LpBasisStatus::kLower : LpBasisStatus::kUpper;
+        return sparse_->rowDual(v-n)<=0 ? LpBasisStatus::kLower : LpBasisStatus::kUpper;
+      };
+      LpBasisStatus* const cs=basis.col_status.data();
+      LpBasisStatus* const rs=basis.row_status.data();
+      for (int j=0;j<n;++j) cs[j]=map(j);
+      for (int i=0;i<m;++i) rs[i]=map(n+i);
+    }
     basis.valid=true;
     basis.exact=sparse_->kind()==pinlp::PinEngine::kPending ? sparse_->pendingBasis().exact : sparse_->hasState();
     // Checkpoint tag (spec C1): {serial, generation}.  The tag rides in the

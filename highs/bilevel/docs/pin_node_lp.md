@@ -458,6 +458,49 @@ engine's cold primal start (`solveFromBasis` with `PinMethod::kPrimal`,
 weights carried by `WeightMode::kCarry`).  Rejected ideas are in
 [measured negatives](measured_negatives.md).
 
+## Per-node overhead on small-LP trees (R40, 2026-10-25)
+
+Anatomy at `2777858a8` (seed 0, `-r lp-lp -j 1`, `HBS_BNB_ANATOMY` plus a
+throw-away split of the node-LP bucket, report
+`~/benchmarks/pin-node-lp-20261018/reports/R40-small-lp-node-overhead.md`)
+on eight trees of 10k-1.4M nodes with 60-1300 rows (2AP05-25, enigma-0.5 /
+0.9, lseu-0.9, ic97_potential, general30-30-20-20-20-2, plusBCPIns_8_7_3,
+cap6000-0.9): 79-324 us per node, of which the engine kernel 38-175 us.
+Outside it, per node: the lambda-cleanup lane 15-56 us (its LP solve plus
+an O(float columns) update), node queue / plunge / driver 4-60 us (the
+per-column bound sets of every queued node and an O(columns) prune check
+per driver round), the adapter outside the kernel 11-51 us (checkpoint
+activation and snapshot O(n + m), solution and dual export O(n + m) plus
+O(nnz) per fixed column, basis statuses O(n + m), the checkpoint cache's
+byte sum O(entries), the integral-column scan of `resolveLp`), the lambda
+probe 2-51 us and evaluateNode bookkeeping 2-10 us.
+
+Shipped (no knob; trees, LP iterations and the probe fingerprint are
+bitwise identical, checked over seeds 0-4 on the eight trees and six
+controls, and on plain-MIP and `mip-lp` runs):
+- node queue: an O(1) exit of the global-bound prune check when no open
+  node can be pruned for the column, and inserts into the per-column bound
+  sets hinted at the end of the set (about half the keys go there);
+- checkpoint cache: the byte bound is checked against a running upper
+  bound of every engine's `bytes()` (checkpoint, export-buffer and pending
+  maxima kept by the workspace) when entries x bound fits the smallest byte
+  limit, instead of visiting every entry on each insert;
+- basis statuses in one pass with a status table (the dual sign still
+  decides fixed variables);
+- activation's verification-base diff as a branch-free flag pass followed
+  by the touches in the same order, and the lean checkpoint's bound / cost
+  diff in a column loop and a row loop;
+- `resolveLp`'s integral-column scan tests "LP has cut rows" and the
+  global-bound distance before the backend's basis status;
+- the cleanup lane's per-call update in one pass, with the equivalent
+  bit-identical-and-not-NaN compare and a branch-free weight sum.
+
+Effect, 5 seeds x 14 instances against the tip: B&B shifted geomean 0.962,
+48 wins / 0 losses beyond 2 %; cap6000-0.9 (300k-node cap) 0.874,
+enigma-0.9 (cap) 0.931, lseu-0.9 0.938, ic97 0.953 (0.931 under a 300k-node
+cap), the other small-LP trees 0.95-0.98, the controls 0.96-1.00.  Rejected
+ideas are in [measured negatives](measured_negatives.md).
+
 ## Algorithmic sources of engine `sparse` (audit item 4, 2026-10-23)
 
 No HiGHS source, type or member naming is used in `highs/lp_iface/pin/`.

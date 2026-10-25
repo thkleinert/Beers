@@ -169,14 +169,20 @@ void HighsNodeQueue::link_domchgs(int64_t node) {
     if (nodes[node].domchgstack[i].isRow) continue;
     double val = nodes[node].domchgstack[i].boundval;
     HighsInt col = nodes[node].domchgstack[i].column;
+    // Hinted at the end: about half of the keys sort after every key
+    // already in the column's set (cap6000-0.9, enigma-0.9), and those
+    // inserts skip the tree search.  A wrong hint only costs one compare;
+    // the set and the returned iterator are those of emplace.
     switch (nodes[node].domchgstack[i].boundtype) {
-      case HighsBoundType::kLower:
-        nodes[node].domchglinks[i] =
-            colLowerNodesPtr.get()[col].emplace(val, node).first;
+      case HighsBoundType::kLower: {
+        NodeSet& set = colLowerNodesPtr.get()[col];
+        nodes[node].domchglinks[i] = set.emplace_hint(set.end(), val, node);
         break;
-      case HighsBoundType::kUpper:
-        nodes[node].domchglinks[i] =
-            colUpperNodesPtr.get()[col].emplace(val, node).first;
+      }
+      case HighsBoundType::kUpper: {
+        NodeSet& set = colUpperNodesPtr.get()[col];
+        nodes[node].domchglinks[i] = set.emplace_hint(set.end(), val, node);
+      }
     }
   }
 }
@@ -252,10 +258,20 @@ void HighsNodeQueue::setNumCol(HighsInt numCol) {
 void HighsNodeQueue::checkGlobalBounds(HighsInt col, double lb, double ub,
                                        double feastol,
                                        HighsCDouble& treeweight) {
-  std::set<int64_t> delnodes;
-
   auto colLowerNodes = colLowerNodesPtr.get();
   auto colUpperNodes = colUpperNodesPtr.get();
+
+  // O(1) exit (called for every column at every driver round): no open node
+  // has a lower bound at or above ub + feastol (the largest key is below
+  // it) and none has an upper bound at or below lb - feastol (the smallest
+  // key is above it), so both ranges below are empty.  Ties fall through.
+  const NodeSet& lowerSet = colLowerNodes[col];
+  const NodeSet& upperSet = colUpperNodes[col];
+  if ((lowerSet.empty() || lowerSet.rbegin()->first < ub + feastol) &&
+      (upperSet.empty() || upperSet.begin()->first > lb - feastol))
+    return;
+
+  std::set<int64_t> delnodes;
 
   auto prunestart =
       colLowerNodes[col].lower_bound(std::make_pair(ub + feastol, -1));

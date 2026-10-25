@@ -171,8 +171,14 @@ bool lambdaCleanupFastLane() {
 // Preserve signed zeros too: sparse updates must not silently retain a
 // different zero representation than the full-vector update would install.
 // NaNs compare unequal and are sent through the normal API validation.
-static bool sameCleanupValue(const double a, const double b) {
-  return a == b && (a != 0.0 || std::signbit(a) == std::signbit(b));
+// Branch-free form (R40): equal non-NaN doubles with the same sign of zero
+// are exactly the bit-identical non-NaN ones (the per-element branches of
+// a == b && (a != 0 || ...) mispredicted on mixed zero / nonzero vectors).
+static inline bool sameCleanupValue(const double a, const double b) {
+  uint64_t x, y;
+  std::memcpy(&x, &a, sizeof x);
+  std::memcpy(&y, &b, sizeof y);
+  return (x == y) & (a == a);
 }
 
 // DEFAULT ON.  HBS_USERSOL_DUAL_REPAIR=0 restores the plain discard of a
@@ -1025,27 +1031,25 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   // prune verdict below must never be derived from that.
   bool lp_desc_ok = true;
   {
-    std::vector<double>& lb = worker.scratch->lb;
-    std::vector<double>& ub = worker.scratch->ub;
-    lb.resize(n);
-    ub.resize(n);
-    for (HighsInt c = 0; c < n; ++c) {
-      lb[c] = localdom.col_lower_[float_cols[c]];
-      ub[c] = localdom.col_upper_[float_cols[c]];
-    }
     if (fast) {
       sc.idx.clear();
       sc.v1.clear();
       sc.v2.clear();
+      // One pass: read the node's bound and compare it with the applied
+      // one (R40; the gather into scratch arrays was a second pass).
+      const double* const dl = localdom.col_lower_.data();
+      const double* const du = localdom.col_upper_.data();
+      double* const al = worker.applied_lb.data();
+      double* const au = worker.applied_ub.data();
+      const HighsInt* const fc = float_cols.data();
       for (HighsInt c = 0; c < n; ++c) {
-        if (sameCleanupValue(lb[c], worker.applied_lb[c]) &&
-            sameCleanupValue(ub[c], worker.applied_ub[c]))
-          continue;
+        const double l = dl[fc[c]], u = du[fc[c]];
+        if (sameCleanupValue(l, al[c]) & sameCleanupValue(u, au[c])) continue;
         sc.idx.push_back((LpIndex)c);
-        sc.v1.push_back(lb[c]);
-        sc.v2.push_back(ub[c]);
-        worker.applied_lb[c] = lb[c];
-        worker.applied_ub[c] = ub[c];
+        sc.v1.push_back(l);
+        sc.v2.push_back(u);
+        al[c] = l;
+        au[c] = u;
       }
       call_edits += (int64_t)sc.idx.size();
       if (profile) {
@@ -1058,6 +1062,14 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
                                          sc.v1.data(), sc.v2.data()) !=
                       LpReturn::kError;
     } else {
+      std::vector<double>& lb = worker.scratch->lb;
+      std::vector<double>& ub = worker.scratch->ub;
+      lb.resize(n);
+      ub.resize(n);
+      for (HighsInt c = 0; c < n; ++c) {
+        lb[c] = localdom.col_lower_[float_cols[c]];
+        ub[c] = localdom.col_upper_[float_cols[c]];
+      }
       lp_desc_ok &= lp.changeColBoundsRange(0, n - 1, lb.data(), ub.data()) !=
                     LpReturn::kError;
     }
@@ -1087,12 +1099,18 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   {
     std::vector<double>& w = worker.scratch->w;
     w.assign(n, 0.0);
+    static const double noncand_w = [] {
+      const char* e = std::getenv("HBS_LAMBDA_CLEANUP_NONCAND_W");
+      return e ? std::atof(e) : 1.1;
+    }();
+    double* const wd = w.data();
     for (HighsInt i = 0; i < numpairs; ++i) {
       if (!pv[i].valid || pair_dual_col[i] < 0) continue;
       const double s = std::fabs(pv[i].primal);
       // Pairs with a ~zero partner get weight 0: they are free to absorb
       // dual mass, which is exactly what lets the gap reach 0 when possible.
-      if (s <= feastol) continue;
+      // Added as +0.0 instead of skipped (R40, branch-free): w holds sums
+      // of positive terms from +0.0, never -0.0, so x + 0.0 == x bitwise.
       // Pairs the node solution does NOT violate (raw dual <= feastol, so
       // not branching candidates) weigh HBS_LAMBDA_CLEANUP_NONCAND_W
       // (default 1.1; 1 = the old uniform objective).  The min-gap face is
@@ -1105,12 +1123,9 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
       // 1065 vs 391).  The tie-break keeps the residual on candidates; gap
       // zero still means every weighted dual is zero, so the overlay and
       // prune contracts are unchanged.
-      static const double noncand_w = [] {
-        const char* e = std::getenv("HBS_LAMBDA_CLEANUP_NONCAND_W");
-        return e ? std::atof(e) : 1.1;
-      }();
       const double f = pv[i].violation > feastol ? 1.0 : noncand_w;
-      w[pair_dual_col[i]] += (uniform_w ? 1.0 : s) * f;
+      const double add = (uniform_w ? 1.0 : s) * f;
+      wd[pair_dual_col[i]] += s <= feastol ? 0.0 : add;
     }
     if (fast) {
       sc.idx.clear();
@@ -1200,7 +1215,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
       if (ru != kHighsInf) ru -= shift - tol;
       const LpIndex ri = (LpIndex)r;
       if (sparse) {
-        if (sameCleanupValue(rl, worker.applied_rl[r]) &&
+        if (sameCleanupValue(rl, worker.applied_rl[r]) &
             sameCleanupValue(ru, worker.applied_ru[r]))
           continue;
         sc.idx.push_back(ri);
