@@ -46,7 +46,6 @@
 #include "Highs.h"
 #include "lp_iface/HighsLpBackend.h"
 #include "lp_iface/LpSolverInterface.h"
-#include "mip/HighsLambdaCleanup.h"
 
 namespace {
 
@@ -405,37 +404,16 @@ double maxViolation(const ArmLp& arm, const std::vector<double>& x, bool dump = 
   return viol;
 }
 
-// With x and a feastol >= 0 (R52) the rule of complBranchCleanupRerank
-// (product rank): when no candidate's cleaned dual exceeds feastol (1.618
-// feastol with a tie tolerance; PCR_POS overrides the multiple) the raw pick stands; with tieTol > 0 the
-// pick is the first candidate within tieTol * feastol * max |primal| of
-// the best score (HBS_LAMBDA_CLEANUP_TIEBREAK_TOL).
-int productPick(const Call& c, const std::vector<double>* x, double feastol = -1,
-                double tieTol = 0) {
-  int best = -1, bestK = -1;
-  double bs = -1, maxd = 0, maxp = 0;
-  auto dualOf = [&](const Cand& k) {
-    return x && k.col >= 0 && size_t(k.col) < x->size() ? (*x)[size_t(k.col)] : k.dual;
-  };
-  for (size_t i = 0; i < c.cand.size(); ++i) {
-    const Cand& k = c.cand[i];
-    const double d = dualOf(k);
-    maxd = std::max(maxd, std::fabs(d));
-    maxp = std::max(maxp, std::fabs(k.primal));
+int productPick(const Call& c, const std::vector<double>* x) {
+  int best = -1;
+  double bs = -1;
+  for (const Cand& k : c.cand) {
+    const double d = x && k.col >= 0 && size_t(k.col) < x->size() ? (*x)[size_t(k.col)] : k.dual;
     const double s = std::fabs(k.primal) * std::fabs(d);
     if (s > bs) {
       bs = s;
       best = k.pair;
-      bestK = int(i);
     }
-  }
-  static const double posMult = std::getenv("PCR_POS") ? std::atof(std::getenv("PCR_POS")) : 1.618;
-  if (x && feastol >= 0 && !(maxd > (tieTol > 0 ? posMult : 1.0) * feastol)) return productPick(c, nullptr);
-  if (x && tieTol > 0) {
-    const double floor = bs - tieTol * feastol * maxp;
-    for (int i = 0; i < bestK; ++i)
-      if (std::fabs(c.cand[size_t(i)].primal) * std::fabs(dualOf(c.cand[size_t(i)])) >= floor)
-        return c.cand[size_t(i)].pair;
   }
   return best;
 }
@@ -481,15 +459,11 @@ void runCall(ArmLp& arm, const Call& c, CallOut& out, bool measureOnly) {
   // the previous nonzero weight.  Open loop on the bounds and rows; the
   // costs follow the filtered stream (arm.cost holds the applied costs).
   static const bool noFlip = std::getenv("PCR_NOFLIP") && std::atoi(std::getenv("PCR_NOFLIP")) != 0;
-  // PCR_TIEBREAK_EPS=<eps> (R52): the cost edits carry run()'s
-  // HBS_LAMBDA_CLEANUP_TIEBREAK factor (traces record the plain weights).
-  static const double tbEps = std::getenv("PCR_TIEBREAK_EPS") ? std::atof(std::getenv("PCR_TIEBREAK_EPS")) : 0.0;
   if (!c.o.empty()) {
     idx.clear(); v1.clear();
     for (const Edit& e : c.o) {
       if (noFlip && e.a != 0.0 && arm.cost[size_t(e.index)] != 0.0) continue;
-      idx.push_back(e.index);
-      v1.push_back(tbEps > 0 && e.a != 0.0 ? e.a * lambdaCleanupTieBreakFactor(e.index, tbEps) : e.a);
+      idx.push_back(e.index); v1.push_back(e.a);
     }
     if (!idx.empty()) lp.changeColCosts(LpIndex(idx.size()), idx.data(), v1.data());
   }
@@ -612,8 +586,7 @@ void runCall(ArmLp& arm, const Call& c, CallOut& out, bool measureOnly) {
   for (const Edit& e : c.b) { arm.cl[size_t(e.index)] = e.a; arm.cu[size_t(e.index)] = e.b; }
   for (const Edit& e : c.r) { arm.rl[size_t(e.index)] = e.a; arm.ru[size_t(e.index)] = e.b; }
   for (const Edit& e : c.o)
-    if (!(noFlip && e.a != 0.0 && arm.cost[size_t(e.index)] != 0.0))
-      arm.cost[size_t(e.index)] = tbEps > 0 && e.a != 0.0 ? e.a * lambdaCleanupTieBreakFactor(e.index, tbEps) : e.a;
+    if (!(noFlip && e.a != 0.0 && arm.cost[size_t(e.index)] != 0.0)) arm.cost[size_t(e.index)] = e.a;
   if (measureOnly) {
     if (probed) {
       for (int r : arm.model->mixed) {
@@ -651,12 +624,7 @@ void runCall(ArmLp& arm, const Call& c, CallOut& out, bool measureOnly) {
             if (ds->colCost(j) != arm.cost[size_t(j)])
               std::fprintf(stderr, "  cost mismatch col %d engine %.12g mirror %.12g\n", j, ds->colCost(j), arm.cost[size_t(j)]);
     }
-    // PCR_SNAP=1 (R52): run()'s tie-break rounding of the extracted values.
-    // PCR_TIE=<tol> (R52): the rerank's tie tolerance (HBS_LAMBDA_CLEANUP_TIEBREAK_TOL);
-    // PCR_RERANK=1: the rerank's raw fallback without a tolerance.
-    static const double tieTol = std::getenv("PCR_TIE") ? std::atof(std::getenv("PCR_TIE")) : 0.0;
-    static const bool rerank = tieTol > 0 || (std::getenv("PCR_RERANK") && std::atoi(std::getenv("PCR_RERANK")) != 0);
-    out.pick = productPick(c, &x, rerank ? arm.model->feastol : -1.0, tieTol);
+    out.pick = productPick(c, &x);
     out.cvals.clear();
     for (const Cand& k : c.cand)
       out.cvals.push_back(k.col >= 0 && size_t(k.col) < x.size() ? x[size_t(k.col)] : k.dual);
