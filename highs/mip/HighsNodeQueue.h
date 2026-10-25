@@ -10,6 +10,7 @@
 #define HIGHS_NODE_QUEUE_H_
 
 #include <cassert>
+#include <cmath>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -139,10 +140,40 @@ class HighsNodeQueue {
                            std::less<std::pair<double, int64_t>>,
                            NodesetAllocator<std::pair<double, int64_t>>>;
 
+  // Open nodes by the bound one of their stacked domain changes puts on a
+  // column side (colLowerNodes / colUpperNodes), keyed by (bound value, node).
+  // Keys live in per-value buckets of unordered node lists while the side
+  // holds at most kMaxValueBuckets distinct values; keys of further values
+  // (and -0.0, kept apart from +0.0) live in the ordered NodeSet.  A bucket
+  // insert or erase is a short search over the side's distinct values plus a
+  // vector push or swap-remove, where the set pays a red-black-tree search
+  // whose nodes are scattered over the heap (binary columns of long queues).
+  // No query depends on the order within a bucket: the global-bound prune
+  // collects node ids into an ordered set, the counts are sums, the extreme
+  // keys break value ties by node as the set does, and sortedUpNodes /
+  // sortedDownNodes sort.
+  struct BucketEntry {
+    int64_t node;
+    HighsInt link;  // index of the domain change in the node's stack
+  };
+  struct ValueBucket {
+    double val;
+    std::vector<BucketEntry> entries;
+  };
+  struct ColumnBuckets {
+    std::vector<ValueBucket> buckets;  // ascending val, none empty
+    int64_t count = 0;
+  };
+  static constexpr HighsInt kMaxValueBuckets = 16;
+  struct DomchgLink {
+    NodeSet::iterator it;  // when pos < 0
+    HighsInt pos = -1;     // >= 0: the entry's position in its value bucket
+  };
+
   struct OpenNode {
     std::vector<HighsDomainChange> domchgstack;
     std::vector<HighsInt> branchings;
-    std::vector<NodeSet::iterator> domchglinks;
+    std::vector<DomchgLink> domchglinks;
     double lower_bound;
     double estimate;
     HighsInt depth;
@@ -201,6 +232,8 @@ class HighsNodeQueue {
   using NodeSetArray = std::unique_ptr<NodeSet, GlobalOperatorDelete>;
   NodeSetArray colLowerNodesPtr;
   NodeSetArray colUpperNodesPtr;
+  std::vector<std::unique_ptr<ColumnBuckets>> colLowerBuckets;
+  std::vector<std::unique_ptr<ColumnBuckets>> colUpperBuckets;
   int64_t lowerRoot = -1;
   int64_t lowerMin = -1;
   int64_t hybridEstimRoot = -1;
@@ -227,6 +260,35 @@ class HighsNodeQueue {
 
   void unlink_domchgs(int64_t node);
 
+  static bool bucketValue(double val) {
+    return !(val == 0.0 && std::signbit(val)) && val == val;
+  }
+
+  // insert (val, node) for the node's domain change `link` into one side
+  void linkKey(NodeSet& set, std::unique_ptr<ColumnBuckets>& cb, double val,
+               int64_t node, HighsInt link);
+  void unlinkKey(NodeSet& set, std::unique_ptr<ColumnBuckets>& cb, double val,
+                 const DomchgLink& dl);
+
+  static int64_t sideSize(const NodeSet& set,
+                          const std::unique_ptr<ColumnBuckets>& cb) {
+    return int64_t(set.size()) + (cb ? cb->count : 0);
+  }
+  // the value of the smallest / largest (val, node) key of a non-empty side
+  static double minKeyValue(const NodeSet& set,
+                            const std::unique_ptr<ColumnBuckets>& cb);
+  static double maxKeyValue(const NodeSet& set,
+                            const std::unique_ptr<ColumnBuckets>& cb);
+  // number of keys whose value is above (below) val
+  static int64_t countAbove(const NodeSet& set,
+                            const std::unique_ptr<ColumnBuckets>& cb,
+                            double val);
+  static int64_t countBelow(const NodeSet& set,
+                            const std::unique_ptr<ColumnBuckets>& cb,
+                            double val);
+  static std::vector<std::pair<double, int64_t>> sortedKeys(
+      const NodeSet& set, const std::unique_ptr<ColumnBuckets>& cb);
+
   double link(int64_t node);
 
   void unlink(int64_t node);
@@ -249,35 +311,33 @@ class HighsNodeQueue {
   OpenNode&& popBestBoundNode();
 
   int64_t numNodesUp(HighsInt col) const {
-    return colLowerNodesPtr.get()[col].size();
+    return sideSize(colLowerNodesPtr.get()[col], colLowerBuckets[col]);
   }
 
   int64_t numNodesDown(HighsInt col) const {
-    return colUpperNodesPtr.get()[col].size();
+    return sideSize(colUpperNodesPtr.get()[col], colUpperBuckets[col]);
   }
 
+  // open nodes whose lower bound on col is above val
   int64_t numNodesUp(HighsInt col, double val) const {
     assert(numCol > col);
-    auto colLowerNodes = colLowerNodesPtr.get();
-    auto it = colLowerNodes[col].upper_bound(std::make_pair(val, kHighsIInf));
-    if (it == colLowerNodes[col].begin()) return colLowerNodes[col].size();
-    return std::distance(it, colLowerNodes[col].end());
+    return countAbove(colLowerNodesPtr.get()[col], colLowerBuckets[col], val);
   }
 
+  // open nodes whose upper bound on col is below val
   int64_t numNodesDown(HighsInt col, double val) const {
     assert(numCol > col);
-    auto colUpperNodes = colUpperNodesPtr.get();
-    auto it = colUpperNodes[col].lower_bound(std::make_pair(val, -1));
-    if (it == colUpperNodes[col].end()) return colUpperNodes[col].size();
-    return std::distance(colUpperNodes[col].begin(), it);
+    return countBelow(colUpperNodesPtr.get()[col], colUpperBuckets[col], val);
   }
 
-  const NodeSet& getUpNodes(HighsInt col) const {
-    return colLowerNodesPtr.get()[col];
+  // the (bound value, node) keys of the open nodes with a lower (upper) bound
+  // on col, in ascending order
+  std::vector<std::pair<double, int64_t>> sortedUpNodes(HighsInt col) const {
+    return sortedKeys(colLowerNodesPtr.get()[col], colLowerBuckets[col]);
   }
 
-  const NodeSet& getDownNodes(HighsInt col) const {
-    return colUpperNodesPtr.get()[col];
+  std::vector<std::pair<double, int64_t>> sortedDownNodes(HighsInt col) const {
+    return sortedKeys(colUpperNodesPtr.get()[col], colUpperBuckets[col]);
   }
 
   double pruneInfeasibleNodes(HighsDomain& globaldomain, double feastol);

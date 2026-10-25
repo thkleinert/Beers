@@ -150,6 +150,61 @@ void HighsNodeQueue::unlink_suboptimal(int64_t node) {
   --numSuboptimal;
 }
 
+void HighsNodeQueue::linkKey(NodeSet& set, std::unique_ptr<ColumnBuckets>& cb,
+                             double val, int64_t node, HighsInt link) {
+  DomchgLink& dl = nodes[node].domchglinks[link];
+  if (bucketValue(val)) {
+    if (!cb) cb.reset(new ColumnBuckets());
+    std::vector<ValueBucket>& buckets = cb->buckets;
+    auto it = std::lower_bound(
+        buckets.begin(), buckets.end(), val,
+        [](const ValueBucket& b, double v) { return b.val < v; });
+    if (it == buckets.end() || it->val != val) {
+      if ((HighsInt)buckets.size() < kMaxValueBuckets) {
+        it = buckets.insert(it, ValueBucket{val, {}});
+      } else {
+        it = buckets.end();
+      }
+    }
+    if (it != buckets.end()) {
+      dl.pos = (HighsInt)it->entries.size();
+      it->entries.push_back(BucketEntry{node, link});
+      ++cb->count;
+      return;
+    }
+  }
+  dl.pos = -1;
+  // Hinted at the end: about half of the keys sort after every key
+  // already in the column's set (cap6000-0.9, enigma-0.9), and those
+  // inserts skip the tree search.  A wrong hint only costs one compare;
+  // the set and the returned iterator are those of emplace.
+  dl.it = set.emplace_hint(set.end(), val, node);
+}
+
+void HighsNodeQueue::unlinkKey(NodeSet& set,
+                               std::unique_ptr<ColumnBuckets>& cb, double val,
+                               const DomchgLink& dl) {
+  if (dl.pos < 0) {
+    set.erase(dl.it);
+    return;
+  }
+  std::vector<ValueBucket>& buckets = cb->buckets;
+  auto it = std::lower_bound(
+      buckets.begin(), buckets.end(), val,
+      [](const ValueBucket& b, double v) { return b.val < v; });
+  assert(it != buckets.end() && it->val == val);
+  std::vector<BucketEntry>& entries = it->entries;
+  const HighsInt pos = dl.pos;
+  assert(pos < (HighsInt)entries.size());
+  if (pos + 1 != (HighsInt)entries.size()) {
+    entries[pos] = entries.back();
+    nodes[entries[pos].node].domchglinks[entries[pos].link].pos = pos;
+  }
+  entries.pop_back();
+  --cb->count;
+  if (entries.empty()) buckets.erase(it);
+}
+
 void HighsNodeQueue::link_domchgs(int64_t node) {
   assert(node != -1);
   HighsInt numchgs = nodes[node].domchgstack.size();
@@ -160,7 +215,7 @@ void HighsNodeQueue::link_domchgs(int64_t node) {
     // see HighsDomainChange::column) store a ROW index in .column, not a
     // column index. colLowerNodesPtr/colUpperNodesPtr are sized to numCol
     // and exist purely for column-bound-indexed queries (numNodesUp/Down,
-    // getUpNodes/DownNodes) -- indexing them with a row index is an
+    // sortedUpNodes/DownNodes) -- indexing them with a row index is an
     // out-of-bounds heap write once the row index reaches/exceeds numCol,
     // which row-heavy instances do routinely. There is no row-indexed
     // equivalent of this structure, so row-based changes are simply not
@@ -169,20 +224,14 @@ void HighsNodeQueue::link_domchgs(int64_t node) {
     if (nodes[node].domchgstack[i].isRow) continue;
     double val = nodes[node].domchgstack[i].boundval;
     HighsInt col = nodes[node].domchgstack[i].column;
-    // Hinted at the end: about half of the keys sort after every key
-    // already in the column's set (cap6000-0.9, enigma-0.9), and those
-    // inserts skip the tree search.  A wrong hint only costs one compare;
-    // the set and the returned iterator are those of emplace.
     switch (nodes[node].domchgstack[i].boundtype) {
-      case HighsBoundType::kLower: {
-        NodeSet& set = colLowerNodesPtr.get()[col];
-        nodes[node].domchglinks[i] = set.emplace_hint(set.end(), val, node);
+      case HighsBoundType::kLower:
+        linkKey(colLowerNodesPtr.get()[col], colLowerBuckets[col], val, node,
+                i);
         break;
-      }
-      case HighsBoundType::kUpper: {
-        NodeSet& set = colUpperNodesPtr.get()[col];
-        nodes[node].domchglinks[i] = set.emplace_hint(set.end(), val, node);
-      }
+      case HighsBoundType::kUpper:
+        linkKey(colUpperNodesPtr.get()[col], colUpperBuckets[col], val, node,
+                i);
     }
   }
 }
@@ -193,20 +242,84 @@ void HighsNodeQueue::unlink_domchgs(int64_t node) {
 
   for (HighsInt i = 0; i != numchgs; ++i) {
     // see the matching skip in link_domchgs above -- these entries were
-    // never inserted, so domchglinks[i] holds no valid iterator to erase.
+    // never inserted, so domchglinks[i] holds no valid link to erase.
     if (nodes[node].domchgstack[i].isRow) continue;
     HighsInt col = nodes[node].domchgstack[i].column;
+    double val = nodes[node].domchgstack[i].boundval;
     switch (nodes[node].domchgstack[i].boundtype) {
       case HighsBoundType::kLower:
-        colLowerNodesPtr.get()[col].erase(nodes[node].domchglinks[i]);
+        unlinkKey(colLowerNodesPtr.get()[col], colLowerBuckets[col], val,
+                  nodes[node].domchglinks[i]);
         break;
       case HighsBoundType::kUpper:
-        colUpperNodesPtr.get()[col].erase(nodes[node].domchglinks[i]);
+        unlinkKey(colUpperNodesPtr.get()[col], colUpperBuckets[col], val,
+                  nodes[node].domchglinks[i]);
     }
   }
 
   nodes[node].domchglinks.clear();
   nodes[node].domchglinks.shrink_to_fit();
+}
+
+double HighsNodeQueue::minKeyValue(const NodeSet& set,
+                                   const std::unique_ptr<ColumnBuckets>& cb) {
+  if (!cb || cb->count == 0) return set.begin()->first;
+  const ValueBucket& b = cb->buckets.front();
+  if (set.empty()) return b.val;
+  const double sv = set.begin()->first;
+  if (sv != b.val) return sv < b.val ? sv : b.val;
+  // equal values: the ordered set returns the one of the smaller node, which
+  // only shows when they differ in the sign of zero (buckets hold no -0.0)
+  if (!std::signbit(sv)) return b.val;
+  int64_t minNode = b.entries.front().node;
+  for (const BucketEntry& e : b.entries) minNode = std::min(minNode, e.node);
+  return set.begin()->second < minNode ? sv : b.val;
+}
+
+double HighsNodeQueue::maxKeyValue(const NodeSet& set,
+                                   const std::unique_ptr<ColumnBuckets>& cb) {
+  if (!cb || cb->count == 0) return set.rbegin()->first;
+  const ValueBucket& b = cb->buckets.back();
+  if (set.empty()) return b.val;
+  const double sv = set.rbegin()->first;
+  if (sv != b.val) return sv > b.val ? sv : b.val;
+  if (!std::signbit(sv)) return b.val;
+  int64_t maxNode = b.entries.front().node;
+  for (const BucketEntry& e : b.entries) maxNode = std::max(maxNode, e.node);
+  return set.rbegin()->second > maxNode ? sv : b.val;
+}
+
+int64_t HighsNodeQueue::countAbove(const NodeSet& set,
+                                   const std::unique_ptr<ColumnBuckets>& cb,
+                                   double val) {
+  int64_t n =
+      std::distance(set.upper_bound(std::make_pair(val, kHighsIInf)), set.end());
+  if (cb)
+    for (const ValueBucket& b : cb->buckets)
+      if (b.val > val) n += b.entries.size();
+  return n;
+}
+
+int64_t HighsNodeQueue::countBelow(const NodeSet& set,
+                                   const std::unique_ptr<ColumnBuckets>& cb,
+                                   double val) {
+  int64_t n =
+      std::distance(set.begin(), set.lower_bound(std::make_pair(val, -1)));
+  if (cb)
+    for (const ValueBucket& b : cb->buckets)
+      if (b.val < val) n += b.entries.size();
+  return n;
+}
+
+std::vector<std::pair<double, int64_t>> HighsNodeQueue::sortedKeys(
+    const NodeSet& set, const std::unique_ptr<ColumnBuckets>& cb) {
+  std::vector<std::pair<double, int64_t>> keys(set.begin(), set.end());
+  if (cb && cb->count > 0) {
+    for (const ValueBucket& b : cb->buckets)
+      for (const BucketEntry& e : b.entries) keys.emplace_back(b.val, e.node);
+    std::sort(keys.begin(), keys.end());
+  }
+  return keys;
 }
 
 double HighsNodeQueue::link(int64_t node) {
@@ -241,6 +354,10 @@ void HighsNodeQueue::setNumCol(HighsInt numCol) {
   if (this->numCol == numCol) return;
   this->numCol = numCol;
   allocatorState = std::unique_ptr<AllocatorState>(new AllocatorState());
+  colLowerBuckets.clear();
+  colUpperBuckets.clear();
+  colLowerBuckets.resize(numCol);
+  colUpperBuckets.resize(numCol);
 
   if (numCol == 0) return;
   colLowerNodesPtr =
@@ -260,6 +377,8 @@ void HighsNodeQueue::checkGlobalBounds(HighsInt col, double lb, double ub,
                                        HighsCDouble& treeweight) {
   auto colLowerNodes = colLowerNodesPtr.get();
   auto colUpperNodes = colUpperNodesPtr.get();
+  const std::unique_ptr<ColumnBuckets>& lowerB = colLowerBuckets[col];
+  const std::unique_ptr<ColumnBuckets>& upperB = colUpperBuckets[col];
 
   // O(1) exit (called for every column at every driver round): no open node
   // has a lower bound at or above ub + feastol (the largest key is below
@@ -267,8 +386,12 @@ void HighsNodeQueue::checkGlobalBounds(HighsInt col, double lb, double ub,
   // key is above it), so both ranges below are empty.  Ties fall through.
   const NodeSet& lowerSet = colLowerNodes[col];
   const NodeSet& upperSet = colUpperNodes[col];
+  const bool lowerBEmpty = !lowerB || lowerB->count == 0;
+  const bool upperBEmpty = !upperB || upperB->count == 0;
   if ((lowerSet.empty() || lowerSet.rbegin()->first < ub + feastol) &&
-      (upperSet.empty() || upperSet.begin()->first > lb - feastol))
+      (lowerBEmpty || lowerB->buckets.back().val < ub + feastol) &&
+      (upperSet.empty() || upperSet.begin()->first > lb - feastol) &&
+      (upperBEmpty || upperB->buckets.front().val > lb - feastol))
     return;
 
   std::set<int64_t> delnodes;
@@ -277,11 +400,19 @@ void HighsNodeQueue::checkGlobalBounds(HighsInt col, double lb, double ub,
       colLowerNodes[col].lower_bound(std::make_pair(ub + feastol, -1));
   for (auto it = prunestart; it != colLowerNodes[col].end(); ++it)
     delnodes.insert(it->second);
+  if (!lowerBEmpty)
+    for (const ValueBucket& b : lowerB->buckets)
+      if (b.val >= ub + feastol)
+        for (const BucketEntry& e : b.entries) delnodes.insert(e.node);
 
   auto pruneend =
       colUpperNodes[col].upper_bound(std::make_pair(lb - feastol, kHighsIInf));
   for (auto it = colUpperNodes[col].begin(); it != pruneend; ++it)
     delnodes.insert(it->second);
+  if (!upperBEmpty)
+    for (const ValueBucket& b : upperB->buckets)
+      if (b.val <= lb - feastol)
+        for (const BucketEntry& e : b.entries) delnodes.insert(e.node);
 
   for (int64_t delnode : delnodes) {
     if (nodes[delnode].estimate != kHighsInf)
@@ -315,8 +446,9 @@ double HighsNodeQueue::pruneInfeasibleNodes(HighsDomain& globaldomain,
     auto colUpperNodes = colUpperNodesPtr.get();
 
     for (HighsInt i = 0; i < numCol; ++i) {
-      if (colLowerNodes[i].size() == numopennodes) {
-        double globallb = colLowerNodes[i].begin()->first;
+      if (sideSize(colLowerNodes[i], colLowerBuckets[i]) ==
+          (int64_t)numopennodes) {
+        double globallb = minKeyValue(colLowerNodes[i], colLowerBuckets[i]);
         if (globallb > globaldomain.col_lower_[i]) {
           globaldomain.changeBound(HighsBoundType::kLower, i, globallb,
                                    HighsDomain::Reason::unspecified());
@@ -324,8 +456,9 @@ double HighsNodeQueue::pruneInfeasibleNodes(HighsDomain& globaldomain,
         }
       }
 
-      if (colUpperNodes[i].size() == numopennodes) {
-        double globalub = colUpperNodes[i].rbegin()->first;
+      if (sideSize(colUpperNodes[i], colUpperBuckets[i]) ==
+          (int64_t)numopennodes) {
+        double globalub = maxKeyValue(colUpperNodes[i], colUpperBuckets[i]);
         if (globalub < globaldomain.col_upper_[i]) {
           globaldomain.changeBound(HighsBoundType::kUpper, i, globalub,
                                    HighsDomain::Reason::unspecified());
@@ -461,6 +594,8 @@ void HighsNodeQueue::clear() {
     (*this).nodes = std::move(nodequeue.nodes);
     (*this).colLowerNodesPtr = std::move(nodequeue.colLowerNodesPtr);
     (*this).colUpperNodesPtr = std::move(nodequeue.colUpperNodesPtr);
+    (*this).colLowerBuckets = std::move(nodequeue.colLowerBuckets);
+    (*this).colUpperBuckets = std::move(nodequeue.colUpperBuckets);
     (*this).freeslots = std::move(nodequeue.freeslots);
     (*this).allocatorState = std::move(nodequeue.allocatorState);
     (*this).lowerRoot = nodequeue.lowerRoot;
