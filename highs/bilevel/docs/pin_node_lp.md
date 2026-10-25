@@ -419,6 +419,21 @@ R38 made the probe's propagation cheaper without changing a deduction:
 skip deep probes, survivor carry-over by column and a restoring undo were
 measured and dropped ([measured negatives](measured_negatives.md)).
 
+R41 (`~/benchmarks/pin-node-lp-20261018/reports/R41-dual-block-propagation.md`)
+counted what the probe scans.  On OR it is the stationarity equalities
+(OR30x100-0.50_10, seed 0: 80.7M scans of 17-entry rows, half of them
+rescans of a row already scanned in the same probe, 51 % without a
+deduction).  Their upper side has no infinite contribution and yields about
+one deduction per scan (the range pre-test passes almost exactly the
+accepted entries); their lower side has one infinite contribution, whose
+candidate was evaluated 72M times for 68k deductions.
+`HBS_PROP_ROW_INF_SKIP` pre-tests that candidate in double (bitwise; probe
+time OR 0.91-0.96, B&B 0.97-0.99 over 5 seeds).  A PC-sampling profile puts
+the rest of the scan on the gathered column bounds, the capacity maximum
+and the necessary HighsCDouble quotients, and the activity updates on their
+HighsCDouble arithmetic; seven bitwise rewrites of those loops measured
+neutral or slower ([measured negatives](measured_negatives.md)).
+
 ## Face-canonical LP lane (R39, 2026-10-24)
 
 Anatomy at `4183e98d8` (seed 0, `-r lp-lp -j 1`, `HBS_FACE_CANON_STATS`

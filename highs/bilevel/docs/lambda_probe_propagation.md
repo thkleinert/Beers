@@ -120,7 +120,8 @@ emitted exactly when it was before.  The test follows `HBS_PROP_ROW_SKIP`
 `[prop-row-inf-skip-shadow] tests / would-skip / mismatches`.  R41 shadow,
 seed 0: 0 mismatches; it skips 98.9 % (OR10x250-0.50_2), 98.4 % (OR5x500),
 88.9 % (OR10x500-0.50_6), 93.3 % (general30-30-20-20-20-2) and all of
-interKP-500-100-2-2's tested candidates.
+interKP-500-100-2-2's tested candidates.  5-seed panel (6 instances, 30
+seed pairs, all trees identical): probe time OR 0.91-0.96, B&B sgm 0.989.
 
 ### Activity updates: per-column parts evaluated once (R38, no knob)
 
