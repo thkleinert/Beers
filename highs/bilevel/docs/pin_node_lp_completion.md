@@ -625,7 +625,8 @@ No stop-the-line flags on any pair. The engine contrast reproduces section
 | ON-MIPNODES | `HBS_PIN_MIP_NODES=1` | 0.999 | 0.995 | 0.997 | 1.000 |
 
 Solved counts are identical to ON in every arm. None of the four moves
-either family beyond 1 %, so all four stay off. Family detail: the CLNS
+either family beyond 1 %, so all four stay off (code removed in R55, end
+of section 12). Family detail: the CLNS
 route costs clique interdiction 1.17 / 1.08 (sub-second instances paying
 the copy load) and is neutral on mixed-integer general bilevel; the two
 cleanup knobs are neutral everywhere; the MIP-node route on network
@@ -931,3 +932,19 @@ counters (R36), `HBS_PROP_ROW_FIXPOINT` (+ shadow) and
 `HBS_LAMBDA_CLEANUP_SKIP_SINGLE` (R42) and the diagnostic
 `HBS_BNB_ANATOMY` (R38). Defaults bitwise unchanged against `8c26e8e88`
 (report `R54-pruning.md`).
+
+**Pruning round R55 (2026-10-25; no default changes).** The second pass
+deleted the opt-in paths whose documented verdicts are neutral or negative:
+the four campaign arms of section 11 (`HBS_PIN_DIVE` with
+`HBS_PIN_WORK_CAP`, `HBS_PIN_CLEANUP_EXACT_ROWS`,
+`HBS_LAMBDA_CLEANUP_BASIS_POOL`, `HBS_PIN_MIP_NODES` with the knobs that
+only acted through it, `HBS_PIN_STRONG`, `HBS_PIN_MIP_PERTURB`,
+`HBS_PIN_SB_SHADOW`), the pre-audit opt-ins `HBS_PIN_PERTURB_COLD` (M4b),
+`HBS_PIN_ROOT_ROUTE` (M10), `HBS_PIN_CACHE_PATH` (M4d),
+`HBS_PIN_CLEANUP_CLAMP` (R6), and the R15 deep-gate variants
+`HBS_LAMBDA_PROBE_EXPLORE_ROTATE`, `_DEEP_EXPLORE_GROW`, `_DEEP_UNTIL_HIT`.
+The hints `kLpHintMipTreeNode` and `kLpHintRootResolve` are gone; the
+engine routes are now the pair tree (with its separation re-solves), the
+complementarity probe and the cleanup lane. Numbers in measured_negatives.md
+(R55 section) and solver_options' `Removed options`; defaults bitwise
+unchanged against `fc78ff64e` (report `R55-pruning-2.md`).
