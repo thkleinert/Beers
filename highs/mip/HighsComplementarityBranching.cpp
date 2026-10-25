@@ -670,6 +670,7 @@ class FaceCanonicalStrategy : public ComplementarityBranchingPointStrategy {
   HighsComplBranchPoint::Cleanup cleanup_;
   std::vector<double> point_;
   FaceCostCache cost_cache_;
+  bool decided_point_ = false;  // decide() solved this node's face LP
 };
 
 bool faceCanonTrialEnv() {
@@ -731,11 +732,16 @@ void FaceCanonicalStrategy::decide(const HighsComplBranchPointContext& ctx) {
   }
   if (ndense < mindense) on = false;
   HighsInt nviol_face = -1;
+  // The canonical point of this node goes to point_ (through the objective
+  // cache): prepare() branches on it when the rule turns on instead of
+  // solving the same face LP a second time (R58).
+  decided_point_ = false;
   if (on || std::getenv("HBS_FACE_CANON_AUTO_PROBE")) {
-    std::vector<double> fs;
     if (faceCanonPoint(mipsolver, *ctx.lp, (HighsInt)ctx.node_point.size(),
-                       mode_, fs))
-      nviol_face = countViolatedPairs(mipdata, fs, ctx.localdom);
+                       mode_, point_, &cost_cache_)) {
+      nviol_face = countViolatedPairs(mipdata, point_, ctx.localdom);
+      decided_point_ = true;
+    }
   }
   // Refined selector (ratio > 0): face excess >= ratio: on; else, with
   // HBS_FACE_CANON_AUTO_TRIAL_RATIO > 0 and face excess >= that: a
@@ -774,8 +780,12 @@ HighsComplBranchPoint FaceCanonicalStrategy::prepare(
   const HighsMipSolverData& mipdata = *mipsolver.mipdata_;
   HighsComplBranchPointSolveState& ss = ctx.solve_state;
   const bool lp_optimal = ctx.lp->optimal();
-  if (auto_select_ && ss.decision < 0 && !ctx.in_heuristic && lp_optimal)
+  // decide() leaves this node's canonical point in point_ (R58).
+  bool decided_here = false;
+  if (auto_select_ && ss.decision < 0 && !ctx.in_heuristic && lp_optimal) {
     decide(ctx);
+    decided_here = decided_point_;
+  }
   if (auto_select_ && ss.decision <= 0) return bp;
   static const int fc_maxdepth = [] {
     const char* e = std::getenv("HBS_FACE_CANON_MAXDEPTH");
@@ -797,7 +807,8 @@ HighsComplBranchPoint FaceCanonicalStrategy::prepare(
     ++fcs.gated;
     return bp;
   }
-  if (!faceCanonPoint(mipsolver, *ctx.lp, (HighsInt)ctx.node_point.size(),
+  if (!decided_here &&
+      !faceCanonPoint(mipsolver, *ctx.lp, (HighsInt)ctx.node_point.size(),
                       mode_, point_, &cost_cache_))
     return bp;
   // The violated-pair counts feed the trial and the HBS_FACE_CANON_STATS
