@@ -1352,6 +1352,12 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   panel (eilB101 1.65, air04 1.21, 2AP05 1.14, lseu 0.80), lane cost per
   call 1.4-2.8x; mode 3 inexact (eilB101 objective 430 vs 0, 24 % of
   enigma objectives off by up to 0.9 %).
+- **`HBS_PIN_CLEANUP_WEIGHTS=exact`** (M6b; exact DSE weights on every
+  cleanup LP): the all-LP form of `HBS_PIN_CLEANUP_EXACT_ROWS` (R55 above,
+  campaign-neutral at m >= 500) without the row gate, so it also pays the
+  +2-17 % us/call R28 measured on every cleanup LP below 500 rows (and
+  air03 / nw04 1.20x / 1.17x). M6b chose the approximate update for -5..-10 %
+  us/call on all six replay traces.
 
 ## 2. Unsound reductions — do not re-enable
 

@@ -3642,8 +3642,6 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
       }
     }
     if (const char* e = std::getenv("HBS_PIN_CLEANUP_TOLP")) ds->tolerances().primal = std::atof(e);
-    if (const char* e = std::getenv("HBS_PIN_CLEANUP_WEIGHTS"))
-      ds->weightUpdate = std::string(e) == "approx" ? 2 : 1;
     // R34 (HBS_PIN_CLEANUP_EXTEND_MIN=<units>, unset = the engine default
     // 3e6): the extension rule's build-cost floor on the lane.  The cleanup
     // LPs are warm re-solved call after call on one factor (bound and cost
