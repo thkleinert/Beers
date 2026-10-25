@@ -519,6 +519,9 @@ class HighsLpRelaxation {
   bool faceCanonicalPoint(const std::vector<double>& cost, double dtol,
                           std::vector<double>& out, FaceCanonStats& stats,
                           HighsInt depth = -1);
+  static int faceStartRule();
+  bool faceJump(HighsInt depth) const;
+  static bool faceMoved(HighsInt num_edits, HighsInt ncol, HighsInt nrow);
   bool faceCanonicalLane(const std::vector<double>& cost, double obj0,
                          const double* model_cost, std::vector<double>& out,
                          FaceCanonStats& stats,
@@ -533,6 +536,8 @@ class HighsLpRelaxation {
   std::unique_ptr<LpSolverInterface> face_lane_;
   std::vector<LpIndex> face_edit_index_;
   std::vector<double> face_edit_lower_, face_edit_upper_;
+  std::vector<LpIndex> face_redit_index_;
+  std::vector<double> face_redit_lower_, face_redit_upper_;
   std::vector<std::pair<HighsInt, HighsInt>> face_sig_rows_;
   int64_t face_sig_nnz_ = -1;
   std::vector<double> face_col_lower_, face_col_upper_, face_row_lower_,
@@ -546,6 +551,7 @@ class HighsLpRelaxation {
   HighsInt face_prev_depth_ = -1;
   bool face_start_off_ = false;  // a node start failed: rule off (sticky)
   LpBasis face_node_basis_;
+  LpBasis face_prev_basis_;  // the face optimum before a node start (R58)
   bool s2_shadow_valid = false;
   long long s2_seq = 0;
   // Zero-copy view of A, column-wise (model rows, then cut rows, in each
