@@ -481,6 +481,37 @@ decisions. **An LP-point witness filter for candidates**: the child excludes
 the parent's point (it branched on a pair the point violates), so earlier
 LP points do not witness the child's dual side.
 
+### Verification and exit scans on large KKT node LPs (R48, 2026-10-25)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R48-large-kkt-verification-exit-scan.md`.
+Paired anatomy, three rotated rounds, against the shipped prefilter and
+delta-pointer commits.  **Locals for the objective sums, counters and
+array pointers in the entry shift loop** (bitwise): shift loop sp98ic 58 ->
+56 us, sp97ar 80 -> 79, nw04 65 -> 61, h80x6320d 64 -> 77 (SR) -- neutral,
+dropped.  **The reused response applied by swapping d into the shadow and
+writing d + Delta into the other buffer** (one write stream instead of
+two, bitwise): reuse pass sp98ic 53 -> 59 us, sp97ar 64 -> 72, h80x6320d
+44 -> 47, nw04 85 -> 88 (the cold buffer costs more than the saved
+stream) -- dropped.  **A branch-free verification delta loop** (skipped
+entries as zero updates selected away): sp98ic 179 -> 200 us, sp97ar 248
+-> 274, nw04 904 -> 846 -- the loop is not bound by the skip branch.
+**A separate lane setting for the shadow duals**: not built; the lane's
+extra iterations under SR are not systematic (open-loop replay of one
+trace, shadow in the lane engine only: sp98ic +13 % over perturbation
+seeds 0-4 with one seed lower, sp97ar -8 % on 3 / 3 seeds, neos-686190
++0.6 %, lanes below 1000 rows identical); they come from the removal
+restoring exact reduced costs where the BTRAN + PRICE leaves 1e-20 noise,
+which the degenerate cleanup LPs turn into different optimal bases.
+Analysed, not built: **an exit scan cached per 64-block** (about 1800
+scattered verification rewrites plus the pivots' alphaRow touch nearly
+every one of sp98ic's 451 blocks per solve; the prefilter reads only the
+status byte and d instead); **the verification delta from the pivot's
+PRICE row** (PRICE skips basic columns, whose |d_j| <= tolD check is what
+certifies y, and alphaRow times the step is not the y difference the
+certificate charges); **a column-major delta pass** (not bitwise: the
+per-column summation order follows the dirty-row order, which is BTRAN
+order, not row order).
+
 ### Per-solve costs on large KKT node LPs (R45, 2026-10-25)
 
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R45-large-kkt-solve-costs.md`.
