@@ -161,6 +161,10 @@ PinEngine::PinEngine(std::shared_ptr<PinWorkspace> ws, PinEngine& source)
 
 PinEngine::~PinEngine() {
   if (ws_ && ws_->owner == this) ws_->owner = nullptr;
+  if (ws_)
+    for (std::vector<double>* v : {&colValue_, &rowValue_, &colDual_, &rowDual_})
+      if (v->capacity() && ws_->exportPool.size() < PinWorkspace::kExportPool)
+        ws_->exportPool.push_back(std::move(*v));
   base_.reset();
   if (ws_ && cp_ && cp_.use_count() == 1 && ws_->pool.size() < 8)
     ws_->pool.push_back(std::move(*cp_));
@@ -254,6 +258,18 @@ bool PinEngine::claim() {
   return true;
 }
 
+void PinEngine::reuseBuffer(std::vector<double>& v, size_t size) const {
+  if (v.capacity() || !size) return;
+  std::vector<std::vector<double>>& pool = ws_->exportPool;
+  for (size_t k = pool.size(); k > 0; --k)
+    if (pool[k - 1].capacity() == size) {
+      v.swap(pool[k - 1]);
+      if (k < pool.size()) pool[k - 1].swap(pool.back());
+      pool.pop_back();
+      return;
+    }
+}
+
 PinResult PinEngine::solve(const PinEdits& edits, const PinRequest& request) {
   PinResult res;
   lastCold_ = false;
@@ -303,10 +319,13 @@ PinResult PinEngine::solve(const PinEdits& edits, const PinRequest& request) {
   if (ws_->ds.boundDualsExported()) {
     // Cutoff / limits: the duals of the verified bound L(y) (original
     // costs), not the basis duals of the shifted problem.
+    reuseBuffer(colDual_, size_t(ws_->ds.numCol()));
+    reuseBuffer(rowDual_, size_t(ws_->ds.numRow()));
     ws_->ds.getColDuals(colDual_);
     ws_->ds.getRowDuals(rowDual_);
     noteExportBytes();
     dualFresh_ = true;
+    dualPlain_ = false;
   }
   if (res.status == PinStatus::kInfeasible && res.hasRay) {
     LpSparseVector ray;
@@ -328,6 +347,8 @@ const std::vector<double>& PinEngine::colValues() const {
   if (!primalFresh_) {
     const DualState* s = state();
     if (s) {
+      reuseBuffer(colValue_, size_t(numCol()));
+      reuseBuffer(rowValue_, size_t(s->m));
       ws_->ds.exportColValues(*s, colValue_);
       ws_->ds.exportRowValues(*s, rowValue_, rowSet());
     } else {
@@ -349,6 +370,8 @@ const std::vector<double>& PinEngine::colDuals() const {
   if (!dualFresh_) {
     const DualState* s = fullState();
     if (s) {
+      reuseBuffer(colDual_, size_t(numCol()));
+      reuseBuffer(rowDual_, size_t(s->m));
       ws_->ds.exportColDuals(*s, colDual_, rowSet());
       ws_->ds.exportRowDuals(*s, rowDual_, rowSet());
     } else {
@@ -357,6 +380,7 @@ const std::vector<double>& PinEngine::colDuals() const {
     }
     noteExportBytes();
     dualFresh_ = true;
+    dualPlain_ = s != nullptr;
   }
   return colDual_;
 }
@@ -373,6 +397,7 @@ std::vector<double>& PinEngine::mutableColValues() {
 
 std::vector<double>& PinEngine::mutableColDuals() {
   colDuals();
+  dualPlain_ = false;
   return colDual_;
 }
 

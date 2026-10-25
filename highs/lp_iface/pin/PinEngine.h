@@ -117,6 +117,11 @@ struct PinWorkspace {
   size_t maxCheckpointBytes = 0;
   size_t maxExportBytes = 0;
   size_t maxPendingBytes = 0;
+  // R47: export buffers of destroyed engines, handed to new engines whose
+  // buffer of the same capacity is still empty (no allocation and zero
+  // fill per node; every export overwrites the whole buffer).
+  static constexpr size_t kExportPool = 32;
+  std::vector<std::vector<double>> exportPool;
 };
 
 class PinEngine {
@@ -173,7 +178,15 @@ class PinEngine {
   const std::vector<double>& rowDuals() const;
   std::vector<double>& mutableColValues();
   std::vector<double>& mutableColDuals();
-  void invalidateExports() { primalFresh_ = dualFresh_ = false; }
+  void invalidateExports() { primalFresh_ = dualFresh_ = dualPlain_ = false; }
+  // R47: the dual buffers when they hold the plain exports of the live
+  // state (colDuals() / rowDuals() of a live engine, not handed out
+  // mutably, not the verified bound duals of a cutoff), else nullptr.
+  // colDual(j) / rowDual(i) of a live engine equal these entries bit for
+  // bit (the same export of the same state), so status readers can use
+  // them instead of recomputing a fixed column's reduced cost.
+  const double* plainColDuals() const { return dualPlainLive() ? colDual_.data() : nullptr; }
+  const double* plainRowDuals() const { return dualPlainLive() ? rowDual_.data() : nullptr; }
   // M9: the live owner's state just went through a row event in place (the
   // workspace appended / deleted rows): it no longer equals its base
   // checkpoint, its status hash and exports are stale.
@@ -230,6 +243,8 @@ class PinEngine {
   std::shared_ptr<Checkpoint> newCheckpoint();
   void evictOwner();   // the current owner (if live) detaches; no owner
   void refreshResult();
+  // An empty export buffer takes a pooled one of capacity `size` (R47).
+  void reuseBuffer(std::vector<double>& v, size_t size) const;
   void notePendingBytes() {
     const size_t b = pending_.col_status.size() + pending_.row_status.size();
     if (b > ws_->maxPendingBytes) ws_->maxPendingBytes = b;
@@ -261,6 +276,10 @@ class PinEngine {
   bool hasRay_ = false;
   mutable std::vector<double> colValue_, rowValue_, colDual_, rowDual_;
   mutable bool primalFresh_ = false, dualFresh_ = false;
+  // The dual buffers are the plain export of the state they were filled
+  // from (see plainColDuals).
+  mutable bool dualPlain_ = false;
+  bool dualPlainLive() const { return dualFresh_ && dualPlain_ && kind_ == kLive; }
 };
 
 }  // namespace pinlp

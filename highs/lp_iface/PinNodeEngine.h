@@ -182,11 +182,16 @@ class PinNodeEngine {
         }
       } table;
       const uint8_t* const st=sparse_->state()->status.data();
+      // R47: a fixed variable's sign from the fresh plain dual export
+      // when there is one (bitwise the value colDual / rowDual recompute;
+      // the column's is an O(column) reduced cost per fixed column).
+      const double* const cd=sparse_->plainColDuals();
+      const double* const rd=sparse_->plainRowDuals();
       auto map=[&](int v) -> LpBasisStatus {
         const uint8_t k=st[size_t(v)];
         if (k!=pinlp::kVarFixed) return table.t[k];
-        if (v<n) return sparse_->colDual(v)>=0 ? LpBasisStatus::kLower : LpBasisStatus::kUpper;
-        return sparse_->rowDual(v-n)<=0 ? LpBasisStatus::kLower : LpBasisStatus::kUpper;
+        if (v<n) return (cd ? cd[v] : sparse_->colDual(v))>=0 ? LpBasisStatus::kLower : LpBasisStatus::kUpper;
+        return (rd ? rd[v-n] : sparse_->rowDual(v-n))<=0 ? LpBasisStatus::kLower : LpBasisStatus::kUpper;
       };
       LpBasisStatus* const cs=basis.col_status.data();
       LpBasisStatus* const rs=basis.row_status.data();
