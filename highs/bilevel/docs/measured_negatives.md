@@ -984,8 +984,9 @@ keep the cheaper by charged work, then by iterations): the work model
 charges the tau FTRAN above its time and the alternating trial does not
 predict the sustained iteration counts (eilB101 trial 121 vs 137
 iterations in favour of approximate, sustained 127 vs 104 for exact);
-removed. Kept opt-in: `HBS_PIN_CLEANUP_EXACT_ROWS`,
-`HBS_LAMBDA_CLEANUP_BASIS_POOL` (see solver_options).
+removed. Kept opt-in then: `HBS_PIN_CLEANUP_EXACT_ROWS`,
+`HBS_LAMBDA_CLEANUP_BASIS_POOL`; both neutral in the 2026-10-24 campaign,
+code removed in R55 (section below).
 
 ### Lambda-probe and lambda-cleanup lanes (R26, 2026-10-22)
 
@@ -1221,6 +1222,15 @@ value is deleted); defaults bitwise unchanged against `fc78ff64e` (report
   identical with and without it on general30, enigma, interKP (seeds 0-3);
   R15 (`reports/R15-or-trees.md`): `=1` stays inside ON's band on
   OR10x500_2 / OR30x100. Negative on time, neutral on trees.
+- **`HBS_PIN_CLEANUP_EXACT_ROWS`** (R28; exact DSE weights on cleanup LPs
+  with >= m rows): replay us/call approximate -> exact eilB101 (m=1409)
+  8701 -> 7521, air05-0.1 3933 -> 2481, air04_0_100 830k -> 700k, but
+  air03-0.1 (1060) 2356 -> 2818, nw04 (8748) 11823 -> 13793 and every
+  cleanup LP below 500 rows +2-17 %; seed panel `=500` B&B eilB101 0.785,
+  air05-0.1 0.909, air04-0.1 0.963; campaign `64a9de5ec` (section 11 of
+  pin_node_lp_completion.md) total 1.006 espresso / 0.995 lungo, B&B
+  1.005 / 0.998. No family moves beyond 1 %; no size gate separates
+  air03 / nw04 from eilB101 / air05.
 
 ## 2. Unsound reductions — do not re-enable
 
