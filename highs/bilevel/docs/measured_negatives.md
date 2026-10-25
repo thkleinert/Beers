@@ -1367,6 +1367,11 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   enigma and one enigma disagreement in R7's 31-trace replay; its interKP
   advantage (cutoff iterations 1.02x native vs 2.06x) was R10's scaling
   defect, fixed in the scaling, after which `SCALE=0` gave no gain (R16).
+- **`HBS_PIN_PERTURB=2`, `=4`** (M4 lazy candidacy form, S2 post-solve
+  face walk): general30 7812-8849 nodes with `=2` (native 4895-5617); with
+  `=4` general30 5971 / 6149 / 6822 and enigma 39337 / 57080 / 88409 nodes
+  (min / median / max, 8 seeds) against the default `=1` 5068 / 5105 / 5424
+  and 19337 / 20406 / 29455.
 
 ## 2. Unsound reductions — do not re-enable
 

@@ -3595,8 +3595,6 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
     // A zero-cost perturbation would act on the unweighted lambdas, i.e.
     // change which point of the optimal face is returned (M6a, S3 item 5).
     ds->entryPerturb = false;
-    ds->lazyEntryPerturb = false;
-    ds->postPerturb = false;
     // Primal tolerance 1e-9 (M6b replay, 6 traces): at 1e-7 the engine's
     // optimum leaves basic logicals up to tolP outside their (feastol-
     // widened) rows, and these LPs are badly conditioned (row duals ~1e6 on

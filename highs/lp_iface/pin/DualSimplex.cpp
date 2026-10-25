@@ -209,9 +209,6 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_PERTURB")) {
     const int mode = std::atoi(e);
     entryPerturb = mode != 0;
-    lazyEntryPerturb = mode == 2;
-    postPerturb = mode == 4;
-    if (postPerturb) entryPerturb = false;
   }
   if (const char* e = std::getenv("HBS_PIN_PERTURB_ZEROCOST")) perturbZeroCostOnly = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_UNIFORM")) perturbUniform = std::atoi(e) != 0;
@@ -4100,17 +4097,16 @@ void DualSimplex::perturbAtEntry(bool repair) {
 
 PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
   DualState& s = state_;
-  postPerturbDone_ = false;
   logEntryInfeas_ = int(s.infeasList.size());
   logEntryShifts_ = counters_.entryShifts;
   logEntryCold_ = coldEntry_;
   perturbFreeAborted_ = false;
   const bool freeSticky = (perturbFreeAbort >= 4 && perturbFreeStructural_) ||
                           ((perturbFreeAbort == 3 || perturbFreeAbort == 4) && perturbFreeSticky_);
-  if (freeSticky && entryPerturb && !lazyEntryPerturb && s.valid && !s.infeasList.empty()) {
+  if (freeSticky && entryPerturb && s.valid && !s.infeasList.empty()) {
     perturbFreeAborted_ = true;  // as dropped: no tie ladder either
     ++counters_.perturbFreeSkips;
-  } else if (entryPerturb && !lazyEntryPerturb && s.valid && !s.infeasList.empty() &&
+  } else if (entryPerturb && s.valid && !s.infeasList.empty() &&
       (perturbColdSolves || !coldEntry_) && (perturbMaxRows <= 0 || m_ < perturbMaxRows)) {
     perturbAtEntry();
   }
@@ -4301,15 +4297,6 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         // still at their bound move to the true side (primal infeasibility,
         // the loop continues) and are shifted when wrong-signed.
         releaseAllArtificial(true);
-        continue;
-      }
-      if (postPerturb && !postPerturbDone_ && s.shifted.empty() && s.wrongSign.empty()) {
-        postPerturbDone_ = true;
-        perturbAtEntry(false);
-        if (!dualFeasible()) {
-          const int pc = cleanupPrimal(req);
-          if (endPrimal(pc, res)) return res;
-        }
         continue;
       }
       if (!s.shifted.empty()) {
@@ -4556,20 +4543,14 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     s.w[size_t(r)] = std::max(wr, tol_.weightMin);
     // PRICE.
     { CycleScope cs_(counters_.cycles[3]); price(rho_); }
-    // Cost perturbation of ratio-test candidates.  Entry perturbation
-    // (lazy form): a structural candidate not yet shifted gets its entry
-    // shift (perturbMagEntry, sign of its feasible direction) now; since the dual path reads d_j only through the ratio
-    // test, this equals shifting every eligible column at entry.  Local
-    // perturbation of tied candidates (degeneracy ladder) covers the rest.
-    const bool lazyEntry = entryPerturb && lazyEntryPerturb;
+    // Cost perturbation of tied ratio-test candidates (degeneracy ladder).
     const double candTol = tol_.candidate;
-    if (lazyEntry) perturbMagRefresh();
     const double harrisF = harrisRamp ? 0.5 + 0.49 * std::min(itersSinceRefactor_, 100) / 100.0 : 0.99;
     bool ties = perturbTies && degenerateSteps_ >= perturbAfterDegenerate &&
                 !(perturbFreeAbort >= 2 && perturbFreeAborted_) && !tieLadderOff_;
     const bool pinGate = ties && tiePinnedGate && (tiePinnedMinRows <= 0 || m_ >= tiePinnedMinRows);
     bool ladderDone = false;
-    if (pinGate && !lazyEntry) {
+    if (pinGate) {
       // R19: one pass collects the ladder's shifts and looks for a
       // candidate the ladder does not shift that pins the dual step at zero
       // (tieStepPinned); the shifts are applied only when nothing pins it.
@@ -4698,7 +4679,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         ++counters_.tieLadderSolves;
       }
     }
-    if (lazyEntry || (ties && !ladderDone)) {
+    if (ties && !ladderDone) {
       CycleScope ts_(counters_.extraCycles[15]);
       const double tieScale =
           perturbScaleLarge > 0 && perturbMaxRows > 0 && m_ >= perturbMaxRows ? perturbScaleLarge : perturbScale;
@@ -4710,13 +4691,6 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
         const uint8_t st = s.status[size_t(j)];
         const double ahat = sign * av[j];
         if (!((st == kVarLower && ahat > cand) || (st == kVarUpper && ahat < -cand))) continue;
-        if (lazyEntry && j < n_) {
-          if (s.cost[size_t(j)] != baseCost_[size_t(j)]) continue;
-          const double xi = perturbMag_[size_t(j)];
-          if (xi > 0) addShift(j, st == kVarLower ? xi : -xi, &counters_.entryShifts);
-          continue;
-        }
-        if (!ties) continue;
         if (s.cost[size_t(j)] != baseCost_[size_t(j)]) continue;
         const double tolDj = tolD_[size_t(j)];
         if (std::fabs(s.d[size_t(j)]) > tolDj) continue;

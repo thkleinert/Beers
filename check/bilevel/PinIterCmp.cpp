@@ -175,7 +175,7 @@ struct Knob {
        [](pinlp::DualSimplex& d, double v) { d.field = decltype(d.field)(v); }}
 const std::vector<Knob>& knobTable() {
   static const std::vector<Knob> t = {
-      PIN_KNOB(entryPerturb),          PIN_KNOB(lazyEntryPerturb),   PIN_KNOB(perturbScaled),
+      PIN_KNOB(entryPerturb),          PIN_KNOB(perturbScaled),
       PIN_KNOB(perturbTies),           PIN_KNOB(harrisRamp),         PIN_KNOB(perturbColdSolves),
       PIN_KNOB(exchangeRestore),       PIN_KNOB(perturbZeroCostOnly), PIN_KNOB(entryPerturbMultiplier),
       PIN_KNOB(dualPhase1),            PIN_KNOB(tieBreak),           PIN_KNOB(perturbAfterDegenerate),

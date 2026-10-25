@@ -634,11 +634,6 @@ class DualSimplex {
   // (HBS_PIN_PERTURB_DENSITY=1; DEFAULT off: with sign 2 the A3 panel gave
   // 1.13x with it and 1.06x without, see pin_node_lp.md).
   bool perturbDensityWeight = false;
-  // Lazy form: a structural is shifted (status direction, fresh random
-  // value, entryPerturbBase) at its first ratio-test candidacy in the solve
-  // (O(candidates); replay: OR30 warm iterations 15.0k vs 18.9k without,
-  // general30 nodes 7.8-8.8k).
-  bool lazyEntryPerturb = false;
   // perturbZeroCostOnly (default, HBS_PIN_PERTURB_ZEROCOST) perturbs only
   // zero-cost structurals (the dual block of a KKT model).
   bool perturbZeroCostOnly = true;
@@ -808,13 +803,6 @@ class DualSimplex {
   // HBS_PIN_PERTURB_UNIFORM=1: entry perturbation with mu_j = 0 (no random
   // component).
   bool perturbUniform = false;
-  // HBS_PIN_PERTURB=4 (S2): no entry perturbation; at the first optimal
-  // point of a solve apply the same perturbation and walk the optimal face
-  // with primal cleanup pivots (post-solve vertex selection), then remove
-  // it as usual.
-  bool postPerturb = false;
-  bool postPerturbDone_ = false;
-  double entryPerturbBase = 1e-6;
   uint64_t perturbSeed = 0;
   bool perturbTies = true;
   double perturbScale = 100.0;
