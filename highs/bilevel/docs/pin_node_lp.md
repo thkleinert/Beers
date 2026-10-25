@@ -269,10 +269,8 @@ the campaign's `N-sparse-nla-design.md` (Addenda A, C) and
   a plunge start re-requested after a 130-250-record dive (OR5x500: the
   root 240 times; OR30: 475 misses). The byte bound evicts recent,
   frequent, path, plunge, then root entries. `HBS_PIN_CACHE_POLICY=lru`
-  restores the plain LRU; `HBS_PIN_CACHE_PATH=1` adds an opt-in class for
-  the live state's last 256 checkpointed ancestors (measured: it removes
-  the same misses but retains up to 256 unrequested dive states, cap6000
-  -4% node rate); `HBS_PIN_CACHE_LOG=1|2|3` traces the cache.
+  restores the plain LRU (an ancestor-path class, `HBS_PIN_CACHE_PATH`,
+  was removed in R55); `HBS_PIN_CACHE_LOG=1|2|3` traces the cache.
   Shared checkpoints (M4): a state reached from its base only by zero-pivot
   solves shares the base and is restored by a full bound diff
   (`HBS_PIN_SHARE_INEXACT=0` copies it instead). R3 verified the seam with

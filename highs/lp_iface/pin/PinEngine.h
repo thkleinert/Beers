@@ -226,9 +226,6 @@ class PinEngine {
   uint64_t hash = 0;
   // Edit-log epoch this state is relative to (maintained by the caller).
   uint64_t logEpoch = 0;
-  // Serial of the nearest checkpointed ancestor-or-self state (0: none),
-  // maintained by the caller's checkpoint cache; derived engines inherit it.
-  uint64_t anchor = 0;
 
   size_t bytes() const;
   // An upper bound of bytes() for every engine of workspace `ws` (R40).

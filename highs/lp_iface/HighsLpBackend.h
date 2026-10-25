@@ -700,21 +700,16 @@ class HighsLpBackend : public LpSolverInterface {
   // 130-250-record dive: OR5x500 the root 240 times, OR30 475 misses of 78
   // plunge starts.  The tree's LpBasis lifetimes are not observable here
   // (plain struct), so these tiers stand in for "basis still held".
-  // Opt-in path class (HBS_PIN_CACHE_PATH=1): the live state's checkpointed
-  // ancestors (pin_parent_ links each record to its nearest recorded
-  // ancestor; engines carry the anchor), up to pin_cache_path_len_; it
-  // removes the same misses but keeps deep dives' unrequested states.
-  // All classes share the hard 64 MiB bound, evicting recent, frequent,
-  // path, plunge, then root entries.
+  // All classes share the byte bound, evicting recent, frequent, plunge,
+  // then root entries.
   struct PinCheckpoint {
     uint64_t hash; std::shared_ptr<PinNodeEngine> state;
     uint64_t serial;  // sparse engine serial (0: other engines)
     uint8_t tier; int32_t hits;
     int64_t record;   // insertion count when stored (age = records since)
-    bool path;        // on the live state's ancestor chain
   };
   static const size_t kPinCacheRecent = 128, kPinCacheFrequent = 16, kPinCacheRoot = 2;
-  static const size_t kPinCachePath = 256, kPinCachePlunge = 4;
+  static const size_t kPinCachePlunge = 4;
   static const int64_t kPinCacheFar = 64;  // restore of a checkpoint this many records old
   mutable int64_t pin_records_ = 0;        // insertions so far
   mutable bool pin_plunge_next_ = false;   // the next record starts a plunge
@@ -722,13 +717,6 @@ class HighsLpBackend : public LpSolverInterface {
   // 1 self, 2 tag, 3 same, 4 hash, 5 miss) and the checkpoint's age.
   mutable int pin_last_lookup_ = 0;
   mutable int64_t pin_last_lookup_age_ = -1;
-  mutable std::unordered_map<uint64_t, uint64_t> pin_parent_;  // record -> recorded ancestor
-  // The live state's checkpointed ancestors, oldest first, at most
-  // pin_cache_path_len_; maintained incrementally (extend on a record, cut
-  // on a backtrack) and mirrored in PinCheckpoint::path.
-  mutable std::vector<uint64_t> pin_chain_, pin_chain_scratch_;
-  void pinChainUpdate() const;
-  void pinChainFlags(const std::vector<uint64_t>& serials, bool on) const;
   // Byte bound (M4f): max(kPinCacheBytes, min(kPinCacheMaxBytes,
   // kPinCacheScale x the largest entry's bytes)); HBS_PIN_CACHE_MB fixes it.
   static const size_t kPinCacheBytes = size_t(64) << 20;
@@ -738,16 +726,10 @@ class HighsLpBackend : public LpSolverInterface {
   size_t pinCacheByteLimit(size_t largest) const;
   void pinCacheInsert(uint64_t hash) const;   // pin_ as the most recent entry
   void pinCacheHit(size_t i) const;            // entry i served a request
-  void pinCacheResetChain() const {
-    pin_chain_.clear();
-    for (auto& e : pin_cache_) e.path = false;
-  }
   void pinCacheTrim() const;
   mutable uint64_t pin_cache_generation_ = 0;  // generation of the last root entry
   int pin_cache_policy_ = 1;                   // 0 plain LRU (HBS_PIN_CACHE_POLICY=lru)
   size_t pin_cache_recent_ = kPinCacheRecent;  // HBS_PIN_CACHE_ENTRIES
-  bool pin_cache_path_ = false;                // HBS_PIN_CACHE_PATH=1: path class
-  size_t pin_cache_path_len_ = kPinCachePath;  // HBS_PIN_CACHE_PATH_LEN
   // Checkpoint-cache trace (env HBS_PIN_CACHE_LOG=1 summary, =2 per miss).
   // Ages are in cache records (insertions); the LRU stack distance of a
   // tagged lookup (distinct entries touched since this serial was last
@@ -760,7 +742,7 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t evictions = 0, evictions_by_bytes = 0, clears = 0;
     int64_t hit_age[8] = {0}, miss_age[8] = {0}, distance[9] = {0};
     double record_bytes = 0; size_t max_record_bytes = 0, peak_cache_bytes = 0;
-    size_t max_path = 0, max_entries = 0;  // path-class entries / cache size
+    size_t max_entries = 0;  // cache size
     struct Info { int64_t stored = -1, evicted = -1, touch = -1; int32_t requests = 0, misses = 0; };
     std::unordered_map<uint64_t, Info> info;
     std::vector<int32_t> fenwick;  // marks the last touch of each serial

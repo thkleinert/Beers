@@ -393,10 +393,6 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
     }
   if (const char* policy_env = std::getenv("HBS_PIN_CACHE_POLICY"))
     pin_cache_policy_ = std::string(policy_env) == "lru" ? 0 : 1;
-  if (const char* path_env = std::getenv("HBS_PIN_CACHE_PATH"))
-    pin_cache_path_ = std::string(path_env) == "1";
-  if (const char* len_env = std::getenv("HBS_PIN_CACHE_PATH_LEN"))
-    pin_cache_path_len_ = std::max<size_t>(1, size_t(std::atoll(len_env)));
   if (const char* entries_env = std::getenv("HBS_PIN_CACHE_ENTRIES"))
     pin_cache_recent_ = std::max<size_t>(1, size_t(std::atoll(entries_env)));
   if (const char* mb_env = std::getenv("HBS_PIN_CACHE_MB"))
@@ -785,12 +781,12 @@ void HighsLpBackend::reportPinTrace() const {
     for (int k = 0; k < n; ++k) out += (k ? "," : "") + std::to_string(h[k]);
     return out;
   };
-  std::fprintf(stderr, "PIN_CACHE_TRACE get_basis=%lld records=%lld lookups=%lld untagged=%lld stale_generation=%lld miss_evicted=%lld miss_never=%lld miss_cleared=%lld evictions=%lld by_bytes=%lld clears=%lld record_kb=%.1f max_record_kb=%.1f peak_cache_mb=%.1f max_entries=%zu max_path=%zu serials_requested=%lld multi_requested=%lld max_requests=%lld serials_missed=%lld top_missed=%lld(serial %llu stored %lld)\n",
+  std::fprintf(stderr, "PIN_CACHE_TRACE get_basis=%lld records=%lld lookups=%lld untagged=%lld stale_generation=%lld miss_evicted=%lld miss_never=%lld miss_cleared=%lld evictions=%lld by_bytes=%lld clears=%lld record_kb=%.1f max_record_kb=%.1f peak_cache_mb=%.1f max_entries=%zu serials_requested=%lld multi_requested=%lld max_requests=%lld serials_missed=%lld top_missed=%lld(serial %llu stored %lld)\n",
                (long long)t.get_basis, (long long)t.records, (long long)t.lookups, (long long)t.untagged,
                (long long)t.stale_generation, (long long)t.miss_evicted, (long long)t.miss_never,
                (long long)t.miss_cleared, (long long)t.evictions, (long long)t.evictions_by_bytes,
                (long long)t.clears, t.records ? t.record_bytes / t.records / 1024 : 0.0,
-               t.max_record_bytes / 1024.0, t.peak_cache_bytes / 1048576.0, t.max_entries, t.max_path, (long long)requested,
+               t.max_record_bytes / 1024.0, t.peak_cache_bytes / 1048576.0, t.max_entries, (long long)requested,
                (long long)multi, (long long)max_requests, (long long)missed, (long long)top, (unsigned long long)top_serial, (long long)top_stored);
   std::fprintf(stderr, "PIN_CACHE_AGES buckets=<=32,64,128,256,512,1k,4k,more hit_age=%s miss_age=%s lru_distance=%s,untouched:%lld\n",
                hist(t.hit_age, 8).c_str(), hist(t.miss_age, 8).c_str(), hist(t.distance, 8).c_str(),
@@ -807,18 +803,13 @@ void HighsLpBackend::pinCacheInsert(uint64_t hash) const {
       if (engine->generation()!=pin_cache_generation_) {
         tier=2; pin_cache_generation_=engine->generation();
       }
-      if (pin_cache_path_ && engine->anchor!=serial) {
-        if (pin_parent_.size()>(size_t(1)<<20)) { pin_parent_.clear(); pinCacheResetChain(); }  // memory bound
-        pin_parent_[serial]=engine->anchor;
-      }
     }
-    engine->anchor=serial;
     // A buffer handed out mutably may have been replaced (R40 bound).
     engine->noteExportBytes();
   }
   if (pin_cache_policy_ && pin_plunge_next_ && tier==0) tier=3;
   pin_plunge_next_=false;
-  pin_cache_.push_back(PinCheckpoint{hash,pin_,serial,tier,0,pin_records_++,false});
+  pin_cache_.push_back(PinCheckpoint{hash,pin_,serial,tier,0,pin_records_++});
   if (pin_trace_.level && serial) {
     PinCacheTrace& t=pin_trace_;
     t.touch(serial);
@@ -847,59 +838,6 @@ void HighsLpBackend::pinCacheHit(size_t i) const {
   pin_cache_.push_back(entry);
 }
 
-void HighsLpBackend::pinChainFlags(const std::vector<uint64_t>& serials, bool on) const {
-  if (serials.empty()) return;
-  if (serials.size()==1) {  // usually the newest entry: scan from the back
-    for (size_t i=pin_cache_.size();i>0;--i)
-      if (pin_cache_[i-1].serial==serials[0]) { pin_cache_[i-1].path=on; break; }
-    return;
-  }
-  pin_chain_scratch_=serials;
-  std::sort(pin_chain_scratch_.begin(),pin_chain_scratch_.end());
-  for (auto& e:pin_cache_)
-    if (e.serial && std::binary_search(pin_chain_scratch_.begin(),pin_chain_scratch_.end(),e.serial))
-      e.path=on;
-}
-
-void HighsLpBackend::pinChainUpdate() const {
-  if (!pin_cache_path_) return;
-  const uint64_t a=pin_cache_policy_ && pin_ && pin_->isSparse() ? pin_->sparse()->anchor : 0;
-  std::vector<uint64_t>& chain=pin_chain_;
-  if (!chain.empty() && a==chain.back()) return;
-  // Cut back to `to` (an element of the chain), clearing the flags.
-  auto cut=[&](std::vector<uint64_t>::iterator to) {
-    std::vector<uint64_t> gone(to+1,chain.end());
-    chain.erase(to+1,chain.end());
-    pinChainFlags(gone,false);
-  };
-  auto push=[&](uint64_t s) {
-    chain.push_back(s); pinChainFlags({s},true);
-    if (chain.size()>pin_cache_path_len_) {
-      pinChainFlags({chain.front()},false); chain.erase(chain.begin());
-    }
-  };
-  if (!a) { pinChainFlags(chain,false); chain.clear(); return; }
-  auto it=std::find(chain.rbegin(),chain.rend(),a);
-  if (it!=chain.rend()) { cut(it.base()-1); return; }  // back at an ancestor
-  const auto p=pin_parent_.find(a);
-  if (p!=pin_parent_.end() && p->second) {
-    auto q=std::find(chain.rbegin(),chain.rend(),p->second);
-    if (q!=chain.rend()) { cut(q.base()-1); push(a); return; }  // one record deeper
-  }
-  // Rebuild from the parent links.
-  std::vector<uint64_t> fresh;
-  for (uint64_t b=a; b && fresh.size()<pin_cache_path_len_;) {
-    fresh.push_back(b);
-    const auto f=pin_parent_.find(b);
-    if (f==pin_parent_.end()) break;
-    b=f->second;
-  }
-  std::reverse(fresh.begin(),fresh.end());
-  for (auto& e:pin_cache_) e.path=false;
-  chain.swap(fresh);
-  pinChainFlags(chain,true);
-}
-
 size_t HighsLpBackend::pinCacheByteLimit(size_t largest) const {
   if (pin_cache_bytes_fixed_) return pin_cache_bytes_fixed_;
   // M4f: scaled with the LP: room for kPinCacheScale checkpoints of the
@@ -910,10 +848,8 @@ size_t HighsLpBackend::pinCacheByteLimit(size_t largest) const {
 }
 
 void HighsLpBackend::pinCacheTrim() const {
-  pinChainUpdate();
-  // Classes: 0 recent, 1 frequent, 2 root, 3 plunge (tiers), 4 path
-  // (ancestors of the live state in tier 0 or 1).
-  auto cls=[](const PinCheckpoint& e) -> int { return e.tier<2 && e.path ? 4 : e.tier; };
+  // Classes: 0 recent, 1 frequent, 2 root, 3 plunge (tiers).
+  auto cls=[](const PinCheckpoint& e) -> int { return e.tier; };
   // Over-full root and plunge tiers demote their least recent entry to
   // tier 0 (it keeps its LRU position: the next tier-0 victim).
   const size_t cap[4]={0,0,kPinCacheRoot,kPinCachePlunge};
@@ -931,7 +867,7 @@ void HighsLpBackend::pinCacheTrim() const {
   // 100-row LPs) is skipped; the count bound evicts exactly as below.
   if (!pin_trace_.level && !pin_cache_bytes_fixed_ && pinSparse() && pin_ws_ &&
       pin_cache_.size() <= kPinCacheBytes/pinlp::PinEngine::bytesBound(*pin_ws_)) {
-    size_t count[5]={0,0,0,0,0};
+    size_t count[4]={0,0,0,0};
     for (const auto& item:pin_cache_) ++count[cls(item)];
     demote(count);
     while (count[0]>pin_cache_recent_) {
@@ -944,7 +880,7 @@ void HighsLpBackend::pinCacheTrim() const {
     }
     return;
   }
-  size_t count[5]={0,0,0,0,0}, bytes=0;
+  size_t count[4]={0,0,0,0}, bytes=0;
   size_t largest=0;
   for (const auto& item:pin_cache_) {
     ++count[cls(item)];
@@ -954,16 +890,15 @@ void HighsLpBackend::pinCacheTrim() const {
   if (pin_trace_.level) {
     PinCacheTrace& t=pin_trace_;
     t.peak_cache_bytes=std::max(t.peak_cache_bytes,bytes);
-    t.max_path=std::max(t.max_path,count[4]);
     t.max_entries=std::max(t.max_entries,pin_cache_.size());
   }
   demote(count);
-  // Count bound: tier 0 only.  Byte bound: recent, frequent, path, plunge, root.
-  static const int kByteOrder[5]={0,1,4,3,2};
+  // Count bound: tier 0 only.  Byte bound: recent, frequent, plunge, root.
+  static const int kByteOrder[4]={0,1,3,2};
   const size_t limit=pinCacheByteLimit(largest);
   while (count[0]>pin_cache_recent_ || bytes>limit) {
     size_t victim=pin_cache_.size();
-    for (int k=0;k<5 && victim==pin_cache_.size();++k) {
+    for (int k=0;k<4 && victim==pin_cache_.size();++k) {
       const int c=kByteOrder[k];
       if (!count[c] || (c>0 && bytes<=limit)) continue;
       for (size_t i=0;i<pin_cache_.size();++i)
@@ -1120,8 +1055,6 @@ void HighsLpBackend::dropNodePinState() {
   notePinStructuralDrop(&PinNodeStats::drops_all);
   abandonPin();
   saved_pin_.reset();
-  pin_parent_.clear();
-  pinCacheResetChain();
   if (pin_trace_.level && !pin_cache_.empty()) {
     ++pin_trace_.clears;
     pin_trace_.info.clear();
@@ -2492,8 +2425,6 @@ LpReturn HighsLpBackend::setBasis(const LpBasis& basis) {
     // follows on abandonPin (which syncs from the engine's statuses).
     pin_=std::make_shared<PinNodeEngine>(
         std::unique_ptr<pinlp::PinEngine>(new pinlp::PinEngine(pin_ws_, basis)));
-    // Its ancestry is the requested checkpoint's (kept in pin_parent_).
-    if (tagged) pin_->sparse()->anchor=serial;
     pin_plunge_next_=true;
     invalidatePinResult();
     if (pin_trace_.level) tracePinLookup(tagged,serial,4);

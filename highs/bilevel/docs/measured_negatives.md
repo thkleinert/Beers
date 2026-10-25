@@ -1271,6 +1271,11 @@ value is deleted); defaults bitwise unchanged against `fc78ff64e` (report
   separation LP (neos-933966 8.8-11.5 -> 6.1-8.0 s); the root cut loop can
   follow another degenerate vertex (general30-10: 11 -> 13 rounds, another
   tree). Neutral on time, a tree reseed elsewhere; never campaigned.
+- **`HBS_PIN_CACHE_PATH`** (M4d; checkpoint-cache class for the live
+  state's checkpointed ancestors): removes OR30's misses (475 misses of 78
+  plunge starts) like the default plunge tier, but keeps up to 256
+  unrequested dive states: cap6000 node rate -4 %, up to 33 MB. Dominated
+  by the plunge tier.
 
 ## 2. Unsound reductions — do not re-enable
 
