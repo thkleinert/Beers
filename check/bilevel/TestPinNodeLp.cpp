@@ -1016,61 +1016,41 @@ void denseSequence(int rows,int repetitions,bool benchmark) {
   }
 }
 }
-// R6 cleanup lane, HBS_PIN_CLEANUP_SECONDARY=1: min l1 + l2 s.t.
+// Cleanup lane from a given optimal basis: min l1 + l2 s.t.
 // l1 + l2 - l3 = 1, l2 - l4 = 0 (feastol-widened, as the cleanup builds
 // them), l >= 0, l3 <= 5.  The start basis (l2, l4 basic) is min-gap optimal
 // at the lambda-heavy vertex (0, 1, 0, 1) of the face l1 + l2 = 1, l3 = 0;
-// the second stage must return its minimum-mass vertex (1, 0, 0, 0) and keep
-// the primary objective.
-void cleanupSecondary() {
-  for (const int mode : {0, 1}) {
-    setenv("HBS_PIN_CLEANUP_SECONDARY", mode ? "1" : "0", 1);
-    HighsLpBackend b;
-    b.enablePinNodeLp(true);
-    b.enablePinCleanup(true);
-    LpSettings settings; settings.method=LpMethod::kDualSimplex;
-    settings.presolve=LpToggle::kOff; settings.threads=LpThreads::kSerial;
-    settings.iteration_limit=10000;
-    check(b.configure(settings)!=LpReturn::kError,"secondary configure");
-    LpModel m;
-    m.num_col=4; m.num_row=2;
-    m.col_cost={1,1,0,0};
-    m.col_lower={0,0,0,0}; m.col_upper={kLpInf,kLpInf,5,kLpInf};
-    m.row_lower={1-1e-6,-1e-6}; m.row_upper={1+1e-6,1e-6};
-    m.a_start={0,1,3,4,5}; m.a_index={0,0,1,0,1}; m.a_value={1,1,1,-1,-1};
-    check(b.loadModel(m)!=LpReturn::kError,"secondary load");
-    LpBasis basis; basis.valid=true; basis.exact=true;
-    basis.col_status={LpBasisStatus::kLower,LpBasisStatus::kBasic,LpBasisStatus::kLower,LpBasisStatus::kBasic};
-    basis.row_status={LpBasisStatus::kLower,LpBasisStatus::kLower};
-    check(b.setBasis(basis)!=LpReturn::kError,"secondary basis");
-    LpSolveRequest r; r.method=LpMethod::kDualSimplex; r.presolve=LpToggle::kOff;
-    r.hints=kLpHintBilevelCleanup;
-    LpSolveResult result;
-    check(b.solve(r,result)!=LpReturn::kError,"secondary solve");
-    check(result.status==LpStatus::kOptimal,"secondary status");
-    check(std::fabs(result.objective-1)<=2e-6,"secondary objective");
-    check(b.pinCleanupStats().answered==1,"secondary answered by the lane");
-    const std::vector<double> x=b.colValues();
-    check(std::fabs(x[0]+x[1]-1)<=2e-6 && std::fabs(x[2])<=1e-9,"secondary keeps the primary optimum");
-    if (mode==0) {
-      check(std::fabs(x[1]-1)<=2e-6 && std::fabs(x[3]-1)<=3e-6,"secondary off: start vertex kept");
-    } else {
-      check(b.pinCleanupStats().sec_accepted==1,"secondary accepted");
-      check(std::fabs(x[1])<=2e-6 && std::fabs(x[3])<=2e-6 && std::fabs(x[0]-1)<=2e-6,"secondary: minimum-mass vertex");
-      // The next warm solve sends the model's bounds and costs back: with
-      // l1 at cost 3 the optimum moves to (0, 1, 0, 1), objective 1; with the
-      // mass costs left on l3, l4 it would stay at l1 = 1 (objective 3).
-      const LpIndex j0=0; const double c3=3;
-      check(b.changeColCosts(1,&j0,&c3)!=LpReturn::kError,"secondary cost edit");
-      result=LpSolveResult();
-      check(b.solve(r,result)!=LpReturn::kError,"secondary re-solve");
-      check(result.status==LpStatus::kOptimal && std::fabs(result.objective-1)<=2e-6,"secondary re-solve objective");
-      const std::vector<double> x2=b.colValues();
-      check(std::fabs(x2[0])<=1e-9 && std::fabs(x2[1]-1)<=2e-6,"secondary re-solve point");
-      check(b.pinCleanupStats().sec_accepted==2,"secondary accepted twice");
-    }
-  }
-  unsetenv("HBS_PIN_CLEANUP_SECONDARY");
+// the lane answers it and keeps that vertex (the R6 minimum-mass second
+// stage that moved it to (1, 0, 0, 0) is in Removed options).
+void cleanupStartVertex() {
+  HighsLpBackend b;
+  b.enablePinNodeLp(true);
+  b.enablePinCleanup(true);
+  LpSettings settings; settings.method=LpMethod::kDualSimplex;
+  settings.presolve=LpToggle::kOff; settings.threads=LpThreads::kSerial;
+  settings.iteration_limit=10000;
+  check(b.configure(settings)!=LpReturn::kError,"cleanup configure");
+  LpModel m;
+  m.num_col=4; m.num_row=2;
+  m.col_cost={1,1,0,0};
+  m.col_lower={0,0,0,0}; m.col_upper={kLpInf,kLpInf,5,kLpInf};
+  m.row_lower={1-1e-6,-1e-6}; m.row_upper={1+1e-6,1e-6};
+  m.a_start={0,1,3,4,5}; m.a_index={0,0,1,0,1}; m.a_value={1,1,1,-1,-1};
+  check(b.loadModel(m)!=LpReturn::kError,"cleanup load");
+  LpBasis basis; basis.valid=true; basis.exact=true;
+  basis.col_status={LpBasisStatus::kLower,LpBasisStatus::kBasic,LpBasisStatus::kLower,LpBasisStatus::kBasic};
+  basis.row_status={LpBasisStatus::kLower,LpBasisStatus::kLower};
+  check(b.setBasis(basis)!=LpReturn::kError,"cleanup basis");
+  LpSolveRequest r; r.method=LpMethod::kDualSimplex; r.presolve=LpToggle::kOff;
+  r.hints=kLpHintBilevelCleanup;
+  LpSolveResult result;
+  check(b.solve(r,result)!=LpReturn::kError,"cleanup solve");
+  check(result.status==LpStatus::kOptimal,"cleanup status");
+  check(std::fabs(result.objective-1)<=2e-6,"cleanup objective");
+  check(b.pinCleanupStats().answered==1,"cleanup answered by the lane");
+  const std::vector<double> x=b.colValues();
+  check(std::fabs(x[0]+x[1]-1)<=2e-6 && std::fabs(x[2])<=1e-9,"cleanup optimum");
+  check(std::fabs(x[1]-1)<=2e-6 && std::fabs(x[3]-1)<=3e-6,"cleanup: start vertex kept");
 }
 // The neutral route surface (LpSolverInterface: LpSolveResult::route,
 // saveIterateForHints / hintedIterateSaved / leaveHintedRoute), exercised
@@ -1166,7 +1146,7 @@ int main(int argc,char** argv) {
     sparseCacheTiers(false); sparseCacheTiers(true);
     sparseCachePlunge(false); sparseCachePlunge(true);
     EngineEnvironment environment("auto");
-    rawObjectiveEscape(); routingHints(); neutralRoutes(); cleanupSecondary(); engineSelector(); packedHarris(); revisedDevex(); testPinNodeCsrPricing(); testPinNodeAnchorProducts();
+    rawObjectiveEscape(); routingHints(); neutralRoutes(); cleanupStartVertex(); engineSelector(); packedHarris(); revisedDevex(); testPinNodeCsrPricing(); testPinNodeAnchorProducts();
     denseSequence(12,80,false); denseSequence(13,80,false);
     std::cout<<"Pin-node LP tests passed\n";
   }

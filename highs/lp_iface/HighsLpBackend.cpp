@@ -380,8 +380,6 @@ HighsLpBackend::HighsLpBackend(const HighsLpBackendConfig& config)
   pin_enabled_ = !pin_env || std::string(pin_env) == "1";
   const char* clean_env = std::getenv("HBS_PIN_CLEANUP");
   clean_enabled_ = pin_enabled_ && (!clean_env || std::string(clean_env) == "1");
-  if (const char* sec_env = std::getenv("HBS_PIN_CLEANUP_SECONDARY"))
-    clean_secondary_ = std::atoi(sec_env);
   if (const char* e = std::getenv("HBS_PIN_CLEANUP_CAP")) clean_cap_mult_ = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_CLEANUP_CAP_MIN")) clean_cap_min_ = std::atof(e);
   if (const char* trace_env = std::getenv("HBS_PIN_CACHE_LOG")) pin_trace_.level = std::atoi(trace_env);
@@ -3658,24 +3656,6 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
       ds->tolerances().extendMinBuild = std::max(0.0, std::atof(e));
     LpModel model;
     fromHighsLp(lp, model);
-    clean_mass_.clear();
-    if (clean_secondary_ == 3) {
-      // Mode 3: a static mass term on the engine's costs -- the min-gap LP
-      // becomes min (w + eps s)^T z with s_j = +1 on columns with lower >= 0,
-      // -1 on columns with upper <= 0 (load-time bounds), so the optimum is
-      // the minimum-mass point of the min-gap face up to eps x mass, from
-      // the same solve; the reported objective removes the term.
-      static const double eps = [] {
-        const char* e = std::getenv("HBS_PIN_CLEANUP_SECONDARY_EPS");
-        return e ? std::atof(e) : 1e-6;
-      }();
-      clean_mass_.assign(size_t(model.num_col), 0.0);
-      for (LpIndex j = 0; j < model.num_col; ++j) {
-        const double lo = model.col_lower[size_t(j)], up = model.col_upper[size_t(j)];
-        if (lo < up) clean_mass_[size_t(j)] = lo >= 0 ? eps : up <= 0 ? -eps : 0.0;
-        model.col_cost[size_t(j)] += clean_mass_[size_t(j)];
-      }
-    }
     if (!ds->load(model)) {
       clean_refused_ = true;
       return false;
@@ -3734,7 +3714,7 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
   pinlp::PinResult res;
   if (cold) {
     clean_edits_.full = true;
-    clean_edits_.colCost = cleanCosts();
+    clean_edits_.colCost = lp.col_cost_.data();
     LpBasis basis;  // invalid: slack basis
     if (request.start != LpStart::kCold && highs_.getBasis().valid)
       fromHighsBasis(highs_.getBasis(), basis);
@@ -3765,7 +3745,7 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
   } else {
     if (clean_overflow_) {
       clean_edits_.full = true;
-      clean_edits_.colCost = cleanCosts();
+      clean_edits_.colCost = lp.col_cost_.data();
       ++clean_stats_.full_edits;
     } else {
       for (LpIndex j : clean_dirty_[0])
@@ -3773,8 +3753,7 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
       for (LpIndex i : clean_dirty_[1])
         clean_edits_.rows.push_back({i, lp.row_lower_[size_t(i)], lp.row_upper_[size_t(i)]});
       for (LpIndex j : clean_dirty_[2])
-        clean_edits_.costs.push_back(
-            {j, lp.col_cost_[size_t(j)] + (clean_mass_.empty() ? 0.0 : clean_mass_[size_t(j)])});
+        clean_edits_.costs.push_back({j, lp.col_cost_[size_t(j)]});
       clean_stats_.edits_col += LpCount(clean_edits_.cols.size());
       clean_stats_.edits_row += LpCount(clean_edits_.rows.size());
       clean_stats_.edits_cost += LpCount(clean_edits_.costs.size());
@@ -3879,32 +3858,9 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
   }
   ++clean_stats_.answered;
   if (ds.hasState()) ds.getColValues(clean_x_);
-  if (!clean_mass_.empty() && res.status == pinlp::PinStatus::kOptimal &&
-      clean_x_.size() == clean_mass_.size()) {
-    // Report the min-gap objective (the mass term is the engine's only).
-    double mass = 0;
-    for (size_t j = 0; j < clean_x_.size(); ++j) mass += clean_mass_[j] * clean_x_[j];
-    result.objective -= mass;
-  }
-  if ((clean_secondary_ == 1 || clean_secondary_ == 2) && res.status == pinlp::PinStatus::kOptimal) {
-    pinlp::PinRequest sec = req;
-    sec.iterationLimit = req.iterationLimit < kLpCountInf
-                             ? std::max<LpCount>(1, req.iterationLimit - res.iterations)
-                             : kLpCountInf;
-    cleanSecondary(sec);
-  }
   clean_result_ = result;
   clean_current_ = true;
   return true;
-}
-
-const double* HighsLpBackend::cleanCosts() {
-  const HighsLp& lp = highs_.getLp();
-  if (clean_mass_.empty() || clean_mass_.size() != size_t(lp.num_col_)) return lp.col_cost_.data();
-  clean_cost_buf_.resize(clean_mass_.size());
-  for (size_t j = 0; j < clean_mass_.size(); ++j)
-    clean_cost_buf_[j] = lp.col_cost_[j] + clean_mass_[j];
-  return clean_cost_buf_.data();
 }
 
 void HighsLpBackend::markCleanRestore(int kind, LpIndex i) {
@@ -3918,138 +3874,6 @@ void HighsLpBackend::markCleanRestore(int kind, LpIndex i) {
   if (4 * (clean_dirty_[0].size() + clean_dirty_[1].size() + clean_dirty_[2].size()) >
       size_t(numCols() + numRows()))
     clean_overflow_ = true;
-}
-
-// Lexicographic second stage (R6, HBS_PIN_CLEANUP_SECONDARY=1).  The
-// min-gap optimum is a vertex of a large degenerate face; which vertex the
-// engine returns is a matter of its pivot path, and the branching rank reads
-// it.  Here the face is made explicit -- every nonbasic column / row whose
-// reduced cost / dual exceeds 1e-9 is fixed at its bound, so no feasible
-// move can change the primary objective by more than 1e-9 per unit -- and
-// primal phase 2 minimises the lambda mass sum_j sign_j z_j (sign +1 on
-// columns with lower >= 0, -1 on columns with upper <= 0, 0 on the rest)
-// from the current vertex, which stays feasible (only nonbasic bounds at
-// their values were edited).  The point replaces clean_x_ only if the
-// engine certifies Optimal and c^T z did not rise beyond 1e-9 relative;
-// the reported objective stays the primary one.  The edited bounds and
-// costs are marked dirty, so the next warm solve sends the model's own
-// values back (the engine keeps the face vertex as its start).
-void HighsLpBackend::cleanSecondary(const pinlp::PinRequest& primary) {
-  const auto start = std::chrono::steady_clock::now();
-  pinlp::DualSimplex& ds = *clean_ds_;
-  const HighsLp& lp = highs_.getLp();
-  const LpIndex n = lp.num_col_, m = lp.num_row_;
-  ++clean_stats_.sec_runs;
-  LpBasis basis;
-  ds.getBasis(basis);
-  if (!basis.valid || LpIndex(basis.col_status.size()) != n ||
-      LpIndex(basis.row_status.size()) != m)
-    return;
-  ds.getColDuals(clean_sec_d_);
-  ds.getRowDuals(clean_sec_y_);
-  ds.getRowValues(clean_sec_r_);
-  static const double fix_tol = [] {
-    const char* e = std::getenv("HBS_PIN_CLEANUP_SECONDARY_TOL");
-    return e ? std::atof(e) : 1e-9;
-  }();
-  // The branching rank reads the weighted (raw-violated) columns only: when
-  // each of them is nonbasic with a nonzero reduced cost it is fixed on the
-  // whole optimal face, so no face point ranks differently -- skip.
-  bool movable = false;
-  for (LpIndex j = 0; j < n && !movable; ++j) {
-    if (lp.col_cost_[size_t(j)] == 0 || lp.col_lower_[size_t(j)] == lp.col_upper_[size_t(j)]) continue;
-    movable = basis.col_status[size_t(j)] == LpBasisStatus::kBasic ||
-              !(std::fabs(clean_sec_d_[size_t(j)]) > fix_tol);
-  }
-  if (!movable) {
-    ++clean_stats_.sec_skipped;
-    return;
-  }
-  pinlp::PinEdits& e = clean_sec_edits_;
-  e.clear();
-  for (LpIndex j = 0; j < n; ++j) {
-    const LpBasisStatus st = basis.col_status[size_t(j)];
-    if (st == LpBasisStatus::kBasic) continue;
-    const double lo = lp.col_lower_[size_t(j)], up = lp.col_upper_[size_t(j)];
-    if (lo == up) continue;
-    const double d = clean_sec_d_[size_t(j)];
-    if (!(std::fabs(d) > fix_tol)) continue;
-    const double v = st == LpBasisStatus::kLower ? lo
-                     : st == LpBasisStatus::kUpper ? up
-                     : d > 0 ? lo : up;
-    if (!std::isfinite(v)) continue;
-    e.cols.push_back({j, v, v});
-  }
-  for (LpIndex i = 0; i < m; ++i) {
-    if (basis.row_status[size_t(i)] == LpBasisStatus::kBasic) continue;
-    const double lo = lp.row_lower_[size_t(i)], up = lp.row_upper_[size_t(i)];
-    if (lo == up) continue;
-    if (!(std::fabs(clean_sec_y_[size_t(i)]) > fix_tol)) continue;
-    const double r = clean_sec_r_[size_t(i)];
-    const double v = !std::isfinite(up) ? lo
-                     : !std::isfinite(lo) ? up
-                     : std::fabs(r - lo) <= std::fabs(r - up) ? lo : up;
-    if (!std::isfinite(v)) continue;
-    e.rows.push_back({i, v, v});
-  }
-  // Columns fixed above keep their cost (they cannot move); the cost edits
-  // touch the face's free columns only.
-  size_t next_fixed = 0;
-  for (LpIndex j = 0; j < n; ++j) {
-    if (next_fixed < e.cols.size() && e.cols[next_fixed].index == j) {
-      ++next_fixed;
-      continue;
-    }
-    const double lo = lp.col_lower_[size_t(j)], up = lp.col_upper_[size_t(j)];
-    const double c = lp.col_cost_[size_t(j)];
-    double c2 = 0;
-    if (lo < up) c2 = lo >= 0 ? 1.0 : up <= 0 ? -1.0 : 0.0;
-    // mode 2: mass of the unweighted columns only (weighted ones keep c).
-    if (clean_secondary_ == 2 && c != 0) c2 = c;
-    if (c2 != c) e.costs.push_back({j, c2});
-  }
-  clean_stats_.sec_fixed_cols += LpCount(e.cols.size());
-  clean_stats_.sec_fixed_rows += LpCount(e.rows.size());
-  clean_stats_.sec_costs += LpCount(e.costs.size());
-  pinlp::PinRequest req = primary;
-  req.method = pinlp::PinMethod::kPrimal;
-  req.cutoff = kLpInf;
-  const double work0 = ds.factor().iterationWork();
-  const pinlp::PinResult res = ds.solve(e, req);
-  // The next warm solve sends the model's bounds and costs back.
-  for (const pinlp::PinBoundEdit& b : e.cols) markCleanRestore(0, b.index);
-  for (const pinlp::PinBoundEdit& b : e.rows) markCleanRestore(1, b.index);
-  for (const pinlp::PinCostEdit& c : e.costs) markCleanRestore(2, c.index);
-  const double work = ds.factor().iterationWork();
-  if (work >= work0) {
-    const double ticks = kPinTicksPerWorkUnit * (work - work0);
-    pin_effort_ += ticks;
-    clean_stats_.ticks += ticks;
-  }
-  clean_work_seen_ = work;
-  clean_stats_.sec_iterations += res.iterations;
-  clean_stats_.iterations += res.iterations;
-  if (res.status != pinlp::PinStatus::kOptimal) {
-    ++clean_stats_.sec_not_optimal;
-    if (res.status != pinlp::PinStatus::kIterationLimit) clean_need_cold_ = true;
-  } else {
-    ds.getColValues(clean_sec_x_);
-    double c1 = 0, c2 = 0, moved = 0;
-    for (LpIndex j = 0; j < n; ++j) {
-      c1 += lp.col_cost_[size_t(j)] * clean_x_[size_t(j)];
-      c2 += lp.col_cost_[size_t(j)] * clean_sec_x_[size_t(j)];
-      moved = std::max(moved, std::fabs(clean_sec_x_[size_t(j)] - clean_x_[size_t(j)]));
-    }
-    if (c2 <= c1 + 1e-9 * std::max(1.0, std::fabs(c1))) {
-      ++clean_stats_.sec_accepted;
-      if (moved > 0) ++clean_stats_.sec_moved;
-      clean_x_.swap(clean_sec_x_);
-    } else {
-      ++clean_stats_.sec_objective_rejects;
-    }
-  }
-  clean_stats_.sec_seconds +=
-      std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 
 void HighsLpBackend::reportCleanLane() const {
@@ -4085,14 +3909,6 @@ void HighsLpBackend::reportCleanLane() const {
     std::fprintf(stderr, " primal_starts=%lld primal_start_iters=%lld primal_start_infeasible=%lld",
                  (long long)s.primal_starts, (long long)s.primal_start_iterations,
                  (long long)s.primal_start_infeasible);
-  if (s.sec_runs)
-    std::fprintf(stderr,
-                 " secondary=runs:%lld,skipped:%lld,accepted:%lld,moved:%lld,not_optimal:%lld,obj_rejects:%lld,"
-                 "iters:%lld,fixed_cols:%lld,fixed_rows:%lld,costs:%lld,seconds:%.6f",
-                 (long long)s.sec_runs, (long long)s.sec_skipped, (long long)s.sec_accepted, (long long)s.sec_moved,
-                 (long long)s.sec_not_optimal, (long long)s.sec_objective_rejects,
-                 (long long)s.sec_iterations, (long long)s.sec_fixed_cols,
-                 (long long)s.sec_fixed_rows, (long long)s.sec_costs, s.sec_seconds);
   std::fprintf(stderr, "\n");
   {
     // R23: kernel cycles of the lane engines (zero unless HBS_PIN_TIMERS=1).

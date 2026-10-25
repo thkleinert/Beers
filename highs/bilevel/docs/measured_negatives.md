@@ -1345,6 +1345,13 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   never run as arms. The engine members stay (the cleanup lane sets
   `strictFarkas`; `relaxedBound` is toggled where the exact bound is
   needed); only the environment switches are gone.
+- **`HBS_PIN_CLEANUP_SECONDARY`** (`_TOL`, `_EPS`; R6: minimum lambda-mass
+  vertex of the min-gap face after each Optimal cleanup solve, mode 3 as a
+  static cost term): pick agreement with the native cleanup up to 96-100 %
+  on 2AP05 / lseu / air05 / eilB101, but B&B geo vs off 1.08 over the
+  panel (eilB101 1.65, air04 1.21, 2AP05 1.14, lseu 0.80), lane cost per
+  call 1.4-2.8x; mode 3 inexact (eilB101 objective 430 vs 0, 24 % of
+  enigma objectives off by up to 0.9 %).
 
 ## 2. Unsound reductions — do not re-enable
 
