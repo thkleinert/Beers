@@ -532,9 +532,6 @@ class DualSimplex {
   Tolerances& tolerances() { return tol_; }
   const LpData& data() const { return lp_; }
   const BasisFactor& factor() const { return factor_; }
-  // R50: explicit dense B^{-1} on LPs with at most rows rows (BasisFactor::
-  // setDenseInverse; 0 off).
-  void setDenseInverse(int rows, int maxUpdates) { factor_.setDenseInverse(rows, maxUpdates); }
 
   // Knobs (experiments).
   // Cold restores (solveFromBasis on a live state) whose basic set differs

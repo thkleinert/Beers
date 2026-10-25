@@ -476,32 +476,7 @@ class BasisFactor {
   }
   bool hasFactor() const { return current_ != nullptr; }
   const FactorEpoch& epoch() const { return *current_; }
-  int numUpdates() const {
-    if (dinv_.valid) return dinv_.updates;
-    return current_ ? etaCount(*current_) : 0;
-  }
-  // R50 (opt-in, HBS_PIN_CLEANUP_DENSE): explicit inverse for small LPs.
-  // After each refactor of an epoch with m <= maxRows (full eta mode, no
-  // Forrest-Tomlin, no deferred rows, no row-event translation) B^{-1} is
-  // formed column by column from the fresh factor (m FTRANs) and stored
-  // dense, column-major; FTRAN, BTRAN and the updates then run on it
-  // (B'^{-1} = E B^{-1}, the rows in supp(alpha) of the columns whose row r
-  // entry is nonzero) and no etas are stored.  A refactor is due after
-  // maxUpdates updates.  Different summation order than the sparse path
-  // (different pivots).  Marks taken after a dense update are invalid
-  // (restore then fails and the caller cold-starts); a restore drops the
-  // dense inverse.  0 rows: off.
-  void setDenseInverse(int maxRows, int maxUpdates) {
-    denseRows_ = maxRows;
-    denseMaxUpdates_ = std::max(1, maxUpdates);
-    if (maxRows <= 0) dinv_.valid = false;
-  }
-  bool denseActive() const { return dinv_.valid; }
-  struct DenseStats {
-    int64_t builds = 0, solves = 0, updates = 0, rejected = 0;
-    uint64_t buildCycles = 0;  // rdtsc (HBS_PIN_TIMERS)
-  };
-  const DenseStats& denseStats() const { return dstats_; }
+  int numUpdates() const { return current_ ? etaCount(*current_) : 0; }
   // Live eta entries of the current epoch (either representation).
   int64_t liveEtaEntries() const { return current_ ? etaLive(*current_) : 0; }
   int liveEpochs() const;
@@ -689,28 +664,6 @@ class BasisFactor {
   static int64_t nonzeros(const IndexedVector& v);
   SolveWork work_stats_[kSolveClassCount];
   int64_t builds_ = 0, buildFill_ = 0;
-  // R50 dense inverse (setDenseInverse).
-  struct DenseInverse {
-    int m = 0;
-    DoubleArray a;  // column-major: a[p + i * m] = (B^{-1})_{p,i}
-    bool valid = false;
-    int updates = 0;
-  };
-  DenseInverse dinv_;
-  int denseRows_ = 0, denseMaxUpdates_ = 64;
-  DenseStats dstats_;
-  IndexedVector dRhs_, dOut_;
-  std::vector<int32_t> dIdx_;
-  // Nonzero columns of row dRowPos_ of the inverse as of update count
-  // dRowVer_ (recorded by a unit BTRAN, read by the next update).
-  std::vector<int32_t> dRowNz_;
-  int dRowPos_ = -1, dRowVer_ = -1, dRowCount_ = 0;
-  bool buildDenseBlocks();
-  void buildDense();
-  void denseColumn(const IndexedVector& rhs, IndexedVector& out);
-  void denseVariable(int j, IndexedVector& out);
-  void denseRow(IndexedVector& c, IndexedVector& y);
-  bool denseUpdate(int position, const IndexedVector& alphaCol);
   int64_t outerWorkTotal_ = 0;  // R36: noteIterationWork total (WorkParts::outer)
   int64_t scanWorkTotal_ = 0;   // R36: noteScanWork total (WorkParts::scan)
   int64_t lastPivots_ = 0;  // minor pivots reached by the current solve
