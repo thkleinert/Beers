@@ -2013,27 +2013,42 @@ bool BasisFactor::updateFt(int position, int q, const IndexedVector& alphaCol) {
     ++ftStats_.spikeRecomputed;
     ftComputeSpike(e, q);
   }
-  const int64_t nz = nonzeros(alphaCol);
-  ftStats_.alphaNnz += nz;
   // F5 numerator: what the PFI alternative would store (compact: the
-  // structural components only).
-  int64_t nzAlt = nz;
+  // structural components only).  R59: counted in the same pass as the
+  // nonzeros; the dense pass without data-dependent branches.
+  int64_t nz, nzAlt;
   if (e.ftAltCompact && ftMode_ == FtMode::kAuto) {
     const MinorUpdate& f = e.ftu;
     const int k0 = f.baseDim(), n = lp_->numCol();
     const double* const av = alphaCol.values();
-    nzAlt = 0;
-    auto countPos = [&](int r) {
-      if (av[r] == 0 || r == position) return;
-      const int piv = f.pivotOfPosition(r);
-      if (piv >= 0 && (piv < k0 || f.enteringOfPivot(piv) < n)) ++nzAlt;
-    };
+    nz = nzAlt = 0;
     if (alphaCol.indexed()) {
-      for (int a = 0, c = alphaCol.count(); a < c; ++a) countPos(alphaCol.index()[a]);
+      const int32_t* const idx = alphaCol.index();
+      for (int a = 0, c = alphaCol.count(); a < c; ++a) {
+        const int r = idx[a];
+        if (av[r] == 0) continue;
+        ++nz;
+        if (r == position) continue;
+        const int piv = f.pivotOfPosition(r);
+        if (piv >= 0 && (piv < k0 || f.enteringOfPivot(piv) < n)) ++nzAlt;
+      }
     } else {
-      for (int r = 0, m = alphaCol.dim(); r < m; ++r) countPos(r);
+      // A structural pivot at r: a base pivot, or an appended one whose
+      // entering variable is structural (the clamped id reads a valid slot
+      // whose value is ignored for base and logical positions).
+      const int32_t* const pop = f.pivotOfPositionData();
+      for (int r = 0, m = alphaCol.dim(); r < m; ++r) {
+        const int nzr = av[r] != 0;
+        const int piv = pop[r];
+        const int32_t ent = f.enteringOfPivot(std::max(piv, k0 - 1));
+        nz += nzr;
+        nzAlt += nzr & int(r != position) & int(piv >= 0) & (int(piv < k0) | int(ent < n));
+      }
     }
+  } else {
+    nz = nzAlt = nonzeros(alphaCol);
   }
+  ftStats_.alphaNnz += nz;
   const int64_t a0 = e.ftu.appendedEntries();
   if (ftAppend(e, position, q, pv, false) != FtAppend::kOk) {
     updateRejected_ = true;
