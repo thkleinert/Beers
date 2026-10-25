@@ -832,6 +832,35 @@ degenerate cleanup LPs and the trees move (panel B&B 0.997, nodes
 1.022; enigma-0.9 0.927 5 / 0, general30 0.965 5 / 0, against enigma-0.5
 1.034, lseu 1.027, cap6000 1.039); a vertex tie-break that makes both
 paths agree is the open item.
+R57 (`R57-engine-iteration-leftovers.md`, knob-free): the eta file's
+per-row index is one aligned pool with 16-byte entries and per-epoch
+generations instead of a vector per row, and the full-mode solves fold
+the clear and drop passes into their copy loops. Eta update 0.49-0.85x
+per pivot on the small LPs (enigma-0.9 2630 -> 1296 cycles), BTRAN
+0.88-0.96x, whole pivot 0.89-0.97x; 85 / 85 seed pairs identical, plain
+MIP and `-r mip-lp` identical; panel B&B 0.991 (13 / 2). The shared
+DSE / column FTRAN pass was built bitwise and measured 1.000, so it was
+dropped; no bitwise hot spot above about 3 % of a pivot remains in the
+full-mode kernels.
+R58 (`R58-face-lane-2.md`): six face-lane defaults, no new knob
+(`HBS_PIN_FACE_START=0` still restores the pre-R39 rule). The auto
+selector's face point is reused as the first face-branching node's
+point instead of being solved again (that second, zero-edit call was
+counted as a jump and ran 227-619 primal iterations on OR, and on
+neos-933966 hit the 1000-iteration cap and switched the start rule off);
+dives whose bound edits exceed (n + m) / 4 start from the node basis
+like jumps (OR30x500-0.50_5 475 -> 107 iterations); a failed node start
+restores the previous face basis and finishes with dual simplex; a face
+lane whose engine solves keep being declined goes native for that
+relaxation (only neos-933966 triggers it: 49.6 of its 71.9 face seconds
+were native finishes after the cap); face requests skip the quality
+measures (bitwise, 102 / 102); and the first face solve of a relaxation
+runs cold on the standard solver (neos 14 -> 7 s). Concurrent-arm
+panels, seeds 0-4: all instances B&B 0.989 (9 / 1), the 17 OR face
+cells 0.985 with 80 / 85 trees identical (OR10x500-0.50_6 0.80 on
+5 / 5 seeds, OR30x500-0.50_5 0.89), controls identical 25 / 25;
+neos-933966 face seconds 45 -> 26 at a node cap but nodes and gap at
+300 s unchanged (the node LPs absorb the time).
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
