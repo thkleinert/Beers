@@ -336,6 +336,42 @@ to OFF). **Floor the probe copy's tick charge from its parent's native
 sample**, **probe restore modes chain / base / optimal**: no change to the
 pass length.
 
+### Applying and undoing probe deductions; node-queue bookkeeping (R46, 2026-10-25)
+
+Shipped (bitwise, no knob): the empty-name-hash guard, the node queue's
+per-value buckets and the degenerate-dual candidates before mutable duals
+(see [pin_node_lp.md](pin_node_lp.md#node-queue-and-per-node-bookkeeping-r46-2026-10-25)).
+Measured and dropped (`~/benchmarks/pin-node-lp-20261018/reports/R46-probe-apply-undo-node-queue.md`;
+seed 0, anatomy buckets in two pairs per arm, PC-sampling profiles split by
+anatomy bucket): **Two-pass activity update for long columns** (all entries'
+HighsCDouble products and sums first, then the checks and marks in entry
+order, later entries restored from a save on an infeasible row): bitwise, but
+OR10x500-0.50_10 apply +0.3 s and undo +0.4 s (of 10.4 / 5.3 s).  **Selecting
+the moved side (minimal / maximal activity) by index instead of a branch on
+the entry's sign** for finite bound moves: bitwise, apply -1 %, undo 0 on
+OR10x500-0.50_10 / OR30x100-0.50_10 -- mispredictions are not the cost.
+**Plain-double activities** (the question of trading HighsCDouble for double
+with periodic exact recomputation), ceiling only with an unsound build that
+updates `activity = double(activity) + double(base) * a`: apply 10.3 -> 9.3 s
+and undo 5.3 -> 4.5 s on OR10x500-0.50_10 (1.8 % of B&B), 0.66 s of 55 s on
+OR30x100-0.50_10 (1.2 %), and the trees already move (probe fingerprints
+change) -- not worth a soundness argument for propagation that decides
+probe refutations.  This also corrects the R41 premise that the activity
+updates are bound by their HighsCDouble arithmetic: the arithmetic is 10-15 %
+of the update time; neither the instruction count (two-pass) nor the
+branches (index select) move the rest, which leaves the per-entry loads and
+stores of a row's state across its arrays (activities, infinity counts,
+capacity, queue flags, model and node row bounds).  **Skipping updates that no scan
+reads before the undo** (47 % of the forward entries on OR10x500-0.50_10, 29 %
+on OR30x100-0.50_10): not bitwise -- the original leaves `(a + d) - d` in the
+row's HighsCDouble, not `a`, and the infeasibility test and the marks read
+every update -- and its ceiling is bounded by the plain-double one above plus
+the per-entry bookkeeping a lazy scheme would replace by its own.  **Batching
+a probe pass's apply / undo**: same argument (the sequence of HighsCDouble
+operations per row is the result).  **A struct-of-row-state layout** (one
+cache line per row for activities, counts, capacity, flags): not measured; it
+touches every user of the activity arrays.
+
 ### Lambda-probe propagation: behaviour levers (R43, 2026-10-25)
 
 Shipped opt-in: `HBS_PROP_ROW_FIXPOINT` and `HBS_PROP_ROW_STALE_CAP` (see
