@@ -24,6 +24,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "lp_iface/pin/Tolerances.h"
@@ -51,6 +52,11 @@ class DoubleArray {
     data_[size_++] = v;
   }
   void clear() { size_ = 0; }
+  void swap(DoubleArray& other) noexcept {
+    std::swap(data_, other.data_);
+    std::swap(size_, other.size_);
+    std::swap(capacity_, other.capacity_);
+  }
   size_t size() const { return size_; }
   double* data() { return data_; }
   const double* data() const { return data_; }

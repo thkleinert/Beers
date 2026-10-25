@@ -271,6 +271,11 @@ struct Counters {
   int64_t perturbFreeSkips = 0;     // R2 solves left unperturbed by the sticky free-column rule
   int64_t entryPerturbations = 0;  // solves perturbed at entry
   int64_t entryShifts = 0;         // ... columns shifted
+  int64_t shadowSolves = 0;        // R45: solves that kept the shadow duals (perturbShadow)
+  int64_t shadowRemovals = 0;      // ... shift removals that took them (no BTRAN/PRICE)
+  int64_t perturbReuses = 0;       // R45: entry perturbations from the kept response (perturbReuse)
+  int64_t perturbReuseFixes = 0;   // ... basic columns whose perturbation changed (sparse BTRAN)
+  int64_t perturbReuseStale = 0;   // ... columns refreshed after a fixed spell
   int64_t cutoffChecks = 0;
   int64_t cutoffNoClaim = 0;     // ... L(y) not finite (infinite side)
   int64_t cutoffBelow = 0;       // ... finite L(y) at or below the cutoff
@@ -859,6 +864,27 @@ class DualSimplex {
   // 1.15x / 1.36x): they save per-solve work but lose the optimal-face
   // vertex the full entry perturbation selects.
   bool perturbBasic = true;
+  // R45 (HBS_PIN_PERTURB_SHADOW, default 0): shadow duals of the original
+  // costs.  When the entry perturbation is applied to a state without
+  // shifts, d is copied (shadowD_) and every dual pivot of the solve also
+  // updates the copy with its own step (d_q / alpha_q of the copy).  The
+  // shift removal then takes the copy instead of the BTRAN of dc_B and the
+  // PRICE, and the rows the perturbation's y move touched are not handed
+  // to the incremental verification (the copy's y moved only by the
+  // pivots).  Any other change of d (refactor or fresh values, phase 1,
+  // primal pivots, basis installs) drops the copy and the removal runs as
+  // before.  Same values in exact arithmetic, different rounding.
+  bool perturbShadow = false;
+  // R45 (HBS_PIN_PERTURB_REUSE=<k>, default 0): keep the entry
+  // perturbation's response Delta = d(xi) (the reduced costs of the cost
+  // vector xi alone: xi_j - a_j^T B^-T xi_B) through every dual pivot, and
+  // at the next solve's entry, when the basis is still the one Delta was
+  // carried to, apply it instead of the BTRAN of xi_B and the PRICE: only
+  // the perturbation changes since (columns fixed or released by bound
+  // edits) are corrected, a basic one by a sparse BTRAN.  At most k
+  // consecutive solves reuse it, then it is computed afresh.  Needs the
+  // shadow duals (perturbShadow) for the removal.
+  int perturbReuse = 0;
   int perturbMinInfeas = 0;
   bool perturbLazyStall = false;
   double perturbScale = 100.0;
@@ -1578,6 +1604,70 @@ class DualSimplex {
   int64_t perturbMagNnz_ = -1;
   bool perturbMagDensity_ = false;
   void perturbMagEntry(int j);
+  // R45: the structurals with perturbMag_ != 0 in ascending order (the
+  // entry perturbation visits only these; shiftOf is 0 elsewhere).
+  std::vector<int32_t> perturbCand_;
+  bool perturbCandValid_ = false;
+  uint64_t perturbCandVersion_ = 0;  // bumped at every rebuild
+  // R45 shadow duals (perturbShadow): valid from the entry perturbation to
+  // the shift removal while only dual pivots changed d; the rows the
+  // perturbation's y move would have marked for the verification wait in
+  // shadowRows_ (marked when the copy is dropped).
+  DoubleArray shadowD_;
+  std::vector<int32_t> shadowRows_;
+  bool shadowValid_ = false;
+  bool shadowRowsAll_ = false;  // the y move was not recorded (reused Delta)
+  void dropShadow() {
+    if (!shadowValid_) return;
+    shadowValid_ = false;
+    if (shadowRowsAll_) invalidateVerifyBase();
+    else
+      for (int32_t i : shadowRows_) touchDualRow(i);
+    shadowRows_.clear();
+    shadowRowsAll_ = false;
+  }
+  // R45 perturbation response (perturbReuse): pdD_ = d(xi) for the basis
+  // whose positional hash is pdHash_ (carried by the dual pivots),
+  // pdXi_[j] the signed xi_j it belongs to, pdStale_ the structurals that
+  // were fixed at some pivot since (not priced, so not carried).
+  DoubleArray pdD_;
+  std::vector<double> pdXi_;
+  std::vector<uint8_t> pdStaleMark_;
+  std::vector<int32_t> pdStale_;
+  uint64_t pdHash_ = 0;
+  uint64_t pdCandVersion_ = 0;
+  int pdReuses_ = 0;
+  bool pdValid_ = false;
+  static uint64_t pdMix(int r, int v) {
+    uint64_t h = (uint64_t(uint32_t(r)) << 32 | uint32_t(v)) * 0x9e3779b97f4a7c15ull;
+    h ^= h >> 29;
+    return h * 0xbf58476d1ce4e5b9ull;
+  }
+  uint64_t basisHash() const {
+    uint64_t h = 0;
+    for (int r = 0; r < m_; ++r) h += pdMix(r, state_.head[size_t(r)]);
+    return h;
+  }
+  void pdMarkStale(int j) {
+    if (!pdStaleMark_[size_t(j)]) {
+      pdStaleMark_[size_t(j)] = 1;
+      pdStale_.push_back(j);
+    }
+  }
+  void dropPerturbDelta() { pdValid_ = false; }
+  // Carries the shadow duals and the perturbation response through a dual
+  // pivot (alphaRow_ of the leaving row); returns the shadow step.
+#if defined(__GNUC__)
+  __attribute__((noinline))
+#endif
+  double carryPivot(int p, int q);
+  // R45 polish check: the last successful verification followed a polish
+  // check that found no basic beyond polishFraction * tolP (polishClean_),
+  // so the next check needs only the basics changed since (vDirtyVars_).
+  // polishCheckClean_ hands the result of this pass's check to the
+  // verification right after it (consumed there).
+  bool polishClean_ = false;
+  bool polishCheckClean_ = false;
   void perturbMagRefresh();
   int degenerateSteps_ = 0;
   bool tieLadderEngaged_ = false;

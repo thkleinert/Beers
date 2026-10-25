@@ -643,6 +643,55 @@ cap6000-0.9 29 -> 18 us, enigma-0.9 18 -> 10 us; redcost block on
 cap6000-0.9 3.6 -> 0.9 s (the engine copy it no longer makes moves to the
 next node LP, +1.7 s).  What remains of plunge is the domain backtrack's
 activity updates and the continuous-value keys beyond 16 per column side.
+## Per-solve costs on large KKT node LPs (R45, 2026-10-25)
+
+Anatomy at `bfc20eab9` (seed 0, node caps, throw-away rdtsc instrument;
+report `~/benchmarks/pin-node-lp-20261018/reports/R45-large-kkt-solve-costs.md`)
+of the 5k-10k-row node LPs: sp98ic / sp97ar (6.6k / 9.4k rows, 1.0-1.2
+iterations per solve, 1.1-1.6 ms) spend 80 % of a node solve outside the
+pivots -- the entry perturbation 245-337 us (shift loop 67-93, BTRAN +
+PRICE of the basic cost changes 123-171, repair scan 37-51), the shift
+removal 206-279 us (BTRAN + PRICE 114-147, wrong-sign scan 57-83), the
+incremental verification 278-381 us, the exit scan 106-152 us, the polish
+check 38-48 us; h80x6320d (9.1k rows, 23 iterations) 40 %, nw04 (7.7k rows,
+10 iterations) 38 % (its verification alone 1.1 ms: the pivots move y on
+rows of thousands of entries), neos-686190 (5.5k rows, 20 iterations) 18 %.
+The verification is not made dirty by the perturbation: 86 % of the rows
+the two BTRANs mark come back with dy = 0 exactly and are skipped; its cost
+is the pivot's own y move (sp98ic about 720 rows of rho, 1300 delta
+columns per pass), the same with or without a perturbation.
+
+Shipped without a knob (bitwise: status, nodes, LP and cleanup
+iterations, primal / dual bound, probe fingerprint identical on 85 / 85
+seed pairs of the 17-instance check set, seeds 0-4, and `-r mip-lp` 6 / 6;
+the tip again on seeds 0-1, 34 / 34):
+- the entry perturbation visits only the columns with a nonzero magnitude
+  (the candidate list is kept with the magnitude cache), in the same
+  order;
+- the polish check, after a clean check that was followed by a successful
+  verification, visits only the basics among the verification's dirty
+  variables and runs the marking pass only when one of them is beyond the
+  polish tolerance (sp98ic 38 -> 7 us, sp97ar 49 -> 10 us per solve);
+- the two opt-in carries below run out of line behind one test in the
+  dual update (inline they cost 0.5-1.5 % on the small trees when off).
+
+Paired B&B on identical trees (three rotated rounds): sp97ar 0.980,
+sp98ic 0.989, h80x6320d 0.997, ic97 0.989, lseu 0.993, the other small
+trees within 0.5 %.
+
+Opt-in, measured as the campaign candidate (`HBS_PIN_PERTURB_SHADOW=1
+HBS_PIN_PERTURB_REUSE=32`, solver_options): shadow duals of the original
+costs (a copy of d at the perturbation, updated by each dual pivot with its
+own step) replace the BTRAN + PRICE of the shift removal and keep the
+perturbation's rows out of the verification; the perturbation's response
+Delta = d(xi) is carried by the pivots and applied at the next entry
+instead of the BTRAN + PRICE while the basis is unchanged (0.86 of the
+sp98ic solves).  Paired anatomy: node solve sp98ic 1056 -> 788 us, sp97ar
+1553 -> 1201 us, h80x6320d 2073 -> 1876 us; B&B at a fixed node count
+sp98ic 0.91, sp97ar 0.91, h80x6320d 0.95.  13 instances x 5 seeds:
+solved B&B 0.951, time-limited nodes 1.068 (21 / 0 runs beyond 2 %), gap at
+the limit equal or smaller, 0 disagreements.  The trees change (rounding of
+the restored duals), so both stay off pending the campaign.
 
 ## Algorithmic sources of engine `sparse` (audit item 4, 2026-10-23)
 
