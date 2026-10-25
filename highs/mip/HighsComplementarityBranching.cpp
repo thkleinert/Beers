@@ -470,13 +470,13 @@ struct FaceCanonCounters {
                  "%lld,%lld edits col %lld row %lld path_cols %lld fix_flips "
                  "%lld row_fix_flips %lld same_point %lld t_bounds %.3f "
                  "t_edits %.3f t_solve %.3f t_extract %.3f node_starts %lld "
-                 "node_start_iters %lld node_start_offs %lld\n",
+                 "node_start_iters %lld node_start_offs %lld lane_native %lld\n",
                  lp.warm_solves, lp.hist[0], lp.hist[1], lp.hist[2], lp.hist[3],
                  lp.hist[4], lp.hist[5], lp.hist[6], lp.hist[7], lp.edit_cols,
                  lp.edit_rows, lp.path_cols, lp.fix_flips, lp.row_fix_flips,
                  lp.same_point, lp.t_bounds, lp.t_edits, lp.t_solve,
                  lp.t_extract, lp.node_starts, lp.node_start_iters,
-                 lp.node_start_offs);
+                 lp.node_start_offs, lp.lane_native);
     std::fflush(stdout);
   }
 };
@@ -670,6 +670,7 @@ class FaceCanonicalStrategy : public ComplementarityBranchingPointStrategy {
   HighsComplBranchPoint::Cleanup cleanup_;
   std::vector<double> point_;
   FaceCostCache cost_cache_;
+  bool decided_point_ = false;  // decide() solved this node's face LP
 };
 
 bool faceCanonTrialEnv() {
@@ -731,11 +732,16 @@ void FaceCanonicalStrategy::decide(const HighsComplBranchPointContext& ctx) {
   }
   if (ndense < mindense) on = false;
   HighsInt nviol_face = -1;
+  // The canonical point of this node goes to point_ (through the objective
+  // cache): prepare() branches on it when the rule turns on instead of
+  // solving the same face LP a second time (R58).
+  decided_point_ = false;
   if (on || std::getenv("HBS_FACE_CANON_AUTO_PROBE")) {
-    std::vector<double> fs;
     if (faceCanonPoint(mipsolver, *ctx.lp, (HighsInt)ctx.node_point.size(),
-                       mode_, fs))
-      nviol_face = countViolatedPairs(mipdata, fs, ctx.localdom);
+                       mode_, point_, &cost_cache_)) {
+      nviol_face = countViolatedPairs(mipdata, point_, ctx.localdom);
+      decided_point_ = true;
+    }
   }
   // Refined selector (ratio > 0): face excess >= ratio: on; else, with
   // HBS_FACE_CANON_AUTO_TRIAL_RATIO > 0 and face excess >= that: a
@@ -774,8 +780,12 @@ HighsComplBranchPoint FaceCanonicalStrategy::prepare(
   const HighsMipSolverData& mipdata = *mipsolver.mipdata_;
   HighsComplBranchPointSolveState& ss = ctx.solve_state;
   const bool lp_optimal = ctx.lp->optimal();
-  if (auto_select_ && ss.decision < 0 && !ctx.in_heuristic && lp_optimal)
+  // decide() leaves this node's canonical point in point_ (R58).
+  bool decided_here = false;
+  if (auto_select_ && ss.decision < 0 && !ctx.in_heuristic && lp_optimal) {
     decide(ctx);
+    decided_here = decided_point_;
+  }
   if (auto_select_ && ss.decision <= 0) return bp;
   static const int fc_maxdepth = [] {
     const char* e = std::getenv("HBS_FACE_CANON_MAXDEPTH");
@@ -797,7 +807,8 @@ HighsComplBranchPoint FaceCanonicalStrategy::prepare(
     ++fcs.gated;
     return bp;
   }
-  if (!faceCanonPoint(mipsolver, *ctx.lp, (HighsInt)ctx.node_point.size(),
+  if (!decided_here &&
+      !faceCanonPoint(mipsolver, *ctx.lp, (HighsInt)ctx.node_point.size(),
                       mode_, point_, &cost_cache_))
     return bp;
   // The violated-pair counts feed the trial and the HBS_FACE_CANON_STATS

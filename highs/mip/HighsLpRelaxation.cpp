@@ -983,6 +983,29 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
                            depth);
 }
 
+// Start rule of the face lane (HBS_PIN_FACE_START, R39; default 1).
+int HighsLpRelaxation::faceStartRule() {
+  static const int rule = [] {
+    const char* e = std::getenv("HBS_PIN_FACE_START");
+    return e ? std::atoi(e) : 1;
+  }();
+  return rule;
+}
+
+// A face solve whose node is not one level below the previous face solve's
+// node: a backtrack or a queue pop (R39).
+bool HighsLpRelaxation::faceJump(HighsInt depth) const {
+  return depth >= 0 && face_prev_depth_ >= 0 && depth != face_prev_depth_ + 1;
+}
+
+// A dive whose face moved as much as after a jump: bound edits on more than
+// a quarter of the columns and rows, the cleanup lane's own full-edit
+// threshold (R58).
+bool HighsLpRelaxation::faceMoved(HighsInt num_edits, HighsInt ncol,
+                                  HighsInt nrow) {
+  return 4 * (int64_t)num_edits > (int64_t)ncol + nrow;
+}
+
 // The face LP solve of faceCanonicalPoint: the face bounds already sit in
 // face_col_lower_ / ... ; the lane LP receives only the entries that changed
 // since its previous solve, or the whole LP on a rebuild with the node basis
@@ -1019,6 +1042,14 @@ bool HighsLpRelaxation::faceCanonicalLane(
   static const bool lane_stats = std::getenv("HBS_FACE_CANON_STATS") != nullptr;
   const auto te0 = lane_stats ? std::chrono::steady_clock::now() : t0;
   bool ready = false;
+  HighsInt num_edits = 0;  // bound edits sent on a warm call
+  // The relaxation's first face solve (the auto selector's) runs cold on
+  // the standard solver: from the node basis, dual simplex faces every
+  // dual-degenerate nonbasic of the optimal face with the face objective's
+  // wrong signs (neos-933966_0_100: 17350 iterations, 14 s, on every seed;
+  // cold 11917 iterations, 7 s; R58).  Later rebuilds keep the node basis.
+  const bool first_face_solve = face_prev_depth_ < 0 && rebuild;
+  face_prev_basis_.valid = false;
   if (rebuild) {
     ++stats.rebuilds;
     HighsLp hlp;
@@ -1037,39 +1068,55 @@ bool HighsLpRelaxation::faceCanonicalLane(
                            lprows[i].cutpoolindex};
     face_sig_nnz_ = (int64_t)lpsolver->numNonzeros();
     if (HighsLpBackend::loadHighsLpInto(L, std::move(hlp)) != LpReturn::kError) {
-      LpBasis lb;
-      lpsolver->getBasis(lb);
-      ready = L.setBasis(lb) != LpReturn::kError;
+      if (first_face_solve) {
+        L.clearSolverState();
+        ready = true;  // cold, see below
+      } else {
+        LpBasis lb;
+        lpsolver->getBasis(lb);
+        ready = L.setBasis(lb) != LpReturn::kError;
+      }
     }
   } else {
-    // Sparse diff against the lane LP's current bounds.
+    // Sparse diff against the lane LP's current bounds: both passes first,
+    // so the start rule below knows the edit count before anything is sent.
     ready = true;
-    for (int pass = 0; pass < 2 && ready; ++pass) {
+    for (int pass = 0; pass < 2; ++pass) {
       const HighsInt dim = pass == 0 ? ncol : nrow;
       const double* lo0 = pass == 0 ? L.colLowerData() : L.rowLowerData();
       const double* up0 = pass == 0 ? L.colUpperData() : L.rowUpperData();
       const std::vector<double>& lo = pass == 0 ? cl : rl;
       const std::vector<double>& up = pass == 0 ? cu : ru;
-      face_edit_index_.clear();
-      face_edit_lower_.clear();
-      face_edit_upper_.clear();
+      std::vector<LpIndex>& ix = pass == 0 ? face_edit_index_ : face_redit_index_;
+      std::vector<double>& el = pass == 0 ? face_edit_lower_ : face_redit_lower_;
+      std::vector<double>& eu = pass == 0 ? face_edit_upper_ : face_redit_upper_;
+      ix.clear();
+      el.clear();
+      eu.clear();
       for (HighsInt k = 0; k < dim; ++k)
         if (lo[k] != lo0[k] || up[k] != up0[k]) {
-          face_edit_index_.push_back((LpIndex)k);
-          face_edit_lower_.push_back(lo[k]);
-          face_edit_upper_.push_back(up[k]);
+          ix.push_back((LpIndex)k);
+          el.push_back(lo[k]);
+          eu.push_back(up[k]);
         }
-      if (face_edit_index_.empty()) continue;
-      const LpIndex num = (LpIndex)face_edit_index_.size();
-      (pass == 0 ? stats.edit_cols : stats.edit_rows) += num;
-      ready = (pass == 0 ? L.changeColBounds(num, face_edit_index_.data(),
-                                             face_edit_lower_.data(),
-                                             face_edit_upper_.data())
-                         : L.changeRowBounds(num, face_edit_index_.data(),
-                                             face_edit_lower_.data(),
-                                             face_edit_upper_.data())) !=
-              LpReturn::kError;
     }
+    num_edits = (HighsInt)(face_edit_index_.size() + face_redit_index_.size());
+    stats.edit_cols += (long long)face_edit_index_.size();
+    stats.edit_rows += (long long)face_redit_index_.size();
+    // The previous face optimum's basis, read before the edits make the
+    // lane's state stale, when this call may start from the node basis
+    // (restored if that start fails, R58).
+    if (faceStartRule() == 1 && !face_start_off_ && lpsolver->basisValid() &&
+        (faceJump(depth) || faceMoved(num_edits, ncol, nrow)))
+      L.getBasis(face_prev_basis_);
+    if (!face_edit_index_.empty())
+      ready = L.changeColBounds((LpIndex)face_edit_index_.size(),
+                                face_edit_index_.data(), face_edit_lower_.data(),
+                                face_edit_upper_.data()) != LpReturn::kError;
+    if (ready && !face_redit_index_.empty())
+      ready = L.changeRowBounds((LpIndex)face_redit_index_.size(),
+                                face_redit_index_.data(), face_redit_lower_.data(),
+                                face_redit_upper_.data()) != LpReturn::kError;
   }
   bool ok = false;
   if (ready) {
@@ -1095,7 +1142,21 @@ bool HighsLpRelaxation::faceCanonicalLane(
     if (work_deadline_ < kHighsInf)
       request.work_deadline =
           L.effort() + std::max(0.0, work_deadline_ - lpsolver->effort());
-    request.hints = lane_hint ? kLpHintBilevelCleanup : kLpHintNone;
+    // A face lane whose specialised solves keep being declined (the
+    // backend answered with its standard solver after the specialised one
+    // gave up: on the HiGHS backend the cleanup lane's iteration cap) goes
+    // to the standard solver for the rest of this relaxation (R58): on
+    // neos-933966_0_100 9 of 19 face solves ran 1000 engine iterations and
+    // were then finished natively, and the next solve restarted the lane
+    // cold; the native face LP alone was twice as fast there.
+    request.hints = lane_hint && !face_lane_native_ ? kLpHintBilevelCleanup
+                                                    : kLpHintNone;
+    // The face code reads statuses, the objective and column values only.
+    request.hints |= kLpHintNoQualityMeasures;
+    if (first_face_solve) {
+      request.start = LpStart::kCold;
+      request.hints = kLpHintNoQualityMeasures;
+    }
     // Start rule (HBS_PIN_FACE_START, R39; default 1 since the R39 merge).
     // 0: every warm solve
     // starts from the previous face optimum (dual simplex; the cost never
@@ -1109,20 +1170,28 @@ bool HighsLpRelaxation::faceCanonicalLane(
     // warm dual start (3 iterations).  On the HiGHS backend's cleanup lane
     // this is the engine's cold primal start; elsewhere a native primal
     // solve.
-    static const int start_rule = [] {
-      const char* e = std::getenv("HBS_PIN_FACE_START");
-      return e ? std::atoi(e) : 1;
-    }();
-    const bool jump = depth >= 0 && face_prev_depth_ >= 0 &&
-                      depth != face_prev_depth_ + 1;
+    const bool jump = faceJump(depth);
     face_prev_depth_ = depth;
+    // A dive whose face moved as much as after a jump (bound edits on more
+    // than a quarter of the columns and rows -- the cleanup lane's own
+    // full-edit threshold) starts from the node basis as well (R58: on the
+    // OR cells those dives took 3-4x the iterations of a node start, e.g.
+    // OR30x500-0.50_5.dat-0 475 against 107).
+    const bool face_moved = faceMoved(num_edits, ncol, nrow);
     // A node start that does not finish Optimal within kNodeStartIters
     // turns the rule off for this relaxation (sticky): on LPs whose optimal
     // face is huge (neos-933966: ~27k dual-degenerate nonbasics per node)
     // primal simplex over the face crawls (R39).
     constexpr LpCount kNodeStartIters = 1000;
-    const bool node_start = start_rule == 1 && !face_start_off_ && jump &&
-                            !rebuild && lpsolver->basisValid();
+    const bool node_start = faceStartRule() == 1 && !face_start_off_ &&
+                            (jump || face_moved) && !rebuild &&
+                            lpsolver->basisValid();
+    const LpCount warm_iteration_limit = request.iteration_limit;
+    // The previous face optimum (read before the edits above), restored if
+    // the node start fails (R58): a failed solve would otherwise leave the
+    // lane non-Optimal and the next call rebuilds it with a dual solve from
+    // the node basis (neos-933966_0_100: 17819 iterations, 15 s).
+    const bool restore_prev = face_prev_basis_.valid;
     if (node_start) {
       LpBasis& nb = face_node_basis_;
       nb.clear();
@@ -1146,15 +1215,32 @@ bool HighsLpRelaxation::faceCanonicalLane(
     const double effort0 = L.effort();
     LpSolveResult res;
     const auto ts0 = lane_stats ? std::chrono::steady_clock::now() : t0;
-    const LpReturn rs = L.solve(request, res);
-    const auto ts1 = lane_stats ? std::chrono::steady_clock::now() : t0;
-    stats.ticks += L.effort() - effort0;
+    LpReturn rs = L.solve(request, res);
     stats.iters += std::max<LpCount>(0, res.simplex_iterations);
     if (request.method == LpMethod::kPrimalSimplex) {
       stats.node_start_iters += std::max<LpCount>(0, res.simplex_iterations);
       if (rs == LpReturn::kError || res.status != LpStatus::kOptimal) {
         face_start_off_ = true;
         ++stats.node_start_offs;
+        // Finish this call as the warm rule would have: dual simplex from
+        // the previous face optimum (dual feasible: the cost never changes).
+        if (restore_prev && L.setBasis(face_prev_basis_) != LpReturn::kError) {
+          request.method = LpMethod::kDualSimplex;
+          request.iteration_limit = warm_iteration_limit;
+          rs = L.solve(request, res);
+          stats.iters += std::max<LpCount>(0, res.simplex_iterations);
+        }
+      }
+    }
+    const auto ts1 = lane_stats ? std::chrono::steady_clock::now() : t0;
+    stats.ticks += L.effort() - effort0;
+    if (request.hints & kLpHintBilevelCleanup) {
+      ++face_lane_solves_;
+      if (res.route == LpSolveRoute::kStandardAfterDecline) ++face_lane_declines_;
+      if (face_lane_declines_ >= 3 &&
+          4 * face_lane_declines_ >= face_lane_solves_) {
+        face_lane_native_ = true;
+        ++stats.lane_native;
       }
     }
     if (lane_stats) {

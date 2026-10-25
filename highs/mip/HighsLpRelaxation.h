@@ -513,12 +513,17 @@ class HighsLpRelaxation {
     // R39 start rule (HBS_PIN_FACE_START): solves started from the node
     // basis with primal simplex, and their iterations.
     long long node_starts = 0, node_start_iters = 0, node_start_offs = 0;
+    // R58: relaxations whose face lane went to the standard solver.
+    long long lane_native = 0;
   };
   // depth: the node's depth in the tree (-1 unknown); a solve whose node is
   // not one level below the previous face solve's is a jump (start rule).
   bool faceCanonicalPoint(const std::vector<double>& cost, double dtol,
                           std::vector<double>& out, FaceCanonStats& stats,
                           HighsInt depth = -1);
+  static int faceStartRule();
+  bool faceJump(HighsInt depth) const;
+  static bool faceMoved(HighsInt num_edits, HighsInt ncol, HighsInt nrow);
   bool faceCanonicalLane(const std::vector<double>& cost, double obj0,
                          const double* model_cost, std::vector<double>& out,
                          FaceCanonStats& stats,
@@ -533,6 +538,8 @@ class HighsLpRelaxation {
   std::unique_ptr<LpSolverInterface> face_lane_;
   std::vector<LpIndex> face_edit_index_;
   std::vector<double> face_edit_lower_, face_edit_upper_;
+  std::vector<LpIndex> face_redit_index_;
+  std::vector<double> face_redit_lower_, face_redit_upper_;
   std::vector<std::pair<HighsInt, HighsInt>> face_sig_rows_;
   int64_t face_sig_nnz_ = -1;
   std::vector<double> face_col_lower_, face_col_upper_, face_row_lower_,
@@ -546,6 +553,12 @@ class HighsLpRelaxation {
   HighsInt face_prev_depth_ = -1;
   bool face_start_off_ = false;  // a node start failed: rule off (sticky)
   LpBasis face_node_basis_;
+  LpBasis face_prev_basis_;  // the face optimum before a node start (R58)
+  // Face solves sent with the specialised-lane hint, and how many of them
+  // the backend's standard solver finished after a decline; past the
+  // threshold the lane is standard-only (sticky, R58).
+  long long face_lane_solves_ = 0, face_lane_declines_ = 0;
+  bool face_lane_native_ = false;
   bool s2_shadow_valid = false;
   long long s2_seq = 0;
   // Zero-copy view of A, column-wise (model rows, then cut rows, in each
