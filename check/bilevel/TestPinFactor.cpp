@@ -11,6 +11,10 @@
 //           dense-dot BTRAN.
 //  triggers refactor triggers of spec 5.4.
 //  deferred Addendum B row tags: non-deferred components stay exact.
+//  etarows  row-index BTRAN of the eta file (R57 flat pool): random appends
+//           and truncations; a file whose generation counter wraps (row
+//           lists rebuilt) gives bitwise the results and work counts of
+//           one that does not; row path vs dot path agree to rounding.
 //  traces   real bases from ~/benchmarks/pin-node-lp-20261018/traces (or
 //           HBS_PIN_TRACE_DIR); skipped with a message when none exist.
 #include <algorithm>
@@ -28,6 +32,7 @@
 #include "PinTraceReader.h"
 #include "lp_iface/pin/PinTimers.h"
 #include "lp_iface/pin/BasisFactor.h"
+#include "lp_iface/pin/EtaFile.h"
 #include "lp_iface/pin/LpData.h"
 
 using namespace pinlp;
@@ -825,6 +830,70 @@ uint64_t bitsOf(double x) {
   uint64_t b;
   std::memcpy(&b, &x, sizeof b);
   return b;
+}
+
+void testEtaRows() {
+  std::mt19937 rng(57);
+  Tolerances tol;
+  for (int round = 0; round < 6; ++round) {
+    const int m = 5 + int(rng() % 60);
+    EtaFile a, b;
+    a.reset(m, true);
+    b.reset(m, true);
+    b.setNextGenerationForTest(UINT32_MAX - 3 - uint32_t(round));
+    IndexedVector eta, ca, cb, cd;
+    eta.setup(m);
+    ca.setup(m);
+    cb.setup(m);
+    cd.setup(m);
+    std::uniform_real_distribution<double> val(-2.0, 2.0);
+    int64_t compared = 0;
+    for (int op = 0; op < 400; ++op) {
+      const unsigned kind = rng() % 10;
+      if (kind < 6 || a.count() == 0) {
+        eta.clear();
+        const int p = int(rng() % unsigned(m));
+        eta.set(p, (rng() % 2 ? 1.0 : -1.0) * (0.5 + std::fabs(val(rng))));
+        const int nnz = int(rng() % unsigned(std::min(m, 12)));
+        for (int e = 0; e < nnz; ++e) {
+          const int i = int(rng() % unsigned(m));
+          if (i != p) eta.set(i, val(rng));
+        }
+        const bool okA = a.append(p, eta, tol), okB = b.append(p, eta, tol);
+        check(okA == okB, "etarows: append agrees");
+        if (rng() % 97 == 0) b.setNextGenerationForTest(UINT32_MAX - uint32_t(rng() % 3));
+      } else if (kind < 8) {
+        const int t = int(rng() % unsigned(a.count() + 1));
+        a.truncate(t);
+        b.truncate(t);
+      } else if (a.count() == 0 && b.count() == 0) {
+        a.reset(m, true);
+        b.reset(m, true);
+      }
+      // BTRAN of a sparse rhs through both row indices and the dot pass.
+      ca.clear();
+      const int k = 1 + int(rng() % 3);
+      for (int e = 0; e < k; ++e) ca.set(int(rng() % unsigned(m)), val(rng));
+      cb.copyFrom(ca);
+      cd.copyFrom(ca);
+      const int64_t wa = a.applyBackward(ca, true), wb = b.applyBackward(cb, true);
+      a.applyBackward(cd, false);
+      bool same = wa == wb && ca.count() == cb.count();
+      double err = 0;
+      for (int i = 0; i < m; ++i) {
+        same &= bitsOf(ca[i]) == bitsOf(cb[i]);
+        err = std::max(err, std::fabs(ca[i] - cd[i]) / (1.0 + std::fabs(cd[i])));
+      }
+      check(same, "etarows: wrapped generations give the same row-path BTRAN and work, round " +
+                      std::to_string(round) + " op " + std::to_string(op));
+      check(err < 1e-9, "etarows: row path agrees with the dot path");
+      ca.clear();
+      cb.clear();
+      cd.clear();
+      ++compared;
+    }
+    check(compared == 400, "etarows: all ops compared");
+  }
 }
 
 void testRefactorRule() {
@@ -2252,6 +2321,7 @@ int main(int argc, char** argv) {
   if (only.empty() || only == "eligible") testEligibleRows();
   if (only.empty() || only == "scaling") testScaling();
   if (only.empty() || only == "exchange") testExchange();
+  if (only.empty() || only == "etarows") testEtaRows();
   if (only.empty() || only == "traces") testTraces();
   if (only.empty() || only == "compact") testCompact();
   if (only.empty() || only == "ft") testFt();

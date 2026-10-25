@@ -71,6 +71,11 @@ class EtaFile {
   bool append(int p, const IndexedVector& eta, const Tolerances& tol);
   // Drops slots above t (t <= count()).  O(count() - t).
   void truncate(int t);
+  // Test hook: the generation counter jumps forward to g (never back); at
+  // UINT32_MAX the next append rebuilds the row lists, as a wrap does.
+  void setNextGenerationForTest(uint32_t g) {
+    if (g > genNext_) genNext_ = g;
+  }
 
   // x <- E_t^{-1} ... E_1^{-1} x (FTRAN pass, after the B0 solve).
   // Returns the eta entries touched (slots whose pivot component is
