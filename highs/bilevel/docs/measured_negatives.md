@@ -444,14 +444,30 @@ touches every user of the activity arrays.
 
 ### Lambda-probe propagation: behaviour levers (R43, 2026-10-25)
 
-Shipped opt-in: `HBS_PROP_ROW_FIXPOINT` and `HBS_PROP_ROW_STALE_CAP` (see
-solver_options and [lambda_probe_propagation.md](lambda_probe_propagation.md)).
+Shipped opt-in, **code removed in R54**: `HBS_PROP_ROW_FIXPOINT` (`1`: skip
+a model-row side at its propagation fixpoint -- no bound feeding its
+activity changed since its last scan and no bound was loosened, so every
+candidate is rejected again; `2`: also a one-infinity side whose cached
+infinite entry fails the `HBS_PROP_ROW_INF_SKIP` test; trajectory-identical,
+own `<true>` instantiations of the row scans and flagging copies of the
+activity updates) and `HBS_PROP_ROW_STALE_CAP` (keep the capacity threshold
+of a dequeued row with no side to scan; class b).  Shadow (seed 0, 14
+instances): 0 mismatches; OR30x100-0.50_10 131.4M side tests, 39.8M
+fixpoint and 41.0M one-infinity skips, 37.1M of 84.8M dequeued rows need no
+scan.  Probe row scans OR30x100-0.50_10 8.65 s -> 7.3 s (`=2`) -> 6.3 s
+(`=2` + stale cap); apply / undo +0.15 / +0.06 s (dirty flags).  5-seed
+panel (14 instances, one interleaved batch) B&B against the frozen tip /
+the same binary off: `FIXPOINT=2` 1.001 / 0.998 (trees identical), with
+`STALE_CAP` 0.999 / 0.996 (OR30x100-0.50_10 0.980) -- inside the +-3 %
+batch-to-batch drift of the long OR runs.
 **Campaign verdict (espresso 155 at 300 s, pin `a6138a399`, arm `FIXSTALE` =
 `HBS_PROP_ROW_FIXPOINT=2 HBS_PROP_ROW_STALE_CAP=1`, single run against the ON
 arm of the same binary): total 1.047, B&B 1.028, 11 % fewer nodes at the time
 limit (OR 1.028, xuLarge 1.116, sorrell 1.148, ex 1.107, neos 1.079; no
 family under 0.95) -- NEGATIVE at scale, both knobs stay off
-(`~/benchmarks/pin-node-lp-espresso-20261019/reports/RESULTS-a6138a399.md`).
+(`~/benchmarks/pin-node-lp-espresso-20261019/reports/RESULTS-a6138a399.md`);
+lungo 264 (same pin): total 0.990, TL nodes 1.028, gap 5 better / 1 worse --
+mixed, not a default.
 Measured and dropped (`~/benchmarks/pin-node-lp-20261018/reports/R43-probe-propagation-levers.md`;
 metalgearray, seed 0 anatomy pairs or 5-seed panels as stated):
 **Fixpoint by own deductions only** (a side's record stays valid while every

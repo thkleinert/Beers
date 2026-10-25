@@ -83,9 +83,6 @@ namespace highs::bilevel::app
           // Lambda-side node probing: old deep-gate share, no survivor skip.
           {"HBS_LAMBDA_PROBE_DEEP_SHARE",    "0.05"},
           {"HBS_LAMBDA_PROBE_SURVIVOR_SKIP", "0"},
-          // Propagation queue: capacity thresholds recomputed on every
-          // dequeue (R43; default off, listed for a later default flip).
-          {"HBS_PROP_ROW_STALE_CAP",         "0"},
           // Root complementarity probe on the engine route: no decision-
           // value gate, no converged-miss cap-out (native passes have
           // neither; the route's checkpoint mechanics stay).

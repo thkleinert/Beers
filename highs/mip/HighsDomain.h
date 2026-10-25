@@ -9,7 +9,6 @@
 #define HIGHS_DOMAIN_H_
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -26,16 +25,6 @@
 class HighsCutPool;
 class HighsConflictPool;
 class HighsObjectiveFunction;
-
-// HBS_PROP_ROW_FIXPOINT: what a row scan reports when it is passed one
-// (side [0] upper, [1] lower): a candidate rejected within 1e-12 of the 30 %
-// relative-improvement threshold, and the position of a one-infinity side's
-// infinite entry.  Ints, not bools: a char store would alias every array the
-// scan reads.
-struct PropScanTrace {
-  int fragile[2] = {0, 0};
-  int infpos[2] = {-1, -1};
-};
 
 class HighsDomain {
  public:
@@ -336,51 +325,6 @@ class HighsDomain {
   std::vector<double> capacityThreshold_;
   std::vector<uint8_t> propagateflags_;
   std::vector<HighsInt> propagateinds_;
-  // HBS_PROP_ROW_FIXPOINT: per model row, a flag set by every change to the
-  // bounds that feed its minimal (maximal) activity and cleared by the scan
-  // of its upper (lower) side, and per side the epoch propFixEpoch_ of that
-  // scan (advanced by loosened bounds, row-side changes, changes on an
-  // infeasible domain, resets).  A side whose flag is clear and whose epoch
-  // is current is at a fixpoint (see propRowFixpointMode in the .cpp).
-  struct PropRowFix {
-    uint64_t upEpoch = 0, loEpoch = 0;
-    uint64_t capEpoch = 0;  // epoch of the last exact capacity threshold
-  };
-  // (uint16_t, not a char type: a char store would alias every other
-  // array the activity-update loop reads)
-  std::vector<uint16_t> propDirtyMin_;
-  std::vector<uint16_t> propDirtyMax_;
-  std::vector<PropRowFix> propRowFix_;
-  // HBS_PROP_ROW_FIXPOINT=2: per model row, the position of the infinite
-  // entry of a one-infinity side ([0] upper, [1] lower) at its last scan
-  std::vector<std::array<HighsInt, 2>> propRowInfPos_;
-  uint64_t propFixEpoch_ = 1;
-  bool propRejectNearTie(HighsInt col, double bound, bool upper) const;
-  // the row scans; kTrace (HBS_PROP_ROW_FIXPOINT only) fills *trace, the
-  // public propagateRowUpper / Lower / Both run the kTrace = false copy
-  template <bool kTrace>
-  HighsInt propagateRowUpperImpl(const HighsInt* Rindex, const double* Rvalue,
-                                 HighsInt Rlen, double Rupper,
-                                 const HighsCDouble& minactivity,
-                                 HighsInt ninfmin, HighsDomainChange* boundchgs,
-                                 double* capacity, PropScanTrace* trace) const;
-  template <bool kTrace>
-  HighsInt propagateRowLowerImpl(const HighsInt* Rindex, const double* Rvalue,
-                                 HighsInt Rlen, double Rlower,
-                                 const HighsCDouble& maxactivity,
-                                 HighsInt ninfmax, HighsDomainChange* boundchgs,
-                                 double* capacity, PropScanTrace* trace) const;
-  template <bool kTrace>
-  void propagateRowBothImpl(const HighsInt* Rindex, const double* Rvalue,
-                            HighsInt Rlen, double Rupper,
-                            const HighsCDouble& minactivity, HighsInt ninfmin,
-                            double Rlower, const HighsCDouble& maxactivity,
-                            HighsInt ninfmax, HighsDomainChange* boundchgs,
-                            HighsInt& nup, HighsInt& nlo, double* capacity,
-                            PropScanTrace* trace) const;
-  void propagateRowFixpoint(HighsInt k, HighsInt i,
-                            HighsDomainChange* changedbounds, bool propRowBoth,
-                            bool skipping, int fixlevel);
   int64_t prop_work_ = 0;
   ObjectivePropagation objProp_;
 
@@ -394,14 +338,9 @@ class HighsDomain {
   Reason infeasible_reason;
   HighsInt infeasible_pos;
 
-  // kFix: HBS_PROP_ROW_FIXPOINT's flagging copy (doChangeBound picks it)
-  template <bool kFix>
-  void updateActivityLbChangeImpl(HighsInt col, double oldbound,
-                                  double newbound);
+  void updateActivityLbChange(HighsInt col, double oldbound, double newbound);
 
-  template <bool kFix>
-  void updateActivityUbChangeImpl(HighsInt col, double oldbound,
-                                  double newbound);
+  void updateActivityUbChange(HighsInt col, double oldbound, double newbound);
 
   void updateThresholdLbChange(HighsInt col, double newbound, double val,
                                double& threshold) const;
@@ -598,11 +537,6 @@ class HighsDomain {
         capacityThreshold_(other.capacityThreshold_),
         propagateflags_(other.propagateflags_),
         propagateinds_(other.propagateinds_),
-        propDirtyMin_(other.propDirtyMin_),
-        propDirtyMax_(other.propDirtyMax_),
-        propRowFix_(other.propRowFix_),
-        propRowInfPos_(other.propRowInfPos_),
-        propFixEpoch_(other.propFixEpoch_),
         objProp_(other.objProp_),
         mipsolver(other.mipsolver),
         cutpoolpropagation(other.cutpoolpropagation),
@@ -652,11 +586,6 @@ class HighsDomain {
     capacityThreshold_ = other.capacityThreshold_;
     propagateflags_ = other.propagateflags_;
     propagateinds_ = other.propagateinds_;
-    propDirtyMin_ = other.propDirtyMin_;
-    propDirtyMax_ = other.propDirtyMax_;
-    propRowFix_ = other.propRowFix_;
-    propRowInfPos_ = other.propRowInfPos_;
-    propFixEpoch_ = other.propFixEpoch_;
     objProp_ = other.objProp_;
     mipsolver = other.mipsolver;
     cutpoolpropagation = other.cutpoolpropagation;

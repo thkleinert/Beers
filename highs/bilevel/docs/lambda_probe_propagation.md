@@ -9,9 +9,7 @@ deductions, their order, the rows queued or the work counted can therefore
 move a gate decision, a pin and the whole tree. The changes recorded here
 remove only work whose result is known in advance; deductions, domain stack
 contents, capacity thresholds, queues and every work counter stay bit for
-bit those of the original code.  The one exception is the opt-in
-`HBS_PROP_ROW_STALE_CAP` (R43), which keeps a threshold the original code
-would have recomputed and so changes queue decisions.
+bit those of the original code.
 
 ## Where the probe's time went (2026-10-15, Mac, `-j 1 -r lp-lp`, 300-node cap)
 
@@ -179,70 +177,16 @@ pairs that pass. Every condition is a skip in the original loop, so the
 candidate list and its order are unchanged, and the work counter still adds
 one unit per pair.
 
-### `HBS_PROP_ROW_FIXPOINT`: a row side at its fixpoint (R43, opt-in)
+### Row-side fixpoint and stale capacity (R43, removed in R54)
 
-R41 found that half of the probe's row scans on OR rescan a row already
-scanned in the same probe, and that no scan can be dropped bit for bit
-because each one recomputes the row's capacity threshold.  The scan's two
-outputs separate, though: the deductions of a side depend only on that
-side's inputs, and the threshold can be computed by whichever scan of the
-row still runs, or by `recomputeCapacityThreshold`.
-
-The upper side (`rhs >= a x`, minimal activity) reads the minimal activity
-and its infinity count, the bound of each entry that gives its minimal
-contribution, and per entry the opposite bound, which is the one it
-deduces.  Every change of a minimal-contribution bound passes
-`updateActivity*Change`, which now sets a per-row flag
-(`propDirtyMin_`, maximal contributions `propDirtyMax_`); an upper-side scan
-clears the flag and records the domain's epoch, which advances on every
-loosened column bound (`doChangeBound`), every row-side change, every bound
-change on an infeasible domain (whose activity updates are skipped or
-reverted) and every activity reset.  While the flag is clear and the epoch
-current, only the deduced bounds can have changed, and only by tightening:
-
-- a candidate the last scan accepted was applied (or something tighter was),
-  so the same candidate now meets a bound at or below `adjustedUb`'s value
-  for it and is not an improvement;
-- a candidate it rejected is rejected again, because every rejection rule is
-  monotone in the deduced bound: `bound < ub` and `ub - bound > 1000 feastol
-  |bound|` (integers) and `bound + 1000 feastol < ub` (continuous) exactly;
-  the 30 % relative rule `(ub - bound) / (ub - lb) >= 0.3` (or over
-  `max(|ub|, |bound|)` when `lb` is infinite) only up to the rounding of its
-  quotient, so a scan that rejected a candidate with a computed ratio within
-  `1e-12` of 0.3 (`propRejectNearTie`) leaves no record.
-
-The lower side is symmetric.  Level 2 also skips a one-infinity side whose
-infinite entry -- its position cached from the side's last scan and
-re-verified -- fails the `HBS_PROP_ROW_INF_SKIP` test: that side's only
-candidate is rejected by an absolute rule, so the side is recorded as a
-fixpoint as well.  A skipped side is still dequeued and counted in
-`prop_work_`, and the row's threshold is still computed (fused into the other
-side's scan, or by `recomputeCapacityThreshold` when no side runs), so
-deductions, their order, thresholds, queues and work counters are those of the
-full scan.  The fixpoint path calls its own instantiation of the scans
-(`propagateRow*Impl<true>`, which report the near-tie and the infinite
-entry); the default scans are `<false>` and keep their code.  Two cheaper
-attempts at reporting this through the default scans (a mutable member, an
-extra pointer argument) slowed the default path's scan by 8-13 % on
-OR30x100-0.50_10.
-
-`HBS_PROP_ROW_FIXPOINT_SHADOW=1``HBS_PROP_ROW_FIXPOINT_SHADOW=1` evaluates both tests at level 2, scans
-anyway and prints `[prop-row-fixpoint-shadow]` counters; a mismatch is a
-side the tests would skip that deduced something.  The registered test
-`hbs_lambda_probe_propagation_identity` runs levels 1 and 2 and the shadow
-(identical outcomes and probe counters, 0 mismatches).
-
-### `HBS_PROP_ROW_STALE_CAP`: no threshold recompute without a scan (R43, opt-in)
-
-With the fixpoint test on, 44 % of the dequeued rows on OR30x100-0.50_10
-need no scan of either side and only recompute their threshold.  The knob
-keeps the stored threshold instead, when no bound has been loosened since it
-was last computed exactly (`PropRowFix::capEpoch`): bounds have only
-tightened since, which only lowers the true capacity, so the kept threshold
-is at least the recomputed one and `markPropagate` queues at least what it
-would have queued.  Deductions never read the threshold.  More queueing
-means more dequeued rows, more `prop_work_` and different gate decisions, so
-the tree changes (class b; `--preset legacy-search` sets it to 0).
+R43's opt-in `HBS_PROP_ROW_FIXPOINT` (skip a row side none of whose inputs
+changed since its last scan, by per-row dirty flags and a loosening epoch;
+level 2 also a one-infinity side whose cached infinite entry cannot
+tighten) was trajectory-identical but gained nothing outside the batch
+drift, and its class-b companion `HBS_PROP_ROW_STALE_CAP` was negative at
+campaign scale.  Both were removed in R54 with their template copies of the
+row scans and activity updates; numbers in
+[measured negatives](measured_negatives.md#lambda-probe-propagation-behaviour-levers-r43-2026-10-25).
 
 ### Applying and undoing deductions (R46, measured, nothing shipped)
 
@@ -332,35 +276,8 @@ test: on OR30x250 only 0.2M of 14.95M examined entries were neither skipped
 nor accepted, so a test that also used `adjustedUb/Lb`'s 30 % relative
 improvement rule could skip at most 1.4 % more entries.
 
-## R43 evidence (metalgearray, 2026-10-25)
+## R43 evidence
 
-`~/benchmarks/pin-node-lp-20261018/reports/R43-probe-propagation-levers.md`;
-`-r lp-lp -j 1 -t 300`, one single-thread solver per CPU.
+Moved to [measured negatives](measured_negatives.md#lambda-probe-propagation-behaviour-levers-r43-2026-10-25)
+with the removal of the R43 knobs (R54).
 
-**Shadow** (`HBS_PROP_ROW_FIXPOINT_SHADOW=1`, seed 0): 0 mismatches and 0
-one-infinity mismatches on 14 instances; probe fingerprints equal to the tip.
-
-| instance | side tests | fixpoint skips | one-infinity skips | dequeued rows / needing no scan |
-|---|---|---|---|---|
-| OR30x100-0.50_10.dat-50 | 131.4M | 39.8M | 41.0M | 84.8M / 37.1M |
-| OR30x100-0.50_5.dat-50 | 230.1M | 69.4M | 67.8M | 147.0M / 61.9M |
-| OR10x500-0.50_10.dat-50 | 317.4M | 94.5M | 55.0M | 182.6M / 46.8M |
-| OR5x100-0.25_7.dat-0 | 405.6M | 105.9M | 87.6M | 241.8M / 74.4M |
-| OR10x250-0.50_2.dat-50 | 20.2M | 5.9M | 4.4M | 11.8M / 3.5M |
-| general30-30-20-20-20-2 | 2.41M | 0.21M | 1.51M | 1.29M / 0.75M |
-| interKP-500-100-2-2 | 2.18M | 0.51M | 0.03M | 1.11M / 0 |
-
-**Buckets** (OR30x100-0.50_10, seed 0, two runs per arm): probe row scans
-8.65 s (tip) -> 7.3 s (`=2`) -> 6.3 s (`=2` + `HBS_PROP_ROW_STALE_CAP`);
-applying deductions +0.15 s and undo +0.06 s (the dirty flags).
-
-**Panel** (seeds 0-4, 14 instances: five lungo/espresso OR cells, OR10x250,
-OR5x500, OR10x500-0.50_6, interKP-500-100-2-2, general30, eilB101, air04,
-2AP05-25, xuLarge1000-6; all arms interleaved in one batch): B&B shifted
-geomean against the frozen tip / the same binary with the knobs off --
-knobs off 1.003 / --, `HBS_PROP_ROW_FIXPOINT=2` 1.001 / 0.998 (trees
-identical), with `HBS_PROP_ROW_STALE_CAP` 0.999 / 0.996 (OR30x100-0.50_10
-0.980, OR30x100-0.50_5 0.989, general30 0.986 against knobs off).  Earlier
-batches put the same arms anywhere from 0.991 to 1.006 against the tip: the
-long OR runs drift by up to +-3 % between batches, so only the interleaved
-batch is evidence.  Both knobs stay opt-in.
