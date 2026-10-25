@@ -795,6 +795,42 @@ optimal faces with ~27k dual-degenerate nonbasics; the first primal start
 ran into the 20000-iteration limit, hence the 1000-iteration cap and the
 sticky switch-off.
 
+### Face-canonical LP: starts, routes and skips (R58, 2026-10-25)
+
+Shipped: the selector's face point reused by the strategy, node starts for
+dives whose face moved like a jump, restore after a failed node start,
+the native face lane after repeated cap declines, no quality measures
+(see [pin_node_lp.md](pin_node_lp.md#face-canonical-lp-lane-r39-2026-10-24)).
+Measured and dropped (`~/benchmarks/pin-node-lp-20261018/reports/R58-face-lane-2.md`,
+seed 0, shadow lanes that re-solve every face LP without touching the
+tree): **Primal simplex from the node basis for every dive**: OR30x100-0.50_10
+33.5 iterations per dive against 3.2 warm, OR10x500-0.50_9 154 against 3.9;
+only dives with more than about (n+m)/4 bound edits gain (shipped as the
+`face_moved` rule).  **Dual simplex from the previous face optimum after a
+jump** (the pre-R39 rule) re-confirmed worse: 81 vs 33 (OR30x100), 242 vs 33
+(OR10x500-0.50_10).  **Primal start on lane rebuilds** (row-set changes):
+212 vs 279 iterations (OR10x500-0.50_10, 22 rebuilds), 195 vs 257
+(OR10x500-0.50_9, 46); ceiling 0.1 s of 45-95 s B&B, not done.
+**No cleanup-lane cap for the face LP** (`HBS_PIN_CLEANUP_CAP=0`) on
+neos-933966_0_100: the first face solve ran the engine into the
+20000-iteration limit, the selector got no point and turned the face rule
+off.  **The face LP native everywhere** (`HBS_PIN_FACE_LP=0`): faster only on
+neos-933966 (30-node cap: face 37.6 vs 45.3 s); on the OR cells the lane is
+2-3x faster (R23), hence the decline-driven switch instead.  **Another start
+for the first face solve on neos-933966** (seed 0, the selector's solve,
+17350 dual iterations from the node basis, 14.4 s): native primal from the
+node basis hit 20000 iterations (13.9 s), barrier + crossover 15.7 s, native
+cold dual simplex 11917 iterations 6.9 s -- one instance whose nodes at the
+300 s limit do not move with the face cost at all (face rule off: 84/89/85/
+129/83 nodes over seeds 0-4 against 83/87/75/132/83), so not shipped.
+**Bitwise ceilings below 1 %**: reusing the node engine's factor for node
+starts (~6000 starts x ~65 us install on OR30x100 = 0.4 s of 52 s; two
+engine instances, no shared factor), certifying "node point is the face
+optimum" by a pricing pass (the returned point equals the node point on
+0-27 % of the solves, all 0-2 iteration solves of ~80 us: <= 0.2 %), skipping
+solves with no bound edit (none exist apart from the selector duplicate),
+a direct bound path into the lane (~5 us of 36 us per dive, <= 0.6 %).
+
 ### Probe policy on the engine route (R35, 2026-10-24)
 
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R35-probe-policy.md`;

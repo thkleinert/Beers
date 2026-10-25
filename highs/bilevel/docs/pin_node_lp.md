@@ -401,6 +401,28 @@ engine's cold primal start (`solveFromBasis` with `PinMethod::kPrimal`,
 weights carried by `WeightMode::kCarry`).  Rejected ideas are in
 [measured negatives](measured_negatives.md).
 
+R58 (2026-10-25, report
+`~/benchmarks/pin-node-lp-20261018/reports/R58-face-lane-2.md`): every
+face solve's point is consumed (branching point, or incumbent/prune when
+it resolves all pairs) except one: the auto selector solved the first
+branching node's face LP and the strategy solved it again, a zero-edit
+"jump" that the start rule sent to primal simplex (227-619 iterations on
+the OR cells; on neos-933966_0_100 1000 iterations, after which the rule
+switched itself off and the next call rebuilt the lane with a 15 s dual
+solve).  The selector's point is now the strategy's point.  Dives whose
+face bound edits cover more than a quarter of the columns and rows start
+from the node basis like jumps (OR30x500-0.50_5.dat-0 475 -> 107
+iterations on those dives); a failed node start restores the previous
+face optimum and finishes the call with dual simplex; and a face lane
+whose engine solves are declined by the cleanup lane's iteration cap
+(at least 3, covering a quarter of its solves) sends the face LP to the
+native solver for the rest of the relaxation (neos-933966: 27k-row face
+LPs, engine 3-4 ms per iteration against native 1 ms).  Seeds 0-4 against
+the same base, arms concurrent: OR face cells B&B 0.985 (85 runs, trees
+identical on 80), OR10x500-0.50_6.dat-0 0.80, OR30x500-0.50_5.dat-0 0.89,
+controls identical; neos-933966 nodes and gap at the 300 s limit
+unchanged.  The face LP requests no quality measures (bitwise).
+
 ## Per-node overhead on small-LP trees (R40, 2026-10-25)
 
 Anatomy at `2777858a8` (seed 0, `-r lp-lp -j 1`, `HBS_BNB_ANATOMY` plus a
