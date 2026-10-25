@@ -645,7 +645,6 @@ cuts cost what they save.
 | `HBS_CUT_MINSCORE_LOW` | `-C node`/`both` **AND** `HBS_CUT_MINSCORE=1` (default is 2) | **never** — doubly off-default | no measurement recorded | int, **default 20** | Starvation-guard divisor `n/low_div`, read only inside the `nodeCutMinScore()==1` branch (`:1818`) |
 | `HBS_CUTUSE_WINDOW` | detector runs on the default path, but **both consumers are inert there** (one kills node cut generation, already off; the other shortens the plunge limit only at `max_num_workers > 1`) | 1 run (`nodecutoff-177`, `=1`) | **the mechanism carries a negative:** the `[cutuse]` detector was found to be judging node cuts on a structurally impossible signal; with the signal corrected the latch fires 16 → 5 (`localcut-300`), i.e. cost-blind-harmful cuts stay on. The detector has no cost term | int, **default 50** | Rounds before the detector latches `cutuse_phase_` (`HighsSeparation.cpp:239`) |
 | `HBS_CUTUSE_MINFRAC` | same as `HBS_CUTUSE_WINDOW` | 4 runs (`nodecutoff-177` `=1.0`, `gaudit-cutuse` `=0` ×3) | same as `HBS_CUTUSE_WINDOW` | float, **default 0.15** | Improving-round fraction below which `cutuse_phase_` latches to 2 (`HighsSeparation.cpp:243`) |
-| `HBS_CCUT_NO_BTRAN_REUSE` | both passes | never set in any of the 157 recorded runs | pure A/B of a settled optimization; documented as producing **bit-identical coefficients** | set/unset (presence-test) | Disables the `getBasisInverseRow`→`getReducedRow` BTRAN reuse (`:2129`, `:2142`, `:2155`) |
 | `HBS_CUT_DIAG` | counters fire on both passes; print-only | never set in any of the 157 recorded runs | print-only | unset / set / `2` for per-cut `[cutrow]` lines | `[cutdiag]` exit summary (`:277`, `:2241`). The `[cutrow]` lines also carry the R12 density attribution: `nzs` (column-ray entries before the row expansion), `longm` / `longc` (row rays on model / cut rows of more than 200 entries) and `longest=row/length` |
 | `HBS_LP_CUTLEN_DIAG` | `HighsLpRelaxation::addCuts`; print-only | R12 | print-only | set/unset | One `[lpcuts]` line per batch of cut rows added to the LP: LP rows before, node count, every row's length |
 | `HBS_CANDSTAT` | `-C node`/`both` — **every increment is `!atRoot`** | never set in any of the 157 recorded runs | print-only, and under today's default it prints an all-zero line | set/unset (presence-test) | `[candstat]` candidate accounting (`:343`) |
@@ -857,6 +856,7 @@ so the first four rows below tune the LIVE DEFAULT path.
 
 | Removed | When | Why |
 |---|---|---|
+| `HBS_CCUT_NO_BTRAN_REUSE` (complementarity cuts, both passes: recompute B^-T e_p for the tableau row instead of reusing the basis-inverse row) | 2026-10-25 (R56) | **Inert A/B of a settled optimization**: the reuse is documented bit-identical in the cut coefficients; never set in any of the 157 recorded runs. |
 | `HBS_PIN_TICKS` (`rate`: the M4 deterministic work charge of the engine, (iterations + 1) x native ticks per iteration of the adapter's native solves, instead of the M4f work model) | 2026-10-25 (R56; added M4f) | **Negative / neutral**: M4f replay engine / native ticks 0.03-1.30 for `rate` against 0.46-2.43 for the work model, under-charging neos-1337307 enough that node PADM kept its full budget; R15 (`~/benchmarks/pin-node-lp-20261018/reports/R15-or-trees.md`) inside ON's band on OR10x500_2 / OR30x100. See [measured negatives](measured_negatives.md#opt-in-paths-removed-in-r56-2026-10-25) |
 | `HBS_PIN_PERTURB=2` (lazy candidacy form: a structural gets its entry shift at its first ratio-test candidacy in the solve), `HBS_PIN_PERTURB=4` (no entry perturbation; at the first optimal point the same perturbation and a primal face walk); `HBS_PIN_PERTURB` keeps `1` (default) and `0` (off); the bench tool's `PIN_BENCH_LAZY_ENTRY` | 2026-10-25 (R56; added M4 / S2) | **Negative**: M4 (`~/benchmarks/pin-node-lp-20261018/reports/M4-kernel-log.md`, 8 seeds) `=2` general30 7812-8849 nodes against native 4895-5617 (OR30 replay warm iterations 15.0k vs 18.9k); S2 (`S2-vertex-study.md`, 8 seeds, min / median / max) `=4` general30 5971 / 6149 / 6822 and enigma 39337 / 57080 / 88409 against `=1` 5068 / 5105 / 5424 and 19337 / 20406 / 29455. See [measured negatives](measured_negatives.md#opt-in-paths-removed-in-r56-2026-10-25) |
 | `HBS_PIN_SCALE` (`0`: engine `sparse` loads the LP unscaled; `LpData::load`'s `scale` argument stays for the unit tests) | 2026-10-25 (R56; added R7) | **Negative A/B arm**: R7 31-trace replay unscaled saw declines on general30 / enigma and one enigma disagreement; on interKP-500-100-4-2 it matched native's cutoff iterations (1.02 vs 2.06) only because the scaling of that time was wrong, which R10 fixed in the scaling itself ("SCALE=0 ... no gain" after the fix, R16). See [measured negatives](measured_negatives.md#opt-in-paths-removed-in-r56-2026-10-25) |
@@ -924,10 +924,12 @@ parser and routed the behaviour-relevant traps through it; entries below are
 annotated FIXED or LEFT accordingly.  The remaining presence-tested knobs are
 print-only, where the `X=0`-enables trap is harmless.
 
-**Presence-tested, so `X=0` still ENABLES the feature** -- 23 knobs:
+**Presence-tested, so `X=0` still ENABLES the feature** -- 23 knobs at the
+2026-09-20 pass, fewer since (R56 removed `HBS_CCUT_NO_BTRAN_REUSE` and
+`HBS_NODE_EDGEWT`):
 `HBS_CUT_DIAG`, `HBS_CANDSTAT`, `HBS_DEPTHSTAT` (both sites), `HBS_FLOORSTAT`,
 `HIGHS_COMPL_GLOBAL_STATS`, `HIGHS_COMPL_ANALYTICS`, `HBS_DBGSOL_LPSCAN`,
-`HBS_CCUT_NO_BTRAN_REUSE`, `HBS_PROBE_TRACE`, `HBS_SD_CAPBOUND_DEBUG`,
+`HBS_PROBE_TRACE`, `HBS_SD_CAPBOUND_DEBUG`,
 `HBS_SD_ROOT_AGG_DEBUG`, `HBS_LAMBDA_CLEANUP_STATS`,
 `HBS_VERBOSE`, `HBS_C1D_ABSORB_STATS`, `HIGHS_MIP_LP_NO_SCALING`,
 `HBS_NODE_EDGEWT`,

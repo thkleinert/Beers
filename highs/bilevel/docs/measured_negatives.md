@@ -1376,6 +1376,9 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   engine): 0.03-1.30 of native's ticks on the M4f replay records against
   0.46-2.43 for the work model; it under-charged neos-1337307 so that node
   PADM kept its full budget; trees inside ON's band in R15.
+- **`HBS_CCUT_NO_BTRAN_REUSE`** (complementarity cuts: no reuse of the
+  basis-inverse row for the tableau row): bit-identical coefficients by
+  construction; never set in a recorded run.
 
 ## 2. Unsound reductions — do not re-enable
 

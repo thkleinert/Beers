@@ -2199,10 +2199,7 @@ void HighsComplementarityCuts::buildCutCandidates(
     // tableau_row = e_col, bi_row = 0 with no BTRAN at all (see
     // ViolatedPair::s_unit_row).  Reuse of the B^{-T}e_p vector between
     // getBasisInverseRow and getReducedRow halves the BTRANs per basic side;
-    // the cut coefficients are bit-identical.  HBS_CCUT_NO_BTRAN_REUSE=1
-    // restores the recompute path (A/B check).
-    static const bool _no_reuse =
-        std::getenv("HBS_CCUT_NO_BTRAN_REUSE") != nullptr;
+    // the cut coefficients are bit-identical.
     if (vp.s_unit_row) {
       std::fill(bi_row_s_.begin(), bi_row_s_.end(), 0.0);
       std::fill(tableau_row_s_.begin(), tableau_row_s_.end(), 0.0);
@@ -2215,8 +2212,7 @@ void HighsComplementarityCuts::buildCutCandidates(
     } else {
       if (lp.basisInverseRowDense(p_s, bi_row_s_.data()) != LpReturn::kOk)
         continue;
-      const double* reuse_s = _no_reuse ? nullptr : bi_row_s_.data();
-      if (lp.tableauRowDense(p_s, tableau_row_s_.data(), reuse_s) !=
+      if (lp.tableauRowDense(p_s, tableau_row_s_.data(), bi_row_s_.data()) !=
           LpReturn::kOk)
         continue;
     }
@@ -2228,8 +2224,7 @@ void HighsComplementarityCuts::buildCutCandidates(
     } else {
       if (lp.basisInverseRowDense(p_l, bi_row_l_.data()) != LpReturn::kOk)
         continue;
-      const double* reuse_l = _no_reuse ? nullptr : bi_row_l_.data();
-      if (lp.tableauRowDense(p_l, tableau_row_l_.data(), reuse_l) !=
+      if (lp.tableauRowDense(p_l, tableau_row_l_.data(), bi_row_l_.data()) !=
           LpReturn::kOk)
         continue;
     }
