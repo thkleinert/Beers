@@ -918,3 +918,16 @@ are within 1 %; time-limited gaps 1.54 % (ON) vs 2.40 % (OFF) median,
 old / new equal on 11 of 14. The `FACE_START` flip is therefore neutral
 on espresso and worth 1.5 % on lungo, as the R39 panel's face-fired
 cells predicted.
+
+**Pruning round R54 (2026-10-25; no default changes).** Opt-in paths with
+a measured neutral or negative verdict were deleted from the code; the
+numbers stay in measured_negatives.md and solver_options' `Removed
+options`: `HBS_PIN_DRIFT_RESET` (R44), `HBS_PIN_REJECT_FARKAS` (R49),
+`HBS_PADM_FLOOR_MODEL` with HEkk's PRICE / sweep / auxiliary-solve
+counters (R36), `HBS_PROP_ROW_FIXPOINT` (+ shadow) and
+`HBS_PROP_ROW_STALE_CAP` (R43, also the preset entry),
+`HBS_PIN_TICKS_MODEL`, `HBS_PIN_TICKS_SPLIT`, `HBS_PIN_TICK_TRACE` and
+`gateEffort()` (R36 / R37), `HBS_LAMBDA_CLEANUP_GIVEUP` (R34),
+`HBS_LAMBDA_CLEANUP_SKIP_SINGLE` (R42) and the diagnostic
+`HBS_BNB_ANATOMY` (R38). Defaults bitwise unchanged against `8c26e8e88`
+(report `R54-pruning.md`).
