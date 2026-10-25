@@ -1423,6 +1423,9 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   certificate row inert). The later deadline and box-alpha default were
   never re-measured. Exact alpha LPs (`ALPHA_LP`) gave the same coverage
   as the box value at ~580x its time on general20-20-10-20-20-4.
+- **`HBS_PADM_IPM`, `PADM_IPM_INIT`** (barrier for PADM's first cold
+  solves): slower than cold primal simplex on xuLarge / bmilplib; never
+  set in a recorded run.
 
 ## 2. Unsound reductions — do not re-enable
 
