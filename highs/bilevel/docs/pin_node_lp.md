@@ -797,6 +797,47 @@ restore) was measured negative on lseu (rebuild per restore ~40k cycles
 against ~17k saved per solve) and mixed on enigma-0.9; not shipped
 ([measured negatives](measured_negatives.md)).
 
+## Engine iteration leftovers (R57, 2026-10-25)
+
+R50's open bitwise items on every route (node, cleanup lane, probe); report
+`~/benchmarks/pin-node-lp-20261018/reports/R57-engine-iteration-leftovers.md`.
+Ceilings first (R50's rdtsc anatomy at `22060655a`, a finer split of the
+update, the PC sampler): the eta append is 1.0-3.6k TSC cycles per node
+pivot on the small LPs, about half of it the per-row index pushes (each
+loads the separately allocated row tail: cache misses), and the factor
+kernels together are ~23 % of an lseu run.  Shipped, bitwise (no knob):
+
+- **Flat eta row index**: the per-row lists of the eta file's row index
+  are segments of one 64-byte aligned pool of 16-byte entries (capacities
+  of 4 doubling, a full segment moves to the pool end, segments keep
+  their place across resets as the vectors kept their capacity); the
+  entry carries a 32-bit generation of its append (counter per epoch, a
+  wrap rebuilds the live lists) instead of the 64-bit slot serial.  Same
+  liveness, dead-tail popping, traversal order and work counts.
+- **Fused clears and drop**: the full-mode BTRAN zeroes the consumed rhs
+  while gathering it and the pivot-space vector while scattering it, and
+  drops tiny entries of y as they are written (each y entry is written
+  once: R2 logical rows in the gather, R1 pivot rows in the scatter; the
+  unfused form's appends are counted, and beyond y's index capacity its
+  non-indexed pack by position is repeated); the full-mode FTRAN zeroes
+  the pivot-space vector during the expansion.
+
+Node-route anatomy per dual pivot (seed 0): eta update 0.49-0.85x on the
+small LPs (enigma-0.9 2630 -> 1296 cycles, cap6000-0.9 1700 -> 1091,
+2AP05 1883 -> 1550), BTRAN 0.88-0.96x, the whole pivot 0.89-0.97x;
+cleanup lane BTRAN 0.93-0.98x.  85 / 85 lp-lp seed pairs (17 instances x
+seeds 0-4 at node caps), 12 / 12 mip-lp and 16 / 16 plain-MIP runs
+identical; 12 x 5 seed-paired panel B&B 0.991 (13 / 2 beyond 2 %;
+2AP05 0.954, enigma-0.9 0.973, plusBCP 0.976, general30 0.979, the large
+controls 0.99-1.01).
+
+Measured and not kept ([measured negatives](measured_negatives.md)): a
+nonzero bit mask in the dense triangular loop, a pool emptied per epoch,
+the column FTRAN and the DSE FTRAN in one pass, zero-term skipping in the
+dot-path eta BTRAN, a lazily built row index.  The DSE FTRAN's result is
+needed on every iteration, the last of a solve included: the weights are
+carried into checkpoints and the next warm solve.
+
 ## Cleanup-lane vertex determinism (R52 / R53, 2026-10-25)
 
 R50's dense lane factor returned other points of the degenerate min-gap
