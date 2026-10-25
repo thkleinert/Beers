@@ -1019,6 +1019,7 @@ bool HighsLpRelaxation::faceCanonicalLane(
   static const bool lane_stats = std::getenv("HBS_FACE_CANON_STATS") != nullptr;
   const auto te0 = lane_stats ? std::chrono::steady_clock::now() : t0;
   bool ready = false;
+  HighsInt num_edits = 0;  // bound edits sent on a warm call
   if (rebuild) {
     ++stats.rebuilds;
     HighsLp hlp;
@@ -1044,6 +1045,7 @@ bool HighsLpRelaxation::faceCanonicalLane(
   } else {
     // Sparse diff against the lane LP's current bounds.
     ready = true;
+    num_edits = 0;
     for (int pass = 0; pass < 2 && ready; ++pass) {
       const HighsInt dim = pass == 0 ? ncol : nrow;
       const double* lo0 = pass == 0 ? L.colLowerData() : L.rowLowerData();
@@ -1062,6 +1064,7 @@ bool HighsLpRelaxation::faceCanonicalLane(
       if (face_edit_index_.empty()) continue;
       const LpIndex num = (LpIndex)face_edit_index_.size();
       (pass == 0 ? stats.edit_cols : stats.edit_rows) += num;
+      num_edits += num;
       ready = (pass == 0 ? L.changeColBounds(num, face_edit_index_.data(),
                                              face_edit_lower_.data(),
                                              face_edit_upper_.data())
@@ -1116,13 +1119,20 @@ bool HighsLpRelaxation::faceCanonicalLane(
     const bool jump = depth >= 0 && face_prev_depth_ >= 0 &&
                       depth != face_prev_depth_ + 1;
     face_prev_depth_ = depth;
+    // A dive whose face moved as much as after a jump (bound edits on more
+    // than a quarter of the columns and rows -- the cleanup lane's own
+    // full-edit threshold) starts from the node basis as well (R58: on the
+    // OR cells those dives took 3-4x the iterations of a node start, e.g.
+    // OR30x500-0.50_5.dat-0 475 against 107).
+    const bool face_moved = 4 * (int64_t)num_edits > (int64_t)ncol + nrow;
     // A node start that does not finish Optimal within kNodeStartIters
     // turns the rule off for this relaxation (sticky): on LPs whose optimal
     // face is huge (neos-933966: ~27k dual-degenerate nonbasics per node)
     // primal simplex over the face crawls (R39).
     constexpr LpCount kNodeStartIters = 1000;
-    const bool node_start = start_rule == 1 && !face_start_off_ && jump &&
-                            !rebuild && lpsolver->basisValid();
+    const bool node_start = start_rule == 1 && !face_start_off_ &&
+                            (jump || face_moved) && !rebuild &&
+                            lpsolver->basisValid();
     if (node_start) {
       LpBasis& nb = face_node_basis_;
       nb.clear();
