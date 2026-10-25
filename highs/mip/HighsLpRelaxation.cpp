@@ -1140,6 +1140,8 @@ bool HighsLpRelaxation::faceCanonicalLane(
     // cold; the native face LP alone was twice as fast there.
     request.hints = lane_hint && !face_lane_native_ ? kLpHintBilevelCleanup
                                                     : kLpHintNone;
+    // The face code reads statuses, the objective and column values only.
+    request.hints |= kLpHintNoQualityMeasures;
     // Start rule (HBS_PIN_FACE_START, R39; default 1 since the R39 merge).
     // 0: every warm solve
     // starts from the previous face optimum (dual simplex; the cost never
