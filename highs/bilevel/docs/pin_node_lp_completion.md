@@ -726,6 +726,29 @@ instances x 5 seeds, solved runs B&B 0.951 (18 / 5), time-limited runs
 nodes 1.068 (21 better / 0 worse; sp97ar 1.092, sp98ic 1.086, nw04 gap
 2.37 -> 1.10 %), 0 disagreements.
 
+**Campaign `a6138a399` (2026-10-25; R40-R44 merged, R41 `INF_SKIP`
+default).** Four arms (ON, OFF, `PERT5K` = `HBS_PIN_PERTURB_MAX_ROWS=5000`,
+`FIXSTALE`) on both families against the `e04411b34` archive (reports
+`RESULTS-a6138a399.md` in the campaign dirs): no stop-the-line entry in
+any pair; solved espresso 139 / 138, lungo 244 / 241 (ON / OFF).
+
+| contrast | espresso total | espresso B&B | lungo total | lungo B&B |
+|---|---|---|---|---|
+| OFF / ON | 1.197 | 1.195 | 1.223 | 1.183 |
+| old ON / new ON | 1.010 | 1.012 | 0.993 | 0.997 |
+| `PERT5K` / ON | 0.990 | 0.992 | 0.990 | 0.990 |
+| `FIXSTALE` / ON | 1.047 | 1.028 | 0.990 | 0.991 |
+
+The knob-free rounds are worth 1 % on espresso (9 % more nodes at the
+time limit, gaps 5 better / 0 worse) and nothing measurable on lungo.
+`PERT5K` is 1 % on both families with +18-37 % nodes on sp97ar, sp98ic
+and h80x6320d at the limit (gaps 0.04 % equal, h80x6320d 0.86 -> 0.77 %)
+but gives up a little progress elsewhere (espresso l152lav 0.08 ->
+0.11 %, lungo 3 better / 5 worse); it stays an arm until the `SR`
+alternative (R45) is measured. `FIXSTALE` is a loss on espresso and a
+1 % gain on lungo (time-limited nodes 1.028, gaps 5 better / 1 worse):
+opt-in.
+
 Dropped on the same evidence: `HBS_LAMBDA_CLEANUP_ITER_CAP` (code removed
 in `1a02c19c7`; air04-0.1 total 1.73x slower on 5/5 seeds, l152lav gap
 0.45 -> 1.75 %, and it cancels the back-off's co-100 gain because a capped
