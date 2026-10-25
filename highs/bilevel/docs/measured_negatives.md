@@ -336,6 +336,28 @@ to OFF). **Floor the probe copy's tick charge from its parent's native
 sample**, **probe restore modes chain / base / optimal**: no change to the
 pass length.
 
+### Adapter per-node costs (R47, 2026-10-25)
+
+Shipped (bitwise, no knob): fixed statuses from the fresh dual export,
+the nonzero-cost objective sum, recycled export buffers and the SSE2
+activation flags (see [pin_node_lp.md](pin_node_lp.md#adapter-per-node-costs-r47-2026-10-25)).
+Measured and dropped (`~/benchmarks/pin-node-lp-20261018/reports/R47-adapter-per-node-costs.md`;
+seed 0, rdtsc scopes on whole functions, two interleaved pairs per arm):
+**Full checkpoints** (`HBS_PIN_LEAN_CHECKPOINT=0`, no expansion at
+activation, no diff at snapshot): identical trees, B&B 0.996 on five
+instances -- the bytes copied are not the cost.  **Inlined column-dual
+export** (status / cost / d arrays read once, the fixed column's reduced
+cost in the loop): bitwise, export time cap6000-0.9 -0.18 s, ic97 -0.04 s,
+enigma-0.9 +0.05 s; not kept.  **SSE2 byte compare of the checkpoint's
+bound / cost diff** (pairs equal to the model skipped): bitwise, snapshot
+time +0.06 s on cap6000-0.9 and enigma-0.9 -- the diff is not bound by its
+compares.  **Avoiding the copy-before-mutate snapshot of states no tree
+node will request**: 56 % of the copies on cap6000-0.9 (61 % enigma-0.9,
+43 % ic97) are never activated, a ceiling of 0.4-1.0 % of B&B; skipping
+them needs basis lifetimes the backend does not see, and is not bitwise
+anyway (an untagged `setBasis` can hit any cached entry by status hash);
+not built.
+
 ### Applying and undoing probe deductions; node-queue bookkeeping (R46, 2026-10-25)
 
 Shipped (bitwise, no knob): the empty-name-hash guard, the node queue's

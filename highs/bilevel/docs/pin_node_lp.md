@@ -644,6 +644,65 @@ cap6000-0.9 3.6 -> 0.9 s (the engine copy it no longer makes moves to the
 next node LP, +1.7 s).  What remains of plunge is the domain backtrack's
 activity updates and the continuous-value keys beyond 16 per column side.
 
+## Adapter per-node costs (R47, 2026-10-25)
+
+Anatomy at `e51d6a6fa` (seed 0, `-r lp-lp -j 1`, cap6000-0.9 / enigma-0.9 /
+ic97 under a 300k-node cap; rdtsc census and PC samples split by anatomy
+bucket; report
+`~/benchmarks/pin-node-lp-20261018/reports/R47-adapter-per-node-costs.md`).
+On cap6000-0.9 (50 s of B&B) the adapter's per-node O(n + m) work was:
+snapshot copies 0.92 s (0.28 copy + 0.64 bound / cost diff against the
+model), activations 1.53 s (0.43 expansion, 0.89 verification-base flags,
+0.17 eligibility), exports 1.83 s (column duals 1.21: 67.5M fixed-column
+reduced costs), getBasis 1.08 s (the same fixed-column reduced costs and
+the fixed rows' duals again), the zero fill of new engines' export buffers
+(0.65 %), and `resolveLp`'s objective sum (the integral-column scan is empty
+on these continuous models: the time is a HighsCDouble chain over all 1240
+columns, plus a hash table built per call).
+
+The copy-before-mutate copy (spec C1) at the next node LP is the lean
+checkpoint of the cached live state (head, statuses, x, d, DSE weights,
+lists, and the bound / cost differences to the model): `rememberPin` puts
+every stored node basis into the checkpoint cache, so the next derive
+snapshots it before the workspace is overwritten, and a tag-addressed
+`setBasis` can later reinstall it bit for bit.  Only 44 % of the copies on
+cap6000-0.9 are ever activated (enigma-0.9 39 %, ic97 57 %, lseu 51 %,
+OR30x100 78 %, 2AP05 86 %): pruned leaves and re-evaluated nodes are
+recorded too.  Skipping the rest needs the tree's basis lifetimes (not
+visible to the backend) and is still not bitwise (an untagged `setBasis`
+may hit any cached entry by its status hash); its ceiling is the unused
+copies' time, 0.4-1.0 % of B&B.  Full instead of lean checkpoints
+(`HBS_PIN_LEAN_CHECKPOINT=0`) leaves the trees identical and B&B at
+0.996: the copy volume is not the cost.
+
+Shipped (no knob; bitwise by construction; identical status, nodes, LP
+and cleanup iterations, primal bound and probe fingerprint on 45 seed pairs
+-- seeds 0-4 of cap6000-0.9, enigma-0.9 and ic97 (300k-node cap), lseu-0.9,
+2AP05-25, plusBCPIns_8_7_3, general30, OR30x100-0.50_10,
+interKP-500-100-2-2 -- on plain HiGHS MIP (six models, 1500-node cap) and
+`mip-lp` (six instances, 40k-node cap)):
+- `getBasis` maps a fixed variable to kLower / kUpper from the fresh plain
+  dual export of a live engine (the same export of the same state) instead
+  of recomputing its reduced cost; bound duals and duals handed out
+  mutably are not plain;
+- `resolveLp` sums the objective over the nonzero-cost columns (list
+  rebuilt when the costs change): x_i * 0 = +-0 leaves a HighsCDouble sum
+  unchanged bit for bit while its high part is finite (it is never -0), a
+  non-finite value or result takes the full sum; the fractional-column
+  hash table is built at the first fractional column;
+- a destroyed engine's export buffers go to a workspace pool and an empty
+  buffer takes one of exactly its fresh capacity (no allocation and zero
+  fill per node; every export overwrites the whole buffer);
+- the activation's verification-base flags take two variables per SSE2
+  step (`_mm_cmpneq_pd` is C's `!=`); other targets keep the scalar loop.
+
+Effect against `e51d6a6fa` (seed-paired, interleaved, CPUs 9-11): B&B
+shifted geomean 0.988 over the 45 pairs, 14 wins / 0 losses beyond 2 %;
+cap6000-0.9 0.974, lseu-0.9 0.984, enigma-0.9 0.986, ic97 0.986, 2AP05
+0.986, general30 / interKP 0.991, plusBCP 0.993, OR30x100 0.994.  Per
+item on cap6000-0.9: getBasis 1.08 -> 0.50 s, the objective sum about
+-0.8 s, export buffers -0.06 s, activation flags -0.17 s.
+
 ## Algorithmic sources of engine `sparse` (audit item 4, 2026-10-23)
 
 No HiGHS source, type or member naming is used in `highs/lp_iface/pin/`.
