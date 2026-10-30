@@ -834,6 +834,33 @@ neos-933966 (83 -> 101 nodes at the limit, gap equal); time-limited
 gaps espresso 4 better / 1 worse, lungo 4 / 3. Engine OFF / ON stands
 at 1.25 on both families against 1.20 at the audit tip.
 
+**Campaign `54298fd40` (2026-10-30; R61 engine mode rule, R62 flat
+node-queue keys merged; R59 / R60 bitwise or measurement-only).** Two
+arms (ON, OFF) on both families against the `04694e586` archive
+(reports `RESULTS-54298fd40.md`): no stop-the-line entry; solved
+espresso 139 / 138, lungo 245 / 241. The first espresso pass and the
+first lungo ON arm were load-contaminated (an R63 anatomy batch sat on
+8 of the 12 campaign CPUs for the ON arm's first 3.5 minutes, then its
+panels ran during lungo's ON arm: same-tree instances 1.5-2x and
+5-9 % slower); both were rerun on a box with at most 7 other busy CPUs
+and the loaded sets are archived as `results-300-54298fd40-loaded`.
+
+| contrast | espresso total | espresso B&B | lungo total | lungo B&B |
+|---|---|---|---|---|
+| OFF / ON | 1.237 | 1.231 | 1.254 | 1.219 |
+| old ON / new ON | 0.987 | 0.993 | 1.004 | 1.008 |
+
+Neutral at the geomean and inside the sequential-arm drift band
+(same-tree solved instances: espresso 77 at 0.992, lungo 155 at 1.005).
+R62 shows where its queue cost was: nw04 nodes at the limit 11194 ->
+16695 espresso and 12039 -> 19424 lungo (gap 1.03 -> 0.77 / 0.98 ->
+0.68), mod010 +6-11 %, l152lav +7-8 %, sp98ic +13 %, neos-686190 solved
+in 0.87x. R61's moved trees are a net gain on the OR family (lungo 35
+instances 1.031; OR30x100-6 1.36, -7 1.21, OR10x500-2 1.23 against
+OR30x100-5 0.80, OR10x500-9 0.89) and cost neos-950242 (51 -> 49 nodes,
+0.87x) and nursesched-medium (nodes at the limit 3842 -> 3047 / 3911
+-> 3575, gap equal; handed to R64's cleanup-lane census).
+
 R50 (`R50-engine-iteration-small-lp.md`): a dual pivot on the small
 lane LPs costs 5.4-9.2k cycles regardless of size (26 rows as much as
 200): fixed sparse-machinery overhead, the factor solves dominating
