@@ -317,6 +317,24 @@ class HighsDomain {
   std::vector<HighsDomainChange> domchgstack_;
   std::vector<Reason> domchgreason_;
   std::vector<std::pair<double, HighsInt>> prevboundval_;
+  // Per stack entry: kDomchgSuperseded once a later entry changes the same
+  // column (row) side, i.e. the entry is no longer its side's current
+  // position; kDomchgBranchChain when the entry or an earlier change of its
+  // side on the stack is a branching.  Set on push, the superseded bit
+  // cleared again when the later entry is backtracked; they answer
+  // getReducedDomainChangeStack's two questions per entry without the
+  // per-side positions and the walks along prevboundval_.
+  static constexpr uint8_t kDomchgSuperseded = 1;
+  static constexpr uint8_t kDomchgBranchChain = 2;
+  std::vector<uint8_t> domchgflags_;
+  void pushDomchgFlags(HighsInt prevPos, bool branching) {
+    uint8_t flags = branching ? kDomchgBranchChain : 0;
+    if (prevPos != -1) {
+      flags |= domchgflags_[prevPos] & kDomchgBranchChain;
+      domchgflags_[prevPos] |= kDomchgSuperseded;
+    }
+    domchgflags_.push_back(flags);
+  }
 
   std::vector<HighsCDouble> activitymin_;
   std::vector<HighsCDouble> activitymax_;
@@ -530,6 +548,7 @@ class HighsDomain {
         domchgstack_(other.domchgstack_),
         domchgreason_(other.domchgreason_),
         prevboundval_(other.prevboundval_),
+        domchgflags_(other.domchgflags_),
         activitymin_(other.activitymin_),
         activitymax_(other.activitymax_),
         activitymininf_(other.activitymininf_),
@@ -579,6 +598,7 @@ class HighsDomain {
     domchgstack_ = other.domchgstack_;
     domchgreason_ = other.domchgreason_;
     prevboundval_ = other.prevboundval_;
+    domchgflags_ = other.domchgflags_;
     activitymin_ = other.activitymin_;
     activitymax_ = other.activitymax_;
     activitymininf_ = other.activitymininf_;
@@ -863,46 +883,31 @@ class HighsDomain {
 
   std::vector<HighsDomainChange> getReducedDomainChangeStack(
       std::vector<HighsInt>& branchingPositions) const {
+    // sized exactly up front (the stack can be hundreds of times longer
+    // than its reduction on wide models)
+    const HighsInt stacksize = domchgstack_.size();
+    HighsInt numkept = 0;
+    for (HighsInt i = 0; i < stacksize; ++i)
+      numkept += !(domchgflags_[i] & kDomchgSuperseded);
     std::vector<HighsDomainChange> reducedstack;
-    reducedstack.reserve(domchgstack_.size());
+    reducedstack.reserve(numkept);
     branchingPositions.reserve(branchPos_.size());
-    for (HighsInt i = 0; i < (HighsInt)domchgstack_.size(); ++i) {
-      // keep only the tightest bound change for each variable/row. A
-      // row-active branching change (isRow) stores a ROW index in
-      // .column, so it must be looked up in rowLowerPos_/rowUpperPos_,
-      // not the numCol-sized colLowerPos_/colUpperPos_ -- indexing the
-      // column-sized arrays with a row index was an out-of-bounds read,
-      // and one that fed directly into which literal this function keeps
-      // vs. drops, not just a memory-safety hazard.
-      const HighsInt lowerPos = domchgstack_[i].isRow
-                                     ? rowLowerPos_[domchgstack_[i].column]
-                                     : colLowerPos_[domchgstack_[i].column];
-      const HighsInt upperPos = domchgstack_[i].isRow
-                                     ? rowUpperPos_[domchgstack_[i].column]
-                                     : colUpperPos_[domchgstack_[i].column];
-      if ((domchgstack_[i].boundtype == HighsBoundType::kLower &&
-           lowerPos != i) ||
-          (domchgstack_[i].boundtype == HighsBoundType::kUpper &&
-           upperPos != i))
-        continue;
+    for (HighsInt i = 0; i < stacksize; ++i) {
+      // keep only the tightest bound change for each variable/row: the entry
+      // that is still its column (row) side's current position (rows are
+      // tracked in rowLowerPos_/rowUpperPos_, columns in
+      // colLowerPos_/colUpperPos_; see domchgflags_)
+      const uint8_t flags = domchgflags_[i];
+      if (flags & kDomchgSuperseded) continue;
 
-      if (domchgreason_[i].type == Reason::kBranching)
+      // a branching on this side anywhere down the entry's chain of earlier
+      // changes makes it a branching position
+      if (flags & kDomchgBranchChain)
         branchingPositions.push_back(reducedstack.size());
-      else {
-        HighsInt k = i;
-        while (prevboundval_[k].second != -1) {
-          k = prevboundval_[k].second;
-          if (domchgreason_[k].type == Reason::kBranching) {
-            branchingPositions.push_back(reducedstack.size());
-            break;
-          }
-        }
-      }
 
       reducedstack.push_back(domchgstack_[i]);
     }
 
-    reducedstack.shrink_to_fit();
     return reducedstack;
   }
 
