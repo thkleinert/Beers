@@ -541,6 +541,9 @@ class DualSimplex {
   // fixedRowwiseShare times those rows' nonzeros (exportFixedRowwise; tests
   // set 0 to take it always).  Bitwise the column-wise sums.
   double fixedRowwiseShare = 2.0;
+  // ... tried only when the last export's fixed columns held at least
+  // fixedRowwiseTry m nonzeros (tests set 0).
+  double fixedRowwiseTry = 4.0;
   int64_t fixedRowwiseExports() const { return fixedRowwiseExports_; }
   // The dual exports multiply by 1 / scale (every scale a power of two whose
   // inverse is a double); else they divide.
@@ -1115,6 +1118,8 @@ class DualSimplex {
   mutable std::vector<int32_t> fixedRows_;
   mutable std::vector<double> fixedRowY_;
   mutable int64_t fixedRowwiseExports_ = 0;
+  // Fixed columns' nonzeros of the last column-dual export of the live rows.
+  mutable int64_t lastFixedNnz_ = 0;
   void placeNonbasic(int v);
   void addShift(int v, double amount, int64_t* source);
   // Dual infeasibility of a nonbasic v whose demanded side is infinite

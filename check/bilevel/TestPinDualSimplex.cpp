@@ -1630,6 +1630,7 @@ void testExportRowwiseBitwise() {
       if (U(rng) < 0.15) md.col_cost[size_t(j)] = -0.0;
     DualSimplex a;
     a.fixedRowwiseShare = 0;
+    a.fixedRowwiseTry = 0;
     if (!a.load(md)) continue;
     ++lps;
     exactScales += a.inverseScalesExact();

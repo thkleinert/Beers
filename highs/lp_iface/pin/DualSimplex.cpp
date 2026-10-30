@@ -6541,11 +6541,15 @@ bool DualSimplex::exportFixedRowwise(const DualState& s) const {
   // its nonzeros.
   const int32_t* const cs = lp_.colStart();
   const uint8_t* const st = s.status.data();
-  const double need = fixedRowwiseShare * double(work);
+  // The count also runs up to the try threshold, so a row-wise export
+  // leaves lastFixedNnz_ at or above it when the fixed part is that large.
+  const int64_t need = int64_t(std::ceil(fixedRowwiseShare * double(work)));
+  const int64_t stop = std::max(need, int64_t(std::ceil(fixedRowwiseTry * double(m_))));
   int64_t fixedNnz = 0;
-  for (int j = 0; j < n_ && double(fixedNnz) < need; ++j)
+  for (int j = 0; j < n_ && fixedNnz < stop; ++j)
     if (st[j] == kVarFixed) fixedNnz += cs[j + 1] - cs[j];
-  if (double(fixedNnz) < need) return false;
+  lastFixedNnz_ = fixedNnz;
+  if (fixedNnz < need) return false;
   ++fixedRowwiseExports_;
   // Every column is summed (branch-free scatter); only the fixed ones are
   // read.
@@ -6564,7 +6568,11 @@ bool DualSimplex::exportFixedRowwise(const DualState& s) const {
 
 void DualSimplex::exportColDuals(const DualState& s, std::vector<double>& out, const LpData* lp) const {
   out.resize(size_t(n_));
-  if ((!lp || lp->version() == lp_.version()) && s.m == m_ && exportFixedRowwise(s)) {
+  const bool sameRows = (!lp || lp->version() == lp_.version()) && s.m == m_;
+  // The row-wise sums are tried only when the last export's fixed columns
+  // held at least fixedRowwiseTry m nonzeros (its y pass is O(m); on small
+  // fixed parts it would only add to the column-wise pass).
+  if (sameRows && double(lastFixedNnz_) >= fixedRowwiseTry * double(m_) && exportFixedRowwise(s)) {
     // exportColDual with the fixed columns' sums from fixedRc_ (a column
     // with c_j = -0 is summed column-wise, see exportFixedRowwise).
     const uint8_t* const st = s.status.data();
@@ -6585,7 +6593,13 @@ void DualSimplex::exportColDuals(const DualState& s, std::vector<double>& out, c
     }
     return;
   }
-  for (int j = 0; j < n_; ++j) out[size_t(j)] = exportColDual(s, j, lp);
+  const int32_t* const cs = lp_.colStart();
+  int64_t fixedNnz = 0;
+  for (int j = 0; j < n_; ++j) {
+    out[size_t(j)] = exportColDual(s, j, lp);
+    if (s.status[size_t(j)] == kVarFixed) fixedNnz += cs[j + 1] - cs[j];
+  }
+  if (sameRows) lastFixedNnz_ = fixedNnz;
 }
 
 void DualSimplex::exportRowDuals(const DualState& s, std::vector<double>& out, const LpData* lp) const {
