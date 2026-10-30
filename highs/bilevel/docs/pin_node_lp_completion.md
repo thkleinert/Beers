@@ -878,6 +878,20 @@ cells 0.985 with 80 / 85 trees identical (OR10x500-0.50_6 0.80 on
 5 / 5 seeds, OR30x500-0.50_5 0.89), controls identical 25 / 25;
 neos-933966 face seconds 45 -> 26 at a node cap but nodes and gap at
 300 s unchanged (the node LPs absorb the time).
+R59 (`R59-engine-epoch-paths.md`, knob-free): a mode census shows the
+small LPs run 97-99 % of their iterations in full mode (R57's work
+already covers them), while mod010, neos-686190, nw04, neos-933966 and
+eilB101 run 96-98 % in Forrest-Tomlin epochs and OR30x100, interKP and
+neos-1337307 45-78 % in compact epochs. The compact and FT solves fold
+their clears into the copy loops, the FT update counts nonzeros in one
+pass, and each mode has one expansion loop (FT clear + pack 0.70x, FT
+update 0.73-0.85x on neos-933966). 106 / 106 seed pairs identical, plain
+MIP and `-r mip-lp` identical; panel B&B 0.998 (2 / 0), replays
+drayage 0.982, nw04 0.988. Every mode is now at its bitwise floor
+(full about 3 % above; FT's U pass and compact's eta chains are
+order-fixed arithmetic); the mode choice itself (compact 35.8k vs full
+31.2k cycles per iteration on OR30x100, FT 67k vs full 87k on mod010)
+changes trees and is the open item.
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
