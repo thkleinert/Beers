@@ -371,9 +371,18 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   primalDrifted_ = false;
   factor_.setup(lp_, tol_, true);
   if (const char* e = std::getenv("HBS_PIN_ETA_SHARE")) factor_.compactShare = std::atof(e);
-  factor_.setEtaMode(compactEtas == 1   ? EtaMode::kCompact
-                     : compactEtas == 2 ? EtaMode::kAuto
-                                        : EtaMode::kFull);
+  // R61: the auto rule picks compact epochs only for engines without the
+  // exact-DSE tau FTRAN.  A compact FTRAN costs more per call than a full
+  // one (minor solve, compact eta pass, five expansion passes); with a tau
+  // FTRAN per iteration the node, probe and face LPs paid 10-18 % per
+  // iteration for it (OR30x100 node route 49.9k -> 40.7k cycles per
+  // iteration in full mode, replays 0.85-0.93), while the cleanup lane's
+  // approximate weights leave its compact epochs ahead (OR30x100 lane
+  // 16.5k vs 20.1k).
+  const bool tauFtran = weightUpdate == 1 || (weightUpdate == 0 && m_ <= approxWeightRows);
+  factor_.setEtaMode(compactEtas == 1                 ? EtaMode::kCompact
+                     : compactEtas == 2 && !tauFtran ? EtaMode::kAuto
+                                                     : EtaMode::kFull);
   // Forrest-Tomlin epochs (Addendum F): per-epoch selection by default
   // (M5d); HBS_PIN_FT=on|off|auto.
   {

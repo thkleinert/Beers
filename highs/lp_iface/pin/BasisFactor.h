@@ -85,7 +85,10 @@ constexpr int kSolveClassCount = 5;
 // kAuto: compact for epochs whose dependent block dominates the basic
 // columns (a21Nnz >= compactShare * nnz(A[:, S])), where full etas are
 // mostly logical entries (neos 0.87-0.90, xuLarge 0.45-0.68, bmilplib
-// 0.52, general30 0.30, drayage 0.10, cap6000/enigma ~0).
+// 0.52, general30 0.30, drayage 0.10, cap6000/enigma ~0).  The engine
+// requests kAuto only without the exact-DSE tau FTRAN (R61): with one per
+// iteration the dearer compact FTRAN made full epochs 10-18 % cheaper per
+// iteration on the node routes.
 enum class EtaMode : int { kFull = 0, kCompact, kAuto };
 
 // Forrest-Tomlin update of the minor (Addendum F), per epoch: kOff never,
