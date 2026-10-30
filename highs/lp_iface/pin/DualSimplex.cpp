@@ -403,6 +403,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
     tolP_[size_t(v)] = tol_.primal / scale_[size_t(v)];
     tolD_[size_t(v)] = tol_.dual * scale_[size_t(v)];
   }
+  refreshInverseScales();
   costEdited_.assign(size_t(n_), 0);
   costEditList_.clear();
   pCand_.clear();
@@ -6521,18 +6522,93 @@ double DualSimplex::exportColDual(const DualState& s, int j, const LpData* lp) c
       }
     }
   }
-  return dj / scale_[size_t(j)];
+  return invScaleExact_ ? dj * invScale_[size_t(j)] : dj / scale_[size_t(j)];
 }
 
 double DualSimplex::exportRowDual(const DualState& s, int i, const LpData* lp) const {
   const size_t v = size_t(n_ + i);
-  if (!lp || lp->version() == lp_.version()) return (s.d[v] - s.cost[v]) / scale_[v];
+  if (!lp || lp->version() == lp_.version())
+    return invScaleExact_ ? (s.d[v] - s.cost[v]) * invScale_[v] : (s.d[v] - s.cost[v]) / scale_[v];
   return (s.d[v] - s.cost[v]) * lp->rowScale(i);
+}
+
+bool DualSimplex::exportFixedRowwise(const DualState& s) const {
+  if (!lp_.rowSortedColumns()) return false;
+  const int32_t* const rs = lp_.rowStart();
+  int64_t work = 0;
+  fixedRows_.clear();
+  fixedRowY_.clear();
+  for (int i = 0; i < m_; ++i) {
+    const size_t li = size_t(n_ + i);
+    const double yi = s.d[li] - s.cost[li];
+    if (yi == 0) continue;
+    work += rs[i + 1] - rs[i];
+    fixedRows_.push_back(i);
+    fixedRowY_.push_back(yi);
+  }
+  // Row-wise when the fixed columns hold at least fixedRowwiseShare times
+  // its nonzeros.
+  const int32_t* const cs = lp_.colStart();
+  const uint8_t* const st = s.status.data();
+  // The count also runs up to the try threshold, so a row-wise export
+  // leaves lastFixedNnz_ at or above it when the fixed part is that large.
+  const int64_t need = int64_t(std::ceil(fixedRowwiseShare * double(work)));
+  const int64_t stop = std::max(need, int64_t(std::ceil(fixedRowwiseTry * double(m_))));
+  int64_t fixedNnz = 0;
+  for (int j = 0; j < n_ && fixedNnz < stop; ++j)
+    if (st[j] == kVarFixed) fixedNnz += cs[j + 1] - cs[j];
+  lastFixedNnz_ = fixedNnz;
+  if (fixedNnz < need) return false;
+  ++fixedRowwiseExports_;
+  // Every column is summed (branch-free scatter); only the fixed ones are
+  // read.
+  fixedRc_.resize(size_t(n_));
+  double* const rc = fixedRc_.data();
+  std::copy(s.cost.data(), s.cost.data() + n_, rc);
+  const int32_t* const ci = lp_.colIndex();
+  const double* const rv = lp_.rowValue();
+  for (size_t a = 0; a < fixedRows_.size(); ++a) {
+    const int i = fixedRows_[a];
+    const double yi = fixedRowY_[a];
+    for (int32_t k = rs[i], k1 = rs[i + 1]; k < k1; ++k) rc[ci[k]] -= yi * rv[k];
+  }
+  return true;
 }
 
 void DualSimplex::exportColDuals(const DualState& s, std::vector<double>& out, const LpData* lp) const {
   out.resize(size_t(n_));
-  for (int j = 0; j < n_; ++j) out[size_t(j)] = exportColDual(s, j, lp);
+  const bool sameRows = (!lp || lp->version() == lp_.version()) && s.m == m_;
+  // The row-wise sums are tried only when the last export's fixed columns
+  // held at least fixedRowwiseTry m nonzeros (its y pass is O(m); on small
+  // fixed parts it would only add to the column-wise pass).
+  if (sameRows && double(lastFixedNnz_) >= fixedRowwiseTry * double(m_) && exportFixedRowwise(s)) {
+    // exportColDual with the fixed columns' sums from fixedRc_ (a column
+    // with c_j = -0 is summed column-wise, see exportFixedRowwise).
+    const uint8_t* const st = s.status.data();
+    const double* const d = s.d.data();
+    const double* const rc = fixedRc_.data();
+    const double* const sc = scale_.data();
+    const double* const inv = invScale_.data();
+    const double* const cost = s.cost.data();
+    const bool mul = invScaleExact_;
+    for (int j = 0; j < n_; ++j) {
+      const uint8_t k = st[j];
+      double dj = d[j];
+      if (k == kVarFixed) {
+        dj = rc[j];
+        if (cost[j] == 0 && std::signbit(cost[j])) dj = freshReducedCost(s, j);
+      }
+      out[size_t(j)] = k == kVarBasic ? 0.0 : mul ? dj * inv[j] : dj / sc[j];
+    }
+    return;
+  }
+  const int32_t* const cs = lp_.colStart();
+  int64_t fixedNnz = 0;
+  for (int j = 0; j < n_; ++j) {
+    out[size_t(j)] = exportColDual(s, j, lp);
+    if (s.status[size_t(j)] == kVarFixed) fixedNnz += cs[j + 1] - cs[j];
+  }
+  if (sameRows) lastFixedNnz_ = fixedNnz;
 }
 
 void DualSimplex::exportRowDuals(const DualState& s, std::vector<double>& out, const LpData* lp) const {
@@ -6657,6 +6733,22 @@ void mapRowsById(const LpData& from, const LpData& to, std::vector<int32_t>& new
 }
 }  // namespace
 
+void DualSimplex::refreshInverseScales() {
+  // x / 2^k and x * 2^-k are the same real number, so both round to the
+  // same double (subnormal, overflow and NaN cases included) whenever 2^-k
+  // is itself a double: the exports then multiply.
+  const size_t nm = scale_.size();
+  invScale_.resize(nm);
+  invScaleExact_ = true;
+  for (size_t v = 0; v < nm; ++v) {
+    const double sc = scale_[v];
+    int e = 0;
+    const double inv = 1.0 / sc;
+    invScale_[v] = inv;
+    if (!(std::frexp(sc, &e) == 0.5 && inv * sc == 1.0 && std::frexp(inv, &e) == 0.5)) invScaleExact_ = false;
+  }
+}
+
 void DualSimplex::resizeRowArrays() {
   invalidateVerifyBase();
   const int nm = n_ + m_;
@@ -6668,6 +6760,7 @@ void DualSimplex::resizeRowArrays() {
     tolP_[size_t(v)] = tol_.primal / scale_[size_t(v)];
     tolD_[size_t(v)] = tol_.dual * scale_[size_t(v)];
   }
+  refreshInverseScales();
   baseCost_.resize(size_t(nm));
   for (int v = n_; v < nm; ++v) baseCost_[size_t(v)] = 0;
   perturbMagValid_ = false;

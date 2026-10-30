@@ -536,6 +536,18 @@ class DualSimplex {
   // alphaRow as the column pass.
   bool priceAscendingRows = true;
   double priceRowsShare = 0.7;
+  // R63 column-dual export: the fixed columns are summed row-wise over the
+  // rows with y_i != 0 when the fixed columns hold at least
+  // fixedRowwiseShare times those rows' nonzeros (exportFixedRowwise; tests
+  // set 0 to take it always).  Bitwise the column-wise sums.
+  double fixedRowwiseShare = 2.0;
+  // ... tried only when the last export's fixed columns held at least
+  // fixedRowwiseTry m nonzeros (tests set 0).
+  double fixedRowwiseTry = 4.0;
+  int64_t fixedRowwiseExports() const { return fixedRowwiseExports_; }
+  // The dual exports multiply by 1 / scale (every scale a power of two whose
+  // inverse is a double); else they divide.
+  bool inverseScalesExact() const { return invScaleExact_; }
   // C4: exact DSE seeding when m <= exactSeedRows (kExactIfSmall).  M4
   // measured exact seeds (unit BTRANs on a fresh factor) paying at every
   // size: neos-950242 (m 35k) replay 295 -> 129 s, restore iterations
@@ -1092,6 +1104,23 @@ class DualSimplex {
   void rebuildEligible();
   double freshReducedCost(int v) const { return freshReducedCost(state_, v); }
   double freshReducedCost(const DualState& s, int v) const;
+  // R63: the fixed columns' reduced costs of a column-dual export of s (live
+  // rows) into fixedRc_, row-wise over the rows with y_i != 0 when the
+  // fixed columns hold at least fixedRowwiseShare times those rows'
+  // nonzeros; false (nothing done) otherwise.  Bit for bit
+  // freshReducedCost: ascending rows give
+  // every column its terms in CSC order (rowSortedColumns), and a skipped
+  // term y_i a_ij with y_i = +-0 is a signed zero, which leaves a running
+  // sum unchanged unless that sum is -0 -- only possible from c_j = -0
+  // with nothing but +0 terms before, so such columns are summed
+  // column-wise by the caller.
+  bool exportFixedRowwise(const DualState& s) const;
+  mutable std::vector<double> fixedRc_;
+  mutable std::vector<int32_t> fixedRows_;
+  mutable std::vector<double> fixedRowY_;
+  mutable int64_t fixedRowwiseExports_ = 0;
+  // Fixed columns' nonzeros of the last column-dual export of the live rows.
+  mutable int64_t lastFixedNnz_ = 0;
   void placeNonbasic(int v);
   void addShift(int v, double amount, int64_t* source);
   // Dual infeasibility of a nonbasic v whose demanded side is infinite
@@ -1341,6 +1370,9 @@ class DualSimplex {
   std::vector<double> pbBound_;
   std::vector<uint8_t> pbFlag_;
   std::vector<double> scale_;     // n + m positionScale (power of two)
+  std::vector<double> invScale_;  // 1 / scale_ (R63: exact when invScaleExact_)
+  bool invScaleExact_ = false;
+  void refreshInverseScales();
   std::vector<double> tolP_, tolD_;  // n + m scaled tolerances
   // R17: the basic values, bounds, primal tolerances and costs by basis
   // position (posX_[r] == x[head[r]] etc.), as the reference solver keeps
