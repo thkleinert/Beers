@@ -930,6 +930,65 @@ refactors, ceiling about 0.1 %).  The refactor policy between modes is
 left as it is: a switch changes which representation solves, and with it
 the rounding.
 
+## Engine mode choice (R61, 2026-10-30)
+
+Which representation solves after which event, measured as a behaviour
+lever with seed panels; report
+`~/benchmarks/pin-node-lp-20261018/reports/R61-engine-mode-choice.md`.
+
+The policy as found is one rule set for every engine (node pair tree,
+probe, face lane and lambda-cleanup lane each own a factor, so each
+learns its own F5 decision): at each refactor an epoch is compact iff
+the basic structural columns hold >= 60 % of their entries on basic-slack
+rows, otherwise full product form; Forrest-Tomlin (F5) replaces either
+when the per-mode moving averages of the storage ratio and the eta share
+say so (enter at ratio >= 8 and share >= 0.10, leave below 4 or 0.05,
+decided after 16 updates and 16 shadow samples) or, before the first
+decision, when k >= 15000.  Epochs end at 64 updates (FT and full epochs
+may run on to 256 while their build part of R is >= 3e6 units and the
+cost rule is not due), at eta work > 2 (F + nnz(A[:,S])), at a row-index
+pool > 16 (F + m) (full epochs) and at the FT stability limits.
+
+Forced-mode anatomy (seed 0, 15 instances, every route, `HBS_PIN_ETA`
+and `HBS_PIN_FT` forced engine-wide) showed that the in-run per-mode
+averages mislead: compact epochs are picked on different LPs than full
+ones.  Forcing full etas cut the node route's cycles per iteration on
+every compact instance (OR30x100 49.9k -> 40.7k, OR10x250 71.3k -> 62.2k,
+interKP-500-100-2-2 50.4k -> 44.6k, neos-1337307 341k -> 306k, its probe
+753k -> 609k): the compact FTRAN (minor solve, compact eta pass, five
+expansion passes) costs more per call than a full one, and the node,
+probe and face engines run an exact-DSE tau FTRAN every iteration
+(OR30x100: the tau, variable and row solves alone 35.7 -> 22.8 Gcycles).
+The cleanup lane runs approximate weights (no tau FTRAN) and its compact
+epochs stay ahead (OR30x100 lane 16.5k vs 20.1k).  Node-LP workload
+replays (`pin-lp-bench`, same LP sequence): full etas OR30x250 0.849,
+neos-1337307 0.879, neos-950242 0.902, xuLarge1000-1 0.929, bmilplib
+0.974, OR10x500 1.029.
+
+Shipped default (no knob): the auto rule requests compact epochs only on
+engines without the exact-DSE tau FTRAN, i.e. the lambda-cleanup lane;
+the other engines take full product-form epochs.  Seed panel (22
+instances x seeds 0-4, arms concurrent, 300 s): B&B 0.986 (22 / 10 runs
+beyond 2 %), OR30x100 0.883, OR10x250 0.926, interKP-500-100-2-2 0.904
+(5 / 0 each), neos-950242 0.953; time-limited OR30x250 nodes +17 % and
+gap 1.86 -> 1.36 % (5 / 0), OR30x500 nodes +6.5 %, gap better 5 / 0;
+56 of 110 pairs identical (B&B 1.002 on those, the batch noise), the
+moved pairs 0.971; no status or bound disagreement.  The same rule
+applied to the lane as well (`HBS_PIN_ETA=full`) lost seed-robustly on
+cap6000-0.9 (1.070), ic97 (1.163) and mod010 (solved 2 -> 0 of 5),
+which never build a compact node epoch: the lane's compact epochs (and
+the F5 ratio they feed) are what the lane-side rule keeps.
+
+Measured and not kept ([measured negatives](measured_negatives.md)):
+full etas on the lane too (above), compact epochs everywhere
+(`HBS_PIN_ETA=compact`: OR10x250 B&B 1.22, enigma-0.9 1.29 at seed 0),
+FT forced on or off (`HBS_PIN_FT=on` loses on the small LPs: enigma-0.9
+1.21, ic97 1.75 with 1.8x nodes; `off` loses on every FT instance:
+neos-686190 1.16), a 128-update cap for every epoch (cap6000-0.9 1.041,
+OR30x100 1.031, 0 / 2 each) and FT epochs past the 64-update cap
+without the 3e6 build-cost gate (neos-686190 0.933, but mod010 gap
+worse on 5 / 5 seeds and solved 2 -> 0).
+
 ## Cleanup-lane vertex determinism (R52 / R53, 2026-10-25)
 
 R50's dense lane factor returned other points of the degenerate min-gap

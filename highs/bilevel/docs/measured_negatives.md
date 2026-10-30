@@ -666,6 +666,34 @@ built row index** (catch up at the first row-path BTRAN): probe counts
 show 67-92 % of the pushes are needed anyway (8-33 % saved of a ~2 %
 item); not built.
 
+### Engine mode choice (R61, 2026-10-30)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R61-engine-mode-choice.md`
+(patches under `r61/scripts/rej-*.patch`).  Forced-mode anatomy at seed 0
+(15 instances, `HBS_PIN_ETA` / `HBS_PIN_FT` engine-wide) and seed-paired
+panels (22 instances x seeds 0-4, arms concurrent, 300 s; same-binary
+batch noise: B&B 0.997, 17 / 13 runs beyond 2 %, instances +-2.7 %).
+**Full etas on every engine, the lane included** (`HBS_PIN_ETA=full`):
+B&B 0.986 (31 / 20) with the node-route wins of the shipped rule, but
+seed-robust losses where no node epoch is compact: cap6000-0.9 1.070
+(0 / 3, same node count), ic97 1.163 (0 / 4, nodes 1.14), mod010 solved
+2 -> 0 of 5 -- the lane's compact epochs and the F5 ratio they feed;
+shipped instead as the rule "compact only without the DSE tau FTRAN".
+**Compact epochs everywhere** (`HBS_PIN_ETA=compact`, seed 0): OR10x250
+B&B 1.22, enigma-0.9 1.29, 2AP05 1.26, neos-686190 1.17; only sp98ic's
+time-limited node rate rose (1.14).  **FT forced** (`HBS_PIN_FT=on`):
+OR30x100 0.92 and neos-686190's probe 216k vs 266k cycles per iteration,
+but enigma-0.9 1.21 (25.3k vs 21.0k per node iteration), ic97 1.75
+(nodes 1.8x), cap6000 1.04; **FT off**: neos-686190 1.16, eilB101 1.20,
+mod010 / nw04 node rates 0.85 / 0.89.  **A 128-update cap**
+(`HBS_PIN_MAX_UPDATES=128`, seeds 0-1): 0.994 overall, cap6000-0.9 1.041
+and OR30x100 1.031 (0 / 2 each).  **FT epochs past the 64-update cap
+without the 3e6 build-cost gate** (`rej-c2-ft-extend.patch`, five-seed
+panel against the shipped rule): B&B 0.997 (19 / 12), neos-686190 0.933
+(3 / 0), neos-1337307 node rate +9 % (gap worse 0 / 3), but mod010 gap
+worse on 5 / 5 seeds, nodes 0.945, solved 2 -> 0 -- the FT U pass grows
+with the epoch on mod010's dense spikes.
+
 ### Engine solve paths outside full mode (R59, 2026-10-25)
 
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R59-engine-epoch-paths.md`
