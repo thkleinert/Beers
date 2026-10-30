@@ -916,6 +916,31 @@ queue cost per node nw04 7619 -> 650 us (28.9 -> 3.3 % of B&B),
 neos-686190 693 -> 164 us. Rejected (bitwise, neutral): one struct per
 column side (0.994), visiting only key-holding columns in the per-round
 prune (1.000, 3 / 7). The queue is now 1-4 % of B&B.
+R61 (`R61-engine-mode-choice.md`, c-mechanics, knob-free): R59's
+in-run mode averages mislead because compact and full epochs are chosen
+on different LPs; forcing modes on the same instance shows a compact
+FTRAN costs more per call than a full one (minor solve, eta pass, five
+expansion passes), and the node, probe and face engines pay an extra
+one per iteration for the exact-DSE tau FTRAN (10.2k vs 6.0k cycles on
+OR30x100). Full product form cut the node route's cycles per iteration
+on every compact instance (OR30x100 49.9k -> 40.7k, OR10x250 71.3k ->
+62.2k, interKP-2-2 50.4k -> 44.6k, neos-1337307 341k -> 306k; replays
+0.85-0.93 on OR30x250, neos-1337307, neos-950242, xuLarge1000-1). The
+auto rule now picks compact epochs only on engines without the tau
+FTRAN, i.e. the cleanup lane (approximate weights, compact 16.5k vs
+20.1k there); `HBS_PIN_ETA=full|compact` still forces a mode on every
+engine. Concurrent-arm panel, 22 instances x seeds 0-4: B&B 0.986
+(22 / 10), OR30x100 0.883, OR10x250 0.926, interKP-500-100-2-2 0.904
+(5 / 0 each), neos-950242 0.953; OR30x250 nodes +17 % and gap 1.86 ->
+1.36 % (5 / 5), OR30x500 nodes +6.5 %; 56 / 110 pairs identical at
+1.002, moved pairs 0.971, no status or bound disagreements. Rejected:
+full etas on the lane too (cap6000 1.070, ic97 1.163, mod010 solved
+2 -> 0 of 5), compact everywhere (OR10x250 1.22, enigma 1.29), FT
+forced on (ic97 1.75) or off (neos-686190 1.16), a 128-update cap
+(cap6000 1.041), FT epochs past the cap without the 3e6 build-cost
+gate (neos-686190 0.933 but mod010's gap worse 5 / 5). Open: FT on
+neos-686190's probe (2.2 % ceiling, needs a route or size gate) and a
+U-growth gate for the FT refactor cap on neos-1337307.
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
