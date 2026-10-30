@@ -666,6 +666,35 @@ built row index** (catch up at the first row-path BTRAN): probe counts
 show 67-92 % of the pushes are needed anyway (8-33 % saved of a ~2 %
 item); not built.
 
+### Engine solve paths outside full mode (R59, 2026-10-25)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R59-engine-epoch-paths.md`
+(patches under `r59/scripts/rej-*.patch`).  Bitwise by construction;
+timed by `pin-lp-bench` arm-B replays of the recorded node-LP workloads
+(deterministic, identical iterations, arms rotated per round, medians of
+3-5) and paired rdtsc anatomy.  **An SSE2 select form of the indexed add**
+(`add()`'s stored value -- the sum, kCancelled on cancellation, an
+untouched zero -- as masks, the append counted instead of branched):
+compact eta forward pass 1.135-1.168x per call (OR30x100, interKP),
+replays 1.008-1.019 (OR30x250, neos-950242, neos-1337307); in the compact
+expansion and the full-mode eta pass / FTRAN expansion neutral
+(0.996-1.006) -- the add's branches are predicted, the select chain is
+longer.  **A nonzero bit mask driving the FT dense U pass** (the block's
+nonzeros visited from the top bit, the mask recomputed below an entry
+whose column reaches into the block): replays drayage 1.043, nw04
+1.080, neos-950242 / neos-1337307 1.001-1.008 -- as R57's mask in the
+full-mode triangular loop, the per-entry zero test is not the cost.
+**A21 terms of the dense FT expansion added to every target** (no
+per-term pivot test; the positions holding appended pivots, the only
+targets that hold a pivot, saved before and restored after): expansion
+0.96-0.98x on neos-933966 but 1.19-1.92x on eilB101, 1.29-1.41x on
+mod010, 1.03-1.19x on nw04 -- the O(t) save / restore costs more than
+the test saves except on the largest dense expansions.  **Skipping a
+refactor that rebuilds the current epoch** (t = 0, same header and LP
+version): 0-2.7 % of the refactors (OR30x100 182 / 6634, lseu 76 / 3171,
+enigma-0.9 64 / 29871), about 0.1 % of a run, and the F5 mode
+bookkeeping runs at each refactor; not built.
+
 ### Verification and exit scans on large KKT node LPs (R48, 2026-10-25)
 
 Report: `~/benchmarks/pin-node-lp-20261018/reports/R48-large-kkt-verification-exit-scan.md`.
