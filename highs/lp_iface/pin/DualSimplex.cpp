@@ -394,6 +394,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
     tolP_[size_t(v)] = tol_.primal / scale_[size_t(v)];
     tolD_[size_t(v)] = tol_.dual * scale_[size_t(v)];
   }
+  refreshInverseScales();
   costEdited_.assign(size_t(n_), 0);
   costEditList_.clear();
   pCand_.clear();
@@ -6512,12 +6513,13 @@ double DualSimplex::exportColDual(const DualState& s, int j, const LpData* lp) c
       }
     }
   }
-  return dj / scale_[size_t(j)];
+  return invScaleExact_ ? dj * invScale_[size_t(j)] : dj / scale_[size_t(j)];
 }
 
 double DualSimplex::exportRowDual(const DualState& s, int i, const LpData* lp) const {
   const size_t v = size_t(n_ + i);
-  if (!lp || lp->version() == lp_.version()) return (s.d[v] - s.cost[v]) / scale_[v];
+  if (!lp || lp->version() == lp_.version())
+    return invScaleExact_ ? (s.d[v] - s.cost[v]) * invScale_[v] : (s.d[v] - s.cost[v]) / scale_[v];
   return (s.d[v] - s.cost[v]) * lp->rowScale(i);
 }
 
@@ -6567,7 +6569,9 @@ void DualSimplex::exportColDuals(const DualState& s, std::vector<double>& out, c
     const double* const d = s.d.data();
     const double* const rc = fixedRc_.data();
     const double* const sc = scale_.data();
+    const double* const inv = invScale_.data();
     const double* const cost = s.cost.data();
+    const bool mul = invScaleExact_;
     for (int j = 0; j < n_; ++j) {
       const uint8_t k = st[j];
       double dj = d[j];
@@ -6575,7 +6579,7 @@ void DualSimplex::exportColDuals(const DualState& s, std::vector<double>& out, c
         dj = rc[j];
         if (cost[j] == 0 && std::signbit(cost[j])) dj = freshReducedCost(s, j);
       }
-      out[size_t(j)] = k == kVarBasic ? 0.0 : dj / sc[j];
+      out[size_t(j)] = k == kVarBasic ? 0.0 : mul ? dj * inv[j] : dj / sc[j];
     }
     return;
   }
@@ -6704,6 +6708,22 @@ void mapRowsById(const LpData& from, const LpData& to, std::vector<int32_t>& new
 }
 }  // namespace
 
+void DualSimplex::refreshInverseScales() {
+  // x / 2^k and x * 2^-k are the same real number, so both round to the
+  // same double (subnormal, overflow and NaN cases included) whenever 2^-k
+  // is itself a double: the exports then multiply.
+  const size_t nm = scale_.size();
+  invScale_.resize(nm);
+  invScaleExact_ = true;
+  for (size_t v = 0; v < nm; ++v) {
+    const double sc = scale_[v];
+    int e = 0;
+    const double inv = 1.0 / sc;
+    invScale_[v] = inv;
+    if (!(std::frexp(sc, &e) == 0.5 && inv * sc == 1.0 && std::frexp(inv, &e) == 0.5)) invScaleExact_ = false;
+  }
+}
+
 void DualSimplex::resizeRowArrays() {
   invalidateVerifyBase();
   const int nm = n_ + m_;
@@ -6715,6 +6735,7 @@ void DualSimplex::resizeRowArrays() {
     tolP_[size_t(v)] = tol_.primal / scale_[size_t(v)];
     tolD_[size_t(v)] = tol_.dual * scale_[size_t(v)];
   }
+  refreshInverseScales();
   baseCost_.resize(size_t(nm));
   for (int v = n_; v < nm; ++v) baseCost_[size_t(v)] = 0;
   perturbMagValid_ = false;

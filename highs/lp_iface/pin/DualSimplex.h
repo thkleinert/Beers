@@ -1353,6 +1353,9 @@ class DualSimplex {
   std::vector<double> pbBound_;
   std::vector<uint8_t> pbFlag_;
   std::vector<double> scale_;     // n + m positionScale (power of two)
+  std::vector<double> invScale_;  // 1 / scale_ (R63: exact when invScaleExact_)
+  bool invScaleExact_ = false;
+  void refreshInverseScales();
   std::vector<double> tolP_, tolD_;  // n + m scaled tolerances
   // R17: the basic values, bounds, primal tolerances and costs by basis
   // position (posX_[r] == x[head[r]] etc.), as the reference solver keeps
