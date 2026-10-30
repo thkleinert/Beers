@@ -6537,14 +6537,16 @@ bool DualSimplex::exportFixedRowwise(const DualState& s) const {
     fixedRows_.push_back(i);
     fixedRowY_.push_back(yi);
   }
-  // Row-wise when the fixed columns hold at least twice its nonzeros.
+  // Row-wise when the fixed columns hold at least fixedRowwiseShare times
+  // its nonzeros.
   const int32_t* const cs = lp_.colStart();
   const uint8_t* const st = s.status.data();
-  const int64_t need = 2 * work;
+  const double need = fixedRowwiseShare * double(work);
   int64_t fixedNnz = 0;
-  for (int j = 0; j < n_ && fixedNnz < need; ++j)
+  for (int j = 0; j < n_ && double(fixedNnz) < need; ++j)
     if (st[j] == kVarFixed) fixedNnz += cs[j + 1] - cs[j];
-  if (fixedNnz < need) return false;
+  if (double(fixedNnz) < need) return false;
+  ++fixedRowwiseExports_;
   // Every column is summed (branch-free scatter); only the fixed ones are
   // read.
   fixedRc_.resize(size_t(n_));

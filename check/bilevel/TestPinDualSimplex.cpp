@@ -1613,6 +1613,86 @@ void testPriceRowsBitwise() {
   std::cout << "price-rows: lps=" << compared << " rowPasses=" << rowPasses << '\n';
 }
 
+// R63: the column-dual export sums the fixed columns row-wise over the rows
+// with y_i != 0 (forced here: fixedRowwiseShare = 0) and the dual exports
+// multiply by the exact inverse scales.  Every entry must equal the
+// column-wise sum c_j - sum_e y_{r_e} a_e divided by the scale, bit for bit;
+// some fixed columns carry c_j = -0 (the export sums those column-wise).
+void testExportRowwiseBitwise() {
+  std::mt19937 rng(6363);
+  std::uniform_real_distribution<double> U(0, 1);
+  int64_t exports = 0, rowwise = 0, fixedEntries = 0, negZeroFixed = 0, exactScales = 0, lps = 0;
+  for (int trial = 0; trial < 150; ++trial) {
+    const int m = 5 + int(U(rng) * 60), n = 5 + int(U(rng) * 90);
+    RandomLp R = makeRandom(rng, m, n, 0.1 + U(rng) * 0.4, trial % 3 == 2);
+    LpModel md = R.md;
+    for (int j = 0; j < n; ++j)
+      if (U(rng) < 0.15) md.col_cost[size_t(j)] = -0.0;
+    DualSimplex a;
+    a.fixedRowwiseShare = 0;
+    if (!a.load(md)) continue;
+    ++lps;
+    exactScales += a.inverseScalesExact();
+    const std::string tag = "export-rowwise trial " + std::to_string(trial);
+    auto compare = [&](const std::string& t) {
+      const DualState& s = a.state();
+      const LpData& lp = a.data();
+      const int nc = a.numCol(), mr = a.numRow();
+      std::vector<double> cd, rd;
+      a.exportColDuals(s, cd);
+      a.exportRowDuals(s, rd);
+      ++exports;
+      const int32_t* const cs = lp.colStart();
+      const int32_t* const ri = lp.rowIndex();
+      const double* const cv = lp.colValue();
+      for (int j = 0; j < nc; ++j) {
+        const uint8_t st = s.status[size_t(j)];
+        double ref = 0.0;
+        if (st != kVarBasic) {
+          double dj = s.d[size_t(j)];
+          if (st == kVarFixed) {
+            ++fixedEntries;
+            const double c = s.cost[size_t(j)];
+            if (c == 0 && std::signbit(c)) ++negZeroFixed;
+            dj = c;
+            for (int32_t e = cs[j]; e < cs[j + 1]; ++e) {
+              const size_t li = size_t(nc + ri[e]);
+              dj -= (s.d[li] - s.cost[li]) * cv[e];
+            }
+          }
+          ref = dj / lp.positionScale(j);
+        }
+        check(std::memcmp(&ref, &cd[size_t(j)], sizeof(double)) == 0,
+              t + ": column " + std::to_string(j) + " " + fmt(cd[size_t(j)]) + " vs " + fmt(ref));
+      }
+      for (int i = 0; i < mr; ++i) {
+        const size_t v = size_t(nc + i);
+        const double ref = (s.d[v] - s.cost[v]) / lp.positionScale(int(v));
+        check(std::memcmp(&ref, &rd[size_t(i)], sizeof(double)) == 0, t + ": row " + std::to_string(i));
+      }
+    };
+    PinRequest req;
+    LpBasis none;
+    a.solveFromBasis(none, req);
+    if (!a.hasState()) continue;
+    compare(tag + " cold");
+    const std::vector<double> cl0 = md.col_lower, cu0 = md.col_upper;
+    LpModel moved = md;
+    for (int round = 0; round < 8; ++round) {
+      PinEdits ed = randomEdits(rng, moved, a, cl0, cu0);
+      a.solve(ed, req);
+      if (!a.hasState()) break;
+      compare(tag + " warm " + std::to_string(round));
+    }
+    rowwise += a.fixedRowwiseExports();
+  }
+  check(rowwise > 0 && fixedEntries > 0, "export-rowwise: the row-wise path never ran on a fixed column");
+  check(negZeroFixed > 0, "export-rowwise: no fixed column with c_j = -0");
+  check(exactScales == lps, "export-rowwise: inverse scales not exact on every LP");
+  std::cout << "export-rowwise: lps=" << lps << " exports=" << exports << " rowwise=" << rowwise
+            << " fixedEntries=" << fixedEntries << " negZeroFixed=" << negZeroFixed << '\n';
+}
+
 // R16: the tie-ladder gate (tiePerturbedMinInfeas).  Engine a gates every
 // entry-perturbed solve (threshold 1), engine b never (0, the old ladder);
 // same LPs, same edits.  The gate must fire on a and never on b, and the
@@ -3633,6 +3713,7 @@ int main(int argc, char** argv) {
     testRatioGroup();
     testPerturbFreeAbort();
     testPriceRowsBitwise();
+    testExportRowwiseBitwise();
     testTieLadderGate();
     testTiePinnedGate();
     testToleranceEdges();

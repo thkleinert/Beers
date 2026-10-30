@@ -536,6 +536,15 @@ class DualSimplex {
   // alphaRow as the column pass.
   bool priceAscendingRows = true;
   double priceRowsShare = 0.7;
+  // R63 column-dual export: the fixed columns are summed row-wise over the
+  // rows with y_i != 0 when the fixed columns hold at least
+  // fixedRowwiseShare times those rows' nonzeros (exportFixedRowwise; tests
+  // set 0 to take it always).  Bitwise the column-wise sums.
+  double fixedRowwiseShare = 2.0;
+  int64_t fixedRowwiseExports() const { return fixedRowwiseExports_; }
+  // The dual exports multiply by 1 / scale (every scale a power of two whose
+  // inverse is a double); else they divide.
+  bool inverseScalesExact() const { return invScaleExact_; }
   // C4: exact DSE seeding when m <= exactSeedRows (kExactIfSmall).  M4
   // measured exact seeds (unit BTRANs on a fresh factor) paying at every
   // size: neos-950242 (m 35k) replay 295 -> 129 s, restore iterations
@@ -1093,8 +1102,9 @@ class DualSimplex {
   double freshReducedCost(const DualState& s, int v) const;
   // R63: the fixed columns' reduced costs of a column-dual export of s (live
   // rows) into fixedRc_, row-wise over the rows with y_i != 0 when the
-  // fixed columns hold at least twice those rows' nonzeros; false (nothing
-  // done) otherwise.  Bit for bit freshReducedCost: ascending rows give
+  // fixed columns hold at least fixedRowwiseShare times those rows'
+  // nonzeros; false (nothing done) otherwise.  Bit for bit
+  // freshReducedCost: ascending rows give
   // every column its terms in CSC order (rowSortedColumns), and a skipped
   // term y_i a_ij with y_i = +-0 is a signed zero, which leaves a running
   // sum unchanged unless that sum is -0 -- only possible from c_j = -0
@@ -1104,6 +1114,7 @@ class DualSimplex {
   mutable std::vector<double> fixedRc_;
   mutable std::vector<int32_t> fixedRows_;
   mutable std::vector<double> fixedRowY_;
+  mutable int64_t fixedRowwiseExports_ = 0;
   void placeNonbasic(int v);
   void addShift(int v, double amount, int64_t* source);
   // Dual infeasibility of a nonbasic v whose demanded side is infinite
