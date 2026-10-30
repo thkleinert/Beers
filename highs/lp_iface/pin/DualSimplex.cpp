@@ -6523,13 +6523,7 @@ double DualSimplex::exportRowDual(const DualState& s, int i, const LpData* lp) c
 
 bool DualSimplex::exportFixedRowwise(const DualState& s) const {
   if (!lp_.rowSortedColumns()) return false;
-  const int32_t* const cs = lp_.colStart();
-  const uint8_t* const st = s.status.data();
-  int64_t fixedNnz = 0;
-  for (int j = 0; j < n_; ++j)
-    if (st[j] == kVarFixed) fixedNnz += cs[j + 1] - cs[j];
   const int32_t* const rs = lp_.rowStart();
-  const int64_t limit = fixedNnz / 2;
   int64_t work = 0;
   fixedRows_.clear();
   fixedRowY_.clear();
@@ -6538,41 +6532,50 @@ bool DualSimplex::exportFixedRowwise(const DualState& s) const {
     const double yi = s.d[li] - s.cost[li];
     if (yi == 0) continue;
     work += rs[i + 1] - rs[i];
-    if (work > limit) return false;
     fixedRows_.push_back(i);
     fixedRowY_.push_back(yi);
   }
+  // Row-wise when the fixed columns hold at least twice its nonzeros.
+  const int32_t* const cs = lp_.colStart();
+  const uint8_t* const st = s.status.data();
+  const int64_t need = 2 * work;
+  int64_t fixedNnz = 0;
+  for (int j = 0; j < n_ && fixedNnz < need; ++j)
+    if (st[j] == kVarFixed) fixedNnz += cs[j + 1] - cs[j];
+  if (fixedNnz < need) return false;
+  // Every column is summed (branch-free scatter); only the fixed ones are
+  // read.
   fixedRc_.resize(size_t(n_));
   double* const rc = fixedRc_.data();
-  const double* const cost = s.cost.data();
-  for (int j = 0; j < n_; ++j)
-    if (st[j] == kVarFixed) rc[j] = cost[j];
+  std::copy(s.cost.data(), s.cost.data() + n_, rc);
   const int32_t* const ci = lp_.colIndex();
   const double* const rv = lp_.rowValue();
   for (size_t a = 0; a < fixedRows_.size(); ++a) {
     const int i = fixedRows_[a];
     const double yi = fixedRowY_[a];
-    for (int32_t k = rs[i], k1 = rs[i + 1]; k < k1; ++k) {
-      const int j = ci[k];
-      if (st[j] == kVarFixed) rc[j] -= yi * rv[k];
-    }
+    for (int32_t k = rs[i], k1 = rs[i + 1]; k < k1; ++k) rc[ci[k]] -= yi * rv[k];
   }
-  for (int j = 0; j < n_; ++j)
-    if (st[j] == kVarFixed && cost[j] == 0 && std::signbit(cost[j])) rc[j] = freshReducedCost(s, j);
   return true;
 }
 
 void DualSimplex::exportColDuals(const DualState& s, std::vector<double>& out, const LpData* lp) const {
   out.resize(size_t(n_));
   if ((!lp || lp->version() == lp_.version()) && s.m == m_ && exportFixedRowwise(s)) {
-    // exportColDual with the fixed columns' sums from fixedRc_.
+    // exportColDual with the fixed columns' sums from fixedRc_ (a column
+    // with c_j = -0 is summed column-wise, see exportFixedRowwise).
     const uint8_t* const st = s.status.data();
     const double* const d = s.d.data();
     const double* const rc = fixedRc_.data();
     const double* const sc = scale_.data();
+    const double* const cost = s.cost.data();
     for (int j = 0; j < n_; ++j) {
       const uint8_t k = st[j];
-      out[size_t(j)] = k == kVarBasic ? 0.0 : (k == kVarFixed ? rc[j] : d[j]) / sc[j];
+      double dj = d[j];
+      if (k == kVarFixed) {
+        dj = rc[j];
+        if (cost[j] == 0 && std::signbit(cost[j])) dj = freshReducedCost(s, j);
+      }
+      out[size_t(j)] = k == kVarBasic ? 0.0 : dj / sc[j];
     }
     return;
   }

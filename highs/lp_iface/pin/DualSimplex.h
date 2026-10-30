@@ -1092,14 +1092,14 @@ class DualSimplex {
   double freshReducedCost(int v) const { return freshReducedCost(state_, v); }
   double freshReducedCost(const DualState& s, int v) const;
   // R63: the fixed columns' reduced costs of a column-dual export of s (live
-  // rows) into fixedRc_, row-wise over the rows with y_i != 0 when those
-  // rows hold at most half the fixed columns' nonzeros; false (nothing
+  // rows) into fixedRc_, row-wise over the rows with y_i != 0 when the
+  // fixed columns hold at least twice those rows' nonzeros; false (nothing
   // done) otherwise.  Bit for bit freshReducedCost: ascending rows give
   // every column its terms in CSC order (rowSortedColumns), and a skipped
   // term y_i a_ij with y_i = +-0 is a signed zero, which leaves a running
   // sum unchanged unless that sum is -0 -- only possible from c_j = -0
   // with nothing but +0 terms before, so such columns are summed
-  // column-wise.
+  // column-wise by the caller.
   bool exportFixedRowwise(const DualState& s) const;
   mutable std::vector<double> fixedRc_;
   mutable std::vector<int32_t> fixedRows_;
