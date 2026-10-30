@@ -941,6 +941,34 @@ forced on (ic97 1.75) or off (neos-686190 1.16), a 128-update cap
 gate (neos-686190 0.933 but mod010's gap worse 5 / 5). Open: FT on
 neos-686190's probe (2.2 % ceiling, needs a route or size gate) and a
 U-growth gate for the FT refactor cap on neos-1337307.
+R63 (`R63-large-kkt-fixed-costs.md`, knob-free, bitwise): the census
+of the fixed-column dual export on the pin route found that nearly
+every node fills it (5000 of 5113 fills on sp97ar: the basis export
+needs each fixed column's reduced-cost sign) and that two per-node
+readers (`computeLPDegneracy`, `complementarityRedcostTighten`) read
+the fixed entries' values without a bound check, so neither a deferral
+nor sign-only certificates would be bitwise. Instead the fixed sums run
+row-wise over the rows with a nonzero dual (13-19 % of the rows, holding
+9-14 % of the fixed columns' nonzeros), in ascending row order so each
+column meets its terms in the old order (a column with cost -0 stays
+column-wise), scattered branch-free, tried only after an export whose
+fixed part held at least 4m nonzeros; both dual exports multiply by
+the inverse scales, exact because the scales are powers of two. Export
+per 8000 nodes sp97ar 3.36 -> 1.77 s, sp98ic 3.20 -> 0.99 s; 240 / 240
+seed pairs identical (15 / 15 capped), `-r mip-lp` + plain MIP 28 / 28,
+a shadow check against the old formulas 0 mismatches over ~140k
+exports, unit test 1350 forced row-wise exports. Concurrent panel,
+seeds 0-4: time-limited sp97ar nodes 1.085x (5 / 5), sp98ic 1.180x
+(5 / 5), h80x 1.004x; capped / solved B&B 0.981 (13 / 4), sp98ic
+0.855, mod010 0.956. Rejected: an exact memo of the fixed sums (export
+slower, 3.2 -> 4.2 s) and row-wise reduced costs in the full
+verification (no gain). No bitwise lever for the other two targets:
+sp9x's verification (12 % / 9 % of B&B) is the incremental pass after
+one pivot, which rewrites the exported reduced costs, and pg5_34's full
+passes have no base to verify against; h80x's 5101 refactors are 5097
+64-update triggers (none restore-driven) -- the refactor trigger on
+m ~ 9k LPs (h80x 15.6 %, OR10x500 7.2 %) is a trigger-policy item for a
+seed panel. Also noted: checkpoint copies on sp9x ~4-5 % of B&B.
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
