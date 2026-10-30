@@ -867,6 +867,69 @@ dot-path eta BTRAN, a lazily built row index.  The DSE FTRAN's result is
 needed on every iteration, the last of a solve included: the weights are
 carried into checkpoints and the next warm solve.
 
+## Engine solve paths outside full mode (R59, 2026-10-25)
+
+Which representation serves the solves, per route and instance class, and
+what the compact and Forrest-Tomlin (FT) paths cost; report
+`~/benchmarks/pin-node-lp-20261018/reports/R59-engine-epoch-paths.md`.
+rdtsc anatomy at `a9a67f5d0` (seed 0, 25 instances): a dual iteration is
+classified by the epoch serving it, B0 (t = 0: the epoch's own kernels,
+any representation), full (product-form, t > 0), compact (t > 0) or FT
+(t > 0).
+
+- **Small LPs are full mode**: 2AP05, enigma-0.5 / 0.9, lseu, plusBCP,
+  general30, ic97, cap6000 (node), h80x6320d, sp97ar / sp98ic, air04,
+  nursesched: 97-99 % of the node and cleanup-lane iterations full, B0
+  1-5 %, compact and FT below 0.5 % (general30 never builds a compact
+  epoch).  R57's full-mode work covers them.
+- **FT-dominated**: mod010 (96 % of the node iterations), neos-686190
+  (97 %), nw04 (98 %), neos-933966 (98 % node, 94 % face lane), eilB101
+  (97 % node, 91 % cleanup lane), the cap6000 cleanup lane (66 %),
+  interKP-500-100-3-1 (12 %).
+- **Compact-dominated**: OR30x100 (78 % of the node iterations; the
+  compact solves are ~20 % of its run), interKP-500-100-2-2 (67 %),
+  neos-1337307 (55 %, FT 43 %), OR10x250 (45 %), xuLarge1000-6 (25 %).
+
+Cost per mode: the FT FTRAN is dominated by the U pass over base and
+spike columns (mod010 73 % of 18k cycles, nw04 83-86 % of 87-125k,
+eilB101 77 %; `MinorUpdate::solveU` is 17-21 % of the mod010 and eilB101
+runs), i.e. arithmetic plus the per-entry zero test of the dense pass;
+the compact FTRAN splits into the minor solve (1.8k on OR30x100), the
+eta forward pass (3.2k: per-slot division and scatter chain) and the
+expansion (4.0k); the compact BTRAN's eta pass (2.8k) is the in-order
+dot-product chain.  The copy layers around them were 2-6 %.
+
+Shipped, bitwise (no knob):
+
+- the compact FTRAN / BTRAN clear their pivot-space and structural
+  vectors in the copy loops (pivots -> v, tv -> pivots, pivots -> y; the
+  copies into a clear vector use addFresh), and the FTRAN expansion runs
+  one loop per mode (indexed adds or raw accumulation) with its
+  statistics counted in registers;
+- the FT BTRAN clears its pivot-space vector while scattering it into y,
+  the FT FTRAN during the expansion where that visits every entry, and the
+  FT expansion runs one loop per mode instead of a mode test per term
+  (expansion 0.80-0.95x per call on mod010, eilB101, neos-686190,
+  neos-933966, nw04);
+- the FT update counts the nonzeros of B^{-1} a_q and the F5 structural
+  count in one pass, branch-free over a dense column: FT update
+  0.73-0.85x per call on neos-933966 (m = 27k).
+
+106 / 106 lp-lp seed pairs (22 instances x seeds 0-4 at node caps) and
+28 / 28 mip-lp and plain-MIP runs identical; 16 x 5 seed-paired panel
+B&B 0.998 (2 / 0 beyond 2 %; mod010 0.990, neos-686190 0.988, the small
+LPs 0.996-1.005).
+
+Measured and not kept ([measured negatives](measured_negatives.md)): an
+SSE2 select form of the indexed add (no data-dependent branch) in the
+compact eta forward pass and the expansions, a nonzero bit mask driving
+the FT dense U pass, A21 terms added to every target with the
+appended-pivot positions restored afterwards, and skipping refactors
+that rebuild the current epoch (t = 0, same header and LP: 0-2.7 % of the
+refactors, ceiling about 0.1 %).  The refactor policy between modes is
+left as it is: a switch changes which representation solves, and with it
+the rounding.
+
 ## Cleanup-lane vertex determinism (R52 / R53, 2026-10-25)
 
 R50's dense lane factor returned other points of the degenerate min-gap
