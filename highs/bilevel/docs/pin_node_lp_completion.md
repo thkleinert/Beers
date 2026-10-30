@@ -892,6 +892,30 @@ drayage 0.982, nw04 0.988. Every mode is now at its bitwise floor
 order-fixed arithmetic); the mode choice itself (compact 35.8k vs full
 31.2k cycles per iteration on OR30x100, FT 67k vs full 87k on mod010)
 changes trees and is the open item.
+R62 (`R62-node-queue-keys.md`, knob-free, outside the node-LP path):
+the node queue's per-column bound-key sets were the largest remaining
+bucket (R60: nw04 31 % of B&B). Each queued node links one (value,
+node) key per column side, and the stacks are long (nw04 6970 keys per
+node, neos-686190 575, l152lav 407, mod010 374); 69-82 % of those keys
+missed R46's 16 value buckets and paid 0.7-0.9 us per ordered-set
+insert, and `getReducedDomainChangeStack` (invisible to the sampler as
+`openNodesToQueue` self time) walked 858M chain steps on nw04 to keep
+7.8k of 221k entries per call. Nothing per column needs order: the
+counts are sizes, the global-bound prune collects node ids into its own
+ordered set, the deduction reads one extreme key per side, and the
+sorted accessors had no callers. Each side is now an unordered vector
+(push / swap-remove) with a conservative prune-end bound and a cached
+exact extreme key; the domain stack carries two bits per entry
+(superseded, branch-in-chain) set on push and cleared on backtrack, so
+the reduced stack is one flag pass sized exactly. `estimatedBytes`
+keeps 72 B per change, so `mip_max_tree_memory` stops at the same
+queue. 145 / 145 seed pairs identical, `-r mip-lp` and plain MIP
+identical; concurrent-arm panel, seeds 0-4: B&B 0.917 (34 / 1), nw04
+0.734, l152lav 0.862, neos-686190 0.872, mod010 0.888, cap6000 0.942;
+queue cost per node nw04 7619 -> 650 us (28.9 -> 3.3 % of B&B),
+neos-686190 693 -> 164 us. Rejected (bitwise, neutral): one struct per
+column side (0.994), visiting only key-holding columns in the per-round
+prune (1.000, 3 / 7). The queue is now 1-4 % of B&B.
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
