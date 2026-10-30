@@ -477,6 +477,50 @@ lands in another node's link vector, 2-3 cache misses per key: unlink is
 1.2 % of neos-686190, 0.5 % of nw04 after the flat keys) -- ceiling under
 the 2 % noise floor.
 
+### Fixed per-solve costs on large KKT node LPs (R63, 2026-10-30)
+
+Shipped (bitwise, no knob): the column-dual export's fixed columns summed
+row-wise over the rows with y_i != 0, its branch-free scatter and try gate,
+and the dual exports' multiplication by exact inverse scales (see
+[pin_node_lp.md](pin_node_lp.md#fixed-column-dual-export-on-large-kkt-node-lps-r63-2026-10-30)).
+Measured and dropped (`~/benchmarks/pin-node-lp-20261018/reports/R63-large-kkt-fixed-costs.md`;
+patches under `~/benchmarks/pin-node-lp-20261018/r63/scripts/`):
+**Running sums of the fixed columns' reduced costs kept per CSC entry**
+(`l1-memo-rejected.patch`: y compared by bit pattern with the last export,
+each fixed column restarts its column-order sum at its first entry in a
+changed row from the kept running sum; exact, 0 mismatches over 15k
+shadow-checked exports): the restart saves 56-60 % of the fixed columns'
+flops on sp97ar / sp98ic (71 / 81 % of the columns meet a changed row, the
+suffix from the first one is 55 % of them), but the export got slower
+(same binary, memo vs plain: sp97ar 1.546 vs 1.523 s per 4.47k exports;
+anatomy `lp_extract` 3.2 -> 4.2 s): the per-entry stores and the cold
+restart reads into a 5.6 MB array plus the changed-row marking pass
+(0.31 s) cost more than the saved streaming sums.
+**Row-wise reduced costs in the full Optimal verification on sparse A**
+(`l3-verify-rowwise-rejected.patch`: `rowwiseReducedCosts` over the rows
+with y_i != 0 at 0.3 / 0.6 of nnz(A), c_j = -0 columns column-wise; same
+trees): node verification cycles pg5_34 5.42 / 5.46 / 5.72 G (off / 0.3 /
+0.6), h80x6320d 1.65 / 1.81 / 2.09, neos-686190 3.12 / 3.39 / 2.95,
+sp97ar 3.89 / 3.32 / 3.87, cap6000-0.9 0.85 / 0.84 / 0.86 -- no gain.
+Not built, ceilings measured: **sign certificates for the fixed columns'
+statuses** (an error bound from the last fresh value and the changed rows'
+|a_ij| |dy_i| certifies 92-96 % of the signs needing a fresh sum on sp9x with 0 violations, but
+`computeLPDegneracy`, `complementarityRedcostTighten` and
+`faceCanonicalPoint` read the fixed entries' values, so the export must
+stay complete); **status reads (`colBasisStatus`, `sameBasis`,
+`basisHash`) from the plain export buffer** -- their single fresh sums are
+0.5 % of sp97ar's B&B, <= 0.2 % elsewhere; **skipping the Optimal
+verification after one pivot** -- R45 / R48: the pass is the pivot's own y
+move (285 us per call on sp97ar, 173 us on sp98ic, 8-9 % of B&B), and its
+delta updates write the exported reduced costs, so no bitwise skip exists;
+**incremental instead of full verification after fresh recomputes**
+(pg5_34: 62k of 103k node verifications are full passes for lack of a
+base, 8 % of B&B) -- the full pass rewrites every reduced cost fresh while
+the incremental one keeps delta-updated values, so the exported duals
+would differ; **restore-driven refactors on h80x6320d** -- 0 activation
+refactors, 4 installs, 5097 of 5101 refactors are the 64-update trigger
+(15.6 % of B&B; a trigger change is c-mechanics, open).
+
 ### Lambda-probe propagation: behaviour levers (R43, 2026-10-25)
 
 Shipped opt-in, **code removed in R54**: `HBS_PROP_ROW_FIXPOINT` (`1`: skip

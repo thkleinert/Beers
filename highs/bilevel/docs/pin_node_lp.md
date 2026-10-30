@@ -677,6 +677,69 @@ neutral), the swap-remove's back-pointer writes (unlink 0.5-1.2 %), and on
 nw04 the domain backtrack of `openNodesToQueue` (2.3 %, propagation
 territory).
 
+## Fixed-column dual export on large KKT node LPs (R63, 2026-10-30)
+
+Census at `63398772b` (seed 0, `-r lp-lp -j 1`, node caps; throw-away rdtsc
+census and the R60 anatomy instrument; report
+`~/benchmarks/pin-node-lp-20261018/reports/R63-large-kkt-fixed-costs.md`).
+R60 had put the column-dual export at 14-16 % of sp97ar's and sp98ic's B&B,
+two thirds of it the fresh reduced costs of the fixed columns
+(`exportColDual` -> `freshReducedCost`: c_j - sum_e y_{r_e} a_e over every
+entry of each column with equal bounds; sp97ar 12.4k fixed columns and
+291k nonzeros per export).  Nearly every node fills the export: 5000 of
+5113 fills on a 5000-node sp97ar run come from `getBasis` (the fixed
+columns' statuses take the sign of that reduced cost, R47), and the export
+is read again by reduced-cost fixing, `complementarityRedcostTighten`,
+`computeBasicDegenerateDuals`, `computeLPDegneracy` and the face point, of
+which `computeLPDegneracy` and `complementarityRedcostTighten` read the
+fixed entries' values (LP-fixed columns are always domain-fixed, but those
+two test the value before the bounds).  So the fixed entries must stay
+complete and exact; what changed is how they are summed.  On the KKT LPs
+only 13-19 % of the rows carry a nonzero dual (sp98ic: those rows hold 9 %
+of the fixed columns' nonzeros, sp97ar 14 %).
+
+Shipped (no knob; every export entry bit for bit the previous one):
+- the fixed columns' sums run row-wise over the rows with y_i != 0 when the
+  fixed columns hold at least twice those rows' nonzeros
+  (`exportFixedRowwise`, `fixedRowwiseShare` = 2).  Ascending rows give
+  every column its terms in CSC order; a skipped term with y_i = +-0 is a
+  signed zero that leaves the running sum unchanged unless the sum is -0,
+  which needs c_j = -0 with only +0 terms before -- such columns are summed
+  column-wise (a unit test fails with "-0 vs 0" without that rule).  The
+  scatter adds into every column of those rows from a copy of the costs
+  without a status branch (the branch cost 3.8 ns per entry);
+- the row-wise sums are tried only when the last export's fixed columns
+  held at least `fixedRowwiseTry` (4) m nonzeros, so LPs with small fixed
+  parts keep the plain pass without its O(m) dual scan;
+- the column- and row-dual exports multiply by the inverse scales: the
+  scales are powers of two, so x / 2^k and x * 2^-k round to the same
+  double whenever 2^-k is one (checked per LP; otherwise they divide).
+
+Shadow checks against the pre-R63 formulas (every column- and row-dual
+export entry, 12 instances, ~140k exports and 150M row-dual entries) and
+`hbs_unit_pin_dual_simplex` (`testExportRowwiseBitwise`, 1350 forced
+row-wise exports with 1626 c_j = -0 fixed entries) found no difference.
+Export per 8000 nodes (anatomy, seeds 0 / 1): sp97ar 3.36 / 3.15 s ->
+1.77 / 2.04 s, sp98ic 3.20 / 3.11 s -> 0.99 / 1.36 s; the try gate takes
+h80x6320d's and pg5_34's export bucket down 21 % and 19 % (the row-wise
+attempt's O(m) dual scan had cost them ~1 % of B&B).  Effect of the tip
+against `63398772b` (seeds 0-4, arms concurrent; 60 / 60 trees identical
+under node caps, `-r mip-lp` and plain HiGHS 28 / 28): at the 300 s limit
+sp97ar reaches 1.085x the nodes (5 / 5 seeds, LP iterations 1.075x),
+sp98ic 1.180x (5 / 5, 1.170x), h80x6320d 1.004x (5 / 5); under node caps
+B&B shifted geomean 0.981 (13 wins / 4 losses beyond 2 %), sp98ic 0.855,
+mod010 0.956, enigma-0.9 0.983, neos-686190 1.017, the rest 0.990-1.003
+(sp97ar 0.994 in this panel, 0.96 in the two earlier ones: its capped runs
+spread 41-68 s across placements for the same code).
+
+Not changed, with the numbers: the Optimal verification after one pivot
+is the pivot's own y move (285 us per call on sp97ar, 173 us on sp98ic;
+8-9 % of their B&B; R45 / R48 closed it as bitwise work) and a row-wise
+reduced-cost pass in the full verification on sparse A gave nothing
+(pg5_34 5.42 -> 5.46 G cycles); h80x6320d's refactors (15.6 % of its B&B)
+are all the 64-update trigger (5097 of 5101; 0 activation refactors), so
+none is restore-driven.
+
 ## Per-solve costs on large KKT node LPs (R45, 2026-10-25)
 
 Anatomy at `bfc20eab9` (seed 0, node caps, throw-away rdtsc instrument;
