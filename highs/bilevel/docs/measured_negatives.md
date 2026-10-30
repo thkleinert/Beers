@@ -443,6 +443,40 @@ operations per row is the result).  **A struct-of-row-state layout** (one
 cache line per row for activities, counts, capacity, flags): not measured; it
 touches every user of the activity arrays.
 
+### Node-queue bound keys and the reduced domain stack (R62, 2026-10-30)
+
+Shipped (bitwise, no knob): unordered per-column key sides and per-entry
+domain-stack flags for the reduced stack (see
+[pin_node_lp.md](pin_node_lp.md#node-queue-bound-keys-and-the-reduced-domain-stack-r62-2026-10-30)).
+Measured and dropped (`~/benchmarks/pin-node-lp-20261018/reports/R62-node-queue-keys.md`;
+patches under `~/benchmarks/pin-node-lp-20261018/r62/scripts/`):
+**One struct per column side** (keys, prune-end bound and extreme key in one
+48-byte record instead of four parallel arrays, `l3-aos.patch`): bitwise;
+5 instances x seeds 0-2 against the flat arrays B&B 0.994 with 3 wins / 2
+losses beyond 2 % (neos-686190 1.023, mod010-0.5 0.968, cap6000-0.9 1.008) --
+inside the noise; its ceiling is the whole link + unlink, 1-1.5 % of B&B
+after the flat keys.
+**Visiting only the columns that hold keys in the per-round prune** (a
+bit per column with a key on either side, set on link, cleared with the
+last key; both loops walk the set bits in column order; `l4-colhaskeys.patch`):
+bitwise (50/50 trees, `mip-lp` and plain HiGHS identical), but B&B 1.000
+against the flat keys in the same concurrent panel (3 wins / 7 losses beyond
+2 %; neos-686190 0.993, nw04 0.993, cap6000-0.9 1.013, lseu-0.9 1.013): only
+9-31 % of the column sides of the wide trees hold keys, yet the empty
+columns' calls were already a load of two cached bounds.  Dropped.
+Not built, ceilings measured: **caching `numNodesUp/Down(col, val)` per
+driver round** -- the two-argument overloads have no callers, and the
+one-argument ones are sizes (O(1)); **the clique table's sorted copies** --
+0 calls on the ten instances (R46: its range scan is empty for every
+value); **a value-to-bucket hash for the discrete case** -- superseded: the
+flat sides need no per-value lookup; **the queue's best-bound / estimate /
+suboptimal trees** -- the only order-dependent structures (node selection),
+link + unlink 0.1-0.8 us per node, <= 0.5 % of B&B; **prefetching the
+next key's side in `unlink_domchgs`** (the swap-remove's back-pointer write
+lands in another node's link vector, 2-3 cache misses per key: unlink is
+1.2 % of neos-686190, 0.5 % of nw04 after the flat keys) -- ceiling under
+the 2 % noise floor.
+
 ### Lambda-probe propagation: behaviour levers (R43, 2026-10-25)
 
 Shipped opt-in, **code removed in R54**: `HBS_PROP_ROW_FIXPOINT` (`1`: skip

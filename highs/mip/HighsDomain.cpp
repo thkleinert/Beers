@@ -2772,6 +2772,7 @@ void HighsDomain::changeRowBound(HighsDomainChange boundchg, Reason reason) {
 
   double oldbound = doChangeBound(boundchg);
 
+  pushDomchgFlags(prevPos, reason.type == Reason::kBranching);
   prevboundval_.emplace_back(oldbound, prevPos);
   domchgstack_.push_back(boundchg);
   domchgreason_.push_back(reason);
@@ -2851,6 +2852,7 @@ void HighsDomain::changeBound(HighsDomainChange boundchg, Reason reason) {
 
   double oldbound = doChangeBound(boundchg);
 
+  pushDomchgFlags(prevPos, reason.type == Reason::kBranching);
   prevboundval_.emplace_back(oldbound, prevPos);
   domchgstack_.push_back(boundchg);
   domchgreason_.push_back(reason);
@@ -2889,6 +2891,7 @@ void HighsDomain::setDomainChangeStack(
   prevboundval_.clear();
   domchgstack_.clear();
   domchgreason_.clear();
+  domchgflags_.clear();
   branchPos_.clear();
   HighsInt stacksize = domchgstack.size();
   for (HighsInt k = 0; k != stacksize; ++k) {
@@ -2917,6 +2920,7 @@ void HighsDomain::setDomainChangeStack(
   prevboundval_.clear();
   domchgstack_.clear();
   domchgreason_.clear();
+  domchgflags_.clear();
   branchPos_.clear();
   HighsInt stacksize = domchgstack.size();
   HighsInt k = 0;
@@ -3044,6 +3048,7 @@ void HighsDomain::backtrackToGlobal() {
   domchgstack_.clear();
   prevboundval_.clear();
   domchgreason_.clear();
+  domchgflags_.clear();
   branchPos_.clear();
 }
 
@@ -3071,6 +3076,7 @@ HighsDomainChange HighsDomain::backtrack() {
       assert(slot == k);
       slot = prevpos;
     }
+    if (prevpos != -1) domchgflags_[prevpos] &= ~kDomchgSuperseded;
 
     // change back to global bound
     doChangeBound({prevbound, domchgstack_[k].column,
@@ -3105,6 +3111,7 @@ HighsDomainChange HighsDomain::backtrack() {
     domchgstack_.clear();
     prevboundval_.clear();
     domchgreason_.clear();
+    domchgflags_.clear();
     branchPos_.clear();
     return HighsDomainChange({0.0, -1, HighsBoundType::kLower});
   }
@@ -3113,6 +3120,7 @@ HighsDomainChange HighsDomain::backtrack() {
   domchgstack_.erase(domchgstack_.begin() + k, domchgstack_.end());
   domchgreason_.resize(k);
   prevboundval_.resize(k);
+  domchgflags_.resize(k);
 
   return backtrackboundchg;
 }

@@ -611,6 +611,72 @@ cap6000-0.9 29 -> 18 us, enigma-0.9 18 -> 10 us; redcost block on
 cap6000-0.9 3.6 -> 0.9 s (the engine copy it no longer makes moves to the
 next node LP, +1.7 s).  What remains of plunge is the domain backtrack's
 activity updates and the continuous-value keys beyond 16 per column side.
+## Node-queue bound keys and the reduced domain stack (R62, 2026-10-30)
+
+Throw-away rdtsc anatomy at `a967ac06b` (seed 0, `-r lp-lp -j 1`, node
+caps where both arms would hit the time limit; report
+`~/benchmarks/pin-node-lp-20261018/reports/R62-node-queue-keys.md`).  The
+R60 sampler had put the node queue at 31 % of nw04-0.1's B&B and 12-17 % of
+neos-686190, l152lav-0.5, mod010-0.5 and cap6000-0.9, inside
+`std::set<pair<double, long>>`.  The cause is the KKT trees' continuous
+keys: every queued node links one (bound value, node) key per column side
+of its reduced domain-change stack, and the stacks are long (nw04 6970 keys
+per B&B node, neos-686190 575, l152lav 407, mod010 374, cap6000 47) with
+values that overflow R46's 16 per-value buckets (69-82 % of the keys of
+nw04, neos-686190, l152lav, mod010 and OR30x100-0.50_10 in the ordered sets;
+nw04 5.5k column sides with more than 256 distinct values).  An insert cost
+0.7-0.9 us (a red-black-tree search over heap-scattered nodes; the
+end-of-set hint missed 65-79 %): `link_domchgs` was 17 % of nw04's B&B,
+11 % of l152lav, 9.5 % of mod010, 7.6 % of neos-686190 and 5 % of
+cap6000-0.9.  The second item was `getReducedDomainChangeStack`: on nw04
+the local stack holds ~221k entries per call for ~7.8k kept, and the walk
+along `prevboundval_` that looks for a branching in each kept entry's chain
+took 858M steps (2.5 ms per queued node, 11 % of B&B).  No query of the
+per-column keys needs order: `numNodesUp/Down(col)` are sizes, the
+`(col, val)` overloads have no callers, `sortedUpNodes / sortedDownNodes`
+were not called on these runs (the clique table's range scan is dead
+upstream code, R46) and now sort a copy, the global-bound prune collects node ids into an ordered set, and the
+global-bound deduction reads one extreme key per side.
+
+Shipped (no knob; each commit bitwise identical in status, nodes, LP and
+cleanup iterations, primal and dual bound and probe fingerprint):
+- the per-column keys are unordered vectors (insert = push, erase =
+  swap-remove fixing the moved key's link), with a bound on the value at
+  the prune end (widened by inserts, left by erases, made exact by a scan
+  before it would trigger the prune) and the exact key at the other end
+  (kept on insert, rescanned only after the key holding it is erased: nw04
+  57k rescans over 78M keys in a 4500-node run).  Replaces the ordered sets,
+  their pooled allocator and R46's buckets.  `estimatedBytes` keeps its
+  measured 72 B per change, so `mip_max_tree_memory` stops at the same
+  queue (the layout now holds 28 B per key);
+- every domain-stack entry carries two bits set on push -- superseded (a
+  later entry changed the same column or row side; cleared when that entry
+  is backtracked) and branch-in-chain (the entry or an earlier change of its
+  side is a branching) -- and `getReducedDomainChangeStack` reads them
+  sequentially and sizes its result exactly.
+
+Effect against `a967ac06b` (seeds 0-4, the three arms of the final panel
+run concurrently; ten instances, 50/50 trees identical): B&B shifted
+geomean 0.917, total 0.926, 34 wins / 1 loss beyond 2 % (a 1.85 s 2AP05
+run); nw04-0.1 0.734 (total 0.786), neos-686190 0.872, l152lav-0.5 0.862,
+mod010-0.5 0.888, cap6000-0.9 0.942, OR30x100-0.50_10 0.973, enigma-0.9
+0.977, lseu-0.9 0.972, OR10x500-0.50_10 0.989 (the extra flag write on
+every probe push does not show), 2AP05-25 1.000.  The flat keys alone
+(first panel): 0.920 over nine instances, nw04 0.821.  Queue cost per B&B
+node (keys, node trees, reduced stack, per-round prune; seed 0, instrumented
+both sides): nw04 7619 -> 650 us (28.9 % -> 3.3 % of B&B), neos-686190
+693 -> 164 us (14.6 % -> 3.9 %), l152lav 427 -> 50 us (13.5 % -> 1.8 %),
+mod010 370 -> 35 us (11.4 % -> 1.2 %), cap6000 9.8 -> 3.7 us (6.9 % ->
+2.7 %).  Identical also on `-r mip-lp` (six instances, 2000-node cap) and
+plain HiGHS (eight `check/instances` models and eight HPR models of the
+bilevel set under a 5000-node cap; eilB101's 120 s time-limited run differs
+by load only and is identical under a 2000-node cap).  What remains is the
+per-round prune (neos-686190 2.2 %, most of it the global domain's own
+propagation and deductions; visiting only columns with keys measured
+neutral), the swap-remove's back-pointer writes (unlink 0.5-1.2 %), and on
+nw04 the domain backtrack of `openNodesToQueue` (2.3 %, propagation
+territory).
+
 ## Per-solve costs on large KKT node LPs (R45, 2026-10-25)
 
 Anatomy at `bfc20eab9` (seed 0, node caps, throw-away rdtsc instrument;
