@@ -558,8 +558,9 @@ class DualSimplex {
   // Eta representation (Addendum D): 0 full (position-indexed PFI etas),
   // 1 compact (structural-only etas keyed by variable), 2 auto (compact
   // for epochs whose A21 block holds >= 60% of the basic columns' entries,
-  // see EtaMode::kAuto).  Environment HBS_PIN_ETA=full|compact|auto.
-  // Applies from the next load().
+  // see EtaMode::kAuto, and only on engines without the exact-DSE tau
+  // FTRAN: the lambda-cleanup lane; R61).  Environment
+  // HBS_PIN_ETA=full|compact|auto.  Applies from the next load().
   int compactEtas = 2;
   bool tieBreak = true;
   bool driftHalving = true;     // halve maxUpdates on dual drift (6.5)
