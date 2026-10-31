@@ -468,6 +468,15 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)pin_stats_.anchor_sparse_calls[d],
         (long long)pin_stats_.anchor_dense_calls[d]);
     }
+    if (pin_stats_.probe_solves == 0 && pin_ws_) {
+      // The node route's cutoff checks (R77: checks skipped by the failure
+      // estimate, unrefined bounds that needed the refined y).
+      const auto& c = pin_ws_->ds.counters();
+      std::fprintf(stderr,"PIN_NODE_CUTOFF checks=%lld below=%lld noclaim=%lld claims=%lld screens=%lld screen_skips=%lld predicted=%lld refined=%lld passes=%lld\n",
+        (long long)c.cutoffChecks,(long long)c.cutoffBelow,(long long)c.cutoffNoClaim,(long long)c.cutoffClaims,
+        (long long)c.cutoffScreens,(long long)c.cutoffScreenSkips,(long long)c.cutoffPredicted,
+        (long long)c.cutoffRefines,(long long)c.cutoffPasses);
+    }
     if (pin_stats_.probe_solves > 0 && pin_ws_) {
       // The probe backend's workspace serves only probe solves: its cutoff
       // trigger counters (checks, claims, screens, screens that skipped).

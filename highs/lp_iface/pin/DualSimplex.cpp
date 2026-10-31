@@ -453,6 +453,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   boundY_.assign(size_t(m_), 0.0);
   boundD_.assign(size_t(n_), 0.0);
   boundY0_.assign(size_t(m_), 0.0);
+  boundYRaw_.assign(size_t(m_), 0.0);
   boundD0_.assign(size_t(n_), 0.0);
   dRowScratch_.assign(size_t(n_), 0.0);
   magRowScratch_.assign(size_t(n_), 0.0);
@@ -3592,11 +3593,29 @@ bool DualSimplex::lagrangianBoundFrom(bool baseCosts, double& bound) {
     for (int i = 0; i < m_; ++i) y[i] = yv[i];
   }
   rho_.clear();
+  if (boundRefineSteps > 0 && lagrangianTarget_ < kLpInf) {
+    // R77: a cutoff check first takes L(y) of the unrefined y (any y is a
+    // valid multiplier vector).  Refinement only decided the outcome where
+    // that y has no finite bound (an infinite-side d~_j above its rounding
+    // threshold, OR / lseu / 2AP05 / sento); a finite unrefined bound gave
+    // the refined one's claim or failure in every census proof, so it is
+    // returned as it is.  Refinement then starts from the same BTRAN y.
+    std::copy(y, y + m_, boundYRaw_.begin());
+    if (lagrangianBoundOfY(yc, true, bound)) return true;
+    ++counters_.cutoffRefines;
+    std::copy(boundYRaw_.begin(), boundYRaw_.end(), y);
+  }
   if (boundRefineSteps > 0) {
     double* const target = yScratch_.data();
     for (int q = 0; q < m_; ++q) target[q] = yc[size_t(s.head[size_t(q)])];
     refineRowSolution(y, target, boundRefineSteps);
   }
+  return lagrangianBoundOfY(yc, false, bound);
+}
+
+bool DualSimplex::lagrangianBoundOfY(const double* yc, bool stopAtNoClaim, double& bound) {
+  const DualState& s = state_;
+  double* const y = boundY_.data();
   for (int i = 0; i < m_; ++i)
     if (s.status[size_t(n_ + i)] == kVarBasic) y[i] = -yc[size_t(n_ + i)];
   if (boundCleanY) {
@@ -3652,7 +3671,10 @@ bool DualSimplex::lagrangianBoundFrom(bool baseCosts, double& bound) {
     // True bounds: an artificial side (dual phase 1) reads as infinite.
     const double b = dj > 0 ? trueLower(j) : trueUpper(j);
     if (std::isinf(b)) {
-      if (std::fabs(dj) > tau) claim = false;
+      if (std::fabs(dj) > tau) {
+        claim = false;
+        if (stopAtNoClaim) break;
+      }
       continue;
     }
     L.add(dj * b);
@@ -3746,7 +3768,13 @@ bool DualSimplex::cutoffTrigger(double cutoff, bool atShiftRemoval) {
     return false;
   }
   lastCutoffCheck_ = solveIterations_;
-  if (cutoffProven(cutoff)) return true;
+  // The estimate costs O(n + m); it runs only where the last full check's
+  // charges (screen less bound) were of the size of the screen's margin.
+  if (est == -kLpInf || !(est - cutoff < 2 * proofCharge_) || !cutoffPredictedBelow(est, cutoff)) {
+    const bool claimed = cutoffProven(cutoff);
+    if (est != -kLpInf && lastCheckBound_ > -kLpInf) proofCharge_ = std::max(0.0, est - lastCheckBound_);
+    if (claimed) return true;
+  }
   nextCutoffAt_ = solveIterations_ + cutoffBackoff_;
   cutoffBackoff_ = std::min(2 * cutoffBackoff_, cutoffBackoffCap);
   return false;
@@ -3794,6 +3822,39 @@ void DualSimplex::debugGap(FILE* out) {
   }
 }
 
+bool DualSimplex::cutoffPredictedBelow(double screen, double cutoff) {
+  // R77: L(y) = c^T x - sum_v d~_v (x_v - b_v) - tolP sum_v |d~_v| (+ the
+  // rounding charge) with b_v the side the sign of d~_v selects.  With the
+  // maintained reduced costs less the cost edits standing in for d~ on the
+  // nonbasic variables (d~ = 0 on the basics), the wrong-sign and the
+  // relaxed-bound charges are estimated in O(n + m) without a BTRAN or a
+  // matrix pass.  Census: the relaxed-bound charge is what fails the
+  // proofs (h80x: tolP sum |d~| ~ 18.5 against margins of 0.1-17).  Below
+  // only when the estimate clears the cutoff by a margin of its own size
+  // and the wrong-sign part is small next to the relaxed-bound part (where
+  // the basic cost edits make y differ from the maintained duals, the
+  // wrong-sign estimate is the unreliable part).
+  const DualState& s = state_;
+  const int nm = n_ + m_;
+  double ws = 0, rel = 0;
+  for (int v = 0; v < nm; ++v) {
+    if (s.status[size_t(v)] == kVarBasic) continue;
+    const double dt = s.d[size_t(v)] - (s.cost[size_t(v)] - baseCost_[size_t(v)]);
+    if (dt == 0) continue;
+    const double b = dt > 0 ? trueLower(v) : trueUpper(v);
+    // An infinite side voids the claim or is ignored (|d~| within the
+    // rounding threshold): either way no charge that could make the
+    // estimate fall below a bound the full check would prove.
+    if (std::isinf(b)) continue;
+    ws += dt * (s.x[size_t(v)] - b);
+    rel += std::fabs(dt) * tolP_[size_t(v)];
+  }
+  const double fuzz = kCutoffPredictFuzz * (rel + std::fabs(ws));
+  if (!(std::fabs(ws) <= kCutoffPredictFuzz * rel) || !(screen - ws - rel + fuzz < cutoff)) return false;
+  ++counters_.cutoffPredicted;
+  return true;
+}
+
 bool DualSimplex::cutoffProven(double cutoff) {
   flushPositionX();
   CycleScope scope_(counters_.extraCycles[10]);
@@ -3802,6 +3863,7 @@ bool DualSimplex::cutoffProven(double cutoff) {
   lagrangianTarget_ = cutoff;
   const bool ok = lagrangianBound(L);
   lagrangianTarget_ = kLpInf;
+  lastCheckBound_ = ok ? L : -kLpInf;
   if (!ok) {
     ++counters_.cutoffNoClaim;
     return false;
@@ -6991,6 +7053,7 @@ void DualSimplex::resizeRowArrays() {
   yScratch_.assign(size_t(m_), 0.0);
   boundY_.assign(size_t(m_), 0.0);
   boundY0_.assign(size_t(m_), 0.0);
+  boundYRaw_.assign(size_t(m_), 0.0);
   // M7b state that depends on the rows: the dense-A gate and the cost list.
   denseA_ = double(lp_.numNz()) >= denseRatio * double(n_ + m_);
   costNzDirty_ = true;
