@@ -1260,5 +1260,11 @@ const std::vector<HighsMipSolverData::ComplementarityPairValue>*
 lambdaCleanupPairValues(const HighsLambdaCleanupWorker& worker,
                         const std::vector<double>& sol);
 bool lambdaCleanupSharePairValues();
+// R78: for the pair values lambdaCleanupPairValues returns, one byte per
+// pair, nonzero exactly when the pair passes the branching loop's candidate
+// test (valid and !(violation <= feastol), feastol = mipdata.feastol), or
+// nullptr when the last run() did not maintain the flags.
+const uint8_t* lambdaCleanupCandidateFlags(
+    const HighsLambdaCleanupWorker& worker, const std::vector<double>& sol);
 
 #endif

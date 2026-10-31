@@ -213,6 +213,11 @@ struct HighsLambdaCleanupWorker::Scratch {
   // changed); w_full: the next weight pass recomputes every weight (no
   // incremental history, or the LP's applied costs were reset).
   std::vector<uint8_t> viol;
+  // R78: cand[i] = pair i passes the branching loop's candidate test
+  // (valid and !(violation <= feastol)), kept with viol by the incremental
+  // pass; cand_ok when the last pass maintained it (PV_INCR).
+  std::vector<uint8_t> cand;
+  bool cand_ok = false;
   int64_t num_viol = 0;
   double viol_tol = -1.0;
   std::vector<uint8_t> wdirty;
@@ -330,6 +335,7 @@ static void pairValuesIncremental(
     sc.act.assign(num_rp, 0.0);
     sc.dirty.assign(numpairs, 0);
     sc.viol.assign(numpairs, 0);
+    sc.cand.assign(numpairs, 0);
     sc.num_viol = 0;
     sc.viol_tol = feastol;
     sc.wdirty.assign(numpairs, 0);
@@ -342,6 +348,7 @@ static void pairValuesIncremental(
     const uint8_t v = sc.pv[i].valid && sc.pv[i].violation > feastol;
     sc.num_viol += (int64_t)v - (int64_t)sc.viol[i];
     sc.viol[i] = v;
+    sc.cand[i] = sc.pv[i].valid && !(sc.pv[i].violation <= feastol);
     if (!sc.wdirty[i]) {
       sc.wdirty[i] = 1;
       sc.wdirty_list.push_back(i);
@@ -387,6 +394,7 @@ static void pairValuesIncremental(
     sc.num_viol = 0;
     for (HighsInt i = 0; i < numpairs; ++i) {
       sc.viol[i] = sc.pv[i].valid && sc.pv[i].violation > feastol;
+      sc.cand[i] = sc.pv[i].valid && !(sc.pv[i].violation <= feastol);
       sc.num_viol += sc.viol[i];
     }
     sc.w_full = true;
@@ -456,6 +464,15 @@ lambdaCleanupPairValues(const HighsLambdaCleanupWorker& worker,
                         const std::vector<double>& sol) {
   const HighsLambdaCleanupWorker::Scratch* sc = worker.scratch.get();
   return sc && sc->pv_filled && sc->pv_sol == &sol ? &sc->pv : nullptr;
+}
+
+const uint8_t* lambdaCleanupCandidateFlags(
+    const HighsLambdaCleanupWorker& worker, const std::vector<double>& sol) {
+  const HighsLambdaCleanupWorker::Scratch* sc = worker.scratch.get();
+  return sc && sc->pv_filled && sc->pv_sol == &sol && sc->cand_ok &&
+                 sc->cand.size() == sc->pv.size()
+             ? sc->cand.data()
+             : nullptr;
 }
 
 HighsLambdaCleanupWorker::HighsLambdaCleanupWorker() : scratch(new Scratch()) {}
@@ -896,6 +913,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     const std::vector<double>& sol, HighsLambdaCleanupWorker& worker,
     std::vector<double>& cleaned_dual, std::vector<double>* cleaned_float) {
   worker.scratch->pv_filled = false;
+  worker.scratch->cand_ok = false;
   worker.trace_last_call = -1;
   if (!built) return Result::kFallback;
   const double feastol = mipdata.feastol;
@@ -914,6 +932,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
     pairValuesIncremental(mipdata, *this, localdom, sol, feastol,
                           *worker.scratch);
     num_violated = (HighsInt)worker.scratch->num_viol;
+    worker.scratch->cand_ok = true;
   } else {
     for (HighsInt i = 0; i < numpairs; ++i) {
       pv[i] = mipdata.complementarityPairValue(i, sol, &localdom);
