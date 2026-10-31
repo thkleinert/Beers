@@ -472,6 +472,12 @@ class HighsDomain {
     std::vector<HighsInt> rowStart, rowEntry;  // model row -> row-pair indices
     std::vector<HighsInt> lamStart, lamEntry;  // col -> row pairs where it is lam
     std::vector<uint8_t> colTouchesRowPair;    // col appears in a row with a pair
+    // col -> the row pairs complMarkRowPairsForCol marks, in its order: the
+    // pairs where col is lam, then the pairs of each row of col's column
+    // (matrix order).  Built from the same matrix as colTouchesRowPair; a
+    // row pair has one row, so the list has no repeats (R66: the walk over
+    // the column's rows was up to 16 % of the probe's apply + undo).
+    std::vector<HighsInt> markStart, markEntry;
   };
   std::shared_ptr<const ComplPairAdjacency> complAdj_;
   std::vector<uint8_t> complPairDirty_;

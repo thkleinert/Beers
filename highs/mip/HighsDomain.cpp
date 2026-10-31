@@ -3507,6 +3507,35 @@ void HighsDomain::complEnsureAdjacency() {
       std::fill(adj->colTouchesRowPair.begin(), adj->colTouchesRowPair.end(), 1);
     }
   }
+  if (!row_pairs.empty()) {
+    const HighsLp* mip = mipsolver->model_;
+    const auto& Astart = mip->a_matrix_.start_;
+    const auto& Aindex = mip->a_matrix_.index_;
+    adj->markStart.assign(numCol + 1, 0);
+    auto rowPairs = [&](HighsInt row) {
+      return validRow(row) ? adj->rowStart[row + 1] - adj->rowStart[row] : 0;
+    };
+    for (HighsInt c = 0; c < numCol; ++c) {
+      HighsInt n = adj->lamStart[c + 1] - adj->lamStart[c];
+      if (adj->colTouchesRowPair[c])
+        for (HighsInt k = Astart[c]; k < Astart[c + 1]; ++k)
+          n += rowPairs(Aindex[k]);
+      adj->markStart[c + 1] = adj->markStart[c] + n;
+    }
+    adj->markEntry.resize(adj->markStart[numCol]);
+    for (HighsInt c = 0; c < numCol; ++c) {
+      HighsInt pos = adj->markStart[c];
+      for (HighsInt i = adj->lamStart[c]; i < adj->lamStart[c + 1]; ++i)
+        adj->markEntry[pos++] = adj->lamEntry[i];
+      if (!adj->colTouchesRowPair[c]) continue;
+      for (HighsInt k = Astart[c]; k < Astart[c + 1]; ++k) {
+        const HighsInt row = Aindex[k];
+        if (!validRow(row)) continue;
+        for (HighsInt i = adj->rowStart[row]; i < adj->rowStart[row + 1]; ++i)
+          adj->markEntry[pos++] = adj->rowEntry[i];
+      }
+    }
+  }
   complAdj_ = std::move(adj);
   complPairDirty_.assign(pairs.size(), 0);
   complDirtyPairs_.clear();
@@ -3524,18 +3553,9 @@ void HighsDomain::complMarkRowPairsForCol(HighsInt col) {
   if (!complAdj_ || complAdj_->num_row_pairs == 0) return;
   const ComplPairAdjacency& adj = *complAdj_;
   if (col < 0 || col >= adj.num_col) return;
-  for (HighsInt i = adj.lamStart[col]; i < adj.lamStart[col + 1]; ++i)
-    complMarkRowPair(adj.lamEntry[i]);
-  if (!adj.colTouchesRowPair[col]) return;
-  const HighsLp* mip = mipsolver->model_;
-  const HighsInt start = mip->a_matrix_.start_[col];
-  const HighsInt end = mip->a_matrix_.start_[col + 1];
-  for (HighsInt k = start; k < end; ++k) {
-    const HighsInt row = mip->a_matrix_.index_[k];
-    if (row < 0 || row >= adj.num_row) continue;
-    for (HighsInt i = adj.rowStart[row]; i < adj.rowStart[row + 1]; ++i)
-      complMarkRowPair(adj.rowEntry[i]);
-  }
+  // the lam pairs of col, then the pairs of every row of col (markEntry)
+  for (HighsInt i = adj.markStart[col]; i < adj.markStart[col + 1]; ++i)
+    complMarkRowPair(adj.markEntry[i]);
 }
 
 void HighsDomain::complMarkRowPairsForRow(HighsInt row) {
