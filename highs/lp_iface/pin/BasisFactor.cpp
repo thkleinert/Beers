@@ -933,8 +933,13 @@ bool BasisFactor::extendPastCap(int t) const {
   if (tol_.refactorPolicy != 2 || tol_.refactorExtend <= 0 || !current_) return false;
   const FactorEpoch& e = *current_;
   const bool kind = e.ft || (tol_.refactorExtend >= 2 && !e.compact) || tol_.refactorExtend >= 3;
-  return kind && e.buildCost >= tol_.extendMinBuild &&
-         t < tol_.extendMaxUpdates && !costDue(1.0);
+  if (!kind || t >= tol_.extendMaxUpdates) return false;
+  if (e.buildCost >= tol_.extendMinBuild) return !costDue(1.0);
+  // R67 (Tolerances::extendRelative): smaller builds run on while the
+  // update overhead stays below a growing share of the build part.
+  if (e.buildCost < tol_.extendRelativeFloor) return false;
+  const double x = double(t) / double(tol_.maxUpdates);
+  return costLhs() < std::min(1.0, tol_.extendRelative * x * x) * e.buildCost;
 }
 
 RefactorReason BasisFactor::refactorReason() const {
