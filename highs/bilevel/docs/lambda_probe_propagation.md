@@ -209,6 +209,36 @@ branch-free side select), and a plain-double activity bounds what a
 cheaper arithmetic can save at 1.2-1.8 % of B&B; see
 [measured negatives](measured_negatives.md) (R46).
 
+### Row-state layout for the activity updates (R65, measured, not built)
+
+R46 attributed the remaining apply / undo cost to the row state of the long
+dual columns being spread over eight arrays (two HighsCDouble activities, two
+infinity counts, the capacity threshold, the queue flag, model and node row
+bounds).  R65 measured this before building anything: a throw-away recorder
+wrote real probe passes (a snapshot of the row state, then every activity
+update with its bound move, the scans' queue clears, capacity writes and
+renormalizations, and node row-bound changes), and a stand-alone replay ran
+this file's update loop and `markPropagate` over them with the current arrays
+and with 48-, 64- and 128-byte per-row records.  Every pass ended in the
+solver's state, bit for bit, under every layout.
+
+| (seed 0) | OR10x500-0.50_10 | OR5x500-0.50_3 | OR5x250-0.25_2 | OR30x500-0.50_5 |
+|---|---|---|---|---|
+| rows / row state | 1014 / 80 KB | 1009 / 80 KB | 509 / 40 KB | 1034 / 82 KB |
+| per pass: updates / entries / distinct rows | 19.1k / 107k / 371 | 10.4k / 62k / 262 | 2.3k / 14k / 203 | 16.8k / 178k / 571 |
+| entries on columns of length > 128 (17-128) | 73 % | 73 % | 76 % | 20 % (69 %) |
+| current loop, cycles per entry apply / undo | 32-33 / 17 | 31-32 / 17-18 | 31-32 / 16-17 | 19 / 15 |
+| best record (128 B, all fields), ratio of loop cycles | 0.855-0.926 | 0.845-0.928 | 0.849-0.947 | 0.895-0.944 |
+| apply + undo in % of B&B; entry loop in % of it | 17 %; 58 % | 16 %; 63 % | 28 %; 60 % | 15 %; 53 % |
+| best record's saving in % of apply + undo | 4.5-8.5 % | 4.6-9.8 % | 3.2-9.0 % | 3.0-5.6 % |
+
+Evicting the caches before each pass changes nothing (the touched rows fit
+in L1 / L2), and the ranges are build-to-build differences in inlining, not
+in layout.  The decision threshold was 25 % of apply + undo; the layout was
+not built.  What the entry loop spends its 15-33 cycles on is its own
+dependent HighsCDouble update, the side and infeasibility checks and the
+`markPropagate` call.
+
 ## Evidence
 
 All on a Mac (arm64, 8 cores) on 2026-10-15/16, `-t 300 -j 1 -r lp-lp
