@@ -609,6 +609,51 @@ bool bitwiseEqual(const Snapshot& a, const Snapshot& b) {
   return a.ftran == b.ftran && a.btran == b.btran;
 }
 
+// ---- R71: released epochs are reused -------------------------------------------
+
+// Epochs held only by marks come back to the factor's pool when the marks
+// go: a long run of refactors with checkpoints dropped behind it allocates
+// a bounded number of epochs, and a factor built on a reused epoch solves
+// bitwise like one built by a fresh object.
+void testEpochPool() {
+  std::mt19937 rng(71);
+  Tolerances tol;
+  RandomBasis rb = makeRandom(60, 40, 0.08, Plant::kNone, rng);
+  LpData lp;
+  check(lp.load(rb.model), "epoch pool LP loads");
+  const int m = lp.numRow();
+  std::vector<std::vector<double>> rhsSet;
+  std::uniform_real_distribution<double> uni(-1, 1);
+  for (int r = 0; r < 3; ++r) {
+    std::vector<double> b(size_t(m), 0.0);
+    for (auto& v : b) v = uni(rng);
+    rhsSet.push_back(b);
+  }
+  BasisFactor f;
+  f.setup(lp, tol);
+  std::vector<FactorMark> held;
+  int64_t allocsAfterWarmup = -1;
+  for (int round = 0; round < 40; ++round) {
+    std::vector<int32_t> head = rb.head;
+    check(f.refactor(head.data(), nullptr, nullptr), "epoch pool refactor");
+    // Hold a few marks (as checkpoints do), then drop the oldest ones.
+    held.push_back(f.mark());
+    if (held.size() > 12) held.erase(held.begin(), held.begin() + 6);
+    if (round == 19) allocsAfterWarmup = f.epochAllocations();
+    BasisFactor fresh;
+    fresh.setup(lp, tol);
+    std::vector<int32_t> headF = rb.head;
+    fresh.refactor(headF.data(), nullptr, nullptr);
+    check(bitwiseEqual(snapshot(f, m, rhsSet), snapshot(fresh, m, rhsSet)),
+          "epoch pool: a reused epoch solves bitwise like a fresh factor (round " + std::to_string(round) + ")");
+  }
+  check(f.epochAllocations() == allocsAfterWarmup,
+        "epoch pool: no new epochs once released ones circulate (" + std::to_string(allocsAfterWarmup) + " -> " +
+            std::to_string(f.epochAllocations()) + ")");
+  std::printf("epoch pool: %lld epochs allocated over 40 refactors with up to 12 held marks\n",
+              (long long)f.epochAllocations());
+}
+
 void testUpdates() {
   std::mt19937 rng(7);
   Tolerances dotTol;
@@ -2382,6 +2427,7 @@ int main(int argc, char** argv) {
   if (only.empty() || only == "traces") testTraces();
   if (only.empty() || only == "compact") testCompact();
   if (only.empty() || only == "ft") testFt();
+  if (only.empty() || only == "pool") testEpochPool();
   std::printf("%d checks, %d failures\n", g_checks, g_failures);
   return g_failures ? 1 : 0;
 }

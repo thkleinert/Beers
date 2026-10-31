@@ -719,6 +719,37 @@ their trees for no gain (interKP B&B 1.004, OR10x500 0.998, mod010 TL
 nodes 0.988 over ten seeds with the gap worse on 5 / better on 1);
 raised to 2.5e5.
 
+### Refactor cost per build (R71, 2026-10-31)
+
+Shipped (bitwise, no knob): reuse of factor epochs released by their last
+checkpoint mark, and a prefetch of the basic columns in the minor's input
+pass (see [pin_node_lp.md](pin_node_lp.md#refactor-cost-per-build-r71-2026-10-31)).
+Measured and dropped (`~/benchmarks/pin-node-lp-20261018/reports/R71-refactor-cost.md`;
+patches `~/benchmarks/pin-node-lp-20261018/r71/scripts/l1.patch`,
+`l1-with-shadow.patch`).  **The singleton phase in label space over a
+row file kept between builds** (columns = basis positions read straight
+from the CSC, rows = global rows from a persistent row file patched by
+the positions whose variable changed since the last build; the work
+files of the Markowitz phase compacted into local indices): bitwise
+(8 / 8 node-capped runs identical, shadow build against the old builder
+0 mismatches), the input step 117 -> 79 kcycles per build on mod010's
+node route and 1377 -> 490 on nw04's, but the singleton phase then reads
+the CSC and the row file cold instead of the compact copies just written:
+per build mod010 node 572 -> 619 kcycles, lane 415 -> 486, neos-686190
+node 681 -> 1029, probe 1285 -> 1632, h80x6320d node 2370 -> 3765 (its
+row-file patch alone 1.36 M: long rows shift on every insertion); only
+nw04 got cheaper (node 3764 -> 3439).  **Not built (ceiling under 1 % of
+B&B on mod010-0.5 / neos-686190, seed-0 census):** PRICE memoisation (a
+reduced cost whose column sees no changed y_i and an unchanged cost is
+bitwise the previous fresh value; 16-67 % of the priced entries qualify,
+on h80x 83-91 %) 0.23 / 0.81 % (h80x 1.0 %, nw04 0.56 %); an incremental
+rhs of the x recompute (rows touched by changed nonbasic values, summed
+row-wise in the same column order) 0.12 / 0.23 %; reuse of the Markowitz
+search between consecutive factors 0.37 / 0.28 % (OR10x500 3.5 %), and
+not provably bitwise: 91-99 % of the pivot pairs recur but the identical
+pivot prefix is 2-15 % of k; the row file alone kept between builds
+(the column copy stays) about 0.7 % on mod010.
+
 ### Lambda-probe propagation: behaviour levers (R43, 2026-10-25)
 
 Shipped opt-in, **code removed in R54**: `HBS_PROP_ROW_FIXPOINT` (`1`: skip

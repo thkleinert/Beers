@@ -68,6 +68,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #include "lp_iface/pin/EtaFile.h"
@@ -388,6 +389,8 @@ class BasisFactor {
   };
   // Successful refactors and their summed fill (nnz(L) + nnz(U) + rank).
   int64_t refactorBuilds() const { return builds_; }
+  // Epochs allocated new (not a spare, not from the pool of released ones).
+  int64_t epochAllocations() const { return epochAllocs_; }
   int64_t refactorFill() const { return buildFill_; }
   const MinorWorkspace::BuildProfile& minorProfile() const { return ws_.profile; }
 
@@ -608,6 +611,22 @@ class BasisFactor {
   SolvePath pathMode_ = SolvePath::kAuto;
   std::shared_ptr<FactorEpoch> current_;
   std::vector<std::shared_ptr<FactorEpoch>> spare_;
+  // Epochs released by their last holder (typically a checkpoint's mark)
+  // come back here instead of being freed, so a refactor rarely allocates
+  // a new epoch (and its maps, factor views and eta file) from scratch.
+  // Pure memory reuse: a build overwrites every field it reads.
+  struct EpochPool {
+    std::mutex mu;
+    std::vector<FactorEpoch*> free;
+    ~EpochPool() {
+      for (FactorEpoch* e : free) delete e;
+    }
+  };
+  struct EpochRecycler {
+    std::weak_ptr<EpochPool> pool;
+    void operator()(FactorEpoch* e) const;
+  };
+  std::shared_ptr<EpochPool> pool_;
   MinorWorkspace ws_;
   std::vector<double> seedBlock_;  // rank x kSeedBlock (rowNormsSquared)
   std::vector<int32_t> seedKey_, seedOrder_, seedCount_;  // rowNormsSquared order
@@ -633,7 +652,7 @@ class BasisFactor {
   bool anatomy_ = false;
   static int64_t nonzeros(const IndexedVector& v);
   SolveWork work_stats_[kSolveClassCount];
-  int64_t builds_ = 0, buildFill_ = 0;
+  int64_t builds_ = 0, buildFill_ = 0, epochAllocs_ = 0;
   int64_t lastPivots_ = 0;  // minor pivots reached by the current solve
   void noteMinor() { lastPivots_ = work_.indexed() ? work_.count() : current_->k; }
   bool workPaused_ = false;
