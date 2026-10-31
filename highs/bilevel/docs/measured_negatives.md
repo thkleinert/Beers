@@ -825,6 +825,38 @@ paired seeds (1.000; sp97ar 1.005 on 10): after R68 the scans are bound
 by the loads of the entries they visit, so every arithmetic-only item
 above is worth less than its sample share.
 
+### Cutoff-proof passes (R77, 2026-10-31)
+
+Shipped (tree-changing, no knob): the unrefined bound first and the
+failure estimate before the full check (see
+[pin_node_lp.md](pin_node_lp.md#node-route-cutoff-proofs-r77-2026-10-31)).
+Measured and not kept (`~/benchmarks/pin-node-lp-20261018/reports/R77-node-cutoff-proofs.md`;
+rdtsc census per proof pass, seed 0, 14 instances, `r77/scripts/mkcen77.py`;
+2-seed paired both-orders panels on CPU pairs 13:14 / 19:20):
+- **Row-wise d~ for L(y) on sparse A** (the M7b row-wise pass, allowed
+  when every column stores its entries in ascending row order: bitwise,
+  28 / 28 trees identical): pass cost 0.72 -> 0.47 % of B&B on OR30x100
+  (y 2 % dense), 1.05 -> 0.94 % 2AP05, 1.32 -> 1.21 % general30, else
+  within 0.05 %; at the 0.3 nnz limit h80x and cap6000 (y 47 % / 27 %
+  dense) rarely qualify, and forced always the h80x pass is slower (4.31
+  -> 5.61 %).  Ceiling below 0.3 %.
+- **Branch-free gather of the nonzero-y terms** of each column before the
+  long-double sum (same terms, same order: bitwise, 28 / 28): the pass got
+  slower everywhere (h80x 4.31 -> 5.51 %, cap6000 2.14 -> 2.73 %); the skip
+  branch is not what the pass waits on.
+- **Rounding and relaxed-bound charges in two sums** (two short dependency
+  chains instead of one; c-mechanics in the last bits of the bound): B&B
+  1.000, 12 / 12 trees identical (h80x 0.997, cap6000 0.997).
+- **Branch-free side select** (`dj > 0 ? lower : upper` by bit masks;
+  bitwise): 1.002, 12 / 12 identical.
+- **The failure estimate as a class-a pre-test**: even an exact estimate is
+  not bitwise -- a skipped BTRAN changes the factor's solve-path history
+  for later solves of the same class (neos-686190 seed 0 moved with 0
+  mispredictions in its shadow); with a cost-shifted basic the maintained
+  duals are not y0 and the estimate can be wrong (pb6 1 / 335, sento1 2 /
+  371 skipped checks would have claimed; general30 64 / 239 without the
+  wrong-sign gate).
+
 ### Lambda-probe propagation: behaviour levers (R43, 2026-10-25)
 
 Shipped opt-in, **code removed in R54**: `HBS_PROP_ROW_FIXPOINT` (`1`: skip

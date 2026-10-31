@@ -868,6 +868,72 @@ kappa including the non-iteration solves.  The lane-only opt-in
 default (lane time per call 2.28 -> 1.32 ms) and air04-0.1, its seed-
 robust loss, stays on the cap.
 
+## Node-route cutoff proofs (R77, 2026-10-31)
+
+Tree-changing round (c-mechanics) on the cutoff proofs of the node route
+(`cutoffTrigger` -> `cutoffProven` -> `lagrangianBound`); report
+`~/benchmarks/pin-node-lp-20261018/reports/R77-node-cutoff-proofs.md`.
+Census at `dc8515f92` (14 instances, seed 0, throw-away rdtsc instrument
+with one record per proof, `r77/scripts/mkcen77.py`; trees identical to the
+uninstrumented binary): the proofs are 11.6 % of B&B on h80x6320d, 4.3 %
+cap6000, 3.8 % general30, 3.2 % 2AP05, 2.1-2.3 % OR30x100 / pb6 / sento1,
+1.4-1.5 % OR5x100 / lseu, about 1 % mod010 / neos-686190 / interKP.  Per
+proof: refinement 39 %, the long-double column pass 38 %, the BTRAN 14 %
+(h80x).  The c^T x screen passes on every check on h80x (11269 / 11269);
+6085 of the 11269 proofs fail, all with a finite bound below the cutoff,
+never for lack of a claim.  What fails them is the relaxed-bound charge
+tolP (sum |d~| + sum |y|): about 18.5 on h80x (cutoff 37418) against
+screen margins of 0.1-17; the raw L(y) sits within ~1e-6 of c^T x.  A
+failing check with a cost-shifted basic variable also runs the second
+pass from the shifted costs; over 300k census proofs that pass claimed
+171 times (pb6 83, sento1 82, OR5x100 3, OR30x100 1).
+
+Shipped (knob-free, tree-changing):
+- **Unrefined bound first** (`lagrangianBoundFrom`, `lagrangianBoundOfY`):
+  a check against a finite target takes L(y) of the BTRAN y as it is (any
+  y is a valid multiplier vector) and refines only when that y has no
+  finite bound (an infinite-side d~_j above its rounding threshold), from
+  the same BTRAN y.  In the census the unrefined bound decided every proof
+  where it was finite exactly as the refined one (no claim lost, none
+  gained); refinement mattered only through the infinite-side test (OR30x100
+  962 of 60925 claims, lseu 859 of 5719, OR5x100 999, sento1 294, 2AP05
+  169).  Claims are the same; their bound and exported duals differ in
+  the last bits, and the duals feed the dual-bound proof, so trees move on
+  some instances.  The limit bound (no target) still refines.
+- **Failure estimate before the full check** (`cutoffPredictedBelow`):
+  c^T x less the wrong-sign and relaxed-bound charges of the maintained
+  reduced costs net of the cost edits, O(n + m), no BTRAN or matrix pass.
+  The full check is skipped (and backs off as a failed one) when the
+  estimate is below the cutoff by 5 % of its charges and the wrong-sign
+  part is at most 5 % of the relaxed-bound part; it runs only where the
+  last full check's charge (screen less bound) was at least half the
+  screen's margin, so claim-only LPs never pay for it.  Shadow (proof run
+  anyway, seed 0, 14 instances): h80x 2596 skipped checks, neos-686190
+  1515, mod010 713, general30 497, lseu 113, all failures; pb6 1 / 335 and
+  sento1 2 / 371 would have claimed (a cost-shifted basic makes the
+  maintained duals differ from y0).  Not bitwise even where the estimate is
+  exact: a skipped BTRAN changes the factor's solve-path history of later
+  solves of the same class.
+- `HBS_PIN_NODE_LP_REPORT` prints `PIN_NODE_CUTOFF` (checks, claims,
+  screens, skipped checks, refined bounds) for the node backend.
+
+Panel (`r77/tbl-P3.md`; `dc8515f92` vs the two levers, 14 instances x
+seeds 0-4, same-L3 CPU pairs, both launch orders, node caps): B&B 0.987,
+0 wrong statuses or objectives (native route `HBS_PIN_NODE_LP=0` 0 / 140);
+h80x6320d **0.897** (0.878-0.917, 5 / 5 trees identical), neos-686190 0.971,
+general30 0.985, cap6000 0.986, 2AP05 / OR30x100 0.987, OR5x100 0.990, pb6
+0.991, sento1 0.994, interKP-500-100-2-2 0.997, mod010 0.998, lseu 1.044
+(trees move: 0.848-1.286 per seed, nodes 1.051), sp98ic 0.990, OR10x500
+1.003.  The unrefined bound alone: 0.990 (h80x 0.950); the estimate on top
+of it: h80x 0.957, general30 0.991, others within noise.  `-r mip-lp` and
+plain HiGHS are identical on the standard check models.
+
+Not kept ([measured negatives](measured_negatives.md#cutoff-proof-passes-r77-2026-10-31)):
+the row-wise d~ pass on row-sorted sparse A (bitwise; at most 0.25 % of
+B&B, h80x slower when forced), a branch-free gather of the nonzero-y terms
+(bitwise; slower everywhere), split charge sums and a branch-free side
+select in the column pass (neutral).
+
 ## Refactor cost per build (R71, 2026-10-31)
 
 Bitwise round on the cost of each refactorisation on the bases that stay
