@@ -1319,6 +1319,55 @@ mod010 5-17 % of each copy is freeing old factor memory through the
 recycled checkpoint; the cache holds hundreds of MB of sp9x copies
 that are almost never restored (capping it changes cache hits, a
 behaviour round).
+R73 (`R73-anatomy-tip.md`, anatomy + one bitwise lever): where B&B
+goes at the tip (R40-R71 merged), with R60's method and the campaign
+945089d74 weights. Node engine 36 / 42 % (espresso / lungo,
+geomean-weighted) and 39 / 46 % (seconds-weighted); cleanup lane 11 /
+7 % (geo) and 31 / 21 % (sec), grown from R60's 19.4 % espresso-sec
+to 24.1 % because R64's warm floor and R67's lane epochs buy nodes on
+air05 / cmflsp50 / eilB101; node queue halved on the seconds
+weighting (11.4 -> 6.3 % espresso, R62); lambda probe 5 / 12 %, CLNS
+booked as B&B 21 / 15 % (geo), unchanged. Three findings R60 missed:
+(1) the node route's shift-removal primal cleanup (Dantzig pricing
+over all n + m columns, 170-250 primal iterations on 10-15 % of the
+node solves) is 18-28 % of B&B on every OR5x500-0.50 and
+OR10x500-0.50 cell, 12 % on OR10x250, 6 % OR30x500, 2-4 % on
+general30 / OR5x250 / pb6 / sento1; R60's composition table had
+dropped one counter index, so the bucket was invisible; (2) node
+cutoff proofs (BTRAN + iterative refinement + an O(nnz) long-double
+pass) are 11-12 % of h80x6320d's B&B with 54 % of the proofs failing
+after the objective screen passed, 3.4-4.5 % on cap6000 / 2AP05 /
+general30; (3) the native model's bound sync on every domain flush
+heap-sorted the same set twice (changeColsBounds, then
+changeColBoundsInterface on the sorted set), 3.3-5.4 % of B&B on
+nexp, nw04, h80x, cap6000, l152lav, enigma-0.9, mod010 and the
+OR5x500-0.25 / OR10x500-0.25 cells. Built (3), knob-free and bitwise:
+sortSetData copies an already strictly increasing set and std::sorts
+(entry, position) pairs otherwise; sets with repeated entries keep
+the heap sort. Paired both-orders panel at 14de1f572, seeds 0-4: B&B
+0.979 with no loss (nexp 0.946, OR5x500-0.25_2 0.959, OR10x500-0.25_2
+0.966, OR5x500-0.50_3 0.974, nw04 0.983, h80x 0.984, cap6000 / enigma
+0.987); same-binary control 0.998; 60/60 panel runs and 43/43 further
+seed pairs identical, plain HiGHS and `-r mip-lp` 30/30 identical,
+heap-sort shadow 0 mismatches over 6.4M calls, new Catch test
+HiGHS_sort_set_data. Checkpoint copies after R69: 0.8-2.2 % of B&B,
+not a lever. Ranked levers left (ceiling >= 1 % on >= 3 instances):
+(1) node cleanup by primal phase 2 with a candidate list and weights
+(the never-measured M6a idea), c-mechanics, 12-28 % on 13 OR cells,
+with a bitwise sub-lever (CHUZC over a maintained violation list)
+worth 1.5-5 %; (2) the lane's primal phase-2 kernels, class a, bucket
+37 % air05, 16-17 % mod010 / eilB101, 12 % OR30x250, 10-12 % nw04,
+never had R57's bitwise pass; (3) node cutoff proofs on h80x
+(c-mechanics, 11 %; a cheap exact failure pre-test would be class a);
+then the remaining native sync 1-2 %, the lane's native finish after
+the cap (nursesched 42 %, s250r10, class b, R64 open), lane
+bookkeeping outside the engine (sp98ic 17.6 %: the 11405-entry row's
+activity sum), branch selection recompute avoidance (sp98ic 6.5 %),
+and the R71 / R67 refactor items (h80x's recompute past the cap at
+most 5 %). Re-measured open items: R61 FT on neos-686190's probe is
+a root-probe total-time item (about 2 % of total); R66's queue
+predicate is inside the probe apply bucket; sp98ic's probe is 7.6 %
+(row scans 3.5, candidate scan 1.5).
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
