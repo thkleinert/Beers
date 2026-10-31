@@ -636,6 +636,49 @@ tree jumps), nw04 99 % primal entries on child calls (bound edits keep
 the basis primal feasible); no cold primal starts.  Every lever on it
 moves the returned vertex (R52 / R53), so none was built.
 
+### Refactor trigger on large LPs (R67, 2026-10-31)
+
+Shipped (behaviour, no knob): FT / full PFI epochs whose build part B is
+>= 2.5e5 units run past the 64-update cap while the cost rule's overhead
+stays below min(1, (t / 64)^2 / 16) B, and an activation past the cap
+keeps the checkpoint's own count of iterations since fresh values (see
+[pin_node_lp.md](pin_node_lp.md#refactor-trigger-on-large-lps-r67-2026-10-31)).
+Measured and dropped (`~/benchmarks/pin-node-lp-20261018/reports/R67-refactor-trigger.md`;
+screen patches `~/benchmarks/pin-node-lp-20261018/r67/scripts/s1.patch` .. `s4-full.patch`).
+**A 256-update cap everywhere** (`HBS_PIN_MAX_UPDATES=256`, seed-0
+census at 300 s): h80x6320d nodes 54568 -> 64360, but sp97ar 105927 ->
+101364 and every small LP's tree moves.  **The same cost gate against
+the full rebuild R instead of the build part B, no size floor** (extend
+while kappa (t S_t - P_t) < min(1, q (t / 64)^2) R; seeds 0-1, 300 s):
+q = 1/8: h80x nodes 1.24x (2 / 2), nursesched-medium 1.13x, but sp97ar
+0.97x (0 / 2), nw04 0.89x (0 / 2), air05-0.5 0.95x; q = 1/4: cmflsp50
+1.32x but air05-0.5 0.83x (0 / 2, its lane epochs pass at 45 %), sp97ar
+0.96x; and the gate alone moves cap6000-0.9 (1 % of its lane epochs
+pass), pg5_34 and interKP-500-100-3-1 even at q = 1/16, air04-0.1 and
+l152lav-0.5 at q = 1/8 (bitwise check under node caps), hence the build
+floor.  **Against B at q = 1/8** (floor 1e5): air05-0.5
+nodes 0.84x (0 / 2), nw04 0.95x (0 / 2), neos-686190 nodes 0.90x, sp97ar
+0.96x (0 / 2).  **Without the checkpoint fresh count** (B, q = 1/16): sp97ar
+0.973x (0 / 2) -- every node after activating an epoch past the cap ran
+fresh values and a full verification (sp98ic profile with
+`HBS_PIN_MAX_UPDATES=256`: `recomputeDuals` 1.1 -> 4.9 % of the samples,
+`verifyFullPass` 1.4 -> 3.8 %).  **Counting the other solves' eta work
+in kappa** (exports, edits; `HBS_R67_KALL` screen): the overhead at the
+cap moved by < 3 % except on sp98ic's lane (0.008 -> 0.023 of R) -- the
+per-solve growth on sp9x was the fresh values above, not eta passes.
+**Epochs up to 512 / 1024 updates** (`HBS_PIN_REFACTOR_EXTEND_MAX`, seeds
+0-2): h80x nodes 1.013 / 1.012, cmflsp50 0.992 / 0.996 -- past 256 the
+fresh values every 64 iterations dominate; 256 kept.  **Longer epochs on mid-size LPs**
+(mod010, neos-686190, OR10x500, interKP: measured break-even epochs of
+77-115 updates, i.e. at most 1-3 % of an iteration to gain; R61's FT
+extension lost mod010's gap on 5 / 5 seeds): left on the cap by the
+floor and the B / 16 gate.  **The floor at 1e5 build units** (first
+candidate, five-seed panel): the gate also passed on interKP-500-100-2-2 (12 % of its
+node cap refactors), OR10x500 (2-7 %) and rare mod010 epochs, moving
+their trees for no gain (interKP B&B 1.004, OR10x500 0.998, mod010 TL
+nodes 0.988 over ten seeds with the gap worse on 5 / better on 1);
+raised to 2.5e5.
+
 ### Lambda-probe propagation: behaviour levers (R43, 2026-10-25)
 
 Shipped opt-in, **code removed in R54**: `HBS_PROP_ROW_FIXPOINT` (`1`: skip
@@ -1210,8 +1253,9 @@ seed 2 the worker gave up before its first optimum and lost the overlay incumben
 and s250r10 137.7 -> 64.0 s with identical final gaps.  No time or gap gain on the
 panel; code removed in R54. **The lane extension floor as a default**
 (`HBS_PIN_CLEANUP_EXTEND_MIN=0`): pooled gap 0.927 but air04-0.1 B&B 1.15x (4 of 5 seeds
-slower); stays opt-in. Kept opt-in:
-`HBS_PIN_CLEANUP_EXTEND_MIN`, `HBS_PIN_ROW_POOL_TRIGGER`; proposed default
+slower); stayed opt-in until R67, whose relative extension rule (every
+engine) takes the h80x lane gain by default and leaves air04-0.1 on the
+cap, so the knob was removed.  Kept opt-in: `HBS_PIN_ROW_POOL_TRIGGER`; proposed default
 `HBS_LAMBDA_CLEANUP_PV_INCR=1` (see solver_options).
 
 ### Wall-calibrated work clock for the heuristics (R37, 2026-10-24)
