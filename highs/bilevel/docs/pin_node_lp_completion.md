@@ -1224,6 +1224,24 @@ mod010 / neos-686190 / OR10x500 stay on the cap, what is left there is
 the cost per refactor; the 64-iteration recompute bounds what longer
 epochs can gain on h80x; the Harris tolerance ramp saturates inside long
 epochs (unmeasured).
+R72 (`R72-r67-moved-trees.md`, diagnosis, no code): the two watch items
+of campaign `945089d74` are tree noise, not R67 losses, though R67 fires
+on both (the cost refactor reason appears 2-12 times on
+nursesched-sprint02 and 1063 times on neos-1337307, absent before).
+nursesched-sprint02, old vs new binary paired on seeds 0-14 (seeds 5-14
+added because 0-4 was dominated by seed 2: 1 -> 1835 nodes): nodes
+geomean 1.23, B&B 1.04, slower by > 10 % on 5 seeds, faster by > 10 %
+on 5, equal on 5; time per node LP equal (the loss is search, i.e.
+more pair-branching nodes and their cleanup solves); base trees range
+1-526 nodes, new 1-1835, so a heavier tail would need > 15 seeds to
+show. neos-1337307, eight valid seeds (seeds 1 and 2 spend 167 of 300 s
+in the root heuristic chain in both arms and build no tree): nodes
+geomean 0.978, 4 seeds below 0.98 and 3 above 1.02, gap better on 4 /
+worse on 3 / tied on 1, same incumbent everywhere; base alone ranges
+21157-37540 nodes, so the campaign's -12 % is one seed's spread. Kept
+as is. Owner note: the root heuristic chain exhausting 167 s of the
+300 s on neos-1337307 (seeds 1, 2) is the CLNS booking question of
+section 12 again.
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
