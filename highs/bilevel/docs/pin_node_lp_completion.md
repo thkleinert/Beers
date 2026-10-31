@@ -1160,6 +1160,43 @@ cleared (the old binary contains it and reproduces the old node count).
 Option, not run: a floor applied only where the native finish is
 expensive (needs a census against air05 / cmflsp50 first); accepted for
 now as the price of R64's gains there.
+R67 (`R67-refactor-trigger.md`, merged `318194b3f`, c-mechanics on seed
+panels, knob-free): the 64-update cap refactors far too early on the
+large bases: h80x6320d's node engine refactors 29.3k times at 1.43 ms
+(14.2 % of B&B) and its cleanup lane 127k times at 0.43 ms (18.6 %),
+while an iteration costs 50k / 5.4k cycles and grows by only 29 / 6
+cycles per accumulated update; the measured break-even epoch is 518
+(node) and 630 (lane) updates there, 38-224 on every other engine. Why
+the old cost rule overestimated the gain: past the cap the engine still
+recomputes x and d every 64 iterations, so a longer epoch saves only the
+build part B (45-90 % of a refactor), and an activation of a checkpoint
+whose epoch ran past the cap counted all its updates as stale, so every
+later solve on sp97ar / sp98ic recomputed and fully verified. Shipped:
+(1) activation keeps the checkpoint's own iterations-since-fresh count
+for epochs past the cap; (2) `BasisFactor::extendPastCap`: below the
+3e6 build-cost floor an FT or full-PFI epoch with B >= 2.5e5 units runs
+on past 64 updates while the update overhead stays below
+min(1, (t / 64)^2 / 16) B, up to 256 (at the cap: overhead under B / 16);
+(3) `HBS_PIN_CLEANUP_EXTEND_MIN`, the engine's last opt-in, removed (its
+h80x lane gain is now the default, air04-0.1 stays on the cap). Bitwise
+on the controls at node caps (cap6000, enigma, OR30x100, lseu, 2AP05,
+air04, eilB101, l152lav, pg5_34, interKP x2, mod010, neos-686190: 26 of
+28 pairs, OR10x500 moved by a few nodes), plain MIP 16 / 16, mip-lp 12 /
+12. Seed panel (5 seeds, base / new / same-code control, concurrent):
+h80x nodes 1.239 with a better gap on every seed, cmflsp50 1.16 (5 / 5),
+nursesched-medium 1.125 (5 / 5), nw04 1.03 (mixed), sp97ar 0.995 (10
+seeds), sp98ic 0.989 (10 seeds, same gap); solved instances 0.998-1.013
+against a control at 0.995-1.012; no majority-of-seeds loss. The 1e5
+floor moved interKP-2-2 and leaned mod010 to 0.988, hence 2.5e5.
+Rejected (measured negatives): 256-update cap everywhere; the gate
+against the full refactor cost without a floor (air05 0.83, nw04 0.89,
+sp97ar 0.96, every seed); the build-part gate at 1/8 (air05 0.84); the
+gate without the restore fix (sp97ar 0.973); 512 / 1024-update maxima
+(+1 % on h80x). Open: sp98ic's lane still extends (1 % of nodes);
+mod010 / neos-686190 / OR10x500 stay on the cap, what is left there is
+the cost per refactor; the 64-iteration recompute bounds what longer
+epochs can gain on h80x; the Harris tolerance ramp saturates inside long
+epochs (unmeasured).
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
