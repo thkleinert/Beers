@@ -1045,6 +1045,35 @@ native finishes on the huge LPs (no per-call signal separates them
 from co-100's successful ones; nodes only, gaps never moved), the warm
 floor on the face LP (unmeasured), OR30x250's tree-jump caps (4 % of
 B&B, pick almost never changes).
+R66 (`R66-probe-call-bookkeeping.md`, merged, bitwise): the per-call
+bookkeeping around each probe bound change (R65's leftover) was 5.7-10.1 %
+of OR B&B: the queue test `markPropagate` 1.5-2.9 %, the per-call setup
+of the activity updates 1.6-2.4 %, `changeBound` 1.2-1.6 %, the
+complementarity marks 0.9-2.2 %, `doChangeBound` 0.8-1.0 %, `backtrack`
+0.5 %, objective propagation 0.3-0.5 %. Five changes, no knobs: the queue
+test forced inline into the four activity-update loops with the moved
+side evaluated first; no objective-propagation call for zero-cost
+columns and the threshold range computed on first use (a tightening
+never needs it); a column's row pairs marked from one precomputed list
+(`markStart` / `markEntry`, same pairs in the same order); backtrack's
+complementarity re-marks skipped for entries pushed after the last
+flag-clearing call (`complMarksLivePos_`, lowered with the stack).
+Apply + undo 0.896-0.923 of base on the OR cells, 0.937-0.962 on
+sento1 / pb6 / general30 / sp98ic; panel B&B 0.988 (OR cells 0.978,
+interKP 0.977, controls 0.995), 150 / 150 identical trees, mip-lp 12 /
+12 and plain MIP 16 / 16 identical, replay 678 / 678 passes bitwise,
+shadow checks 156M skipped undos and 1.29G mark calls with 0
+mismatches. Premise measured false: undo re-marks are not always
+redundant (`propagateComplementarity` runs inside deep passes and
+34-91 % of undone entries set a new mark), hence the position rule
+rather than an unconditional skip. Not built (ceilings under 1 % of
+B&B): folding `doChangeBound` into its callers, trimming `changeBound`,
+a probe-local skip of R62's stack flags, the `markPropagateCut` loop,
+the undo's changed-column test, caching the queue test (not monotone).
+Open: the queue test is still 1.2-2.4 % of OR B&B over 40-418M
+evaluations; sp98ic's probe time is in the row scans (15-16 % of B&B);
+panels on this box need the CPU rotation with same-code control arms
+(the CPUs differ in speed by up to 9 %).
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
