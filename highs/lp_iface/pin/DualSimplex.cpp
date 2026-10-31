@@ -453,6 +453,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   boundY_.assign(size_t(m_), 0.0);
   boundD_.assign(size_t(n_), 0.0);
   boundY0_.assign(size_t(m_), 0.0);
+  boundYRaw_.assign(size_t(m_), 0.0);
   boundD0_.assign(size_t(n_), 0.0);
   dRowScratch_.assign(size_t(n_), 0.0);
   magRowScratch_.assign(size_t(n_), 0.0);
@@ -3592,11 +3593,29 @@ bool DualSimplex::lagrangianBoundFrom(bool baseCosts, double& bound) {
     for (int i = 0; i < m_; ++i) y[i] = yv[i];
   }
   rho_.clear();
+  if (boundRefineSteps > 0 && lagrangianTarget_ < kLpInf) {
+    // R77: a cutoff check first takes L(y) of the unrefined y (any y is a
+    // valid multiplier vector).  Refinement only decided the outcome where
+    // that y has no finite bound (an infinite-side d~_j above its rounding
+    // threshold, OR / lseu / 2AP05 / sento); a finite unrefined bound gave
+    // the refined one's claim or failure in every census proof, so it is
+    // returned as it is.  Refinement then starts from the same BTRAN y.
+    std::copy(y, y + m_, boundYRaw_.begin());
+    if (lagrangianBoundOfY(yc, true, bound)) return true;
+    ++counters_.cutoffRefines;
+    std::copy(boundYRaw_.begin(), boundYRaw_.end(), y);
+  }
   if (boundRefineSteps > 0) {
     double* const target = yScratch_.data();
     for (int q = 0; q < m_; ++q) target[q] = yc[size_t(s.head[size_t(q)])];
     refineRowSolution(y, target, boundRefineSteps);
   }
+  return lagrangianBoundOfY(yc, false, bound);
+}
+
+bool DualSimplex::lagrangianBoundOfY(const double* yc, bool stopAtNoClaim, double& bound) {
+  const DualState& s = state_;
+  double* const y = boundY_.data();
   for (int i = 0; i < m_; ++i)
     if (s.status[size_t(n_ + i)] == kVarBasic) y[i] = -yc[size_t(n_ + i)];
   if (boundCleanY) {
@@ -3652,7 +3671,10 @@ bool DualSimplex::lagrangianBoundFrom(bool baseCosts, double& bound) {
     // True bounds: an artificial side (dual phase 1) reads as infinite.
     const double b = dj > 0 ? trueLower(j) : trueUpper(j);
     if (std::isinf(b)) {
-      if (std::fabs(dj) > tau) claim = false;
+      if (std::fabs(dj) > tau) {
+        claim = false;
+        if (stopAtNoClaim) break;
+      }
       continue;
     }
     L.add(dj * b);
@@ -6991,6 +7013,7 @@ void DualSimplex::resizeRowArrays() {
   yScratch_.assign(size_t(m_), 0.0);
   boundY_.assign(size_t(m_), 0.0);
   boundY0_.assign(size_t(m_), 0.0);
+  boundYRaw_.assign(size_t(m_), 0.0);
   // M7b state that depends on the rows: the dense-A gate and the cost list.
   denseA_ = double(lp_.numNz()) >= denseRatio * double(n_ + m_);
   costNzDirty_ = true;

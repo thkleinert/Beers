@@ -274,6 +274,7 @@ struct Counters {
   int64_t cutoffBelow = 0;       // ... finite L(y) at or below the cutoff
   int64_t cutoffClaims = 0;      // ... L(y) above the cutoff (Cutoff claims)
   int64_t cutoffPasses = 0;      // full L(y) passes (fresh y + d~ over all columns)
+  int64_t cutoffRefines = 0;     // ... whose unrefined y had no finite bound (refined, R77)
   int64_t cutoffScreens = 0;     // cheap screens of the maintained bound (M7b)
   int64_t cutoffScreenSkips = 0; // ... that skipped the full check
   int64_t infeasibleChecks = 0;
@@ -1303,6 +1304,10 @@ class DualSimplex {
   // boundY_ / boundD_ (scaled).
   bool lagrangianBound(double& bound);
   bool lagrangianBoundFrom(bool baseCosts, double& bound);
+  // L(y) of y = boundY_ (BTRAN result for the basic costs yc, refined or
+  // not): logical rows, clean-up, d~ and the bound.  stopAtNoClaim: return
+  // as soon as the claim fails (boundD_ is then incomplete).
+  bool lagrangianBoundOfY(const double* yc, bool stopAtNoClaim, double& bound);
   double lagrangianTarget_ = kLpInf;  // cutoff of the running check (early accept)
   // M7b cutoff screen: c^T x with the original costs at the current point,
   // the y0 Lagrangian bound before its wrong-sign and relaxed-bound charges
@@ -1611,6 +1616,7 @@ class DualSimplex {
   bool exportBoundDuals_ = false;
   std::vector<double> boundY_;  // m scaled y of the last L(y)
   std::vector<double> boundD_;  // n scaled d~ (original costs) of the last L(y)
+  std::vector<double> boundYRaw_;  // the unrefined y of a cutoff check (R77)
   std::vector<double> boundY0_, boundD0_;  // the y0 bound's vectors while the y' bound runs
   std::vector<double> dRowScratch_, magRowScratch_;  // n: row-wise reduced costs (M7b)
   std::vector<long double> dlRowScratch_;            // n: row-wise L(y) sums (M7b)
