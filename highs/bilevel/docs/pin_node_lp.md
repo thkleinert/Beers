@@ -868,6 +868,58 @@ kappa including the non-iteration solves.  The lane-only opt-in
 default (lane time per call 2.28 -> 1.32 ms) and air04-0.1, its seed-
 robust loss, stays on the cap.
 
+## Refactor cost per build (R71, 2026-10-31)
+
+Bitwise round on the cost of each refactorisation on the bases that stay
+on the 64-update cap; report
+`~/benchmarks/pin-node-lp-20261018/reports/R71-refactor-cost.md`.
+Census at `6cb9c47a1` (seed 0, 300 s, throw-away rdtsc instrument per
+engine, `r71/scripts/q71d.patch`): the refactor block (factor build plus
+the recompute of x and d) is 11.2 % of B&B on mod010-0.5 (node 7.1, lane
+4.0), 10.7 % on neos-686190 (node 7.0, probe 2.2, lane 1.5), 14.0 % on
+OR10x500, 12.7 % on h80x6320d, 1-6 % elsewhere.  Per build on mod010's
+node route (238 us build + 112 us recompute) it splits into the input
+files of the minor 15 %, the singleton phase 13 %, Markowitz search and
+eliminations 14 %, the four factor views 11 %, maps, classification and
+allocation 9 %, compaction 4 %, and on the recompute side PRICE 9 %, the
+x FTRAN 6 %, the y BTRAN 7 %, the rhs of x 3 %, logicals, objective and
+infeasibility list 6 %.  The DSE weights are carried by position across a
+rule refactor (nothing to reset); the eta file reset is < 1.2 %.
+Consecutive factors differ in 2-4 % of their columns (mod010 51 of 1435,
+neos-686190 40 of 2001, h80x 179 of 8867), 91-99 % of the (column, row)
+pivot pairs recur, but the identical pivot prefix is only 2-15 % of k:
+the Markowitz order is not reproducible from the previous factor.
+
+Shipped (bitwise, no knob):
+- **Epoch pool** (`BasisFactor::EpochPool`): an epoch held only by
+  checkpoint marks was freed when the marks went, so 40 % of mod010's
+  node builds (28 % neos-686190, 73 % h80x) ran on a newly allocated
+  epoch (mod010 257 vs 205 us per build, neos-686190 337 vs 258).
+  Released epochs return to a per-factor pool of 8 and the next build
+  takes one from there (`epochAllocations()`, test `pool`).
+- **Input prefetch**: the input pass of a build gathers the basic
+  columns from the CSC, their first touch since the previous build; the
+  column eight ahead is requested (`kInputPrefetch`).
+
+Panel (12 instances x seeds 0-4, same-L3 CPU pairs, both launch orders,
+node caps on the time-limited ones): B&B 0.994, 60 / 60 runs identical;
+2AP05 0.983, enigma-0.9 0.987, OR10x500 0.989, mod010 0.991 (5 / 5
+seeds below 1), neos-686190 0.994, nw04 0.995, h80x 0.996, eilB101
+0.996, cap6000 0.997, lseu 0.997, interKP-500-100-2-2 0.999, sp97ar
+1.002 (noisy); same-binary control 1.000 (instances 0.994-1.005, sp97ar
+1.014).  Builds on a new epoch after the pool: mod010 node 40 -> 5 %,
+neos-686190 28 -> 3 %, h80x 73 -> 6 %.  Plain HiGHS and `-r mip-lp` are
+identical on the standard check models.
+
+Not kept ([measured negatives](measured_negatives.md)): a label-space
+singleton phase over a row file kept between builds and patched by the
+changed positions (bitwise, but the build got slower: the phase read the
+CSC and the row file cold instead of the freshly written compact copies).
+Ceilings below 1 % of B&B on mod010 and neos-686190, not built: PRICE
+memoisation by unchanged dual rows (0.23 / 0.81 %), an incremental rhs
+of x (0.12 / 0.23 %), symbolic reuse of the Markowitz search (0.37 /
+0.28 %; not provably bitwise).
+
 ## Per-solve costs on large KKT node LPs (R45, 2026-10-25)
 
 Anatomy at `bfc20eab9` (seed 0, node caps, throw-away rdtsc instrument;
