@@ -1396,6 +1396,10 @@ class DualSimplex {
   std::vector<int32_t> pRejList_;
   std::vector<int32_t> prPos_;  // primal ratio test candidates (R4)
   std::vector<double> prT_, prRate_;
+  std::vector<double> prTol_;    // R76: signed primal tolerance per candidate
+  std::vector<int32_t> prPert_;  // R76: candidates the lazy perturbation moves
+  bool prBranchFree_ = false;    // R76: the next scan runs the branch-free form
+  uint32_t prScans_ = 0;         // R76: scans since load (every 16th re-measures)
   std::vector<double> pWeight_;
   std::vector<uint32_t> pwStamp_;  // pWeight_ valid iff stamp == pwRun_
   uint32_t pwRun_ = 0;

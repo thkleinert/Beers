@@ -30,6 +30,106 @@ std::atomic<uint64_t> g_generation{1};
 // (PinTimers.h, off by default since R4), compiled out with -DPINLP_TIMERS=0.
 inline uint64_t cycles() { return pinTsc(); }
 
+// R76: c ? a : b through a bit mask, so that a data-dependent choice in a
+// hot loop never becomes a branch (the value is exactly a or b).
+inline double selectDouble(bool c, double a, double b) {
+#if defined(__SSE2__)
+  const __m128d m = _mm_castsi128_pd(_mm_set1_epi32(-int(c)));
+  return _mm_cvtsd_f64(_mm_or_pd(_mm_and_pd(m, _mm_set_sd(a)), _mm_andnot_pd(m, _mm_set_sd(b))));
+#else
+  uint64_t ba, bb;
+  std::memcpy(&ba, &a, sizeof ba);
+  std::memcpy(&bb, &b, sizeof bb);
+  const uint64_t mask = uint64_t(0) - uint64_t(c);
+  const uint64_t r = (ba & mask) | (bb & ~mask);
+  double out;
+  std::memcpy(&out, &r, sizeof out);
+  return out;
+#endif
+}
+
+#if defined(__GNUC__)
+#define PIN_NOINLINE __attribute__((noinline))
+#else
+#define PIN_NOINLINE
+#endif
+
+// R76: pass A of the primal ratio test (primalPhase2), out of line so that
+// its loop keeps its pointers in registers.  For every entry of alpha (by
+// position) it writes position, signed rate, x - bound of the side the rate
+// moves to, and the tolerance signed so that (x - up) - tol is computed as
+// (x - up) + (-tol) (the same IEEE operation), and keeps the entry when the
+// rate is not tiny and that bound is finite -- without a data-dependent
+// branch.  With perturbNow it also lists (by candidate index) the kept
+// entries that the lazy perturbation will move (degenerate, not yet
+// perturbed); the caller perturbs them in this order afterwards (each
+// variable occurs once, so the draws and values are those of the scan).
+// signChanges: sign changes of the rate along the scan (the variant choice).
+PIN_NOINLINE int primalRatioCandidates(int ac, const int32_t* ai, const double* av, double dir,
+                                       const int32_t* head, const double* lo, const double* up,
+                                       const double* xv, const double* tolP, bool perturbNow,
+                                       const uint8_t* pbFlag, int32_t* cPos, double* cRate,
+                                       double* cGap, double* cTol, int32_t* pert, int& np,
+                                       int& signChanges) {
+  int nc = 0;
+  int npl = 0;
+  int changes = 0;
+  int prev = 0;
+#if defined(__SSE2__)
+  const __m128d zero = _mm_setzero_pd();
+  const __m128d signBit = _mm_set_sd(-0.0);
+#endif
+  for (int a = 0; a < ac; ++a) {
+    const int i = ai[a];
+    const double rate = dir * av[i];
+    const int v = head[i];
+    const double lv = lo[v], uv = up[v];
+    const double xi = xv[v];
+    const double tol = tolP[v];
+    const bool pos = rate > 0;
+    changes += int(pos) ^ prev;
+    prev = int(pos);
+    const bool fin = (pos & (lv > -kLpInf)) | (!pos & (uv < kLpInf));
+    const bool keep = !(std::fabs(rate) <= 1e-9) & fin;
+    cPos[nc] = i;
+    cRate[nc] = rate;
+#if defined(__SSE2__)
+    // Mask of rate > 0 (clear for NaN, as the comparison); -tol is tol
+    // with the sign bit flipped (unary minus).
+    const __m128d m = _mm_cmpgt_sd(_mm_set_sd(rate), zero);
+    cGap[nc] = xi - _mm_cvtsd_f64(_mm_or_pd(_mm_and_pd(m, _mm_set_sd(lv)), _mm_andnot_pd(m, _mm_set_sd(uv))));
+    cTol[nc] = _mm_cvtsd_f64(_mm_xor_pd(_mm_set_sd(tol), _mm_andnot_pd(m, signBit)));
+#else
+    cGap[nc] = xi - selectDouble(pos, lv, uv);
+    cTol[nc] = selectDouble(pos, tol, -tol);
+#endif
+    if (perturbNow) {
+      const bool degen = (pos & (xi - lv <= tol)) | (!pos & (uv - xi <= tol));
+      pert[npl] = nc;
+      npl += int(keep & degen & (pbFlag[v] == 0));
+    }
+    nc += int(keep);
+  }
+  np = npl;
+  signChanges = changes;
+  return nc;
+}
+
+// R76: pass B: the two ratios of every candidate (t with the tolerance, the
+// exact one into cGap) and the Harris bound, in candidate order.
+PIN_NOINLINE double primalRatioBound(int nc, double* cRate, double* cGap, const double* cTol,
+                                     double thetaMax) {
+  for (int c = 0; c < nc; ++c) {
+    const double rate = cRate[c];
+    const double gap = cGap[c];
+    const double t = (gap + cTol[c]) / rate;
+    cGap[c] = gap / rate;
+    cRate[c] = std::fabs(rate);
+    thetaMax = std::min(thetaMax, t);
+  }
+  return thetaMax;
+}
+
 struct CycleScope {
   // No counter traffic at all while the timers are off (R4).
   uint64_t* acc;
@@ -126,6 +226,26 @@ inline bool dualViolated(uint8_t st, double d, double tol) {
 // Wrong-sign sides of a NONBASIC status (dualFeasible, unboxedWrongSign):
 // lower d < -tol, upper d > tol, free both; basic and fixed none.
 constexpr uint8_t kWrongSideMask[8] = {0, 1, 2, 3, 0, 0, 0, 0};
+
+// R76: DualSimplex::phase2Violated without ray exemptions (used while none
+// exist) and without data-dependent branches, over arrays the caller
+// hoisted out of its loop: the same tolerance product, the same
+// comparisons; kWrongSideMask is zero for basic and fixed statuses (not
+// eligible).
+struct Phase2Test {
+  const uint8_t* st;
+  const double* lo;
+  const double* up;
+  const double* tolD;
+  double unboxedTol;
+  bool operator()(int v, double dj) const {
+    const bool boxed = up[v] - lo[v] < kLpInf;
+    const double tol = tolD[v] * selectDouble(boxed, 1.0, unboxedTol);
+    const unsigned sides = unsigned(dj < -tol) | (unsigned(dj > tol) << 1);
+    return (kWrongSideMask[st[v] & 7] & sides) != 0;
+  }
+};
+
 // fixDualInfeasibility's test: a nonbasic (non-fixed) variable whose reduced
 // cost is wrong-signed beyond tol (lower d < -tol, upper d > tol, free both).
 inline bool dualFixDue(uint8_t st, double d, double tol) {
@@ -6171,8 +6291,20 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
   auto rebuild = [&]() {
     for (int32_t v : pCand_) pInCand_[size_t(v)] = 0;
     pCand_.clear();
-    for (int v = 0; v < nm; ++v)
-      if (phase2Violated(v)) addCand(v);
+    // R76: the full test only on the variables wrongSignBits flags (every
+    // violation beyond a tolerance >= 0 is wrong-signed against 0), in
+    // ascending order: the same list.
+    const uint8_t* const st = s.status.data();
+    const double* const d = s.d.data();
+    const bool all = !(unboxedTol() >= 0) || !(tol_.dual >= 0);
+    for (int v0 = 0; v0 < nm; v0 += 64) {
+      uint64_t b = scanBits(st + v0, d + v0, std::min(64, nm - v0), all);
+      while (b) {
+        const int v = v0 + lowestBit(b);
+        b &= b - 1;
+        if (phase2Violated(v)) addCand(v);
+      }
+    }
     ++counters_.primalRebuilds;
   };
   if (!pCandComplete_) rebuild();
@@ -6248,15 +6380,17 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
       CycleScope ps_(counters_.primalCycles[0]);
       double best = 0;
       size_t k = 0;
+      const bool exempt = !rayExemptList_.empty();  // R76: else the branch-free test
+      const Phase2Test violated{s.status.data(), s.lower.data(), s.upper.data(), tolD_.data(), unboxedTol()};
       for (size_t a = 0; a < pCand_.size(); ++a) {
         const int v = pCand_[a];
-        if (!phase2Violated(v)) {
+        const double dj = s.d[size_t(v)];
+        if (!(exempt ? phase2Violated(v) : violated(v, dj))) {
           pInCand_[size_t(v)] = 0;
           continue;
         }
         pCand_[k++] = v;
         if (pRej_[size_t(v)]) continue;
-        const double dj = s.d[size_t(v)];
         const double score =
             primalPricing == 1 ? dj * dj / weight(v) : std::fabs(dj) / tolD_[size_t(v)];
         if (score > best || (score == best && v < q)) {
@@ -6297,6 +6431,7 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
         prPos_.resize(size_t(ac));
         prT_.resize(size_t(ac));
         prRate_.resize(size_t(ac));
+        prTol_.resize(size_t(ac));
       }
       int32_t* const cPos = prPos_.data();
       double* const cT = prT_.data();
@@ -6307,49 +6442,93 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
       double* const up = s.upper.data();
       const double* const xv = s.x.data();
       const double* const tolP = tolP_.data();
-      for (int a = 0; a < ac; ++a) {
-        const int i = ai[a];
-        const double rate = dir * av[i];
-        if (std::fabs(rate) <= 1e-9) continue;
-        const int v = head[i];
-        const double tol = tolP[v];
-        double t;
-        if (rate > 0) {
-          if (!(lo[v] > -kLpInf)) continue;
-          if (perturbNow && !pbFlag_[size_t(v)] && xv[v] - lo[v] <= tol) {
-            const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
-            pbFlag_[size_t(v)] = 1;
-            pbVar_.push_back(v);
-            noteBoundCost(v);
+      // R76: two forms of pass 1 with the same expressions, the same
+      // candidate order and the same perturbation draws (bitwise).  Where
+      // the rate's sign changes often along alpha (the side, the finiteness
+      // and the tiny-rate tests then mispredict), two out-of-line loops: A
+      // keeps the blocking candidates without a data-dependent branch and
+      // lists the degenerate ones the lazy perturbation moves (perturbed here
+      // afterwards in scan order, their gaps recomputed from the moved
+      // bound); B divides.  Elsewhere the branching scan below is cheaper.
+      // The branch-free form counts the sign changes; it runs while they
+      // exceed 0.4 per entry (census: where it starts to pay) and on every
+      // 16th scan to re-measure.
+      int signChanges = 0;
+      const bool branchFree = prBranchFree_ || (++prScans_ & 15) == 0;
+      if (branchFree) {
+        if (prPert_.size() < size_t(ac)) prPert_.resize(size_t(ac));
+        int np = 0;
+        nc = primalRatioCandidates(ac, ai, av, dir, head, lo, up, xv, tolP, perturbNow, pbFlag_.data(), cPos,
+                                   cRate, cT, prTol_.data(), prPert_.data(), np, signChanges);
+        for (int k = 0; k < np; ++k) {
+          const int c = prPert_[size_t(k)];
+          const int v = head[cPos[c]];
+          const double tol = tolP[v];
+          const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
+          pbFlag_[size_t(v)] = 1;
+          pbVar_.push_back(v);
+          noteBoundCost(v);
+          if (cRate[c] > 0) {
             pbSide_.push_back(1);
             pbBound_.push_back(lo[v]);
             lo[v] -= (1 + u) * primalPerturbScale * tol;
-            touchVar(v);
-            ++counters_.boundPerturbations;
-          }
-          t = (xv[v] - lo[v] + tol) / rate;
-          cT[nc] = (xv[v] - lo[v]) / rate;
-        } else {
-          if (!(up[v] < kLpInf)) continue;
-          if (perturbNow && !pbFlag_[size_t(v)] && up[v] - xv[v] <= tol) {
-            const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
-            pbFlag_[size_t(v)] = 1;
-            pbVar_.push_back(v);
-            noteBoundCost(v);
+            cT[c] = xv[v] - lo[v];
+          } else {
             pbSide_.push_back(2);
             pbBound_.push_back(up[v]);
             up[v] += (1 + u) * primalPerturbScale * tol;
-            touchVar(v);
-            ++counters_.boundPerturbations;
+            cT[c] = xv[v] - up[v];
           }
-          t = (xv[v] - up[v] - tol) / rate;
-          cT[nc] = (xv[v] - up[v]) / rate;
+          touchVar(v);
+          ++counters_.boundPerturbations;
         }
-        cPos[nc] = i;
-        cRate[nc] = std::fabs(rate);
-        ++nc;
-        thetaMax = std::min(thetaMax, t);
+        thetaMax = primalRatioBound(nc, cRate, cT, prTol_.data(), thetaMax);
+      } else {
+        for (int a = 0; a < ac; ++a) {
+          const int i = ai[a];
+          const double rate = dir * av[i];
+          if (std::fabs(rate) <= 1e-9) continue;
+          const int v = head[i];
+          const double tol = tolP[v];
+          double t;
+          if (rate > 0) {
+            if (!(lo[v] > -kLpInf)) continue;
+            if (perturbNow && !pbFlag_[size_t(v)] && xv[v] - lo[v] <= tol) {
+              const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
+              pbFlag_[size_t(v)] = 1;
+              pbVar_.push_back(v);
+              noteBoundCost(v);
+              pbSide_.push_back(1);
+              pbBound_.push_back(lo[v]);
+              lo[v] -= (1 + u) * primalPerturbScale * tol;
+              touchVar(v);
+              ++counters_.boundPerturbations;
+            }
+            t = (xv[v] - lo[v] + tol) / rate;
+            cT[nc] = (xv[v] - lo[v]) / rate;
+          } else {
+            if (!(up[v] < kLpInf)) continue;
+            if (perturbNow && !pbFlag_[size_t(v)] && up[v] - xv[v] <= tol) {
+              const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
+              pbFlag_[size_t(v)] = 1;
+              pbVar_.push_back(v);
+              noteBoundCost(v);
+              pbSide_.push_back(2);
+              pbBound_.push_back(up[v]);
+              up[v] += (1 + u) * primalPerturbScale * tol;
+              touchVar(v);
+              ++counters_.boundPerturbations;
+            }
+            t = (xv[v] - up[v] - tol) / rate;
+            cT[nc] = (xv[v] - up[v]) / rate;
+          }
+          cPos[nc] = i;
+          cRate[nc] = std::fabs(rate);
+          ++nc;
+          thetaMax = std::min(thetaMax, t);
+        }
       }
+      if (branchFree) prBranchFree_ = 5 * int64_t(signChanges) > 2 * int64_t(ac);
       double bestAlpha = 0;
       if (thetaMax < kLpInf) {
         for (int c = 0; c < nc; ++c) {
@@ -6387,16 +6566,34 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
       // Bound flip of q: basis unchanged, reduced costs unchanged.
       CycleScope us_(counters_.primalCycles[5]);
       const double step = dir * range;
+      // R76: the verification touches (touchPositions, then q) in the same
+      // pass, in the same order.
+      const bool touch = vBaseValid_;
+      const int32_t* const head = s.head.data();
+      double* const xv = s.x.data();
+      const double* const lo = s.lower.data();
+      const double* const up = s.upper.data();
+      const double* const cost = s.cost.data();
+      const double* const tolP = tolP_.data();
+      double* const iv = s.infeasVal.data();
+      uint8_t* const inList = s.inList.data();
+      const uint8_t* const vflag = touch ? vVarFlag_.data() : nullptr;
       double obj = s.objective;  // R50: register accumulation
       for (int a = 0; a < ac; ++a) {
         const int i = ai[a];
-        const int v = s.head[size_t(i)];
-        s.x[size_t(v)] -= step * av[i];
-        obj -= s.cost[size_t(v)] * step * av[i];
-        s.markPosition(i, tolP_[size_t(v)]);
+        const int v = head[i];
+        if (touch && !vflag[v]) touchVar(v);
+        const double xi = xv[v] - step * av[i];
+        xv[v] = xi;
+        obj -= cost[v] * step * av[i];
+        const double viol = DualState::violation(xi, lo[v], up[v], tolP[v]);
+        iv[i] = viol * viol;
+        if (viol > 0 && !inList[i]) {
+          inList[i] = 1;
+          s.infeasList.push_back(i);
+        }
       }
       s.objective = obj;
-      touchPositions(alphaCol_);
       touchVar(q);
       s.x[size_t(q)] = dir > 0 ? s.upper[size_t(q)] : s.lower[size_t(q)];
       s.objective += s.cost[size_t(q)] * step;
@@ -6475,27 +6672,72 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
     {
       CycleScope us_(counters_.primalCycles[5]);
       const double thetaD = s.d[size_t(q)] / acr;
-      if (vBaseValid_) {
+      const bool touch = vBaseValid_;
+      if (touch) {
         if (thetaD != 0) {
           const int32_t* const rri = rho_.index();
           for (int a = 0, c = rho_.count(); a < c; ++a) touchDualRow(rri[a]);
         }
-        touchPositions(alphaCol_);
-        touchVar(p);
-        touchVar(q);
         if (p >= n_) touchDualRow(p - n_);
         if (q >= n_) touchDualRow(q - n_);
       }
-      // Primal update.
+      // Primal update.  R76: one pass over alpha also records the
+      // verification touches (touchPositions, then p and q: the same list
+      // order), sets the infeasibility marks that used to follow the factor
+      // update (the same values and list order: a position other than r
+      // keeps its variable, whose value this pass writes last; position r
+      // gets q at x_q + step) and updates the DSE weights (the basis-change
+      // formula of the dual iteration; no other step reads or writes w).
       const double step = dir * theta;
-      double obj = s.objective;  // R50: register accumulation
-      for (int a = 0; a < ac; ++a) {
-        const int i = ai[a];
-        const int v = s.head[size_t(i)];
-        s.x[size_t(v)] -= step * av[i];
-        obj -= s.cost[size_t(v)] * step * av[i];
+      {
+        const int32_t* const head = s.head.data();
+        double* const xv = s.x.data();
+        const double* const lo = s.lower.data();
+        const double* const up = s.upper.data();
+        const double* const cost = s.cost.data();
+        const double* const tolP = tolP_.data();
+        double* const w = s.w.data();
+        const double pn2 = p < n_ ? colNorm2[p] : 1.0;
+        const double inv = 1.0 / acr;
+        const double* const tv = tau_.values();
+        const double wMin = tol_.weightMin;
+        const double xq1 = xv[q] + step;
+        // Every array through a local pointer: the stores to x, w and the
+        // marks would otherwise force the member pointers to be reloaded per
+        // entry.  The list appends and first touches are rare.
+        double* const iv = s.infeasVal.data();
+        uint8_t* const inList = s.inList.data();
+        const uint8_t* const vflag = touch ? vVarFlag_.data() : nullptr;
+        double obj = s.objective;  // R50: register accumulation
+        for (int a = 0; a < ac; ++a) {
+          const int i = ai[a];
+          const int v = head[i];
+          if (touch && !vflag[v]) touchVar(v);
+          const double xi = xv[v] - step * av[i];
+          xv[v] = xi;
+          obj -= cost[v] * step * av[i];
+          double viol;
+          if (i != r) {
+            viol = DualState::violation(xi, lo[v], up[v], tolP[v]);
+            const double k = av[i] * inv;
+            w[i] = exactWeights ? std::max(std::max(w[i] - 2 * k * tv[i] + k * k * wr, k * k / pn2), wMin)
+                                : std::max(w[i], std::max(k * k * wr, wMin));
+          } else {
+            viol = DualState::violation(xq1, lo[q], up[q], tolP[q]);
+          }
+          iv[i] = viol * viol;
+          if (viol > 0 && !inList[i]) {
+            inList[i] = 1;
+            s.infeasList.push_back(i);
+          }
+        }
+        w[r] = std::max(wr * inv * inv, wMin);
+        s.objective = obj;
+        if (touch) {
+          touchVar(p);
+          touchVar(q);
+        }
       }
-      s.objective = obj;
       const bool toLower = dir * acr > 0;
       const double bound = toLower ? s.lower[size_t(p)] : s.upper[size_t(p)];
       s.objective += s.cost[size_t(p)] * (bound - s.x[size_t(p)]);
@@ -6505,39 +6747,39 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
       // Dual update, candidates and Devex weights from the pivot row.
       const double wq = weight(q);
       {
+        // R76: the Devex weight and the candidate test without
+        // data-dependent branches (same values: a weight is stored as the
+        // max of the new and the current one, which is what weight() would
+        // return anyway; Phase2Test is phase2Violated without ray
+        // exemptions, used while none exist).
         const double* const rv = alphaRow_.values();
         const int32_t* const rix = alphaRow_.index();
         const double inv2 = 1.0 / (acr * acr);
+        double* const d = s.d.data();
+        double* const pw = pWeight_.data();
+        uint32_t* const pws = pwStamp_.data();
+        const uint8_t* const inCand = pInCand_.data();
+        const uint32_t run = pwRun_;
+        const bool devex = primalPricing == 1;
+        const bool exempt = !rayExemptList_.empty();
+        const Phase2Test violated{s.status.data(), s.lower.data(), s.upper.data(), tolD_.data(), unboxedTol()};
         for (int a = 0, c = alphaRow_.count(); a < c; ++a) {
           const int j = rix[a];
-          s.d[size_t(j)] -= thetaD * rv[j];
+          const double dj = d[j] - thetaD * rv[j];
+          d[j] = dj;
           if (j == q) continue;
-          if (primalPricing == 1) {
+          if (devex) {
             const double wj = rv[j] * rv[j] * inv2 * wq;
-            if (wj > weight(j)) setWeight(j, wj);
+            const double cur = selectDouble(pws[j] == run, pw[j], 1.0);
+            pw[j] = selectDouble(wj > cur, wj, cur);
+            pws[j] = run;
           }
-          if (!pInCand_[size_t(j)] && phase2Violated(j)) addCand(j);
+          if (!inCand[j] && (exempt ? phase2Violated(j) : violated(j, dj))) addCand(j);
         }
       }
       s.d[size_t(q)] = 0;
       s.d[size_t(p)] = -thetaD;
       if (primalPricing == 1) setWeight(p, std::max(wq / (acr * acr), 1.0));
-      // DSE weights (the basis-change formula of the dual iteration).
-      {
-        double* const w = s.w.data();
-        const double pn2 = p < n_ ? colNorm2[p] : 1.0;
-        const double inv = 1.0 / acr;
-        const double* const tv = tau_.values();
-        for (int a = 0; a < ac; ++a) {
-          const int i = ai[a];
-          if (i == r) continue;
-          const double k = av[i] * inv;
-          w[i] = exactWeights
-                     ? std::max(std::max(w[i] - 2 * k * tv[i] + k * k * wr, k * k / pn2), tol_.weightMin)
-                     : std::max(w[i], std::max(k * k * wr, tol_.weightMin));
-        }
-        w[r] = std::max(wr * inv * inv, tol_.weightMin);
-      }
       s.head[size_t(r)] = q;
       s.pos[size_t(q)] = r;
       s.pos[size_t(p)] = -1;
@@ -6550,7 +6792,6 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
       if (!pInCand_[size_t(p)] && phase2Violated(p)) addCand(p);
       clearRejected();
       factor_.update(r, q, alphaCol_);
-      for (int a = 0; a < ac; ++a) s.markPosition(ai[a], tolP_[size_t(s.head[size_t(ai[a])])]);
     }
     if (theta == 0) {
       ++zeroSteps;
