@@ -15,6 +15,8 @@ namespace pinlp {
 namespace {
 enum : uint8_t { kActive = 0, kPivoted = 1, kDependent = 2 };
 inline uint64_t buildTsc() { return pinTsc(); }
+// Columns of A requested ahead of the input pass of a build.
+constexpr int kInputPrefetch = 8;
 
 // Index of the first p[q] == v, q < n, or -1.  Same result as the plain
 // loop; SSE2 compares 16 entries per step (R7: the Markowitz phase spent
@@ -682,6 +684,15 @@ bool MinorBuilder::run(int k, const int32_t* cbeg, const int32_t* cend,
     size_t end = 0;
     for (int c = 0; c < k; ++c) {
       const int n = cend[c] - cbeg[c];
+      // The basic columns sit anywhere in A and the input pass is the first
+      // touch of them since the last build: request a column a few ahead
+      // (R71: the copy waited on these loads; no effect on the values).
+#if defined(__GNUC__)
+      if (c + kInputPrefetch < k) {
+        __builtin_prefetch(ri + cbeg[c + kInputPrefetch]);
+        __builtin_prefetch(va + cbeg[c + kInputPrefetch]);
+      }
+#endif
       w_.colStart[size_t(c)] = int32_t(end);
       size_t p = end;
       if (spill) spill->start[size_t(c)] = spillCount;
