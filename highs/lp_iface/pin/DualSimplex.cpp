@@ -2758,6 +2758,53 @@ PinResult DualSimplex::solveWarm(const PinEdits& edits, const PinRequest& reques
   return (counters_.extraCycles[7] += cycles() - entry0_, coldEntry_ = false, iterate(request, res));
 }
 
+namespace {
+// dst[0..bytes) = src[0..bytes) with non-temporal stores where the
+// destination is 16-byte aligned (memcpy for the edges and without SSE2).
+void streamCopy(void* dst, const void* src, size_t bytes) {
+#if defined(__SSE2__)
+  char* d = static_cast<char*>(dst);
+  const char* s = static_cast<const char*>(src);
+  const size_t head = (16 - (reinterpret_cast<uintptr_t>(d) & 15)) & 15;
+  if (bytes < head + 64) {
+    std::memcpy(d, s, bytes);
+    return;
+  }
+  std::memcpy(d, s, head);
+  d += head;
+  s += head;
+  bytes -= head;
+  size_t k = 0;
+  for (; k + 64 <= bytes; k += 64) {
+    const __m128i a = _mm_loadu_si128(reinterpret_cast<const __m128i*>(s + k));
+    const __m128i b = _mm_loadu_si128(reinterpret_cast<const __m128i*>(s + k + 16));
+    const __m128i c = _mm_loadu_si128(reinterpret_cast<const __m128i*>(s + k + 32));
+    const __m128i e = _mm_loadu_si128(reinterpret_cast<const __m128i*>(s + k + 48));
+    _mm_stream_si128(reinterpret_cast<__m128i*>(d + k), a);
+    _mm_stream_si128(reinterpret_cast<__m128i*>(d + k + 16), b);
+    _mm_stream_si128(reinterpret_cast<__m128i*>(d + k + 32), c);
+    _mm_stream_si128(reinterpret_cast<__m128i*>(d + k + 48), e);
+  }
+  _mm_sfence();
+  std::memcpy(d + k, s + k, bytes - k);
+#else
+  std::memcpy(dst, src, bytes);
+#endif
+}
+// Lean copies of at least this many bytes (half a core's L2 on the bench
+// box) are streamed.
+constexpr size_t kStreamCopyBytes = size_t(256) << 10;
+template <class T>
+void streamAssign(std::vector<T>& dst, const std::vector<T>& src) {
+  dst.resize(src.size());
+  if (!src.empty()) streamCopy(dst.data(), src.data(), src.size() * sizeof(T));
+}
+void streamAssign(DoubleArray& dst, const DoubleArray& src) {
+  dst.resize(src.size());
+  if (src.size()) streamCopy(dst.data(), src.data(), src.size() * sizeof(double));
+}
+}  // namespace
+
 void DualSimplex::checkpoint(Checkpoint& cp) {
   CycleScope scope_(counters_.extraCycles[6]);
   cp.stamp = ++checkpointStamps_;
@@ -2782,11 +2829,22 @@ void DualSimplex::checkpoint(Checkpoint& cp) {
     DualState& c = cp.state;
     c.n = s.n;
     c.m = s.m;
-    c.head = s.head;
-    c.status = s.status;
-    c.x = s.x;
-    c.d = s.d;
-    c.w = s.w;
+    // R69: large copies use streaming stores (most snapshots of large
+    // LPs are destroyed unread, and the copy no longer evicts the live
+    // state); small ones stay cached (they are often activated soon).
+    if ((17 * (size_t(s.n) + size_t(s.m)) + 12 * size_t(s.m)) >= kStreamCopyBytes) {
+      streamAssign(c.head, s.head);
+      streamAssign(c.status, s.status);
+      streamAssign(c.x, s.x);
+      streamAssign(c.d, s.d);
+      streamAssign(c.w, s.w);
+    } else {
+      c.head = s.head;
+      c.status = s.status;
+      c.x = s.x;
+      c.d = s.d;
+      c.w = s.w;
+    }
     c.infeasList = s.infeasList;
     c.shifted = s.shifted;
     c.wrongSign = s.wrongSign;
