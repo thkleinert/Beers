@@ -1102,6 +1102,46 @@ Open: the queue test is still 1.2-2.4 % of OR B&B over 40-418M
 evaluations; sp98ic's probe time is in the row scans (15-16 % of B&B);
 panels on this box need the CPU rotation with same-code control arms
 (the CPUs differ in speed by up to 9 %).
+R68 (`R68-probe-row-scans.md`, merged, bitwise): the "row scans" that
+were 16 % of sp98ic's B&B are one 11405-entry reformulation row
+(`>= 0`): 681k probe scans and 190k tree scans over 7.77G entries that
+never deduced anything, because its scanned side always has exactly one
+infinite contribution, so only that entry can deduce, while two thirds
+of each scan recomputed a capacity threshold that only 5.8 columns per
+pass could move and never the one attaining it. Two levers, no knobs:
+(1) anchored scans of model rows with >= 1024 entries whose scanned
+sides each have one infinite contribution: the domain keeps, per anchor
+state (stack size just below the last branching), the row's threshold,
+a witness column and its infinite entries, and a later scan extends the
+threshold maximum by the columns of the stack delta and hands the single
+infinite entry to the one-entry row code of the full scan; anything else
+(witness changed, more than two infinite entries, delta over a quarter
+of the row, stack below the anchor) rescans and re-anchors; (2) the
+lambda probe's candidate scan revisits only the pairs the last scan did
+not rule out by a rule a tighter domain keeps true (primal side at its
+bound, dual column upper bound <= feastol), guarded by a stack watch on
+the domain (void on backtrack below it or a stack rewrite); 99.5 % of
+probed nodes are children of the previous one. sp98ic B&B 212.8 ->
+173.8 s (probe 42.4 -> 12.2 s, row scans 31.4 -> 4.1 s, candidate scan
+7.1 -> 2.8 s), sp97ar candidate scan 10.2 -> 7.1 s. Paired panel (L3
+cache pairs, both launch orders, seeds 0-4): sp98ic 0.780 (5 / 5),
+sp97ar 0.974 (4 / 0), OR10x500 / h80x / mod010 / nw04 / neos-686190
+0.998-1.003, same-binary control 1.001, 35 / 35 identical trees.
+Shadows: 860k anchored scans against the full rescan 0 mismatches,
+3.7M scans and 73k deductions with the length threshold lowered to 8
+on 19 instances 0 mismatches, 1.7G skipped pairs 0 mismatches; lp-lp
+with probe fingerprints 55 / 55, mip-lp and plain check models 30 / 30.
+Rejected (measured negatives): anchored short rows (re-anchors rival
+the hits), long rows without an infinite entry (< 0.1 %), compact pair
+copies (0.8 %), LP-dual-zero skips (no exact rule), memoised rescans
+(0.3 %), stale-capacity skips (state-changing, R43). Lesson: the
+rotated four-binary panel is unreliable on this box (a binary against
+its own copy 1.025 by slot); effects under 5 % need the paired
+both-orders design (`r68/scripts/panel68pair.py`). Open: sp98ic's probe
+is now 7 % of B&B (short-row arithmetic, the remaining candidate scan,
+apply / undo); sp97ar has no bitwise item above 1 % left; the open-pair
+list lives on the worker and the watch on the domain, so a worker must
+keep its domain (single-thread default; a domain copy resets the watch).
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
