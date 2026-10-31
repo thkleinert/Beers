@@ -585,6 +585,38 @@ CPUs showed an arm-position effect of 3-6 % (the same binary in arm 0 vs
 arm 2: 1.026 overall, sp97ar 1.10-1.17), which the per-CPU fit does not
 remove; R68 judged on same-L3 pairs (both launch orders, `panel68pair.py`).
 
+### Lean checkpoint copies on large KKT node LPs (R69, 2026-10-31)
+
+Shipped (bitwise, no knob): incremental difference lists and streamed large
+copies (see [pin_node_lp.md](pin_node_lp.md#lean-checkpoint-copies-on-large-kkt-node-lps-r69-2026-10-31)).
+Measured and dropped (`~/benchmarks/pin-node-lp-20261018/reports/R69-node-lp-checkpoints.md`;
+checkpoint cycles from `HBS_PIN_TIMERS`, seed 0, node caps):
+**a candidate set instead of kept lists** (the dirty variables plus the
+last lists' indices, every candidate re-compared against the model and the
+set rebuilt at each checkpoint): bitwise, but 25 cycles per candidate in
+random access -- sp98ic's checkpoint 43k + 15k cycles for the compare and
+rebuild against 174k for the full scan, where the kept lists append whole
+runs; **noting every cost shift as a write**: cap6000-0.9's checkpoints
+0.69 -> 1.30 G cycles and mod010 1.16 -> 1.52 (entry perturbation shifts
+every perturbed column at each solve and the sort of that list cost more
+than the scan); **streaming every lean copy** (no size rule, before the shift
+fix): cap6000-0.9 1.30 -> 1.43 G cycles, mod010 1.52 -> 1.37 (single runs):
+nothing to gain on copies that are activated within a few nodes (cap6000
+88 % of its copies) and that a streamed store sends to memory, so only
+copies of at least 256 KB stream; **a delta of the state arrays
+against a mirror of the previous copy** (no engine hooks; SSE2 compare,
+changed entries saved and the mirror updated in place): the compare costs
+1.7-2.9x the streamed copy it would replace (sp97ar 165k vs 93k cycles,
+sp98ic 99k vs 56k, h80x6320d 134k vs 77k, nw04 667k vs 256k, neos-686190
+107k vs 37k), although only 0.03-8 % of the entries change; **an undo log
+of the state writes** (not built): bounded by the streamed copy, 1.4 % of
+sp97ar's B&B and 1.3 % of sp98ic's, under 0.5 % elsewhere, against hooks at
+about 140 writer sites of x, d, w, head and status in the kernels, a log
+of 3357 entries per copy on sp97ar (the pivot row of d) and the chains'
+materialisation at activations and snapshot exports; **dropping components
+the restore never reads**: none -- activation reads head, status, x, d, w,
+the lists and the bound / cost diffs.
+
 ### Fixed per-solve costs on large KKT node LPs (R63, 2026-10-30)
 
 Shipped (bitwise, no knob): the column-dual export's fixed columns summed

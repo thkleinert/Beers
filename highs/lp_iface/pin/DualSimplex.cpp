@@ -423,6 +423,9 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   pbSide_.clear();
   pbBound_.clear();
   pbFlag_.assign(size_t(nm), 0);
+  diffDirty_.clear();
+  diffValid_ = false;
+  diffFlag_.assign(size_t(nm), 0);
   for (int j = 0; j < n_; ++j) {
     baseCost_[size_t(j)] = lp_.cost()[j];
     state_.cost[size_t(j)] = lp_.cost()[j];
@@ -1024,6 +1027,10 @@ void DualSimplex::addShift(int v, double amount, int64_t* source) {
   // a cost shift of a structural is invisible to it once removed (its d_j
   // is checked from y, whose moves mark the rows); a logical's d is y_i.
   if (v >= n_) touchDualRow(v - n_);
+  // R69: a shift is undone exactly (removal writes the base cost), so it
+  // changes a checkpoint list only if the cost's bits differ from the
+  // base's before it (shifted costs are compared at the checkpoint).
+  if (!sameBits(s.cost[size_t(v)], baseCost_[size_t(v)])) noteBoundCost(v);
   s.cost[size_t(v)] += amount;
   s.d[size_t(v)] += amount;
   s.objective += amount * s.x[size_t(v)];
@@ -1095,6 +1102,7 @@ void DualSimplex::startPhase1() {
   phase1Active_ = true;
   const bool boxFree = phase1FreeBox == 1 || (phase1FreeBox == 2 && phase1LargeRows > 0 && m_ >= phase1LargeRows);
   if (boxFree) ++counters_.phase1FreeBoxRuns;
+  dropDiffLists();
   p1Lower_.assign(s.lower.data(), s.lower.data() + nm);
   p1Upper_.assign(s.upper.data(), s.upper.data() + nm);
   for (int v = 0; v < nm; ++v) {
@@ -1142,6 +1150,7 @@ void DualSimplex::endPhase1(bool move) {
   DualState& s = state_;
   const int nm = n_ + m_;
   phase1Active_ = false;
+  dropDiffLists();
   for (int v = 0; v < nm; ++v) {
     s.lower[size_t(v)] = p1Lower_[size_t(v)];
     s.upper[size_t(v)] = p1Upper_[size_t(v)];
@@ -1207,6 +1216,7 @@ void DualSimplex::placeArtificial(int v, bool wantUpper, IndexedVector& g) {
   }
   const double xOld = s.x[size_t(v)];
   double xn;
+  noteBoundCost(v);
   if (wantUpper) {
     const double base = s.lower[size_t(v)] > -kLpInf ? s.lower[size_t(v)] : 0.0;
     xn = s.upper[size_t(v)] = base + artM_;
@@ -1233,6 +1243,7 @@ void DualSimplex::releaseArtificial(int v) {
   DualState& s = state_;
   const uint8_t side = artSide_[size_t(v)];
   if (side == 0) return;
+  noteBoundCost(v);
   if (side == 1)
     s.upper[size_t(v)] = kLpInf;
   else
@@ -2282,6 +2293,7 @@ void DualSimplex::applyBound(int v, double lo, double up, IndexedVector& g) {
   if (!artificial && s.lower[size_t(v)] == lo && s.upper[size_t(v)] == up) return;
   ++counters_.edits;
   touchVar(v);
+  noteBoundCost(v);
   s.lower[size_t(v)] = lo;
   s.upper[size_t(v)] = up;
   const uint8_t st = s.status[size_t(v)];
@@ -2348,6 +2360,7 @@ void DualSimplex::setBoundsRaw(const PinEdits& b) {
       if (delta == 0) return;
       const bool shifted = s.cost[size_t(j)] != baseCost_[size_t(j)];
       setBaseCost(j, nc);
+      noteBoundCost(j);
       s.cost[size_t(j)] = shifted ? s.cost[size_t(j)] + delta : nc;
       ++counters_.costEdits;
       costEditSolve_ = true;
@@ -2359,6 +2372,7 @@ void DualSimplex::setBoundsRaw(const PinEdits& b) {
     if (costEditSolve_) ++counters_.costEditSolves;
   }
   if (b.full) {
+    dropDiffLists();
     for (int j = 0; j < n_; ++j) {
       s.lower[size_t(j)] = normBound(b.colLower[j]) / scale_[size_t(j)];
       s.upper[size_t(j)] = normBound(b.colUpper[j]) / scale_[size_t(j)];
@@ -2372,12 +2386,14 @@ void DualSimplex::setBoundsRaw(const PinEdits& b) {
   }
   for (const PinBoundEdit& e : b.cols) {
     if (unsigned(e.index) >= unsigned(n_)) continue;
+    noteBoundCost(int(e.index));
     s.lower[size_t(e.index)] = normBound(e.lower) / scale_[size_t(e.index)];
     s.upper[size_t(e.index)] = normBound(e.upper) / scale_[size_t(e.index)];
   }
   for (const PinBoundEdit& e : b.rows) {
     if (unsigned(e.index) >= unsigned(m_)) continue;
     const int v = n_ + e.index;
+    noteBoundCost(v);
     s.lower[size_t(v)] = normBound(e.lower) / scale_[size_t(v)];
     s.upper[size_t(v)] = normBound(e.upper) / scale_[size_t(v)];
   }
@@ -2742,6 +2758,53 @@ PinResult DualSimplex::solveWarm(const PinEdits& edits, const PinRequest& reques
   return (counters_.extraCycles[7] += cycles() - entry0_, coldEntry_ = false, iterate(request, res));
 }
 
+namespace {
+// dst[0..bytes) = src[0..bytes) with non-temporal stores where the
+// destination is 16-byte aligned (memcpy for the edges and without SSE2).
+void streamCopy(void* dst, const void* src, size_t bytes) {
+#if defined(__SSE2__)
+  char* d = static_cast<char*>(dst);
+  const char* s = static_cast<const char*>(src);
+  const size_t head = (16 - (reinterpret_cast<uintptr_t>(d) & 15)) & 15;
+  if (bytes < head + 64) {
+    std::memcpy(d, s, bytes);
+    return;
+  }
+  std::memcpy(d, s, head);
+  d += head;
+  s += head;
+  bytes -= head;
+  size_t k = 0;
+  for (; k + 64 <= bytes; k += 64) {
+    const __m128i a = _mm_loadu_si128(reinterpret_cast<const __m128i*>(s + k));
+    const __m128i b = _mm_loadu_si128(reinterpret_cast<const __m128i*>(s + k + 16));
+    const __m128i c = _mm_loadu_si128(reinterpret_cast<const __m128i*>(s + k + 32));
+    const __m128i e = _mm_loadu_si128(reinterpret_cast<const __m128i*>(s + k + 48));
+    _mm_stream_si128(reinterpret_cast<__m128i*>(d + k), a);
+    _mm_stream_si128(reinterpret_cast<__m128i*>(d + k + 16), b);
+    _mm_stream_si128(reinterpret_cast<__m128i*>(d + k + 32), c);
+    _mm_stream_si128(reinterpret_cast<__m128i*>(d + k + 48), e);
+  }
+  _mm_sfence();
+  std::memcpy(d + k, s + k, bytes - k);
+#else
+  std::memcpy(dst, src, bytes);
+#endif
+}
+// Lean copies of at least this many bytes (half a core's L2 on the bench
+// box) are streamed.
+constexpr size_t kStreamCopyBytes = size_t(256) << 10;
+template <class T>
+void streamAssign(std::vector<T>& dst, const std::vector<T>& src) {
+  dst.resize(src.size());
+  if (!src.empty()) streamCopy(dst.data(), src.data(), src.size() * sizeof(T));
+}
+void streamAssign(DoubleArray& dst, const DoubleArray& src) {
+  dst.resize(src.size());
+  if (src.size()) streamCopy(dst.data(), src.data(), src.size() * sizeof(double));
+}
+}  // namespace
+
 void DualSimplex::checkpoint(Checkpoint& cp) {
   CycleScope scope_(counters_.extraCycles[6]);
   cp.stamp = ++checkpointStamps_;
@@ -2767,11 +2830,22 @@ void DualSimplex::checkpoint(Checkpoint& cp) {
     DualState& c = cp.state;
     c.n = s.n;
     c.m = s.m;
-    c.head = s.head;
-    c.status = s.status;
-    c.x = s.x;
-    c.d = s.d;
-    c.w = s.w;
+    // R69: large copies use streaming stores (most snapshots of large
+    // LPs are destroyed unread, and the copy no longer evicts the live
+    // state); small ones stay cached (they are often activated soon).
+    if ((17 * (size_t(s.n) + size_t(s.m)) + 12 * size_t(s.m)) >= kStreamCopyBytes) {
+      streamAssign(c.head, s.head);
+      streamAssign(c.status, s.status);
+      streamAssign(c.x, s.x);
+      streamAssign(c.d, s.d);
+      streamAssign(c.w, s.w);
+    } else {
+      c.head = s.head;
+      c.status = s.status;
+      c.x = s.x;
+      c.d = s.d;
+      c.w = s.w;
+    }
     c.infeasList = s.infeasList;
     c.shifted = s.shifted;
     c.wrongSign = s.wrongSign;
@@ -2791,33 +2865,134 @@ void DualSimplex::checkpoint(Checkpoint& cp) {
     // Columns, then rows (R40: two loops instead of a per-variable
     // column/row select; the same differences in the same order).
     const double* const mc = lp_.cost();
-    auto diff = [&](int from, int to, const double* lo0, const double* up0, const double* c0) {
-      for (int v = from; v < to; ++v) {
-        const int k = v - from;
-        // Bitwise (R21): an edit to -0 on a +0 model bound is a difference
-        // too, or the restored state is not the checkpointed one bit for
-        // bit (fuzz seed 30 trial 1398, mode 2).
-        if (std::memcmp(s.lower.data() + v, lo0 + k, sizeof(double)) != 0 ||
-            std::memcmp(s.upper.data() + v, up0 + k, sizeof(double)) != 0) {
-          cp.boundIdx.push_back(v);
-          cp.boundLower.push_back(s.lower[size_t(v)]);
-          cp.boundUpper.push_back(s.upper[size_t(v)]);
+    const size_t nm = size_t(n_) + size_t(m_);
+    // Outstanding shifts (see addShift) are re-compared.
+    for (int32_t v : s.shifted) noteBoundCost(v);
+    if (diffValid_ && diffVersion_ == lp_.version() && 2 * diffDirty_.size() <= nm) {
+      // R69: the kept lists with the dirty variables re-compared (see
+      // diffDirty_), merged in ascending variable order.  A long dirty
+      // list (entry cost perturbations touch every perturbed column) is
+      // put in order by a scan of its flags instead of a sort.
+      if (64 * diffDirty_.size() <= nm) {
+        std::sort(diffDirty_.begin(), diffDirty_.end());
+      } else {
+        const uint8_t* const fl = diffFlag_.data();
+        int32_t* const out = diffDirty_.data();
+        size_t k = 0, v = 0;
+        for (; v + 8 <= nm; v += 8) {
+          uint64_t word;
+          std::memcpy(&word, fl + v, sizeof word);
+          if (!word) continue;
+          for (size_t u = v; u < v + 8; ++u)
+            if (fl[u]) out[k++] = int32_t(u);
         }
-        // Bitwise: an edit back to a zero cost may land on +0 where the
-        // model holds -0 (the expansion must reproduce the state exactly).
-        if (!sameBits(s.cost[size_t(v)], c0 ? c0[k] : 0.0)) {
-          cp.costIdx.push_back(v);
-          cp.costValue.push_back(s.cost[size_t(v)]);
-        }
+        for (; v < nm; ++v)
+          if (fl[v]) out[k++] = int32_t(v);
       }
-    };
-    diff(0, n_, cl, cu, mc);
-    diff(n_, n_ + m_, rl, ru, nullptr);
+      const int32_t* const dv = diffDirty_.data();
+      const size_t nd = diffDirty_.size();
+      // Runs of kept entries between dirty variables are appended whole.
+      {
+        const std::vector<int32_t>& idx = diffBoundIdx_;
+        const size_t nk = idx.size();
+        auto run = [&](size_t from, size_t to) {
+          if (from == to) return;
+          const std::ptrdiff_t f = std::ptrdiff_t(from), t = std::ptrdiff_t(to);
+          cp.boundIdx.insert(cp.boundIdx.end(), idx.begin() + f, idx.begin() + t);
+          cp.boundLower.insert(cp.boundLower.end(), diffBoundLower_.begin() + f, diffBoundLower_.begin() + t);
+          cp.boundUpper.insert(cp.boundUpper.end(), diffBoundUpper_.begin() + f, diffBoundUpper_.begin() + t);
+        };
+        size_t a = 0;
+        for (size_t q = 0; q < nd; ++q) {
+          const int32_t w = dv[q];
+          const size_t a0 = a;
+          while (a < nk && idx[a] < w) ++a;
+          run(a0, a);
+          if (a < nk && idx[a] == w) ++a;
+          const bool col = w < n_;
+          const int k = col ? w : w - n_;
+          if (std::memcmp(s.lower.data() + w, (col ? cl : rl) + k, sizeof(double)) != 0 ||
+              std::memcmp(s.upper.data() + w, (col ? cu : ru) + k, sizeof(double)) != 0) {
+            cp.boundIdx.push_back(w);
+            cp.boundLower.push_back(s.lower[size_t(w)]);
+            cp.boundUpper.push_back(s.upper[size_t(w)]);
+          }
+        }
+        run(a, nk);
+      }
+      {
+        const std::vector<int32_t>& idx = diffCostIdx_;
+        const size_t nk = idx.size();
+        auto run = [&](size_t from, size_t to) {
+          if (from == to) return;
+          const std::ptrdiff_t f = std::ptrdiff_t(from), t = std::ptrdiff_t(to);
+          cp.costIdx.insert(cp.costIdx.end(), idx.begin() + f, idx.begin() + t);
+          cp.costValue.insert(cp.costValue.end(), diffCostValue_.begin() + f, diffCostValue_.begin() + t);
+        };
+        size_t a = 0;
+        for (size_t q = 0; q < nd; ++q) {
+          const int32_t w = dv[q];
+          const size_t a0 = a;
+          while (a < nk && idx[a] < w) ++a;
+          run(a0, a);
+          if (a < nk && idx[a] == w) ++a;
+          if (!sameBits(s.cost[size_t(w)], w < n_ && mc ? mc[w] : 0.0)) {
+            cp.costIdx.push_back(w);
+            cp.costValue.push_back(s.cost[size_t(w)]);
+          }
+        }
+        run(a, nk);
+      }
+    } else {
+      auto diff = [&](int from, int to, const double* lo0, const double* up0, const double* c0) {
+        for (int v = from; v < to; ++v) {
+          const int k = v - from;
+          // Bitwise (R21): an edit to -0 on a +0 model bound is a difference
+          // too, or the restored state is not the checkpointed one bit for
+          // bit (fuzz seed 30 trial 1398, mode 2).
+          if (std::memcmp(s.lower.data() + v, lo0 + k, sizeof(double)) != 0 ||
+              std::memcmp(s.upper.data() + v, up0 + k, sizeof(double)) != 0) {
+            cp.boundIdx.push_back(v);
+            cp.boundLower.push_back(s.lower[size_t(v)]);
+            cp.boundUpper.push_back(s.upper[size_t(v)]);
+          }
+          // Bitwise: an edit back to a zero cost may land on +0 where the
+          // model holds -0 (the expansion must reproduce the state exactly).
+          if (!sameBits(s.cost[size_t(v)], c0 ? c0[k] : 0.0)) {
+            cp.costIdx.push_back(v);
+            cp.costValue.push_back(s.cost[size_t(v)]);
+          }
+        }
+      };
+      diff(0, n_, cl, cu, mc);
+      diff(n_, n_ + m_, rl, ru, nullptr);
+    }
+    keepDiffLists(cp);
   }
   cp.mark = factor_.mark();
   cp.lp = lp_;
   cp.generation = generation_;
   ++counters_.checkpoints;
+}
+
+void DualSimplex::keepDiffLists(const Checkpoint& cp) {
+  const size_t nm = size_t(n_) + size_t(m_);
+  if (diffFlag_.size() != nm) {
+    diffFlag_.assign(nm, 0);
+    diffDirty_.clear();
+  } else {
+    clearDiffDirty();
+  }
+  diffBoundIdx_.assign(cp.boundIdx.begin(), cp.boundIdx.end());
+  diffBoundLower_.assign(cp.boundLower.begin(), cp.boundLower.end());
+  diffBoundUpper_.assign(cp.boundUpper.begin(), cp.boundUpper.end());
+  diffCostIdx_.assign(cp.costIdx.begin(), cp.costIdx.end());
+  diffCostValue_.assign(cp.costValue.begin(), cp.costValue.end());
+  diffValid_ = true;
+  diffVersion_ = lp_.version();
+  // Shifts outstanding now are undone to the base cost later: those
+  // variables are dirty from the start (see addShift).
+  for (int32_t v : state_.shifted) noteBoundCost(v);
 }
 
 void DualSimplex::expandCheckpoint(const Checkpoint& cp, DualState& out) const {
@@ -2959,6 +3134,12 @@ bool DualSimplex::activateRows(const Checkpoint& cp) {
     std::swap(state_, expandScratch_);
   else
     state_ = cp.state;
+  // R69: the restored bounds and costs differ from the model exactly at
+  // the checkpoint's lists (when it was taken on this table).
+  if (cp.lean && cp.lp.version() == lp_.version() && cp.state.n == n_ && cp.state.m == m_)
+    keepDiffLists(cp);
+  else
+    dropDiffLists();
   // A restored mark whose epoch cannot serve the live rows (layoutOk()
   // false: header not rebuildable or a ghost slack nonbasic) refactors.
   if (!factor_.restore(cp.mark) || !factor_.layoutOk()) {
@@ -4053,6 +4234,7 @@ void DualSimplex::perturbAtEntry(bool repair) {
     if (s.status[size_t(j)] == kVarBasic) {
       // Cost of a basic variable: y moves, its own d stays 0.
       s.shifted.push_back(j);
+      if (!sameBits(s.cost[size_t(j)], baseCost_[size_t(j)])) noteBoundCost(j);  // see addShift
       s.cost[size_t(j)] += xi;
       s.objective += xi * s.x[size_t(j)];
       shiftObjective_ += xi * s.x[size_t(j)];
@@ -5545,6 +5727,7 @@ int DualSimplex::applyCostEdits(const PinEdits& edits) {
     // miss it by an ulp, and shift membership is cost != base cost).
     const bool shifted = s.cost[size_t(j)] != baseCost_[size_t(j)];
     setBaseCost(j, nc);
+    noteBoundCost(j);
     s.cost[size_t(j)] = shifted ? s.cost[size_t(j)] + delta : nc;
     s.objective += delta * s.x[size_t(j)];
     ++changed;
@@ -5687,6 +5870,7 @@ void DualSimplex::removeBoundPerturbation() {
     const int v = pbVar_[a];
     const double tb = pbBound_[a];
     pbFlag_[size_t(v)] = 0;
+    noteBoundCost(v);
     if (pbSide_[a] == 1)
       s.lower[size_t(v)] = tb;
     else
@@ -6136,6 +6320,7 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
             const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
             pbFlag_[size_t(v)] = 1;
             pbVar_.push_back(v);
+            noteBoundCost(v);
             pbSide_.push_back(1);
             pbBound_.push_back(lo[v]);
             lo[v] -= (1 + u) * primalPerturbScale * tol;
@@ -6150,6 +6335,7 @@ int DualSimplex::primalPhase2(const PinRequest& req) {
             const double u = double(nextRandom(rng_) >> 11) * (1.0 / 9007199254740992.0);
             pbFlag_[size_t(v)] = 1;
             pbVar_.push_back(v);
+            noteBoundCost(v);
             pbSide_.push_back(2);
             pbBound_.push_back(up[v]);
             up[v] += (1 + u) * primalPerturbScale * tol;
@@ -6785,6 +6971,9 @@ void DualSimplex::resizeRowArrays() {
   pbSide_.clear();
   pbBound_.clear();
   pbFlag_.assign(size_t(nm), 0);
+  diffDirty_.clear();
+  diffValid_ = false;
+  diffFlag_.assign(size_t(nm), 0);
   dualFeasibleKnown_ = false;
   const double fill = tol_.indexedFill;
   rowRhs_.setup(m_, fill);
