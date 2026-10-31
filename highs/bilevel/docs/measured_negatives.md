@@ -782,6 +782,38 @@ not provably bitwise: 91-99 % of the pivot pairs recur but the identical
 pivot prefix is 2-15 % of k; the row file alone kept between builds
 (the column copy stays) about 0.7 % on mod010.
 
+### Lane primal phase 2 kernels (R76, 2026-10-31)
+
+Shipped (bitwise, no knob): see
+[pin_node_lp.md](pin_node_lp.md#lane-primal-phase-2-kernels-r76-2026-10-31).
+Measured and dropped (`~/benchmarks/pin-node-lp-20261018/reports/R76-lane-primal-kernels.md`;
+patches `r76/scripts/l1.patch` .. `l7.patch`, census `mkq76*.py`).
+**The branch-free ratio scan on every column** (l1 / l3, closed-loop
+census, one run each): ratio test 0.63 on OR30x250, 0.79-0.89 on eilB101,
+air05, enigma-0.9, lseu, 2AP05, but 1.05-1.30 on mod010, nw04, cmflsp50,
+neos-686190, air03 and l152lav (1.4-1.7 with the perturbation branch
+inside the loop and the loop inlined into `primalPhase2`, whose register
+pressure spilled every pointer): the old branching scan costs 14-18
+cycles per alpha entry where the sign pattern is regular (0.13-0.37 sign
+changes per entry) and 21-38 where it is not (0.43-0.50), the
+branch-free one 17-21 flat.  **Counting the sign changes inside the
+branching scan** (to choose the form per scan): ratio 1.08-1.11 on
+mod010, nw04 and l152lav (census replay) -- replaced by re-measuring in
+the branch-free form every 16th scan.  **The fused update loop through
+the member arrays** (l3 / l4, closed-loop census): updates 1.01-1.10 on 7
+of 12 instances (air05 1.07-1.10; the member pointers and `vBaseValid_`
+were reloaded after the stores); through local pointers it is 0.78-0.97
+(census replay).  Not built:
+**an indexed FTRAN of a_q** -- the lane's alpha columns are 55-99 % dense
+on 9 of 12 lane LPs (the dense path is right), and the hyper-sparse and
+dense triangular paths accumulate in different orders, so a path change
+is not bitwise; **one division per candidate** (t and the exact ratio
+from 1 / rate) -- not bitwise; **position-indexed basic arrays in the
+primal phase** (R17's posX_ / posLower_ ...): the remaining gathers of
+the fused loop and pass A are ~6 of 11 loads per entry (estimated
+ceiling < 1.5 % of B&B on air05 / nw04), and x would need the dual loop's lazy flush
+discipline across the phase boundary.
+
 ### Lambda-probe propagation: behaviour levers (R43, 2026-10-25)
 
 Shipped opt-in, **code removed in R54**: `HBS_PROP_ROW_FIXPOINT` (`1`: skip
