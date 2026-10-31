@@ -442,3 +442,29 @@ better on these trees than any generic choice, including one steered to
 the previous point's support, so no tie-break is tree-neutral; the knob
 and the dense lane factor (whose only path to a default was that
 tie-break) were removed.
+
+## The lane cap on warm solves (R64, 2026-10-31)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R64-cleanup-lane-cap.md`.
+The resident lane (pinlp) hands a solve past its cap -- max(1000, 3 x the
+EWMA of its Optimal iterations) -- to the native solver warm from its
+basis, and the next call restarts the lane cold from the native basis.
+On the medium-hard cleanup LPs (air05-0.5, cmflsp50) the calls past 1000
+iterations are ordinary node-to-node re-solves (2000-2900 iterations)
+whose cleaned duals change the pick on 97-98 % of them; the lane does
+them at 0.4-0.5x the native cost per iteration.  Warm solves of the
+lambda-cleanup LP now have the floor 5000 (cold starts and the face LP
+keep 1000): seed panel air05-0.5 nodes 1.16 with the gap 8.27 -> 7.90 %,
+cmflsp50 nodes 1.33, co-100's overlay incumbent kept on 5 / 5 seeds.
+
+On the huge LPs (nursesched-medium, s250r10, supportcase6) every capped
+call is a cold start whose native finish runs into the 10000-iteration
+limit and is counted futile (the back-off of R31 then skips calls);
+nursesched spends ~67 s of 284 s B&B on 11 such calls.  Cutting them
+short (counting a capped call futile, always or after one or two futile
+calls in a row, or letting the lane run them alone) gains nodes there but
+loses co-100's overlay incumbent on every seed tried: co-100's native
+finishes succeed after cold starts the lane cannot finish in 10000
+iterations, sometimes right after two or three futile ones, and no
+per-call signal separated them.  Those calls stay as they are
+([measured negatives](measured_negatives.md)).

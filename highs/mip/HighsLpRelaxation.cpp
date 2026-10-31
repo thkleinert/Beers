@@ -1149,8 +1149,9 @@ bool HighsLpRelaxation::faceCanonicalLane(
     // neos-933966_0_100 9 of 19 face solves ran 1000 engine iterations and
     // were then finished natively, and the next solve restarted the lane
     // cold; the native face LP alone was twice as fast there.
-    request.hints = lane_hint && !face_lane_native_ ? kLpHintBilevelCleanup
-                                                    : kLpHintNone;
+    request.hints = lane_hint && !face_lane_native_
+                        ? kLpHintBilevelCleanup | kLpHintFaceLp
+                        : kLpHintNone;
     // The face code reads statuses, the objective and column values only.
     request.hints |= kLpHintNoQualityMeasures;
     if (first_face_solve) {

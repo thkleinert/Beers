@@ -622,6 +622,9 @@ class HighsLpBackend : public LpSolverInterface {
   std::unique_ptr<pinlp::DualSimplex> clean_ds_;
   double clean_cap_mult_ = 3;              // HBS_PIN_CLEANUP_CAP (0 = off)
   double clean_cap_min_ = 1000;            // HBS_PIN_CLEANUP_CAP_MIN
+  // R64: the floor for warm lambda-cleanup solves (cold starts and the face
+  // LP keep clean_cap_min_); see solveCleanLane.
+  double clean_cap_min_warm_ = 5000;
   double clean_it_ewma_ = 0;               // iterations of Optimal lane solves
   bool clean_enabled_ = false, clean_current_ = false, clean_refused_ = false;
   bool clean_need_cold_ = true;

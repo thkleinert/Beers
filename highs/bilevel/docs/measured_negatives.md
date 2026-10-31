@@ -558,6 +558,53 @@ would differ; **restore-driven refactors on h80x6320d** -- 0 activation
 refactors, 4 installs, 5097 of 5101 refactors are the 64-update trigger
 (15.6 % of B&B; a trigger change is c-mechanics, open).
 
+### Lambda-cleanup lane after its iteration cap (R64, 2026-10-31)
+
+Shipped (behaviour, seed panel, no knob): warm lambda-cleanup solves get
+a 5000-iteration lane floor (see
+[pin_node_lp.md](pin_node_lp.md#lambda-cleanup-lane-after-its-iteration-cap-r64-2026-10-31)).
+Measured and dropped (`~/benchmarks/pin-node-lp-20261018/reports/R64-cleanup-lane-cap.md`;
+screen patch `~/benchmarks/pin-node-lp-20261018/r64/scripts/rej-r64-capfut-futk-capmin-screen.patch`).
+Census (seed 0, 300 s): the capped calls split into W1, huge LPs whose
+native finish runs into the 10000-iteration limit (nursesched-medium 11
+calls / 67 s of 284 s B&B, s250r10 5 / 116 s of 177 s, supportcase6 1 /
+6.6 s, co-100 6 / 61 s), and W2, where it reaches Optimal (air05-0.5 246
+calls / 57 s, cmflsp50 454 / 81 s, both changing the pick on 97-98 % of
+them; co-100 7 / 48 s, the calls that give it its overlay incumbent).
+**A capped call counts as futile** (no native finish, raw ranking,
+back-off; seeds 0-1): nodes nursesched 1.26, s250r10 3.1, air05 2.6, but
+co-100 loses its overlay incumbent on both seeds (gap 0.065-0.073 ->
+0.208 %) and cmflsp50's gap goes 0.31 -> 16.3 % on both.  **The same only
+after k consecutive futile calls** (k = 1, 2): leaves W2 alone and gives
+nursesched 1.21-1.24 / s250r10 2.7-3.0 / supportcase6 1.7x nodes with
+unchanged gaps, but co-100 still loses its incumbent 2 / 2 (seed 0: a
+native finish succeeds right after a streak of 2-3 futile ones).
+**Raising the cap floor for every solve** (`HBS_PIN_CLEANUP_CAP_MIN`
+3000 / 10000): 10000 (lane only) wins W2 and nursesched / s250r10 (lane
+iterations are cheaper than native ones) but co-100 loses its incumbent
+2 / 2 -- the lane does not reach Optimal in 10000 iterations after a cold
+start where the native solver needs 5-7k; 3000 costs nursesched 8 %
+nodes (0 / 2: 3000 lane + 10000 native iterations per futile call).
+**Warm floors 2000 / 3000 / 10000** (5-seed panel for 3000): smaller W2
+gains (3000: air05 nodes 1.12, cmflsp 1.36, but eilB101 B&B 1.063 and
+14 / 8 runs against 5000's 14 / 4); 10000 lost co-100's incumbent on
+seed 1.  Not built (ceiling): **ranking from the lane's own point at
+the cap** -- the lane stops in the dual phase on 60-100 % of the capped
+calls (air05 at most 99 / 246, cmflsp 7 / 455, OR30x250 2 / 491 had
+reached primal phase 2), so there is no stationarity-feasible point to
+read; **bounding the native finish by the node LP's work** -- already
+measured negative as R31's `ITER_CAP` and R34's `ROW_ITERS` /
+`LIMIT_TOTAL` (co-100 needs 5-7k native iterations against node LPs of
+~300-1200); **a W1 lever that keeps co-100** -- no per-call signal found
+that separates co-100's successful long native finishes from nursesched's
+futile ones (all are cold starts of a worker without a recent Optimal).
+The lane's primal phase 2 (43 % of the lane's iterations on air05-0.5,
+50 % mod010, 84 % nw04) is the cleanup objective's own work: air05 80 %
+of it after a dual phase (cost-edit shifts removed), mod010 62 % (mostly
+tree jumps), nw04 99 % primal entries on child calls (bound edits keep
+the basis primal feasible); no cold primal starts.  Every lever on it
+moves the returned vertex (R52 / R53), so none was built.
+
 ### Lambda-probe propagation: behaviour levers (R43, 2026-10-25)
 
 Shipped opt-in, **code removed in R54**: `HBS_PROP_ROW_FIXPOINT` (`1`: skip

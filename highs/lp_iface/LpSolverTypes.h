@@ -285,6 +285,12 @@ enum LpHint : uint32_t {
   // unknown (+kLpInf) instead of computing them (R42: the lambda-cleanup
   // solves, where the measures cost an O(n + m) pass per call).
   kLpHintNoQualityMeasures = 1u << 8,
+  // Class marker, with kLpHintBilevelCleanup: the face LP of the
+  // face-canonical branching point (HighsLpRelaxation::faceCanonicalPoint),
+  // as opposed to the lambda-cleanup LP.  The HiGHS backend sizes its
+  // resident lane's iteration cap by it (R64: the higher floor for warm
+  // solves was measured on the lambda-cleanup only).
+  kLpHintFaceLp = 1u << 9,
 };
 
 // Sticky configuration, applied by configure().  Every field has a "leave

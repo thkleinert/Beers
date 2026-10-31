@@ -3673,15 +3673,30 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
   // leaves the engine at a far, half-repaired state, the next warm solves
   // inherit it and run to the 10000-iteration limit, and run()'s cold retry
   // restarts from the slack basis -- a cascade of 20000-iteration calls.
+  //
+  // R64: a warm lambda-cleanup solve gets the floor clean_cap_min_warm_
+  // (5000) instead of 1000.  Past 1000 iterations those solves are the
+  // node-to-node re-solves of the big medium-hard LPs (air05-0.5, cmflsp50:
+  // 2000-2900 iterations on average), which the lane finishes itself at
+  // 0.4-0.5x the native cost per iteration, where the 1000 cap handed them
+  // to the native solver and the next call restarted the lane cold from the
+  // native basis (cmflsp50: 452 cold restarts, 281 of them capped again).
+  // Cold starts keep 1000: on the huge W1 LPs (nursesched-medium, s250r10,
+  // co-100) the native finish is the better solver after a cold start (co-100
+  // reaches Optimal natively in 5-7k iterations where the lane does not in
+  // 10000).  The face LP keeps 1000 (its decline switch, R58, counts caps).
   LpCount lane_cap = kLpCountInf;
+  const bool cold = clean_need_cold_ || request.start == LpStart::kCold || !ds.hasState();
   if (clean_cap_mult_ > 0) {
-    const double cap = std::max(clean_cap_min_, clean_cap_mult_ * clean_it_ewma_);
+    const double floor = !cold && !(request.hints & kLpHintFaceLp)
+                             ? std::max(clean_cap_min_, clean_cap_min_warm_)
+                             : clean_cap_min_;
+    const double cap = std::max(floor, clean_cap_mult_ * clean_it_ewma_);
     if (cap < double(req.iterationLimit)) {
       lane_cap = LpCount(std::ceil(cap));
       req.iterationLimit = lane_cap;
     }
   }
-  const bool cold = clean_need_cold_ || request.start == LpStart::kCold || !ds.hasState();
   clean_edits_.clear();
   clean_edits_.colLower = lp.col_lower_.data();
   clean_edits_.colUpper = lp.col_upper_.data();
