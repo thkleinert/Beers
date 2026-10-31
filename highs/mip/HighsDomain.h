@@ -279,6 +279,10 @@ class HighsDomain {
 
     bool isActive() const { return domain != nullptr; }
 
+    // Both activity updates below are no-ops for a column without objective
+    // coefficient; the domain's updates skip the call for those.
+    bool hasCost(HighsInt col) const { return cost[col] != 0.0; }
+
     void updateActivityLbChange(HighsInt col, double oldbound, double newbound);
 
     void updateActivityUbChange(HighsInt col, double oldbound, double newbound);

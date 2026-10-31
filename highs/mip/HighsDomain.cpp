@@ -2063,22 +2063,27 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
 
   assert(!infeasible_);
 
-  if (objProp_.isActive()) {
+  if (objProp_.isActive() && objProp_.hasCost(col)) {
     objProp_.updateActivityLbChange(col, oldbound, newbound);
     if (infeasible_) return;
   }
 
   const BoundMoveDelta movedelta(oldbound, newbound, -kHighsInf);
-  // updateThresholdLbChange's entry-independent part, evaluated once
+  // updateThresholdLbChange's entry-independent part, evaluated once, on
+  // the first entry that needs it: a tightening moves no threshold (R66).
   const bool thr_on = newbound != col_upper_[col];
-  const double thr_range =
-      thr_on ? boundRange(col_upper_[col], newbound,
-                          mipsolver->mipdata_->feastol, variableType(col))
-             : 0.0;
+  double thr_range = 0.0;
+  bool thr_ready = false;
   const double thr_feastol = mipsolver->mipdata_->feastol;
   auto movethreshold = [&](double val, double& threshold) {
-    if (thr_on)
+    if (thr_on) {
+      if (!thr_ready) {
+        thr_range = boundRange(col_upper_[col], newbound, thr_feastol,
+                               variableType(col));
+        thr_ready = true;
+      }
       threshold = std::max({threshold, std::fabs(val) * thr_range, thr_feastol});
+    }
   };
 
   for (HighsInt i = start; i != end; ++i) {
@@ -2220,7 +2225,10 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
     // cutpoolpropagation[j], j > i, and reverse the activity
     // changes made by cutpoolpropagation[j] j < i.
     HighsInt infeascutpool = -1;
-    HighsInt ncutpoolprop = static_cast<HighsInt>(cutpoolpropagation.size());
+    HighsInt ncutpoolprop =
+        cutpoolpropagation.empty()
+            ? 0
+            : static_cast<HighsInt>(cutpoolpropagation.size());
     for (HighsInt i = 0; i != ncutpoolprop; ++i) {
       if (!infeasible_) {
         cutpoolpropagation[i].updateActivityLbChange(col, oldbound, newbound,
@@ -2251,7 +2259,7 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
       }
     }
 
-    if (objProp_.isActive()) {
+    if (objProp_.isActive() && objProp_.hasCost(col)) {
       objProp_.updateActivityLbChange(col, oldbound, newbound);
     }
 
@@ -2271,22 +2279,27 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
 
   assert(!infeasible_);
 
-  if (objProp_.isActive()) {
+  if (objProp_.isActive() && objProp_.hasCost(col)) {
     objProp_.updateActivityUbChange(col, oldbound, newbound);
     if (infeasible_) return;
   }
 
   const BoundMoveDelta movedelta(oldbound, newbound, kHighsInf);
-  // updateThresholdUbChange's entry-independent part, evaluated once
+  // updateThresholdUbChange's entry-independent part, evaluated once, on
+  // the first entry that needs it: a tightening moves no threshold (R66).
   const bool thr_on = newbound != col_lower_[col];
-  const double thr_range =
-      thr_on ? boundRange(newbound, col_lower_[col],
-                          mipsolver->mipdata_->feastol, variableType(col))
-             : 0.0;
+  double thr_range = 0.0;
+  bool thr_ready = false;
   const double thr_feastol = mipsolver->mipdata_->feastol;
   auto movethreshold = [&](double val, double& threshold) {
-    if (thr_on)
+    if (thr_on) {
+      if (!thr_ready) {
+        thr_range = boundRange(newbound, col_lower_[col], thr_feastol,
+                               variableType(col));
+        thr_ready = true;
+      }
       threshold = std::max({threshold, std::fabs(val) * thr_range, thr_feastol});
+    }
   };
 
   for (HighsInt i = start; i != end; ++i) {
@@ -2415,7 +2428,10 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
     // cutpoolpropagation[j], j > i, and reverse the activity
     // changes made by cutpoolpropagation[j] j < i.
     HighsInt infeascutpool = -1;
-    HighsInt ncutpoolprop = static_cast<HighsInt>(cutpoolpropagation.size());
+    HighsInt ncutpoolprop =
+        cutpoolpropagation.empty()
+            ? 0
+            : static_cast<HighsInt>(cutpoolpropagation.size());
     for (HighsInt i = 0; i != ncutpoolprop; ++i) {
       if (!infeasible_) {
         cutpoolpropagation[i].updateActivityUbChange(col, oldbound, newbound,
@@ -2446,7 +2462,7 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
       }
     }
 
-    if (objProp_.isActive()) {
+    if (objProp_.isActive() && objProp_.hasCost(col)) {
       objProp_.updateActivityUbChange(col, oldbound, newbound);
     }
 
