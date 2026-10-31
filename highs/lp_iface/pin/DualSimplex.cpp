@@ -3768,7 +3768,13 @@ bool DualSimplex::cutoffTrigger(double cutoff, bool atShiftRemoval) {
     return false;
   }
   lastCutoffCheck_ = solveIterations_;
-  if (cutoffProven(cutoff)) return true;
+  // The estimate costs O(n + m); it runs only where the last full check's
+  // charges (screen less bound) were of the size of the screen's margin.
+  if (est == -kLpInf || !(est - cutoff < 2 * proofCharge_) || !cutoffPredictedBelow(est, cutoff)) {
+    const bool claimed = cutoffProven(cutoff);
+    if (est != -kLpInf && lastCheckBound_ > -kLpInf) proofCharge_ = std::max(0.0, est - lastCheckBound_);
+    if (claimed) return true;
+  }
   nextCutoffAt_ = solveIterations_ + cutoffBackoff_;
   cutoffBackoff_ = std::min(2 * cutoffBackoff_, cutoffBackoffCap);
   return false;
@@ -3816,6 +3822,39 @@ void DualSimplex::debugGap(FILE* out) {
   }
 }
 
+bool DualSimplex::cutoffPredictedBelow(double screen, double cutoff) {
+  // R77: L(y) = c^T x - sum_v d~_v (x_v - b_v) - tolP sum_v |d~_v| (+ the
+  // rounding charge) with b_v the side the sign of d~_v selects.  With the
+  // maintained reduced costs less the cost edits standing in for d~ on the
+  // nonbasic variables (d~ = 0 on the basics), the wrong-sign and the
+  // relaxed-bound charges are estimated in O(n + m) without a BTRAN or a
+  // matrix pass.  Census: the relaxed-bound charge is what fails the
+  // proofs (h80x: tolP sum |d~| ~ 18.5 against margins of 0.1-17).  Below
+  // only when the estimate clears the cutoff by a margin of its own size
+  // and the wrong-sign part is small next to the relaxed-bound part (where
+  // the basic cost edits make y differ from the maintained duals, the
+  // wrong-sign estimate is the unreliable part).
+  const DualState& s = state_;
+  const int nm = n_ + m_;
+  double ws = 0, rel = 0;
+  for (int v = 0; v < nm; ++v) {
+    if (s.status[size_t(v)] == kVarBasic) continue;
+    const double dt = s.d[size_t(v)] - (s.cost[size_t(v)] - baseCost_[size_t(v)]);
+    if (dt == 0) continue;
+    const double b = dt > 0 ? trueLower(v) : trueUpper(v);
+    // An infinite side voids the claim or is ignored (|d~| within the
+    // rounding threshold): either way no charge that could make the
+    // estimate fall below a bound the full check would prove.
+    if (std::isinf(b)) continue;
+    ws += dt * (s.x[size_t(v)] - b);
+    rel += std::fabs(dt) * tolP_[size_t(v)];
+  }
+  const double fuzz = kCutoffPredictFuzz * (rel + std::fabs(ws));
+  if (!(std::fabs(ws) <= kCutoffPredictFuzz * rel) || !(screen - ws - rel + fuzz < cutoff)) return false;
+  ++counters_.cutoffPredicted;
+  return true;
+}
+
 bool DualSimplex::cutoffProven(double cutoff) {
   flushPositionX();
   CycleScope scope_(counters_.extraCycles[10]);
@@ -3824,6 +3863,7 @@ bool DualSimplex::cutoffProven(double cutoff) {
   lagrangianTarget_ = cutoff;
   const bool ok = lagrangianBound(L);
   lagrangianTarget_ = kLpInf;
+  lastCheckBound_ = ok ? L : -kLpInf;
   if (!ok) {
     ++counters_.cutoffNoClaim;
     return false;

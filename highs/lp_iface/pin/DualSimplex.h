@@ -274,6 +274,7 @@ struct Counters {
   int64_t cutoffBelow = 0;       // ... finite L(y) at or below the cutoff
   int64_t cutoffClaims = 0;      // ... L(y) above the cutoff (Cutoff claims)
   int64_t cutoffPasses = 0;      // full L(y) passes (fresh y + d~ over all columns)
+  int64_t cutoffPredicted = 0;   // full checks skipped by the failure estimate (R77)
   int64_t cutoffRefines = 0;     // ... whose unrefined y had no finite bound (refined, R77)
   int64_t cutoffScreens = 0;     // cheap screens of the maintained bound (M7b)
   int64_t cutoffScreenSkips = 0; // ... that skipped the full check
@@ -1299,6 +1300,13 @@ class DualSimplex {
   std::vector<int32_t> rowList_;  // priceRows scratch
   bool priceRowsCheaper(const IndexedVector& rho) const;
   bool cutoffProven(double cutoff);
+  // R77: true when the O(n + m) estimate of L(y) from the screen value and
+  // the maintained reduced costs is below the cutoff with a margin (the
+  // full check is then skipped and backs off as a failed one).
+  bool cutoffPredictedBelow(double screen, double cutoff);
+  static constexpr double kCutoffPredictFuzz = 0.05;
+  double lastCheckBound_ = -kLpInf;  // L(y) of the last full check (-inf: no claim)
+  double proofCharge_ = 0;           // screen less L(y) at the last finite full check
   // L(y) with fresh y (current costs) and original costs in d~ (C5); false
   // (bound = -inf) when a selected bound is infinite.  Leaves y and d~ in
   // boundY_ / boundD_ (scaled).
