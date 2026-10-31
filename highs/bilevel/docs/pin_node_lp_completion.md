@@ -996,6 +996,26 @@ passes have no base to verify against; h80x's 5101 refactors are 5097
 64-update triggers (none restore-driven) -- the refactor trigger on
 m ~ 9k LPs (h80x 15.6 %, OR10x500 7.2 %) is a trigger-policy item for a
 seed panel. Also noted: checkpoint copies on sp9x ~4-5 % of B&B.
+R65 (`R65-probe-row-layout.md`, measured, not built): a recorder
+captured 78-200 real λ-probe passes per instance (OR10x500, OR5x500,
+OR5x250, OR30x500: 2.3k-19k updates over 14k-178k entries per pass on
+200-570 distinct rows, plus 354-980 node row-bound changes per pass
+that R46's census had not counted) and a replay reproduces the
+solver's end state bit for bit under seven row-state layouts (556 /
+556 passes). The struct-of-row premise of R46 / R60 is false: the row
+state is 40-82 KB and sits in L1 / L2 (a cache flush before each pass
+moves timings 1-2 %), and the best 128-byte record runs the entry loop
+at 0.85-0.90 of the current layout only in the most favourable
+inlining (0.93-0.95 with the solver's call structure), i.e. 3-10 % of
+apply + undo, 0.8-2.5 % of B&B, under the 25 % threshold. An entry
+costs 19-33 cycles on apply and 15-18 on undo with the data in cache:
+the time is the double-double arithmetic, the checks and the
+`markPropagate` call. What is left above the noise is work removal:
+the per-call bookkeeping (`changeBound`, `doChangeBound`, `backtrack`,
+the complementarity marks: 37-47 % of apply + undo, 6-13 % of OR B&B)
+and R46's non-bitwise ideas (1.2-1.8 %). The recordings (441 MB under
+`r65/rec/`) and `replay.cpp` time any future update-loop change on
+real passes in seconds.
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
