@@ -545,6 +545,46 @@ mod010-0.5's +3.9 % in the C step is drift (whole-run samples of the two
 codes: 121.1 vs 121.7 s, the domain's symbols differ by < 0.25 s, the rest
 is unchanged `pinlp` code).
 
+### Row scans and candidate scan of the lambda probe (R68, 2026-10-31)
+
+Shipped (bitwise, no knob): anchored scans of long one-infinity rows and
+the open-pair candidate scan (see
+[lambda_probe_propagation.md](lambda_probe_propagation.md#row-scans-of-the-large-kkt-models-and-the-candidate-scan-r68-bitwise-no-knob)).
+Measured, not built (`~/benchmarks/pin-node-lp-20261018/reports/R68-probe-row-scans.md`;
+counters `mkcnt68.py`, shadows `mkshadow68.py` / `mkshadow68b.py`, census
+`mkcand68.py` / `mkopen68.py` under `~/benchmarks/pin-node-lp-20261018/r68/scripts/`):
+**anchored scans of short rows** (the same path with the length threshold
+at 8 instead of 1024, run as a shadow): the re-anchors, each a second
+pass over the row, outnumber or rival the hits, and a hit on a short row
+saves a few entries -- sp98ic 9.7M re-anchors for 855k hits, sp97ar 4.35M
+for 116k, OR30x500-0.50_5 2.08M for 573k, general30 922k for 46k, sento1
+1.32M for 1.85M; kept at 1024
+(only sp98ic's 11405-entry row qualifies on the 19 instances tried);
+**the anchored threshold for long rows with a no-infinity side** (the
+entry loop stays, only the threshold would come from the anchor): the one
+such row the probe scans (OR10x500-0.50_10's 1505-entry row, 6011 scans,
+0.7 % of its probe entries) bounds it under 0.1 % of B&B;
+**compact open-pair records** (pair fields copied next to the open list):
+after the open-pair scan the candidate scan visits 7.9 % (sp98ic) / 13.6 %
+(sp97ar) of the pairs, and its remaining time is the visited pairs'
+loads (the `pairs[i]` line holds 48 % of it): at most 0.8 % of sp98ic's
+B&B; **skipping pairs whose LP dual value was zero** (the bulk of the
+visited pairs, 61-97M per run) -- the LP point changes at every node, no
+exact rule; **memoising rescans with identical inputs**: rows whose
+activities, infinity counts and side bounds equal their last scan's (a
+necessary condition only) are 8.2 % (sp98ic), 19 % (sp97ar), 8.6 %
+(h80x6320d), 0.1 % (OR10x500-0.50_10) of the dequeued rows, at most 0.3 %
+of B&B (sp97ar); **skipping stale-capacity scans** (every scanned side's
+slack above the fresh threshold: 27 % of OR10x500's scans, 28 % of its
+entries) changes the stored threshold and with it later queue decisions
+(R43's `HBS_PROP_ROW_STALE_CAP`, negative at campaign scale);
+**the tier-1 test** (`upperBoundChangeInfeasible`): 0.1-0.3 % of B&B.
+The probe's redundant-row bookkeeping does not run (no samples).
+Panels on this box: four arms launched together and rotated over seven
+CPUs showed an arm-position effect of 3-6 % (the same binary in arm 0 vs
+arm 2: 1.026 overall, sp97ar 1.10-1.17), which the per-CPU fit does not
+remove; R68 judged on same-L3 pairs (both launch orders, `panel68pair.py`).
+
 ### Fixed per-solve costs on large KKT node LPs (R63, 2026-10-30)
 
 Shipped (bitwise, no knob): the column-dual export's fixed columns summed

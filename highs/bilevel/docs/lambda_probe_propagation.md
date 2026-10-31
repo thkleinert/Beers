@@ -311,6 +311,97 @@ backtrack's `markPropagateCut` loop (0.1 %), the undo's changed-column test
 (< 0.1 %).  `changeBound`'s own time is the first load of the column's
 bounds; see [measured negatives](measured_negatives.md) (R66).
 
+### Row scans of the large KKT models and the candidate scan (R68, bitwise, no knob)
+
+R66 left sp98ic_0_100's probe at 15-16 % of B&B in row scans.  R68 split
+the scans by row (counters per scan: path, entries, deductions, capacity
+outcome, identical inputs) and by component (the R66 sampler with two more
+tags: the candidate scan and the tier-1 test).  Seed 0, `-r lp-lp -j 1`,
+node caps as below; probe-side figures:
+
+| | sp98ic (100k) | sp97ar (100k) | h80x6320d (40k) | OR10x500-0.50_10 | mod010-0.5 (40k) | nw04-0.1 (8k) | neos-686190 |
+|---|---|---|---|---|---|---|---|
+| probe passes | 917k | 2.6M | 3.2M | 630k | 2.2M | 921k | 626k |
+| rows scanned per pass | 11.2 | 5.3 | 16.0 | 300 | 0.03 | 0 | 0 |
+| entries per scan | 789 | 19 | 3 | 7 | 7 | 5 | 119 |
+| deductions per scan | 0.58 | 0.49 | 0.67 | 0.57 | 0.65 | - | 0 |
+| scans deducing nothing (entries) | 46 % (98 %) | 54 % (57 %) | 33 % (33 %) | 52 % (52 %) | 35 % | - | 100 % |
+| largest row's share of entries | 96.3 % (len 11405) | 3.2 % | 0.1 % | 1.2 % | 16 % | - | - |
+
+On sp98ic one unnamed 11405-entry row `>= 0` appended by the
+reformulation took 96.3 % of the probe's scanned entries: 681k scans, 7.8G
+entries, not one deduction, and 190k more scans (2.2G entries) in the tree.
+Its lower side always had exactly one infinite contribution (the same
+column every time, never changed by a pass), so only that entry could
+deduce, yet the scan walked all 11405 entries -- two thirds of the time for
+the capacity threshold, the rest for the infinite-contribution test.  Of
+the 15.8 stack entries a probe pass adds (5.8 of them in that row), none
+was ever the column attaining the threshold.  The other instances' scans
+are short stationarity rows (R38-R43's ground).  The candidate scan was
+3.3 % (sp98ic) and 4.2 % (sp97ar) of B&B without `HBS_LAMBDA_PROBE_STATS`
+(with it, an atomic increment per ruled-out pair inflated it by a third):
+11.4k / 15.2k pairs per evaluation, 99.5 % of the evaluations descending
+from the previous one, and 86-93 % of the pairs ruled out by a rule a
+tighter domain keeps (primal side at its bound 42-46 %, dual column's upper
+bound <= feastol 44-47 %; the LP's zero dual value only 5-9 %).
+
+Changes (each bitwise by construction; trees, LP iterations, probe
+fingerprints and cleanup iterations identical):
+
+- **Anchored scans of long one-infinity rows.**  For a model row of at
+  least 1024 entries whose scanned sides each have one infinite
+  contribution, the domain caches at an anchor state (stack size `q`, just
+  below the last branching: a probe pass's tentative change, a node's
+  branching) the capacity threshold, a witness column attaining it and the
+  infinite entries per side.  A scan at stack size `T`, with the stack not
+  below `q` in between, differs from the anchor only in the columns of
+  `stack[q, T)`: the threshold is the cached maximum extended by those
+  entries (`max` is exact and order-free, and the witness, an unchanged
+  unfixed entry, keeps the cached value attained -- also when it is only
+  the `feastol` floor), and each side's single infinite entry, found among
+  the cached ones and the changed ones, runs through `propagateRowUpper` /
+  `propagateRowLower` as a one-entry row, i.e. through that entry's code of
+  the full scan.  The renormalizations are replayed in `propagate()`'s
+  order.  No valid anchor, a changed witness, more than two infinite
+  entries at the anchor, a candidate count other than one or a delta walk
+  over a quarter of the row: full scan, then a re-anchor (the anchor
+  bounds come from the stack's previous-bound records).  Anchors die when
+  the stack shrinks below them (`backtrack`), is rewritten
+  (`setDomainChangeStack`, `backtrackToGlobal`), or the domain is assigned.
+- **Open-pair candidate scan.**  The probe worker keeps the pairs, in index
+  order, that its last scan did not rule out by a tightness rule, and
+  `HighsDomain::watchStack` marks that scan's stack size (void once the
+  stack shrinks below it or is rewritten).  While the watch holds, the
+  domain is the scanned one plus tightening stack entries, so the skipped
+  pairs are ruled out again: the scan visits the kept list only, with the
+  same candidates, order, work units (one per pair) and `prefiltered`
+  count.
+
+Verification: a shadow build rescanned every anchored row in full and
+compared counts, deductions and threshold bit for bit (11 instances, seed
+0: 860k anchored scans on sp98ic, 10.8k re-anchors, 0 mismatches; with the
+length threshold lowered to 8 to drive the path through short rows with
+deductions: 19 instances, 3.7M anchored scans, 73k deductions, 0
+mismatches); a second shadow re-ran the full pair loop after every
+candidate scan (18 instances, 1.7G skipped pairs, 0 candidate-list or
+count mismatches).  Base vs final: lp-lp runs with probe fingerprints 55/55
+identical (11 instances x seeds 0-4), `-r mip-lp` and plain HiGHS check
+models 30/30, plain HiGHS on six HPR models 6/6.
+
+Same-conditions census (seed 0, base -> R68): sp98ic B&B 212.8 -> 173.8 s,
+probe 42.4 -> 12.2 s, row scans 31.4 -> 4.1 s, candidate scan 7.1 -> 2.8 s;
+sp97ar candidate scan 10.2 -> 7.1 s (the scan now visits 7.9 % / 13.6 % of
+the pairs; the rest of its time is those pairs' loads); the other five
+instances unchanged within 0.1 s.  Panel on same-L3 CPU pairs, every
+(instance, seed) in both launch orders, seeds 0-4, 35/35 trees identical:
+B&B **sp98ic 0.780** (0.750-0.843), **sp97ar 0.974**, OR10x500-0.50_10,
+h80x6320d, mod010-0.5, nw04-0.1, neos-686190 0.998-1.003; a same-binary
+control pair gave 1.001.  (A four-arm panel rotated over seven CPUs carried
+a 2-4 % arm-position effect the per-CPU fit does not remove; pooled two
+runs per code it gave sp98ic 0.773, all 11 instances 0.980, 55/55
+identical.)  Not built: see
+[measured negatives](measured_negatives.md) (R68).
+
 ## Evidence
 
 All on a Mac (arm64, 8 cores) on 2026-10-15/16, `-t 300 -j 1 -r lp-lp
