@@ -37,6 +37,8 @@ namespace pinlp {
 namespace {
 inline uint64_t tsc() { return pinTsc(); }
 constexpr int kMaxSpareEpochs = 8;
+// Released epochs kept for reuse (EpochPool).
+constexpr int kMaxPooledEpochs = 8;
 }  // namespace
 
 void BasisFactor::setup(const LpData& lp, const Tolerances& tol, bool rowIndex) {
@@ -56,6 +58,8 @@ void BasisFactor::setup(const LpData& lp, const Tolerances& tol, bool rowIndex) 
   rowIndex_ = rowIndex;
   current_.reset();
   spare_.clear();
+  // A new LP: epochs of the old one (other column count) are not reused.
+  pool_ = std::make_shared<EpochPool>();
   const int m = lp.numRow();
   work_.setup(m, tol_.indexedFill);
   minorRowOfRow_.assign(size_t(m), -1);
@@ -90,6 +94,17 @@ int BasisFactor::liveEpochs() const {
   return n;
 }
 
+void BasisFactor::EpochRecycler::operator()(FactorEpoch* e) const {
+  if (const std::shared_ptr<EpochPool> p = pool.lock()) {
+    std::lock_guard<std::mutex> lock(p->mu);
+    if (int(p->free.size()) < kMaxPooledEpochs) {
+      p->free.push_back(e);
+      return;
+    }
+  }
+  delete e;
+}
+
 std::shared_ptr<FactorEpoch> BasisFactor::obtainEpoch() {
   for (size_t a = 0; a < spare_.size(); ++a) {
     if (spare_[a].use_count() != 1) continue;
@@ -100,9 +115,23 @@ std::shared_ptr<FactorEpoch> BasisFactor::obtainEpoch() {
     e->varOfPivot.clear();
     return e;
   }
-  auto e = std::make_shared<FactorEpoch>();
-  e->pivotOfVar.assign(size_t(lp_->numCol()), -1);
-  return e;
+  FactorEpoch* raw = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(pool_->mu);
+    if (!pool_->free.empty()) {
+      raw = pool_->free.back();
+      pool_->free.pop_back();
+    }
+  }
+  if (raw) {
+    for (int32_t j : raw->varOfPivot) raw->pivotOfVar[size_t(j)] = -1;
+    raw->varOfPivot.clear();
+  } else {
+    raw = new FactorEpoch();
+    raw->pivotOfVar.assign(size_t(lp_->numCol()), -1);
+    ++epochAllocs_;
+  }
+  return std::shared_ptr<FactorEpoch>(raw, EpochRecycler{pool_});
 }
 
 bool BasisFactor::refactor(int32_t* head, const double* rowLower,
