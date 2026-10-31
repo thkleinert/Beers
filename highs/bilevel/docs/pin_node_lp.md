@@ -740,6 +740,57 @@ reduced-cost pass in the full verification on sparse A gave nothing
 are all the 64-update trigger (5097 of 5101; 0 activation refactors), so
 none is restore-driven.
 
+## Lambda-cleanup lane after its iteration cap (R64, 2026-10-31)
+
+Behaviour round on the solves the lane hands to the native solver at its
+cap (max(1000, 3 x EWMA of its Optimal iterations), R6); report
+`~/benchmarks/pin-node-lp-20261018/reports/R64-cleanup-lane-cap.md`.
+R60 had put 39 % of nursesched-medium's B&B and 31 % of cmflsp50's in
+the native finish after the cap.
+
+Census (tip `bf29ab001`, seed 0, 300 s, a throw-away per-call record of
+the lane and the native finish): the capped calls are two populations.
+W1, the huge LPs (nursesched-medium, s250r10, supportcase6, part of
+co-100): cold starts (slack, or the native basis after a fallback) whose
+native finish runs into the 10000-iteration limit -- 67 s of 284 s B&B
+on nursesched (11 calls, no pick ever changed), 116 s of 177 s on
+s250r10; the back-off (R31) then skips the next 2^k - 1 calls.  W2, the
+medium-hard LPs (air05-0.5, cmflsp50, eilB101, OR30x250-0.25): the native
+finish reaches Optimal (median 643-1102 iterations on cmflsp / air05, 68
+on OR30x250), 57 s / 81 s of B&B, and the cleaned duals change the pick
+on 97-98 % of those calls (OR30x250: 4 / 491).  On cmflsp50 each finish
+also made the next call a cold restart from the native basis (452 cold
+restarts, 281 of them capped again).  The lane's iteration is 0.4-0.5x
+the native one there (cmflsp 0.105 vs 0.227 ms, air05 0.096 vs 0.19 ms).
+co-100 mixes both: 6 futile finishes (61 s) and 7 Optimal ones (48 s,
+5-7k native iterations) that give it the overlay incumbent.
+
+Shipped (no knob): warm lambda-cleanup solves get the floor 5000 instead
+of 1000; cold starts and the face LP (`kLpHintFaceLp`, a class marker
+with `kLpHintBilevelCleanup`) keep 1000.  The lane then finishes the W2
+re-solves itself (lane-only screen: cmflsp 242 / 252 of the > 1000-
+iteration warm calls Optimal, mean 2400-2900 iterations; air05 456 / 461,
+~2000), and W1 is untouched (its capped calls are all cold starts).
+Seed panel (8 time-limited big-LP instances x seeds 0-4, arms
+concurrent, 300 s): air05-0.5 nodes 1.16, gap 8.27 -> 7.90 % (4 / 1);
+cmflsp50 nodes 1.33 (4 / 1); co-100 gap unchanged on 5 / 5; eilB101
+(solved) B&B 0.976 (1 / 1); OR30x250 nodes 1.008; nursesched-medium,
+s250r10, supportcase6 same trees; 14 wins / 4 losses of 40 runs, no
+instance losing on a majority of seeds.  Controls: the cap fires on
+mod010 / l152lav / nw04 only (first calls and a few warm ones): B&B
+0.995 / 1.008 / 1.015 at their node caps (5 seeds, 7 / 15 identical);
+cap6000-0.9, enigma-0.9, OR10x500, 2AP05, lseu-0.9 bitwise.
+
+Rejected ([measured negatives](measured_negatives.md)): capped = futile
+(always, or after k consecutive futile calls), a higher floor for every
+solve (3000, 10000), other warm floors; not built: ranking from the
+lane's point at the cap (it stops in the dual phase on most capped
+calls), bounding the native finish by the node LP's work (R31 / R34).
+The lane's primal phase 2 (43 % of its iterations on air05, 50 %
+mod010, 84 % nw04) is mostly cost-edit shift removal after a dual phase
+(air05, mod010) or primal entries (nw04); every lever there moves the
+returned vertex (R52 / R53).
+
 ## Per-solve costs on large KKT node LPs (R45, 2026-10-25)
 
 Anatomy at `bfc20eab9` (seed 0, node caps, throw-away rdtsc instrument;
