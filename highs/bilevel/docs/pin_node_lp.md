@@ -791,6 +791,74 @@ mod010, 84 % nw04) is mostly cost-edit shift removal after a dual phase
 (air05, mod010) or primal entries (nw04); every lever there moves the
 returned vertex (R52 / R53).
 
+## Lean checkpoint copies on large KKT node LPs (R69, 2026-10-31)
+
+Census at `80df8f89e` (seed 0, `-r lp-lp -j 1`, node caps; throw-away rdtsc
+instrument in `DualSimplex::checkpoint` and `PinEngine`; report
+`~/benchmarks/pin-node-lp-20261018/reports/R69-node-lp-checkpoints.md`).
+The copy-before-mutate snapshot (`PinEngine::detach` ->
+`DualSimplex::checkpoint`, lean form) cost 155 us per copy on sp97ar_0_100
+(800 KB, 5.2 % of B&B) and 109 us on sp98ic_0_100 (590 KB, 5.7 %);
+h80x6320d 2.2 %, cap6000-0.9 2.1 %, nw04-0.1 1.8 % (2 MB per copy), mod010 /
+neos-686190 0.8-0.9 %, OR10x500 0.1 %.  50-66 % of every copy was the
+O(n + m) scan for the bounds and costs that differ from the loaded model;
+the copies of x and d were 11-17 % each, w 2-5 %, head + status 3-5 %; the
+factor mark is a handle (its release frees old epochs: 5-17 % on h80x /
+mod010).  Between two consecutive copies on sp9x only 0.03-0.08 % of head,
+status and x and 0.3 % of w change, d 6-8 % (the pivot row), the bound
+list 1.4-2.8 %; 97-99 % of the sp9x copies are destroyed without ever being
+read (sp97ar 12106 of 12426, sp98ic 13052 of 13135; cap6000 52 %, h80x 69 %),
+and every component is read by an activation.
+
+Shipped (bitwise, no knob):
+- **incremental difference lists** (`648a7faf5`): the engine keeps the
+  bound / cost lists of the last checkpoint or activation and the variables
+  any bound or cost writer touched since (`noteBoundCost`).  The next
+  checkpoint re-compares only those (sorted, or put in order by a scan of
+  their flags when long) and appends the kept runs between them: exactly
+  the full scan's lists in the same ascending order, since a variable
+  outside the dirty set has the bits the kept lists say.  Cost shifts and
+  entry perturbations are not noted: their removal writes the base cost
+  back, so a shift that starts from the base's bits changes nothing once
+  undone (one that starts from other bits is noted; shifts outstanding at
+  a checkpoint are re-compared and stay dirty for the next one).  Noting
+  every shift made cap6000-0.9's checkpoints 1.9x slower (its entry
+  perturbation touches every perturbed column at each solve).  Wholesale
+  writers (load, phase 1, cold full bounds, row events through the table
+  version) drop the lists; the next checkpoint scans in full;
+- **streamed large copies** (`45d783e49`): head, status, x, d and w of a lean
+  copy of at least 256 KB go out with non-temporal stores (no
+  read-for-ownership of the recycled, cold destination; the live state
+  stays cached).  Smaller copies stay cached: cap6000-0.9 activates most of
+  its snapshots within a few nodes.
+
+Checkpoint cycles (`HBS_PIN_TIMERS`, seed 0, same caps; base -> lists ->
+lists + stream, G cycles): sp97ar 4.89 -> 2.26 -> 1.60, sp98ic 3.59 -> 1.68 ->
+1.02, h80x6320d 2.25 -> 1.46 -> 1.17, nw04 2.19 -> 1.29 -> 1.03, mod010 1.16 ->
+1.04 -> 1.00, cap6000-0.9 0.69 -> 0.48-0.59.  Same-L3 pair panels (both
+launch orders, seeds 0-4, R60 node caps, 40 / 40 trees identical in each):
+lists vs base B&B 0.992 (sp98ic 0.969, sp97ar 0.987, nw04 0.990, h80x6320d
+0.995, cap6000-0.9 / OR10x500 0.996, neos-686190 1.000, mod010 1.003);
+stream vs lists 0.995 (sp98ic 0.985, sp97ar 0.990, neos-686190 0.995,
+h80x6320d 0.996, nw04 0.998; the unstreamed cap6000 / OR10x500 1.000 /
+1.002, mod010 0.995); a same-binary control pair 0.999 (one sp98ic seed
+0.973).  Bitwise: a shadow build compares the kept lists with the full
+scan at every checkpoint (551k checkpoints on 33 runs, 0 mismatches); 12
+instances x seeds 0-4 with probe fingerprints, cleanup iterations, pivots
+and snapshot counts 60 / 60, `-r mip-lp` and plain HiGHS 36 / 36;
+`hbs_unit_pin_dual_simplex` checks the checkpoint round trip after every
+cost-edit round and in the row-event fuzz.
+
+Not built: the delta of the remaining copy.  Against a mirror of the
+previous copy (no hooks in the engine) the compare alone costs 1.7-2.9x the
+streamed copy (sp97ar 165k vs 93k cycles per copy, sp98ic 99k vs 56k, h80x
+134k vs 77k, nw04 667k vs 256k, neos-686190 107k vs 37k).  An undo log fed
+by the writers of x, d, w, head and status (about 140 sites in the kernels)
+would bound it by the streamed copy: 1.4 % of sp97ar's B&B, 1.3 % sp98ic,
+under 0.5 % elsewhere, before its own cost (3357 changed entries per copy
+on sp97ar, the pivot row of d) and the chains' materialisation at the
+activations and snapshot exports.
+
 ## Per-solve costs on large KKT node LPs (R45, 2026-10-25)
 
 Anatomy at `bfc20eab9` (seed 0, node caps, throw-away rdtsc instrument;
