@@ -789,7 +789,8 @@ calls), bounding the native finish by the node LP's work (R31 / R34).
 The lane's primal phase 2 (43 % of its iterations on air05, 50 %
 mod010, 84 % nw04) is mostly cost-edit shift removal after a dual phase
 (air05, mod010) or primal entries (nw04); every lever there moves the
-returned vertex (R52 / R53).
+returned vertex (R52 / R53), so R76 made its kernels cheaper bitwise
+(below).
 
 ## Refactor trigger on large LPs (R67, 2026-10-31)
 
@@ -1053,6 +1054,73 @@ would bound it by the streamed copy: 1.4 % of sp97ar's B&B, 1.3 % sp98ic,
 under 0.5 % elsewhere, before its own cost (3357 changed entries per copy
 on sp97ar, the pivot row of d) and the chains' materialisation at the
 activations and snapshot exports.
+
+## Lane primal phase 2 kernels (R76, 2026-10-31)
+
+Bitwise kernel pass on the cleanup lane's primal phase 2
+(`DualSimplex::primalPhase2`), the dual side's R57 counterpart; report
+`~/benchmarks/pin-node-lp-20261018/reports/R76-lane-primal-kernels.md`.
+Census at `a80ce2db4` (seed 0, node caps, throw-away rdtsc laps per
+kernel, `r76/scripts/mkq76.py`): the phase is 37 % of B&B on air05-0.5,
+16-17 % on mod010-0.5 and eilB101, 11 % OR30x250, 10 % nw04, 7-8 % air03,
+cmflsp50, enigma-0.9 and l152lav, 3-5 % on lseu, 2AP05 and neos-686190.
+Its alpha columns are dense: 55-99 % of m on 9 of the 12 lane LPs (air05
+3100 of 3578 positions per iteration, nw04 5783 of 7919).  Of the phase,
+50-68 % is factor work shared with the dual loop (FTRAN of a_q 16-39 %,
+refactor and recompute 7-21 %, BTRAN 2-15 %, eta append 3-10 %, PRICE
+0.4-5 %); the primal-own kernels are the rest: ratio test 9-23 %,
+updates, marks, verification touches and DSE weights 8-24 %, dual update
+0.5-9 %, bound flips 0.4-4 %, pricing 0.3-6 %, candidate rebuild 0.3-5 %.
+
+Shipped (bitwise, no knob):
+- **Ratio test pass 1 in two forms.**  On the dense columns the rate's
+  sign, the tiny-rate test and the bound's finiteness decided a branch per
+  entry; where those outcomes change often along alpha (0.43-0.50 sign
+  changes per entry on OR30x250, air05, eilB101, lseu, 2AP05) the
+  branches mispredict.  There two out-of-line loops (`primalRatioCandidates`,
+  `primalRatioBound`): A keeps the blocking candidates through masks
+  ((x - up) - tol computed as (x - up) + (-tol), the same IEEE operation)
+  and lists the degenerate candidates the lazy perturbation moves, which
+  are perturbed afterwards in scan order (each variable occurs once: same
+  draws, same bounds); B divides.  Where the pattern is regular the
+  branching scan is cheaper and stays (0.13-0.37 changes per entry on
+  nw04, cmflsp50, mod010, neos-686190, l152lav, air03, enigma-0.9).
+  The branch-free form counts the sign changes; it runs while they
+  exceed 0.4 per entry and on every 16th scan to re-measure.
+- **One pass over alpha per pivot** for the primal update, the
+  verification touches (same list order), the infeasibility marks that
+  used to follow the factor update (position r with q at x_q + step, as
+  those marks saw it) and the DSE weights, every array through a local
+  pointer (stores through member arrays forced their pointers to be
+  reloaded per entry); the bound-flip loop likewise.
+- **Dual update and pricing without data-dependent branches**: the Devex
+  weight is stored as max(new, current) (what weight() would return
+  anyway) and the candidate test is `Phase2Test` (phase2Violated over
+  hoisted arrays with `kWrongSideMask`, while no ray exemption exists);
+  the candidate rebuild tests only the variables `wrongSignBits` flags,
+  in ascending order (same list).
+
+Verification: a shadow build recomputed every kernel with the old code on
+copies (ratio candidates, exact ratios, the Harris bound, perturbation
+draws and bounds; x, objective, marks, touch lists, DSE weights; reduced
+costs, Devex weights, candidate lists; the pricing pick; the rebuild
+list): 0 mismatches on 12 instances (a mutation build with three
+deliberate rounding / logic changes is flagged in every kernel touched).
+Lane replay (11 traces captured at the base, best of 3 x 3 passes): us
+per call 0.969-0.984, geomean 0.977, identical iterations; per kernel
+(census replay): ratio 0.64-0.98, updates 0.78-0.97, dual update
+0.54-0.70, rebuild 0.21-0.36, flips 0.79-0.89, the phase 0.89-0.98.
+Paired panel (pair 21:22, both launch orders, seeds 0-4, node caps): B&B
+0.995 over 50 pairs, 100 / 100 runs identical (status, nodes, LP and
+lane iterations, bounds); air05-0.5 0.983, eilB101 0.984 (5 / 5 seeds
+each), air03 0.990, OR30x250 0.992, nw04 0.993, mod010 0.997, l152lav
+0.998, enigma-0.9 1.001; the two OR controls without a lane 1.007 /
+1.009: the node route's `primalCleanup` is byte-identical but moved by 16
+bytes modulo 64, and its CHUZC loop runs 9 % slower there (sampler, same
+code; a layout effect that the next change to the file may undo).
+Same-binary control (seeds 0-1): 1.003, the two OR controls 1.001 /
+1.002.
+Plain HiGHS and `-r mip-lp` identical on the standard check models.
 
 ## Per-solve costs on large KKT node LPs (R45, 2026-10-25)
 
