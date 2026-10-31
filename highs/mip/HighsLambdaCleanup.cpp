@@ -18,6 +18,9 @@
 #include <limits>
 #include <mutex>
 #include <string>
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 #include "bilevel/data/env_flag.hpp"
 #include "lp_iface/HighsLpBackend.h"
@@ -218,6 +221,13 @@ struct HighsLambdaCleanupWorker::Scratch {
   std::vector<uint64_t> rp_mask;
   std::vector<double> rp_pre;
   std::vector<HighsInt> rp_minchg;
+  // R78: inc_cols as runs of consecutive columns (first index, length), and
+  // the cleanup columns as runs of consecutive model columns (first
+  // cleanup column, length; built per structure generation), for the
+  // two-at-a-time compare passes.
+  std::vector<std::pair<HighsInt, HighsInt>> inc_runs;
+  int64_t fc_runs_gen = -1;
+  std::vector<std::pair<HighsInt, HighsInt>> fc_runs;
   std::vector<uint8_t> dirty;           // per pair: 1 value, 2 activity
   std::vector<HighsInt> dirty_list;
   std::vector<HighsInt> uncached;       // pairs evaluated on every call
@@ -343,9 +353,14 @@ static void pairValuesIncremental(
       for (HighsInt k = k0; k < mipdata.ARstart_[row + 1]; ++k)
         ref(mipdata.ARindex_[k], 2 * i + 1, k - k0);
     }
+    sc.inc_runs.clear();
     for (HighsInt c = 0; c < numcol; ++c) {
       if (pos[c] < 0) continue;
       pos[c] = (HighsInt)sc.inc_cols.size();
+      if (!sc.inc_cols.empty() && sc.inc_cols.back() == c - 1)
+        ++sc.inc_runs.back().second;
+      else
+        sc.inc_runs.emplace_back(pos[c], 1);
       sc.inc_cols.push_back(c);
     }
     // Entry slots and blocks per row pair (empty for an unsummed one).
@@ -482,12 +497,14 @@ static void pairValuesIncremental(
       if (!sc.dirty[i]) sc.dirty_list.push_back(i);
       sc.dirty[i] |= what;
     };
-    for (size_t j = 0; j < sc.inc_cols.size(); ++j) {
+    // One referenced column: re-read its clamped value, and on a bitwise
+    // change record it and mark the pairs reading it.
+    auto scanCol = [&](size_t j) {
       const HighsInt c = sc.inc_cols[j];
       double v = sol[c];
       if ((size_t)c < clampcols)
         v = std::max(localdom.col_lower_[c], std::min(v, localdom.col_upper_[c]));
-      if (sameBits(v, sc.inc_colval[j])) continue;
+      if (sameBits(v, sc.inc_colval[j])) return;
       sc.inc_colval[j] = v;
       for (HighsInt k = sc.inc_col_start[j]; k < sc.inc_col_start[j + 1]; ++k) {
         const HighsInt rf = sc.inc_col_ref[k];
@@ -501,6 +518,36 @@ static void pairValuesIncremental(
         }
         mark(rf >> 1, (rf & 1) ? 2 : 1);
       }
+    };
+    // Columns in ascending order, two at a time inside a run of consecutive
+    // columns below the clamp size: the pair's clamped values are computed
+    // with MINPD / MAXPD (min(up, v) and max(m, lo) return the same operand
+    // as std::min(v, up) and std::max(lo, m) for every input, NaNs and
+    // signed zeros included), and a pair whose two values are bitwise the
+    // cached ones is skipped; any other pair goes through scanCol.
+    for (const auto& run : sc.inc_runs) {
+      size_t j = (size_t)run.first;
+      const size_t jend = j + (size_t)run.second;
+#if defined(__SSE2__)
+      const size_t c0 = (size_t)sc.inc_cols[j];
+      if (c0 + (size_t)run.second <= clampcols) {
+        const double* const xs = sol.data() + c0;
+        const double* const lo = localdom.col_lower_.data() + c0;
+        const double* const up = localdom.col_upper_.data() + c0;
+        const double* const cv = sc.inc_colval.data() + j;
+        for (size_t d = 0; j + 2 <= jend; j += 2, d += 2) {
+          const __m128d m = _mm_min_pd(_mm_loadu_pd(up + d), _mm_loadu_pd(xs + d));
+          const __m128d v = _mm_max_pd(m, _mm_loadu_pd(lo + d));
+          const __m128i eq = _mm_cmpeq_epi32(
+              _mm_castpd_si128(v),
+              _mm_loadu_si128(reinterpret_cast<const __m128i*>(cv + d)));
+          if (_mm_movemask_epi8(eq) == 0xFFFF) continue;
+          scanCol(j);
+          scanCol(j + 1);
+        }
+      }
+#endif
+      for (; j < jend; ++j) scanCol(j);
     }
     for (HighsInt r = 0; r < num_rp; ++r) {
       if (!sc.inc_summed[r]) continue;
@@ -1194,14 +1241,50 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
       double* const al = worker.applied_lb.data();
       double* const au = worker.applied_ub.data();
       const HighsInt* const fc = float_cols.data();
-      for (HighsInt c = 0; c < n; ++c) {
+      auto boundCol = [&](HighsInt c) {
         const double l = dl[fc[c]], u = du[fc[c]];
-        if (sameCleanupValue(l, al[c]) & sameCleanupValue(u, au[c])) continue;
+        if (sameCleanupValue(l, al[c]) & sameCleanupValue(u, au[c])) return;
         sc.idx.push_back((LpIndex)c);
         sc.v1.push_back(l);
         sc.v2.push_back(u);
         al[c] = l;
         au[c] = u;
+      };
+      // R78: runs of cleanup columns over consecutive model columns,
+      // compared two at a time (bitwise equal and not NaN, the scalar
+      // test); a pair with any difference goes through boundCol in
+      // ascending order, so the edit list is the scalar loop's.
+      if (sc.fc_runs_gen != generation) {
+        sc.fc_runs_gen = generation;
+        sc.fc_runs.clear();
+        for (HighsInt c = 0; c < n; ++c) {
+          if (c > 0 && fc[c] == fc[c - 1] + 1)
+            ++sc.fc_runs.back().second;
+          else
+            sc.fc_runs.emplace_back(c, 1);
+        }
+      }
+      for (const auto& run : sc.fc_runs) {
+        HighsInt c = run.first;
+        const HighsInt cend = c + run.second;
+#if defined(__SSE2__)
+        const double* const l0 = dl + fc[c];
+        const double* const u0 = du + fc[c];
+        for (HighsInt d = 0; c + 2 <= cend; c += 2, d += 2) {
+          const __m128d l = _mm_loadu_pd(l0 + d), u = _mm_loadu_pd(u0 + d);
+          const __m128i eq = _mm_and_si128(
+              _mm_cmpeq_epi32(_mm_castpd_si128(l),
+                              _mm_loadu_si128(reinterpret_cast<const __m128i*>(al + c))),
+              _mm_cmpeq_epi32(_mm_castpd_si128(u),
+                              _mm_loadu_si128(reinterpret_cast<const __m128i*>(au + c))));
+          const __m128d ord = _mm_and_pd(_mm_cmpord_pd(l, l), _mm_cmpord_pd(u, u));
+          if ((_mm_movemask_epi8(eq) == 0xFFFF) & (_mm_movemask_pd(ord) == 3))
+            continue;
+          boundCol(c);
+          boundCol(c + 1);
+        }
+#endif
+        for (; c < cend; ++c) boundCol(c);
       }
       if (profile) {
         bounds_changed_ += (int64_t)sc.idx.size();
