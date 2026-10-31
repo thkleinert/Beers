@@ -585,6 +585,49 @@ CPUs showed an arm-position effect of 3-6 % (the same binary in arm 0 vs
 arm 2: 1.026 overall, sp97ar 1.10-1.17), which the per-CPU fit does not
 remove; R68 judged on same-L3 pairs (both launch orders, `panel68pair.py`).
 
+### Node-route primal cleanup after shift removal (R75, 2026-10-31)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R75-node-primal-cleanup.md`.
+Cause of the cleanups (census, OR5x500-0.50_3 seed 0: 350 of 3407 node
+solves, 190 primal iterations each, 27 % of B&B): about 13 % of the warm
+node solves enter the dual loop with a dual phase 1 pending (the adaptive
+mode 3 chose phase 1 for wrong signs up to 1e8-1e10 tolD left by bound
+edits that unfix columns); the entry perturbation's repair pass then
+cost-shifts every wrong sign, those included, so the phase 1 finds nothing
+to do, the dual runs on costs shifted by up to 7e9 tolD and the primal
+cleanup after shift removal does the phase 1's work.  Two fixes, both
+tree-changing, 5-seed paired both-orders panels against `a80ce2db4` on 13
+OR cells + 6 controls (95 run pairs each), neither passing the ship rule
+(OR geomean < 0.95, no seed-robust OR loss, no control > 1.03):
+**the repair leaves the pending phase-1 wrong signs to the phase 1**
+(`ed822689f`, branch `feat/pin-node-lp-r75-l1`): node cleanups 10x fewer
+(OR10x500-0.50_2 918 -> 63), LP iterations 0.73-0.94, but the auxiliary
+phase 1 costs most of it back: OR cells 0.970 (OR5x500 0.86-0.95,
+OR10x500-0.50_8 1.135 5 / 5, OR10x250 1.04-1.08), mod010-0.5 1.119 (5 / 5
+slower at its node cap); **the same plus the artificial box (mode 1)
+instead of the auxiliary problem as mode 3's phase-1 side below
+`phase1LargeRows`**: OR cells 0.924 (OR5x500 0.75-0.94, OR10x500-0.50_2
+0.948), all 19 0.942, but seed-robust losses OR10x500-0.50_8 1.097 (5 / 5;
+cold restores 128 -> 310, cold seconds 0.39 -> 2.53, warm cycles per
+iteration 78k -> 112k), OR10x250-0.50_1 1.073, OR10x500-0.50_9 1.045 and
+mod010-0.5 1.035 (gap mixed) -- not shipped; **the artificial box on the
+warm edit path only** (install repairs keep the auxiliary phase 1; seed 0):
+OR10x500-0.50_8 1.060, OR10x250-0.50_1 1.107, mod010 1.195.  Seed-0 single
+runs of the M6a idea (the node cleanup through `primalPhase2`): Devex 0.90 /
+0.93 / 0.97 / 0.99 (OR5x500-0.50_3 / OR10x500-0.50_2 / OR5x500-0.50_1 /
+OR10x250-0.50_2), cleanup iterations -25 %; Dantzig over the candidate set
+and no bound perturbation the same within noise; not panelled (a 0.75x cut
+of a 12-28 % bucket, below the ship rule).  Entry perturbation off on
+OR5x500-0.50_3 seed 0: 23 cleanups, B&B 0.77 at the same node count (one
+seed; the perturbation's node gains elsewhere are M4b's, R28 / A3 / R56
+rejected its forms).  **CHUZC over a maintained violation list** in
+`primalCleanup` (class a, `8e7457c87`, branch `feat/pin-node-lp-r75-c2`):
+bitwise (57 / 57 paired runs seeds 0-2 both orders identical, 25 shadow
+runs with a full-scan compare at every CHUZC: 1.69M calls, 0 mismatches,
+`-r mip-lp` and plain HiGHS identical) but B&B 1.001 (OR cells 0.998-1.008,
+controls 0.994-0.999): the cleanup's CHUZC was 15-17 % of the cleanup, and
+noting the dense pivot row's columns costs what the scan did.
+
 ### Lean checkpoint copies on large KKT node LPs (R69, 2026-10-31)
 
 Shipped (bitwise, no knob): incremental difference lists and streamed large

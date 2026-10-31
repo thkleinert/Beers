@@ -1473,6 +1473,39 @@ the branching scan (+8-11 %), the fused update through member arrays
 ratios from one reciprocal (not bitwise), position-indexed basic
 arrays (under 1.5 %). Trap recorded: `pin-cleanup-replay` has a RUNPATH
 into the build tree, replay A/Bs must set LD_LIBRARY_PATH per arm.
+R75 (`R75-node-primal-cleanup.md`, measured negative, no code
+shipped): the node route's shift-removal primal cleanup that R73
+found at 18-28 % of B&B on the OR5x500-0.50 / OR10x500-0.50 cells.
+Why it happens: about 13 % of the warm node solves on these LPs start
+with a dual phase 1 pending because bound edits that unfix columns
+leave reduced costs 1e8-1e10 tolerances on the wrong side; the
+adaptive phase-1 choice leaves them to its phase 1, but the entry
+perturbation's repair pass cost-shifts them first, the phase 1 then
+finds nothing, the dual runs on costs shifted by up to 7e9 tolerances,
+and the primal cleanup does the phase 1's work (60-100 large
+violators, 190-250 iterations per cleanup): two shipped mechanisms
+colliding. Panels (13 OR cells + 6 controls, seeds 0-4, both orders):
+L1 (the repair leaves pending phase-1 wrong signs to the phase 1) OR
+geomean 0.970 but OR10x500-0.50_8 1.135 (5/5) and mod010 1.119 (5/5);
+L3 (L1 plus the artificial box as the phase-1 side below
+`phase1LargeRows`) OR 0.924, all 19 instances 0.942, OR5x500 cells
+0.75-0.94, lseu 0.906, enigma 0.968, but OR10x500-0.50_8 1.097 (5/5,
+cold restores 128 -> 310, warm cycles per iteration +40 %),
+OR10x250-0.50_1 1.073, OR10x500-0.50_9 1.045 and mod010 1.035 above
+the control limit, so the ship rule fails; lever 2 (Dantzig CHUZC over
+a maintained violation list) bitwise (57/57 identical, shadow 1.69M
+CHUZC calls 0 mismatches) but B&B 1.001 since the pivot rows are
+dense, not shipped under the value rule. Single-seed only: routing
+the cleanup through primal phase 2 cut cleanup iterations by 25 %
+(B&B 0.90-0.99); entry perturbation off on OR5x500-0.50_3 0.77 at the
+same node count. Code kept on branches `feat/pin-node-lp-r75-l1`,
+`-c2` and `r75/scripts/l3-on-l1.diff`. Open: the real lever is the
+cost of the phase-1 solves (L3 removes 25-30 % of LP iterations, the
+extra cold restores and per-iteration cost cancel it on two cells); a
+per-iteration census of the artificial-box solves; keeping the
+reduced costs of unfixed columns meaningful or restoring from a nearer
+checkpoint would remove the phase 1 altogether; gating the entry
+perturbation per LP on these cells needs its own panel.
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp

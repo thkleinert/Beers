@@ -1122,6 +1122,40 @@ Same-binary control (seeds 0-1): 1.003, the two OR controls 1.001 /
 1.002.
 Plain HiGHS and `-r mip-lp` identical on the standard check models.
 
+## Node-route primal cleanup after shift removal (R75, 2026-10-31)
+
+R73 found `DualSimplex::primalCleanup` (the primal simplex that repairs the
+dual infeasibilities left when the cost shifts are removed at the end of a
+node solve without cost edits; Dantzig pricing over all n + m columns) at
+18-28 % of B&B on the OR5x500-0.50 / OR10x500-0.50 cells and 12 % on
+OR10x250-0.50 (report
+`~/benchmarks/pin-node-lp-20261018/reports/R75-node-primal-cleanup.md`).
+
+Why the cleanups occur (census at `a80ce2db4`, OR5x500-0.50_3 seed 0): 350
+of 3407 node solves end in a cleanup of 190 primal iterations after about
+100 dual ones; their violators are wrong signs of 1e9-1e10 tolD, not
+perturbation-sized ones.  About 13 % of the warm node solves start with a
+dual phase 1 pending: bound edits that unfix columns give them fresh
+reduced costs far on the wrong side, and the adaptive phase-1 choice
+(mode 3) leaves those to its phase 1.  The entry perturbation's repair pass
+then shifts every wrong sign, those included, so the phase 1 finds nothing
+to do and the primal cleanup does its work.  Making the repair respect the
+pending phase 1 (and, as a second variant, using the artificial box as the
+phase-1 side) cuts the node cleanups tenfold and the LP iterations by 20-30
+%, but the phase-1 paths cost most of it back and the trees move: neither
+passed the five-seed panels (OR geomean 0.970 / 0.924 with seed-robust
+losses on OR10x500-0.50_8 and OR10x250-0.50_1, mod010 1.119 / 1.035; see
+[measured negatives](measured_negatives.md#node-route-primal-cleanup-after-shift-removal-r75-2026-10-31)).
+
+Nothing shipped.  The bitwise alternative, CHUZC over a maintained
+violation list (same maximum, ties to the lowest index, rebuilt after every
+recompute), is identical on 57 / 57 panel pairs and 1.69M shadow-checked
+CHUZC calls but buys nothing (B&B 1.001): the pivot rows of these LPs are
+dense, so re-testing the columns a pivot touches costs what the full scan
+did.  Open: the phase-1 path itself (cold restores and per-iteration cost
+after the artificial box on OR10x500-0.50_8; the auxiliary phase 1's
+start / end passes), which is what a cleanup-free route has to beat.
+
 ## Per-solve costs on large KKT node LPs (R45, 2026-10-25)
 
 Anatomy at `bfc20eab9` (seed 0, node caps, throw-away rdtsc instrument;
