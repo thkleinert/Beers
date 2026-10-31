@@ -1016,6 +1016,35 @@ the complementarity marks: 37-47 % of apply + undo, 6-13 % of OR B&B)
 and R46's non-bitwise ideas (1.2-1.8 %). The recordings (441 MB under
 `r65/rec/`) and `replay.cpp` time any future update-loop change on
 real passes in seconds.
+R64 (`R64-cleanup-lane-cap.md`, merged `12c2a0821`, behaviour lever
+on seed panels): the cleanup lane's capped solves are two populations.
+On the huge LPs (nursesched-medium, s250r10, supportcase6, co-100)
+every capped call is a cold start whose native finish runs into the
+10000-iteration limit and never changes the pick (nursesched 24 %,
+s250r10 65 % of B&B), except co-100's seven long native finishes,
+which give it its overlay incumbent; on the medium-hard LPs (air05-0.5,
+cmflsp50) the native finish reaches Optimal, the pick changes on nearly
+every call, and each fallback makes the next call a cold restart
+(cmflsp50: 452 cold restarts, 281 capped again), while a lane iteration
+costs 0.4-0.5x a native one. Shipped: warm lambda-cleanup solves get a
+cap floor of 5000 (cold starts and the face LP, now marked
+`kLpHintFaceLp`, keep 1000; no knob). Five seeds, eight time-limited
+instances: air05-0.5 nodes 1.158 and gap 8.27 -> 7.90 % (4 / 1),
+cmflsp50 nodes 1.330 (4 / 1), co-100 gap unchanged 5 / 5, OR30x250
+1.008, the huge-LP trees unchanged; 14 wins / 4 losses of 40 runs.
+Controls: cap never fires on cap6000-0.9, enigma-0.9, OR10x500, 2AP05,
+lseu-0.9 (10 / 10 bitwise); mod010 / l152lav / nw04 at node caps B&B
+1.006 over 15 runs; plain MIP 8 / 8 and mip-lp 6 / 6 identical.
+Rejected (measured negatives): counting a capped call as futile
+(always or after 1-2 futile calls in a row) and floors of 3000 / 10000
+for every solve, each losing co-100's incumbent (gap 0.07 -> 0.21 %);
+nursesched's node loss from the 54298fd40 campaign does not reproduce
+(old / new tip concurrent: 3179 -> 3243 and 3567 -> 3568 nodes, lane
+and node-engine time unchanged, seed spread 10 %). Open: the futile
+native finishes on the huge LPs (no per-call signal separates them
+from co-100's successful ones; nodes only, gaps never moved), the warm
+floor on the face LP (unmeasured), OR30x250's tree-jump caps (4 % of
+B&B, pick almost never changes).
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
