@@ -362,6 +362,7 @@ class HighsDomain {
 
   // markPropagate for a row whose queue flag is known to be clear; defined
   // (forced inline) in HighsDomain.cpp for the activity updates' loops.
+  template <bool kMinActivityMoved>
   void markPropagateUnqueued(HighsInt row);
 
   void updateActivityLbChange(HighsInt col, double oldbound, double newbound);
