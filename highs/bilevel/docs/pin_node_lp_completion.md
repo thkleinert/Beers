@@ -1281,6 +1281,44 @@ reuse (OR10x500 3.5 %, not provably bitwise). Open: singleton phase
 plus input files (about 3.5 % on mod010, any rework must keep the warm
 compact copies); the Markowitz search itself on OR10x500; the full
 verification after each refactor (out of bitwise scope).
+R69 (`R69-node-lp-checkpoints.md`, bitwise, no knobs): the per-node
+checkpoint copy of the engine state on the large KKT node LPs. Census
+(seed 0): a copy costs 155 us and 800 KB on sp97ar (5.2 % of B&B) and
+109 us on sp98ic (5.7 %), 1.8-2.2 % on h80x6320d, cap6000 and nw04,
+0.9 % on mod010 and neos-686190, 0.1 % on OR10x500; 50-66 % of every
+copy was the O(n + m) scan for bounds and costs that differ from the
+model, x and d 11-17 % each, w 2-5 %, head and status 3-5 %; 97-99 % of
+the sp9x copies are destroyed unread (the node LP restores 40 of 12426
+on sp97ar), yet nothing can be dropped since a restore reads every
+component. Shipped: (1) the bound and cost difference lists are kept
+from the last checkpoint or activation and each new checkpoint
+re-compares only the variables a bound or cost writer touched since
+(cost shifts whose removal writes the base bits back are not noted;
+load, phase 1, cold full bounds and row events drop the lists), which
+yields exactly the full scan's lists in the same order; (2) copies of
+at least 256 KB use streaming stores (sp9x, h80x, nw04, neos-686190),
+smaller copies stay cached because they are often restored (cap6000
+restores 88 % of its copies). Checkpoint cycles sp97ar 4.89 -> 2.26 ->
+1.60 G, sp98ic 3.59 -> 1.68 -> 1.02 G. Panel (same-L3 pairs, both
+orders, seeds 0-4): lists vs base B&B 0.992 overall, sp98ic 0.969,
+sp97ar 0.987, nw04 0.990, h80x 0.995; streaming vs lists 0.995
+overall, sp98ic 0.985, sp97ar 0.990; same-binary control 0.999; all
+96 panel trees identical. Bitwise: shadow build of the full scan
+against the kept lists at 551486 checkpoints over 33 runs, 0
+mismatches; base vs final 60/60 identical; `-r mip-lp` 14/14, plain
+HiGHS 22/22; the unit test checks the checkpoint round trip after
+every cost-edit round and in the row-event fuzz. Rejected:
+candidate-set lists (bitwise, 3x slower than the kept lists), noting
+every cost shift (cap6000 checkpoints 1.9x slower), streaming every
+copy, and a delta against a mirror of the previous copy (the
+comparison costs 1.7-2.9x the streamed copy). Not built: an undo log
+of the state writes (ceiling 1.4 % sp97ar / 1.3 % sp98ic, about 140
+write sites, expected net under 1 % and a loss on the small-LP
+families). Open: the remaining copy 1.3-1.4 % on sp9x; on h80x and
+mod010 5-17 % of each copy is freeing old factor memory through the
+recycled checkpoint; the cache holds hundreds of MB of sp9x copies
+that are almost never restored (capping it changes cache hits, a
+behaviour round).
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
