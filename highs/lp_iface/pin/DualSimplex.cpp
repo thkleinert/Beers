@@ -2745,6 +2745,7 @@ PinResult DualSimplex::solveWarm(const PinEdits& edits, const PinRequest& reques
 void DualSimplex::checkpoint(Checkpoint& cp) {
   CycleScope scope_(counters_.extraCycles[6]);
   cp.stamp = ++checkpointStamps_;
+  cp.sinceFresh = itersSinceFresh_;
   cp.lean = leanCheckpoints;
   cp.boundIdx.clear();
   cp.boundLower.clear();
@@ -2995,7 +2996,13 @@ bool DualSimplex::activateRows(const Checkpoint& cp) {
   // of the restored factor (M2-review LOW: they were left at the
   // pre-activate solve's count).
   itersSinceRefactor_ = factor_.numUpdates();
-  itersSinceFresh_ = std::max(itersSinceFresh_, itersSinceRefactor_);
+  // R67: an epoch past the update cap (extendPastCap) had fresh values at
+  // least every 64 of its iterations, so the checkpoint's own count stands
+  // in for its updates; counting all of them made every solve after such
+  // an activation recompute x and d and run the full verification.
+  const int stale = itersSinceRefactor_ > tol_.maxUpdates ? std::min(itersSinceRefactor_, cp.sinceFresh)
+                                                          : itersSinceRefactor_;
+  itersSinceFresh_ = std::max(itersSinceFresh_, stale);
   ffcPending_ = false;
   pivotRetryUsed_ = false;
   lastObjective_ = kLpInf;

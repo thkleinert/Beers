@@ -187,6 +187,9 @@ struct Checkpoint {
   LpData lp;
   uint64_t generation = 0;  // DualSimplex generation (model/seed)
   uint64_t stamp = 0;       // unique per checkpoint() call of one DualSimplex
+  // Iterations since x and d were last computed from a factor, at the
+  // checkpoint (R67: activation of an epoch past the update cap).
+  int sinceFresh = 0;
   bool valid() const { return state.valid; }
   size_t bytes() const {
     if (!lean) return state.bytes() + 12 * baseCostIdx.size();

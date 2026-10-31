@@ -1087,6 +1087,63 @@ void testRefactorRule() {
     q0.update(pos[0], eta);
     check(q0.refactorReason() == RefactorReason::kCost, "R 0, min 1: refactor after every update");
   }
+  // 4. R67 relative extension (nohalve policy): below the R11 build gate an
+  //    epoch runs past the cap while kappa (t S_t - P_t) < min(1, q (t /
+  //    cap)^2) B, B = the build part; at or below the floor it ends at the
+  //    cap.  Constant eta size s: t S_t - P_t = (s + 1) t (t - 1) / 2.
+  {
+    const int cap = 8, s = 5, s1 = s + 1;
+    Tolerances x = tol;
+    x.refactorPolicy = 2;
+    x.maxUpdates = cap;
+    x.extendMaxUpdates = 1000;
+    x.extendMinBuild = 1e30;  // R11 gate off
+    x.extendRelative = 1.0 / 16;
+    x.workTrigger = 1e30;
+    auto firstDue = [&](const Tolerances& tl, double kap, double& B) {
+      Tolerances t2 = tl;
+      t2.refactorKappaOverride = kap;
+      BasisFactor f;
+      f.setup(lp, t2);
+      std::vector<int32_t> head = rb.head;
+      f.refactor(head.data(), nullptr, nullptr);
+      B = f.epoch().buildCost;
+      for (int t = 1; t < 900; ++t) {
+        std::vector<std::pair<int, double>> off;
+        for (int a = 0; a < s; ++a) off.push_back({(t + 1 + a) % m, 0.5});
+        makeEta(eta, t % m, 1.0, off);
+        f.update(t % m, eta);
+        const RefactorReason why = f.refactorReason();
+        if (why != RefactorReason::kNone)
+          return std::make_pair(t, why);
+      }
+      return std::make_pair(-1, RefactorReason::kNone);
+    };
+    double B = 0;
+    firstDue(x, 0.0, B);
+    check(B > 0, "relative extension: build part B is positive");
+    // kappa such that the overhead at the cap is B / 64 (< B / 16): the
+    // epoch runs on to the first t with lhs(t) >= min(1, (t / cap)^2 / 16) B.
+    const double kap = B / 64 / (double(s1) * cap * (cap - 1) / 2);
+    int expect = cap;
+    while (kap * s1 * double(expect) * (expect - 1) / 2 <
+           std::min(1.0, x.extendRelative * double(expect) * expect / (double(cap) * cap)) * B)
+      ++expect;
+    x.extendRelativeFloor = 0;
+    const auto run = firstDue(x, kap, B);
+    check(expect > cap && run.first == expect && run.second == RefactorReason::kCost,
+          "relative extension ends where the closed form says (" + std::to_string(run.first) + " vs " +
+              std::to_string(expect) + ")");
+    x.extendRelativeFloor = B * 1.0001;
+    const auto floored = firstDue(x, kap, B);
+    check(floored.first == cap && floored.second == RefactorReason::kUpdateCount,
+          "relative extension: builds below the floor keep the cap");
+    x.extendRelativeFloor = 0;
+    const auto heavy = firstDue(x, 4 * kap * 1.01, B);  // overhead at the cap > B / 16
+    check(heavy.first == cap && heavy.second == RefactorReason::kUpdateCount,
+          "relative extension: overhead above B / 16 at the cap keeps the cap");
+    std::printf("relative extension: B=%.0f runs to t=%d (cap %d)\n", B, run.first, cap);
+  }
   std::printf("refactor rule: ok\n");
 }
 

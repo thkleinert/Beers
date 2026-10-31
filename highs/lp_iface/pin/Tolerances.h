@@ -81,6 +81,19 @@ struct Tolerances {
   // bases longer epochs mostly moved the pivot path (air04 +70%
   // iterations, neos-950242 +20%).  Env HBS_PIN_REFACTOR_EXTEND_MIN.
   double extendMinBuild = 3e6;
+  // R67: below extendMinBuild an FT or full PFI epoch still runs past the
+  // cap while its update overhead stays small against its build part B
+  // (the factor build alone: past the cap the engine recomputes x and d
+  // every 64 iterations anyway, so a longer epoch saves B, not R):
+  // kappa (t S_t - P_t) < min(1, extendRelative (t / maxUpdates)^2) B, on
+  // epochs with B >= extendRelativeFloor.  At the cap this asks for an
+  // overhead below B / 16, i.e. a break-even epoch of >= 256 updates under
+  // linear eta growth.  The floor keeps every small and mid-size LP on the
+  // cap: their builds average <= 2.2e5 units (cap6000 3e4, mod010 2e5,
+  // OR10x500 1.6-2.2e5, interKP 1.2-1.7e5), the bases where the rule pays
+  // >= 2.9e5 (h80x6320d lane 3.3e5, node 8.3e5; cmflsp50 1.4e6).
+  double extendRelative = 1.0 / 16;
+  double extendRelativeFloor = 2.5e5;
   int refactorMinUpdates = 4;
   int refactorMaxUpdates = 256;
   double refactorMemoryFactor = 8.0;

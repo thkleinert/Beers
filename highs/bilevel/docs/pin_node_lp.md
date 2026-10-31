@@ -738,7 +738,7 @@ is the pivot's own y move (285 us per call on sp97ar, 173 us on sp98ic;
 reduced-cost pass in the full verification on sparse A gave nothing
 (pg5_34 5.42 -> 5.46 G cycles); h80x6320d's refactors (15.6 % of its B&B)
 are all the 64-update trigger (5097 of 5101; 0 activation refactors), so
-none is restore-driven.
+none is restore-driven (R67 below changed the trigger).
 
 ## Lambda-cleanup lane after its iteration cap (R64, 2026-10-31)
 
@@ -790,6 +790,83 @@ The lane's primal phase 2 (43 % of its iterations on air05, 50 %
 mod010, 84 % nw04) is mostly cost-edit shift removal after a dual phase
 (air05, mod010) or primal entries (nw04); every lever there moves the
 returned vertex (R52 / R53).
+
+## Refactor trigger on large LPs (R67, 2026-10-31)
+
+Behaviour round on the 64-update cap; report
+`~/benchmarks/pin-node-lp-20261018/reports/R67-refactor-trigger.md`.
+Census at `877c09eb4` (seed 0, 300 s, throw-away rdtsc instrument per
+engine: refactors by reason, build and recompute cycles, cycles per
+iteration and per solve binned by the eta count): on h80x6320d (m =
+9137) the cap ends 29285 node epochs at 1.43 ms each and 127189 lambda-
+cleanup epochs at 0.43 ms each -- 14 % and 19 % of B&B -- while an
+iteration costs 50k (node) and 5.4k (lane) cycles and grows by 29 and 6
+cycles per accumulated update.  With the cap at 256 the measured break-
+even epochs are 518 (node) and 630 (lane) updates.  Everywhere else the
+measured break-even epoch is short: 77-115 updates on mod010, neos-686190
+and nw04 (gain at most 1-3 % of an iteration), <= 70 on OR10x500's node,
+OR30x100, cap6000's FT lane, enigma, pg5_34, eilB101; FT epochs grow
+their U pass per update (mod010 lane 4.56 -> 5.70 M cycles per solve from
+t < 16 to t >= 128).
+
+Two findings shaped the rule.  First, past the cap the engine still runs
+fresh values (x and d from the factor, then a full verification) every
+64 iterations (E2), so a longer epoch saves the factor build B, not the
+whole R the cost rule charges (B is 45-90 % of a refactor).  Second, an
+activation set `itersSinceFresh_` to the restored epoch's update count,
+so with epochs past the cap every solve after a restore ran fresh values:
+on sp97ar / sp98ic (one iteration per node) that cost more than the
+saved builds (sp98ic profile: `recomputeDuals` 1.1 -> 4.9 % of the
+samples, `verifyFullPass` 1.4 -> 3.8 %).
+
+Shipped (no knob; `Tolerances::extendRelative` = 1/16,
+`extendRelativeFloor` = 2.5e5 units):
+- `BasisFactor::extendPastCap`: below the R11 gate (build >= 3e6, cost
+  rule against R, unchanged) an FT or full PFI epoch with B >= 2.5e5 runs
+  past the cap while kappa (t S_t - P_t) < min(1, (t / 64)^2 / 16) B, up
+  to 256 updates.  At the cap the overhead must be below B / 16 (a
+  break-even epoch of >= 256 updates under linear eta growth); the bound
+  then grows with t^2, i.e. the epoch stays on the overhead track it
+  started on.  The floor keeps the small and mid-size LPs on the cap
+  (their builds average <= 2.2e5 units: cap6000 3e4, mod010 2e5,
+  OR10x500 1.6-2.2e5, interKP 1.2-1.7e5; the paying bases >= 2.9e5); the
+  B / 16 gate keeps the large bases whose overhead grows fast there
+  (neos-686190, air04/air05, eilB101: 0 % of their cap refactors pass).
+- `Checkpoint::sinceFresh`: `activateRows` counts the checkpoint's own
+  iterations since fresh values for an epoch past the cap (at or below
+  the cap the old count, so nothing else changes).
+
+Where it fires (share of cap refactors passing the gate, seed 0): h80x
+node 79 %, lane 99 %, probe 63 %; cmflsp50 lane 69 %; nursesched-medium
+node 60 %, lane 26 %; sp97ar lane 65 %, probe 80 %, node 8 %; sp98ic lane;
+nw04 lane 11 %.  (With a floor of 1e5 it also passed on OR10x500 2-7 % and
+interKP-500-100-2-2 node 12 %, which only moved their trees.)
+Seed panel (17 instances x seeds 0-4, arms base / R67 / base again as the
+control, concurrent per instance and seed, 300 s): nodes at the limit
+h80x6320d 1.230 (5 / 5 seeds, gap better on 5 / 5), cmflsp50 1.184
+(5 / 5), nursesched-medium 1.113 (5 / 5), nw04 1.029 (gap better 3 / 2);
+sp97ar 0.984 (2 of 5 seeds beyond 2 %), sp98ic 0.989 (its lane extends;
+0.4-1.8 % fewer nodes on every seed at an identical gap), mod010 0.991 and
+co-100 0.920 (one moved seed each), air05-0.5 0.993; solved instances B&B
+0.998-1.013; trees identical on cap6000-0.9, enigma-0.9, OR30x100, pg5_34,
+eilB101 (and, under node caps, lseu, 2AP05, air04-0.1, l152lav,
+interKP-500-100-3-1, mod010, neos-686190).  This panel ran the floor at
+1e5; against it 2.5e5 (five seeds, arms concurrent) keeps the gains
+(h80x 1.239, cmflsp50 1.160, nursesched 1.125 vs base, 5 / 5 each), makes
+interKP-500-100-2-2 bitwise again (5 / 5) and leaves OR10x500 (B&B 1.001)
+and mod010 (0.999) neutral.
+Plain HiGHS and `-r mip-lp` are identical on the standard check models.
+The h80x lane's solve time per call drops 2.28 -> 1.32 ms (refactors
+126k -> 41k at seed 0).
+
+Measured and not kept ([measured negatives](measured_negatives.md)): a
+256-update cap, the gate against R without a floor (q = 1/8, 1/4: air05,
+nw04, sp97ar seed-robust losses; it also moves cap6000, pg5_34, air04),
+the B gate at q = 1/8, the gate without the checkpoint fresh count, and
+kappa including the non-iteration solves.  The lane-only opt-in
+`HBS_PIN_CLEANUP_EXTEND_MIN` (R34) is removed: its h80x gain is now the
+default (lane time per call 2.28 -> 1.32 ms) and air04-0.1, its seed-
+robust loss, stays on the cap.
 
 ## Per-solve costs on large KKT node LPs (R45, 2026-10-25)
 
@@ -1126,7 +1203,8 @@ say so (enter at ratio >= 8 and share >= 0.10, leave below 4 or 0.05,
 decided after 16 updates and 16 shadow samples) or, before the first
 decision, when k >= 15000.  Epochs end at 64 updates (FT and full epochs
 may run on to 256 while their build part of R is >= 3e6 units and the
-cost rule is not due), at eta work > 2 (F + nnz(A[:,S])), at a row-index
+cost rule is not due; since R67 also smaller builds >= 2.5e5 units whose
+overhead stays below (t / 64)^2 / 16 of the build), at eta work > 2 (F + nnz(A[:,S])), at a row-index
 pool > 16 (F + m) (full epochs) and at the FT stability limits.
 
 Forced-mode anatomy (seed 0, 15 instances, every route, `HBS_PIN_ETA`
