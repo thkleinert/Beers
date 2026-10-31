@@ -239,6 +239,78 @@ not built.  What the entry loop spends its 15-33 cycles on is its own
 dependent HighsCDouble update, the side and infeasibility checks and the
 `markPropagate` call.
 
+### Per-call bookkeeping of apply / undo (R66, bitwise, no knob)
+
+R65 left 37-47 % of the probe's apply + undo outside the entry loop.  R66
+measured it with a PC sampler on a `-g` build of the release code (same
+code generation), the probe's apply and undo phases tagged, every sample
+attributed through its inline chain (`addr2line -i`) to a source component,
+plus counters per probe pass.  Seed 0, `-r lp-lp -j 1`, % of B&B:
+
+| component | OR10x500-0.50_10 | OR5x500-0.50_3 | OR5x250-0.25_2 | OR30x500-0.50_5 | sento1 | pb6 |
+|---|---|---|---|---|---|---|
+| apply + undo | 15.8 | 15.5 | 25.9 | 13.4 | 10.3 | 7.4 |
+| entry loop (of apply + undo) | 57 % | 56 % | 61 % | 58 % | 61 % | 60 % |
+| `markPropagate` | 1.5 | 1.5 | 2.9 | 0.4 | 1.1 | 0.8 |
+| per-call part of the updates | 1.7 | 1.6 | 2.4 | 1.2 | 0.7 | 0.5 |
+| `changeBound` | 1.2 | 1.2 | 1.6 | 0.8 | 0.6 | 0.4 |
+| `doChangeBound` | 0.9 | 0.8 | 1.0 | 0.5 | 0.4 | 0.4 |
+| complementarity marks | 0.9 | 0.9 | 1.1 | 2.2 | 0.6 | 0.4 |
+| `backtrack` | 0.5 | 0.5 | 0.5 | 0.2 | 0.3 | 0.2 |
+| objective propagation | 0.3 | 0.3 | 0.5 | 0.3 | 0.2 | 0.2 |
+
+Who reads what during a pass: the stack, reasons and previous bounds are
+read by the pass's own `backtrack`; the queue by the next round; the
+complementarity marks by `propagateComplementarity`, which runs inside deep
+passes (5k-2.2M calls per run), so the forward marks are needed, but an
+undo re-marks pairs that are still dirty unless such a call ran since the
+entry was pushed (9-66 % of the undone entries marked nothing new); the
+changed-column list is read by the next LP flush, and undoing never adds to
+it (0 pushes); R62's stack flags are set and cleared within the pass and
+read only when nodes are queued; no binary column is changed in a pass (0
+implication calls) and the probe's domain has no cut or conflict pools.
+Changes (each bitwise by construction; trees, LP iterations, probe
+fingerprints and engine counters identical):
+
+- `markPropagate`'s predicate is forced inline into the four loop sites of
+  the activity updates (`markPropagateUnqueued`; the loops test the queue
+  flag already), and it evaluates the side whose activity the update moved
+  first, stopping at the first true side (both sides only read state).
+  Replayed on R65's recorded passes (678 passes, end states identical): the
+  loop takes 0.85-0.92 of its former cycles.
+- The objective propagation's update is not called for a column without
+  objective coefficient (a no-op there); the threshold range of an update
+  is evaluated on the first entry that moves a capacity threshold (a
+  tightening moves none); the cut-pool loop skips `deque::size()` when the
+  deque is empty.
+- `complMarkRowPairsForCol` reads a per-column list built with the
+  adjacency (lam pairs, then each of the column's rows' pairs in matrix
+  order: the walk's own sequence) instead of walking the column's rows
+  (OR30x500: 14.6M rows per direction).
+- `backtrack()` skips the complementarity marks of entries pushed after the
+  last call that could clear dirty flags (`complMarksLivePos_`: the stack
+  size when `propagateComplementarity` returns or the adjacency is rebuilt,
+  lowered with the stack).  A shadow build checked every skipped undo
+  (156M over 30 runs, 15 instances x 2 seeds): all of its pairs were
+  dirty, and the per-column lists equalled the walk on all 1.29G calls.
+
+Same-conditions census after the changes (seed 0, apply + undo, base -> R66):
+OR10x500 16.8 -> 15.1 s (0.896), OR5x500 0.923, OR5x250 0.899, OR30x500
+0.902, sento1 0.962, pb6 0.937, sp98ic 0.942; markPropagate 1.56 -> 1.24 s,
+per-call part 1.76 -> 1.36 s, objective propagation 0.37 -> 0.06 s,
+complementarity marks 0.96 -> 0.66 s on OR10x500.  Concurrent panel (15
+instances x seeds 0-4, two runs per code per seed, CPU-rotated, residual
+noise 0.8 % per run; 150/150 trees identical): B&B 0.988 overall, OR cells
+0.968-0.988 (OR5x250 0.968, OR5x500 0.975, OR10x500 0.977), interKP 0.977,
+sento1 / pb6 / general30 / h80x6320d 0.985-0.988, controls 0.994-0.997,
+sp98ic 1.003; 43 wins / 5 losses beyond 2 %.
+Not built (ceilings under 1 % of B&B): folding `doChangeBound`'s column path
+into `changeBound` / `backtrack` (its entry and exit are 19-31 % of a
+component worth 0.8-1.0 %), a probe-local skip of R62's stack flags (0.3 %),
+backtrack's `markPropagateCut` loop (0.1 %), the undo's changed-column test
+(< 0.1 %).  `changeBound`'s own time is the first load of the column's
+bounds; see [measured negatives](measured_negatives.md) (R66).
+
 ## Evidence
 
 All on a Mac (arm64, 8 cores) on 2026-10-15/16, `-t 300 -j 1 -r lp-lp

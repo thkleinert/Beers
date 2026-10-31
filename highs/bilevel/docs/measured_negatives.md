@@ -514,6 +514,37 @@ entry on L1 / L2-resident data, the loop is bound by its dependent
 HighsCDouble updates, comparisons and the `markPropagate` call, not by where
 the fields live.
 
+### Per-call bookkeeping of the probe's apply / undo (R66, 2026-10-31)
+
+Shipped (bitwise, no knob): the queue predicate inline in the activity
+updates and evaluated moved side first, the per-call diet of the updates,
+the per-column row-pair mark list and the skip of undo re-marks that are
+still set (see
+[lambda_probe_propagation.md](lambda_probe_propagation.md#per-call-bookkeeping-of-apply--undo-r66-bitwise-no-knob)).
+Measured, not built (`~/benchmarks/pin-node-lp-20261018/reports/R66-probe-call-bookkeeping.md`;
+census by a PC sampler on a `-g` build, components by inline chain; seed 0,
+% of B&B on OR10x500-0.50_10 / OR5x250-0.25_2): **folding `doChangeBound`'s
+column path into `changeBound` and `backtrack`** -- the component is
+0.9 / 1.0 %, its function entry and exit 19-31 % of that (about 0.25 %);
+**`changeBound` itself** (1.2 / 1.6 %) is the first load of the column's
+bounds (the two bound tests hold about half of its samples, entry 13 %):
+nothing to remove; **a probe-local skip of R62's stack flags** (the
+superseded bit set on the previous entry at push and cleared at pop, net
+zero within a pass, read only when nodes are queued): 0.3 % on OR5x250;
+**skipping `backtrack`'s `markPropagateCut` loop when the domain has no cut
+or conflict pools** (the probe's domain has none): 0.06 / 0.1 %; **the
+undo's changed-column test** (always set: 0 pushes on undo): < 0.1 %;
+**caching the queue predicate between updates of a row** (it is re-evaluated
+on every update, 40-418M calls per run): not monotone in general (the
+capacity threshold and the scans' renormalizations move it), not built.
+Panel (`P2`, base / A / A+B / A+B+C concurrent, 15 instances x seeds 0-4,
+75/75 identical in every pair, on CPUs whose speed differed by up to 9 %):
+every single step within +-1 % overall (the whole set: 0.998, OR 0.983;
+on quieter CPUs with A2 added, P3: 0.988, OR 0.978);
+mod010-0.5's +3.9 % in the C step is drift (whole-run samples of the two
+codes: 121.1 vs 121.7 s, the domain's symbols differ by < 0.25 s, the rest
+is unchanged `pinlp` code).
+
 ### Fixed per-solve costs on large KKT node LPs (R63, 2026-10-30)
 
 Shipped (bitwise, no knob): the column-dual export's fixed columns summed
@@ -1774,6 +1805,10 @@ they are not re-reported.
   experiment; there is nothing to carry. (On drayage each aux call does pay a second,
   unscaled cleanup solve of 34-56 iterations with about 1 ms of setup; removing it would
   change results, not just speed.)
+- **"Undoing a probe deduction re-marks only complementarity pairs that are still dirty"**
+  (R66's starting assumption): false while `propagateComplementarity` runs inside deep probe
+  passes -- 34-91 % of the undone entries set a new mark (OR10x500-0.50_10 52 %, OR5x250-0.25_2
+  34 %, sento1 91 %, pb6 85 %); only entries pushed after the last such call can skip them.
 - **"The λ-probe's apply / undo is bound by the per-entry row state spread over separate
   arrays"** (R46 / R60). R65 replayed recorded OR probe passes against struct-of-row layouts:
   the row state is cache-resident (40-82 KB) and the best record cuts the entry loop's cycles

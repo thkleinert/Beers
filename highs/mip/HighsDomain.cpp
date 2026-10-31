@@ -24,6 +24,12 @@
 #include "mip/HighsMipSolverData.h"
 #include "bilevel/data/env_flag.hpp"
 
+#if defined(__GNUC__) || defined(__clang__)
+#define HIGHS_DOMAIN_FORCE_INLINE inline __attribute__((always_inline))
+#else
+#define HIGHS_DOMAIN_FORCE_INLINE inline
+#endif
+
 #ifndef NDEBUG
 // The incremental activity update and computeMin/MaxActivity sum the same row
 // in different orders, so they agree only to ROUNDING -- not to an absolute
@@ -1989,6 +1995,43 @@ void HighsDomain::propagateRowBoth(
   if (capacity) *capacity = cap;
 }
 
+// markPropagate's test for a row whose queue flag is clear.  The activity
+// updates check the flag before they ask, so their per-entry loops call this
+// directly; it is forced inline there (as a call it was 9-11 % of the probe's
+// apply + undo on the OR cells, R66).  The row is queued when either side can
+// propagate; both tests only read the row's state, so evaluating the side the
+// update moved first (kMinActivityMoved: the upper side, which reads the
+// minimal activity, else the lower side) and stopping at the first true one
+// gives the same answer and the same queue.
+template <bool kMinActivityMoved>
+HIGHS_DOMAIN_FORCE_INLINE void HighsDomain::markPropagateUnqueued(
+    HighsInt row) {
+  // Use node-local row bounds (equal to the model bounds unless row-active
+  // branching tightened this row) so a tightened row keeps re-propagating.
+  const double rowlower = row_lower_[row];
+  const double rowupper = row_upper_[row];
+  auto proplower = [&]() {
+    return rowlower != -kHighsInf &&
+           (activitymininf_[row] != 0 ||
+            activitymin_[row] < rowlower - mipsolver->mipdata_->feastol) &&
+           (activitymaxinf_[row] == 1 ||
+            (double(activitymax_[row]) - rowlower) <= capacityThreshold_[row]);
+  };
+  auto propupper = [&]() {
+    return rowupper != kHighsInf &&
+           (activitymaxinf_[row] != 0 ||
+            activitymax_[row] > rowupper + mipsolver->mipdata_->feastol) &&
+           (activitymininf_[row] == 1 ||
+            (rowupper - double(activitymin_[row])) <= capacityThreshold_[row]);
+  };
+
+  if (kMinActivityMoved ? (propupper() || proplower())
+                        : (proplower() || propupper())) {
+    propagateinds_.push_back(row);
+    propagateflags_[row] = 1;
+  }
+}
+
 void HighsDomain::updateThresholdLbChange(HighsInt col, double newbound,
                                           double val, double& threshold) const {
   if (newbound != col_upper_[col]) {
@@ -2028,22 +2071,27 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
 
   assert(!infeasible_);
 
-  if (objProp_.isActive()) {
+  if (objProp_.isActive() && objProp_.hasCost(col)) {
     objProp_.updateActivityLbChange(col, oldbound, newbound);
     if (infeasible_) return;
   }
 
   const BoundMoveDelta movedelta(oldbound, newbound, -kHighsInf);
-  // updateThresholdLbChange's entry-independent part, evaluated once
+  // updateThresholdLbChange's entry-independent part, evaluated once, on
+  // the first entry that needs it: a tightening moves no threshold (R66).
   const bool thr_on = newbound != col_upper_[col];
-  const double thr_range =
-      thr_on ? boundRange(col_upper_[col], newbound,
-                          mipsolver->mipdata_->feastol, variableType(col))
-             : 0.0;
+  double thr_range = 0.0;
+  bool thr_ready = false;
   const double thr_feastol = mipsolver->mipdata_->feastol;
   auto movethreshold = [&](double val, double& threshold) {
-    if (thr_on)
+    if (thr_on) {
+      if (!thr_ready) {
+        thr_range = boundRange(col_upper_[col], newbound, thr_feastol,
+                               variableType(col));
+        thr_ready = true;
+      }
       threshold = std::max({threshold, std::fabs(val) * thr_range, thr_feastol});
+    }
   };
 
   for (HighsInt i = start; i != end; ++i) {
@@ -2118,7 +2166,7 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
       if (activitymininf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
           mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf)
-        markPropagate(mip->a_matrix_.index_[i]);
+        markPropagateUnqueued<true>(mip->a_matrix_.index_[i]);
     } else {
       // Infinity-removal mark: see updateActivityLbChange's first branch.
       const HighsInt ninf_before_b = activitymaxinf_[mip->a_matrix_.index_[i]];
@@ -2171,7 +2219,7 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
       if (activitymaxinf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
           mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf)
-        markPropagate(mip->a_matrix_.index_[i]);
+        markPropagateUnqueued<false>(mip->a_matrix_.index_[i]);
     }
   }
 
@@ -2185,7 +2233,10 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
     // cutpoolpropagation[j], j > i, and reverse the activity
     // changes made by cutpoolpropagation[j] j < i.
     HighsInt infeascutpool = -1;
-    HighsInt ncutpoolprop = static_cast<HighsInt>(cutpoolpropagation.size());
+    HighsInt ncutpoolprop =
+        cutpoolpropagation.empty()
+            ? 0
+            : static_cast<HighsInt>(cutpoolpropagation.size());
     for (HighsInt i = 0; i != ncutpoolprop; ++i) {
       if (!infeasible_) {
         cutpoolpropagation[i].updateActivityLbChange(col, oldbound, newbound,
@@ -2216,7 +2267,7 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
       }
     }
 
-    if (objProp_.isActive()) {
+    if (objProp_.isActive() && objProp_.hasCost(col)) {
       objProp_.updateActivityLbChange(col, oldbound, newbound);
     }
 
@@ -2236,22 +2287,27 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
 
   assert(!infeasible_);
 
-  if (objProp_.isActive()) {
+  if (objProp_.isActive() && objProp_.hasCost(col)) {
     objProp_.updateActivityUbChange(col, oldbound, newbound);
     if (infeasible_) return;
   }
 
   const BoundMoveDelta movedelta(oldbound, newbound, kHighsInf);
-  // updateThresholdUbChange's entry-independent part, evaluated once
+  // updateThresholdUbChange's entry-independent part, evaluated once, on
+  // the first entry that needs it: a tightening moves no threshold (R66).
   const bool thr_on = newbound != col_lower_[col];
-  const double thr_range =
-      thr_on ? boundRange(newbound, col_lower_[col],
-                          mipsolver->mipdata_->feastol, variableType(col))
-             : 0.0;
+  double thr_range = 0.0;
+  bool thr_ready = false;
   const double thr_feastol = mipsolver->mipdata_->feastol;
   auto movethreshold = [&](double val, double& threshold) {
-    if (thr_on)
+    if (thr_on) {
+      if (!thr_ready) {
+        thr_range = boundRange(newbound, col_lower_[col], thr_feastol,
+                               variableType(col));
+        thr_ready = true;
+      }
       threshold = std::max({threshold, std::fabs(val) * thr_range, thr_feastol});
+    }
   };
 
   for (HighsInt i = start; i != end; ++i) {
@@ -2307,7 +2363,7 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
       if (activitymaxinf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
           mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf) {
-        markPropagate(mip->a_matrix_.index_[i]);
+        markPropagateUnqueued<false>(mip->a_matrix_.index_[i]);
         // propagateflags_[mip->a_matrix_.index_[i]] = 1;
         // propagateinds_.push_back(mip->a_matrix_.index_[i]);
       }
@@ -2363,7 +2419,7 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
       if (activitymininf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
           mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf) {
-        markPropagate(mip->a_matrix_.index_[i]);
+        markPropagateUnqueued<true>(mip->a_matrix_.index_[i]);
         // propagateflags_[mip->a_matrix_.index_[i]] = 1;
         // propagateinds_.push_back(mip->a_matrix_.index_[i]);
       }
@@ -2380,7 +2436,10 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
     // cutpoolpropagation[j], j > i, and reverse the activity
     // changes made by cutpoolpropagation[j] j < i.
     HighsInt infeascutpool = -1;
-    HighsInt ncutpoolprop = static_cast<HighsInt>(cutpoolpropagation.size());
+    HighsInt ncutpoolprop =
+        cutpoolpropagation.empty()
+            ? 0
+            : static_cast<HighsInt>(cutpoolpropagation.size());
     for (HighsInt i = 0; i != ncutpoolprop; ++i) {
       if (!infeasible_) {
         cutpoolpropagation[i].updateActivityUbChange(col, oldbound, newbound,
@@ -2411,7 +2470,7 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
       }
     }
 
-    if (objProp_.isActive()) {
+    if (objProp_.isActive() && objProp_.hasCost(col)) {
       objProp_.updateActivityUbChange(col, oldbound, newbound);
     }
 
@@ -2531,31 +2590,7 @@ void HighsDomain::markPropagateCut(Reason reason) {
 }
 
 void HighsDomain::markPropagate(HighsInt row) {
-  if (!propagateflags_[row]) {
-    // Use node-local row bounds (equal to the model bounds unless row-active
-    // branching tightened this row) so a tightened row keeps re-propagating.
-    const double rowlower = row_lower_[row];
-    const double rowupper = row_upper_[row];
-    bool proplower = rowlower != -kHighsInf &&
-                     (activitymininf_[row] != 0 ||
-                      activitymin_[row] <
-                          rowlower - mipsolver->mipdata_->feastol) &&
-                     (activitymaxinf_[row] == 1 ||
-                      (double(activitymax_[row]) - rowlower) <=
-                          capacityThreshold_[row]);
-    bool propupper = rowupper != kHighsInf &&
-                     (activitymaxinf_[row] != 0 ||
-                      activitymax_[row] >
-                          rowupper + mipsolver->mipdata_->feastol) &&
-                     (activitymininf_[row] == 1 ||
-                      (rowupper - double(activitymin_[row])) <=
-                          capacityThreshold_[row]);
-
-    if (proplower || propupper) {
-      propagateinds_.push_back(row);
-      propagateflags_[row] = 1;
-    }
-  }
+  if (!propagateflags_[row]) markPropagateUnqueued<false>(row);
 }
 
 void HighsDomain::computeRowActivities() {
@@ -2632,7 +2667,8 @@ void HighsDomain::computeRowActivities() {
   }
 }
 
-double HighsDomain::doChangeRowBound(const HighsDomainChange& boundchg) {
+double HighsDomain::doChangeRowBound(const HighsDomainChange& boundchg,
+                                     bool complmarks) {
   // boundchg.column is a row index here.  Row-bound tightenings do not alter
   // column activities; they constrain the row and are flushed to the LP (and,
   // once wired, drive row -> column propagation).  We only record the change
@@ -2658,13 +2694,14 @@ double HighsDomain::doChangeRowBound(const HighsDomainChange& boundchg) {
       propagateflags_[row] = 1;
       propagateinds_.push_back(row);
     }
-    complMarkRowPairsForRow(row);
+    if (complmarks) complMarkRowPairsForRow(row);
   }
   return oldbound;
 }
 
-double HighsDomain::doChangeBound(const HighsDomainChange& boundchg) {
-  if (boundchg.isRow) return doChangeRowBound(boundchg);
+double HighsDomain::doChangeBound(const HighsDomainChange& boundchg,
+                                  bool complmarks) {
+  if (boundchg.isRow) return doChangeRowBound(boundchg, complmarks);
 
   double oldbound;
 
@@ -2699,7 +2736,7 @@ double HighsDomain::doChangeBound(const HighsDomainChange& boundchg) {
   // implications AND backtrack restorations (a restored bound can re-arm a
   // pair rule, e.g. col_upper_[lam] popping back above 0 while the s side
   // stays tight).  Unconditional on infeasible_: bounds changed either way.
-  if (oldbound != boundchg.boundval) {
+  if (complmarks && oldbound != boundchg.boundval) {
     complMarkColDirty(boundchg.column);
     complMarkRowPairsForCol(boundchg.column);
   }
@@ -2890,6 +2927,7 @@ void HighsDomain::setDomainChangeStack(
 
   prevboundval_.clear();
   domchgstack_.clear();
+  complMarksLivePos_ = 0;
   domchgreason_.clear();
   domchgflags_.clear();
   branchPos_.clear();
@@ -2919,6 +2957,7 @@ void HighsDomain::setDomainChangeStack(
 
   prevboundval_.clear();
   domchgstack_.clear();
+  complMarksLivePos_ = 0;
   domchgreason_.clear();
   domchgflags_.clear();
   branchPos_.clear();
@@ -3046,6 +3085,7 @@ void HighsDomain::backtrackToGlobal() {
     markPropagateCut(domchgreason_[i]);
 
   domchgstack_.clear();
+  complMarksLivePos_ = 0;
   prevboundval_.clear();
   domchgreason_.clear();
   domchgflags_.clear();
@@ -3078,9 +3118,11 @@ HighsDomainChange HighsDomain::backtrack() {
     }
     if (prevpos != -1) domchgflags_[prevpos] &= ~kDomchgSuperseded;
 
-    // change back to global bound
+    // change back to global bound; an entry pushed after the last flag
+    // clearing still has its complementarity marks set
     doChangeBound({prevbound, domchgstack_[k].column,
-                   domchgstack_[k].boundtype, domchgstack_[k].isRow});
+                   domchgstack_[k].boundtype, domchgstack_[k].isRow},
+                  k < complMarksLivePos_);
 
     if (infeasible_ && infeasible_pos == k) {
       assert(old_infeasible);
@@ -3109,6 +3151,7 @@ HighsDomainChange HighsDomain::backtrack() {
 
   if (k < 0) {
     domchgstack_.clear();
+    complMarksLivePos_ = 0;
     prevboundval_.clear();
     domchgreason_.clear();
     domchgflags_.clear();
@@ -3118,6 +3161,7 @@ HighsDomainChange HighsDomain::backtrack() {
 
   HighsDomainChange backtrackboundchg = domchgstack_[k];
   domchgstack_.erase(domchgstack_.begin() + k, domchgstack_.end());
+  if (complMarksLivePos_ > k) complMarksLivePos_ = k;
   domchgreason_.resize(k);
   prevboundval_.resize(k);
   domchgflags_.resize(k);
@@ -3480,6 +3524,35 @@ void HighsDomain::complEnsureAdjacency() {
       std::fill(adj->colTouchesRowPair.begin(), adj->colTouchesRowPair.end(), 1);
     }
   }
+  if (!row_pairs.empty()) {
+    const HighsLp* mip = mipsolver->model_;
+    const auto& Astart = mip->a_matrix_.start_;
+    const auto& Aindex = mip->a_matrix_.index_;
+    adj->markStart.assign(numCol + 1, 0);
+    auto rowPairs = [&](HighsInt row) {
+      return validRow(row) ? adj->rowStart[row + 1] - adj->rowStart[row] : 0;
+    };
+    for (HighsInt c = 0; c < numCol; ++c) {
+      HighsInt n = adj->lamStart[c + 1] - adj->lamStart[c];
+      if (adj->colTouchesRowPair[c])
+        for (HighsInt k = Astart[c]; k < Astart[c + 1]; ++k)
+          n += rowPairs(Aindex[k]);
+      adj->markStart[c + 1] = adj->markStart[c] + n;
+    }
+    adj->markEntry.resize(adj->markStart[numCol]);
+    for (HighsInt c = 0; c < numCol; ++c) {
+      HighsInt pos = adj->markStart[c];
+      for (HighsInt i = adj->lamStart[c]; i < adj->lamStart[c + 1]; ++i)
+        adj->markEntry[pos++] = adj->lamEntry[i];
+      if (!adj->colTouchesRowPair[c]) continue;
+      for (HighsInt k = Astart[c]; k < Astart[c + 1]; ++k) {
+        const HighsInt row = Aindex[k];
+        if (!validRow(row)) continue;
+        for (HighsInt i = adj->rowStart[row]; i < adj->rowStart[row + 1]; ++i)
+          adj->markEntry[pos++] = adj->rowEntry[i];
+      }
+    }
+  }
   complAdj_ = std::move(adj);
   complPairDirty_.assign(pairs.size(), 0);
   complDirtyPairs_.clear();
@@ -3491,24 +3564,16 @@ void HighsDomain::complEnsureAdjacency() {
   complRowInpassHeap_.clear();
   complRowCursor_ = -1;
   complRowFullScan_ = true;
+  complMarksLivePos_ = (HighsInt)domchgstack_.size();
 }
 
 void HighsDomain::complMarkRowPairsForCol(HighsInt col) {
   if (!complAdj_ || complAdj_->num_row_pairs == 0) return;
   const ComplPairAdjacency& adj = *complAdj_;
   if (col < 0 || col >= adj.num_col) return;
-  for (HighsInt i = adj.lamStart[col]; i < adj.lamStart[col + 1]; ++i)
-    complMarkRowPair(adj.lamEntry[i]);
-  if (!adj.colTouchesRowPair[col]) return;
-  const HighsLp* mip = mipsolver->model_;
-  const HighsInt start = mip->a_matrix_.start_[col];
-  const HighsInt end = mip->a_matrix_.start_[col + 1];
-  for (HighsInt k = start; k < end; ++k) {
-    const HighsInt row = mip->a_matrix_.index_[k];
-    if (row < 0 || row >= adj.num_row) continue;
-    for (HighsInt i = adj.rowStart[row]; i < adj.rowStart[row + 1]; ++i)
-      complMarkRowPair(adj.rowEntry[i]);
-  }
+  // the lam pairs of col, then the pairs of every row of col (markEntry)
+  for (HighsInt i = adj.markStart[col]; i < adj.markStart[col + 1]; ++i)
+    complMarkRowPair(adj.markEntry[i]);
 }
 
 void HighsDomain::complMarkRowPairsForRow(HighsInt row) {
@@ -3524,6 +3589,15 @@ bool HighsDomain::propagateComplementarity() {
   const auto& row_pairs = mipsolver->model_->bilevel_.row_pairs;
   if (pairs.empty() && row_pairs.empty()) return false;
   if (infeasible_) return false;
+  // This call may clear dirty flags (and marks the changes it makes during
+  // its sweep, which it may consume again): from here on only entries pushed
+  // after it returns are known to have their marks set.
+  struct MarksLiveOnExit {
+    HighsDomain& d;
+    ~MarksLiveOnExit() {
+      d.complMarksLivePos_ = (HighsInt)d.domchgstack_.size();
+    }
+  } marks_live_on_exit{*this};
 
   // Node-level analogue of HPresolve::complementarityBoundTighten, using the
   // domain's own (node-local) bounds and incrementally maintained row

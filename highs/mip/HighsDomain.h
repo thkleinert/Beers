@@ -279,6 +279,10 @@ class HighsDomain {
 
     bool isActive() const { return domain != nullptr; }
 
+    // Both activity updates below are no-ops for a column without objective
+    // coefficient; the domain's updates skip the call for those.
+    bool hasCost(HighsInt col) const { return cost[col] != 0.0; }
+
     void updateActivityLbChange(HighsInt col, double oldbound, double newbound);
 
     void updateActivityUbChange(HighsInt col, double oldbound, double newbound);
@@ -356,6 +360,11 @@ class HighsDomain {
   Reason infeasible_reason;
   HighsInt infeasible_pos;
 
+  // markPropagate for a row whose queue flag is known to be clear; defined
+  // (forced inline) in HighsDomain.cpp for the activity updates' loops.
+  template <bool kMinActivityMoved>
+  void markPropagateUnqueued(HighsInt row);
+
   void updateActivityLbChange(HighsInt col, double oldbound, double newbound);
 
   void updateActivityUbChange(HighsInt col, double oldbound, double newbound);
@@ -370,9 +379,13 @@ class HighsDomain {
 
   void updateRedundantRows(HighsInt row);
 
-  double doChangeBound(const HighsDomainChange& boundchg);
+  // complmarks = false skips the complementarity dirty marks (backtrack()
+  // for an entry whose marks are known to be set, see complMarksLivePos_)
+  double doChangeBound(const HighsDomainChange& boundchg,
+                       bool complmarks = true);
   // Row-active branching helpers (mirror the column path for row bounds).
-  double doChangeRowBound(const HighsDomainChange& boundchg);
+  double doChangeRowBound(const HighsDomainChange& boundchg,
+                          bool complmarks = true);
   void changeRowBound(HighsDomainChange boundchg, Reason reason);
   // Current node-local bound / stack position for a domain change that may
   // target a row (isRow) or a column.
@@ -464,6 +477,12 @@ class HighsDomain {
     std::vector<HighsInt> rowStart, rowEntry;  // model row -> row-pair indices
     std::vector<HighsInt> lamStart, lamEntry;  // col -> row pairs where it is lam
     std::vector<uint8_t> colTouchesRowPair;    // col appears in a row with a pair
+    // col -> the row pairs complMarkRowPairsForCol marks, in its order: the
+    // pairs where col is lam, then the pairs of each row of col's column
+    // (matrix order).  Built from the same matrix as colTouchesRowPair; a
+    // row pair has one row, so the list has no repeats (R66: the walk over
+    // the column's rows was up to 16 % of the probe's apply + undo).
+    std::vector<HighsInt> markStart, markEntry;
   };
   std::shared_ptr<const ComplPairAdjacency> complAdj_;
   std::vector<uint8_t> complPairDirty_;
@@ -485,6 +504,13 @@ class HighsDomain {
   std::vector<HighsInt> complRowInpassHeap_;
   HighsInt complRowCursor_ = -1;
   bool complRowFullScan_ = true;
+  // Every stack entry at a position >= this was pushed after the last call
+  // that could clear dirty flags (propagateComplementarity, an adjacency
+  // rebuild): the marks its bound change made are all still set, so undoing
+  // it would mark nothing new and backtrack() skips its marks (R66).  Set to
+  // the stack size when such a call returns; lowered with the stack when it
+  // shrinks (whatever is pushed above the new top comes after that call).
+  HighsInt complMarksLivePos_ = 0;
 
   void complMarkRowPair(HighsInt p) {
     if (complRowPairDirty_[p]) return;
@@ -579,6 +605,7 @@ class HighsDomain {
         complRowInpassHeap_(other.complRowInpassHeap_),
         complRowCursor_(other.complRowCursor_),
         complRowFullScan_(other.complRowFullScan_),
+        complMarksLivePos_(other.complMarksLivePos_),
         col_lower_(other.col_lower_),
         col_upper_(other.col_upper_),
         row_lower_(other.row_lower_),
@@ -628,6 +655,7 @@ class HighsDomain {
     complRowInpassHeap_ = other.complRowInpassHeap_;
     complRowCursor_ = other.complRowCursor_;
     complRowFullScan_ = other.complRowFullScan_;
+    complMarksLivePos_ = other.complMarksLivePos_;
     col_lower_ = other.col_lower_;
     col_upper_ = other.col_upper_;
     row_lower_ = other.row_lower_;
