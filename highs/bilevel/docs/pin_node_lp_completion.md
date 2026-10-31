@@ -845,6 +845,34 @@ panels ran during lungo's ON arm: same-tree instances 1.5-2x and
 5-9 % slower); both were rerun on a box with at most 7 other busy CPUs
 and the loaded sets are archived as `results-300-54298fd40-loaded`.
 
+**Campaign `b8f29fa7c` (2026-10-31; R63 row-wise fixed export, R64 warm
+cleanup-lane cap floor 5000; `RESULTS-b8f29fa7c.md` in both campaign
+dirs; archive for comparison `results-300-54298fd40`).** Clean runs on
+both families (espresso loads 10-17 with R66's six solvers on other
+cores; lungo same-tree 152 instances 1.001, espresso 73 at 0.986):
+0 stop-the-line, solved 139 / 138 (espresso ON / OFF) and 245 / 241
+(lungo), as before.
+
+| family | OFF/ON total | OFF/ON B&B | ON-OLD/ON total | ON-OLD/ON B&B | OFF-OLD/OFF |
+|---|---|---|---|---|---|
+| espresso (155) | 1.244 | 1.232 | 1.006 | 1.004 | 1.001 |
+| lungo (264) | 1.244 | 1.215 | 0.994 | 0.997 | 1.002 |
+
+Neutral at scale on the geomeans (inside the +-2 % drift), with R64's
+targets moving as its panel predicted at timeout: air05-0.5 nodes
+2542 -> 3382 and gap 7.49 -> 6.94 %, cmflsp50 1588 -> 2484 (gap flat),
+air04 497 -> 1006, air03-0.1 gap 6.17 -> 4.83 %, nursesched-medium
+3575 -> 3857 (lungo) and 3047 -> 3669 (espresso), co-100 206 -> 287
+(gap flat), mod010 gap 0.14 -> 0.12 / 0.13, l152lav-0.5 0.05 -> 0.02,
+enigma 20.05 -> 18.62; R63's sp98ic nodes +14 %, sp97ar -12 % (gap
+flat; capped big-LP node counts resolve 2-4 % only with more seeds).
+Watch items: nexp-150-20-8-5 nodes 36782 -> 28248 (lungo) and
+33433 -> 27423 (espresso) at gap 0.01 % in both families; eilB101
+B&B 1.333 on a moved tree (1041 -> 1465 nodes; R64's panel had it at
+0.976, 1 / 1); s250r10 91 -> 54 nodes on espresso at the same gap.
+ACCEPTED; R66 (bitwise) is in the tip since `877c09eb4` and rides
+along with the next tree-changing merge.
+
 | contrast | espresso total | espresso B&B | lungo total | lungo B&B |
 |---|---|---|---|---|
 | OFF / ON | 1.237 | 1.231 | 1.254 | 1.219 |
