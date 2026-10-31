@@ -1337,6 +1337,46 @@ class DualSimplex {
   DualState state_;
   DualState expandScratch_;  // activation of lean checkpoints
   std::vector<uint8_t> activateDiff_;  // n + m: activation's per-variable diff flags
+  // R69: incremental bound / cost difference lists of lean checkpoints.
+  // When diffValid_, diffBound* / diffCost* are the difference lists of
+  // the live state's bounds and costs against the loaded model (table
+  // diffVersion_) as of the last checkpoint or activation, and diffDirty_
+  // lists every variable a bound or cost writer touched since
+  // (noteBoundCost).  A variable outside diffDirty_ has the bits the lists
+  // say (its listed entry, or the model's), so the next checkpoint's
+  // lists are the old lists with the dirty variables re-compared: exactly
+  // the lists of the full O(n + m) scan, in the same ascending order.
+  // Cost shifts and entry perturbations are not noted: their removal
+  // writes the base cost back, so a shift from a cost with the base's bits
+  // changes nothing once undone; a shift from other bits is noted, and
+  // shifts outstanding at a checkpoint or activation are re-compared then
+  // and noted for the next one.  Wholesale writers (load, phase 1, cold
+  // full bounds, row events) drop the lists; the next checkpoint scans in
+  // full and keeps its lists.
+  std::vector<int32_t> diffDirty_;
+  std::vector<uint8_t> diffFlag_;  // n + m: member of diffDirty_
+  std::vector<int32_t> diffBoundIdx_, diffCostIdx_;
+  std::vector<double> diffBoundLower_, diffBoundUpper_, diffCostValue_;
+  bool diffValid_ = false;
+  uint64_t diffVersion_ = 0;  // lp_.version() the lists refer to
+  void noteBoundCost(int v) {
+    if (diffValid_ && !diffFlag_[size_t(v)]) {
+      diffFlag_[size_t(v)] = 1;
+      diffDirty_.push_back(v);
+    }
+  }
+  void clearDiffDirty() {
+    for (int32_t v : diffDirty_) diffFlag_[size_t(v)] = 0;
+    diffDirty_.clear();
+  }
+  void dropDiffLists() {
+    if (!diffValid_) return;
+    clearDiffDirty();
+    diffValid_ = false;
+  }
+  // The lists of checkpoint cp become the live state's (after cp was
+  // written from it, or installed into it).
+  void keepDiffLists(const Checkpoint& cp);
   RatioTest ratio_;
   // n + m scaled LP costs (logicals 0): the loaded model's, changed by cost
   // edits (state: checkpointed as a diff list, restored by activate).

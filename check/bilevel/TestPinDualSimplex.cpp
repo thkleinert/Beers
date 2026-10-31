@@ -2060,6 +2060,13 @@ void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs)
         }
       checkResult(rtag, md, ds, wr, ref, inf, st);
       if (wr.status == PinStatus::kUnreliable) break;  // state invalid
+      {
+        // R69: every round's checkpoint (incremental bound / cost lists
+        // after cost and bound edits) expands to the live state.
+        Checkpoint cpRound;
+        ds.checkpoint(cpRound);
+        check(statesEqual(ds.state(), expanded(ds, cpRound)), rtag + " checkpoint round trip");
+      }
       if (!haveMid && wr.status == PinStatus::kOptimal && round >= 2) {
         ds.checkpoint(cpMid);
         check(statesEqual(ds.state(), expanded(ds, cpMid)), rtag + " lean checkpoint round trip (edited costs)");
@@ -3613,6 +3620,10 @@ void rowEventFuzzTrial(std::mt19937& rng, const EtaConfig& cfg, const std::strin
     } else if (e < 0.55) {
       saved.emplace_back(new Saved);
       ds.checkpoint(saved.back()->cp);
+      // R69: the checkpoint's bound / cost lists are kept incrementally
+      // across row events; the expansion must be the live state.
+      if (ds.state().valid)
+        check(statesEqual(ds.state(), expanded(ds, saved.back()->cp)), stag + " checkpoint round trip");
       saved.back()->md = M.md;
       continue;
     } else if (e < 0.68 && !saved.empty()) {
