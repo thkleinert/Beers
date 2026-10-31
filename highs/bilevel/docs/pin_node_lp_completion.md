@@ -1142,6 +1142,24 @@ is now 7 % of B&B (short-row arithmetic, the remaining candidate scan,
 apply / undo); sp97ar has no bitwise item above 1 % left; the open-pair
 list lives on the worker and the watch on the domain, so a worker must
 keep its domain (single-thread default; a domain copy resets the watch).
+R70 (`R70-nexp-node-loss.md`, diagnosis, no code): the nexp-150-20-8-5
+node loss of campaign `b8f29fa7c` is R64's warm cap floor, seed-robust
+(paired panel seeds 0-4, old vs shipped R64 binary: nodes 0.63-0.77,
+geomean 0.71) and free at 300 s: primal 7817 / dual 7816 / gap 0.0128 %
+identical in all ten panel runs and all four campaign logs, both bounds
+in place after 6-7 s and never moving. Mechanism: cleanup solves per
+node (0.845 / 0.847) and LP iterations per node (1.88 / 2.00) are
+unchanged, so the returned vertices do not change the branching; the
+loss is cleanup-lane time (140 -> 182 s of B&B): the old code capped
+~950 solves (3 %) at 1000 iterations and finished them natively for
+~41 s, the new code caps ~150 but doubles the lane iterations per solve
+(52 -> 114, +80 s lane time, -39 s native), at a similar per-iteration
+cost (58 vs 68 us). nexp is the instance where the native finish beats
+the lane past 1000 iterations, the inverse of air05 / cmflsp50. R63 is
+cleared (the old binary contains it and reproduces the old node count).
+Option, not run: a floor applied only where the native finish is
+expensive (needs a census against air05 / cmflsp50 first); accepted for
+now as the price of R64's gains there.
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
