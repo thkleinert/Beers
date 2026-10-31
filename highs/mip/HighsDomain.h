@@ -512,6 +512,78 @@ class HighsDomain {
   // shrinks (whatever is pushed above the new top comes after that call).
   HighsInt complMarksLivePos_ = 0;
 
+  // Anchored scans of long model rows (R68).  A model row of at least
+  // kAnchoredRowMinLen entries whose scanned sides each have exactly one
+  // infinite contribution deduces only on those entries, yet propagate()
+  // walked the whole row for them and for its capacity threshold (on
+  // sp98ic_0_100 one 11405-entry row took 96 % of the lambda-probe's scanned
+  // entries and never deduced anything).  For such a row the domain keeps,
+  // per anchor state (stack size q, taken just below the last branching),
+  // the row's capacity threshold, a witness column (an unfixed entry
+  // attaining it), and its infinite contributions per side.  A later scan
+  // at stack size T, with the stack never below q in between, differs from
+  // the anchor state only in the columns of stack[q, T): the threshold is
+  // the anchor's maximum extended by those entries (a maximum, so exact and
+  // order-free, while the witness is not among them), and the single
+  // infinite entry of each scanned side is found among the anchor's and
+  // those entries and handed to propagateRowUpper / propagateRowLower as a
+  // one-entry row, which runs that entry's code of the full scan.  Anything
+  // else (no valid anchor, the witness changed, more than two infinite
+  // entries at the anchor, a candidate count other than one, a delta walk
+  // over a quarter of the row) scans the row in full and re-anchors it.
+  struct AnchoredRow {
+    HighsInt q = -1;        // anchor stack size; -1: no valid anchor
+    double cap = 0.0;       // capacity threshold at the anchor state
+    HighsInt witness = -1;  // column keeping cap exact; -1: no unfixed entry
+    HighsInt ninfmin = 0;   // infinite contributions at q (3: more than 2)
+    HighsInt ninfmax = 0;
+    HighsInt infmincol[2] = {-1, -1};
+    HighsInt infmaxcol[2] = {-1, -1};
+    double infminval[2] = {0.0, 0.0};
+    double infmaxval[2] = {0.0, 0.0};
+  };
+  static constexpr HighsInt kAnchoredRowMinLen = 1024;
+  // per model row: index into anchoredRows_ or -1; built lazily, never
+  // copied (a copy re-anchors)
+  std::vector<HighsInt> anchoredRowId_;
+  std::vector<AnchoredRow> anchoredRows_;
+  // largest anchor among the valid ones (-1: none), for backtrack()
+  HighsInt anchoredMaxQ_ = -1;
+  // re-anchoring scratch: column -> slot in anchoredOv_ (or -1)
+  std::vector<HighsInt> anchoredColSlot_;
+  struct AnchoredOverride {
+    HighsInt col;
+    double lb, ub;
+    bool lbset, ubset;
+  };
+  std::vector<AnchoredOverride> anchoredOv_;
+  void anchoredRowsClear() {
+    anchoredRowId_.clear();
+    anchoredRows_.clear();
+    anchoredMaxQ_ = -1;
+  }
+  // the stack was rewritten without restoring bounds: every anchor is void
+  void anchoredRowsInvalidate() {
+    for (AnchoredRow& a : anchoredRows_) a.q = -1;
+    anchoredMaxQ_ = -1;
+  }
+  // the stack shrank to newsize: anchors above it are void
+  void anchoredRowsBacktracked(HighsInt newsize) {
+    if (anchoredMaxQ_ <= newsize) return;
+    anchoredMaxQ_ = -1;
+    for (AnchoredRow& a : anchoredRows_) {
+      if (a.q > newsize) a.q = -1;
+      anchoredMaxQ_ = std::max(anchoredMaxQ_, a.q);
+    }
+  }
+  bool anchoredRowScan(HighsInt row, bool propRowBoth,
+                       HighsDomainChange* boundchgs, HighsInt& nup,
+                       HighsInt& nlo);
+  bool anchoredRowLookup(HighsInt row, const AnchoredRow& a, bool upscan,
+                         bool loscan, double& cap, HighsInt& ucol,
+                         double& uval, HighsInt& lcol, double& lval) const;
+  void anchoredRowRebuild(HighsInt row, AnchoredRow& a);
+
   void complMarkRowPair(HighsInt p) {
     if (complRowPairDirty_[p]) return;
     complRowPairDirty_[p] = 1;
@@ -656,6 +728,7 @@ class HighsDomain {
     complRowCursor_ = other.complRowCursor_;
     complRowFullScan_ = other.complRowFullScan_;
     complMarksLivePos_ = other.complMarksLivePos_;
+    anchoredRowsClear();
     col_lower_ = other.col_lower_;
     col_upper_ = other.col_upper_;
     row_lower_ = other.row_lower_;
