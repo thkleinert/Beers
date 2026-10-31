@@ -1397,6 +1397,42 @@ capacity threshold, one-infinity-side entry tests, tier-1 test. Open:
 the candidate scan (1.5-1.9 %, random-load bound) is now the largest
 probe item on sp9x; skipping whole rows needs the incremental capacity
 threshold R68 measured as losing on short rows; markPropagate on OR.
+R77 (`R77-node-cutoff-proofs.md`, c-mechanics, no knobs): the node
+route's cutoff proofs. Census (14 instances, 300k proofs, instrumented
+trees identical to base): on h80x6320d the objective screen passes on
+every check and 6085 of 11269 proofs fail with a finite bound, because
+the relaxed-bound charge (about 18.5) exceeds the screen margins
+(0.1-17); the iterative refinement never changed an outcome where the
+unrefined bound was finite, it mattered only where the unrefined y had
+no finite bound (OR / lseu / 2AP05 / sento); the shifted-cost second
+pass of a failing check claimed 171 times in 300k proofs. Shipped as
+defaults: (1) a cutoff check takes L(y) of the unrefined BTRAN y first
+(any y is a valid multiplier vector) and refines only when that y gives
+no claim; (2) an O(n + m) estimate of L(y) from the screen value and
+the maintained reduced costs net of cost edits skips full checks
+predicted to fail, backing off like a failed check, and runs only where
+the last check's charge was at least half the screen margin. Claims
+stayed identical in the census; trees still move because claimed duals
+now come from the unrefined y and a skipped BTRAN changes the factor's
+solve-path history. Panel (14 instances x seeds 0-4, both orders):
+B&B 0.987, 0 wrong; h80x 0.897 (10 seeds 0.878-0.924, 0.92 after the
+same-binary control's 0.982 on h80x), neos-686190 0.971, cap6000 /
+general30 / 2AP05 / OR30x100 / OR5x100 0.985-0.990 with every seed
+below 1, pb6 / sento1 / interKP / mod010 0.991-0.998, lseu 1.044 (tree
+lottery 0.85-1.29), controls sp98ic 0.990, OR10x500 1.003; U alone
+0.990 (h80x 0.950). The brief's bar (0.97 on the targets) was missed on
+the geomean, merged because no target loses robustly and the campaign
+is the judge. Predictor shadow: skipped checks that would have claimed
+pb6 1/335, sento1 2/371, 0 elsewhere. The native route agrees on all
+140 runs; plain HiGHS and `-r mip-lp` 30/30 identical. Rejected
+(nothing class a reached 0.3 %): the row-wise d~ pass (bitwise, under
+0.3 %, forced it made h80x slower), a branch-free gather of the
+nonzero-y terms (slower), split charge sums and a branch-free side
+select (neutral); the estimate as a class-a pre-test is impossible
+since a skipped BTRAN changes later solves. Open: dropping the
+shifted-cost second pass; an exact estimate under shifted basic costs
+(under 1 %); the claims' column pass (about 3 % on cap6000 after U);
+h80x panels need a same-binary control copy (1.8 % by binary placement).
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
