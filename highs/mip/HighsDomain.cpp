@@ -2659,7 +2659,8 @@ void HighsDomain::computeRowActivities() {
   }
 }
 
-double HighsDomain::doChangeRowBound(const HighsDomainChange& boundchg) {
+double HighsDomain::doChangeRowBound(const HighsDomainChange& boundchg,
+                                     bool complmarks) {
   // boundchg.column is a row index here.  Row-bound tightenings do not alter
   // column activities; they constrain the row and are flushed to the LP (and,
   // once wired, drive row -> column propagation).  We only record the change
@@ -2685,13 +2686,14 @@ double HighsDomain::doChangeRowBound(const HighsDomainChange& boundchg) {
       propagateflags_[row] = 1;
       propagateinds_.push_back(row);
     }
-    complMarkRowPairsForRow(row);
+    if (complmarks) complMarkRowPairsForRow(row);
   }
   return oldbound;
 }
 
-double HighsDomain::doChangeBound(const HighsDomainChange& boundchg) {
-  if (boundchg.isRow) return doChangeRowBound(boundchg);
+double HighsDomain::doChangeBound(const HighsDomainChange& boundchg,
+                                  bool complmarks) {
+  if (boundchg.isRow) return doChangeRowBound(boundchg, complmarks);
 
   double oldbound;
 
@@ -2726,7 +2728,7 @@ double HighsDomain::doChangeBound(const HighsDomainChange& boundchg) {
   // implications AND backtrack restorations (a restored bound can re-arm a
   // pair rule, e.g. col_upper_[lam] popping back above 0 while the s side
   // stays tight).  Unconditional on infeasible_: bounds changed either way.
-  if (oldbound != boundchg.boundval) {
+  if (complmarks && oldbound != boundchg.boundval) {
     complMarkColDirty(boundchg.column);
     complMarkRowPairsForCol(boundchg.column);
   }
@@ -2917,6 +2919,7 @@ void HighsDomain::setDomainChangeStack(
 
   prevboundval_.clear();
   domchgstack_.clear();
+  complMarksLivePos_ = 0;
   domchgreason_.clear();
   domchgflags_.clear();
   branchPos_.clear();
@@ -2946,6 +2949,7 @@ void HighsDomain::setDomainChangeStack(
 
   prevboundval_.clear();
   domchgstack_.clear();
+  complMarksLivePos_ = 0;
   domchgreason_.clear();
   domchgflags_.clear();
   branchPos_.clear();
@@ -3073,6 +3077,7 @@ void HighsDomain::backtrackToGlobal() {
     markPropagateCut(domchgreason_[i]);
 
   domchgstack_.clear();
+  complMarksLivePos_ = 0;
   prevboundval_.clear();
   domchgreason_.clear();
   domchgflags_.clear();
@@ -3105,9 +3110,11 @@ HighsDomainChange HighsDomain::backtrack() {
     }
     if (prevpos != -1) domchgflags_[prevpos] &= ~kDomchgSuperseded;
 
-    // change back to global bound
+    // change back to global bound; an entry pushed after the last flag
+    // clearing still has its complementarity marks set
     doChangeBound({prevbound, domchgstack_[k].column,
-                   domchgstack_[k].boundtype, domchgstack_[k].isRow});
+                   domchgstack_[k].boundtype, domchgstack_[k].isRow},
+                  k < complMarksLivePos_);
 
     if (infeasible_ && infeasible_pos == k) {
       assert(old_infeasible);
@@ -3136,6 +3143,7 @@ HighsDomainChange HighsDomain::backtrack() {
 
   if (k < 0) {
     domchgstack_.clear();
+    complMarksLivePos_ = 0;
     prevboundval_.clear();
     domchgreason_.clear();
     domchgflags_.clear();
@@ -3145,6 +3153,7 @@ HighsDomainChange HighsDomain::backtrack() {
 
   HighsDomainChange backtrackboundchg = domchgstack_[k];
   domchgstack_.erase(domchgstack_.begin() + k, domchgstack_.end());
+  if (complMarksLivePos_ > k) complMarksLivePos_ = k;
   domchgreason_.resize(k);
   prevboundval_.resize(k);
   domchgflags_.resize(k);
@@ -3547,6 +3556,7 @@ void HighsDomain::complEnsureAdjacency() {
   complRowInpassHeap_.clear();
   complRowCursor_ = -1;
   complRowFullScan_ = true;
+  complMarksLivePos_ = (HighsInt)domchgstack_.size();
 }
 
 void HighsDomain::complMarkRowPairsForCol(HighsInt col) {
@@ -3571,6 +3581,15 @@ bool HighsDomain::propagateComplementarity() {
   const auto& row_pairs = mipsolver->model_->bilevel_.row_pairs;
   if (pairs.empty() && row_pairs.empty()) return false;
   if (infeasible_) return false;
+  // This call may clear dirty flags (and marks the changes it makes during
+  // its sweep, which it may consume again): from here on only entries pushed
+  // after it returns are known to have their marks set.
+  struct MarksLiveOnExit {
+    HighsDomain& d;
+    ~MarksLiveOnExit() {
+      d.complMarksLivePos_ = (HighsInt)d.domchgstack_.size();
+    }
+  } marks_live_on_exit{*this};
 
   // Node-level analogue of HPresolve::complementarityBoundTighten, using the
   // domain's own (node-local) bounds and incrementally maintained row

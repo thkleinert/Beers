@@ -378,9 +378,13 @@ class HighsDomain {
 
   void updateRedundantRows(HighsInt row);
 
-  double doChangeBound(const HighsDomainChange& boundchg);
+  // complmarks = false skips the complementarity dirty marks (backtrack()
+  // for an entry whose marks are known to be set, see complMarksLivePos_)
+  double doChangeBound(const HighsDomainChange& boundchg,
+                       bool complmarks = true);
   // Row-active branching helpers (mirror the column path for row bounds).
-  double doChangeRowBound(const HighsDomainChange& boundchg);
+  double doChangeRowBound(const HighsDomainChange& boundchg,
+                          bool complmarks = true);
   void changeRowBound(HighsDomainChange boundchg, Reason reason);
   // Current node-local bound / stack position for a domain change that may
   // target a row (isRow) or a column.
@@ -499,6 +503,13 @@ class HighsDomain {
   std::vector<HighsInt> complRowInpassHeap_;
   HighsInt complRowCursor_ = -1;
   bool complRowFullScan_ = true;
+  // Every stack entry at a position >= this was pushed after the last call
+  // that could clear dirty flags (propagateComplementarity, an adjacency
+  // rebuild): the marks its bound change made are all still set, so undoing
+  // it would mark nothing new and backtrack() skips its marks (R66).  Set to
+  // the stack size when such a call returns; lowered with the stack when it
+  // shrinks (whatever is pushed above the new top comes after that call).
+  HighsInt complMarksLivePos_ = 0;
 
   void complMarkRowPair(HighsInt p) {
     if (complRowPairDirty_[p]) return;
@@ -593,6 +604,7 @@ class HighsDomain {
         complRowInpassHeap_(other.complRowInpassHeap_),
         complRowCursor_(other.complRowCursor_),
         complRowFullScan_(other.complRowFullScan_),
+        complMarksLivePos_(other.complMarksLivePos_),
         col_lower_(other.col_lower_),
         col_upper_(other.col_upper_),
         row_lower_(other.row_lower_),
@@ -642,6 +654,7 @@ class HighsDomain {
     complRowInpassHeap_ = other.complRowInpassHeap_;
     complRowCursor_ = other.complRowCursor_;
     complRowFullScan_ = other.complRowFullScan_;
+    complMarksLivePos_ = other.complMarksLivePos_;
     col_lower_ = other.col_lower_;
     col_upper_ = other.col_upper_;
     row_lower_ = other.row_lower_;
