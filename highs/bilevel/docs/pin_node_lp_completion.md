@@ -1368,6 +1368,35 @@ most 5 %). Re-measured open items: R61 FT on neos-686190's probe is
 a root-probe total-time item (about 2 % of total); R66's queue
 predicate is inside the probe apply bucket; sp98ic's probe is 7.6 %
 (row scans 3.5, candidate scan 1.5).
+R74 (`R74-probe-scan-arithmetic.md`, bitwise, measured neutral, code
+not merged): the probe's remaining row-scan cost on sp98ic / sp97ar.
+Census at the tip (seed 0, 80k / 60k nodes): probe 7.4 / 6.8 % of B&B;
+row scans 2.7 / 1.6 % of which HighsCDouble arithmetic 1.15 / 0.48 s;
+candidate scan 1.5 / 1.9 %; complementarity propagation 0.6 / 0.7 %;
+apply / undo 0.6 / 0.8 %; R66's queue predicate 0.1 % here (it matters
+only on OR). No scanned column is integral. Of the entries reaching
+the HighsCDouble path, 93 % (sp98ic, 70.2M) and 78 % (sp97ar, 19.7M)
+were then rejected by adjustedUb / adjustedLb's 1000-feastol window.
+Built: the range pre-test also proves that window rejection for
+continuous columns with finite range (including the snap to the
+opposite bound), skipping only entries the full computation rejects.
+Shadow 0 mismatches on 21 instances; 75/75 lp-lp, 14/14 mip-lp, 22/22
+plain HiGHS identical; scan time sp98ic 3.34 -> 2.07 s (1 % of B&B).
+Paired both-orders panel: sp98ic 1.000 over 20 seeds, sp97ar 1.005,
+OR10x500 0.990, all 60 instance-seeds 1.000, control 0.999, 60/60
+trees identical. Wall-neutral, so under the value rule the code stays
+on branch `feat/pin-node-lp-r74` (pushed) and only the census and
+verdict are merged into `lambda_probe_propagation.md` and
+`measured_negatives.md`. Lesson: sampler shares overstate what
+removing arithmetic buys in load-bound loops (the double-double work
+overlapped the column-bound loads); check such ceilings with a small
+paired panel before building. Not built (ceilings under 1 %): compact
+open-pair records 0.4-0.5 %, a coefficient map for the anchored long
+row 0.3 %, the complementarity-propagation heap 0.2-0.3 %, fused
+capacity threshold, one-infinity-side entry tests, tier-1 test. Open:
+the candidate scan (1.5-1.9 %, random-load bound) is now the largest
+probe item on sp9x; skipping whole rows needs the incremental capacity
+threshold R68 measured as losing on short rows; markPropagate on OR.
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp

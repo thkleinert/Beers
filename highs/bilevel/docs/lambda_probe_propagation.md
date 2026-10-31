@@ -402,7 +402,16 @@ runs per code it gave sp98ic 0.773, all 11 instances 0.980, 55/55
 identical.)  Not built: see
 [measured negatives](measured_negatives.md) (R68).
 
-### The acceptance window in the range pre-test (R74, bitwise, no knob)
+### The acceptance window in the range pre-test (R74, bitwise, measured neutral, not merged)
+
+**Verdict.** The change below (commit `63b1906cc` on branch
+`feat/pin-node-lp-r74`) is bitwise and knob-free, but wall-neutral: B&B
+1.000 on sp98ic over 20 seeds and 1.005 on sp97ar, within the control's
+noise. Under the programme's rule that a lever is kept only when it adds
+value it is not merged; the census and the panel are kept here because
+they bound what any arithmetic-only scan lever can buy on these models
+(the scans are load-bound per visited entry, so only visiting fewer
+entries pays).
 
 After R68 the probe was about 7 % of sp98ic's B&B and 6-7 % of sp97ar's.
 R74 measured what is left of it with R68's sampler (phase tags, inline
