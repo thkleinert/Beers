@@ -440,8 +440,8 @@ every update -- and its ceiling is bounded by the plain-double one above plus
 the per-entry bookkeeping a lazy scheme would replace by its own.  **Batching
 a probe pass's apply / undo**: same argument (the sequence of HighsCDouble
 operations per row is the result).  **A struct-of-row-state layout** (one
-cache line per row for activities, counts, capacity, flags): not measured; it
-touches every user of the activity arrays.
+cache line per row for activities, counts, capacity, flags): measured in R65
+(below) -- 3.0-9.8 % of apply + undo, not built.
 
 ### Node-queue bound keys and the reduced domain stack (R62, 2026-10-30)
 
@@ -476,6 +476,43 @@ next key's side in `unlink_domchgs`** (the swap-remove's back-pointer write
 lands in another node's link vector, 2-3 cache misses per key: unlink is
 1.2 % of neos-686190, 0.5 % of nw04 after the flat keys) -- ceiling under
 the 2 % noise floor.
+
+### Row-state layout for the probe's activity updates (R65, 2026-10-31)
+
+Measured, not built (`~/benchmarks/pin-node-lp-20261018/reports/R65-probe-row-layout.md`;
+recorder `rec.patch`, replay `replay.cpp` under `~/benchmarks/pin-node-lp-20261018/r65/scripts/`).
+R46 / R60 left one candidate for the λ-probe's apply / undo: keep a row's
+activity state (both HighsCDouble activities, both infinity counts, capacity
+threshold, queue flag, model and node row bounds) in one record instead of
+eight arrays, so that an entry of a long stationarity dual column touches one
+or two cache lines instead of six to eight.  A recorder captured 78-200 real
+probe passes per instance (row-state snapshot, every activity update with its
+bound move, the scans' queue clears, capacity writes and renormalizations,
+node row-bound changes; seed 0 of OR10x500-0.50_10.dat-50, OR5x500-0.50_3.dat-50,
+OR5x250-0.25_2.dat-50, OR30x500-0.50_5.dat-0) and a stand-alone replay ran
+HighsDomain's update loop and `markPropagate` over them with seven layouts
+(48-, 64- and 128-byte records with different field sets), same arithmetic
+in the same order: the end state of every pass hashed identical to the
+solver's (556 / 556 passes, every layout).  **The state is cache-resident**:
+509-1034 rows (40-82 KB of row state), 200-570 distinct rows per pass, and
+evicting 256 MB before each pass changed nothing (cold = warm within 1-2 %).
+**Best layout (128-byte record with every field): 0.85-0.90 of the current
+loop's cycles in one build, 0.93-0.95 in two others** (adding layouts to the
+binary or marking the update non-inline, as it is in the solver, moved the
+records' advantage by 6-9 points: inlining, not layout).  The 64-byte
+variants (activity quad + capacity + model bounds; + node bounds; + queue
+flag) gave 0.88-0.98.  In the solver (rdtsc, corrected by the instrument's
+own B&B overhead) apply + undo is 15-28 % of B&B and the replayed entry loop
+53-63 % of it (the rest: objective propagation, `changeBound`,
+`doChangeBound`, `backtrack`, complementarity marks), so the best record
+saves 5.5-9.8 % of apply + undo (0.8-2.5 % of B&B) in the most favourable
+build and 3.0-4.6 % with the non-inline update -- against the 25 % threshold set in R60.  Not built: a
+change to every activity accessor in `HighsDomain` for a gain under the
+panel noise.  This closes R46's premise that the per-entry cost is the
+multi-array row state: at 19-33 cycles per forward entry and 15-18 per undo
+entry on L1 / L2-resident data, the loop is bound by its dependent
+HighsCDouble updates, comparisons and the `markPropagate` call, not by where
+the fields live.
 
 ### Fixed per-solve costs on large KKT node LPs (R63, 2026-10-30)
 
@@ -1690,6 +1727,11 @@ they are not re-reported.
   experiment; there is nothing to carry. (On drayage each aux call does pay a second,
   unscaled cleanup solve of 34-56 iterations with about 1 ms of setup; removing it would
   change results, not just speed.)
+- **"The λ-probe's apply / undo is bound by the per-entry row state spread over separate
+  arrays"** (R46 / R60). R65 replayed recorded OR probe passes against struct-of-row layouts:
+  the row state is cache-resident (40-82 KB) and the best record cuts the entry loop's cycles
+  by 5-15 %, i.e. 3-10 % of apply + undo. The loop is bound by its own dependent arithmetic
+  and checks, not by the layout.
 
 ---
 
