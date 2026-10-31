@@ -356,6 +356,10 @@ class HighsDomain {
   Reason infeasible_reason;
   HighsInt infeasible_pos;
 
+  // markPropagate for a row whose queue flag is known to be clear; defined
+  // (forced inline) in HighsDomain.cpp for the activity updates' loops.
+  void markPropagateUnqueued(HighsInt row);
+
   void updateActivityLbChange(HighsInt col, double oldbound, double newbound);
 
   void updateActivityUbChange(HighsInt col, double oldbound, double newbound);

@@ -24,6 +24,12 @@
 #include "mip/HighsMipSolverData.h"
 #include "bilevel/data/env_flag.hpp"
 
+#if defined(__GNUC__) || defined(__clang__)
+#define HIGHS_DOMAIN_FORCE_INLINE inline __attribute__((always_inline))
+#else
+#define HIGHS_DOMAIN_FORCE_INLINE inline
+#endif
+
 #ifndef NDEBUG
 // The incremental activity update and computeMin/MaxActivity sum the same row
 // in different orders, so they agree only to ROUNDING -- not to an absolute
@@ -1989,6 +1995,35 @@ void HighsDomain::propagateRowBoth(
   if (capacity) *capacity = cap;
 }
 
+// markPropagate's test for a row whose queue flag is clear.  The activity
+// updates check the flag before they ask, so their per-entry loops call this
+// directly; it is forced inline there (as a call it was 9-11 % of the probe's
+// apply + undo on the OR cells, R66).  Same test, same order, same queue.
+HIGHS_DOMAIN_FORCE_INLINE void HighsDomain::markPropagateUnqueued(
+    HighsInt row) {
+  // Use node-local row bounds (equal to the model bounds unless row-active
+  // branching tightened this row) so a tightened row keeps re-propagating.
+  const double rowlower = row_lower_[row];
+  const double rowupper = row_upper_[row];
+  bool proplower =
+      rowlower != -kHighsInf &&
+      (activitymininf_[row] != 0 ||
+       activitymin_[row] < rowlower - mipsolver->mipdata_->feastol) &&
+      (activitymaxinf_[row] == 1 ||
+       (double(activitymax_[row]) - rowlower) <= capacityThreshold_[row]);
+  bool propupper =
+      rowupper != kHighsInf &&
+      (activitymaxinf_[row] != 0 ||
+       activitymax_[row] > rowupper + mipsolver->mipdata_->feastol) &&
+      (activitymininf_[row] == 1 ||
+       (rowupper - double(activitymin_[row])) <= capacityThreshold_[row]);
+
+  if (proplower || propupper) {
+    propagateinds_.push_back(row);
+    propagateflags_[row] = 1;
+  }
+}
+
 void HighsDomain::updateThresholdLbChange(HighsInt col, double newbound,
                                           double val, double& threshold) const {
   if (newbound != col_upper_[col]) {
@@ -2118,7 +2153,7 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
       if (activitymininf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
           mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf)
-        markPropagate(mip->a_matrix_.index_[i]);
+        markPropagateUnqueued(mip->a_matrix_.index_[i]);
     } else {
       // Infinity-removal mark: see updateActivityLbChange's first branch.
       const HighsInt ninf_before_b = activitymaxinf_[mip->a_matrix_.index_[i]];
@@ -2171,7 +2206,7 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
       if (activitymaxinf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
           mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf)
-        markPropagate(mip->a_matrix_.index_[i]);
+        markPropagateUnqueued(mip->a_matrix_.index_[i]);
     }
   }
 
@@ -2307,7 +2342,7 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
       if (activitymaxinf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
           mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf) {
-        markPropagate(mip->a_matrix_.index_[i]);
+        markPropagateUnqueued(mip->a_matrix_.index_[i]);
         // propagateflags_[mip->a_matrix_.index_[i]] = 1;
         // propagateinds_.push_back(mip->a_matrix_.index_[i]);
       }
@@ -2363,7 +2398,7 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
       if (activitymininf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
           mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf) {
-        markPropagate(mip->a_matrix_.index_[i]);
+        markPropagateUnqueued(mip->a_matrix_.index_[i]);
         // propagateflags_[mip->a_matrix_.index_[i]] = 1;
         // propagateinds_.push_back(mip->a_matrix_.index_[i]);
       }
@@ -2531,31 +2566,7 @@ void HighsDomain::markPropagateCut(Reason reason) {
 }
 
 void HighsDomain::markPropagate(HighsInt row) {
-  if (!propagateflags_[row]) {
-    // Use node-local row bounds (equal to the model bounds unless row-active
-    // branching tightened this row) so a tightened row keeps re-propagating.
-    const double rowlower = row_lower_[row];
-    const double rowupper = row_upper_[row];
-    bool proplower = rowlower != -kHighsInf &&
-                     (activitymininf_[row] != 0 ||
-                      activitymin_[row] <
-                          rowlower - mipsolver->mipdata_->feastol) &&
-                     (activitymaxinf_[row] == 1 ||
-                      (double(activitymax_[row]) - rowlower) <=
-                          capacityThreshold_[row]);
-    bool propupper = rowupper != kHighsInf &&
-                     (activitymaxinf_[row] != 0 ||
-                      activitymax_[row] >
-                          rowupper + mipsolver->mipdata_->feastol) &&
-                     (activitymininf_[row] == 1 ||
-                      (rowupper - double(activitymin_[row])) <=
-                          capacityThreshold_[row]);
-
-    if (proplower || propupper) {
-      propagateinds_.push_back(row);
-      propagateflags_[row] = 1;
-    }
-  }
+  if (!propagateflags_[row]) markPropagateUnqueued(row);
 }
 
 void HighsDomain::computeRowActivities() {
