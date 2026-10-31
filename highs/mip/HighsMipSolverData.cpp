@@ -541,6 +541,7 @@ bool HighsMipSolverData::complementarityFeasible(
   if (max_violation) *max_violation = 0.0;
   if (colvalue.empty()) return true;
   const bool full_sweep = num_violated != nullptr || max_violation != nullptr;
+  if (!full_sweep) return complementarityVerdict(colvalue);
 
   bool feasible = true;
   const HighsInt numpairs = numComplementarityPairs();
@@ -566,6 +567,47 @@ bool HighsMipSolverData::complementarityFeasible(
     }
   }
   return feasible;
+}
+
+// The verdict of complementarityFeasible without the counts (R78): a pair
+// makes the point infeasible when it cannot be evaluated or when
+// min(|primal|, |dual|) > feastol, and the verdict is the OR over the pairs,
+// so neither the order nor which pair is found first can change it.  Every
+// value is computed by the expressions of complementarityPairValue without a
+// clamp domain; the only difference is that a row pair whose |dual| is at
+// most feastol is not violated whatever its activity (the minimum is at most
+// |dual|, and a NaN primal compares false), so its activity sum is skipped.
+bool HighsMipSolverData::complementarityVerdict(
+    const std::vector<double>& colvalue) const {
+  const auto& pairs = mipsolver.model_->bilevel_.pairs;
+  const auto& row_pairs = mipsolver.model_->bilevel_.row_pairs;
+  const HighsInt numcol = static_cast<HighsInt>(colvalue.size());
+  const double* const x = colvalue.data();
+  for (const auto& pair : pairs) {
+    if (pair.first < 0 || pair.second < 0 || pair.first >= numcol ||
+        pair.second >= numcol)
+      return false;
+    const double col_value = x[pair.first];
+    const double primal = pair.at_upper ? pair.bound_val - col_value
+                                        : col_value - pair.bound_val;
+    const double violation =
+        std::min(std::fabs(primal), std::fabs(x[pair.second]));
+    if (violation > feastol) return false;
+  }
+  for (const auto& pair : row_pairs) {
+    const HighsInt row = pair.first;
+    if (row < 0 || pair.second < 0 || pair.second >= numcol ||
+        row + 1 >= (HighsInt)ARstart_.size())
+      return false;
+    const double dual = x[pair.second];
+    if (std::fabs(dual) <= feastol) continue;
+    const double activity = complementarityRowActivity(row, colvalue, nullptr);
+    const double primal = pair.at_upper ? pair.bound_val - activity
+                                        : activity - pair.bound_val;
+    const double violation = std::min(std::fabs(primal), std::fabs(dual));
+    if (violation > feastol) return false;
+  }
+  return true;
 }
 
 void HighsMipSolverData::notePresolveRowScale(HighsInt orig_row,

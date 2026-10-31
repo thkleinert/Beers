@@ -1093,6 +1093,10 @@ struct HighsMipSolverData {
   bool complementarityFeasible(const std::vector<double>& colvalue,
                                HighsInt* num_violated = nullptr,
                                double* max_violation = nullptr) const;
+  // complementarityFeasible's verdict when no count is requested (R78):
+  // the same pair tests, with a row pair's activity sum skipped when its
+  // dual alone already rules out a violation.
+  bool complementarityVerdict(const std::vector<double>& colvalue) const;
   // Separation-gate variant of the violated-pair test, canonical for the
   // "should we cut on this LP solution" question (HighsSeparation::separate
   // and the root-separation loop): a pair is violated when BOTH members
