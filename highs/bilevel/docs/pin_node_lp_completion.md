@@ -1433,6 +1433,46 @@ since a skipped BTRAN changes later solves. Open: dropping the
 shifted-cost second pass; an exact estimate under shifted basic costs
 (under 1 %); the claims' column pass (about 3 % on cap6000 after U);
 h80x panels need a same-binary control copy (1.8 % by binary placement).
+R76 (`R76-lane-primal-kernels.md`, bitwise, no knobs): the cleanup
+lane's primal phase 2 gets the kernel pass the dual side had in R57.
+Census: the phase is 37 % of B&B on air05, 16-17 % on mod010 and
+eilB101, 11 % OR30x250, 10 % nw04, 7-8 % on air03 / cmflsp50 /
+enigma-0.9 / l152lav; alpha columns are dense (55-99 % of the
+iterations have alpha at 60 % of m or more on 9 of 12 lane LPs), and
+50-68 % of the phase is factor work shared with the dual loop (FTRAN
+of a_q 16-39 %, refactor + recompute 7-21 %, BTRAN 2-15 %) already at
+its bitwise floor; the phase's own kernels are the ratio test 9-23 %,
+update / marks / touches / DSE weights 8-24 %, dual update 0.5-9 %,
+flips 0.4-4 %, pricing 0.3-6 %, candidate rebuild 0.3-5 % (ceiling if
+they vanished: air05 17.9 %, eilB101 7.4 %, mod010 6.5 %, nw04 5.0 %).
+Shipped in one commit: (1) the ratio test's first pass runs two
+out-of-line branch-free loops where the rate's sign changes often
+along alpha (more than 0.4 changes per entry, re-measured every 16th
+scan) and keeps the branching scan elsewhere; (2) one pass over alpha
+per pivot does the x update, verification touches, infeasibility marks
+and DSE weights through local pointers, the bound-flip loop fused the
+same way; (3) the Devex weight and the candidate test no longer branch
+on data, and the rebuild tests only the flagged variables. Replay on
+9-11 traces: whole phase 0.89-0.98, us per lane call 0.977 geomean,
+iterations identical. Panel (10 instances x seeds 0-4, both orders on
+one same-L3 pair): B&B 0.995, 100/100 runs identical incl. lane
+solves / iterations / primal iterations and node pivots; air05 0.983,
+eilB101 0.984, air03 0.990, OR30x250 0.992, nw04 0.993 (each 5/5
+seeds faster), mod010 0.997, l152lav 0.998, enigma 1.001; the OR
+controls 1.007 / 1.009 (0/5) against a same-binary control of 1.003:
+a code-layout effect, `primalCleanup` is byte-identical but moved from
+48 to 0 mod 64 and its CHUZC loop takes 9 % more samples (+1.06 % of
+the run); R75's rewrite of that routine reshuffles it anyway, so the
+OR family is the campaign watch item. Shadow comparator 0 mismatches
+in 2.87M kernel checks on 12 instances, mutation build flagged in
+every kernel; seed pairs 36/36 identical; plain HiGHS and `-r mip-lp`
+15/15. Rejected: the branch-free first pass on every column (1.05-1.30
+on regular patterns, 1.4-1.7 inlined), counting sign changes inside
+the branching scan (+8-11 %), the fused update through member arrays
+(1.01-1.10, pointer reloads). Not built: indexed FTRAN of a_q and
+ratios from one reciprocal (not bitwise), position-indexed basic
+arrays (under 1.5 %). Trap recorded: `pin-cleanup-replay` has a RUNPATH
+into the build tree, replay A/Bs must set LD_LIBRARY_PATH per arm.
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
