@@ -1242,6 +1242,45 @@ worse on 3 / tied on 1, same incumbent everywhere; base alone ranges
 as is. Owner note: the root heuristic chain exhausting 167 s of the
 300 s on neos-1337307 (seeds 1, 2) is the CLNS booking question of
 section 12 again.
+R71 (`R71-refactor-cost.md`, bitwise, no knobs): what one
+refactorisation costs on mid-size bases and what of it is removable
+without changing a bit. Census (seed 0, 300 s): the refactor block
+(factor build plus the recompute of x and d after it) is 11.2 % of B&B
+on mod010-0.5, 10.7 % on neos-686190, 14.0 % on OR10x500, 12.7 % on
+h80x6320d and 1.6-5.6 % elsewhere; per refactor on mod010's node route
+238 us build + 112 us recompute with no dominant component (minor input
+files 15 %, singleton phase 13 %, Markowitz search and eliminations
+14 %, factor views 11 %; recompute PRICE 9 %, y BTRAN 7 %, x FTRAN
+6 %). DSE weights are carried across a refactor at zero cost; the
+eta-file and row-index reset is at most 1.2 %. Consecutive factors
+differ in only 2-4 % of their columns and 91-99 % of the pivot pairs
+recur, but the identical pivot prefix is 2-15 % of the minor, so the
+previous Markowitz order cannot be replayed bitwise. The removable
+part found: 40 % of mod010's node builds (28 % neos-686190, 73 % h80x)
+ran on a newly allocated epoch because the previous ones were held by
+checkpoint marks and freed when the marks went (build 257 vs 205 us).
+Shipped: (1) released epochs return to a per-factor pool of 8 and are
+reused (fresh-epoch builds now 3-6 %; unit test `hbs-test-pin-factor
+pool`); (2) the minor's input pass prefetches the basic column 8 ahead
+from A's column storage (code constant). Panel (12 instances, seeds
+0-4, same-L3 CPU pairs, both launch orders): B&B 0.994, 60/60
+identical; mod010 0.991 (5/5 seeds below 1), neos-686190 0.994,
+OR10x500 0.989, enigma-0.9 0.987, 2AP05 0.983, h80x 0.996, sp97ar 1.002
+(noisy); same-binary control 1.000, 24/24 identical. Plain HiGHS and
+`-r mip-lp` 30/30 identical. Rejected: the singleton phase run
+directly on A's columns with a row file kept between builds and
+patched by the changed positions (the one candidate with a ceiling
+above 1 %): bitwise (shadow build 0 mismatches over 2302 builds) but
+slower on every base except nw04 (mod010 node build 572 -> 619
+kcycles, neos-686190 681 -> 1029, h80x 2370 -> 3765) because it reads
+A and the row file cold instead of the compact copies the input pass
+had just written. Not built (ceiling under 1 % on mod010 and
+neos-686190): PRICE memoisation where the dual rows are unchanged
+(h80x 1.0 %), incremental rhs for the x recompute, Markowitz search
+reuse (OR10x500 3.5 %, not provably bitwise). Open: singleton phase
+plus input files (about 3.5 % on mod010, any rework must keep the warm
+compact copies); the Markowitz search itself on OR10x500; the full
+verification after each refactor (out of bitwise scope).
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
