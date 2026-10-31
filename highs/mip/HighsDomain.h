@@ -557,6 +557,8 @@ class HighsDomain {
     bool lbset, ubset;
   };
   std::vector<AnchoredOverride> anchoredOv_;
+  // see watchStack()
+  HighsInt stackWatchPos_ = -1;
   void anchoredRowsClear() {
     anchoredRowId_.clear();
     anchoredRows_.clear();
@@ -729,6 +731,7 @@ class HighsDomain {
     complRowFullScan_ = other.complRowFullScan_;
     complMarksLivePos_ = other.complMarksLivePos_;
     anchoredRowsClear();
+    stackWatchPos_ = -1;
     col_lower_ = other.col_lower_;
     col_upper_ = other.col_upper_;
     row_lower_ = other.row_lower_;
@@ -778,6 +781,13 @@ class HighsDomain {
                         HighsInt& nup, HighsInt& nlo, double* capacity) const;
 
   const std::vector<HighsInt>& getChangedCols() const { return changedcols_; }
+
+  // Watch the current stack size (R68): stackWatchIntact() stays true while
+  // the stack never shrinks below it and is not rewritten, i.e. while the
+  // domain is the watched state plus later stack entries, each of which
+  // only tightens a bound.  One watch per domain (the lambda probe's).
+  void watchStack() { stackWatchPos_ = domchgstack_.size(); }
+  bool stackWatchIntact() const { return stackWatchPos_ >= 0; }
 
   // Rows whose node-local bounds changed since the last flush to the LP.
   const std::vector<HighsInt>& getChangedRows() const { return changedrows_; }

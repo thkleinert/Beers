@@ -3147,6 +3147,7 @@ void HighsDomain::setDomainChangeStack(
   domchgstack_.clear();
   complMarksLivePos_ = 0;
   anchoredRowsInvalidate();
+  stackWatchPos_ = -1;
   domchgreason_.clear();
   domchgflags_.clear();
   branchPos_.clear();
@@ -3178,6 +3179,7 @@ void HighsDomain::setDomainChangeStack(
   domchgstack_.clear();
   complMarksLivePos_ = 0;
   anchoredRowsInvalidate();
+  stackWatchPos_ = -1;
   domchgreason_.clear();
   domchgflags_.clear();
   branchPos_.clear();
@@ -3307,6 +3309,7 @@ void HighsDomain::backtrackToGlobal() {
   domchgstack_.clear();
   complMarksLivePos_ = 0;
   anchoredRowsInvalidate();
+  stackWatchPos_ = -1;
   prevboundval_.clear();
   domchgreason_.clear();
   domchgflags_.clear();
@@ -3372,6 +3375,7 @@ HighsDomainChange HighsDomain::backtrack() {
 
   if (k < 0) {
     anchoredRowsBacktracked(0);
+    if (stackWatchPos_ > 0) stackWatchPos_ = -1;
     domchgstack_.clear();
     complMarksLivePos_ = 0;
     prevboundval_.clear();
@@ -3385,6 +3389,7 @@ HighsDomainChange HighsDomain::backtrack() {
   domchgstack_.erase(domchgstack_.begin() + k, domchgstack_.end());
   if (complMarksLivePos_ > k) complMarksLivePos_ = k;
   anchoredRowsBacktracked(k);
+  if (stackWatchPos_ > k) stackWatchPos_ = -1;
   domchgreason_.resize(k);
   prevboundval_.resize(k);
   domchgflags_.resize(k);

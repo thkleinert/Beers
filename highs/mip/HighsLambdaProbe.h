@@ -224,6 +224,13 @@ struct HighsLambdaProbeWorker {
   std::vector<HighsDomainChange> surv_stack;
   std::vector<uint8_t> surv_mark;
   std::vector<HighsInt> surv_marked;
+  // The candidate scan's open pairs (R68): the pairs, in index order, that
+  // the last scan did not rule out by a rule that a later stack entry
+  // cannot undo (primal side at its bound, dual column's upper bound at
+  // most feastol), valid while localdom's stack watch, set at that scan,
+  // is intact.
+  std::vector<HighsInt> open_pairs;
+  bool open_pairs_valid = false;
   // HBS_LAMBDA_PROBE_STATS deep-gate trace only (no decision reads them)
   bool trace_seen = false, trace_open = false;
 };
