@@ -782,6 +782,49 @@ not provably bitwise: 91-99 % of the pivot pairs recur but the identical
 pivot prefix is 2-15 % of k; the row file alone kept between builds
 (the column copy stays) about 0.7 % on mod010.
 
+### Remaining probe scan and candidate-scan costs (R74, 2026-10-31)
+
+Shipped (bitwise, no knob): the 1000-feastol acceptance window in the range
+pre-test (see
+[lambda_probe_propagation.md](lambda_probe_propagation.md#the-acceptance-window-in-the-range-pre-test-r74-bitwise-no-knob)).
+Measured, not built -- every item below 1 % of B&B on sp98ic_0_100 and
+sp97ar_0_100, the round's threshold
+(`~/benchmarks/pin-node-lp-20261018/reports/R74-probe-scan-arithmetic.md`;
+sampler census seed 0 with R68's phase tags, node caps 80k / 60k, B&B
+121.7 / 145.5 s; counters `mkcnt74.py` under
+`~/benchmarks/pin-node-lp-20261018/r74/scripts/`):
+**the HighsCDouble arithmetic that is left** (accepted candidates and
+the relative-rule rejections the pre-test cannot prove): 0.20 s / 0.22 s
+after the window test, under 0.2 %; an FMA error-free product would give
+the same bits as Dekker's split product but needs a runtime-dispatched
+clone with contraction off (the build has no `-mfma`) -- not worth it at
+that size; **the one-infinity side's entry tests** (the contribution test
+of every finite entry, 286M per run on sp98ic): 0.10 / 0.08 s; **the
+fused capacity threshold** (`boundRange`, `variableType`, `max`): ~0.11 /
+0.09 s plus the bound loads every scan needs anyway; the stored value
+feeds the queue predicate, so skipping it needs R68's change tracking,
+which loses on short rows; **the column-bound loads of the entry loop**
+(the largest remaining line of the scans, 0.3 s each): no layout lever
+(R65); **a coefficient map for the anchored long row** (R68's lookup walks
+each changed column to find the row): the walk is 0.35 s of the lookup's
+0.84 s plus 0.21 s of re-anchors (full scans) on sp98ic, at most 0.3 %;
+**compact open-pair records** (pair fields next to the open list): the
+pair-record lines of the candidate scan (validity tests, `pairs[i]`,
+the reload in `complementarityPairValue`) are 0.52 s (sp98ic, 0.4 %) /
+0.78 s (sp97ar, 0.5 %), the rest is random loads of the primal column's
+bound, the dual column's bounds and LP value; **testing the LP dual
+first** (one load fewer for pairs with a zero dual) keeps tight pairs in
+the open list and moves work, not removes it; **the complementarity
+propagation heap** (ascending sweep with in-pass marks; a sort-and-merge
+would give the same order): 0.29 / 0.38 s (0.2-0.3 %); **the queue
+predicate `markPropagate`** (R66's open item): 0.08 / 0.14 s on these
+models (it is an OR item); **the tier-1 test**: 0.12 / 0.34 s.
+The shipped window lever removed 72M HighsCDouble evaluations per run on
+sp98ic (1.0 % of B&B in sampler samples) and left B&B unchanged on 20
+paired seeds (1.000; sp97ar 1.005 on 10): after R68 the scans are bound
+by the loads of the entries they visit, so every arithmetic-only item
+above is worth less than its sample share.
+
 ### Lambda-probe propagation: behaviour levers (R43, 2026-10-25)
 
 Shipped opt-in, **code removed in R54**: `HBS_PROP_ROW_FIXPOINT` (`1`: skip

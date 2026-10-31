@@ -402,6 +402,75 @@ runs per code it gave sp98ic 0.773, all 11 instances 0.980, 55/55
 identical.)  Not built: see
 [measured negatives](measured_negatives.md) (R68).
 
+### The acceptance window in the range pre-test (R74, bitwise, no knob)
+
+After R68 the probe was about 7 % of sp98ic's B&B and 6-7 % of sp97ar's.
+R74 measured what is left of it with R68's sampler (phase tags, inline
+chains; `-g` build of the release code, seed 0, no
+`HBS_LAMBDA_PROBE_STATS`, node caps 80k / 60k) and per-entry outcome
+counters in the row scans (`mkcnt74.py`):
+
+| seconds (share of B&B) | sp98ic (B&B 121.7 s) | sp97ar (B&B 145.5 s) |
+|---|---|---|
+| row scans (`propagateRow*`, pre-tests, `adjustedUb/Lb`) | 3.34 (2.7 %) | 2.35 (1.6 %) |
+| of which HighsCDouble arithmetic | 1.15 | 0.48 |
+| anchored long-row lookup + re-anchors (R68) | 1.06 (0.9 %) | - |
+| candidate scan (open pairs, `complementarityPairValue`) | 1.88 (1.5 %) | 2.82 (1.9 %) |
+| complementarity propagation incl. its heap | 0.71 (0.6 %) | 1.09 (0.7 %) |
+| apply / undo entry loops | 0.70 (0.6 %) | 1.10 (0.8 %) |
+| tier-1 test | 0.12 (0.1 %) | 0.34 (0.2 %) |
+| queue predicate `markPropagate` (R66's open item) | 0.08 (0.1 %) | 0.14 (0.1 %) |
+
+None of the models' scanned columns is integral.  Of the entries the
+range pre-test passed to the HighsCDouble evaluation in probe passes,
+**93 % (sp98ic, 70.2M of 75.5M) and 78 % (sp97ar, 19.7M of 25.2M) were
+then rejected by `adjustedUb` / `adjustedLb`'s 1000-feastol window** (the
+candidate does not move the bound by more than 1000 feastol), another
+0.5M / 1.3M by the relative-improvement rule; the rest were accepted.  On
+OR10x500-0.50_10 and h80x6320d nearly every evaluated entry is a
+deduction (108.5M of 108.5M, 26.6M of 27.1M).  The pre-test only proved
+rejections for moves that reach the opposite bound (and, with R38's
+relative clause, moves above 70 % of the range, which needs the move to
+exceed `epsilon` first): an entry inside the window whose column's range
+is below about 3.3 windows (where 70 % of the range is not reached) or
+whose move is within `epsilon` (the candidate snaps to the opposite
+bound) was always evaluated.
+
+**Change.**  `propRowEntryCannotTighten` also proves the window rejection
+for continuous columns with finite range: a margin-reduced slack of at
+least `|a_j| (range - 1000 feastol)` puts the candidate within the window
+of the bound it would tighten (`c + 1000 feastol >= ub` in exact
+arithmetic, so in double too, since `ub` is a double; symmetric for lower
+bounds).  When the move may be within `epsilon` (the candidate may snap
+to the opposite bound), it also requires that the snapped value fails the
+same double test (`!(lb + 1000 feastol < ub)` and
+`!(ub - 1000 feastol > lb)`, the expressions of `adjustedUb` /
+`adjustedLb`).  The margin is R41's (`1e-12` times the magnitudes); `a_j
+1000 feastol` adds one rounding far below it.  Skipped entries are ones
+the full computation rejects, so the deductions, their order and every
+work counter are unchanged.  Integral columns keep the range test.
+
+**Verification.**  `HBS_PROP_ROW_SKIP_SHADOW=1` (21 instances, seed 0):
+0 mismatches; would-skip sp98ic 53.4M -> 71.4M of 73.1M tests, sp97ar
+31.8M -> 39.0M of 40.3M, the other 19 instances +0-0.28M.  Base vs W:
+lp-lp with probe fingerprints 75/75 identical (15 instances x seeds 0-4),
+`-r mip-lp` 14/14, plain HiGHS check models 16/16, plain HiGHS on six HPR
+models 6/6.  Same-conditions census (seed 0, both on one CCD): sp98ic row
+scans 3.34 -> 2.07 s (HighsCDouble, `adjustedUb/Lb` and contributions
+1.42 -> 0.32 s, pre-tests 0.27 -> 0.50 s), i.e. 1.0 % of B&B; sp97ar 2.35
+-> 1.92 s (0.3 %).  Panel on same-L3 CPU pairs, every
+(instance, seed) in both launch orders, 60/60 trees identical: B&B
+**sp98ic 1.000 over seeds 0-19** (per seed 0.974-1.039), **sp97ar 1.005**
+(seeds 0-9), OR10x500-0.50_10 0.990, OR5x250-0.25_2 1.003,
+interKP-500-100-2-2 0.995, mod010-0.5 1.004, h80x6320d 1.000, neos-686190
+0.999 (seeds 0-4); a same-binary control pair gave 0.999 (sp98ic per seed
+1.020 / 0.983).  The 1.27 s of scan samples the census no longer sees do
+not show up in B&B: the scans wait on the column-bound loads of the
+entries they visit, and the arithmetic that went ran in their shadow.
+What is left of the scans is load latency per visited entry; a further
+scan lever has to visit fewer entries, not compute less per entry.
+Not built: see [measured negatives](measured_negatives.md) (R74).
+
 ## Evidence
 
 All on a Mac (arm64, 8 cores) on 2026-10-15/16, `-t 300 -j 1 -r lp-lp
