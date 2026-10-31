@@ -873,6 +873,33 @@ B&B 1.333 on a moved tree (1041 -> 1465 nodes; R64's panel had it at
 ACCEPTED; R66 (bitwise) is in the tip since `877c09eb4` and rides
 along with the next tree-changing merge.
 
+**Campaign `945089d74` (2026-10-31; R67 relative epoch extension past
+the update cap with the last engine opt-in removed, R66 probe
+bookkeeping and R68 anchored long-row scans riding along as bitwise
+changes; `RESULTS-945089d74.md` in both campaign dirs; archive for
+comparison `results-300-b8f29fa7c`).** Clean runs on both families
+(only campaign solvers on the box; same-tree 71 espresso / 153 lungo
+instances at 0.980 / 0.982, which is R66 + R68's work removal on
+identical trees): 0 stop-the-line, solved 140 / 138 (espresso ON / OFF,
+l152lav-0.5 now Optimal at 293.6 s) and 245 / 241 (lungo).
+
+| family | OFF/ON total | OFF/ON B&B | ON-OLD/ON total | ON-OLD/ON B&B | OFF-OLD/OFF |
+|---|---|---|---|---|---|
+| espresso (155) | 1.237 | 1.228 | 1.010 | 1.003 | 1.015 |
+| lungo (264) | 1.252 | 1.217 | 1.015 | 1.008 | 1.009 |
+
+OFF moves too because R66 and R68 act in the native arm. At timeout
+every gap is equal or better (espresso enigma 18.62 -> 14.29 %, nw04
+0.71 -> 0.61 / 0.69 -> 0.58 %, irp 0.44 -> 0.40 %, l152lav-0.5 0.02 ->
+0.01 %, h80x 0.74 -> 0.69 %) and the large-base node counts move as
+R67's panel predicted: h80x 62528 -> 79757, sp98ic 164800 -> 209002,
+sp97ar 113081 -> 139265, nursesched-medium 3857 -> 4261 / 3669 -> 3936,
+cmflsp50 2484 -> 2717, co-100 287 -> 336, cap6000 +3 %. Watch items:
+neos-1337307 nodes 35024 -> 30703 at the same gap (lungo);
+nursesched-sprint02 (solved) moved from 47 to 250 nodes and B&B 6.3 ->
+11.4 s in both families (seed 0 only; R67 fires on its base, no seed
+panel covered it; still 7x faster than OFF). ACCEPTED.
+
 | contrast | espresso total | espresso B&B | lungo total | lungo B&B |
 |---|---|---|---|---|
 | OFF / ON | 1.237 | 1.231 | 1.254 | 1.219 |
