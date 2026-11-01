@@ -987,6 +987,75 @@ memoisation by unchanged dual rows (0.23 / 0.81 %), an incremental rhs
 of x (0.12 / 0.23 %), symbolic reuse of the Markowitz search (0.37 /
 0.28 %; not provably bitwise).
 
+## Refactor build (R86, 2026-11-01)
+
+Bitwise round on the factor build itself; report
+`~/benchmarks/pin-node-lp-20261018/reports/R86-refactor-build.md`.
+Census at `a84dfdf89` (R71's rdtsc instrument `r71/scripts/qt71.patch`,
+seed 0, 150 s), build components as % of B&B summed over the node, lane
+and probe routes: the singleton phase 1.2-2.9 % on six instances
+(cmflsp50 2.88, mod010 1.78, h80x6320d 1.75, air03 1.52, interKP-2-2
+1.21, neos-686190 1.17), the input files 1.5-4.0 % on six, the Markowitz
+eliminations 1.0-4.5 % on five (interKP 4.48, OR30x250-0.25_9 3.39,
+cmflsp50 2.54, OR10x500-0.50_10 1.71, mod010 1.02), the Markowitz search
+1.6-2.7 % on three (interKP, OR10x500, cmflsp50), the four views 1.2-2.5 %
+on two.  A replay lab (`r86/lab/`: 2261 builds dumped from eight runs,
+the base builder in its own namespace beside the new one, every output
+compared bit for bit, cycles per phase) split the Markowitz work: on
+OR10x500 the Schur update marked ~170 entries of each updated column for
+~1.3 L rows, and every search rescanned ~40 row singletons whose entry
+fails the threshold test; every build zero-filled the L and U entry files
+(24 bytes per input entry, 2 MB on cmflsp50) before phase A overwrote
+them.
+
+Shipped (bitwise, no knob; `MinorFactor.cpp`):
+- **Grow-only L / U entry files**: the build counts its own entries
+  (`pushL` / `pushU`); the files are never cleared or re-zeroed.
+- **Schur update by vector search**: for a column of >= 32 entries and a
+  short L column (nL (len / 4 + 16) < 1.5 len) each L row is located with
+  `findIndex` instead of scattering the column into the position map;
+  rows are unique in a column and fills belong to other L rows, so the
+  positions are the same.  `findIndex` resolves the lane of a hit and the
+  tail below 16 entries with 4-entry compares instead of a scalar rescan.
+- **Markowitz row scan**: a candidate whose column is longer than the
+  best merit allows (merit (count - 1)(len - 1) needs no value) is
+  skipped before its column is searched, and a row singleton whose entry
+  failed the threshold test is remembered with its column's change count
+  (`colVersion`, `rowFailCol`) and not tested again while that column is
+  unchanged.  `colMax` is a cache of the current column, so leaving it
+  stale changes no later value.
+
+Replayed builds (kcycles per build, base -> shipped): OR10x500 894 -> 545,
+OR30x250 376 -> 234, interKP 294 -> 236, neos-686190 899 -> 776,
+cmflsp50 5081 -> 4716, mod010 410 -> 387, air03 444 -> 419, h80x 688 ->
+659.  In situ (census on one CPU, same trees) the build fell from 9.19 to 6.93 %
+of B&B on OR10x500 (node 514 -> 402 kcycles per build, probe 1359 -> 750),
+6.64 -> 4.82 % OR30x250, 14.6 -> 12.2 % interKP, 6.69 -> 6.19 % air03,
+13.2 -> 12.5 % cmflsp50, 7.41 -> 7.05 % neos-686190, 8.55 -> 8.33 %
+mod010, 7.44 -> 7.26 % h80x; the input files, views and maps are colder
+in situ than in the lab, and the singleton phase, input files and views
+of the singleton-dominated bases kept their cost (no bitwise lever found,
+see below).  Panel (8 instances x seeds 0-4, same-L3 CPU pair, both
+launch orders, node caps on the time-limited ones): B&B 0.993, 40 / 40
+runs identical (status, nodes, LP iterations, bounds, probe fingerprint,
+engine and lane counters); OR30x250 0.984, OR10x500 0.986, interKP-2-2
+0.991, air03 0.993, cmflsp50 0.993, h80x 0.997, mod010 0.998,
+neos-686190 1.002; same-binary control 0.999 (instances 0.995-1.003).
+Plain HiGHS and `-r mip-lp` are identical on the standard check models.
+
+Verification: a shadow build ran the base builder beside the new one on
+every refactor and compared rank, pivot maps, diagonal and reciprocals,
+all four views, dependents, stats, the absolute pivot tolerance and the
+A21 spill bit for bit: 0 mismatches over 177354 builds (the eight
+instances node-capped, seeds 0 and 1) and the `hbs-test-pin-factor`
+suite (2382 builds); a mutated tie
+rule (`>=`) is caught on 1275 of the 2261 lab builds.
+
+Not kept ([measured negatives](measured_negatives.md)): branch-free
+singleton-phase loops, a branch-free input copy, prefetching the scatter
+targets of the views and the row file, a row file of column positions
+instead of values, and a branch-free compaction.
+
 ## Lean checkpoint copies on large KKT node LPs (R69, 2026-10-31)
 
 Census at `80df8f89e` (seed 0, `-r lp-lp -j 1`, node caps; throw-away rdtsc

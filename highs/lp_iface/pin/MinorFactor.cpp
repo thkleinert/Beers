@@ -4,6 +4,7 @@
 #include "lp_iface/pin/SolvePathModel.h"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstring>
 #if defined(__SSE2__)
@@ -22,9 +23,31 @@ constexpr int kInputPrefetch = 8;
 // loop; SSE2 compares 16 entries per step (R7: the Markowitz phase spent
 // most of its time in these scans when a few long rows -- dense cut rows --
 // lose one entry per pivot: ~1.1M scanned entries per build on interKP).
+// The lane of a hit and the tail of fewer than 16 entries are resolved
+// with 4-entry compares instead of a scalar rescan (R86).
 inline int findIndex(const int32_t* p, int n, int32_t v) {
   int q = 0;
-#if defined(__SSE2__)
+#if defined(__SSE2__) && defined(__GNUC__)
+  const __m128i key = _mm_set1_epi32(v);
+  for (; q + 16 <= n; q += 16) {
+    const __m128i a = _mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p + q)), key);
+    const __m128i b = _mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p + q + 4)), key);
+    const __m128i c = _mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p + q + 8)), key);
+    const __m128i d = _mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p + q + 12)), key);
+    if (_mm_movemask_epi8(_mm_or_si128(_mm_or_si128(a, b), _mm_or_si128(c, d))) != 0) {
+      const unsigned m = unsigned(_mm_movemask_ps(_mm_castsi128_ps(a))) |
+                         unsigned(_mm_movemask_ps(_mm_castsi128_ps(b))) << 4 |
+                         unsigned(_mm_movemask_ps(_mm_castsi128_ps(c))) << 8 |
+                         unsigned(_mm_movemask_ps(_mm_castsi128_ps(d))) << 12;
+      return q + __builtin_ctz(m);
+    }
+  }
+  for (; q + 4 <= n; q += 4) {
+    const unsigned m = unsigned(_mm_movemask_ps(
+        _mm_castsi128_ps(_mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p + q)), key))));
+    if (m != 0) return q + __builtin_ctz(m);
+  }
+#elif defined(__SSE2__)
   const __m128i key = _mm_set1_epi32(v);
   for (; q + 16 <= n; q += 16) {
     const __m128i a = _mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p + q)), key);
@@ -155,6 +178,26 @@ class MinorBuilder {
     }
     if (len == 1 && phaseA_) w_.rowQueue.push_back(i);
   }
+  // ---- elimination output ---------------------------------------------------
+  // The L / U entry files only grow: nl_ / nu_ count the entries of this
+  // build, so no build clears and re-zeroes them (R86).
+  void pushL(int i, double v) {
+    if (nl_ == w_.lIdx.size()) growOut(w_.lIdx, w_.lVal, nl_);
+    w_.lIdx[nl_] = i;
+    w_.lVal[nl_] = v;
+    ++nl_;
+  }
+  void pushU(int c, double v) {
+    if (nu_ == w_.uIdx.size()) growOut(w_.uIdx, w_.uVal, nu_);
+    w_.uIdx[nu_] = c;
+    w_.uVal[nu_] = v;
+    ++nu_;
+  }
+  static void growOut(std::vector<int32_t>& idx, std::vector<double>& val, size_t n) {
+    const size_t size = std::max<size_t>(16, 2 * n);
+    idx.resize(size);
+    val.resize(size);
+  }
   // ---- elimination --------------------------------------------------------
   void killCol(int c);
   void eliminate(int r, int s);
@@ -171,6 +214,7 @@ class MinorBuilder {
   int next_ = 0;  // next pivot index
   int activeCols_ = 0, activeRows_ = 0;
   int64_t nnzActive_ = 0;
+  size_t nl_ = 0, nu_ = 0;  // L / U entries emitted
   double absTol_ = 0;
   bool phaseA_ = false;
 };
@@ -289,14 +333,13 @@ void MinorBuilder::eliminate(int r, int s) {
   f_.colOfPiv_[size_t(t)] = s;
 
   // L column t: the other entries of column s, divided by the pivot.
-  const size_t lBegin = w_.lIdx.size();
+  const size_t lBegin = nl_;
   w_.lStart[size_t(t)] = int32_t(lBegin);
   const double inv = 1.0 / piv;
   for (int q = 0, n = w_.colLen[s]; q < n; ++q) {
     const int i = w_.colIdx[cs + size_t(q)];
     if (i == r) continue;
-    w_.lIdx.push_back(i);
-    w_.lVal.push_back(w_.colVal[cs + size_t(q)] * inv);
+    pushL(i, w_.colVal[cs + size_t(q)] * inv);
     rowRemove(i, s);
   }
   nnzActive_ -= w_.colLen[s];
@@ -306,15 +349,14 @@ void MinorBuilder::eliminate(int r, int s) {
   --activeCols_;
 
   // U row t: the other entries of row r, taken out of their columns.
-  const size_t uBegin = w_.uIdx.size();
+  const size_t uBegin = nu_;
   w_.uStart[size_t(t)] = int32_t(uBegin);
   {
     const size_t rs = size_t(w_.rowStart[r]);
     for (int q = 0, n = w_.rowLen[r]; q < n; ++q) {
       const int c = w_.rowIdx[rs + size_t(q)];
       if (c == s) continue;
-      w_.uIdx.push_back(c);
-      w_.uVal.push_back(colTake(c, r));
+      pushU(c, colTake(c, r));
       --nnzActive_;
     }
   }
@@ -323,17 +365,26 @@ void MinorBuilder::eliminate(int r, int s) {
   w_.rowState[r] = kPivoted;
   --activeRows_;
 
-  const size_t lEnd = w_.lIdx.size(), uEnd = w_.uIdx.size();
+  const size_t lEnd = nl_, uEnd = nu_;
   f_.stats_.schurUpdates += int64_t(lEnd - lBegin) * int64_t(uEnd - uBegin);
   // Schur complement update a_ic -= l_i * u_c.
   if (lEnd > lBegin) {
+    const int nL = int(lEnd - lBegin);
     for (size_t e = uBegin; e < uEnd; ++e) {
       const int c = w_.uIdx[e];
       const double uv = w_.uVal[e];
-      w_.mark.reset();
-      {
+      // Position of each L row in column c: a scatter of the column (two
+      // stores per entry) or, for a short L column against a long column, a
+      // vector search per L row (R86: OR10x500 marks ~170 entries per
+      // updated column for ~1.3 L rows).  Rows are unique in a column and
+      // the fill entries appended below belong to other L rows, so both
+      // give the same position.
+      const int len0 = w_.colLen[c];
+      const bool scan = len0 >= 32 && int64_t(nL) * (len0 / 4 + 16) < int64_t(len0) * 3 / 2;
+      if (!scan) {
+        w_.mark.reset();
         const size_t s0 = size_t(w_.colStart[c]);
-        for (int q = 0, n = w_.colLen[c]; q < n; ++q) {
+        for (int q = 0; q < len0; ++q) {
           const int i = w_.colIdx[s0 + size_t(q)];
           w_.mark.mark(i);
           w_.posMap[size_t(i)] = q;
@@ -343,8 +394,10 @@ void MinorBuilder::eliminate(int r, int s) {
       for (size_t g = lBegin; g < lEnd; ++g) {
         const int i = w_.lIdx[g];
         const double delta = w_.lVal[g] * uv;
-        if (w_.mark.marked(i)) {
-          double& a = w_.colVal[size_t(w_.colStart[c]) + size_t(w_.posMap[size_t(i)])];
+        const int q = scan ? findIndex(&w_.colIdx[size_t(w_.colStart[c])], len0, i)
+                           : (w_.mark.marked(i) ? w_.posMap[size_t(i)] : -1);
+        if (q >= 0) {
+          double& a = w_.colVal[size_t(w_.colStart[c]) + size_t(q)];
           a -= delta;
           if (std::fabs(a) < tol_.drop) {
             a = 0;
@@ -378,12 +431,14 @@ void MinorBuilder::eliminate(int r, int s) {
         }
       }
       w_.colMaxStale[c] = 1;
+      ++w_.colVersion[c];
       colRebucket(c);
     }
   } else {
     for (size_t e = uBegin; e < uEnd; ++e) {
       const int c = w_.uIdx[e];
       w_.colMaxStale[c] = 1;
+      ++w_.colVersion[c];
       colRebucket(c);
     }
   }
@@ -429,20 +484,41 @@ int MinorBuilder::search(int& br, int& bs) {
       }
     }
     if (best >= 0 && best <= int64_t(cnt - 1) * (cnt - 1)) return 1;
+    // A row candidate's merit needs no value: a column longer than lenCap
+    // cannot win against best (merit > best) and is skipped before its
+    // entry is searched (colMax is a cache of the current column, so
+    // leaving it stale changes no later value; R86).
+    auto capOf = [cnt](int64_t b) {
+      return b < 0 || cnt == 1 ? INT_MAX : int(std::min<int64_t>(b / (cnt - 1) + 1, INT_MAX));
+    };
+    int lenCap = capOf(best);
     for (int r = w_.rowHead[size_t(cnt)]; r >= 0; r = w_.rowNext[r]) {
       if (best >= 0 && examined >= limit) break;
       const size_t r0 = size_t(w_.rowStart[r]);
       for (int q = 0; q < cnt; ++q) {
         const int s = w_.rowIdx[r0 + size_t(q)];
-        const int p = findInCol(s, r);
+        const int len = w_.colLen[s];
+        if (len > lenCap) continue;
+        // A row singleton whose entry failed the threshold test fails it
+        // again while its column is unchanged (the test reads only that
+        // column): OR10x500 rescanned ~40 such rows per search (R86).
+        if (cnt == 1 && w_.rowFailCol[r] == s && w_.rowFailVersion[r] == w_.colVersion[s]) continue;
+        const int p = findIndex(&w_.colIdx[size_t(w_.colStart[s])], len, r);
         const double a = std::fabs(w_.colVal[size_t(w_.colStart[s]) + size_t(p)]);
-        if (a < absTol_ || a < u_ * colMax(s)) continue;
-        const int64_t merit = int64_t(cnt - 1) * (w_.colLen[s] - 1);
+        if (a < absTol_ || a < u_ * colMax(s)) {
+          if (cnt == 1) {
+            w_.rowFailCol[r] = s;
+            w_.rowFailVersion[r] = w_.colVersion[s];
+          }
+          continue;
+        }
+        const int64_t merit = int64_t(cnt - 1) * (len - 1);
         if (best < 0 || merit < best || (merit == best && a > bestAbs)) {
           best = merit;
           bestAbs = a;
           br = r;
           bs = s;
+          lenCap = capOf(best);
         }
       }
       ++examined;
@@ -513,7 +589,7 @@ void MinorBuilder::denseTail() {
     w_.colState[c] = kPivoted;
     w_.rowState[r] = kPivoted;
     w_.denseDone[size_t(pr)] = 1;
-    w_.lStart[size_t(t)] = int32_t(w_.lIdx.size());
+    w_.lStart[size_t(t)] = int32_t(nl_);
     const double inv = 1.0 / piv;
     int lo = rA, hi = -1;
     for (int rr = 0; rr < rA; ++rr) {
@@ -524,19 +600,17 @@ void MinorBuilder::denseTail() {
       lo = std::min(lo, rr);
       hi = rr;
       if (std::fabs(l) >= tol_.drop) {
-        w_.lIdx.push_back(w_.denseRows[size_t(rr)]);
-        w_.lVal.push_back(l);
+        pushL(w_.denseRows[size_t(rr)], l);
       }
     }
-    w_.uStart[size_t(t)] = int32_t(w_.uIdx.size());
+    w_.uStart[size_t(t)] = int32_t(nu_);
     if (hi >= lo) f_.stats_.schurUpdates += int64_t(hi - lo + 1) * int64_t(cA - cc - 1);
     for (int cc2 = cc + 1; cc2 < cA; ++cc2) {
       double* const col2 = D + size_t(cc2) * rA;
       const double uv = col2[pr];
       if (uv == 0) continue;
       if (std::fabs(uv) >= tol_.drop) {
-        w_.uIdx.push_back(w_.denseCols[size_t(cc2)]);
-        w_.uVal.push_back(uv);
+        pushU(w_.denseCols[size_t(cc2)], uv);
       }
       for (int rr = lo; rr <= hi; ++rr) col2[rr] -= lf[rr] * uv;
     }
@@ -562,15 +636,14 @@ void MinorBuilder::finish() {
     for (int i = 0; i < k; ++i)
       if (f.pivOfRow_[size_t(i)] < 0) f.depRows_.push_back(i);
   }
-  w_.lStart[size_t(rank)] = int32_t(w_.lIdx.size());
-  w_.uStart[size_t(rank)] = int32_t(w_.uIdx.size());
+  w_.lStart[size_t(rank)] = int32_t(nl_);
+  w_.uStart[size_t(rank)] = int32_t(nu_);
 
   // Column view of L and row view of U directly (remapped, dependent
   // targets dropped); the transposed views by counting sort.
   auto emit = [&](const std::vector<int32_t>& start, const std::vector<int32_t>& idx,
-                  const std::vector<double>& val, const std::vector<int32_t>& map,
+                  const std::vector<double>& val, size_t total, const std::vector<int32_t>& map,
                   TriangleView& line, TriangleView& cross) {
-    const size_t total = idx.size();
     line.start.resize(size_t(rank) + 1);
     line.index.resize(total);
     line.value.resize(total);
@@ -613,8 +686,8 @@ void MinorBuilder::finish() {
         cv[p] = lv[e];
       }
   };
-  emit(w_.lStart, w_.lIdx, w_.lVal, f.pivOfRow_, f.lCol_, f.lRow_);
-  emit(w_.uStart, w_.uIdx, w_.uVal, f.pivOfCol_, f.uRow_, f.uCol_);
+  emit(w_.lStart, w_.lIdx, w_.lVal, nl_, f.pivOfRow_, f.lCol_, f.lRow_);
+  emit(w_.uStart, w_.uIdx, w_.uVal, nu_, f.pivOfCol_, f.uRow_, f.uCol_);
   // Reciprocal pivots for the solves: a multiply instead of a divide on
   // the dependency chain of every nonzero line.
   f.invDiag_.resize(size_t(rank));
@@ -644,12 +717,15 @@ bool MinorBuilder::run(int k, const int32_t* cbeg, const int32_t* cend,
   w_.rowBucket.assign(ku, -1);
   w_.colMax.resize(ku);
   w_.colMaxStale.assign(ku, 1);
+  w_.colVersion.assign(ku, 0);
+  w_.rowFailCol.assign(ku, -1);
+  w_.rowFailVersion.resize(ku);
   w_.colState.assign(ku, kActive);
   w_.rowState.assign(ku, kActive);
   w_.posMap.resize(ku);
   if (w_.mark.dim() < k) w_.mark.setup(k);
   w_.lStart.resize(ku + 1); w_.uStart.resize(ku + 1);
-  w_.lIdx.clear(); w_.lVal.clear(); w_.uIdx.clear(); w_.uVal.clear();
+  nl_ = nu_ = 0;
   w_.colQueue.clear(); w_.rowQueue.clear();
 
   // Column file with 50% slack (sized from the source lengths, an upper
@@ -777,10 +853,14 @@ bool MinorBuilder::run(int k, const int32_t* cbeg, const int32_t* cend,
     w_.rowCnt.assign(w_.rowLen.begin(), w_.rowLen.begin() + k);
     w_.colQueue.resize(ku);
     w_.rowQueue.resize(ku);
-    w_.lIdx.resize(nnzIn);
-    w_.lVal.resize(nnzIn);
-    w_.uIdx.resize(nnzIn);
-    w_.uVal.resize(nnzIn);
+    if (w_.lIdx.size() < nnzIn) {
+      w_.lIdx.resize(nnzIn);
+      w_.lVal.resize(nnzIn);
+    }
+    if (w_.uIdx.size() < nnzIn) {
+      w_.uIdx.resize(nnzIn);
+      w_.uVal.resize(nnzIn);
+    }
     int32_t* const colCnt = w_.colCnt.data();
     int32_t* const rowCnt = w_.rowCnt.data();
     uint8_t* const colState = w_.colState.data();
@@ -926,10 +1006,8 @@ bool MinorBuilder::run(int k, const int32_t* cbeg, const int32_t* cend,
         }
       }
     }
-    w_.lIdx.resize(size_t(nl));
-    w_.lVal.resize(size_t(nl));
-    w_.uIdx.resize(size_t(nu));
-    w_.uVal.resize(size_t(nu));
+    nl_ = size_t(nl);
+    nu_ = size_t(nu);
     w_.colQueue.clear();
     w_.rowQueue.clear();
     activeCols_ = activeCols;

@@ -866,6 +866,41 @@ not provably bitwise: 91-99 % of the pivot pairs recur but the identical
 pivot prefix is 2-15 % of k; the row file alone kept between builds
 (the column copy stays) about 0.7 % on mod010.
 
+### Refactor build (R86, 2026-11-01)
+
+Shipped (bitwise, no knob): grow-only L / U entry files, the Schur
+update by vector search for long columns, and the Markowitz row scan's
+merit cap and threshold-failure memory (see
+[pin_node_lp.md](pin_node_lp.md#refactor-build-r86-2026-11-01)).  Measured
+and dropped on 2261 replayed builds of eight instances (lab
+`~/benchmarks/pin-node-lp-20261018/r86/lab/`, base and candidate builders
+side by side, bitwise compared, kcycles per build; report
+`~/benchmarks/pin-node-lp-20261018/reports/R86-refactor-build.md`).
+**Branch-free singleton-phase loops** (the U row of a column singleton
+and the L column of a row singleton write every entry at the next slot
+and keep it by its state; the queue push likewise): phase A h80x6320d
+259 -> 309, cmflsp50 1072 -> 1197, mod010 94 -> 99 -- the state branches
+predict well and the conditional slot counter serialises the loop.
+**Branch-free input copy** (every entry written to the minor and to the
+A21 spill, kept by its row class; the counter of a skipped entry to a
+spare slot): whole build h80x 665 -> 710, mod010 386 -> 415, air03
+420 -> 446.  **Prefetching the scatter targets** of the transposed views
+and the row file (16 entries ahead, write intent): slower on 7 of 8
+(views air03 70 -> 80, mod010 61 -> 67), cmflsp50 views 1037 -> 1011.
+**A row file of column-file positions instead of values** (phase A reads
+U values and row-singleton pivots from the column file, which phase A
+never moves): row file -18 to -20 % (cmflsp50 511 -> 418, h80x 93 -> 74,
+mod010 47 -> 38), phase A +4 to +9 % (cmflsp50 820 -> 893, neos-686190
+99 -> 105); whole build within +-1.6 %.  **Branch-free compaction**
+(ceiling under 1 % of B&B on every census instance): compaction cmflsp50
+301 -> 269, neos-686190 63 -> 52, but OR30x250 and h80x +6-7 %.  **The
+row-scan prune as a per-entry `merit > best` test**: same work saved as
+the shipped length cap, but OR10x500's search 267 -> 297 (code layout);
+replaced by the cap computed once per best.  Lab caveat: two copies of
+the same builder in one binary differ by up to +-10 % per phase from
+code placement alone (interKP search 50 vs 69 kcycles); the lab compares
+were made with `-falign-loops=64` and confirmed in situ (census, panel).
+
 ### Remaining probe scan and candidate-scan costs (R74, 2026-10-31)
 
 Shipped (bitwise, no knob): the 1000-feastol acceptance window in the range

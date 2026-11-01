@@ -104,6 +104,10 @@ struct MinorWorkspace {
   std::vector<int32_t> rowHead, rowNext, rowPrev, rowBucket;
   std::vector<double> colMax;
   std::vector<uint8_t> colMaxStale, colState, rowState;
+  // Change count of each active column in phase B, and per row singleton
+  // the column and change count of its last failed threshold test.
+  std::vector<uint32_t> colVersion, rowFailVersion;
+  std::vector<int32_t> rowFailCol;
   std::vector<int32_t> colQueue, rowQueue;
   // Phase A only: active counts and row file values (lazy deletion).
   std::vector<int32_t> colCnt, rowCnt;
