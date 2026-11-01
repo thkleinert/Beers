@@ -436,6 +436,20 @@ class DualSimplex {
   // (kBasic, kLower, kUpper, kZero), for a cold start when activation fails.
   void checkpointBasis(const Checkpoint& cp, LpBasis& out) const;
   const LpData& liveLp() const { return lp_; }
+  // Reduced cost of v recomputed from the logical duals of s (structural
+  // costs of the loaded LP, logical cost shifts ignored) in units of tolD_v:
+  // what the edit path's freshReducedCost gives v when an edit unfixes it
+  // (R79: the start choice of PinEngine::startDistance).
+  double freshReducedCostRatio(const DualState& s, int v) const {
+    double dj = v >= n_ ? s.d[size_t(v)] : lp_.cost()[v];
+    if (v < n_) {
+      const int32_t* const cs = lp_.colStart();
+      const int32_t* const ri = lp_.rowIndex();
+      const double* const cv = lp_.colValue();
+      for (int32_t e = cs[v]; e < cs[v + 1]; ++e) dj -= s.d[size_t(n_ + ri[e])] * cv[e];
+    }
+    return dj / tolD_[size_t(v)];
+  }
 
   // ---- exports (original units) ----
   bool hasState() const { return state_.valid; }

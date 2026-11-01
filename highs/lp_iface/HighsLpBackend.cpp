@@ -523,9 +523,11 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)s.sparse_status[4],(long long)s.sparse_status[5],(long long)s.sparse_status[6],
         (long long)s.sparse_iterations,(long long)s.sparse_declined_iterations,
         (long long)s.sparse_log_replays);
-      std::fprintf(stderr,"PIN_NODE_SPARSE_CACHE hit_self=%lld hit_tag=%lld hit_same=%lld hit_hash=%lld cold_restore=%lld derives=%lld snapshots=%lld snapshot_mb=%.1f shared_snapshots=%lld shared_mb=%.1f activations=%lld activation_failed=%lld\n",
+      std::fprintf(stderr,"PIN_NODE_SPARSE_CACHE hit_self=%lld hit_tag=%lld hit_same=%lld hit_hash=%lld cold_restore=%lld nearer=%lld/%lld wrong_unfix=%lld->%lld derives=%lld snapshots=%lld snapshot_mb=%.1f shared_snapshots=%lld shared_mb=%.1f activations=%lld activation_failed=%lld\n",
         (long long)s.sparse_hit_self,(long long)s.sparse_hit_tag,(long long)s.sparse_hit_same,
-        (long long)s.sparse_hit_hash,(long long)s.sparse_cold_restores,(long long)s.sparse_derives,
+        (long long)s.sparse_hit_hash,(long long)s.sparse_cold_restores,
+        (long long)s.sparse_nearer_starts,(long long)s.sparse_nearer_triggers,
+        (long long)s.sparse_nearer_wrong0,(long long)s.sparse_nearer_wrong1,(long long)s.sparse_derives,
         (long long)s.sparse_snapshots,s.sparse_snapshot_mb,
         (long long)s.sparse_shared_snapshots,s.sparse_shared_mb,
         (long long)s.sparse_activations,(long long)s.sparse_activation_failures);
@@ -587,6 +589,63 @@ HighsLpBackend::~HighsLpBackend() {
       (long long)pin_stats_.factor_lower_positions,
       (long long)pin_stats_.factor_upper_positions);
   }
+}
+
+void HighsLpBackend::pinNearerStart() {
+  // A solve that continues the edit log starts where the tree left the
+  // state.  Any other one (a restored checkpoint, a cold restore, a state
+  // older than the log) diffs its bounds against the node in full: on pair
+  // trees a node taken from the queue is solved from the plunge start that
+  // openNodesToQueue reinstalled (queued nodes keep no basis), an unrelated
+  // state whose pair fixings the node does not have.  Unfixing a variable
+  // gives it a fresh reduced cost, often far on the wrong side of a now
+  // infinite bound (OR10x500 pair rows: ~100 per such solve at 1e9 tolD),
+  // and the dual phase 1 / cost-shift path that follows was 75 % of the
+  // node iterations there (R79).  When the start would leave such a wrong
+  // sign, the cached checkpoint with the fewest of them plus fixings to add
+  // is taken instead, if it beats the start.
+  pinlp::PinEngine* e0 = pin_->sparse();
+  if (!pin_ws_ || pin_check_ || (e0->kind() != pinlp::PinEngine::kPending && e0->logEpoch == pin_log_epoch_ &&
+                                  !pin_log_overflow_))
+    return;
+  const HighsLp& lp = highs_.getLp();
+  const int n = int(lp.num_col_), m = int(lp.num_row_);
+  if (n != pin_ws_->ds.numCol() || m != pin_ws_->ds.numRow()) return;
+  const double* cl = lp.col_lower_.data();
+  const double* cu = lp.col_upper_.data();
+  const double* rl = lp.row_lower_.data();
+  const double* ru = lp.row_upper_.data();
+  // A cold restore installs the basis the tree asked for at the node's own
+  // bounds: it keeps it.
+  int64_t w0 = 0, x0 = 0;
+  if (!e0->startDistance(nullptr, cl, cu, rl, ru, w0, x0) || w0 == 0) return;
+  ++pin_stats_.sparse_nearer_triggers;
+  std::vector<uint64_t>& fixed = pin_target_fixed_;
+  fixed.assign((size_t(n + m) + 63) / 64, 0);
+  for (int j = 0; j < n; ++j)
+    if (cl[j] == cu[j]) fixed[size_t(j) >> 6] |= uint64_t(1) << (j & 63);
+  for (int i = 0; i < m; ++i)
+    if (rl[i] == ru[i]) fixed[size_t(n + i) >> 6] |= uint64_t(1) << ((n + i) & 63);
+  e0->startDistance(fixed.data(), cl, cu, rl, ru, w0, x0);
+  int64_t best = w0 + x0, bestWrong = w0;
+  size_t pick = pin_cache_.size();
+  for (size_t i = pin_cache_.size(); i > 0; --i) {
+    const auto& st = pin_cache_[i - 1].state;
+    if (st == pin_ || !st->isSparse()) continue;
+    int64_t w, x;
+    if (!st->sparse()->startDistance(fixed.data(), cl, cu, rl, ru, w, x) || w + x >= best) continue;
+    best = w + x;
+    bestWrong = w;
+    pick = i - 1;
+  }
+  pin_stats_.sparse_nearer_wrong0 += w0;
+  pin_stats_.sparse_nearer_wrong1 += bestWrong;
+  if (pick == pin_cache_.size()) return;
+  ++pin_stats_.sparse_nearer_starts;
+  pin_ = pin_cache_[pick].state;
+  invalidatePinResult();
+  pin_->sparse()->invalidateExports();
+  pinCacheHit(pick);
 }
 
 void HighsLpBackend::makePinUnique() {
@@ -1270,6 +1329,7 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
     ++pin_stats_.sparse_native_starts;
     ++pin_stats_.seeds;
   }
+  if (!(request.hints & kLpHintComplProbe)) pinNearerStart();
   int check_kind = 0;
   if (pin_check_) {
     const pinlp::PinEngine* e = pin_->sparse();

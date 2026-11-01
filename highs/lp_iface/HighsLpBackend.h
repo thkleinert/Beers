@@ -404,6 +404,11 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t sparse_log_replays=0;    // restores served by the edit history (M4e)
     int64_t sparse_hit_self=0, sparse_hit_tag=0, sparse_hit_same=0, sparse_hit_hash=0;
     int64_t sparse_cold_restores=0;  // setBasis misses (pending cold start)
+    // R79 nearer start: non-incremental node solves whose start would leave
+    // a dual phase 1 (or is a cold restore), of those started from another
+    // checkpoint, and the wrong-signed unfixes before / after the choice.
+    int64_t sparse_nearer_triggers=0, sparse_nearer_starts=0;
+    int64_t sparse_nearer_wrong0=0, sparse_nearer_wrong1=0;
     int64_t sparse_decline_native[12]={0};  // native LpStatus after a decline
     int64_t sparse_derives=0;        // live engines derived (copy before mutate)
     int64_t sparse_iterations=0, sparse_declined_iterations=0;
@@ -668,6 +673,11 @@ class HighsLpBackend : public LpSolverInterface {
   void invalidatePinResult() { pin_current_ = false; }
   void synchronizePinForRawAccess();
   void makePinUnique();
+  // R79: before a solve that does not continue the edit log, start from the
+  // cached checkpoint nearest to the node when the current start would
+  // leave a dual phase 1 (see pin_node_lp.md, "Nearer start").
+  void pinNearerStart();
+  mutable std::vector<uint64_t> pin_target_fixed_;
   void rememberPin() const;
   // Checkpoint cache (spec C1, policy M4d).  pin_cache_ is in LRU order
   // (front = least recently used).  Tiers: 0 recent (LRU, kPinCacheRecent
