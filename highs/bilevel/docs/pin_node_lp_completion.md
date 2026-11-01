@@ -1573,6 +1573,52 @@ sp9x only, cleaned duals only for candidates 0.8-1.0 %, the weight
 pass 1.8 % on 2AP05, the native mirror of the lane's edits about 1 %
 on small LPs (R73 lever 4, adapter). Open: nexp 5-seed panel; a lazy
 native sync of the lane's edits; the sp9x leftovers each under 1.3 %.
+R79 (`R79-or-phase1.md`, c-mechanics, no knobs): R75's phase-1 routing
+made to ship. Why the phase-1 solves happen: a node taken from the
+queue keeps no basis (installNode pushes none, openNodesToQueue
+reinstalls the previous plunge start), so every queued node starts
+from an unrelated deep state; on OR10x500-0.50_8 (seed 0) 2313 such
+restores each unfix about 110 pair rows, 102 of them with a reduced
+cost more than 100 tolerances on the wrong side, and they account for
+679k of the 907k node iterations. Those reduced costs are the true
+ones of that basis, so only a different start avoids the phase 1. Why
+L3 alone lost: its phase-1 solves cost the same cycles (254 iterations
+at 114k instead of 372 at 75k, the box's 119 artificial bounds make
+rho and the alpha rows 2.5x denser), cold restores rose from 127 to
+310 (fewer missed tags find a hash match) at twice the cost each, and
+mod010 was moved through the cleanup lane's phase 1 to different
+vertices. Shipped: (1) the nearer start: before a pair-tree node solve
+that does not continue from the previous solve's edits (and is not a
+probe solve), count the bound changes that would leave a wrong-signed
+reduced cost; if there is at least one, start from the cached
+checkpoint with the lowest score (wrong-signed unfixes plus fixings to
+add) when it beats the current start; cold restores keep their basis
+(OR10x500-0.50_8 wrong-signed unfixes 229k -> 14k, node-route cycles
+68 -> 36 G); (2) the artificial box as the adaptive phase-1 side on
+the node workspace only (the few phase-1 solves left take 111
+iterations at 58k cycles instead of 265 at 63k); the cleanup lane and
+the MIP workspace keep the auxiliary problem, and R75's L1 is not
+needed since nothing stays pending below `phase1LargeRows`. Panels
+(same-L3 pairs, both orders, seeds 0-4): base vs both levers B&B
+0.842 over all instances, OR cells 0.762 with every cell <= 0.93
+(OR10x500 0.58-0.77, OR10x250 0.69 / 0.72, OR5x500 0.79-0.93);
+controls mod010 and nexp identical trees 5/5, cap6000 0.995, interKP
+0.997, 2AP05 0.984, h80x 0.912 (LP iterations 0.59), enigma-0.9 1.018,
+lseu-0.9 1.011 (seeds 0.52-2.64 at an equal node ratio); nearer start
+alone 0.893 (OR 0.839), the box on top 0.944 (OR 0.908); same-binary
+control 1.001, 42/42 identical. 0 wrong results, 320 Optimal runs per
+panel match the native route; `-r mip-lp` and plain HiGHS identical.
+Rejected: start choice by plain fixedness distance (interKP 1.24),
+lexicographic fewest-unfixes-first (OR10x250 1.22), the score on
+every solve (lseu 1.68, cap6000 1.15), moving cold restores too
+(neutral), scanning every candidate on every solve (4-6 G cycles on
+cap6000 / enigma / h80x). Open: queued nodes could keep their parent's
+checkpoint tag (the remaining 14k wrong-signed unfixes are restores
+whose parent was evicted; tree-side); moved starts are denser bases
+that need a refactor on activation (OR5x500 refactor cycles 0.33 ->
+1.06 G); the plunge-start checkpoint keeps getting evicted (one missed
+273 of 449 requests), a cache-policy round; node LPs at or above
+`phase1LargeRows` keep the auxiliary phase 1 with R75's collision.
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
