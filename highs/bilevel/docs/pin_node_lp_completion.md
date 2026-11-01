@@ -900,6 +900,38 @@ nursesched-sprint02 (solved) moved from 47 to 250 nodes and B&B 6.3 ->
 11.4 s in both families (seed 0 only; R67 fires on its base, no seed
 panel covered it; still 7x faster than OFF). ACCEPTED.
 
+**Campaign `4a2e77516` (2026-10-31/11-01; R77 node cutoff proofs
+taking the unrefined bound first and skipping checks predicted to
+fail, tree-changing; R69 checkpoint lists and streamed copies, R71
+epoch pool, R73 sortSetData and R76 lane primal phase-2 kernels riding
+along as bitwise changes; `RESULTS-4a2e77516.md` in both campaign dirs;
+archive for comparison `results-300-945089d74`).** Clean runs (only
+campaign solvers on the campaign CPUs; R78 / R79 agents on the other
+L3 groups). 0 stop-the-line; solved 139 / 138 / 140 / 138 (espresso
+ON / OFF / ON-OLD / OFF-OLD) and 244 / 241 / 245 / 241 (lungo).
+
+| contrast | espresso total | espresso B&B | lungo total | lungo B&B |
+|---|---|---|---|---|
+| OFF / ON | 1.239 | 1.233 | 1.266 | 1.228 |
+| old ON / new ON | 1.002 | 1.007 | 1.009 | 1.011 |
+| old ON / new ON, solved by all | - | 1.011 | - | 1.014 |
+
+Gaps at the time limit are never worse: better on 2 / equal 13
+(espresso, 15 capped instances) and better on 4 / equal 15 (lungo,
+19), median 0.69 -> 0.66 % on lungo. R77's target moved as its panel
+predicted: h80x6320d nodes at the limit 79757 -> 92831 and gap 0.69 ->
+0.66 %; nw04 nodes 19654 -> 21087 / 20672 -> 22534 with gap 0.61 ->
+0.56 / 0.58 -> 0.53 %, mod010 gap 0.13 -> 0.08 %, nexp +5-9 % nodes,
+cmflsp50 +4 %, sp98ic +6 %, sp97ar +5 %, cap6000 +2 % (gap flat),
+lseu-0.9 1.19-1.20 on a smaller tree (47962 -> 41077 nodes), 2AP05
++1-4 %; the OR 0.50 cells 1.027-1.036. Watch item: l152lav-0.5, the
+cap-edge instance, solved at 293.55 / 280.72 s before and now reaches
+the cap at gap 0.10 / 0.06 % in both families (R80 seed check). The
+one instance lost to the cap is this one; nothing else changed
+status. ACCEPTED; R78 (bitwise, sp98ic 0.848 on its panel) is in the
+tip since `ea91b726b` and rides along with the next tree-changing
+merge.
+
 | contrast | espresso total | espresso B&B | lungo total | lungo B&B |
 |---|---|---|---|---|
 | OFF / ON | 1.237 | 1.231 | 1.254 | 1.219 |
