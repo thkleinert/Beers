@@ -1241,6 +1241,9 @@ bool HighsLpBackend::sparseWorkspace() {
   // -> 1.10.  Since R55 the users of these settings are the probe and root
   // re-solves of models outside the pair-tree route.
   if (pin_mip_lp_) ws->ds.entryPerturb = false;
+  // R79: pair-tree node LPs take the artificial box as mode 3's phase-1
+  // side (see DualSimplex::phase1ArtificialBox).
+  else ws->ds.phase1ArtificialBox = true;
   pin_ws_ = std::move(ws);
   pin_work_seen_ = 0;
   clearPinEditLog();

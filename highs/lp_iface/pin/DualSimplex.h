@@ -756,6 +756,16 @@ class DualSimplex {
   // the shift path.  (An EWMA of whole-solve iterations per path was
   // measured worse: cap6000 324k, enigma 360k, from noisy comparisons.)
   int dualPhase1 = 3;
+  // R79: the phase-1 side of mode 3 below phase1LargeRows: the artificial
+  // box (mode 1) instead of the auxiliary problem (mode 2).  Set by the
+  // pair-tree node workspace (HighsLpBackend::sparseWorkspace): there the
+  // wrong signs that reach a phase 1 are the few unfixed columns the nearer
+  // start leaves, and the box finishes them in 111 iterations at 58k cycles
+  // where the auxiliary problem, the cost shifts and the primal cleanup
+  // after shift removal took 265 at 63k (OR10x500-0.50_8, seed 0).  The
+  // cleanup lane keeps the auxiliary problem (mod010: same lane cycles,
+  // moved trees).
+  bool phase1ArtificialBox = false;
   double phase1SwitchIters = 16.0;
   double phase1ShiftLimit = 100.0;
   double phase1Box = 1000.0;
