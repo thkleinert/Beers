@@ -1156,6 +1156,84 @@ did.  Open: the phase-1 path itself (cold restores and per-iteration cost
 after the artificial box on OR10x500-0.50_8; the auxiliary phase 1's
 start / end passes), which is what a cleanup-free route has to beat.
 
+## Nearer start and the artificial-box phase 1 on pair-tree node LPs (R79, 2026-11-01)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R79-or-phase1.md`.
+R75 traced the OR cleanups to warm node solves that start with a dual
+phase 1 pending.  Where those come from (census at `d44dba5d1`,
+OR10x500-0.50_8 seed 0, `HBS_PIN_START_LOG` plus a throw-away class
+census): a node taken from the queue keeps no basis (`installNode` pushes
+it without one) and `openNodesToQueue` reinstalls the basis of the
+highest stack node, so the node is solved from the previous plunge start,
+a checkpoint restored by tag and diffed against the node in full.  That
+state carries pair fixings the node does not have: 2313 such solves unfix
+110 pair rows each (equality -> one-sided), 102 of them with a fresh
+reduced cost beyond 100 tolD on the side the freed bound left infinite,
+and take 679k of the 907k node-route iterations.  The unfixed reduced
+costs are not stale: they are the true reduced costs of that basis, so
+no repair at the edit can avoid the work; only a different start can.
+
+**Nearer start** (`HighsLpBackend::pinNearerStart`, before
+`makePinUnique` on every pair-tree node solve that does not continue the
+edit log; not on probe solves): the start's wrong-signed unfixes are
+counted from its fixedness and the node's bounds
+(`PinEngine::startDistance`; the reduced costs recomputed from the
+state's logical duals by `DualSimplex::freshReducedCostRatio`, as
+`applyBound` will compute them; boxed node bounds do not count, they are
+placed by sign).  When there is at least one, every cached checkpoint of
+the same generation and row set is scored by wrong-signed unfixes plus
+fixings the node adds (popcount over fixedness bits, cached per snapshot)
+and the lowest score below the start's becomes the start (a tag hit on
+that entry).  Cold restores keep the basis the tree asked for (it is
+installed at the node's own bounds).  Solves without a wrong-signed unfix
+are untouched, so trees without them stay bitwise (mod010, nexp, cap6000
+in the panels).  On OR10x500-0.50_8 seed 0: 1881 triggers, 1816 starts
+moved, wrong-signed unfixes 229k -> 14k, node-route cycles 68 -> 36 G,
+B&B 37.2 -> 25.1 s.  Reported in `PIN_NODE_SPARSE_CACHE` as
+`nearer=moved/triggers wrong_unfix=before->after`.
+
+Measured and rejected scores (seed-0 screens, 21 instances): the
+fixedness Hamming distance (unfix + extra) chooses starts that cost more
+where the unfixes are right-signed (interKP-500-100-2-2: 108 unfixes per
+restore, 9 wrong-signed in all; restore iterations 48.5k -> 70.7k, B&B
+1.24); lexicographic (unfix, extra) picks fixing-free ancestors with many
+fixings to add (OR10x250-0.50_1 1.22); the wrong-sign score on every
+non-incremental solve, not only those with a wrong-signed unfix, moves
+trees without a pending phase 1 (lseu 1.68, cap6000 1.15 with 38k
+moves); moving cold restores too was neutral (geomean 0.898 vs 0.895).
+
+**Artificial box as the adaptive phase-1 side** (R75's L3, here
+`DualSimplex::phase1ArtificialBox`, set only by the pair-tree node
+workspace): below `phase1LargeRows` mode 3 places artificial bounds where
+it ran the auxiliary problem.  After the nearer start the wrong signs
+that still reach a phase 1 are few per solve (OR10x500-0.50_8: 14), and
+the box finishes those solves in 111 iterations at 58k cycles where the
+auxiliary phase 1, the cost shifts and the primal cleanup after shift
+removal took 265 at 63k (B&B 25.1 -> 20.9 s).  Without the nearer start
+the same change only traded iterations for cost (254 iterations at 114k
+cycles vs 372 at 75k: the box's M = 1000 max|x| on ~119 placed bounds per
+solve made the alpha rows 2.5x denser) and its cold restores ran 2x
+longer, which is why R75's L3 failed on OR10x500-0.50_8.  The cleanup
+lane keeps the auxiliary problem (on mod010 every lane solve runs a phase
+1; the box took the same lane cycles and moved the tree at the node cap,
+R75's mod010 1.035) and so does the MIP workspace (`-r mip-lp`
+identical).  R75's L1 (the repair leaves pending wrong signs to the phase
+1) is not needed: below `phase1LargeRows` nothing is left pending any
+more.
+
+Paired both-orders panel, seeds 0-4, 13 OR cells + 8 controls
+(`r79/tbl-P2.md`, base `d44dba5d1` vs both levers `919b24236`): all
+instances 0.842, OR cells geomean 0.762 (OR10x500-0.50 0.58-0.77,
+OR10x250-0.50 0.69 / 0.72, OR5x500-0.50 0.79-0.93), h80x6320d 0.912
+(LP iterations 0.59), 2AP05 0.984, interKP 0.997, cap6000 0.995, mod010
+and nexp identical on all seeds, enigma-0.9 1.018, lseu-0.9 1.011 (seeds
+0.52-2.64 at equal node totals); 0 objective disagreements, 320 Optimal
+runs equal to the native route's optimum.  The nearer start alone
+(`tbl-P1.md`): all 0.893, OR 0.84.  The box on top of it (`tbl-P4.md`,
+paired against the nearer start alone): OR 0.908, every OR cell faster
+(0.84-0.99), the controls identical on 5 / 5 seeds (lseu, 2AP05 4 / 5);
+same-binary control pair 1.001 (42 / 42 identical).
+
 ## Per-solve costs on large KKT node LPs (R45, 2026-10-25)
 
 Anatomy at `bfc20eab9` (seed 0, node caps, throw-away rdtsc instrument;

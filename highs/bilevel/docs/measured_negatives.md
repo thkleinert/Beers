@@ -628,6 +628,47 @@ runs with a full-scan compare at every CHUZC: 1.69M calls, 0 mismatches,
 controls 0.994-0.999): the cleanup's CHUZC was 15-17 % of the cleanup, and
 noting the dense pivot row's columns costs what the scan did.
 
+### Nearer start and the phase-1 side on pair-tree node LPs (R79, 2026-11-01)
+
+Shipped: the nearer start and the artificial box as the node workspace's
+adaptive phase-1 side (see [pin_node_lp.md](pin_node_lp.md#nearer-start-and-the-artificial-box-phase-1-on-pair-tree-node-lps-r79-2026-11-01);
+report `~/benchmarks/pin-node-lp-20261018/reports/R79-or-phase1.md`).
+Measured and dropped (seed-0 single runs on 13 OR cells + 8 controls
+against `d44dba5d1` unless stated): **start choice by the fixedness
+Hamming distance** (variables fixed in one of start and node only):
+geomean 0.880, OR10x500-0.50 0.75-0.87, but interKP-500-100-2-2 1.238
+(LP iterations 1.27: its restores unfix 108 columns, 9 of 25k
+wrong-signed, and the Hamming-nearer starts cost more), lseu 1.12,
+cap6000 1.03, h80x LP iterations 1.08; **lexicographic (unfix,
+then fixings to add)**: picks fixing-free ancestors with many fixings to
+add, OR10x500-0.50_8 1.01, OR10x250-0.50_1 1.22, mod010 1.05; **the
+wrong-sign score on every solve off the edit log** (not only when the
+start leaves a phase 1): geomean 0.888 but lseu 1.68 (nodes 1.49),
+cap6000 1.15 (38k starts moved), enigma 1.12; **moving cold restores as
+well**: geomean 0.898 vs 0.895, OR10x500-0.50_9 0.93 vs 0.75, _2 0.58 vs
+0.63, kept off (the cold restore installs the basis the tree asked for at
+the node's own bounds).  A first prototype scanned every candidate on
+every solve off the edit log at O(n + m) each: 4-6 G cycles on cap6000 /
+enigma / h80x (55-60k such solves) for almost no moved starts; the
+shipped form counts the start's wrong-signed unfixes first and scans only
+then.  **R75's L3 without the nearer start** (re-censused): the phase-1
+solves keep their cycles (OR10x500-0.50_8 53.7 vs 53.3 G: 254 iterations
+at 114k cycles vs 372 at 75k; the box's ~119 artificial bounds per solve
+make rho and the alpha rows 2.5x denser), its cold restores take 2x the
+cycles even at equal count (OR10x500-0.50_2: 7.4 -> 14.4 G) and on
+OR10x500-0.50_8 fewer tag misses find a hash match (cold restores 127 ->
+310); mod010 moves through the cleanup lane (every lane solve runs a
+phase 1; box vs auxiliary problem: same lane cycles, different trees),
+hence the lane keeps the auxiliary problem.  **Keeping the unfixed
+columns' reduced costs meaningful at the edit**: not possible; the fresh
+reduced cost of an unfixed column is the true one of the start's basis,
+so a different start is the only way around its phase 1.
+**The nearer start alone** (panel P1, seeds 0-4 both orders): all 0.893,
+OR cells 0.84, OR5x500-0.50_2 / _3 0.99 / 1.02 (the moved starts are
+denser bases that need an activation refactor: OR5x500-0.50_9 refactor
+cycles 0.33 -> 1.06 G, rho 140 -> 280 per iteration); with the artificial
+box both reach 0.91 / 0.93.
+
 ### Lean checkpoint copies on large KKT node LPs (R69, 2026-10-31)
 
 Shipped (bitwise, no knob): incremental difference lists and streamed large
