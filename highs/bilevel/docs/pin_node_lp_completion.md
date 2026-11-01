@@ -1658,6 +1658,43 @@ that need a refactor on activation (OR5x500 refactor cycles 0.33 ->
 1.06 G); the plunge-start checkpoint keeps getting evicted (one missed
 273 of 449 requests), a cache-policy round; node LPs at or above
 `phase1LargeRows` keep the auxiliary phase 1 with R75's collision.
+R86 (`R86-refactor-build.md`, bitwise, no knobs): the refactorisation
+build itself, after R71's census. Shipped: (1) the L and U entry
+files of the minor build are grow-only instead of cleared and
+re-zeroed every build (24 bytes per input entry, 2 MB per build on
+cmflsp50); (2) when a long column meets a short L column, the Schur
+update finds the L rows with the SSE2 search instead of scattering the
+whole column, and findIndex resolves the hit lane and the tail with
+4-entry compares; (3) the Markowitz row scan skips candidates whose
+column is too long to win and remembers a row singleton whose
+threshold test failed, with its column's change count, so it is not
+re-tested on every search (OR10x500 re-tested about 40 such rows per
+search). Replayed build cost base -> tip: OR10x500 0.61, OR30x250
+0.62, interKP 0.80, neos-686190 0.86, cmflsp50 / mod010 / air03
+0.93-0.94, h80x 0.96; the build's share of B&B fell from 9.19 to
+6.93 % on OR10x500, 6.64 to 4.82 % on OR30x250, 14.6 to 12.2 % on
+interKP. Panel (8 instances, seeds 0-4, both orders on one same-L3
+pair): B&B 0.993 over 40 pairs, 40/40 identical; OR30x250 0.984,
+OR10x500 0.986, interKP 0.991, air03 / cmflsp50 0.993, h80x 0.997,
+mod010 0.998, neos-686190 1.002; same-binary control 0.999. Shadow
+build of the old builder next to the new one on every refactor: 0
+mismatches over 177354 builds plus 2382 in the unit tests; a replay
+lab of 2261 dumped builds compares every output bit for bit and
+caught a deliberately broken tie rule on 1275 of them; plain HiGHS and
+`-r mip-lp` 30/30 identical. Rejected: branch-free singleton loops,
+a branch-free input copy, prefetching the scatter targets (all
+slower), column positions instead of values in the row file (within
+1.6 %), a branch-free compaction (no component worth 1 %), the
+per-entry form of the row-scan skip (lost 9 % on OR10x500 to code
+layout). Open: the singleton phase, input pass and factor views on
+the singleton-heavy bases are memory-bound at 6-14 cycles per entry
+(structural change only); the OR10x500 search still walks the
+remembered-failed rows through the bucket list (1.7 %); cmflsp50's
+eliminations 2.1 % with no single waste; classification, pivot maps
+and the row-wise A21 copy (interKP 2.1 %); code placement moves a
+build phase by up to 10 % in the lab, a loop-alignment flag for the
+pin sources was not tried. The lab and shadow patches are in
+`r86/lab/` and `r86/scripts/`.
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
