@@ -926,9 +926,11 @@ cmflsp50 +4 %, sp98ic +6 %, sp97ar +5 %, cap6000 +2 % (gap flat),
 lseu-0.9 1.19-1.20 on a smaller tree (47962 -> 41077 nodes), 2AP05
 +1-4 %; the OR 0.50 cells 1.027-1.036. Watch item: l152lav-0.5, the
 cap-edge instance, solved at 293.55 / 280.72 s before and now reaches
-the cap at gap 0.10 / 0.06 % in both families (R80 seed check). The
-one instance lost to the cap is this one; nothing else changed
-status. ACCEPTED; R78 (bitwise, sp98ic 0.848 on its panel) is in the
+the cap at gap 0.10 / 0.06 % in both families. R80 (seeds 0-9, old vs
+new binary): both arms solve only seed 9 (297.0 vs 296.9 s, identical
+tree of 105763 nodes), the other nine seeds cap in both arms with mean
+gap 0.121 vs 0.122 % and node counts within 2 % either way: seed
+noise. Nothing else changed status. ACCEPTED; R78 (bitwise, sp98ic 0.848 on its panel) is in the
 tip since `ea91b726b` and rides along with the next tree-changing
 merge.
 
