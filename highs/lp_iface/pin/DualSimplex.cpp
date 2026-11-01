@@ -1190,7 +1190,7 @@ void DualSimplex::repairUnboxed(int v, double dj, int64_t* shiftSource, IndexedV
       addShift(v, -dj, shiftSource);
       return;
     }
-    mode = 2;
+    mode = phase1ArtificialBox ? 1 : 2;
   }
   if (mode == 2) {
     // Left dual infeasible; the next pass of the dual loop runs phase 1.

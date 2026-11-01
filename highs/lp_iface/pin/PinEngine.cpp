@@ -2,6 +2,7 @@
 #include "lp_iface/pin/PinEngine.h"
 
 #include <algorithm>
+#include <cmath>
 #include <chrono>
 
 namespace pinlp {
@@ -431,6 +432,82 @@ size_t PinEngine::bytes() const {
   if (kind_ == kSnapshot && cp_) b += cp_->bytes() / size_t(cp_.use_count());
   if (kind_ == kPending) b += pending_.col_status.size() + pending_.row_status.size();
   return b;
+}
+
+}  // namespace pinlp
+
+namespace pinlp {
+
+bool PinEngine::startDistance(const uint64_t* targetFixed, const double* colLower, const double* colUpper,
+                              const double* rowLower, const double* rowUpper, int64_t& wrongUnfix,
+                              int64_t& extra) const {
+  const DualSimplex& ds = ws_->ds;
+  const int n = ds.numCol(), m = ds.numRow(), nm = n + m;
+  const size_t words = (size_t(nm) + 63) / 64;
+  const DualState* st = nullptr;
+  const uint64_t* bits = nullptr;
+  auto fill = [&](const double* lo, const double* up, std::vector<uint64_t>& out) {
+    out.assign(words, 0);
+    for (int v = 0; v < nm; ++v)
+      if (lo[v] == up[v]) out[size_t(v) >> 6] |= uint64_t(1) << (v & 63);
+  };
+  if (kind_ == kLive) {
+    st = &ds.state();
+    if (st->n != n || st->m != m) return false;
+    static thread_local std::vector<uint64_t> live;
+    fill(st->lower.data(), st->upper.data(), live);
+    bits = live.data();
+  } else {
+    if (kind_ != kSnapshot || !cp_ || cp_->generation != ds.generation() ||
+        cp_->lp.version() != ds.layoutVersion() || cp_->state.n != n || cp_->state.m != m)
+      return false;
+    st = &cp_->state;
+    if (fixBitsCp_ != cp_.get() || fixBitsStamp_ != cp_->stamp || fixBits_.size() != words) {
+      if (!cp_->lean) {
+        fill(st->lower.data(), st->upper.data(), fixBits_);
+      } else {
+        // Lean: the model's bounds of the row set plus the checkpoint's
+        // bound differences.
+        const LpData& L = cp_->lp;
+        fixBits_.assign(words, 0);
+        auto set = [&](int v, bool f) {
+          const uint64_t b = uint64_t(1) << (v & 63);
+          if (f) fixBits_[size_t(v) >> 6] |= b;
+          else fixBits_[size_t(v) >> 6] &= ~b;
+        };
+        for (int j = 0; j < n; ++j)
+          if (L.colLower()[j] == L.colUpper()[j]) set(j, true);
+        for (int i = 0; i < m; ++i)
+          if (L.rowLower()[i] == L.rowUpper()[i]) set(n + i, true);
+        for (size_t a = 0; a < cp_->boundIdx.size(); ++a)
+          set(cp_->boundIdx[a], cp_->boundLower[a] == cp_->boundUpper[a]);
+      }
+      fixBitsCp_ = cp_.get();
+      fixBitsStamp_ = cp_->stamp;
+    }
+    bits = fixBits_.data();
+  }
+  const double lim = ds.phase1ShiftLimit;
+  wrongUnfix = extra = 0;
+  for (size_t w = 0; w < words; ++w) {
+    uint64_t u = bits[w];
+    if (targetFixed) {
+      extra += __builtin_popcountll(targetFixed[w] & ~u);
+      u &= ~targetFixed[w];
+    }
+    while (u) {
+      const int v = int(w * 64) + __builtin_ctzll(u);
+      u &= u - 1;
+      const double lo = v < n ? colLower[v] : rowLower[v - n];
+      const double up = v < n ? colUpper[v] : rowUpper[v - n];
+      if (lo == up) continue;  // fixed in the node too
+      const bool lf = lo > -kLpInfiniteBound, uf = up < kLpInfiniteBound;
+      if (lf && uf) continue;  // boxed in the node: placed by its sign, no phase 1
+      const double r = ds.freshReducedCostRatio(*st, v);
+      if ((lf && r < -lim) || (uf && r > lim) || (!lf && !uf && std::fabs(r) > lim)) ++wrongUnfix;
+    }
+  }
+  return true;
 }
 
 }  // namespace pinlp

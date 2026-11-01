@@ -243,6 +243,18 @@ class PinEngine {
   // Diagnostics (HBS_PIN_DERIVE_CHECK): a snapshot sharing a base whose
   // state it did not equal exactly (zero-pivot solves since the base).
   bool inexactSnapshot() const { return kind_ == kSnapshot && inexact_; }
+  // R79: distance of the state a solve of this engine starts from to a
+  // node's bounds (original units; bit v of targetFixed: variable v, a
+  // structural below numCol, else a row, is fixed there).  wrongUnfix: the
+  // variables fixed in this state and not in the node, with at most one
+  // finite bound there, whose reduced cost (recomputed from this state's
+  // duals) points at an infinite side by more than phase1ShiftLimit tolD:
+  // the edit leaves each to the dual phase 1.  extra: fixed in the node,
+  // not here (0 without targetFixed: wrongUnfix only, from the bounds).
+  // false: no state (pending), another generation or row set.
+  bool startDistance(const uint64_t* targetFixed, const double* colLower, const double* colUpper,
+                     const double* rowLower, const double* rowUpper, int64_t& wrongUnfix,
+                     int64_t& extra) const;
   // The full state (bounds and costs expanded); false for a pending engine.
   bool copyFullState(DualState& out) const;
 
@@ -283,6 +295,11 @@ class PinEngine {
   std::vector<int32_t> rayIndex_;
   std::vector<double> rayValue_;
   bool hasRay_ = false;
+  // Fixedness bits of the snapshot's checkpoint (startDistance), with the
+  // checkpoint they were taken from.
+  mutable std::vector<uint64_t> fixBits_;
+  mutable const Checkpoint* fixBitsCp_ = nullptr;
+  mutable uint64_t fixBitsStamp_ = 0;
   mutable std::vector<double> colValue_, rowValue_, colDual_, rowDual_;
   mutable bool primalFresh_ = false, dualFresh_ = false;
   // The dual buffers are the plain export of the state they were filled
