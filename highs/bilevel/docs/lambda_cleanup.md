@@ -468,3 +468,38 @@ finishes succeed after cold starts the lane cannot finish in 10000
 iterations, sometimes right after two or three futile ones, and no
 per-call signal separated them.  Those calls stay as they are
 ([measured negatives](measured_negatives.md)).
+
+## Lane bookkeeping outside the engine and the verdict (R78, 2026-10-31)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R78-lane-bookkeeping.md`.
+Four bitwise changes, no knob.  On the KKT models with many row pairs
+(sp98ic: 11405 pairs, row sums of ~2000 entries with ~66 nonzero terms)
+the pair pass, the leaf verdict and the candidate loop were a third of
+B&B; everywhere else they are 1-4 %.
+
+- **Verdict** (`complementarityVerdict`, the count-free path of
+  `complementarityFeasible`: the leaf test at every integral node point and
+  the overlay check): a row pair whose |dual| is at most feastol is not
+  violated whatever its activity, so its row sum is skipped.  The verdict
+  is an OR over the pairs, so this changes nothing but the work.
+- **Candidate flags**: the incremental pair pass keeps a byte per pair with
+  the candidate loop's own test (`valid && !(violation <= feastol)`), and
+  the loop skips the pairs it rules out instead of copying every pair value.
+- **Anchored row-pair sums**: per summed row pair, a bit per entry whose
+  clamped value is nonzero and the partial sum before every 64-entry block;
+  a changed support restarts the sum at its block and adds only nonzero
+  terms in row order.  A zero term adds +-0.0 to a sum that began at +0.0
+  (which can never become -0.0), so it is the full sum bit for bit.
+- **Paired compare passes**: the scan of the referenced columns (kept in
+  ascending order) and the float-column bound compare walk runs of
+  consecutive columns two at a time with SSE2 (MINPD / MAXPD pick the same
+  operand as `std::min(v, up)` / `std::max(lo, m)` for every input); a pair
+  with any difference goes through the scalar body, in order.
+
+Shadow comparators (activity, verdict, candidate flags, scan marks, bound
+edit list against the old code on copies) found 0 mismatches; a mutated
+build was flagged.  Not built: the same anchoring for the cleanup rows'
+fixed-entry shifts (`rowSides`, ceiling 1.25 % on sp98ic / sp97ar, < 1 %
+elsewhere) and lazy extraction of the cleaned duals (< 1 %), see
+[measured negatives](measured_negatives.md).
+

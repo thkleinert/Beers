@@ -932,6 +932,34 @@ the fused loop and pass A are ~6 of 11 loads per entry (estimated
 ceiling < 1.5 % of B&B on air05 / nw04), and x would need the dual loop's lazy flush
 discipline across the phase boundary.
 
+### Lane bookkeeping outside the engine and branch selection (R78, 2026-10-31)
+
+Shipped (bitwise, no knob): see
+[lambda_cleanup.md](lambda_cleanup.md#lane-bookkeeping-outside-the-engine-and-the-verdict-r78-2026-10-31).
+Measured and not built (`~/benchmarks/pin-node-lp-20261018/reports/R78-lane-bookkeeping.md`;
+census `r78/scripts/mkq78.py`, `tbl-census-c1.md`).  **Sorting the
+referenced columns alone** (2-seed paired panel): 1.000 -- the scan's
+gathers were already in address order (one run of all 22299 columns on
+sp98ic, 1-3 runs on sp9x / cap6000 / 2AP05 / OR5x100); it stays only as
+the precondition of the paired pass.  **Anchored sums for the cleanup
+rows' fixed-entry shifts** (`rowSides`, 2 sums of ~5400 entries per call
+on sp9x): the whole row update is 1.25 % of B&B on sp98ic / sp97ar, 0.95
+nexp, 0.4-0.8 elsewhere -- under the 1 %-on-three bar.  **Lazy extraction
+of the cleaned duals** (only candidates read them): 0.8-1.0 % on sp9x /
+nexp, < 0.5 elsewhere, and `cleaned_dual` is an output of every `run()`
+caller.  **The weight pass** (incl. the cost edits): 1.8 % on 2AP05, 1.1
+lseu, <= 1 elsewhere, dominated by the backend call.  **The native mirror
+of the lane's edits** (`Highs::changeColsBounds` / `changeColsCost` behind
+`HighsLpBackend::changeColBounds`: sorts, `assessBounds`,
+`setNonbasicStatusInterface`, `HighsLp::clear`) is visible in the cleanup
+bucket (~1 % of B&B on 2AP05, 0.2-0.3 % h80x / cap6000): an adapter item
+(a lazy native sync), outside this round.  **The probe's pair values**
+already skip ruled-out duals first (R68's `dualSideRulesOut`).  Layout:
+the paired pass build moved `HEkkPrimal::chooseColumn` (h80x node PADM:
++21 % of its samples, B&B 1.013 on 2 seeds against the anchored build)
+and the OR10x500 control (no lane bookkeeping) reads 1.011 on 5 / 5 seeds;
+no code of these rounds runs there.
+
 ### Lambda-probe propagation: behaviour levers (R43, 2026-10-25)
 
 Shipped opt-in, **code removed in R54**: `HBS_PROP_ROW_FIXPOINT` (`1`: skip

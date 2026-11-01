@@ -1300,7 +1300,12 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   // branch() and a feasible subtree is lost.
   const double feastol = mipdata.feastol;
   const HighsInt numpairs = mipdata.numComplementarityPairs();
+  // With the cleanup's pair values, its per-pair flags of the test below
+  // skip the pairs that cannot become candidates without reading them.
+  const uint8_t* const lc_cand =
+      lc_pv ? lambdaCleanupCandidateFlags(lambdaCleanupWorker_, sol) : nullptr;
   for (HighsInt i = 0; i < numpairs; ++i) {
+    if (lc_cand && !lc_cand[i]) continue;
     // Clamped against the local domain: this is a branching decision, so
     // the question is what is still open in THIS node.  Without it a node
     // LP that is only scaled-optimal reports violations of pairs the node
