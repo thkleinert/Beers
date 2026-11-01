@@ -926,11 +926,17 @@ cmflsp50 +4 %, sp98ic +6 %, sp97ar +5 %, cap6000 +2 % (gap flat),
 lseu-0.9 1.19-1.20 on a smaller tree (47962 -> 41077 nodes), 2AP05
 +1-4 %; the OR 0.50 cells 1.027-1.036. Watch item: l152lav-0.5, the
 cap-edge instance, solved at 293.55 / 280.72 s before and now reaches
-the cap at gap 0.10 / 0.06 % in both families. R80 (seeds 0-9, old vs
-new binary): both arms solve only seed 9 (297.0 vs 296.9 s, identical
-tree of 105763 nodes), the other nine seeds cap in both arms with mean
-gap 0.121 vs 0.122 % and node counts within 2 % either way: seed
-noise. Nothing else changed status. ACCEPTED; R78 (bitwise, sp98ic 0.848 on its panel) is in the
+the cap at gap 0.10 / 0.06 % in both families. R80's seed check of it
+was void: it ran the bare `.real` binaries, whose RUNPATH points into
+the worktree they were built in, so both arms loaded R77 code (near
+identical trees). R83 (seeds 0-9, `r77/bin/base` vs `r79/bin/base`
+with per-arm LD_LIBRARY_PATH verified in /proc maps, so R77 is the
+only tree-changing difference): old solves seeds 0, 3, 9 at 284-296 s,
+new only seed 9 (289 s); on the seven seeds capped in both, new's gap
+is larger by more than 5 % on 4 and smaller on 2; nodes per second
+equal (geomean 1.009, 0.94-1.05). Not a seed-robust loss at n = 10, a
+mild slowdown near the cap cannot be excluded: watch item. Nothing
+else changed status. ACCEPTED; R78 (bitwise, sp98ic 0.848 on its panel) is in the
 tip since `ea91b726b` and rides along with the next tree-changing
 merge.
 
