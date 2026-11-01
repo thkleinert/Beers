@@ -22,9 +22,31 @@ constexpr int kInputPrefetch = 8;
 // loop; SSE2 compares 16 entries per step (R7: the Markowitz phase spent
 // most of its time in these scans when a few long rows -- dense cut rows --
 // lose one entry per pivot: ~1.1M scanned entries per build on interKP).
+// The lane of a hit and the tail of fewer than 16 entries are resolved
+// with 4-entry compares instead of a scalar rescan (R86).
 inline int findIndex(const int32_t* p, int n, int32_t v) {
   int q = 0;
-#if defined(__SSE2__)
+#if defined(__SSE2__) && defined(__GNUC__)
+  const __m128i key = _mm_set1_epi32(v);
+  for (; q + 16 <= n; q += 16) {
+    const __m128i a = _mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p + q)), key);
+    const __m128i b = _mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p + q + 4)), key);
+    const __m128i c = _mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p + q + 8)), key);
+    const __m128i d = _mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p + q + 12)), key);
+    if (_mm_movemask_epi8(_mm_or_si128(_mm_or_si128(a, b), _mm_or_si128(c, d))) != 0) {
+      const unsigned m = unsigned(_mm_movemask_ps(_mm_castsi128_ps(a))) |
+                         unsigned(_mm_movemask_ps(_mm_castsi128_ps(b))) << 4 |
+                         unsigned(_mm_movemask_ps(_mm_castsi128_ps(c))) << 8 |
+                         unsigned(_mm_movemask_ps(_mm_castsi128_ps(d))) << 12;
+      return q + __builtin_ctz(m);
+    }
+  }
+  for (; q + 4 <= n; q += 4) {
+    const unsigned m = unsigned(_mm_movemask_ps(
+        _mm_castsi128_ps(_mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p + q)), key))));
+    if (m != 0) return q + __builtin_ctz(m);
+  }
+#elif defined(__SSE2__)
   const __m128i key = _mm_set1_epi32(v);
   for (; q + 16 <= n; q += 16) {
     const __m128i a = _mm_cmpeq_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p + q)), key);
@@ -346,13 +368,22 @@ void MinorBuilder::eliminate(int r, int s) {
   f_.stats_.schurUpdates += int64_t(lEnd - lBegin) * int64_t(uEnd - uBegin);
   // Schur complement update a_ic -= l_i * u_c.
   if (lEnd > lBegin) {
+    const int nL = int(lEnd - lBegin);
     for (size_t e = uBegin; e < uEnd; ++e) {
       const int c = w_.uIdx[e];
       const double uv = w_.uVal[e];
-      w_.mark.reset();
-      {
+      // Position of each L row in column c: a scatter of the column (two
+      // stores per entry) or, for a short L column against a long column, a
+      // vector search per L row (R86: OR10x500 marks ~170 entries per
+      // updated column for ~1.3 L rows).  Rows are unique in a column and
+      // the fill entries appended below belong to other L rows, so both
+      // give the same position.
+      const int len0 = w_.colLen[c];
+      const bool scan = len0 >= 32 && int64_t(nL) * (len0 / 4 + 16) < int64_t(len0) * 3 / 2;
+      if (!scan) {
+        w_.mark.reset();
         const size_t s0 = size_t(w_.colStart[c]);
-        for (int q = 0, n = w_.colLen[c]; q < n; ++q) {
+        for (int q = 0; q < len0; ++q) {
           const int i = w_.colIdx[s0 + size_t(q)];
           w_.mark.mark(i);
           w_.posMap[size_t(i)] = q;
@@ -362,8 +393,10 @@ void MinorBuilder::eliminate(int r, int s) {
       for (size_t g = lBegin; g < lEnd; ++g) {
         const int i = w_.lIdx[g];
         const double delta = w_.lVal[g] * uv;
-        if (w_.mark.marked(i)) {
-          double& a = w_.colVal[size_t(w_.colStart[c]) + size_t(w_.posMap[size_t(i)])];
+        const int q = scan ? findIndex(&w_.colIdx[size_t(w_.colStart[c])], len0, i)
+                           : (w_.mark.marked(i) ? w_.posMap[size_t(i)] : -1);
+        if (q >= 0) {
+          double& a = w_.colVal[size_t(w_.colStart[c]) + size_t(q)];
           a -= delta;
           if (std::fabs(a) < tol_.drop) {
             a = 0;
