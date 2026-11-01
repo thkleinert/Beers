@@ -758,7 +758,7 @@ class DualSimplex {
   int dualPhase1 = 3;
   // R79: the phase-1 side of mode 3 below phase1LargeRows: the artificial
   // box (mode 1) instead of the auxiliary problem (mode 2).  Set by the
-  // pair-tree node workspace (HighsLpBackend::sparseWorkspace): there the
+  // adapter's pair-tree node workspace: there the
   // wrong signs that reach a phase 1 are the few unfixed columns the nearer
   // start leaves, and the box finishes them in 111 iterations at 58k cycles
   // where the auxiliary problem, the cost shifts and the primal cleanup
