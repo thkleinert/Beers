@@ -4,6 +4,7 @@
 #include "lp_iface/pin/SolvePathModel.h"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <cstring>
 #if defined(__SSE2__)
@@ -430,12 +431,14 @@ void MinorBuilder::eliminate(int r, int s) {
         }
       }
       w_.colMaxStale[c] = 1;
+      ++w_.colVersion[c];
       colRebucket(c);
     }
   } else {
     for (size_t e = uBegin; e < uEnd; ++e) {
       const int c = w_.uIdx[e];
       w_.colMaxStale[c] = 1;
+      ++w_.colVersion[c];
       colRebucket(c);
     }
   }
@@ -481,20 +484,41 @@ int MinorBuilder::search(int& br, int& bs) {
       }
     }
     if (best >= 0 && best <= int64_t(cnt - 1) * (cnt - 1)) return 1;
+    // A row candidate's merit needs no value: a column longer than lenCap
+    // cannot win against best (merit > best) and is skipped before its
+    // entry is searched (colMax is a cache of the current column, so
+    // leaving it stale changes no later value; R86).
+    auto capOf = [cnt](int64_t b) {
+      return b < 0 || cnt == 1 ? INT_MAX : int(std::min<int64_t>(b / (cnt - 1) + 1, INT_MAX));
+    };
+    int lenCap = capOf(best);
     for (int r = w_.rowHead[size_t(cnt)]; r >= 0; r = w_.rowNext[r]) {
       if (best >= 0 && examined >= limit) break;
       const size_t r0 = size_t(w_.rowStart[r]);
       for (int q = 0; q < cnt; ++q) {
         const int s = w_.rowIdx[r0 + size_t(q)];
-        const int p = findInCol(s, r);
+        const int len = w_.colLen[s];
+        if (len > lenCap) continue;
+        // A row singleton whose entry failed the threshold test fails it
+        // again while its column is unchanged (the test reads only that
+        // column): OR10x500 rescanned ~40 such rows per search (R86).
+        if (cnt == 1 && w_.rowFailCol[r] == s && w_.rowFailVersion[r] == w_.colVersion[s]) continue;
+        const int p = findIndex(&w_.colIdx[size_t(w_.colStart[s])], len, r);
         const double a = std::fabs(w_.colVal[size_t(w_.colStart[s]) + size_t(p)]);
-        if (a < absTol_ || a < u_ * colMax(s)) continue;
-        const int64_t merit = int64_t(cnt - 1) * (w_.colLen[s] - 1);
+        if (a < absTol_ || a < u_ * colMax(s)) {
+          if (cnt == 1) {
+            w_.rowFailCol[r] = s;
+            w_.rowFailVersion[r] = w_.colVersion[s];
+          }
+          continue;
+        }
+        const int64_t merit = int64_t(cnt - 1) * (len - 1);
         if (best < 0 || merit < best || (merit == best && a > bestAbs)) {
           best = merit;
           bestAbs = a;
           br = r;
           bs = s;
+          lenCap = capOf(best);
         }
       }
       ++examined;
@@ -693,6 +717,9 @@ bool MinorBuilder::run(int k, const int32_t* cbeg, const int32_t* cend,
   w_.rowBucket.assign(ku, -1);
   w_.colMax.resize(ku);
   w_.colMaxStale.assign(ku, 1);
+  w_.colVersion.assign(ku, 0);
+  w_.rowFailCol.assign(ku, -1);
+  w_.rowFailVersion.resize(ku);
   w_.colState.assign(ku, kActive);
   w_.rowState.assign(ku, kActive);
   w_.posMap.resize(ku);
