@@ -895,8 +895,12 @@ at 0.87), the whole OR family (35) 1.119, interKP 1.002, xu 0.984,
 the limit 222479 -> 261515 and sp97ar 146883 -> 159731 (gap flat),
 cmflsp50 2839 -> 3299, neos-1337307 31233 -> 39669. Gaps at the limit:
 better 3 / worse 2 (espresso), better 4 / worse 2 (lungo). Watch
-items: h80x6320d nodes 92831 -> 130469 but gap 0.66 -> 0.84 % (R84
-seed check); ic97_potential 0.61 / 0.65 on moved trees (R82: ten
+items: h80x6320d nodes 92831 -> 130469 but gap 0.66 -> 0.84 %: R84 (ten
+seeds, old vs new with verified libraries) shows a seed-robust loss,
+the new gap worse on 10 / 10 seeds by 20-34 % (0.669-0.708 vs
+0.812-0.896 %) with the same incumbent, so the dual bound weakens;
+node solves run 4-12 LP iterations instead of 21; handed to R85 as a
+repair of the nearer start, not a revert (the OR gains stay); ic97_potential 0.61 / 0.65 on moved trees (R82: ten
 seeds, geomean 0.967 in the new binary's favour, tree noise);
 lseu-0.5 0.76 against lseu-0.9 1.12 (lottery); s250r10 91 -> 62 nodes
 at the same gap; enigma-0.9 gap 14.3 -> 28.6 % on espresso (its usual
