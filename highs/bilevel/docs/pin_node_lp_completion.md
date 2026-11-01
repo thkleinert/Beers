@@ -873,6 +873,35 @@ B&B 1.333 on a moved tree (1041 -> 1465 nodes; R64's panel had it at
 ACCEPTED; R66 (bitwise) is in the tip since `877c09eb4` and rides
 along with the next tree-changing merge.
 
+**Campaign `811832d2a` (2026-11-01; R79 nearer start for queued node
+solves and the artificial-box phase 1 on the node workspace,
+tree-changing; R78 lane bookkeeping riding along as a bitwise change;
+`RESULTS-811832d2a.md` in both campaign dirs; archive for comparison
+`results-300-4a2e77516`).** 0 stop-the-line; no instance changed
+status (139 / 138 / 139 / 138 espresso, 244 / 241 / 244 / 241 lungo).
+
+| contrast | espresso total | espresso B&B | lungo total | lungo B&B |
+|---|---|---|---|---|
+| OFF / ON | 1.224 | 1.226 | 1.270 | 1.243 |
+| old ON / new ON | 0.987 | 0.993 | 1.006 | 1.013 |
+| old ON / new ON, solved by all | - | 0.989 | - | 1.021 |
+
+Espresso holds only five small OR instances, so it is flat within the
+drift band. Lungo carries R79's targets: the 19 OR 0.50 cells 1.235
+(OR10x500-0.50_2 1.89, _8 1.73, _10 1.50, OR10x250-0.50_1 1.51, _2
+1.37, OR30x100-0.50_5 1.64, _9 1.36, OR5x500 cells 1.18-1.24 with one
+at 0.87), the whole OR family (35) 1.119, interKP 1.002, xu 0.984,
+2AP05 1.014; pb6 1.08-1.10, general30 1.05-1.09; R78's sp98ic nodes at
+the limit 222479 -> 261515 and sp97ar 146883 -> 159731 (gap flat),
+cmflsp50 2839 -> 3299, neos-1337307 31233 -> 39669. Gaps at the limit:
+better 3 / worse 2 (espresso), better 4 / worse 2 (lungo). Watch
+items: h80x6320d nodes 92831 -> 130469 but gap 0.66 -> 0.84 % (R84
+seed check); ic97_potential 0.61 / 0.65 on moved trees (R82: ten
+seeds, geomean 0.967 in the new binary's favour, tree noise);
+lseu-0.5 0.76 against lseu-0.9 1.12 (lottery); s250r10 91 -> 62 nodes
+at the same gap; enigma-0.9 gap 14.3 -> 28.6 % on espresso (its usual
+lottery). ACCEPTED.
+
 **Campaign `945089d74` (2026-10-31; R67 relative epoch extension past
 the update cap with the last engine opt-in removed, R66 probe
 bookkeeping and R68 anchored long-row scans riding along as bitwise
