@@ -1506,6 +1506,39 @@ per-iteration census of the artificial-box solves; keeping the
 reduced costs of unfixed columns meaningful or restoring from a nearer
 checkpoint would remove the phase 1 altogether; gating the entry
 perturbation per LP on these cells needs its own panel.
+R78 (`R78-lane-bookkeeping.md`, bitwise, no knobs): the lane's
+bookkeeping outside the engine and the branch selection, R73's levers
+6 and 7 (sp98ic 17.6 % + 6.5 % of B&B). Four levers in `highs/mip`:
+(1) the complementarity verdict, when asked only for yes / no, skips a
+row pair's activity sum when |dual| <= feastol since the pair cannot
+be violated whatever its activity (this test was 9.3 % of sp98ic's
+B&B); (2) the branching candidate loop reads one flag byte per pair
+from the cleanup's incremental pass with the loop's own test (NaN
+cases included) instead of copying every pair value; (3) the row-pair
+activity sums of the pair pass restart at the first changed 64-entry
+block and add only the nonzero terms in row order (a zero term cannot
+change a sum that starts at +0.0, so the result is the old sum bit for
+bit; 6.9 % on sp98ic; the referenced columns are kept ascending);
+(4) the per-call column scan and bound compare test two consecutive
+columns at a time with SSE2, any pair with a difference goes through
+the old scalar code in order. Panel (11 instances, seeds 0-4, both
+orders on one same-L3 pair): B&B 0.979 over 55 pairs, 55/55 identical
+(status, nodes, LP iterations, bounds, probe fingerprint, every PIN and
+lambda-cleanup report field); sp98ic 0.848 and sp97ar 0.933 (5/5 seeds
+each), ic97 0.987, cap6000 0.995, enigma-0.9 0.997, 2AP05 / OR5x100
+1.000, h80x 1.003, mod010 1.003, lseu-0.9 1.005, OR10x500 1.011 (5/5,
+a code-layout effect: no lane bookkeeping runs there, the untouched
+HEkkPrimal::chooseColumn got 21 % slower after moving in the binary);
+same-binary control 1.003; nexp about 0.97 on 2 seeds. Shadow
+comparison 0 mismatches over 12 instances (2.5M activity sums, 394k
+verdicts, 200M candidate flags, 330k scan passes), a build with
+deliberate mistakes was caught; plain HiGHS and `-r mip-lp` 30/30
+identical. Not built (under the 1 %-on-three bar): sorting the columns
+alone 1.000, anchoring the cleanup rows' fixed-entry sums 1.25 % on
+sp9x only, cleaned duals only for candidates 0.8-1.0 %, the weight
+pass 1.8 % on 2AP05, the native mirror of the lane's edits about 1 %
+on small LPs (R73 lever 4, adapter). Open: nexp 5-seed panel; a lazy
+native sync of the lane's edits; the sp9x leftovers each under 1.3 %.
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
