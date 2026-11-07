@@ -3662,7 +3662,58 @@ void rowEventFuzzTrial(std::mt19937& rng, const EtaConfig& cfg, const std::strin
   }
 }
 
+// An active-row deletion deliberately changes the basis and resets its
+// leaving variable to a bound.  The required primal reconstruction must not
+// classify this algebraic displacement as accumulated numerical drift.
+void testRestoreActiveDeleteDrift() {
+  for (bool inject : {false, true}) {
+    Dense A{2, 1, {1.0, 1.0}};
+    LpModel md = toModel(A, {-1.0}, {0.0}, {1.0}, {-inf, -inf}, {0.5, 0.75});
+    DualSimplex ds;
+    check(ds.load(md), "restore-active-delete load");
+    PinRequest req;
+    LpBasis none;
+    check(ds.solveFromBasis(none, req).status == PinStatus::kOptimal,
+          "restore-active-delete initial optimal");
+    check(ds.state().status[size_t(1)] != kVarBasic,
+          "restore-active-delete deleted row active in checkpoint");
+    Checkpoint cp;
+    ds.checkpoint(cp);
+    const uint8_t del[] = {1, 0};
+    check(ds.deleteRows(del), "restore-active-delete live row deletion");
+    // Test-only corruption of a retained basic value: reconstruction must
+    // still measure genuine drift; production sticky policy is untouched.
+    if (inject) cp.state.x[size_t(2)] += 0.125;
+    ds.resetCounters();
+    check(ds.activate(cp), "restore-active-delete supported reconcile");
+    check(ds.counters().reconciles == 1 && ds.counters().reconcileActive == 1,
+          "restore-active-delete reconcile path exercised");
+    std::vector<double> x, rows;
+    ds.getColValues(x);
+    ds.getRowValues(rows);
+    const double residual = std::fabs(x[0] - rows[0]);
+    check(x.size() == 1 && rows.size() == 1 && residual < 1e-12,
+          "restore-active-delete immediate primal equation");
+    const double drift = ds.counters().maxDrift;
+    check(inject ? drift > 0.01 : drift < 1e-12,
+          inject ? "restore-active-delete genuine drift measured"
+                 : "restore-active-delete expected displacement is not numerical drift");
+    check(ds.solve(PinEdits(), req).status == PinStatus::kOptimal,
+          "restore-active-delete final optimal");
+    ds.getColValues(x);
+    check(x.size() == 1 && std::fabs(x[0] - 0.75) < 1e-12,
+          "restore-active-delete independent known optimum");
+    const auto fresh = ds.counters().freshChecks;
+    for (int repeat = 0; repeat < 2; ++repeat)
+      check(ds.solve(PinEdits(), req).status == PinStatus::kOptimal,
+            "restore-active-delete repeated optimum");
+    std::cout << "restore-active-delete inject=" << inject << " residual=" << residual
+              << " drift=" << drift << " repeated_fresh=" << ds.counters().freshChecks - fresh << '\n';
+  }
+}
+
 void testRowEvents() {
+  testRestoreActiveDeleteDrift();
   const bool fuzz = std::getenv("HBS_PIN_FUZZ") != nullptr;
   int trials = fuzz ? 1000 : 60;
   if (const char* t = std::getenv("HBS_PIN_FUZZ_TRIALS")) trials = std::atoi(t);

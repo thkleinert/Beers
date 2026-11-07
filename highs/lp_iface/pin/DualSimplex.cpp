@@ -7594,13 +7594,6 @@ bool DualSimplex::exchangeInSlacks(const std::vector<int32_t>& rows, const uint8
       }
       rho_.clear();
       tau_.clear();
-      const bool updated = factor_.update(r, sv, alphaCol_);
-      alphaCol_.clear();
-      s.head[size_t(r)] = sv;
-      s.pos[size_t(sv)] = r;
-      s.pos[size_t(p)] = -1;
-      s.status[size_t(sv)] = kVarBasic;
-      s.d[size_t(sv)] = 0;
       // p rests at its bound nearest its value.
       const double lo = s.lower[size_t(p)], up = s.upper[size_t(p)], xp = s.x[size_t(p)];
       uint8_t st;
@@ -7612,8 +7605,29 @@ bool DualSimplex::exchangeInSlacks(const std::vector<int32_t>& rows, const uint8
         st = lo > -kLpInf ? kVarLower : kVarUpper;
       else
         st = kVarFree;
+      const double bound = st == kVarUpper ? up : st == kVarFree ? 0.0 : lo;
+      // G2 exchange: preserve A*x - slack = 0 while p moves to its bound.
+      // Otherwise the final reconstruction compares against stale basic
+      // values and mistakes this intended displacement for numerical drift.
+      // Do this before update's possible refactor/recompute fallback too.
+      const double step = (xp - bound) / acr;
+      auto moveBasic = [&](int k) { s.x[size_t(s.head[size_t(k)])] -= av[k] * step; };
+      if (alphaCol_.indexed()) {
+        const int32_t* const idx = alphaCol_.index();
+        for (int a = 0, c = alphaCol_.count(); a < c; ++a) moveBasic(idx[a]);
+      } else {
+        for (int k = 0; k < m_; ++k) moveBasic(k);
+      }
+      s.x[size_t(sv)] += step;
+      s.x[size_t(p)] = bound;
+      const bool updated = factor_.update(r, sv, alphaCol_);
+      alphaCol_.clear();
+      s.head[size_t(r)] = sv;
+      s.pos[size_t(sv)] = r;
+      s.pos[size_t(p)] = -1;
+      s.status[size_t(sv)] = kVarBasic;
+      s.d[size_t(sv)] = 0;
       s.status[size_t(p)] = st;
-      s.x[size_t(p)] = st == kVarUpper ? up : st == kVarFree ? 0.0 : lo;
       if (p < n_) elig_.setEligible(p, varEligible(st));
       ++counters_.activeDeletes;
       ++itersSinceRefactor_;
