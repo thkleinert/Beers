@@ -21,6 +21,54 @@ very file's predecessors.
 
 ## 1. Approaches measured and rejected
 
+### Parent-start preservation experiments (recovery, 2026-11-07)
+
+**Count-only nearer-start thresholds 16 and 8:** rejected. Against retained
+current binary references, threshold 16 recovered the ten-seed, 300-second
+h80x gap component but lost the 11-cell OR preservation condition: all 110
+OR pairs were common Optimal and candidate/current B&B shifted geometric
+means were 1.0314/1.0198 (shifts 1/10). The separate threshold-8 four-cell
+pilot lost 32 of 40 common-optimal pairs, with B&B 1.0625/1.0385. Five seeds
+and both orders were used; threshold 16 used CPUs 3/4/5 and threshold 8 used
+3/9/15, so their absolute wall times are not directly comparable. Historical
+reference pins carry binary hashes and loader records, but the retained R87
+`base` metadata does not fully specify its dirty diff: these are matched
+binary comparisons, not proof of an exact clean-source reference. Do not
+infer acceptance from the threshold-16 h80x component or repeat a count-only
+sweep as if the OR loss were unmeasured. Evidence paths here are local
+paths under the session workspace's
+`recovery/` directory, not repository links:
+`recovery/r85/NSMIN16_DISPOSITION.md` and `recovery/r85/NSMIN8_PILOT.md`.
+
+**Current-tip parent composite:** rejected for integration. A fresh clean
+`50d1142f639f` reference and a matching Release/LAPACK candidate with the
+retained parent policy, engine repair and basis-precedence fix used private
+libraries and matching compiler flags. In the selected 100-run pilot (five
+cases, five seeds, both orders), the 40 common-optimal OR pairs had
+candidate/current B&B shift-1 ratio 0.8542, while ten cap6000 pairs at
+150,000 nodes had 1.0343; both orders agreed. Cap incumbents matched, duals
+matched on seeds 0–3 and improved slightly on seed 4, while candidate LP
+iterations rose by 567,182 over the ten pairs. The selected OR gain does not
+remove the repeated equal-final-quality cap losses or prove the full OR
+family and pre-R79 gain are preserved.
+
+A 12-run same-binary diagnostic on cap seeds 0 and 3, CPU 3, both orders,
+separated off, retained-state-only and full parent-start modes. Retain minus
+off cost 0.34–0.56 seconds B&B; full minus retain cost 0.34–1.39 seconds.
+Off/retain reported work, status, row, cache and workspace counters matched
+apart from the intended retention fields, but no per-node identity trace was
+captured. The first difference combines retained lifetimes, copy-on-write and
+cache effects, not just map lookup; the second includes changed starts and
+descendant work. Full added 21,034/168,356 LP iterations on seeds 0/3.
+Main activation refactors rose by 269/312, while measured activation time
+increased only about 0.02–0.03 seconds; this is not proof that direct
+activation dominates the full loss. Timing scopes overlap, and retained-entry
+peaks are not RSS. The bounded diagnostic neither justifies an arbitrary
+family/count gate nor resolves h80x or ordinary-MIP memory costs. See
+`recovery/r85/parent-restore/current-screen/panel/PILOT_REVIEW.md` and
+`recovery/r85/parent-restore/current-screen/lifetime-diagnostic/attribution/REPORT.md`
+in the session workspace.
+
 ### Branching
 
 **The max-product rule is the baseline, not a shortcut.** Score `|s|·|λ|`, the complementarity

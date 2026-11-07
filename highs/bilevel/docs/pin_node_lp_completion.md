@@ -1862,3 +1862,72 @@ the `PIN_NODE_LAPACK` build option, a structural removal of its own). The
 six undocumented names have rows. Numbers in measured_negatives.md (R56
 section) and solver_options' `Removed options`; defaults bitwise unchanged
 against `6cfe10732` (report `R56-pruning-3.md`).
+
+## Recovery evidence after the audit (2026-11-07)
+
+**Supported active-row restoration.** On `50d1142f639f`, an active-row
+exchange changed the basis and leaving bound without updating the other basic
+primal values. Reconstruction was then compared with those stale values, so a
+supported delete/reconcile could classify the expected displacement as
+numerical drift and set sticky verification.
+The repair in `9d69becb125e` applies the G2 primal exchange update before
+factor update or refactor fallback; it does not clear sticky state or relax
+the drift checks. The baseline reproducer reported false drift 0.5. The
+final exact-data test produced zero clean drift and residual, and a retained
+basic-value perturbation of 0.125 produced measured drift 0.125 with zero
+post-reconstruction residual. Thus the error path remained live.
+
+A fresh Release build of the actual repair source, with `PIN_NODE_LAPACK=ON`,
+`FAST_BUILD=ON` and `HIPO=OFF`, passed the three focused PIN units and all
+166 registered `hbs` tests. Four ordinary LP/MIP comparisons and seven
+bilevel `lp-lp`/`mip-lp` base/candidate/native comparisons were Optimal and
+matched at relative `1e-7`, absolute `1e-6`; the known slow general20
+`mip-lp` baseline case was excluded after its retained timeout. The frozen
+candidate includes the complete patch, build cache, compiler flags, library
+hashes and private loader records. Evidence paths in this section are local
+paths under the session workspace's `recovery/` directory, not repository
+links: `recovery/r85/restore-validation/VALIDATION.md` describes this check.
+These checks establish the tested correctness behavior, not a whole-solver
+performance win.
+
+**Historical parent-cache diagnosis.** A retained `49c696a6c` + p6 source
+composite reproduced the false reconciliation transition on cap6000 seed 1:
+control set sticky drift while an independent live-row residual remained
+small; the repaired engine did not make that transition and preserved the
+residual. Its 20 uninstrumented, CPU-3, 150,000-node runs over seeds 0–4 in
+both orders gave fix/control B&B shifted geometric means 0.9456/0.9570
+(shifts 1/10). LP work changed, so this is an end-to-end comparison, not a
+per-verification cost estimate. The exact historical pA source overlay was
+not retained; its binary and wrapper are anchors, not a reconstructed source
+baseline. See `recovery/r85/parent-restore/DIAGNOSTIC_RESULT.md` and
+`recovery/r85/parent-restore/matched-cap/REPORT.md` in that workspace.
+
+**H-only evidence remains unaccepted.** A same-binary 12-run comparison
+of the `50d1142f639f` H-only diagnostic, H off/on, used both orders and the
+same private executable and libraries; both modes include shared diagnostic
+code and neither is byte-identical to the original BASE. At co-100 seed 1,
+the current 10-node prefix matched in both orders: 25,434 LP iterations,
+identical reported bounds and 78 cleanup trace records after removing only
+solve elapsed nanoseconds; H did not fire. This is a checked prefix, not an
+all-tree proof. The older instrumented incumbent event was not reproduced by
+the fresh current baseline and remains unresolved context, not a failed
+current-prefix test.
+
+For supportcase6 seed 0, both orders reached the 300-second limit with equal
+bounds, two nodes and 64,141 LP iterations; H fired once and reduced measured
+native cleanup by about 16.2 seconds without an endpoint improvement. For
+s250r10 seed 1, both orders had equal final bounds at the 300-second limit;
+H fired twice and the on/off counts were 21/9 nodes and 216,635/212,392 LP
+iterations. Actual wall time remained about 300.44 seconds for support and
+301.42 seconds for s250; more nodes do not establish a useful speedup.
+Matching the benchmark's guard context does not establish identical full LP
+inputs. A separate live adapter fixture exercised phase-1 refusal and native
+fallback; removing only that guard caused the fixture to fail, providing a
+live negative control. H reduces native cleanup effort in these checks but remains unaccepted,
+with no automatic broader campaign or new tuning justified by these results.
+See `recovery/r81/finish-comparison/runs/CRITICAL_REVIEW.md` and
+`recovery/r81/guard-diagnostic/validation-removed/WITNESS.json`.
+
+The h80x gap regression and the original all-family 0.5x native replay goal
+remain unresolved. Retained-entry counts are not an RSS bound; ordinary-MIP
+layout/memory costs and `estimatedBytes` calibration remain open.
