@@ -1931,3 +1931,34 @@ See `recovery/r81/finish-comparison/runs/CRITICAL_REVIEW.md` and
 The h80x gap regression and the original all-family 0.5x native replay goal
 remain unresolved. Retained-entry counts are not an RSS bound; ordinary-MIP
 layout/memory costs and `estimatedBytes` calibration remain open.
+
+## Queue estimate: backing-capacity audit (2026-11-08)
+
+The existing `estimatedBytes()` is a deterministic linked-content proxy:
+`72 * linked_domain_changes + (sizeof(OpenNode) + 48) * linked_nodes`.
+Linked nodes include suboptimal nodes and exclude free slots. A finite
+`mip_max_tree_memory` checks this estimate after division by 1,048,576
+(MiB); the default is infinite. This describes current stopping behavior,
+not a strict queue-allocation or process-memory cap.
+
+A queue-only diagnostic at `a93aead8e` enumerated unique vector backing
+capacities in four deterministic 64-column profiles, each repeated twice.
+On that ABI `sizeof(OpenNode)` was 144: five linked nodes with no domain
+changes had estimate 960 bytes but node backing capacity 1,152 bytes above
+the empty-column baseline. After pruning all nodes, the estimate was zero
+while queue-owned backing buffers remained. Requested backing capacity here
+means `capacity * sizeof(element)`, not a measured malloc request, allocator
+usable size, arena footprint or RSS. Clear returned queue backing capacity to
+the fresh empty-column baseline; it did not establish that memory returned to
+the operating system. See local session-workspace evidence
+`recovery/estimated-bytes/diagnostic/REPORT.md` and
+`recovery/estimated-bytes/diagnostic/REVIEW.md`.
+
+No 72/+48 coefficient or default was changed. Merely changing those linked
+content coefficients cannot represent retained capacity when there are zero
+linked nodes. A future recalibration must first distinguish an empirical
+prediction of the existing logical-content budget from a policy that accounts
+for queue-owned capacity; they have different finite-limit behavior. This
+small experiment does not calibrate a real-workload predictor or select a new
+memory-limit contract.
+The existing CLNS accounting remains in the reported B&B remainder.
