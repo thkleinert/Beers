@@ -1695,6 +1695,44 @@ and the row-wise A21 copy (interKP 2.1 %); code placement moves a
 build phase by up to 10 % in the lab, a loop-alignment flag for the
 pin sources was not tried. The lab and shadow patches are in
 `r86/lab/` and `r86/scripts/`.
+R88 (`R88-h80x-repair.md`, tree-changing, no knobs): the repair of
+R79's h80x6320d loss (R84: gap at 300 s worse on 10 of 10 seeds).
+Census on seed 0: the nearer start moved 1378 solves, chosen mostly
+by the fixings-to-add term (wrong signs only 5.6 -> 4.1 per move,
+605 moves reduced none); the first moved solve returns the same point
+on another basis, a later continuation lands on another optimum of
+the same objective and the trees diverge; the moved trees prune more
+by bound inside plunges, and on the seeds with 14-16 dense root cut
+rows their bases make BTRAN and PRICE 6-7x dearer per iteration.
+Switching the start choice off in the same binary gives the old gap
+exactly, so the artificial box played no part. Shipped: the scored
+scan over the checkpoint cache is deleted; every queued node records
+the state its parent's basis came from (`LpStartTag` in `OpenNode`,
+`keepStart` / `releaseStart` / `preferStart` on the interface, no-ops
+by default) and the pin adapter keeps those states outside the
+checkpoint cache, at most 256 MB per pair-tree LP, oldest keep first.
+When a node solve off the edit log would start with a wrong-signed
+unfix and the parent is still held, the parent becomes the start;
+otherwise the start stays. h80x6320d_0_100 seeds 0-9: gap geomean
+0.666 % (old `d44dba5d1` 0.698, tip 0.868), below the old binary on
+every seed, incumbent identical, dual bound stronger. OR 0.50 cells
+(11 cells, seeds 0-4, both orders): 0.859 against the tip, every cell
+faster, 51 of 55 seeds by more than 2 %; 0.640 against the pre-R79
+base (R79's panel had 0.762). Controls: mod010 / sp98ic / nw04 / nexp
+identical trees, interKP 0.990, cap6000 1.012 (tree moves on 4 of 5
+seeds from rare triggers), same-binary control 1.001 with 36 of 36
+identical; 0 wrong statuses or objectives in 584 Optimal runs, `-r
+mip-lp` and plain HiGHS identical. Rejected: the nearer start gated on
+halving (h80x 0.72-0.76 %) or on reducing (0.81-0.87 %) the wrong
+signs, R85's parent switch without a trigger (0.74-0.79 %, OR 0.893),
+parent first with the halving nearer start as fallback, keeping
+parents only after the first trigger (OR 0.949), and restoring kept
+states on `setBasis` tag misses (moved cap6000). Open: h80x holds
+only about 230 parents at 1.1 MB each, so about 90 % of its triggers
+still keep the old start (leaner kept states); the dense-basis effect
+on the cut-heavy seeds is avoided, not explained; larger lungo OR
+cells may hold fewer parents than the panel's (the campaign checks
+them against the `811832d2a` archive).
 R52 (`R52-cleanup-vertex-determinism.md`): the lane's status and
 objective are unique but the point it reads at the candidates' dual
 columns is not (dense vs sparse picks differ on 0-4.2 % of calls, pinlp
