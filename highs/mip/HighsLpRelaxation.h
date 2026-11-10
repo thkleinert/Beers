@@ -517,7 +517,7 @@ class HighsLpRelaxation {
                          const double* model_cost, std::vector<double>& out,
                          FaceCanonStats& stats,
                          std::chrono::steady_clock::time_point t0,
-                         bool no_persist, HighsInt depth);
+                         HighsInt depth);
   // The face LP: an LpSolverInterface of the MIP's selected backend
   // (lp_backend), created on first use and kept across nodes.  Solved under
   // kLpHintBilevelCleanup (R23, HBS_PIN_FACE_LP, default on), so the HiGHS

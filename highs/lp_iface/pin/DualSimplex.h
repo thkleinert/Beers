@@ -632,7 +632,8 @@ class DualSimplex {
   // scaled units, Koberstein's sign rules, density weights) were removed
   // in R96 (solver_options.md, Removed options).
   // Environment: HBS_PIN_PERTURB=0 off; HBS_PIN_PERTURB_SEED=<k>,
-  // HBS_PIN_PERTURB_MULT=<x>, HBS_PIN_PERTURB_TIES=0 (ladder off).
+  // HBS_PIN_PERTURB_TIES=0 (ladder off).  entryPerturbMultiplier is a test
+  // setter (HBS_PIN_PERTURB_MULT, measured neutral in A3, removed in R96).
   bool entryPerturb = true;
   double entryPerturbMultiplier = 1.0;
   // Entry perturbation also on cold solves (solveFromBasis: restores by

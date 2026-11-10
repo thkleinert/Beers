@@ -948,9 +948,9 @@ bool BasisFactor::extendPastCap(int t) const {
   // R11 (Tolerances::refactorExtend): a Forrest-Tomlin or full PFI epoch
   // runs past the update cap until the cost rule is due or
   // extendMaxUpdates.
-  if (tol_.refactorExtend <= 0 || !current_) return false;
+  if (!tol_.refactorExtend || !current_) return false;
   const FactorEpoch& e = *current_;
-  const bool kind = e.ft || (tol_.refactorExtend >= 2 && !e.compact) || tol_.refactorExtend >= 3;
+  const bool kind = e.ft || !e.compact;
   if (!kind || t >= tol_.extendMaxUpdates) return false;
   if (e.buildCost >= tol_.extendMinBuild) return !costDue(1.0);
   // R67 (Tolerances::extendRelative): smaller builds run on while the

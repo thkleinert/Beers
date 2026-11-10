@@ -72,7 +72,7 @@ struct Tolerances {
   // (they pay expansion passes over the dirty positions that the eta work
   // does not count: mushroom 0.88x -> 1.19x when extended).  Env
   // HBS_PIN_REFACTOR_EXTEND=0|1, _EXTEND_MAX.
-  int refactorExtend = 2;  // 0 off, 1 FT epochs, 2 FT and full PFI, 3 all
+  bool refactorExtend = true;  // FT and full PFI epochs (compact PFI epochs never)
   int extendMaxUpdates = 256;
   // ... on epochs whose build part of R is at least this (work units,
   // ~2.5 cycles each: 3e6 ~ 3 ms).  Below it the cap stays: on mid-size

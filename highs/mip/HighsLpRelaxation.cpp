@@ -940,7 +940,6 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
   // bounds that moved are sent and the previous face optimum's basis --
   // dual feasible for the unchanged cost on every column it kept fixed --
   // starts the solve.
-  static const bool no_persist = std::getenv("HBS_FACE_CANON_REBUILD") != nullptr;
   if (!face_lane_) {
     std::unique_ptr<LpSolverInterface> lane =
         createLpSolver(lpBackendFromOptions(*mipsolver.options_mip_));
@@ -960,8 +959,7 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
     }
     face_lane_ = std::move(lane);
   }
-  return faceCanonicalLane(cost, obj0, m.col_cost, out, stats, t0, no_persist,
-                           depth);
+  return faceCanonicalLane(cost, obj0, m.col_cost, out, stats, t0, depth);
 }
 
 // Start rule of the face lane (HBS_PIN_FACE_START, R39; default 1).
@@ -998,15 +996,14 @@ bool HighsLpRelaxation::faceMoved(HighsInt num_edits, HighsInt ncol,
 bool HighsLpRelaxation::faceCanonicalLane(
     const std::vector<double>& cost, double obj0, const double* model_cost,
     std::vector<double>& out, FaceCanonStats& stats,
-    std::chrono::steady_clock::time_point t0, bool no_persist,
-    HighsInt depth) {
+    std::chrono::steady_clock::time_point t0, HighsInt depth) {
   LpSolverInterface& L = *face_lane_;
   const HighsInt ncol = lpsolver->numCols(), nrow = lpsolver->numRows();
   const std::vector<double>& cl = face_col_lower_;
   const std::vector<double>& cu = face_col_upper_;
   const std::vector<double>& rl = face_row_lower_;
   const std::vector<double>& ru = face_row_upper_;
-  bool rebuild = no_persist || L.numCols() != ncol || L.numRows() != nrow ||
+  bool rebuild = L.numCols() != ncol || L.numRows() != nrow ||
                  face_sig_rows_.size() != (size_t)nrow ||
                  face_sig_nnz_ != (int64_t)lpsolver->numNonzeros() ||
                  L.lastResult().status != LpStatus::kOptimal;

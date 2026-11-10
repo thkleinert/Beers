@@ -446,7 +446,7 @@ HighsComplBranchCandidate makeCandidate(
 struct FaceCanonCounters {
   HighsLpRelaxation::FaceCanonStats lp;
   long long viol_face = 0, resolved = 0, incumbents = 0, prunes = 0,
-            fallback = 0, used = 0, gated = 0, viol_raw = 0, symdiff = 0,
+            fallback = 0, used = 0, viol_raw = 0, symdiff = 0,
             setdiff_calls = 0;
   double node_ticks = 0.0;
   // Printed at exit only with HBS_FACE_CANON_STATS (it carries wall time,
@@ -458,12 +458,12 @@ struct FaceCanonCounters {
                  "fail_obj %lld seconds %.3f setup %.3f rebuilds %lld viol_face %lld used %lld "
                  "resolved %lld incumbents %lld prunes %lld fallback %lld "
                  "check %lld diff %lld maxdiff %.3g ticks %.4g node_ticks %.4g "
-                 "gated %lld viol_raw %lld symdiff %lld setdiff_calls %lld "
+                 "viol_raw %lld symdiff %lld setdiff_calls %lld "
                  "dd_nonbasic %lld objdiff %.3g\n",
                  lp.calls, lp.ok, lp.iters, lp.fail_status, lp.fail_obj,
                  lp.seconds, lp.setup_seconds, lp.rebuilds, viol_face, used, resolved, incumbents, prunes,
                  fallback, lp.check_calls, lp.check_diff, lp.check_maxdiff,
-                 lp.ticks, node_ticks, gated, viol_raw, symdiff, setdiff_calls,
+                 lp.ticks, node_ticks, viol_raw, symdiff, setdiff_calls,
                  lp.dd_nonbasic, lp.check_maxobjdiff);
     std::fprintf(stdout,
                  "[face-canon-lane] warm %lld hist %lld,%lld,%lld,%lld,%lld,%lld,"
@@ -619,8 +619,7 @@ class NodePointStrategy : public ComplementarityBranchingPointStrategy {
 // "face" and "auto".
 //
 // "face": the face-canonical point at every pair-branching node with an
-// Optimal node LP outside heuristic dives, up to HBS_FACE_CANON_MAXDEPTH and
-// within the HBS_FACE_CANON_SHARE work gate, dual-side objective, cleanup
+// Optimal node LP outside heuristic dives, dual-side objective, cleanup
 // skipped while the point is used (what "auto" does once it is on).
 //
 // "auto": decided once per solve at the first tree branching (the selector
@@ -740,26 +739,9 @@ HighsComplBranchPoint FaceCanonicalStrategy::prepare(
     decided_here = decided_point_;
   }
   if (auto_select_ && ss.decision <= 0) return bp;
-  static const int fc_maxdepth = [] {
-    const char* e = std::getenv("HBS_FACE_CANON_MAXDEPTH");
-    return e ? std::atoi(e) : 1 << 30;
-  }();
-  if (ctx.in_heuristic || (int)ctx.depth > fc_maxdepth || !lp_optimal)
-    return bp;
-  // Work gate (HBS_FACE_CANON_SHARE, 0 = none): face-LP ticks stay within
-  // a share of this relaxation's node-LP work.
-  static const double fc_share = [] {
-    const char* e = std::getenv("HBS_FACE_CANON_SHARE");
-    return e ? std::atof(e) : 0.0;
-  }();
+  if (ctx.in_heuristic || !lp_optimal) return bp;
   FaceCanonCounters& fcs = faceCanonStats();
   fcs.node_ticks = ctx.lp->effort();
-  const bool fc_open =
-      !(fc_share > 0.0) || fcs.lp.ticks <= fc_share * ctx.lp->effort();
-  if (!fc_open) {
-    ++fcs.gated;
-    return bp;
-  }
   if (!decided_here &&
       !faceCanonPoint(mipsolver, *ctx.lp, (HighsInt)ctx.node_point.size(),
                       point_, &cost_cache_))

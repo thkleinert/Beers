@@ -331,7 +331,6 @@ DualSimplex::DualSimplex() {
     entryPerturb = mode != 0;
   }
   if (const char* e = std::getenv("HBS_PIN_PERTURB_TIES")) perturbTies = std::atoi(e) != 0;
-  if (const char* e = std::getenv("HBS_PIN_PERTURB_MULT")) entryPerturbMultiplier = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_POLISH")) polishFraction = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_HARRIS_RAMP")) harrisRamp = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_MAX_ROWS")) perturbMaxRows = std::atoi(e);
@@ -435,7 +434,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
   if (rng_ == 0) rng_ = 1;
   if (const char* e = std::getenv("HBS_PIN_MAX_UPDATES")) tol_.maxUpdates = std::max(1, std::atoi(e));
   if (const char* e = std::getenv("HBS_PIN_DENSE_SWITCH")) tol_.denseSwitch = std::atof(e);  // R7 A/B
-  if (const char* e = std::getenv("HBS_PIN_REFACTOR_EXTEND")) tol_.refactorExtend = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_REFACTOR_EXTEND")) tol_.refactorExtend = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_REFACTOR_EXTEND_MAX")) tol_.extendMaxUpdates = std::max(1, std::atoi(e));
   if (const char* e = std::getenv("HBS_PIN_REFACTOR_EXTEND_MIN")) tol_.extendMinBuild = std::atof(e);
   // R34 diagnostic: the row-index pool refactor trigger (pool entries > this
