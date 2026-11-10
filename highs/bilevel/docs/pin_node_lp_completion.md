@@ -873,6 +873,35 @@ B&B 1.333 on a moved tree (1041 -> 1465 nodes; R64's panel had it at
 ACCEPTED; R66 (bitwise) is in the tip since `877c09eb4` and rides
 along with the next tree-changing merge.
 
+**Campaign `19e130bd7` (2026-11-10; R88 parent start for queued node
+solves replacing R79's scored nearer start, tree-changing;
+`RESULTS-19e130bd7.md` in both campaign dirs; archive for comparison
+`results-300-811832d2a`).** 0 stop-the-line; no instance changed
+status (139 / 138 / 139 / 138 espresso, 244 / 241 / 244 / 241 lungo);
+within-gap primal differences only on two OR cells (3.5e-5 relative,
+inside the 1e-4 gap).
+
+| contrast | espresso total | espresso B&B | lungo total | lungo B&B |
+|---|---|---|---|---|
+| OFF / ON | 1.238 | 1.231 | 1.284 | 1.261 |
+| old ON / new ON | 1.005 | 1.002 | 1.008 | 1.014 |
+| old ON / new ON, solved by all | 1.006 | 1.002 | 1.013 | 1.023 |
+
+Espresso is flat (its six OR instances 1.040, nodes at the limit
+1.007). Lungo carries the targets: the OR family (35) 1.082 total /
+1.103 B&B, the 19 OR 0.50 cells 1.187 raw (OR5x500-0.50_10 2.05, _2
+1.65, _9 1.52, _6 1.40, OR10x500-0.50_9 1.43, OR30x500-0.50_5 1.21,
+OR30x100-0.50_7 1.12, OR10x500-0.50_10 0.89 and OR30x100-0.50_10 0.96
+the only losses), general 1.042, xuLarge 1.015, interKP 0.997,
+rndgraph / tree 1.013-1.020 (identical trees, drift band). Gaps at the
+limit (19 finite): new better 4 / worse 2 / equal 14, median 0.63
+against 0.73 %: h80x6320d 0.84 -> 0.63 % with 130469 -> 91721 nodes,
+below the 0.66 % of `4a2e77516` (the R84 loss is repaired at campaign
+scale); pg5_34 4.01 -> 2.94 %; l152lav-0.5 0.06 -> 0.10 % (the cap
+edge lottery of R83); neos-1337307 and nw04 within 0.01 points.
+R88's open item on lungo's larger OR cells (fewer parents held) does
+not show: OR30x100-0.50_5 1.078, _7 1.123, _9 1.011. ACCEPTED.
+
 **Campaign `811832d2a` (2026-11-01; R79 nearer start for queued node
 solves and the artificial-box phase 1 on the node workspace,
 tree-changing; R78 lane bookkeeping riding along as a bitwise change;
