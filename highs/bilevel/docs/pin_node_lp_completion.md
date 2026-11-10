@@ -1724,6 +1724,31 @@ and the row-wise A21 copy (interKP 2.1 %); code placement moves a
 build phase by up to 10 % in the lab, a loop-alignment flag for the
 pin sources was not tried. The lab and shadow patches are in
 `r86/lab/` and `r86/scripts/`.
+R94 (`R94-strict-farkas.md`, tree-changing, no knobs; owner decision
+2026-11-10): the relaxed Farkas test (infeasible even with every bound
+relaxed by tolP, the rule the cleanup lane already used) is now the
+engine's only Infeasible rule, on the node lane and the probe route as
+well; the `strictFarkas` field is gone. The old exact rule pruned node
+LPs that native then solved to Optimal: 32 such nodes on the panel,
+all on enigma-0.9. A ray that fails the test rejects its row and, when
+no other row resolves, the solve ends as an `unproven_infeasible`
+decline to native, never as Infeasible. The `PIN_NODE_SPARSE_DECLINE`
+report line now shows native's status for those declines. Panel (15
+instances, seeds 0-4, both orders, 300 s): B&B 1.013 over 150 pairs,
+all of it enigma-0.5 (2.50 -> 3.20 s, 10 of 10 pairs, 3513 declines a
+run at about 1 s in the decline path), every other instance within
+0.990-1.005; unproven declines 338 -> 297125, native answers 99.4 %
+Infeasible, 186 Cutoff, 32 Optimal; 0 wrong statuses or objectives,
+same-binary control 0.999. Regression test
+`testFarkasWithinTolerance` in `hbs_unit_pin_dual_simplex`: a row
+violated by 5e-7 at a vertex whose relaxed boxes still reach it must
+decline, and the old rule fails that case. In the same step the
+`HBS_PIN_NODE_LP_SPARSE_TRUST_UNPROVEN` opt-in (an unproven decline
+returned as Infeasible, R91 S3) is deleted and Unbounded / NotSolved
+on the node route decline instead of erroring. Open: the enigma-0.5
+decline cost (a native re-solve from the engine's basis, or a second
+ray before declining); a margin census of the rays native still
+proves; the campaign confirms the result at scale.
 R88 (`R88-h80x-repair.md`, tree-changing, no knobs): the repair of
 R79's h80x6320d loss (R84: gap at 300 s worse on 10 of 10 seeds).
 Census on seed 0: the nearer start moved 1378 solves, chosen mostly
