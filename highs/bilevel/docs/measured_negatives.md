@@ -21,6 +21,40 @@ very file's predecessors.
 
 ## 1. Approaches measured and rejected
 
+### Nearer-start repair on h80x6320d: what did not ship (R88, 2026-11-10)
+
+Shipped: the parent start for queued pair-tree nodes, replacing R79's
+scored nearer start (see [pin_node_lp.md](pin_node_lp.md#parent-start-for-queued-pair-tree-nodes-r88-2026-11-10);
+report `~/benchmarks/pin-node-lp-20261018/reports/R88-h80x-repair.md`).
+Screens: h80x6320d_0_100 at 300 s, seeds 0-2, gap % (old binary
+0.70 / 0.69 / 0.70, tip with the nearer start 0.85 / 0.89 / 0.85), and
+the 11 OR 0.50 cells at seed 0, B&B against the tip (the nearer start
+off: 1.232).  **The nearer start accepted only when the chosen
+checkpoint halves the wrong-signed unfixes**: 0.76 / 0.72 / 0.74, OR
+1.021 -- most h80x moves came from the fixings-to-add term (225 -> 81
+per move at 5.6 -> 4.1 wrong signs), but the halving ones still move the
+basis on a degenerate face.  **Only when it reduces them**: 0.81 / 0.87
+/ 0.82, OR 1.000.  **R85's parent start** (switch to a held parent also
+when the start has no wrong sign and the parent is nearer, else the
+nearer start): 0.74 / 0.74 / 0.79, OR 0.893; the same without the
+scored fallback 0.68 / 0.68 / 0.67, OR 0.954 -- switching without a
+wrong sign moves trees for nothing.  **Parent on a trigger, halving
+nearer start as the fallback**: best on seeds 0-2 (0.646-0.652) and OR
+0.841, but over ten seeds 0.643-0.790 with seeds 5 / 6 / 9 at 0.790 /
+0.747 / 0.790 against old 0.726 / 0.721 / 0.721: h80x holds only ~230
+parents (256 MB at 1.1 MB each), so ~1300 fallback moves per run remain,
+and on the seeds with 14-16 dense root cut rows they lead into bases
+whose rho rows are 6-7x denser (HBS_PIN_TIMERS seed 5, k cycles per
+iteration BTRAN / PRICE / ratio / tau: no move 5.0 / 5.5 / 2.1 / 14.3,
+nearer start 31.6 / 38.3 / 16.3 / 63.2, this fallback 28.2 / 34.2 /
+14.3 / 54.1).  **Keeps taken only from the first trigger on** (so trees
+without one hold nothing): parents of nodes queued before it are lost
+(OR10x250-0.50_1 815 held of 1037), OR 0.949, h80x ten seeds 0.738 %;
+not needed, since trees without a trigger are bitwise anyway once
+**`setBasis` no longer serves tag misses from kept states**: that
+restore fired 62-69 times per OR10x500 run and moved cap6000's tree
+(LP iterations 429635 -> 429344), so it is gone.
+
 ### Parent-start preservation experiments (recovery, 2026-11-07)
 
 **Count-only nearer-start thresholds 16 and 8:** rejected. Against retained
@@ -678,7 +712,8 @@ noting the dense pivot row's columns costs what the scan did.
 
 ### Nearer start and the phase-1 side on pair-tree node LPs (R79, 2026-11-01)
 
-Shipped: the nearer start and the artificial box as the node workspace's
+(R88 replaced the nearer start by the parent start; see the R88 entry
+above.)  Shipped: the nearer start and the artificial box as the node workspace's
 adaptive phase-1 side (see [pin_node_lp.md](pin_node_lp.md#nearer-start-and-the-artificial-box-phase-1-on-pair-tree-node-lps-r79-2026-11-01);
 report `~/benchmarks/pin-node-lp-20261018/reports/R79-or-phase1.md`).
 Measured and dropped (seed-0 single runs on 13 OR cells + 8 controls

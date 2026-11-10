@@ -1242,7 +1242,8 @@ and take 679k of the 907k node-route iterations.  The unfixed reduced
 costs are not stale: they are the true reduced costs of that basis, so
 no repair at the edit can avoid the work; only a different start can.
 
-**Nearer start** (`HighsLpBackend::pinNearerStart`, before
+**Nearer start** (replaced in R88 by the parent start, see the next
+section; this paragraph records what R79 built) (`HighsLpBackend::pinNearerStart`, before
 `makePinUnique` on every pair-tree node solve that does not continue the
 edit log; not on probe solves): the start's wrong-signed unfixes are
 counted from its fixedness and the node's bounds
@@ -1302,6 +1303,75 @@ runs equal to the native route's optimum.  The nearer start alone
 paired against the nearer start alone): OR 0.908, every OR cell faster
 (0.84-0.99), the controls identical on 5 / 5 seeds (lseu, 2AP05 4 / 5);
 same-binary control pair 1.001 (42 / 42 identical).
+
+## Parent start for queued pair-tree nodes (R88, 2026-11-10)
+
+Report: `~/benchmarks/pin-node-lp-20261018/reports/R88-h80x-repair.md`.
+R79's nearer start cost h80x6320d_0_100 a quarter of its gap at the
+time limit (R84: worse on 10 / 10 seeds, same incumbent, weaker dual
+bound).  Census at `dff206879` (seed 0, start logs with a hash of the
+primal values and of the basis per solve): 1409 starts would leave a
+wrong-signed unfix and 1378 moved, at 5.6 -> 4.1 wrong signs but 225 -> 81
+fixings to add per move, so the score's second term chose them (605
+moves left as many wrong signs or more).  The first moved start returns
+the same primal point and objective on another basis of the degenerate
+optimal face; 39 continuation solves later the plunge below it reaches
+another alternative optimum at the same objective, and from there the
+branching differs.  With the nearer start switched off in the same
+binary the ten-seed gap is the old binary's (0.695 vs 0.698 %, tip
+0.868 %), so the whole loss is the start choice; the artificial box is
+not involved.  Two effects: the moved trees prune more by bound in
+plunges (cutoff claims 0.36 vs 0.28 per node on seed 0, 43.7k vs 21.6k)
+and close less bound; and on the seeds whose root rounds append 14-16
+dense cut rows (5, 6, 9: factor Markowitz 700 vs 70) the moved trees run
+rho rows 6-7x denser per iteration (BTRAN 31.6 vs 5.0 k cycles,
+PRICE 38 vs 5.5 on seed 5), 1.6-2.1 ms per solve against 1.0.
+
+**Parent start** (`HighsLpBackend::pinParentStart`, where the nearer
+start ran): the search records with every queued node the state its
+parent's basis came from (`LpStartTag` in `HighsNodeQueue::OpenNode`;
+`LpSolverInterface::keepStart` at branching and queueing,
+`releaseStart` when the node's stack entry goes, `preferStart` when
+`installNode` takes the node up; no-ops by default).  The pin backend
+holds those states outside the checkpoint cache, at most 256 MB /
+`PinEngine::bytesBound()` of them, the oldest keep evicted first.  When
+a node solve off the edit log would leave a wrong-signed unfix
+(`PinEngine::wrongSignedUnfixes`, R79's count) and the named parent is
+still held (kept or cached), it is the start; else the start stays.  The
+parent carries no fixing the node lacks, and its basis continues the
+node's lineage as the continuation solves of a plunge do.  Starts
+without a wrong-signed unfix are untouched, so trees that never need
+one stay bitwise (cap6000 seed 0, mod010, nexp, nw04, sp98ic); `-r
+mip-lp` and plain HiGHS hold no pin states (identical).  Counter:
+`PIN_NODE_SPARSE_CACHE parent=starts/triggers/held/named kept_peak
+wrong_unfix`.  OR10x500-0.50_8 seed 0: 1928 parent starts of 1928
+triggers; h80x6320d: 121-133 of 1366-1582 (kept_peak 228 at 1.1 MB per
+state), the rest keep the old start.
+
+h80x6320d_0_100, 300 s, seeds 0-9 (gap %, old = `d44dba5d1`, tip =
+`dff206879`): old 0.675-0.726 (geomean 0.698), tip 0.821-0.911 (0.868),
+parent start 0.638-0.699 (0.666), every seed below old; the dual bound
+at the limit 37169 on average against old 37157 and tip 37094.  Paired
+panel against the tip (seeds 0-4, both orders, `r88/tbl-P1.md`): OR
+0.50 cells 0.695-0.948, geomean 0.859 (every cell faster; 51 / 55
+seeds faster by more than 2 %, 3 slower), cap6000 1.012 (trees moved on 4 / 5 seeds by
+rare triggers), interKP 0.990, lseu 0.728 (its lottery, nodes 0.755),
+mod010 / sp98ic / nw04 / nexp identical on 5 / 5 seeds at 0.98-0.99;
+0 objective disagreements (260 Optimal runs vs the native route).
+
+Measured and dropped (`r88/NOTES.md`; h80x 300 s seeds 0-2 gap %, OR
+11 cells seed 0 B&B vs the tip): the nearer start accepted only when
+it halves the wrong signs (0.72-0.76 %, OR 1.021), or only when it
+reduces them (0.81-0.87 %); the parent also when it is nearer than a
+start without wrong signs (R85's form: 0.74-0.79 %, OR 0.893; with no
+scored fallback 0.67-0.68 %, OR 0.954); the parent first and the
+halving nearer start as the fallback (0.647-0.649 % on seeds 0-2, OR
+0.836, but seeds 5 / 6 / 9 0.790 / 0.747 / 0.790 against old 0.72:
+the fallback's 1300 moves still lead those seeds into the dense-rho
+regime); keeps only from the first trigger on (nodes queued before it
+lose their parents: OR10x250-0.50_1 815 held of 1037, OR 0.949, h80x
+0.738 %); restoring tag misses of `setBasis` from kept states (rare,
+62-69 per OR10x500 run, but it moved cap6000's tree).
 
 ## Per-solve costs on large KKT node LPs (R45, 2026-10-25)
 
