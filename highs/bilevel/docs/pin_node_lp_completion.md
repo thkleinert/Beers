@@ -873,6 +873,36 @@ B&B 1.333 on a moved tree (1041 -> 1465 nodes; R64's panel had it at
 ACCEPTED; R66 (bitwise) is in the tip since `877c09eb4` and rides
 along with the next tree-changing merge.
 
+**Campaign `b4f11afab` (2026-11-10; R94 relaxed Farkas test on every
+lane, the trust-unproven opt-in deleted; `RESULTS-b4f11afab.md` in
+both campaign dirs; archive for comparison `results-300-19e130bd7`).**
+ACCEPTED. 0 stop-the-line; no instance changed status (139 / 138 / 139
+/ 138 espresso, 244 / 241 / 244 / 241 lungo); within-gap primal
+differences only between ON and OFF arms plus one OR5x100 cell
+(4.8e-5 relative, inside the 1e-4 gap).
+
+| contrast | espresso total | espresso B&B | lungo total | lungo B&B |
+|---|---|---|---|---|
+| OFF / ON | 1.242 | 1.232 | 1.289 | 1.263 |
+| old ON / new ON | 1.011 | 1.004 | 1.010 | 1.004 |
+| old ON / new ON, solved by all | 1.014 | 1.007 | 1.011 | 1.005 |
+
+The only measured cost is the one the panel showed: enigma-0.5's B&B
+2.86 -> 3.33 s (0.861, the unproven-decline path; every lane family
+else 0.97-1.04, OR 1.005, interKP 1.011, xuLarge 1.001, general 1.03,
+ex 1.04, rndgraph / tree identical trees). Gaps at the limit: espresso
+(14 finite) new better 4 / worse 0 / equal 12, geomean 1.070;
+enigma-0.9 28.57 -> 14.29 % (the tolerance-feasible nodes the exact
+rule pruned are the ones it now keeps), mod010 0.09 -> 0.07 %,
+l152lav-0.5 0.10 -> 0.09 %, co-100 equal; lungo (19 finite) new
+better 4 / worse 1 / equal 15, geomean 1.025, h80x6320d 0.63 -> 0.62
+%, pg5_34 2.94 -> 2.93 %, l152lav-0.5 0.10 -> 0.06 %, the one loss
+below the report's display resolution. Nodes at the limit old / new
+0.926 espresso / 0.980 lungo. The 32 Optimal answers to unproven
+declines on the panel are now the normal case; the engine's declines
+at campaign scale are in the `PIN_NODE_SPARSE_DECLINE` lines of the ON
+logs.
+
 **Campaign `19e130bd7` (2026-11-10; R88 parent start for queued node
 solves replacing R79's scored nearer start, tree-changing;
 `RESULTS-19e130bd7.md` in both campaign dirs; archive for comparison
