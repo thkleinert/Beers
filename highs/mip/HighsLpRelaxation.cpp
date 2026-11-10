@@ -204,40 +204,28 @@ bool HighsLpRelaxation::pinSepaEnabled() {
 // 0.39-0.43x, root 0.68-0.74x, total of solved runs 0.90x, fixings
 // identical in 15 of 16 runs (OR30x100-10 seed 0: one more), objectives
 // identical, 0 declines.
-// 0 off; else the restore policy (HBS_PIN_PROBE_RESTORE, diagnostic): 1
-// chain (each probe solve warm from the previous one's end state, as the
-// native probe), 2 base (every probe from the pass base's checkpoint, the
-// decided sides replayed), 3 optimal (checkpoint at every Optimal probe
-// solve, restored after any other outcome), 4 rebase (default: base
-// checkpoint, re-solved and re-taken before the next probe once sides were
-// decided).  M11 census: chain 1.4-1.6x native LP wall on xu (iterations
-// 3.4x, cutoff claims late, 28 limit-outs, 13 fixings lost), base replays
-// the decisions (xu 112 iterations/probe), optimal loses OR5x250 fixings
-// (200 limit-outs); rebase keeps every fixing at 0.15-0.4x native LP wall.
-int HighsLpRelaxation::pinProbeMode(const HighsOptions& options) {
+// Restore policy: every probe side starts from the engine checkpoint of the
+// pass base, which is re-solved and re-taken before the next probe once
+// sides were decided (rebase).  The M11 alternatives (chain, base replay,
+// checkpoint at every Optimal side) were measured worse and deleted in R96;
+// numbers in solver_options.md, Removed options (HBS_PIN_PROBE_RESTORE).
+bool HighsLpRelaxation::pinProbeEnabled(const HighsOptions& options) {
   // A5: the route lives in the HiGHS hybrid backend only; another selected
   // backend (highs-upstream, cplex) has no engine, and the route's
   // mechanics must not change its probe pass either.
-  if (lpBackendFromOptions(options) != LpBackendKind::kHiGHS) return 0;
-  static const int mode = [] {
+  if (lpBackendFromOptions(options) != LpBackendKind::kHiGHS) return false;
+  static const bool on = [] {
     // Off with the engine (HBS_PIN_NODE_LP, parsed as HighsLpBackend does):
     // the route's solves would decline anyway, but its mechanics (the
     // pre-sniff copy's extra warm solve, the probe hints) changed native
     // probe passes (A4: eilB101_0_100 617 -> 1288 nodes at
     // HBS_PIN_NODE_LP=0 since f75d6363f).
     const char* n = std::getenv("HBS_PIN_NODE_LP");
-    if (n != nullptr && std::string(n) != "1") return 0;
+    if (n != nullptr && std::string(n) != "1") return false;
     const char* v = std::getenv("HBS_PIN_PROBE_ROUTE");
-    if (v != nullptr && std::string(v) == "0") return 0;
-    const char* r = std::getenv("HBS_PIN_PROBE_RESTORE");
-    const std::string s = r ? r : "rebase";
-    return s == "chain" ? 1 : s == "base" ? 2 : s == "optimal" ? 3 : 4;
+    return v == nullptr || std::string(v) != "0";
   }();
-  return mode;
-}
-
-bool HighsLpRelaxation::pinProbeEnabled(const HighsOptions& options) {
-  return pinProbeMode(options) > 0;
+  return on;
 }
 
 // M11b (HBS_PIN_PROBE_COPIES, default on; =0 native): the probe's other LP
@@ -365,7 +353,6 @@ void HighsLpRelaxation::probeGuardRecord(bool engine, bool capped,
         verdict = "native";
         // The engine checkpoint is not restored any more; no rebase.
         probe_ckpt_ = false;
-        probe_restore_due_ = false;
       } else {
         g.phase = ProbeRouteGuard::kEngine;
         verdict = "engine";
@@ -400,7 +387,7 @@ void HighsLpRelaxation::probeGuardRecord(bool engine, bool capped,
 
 bool HighsLpRelaxation::pinProbeCheckpoint() {
   probe_ckpt_ = false;
-  if (!pin_probe_context_ || pinProbeMode(*mipsolver.options_mip_) < 2 ||
+  if (!pin_probe_context_ || !pinProbeEnabled(*mipsolver.options_mip_) ||
       probe_guard_.phase == ProbeRouteGuard::kNative)
     return false;
   // A checkpoint held by the solver that answers the probe's hinted
@@ -418,7 +405,7 @@ bool HighsLpRelaxation::pinProbeCheckpoint() {
   probe_last_capped_ = false;
   probe_base_x_ = false;
   const int chain_rows = pinProbeChainRows();
-  if (probe_ckpt_ && base_optimal && chain_rows > 0 && pinProbeMode(*mipsolver.options_mip_) == 4 &&
+  if (probe_ckpt_ && base_optimal && chain_rows > 0 &&
       lpsolver->numRows() >= chain_rows) {
     LpBasis basis;
     if (lpsolver->getBasis(basis) == LpReturn::kOk && basis.valid &&
@@ -448,7 +435,7 @@ bool HighsLpRelaxation::pinProbeCheckpoint() {
 // the no-op sides: a base point that satisfies the new bounds is optimal
 // at once, and a basic forced column leaves in about one pivot (square47's
 // pre-sniff alternates such sides with capped ones).  Pure chaining
-// (HBS_PIN_PROBE_RESTORE=chain) loses on nursesched-medium-hint03,
+// (the deleted HBS_PIN_PROBE_RESTORE=chain) loses on nursesched-medium-hint03,
 // neos-950242 and opm2-z10-s4, whose sides converge from the base.
 int HighsLpRelaxation::pinProbeChainRows() {
   static const int rows = [] {
@@ -481,19 +468,15 @@ bool HighsLpRelaxation::pinProbeSizeNative() const {
          (long long)lpsolver->numRows() >= gate.second;
 }
 
-void HighsLpRelaxation::pinProbeAfterSolve(Status st) {
+void HighsLpRelaxation::pinProbeAfterSolve(Status /*st*/) {
   if (!pin_probe_context_) return;
   probe_last_capped_ = probe_base_x_ && last_probe_engine_ == 1 &&
                        currentLpStatus() == LpStatus::kIterationLimit;
-  if (pinProbeMode(*mipsolver.options_mip_) != 3) return;
-  probe_restore_due_ = st != Status::kOptimal;
-  if (!probe_restore_due_) pinProbeCheckpoint();
 }
 
 void HighsLpRelaxation::pinProbeRestore(const HighsDomain* dom) {
   probe_last_chained_ = false;
   if (!probe_ckpt_ || !probeGuardRoutes()) return;
-  if (pinProbeMode(*mipsolver.options_mip_) == 3 && !probe_restore_due_) return;
   if (dom && probe_last_capped_ && probe_base_x_ &&
       probe_base_col_.size() == size_t(lpsolver->numCols()) &&
       probe_base_row_.size() == size_t(lpsolver->numRows())) {
@@ -523,7 +506,6 @@ void HighsLpRelaxation::pinProbeRestore(const HighsDomain* dom) {
       return;
     }
   }
-  probe_restore_due_ = false;
   if (!lpsolver->hintedIterateSaved()) {
     probe_ckpt_ = false;
     return;
@@ -709,13 +691,6 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
   const bool census = rootCensusFile() != nullptr;
   if (census) rootCensus(true, request.hints, 0.0);
   const auto census_t0 = std::chrono::steady_clock::now();
-  static const bool s2_on = std::getenv("HBS_S2_SHADOW") != nullptr;
-  LpBasis s2_start;
-  const bool s2 = s2_on && tree_node &&
-                  (request.hints & kLpHintBilevelPairTree) &&
-                  !side_thread_mode_ && lpsolver->basisValid();
-  if (s2) lpsolver->getBasis(s2_start);
-  s2_shadow_valid = false;
   LpSolveResult result;
   const bool probe_hinted = (request.hints & kLpHintComplProbe) != 0;
   // R9: a probe solve the route would carry (specialised route, or the
@@ -758,7 +733,6 @@ const LpSolveResult& HighsLpRelaxation::solveLpWith(LpMethod method,
                    std::chrono::steady_clock::now() - census_t0)
                    .count());
   if (tree_node && (request.hints & kLpHintBilevelPairTree)) logPairTreeSolve();
-  if (s2) s2ShadowSolve(s2_start);
   return lpsolver->lastResult();
 }
 

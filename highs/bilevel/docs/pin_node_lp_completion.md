@@ -80,9 +80,9 @@ The two parts work as follows:
   `LpSolverInterface` instance of the selected backend. It gets the MIP's
   remaining time and the relaxation's remaining work deadline.
 
-The production MIP and bilevel LP paths have no raw-`Highs` solve left. The
-one tagged hatch is the opt-in diagnostic `HBS_S2_SHADOW`, in
-`mip/HighsLpRelaxationDiagnostics.cpp`. Details:
+The production MIP and bilevel LP paths have no raw-`Highs` solve left, and
+no tagged hatch remains (the opt-in diagnostic `HBS_S2_SHADOW` and its
+`mip/HighsLpRelaxationDiagnostics.cpp` were deleted in R96). Details:
 
 - [lp_solver_interface.md](lp_solver_interface.md#independent-node-engine-inside-the-highs-backend)
   covers bootstrap, routes, results, fallback, limits, capabilities, state
@@ -2051,8 +2051,11 @@ with no automatic broader campaign or new tuning justified by these results.
 See `recovery/r81/finish-comparison/runs/CRITICAL_REVIEW.md` and
 `recovery/r81/guard-diagnostic/validation-removed/WITNESS.json`.
 
-The h80x gap regression and the original all-family 0.5x native replay goal
-remain unresolved. Retained-entry counts are not an RSS bound; ordinary-MIP
+The h80x gap regression was repaired by R88's parent start (section 12:
+campaign `19e130bd7`, h80x 0.63 % against 0.84 % on ON-OLD; R88's 10-seed
+geomean 0.666 against 0.698 old and 0.868 for the previous tip). The
+original all-family 0.5x native replay goal is a programme goal, not
+measured at the tip. Retained-entry counts are not an RSS bound; ordinary-MIP
 layout/memory costs and `estimatedBytes` calibration remain open.
 
 ## Queue estimate: backing-capacity audit (2026-11-08)

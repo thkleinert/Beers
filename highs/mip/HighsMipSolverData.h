@@ -122,12 +122,6 @@ struct HighsComplBranchPointSolveState {
   // Strategy-defined decision, -1 undecided.  The built-in "auto" strategy:
   // 0 node point, 1 face-canonical point.
   int decision = -1;
-  // The built-in "auto" strategy's trial (HBS_FACE_CANON=trial): still
-  // running, branching nodes seen, and the violated pairs at the canonical
-  // points and at the node points of those nodes.
-  bool trial_pending = false;
-  int trial_nodes = 0;
-  long long trial_point_violated = 0, trial_node_violated = 0;
 };
 
 struct HighsMipSolverData {
@@ -637,7 +631,7 @@ struct HighsMipSolverData {
   // space); empty when the probe did not run.
   std::vector<HighsInt> compl_leverage_pairs_;
   // The complementarity branching-point strategy's per-solve state (the
-  // "auto" face-canonical decision and its trial; see
+  // "auto" face-canonical decision; see
   // HighsComplementarityBranching.h).
   HighsComplBranchPointSolveState compl_branch_point_;
 

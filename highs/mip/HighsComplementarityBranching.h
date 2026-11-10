@@ -463,8 +463,8 @@ class ComplementarityBranchingPointRegistry {
 
 // The strategy the options select: mip_complementarity_branching_point when
 // it names a registered strategy; when it is empty, the legacy environment
-// switch HBS_FACE_CANON (unset or "auto" / "trial" -> "auto", "0" -> "node",
-// another number -> "face" with that number's face objective); an unknown
+// switch HBS_FACE_CANON ("0" -> "node", anything else or unset -> "auto");
+// an unknown
 // name resolves the same way as empty, with `unknown` set.
 std::string complementarityBranchingPointName(const HighsOptions& options,
                                               bool* unknown = nullptr);

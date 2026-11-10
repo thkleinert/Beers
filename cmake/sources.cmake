@@ -397,7 +397,6 @@ set(highs_sources
     mip/HighsLpAggregator.cpp
     util/HighsNodeLpTrace.cpp
     mip/HighsLpRelaxation.cpp
-    mip/HighsLpRelaxationDiagnostics.cpp
     mip/HighsMipSolver.cpp
     mip/HighsMipSolverData.cpp
     mip/HighsMipWorker.cpp

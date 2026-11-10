@@ -1916,13 +1916,13 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   // below the cutoff, or -inf when no valid bound is available (LP not
   // dual-feasible / propagation-only mode). Leaves `dom` unchanged -- the force
   // is backtracked. A returned bound >= cutoff means the side is refuted.
-  // HBS_PIN_PROBE_RESTORE=rebase (the route's default): decided sides since
+  // Rebase (the route's restore policy): decided sides since
   // the engine checkpoint of the pass base; the next LP-backed eval first
   // re-solves the base (from the checkpoint) and checkpoints it again, so
   // forced sides do not replay a growing list of decisions.  The re-solve's effort is kept off the gate
   // clock (it is checkpoint upkeep, not a probe).
   const bool rebase_mode =
-      use_lp && HighsLpRelaxation::pinProbeMode(*mipsolver.options_mip_) == 4 &&
+      use_lp && HighsLpRelaxation::pinProbeEnabled(*mipsolver.options_mip_) &&
       !size_native;
   const bool capout_missrun = rebase_mode && probeEnv().capout_missrun != 0;
   size_t dec_since_ckpt = 0;
@@ -3057,7 +3057,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
         // seeds the engine and becomes the checkpoint every sniff side
         // starts from.  Without that checkpoint the copy stays native.
         if (HighsLpRelaxation::pinProbeCopiesEnabled(*mipsolver.options_mip_) &&
-            HighsLpRelaxation::pinProbeMode(*mipsolver.options_mip_) >= 2 &&
+            HighsLpRelaxation::pinProbeEnabled(*mipsolver.options_mip_) &&
             !size_native) {
           const int64_t census_it0 = lp->getNumLpIterations();
           const auto census_t0 = std::chrono::steady_clock::now();

@@ -1135,14 +1135,12 @@ TEST_CASE("compl-branching-point-registry", "[compl_branching]") {
     REQUIRE(s != nullptr);
     REQUIRE(std::string(s->name()) == n);
   }
-  // option resolution: empty reads the legacy HBS_FACE_CANON switch (unset,
-  // "auto" or "trial" -> auto, 0 -> node, another number -> face); the
-  // suite also runs under HBS_FACE_CANON=0
+  // option resolution: empty reads the HBS_FACE_CANON switch ("0" -> node,
+  // anything else or unset -> auto); the suite also runs under
+  // HBS_FACE_CANON=0
   const char* env = std::getenv("HBS_FACE_CANON");
   const std::string legacy =
-      env == nullptr || std::string(env) == "auto" || std::string(env) == "trial"
-          ? "auto"
-          : std::atoi(env) == 0 ? "node" : "face";
+      env != nullptr && std::string(env) == "0" ? "node" : "auto";
   HighsOptions options;
   REQUIRE(options.mip_complementarity_branching_point.empty());
   bool unknown = true;

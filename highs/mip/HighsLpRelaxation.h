@@ -190,7 +190,6 @@ class HighsLpRelaxation {
   // engine-shaped (native).
   int last_probe_engine_ = 0;
   bool probe_ckpt_ = false;  // pinProbeCheckpoint holds an engine checkpoint
-  bool probe_restore_due_ = false;  // mode 3: the last solve was not Optimal
   // R25 (pinProbeChainRows): the last probe side was an engine solve
   // stopped by its iteration cap; the point and the basic columns of the
   // checkpoint (taken after an Optimal solve on a large enough LP).
@@ -302,21 +301,19 @@ class HighsLpRelaxation {
   // copy's solves as a node-LP trace (resident_auxiliary records), same
   // restrictions as HBS_NODE_LP_TRACE.  Off unless the variable is set.
   void openProbeTrace(const char* path);
-  // HBS_PIN_PROBE_RESTORE=base|rebase: every forced side starts from the engine
-  // checkpoint of the pass base (taken by pinProbeCheckpoint after the warm
-  // solve, seeding the engine from that native optimum if none is loaded);
-  // pinProbeRestore reinstalls it before the next probe solve, which then
-  // replays the bound edits since the checkpoint.
-  static int pinProbeMode(const HighsOptions& options);
+  // Every forced side starts from the engine checkpoint of the pass base
+  // (taken by pinProbeCheckpoint after the warm solve, seeding the engine
+  // from that native optimum if none is loaded); pinProbeRestore reinstalls
+  // it before the next probe solve, which then replays the bound edits
+  // since the checkpoint (rebase policy, see pinProbeEnabled).
   bool pinProbeCheckpoint();
   // dom (a forced side's domain before its solve, rebase mode): see
   // pinProbeChainRows.  The base re-solve passes none and always restores.
   void pinProbeRestore(const HighsDomain* dom = nullptr);
   static int pinProbeChainRows();
   bool lastProbeChained() const { return probe_last_chained_; }
-  // HBS_PIN_PROBE_RESTORE=optimal: a probe solve that ends Optimal becomes the
-  // checkpoint; after any other outcome (cutoff, infeasible, limit) the
-  // next probe solve starts from the last checkpoint instead.
+  // After a probe solve: records whether an engine side stopped at its
+  // iteration cap (R25, pinProbeChainRows).
   void pinProbeAfterSolve(Status st);
   // R9: no checkpoint while the route guard keeps the probe native (no
   // rebase re-solve on the native sample).
@@ -326,7 +323,6 @@ class HighsLpRelaxation {
   // A new pass: forget the previous pass's checkpoint.
   void pinProbeResetCheckpoint() {
     probe_ckpt_ = false;
-    probe_restore_due_ = false;
     probe_last_capped_ = false;
     probe_base_x_ = false;
   }
@@ -348,7 +344,6 @@ class HighsLpRelaxation {
         probe_guard_.phase == ProbeRouteGuard::kEngineSample) {
       probe_guard_.phase = ProbeRouteGuard::kNative;
       probe_ckpt_ = false;
-      probe_restore_due_ = false;
       probe_guard_release_ = true;
     }
   }
@@ -479,12 +474,6 @@ class HighsLpRelaxation {
   ModelView getModelView() const;
   // Diagnostic pair-tree solve log (HBS_PIN_NODE_LP_DIVLOG).
   void logPairTreeSolve();
-  // S2 vertex-study diagnostic (HBS_S2_SHADOW=<path>): after each Optimal
-  // pair-tree solve, re-solve the same LP from the same start basis with a
-  // fresh native solver (node-LP options) and log both vertices' statistics.
-  // The shadow point is kept for the branching-time comparison.
-  void s2ShadowSolve(const LpBasis& start);
-  std::vector<double> s2_shadow_x;
   // R20 face canonicalisation (HBS_FACE_CANON): the optimum of `cost` over
   // the node LP's optimal face, warm from the current basis.  The face is
   // {z in P : z_j at its bound where |d_j| > dtol, row r active where
@@ -559,8 +548,6 @@ class HighsLpRelaxation {
   // threshold the lane is standard-only (sticky, R58).
   long long face_lane_solves_ = 0, face_lane_declines_ = 0;
   bool face_lane_native_ = false;
-  bool s2_shadow_valid = false;
-  long long s2_seq = 0;
   // Zero-copy view of A, column-wise (model rows, then cut rows, in each
   // column), with the same validity as ModelView.
   struct MatrixView {

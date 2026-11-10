@@ -22,30 +22,6 @@ static bool hbsBnbTrace() {
   return on;
 }
 
-// S2b diagnostic (HBS_S2B_NODESTATS, side-effect free): counts of the
-// evaluateNode results of the tree search (not heuristics), split by the
-// LP status (cutoff / infeasible / other), printed to stderr at exit.
-static void s2bNodeStat(int key) {
-  static const bool on = std::getenv("HBS_S2B_NODESTATS") != nullptr;
-  if (!on) return;
-  struct Stats {
-    int64_t subopt = 0;
-    int64_t c[6][4] = {};
-    ~Stats() {
-      static const char* names[6] = {"bound_exceeding", "domain_infeasible", "lp_infeasible",
-                                     "branched", "suboptimal", "open"};
-      std::fprintf(stderr, "S2B_NODESTATS entry_suboptimal=%lld", (long long)subopt);
-      for (int r = 0; r < 6; ++r)
-        std::fprintf(stderr, " %s=%lld/%lld/%lld", names[r], (long long)c[r][0],
-                     (long long)c[r][1], (long long)c[r][2]);
-      std::fprintf(stderr, "  (lp other/cutoff/infeasible)\n");
-    }
-  };
-  static Stats s;
-  if (key < 0) { ++s.subopt; return; }
-  if (key / 4 < 6) ++s.c[key / 4][key % 4];
-}
-
 HighsSearch::HighsSearch(HighsMipWorker& mipworker, HighsPseudocost& pseudocost)
     : mipworker(mipworker),
       mipsolver(mipworker.getMipSolver()),
@@ -1032,10 +1008,8 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
   // so that any further recursion solves at the ordinary tolerance.
   const bool tight_retry = tightLeafRetry_;
   tightLeafRetry_ = false;
-  if (!inheuristic && currnode.lower_bound > getOptimalityLimit()) {
-    s2bNodeStat(-1);
+  if (!inheuristic && currnode.lower_bound > getOptimalityLimit())
     return NodeResult::kSubOptimal;
-  }
 
   // HBS_NODE_PROFILE: time the entry FBBT propagation vs the node LP resolve.
   static const bool node_profile = std::getenv("HBS_NODE_PROFILE") != nullptr;
@@ -1454,8 +1428,6 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
     }
   }
 
-  if (!inheuristic) s2bNodeStat(int(result) * 4 + int(lp->currentLpStatus() == LpStatus::kObjectiveCutoff) +
-                                2 * int(lp->currentLpStatus() == LpStatus::kInfeasible));
   return result;
 }
 

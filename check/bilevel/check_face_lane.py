@@ -2,8 +2,8 @@
 """Face-canonical LP lane (R39): bitwise speedups and the start rule.
 
 1. The face strategy's objective cache and its pair scan that stops at the
-   first violated pair only skip work: a forced face run (HBS_FACE_CANON=2)
-   with and without HBS_FACE_CANON_STATS (which runs the full counts) must
+   first violated pair only skip work: a face run
+   (mip_complementarity_branching_point=face) with and without HBS_FACE_CANON_STATS (which runs the full counts) must
    agree on status, bounds, nodes, LP iterations, synthetic ticks and the
    lambda-probe fingerprint.
 2. HBS_PIN_FACE_START=1 (start a face solve after a jump from the node's
@@ -27,7 +27,7 @@ INSTANCE = "benchmark-interdiction/general20-20-10-20-20-4"
 base_env = {k: v for k, v in os.environ.items()
             if not k.startswith("HBS_FACE_CANON") and
             not k.startswith("HBS_PIN_FACE")}
-base_env.update({"HBS_FACE_CANON": "2", "HBS_LAMBDA_PROBE_STATS": "1",
+base_env.update({"HBS_LAMBDA_PROBE_STATS": "1",
                  "HBS_PIN_NODE_LP_REPORT": "1"})
 FIELDS = ("Status", "Primal bound", "Dual bound", "Nodes", "LP iterations",
           "Synthetic ticks")
@@ -35,7 +35,8 @@ FIELDS = ("Status", "Primal bound", "Dual bound", "Nodes", "LP iterations",
 
 def run(extra):
     args = [solver, "-i", str(Path(root) / INSTANCE), "-t", "60", "-j", "1",
-            "-r", "lp-lp"]
+            "-r", "lp-lp", "--highs-option",
+            "mip_complementarity_branching_point=face"]
     proc = subprocess.run(args, env=dict(base_env, **extra), text=True,
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           timeout=300)
