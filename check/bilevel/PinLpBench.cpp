@@ -479,8 +479,6 @@ void runOurs(const pinreplay::Workload& w, ArmRun& run, bool exactRestoreWeights
   run.zero.resize(nr);
   pinreplay::Replayer rp(w);
   rp.exactWeightsOnRestore = exactRestoreWeights;
-  if (std::getenv("PIN_BENCH_NO_DRIFT_HALVING")) rp.engine().driftHalving = false;
-  if (const char* e = std::getenv("PIN_BENCH_DRIFT_THRESHOLD")) rp.engine().driftThreshold = std::atof(e);
   if (const char* e = std::getenv("PIN_BENCH_VERIFY_FRACTION")) rp.engine().verifyFullFraction = std::atof(e);
   if (const char* e = std::getenv("PIN_BENCH_VERIFY_PERIOD")) rp.engine().verifyFullPeriod = std::atoi(e);
   if (std::getenv("PIN_BENCH_FULL_VERIFY")) rp.engine().incrementalVerify = false;
@@ -998,11 +996,8 @@ int main(int argc, char** argv) {
                 (long long)c.refactorReasons[6], (long long)c.refactorReasons[7],
                 (long long)c.refactorReasons[8], (long long)c.refactorReasons[9],
                 (long long)c.refactorReasons[10]);
-    std::printf("B refactor policy: ffc=%lld ffcAlpha=%lld ffcOver1=%lld ffcRefactors=%lld ffcMaxDrift=%.3g "
-                "pivotRetries=%lld solveEnd=%lld solveEndRepairs=%lld\n",
-                (long long)c.ffcRuns, (long long)c.ffcAlpha, (long long)c.ffcOver1,
-                (long long)c.ffcRefactors, c.ffcMaxDrift, (long long)c.pivotRetries,
-                (long long)c.solveEndRefactors, (long long)c.solveEndRepairs);
+    std::printf("B refactor policy: ffc=%lld ffcOver1=%lld ffcRefactors=%lld ffcMaxDrift=%.3g\n",
+                (long long)c.ffcRuns, (long long)c.ffcOver1, (long long)c.ffcRefactors, c.ffcMaxDrift);
     {
       const pinlp::BasisFactor::CompactStats& cs = B[0].compact;
       if (cs.appends)
@@ -1114,13 +1109,12 @@ int main(int argc, char** argv) {
                   (long long)B[0].diffFull);
       const pinlp::Counters& dc = B[0].counters;
       std::printf("B drift: measures=%lld hist(<.01,<.1,<1,<10,>=10)=%lld/%lld/%lld/%lld/%lld net=%lld/%lld/%lld/%lld/%lld "
-                  "halvings=%lld regrowths=%lld maxNet=%.3g byClass(unshifted,shifted,logical)=%.3g/%.3g/%.3g\n",
+                  "maxNet=%.3g byClass(unshifted,shifted,logical)=%.3g/%.3g/%.3g\n",
                   (long long)dc.driftMeasures, (long long)dc.driftHist[0], (long long)dc.driftHist[1],
                   (long long)dc.driftHist[2], (long long)dc.driftHist[3], (long long)dc.driftHist[4],
                   (long long)dc.driftNetHist[0], (long long)dc.driftNetHist[1],
                   (long long)dc.driftNetHist[2], (long long)dc.driftNetHist[3],
-                  (long long)dc.driftNetHist[4], (long long)dc.driftHalvings,
-                  (long long)dc.driftRegrowths, dc.maxNetDrift, dc.driftByClass[0],
+                  (long long)dc.driftNetHist[4], dc.maxNetDrift, dc.driftByClass[0],
                   dc.driftByClass[1], dc.driftByClass[2]);
     }
     std::printf("B exchange declines: state %lld size %lld budget %lld pivot %lld rejected %lld\n",

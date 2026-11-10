@@ -2232,6 +2232,41 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
 - **`HBS_PADM_PENALTY`** (environment alias of `-Q`): never set in a
   recorded run; `-Q` stays.
 
+### Engine refactor policies and cutoff-trigger modes removed in R96 (2026-11-10)
+
+R91 review S4: the engine's opt-in alternatives were deleted (owner rule:
+levers end as default or deleted); defaults bitwise unchanged against
+`ee4f68a48` (report `~/benchmarks/pin-node-lp-20261018/reports/R96-pr49-fixes.md`;
+the removed knobs are rows of [Removed options](solver_options.md#removed-options)).
+The numbers that decided them:
+
+- **`HBS_PIN_REFACTOR=cost`** (M4g, the E1 cost rule ends every epoch,
+  with memory guard, eta-growth guard, E2 pivot retry and E3 solve-end
+  refactor; `reports/M4g-kernel-log.md` section 2, same binary, 3
+  alternating reps, cost / legacy tree time): interKP-500-100-2-2 **0.641**
+  (refactors 8509 -> 1187), OR10x500-0.50_10 0.967, general30 / enigma
+  0.990 / 1.009, but air04 **1.034** and air05 **1.092** (refactors
+  1538 -> 2559 and 4092 -> 7037, 1.7x more), drayage 1.043, bmilplib_410_10
+  1.045, ns1688347 1.227 (path chaos). Not adopted.
+- **`HBS_PIN_REFACTOR=legacy`** (the update cap halved to 16 on drift and
+  regrown after clean refactors; with it `HBS_PIN_DRIFT_MODE`, `_REGROW`,
+  `_REGROW_ROWS`, `_THRESHOLD`): M4g section 6, nohalve / legacy:
+  interKP-500-100-2-2 **0.609** (refactors 8509 -> 2499, 342 -> 186 us/it),
+  OR10x500-0.50_10 0.942, OR30x250 0.963, air / drayage / bmilplib / cap6000
+  / xu identical pivot paths, 11-trace panel <= 1.027 (ns1688347 1.71 is
+  path chaos, 0.75-1.52 across every variant). `nohalve` has been the
+  default since; the cost rule itself stays as the end of the R11 / R67
+  extended epochs.
+- **`HBS_PIN_CUTOFF_SCREEN`** modes (M7b, `reports/M7b-kernel-log.md`
+  item 1): the default screen (c^T x as an upper estimate of L(y0), full
+  C5 check only when it clears the cutoff) took xu checks 49 -> 16 (all
+  claims), passes 114 -> 16, cutoff cycles 147 -> 3 ms, cap6000 604 ->
+  208 ms. Mode 2 (unscreened first crossing): xu checks 16 -> 39 (+10 %
+  tree), bmilplib 24 -> 61 (+20 %), general30 +1 %. Mode 3 (old cadence,
+  screened): claims later, xu 1699 -> 1885 iterations (+9 % tree). Mode 0
+  (the pre-M7b cadence, `HBS_PIN_CUTOFF_INTERVAL`) is what the screen
+  replaced: 33 of its 49 xu checks failed.
+
 ## 2. Unsound reductions — do not re-enable
 
 **Forcing a row active from an implied λ bound.** Triggering on `implColLower[λ_i] > ε` and

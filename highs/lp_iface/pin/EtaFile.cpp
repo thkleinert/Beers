@@ -30,7 +30,6 @@ void EtaFile::reset(int m, bool rowIndex) {
   pivotVal_[0] = 0.0;
   slotSerial_[0] = nextFactorSerial();
   prefixP_[0] = 0;
-  growth_[0] = 0.0;
   // The segments keep their place and capacity (like per-row vectors).
   for (int32_t i : rowTouched_) {
     RowSeg& seg = rowSeg_[size_t(i)];
@@ -75,7 +74,6 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
   if (rowIndex_ && genNext_ == UINT32_MAX) rebuildRows();
   const uint32_t gen = genNext_++;
   int32_t end = begin;
-  double maxAbs = std::fabs(pv);
   const double drop = tol.drop;
   int32_t* const pIdx = pIdx_.data();
   double* const pVal = pVal_.data();
@@ -86,7 +84,6 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
       pIdx[end] = i;
       pVal[end] = a;
       ++end;
-      maxAbs = std::max(maxAbs, std::fabs(a));
       pushRow(i, j, gen, a);
     };
     if (eta.indexed()) {
@@ -103,7 +100,6 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
       pIdx[end] = i;
       pVal[end] = a;
       ++end;
-      maxAbs = std::max(maxAbs, std::fabs(a));
     };
     if (eta.indexed()) {
       const int32_t* const idx = eta.index();
@@ -118,7 +114,6 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
   slotSerial_[size_t(j)] = serial;
   slotGen_[size_t(j)] = gen;
   prefixP_[size_t(j)] = prefixP_[size_t(t_)] + int64_t(end);
-  growth_[size_t(j)] = std::max(growth_[size_t(t_)], maxAbs / std::fabs(pv));
   t_ = j;
   return true;
 }
@@ -184,7 +179,6 @@ void EtaFile::growSlots(int j) {
   slotSerial_.resize(sz);
   slotGen_.resize(sz);
   prefixP_.resize(sz);
-  growth_.resize(sz);
 }
 
 void EtaFile::truncate(int t) {
@@ -299,7 +293,6 @@ void CompactEtaFile::reset(int numCol) {
   pivotVal_.assign(1, 0.0);
   slotSerial_.assign(1, nextFactorSerial());
   prefixP_.assign(1, 0);
-  growth_.assign(1, 0.0);
 }
 
 void CompactEtaFile::begin() {
@@ -336,10 +329,7 @@ void CompactEtaFile::commit(int p, int32_t lv, int32_t q, double pivot) {
     pivotVal_.resize(sz);
     slotSerial_.resize(sz);
     prefixP_.resize(sz);
-    growth_.resize(sz);
   }
-  double maxAbs = std::fabs(pivot);
-  for (int32_t e = etaEnd_[size_t(t_)]; e < eCur_; ++e) maxAbs = std::max(maxAbs, std::fabs(eVal_.data()[e]));
   etaEnd_[size_t(j)] = eCur_;
   lvPatEnd_[size_t(j)] = lvCur_;
   patEnd_[size_t(j)] = pCur_;
@@ -349,7 +339,6 @@ void CompactEtaFile::commit(int p, int32_t lv, int32_t q, double pivot) {
   pivotVal_[size_t(j)] = pivot;
   slotSerial_[size_t(j)] = nextFactorSerial();
   prefixP_[size_t(j)] = prefixP_[size_t(t_)] + int64_t(eCur_) + int64_t(pCur_);
-  growth_[size_t(j)] = std::max(growth_[size_t(t_)], maxAbs / std::fabs(pivot));
   t_ = j;
 }
 

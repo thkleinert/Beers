@@ -60,11 +60,9 @@ class EtaFile {
   double pivotValue(int j) const { return pivotVal_[size_t(j)]; }
   // Refactor cost rule (Addendum E1), all per slot so truncation restores
   // them exactly: S_t = stored entries of slots 1..t (= liveEntries()),
-  // P_t = sum over j <= t of S_j, and the running max over slots 1..t of
-  // ||eta_j||_inf / |eta_p,j| (growth, E2).
+  // P_t = sum over j <= t of S_j.
   int64_t storedS() const { return int64_t(start_[size_t(t_)]); }
   int64_t prefixP() const { return prefixP_[size_t(t_)]; }
-  double growthMax() const { return growth_[size_t(t_)]; }
 
   // Appends eta (position-indexed; p = pivot position).  Refuses (returns
   // false, nothing stored) when |eta[p]| < tol.updatePivot or not finite.
@@ -102,7 +100,6 @@ class EtaFile {
   std::vector<double> pivotVal_;
   std::vector<uint64_t> slotSerial_;
   std::vector<int64_t> prefixP_;  // per slot: P_j
-  std::vector<double> growth_;    // per slot: max growth of slots 1..j
   std::vector<int32_t> pIdx_;
   DoubleArray pVal_;
   // Row index (R4 contiguous per-row lists in one flat pool, R57; see the
@@ -177,10 +174,9 @@ class CompactEtaFile {
   }
   int pivotPosition(int j) const { return pivotPos_[size_t(j)]; }
   // Refactor cost rule (E1), as EtaFile: S_t = liveEntries() (etas plus
-  // leave and enter patterns), P_t, growth max.
+  // leave and enter patterns), P_t.
   int64_t storedS() const { return liveEntries(); }
   int64_t prefixP() const { return prefixP_[size_t(t_)]; }
-  double growthMax() const { return growth_[size_t(t_)]; }
   int32_t leaving(int j) const { return leave_[size_t(j)]; }
   int32_t entering(int j) const { return enter_[size_t(j)]; }
   // Enter pattern of slot j: [enterPatternBegin(j), enterPatternEnd(j)).
@@ -225,7 +221,6 @@ class CompactEtaFile {
   std::vector<double> pivotVal_;
   std::vector<uint64_t> slotSerial_;
   std::vector<int64_t> prefixP_;
-  std::vector<double> growth_;
   std::vector<int32_t> eVar_, pVar_;
   DoubleArray eVal_, pVal_;
 };

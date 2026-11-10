@@ -175,13 +175,13 @@ struct Knob {
        [](pinlp::DualSimplex& d, double v) { d.field = decltype(d.field)(v); }}
 const std::vector<Knob>& knobTable() {
   static const std::vector<Knob> t = {
-      PIN_KNOB(entryPerturb),          PIN_KNOB(perturbScaled),
+      PIN_KNOB(entryPerturb),
       PIN_KNOB(perturbTies),           PIN_KNOB(harrisRamp),         PIN_KNOB(perturbColdSolves),
-      PIN_KNOB(exchangeRestore),       PIN_KNOB(perturbZeroCostOnly), PIN_KNOB(entryPerturbMultiplier),
+      PIN_KNOB(exchangeRestore),       PIN_KNOB(entryPerturbMultiplier),
       PIN_KNOB(dualPhase1),            PIN_KNOB(tieBreak),           PIN_KNOB(perturbAfterDegenerate),
       PIN_KNOB(weightUpdate),          PIN_KNOB(perturbMaxRows),     PIN_KNOB(perturbScale),
       PIN_KNOB(perturbRepairShift),    PIN_KNOB(shiftMargin), PIN_KNOB(shiftMarginScale),
-      PIN_KNOB(perturbSignMode), PIN_KNOB(perturbSeed), PIN_KNOB(perturbFreeAbort), PIN_KNOB(perturbScaleLarge), PIN_KNOB(perturbFreeShare), PIN_KNOB(perturbFreeMin),
+      PIN_KNOB(perturbSeed), PIN_KNOB(perturbFreeAbort), PIN_KNOB(perturbScaleLarge), PIN_KNOB(perturbFreeShare), PIN_KNOB(perturbFreeMin),
   };
   return t;
 }

@@ -55,17 +55,15 @@ struct Tolerances {
   int rowIndexMinUpdates = 16;       // ... or t > this
   double rowIndexRhsDensity = 0.05;  // ... and the rhs density is below
 
-  // Refactor policy (spec Addendum E).  0 legacy (sections 5.4/6.5: update
-  // cap, work factor, drift halving), 1 cost rule: refactor before the
-  // next iteration iff kappa (t S_t - P_t) >= R, t >= refactorMinUpdates;
-  // forced at refactorMaxUpdates and by the memory guard (S_t >
-  // refactorMemoryFactor (F + nnz(A[:,S])), row-index pool trigger above)
-  // and by eta growth > growthLimit.  2 nohalve: legacy triggers (cap 64,
-  // work factor, row pool) without the drift halving of maxUpdates; drift
-  // is measured and handled by fresh values from the current factor (E2).
-  // Env HBS_PIN_REFACTOR=legacy|cost|nohalve.
-  int refactorPolicy = 2;  // default nohalve (M4g)
-  // R11 (nohalve only): the update cap maxUpdates ends a Forrest-Tomlin or
+  // Refactor policy (spec Addendum E, "nohalve", M4g): the update cap
+  // maxUpdates, the work factor and the row-index pool trigger; drift is
+  // measured and handled by fresh values from the current factor (E2),
+  // never by halving maxUpdates.  The cost rule (kappa (t S_t - P_t) >= R,
+  // t >= refactorMinUpdates) only ends epochs extended past the cap
+  // (below).  The legacy (drift halving) and cost (rule-driven epochs,
+  // memory / growth guards, solve-end refactor) policies were removed in
+  // R96 (solver_options.md, Removed options).
+  // R11: the update cap maxUpdates ends a Forrest-Tomlin or
   // full PFI epoch only once the cost rule is due (kappa (t S_t - P_t) >= R: the
   // update overhead of the epoch has paid a rebuild) or at
   // extendMaxUpdates.  The rule never ends an epoch before maxUpdates, so
@@ -95,14 +93,6 @@ struct Tolerances {
   double extendRelative = 1.0 / 16;
   double extendRelativeFloor = 2.5e5;
   int refactorMinUpdates = 4;
-  int refactorMaxUpdates = 256;
-  double refactorMemoryFactor = 8.0;
-  // ... but never below this many stored entries (8 MB): on small dense
-  // LPs etas outgrow the factor long before memory matters (enigma: 3.6k
-  // guard refactors at S_t ~ 3.5k), and the cost rule decides there.
-  double refactorMemoryFloor = double(1 << 20);
-  double refactorEndFraction = 0.7;  // solve-end refactor threshold (E3)
-  double growthLimit = 1e7;          // max ||eta||_inf / |eta_p| (E2)
   double kappaAlpha = 0.1;           // EWMA weight of the newest sample
   // Unit weights of the build cost R in eta-work units (one unit = one eta
   // entry or slot visited in an eta pass, ~2.5 cycles: median over the 21

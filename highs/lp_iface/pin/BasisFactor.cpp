@@ -44,11 +44,6 @@ constexpr int kMaxPooledEpochs = 8;
 void BasisFactor::setup(const LpData& lp, const Tolerances& tol, bool rowIndex) {
   anatomy_ = std::getenv("HBS_PIN_ETA_ANATOMY") != nullptr;
   if (const char* e = std::getenv("HBS_PIN_FUSED_EXPAND")) fusedExpand_ = std::atoi(e) != 0;
-  // Stress knob (R17): force the triangular solve path of every solve.
-  if (const char* e = std::getenv("HBS_PIN_SOLVE_PATH")) {
-    if (std::strcmp(e, "dense") == 0) pathMode_ = SolvePath::kDense;
-    else if (std::strcmp(e, "hyper") == 0) pathMode_ = SolvePath::kHyper;
-  }
   lp_ = &lp;
   cur_ = &lp;
   maxRows_ = 0;
@@ -147,7 +142,7 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
   ++rprof_.calls;
   if (ftMode_ == FtMode::kAuto && current_) ftDecide(*current_);
   lastEndedFt_ = current_ && current_->ft;
-  accuracyFailure_ = deferredActivation_ = updateRejected_ = pivotRetry_ = false;
+  accuracyFailure_ = deferredActivation_ = updateRejected_ = false;
   etaWork_ = 0;
   clearCompactState();
   if (current_) {
@@ -864,7 +859,7 @@ bool BasisFactor::restore(const FactorMark& mk) {
     me.ftu.truncate(mk.t);
     me.cetas.truncate(mk.t);
     clearCompactState();
-    updateRejected_ = pivotRetry_ = false;
+    updateRejected_ = false;
     return true;
   } else if (me.ftShadow) {
     if (me.ftu.count() >= mk.t)
@@ -893,7 +888,7 @@ bool BasisFactor::restore(const FactorMark& mk) {
     me.etas.truncate(mk.t);
     clearCompactState();
   }
-  updateRejected_ = pivotRetry_ = false;
+  updateRejected_ = false;
   return true;
 }
 
@@ -937,12 +932,6 @@ int64_t BasisFactor::prefixP() const {
   return (current_->compact ? current_->cetas.prefixP() : current_->etas.prefixP()) + t * (t + 1) / 2;
 }
 
-double BasisFactor::growthMax() const {
-  if (!current_) return 0;
-  if (current_->ft) return current_->ftu.multMax();
-  return current_->compact ? current_->cetas.growthMax() : current_->etas.growthMax();
-}
-
 double BasisFactor::costLhs() const {
   if (!current_) return 0;
   const int64_t t = etaCount(*current_);
@@ -956,10 +945,10 @@ bool BasisFactor::costDue(double fraction) const {
 }
 
 bool BasisFactor::extendPastCap(int t) const {
-  // R11 (Tolerances::refactorExtend): a nohalve Forrest-Tomlin or full PFI
-  // epoch runs past the update cap until the cost rule is due or
+  // R11 (Tolerances::refactorExtend): a Forrest-Tomlin or full PFI epoch
+  // runs past the update cap until the cost rule is due or
   // extendMaxUpdates.
-  if (tol_.refactorPolicy != 2 || tol_.refactorExtend <= 0 || !current_) return false;
+  if (tol_.refactorExtend <= 0 || !current_) return false;
   const FactorEpoch& e = *current_;
   const bool kind = e.ft || (tol_.refactorExtend >= 2 && !e.compact) || tol_.refactorExtend >= 3;
   if (!kind || t >= tol_.extendMaxUpdates) return false;
@@ -976,7 +965,6 @@ RefactorReason BasisFactor::refactorReason() const {
   if (accuracyFailure_) return RefactorReason::kAccuracy;
   if (updateRejected_) return RefactorReason::kUpdateRejected;
   if (deferredActivation_) return RefactorReason::kDeferredActivation;
-  if (pivotRetry_) return RefactorReason::kPivotRetry;
   const FactorEpoch& e = *current_;
   if (e.ft && e.ftu.count() > 0) {
     // F4: bordering growth, dead base entries, stability.
@@ -987,21 +975,6 @@ RefactorReason BasisFactor::refactorReason() const {
     if (f.borderedRows() > std::max(32, k0 / 4) || double(f.deadEntries()) > tol_.ftDeadFraction * base ||
         f.multMax() > tol_.ftMultLimit || dr < 1.0 / tol_.ftDetRange || dr > tol_.ftDetRange)
       return RefactorReason::kFtLimit;
-  }
-  if (tol_.refactorPolicy == 1) {
-    const int t = etaCount(e);
-    if (t >= tol_.refactorMaxUpdates) return RefactorReason::kUpdateCount;
-    const double base = double(e.minor.fill() + e.structuralNnz);
-    if (double(etaLive(e)) > std::max(tol_.refactorMemoryFloor, tol_.refactorMemoryFactor * base))
-      return RefactorReason::kMemory;
-    if (!e.compact && e.etas.hasRowIndex() &&
-        double(e.etas.rowIndexEntries()) >
-            std::max(tol_.refactorMemoryFloor,
-                     tol_.rowIndexPoolTrigger * (double(e.minor.fill()) + e.numRow)))
-      return RefactorReason::kMemory;
-    if (growthMax() > tol_.growthLimit) return RefactorReason::kGrowth;
-    if (costDue(1.0)) return RefactorReason::kCost;
-    return RefactorReason::kNone;
   }
   {
     const int t = etaCount(e);

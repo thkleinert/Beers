@@ -94,7 +94,8 @@ enum class EtaMode : int { kFull = 0, kCompact, kAuto };
 
 // Forrest-Tomlin update of the minor (Addendum F), per epoch: kOff never,
 // kOn every epoch (that has no deferred rows), kAuto chosen at each
-// refactor from the ending epoch's counters (F5).  Env HBS_PIN_FT.
+// refactor from the ending epoch's counters (F5).  The engine runs kAuto;
+// kOn / kOff are test setters (DualSimplex::ftMode, setFtMode).
 enum class FtMode : int { kOff = 0, kOn, kAuto };
 
 enum RowTag : int8_t { kRowMinor = 0, kRowSlack = 1, kRowDeferred = 2 };
@@ -107,10 +108,13 @@ enum class RefactorReason {
   kAccuracy,
   kUpdateRejected,
   kDeferredActivation,
-  kCost,         // cost rule (Addendum E1)
-  kMemory,       // memory guard (E1)
-  kGrowth,       // eta growth (E2)
-  kPivotRetry,   // refactor before rejecting a row (E2)
+  kCost,         // cost rule (Addendum E1): an R11 extended epoch ends
+  // kMemory, kGrowth and kPivotRetry belonged to the cost refactor policy
+  // (removed in R96); they keep their slots so the reasons= columns of the
+  // PIN_NODE_SPARSE_REFACTORS report keep their positions.
+  kMemory,
+  kGrowth,
+  kPivotRetry,
   kFtLimit,      // Forrest-Tomlin epoch: bordering growth, dead entries, stability (F4)
 };
 constexpr int kRefactorReasonCount = 12;
@@ -427,13 +431,9 @@ class BasisFactor {
   double kappa() const { return tol_.refactorKappaOverride >= 0 ? tol_.refactorKappaOverride : kappa_; }
   int64_t storedS() const;
   int64_t prefixP() const;
-  double growthMax() const;
   void addEpochWork(double w) {
     if (current_) current_->buildWork += w;
   }
-  int refactorPolicy() const { return tol_.refactorPolicy; }
-  // Pivot rejection (E2): one refactor before a row is rejected.
-  void flagPivotRetry() { pivotRetry_ = true; }
   void flagAccuracyFailure() { accuracyFailure_ = true; }
   void flagDeferredActivation() { deferredActivation_ = true; }
   // Compact epochs (D3): row i, deferred at the refactor, becomes an
@@ -575,7 +575,6 @@ class BasisFactor {
   bool rowIndex_ = true;
   bool raised_ = false;
   bool accuracyFailure_ = false;
-  bool pivotRetry_ = false;
   // Hit factor kappa (E1): eta entries touched by the iteration solves
   // (column, tau, flip, row classes; not paused) since the last update,
   // per S_t, as an EWMA sampled at each update.  Workspace state (C8).

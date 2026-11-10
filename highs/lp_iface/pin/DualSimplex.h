@@ -175,14 +175,13 @@ struct Counters {
   int64_t boundFlips = 0;       // BFRT flips
   int64_t refactors = 0;
   int64_t refactorReasons[12] = {};  // by RefactorReason
-  // Refactor policy (Addendum E, cost mode): fresh-from-current-factor
-  // recomputes (before Optimal, after an alpha mismatch in the 1e-9..1e-7
-  // band), their max relative drift and how many exceeded 1 (claims) /
-  // 1e3 (refactor), refactor-before-reject retries, solve-end refactors.
-  int64_t ffcRuns = 0, ffcAlpha = 0, ffcOver1 = 0, ffcRefactors = 0;
+  // Addendum E2: fresh-from-current-factor recomputes (before Optimal),
+  // their max relative drift and how many exceeded 1 (claims) / 1e3
+  // (refactor).  solveEndRefactors stays 0 (the cost policy's solve-end
+  // refactor was removed in R96); the adapter still reports it.
+  int64_t ffcRuns = 0, ffcOver1 = 0, ffcRefactors = 0;
   double ffcMaxDrift = 0;
-  int64_t pivotRetries = 0;
-  int64_t solveEndRefactors = 0, solveEndRepairs = 0;
+  int64_t solveEndRefactors = 0;
   int64_t accuracyFailures = 0;
   int64_t rejectedRows = 0;
   int64_t costShifts = 0;
@@ -360,13 +359,10 @@ struct Counters {
   // the variable carrying it (0 unshifted structural, 1 shifted structural,
   // 2 logical), and the same histogram for the net drift (|d - d_fresh| less
   // the recompute's own rounding bound (nnz_j + 64) u (|c_j| + sum |y_i a_ij|),
-  // the verification's allowance; measured when driftMode != 0 or the drift
-  // log is on).
+  // the verification's allowance).
   int64_t driftMeasures = 0;
   int64_t driftHist[5] = {};
   int64_t driftNetHist[5] = {};
-  int64_t driftHalvings = 0;
-  int64_t driftRegrowths = 0;
   double driftByClass[3] = {};
   double maxNetDrift = 0;
 };
@@ -588,34 +584,24 @@ class DualSimplex {
   // 1 compact (structural-only etas keyed by variable), 2 auto (compact
   // for epochs whose A21 block holds >= 60% of the basic columns' entries,
   // see EtaMode::kAuto, and only on engines without the exact-DSE tau
-  // FTRAN: the lambda-cleanup lane; R61).  Environment
-  // HBS_PIN_ETA=full|compact|auto.  Applies from the next load().
+  // FTRAN: the lambda-cleanup lane; R61).  Applies from the next load().
+  // The engine always runs auto; 0 / 1 are test setters (the row-event
+  // tests' eta configurations), as is ftMode (Forrest-Tomlin per epoch:
+  // auto in the engine, kOn / kOff forced by the tests).
   int compactEtas = 2;
+  FtMode ftMode = FtMode::kAuto;
   bool tieBreak = true;
-  bool driftHalving = true;     // halve maxUpdates on dual drift (6.5)
-  // Drift measure for the halving (M4e item 1, HBS_PIN_DRIFT_MODE): 0 raw
-  // max |d - d_fresh| / tolD (M2-M4d), 1 net of the recompute's rounding
-  // bound and relative (driftRelative), 2 net and maxUpdates regrows (doubles, up to tol.maxUpdates)
-  // after driftRegrowAfter consecutive refactors below the threshold.
-  // -1 (DEFAULT) auto: mode 2 on LPs with m >= driftRegrowMinRows, else 0.
-  // Replay (M4e): neos-1337307 (m 7.1k, k 3.9k, sparse etas) tree 88.0 ->
-  // 76.5 s with mode 2 (refactors 16157 -> 4555, iterations +1.1%), while
-  // longer epochs cost general30 (m 121) +4.6% and enigma +4.5% (dense
-  // etas: fixed caps 8/12/16/24 measured 1.08/1.02/1.00/1.00 there).
-  int driftMode = -1;
-  int driftRegrowMinRows = 2000;
-  int driftRegrowAfter = 4;
+  // Dual drift (|d - d_fresh| at each refactor) is measured net of the
+  // recompute's rounding bound and relative (driftRelative), logged and
+  // handed to the fresh-values rule (Addendum E2); it is never a refactor
+  // trigger.  (The legacy maxUpdates halving / regrowth on drift went with
+  // the legacy refactor policy, R96.)
   // Net drift is relative to tolD_j + driftRelative |d_j|: general30's
   // drift events (M4e drift log, 4212 refactors) are all on reduced costs
   // of magnitude 5-50 with errors ~1e-12 (1e-13 relative), which no
   // ratio-test or sign decision can see.
   double driftRelative = 1e-9;
   bool driftLog = false;        // HBS_PIN_DRIFT_LOG: one stderr line per refactor
-  // ... above this fraction of tolD.  0.01 until M4c: OR10x500 (max drift
-  // 0.056 tolD) then refactored every ~18 updates, 36% of its replay wall;
-  // at 0.1 tree -17% there, neutral (+-1%) on the other traces, whose drift
-  // is either below 0.01 or far above 1 (general30 19, enigma 2400).
-  double driftThreshold = 0.1;
   bool debugObjective = false;  // tests: compare incremental vs exact objective
   bool exactWeightsOnRestore = false;  // cold restores: exact vs unit weights
   int stallWindowMin = 50;
@@ -634,39 +620,21 @@ class DualSimplex {
   // use the original costs.  When / what to perturb (warm solves only,
   // zero-cost structurals, LPs below perturbMaxRows, free-column rule) are
   // this engine's own measured choices, not part of that recipe.
-  // DEFAULT (M4b, from the S2 vertex study): on, zero-cost structurals only
-  // (perturbZeroCostOnly; the dual block of a KKT model), which brings the
-  // pair-tree node counts into the native range (general30 5.1-5.5k vs
-  // native 4.9-5.6k, unperturbed 6.9-7.6k; enigma -45% nodes) at 1.1-1.6x
-  // replay iterations.  The all-structurals variant (M4: ~2x iterations,
-  // no node gain) stays opt-in.
-  // Environment: HBS_PIN_PERTURB=0 off, =1 entry form, =2 lazy form
-  // (below), =4 post-solve form; HBS_PIN_PERTURB_ZEROCOST=0 perturbs every
-  // structural; HBS_PIN_PERTURB_SEED=<k>, HBS_PIN_PERTURB_MULT=<x>,
-  // HBS_PIN_PERTURB_SCALED=0|1, HBS_PIN_PERTURB_SIGN=0|1,
-  // HBS_PIN_PERTURB_TIES=0 (ladder off).
+  // M4b, from the S2 vertex study: on, zero-cost structurals only (the dual
+  // block of a KKT model), which brings the pair-tree node counts into the
+  // native range (general30 5.1-5.5k vs native 4.9-5.6k, unperturbed
+  // 6.9-7.6k; enigma -45% nodes) at 1.1-1.6x replay iterations.  Sign +1
+  // when the lower bound is finite, -1 otherwise (towards the finite lower
+  // bound: at optimality the perturbed objective picks the optimal-face
+  // vertex with least multiplier mass, the S2 vertex-study objective);
+  // magnitudes in the costs as stored, no column-density weight.  The
+  // measured-negative variants (all structurals, uniform magnitudes,
+  // scaled units, Koberstein's sign rules, density weights) were removed
+  // in R96 (solver_options.md, Removed options).
+  // Environment: HBS_PIN_PERTURB=0 off; HBS_PIN_PERTURB_SEED=<k>,
+  // HBS_PIN_PERTURB_MULT=<x>, HBS_PIN_PERTURB_TIES=0 (ladder off).
   bool entryPerturb = true;
   double entryPerturbMultiplier = 1.0;
-  // Perturbation units (HBS_PIN_PERTURB_SCALED): 1 (default) the costs as
-  // stored, 0 relative to the column scale (see perturbMagEntry).
-  int perturbScaled = 1;
-  // Sign rule (HBS_PIN_PERTURB_SIGN).  2 (DEFAULT): +1 when the lower
-  // bound is finite, -1 otherwise (towards the finite lower bound: at
-  // optimality the perturbed objective picks the optimal-face vertex with
-  // least multiplier mass, the S2 vertex-study objective).  0: Koberstein's
-  // eq. 6.36 (-1 iff the upper bound is finite; it pushes big-M-boxed
-  // multipliers up instead).  1: as 0, except that a nonbasic boxed column
-  // takes the sign that keeps it dual feasible at its current bound.
-  // A3 panel (14 instances x seeds 0-4, B&B shifted geomean vs the removed
-  // HiGHS-derived recipe): 0 1.32x, 1 1.28x, 2 1.13x with density weights.
-  int perturbSignMode = 2;
-  // Koberstein's step 3, the column-density weight w[nu_j]
-  // (HBS_PIN_PERTURB_DENSITY=1; DEFAULT off: with sign 2 the A3 panel gave
-  // 1.13x with it and 1.06x without, see pin_node_lp.md).
-  bool perturbDensityWeight = false;
-  // perturbZeroCostOnly (default, HBS_PIN_PERTURB_ZEROCOST) perturbs only
-  // zero-cost structurals (the dual block of a KKT model).
-  bool perturbZeroCostOnly = true;
   // Entry perturbation also on cold solves (solveFromBasis: restores by
   // refactor or exchange, epochs).  Off by default (M4b item 4): on OR30
   // the zero-cost perturbation doubled the restore iterations (replay
@@ -729,7 +697,8 @@ class DualSimplex {
   // ever returned (finish releases them) or checkpointed.  Before M4d every
   // such wrong sign was shifted, the dual ran on the distorted costs and a
   // primal cleanup finished (OR5x250 cold restores: median 102 iterations
-  // vs the reference's 18).  0: cost shifts only (HBS_PIN_DUAL_PHASE1=0);
+  // vs the reference's 18).  0: cost shifts only (a test setter: the
+  // tests that exercise the shift path; R96 removed HBS_PIN_DUAL_PHASE1);
   // HBS_PIN_PHASE1_SHIFT, HBS_PIN_PHASE1_BOX override the two constants.
   // 2: auxiliary-problem phase 1 instead of artificial bounds on the
   // original LP: the subproblem approach (Fourer 1994; Koberstein 2005,
@@ -756,6 +725,7 @@ class DualSimplex {
   // solves run phase 1 instead, except every 16th, which keeps measuring
   // the shift path.  (An EWMA of whole-solve iterations per path was
   // measured worse: cap6000 324k, enigma 360k, from noisy comparisons.)
+  // The engine always runs 3; 0 and 2 are test setters.
   int dualPhase1 = 3;
   // R79: the phase-1 side of mode 3 below phase1LargeRows: the artificial
   // box (mode 1) instead of the auxiliary problem (mode 2).  Set by the
@@ -840,9 +810,6 @@ class DualSimplex {
   bool logEntryCold_ = false;
   int logEntryInfeas_ = 0;
   int64_t logEntryShifts_ = 0;
-  // HBS_PIN_PERTURB_UNIFORM=1: entry perturbation with mu_j = 0 (no random
-  // component).
-  bool perturbUniform = false;
   uint64_t perturbSeed = 0;
   bool perturbTies = true;
   double perturbScale = 100.0;
@@ -888,7 +855,6 @@ class DualSimplex {
   // root replay (m 12.8k) from 1.6k to 5.2k iterations.
   bool tiePinnedGate = true;
   int tiePinnedMinRows = 20000;
-  bool tiePinnedFreeOnly = false;  // HBS_PIN_TIE_PINNED=2: only free columns pin
   // R21 (HBS_PIN_TIE_PINNED_MAX_SHIFTS): a pin skips the ladder only when
   // the ladder would shift at most this many tied candidates (-1: always).
   int tiePinnedMaxShifts = -1;
@@ -906,8 +872,8 @@ class DualSimplex {
   int tiePinnedMaxFree = 32;
   // R19 (HBS_PIN_TIE_BREAK_LARGE): ratio-test tie-break on LPs with at
   // least tiePinnedMinRows rows (HBS_PIN_TIE_PINNED_ROWS; 0 = every LP):
-  // -1 as on smaller LPs (tieBreak /
-  // tieSparse), 0 the largest |ahat| (lowest index on equal values), 1 the
+  // -1 as on smaller LPs (tieBreak), 0 the largest |ahat| (lowest index on
+  // equal values), 1 the
   // seeded hash within 10% (S1 7(c), the small-LP default), 2 the fewest
   // column entries within 10% of the largest |ahat|, hash on equal counts
   // (a column with few entries tends to give a sparse alpha column).
@@ -917,18 +883,15 @@ class DualSimplex {
   // 68.0k -> 58.8k).  Mode 0 with the gate sent a mushroom primal cleanup
   // into 128k iterations (44 s, Unreliable): rejected.
   int tieBreakLarge = 2;
-  bool tieSparse = false;  // HBS_PIN_TIE_BREAK=2: mode 2 on every LP
   std::vector<int32_t> colNnz_;
   std::vector<std::pair<int, double>> tieShiftList_;  // R19 fused ladder pass
   int64_t colNnzEntries_ = -1;
   bool tieStepPinned(double sign, double harrisF, double cand) const;
   bool tieLadderOff_ = false;  // the running solve qualifies (see above)
-  // R17: position-indexed basic arrays (see posX_ below).  posMirror: 0 off
-  // (every update reads through head), 1 on (default), 2 on from the first
-  // update column of any length (stress).  posCheck: compare
+  // R17: position-indexed basic arrays (see posX_ below), gathered once an
+  // update column is long enough.  posCheck: compare
   // the carried arrays with x/lower/upper/tolP/cost through head at every
   // use and abort on a mismatch (diagnostic).
-  int posMirror = 1;
   bool posCheck = false;
   bool posFused = true;  // single update+mark pass on long columns
   // R17: inside a carried run of ordinary iterations posX_ is the only
@@ -953,10 +916,9 @@ class DualSimplex {
   // ranged row at a bound with |y_i| < tolD on the wrong side survived:
   // costedit fuzz seed 4 trial 1082 (row 7, y = -3.3e-8, range 4.9e4) was
   // Optimal 2.8e-5 relative ABOVE the optimum; node LPs have the same hole
-  // (an objective above the optimum is an unsafe node bound).  1 (default):
-  // every Optimal / zero-pivot exit; 0: only solves with cost edits or a
-  // primal phase 2 run; -1: off.  HBS_PIN_BOXED_SCAN overrides at load.
-  int boxedWrongSignScan = 1;
+  // (an objective above the optimum is an unsafe node bound).  Runs at
+  // every Optimal / zero-pivot exit (the narrower and the off modes were
+  // removed in R96).
   // After shift removal, unboxed nonbasics wrong-signed beyond this
   // fraction of tolD are repaired by the primal cleanup (their error is
   // unbounded in objective terms).
@@ -978,21 +940,12 @@ class DualSimplex {
   // relaxed by tolP (see lagrangianBound); false = the exact-LP bound
   // (M2-M4; used internally where the exact bound is needed).
   bool relaxedBound = true;
-  int cutoffCheckInterval = 32;  // iterations between L(y) cutoff checks (cutoffScreenMode 0)
-  // M7b cutoff trigger (HBS_PIN_CUTOFF_SCREEN): 0 the fixed cadence above
-  // (full check every cutoffCheckInterval iterations while the objective is
-  // above the cutoff); 1 every full check is gated by cutoffScreen() >
+  // M7b cutoff trigger: every full check is gated by cutoffScreen() >
   // cutoff + margin; failed screens back off geometrically up to
   // cutoffScreenEvery iterations (1: screen every iteration), failed full
-  // checks up to cutoffBackoffCap; 2 as 1, but the first crossing runs the
-  // full check unscreened.
-  int cutoffScreenMode = 1;
+  // checks up to cutoffBackoffCap.  (The fixed-cadence, screened-cadence and
+  // unscreened-first-crossing modes were removed in R96.)
   double cutoffScreenMargin = 1e-9;  // relative to 1 + |cutoff| (HBS_PIN_CUTOFF_MARGIN)
-  // R10 diagnostic (HBS_PIN_CUTOFF_EARLY = x, absolute): the cutoff trigger
-  // runs once the shifted objective is above cutoff - x (with
-  // HBS_PIN_CUTOFF_SCREEN=0 HBS_PIN_CUTOFF_INTERVAL=1 and a large x: the
-  // exact L(y) every iteration, i.e. the first iteration it proves).
-  double cutoffEarly = 0;
   int cutoffBackoffCap = 32;         // HBS_PIN_CUTOFF_BACKOFF (failed full checks)
   int cutoffScreenEvery = 1;         // cap of the failed-screen back-off (HBS_PIN_CUTOFF_SCREEN_EVERY)
   bool cutoffScreenShadow = false;   // diagnostic: log screen vs exact L(y0) (HBS_PIN_CUTOFF_SHADOW)
@@ -1028,12 +981,10 @@ class DualSimplex {
   // than polishFraction * tolP are pivoted out (at most 2 rounds per
   // solve); 1 disables it.
   double polishFraction = 0.01;
-  // Fresh x_B and duals before Optimal: 0 auto (LPs whose refactor
-  // recompute measured primal drift above freshPrimalDrift, relative, or
-  // dual drift above freshDualDrift tolD), 1 always, 2 never
-  // (HBS_PIN_FRESH_VALUES).
-  int freshValues = 0;
-  double freshDualDrift = 1.0;
+  // Fresh x_B and duals before Optimal (Addendum E2): when the last
+  // measured drift exceeds 1, after 64 iterations without fresh values, or
+  // once a refactor recompute measured primal drift above
+  // freshPrimalDrift (relative) on this LP.
   // Relative x_B drift threshold: general30 drifts 1e-4..4e-4 (the
   // defect), cap6000 7e-7 (no defect; 1e-9 cost it 12.9k extra full
   // verifications).
@@ -1062,15 +1013,17 @@ class DualSimplex {
   // Environment HBS_PIN_DELTA_DUALS=0 restores the M4 rule.
   bool deltaDuals = true;
   double deltaDriftFraction = 0.01;
-  // Primal phase 2 (M6a).  Pricing: 1 Devex reference weights (default),
-  // 0 Dantzig (|d_j| / tolD_j); both over the maintained candidate set.
+  // Primal phase 2 (M6a).  Pricing: 1 Devex reference weights (the
+  // engine's), 0 Dantzig (|d_j| / tolD_j; a test setter: the fuzz and the
+  // captured cost-edit regressions); both over the maintained candidate set.
   int primalPricing = 1;
   // DSE weight update in primal iterations: exact (one tau FTRAN each, so
   // a following dual solve starts from exact weights) or the max rule (no
   // tau FTRAN, as weightUpdate = 2).  R4: -1 (default) follows the dual
   // loop's update (exact iff weightUpdate == 1, or 0 with m <=
   // approxWeightRows): the lambda-cleanup lane runs approximate weights, so
-  // its primal iterations skip the tau FTRAN too; 1 exact, 0 approximate.
+  // its primal iterations skip the tau FTRAN too; 1 exact, 0 approximate
+  // (forced: test setters, as primalPricing).
   int primalExactWeights = -1;
   // Lazy bound perturbation against primal degeneracy: after
   // primalPerturbAfter zero steps in a run, degenerate blockers get their
@@ -1206,9 +1159,6 @@ class DualSimplex {
   bool exitDualClean_ = false;
   std::vector<int32_t> fixCand_;
   bool boxedFlip();  // cleanupWrongSign, flips counted as boxedScanFlips
-  bool boxedScanActive() const {
-    return boxedWrongSignScan > 0 || (boxedWrongSignScan == 0 && (costEditSolve_ || primalPhase2Ran_));
-  }
   // Cost edits (M6a): applies edits.costs / edits.colCost to the state
   // (base costs, current costs, d, objective, verification base); the
   // reduced costs that moved are collected as phase-2 candidates.  Returns
@@ -1540,33 +1490,24 @@ class DualSimplex {
   std::vector<double> p1Lower_, p1Upper_;  // n + m: true bounds during it
   // Per solve.
   int itersSinceRefactor_ = 0;
-  int maxUpdates_ = 64;          // own refactor trigger (halved on drift)
-  // Cost policy (Addendum E2): iterations since x/d were last recomputed
-  // from a factor, last measured relative drift (max of primal and dual),
-  // a pending fresh recompute, the per-epoch pivot-rejection retry.
+  int maxUpdates_ = 64;          // own refactor trigger (tol.maxUpdates)
+  // Addendum E2: iterations since x/d were last recomputed from a factor,
+  // last measured relative drift (max of primal and dual).
   int itersSinceFresh_ = 0;
   double lastPrimalDrift_ = 0, lastDualDrift_ = 0;
-  bool ffcPending_ = false;
-  bool pivotRetryUsed_ = false;
   bool legacyCapDue() const {
-    if (tol_.refactorPolicy == 1 || itersSinceRefactor_ < maxUpdates_) return false;
+    if (itersSinceRefactor_ < maxUpdates_) return false;
     // R11: FT / full PFI epochs past the cap end when the cost rule is due.
     return !factor_.extendPastCap(itersSinceRefactor_);
   }
   // x_B, d and the objective from the current factor (no refactor);
   // returns the measured relative drift (cost mode).
   double freshFromCurrentFactor();
-  // Solve end (E3): factor-only refactor when the cost rule is due at
-  // refactorEndFraction.
-  void refactorAtSolveEnd();
-  std::vector<int32_t> endHead_;
-  int driftCleanRun_ = 0;        // consecutive refactors below the threshold
   int epochUpdates_ = 0;         // updates of the epoch the last refactor ended
   int cleanupRounds_ = 0;
   int polishRounds_ = 0;
   int freshRounds_ = 0;
   int unboxedRounds_ = 0;
-  bool dualsDrifted_ = false;
   bool primalDrifted_ = false;
   double verifyObjErr_ = 0;  // objective error measured by the last verification
   bool polishing_ = false;
@@ -1613,11 +1554,8 @@ class DualSimplex {
   std::vector<double> perturbMag_;
   bool perturbMagValid_ = false;
   double perturbMagKey_[2] = {0, 0};  // xi_max, multiplier of the cache
-  int perturbMagScaled_ = -1;
-  bool perturbMagZeroOnly_ = false, perturbMagUniform_ = false;
   uint64_t perturbMagSeed_ = 0;
   int64_t perturbMagNnz_ = -1;
-  bool perturbMagDensity_ = false;
   void perturbMagEntry(int j);
   // R45: the structurals with perturbMag_ != 0 in ascending order (the
   // entry perturbation visits only these; shiftOf is 0 elsewhere).
@@ -1641,7 +1579,6 @@ class DualSimplex {
   int64_t nextCutoffAt_ = 0;     // M7b: first iteration of the next screen / check
   int cutoffBackoff_ = 1;        // ... current back-off after failed full checks (iterations)
   int screenBackoff_ = 1;        // ... current back-off after failed screens
-  bool cutoffCrossed_ = false;   // ... the objective crossed the cutoff in this solve
   int64_t solveIterations_ = 0;
   // Last result (exports).
   double lastObjective_ = kLpInf;

@@ -333,7 +333,8 @@ snapshot, activation seconds, Unreliable by reason) and
 `PIN_NODE_SPARSE_KERNEL` (refactors, bound flips, cost shifts, primal
 cleanups, stalls, accuracy failures, kernel rdtsc giga-cycles) and
 `PIN_NODE_SPARSE_BOXED` (Optimal-exit boxed wrong-sign scans, scans that
-found one, flips, scan giga-cycles; `HBS_PIN_BOXED_SCAN=1|0|-1`). Lines are
+found one, flips, scan giga-cycles; the scan runs at every Optimal exit,
+its narrower and off modes were removed in R96). Lines are
 printed only by adapters that attempted a pair-tree solve.
 
 ## B&B outside the engine (R38, 2026-10-24)
@@ -1745,7 +1746,8 @@ overhead stays below (t / 64)^2 / 16 of the build), at eta work > 2 (F + nnz(A[:
 pool > 16 (F + m) (full epochs) and at the FT stability limits.
 
 Forced-mode anatomy (seed 0, 15 instances, every route, `HBS_PIN_ETA`
-and `HBS_PIN_FT` forced engine-wide) showed that the in-run per-mode
+and `HBS_PIN_FT` forced engine-wide; both environment overrides were
+removed in R96, the modes stay test setters) showed that the in-run per-mode
 averages mislead: compact epochs are picked on different LPs than full
 ones.  Forcing full etas cut the node route's cycles per iteration on
 every compact instance (OR30x100 49.9k -> 40.7k, OR10x250 71.3k -> 62.2k,
@@ -1966,7 +1968,8 @@ cutoff certificates checked in original units.
   `100 eps_D + psi |c_j|` (psi = 1e-5), randomised to `0.5 (1 + mu_j)`, and
   clamped by powers of 10 into `[min(1e-2 eps_D, psi), max(1e3 eps_D,
   10 psi mean|c|)]` (eq. 6.36, 6.39, 6.40). Step 3 (column-density weights,
-  eq. 6.37-6.38) is implemented and selectable (`HBS_PIN_PERTURB_DENSITY`).
+  eq. 6.37-6.38) was measured (1.13x B&B against 1.056x without) and
+  removed in R96 with its knob `HBS_PIN_PERTURB_DENSITY`.
   Default: steps 1, 2 and 4 with the sign below. Measured against the
   removed HiGHS-derived recipe on 14 instances x seeds 0-4: B&B 1.056x
   (re-seeding the removed recipe alone moves it 1.03-1.05x), replay
@@ -1976,8 +1979,8 @@ cutoff certificates checked in original units.
   (section 4.2.1, eq. 4.8), `HBS_PIN_PHASE1_FREE_BOUND`.
 
 **Adaptations (literature idea, own parameters or scope).** Sign of the
-perturbation: towards the finite lower bound (`HBS_PIN_PERTURB_SIGN=2`,
-default), chosen because at optimality the perturbed objective selects the
+perturbation: towards the finite lower bound (the only rule since R96; the
+`HBS_PIN_PERTURB_SIGN` alternatives are in Removed options), chosen because at optimality the perturbed objective selects the
 optimal-face vertex minimising `sum xi_j x_j`, i.e. least multiplier mass on
 the KKT dual block (S2 vertex study), where Koberstein's eq. 6.36 sign
 (negative whenever the upper bound is finite) flips it for big-M-boxed

@@ -1802,8 +1802,9 @@ void testTieLadderGate() {
             << '\n';
 }
 
-// R19: the pinned-step ladder gate (tiePinnedGate) and the sparse-column
-// tie-break (tieSparse).  Engine a runs both, engine b neither; same LPs
+// R19: the pinned-step ladder gate (tiePinnedGate) with the sparse-column
+// tie-break (tieBreakLarge 2 on every LP: tiePinnedMinRows 0).  Engine a
+// runs both, engine b neither; same LPs
 // (cost-free columns and free columns, so the ratio test meets zero-ratio
 // free candidates), same edits.  The gate must fire on a and never on b,
 // and the two must agree on every outcome.
@@ -1826,14 +1827,12 @@ void testTiePinnedGate() {
     DualSimplex a, b, c;
     a.tiePinnedGate = true;
     a.tiePinnedMinRows = 0;
-    a.tieSparse = true;
     b.tiePinnedGate = false;
     a.perturbAfterDegenerate = 0;
     b.perturbAfterDegenerate = 0;
     // c (R21): the gate with the large-tie / many-free refinements.
     c.tiePinnedGate = true;
     c.tiePinnedMinRows = 0;
-    c.tieSparse = true;
     c.perturbAfterDegenerate = 0;
     c.tiePinnedMaxShifts = 2;
     c.tiePinnedMaxFree = 1;
@@ -1988,7 +1987,6 @@ void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs)
       ds.perturbFreeAbort = 0;
     }
     if (std::getenv("HBS_PIN_FULL_VERIFY")) ds.incrementalVerify = false;
-    if (const char* bs = std::getenv("HBS_PIN_BOXED_SCAN")) ds.boxedWrongSignScan = std::atoi(bs);
     PinRequest req;
     LpBasis none;
     const PinResult r0 = ds.solveFromBasis(none, req);
@@ -2280,7 +2278,8 @@ void testZeroCostRay() {
 // row 7 y = -3.3e-8, range 4.9e4).  Primal phase 2 prices boxed variables at
 // tolD and the verification hands only structurals to the flip cleanup, so
 // nothing flipped the logical.  Fixed by the Optimal-exit boxed scan
-// (boxedWrongSignScan; checked in both modes 0 and 1).
+// (every Optimal exit since R96; before it, modes 0 and 1 were both
+// checked here and the scan-off mode was printed for information).
 struct CostRegression {
   const char* name;
   int primalPricing, primalExactWeights, primalPerturb, primalPerturbAfter, entryPerturb, method, m;
@@ -2432,7 +2431,7 @@ void testUnboundedRegressions() {
 
 void testCostEditRegressions() {
   for (const CostRegression& c : costRegressions()) {
-    for (int scan : {-1, 0, 1}) {
+    {
       LpModel md;
       md.num_col = int(c.cost.size());
       md.num_row = c.m;
@@ -2451,8 +2450,7 @@ void testCostEditRegressions() {
       ds.primalPerturb = c.primalPerturb != 0;
       ds.primalPerturbAfter = c.primalPerturbAfter;
       ds.entryPerturb = c.entryPerturb != 0;
-      ds.boxedWrongSignScan = scan;
-      const std::string tag = std::string("costreg ") + c.name + " scan " + std::to_string(scan);
+      const std::string tag = std::string("costreg ") + c.name;
       check(ds.load(md), tag + " load");
       LpBasis b;
       b.valid = true;
@@ -2479,11 +2477,6 @@ void testCostEditRegressions() {
       q.method = PinMethod(c.method);
       const PinResult r = ds.solve(ed, q);
       const Reference ref = referenceSolve(md);
-      if (scan < 0) {  // the pre-fix behaviour (informational: above native)
-        std::cout << tag << ": " << pinStatusName(r.status) << " " << fmt(r.objective) << " native "
-                  << fmt(ref.objective) << '\n';
-        continue;
-      }
       RandomStats st;
       checkResult(tag, md, ds, r, ref, inf, st);
       check(r.status == PinStatus::kOptimal && ref.status == HighsModelStatus::kOptimal &&
@@ -3118,18 +3111,20 @@ struct RowModel {
 struct EtaConfig {
   const char* name;
   int compact;     // DualSimplex::compactEtas
-  const char* ft;  // HBS_PIN_FT
+  FtMode ft;       // DualSimplex::ftMode
 };
-const EtaConfig kEtaConfigs[3] = {{"full", 0, "off"}, {"compact", 1, "off"}, {"ft", 1, "on"}};
+const EtaConfig kEtaConfigs[3] = {{"full", 0, FtMode::kOff}, {"compact", 1, FtMode::kOff}, {"ft", 1, FtMode::kOn}};
 
 void loadWithConfig(DualSimplex& ds, const LpModel& md, const EtaConfig& cfg) {
-  // HBS_PIN_TEST_PFI_FT replaces the PFI configs' "off" (e.g. auto: the
-  // full/compact epochs then run the FT shadow structure).
-  const char* pfiFt = std::getenv("HBS_PIN_TEST_PFI_FT");
-  setenv("HBS_PIN_FT", pfiFt && std::string(cfg.ft) == "off" ? pfiFt : cfg.ft, 1);
+  // HBS_PIN_TEST_PFI_FT=on|auto replaces the PFI configs' kOff (e.g. auto:
+  // the full/compact epochs then run the FT shadow structure).
+  FtMode ft = cfg.ft;
+  if (const char* pfiFt = std::getenv("HBS_PIN_TEST_PFI_FT"))
+    if (ft == FtMode::kOff)
+      ft = std::string(pfiFt) == "on" ? FtMode::kOn : std::string(pfiFt) == "auto" ? FtMode::kAuto : FtMode::kOff;
+  ds.ftMode = ft;
   ds.compactEtas = cfg.compact;
   ds.load(md);
-  unsetenv("HBS_PIN_FT");
 }
 
 // Appends k random cut rows (violated, loose or equality at the current
@@ -3786,7 +3781,7 @@ void testRowEvents() {
     RowEventStats rs;
     const int before = g_failures;
     for (uint32_t seed : seeds) {
-      std::mt19937 rng(31000u + seed * 7u + uint32_t(cfg.compact) * 101u + uint32_t(cfg.ft[1]));
+      std::mt19937 rng(31000u + seed * 7u + uint32_t(cfg.compact) * 101u + uint32_t(cfg.ft == FtMode::kOn ? 'n' : 'f'));
       const int nTests = fuzz ? trials / 4 : trials / 2;
       for (int t = 0; t < nTests; ++t)
         rowEventTrial(rng, cfg, std::string("rows ") + cfg.name + " seed " + std::to_string(seed) + " trial " +

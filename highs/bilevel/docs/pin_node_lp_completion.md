@@ -266,9 +266,9 @@ limited to generic words and `chooseRow`, which is renamed
   stable implementation*, PhD thesis, Universität Paderborn, section 6.3.1,
   steps 1, 2 and 4: magnitude `100 eps_D + psi |c_j|` with psi = 1e-5,
   randomised `0.5 (1 + mu_j)`, clamped by powers of 10 (eq. 6.36, 6.39,
-  6.40). Step 3, the density weights, is selectable through
-  `HBS_PIN_PERTURB_DENSITY`. The sign rule is the engine's own: towards the
-  finite lower bound (`HBS_PIN_PERTURB_SIGN=2`).
+  6.40). Step 3, the density weights, was selectable through
+  `HBS_PIN_PERTURB_DENSITY` (removed in R96). The sign rule is the engine's
+  own: towards the finite lower bound (the former `HBS_PIN_PERTURB_SIGN=2`).
 - **Auxiliary dual phase-1 free box.** It was 1000, a HiGHS value. It is now
   1e4, Koberstein section 4.2.1, eq. 4.8.
 
@@ -1142,8 +1142,8 @@ on every compact instance (OR30x100 49.9k -> 40.7k, OR10x250 71.3k ->
 0.85-0.93 on OR30x250, neos-1337307, neos-950242, xuLarge1000-1). The
 auto rule now picks compact epochs only on engines without the tau
 FTRAN, i.e. the cleanup lane (approximate weights, compact 16.5k vs
-20.1k there); `HBS_PIN_ETA=full|compact` still forces a mode on every
-engine. Concurrent-arm panel, 22 instances x seeds 0-4: B&B 0.986
+20.1k there); `HBS_PIN_ETA=full|compact` forced a mode on every engine
+(removed in R96). Concurrent-arm panel, 22 instances x seeds 0-4: B&B 0.986
 (22 / 10), OR30x100 0.883, OR10x250 0.926, interKP-500-100-2-2 0.904
 (5 / 0 each), neos-950242 0.953; OR30x250 nodes +17 % and gap 1.86 ->
 1.36 % (5 / 5), OR30x500 nodes +6.5 %; 56 / 110 pairs identical at
@@ -1978,9 +1978,10 @@ node-LP, heuristic and PADM opt-ins (`HBS_CCUT_NO_BTRAN_REUSE`,
 `HBS_PADM_NODE_DEPTH`, `HBS_PADM_PENALTY`). Kept with a reason:
 `HBS_PIN_CLEANUP_EXTEND_MIN` (campaign `a37cab53d` arm `CX0` 0.985 total,
 one seed-robust loss on air04-0.1: a default candidate once a row gate
-exists), the `HBS_PIN_REFACTOR` policies (`cost` is TestPinFactor's) and
-the prototype engines behind `HBS_PIN_NODE_LP_ENGINE=packed|revised` (with
-the `PIN_NODE_LAPACK` build option, a structural removal of its own). The
+exists); the `HBS_PIN_REFACTOR` policies and the prototype engines behind
+`HBS_PIN_NODE_LP_ENGINE=packed|revised` (with the `PIN_NODE_LAPACK` build
+option) were kept then and removed in R96 (2026-11-10, R91 review S4; rows
+in solver_options' `Removed options`, refactor numbers in measured_negatives.md). The
 six undocumented names have rows. Numbers in measured_negatives.md (R56
 section) and solver_options' `Removed options`; defaults bitwise unchanged
 against `6cfe10732` (report `R56-pruning-3.md`).

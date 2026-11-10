@@ -941,6 +941,11 @@ void testEtaRows() {
   }
 }
 
+// The cost rule kappa (t S_t - P_t) >= R (Addendum E1; costDue): it ends
+// the R11 / R67 epochs extended past the update cap.  Sections 1-3 check
+// the rule itself (costDue(1.0)) and its slot arithmetic; section 4 the
+// extension through refactorReason().  (Before R96 sections 1-3 ran under
+// the removed cost policy, where the rule drove every epoch.)
 void testRefactorRule() {
   std::mt19937 rng(23);
   RandomBasis rb = makeRandom(200, 100, 0.05, Plant::kNone, rng);
@@ -948,11 +953,7 @@ void testRefactorRule() {
   lp.load(rb.model);
   const int m = lp.numRow();
   Tolerances tol;
-  tol.refactorPolicy = 1;
-  tol.refactorMaxUpdates = 100000;
-  tol.refactorMemoryFactor = 1e30;
   tol.rowIndexPoolTrigger = 1e30;
-  tol.growthLimit = 1e30;
   const double kappa = 0.75;
   tol.refactorKappaOverride = kappa;
   IndexedVector eta;
@@ -989,7 +990,7 @@ void testRefactorRule() {
       check(f.update(t % m, eta), "rule test update");
       check(f.storedS() == int64_t(s1) * t, "S_t = (s + 1) t");
       check(f.prefixP() == int64_t(s1) * t * (t + 1) / 2, "P_t = (s + 1) t (t + 1) / 2");
-      if (f.refactorReason() == RefactorReason::kCost) fired = t;
+      if (f.costDue(1.0)) fired = t;
     }
     check(fired == closed, "rule fires at the closed-form t* (s=" + std::to_string(s) + ")");
     check(std::abs(fired - std::max(4, bestT)) <= 1,
@@ -1014,7 +1015,7 @@ void testRefactorRule() {
       makeEta(eta, t % m, 1.0, off);
       f.update(t % m, eta);
       S.push_back(double(f.storedS()));
-      if (f.refactorReason() == RefactorReason::kCost) fired = t;
+      if (f.costDue(1.0)) fired = t;
     }
     int bestT = 1;
     double bestAvg = 1e300, cum = 0;
@@ -1030,7 +1031,7 @@ void testRefactorRule() {
           "growing etas: rule within one of the brute-force optimum (" + std::to_string(fired) + " vs " +
               std::to_string(bestT) + ")");
   }
-  // 3. Truncate + re-append: S, P, growth and the rule's left side are
+  // 3. Truncate + re-append: S, P and the rule's left side are
   //    bitwise the original evaluation; an old epoch restores its own R.
   {
     BasisFactor f;
@@ -1057,9 +1058,9 @@ void testRefactorRule() {
       pivs.push_back(0.1 + std::fabs(uni(rng)));
       pos.push_back(p);
     }
-    struct Rec { int64_t S, P; uint64_t g, lhs; };
-    auto rec = [&]() { return Rec{f.storedS(), f.prefixP(), bitsOf(f.growthMax()), bitsOf(f.costLhs())}; };
-    auto same = [](const Rec& a, const Rec& b) { return a.S == b.S && a.P == b.P && a.g == b.g && a.lhs == b.lhs; };
+    struct Rec { int64_t S, P; uint64_t lhs; };
+    auto rec = [&]() { return Rec{f.storedS(), f.prefixP(), bitsOf(f.costLhs())}; };
+    auto same = [](const Rec& a, const Rec& b) { return a.S == b.S && a.P == b.P && a.lhs == b.lhs; };
     std::vector<Rec> recs{rec()};
     std::vector<FactorMark> marks{f.mark()};
     for (size_t a = 0; a < offs.size(); ++a) {
@@ -1069,7 +1070,7 @@ void testRefactorRule() {
       marks.push_back(f.mark());
     }
     check(f.restore(marks[10]), "restore to slot 10");
-    check(same(rec(), recs[10]), "truncation restores S, P, growth and the rule bitwise");
+    check(same(rec(), recs[10]), "truncation restores S, P and the rule bitwise");
     bool all = true;
     for (size_t a = 10; a < offs.size(); ++a) {
       makeEta(eta, pos[a], pivs[a], offs[a]);
@@ -1077,24 +1078,6 @@ void testRefactorRule() {
       all = all && same(rec(), recs[a + 1]);
     }
     check(all, "re-appended slots evaluate the rule bitwise as before");
-    // Growth: a slot with ||eta|| / |eta_p| > limit raises kGrowth; the
-    // restore below it clears it.
-    Tolerances gtol = tol;
-    gtol.growthLimit = 1e7;
-    gtol.refactorKappaOverride = 0;  // the rule itself never fires
-    BasisFactor g;
-    g.setup(lp, gtol);
-    std::vector<int32_t> h2 = rb.head;
-    g.refactor(h2.data(), nullptr, nullptr);
-    makeEta(eta, 0, 1.0, {{1, 3.0}});
-    g.update(0, eta);
-    const FactorMark before = g.mark();
-    check(g.refactorReason() == RefactorReason::kNone, "moderate growth: no refactor");
-    makeEta(eta, 2, 1e-4, {{3, 2e4}});
-    g.update(2, eta);
-    check(g.growthMax() > 1e7 && g.refactorReason() == RefactorReason::kGrowth, "growth trigger fires");
-    check(g.restore(before) && g.growthMax() == 3.0 && g.refactorReason() == RefactorReason::kNone,
-          "growth max restores with the slot");
     // Old epoch kept alive by a mark: its own R and slot values.
     // (marks above slot 10 died with the truncation; slot 10 still lives.)
     check(f.restore(marks[10]), "restore slot 10 before refactor");
@@ -1105,22 +1088,21 @@ void testRefactorRule() {
     f.refactor(h3.data(), nullptr, nullptr);
     check(f.numUpdates() == 0, "fresh epoch");
     check(f.restore(mk) && same(rec(), r15) && bitsOf(f.costR()) == bitsOf(R0),
-          "old-epoch restore brings back its R, S, P and growth");
-    // Extremes: kappa 0 never fires by the rule; R scale 0 fires at the
-    // minimum update count.
+          "old-epoch restore brings back its R, S and P");
+    // Extremes: kappa 0 never makes the rule due; R scale 0 makes it due
+    // at the minimum update count.
     Tolerances z = tol;
     z.refactorKappaOverride = 0;
-    z.refactorMaxUpdates = 30;
     BasisFactor k0;
     k0.setup(lp, z);
     std::vector<int32_t> h4 = rb.head;
     k0.refactor(h4.data(), nullptr, nullptr);
     int t0 = 0;
-    for (; t0 < 40 && k0.refactorReason() == RefactorReason::kNone; ++t0) {
+    for (; t0 < 40 && !k0.costDue(1.0); ++t0) {
       makeEta(eta, pos[size_t(t0) % pos.size()], 1.0, offs[size_t(t0) % offs.size()]);
       k0.update(pos[size_t(t0) % pos.size()], eta);
     }
-    check(t0 == 30 && k0.refactorReason() == RefactorReason::kUpdateCount, "kappa 0: epochs run to the cap");
+    check(t0 == 40 && !k0.costDue(1.0), "kappa 0: the rule is never due");
     Tolerances r0 = tol;
     r0.refactorCostScale = 0;
     r0.refactorMinUpdates = 1;
@@ -1130,7 +1112,7 @@ void testRefactorRule() {
     q0.refactor(h5.data(), nullptr, nullptr);
     makeEta(eta, pos[0], 1.0, offs[0]);
     q0.update(pos[0], eta);
-    check(q0.refactorReason() == RefactorReason::kCost, "R 0, min 1: refactor after every update");
+    check(q0.costDue(1.0), "R 0, min 1: the rule is due after every update");
   }
   // 4. R67 relative extension (nohalve policy): below the R11 build gate an
   //    epoch runs past the cap while kappa (t S_t - P_t) < min(1, q (t /
@@ -1139,7 +1121,6 @@ void testRefactorRule() {
   {
     const int cap = 8, s = 5, s1 = s + 1;
     Tolerances x = tol;
-    x.refactorPolicy = 2;
     x.maxUpdates = cap;
     x.extendMaxUpdates = 1000;
     x.extendMinBuild = 1e30;  // R11 gate off
