@@ -532,8 +532,7 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)s.sparse_snapshots,s.sparse_snapshot_mb,
         (long long)s.sparse_shared_snapshots,s.sparse_shared_mb,
         (long long)s.sparse_activations,(long long)s.sparse_activation_failures);
-      std::fprintf(stderr,"PIN_NODE_SPARSE_DECLINE trusted_unproven=%lld engine=%.6f sync=%.6f native=%.6f native_iters=%lld next_solves=%lld next_cold=%lld next_activation_refactors=%lld next_seconds=%.6f unproven_native=opt:%lld,infeas:%lld,cutoff:%lld,other:%lld unproven_probe=%lld\n",
-        (long long)s.sparse_trusted_unproven,
+      std::fprintf(stderr,"PIN_NODE_SPARSE_DECLINE engine=%.6f sync=%.6f native=%.6f native_iters=%lld next_solves=%lld next_cold=%lld next_activation_refactors=%lld next_seconds=%.6f unproven_native=opt:%lld,infeas:%lld,cutoff:%lld,other:%lld unproven_probe=%lld\n",
         s.sparse_decline_seconds,s.sparse_decline_sync_seconds,s.sparse_decline_native_seconds,
         (long long)s.sparse_decline_native_iterations,(long long)s.sparse_post_decline,
         (long long)s.sparse_post_decline_cold,(long long)s.sparse_post_decline_refactors,
@@ -1563,26 +1562,17 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
     if (res.iterations == 0) ++c.zero[check_kind];
     if (res.iterations >= 64) ++c.big[check_kind];
   }
-  // Experiment (HBS_PIN_NODE_LP_SPARSE_TRUST_UNPROVEN=1, default off): an
-  // unproven_infeasible decline (dual ray found, but its margin does not
-  // survive the tolP relaxation of spec C5) is returned as Infeasible
-  // without a ray, i.e. with native's verdict semantics instead of a
-  // native re-solve.  Measures the decline path's share; NOT spec C5.
-  static const bool trust_unproven = [] {
-    const char* v = std::getenv("HBS_PIN_NODE_LP_SPARSE_TRUST_UNPROVEN");
-    return v && std::string(v) == "1";
-  }();
-  if (trust_unproven && res.status == pinlp::PinStatus::kUnreliable &&
-      res.reason == pinlp::PinDecline::kUnprovenInfeasible) {
-    res.status = pinlp::PinStatus::kInfeasible;
-    res.hasRay = false;
-    res.objectiveIsBound = false;
-    ++pin_stats_.sparse_trusted_unproven;
-  }
   ++pin_stats_.sparse_status[int(res.status) & 7];
   pin_stats_.pivots += res.iterations;
   if (cold) ++pin_stats_.sparse_cold; else ++pin_stats_.sparse_warm;
   if (res.zeroPivot) ++pin_stats_.sparse_zero_pivot;
+  // Unbounded (primal phase 2 of a cost-edit solve) and any other status
+  // the node route does not map go to the native solver, not to kError
+  // (R91 nit; unreachable today, the node lane has no cost edits).
+  if (res.status == pinlp::PinStatus::kUnbounded || res.status == pinlp::PinStatus::kNotSolved) {
+    res.status = pinlp::PinStatus::kUnreliable;
+    res.reason = pinlp::PinDecline::kUnprovenUnbounded;
+  }
   if (res.status == pinlp::PinStatus::kUnreliable) {
     ++pin_stats_.sparse_unreliable[int(res.reason) & 15];
     pin_unproven_decline_ = res.reason == pinlp::PinDecline::kUnprovenInfeasible;

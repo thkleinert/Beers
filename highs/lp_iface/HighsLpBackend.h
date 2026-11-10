@@ -432,7 +432,6 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t sparse_decline_native_iterations=0;
     int64_t sparse_post_decline=0, sparse_post_decline_cold=0, sparse_post_decline_refactors=0;
     double sparse_post_decline_seconds=0;
-    int64_t sparse_trusted_unproven=0;  // experiment knob (see solveSparsePinOnce)
     // R94: native LpStatus of the solves declined as unproven_infeasible
     // (ray failing the tolP-relaxed Farkas test), tree / probe route.
     int64_t sparse_unproven_native[12]={0};
