@@ -807,11 +807,14 @@ void HighsSearch::currentNodeToQueue(HighsNodeQueue& nodequeue) {
   if (!prune) {
     std::vector<HighsInt> branchPositions;
     auto domchgStack = localdom.getReducedDomainChangeStack(branchPositions);
+    const LpStartTag start = queuedStart(
+        nodestack.back().nodeBasis.get(),
+        nodestack.size() >= 2 ? &nodestack[nodestack.size() - 2] : nullptr);
     double tmpTreeWeight = nodequeue.emplaceNode(
         std::move(domchgStack), std::move(branchPositions),
         std::max(nodestack.back().lower_bound,
                  localdom.getObjectiveLowerBound()),
-        nodestack.back().estimate, getCurrentDepth());
+        nodestack.back().estimate, getCurrentDepth(), start);
     if (countTreeWeight) treeweight += tmpTreeWeight;
   } else {
     mipsolver.mipdata_->debugSolution.nodePruned(localdom);
@@ -857,11 +860,17 @@ double HighsSearch::openNodesToQueue(HighsNodeQueue& nodequeue,
     if (!prune) {
       std::vector<HighsInt> branchPositions;
       auto domchgStack = localdom.getReducedDomainChangeStack(branchPositions);
+      // The node's basis is its parent's (the stack bottom's was taken
+      // above: it is the start the loop below reinstalls).
+      const LpStartTag start = queuedStart(
+          nodestack.back().nodeBasis ? nodestack.back().nodeBasis.get()
+                                     : basis.get(),
+          nodestack.size() >= 2 ? &nodestack[nodestack.size() - 2] : nullptr);
       double tmpTreeWeight = nodequeue.emplaceNode(
           std::move(domchgStack), std::move(branchPositions),
           std::max(nodestack.back().lower_bound,
                    localdom.getObjectiveLowerBound()),
-          nodestack.back().estimate, getCurrentDepth());
+          nodestack.back().estimate, getCurrentDepth(), start);
       if (countTreeWeight) treeweight += tmpTreeWeight;
     } else {
       mipsolver.mipdata_->debugSolution.nodePruned(localdom);
@@ -900,6 +909,7 @@ double HighsSearch::abandonOpenNodes(int64_t& num_open) {
     ++num_open;  // one queued node per entry, as openNodesToQueue makes
   }
   if (nodestack.empty()) return lb;
+  for (NodeData& nodeData : nodestack) releaseKept(nodeData);
   nodestack.clear();
   localdom.backtrackToGlobal();
   lp->flushDomain(localdom);
@@ -985,6 +995,29 @@ void HighsSearch::installNode(HighsNodeQueue::OpenNode&& node) {
       globalSymmetriesValid ? mipsolver.mipdata_->globalOrbits : nullptr);
   subrootsol.clear();
   depthoffset = node.depth - 1;
+  // R85/R88: offer the parent's state as the start of the node's first
+  // solve (the pin backend takes it when the start the tree reinstalled
+  // would leave a dual phase 1).
+  lp->preferStart(node.start);
+}
+
+LpStartTag HighsSearch::queuedStart(const LpBasis* basis, NodeData* parent) {
+  if (parent && parent->opensubtrees == 0 &&
+      parent->kept.backend != LpBackendKind::kNone) {
+    LpStartTag start = parent->kept;
+    parent->kept = LpStartTag();
+    return start;
+  }
+  if (!basis) return LpStartTag();
+  LpStartTag start(*basis);
+  lp->keepStart(start);
+  return start;
+}
+
+void HighsSearch::releaseKept(NodeData& node) {
+  if (node.kept.backend == LpBackendKind::kNone) return;
+  lp->releaseStart(node.kept);
+  node.kept = LpStartTag();
 }
 
 HighsSearch::NodeResult HighsSearch::evaluateNode() {
@@ -1905,6 +1938,11 @@ HighsSearch::NodeResult HighsSearch::branch() {
       orbitsValidInChildNode(currnode.branchingdecision);
   localdom.changeBound(currnode.branchingdecision);
   currnode.opensubtrees = 1;
+  if (!inheuristic && currnode.nodeBasis) {
+    releaseKept(currnode);
+    currnode.kept = LpStartTag(*currnode.nodeBasis);
+    lp->keepStart(currnode.kept);
+  }
   nodestack.emplace_back(
       std::max(childLb, currnode.lower_bound), currnode.estimate,
       currnode.nodeBasis,
@@ -1925,6 +1963,7 @@ bool HighsSearch::backtrack(bool recoverBasis) {
       if (nodestack.size() == 1) {
         if (recoverBasis && nodestack.back().nodeBasis)
           lp->setStoredBasis(std::move(nodestack.back().nodeBasis));
+        releaseKept(nodestack.back());
         nodestack.pop_back();
         localdom.backtrackToGlobal();
         lp->flushDomain(localdom);
@@ -1932,6 +1971,7 @@ bool HighsSearch::backtrack(bool recoverBasis) {
         return false;
       }
 
+      releaseKept(nodestack.back());
       nodestack.pop_back();
 #ifndef NDEBUG
       HighsDomainChange branchchg =
@@ -2065,6 +2105,7 @@ bool HighsSearch::backtrackPlunge(HighsNodeQueue& nodequeue) {
       if (nodestack.size() == 1) {
         if (nodestack.back().nodeBasis)
           lp->setStoredBasis(std::move(nodestack.back().nodeBasis));
+        releaseKept(nodestack.back());
         nodestack.pop_back();
         localdom.backtrackToGlobal();
         lp->flushDomain(localdom);
@@ -2072,6 +2113,7 @@ bool HighsSearch::backtrackPlunge(HighsNodeQueue& nodequeue) {
         return false;
       }
 
+      releaseKept(nodestack.back());
       nodestack.pop_back();
 #ifndef NDEBUG
       HighsDomainChange branchchg =
@@ -2225,9 +2267,10 @@ bool HighsSearch::backtrackPlunge(HighsNodeQueue& nodequeue) {
       // if (!mipsolver.submip) printf("node goes to queue\n");
       std::vector<HighsInt> branchPositions;
       auto domchgStack = localdom.getReducedDomainChangeStack(branchPositions);
+      const LpStartTag start = queuedStart(currnode.nodeBasis.get(), &currnode);
       double tmpTreeWeight = nodequeue.emplaceNode(
           std::move(domchgStack), std::move(branchPositions), nodelb,
-          nodestack.back().estimate, getCurrentDepth() + 1);
+          nodestack.back().estimate, getCurrentDepth() + 1, start);
       if (countTreeWeight) treeweight += tmpTreeWeight;
       localdom.backtrack();
       localdom.clearChangedCols(numChangedCols);
@@ -2257,6 +2300,7 @@ bool HighsSearch::backtrackUntilDepth(HighsInt targetDepth) {
 
   while (nodestack.back().opensubtrees == 0) {
     depthoffset += nodestack.back().skipDepthCount;
+    releaseKept(nodestack.back());
     nodestack.pop_back();
 
 #ifndef NDEBUG

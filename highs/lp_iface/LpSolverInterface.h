@@ -330,6 +330,23 @@ class LpSolverInterface {
   // stays.  Call only between solves whose results have been read.
   virtual void leaveHintedRoute();
 
+  // ---- Optional: starts of queued nodes -----------------------------------
+  // A search that sets a node aside names the state its parent's basis came
+  // from (LpStartTag); when it takes the node up again it offers that state
+  // as the start of the node's next solve.  All three choose starts only:
+  // they never change what is optimal, though on a degenerate LP another
+  // start may end at another optimal basis.  The default holds no states
+  // and does nothing.
+  // keepStart(): a later preferStart() may name this state, so a backend
+  // that holds solved states may keep it (it may still drop it).
+  virtual void keepStart(const LpStartTag& tag);
+  // releaseStart(): the node that named the state is gone.
+  virtual void releaseStart(const LpStartTag& tag);
+  // preferStart(): the next node solve may start from the named state
+  // instead of the current one, if the backend still holds it and judges
+  // it the better start; that solve ends the keep.
+  virtual void preferStart(const LpStartTag& tag);
+
   // ---- Changes made outside the interface --------------------------------
   // Whoever mutates the backend's native solver directly (design note,
   // access rule) reports it here.  LpExternalChange bits.

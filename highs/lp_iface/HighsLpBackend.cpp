@@ -523,11 +523,12 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)s.sparse_status[4],(long long)s.sparse_status[5],(long long)s.sparse_status[6],
         (long long)s.sparse_iterations,(long long)s.sparse_declined_iterations,
         (long long)s.sparse_log_replays);
-      std::fprintf(stderr,"PIN_NODE_SPARSE_CACHE hit_self=%lld hit_tag=%lld hit_same=%lld hit_hash=%lld cold_restore=%lld nearer=%lld/%lld wrong_unfix=%lld->%lld derives=%lld snapshots=%lld snapshot_mb=%.1f shared_snapshots=%lld shared_mb=%.1f activations=%lld activation_failed=%lld\n",
+      std::fprintf(stderr,"PIN_NODE_SPARSE_CACHE hit_self=%lld hit_tag=%lld hit_same=%lld hit_hash=%lld cold_restore=%lld parent=%lld/%lld/%lld/%lld kept_peak=%lld wrong_unfix=%lld derives=%lld snapshots=%lld snapshot_mb=%.1f shared_snapshots=%lld shared_mb=%.1f activations=%lld activation_failed=%lld\n",
         (long long)s.sparse_hit_self,(long long)s.sparse_hit_tag,(long long)s.sparse_hit_same,
         (long long)s.sparse_hit_hash,(long long)s.sparse_cold_restores,
-        (long long)s.sparse_nearer_starts,(long long)s.sparse_nearer_triggers,
-        (long long)s.sparse_nearer_wrong0,(long long)s.sparse_nearer_wrong1,(long long)s.sparse_derives,
+        (long long)s.sparse_parent_starts,(long long)s.sparse_parent_triggers,(long long)s.sparse_parent_held,
+        (long long)s.sparse_parent_requests,(long long)s.sparse_kept_peak,
+        (long long)s.sparse_parent_wrong,(long long)s.sparse_derives,
         (long long)s.sparse_snapshots,s.sparse_snapshot_mb,
         (long long)s.sparse_shared_snapshots,s.sparse_shared_mb,
         (long long)s.sparse_activations,(long long)s.sparse_activation_failures);
@@ -591,7 +592,7 @@ HighsLpBackend::~HighsLpBackend() {
   }
 }
 
-void HighsLpBackend::pinNearerStart() {
+void HighsLpBackend::pinParentStart() {
   // A solve that continues the edit log starts where the tree left the
   // state.  Any other one (a restored checkpoint, a cold restore, a state
   // older than the log) diffs its bounds against the node in full: on pair
@@ -602,50 +603,62 @@ void HighsLpBackend::pinNearerStart() {
   // infinite bound (OR10x500 pair rows: ~100 per such solve at 1e9 tolD),
   // and the dual phase 1 / cost-shift path that follows was 75 % of the
   // node iterations there (R79).  When the start would leave such a wrong
-  // sign, the cached checkpoint with the fewest of them plus fixings to add
-  // is taken instead, if it beats the start.
+  // sign and the search named the node's parent state (preferStart) that
+  // is still held, the parent is the start: it carries no fixing the node
+  // lacks, and its basis continues the node's lineage.  R88: R79's choice
+  // of any cached checkpoint with fewer wrong signs plus fixings to add
+  // landed on other bases of degenerate optimal faces; on h80x6320d the
+  // plunges below them chose other alternative optima, branched worse and
+  // (on seeds with dense root cuts) ran 6x denser rho rows: 25 % more gap
+  // at the limit.  Without a held parent the start stays.
+  const uint64_t parent = pin_parent_serial_;
+  pin_parent_serial_ = 0;
+  std::shared_ptr<PinNodeEngine> parentState;
+  if (parent) {
+    // The node is taken up now: its keep ends whether the state is used.
+    auto kept = pin_kept_.find(parent);
+    if (kept != pin_kept_.end()) {
+      parentState = kept->second.state;
+      if (--kept->second.keeps <= 0) pin_kept_.erase(kept);
+    }
+    for (size_t i = pin_cache_.size(); !parentState && i > 0; --i)
+      if (pin_cache_[i - 1].serial == parent && pin_cache_[i - 1].state->isSparse())
+        parentState = pin_cache_[i - 1].state;
+    if (parentState) ++pin_stats_.sparse_parent_held;
+  }
   pinlp::PinEngine* e0 = pin_->sparse();
   if (!pin_ws_ || pin_check_ || (e0->kind() != pinlp::PinEngine::kPending && e0->logEpoch == pin_log_epoch_ &&
                                   !pin_log_overflow_))
     return;
   const HighsLp& lp = highs_.getLp();
-  const int n = int(lp.num_col_), m = int(lp.num_row_);
-  if (n != pin_ws_->ds.numCol() || m != pin_ws_->ds.numRow()) return;
-  const double* cl = lp.col_lower_.data();
-  const double* cu = lp.col_upper_.data();
-  const double* rl = lp.row_lower_.data();
-  const double* ru = lp.row_upper_.data();
+  if (int(lp.num_col_) != pin_ws_->ds.numCol() || int(lp.num_row_) != pin_ws_->ds.numRow()) return;
   // A cold restore installs the basis the tree asked for at the node's own
   // bounds: it keeps it.
-  int64_t w0 = 0, x0 = 0;
-  if (!e0->startDistance(nullptr, cl, cu, rl, ru, w0, x0) || w0 == 0) return;
-  ++pin_stats_.sparse_nearer_triggers;
-  std::vector<uint64_t>& fixed = pin_target_fixed_;
-  fixed.assign((size_t(n + m) + 63) / 64, 0);
-  for (int j = 0; j < n; ++j)
-    if (cl[j] == cu[j]) fixed[size_t(j) >> 6] |= uint64_t(1) << (j & 63);
-  for (int i = 0; i < m; ++i)
-    if (rl[i] == ru[i]) fixed[size_t(n + i) >> 6] |= uint64_t(1) << ((n + i) & 63);
-  e0->startDistance(fixed.data(), cl, cu, rl, ru, w0, x0);
-  int64_t best = w0 + x0, bestWrong = w0;
-  size_t pick = pin_cache_.size();
-  for (size_t i = pin_cache_.size(); i > 0; --i) {
-    const auto& st = pin_cache_[i - 1].state;
-    if (st == pin_ || !st->isSparse()) continue;
-    int64_t w, x;
-    if (!st->sparse()->startDistance(fixed.data(), cl, cu, rl, ru, w, x) || w + x >= best) continue;
-    best = w + x;
-    bestWrong = w;
-    pick = i - 1;
-  }
-  pin_stats_.sparse_nearer_wrong0 += w0;
-  pin_stats_.sparse_nearer_wrong1 += bestWrong;
-  if (pick == pin_cache_.size()) return;
-  ++pin_stats_.sparse_nearer_starts;
-  pin_ = pin_cache_[pick].state;
+  int64_t wrong = 0;
+  if (!e0->wrongSignedUnfixes(lp.col_lower_.data(), lp.col_upper_.data(), lp.row_lower_.data(),
+                              lp.row_upper_.data(), wrong) || wrong == 0)
+    return;
+  ++pin_stats_.sparse_parent_triggers;
+  pin_stats_.sparse_parent_wrong += wrong;
+  if (!parentState || parentState == pin_) return;
+  // Also on another row set: the activation reconciles the rows.
+  ++pin_stats_.sparse_parent_starts;
+  pinSwitchStart(parentState, parent);
+}
+
+void HighsLpBackend::pinSwitchStart(const std::shared_ptr<PinNodeEngine>& state, uint64_t serial) {
+  // As a tag hit of setBasis: the next record starts a plunge when the state
+  // is far back (or held outside the cache).
+  pin_ = state;
   invalidatePinResult();
   pin_->sparse()->invalidateExports();
-  pinCacheHit(pick);
+  pin_plunge_next_ = true;
+  for (size_t i = pin_cache_.size(); i > 0; --i)
+    if (pin_cache_[i - 1].serial == serial && pin_cache_[i - 1].state == state) {
+      pin_plunge_next_ = pin_records_ - pin_cache_[i - 1].record > kPinCacheFar;
+      pinCacheHit(i - 1);
+      break;
+    }
 }
 
 void HighsLpBackend::makePinUnique() {
@@ -901,6 +914,81 @@ void HighsLpBackend::pinCacheHit(size_t i) const {
   pin_cache_.push_back(entry);
 }
 
+bool HighsLpBackend::pinStartSerial(const LpStartTag& tag, uint64_t& serial) const {
+  if (!pin_enabled_ || pin_mip_lp_ || !pinSparse() || !pin_ws_ || tag.backend != LpBackendKind::kHiGHS ||
+      tag.tags[0] > -2 || tag.tags[1] != static_cast<int64_t>(pin_ws_->ds.generation()))
+    return false;
+  serial = static_cast<uint64_t>(-2 - tag.tags[0]);
+  if (pin_kept_generation_ != pin_ws_->ds.generation()) {
+    clearPinKept();
+    pin_kept_generation_ = pin_ws_->ds.generation();
+  }
+  return true;
+}
+
+void HighsLpBackend::clearPinKept() const {
+  pin_kept_.clear();
+  pin_kept_order_.clear();
+  pin_parent_serial_ = 0;
+}
+
+void HighsLpBackend::keepStart(const LpStartTag& tag) {
+  uint64_t serial;
+  if (!pinStartSerial(tag, serial)) return;
+  auto it = pin_kept_.find(serial);
+  if (it != pin_kept_.end()) { ++it->second.keeps; return; }
+  // The state is the latest record (the search keeps a node's state when it
+  // branches) or still in the cache.
+  std::shared_ptr<PinNodeEngine> state;
+  if (pin_ && pin_->isSparse() && pin_->sparse()->serial() == serial) state = pin_;
+  for (size_t i = pin_cache_.size(); !state && i > 0; --i)
+    if (pin_cache_[i - 1].serial == serial && pin_cache_[i - 1].state->isSparse()) state = pin_cache_[i - 1].state;
+  if (!state) return;
+  pin_kept_.emplace(serial, PinKept{state, 1, ++pin_kept_stamp_});
+  pin_kept_order_.emplace_back(serial, pin_kept_stamp_);
+  const size_t cap = std::max<size_t>(1, kPinKeptBytes / pinlp::PinEngine::bytesBound(*pin_ws_));
+  while (pin_kept_.size() > cap && !pin_kept_order_.empty()) {
+    const auto front = pin_kept_order_.front();
+    pin_kept_order_.pop_front();
+    auto victim = pin_kept_.find(front.first);
+    if (victim != pin_kept_.end() && victim->second.stamp == front.second) pin_kept_.erase(victim);
+  }
+  if (pin_kept_order_.size() > 2 * pin_kept_.size() + 64) {
+    // Drop the order records of released entries.
+    std::deque<std::pair<uint64_t, uint64_t>> live;
+    for (const auto& rec : pin_kept_order_) {
+      auto k = pin_kept_.find(rec.first);
+      if (k != pin_kept_.end() && k->second.stamp == rec.second) live.push_back(rec);
+    }
+    pin_kept_order_.swap(live);
+  }
+  pin_stats_.sparse_kept_peak = std::max<int64_t>(pin_stats_.sparse_kept_peak, int64_t(pin_kept_.size()));
+}
+
+void HighsLpBackend::releaseStart(const LpStartTag& tag) {
+  uint64_t serial;
+  if (!pinStartSerial(tag, serial)) return;
+  auto it = pin_kept_.find(serial);
+  if (it != pin_kept_.end() && --it->second.keeps <= 0) pin_kept_.erase(it);
+}
+
+void HighsLpBackend::preferStart(const LpStartTag& tag) {
+  // R85/R88: the next pair-tree node solve starts from the parent's state
+  // when the start the tree reinstalled would leave a dual phase 1
+  // (pinParentStart).
+  uint64_t serial;
+  if (!pinStartSerial(tag, serial)) return;
+  ++pin_stats_.sparse_parent_requests;
+  if (pin_parent_serial_) {
+    LpStartTag previous;
+    previous.backend = LpBackendKind::kHiGHS;
+    previous.tags[0] = -2 - static_cast<int64_t>(pin_parent_serial_);
+    previous.tags[1] = static_cast<int64_t>(pin_ws_->ds.generation());
+    releaseStart(previous);
+  }
+  pin_parent_serial_ = serial;
+}
+
 size_t HighsLpBackend::pinCacheByteLimit(size_t largest) const {
   if (pin_cache_bytes_fixed_) return pin_cache_bytes_fixed_;
   // M4f: scaled with the LP: room for kPinCacheScale checkpoints of the
@@ -1124,6 +1212,7 @@ void HighsLpBackend::dropNodePinState() {
     pin_trace_.fenwick.clear(); pin_trace_.touches=0;
   }
   pin_cache_.clear();
+  clearPinKept();
   accumulatePinWorkspace();
   pin_ws_.reset();
   pin_ws_refused_ = false;
@@ -1332,7 +1421,7 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
     ++pin_stats_.sparse_native_starts;
     ++pin_stats_.seeds;
   }
-  if (!(request.hints & kLpHintComplProbe)) pinNearerStart();
+  if (!(request.hints & kLpHintComplProbe)) pinParentStart();
   int check_kind = 0;
   if (pin_check_) {
     const pinlp::PinEngine* e = pin_->sparse();

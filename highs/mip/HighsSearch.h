@@ -110,6 +110,9 @@ class HighsSearch {
     double compl_sibling_branching_point;
     uint8_t skipDepthCount;
     uint8_t opensubtrees;
+    // R85/R88: the start the open second child will ask for (keepStart at
+    // branching; handed to the queued node, or released when popped).
+    LpStartTag kept;
 
     NodeData(double parentlb = -kHighsInf, double parentestimate = -kHighsInf,
              std::shared_ptr<const LpBasis> parentBasis = nullptr,
@@ -284,6 +287,12 @@ class HighsSearch {
   void flushStatistics(HighsMipSolver& mipsolver);
 
   void installNode(HighsNodeQueue::OpenNode&& node);
+
+  // The start tag of a node set aside with this basis (its parent's): the
+  // parent's kept tag when the node is the parent's second child, else a
+  // new keep of the basis.
+  LpStartTag queuedStart(const LpBasis* basis, NodeData* parent);
+  void releaseKept(NodeData& node);
 
   void addInfeasibleConflict();
 

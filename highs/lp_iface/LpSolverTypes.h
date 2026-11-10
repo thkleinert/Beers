@@ -205,6 +205,20 @@ struct LpBasis {
   void clear();
 };
 
+// The state a basis was handed out from, as its backend tagged it: the
+// payload kind and tags of that basis and nothing else (no statuses), so a
+// search can remember it per queued node for a few bytes.  Opaque like the
+// payload; a backend that does not tag states never matches one.
+struct LpStartTag {
+  LpBackendKind backend = LpBackendKind::kNone;
+  int64_t tags[2] = {-1, -1};
+
+  LpStartTag() = default;
+  explicit LpStartTag(const LpBasis& basis)
+      : backend(basis.payload_backend),
+        tags{basis.payload_tags[0], basis.payload_tags[1]} {}
+};
+
 // Sparse vector with a dense value array.  index[0..count) lists the
 // nonzeros in the order the backend produced them (preserved, so downstream
 // aggregation sums in the same order).  array has size dim and is zero

@@ -32,6 +32,7 @@
 #define LP_IFACE_HIGHS_LP_BACKEND_H_
 
 #include <chrono>
+#include <deque>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -262,6 +263,9 @@ class HighsLpBackend : public LpSolverInterface {
   LpReturn saveIterateForHints(uint32_t hints) override;
   bool hintedIterateSaved() const override { return saved_pin_ != nullptr; }
   void leaveHintedRoute() override;
+  void keepStart(const LpStartTag& tag) override;
+  void releaseStart(const LpStartTag& tag) override;
+  void preferStart(const LpStartTag& tag) override;
 
   // ---- HiGHS-only set-up (reached through from()) ------------------------
   // kLpInfiniteBound holds as long as the HiGHS option infinite_bound keeps
@@ -404,11 +408,13 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t sparse_log_replays=0;    // restores served by the edit history (M4e)
     int64_t sparse_hit_self=0, sparse_hit_tag=0, sparse_hit_same=0, sparse_hit_hash=0;
     int64_t sparse_cold_restores=0;  // setBasis misses (pending cold start)
-    // R79 nearer start: non-incremental node solves whose start would leave
-    // a dual phase 1 (or is a cold restore), of those started from another
-    // checkpoint, and the wrong-signed unfixes before / after the choice.
-    int64_t sparse_nearer_triggers=0, sparse_nearer_starts=0;
-    int64_t sparse_nearer_wrong0=0, sparse_nearer_wrong1=0;
+    // R88 parent start (pinParentStart): node solves off the edit log whose
+    // start would leave a dual phase 1 and their wrong-signed unfixes;
+    // queued-node starts switched to the parent / parent still held /
+    // parents named (preferStart); peak kept entries.
+    int64_t sparse_parent_triggers=0, sparse_parent_wrong=0;
+    int64_t sparse_parent_requests=0, sparse_parent_held=0, sparse_parent_starts=0,
+        sparse_kept_peak=0;
     int64_t sparse_decline_native[12]={0};  // native LpStatus after a decline
     int64_t sparse_derives=0;        // live engines derived (copy before mutate)
     int64_t sparse_iterations=0, sparse_declined_iterations=0;
@@ -673,11 +679,11 @@ class HighsLpBackend : public LpSolverInterface {
   void invalidatePinResult() { pin_current_ = false; }
   void synchronizePinForRawAccess();
   void makePinUnique();
-  // R79: before a solve that does not continue the edit log, start from the
-  // cached checkpoint nearest to the node when the current start would
-  // leave a dual phase 1 (see pin_node_lp.md, "Nearer start").
-  void pinNearerStart();
-  mutable std::vector<uint64_t> pin_target_fixed_;
+  // R88: before a node solve that does not continue the edit log, start
+  // from the parent state the search named for the node (preferStart) when
+  // the current start would leave a dual phase 1 (see pin_node_lp.md,
+  // "Parent start").
+  void pinParentStart();
   void rememberPin() const;
   // Checkpoint cache (spec C1, policy M4d).  pin_cache_ is in LRU order
   // (front = least recently used).  Tiers: 0 recent (LRU, kPinCacheRecent
@@ -720,6 +726,24 @@ class HighsLpBackend : public LpSolverInterface {
   void pinCacheInsert(uint64_t hash) const;   // pin_ as the most recent entry
   void pinCacheHit(size_t i) const;            // entry i served a request
   void pinCacheTrim() const;
+  // R85/R88: kept states (keepStart / releaseStart / preferStart).  A node the
+  // search sets aside is taken up hundreds to thousands of cache records
+  // later (OR10x500-0.50_8: ~1200), long after the cache dropped its
+  // parent's checkpoint.  Kept states sit outside pin_cache_ (whose scans
+  // stay short), keyed by serial with the count of nodes that named them;
+  // at most kPinKeptBytes / PinEngine::bytesBound() of them, the oldest
+  // keep evicted first (nodes the search pruned never release theirs).
+  struct PinKept { std::shared_ptr<PinNodeEngine> state; int32_t keeps; uint64_t stamp; };
+  static const size_t kPinKeptBytes = size_t(256) << 20;
+  mutable std::unordered_map<uint64_t, PinKept> pin_kept_;
+  mutable std::deque<std::pair<uint64_t, uint64_t>> pin_kept_order_;  // (serial, stamp), oldest first
+  mutable uint64_t pin_kept_generation_ = 0, pin_kept_stamp_ = 0;
+  bool pinStartSerial(const LpStartTag& tag, uint64_t& serial) const;
+  // The parent state the next pair-tree node solve may start from
+  // (preferStart, pinParentStart).
+  mutable uint64_t pin_parent_serial_ = 0;
+  void pinSwitchStart(const std::shared_ptr<PinNodeEngine>& state, uint64_t serial);
+  void clearPinKept() const;
   mutable uint64_t pin_cache_generation_ = 0;  // generation of the last root entry
   int pin_cache_policy_ = 1;                   // 0 plain LRU (HBS_PIN_CACHE_POLICY=lru)
   size_t pin_cache_recent_ = kPinCacheRecent;  // HBS_PIN_CACHE_ENTRIES

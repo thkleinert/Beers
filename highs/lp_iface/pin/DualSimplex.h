@@ -439,7 +439,7 @@ class DualSimplex {
   // Reduced cost of v recomputed from the logical duals of s (structural
   // costs of the loaded LP, logical cost shifts ignored) in units of tolD_v:
   // what the edit path's freshReducedCost gives v when an edit unfixes it
-  // (R79: the start choice of PinEngine::startDistance).
+  // (R79: PinEngine::wrongSignedUnfixes).
   double freshReducedCostRatio(const DualState& s, int v) const {
     double dj = v >= n_ ? s.d[size_t(v)] : lp_.cost()[v];
     if (v < n_) {

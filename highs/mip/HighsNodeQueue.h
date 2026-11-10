@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "lp_data/HConst.h"
+#include "lp_iface/LpSolverTypes.h"
 #include "mip/HighsDomainChange.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsRbTree.h"
@@ -65,6 +66,8 @@ class HighsNodeQueue {
     HighsInt depth;
     highs::RbTreeLinks<int64_t> lowerLinks;
     highs::RbTreeLinks<int64_t> hybridEstimLinks;
+    // The state the parent's basis came from (LpSolverInterface::preferStart).
+    LpStartTag start;
 
     OpenNode()
         : domchgstack(),
@@ -175,7 +178,8 @@ class HighsNodeQueue {
 
   double emplaceNode(std::vector<HighsDomainChange>&& domchgs,
                      std::vector<HighsInt>&& branchings, double lower_bound,
-                     double estimate, HighsInt depth);
+                     double estimate, HighsInt depth,
+                     const LpStartTag& start = LpStartTag());
 
   OpenNode&& popBestNode();
 

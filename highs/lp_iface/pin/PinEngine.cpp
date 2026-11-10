@@ -438,9 +438,8 @@ size_t PinEngine::bytes() const {
 
 namespace pinlp {
 
-bool PinEngine::startDistance(const uint64_t* targetFixed, const double* colLower, const double* colUpper,
-                              const double* rowLower, const double* rowUpper, int64_t& wrongUnfix,
-                              int64_t& extra) const {
+bool PinEngine::wrongSignedUnfixes(const double* colLower, const double* colUpper, const double* rowLower,
+                                   const double* rowUpper, int64_t& wrongUnfix) const {
   const DualSimplex& ds = ws_->ds;
   const int n = ds.numCol(), m = ds.numRow(), nm = n + m;
   const size_t words = (size_t(nm) + 63) / 64;
@@ -488,13 +487,9 @@ bool PinEngine::startDistance(const uint64_t* targetFixed, const double* colLowe
     bits = fixBits_.data();
   }
   const double lim = ds.phase1ShiftLimit;
-  wrongUnfix = extra = 0;
+  wrongUnfix = 0;
   for (size_t w = 0; w < words; ++w) {
     uint64_t u = bits[w];
-    if (targetFixed) {
-      extra += __builtin_popcountll(targetFixed[w] & ~u);
-      u &= ~targetFixed[w];
-    }
     while (u) {
       const int v = int(w * 64) + __builtin_ctzll(u);
       u &= u - 1;

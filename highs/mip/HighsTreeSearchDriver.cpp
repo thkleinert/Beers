@@ -974,7 +974,7 @@ bool HighsTreeSearchDriver::run() {
             std::move(worker.nodequeue.popBestNode());
         mipdata_->nodequeue.emplaceNode(
             std::move(node.domchgstack), std::move(node.branchings),
-            node.lower_bound, node.estimate, node.depth);
+            node.lower_bound, node.estimate, node.depth, node.start);
       }
       profiling_->stop(kMipClockOpenNodesToQueue0);
       worker.search_ptr_->flushStatistics(mip_);
@@ -1235,7 +1235,7 @@ bool HighsTreeSearchDriver::run() {
         HighsNodeQueue::OpenNode n(live.popBestNode());
         st.pub[i]->emplaceNode(std::move(n.domchgstack),
                                std::move(n.branchings), n.lower_bound,
-                               n.estimate, n.depth);
+                               n.estimate, n.depth, n.start);
       }
       st.pubcount[i] = st.pub[i]->numActiveNodes();
     };
@@ -1574,7 +1574,7 @@ bool HighsTreeSearchDriver::run() {
           HighsNodeQueue::OpenNode n(st.pub[i]->popBestNode());
           mipdata_->nodequeue.emplaceNode(std::move(n.domchgstack),
                                           std::move(n.branchings), n.lower_bound,
-                                          n.estimate, n.depth);
+                                          n.estimate, n.depth, n.start);
         }
       }
       mipdata_->display_open_nodes_override_ = -1;

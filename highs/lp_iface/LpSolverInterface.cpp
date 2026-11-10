@@ -239,3 +239,9 @@ LpReturn LpSolverInterface::saveIterateForHints(uint32_t) {
 bool LpSolverInterface::hintedIterateSaved() const { return false; }
 
 void LpSolverInterface::leaveHintedRoute() {}
+
+void LpSolverInterface::keepStart(const LpStartTag&) {}
+
+void LpSolverInterface::releaseStart(const LpStartTag&) {}
+
+void LpSolverInterface::preferStart(const LpStartTag&) {}
