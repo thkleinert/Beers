@@ -13,35 +13,10 @@
 #include <string>
 #include <vector>
 
-void testPinNodeCsrPricing();
-void testPinNodeAnchorProducts();
-
 namespace {
 void check(bool condition,const std::string& message) {
   if (!condition) throw std::runtime_error(message);
 }
-class EngineEnvironment {
- public:
-  explicit EngineEnvironment(const char* engine) {
-    const char* previous=std::getenv("HBS_PIN_NODE_LP_ENGINE");
-    had_previous_=previous!=nullptr;
-    if (previous) previous_=previous;
-    set(engine);
-  }
-  ~EngineEnvironment() { set(had_previous_ ? previous_.c_str() : nullptr); }
- private:
-  static void set(const char* value) {
-#ifdef _WIN32
-    _putenv_s("HBS_PIN_NODE_LP_ENGINE",value ? value : "");
-#else
-    if (value) setenv("HBS_PIN_NODE_LP_ENGINE",value,1);
-    else unsetenv("HBS_PIN_NODE_LP_ENGINE");
-#endif
-  }
-  bool had_previous_;
-  std::string previous_;
-};
-
 LpModel smallModel(LpSense sense=LpSense::kMinimize) {
   // min x+2y, x+y>=3, x-y<=2, with a free third variable fixed by a
   // nonzero equality. A redundant ranged row exercises both logical bounds.
@@ -97,8 +72,9 @@ void compare(HighsLpBackend& kernel, HighsLpBackend& reference, const char* labe
   }
 }
 void scenarios() {
-  for (LpSense sense:{LpSense::kMinimize,LpSense::kMaximize}) {
-    auto model=smallModel(sense);
+  // Minimize only: the engine refuses maximize models (native answers them).
+  {
+    auto model=smallModel(LpSense::kMinimize);
     HighsLpBackend kernel, reference;
     setup(kernel,model,true); setup(reference,model,false);
     compare(kernel,reference,"bootstrap");
@@ -110,16 +86,12 @@ void scenarios() {
     repeated_settings.primal_feasibility_tolerance=1e-7;
     repeated_settings.dual_feasibility_tolerance=1e-7;
     kernel.configure(repeated_settings);
-    compare(kernel,reference,"identical settings retain packed state");
+    compare(kernel,reference,"identical settings retain engine state");
     check(kernel.pinNodeStats().seeds==seeds_before_reconfigure,"repeated configure avoids tableau rebuild");
-    const auto verified_before=kernel.pinNodeStats().full_verifications;
-    const auto reused_before=kernel.pinNodeStats().certificate_reuses;
     int unchanged_col=0; double unchanged_lo=0, unchanged_up=9;
     kernel.changeColBounds(1,&unchanged_col,&unchanged_lo,&unchanged_up);
     reference.changeColBounds(1,&unchanged_col,&unchanged_lo,&unchanged_up);
     compare(kernel,reference,"satisfied bound reuses matrix certificate");
-    check(kernel.pinNodeStats().certificate_reuses>reused_before,"zero certificate counter fired");
-    check(kernel.pinNodeStats().full_verifications==verified_before,"no original CSC product for unchanged point");
     const double canonical_x=kernel.colValues()[0];
     kernel.mutableColValues()[0]=1234;
     kernel.mutableColDuals()[0]=-1234;
@@ -152,7 +124,7 @@ void scenarios() {
       compare(kernel,reference,"restore row bound");
     }
     check(kernel.pinNodeStats().pivots>0,"independent pivots actually ran");
-    // Snapshot restoration keeps the packed numerical state, not just a basis.
+    // Snapshot restoration keeps the numerical state, not just a basis.
     LpBasis parent; kernel.getBasis(parent);
     check(kernel.saveIterate()==LpReturn::kOk,"save numerical state");
     int row=0; double lo=4, up=kLpInf;
@@ -165,7 +137,7 @@ void scenarios() {
     check(std::abs(kernel.highs().getInfo().objective_function_value-optimum)<1e-7,"raw access synchronizes");
     compare(kernel,reference,"after raw access");
     // Crossed bounds and infeasibility are native fallbacks, never claims
-    // made from an almost-zero packed pivot.
+    // made from an almost-zero pivot.
     int col=0; lo=2; up=1;
     kernel.changeColBounds(1,&col,&lo,&up); reference.changeColBounds(1,&col,&lo,&up);
     compare(kernel,reference,"crossed bounds refusal");
@@ -191,14 +163,6 @@ void scenarios() {
     check(kernel.pinNodeStats().accepted==accepted,"sticky time limit bypasses kernel");
     kernel.setHighsOptionValue("time_limit",kHighsInf);
     compare(kernel,reference,"recover from sticky time limit");
-    LpBasis seed_basis; kernel.getBasis(seed_basis);
-    const int* seed_header=kernel.basicHeader();
-    std::vector<int> header(seed_header,seed_header+kernel.numRows());
-    PinNodeLp corrupt;
-    std::vector<double> zero_inverse(size_t(kernel.numRows())*kernel.numRows(),0);
-    check(!corrupt.initialize(model,seed_basis,header.data(),zero_inverse,
-          kernel.colValues(),kernel.rowValues(),kernel.colDuals(),kernel.rowDuals(),1e-7,1e-7),
-          "corrupt inverse bootstrap refused");
   }
 }
 // ---- engine `sparse` (pinlp, M3) -----------------------------------------
@@ -319,7 +283,6 @@ void compareExports(HighsLpBackend& kernel,HighsLpBackend& reference,const char*
   }
 }
 void sparseScenarios() {
-  EngineEnvironment environment("sparse");
   auto model=smallModel();
   HighsLpBackend kernel,reference;
   setup(kernel,model,true); setup(reference,model,false);
@@ -459,7 +422,6 @@ void sparseScenarios() {
 // Random bounded LPs with many pin/release/restore steps: every engine
 // answer (Optimal, Cutoff, Infeasible) is checked against native.
 void sparseRandomSequences() {
-  EngineEnvironment environment("sparse");
   std::mt19937 rng(20261019);
   for (int instance=0;instance<12;++instance) {
     const int rows=4+instance%7, cols=2*rows+instance%5;
@@ -508,7 +470,6 @@ void sparseRandomSequences() {
 // start, so a wrong share costs pivots, not answers: this guards the
 // bound handling of shared restores.)
 void sparseSharedSnapshots() {
-  EngineEnvironment environment("sparse");
   std::mt19937 rng(20261020);
   int64_t shared=0;
   for (int instance=0;instance<10;++instance) {
@@ -556,7 +517,6 @@ void sparseSharedSnapshots() {
 // LP does not calibrate anything, it only catches a clock that stands still
 // or is off by orders of magnitude.  Also checks the M4 rate mode knob.
 void sparseWorkCharge() {
-  EngineEnvironment environment("sparse");
   std::mt19937 rng(20261019);
   const int rows=40, cols=120;
   std::uniform_real_distribution<double> coef(0.1,1), cost(0.1,2);
@@ -603,15 +563,8 @@ void sparseWorkCharge() {
 // Checkpoint cache policy (M4d): the root checkpoint (first of its
 // generation) and a checkpoint requested twice survive hundreds of younger
 // records nobody requests (the lambda-probe pattern that evicted the root
-// on OR5x500); under plain LRU (HBS_PIN_CACHE_POLICY=lru) both are cold
-// restores.  Every answer is checked against native.
-void sparseCacheTiers(bool lru) {
-  EngineEnvironment environment("sparse");
-#ifndef _WIN32
-  if (lru) setenv("HBS_PIN_CACHE_POLICY","lru",1); else unsetenv("HBS_PIN_CACHE_POLICY");
-#else
-  if (lru) return;
-#endif
+// on OR5x500).  Every answer is checked against native.
+void sparseCacheTiers() {
   std::mt19937 rng(20261021);
   const int rows=6, cols=18;
   std::uniform_real_distribution<double> coef(0.1,1), cost(0.1,2);
@@ -645,26 +598,14 @@ void sparseCacheTiers(bool lru) {
   compareSparse(kernel,reference,"tiers hot restore");
   kernel.setBasis(root);
   compareSparse(kernel,reference,"tiers root restore");
-  // Under LRU the tags miss (a status-hash hit or a cold restore serves them).
-  if (lru) check(s.sparse_hit_tag==tag && s.sparse_cold_restores+s.sparse_hit_hash+s.sparse_hit_same>cold,
-                 "plain LRU evicts root and hot checkpoints");
-  else check(s.sparse_hit_tag==tag+2 && s.sparse_cold_restores==cold,"root and hot checkpoints protected");
-#ifndef _WIN32
-  unsetenv("HBS_PIN_CACHE_POLICY");
-#endif
+  check(s.sparse_hit_tag==tag+2 && s.sparse_cold_restores==cold,"root and hot checkpoints protected");
 }
 
 // Plunge tier (M4d): the first record after a far restore (a checkpoint
 // more than 64 records old, or a cold start) is the plunge start the tree
-// reinstalls when the plunge ends; it survives a 200-record dive.  Plain
-// LRU (HBS_PIN_CACHE_POLICY=lru) evicts it.  Answers checked against native.
-void sparseCachePlunge(bool lru) {
-  EngineEnvironment environment("sparse");
-#ifndef _WIN32
-  if (lru) setenv("HBS_PIN_CACHE_POLICY","lru",1); else unsetenv("HBS_PIN_CACHE_POLICY");
-#else
-  if (lru) return;
-#endif
+// reinstalls when the plunge ends; it survives a 200-record dive.
+// Answers checked against native.
+void sparseCachePlunge() {
   std::mt19937 rng(20261023);
   const int rows=6, cols=18;
   std::uniform_real_distribution<double> coef(0.1,1), cost(0.1,2);
@@ -698,11 +639,7 @@ void sparseCachePlunge(bool lru) {
   const auto tag=s.sparse_hit_tag;
   kernel.setBasis(R);
   compareSparse(kernel,reference,"plunge restore");
-  if (lru) check(s.sparse_hit_tag==tag,"plain LRU evicts the plunge start");
-  else check(s.sparse_hit_tag==tag+1,"plunge start protected");
-#ifndef _WIN32
-  unsetenv("HBS_PIN_CACHE_POLICY");
-#endif
+  check(s.sparse_hit_tag==tag+1,"plunge start protected");
 }
 
 LpModel denseModel(int rows) {
@@ -728,10 +665,8 @@ void fixedRelease() {
   compare(kernel,reference,"fixed-cost bootstrap");
   compare(kernel,reference,"fixed-cost seed");
   int col=3; double lo=2, up=10;
-  const auto reused=kernel.pinNodeStats().certificate_reuses;
   kernel.changeColBounds(1,&col,&lo,&up); reference.changeColBounds(1,&col,&lo,&up);
   compare(kernel,reference,"release fixed variable at same lower endpoint");
-  check(kernel.pinNodeStats().certificate_reuses>reused,"fixed release rechecks dual sign without CSC work");
   lo=0;
   kernel.changeColBounds(1,&col,&lo,&up); reference.changeColBounds(1,&col,&lo,&up);
   compare(kernel,reference,"release fixed variable moves primal point");
@@ -776,41 +711,6 @@ void iterationOverride() {
   check(result.status==LpStatus::kOptimal && result.simplex_iterations==2,
         "finite request overrides smaller sticky cap for two independent repairs");
   check(kernel.pinNodeStats().accepted_pivots[2]>0,"override actually took more than sticky allowance");
-}
-
-void revisedAdapter() {
-#ifdef HBS_PIN_NODE_TEST_REVISED
-  check(PinNodeRevisedLp::available(),"configured revised LAPACK lane has controllable serial BLAS");
-#endif
-  if(!PinNodeRevisedLp::available()) return;
-  LpModel model; model.num_col=1; model.num_row=1024;
-  model.col_cost={1}; model.col_lower={0}; model.col_upper={10};
-  model.row_lower.assign(model.num_row,1); model.row_upper.assign(model.num_row,kLpInf);
-  model.a_start={0,model.num_row};
-  for(int i=0;i<model.num_row;++i) { model.a_index.push_back(i); model.a_value.push_back(1); }
-  HighsLpBackend kernel,reference;
-  setup(kernel,model,true); setup(reference,model,false);
-  compare(kernel,reference,"revised adapter bootstrap");
-  compare(kernel,reference,"revised adapter seed");
-  check(kernel.pinNodeStats().revised_accepted>0,"large model actually reaches revised lane");
-  LpSettings cap; cap.iteration_limit=10000; kernel.configure(cap);
-  LpBasis parent; kernel.getBasis(parent); kernel.saveIterate();
-  int row=0;
-  while(row<model.num_row && kernel.rowBasisStatus(row)!=LpBasisStatus::kBasic) ++row;
-  check(row<model.num_row,"revised test locates basic logical to force a pivot");
-  double lower=2,upper=kLpInf;
-  kernel.changeRowBounds(1,&row,&lower,&upper); reference.changeRowBounds(1,&row,&lower,&upper);
-  compare(kernel,reference,"revised bound repair under finite sticky cap");
-  check(kernel.pinNodeStats().revised_pivots>0,"revised independent pivot instrument fired");
-  lower=1;
-  kernel.changeRowBounds(1,&row,&lower,&upper); reference.changeRowBounds(1,&row,&lower,&upper);
-  kernel.restoreIterate(); kernel.setBasis(parent);
-  compare(kernel,reference,"revised checkpoint restore");
-  check(kernel.dualEdgeWeights()==nullptr,"revised pricing makes no steepest-edge claim");
-  LpSparseVector exported;
-  check(kernel.basisInverseRow(0,exported)==LpReturn::kOk,"revised adapter checked inverse export");
-  check(kernel.tableauRow(0,exported)==LpReturn::kOk,"revised adapter checked row export");
-  check(kernel.tableauColumn(0,exported)==LpReturn::kOk,"revised adapter checked column export");
 }
 
 void rawObjectiveEscape() {
@@ -873,107 +773,6 @@ void routingHints() {
   check(kernel.pinNodeStats().accepted>accepted,"both routing hints remain compatible");
 }
 
-void engineSelector() {
-  for (const char* engine:{"auto","packed","revised","sparse","invalid"}) {
-    EngineEnvironment environment(engine);
-    HighsLpBackend kernel,reference;
-    setup(kernel,smallModel(),true); setup(reference,smallModel(),false);
-    compare(kernel,reference,"selected-engine bootstrap");
-    compare(kernel,reference,"selected-engine seed");
-    const bool usable=std::string(engine)!="invalid" &&
-        (std::string(engine)!="revised" || PinNodeRevisedLp::available());
-    check((kernel.pinNodeStats().accepted>0)==usable,"selector availability/refusal");
-    if (usable)
-      check((kernel.pinNodeStats().revised_accepted>0)==(std::string(engine)=="revised"),
-            "selector chooses revised on a small model only when forced");
-  }
-  // A forced packed experiment must retain its allocation cap, even when
-  // another independent engine is available for this model.
-  EngineEnvironment environment("packed");
-  LpModel large; large.num_col=1; large.num_row=1024;
-  large.col_cost={1}; large.col_lower={0}; large.col_upper={10};
-  large.row_lower.assign(1024,1); large.row_upper.assign(1024,kLpInf);
-  large.a_start={0,1024};
-  for (int i=0;i<1024;++i) { large.a_index.push_back(i); large.a_value.push_back(1); }
-  HighsLpBackend kernel,reference;
-  setup(kernel,large,true); setup(reference,large,false);
-  compare(kernel,reference,"forced packed cap bootstrap");
-  compare(kernel,reference,"forced packed cap refusal");
-  check(kernel.pinNodeStats().accepted==0 && kernel.pinNodeStats().seed_size_refusals>0,
-        "forced packed refuses large allocation before preparation");
-}
-
-void packedHarris() {
-  // Both positive structural columns can repair row0. Column1 has the
-  // largest raw pivot, but its much larger second-row entry makes column0
-  // the stronger equilibrated pivot. The fixed column sets row0's scale.
-  for (double cost:{1e-8,1e-6}) {
-    LpModel model; model.num_col=3; model.num_row=2;
-    model.col_cost={cost,0,0}; model.col_lower={0,0,0};
-    model.col_upper={kLpInf,kLpInf,0};
-    model.row_lower={0,-kLpInf}; model.row_upper={kLpInf,kLpInf};
-    model.a_start={0,1,3,4}; model.a_index={0,0,1,0};
-    model.a_value={1,2,1000,1000};
-    LpBasis basis; basis.valid=true;
-    basis.col_status.assign(3,LpBasisStatus::kLower);
-    basis.row_status.assign(2,LpBasisStatus::kBasic);
-    const LpIndex header[2]={3,4};
-    PinNodeLp packed;
-    check(packed.initialize(model,basis,header,{1,0,0,1},{0,0,0},{0,0},
-          model.col_cost,{0,0},1e-7,1e-7),"Harris logical-basis seed");
-    model.row_lower[0]=1;
-    LpSolveRequest request; LpSolveResult result;
-    check(packed.repair(model.col_lower.data(),model.col_upper.data(),
-          model.row_lower.data(),model.row_upper.data(),request,result),
-          "Harris repair passes original-unit certificate");
-    check(packed.pivots()==1,"Harris control needs exactly one pivot");
-    check(packed.header()[0]==(cost<1e-7 ? 0 : 1),
-          "Harris accepts normalized pivot only inside original-unit dual tolerance");
-    check(result.max_primal_infeasibility<=1e-7 && result.max_dual_infeasibility<=1e-7,
-          "Harris acceptance retains original-unit feasibility");
-  }
-}
-
-void revisedDevex() {
-  if (!PinNodeRevisedLp::available()) return;
-  for (double pivot:{0.5,2.0}) {
-    LpModel model; model.num_col=1; model.num_row=2;
-    model.col_cost={0}; model.col_lower={0}; model.col_upper={kLpInf};
-    model.row_lower={0,-kLpInf}; model.row_upper={kLpInf,kLpInf};
-    model.a_start={0,2}; model.a_index={0,1};
-    model.a_value={pivot,pivot==0.5 ? 2.0 : 3.0};
-    LpBasis basis; basis.valid=true;
-    basis.col_status={LpBasisStatus::kLower};
-    basis.row_status.assign(2,LpBasisStatus::kBasic);
-    const LpIndex header[2]={1,2};
-    PinNodeRevisedLp revised;
-    check(revised.initialize(model,basis,header,{0},{0,0},{0},{0,0},1e-7,1e-7),
-          "Devex logical-frame seed");
-    const PinNodeRevisedLp parent=revised;
-    model.row_lower[0]=1;
-    LpSolveRequest request; LpSolveResult first,second;
-    auto repair=[&](LpSolveResult& result) {
-      return revised.repair(model.col_lower.data(),model.col_upper.data(),
-          model.row_lower.data(),model.row_upper.data(),request,result);
-    };
-    check(repair(first),"Devex hand-computed pivot accepted");
-    check(revised.pivots()==1 && revised.devexResets()==0,
-          "first Devex pivot keeps identity frame");
-    const std::vector<double> weights=revised.devexWeights();
-    check(weights[0]==(pivot==0.5 ? 4 : 1) && weights[1]==(pivot==0.5 ? 16 : 9),
-          "Devex pivotal/other weights and unit floor match hand calculation");
-    check(revised.edgeWeights().empty(),"approximate Devex never exports exact DSE");
-    std::vector<double> inverse(2),column(2);
-    for (int i=0;i<2;++i)
-      check(revised.inverseRow(i,inverse.data()),"Devex checked inverse export");
-    check(revised.tableauColumn(0,column.data()),"Devex checked column export");
-    revised=parent;
-    check(repair(second),"restored Devex child accepted");
-    check(first.simplex_iterations==second.simplex_iterations &&
-          revised.devexWeights()==weights && revised.devexResets()==0,
-          "checkpoint restores deterministic Devex pricing state");
-  }
-}
 
 
 void denseSequence(int rows,int repetitions,bool benchmark) {
@@ -1133,20 +932,10 @@ int main(int argc,char** argv) {
   if (argc>1 && std::string(argv[1])=="--benchmark") {
     denseSequence(argc>2 ? std::stoi(argv[2]) : 80,argc>3 ? std::stoi(argv[3]) : 1000,true);
   } else {
-    {
-      // The packed prototype's certificate and pivot-count controls.
-      EngineEnvironment environment("packed");
-      scenarios(); fixedRelease(); finiteIterations(); iterationOverride();
-    }
-    {
-      EngineEnvironment environment("revised");
-      revisedAdapter();
-    }
+    scenarios(); fixedRelease(); finiteIterations(); iterationOverride();
     sparseScenarios(); sparseRandomSequences(); sparseSharedSnapshots(); sparseWorkCharge();
-    sparseCacheTiers(false); sparseCacheTiers(true);
-    sparseCachePlunge(false); sparseCachePlunge(true);
-    EngineEnvironment environment("auto");
-    rawObjectiveEscape(); routingHints(); neutralRoutes(); cleanupStartVertex(); engineSelector(); packedHarris(); revisedDevex(); testPinNodeCsrPricing(); testPinNodeAnchorProducts();
+    sparseCacheTiers(); sparseCachePlunge();
+    rawObjectiveEscape(); routingHints(); neutralRoutes(); cleanupStartVertex();
     denseSequence(12,80,false); denseSequence(13,80,false);
     std::cout<<"Pin-node LP tests passed\n";
   }

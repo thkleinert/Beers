@@ -17,8 +17,7 @@ backend = sys.argv[4] if len(sys.argv) > 4 else "highs"
 base_env = dict(os.environ)
 # Capture records native simplex arithmetic. Its trajectory-identity control
 # must use the same engine when the surrounding suite enables experiments.
-for name in ("HBS_NODE_LP_TRACE", "HBS_PIN_NODE_LP", "HBS_PIN_NODE_LP_REPORT",
-             "HBS_PIN_NODE_LP_ENGINE"):
+for name in ("HBS_NODE_LP_TRACE", "HBS_PIN_NODE_LP", "HBS_PIN_NODE_LP_REPORT"):
     base_env.pop(name, None)
 base_env["HBS_PIN_NODE_LP"] = "0"  # the engine is on by default; capture needs native
 

@@ -370,32 +370,13 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t attempts = 0, accepted = 0, declined = 0, seeds = 0, pivots = 0;
     double prepare_seconds = 0, repair_seconds = 0, verify_seconds = 0;
     double synchronize_seconds = 0, fallback_seconds = 0, density = 0;
-    int64_t certificate_reuses = 0, full_verifications = 0;
     int64_t cache_hits = 0, cache_misses = 0, state_copies = 0;
     int64_t seed_size_refusals = 0, seed_failures = 0;
     int64_t accepted_pivots[5] = {0,0,0,0,0};
-    int64_t decline_reason[PinNodeLp::kNumDeclines+1] = {0};
-    double state_copy_seconds = 0, tableau_copy_seconds = 0;
-    size_t tableau_copy_bytes = 0;
-    int64_t revised_seeds=0,revised_accepted=0,revised_pivots=0,revised_refactors=0;
-    int64_t revised_devex_resets=0;
-    int64_t priced_row_nonzeros=0, priced_row_positions=0;
-    int64_t priced_tile_entries=0, priced_full_entries=0;
-    int64_t priced_csr_entries=0, priced_dense_entries=0, priced_candidate_csr_entries=0;
-    int64_t csr_pricing_calls=0, dense_pricing_calls=0;
-    int64_t anchor_input_nonzeros[2]={0,0};
-    int64_t anchor_input_positions[2]={0,0};
-    int64_t anchor_candidate_entries[2]={0,0};
-    int64_t anchor_entries[2]={0,0};
-    int64_t anchor_full_entries[2]={0,0};
-    int64_t anchor_sparse_calls[2]={0,0};
-    int64_t anchor_dense_calls[2]={0,0};
-    int64_t factor_lower_nonzeros=0;
-    int64_t factor_upper_nonzeros=0;
-    int64_t factor_lower_positions=0;
-    int64_t factor_upper_positions=0;
+    // Declines with no engine state loaded (the sparse route's no-state slot).
+    int64_t declined_no_state = 0;
+    double state_copy_seconds = 0;
     int64_t finite_iteration_attempts=0;
-    int anchor_rank=0;
     int rows = 0, cols = 0;
     // Engine `sparse` (pinlp, milestone M3).
     int64_t sparse_loads=0;          // workspace builds (model load)
@@ -612,7 +593,6 @@ class HighsLpBackend : public LpSolverInterface {
   // native basis, kept only on the same objective); true when an engine
   // holds the current state afterwards.
   bool seedProbeEngine(bool mip_workspace);
-  void seedPin(double seconds = kLpInf, const std::atomic<bool>* interrupt = nullptr);
   void abandonPin();
   // abandonPin, saved and cached states dropped, sparse workspace dropped
   // (structural, cost, option or raw changes: spec C7).
@@ -651,10 +631,6 @@ class HighsLpBackend : public LpSolverInterface {
   double clean_work_seen_ = 0;
   mutable PinCleanupStats clean_stats_;
   void accumulateCleanKernel() const;
-  // Engine `sparse`: the choice is in force (auto selects it).
-  bool pinSparse() const {
-    return pin_engine_ == PinEngineChoice::kSparse || pin_engine_ == PinEngineChoice::kAuto;
-  }
   // The sparse workspace (built from the incumbent LP on first use); false
   // if the model is refused.
   bool sparseWorkspace();
@@ -749,7 +725,6 @@ class HighsLpBackend : public LpSolverInterface {
   void pinSwitchStart(const std::shared_ptr<PinNodeEngine>& state, uint64_t serial);
   void clearPinKept() const;
   mutable uint64_t pin_cache_generation_ = 0;  // generation of the last root entry
-  int pin_cache_policy_ = 1;                   // 0 plain LRU (HBS_PIN_CACHE_POLICY=lru)
   size_t pin_cache_recent_ = kPinCacheRecent;  // HBS_PIN_CACHE_ENTRIES
   // Checkpoint-cache trace (env HBS_PIN_CACHE_LOG=1 summary, =2 per miss).
   // Ages are in cache records (insertions); the LRU stack distance of a
@@ -787,8 +762,6 @@ class HighsLpBackend : public LpSolverInterface {
   std::shared_ptr<PinNodeEngine> pin_;
   std::shared_ptr<PinNodeEngine> saved_pin_;
   mutable std::vector<PinCheckpoint> pin_cache_;
-  enum class PinEngineChoice { kAuto, kPacked, kRevised, kSparse, kInvalid };
-  PinEngineChoice pin_engine_ = PinEngineChoice::kAuto;
   bool pin_enabled_ = false, pin_current_ = false, pin_seen_node_ = false;
   int pin_report_level_ = -1;
   // Counts a structural drop of a loaded engine workspace (M8 report).

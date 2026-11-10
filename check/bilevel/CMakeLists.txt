@@ -21,17 +21,13 @@ if(BUILD_BILEVEL)
   set(HBS_SCRIPT        "${CMAKE_CURRENT_SOURCE_DIR}/check_kkt_bounds.py")
   set(HBS_INSTANCE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/instances")
 
-  add_executable(hbs-test-pin-node-lp TestPinNodeLp.cpp TestPinNodeCsrPricing.cpp TestPinNodeAnchorProducts.cpp)
+  add_executable(hbs-test-pin-node-lp TestPinNodeLp.cpp)
   # pthread_create is referenced from this executable after LTO inlining;
   # see unit_tests in ../CMakeLists.txt for the glibc < 2.34 link rule.
   find_package(Threads REQUIRED)
   target_link_libraries(hbs-test-pin-node-lp PRIVATE ${PROJECT_NAMESPACE}::highs
     Threads::Threads)
   target_compile_features(hbs-test-pin-node-lp PRIVATE cxx_std_17)
-  if(PIN_NODE_LAPACK)
-    target_compile_definitions(hbs-test-pin-node-lp PRIVATE HBS_PIN_NODE_TEST_REVISED=1)
-    pin_node_lapack_attach(hbs-test-pin-node-lp)
-  endif()
   set_target_properties(hbs-test-pin-node-lp PROPERTIES UNITY_BUILD OFF)
   add_test(NAME hbs_unit_pin_node_lp COMMAND hbs-test-pin-node-lp)
   add_executable(hbs-test-pin-factor TestPinFactor.cpp)

@@ -2600,7 +2600,7 @@ Related: [lp_groundwork.md](lp_groundwork.md),
 The `highs` backend (`HighsLpBackend`) is a hybrid: besides its native HiGHS
 solver it holds the independent dual-simplex engine of
 [pin_node_lp.md](pin_node_lp.md) (`pinlp`, engine `sparse`; the prototype
-engines `packed` / `revised` stay selectable for A/B). Since 2026-10-20 the
+engines `packed` / `revised` were removed in R96). Since 2026-10-20 the
 engine is **on by default** (`HBS_PIN_NODE_LP=0` disables it, `HBS_PIN_CLEANUP=0`
 its cleanup lane). It is not a separate backend kind: the factory still
 creates one `HighsLpBackend` per instance, and selecting `highs-upstream` or
@@ -2640,8 +2640,8 @@ Every engine decision is internal to the adapter:
   Lagrangian bound), Infeasible (verified Farkas ray; `getFarkasRay`
   returns it), IterationLimit and TimeLimit, all with a basis. Engine
   `sparse` therefore covers the full node-LP result contract, certificates
-  included; the prototype engines `packed` / `revised` remain optimal-only
-  A/B arms.
+  included (the optimal-only prototype engines `packed` / `revised` were
+  removed in R96).
 - **Fallback.** An Unreliable engine answer (failed verification, an
   unproven ray or cutoff, numerical trouble, an unsupported shape inside the
   engine) or an interrupt declines the episode; the request is then solved

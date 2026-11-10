@@ -261,8 +261,6 @@ _srcs = [
     'lp_iface/LpSolverFactory.cpp',
     'lp_iface/LpSolverInterface.cpp',
     'lp_iface/LpSolverTypes.cpp',
-    'lp_iface/PinNodeLp.cpp',
-    'lp_iface/PinNodeRevisedLp.cpp',
     'lp_iface/pin/BasisFactor.cpp',
     'lp_iface/pin/DualSimplex.cpp',
     'lp_iface/pin/DualState.cpp',

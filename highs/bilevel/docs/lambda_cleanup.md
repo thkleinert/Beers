@@ -287,8 +287,9 @@ Seeds 0-4, `-t 120` (ic97 `-t 600`), medians (nodes, B&B s):
 
 Neutral within seed noise on enigma-0.5, 2AP05-1, general30-30-10-20-20-2,
 xuLarge1000-1, OR5x250-0.25_2.dat-50 and ex9_0_100.  Rejected on the way:
-lane perturbation variants (`HBS_PIN_CLEANUP_PERTURB=2` on all sizes,
-`HBS_PIN_PERTURB_ZEROCOST=0`, dual method), the min-mass secondary
+lane perturbation variants (the R6 form on all sizes,
+`HBS_PIN_PERTURB_ZEROCOST=0`, dual method; their knobs
+`HBS_PIN_CLEANUP_PERTURB` and `HBS_PIN_CLEANUP_METHOD` were removed in R96), the min-mass secondary
 (`HBS_PIN_CLEANUP_SECONDARY=1/3`, removed in R56), a native-like (1+r_j)-weighted face
 objective and handing every engine optimum to the native solver: air04
 801-1270 median nodes, none near native.

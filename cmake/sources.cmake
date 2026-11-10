@@ -369,7 +369,6 @@ set(highs_sources
     lp_data/HighsSolutionDebug.cpp
     lp_data/HighsSolve.cpp
     lp_data/HighsStatus.cpp
-    lp_iface/PinNodeRevisedLp.cpp
     lp_iface/pin/BasisFactor.cpp
     lp_iface/pin/DualSimplex.cpp
     lp_iface/pin/DualState.cpp
@@ -380,7 +379,6 @@ set(highs_sources
     lp_iface/pin/MinorUpdate.cpp
     lp_iface/pin/PinEngine.cpp
     lp_iface/pin/RatioTest.cpp
-    lp_iface/PinNodeLp.cpp
     lp_iface/HighsLpBackend.cpp
     lp_iface/LpSolverFactory.cpp
     lp_iface/LpSolverInterface.cpp
@@ -554,7 +552,6 @@ set(highs_headers
     lp_data/HighsStatus.h
     lp_data/HStruct.h
     lp_iface/PinNodeEngine.h
-    lp_iface/PinNodeRevisedLp.h
     lp_iface/pin/BasisFactor.h
     lp_iface/pin/DualSimplex.h
     lp_iface/pin/DualState.h
@@ -569,7 +566,6 @@ set(highs_headers
     lp_iface/pin/RatioTest.h
     lp_iface/pin/SolvePathModel.h
     lp_iface/pin/Tolerances.h
-    lp_iface/PinNodeLp.h
     lp_iface/HighsLpBackend.h
     lp_iface/LpSolverInterface.h
     lp_iface/LpSolverTypes.h

@@ -72,12 +72,10 @@ recipes, adaptations, behaviour-modelled choices or removed reproductions of
 native recipes is stated in
 [Algorithmic sources](#algorithmic-sources-of-engine-sparse-audit-item-4-2026-10-23).
 
-`HBS_PIN_NODE_LP_ENGINE=auto|sparse|packed|revised` is sampled when the
-adapter is constructed. The default `auto` selects `sparse` (below). `packed`
-and `revised` remain selectable for A/B comparisons: forced choices retain
-that engine's allocation/runtime limits and use native fallback when
-unavailable. An unrecognized value refuses independent preparation. The
-selector has no effect while `HBS_PIN_NODE_LP` is not `1`.
+The engine is `sparse` (below). The packed and revised prototype engines,
+their selector `HBS_PIN_NODE_LP_ENGINE` and the `PIN_NODE_LAPACK` build
+option were removed in R96 (2026-11-10; see
+[Removed prototype engines](#removed-prototype-engines-packed-and-revised-r96)).
 
 ## Integer-branching trees, strong branching and dives (M8, M8b; routes removed in R55)
 
@@ -268,9 +266,10 @@ the campaign's `N-sparse-nla-design.md` (Addenda A, C) and
   re-request at LRU distance <= 128 (mostly <= 32); every evicted miss was
   a plunge start re-requested after a 130-250-record dive (OR5x500: the
   root 240 times; OR30: 475 misses). The byte bound evicts recent,
-  frequent, path, plunge, then root entries. `HBS_PIN_CACHE_POLICY=lru`
-  restores the plain LRU (an ancestor-path class, `HBS_PIN_CACHE_PATH`,
-  was removed in R55); `HBS_PIN_CACHE_LOG=1|2|3` traces the cache.
+  frequent, path, plunge, then root entries. The plain-LRU A/B arm
+  (`HBS_PIN_CACHE_POLICY=lru`) was removed in R96 and an ancestor-path
+  class (`HBS_PIN_CACHE_PATH`) in R55; `HBS_PIN_CACHE_LOG=1|2|3` traces
+  the cache.
   Shared checkpoints (M4): a state reached from its base only by zero-pivot
   solves shares the base and is restored by a full bound diff
   (`HBS_PIN_SHARE_INEXACT=0` copies it instead). R3 verified the seam with
@@ -2029,105 +2028,44 @@ scaling replica (`HBS_PIN_SCALE_MODE=1`); the phase-1 free box 1000; the
 method name `chooseRow` (now `selectLeavingRow`). All but the perturbation
 and the free box were default-off measurement arms.
 
-## Prototype engines `packed` and `revised`
+## Removed prototype engines `packed` and `revised` (R96)
 
-Both engines use `A x + z = 0`, with implicit logical columns `+I` and bounds
-`-row_upper <= z <= -row_lower`. Nonbasic values move to dual-feasible finite
-endpoints, or zero when free. Fixed, free, ranged, one-sided and nonzero RHS
-rows are supported. Follower multipliers remain ordinary structural variables;
-the node LP's own multipliers have the usual reduced-cost convention.
+Two prototype warm-node engines preceded engine `sparse` and stayed
+selectable for A/B comparisons until R96 (2026-11-10), when they were
+deleted under the no-dead-opt-in rule (review R91, S4):
 
-The small packed lane retains `B^-1 [A I]` in row-major storage, basic values,
-reduced costs, basis positions and exact unscaled dual steepest-edge norms.
-Its two-pass Harris ratio test admits candidates using the original-unit
-dual tolerance, then ranks eligible pivots by `abs(T[r,q]) * S[q]`. Positive
-powers of two, clamped to `[2^-30, 2^30]`, equilibrate original row maxima
-(`R`) and the maxima of `R*A` (`S`); logical columns use `S[n+i]=1/R[i]`.
-Only this pivot ranking uses equilibration. Ratio values, DSE norms, updates,
-feasibility checks and published results remain in original units.
-It performs incremental pivots without per-node inversion or per-pivot full
-primal/dual reconstruction. It is capped at 512 thousand tableau entries
-(4 MiB), 1500 rows and 12000 total variables. Long/degenerate episodes decline.
-The earlier large-tableau prototype spent 42.2 seconds constructing 17
-1303-by-2394 node tableaus and lost heavily against tuned HiGHS; the work cap
-prevents repeating that preparation path. See [dense_kernel.md](dense_kernel.md)
-for the distinct historical dense-inverse experiment.
-Logical-row squared norms use four independent accumulation chains and an
-explicit pairwise combination, with finite-result checks. This changes
-floating-point reduction order without enabling fast-math.
+- `packed` (`PinNodeLp`): a row-major `B^-1 [A I]` tableau with exact
+  unscaled DSE norms and an equilibrated two-pass Harris ratio test,
+  capped at 512 thousand tableau entries, 1500 rows and 12000 variables.
+  The earlier large-tableau prototype spent 42.2 seconds constructing 17
+  1303-by-2394 node tableaus and lost heavily against tuned HiGHS; see
+  [dense_kernel.md](dense_kernel.md) for the historical dense-inverse
+  experiment.
+- `revised` (`PinNodeRevisedLp`, build option `PIN_NODE_LAPACK`): a
+  structural-minor LP64 LAPACK anchor with a bounded eta chain,
+  reference-frame dual Devex and CSR/dense pricing crossovers; limits 4000
+  rows, 24000 variables, 16 million matrix entries. It needed a
+  controllable serial BLAS (Accelerate on macOS, OpenBLAS on Unix) and was
+  never built in CI.
 
-Models above the packed work cap can use `PinNodeRevisedLp` in a build with
-`-DPIN_NODE_LAPACK=ON` (default OFF). It retains the original column-major
-structural matrix and factors an independent basis anchor with LP64 LAPACK.
-Basic identity columns are eliminated analytically: only the square structural
-minor is factored. A bounded eta chain preserves factors across pivots; weak
-updates and 48-update epochs trigger its own factorization and reconstruction.
-No transformed full tableau or native simplex arithmetic is used in this lane.
-Its pricing rule is reference-frame dual Devex, with a two-pass Harris ratio
-test. Approximate basis-position weights start at one for the current basis
-reference set. Each pivot computes the selected row's exact norm over that
-set from the already priced row, then updates the remaining weights using
-the larger old or pivotal contribution. A squared-weight mismatch above nine
-or nonfinite heuristic update resets the reference to the current basis.
-Frames and weights survive factor refactors and belong to copied checkpoints.
-These approximate weights are not exported as exact steepest-edge weights.
-Limits are 4000 rows, 24000
-total variables and 16 million structural matrix entries. These are work/memory
-caps, not instance-family rules or automatic density tuning.
+Both were measured slower than engine `sparse`, which `auto` had selected
+since M3; no follow-up round needs them. Git history (before R96) holds
+the code, its tests (`TestPinNodeCsrPricing`, `TestPinNodeAnchorProducts`,
+the packed/revised cases of `TestPinNodeLp`) and the `PIN_NODE_ANCHOR` /
+`PIN_NODE_FACTORS` report lines.
 
-The products around the anchor's unchanged LAPACK triangular solve also
-inspect exact input support. At candidate work no larger than one quarter
-of full `m*k`, BTRAN gathers active entries of structural basis columns and
-FTRAN subtracts active contiguous columns; otherwise the original GEMV runs.
-The threshold is experimental. Fixed index scratch is copied with numerical
-checkpoints; no small input is dropped and no extra matrix copy is stored.
-LAPACK factorization, pivot permutations and `dgetrs` remain unchanged.
-
-Revised structural pricing caches an additional CSR view of the original
-CSC entries. Exactly zero coefficients are omitted; tiny nonzeros and
-duplicates remain. It counts coefficient entries touched by exactly nonzero
-BTRAN inverse components. If that count is at most one quarter of full
-`m*n` work, indexed CSR row additions form the structural reduced-cost row;
-otherwise the original dense GEMV is used. This crossover is experimental,
-not calibrated. The dense matrix remains available for factors, column solves
-and checked exports. CSR data are shared with immutable model data across
-checkpoints. The earlier tile cache is removed.
-
-The LAPACK build links Apple Accelerate on macOS, or discovered BLAS/LAPACK on
-Unix. Arithmetic requires a controllable serial BLAS. macOS 15+ uses per-thread
-`BLASSetThreading` and restores the caller's setting. Recognized OpenBLAS is
-set to one thread once and checked on subsequent operations. An unknown BLAS
-backend declines. `-DPIN_NODE_SERIAL_BLAS=ON` is an explicit assertion that a
-selected BLAS is inherently serial; do not use it for a threaded runtime.
-Default builds retain no BLAS/LAPACK dependency from these engines.
-
-Changed points are accepted only after independent original-CSC primal
-activities and reduced costs pass feasibility checks in original units. The
-objective includes the original sense and offset. When bound edits change no
-variable value and require no pivot, the previously checked matrix products,
-equality residual and objective remain valid. The kernel rechecks all current
-bounds, endpoints and canonical reduced-cost signs, including fixed-variable
-releases, and republishes canonical output overlays. This skips a fresh CSC
-product. These are ordinary floating-point tolerance checks, not exact
-arithmetic certificates. Infeasibility, rays and cutoff claims remain native.
+### Adapter contract shared with engine `sparse`
 
 All basis, solution and factor queries serve the active independent state.
-Inverse rows and transformed columns receive original-basis residual checks;
-structural tableau rows use a checked inverse row and the original matrix.
-Failures refuse the query and prevent further use of bad factors. Raw native
-access synchronizes and solves natively when needed, so native information is
-never presented as current while stale.
-
-A bounded cache retains up to 128 exported/replaced exact-status basis
-checkpoints and 64 MiB of charged numerical storage. State, matrix and anchor
-blocks use copy on write; packed tableaus copy only on an actual pivot.
-Taking mutable raw `Highs` access discards independent saved iterates and
-basis checkpoints before a caller can mutate costs, structure or options.
-Const raw access synchronizes native state and retains those checkpoints.
-Callers still report external mutations through `notifyExternalChange()`.
+Raw native access synchronizes and solves natively when needed, so native
+information is never presented as current while stale. Taking mutable raw
+`Highs` access discards independent saved iterates and basis checkpoints
+before a caller can mutate costs, structure or options. Const raw access
+synchronizes native state and retains those checkpoints. Callers still
+report external mutations through `notifyExternalChange()`.
 `saveIterate` / `restoreIterate` use the same ownership. Matrix, cost and
-feasibility-tolerance generations invalidate checkpoints. Reapplying unchanged
-settings preserves them. A basis absent from the cache is imported natively.
+feasibility-tolerance generations invalidate checkpoints. Reapplying
+unchanged settings preserves them.
 
 Finite simplex iteration limits are honored: a finite request overrides the
 sticky configured limit; otherwise the configured limit applies. The independent
@@ -2154,49 +2092,27 @@ xuLarge, bmilplib), and solves of a few iterations on a large LP pay
 per-solve passes the units never see (sp98ic, h80x6320d 0.08-0.28x).
 A minimax-fitted wall model (R36, `HBS_PIN_TICKS_MODEL`, 1.0-2.0x of wall)
 lost at seed-panel scale and was removed in R54 with R37's gate-clock split;
-see [measured negatives](measured_negatives.md#tick-calibration-engine-work-model-and-padm-floor-r36-2026-10-24). The other engines'
-raw arithmetic counts are not calibrated. Wall time including initialization, fallback and checkpoint
-cost is the performance criterion.
+see [measured negatives](measured_negatives.md#tick-calibration-engine-work-model-and-padm-floor-r36-2026-10-24).
+Wall time including initialization, fallback and checkpoint cost is the
+performance criterion.
 
-`HBS_PIN_NODE_LP_REPORT` prints `PIN_NODE_LP` summaries and `PIN_NODE_DETAIL`
-counters at destruction. They include preparation/repair/verification/native
-seconds, certificate reuse, cache/copy work, revised seeds/acceptances/pivots/
-refactors, Devex resets, anchor rank, finite-iteration attempts and selected
-engine. `price_row_nnz / price_row_positions` records exact inverse-row
-density. `price_csr_entries` and `price_dense_entries` measure actual
-coefficient entries visited by each path; their sum can be compared with
-`price_full_entries`. `price_candidate_csr_entries` includes hypothetical CSR
-work even when dense pricing was chosen, while `price_csr_calls` and
-`price_dense_calls` count route decisions. The compatibility tile counter is
-always zero. These counters include internal reconstruction pricing, exclude
-checked-row exports and aggregate all attempted episodes. `accepted_pivots` buckets
-are 0, 1, 2-4, 5-16, 17+. Packed `decline_reason` indices are none, limit,
-crossed bounds, incompatible dual endpoint, no ratio candidate, nonfinite
-arithmetic, degeneracy guard, pivot guard, failed verification, invalid factors
-and no prepared state; revised refusals currently share the failed-verification
-bucket. Diagnostic timings intentionally vary; omit REPORT in exact-log tests.
+`HBS_PIN_NODE_LP_REPORT` prints the `PIN_NODE_LP` summary (attempts,
+acceptances, declines, seeds, pivots, model size and seconds; `density`,
+`prepare` and `verify` are 0 since R96, they belonged to the removed
+engines) and `PIN_NODE_DETAIL` at destruction: cache hits/misses, state
+copies, seed size refusals and failures, `accepted_pivots` buckets (0, 1,
+2-4, 5-16, 17+), `no_state_declines` (declines with no engine state loaded)
+and `finite_iter` (attempts under a finite iteration cap), followed by the
+`PIN_NODE_SPARSE*` lines. Diagnostic timings intentionally vary; omit
+REPORT in exact-log tests.
 
-`PIN_NODE_ANCHOR` reports FTRAN and BTRAN separately: exact input nonzeros and
-positions, candidate and processed coefficient slots, full `m*k` volume and
-sparse/dense call counts. Rank-zero anchors do no structural product.
-`PIN_NODE_FACTORS` counts nonzeros and positions over successful LU anchors:
-strict lower L excludes its implicit unit diagonal; upper U includes its
-stored diagonal. These are fill observations, not evidence about triangular
-solve reach. Adapter totals cover preparation and attempted repairs; direct
-external checked-export calls are outside those episode totals.
-
-`hbs-test-pin-node-lp` compares supported repairs/refusals with native controls,
-checks actual independent accepted pivots/cache hits/certificate reuse, finite
-sticky/request overrides and fallback accounting. LAPACK builds additionally
-require serial BLAS availability and exercise a revised rank-one anchor, eta
-pivot, snapshot restoration, checked exports and CSR/dense pricing against
-original CSC products, including duplicates, tiny values, signed zeros and
-the work-crossover boundary. Anchor product controls compare with independent
-full-basis LAPACK solves, including mixed/permuted bases, tiny inputs and a
-dense BTRAN route after three retained eta updates.
-`--benchmark ROWS REPETITIONS` is a controlled
-repeated-bound-edit helper that respects the engine selector; authentic traces and full
-tree solves are still needed for application performance claims.
+`hbs-test-pin-node-lp` compares supported repairs/refusals with native
+controls (bootstrap, cached parents, snapshots, crossed bounds, structural
+edits, sticky and request iteration caps, fixed-variable releases, routing
+hints, raw access), the checkpoint-cache tiers and the neutral route
+surface. `--benchmark ROWS REPETITIONS` is a controlled repeated-bound-edit
+helper; authentic traces and full tree solves are still needed for
+application performance claims.
 
 ### Engine `sparse` tests, fixtures and platform notes
 
