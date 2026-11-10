@@ -4117,14 +4117,18 @@ bool DualSimplex::farkasProven(int r, double sign) {
     errM += 2 * kU * std::fabs(z * b);
     absSum.add(std::fabs(z) / scale_[size_t(v)]);
   }
-  // Infeasible even with every bound relaxed by tolP (C5), with the
-  // rounding of M accounted for.
-  // Default (coordinator decision B): the exact Farkas inequality with the
-  // rigorous rounding margin (a node infeasible in exact arithmetic may be
-  // pruned; the feasibility tolerance accepts numerical solutions, it does
-  // not enlarge the feasible set).  strictFarkas: infeasible even with
-  // every bound relaxed by tolP (C5 as first specified).
-  const double lhs = M.value() + errM + (strictFarkas ? tol_.primal * absSum.value() : 0.0);
+  // Infeasible even with every bound relaxed by tolP (C5, R94: the only
+  // rule, on every lane): relaxing bound b_j by tolP in original units
+  // (tolP_j = tolP / scale_j here) raises the certificate's maximum by
+  // |z_j| tolP_j, so the claim needs M + tolP sum |z_j| / scale_j < 0 with
+  // the rounding of M (errM) charged as well.  This is native's
+  // tolerance-gap test and the relaxation the cutoff proofs (L(y) with
+  // relaxedBound) use: a node LP infeasible in exact arithmetic but
+  // tolerance-feasible is never pruned.  A ray failing it is "unproven":
+  // the row is rejected for this solve and, when no other row resolves,
+  // the solve ends Unreliable(kUnprovenInfeasible), which the adapter
+  // declines to the native route.
+  const double lhs = M.value() + errM + tol_.primal * absSum.value();
   if (debugObjective && claim && !(lhs < 0))
     std::fprintf(stderr, "unproven: M=%.6g err=%.3g abs=%.6g delta=%.6g tolP_p=%.3g cands=%d flips=%zu\n",
                  M.value(), errM, absSum.value(),

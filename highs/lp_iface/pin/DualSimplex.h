@@ -41,9 +41,10 @@
 //
 // Results: PinResult (status, reason, objective in original units incl.
 // offset, iterations).  Cutoff claims use the exact Lagrangian bound with
-// original costs (C5), Infeasible claims a Farkas ray verified exactly with
-// a rigorous rounding margin (strictFarkas: with every bound relaxed by
-// tolP, C5); the ray is exported negated (w = -ybar).
+// original costs (C5), Infeasible claims a Farkas ray that proves the LP
+// infeasible even with every bound relaxed by tolP, verified with a
+// rigorous rounding margin (C5, R94); the ray is exported negated
+// (w = -ybar).
 #ifndef LP_IFACE_PIN_DUAL_SIMPLEX_H_
 #define LP_IFACE_PIN_DUAL_SIMPLEX_H_
 
@@ -972,10 +973,6 @@ class DualSimplex {
   // one refinement step of ybar on the basic columns, and ray entries
   // below farkasDropRel * max|ybar| (scaled) set to zero.
   int farkasRefineSteps = 1;
-  // Infeasible claims: false (default) = exact Farkas inequality with the
-  // rigorous rounding margin; true = also infeasible with every bound
-  // relaxed by tolP (the cleanup lane sets it).
-  bool strictFarkas = false;
   int boundRefineSteps = 1;  // same for y of the Lagrangian bound (C5)
   // Cutoff claims and limit bounds use L(y) of the LP with every bound
   // relaxed by tolP (see lagrangianBound); false = the exact-LP bound

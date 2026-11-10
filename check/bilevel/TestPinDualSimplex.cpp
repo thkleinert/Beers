@@ -223,8 +223,8 @@ Kkt kktCheck(const LpModel& md, const std::vector<double>& cl, const std::vector
 
 // Rigorous Farkas certificate check in original units, independent of the
 // engine's code path: w = exported ray proves min_x w^T A x > max_s w^T s
-// over the exact boxes (w_i > 0 pairs with ru), or over the boxes RELAXED
-// by tolP when the engine runs strictFarkas (C5).  z = w^T A in
+// over the boxes RELAXED by tolP = 1e-7 (C5, the engine's only Farkas
+// rule since R94; w_i > 0 pairs with ru).  z = w^T A in
 // long double; an entry on an infinite side is tolerated only below
 // 2 (nnz_j + 1) 2^-53 sum_i |w_i a_ij| (the agreed rounding bound, no
 // relative skip); the rounding of the sums is charged to the margin.
@@ -355,7 +355,7 @@ bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::ve
     err += 2 * kU * std::fabs(wi * b);
     absSum += std::fabs(wi);
   }
-  const double margin = double(minAx - maxS) - err - (ds.strictFarkas ? 1e-7 * absSum : 0.0);
+  const double margin = double(minAx - maxS) - err - 1e-7 * absSum;
   if (!(margin > 0)) {
     if (why) *why = "margin " + fmt(margin) + " (minAx-maxS=" + fmt(double(minAx - maxS)) + " tolP*sum=" + fmt(1e-7 * absSum) + ")";
     return false;
@@ -792,14 +792,11 @@ void testRatioGroup() {
 }
 
 // Proposed test 2 (tolerance edges): min x1 + x2, a x1 + a x2 >= 2 a cu +
-// delta, x in [0, cu], at coefficient scale a in {1, 1e6, 1e-6}.  Exact
-// certificates (default): Infeasible may be claimed for any delta > 0
-// whose margin exceeds the rounding bound, never for delta < 0.  Strict
-// (tolP-relaxed) certificates: every bound relaxed by tolP = 1e-7 admits
-// activity up to 2 a (cu + 1e-7) + 1e-7, so Infeasible is certifiable only
-// for delta > 2e-7 a + 1e-7.  Both modes run.
-//  - delta = 1e-8 (infeasible within tolerance): never Infeasible when
-//    strict, allowed (certified) otherwise;
+// delta, x in [0, cu], at coefficient scale a in {1, 1e6, 1e-6}.  The
+// certificates are tolP-relaxed (R94: the only rule): every bound relaxed
+// by tolP = 1e-7 admits activity up to 2 a (cu + 1e-7) + 1e-7, so
+// Infeasible is certifiable only for delta > 2e-7 a + 1e-7.
+//  - delta = 1e-8 (infeasible within tolerance): never Infeasible;
 //  - delta = 1e-6: Infeasible allowed (must certify) when beyond the
 //    relaxation, never otherwise;
 //  - delta = -1e-8 (feasible by 1e-8): never Infeasible; Optimal must pass
@@ -808,7 +805,6 @@ void testRatioGroup() {
 // units at a = 1e6 is far inside the relaxation).
 void testToleranceEdges() {
   int runs = 0, claimed = 0;
-  for (bool strict : {false, true})
   for (double a : {1.0, 1e6, 1e-6}) {
     for (double delta : {1e-8, 1e-6, -1e-8}) {
       for (double cu : {1.0, 3.0}) {
@@ -816,15 +812,14 @@ void testToleranceEdges() {
         const double rl = 2 * a * cu + delta;
         LpModel md = toModel(A, {1, 1}, {0, 0}, {cu, cu}, {rl}, {inf});
         DualSimplex ds;
-        ds.strictFarkas = strict;
         check(ds.load(md), "tolerance-edge load");
         PinRequest req;
         LpBasis none;
         const PinResult r = ds.solveFromBasis(none, req);
         ++runs;
-        const std::string tag = std::string(strict ? "strict " : "exact ") + "tolerance-edge a=" +
+        const std::string tag = std::string("tolerance-edge a=") +
                                 fmt(a) + " delta=" + fmt(delta) + " cu=" + fmt(cu);
-        const double relax = strict ? 2e-7 * a + 1e-7 : 0.0;
+        const double relax = 2e-7 * a + 1e-7;
         if (r.status == PinStatus::kInfeasible) {
           ++claimed;
           check(delta > relax, tag + ": Infeasible within the tolerance relaxation");
@@ -836,12 +831,70 @@ void testToleranceEdges() {
           const Kkt k = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
           check(k.ok(1e-7), tag + ": kkt " + k.str());
         }
-        if (delta <= (strict ? 1e-8 : 0.0))
+        if (delta <= 1e-8)
           check(r.status != PinStatus::kInfeasible, tag + ": claimed Infeasible");
       }
     }
   }
   std::cout << "tolerance-edges: runs=" << runs << " infeasible claims=" << claimed << '\n';
+}
+
+// R94 regression: an LP infeasible in exact arithmetic but feasible with
+// every bound relaxed by tolP = 1e-7 is never claimed Infeasible (native's
+// tolerance-gap rule); the ray fails the relaxed test, the row is rejected
+// and the solve ends Unreliable(kUnprovenInfeasible), which the adapter
+// declines to the native route.  The controls are infeasible by more than
+// the relaxation and must still be claimed with a certified ray.
+//  - one-row: sum_{j<k} x_j >= k, x_j in [0, 1 - eps], k = 50: the vertex
+//    with every x_j at its upper bound violates the row by k eps (5e-7 at
+//    eps = 1e-8, above tolP, so the row is chosen and the ratio test finds
+//    no candidate), while the relaxed boxes reach k (1 - eps + 1e-7) >=
+//    k - 1e-7;
+//  - one-column: x >= 1 (row), x in [0, 1 - eps]: eps = 1e-9 is below
+//    tolP (never Infeasible), eps = 1e-5 is a control.
+void testFarkasWithinTolerance() {
+  struct Case {
+    int k;
+    double eps;
+    bool claim;  // expected Infeasible
+  };
+  int unproven = 0, claimed = 0;
+  for (const Case& c : {Case{50, 1e-8, false}, Case{50, 1e-5, true}, Case{1, 1e-9, false},
+                        Case{1, 1e-5, true}, Case{10, 5e-8, false}, Case{10, 1e-6, true}}) {
+    Dense A{1, c.k, std::vector<double>(size_t(c.k), 1.0)};
+    const std::vector<double> cost(size_t(c.k), 1.0), cl(size_t(c.k), 0.0),
+        cu(size_t(c.k), 1.0 - c.eps);
+    LpModel md = toModel(A, cost, cl, cu, {double(c.k)}, {inf});
+    DualSimplex ds;
+    check(ds.load(md), "farkas-within-tol load");
+    PinRequest req;
+    LpBasis none;
+    const PinResult r = ds.solveFromBasis(none, req);
+    const std::string tag = "farkas-within-tol k=" + std::to_string(c.k) + " eps=" + fmt(c.eps) +
+                            ": " + pinStatusName(r.status) + " (" + pinDeclineName(r.reason) + ")";
+    if (c.claim) {
+      check(r.status == PinStatus::kInfeasible && r.hasRay, tag + ": control not claimed");
+      std::string why;
+      if (r.status == PinStatus::kInfeasible)
+        check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why),
+              tag + ": farkas " + why);
+      ++claimed;
+      continue;
+    }
+    check(r.status != PinStatus::kInfeasible, tag + ": claimed Infeasible within tolP");
+    if (c.k * c.eps > 1e-7) {
+      // The row is violated beyond tolP at the final vertex: the ray is
+      // found and must end as an unproven infeasibility (adapter decline).
+      check(r.status == PinStatus::kUnreliable && r.reason == PinDecline::kUnprovenInfeasible,
+            tag + ": expected unproven_infeasible");
+      check(ds.counters().unprovenRows > 0, tag + ": no unproven row counted");
+      ++unproven;
+    } else if (r.status == PinStatus::kOptimal) {
+      const Kkt k = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
+      check(k.ok(1e-7), tag + ": kkt " + k.str());
+    }
+  }
+  std::cout << "farkas-within-tolerance: unproven=" << unproven << " claimed=" << claimed << '\n';
 }
 
 // Proposed test 3 (tight cutoff with cost shifts).  Part A: min -x0 + c z,
@@ -3780,6 +3833,7 @@ int main(int argc, char** argv) {
     testTieLadderGate();
     testTiePinnedGate();
     testToleranceEdges();
+    testFarkasWithinTolerance();
     testTightCutoff();
   }
   if (sel.find("random") != std::string::npos) {

@@ -1373,6 +1373,39 @@ lose their parents: OR10x250-0.50_1 815 held of 1037, OR 0.949, h80x
 0.738 %); restoring tag misses of `setBasis` from kept states (rare,
 62-69 per OR10x500 run, but it moved cap6000's tree).
 
+## Strict Farkas test on every lane (R94, 2026-11-10)
+
+Until R94 the node lane and the probe route claimed Infeasible on the
+exact Farkas inequality with the rigorous rounding margin only
+(`strictFarkas = false`, "coordinator decision B"), while the cleanup lane,
+the engine's cutoff proofs and native HiGHS require infeasibility with
+every bound relaxed by the primal tolerance.  A node LP infeasible by 1e-8
+but tolerance-feasible was then pruned by the engine where native solves
+it, and the probe route turned the same claim into a fixing (review R91,
+item S2).  R94 makes the relaxed test the only rule and removes the
+member: with multipliers ybar fixed first, z = ybar^T A in long double and
+the bound b_j each z_j pairs with, the claim needs
+M + errM + tolP sum_j |z_j| / scale_j < 0 (M = sum z_j b_j, errM the
+rigorous rounding bound of M; tolP / scale_j is tolP in scaled units), so
+every bound, structural and row, may move by tolP in original units, as
+in L(y) with `relaxedBound`.  A ray that fails it is not a claim: the row
+is rejected for the solve, and when no other row resolves the solve ends
+`Unreliable(unproven_infeasible)`, which the adapter declines to the
+native route (never Infeasible).  `PIN_NODE_SPARSE_DECLINE` reports the
+native statuses of those declines (`unproven_native=opt:..`).  Unit test
+`testFarkasWithinTolerance` (hbs_unit_pin_dual_simplex): sum x_j >= k
+with x_j <= 1 - eps is declined at k eps = 5e-7 (k = 10, 50; tolP 1e-7)
+and claimed with a certified ray at eps = 1e-5 / 1e-6.
+
+Seed-paired panel (15 instances, seeds 0-4, both launch orders, same-L3
+pairs, 300 s): B&B 1.013 strict / base over 150 pairs, statuses and
+objectives identical (0 wrong).  Unproven declines 338 -> 297125, 99.4 % of
+them native Infeasible; 32 came back Optimal from native (all enigma-0.9,
+0-7 per run), i.e. nodes the old rule pruned although they were
+tolerance-feasible.  The cost sits on enigma-0.5 (B&B 1.199, 3513 declines
+per run, about 1 s of decline path per run), every other instance within
+0.990-1.005.  Report: `~/benchmarks/pin-node-lp-20261018/reports/R94-strict-farkas.md`.
+
 ## Per-solve costs on large KKT node LPs (R45, 2026-10-25)
 
 Anatomy at `bfc20eab9` (seed 0, node caps, throw-away rdtsc instrument;

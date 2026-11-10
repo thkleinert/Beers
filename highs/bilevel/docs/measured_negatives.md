@@ -2142,7 +2142,10 @@ value is deleted); defaults bitwise unchanged against `6cfe10732` (report
   stricter Infeasible certificate on node LPs, exact-LP cutoff bound):
   never run as arms. The engine members stay (the cleanup lane sets
   `strictFarkas`; `relaxedBound` is toggled where the exact bound is
-  needed); only the environment switches are gone.
+  needed); only the environment switches are gone.  R94 (2026-11-10)
+  made the tolP-relaxed Farkas test the only rule on every lane and
+  removed the `strictFarkas` member (see
+  [pin_node_lp.md](pin_node_lp.md#strict-farkas-test-on-every-lane-r94-2026-11-10)).
 - **`HBS_PIN_CLEANUP_SECONDARY`** (`_TOL`, `_EPS`; R6: minimum lambda-mass
   vertex of the min-gap face after each Optimal cleanup solve, mode 3 as a
   static cost term): pick agreement with the native cleanup up to 96-100 %

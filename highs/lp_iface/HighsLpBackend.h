@@ -433,6 +433,10 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t sparse_post_decline=0, sparse_post_decline_cold=0, sparse_post_decline_refactors=0;
     double sparse_post_decline_seconds=0;
     int64_t sparse_trusted_unproven=0;  // experiment knob (see solveSparsePinOnce)
+    // R94: native LpStatus of the solves declined as unproven_infeasible
+    // (ray failing the tolP-relaxed Farkas test), tree / probe route.
+    int64_t sparse_unproven_native[12]={0};
+    int64_t sparse_unproven_probe=0;
     int64_t sparse_refactors=0, sparse_bound_flips=0, sparse_shifts=0;
     int64_t sparse_primal_cleanups=0, sparse_stalls=0, sparse_accuracy=0, sparse_weight_seeds=0;
     int64_t sparse_rejected_rows=0;
@@ -502,7 +506,7 @@ class HighsLpBackend : public LpSolverInterface {
   // requests, the first solve and every solve after a fallback start from
   // a basis (slack for kCold, else the native one) with the full bounds and
   // costs.  Contract: Optimal (verified), Infeasible only with a Farkas ray
-  // verified under strictFarkas (bounds relaxed by tolP), Unbounded only
+  // verified with every bound relaxed by tolP (as on the node lane), Unbounded only
   // verified; Unreliable / NotSolved fall back to ONE native solve warm
   // from the engine's basis.  No entry perturbation.  The native model is
   // always kept current (the fallback), its solution is not.  Work
@@ -659,6 +663,7 @@ class HighsLpBackend : public LpSolverInterface {
   bool solveSparsePin(const LpSolveRequest& request, LpCount iteration_limit,
                       std::chrono::steady_clock::time_point whole_start,
                       LpSolveResult& result, LpCount& attempted);
+  bool pin_unproven_decline_ = false;  // last sparse attempt: unproven_infeasible
   bool solveSparsePinOnce(const LpSolveRequest& request, LpCount iteration_limit,
                           std::chrono::steady_clock::time_point whole_start,
                           LpSolveResult& result, LpCount& attempted);

@@ -532,12 +532,20 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)s.sparse_snapshots,s.sparse_snapshot_mb,
         (long long)s.sparse_shared_snapshots,s.sparse_shared_mb,
         (long long)s.sparse_activations,(long long)s.sparse_activation_failures);
-      std::fprintf(stderr,"PIN_NODE_SPARSE_DECLINE trusted_unproven=%lld engine=%.6f sync=%.6f native=%.6f native_iters=%lld next_solves=%lld next_cold=%lld next_activation_refactors=%lld next_seconds=%.6f\n",
+      std::fprintf(stderr,"PIN_NODE_SPARSE_DECLINE trusted_unproven=%lld engine=%.6f sync=%.6f native=%.6f native_iters=%lld next_solves=%lld next_cold=%lld next_activation_refactors=%lld next_seconds=%.6f unproven_native=opt:%lld,infeas:%lld,cutoff:%lld,other:%lld unproven_probe=%lld\n",
         (long long)s.sparse_trusted_unproven,
         s.sparse_decline_seconds,s.sparse_decline_sync_seconds,s.sparse_decline_native_seconds,
         (long long)s.sparse_decline_native_iterations,(long long)s.sparse_post_decline,
         (long long)s.sparse_post_decline_cold,(long long)s.sparse_post_decline_refactors,
-        s.sparse_post_decline_seconds);
+        s.sparse_post_decline_seconds,
+        (long long)s.sparse_unproven_native[int(LpStatus::kOptimal)],
+        (long long)s.sparse_unproven_native[int(LpStatus::kInfeasible)],
+        (long long)s.sparse_unproven_native[int(LpStatus::kObjectiveCutoff)],
+        [&s]{ long long o=0; for(int i=0;i<12;++i) o+=s.sparse_unproven_native[i];
+              return o-s.sparse_unproven_native[int(LpStatus::kOptimal)]-
+                     s.sparse_unproven_native[int(LpStatus::kInfeasible)]-
+                     s.sparse_unproven_native[int(LpStatus::kObjectiveCutoff)]; }(),
+        (long long)s.sparse_unproven_probe);
       reportPinTrace();
       reportPinCheck();
       std::fprintf(stderr,"PIN_NODE_SPARSE_TICKS charged=%.0f uncapped=%.0f native_iters=%.0f native_rate=%.1f\n",s.sparse_ticks,pin_charge_uncapped_,native_iteration_sum_,
@@ -1577,6 +1585,7 @@ bool HighsLpBackend::solveSparsePinOnce(const LpSolveRequest& request, LpCount i
   if (res.zeroPivot) ++pin_stats_.sparse_zero_pivot;
   if (res.status == pinlp::PinStatus::kUnreliable) {
     ++pin_stats_.sparse_unreliable[int(res.reason) & 15];
+    pin_unproven_decline_ = res.reason == pinlp::PinDecline::kUnprovenInfeasible;
     pin_stats_.sparse_declined_iterations += res.iterations;
     pin_stats_.sparse_decline_seconds += seconds;
     attempted = res.iterations;
@@ -3012,6 +3021,7 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
     ++pin_stats_.attempts;
     if(effective_iteration_limit<kLpCountInf) ++pin_stats_.finite_iteration_attempts;
     const int64_t native_starts_before = pin_stats_.sparse_native_starts;
+    pin_unproven_decline_ = false;
     bool sparse_ok = solveSparsePin(request, effective_iteration_limit, whole_start,
                                     result, attempted_pin_pivots);
     if (probe_solve) {
@@ -3211,6 +3221,10 @@ LpReturn HighsLpBackend::solveNative(const LpSolveRequest& request,
   if (pin_ws_) clearPinEditLog();
   if (pin_shape && pinSparse() && attempted_pin_pivots >= 0 && pin_stats_.attempts > 0)
     ++pin_stats_.sparse_decline_native[int(result.status) % 12];
+  if (sparse_declined && pin_unproven_decline_) {
+    ++pin_stats_.sparse_unproven_native[int(result.status) % 12];
+    if (probe_solve) ++pin_stats_.sparse_unproven_probe;
+  }
   if (sparse_declined) {
     pin_stats_.sparse_decline_native_seconds += seconds;
     pin_stats_.sparse_decline_native_iterations += result.simplex_iterations - attempted_pin_pivots;
@@ -3738,9 +3752,9 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
     const HighsOptions& options = highs_.getOptions();
     ds->tolerances().primal = options.primal_feasibility_tolerance;
     ds->tolerances().dual = options.dual_feasibility_tolerance;
-    // Prune claims (kInfeasiblePrune) must survive the tolP relaxation: the
-    // cleanup rows are already feastol-widened (S3 correctness contract).
-    ds->strictFarkas = true;
+    // Prune claims (kInfeasiblePrune) survive the tolP relaxation (the
+    // engine's only Farkas rule, R94): the cleanup rows are already
+    // feastol-widened (S3 correctness contract).
     // A zero-cost perturbation would act on the unweighted lambdas, i.e.
     // change which point of the optimal face is returned (M6a, S3 item 5).
     ds->entryPerturb = false;
@@ -3943,7 +3957,7 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
       break;
     }
     case pinlp::PinStatus::kInfeasible:
-      // Only with a verified ray (strictFarkas): anything else is a decline.
+      // Only with a verified ray (tolP-relaxed Farkas test): anything else is a decline.
       answered = res.hasRay;
       result.status = LpStatus::kInfeasible;
       result.native_status = static_cast<int>(HighsModelStatus::kInfeasible);
