@@ -19,7 +19,10 @@
 #include <cstdlib>
 #include <cstdio>
 #include <deque>
+#if defined(__GLIBC__) || defined(__APPLE__)
 #include <execinfo.h>
+#define HBS_HAVE_BACKTRACE 1
+#endif
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -1113,6 +1116,9 @@ void noteAbandon() {
   static const bool on = std::getenv("HBS_PIN_ABANDON_LOG") != nullptr;
   if (!on) return;
   static AbandonLog log;
+#if !defined(HBS_HAVE_BACKTRACE)
+  ++log.count["?"];
+#else
   void* frames[6];
   const int n = backtrace(frames, 6);
   char** names = backtrace_symbols(frames, n);
@@ -1125,6 +1131,7 @@ void noteAbandon() {
   }
   std::free(names);
   ++log.count[key];
+#endif
 }
 }  // namespace
 

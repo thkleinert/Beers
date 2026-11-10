@@ -12,8 +12,11 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#if defined(__GLIBC__) || defined(__APPLE__)
 #include <cxxabi.h>
 #include <execinfo.h>
+#define HBS_HAVE_BACKTRACE 1
+#endif
 #include <condition_variable>
 #include <functional>
 #include <memory>
@@ -540,6 +543,9 @@ FILE* rootCensusFile() {
 // The callers of a solve outside HighsLpRelaxation (and std::), demangled,
 // without argument lists: up to three frames joined by '<'.
 std::string rootCensusCaller() {
+#if !defined(HBS_HAVE_BACKTRACE)
+  return "?";
+#else
   void* frames[16];
   const int n = backtrace(frames, 16);
   char** names = backtrace_symbols(frames, n);
@@ -565,6 +571,7 @@ std::string rootCensusCaller() {
   for (char& c : key)
     if (c == ' ') c = '_';
   return key.empty() ? "?" : key;
+#endif
 }
 }  // namespace
 
