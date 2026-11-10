@@ -3814,6 +3814,12 @@ int main(int argc, char** argv) {
   }
   (void)argc;
   (void)argv;
+  // R96 (R91 S9): HBS_PIN_TEST_VERIFY_CROSSCHECK=1 re-runs every answering
+  // incremental verification as a full pass (pinlp::setVerifyCrossCheck)
+  // and fails on an incremental accept the full pass rejects, or when no
+  // comparison ran.
+  const bool crossCheck = std::getenv("HBS_PIN_TEST_VERIFY_CROSSCHECK") != nullptr;
+  pinlp::setVerifyCrossCheck(crossCheck);
   const char* parts = std::getenv("HBS_PIN_PARTS");
   const std::string sel = parts ? parts : "hand,random,cost,rows,workload";
   if (sel.find("hand") != std::string::npos) {
@@ -3847,6 +3853,13 @@ int main(int argc, char** argv) {
     if (tokens.count("costwl")) testCostWorkloads();
   }
   if (sel.find("workload") != std::string::npos) testWorkloads();
+  if (crossCheck) {
+    const pinlp::VerifyCrossCheckTotals t = pinlp::verifyCrossCheckTotals();
+    std::cout << "verify cross-check: comparisons=" << t.checks << " unsound=" << t.unsound
+              << " conservative=" << t.conservative << '\n';
+    check(t.checks > 0, "verify cross-check: no incremental verification answered");
+    check(t.unsound == 0, "verify cross-check: incremental accepted what the full pass rejects");
+  }
   std::cout << "checks=" << g_checks << " failures=" << g_failures << '\n';
   return g_failures ? 1 : 0;
 }

@@ -80,6 +80,19 @@ if(BUILD_BILEVEL)
   set_tests_properties(hbs_unit_pin_dual_simplex_workload PROPERTIES
     FIXTURES_REQUIRED hbs_pin_workload_fixture TIMEOUT 600
     ENVIRONMENT "HBS_PIN_PARTS=workload;HBS_PIN_WORKLOADS=bmilplib_110_10;HBS_PIN_WORKLOAD_DIR=${_hbs_pin_fixture_dir}/workloads;HBS_PIN_FIXTURE_REQUIRED=1")
+  # R96 (R91 S9): the incremental verification (verifyIncremental, the
+  # verify cache) cross-checked against the full pass on the same state
+  # (pinlp::setVerifyCrossCheck; state and counters restored, so the
+  # trajectory is the unchecked one): no incremental accept the full pass
+  # rejects, at least one comparison.  Synthetic sequences, and the
+  # bmilplib_110_10 node-LP trace captured at test time.
+  add_test(NAME hbs_unit_pin_verify_cache COMMAND hbs-test-pin-dual-simplex)
+  set_tests_properties(hbs_unit_pin_verify_cache PROPERTIES TIMEOUT 120
+    ENVIRONMENT "HBS_PIN_PARTS=hand,random,cost,rows;HBS_PIN_TEST_VERIFY_CROSSCHECK=1")
+  add_test(NAME hbs_unit_pin_verify_cache_fixture COMMAND hbs-test-pin-dual-simplex)
+  set_tests_properties(hbs_unit_pin_verify_cache_fixture PROPERTIES
+    FIXTURES_REQUIRED hbs_pin_workload_fixture TIMEOUT 120
+    ENVIRONMENT "HBS_PIN_PARTS=workload;HBS_PIN_WORKLOADS=bmilplib_110_10;HBS_PIN_WORKLOAD_DIR=${_hbs_pin_fixture_dir}/workloads;HBS_PIN_FIXTURE_REQUIRED=1;HBS_PIN_TEST_VERIFY_CROSSCHECK=1")
   # M11b: engines on concurrent threads share no state (bitwise traces).
   add_executable(hbs-test-pin-threads TestPinThreads.cpp)
   target_link_libraries(hbs-test-pin-threads PRIVATE ${PROJECT_NAMESPACE}::highs)
@@ -1228,6 +1241,22 @@ if(BUILD_BILEVEL)
       "$<TARGET_FILE:highs-bilevel-bin>" "${HBS_INSTANCE_ROOT}"
       "${CMAKE_CURRENT_SOURCE_DIR}/reference_optima.txt")
   set_tests_properties(hbs_face_lane_start PROPERTIES TIMEOUT 600)
+
+  # R96 (R91 S9): an engine-off arm.  The same instance with the node-LP
+  # engine on (default) and off (HBS_PIN_NODE_LP=0, the native pair-tree
+  # path) must prove the same status and objective (and the reference
+  # optimum where known); the ON arm must have answered node LPs on the
+  # engine.  The R88 parent start is covered by parentStartWrongSign in
+  # hbs_unit_pin_node_lp (none of these small instances triggers it).
+  foreach(_case "benchmark-interdiction/interKP-400-100-4-3"
+                "benchmark-interdiction/general20-20-20-20-20-2")
+    get_filename_component(_name "${_case}" NAME)
+    add_test(NAME hbs_pin_engine_off_matched_${_name}
+      COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_engine_off_matched.py"
+              --solver "$<TARGET_FILE:highs-bilevel-bin>"
+              --instance "${HBS_INSTANCE_ROOT}/${_case}" --time-limit 60)
+    set_tests_properties(hbs_pin_engine_off_matched_${_name} PROPERTIES TIMEOUT 300)
+  endforeach()
 
   add_executable(hbs-test-compl-branching TestComplementarityBranching.cpp)
   target_link_libraries(hbs-test-compl-branching PRIVATE ${PROJECT_NAMESPACE}::highs)

@@ -642,6 +642,54 @@ void sparseCachePlunge() {
   check(s.sparse_hit_tag==tag+1,"plunge start protected");
 }
 
+// R88 parent start (HighsLpBackend::pinParentStart), forced: the node is
+// solved from a restored checkpoint (child A, x0 fixed at 0 with reduced
+// cost -1) at bounds where x0 is free above 0, so A's start leaves a
+// wrong-signed unfix of 1e7 tolD; the search named the root state
+// (keepStart / preferStart), which must become the start.  min -x0 - 2 x1,
+// x0 + x1 <= 10, x0 >= 0, x1 in [0, 4]; node B: x1 <= 3 (optimum -13).
+// The control run, without preferStart, sees the same trigger, keeps A's
+// start and must reach the same status and objective, as must native.
+void parentStartWrongSign() {
+  LpModel m; m.num_col=2; m.num_row=1; m.sense=LpSense::kMinimize;
+  m.col_cost={-1,-2}; m.col_lower={0,0}; m.col_upper={kLpInf,4};
+  m.row_lower={-kLpInf}; m.row_upper={10};
+  m.a_start={0,1,2}; m.a_index={0,0}; m.a_value={1,1};
+  LpSolveResult results[2];
+  for (int prefer=1;prefer>=0;--prefer) {
+    HighsLpBackend kernel,reference;
+    setup(kernel,m,true); setup(reference,m,false);
+    const std::string arm=prefer ? "parent start" : "parent start control";
+    compareSparse(kernel,reference,(arm+": root").c_str());
+    LpBasis root; kernel.getBasis(root);
+    const LpStartTag rootTag(root);
+    check(rootTag.backend!=LpBackendKind::kNone,arm+": root state is tagged");
+    kernel.keepStart(rootTag);
+    int col=0; double lo=0, up=0;
+    kernel.changeColBounds(1,&col,&lo,&up); reference.changeColBounds(1,&col,&lo,&up);
+    compareSparse(kernel,reference,(arm+": child A (x0 fixed)").c_str());
+    LpBasis childA; kernel.getBasis(childA);
+    up=kLpInf;
+    kernel.changeColBounds(1,&col,&lo,&up); reference.changeColBounds(1,&col,&lo,&up);
+    col=1; up=3;
+    kernel.changeColBounds(1,&col,&lo,&up); reference.changeColBounds(1,&col,&lo,&up);
+    kernel.setBasis(childA);  // the tree reinstalls the latest start
+    const auto& s=kernel.pinNodeStats();
+    const int64_t triggers=s.sparse_parent_triggers, starts=s.sparse_parent_starts;
+    if (prefer) kernel.preferStart(rootTag);
+    const LpSolveResult a=solveWith(kernel,kLpInf), b=solveWith(reference,kLpInf);
+    check(s.sparse_parent_triggers==triggers+1,arm+": wrong-signed unfix trigger fired");
+    check(s.sparse_parent_starts==starts+(prefer ? 1 : 0),
+          arm+(prefer ? ": the kept root state is the start" : ": no parent start without preferStart"));
+    check(a.status==LpStatus::kOptimal && b.status==LpStatus::kOptimal,arm+": node B optimal");
+    check(std::abs(a.objective-b.objective)<1e-9 && std::abs(a.objective+13)<1e-9,arm+": node B objective");
+    results[prefer]=a;
+  }
+  check(results[0].status==results[1].status &&
+        std::abs(results[0].objective-results[1].objective)<1e-9,
+        "parent start: same status and objective as the no-parent-start run");
+}
+
 LpModel denseModel(int rows) {
   std::mt19937 rng(41827);
   std::uniform_real_distribution<double> random(0.2,1.0);
@@ -934,7 +982,7 @@ int main(int argc,char** argv) {
   } else {
     scenarios(); fixedRelease(); finiteIterations(); iterationOverride();
     sparseScenarios(); sparseRandomSequences(); sparseSharedSnapshots(); sparseWorkCharge();
-    sparseCacheTiers(); sparseCachePlunge();
+    sparseCacheTiers(); sparseCachePlunge(); parentStartWrongSign();
     rawObjectiveEscape(); routingHints(); neutralRoutes(); cleanupStartVertex();
     denseSequence(12,80,false); denseSequence(13,80,false);
     std::cout<<"Pin-node LP tests passed\n";

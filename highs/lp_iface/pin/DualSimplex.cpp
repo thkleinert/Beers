@@ -1458,6 +1458,58 @@ bool DualSimplex::dualFeasible() const {
   return true;
 }
 
+namespace {
+std::atomic<bool> g_verifyCrossCheck{false};
+std::atomic<int64_t> g_crossChecks{0}, g_crossUnsound{0}, g_crossConservative{0};
+}  // namespace
+
+void setVerifyCrossCheck(bool on) { g_verifyCrossCheck.store(on, std::memory_order_relaxed); }
+
+VerifyCrossCheckTotals verifyCrossCheckTotals() {
+  VerifyCrossCheckTotals t;
+  t.checks = g_crossChecks.load();
+  t.unsound = g_crossUnsound.load();
+  t.conservative = g_crossConservative.load();
+  return t;
+}
+
+void DualSimplex::crossCheckVerify(bool incrementalOk) {
+  // Everything verifyFullPass writes besides scratch.
+  const DualState state = state_;
+  const Counters counters = counters_;
+  const bool baseValid = vBaseValid_;
+  const int sinceFull = vSinceFull_;
+  const std::vector<double> act = vAct_, actAbs = vActAbs_, x = vX_;
+  const std::vector<int32_t> upd = vUpd_;
+  const double obj = vObj_, objC = vObjC_, objErr = verifyObjErr_;
+  const std::vector<uint8_t> varFlag = vVarFlag_, rowFlag = vRowFlag_;
+  const std::vector<int32_t> dirtyVars = vDirtyVars_, dirtyRows = vDirtyRows_;
+  const std::vector<double> d = vD_, dAllow = vDAllow_, dErr = vDErr_, y = vY_;
+  const bool fullOk = verifyFullPass();
+  state_ = state;
+  counters_ = counters;
+  vBaseValid_ = baseValid;
+  vSinceFull_ = sinceFull;
+  vAct_ = act;
+  vActAbs_ = actAbs;
+  vX_ = x;
+  vUpd_ = upd;
+  vObj_ = obj;
+  vObjC_ = objC;
+  verifyObjErr_ = objErr;
+  vVarFlag_ = varFlag;
+  vRowFlag_ = rowFlag;
+  vDirtyVars_ = dirtyVars;
+  vDirtyRows_ = dirtyRows;
+  vD_ = d;
+  vDAllow_ = dAllow;
+  vDErr_ = dErr;
+  vY_ = y;
+  ++g_crossChecks;
+  if (incrementalOk && !fullOk) ++g_crossUnsound;
+  if (!incrementalOk && fullOk) ++g_crossConservative;
+}
+
 bool DualSimplex::verifyOptimal() {
   const bool polished = polishCheckClean_;
   polishCheckClean_ = false;
@@ -1467,6 +1519,7 @@ bool DualSimplex::verifyOptimal() {
       reason = 1;
     } else {
       const int r = verifyIncremental();
+      if (r >= 0 && g_verifyCrossCheck.load(std::memory_order_relaxed)) crossCheckVerify(r == 1);
       if (r >= 0) {
         polishClean_ = r == 1 && polished && vBaseValid_;
         return r == 1;

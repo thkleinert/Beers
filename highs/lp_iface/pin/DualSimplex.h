@@ -367,6 +367,19 @@ struct Counters {
   double maxNetDrift = 0;
 };
 
+// Test hook (R96, R91 S9): with the cross-check on, every incremental
+// verification that answers (verifyIncremental) is followed by the full
+// pass on the same state; the state, the verification base and the
+// counters are restored afterwards, so the solve continues exactly as an
+// unchecked one.  Totals over all engines of the process: comparisons,
+// "unsound" (incremental accepted, full pass rejected) and "conservative"
+// (incremental rejected, full pass accepted).  Off in the solver.
+struct VerifyCrossCheckTotals {
+  int64_t checks = 0, unsound = 0, conservative = 0;
+};
+void setVerifyCrossCheck(bool on);
+VerifyCrossCheckTotals verifyCrossCheckTotals();
+
 class DualSimplex {
  public:
   DualSimplex();
@@ -1216,6 +1229,7 @@ class DualSimplex {
   // dirty set is too large (caller runs the full pass).
   int verifyIncremental();
   bool verifyFullPass();
+  void crossCheckVerify(bool incrementalOk);
   void invalidateVerifyBase() {
     if (!vBaseValid_) return;
     vBaseValid_ = false;
