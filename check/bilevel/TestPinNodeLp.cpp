@@ -662,7 +662,7 @@ void parentStartWrongSign() {
     const std::string arm=prefer ? "parent start" : "parent start control";
     compareSparse(kernel,reference,(arm+": root").c_str());
     LpBasis root; kernel.getBasis(root);
-    const LpStartTag rootTag(root);
+    LpStartTag rootTag(root);
     check(rootTag.backend!=LpBackendKind::kNone,arm+": root state is tagged");
     kernel.keepStart(rootTag);
     int col=0; double lo=0, up=0;

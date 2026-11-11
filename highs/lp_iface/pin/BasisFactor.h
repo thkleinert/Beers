@@ -175,6 +175,18 @@ struct FactorEpoch {
   // rule refactor (closed-form entry counts); addEpochWork adds more.
   double buildWork = 0;
   double buildCost = 0;  // R11: the build part of buildWork (no recompute)
+  mutable uint64_t tallyMark = 0;  // PinMemoryTally (R96)
+  // Bytes held by the epoch itself (R96); its LP version (lpv) is a shared
+  // table, counted once per table by its holders' tally.
+  size_t bytes() const {
+    return sizeof(*this) + heapBytes(head0) + heapBytes(pivotOfRow) + heapBytes(logicalPos) +
+           heapBytes(slackPos) + heapBytes(rowTag) + heapBytes(pivotOfVar) + heapBytes(posOfPivot) +
+           heapBytes(varOfPivot) + heapBytes(rowOfPivot) + heapBytes(pivotOfPos) + a21Col.bytes() +
+           heapBytes(a21Pivots) + heapBytes(a21RowStart) + heapBytes(a21RowPivot) + heapBytes(a21RowValue) +
+           minor.bytes() + heapBytes(actRows) + heapBytes(actStart) + heapBytes(actVar) + heapBytes(actVal) +
+           heapBytes(actOfRow) + etas.bytes() + cetas.bytes() + ftu.bytes() + heapBytes(slotPos) +
+           heapBytes(slotEnter);
+  }
 };
 
 // Checkpoint handle (Addendum C1): {eta count t, serial of slot t, epoch

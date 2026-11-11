@@ -240,8 +240,10 @@ bool LpSolverInterface::hintedIterateSaved() const { return false; }
 
 void LpSolverInterface::leaveHintedRoute() {}
 
-void LpSolverInterface::keepStart(const LpStartTag&) {}
+void LpSolverInterface::keepStart(LpStartTag&) {}
 
 void LpSolverInterface::releaseStart(const LpStartTag&) {}
 
 void LpSolverInterface::preferStart(const LpStartTag&) {}
+
+size_t LpSolverInterface::retainedBytes() const { return 0; }

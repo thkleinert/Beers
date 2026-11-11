@@ -135,6 +135,17 @@ class MinorUpdate {
   // predictor.
   int64_t unionNnz() const;
 
+  // Heap bytes held (R96).
+  size_t bytes() const {
+    return heapBytes(alive_) + heapBytes(deadBase_) + heapBytes(rowHead_) + heapBytes(pivOfPos_) +
+           heapBytes(ovl_) + heapBytes(slotPos_) + heapBytes(slotDead_) + heapBytes(slotRow_) +
+           heapBytes(slotLeave_) + heapBytes(slotEnter_) + heapBytes(slotDelta_) + heapBytes(slotInvDelta_) +
+           heapBytes(spStart_) + heapBytes(reStart_) + heapBytes(borders_) + heapBytes(stored_) +
+           heapBytes(dead_) + heapBytes(prefixP_) + heapBytes(multMax_) + heapBytes(detRatio_) +
+           heapBytes(spIdx_) + heapBytes(spNext_) + heapBytes(spCol_) + heapBytes(spVal_) +
+           heapBytes(reIdx_) + heapBytes(reVal_);
+  }
+
  private:
   void growSlots(int j);
   void growIds(int dim);

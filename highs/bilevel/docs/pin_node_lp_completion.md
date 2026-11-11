@@ -2055,7 +2055,10 @@ The h80x gap regression was repaired by R88's parent start (section 12:
 campaign `19e130bd7`, h80x 0.63 % against 0.84 % on ON-OLD; R88's 10-seed
 geomean 0.666 against 0.698 old and 0.868 for the previous tip). The
 original all-family 0.5x native replay goal is a programme goal, not
-measured at the tip. Retained-entry counts are not an RSS bound; ordinary-MIP
+measured at the tip. R96 (R91 S1/S8) bounds the cache and the kept states
+by their honest bytes (each checkpoint, factor epoch and LP table once),
+releases kept states no node names any more, and charges the total to
+`mip_max_tree_memory` (pin_node_lp.md, parent start); ordinary-MIP
 layout/memory costs and `estimatedBytes` calibration remain open.
 
 ## Queue estimate: backing-capacity audit (2026-11-08)

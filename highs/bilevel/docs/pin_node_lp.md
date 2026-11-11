@@ -257,7 +257,10 @@ the campaign's `N-sparse-nla-design.md` (Addenda A, C) and
   `saveIterate`/`restoreIterate` keep and reinstate the engine.
   Checkpoint cache (M4d, `~/benchmarks/pin-node-lp-20261018/reports/M4d-seam-log.md`):
   byte bound max(64 MiB, min(1 GiB, 256 x the largest entry's bytes))
-  (M4f; `HBS_PIN_CACHE_MB` fixes it); tier 0 is an LRU of 128 entries; protected tiers hold
+  (M4f; `HBS_PIN_CACHE_MB` fixes it), applied since R96 to the honest
+  bytes of the entries (`pinlp::PinMemoryTally`: every engine, checkpoint,
+  factor epoch and LP table once, however many entries share it; recounted
+  every max(64, entries / 4) records + keeps, the count bound acting alone in between); tier 0 is an LRU of 128 entries; protected tiers hold
   the first checkpoint of each workspace generation (root, 2 entries), the
   first record after a far restore (a cold start, or a hit on a checkpoint
   more than 64 records old: the plunge start that `openNodesToQueue`
@@ -456,7 +459,8 @@ controls, and on plain-MIP and `mip-lp` runs):
 - checkpoint cache: the byte bound is checked against a running upper
   bound of every engine's `bytes()` (checkpoint, export-buffer and pending
   maxima kept by the workspace) when entries x bound fits the smallest byte
-  limit, instead of visiting every entry on each insert;
+  limit, instead of visiting every entry on each insert (R96 replaced it:
+  the periodic honest recount; see the parent-start paragraph);
 - basis statuses in one pass with a status table (the dual sign still
   decides fixed variables);
 - activation's verification-base diff as a branch-free flag pass followed
@@ -1334,7 +1338,30 @@ parent's basis came from (`LpStartTag` in `HighsNodeQueue::OpenNode`;
 `releaseStart` when the node's stack entry goes, `preferStart` when
 `installNode` takes the node up; no-ops by default).  The pin backend
 holds those states outside the checkpoint cache, at most 256 MB /
-`PinEngine::bytesBound()` of them, the oldest keep evicted first.  When
+`PinEngine::bytesBound()` of them, the oldest keep evicted first.  R96
+(R91 S1, S8): the 256 MB also bound the honest bytes of the kept states
+(each checkpoint, factor epoch -- L/U, eta file, maps, A21 copies -- and
+LP table once, `pinlp::PinMemoryTally`; the bound is on what the kept
+states add beyond the cache; one recount every max(64, entries / 4)
+records + keeps, about 1 ms per 4000 entries), and a
+kept state is released once no node names it any more: `keepStart` sets
+the tag's holder (`LpStartTag::holder`), every copy of the tag (the open
+node, the node on the search stack, a child that inherited it) keeps it,
+`HighsNodeQueue` drops the tag of a node it prunes, and each recount
+sweeps the states whose holders are all gone before it evicts a live one
+(the state named for the next solve is never evicted).  Before, a keep
+of a node pruned in the queue, closed with its subtree or taken up by
+another worker was never released, and the bound counted
+`PinEngine::bytes()` only, which charges neither the factor epoch a
+checkpoint keeps alive nor its LP version.  The cache, the kept states and
+the live states are tallied together (every shared object once) into
+`HighsLpBackend::retainedBytes()` (`LpSolverInterface::retainedBytes`, 0
+by default), which `HighsMipSolverData::memoryStop` adds, over the
+workers' LPs, to the open-node estimate it compares with
+`mip_max_tree_memory`.  `PIN_NODE_SPARSE_CACHE` reports `retained_mb`
+(last recount), `retained_peak_mb`, `cache_peak_mb`, `kept_peak_mb`,
+the epochs and tables of the peak, `kept_dead` (released, no holder),
+`kept_evicted` (live, by the bounds) and `cache_byte_evictions`.  When
 a node solve off the edit log would leave a wrong-signed unfix
 (`PinEngine::wrongSignedUnfixes`, R79's count) and the named parent is
 still held (kept or cached), it is the start; else the start stays.  The

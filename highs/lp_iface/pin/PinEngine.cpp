@@ -425,6 +425,59 @@ bool PinEngine::farkasRay(LpSparseVector& ray) const {
   return true;
 }
 
+size_t PinEngine::ownBytes() const {
+  size_t b = sizeof(*this) + 8 * (colValue_.capacity() + rowValue_.capacity() + colDual_.capacity() +
+                                  rowDual_.capacity());
+  b += heapBytes(rayIndex_) + heapBytes(rayValue_) + heapBytes(fixBits_);
+  b += pending_.col_status.capacity() * sizeof(LpBasisStatus) + pending_.row_status.capacity() * sizeof(LpBasisStatus);
+  return b;
+}
+
+void PinMemoryTally::clear() {
+  static std::atomic<uint64_t> nextId{0};
+  bytes = epochBytes = tableBytes = checkpointBytes = 0;
+  engines = checkpoints = epochs = tables = 0;
+  id = ++nextId;
+}
+
+void PinMemoryTally::addTable(const LpData& lp) {
+  if (!lp.tableId() || !first(lp.tallyMark())) return;
+  ++tables;
+  const size_t b = lp.tableBytes();
+  tableBytes += b;
+  bytes += b;
+}
+
+void PinMemoryTally::addCheckpoint(const Checkpoint& cp) {
+  if (!first(cp.tallyMark)) return;
+  ++checkpoints;
+  const size_t b = sizeof(Checkpoint) + cp.bytes();
+  checkpointBytes += b;
+  bytes += b;
+  addTable(cp.lp);
+  if (const FactorEpoch* e = cp.mark.epoch.get()) {
+    if (first(e->tallyMark)) {
+      ++epochs;
+      const size_t eb = e->bytes();
+      epochBytes += eb;
+      bytes += eb;
+    }
+    addTable(e->lpv);
+  }
+}
+
+void PinMemoryTally::addPool(const PinWorkspace& ws) {
+  for (const Checkpoint& cp : ws.pool) addCheckpoint(cp);
+}
+
+void PinMemoryTally::add(const PinEngine& engine) {
+  if (!first(engine.tallyMark_)) return;
+  ++engines;
+  bytes += engine.ownBytes();
+  if (engine.cp_) addCheckpoint(*engine.cp_);
+  if (engine.base_) addCheckpoint(*engine.base_);
+}
+
 size_t PinEngine::bytes() const {
   size_t b = sizeof(*this) + 8 * (colValue_.capacity() + rowValue_.capacity() +
                                   colDual_.capacity() + rowDual_.capacity());

@@ -166,6 +166,7 @@ class HighsNodeQueue {
   double link(int64_t node);
 
   void unlink(int64_t node);
+  void unlinkPruned(int64_t node);
 
  public:
   void setOptimalityLimit(double optimality_limit) {

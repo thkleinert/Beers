@@ -33,6 +33,7 @@
 
 #include <chrono>
 #include <deque>
+#include <atomic>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -263,9 +264,10 @@ class HighsLpBackend : public LpSolverInterface {
   LpReturn saveIterateForHints(uint32_t hints) override;
   bool hintedIterateSaved() const override { return saved_pin_ != nullptr; }
   void leaveHintedRoute() override;
-  void keepStart(const LpStartTag& tag) override;
+  void keepStart(LpStartTag& tag) override;
   void releaseStart(const LpStartTag& tag) override;
   void preferStart(const LpStartTag& tag) override;
+  size_t retainedBytes() const override;
 
   // ---- HiGHS-only set-up (reached through from()) ------------------------
   // kLpInfiniteBound holds as long as the HiGHS option infinite_bound keeps
@@ -396,6 +398,18 @@ class HighsLpBackend : public LpSolverInterface {
     int64_t sparse_parent_triggers=0, sparse_parent_wrong=0;
     int64_t sparse_parent_requests=0, sparse_parent_held=0, sparse_parent_starts=0,
         sparse_kept_peak=0;
+    // R96 (R91 S1/S8): kept states released because no node names them
+    // any more (pruned in the queue, subtree closed) / evicted live by the
+    // byte bound; cache entries evicted by the byte bound; honest bytes
+    // retained by the cache and the kept states (every engine, checkpoint,
+    // factor epoch and LP table once): last recount and peak, with the
+    // epochs and tables of the peak.
+    int64_t sparse_kept_dead=0, sparse_kept_evicted=0, sparse_cache_byte_evictions=0;
+    size_t sparse_retained_bytes=0, sparse_retained_peak=0, sparse_cache_bytes_peak=0,
+        sparse_kept_bytes_peak=0;
+    int64_t sparse_retained_epochs=0, sparse_retained_tables=0;
+    int64_t sparse_mem_recounts=0;  // honest tallies (cache, kept, union)
+    double sparse_mem_seconds=0;    // ... their wall time
     int64_t sparse_decline_native[12]={0};  // native LpStatus after a decline
     int64_t sparse_derives=0;        // live engines derived (copy before mutate)
     int64_t sparse_iterations=0, sparse_declined_iterations=0;
@@ -698,6 +712,10 @@ class HighsLpBackend : public LpSolverInterface {
   mutable int64_t pin_last_lookup_age_ = -1;
   // Byte bound (M4f): max(kPinCacheBytes, min(kPinCacheMaxBytes,
   // kPinCacheScale x the largest entry's bytes)); HBS_PIN_CACHE_MB fixes it.
+  // R96 (R91 S1): the bound applies to the honest bytes of the entries
+  // (pinlp::PinMemoryTally: each checkpoint, factor epoch and LP table
+  // once), recounted every kPinMemRecount records (amortized: the count
+  // bound alone acts between recounts).
   static const size_t kPinCacheBytes = size_t(64) << 20;
   static const size_t kPinCacheMaxBytes = size_t(1) << 30;
   static const size_t kPinCacheScale = 256;
@@ -706,14 +724,37 @@ class HighsLpBackend : public LpSolverInterface {
   void pinCacheInsert(uint64_t hash) const;   // pin_ as the most recent entry
   void pinCacheHit(size_t i) const;            // entry i served a request
   void pinCacheTrim() const;
+  // R96 memory check (pinMemCheck): one honest tally (pinRecount) of the
+  // cache entries, then of the kept states beyond them, then of the live
+  // states and the workspace pool, every max(kPinMemRecount, entries / 4)
+  // records + keeps (O(1) amortized: a pass per record halved cap6000's
+  // node rate at 3600 kept states); the count bounds act alone between
+  // checks, so the byte bounds may be exceeded by the entries added since.
+  static const int64_t kPinMemRecount = 64;
+  mutable int64_t pin_mem_next_ = 0, pin_keeps_ = 0;
+  mutable pinlp::PinMemoryTally pin_tally_;
+  mutable std::atomic<size_t> pin_retained_published_{0};
+  void pinRecount(size_t& cache_bytes, size_t& kept_bytes, size_t& largest) const;
+  void pinMemCheck(bool force) const;
+  bool pinEvictOldestKept() const;
+  void pinSweepKept() const;
+  void pinTrimKept() const;
   // R85/R88: kept states (keepStart / releaseStart / preferStart).  A node the
   // search sets aside is taken up hundreds to thousands of cache records
   // later (OR10x500-0.50_8: ~1200), long after the cache dropped its
   // parent's checkpoint.  Kept states sit outside pin_cache_ (whose scans
   // stay short), keyed by serial with the count of nodes that named them;
-  // at most kPinKeptBytes / PinEngine::bytesBound() of them, the oldest
-  // keep evicted first (nodes the search pruned never release theirs).
-  struct PinKept { std::shared_ptr<PinNodeEngine> state; int32_t keeps; uint64_t stamp; };
+  // at most kPinKeptBytes / PinEngine::bytesBound() of them and at most
+  // kPinKeptBytes of honest bytes (R96), the oldest keep evicted first.
+  // R96 (R91 S8): keepStart sets the tag's holder; an entry whose holders
+  // are all gone (no open node or stack node names it: pruned in the queue,
+  // subtree closed, taken up by another worker) is released at the next
+  // sweep, before any live entry is evicted.
+  struct PinKept {
+    std::shared_ptr<PinNodeEngine> state; int32_t keeps; uint64_t stamp;
+    std::vector<std::weak_ptr<void>> holders;
+  };
+  bool pinKeptDead(const PinKept& k) const;
   static const size_t kPinKeptBytes = size_t(256) << 20;
   mutable std::unordered_map<uint64_t, PinKept> pin_kept_;
   mutable std::deque<std::pair<uint64_t, uint64_t>> pin_kept_order_;  // (serial, stamp), oldest first

@@ -59,6 +59,14 @@ class LpTable {
                const double* upper, const LpIndex* start, const LpIndex* index,
                const double* value, uint64_t firstId, std::string* why);
   double originalValue(int32_t e, int col) const;
+  // Heap bytes held (R96).
+  size_t bytes() const {
+    return sizeof(*this) + heapBytes(colStart_) + heapBytes(rowIndex_) + heapBytes(colValue_) +
+           heapBytes(rowStart_) + heapBytes(colIndex_) + heapBytes(rowValue_) + heapBytes(cscToCsr_) +
+           heapBytes(csrToCsc_) + heapBytes(cost_) + heapBytes(colLower_) + heapBytes(colUpper_) +
+           heapBytes(rowLower_) + heapBytes(rowUpper_) + heapBytes(colNorm2_) + heapBytes(rowExp_) +
+           heapBytes(colExp_) + heapBytes(rowScale_) + heapBytes(colScale_) + heapBytes(rowId_);
+  }
 
   int n_ = 0;
   int m_ = 0;
@@ -80,6 +88,7 @@ class LpTable {
   // the end, deletions keep the order) and the process-unique version.
   std::vector<uint64_t> rowId_;
   uint64_t version_ = 0;
+  mutable uint64_t tallyMark_ = 0;  // PinMemoryTally (R96)
 
  private:
   void computeScaling(bool scale);
@@ -158,6 +167,10 @@ class LpData {
   void deleteRows(const uint8_t* del);
   // Monotone process-wide row-id source (load and appends draw from it).
   static uint64_t drawRowIds(uint64_t count);
+  // R96 memory accounting: identity and bytes of the shared table.
+  const void* tableId() const { return t_.get(); }
+  size_t tableBytes() const { return t_ ? t_->bytes() : 0; }
+  uint64_t& tallyMark() const { return t_->tallyMark_; }
 
  private:
   std::shared_ptr<const LpTable> t_;

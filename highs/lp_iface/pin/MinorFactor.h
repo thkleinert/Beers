@@ -88,6 +88,7 @@ struct TriangleView {
   std::vector<int32_t> index;
   DoubleArray value;
   int64_t nnz() const { return int64_t(index.size()); }
+  size_t bytes() const { return heapBytes(start) + heapBytes(index) + heapBytes(value); }
 };
 
 // Build and solve scratch shared by all factors of one BasisFactor (not
@@ -170,6 +171,7 @@ class MinorFactor {
   struct Spill {
     std::vector<int32_t> start, target;
     DoubleArray value;
+    size_t bytes() const { return heapBytes(start) + heapBytes(target) + heapBytes(value); }
   };
   bool build(int k, const int32_t* colBegin, const int32_t* colEnd,
              const int32_t* rowIndex, const double* value,
@@ -220,6 +222,12 @@ class MinorFactor {
   // zeros), so the results do not depend on the blocking.
   static constexpr int kSeedBlock = 16;
   void solveTransposedBlock(double* X, int tStart = 0) const;
+  // Heap bytes held (R96).
+  size_t bytes() const {
+    return heapBytes(depCols_) + heapBytes(depRows_) + heapBytes(rowOfPiv_) + heapBytes(colOfPiv_) +
+           heapBytes(pivOfRow_) + heapBytes(pivOfCol_) + heapBytes(diag_) + heapBytes(invDiag_) +
+           lCol_.bytes() + lRow_.bytes() + uRow_.bytes() + uCol_.bytes();
+  }
 
  private:
   friend class MinorBuilder;

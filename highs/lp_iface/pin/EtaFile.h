@@ -84,6 +84,12 @@ class EtaFile {
   // Returns the eta entries touched (dot path: S_t; row path: the row
   // entries visited).
   int64_t applyBackward(IndexedVector& c, bool useRowIndex) const;
+  // Heap bytes held (R96).
+  size_t bytes() const {
+    return heapBytes(start_) + heapBytes(pivotPos_) + heapBytes(pivotVal_) + heapBytes(slotSerial_) +
+           heapBytes(prefixP_) + heapBytes(pIdx_) + heapBytes(pVal_) + pool_.capacity() * sizeof(RowEntry) +
+           heapBytes(rowSeg_) + heapBytes(slotGen_) + heapBytes(rowTouched_) + heapBytes(acc_);
+  }
 
  private:
   int64_t applyBackwardDot(IndexedVector& c) const;
@@ -211,6 +217,12 @@ class CompactEtaFile {
   // (t_v, t_b) <- slots t..1 transposed (BTRAN, D1); t_b accumulates into
   // y (by row).  Returns the entries touched.
   int64_t applyBackward(IndexedVector& tv, IndexedVector& y) const;
+  // Heap bytes held (R96).
+  size_t bytes() const {
+    return heapBytes(etaEnd_) + heapBytes(lvPatEnd_) + heapBytes(patEnd_) + heapBytes(pivotPos_) +
+           heapBytes(leave_) + heapBytes(enter_) + heapBytes(pivotVal_) + heapBytes(slotSerial_) +
+           heapBytes(prefixP_) + heapBytes(eVar_) + heapBytes(pVar_) + heapBytes(eVal_) + heapBytes(pVal_);
+  }
 
  private:
   int n_ = 0;

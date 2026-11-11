@@ -740,9 +740,11 @@ class HighsLpRelaxation {
   }
 
   // Starts of queued nodes (LpSolverInterface::keepStart / preferStart).
-  void keepStart(const LpStartTag& tag) { lpsolver->keepStart(tag); }
+  void keepStart(LpStartTag& tag) { lpsolver->keepStart(tag); }
   void releaseStart(const LpStartTag& tag) { lpsolver->releaseStart(tag); }
   void preferStart(const LpStartTag& tag) { lpsolver->preferStart(tag); }
+  // Solver state the LP backend retains (LpSolverInterface::retainedBytes).
+  size_t retainedBytes() const { return lpsolver ? lpsolver->retainedBytes() : 0; }
 
   bool basisValid() const { return lpsolver->basisValid(); }
   // Statuses of the current basis, without copying it (precondition: a

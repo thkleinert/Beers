@@ -44,6 +44,37 @@
 namespace pinlp {
 
 class PinEngine;
+struct PinWorkspace;
+
+// Memory held by a set of engines (R96, R91 S1): every engine, checkpoint,
+// factor epoch and LP table is counted once however many engines share it
+// (engines of one cache, kept states, the live state).  A checkpoint keeps
+// its factor epoch (L/U, eta file, maps, A21 copies) and its LP version
+// alive through shared pointers; per-engine bytes() charged neither.
+// Each counted object carries the id of the last tally that counted it
+// (tallyMark), so a tally is O(objects) without a hash set.  A tally runs
+// on the thread that owns the engines (objects are not shared across
+// workspaces).
+struct PinMemoryTally {
+  size_t bytes = 0;
+  size_t epochBytes = 0, tableBytes = 0, checkpointBytes = 0;
+  int64_t engines = 0, checkpoints = 0, epochs = 0, tables = 0;
+  uint64_t id = 0;
+  // Zero the counts and start a new tally id.
+  void clear();
+  // True the first time this tally meets the object with this mark.
+  bool first(uint64_t& mark) const {
+    if (mark == id) return false;
+    mark = id;
+    return true;
+  }
+  void add(const PinEngine& engine);
+  void addCheckpoint(const Checkpoint& cp);
+  void addTable(const LpData& lp);
+  // The workspace's recycled checkpoint storage (pool): a pooled
+  // checkpoint keeps its arrays and its factor mark.
+  void addPool(const PinWorkspace& ws);
+};
 
 // Edit-log history (M4e item 2).  The caller's edit log collects the
 // indices of the bounds it changes during an epoch (between two engine
@@ -228,6 +259,8 @@ class PinEngine {
   uint64_t logEpoch = 0;
 
   size_t bytes() const;
+  // Bytes of this engine's own buffers (no checkpoint), see PinMemoryTally.
+  size_t ownBytes() const;
   // An upper bound of bytes() for every engine of workspace `ws` (R40).
   static size_t bytesBound(const PinWorkspace& ws) {
     return sizeof(PinEngine) + ws.maxExportBytes + ws.maxCheckpointBytes + ws.maxPendingBytes;
@@ -255,6 +288,7 @@ class PinEngine {
   bool copyFullState(DualState& out) const;
 
  private:
+  friend struct PinMemoryTally;
   void detach();       // live owner -> snapshot (keeps ownership)
   // The checkpoint storage for a new copy (recycled from the pool).
   std::shared_ptr<Checkpoint> newCheckpoint();
@@ -275,6 +309,7 @@ class PinEngine {
   }
 
   std::shared_ptr<PinWorkspace> ws_;
+  mutable uint64_t tallyMark_ = 0;  // PinMemoryTally
   Kind kind_ = kPending;
   std::shared_ptr<Checkpoint> cp_;    // snapshot: its (shared) checkpoint
   std::shared_ptr<Checkpoint> base_;  // live: see "Shared checkpoints"

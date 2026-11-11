@@ -7180,16 +7180,23 @@ bool HighsMipSolverData::memoryStop() const {
   if (memory_stop_.load(std::memory_order_relaxed)) return true;
 
   // (1) Explicit cap on the open-node storage estimate.  Depends only on the
-  // queue contents, so it is deterministic.
+  // queue contents, so it is deterministic.  R96 (R91 S1): plus the solver
+  // state the workers' LP backends retain for the tree (the node-LP
+  // engine's checkpoint cache and kept parent states, each shared factor
+  // epoch / LP table once; LpSolverInterface::retainedBytes, 0 for plain
+  // MIP and with the engine off), recounted at deterministic points.
   if (options.mip_max_tree_memory < kHighsInf) {
-    const double est_mb = nodequeue.estimatedBytes() / 1048576.0;
+    double retained = 0;
+    for (const HighsMipWorker& w : workers) retained += double(w.getLpRelaxation().retainedBytes());
+    const double est_mb = (nodequeue.estimatedBytes() + retained) / 1048576.0;
     if (est_mb >= options.mip_max_tree_memory) {
       if (!memory_stop_.exchange(true) &&
           mipsolver.modelstatus_ == HighsModelStatus::kNotset) {
         highsLogUser(options.log_options, HighsLogType::kWarning,
-                     "Open-node storage estimate %g MB reached "
-                     "mip_max_tree_memory = %g MB: stopping\n",
-                     est_mb, options.mip_max_tree_memory);
+                     "Open-node storage estimate %g MB (of it LP solver "
+                     "state %g MB) reached mip_max_tree_memory = %g MB: "
+                     "stopping\n",
+                     est_mb, retained / 1048576.0, options.mip_max_tree_memory);
         mipsolver.modelstatus_ = HighsModelStatus::kMemoryStop;
       }
       return true;

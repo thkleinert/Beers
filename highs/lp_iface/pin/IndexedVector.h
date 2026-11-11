@@ -31,6 +31,14 @@
 namespace pinlp {
 
 // 64-byte aligned, zero-initialised double array (no templates on purpose).
+// Heap bytes of a container (R96 memory accounting: capacities, not sizes).
+template <typename T>
+inline size_t heapBytes(const std::vector<T>& v) {
+  return v.capacity() * sizeof(T);
+}
+class DoubleArray;
+inline size_t heapBytes(const DoubleArray& v);
+
 class DoubleArray {
  public:
   DoubleArray() = default;
@@ -52,6 +60,7 @@ class DoubleArray {
   }
   void clear() { size_ = 0; }
   size_t size() const { return size_; }
+  size_t capacity() const { return capacity_; }
   double* data() { return data_; }
   const double* data() const { return data_; }
   double& operator[](size_t i) { return data_[i]; }
@@ -62,6 +71,8 @@ class DoubleArray {
   size_t size_ = 0;
   size_t capacity_ = 0;
 };
+
+inline size_t heapBytes(const DoubleArray& v) { return v.capacity() * sizeof(double); }
 
 class StampSet {
  public:

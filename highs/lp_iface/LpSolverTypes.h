@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <memory>
 #include <vector>
 
 // Row/column index and count.  32-bit; a backend whose own index type is
@@ -212,6 +213,10 @@ struct LpBasis {
 struct LpStartTag {
   LpBackendKind backend = LpBackendKind::kNone;
   int64_t tags[2] = {-1, -1};
+  // Set by a backend's keepStart (R96): the backend keeps the named state
+  // at most while some copy of this tag (an open node, a node on the
+  // search stack) still exists.  Empty when nothing was kept.
+  std::shared_ptr<void> holder;
 
   LpStartTag() = default;
   explicit LpStartTag(const LpBasis& basis)

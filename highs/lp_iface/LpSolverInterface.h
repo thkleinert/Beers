@@ -338,14 +338,21 @@ class LpSolverInterface {
   // start may end at another optimal basis.  The default holds no states
   // and does nothing.
   // keepStart(): a later preferStart() may name this state, so a backend
-  // that holds solved states may keep it (it may still drop it).
-  virtual void keepStart(const LpStartTag& tag);
+  // that holds solved states may keep it (it may still drop it).  It may
+  // set tag.holder: the state is then released once every copy of the tag
+  // is gone (a node pruned in the queue, a subtree closed), without a
+  // releaseStart().
+  virtual void keepStart(LpStartTag& tag);
   // releaseStart(): the node that named the state is gone.
   virtual void releaseStart(const LpStartTag& tag);
   // preferStart(): the next node solve may start from the named state
   // instead of the current one, if the backend still holds it and judges
   // it the better start; that solve ends the keep.
   virtual void preferStart(const LpStartTag& tag);
+  // Bytes of solver state the backend retains for later solves (checkpoint
+  // caches, kept starts), each shared object counted once; 0 by default.
+  // May be read from another thread (the MIP's tree-memory limit).
+  virtual size_t retainedBytes() const;
 
   // ---- Changes made outside the interface --------------------------------
   // Whoever mutates the backend's native solver directly (design note,
