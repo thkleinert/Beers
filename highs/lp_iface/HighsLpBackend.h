@@ -755,7 +755,13 @@ class HighsLpBackend : public LpSolverInterface {
     std::vector<std::weak_ptr<void>> holders;
   };
   bool pinKeptDead(const PinKept& k) const;
-  static const size_t kPinKeptBytes = size_t(256) << 20;
+  // 256 MB while the count was the only bound (R88: ~230 parents held on
+  // h80x6320d, campaign 19e130bd7 accepted at 1.36 GB RSS).  The honest
+  // byte bound at 256 MB held ~194 and cut the parent starts to a third
+  // (h80x gap 0.650 -> 0.671, 5 of 5 seeds); 512 MB honest holds about
+  // what the accepted campaign held (parent starts 1410 vs 1308, RSS 1.41
+  // vs 1.36 GB, gap 0.662).  R96, docs/measured_negatives.md.
+  static const size_t kPinKeptBytes = size_t(512) << 20;
   mutable std::unordered_map<uint64_t, PinKept> pin_kept_;
   mutable std::deque<std::pair<uint64_t, uint64_t>> pin_kept_order_;  // (serial, stamp), oldest first
   mutable uint64_t pin_kept_generation_ = 0, pin_kept_stamp_ = 0;

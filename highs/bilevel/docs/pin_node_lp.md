@@ -1337,9 +1337,13 @@ parent's basis came from (`LpStartTag` in `HighsNodeQueue::OpenNode`;
 `LpSolverInterface::keepStart` at branching and queueing,
 `releaseStart` when the node's stack entry goes, `preferStart` when
 `installNode` takes the node up; no-ops by default).  The pin backend
-holds those states outside the checkpoint cache, at most 256 MB /
+holds those states outside the checkpoint cache, at most 512 MB /
 `PinEngine::bytesBound()` of them, the oldest keep evicted first.  R96
-(R91 S1, S8): the 256 MB also bound the honest bytes of the kept states
+(R91 S1, S8): the 512 MB also bound the honest bytes of the kept states
+(the budget was 256 MB while the count was the only bound; the honest
+256 MB held a third of the parent starts on h80x6320d and cost 3 % of
+its gap, so the constant is 512 MB, about the state the accepted
+campaign `19e130bd7` held: `measured_negatives.md`)
 (each checkpoint, factor epoch -- L/U, eta file, maps, A21 copies -- and
 LP table once, `pinlp::PinMemoryTally`; the bound is on what the kept
 states add beyond the cache; one recount every max(64, entries / 4)

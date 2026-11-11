@@ -2403,3 +2403,16 @@ Real in the source, with a stated reason for leaving them.
   deterministic effort, so the determinism switch does not actually make it deterministic.
   Parked because it could not be demonstrated to bite: greedy does not fire on the instances
   tried, and repeated runs were bit-identical.
+
+**Honest kept-state bytes at 256 MB cost h80x6320d 3 % of its gap; the budget is 512 MB (R96).**
+R91 S1: the kept parent states (R88) were capped by count at 256 MB / `bytesBound()`, which
+charges neither the factor epoch a state keeps alive nor its LP table. Counted honestly
+(`PinMemoryTally`, each epoch and table once) the same 256 MB holds about 194 h80x6320d parents
+instead of 230, parent starts fall 1308 -> 450 and the 300 s gap goes 0.650 -> 0.671 % on 5 of 5
+seeds (seeds 0-4, both launch orders; same-binary control equal). At 512 MB honest the store
+holds what the accepted campaign `19e130bd7` held (parent starts 1410, RSS at 60 s 1.41 GB
+against 1.36 GB before, gap 0.662: +0.5-1.5 % on four seeds, +4 % on seed 2 where the tree
+moved). The constant is 512 MB; the alternative, keeping states without their factor epoch,
+would cost a refactor on every parent start and was not built.
+(`~/benchmarks/pin-node-lp-20261018/reports/R96-pr49-fixes.md`)
+

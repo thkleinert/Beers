@@ -1794,7 +1794,8 @@ scan over the checkpoint cache is deleted; every queued node records
 the state its parent's basis came from (`LpStartTag` in `OpenNode`,
 `keepStart` / `releaseStart` / `preferStart` on the interface, no-ops
 by default) and the pin adapter keeps those states outside the
-checkpoint cache, at most 256 MB per pair-tree LP, oldest keep first.
+checkpoint cache, at most 256 MB per pair-tree LP (512 MB of honest
+bytes since R96), oldest keep first.
 When a node solve off the edit log would start with a wrong-signed
 unfix and the parent is still held, the parent becomes the start;
 otherwise the start stays. h80x6320d_0_100 seeds 0-9: gap geomean
