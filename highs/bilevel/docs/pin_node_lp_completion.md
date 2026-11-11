@@ -1754,6 +1754,45 @@ and the row-wise A21 copy (interKP 2.1 %); code placement moves a
 build phase by up to 10 % in the lab, a loop-alignment flag for the
 pin sources was not tried. The lab and shadow patches are in
 `r86/lab/` and `r86/scripts/`.
+R96 (`R96-pr49-fixes.md`, the R91 fix list for PR #49, owner
+decision 2026-11-10; eight commits plus the manager's budget commit):
+Meson and Bazel source lists and the `execinfo` guard (R91 S6, S7;
+neither tool is installed here, so the lists are untested); the dead
+opt-in paths deleted (S4: the packed and revised prototype engines
+with their LAPACK option, the engine-internal and lane modes, the
+probe-restore modes, face trial and forced modes, the S2 shadow
+tooling; -3828 / +550 lines, 41 environment knobs no longer read,
+`libhighs.so` 9.69 -> 9.54 MB; the FT / eta / solve-path / phase
+modes survive only as fields the fuzz tests set); a `solver_options.md`
+row for every engine and face-canonical knob (S5: 39 rows, five more
+dead levers deleted instead); three tests (S9: `parentStartWrongSign`
+for the R88 trigger, `hbs_unit_pin_verify_cache` against a full
+verification, 0 mismatches in 28701 comparisons, and the
+engine-off matched arms); the R91 nits (claim result, non-finite cost
+edit, the 2u|L| rounding term on the Lagrangian bound, infinite-bound
+assert, the queue estimate back to 144 B per node for plain MIP). All
+of that is bitwise: 59 runs, same status, bounds, nodes and LP
+iterations, engine on and off, `-r mip-lp` and plain HiGHS. The one
+tree-changing commit (S1, S8): the checkpoint cache and the kept
+parent states are bounded by honest bytes (`PinMemoryTally`, each
+engine, checkpoint, factor epoch and LP table once; recount every
+max(64, entries / 4) records + keeps), the retained total is published
+to `HighsMipSolverData::memoryStop` against `mip_max_tree_memory`, and
+a kept state whose node was pruned, closed with its subtree or taken
+up elsewhere is released before any live one is evicted. RSS at 60 s:
+OR10x500-0.50_8 431 -> 390 MB, mod010 951 -> 733, h80x6320d 1359 ->
+1150, nw04 flat. Seed panel (70 pairs): B&B 0.989, mod010 solved 6 of
+10 instead of 4, OR5x500 / interKP / sprint02 / OR10x500 identical
+(the last releases 6564 dead keeps instead of evicting live ones),
+cap6000 node rate 0.966 (the recount). h80x6320d at the honest 256 MB
+held 194 parents instead of 230 and lost 3 % of its gap on 5 of 5
+seeds, so the kept budget is 512 MB of honest bytes (manager
+decision; what the accepted campaign held: parent starts 1410 vs
+1308, RSS 1.41 vs 1.36 GB, gap 0.662 vs 0.650). Open: the stale #49
+description and the rebase (owner's landing order), the R95 scan
+measure and 0.4 probe to carry onto #49 at that rebase, the enigma-0.5
+decline cost, `HBS_PIN_PERTURB_FREE` modes 0-3 and `_SEED`,
+`HBS_FACE_CANON_ITERS` (its test lives on #53).
 R94 (`R94-strict-farkas.md`, tree-changing, no knobs; owner decision
 2026-11-10): the relaxed Farkas test (infeasible even with every bound
 relaxed by tolP, the rule the cleanup lane already used) is now the
