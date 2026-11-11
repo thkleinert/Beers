@@ -738,7 +738,12 @@ class HighsLpBackend : public LpSolverInterface {
   void pinRecount(size_t& cache_bytes, size_t& kept_bytes, size_t& largest) const;
   void pinMemCheck(bool force) const;
   bool pinEvictOldestKept() const;
-  size_t pinReleaseKept(size_t n) const;
+  size_t pinReleaseKept() const;
+  // R97: the last recount's split of the kept bytes into released states
+  // (count and bytes) and the rest, and the stamp below which every kept
+  // order record was released or gone (pinReleaseKept's scan start).
+  mutable size_t pin_kept_lean_bytes_ = 0, pin_kept_lean_count_ = 0, pin_kept_heavy_count_ = 0;
+  mutable uint64_t pin_kept_release_stamp_ = 0;
   void pinSweepKept() const;
   void pinTrimKept() const;
   // R85/R88: kept states (keepStart / releaseStart / preferStart).  A node the

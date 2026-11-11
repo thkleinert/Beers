@@ -243,6 +243,7 @@ class PinEngine {
   // start is still this state's vertex.  false: nothing to release (not a
   // snapshot, or released already).
   bool releaseForStart();
+  bool releasedForStart() const { return kind_ == kSnapshot && cp_ && !cp_->mark.epoch; }
 
   // Last solve of this state.
   PinStatus lastStatus() const { return lastStatus_; }

@@ -896,6 +896,7 @@ bool HighsLpBackend::pinStartSerial(const LpStartTag& tag, uint64_t& serial) con
 void HighsLpBackend::clearPinKept() const {
   pin_kept_.clear();
   pin_kept_order_.clear();
+  pin_kept_release_stamp_ = 0;
   pin_parent_serial_ = 0;
 }
 
@@ -984,17 +985,26 @@ bool HighsLpBackend::pinEvictOldestKept() const {
   return false;
 }
 
-size_t HighsLpBackend::pinReleaseKept(size_t n) const {
-  // Oldest first; the state named for the next solve keeps all.  An
-  // epoch is freed once the last state pinning it lets go, so a round
-  // releases consecutive keeps (siblings share their parent's epoch).
+size_t HighsLpBackend::pinReleaseKept() const {
+  // Every kept state no cache entry, live slot or saved state shares, except
+  // the one named for the next solve.  The records below the stamp cursor
+  // were released or are gone; the cursor stops at the first record still
+  // holding something.
   size_t released = 0;
+  bool advance = true;
   for (const auto& rec : pin_kept_order_) {
-    if (released >= n) break;
+    if (rec.second < pin_kept_release_stamp_) continue;
     auto k = pin_kept_.find(rec.first);
-    if (k == pin_kept_.end() || k->second.stamp != rec.second || rec.first == pin_parent_serial_) continue;
-    // Only a state no cache entry, live slot or saved state shares.
-    if (k->second.state.use_count() == 1 && k->second.state->sparse()->releaseForStart()) ++released;
+    bool done = k == pin_kept_.end() || k->second.stamp != rec.second;
+    if (!done && rec.first != pin_parent_serial_ && k->second.state.use_count() == 1) {
+      pinlp::PinEngine* e = k->second.state->sparse();
+      if (e->releaseForStart()) ++released;
+      done = e->releasedForStart();
+    }
+    if (advance && done)
+      pin_kept_release_stamp_ = rec.second + 1;
+    else
+      advance = false;
   }
   pin_stats_.sparse_kept_released += int64_t(released);
   return released;
@@ -1033,7 +1043,18 @@ void HighsLpBackend::pinRecount(size_t& cache_bytes, size_t& kept_bytes, size_t&
     largest = std::max(largest, item.state->bytes());
   }
   cache_bytes = t.bytes;
-  for (const auto& kv : pin_kept_) t.add(*kv.second.state->sparse());
+  pin_kept_lean_bytes_ = pin_kept_lean_count_ = pin_kept_heavy_count_ = 0;
+  for (const auto& kv : pin_kept_) {
+    const pinlp::PinEngine& e = *kv.second.state->sparse();
+    const size_t before = t.bytes;
+    t.add(e);
+    if (e.releasedForStart()) {
+      pin_kept_lean_bytes_ += t.bytes - before;
+      ++pin_kept_lean_count_;
+    } else {
+      ++pin_kept_heavy_count_;
+    }
+  }
   kept_bytes = t.bytes - cache_bytes;  // what the kept states add
   if (pin_) t.add(*pin_->sparse());
   if (saved_pin_) t.add(*saved_pin_->sparse());
@@ -1086,17 +1107,29 @@ void HighsLpBackend::pinMemCheck(bool force) const {
       pinRecount(cache_bytes, kept_bytes, largest);
     }
   }
-  // Kept byte bound on what the kept states add: about the excess at the
-  // average entry size per round, oldest first.  R97: the oldest kept states
-  // first give up their factor epochs and export buffers (most of a kept
-  // state's bytes, PinEngine::releaseForStart); states are evicted only when
-  // no kept state has anything left to release.
+  // Kept byte bound on what the kept states add, oldest first.  R97: every
+  // kept state that can first gives up its factor epoch and export buffers
+  // (most of a kept state's bytes, PinEngine::releaseForStart); the excess
+  // left is then estimated at the released states' average size and evicted
+  // in the same round, so a check under pressure costs one recount more
+  // than its first, as before.  Without released states to measure, the
+  // round evicts at the average entry size.
   while (kept_bytes > kPinKeptBytes && !pin_kept_.empty()) {
-    const size_t per = std::max<size_t>(1, kept_bytes / pin_kept_.size());
-    size_t n = std::max<size_t>(1, (kept_bytes - kPinKeptBytes + per - 1) / per);
-    bool any = pinReleaseKept(2 * n + 16) > 0;
-    if (!any)
-      while (n-- > 0 && pinEvictOldestKept()) any = true;
+    const size_t heavy = pin_kept_heavy_count_, lean = pin_kept_lean_count_;
+    const size_t released = heavy ? pinReleaseKept() : 0;
+    size_t n = 0;
+    if (lean) {
+      const size_t per = std::max<size_t>(1, pin_kept_lean_bytes_ / lean);
+      const size_t heavyBytes = kept_bytes - pin_kept_lean_bytes_;
+      const size_t estimate =
+          pin_kept_lean_bytes_ + (heavy ? heavyBytes / heavy * (heavy - released) : 0) + released * per;
+      if (estimate > kPinKeptBytes) n = (estimate - kPinKeptBytes + per - 1) / per;
+    } else if (!released) {
+      const size_t per = std::max<size_t>(1, kept_bytes / pin_kept_.size());
+      n = (kept_bytes - kPinKeptBytes + per - 1) / per;
+    }  // else the first releases: recount to measure a released state
+    bool any = released > 0;
+    while (n-- > 0 && pinEvictOldestKept()) any = true;
     if (!any) break;
     pinRecount(cache_bytes, kept_bytes, largest);
   }
