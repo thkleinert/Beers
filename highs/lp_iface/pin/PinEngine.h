@@ -139,15 +139,6 @@ struct PinWorkspace {
   double snapshotSeconds = 0;
   double activationSeconds = 0;
   size_t snapshotBytes = 0;
-  // R40: running maxima of the parts of PinEngine::bytes() over every
-  // engine of this workspace, so the caller's cache can bound the sum of
-  // its entries' bytes without visiting them (bytesBound()).  Checkpoints
-  // are immutable once written (detach is the only writer), export
-  // buffers grow only in PinEngine's own fills (noteExportBytes), and a
-  // pending basis is sized once.
-  size_t maxCheckpointBytes = 0;
-  size_t maxExportBytes = 0;
-  size_t maxPendingBytes = 0;
   // R47: export buffers of destroyed engines, handed to new engines whose
   // buffer of the same capacity is still empty (no allocation and zero
   // fill per node; every export overwrites the whole buffer).
@@ -243,6 +234,16 @@ class PinEngine {
   double colDual(int j) const;
   double rowDual(int i) const;
 
+  // R97: a snapshot kept only as a later start gives up what such a start
+  // does not use: the factor epoch its checkpoint pins (L/U, eta file and
+  // maps: on LPs of a few hundred rows 2-18 times the lean checkpoint)
+  // and its export buffers (a start re-solves, its exports are refilled).
+  // A later claim refactors from the checkpoint's basis (DualSimplex::
+  // activate's invalid-mark path) and keeps the checkpoint's values, so the
+  // start is still this state's vertex.  false: nothing to release (not a
+  // snapshot, or released already).
+  bool releaseForStart();
+
   // Last solve of this state.
   PinStatus lastStatus() const { return lastStatus_; }
   double objective() const { return objective_; }
@@ -261,16 +262,11 @@ class PinEngine {
   size_t bytes() const;
   // Bytes of this engine's own buffers (no checkpoint), see PinMemoryTally.
   size_t ownBytes() const;
-  // An upper bound of bytes() for every engine of workspace `ws` (R40).
-  static size_t bytesBound(const PinWorkspace& ws) {
-    return sizeof(PinEngine) + ws.maxExportBytes + ws.maxCheckpointBytes + ws.maxPendingBytes;
-  }
-  // Folds this engine's export-buffer bytes into the workspace maximum
-  // (after a fill, and by the caller after handing out a mutable buffer).
-  void noteExportBytes() const {
-    const size_t b = 8 * (colValue_.capacity() + rowValue_.capacity() + colDual_.capacity() +
-                          rowDual_.capacity());
-    if (b > ws_->maxExportBytes) ws_->maxExportBytes = b;
+  // R97: the bytes of a snapshot released for a start (releaseForStart) on
+  // the workspace's LP, its difference lists left out: no budget of honest
+  // bytes holds more than budget / startBytes(ws) such states.
+  static size_t startBytes(const PinWorkspace& ws) {
+    return sizeof(PinEngine) + sizeof(Checkpoint) + Checkpoint::leanBytes(ws.ds.numCol(), ws.ds.numRow());
   }
 
   // Diagnostics (HBS_PIN_DERIVE_CHECK): a snapshot sharing a base whose
@@ -296,10 +292,6 @@ class PinEngine {
   void refreshResult();
   // An empty export buffer takes a pooled one of capacity `size` (R47).
   void reuseBuffer(std::vector<double>& v, size_t size) const;
-  void notePendingBytes() {
-    const size_t b = pending_.col_status.size() + pending_.row_status.size();
-    if (b > ws_->maxPendingBytes) ws_->maxPendingBytes = b;
-  }
   // state() with costs and bounds (a lean snapshot is expanded into the
   // workspace's export buffer).
   const DualState* fullState() const;

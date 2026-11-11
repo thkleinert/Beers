@@ -192,10 +192,11 @@ struct Checkpoint {
   // checkpoint (R67: activation of an epoch past the update cap).
   int sinceFresh = 0;
   bool valid() const { return state.valid; }
+  // Bytes of a lean checkpoint of an n x m LP without difference lists.
+  static size_t leanBytes(int n, int m) { return (size_t(n) + size_t(m)) * (1 + 2 * 8) + size_t(m) * (4 + 8); }
   size_t bytes() const {
     if (!lean) return state.bytes() + 12 * baseCostIdx.size();
-    const size_t nm = size_t(state.n) + size_t(state.m);
-    return nm * (1 + 2 * 8) + size_t(state.m) * (4 + 8) +
+    return leanBytes(state.n, state.m) +
            4 * (state.infeasList.size() + state.shifted.size() + state.wrongSign.size()) +
            20 * boundIdx.size() + 12 * costIdx.size() + 8 * infeasValue.size() +
            12 * baseCostIdx.size();

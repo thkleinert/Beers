@@ -102,7 +102,6 @@ bool PinEditHistory::collect(uint64_t since, uint64_t current,
 PinEngine::PinEngine(std::shared_ptr<PinWorkspace> ws, const LpBasis& basis)
     : ws_(std::move(ws)), kind_(kPending), pending_(basis) {
   serial_ = ++ws_->nextSerial;
-  notePendingBytes();
 }
 
 PinEngine::PinEngine(std::shared_ptr<PinWorkspace> ws, PinEngine& source)
@@ -143,7 +142,6 @@ PinEngine::PinEngine(std::shared_ptr<PinWorkspace> ws, PinEngine& source)
     kind_ = kPending;
     // Statuses on the live rows (M9: the checkpoint may hold another row set).
     ws_->ds.checkpointBasis(*source.cp_, pending_);
-    notePendingBytes();
     logEpoch = 0;
     return;
   } else {
@@ -166,8 +164,24 @@ PinEngine::~PinEngine() {
       if (v->capacity() && ws_->exportPool.size() < PinWorkspace::kExportPool)
         ws_->exportPool.push_back(std::move(*v));
   base_.reset();
-  if (ws_ && cp_ && cp_.use_count() == 1 && ws_->pool.size() < 8)
+  if (ws_ && cp_ && cp_.use_count() == 1 && ws_->pool.size() < 8) {
+    // R97: the next checkpoint() sets a new mark; a pooled one would pin
+    // its epoch until then.
+    cp_->mark = FactorMark{};
     ws_->pool.push_back(std::move(*cp_));
+  }
+}
+
+bool PinEngine::releaseForStart() {
+  if (kind_ != kSnapshot || !cp_ || !cp_->mark.epoch) return false;
+  cp_->mark = FactorMark{};
+  invalidateExports();
+  for (std::vector<double>* v : {&colValue_, &rowValue_, &colDual_, &rowDual_}) {
+    if (!v->capacity()) continue;
+    if (ws_->exportPool.size() < PinWorkspace::kExportPool) ws_->exportPool.push_back(std::move(*v));
+    std::vector<double>().swap(*v);  // a moved-from vector need not be empty
+  }
+  return true;
 }
 
 const DualState* PinEngine::state() const {
@@ -227,9 +241,7 @@ void PinEngine::detach() {
   kind_ = kSnapshot;
   inexact_ = false;
   ++ws_->snapshots;
-  const size_t cpBytes = cp_->bytes();
-  ws_->snapshotBytes += cpBytes;
-  if (cpBytes > ws_->maxCheckpointBytes) ws_->maxCheckpointBytes = cpBytes;
+  ws_->snapshotBytes += cp_->bytes();
   ws_->snapshotSeconds += since(t0);
 }
 
@@ -332,7 +344,6 @@ PinResult PinEngine::solve(const PinEdits& edits, const PinRequest& request) {
     reuseBuffer(rowDual_, size_t(ws_->ds.numRow()));
     ws_->ds.getColDuals(colDual_);
     ws_->ds.getRowDuals(rowDual_);
-    noteExportBytes();
     dualFresh_ = true;
     dualPlain_ = false;
   }
@@ -364,7 +375,6 @@ const std::vector<double>& PinEngine::colValues() const {
       colValue_.assign(size_t(numCol()), 0.0);
       rowValue_.assign(size_t(numRow()), 0.0);
     }
-    noteExportBytes();
     primalFresh_ = true;
   }
   return colValue_;
@@ -387,7 +397,6 @@ const std::vector<double>& PinEngine::colDuals() const {
       colDual_.assign(size_t(numCol()), 0.0);
       rowDual_.assign(size_t(numRow()), 0.0);
     }
-    noteExportBytes();
     dualFresh_ = true;
     dualPlain_ = s != nullptr;
     dualOwed_ = false;

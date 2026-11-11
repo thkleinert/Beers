@@ -10,6 +10,12 @@
 // LP plus distinct LPs), and requires every concurrent trace to be bitwise
 // identical to its serial reference.  Built with -fsanitize=thread it is the
 // race detector for pin/.
+//
+// R97: a second workload releases the factor and exports of random snapshots
+// (PinEngine::releaseForStart, the adapter's lean kept starts); its solves
+// must reach the plain workload's status and objective at every step whose
+// solve ran without an iteration limit, and its concurrent traces must also
+// equal their serial reference.
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -96,10 +102,17 @@ struct Node {
 struct WorkloadStats {
   int solves = 0;
   int status[8] = {};
-  int64_t snapshots = 0, shared = 0, activations = 0, iterations = 0;
+  int64_t snapshots = 0, shared = 0, activations = 0, iterations = 0, released = 0, refactors = 0;
 };
 
-uint64_t runWorkload(const LpModel& md, uint32_t seed, int steps, WorkloadStats* stats) {
+struct StepResult {
+  PinStatus status;
+  double objective;
+  bool limited;
+};
+
+uint64_t runWorkload(const LpModel& md, uint32_t seed, int steps, WorkloadStats* stats,
+                     bool release = false, std::vector<StepResult>* trace = nullptr) {
   std::mt19937 rng(seed);
   auto ws = std::make_shared<PinWorkspace>();
   if (!ws->ds.load(md)) return 0;
@@ -155,6 +168,12 @@ uint64_t runWorkload(const LpModel& md, uint32_t seed, int steps, WorkloadStats*
     if (rng() % 5 == 0) req.cutoff = std::floor(parent.eng->objective()) + double(rng() % 8);
     const PinResult r = child.eng->solve(ed, req);
     ++done;
+    if (trace) trace->push_back({r.status, r.objective, req.iterationLimit > 0});
+    // The release draws from its own stream so both workloads walk one tree.
+    if (release && (seed + uint32_t(s)) % 3 == 0) {
+      Node& victim = pool[size_t((seed * 7u + uint32_t(s) * 13u) % pool.size())];
+      if (victim.eng->releaseForStart() && stats) ++stats->released;
+    }
     if (stats) {
       ++stats->status[int(r.status) & 7];
       stats->iterations += r.iterations;
@@ -173,6 +192,7 @@ uint64_t runWorkload(const LpModel& md, uint32_t seed, int steps, WorkloadStats*
     stats->snapshots = ws->snapshots;
     stats->shared = ws->sharedSnapshots;
     stats->activations = ws->activations;
+    stats->refactors = ws->ds.counters().activationRefactors;
   }
   return h;
 }
@@ -213,6 +233,38 @@ int main(int argc, char** argv) {
                      (unsigned long long)got[t], (unsigned long long)ref[k]);
       }
     }
+  }
+  // R97: released starts reach the same solves.
+  for (size_t k = 0; k < models.size(); ++k) {
+    std::vector<StepResult> plain, lean;
+    WorkloadStats ls;
+    runWorkload(models[k], 1000 + uint32_t(k), steps, nullptr, false, &plain);
+    const uint64_t leanRef = runWorkload(models[k], 1000 + uint32_t(k), steps, &ls, true, &lean);
+    int mismatches = 0;
+    for (size_t a = 0; a < plain.size() && a < lean.size(); ++a) {
+      const StepResult &p = plain[a], &q = lean[a];
+      if (p.limited || q.limited) continue;
+      const bool sameStatus = p.status == q.status;
+      const bool sameObj = p.status != PinStatus::kOptimal ||
+                           std::fabs(p.objective - q.objective) <= 1e-6 * (1 + std::fabs(p.objective));
+      if (!sameStatus || !sameObj) {
+        if (mismatches++ < 5)
+          std::fprintf(stderr, "FAIL: lp %zu step %zu released start status %d obj %.12g vs plain %d %.12g\n", k,
+                       a, int(q.status), q.objective, int(p.status), p.objective);
+      }
+    }
+    // Released starts must have been claimed (activation refactors).
+    if (plain.size() != lean.size() || ls.released == 0 || ls.refactors <= refStats[k].refactors) ++mismatches;
+    failures += mismatches;
+    std::thread th([&]() {
+      if (runWorkload(models[k], 1000 + uint32_t(k), steps, nullptr, true) != leanRef) ++failures;
+    });
+    const uint64_t again = runWorkload(models[k], 1000 + uint32_t(k), steps, nullptr, true);
+    th.join();
+    if (again != leanRef) ++failures;
+    std::printf("lp %zu released starts: %lld releases, %lld activation refactors (plain %lld), %zu steps, %d mismatches\n",
+                k, (long long)ls.released, (long long)ls.refactors, (long long)refStats[k].refactors, lean.size(),
+                mismatches);
   }
   for (size_t k = 0; k < models.size(); ++k)
   {

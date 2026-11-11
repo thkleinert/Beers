@@ -488,7 +488,7 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)s.sparse_status[4],(long long)s.sparse_status[5],(long long)s.sparse_status[6],
         (long long)s.sparse_iterations,(long long)s.sparse_declined_iterations,
         (long long)s.sparse_log_replays);
-      std::fprintf(stderr,"PIN_NODE_SPARSE_CACHE hit_self=%lld hit_tag=%lld hit_same=%lld hit_hash=%lld cold_restore=%lld parent=%lld/%lld/%lld/%lld kept_peak=%lld wrong_unfix=%lld derives=%lld snapshots=%lld snapshot_mb=%.1f shared_snapshots=%lld shared_mb=%.1f activations=%lld activation_failed=%lld retained_mb=%.1f retained_peak_mb=%.1f cache_peak_mb=%.1f kept_peak_mb=%.1f peak_epochs=%lld peak_tables=%lld kept_dead=%lld kept_evicted=%lld cache_byte_evictions=%lld mem_recounts=%lld mem_s=%.3f\n",
+      std::fprintf(stderr,"PIN_NODE_SPARSE_CACHE hit_self=%lld hit_tag=%lld hit_same=%lld hit_hash=%lld cold_restore=%lld parent=%lld/%lld/%lld/%lld kept_peak=%lld wrong_unfix=%lld derives=%lld snapshots=%lld snapshot_mb=%.1f shared_snapshots=%lld shared_mb=%.1f activations=%lld activation_failed=%lld retained_mb=%.1f retained_peak_mb=%.1f cache_peak_mb=%.1f kept_peak_mb=%.1f peak_epochs=%lld peak_tables=%lld kept_dead=%lld kept_evicted=%lld kept_released=%lld cache_byte_evictions=%lld mem_recounts=%lld mem_s=%.3f\n",
         (long long)s.sparse_hit_self,(long long)s.sparse_hit_tag,(long long)s.sparse_hit_same,
         (long long)s.sparse_hit_hash,(long long)s.sparse_cold_restores,
         (long long)s.sparse_parent_starts,(long long)s.sparse_parent_triggers,(long long)s.sparse_parent_held,
@@ -501,7 +501,7 @@ HighsLpBackend::~HighsLpBackend() {
         s.sparse_cache_bytes_peak/1048576.0,s.sparse_kept_bytes_peak/1048576.0,
         (long long)s.sparse_retained_epochs,(long long)s.sparse_retained_tables,
         (long long)s.sparse_kept_dead,(long long)s.sparse_kept_evicted,
-        (long long)s.sparse_cache_byte_evictions,
+        (long long)s.sparse_kept_released,(long long)s.sparse_cache_byte_evictions,
         (long long)s.sparse_mem_recounts,s.sparse_mem_seconds);
       std::fprintf(stderr,"PIN_NODE_SPARSE_DECLINE engine=%.6f sync=%.6f native=%.6f native_iters=%lld next_solves=%lld next_cold=%lld next_activation_refactors=%lld next_seconds=%.6f unproven_native=opt:%lld,infeas:%lld,cutoff:%lld,other:%lld unproven_probe=%lld\n",
         s.sparse_decline_seconds,s.sparse_decline_sync_seconds,s.sparse_decline_native_seconds,
@@ -849,8 +849,6 @@ void HighsLpBackend::pinCacheInsert(uint64_t hash) const {
     if (engine->generation()!=pin_cache_generation_) {
       tier=2; pin_cache_generation_=engine->generation();
     }
-    // A buffer handed out mutably may have been replaced (R40 bound).
-    engine->noteExportBytes();
   }
   if (pin_plunge_next_ && tier==0) tier=3;
   pin_plunge_next_=false;
@@ -986,6 +984,22 @@ bool HighsLpBackend::pinEvictOldestKept() const {
   return false;
 }
 
+size_t HighsLpBackend::pinReleaseKept(size_t n) const {
+  // Oldest first; the state named for the next solve keeps all.  An
+  // epoch is freed once the last state pinning it lets go, so a round
+  // releases consecutive keeps (siblings share their parent's epoch).
+  size_t released = 0;
+  for (const auto& rec : pin_kept_order_) {
+    if (released >= n) break;
+    auto k = pin_kept_.find(rec.first);
+    if (k == pin_kept_.end() || k->second.stamp != rec.second || rec.first == pin_parent_serial_) continue;
+    // Only a state no cache entry, live slot or saved state shares.
+    if (k->second.state.use_count() == 1 && k->second.state->sparse()->releaseForStart()) ++released;
+  }
+  pin_stats_.sparse_kept_released += int64_t(released);
+  return released;
+}
+
 void HighsLpBackend::pinSweepKept() const {
   for (auto k = pin_kept_.begin(); k != pin_kept_.end();) {
     if (k->first != pin_parent_serial_ && pinKeptDead(k->second)) {
@@ -998,8 +1012,11 @@ void HighsLpBackend::pinSweepKept() const {
 }
 
 void HighsLpBackend::pinTrimKept() const {
-  // The R88 count bound (every keep), then the periodic honest check.
-  const size_t cap = std::max<size_t>(1, kPinKeptBytes / pinlp::PinEngine::bytesBound(*pin_ws_));
+  // The count bound (every keep): no more states than the byte budget holds
+  // released (R97: the R88 bound charged every state a full checkpoint and
+  // full export buffers and bound pg5_34_50_50 at 4700 states, 512 MB holds
+  // 10000 released ones); then the periodic honest check.
+  const size_t cap = std::max<size_t>(1, kPinKeptBytes / pinlp::PinEngine::startBytes(*pin_ws_));
   while (pin_kept_.size() > cap && pinEvictOldestKept()) {
   }
   pinMemCheck(false);
@@ -1070,12 +1087,16 @@ void HighsLpBackend::pinMemCheck(bool force) const {
     }
   }
   // Kept byte bound on what the kept states add: about the excess at the
-  // average entry size per round, oldest first.
+  // average entry size per round, oldest first.  R97: the oldest kept states
+  // first give up their factor epochs and export buffers (most of a kept
+  // state's bytes, PinEngine::releaseForStart); states are evicted only when
+  // no kept state has anything left to release.
   while (kept_bytes > kPinKeptBytes && !pin_kept_.empty()) {
     const size_t per = std::max<size_t>(1, kept_bytes / pin_kept_.size());
     size_t n = std::max<size_t>(1, (kept_bytes - kPinKeptBytes + per - 1) / per);
-    bool any = false;
-    while (n-- > 0 && pinEvictOldestKept()) any = true;
+    bool any = pinReleaseKept(2 * n + 16) > 0;
+    if (!any)
+      while (n-- > 0 && pinEvictOldestKept()) any = true;
     if (!any) break;
     pinRecount(cache_bytes, kept_bytes, largest);
   }

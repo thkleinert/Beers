@@ -405,6 +405,7 @@ class HighsLpBackend : public LpSolverInterface {
     // factor epoch and LP table once): last recount and peak, with the
     // epochs and tables of the peak.
     int64_t sparse_kept_dead=0, sparse_kept_evicted=0, sparse_cache_byte_evictions=0;
+    int64_t sparse_kept_released=0;  // R97: kept states released for a start (releaseForStart)
     size_t sparse_retained_bytes=0, sparse_retained_peak=0, sparse_cache_bytes_peak=0,
         sparse_kept_bytes_peak=0;
     int64_t sparse_retained_epochs=0, sparse_retained_tables=0;
@@ -737,6 +738,7 @@ class HighsLpBackend : public LpSolverInterface {
   void pinRecount(size_t& cache_bytes, size_t& kept_bytes, size_t& largest) const;
   void pinMemCheck(bool force) const;
   bool pinEvictOldestKept() const;
+  size_t pinReleaseKept(size_t n) const;
   void pinSweepKept() const;
   void pinTrimKept() const;
   // R85/R88: kept states (keepStart / releaseStart / preferStart).  A node the
@@ -744,8 +746,10 @@ class HighsLpBackend : public LpSolverInterface {
   // later (OR10x500-0.50_8: ~1200), long after the cache dropped its
   // parent's checkpoint.  Kept states sit outside pin_cache_ (whose scans
   // stay short), keyed by serial with the count of nodes that named them;
-  // at most kPinKeptBytes / PinEngine::bytesBound() of them and at most
-  // kPinKeptBytes of honest bytes (R96), the oldest keep evicted first.
+  // at most kPinKeptBytes / PinEngine::startBytes() of them and at most
+  // kPinKeptBytes of honest bytes (R96).  Over the byte bound the oldest
+  // keeps first release their factor epochs and export buffers (R97,
+  // pinReleaseKept), then the oldest keep is evicted.
   // R96 (R91 S8): keepStart sets the tag's holder; an entry whose holders
   // are all gone (no open node or stack node names it: pruned in the queue,
   // subtree closed, taken up by another worker) is released at the next
