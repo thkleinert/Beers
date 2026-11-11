@@ -1373,8 +1373,16 @@ bool HighsLpBackend::sparseWorkspace() {
     ++pin_stats_.seed_size_refusals;
     return false;
   }
-  std::shared_ptr<pinlp::PinWorkspace> ws = std::make_shared<pinlp::PinWorkspace>();
   const auto& options = highs_.getOptions();
+  // The engine reads |bound| >= kLpInfiniteBound as infinite (normBound);
+  // another infinite_bound would make it treat finite bounds as infinite or
+  // the reverse (R91 nit): no engine then.
+  if (options.infinite_bound != kLpInfiniteBound) {
+    pin_ws_refused_ = true;
+    ++pin_stats_.seed_size_refusals;
+    return false;
+  }
+  std::shared_ptr<pinlp::PinWorkspace> ws = std::make_shared<pinlp::PinWorkspace>();
   ws->ds.tolerances().primal = options.primal_feasibility_tolerance;
   ws->ds.tolerances().dual = options.dual_feasibility_tolerance;
   LpModel model;
@@ -3687,7 +3695,8 @@ bool HighsLpBackend::solveCleanLane(const LpSolveRequest& request, double native
     if (const char* e = std::getenv("HBS_PIN_CLEANUP_TOLP")) ds->tolerances().primal = std::atof(e);
     LpModel model;
     fromHighsLp(lp, model);
-    if (!ds->load(model)) {
+    // As sparseWorkspace: the engine's infinity is kLpInfiniteBound.
+    if (highs_.getOptions().infinite_bound != kLpInfiniteBound || !ds->load(model)) {
       clean_refused_ = true;
       return false;
     }

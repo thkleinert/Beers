@@ -1230,6 +1230,7 @@ class DualSimplex {
   int verifyIncremental();
   bool verifyFullPass();
   void crossCheckVerify(bool incrementalOk);
+  bool badCostEdit(const PinEdits& edits) const;
   void invalidateVerifyBase() {
     if (!vBaseValid_) return;
     vBaseValid_ = false;

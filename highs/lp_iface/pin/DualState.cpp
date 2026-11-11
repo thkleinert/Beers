@@ -74,6 +74,7 @@ const char* pinDeclineName(PinDecline reason) {
     case PinDecline::kNoModel: return "no_model";
     case PinDecline::kInterrupted: return "interrupted";
     case PinDecline::kUnprovenUnbounded: return "unproven_unbounded";
+    case PinDecline::kBadEdit: return "bad_edit";
     case PinDecline::kCount: break;
   }
   return "?";

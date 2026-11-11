@@ -234,10 +234,15 @@ class HighsNodeQueue {
   // of its side's vector and a 4-byte link; the estimate is kept as
   // measured (an upper bound) so mip_max_tree_memory stops at the same
   // queue as before.  It depends only on queue contents, so a limit on it
-  // is deterministic.
+  // is deterministic.  The slot is counted without its LpStartTag (R96, R91
+  // nit): the tag is new with the pin engine, and without it the estimate
+  // is the pre-engine one, so plain MIP stops at the same queue; the state
+  // a tag keeps alive is the LP backend's (LpSolverInterface::retainedBytes,
+  // added by HighsMipSolverData::memoryStop).
   double estimatedBytes() const {
     constexpr double kBytesPerDomchg = 72.0;
-    constexpr double kBytesPerNode = double(sizeof(OpenNode)) + 48.0;
+    constexpr double kBytesPerNode =
+        double(sizeof(OpenNode) - sizeof(LpStartTag)) + 48.0;
     return kBytesPerDomchg * double(numDomchgs) +
            kBytesPerNode * double(numNodes());
   }

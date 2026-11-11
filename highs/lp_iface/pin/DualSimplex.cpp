@@ -2506,6 +2506,11 @@ PinResult DualSimplex::solveFromBasis(const LpBasis& basis, const PinRequest& re
     finish(res, PinStatus::kUnreliable, PinDecline::kNoModel);
     return res;
   }
+  if (bounds && badCostEdit(*bounds)) {
+    state_.valid = false;
+    finish(res, PinStatus::kUnreliable, PinDecline::kBadEdit);
+    return res;
+  }
   if (artCount_ != 0) releaseAllArtificial(false);  // statuses are reinstalled
   if (phase1Active_) endPhase1(false);
   needPhase1_ = false;
@@ -2585,6 +2590,18 @@ StartDump& startDump() {
   return d;
 }
 }  // namespace
+
+// A cost edit the engine cannot take (non-finite).  The solve declines and
+// the state is dropped, so no later solve continues from the old costs
+// (R96; before, the edit was skipped silently).
+bool DualSimplex::badCostEdit(const PinEdits& edits) const {
+  for (const PinCostEdit& c : edits.costs)
+    if (!std::isfinite(c.cost)) return true;
+  if (edits.colCost)
+    for (int j = 0; j < n_; ++j)
+      if (!std::isfinite(edits.colCost[j])) return true;
+  return false;
+}
 
 PinResult DualSimplex::solve(const PinEdits& edits, const PinRequest& request) {
   StartDump& sd = startDump();
@@ -2682,6 +2699,12 @@ PinResult DualSimplex::solveWarm(const PinEdits& edits, const PinRequest& reques
   primalIters0_ = counters_.primalIterations;
   costEditSolve_ = false;
   primalPhase2Ran_ = false;
+  if (loaded_ && badCostEdit(edits)) {
+    state_.valid = false;
+    dualFeasibleKnown_ = false;
+    finish(res, PinStatus::kUnreliable, PinDecline::kBadEdit);
+    return res;
+  }
   if (!loaded_ || !state_.valid) {
     // Costs still follow the edits (the caller's cold solve recomputes d).
     if (loaded_ && edits.hasCostEdits()) {
@@ -3768,7 +3791,10 @@ bool DualSimplex::lagrangianBoundOfY(const double* yc, bool stopAtNoClaim, doubl
     err += 2 * kU * std::fabs(yi * b);
     if (relaxedBound) err += std::fabs(yi) * tolP_[size_t(n_ + i)];
   }
-  bound = claim ? L.value() - err : -kLpInf;
+  // R96 (R91 nit): the rounding of the compensated sum's value itself
+  // (at most u |L|) and of the subtraction below are charged too.
+  const double Lv = L.value();
+  bound = claim ? Lv - (err + 2 * kU * std::fabs(Lv)) : -kLpInf;
   return claim;
 }
 

@@ -39,6 +39,7 @@ enum class PinDecline : int {
   kNoModel,                   // nothing loaded / dimension mismatch
   kInterrupted,               // external interrupt flag
   kUnprovenUnbounded,         // primal phase 2: unblocked ray not verified
+  kBadEdit,                   // a non-finite cost edit (R96)
   kCount
 };
 

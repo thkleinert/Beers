@@ -288,7 +288,7 @@ PinResult PinEngine::solve(const PinEdits& edits, const PinRequest& request) {
     baseExact_ = true;
   }
   if (kind_ == kPending) {
-    claim();
+    claim();  // a pending engine always takes the workspace
     PinEdits full;
     full.full = true;
     full.colLower = edits.colLower;
@@ -303,7 +303,14 @@ PinResult PinEngine::solve(const PinEdits& edits, const PinRequest& request) {
     pending_.clear();
     base_.reset();
   } else {
-    if (ws_->owner != this) claim();
+    // A live engine owns the workspace (another engine taking it turns
+    // this one into a snapshot first); were that broken, the solve below
+    // would run on another state: decline instead (R91 nit).
+    if (ws_->owner != this && !claim()) {
+      res.status = PinStatus::kUnreliable;
+      res.reason = PinDecline::kNoFactor;
+      return res;
+    }
     res = ws_->ds.solve(edits, request);
     // Only a zero-pivot Optimal keeps the state equal to the base up to
     // bounds (no pivot, refactor, shift or flip) -- and only without cost
