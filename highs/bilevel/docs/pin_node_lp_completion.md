@@ -873,6 +873,47 @@ B&B 1.333 on a moved tree (1041 -> 1465 nodes; R64's panel had it at
 ACCEPTED; R66 (bitwise) is in the tip since `877c09eb4` and rides
 along with the next tree-changing merge.
 
+**Campaign `5efb511aa` (2026-11-11; R96, the #49 review fix list:
+honest kept-state bytes at a 512 MB budget with dead-keep release,
+dead opt-in paths and 41 knobs deleted, build-system sources, three
+tests; everything but the byte accounting bitwise; `RESULTS-5efb511aa.md`
+in both campaign dirs; archive for comparison `results-300-b4f11afab`).**
+ACCEPTED, neutral at scale. 0 stop-the-line; no instance changed status
+(139 / 138 / 139 / 138 espresso, 244 / 241 / 244 / 241 lungo);
+within-gap primal differences only between ON and OFF arms plus the
+same OR5x100-0.25_7 cell as before (4.8e-5 relative).
+
+| contrast | espresso total | espresso B&B | lungo total | lungo B&B |
+|---|---|---|---|---|
+| OFF / ON | 1.237 | 1.228 | 1.285 | 1.258 |
+| old ON / new ON | 0.999 | 1.000 | 0.998 | 0.998 |
+| old ON / new ON, solved by all | 0.998 | 0.999 | 1.001 | 1.001 |
+
+Families 0.986-1.02 everywhere that matters (OR 0.994 / 0.996, interKP
+0.994 / 0.998, xuLarge 0.986 / 1.010, neos 1.012 / 1.004; satellites
+1.38 / 1.11 at 0.016 s). Gaps at the limit are noise both ways:
+espresso (14 finite) new better 2 / worse 2 / equal 12, lungo (19) new
+better 3 / worse 5 / equal 12, geomean 1.02 / 1.05 in the new tip's
+favour; h80x6320d 0.62 -> 0.64 %, pg5_34 2.93 -> 2.99 %, l152lav-0.5
+0.06 -> 0.03 %, mod010 0.07 -> 0.07 / 0.08 %, enigma-0.9 14.29 % equal,
+cap6000 node rate 1.000. Nodes at the limit old / new 1.045 espresso /
+0.971 lungo.
+
+What the honest bytes changed. The 512 MB budget now binds where the
+old count did not: sento1.dat-50 held 6742 kept states before and 2336
+now (parent-start hits 8161 of 8161 -> 2679 of 8166) at 1.73 GB -> 0.59
+GB RSS and B&B 66.2 -> 70.9 s; OR30x100-0.50_9 8598 -> 7128 states,
+1.14 -> 0.75 GB, 112.9 -> 119.7 s; pb6, OR5x100-0.25_7 and
+OR30x100-0.50_5 the same 5-6 % at equal node counts. The honest count
+charges about 220 KB per kept state on a 90-row model (1006 factor
+epochs pinned at sento1's retained peak), which R97 sizes and repairs;
+the large-LP instances hold more states than before (h80x 317 vs 230,
+pg5 4706 vs 2353) with `mem_s` 0.4-4.6 s of 300. ic97_potential_50_50's
+0.611 is a tree change on seed 0 (seeds 1-3: 0.92-1.00 at equal
+nodes, one TL pair 0.956 vs 0.878 % gap); neos-1337307's +30 % nodes
+at the limit is seed noise (seed 3: 31717 vs 29842, gap equal; seeds
+1-2 never leave the root in either binary).
+
 **Campaign `b4f11afab` (2026-11-10; R94 relaxed Farkas test on every
 lane, the trust-unproven opt-in deleted; `RESULTS-b4f11afab.md` in
 both campaign dirs; archive for comparison `results-300-19e130bd7`).**
