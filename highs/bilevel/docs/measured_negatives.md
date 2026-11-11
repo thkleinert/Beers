@@ -2404,6 +2404,31 @@ Real in the source, with a stated reason for leaving them.
   Parked because it could not be demonstrated to bite: greedy does not fire on the instances
   tried, and repeated runs were bit-identical.
 
+**Kept parent states: what was measured and not kept (R97, 2026-11-11).**
+The honest 512 MB held 2336 sento1.dat-50 states (228 KiB each, 91 % factor epoch); the fix
+(release the epoch and the exports, `releaseForStart`) shipped, these did not:
+- *A tally bug or overcount* (checked first): none. Every engine, checkpoint, epoch and table
+  is counted once (marks, no double counting; an epoch shared with the cache is charged to the
+  cache), and RSS tracks the tally (sento1 600 MB RSS at a 556 MB retained peak, pb6 592 / 541).
+  The tally counts capacities, and those are resident: a recycled epoch keeps the largest eta
+  file it ever had (425 KB of capacity per epoch against ~132 KB of live entries on sento1,
+  347 vs 54 KB on h80x6320d). Shrinking retired epochs was not built (open item); with the
+  release the kept states no longer hold epochs under pressure.
+- *A count floor* (do not evict below N states when they are small): not needed. The bound
+  that held pg5_34_50_50 at 4700 states was the R88 count bound (512 MB / `bytesBound()`,
+  a full checkpoint and full exports per state), not the bytes; it is now 512 MB /
+  `startBytes()` and pg5 holds 10.4k.
+- *Releasing the 2n+16 oldest kept states per round, then recounting* (the first version,
+  281d8afc8): three recounts per check under pressure; cap6000-0.900000 at 15.6k kept
+  states spent mem_s 10.3 s of 300 (5efb511aa: 6.0 s) and ran 2.0-3.5 % fewer nodes on
+  seeds 0-2. Replaced by one release pass and an eviction estimated at the released size
+  in the same round, plus the checkpoint's bytes cached next to its tally mark (mem_s 5.9;
+  release 0.22 s per 120 s; seeds 0 and 2 at 0.999 / 0.992 of the nodes, seed 1 at 0.93
+  with the same gap, reproduced: a tree move, the no-release control is at 1.00 there).
+- *Releasing every keep at once* (no epoch on any kept state): not built; trees whose kept
+  bytes stay under the bound would pay a refactor per parent start for nothing.
+(`~/benchmarks/pin-node-lp-20261018/reports/R97-kept-budget.md`)
+
 **Honest kept-state bytes at 256 MB cost h80x6320d 3 % of its gap; the budget is 512 MB (R96).**
 R91 S1: the kept parent states (R88) were capped by count at 256 MB / `bytesBound()`, which
 charges neither the factor epoch a state keeps alive nor its LP table. Counted honestly

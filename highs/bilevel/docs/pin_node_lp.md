@@ -460,7 +460,8 @@ controls, and on plain-MIP and `mip-lp` runs):
   bound of every engine's `bytes()` (checkpoint, export-buffer and pending
   maxima kept by the workspace) when entries x bound fits the smallest byte
   limit, instead of visiting every entry on each insert (R96 replaced it:
-  the periodic honest recount; see the parent-start paragraph);
+  the periodic honest recount; see the parent-start paragraph; R97 deleted
+  the maxima);
 - basis statuses in one pass with a status table (the dual sign still
   decides fixed variables);
 - activation's verification-base diff as a branch-free flag pass followed
@@ -1338,7 +1339,9 @@ parent's basis came from (`LpStartTag` in `HighsNodeQueue::OpenNode`;
 `releaseStart` when the node's stack entry goes, `preferStart` when
 `installNode` takes the node up; no-ops by default).  The pin backend
 holds those states outside the checkpoint cache, at most 512 MB /
-`PinEngine::bytesBound()` of them, the oldest keep evicted first.  R96
+`PinEngine::startBytes()` of them (R97; R88-R96 divided by
+`PinEngine::bytesBound()`, a full checkpoint plus full export buffers per
+state), the oldest keep evicted first.  R96
 (R91 S1, S8): the 512 MB also bound the honest bytes of the kept states
 (the budget was 256 MB while the count was the only bound; the honest
 256 MB held a third of the parent starts on h80x6320d and cost 3 % of
@@ -1365,7 +1368,31 @@ workers' LPs, to the open-node estimate it compares with
 `mip_max_tree_memory`.  `PIN_NODE_SPARSE_CACHE` reports `retained_mb`
 (last recount), `retained_peak_mb`, `cache_peak_mb`, `kept_peak_mb`,
 the epochs and tables of the peak, `kept_dead` (released, no holder),
-`kept_evicted` (live, by the bounds) and `cache_byte_evictions`.  When
+`kept_evicted` (live, by the bounds) and `cache_byte_evictions`.
+R97: on LPs of a few hundred rows a kept state was ~90 % factor epoch
+(sento1.dat-50, 177 rows with its cuts: 228 KiB per state, of which the
+epoch 207 KiB -- eta file 425 KiB of capacity per epoch, 2.4 kept states
+per epoch --, the lean checkpoint 11.6 KiB, export buffers 7 KiB; RSS 600 MB
+against a 556 MB tally, so the bytes were real), and 512 MB held 2336
+states where the count bound alone had held 6742.  Over the byte bound
+every kept state that no cache entry or live slot shares now first gives
+up its factor mark and export buffers (`PinEngine::releaseForStart`,
+`HighsLpBackend::pinReleaseKept`, a stamp cursor skipping the records
+already released); a released start is claimed through
+`DualSimplex::activate`'s invalid-mark path (refactor from the
+checkpoint's basis, its values kept), so it is still the parent's vertex.
+The recount splits the kept bytes into released states and the rest, and
+the same round evicts the excess left at the released states' average
+size (one verifying recount, as before R97).  The count bound is 512 MB /
+`PinEngine::startBytes()` (a released lean state: engine, checkpoint and
+its status / value arrays): `bytesBound()` charged every state a full
+checkpoint and full exports and held pg5_34_50_50 at 4700 states; the
+R40 maxima it read are deleted.  The tally reads a checkpoint's bytes from
+`Checkpoint::heldBytes`, stored by `DualSimplex::checkpoint` next to the
+tally mark (one cache line per kept state; cap6000's recount 0.97 s per
+60 s at 15.6k states).  A pooled checkpoint drops its mark too (it pinned
+its epoch until reused).  `PIN_NODE_SPARSE_CACHE` adds `kept_released`.
+Measured on the R97 seed panel: `R97-kept-budget.md`.  When
 a node solve off the edit log would leave a wrong-signed unfix
 (`PinEngine::wrongSignedUnfixes`, R79's count) and the named parent is
 still held (kept or cached), it is the start; else the start stays.  The
