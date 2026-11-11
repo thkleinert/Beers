@@ -467,7 +467,7 @@ void PinMemoryTally::addTable(const LpData& lp) {
 void PinMemoryTally::addCheckpoint(const Checkpoint& cp) {
   if (!first(cp.tallyMark)) return;
   ++checkpoints;
-  const size_t b = sizeof(Checkpoint) + cp.bytes();
+  const size_t b = sizeof(Checkpoint) + (cp.heldBytes ? cp.heldBytes : cp.bytes());
   checkpointBytes += b;
   bytes += b;
   addTable(cp.lp);

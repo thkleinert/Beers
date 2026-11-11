@@ -188,6 +188,9 @@ struct Checkpoint {
   uint64_t generation = 0;  // DualSimplex generation (model/seed)
   uint64_t stamp = 0;       // unique per checkpoint() call of one DualSimplex
   mutable uint64_t tallyMark = 0;  // PinMemoryTally (R96)
+  // bytes() as written by DualSimplex::checkpoint (0: not known), read by
+  // the tally next to its mark (R97: one cache line per kept state).
+  size_t heldBytes = 0;
   // Iterations since x and d were last computed from a factor, at the
   // checkpoint (R67: activation of an epoch past the update cap).
   int sinceFresh = 0;
