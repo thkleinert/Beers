@@ -3073,6 +3073,7 @@ void DualSimplex::checkpoint(Checkpoint& cp) {
   cp.mark = factor_.mark();
   cp.lp = lp_;
   cp.generation = generation_;
+  cp.heldBytes = cp.bytes();
   ++counters_.checkpoints;
 }
 

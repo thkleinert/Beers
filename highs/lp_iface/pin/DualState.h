@@ -188,14 +188,18 @@ struct Checkpoint {
   uint64_t generation = 0;  // DualSimplex generation (model/seed)
   uint64_t stamp = 0;       // unique per checkpoint() call of one DualSimplex
   mutable uint64_t tallyMark = 0;  // PinMemoryTally (R96)
+  // bytes() as written by DualSimplex::checkpoint (0: not known), read by
+  // the tally next to its mark (R97: one cache line per kept state).
+  size_t heldBytes = 0;
   // Iterations since x and d were last computed from a factor, at the
   // checkpoint (R67: activation of an epoch past the update cap).
   int sinceFresh = 0;
   bool valid() const { return state.valid; }
+  // Bytes of a lean checkpoint of an n x m LP without difference lists.
+  static size_t leanBytes(int n, int m) { return (size_t(n) + size_t(m)) * (1 + 2 * 8) + size_t(m) * (4 + 8); }
   size_t bytes() const {
     if (!lean) return state.bytes() + 12 * baseCostIdx.size();
-    const size_t nm = size_t(state.n) + size_t(state.m);
-    return nm * (1 + 2 * 8) + size_t(state.m) * (4 + 8) +
+    return leanBytes(state.n, state.m) +
            4 * (state.infeasList.size() + state.shifted.size() + state.wrongSign.size()) +
            20 * boundIdx.size() + 12 * costIdx.size() + 8 * infeasValue.size() +
            12 * baseCostIdx.size();

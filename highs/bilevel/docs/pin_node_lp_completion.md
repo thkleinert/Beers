@@ -1795,6 +1795,31 @@ and the row-wise A21 copy (interKP 2.1 %); code placement moves a
 build phase by up to 10 % in the lab, a loop-alignment flag for the
 pin sources was not tried. The lab and shadow patches are in
 `r86/lab/` and `r86/scripts/`.
+R97 (`R97-kept-budget.md`, three commits, tree-changing, no knobs):
+the honest 512 MB of R96 held 2336 kept parent states on sento1.dat-50
+(6742 before R96; parent starts 2679 of 8166 triggers instead of all),
+because a kept state of a 177-row LP was 228 KiB: factor epoch 207 KiB
+(eta file 425 KiB of capacity per epoch for ~132 KiB of entries, 2.4
+states per epoch), lean checkpoint 11.6 KiB, exports 7 KiB. The tally is not wrong (no
+double counting; RSS 600 MB against a 556 MB peak tally). Over the bound
+every kept state no cache entry shares now gives up its factor mark and
+export buffers (`PinEngine::releaseForStart`) and refactors from its
+checkpoint's basis when claimed; states are evicted at the released size
+only after that. The count bound divides by a released state's bytes
+(`PinEngine::startBytes`; the R40 maxima behind `bytesBound` are
+deleted), a checkpoint caches its bytes next to its tally mark, a pooled
+checkpoint drops its mark. Seed panel (seeds 0-2, 300 s, 5efb511aa vs
+tip): B&B sento1 0.947, pb6 0.945, OR30x100-0.50_5 0.917, OR30x100-0.50_9
+0.859, OR5x100-0.25_7 0.854 (3 of 3 seeds each, all parent triggers
+served); h80x6320d gap 0.640 -> 0.582 % on 3 of 3 (861 kept instead of
+317, RSS 0.925); mod010 and cap6000 gaps equal; pg5_34_50_50 gap
+3.06 -> 3.12 % (3 of 3, reproduced, the same direction with the release
+switched off: a tree move); neos-1337307 seed 0 0.86 of the nodes at the
+same dual bound (reproduced; the no-release control moves its tree by
++15 %). mem_s falls everywhere (OR5x100 2.9 -> 1.0 s, pg5 4.5 -> 2.2);
+RSS within 5 % except OR5x100 +13 % (32k lean states). Open: retired
+epochs keep their largest eta capacity (3-6x the live entries), which
+the cache still pays.
 R96 (`R96-pr49-fixes.md`, the R91 fix list for PR #49, owner
 decision 2026-11-10; eight commits plus the manager's budget commit):
 Meson and Bazel source lists and the `execinfo` guard (R91 S6, S7;
