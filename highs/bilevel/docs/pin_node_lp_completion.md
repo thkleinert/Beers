@@ -873,6 +873,52 @@ B&B 1.333 on a moved tree (1041 -> 1465 nodes; R64's panel had it at
 ACCEPTED; R66 (bitwise) is in the tip since `877c09eb4` and rides
 along with the next tree-changing merge.
 
+**Campaign `1f54cae28` (2026-11-11; R97 lean kept starts: over the
+512 MB kept-state budget a parent state releases its factor epoch and
+export buffers before any is evicted and refactors from its own basis
+when claimed, count bound = budget / released size; tree-changing where
+the budget binds; `RESULTS-1f54cae28.md` in both campaign dirs; archive
+for comparison `results-300-5efb511aa`).** ACCEPTED. 0 stop-the-line;
+one status change (ic97_potential_50_50 lungo, Optimal 230 s ->
+time limit at 0.35 %, below); within-gap primal differences only
+between ON and OFF arms (the OR5x100-0.25_7 ON-vs-old-ON difference of
+the last two campaigns is gone).
+
+| contrast | espresso total | espresso B&B | lungo total | lungo B&B |
+|---|---|---|---|---|
+| OFF / ON | 1.240 | 1.227 | 1.286 | 1.260 |
+| old ON / new ON | 1.004 | 1.001 | 1.003 | 1.002 |
+| old ON / new ON, solved by all | 1.005 | 1.001 | 1.003 | 1.003 |
+
+What the campaign of `5efb511aa` had lost where the honest budget bound
+is back, as the R97 panel said: OR family 1.024 (OR30x100-0.50_7 1.20,
+OR5x100-0.25_7 1.19, OR30x100-0.50_9 1.18, OR30x100-0.50_5 1.09,
+OR5x100-0.25_5 1.09, sento1.dat-50 1.075, pb6.dat-50 1.066; every
+parent trigger served, `kept_released` in the ON logs), xuLarge 1.026
+espresso / 1.001 lungo, the other families 0.98-1.01. Gaps at the limit:
+espresso (14 finite) new better 3 / worse 1 / equal 12, lungo (19) 4 /
+4 / 12; h80x6320d 0.64 -> 0.58 % (861 kept states instead of 317),
+nw04 0.53 -> 0.47 % (0.55 -> 0.50 espresso), air05-0.5 7.03 -> 6.97 %,
+pg5_34 2.99 -> 3.10 % (the panel's tree move, 3 of 3 seeds there),
+l152lav-0.5 0.03 -> 0.06 % (0.06 -> 0.09 espresso), mod010, cap6000,
+enigma-0.9, sp97ar / sp98ic equal; node rate at the limit old / new
+0.969 espresso / 1.012 lungo.
+
+Watch: the ic97_potential pair. Seed 0 (both families) `_0_100`
+320215 -> 423741 nodes (B&B 0.685) and `_50_50` 1122380 nodes solved ->
+1541635 at the limit; served parent starts 6858 of 10183 -> 11965 of
+12102 on `_0_100`, so this is the parent-vertex start steering the tree,
+not overhead. Seeds 1-5 against a `5efb511aa` build
+(`~/benchmarks/pin-node-lp-20261018/seed97b/`): `_0_100` 1.066 /
+0.813 / 0.829 / 0.944 and one time-limited pair 1.15 -> 1.37 % gap;
+`_50_50` 0.724 / 1.13 / 1.00 (identical tree) and two time-limited
+pairs, 0.878 % equal and 0.502 -> 0.677 %. Worse on 6 of 10 pairs,
+better on 2, equal on 2: a weak seed-robust lean (about 0.91 on the
+solved pairs) inside a family whose seed swings reach 2.7x, taken
+against the OR cells and h80x. The open question is R88's, not R97's:
+on ic97 the parent's vertex is a worse start than the cache's nearest
+checkpoint, and R97 only serves more of them.
+
 **Campaign `5efb511aa` (2026-11-11; R96, the #49 review fix list:
 honest kept-state bytes at a 512 MB budget with dead-keep release,
 dead opt-in paths and 41 knobs deleted, build-system sources, three
