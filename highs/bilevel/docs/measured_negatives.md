@@ -2434,6 +2434,30 @@ Real in the source, with a stated reason for leaving them.
   Parked because it could not be demonstrated to bite: greedy does not fire on the instances
   tried, and repeated runs were bit-identical.
 
+**Making ic97_potential's trees start-independent, and a degeneracy gate for the parent start (R98, 2026-11-12).**
+The ic97 pair lost to R97 (seed 0 `_0_100` 320215 -> 423741 nodes; clean 5efb511aa vs f62aad5a1, seeds 0-9: B&B 1.10
+over 9 solved `_0_100` seeds, two `_50_50` seeds Optimal -> time limit). The node LPs are 81-90 % dual degenerate (share
+of nonbasic finite-range variables at |d| < 1e-9): cold solves from the parent's and from the stay start's basis reach the
+same objective and a different vertex at 100 % of 11813 parent starts. Seed 0 diverges once by noise (`_0_100`: a lean
+claim refactors where the full state did not, x moves in the last bits, a 3-way exact tie of the cleaned-dual rerank
+score picks another pair 750 solves later) and once by the vertex (`_50_50`: parent held in one arm only, same objective,
+other basis). Measured and not kept:
+- *Forced face lane* (`mip_complementarity_branching_point=face`; auto keeps it off on ic97, face/vertex violated pairs
+  0.61-0.83 < 1.05): 0 differing canonical points over 13 differing vertices, but the trees still diverge through the
+  duals and pruning, and all four seed-0 runs hit 300 s (default 74-108 s / 230 s-TL).
+- *A tolerance tie-break in the rerank*: not built; it closes only the noise path (2 % / 12.5 % of `_0_100` / `_50_50`
+  branchings are exact ties), the vertex path remains.
+- *No parent start at all*: ic97 seeds 0-9 `_0_100` 0.699 (7 better / 2 worse), `_50_50` s0 / s4 time limit -> 28 / 60 s
+  but s3 / s5 / s6 1.22-1.68; elsewhere the parent start is R88's large gain (OR 0.50 cells 0.640).
+- *Parent only at >= 2 / >= 4 wrong-signed unfixes*: `_0_100` 0.800 / 0.757, `_50_50` 1.09 / 1.03; the panel cells have
+  6-97 % of their triggers at <= 3.
+- *Keep the start when the sampled dual degeneracy is >= 0.78* (branch feat/pin-node-lp-r98, prototype commit): census
+  of 191 instances (seed 0, 30 s) puts only ic97, enigma-0.9, neos-950242 and ns1688347 above (next neos-1337307
+  0.743-0.750, OR cells 0.60-0.65); ic97 seeds 0-5 as the no-parent screen (`_0_100` 0.673), R97 panel seeds 0-2 bitwise
+  where Optimal (geomean 1.000), but enigma-0.9 loses a unit of dual bound at 300 s on 2 of 3 seeds (6 -> 5, gap
+  14.3 -> 28.6 %, reproduced). Not seed-robust on `_50_50`, a loss on enigma-0.9: not shipped.
+(`~/benchmarks/pin-node-lp-20261018/reports/R98-ic97-parent-start.md`)
+
 **Kept parent states: what was measured and not kept (R97, 2026-11-11).**
 The honest 512 MB held 2336 sento1.dat-50 states (228 KiB each, 91 % factor epoch); the fix
 (release the epoch and the exports, `releaseForStart`) shipped, these did not:

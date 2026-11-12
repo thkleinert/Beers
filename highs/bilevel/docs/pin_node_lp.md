@@ -1432,6 +1432,18 @@ lose their parents: OR10x250-0.50_1 815 held of 1037, OR 0.949, h80x
 0.738 %); restoring tag misses of `setBasis` from kept states (rare,
 62-69 per OR10x500 run, but it moved cap6000's tree).
 
+**Parent starts on dual-degenerate node LPs (R98, 2026-11-12).** On ic97_potential 81-90 % of the
+nonbasic finite-range variables of a node LP have a zero reduced cost: every start (parent, stay, even the
+same basis refactored) lands on another optimal vertex at the same objective, and the parent's vertex
+keeps the parent's violated pairs (9.3 candidates at the next branching against 6.6-8.0 after a stay
+start). Which start a trigger takes therefore moves the tree, not its cost (parent starts 13.6
+iterations per solve against 38-43 for staying; the R97 rise from 4.05 to 4.93 iterations per node sits
+in the continuation and restore classes of the moved tree). The face lane is off there (auto) and, when
+forced, aligns the branching point but not the tree. No rule was found that keeps the parent's gains
+elsewhere and the stay start's gains on ic97 without a loss (enigma-0.9 for the degeneracy gate):
+`measured_negatives.md`, R98 entry. Note for old-vs-new checks: a worktree checked out to a new commit
+without a rebuild keeps its old library (the R97 seed check on seeds 1-5 ran a pre-R96 build).
+
 ## Sleeping retired factor epochs (R99, 2026-11-12)
 
 A factor epoch (`FactorEpoch`: the minor LU, the epoch maps, the eta file
