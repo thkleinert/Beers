@@ -21,6 +21,36 @@ very file's predecessors.
 
 ## 1. Approaches measured and rejected
 
+### Epoch overcapacity: what did not ship (R99, 2026-11-12)
+
+Shipped: retired factor epochs pinned by checkpoints sleep at the memory
+check, bitwise (see [pin_node_lp.md](pin_node_lp.md#sleeping-retired-factor-epochs-r99-2026-11-12);
+report `~/benchmarks/pin-node-lp-20261018/reports/R99-epoch-shrink.md`). Not kept:
+- *The honest smaller tally for the bounds.* The kept-state byte bound binds on 9 of
+  the 10 R99 panel instances (all but air05; sento1 5 checks over 512 MB, pg5 314) and the
+  cache byte bound on air05 (40 byte evictions) and mod010 (520), so a tally that shrinks
+  with the sleeps moves trees. Measured as a note (bounds on the resident bytes, seed 0):
+  sento1.dat-50 / pb6.dat-50 / OR30x100-0.50_9 nodes 152652 / 85737 / 362440 against
+  152480 / 85601 / 367136, B&B 1.009 / 1.022 / 1.017, max RSS 626 / 389 / 723 MB against
+  the tip's 585 / 531 / 727 (the budget fills with more kept states: pb6 releases 0 instead
+  of 3744); the tip already serves every parent start there (8101 of 8101 on sento1).
+  Nothing to gain on these three.
+- *Sleeping at retirement* (every marked epoch when it stops being current, the first
+  version): 52k sleeps and 47k wakes on sento1 against 11k / 6k at the memory check, sleep +
+  wake 5.0 G cycles against 1.05 G at the same resident peak; B&B 1.019 sento1, 1.018 pb6.
+- *Waking a reused epoch with its entries and zero-filled buffers* (the second version):
+  the build resets the file, so the copy is wasted and the fill touches every page of the
+  capacity again; B&B 1.011 / 1.012 sento1 seeds 0-1, 1.012 / 1.002 pb6 (now 0.994 / 1.006,
+  1.004 / 0.995).
+- *Premise measured false:* R97 read h80x6320d's 263 MB of cache as mostly eta-file
+  overcapacity (347 KB capacity per epoch for 54 KB live). At its retained peak (seed 0) the
+  78 epochs hold 158 MB, of which eta and row pools 10.7 MB (3.0 MB live); the rest is the
+  minor LU (54 MB, 46 live), the m-sized row-list heads (11 MB) and the epoch maps. Sleeping
+  frees 8 MB there (RSS 2402 -> 2359 MB on seed 0, within noise).
+- *Not addressed:* the minor LU's capacity on reused epochs (sento1 27 MB for 20 live at the
+  peak, h80x 54 / 46) and the m-sized row-list heads of the row index; both are rebuilt or
+  needed by every build, so shrinking them costs a reallocation per reuse.
+
 ### Nearer-start repair on h80x6320d: what did not ship (R88, 2026-11-10)
 
 Shipped: the parent start for queued pair-tree nodes, replacing R79's
@@ -2412,8 +2442,9 @@ The honest 512 MB held 2336 sento1.dat-50 states (228 KiB each, 91 % factor epoc
   cache), and RSS tracks the tally (sento1 600 MB RSS at a 556 MB retained peak, pb6 592 / 541).
   The tally counts capacities, and those are resident: a recycled epoch keeps the largest eta
   file it ever had (425 KB of capacity per epoch against ~132 KB of live entries on sento1,
-  347 vs 54 KB on h80x6320d). Shrinking retired epochs was not built (open item); with the
-  release the kept states no longer hold epochs under pressure.
+  347 vs 54 KB on h80x6320d). Shrinking retired epochs was not built in R97; with the
+  release the kept states no longer hold epochs under pressure. (R99 built the bitwise
+  form, retired epochs that sleep; see the R99 entry.)
 - *A count floor* (do not evict below N states when they are small): not needed. The bound
   that held pg5_34_50_50 at 4700 states was the R88 count bound (512 MB / `bytesBound()`,
   a full checkpoint and full exports per state), not the bytes; it is now 512 MB /
