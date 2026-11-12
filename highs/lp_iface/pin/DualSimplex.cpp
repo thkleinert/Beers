@@ -334,7 +334,10 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_POLISH")) polishFraction = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_HARRIS_RAMP")) harrisRamp = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_PERTURB_MAX_ROWS")) perturbMaxRows = std::atoi(e);
-  if (const char* e = std::getenv("HBS_PIN_PERTURB_FREE")) perturbFreeAbort = std::atoi(e);
+  if (const char* e = std::getenv("HBS_PIN_PERTURB_FREE")) {
+    const int mode = std::atoi(e);
+    if (mode == 4 || mode == 5) perturbFreeAbort = mode;
+  }
   if (const char* e = std::getenv("HBS_PIN_PERTURB_FREE_SHARE")) perturbFreeShare = std::atof(e);
   if (const char* e = std::getenv("HBS_PIN_PERTURB_FREE_MIN")) perturbFreeMin = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_RESTORE_VERIFY")) restoreKeepsVerifyBase = std::atoi(e) != 0;
@@ -373,8 +376,6 @@ DualSimplex::DualSimplex() {
   if (const char* e = std::getenv("HBS_PIN_TIE_PINNED_ROWS")) tiePinnedMinRows = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_TIE_PINNED_MAX_SHIFTS")) tiePinnedMaxShifts = std::atoi(e);
   if (const char* e = std::getenv("HBS_PIN_TIE_PINNED_MAX_FREE")) tiePinnedMaxFree = std::atoi(e);
-  if (const char* e = std::getenv("HBS_PIN_PERTURB_SEED"))
-    perturbSeed = uint64_t(std::strtoull(e, nullptr, 10));
   // M4e kernel knobs.
   if (const char* e = std::getenv("HBS_PIN_DRIFT_LOG")) driftLog = std::atoi(e) != 0;
   if (const char* e = std::getenv("HBS_PIN_DRIFT_RELATIVE")) driftRelative = std::atof(e);
@@ -430,7 +431,7 @@ bool DualSimplex::load(const LpModel& model, std::string* why) {
       std::fprintf(stderr, "pinlp perturbation xi in [%.6g, %.6g] (mean |c| %.6g) m=%d n=%d\n", perturbXiMin_,
                    perturbXiMax_, meanAbs, m_, n_);
   }
-  rng_ = 0x2545F4914F6CDD1Dull ^ (perturbSeed * 0x9e3779b97f4a7c15ull);
+  rng_ = 0x2545F4914F6CDD1Dull;
   if (rng_ == 0) rng_ = 1;
   if (const char* e = std::getenv("HBS_PIN_MAX_UPDATES")) tol_.maxUpdates = std::max(1, std::atoi(e));
   if (const char* e = std::getenv("HBS_PIN_DENSE_SWITCH")) tol_.denseSwitch = std::atof(e);  // R7 A/B
@@ -4257,7 +4258,7 @@ void DualSimplex::perturbMagEntry(int j) {
     return;
   }
   const double c = std::fabs(baseCost_[size_t(j)]);
-  uint64_t h = (perturbSeed + 1) * 0x9e3779b97f4a7c15ull ^ (uint64_t(j) * 0xbf58476d1ce4e5b9ull);
+  uint64_t h = 0x9e3779b97f4a7c15ull ^ (uint64_t(j) * 0xbf58476d1ce4e5b9ull);
   h ^= h >> 31;
   h *= 0x94d049bb133111ebull;
   h ^= h >> 29;
@@ -4270,7 +4271,7 @@ void DualSimplex::perturbMagEntry(int j) {
 
 void DualSimplex::perturbMagRefresh() {
   if (perturbMagValid_ && perturbMag_.size() == size_t(n_) && perturbMagKey_[0] == perturbXiMax_ &&
-      perturbMagKey_[1] == entryPerturbMultiplier && perturbMagSeed_ == perturbSeed &&
+      perturbMagKey_[1] == entryPerturbMultiplier &&
       perturbMagNnz_ == lp_.numNz()) {
     if (!perturbCandValid_) {
       perturbCand_.clear();
@@ -4284,7 +4285,6 @@ void DualSimplex::perturbMagRefresh() {
   for (int j = 0; j < n_; ++j) perturbMagEntry(j);
   perturbMagKey_[0] = perturbXiMax_;
   perturbMagKey_[1] = entryPerturbMultiplier;
-  perturbMagSeed_ = perturbSeed;
   perturbMagNnz_ = lp_.numNz();
   perturbMagValid_ = true;
   perturbCand_.clear();
@@ -4323,7 +4323,7 @@ void DualSimplex::perturbAtEntry(bool repair) {
   };
   rowRhs_.clear();
   bool deltaReady = false;  // alphaRow_ holds the d change of the basic shifts
-  if (perturbFreeAbort >= 1 && perturbFreeAbort <= 4) {
+  if (perturbFreeAbort == 4) {
     // R2: the reference solver never perturbs free columns, and when its
     // perturbation turns a nonbasic free column dual infeasible it goes to
     // dual phase 1, which ends "unbounded" and removes the perturbation:
@@ -4352,7 +4352,7 @@ void DualSimplex::perturbAtEntry(bool repair) {
         rho_.clear();
         rowRhs_.clear();
         perturbFreeAborted_ = true;
-        if (perturbFreeAbort >= 3) perturbFreeSticky_ = true;
+        perturbFreeSticky_ = true;
         ++counters_.perturbFreeAborts;
         return;
       }
@@ -4432,7 +4432,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
   logEntryCold_ = coldEntry_;
   perturbFreeAborted_ = false;
   const bool freeSticky = (perturbFreeAbort >= 4 && perturbFreeStructural_) ||
-                          ((perturbFreeAbort == 3 || perturbFreeAbort == 4) && perturbFreeSticky_);
+                          (perturbFreeAbort == 4 && perturbFreeSticky_);
   if (freeSticky && entryPerturb && s.valid && !s.infeasList.empty()) {
     perturbFreeAborted_ = true;  // as dropped: no tie ladder either
     ++counters_.perturbFreeSkips;
@@ -4851,7 +4851,7 @@ PinResult DualSimplex::iterate(const PinRequest& req, PinResult res) {
     const double candTol = tol_.candidate;
     const double harrisF = harrisRamp ? 0.5 + 0.49 * std::min(itersSinceRefactor_, 100) / 100.0 : 0.99;
     bool ties = perturbTies && degenerateSteps_ >= perturbAfterDegenerate &&
-                !(perturbFreeAbort >= 2 && perturbFreeAborted_) && !tieLadderOff_;
+                !(perturbFreeAbort >= 4 && perturbFreeAborted_) && !tieLadderOff_;
     const bool pinGate = ties && tiePinnedGate && (tiePinnedMinRows <= 0 || m_ >= tiePinnedMinRows);
     bool ladderDone = false;
     if (pinGate) {

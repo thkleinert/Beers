@@ -695,7 +695,7 @@ void testPhase1Release() {
   }
 }
 
-// R2 HBS_PIN_PERTURB_FREE: the entry perturbation of the basic zero-cost
+// R2 HBS_PIN_PERTURB_FREE (modes 0, 4, 5): the entry perturbation of the basic zero-cost
 // column x1 moves y_0 and turns the nonbasic free column x0 dual
 // infeasible; with the knob the perturbation is dropped for the solve (the
 // reference solver's found-free -> phase-1-unbounded -> cleanup outcome),
@@ -708,10 +708,12 @@ void testPerturbFreeAbort() {
   A.at(1, 0) = 1;
   A.at(1, 2) = 1;
   LpModel md = toModel(A, {0, 0, 1}, {-inf, 0, 0}, {inf, 10, 10}, {1, 2}, {1, inf});
-  for (int mode : {0, 1, 2, 5}) {
+  for (int mode : {0, 4, 5}) {
     DualSimplex ds;
     ds.perturbFreeAbort = mode;
-    ds.perturbFreeMin = 1;  // mode 5: one free column of three is enough
+    // mode 5: one free column of three is enough; mode 4 is left to its
+    // per-solve gate (default threshold of 100 free columns).
+    if (mode != 4) ds.perturbFreeMin = 1;
     ds.perturbFreeShare = 0.1;
     ds.perturbColdSolves = true;  // perturb this (cold) entry
     ds.entryPerturb = true;

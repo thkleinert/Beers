@@ -1903,8 +1903,11 @@ decision; what the accepted campaign held: parent starts 1410 vs
 1308, RSS 1.41 vs 1.36 GB, gap 0.662 vs 0.650). Open: the stale #49
 description and the rebase (owner's landing order), the R95 scan
 measure and 0.4 probe to carry onto #49 at that rebase, the enigma-0.5
-decline cost, `HBS_PIN_PERTURB_FREE` modes 0-3 and `_SEED`,
-`HBS_FACE_CANON_ITERS` (its test lives on #53).
+decline cost, `HBS_FACE_CANON_ITERS` (its test lives on #53).
+R100 (2026-11-12, owner decision) deleted the measured-dead
+`HBS_PIN_PERTURB_FREE` modes 1-3 (only 4 and 5 are read; 0 stays the
+lane's programmatic off) and `HBS_PIN_PERTURB_SEED`; default behaviour
+bitwise.
 R94 (`R94-strict-farkas.md`, tree-changing, no knobs; owner decision
 2026-11-10): the relaxed Farkas test (infeasible even with every bound
 relaxed by tolP, the rule the cleanup lane already used) is now the

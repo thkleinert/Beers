@@ -644,8 +644,7 @@ class DualSimplex {
   // measured-negative variants (all structurals, uniform magnitudes,
   // scaled units, Koberstein's sign rules, density weights) were removed
   // in R96 (solver_options.md, Removed options).
-  // Environment: HBS_PIN_PERTURB=0 off; HBS_PIN_PERTURB_SEED=<k>,
-  // HBS_PIN_PERTURB_TIES=0 (ladder off).  entryPerturbMultiplier is a test
+  // Environment: HBS_PIN_PERTURB=0 off; HBS_PIN_PERTURB_TIES=0 (ladder off).  entryPerturbMultiplier is a test
   // setter (HBS_PIN_PERTURB_MULT, measured neutral in A3, removed in R96).
   bool entryPerturb = true;
   double entryPerturbMultiplier = 1.0;
@@ -674,18 +673,21 @@ class DualSimplex {
   // iterations, neos-1337307 gap 0.863 -> 0.886 %).  HBS_PIN_PERTURB_MAX_ROWS=
   // 10000 restores the old gate.
   int perturbMaxRows = 5000;
-  // R2 (HBS_PIN_PERTURB_FREE): 1 = no entry perturbation in a solve where
-  // it would turn a nonbasic free column dual infeasible (the reference
-  // solver's outcome: found-free -> phase 1 unbounded -> perturbation
-  // removed); 2 = also no tie ladder in such a solve; 3 = 2, and after
-  // the first such solve the LP runs without entry perturbation and tie
-  // ladder (sticky until the next load); 4 = 3, and an LP whose free
-  // structurals are at least perturbFreeShare of its columns and at least
-  // perturbFreeMin is unperturbed from the load on (the reference solver
-  // runs air04 / air05 node LPs unperturbed: every sampled record goes
-  // found-free -> phase 1 unbounded -> cleanup); 5 = only the structural
-  // rule of 4 (no per-solve check: the per-solve drop changed enigma's
-  // whole-solver trees, 6 free columns, nodes 26-33k -> 36-51k).
+  // R2 (HBS_PIN_PERTURB_FREE, values 4 and 5 only; modes 0-3 were
+  // measured dead and their selectable paths removed in R100; 0 stays as
+  // the programmatic off the cleanup lane and the tests set).
+  // 4 = no entry perturbation and no tie ladder in a solve where the
+  // perturbation would turn a nonbasic free column dual infeasible (the
+  // reference solver's outcome: found-free -> phase 1 unbounded ->
+  // perturbation removed), after the first such solve the LP runs without
+  // entry perturbation and tie ladder (sticky until the next load), and
+  // an LP whose free structurals are at least perturbFreeShare of its
+  // columns and at least perturbFreeMin is unperturbed from the load on
+  // (the reference solver runs air04 / air05 node LPs unperturbed: every
+  // sampled record goes found-free -> phase 1 unbounded -> cleanup);
+  // 5 = only the structural rule of 4 (no per-solve check: the per-solve
+  // drop changed enigma's whole-solver trees, 6 free columns, nodes
+  // 26-33k -> 36-51k).
   // DEFAULT 5 (R2 replay tree vs 0: air04 0.64, air05 0.46, every other
   // trace bitwise unchanged; gate-instance trees identical).
   int perturbFreeAbort = 5;
@@ -824,7 +826,6 @@ class DualSimplex {
   bool logEntryCold_ = false;
   int logEntryInfeas_ = 0;
   int64_t logEntryShifts_ = 0;
-  uint64_t perturbSeed = 0;
   bool perturbTies = true;
   double perturbScale = 100.0;
   // R2: tie-ladder scale on the LPs the size gate leaves without entry
@@ -1570,7 +1571,6 @@ class DualSimplex {
   std::vector<double> perturbMag_;
   bool perturbMagValid_ = false;
   double perturbMagKey_[2] = {0, 0};  // xi_max, multiplier of the cache
-  uint64_t perturbMagSeed_ = 0;
   int64_t perturbMagNnz_ = -1;
   void perturbMagEntry(int j);
   // R45: the structurals with perturbMag_ != 0 in ascending order (the
@@ -1588,7 +1588,7 @@ class DualSimplex {
   int degenerateSteps_ = 0;
   bool tieLadderEngaged_ = false;
   bool perturbFreeAborted_ = false;  // R2: this solve's entry perturbation was dropped
-  bool perturbFreeSticky_ = false;      // R2: a per-solve drop happened in this LP (modes 3, 4)
+  bool perturbFreeSticky_ = false;      // R2: a per-solve drop happened in this LP (mode 4)
   bool perturbFreeStructural_ = false;  // R2: free-column density rule holds (modes 4, 5)
   int numFreeColumns_ = 0;
   int64_t lastCutoffCheck_ = -1000000;
