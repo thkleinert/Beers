@@ -406,6 +406,13 @@ class HighsLpBackend : public LpSolverInterface {
     // epochs and tables of the peak.
     int64_t sparse_kept_dead=0, sparse_kept_evicted=0, sparse_cache_byte_evictions=0;
     int64_t sparse_kept_released=0;  // R97: kept states released for a start (releaseForStart)
+    // R99: resident bytes (sleeping epochs at what they hold; the figures
+    // above count them awake, as the bounds do): peak of all and of the
+    // cache; epoch sleeps / wakes, the bytes the sleeps stopped holding and
+    // their giga-cycles (HBS_PIN_TIMERS=1 only).
+    size_t sparse_resident_peak=0, sparse_cache_resident_peak=0;
+    int64_t sparse_epoch_sleeps=0, sparse_epoch_wakes=0;
+    double sparse_sleep_released_mb=0, sparse_sleep_gcycles=0, sparse_wake_gcycles=0;
     size_t sparse_retained_bytes=0, sparse_retained_peak=0, sparse_cache_bytes_peak=0,
         sparse_kept_bytes_peak=0;
     int64_t sparse_retained_epochs=0, sparse_retained_tables=0;

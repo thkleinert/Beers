@@ -873,6 +873,25 @@ B&B 1.333 on a moved tree (1041 -> 1465 nodes; R64's panel had it at
 ACCEPTED; R66 (bitwise) is in the tip since `877c09eb4` and rides
 along with the next tree-changing merge.
 
+**R99 epoch sleep (2026-11-12; bitwise, not yet in a campaign).** A
+recycled factor epoch kept the capacity of the largest eta and row pool
+it ever held (sento1.dat-50: 334 MB of its 491 MB of pinned epochs at the
+retained peak, pb6.dat-50 305 of 474, OR30x100-0.50_9 194 of 307). A
+retired epoch still pinned by checkpoints now sleeps at the memory check
+(live entries only) and wakes into buffers of exactly its old capacities,
+and the bounds keep reading the awake bytes, so every decision is the
+tip's: the kept-state byte bound binds on 9 of the 10 panel instances and
+the cache byte bound on air05 and mod010. Panel (seeds 0-1, time-limited
+cells node-limited): all runs identical to `f62aad5a1`; max RSS sento1
+587 -> 342 MB, pb6 531 -> 293, OR30x100-0.50_9 730 -> 582, OR5x100-0.25_7
+1009 -> 943, air05 228 -> 213, large LPs within 1-3 %; B&B 1.002 on the
+11 solved cells (sleep / wake 0.13-0.47 % of B&B, booked in `mem_s`).
+The tree-changing form (bounds on the resident bytes: more kept states
+in the same 512 MB) was measured on three cells as a note and moved
+trees at B&B 1.009-1.022 with no parent start to win back
+(`measured_negatives.md`; `R99-epoch-shrink.md`). Rides with the next
+campaign.
+
 **Campaign `1f54cae28` (2026-11-11; R97 lean kept starts: over the
 512 MB kept-state budget a parent state releases its factor epoch and
 export buffers before any is evicted and refactors from its own basis

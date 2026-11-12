@@ -1373,7 +1373,8 @@ R97: on LPs of a few hundred rows a kept state was ~90 % factor epoch
 (sento1.dat-50, 177 rows with its cuts: 228 KiB per state, of which the
 epoch 207 KiB -- eta file 425 KiB of capacity per epoch, 2.4 kept states
 per epoch --, the lean checkpoint 11.6 KiB, export buffers 7 KiB; RSS 600 MB
-against a 556 MB tally, so the bytes were real), and 512 MB held 2336
+against a 556 MB tally, so the bytes were real; R99 puts that capacity of
+the retired epochs to sleep, bitwise: see the R99 section), and 512 MB held 2336
 states where the count bound alone had held 6742.  Over the byte bound
 every kept state that no cache entry or live slot shares now first gives
 up its factor mark and export buffers (`PinEngine::releaseForStart`,
@@ -1430,6 +1431,65 @@ regime); keeps only from the first trigger on (nodes queued before it
 lose their parents: OR10x250-0.50_1 815 held of 1037, OR 0.949, h80x
 0.738 %); restoring tag misses of `setBasis` from kept states (rare,
 62-69 per OR10x500 run, but it moved cap6000's tree).
+
+## Sleeping retired factor epochs (R99, 2026-11-12)
+
+A factor epoch (`FactorEpoch`: the minor LU, the epoch maps, the eta file
+and its row index) is recycled through the spare list and the epoch pool
+(R71), and a recycled epoch keeps the capacity of the largest eta pool and
+row pool it ever held.  The row pool never compacts (a growing row list
+moves to the pool's end, R57), so on small LPs it holds 6-7x its live
+entries.  At the retained peak of the tip (`f62aad5a1`, seed 0) the eta
+and row pools of the tallied epochs held, capacity / live: sento1.dat-50
+65 / 35 + 352 / 49 MB of 491 MB of epochs (943 epochs), pb6.dat-50 71 / 35
++ 320 / 51 of 474, OR30x100-0.50_9 42 / 22 + 205 / 32 of 307; air05-0.1
+39 MB over the live entries, OR5x100-0.25_7 31, nw04-0.1 25, h80x6320d 8,
+pg5_34 7, mod010-0.5 and cap6000-0.9 2.  The tally counts capacities and
+those are resident (R97), so most of the 512 MB kept-state budget on the
+small-LP cells was that overcapacity.
+
+An epoch that is no factor's current one (`retireEpoch`: a refactor or a
+restore replaced it) and is still pinned by checkpoints sleeps when the
+adapter's memory check (`pinRecount`, with `PinMemoryTally::sleepRetired`)
+meets it, if its eta pools hold more than twice their live entries and at
+least 16 KB more (`FactorEpoch::trySleep`).  Sleeping keeps the eta pool's
+live prefix and the row lists of the rows touched since the reset (packed
+in that order), drops the BTRAN accumulators, and records every buffer's
+capacity and size (`EtaFile::sleep`, `CompactEtaFile::sleep`).  A restore
+wakes the epoch with its entries back at their places, a reuse by the next
+build without them (the build resets the files); either way the buffers
+come back at exactly the recorded capacities and sizes, unfilled
+(`UninitAllocator`, `DoubleArray::resizeUninitialized`: every entry past
+the live ones is written before it is read), so every later growth,
+solve and byte count is that of an epoch that never slept, and the
+untouched pages stay unresident.  Only the slot serials and counts are
+read while asleep (mark validity).
+
+The change is bitwise.  The kept-state byte bound binds on 9 of the 10
+panel instances and the cache byte bound on air05-0.1 (40 byte
+evictions) and mod010-0.5 (520), so a tally that shrank with the sleeps
+would move trees; `FactorEpoch::bytes()`, which the bounds and
+`retainedBytes()` read, therefore stays the figure from before (a
+sleeping file at its awake bytes, the epoch object without its sleep
+fields), and `residentBytes()` / `PinMemoryTally::resident()` are what is
+held.  On the R99 panel (seeds 0-1; the time-limited cells node-limited at
+about 0.75x their 300 s nodes) every run equals the tip in status, bounds,
+nodes, LP iterations, ticks and every count of every `PIN_NODE_*` line.
+Max RSS, tip / R99: sento1 587 / 342 and 575 / 315 MB, pb6 531 / 293 and
+560 / 297, OR30x100-0.50_9 730 / 582 and 795 / 665, OR5x100-0.25_7
+1009 / 943 and 1153 / 1033, air05-0.1 228 / 213 and 221 / 205; the large
+LPs within 1-3 % (their epochs are mostly live LU and maps).  B&B on the
+11 solved cells 1.002 (paired repeats at rotated CPUs: OR5 s0 0.996-0.998,
+pg5_34 at 250k nodes 0.98-1.00); the sleeps cost 17-19 us each and the
+wakes 14-25 us (0.13-0.47 % of B&B on sento1, OR30 and h80x, timers on),
+booked in `mem_s` (sento1 0.21 -> 0.42 s, pg5 2.3 -> 2.8-3.1 s of 300).
+Sleeping at retirement instead, and waking a reused epoch with its
+entries and filled buffers, cost 1-2 % on sento1 and pb6
+(`measured_negatives.md`).  `PIN_NODE_SPARSE_CACHE` appends
+`resident_peak_mb`, `cache_resident_peak_mb`, `epoch_sleeps`,
+`epoch_wakes`, `sleep_released_mb` and `sleep_gcycles` / `wake_gcycles`
+(`HBS_PIN_TIMERS=1`).  Report:
+`~/benchmarks/pin-node-lp-20261018/reports/R99-epoch-shrink.md`.
 
 ## Strict Farkas test on every lane (R94, 2026-11-10)
 

@@ -1,5 +1,6 @@
 // Available under the MIT License; see LICENSE.
 #include "lp_iface/pin/PinEngine.h"
+#include "lp_iface/pin/PinTimers.h"
 
 #include <algorithm>
 #include <cmath>
@@ -451,7 +452,9 @@ size_t PinEngine::ownBytes() const {
 
 void PinMemoryTally::clear() {
   static std::atomic<uint64_t> nextId{0};
-  bytes = epochBytes = tableBytes = checkpointBytes = 0;
+  bytes = epochBytes = tableBytes = checkpointBytes = epochResidentBytes = sleptBytes = 0;
+  sleeps = 0;
+  sleepCycles = 0;
   engines = checkpoints = epochs = tables = 0;
   id = ++nextId;
 }
@@ -474,9 +477,19 @@ void PinMemoryTally::addCheckpoint(const Checkpoint& cp) {
   if (const FactorEpoch* e = cp.mark.epoch.get()) {
     if (first(e->tallyMark)) {
       ++epochs;
+      if (sleepRetired && e->retired() && !e->asleep()) {
+        const uint64_t c0 = pinTsc();
+        const size_t g = const_cast<FactorEpoch*>(e)->trySleep();
+        if (g) {
+          ++sleeps;
+          sleptBytes += g;
+          sleepCycles += pinTsc() - c0;
+        }
+      }
       const size_t eb = e->bytes();
       epochBytes += eb;
       bytes += eb;
+      epochResidentBytes += e->residentBytes();
     }
     addTable(e->lpv);
   }

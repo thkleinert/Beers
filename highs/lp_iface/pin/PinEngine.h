@@ -55,12 +55,25 @@ struct PinWorkspace;
 // (tallyMark), so a tally is O(objects) without a hash set.  A tally runs
 // on the thread that owns the engines (objects are not shared across
 // workspaces).
+// R99: epochs are counted at FactorEpoch::bytes(), the figure before epoch
+// sleep existed (a sleeping epoch at its awake bytes), which the cache and
+// kept bounds read; epochResidentBytes holds what the epochs hold
+// (FactorEpoch::residentBytes), resident() the total.
 struct PinMemoryTally {
   size_t bytes = 0;
   size_t epochBytes = 0, tableBytes = 0, checkpointBytes = 0;
+  size_t epochResidentBytes = 0;
+  // R99: with sleepRetired, the tally puts every retired epoch it meets to
+  // sleep where that is worth it (FactorEpoch::trySleep) before counting
+  // it; the sleeps, the bytes they stopped holding and their cycles.
+  bool sleepRetired = false;
+  int64_t sleeps = 0;
+  size_t sleptBytes = 0;
+  uint64_t sleepCycles = 0;
+  size_t resident() const { return bytes - epochBytes + epochResidentBytes; }
   int64_t engines = 0, checkpoints = 0, epochs = 0, tables = 0;
   uint64_t id = 0;
-  // Zero the counts and start a new tally id.
+  // Zero the counts and start a new tally id (sleepRetired is kept).
   void clear();
   // True the first time this tally meets the object with this mark.
   bool first(uint64_t& mark) const {

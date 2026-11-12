@@ -177,15 +177,33 @@ struct FactorEpoch {
   double buildCost = 0;  // R11: the build part of buildWork (no recompute)
   mutable uint64_t tallyMark = 0;  // PinMemoryTally (R96)
   // Bytes held by the epoch itself (R96); its LP version (lpv) is a shared
-  // table, counted once per table by its holders' tally.
+  // table, counted once per table by its holders' tally.  R99: the figure
+  // the cache and kept bounds read is the one before sleep existed --
+  // sleeping files at their awake bytes, the object without its sleep
+  // fields -- so that sleeping changes no decision; residentBytes() is
+  // what the epoch holds.
+  static constexpr size_t kSleepFieldBytes = EtaFile::kSleepFieldBytes + CompactEtaFile::kSleepFieldBytes;
   size_t bytes() const {
-    return sizeof(*this) + heapBytes(head0) + heapBytes(pivotOfRow) + heapBytes(logicalPos) +
+    return sizeof(*this) - kSleepFieldBytes + heapBytes(head0) + heapBytes(pivotOfRow) + heapBytes(logicalPos) +
            heapBytes(slackPos) + heapBytes(rowTag) + heapBytes(pivotOfVar) + heapBytes(posOfPivot) +
            heapBytes(varOfPivot) + heapBytes(rowOfPivot) + heapBytes(pivotOfPos) + a21Col.bytes() +
            heapBytes(a21Pivots) + heapBytes(a21RowStart) + heapBytes(a21RowPivot) + heapBytes(a21RowValue) +
            minor.bytes() + heapBytes(actRows) + heapBytes(actStart) + heapBytes(actVar) + heapBytes(actVal) +
            heapBytes(actOfRow) + etas.bytes() + cetas.bytes() + ftu.bytes() + heapBytes(slotPos) +
            heapBytes(slotEnter);
+  }
+  // R99: an epoch that is no factor's current one (retired since its build
+  // or restore) and still pinned by checkpoints sleeps when the adapter's
+  // memory check meets it (PinMemoryTally::sleepRetired, EtaFile sleep);
+  // its factor wakes it for a restore or a reuse.  trySleep() sleeps a
+  // retired epoch whose eta pools hold more than twice their live entries
+  // and at least 16 KB more, returning the bytes it stopped holding (0:
+  // stays awake).
+  bool asleep() const { return etas.asleep(); }
+  bool retired() const { return etas.retired(); }
+  size_t trySleep();
+  size_t residentBytes() const {
+    return bytes() + kSleepFieldBytes - etas.bytes() - cetas.bytes() + etas.residentBytes() + cetas.residentBytes();
   }
 };
 
@@ -407,6 +425,13 @@ class BasisFactor {
   int64_t refactorBuilds() const { return builds_; }
   // Epochs allocated new (not a spare, not from the pool of released ones).
   int64_t epochAllocations() const { return epochAllocs_; }
+  // R99: sleeping epochs woken for a reuse or a restore, and the wakes'
+  // cycles (timers on).
+  struct SleepStats {
+    int64_t wakes = 0;
+    uint64_t wakeCycles = 0;
+  };
+  const SleepStats& sleepStats() const { return sleepStats_; }
   int64_t refactorFill() const { return buildFill_; }
   const MinorWorkspace::BuildProfile& minorProfile() const { return ws_.profile; }
 
@@ -529,6 +554,12 @@ class BasisFactor {
                           SolveClass cls);
   void solveRowCompact(IndexedVector& c, IndexedVector& y, SolveClass cls);
   std::shared_ptr<FactorEpoch> obtainEpoch();
+  // R99: the current epoch leaves for spare_ (marked retired); an epoch
+  // becoming current is woken (and unmarked): with its entries for a
+  // restore, without for a reuse (the build resets its files).
+  void retireEpoch(std::shared_ptr<FactorEpoch>&& e);
+  void wakeEpoch(FactorEpoch& e, bool content);
+  SleepStats sleepStats_;
   void scatterRhs(int i, double v, IndexedVector& out);
   void finishColumn(IndexedVector& out, SolveClass cls);
 

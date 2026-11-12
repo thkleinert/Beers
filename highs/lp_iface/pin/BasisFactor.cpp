@@ -40,6 +40,8 @@ constexpr int kMaxSpareEpochs = 8;
 // Released epochs kept for reuse (EpochPool).
 constexpr int kMaxPooledEpochs = 8;
 }  // namespace
+// R99: an epoch sleeps only when that stops holding at least this much.
+constexpr size_t kMinSleepBytes = 16384;
 
 void BasisFactor::setup(const LpData& lp, const Tolerances& tol, bool rowIndex) {
   anatomy_ = std::getenv("HBS_PIN_ETA_ANATOMY") != nullptr;
@@ -100,11 +102,37 @@ void BasisFactor::EpochRecycler::operator()(FactorEpoch* e) const {
   delete e;
 }
 
+size_t FactorEpoch::trySleep() {
+  if (!retired() || asleep()) return 0;
+  const size_t gain = etas.sleepGain() + cetas.sleepGain();
+  const size_t pools = etas.sleepableBytes() + cetas.sleepableBytes();
+  if (gain < kMinSleepBytes || 2 * gain < pools) return 0;
+  etas.sleep();
+  cetas.sleep();
+  return gain;
+}
+
+void BasisFactor::retireEpoch(std::shared_ptr<FactorEpoch>&& e) {
+  e->etas.setRetired(true);
+  spare_.push_back(std::move(e));
+}
+
+void BasisFactor::wakeEpoch(FactorEpoch& e, bool content) {
+  e.etas.setRetired(false);
+  if (!e.asleep()) return;
+  const uint64_t c0 = tsc();
+  e.etas.wake(content);
+  e.cetas.wake(content);
+  sleepStats_.wakeCycles += tsc() - c0;
+  ++sleepStats_.wakes;
+}
+
 std::shared_ptr<FactorEpoch> BasisFactor::obtainEpoch() {
   for (size_t a = 0; a < spare_.size(); ++a) {
     if (spare_[a].use_count() != 1) continue;
     std::shared_ptr<FactorEpoch> e = std::move(spare_[a]);
     spare_.erase(spare_.begin() + long(a));
+    wakeEpoch(*e, false);
     // Clear the structural map through the previous pivots only.
     for (int32_t j : e->varOfPivot) e->pivotOfVar[size_t(j)] = -1;
     e->varOfPivot.clear();
@@ -119,6 +147,7 @@ std::shared_ptr<FactorEpoch> BasisFactor::obtainEpoch() {
     }
   }
   if (raw) {
+    wakeEpoch(*raw, false);
     for (int32_t j : raw->varOfPivot) raw->pivotOfVar[size_t(j)] = -1;
     raw->varOfPivot.clear();
   } else {
@@ -146,7 +175,7 @@ bool BasisFactor::refactor(int32_t* head, const double* rowLower,
   etaWork_ = 0;
   clearCompactState();
   if (current_) {
-    spare_.push_back(std::move(current_));
+    retireEpoch(std::move(current_));
     current_.reset();
   }
   if (int(spare_.size()) > kMaxSpareEpochs) {
@@ -850,8 +879,9 @@ bool BasisFactor::restore(const FactorMark& mk) {
         spare_.erase(spare_.begin() + long(a));
         break;
       }
-    if (current_) spare_.push_back(std::move(current_));
+    if (current_) retireEpoch(std::move(current_));
     current_ = mk.epoch;
+    wakeEpoch(*current_, true);
     lp_ = &current_->lpv;
   }
   layout_.valid = false;
