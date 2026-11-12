@@ -117,12 +117,12 @@ void BasisFactor::retireEpoch(std::shared_ptr<FactorEpoch>&& e) {
   spare_.push_back(std::move(e));
 }
 
-void BasisFactor::wakeEpoch(FactorEpoch& e) {
+void BasisFactor::wakeEpoch(FactorEpoch& e, bool content) {
   e.etas.setRetired(false);
   if (!e.asleep()) return;
   const uint64_t c0 = tsc();
-  e.etas.wake();
-  e.cetas.wake();
+  e.etas.wake(content);
+  e.cetas.wake(content);
   sleepStats_.wakeCycles += tsc() - c0;
   ++sleepStats_.wakes;
 }
@@ -132,7 +132,7 @@ std::shared_ptr<FactorEpoch> BasisFactor::obtainEpoch() {
     if (spare_[a].use_count() != 1) continue;
     std::shared_ptr<FactorEpoch> e = std::move(spare_[a]);
     spare_.erase(spare_.begin() + long(a));
-    wakeEpoch(*e);
+    wakeEpoch(*e, false);
     // Clear the structural map through the previous pivots only.
     for (int32_t j : e->varOfPivot) e->pivotOfVar[size_t(j)] = -1;
     e->varOfPivot.clear();
@@ -147,7 +147,7 @@ std::shared_ptr<FactorEpoch> BasisFactor::obtainEpoch() {
     }
   }
   if (raw) {
-    wakeEpoch(*raw);
+    wakeEpoch(*raw, false);
     for (int32_t j : raw->varOfPivot) raw->pivotOfVar[size_t(j)] = -1;
     raw->varOfPivot.clear();
   } else {
@@ -881,7 +881,7 @@ bool BasisFactor::restore(const FactorMark& mk) {
       }
     if (current_) retireEpoch(std::move(current_));
     current_ = mk.epoch;
-    wakeEpoch(*current_);
+    wakeEpoch(*current_, true);
     lp_ = &current_->lpv;
   }
   layout_.valid = false;

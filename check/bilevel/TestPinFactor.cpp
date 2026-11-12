@@ -773,6 +773,82 @@ void testEpochSleep() {
     check(bitwiseEqual(snapshot(f, m, rhsSet), snapshot(g, m, rhsSet)), label + ": solves after the wake bitwise");
     std::printf("%s: awake %zu bytes, asleep %zu\n", label.c_str(), awake, asleep);
   }
+  // Reuse: a sleeping epoch whose marks went is woken without its entries
+  // for the next build, which then solves, grows and counts bytes as on a
+  // twin factor whose epoch never slept.
+  for (EtaMode mode : {EtaMode::kFull, EtaMode::kCompact}) {
+    const std::string label = mode == EtaMode::kFull ? "sleep reuse (full)" : "sleep reuse (compact)";
+    BasisFactor f, g;  // f's retired epoch sleeps, g is the twin
+    std::vector<int32_t> head = rb.head;
+    std::vector<char> basic(size_t(n + m), 0);
+    for (int32_t j : head) basic[size_t(j)] = 1;
+    for (BasisFactor* x : {&f, &g}) {
+      x->setup(lp, tol);
+      x->setEtaMode(mode);
+      x->setFtMode(FtMode::kOff);
+      std::vector<int32_t> h = rb.head;
+      check(x->refactor(h.data(), nullptr, nullptr), label + ": refactor");
+    }
+    IndexedVector alpha, alphaG;
+    alpha.setup(m);
+    alphaG.setup(m);
+    auto exchange = [&](int count) {
+      int t = 0;
+      for (int attempt = 0; attempt < 8000 && t < count; ++attempt) {
+        const int q = int(rng() % unsigned(n + m));
+        if (basic[size_t(q)]) continue;
+        f.solveVariable(q, alpha);
+        g.solveVariable(q, alphaG);
+        const int p = int(rng() % unsigned(m));
+        if (std::fabs(alpha[p]) <= 1e-3) continue;
+        check(f.update(p, q, alpha) && g.update(p, q, alphaG), label + ": update accepted");
+        basic[size_t(head[size_t(p)])] = 0;
+        basic[size_t(q)] = 1;
+        head[size_t(p)] = q;
+        ++t;
+      }
+      return t;
+    };
+    // 64 updates, then back to slot 2: the pools keep the capacity of 64.
+    check(exchange(2) == 2, label + ": 2 updates");
+    FactorMark at2f = f.mark(), at2g = g.mark();
+    const std::vector<int32_t> head2 = head;
+    check(exchange(62) == 62, label + ": 62 more updates");
+    check(f.restore(at2f) && g.restore(at2g), label + ": restore to slot 2");
+    head = head2;
+    std::fill(basic.begin(), basic.end(), 0);
+    for (int32_t j : head) basic[size_t(j)] = 1;
+    FactorMark mf = f.mark(), mg = g.mark();
+    for (BasisFactor* x : {&f, &g}) {
+      std::vector<int32_t> h = head;
+      check(x->refactor(h.data(), nullptr, nullptr), label + ": refactor retires the marked epoch");
+    }
+    Checkpoint cp;
+    cp.mark = mf;
+    PinMemoryTally tally;
+    tally.clear();
+    tally.sleepRetired = true;
+    tally.addCheckpoint(cp);
+    check(tally.sleeps == 1 && mf.epoch->asleep(), label + ": the retired epoch sleeps");
+    cp.mark = FactorMark{};
+    mf = FactorMark{};
+    mg = FactorMark{};
+    // (at2f / at2g pin the same epochs: release them too.)
+    at2f = FactorMark{};
+    at2g = FactorMark{};
+    const int64_t wakes0 = f.sleepStats().wakes;
+    for (BasisFactor* x : {&f, &g}) {
+      std::vector<int32_t> h = head;
+      check(x->refactor(h.data(), nullptr, nullptr), label + ": refactor reuses the released epoch");
+    }
+    check(f.sleepStats().wakes == wakes0 + 1, label + ": the reuse woke the sleeping epoch");
+    check(f.epoch().bytes() == g.epoch().bytes() && bitwiseEqual(snapshot(f, m, rhsSet), snapshot(g, m, rhsSet)),
+          label + ": the build on the woken epoch matches the twin");
+    check(exchange(40) == 40, label + ": 40 updates after the reuse");
+    check(f.epoch().bytes() == g.epoch().bytes() && bitwiseEqual(snapshot(f, m, rhsSet), snapshot(g, m, rhsSet)),
+          label + ": growth and solves after the reuse match the twin (" + std::to_string(f.epoch().bytes()) +
+              " vs " + std::to_string(g.epoch().bytes()) + ")");
+  }
 }
 
 void testUpdates() {

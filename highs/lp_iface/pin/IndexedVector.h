@@ -24,6 +24,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <new>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "lp_iface/pin/Tolerances.h"
@@ -32,10 +36,35 @@ namespace pinlp {
 
 // 64-byte aligned, zero-initialised double array (no templates on purpose).
 // Heap bytes of a container (R96 memory accounting: capacities, not sizes).
-template <typename T>
-inline size_t heapBytes(const std::vector<T>& v) {
+template <typename T, typename A>
+inline size_t heapBytes(const std::vector<T, A>& v) {
   return v.capacity() * sizeof(T);
 }
+// Allocator whose construct without arguments default-initializes, so a
+// resize does not zero the new entries (R99): for buffers whose entries
+// past the live ones are written before they are read (eta pools), the
+// pages of their capacity stay untouched until used.  The growth policy is
+// std::vector's, as with the default allocator.
+template <typename T>
+struct UninitAllocator : std::allocator<T> {
+  template <typename U>
+  struct rebind {
+    using other = UninitAllocator<U>;
+  };
+  UninitAllocator() = default;
+  template <typename U>
+  UninitAllocator(const UninitAllocator<U>&) noexcept {}
+  template <typename U>
+  void construct(U* p) noexcept(std::is_nothrow_default_constructible<U>::value) {
+    ::new (static_cast<void*>(p)) U;
+  }
+  template <typename U, typename... Args>
+  void construct(U* p, Args&&... args) {
+    ::new (static_cast<void*>(p)) U(std::forward<Args>(args)...);
+  }
+};
+template <typename T>
+using UninitVector = std::vector<T, UninitAllocator<T>>;
 class DoubleArray;
 inline size_t heapBytes(const DoubleArray& v);
 
@@ -52,6 +81,11 @@ class DoubleArray {
   // Keeps the first min(size, n) entries; new entries are 0.  Capacity
   // never shrinks.
   void resize(size_t n);
+  // Same growth, new entries indeterminate (R99: pools written before read).
+  void resizeUninitialized(size_t n) {
+    if (n > capacity_) reserve(n > capacity_ + capacity_ / 2 ? n : capacity_ + capacity_ / 2);
+    size_ = n;
+  }
   // Ensures capacity >= n without changing size().
   void reserve(size_t n);
   void push_back(double v) {

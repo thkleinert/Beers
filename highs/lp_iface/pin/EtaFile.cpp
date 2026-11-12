@@ -12,21 +12,24 @@ namespace pinlp {
 
 namespace {
 // R99 sleep / wake of one buffer: a tight copy of its first `live` entries,
-// then a buffer of exactly the recorded capacity and size with them back
-// (std::vector::reserve and DoubleArray::reserve allocate exactly; the
-// entries past `live` are never read before they are written).
-template <typename T>
-void sleepVector(std::vector<T>& v, size_t live, size_t& cap, size_t& size) {
+// then a buffer of exactly the recorded capacity and size, with them back
+// for a restore and without for a reuse (whose build resets the file).
+// std::vector::reserve and DoubleArray::reserve allocate exactly; the
+// entries past `live` are never read before they are written, so the
+// woken buffer is not filled (UninitVector, resizeUninitialized) and its
+// pages stay untouched until used.
+template <typename V>
+void sleepVector(V& v, size_t live, size_t& cap, size_t& size) {
   cap = v.capacity();
   size = v.size();
-  std::vector<T> tight(v.begin(), v.begin() + std::ptrdiff_t(live));
+  V tight(v.begin(), v.begin() + std::ptrdiff_t(live));
   v.swap(tight);
 }
-template <typename T>
-void wakeVector(std::vector<T>& v, size_t cap, size_t size) {
-  std::vector<T> w;
+template <typename V>
+void wakeVector(V& v, size_t cap, size_t size, bool content) {
+  V w;
   w.reserve(cap);
-  w.assign(v.begin(), v.end());
+  if (content) w.assign(v.begin(), v.end());
   w.resize(size);
   v.swap(w);
 }
@@ -39,13 +42,11 @@ void sleepArray(DoubleArray& v, size_t live, size_t& cap, size_t& size) {
   if (live) std::memcpy(tight.data(), v.data(), live * sizeof(double));
   v = std::move(tight);
 }
-void wakeArray(DoubleArray& v, size_t cap, size_t size) {
+void wakeArray(DoubleArray& v, size_t cap, size_t size, bool content) {
   DoubleArray w;
   w.reserve(cap);
-  const size_t live = v.size();
-  w.resize(live);
-  if (live) std::memcpy(w.data(), v.data(), live * sizeof(double));
-  w.resize(size);
+  w.resizeUninitialized(size);
+  if (content && v.size()) std::memcpy(w.data(), v.data(), v.size() * sizeof(double));
   v = std::move(w);
 }
 }  // namespace
@@ -139,19 +140,21 @@ void EtaFile::sleep() {
   s.on = true;
 }
 
-void EtaFile::wake() {
+void EtaFile::wake(bool content) {
   if (!sleep_.on) return;
   Sleep& s = sleep_;
-  wakeVector(pIdx_, s.idxCap, s.idxSize);
-  wakeArray(pVal_, s.valCap, s.valSize);
-  wakeVector(acc_, s.accCap, s.accSize);
+  wakeVector(pIdx_, s.idxCap, s.idxSize, content);
+  wakeArray(pVal_, s.valCap, s.valSize, content);
+  wakeVector(acc_, s.accCap, s.accSize, false);
   pool_.reserve(s.poolCap, 0);
-  const RowEntry* src = sleepRows_.data();
-  RowEntry* const pool = pool_.data();
-  for (int32_t i : rowTouched_) {
-    const RowSeg& seg = rowSeg_[size_t(i)];
-    if (seg.len) std::memcpy(pool + seg.begin, src, size_t(seg.len) * sizeof(RowEntry));
-    src += seg.len;
+  if (content) {
+    const RowEntry* src = sleepRows_.data();
+    RowEntry* const pool = pool_.data();
+    for (int32_t i : rowTouched_) {
+      const RowSeg& seg = rowSeg_[size_t(i)];
+      if (seg.len) std::memcpy(pool + seg.begin, src, size_t(seg.len) * sizeof(RowEntry));
+      src += seg.len;
+    }
   }
   std::vector<RowEntry>().swap(sleepRows_);
   s.on = false;
@@ -167,7 +170,7 @@ bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
   const size_t room = size_t(begin) + size_t(eta.indexed() ? eta.count() : eta.dim());
   if (pIdx_.size() < room) {
     pIdx_.resize(room + room / 2);
-    pVal_.resize(room + room / 2);
+    pVal_.resizeUninitialized(room + room / 2);
   }
   const uint64_t serial = nextFactorSerial();
   if (rowIndex_ && genNext_ == UINT32_MAX) rebuildRows();
@@ -415,13 +418,13 @@ void CompactEtaFile::sleep() {
   s.on = true;
 }
 
-void CompactEtaFile::wake() {
+void CompactEtaFile::wake(bool content) {
   if (!sleep_.on) return;
   Sleep& s = sleep_;
-  wakeVector(eVar_, s.eVarCap, s.eVarSize);
-  wakeArray(eVal_, s.eValCap, s.eValSize);
-  wakeVector(pVar_, s.pVarCap, s.pVarSize);
-  wakeArray(pVal_, s.pValCap, s.pValSize);
+  wakeVector(eVar_, s.eVarCap, s.eVarSize, content);
+  wakeArray(eVal_, s.eValCap, s.eValSize, content);
+  wakeVector(pVar_, s.pVarCap, s.pVarSize, content);
+  wakeArray(pVal_, s.pValCap, s.pValSize, content);
   s.on = false;
 }
 
@@ -434,7 +437,7 @@ void CompactEtaFile::reserveEta(size_t more) {
   const size_t need = size_t(eCur_) + more;
   if (eVar_.size() < need) {
     eVar_.resize(need + need / 2);
-    eVal_.resize(need + need / 2);
+    eVal_.resizeUninitialized(need + need / 2);
   }
 }
 
@@ -442,7 +445,7 @@ void CompactEtaFile::reservePattern(size_t more) {
   const size_t need = size_t(pCur_) + more;
   if (pVar_.size() < need) {
     pVar_.resize(need + need / 2);
-    pVal_.resize(need + need / 2);
+    pVal_.resizeUninitialized(need + need / 2);
   }
 }
 

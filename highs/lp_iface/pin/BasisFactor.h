@@ -555,9 +555,10 @@ class BasisFactor {
   void solveRowCompact(IndexedVector& c, IndexedVector& y, SolveClass cls);
   std::shared_ptr<FactorEpoch> obtainEpoch();
   // R99: the current epoch leaves for spare_ (marked retired); an epoch
-  // becoming current is woken (and unmarked).
+  // becoming current is woken (and unmarked): with its entries for a
+  // restore, without for a reuse (the build resets its files).
   void retireEpoch(std::shared_ptr<FactorEpoch>&& e);
-  void wakeEpoch(FactorEpoch& e);
+  void wakeEpoch(FactorEpoch& e, bool content);
   SleepStats sleepStats_;
   void scatterRhs(int i, double v, IndexedVector& out);
   void finishColumn(IndexedVector& out, SolveClass cls);

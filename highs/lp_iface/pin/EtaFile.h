@@ -112,7 +112,9 @@ class EtaFile {
   }
   size_t sleepGain() const;
   void sleep();
-  void wake();
+  // content = false: for a reuse (the build resets the file), the
+  // buffers come back empty of entries.
+  void wake(bool content = true);
   bool asleep() const { return sleep_.on; }
   bool retired() const { return sleep_.retired; }
   void setRetired(bool r) { sleep_.retired = r; }
@@ -132,7 +134,7 @@ class EtaFile {
   std::vector<double> pivotVal_;
   std::vector<uint64_t> slotSerial_;
   std::vector<int64_t> prefixP_;  // per slot: P_j
-  std::vector<int32_t> pIdx_;
+  UninitVector<int32_t> pIdx_;
   DoubleArray pVal_;
   // Row index (R4 contiguous per-row lists in one flat pool, R57; see the
   // file comment).
@@ -179,7 +181,7 @@ class EtaFile {
   int32_t rowUsed_ = 0;
   bool rowTruncated_ = false;  // a truncation since the reset (dead tails possible)
   // Scratch for the row-index BTRAN (per slot accumulators).
-  mutable std::vector<double> acc_;
+  mutable UninitVector<double> acc_;
   // R99 sleep: the capacities and sizes to wake with, bytes() awake, and
   // the packed live row entries.
   struct Sleep {
@@ -270,7 +272,7 @@ class CompactEtaFile {
   size_t sleepableBytes() const { return heapBytes(eVar_) + heapBytes(eVal_) + heapBytes(pVar_) + heapBytes(pVal_); }
   size_t sleepGain() const;
   void sleep();
-  void wake();
+  void wake(bool content = true);
   bool asleep() const { return sleep_.on; }
 
  private:
@@ -282,7 +284,7 @@ class CompactEtaFile {
   std::vector<double> pivotVal_;
   std::vector<uint64_t> slotSerial_;
   std::vector<int64_t> prefixP_;
-  std::vector<int32_t> eVar_, pVar_;
+  UninitVector<int32_t> eVar_, pVar_;
   DoubleArray eVal_, pVal_;
   struct Sleep {
     bool on = false;
