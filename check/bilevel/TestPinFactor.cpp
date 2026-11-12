@@ -34,6 +34,7 @@
 #include "lp_iface/pin/BasisFactor.h"
 #include "lp_iface/pin/EtaFile.h"
 #include "lp_iface/pin/LpData.h"
+#include "lp_iface/pin/PinEngine.h"
 
 using namespace pinlp;
 
@@ -652,6 +653,126 @@ void testEpochPool() {
             std::to_string(f.epochAllocations()) + ")");
   std::printf("epoch pool: %lld epochs allocated over 40 refactors with up to 12 held marks\n",
               (long long)f.epochAllocations());
+}
+
+// ---- R99: retired epochs pinned by marks sleep ---------------------------------
+
+// A retired epoch held by a mark whose eta files hold more than twice their
+// live entries sleeps when asked (the adapter's memory check asks): its
+// awake bytes() are unchanged, it holds less, and once a restore wakes it,
+// it solves, grows and counts its bytes exactly as a twin factor whose
+// epoch never retired, also after further updates.  The current epoch
+// never sleeps.
+void testEpochSleep() {
+  std::mt19937 rng(99);
+  Tolerances tol;
+  tol.rowIndexMinUpdates = 0;
+  tol.rowIndexRhsDensity = 2.0;
+  tol.maxUpdates = 1000;
+  const int m = 200;
+  RandomBasis rb = makeRandom(m, m / 2, 0.05, Plant::kNone, rng);
+  LpData lp;
+  check(lp.load(rb.model), "sleep LP loads");
+  const int n = lp.numCol();
+  std::vector<std::vector<double>> rhsSet;
+  std::uniform_real_distribution<double> uni(-1, 1);
+  for (int r = 0; r < 3; ++r) {
+    std::vector<double> b(size_t(m), 0.0);
+    for (auto& v : b) v = uni(rng);
+    rhsSet.push_back(b);
+  }
+  for (EtaMode mode : {EtaMode::kFull, EtaMode::kCompact}) {
+    const std::string label = mode == EtaMode::kFull ? "sleep (full, row index)" : "sleep (compact)";
+    BasisFactor f, g;  // f retires and sleeps, g is the twin that never retires
+    for (BasisFactor* x : {&f, &g}) {
+      x->setup(lp, tol);
+      x->setEtaMode(mode);
+      x->setFtMode(FtMode::kOff);
+    }
+    std::vector<int32_t> head = rb.head, headG = rb.head;
+    check(f.refactor(head.data(), nullptr, nullptr) && g.refactor(headG.data(), nullptr, nullptr),
+          label + ": refactor");
+    std::vector<char> basic(size_t(n + m), 0);
+    for (int32_t j : head) basic[size_t(j)] = 1;
+    IndexedVector alpha, alphaG;
+    alpha.setup(m);
+    alphaG.setup(m);
+    std::vector<FactorMark> marksF, marksG;
+    std::vector<std::vector<int32_t>> heads;
+    auto exchange = [&](int count) {
+      int t = 0;
+      for (int attempt = 0; attempt < 8000 && t < count; ++attempt) {
+        const int q = int(rng() % unsigned(n + m));
+        if (basic[size_t(q)]) continue;
+        f.solveVariable(q, alpha);
+        g.solveVariable(q, alphaG);
+        const int p = int(rng() % unsigned(m));
+        if (std::fabs(alpha[p]) <= 1e-3) continue;
+        const bool okF = f.update(p, q, alpha), okG = g.update(p, q, alphaG);
+        check(okF && okG, label + ": update accepted");
+        basic[size_t(head[size_t(p)])] = 0;
+        basic[size_t(q)] = 1;
+        head[size_t(p)] = q;
+        ++t;
+        marksF.push_back(f.mark());
+        marksG.push_back(g.mark());
+        heads.push_back(head);
+      }
+      return t;
+    };
+    check(exchange(64) == 64, label + ": 64 updates");
+    // Truncate both to slot 2: the files keep the capacity of 64 slots.
+    check(f.restore(marksF[1]) && g.restore(marksG[1]), label + ": restore to slot 2");
+    const std::vector<int32_t> headAt2 = heads[1];
+    FactorMark old = f.mark();
+    const size_t awake = old.epoch->bytes();
+    check(!old.epoch->retired() && old.epoch->trySleep() == 0 && !old.epoch->asleep(),
+          label + ": the current epoch does not sleep");
+    std::vector<int32_t> h2 = rb.head;
+    check(f.refactor(h2.data(), nullptr, nullptr), label + ": refactor retires the marked epoch");
+    // The memory check's tally puts it to sleep (sleepRetired) and counts
+    // the same epoch bytes as one that does not.
+    Checkpoint cp;
+    cp.mark = old;
+    PinMemoryTally plain, sleeping;
+    plain.clear();
+    plain.addCheckpoint(cp);
+    check(!old.epoch->asleep() && plain.epochs == 1 && plain.epochBytes == awake,
+          label + ": a tally without sleepRetired leaves it awake");
+    sleeping.clear();
+    sleeping.sleepRetired = true;
+    sleeping.addCheckpoint(cp);
+    const double gain = double(sleeping.sleptBytes);
+    check(old.epoch->retired() && old.epoch->asleep() && sleeping.sleeps == 1, label + ": the retired epoch sleeps");
+    check(sleeping.bytes == plain.bytes && sleeping.epochBytes == awake &&
+              sleeping.resident() == plain.bytes + FactorEpoch::kSleepFieldBytes - sleeping.sleptBytes,
+          label + ": the tally counts it awake, resident() what it holds");
+    check(old.epoch->trySleep() == 0, label + ": a sleeping epoch sleeps once");
+    check(old.epoch->bytes() == awake, label + ": a sleeping epoch counts its awake bytes");
+    // (bytes() leaves out the epoch's own sleep fields, residentBytes() has them.)
+    check(gain >= 16384 &&
+              double(old.epoch->residentBytes()) == double(awake + FactorEpoch::kSleepFieldBytes) - gain,
+          label + ": a sleeping epoch holds its awake bytes less the released ones (" +
+              std::to_string(old.epoch->residentBytes()) + " of " + std::to_string(awake) + " bytes)");
+    const size_t asleep = old.epoch->residentBytes();
+    const int64_t wakes0 = f.sleepStats().wakes;
+    check(f.restore(old) && !old.epoch->asleep() && !old.epoch->retired() && f.sleepStats().wakes == wakes0 + 1,
+          label + ": restore wakes it");
+    check(f.epoch().bytes() == awake && g.epoch().bytes() == awake, label + ": woken with the awake bytes");
+    check(bitwiseEqual(snapshot(f, m, rhsSet), snapshot(g, m, rhsSet)), label + ": woken epoch solves bitwise");
+    marksF.clear();
+    marksG.clear();
+    // Continue from slot 2 on both: same growth, same solves, same bytes.
+    head = headAt2;
+    std::fill(basic.begin(), basic.end(), 0);
+    for (int32_t j : head) basic[size_t(j)] = 1;
+    check(exchange(40) == 40, label + ": 40 updates after the wake");
+    check(f.epoch().bytes() == g.epoch().bytes(), label + ": growth after the wake matches the twin (" +
+                                                      std::to_string(f.epoch().bytes()) + " vs " +
+                                                      std::to_string(g.epoch().bytes()) + ")");
+    check(bitwiseEqual(snapshot(f, m, rhsSet), snapshot(g, m, rhsSet)), label + ": solves after the wake bitwise");
+    std::printf("%s: awake %zu bytes, asleep %zu\n", label.c_str(), awake, asleep);
+  }
 }
 
 void testUpdates() {
@@ -2409,6 +2530,7 @@ int main(int argc, char** argv) {
   if (only.empty() || only == "compact") testCompact();
   if (only.empty() || only == "ft") testFt();
   if (only.empty() || only == "pool") testEpochPool();
+  if (only.empty() || only == "sleep") testEpochSleep();
   std::printf("%d checks, %d failures\n", g_checks, g_failures);
   return g_failures ? 1 : 0;
 }

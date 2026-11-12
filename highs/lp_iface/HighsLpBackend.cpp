@@ -488,7 +488,7 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)s.sparse_status[4],(long long)s.sparse_status[5],(long long)s.sparse_status[6],
         (long long)s.sparse_iterations,(long long)s.sparse_declined_iterations,
         (long long)s.sparse_log_replays);
-      std::fprintf(stderr,"PIN_NODE_SPARSE_CACHE hit_self=%lld hit_tag=%lld hit_same=%lld hit_hash=%lld cold_restore=%lld parent=%lld/%lld/%lld/%lld kept_peak=%lld wrong_unfix=%lld derives=%lld snapshots=%lld snapshot_mb=%.1f shared_snapshots=%lld shared_mb=%.1f activations=%lld activation_failed=%lld retained_mb=%.1f retained_peak_mb=%.1f cache_peak_mb=%.1f kept_peak_mb=%.1f peak_epochs=%lld peak_tables=%lld kept_dead=%lld kept_evicted=%lld kept_released=%lld cache_byte_evictions=%lld mem_recounts=%lld mem_s=%.3f\n",
+      std::fprintf(stderr,"PIN_NODE_SPARSE_CACHE hit_self=%lld hit_tag=%lld hit_same=%lld hit_hash=%lld cold_restore=%lld parent=%lld/%lld/%lld/%lld kept_peak=%lld wrong_unfix=%lld derives=%lld snapshots=%lld snapshot_mb=%.1f shared_snapshots=%lld shared_mb=%.1f activations=%lld activation_failed=%lld retained_mb=%.1f retained_peak_mb=%.1f cache_peak_mb=%.1f kept_peak_mb=%.1f peak_epochs=%lld peak_tables=%lld kept_dead=%lld kept_evicted=%lld kept_released=%lld cache_byte_evictions=%lld mem_recounts=%lld mem_s=%.3f resident_peak_mb=%.1f cache_resident_peak_mb=%.1f epoch_sleeps=%lld epoch_wakes=%lld sleep_released_mb=%.1f sleep_gcycles=%.3f wake_gcycles=%.3f\n",
         (long long)s.sparse_hit_self,(long long)s.sparse_hit_tag,(long long)s.sparse_hit_same,
         (long long)s.sparse_hit_hash,(long long)s.sparse_cold_restores,
         (long long)s.sparse_parent_starts,(long long)s.sparse_parent_triggers,(long long)s.sparse_parent_held,
@@ -502,7 +502,10 @@ HighsLpBackend::~HighsLpBackend() {
         (long long)s.sparse_retained_epochs,(long long)s.sparse_retained_tables,
         (long long)s.sparse_kept_dead,(long long)s.sparse_kept_evicted,
         (long long)s.sparse_kept_released,(long long)s.sparse_cache_byte_evictions,
-        (long long)s.sparse_mem_recounts,s.sparse_mem_seconds);
+        (long long)s.sparse_mem_recounts,s.sparse_mem_seconds,
+        s.sparse_resident_peak/1048576.0,s.sparse_cache_resident_peak/1048576.0,
+        (long long)s.sparse_epoch_sleeps,(long long)s.sparse_epoch_wakes,s.sparse_sleep_released_mb,
+        s.sparse_sleep_gcycles,s.sparse_wake_gcycles);
       std::fprintf(stderr,"PIN_NODE_SPARSE_DECLINE engine=%.6f sync=%.6f native=%.6f native_iters=%lld next_solves=%lld next_cold=%lld next_activation_refactors=%lld next_seconds=%.6f unproven_native=opt:%lld,infeas:%lld,cutoff:%lld,other:%lld unproven_probe=%lld\n",
         s.sparse_decline_seconds,s.sparse_decline_sync_seconds,s.sparse_decline_native_seconds,
         (long long)s.sparse_decline_native_iterations,(long long)s.sparse_post_decline,
@@ -1037,12 +1040,16 @@ void HighsLpBackend::pinRecount(size_t& cache_bytes, size_t& kept_bytes, size_t&
   ++pin_stats_.sparse_mem_recounts;
   pinlp::PinMemoryTally& t = pin_tally_;
   t.clear();
+  // R99: the recount also puts the retired epochs the entries pin to sleep
+  // (bitwise: the counted bytes are the awake ones either way).
+  t.sleepRetired = true;
   largest = 0;
   for (const auto& item : pin_cache_) {
     t.add(*item.state->sparse());
     largest = std::max(largest, item.state->bytes());
   }
   cache_bytes = t.bytes;
+  const size_t cache_resident = t.resident();
   pin_kept_lean_bytes_ = pin_kept_lean_count_ = pin_kept_heavy_count_ = 0;
   for (const auto& kv : pin_kept_) {
     const pinlp::PinEngine& e = *kv.second.state->sparse();
@@ -1061,6 +1068,11 @@ void HighsLpBackend::pinRecount(size_t& cache_bytes, size_t& kept_bytes, size_t&
   if (pin_ws_) t.addPool(*pin_ws_);
   PinNodeStats& s = pin_stats_;
   s.sparse_retained_bytes = t.bytes;
+  s.sparse_resident_peak = std::max(s.sparse_resident_peak, t.resident());
+  s.sparse_epoch_sleeps += t.sleeps;
+  s.sparse_sleep_released_mb += double(t.sleptBytes) / 1048576.0;
+  s.sparse_sleep_gcycles += double(t.sleepCycles) / 1e9;
+  s.sparse_cache_resident_peak = std::max(s.sparse_cache_resident_peak, cache_resident);
   if (t.bytes >= s.sparse_retained_peak) {
     s.sparse_retained_peak = t.bytes;
     s.sparse_retained_epochs = t.epochs;
@@ -1311,6 +1323,9 @@ void HighsLpBackend::accumulatePinWorkspace() {
                           double(mp.singletons), double(mp.markowitz), double(mp.densePivots),
                           double(mp.denseBuilds), double(mp.denseArea), double(mp.schurUpdates)};
     for (int k = 0; k < 10; ++k) t.sparse_minor[k] += v[k];
+    const pinlp::BasisFactor::SleepStats& ss = w.ds.factor().sleepStats();
+    t.sparse_epoch_wakes += ss.wakes;
+    t.sparse_wake_gcycles += double(ss.wakeCycles) / 1e9;
   }
 }
 

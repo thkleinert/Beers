@@ -10,6 +10,46 @@
 
 namespace pinlp {
 
+namespace {
+// R99 sleep / wake of one buffer: a tight copy of its first `live` entries,
+// then a buffer of exactly the recorded capacity and size with them back
+// (std::vector::reserve and DoubleArray::reserve allocate exactly; the
+// entries past `live` are never read before they are written).
+template <typename T>
+void sleepVector(std::vector<T>& v, size_t live, size_t& cap, size_t& size) {
+  cap = v.capacity();
+  size = v.size();
+  std::vector<T> tight(v.begin(), v.begin() + std::ptrdiff_t(live));
+  v.swap(tight);
+}
+template <typename T>
+void wakeVector(std::vector<T>& v, size_t cap, size_t size) {
+  std::vector<T> w;
+  w.reserve(cap);
+  w.assign(v.begin(), v.end());
+  w.resize(size);
+  v.swap(w);
+}
+void sleepArray(DoubleArray& v, size_t live, size_t& cap, size_t& size) {
+  cap = v.capacity();
+  size = v.size();
+  DoubleArray tight;
+  tight.reserve(live);
+  tight.resize(live);
+  if (live) std::memcpy(tight.data(), v.data(), live * sizeof(double));
+  v = std::move(tight);
+}
+void wakeArray(DoubleArray& v, size_t cap, size_t size) {
+  DoubleArray w;
+  w.reserve(cap);
+  const size_t live = v.size();
+  w.resize(live);
+  if (live) std::memcpy(w.data(), v.data(), live * sizeof(double));
+  w.resize(size);
+  v = std::move(w);
+}
+}  // namespace
+
 // Process-unique eta-slot serials (lock-free atomic, safe from any thread,
 // M11b): a factor mark never matches another factor's slot.
 uint64_t nextFactorSerial() {
@@ -56,6 +96,65 @@ void EtaFile::RowPool::reserve(size_t n, size_t keep) {
   raw_ = raw;
   data_ = p;
   capacity_ = n;
+}
+
+void EtaFile::RowPool::release() {
+  std::free(raw_);
+  raw_ = nullptr;
+  data_ = nullptr;
+  capacity_ = 0;
+}
+
+size_t EtaFile::liveRowEntries() const {
+  size_t u = 0;
+  for (int32_t i : rowTouched_) u += size_t(rowSeg_[size_t(i)].len);
+  return u;
+}
+
+size_t EtaFile::sleepGain() const {
+  if (sleep_.on) return 0;
+  const size_t live = start_.empty() ? 0 : size_t(start_[size_t(t_)]);
+  return (pIdx_.capacity() - live) * sizeof(int32_t) + (pVal_.capacity() - live) * sizeof(double) +
+         heapBytes(acc_) + (pool_.capacity() - liveRowEntries()) * sizeof(RowEntry);
+}
+
+void EtaFile::sleep() {
+  if (sleep_.on) return;
+  Sleep& s = sleep_;
+  s.nominal = residentBytes();
+  const size_t live = start_.empty() ? 0 : size_t(start_[size_t(t_)]);
+  sleepVector(pIdx_, live, s.idxCap, s.idxSize);
+  sleepArray(pVal_, live, s.valCap, s.valSize);
+  sleepVector(acc_, 0, s.accCap, s.accSize);
+  s.poolCap = pool_.capacity();
+  std::vector<RowEntry> rows;
+  rows.reserve(liveRowEntries());
+  const RowEntry* const pool = pool_.data();
+  for (int32_t i : rowTouched_) {
+    const RowSeg& seg = rowSeg_[size_t(i)];
+    rows.insert(rows.end(), pool + seg.begin, pool + seg.begin + seg.len);
+  }
+  sleepRows_.swap(rows);
+  pool_.release();
+  s.on = true;
+}
+
+void EtaFile::wake() {
+  if (!sleep_.on) return;
+  Sleep& s = sleep_;
+  wakeVector(pIdx_, s.idxCap, s.idxSize);
+  wakeArray(pVal_, s.valCap, s.valSize);
+  wakeVector(acc_, s.accCap, s.accSize);
+  pool_.reserve(s.poolCap, 0);
+  const RowEntry* src = sleepRows_.data();
+  RowEntry* const pool = pool_.data();
+  for (int32_t i : rowTouched_) {
+    const RowSeg& seg = rowSeg_[size_t(i)];
+    if (seg.len) std::memcpy(pool + seg.begin, src, size_t(seg.len) * sizeof(RowEntry));
+    src += seg.len;
+  }
+  std::vector<RowEntry>().swap(sleepRows_);
+  s.on = false;
 }
 
 bool EtaFile::append(int p, const IndexedVector& eta, const Tolerances& tol) {
@@ -293,6 +392,37 @@ void CompactEtaFile::reset(int numCol) {
   pivotVal_.assign(1, 0.0);
   slotSerial_.assign(1, nextFactorSerial());
   prefixP_.assign(1, 0);
+}
+
+size_t CompactEtaFile::sleepGain() const {
+  if (sleep_.on) return 0;
+  const size_t e = etaEnd_.empty() ? 0 : size_t(etaEnd_[size_t(t_)]);
+  const size_t p = patEnd_.empty() ? 0 : size_t(patEnd_[size_t(t_)]);
+  return (eVar_.capacity() - e) * sizeof(int32_t) + (eVal_.capacity() - e) * sizeof(double) +
+         (pVar_.capacity() - p) * sizeof(int32_t) + (pVal_.capacity() - p) * sizeof(double);
+}
+
+void CompactEtaFile::sleep() {
+  if (sleep_.on) return;
+  Sleep& s = sleep_;
+  s.nominal = residentBytes();
+  const size_t e = etaEnd_.empty() ? 0 : size_t(etaEnd_[size_t(t_)]);
+  const size_t p = patEnd_.empty() ? 0 : size_t(patEnd_[size_t(t_)]);
+  sleepVector(eVar_, e, s.eVarCap, s.eVarSize);
+  sleepArray(eVal_, e, s.eValCap, s.eValSize);
+  sleepVector(pVar_, p, s.pVarCap, s.pVarSize);
+  sleepArray(pVal_, p, s.pValCap, s.pValSize);
+  s.on = true;
+}
+
+void CompactEtaFile::wake() {
+  if (!sleep_.on) return;
+  Sleep& s = sleep_;
+  wakeVector(eVar_, s.eVarCap, s.eVarSize);
+  wakeArray(eVal_, s.eValCap, s.eValSize);
+  wakeVector(pVar_, s.pVarCap, s.pVarSize);
+  wakeArray(pVal_, s.pValCap, s.pValSize);
+  s.on = false;
 }
 
 void CompactEtaFile::begin() {

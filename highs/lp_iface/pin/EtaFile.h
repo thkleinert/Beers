@@ -32,6 +32,19 @@
 // 2^32 appends of one epoch).
 // It is maintained whenever enabled at reset (simplest: the decision which
 // BTRAN path to use is then per call, from E, t and the rhs density).
+//
+// Sleep (R99): a file whose epoch retired while checkpoints still pin it
+// keeps only its live entries -- the eta pool's prefix [0, start[t]) and
+// the row lists of the rows touched since the reset, packed in that order
+// -- and records the capacities and sizes the buffers had.  wake() puts
+// back buffers of exactly those capacities and sizes with the entries at
+// their places (rows at their segments), so the woken file, its later
+// growth and bytes() are those of a file that never slept; only the bytes
+// beyond the live entries were not resident in between.  bytes() of a
+// sleeping file reports the capacities it will wake with (the figure the
+// cache bounds read, unchanged by sleeping), residentBytes() what it holds.
+// Both files of an epoch sleep and wake together (FactorEpoch); nothing but
+// the slot serials and counts is read while asleep.
 #ifndef LP_IFACE_PIN_ETA_FILE_H_
 #define LP_IFACE_PIN_ETA_FILE_H_
 
@@ -84,12 +97,25 @@ class EtaFile {
   // Returns the eta entries touched (dot path: S_t; row path: the row
   // entries visited).
   int64_t applyBackward(IndexedVector& c, bool useRowIndex) const;
-  // Heap bytes held (R96).
-  size_t bytes() const {
+  // Heap bytes held (R96); asleep: the bytes it will hold awake (R99).
+  size_t bytes() const { return sleep_.on ? sleep_.nominal : residentBytes(); }
+  size_t residentBytes() const {
     return heapBytes(start_) + heapBytes(pivotPos_) + heapBytes(pivotVal_) + heapBytes(slotSerial_) +
            heapBytes(prefixP_) + heapBytes(pIdx_) + heapBytes(pVal_) + pool_.capacity() * sizeof(RowEntry) +
-           heapBytes(rowSeg_) + heapBytes(slotGen_) + heapBytes(rowTouched_) + heapBytes(acc_);
+           heapBytes(rowSeg_) + heapBytes(slotGen_) + heapBytes(rowTouched_) + heapBytes(acc_) +
+           heapBytes(sleepRows_);
   }
+  // R99 sleep (file comment): capacity bytes of the buffers that sleep,
+  // the part of them sleep() would stop holding, sleep, wake.
+  size_t sleepableBytes() const {
+    return heapBytes(pIdx_) + heapBytes(pVal_) + heapBytes(acc_) + pool_.capacity() * sizeof(RowEntry);
+  }
+  size_t sleepGain() const;
+  void sleep();
+  void wake();
+  bool asleep() const { return sleep_.on; }
+  bool retired() const { return sleep_.retired; }
+  void setRetired(bool r) { sleep_.retired = r; }
 
  private:
   int64_t applyBackwardDot(IndexedVector& c) const;
@@ -133,6 +159,7 @@ class EtaFile {
     // Ensures capacity >= n entries, keeping the first `keep` entries.
     void reserve(size_t n, size_t keep);
     size_t capacity() const { return capacity_; }
+    void release();  // frees the entries (capacity 0)
 
    private:
     RowEntry* data_ = nullptr;
@@ -140,6 +167,7 @@ class EtaFile {
     size_t capacity_ = 0;
   };
   void pushRow(int i, int32_t slot, uint32_t gen, double value);
+  size_t liveRowEntries() const;
   void growRow(RowSeg& seg);
   void rebuildRows();
   RowPool pool_;
@@ -152,6 +180,19 @@ class EtaFile {
   bool rowTruncated_ = false;  // a truncation since the reset (dead tails possible)
   // Scratch for the row-index BTRAN (per slot accumulators).
   mutable std::vector<double> acc_;
+  // R99 sleep: the capacities and sizes to wake with, bytes() awake, and
+  // the packed live row entries.
+  struct Sleep {
+    bool on = false;
+    bool retired = false;  // the epoch is no factor's current one
+    size_t nominal = 0;
+    size_t idxCap = 0, idxSize = 0, valCap = 0, valSize = 0, accCap = 0, accSize = 0, poolCap = 0;
+  } sleep_;
+  std::vector<RowEntry> sleepRows_;
+
+ public:
+  // Bytes of the sleep fields inside the object (FactorEpoch::bytes).
+  static constexpr size_t kSleepFieldBytes = sizeof(Sleep) + sizeof(std::vector<RowEntry>);
 };
 
 // Compact (structural-only) eta file (spec Addendum D).  The update of slot
@@ -217,12 +258,20 @@ class CompactEtaFile {
   // (t_v, t_b) <- slots t..1 transposed (BTRAN, D1); t_b accumulates into
   // y (by row).  Returns the entries touched.
   int64_t applyBackward(IndexedVector& tv, IndexedVector& y) const;
-  // Heap bytes held (R96).
-  size_t bytes() const {
+  // Heap bytes held (R96); asleep: the bytes it will hold awake (R99).
+  size_t bytes() const { return sleep_.on ? sleep_.nominal : residentBytes(); }
+  size_t residentBytes() const {
     return heapBytes(etaEnd_) + heapBytes(lvPatEnd_) + heapBytes(patEnd_) + heapBytes(pivotPos_) +
            heapBytes(leave_) + heapBytes(enter_) + heapBytes(pivotVal_) + heapBytes(slotSerial_) +
            heapBytes(prefixP_) + heapBytes(eVar_) + heapBytes(pVar_) + heapBytes(eVal_) + heapBytes(pVal_);
   }
+  // R99 sleep, as EtaFile: the eta and pattern pools keep their live
+  // prefixes [0, etaEnd[t]) and [0, patEnd[t]).
+  size_t sleepableBytes() const { return heapBytes(eVar_) + heapBytes(eVal_) + heapBytes(pVar_) + heapBytes(pVal_); }
+  size_t sleepGain() const;
+  void sleep();
+  void wake();
+  bool asleep() const { return sleep_.on; }
 
  private:
   int n_ = 0;
@@ -235,6 +284,15 @@ class CompactEtaFile {
   std::vector<int64_t> prefixP_;
   std::vector<int32_t> eVar_, pVar_;
   DoubleArray eVal_, pVal_;
+  struct Sleep {
+    bool on = false;
+    size_t nominal = 0;
+    size_t eVarCap = 0, eVarSize = 0, eValCap = 0, eValSize = 0;
+    size_t pVarCap = 0, pVarSize = 0, pValCap = 0, pValSize = 0;
+  } sleep_;
+
+ public:
+  static constexpr size_t kSleepFieldBytes = sizeof(Sleep);
 };
 
 // Process-wide monotone serial source (never 0).
