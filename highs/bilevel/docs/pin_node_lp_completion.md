@@ -873,6 +873,53 @@ B&B 1.333 on a moved tree (1041 -> 1465 nodes; R64's panel had it at
 ACCEPTED; R66 (bitwise) is in the tip since `877c09eb4` and rides
 along with the next tree-changing merge.
 
+**Campaign `f4b8597a8` (2026-11-12; binary `3ed49d198`: R99 retired
+factor epochs sleep at the memory check, R100 dead perturbation knobs
+deleted, both bitwise; `f4b8597a8` adds R98's docs only;
+`RESULTS-f4b8597a8.md` in both campaign dirs; archive for comparison
+`results-300-1f54cae28`).** ACCEPTED, bitwise confirmed at scale. 0
+stop-the-line, no status change (solved 139 / 243 as before), within-gap
+primal differences only between ON and OFF arms. Every solved cell has
+the old node count (ic97_potential_0_100 423741 both), nodes at the
+limit old / new 1.000 in both families (median 1.000), node rate 1.003
+espresso / 1.000 lungo.
+
+| contrast | espresso total | espresso B&B | lungo total | lungo B&B |
+|---|---|---|---|---|
+| OFF / ON | 1.234 | 1.224 | 1.286 | 1.260 |
+| old ON / new ON | 0.993 | 0.996 | 0.998 | 0.998 |
+| old ON / new ON, solved by all | 0.991 | 0.993 | 0.998 | 0.998 |
+
+Families 0.994-1.006 except xuLarge espresso 0.973 (23 sub-second
+cells, 0.995 on lungo's 30): timing noise on identical trees, the
+sleep / wake cost measured on the panel is 0.13-0.47 % of B&B. Gaps at
+the limit: equal on every cell but l152lav-0.5 (lungo 0.06 -> 0.09 %, the
+300 s incumbent lottery of that cell; espresso 0.09 -> 0.10) and nw04
+0.50 -> 0.51 % espresso (rounding); h80x6320d 0.58 -> 0.59, pg5_34 3.10
+-> 3.11, mod010, cap6000, enigma-0.9, sp97ar / sp98ic equal. What
+changed is the memory held, read from the new `PIN_NODE_SPARSE_CACHE`
+fields of the lungo ON logs (retained peak counted awake / resident
+peak, MB): sento1.dat-50 555 / 233, pb6.dat-50 529 / 226,
+OR30x100-0.50_9 545 / 398, h80x6320d 804 / 794, pg5_34 644 / 637,
+air05-0.1 109 / 75; sento1 slept 11239 epochs and woke 6449 in 300 s
+(`mem_s` 0.33 s).
+
+The ic97_potential pair is closed by R98 (section 12, R98 paragraph in
+`pin_node_lp.md`): the campaign-1f54cae28 seed check on seeds 1-5 had
+run a stale pre-R96 library as its old arm (a worktree checked out to
+`5efb511aa` without a rebuild); clean builds on seeds 0-9 give `_0_100`
+new / old 1.104 (5 worse, 2 better), `_50_50` seeds 0 and 4 Optimal ->
+limit, against a same-binary perturbation control that moves single
+seeds by 0.58-1.10. The node LPs are 81-90 % dual degenerate, every
+start lands on another optimal vertex at the same objective, and the
+trees split on 16th-digit branching-score ties; the parent start is the
+cheapest start there (13.6 iterations per solve against 38-43 for
+keeping the current one). The only gate that singles ic97 out (keep the
+current start when at least 78 % of the nonbasic variables have zero
+reduced cost) loses enigma-0.9 one unit of dual bound and is not
+seed-robust on `_50_50`, so nothing shipped (`measured_negatives.md`,
+R98 entry). Accepted as a lottery tree.
+
 **R99 epoch sleep (2026-11-12; bitwise, not yet in a campaign).** A
 recycled factor epoch kept the capacity of the largest eta and row pool
 it ever held (sento1.dat-50: 334 MB of its 491 MB of pinned epochs at the
