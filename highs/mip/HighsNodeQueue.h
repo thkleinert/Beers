@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "lp_data/HConst.h"
+#include "lp_iface/LpSolverTypes.h"
 #include "mip/HighsDomainChange.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsRbTree.h"
@@ -63,6 +64,8 @@ class HighsNodeQueue {
     HighsInt depth;
     highs::RbTreeLinks<int64_t> lowerLinks;
     highs::RbTreeLinks<int64_t> hybridEstimLinks;
+    // The state the parent's basis came from (LpSolverInterface::preferStart).
+    LpStartTag start;
 
     OpenNode()
         : domchgstack(),
@@ -162,6 +165,7 @@ class HighsNodeQueue {
   double link(int64_t node);
 
   void unlink(int64_t node);
+  void unlinkPruned(int64_t node);
 
  public:
   void setOptimalityLimit(double optimality_limit) {
@@ -174,7 +178,8 @@ class HighsNodeQueue {
 
   double emplaceNode(std::vector<HighsDomainChange>&& domchgs,
                      std::vector<HighsInt>&& branchings, double lower_bound,
-                     double estimate, HighsInt depth);
+                     double estimate, HighsInt depth,
+                     LpStartTag start = LpStartTag());
 
   OpenNode&& popBestNode();
 
@@ -216,12 +221,17 @@ class HighsNodeQueue {
   // one OpenNode slot and its vector headers per node.  Measured with massif
   // on a 112k-node tree (tree-25_3-3-3_002).  A key now takes a 24-byte slot
   // of its side's vector and a 4-byte link; the estimate is kept as
-  // measured so mip_max_tree_memory stops at the same queue as before.
-  // This deterministic logical-content proxy is not an allocation or RSS
-  // upper bound: vector capacity and allocator overhead are excluded.
+  // measured (an upper bound) so mip_max_tree_memory stops at the same
+  // queue as before.  It depends only on queue contents, so a limit on it
+  // is deterministic.  The slot is counted without its LpStartTag: the tag
+  // is new with the pin engine, and without it the estimate
+  // is the pre-engine one, so plain MIP stops at the same queue; the state
+  // a tag keeps alive is the LP backend's (LpSolverInterface::retainedBytes,
+  // added by HighsMipSolverData::memoryStop).
   double estimatedBytes() const {
     constexpr double kBytesPerDomchg = 72.0;
-    constexpr double kBytesPerNode = double(sizeof(OpenNode)) + 48.0;
+    constexpr double kBytesPerNode =
+        double(sizeof(OpenNode) - sizeof(LpStartTag)) + 48.0;
     return kBytesPerDomchg * double(numDomchgs) +
            kBytesPerNode * double(numNodes());
   }

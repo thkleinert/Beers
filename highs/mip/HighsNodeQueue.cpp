@@ -303,6 +303,13 @@ double HighsNodeQueue::link(int64_t node) {
   return 0.0;
 }
 
+// A node dropped without being taken up: its start tag goes with it, so a
+// state the LP backend kept for it (LpStartTag::holder) can be released.
+void HighsNodeQueue::unlinkPruned(int64_t node) {
+  unlink(node);
+  nodes[node].start = LpStartTag();
+}
+
 void HighsNodeQueue::unlink(int64_t node) {
   if (nodes[node].estimate == kHighsInf) {
     unlink_suboptimal(node);
@@ -364,7 +371,7 @@ void HighsNodeQueue::checkGlobalBounds(HighsInt col, double lb, double ub,
   for (int64_t delnode : delnodes) {
     if (nodes[delnode].estimate != kHighsInf)
       treeweight += std::ldexp(1.0, 1 - nodes[delnode].depth);
-    unlink(delnode);
+    unlinkPruned(delnode);
   }
 }
 
@@ -421,7 +428,7 @@ double HighsNodeQueue::pruneNode(int64_t nodeId) {
   double treeweight = nodes[nodeId].estimate != kHighsInf
                           ? std::ldexp(1.0, 1 - nodes[nodeId].depth)
                           : 0.0;
-  unlink(nodeId);
+  unlinkPruned(nodeId);
   return treeweight;
 }
 
@@ -460,7 +467,7 @@ double HighsNodeQueue::performBounding(double upper_limit) {
     while (maxLbNode != -1) {
       if (nodes[maxLbNode].lower_bound < upper_limit) break;
       int64_t next = suboptimalTree.predecessor(maxLbNode);
-      unlink(maxLbNode);
+      unlinkPruned(maxLbNode);
       maxLbNode = next;
     }
   }
@@ -471,7 +478,7 @@ double HighsNodeQueue::performBounding(double upper_limit) {
 double HighsNodeQueue::emplaceNode(std::vector<HighsDomainChange>&& domchgs,
                                    std::vector<HighsInt>&& branchPositions,
                                    double lower_bound, double estimate,
-                                   HighsInt depth) {
+                                   HighsInt depth, LpStartTag start) {
   int64_t pos;
 
   assert(estimate != kHighsInf);
@@ -487,6 +494,7 @@ double HighsNodeQueue::emplaceNode(std::vector<HighsDomainChange>&& domchgs,
                           lower_bound, estimate, depth);
   }
 
+  nodes[pos].start = std::move(start);
   assert(nodes[pos].lower_bound == lower_bound);
   assert(nodes[pos].estimate == estimate);
   assert(nodes[pos].depth == depth);
