@@ -43,7 +43,11 @@ class HighsNodeQueue {
   // side: <= every value; exact after a scan, widened by inserts, left
   // alone by erases) for the per-round prune's exit test, and the exact key
   // at the other end, which the global-bound deduction reads, rescanned
-  // only after the key that held it was erased.
+  // only after the key that held it was erased.  The deduction looks only
+  // at the sides of one open node (a side with a key of every node is one
+  // of them), and asks a side whose extreme is unknown first whether a key
+  // sits at the global bound already, which a hint position answers in one
+  // read: the extreme is rescanned only when it tightens the bound.
   struct BoundKey {
     double val;
     int64_t node;
@@ -118,6 +122,12 @@ class HighsNodeQueue {
   // per column: the smallest lower-side / largest upper-side (value, node)
   std::vector<ExtremeKey> colLowerMinKey;
   std::vector<ExtremeKey> colUpperMaxKey;
+  // per column: where the last scan of sideHoldsBound found its key (a
+  // position hint, whatever key sits there now)
+  std::vector<HighsInt> colLowerHoldPos;
+  std::vector<HighsInt> colUpperHoldPos;
+  // scratch: the column sides the global-bound deduction looks at
+  std::vector<HighsInt> deduceSides;
   int64_t lowerRoot = -1;
   int64_t lowerMin = -1;
   int64_t hybridEstimRoot = -1;
@@ -155,6 +165,12 @@ class HighsNodeQueue {
   // non-empty side
   static double extremeKeyValue(const std::vector<BoundKey>& keys,
                                 ExtremeKey& extreme, bool upperSide);
+  // whether a key of a non-empty side is at or below (upperSide: at or
+  // above) bound, i.e. the side's extreme does not tighten the bound; if
+  // not, the extreme is left known
+  static bool sideHoldsBound(const std::vector<BoundKey>& keys,
+                             ExtremeKey& extreme, HighsInt& holdPos,
+                             bool upperSide, double bound);
   // the largest lower-side (upperSide: smallest upper-side) key value
   static double exactPruneEnd(const std::vector<BoundKey>& keys,
                               bool upperSide);

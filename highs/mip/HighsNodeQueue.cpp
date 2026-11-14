@@ -207,6 +207,18 @@ void HighsNodeQueue::link_domchgs(int64_t node) {
     if (nodes[node].domchgstack[i].isRow) continue;
     double val = nodes[node].domchgstack[i].boundval;
     HighsInt col = nodes[node].domchgstack[i].column;
+#ifndef NDEBUG
+    // One key per node and side (pruneInfeasibleNodes relies on it): an
+    // earlier change of this node on the same side would be the last key
+    // pushed there.
+    {
+      const std::vector<BoundKey>& sideKeys =
+          nodes[node].domchgstack[i].boundtype == HighsBoundType::kLower
+              ? colLowerKeys[col]
+              : colUpperKeys[col];
+      assert(sideKeys.empty() || sideKeys.back().node != node);
+    }
+#endif
     switch (nodes[node].domchgstack[i].boundtype) {
       case HighsBoundType::kLower:
         linkKey(colLowerKeys[col], colLowerPruneEnd[col], colLowerMinKey[col],
@@ -257,6 +269,43 @@ double HighsNodeQueue::extremeKeyValue(const std::vector<BoundKey>& keys,
     extreme.valid = true;
   }
   return extreme.val;
+}
+
+// min > bound (upperSide: max < bound) fails exactly when some key is at or
+// below (above) bound.  The scan starts where the last one stopped: a key
+// that sat at the global bound usually still does.  A scan that finds none
+// has read every key and leaves the extreme known (the smallest (value,
+// node) pair does not depend on the order of the scan).
+bool HighsNodeQueue::sideHoldsBound(const std::vector<BoundKey>& keys,
+                                    ExtremeKey& extreme, HighsInt& holdPos,
+                                    bool upperSide, double bound) {
+  const HighsInt n = keys.size();
+  const HighsInt start = holdPos < n ? holdPos : 0;
+  const BoundKey* best = &keys[start];
+  for (HighsInt k = start; k != n; ++k) {
+    const BoundKey& key = keys[k];
+    if (upperSide ? key.val >= bound : key.val <= bound) {
+      holdPos = k;
+      return true;
+    }
+    if (upperSide ? keyLess(best->val, best->node, key.val, key.node)
+                  : keyLess(key.val, key.node, best->val, best->node))
+      best = &key;
+  }
+  for (HighsInt k = 0; k != start; ++k) {
+    const BoundKey& key = keys[k];
+    if (upperSide ? key.val >= bound : key.val <= bound) {
+      holdPos = k;
+      return true;
+    }
+    if (upperSide ? keyLess(best->val, best->node, key.val, key.node)
+                  : keyLess(key.val, key.node, best->val, best->node))
+      best = &key;
+  }
+  extreme.val = best->val;
+  extreme.node = best->node;
+  extreme.valid = true;
+  return false;
 }
 
 // The largest lower-side (upperSide: smallest upper-side) value: the exact
@@ -333,6 +382,8 @@ void HighsNodeQueue::setNumCol(HighsInt numCol) {
   colUpperPruneEnd.assign(numCol, kHighsInf);
   colLowerMinKey.assign(numCol, ExtremeKey());
   colUpperMaxKey.assign(numCol, ExtremeKey());
+  colLowerHoldPos.assign(numCol, 0);
+  colUpperHoldPos.assign(numCol, 0);
 }
 
 void HighsNodeQueue::checkGlobalBounds(HighsInt col, double lb, double ub,
@@ -396,8 +447,33 @@ double HighsNodeQueue::pruneInfeasibleNodes(HighsDomain& globaldomain,
     size_t numopennodes = numNodes();
     if (numopennodes == 0) break;
 
-    for (HighsInt i = 0; i < numCol; ++i) {
-      if (colLowerKeys[i].size() == numopennodes) {
+    // A side that holds a key of every open node bounds the global domain
+    // by its extreme key.  With one key per node and side (queued stacks
+    // are reduced) such a side is one of any open node's sides; the sides
+    // go in the order of a sweep over the columns, lower side first.  A
+    // side whose extreme is unknown is scanned for a key at the global
+    // bound before its extreme is.
+    deduceSides.clear();
+    const int64_t anyNode = lowerMin != -1 ? lowerMin : suboptimalMin;
+    assert(anyNode != -1);
+    for (const HighsDomainChange& chg : nodes[anyNode].domchgstack) {
+      if (chg.isRow) continue;
+      if (chg.boundtype == HighsBoundType::kLower) {
+        if (colLowerKeys[chg.column].size() == numopennodes)
+          deduceSides.push_back(2 * chg.column);
+      } else if (colUpperKeys[chg.column].size() == numopennodes)
+        deduceSides.push_back(2 * chg.column + 1);
+    }
+    std::sort(deduceSides.begin(), deduceSides.end());
+
+    for (HighsInt side : deduceSides) {
+      const HighsInt i = side >> 1;
+      if (!(side & 1)) {
+        if (!colLowerMinKey[i].valid &&
+            sideHoldsBound(colLowerKeys[i], colLowerMinKey[i],
+                           colLowerHoldPos[i], false,
+                           globaldomain.col_lower_[i]))
+          continue;
         double globallb =
             extremeKeyValue(colLowerKeys[i], colLowerMinKey[i], false);
         if (globallb > globaldomain.col_lower_[i]) {
@@ -405,9 +481,12 @@ double HighsNodeQueue::pruneInfeasibleNodes(HighsDomain& globaldomain,
                                    HighsDomain::Reason::unspecified());
           if (globaldomain.infeasible()) break;
         }
-      }
-
-      if (colUpperKeys[i].size() == numopennodes) {
+      } else {
+        if (!colUpperMaxKey[i].valid &&
+            sideHoldsBound(colUpperKeys[i], colUpperMaxKey[i],
+                           colUpperHoldPos[i], true,
+                           globaldomain.col_upper_[i]))
+          continue;
         double globalub =
             extremeKeyValue(colUpperKeys[i], colUpperMaxKey[i], true);
         if (globalub < globaldomain.col_upper_[i]) {
@@ -550,6 +629,8 @@ void HighsNodeQueue::clear() {
     (*this).colUpperPruneEnd = std::move(nodequeue.colUpperPruneEnd);
     (*this).colLowerMinKey = std::move(nodequeue.colLowerMinKey);
     (*this).colUpperMaxKey = std::move(nodequeue.colUpperMaxKey);
+    (*this).colLowerHoldPos = std::move(nodequeue.colLowerHoldPos);
+    (*this).colUpperHoldPos = std::move(nodequeue.colUpperHoldPos);
     (*this).freeslots = std::move(nodequeue.freeslots);
     (*this).lowerRoot = nodequeue.lowerRoot;
     (*this).lowerMin = nodequeue.lowerMin;
