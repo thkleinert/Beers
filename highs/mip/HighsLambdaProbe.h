@@ -63,6 +63,11 @@ struct HighsMipSolverData;
 // False iff HBS_LAMBDA_PROBE is set to an off value (cached; one value per
 // process).
 bool lambdaProbeEnabled();
+// HBS_LAMBDA_PROBE_STATS: whether the stats are on, and one node-LP solve
+// of the gates' yardstick (route 0 native, 1 node-LP engine, 2 native after
+// an engine decline; first = not a re-solve after a pin round); print-only.
+bool lambdaProbeStatsOn();
+void lambdaProbeStatsLp(int route, bool first, double ticks, double secs);
 
 // Shared structure (mipdata), rebuilt by runSetup after every (re)presolve.
 struct HighsLambdaProbe {
@@ -93,7 +98,17 @@ struct HighsLambdaProbeWorker {
   // LP's work is its simplex synthetic ticks (HEkk's cumulative tick count,
   // the unit of HBS_DETERMINISTIC) times kWorkPerTick.  kWorkPerTick = 0.1
   // is the Mac dev-set median of the two rates (propagation work 26-78 M
-  // units/s, node-LP ticks 200-1250 M/s; per instance 0.05-0.28).
+  // units/s, node-LP ticks 200-1250 M/s; per instance 0.05-0.28).  On the
+  // node-LP engine route (R117, 2026-11, metalgearray, seed 0, 22 cells,
+  // HBS_LAMBDA_PROBE_STATS) the engine's charged ticks run 1.0-1.9x faster
+  // per wall second than native ticks on the same box (OR 0.50 cells
+  // 1.55-1.86; native work per tick on OR is still 0.10-0.12), so on the
+  // engine the gates are ~1.5x generous (geomean over the probe cells 1.48
+  // against 0.1, 1.58 against same-box native), not the 2-4x of the
+  // per-node cost drop since R73: R79 / R88 cut the ticks per node LP,
+  // which meanLpWork() sees.  A wall-calibrated engine weight (0.676 on
+  // engine-served ticks, deep gate alone or with the yield gate) moved
+  // nothing (OR B&B 1.015 / 1.014, seeds 0-1); kept at 0.1 on both routes.
   static constexpr double kWorkPerTick = 0.1;
   double work = 0.0;          // this search's probe work
   double lp_ticks = 0.0;      // the first node-LP solve of each evaluation
@@ -169,6 +184,17 @@ struct HighsLambdaProbeWorker {
   // no robust effect of the raise alone on any probe-on instance; measured
   // with the PR #49 node-LP engine only.  Earlier, 0.02 instead of 0.05
   // moved OR / general / interKP nodes by under 3 % on the dev set.
+  // R117 (node-LP engine, 2026-11): on the OR 0.50 / sento / pb6 /
+  // general30 cells a deep refutation still costs 0.1-1.0 mean node LPs of
+  // work (OR5x100 2.5; 0.1-1.6 in wall), so the paying clause holds far
+  // below 8 and the gate stays open under any calibration; deep work is
+  // 23-47 % of the probe's work, refutations 1-11 % of deep probes (OR5x250
+  // 28 %).  kDeepLpsPerHit 4 / 2 / 1 cut the probe's wall by up to 20-30 %
+  // on OR30x100 / OR5x100 but the dropped refutations come back as nodes
+  // (up to 1.10-1.15x): OR B&B 1.009 / 1.005 / 1.009 (seeds 0-1, vs the
+  // base build), 2 against the same binary over seeds 0-4 0.996 (OR30x100
+  // 0.96-0.99, none seed-robust).  The probe bucket's size on the engine is
+  // the shallow round and the scan, not the deep gate.
   double deep_work = 0.0, deep_hits = 0.0, deep_spent = 0.0;
   static constexpr double kDeepDecay = 0.9998, kDeepLpsPerHit = 8.0,
                           kDeepShare = 0.1, kDeepExploreLps = 1.0;
