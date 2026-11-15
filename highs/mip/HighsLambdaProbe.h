@@ -93,26 +93,29 @@ struct HighsLambdaProbeWorker {
 
   // Every gate decision is made in deterministic WORK, never on the clock,
   // so a run reproduces from its seed.  The probe's work is
-  // HighsDomain::getPropWork (rows propagated plus matrix entries of the
-  // activity updates, undo included) plus one unit per pair scanned; a node
-  // LP's work is its simplex synthetic ticks (HEkk's cumulative tick count,
-  // the unit of HBS_DETERMINISTIC) times kWorkPerTick.  kWorkPerTick = 0.1
-  // is the Mac dev-set median of the two rates (propagation work 26-78 M
-  // units/s, node-LP ticks 200-1250 M/s; per instance 0.05-0.28).  On the
-  // node-LP engine route (R117, 2026-11, metalgearray, seed 0, 22 cells,
-  // HBS_LAMBDA_PROBE_STATS) the engine's charged ticks ran 1.0-1.9x faster
-  // per wall second than native ticks on the same box (OR 0.50 cells
-  // 1.55-1.86; native work per tick on OR is still 0.10-0.12), so on the
-  // engine the gates were ~1.5x generous.  Since R125 the engine's charge
-  // is scaled at the source (kPinTickScale 0.59 = 1 / the
-  // probe-cell median 1.70): engine ticks now run 0.95-1.06x native's per
-  // wall second on the OR and general30 probe cells; sento1 / pb6 /
-  // interKP-500-100-4-1 sit at 0.55-0.70 and lseu-0.9 at 1.41 (native's
-  // own tick-per-wall spread, which no engine counter predicts).  The gates
-  // and kWorkPerTick are unchanged: they see the work they were tuned for
-  // on native.  (R117's gate-only engine weight 0.676 moved nothing: OR B&B
-  // 1.015 / 1.014, seeds 0-1.)
-  static constexpr double kWorkPerTick = 0.1;
+  // HighsDomain::getScanWork -- the row entries propagation touches (the
+  // matrix entries of every bound change's activity update, the probe's own
+  // change, the cascade's deductions and their undo, plus the entries of
+  // every row and cut propagate() scans) with each complementarity pair the
+  // propagation examines weighted as 7 entries -- plus one unit per pair
+  // scanned for candidates; a node LP's work is its simplex synthetic ticks
+  // (HEkk's cumulative tick count, the unit of HBS_DETERMINISTIC; on the
+  // node-LP engine route its charge, scaled by kPinTickScale 0.59
+  // (PinEditLog.h) since R125 so an engine tick costs native's wall) times
+  // kWorkPerTick.  kWorkPerTick = 0.4 is the median over R117's 13 probe
+  // cells of probe work per wall second over native node-LP ticks per wall
+  // second (R128, 2026-11, metalgearray, seed 0, HBS_PIN_NODE_LP=0: 0.41;
+  // per cell 0.22-0.88, OR 0.25-0.45).  The engine route reads 0.40, engine
+  // / native 0.95-1.08 on the OR and general30 cells; sento1 / pb6 /
+  // interKP-500-100-4-1 sit at 1.44-1.82 and lseu-0.9 at 0.79, R125's
+  // spread of native ticks per wall.  Until R128 the unit was
+  // HighsDomain::getPropWork, which books a propagated row as one unit
+  // whatever its length and a pair examination as one entry: on OR30x100
+  // it put 35 % of the probe in the first round, 25 % in the deep
+  // continuation and 39 % in the undo where the wall has 27 / 56 / 16 %
+  // (now 36 / 53 / 10 %), and its wall per unit spread 3.2x over 12 cells
+  // (now 2.1x); kWorkPerTick was 0.1 then.
+  static constexpr double kWorkPerTick = 0.4;
   double work = 0.0;          // this search's probe work
   double lp_ticks = 0.0;      // the first node-LP solve of each evaluation
   double lp_ticks_all = 0.0;  // every node-LP solve, re-solves included
@@ -169,7 +172,11 @@ struct HighsLambdaProbeWorker {
   //   most kDeepLpsPerHit mean node LPs (decay kDeepDecay per deep probe), or
   // - it is cheap: all deep work so far is below kDeepShare of the node
   //   LPs' work;
-  // an exploring evaluation may also spend kDeepExploreLps node LPs.  With
+  // an exploring evaluation may also spend kDeepExploreLps node LPs (1.5
+  // since R128: the scan unit counts deep work up to 8x getPropWork on OR,
+  // all probe work 2-4x, and 1.5 keeps the mean share of exploring
+  // decisions it allows on R117's 13 probe cells at the old 1.0's, 80 %
+  // over both routes).  With
   // no node-LP work yet (a warm root re-solve takes 0 ticks) the gate is
   // closed.  A deep refutation costs 0.4-1.5 node LPs on OR / general and
   // is worth it (shallow only: OR nodes 1.87x); on interKP and
@@ -196,11 +203,12 @@ struct HighsLambdaProbeWorker {
   // on OR30x100 / OR5x100 but the dropped refutations come back as nodes
   // (up to 1.10-1.15x): OR B&B 1.009 / 1.005 / 1.009 (seeds 0-1, vs the
   // base build), 2 against the same binary over seeds 0-4 0.996 (OR30x100
-  // 0.96-0.99, none seed-robust).  The probe bucket's size on the engine is
-  // the shallow round and the scan, not the deep gate.
+  // 0.96-0.99, none seed-robust).  These R117 figures are in the getPropWork
+  // unit; in the scan unit (R128, seed 0, native) deep work is 53-72 % of
+  // the probe's on the 13 probe cells (wall 53-66 %; interKP 7 / 9 %).
   double deep_work = 0.0, deep_hits = 0.0, deep_spent = 0.0;
   static constexpr double kDeepDecay = 0.9998, kDeepLpsPerHit = 8.0,
-                          kDeepShare = 0.1, kDeepExploreLps = 1.0;
+                          kDeepShare = 0.1, kDeepExploreLps = 1.5;
   bool deepWanted() const {
     const double lp = meanLpWork();
     if (lp <= 0.0) return false;
@@ -233,9 +241,11 @@ struct HighsLambdaProbeWorker {
   // covers 30 % of the probe wall on OR30x100 and 0-15 % elsewhere; OR B&B
   // 0.992 (seeds 0-1), not kept.  In wall the probe is deep-bound (deep
   // continuation 55-70 %, undo 16-20 %, first round 11-26 %), not
-  // shallow-bound as the work units suggest.
+  // shallow-bound as the work units suggest.  R128: 980 scan units is the
+  // old 128 getPropWork units (the same mean share of probed evaluations
+  // is costly on R117's 13 probe cells over both routes, 29 % vs 33 %).
   static constexpr int kSurvivorMaxAge = 250;
-  static constexpr double kSurvivorMinDeepWork = 128.0;
+  static constexpr double kSurvivorMinDeepWork = 980.0;
   std::vector<HighsDomainChange> surv_stack;
   std::vector<uint8_t> surv_mark;
   std::vector<HighsInt> surv_marked;

@@ -3492,9 +3492,11 @@ bool HighsDomain::propagate() {
 
       HighsInt numproprows = propagateinds.size();
       prop_work_ += numproprows;
+      const HighsInt* ARstart = mipsolver->mipdata_->ARstart_.data();
       for (HighsInt i = 0; i != numproprows; ++i) {
         HighsInt row = propagateinds[i];
         propagateflags_[row] = 0;
+        prop_row_entries_ += ARstart[row + 1] - ARstart[row];
       }
 
       if (!infeasible_) {
@@ -3632,9 +3634,14 @@ bool HighsDomain::propagate() {
 
         HighsInt numproprows = propagateinds.size();
       prop_work_ += numproprows;
+        const HighsDynamicRowMatrix& cutmatrix =
+            cutpoolprop.cutpool->getMatrix();
         for (HighsInt i = 0; i != numproprows; ++i) {
           HighsInt cut = propagateinds[i];
           cutpoolprop.propagatecutflags_[cut] &= 2;
+          if (!(cutpoolprop.propagatecutflags_[cut] & 2))
+            prop_row_entries_ +=
+                cutmatrix.getRowEnd(cut) - cutmatrix.getRowStart(cut);
         }
 
         if (!infeasible_) {
@@ -3963,6 +3970,7 @@ bool HighsDomain::propagateComplementarity() {
       complDirtyPairs_.clear();
       const HighsInt numPairs = (HighsInt)pairs.size();
       prop_work_ += numPairs;  // full scan: every pair examined
+      prop_pair_work_ += numPairs;
       for (HighsInt k = 0; k < numPairs; ++k) {
         if (infeasible_) return changed;  // keep complFullScan_: rescan later
         complPairDirty_[k] = 0;
@@ -3981,6 +3989,7 @@ bool HighsDomain::propagateComplementarity() {
       // for the next call, exactly like the full scan handles its marks.
       const HighsInt numPairs = (HighsInt)pairs.size();
       prop_work_ += numPairs;  // flag sweep: every pair's flag examined
+      prop_pair_work_ += numPairs;
       for (HighsInt k = 0; k < numPairs; ++k) {
         if (!complPairDirty_[k]) continue;
         // On infeasibility everything still flagged is already on the list
@@ -4004,6 +4013,7 @@ bool HighsDomain::propagateComplementarity() {
       assert(work.empty());
       work.swap(complDirtyPairs_);
       prop_work_ += (int64_t)work.size();  // dirty pass: listed pairs only
+      prop_pair_work_ += (int64_t)work.size();
       std::make_heap(work.begin(), work.end(), std::greater<HighsInt>());
       while (!work.empty()) {
         if (infeasible_) {
@@ -4132,6 +4142,7 @@ bool HighsDomain::propagateComplementarity() {
       for (HighsInt p : complDirtyRowPairs_) complRowPairDirty_[p] = 0;
       complDirtyRowPairs_.clear();
       prop_work_ += numRowPairs;
+      prop_pair_work_ += numRowPairs;
       for (HighsInt k = 0; k < numRowPairs; ++k) {
         if (infeasible_) return changed;  // keep complRowFullScan_
         complRowPairDirty_[k] = 0;
@@ -4140,6 +4151,7 @@ bool HighsDomain::propagateComplementarity() {
       complRowFullScan_ = false;
     } else if (complDirtyRowPairs_.size() >= (size_t)numRowPairs / 8) {
       prop_work_ += numRowPairs;
+      prop_pair_work_ += numRowPairs;
       for (HighsInt k = 0; k < numRowPairs; ++k) {
         if (!complRowPairDirty_[k]) continue;
         if (infeasible_) return changed;
@@ -4155,6 +4167,7 @@ bool HighsDomain::propagateComplementarity() {
       assert(work.empty());
       work.swap(complDirtyRowPairs_);
       prop_work_ += (int64_t)work.size();
+      prop_pair_work_ += (int64_t)work.size();
       std::make_heap(work.begin(), work.end(), std::greater<HighsInt>());
       while (!work.empty()) {
         if (infeasible_) {
