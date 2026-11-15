@@ -100,15 +100,18 @@ struct HighsLambdaProbeWorker {
   // is the Mac dev-set median of the two rates (propagation work 26-78 M
   // units/s, node-LP ticks 200-1250 M/s; per instance 0.05-0.28).  On the
   // node-LP engine route (R117, 2026-11, metalgearray, seed 0, 22 cells,
-  // HBS_LAMBDA_PROBE_STATS) the engine's charged ticks run 1.0-1.9x faster
+  // HBS_LAMBDA_PROBE_STATS) the engine's charged ticks ran 1.0-1.9x faster
   // per wall second than native ticks on the same box (OR 0.50 cells
   // 1.55-1.86; native work per tick on OR is still 0.10-0.12), so on the
-  // engine the gates are ~1.5x generous (geomean over the probe cells 1.48
-  // against 0.1, 1.58 against same-box native), not the 2-4x of the
-  // per-node cost drop since R73: R79 / R88 cut the ticks per node LP,
-  // which meanLpWork() sees.  A wall-calibrated engine weight (0.676 on
-  // engine-served ticks, deep gate alone or with the yield gate) moved
-  // nothing (OR B&B 1.015 / 1.014, seeds 0-1); kept at 0.1 on both routes.
+  // engine the gates were ~1.5x generous.  Since R125 the engine's charge
+  // is scaled at the source (PinAdapterConfig::ticks_scale 0.59 = 1 / the
+  // probe-cell median 1.70): engine ticks now run 0.95-1.06x native's per
+  // wall second on the OR and general30 probe cells; sento1 / pb6 /
+  // interKP-500-100-4-1 sit at 0.55-0.70 and lseu-0.9 at 1.41 (native's
+  // own tick-per-wall spread, which no engine counter predicts).  The gates
+  // and kWorkPerTick are unchanged: they see the work they were tuned for
+  // on native.  (R117's gate-only engine weight 0.676 moved nothing: OR B&B
+  // 1.015 / 1.014, seeds 0-1.)
   static constexpr double kWorkPerTick = 0.1;
   double work = 0.0;          // this search's probe work
   double lp_ticks = 0.0;      // the first node-LP solve of each evaluation
