@@ -104,7 +104,7 @@ struct HighsLambdaProbeWorker {
   // per wall second than native ticks on the same box (OR 0.50 cells
   // 1.55-1.86; native work per tick on OR is still 0.10-0.12), so on the
   // engine the gates were ~1.5x generous.  Since R125 the engine's charge
-  // is scaled at the source (PinAdapterConfig::ticks_scale 0.59 = 1 / the
+  // is scaled at the source (kPinTickScale 0.59 = 1 / the
   // probe-cell median 1.70): engine ticks now run 0.95-1.06x native's per
   // wall second on the OR and general30 probe cells; sento1 / pb6 /
   // interKP-500-100-4-1 sit at 0.55-0.70 and lseu-0.9 at 1.41 (native's
