@@ -437,6 +437,8 @@ std::unique_ptr<LpSolverInterface> HighsLpBackend::clone() const {
   copy->settings_ = settings_;
   copy->convert_index_ = convert_index_;
   copy->recountCrossed();
+  copy->noteLoad(double(copy->numNonzeros()) + double(copy->numRows()) +
+                 double(copy->numCols()));
   return std::unique_ptr<LpSolverInterface>(copy);
 }
 
@@ -575,6 +577,7 @@ LpReturn HighsLpBackend::loadModel(const LpModel& model) {
   dropEmulatedIterate();
   const LpReturn status = returnFromHighs(highs_.passModel(std::move(lp)));
   recountCrossed();
+  noteLoad(double(numNonzeros()) + double(numRows()) + double(numCols()));
   return status;
 }
 
@@ -598,6 +601,7 @@ LpReturn HighsLpBackend::loadModel(LpModel&& model) {
   dropEmulatedIterate();
   const LpReturn status = returnFromHighs(highs_.passModel(std::move(lp)));
   recountCrossed();
+  noteLoad(double(numNonzeros()) + double(numRows()) + double(numCols()));
   return status;
 }
 
@@ -608,6 +612,7 @@ LpReturn HighsLpBackend::loadHighsLp(const HighsLp& lp) {
   dropEmulatedIterate();
   const LpReturn status = returnFromHighs(highs_.passModel(lp));
   recountCrossed();
+  noteLoad(double(numNonzeros()) + double(numRows()) + double(numCols()));
   return status;
 }
 
@@ -618,6 +623,7 @@ LpReturn HighsLpBackend::loadHighsLp(HighsLp&& lp) {
   dropEmulatedIterate();
   const LpReturn status = returnFromHighs(highs_.passModel(std::move(lp)));
   recountCrossed();
+  noteLoad(double(numNonzeros()) + double(numRows()) + double(numCols()));
   return status;
 }
 
@@ -937,6 +943,7 @@ LpReturn HighsLpBackend::addRows(LpIndex num, const double* lower,
       num, lower, upper, num_nz, highsIndex(start, num, index_scratch_),
       highsIndex(index, num_nz, index_scratch2_), value));
   num_crossed_ += crossedInRange(false, m0, numRows() - 1);
+  noteLoad(double(num) + double(num_nz));
   if (engine && (status == LpReturn::kError || numRows() != m0 + num ||
                  !pin_->appendRows(num, lower, upper, num_nz, start, index, value))) {
     ++pin_->stats.row_event_drops;
@@ -959,6 +966,7 @@ LpReturn HighsLpBackend::addCols(LpIndex num, const double* cost,
       num, cost, lower, upper, num_nz, highsIndex(start, num, index_scratch_),
       highsIndex(index, num_nz, index_scratch2_), value));
   num_crossed_ += crossedInRange(true, n0, numCols() - 1);
+  noteLoad(double(num) + double(num_nz));
   return status;
 }
 
