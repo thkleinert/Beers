@@ -66,6 +66,8 @@ namespace beers { namespace core {
   // std::async) waited a full scheduler period before it first ran on a
   // loaded machine: ~20 ms, up to 0.2 s, against ~0.2 ms of work.  A woken
   // waiting thread runs at once.  The thread starts on the first job.
+  // Its first solve gives the thread a one-thread scheduler, which stays for
+  // the thread's life: jobs must be serial solves (thread setting 1).
   class ServiceThread
   {
   public:
