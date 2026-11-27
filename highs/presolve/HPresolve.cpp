@@ -5634,6 +5634,7 @@ HPresolve::Result HPresolve::modelEmptyCol(HighsPostsolveStack& postsolve_stack,
   assert(fixval != kHighsInf);
   postsolve_stack.removedModelFixedCol(col, fixval, cost, col_nnz, nullptr,
                                        nullptr);
+  model->offset_ += cost * fixval;
   markColDeleted(col);
 
   return checkLimits(postsolve_stack);
