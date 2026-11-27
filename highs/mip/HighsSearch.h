@@ -329,6 +329,8 @@ class HighsSearch {
 
   void flushStatistics(HighsMipSolver& mipsolver);
 
+  void resetStatistics();
+
   void installNode(HighsNodeQueue::OpenNode&& node);
 
   // The start tag of a node set aside with this basis (its parent's): the
@@ -379,7 +381,6 @@ class HighsSearch {
   double getFeasTol() const;
   double getUpperLimit() const;
   double getEpsilon() const;
-  double getOptimalityLimit() const;
 
   const std::vector<double>& getRootLpSol() const;
   const std::vector<HighsInt>& getIntegralCols() const;

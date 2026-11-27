@@ -204,6 +204,7 @@ struct HighsMipSolverData {
   std::map<std::string, std::map<std::string, int64_t>> sepa_cut_breakdown;
   std::deque<HighsMipWorker> workers;
   bool parallel_lock;
+  std::atomic<int64_t> worker_lp_iterations_stop;
 
   // Shared complementarity node-cut globalization kill-switch state. The phase
   // decision (probing -> active/disabled once kGlobalizeMinAttempts shifted-apex
@@ -1310,6 +1311,17 @@ struct HighsMipSolverData {
 
   bool parallelLockActive() const {
     return (parallel_lock && hasMultipleWorkers());
+  }
+
+  void updateWorkerEarlyTermination(HighsMipWorker& worker) {
+    int64_t current = worker_lp_iterations_stop.load(std::memory_order_relaxed);
+    const int64_t candidate = worker.search_ptr_->lpiterations;
+    while (candidate < current &&
+           !worker_lp_iterations_stop.compare_exchange_weak(
+               current, candidate, std::memory_order_relaxed,
+               std::memory_order_relaxed)) {
+    }
+    worker.early_termination = true;
   }
 
   bool hasMultipleWorkers() const { return workers.size() > 1; }

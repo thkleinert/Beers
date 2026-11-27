@@ -29,6 +29,7 @@ HighsMipWorker::HighsMipWorker(const HighsMipSolver& mipsolver,
   upper_limit = mipdata_.upper_limit;
   optimality_limit = mipdata_.optimality_limit;
   heuristics_allowed = true;
+  early_termination = false;
   search_ptr_ =
       std::unique_ptr<HighsSearch>(new HighsSearch(*this, getPseudocost()));
   sepa_ptr_ = std::unique_ptr<HighsSeparation>(new HighsSeparation(*this));
@@ -177,6 +178,19 @@ bool HighsMipWorker::trySolution(const std::vector<double>& solution,
   }
 
   return addIncumbent(solution, static_cast<double>(obj), solution_source);
+}
+
+double HighsMipWorker::getOptimalityLimit() const {
+  if (!mipdata_.parallelLockActive()) {
+    return mipdata_.optimality_limit;
+  } else {
+    // The worker's own copy, tightened by whatever another worker has
+    // published since the last pause -- asynchronous tree search only; the
+    // barrier loop prunes against its own copy (async_limits_live_).
+    if (!mipdata_.async_limits_live_) return optimality_limit;
+    return std::min(optimality_limit, mipdata_.async_optimality_limit_.load(
+                                          std::memory_order_relaxed));
+  }
 }
 
 void HighsMipWorker::resetSepaStats() {

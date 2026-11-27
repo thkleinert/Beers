@@ -646,7 +646,7 @@ HighsInt HighsSearch::selectBranchingCandidate(int64_t maxSbIters,
           } else {
             downbound[candidate] = childbound;
           }
-          if (childbound > getOptimalityLimit()) {
+          if (childbound > mipworker.getOptimalityLimit()) {
             addBoundExceedingConflict();
 
             bool pruned = childbound > getCutoffBound();
@@ -874,21 +874,20 @@ double HighsSearch::abandonOpenNodes(int64_t& num_open) {
 
 void HighsSearch::flushStatistics(HighsMipSolver& mipsolver) {
   mipsolver.mipdata_->num_nodes += nnodes;
-  nnodes = 0;
-
   mipsolver.mipdata_->num_leaves += nleaves;
-  nleaves = 0;
-
   mipsolver.mipdata_->pruned_treeweight += treeweight;
-  treeweight = 0;
-
   mipsolver.mipdata_->total_lp_iterations += lpiterations;
-  lpiterations = 0;
-
   mipsolver.mipdata_->heuristic_lp_iterations += heurlpiterations;
-  heurlpiterations = 0;
-
   mipsolver.mipdata_->sb_lp_iterations += sblpiterations;
+  resetStatistics();
+}
+
+void HighsSearch::resetStatistics() {
+  nnodes = 0;
+  nleaves = 0;
+  treeweight = 0;
+  lpiterations = 0;
+  heurlpiterations = 0;
   sblpiterations = 0;
 }
 
@@ -989,7 +988,7 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
   // so that any further recursion solves at the ordinary tolerance.
   const bool tight_retry = tightLeafRetry_;
   tightLeafRetry_ = false;
-  if (!inheuristic && currnode.lower_bound > getOptimalityLimit())
+  if (!inheuristic && currnode.lower_bound > mipworker.getOptimalityLimit())
     return NodeResult::kSubOptimal;
 
   // BEERS_NODE_PROFILE: time the entry FBBT propagation vs the node LP resolve.
@@ -1415,7 +1414,7 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
     treeweight += std::ldexp(1.0, 1 - getCurrentDepth());
     currnode.opensubtrees = 0;
   } else if (!inheuristic) {
-    if (currnode.lower_bound > getOptimalityLimit()) {
+    if (currnode.lower_bound > mipworker.getOptimalityLimit()) {
       result = NodeResult::kSubOptimal;
       addBoundExceedingConflict();
     }
@@ -2271,7 +2270,7 @@ bool HighsSearch::backtrackPlunge(HighsNodeQueue& nodequeue) {
     }
 
     nodelb = std::max(nodelb, localdom.getObjectiveLowerBound());
-    bool nodeToQueue = nodelb > getOptimalityLimit();
+    bool nodeToQueue = nodelb > mipworker.getOptimalityLimit();
     // we check if switching to the other branch of an ancestor yields a higher
     // additive branch score than staying in this node and if so we postpone the
     // node and put it to the queue to backtrack further.
@@ -2483,18 +2482,6 @@ double HighsSearch::getUpperLimit() const {
 
 double HighsSearch::getEpsilon() const { return mipsolver.mipdata_->epsilon; }
 
-double HighsSearch::getOptimalityLimit() const {
-  if (!mipsolver.mipdata_->parallelLockActive()) {
-    return mipsolver.mipdata_->optimality_limit;
-  } else {
-    if (!mipsolver.mipdata_->async_limits_live_)
-      return mipworker.optimality_limit;
-    return std::min(mipworker.optimality_limit,
-                    mipsolver.mipdata_->async_optimality_limit_.load(
-                        std::memory_order_relaxed));
-  }
-}
-
 const std::vector<double>& HighsSearch::getRootLpSol() const {
   return mipsolver.mipdata_->rootlpsol;
 }
@@ -2527,6 +2514,12 @@ bool HighsSearch::checkLimits(int64_t nodeOffset) const {
 bool HighsSearch::checkLocalLimits() const {
   if (mipsolver.mipdata_->terminatorActive())
     if (mipsolver.mipdata_->terminatorTerminated()) return true;
+
+  const int64_t stop = mipsolver.mipdata_->worker_lp_iterations_stop.load(
+      std::memory_order_relaxed);
+  if (stop <= lpiterations) {
+    return true;
+  }
 
   if (!mipsolver.submip && mipworker.upper_bound < kHighsInf &&
       mipsolver.options_mip_->objective_target > -kHighsInf) {

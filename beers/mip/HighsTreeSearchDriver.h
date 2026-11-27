@@ -114,6 +114,7 @@ class HighsTreeSearchDriver {
                           bool& limit_reached);
   bool evaluateNode(HighsInt i);
   bool pruneNode(HighsInt i);
+  void assignEarlyTermination(HighsMipWorker& worker);
   bool separateAndStoreBasis(HighsInt i);
   bool backtrackPlunge(HighsInt i);
   bool runHeuristics(HighsInt i);

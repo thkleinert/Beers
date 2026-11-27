@@ -14,7 +14,7 @@ since 2026-09-22 the whole tree search -- workers, per-node steps, sync
 primitives, restart vote, barrier loop and async loop -- lives there and
 `HighsMipSolver::run` only constructs the driver), plus `async_upper_limit_` / `publishAsyncLimits` in
 `HighsMipSolverData`, the publish in `HighsMipWorker::addIncumbent`, and the
-`min` in `HighsSearch::getUpperLimit` / `getOptimalityLimit`.
+`min` in `HighsSearch::getUpperLimit` / `HighsMipWorker::getOptimalityLimit`.
 
 **What is shared, and how often.**
 
