@@ -1356,7 +1356,8 @@ apply_run_options(Highs& highs,
         // threads = 0 is HiGHS's automatic count.  Every decision below and
         // the banner need the count the run really gets: the size of the
         // scheduler this thread already belongs to, else the size a new
-        // one gets for 0.  Neither looks at the CPU affinity.
+        // one gets for 0: the number of physical cores within the
+        // process's CPU affinity mask.
         if (options.threads == 0)
           {
             const int attached = highs::parallel::attached_num_threads();
