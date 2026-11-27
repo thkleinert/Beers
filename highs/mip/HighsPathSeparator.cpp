@@ -401,7 +401,7 @@ void HighsPathSeparator::separateLpSolution(HighsLpRelaxation& lpRelaxation,
         std::vector<HighsInt> inds;
         std::vector<double> solval;
         std::vector<double> upper;
-        std::vector<uint8_t> isIntegral;
+        std::vector<HighsBool> isIntegral;
         inds.reserve(lp.num_col + lp.num_row);
         solval.reserve(lp.num_col + lp.num_row);
         upper.reserve(lp.num_col + lp.num_row);

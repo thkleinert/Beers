@@ -633,7 +633,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
       mipsolver.model_->bilevel_.sd_template;
   if (!tmpl0.aggregate_root) return 0;
   // Rows are appended to the presolved model IN PLACE, so this path needs
-  // model_ to be the mutable presolve copy (okSetInput repoints it there;
+  // model_ to be the mutable presolve copy (setInput repoints it there;
   // orig_model_ is const).
   if (mipsolver.model_ != &mipdata.presolvedModel) return 0;
 

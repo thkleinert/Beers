@@ -84,7 +84,7 @@ double HighsSearch::checkSol(const std::vector<double>& sol,
   HighsCDouble objval = 0.0;
   integerfeasible = true;
   for (HighsInt i = 0; i != mipsolver.numCol(); ++i) {
-    objval += sol[i] * mipsolver.colCost(i);
+    objval += static_cast<HighsCDouble>(sol[i]) * mipsolver.colCost(i);
     assert(std::isfinite(sol[i]));
 
     if (!integerfeasible || !mipsolver.isColInteger(i)) continue;
@@ -257,8 +257,8 @@ HighsInt HighsSearch::selectBranchingCandidate(int64_t maxSbIters,
 
   std::vector<double> upscore;
   std::vector<double> downscore;
-  std::vector<uint8_t> upscorereliable;
-  std::vector<uint8_t> downscorereliable;
+  std::vector<HighsBool> upscorereliable;
+  std::vector<HighsBool> downscorereliable;
   std::vector<double> upbound;
   std::vector<double> downbound;
 
@@ -269,8 +269,8 @@ HighsInt HighsSearch::selectBranchingCandidate(int64_t maxSbIters,
   upbound.resize(numfrac, getCurrentLowerBound());
   downbound.resize(numfrac, getCurrentLowerBound());
 
-  upscorereliable.resize(numfrac, 0);
-  downscorereliable.resize(numfrac, 0);
+  upscorereliable.resize(numfrac, false);
+  downscorereliable.resize(numfrac, false);
 
   // initialize up and down scores of variables that have a
   // reliable pseudocost so that they do not get evaluated
@@ -710,8 +710,8 @@ HighsInt HighsSearch::selectBranchingCandidate(int64_t maxSbIters,
         // avoid choosing it as branching candidate if possible
         downscore[candidate] = 0.0;
         upscore[candidate] = 0.0;
-        downscorereliable[candidate] = 1;
-        upscorereliable[candidate] = 1;
+        downscorereliable[candidate] = true;
+        upscorereliable[candidate] = true;
         markBranchingVarUpReliableAtNode(col);
         markBranchingVarDownReliableAtNode(col);
       }

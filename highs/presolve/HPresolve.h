@@ -62,6 +62,7 @@ class HPresolve {
   // (HighsMipSolverData::notePresolveRowScale).
   const HighsPostsolveStack* runPostsolveStack = nullptr;
   double primal_feastol;
+  std::vector<bool> allow_rule_;
 
   // triplet storage
   std::vector<double> Avalue;
@@ -111,9 +112,9 @@ class HPresolve {
   HighsLinearSumBounds impliedDualRowBounds;
 
   std::vector<HighsInt> changedRowIndices;
-  std::vector<uint8_t> changedRowFlag;
+  std::vector<HighsBool> changedRowFlag;
   std::vector<HighsInt> changedColIndices;
-  std::vector<uint8_t> changedColFlag;
+  std::vector<HighsBool> changedColFlag;
 
   std::vector<std::pair<HighsInt, HighsInt>> substitutionOpportunities;
 
@@ -159,6 +160,7 @@ class HPresolve {
 
   bool shrinkProblemEnabled;
   size_t reductionLimit;
+  bool in_initial_sweep_;
 
   // Cache of HighsHashHelpers::sparse_index_pow(i) for i = 0, 1, ...: the
   // index factor the row/column hashing in detectParallelRowsAndCols would
@@ -173,8 +175,8 @@ class HPresolve {
   std::vector<HighsInt> singletonColumns;
 
   // flags to mark rows/columns as deleted
-  std::vector<uint8_t> rowDeleted;
-  std::vector<uint8_t> colDeleted;
+  std::vector<HighsBool> rowDeleted;
+  std::vector<HighsBool> colDeleted;
 
   // flag marking columns that participate in a complementarity pair.  These
   // must not be substituted out or fixed by presolve, otherwise the pair would
@@ -184,7 +186,7 @@ class HPresolve {
   // Primal members of BOUND-AWARE pairs (at_upper or nonzero bound_val):
   // their pair's reference bound is a snapshot in the column's original
   // units, so pure column scalings -- which origColZeroSetChanged ignores
-  // by design -- must not touch them (see okSetInput and scaleMIP).
+  // by design -- must not touch them (see okSetupPresolveDataStructures and scaleMIP).
   std::vector<uint8_t> colBoundPairPrimal;
 
   // flag marking rows that are the primal side of a row-based complementarity
@@ -247,7 +249,7 @@ class HPresolve {
 
   // flags to skip repeated single-equation handling (dual fixing) on unchanged
   // rows
-  std::vector<uint8_t> singleEquationChecked;
+  std::vector<HighsBool> singleEquationChecked;
 
   std::vector<uint16_t> numProbes;
 
@@ -285,6 +287,7 @@ class HPresolve {
     kPrimalInfeasible,
     kDualInfeasible,
     kStopped,
+    kOutOfMemory
   };
 
   struct StatusResult {
@@ -308,6 +311,15 @@ class HPresolve {
 
   // private functions for different shared functionality and matrix
   // modification
+
+  bool reducedToEmpty() const {
+    return numDeletedCols == model->num_col_ &&
+           numDeletedRows == model->num_row_;
+  }
+
+  bool hasPresolveDataStructures() const { return colDeleted.size() > 0; }
+
+  void chooseRules();
 
   void link(HighsInt pos);
 
@@ -478,6 +490,8 @@ class HPresolve {
 
   Result checkColBounds(HighsInt col, bool* isFixed = nullptr);
 
+  Result checkModelColBounds(HighsInt col, bool& isFixed);
+
   void changeRowDualUpper(HighsInt row, double newUpper);
 
   void changeRowDualLower(HighsInt row, double newLower);
@@ -546,7 +560,7 @@ class HPresolve {
   // duals so complInfeasiblePrescan can read them.
   Result complFreeDualUbPass(HighsPostsolveStack& postsolve_stack);
   // ORIGINAL-space mask of HighsBilevelAnnotations::follower_free_duals,
-  // built in okSetInput(mipsolver) from orig_model_; empty = pass off.
+  // built in setInput(mipsolver) from orig_model_; empty = pass off.
   std::vector<uint8_t> complFreeDualOrig_;
 
   // Reused per-call scratch of complementarityBoundTighten (rebuilt/cleared
@@ -774,17 +788,20 @@ class HPresolve {
   void setMatrixEditLimit(double limit) { matrix_edit_limit_ = limit; }
 
   // for LP presolve
-  bool okSetInput(HighsLp& model_, const HighsOptions& options_,
-                  const HighsInt presolve_reduction_limit,
-                  HighsTimer* timer = nullptr);
+  void setInput(HighsLp& model_, const HighsOptions& options_,
+                const HighsInt presolve_reduction_limit,
+                HighsTimer* timer = nullptr);
 
   // for MIP presolve
-  bool okSetInput(HighsMipSolver& mipsolver,
-                  const HighsInt presolve_reduction_limit);
+  void setInput(HighsMipSolver& mipsolver,
+                const HighsInt presolve_reduction_limit);
 
   void setReductionLimit(size_t reductionLimit) {
     this->reductionLimit = reductionLimit;
   }
+
+  bool okSetupPresolveDataStructures();
+  void setupSubstitutionOpportunities();
 
   HighsInt numNonzeros() const { return int(Avalue.size() - freeslots.size()); }
 
@@ -810,18 +827,25 @@ class HPresolve {
   Result doubletonEq(HighsPostsolveStack& postsolve_stack, HighsInt row,
                      HighsPostsolveStack::RowType rowType);
 
-  Result singletonRow(HighsPostsolveStack& postsolve_stack, HighsInt row);
+  Result singletonRow(HighsPostsolveStack& postsolve_stack, HighsInt row,
+                      const HighsInt col_ = -1, const double val_ = 0);
 
   Result emptyCol(HighsPostsolveStack& postsolve_stack, HighsInt col);
 
-  Result singletonCol(HighsPostsolveStack& postsolve_stack, HighsInt col);
+  Result modelEmptyCol(HighsPostsolveStack& postsolve_stack, HighsInt col);
+
+  Result singletonCol(HighsPostsolveStack& postsolve_stack, HighsInt col,
+                      const bool timing = false);
 
   void substituteFreeCol(HighsPostsolveStack& postsolve_stack, HighsInt row,
                          HighsInt col, bool relaxRowDualBounds = false);
 
+  Result emptyRow(HighsPostsolveStack& postsolve_stack, HighsInt row);
+
   Result rowPresolve(HighsPostsolveStack& postsolve_stack, HighsInt row);
 
-  Result colPresolve(HighsPostsolveStack& postsolve_stack, HighsInt col);
+  Result colPresolve(HighsPostsolveStack& postsolve_stack, HighsInt col,
+                     const bool timing = false);
 
   Result detectDominatedCol(HighsPostsolveStack& postsolve_stack, HighsInt col,
                             bool handleSingletonRows = true);
@@ -852,6 +876,8 @@ class HPresolve {
   double computeWorstCaseUpperBound(HighsInt col, HighsInt boundCol = -1,
                                     double boundColValue = kHighsInf,
                                     HighsInt boundColCoeffPattern = 0);
+
+  Result initialSweep(HighsPostsolveStack& postsolve_stack);
 
   Result initialRowAndColPresolve(HighsPostsolveStack& postsolve_stack);
 

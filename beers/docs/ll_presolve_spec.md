@@ -679,8 +679,8 @@ one column scan instead of two.
 
 ## Placement note (why not earlier still)
 
-The prescan needs `impliedRowBounds`, which `okSetInput` builds; it cannot
-move ahead of `setInput` without re-implementing the residual bookkeeping
-and the margin outside `HPresolve`.  On square47 `setInput` is ~2.7s of the
+The prescan needs `impliedRowBounds`, which `okSetupPresolveDataStructures` builds; it cannot
+move ahead of `okSetupPresolveDataStructures` without re-implementing the residual bookkeeping
+and the margin outside `HPresolve`.  On square47 that setup is ~2.7s of the
 remaining presolve time — a further, separate opportunity, deliberately not
 taken here because it would duplicate the certificate machinery.

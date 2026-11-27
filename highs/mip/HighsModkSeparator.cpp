@@ -48,7 +48,7 @@ void HighsModkSeparator::separateLpSolution(HighsLpRelaxation& lpRelaxation,
   const HighsLpRelaxation::ModelView lp = lpRelaxation.getModelView();
   const HighsLpRelaxation::MatrixView a = lpRelaxation.getMatrixView();
 
-  std::vector<uint8_t> skipRow(lp.num_row);
+  std::vector<HighsBool> skipRow(lp.num_row);
 
   // mark all rows that have continuous variables with a nonzero solution value
   // in the transformed LP to be skipped

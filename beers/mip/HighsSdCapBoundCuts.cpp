@@ -65,8 +65,8 @@ void HighsSdCapBoundCuts::separateLpSolution(HighsLpRelaxation& lpRelaxation,
   // space by remapCapBoundLinks() (presolve on), or they are still in the
   // publisher's space and the width must match exactly (presolve off).
   // NOTE: comparing model_ against orig_model_ does NOT work as a guard --
-  // HPresolve::okSetInput repoints model_ at presolvedModel unconditionally
-  // (HPresolve.cpp:299), even for a no-op presolve, so that test rejects
+  // HPresolve::setInput repoints model_ at presolvedModel unconditionally
+  // (setInput(HighsMipSolver&)), even for a no-op presolve, so that test rejects
   // every run and silently disables this separator.
   if (data.published_num_col < 0 ||
       mipsolver.model_->num_col_ != data.published_num_col) {

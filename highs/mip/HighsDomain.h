@@ -303,7 +303,7 @@ class HighsDomain {
     void recomputeCapacityThreshold();
   };
 
-  std::vector<uint8_t> changedcolsflags_;
+  std::vector<HighsBool> changedcolsflags_;
   std::vector<HighsInt> changedcols_;
 
   // Rows whose node-local bounds were tightened by row-active complementarity
@@ -348,7 +348,7 @@ class HighsDomain {
   std::vector<HighsInt> activitymininf_;
   std::vector<HighsInt> activitymaxinf_;
   std::vector<double> capacityThreshold_;
-  std::vector<uint8_t> propagateflags_;
+  std::vector<HighsBool> propagateflags_;
   std::vector<HighsInt> propagateinds_;
   int64_t prop_work_ = 0;
   // entries of the model rows and cuts propagate() has scanned, and the
@@ -862,7 +862,7 @@ class HighsDomain {
   }
 
   void clearChangedCols() {
-    for (HighsInt i : changedcols_) changedcolsflags_[i] = 0;
+    for (HighsInt i : changedcols_) changedcolsflags_[i] = false;
     changedcols_.clear();
   }
 
@@ -922,12 +922,12 @@ class HighsDomain {
 
   void clearChangedCols(size_t start) {
     for (size_t i = start; i != changedcols_.size(); ++i)
-      changedcolsflags_[changedcols_[i]] = 0;
+      changedcolsflags_[changedcols_[i]] = false;
 
     changedcols_.resize(start);
   }
 
-  bool isChangedCol(HighsInt col) const { return changedcolsflags_[col] != 0; }
+  bool isChangedCol(HighsInt col) const { return changedcolsflags_[col]; }
 
   void markPropagate(HighsInt row);
 
@@ -1009,6 +1009,19 @@ class HighsDomain {
     return floor;
   }
 
+  // Walk the prevboundval_ chain until we find a position where the bound
+  // value is strictly past the target (in the given direction).
+  // direction = +1: walk while value >= target (lower bound relaxation)
+  // direction = -1: walk while value <= target (upper bound relaxation)
+  // Returns false if the chain is exhausted (pos becomes -1).
+  bool walkBoundChain(HighsInt& pos, double target, HighsInt direction) const {
+    while (pos != -1 &&
+           direction * prevboundval_[pos].first >= direction * target) {
+      pos = prevboundval_[pos].second;
+    }
+    return pos != -1;
+  }
+
   const std::vector<HighsDomainChange>& getDomainChangeStack() const {
     return domchgstack_;
   }
@@ -1019,7 +1032,7 @@ class HighsDomain {
 
   double getObjectiveLowerBound() const {
     if (objProp_.isActive() && objProp_.numInfObjLower == 0)
-      return double(objProp_.objectiveLower);
+      return static_cast<double>(objProp_.objectiveLower);
 
     return -kHighsInf;
   }
@@ -1126,11 +1139,13 @@ class HighsDomain {
                            double& rhs) const;
 
   double getMinActivity(HighsInt row) const {
-    return activitymininf_[row] == 0 ? double(activitymin_[row]) : -kHighsInf;
+    return activitymininf_[row] == 0 ? static_cast<double>(activitymin_[row])
+                                     : -kHighsInf;
   }
 
   double getMaxActivity(HighsInt row) const {
-    return activitymaxinf_[row] == 0 ? double(activitymax_[row]) : kHighsInf;
+    return activitymaxinf_[row] == 0 ? static_cast<double>(activitymax_[row])
+                                     : kHighsInf;
   }
 
   // Read-only: true when lowering col's upper bound to newub would make a
@@ -1183,6 +1198,8 @@ class HighsDomain {
   // outside HIGHS_DEBUGSOL builds.
   void debugCheckStoredConflict(const HighsDomainChange* entries, HighsInt len,
                                 HighsInt numUnweakenedLeading = 0) const;
+
+  double epsilon() const;
 
   HighsInt numModelNonzeros() const { return mipsolver->numNonzero(); }
 

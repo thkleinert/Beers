@@ -109,7 +109,7 @@ remapped — see the audit below.
    * A `published_num_col` stamp compared against the model being read.
    * `mipsolver.submip` where the feature depends on a global bound.
    * **Do NOT use `model_ != orig_model_` as the guard.**
-     `HPresolve::okSetInput` repoints `model_` at `presolvedModel`
+     `HPresolve::setInput` repoints `model_` at `presolvedModel`
      *unconditionally* (HPresolve.cpp:299), even for a no-op presolve, so that
      test rejects every run and silently disables the feature. Both product-link
      consumers used exactly this and were therefore fail-safe but dead under

@@ -17,16 +17,24 @@ namespace parallel {
 
 using mutex = HighsMutex;
 
+// Returns the number of physical cores available to this process,
+// respecting the OS affinity mask.
+unsigned int available_core_count();
+
+// available_core_count() read once per process: it opens two sysfs files
+// per CPU of the affinity mask, and the scheduler set-up runs on every
+// Highs::run() call.
+inline unsigned int cached_available_core_count() {
+  static const unsigned int count = available_core_count();
+  return count;
+}
+
 // The size of a scheduler started for threads = 0 (automatic).
 inline int default_num_threads() {
 #ifdef HIGHS_NO_DEFAULT_THREADS
   return 1;
 #else
-  // hardware_concurrency() reads /sys on glibc (three syscalls);
-  // this runs on every Highs::run() call, so query it once
-  static const int default_threads =
-      (std::thread::hardware_concurrency() + 1) / 2;
-  return default_threads;
+  return static_cast<int>(cached_available_core_count());
 #endif
 }
 

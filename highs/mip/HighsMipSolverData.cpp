@@ -28,6 +28,7 @@
 #include "beers/core/root_primal.hpp"
 #include "beers/data/env_flag.hpp"
 #include "beers/data/log_layout.hpp"
+#include "lp_data/HighsLpUtils.h"
 #include "lp_data/HighsModelUtils.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "beers/mip/HighsComplementarityBranching.h"
@@ -731,7 +732,7 @@ bool HighsMipSolverData::trySolution(const std::vector<double>& solution,
     if (mipsolver.isColInteger(i) && fractionality(solution[i]) > feastol)
       return false;
 
-    obj += mipsolver.colCost(i) * solution[i];
+    obj += static_cast<HighsCDouble>(mipsolver.colCost(i)) * solution[i];
   }
 
   for (HighsInt i = 0; i != mipsolver.numRow(); ++i) {
@@ -894,8 +895,9 @@ HighsModelStatus HighsMipSolverData::trivialHeuristics() {
 
     HighsCDouble cdouble_obj = 0.0;
     for (HighsInt iCol = 0; iCol < mipsolver.numCol(); iCol++)
-      cdouble_obj += mipsolver.colCost(iCol) * solution[iCol];
-    double obj = double(cdouble_obj);
+      cdouble_obj +=
+          static_cast<HighsCDouble>(mipsolver.colCost(iCol)) * solution[iCol];
+    double obj = static_cast<double>(cdouble_obj);
     const double save_upper_bound = upper_bound;
     const bool new_incumbent =
         addIncumbent(solution, obj, heuristic_source[try_heuristic]);
@@ -3692,19 +3694,17 @@ void HighsMipSolverData::runMipPresolve(
     const HighsInt presolve_reduction_limit) {
   mipsolver.timer_.start(mipsolver.timer_.presolve_clock);
   presolve::HPresolve presolve;
-  if (!presolve.okSetInput(mipsolver, presolve_reduction_limit)) {
-    mipsolver.modelstatus_ = HighsModelStatus::kMemoryLimit;
-    presolve_status = HighsPresolveStatus::kOutOfMemory;
-  } else {
-    // Presolve runs even when complementarity pairs are present.
-    // HPresolve::complementarityBoundTighten (called inside fastPresolveLoop)
-    // fixes dual variables whose slack is provably positive.  After presolve,
-    // pair indices are remapped from original to presolved column space.
-    mipsolver.modelstatus_ = presolve.run(postSolveStack);
-    presolve_status = presolve.getPresolveStatus();
+  // Presolve runs even when complementarity pairs are present.
+  // HPresolve::complementarityBoundTighten (called inside fastPresolveLoop)
+  // fixes dual variables whose slack is provably positive.  After presolve,
+  // pair indices are remapped from original to presolved column space.
+  presolve.setInput(mipsolver, presolve_reduction_limit);
+  mipsolver.modelstatus_ = presolve.run(postSolveStack);
+  presolve_status = presolve.getPresolveStatus();
+  if (presolve_status != HighsPresolveStatus::kOutOfMemory) {
     remapComplementarityPairs();
     // The free-dual scope list is read from orig_model_ through the
-    // postsolve stack only (HighsFollowerFreeDuals); the copy okSetInput
+    // postsolve stack only (HighsFollowerFreeDuals); the copy setInput
     // carried onto presolvedModel holds ORIGINAL indices, so drop it rather
     // than leave stale indices on the presolved model.
     presolvedModel.bilevel_.follower_free_duals.clear();
@@ -3747,6 +3747,7 @@ void HighsMipSolverData::runMipPresolve(
   }
   mipsolver.timer_.stop(mipsolver.timer_.presolve_clock);
 
+  if (presolve_status == HighsPresolveStatus::kOutOfMemory) return;
   // Report the final presolve reductions unless this is a restart
   if (mipsolver.options_mip_->presolve != kHighsOffString && numRestarts == 0)
     reportPresolveReductions(mipsolver.options_mip_->log_options,
@@ -4036,46 +4037,7 @@ void HighsMipSolverData::remapComplementarityPairs() {
                  (int)zero_set_changed);
 }
 
-void HighsMipSolverData::runSetup() {
-  const HighsLp& model = *mipsolver.model_;
-
-  // node cadence for publishing LP points to the user-solution callback
-  if (const char* p = std::getenv("BEERS_USERSOL_NODE_FREQ"))
-    usersol_node_freq_ = std::atoll(p);
-  // A restart re-presolves: points deferred in the old column space are void.
-  {
-    std::lock_guard<std::mutex> lk(deferred_node_mx_);
-    deferred_node_discarded_ += deferred_node_queries_.size();
-    deferred_node_queries_.clear();
-  }
-
-  // Indicate that the first LP has not been solved
-  this->getLp().setSolvedFirstLp(false);
-
-  // Leverage-promoted branching pairs are indices into the PREVIOUS epoch's
-  // pair list; a restart re-presolves and remaps.  Drop them here rather than
-  // rely on complementarityRootProbe running again (it may be budget-skipped),
-  // which would otherwise leave the search preferring an unrelated pair.
-  compl_leverage_pairs_.clear();
-
-  last_disptime = -kHighsInf;
-  disptime = 0;
-
-  // Transform the reference of the objective limit and lower/upper
-  // bounds from the original model to the current model, undoing the
-  // transformation done before restart so that the offset change due
-  // to presolve is incorporated. Bound changes are transitory, so no
-  // real gap change, and no update to P-D integral is necessary
-  upper_limit -= mipsolver.model_->offset_;
-  optimality_limit -= mipsolver.model_->offset_;
-
-  lower_bound -= mipsolver.model_->offset_;
-  upper_bound -= mipsolver.model_->offset_;
-  // Same offset round-trip as lower_bound: the probe-derived improving
-  // bound is a pure objective value and survives restarts (-inf stays -inf).
-  if (compl_probe_improving_lb_ != -kHighsInf)
-    compl_probe_improving_lb_ -= mipsolver.model_->offset_;
-
+void HighsMipSolverData::checkAddSolution() {
   if (mipsolver.solution_objective_ != kHighsInf) {
     // Assigning new incumbent
     incumbent = postSolveStack.getReducedPrimalSolution(mipsolver.solution_);
@@ -4135,6 +4097,49 @@ void HighsMipSolverData::runSetup() {
       assert(!interrupt);
     }
   }
+}
+
+void HighsMipSolverData::runSetup() {
+  const HighsLp& model = *mipsolver.model_;
+
+  // node cadence for publishing LP points to the user-solution callback
+  if (const char* p = std::getenv("BEERS_USERSOL_NODE_FREQ"))
+    usersol_node_freq_ = std::atoll(p);
+  // A restart re-presolves: points deferred in the old column space are void.
+  {
+    std::lock_guard<std::mutex> lk(deferred_node_mx_);
+    deferred_node_discarded_ += deferred_node_queries_.size();
+    deferred_node_queries_.clear();
+  }
+
+  // Indicate that the first LP has not been solved
+  this->getLp().setSolvedFirstLp(false);
+
+  // Leverage-promoted branching pairs are indices into the PREVIOUS epoch's
+  // pair list; a restart re-presolves and remaps.  Drop them here rather than
+  // rely on complementarityRootProbe running again (it may be budget-skipped),
+  // which would otherwise leave the search preferring an unrelated pair.
+  compl_leverage_pairs_.clear();
+
+  last_disptime = -kHighsInf;
+  disptime = 0;
+
+  // Transform the reference of the objective limit and lower/upper
+  // bounds from the original model to the current model, undoing the
+  // transformation done before restart so that the offset change due
+  // to presolve is incorporated. Bound changes are transitory, so no
+  // real gap change, and no update to P-D integral is necessary
+  upper_limit -= mipsolver.model_->offset_;
+  optimality_limit -= mipsolver.model_->offset_;
+
+  lower_bound -= mipsolver.model_->offset_;
+  upper_bound -= mipsolver.model_->offset_;
+  // Same offset round-trip as lower_bound: the probe-derived improving
+  // bound is a pure objective value and survives restarts (-inf stays -inf).
+  if (compl_probe_improving_lb_ != -kHighsInf)
+    compl_probe_improving_lb_ -= mipsolver.model_->offset_;
+
+  checkAddSolution();
 
   if (mipsolver.numCol() == 0)
     addIncumbent(std::vector<double>(), 0, kSolutionSourceEmptyMip);
@@ -4468,7 +4473,8 @@ void HighsMipSolverData::runSetup() {
             ? ""
             : "s",
         HighsInt{highs::parallel::num_threads()},
-        HighsInt{static_cast<int>(std::thread::hardware_concurrency())},
+        HighsInt{static_cast<int>(
+            highs::parallel::cached_available_core_count())},
         mipsolver.getMaxNumWorkers(),
         mipsolver.getMaxNumWorkers() > 1 ? "on" : "off");
   } else {
@@ -4509,8 +4515,8 @@ void HighsMipSolverData::runSetup() {
     debugSolution.debugSolObjective = 0;
     HighsCDouble debugsolobj = 0.0;
     for (HighsInt i = 0; i != mipsolver.numCol(); ++i)
-      debugsolobj +=
-          mipsolver.colCost(i) * HighsCDouble(debugSolution.debugSolution[i]);
+      debugsolobj += static_cast<HighsCDouble>(mipsolver.colCost(i)) *
+                     debugSolution.debugSolution[i];
     debugSolution.debugSolObjective = static_cast<double>(debugsolobj);
     // The presolved space was just rebuilt, so any cached row activity is
     // stale even when the row count is unchanged; registerDomain recomputes.
@@ -4749,8 +4755,10 @@ try_again:
     HighsInt repair_iters = 0;
     // One solve of `lp` under a work cap (kHighsInf = none) and the MIP's
     // remaining wall time (at least 0.1 s); returns its result.
-    auto solve_repair = [&](BeersObjectLp& lp, const double tick_cap) {
+    auto solve_repair = [&](BeersObjectLp& lp, const double tick_cap,
+                            const LpToggle presolve = LpToggle::kDefault) {
       LpSolveRequest request;
+      request.presolve = presolve;
       request.time_limit = std::max(
           mipsolver.options_mip_->time_limit - mipsolver.timer_.read(), 0.1);
       request.work_limit = tick_cap;
@@ -4834,7 +4842,16 @@ try_again:
       repair_lp_ = newRepairLp(mipsolver, col_lower, col_upper, row_lower,
                                row_upper);
       if (repair_lp_) {
-        const LpSolveResult result = solve_repair(*repair_lp_, cold_tick_cap);
+        LpSolveResult result = solve_repair(*repair_lp_, cold_tick_cap);
+        // A solve error of the presolved LP is retried once without
+        // presolve, under what is left of the cap.
+        if (!mipsolver.options_mip_->mip_root_presolve_only &&
+            result.native_status ==
+                static_cast<int>(HighsModelStatus::kSolveError) &&
+            cold_tick_cap - result.work > 0.0) {
+          const double retry_cap = cold_tick_cap - result.work;
+          result = solve_repair(*repair_lp_, retry_cap, LpToggle::kOff);
+        }
         if (result.status == LpStatus::kOptimal)
           repair_cold_ticks_ = result.work;
       }
@@ -4870,17 +4887,16 @@ try_again:
       // values from the snapped columns instead of trusting the LP's own
       // row_value, since that's what solutionFeasible and the final
       // complementarity check both use.
-      // Recomputed for every pair model, not only after a snap: the LP's
+      // Recomputed for every model, not only after a snap: the LP's
       // row_value differs from calculateRowValuesQuad by ulps on long rows,
-      // and verifyComplementarityInOriginalSpace re-judges the stored point
-      // on calculateRowValuesQuad activities (issue #38).  Plain MIP keeps
-      // the LP's row values.
+      // and the checks applied to the stored point later
+      // (verifyComplementarityInOriginalSpace, issue #38) judge it on
+      // calculateRowValuesQuad activities.
       for (const auto& cp : complementarity_zero_cols)
         if (cp.first >= 0 && cp.first < (HighsInt)solution.col_value.size())
           solution.col_value[cp.first] = cp.second;
-      if (!mipsolver.orig_model_->bilevel_.pairs.empty() ||
-          !mipsolver.orig_model_->bilevel_.row_pairs.empty())
-        calculateRowValuesQuad(*mipsolver.orig_model_, solution);
+      calculateRowValuesQuad(*mipsolver.orig_model_, solution.col_value,
+                             solution.row_value);
       allow_try_again = false;
       goto try_again;
     }

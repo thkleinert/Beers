@@ -912,7 +912,7 @@ bool HighsLpRelaxation::LpRow::isIntegral(
     case kCutPool:
       return mipsolver.mipdata_->cutpools[cutpoolindex].cutIsIntegral(index);
     case kModel:
-      return (mipsolver.mipdata_->rowintegral[index] != 0);
+      return mipsolver.mipdata_->rowintegral[index];
   };
 
   assert(false);
@@ -1361,7 +1361,7 @@ double HighsLpRelaxation::bestEstimate(
     estimate += double(increase);
   }
 
-  return double(estimate);
+  return static_cast<double>(estimate);
 }
 
 double HighsLpRelaxation::computeLPDegneracy(
@@ -3321,9 +3321,10 @@ const LpSolveResult& HighsLpRelaxation::runRootRace(
 }
 
 // sum_i x_i c_i as resolveLp always took it (a HighsCDouble from 0 over
-// the columns in order), over the nonzero-cost columns only (on the
-// KKT models most columns are dual columns without cost, and the sum is
-// a serial dependency chain).  Skipping a term x_i * 0 = +-0 (x_i finite)
+// the columns in order, each term the product HighsCDouble(x_i) * c_i),
+// over the nonzero-cost columns only (on the KKT models most columns are
+// dual columns without cost, and the sum is a serial dependency chain).
+// Skipping a term x_i * 0 = +-0 (x_i finite, high and low part +-0)
 // leaves the sum unchanged bit for bit while its high part is finite:
 // two_sum(+-0, hi) returns hi (never -0: it starts at +0, and +0 + -0 is
 // +0) with error +0, and lo + (+0) == lo (lo is never -0 either).  A non-
@@ -3346,11 +3347,13 @@ HighsCDouble HighsLpRelaxation::lpObjectiveSum(
   for (HighsInt i = 0; i != num_col; ++i) finite &= (x[i] - x[i] == 0.0);
   HighsCDouble sum = 0;
   if (finite) {
-    for (HighsInt i : objNonzeroCols_) sum += x[i] * cost[i];
+    for (HighsInt i : objNonzeroCols_)
+      sum += static_cast<HighsCDouble>(x[i]) * cost[i];
     if (std::isfinite(double(sum))) return sum;
     sum = 0;
   }
-  for (HighsInt i = 0; i != num_col; ++i) sum += x[i] * cost[i];
+  for (HighsInt i = 0; i != num_col; ++i)
+    sum += static_cast<HighsCDouble>(x[i]) * cost[i];
   return sum;
 }
 
@@ -3580,7 +3583,8 @@ HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
           }
 
           for (HighsInt i = 0; i != mipsolver.numCol(); ++i)
-            objsum += roundsol[i] * mipsolver.colCost(i);
+            objsum +=
+                static_cast<HighsCDouble>(roundsol[i]) * mipsolver.colCost(i);
 
           if (!mipsolver.mipdata_->parallelLockActive() || !worker_) {
             mipsolver.mipdata_->addIncumbent(
@@ -3636,7 +3640,7 @@ HighsLpRelaxation::Status HighsLpRelaxation::resolveLp(HighsDomain* domain) {
           }
         }
 
-        objective = double(objsum);
+        objective = static_cast<double>(objsum);
         break;
       }
       case Status::kInfeasible:

@@ -299,7 +299,7 @@ struct HighsMipSolverData {
   // dynamism ratio max/min that guards the complementarity propagator against
   // numerically hostile big-M-style rows (propagation_hardening.md item 4).
   std::vector<double> minAbsRowCoef;
-  std::vector<uint8_t> rowintegral;
+  std::vector<HighsBool> rowintegral;
   std::vector<HighsInt> uplocks;
   std::vector<HighsInt> downlocks;
   std::vector<HighsInt> integer_cols;
@@ -1064,6 +1064,7 @@ struct HighsMipSolverData {
   void remapCapBoundLinks();
   void setupDomainPropagation();
   void saveReportMipSolution(const double new_upper_limit = -kHighsInf);
+  void checkAddSolution();
   void runSetup();
   // `rejected`, when given, is set to true iff the point was transformed and
   // failed the original-space check AS IS (before any repair LP).

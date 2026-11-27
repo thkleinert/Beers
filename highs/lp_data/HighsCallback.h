@@ -187,7 +187,7 @@ struct HighsCallback {
   // setCallback, which an installer may never call.
   HighsMipHeuristicHook* mip_heuristic_hook = nullptr;
   Highs* highs = nullptr;
-  std::vector<bool> active;
+  std::vector<HighsBool> active;
   HighsCallbackOutput data_out;
   HighsCallbackInput data_in;
   bool callbackActive(const int callback_type);
