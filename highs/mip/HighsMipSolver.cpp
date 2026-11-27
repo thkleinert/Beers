@@ -533,7 +533,9 @@ void HighsMipSolver::run() {
         solution_objective_ != kHighsInf &&
         bound_violation_ <= options_mip_->mip_feasibility_tolerance &&
         integrality_violation_ <= options_mip_->mip_feasibility_tolerance &&
-        row_violation_ <= options_mip_->mip_feasibility_tolerance) {
+        row_violation_ <= options_mip_->mip_feasibility_tolerance &&
+        complementarity_violation_ <=
+            options_mip_->mip_feasibility_tolerance) {
       presolveStatus = HighsModelStatus::kOptimal;
     }
     highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
