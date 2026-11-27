@@ -545,7 +545,11 @@ bool HPresolve::okSetupPresolveDataStructures() {
   // Times the construction of the internal matrix representation (splay row
   // trees + column lists + activity bookkeeping).  The row/col/nnz columns of
   // this phase are meaningless (nothing is reduced here) -- read only its
-  // wall clock.
+  // wall clock.  The counters are reset before the scope snapshots them (a
+  // fresh HPresolve leaves them uninitialised, the initial sweep leaves its
+  // own counts).
+  numDeletedRows = 0;
+  numDeletedCols = 0;
   BEERS_PHASE_SCOPE(kPhSetInput);
   analysis_.presolveTimerStart(kPresolveClockSetupResize);
   if (!okResize(colLowerSource, model->num_col_, HighsInt{-1})) return false;
@@ -7075,6 +7079,16 @@ double HPresolve::computeWorstCaseUpperBound(HighsInt col, HighsInt boundCol,
 HPresolve::Result HPresolve::initialSweep(
     HighsPostsolveStack& postsolve_stack) {
   assert(this->in_initial_sweep_);
+  // The sweep compacts the model only at the end of each of its two passes,
+  // so a limit stop (kStopped from checkLimits: time, reduction or matrix
+  // edit limit) inside a pass would return a half-compacted model (a
+  // postsolve error or heap corruption on 80bau3b with
+  // presolve_reduction_limit = 5).  Inside a pass only an infeasible or
+  // unbounded verdict returns; the limits are checked between the passes
+  // and at the end, as upstream's HPresolveInitialSweep (v1.16) does.
+  auto sweepResult = [](const Result result) {
+    return result == Result::kStopped ? Result::kOk : result;
+  };
   const bool logging_on = analysis_.logging_on_;
   if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleInitialSweep);
   HighsInt num_fixed_col = 0;
@@ -7107,7 +7121,7 @@ HPresolve::Result HPresolve::initialSweep(
       newColIndex[iCol] = -1;
       num_empty_col++;
       // Remove empty column
-      HPRESOLVE_CHECKED_CALL(modelEmptyCol(postsolve_stack, iCol));
+      HPRESOLVE_CHECKED_CALL(sweepResult(modelEmptyCol(postsolve_stack, iCol)));
     } else if (isFixed) {
       newColIndex[iCol] = -1;
       num_fixed_col++;
@@ -7188,14 +7202,14 @@ HPresolve::Result HPresolve::initialSweep(
         newRowIndex[iRow] = -1;
         if (row_count[iRow] == 0) {
           // Empty row
-          HPRESOLVE_CHECKED_CALL(emptyRow(postsolve_stack, iRow));
+          HPRESOLVE_CHECKED_CALL(sweepResult(emptyRow(postsolve_stack, iRow)));
           markRowDeleted(iRow);
         } else {
           // Singleton row
           has_singleton_row[col_of_row[iRow]] = true;
           assert(val_of_row[iRow]);
-          HPRESOLVE_CHECKED_CALL(singletonRow(
-              postsolve_stack, iRow, col_of_row[iRow], val_of_row[iRow]));
+          HPRESOLVE_CHECKED_CALL(sweepResult(singletonRow(
+              postsolve_stack, iRow, col_of_row[iRow], val_of_row[iRow])));
         }
       } else {
         if (localIsRedundant(iRow)) {
@@ -9866,8 +9880,22 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
   // or shift pair members unguarded: a model with pairs skips it.  So does
   // a presolve under a matrix edit limit: the sweep compacts the model only
   // at its end, so it cannot stop between two of its reductions.
+  // The sweep applies the empty and fixed column and the empty, singleton
+  // and redundant row rules without asking allow_rule_, so it runs only
+  // when all of them and the sweep's own rule are allowed (the always-on
+  // rules can be off under presolve_rule_off_allow_all), and not for a
+  // presolve rule test.
+  const bool sweep_rules_allowed =
+      this->allow_rule_[kPresolveRuleInitialSweep] &&
+      this->allow_rule_[kPresolveRuleEmptyCol] &&
+      this->allow_rule_[kPresolveRuleFixedCol] &&
+      this->allow_rule_[kPresolveRuleEmptyRow] &&
+      this->allow_rule_[kPresolveRuleSingletonRow] &&
+      this->allow_rule_[kPresolveRuleRedundantRow] &&
+      !options->presolve_rule_test;
   if (options->presolve != kHighsOffString && mipsolver == nullptr &&
-      !hasComplementarity() && matrix_edit_limit_ == kHighsInf) {
+      !hasComplementarity() && matrix_edit_limit_ == kHighsInf &&
+      sweep_rules_allowed) {
     // Zero numDeletedCols and numDeletedRows since they are used to
     // identify reductions due to this presovle rule
     numDeletedCols = 0;
