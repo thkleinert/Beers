@@ -876,8 +876,8 @@ HighsStatus solveMip(HighsMipSolverObject& solver_object,
   try {
     solver.run();
   } catch (const std::exception& exception) {
-    highsLogDev(options.log_options, HighsLogType::kError,
-                "Exception %s in MIP solver\n", exception.what());
+    highsLogUser(options.log_options, HighsLogType::kError,
+                 "Exception %s in MIP solver\n", exception.what());
     solver.modelstatus_ = HighsModelStatus::kSolveError;
   } catch (const HighsTask::Interrupt&) {
     highsLogDev(options.log_options, HighsLogType::kError,
