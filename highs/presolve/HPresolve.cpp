@@ -7087,6 +7087,7 @@ HPresolve::Result HPresolve::initialSweep(
   bool isFixed;
   const HighsInt original_num_col = model->num_col_;
   const HighsInt original_num_row = model->num_row_;
+  const HighsInt original_num_nz = model->a_matrix_.numNz();
   const bool have_col_names = model->col_names_.size() > 0;
   const bool have_row_names = model->row_names_.size() > 0;
   std::vector<HighsInt> newColIndex(model->num_col_);
@@ -7330,6 +7331,11 @@ HPresolve::Result HPresolve::initialSweep(
                  int(num_empty_row), int(num_singleton_row),
                  int(num_redundant_row), int(num_removed_rows),
                  int(original_num_row));
+  // The sweep removes matrix entries from the model before the row and
+  // column structures exist: book each as the link and the unlink that
+  // loading and then removing it would have been, so the deterministic work
+  // counter and its limit see the same total as without the sweep.
+  matrix_edits_ += 2.0 * (original_num_nz - model->a_matrix_.numNz());
   analysis_.logging_on_ = logging_on;
   if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleInitialSweep);
   return checkLimits(postsolve_stack);
@@ -9857,9 +9863,11 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
 
   // The initial sweep reduces the raw model before the complementarity
   // member flags exist (okSetupPresolveDataStructures), so it would remove
-  // or shift pair members unguarded: a model with pairs skips it.
+  // or shift pair members unguarded: a model with pairs skips it.  So does
+  // a presolve under a matrix edit limit: the sweep compacts the model only
+  // at its end, so it cannot stop between two of its reductions.
   if (options->presolve != kHighsOffString && mipsolver == nullptr &&
-      !hasComplementarity()) {
+      !hasComplementarity() && matrix_edit_limit_ == kHighsInf) {
     // Zero numDeletedCols and numDeletedRows since they are used to
     // identify reductions due to this presovle rule
     numDeletedCols = 0;
