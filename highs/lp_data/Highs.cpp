@@ -941,10 +941,12 @@ HighsStatus Highs::passHessian(const HighsInt dim,
     oracle.call_ = [c_oracleCall](
                        const HighsInt type, const HighsInt* x_num_entries,
                        const HighsInt* x_index, const double* x_value,
-                       HighsInt* q_x_num_entries, HighsInt* q_x_index,
-                       double* q_x_value, void* data) {
+                       HighsInt* hessian_x_num_entries,
+                       HighsInt* hessian_x_index, double* hessian_x_value,
+                       void* data) {
       return c_oracleCall(type, x_num_entries, x_index, x_value,
-                          q_x_num_entries, q_x_index, q_x_value, data);
+                          hessian_x_num_entries, hessian_x_index,
+                          hessian_x_value, data);
     };
   } else {
     oracle.call_ = oracleCall;
@@ -2023,12 +2025,10 @@ HighsStatus Highs::calledOptimizeModel() {
   if (basis_.valid) assert(basis_.useful);
 
   const bool without_presolve = options_.presolve == kHighsOffString;
-  if ((unconstrained_lp || has_basis || without_presolve) &&
-      solver_will_use_basis) {
-    // There is a valid basis for the problem, presolve is off, or LP
-    // has no constraint matrix, and the solver will use the basis
-    // (otherwise it's better to use presolve, if it's not switched
-    // off)
+  if ((has_basis && solver_will_use_basis) || without_presolve ||
+      unconstrained_lp) {
+    // There is a valid basis for the problem and the solver will use
+    // it, or presolve is off, or LP has no constraint matrix
     //
     // Determine a coherent message about how the LP is being solved
     std::stringstream lp_solve_ss;
@@ -2054,6 +2054,7 @@ HighsStatus Highs::calledOptimizeModel() {
     timedSolveLp(incumbent_lp, lp_solve, this_solve_original_lp_time);
     return_status = interpretCallStatus(options_.log_options, call_status,
                                         return_status, "callSolveLp");
+    this->run_data_.solve_time = this_solve_original_lp_time;
     if (return_status == HighsStatus::kError)
       return returnFromOptimizeModel(return_status, undo_mods);
   } else {
@@ -4656,10 +4657,10 @@ HighsPostsolveStatus Highs::runPostsolve() {
     return HighsPostsolveStatus::kNoPrimalSolutionError;
   const bool have_dual_solution =
       presolve_.data_.recovered_solution_.dual_valid;
-  const HighsInt report_3040_col = -21792;
+  const HighsInt report_3040_col = -578;
   presolve_.data_.postSolveStack.undo(
       options_, presolve_.data_.recovered_solution_,
-      presolve_.data_.recovered_basis_, report_3040_col);
+      presolve_.data_.recovered_basis_, 0, report_3040_col);
   // Compute the row activities
   assert(model_.lp_.a_matrix_.isColwise());
   calculateRowValuesQuad(model_.lp_, presolve_.data_.recovered_solution_);

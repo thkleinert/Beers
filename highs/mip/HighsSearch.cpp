@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstring>
 #include <numeric>
+#include <tuple>
 
 #include "beers/core/feature_controls.h"
 #include "beers/node/default_node_relaxation.h"
@@ -746,6 +747,43 @@ const HighsSearch::NodeData* HighsSearch::getParentNodeData() const {
   return &nodestack[nodestack.size() - 2];
 }
 
+void HighsSearch::stashNodeToProcessed(double lb, double estimate,
+                                       HighsInt depth) {
+  std::vector<HighsInt> branchPositions;
+  auto domchgStack = localdom.getReducedDomainChangeStack(branchPositions);
+  mipworker.processedNodes.emplace_back(
+      std::piecewise_construct,
+      std::forward_as_tuple(std::move(domchgStack), std::move(branchPositions),
+                            lb, estimate, depth),
+      std::forward_as_tuple(countTreeWeight));
+}
+
+void HighsSearch::stashCurrentNode() {
+  auto oldchangedcols = localdom.getChangedCols().size();
+  bool prune = nodestack.back().lower_bound > getCutoffBound();
+  if (!prune) {
+    localdom.propagate();
+    localdom.clearChangedCols(oldchangedcols);
+    prune = localdom.infeasible();
+    if (prune)
+      localdom.conflictAnalysis(getConflictPool(), mipworker.getGlobalDomain(),
+                                pseudocost);
+  }
+  if (!prune) {
+    const LpStartTag start = queuedStart(
+        beers::DefaultNodeRelaxation::startBasis(nodestack.back().nodeStart),
+        nodestack.size() >= 2 ? &nodestack[nodestack.size() - 2] : nullptr);
+    stashNodeToProcessed(std::max(nodestack.back().lower_bound,
+                                  localdom.getObjectiveLowerBound()),
+                         nodestack.back().estimate, getCurrentDepth());
+    mipworker.processedNodes.back().first.start = start;
+  } else {
+    mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+    if (countTreeWeight) treeweight += std::ldexp(1.0, 1 - getCurrentDepth());
+  }
+  nodestack.back().opensubtrees = 0;
+}
+
 void HighsSearch::currentNodeToQueue(HighsNodeQueue& nodequeue) {
   auto oldchangedcols = localdom.getChangedCols().size();
   bool prune = nodestack.back().lower_bound > getCutoffBound();
@@ -843,6 +881,57 @@ double HighsSearch::openNodesToQueue(HighsNodeQueue& nodequeue,
     relaxation_->restoreStart();
   }
   return abandoned_lb;
+}
+
+void HighsSearch::stashOpenNodes() {
+  if (nodestack.empty()) return;
+
+  // get the start of the node highest up in the tree
+  beers::NodeStartHandle start;
+  for (NodeData& nodeData : nodestack) {
+    if (nodeData.nodeStart) {
+      start = std::move(nodeData.nodeStart);
+      break;
+    }
+  }
+
+  if (nodestack.back().opensubtrees == 0) backtrack(false);
+
+  while (!nodestack.empty()) {
+    auto oldchangedcols = localdom.getChangedCols().size();
+    bool prune = nodestack.back().lower_bound > getCutoffBound();
+    if (!prune) {
+      localdom.propagate();
+      localdom.clearChangedCols(oldchangedcols);
+      prune = localdom.infeasible();
+      if (prune)
+        localdom.conflictAnalysis(getConflictPool(),
+                                  mipworker.getGlobalDomain(), pseudocost);
+    }
+    if (!prune) {
+      // The node's basis is its parent's (the stack bottom's was taken
+      // above: it is the start the loop below reinstalls).
+      const LpStartTag tag = queuedStart(
+          beers::DefaultNodeRelaxation::startBasis(
+              nodestack.back().nodeStart ? nodestack.back().nodeStart : start),
+          nodestack.size() >= 2 ? &nodestack[nodestack.size() - 2] : nullptr);
+      stashNodeToProcessed(std::max(nodestack.back().lower_bound,
+                                    localdom.getObjectiveLowerBound()),
+                           nodestack.back().estimate, getCurrentDepth());
+      mipworker.processedNodes.back().first.start = tag;
+    } else {
+      mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+      if (countTreeWeight) treeweight += std::ldexp(1.0, 1 - getCurrentDepth());
+    }
+    nodestack.back().opensubtrees = 0;
+    backtrack(false);
+  }
+
+  syncRelaxation();
+  if (start) {
+    relaxation_->setStart(start, true);
+    relaxation_->restoreStart();
+  }
 }
 
 // openNodesToQueue costs O(depth) per open node -- a re-propagation on every
@@ -1460,6 +1549,7 @@ HighsSearch::NodeResult HighsSearch::branch() {
           100000 + ((getTotalLpIterations() - getHeuristicLpIterations() -
                      getStrongBranchingLpIterations()) >>
                     1);
+      if (mipsolver.mipdata_->numRestarts <= 2) sbmaxiters = sbmaxiters >> 2;
       if (sbiters > sbmaxiters) {
         pseudocost.setMinReliable(0);
       } else if (sbiters > (sbmaxiters >> 1)) {
@@ -2131,6 +2221,162 @@ bool HighsSearch::backtrack(bool recoverBasis) {
   }
 
   if (recoverBasis && nodestack.back().nodeStart) {
+    relaxation_->setStart(nodestack.back().nodeStart, false);
+    relaxation_->restoreStart();
+  }
+
+  return true;
+}
+
+bool HighsSearch::backtrackPlunge() {
+  const std::vector<HighsDomainChange>& domchgstack =
+      localdom.getDomainChangeStack();
+
+  if (nodestack.empty()) return false;
+  assert(!nodestack.empty());
+  assert(nodestack.back().opensubtrees == 0);
+
+  while (true) {
+    while (nodestack.back().opensubtrees == 0) {
+      countTreeWeight = true;
+      depthoffset += nodestack.back().skipDepthCount;
+
+      if (nodestack.size() == 1) {
+        if (nodestack.back().nodeStart)
+          relaxation_->setStart(nodestack.back().nodeStart, false);
+        releaseKept(nodestack.back());
+        nodestack.pop_back();
+        localdom.backtrackToGlobal();
+        syncRelaxation();
+        relaxation_->restoreStart();
+        return false;
+      }
+
+      releaseKept(nodestack.back());
+      nodestack.pop_back();
+#ifndef NDEBUG
+      HighsDomainChange branchchg =
+#endif
+          localdom.backtrack();
+
+      if (nodestack.back().opensubtrees != 0) {
+        countTreeWeight = nodestack.back().skipDepthCount == 0;
+        // repropagate the node, as it may have become infeasible due to
+        // conflicts
+        HighsInt oldNumDomchgs = localdom.getNumDomainChanges();
+        HighsInt oldNumChangedCols = localdom.getChangedCols().size();
+        localdom.propagate();
+        if (!localdom.infeasible() &&
+            oldNumDomchgs != localdom.getNumDomainChanges()) {
+          if (nodestack.back().stabilizerOrbits)
+            nodestack.back().stabilizerOrbits->orbitalFixing(localdom);
+          else
+            getSymmetries().propagateOrbitopes(localdom);
+        }
+        if (localdom.infeasible()) {
+          localdom.clearChangedCols(oldNumChangedCols);
+          if (countTreeWeight)
+            treeweight += std::ldexp(1.0, -getCurrentDepth());
+          nodestack.back().opensubtrees = 0;
+        }
+      }
+
+      assert(
+          (branchchg.boundtype == HighsBoundType::kLower &&
+           branchchg.boundval >= nodestack.back().branchingdecision.boundval) ||
+          (branchchg.boundtype == HighsBoundType::kUpper &&
+           branchchg.boundval <= nodestack.back().branchingdecision.boundval));
+      assert(branchchg.boundtype ==
+             nodestack.back().branchingdecision.boundtype);
+      assert(branchchg.column == nodestack.back().branchingdecision.column);
+    }
+
+    NodeData& currnode = nodestack.back();
+
+    assert(currnode.opensubtrees == 1);
+    currnode.opensubtrees = 0;
+    bool fallbackbranch =
+        currnode.branchingdecision.boundval == currnode.branching_point;
+    // Complementarity branch: the second child fixes the sibling (dual)
+    // column, never the integer flip below (openComplementaritySibling).
+    const bool complFlip = openComplementaritySibling(currnode);
+    if (complFlip) {
+      // sibling child already set up
+    } else if (currnode.branchingdecision.boundtype == HighsBoundType::kLower) {
+      currnode.branchingdecision.boundtype = HighsBoundType::kUpper;
+      currnode.branchingdecision.boundval =
+          std::floor(currnode.branchingdecision.boundval - 0.5);
+    } else {
+      currnode.branchingdecision.boundtype = HighsBoundType::kLower;
+      currnode.branchingdecision.boundval =
+          std::ceil(currnode.branchingdecision.boundval + 0.5);
+    }
+    // The correct sibling flip above is exempt; see backtrack().
+    if (beersBnbTrace() && !complFlip &&
+        !mipsolver.isColIntegral(currnode.branchingdecision.column))
+      fprintf(stderr, "[bnb] !!! int-flip cont col %d bt=%d bv=%g bp=%g in %s\n",
+              (int)currnode.branchingdecision.column,
+              (int)currnode.branchingdecision.boundtype,
+              currnode.branchingdecision.boundval, currnode.branching_point,
+              __FUNCTION__);
+
+    if (fallbackbranch)
+      currnode.branching_point = currnode.branchingdecision.boundval;
+
+    HighsInt domchgPos = domchgstack.size();
+    size_t numChangedCols = localdom.getChangedCols().size();
+    bool passStabilizerToChildNode =
+        orbitsValidInChildNode(currnode.branchingdecision);
+    localdom.changeBound(currnode.branchingdecision);
+    double nodelb = std::max(currnode.lower_bound, currnode.other_child_lb);
+    bool prune = nodelb > getCutoffBound() || localdom.infeasible();
+    if (!prune) {
+      localdom.propagate();
+      prune = localdom.infeasible();
+      if (prune)
+        localdom.conflictAnalysis(getConflictPool(),
+                                  mipworker.getGlobalDomain(), pseudocost);
+    }
+    if (!prune) {
+      getSymmetries().propagateOrbitopes(localdom);
+      prune = localdom.infeasible();
+    }
+    if (!prune && passStabilizerToChildNode && currnode.stabilizerOrbits) {
+      currnode.stabilizerOrbits->orbitalFixing(localdom);
+      prune = localdom.infeasible();
+    }
+    if (prune) {
+      localdom.backtrack();
+      localdom.clearChangedCols(numChangedCols);
+      if (countTreeWeight) treeweight += std::ldexp(1.0, -getCurrentDepth());
+      continue;
+    }
+
+    nodelb = std::max(nodelb, localdom.getObjectiveLowerBound());
+    bool nodeToQueue = nodelb > mipworker.getOptimalityLimit();
+
+    if (nodeToQueue) {
+      // if (!mipsolver.submip) printf("node goes to queue\n");
+      const LpStartTag start = queuedStart(
+          beers::DefaultNodeRelaxation::startBasis(currnode.nodeStart),
+          &currnode);
+      stashNodeToProcessed(nodelb, nodestack.back().estimate,
+                           getCurrentDepth() + 1);
+      mipworker.processedNodes.back().first.start = start;
+      localdom.backtrack();
+      localdom.clearChangedCols(numChangedCols);
+      continue;
+    }
+    nodestack.emplace_back(
+        nodelb, currnode.estimate, currnode.nodeStart,
+        passStabilizerToChildNode ? currnode.stabilizerOrbits : nullptr);
+
+    syncRelaxation();
+    nodestack.back().domgchgStackPos = domchgPos;
+    break;
+  }
+
+  if (nodestack.back().nodeStart) {
     relaxation_->setStart(nodestack.back().nodeStart, false);
     relaxation_->restoreStart();
   }

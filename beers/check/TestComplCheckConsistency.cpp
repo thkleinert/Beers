@@ -127,10 +127,11 @@ Verdicts judge(const HighsOptions& options, const HighsLp& lp,
   HighsSolution no_solution;
   HighsMipSolver mip(callback, options, lp, no_solution);
   Verdicts v;
-  double bound_viol = 0, int_viol = 0;
+  MipViolation violation;
   HighsCDouble obj = 0;
-  v.gate = mip.solutionFeasible(&lp, x, nullptr, bound_viol, v.row_violation,
-                                int_viol, v.compl_violation, obj);
+  v.gate = mip.solutionFeasible(&lp, x, nullptr, violation, v.compl_violation,
+                                obj);
+  v.row_violation = violation.row_violation;
   mip.solution_ = x;
   const bool unverified = mip.verifyComplementarityInOriginalSpace(true);
   v.final_check =

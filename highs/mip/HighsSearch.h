@@ -230,6 +230,8 @@ class HighsSearch {
 
   bool orbitsValidInChildNode(const HighsDomainChange& branchChg) const;
 
+  void stashNodeToProcessed(double lb, double estimate, HighsInt depth);
+
  public:
   HighsSearch(HighsMipWorker& mipworker, HighsPseudocost& pseudocost);
 
@@ -302,6 +304,10 @@ class HighsSearch {
 
   HighsInt getCurrentDepth() const { return nodestack.size() + depthoffset; }
 
+  void stashOpenNodes();
+
+  void stashCurrentNode();
+
   // With `abandoned` set (pair models), the limits are checked while the
   // stack is queued, and once one is hit the rest is dropped: `abandoned`
   // receives their count and the return value their smallest lower bound
@@ -354,6 +360,10 @@ class HighsSearch {
 
   /// backtrack one level in DFS manner
   bool backtrack(bool recoverBasis = true);
+
+  /// backtrack until the next node (DFS manner) that can be worthwhile
+  /// to continue the plunge. Put unpromising nodes to workers processedNodes
+  bool backtrackPlunge();
 
   /// backtrack an unspecified amount of depth level until the next
   /// node that seems worthwhile to continue the plunge. Put unpromising nodes

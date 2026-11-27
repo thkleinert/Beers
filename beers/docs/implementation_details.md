@@ -171,8 +171,8 @@ would invalidate by renumbering/removing rows. Two pieces make presolve safe
   redundant but can still bind (max activity equal to the bound) is *not*
   removed: the dual stays free and the row is kept for branching.
 - **Remap.** `HighsMipSolverData::remapComplementarityPairs` remaps row pairs
-  from original to presolved indices (`getOrigRowsIndex` for the row,
-  `getOrigColsIndex` for λ), keeping only pairs where both survive.
+  from original to presolved indices (`getOrigRowIndex` for the row,
+  `getOrigColIndex` for λ), keeping only pairs where both survive.
 
 With this, the default (presolve-on) path is correct. On the bmilplib instances
 presolve still removes no rows, because none of the complementarity rows are

@@ -188,13 +188,15 @@ void HighsDebugSol::activate() {
       // legitimately exclude it would fire spurious asserts, and wrong ones
       // would be indistinguishable.  Refuse activation loudly instead of
       // degenerating silently.
+      MipViolation dbg_violation;
       double dbg_bound_violation, dbg_row_violation, dbg_integrality_violation,
           dbg_complementarity_violation;
       HighsCDouble dbg_obj;
-      mipsolver->solutionFeasible(
-          mipsolver->orig_model_, debugOrigSolution, nullptr,
-          dbg_bound_violation, dbg_row_violation, dbg_integrality_violation,
-          dbg_complementarity_violation, dbg_obj);
+      mipsolver->solutionFeasible(mipsolver->orig_model_, debugOrigSolution,
+                                  nullptr, dbg_violation,
+                                  dbg_complementarity_violation, dbg_obj);
+      dbg_violation.copy(dbg_bound_violation, dbg_row_violation,
+                         dbg_integrality_violation);
       // All FOUR violations, not just complementarity.  solutionFeasible
       // hands back bound/row/integrality as well, and accepting a point that
       // violates any of them is precisely the failure this function exists to

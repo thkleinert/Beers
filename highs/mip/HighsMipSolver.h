@@ -38,6 +38,23 @@ struct HighsTerminator {
   void report(const HighsLogOptions log_options) const;
 };
 
+struct MipViolation {
+  double bound_violation;
+  double integrality_violation;
+  double row_violation;
+  HighsInt num_bound_violations;
+  HighsInt num_integrality_violations;
+  HighsInt num_row_violations;
+  HighsInt col_of_max_bound_violation;
+  HighsInt col_of_max_integrality_violation;
+  HighsInt row_of_max_row_violation;
+  void clear();
+  void copy(double& bound_violation_, double& integrality_violation_,
+            double& row_violation_) const;
+  void log(const HighsLogOptions& log_options, const double objective_value,
+           const std::string& source) const;
+};
+
 class HighsMipSolver {
  public:
   HighsCallback* callback_;
@@ -163,8 +180,7 @@ class HighsMipSolver {
   void callbackGetCutPool() const;
   bool solutionFeasible(const HighsLp* lp, const std::vector<double>& col_value,
                         const std::vector<double>* pass_row_value,
-                        double& bound_violation, double& row_violation,
-                        double& integrality_violation,
+                        MipViolation& violation,
                         double& complementarity_violation,
                         HighsCDouble& obj) const;
 
@@ -183,23 +199,20 @@ class HighsMipSolver {
   void setParallelLock(bool lock) const;
   void setProfiling(HighsProfiling* profiling);
   HighsInt getMaxNumWorkers() const {
-    if (highs::parallel::num_threads() == 1 ||
-        options_mip_->parallel != kHighsOnString || submip) {
+    if (options_mip_->parallel != kHighsOnString || submip) {
       return 1;
     }
     const HighsInt nthreads =
         static_cast<HighsInt>(highs::parallel::num_threads());
     // Complementarity (bilevel) nodes are heavyweight: each worker keeps a full
-    // LP-relaxation + cut/conflict pool + domain copy (dense KKT). The upstream
-    // 1.7x oversubscription then just multiplies memory -- ceil(1.7*4)=7 copies
-    // at -j4 OOMs on hard instances -- for little scheduling gain, since node
-    // LPs are long enough that idle threads are rare. Cap at nthreads + 1 (one
-    // spare to cover a stalled worker without a 7x memory blow-up).
+    // LP-relaxation + cut/conflict pool + domain copy (dense KKT), so a pair
+    // model keeps one worker per thread plus one spare to cover a stalled
+    // worker, and one worker on one thread.
     const bool has_pairs =
         model_ && (!model_->bilevel_.pairs.empty() ||
                    !model_->bilevel_.row_pairs.empty());
-    if (has_pairs) return nthreads + 1;
-    return static_cast<HighsInt>(std::ceil(1.7 * nthreads));
+    if (has_pairs && nthreads > 1) return nthreads + 1;
+    return nthreads;
   }
 
  private:

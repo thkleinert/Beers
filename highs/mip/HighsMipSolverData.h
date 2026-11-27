@@ -1025,7 +1025,7 @@ struct HighsMipSolverData {
   // of range are skipped (the same bounds guard every site carried).
   struct PresolvedColMap {
     HighsInt n_orig = 0;
-    // presolved -> original (postSolveStack.getOrigColsIndex()).
+    // presolved -> original (postSolveStack.getOrigColIndex()).
     const HighsInt* orig_col = nullptr;
     const presolve::HighsPostsolveStack* stack = nullptr;
     // original -> presolved; -1 when the column did not survive.
@@ -1337,6 +1337,8 @@ struct HighsMipSolverData {
   const HighsCutPool& getCutPool() const { return cutpools[0]; }
   const HighsLpRelaxation& getLp() const { return lps[0]; }
   const HighsPseudocost& getPseudoCost() const { return pseudocosts[0]; }
+  void reportOriginalPresolvedCol(const HighsInt original_col,
+                                  const std::vector<double> presolved_solution);
 };
 
 #endif

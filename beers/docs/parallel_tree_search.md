@@ -3,12 +3,55 @@
 Design rationale, experiment results, and decision records migrated from
 source comments (2026-08-14). Code keeps the contracts; this file keeps the why.
 
+## Which loop runs: pair models and plain models (2026-11-27)
+
+`HighsTreeSearchDriver` decides once per root evaluation, on whether the
+model carries complementarity pairs (`pair_model_`, set in the
+constructor).  That flag selects the loop in `run()` and, in
+`searchQueue()`, where a worker's search sets nodes aside; nothing else
+branches on it.
+
+* **Models without pairs** (plain MIP, and bilevel runs whose MIP has no
+  pairs left, such as the exact strong-duality formulation of an
+  implied-binary leader) run `runPlainSearch`, upstream HiGHS's batch
+  loop since its parallel redesign (#3192): each round hands every
+  search worker one node of the global queue, two when the queue holds
+  at least two per worker (`prepareNodes`); a worker processes its
+  prepared nodes up to 100 nodes when there is more than one worker
+  (unbounded with one), backtracks depth-first (`HighsSearch::backtrackPlunge()`,
+  no ancestor-score postponement) and sets the nodes it leaves open aside
+  in `HighsMipWorker::processedNodes` (`stashCurrentNode`,
+  `stashOpenNodes`); the round's barrier moves them into the global queue
+  and books their tree weight.  Every search worker may run the primal
+  heuristics, stall nodes are counted per worker, and a worker's restart
+  vote counts the weight of its stashed suboptimal nodes.  The fork keeps
+  in this loop what it applies to every model: the start tag of a set-aside
+  node (`LpStartTag`, its parent's state) rides with it into the queue,
+  the worker limits are re-based after the solutions are synced
+  (`rebaseWorkerLimits`), the heuristic hook's deferred node points are
+  replayed at the top of each round, `mip_best_bound_node_interval` sets
+  the best-bound cadence, the plunge length is 15 with more than one
+  worker once the cut-usefulness detector confirms that cuts help (below),
+  and the per-node steps go through the node relaxation.  The worker count
+  is upstream's: one worker per thread.
+* **Models with pairs** keep the barrier loop and the asynchronous loop
+  below unchanged.  Their searches queue the nodes they set aside: in the
+  worker's own queue under the parallel lock (`worker_queues_`, owned by
+  the driver, one per worker, flushed into the global queue at the
+  barrier and the live queue of the asynchronous loop) and in the global
+  queue otherwise.  The queue-taking search functions are the fork's
+  (`HighsSearch::currentNodeToQueue`, `openNodesToQueue` with its
+  limit-aware abandon, `queueLocalNode` into the queue's path tree, and
+  `backtrackPlunge(HighsNodeQueue&)` with the ancestor-score postponement
+  and the complementarity sibling flip).  The worker count stays one per
+  thread plus one spare at more than one thread.
+
 ## The asynchronous loop (2026-09-22, pair models)
 
 Engaged at `-j N >= 2` (option `bilevel_parallel_tree`, on by default) on a model with complementarity pairs
 (with integer columns too since 2026-11-27, when the interim serial-tree rule
 for them was deleted, see "Tree restarts in the asynchronous tree" below);
-plain MIPs keep upstream's barrier loop, and
+plain MIPs run upstream's batch loop (above), and
 `--highs-option mip_search_simulate_concurrency=true` selects it for pair
 models too.  Code: `HighsTreeSearchDriver::run` (`beers/mip/HighsTreeSearchDriver.cpp`;
 since 2026-09-22 the whole tree search -- workers, per-node steps, sync

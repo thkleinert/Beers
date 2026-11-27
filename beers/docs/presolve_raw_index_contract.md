@@ -61,7 +61,7 @@ remapped — see the audit below.
      after a restart `presolvedModel` holds the *previous* round's indices, so
      re-mapping those composes the map twice.
    * Start with the **identity-only** mapping —
-     `postSolveStack.getOrigColsIndex()` for the inverse, plus
+     `postSolveStack.getOrigColIndex()` for the inverse, plus
      `postSolveStack.origColTransformed(oc)` to reject anything presolve
      substituted, aggregated, complemented, or merged as a duplicate (it flags
      *both* members of a duplicate merge). Copy `seedCutPool()`'s pattern.
@@ -231,7 +231,7 @@ Commit `1dbcac2b3` closed the immediate exposure while the branch still existed:
 * `highs/mip/HighsMipSolverData.cpp` — `remapCapBoundLinks()`,
   `remapProductTriples()`, `remapSdTemplate()`, `remapComplementarityPairs()`,
   `seedCutPool()`, and the `runMipPresolve()` call site.
-* `highs/presolve/HighsPostsolveStack.h` — `getOrigColsIndex()`,
+* `highs/presolve/HighsPostsolveStack.h` — `getOrigColIndex()`,
   `origColTransformed()`, `buildAffinePrimalMap()`.
 * `beers/mip/HighsSdCapBoundCuts.cpp`, `highs/mip/HighsProductMcCormickCuts.cpp`,
   `highs/mip/HighsDomain.cpp` — consumer-side guards.

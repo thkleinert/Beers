@@ -200,7 +200,7 @@ class Highs {
    * @brief Get number of linear objectives from the incumbent model
    */
   HighsInt getNumLinearObjectives() const {
-    return multi_linear_objective_.size();
+    return static_cast<HighsInt>(multi_linear_objective_.size());
   }
 
   /**
@@ -713,7 +713,7 @@ class Highs {
    * the presolved model
    */
   const HighsInt* getPresolveOrigColsIndex() const {
-    return presolve_.data_.postSolveStack.getOrigColsIndex();
+    return presolve_.data_.postSolveStack.getOrigColIndex().data();
   }
 
   /**
@@ -721,7 +721,7 @@ class Highs {
    * presolved model
    */
   const HighsInt* getPresolveOrigRowsIndex() const {
-    return presolve_.data_.postSolveStack.getOrigRowsIndex();
+    return presolve_.data_.postSolveStack.getOrigRowIndex().data();
   }
 
   /**

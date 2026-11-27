@@ -588,8 +588,8 @@ void HighsMipSolverData::originalSpaceViolatedPairs(
   if (calculateRowValuesQuad(orig, solution) != HighsStatus::kOk) return;
   const std::vector<double>& x = solution.col_value;
   const std::vector<double>& ax = solution.row_value;
-  const HighsInt* orig_col = postSolveStack.getOrigColsIndex();
-  const HighsInt* orig_row = postSolveStack.getOrigRowsIndex();
+  const HighsInt* orig_col = postSolveStack.getOrigColIndex().data();
+  const HighsInt* orig_row = postSolveStack.getOrigRowIndex().data();
   const HighsInt num_col = mipsolver.model_->num_col_;
   const HighsInt num_row = mipsolver.model_->num_row_;
   auto origCol = [&](HighsInt col) -> HighsInt {
@@ -3805,7 +3805,7 @@ HighsMipSolverData::PresolvedColMap HighsMipSolverData::buildPresolvedColMap(
     HighsInt n_pres) const {
   PresolvedColMap map;
   map.n_orig = mipsolver.orig_model_->num_col_;
-  map.orig_col = postSolveStack.getOrigColsIndex();
+  map.orig_col = postSolveStack.getOrigColIndex().data();
   map.stack = &postSolveStack;
   map.presolved_of.assign(map.n_orig, -1);
   for (HighsInt j = 0; j < n_pres; ++j) {
@@ -3817,7 +3817,7 @@ HighsMipSolverData::PresolvedColMap HighsMipSolverData::buildPresolvedColMap(
 
 void HighsMipSolverData::remapComplementarityPairs() {
   // The postsolve stack is cumulative: it is initialised once in init() with
-  // the original dimensions, and getOrigColsIndex()[j] maps presolved column j
+  // the original dimensions, and getOrigColIndex(j) maps presolved column j
   // back to the *original* model column across all (restart) presolve rounds.
   //
   // Therefore we must always remap from the immutable original pairs (which
@@ -3944,7 +3944,7 @@ void HighsMipSolverData::remapComplementarityPairs() {
   if (!orig_row_pairs.empty()) {
     const HighsInt n_orig_row = mipsolver.orig_model_->num_row_;
     const HighsInt n_pres_row = presolvedModel.num_row_;
-    const HighsInt* orig_row = postSolveStack.getOrigRowsIndex();
+    const HighsInt* orig_row = postSolveStack.getOrigRowIndex().data();
     std::vector<HighsInt> presolved_row_of(n_orig_row, -1);
     for (HighsInt i = 0; i < n_pres_row; ++i) {
       // Only original model rows can be members of original row pairs.
@@ -4656,7 +4656,9 @@ double HighsMipSolverData::transformNewIntegerFeasibleSolution(
   solution.col_value = sol;
   solution.value_valid = true;
   // Perform primal postsolve to get the original column values
-  postSolveStack.undoPrimal(*mipsolver.options_mip_, solution);
+  const HighsInt report_col = -kHighsIInf;
+  this->reportOriginalPresolvedCol(report_col, sol);
+  postSolveStack.undoPrimal(*mipsolver.options_mip_, solution, report_col);
   // Determine the row values, as they aren't computed in primal
   // postsolve
   HighsStatus return_status =
@@ -4668,15 +4670,16 @@ double HighsMipSolverData::transformNewIntegerFeasibleSolution(
 try_again:
 
   // compute the objective value in the original space
-  double bound_violation_ = 0;
-  double row_violation_ = 0;
-  double integrality_violation_ = 0;
+  MipViolation violation;
   double complementarity_violation_ = 0;
   HighsCDouble mipsolver_quad_objective_value = 0;
   bool feasible = mipsolver.solutionFeasible(
-      mipsolver.orig_model_, solution.col_value, &solution.row_value,
-      bound_violation_, row_violation_, integrality_violation_,
+      mipsolver.orig_model_, solution.col_value, &solution.row_value, violation,
       complementarity_violation_, mipsolver_quad_objective_value);
+  double bound_violation_ = 0;
+  double integrality_violation_ = 0;
+  double row_violation_ = 0;
+  violation.copy(bound_violation_, row_violation_, integrality_violation_);
   double mipsolver_objective_value = double(mipsolver_quad_objective_value);
   if (!feasible && allow_try_again && rejected) *rejected = true;
   if (!feasible && allow_try_again) {
@@ -4985,13 +4988,20 @@ try_again:
       max_rejected_violation_ = std::max(
           {max_rejected_violation_, bound_violation_, integrality_violation_,
            row_violation_, complementarity_violation_});
-      highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kWarning,
-                   "Solution with objective %g has untransformed violations: "
-                   "bound = %.4g; integrality = %.4g; row = %.4g; "
-                   "complementarity = %.4g\n",
-                   mipsolver_objective_value, bound_violation_,
-                   integrality_violation_, row_violation_,
-                   complementarity_violation_);
+      if (mipsolver.orig_model_->bilevel_.pairs.empty() &&
+          mipsolver.orig_model_->bilevel_.row_pairs.empty()) {
+        violation.log(mipsolver.options_mip_->log_options,
+                      mipsolver_objective_value, "Solution");
+      } else {
+        highsLogUser(mipsolver.options_mip_->log_options,
+                     HighsLogType::kWarning,
+                     "Solution with objective %g has untransformed violations: "
+                     "bound = %.4g; integrality = %.4g; row = %.4g; "
+                     "complementarity = %.4g\n",
+                     mipsolver_objective_value, bound_violation_,
+                     integrality_violation_, row_violation_,
+                     complementarity_violation_);
+      }
       if (!currentFeasible) {
         // if the current incumbent is non existent or also not feasible we
         // still store the new one
@@ -5186,7 +5196,7 @@ void HighsMipSolverData::performRestart() {
   const auto prev_signature =
       signature_needed ? model_signature(presolvedModel)
                        : decltype(model_signature(presolvedModel))();
-  if (numCuts > 0) postSolveStack.appendCutsToModel(numCuts);
+  postSolveStack.appendCutsToModel(numCuts);
   auto integrality = std::move(presolvedModel.integrality_);
   auto complementarity_pairs =
       std::move(presolvedModel.bilevel_.pairs);
@@ -5236,18 +5246,19 @@ void HighsMipSolverData::performRestart() {
     // if we have a basis after solving the root LP, we expand it to the
     // original space so that it can be used for constructing a starting basis
     // for the presolved model after the restart
-    root_basis.col_status.resize(postSolveStack.getOrigNumCol());
-    root_basis.row_status.resize(postSolveStack.getOrigNumRow(),
+    root_basis.col_status.resize(postSolveStack.getNextColIndex());
+    root_basis.row_status.resize(postSolveStack.getNextRowIndex(),
                                  HighsBasisStatus::kBasic);
     root_basis.valid = true;
     root_basis.useful = true;
 
-    for (HighsInt i = 0; i < mipsolver.numCol(); ++i)
+    for (HighsInt i = 0; i < static_cast<HighsInt>(basis.col_status.size());
+         ++i)
       root_basis.col_status[postSolveStack.getOrigColIndex(i)] =
           basis.col_status[i];
 
-    HighsInt numRow = basis.row_status.size();
-    for (HighsInt i = 0; i < numRow; ++i)
+    for (HighsInt i = 0; i < static_cast<HighsInt>(basis.row_status.size());
+         ++i)
       root_basis.row_status[postSolveStack.getOrigRowIndex(i)] =
           basis.row_status[i];
 
@@ -5300,7 +5311,7 @@ void HighsMipSolverData::performRestart() {
   if (mipsolver.modelstatus_ == HighsModelStatus::kNotset) {
     // Presolve has returned the temporary cuts to the pool. Synchronize the
     // row map before finalization can append permanent rows to the model.
-    postSolveStack.removeCutsFromModel();
+    postSolveStack.removeCutsFromModel(numCuts);
     assert(postSolveStack.getNumRowIndex() == presolvedModel.num_row_);
   }
   // Restart rebuild: same finalization tail the first presolve gets (it moved
@@ -5411,13 +5422,19 @@ void HighsMipSolverData::basisTransfer() {
 
     // A row first appended during this restart has a basic slack.
     const auto& originalRowStatus = mipsolver.rootbasis->row_status;
-    for (HighsInt i = 0; i < numRow; ++i) {
+    for (HighsInt i = 0;
+         i < static_cast<HighsInt>(postSolveStack.getOrigRowIndex().size());
+         ++i) {
+      if (!postSolveStack.isOrigRow(i)) break;
       const HighsInt origRow = postSolveStack.getOrigRowIndex(i);
       if (origRow < static_cast<HighsInt>(originalRowStatus.size()))
         firstrootbasis.row_status[i] = originalRowStatus[origRow];
     }
 
-    for (HighsInt i = 0; i < numCol; ++i) {
+    for (HighsInt i = 0;
+         i < static_cast<HighsInt>(postSolveStack.getOrigColIndex().size());
+         ++i) {
+      if (!postSolveStack.isOrigCol(i)) break;
       HighsBasisStatus status =
           mipsolver.rootbasis->col_status[postSolveStack.getOrigColIndex(i)];
       firstrootbasis.col_status[i] = status;
@@ -8726,15 +8743,16 @@ bool HighsMipSolverData::certifyUserSolution(
   //
   // (reduced_c)^T(reduced_x) = original_sense*[original_offset +
   // (original_c)^T(original_x) - reduced_offset]
-  double bound_violation_ = 0;
-  double row_violation_ = 0;
-  double integrality_violation_ = 0;
+  MipViolation violation;
   double complementarity_violation_ = 0;
   HighsCDouble user_solution_quad_objective_value = 0;
   const bool feasible = mipsolver.solutionFeasible(
-      mipsolver.orig_model_, user_solution, nullptr, bound_violation_,
-      row_violation_, integrality_violation_, complementarity_violation_,
-      user_solution_quad_objective_value);
+      mipsolver.orig_model_, user_solution, nullptr, violation,
+      complementarity_violation_, user_solution_quad_objective_value);
+  double bound_violation_ = 0;
+  double integrality_violation_ = 0;
+  double row_violation_ = 0;
+  violation.copy(bound_violation_, row_violation_, integrality_violation_);
   double user_solution_objective_value =
       double(user_solution_quad_objective_value);
   std::vector<double> reduced_user_solution =
@@ -8808,17 +8826,20 @@ bool HighsMipSolverData::certifyUserSolution(
         repaired_solution.value_valid = true;
         postSolveStack.undoPrimal(*mipsolver.options_mip_, repaired_solution);
         calculateRowValuesQuad(*mipsolver.orig_model_, repaired_solution);
+        MipViolation repaired_violation;
+        double repaired_complementarity_violation = 0;
+        HighsCDouble repaired_quad_objective_value = 0;
+        const bool repaired_feasible = mipsolver.solutionFeasible(
+            mipsolver.orig_model_, repaired_solution.col_value,
+            &repaired_solution.row_value, repaired_violation,
+            repaired_complementarity_violation, repaired_quad_objective_value);
         double repaired_bound_violation = 0;
         double repaired_row_violation = 0;
         double repaired_integrality_violation = 0;
-        double repaired_complementarity_violation = 0;
-        HighsCDouble repaired_quad_objective_value = 0;
-        if (mipsolver.solutionFeasible(
-                mipsolver.orig_model_, repaired_solution.col_value,
-                &repaired_solution.row_value, repaired_bound_violation,
-                repaired_row_violation, repaired_integrality_violation,
-                repaired_complementarity_violation,
-                repaired_quad_objective_value)) {
+        repaired_violation.copy(repaired_bound_violation,
+                                repaired_row_violation,
+                                repaired_integrality_violation);
+        if (repaired_feasible) {
           repaired = true;
           reduced_user_solution = std::move(repaired_reduced);
           // The re-derived duals are a different point, so its objective
@@ -8892,6 +8913,36 @@ bool HighsMipSolverData::terminatorTerminated() const {
 void HighsMipSolverData::terminatorReport() const {
   if (this->terminatorActive())
     mipsolver.terminator_.report(mipsolver.options_mip_->log_options);
+}
+
+void HighsMipSolverData::reportOriginalPresolvedCol(
+    const HighsInt original_col, const std::vector<double> presolved_solution) {
+  if (original_col < 0 || original_col >= mipsolver.orig_model_->num_col_)
+    return;
+  // Find this column in the presolved model
+  HighsInt presolved_col = postSolveStack.getPresolvedColumnIndex(original_col);
+  printf("Original col = %d (%s) [%g, %g] %s", int(original_col),
+         mipsolver.orig_model_->col_names_[original_col].c_str(),
+         mipsolver.orig_model_->col_lower_[original_col],
+         mipsolver.orig_model_->col_upper_[original_col],
+         mipsolver.orig_model_->integrality_[original_col] ==
+                 HighsVarType::kContinuous
+             ? "Continuous"
+             : "Discrete");
+  if (presolved_col > 0) {
+    printf("; Presolved col = %d (%s) [%g, %g] %s has value %g\n",
+           int(presolved_col),
+           mipsolver.model_->col_names_[presolved_col].c_str(),
+           mipsolver.model_->col_lower_[presolved_col],
+           mipsolver.model_->col_upper_[presolved_col],
+           mipsolver.model_->integrality_[presolved_col] ==
+                   HighsVarType::kContinuous
+               ? "Continuous"
+               : "Discrete",
+           presolved_solution[presolved_col]);
+  } else {
+    printf("; Not in presolved model\n");
+  }
 }
 
 static double possInfRelDiff(const double v0, const double v1,

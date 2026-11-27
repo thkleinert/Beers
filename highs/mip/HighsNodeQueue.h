@@ -54,6 +54,18 @@ class HighsNodeQueue {
           lowerLinks(),
           hybridEstimLinks() {}
 
+    OpenNode(std::vector<HighsDomainChange>&& domchgstack,
+             std::vector<HighsInt>&& branchings, double lower_bound,
+             double estimate, HighsInt depth)
+        : domchgstack(std::move(domchgstack)),
+          branchings(std::move(branchings)),
+          lower_bound(lower_bound),
+          estimate(estimate),
+          depth(depth),
+          stackSize(static_cast<HighsInt>(this->domchgstack.size())),
+          lowerLinks(),
+          hybridEstimLinks() {}
+
     OpenNode(double lower_bound, double estimate, HighsInt depth,
              HighsInt stackSize)
         : domchgstack(),

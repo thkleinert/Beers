@@ -756,7 +756,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
     mipdata.sd_root_agg_rows_done = true;
     mipdata.presolvedModel = h.getLp();
     // Keep a stable postsolve index for the appended model row across restarts.
-    mipdata.postSolveStack.appendRowsToModel(1);
+    mipdata.postSolveStack.appendModelRowsToModel(1);
     // Same domain-rebuild rule as below: presolve already sized the
     // propagation state for the row count without this row.
     mipdata.setupDomainPropagation();
@@ -1076,7 +1076,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
     // Same delivery guard and same return check as the degenerate path.  The
     // rows here are derived from the presolved model directly, so a stale
     // index is not expected -- but `nnew` is what gets handed to
-    // appendRowsToModel, and counting an append that addRow rejected would
+    // appendModelRowsToModel, and counting an append that addRow rejected would
     // desynchronise origRowIndex for every subsequent row (the very review
     // finding C2 hazard the registration below exists to avoid).  So count
     // only what actually landed, and never count a row we refused.
@@ -1113,7 +1113,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
     if (nnew > 0) {
       mipdata.presolvedModel = h.getLp();
       // Keep stable postsolve indices for the appended model rows.
-      mipdata.postSolveStack.appendRowsToModel(nnew);
+      mipdata.postSolveStack.appendModelRowsToModel(nnew);
       // The domain, row-wise matrix and propagation coefficients were built
       // INSIDE presolve (HPresolve calls setupDomainPropagation before this
       // hook runs), sized for the row count WITHOUT these rows; runSetup

@@ -214,7 +214,7 @@ step 0 measures how much of the row-side gap multi-step composition recovers.
 - **At the MIP boundary**: `remapComplementarityPairs`
   (`HighsMipSolverData.cpp:3052-3270`) currently rebuilds *everything* from
   the immutable original pairs via cumulative index inverses
-  (`buildPresolvedColMap`, `getOrigRowsIndex`) — the right rule when nothing
+  (`buildPresolvedColMap`, `getOrigRowIndex`) — the right rule when nothing
   is ever repointed (raw-index contract, bug class 2: never remap from
   `presolvedModel`, the stack is cumulative). A repointed pair breaks that
   rule's premise: its original dual column no longer maps
