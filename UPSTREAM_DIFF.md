@@ -9,19 +9,19 @@ Every file the fork adds lives under `beers/` (plus the repository's own `README
 `AGENTS.md`, `CLAUDE.md`, `UPSTREAM_DIFF.md`, `README_HiGHS.md`, `.agents/`, `.claude/`,
 `.github/workflows/ci.yml`, and one test fixture, `check/instances/general20-20-20-20-20-2.kkt.mps`,
 next to the upstream test that reads it). Every other path is upstream's, and the ones that
-differ from the baseline are the fork's patches; `git diff --diff-filter=M 04024d701 HEAD --
+differ from upstream are the fork's patches; `git diff --diff-filter=M f3f113d230 HEAD --
 highs app check cmake examples` lists exactly those (without `--diff-filter=M` the list also
 shows the added fixture).
 
 | | |
 |---|---|
 | **Upstream baseline** | `04024d701` — ERGO-Code/HiGHS, v1.15.1, merge of PR #3127 |
-| **Last upstream sync** | `608932cfb` — everything after it is fork work |
-| **Merge to 1.16 in progress** | this branch has upstream merged up to `7177e34074` (HPresolve.cpp split into rule files); `git log --first-parent` names each merged upstream point |
+| **Last upstream sync** | `f3f113d230` — upstream v1.16.0, merged along upstream's history (`git log --first-parent` names each merged point); everything after it is fork work |
 
 ```bash
-git diff 04024d701 HEAD      # the fork, exactly: the baseline is an ancestor of HEAD
-git log  04024d701..HEAD     # the fork's commits, none of them upstream's
+git diff f3f113d230 HEAD     # the fork against the upstream release it is built on
+git log  f3f113d230..HEAD    # the fork's commits since that release
+git diff 04024d701 HEAD      # the fork plus the upstream changes since v1.15.1
 ```
 
 That diff is the authoritative answer to "what changed", and it is always current. This file
@@ -37,6 +37,69 @@ does not restate it — a prose copy of a diff goes stale at every merge, and th
 | The in-tree LP solver against pristine 1.15.1 | [`beers/docs/untuned_lp_side.md`](beers/docs/untuned_lp_side.md) |
 | Other changes below the MIP layer, which affect *every* model | [`beers/docs/lp_groundwork.md`](beers/docs/lp_groundwork.md) |
 | How bilevel structure reaches the solver | `highs/lp_data/HighsLp.h` — `HighsBilevelAnnotations` |
+
+---
+
+## Fork edits inside upstream files: what the next upstream merge must keep
+
+The diff above is the authority; this list names where the fork's edits sit, so that a merge
+that moves or rewrites upstream code knows what has to move with it.  Resolution rule of every
+merge so far: start from upstream's new code and re-apply the fork's delta; plain LP and MIP
+with `bilevel_simplex_solver=highs` must behave as pristine upstream at the same commit
+(instruments: `plain_diff.py`, `beers_plain_mip_identity`), pair-model behaviour is kept.
+
+**Presolve: pair guards, per rule file** (`HPresolve::hasComplementarity()`, `isComplMember`,
+`isComplRow`; the member and row marks are set in `okSetupPresolveDataStructures`):
+
+| File | Fork edit |
+|---|---|
+| `HPresolve.cpp` | `presolve()`: Fourier-Motzkin and dependent free columns off on pair models, the complementarity prescan, free-dual pass, bound tightening, probing and release rounds, the initial sweep call (off on pair models and under a matrix edit limit, removed entries booked as matrix edits); `fastPresolveLoop` re-runs while the complementarity pass makes progress; `rowPresolve` (singleton and implied-equation handling of complementarity rows, the implied-equation rule and the row dual infeasibility check off on pair models); `singletonCol` (no collapse of a complementarity row, free column substitution only through an equation row and never of a member, the zero-cost singleton rule off on pair models); `emptyCol` (member columns, and the `presolve_rule_off_allow_all` gate); `detectDominatedCol`; `changeImplColLower/Upper`; `removeRow`, `removeFixedCol`, `markRowDeleted`, `markColDeleted` (pair bookkeeping); `moveCutsToPool` (cut sense of `>=` rows); `checkOriginalModelBounds` (no integrality vector on a pair model without integers); `shrinkProblem` (returns a result, remaps the pair data); deferred equation re-keys (`flushEquationReinserts`); all `compl*` routines |
+| `HPresolveAggregator.cpp` | no substitution of a member, nor through a complementarity row or a non-equation row on pair models; timing counters |
+| `HPresolveColStuffing.cpp` | off on pair models |
+| `HPresolveDominatedCols.cpp` | off on pair models; timing counters |
+| `HPresolveDualFixing.cpp` | off on pair models except for the columns `complDualFixExempt` allows (`bilevel_presolve_compl_dual_fixing`) |
+| `HPresolveImpliedInts.cpp` | dual-implied integrality off on pair models; no conversion of a member |
+| `HPresolveParallelRowsAndCols.cpp` | members and complementarity rows skipped, the parallel-column absorb records, the SD template veto, `BEERS_PRC_STATS` |
+| `HPresolveProbing.cpp`, `HPresolveProbingUtil.cpp` | dual-fix probing off on pair models; no implication or clique from a complementarity row; clique row normalisation and substitutions skip complementarity rows and members |
+| `HPresolveStrengthenIneq.cpp` | complementarity rows skipped; timing counters |
+| `HPresolveVarBndAggregation.cpp` | off on pair models |
+| `HPresolveSparsify.cpp`, `HPresolveDependent.cpp`, `HPresolveEnumeration.cpp` | timing counters; the enumeration stops at the time limit |
+| `HPresolveInitialSweep.cpp` | none left: the empty column's cost reaches the offset as in upstream since `8e1240710a` |
+| `HighsPostsolveStack.{h,cpp}` | column-transform tracking (`origColTransformed`, `origColZeroSetChanged`), appended rows that keep their indices (`appendModelRowsToModel`) |
+| `HighsSymmetry.{h,cpp}` | row entries of the domain stack skipped; the work-based stop at the time limit beside upstream's per-node checks |
+| `PresolveComponent.cpp` | matrix edits booked |
+
+The `BEERS_PRESOLVE_TIMING` counters the rule files share are in
+`beers/presolve/HPresolveComplTiming.h`.
+
+**MIP layer.**  `HighsMipSolver::run` hands the tree to `beers/mip/HighsTreeSearchDriver`:
+models with complementarity pairs run the fork's asynchronous (or, simulated, barrier) loop,
+models without pairs run `runPlainSearch`, upstream's batch loop carried over by hand, so
+upstream edits of the search loop in `HighsMipSolver.cpp` must be ported there.
+`getMaxNumWorkers` gives a pair model one spare worker.  `HighsDomain`: node-local row bounds
+(`row_lower_`/`row_upper_`) for row-active branching, read by `markPropagateUnqueued`, the fused
+row propagation and the anchored row scans, which must compare activities with row sides in
+the same arithmetic as upstream's `isRow*Redundant`; complementarity propagation; the
+flag-based `getReducedDomainChangeStack`, which also covers row entries; the mark of a row
+whose activity leaves infinity only on pair models.  `HighsMipSolverData`: pair remapping
+across presolve, the strong-duality root rows (`basisTransfer` gives appended rows a basic
+slack only on models with pairs or SD root rows), user solution certification (its objective
+reaches `addIncumbent` in the reduced space).  `HighsSearch`: the complementarity sibling at
+the flip sites.  `HighsLpRelaxation`: the LP is read through the solver object's views.
+
+**LP layer: the simplex interface seam.**  `Highs` owns a simplex solver object (`simplex_`,
+`bilevel_simplex_solver = beers-lp | highs`); outside the built-in implementation nothing uses
+`ekk_instance_` directly.  Every in-place rewrite of the incumbent LP or basis tells the solver
+object (`materialiseSimplexAnswer`, `simplexScansStale`, `simplexLpRewritten`,
+`onChangeCoefficient`, `onBoundsRepaired`); `hasInvert`, `getBasicVariablesArray`, the dual
+ray and the basis solves are answered by it.  Upstream changes to HEkk, `HighsLpSolverObject`
+or the LP edit and basis paths of `Highs` go through this seam.  Further: `suppressLogHeader`
+marks the one-shot library header as written; `getMipException` carries an exception that
+ended the MIP solve to the bilevel driver; `HSimplexNla::debugCheckData` runs only at a debug
+level; the callback's `trySolution` records a certified point as given.
+
+**Known stale reference.**  The LP agreement tests (`beers/cmake/pristine-lp-reference.cmake`,
+off by default) still build pristine 1.15.1 as their reference.
 
 ---
 
@@ -66,16 +129,18 @@ though it cannot change a plain solve.
 |---|---|
 | Free-format MPS reader speedups | Pure win, no behaviour change |
 | `-fno-semantic-interposition` (`highs/CMakeLists.txt`) | Bit-identical results, about 2 % of total time on the 434-instance set |
-| LP solver: work counters, three correctness fixes, the NLA debug-level gate | Listed in `untuned_lp_side.md`; checked against pristine 1.15.1 by the LP agreement tests |
+| LP solver: work counters, three correctness fixes, the NLA debug-level gate | Listed in `untuned_lp_side.md`; checked by the LP agreement tests (reference: pristine 1.15.1) |
 | `HighsCutPool` deferred retraction | Fixes a real cut-lifetime bug |
 | `HighsCutSense` | Fixes a class of silent wrong-answer bugs |
 | `HighsDebugSol` / `HighsImplications` hardening | Catches unsound global facts |
 | Postsolve column-transform tracking | Generic mechanism, bilevel-motivated |
 
-The LP solver differs from pristine 1.15.1 only as `untuned_lp_side.md` lists, and the LP
+The built-in LP solver is upstream's with the changes `untuned_lp_side.md` lists; the LP
 agreement tests `beers_untuned_lp_agreement_{run,optimizelp}` compare it with pristine 1.15.1 on
-a sequence of LP solves. The MIP-layer changes in this table are argued result-preserving
-in-source; no CI check compares them with upstream on non-bilevel models (see below).
+a sequence of LP solves, a reference that predates the v1.16.0 merge. The MIP-layer changes in
+this table are argued result-preserving in-source; `beers_plain_mip_identity` compares five
+plain MIPs with pristine upstream's node and LP iteration counts, and no CI check compares a
+larger MIP set with upstream (see below).
 
 ---
 
