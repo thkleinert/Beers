@@ -17,7 +17,7 @@ shows the added fixture).
 |---|---|
 | **Upstream baseline** | `04024d701` — ERGO-Code/HiGHS, v1.15.1, merge of PR #3127 |
 | **Last upstream sync** | `608932cfb` — everything after it is fork work |
-| **Merge to 1.16 in progress** | this branch has upstream merged up to `1ceb0b3e19`, the parent of `7177e34074` (HPresolve.cpp split into rule files); `git log --first-parent` names each merged upstream point |
+| **Merge to 1.16 in progress** | this branch has upstream merged up to `7177e34074` (HPresolve.cpp split into rule files); `git log --first-parent` names each merged upstream point |
 
 ```bash
 git diff 04024d701 HEAD      # the fork, exactly: the baseline is an ancestor of HEAD

@@ -141,7 +141,7 @@ looking for it, it is here:
 | Concern | Files |
 |---|---|
 | **The annotations** that carry bilevel structure into the solver | `highs/lp_data/HighsLp.h` — `HighsBilevelAnnotations` |
-| **Complementarity presolve** | `highs/presolve/HPresolve.cpp` — the `compl*` routines |
+| **Complementarity presolve** | `highs/presolve/HPresolve.cpp` — the `compl*` routines; the pair guards of upstream's rules sit in the rule files `highs/presolve/HPresolve*.cpp`; the `BEERS_PRESOLVE_TIMING` counters the rule files share are in `beers/presolve/HPresolveComplTiming.h` |
 | **Propagation and row-active branching** | `highs/mip/HighsDomain.{h,cpp}`, `HighsDomainChange.h` |
 | **Pair branching** | `beers/mip/HighsComplementarityBranching.{h,cpp}` — the engine step, the `ComplementarityBranchingPolicy` registry and the `ComplementarityBranchingPointStrategy` registry (`node` / `face` / `auto`, option `mip_complementarity_branching_point`; how to add either: [`docs/branching_policies.md`](docs/branching_policies.md)); `HighsSearch.cpp` only calls it; the face LP is `HighsLpRelaxation::faceCanonicalPoint` |
 | **Cuts** | `beers/mip/HighsComplementarityCuts`, `HighsSdCapBoundCuts`, `HighsSdRootAggregate`, `HighsCutSafety`, `HighsCutSense` |
