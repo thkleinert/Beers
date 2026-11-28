@@ -30,12 +30,15 @@ branches on it.
   the worker limits are re-based after the solutions are synced
   (`rebaseWorkerLimits`), the heuristic hook's deferred node points are
   replayed at the top of each round, `mip_best_bound_node_interval` sets
-  the best-bound cadence, the plunge length is 15 with more than one
-  worker once the cut-usefulness detector confirms that cuts help (below),
-  and the per-node steps go through the node relaxation.  The worker count
+  the best-bound cadence, and the per-node steps go through the node
+  relaxation.  The plunge length is upstream's 100: the cut-usefulness
+  detector that shortens it on pair models (below) measures only in
+  complementarity mode, so it never latches here.  The worker count
   is upstream's: one worker per thread.
 * **Models with pairs** keep the barrier loop and the asynchronous loop
-  below unchanged.  Their searches queue the nodes they set aside: in the
+  below; the upstream redesign (#3192) left their loop structure as it
+  was, but not their trees (see below).  Their searches queue the
+  nodes they set aside: in the
   worker's own queue under the parallel lock (`worker_queues_`, owned by
   the driver, one per worker, flushed into the global queue at the
   barrier and the live queue of the asynchronous loop) and in the global
@@ -46,16 +49,34 @@ branches on it.
   and the complementarity sibling flip).  The worker count stays one per
   thread plus one spare at more than one thread.
 
+The decision is taken per root evaluation, not per solve: after a restart
+the next driver reads the restarted model.  A model that loses all its
+pairs at a restart therefore continues in the batch loop; K5050W12 under
+`-r mip-lp` does so after its third restart.  The `Tree search` line of
+the Branch-and-bound block is printed once, under the first
+Branch-and-bound title, so it names the loop of the first tree.
+
+Pair-model trees are not identical to those before the upstream merge,
+although their loops are.  Two upstream changes reach them through shared
+code: the compensated-sum activity contributions in
+`HighsDomain` (#3184) change the row propagation numerics on every model
+(general20-20-20-20-20-8, `-r mip-lp -j 1`: 95583 nodes and 572972 LP
+iterations before, 78035 and 460709 after, same objective; on a
+125-instance `-r lp-lp` panel 120 runs were identical and 5 had equal
+nodes with slightly different LP iterations), and the smaller
+strong-branching budget before the third restart (#3213) sits in the
+shared `HighsSearch::branch()`.
+
 ## The asynchronous loop (2026-09-22, pair models)
 
 Engaged at `-j N >= 2` (option `bilevel_parallel_tree`, on by default) on a model with complementarity pairs
 (with integer columns too since 2026-11-27, when the interim serial-tree rule
 for them was deleted, see "Tree restarts in the asynchronous tree" below);
-plain MIPs run upstream's batch loop (above), and
-`--highs-option mip_search_simulate_concurrency=true` selects it for pair
-models too.  Code: `HighsTreeSearchDriver::run` (`beers/mip/HighsTreeSearchDriver.cpp`;
+models without pairs run upstream's batch loop (above), and
+`--highs-option mip_search_simulate_concurrency=true` selects the barrier
+loop for pair models.  Code: `HighsTreeSearchDriver::run` (`beers/mip/HighsTreeSearchDriver.cpp`;
 since 2026-09-22 the whole tree search -- workers, per-node steps, sync
-primitives, restart vote, barrier loop and async loop -- lives there and
+primitives, restart vote, batch loop, barrier loop and async loop -- lives there and
 `HighsMipSolver::run` only constructs the driver), plus `async_upper_limit_` / `publishAsyncLimits` in
 `HighsMipSolverData`, the publish in `HighsMipWorker::addIncumbent`, and the
 `min` in `HighsSearch::getUpperLimit` / `HighsMipWorker::getOptimalityLimit`.
@@ -65,7 +86,7 @@ primitives, restart vote, barrier loop and async loop -- lives there and
 | tier | what | mechanism |
 |---|---|---|
 | every node, lock-free | the incumbent OBJECTIVE (upper limit, optimality limit) | the accepting worker CAS-mins two atomics the moment its `addIncumbent` accepts a point that `complementarityFeasible` (the serial acceptance's test) also passes; every worker's `getUpperLimit()` returns the min of its own copy and the atomic. At every sync the atomics and all worker copies are re-based from mipdata's accepted limits (`rebaseWorkerLimits`), which also covers the restart offset re-basing |
-| on demand | open nodes | each worker has a LIVE queue (`worker.nodequeue`, written by `HighsSearch` during a plunge, owner-only) and a PUBLIC queue it drains into at every plunge end; refill from the own public queue by estimate, every `mip_best_bound_node_interval` refills the node with the smallest lower bound over ALL public queues, idle workers steal the best-bound node of the fullest public queue.  ONE mutex for all public-queue traffic and the idle count -- a few operations per 100-node plunge |
+| on demand | open nodes | each worker has a LIVE queue (the driver's `worker_queues_`, reached through `workerQueue(i)` / `searchQueue(i)`, written by `HighsSearch` during a plunge, owner-only) and a PUBLIC queue it drains into at every plunge end; refill from the own public queue by estimate, every `mip_best_bound_node_interval` refills the node with the smallest lower bound over ALL public queues, idle workers steal the best-bound node of the fullest public queue.  ONE mutex for all public-queue traffic and the idle count -- a few operations per 100-node plunge |
 | at a pause (rare) | the solutions themselves (serial `addIncumbent`: broadcast, root reduced-cost tightenings), cut pools, pseudocosts, worker global-domain copies (`syncGlobalDomain` up, `resetGlobalDomain` down), bounding of every public queue against the new cutoff, display, limits, the bilevel node-heuristic hook on the node points deferred since the last pause | triggered by a buffered solution or a 5 s heartbeat; workers park at their next plunge end, the main thread (worker 0) does the serial work with the parallel lock off, then releases them |
 | never | conflict clauses (analysis is disabled on pair models, the pool is empty), λ-cleanup state, node estimates, reliability counters, subroot solution, dual proofs under row-active pins (subtree-valid), any private tightening of a worker's global-domain copy | -- |
 
@@ -129,7 +150,7 @@ below).
 user `kNode` heuristics) is main-thread-only: it reads and writes the shared
 solver data, and its incumbents must enter through the serial `addIncumbent`.
 With more than one worker every dive -- worker 0's included -- runs under the
-parallel lock, in this loop and in the barrier loop.  Until 2026-11-26
+parallel lock, in this loop, in the barrier loop and in the batch loop.  Until 2026-11-26
 `possiblyQueryExternalSolutionAtNode` simply returned under the lock, and the
 lock-off main-thread calls (this loop's pause, the top of each barrier-loop
 round) use the `BeforeDive` origin, which the dispatcher does not map to a
@@ -222,7 +243,7 @@ of its single-worker pre-phase.
 
 *What the asynchronous tree lacked, per relaxation.*  Under `-r lp-lp` every
 model with pairs is pure-pair (a model the exact SD row binarizes has no
-pairs left and runs the barrier loop, restarts included): the stock vote and
+pairs left and runs the batch loop, restarts included): the stock vote and
 the root restarts never fire there, and the incumbent trigger is the only
 restart the asynchronous tree lacked.  In the 434-instance `-j 1` run of
 2026-11-19 (`pr61-434-300`) it fired on 7 instances, 6 of them at the time
@@ -474,7 +495,9 @@ the cuts help; on general* (cuts net-negative) it just adds search-order
 frontier churn. It is adapted to the cut-usefulness detector (cutuse_phase_
 == 1 means cuts are confirmed helpful on this instance -- reliable, unlike
 globalize_phase_): short plunge (15) only then, and only in parallel (serial
-keeps 100 to avoid changing its search).
+keeps 100 to avoid changing its search).  The detector measures only in
+complementarity mode, so this applies to the pair models' barrier and
+asynchronous loops; the batch loop keeps upstream's 100.
 
 ## Measured cost structure of the plunge/barrier design (2026-09-22)
 
