@@ -113,6 +113,12 @@ int main(int argc, char** argv) {
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     if (!started.load(std::memory_order_acquire)) tg.spawn([]() {});
   }
+  // Whatever happens below, let the blocker go before the task group is
+  // destroyed: its destructor waits for the task.
+  struct Release {
+    std::atomic<bool>& flag;
+    ~Release() { flag.store(true, std::memory_order_release); }
+  } releaseAtExit{release};
   check(started.load(), "the other scheduler thread runs the blocking task");
   if (!started.load()) {
     release.store(true);
@@ -123,6 +129,12 @@ int main(int argc, char** argv) {
   // The solve, its stdout (the -V lines) captured in a file.
   char path[] = "/tmp/beers-async-unstarted-XXXXXX";
   const int fd = mkstemp(path);
+  check(fd >= 0, "a temporary file for the solve's output");
+  if (fd < 0) {
+    release.store(true);
+    tg.taskWait();
+    return 1;
+  }
   std::fflush(stdout);
   const int saved = dup(1);
   dup2(fd, 1);
@@ -157,6 +169,12 @@ int main(int argc, char** argv) {
 
   check(out.find("[async-tree] workers=2 ") != std::string::npos,
         "the solve ran the asynchronous tree with two workers");
+  // Worker 1 never entered the loop, so nothing was ever stolen.  Without
+  // this the test would still pass if the task were delivered after all.
+  const std::size_t line = out.find("[async-tree] workers=2 ");
+  check(line != std::string::npos &&
+            out.compare(line, 32, "[async-tree] workers=2 steals=0 ") == 0,
+        "worker 1 never took a node (steals=0)");
   check(solver.status() == StatusCode::OPTIMAL,
         "status " + beers::core::Solver::exit_msg(solver.status()) +
             " after " + std::to_string(secs) + " s (limit " +
