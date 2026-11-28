@@ -7,11 +7,13 @@ QP and MIP solvers are unchanged in behaviour and still build.
 
 Every file the fork adds lives under `beers/` (plus the repository's own `README.md`,
 `AGENTS.md`, `CLAUDE.md`, `UPSTREAM_DIFF.md`, `README_HiGHS.md`, `.agents/`, `.claude/`,
-`.github/workflows/ci.yml`, and one test fixture, `check/instances/general20-20-20-20-20-2.kkt.mps`,
-next to the upstream test that reads it). Every other path is upstream's, and the ones that
-differ from upstream are the fork's patches; `git diff --diff-filter=M f3f113d230 HEAD --
-highs app check cmake examples` lists exactly those (without `--diff-filter=M` the list also
-shows the added fixture).
+`.github/workflows/ci.yml`, one test fixture, `check/instances/general20-20-20-20-20-2.kkt.mps`,
+next to the upstream test that reads it, and the five files of the simplex interface seam and
+its thread wait helper inside `highs/`: `lp_data/BeersSimplexSolver.{h,cpp}`,
+`lp_data/HighsSimplex.{h,cpp}` and `util/HighsCondVarWait.h`). Every other path is upstream's,
+and the ones that differ from upstream are the fork's patches; `git diff --diff-filter=M
+f3f113d230 HEAD -- highs app check cmake examples` lists exactly those (without
+`--diff-filter=M` the list also shows the added files).
 
 | | |
 |---|---|
@@ -97,6 +99,24 @@ or the LP edit and basis paths of `Highs` go through this seam.  Further: `suppr
 marks the one-shot library header as written; `getMipException` carries an exception that
 ended the MIP solve to the bilevel driver; `HSimplexNla::debugCheckData` runs only at a debug
 level; the callback's `trySolution` records a certified point as given.
+
+**Further edited upstream files** (the tables above name the presolve, MIP-search and LP-seam
+edits; these carry the rest of the fork's delta, so a merge that rewrites them must re-apply it):
+`mip/HighsNodeQueue.{h,cpp}` (shared path-tree node storage, node start tags), `mip/HighsCliqueTable.{h,cpp}`
+(neighbourhood index, objective clique partition), `mip/HighsSeparation.{h,cpp}`, `mip/HighsSeparator.{h,cpp}`,
+`mip/HighsPathSeparator.cpp`, `mip/HighsModkSeparator.cpp`, `mip/HighsTableauSeparator.cpp`,
+`mip/HighsMachineSchedSeparator.cpp`, `mip/HighsCutGeneration.{h,cpp}`, `mip/HighsTransformedLp.cpp`,
+`mip/HighsLpAggregator.cpp` (the LP read through the relaxation's views, the cut sense),
+`mip/HighsPrimalHeuristics.{h,cpp}`, `mip/HighsFeasibilityJump.cpp` (heuristics skipped or restricted on pair
+models), `mip/HighsConflictPool.cpp` (row-entry guard), `mip/HighsMipWorker.{h,cpp}` (worker relaxation
+clones), `mip/HighsPseudocost.h`, `mip/HighsDomainChange.h` (row entries), `mip/HighsObjectiveFunction.{h,cpp}`,
+`lp_data/HighsInterface.cpp`, `lp_data/HighsSolve.cpp`, `lp_data/HighsSolution.cpp`, `lp_data/HighsRanging.{h,cpp}`,
+`lp_data/HighsLpUtils.cpp`, `lp_data/HighsModelUtils.cpp`, `lp_data/HighsCallback.{h,cpp}`,
+`lp_data/HighsMipSolverObject.h`, `lp_data/HConst.h`, `simplex/HEkkDual.cpp`, `simplex/HEkkPrimal.cpp`,
+`simplex/HEkkDualMulti.cpp` (work counters, `untuned_lp_side.md`), `io/HMpsFF.{h,cpp}` and
+`util/stringutil.{h,cpp}` (the MPS reader speedups), `util/HighsHash.h`, `parallel/HighsParallel.h`,
+`parallel/HighsTaskExecutor.h`, and small edits in `qpsolver/`, `interfaces/highs_csharp_api.cs`,
+`lp_data/HighsDeprecated.cpp` and `lp_data/HighsInfoDebug.cpp`.
 
 **Known stale reference.**  The LP agreement tests (`beers/cmake/pristine-lp-reference.cmake`,
 off by default) still build pristine 1.15.1 as their reference.

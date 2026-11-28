@@ -276,17 +276,18 @@ condition excludes a skeleton duty:
 | valid and useful basis | presolve, or a basis built from a solution (`basisForSolution`) |
 | column-wise matrix | `ensureColwise` |
 | no crossed bounds (scan) | `infeasibleBoundsOk` (it fixes tiny crossings or answers infeasible) |
-| no matrix value too large for the current option (scan) | the `hasLargeValue` error |
 
 Not excluded, because the direct path does not need them: the model's
 vectors are kept at their exact sizes by every load and edit
 (`exactResizeModel`), and no task scheduler or profiling is set up (an
 implementation that needs either takes the skeleton). When the predicate
-is false the implementation must go through the skeleton. The two scans
-are evaluated only for an implementation that may answer directly; the
-object keeps both across solves (the crossed count updated by each bound
-edit, the large-value result dropped by a matrix edit or a change of
-`large_matrix_value`), so a call costs O(1) after the first.
+is false the implementation must go through the skeleton. The crossed
+bound scan is evaluated only for an implementation that may answer
+directly; the object keeps its count across solves (updated by each bound
+edit), so a call costs O(1) after the first. Since v1.16.0 a matrix value
+at or above `large_matrix_value` is refused where the model is loaded or
+edited (and by `Highs::run`'s `model_.assess`), no longer by the skeleton,
+so the direct path no longer scans for one.
 
 ### Who sets what on a direct answer
 
