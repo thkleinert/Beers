@@ -2465,7 +2465,7 @@ HighsStatus Highs::calledOptimizeModel() {
       } else {
         // Postsolve has failed, so any simplex data for the presolved
         // problem is useless
-        ekk_instance_.clear();
+        simplex_->clear();
         highsLogUser(log_options, HighsLogType::kError,
                      "Postsolve return status: %s\n",
                      utilPostsolveStatusToString(postsolve_status).c_str());
