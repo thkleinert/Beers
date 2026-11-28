@@ -1995,18 +1995,10 @@ bool HighsTreeSearchDriver::runPlainSearch() {
       }
     }
 
-    // Process nodes (separation / heuristics / dives).  Plunge length:
-    // short plunges (15) once the cut-usefulness detector confirms that
-    // cuts help (cutuse_phase_ == 1) and there is more than one worker
-    // (rationale: docs/parallel_tree_search.md).
-    const HighsInt plunge_limit =
-        max_num_workers > 1 &&
-                mipdata_->cutuse_phase_.load(std::memory_order_relaxed) == 1
-            ? 15
-            : 100;
+    // Process nodes (separation / heuristics / dives)
     processPreparedNodes(
         search_indices, workerRestartVotes, stallNodesPerWorker, root_node,
-        nodeLim, maxNodesPerWorkerLim, plunge_limit,
+        nodeLim, maxNodesPerWorkerLim, 100,
         master_worker.search_ptr_->relaxation().averageSolveIterations());
 
     root_node = false;

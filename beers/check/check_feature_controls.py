@@ -187,7 +187,7 @@ for args, threads, parallel, row in (
     (["--parallel-tree", "-o", "threads=2"], 2, True, "parallel"),
     (["-o", "threads=2", "-o", "parallel=on"], 2, True, "parallel"),
     (["-o", "threads=2", "-o", "mip_search_simulate_concurrency=true"], 2, True,
-     "parallel (barrier loop)"),
+     "parallel (simulated concurrency)"),
 ):
     out = run([*args, "-o", "mip_max_nodes=1"], code=8)
     assert re.search(r"^  Threads +" + str(threads) + r"$", out, re.M), out

@@ -603,7 +603,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
               std::cout << lg::log_row("Tree search",
                   "parallel (parallel=on overrides bilevel_parallel_tree=off)");
             else if (resolved.mip_search_simulate_concurrency)
-              std::cout << lg::log_row("Tree search", "parallel (barrier loop)");
+              std::cout << lg::log_row("Tree search", "parallel (simulated concurrency)");
             else
               std::cout << lg::log_row("Tree search", "parallel");
           }
