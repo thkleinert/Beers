@@ -526,14 +526,21 @@ HPresolve::Result HPresolve::enumerateSolutions(
     }
   }
 
-  // finalise probing
+  // finalise probing.  After a time-limit stop the clock is past the limit,
+  // so checkLimits would end finaliseProbing at its first clock read, which
+  // comes at once when the reduction count is a multiple of 1024 (issue
+  // #153).  finaliseProbing therefore runs without reading the clock and
+  // applies all that the finished rows found; the stop is returned below
   HighsInt numVarsFixed = 0;
   HighsInt numBndsTightened = 0;
   HighsInt numVarsSubstituted = 0;
   HighsInt liftedNonzeros = 0;
-  HPRESOLVE_CHECKED_CALL(finaliseProbing(postsolve_stack, firstCall,
-                                         numVarsFixed, numBndsTightened,
-                                         numVarsSubstituted, liftedNonzeros));
+  finishing_after_time_stop_ = timeLimitReached;
+  const Result finalised =
+      finaliseProbing(postsolve_stack, firstCall, numVarsFixed,
+                      numBndsTightened, numVarsSubstituted, liftedNonzeros);
+  finishing_after_time_stop_ = false;
+  HPRESOLVE_CHECKED_CALL(finalised);
 
   if (numVarsFixed > 0 || numBndsTightened > 0 || numVarsSubstituted > 0 ||
       numDeletedRows > 0 || liftedNonzeros > 0)

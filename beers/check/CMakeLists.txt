@@ -141,6 +141,14 @@ if(BUILD_BEERS)
   target_compile_definitions(beers-test-recovery-budget PRIVATE
     BEERS_E226_MPS="${PROJECT_SOURCE_DIR}/check/instances/e226.mps")
   add_test(NAME beers_unit_recovery_budget COMMAND beers-test-recovery-budget)
+  # The complementarity probe's cap-out miss run on a hand-built model
+  # (probePass called directly): capped forced sides pause the LP, a
+  # converged miss as a retry pauses it again.  Instance-independent: it does
+  # not need a tree that reaches the cap-out path.
+  add_executable(beers-test-probe-capout TestProbeCapout.cpp)
+  target_link_libraries(beers-test-probe-capout PRIVATE ${PROJECT_NAMESPACE}::highs)
+  target_compile_features(beers-test-probe-capout PRIVATE cxx_std_17)
+  add_test(NAME beers_unit_probe_capout COMMAND beers-test-probe-capout)
   add_executable(beers-test-heuristic-budget TestHeuristicBudget.cpp)
   target_link_libraries(beers-test-heuristic-budget PRIVATE ${PROJECT_NAMESPACE}::highs)
   target_compile_features(beers-test-heuristic-budget PRIVATE cxx_std_17)
@@ -385,6 +393,31 @@ if(BUILD_BEERS)
     beers_bmilplib_110_10_miplp_heuristics_off_highs_bnb
     PROPERTIES ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")
 
+  # Fractional bounds on integer leader columns (issue #165).  UL row
+  # X1 + 11 X2 >= 9 with X1 in [4, 7] and X2 in {0, 1}; the follower row
+  # X1 + Y <= 5 with Y >= 1 forces X1 = 4, so X2 = 1 and the mip-lp optimum
+  # of min X1 + X2 is 5.  The X2 lower bound 2/11 comes from the leader FBBT
+  # (_fbbt) or from the file itself (_frac).  Read unrounded, presolve's
+  # coefficient strengthening turns the row into X1 + 3 X2 >= 7.545, which
+  # cuts off (4, 1), and mip-lp reported Infeasible.  The lp-lp control keeps
+  # the continuous leader: its optimum 4 + 5/11 must not be rounded away.
+  _beers_test(beers_synth_intbound_fbbt "synthetic/synth_intbound_fbbt" 30
+            "_miplp"
+            --relaxation mip-lp --threads 1 --require-optimal
+            --reference-optimum 5)
+  _beers_test(beers_synth_intbound_frac "synthetic/synth_intbound_frac" 30
+            "_miplp"
+            --relaxation mip-lp --threads 1 --require-optimal
+            --reference-optimum 5)
+  _beers_test(beers_synth_intbound_fbbt "synthetic/synth_intbound_fbbt" 30
+            "_lplp"
+            --threads 1 --require-optimal
+            --reference-optimum 4.454545454545)
+  set_tests_properties(
+    beers_synth_intbound_fbbt_miplp_highs_bnb
+    beers_synth_intbound_frac_miplp_highs_bnb
+    PROPERTIES ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")
+
   # The relaxation gate (KktReformulation::mip_lp_allowed): -r mip-lp
   # without BEERS_ALLOW_MIP_LP is a usage error before the instance load;
   # with it the run solves (the matched control); an unknown -r value is
@@ -505,6 +538,20 @@ if(BUILD_BEERS)
             --presets     "${PROJECT_SOURCE_DIR}/beers/app/presets.cpp"
             --options-doc "${PROJECT_SOURCE_DIR}/beers/docs/solver_options.md"
   )
+
+  # Version tooling against final, -rc and malformed beers-v* tags, in
+  # throwaway git repositories under a temporary directory (no remote, so
+  # neither the repository's own tags nor the network are touched).
+  find_package(Git QUIET)
+  if(GIT_FOUND)
+    add_test(
+      NAME beers_version_tags
+      COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/check_version_tags.sh"
+              "${CMAKE_COMMAND}"
+              "${PROJECT_SOURCE_DIR}/beers/cmake/beers-version.cmake"
+              "${PROJECT_SOURCE_DIR}/beers/tools/check-version-tag.sh"
+    )
+  endif()
 
   # ---------------------------------------------------------------------------
   # .aux parser: malformed input must be REFUSED, not silently reinterpreted.
@@ -874,6 +921,13 @@ if(BUILD_BEERS)
     NAME beers_unit_ul_presolve
     COMMAND beers-test-ll-presolve "${BEERS_INSTANCE_ROOT}/synthetic/synth_ulpre"
   )
+  # ULPresolve on integer leaders: the FBBT bound 2/11 of X2 is rounded to 1
+  # (and counted as fixed) only when the KKT model keeps the leader
+  # integrality; the lp-lp arm keeps 2/11 (issue #165).
+  add_test(
+    NAME beers_unit_ul_presolve_integer
+    COMMAND beers-test-ll-presolve "${BEERS_INSTANCE_ROOT}/synthetic/synth_intbound_fbbt"
+  )
   # C1.b ub-side bound RELEASE: FBBT tightens Y1's ub below its declared
   # bound (release + mu_ub pin), Y2's ub stays attainable (control); the
   # bilevel_ll_dead_rows=off arm is the mutation check.
@@ -1227,40 +1281,6 @@ if(BUILD_BEERS)
             --require "value-gate=5 idle/moving batches=[1-9][0-9]*/0 ")
   set_tests_properties(beers_lp_probe_value_gate_ns1688347_highs_bnb PROPERTIES
     ENVIRONMENT "BEERS_PROBE_TRACE=1")
-
-  # The route's cap-out run counts misses: a forced side that converges
-  # without refuting re-pauses the LP instead of lifting the pause.
-  # neos-1337307_50_50 (all decisions from propagation): the fallback scan
-  # must re-pause after converged misses, decide sides and prove the
-  # optimum.  The side count itself follows the pivot path (6 on x86-64, 4
-  # on macOS ARM64 and with FMA contraction), so only its presence is
-  # required.  The cap-out needs the perturbed probe LPs (m = 7108): with
-  # BEERS_LP_PERTURB_MAX_ROWS=5000 the probe never caps out (same decided
-  # sides and optimum, no trigger line), so the size gate is pinned.
-  # The 50_50 split differs from the vendored neos-1337307_0_100 only in its
-  # .aux: the model is that fixture's .mps.gz, copied next to the .aux in the
-  # build tree.  The run keeps the cold route (bilevel_node_lp_cold_solves)
-  # off: from its root vertex the probe does not cap out on seeds 0 to 3
-  # (one tree for all four), nor on neos-1337307_0_100, ns1688347_0_100,
-  # nursesched-sprint02_0_100 or mine-90-10_50_50.
-  set(_beers_neos5050 "${CMAKE_CURRENT_BINARY_DIR}/instances/neos-1337307_50_50")
-  configure_file("${BEERS_INSTANCE_ROOT}/benchmark-pure-integer/neos-1337307_0_100.mps.gz"
-                 "${_beers_neos5050}.mps.gz" COPYONLY)
-  configure_file("${BEERS_INSTANCE_ROOT}/benchmark-pure-integer/neos-1337307_50_50.aux"
-                 "${_beers_neos5050}.aux" COPYONLY)
-  add_test(NAME beers_lp_probe_capout_missrun_neos-1337307_highs_bnb
-    COMMAND ${Python3_EXECUTABLE} "${BEERS_SCRIPT}"
-            --kkt-solver     "$<TARGET_FILE:beers>"
-            --instance       "${_beers_neos5050}"
-            --solver-backend highs
-            --time-limit     60
-            --relaxation     lp-lp
-            --require-optimal
-            --solver-arg=-o --solver-arg=bilevel_node_lp_cold_solves=off
-            --require "LP paused again for [0-9]+ evals after a converged miss"
-            --require "Compl. probe +[1-9][0-9]* sides? decided")
-  set_tests_properties(beers_lp_probe_capout_missrun_neos-1337307_highs_bnb PROPERTIES
-    ENVIRONMENT "BEERS_PROBE_TRACE=1;BEERS_LP_PERTURB_MAX_ROWS=10000")
 
   # Brute force (brief Section 6, test 2): small hand-built synthetic
   # instance (n<=15), enumerate every binary leader assignment, and check
@@ -1720,11 +1740,13 @@ if(BUILD_BEERS)
   # (enumeration), and no simplex iteration.  The enumeration test also runs
   # presolve() alone and asserts that the presolved model keeps every
   # column the interrupted row would have fixed (its results are dropped)
-  # and lost some that finished rows fixed.  The models are smaller in a
-  # Debug build, where a step costs a row's length more.  Unchecked (check
-  # disabled), the enumeration runs 27-66 s, over 5x its bound, and the
-  # columns run 4.6 s in Release, past its bound; the column sizes and the
-  # window they leave are in TestPresolveTimeLimit.cpp.
+  # and lost some that finished rows fixed.  No reduction comes before the
+  # enumeration, and with a count of 0 finaliseProbing stopped after its
+  # first column before issue #153, so none arrived.  The models are
+  # smaller in a Debug build, where a step costs a row's length more.
+  # Unchecked (check disabled), the enumeration runs 27-66 s, over 5x its
+  # bound, and the columns run 4.6 s in Release, past its bound; the column
+  # sizes and the window they leave are in TestPresolveTimeLimit.cpp.
   add_executable(beers-test-presolve-time-limit TestPresolveTimeLimit.cpp)
   target_link_libraries(beers-test-presolve-time-limit PRIVATE ${PROJECT_NAMESPACE}::highs)
   target_compile_features(beers-test-presolve-time-limit PRIVATE cxx_std_17)
@@ -1919,7 +1941,7 @@ if(BUILD_BEERS)
   # HiGHS 1.16; since then its tree with trial solves has 137 nodes, too few
   # to arm, and it has no such leaf.  T1-6-2 had the leaves only with the
   # built-in simplex in its solver objects.
-  foreach(_case transparency correctness parallel restart)
+  foreach(_case transparency correctness parallel restart limit_snapshot)
     add_test(NAME beers_node_relaxation_seam_${_case}
       COMMAND beers-test-node-relaxation-seam ${_case}
         "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-10-20-20-4"
@@ -1947,7 +1969,9 @@ if(BUILD_BEERS)
   # mip_max_improving_sols end the solve with "Solution limit reached",
   # exit code 8 and both bounds around the optimum, through the Solver API
   # and the command line (they used to report "Numerical trouble", exit 4,
-  # and no bounds).
+  # and no bounds).  objective_target ends it with "Objective target
+  # reached", exit code 9 and both bounds (issue #156: numerical trouble
+  # too), under lp-lp and mip-lp.
   add_executable(beers-test-search-limits TestSearchLimits.cpp)
   target_link_libraries(beers-test-search-limits PRIVATE ${PROJECT_NAMESPACE}::highs)
   target_compile_features(beers-test-search-limits PRIVATE cxx_std_17)
@@ -1955,8 +1979,46 @@ if(BUILD_BEERS)
   add_test(NAME beers_search_limits
     COMMAND beers-test-search-limits $<TARGET_FILE:beers>
       "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-10-20-20-4"
-      -201.513514)
+      -201.513514 -150)
   set_tests_properties(beers_search_limits PROPERTIES TIMEOUT 300)
+  add_test(NAME beers_search_limits_miplp
+    COMMAND beers-test-search-limits $<TARGET_FILE:beers>
+      "${BEERS_INSTANCE_ROOT}/benchmark-pure-integer/miblp_20_15_50_0110_10_10"
+      -165.947368 -100 mip-lp)
+  set_tests_properties(beers_search_limits_miplp PROPERTIES TIMEOUT 300)
+
+  # An unbounded relaxation is not a verdict on the bilevel problem (issue
+  # #156): "Unbounded relaxation", exit code 10, dual bound -inf and a
+  # Reason row, for a bilevel problem that is unbounded, one with a finite
+  # optimum and one that is infeasible, each behind an unbounded relaxation.
+  # main reported the presolve and root-LP "infeasible or unbounded" verdict
+  # as "Infeasible".  A model that solves as a plain LP (lower level resolved
+  # by presolve) is the whole problem: its ray gives "Unbounded", exit 11;
+  # with an integer column under mip-lp it stays exit 10.  Controls: a relaxation that is infeasible behind a
+  # dual-infeasible column, and a plainly infeasible model, still exit 2.
+  add_executable(beers-test-unbounded-relaxation TestUnboundedRelaxation.cpp)
+  target_link_libraries(beers-test-unbounded-relaxation PRIVATE ${PROJECT_NAMESPACE}::highs)
+  target_compile_features(beers-test-unbounded-relaxation PRIVATE cxx_std_17)
+  set_target_properties(beers-test-unbounded-relaxation PROPERTIES UNITY_BUILD OFF)
+  add_test(NAME beers_unbounded_relaxation
+    COMMAND beers-test-unbounded-relaxation $<TARGET_FILE:beers>
+      "${BEERS_INSTANCE_ROOT}/synthetic")
+  set_tests_properties(beers_unbounded_relaxation PROPERTIES TIMEOUT 300)
+
+  # The asynchronous tree ends when a spawned worker task never starts
+  # (issue #151): the other scheduler thread is held by a task of its own for
+  # the whole -j 2 solve of hp1.dat-100 (mip-lp), so worker 1 cannot enter
+  # the loop; the solve must still end Optimal instead of polling until its
+  # time limit.
+  add_executable(beers-test-async-tree-unstarted-worker TestAsyncTreeUnstartedWorker.cpp)
+  target_link_libraries(beers-test-async-tree-unstarted-worker PRIVATE ${PROJECT_NAMESPACE}::highs)
+  target_compile_features(beers-test-async-tree-unstarted-worker PRIVATE cxx_std_17)
+  set_target_properties(beers-test-async-tree-unstarted-worker PROPERTIES UNITY_BUILD OFF)
+  add_test(NAME beers_async_tree_unstarted_worker
+    COMMAND beers-test-async-tree-unstarted-worker
+      "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/hp1.dat-100" mip-lp 1536)
+  set_tests_properties(beers_async_tree_unstarted_worker PROPERTIES
+    ENVIRONMENT "BEERS_ALLOW_MIP_LP=1" TIMEOUT 420 PROCESSORS 2)
 
   # Original-space check consistency (issue #38): solutionFeasible and
   # verifyComplementarityInOriginalSpace judge a trento1-type row (b = 1e10,
@@ -1978,15 +2040,21 @@ if(BUILD_BEERS)
   # sanitizer (31,000 to 37,000 nodes took 312 to 381 s), so a node limit
   # ends the run; the races are checked while it runs, the optimum is not
   # needed.  See docs/parallel_tree_search.md, "Checking for data races".
+  # check_tsan_smoke.py judges the run (issue #154): exit code 0 or 8 (node
+  # limit), the status line, and no ThreadSanitizer in stdout or stderr.
+  # A PASS_REGULAR_EXPRESSION would make CTest ignore the exit code, so a
+  # run that printed the status line and then crashed would pass.  The
+  # judge's self-test (stand-in commands with canned logs, no solver run)
+  # runs in every build.
+  set(BEERS_TSAN_SCRIPT "${CMAKE_CURRENT_SOURCE_DIR}/check_tsan_smoke.py")
+  add_test(NAME beers_tsan_smoke_selftest
+           COMMAND ${Python3_EXECUTABLE} "${BEERS_TSAN_SCRIPT}" selftest)
   if(DEBUG_MEMORY STREQUAL "Thread")
     add_test(NAME beers_tsan_smoke
-      COMMAND "$<TARGET_FILE:beers>"
-        -i "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/K5050W12.KNP"
-        -r mip-lp -j 4 --parallel-tree -o mip_max_nodes=8000)
+      COMMAND ${Python3_EXECUTABLE} "${BEERS_TSAN_SCRIPT}" run
+        "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}")
     set_tests_properties(beers_tsan_smoke PROPERTIES
       ENVIRONMENT "BEERS_ALLOW_MIP_LP=1;TSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/tsan.supp:halt_on_error=1:exitcode=66:history_size=7"
-      PASS_REGULAR_EXPRESSION "Status +(Optimal|Solution limit reached)"
-      FAIL_REGULAR_EXPRESSION "ThreadSanitizer"
       TIMEOUT 600 PROCESSORS 4)
   endif()
 

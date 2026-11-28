@@ -1155,12 +1155,11 @@ void HighsCliqueTable::cliquePartition(const std::vector<double>& objective,
   // candidates after the first, a set of N variables, in increasing rank,
   // with the same count of queries as queryNeighbourhood on that set.  The
   // index answers when walking it is cheaper than querying the set; both
-  // give the same list.  The walk also confirms each candidate in the set
-  // with one query, a cost that the queries it replaces bound.  A query
-  // intersects two hash trees, a step of the walk reads a few arrays, hence
-  // the factor: without it the pivots inside a partition of a large clique
-  // (a small set, a long walk) query, which costs seconds on a model with
-  // cliques of a few thousand objective binaries.
+  // give the same list.  A query intersects two hash trees, a step of the
+  // walk reads a few arrays, hence the factor: without it the pivots inside
+  // a partition of a large clique (a small set, a long walk) query, which
+  // costs seconds on a model with cliques of a few thousand objective
+  // binaries.
   const int64_t kStepsPerQuery = 8;
   std::vector<uint8_t> inPartition(numClqVars, 0);
   HighsInt numRest = numClqVars;

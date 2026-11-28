@@ -85,7 +85,7 @@ primitives, restart vote, batch loop, barrier loop and async loop -- lives there
 
 | tier | what | mechanism |
 |---|---|---|
-| every node, lock-free | the incumbent OBJECTIVE (upper limit, optimality limit) | the accepting worker CAS-mins two atomics the moment its `addIncumbent` accepts a point that `complementarityFeasible` (the serial acceptance's test) also passes; every worker's `getUpperLimit()` returns the min of its own copy and the atomic. At every sync the atomics and all worker copies are re-based from mipdata's accepted limits (`rebaseWorkerLimits`), which also covers the restart offset re-basing |
+| every node, lock-free | the incumbent OBJECTIVE (upper limit, optimality limit) | the accepting worker CAS-mins two atomics the moment its `addIncumbent` accepts a point that `complementarityFeasible` (the serial acceptance's test) also passes; every worker's `getUpperLimit()` returns the min of its own copy and the atomic. Inside one `HighsSearch::evaluateNode` the atomics are read once, at its start (issue #155): the node's solve cutoff, prunes, reduced-cost step and conflicts see one limit, and a publication during the evaluation reaches the worker's next node; the worker's own copy stays live, so its own incumbent tightens the rest of the evaluation at once. At every sync the atomics and all worker copies are re-based from mipdata's accepted limits (`rebaseWorkerLimits`), which also covers the restart offset re-basing |
 | on demand | open nodes | each worker has a LIVE queue (the driver's `worker_queues_`, reached through `workerQueue(i)` / `searchQueue(i)`, written by `HighsSearch` during a plunge, owner-only) and a PUBLIC queue it drains into at every plunge end; refill from the own public queue by estimate, every `mip_best_bound_node_interval` refills the node with the smallest lower bound over ALL public queues, idle workers steal the best-bound node of the fullest public queue.  ONE mutex for all public-queue traffic and the idle count -- a few operations per 100-node plunge |
 | at a pause (rare) | the solutions themselves (serial `addIncumbent`: broadcast, root reduced-cost tightenings), cut pools, pseudocosts, worker global-domain copies (`syncGlobalDomain` up, `resetGlobalDomain` down), bounding of every public queue against the new cutoff, display, limits, the bilevel node-heuristic hook on the node points deferred since the last pause | triggered by a buffered solution or a 5 s heartbeat; workers park at their next plunge end, the main thread (worker 0) does the serial work with the parallel lock off, then releases them |
 | never | conflict clauses (analysis is disabled on pair models, the pool is empty), λ-cleanup state, node estimates, reliability counters, subroot solution, dual proofs under row-active pins (subtree-valid), any private tightening of a worker's global-domain copy | -- |
@@ -130,10 +130,22 @@ Anything that reasons over "all open nodes" must aggregate over the public
 queues or not run at all in this mode.
 
 **Termination** is exact: a worker that finds nothing to pop or steal marks
-itself idle under the same mutex; when all `k` are idle and every public
-queue is empty the tree is exhausted (nothing can be pushed by an idle
-worker).  A stop request (time limit, infeasible domain) makes workers leave
-at their next plunge end; the pause waits for `parked >= running`.
+itself idle under the same mutex; when every worker inside the loop is idle
+and every public queue is empty the tree is exhausted (nothing can be pushed
+by an idle worker).  The count is of the workers that have entered the loop,
+not of `k`: workers 1..k-1 are scheduler tasks, and the main thread runs
+worker 0 instead of joining them, so a task the scheduler never hands to a
+thread stays queued until the final `taskWait`.  HiGHS hands a pushed task to
+an idle thread only if the push finds that thread on the sleeper stack; a
+thread that is not on it yet (just started, or between its last failed steal
+and going to sleep) misses the push and then sleeps with the task still
+queued, and nothing but a later push or the spawner's own sync delivers
+it.  Waiting for all `k` let such a run, under CPU oversubscription, poll
+with the tree finished until its time limit (issue #151).  A worker that has
+not entered holds no node; one that enters after the stop leaves at once.  A
+stop request (time limit, infeasible domain) makes workers leave at their
+next plunge end; the pause waits for `parked >= running`, which also counts
+only entered workers.
 
 **Not in this mode:** determinism (who steals what depends on timing --
 measure with several seeds; so does where a tree restart fires, next
@@ -445,7 +457,20 @@ sanitizer runtime.  As of issue #130 the four runs above report nothing
 with it.  In a `DEBUG_MEMORY=Thread` build `ctest -R beers_tsan_smoke`
 runs the K5050W12.KNP command with the suppression file and a node limit
 (`mip_max_nodes=8000`: the tree at `-j 4` has a long tail under the
-sanitizer) and fails on any report.
+sanitizer) through `beers/check/check_tsan_smoke.py`, with
+`halt_on_error=1:exitcode=66`.  The test passes only if all three hold:
+the exit code is 0 or 8 (8 = node limit, `Solution limit reached`), the
+status line reads `Optimal` or `Solution limit reached`, and no line of
+stdout or stderr names `ThreadSanitizer`; a failure names the conditions
+that failed and prints the tail of both streams.  The script stops a run
+itself after 570 s, below the test's timeout of 600 s, so that a hang
+leaves its log too.  Until issue #154 the
+test was judged by CTest pass and fail expressions alone, and a pass
+expression makes CTest ignore the exit code: a run that printed the
+status line and then left with a nonzero code (66 among them) passed.
+`beers_tsan_smoke_selftest` checks the judge itself in every build, on
+stand-in commands with canned logs (exit 66, SIGABRT, SIGSEGV, a report
+on either stream, a missing status line).
 
 Timed condition-variable waits go through `highs::condVarWaitFor`
 (`highs/util/HighsCondVarWait.h`), never `wait_for` directly: libstdc++

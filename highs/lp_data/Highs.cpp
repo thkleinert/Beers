@@ -2328,6 +2328,10 @@ HighsStatus Highs::calledOptimizeModel() {
                      BeersSimplexSolveKind::kPrimalSettle);
         // Recover the options
         options_ = save_options;
+        return_status = interpretCallStatus(options_.log_options, call_status,
+                                            return_status, "callSolveLp");
+        if (return_status == HighsStatus::kError)
+          return returnFromOptimizeModel(return_status, undo_mods);
         // Primal simplex doesn't necessarily resolve the
         // kUnboundedOrInfeasible case, as it may time out or reach
         // the iteration count (#3383), or even fail; a simplex solver
@@ -2340,7 +2344,13 @@ HighsStatus Highs::calledOptimizeModel() {
                model_status_ == HighsModelStatus::kUnknown);
         const bool resolved = model_status_ == HighsModelStatus::kInfeasible ||
                               model_status_ == HighsModelStatus::kUnbounded;
-        if (resolved) {
+        // The solve runs under the user's limits: a stop on one is reported
+        // as that limit, with the call status interpreted above
+        const bool limit_stop =
+            model_status_ == HighsModelStatus::kTimeLimit ||
+            model_status_ == HighsModelStatus::kIterationLimit ||
+            model_status_ == HighsModelStatus::kInterrupt;
+        if (resolved || limit_stop) {
           info_.valid = true;
         } else {
           // Unresolved, so return with result from presolve

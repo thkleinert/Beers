@@ -7462,7 +7462,8 @@ HPresolve::Result HPresolve::checkLimits(HighsPostsolveStack& postsolve_stack) {
     postsolve_stack.debug_prev_numreductions = numreductions;
   }
 
-  if ((numreductions & 1023u) == 0) HPRESOLVE_CHECKED_CALL(checkTimeLimit());
+  if ((numreductions & 1023u) == 0 && !finishing_after_time_stop_)
+    HPRESOLVE_CHECKED_CALL(checkTimeLimit());
 
   // Record the value of numreductions so that the next call with an
   // increase in numreductions can be identified
