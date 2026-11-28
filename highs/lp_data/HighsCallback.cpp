@@ -190,10 +190,16 @@ HighsStatus HighsCallbackInput::setSolution(HighsInt num_entries,
 
 bool HighsCallbackInput::trySolution(const HighsInt num_entries,
                                      const double* value) {
-  if (setSolution(num_entries, value) != HighsStatus::kOk) return false;
   // No certifier: the caller gets setSolution's "recorded" answer, which is
   // what it had before this entry point existed.
-  if (!user_solution_certifier) return true;
+  if (!user_solution_certifier)
+    return setSolution(num_entries, value) == HighsStatus::kOk;
+  // With a certifier the point is recorded as given: its gate judges the
+  // point and may re-derive its duals, which setSolution's bound check would
+  // refuse it before the gate sees it.
+  if (num_entries > highs->getNumCol()) return false;
+  for (HighsInt i = 0; i < num_entries; ++i) user_solution[i] = value[i];
+  user_has_solution = true;
   if (user_solution_certifier(user_solution_certifier_data, user_solution))
     return true;
   // Rejected: disarm, so the point is neither injected after the callback
