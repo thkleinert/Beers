@@ -62,8 +62,9 @@ git.
 - Thread requests are honoured while tick budgets are kept (#73).
 - Parallel tree search: the node-heuristic hook runs (#109), the data races
   reported by ThreadSanitizer are fixed (#140), root-probe workers stay out
-  of the clique table (#141), and each node evaluation uses one upper limit
-  (#162).
+  of the clique table (#141), each node evaluation uses one upper limit
+  (#162), and the loop ends when a worker task was never started instead of
+  polling until the time limit (#152).
 - Reduced-cost fixing is skipped when the node LP is above the upper limit
   (#134).
 - The automatic branching point chooses the face point only with an
