@@ -17,22 +17,38 @@ HPresolve::Result HPresolve::enumerateSolutions(
     HighsPostsolveStack& postsolve_stack) {
   // enumerate all solutions for pure binary constraints with a small number of
   // variables
-  mipsolver->profiling_->start(kMipClockEnumerationPresolve);
+  HighsProfilingScope clock(*mipsolver->profiling_,
+                            kMipClockEnumerationPresolve);
 
   // prepare probing
   bool firstCall = false;
-  mipsolver->mipdata_->cliquetable.setinPresolveProbingFlag(true);
-  Result prepareResult = prepareProbing(postsolve_stack, firstCall);
-  if (prepareResult != Result::kOk) {
-    mipsolver->profiling_->stop(kMipClockEnumerationPresolve);
-    mipsolver->mipdata_->cliquetable.setinPresolveProbingFlag(false);
-    return prepareResult;
-  }
+  PresolveProbingScope probingFlag(mipsolver->mipdata_->cliquetable);
+  HPRESOLVE_CHECKED_CALL(prepareProbing(postsolve_stack, firstCall));
 
   HighsDomain& domain = mipsolver->mipdata_->getDomain();
   HighsCliqueTable& cliquetable = mipsolver->mipdata_->cliquetable;
 
-  typedef std::tuple<double, double, HighsInt, HighsInt, uint32_t> candidateRow;
+  // candidate row for the enumeration
+  struct CandidateRow {
+    // scores of the row (negated, so that the best rows come first)
+    double score;
+    double score2;
+    // random tie-breaker
+    HighsInt tieBreaker;
+    // row index, -1 if the row is removed
+    HighsInt row;
+    uint64_t signature;
+    HighsInt numBinaries;
+    // number of binaries minus the number of distinct signature bits
+    HighsInt numCoincidences;
+
+    // the row index is unique, so the remaining fields do not affect the order
+    bool operator<(const CandidateRow& other) const {
+      return std::make_tuple(score, score2, tieBreaker, row) <
+             std::make_tuple(other.score, other.score2, other.tieBreaker,
+                             other.row);
+    }
+  };
 
   // maximum size of a row and maximum number of rows that will be checked
   const size_t maxRowSize = 8;
@@ -81,13 +97,35 @@ HPresolve::Result HPresolve::enumerateSolutions(
   // lambda for computing row signature
   auto computeRowSignature = [&](const std::vector<HighsInt>& binvars,
                                  size_t numnzs) {
-    uint32_t signature = 0;
+    uint64_t signature = 0;
     for (size_t i = 0; i < numnzs; i++) {
-      HighsInt colHashedPos = (HighsHashHelpers::hash(binvars[i]) >> 59);
-      assert(colHashedPos < 32);
-      signature |= 1 << colHashedPos;
+      HighsInt colHashedPos = (HighsHashHelpers::hash(binvars[i]) >> 58);
+      assert(colHashedPos < 64);
+      signature |= uint64_t{1} << colHashedPos;
     }
     return signature;
+  };
+
+  // lambda for computing the smallest overlap for which a row with numnzs
+  // binaries is too similar to a row that is at least as long (see
+  // removeSimilarRows)
+  auto requiredRowOverlap = [&](size_t numnzs) {
+    return ((maxPercentageRowOverlap + 1) * numnzs + 99) / 100;
+  };
+
+  // lambda for checking with the signatures whether two rows may overlap too
+  // much. a column in both rows sets the same bit in both signatures, so the
+  // common bits are at least the overlap minus the bits lost to coinciding
+  // columns in either row. the check never rejects similar rows; whether
+  // they are similar is decided by computeRowOverlap
+  auto mayBeSimilar = [&](const CandidateRow& row, const CandidateRow& row2) {
+    HighsInt numCoincidences =
+        std::min(row.numCoincidences, row2.numCoincidences);
+    HighsInt numCommonBits =
+        HighsHashHelpers::popcnt(row.signature & row2.signature);
+    return static_cast<size_t>(numCommonBits + numCoincidences) >=
+           requiredRowOverlap(static_cast<size_t>(
+               std::min(row.numBinaries, row2.numBinaries)));
   };
 
   // lambda for computing overlap of two binary rows
@@ -112,7 +150,7 @@ HPresolve::Result HPresolve::enumerateSolutions(
   };
 
   // lambda for compiling candidate rows
-  auto compileRows = [&](std::vector<candidateRow>& rows) {
+  auto compileRows = [&](std::vector<CandidateRow>& rows) {
     std::vector<HighsInt> binvars(maxRowSize);
     size_t numnzs = 0;
     HighsRandom random(options->random_seed);
@@ -123,14 +161,18 @@ HPresolve::Result HPresolve::enumerateSolutions(
       if (!getBinaryRow(i, binvars, numnzs)) continue;
       // compute row score
       auto score = computeRowScore(binvars, numnzs);
-      // add row to vector
-      rows.emplace_back(-score.first, -score.second, random.integer(), i,
-                        computeRowSignature(binvars, numnzs));
+      // compute signature and add row to vector
+      uint64_t signature = computeRowSignature(binvars, numnzs);
+      HighsInt numCoincidences =
+          static_cast<HighsInt>(numnzs) - HighsHashHelpers::popcnt(signature);
+      rows.push_back(CandidateRow{-score.first, -score.second, random.integer(),
+                                  i, signature, static_cast<HighsInt>(numnzs),
+                                  numCoincidences});
     }
   };
 
   // lambda for removing similar rows
-  auto removeSimilarRows = [&](std::vector<candidateRow>& rows) {
+  auto removeSimilarRows = [&](std::vector<CandidateRow>& rows) {
     if (rows.size() <= 1) return;
     std::vector<HighsInt> binvars(maxRowSize);
     std::vector<HighsInt> binvars2(maxRowSize);
@@ -141,7 +183,7 @@ HPresolve::Result HPresolve::enumerateSolutions(
     size_t numComparisons = 0;
     for (size_t i = 0; i < rows.size() - 1; i++) {
       // get row index and skip removed rows
-      HighsInt r = std::get<3>(rows[i]);
+      HighsInt r = rows[i].row;
       if (r == -1) continue;
       // check if maximum number of rows is reached
       if ((++numRowsAccepted) >= maxNumRowsChecked) break;
@@ -152,11 +194,11 @@ HPresolve::Result HPresolve::enumerateSolutions(
       HighsInt oldNumRowsRemoved = numRowsRemoved;
       for (size_t ii = i + 1; ii < rows.size(); ii++) {
         // get row index and skip removed rows
-        HighsInt& r2 = std::get<3>(rows[ii]);
+        HighsInt& r2 = rows[ii].row;
         if (r2 == -1) continue;
-        // compare signatures to see if there may be overlap
+        // compare signatures to see if there may be too much overlap
         numRowsActive++;
-        if ((std::get<4>(rows[i]) & std::get<4>(rows[ii])) == 0) continue;
+        if (!mayBeSimilar(rows[i], rows[ii])) continue;
         // get indices of binary variables in the row
         getBinaryRow(r2, binvars2, numnzs2);
         // check if there is too much overlap (compute overlap coefficient)
@@ -174,17 +216,16 @@ HPresolve::Result HPresolve::enumerateSolutions(
       if (numRowsActive - numRowsRemoved + oldNumRowsRemoved <= 1) break;
     }
     if (numRowsRemoved > 0)
-      rows.erase(std::remove_if(rows.begin(), rows.end(),
-                                [](const candidateRow& p) {
-                                  return std::get<3>(p) == -1;
-                                }),
-                 rows.end());
+      rows.erase(
+          std::remove_if(rows.begin(), rows.end(),
+                         [](const CandidateRow& p) { return p.row == -1; }),
+          rows.end());
     if (rows.size() > static_cast<size_t>(maxNumRowsChecked))
       rows.resize(maxNumRowsChecked);
   };
 
   // vector of rows
-  std::vector<candidateRow> rows;
+  std::vector<CandidateRow> rows;
   rows.reserve(model->num_row_);
 
   // compile rows and sort them
@@ -273,11 +314,7 @@ HPresolve::Result HPresolve::enumerateSolutions(
   };
 
   auto handleInfeasibility = [&](bool infeasible) {
-    if (infeasible) {
-      mipsolver->profiling_->stop(kMipClockEnumerationPresolve);
-      mipsolver->mipdata_->cliquetable.setinPresolveProbingFlag(false);
-      return Result::kPrimalInfeasible;
-    }
+    if (infeasible) return Result::kPrimalInfeasible;
     return Result::kOk;
   };
 
@@ -349,7 +386,7 @@ HPresolve::Result HPresolve::enumerateSolutions(
   bool timeLimitReached = false;
   for (const auto& r : rows) {
     // get row index
-    HighsInt row = std::get<3>(r);
+    HighsInt row = r.row;
     // skip redundant rows
     if (domain.isRedundantRow(row)) continue;
     // check row
@@ -494,14 +531,9 @@ HPresolve::Result HPresolve::enumerateSolutions(
   HighsInt numBndsTightened = 0;
   HighsInt numVarsSubstituted = 0;
   HighsInt liftedNonzeros = 0;
-  Result finaliseResult =
-      finaliseProbing(postsolve_stack, firstCall, numVarsFixed,
-                      numBndsTightened, numVarsSubstituted, liftedNonzeros);
-  if (finaliseResult != Result::kOk) {
-    mipsolver->profiling_->stop(kMipClockEnumerationPresolve);
-    mipsolver->mipdata_->cliquetable.setinPresolveProbingFlag(false);
-    return finaliseResult;
-  }
+  HPRESOLVE_CHECKED_CALL(finaliseProbing(postsolve_stack, firstCall,
+                                         numVarsFixed, numBndsTightened,
+                                         numVarsSubstituted, liftedNonzeros));
 
   if (numVarsFixed > 0 || numBndsTightened > 0 || numVarsSubstituted > 0 ||
       numDeletedRows > 0 || liftedNonzeros > 0)
@@ -513,9 +545,6 @@ HPresolve::Result HPresolve::enumerateSolutions(
         static_cast<int>(numVarsFixed), static_cast<int>(numBndsTightened),
         static_cast<int>(numVarsSubstituted), static_cast<int>(numDeletedRows),
         static_cast<int>(liftedNonzeros));
-
-  mipsolver->profiling_->stop(kMipClockEnumerationPresolve);
-  mipsolver->mipdata_->cliquetable.setinPresolveProbingFlag(false);
 
   if (timeLimitReached) return Result::kStopped;
   return checkLimits(postsolve_stack);

@@ -444,6 +444,8 @@ static double calcFixVal(double rootchange, double fracval, double cost) {
     return std::floor(fracval + 0.5);
 }
 
+static constexpr int64_t kDepthFirstNodeLimit = 1000;
+
 void HighsPrimalHeuristics::RENS(HighsMipWorker& worker,
                                  const std::vector<double>& tmp) {
   if (complementarityPresent(mipsolver)) return;
@@ -663,7 +665,7 @@ retry:
       (mipsolver.submip && mipsolver.mipdata_->numImprovingSols != 0)) {
     // heur.childselrule = ChildSelectionRule::kBestCost;
     heur.setMinReliable(0);
-    heur.solveDepthFirst(10);
+    heur.solveDepthFirst(10, kDepthFirstNodeLimit);
     worker.getHeurLpIterations() += heur.getLocalLpIterations();
     if (mipsolver.submip) mipsolver.mipdata_->num_nodes += heur.getLocalNodes();
     // lpiterations += heur.lpiterations;
@@ -966,7 +968,7 @@ retry:
       (mipsolver.submip && mipsolver.mipdata_->numImprovingSols != 0)) {
     // heur.childselrule = ChildSelectionRule::kBestCost;
     heur.setMinReliable(0);
-    heur.solveDepthFirst(10);
+    heur.solveDepthFirst(10, kDepthFirstNodeLimit);
     worker.getHeurLpIterations() += heur.getLocalLpIterations();
     if (mipsolver.submip) mipsolver.mipdata_->num_nodes += heur.getLocalNodes();
     // lpiterations += heur.lpiterations;

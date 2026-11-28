@@ -76,8 +76,13 @@ HighsMipSolver::HighsMipSolver(HighsCallback& callback,
                            integral, feasible);
     assert(valid);
 #endif
-    // Initial solution can be infeasible, but need to set values for violation
-    // and objective
+    // Original comment: "Initial solution can be infeasible, but need
+    // to set values for violation and objective"
+    //
+    // The initial solution shouldn't be infeasible in the original
+    // space, since it's tested externally, but logging of
+    // infeasibility has been added to
+    // HighsMipSolverData::checkAddSolution()
     MipViolation violation;
     HighsCDouble quad_solution_objective_;
     // A pair model's point is judged on calculateRowValuesQuad activities
@@ -522,11 +527,27 @@ void HighsMipSolver::run() {
   if (profiling_->mip_ && !submip)
     highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
                  "MIP-Timing: %11.2g - completed presolve\n", timer_.read());
-  // Identify whether time limit has been reached (in presolve)
-  if (modelstatus_ == HighsModelStatus::kNotset &&
-      timer_.read() >= options_mip_->time_limit)
-    modelstatus_ = HighsModelStatus::kTimeLimit;
-
+  if (modelstatus_ == HighsModelStatus::kNotset) {
+    // Time limit has been reached (in presolve)
+    if (mipdata_->presolve_status == HighsPresolveStatus::kTimeout
+        // I think this is a legacy timeout check dataing from before there was
+        // a timeout in presolve
+        //
+        // || timer_.read() >= options_mip_->time_limit
+    ) {
+      modelstatus_ = HighsModelStatus::kTimeLimit;
+    } else if (mipdata_->presolve_status == HighsPresolveStatus::kOutOfMemory ||
+               mipdata_->presolve_status == HighsPresolveStatus::kException ||
+               mipdata_->presolve_status ==
+                   HighsPresolveStatus::kMatrixValueError) {
+      // Handle failures in presolve
+      if (mipdata_->presolve_status == HighsPresolveStatus::kOutOfMemory) {
+        modelstatus_ = HighsModelStatus::kMemoryLimit;
+      } else {
+        modelstatus_ = HighsModelStatus::kPresolveError;
+      }
+    }
+  }
   if (modelstatus_ != HighsModelStatus::kNotset) {
     // Presolve settled it: no root block will open, so nothing else would
     // close the Single-level Reformulation block the driver opened.
@@ -1303,7 +1324,9 @@ void HighsMipSolver::solvingReport(const std::string& solutionstatus) const {
   if (this->orig_model_->model_name_.length())
     row("Model", this->orig_model_->model_name_);
   row("Status", utilModelStatusToString(modelstatus_));
-  if (modelstatus_ != HighsModelStatus::kSolveError) {
+  if (modelstatus_ != HighsModelStatus::kSolveError &&
+      modelstatus_ != HighsModelStatus::kMemoryLimit &&
+      modelstatus_ != HighsModelStatus::kPresolveError) {
     row("Primal bound", num(primal_bound_));
     row("Dual bound", num(dual_bound_));
     row("Gap", gapString.data());
@@ -1825,8 +1848,7 @@ std::array<char, 128> getGapString(const double gap_,
   if (gap_ == kHighsInf)
     std::strcpy(gapString.data(), "inf");
   else {
-    double printTol = std::max(std::min(1e-2, 1e-1 * gap_), 1e-6);
-    auto gapValString = highsDoubleToString(100.0 * gap_, printTol);
+    auto gapValString = highsGapToString(gap_);
     double gapTol = options_mip_->mip_rel_gap;
 
     if (options_mip_->mip_abs_gap > options_mip_->mip_feasibility_tolerance) {
@@ -1840,8 +1862,7 @@ std::array<char, 128> getGapString(const double gap_,
       std::snprintf(gapString.data(), gapString.size(), "%s%%",
                     gapValString.data());
     else if (gapTol != kHighsInf) {
-      printTol = std::max(std::min(1e-2, 1e-1 * gapTol), 1e-6);
-      auto gapTolString = highsDoubleToString(100.0 * gapTol, printTol);
+      auto gapTolString = highsGapToString(gapTol);
       std::snprintf(gapString.data(), gapString.size(),
                     "%s%% (tolerance: %s%%)", gapValString.data(),
                     gapTolString.data());

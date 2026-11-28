@@ -550,7 +550,7 @@ class Highs {
    * Possible to write only deviations from default values.
    */
   HighsStatus writeOptions(const std::string& filename,  //!< The filename
-                           const bool report_only_deviations = false);
+                           const bool report_only_deviations = false) const;
 
   /**
    * @brief Returns the number of user-settable options
@@ -1628,7 +1628,7 @@ class Highs {
   std::string presolveRuleTypeToString(const HighsInt presolve_rule) const;
 
   /**
-   * @brief Ensures that the global scheduler is initialized,
+   * @brief Ensures that the scheduler is initialized,
    * returning HighsStatus::kError if it has already been initialized,
    * but the threads option is nonzero and not equal to
    * this->max_threads_.
@@ -1636,19 +1636,33 @@ class Highs {
   HighsStatus initializeMultiThreading();
 
   /**
-   * @brief Releases all resources held by the global scheduler instance. It is
-   * not thread-safe to call this function while calling run() or presolve() on
-   * any other Highs instance in any thread. After this function has terminated
-   * it is guaranteed that eventually all previously created scheduler threads
-   * will terminate and allocated memory will be released. After this function
-   * has returned the option value for the number of threads may be altered to a
-   * new value before the next call to run() or presolve(). If the given bool
-   * parameter has value true, then the function will not return until all
-   * memory is freed, which might be desirable when debugging heap memory but
-   * requires the calling thread to wait for all scheduler threads to wake-up
-   * which is usually not necessary.
+   * @brief Releases all resources held by the scheduler owned by the calling
+   * thread. It is thread-safe to call this function only from the thread that
+   * owns the scheduler (not from a worker thread) and when no run() or
+   * presolve() is in progress on that thread. After this function has
+   * terminated it is guaranteed that eventually all previously created
+   * scheduler threads will terminate and allocated memory will be released.
+   * After this function has returned the option value for the number of threads
+   * may be altered to a new value before the next call to run() or presolve().
+   * If the given bool parameter has value true, then the function will not
+   * return until all memory is freed, which might be desirable when debugging
+   * heap memory but requires the calling thread to wait for all scheduler
+   * threads to wake-up which is usually not necessary.
    */
-  static void resetGlobalScheduler(bool blocking = false);
+  static void resetThreadScheduler(bool blocking = false);
+
+  /**
+   * @brief Initialize optional extras and cache the result.
+   *
+   * An empty directory searches default library directories only when
+   * search_if_empty is true. Statically linked extras ignore both arguments.
+   *
+   * @return HighsStatus::kOk on success, HighsStatus::kError on failure.
+   * Subsequent calls return the cached result without retrying, unless
+   * extras are explicitly unloaded.
+   */
+  static HighsStatus initializeExtras(const std::string& directory,
+                                      bool search_if_empty = true);
 
   /**
    * @brief If profiling is not nullptr, sets up profiling and copies
@@ -1894,11 +1908,11 @@ class Highs {
 
   const HighsModelStatus& getModelStatus(const bool scaled_model) const;
 
-  void logHeader();
+  void logHeader() const;
 
   /**
    * @brief Mark the one-shot library log header as already written, so it is
-   *        never emitted for this Highs.
+   *        not emitted: logHeader() writes it once per process.
    *
    * logHeader() fires from the first model-mutating API call made while
    * output is on, which for an embedder that builds its model in stages puts
@@ -1909,7 +1923,7 @@ class Highs {
    * than by toggling output_flag keeps genuine warnings from those same
    * calls visible.
    */
-  void suppressLogHeader() { written_log_header_ = true; }
+  void suppressLogHeader();
 
   void deprecationMessage(const std::string& method_name,
                           const std::string& alt_method_name) const;
@@ -1958,6 +1972,10 @@ class Highs {
     return HighsStatus::kError;
   }
 
+  // Deprecated in favour of resetThreadScheduler().
+  // Cannot call deprecationMessage here.
+  static void resetGlobalScheduler(bool blocking = false);
+
   // End of deprecated methods
  private:
   HighsSolution solution_;
@@ -1982,7 +2000,7 @@ class Highs {
       HighsPresolveStatus::kNotPresolved;
   HighsModelStatus model_status_ = HighsModelStatus::kNotset;
 
-  bool standard_form_valid_;
+  bool standard_form_valid_ = false;
   double standard_form_offset_;
   std::vector<double> standard_form_cost_;
   std::vector<double> standard_form_rhs_;
@@ -2020,21 +2038,15 @@ class Highs {
   HighsBasis own_basis_scratch_;
   // The LP object's class, handed to every simplex solver it builds
   BeersSimplexClass simplex_class_;
-  // The direct path's scans of the incumbent LP, kept between calls: the
+  // The direct path's scan of the incumbent LP, kept between calls: the
   // number of crossed bounds (lower > upper; -1 not known, kept exact
-  // across bound edits) and whether a matrix value exceeds
-  // simplex_large_value_ (-1 not known). Every other edit of the LP and
-  // every in-place rewrite forgets them (simplexScansStale).
+  // across bound edits). Every other edit of the LP and every in-place
+  // rewrite forgets it (simplexScansStale).
   mutable HighsInt simplex_crossed_ = -1;
-  mutable int8_t simplex_large_ = -1;
-  mutable double simplex_large_value_ = -1;
   // The offsets that keep the simplex work counters continuous across a
   // rebuild of the simplex solver
   double simplex_tick_base_[3] = {0, 0, 0};
-  void simplexScansStale() {
-    simplex_crossed_ = -1;
-    simplex_large_ = -1;
-  }
+  void simplexScansStale() { simplex_crossed_ = -1; }
   // The crossed bounds among the entries of index_collection (cols, or
   // rows) of the incumbent LP
   HighsInt simplexCrossedAmong(const HighsIndexCollection& index_collection,
@@ -2073,8 +2085,6 @@ class Highs {
   // whether Highs::optimizeModel() is called recursively.
   bool called_return_from_optimize_model = true;
   HighsInt debug_optimize_call_num_ = 0;
-
-  bool written_log_header_ = false;
 
   void reportModelStats() const;
 
@@ -2223,8 +2233,8 @@ class Highs {
                         HighsInt& num_nz, HighsInt* start, HighsInt* index,
                         double* value) const;
 
-  void getCoefficientInterface(const HighsInt ext_row, const HighsInt ext_col,
-                               double& value) const;
+  void getCoeffInterface(const HighsInt ext_row, const HighsInt ext_col,
+                         double& value) const;
 
   HighsStatus changeObjectiveSenseInterface(const ObjSense ext_sense);
   HighsStatus changeObjectiveOffsetInterface(const double ext_offset);
@@ -2245,9 +2255,9 @@ class Highs {
                                        const double* usr_row_lower,
                                        const double* usr_row_upper,
                                        const HighsInt* order = nullptr);
-  void changeCoefficientInterface(const HighsInt ext_row,
-                                  const HighsInt ext_col,
-                                  const double ext_new_value);
+  HighsStatus changeCoeffInterface(const HighsInt ext_row,
+                                   const HighsInt ext_col,
+                                   const double ext_new_value);
   HighsStatus scaleColInterface(const HighsInt col, const double scale_value);
   HighsStatus scaleRowInterface(const HighsInt row, const double scale_value);
 
@@ -2326,7 +2336,7 @@ class Highs {
                               std::vector<HighsInt>& basic_var,
                               const bool constraint,
                               const double ill_conditioning_bound);
-  bool infeasibleBoundsOk();
+  bool processedBoundsFindsInfeasibility();
   bool validLinearObjective(const HighsLinearObjective& linear_objective,
                             const HighsInt iObj) const;
   bool hasRepeatedLinearObjectivePriorities(

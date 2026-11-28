@@ -603,6 +603,7 @@ struct HighsMipSolverData {
     bool accepted = false;        // passed the certification gate
     std::vector<double> reduced;  // the (possibly repaired) reduced point
     double objective = 0;
+    double reduced_objective = 0;  // in the reduced space, for addIncumbent
     bool repaired = false;  // accepted only after re-deriving its duals
     double repair_residual = 0;
   };

@@ -92,7 +92,7 @@ complete_mip_start(const Highs& m, const std::vector<double>& start,
           continue;
         }
       double col_infeasibility = 0, integer_infeasibility = 0;
-      assessColPrimalSolution(options, start[j], lp.col_lower_[j],
+      assessColPrimalSolution(true, options, start[j], lp.col_lower_[j],
                               lp.col_upper_[j], lp.integrality_[j],
                               col_infeasibility, integer_infeasibility);
       if (integer_infeasibility > options.mip_feasibility_tolerance)

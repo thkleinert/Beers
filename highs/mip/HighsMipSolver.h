@@ -203,7 +203,7 @@ class HighsMipSolver {
   void setParallelLock(bool lock) const;
   void setProfiling(HighsProfiling* profiling);
   HighsInt getMaxNumWorkers() const {
-    if (options_mip_->parallel != kHighsOnString || submip) {
+    if (options_mip_->parallel == kHighsOffString || submip) {
       return 1;
     }
     const HighsInt nthreads =

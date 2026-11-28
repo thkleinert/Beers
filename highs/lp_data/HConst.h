@@ -27,6 +27,8 @@ const double kHighsInf = std::numeric_limits<double>::infinity();
 const double kHighsUndefined = kHighsInf;
 const double kHighsTiny = 1e-14;
 const double kHighsMacheps = std::ldexp(1, -52);
+// 2^52: doubles of larger magnitude cannot represent fractional parts
+const double kHighsInvMacheps = 1 / kHighsMacheps;
 const double kHighsZero = 1e-50;
 const std::string kHighsOffString = "off";
 const std::string kHighsChooseString = "choose";
@@ -153,6 +155,14 @@ enum BasisValidity {
   kBasisValidityMax = kBasisValidityValid
 };
 
+enum CentringStatus {
+  kCentringStatusNone = 0,
+  kCentringStatusFailed,
+  kCentringStatusSuccess,
+  kCentringStatusMin = kCentringStatusNone,
+  kCentringStatusMax = kCentringStatusSuccess
+};
+
 const std::string kHighsBasisFileV1 = "v1";  // Deprecated
 const std::string kHighsBasisFileV2 = "v2";
 
@@ -193,7 +203,8 @@ enum class HighsPresolveStatus {
   kOptionsError,  // V2.0: Delete since it's not used!
   kNotSet,
   kOutOfMemory,  // V2.0: Move above kNotSet
-  kException     // V2.0: Move above kNotSet
+  kException,    // V2.0: Move above kNotSet
+  kMatrixValueError
 };
 
 enum class HighsPostsolveStatus {  // V2.0: Delete if not used!
@@ -210,7 +221,7 @@ enum class HighsModelStatus {
   kNotset = 0,
   kLoadError,  // V2.0: Delete since it's not used!
   kModelError,
-  kPresolveError,  // V2.0: Delete since it's not used!
+  kPresolveError,
   kSolveError,
   kPostsolveError,  // V2.0: Delete if not used! Add to documentation if used
   kModelEmpty,
@@ -267,7 +278,17 @@ enum class HighsBasisStatus : uint8_t {
              // and postsolve
 };
 
-// Types of LP presolve rules
+// Types of presolve modes
+enum PresolveMode : uint8_t {
+  kPresolveModeMin = 0,
+  kPresolveModeDefault = kPresolveModeMin,
+  kPresolveModeInitialSweep,
+  kPresolveModeLight,
+  kPresolveModeFull,
+  kPresolveModeMax = kPresolveModeFull
+};
+
+// Types of presolve rules
 enum PresolveRuleType : int {
   kPresolveRuleIllegal = -1,
   kPresolveRuleMin = 0,

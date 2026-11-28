@@ -7,13 +7,14 @@ The nuget package Highs.Native is on https://www.nuget.org, at https://www.nuget
 It can be added to your C# project with `dotnet`
 
 ```shell
-dotnet add package Highs.Native --version 1.15.1
+dotnet add package Highs.Native --version 1.16.0
 ```
 
 The nuget package contains runtime libraries for
 
 * `win-x64`
 * `win-x86`
+* `win-arm64`
 * `linux-x64`
 * `linux-arm64`
 * `macos-x64`

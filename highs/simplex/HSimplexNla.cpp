@@ -422,6 +422,8 @@ void HSimplexNla::reportPackValue(const std::string& message,
 }
 
 HighsDebugStatus HSimplexNla::debugCheckData(const std::string& message) const {
+  if (options_->highs_debug_level < kHighsDebugLevelCheap)
+    return HighsDebugStatus::kOk;
   std::string scale_status;
   if (scale_ == NULL) {
     scale_status = "NULL";
@@ -431,8 +433,8 @@ HighsDebugStatus HSimplexNla::debugCheckData(const std::string& message) const {
   // Fork (debug-level gate): this check deep-copies the LP
   // (O(nnz)) and compares the whole matrix against the factor's copy, so it
   // must not run in normal operation: it is called on every HEkk::solve(),
-  // which for a MIP means every node LP re-solve.  Upstream left the debug
-  // gate commented out.
+  // which for a MIP means every node LP re-solve.  Upstream runs it
+  // unconditionally.
   if (options_->highs_debug_level < kHighsDebugLevelCheap)
     return HighsDebugStatus::kOk;
   HighsLp check_lp = *lp_;

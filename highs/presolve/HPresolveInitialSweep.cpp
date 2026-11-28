@@ -198,10 +198,12 @@ HPresolveInitialSweep::Result HPresolveInitialSweep::run(
       num_deleted_cols_++;
     } else if (allow_rule_[kPresolveRuleFixedCol] && isFixed) {
       // Remove fixed column
+      // use pointer arithmetic since iEl equals the number of nonzeros if
+      // this column and all remaining columns are empty
       HighsInt iEl = lp_.a_matrix_.start_[iCol];
       postsolve_stack.removedModelFixedCol(
           iCol, lp_.col_lower_[iCol], lp_.col_cost_[iCol], col_nnz,
-          &lp_.a_matrix_.index_[iEl], &lp_.a_matrix_.value_[iEl]);
+          lp_.a_matrix_.index_.data() + iEl, lp_.a_matrix_.value_.data() + iEl);
       removeFixedCol(iCol);
       newColIndex[iCol] = -1;
       num_fixed_col++;
@@ -211,12 +213,14 @@ HPresolveInitialSweep::Result HPresolveInitialSweep::run(
       // bounds, any names, and the matrix data. Also compute this
       // column's contribution to the implied row bounds.
       newColIndex[iCol] = num_col;
-      lp_.col_cost_[num_col] = lp_.col_cost_[iCol];
-      lp_.col_lower_[num_col] = lp_.col_lower_[iCol];
-      lp_.col_upper_[num_col] = lp_.col_upper_[iCol];
-      lp_.integrality_[num_col] = lp_.integrality_[iCol];
-      if (have_col_names)
-        lp_.col_names_[num_col] = std::move(lp_.col_names_[iCol]);
+      if (num_col < iCol) {
+        lp_.col_cost_[num_col] = lp_.col_cost_[iCol];
+        lp_.col_lower_[num_col] = lp_.col_lower_[iCol];
+        lp_.col_upper_[num_col] = lp_.col_upper_[iCol];
+        lp_.integrality_[num_col] = lp_.integrality_[iCol];
+        if (have_col_names)
+          lp_.col_names_[num_col] = std::move(lp_.col_names_[iCol]);
+      }
       HighsInt from_os = lp_.a_matrix_.start_[iCol];
       HighsInt new_col_start = nnz;
       for (HighsInt iEl = 0; iEl < col_nnz; iEl++) {
@@ -311,10 +315,12 @@ HPresolveInitialSweep::Result HPresolveInitialSweep::run(
         num_deleted_rows_++;
       } else {
         newRowIndex[iRow] = num_row;
-        lp_.row_lower_[num_row] = lp_.row_lower_[iRow];
-        lp_.row_upper_[num_row] = lp_.row_upper_[iRow];
-        if (have_row_names)
-          lp_.row_names_[num_row] = std::move(lp_.row_names_[iRow]);
+        if (num_row < iRow) {
+          lp_.row_lower_[num_row] = lp_.row_lower_[iRow];
+          lp_.row_upper_[num_row] = lp_.row_upper_[iRow];
+          if (have_row_names)
+            lp_.row_names_[num_row] = std::move(lp_.row_names_[iRow]);
+        }
         num_row++;
       }
     }

@@ -30,8 +30,7 @@ HighsPresolveStatus PresolveComponent::run() {
   presolve.setMatrixEditLimit(matrix_edit_limit);
   presolve.run(data_.postSolveStack);
   presolve_status_ = presolve.getPresolveStatus();
-  if (presolve_status_ != HighsPresolveStatus::kOutOfMemory &&
-      presolve_status_ != HighsPresolveStatus::kException) {
+  if (!presolve.failed()) {
     matrix_edits = presolve.matrixEdits();
     data_.presolve_log_ = presolve.getPresolveLog();
   }

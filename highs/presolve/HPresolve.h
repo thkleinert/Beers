@@ -66,7 +66,7 @@ class HPresolve {
   HPresolveCliqueTable presolveCliqueTable;
   double primal_feastol;
   bool may_require_basis_postsolve_;
-  bool may_require_primal_dual_postsolve_;
+  bool may_require_dual_postsolve_;
   std::vector<HighsBool> allow_rule_;
 
   // triplet storage
@@ -394,6 +394,14 @@ class HPresolve {
 
   bool isDualImpliedFree(HighsInt row) const;
 
+  bool isDualImpliedLeq(HighsInt row) const;
+
+  bool isDualImpliedLeq(HighsInt row, double implUpper) const;
+
+  bool isDualImpliedGeq(HighsInt row) const;
+
+  bool isDualImpliedGeq(HighsInt row, double implLower) const;
+
   void dualImpliedFreeGetRhsAndRowType(HighsInt row, double& rhs,
                                        HighsPostsolveStack::RowType& rowType,
                                        bool relaxRowDualBounds = false);
@@ -423,9 +431,13 @@ class HPresolve {
 
   bool isLowerImplied(HighsInt col) const;
 
+  bool isLowerImplied(HighsInt col, double implLower) const;
+
   bool isLowerStrictlyImplied(HighsInt col, double* tolerance = nullptr) const;
 
   bool isUpperImplied(HighsInt col) const;
+
+  bool isUpperImplied(HighsInt col, double implUpper) const;
 
   bool isUpperStrictlyImplied(HighsInt col, double* tolerance = nullptr) const;
 
@@ -1005,6 +1017,12 @@ class HPresolve {
 
   HighsPresolveStatus getPresolveStatus() const { return presolve_status_; }
 
+  bool failed() const {
+    return presolve_status_ == HighsPresolveStatus::kOutOfMemory ||
+           presolve_status_ == HighsPresolveStatus::kException ||
+           presolve_status_ == HighsPresolveStatus::kMatrixValueError;
+  }
+
   bool zeroRowActivityFeasible() const;
 
   HighsInt debugGetCheckCol() const;
@@ -1016,6 +1034,7 @@ class HPresolve {
       HighsPostsolveStack& postsolve_stack);
   Result presolveRuleTestProbing(HighsPostsolveStack& postsolve_stack);
   Result presolveRuleTestFourierMotzkin(HighsPostsolveStack& postsolve_stack);
+  Result presolveRuleTestAggregator(HighsPostsolveStack& postsolve_stack);
 
   /*
   // Methods defined and used in HPresolveDebug, and only executed if

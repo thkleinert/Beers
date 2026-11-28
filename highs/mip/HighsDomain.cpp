@@ -121,6 +121,8 @@ struct BoundMoveDelta {
 
 static inline double boundRange(double upper_bound, double lower_bound,
                                 double tolerance, HighsVarType var_type) {
+  // the range is infinite if one of the bounds is infinite
+  if (lower_bound <= -kHighsInf || upper_bound >= kHighsInf) return kHighsInf;
   double range = upper_bound - lower_bound;
   return range - (var_type == HighsVarType::kContinuous
                       ? std::max(0.3 * range, 1000.0 * tolerance)
@@ -169,10 +171,8 @@ void HighsDomain::ConflictPoolPropagation::linkWatchedLiteral(
 
   watchedLiterals_[linkPos].prev = -1;
   watchedLiterals_[linkPos].next = head;
-  if (head != -1) {
-    watchedLiterals_[head].prev = linkPos;
-    head = linkPos;
-  }
+  if (head != -1) watchedLiterals_[head].prev = linkPos;
+  head = linkPos;
 }
 
 void HighsDomain::ConflictPoolPropagation::unlinkWatchedLiteral(
@@ -243,6 +243,7 @@ HighsDomain::ConflictPoolPropagation::~ConflictPoolPropagation() {
 }
 
 void HighsDomain::ConflictPoolPropagation::conflictDeleted(HighsInt conflict) {
+  assert(conflict < static_cast<HighsInt>(conflictFlag_.size()));
   conflictFlag_[conflict] |= 8;
   unlinkWatchedLiteral(2 * conflict);
   unlinkWatchedLiteral(2 * conflict + 1);
@@ -307,6 +308,9 @@ void HighsDomain::ConflictPoolPropagation::conflictAdded(HighsInt conflict) {
       HighsInt latestPos = -1;
 
       for (HighsInt i = start; i != end; ++i) {
+        // the inactive literal is already watched, so only consider the active
+        // ones
+        if (!domain->isActive(conflictEntries[i])) continue;
         HighsInt pos = conflictEntries[i].boundtype == HighsBoundType::kLower
                            ? domain->colLowerPos_[conflictEntries[i].column]
                            : domain->colUpperPos_[conflictEntries[i].column];
@@ -800,8 +804,7 @@ void HighsDomain::DualFixProbingPropagation::updateRhsRedundant(HighsInt row) {
       mipsolver->model_->row_upper_[row] == kHighsInf)
     return;
 
-  if (domain->getMaxActivity(row) <=
-      mipsolver->model_->row_upper_[row] + mipsolver->mipdata_->feastol) {
+  if (domain->isRowUpperRedundant(row)) {
     redundantRowInds_.push_back(idx);
     redundantRowFlags_[idx] = 1;
     if (!isEnabled()) ++numGlobalRedundantRows_;
@@ -814,8 +817,7 @@ void HighsDomain::DualFixProbingPropagation::updateLhsRedundant(HighsInt row) {
       mipsolver->model_->row_lower_[row] == -kHighsInf)
     return;
 
-  if (domain->getMinActivity(row) >=
-      mipsolver->model_->row_lower_[row] - mipsolver->mipdata_->feastol) {
+  if (domain->isRowLowerRedundant(row)) {
     redundantRowInds_.push_back(idx);
     redundantRowFlags_[idx] = 1;
     if (!isEnabled()) ++numGlobalRedundantRows_;
@@ -1093,7 +1095,7 @@ void HighsDomain::ObjectivePropagation::getPropagationConstraint(
       }
     }
 
-    tmpRhs += largest * partitionCliqueData[i].rhs;
+    tmpRhs += static_cast<HighsCDouble>(largest) * partitionCliqueData[i].rhs;
     if (partitionCliqueData[i].multiplier != largest) {
       partitionCliqueData[i].multiplier = largest;
       const auto& packedObjVals = objFunc->getObjectiveValuesPacked();
@@ -1554,13 +1556,19 @@ void HighsDomain::ObjectivePropagation::propagate() {
         if (cost[col] > 0) {
           if (domain->checkChangeBound(
                   HighsBoundType::kUpper, col,
-                  (capacity + domain->col_lower_[col] * cost[col]) / cost[col],
+                  (capacity +
+                   static_cast<HighsCDouble>(domain->col_lower_[col]) *
+                       cost[col]) /
+                      cost[col],
                   Reason::objective()))
             numBoundChanges++;
         } else {
           if (domain->checkChangeBound(
                   HighsBoundType::kLower, col,
-                  (capacity + domain->col_upper_[col] * cost[col]) / cost[col],
+                  (capacity +
+                   static_cast<HighsCDouble>(domain->col_upper_[col]) *
+                       cost[col]) /
+                      cost[col],
                   Reason::objective()))
             numBoundChanges++;
         }
@@ -2280,10 +2288,10 @@ bool HighsDomain::anchoredRowScan(HighsInt row, bool propRowBoth,
   // between do not change the activities' values
   const bool doupper =
       row_upper_[row] != kHighsInf &&
-      (maxf != 0 || activitymax_[row] > row_upper_[row] + feastol);
+      (maxf != 0 || activitymax_[row] - row_upper_[row] > feastol);
   const bool dolower =
       row_lower_[row] != -kHighsInf &&
-      (minf != 0 || activitymin_[row] < row_lower_[row] - feastol);
+      (minf != 0 || row_lower_[row] - activitymin_[row] > feastol);
   if (!doupper && !dolower) return false;
   const bool upscan = doupper && minf <= 1;
   const bool loscan = dolower && maxf <= 1;
@@ -2508,14 +2516,14 @@ HIGHS_DOMAIN_FORCE_INLINE void HighsDomain::markPropagateUnqueued(
   auto proplower = [&]() {
     return rowlower != -kHighsInf &&
            (activitymininf_[row] != 0 ||
-            activitymin_[row] < rowlower - mipsolver->mipdata_->feastol) &&
+            rowlower - activitymin_[row] > mipsolver->mipdata_->feastol) &&
            (activitymaxinf_[row] == 1 ||
             activitymax_[row] - rowlower <= capacityThreshold_[row]);
   };
   auto propupper = [&]() {
     return rowupper != kHighsInf &&
            (activitymaxinf_[row] != 0 ||
-            activitymax_[row] > rowupper + mipsolver->mipdata_->feastol) &&
+            activitymax_[row] - rowupper > mipsolver->mipdata_->feastol) &&
            (activitymininf_[row] == 1 ||
             rowupper - activitymin_[row] <= capacityThreshold_[row]);
   };
@@ -2651,11 +2659,7 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
         continue;
       }
 
-      if (mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf &&
-          activitymininf_[mip->a_matrix_.index_[i]] == 0 &&
-          activitymin_[mip->a_matrix_.index_[i]] -
-                  mip->row_upper_[mip->a_matrix_.index_[i]] >
-              feastol()) {
+      if (isRowUpperInfeasible(mip->a_matrix_.index_[i])) {
         mipsolver->mipdata_->debugSolution.nodePruned(*this);
         infeasible_ = true;
         infeasible_pos = domchgstack_.size();
@@ -2707,11 +2711,7 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
         continue;
       }
 
-      if (mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf &&
-          activitymaxinf_[mip->a_matrix_.index_[i]] == 0 &&
-          mip->row_lower_[mip->a_matrix_.index_[i]] -
-                  activitymax_[mip->a_matrix_.index_[i]] >
-              feastol()) {
+      if (isRowLowerInfeasible(mip->a_matrix_.index_[i])) {
         mipsolver->mipdata_->debugSolution.nodePruned(*this);
         infeasible_ = true;
         infeasible_pos = domchgstack_.size();
@@ -2857,11 +2857,7 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
         continue;
       }
 
-      if (mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf &&
-          activitymaxinf_[mip->a_matrix_.index_[i]] == 0 &&
-          mip->row_lower_[mip->a_matrix_.index_[i]] -
-                  activitymax_[mip->a_matrix_.index_[i]] >
-              feastol()) {
+      if (isRowLowerInfeasible(mip->a_matrix_.index_[i])) {
         mipsolver->mipdata_->debugSolution.nodePruned(*this);
         infeasible_ = true;
         infeasible_pos = domchgstack_.size();
@@ -2914,11 +2910,7 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
         continue;
       }
 
-      if (mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf &&
-          activitymininf_[mip->a_matrix_.index_[i]] == 0 &&
-          activitymin_[mip->a_matrix_.index_[i]] -
-                  mip->row_upper_[mip->a_matrix_.index_[i]] >
-              feastol()) {
+      if (isRowUpperInfeasible(mip->a_matrix_.index_[i])) {
         mipsolver->mipdata_->debugSolution.nodePruned(*this);
         infeasible_ = true;
         infeasible_pos = domchgstack_.size();
@@ -3070,8 +3062,7 @@ double HighsDomain::getRedundantRowValue(HighsInt row) const {
 }
 
 bool HighsDomain::isRedundantRow(HighsInt row) const {
-  return (getMinActivity(row) >= mipsolver->rowLower(row) - feastol() &&
-          getMaxActivity(row) <= mipsolver->rowUpper(row) + feastol());
+  return isRowLowerRedundant(row) && isRowUpperRedundant(row);
 }
 
 void HighsDomain::markPropagateCut(Reason reason) {
@@ -3468,6 +3459,7 @@ void HighsDomain::setDomainChangeStack(
     const std::vector<HighsInt>& branchingPositions) {
   infeasible_ = false;
   mipsolver->mipdata_->debugSolution.resetDomain(*this);
+  const bool noSymmetry = !mipsolver->mipdata_->detectSymmetries;
 
   if (!domchgstack_.empty())
     for (const HighsDomainChange& domchg : domchgstack_) posSlot(domchg) = -1;
@@ -3499,25 +3491,18 @@ void HighsDomain::setDomainChangeStack(
 
     if (k == stacksize) return;
 
-    // For redundant branching bound changes we need to be more careful due to
-    // symmetry handling. If these bound changes are redundant simply because
-    // the corresponding subtree was enumerated and hence the global bound
-    // updated, then we still need to keep their status as branching variables
-    // for computing correct stabilizers. They can, however, be safely dropped
-    // if they are either strictly redundant in the global domain, or if there
-    // is already a local bound change that makes the branching change
-    // redundant.
-    if (domchgstack[k].boundtype == HighsBoundType::kLower) {
-      if (domchgstack[k].boundval <= curLower(domchgstack[k])) {
-        if (domchgstack[k].boundval < curLower(domchgstack[k]))
-          continue;
-        if (lowerPosRef(domchgstack[k]) != -1) continue;
-      }
-    } else {
-      if (domchgstack[k].boundval >= curUpper(domchgstack[k])) {
-        if (domchgstack[k].boundval > curUpper(domchgstack[k]))
-          continue;
-        if (upperPosRef(domchgstack[k]) != -1) continue;
+    // Remove redundant branching changes unless symmetry is active
+    if (noSymmetry) {
+      if (domchgstack[k].boundtype == HighsBoundType::kLower) {
+        if (domchgstack[k].boundval <= curLower(domchgstack[k])) {
+          if (domchgstack[k].boundval < curLower(domchgstack[k])) continue;
+          if (lowerPosRef(domchgstack[k]) != -1) continue;
+        }
+      } else {
+        if (domchgstack[k].boundval >= curUpper(domchgstack[k])) {
+          if (domchgstack[k].boundval > curUpper(domchgstack[k])) continue;
+          if (upperPosRef(domchgstack[k]) != -1) continue;
+        }
       }
     }
 
@@ -3809,14 +3794,14 @@ bool HighsDomain::propagate() {
           const bool doupper =
               row_upper_[i] != kHighsInf &&
               (activitymaxinf_[i] != 0 ||
-               activitymax_[i] > row_upper_[i] + mipsolver->mipdata_->feastol);
+               activitymax_[i] - row_upper_[i] > mipsolver->mipdata_->feastol);
           if (doupper && propRowBoth && activitymininf_[i] <= 1) {
             activitymin_[i].renormalize();
             const bool dolower =
                 row_lower_[i] != -kHighsInf &&
                 (activitymininf_[i] != 0 ||
-                 activitymin_[i] <
-                     row_lower_[i] - mipsolver->mipdata_->feastol);
+                 row_lower_[i] - activitymin_[i] >
+                     mipsolver->mipdata_->feastol);
             if (dolower && activitymaxinf_[i] <= 1) {
               activitymax_[i].renormalize();
               propagateRowBoth(Rindex, Rvalue, Rlen, row_upper_[i],
@@ -3844,7 +3829,7 @@ bool HighsDomain::propagate() {
 
           if (row_lower_[i] != -kHighsInf &&
               (activitymininf_[i] != 0 ||
-               activitymin_[i] < row_lower_[i] - mipsolver->mipdata_->feastol)) {
+               row_lower_[i] - activitymin_[i] > mipsolver->mipdata_->feastol)) {
             activitymax_[i].renormalize();
             const bool cap = !havecap && activitymaxinf_[i] <= 1;
             propRowNumChangedBounds_[k].second = propagateRowLower(
@@ -4620,11 +4605,11 @@ void HighsDomain::tightenCoefficients(HighsInt* inds, double* vals,
     if (vals[i] > 0) {
       if (col_upper_[inds[i]] == kHighsInf) return;
 
-      maxactivity += col_upper_[inds[i]] * vals[i];
+      maxactivity += static_cast<HighsCDouble>(col_upper_[inds[i]]) * vals[i];
     } else {
       if (col_lower_[inds[i]] == -kHighsInf) return;
 
-      maxactivity += col_lower_[inds[i]] * vals[i];
+      maxactivity += static_cast<HighsCDouble>(col_lower_[inds[i]]) * vals[i];
     }
   }
 
@@ -4727,7 +4712,7 @@ bool HighsDomain::ConflictSet::explainBoundChangeGeq(
     const std::set<LocalDomChg>& currentFrontier, const LocalDomChg& domchg,
     const HighsInt* inds, const double* vals, HighsInt len, double rhs,
     double maxAct) {
-  if (maxAct == kHighsInf) return false;
+  if (maxAct == kHighsInf || std::abs(maxAct) > kHighsInvMacheps) return false;
 
   // get the coefficient value of the column for which we want to explain
   // the bound change
@@ -4839,7 +4824,7 @@ bool HighsDomain::ConflictSet::explainBoundChangeLeq(
     const std::set<LocalDomChg>& currentFrontier, const LocalDomChg& domchg,
     const HighsInt* inds, const double* vals, HighsInt len, double rhs,
     double minAct) {
-  if (minAct == -kHighsInf) return false;
+  if (minAct == -kHighsInf || std::abs(minAct) > kHighsInvMacheps) return false;
   // get the coefficient value of the column for which we want to explain
   // the bound change
   double domchgVal = 0;
@@ -5346,7 +5331,7 @@ bool HighsDomain::ConflictSet::explainInfeasibilityGeq(const HighsInt* inds,
                                                        const double* vals,
                                                        HighsInt len, double rhs,
                                                        double maxAct) {
-  if (maxAct == kHighsInf) return false;
+  if (maxAct == kHighsInf || std::abs(maxAct) > kHighsInvMacheps) return false;
 
   HighsInt infeasible_pos = kHighsIInf;
   if (localdom.infeasible_) infeasible_pos = localdom.infeasible_pos;
@@ -5392,7 +5377,7 @@ bool HighsDomain::ConflictSet::explainInfeasibilityLeq(const HighsInt* inds,
                                                        const double* vals,
                                                        HighsInt len, double rhs,
                                                        double minAct) {
-  if (minAct == -kHighsInf) return false;
+  if (minAct == -kHighsInf || std::abs(minAct) > kHighsInvMacheps) return false;
 
   HighsInt infeasible_pos = kHighsIInf;
   if (localdom.infeasible_) infeasible_pos = localdom.infeasible_pos;
@@ -5697,7 +5682,7 @@ HighsInt HighsDomain::ConflictSet::resolveDepth(std::set<LocalDomChg>& frontier,
     ++numResolved;
     frontier.erase(pos);
     for (const LocalDomChg& i : resolvedDomainChanges) {
-      auto insertResult = frontier.insert(i);
+      auto insertResult = insertIntoFrontier(frontier, i);
       if (insertResult.second) {
         if (increaseConflictScore) {
           if (localdom.domchgstack_[i.pos].boundtype == HighsBoundType::kLower)
@@ -5709,32 +5694,27 @@ HighsInt HighsDomain::ConflictSet::resolveDepth(std::set<LocalDomChg>& frontier,
         }
         if (i.pos >= startPos.pos && resolvable(i.pos))
           pushQueue(insertResult.first);
-      } else {
-        if (i.domchg.boundtype == HighsBoundType::kLower) {
-          // if (insertResult.first->domchg.boundval != i.domchg.boundval)
-          //  printf(
-          //      "got different relaxed lower bounds: current=%g, new=%g, "
-          //      "stack=%g\n",
-          //      insertResult.first->domchg.boundval, i.domchg.boundval,
-          //      localdom.domchgstack_[i.pos].boundval);
-          //
-          insertResult.first->domchg.boundval =
-              std::max(insertResult.first->domchg.boundval, i.domchg.boundval);
-        } else {
-          // if (insertResult.first->domchg.boundval != i.domchg.boundval)
-          //   printf(
-          //       "got different relaxed upper bounds: current=%g, new=%g, "
-          //       "stack=%g\n",
-          //       insertResult.first->domchg.boundval, i.domchg.boundval,
-          //       localdom.domchgstack_[i.pos].boundval);
-          insertResult.first->domchg.boundval =
-              std::min(insertResult.first->domchg.boundval, i.domchg.boundval);
-        }
       }
     }
   }
 
   return numResolved;
+}
+
+std::pair<std::set<HighsDomain::ConflictSet::LocalDomChg>::iterator, bool>
+HighsDomain::ConflictSet::insertIntoFrontier(std::set<LocalDomChg>& frontier,
+                                             const LocalDomChg& locdomchg) {
+  // the frontier is ordered by stack position only, so if an entry for the
+  // same position already exists, keep the stronger of the two relaxed bounds
+  auto insertResult = frontier.insert(locdomchg);
+  if (!insertResult.second) {
+    double& bound = insertResult.first->domchg.boundval;
+    if (locdomchg.domchg.boundtype == HighsBoundType::kLower)
+      bound = std::max(bound, locdomchg.domchg.boundval);
+    else
+      bound = std::min(bound, locdomchg.domchg.boundval);
+  }
+  return insertResult;
 }
 
 HighsInt HighsDomain::ConflictSet::computeCuts(HighsInt depthLevel,
@@ -5800,8 +5780,8 @@ void HighsDomain::ConflictSet::conflictAnalysis(HighsConflictPool& conflictPool,
       1000 + 3 * localdom.mipsolver->mipdata_->integral_cols.size())
     return;
 
-  reasonSideFrontier.insert(resolvedDomainChanges.begin(),
-                            resolvedDomainChanges.end());
+  for (const LocalDomChg& locdomchg : resolvedDomainChanges)
+    insertIntoFrontier(reasonSideFrontier, locdomchg);
 
   localdom.mipsolver->mipdata_->debugSolution.checkConflictReasonFrontier(
       reasonSideFrontier, localdom.domchgstack_);

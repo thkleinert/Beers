@@ -996,7 +996,7 @@ std::string highs_locatePythonPackage(const std::string module_name) {
 }
 
 PYBIND11_MODULE(_core, m, py::mod_gil_not_used()) {
-  HighsExternalApi::tryLoad(highs_locatePythonPackage("highspy_extras"));
+  HighsExtras::initialize(highs_locatePythonPackage("highspy_extras"), false);
 
   // static function to get the load status of the extras library
   m.def("getExtrasLoadStatus", &HighsExternalApi::getLoadStatus);
@@ -1188,6 +1188,7 @@ PYBIND11_MODULE(_core, m, py::mod_gil_not_used()) {
                      &HighsInfo::primal_solution_status)
       .def_readwrite("dual_solution_status", &HighsInfo::dual_solution_status)
       .def_readwrite("basis_validity", &HighsInfo::basis_validity)
+      .def_readwrite("centring_status", &HighsInfo::centring_status)
       .def_readwrite("objective_function_value",
                      &HighsInfo::objective_function_value)
       .def_readwrite("mip_dual_bound", &HighsInfo::mip_dual_bound)
@@ -1403,6 +1404,7 @@ PYBIND11_MODULE(_core, m, py::mod_gil_not_used()) {
       .def("postsolve", &highs_postsolve)
       .def("postsolve", &highs_mipPostsolve)
       .def("run", &Highs::run, py::call_guard<py::gil_scoped_release>())
+      .def_static("resetThreadScheduler", &Highs::resetThreadScheduler)
       .def_static("resetGlobalScheduler", &Highs::resetGlobalScheduler)
       .def(
           "feasibilityRelaxation",

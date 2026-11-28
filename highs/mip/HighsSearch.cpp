@@ -655,7 +655,9 @@ HighsInt HighsSearch::selectBranchingCandidate(int64_t maxSbIters,
             addBoundExceedingConflict();
 
             bool pruned = childbound > getCutoffBound();
-            if (pruned) mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+            if (pruned)
+              mipsolver.mipdata_->debugSolution.nodePruned(localdom,
+                                                           getCutoffBound());
 
             localdom.backtrack();
             syncRelaxation();
@@ -693,7 +695,8 @@ HighsInt HighsSearch::selectBranchingCandidate(int64_t maxSbIters,
           }
         }
       } else if (status == beers::NodeSolveStatus::kInfeasible) {
-        mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+        mipsolver.mipdata_->debugSolution.nodePruned(localdom,
+                                                     getCutoffBound());
         addInfeasibleConflict();
         pseudocost.addCutoffObservation(col, upbranch);
         localdom.backtrack();
@@ -782,7 +785,7 @@ void HighsSearch::stashCurrentNode() {
                          nodestack.back().estimate, getCurrentDepth());
     mipworker.processedNodes.back().first.start = start;
   } else {
-    mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+    mipsolver.mipdata_->debugSolution.nodePruned(localdom, getCutoffBound());
     if (countTreeWeight) treeweight += std::ldexp(1.0, 1 - getCurrentDepth());
   }
   nodestack.back().opensubtrees = 0;
@@ -810,7 +813,7 @@ void HighsSearch::currentNodeToQueue(HighsNodeQueue& nodequeue) {
         nodestack.back().estimate, getCurrentDepth(), start);
     if (countTreeWeight) treeweight += tmpTreeWeight;
   } else {
-    mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+    mipsolver.mipdata_->debugSolution.nodePruned(localdom, getCutoffBound());
     if (countTreeWeight) treeweight += std::ldexp(1.0, 1 - getCurrentDepth());
   }
   nodestack.back().opensubtrees = 0;
@@ -924,7 +927,7 @@ void HighsSearch::stashOpenNodes() {
                            nodestack.back().estimate, getCurrentDepth());
       mipworker.processedNodes.back().first.start = tag;
     } else {
-      mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+      mipsolver.mipdata_->debugSolution.nodePruned(localdom, getCutoffBound());
       if (countTreeWeight) treeweight += std::ldexp(1.0, 1 - getCurrentDepth());
     }
     nodestack.back().opensubtrees = 0;
@@ -1503,7 +1506,7 @@ HighsSearch::NodeResult HighsSearch::evaluateNode() {
   }
 
   if (result != NodeResult::kOpen) {
-    mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+    mipsolver.mipdata_->debugSolution.nodePruned(localdom, getCutoffBound());
     treeweight += std::ldexp(1.0, 1 - getCurrentDepth());
     currnode.opensubtrees = 0;
   } else if (!inheuristic) {
@@ -2671,13 +2674,14 @@ HighsSearch::NodeResult HighsSearch::dive(int64_t nodeLim) {
   } while (true);
 }
 
-void HighsSearch::solveDepthFirst(int64_t maxbacktracks) {
+void HighsSearch::solveDepthFirst(int64_t maxbacktracks, int64_t maxnodes) {
   do {
     if (maxbacktracks == 0) break;
 
-    NodeResult result = dive();
+    NodeResult result = dive(maxnodes);
     // if a limit was reached the result might be open
     if (result == NodeResult::kOpen) break;
+    if (nnodes >= maxnodes) break;
 
     --maxbacktracks;
 

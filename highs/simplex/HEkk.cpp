@@ -698,9 +698,10 @@ HighsStatus HEkk::dualize() {
   }
   lp_.offset_ += delta_offset;
   // Copy the row-wise dual LP constraint matrix and transpose it.
-  // ToDo Make this more efficient
-  lp_.a_matrix_ = dual_matrix;
-  lp_.a_matrix_.ensureColwise();
+  lp_.a_matrix_ = dual_matrix.getColwise();
+  assert(lp_.a_matrix_.isColwise());
+  // lp_.a_matrix_.ensureColwise(); is now redundant
+
   // Add the extra columns to the dual LP constraint matrix
   lp_.a_matrix_.addCols(extra_columns);
 
@@ -952,9 +953,10 @@ HighsStatus HEkk::undualize() {
   primal_matrix.num_row_ = original_num_row_;
   primal_matrix.format_ = MatrixFormat::kRowwise;
   // Copy the row-wise primal LP constraint matrix and transpose it.
-  // ToDo Make this more efficient
-  lp_.a_matrix_ = primal_matrix;
-  lp_.a_matrix_.ensureColwise();
+  lp_.a_matrix_ = primal_matrix.getColwise();
+  assert(lp_.a_matrix_.isColwise());
+  // lp_.a_matrix_.ensureColwise(); is now redundant
+
   // Some sanity checks
   assert(lp_.num_col_ == original_num_col_);
   assert(lp_.num_row_ == original_num_row_);
@@ -2307,6 +2309,16 @@ void HEkk::initialisePartitionedRowwiseMatrix() {
   analysis_.simplexTimerStart(matrixSetupClock);
   ar_matrix_.createRowwisePartitioned(lp_.a_matrix_,
                                       basis_.nonbasicFlag_.data());
+  ar_matrix_.name_ = "partitioned row-wise constraint";
+  // The partitioned row-wise matrix is generated from an accepted
+  // constraint matrix, so it is OK so long as it's been constructed
+  // correctly.
+  assert(ar_matrix_.legalDimensions(options_->log_options));
+  assert(ar_matrix_.trimDimensions(options_->log_options) == HighsStatus::kOk);
+  // In particular, only its structure should be assessed, as its
+  // values are inherited from the constraint matrix, and may contain
+  // small values from presolve
+  assert(ar_matrix_.assessStructure(*options_) == HighsStatus::kOk);
   assert(ar_matrix_.debugPartitionOk(basis_.nonbasicFlag_.data()));
   analysis_.simplexTimerStop(matrixSetupClock);
   status_.has_ar_matrix = true;

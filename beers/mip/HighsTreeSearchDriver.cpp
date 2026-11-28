@@ -326,6 +326,9 @@ void HighsTreeSearchDriver::doResetWorkerDomain(HighsInt i) {
          mipdata_->getDomain().getDomainChangeStack()) {
       worker.getGlobalDomain().changeBound(domchg,
                                            HighsDomain::Reason::unspecified());
+      if (worker.getGlobalDomain().infeasible()) {
+        return;
+      }
     }
 #ifndef NDEBUG
     for (HighsInt col = 0; col < mip_.numCol(); ++col) {
@@ -1972,7 +1975,7 @@ bool HighsTreeSearchDriver::runPlainSearch() {
   // Maximum node processing budget for each worker in a batch during parallel
   constexpr HighsInt kMaxNodesPerWorker = 100;
   const HighsInt maxNodesPerWorkerLim =
-      max_num_workers > 1 ? kMaxNodesPerWorker : kHighsIInf;
+      max_num_workers > 1 ? kMaxNodesPerWorker : 10000;
   // Main solve loop
   std::vector<HighsInt> search_indices(1, 0);
   search_indices.reserve(max_num_workers);
@@ -2155,9 +2158,24 @@ bool HighsTreeSearchDriver::runPlainSearch() {
     if (mipdata_->nodequeue.empty()) break;
 
     // Reset global domain and sync worker's global domains.
-    bool spawn_more_workers = num_workers < max_num_workers &&
-                              mipdata_->nodequeue.numNodes() > num_workers;
+    const bool spawn_more_workers =
+        num_workers < max_num_workers &&
+        mipdata_->nodequeue.numNodes() > num_workers;
     resetGlobalDomain(spawn_more_workers, mipdata_->hasMultipleWorkers());
+
+    for (HighsMipWorker& worker : mipdata_->workers) {
+      if (worker.getGlobalDomain().infeasible()) {
+        infeasible = true;
+        break;
+      }
+    }
+    if (infeasible) {
+      mipdata_->nodequeue.clear();
+      mipdata_->pruned_treeweight = 1.0;
+      mipdata_->updateLowerBound(std::min(kHighsInf, mipdata_->upper_bound));
+      mipdata_->printDisplayLine();
+      break;
+    }
 
     if (nodeLim == maxNodesPerWorkerLim &&
         checkWorkerRestartVotes(workerRestartVotes))

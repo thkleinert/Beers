@@ -67,10 +67,7 @@ void Solver::chooseAllowedParallelism(const HighsOptions& Hoptions) {
 }
 
 void Solver::setOptions(const HighsOptions& highs_options) {
-  options_.display = true;
-  if (!highs_options.output_flag | !highs_options.log_to_console)
-    options_.display = false;
-
+  options_.display = highs_options.output_flag;
   options_.log_options = &highs_options.log_options;
 
   // Debug option is already considered through log_options.log_dev_level in
@@ -1505,6 +1502,7 @@ void Solver::chooseNumberOfCorrectors() {
     double alpha = 1.0 / 112.0;
 
     double ratio = alpha * fact_effort / solv_effort;
+    if (std::isnan(ratio)) ratio = 0;
 
     // At each ipm iteration, there are up to (1+k) directions computed, where
     // k is the number of correctors. Each direction requires up (1+f) solves,
