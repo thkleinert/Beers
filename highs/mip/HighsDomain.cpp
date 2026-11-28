@@ -2367,6 +2367,15 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
       // every bound from the exact current activities, so this widens WHEN a
       // row is examined, never WHAT may be deduced.
       //
+      // The row's capacity threshold is still moved first, exactly as the
+      // guard's `continue` branch moves it.  A continuous column's infinite
+      // range never enters the threshold (boundRange is NaN there and
+      // std::max drops it), so the column's new finite range can be missing
+      // from it.  Falling through without the move left the threshold below
+      // upstream's, and markPropagateUnqueued's gate could then refuse this
+      // row and later events on it until propagate() recomputes it: deductions
+      // upstream attempts were not attempted.
+      //
       // Found on mushroom-best, whose KKT stationarity chain runs through the
       // free equality-row duals: without this, forcing even all 8466 dual
       // literals produced zero deductions.  (docs: reported in the
@@ -2397,12 +2406,12 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
           mip->row_upper_[mip->a_matrix_.index_[i]] == kHighsInf)
         updateRedundantRows(mip->a_matrix_.index_[i]);
 
-      if (deltamin <= 0 &&
-          (!markOffInfinity ||
-           activitymininf_[mip->a_matrix_.index_[i]] >= ninf_before_a)) {
+      if (deltamin <= 0) {
         movethreshold(mip->a_matrix_.value_[i],
                       capacityThreshold_[mip->a_matrix_.index_[i]]);
-        continue;
+        if (!markOffInfinity ||
+            activitymininf_[mip->a_matrix_.index_[i]] >= ninf_before_a)
+          continue;
       }
 
       if (mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf &&
@@ -2450,12 +2459,12 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
           mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf)
         updateRedundantRows(mip->a_matrix_.index_[i]);
 
-      if (deltamax >= 0 &&
-          (!markOffInfinity ||
-           activitymaxinf_[mip->a_matrix_.index_[i]] >= ninf_before_b)) {
+      if (deltamax >= 0) {
         movethreshold(mip->a_matrix_.value_[i],
                       capacityThreshold_[mip->a_matrix_.index_[i]]);
-        continue;
+        if (!markOffInfinity ||
+            activitymaxinf_[mip->a_matrix_.index_[i]] >= ninf_before_b)
+          continue;
       }
 
       if (mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf &&
@@ -2595,12 +2604,12 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
           mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf)
         updateRedundantRows(mip->a_matrix_.index_[i]);
 
-      if (deltamax >= 0 &&
-          (!markOffInfinity ||
-           activitymaxinf_[mip->a_matrix_.index_[i]] >= ninf_before_c)) {
+      if (deltamax >= 0) {
         movethreshold(mip->a_matrix_.value_[i],
                       capacityThreshold_[mip->a_matrix_.index_[i]]);
-        continue;
+        if (!markOffInfinity ||
+            activitymaxinf_[mip->a_matrix_.index_[i]] >= ninf_before_c)
+          continue;
       }
 
       if (mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf &&
@@ -2649,12 +2658,12 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
           mip->row_upper_[mip->a_matrix_.index_[i]] == kHighsInf)
         updateRedundantRows(mip->a_matrix_.index_[i]);
 
-      if (deltamin <= 0 &&
-          (!markOffInfinity ||
-           activitymininf_[mip->a_matrix_.index_[i]] >= ninf_before_d)) {
+      if (deltamin <= 0) {
         movethreshold(mip->a_matrix_.value_[i],
                       capacityThreshold_[mip->a_matrix_.index_[i]]);
-        continue;
+        if (!markOffInfinity ||
+            activitymininf_[mip->a_matrix_.index_[i]] >= ninf_before_d)
+          continue;
       }
 
       if (mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf &&
