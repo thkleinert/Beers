@@ -59,7 +59,8 @@ reaches `develop` through the merge back in step 5.
 - [ ] Configure a fresh Release build of the release branch with
       `-DBUILD_BEERS=ON -DBUILD_TESTING=ON` and build it (the commands are
       in [the development skill](.agents/skills/bilevel-development/SKILL.md)).
-- [ ] Run the full test suite, `ctest --test-dir build --output-on-failure`,
+- [ ] Run the full test suite locally (this run, not CI, is the release
+      gate), `ctest --test-dir build --output-on-failure`,
       not only the `beers` selection. Confirm the `beers_*` cases were
       registered and ran. Every test must pass.
 - [ ] Run the `mip-lp` checks the development skill asks for when the
@@ -124,8 +125,10 @@ commit in the release pull request.
 
 After the owner confirms both:
 
-- [ ] Check that CI's version check passed on the tag, and that
-      `beers --version` built from the tag prints `0.Y.0`.
+- [ ] Check out the tag, run `beers/tools/check-version-tag.sh` and
+      confirm that `beers --version` built from the tag prints `0.Y.0`.
+      CI runs the same script on a tag push; the local run is the gate, so
+      a release does not depend on CI being available.
 - [ ] Merge back: on a branch `chore/merge-back-0.Y.0` cut from
       `origin/develop`, run `git merge origin/main`. In `CHANGELOG.md` keep
       the entries that landed on `develop` since the cut under
