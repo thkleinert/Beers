@@ -7639,9 +7639,13 @@ HPresolve::Result HPresolve::checkOriginalModelBounds() {
   // and before the call to HPresolveInitialSweep::run and
   // HPresolve::initialRowAndColPresolve
   const bool is_mip = mipsolver != nullptr;
-  assert(!is_mip || model->integrality_.size());
+  // A model with complementarity pairs and no integer column reaches the
+  // MIP solver with an empty integrality vector: nothing to round.
+  const bool has_integrality = !model->integrality_.empty();
+  assert(!is_mip || has_integrality || hasComplementarity());
   for (HighsInt iCol = 0; iCol < model->num_col_; iCol++) {
-    if (is_mip && model->integrality_[iCol] != HighsVarType::kContinuous) {
+    if (is_mip && has_integrality &&
+        model->integrality_[iCol] != HighsVarType::kContinuous) {
       // Perform integer rounding of bounds on integer variables
       model->col_lower_[iCol] =
           std::ceil(model->col_lower_[iCol] - primal_feastol);
