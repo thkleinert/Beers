@@ -78,6 +78,9 @@ git.
   them, and the leader bound tightening rounds the integer bounds it writes;
   three instances were wrongly declared infeasible under `mip-lp` (#166).
 - `--help` no longer lists the unreachable exit code 5 (#122).
+- Domain propagation moves a row's capacity threshold when a bound change
+  takes the row's activity off infinity; plain MIPs mark such rows exactly
+  as HiGHS does (#169).
 
 ### Removed
 
