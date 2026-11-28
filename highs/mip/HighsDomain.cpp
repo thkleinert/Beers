@@ -2568,6 +2568,11 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
   }
 
   const BoundMoveDelta movedelta(oldbound, newbound, -kHighsInf);
+  // The INFINITY-REMOVAL MARK below runs on models with complementarity
+  // pairs only: without pairs a row is marked (and its capacity threshold
+  // moved) exactly as upstream does.
+  const bool markOffInfinity = !mip->bilevel_.pairs.empty() ||
+                               !mip->bilevel_.row_pairs.empty();
   // updateThresholdLbChange's entry-independent part, evaluated once, on
   // the first entry that needs it: a tightening moves no threshold.
   const bool thr_on = newbound != col_upper_[col];
@@ -2639,7 +2644,8 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
         dualFixProbingPropagation.updateLhsRedundant(mip->a_matrix_.index_[i]);
 
       if (deltamin <= 0 &&
-          activitymininf_[mip->a_matrix_.index_[i]] >= ninf_before_a) {
+          (!markOffInfinity ||
+           activitymininf_[mip->a_matrix_.index_[i]] >= ninf_before_a)) {
         movethreshold(mip->a_matrix_.value_[i],
                       capacityThreshold_[mip->a_matrix_.index_[i]]);
         continue;
@@ -2694,7 +2700,8 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
         dualFixProbingPropagation.updateRhsRedundant(mip->a_matrix_.index_[i]);
 
       if (deltamax >= 0 &&
-          activitymaxinf_[mip->a_matrix_.index_[i]] >= ninf_before_b) {
+          (!markOffInfinity ||
+           activitymaxinf_[mip->a_matrix_.index_[i]] >= ninf_before_b)) {
         movethreshold(mip->a_matrix_.value_[i],
                       capacityThreshold_[mip->a_matrix_.index_[i]]);
         continue;
@@ -2788,6 +2795,9 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
   }
 
   const BoundMoveDelta movedelta(oldbound, newbound, kHighsInf);
+  // Pair models only, as in updateActivityLbChange.
+  const bool markOffInfinity = !mip->bilevel_.pairs.empty() ||
+                               !mip->bilevel_.row_pairs.empty();
   // updateThresholdUbChange's entry-independent part, evaluated once, on
   // the first entry that needs it: a tightening moves no threshold.
   const bool thr_on = newbound != col_lower_[col];
@@ -2840,7 +2850,8 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
         dualFixProbingPropagation.updateRhsRedundant(mip->a_matrix_.index_[i]);
 
       if (deltamax >= 0 &&
-          activitymaxinf_[mip->a_matrix_.index_[i]] >= ninf_before_c) {
+          (!markOffInfinity ||
+           activitymaxinf_[mip->a_matrix_.index_[i]] >= ninf_before_c)) {
         movethreshold(mip->a_matrix_.value_[i],
                       capacityThreshold_[mip->a_matrix_.index_[i]]);
         continue;
@@ -2896,7 +2907,8 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
         dualFixProbingPropagation.updateLhsRedundant(mip->a_matrix_.index_[i]);
 
       if (deltamin <= 0 &&
-          activitymininf_[mip->a_matrix_.index_[i]] >= ninf_before_d) {
+          (!markOffInfinity ||
+           activitymininf_[mip->a_matrix_.index_[i]] >= ninf_before_d)) {
         movethreshold(mip->a_matrix_.value_[i],
                       capacityThreshold_[mip->a_matrix_.index_[i]]);
         continue;
