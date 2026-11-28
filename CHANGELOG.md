@@ -26,6 +26,8 @@ git.
 - Every feature switch is a `bilevel_*` solver option; retired environment
   variables stop the run with an error that names the replacement (#63).
 - Project website (#97).
+- Release procedure in `RELEASING.md`, this changelog, and the website's
+  release notes read from it (#167).
 
 ### Changed
 
