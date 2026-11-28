@@ -731,12 +731,27 @@ namespace beers
             restore_threads = true;
           }
       }
+      // The HiGHS MIP solver searches in parallel unless parallel=off.  A MIP
+      // solved here searches in parallel only under parallel=on, the value
+      // the bilevel driver's tree switch sets: under choose, the default and
+      // a PADM block's value, it searches with one worker.
+      bool restore_parallel = false;
+      if (!restore_threads && m.getLp().isMip())
+        {
+          m.getOptionValue("parallel", saved_parallel);
+          if (saved_parallel == kHighsChooseString)
+            {
+              m.setOptionValue("parallel", kHighsOffString);
+              restore_parallel = true;
+            }
+        }
       const HighsStatus rc = m.run();
       if (restore_threads)
         {
           m.setOptionValue("threads", (HighsInt)1);
           m.setOptionValue("parallel", saved_parallel);
         }
+      if (restore_parallel) m.setOptionValue("parallel", saved_parallel);
       // An exception that escaped the MIP solver ended it with kSolveError
       // (solveMip catches it and logs its message as an error): it is no
       // verdict on the model, so it leaves this call as the exception it
