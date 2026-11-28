@@ -1907,18 +1907,22 @@ if(BUILD_BEERS)
   target_compile_features(beers-test-node-relaxation-seam PRIVATE cxx_std_17)
   set_target_properties(beers-test-node-relaxation-seam PROPERTIES
     UNITY_BUILD OFF)
-  # The leaves case (the last instance) needs accepted unattained leaves
-  # with an unfixed integer column under the handicapped relaxation:
-  # hp1.dat-100 mip-lp with the standard root has them (10 leaves, 15
-  # recoveries); T1-6-2 had them only with the built-in simplex in its
-  # solver objects.
+  # The parallel case (the second instance) needs an asynchronous tree that
+  # arms at four threads under both handicap sets, the leaves case (the
+  # last instance) accepted unattained leaves with an unfixed integer column
+  # under the handicapped relaxation.  pet5.dat-100 mip-lp has both: 2400 to
+  # 25000 nodes and four clones in every parallel run, and with the standard
+  # root 11 such leaves and 14 recoveries.  hp1.dat-100 had both before
+  # HiGHS 1.16; since then its tree with trial solves has 137 nodes, too few
+  # to arm, and it has no such leaf.  T1-6-2 had the leaves only with the
+  # built-in simplex in its solver objects.
   foreach(_case transparency correctness parallel restart)
     add_test(NAME beers_node_relaxation_seam_${_case}
       COMMAND beers-test-node-relaxation-seam ${_case}
         "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-10-20-20-4"
-        "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/hp1.dat-100"
+        "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/pet5.dat-100"
         "${BEERS_INSTANCE_ROOT}/benchmark-mixed-integer/bmilplib_110_10"
-        "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/hp1.dat-100"
+        "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/pet5.dat-100"
         standard-root)
     set_tests_properties(beers_node_relaxation_seam_${_case} PROPERTIES
       TIMEOUT 900)
