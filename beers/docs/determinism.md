@@ -633,14 +633,19 @@ one L3 group; pin-node-lp report on the auxiliary-LP clock):
   presolve what is left of it (`Highs::setPresolveWorkLimit`); the
   presolve stops at its next limit check past it, as the reduction limit
   stops it, and the partially reduced LP then stops on work in the simplex.
+  The initial sweep runs under the limit too and books each entry it
+  removes as a link and an unlink; it cannot stop between its reductions,
+  so the limit is checked right after it and a presolve overshoots its
+  limit by at most one sweep.
 - Unmarked instances (the MIP's node-LP route, the λ-cleanup lane, the setup
   LPs created elsewhere) keep the synthetic ticks: the 2026-11-15 tick-clock follow-up rejected a PRICE
   term on the node route because it moved every node budget.
 - ctest `beers_aux_lp_work` (`TestAuxLpWork.cpp`): an LP that presolve
   reduces to empty books its presolve and postsolve on a marked instance and
   only its ticks on an unmarked one; a work limit inside the presolve stops
-  it (status work limit, a quarter of its edits done); without presolve the
-  scans are booked.
+  it (status work limit, a quarter of its edits done), also right after the
+  initial sweep (the sweep's edits booked, the reduced LP's optimum
+  unchanged); without presolve the scans are booked.
 
 ## Calibration
 
