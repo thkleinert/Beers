@@ -33,9 +33,10 @@
 #include "mip/HighsObjectiveFunction.h"
 #include "beers/mip/HighsSdRootAggregate.h"
 #include "mip/MipTimer.h"
+#include "presolve/HPresolveInitialSweep.h"
+#include "presolve/HPresolveUtils.h"
 #include "presolve/HighsPostsolveStack.h"
 #include "presolve/PresolveTimer.h"
-#include "test_kkt/DevKkt.h"
 #include "util/HFactor.h"
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"
@@ -43,8 +44,6 @@
 #include "util/HighsMemoryAllocation.h"
 #include "util/HighsSplay.h"
 #include "util/HighsUtils.h"
-
-#define ENABLE_SPARSIFY_FOR_LP 0
 
 #define HPRESOLVE_CHECKED_CALL(presolveCall)            \
   do {                                                  \
@@ -509,7 +508,6 @@ void HPresolve::setInput(HighsLp& model_, const HighsOptions& options_,
                 "HPresolve::setInput reductionLimit = %d\n",
                 static_cast<int>(this->reductionLimit));
   }
-  this->in_initial_sweep_ = false;
   // last_reduction_ is used to identify when HPresolve::checkLimits
   // is called for the first time following a reduction
   this->last_reduction_ = 0;
@@ -519,6 +517,7 @@ void HPresolve::setInput(HighsLp& model_, const HighsOptions& options_,
 void HPresolve::setInput(HighsMipSolver& mipsolver,
                          const HighsInt presolve_reduction_limit) {
   this->mipsolver = &mipsolver;
+  presolveCliqueTable.rebuild(mipsolver.mipdata_->cliquetable);
 
   // Orig-space mask of the follower's free duals (complFreeDualUbPass),
   // read from orig_model_ -- never from the presolved copy -- and refused
@@ -550,6 +549,9 @@ void HPresolve::setInput(HighsMipSolver& mipsolver,
     mipsolver.mipdata_->presolvedModel.col_upper_ =
         mipsolver.mipdata_->getDomain().col_upper_;
   }
+
+  mipsolver.mipdata_->implications.resize(mipsolver.numCol(),
+                                          mipsolver.numRow());
 
   setInput(mipsolver.mipdata_->presolvedModel, *mipsolver.options_mip_,
            presolve_reduction_limit, &mipsolver.timer_);
@@ -608,6 +610,9 @@ bool HPresolve::okSetupPresolveDataStructures() {
   // call to shrinkProblem
   numDeletedCols = 0;
   numDeletedRows = 0;
+  // number of equations checked by the single-equation extension of dual
+  // fixing
+  numSingleEquationChecked = 0;
   // Need to reset current number of deleted rows and columns in logging
   analysis_.resetNumDeleted();
 
@@ -711,6 +716,23 @@ bool HPresolve::isUpperStrictlyImplied(HighsInt col, double* tolerance) const {
                   (tolerance != nullptr ? *tolerance : primal_feastol));
 }
 
+bool HPresolve::isStrictlyImpliedForDual(HighsInt col,
+                                         bool isLowerBound) const {
+  // checks whether the lower (upper) bound of a column is strictly implied by
+  // the rows; then the bound is never active, the reduced cost of the column
+  // cannot be positive (negative), and the dual constraint of the column has
+  // the side sum_i a_ij y_i >= (<=) c_j. for singleton columns, a bound that
+  // is implied within the primal feasibility tolerance suffices.
+  double impliedMargin = colsize[col] != 1 ? primal_feastol : -primal_feastol;
+  return isLowerBound ? isLowerStrictlyImplied(col, &impliedMargin)
+                      : isUpperStrictlyImplied(col, &impliedMargin);
+}
+
+bool HPresolve::isBinary(HighsInt col) const {
+  return model->integrality_[col] == HighsVarType::kInteger &&
+         model->col_lower_[col] == 0.0 && model->col_upper_[col] == 1.0;
+}
+
 bool HPresolve::isImpliedFree(HighsInt col) const {
   return isLowerImplied(col) && isUpperImplied(col);
 }
@@ -801,20 +823,16 @@ bool HPresolve::isImpliedEquationAtLower(HighsInt row) const {
   // if the implied lower bound on a row dual is strictly positive then the row
   // is an implied equation (using its lower bound) due to complementary
   // slackness
-  bool isLbndPositive =
-      implRowDualLower[row] > options->dual_feasibility_tolerance;
-  assert(!isLbndPositive || model->row_lower_[row] != -kHighsInf);
-  return isLbndPositive;
+  return model->row_lower_[row] != -kHighsInf &&
+         implRowDualLower[row] > options->dual_feasibility_tolerance;
 }
 
 bool HPresolve::isImpliedEquationAtUpper(HighsInt row) const {
   // if the implied upper bound on a row dual is strictly negative then the row
   // is an implied equation (using its upper bound) due to complementary
   // slackness
-  bool isUbndNegative =
-      implRowDualUpper[row] < -options->dual_feasibility_tolerance;
-  assert(!isUbndNegative || model->row_upper_[row] != kHighsInf);
-  return isUbndNegative;
+  return model->row_upper_[row] != kHighsInf &&
+         implRowDualUpper[row] < -options->dual_feasibility_tolerance;
 }
 
 HPresolve::StatusResult HPresolve::isImpliedIntegral(HighsInt col) {
@@ -875,11 +893,8 @@ HPresolve::StatusResult HPresolve::isImpliedIntegral(HighsInt col) {
                      primal_feastol);
       // check if modification is large enough
       if (std::abs(model->row_upper_[nz.index()] - rUpper) >
-          options->small_matrix_value) {
-        // update right-hand side and mark row as changed
-        model->row_upper_[nz.index()] = rUpper;
-        markChangedRow(nz.index());
-      }
+          options->small_matrix_value)
+        changeRowUpper(nz.index(), rUpper);
     }
     if (model->row_lower_[nz.index()] != -kHighsInf) {
       // left-hand side: scale, round up and unscale again
@@ -889,11 +904,8 @@ HPresolve::StatusResult HPresolve::isImpliedIntegral(HighsInt col) {
                     primal_feastol);
       // check if modification is large enough
       if (std::abs(model->row_lower_[nz.index()] - rLower) >
-          options->small_matrix_value) {
-        // update left-hand side and mark row as changed
-        model->row_lower_[nz.index()] = rLower;
-        markChangedRow(nz.index());
-      }
+          options->small_matrix_value)
+        changeRowLower(nz.index(), rLower);
     }
   }
 
@@ -1003,78 +1015,99 @@ HPresolve::StatusResult HPresolve::convertImpliedInteger(HighsInt col,
       ++rowsizeImplInt[nonzero.index()];
   }
 
+  // Potentially strengthen existing bound using implied bounds
+  // If not done then there may be a stronger fractional
+  // implied bound for a non-continuous column, which causes
+  // errors in rules downstream that assume integrality.
+  // changeColBounds will perform rounding
+  double newLower = model->col_lower_[col];
+  double newUpper = model->col_upper_[col];
+  if (implColLower[col] > newLower + primal_feastol)
+    newLower = implColLower[col];
+  if (implColUpper[col] < newUpper - primal_feastol)
+    newUpper = implColUpper[col];
   // round and update bounds
-  return StatusResult(
-      changeColBounds(col, model->col_lower_[col], model->col_upper_[col]));
+  return StatusResult(changeColBounds(col, newLower, newUpper));
 }
 
 void HPresolve::chooseRules() {
   const bool silent = silentLog();
+  // By default all presolve rules are allowed
   this->allow_rule_.assign(kPresolveRuleCount, true);
-  std::vector<HighsBool> presolve_light_rule_off(kPresolveRuleCount, false);
-  const bool presolve_light = options->presolve_light == kHighsOnString;
-  if (presolve_light) {
-    // Define the rules not used in presolve_light mode
-    presolve_light_rule_off[kPresolveRuleDependentEquations] = true;
-    presolve_light_rule_off[kPresolveRuleDependentFreeCols] = true;
-    presolve_light_rule_off[kPresolveRuleAggregator] = true;
-    presolve_light_rule_off[kPresolveRuleParallelRowsAndCols] = true;
-    presolve_light_rule_off[kPresolveRuleSparsify] = true;
-    presolve_light_rule_off[kPresolveRuleProbing] = true;
-    presolve_light_rule_off[kPresolveRuleEnumeration] = true;
-    presolve_light_rule_off[kPresolveRuleDualFixing] = true;
-    presolve_light_rule_off[kPresolveRuleColStuffing] = true;
-  }
+
+  // All rules can be switched off, although the most fundamental can
+  // only be switched off in initial sweep
+  auto allowedOffInInitialSweep = [&](const HighsInt rule_type) {
+    if (rule_type == kPresolveRuleEmptyRow) return true;
+    if (rule_type == kPresolveRuleSingletonRow) return true;
+    if (rule_type == kPresolveRuleRedundantRow) return true;
+    if (rule_type == kPresolveRuleEmptyCol) return true;
+    if (rule_type == kPresolveRuleFixedCol) return true;
+    return false;
+  };
+
+  auto logRule = [&](const HighsInt rule_type) {
+    highsLogUser(options->log_options, HighsLogType::kInfo,
+                 " %1s Rule %2d (set bit %2d = %7d): %s\n",
+                 allowedOffInInitialSweep(rule_type) ? "*" : " ",
+                 int(rule_type), int(rule_type), int(1 << rule_type),
+                 utilPresolveRuleTypeToString(rule_type).c_str());
+  };
 
   if (!silent && options->log_dev_level) {
     // State which rules can be off, and what bit to set
     highsLogUser(options->log_options, HighsLogType::kInfo,
                  "Permitted suppression of presolve rules via "
                  "presolve_rule_off option:\n");
-    HighsInt bit =
-        std::pow(int(2), static_cast<int>(kPresolveRuleFirstAllowOff));
-    for (HighsInt rule_type = kPresolveRuleFirstAllowOff;
-         rule_type < kPresolveRuleCount; rule_type++) {
-      // This is a rule that can be switched off
-      highsLogUser(options->log_options, HighsLogType::kInfo,
-                   "   Rule %2d (set bit %2d = %6d): %s\n", int(rule_type),
-                   int(rule_type), int(bit),
-                   utilPresolveRuleTypeToString(rule_type).c_str());
-      bit *= 2;
-    }
+    for (HighsInt rule_type = kPresolveRuleMin; rule_type < kPresolveRuleCount;
+         rule_type++)
+      logRule(rule_type);
+    highsLogUser(options->log_options, HighsLogType::kInfo,
+                 " * Only in initial sweep\n");
   }
-  if (options->presolve_rule_off || presolve_light) {
-    // Some presolve rules are off or presolve_light mode is being used
+
+  if (options->presolve_light == kHighsOnString) {
+    // Switch off the rules not used in presolve_light mode
+    allow_rule_[kPresolveRuleDominatedCol] = false;
+    allow_rule_[kPresolveRuleDependentEquations] = false;
+    allow_rule_[kPresolveRuleDependentFreeCols] = false;
+    allow_rule_[kPresolveRuleAggregator] = false;
+    allow_rule_[kPresolveRuleParallelRowsAndCols] = false;
+    allow_rule_[kPresolveRuleSparsify] = false;
+    allow_rule_[kPresolveRuleProbing] = false;
+    allow_rule_[kPresolveRuleEnumeration] = false;
+    allow_rule_[kPresolveRuleDualFixing] = false;
+    allow_rule_[kPresolveRuleZeroCostSingleton] = false;
+    allow_rule_[kPresolveRuleColStuffing] = false;
+    allow_rule_[kPresolveRuleFourierMotzkin] = false;
+  }
+
+  if (options->presolve_rule_off) {
+    // Some presolve rules are off
     //
     // Transform options->presolve_rule_off into logical settings in
     // allow_rule_[*], commenting on the rules switched off
-    if (!presolve_light && !silent)
+    if (!silent)
       highsLogUser(options->log_options, HighsLogType::kInfo,
-                   "Presolve rules not allowed:\n");
-    HighsInt bit = 1;
+                   "Presolve rules switched off:\n");
+    bool off_in_initial_sweep = false;
     for (HighsInt rule_type = kPresolveRuleMin; rule_type < kPresolveRuleCount;
          rule_type++) {
+      HighsInt bit = 1 << rule_type;
       // Identify whether this rule is allowed
-      const bool rule_off = (options->presolve_rule_off & bit) ||
-                            presolve_light_rule_off[rule_type];
-      // presolve_rule_off_allow_all lets the mask also switch off the normally
-      // always-on rules (index < kPresolveRuleFirstAllowOff): needed to make
-      // presolve OBJECTIVE-INDEPENDENT, since a couple of those always-on rules
-      // (EmptyCol, DominatedCol) make objective-dependent fixings that are
-      // invalid when a reduced model is later re-solved with a different
-      // objective.  Rules that honour allow_rule_ (emptyCol / detectDominatedCol)
-      // then observe the off bit.
-      if (rule_type >= kPresolveRuleFirstAllowOff ||
+      if (!(options->presolve_rule_off & bit)) continue;
+      // presolve_rule_off_allow_all lets the mask also switch off the
+      // dominated column rule, and the empty column rule beyond the initial
+      // sweep (see emptyCol): needed to make presolve OBJECTIVE-INDEPENDENT,
+      // since both make objective-dependent fixings that are invalid when a
+      // reduced model is later re-solved with a different objective.
+      if (rule_type != kPresolveRuleDominatedCol ||
           options->presolve_rule_off_allow_all) {
-        // This is a rule that can be switched off
-        allow_rule_[rule_type] = !rule_off;
-        // Possibly comment positively if it is off
-        if (rule_off && !presolve_light && !silent)
-          highsLogUser(options->log_options, HighsLogType::kInfo,
-                       "   Rule %2d (set bit %2d = %6d): %s\n", int(rule_type),
-                       int(rule_type), int(bit),
-                       utilPresolveRuleTypeToString(rule_type).c_str());
-      } else if (rule_off) {
+        off_in_initial_sweep =
+            allowedOffInInitialSweep(rule_type) || off_in_initial_sweep;
+        allow_rule_[rule_type] = false;
+        if (!silent) logRule(rule_type);
+      } else {
         // This is a rule that cannot be switched off so, if an
         // attempt is made, don't allow it to be off and possibly
         // comment negatively
@@ -1083,13 +1116,47 @@ void HPresolve::chooseRules() {
                        "Cannot disallow rule %2d (bit %2d = %5d): %s\n",
                        int(rule_type), int(rule_type), int(bit),
                        utilPresolveRuleTypeToString(rule_type).c_str());
-        // Check that we're not here because presolve_light mode is
-        // being used
-        assert(!presolve_light_rule_off[rule_type]);
       }
-      bit *= 2;
+    }
+    if (!silent && off_in_initial_sweep)
+      highsLogUser(options->log_options, HighsLogType::kInfo,
+                   " * Only in initial sweep\n");
+  }
+
+  may_require_basis_postsolve_ = false;
+  may_require_primal_dual_postsolve_ = false;
+  if (mipsolver == nullptr) {
+    // Record whether one or both of basis and primal-dual postsolve
+    // may be required, and switch off rules that are correspondingly
+    // incompatible
+    if (mayRequireBasisPostsolve(options)) {
+      may_require_basis_postsolve_ = true;
+      // Cannot use sparsify or any parallel row rule using
+      // EqualityRowAddition(s). Latter are avoided logically in
+      // HPresolve::detectParallelRowsAndCols
+      allow_rule_[kPresolveRuleSparsify] = false;
+    }
+    if (mayRequirePrimalDualPostsolve(options)) {
+      may_require_primal_dual_postsolve_ = true;
+      // Cannot use weakly dominated column rule (see
+      // test-weakly-dominated-column-primal-dual-postsolve)
+      allow_rule_[kPresolveRuleWeaklyDominatedCol] = false;
+      // Cannot use kPresolveRuleDualFixing rule (see
+      // test-dual-fixing-primal-dual-postsolve)
+      allow_rule_[kPresolveRuleDualFixing] = false;
+    }
+    if (may_require_basis_postsolve_ || may_require_primal_dual_postsolve_) {
+      // Cannot use dominated column rule for either basis or
+      // primal-dual postsolve (see issue-3342)
+      allow_rule_[kPresolveRuleDominatedCol] = false;
     }
   }
+  // If dominated column rule is off, weakly dominated column rule
+  // isn't currently considered, because checks for weakly dominated
+  // columns are currently only in HPresolve::detectDominatedCol, but
+  // this makes it explicit
+  if (!allow_rule_[kPresolveRuleDominatedCol])
+    allow_rule_[kPresolveRuleWeaklyDominatedCol] = false;
 }
 
 void HPresolve::link(HighsInt pos) {
@@ -1112,13 +1179,16 @@ void HPresolve::link(HighsInt pos) {
   highs_splay_link(pos, rowroot[Arow[pos]], get_row_left, get_row_right,
                    get_row_key);
 
-  impliedRowBounds.add(Arow[pos], Acol[pos], Avalue[pos]);
-  impliedDualRowBounds.add(Acol[pos], Arow[pos], Avalue[pos]);
   ++rowsize[Arow[pos]];
   if (model->integrality_[Acol[pos]] == HighsVarType::kInteger)
     ++rowsizeInteger[Arow[pos]];
   else if (model->integrality_[Acol[pos]] == HighsVarType::kImplicitInteger)
     ++rowsizeImplInt[Arow[pos]];
+
+  if (colsize[Acol[pos]] == 1)
+    ++rowsizeSingleton[Arow[pos]];
+  else if (colsize[Acol[pos]] == 2)
+    --rowsizeSingleton[Arow[Anext[pos]]];
 }
 
 void HPresolve::unlink(HighsInt pos) {
@@ -1142,8 +1212,6 @@ void HPresolve::unlink(HighsInt pos) {
       singletonColumns.push_back(Acol[pos]);
     else
       markChangedCol(Acol[pos]);
-
-    impliedDualRowBounds.remove(Acol[pos], Arow[pos], Avalue[pos]);
   }
 
   auto get_row_left = [&](HighsInt pos) -> HighsInt& { return ARleft[pos]; };
@@ -1157,23 +1225,20 @@ void HPresolve::unlink(HighsInt pos) {
   else if (model->integrality_[Acol[pos]] == HighsVarType::kImplicitInteger)
     --rowsizeImplInt[Arow[pos]];
 
+  if (colsize[Acol[pos]] == 0)
+    --rowsizeSingleton[Arow[pos]];
+  else if (colsize[Acol[pos]] == 1)
+    ++rowsizeSingleton[Arow[colhead[Acol[pos]]]];
+
   if (!rowDeleted[Arow[pos]]) {
     if (rowsize[Arow[pos]] == 1)
       singletonRows.push_back(Arow[pos]);
     else
       markChangedRow(Arow[pos]);
-    impliedRowBounds.remove(Arow[pos], Acol[pos], Avalue[pos]);
   }
 
-  // remove implied bounds on row duals that where implied by this column's dual
-  // constraint
-  resetRowDualImpliedBoundsDerivedFromCol(Acol[pos]);
-
-  // remove implied bounds on columns that where implied by this row
-  resetColImpliedBoundsDerivedFromRow(Arow[pos]);
-
-  // modifications to row invalidate lifting opportunities
-  clearLiftingOpportunities(Arow[pos]);
+  matrixNonZeroChanged(Arow[pos], Acol[pos], Avalue[pos], 0.0,
+                       rowDeleted[Arow[pos]], colDeleted[Acol[pos]]);
 
   // remove non-zero
   Avalue[pos] = 0;
@@ -1187,7 +1252,7 @@ void HPresolve::markChangedRow(HighsInt row) {
     changedRowIndices.push_back(row);
     changedRowFlag[row] = true;
   }
-  singleEquationChecked[row] = false;
+  resetSingleEquationChecked(row);
 }
 
 void HPresolve::markChangedCol(HighsInt col) {
@@ -1196,22 +1261,23 @@ void HPresolve::markChangedCol(HighsInt col) {
     changedColIndices.push_back(col);
     changedColFlag[col] = true;
   }
+  for (const auto& nz : getColumnVector(col))
+    if (!resetSingleEquationChecked(nz.index())) break;
+}
+
+bool HPresolve::resetSingleEquationChecked(HighsInt row) {
+  // clears the flag of the row and returns whether any row is still flagged
+  if (singleEquationChecked[row]) {
+    singleEquationChecked[row] = false;
+    --numSingleEquationChecked;
+  }
+  return numSingleEquationChecked > 0;
 }
 
 double HPresolve::getMaxAbsColVal(HighsInt col) const {
   double maxVal = 0.0;
-
-  if (this->in_initial_sweep_) {
-    for (HighsInt iEl = model->a_matrix_.start_[col];
-         iEl < model->a_matrix_.start_[col + 1]; iEl++) {
-      double value = model->a_matrix_.value_[iEl];
-      maxVal = std::max(std::abs(value), maxVal);
-    }
-  } else {
-    for (const auto& nz : getColumnVector(col))
-      maxVal = std::max(std::abs(nz.value()), maxVal);
-  }
-
+  for (const auto& nz : getColumnVector(col))
+    maxVal = std::max(std::abs(nz.value()), maxVal);
   return maxVal;
 }
 
@@ -1236,15 +1302,11 @@ bool HPresolve::checkUpdateRowDualImpliedBounds(HighsInt col,
   // right hand side -cost which becomes a >= constraint with side +cost.
   // Furthermore, we can ignore strictly redundant primal
   // column bounds and treat them as if they are infinite
-  double impliedMargin = colsize[col] != 1 ? primal_feastol : -primal_feastol;
+  double myDualRowLower =
+      isStrictlyImpliedForDual(col, true) ? model->col_cost_[col] : -kHighsInf;
 
-  double myDualRowLower = isLowerStrictlyImplied(col, &impliedMargin)
-                              ? model->col_cost_[col]
-                              : -kHighsInf;
-
-  double myDualRowUpper = isUpperStrictlyImplied(col, &impliedMargin)
-                              ? model->col_cost_[col]
-                              : kHighsInf;
+  double myDualRowUpper =
+      isStrictlyImpliedForDual(col, false) ? model->col_cost_[col] : kHighsInf;
 
   if (dualRowLower != nullptr) *dualRowLower = myDualRowLower;
   if (dualRowUpper != nullptr) *dualRowUpper = myDualRowUpper;
@@ -1492,6 +1554,139 @@ void HPresolve::resetRowDualImpliedBoundsDerivedFromCol(HighsInt col) {
   }
 }
 
+void HPresolve::resetRowDualImpliedBoundsIfDualSideLost(HighsInt col,
+                                                        bool isLowerBound) {
+  // while the column's lower (upper) bound is strictly implied, the dual
+  // constraint of the column has the side sum_i a_ij y_i >= (<=) c_j, which
+  // yields lower (upper) bounds on y_i for positive coefficients and upper
+  // (lower) bounds for negative coefficients. the side >= (<=) is lost when
+  // the lower (upper) bound is no longer strictly implied, i.e. when it is
+  // tightened such that it may become active, or when the implied lower (upper)
+  // bound from the rows is relaxed. then the implied row dual bounds derived
+  // from the lost side are reset.
+  if (isStrictlyImpliedForDual(col, isLowerBound)) return;
+  if (implRowDualSourceByCol[col].empty()) return;
+  // walk the column rather than implRowDualSourceByCol[col], since the sign of
+  // the coefficient is needed and looking it up with findNonzero would splay
+  // the row, which invalidates a traversal of the row by a caller
+  for (const HighsSliceNonzero& nonzero : getColumnVector(col)) {
+    HighsInt row = nonzero.index();
+    if ((nonzero.value() > 0) == isLowerBound) {
+      if (rowDualLowerSource[row] == col)
+        changeImplRowDualLower(row, -kHighsInf, -1);
+    } else {
+      if (rowDualUpperSource[row] == col)
+        changeImplRowDualUpper(row, kHighsInf, -1);
+    }
+  }
+}
+
+void HPresolve::matrixNonZeroChanged(HighsInt row, HighsInt col, double oldCoef,
+                                     double newCoef, bool rowIsDeleted,
+                                     bool colIsDeleted) {
+  if (!colIsDeleted) {
+    // update dual activity; relaxed activity bound invalidates derived implied
+    // bounds
+    if (!impliedDualRowBounds.implBndsValidAfterCoefChange(col, row, oldCoef,
+                                                           newCoef))
+      resetRowDualImpliedBoundsDerivedFromCol(col);
+    // not relaxed; only reset if sourced from this column
+    else if (rowDualLowerSource[row] == col || rowDualUpperSource[row] == col)
+      resetRowDualImpliedBounds(row, col);
+  } else {
+    // col is deleted; unconditionally reset derived implied bounds
+    resetRowDualImpliedBoundsDerivedFromCol(col);
+  }
+
+  if (!rowIsDeleted) {
+    // update primal activity; relaxed activity bound invalidates derived
+    // implied bounds
+    if (!impliedRowBounds.implBndsValidAfterCoefChange(row, col, oldCoef,
+                                                       newCoef))
+      resetColImpliedBoundsDerivedFromRow(row);
+    // not relaxed; only reset if sourced from this row
+    else if (colLowerSource[col] == row || colUpperSource[col] == row)
+      resetColImpliedBounds(col, row);
+  } else {
+    // row is deleted; unconditionally reset derived implied bounds
+    resetColImpliedBoundsDerivedFromRow(row);
+  }
+
+  // modifications to row invalidate lifting opportunities
+  clearLiftingOpportunities(row);
+
+  // inform implication table about row modification
+  if (mipsolver != nullptr) mipsolver->mipdata_->implications.rowModified(row);
+}
+
+void HPresolve::changeRowLower(HighsInt row, double newLower,
+                               bool skipRowDualUpdate) {
+  double oldLower = model->row_lower_[row];
+  if (oldLower == newLower) return;
+  model->row_lower_[row] = newLower;
+
+  if (!skipRowDualUpdate) {
+    if (oldLower == -kHighsInf && newLower != -kHighsInf) {
+      // row gained a finite lower bound: dual upper bound loosens from 0
+      // to kHighsInf, so implied dual bounds derived through columns in
+      // this row may be stale (too tight) and must be reset
+      changeRowDualUpper(row, kHighsInf);
+      for (const HighsSliceNonzero& nz : getRowVector(row))
+        resetRowDualImpliedBoundsDerivedFromCol(nz.index());
+    } else if (oldLower != -kHighsInf && newLower == -kHighsInf) {
+      // row lost its finite lower bound: dual upper bound tightens from
+      // kHighsInf to 0; existing implied dual bounds remain valid and new
+      // tightening opportunities are picked up by updateRowDualImpliedBounds
+      changeRowDualUpper(row, 0.0);
+    }
+  }
+
+  // tightening preserves validity of column implied bounds; only reset on
+  // loosening
+  if (newLower < oldLower) resetColImpliedBoundsDerivedFromRow(row);
+  if (mipsolver != nullptr) mipsolver->mipdata_->implications.rowModified(row);
+  markChangedRow(row);
+}
+
+void HPresolve::changeRowUpper(HighsInt row, double newUpper,
+                               bool skipRowDualUpdate) {
+  double oldUpper = model->row_upper_[row];
+  if (oldUpper == newUpper) return;
+  model->row_upper_[row] = newUpper;
+
+  if (!skipRowDualUpdate) {
+    if (oldUpper == kHighsInf && newUpper != kHighsInf) {
+      // row gained a finite upper bound: dual lower bound loosens from 0
+      // to -kHighsInf, so implied dual bounds derived through columns in
+      // this row may be stale (too tight) and must be reset
+      changeRowDualLower(row, -kHighsInf);
+      for (const HighsSliceNonzero& nz : getRowVector(row))
+        resetRowDualImpliedBoundsDerivedFromCol(nz.index());
+    } else if (oldUpper != kHighsInf && newUpper == kHighsInf) {
+      // row lost its finite upper bound: dual lower bound tightens from
+      // -kHighsInf to 0; existing implied dual bounds remain valid and new
+      // tightening opportunities are picked up by updateRowDualImpliedBounds
+      changeRowDualLower(row, 0.0);
+    }
+  }
+
+  // tightening preserves validity of column implied bounds; only reset on
+  // loosening
+  if (newUpper > oldUpper) resetColImpliedBoundsDerivedFromRow(row);
+  if (mipsolver != nullptr) mipsolver->mipdata_->implications.rowModified(row);
+  markChangedRow(row);
+}
+
+void HPresolve::addToRowLower(HighsInt row, const HighsCDouble& delta) {
+  if (model->row_lower_[row] == -kHighsInf) return;
+  changeRowLower(row, static_cast<double>(model->row_lower_[row] + delta));
+}
+
+void HPresolve::addToRowUpper(HighsInt row, const HighsCDouble& delta) {
+  if (model->row_upper_[row] == kHighsInf) return;
+  changeRowUpper(row, static_cast<double>(model->row_upper_[row] + delta));
+}
+
 HighsInt HPresolve::findNonzero(HighsInt row, HighsInt col) {
   if (complTimingEnabled) ++complTiming.nFindNonzero;
   if (rowroot[row] == -1) return -1;
@@ -1517,7 +1712,7 @@ HPresolve::Result HPresolve::shrinkProblem(
   //
   // If HPresolve::shrinkProblem has been called before setting up the
   // full presolve data structures - implying that presolve has
-  // terminated in HPresolve::initialSweep, when the model is
+  // terminated in HPresolveInitialSweep::run, when the model is
   // up-to-date, so no shrinkage is required
   if (!hasPresolveDataStructures()) return Result::kOk;
   // Release resolved pairs before compressing indices, so that surviving
@@ -1577,6 +1772,8 @@ HPresolve::Result HPresolve::shrinkProblem(
       }
     }
   }
+  if (model->fme_obj_col_ >= 0)
+    model->fme_obj_col_ = newColIndex[model->fme_obj_col_];
   colDeleted.assign(model->num_col_, false);
   model->col_cost_.resize(model->num_col_);
   model->col_lower_.resize(model->num_col_);
@@ -1617,6 +1814,7 @@ HPresolve::Result HPresolve::shrinkProblem(
         rowsize[newRowIndex[i]] = rowsize[i];
         rowsizeInteger[newRowIndex[i]] = rowsizeInteger[i];
         rowsizeImplInt[newRowIndex[i]] = rowsizeImplInt[i];
+        rowsizeSingleton[newRowIndex[i]] = rowsizeSingleton[i];
         if (have_row_names)
           model->row_names_[newRowIndex[i]] = std::move(model->row_names_[i]);
         changedRowFlag[newRowIndex[i]] = changedRowFlag[i];
@@ -1678,6 +1876,7 @@ HPresolve::Result HPresolve::shrinkProblem(
   rowsize.resize(model->num_row_);
   rowsizeInteger.resize(model->num_row_);
   rowsizeImplInt.resize(model->num_row_);
+  rowsizeSingleton.resize(model->num_row_);
   if (have_row_names) model->row_names_.resize(model->num_row_);
   changedRowFlag.resize(model->num_row_);
   if (!rowComplMember.empty()) {
@@ -1813,6 +2012,7 @@ HPresolve::Result HPresolve::shrinkProblem(
     mipsolver->mipdata_->cliquetable.rebuild(model->num_col_, postsolve_stack,
                                              mipsolver->mipdata_->getDomain(),
                                              newColIndex, newRowIndex);
+    presolveCliqueTable.rebuild(mipsolver->mipdata_->cliquetable);
     mipsolver->mipdata_->implications.rebuild(model->num_col_, newColIndex,
                                               newRowIndex);
     mipsolver->mipdata_->getCutPool() =
@@ -1858,6 +2058,16 @@ HPresolve::Result HPresolve::dominatedColumns(
   // in Mixed Integer Programming, INFORMS Journal on Computing 32(2):473-506.
   // See also Gamrath, G., Koch, T., Martin, A. et al., Progress in presolving
   // for mixed integer programming, Math. Prog. Comp. 7, 367–398 (2015).
+  //
+  // Given a domination relationship x_j ≻ x_k (Definition 1 in Gamrath
+  // et al.), there exists an optimal solution where x_j = u_j or x_k = l_k
+  // (Theorem 2). If this can be verified (e.g. via implied bounds or
+  // cliques), the dominated variable is fixed. Otherwise, predictive bound
+  // analysis (Theorem 3) derives tighter bounds on x_j and x_k by computing
+  // implied bounds conditional on the other variable being at its extreme.
+  // Worst-case bounds (MINU/MAXU) use the worst-case row activity (maximal
+  // for ≤-constraints, minimal for ≥-constraints) to obtain bounds that are
+  // feasible independent of other variables' values.
 
   // non-zero signatures for comparing columns
   std::vector<std::pair<uint32_t, uint32_t>> signatures(model->num_col_);
@@ -1866,11 +2076,6 @@ HPresolve::Result HPresolve::dominatedColumns(
   // for predictive bound analysis
   size_t numDomChecks = 0;
   size_t numDomChecksPredBndAnalysis = 0;
-
-  auto isBinary = [&](HighsInt i) {
-    return model->integrality_[i] == HighsVarType::kInteger &&
-           model->col_lower_[i] == 0.0 && model->col_upper_[i] == 1.0;
-  };
 
   auto addSignature = [&](HighsInt row, HighsInt col, uint32_t rowLowerFinite,
                           uint32_t rowUpperFinite) {
@@ -2029,7 +2234,20 @@ HPresolve::Result HPresolve::dominatedColumns(
       return Result::kOk;
     };
 
-    // lambda for tightening bounds
+    // Predictive bound analysis (Theorem 3 from Gamrath et al. 2015).
+    // The paper defines x_j ≻ x_k (j dominates k). The code checks
+    // (direction * x_col) ≻ (direction_k * x_otherCol):
+    //   direction = +1, multiplier = +1: x_j =  x_col,      x_k =  x_otherCol
+    //   direction = +1, multiplier = -1: x_j =  x_col,      x_k = -x_otherCol
+    //   direction = -1, multiplier = +1: x_j =  x_otherCol, x_k =  x_col
+    //   direction = -1, multiplier = -1: x_j = -x_col,      x_k =  x_otherCol
+    // col is the column being tightened, otherCol is the conditioning
+    // column (whose value otherColBound is substituted).
+    // colIsAtUpper = true : col = x_j, apply (i)/(iii)/(v)
+    // colIsAtUpper = false: col = x_k, apply (ii)/(iv)/(vi)
+    // otherColCoeffPattern: +1 = same-sign, -1 = opposite-sign coefficient
+    //                       filter (opposite signs from negated-column
+    //                       domination)
     auto tightenBounds = [&](HighsInt col, double colBound, bool colIsAtUpper,
                              HighsInt otherCol, double otherColBound,
                              HighsInt otherColCoeffPattern) {
@@ -2040,8 +2258,10 @@ HPresolve::Result HPresolve::dominatedColumns(
       // initialise bounds
       double lowerBound = -kHighsInf;
       double upperBound = kHighsInf;
-      // predictive bound analysis, see Theorem 3 from Gamrath et al.'s paper
       if (colIsAtUpper) {
+        // For negated-column domination the paper's x_k is negated,
+        // so (i)/(iii)/(v) below correspond to (ii)/(iv)/(vi) in the
+        // paper with negated bounds and cost.
         // (i) x_j <= MINL^k_j(otherColBound)
         upperBound = computeImpliedUpperBound(col, otherCol, otherColBound,
                                               otherColCoeffPattern);
@@ -2059,6 +2279,9 @@ HPresolve::Result HPresolve::dominatedColumns(
           lowerBound = std::max(lowerBound, std::min(colBound, worstCaseUpper));
         }
       } else {
+        // For negated-column domination the paper's x_j is negated,
+        // so (ii)/(iv)/(vi) below correspond to (i)/(iii)/(v) in the
+        // paper with negated bounds and cost.
         // (ii) x_k >= MAXL^j_k(otherColBound)
         lowerBound = computeImpliedLowerBound(col, otherCol, otherColBound,
                                               otherColCoeffPattern);
@@ -2077,23 +2300,25 @@ HPresolve::Result HPresolve::dominatedColumns(
         }
       }
       // update bounds
-      if (lowerBound > model->col_lower_[col] + primal_feastol) {
+      if (lowerBound < kHighsInf &&
+          lowerBound > model->col_lower_[col] + primal_feastol) {
         if (model->integrality_[col] != HighsVarType::kContinuous)
           lowerBound = std::ceil(lowerBound - primal_feastol);
         if (lowerBound == model->col_upper_[col]) {
           numFixedColsPredBndAnalysis++;
-          HPRESOLVE_CHECKED_CALL(fixCol(col, HighsInt{1}));
+          return fixCol(col, HighsInt{1});
         } else if (model->integrality_[col] != HighsVarType::kContinuous) {
           numModifiedBndsPredBndAnalysis++;
           HPRESOLVE_CHECKED_CALL(changeColLower(col, lowerBound));
         }
       }
-      if (upperBound < model->col_upper_[col] - primal_feastol) {
+      if (upperBound > -kHighsInf &&
+          upperBound < model->col_upper_[col] - primal_feastol) {
         if (model->integrality_[col] != HighsVarType::kContinuous)
           upperBound = std::floor(upperBound + primal_feastol);
         if (upperBound == model->col_lower_[col]) {
           numFixedColsPredBndAnalysis++;
-          HPRESOLVE_CHECKED_CALL(fixCol(col, HighsInt{-1}));
+          return fixCol(col, HighsInt{-1});
         } else if (model->integrality_[col] != HighsVarType::kContinuous) {
           numModifiedBndsPredBndAnalysis++;
           HPRESOLVE_CHECKED_CALL(changeColUpper(col, upperBound));
@@ -2260,12 +2485,181 @@ HPresolve::Result HPresolve::dominatedColumns(
   return Result::kOk;
 }
 
+HPresolve::Result HPresolve::normaliseCliqueRows(
+    HighsPostsolveStack& postsolve_stack) {
+  struct nonZero {
+    HighsInt index;
+    double value;
+    int8_t complementation;
+    HighsInt position;
+  };
+
+  auto transformRow = [&](HighsInt row, std::vector<nonZero>& nzs, double scale,
+                          HighsCDouble& update) {
+    nzs.clear();
+    update = 0.0;
+
+    for (HighsInt rowiter : rowpositions) {
+      HighsInt col = Acol[rowiter];
+      double val = scale * Avalue[rowiter];
+
+      if (val < 0) {
+        nzs.push_back(nonZero{col, -val, -1, rowiter});
+        update += static_cast<HighsCDouble>(val) * model->col_upper_[col];
+      } else {
+        nzs.push_back(nonZero{col, val, 1, rowiter});
+        update += static_cast<HighsCDouble>(val) * model->col_lower_[col];
+      }
+    }
+  };
+
+  // maximum dynamism
+  const double maxDynamism = 1e5;
+
+  std::vector<nonZero> nzs;
+  std::vector<HighsInt> perm;
+  std::vector<double> rowCoefsInt;
+
+  for (HighsInt row = 0; row < model->num_row_; row++) {
+    // skip deleted and non-all-integer rows
+    if (rowDeleted[row] || rowsize[row] <= 1 ||
+        rowsizeInteger[row] != rowsize[row])
+      continue;
+
+    // skip redundant rows
+    if (isRedundant(row)) continue;
+
+    // store row
+    storeRow(row);
+
+    // skip rows that are not all-binary
+    bool allBinary = true;
+    bool isSetPpc = true;
+    rowCoefsInt.clear();
+    HighsInt nComp = 0;
+    for (const auto& nz : getStoredRow()) {
+      allBinary = isBinary(nz.index());
+      if (!allBinary) break;
+      isSetPpc = isSetPpc && std::abs(nz.value()) == 1.0;
+      rowCoefsInt.push_back(nz.value());
+      if (nz.value() < 0) nComp++;
+    }
+    if (!allBinary) continue;
+
+    // skip row if it is already setppc
+    if (isSetPpc && model->row_upper_[row] == 1.0 - nComp) continue;
+
+    // skip row if dynamism is too large
+    if (computeDynamism(getStoredRow()) > maxDynamism) continue;
+
+    // compute scaling factor that makes all coefficients integral
+    double intScale = HighsIntegers::integralScale(
+        rowCoefsInt, options->small_matrix_value, options->small_matrix_value);
+    if (intScale == 0 || intScale > 1e3) continue;
+
+    // check if lhs / rhs are redundant
+    double lhs = -kHighsInf;
+    double rhs = kHighsInf;
+    if (impliedRowBounds.getSumLower(row) <
+        model->row_lower_[row] - primal_feastol)
+      lhs = model->row_lower_[row];
+    if (impliedRowBounds.getSumUpper(row) >
+        model->row_upper_[row] + primal_feastol)
+      rhs = model->row_upper_[row];
+
+    // transform row
+    HighsInt direction = rhs < kHighsInf ? HighsInt{1} : HighsInt{-1};
+    HighsCDouble update;
+    transformRow(row, nzs, direction * intScale, update);
+
+    // update lhs / rhs
+    lhs *= direction * intScale;
+    rhs *= direction * intScale;
+    if (direction < 0) std::swap(lhs, rhs);
+    if (lhs > -kHighsInf)
+      lhs = static_cast<double>(ceil(lhs - update - primal_feastol));
+    if (rhs < kHighsInf)
+      rhs = static_cast<double>(floor(rhs - update + primal_feastol));
+
+    // equation?
+    bool equation = rhs == lhs;
+
+    // after rounding, a ranged row may have become an equation; skip if still
+    // ranged and not an equation
+    if (lhs > -kHighsInf && rhs < kHighsInf && !equation) continue;
+
+    // sort by descending coefficient value
+    HighsInt numBin = static_cast<HighsInt>(nzs.size());
+    perm.resize(numBin);
+    std::iota(perm.begin(), perm.end(), 0);
+    pdqsort(perm.begin(), perm.end(), [&](HighsInt a, HighsInt b) {
+      return nzs[a].value > nzs[b].value;
+    });
+
+    // trivial fixings: variables with coefficient > rhs must be zero
+    // in the complemented space
+    HighsInt start = 0;
+    for (HighsInt j = 0; j < numBin; ++j) {
+      if (nzs[perm[j]].value <= rhs + primal_feastol) break;
+      HighsInt col = nzs[perm[j]].index;
+      if (nzs[perm[j]].complementation == -1)
+        HPRESOLVE_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
+      else
+        HPRESOLVE_CHECKED_CALL(fixColToLower(postsolve_stack, col));
+      ++start;
+    }
+
+    // skip row if there are less than two remaining variables or two smallest
+    // remaining coefficients do not form a clique
+    if (numBin - start < 2 ||
+        nzs[perm[numBin - 2]].value + nzs[perm[numBin - 1]].value <=
+            rhs + primal_feastol)
+      continue;
+
+    // for equations, normalisation to x1 + ... + xn = 1 is only valid
+    // for set partitioning rows where all coefficients equal rhs
+    if (equation && (nzs[perm[start]].value != nzs[perm[numBin - 1]].value ||
+                     nzs[perm[start]].value != rhs))
+      continue;
+
+    // re-store row since trivial fixings may have removed nonzeros
+    storeRow(row);
+
+    // scale so that we have a <= inequality or equation
+    intScale *= direction;
+    scaleStoredRow(row, intScale, true);
+
+    // normalize remaining coefficients to ±1
+    HighsInt numComp = 0;
+    for (HighsInt j = start; j < numBin; ++j) {
+      HighsInt pos = nzs[perm[j]].position;
+      double delta =
+          static_cast<double>(nzs[perm[j]].complementation) - Avalue[pos];
+      if (delta != 0.0) addToMatrix(row, nzs[perm[j]].index, delta);
+      if (nzs[perm[j]].complementation == -1) numComp++;
+    }
+
+    // update row bounds
+    changeRowUpper(row, 1.0 - numComp);
+    if (equation) changeRowLower(row, 1.0 - numComp);
+  }
+
+  return Result::kOk;
+}
+
 HPresolve::Result HPresolve::prepareProbing(
     HighsPostsolveStack& postsolve_stack, bool& firstCall) {
   HighsDomain& domain = mipsolver->mipdata_->getDomain();
   HighsCliqueTable& cliquetable = mipsolver->mipdata_->cliquetable;
 
   HPRESOLVE_CHECKED_CALL(shrinkProblem(postsolve_stack));
+
+  // first call?
+  firstCall = !mipsolver->mipdata_->cliquesExtracted;
+
+  // todo: rows that become setppc after domain propagation (below) are
+  // not normalised and thus cannot be deleted by clique merging
+  if (firstCall) HPRESOLVE_CHECKED_CALL(normaliseCliqueRows(postsolve_stack));
 
   toCSC(model->a_matrix_.value_, model->a_matrix_.index_,
         model->a_matrix_.start_);
@@ -2290,9 +2684,6 @@ HPresolve::Result HPresolve::prepareProbing(
 
   // prepare for domain propagation
   mipsolver->mipdata_->setupDomainPropagation();
-
-  // first call?
-  firstCall = !mipsolver->mipdata_->cliquesExtracted;
 
   domain.propagate();
   if (domain.infeasible()) return Result::kPrimalInfeasible;
@@ -2376,8 +2767,8 @@ HPresolve::Result HPresolve::finaliseProbing(
     }
     double val = 1.0;
     if (cliqueextension.second.val == 0) {
-      model->row_lower_[cliqueextension.first] -= 1;
-      model->row_upper_[cliqueextension.first] -= 1;
+      addToRowLower(cliqueextension.first, HighsCDouble{-1});
+      addToRowUpper(cliqueextension.first, HighsCDouble{-1});
       val = -1.0;
     }
     addToMatrix(cliqueextension.first, cliqueextension.second.col, val);
@@ -2397,7 +2788,7 @@ HPresolve::Result HPresolve::finaliseProbing(
       numVarsFixed++;
       postsolve_stack.removedFixedCol(i, model->col_lower_[i], 0.0,
                                       HighsEmptySlice());
-      removeFixedCol(i);
+      HPRESOLVE_CHECKED_CALL(removeFixedCol(i));
     } else {
       if (newLowerBnd) numBndsTightened++;
       if (newUpperBnd) numBndsTightened++;
@@ -2411,6 +2802,9 @@ HPresolve::Result HPresolve::finaliseProbing(
   // finally apply substitutions
   HPRESOLVE_CHECKED_CALL(
       applyConflictGraphSubstitutions(postsolve_stack, numVarsSubstituted));
+
+  // aggregate variable bounds now that the clique table is populated
+  aggregateVarBounds();
 
   return checkLimits(postsolve_stack);
 }
@@ -2436,9 +2830,11 @@ HPresolve::Result HPresolve::runProbing(HighsPostsolveStack& postsolve_stack) {
 
   // prepare probing
   bool firstCall = false;
+  mipsolver->mipdata_->cliquetable.setinPresolveProbingFlag(true);
   Result prepareResult = prepareProbing(postsolve_stack, firstCall);
   if (prepareResult != Result::kOk) {
     mipsolver->profiling_->stop(kMipClockProbingPresolve);
+    mipsolver->mipdata_->cliquetable.setinPresolveProbingFlag(false);
     return prepareResult;
   }
 
@@ -2518,6 +2914,7 @@ HPresolve::Result HPresolve::runProbing(HighsPostsolveStack& postsolve_stack) {
         // change) nor removed as probing-redundant; do not store
         // opportunities for them (see also the liftingForProbing guard)
         if (isComplRow(row)) return;
+        if (coef == 0.0) return;
         // find lifting opportunities for row
         auto& htree = liftingOpportunities[row];
         // add element
@@ -2568,6 +2965,12 @@ HPresolve::Result HPresolve::runProbing(HighsPostsolveStack& postsolve_stack) {
         log_iBin_probed = iBin_probed;
       }
     };
+
+    const bool dualFixProbingEnabled =
+        allow_rule_[kPresolveRuleDualFixProbing] && !mipsolver->submip;
+    if (dualFixProbingEnabled) {
+      domain.getDualFixProbingPropagation().recomputeLocks();
+    }
 
     for (const auto& binvar : binaries) {
       // Count the binaries considered
@@ -2634,7 +3037,9 @@ HPresolve::Result HPresolve::runProbing(HighsPostsolveStack& postsolve_stack) {
 
       HighsInt numBoundChgs = 0;
       HighsInt numNewCliques = -cliquetable.numCliques();
+      domain.setDualFixProbingActive(dualFixProbingEnabled);
       const bool probing_result = implications.runProbing(i, numBoundChgs);
+      domain.setDualFixProbingActive(false);
       if (!probing_result) continue;
       probingContingent += numBoundChgs;
       numNewCliques += cliquetable.numCliques();
@@ -2670,6 +3075,7 @@ HPresolve::Result HPresolve::runProbing(HighsPostsolveStack& postsolve_stack) {
 
       if (domain.infeasible()) {
         mipsolver->profiling_->stop(kMipClockProbingPresolve);
+        mipsolver->mipdata_->cliquetable.setinPresolveProbingFlag(false);
         return Result::kPrimalInfeasible;
       }
     }
@@ -2679,9 +3085,15 @@ HPresolve::Result HPresolve::runProbing(HighsPostsolveStack& postsolve_stack) {
     HighsInt numBndsTightened = 0;
     HighsInt numVarsSubstituted = 0;
     HighsInt liftedNonzeros = 0;
-    HPRESOLVE_CHECKED_CALL(finaliseProbing(postsolve_stack, firstCall,
-                                           numVarsFixed, numBndsTightened,
-                                           numVarsSubstituted, liftedNonzeros));
+    Result finaliseResult =
+        finaliseProbing(postsolve_stack, firstCall, numVarsFixed,
+                        numBndsTightened, numVarsSubstituted, liftedNonzeros);
+    if (finaliseResult != Result::kOk) {
+      mipsolver->profiling_->stop(kMipClockProbingPresolve);
+      mipsolver->mipdata_->cliquetable.setinPresolveProbingFlag(false);
+      return finaliseResult;
+    }
+
     probingNumDelCol += numVarsSubstituted;
 
     highsLogDev(options->log_options, HighsLogType::kInfo,
@@ -2704,6 +3116,7 @@ HPresolve::Result HPresolve::runProbing(HighsPostsolveStack& postsolve_stack) {
   }
 
   mipsolver->profiling_->stop(kMipClockProbingPresolve);
+  mipsolver->mipdata_->cliquetable.setinPresolveProbingFlag(false);
   return checkLimits(postsolve_stack);
 }
 
@@ -2888,10 +3301,8 @@ HPresolve::Result HPresolve::liftingForProbing(
 
     // update left-hand / right-hand sides
     numrowsmodified++;
-    if (model->row_lower_[row] != -kHighsInf)
-      model->row_lower_[row] += static_cast<double>(update);
-    if (model->row_upper_[row] != kHighsInf)
-      model->row_upper_[row] += static_cast<double>(update);
+    addToRowLower(row, update);
+    addToRowUpper(row, update);
   }
 
   highsLogDev(options->log_options, HighsLogType::kInfo,
@@ -2931,40 +3342,15 @@ void HPresolve::addToMatrix(const HighsInt row, const HighsInt col,
     }
 
     link(pos);
-
-    // remove implied bounds on row duals that where implied by this column's
-    // dual constraint
-    resetRowDualImpliedBoundsDerivedFromCol(col);
-
-    // remove implied bounds on columns that where implied by this row
-    resetColImpliedBoundsDerivedFromRow(row);
-
-    // modifications to row invalidate lifting opportunities
-    clearLiftingOpportunities(row);
+    matrixNonZeroChanged(row, col, 0.0, val, false, false);
 
   } else {
     double sum = Avalue[pos] + val;
     if (std::abs(sum) <= options->small_matrix_value) {
       unlink(pos);
     } else {
-      // remove implied bounds on row duals that where implied by this column's
-      // dual constraint
-      resetRowDualImpliedBoundsDerivedFromCol(col);
-
-      // remove implied bounds on columns that where implied by this row
-      resetColImpliedBoundsDerivedFromRow(row);
-
-      // modifications to row invalidate lifting opportunities
-      clearLiftingOpportunities(row);
-
-      // remove the locks and contribution to implied (dual) row bounds, then
-      // add then again
-      impliedRowBounds.remove(row, col, Avalue[pos]);
-      impliedDualRowBounds.remove(col, row, Avalue[pos]);
+      matrixNonZeroChanged(row, col, Avalue[pos], sum, false, false);
       Avalue[pos] = sum;
-      // value not zero, add new contributions and locks with opposite sign
-      impliedRowBounds.add(row, col, Avalue[pos]);
-      impliedDualRowBounds.add(col, row, Avalue[pos]);
     }
   }
 }
@@ -2995,6 +3381,7 @@ bool HPresolve::addToMatrix(
   if (!okResize(rowsize, model->num_row_, HighsInt{0})) return false;
   if (!okResize(rowsizeInteger, model->num_row_, HighsInt{0})) return false;
   if (!okResize(rowsizeImplInt, model->num_row_, HighsInt{0})) return false;
+  if (!okResize(rowsizeSingleton, model->num_row_, HighsInt{0})) return false;
 
   // initialise row duals
   if (!okResize(rowDualLower, model->num_row_, -kHighsInf)) return false;
@@ -3035,6 +3422,10 @@ bool HPresolve::addToMatrix(
       rowDualLower.data(), rowDualUpper.data(), implRowDualLower.data(),
       implRowDualUpper.data(), rowDualLowerSource.data(),
       rowDualUpperSource.data());
+
+  if (mipsolver != nullptr)
+    mipsolver->mipdata_->implications.resize(mipsolver->numCol(),
+                                             mipsolver->numRow());
 
   for (HighsInt i = 0; i < num_rows; i++) {
     // new row index
@@ -3081,33 +3472,36 @@ HighsTripletTreeSliceInOrder HPresolve::getSortedRowVector(HighsInt row) const {
 }
 
 void HPresolve::markRowDeleted(HighsInt row) {
-  if (!this->in_initial_sweep_) {
-    assert(!rowDeleted[row]);
+  assert(!analysis_.logging_on_);
+  assert(!rowDeleted[row]);
 
-    // remove equations from set of equations
-    if (isEquation(row) && eqiters[row] != equations.end()) {
-      equations.erase(eqiters[row]);
-      eqiters[row] = equations.end();
-    }
-
-    // prevents row from being added to change vector
-    complC5TouchRow(row);
-    changedRowFlag[row] = true;
-    rowDeleted[row] = true;
+  // remove equations from set of equations
+  if (isEquation(row) && eqiters[row] != equations.end()) {
+    equations.erase(eqiters[row]);
+    eqiters[row] = equations.end();
   }
+
+  // prevents row from being added to change vector
+  complC5TouchRow(row);
+  changedRowFlag[row] = true;
+  rowDeleted[row] = true;
   ++numDeletedRows;
+  resetSingleEquationChecked(row);
 }
 
 void HPresolve::markColDeleted(HighsInt col) {
-  if (!this->in_initial_sweep_) {
-    assert(!colDeleted[col]);
+  assert(!analysis_.logging_on_);
+  assert(!colDeleted[col]);
 
-    // prevents col from being added to change vector
-    complC5TouchCol(col);
-    changedColFlag[col] = true;
-    colDeleted[col] = true;
-  }
+  // prevents col from being added to change vector
+  complC5TouchCol(col);
+  changedColFlag[col] = true;
+  colDeleted[col] = true;
   ++numDeletedCols;
+  if (col == model->fme_obj_col_) model->fme_obj_col_ = -1;
+  if (mipsolver != nullptr && mipsolver->mipdata_->cliquesExtracted) {
+    presolveCliqueTable.eliminateCol(col);
+  }
 }
 
 HPresolve::Result HPresolve::changeColUpper(HighsInt col, double newUpper) {
@@ -3119,12 +3513,21 @@ HPresolve::Result HPresolve::changeColUpper(HighsInt col, double newUpper) {
   double oldUpper = model->col_upper_[col];
   model->col_upper_[col] = newUpper;
 
+  // a tighter upper bound may no longer be strictly implied; then the <= side
+  // of the dual constraint is lost
+  resetRowDualImpliedBoundsIfDualSideLost(col, false);
+
   HPRESOLVE_CHECKED_CALL(checkColBounds(col));
 
   for (const HighsSliceNonzero& nonzero : getColumnVector(col)) {
     impliedRowBounds.updatedVarUpper(nonzero.index(), col, nonzero.value(),
                                      oldUpper);
     markChangedRow(nonzero.index());
+  }
+  if (mipsolver != nullptr &&
+      model->col_lower_[col] == model->col_upper_[col]) {
+    HPRESOLVE_CHECKED_CALL(
+        updateCliqueTableFixedCol(col, model->col_lower_[col]));
   }
   return Result::kOk;
 }
@@ -3138,12 +3541,21 @@ HPresolve::Result HPresolve::changeColLower(HighsInt col, double newLower) {
   double oldLower = model->col_lower_[col];
   model->col_lower_[col] = newLower;
 
+  // a tighter lower bound may no longer be strictly implied; then the >= side
+  // of the dual constraint is lost
+  resetRowDualImpliedBoundsIfDualSideLost(col, true);
+
   HPRESOLVE_CHECKED_CALL(checkColBounds(col));
 
   for (const HighsSliceNonzero& nonzero : getColumnVector(col)) {
     impliedRowBounds.updatedVarLower(nonzero.index(), col, nonzero.value(),
                                      oldLower);
     markChangedRow(nonzero.index());
+  }
+  if (mipsolver != nullptr &&
+      model->col_lower_[col] == model->col_upper_[col]) {
+    HPRESOLVE_CHECKED_CALL(
+        updateCliqueTableFixedCol(col, model->col_lower_[col]));
   }
   return Result::kOk;
 }
@@ -3176,28 +3588,6 @@ HPresolve::Result HPresolve::checkColBounds(HighsInt col, bool* isFixed) {
       return Result::kDualInfeasible;
     // column is fixed
     if (isFixed != nullptr) *isFixed = true;
-  }
-  return Result::kOk;
-}
-
-HPresolve::Result HPresolve::checkModelColBounds(HighsInt col, bool& isFixed) {
-  double boundDiff = model->col_upper_[col] - model->col_lower_[col];
-  double max_abs_col_value = 0;
-  for (HighsInt iEl = model->a_matrix_.start_[col];
-       iEl < model->a_matrix_.start_[col + 1]; iEl++)
-    max_abs_col_value =
-        std::max(std::fabs(model->a_matrix_.value_[iEl]), max_abs_col_value);
-  isFixed = false;
-  if (boundDiff <= primal_feastol &&
-      (boundDiff <= options->small_matrix_value ||
-       max_abs_col_value * boundDiff <= primal_feastol)) {
-    // check for primal infeasibility
-    if (boundDiff < -primal_feastol) return Result::kPrimalInfeasible;
-    // check for unboundedness
-    if (std::abs(model->col_lower_[col]) == kHighsInf)
-      return Result::kDualInfeasible;
-    // column is fixed
-    isFixed = true;
   }
   return Result::kOk;
 }
@@ -3265,6 +3655,10 @@ void HPresolve::changeImplColUpper(HighsInt col, double newUpper,
   // update implied bound
   implColUpper[col] = newUpper;
 
+  // if the implied upper bound was relaxed, the upper bound may no longer be
+  // strictly implied; then the <= side of the dual constraint is lost
+  resetRowDualImpliedBoundsIfDualSideLost(col, false);
+
   // if the old and the new implied bound are not better than the upper bound,
   // nothing needs to be updated
   if (!newImpliedFree &&
@@ -3311,6 +3705,10 @@ void HPresolve::changeImplColLower(HighsInt col, double newLower,
 
   // update implied bound
   implColLower[col] = newLower;
+
+  // if the implied lower bound was relaxed, the lower bound may no longer be
+  // strictly implied; then the >= side of the dual constraint is lost
+  resetRowDualImpliedBoundsIfDualSideLost(col, true);
 
   // if the old and the new implied bound are not better than the lower bound,
   // nothing needs to be updated
@@ -3493,9 +3891,9 @@ HPresolve::Result HPresolve::applyConflictGraphSubstitutions(
         model->col_lower_[substitution.substcol],
         model->col_upper_[substitution.substcol], 0.0, false, false,
         HighsPostsolveStack::RowType::kEq, HighsEmptySlice());
-    markColDeleted(substitution.substcol);
-    substitute(substitution.substcol, substitution.staycol, substitution.offset,
-               substitution.scale);
+    HPRESOLVE_CHECKED_CALL(substitute(substitution.substcol,
+                                      substitution.staycol, substitution.offset,
+                                      substitution.scale));
     HPRESOLVE_CHECKED_CALL(checkLimits(postsolve_stack));
   }
 
@@ -3525,8 +3923,8 @@ HPresolve::Result HPresolve::applyConflictGraphSubstitutions(
         model->col_lower_[subst.substcol], model->col_upper_[subst.substcol],
         0.0, false, false, HighsPostsolveStack::RowType::kEq,
         HighsEmptySlice());
-    markColDeleted(subst.substcol);
-    substitute(subst.substcol, subst.replace.col, offset, scale);
+    HPRESOLVE_CHECKED_CALL(
+        substitute(subst.substcol, subst.replace.col, offset, scale));
     HPRESOLVE_CHECKED_CALL(checkLimits(postsolve_stack));
   }
 
@@ -3569,6 +3967,7 @@ bool HPresolve::okFromCSC(const std::vector<double>& Aval,
   if (!okAssign(rowsize, model->num_row_)) return false;
   if (!okAssign(rowsizeInteger, model->num_row_)) return false;
   if (!okAssign(rowsizeImplInt, model->num_row_)) return false;
+  if (!okAssign(rowsizeSingleton, model->num_row_)) return false;
 
   impliedRowBounds.setNumSums(0);
   impliedDualRowBounds.setNumSums(0);
@@ -3601,7 +4000,14 @@ bool HPresolve::okFromCSC(const std::vector<double>& Aval,
   if (!okResize(Aprev, nnz)) return false;
   if (!okResize(ARleft, nnz)) return false;
   if (!okResize(ARright, nnz)) return false;
-  for (HighsInt pos = 0; pos != nnz; ++pos) link(pos);
+  // matrixNonZeroChanged cannot be used here: after shrinkProblem,
+  // implied bound source sets are non-empty and resets would destroy
+  // preserved implied bounds
+  for (HighsInt pos = 0; pos != nnz; ++pos) {
+    link(pos);
+    impliedRowBounds.add(Arow[pos], Acol[pos], Avalue[pos]);
+    impliedDualRowBounds.add(Acol[pos], Arow[pos], Avalue[pos]);
+  }
 
   if (equations.empty()) {
     pendingEqReinsert.clear();
@@ -3635,6 +4041,7 @@ bool HPresolve::okFromCSR(const std::vector<double>& ARval,
   if (!okAssign(rowsize, model->num_row_)) return false;
   if (!okAssign(rowsizeInteger, model->num_row_)) return false;
   if (!okAssign(rowsizeImplInt, model->num_row_)) return false;
+  if (!okAssign(rowsizeSingleton, model->num_row_)) return false;
 
   impliedRowBounds.setNumSums(0);
   impliedDualRowBounds.setNumSums(0);
@@ -3667,7 +4074,14 @@ bool HPresolve::okFromCSR(const std::vector<double>& ARval,
   if (!okResize(Aprev, nnz)) return false;
   if (!okResize(ARleft, nnz)) return false;
   if (!okResize(ARright, nnz)) return false;
-  for (HighsInt pos = 0; pos != nnz; ++pos) link(pos);
+  // matrixNonZeroChanged cannot be used here: after shrinkProblem,
+  // implied bound source sets are non-empty and resets would destroy
+  // preserved implied bounds
+  for (HighsInt pos = 0; pos != nnz; ++pos) {
+    link(pos);
+    impliedRowBounds.add(Arow[pos], Acol[pos], Avalue[pos]);
+    impliedDualRowBounds.add(Acol[pos], Arow[pos], Avalue[pos]);
+  }
 
   if (equations.empty()) {
     pendingEqReinsert.clear();
@@ -3931,13 +4345,8 @@ void HPresolve::scaleStoredRow(HighsInt row, double scale, bool integral) {
   model->row_lower_[row] *= scale;
   implRowDualLower[row] /= scale;
   implRowDualUpper[row] /= scale;
-
-  if (integral) {
-    if (model->row_upper_[row] != kHighsInf)
-      model->row_upper_[row] = std::round(model->row_upper_[row]);
-    if (model->row_lower_[row] != -kHighsInf)
-      model->row_lower_[row] = std::round(model->row_lower_[row]);
-  }
+  rowDualLower[row] /= std::copysign(1.0, scale);
+  rowDualUpper[row] /= std::copysign(1.0, scale);
 
   for (size_t j = 0; j < rowpositions.size(); ++j) {
     Avalue[rowpositions[j]] *= scale;
@@ -3960,6 +4369,15 @@ void HPresolve::scaleStoredRow(HighsInt row, double scale, bool integral) {
     if (isComplRow(row))
       for (auto& rpair : model->bilevel_.row_pairs)
         if (rpair.first == row) rpair.at_upper = !rpair.at_upper;
+  }
+
+  if (integral) {
+    if (model->row_upper_[row] != kHighsInf)
+      model->row_upper_[row] =
+          std::floor(model->row_upper_[row] + primal_feastol);
+    if (model->row_lower_[row] != -kHighsInf)
+      model->row_lower_[row] =
+          std::ceil(model->row_lower_[row] - primal_feastol);
   }
 }
 
@@ -4008,11 +4426,8 @@ void HPresolve::substitute(HighsInt row, HighsInt col, double rhs) {
     double scale = colval * substrowscale;
 
     // adjust the sides
-    if (model->row_lower_[colrow] != -kHighsInf)
-      model->row_lower_[colrow] += scale * rhs;
-
-    if (model->row_upper_[colrow] != kHighsInf)
-      model->row_upper_[colrow] += scale * rhs;
+    addToRowLower(colrow, static_cast<HighsCDouble>(scale) * rhs);
+    addToRowUpper(colrow, static_cast<HighsCDouble>(scale) * rhs);
 
     for (HighsInt rowiter : rowpositions) {
       assert(Arow[rowiter] == row);
@@ -4284,9 +4699,8 @@ HPresolve::Result HPresolve::doubletonEq(HighsPostsolveStack& postsolve_stack,
       getColumnVector(substcol));
 
   // finally modify matrix
-  markColDeleted(substcol);
-  removeRow(row);
-  substitute(substcol, staycol, rhs / substcoef, -staycoef / substcoef);
+  HPRESOLVE_CHECKED_CALL(substitute(substcol, staycol, rhs / substcoef,
+                                    -staycoef / substcoef, row));
 
   analysis_.logging_on_ = logging_on;
   if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleDoubletonEquation);
@@ -4299,151 +4713,54 @@ HPresolve::Result HPresolve::doubletonEq(HighsPostsolveStack& postsolve_stack,
 }
 
 HPresolve::Result HPresolve::singletonRow(HighsPostsolveStack& postsolve_stack,
-                                          HighsInt row, const HighsInt col_,
-                                          const double val_) {
-  // Default values are col_ = -1; val_ = 0
-  //
-  // When this->in_initial_sweep_ is true, the column and value of the singleton
-  // are passed as col_ and val_. Since the presolve data structures
-  // are not set up, there is vastly less housekeeping to do
+                                          HighsInt row) {
   const bool logging_on = analysis_.logging_on_;
-  HighsInt nzPos = -1;
-  if (!this->in_initial_sweep_) {
-    if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleSingletonRow);
-    assert(!rowDeleted[row]);
-    assert(rowsize[row] == 1);
+  if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleSingletonRow);
+  assert(!rowDeleted[row]);
+  assert(rowsize[row] == 1);
 
-    // the tree of nonzeros of this row should just contain the single nonzero
-    nzPos = rowroot[row];
-    assert(nzPos != -1);
-    // nonzero should have the row in the row array
-    assert(Arow[nzPos] == row);
-    // tree with one element should not have children
-    assert(ARleft[nzPos] == -1);
-    assert(ARright[nzPos] == -1);
-  }
-  HighsInt col = this->in_initial_sweep_ ? col_ : Acol[nzPos];
-  double val = this->in_initial_sweep_ ? val_ : Avalue[nzPos];
+  // the tree of nonzeros of this row should just contain the single nonzero
+  HighsInt nzPos = rowroot[row];
+  assert(nzPos != -1);
+  // nonzero should have the row in the row array
+  assert(Arow[nzPos] == row);
+  // tree with one element should not have children
+  assert(ARleft[nzPos] == -1);
+  assert(ARright[nzPos] == -1);
+
+  HighsInt col = Acol[nzPos];
+  double val = Avalue[nzPos];
 
   // printf("singleton row\n");
   // debugPrintRow(row);
   // delete row singleton nonzero directly, we have all information that we
   // need in local variables
   markRowDeleted(row);
-  if (!this->in_initial_sweep_) unlink(nzPos);
-
-  // check for simple
-  if (val > 0) {
-    if (model->col_upper_[col] * val <=
-            model->row_upper_[row] + primal_feastol &&
-        model->col_lower_[col] * val >=
-            model->row_lower_[row] - primal_feastol) {
-      postsolve_stack.redundantRow(row);
-      if (!this->in_initial_sweep_) {
-        analysis_.logging_on_ = logging_on;
-        if (logging_on)
-          analysis_.stopPresolveRuleLog(kPresolveRuleSingletonRow);
-      }
-      return checkLimits(postsolve_stack);
-    }
-  } else {
-    if (model->col_lower_[col] * val <=
-            model->row_upper_[row] + primal_feastol &&
-        model->col_upper_[col] * val >=
-            model->row_lower_[row] - primal_feastol) {
-      postsolve_stack.redundantRow(row);
-      if (!this->in_initial_sweep_) {
-        analysis_.logging_on_ = logging_on;
-        if (logging_on)
-          analysis_.stopPresolveRuleLog(kPresolveRuleSingletonRow);
-      }
-      return checkLimits(postsolve_stack);
-    }
-  }
+  unlink(nzPos);
 
   // zeros should not be linked in the matrix
   assert(std::fabs(val) > options->small_matrix_value);
 
-  double newColUpper = kHighsInf;
-  double newColLower = -kHighsInf;
-  if (val > 0) {
-    if (model->row_upper_[row] != kHighsInf)
-      newColUpper = model->row_upper_[row] / val;
-    if (model->row_lower_[row] != -kHighsInf)
-      newColLower = model->row_lower_[row] / val;
-  } else {
-    if (model->row_upper_[row] != kHighsInf)
-      newColLower = model->row_upper_[row] / val;
-    if (model->row_lower_[row] != -kHighsInf)
-      newColUpper = model->row_lower_[row] / val;
-  }
-
-  // use either the primal feasibility tolerance for the bound constraint or
-  // for the singleton row including scaling, whichever is tighter.
-  const double boundTol =
-      std::max(primal_feastol / std::max(1.0, std::fabs(val)),
-               std::numeric_limits<double>::epsilon());
-  const bool isIntegral = model->integrality_[col] != HighsVarType::kContinuous;
-
-  bool lowerTightened = newColLower > model->col_lower_[col] + boundTol;
-  bool upperTightened = newColUpper < model->col_upper_[col] - boundTol;
-
+  // check for simple redundancy, compute tightened bounds, and check
+  // whether the bounds are equal in tolerances
   double lb, ub;
-  if (lowerTightened) {
-    if (isIntegral) newColLower = std::ceil(newColLower - boundTol);
-    lb = newColLower;
-  } else
-    lb = model->col_lower_[col];
-
-  if (upperTightened) {
-    if (isIntegral) newColUpper = std::floor(newColUpper + boundTol);
-    ub = newColUpper;
-  } else
-    ub = model->col_upper_[col];
-
-  // printf("old bounds [%.15g,%.15g], new bounds [%.15g,%.15g] ... ",
-  //        model->col_lower_[col], model->col_upper_[col], lb, ub);
-  // check whether the bounds are equal in tolerances
-  if (ub <= lb + primal_feastol) {
-    // bounds could be infeasible or equal in tolerances, first check infeasible
-    if (ub < lb - primal_feastol) return Result::kPrimalInfeasible;
-
-    // bounds are equal in tolerances, if they have a slight infeasibility below
-    // those tolerances or they have a slight numerical distance which changes
-    // the largest contribution below feasibility tolerance then we can safely
-    // set the bound to one of the values. To heuristically get rid of numerical
-    // errors we choose the bound that was not tightened, or the midpoint if
-    // both where tightened.
-    //
-    if (ub < lb || (ub > lb && (ub - lb) * std::max(std::fabs(val),
-                                                    getMaxAbsColVal(col)) <=
-                                   primal_feastol)) {
-      if (lowerTightened && upperTightened) {
-        ub = 0.5 * (ub + lb);
-        lb = ub;
-        lowerTightened = lb > model->col_lower_[col];
-        upperTightened = ub < model->col_upper_[col];
-      } else if (lowerTightened) {
-        lb = ub;
-        lowerTightened = lb > model->col_lower_[col];
-      } else {
-        ub = lb;
-        upperTightened = ub < model->col_upper_[col];
-      }
-    }
-  }
-
-  // printf("final bounds: [%.15g,%.15g]\n", lb, ub);
-
-  postsolve_stack.singletonRow(row, col, val, lowerTightened, upperTightened);
-
-  // Got as far as possible for HPresolve::singletonRow with initial
-  // sweep
-  if (this->in_initial_sweep_) {
-    model->col_lower_[col] = lb;
-    model->col_upper_[col] = ub;
+  bool lowerTightened, upperTightened;
+  SingletonRowResult sr = computeSingletonRowBounds(
+      val, model->row_lower_[row], model->row_upper_[row],
+      model->col_lower_[col], model->col_upper_[col], primal_feastol,
+      getMaxAbsColVal(col),
+      model->integrality_[col] != HighsVarType::kContinuous, lb, ub,
+      lowerTightened, upperTightened);
+  if (sr == SingletonRowResult::kRedundant) {
+    postsolve_stack.redundantRow(row);
+    analysis_.logging_on_ = logging_on;
+    if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleSingletonRow);
     return checkLimits(postsolve_stack);
   }
+  if (sr == SingletonRowResult::kPrimalInfeasible)
+    return Result::kPrimalInfeasible;
+
+  postsolve_stack.singletonRow(row, col, val, lowerTightened, upperTightened);
 
   // just update bounds (and row activities)
   if (lowerTightened) HPRESOLVE_CHECKED_CALL(changeColLower(col, lb));
@@ -4451,7 +4768,7 @@ HPresolve::Result HPresolve::singletonRow(HighsPostsolveStack& postsolve_stack,
   if (ub == lb) {
     postsolve_stack.removedFixedCol(col, lb, model->col_cost_[col],
                                     getColumnVector(col));
-    removeFixedCol(col);
+    HPRESOLVE_CHECKED_CALL(removeFixedCol(col));
   } else if (upperTightened)
     HPRESOLVE_CHECKED_CALL(changeColUpper(col, ub));
 
@@ -4499,11 +4816,16 @@ HPresolve::Result HPresolve::singletonCol(HighsPostsolveStack& postsolve_stack,
     return Result::kOk;
   }
 
-  // detect strong / weak domination
-  if (timing) analysis_.presolveTimerStart(kPresolveClockSingletonColDominated);
-  HPRESOLVE_CHECKED_CALL(detectDominatedCol(postsolve_stack, col, false));
-  if (timing) analysis_.presolveTimerStop(kPresolveClockSingletonColDominated);
-  if (colDeleted[col]) return Result::kOk;
+  if (this->allow_rule_[kPresolveRuleDominatedCol]) {
+    // detect strong / weak domination
+    if (timing)
+      analysis_.presolveTimerStart(kPresolveClockSingletonColDominated);
+    // Pass handleSingletonRows = false
+    HPRESOLVE_CHECKED_CALL(detectDominatedCol(postsolve_stack, col, false));
+    if (timing)
+      analysis_.presolveTimerStop(kPresolveClockSingletonColDominated);
+    if (colDeleted[col]) return Result::kOk;
+  }
 
   // check if variable is implied integer
   if (mipsolver != nullptr)
@@ -4600,7 +4922,11 @@ HPresolve::Result HPresolve::singletonCol(HighsPostsolveStack& postsolve_stack,
   if (timing)
     analysis_.presolveTimerStop(kPresolveClockSingletonColDualImpliedFree);
 
-  // todo: check for zero cost singleton and remove
+  if (this->allow_rule_[kPresolveRuleZeroCostSingleton]) {
+    // Remove if col is double-sided finite slack
+    HPRESOLVE_CHECKED_CALL(zeroCostSingleton(postsolve_stack, col));
+  }
+
   return Result::kOk;
 }
 
@@ -4642,12 +4968,21 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
 
   const bool logging_on = analysis_.logging_on_;
 
-  auto checkRowInfeasible = [&](HighsInt row) {
+  auto checkRowPrimalInfeasible = [&](HighsInt row) {
     if (impliedRowBounds.getSumLower(row) >
             model->row_upper_[row] + primal_feastol ||
         impliedRowBounds.getSumUpper(row) <
             model->row_lower_[row] - primal_feastol)
       return Result::kPrimalInfeasible;
+    return Result::kOk;
+  };
+
+  auto checkRowDualInfeasible = [&](HighsInt row) {
+    if ((implRowDualLower[row] > options->dual_feasibility_tolerance &&
+         model->row_lower_[row] == -kHighsInf) ||
+        (implRowDualUpper[row] < -options->dual_feasibility_tolerance &&
+         model->row_upper_[row] == kHighsInf))
+      return Result::kDualInfeasible;
     return Result::kOk;
   };
 
@@ -4679,8 +5014,11 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
   // printf("row presolve: ");
   // debugPrintRow(row);
 
-  // check for infeasibility
-  HPRESOLVE_CHECKED_CALL(checkRowInfeasible(row));
+  // check for primal infeasibility
+  HPRESOLVE_CHECKED_CALL(checkRowPrimalInfeasible(row));
+
+  // check for dual infeasibility
+  HPRESOLVE_CHECKED_CALL(checkRowDualInfeasible(row));
 
   // handle special cases directly via a call to the specialized procedure
   switch (rowsize[row]) {
@@ -4790,23 +5128,19 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
   // Convert to equality constraint and record for dual postsolve
   if (!isEquation(row) && !hasComplementarity()) {
     if (isImpliedEquationAtLower(row)) {
-      model->row_upper_[row] = model->row_lower_[row];
+      // save source before changeRowUpper resets it
+      HighsInt dualLowerSourceCol = rowDualLowerSource[row];
+      changeRowUpper(row, model->row_lower_[row]);
       postsolve_stack.impliedEquation(row, true, getRowVector(row));
-      // Since row upper bound is now finite, lower bound on row dual is
-      // -kHighsInf
-      changeRowDualLower(row, -kHighsInf);
       if (mipsolver == nullptr)
-        HPRESOLVE_CHECKED_CALL(
-            checkRedundantBounds(rowDualLowerSource[row], row));
+        HPRESOLVE_CHECKED_CALL(checkRedundantBounds(dualLowerSourceCol, row));
     } else if (isImpliedEquationAtUpper(row)) {
-      model->row_lower_[row] = model->row_upper_[row];
+      // save source before changeRowLower resets it
+      HighsInt dualUpperSourceCol = rowDualUpperSource[row];
+      changeRowLower(row, model->row_upper_[row]);
       postsolve_stack.impliedEquation(row, false, getRowVector(row));
-      // Since row lower bound is now finite, upper bound on row dual is
-      // kHighsInf
-      changeRowDualUpper(row, kHighsInf);
       if (mipsolver == nullptr)
-        HPRESOLVE_CHECKED_CALL(
-            checkRedundantBounds(rowDualUpperSource[row], row));
+        HPRESOLVE_CHECKED_CALL(checkRedundantBounds(dualUpperSourceCol, row));
     }
   }
 
@@ -4886,29 +5220,47 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
           // printf("simple probing case on row of size %" HIGHSINT_FORMAT
           // "\n", rowsize[row]);
 
+          // Snapshot bounds as they may change when removing or substituting
+          // a column, which would make future substitutions invalid
+          std::vector<std::pair<double, double>> implVarSnapshot;
+          implVarSnapshot.reserve(rowpositions.size());
+          for (HighsInt rowiter : rowpositions) {
+            HighsInt col = Acol[rowiter];
+            implVarSnapshot.emplace_back(
+                impliedRowBounds.getImplVarLower(row, col),
+                impliedRowBounds.getImplVarUpper(row, col));
+          }
+
           // iterate over non-zero positions instead of iterating over the
           // HighsMatrixSlice (provided by HPresolve::getStoredRow) because the
           // latter contains pointers to Acol and Avalue that may be invalidated
           // if these vectors are reallocated (see std::vector::push_back
           // performed in HPresolve::addToMatrix).
-          for (HighsInt rowiter : rowpositions) {
+          for (size_t i = 0; i < rowpositions.size(); ++i) {
+            HighsInt rowiter = rowpositions[i];
             HighsInt col = Acol[rowiter];
             assert(Arow[rowiter] == row);
 
             // skip binary column
             if (col == binCol) continue;
 
+            // Use eliminateCol rather than substituteCol to avoid
+            // cascading clique fixings that could corrupt this loop
+            if (mipsolver != nullptr && mipsolver->mipdata_->cliquesExtracted) {
+              presolveCliqueTable.eliminateCol(col);
+            }
+
             // get column lower and upper bounds used to compute bounds on row
             // activities
-            double col_lower = impliedRowBounds.getImplVarLower(row, col);
-            double col_upper = impliedRowBounds.getImplVarUpper(row, col);
+            double col_lower = implVarSnapshot[i].first;
+            double col_upper = implVarSnapshot[i].second;
             assert(col_lower != -kHighsInf);
             assert(col_upper != kHighsInf);
 
             if (model->col_lower_[col] == model->col_upper_[col]) {
               postsolve_stack.removedFixedCol(col, model->col_lower_[col], 0.0,
                                               HighsEmptySlice());
-              removeFixedCol(col);
+              HPRESOLVE_CHECKED_CALL(removeFixedCol(col));
               continue;
             }
 
@@ -4922,7 +5274,7 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
                   -1, col, binCol, 1.0, -scale, offset, lower, upper, 0.0,
                   false, false, HighsPostsolveStack::RowType::kEq,
                   HighsEmptySlice());
-              substitute(col, binCol, offset, scale);
+              return substitute(col, binCol, offset, scale);
             };
 
             // 1. binary coefficient is positive:
@@ -4945,12 +5297,12 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
             // nonzCol = colLb + (colUb - colLb)(binCol - binLb)
             // nonzCol =
             //    colLb - binLb*(colUb - colLb) + (colUb - colLb)*binCol
-            remDoubletonEq(
+            HPRESOLVE_CHECKED_CALL(remDoubletonEq(
                 col, binCol,
                 std::signbit(binCoef) == std::signbit(Avalue[rowiter])
                     ? HighsInt{1}
                     : HighsInt{-1},
-                col_lower, col_upper);
+                col_lower, col_upper));
           }
 
           removeRow(row);
@@ -5099,7 +5451,7 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
                   // remove column
                   postsolve_stack.removedFixedCol(
                       x1, fixVal, model->col_cost_[x1], getColumnVector(x1));
-                  removeFixedCol(x1);
+                  HPRESOLVE_CHECKED_CALL(removeFixedCol(x1));
                   rowpositions.erase(rowpositions.begin() + x1Cand);
                 } else {
                   HPRESOLVE_CHECKED_CALL(
@@ -5225,9 +5577,9 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
                             bool checkDelta) {
           // scale the row
           if (roundedLhs != -kHighsInf)
-            model->row_lower_[row] = static_cast<double>(roundedLhs / scalar);
+            changeRowLower(row, static_cast<double>(roundedLhs / scalar));
           if (roundedRhs != kHighsInf)
-            model->row_upper_[row] = static_cast<double>(roundedRhs / scalar);
+            changeRowUpper(row, static_cast<double>(roundedRhs / scalar));
           for (size_t i = 0; i < rowCoefs.size(); ++i) {
             double delta = static_cast<double>(
                 static_cast<HighsCDouble>(rowCoefs[i]) / scalar -
@@ -5279,9 +5631,9 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
                   roundedLhs /= intScale;
                   roundedRhs /= intScale;
                   if (roundedRhs < model->row_upper_[row] - primal_feastol)
-                    model->row_upper_[row] = static_cast<double>(roundedRhs);
+                    changeRowUpper(row, static_cast<double>(roundedRhs));
                   if (roundedLhs > model->row_lower_[row] + primal_feastol)
-                    model->row_lower_[row] = static_cast<double>(roundedLhs);
+                    changeRowLower(row, static_cast<double>(roundedLhs));
                 } else if ((rhsTightened &&
                             fractionRhs < minRhsTightening - primal_feastol) ||
                            (lhsTightened &&
@@ -5412,9 +5764,9 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
           auto updateRow = [&](HighsInt row, HighsInt direction,
                                const HighsCDouble& roundedRhs) {
             if (direction < 0)
-              model->row_upper_[row] = static_cast<double>(roundedRhs);
+              changeRowUpper(row, static_cast<double>(roundedRhs));
             else
-              model->row_lower_[row] = static_cast<double>(roundedRhs);
+              changeRowLower(row, static_cast<double>(roundedRhs));
             for (size_t i = 0; i < rowCoefs.size(); ++i) {
               double delta = static_cast<double>(
                   static_cast<HighsCDouble>(roundedRowCoefs[i]) - rowCoefs[i]);
@@ -5514,7 +5866,7 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
             strengthenCoefs(rhs, HighsInt{1},
                             static_cast<HighsCDouble>(impliedRowUpper) -
                                 model->row_upper_[row]);
-            model->row_upper_[row] = static_cast<double>(rhs);
+            changeRowUpper(row, static_cast<double>(rhs));
           }
         }
 
@@ -5526,7 +5878,7 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
             strengthenCoefs(rhs, HighsInt{-1},
                             model->row_lower_[row] -
                                 static_cast<HighsCDouble>(impliedRowLower));
-            model->row_lower_[row] = static_cast<double>(rhs);
+            changeRowLower(row, static_cast<double>(rhs));
           }
         }
       }
@@ -5636,11 +5988,14 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
 
 HPresolve::Result HPresolve::emptyCol(HighsPostsolveStack& postsolve_stack,
                                       HighsInt col) {
-  // Normally always-on, but can be switched off via presolve_rule_off +
-  // presolve_rule_off_allow_all: fixing a free empty column to a bound is an
-  // OBJECTIVE-dependent choice (it fires even at zero cost), so it is unsound
-  // for a reduced model re-solved with a changing objective.
-  if (!this->allow_rule_[kPresolveRuleEmptyCol]) return Result::kOk;
+  // The presolve_rule_off bit alone switches the rule off only in the
+  // initial sweep; with presolve_rule_off_allow_all it is off here too:
+  // fixing a free empty column to a bound is an OBJECTIVE-dependent choice
+  // (it fires even at zero cost), so it is unsound for a reduced model
+  // re-solved with a changing objective.
+  if (options->presolve_rule_off_allow_all &&
+      !this->allow_rule_[kPresolveRuleEmptyCol])
+    return Result::kOk;
   // A complementarity member is never "empty" in the LP sense: its pair
   // (s * lambda = 0) is a constraint the LP does not see.  Fixing it by cost
   // sign alone is unsound (neos-3627168-kasai_0_100: a follower column with
@@ -5713,48 +6068,11 @@ HPresolve::Result HPresolve::emptyCol(HighsPostsolveStack& postsolve_stack,
   } else if (model->col_lower_[col] != -kHighsInf) {
     HPRESOLVE_CHECKED_CALL(fixColToLower(postsolve_stack, col));
   } else {
-    fixColToZero(postsolve_stack, col);
+    HPRESOLVE_CHECKED_CALL(fixColToZero(postsolve_stack, col));
   }
 
   analysis_.logging_on_ = logging_on;
   if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleEmptyCol);
-  return checkLimits(postsolve_stack);
-}
-
-HPresolve::Result HPresolve::modelEmptyCol(HighsPostsolveStack& postsolve_stack,
-                                           HighsInt col) {
-  const HighsInt col_nnz =
-      model->a_matrix_.start_[col + 1] - model->a_matrix_.start_[col];
-  assert(col_nnz == 0);
-  double cost = model->col_cost_[col];
-  const double lower = model->col_lower_[col];
-  const double upper = model->col_upper_[col];
-
-  if ((cost > 0 && lower == -kHighsInf) || (cost < 0 && upper == kHighsInf)) {
-    if (std::abs(cost) <= options->dual_feasibility_tolerance)
-      cost = 0;
-    else
-      return Result::kDualInfeasible;
-  }
-  double fixval = kHighsInf;
-  if (cost > 0) {
-    fixval = lower;
-    if (fixval == -kHighsInf) return Result::kDualInfeasible;
-  } else if (cost < 0 || std::abs(upper) < std::abs(lower)) {
-    fixval = upper;
-    if (fixval == kHighsInf) return Result::kDualInfeasible;
-  } else if (lower != -kHighsInf) {
-    fixval = lower;
-    if (fixval == -kHighsInf) return Result::kDualInfeasible;
-  } else {
-    fixval = 0.0;
-  }
-  assert(fixval != kHighsInf);
-  postsolve_stack.removedModelFixedCol(col, fixval, cost, col_nnz, nullptr,
-                                       nullptr);
-  model->offset_ += cost * fixval;
-  markColDeleted(col);
-
   return checkLimits(postsolve_stack);
 }
 
@@ -5772,7 +6090,7 @@ HPresolve::Result HPresolve::colPresolve(HighsPostsolveStack& postsolve_stack,
     postsolve_stack.removedFixedCol(col, model->col_lower_[col],
                                     model->col_cost_[col],
                                     getColumnVector(col));
-    removeFixedCol(col);
+    HPRESOLVE_CHECKED_CALL(removeFixedCol(col));
     if (timing) analysis_.presolveTimerStop(kPresolveClockInitialColIsFixed);
     return checkLimits(postsolve_stack);
   }
@@ -5794,11 +6112,13 @@ HPresolve::Result HPresolve::colPresolve(HighsPostsolveStack& postsolve_stack,
       break;
   }
 
-  // detect strong / weak domination
-  if (timing) analysis_.presolveTimerStart(kPresolveClockInitialColDominated);
-  HPRESOLVE_CHECKED_CALL(detectDominatedCol(postsolve_stack, col));
-  if (timing) analysis_.presolveTimerStop(kPresolveClockInitialColDominated);
-  if (colDeleted[col]) return Result::kOk;
+  if (this->allow_rule_[kPresolveRuleDominatedCol]) {
+    // detect strong / weak domination
+    if (timing) analysis_.presolveTimerStart(kPresolveClockInitialColDominated);
+    HPRESOLVE_CHECKED_CALL(detectDominatedCol(postsolve_stack, col));
+    if (timing) analysis_.presolveTimerStop(kPresolveClockInitialColDominated);
+    if (colDeleted[col]) return Result::kOk;
+  }
 
   // column is not (weakly) dominated
 
@@ -5903,21 +6223,16 @@ HPresolve::Result HPresolve::colPresolve(HighsPostsolveStack& postsolve_stack,
 HPresolve::Result HPresolve::detectDominatedCol(
     HighsPostsolveStack& postsolve_stack, HighsInt col,
     bool handleSingletonRows) {
+  assert(allow_rule_[kPresolveRuleDominatedCol]);
   assert(!colDeleted[col]);
-
-  // Honour presolve_rule_off for DominatedCol.  detectDominatedCol fixes
-  // columns on objective/dual (domination) grounds, so a caller that needs an
-  // objective-independent presolve -- e.g. one that re-solves the reduced model
-  // with a changing objective -- must be able to disable it.  Unlike
-  // dominatedColumns(), this entry point had no allow_rule_ guard, so the mask
-  // never reached it.  (allow_rule_ defaults to true, so this is a no-op unless
-  // DominatedCol is explicitly in presolve_rule_off.)
-  if (!this->allow_rule_[kPresolveRuleDominatedCol]) return Result::kOk;
 
   // Dual reduction (dominated / forcing column): unsound when complementarity
   // is enforced outside the LP relaxation. See hasComplementarity().
   if (hasComplementarity()) return Result::kOk;
 
+  // handleSingletonRows is true by default, but set false when
+  // calling detectDominatedCol in HPresolve::singletonCol
+  //
   // get bounds on column dual
   double colDualUpper =
       -impliedDualRowBounds.getSumLower(col, -model->col_cost_[col]);
@@ -5961,14 +6276,16 @@ HPresolve::Result HPresolve::detectDominatedCol(
     if (direction * dualBound < -options->dual_feasibility_tolerance)
       return Result::kOk;
     if (direction * bound != -kHighsInf) {
-      if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleDominatedCol);
+      if (logging_on)
+        analysis_.startPresolveRuleLog(kPresolveRuleWeaklyDominatedCol);
       // fix variable
       if (direction > 0)
         HPRESOLVE_CHECKED_CALL(fixColToLower(postsolve_stack, col));
       else
         HPRESOLVE_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
       analysis_.logging_on_ = logging_on;
-      if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleDominatedCol);
+      if (logging_on)
+        analysis_.stopPresolveRuleLog(kPresolveRuleWeaklyDominatedCol);
       // handle row singletons (if requested)
       if (handleSingletonRows)
         HPRESOLVE_CHECKED_CALL(removeRowSingletons(postsolve_stack));
@@ -6031,21 +6348,23 @@ HPresolve::Result HPresolve::detectDominatedCol(
       dominatedCol(col, colDualUpper, model->col_upper_[col], HighsInt{-1}));
   if (colDeleted[col]) return Result::kOk;
 
-  // check for weakly dominated column
-  HPRESOLVE_CHECKED_CALL(
-      weaklyDominatedCol(col, colDualLower, model->col_lower_[col],
-                         model->col_upper_[col], dynamism, HighsInt{1}));
-  if (colDeleted[col]) return Result::kOk;
+  if (this->allow_rule_[kPresolveRuleWeaklyDominatedCol]) {
+    // check for weakly dominated column
+    HPRESOLVE_CHECKED_CALL(
+        weaklyDominatedCol(col, colDualLower, model->col_lower_[col],
+                           model->col_upper_[col], dynamism, HighsInt{1}));
+    if (colDeleted[col]) return Result::kOk;
 
-  HPRESOLVE_CHECKED_CALL(
-      weaklyDominatedCol(col, colDualUpper, model->col_upper_[col],
-                         model->col_lower_[col], dynamism, HighsInt{-1}));
+    HPRESOLVE_CHECKED_CALL(
+        weaklyDominatedCol(col, colDualUpper, model->col_upper_[col],
+                           model->col_lower_[col], dynamism, HighsInt{-1}));
+  }
   return Result::kOk;
 }
 
 void HPresolve::computeLocks(
     HighsInt col, bool considerObjective,
-    std::function<bool(HighsInt, bool, bool)> lockCallback) const {
+    const std::function<bool(HighsInt, bool, bool)>& lockCallback) const {
   // if the callback returns true, we stop examining the locks
   if (considerObjective) {
     // consider objective function
@@ -6175,8 +6494,7 @@ HPresolve::Result HPresolve::dualFixing(HighsPostsolveStack& postsolve_stack,
             -1, col, rowNz.index(), 1.0, -scale, offset, model->col_lower_[col],
             model->col_upper_[col], 0.0, false, false,
             HighsPostsolveStack::RowType::kEq, HighsEmptySlice());
-        markColDeleted(col);
-        substitute(col, rowNz.index(), offset, scale);
+        HPRESOLVE_CHECKED_CALL(substitute(col, rowNz.index(), offset, scale));
         HPRESOLVE_CHECKED_CALL(checkLimits(postsolve_stack));
         break;
       }
@@ -6357,9 +6675,17 @@ HPresolve::Result HPresolve::dualFixing(HighsPostsolveStack& postsolve_stack,
   // compute locks
   computeLocks(col, true, lockCallback);
 
-  // check if variable can be fixed
+  // If there are no up (down) locks, the variable must/can be fixed
+  // at its upper (lower) bound. Note that if there are no up (down)
+  // locks, then cost <= 0 (>= 0).
+  //
+  // If |cost| > dual_feasibility_tolerance then fixing is forced, and
+  // may identify unboundedness
+  //
+  // If |cost| <= dual_feasibility_tolerance, then the variable is
+  // dual feasible at any value, so only fix if the corresponding
+  // bound is finite
   if (numDownLocks == 0 || numUpLocks == 0) {
-    // fix variable
     if (lockFixOnly) {
       // Under complementarity only a fix at a FINITE bound is exempt.  A
       // lock-free direction with an infinite bound is the case the
@@ -6372,10 +6698,16 @@ HPresolve::Result HPresolve::dualFixing(HighsPostsolveStack& postsolve_stack,
       if (std::abs(target) == kHighsInf) return Result::kOk;
       ++complTiming.dualFixExemptFixes;
     }
-    if (numDownLocks == 0)
-      HPRESOLVE_CHECKED_CALL(fixColToLower(postsolve_stack, col));
-    else
-      HPRESOLVE_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
+    if (numDownLocks == 0) {
+      if (model->col_cost_[col] > options->dual_feasibility_tolerance ||
+          model->col_lower_[col] > -kHighsInf)
+        HPRESOLVE_CHECKED_CALL(fixColToLower(postsolve_stack, col));
+    } else {
+      assert(numUpLocks == 0);
+      if (model->col_cost_[col] < -options->dual_feasibility_tolerance ||
+          model->col_upper_[col] < kHighsInf)
+        HPRESOLVE_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
+    }
   } else if (!lockFixOnly) {
     bool hasSingleDownLock = numDownLocks == 1 && downLockRow != -1;
     bool hasSingleUpLock = numUpLocks == 1 && upLockRow != -1;
@@ -6389,7 +6721,9 @@ HPresolve::Result HPresolve::dualFixing(HighsPostsolveStack& postsolve_stack,
         // Achterberg et al., Presolve Reductions in Mixed Integer
         // Programming, INFORMS Journal on Computing 32(2):473-506.
         HPRESOLVE_CHECKED_CALL(handleSingleEquation(equationRow));
+        assert(!rowDeleted[equationRow]);
         singleEquationChecked[equationRow] = true;
+        ++numSingleEquationChecked;
         if (colDeleted[col]) return Result::kOk;
       } else if (mipsolver != nullptr && model->col_lower_[col] != -kHighsInf &&
                  model->col_upper_[col] != kHighsInf) {
@@ -6681,6 +7015,68 @@ HPresolve::Result HPresolve::singletonColStuffing(
   return Result::kOk;
 }
 
+HPresolve::Result HPresolve::zeroCostSingleton(
+    HighsPostsolveStack& postsolve_stack, HighsInt col) {
+  assert(this->allow_rule_[kPresolveRuleZeroCostSingleton]);
+  // For a double-sided row b_0 <= a^Tx + cs <= b_1,
+  // where s is a singleton continuous column with 0 cost,
+  // relax s out as its value can be determined in postsolve.
+  // The row may now admit additional reductions afterwards.
+  // Dual fixing already handles single-sided row case with fixings.
+  if (model->integrality_[col] != HighsVarType::kContinuous ||
+      model->col_cost_[col] != 0.0 || colsize[col] != 1) {
+    return Result::kOk;
+  }
+  assert(!colDeleted[col]);
+
+  HighsInt nzPos = colhead[col];
+  HighsInt row = Arow[nzPos];
+  assert(!rowDeleted[row]);
+  // Row must be ranged, but why can't it be an equation?
+  const bool was_equation = isEquation(row);
+  if (!isRanged(row)) return Result::kOk;
+
+  double coef = Avalue[nzPos];
+
+  if (std::abs(coef) == kHighsInf) return Result::kOk;
+
+  const bool logging_on = analysis_.logging_on_;
+  if (logging_on)
+    analysis_.startPresolveRuleLog(kPresolveRuleZeroCostSingleton);
+  storeRow(row);
+
+  double lb = model->col_lower_[col];
+  double ub = model->col_upper_[col];
+  double change_from_col_lb = coef * lb;
+  double change_from_col_ub = coef * ub;
+
+  double newRowLower =
+      model->row_lower_[row] - std::max(change_from_col_lb, change_from_col_ub);
+  double newRowUpper =
+      model->row_upper_[row] - std::min(change_from_col_lb, change_from_col_ub);
+
+  postsolve_stack.zeroCostSingleton(row, col, model->row_lower_[row],
+                                    model->row_upper_[row], newRowLower,
+                                    newRowUpper, lb, ub, coef, getStoredRow());
+
+  changeRowLower(row, newRowLower);
+  changeRowUpper(row, newRowUpper);
+  if (was_equation && newRowLower != newRowUpper &&
+      eqiters[row] != equations.end()) {
+    equations.erase(eqiters[row]);
+    eqiters[row] = equations.end();
+  }
+
+  // Delete the singleton column
+  markColDeleted(col);
+  unlink(nzPos);
+
+  analysis_.logging_on_ = logging_on;
+  if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleZeroCostSingleton);
+
+  return checkLimits(postsolve_stack);
+}
+
 HPresolve::Result HPresolve::enumerateSolutions(
     HighsPostsolveStack& postsolve_stack) {
   // enumerate all solutions for pure binary constraints with a small number of
@@ -6689,9 +7085,11 @@ HPresolve::Result HPresolve::enumerateSolutions(
 
   // prepare probing
   bool firstCall = false;
+  mipsolver->mipdata_->cliquetable.setinPresolveProbingFlag(true);
   Result prepareResult = prepareProbing(postsolve_stack, firstCall);
   if (prepareResult != Result::kOk) {
     mipsolver->profiling_->stop(kMipClockEnumerationPresolve);
+    mipsolver->mipdata_->cliquetable.setinPresolveProbingFlag(false);
     return prepareResult;
   }
 
@@ -6941,6 +7339,7 @@ HPresolve::Result HPresolve::enumerateSolutions(
   auto handleInfeasibility = [&](bool infeasible) {
     if (infeasible) {
       mipsolver->profiling_->stop(kMipClockEnumerationPresolve);
+      mipsolver->mipdata_->cliquetable.setinPresolveProbingFlag(false);
       return Result::kPrimalInfeasible;
     }
     return Result::kOk;
@@ -7159,19 +7558,28 @@ HPresolve::Result HPresolve::enumerateSolutions(
   HighsInt numBndsTightened = 0;
   HighsInt numVarsSubstituted = 0;
   HighsInt liftedNonzeros = 0;
-  HPRESOLVE_CHECKED_CALL(finaliseProbing(postsolve_stack, firstCall,
-                                         numVarsFixed, numBndsTightened,
-                                         numVarsSubstituted, liftedNonzeros));
+  Result finaliseResult =
+      finaliseProbing(postsolve_stack, firstCall, numVarsFixed,
+                      numBndsTightened, numVarsSubstituted, liftedNonzeros);
+  if (finaliseResult != Result::kOk) {
+    mipsolver->profiling_->stop(kMipClockEnumerationPresolve);
+    mipsolver->mipdata_->cliquetable.setinPresolveProbingFlag(false);
+    return finaliseResult;
+  }
 
-  if (numVarsFixed > 0 || numBndsTightened > 0 || numVarsSubstituted > 0)
-    highsLogDev(options->log_options, HighsLogType::kInfo,
-                "Enumeration presolve fixed %d columns, tightened %d bounds "
-                "and performed %d substitutions\n",
-                static_cast<int>(numVarsFixed),
-                static_cast<int>(numBndsTightened),
-                static_cast<int>(numVarsSubstituted));
+  if (numVarsFixed > 0 || numBndsTightened > 0 || numVarsSubstituted > 0 ||
+      numDeletedRows > 0 || liftedNonzeros > 0)
+    highsLogDev(
+        options->log_options, HighsLogType::kInfo,
+        "Enumeration presolve: %d deleted columns, %d tightened bounds, "
+        "%d substitutions, %d deleted rows, "
+        "%d lifted nonzeros\n",
+        static_cast<int>(numVarsFixed), static_cast<int>(numBndsTightened),
+        static_cast<int>(numVarsSubstituted), static_cast<int>(numDeletedRows),
+        static_cast<int>(liftedNonzeros));
 
   mipsolver->profiling_->stop(kMipClockEnumerationPresolve);
+  mipsolver->mipdata_->cliquetable.setinPresolveProbingFlag(false);
 
   if (timeLimitReached) return Result::kStopped;
   return checkLimits(postsolve_stack);
@@ -7213,289 +7621,31 @@ double HPresolve::computeWorstCaseUpperBound(HighsInt col, HighsInt boundCol,
   return upperBound;
 }
 
-HPresolve::Result HPresolve::initialSweep(
-    HighsPostsolveStack& postsolve_stack) {
-  assert(this->in_initial_sweep_);
-  // The sweep compacts the model only at the end of each of its two passes,
-  // so a limit stop (kStopped from checkLimits: time, reduction or matrix
-  // edit limit) inside a pass would return a half-compacted model (a
-  // postsolve error or heap corruption on 80bau3b with
-  // presolve_reduction_limit = 5).  Inside a pass only an infeasible or
-  // unbounded verdict returns; the limits are checked between the passes
-  // and at the end, as upstream's HPresolveInitialSweep (v1.16) does.
-  auto sweepResult = [](const Result result) {
-    return result == Result::kStopped ? Result::kOk : result;
-  };
-  const bool logging_on = analysis_.logging_on_;
-  if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleInitialSweep);
-  HighsInt num_fixed_col = 0;
-  HighsInt num_empty_col = 0;
-  HighsInt num_empty_row = 0;
-  HighsInt num_singleton_row = 0;
-  HighsInt num_redundant_row = 0;
-  HighsInt num_col = 0;
-  HighsInt nnz = 0;
-  bool isFixed;
-  const HighsInt original_num_col = model->num_col_;
-  const HighsInt original_num_row = model->num_row_;
-  const HighsInt original_num_nz = model->a_matrix_.numNz();
-  const bool have_col_names = model->col_names_.size() > 0;
-  const bool have_row_names = model->row_names_.size() > 0;
-  std::vector<HighsInt> newColIndex(model->num_col_);
-  std::vector<HighsInt> row_count(model->num_row_, 0);
-  // Col of row is used to identify the column containing each
-  // singleton row, and val_of_row the matrix entry of the singleton
-  std::vector<HighsInt> col_of_row(model->num_row_, -1);
-  std::vector<double> val_of_row(model->num_row_, 0);
-  // Compute the implied bounds on rows
-  std::vector<HighsCDouble> implied_row_lower(model->num_row_, 0);
-  std::vector<HighsCDouble> implied_row_upper(model->num_row_, 0);
+HPresolve::Result HPresolve::checkOriginalModelBounds() {
+  // Perform integer rounding of bounds on integer variables and check
+  // for trivial bound violations. Only called in HPresolve::presolve,
+  // and before the call to HPresolveInitialSweep::run and
+  // HPresolve::initialRowAndColPresolve
+  const bool is_mip = mipsolver != nullptr;
+  assert(!is_mip || model->integrality_.size());
   for (HighsInt iCol = 0; iCol < model->num_col_; iCol++) {
-    HighsInt col_nnz =
-        model->a_matrix_.start_[iCol + 1] - model->a_matrix_.start_[iCol];
-    HPRESOLVE_CHECKED_CALL(checkModelColBounds(iCol, isFixed));
-    if (col_nnz == 0) {
-      newColIndex[iCol] = -1;
-      num_empty_col++;
-      // Remove empty column
-      HPRESOLVE_CHECKED_CALL(sweepResult(modelEmptyCol(postsolve_stack, iCol)));
-    } else if (isFixed) {
-      newColIndex[iCol] = -1;
-      num_fixed_col++;
-      // Remove fixed column
-      HighsInt iEl = model->a_matrix_.start_[iCol];
-      postsolve_stack.removedModelFixedCol(
-          iCol, model->col_lower_[iCol], model->col_cost_[iCol], col_nnz,
-          &model->a_matrix_.index_[iEl], &model->a_matrix_.value_[iEl]);
-      removeFixedCol(iCol);
-    } else {
-      newColIndex[iCol] = num_col;
-      model->col_cost_[num_col] = model->col_cost_[iCol];
-      model->col_lower_[num_col] = model->col_lower_[iCol];
-      model->col_upper_[num_col] = model->col_upper_[iCol];
-      model->integrality_[num_col] = model->integrality_[iCol];
-      if (have_col_names)
-        model->col_names_[num_col] = std::move(model->col_names_[iCol]);
-      HighsInt from_os = model->a_matrix_.start_[iCol];
-      HighsInt new_col_start = nnz;
-      for (HighsInt iEl = 0; iEl < col_nnz; iEl++) {
-        HighsInt iRow = model->a_matrix_.index_[from_os + iEl];
-        double value = model->a_matrix_.value_[from_os + iEl];
-        row_count[iRow]++;
-        col_of_row[iRow] = num_col;
-        val_of_row[iRow] = value;
-        model->a_matrix_.index_[nnz] = iRow;
-        model->a_matrix_.value_[nnz] = value;
-        nnz++;
-        double row_lower_bnd =
-            value > 0 ? model->col_lower_[num_col] : model->col_upper_[num_col];
-        double row_upper_bnd =
-            value > 0 ? model->col_upper_[num_col] : model->col_lower_[num_col];
-        if (std::abs(row_lower_bnd) == kHighsInf)
-          implied_row_lower[iRow] = static_cast<HighsCDouble>(-kHighsInf);
-        else if (static_cast<double>(implied_row_lower[iRow]) > -kHighsInf)
-          implied_row_lower[iRow] +=
-              static_cast<HighsCDouble>(value) * row_lower_bnd;
-        if (std::abs(row_upper_bnd) == kHighsInf)
-          implied_row_upper[iRow] = static_cast<HighsCDouble>(kHighsInf);
-        else if (static_cast<double>(implied_row_upper[iRow]) < kHighsInf)
-          implied_row_upper[iRow] +=
-              static_cast<HighsCDouble>(value) * row_upper_bnd;
-      }
-      model->a_matrix_.start_[num_col] = new_col_start;
-      num_col++;
+    if (is_mip && model->integrality_[iCol] != HighsVarType::kContinuous) {
+      // Perform integer rounding of bounds on integer variables
+      model->col_lower_[iCol] =
+          std::ceil(model->col_lower_[iCol] - primal_feastol);
+      model->col_upper_[iCol] =
+          std::floor(model->col_upper_[iCol] + primal_feastol);
     }
+    // Check for trivial primal infeasibility
+    if (model->col_lower_[iCol] > model->col_upper_[iCol])
+      return Result::kPrimalInfeasible;
   }
-  model->a_matrix_.start_[num_col] = nnz;
-  HighsInt num_removed_cols = num_empty_col + num_fixed_col;
-  assert(num_col + num_removed_cols == model->num_col_);
-  model->col_cost_.resize(num_col);
-  model->col_lower_.resize(num_col);
-  model->col_upper_.resize(num_col);
-  model->integrality_.resize(num_col);
-  if (have_col_names) model->col_names_.resize(num_col);
-  model->num_col_ = num_col;
-  model->a_matrix_.num_col_ = num_col;
-  model->a_matrix_.start_.resize(num_col + 1);
-  model->a_matrix_.index_.resize(nnz);
-  model->a_matrix_.value_.resize(nnz);
-  postsolve_stack.compressColIndexMap(newColIndex);
-  HPRESOLVE_CHECKED_CALL(checkLimits(postsolve_stack));
-
+  // Check for trivial primal infeasibility in rows
   for (HighsInt iRow = 0; iRow < model->num_row_; iRow++) {
-    if (row_count[iRow] == 0)
-      num_empty_row++;
-    else if (row_count[iRow] == 1)
-      num_singleton_row++;
-    else if (isRedundant(iRow, static_cast<double>(implied_row_lower[iRow]),
-                         static_cast<double>(implied_row_upper[iRow])))
-      num_redundant_row++;
+    if (model->row_lower_[iRow] > model->row_upper_[iRow])
+      return Result::kPrimalInfeasible;
   }
-  const bool allow_row_sweep = true;
-  HighsInt num_removed_rows =
-      num_empty_row + num_singleton_row + num_redundant_row;
-  if (allow_row_sweep &&
-      (num_empty_row || num_singleton_row || num_redundant_row)) {
-    HighsInt num_row = 0;
-    std::vector<HighsBool> has_singleton_row(model->num_col_, false);
-    std::vector<HighsInt> newRowIndex(model->num_row_);
-    for (HighsInt iRow = 0; iRow < model->num_row_; iRow++) {
-      if (row_count[iRow] <= 1) {
-        newRowIndex[iRow] = -1;
-        if (row_count[iRow] == 0) {
-          // Empty row
-          HPRESOLVE_CHECKED_CALL(sweepResult(emptyRow(postsolve_stack, iRow)));
-          markRowDeleted(iRow);
-        } else {
-          // Singleton row
-          has_singleton_row[col_of_row[iRow]] = true;
-          assert(val_of_row[iRow]);
-          HPRESOLVE_CHECKED_CALL(sweepResult(singletonRow(
-              postsolve_stack, iRow, col_of_row[iRow], val_of_row[iRow])));
-        }
-      } else {
-        if (isRedundant(iRow, static_cast<double>(implied_row_lower[iRow]),
-                        static_cast<double>(implied_row_upper[iRow]))) {
-          postsolve_stack.redundantRow(iRow);
-          newRowIndex[iRow] = -1;
-          markRowDeleted(iRow);
-          continue;
-        }
-        newRowIndex[iRow] = num_row;
-        model->row_lower_[num_row] = model->row_lower_[iRow];
-        model->row_upper_[num_row] = model->row_upper_[iRow];
-        if (have_row_names)
-          model->row_names_[num_row] = std::move(model->row_names_[iRow]);
-        num_row++;
-      }
-    }
-    assert(num_row + num_removed_rows == model->num_row_);
-
-    if (num_redundant_row == 0) {
-      // Only removing entries corresponding to singleton rows so
-      // there are few to remove and it can be done efficiently
-      nnz = 0;
-      HighsInt from_col = 0;
-      // Lambda for shifting column data and updating row indices
-      auto shiftCols = [&](const HighsInt to_col) {
-        for (HighsInt iCol = from_col; iCol < to_col; iCol++) {
-          HighsInt from_os = model->a_matrix_.start_[iCol];
-          HighsInt col_nnz = model->a_matrix_.start_[iCol + 1] - from_os;
-          HighsInt new_col_start = nnz;
-          for (HighsInt iEl = 0; iEl < col_nnz; iEl++) {
-            HighsInt iRow = model->a_matrix_.index_[from_os + iEl];
-            HighsInt newRow = newRowIndex[iRow];
-            assert(newRow >= 0);
-            model->a_matrix_.index_[nnz] = newRow;
-            model->a_matrix_.value_[nnz] =
-                model->a_matrix_.value_[from_os + iEl];
-            nnz++;
-          }
-          model->a_matrix_.start_[iCol] = new_col_start;
-        }
-      };
-      for (HighsInt iCol0 = 0; iCol0 < model->num_col_; iCol0++) {
-        if (!has_singleton_row[iCol0]) continue;
-        // Column iCol0 contains a row singleton, so update the matrix
-        // entries for the columns since the last with a row singleton
-        shiftCols(iCol0);
-        HighsInt from_os = model->a_matrix_.start_[iCol0];
-        HighsInt col_nnz = model->a_matrix_.start_[iCol0 + 1] - from_os;
-        HighsInt new_col_start = nnz;
-        bool found_row_singleton = false;
-        for (HighsInt iEl = 0; iEl < col_nnz; iEl++) {
-          HighsInt iRow = model->a_matrix_.index_[from_os + iEl];
-          HighsInt newRow = newRowIndex[iRow];
-          if (newRow >= 0) {
-            model->a_matrix_.index_[nnz] = newRow;
-            model->a_matrix_.value_[nnz] =
-                model->a_matrix_.value_[from_os + iEl];
-            nnz++;
-          } else {
-            assert(row_count[iRow] == 1);
-            assert(col_of_row[iRow] == iCol0);
-            assert(val_of_row[iRow] == model->a_matrix_.value_[from_os + iEl]);
-            found_row_singleton = true;
-          }
-        }
-        assert(found_row_singleton);
-        model->a_matrix_.start_[iCol0] = new_col_start;
-        from_col = iCol0 + 1;
-      }
-      // Update the matrix entries for the columns since the last with a
-      // row singleton
-      shiftCols(model->num_col_);
-      model->a_matrix_.start_[num_col] = nnz;
-    } else {
-      // Also removing redundant rows, so make the matrix rowwise and
-      // remove rows simply above
-      nnz = 0;
-      HighsInt from_row = 0;
-      num_row = 0;
-      // Lambda for shifting row data and updating row indices
-      auto shiftRows = [&](const HighsInt to_row) {
-        for (HighsInt iRow = from_row; iRow < to_row; iRow++) {
-          HighsInt new_row_start = nnz;
-          for (HighsInt iEl = model->a_matrix_.start_[iRow];
-               iEl < model->a_matrix_.start_[iRow + 1]; iEl++) {
-            model->a_matrix_.index_[nnz] = model->a_matrix_.index_[iEl];
-            model->a_matrix_.value_[nnz] = model->a_matrix_.value_[iEl];
-            nnz++;
-          }
-          model->a_matrix_.start_[num_row] = new_row_start;
-          num_row++;
-        }
-      };
-      // Only removing entries corresponding to singleton rows so
-      // there are few to remove and it can be done efficiently
-      //
-      model->a_matrix_.ensureRowwise();
-      for (HighsInt iRow0 = 0; iRow0 < model->num_row_; iRow0++) {
-        if (newRowIndex[iRow0] >= 0) continue;
-        // Row iRow0 is removed, so update the matrix entries for the
-        // rows since the last removed
-        shiftRows(iRow0);
-        from_row = iRow0 + 1;
-      }
-      // Update the matrix entries for the rows since the last removed
-      shiftRows(model->num_row_);
-      assert(num_row + num_removed_rows == model->num_row_);
-      model->a_matrix_.start_[num_row] = nnz;
-      model->a_matrix_.num_row_ = num_row;
-      model->a_matrix_.ensureColwise();
-    }
-    model->row_lower_.resize(num_row);
-    model->row_upper_.resize(num_row);
-    if (have_row_names) model->row_names_.resize(num_row);
-    model->num_row_ = num_row;
-    model->a_matrix_.num_row_ = num_row;
-    model->a_matrix_.index_.resize(nnz);
-    model->a_matrix_.value_.resize(nnz);
-    postsolve_stack.compressRowIndexMap(newRowIndex);
-  }
-  // Add doubleton equations, column singletons, variable locks
-
-  if (num_fixed_col || num_empty_col)
-    highsLogUser(
-        options->log_options, HighsLogType::kInfo,
-        "Initial sweep removes %d + %d = %d / %d empty + fixed columns\n",
-        int(num_empty_col), int(num_fixed_col), int(num_removed_cols),
-        int(original_num_col));
-  if (num_empty_row || num_singleton_row || num_redundant_row)
-    highsLogUser(options->log_options, HighsLogType::kInfo,
-                 "Initial sweep identifies %d + %d + %d = %d / %d empty + "
-                 "singleton + redundant rows\n",
-                 int(num_empty_row), int(num_singleton_row),
-                 int(num_redundant_row), int(num_removed_rows),
-                 int(original_num_row));
-  // The sweep removes matrix entries from the model before the row and
-  // column structures exist: book each as the link and the unlink that
-  // loading and then removing it would have been, so the deterministic work
-  // counter and its limit see the same total as without the sweep.
-  matrix_edits_ += 2.0 * (original_num_nz - model->a_matrix_.numNz());
-  analysis_.logging_on_ = logging_on;
-  if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleInitialSweep);
-  return checkLimits(postsolve_stack);
+  return Result::kOk;
 }
 
 HPresolve::Result HPresolve::initialRowAndColPresolve(
@@ -7524,10 +7674,6 @@ HPresolve::Result HPresolve::initialRowAndColPresolve(
     HPRESOLVE_CHECKED_CALL(checkLoopTimeLimit(
         col, kColLoopTimeCheckInterval, "the initial column sweep"));
     if (colDeleted[col]) continue;
-    // round and update bounds
-    if (model->integrality_[col] != HighsVarType::kContinuous)
-      HPRESOLVE_CHECKED_CALL(
-          changeColBounds(col, model->col_lower_[col], model->col_upper_[col]));
     HPRESOLVE_CHECKED_CALL(colPresolve(postsolve_stack, col, timing));
     changedColFlag[col] = false;
   }
@@ -10021,42 +10167,47 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
                  time_str.c_str());
   }
 
+  // Perform integer rounding of bounds on integer variables and check
+  // for trivial bound violations - which yield
+  // Result::kPrimalInfeasible
+  HPRESOLVE_CHECKED_CALL(checkOriginalModelBounds());
+
   // The initial sweep reduces the raw model before the complementarity
   // member flags exist (okSetupPresolveDataStructures), so it would remove
   // or shift pair members unguarded: a model with pairs skips it.  So does
   // a presolve under a matrix edit limit: the sweep compacts the model only
   // at its end, so it cannot stop between two of its reductions.
-  // The sweep applies the empty and fixed column and the empty, singleton
-  // and redundant row rules without asking allow_rule_, so it runs only
-  // when all of them and the sweep's own rule are allowed (the always-on
-  // rules can be off under presolve_rule_off_allow_all), and not for a
-  // presolve rule test.
-  const bool sweep_rules_allowed =
-      this->allow_rule_[kPresolveRuleInitialSweep] &&
-      this->allow_rule_[kPresolveRuleEmptyCol] &&
-      this->allow_rule_[kPresolveRuleFixedCol] &&
-      this->allow_rule_[kPresolveRuleEmptyRow] &&
-      this->allow_rule_[kPresolveRuleSingletonRow] &&
-      this->allow_rule_[kPresolveRuleRedundantRow] &&
-      !options->presolve_rule_test;
   if (options->presolve != kHighsOffString && mipsolver == nullptr &&
-      !hasComplementarity() && matrix_edit_limit_ == kHighsInf &&
-      sweep_rules_allowed) {
-    // Zero numDeletedCols and numDeletedRows since they are used to
-    // identify reductions due to this presovle rule
+      !options->presolve_rule_test &&
+      this->allow_rule_[kPresolveRuleInitialSweep] && !hasComplementarity() &&
+      matrix_edit_limit_ == kHighsInf) {
     numDeletedCols = 0;
     numDeletedRows = 0;
-    // Perform initial sweep to remove fixed columns before forming the
-    // dynamic constraint matrix data structure
     analysis_.presolveTimerStart(kPresolveClockInitialSweep);
-    // Indicate that initial sweep is running, so that reductions
-    // operate on the model rather than the dynamic data structure set
-    // up in okSetupPresolveDataStructures
-    this->in_initial_sweep_ = true;
-    HPRESOLVE_CHECKED_CALL(initialSweep(postsolve_stack));
-    // Indicate that initial sweep is not running
-    this->in_initial_sweep_ = false;
+    const bool logging_on = analysis_.logging_on_;
+    if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleInitialSweep);
+    const HighsInt original_num_nz = model->a_matrix_.numNz();
+    HPresolveInitialSweep sweep(*model, *options, allow_rule_, primal_feastol);
+    auto sweep_result = sweep.run(postsolve_stack);
+    numDeletedCols = sweep.numDeletedCols();
+    numDeletedRows = sweep.numDeletedRows();
+    // The sweep removes matrix entries from the model before the row and
+    // column structures exist: book each as the link and the unlink that
+    // loading and then removing it would have been, so the deterministic work
+    // counter sees the same total as without the sweep.
+    matrix_edits_ += 2.0 * (original_num_nz - model->a_matrix_.numNz());
+    analysis_.logging_on_ = logging_on;
+    if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleInitialSweep);
     analysis_.presolveTimerStop(kPresolveClockInitialSweep);
+    if (sweep_result == HPresolveInitialSweep::Result::kPrimalInfeasible)
+      return Result::kPrimalInfeasible;
+    if (sweep_result == HPresolveInitialSweep::Result::kDualInfeasible)
+      return Result::kDualInfeasible;
+    // Check that time and reduction limits have not been reached
+    //
+    // NB Setting presolve_reduction_limit = 0 ensures that presolve
+    // returns after initial sweep
+    HPRESOLVE_CHECKED_CALL(checkLimits(postsolve_stack));
   }
 
   if (!okSetupPresolveDataStructures()) {
@@ -10072,8 +10223,6 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
   analysis_.presolveTimerStop(kPresolveClockSetupSubstitutionOpportunities);
 
   if (options->presolve != kHighsOffString) {
-    if (mipsolver) mipsolver->mipdata_->cliquetable.setPresolveFlag(true);
-
     auto report = [&]() {
       if (!silent && (!model->bilevel_.from_bilevel_driver() ||
                       beers::util::beers_verbose())) {
@@ -10127,16 +10276,7 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
     // the problem is a MIP, IPM is run without crossover, or when
     // PDLP is used. However, if the LP is reduced to empty, the basis
     // must not be formed in the case of IPM without crossover or PDLP
-    //
-    // HighsOptions::lp_presolve_requires_basis_postsolve is true by
-    // default, and only switched to false if the solver is IPM
-    // without crossover or PDLP
-#if ENABLE_SPARSIFY_FOR_LP
-    bool trySparsify = true;  // mipsolver != nullptr;
-#else
-    bool trySparsify =
-        mipsolver != nullptr || !options->lp_presolve_requires_basis_postsolve;
-#endif
+    bool trySparsify = !may_require_basis_postsolve_;
     // Probing only ever fixes/implies through integer (binary) columns via the
     // implication/clique machinery. A bilevel KKT model is routed through the
     // MIP solver for complementarity branching (so mipsolver != nullptr and
@@ -10153,6 +10293,7 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
     bool tryProbing = mipsolver != nullptr && modelHasIntegerCol;
     // bilevel_presolve_compl_probing=off skips complementarityProbing.
     bool tryComplProbing = options->bilevel_presolve_compl_probing;
+    bool tryFourierMotzkin = mipsolver != nullptr;
     HighsInt numCliquesBeforeProbing = -1;
     bool domcolAfterProbingCalled = false;
     bool dependentEquationsCalled = mipsolver != nullptr;
@@ -10191,6 +10332,13 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
           HPRESOLVE_CHECKED_CALL(
               applyConflictGraphSubstitutions(postsolve_stack, numDelCol));
         }
+      }
+
+      HighsInt numColsEliminatedFourierMotzkin = 0;
+      if (tryFourierMotzkin && this->allow_rule_[kPresolveRuleFourierMotzkin]) {
+        HPRESOLVE_CHECKED_CALL(
+            fourierMotzkin(postsolve_stack, numColsEliminatedFourierMotzkin));
+        tryFourierMotzkin = false;
       }
 
       if (reducedToEmpty()) break;
@@ -10400,77 +10548,13 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
     }
     mainLoopScope.stop();
 
-    if (!reducedToEmpty()) {
-      // Now consider removing slacks
-      if (options->presolve_remove_slacks) {
-        ComplTimeScope s(complTiming.slacksT);
-        HPRESOLVE_CHECKED_CALL(removeSlacks(postsolve_stack));
-      }
-
-      report();
-    }
+    if (!reducedToEmpty()) report();
   } else {
     highsLogUser(options->log_options, HighsLogType::kInfo,
                  "\nPresolve is switched off\n");
   }
 
   return presolveReturn();
-}
-
-HPresolve::Result HPresolve::removeSlacks(
-    HighsPostsolveStack& postsolve_stack) {
-  // SingletonColumns data structure appears not to be retained
-  // throughout presolve
-  for (HighsInt iCol = 0; iCol != model->num_col_; ++iCol) {
-    if (colDeleted[iCol]) continue;
-    if (colsize[iCol] != 1) continue;
-    if (model->integrality_[iCol] == HighsVarType::kInteger) continue;
-    // A complementarity pair member must survive presolve; this path would
-    // delete it via markColDeleted without recording complColFixValue, so
-    // the pair would be dropped unverified.  Complementarity rows must keep
-    // their slack function and must not absorb a substitution either.
-    if (isComplMember(iCol)) continue;
-    HighsInt coliter = colhead[iCol];
-    HighsInt iRow = Arow[coliter];
-    assert(Acol[coliter] == iCol);
-    assert(!rowDeleted[iRow]);
-    if (!isEquation(iRow)) continue;
-    if (isComplRow(iRow)) continue;
-    double lower = model->col_lower_[iCol];
-    double upper = model->col_upper_[iCol];
-    double cost = model->col_cost_[iCol];
-    double rhs = model->row_lower_[iRow];
-    double coeff = Avalue[coliter];
-    assert(coeff);
-    // Slack is s = (rhs - a^Tx)/coeff
-    //
-    // Constraint bounds become:
-    //
-    // For coeff > 0 [rhs - coeff * upper, rhs - coeff * lower]
-    //
-    // For coeff < 0 [rhs - coeff * lower, rhs - coeff * upper]
-    model->row_lower_[iRow] =
-        coeff > 0 ? rhs - coeff * upper : rhs - coeff * lower;
-    model->row_upper_[iRow] =
-        coeff > 0 ? rhs - coeff * lower : rhs - coeff * upper;
-    if (cost) {
-      // Cost is (cost * rhs / coeff) + (col_cost - (cost/coeff) row_values)^Tx
-      double multiplier = cost / coeff;
-      for (const HighsSliceNonzero& nonzero : getRowVector(iRow)) {
-        HighsInt local_iCol = nonzero.index();
-        double local_value = nonzero.value();
-        model->col_cost_[local_iCol] -= multiplier * local_value;
-      }
-      model->offset_ += multiplier * rhs;
-    }
-    //
-    postsolve_stack.slackColSubstitution(iRow, iCol, rhs, getRowVector(iRow));
-
-    markColDeleted(iCol);
-
-    unlink(coliter);
-  }
-  return Result::kOk;
 }
 
 HPresolve::Result HPresolve::checkTimeLimit() {
@@ -10723,6 +10807,73 @@ bool HPresolve::silentLog() const {
   return mipsolver && mipsolver->mipdata_->numRestarts > 0;
 }
 
+void HPresolve::moveCutsToPool(HighsPostsolveStack& postsolve_stack) {
+  if (mipsolver == nullptr) return;
+  std::vector<HighsInt> cutinds;
+  std::vector<double> cutvals;
+  cutinds.reserve(model->num_col_);
+  cutvals.reserve(model->num_col_);
+  HighsInt numcuts = 0;
+  for (HighsInt i : postsolve_stack.getCutRows()) {
+    ++numcuts;
+    storeRow(i);
+    cutinds.clear();
+    cutvals.clear();
+    for (HighsInt j : rowpositions) {
+      cutinds.push_back(Acol[j]);
+      cutvals.push_back(Avalue[j]);
+    }
+
+    if (mipsolver != nullptr) {
+      const bool hasUpper = std::isfinite(model->row_upper_[i]);
+      const double rhs = hasUpper ? model->row_upper_[i] : model->row_lower_[i];
+      if (std::isfinite(rhs))
+        mipsolver->mipdata_->getCutPool().addCut(
+            *mipsolver, cutinds.data(), cutvals.data(), cutinds.size(), rhs,
+            hasUpper ? HighsCutSense::kLe : HighsCutSense::kGe,
+            rowsizeInteger[i] + rowsizeImplInt[i] == rowsize[i] &&
+                rowCoefficientsIntegral(i, 1.0),
+            true, false, false);
+    }
+
+    markRowDeleted(i);
+    for (HighsInt j : rowpositions) unlink(j);
+  }
+
+  if (numcuts == 0) return;
+
+  // Compact deleted cut rows. shrinkProblem must not be used here
+  // because it replaces the cutpool with a new empty one, destroying
+  // the cuts that were just added above.
+  HighsInt oldNumRow = model->num_row_;
+  std::vector<HighsInt> newRowIndex(oldNumRow);
+  HighsInt newNumRow = 0;
+  for (HighsInt i = 0; i < oldNumRow; ++i) {
+    if (rowDeleted[i])
+      newRowIndex[i] = -1;
+    else
+      newRowIndex[i] = newNumRow++;
+  }
+  model->num_row_ = newNumRow;
+
+  for (HighsInt i = 0; i < oldNumRow; ++i) {
+    if (newRowIndex[i] == -1 || newRowIndex[i] == i) continue;
+    model->row_lower_[newRowIndex[i]] = model->row_lower_[i];
+    model->row_upper_[newRowIndex[i]] = model->row_upper_[i];
+  }
+  model->row_lower_.resize(model->num_row_);
+  model->row_upper_.resize(model->num_row_);
+  model->row_names_.resize(model->num_row_);
+
+  for (size_t i = 0; i < Avalue.size(); ++i) {
+    if (Avalue[i] == 0) continue;
+    assert(newRowIndex[Arow[i]] != -1);
+    Arow[i] = newRowIndex[Arow[i]];
+  }
+
+  mipsolver->mipdata_->implications.reindexRows(model->num_row_, newRowIndex);
+}
+
 HighsModelStatus HPresolve::run(HighsPostsolveStack& postsolve_stack) {
   runPostsolveStack = &postsolve_stack;
   presolve_status_ = HighsPresolveStatus::kNotSet;
@@ -10756,11 +10907,18 @@ HighsModelStatus HPresolve::run(HighsPostsolveStack& postsolve_stack) {
   } catch (const std::exception& exception) {
     highsLogDev(options->log_options, HighsLogType::kError,
                 "Exception %s in Presolve::presolve\n", exception.what());
-    result = Result::kOutOfMemory;
+    result = handleExceptionIsOom(options->log_options, "presolve", exception)
+                 ? Result::kOutOfMemory
+                 : Result::kException;
   }
+  // Stop any presolve rule logging that is currently running, check
+  // the presolve rule logging for errors, and analyse it
+  analysis_.stopPresolveRuleLog();
+  assert(analysis_.analysePresolveRuleLog());
+  analysis_.analysePresolveRuleLog(true);
   switch (result) {
-    case Result::kStopped:
     case Result::kOk:
+    case Result::kStopped:
       break;
     case Result::kPrimalInfeasible:
       presolve_status_ = HighsPresolveStatus::kInfeasible;
@@ -10775,7 +10933,14 @@ HighsModelStatus HPresolve::run(HighsPostsolveStack& postsolve_stack) {
     case Result::kOutOfMemory:
       presolve_status_ = HighsPresolveStatus::kOutOfMemory;
       return HighsModelStatus::kMemoryLimit;
+    case Result::kException:
+      presolve_status_ = HighsPresolveStatus::kException;
+      return HighsModelStatus::kSolveError;
   }
+  assert(result == Result::kOk || result == Result::kStopped);
+  // Result::kStopped corresponds to reaching the time or reduction
+  // limit, in which case any reductions performed are retained, so
+  // complete presolve as if it had run to completion
   reportReductions();
   // The committing release inside shrinkProblem can detect (primal)
   // infeasibility -- handle it like the presolve() statuses above.
@@ -10797,80 +10962,13 @@ HighsModelStatus HPresolve::run(HighsPostsolveStack& postsolve_stack) {
   }
 
   if (mipsolver != nullptr) {
-    mipsolver->mipdata_->cliquetable.setPresolveFlag(false);
     mipsolver->mipdata_->cliquetable.setMaxEntries(numNonzeros());
     mipsolver->mipdata_->getDomain().addCutpool(
         mipsolver->mipdata_->getCutPool());
     mipsolver->mipdata_->getDomain().addConflictPool(
         mipsolver->mipdata_->getConflictPool());
 
-    if (mipsolver->mipdata_->numRestarts != 0) {
-      std::vector<HighsInt> cutinds;
-      std::vector<double> cutvals;
-      cutinds.reserve(model->num_col_);
-      cutvals.reserve(model->num_col_);
-      HighsInt numcuts = 0;
-      for (HighsInt i = model->num_row_ - 1; i >= 0; --i) {
-        if (postsolve_stack.isOrigRow(i)) break;
-        if (!postsolve_stack.isCutRow(i)) continue;
-
-        // row is a cut, remove it from matrix but add to cutpool
-        ++numcuts;
-        storeRow(i);
-        cutinds.clear();
-        cutvals.clear();
-        for (HighsInt j : rowpositions) {
-          cutinds.push_back(Acol[j]);
-          cutvals.push_back(Avalue[j]);
-        }
-
-        const bool hasUpper = std::isfinite(model->row_upper_[i]);
-        const double rhs =
-            hasUpper ? model->row_upper_[i] : model->row_lower_[i];
-        if (std::isfinite(rhs))
-          mipsolver->mipdata_->getCutPool().addCut(
-              *mipsolver, cutinds.data(), cutvals.data(), cutinds.size(), rhs,
-              hasUpper ? HighsCutSense::kLe : HighsCutSense::kGe,
-              rowsizeInteger[i] + rowsizeImplInt[i] == rowsize[i] &&
-                  rowCoefficientsIntegral(i, 1.0),
-              true, false, false);
-
-        markRowDeleted(i);
-        for (HighsInt j : rowpositions) unlink(j);
-      }
-
-      // Compact deleted cut rows. shrinkProblem must not be used here
-      // because it replaces the cutpool with a new empty one, destroying
-      // the cuts that were just added above.
-      auto compactDeletedRows = [&]() {
-        HighsInt oldNumRow = model->num_row_;
-        std::vector<HighsInt> newRowIndex(oldNumRow);
-        HighsInt newNumRow = 0;
-        for (HighsInt i = 0; i < oldNumRow; ++i) {
-          if (rowDeleted[i])
-            newRowIndex[i] = -1;
-          else
-            newRowIndex[i] = newNumRow++;
-        }
-        model->num_row_ = newNumRow;
-
-        for (HighsInt i = 0; i < oldNumRow; ++i) {
-          if (newRowIndex[i] == -1 || newRowIndex[i] == i) continue;
-          model->row_lower_[newRowIndex[i]] = model->row_lower_[i];
-          model->row_upper_[newRowIndex[i]] = model->row_upper_[i];
-        }
-        model->row_lower_.resize(model->num_row_);
-        model->row_upper_.resize(model->num_row_);
-        model->row_names_.resize(model->num_row_);
-
-        for (size_t i = 0; i < Avalue.size(); ++i) {
-          if (Avalue[i] == 0) continue;
-          assert(newRowIndex[Arow[i]] != -1);
-          Arow[i] = newRowIndex[Arow[i]];
-        }
-      };
-      compactDeletedRows();
-    }
+    if (mipsolver->mipdata_->numRestarts != 0) moveCutsToPool(postsolve_stack);
   }
 
   // Possibly populate the model matrix from the presolve matrix data
@@ -10918,28 +11016,8 @@ HighsModelStatus HPresolve::run(HighsPostsolveStack& postsolve_stack) {
     presolve_status_ = HighsPresolveStatus::kNotReduced;
   }
 
-  if (!mipsolver && options->use_implied_bounds_from_presolve)
-    setRelaxedImpliedBounds();
-
   assert(presolve_status_ != HighsPresolveStatus::kNotSet);
   return HighsModelStatus::kNotset;
-}
-
-void HPresolve::computeIntermediateMatrix(std::vector<HighsInt>& flagRow,
-                                          std::vector<HighsInt>& flagCol,
-                                          size_t& numreductions) {
-  shrinkProblemEnabled = false;
-  HighsPostsolveStack stack;
-  stack.initializeIndexMaps(flagRow.size(), flagCol.size());
-  setReductionLimit(numreductions);
-  presolve(stack);
-  numreductions = stack.numReductions();
-
-  toCSC(model->a_matrix_.value_, model->a_matrix_.index_,
-        model->a_matrix_.start_);
-
-  for (HighsInt i = 0; i != model->num_row_; ++i) flagRow[i] = !rowDeleted[i];
-  for (HighsInt i = 0; i != model->num_col_; ++i) flagCol[i] = !colDeleted[i];
 }
 
 HPresolve::Result HPresolve::removeDependentEquations(
@@ -11028,10 +11106,10 @@ HPresolve::Result HPresolve::removeDependentEquations(
   factor.setTimeLimit(time_limit);
   // Determine rank deficiency of the equations
   if (!silent)
-    highsLogUser(options->log_options, HighsLogType::kInfo,
-                 "Dependent equations search running with time "
-                 "limit of %.2fs\n",
-                 time_limit);
+    highsLogDev(options->log_options, HighsLogType::kInfo,
+                "   Dependent equations search running with time "
+                "limit of %.2fs\n",
+                time_limit);
   double time_taken = -this->timer->read();
   HighsInt build_return = factor.build();
   time_taken += this->timer->read();
@@ -11050,21 +11128,23 @@ HPresolve::Result HPresolve::removeDependentEquations(
             static_cast<int>(num_variables), static_cast<int>(model->num_col_),
             static_cast<int>(num_nz), static_cast<int>(num_removed_row),
             static_cast<int>(num_removed_nz), time_taken);
-      highsLogUser(options->log_options, HighsLogType::kInfo,
-                   "Dependent equations search terminated after %.3gs due to "
-                   "expected time exceeding limit\n",
-                   time_taken);
+      highsLogUser(
+          options->log_options, HighsLogType::kInfo,
+          "   Dependent equations search terminated after %.3gs due to "
+          "expected time exceeding limit\n",
+          time_taken);
     }
     return returnOk();
   } else {
     double pct_off_timeout =
         1e2 * std::fabs(time_taken - time_limit) / time_limit;
     if (!silent && pct_off_timeout < 1.0)
-      highsLogUser(options->log_options, HighsLogType::kWarning,
-                   "Dependent equations search finished within %.2f%% of limit "
-                   "of %.2fs: "
-                   "risk of non-deterministic behaviour if solve is repeated\n",
-                   pct_off_timeout, time_limit);
+      highsLogUser(
+          options->log_options, HighsLogType::kWarning,
+          "   Dependent equations search finished within %.2f%% of limit "
+          "of %.2fs: "
+          "risk of non-deterministic behaviour if solve is repeated\n",
+          pct_off_timeout, time_limit);
   }
   // build_return as rank_deficiency must be valid
   assert(build_return >= 0);
@@ -11081,26 +11161,35 @@ HPresolve::Result HPresolve::removeDependentEquations(
     }
   }
   if (!silent) {
-    highsLogUser(
-        options->log_options, HighsLogType::kInfo,
-        "Search of %d equation%s with %d / %d variable%s and %d nonzero%s "
-        "removed %d dependent equation%s and %d nonzero%s "
-        "in %.2fs with bounds in (%.2fs, %.2fs) and limit = %.2fs",
-        // clang-format off
-        static_cast<int>(num_equations), highsIntToPlural(num_equations).c_str(),
-        static_cast<int>(num_variables),
-	static_cast<int>(model->num_col_), highsIntToPlural(num_variables).c_str(),
-	static_cast<int>(num_nz), highsIntToPlural(num_nz).c_str(),
-	static_cast<int>(num_removed_row), highsIntToPlural(num_removed_row).c_str(),
-        static_cast<int>(num_removed_nz), highsIntToPlural(num_removed_nz).c_str(),
-        // clang-format on
-        time_taken, factor.min_time_bound_, factor.max_time_bound_, time_limit);
-    if (num_fictitious_rows_skipped)
-      highsLogDev(options->log_options, HighsLogType::kInfo,
-                  ", avoiding %d fictitious row%s",
-                  static_cast<int>(num_fictitious_rows_skipped),
-                  highsIntToPlural(num_fictitious_rows_skipped).c_str());
-    highsLogUser(options->log_options, HighsLogType::kInfo, "\n");
+    std::stringstream ss;
+    ss.str(std::string());
+    ss << highsFormatToString("Dependent equations search");
+    if (options->log_dev_level > 0)
+      ss << highsFormatToString(
+          " with %d / %d variable%s and %d nonzero%s",
+          static_cast<int>(num_variables), static_cast<int>(model->num_col_),
+          highsIntToPlural(num_variables).c_str(), static_cast<int>(num_nz),
+          highsIntToPlural(num_nz).c_str());
+    ss << highsFormatToString(" removed %d equation%s and %d nonzero%s",
+                              static_cast<int>(num_removed_row),
+                              highsIntToPlural(num_removed_row).c_str(),
+                              static_cast<int>(num_removed_nz),
+                              highsIntToPlural(num_removed_nz).c_str());
+    if (options->log_dev_level > 0) {
+      ss << highsFormatToString(" in %.2fs with bounds in (%.2f, %.2f)s",
+                                time_taken, factor.min_time_bound_,
+                                factor.max_time_bound_);
+      if (num_fictitious_rows_skipped)
+        ss << highsFormatToString(
+            ", avoiding %d fictitious row%s",
+            static_cast<int>(num_fictitious_rows_skipped),
+            highsIntToPlural(num_fictitious_rows_skipped).c_str());
+      highsLogDev(options->log_options, HighsLogType::kInfo, "%s\n",
+                  ss.str().c_str());
+    } else {
+      highsLogUser(options->log_options, HighsLogType::kInfo, "%s\n",
+                   ss.str().c_str());
+    }
   }
   return returnOk();
 }
@@ -11323,10 +11412,876 @@ HPresolve::Result HPresolve::aggregator(HighsPostsolveStack& postsolve_stack) {
   return Result::kOk;
 }
 
-void HPresolve::substitute(HighsInt substcol, HighsInt staycol, double offset,
-                           double scale) {
+HPresolve::Result HPresolve::fourierMotzkin(
+    HighsPostsolveStack& postsolve_stack, HighsInt& numColsEliminated) {
+  assert(this->allow_rule_[kPresolveRuleFourierMotzkin]);
+  const bool logging_on = analysis_.logging_on_;
+  if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleFourierMotzkin);
+
+  using FmeRow = HighsPostsolveStack::FmeRowData<HighsTripletTreeSlicePreOrder>;
+  using FmeAncestryEntry = HighsPostsolveStack::FmeAncestryEntry;
+  using FmeBlockStep = HighsPostsolveStack::FmeBlockStep;
+
+  // max. absolute coefficient
+  const double maxCoef = 1e3;
+
+  // max. number of consecutive failures (while trying to build the heap)
+  const HighsInt maxNumFails = 100;
+  // max. size of the heap
+  const HighsInt maxHeapSize = 10000;
+
+  // sentinel row indices for variable bounds and objective row
+  const HighsInt kUpperBoundRow = -2;
+  const HighsInt kLowerBoundRow = -3;
+  const HighsInt kObjectiveRow = -4;
+
+  // structs
+  struct Heap {
+    struct Entry {
+      HighsInt col;
+      int64_t neRed;
+      int64_t mrRed;
+    };
+
+    std::vector<Entry> entries;
+    std::vector<HighsInt> pos;
+
+    bool empty() const { return entries.empty(); }
+    HighsInt size() const { return static_cast<HighsInt>(entries.size()); }
+    HighsInt top() const { return entries[0].col; }
+    bool contains(HighsInt col) const { return pos[col] != -1; }
+
+    void reset(HighsInt numCol, HighsInt reserveSize) {
+      entries.clear();
+      entries.reserve(reserveSize);
+      pos.assign(numCol, -1);
+    }
+
+    void push(HighsInt col, int64_t neRed, int64_t mrRed) {
+      pos[col] = size();
+      entries.push_back({col, neRed, mrRed});
+    }
+
+    void insert(HighsInt col, int64_t neRed, int64_t mrRed) {
+      push(col, neRed, mrRed);
+      siftUp(pos[col]);
+    }
+
+    void remove(HighsInt col) {
+      HighsInt p = pos[col];
+      if (p == -1) return;
+      swap(p, size() - 1);
+      pos[col] = -1;
+      entries.pop_back();
+      siftUp(p);
+      siftDown(p);
+    }
+
+    void update(HighsInt col, int64_t neRed, int64_t mrRed) {
+      HighsInt p = pos[col];
+      if (p == -1) return;
+      entries[p].neRed = neRed;
+      entries[p].mrRed = mrRed;
+      siftUp(p);
+      siftDown(p);
+    }
+
+    void heapify() {
+      for (HighsInt i = size() / 2 - 1; i >= 0; --i) siftDown(i);
+    }
+
+   private:
+    bool better(HighsInt i, HighsInt j) const {
+      if (entries[i].neRed != entries[j].neRed)
+        return entries[i].neRed > entries[j].neRed;
+      return entries[i].mrRed > entries[j].mrRed;
+    }
+
+    void swap(HighsInt i, HighsInt j) {
+      if (i == j) return;
+      std::swap(entries[i], entries[j]);
+      pos[entries[i].col] = i;
+      pos[entries[j].col] = j;
+    }
+
+    void siftUp(HighsInt i) {
+      if (i >= size()) return;
+      while (i > 0) {
+        HighsInt parent = (i - 1) / 2;
+        if (!better(i, parent)) break;
+        swap(i, parent);
+        i = parent;
+      }
+    }
+
+    void siftDown(HighsInt i) {
+      HighsInt n = size();
+      if (i >= n) return;
+      while (true) {
+        HighsInt best = i;
+        HighsInt left = 2 * i + 1;
+        HighsInt right = 2 * i + 2;
+        if (left < n && better(left, best)) best = left;
+        if (right < n && better(right, best)) best = right;
+        if (best == i) break;
+        swap(i, best);
+        i = best;
+      }
+    }
+  };
+
+  struct newRowEntry {
+    HighsInt col;
+    HighsCDouble val;
+  };
+
+  struct newRow {
+    std::vector<newRowEntry> entries;
+    double upper;
+    HighsInt plusIndex;
+    HighsInt minusIndex;
+    double plusScale;
+    double minusScale;
+  };
+
+  struct NewRowOrigin {
+    HighsInt plusRow;
+    HighsInt minusRow;
+    double plusScale;
+    double minusScale;
+  };
+
+  auto finalise = [&]() {
+    analysis_.logging_on_ = logging_on;
+    if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleFourierMotzkin);
+    return checkLimits(postsolve_stack);
+  };
+
+  auto acceptCoef = [&](double val) {
+    double absval = std::abs(val);
+    return absval == 0.0 || (absval >= 1.0 / maxCoef && absval <= maxCoef);
+  };
+
+  auto isCandidate = [&](HighsInt col) {
+    if (colDeleted[col]) return false;
+    if (colsize[col] == 0) return false;
+    if (col == model->fme_obj_col_) return false;
+    if (model->integrality_[col] != HighsVarType::kContinuous) return false;
+    if (!acceptCoef(model->col_cost_[col])) return false;
+    if (!options->presolve_fm_obj_reformulation && model->col_cost_[col] != 0.0)
+      return false;
+    for (const auto& nz : getColumnVector(col))
+      if (isEquation(nz.index()) || !acceptCoef(nz.value())) return false;
+    return true;
+  };
+
+  auto computeCandidates = [&](std::vector<HighsInt>& candidates) {
+    candidates.clear();
+    for (HighsInt col = 0; col < model->num_col_; col++)
+      if (isCandidate(col)) candidates.push_back(col);
+    pdqsort(candidates.begin(), candidates.end(),
+            [&](HighsInt a, HighsInt b) { return colsize[a] < colsize[b]; });
+    return !candidates.empty();
+  };
+
+  auto checkRows = [&](HighsInt col, const std::vector<HighsInt>& objRowCols,
+                       std::vector<HighsInt>& iPlus,
+                       std::vector<HighsInt>& iMinus, int64_t& nePlus,
+                       int64_t& neMinus) {
+    nePlus = 0;
+    neMinus = 0;
+    iPlus.clear();
+    iMinus.clear();
+    for (const auto& nz : getColumnVector(col)) {
+      HighsInt row = nz.index();
+      if (rowDeleted[row]) continue;
+
+      if (isRanged(row)) {
+        iPlus.push_back(row);
+        nePlus += rowsize[row];
+        iMinus.push_back(row);
+        neMinus += rowsize[row];
+      } else {
+        HighsInt direction = model->row_upper_[row] != kHighsInf ? 1 : -1;
+
+        if (direction * nz.value() > 0) {
+          iPlus.push_back(row);
+          nePlus += rowsize[row];
+        } else {
+          iMinus.push_back(row);
+          neMinus += rowsize[row];
+        }
+      }
+    }
+
+    // include finite variable bounds as singleton rows
+    if (model->col_upper_[col] != kHighsInf) {
+      iPlus.push_back(kUpperBoundRow);
+      nePlus += 1;
+    }
+    if (model->col_lower_[col] != -kHighsInf) {
+      iMinus.push_back(kLowerBoundRow);
+      neMinus += 1;
+    }
+
+    // simulate the objective constraint row for candidates with nonzero
+    // cost when the reformulation has not yet been performed
+    if (!objRowCols.empty() && model->col_cost_[col] != 0.0) {
+      int64_t objRowSize = static_cast<int64_t>(objRowCols.size());
+      if (model->col_cost_[col] > 0.0) {
+        iPlus.push_back(kObjectiveRow);
+        nePlus += objRowSize;
+      } else {
+        iMinus.push_back(kObjectiveRow);
+        neMinus += objRowSize;
+      }
+    }
+  };
+
+  auto collectAffectedCols = [&](HighsInt col, const std::vector<HighsInt>& set,
+                                 const std::vector<HighsInt>& objRowCols,
+                                 std::vector<HighsInt>& mark,
+                                 std::vector<HighsInt>& otherMark,
+                                 std::vector<HighsInt>& affectedCols) {
+    for (HighsInt row : set) {
+      if (row == kObjectiveRow) {
+        for (HighsInt k : objRowCols) {
+          if (k == col) continue;
+          if (mark[k] == 0 && otherMark[k] == 0) affectedCols.push_back(k);
+          mark[k]++;
+        }
+      } else {
+        if (row < 0) continue;
+        for (const auto& nz : getRowVector(row)) {
+          HighsInt k = nz.index();
+          if (k == col) continue;
+          if (mark[k] == 0 && otherMark[k] == 0) affectedCols.push_back(k);
+          mark[k]++;
+        }
+      }
+    }
+  };
+
+  auto checkNonZeros = [&](HighsInt col,
+                           const std::vector<HighsInt>& objRowCols,
+                           std::vector<HighsInt>& iPlus,
+                           std::vector<HighsInt>& iMinus,
+                           std::vector<HighsInt>& pPlus,
+                           std::vector<HighsInt>& pMinus,
+                           std::vector<HighsInt>& affectedCols, int64_t& neRed,
+                           int64_t& mrRed) {
+    // initialise
+    neRed = 0;
+    mrRed = 0;
+
+    // check rows
+    int64_t nePlus;
+    int64_t neMinus;
+    checkRows(col, objRowCols, iPlus, iMinus, nePlus, neMinus);
+
+    if (iPlus.size() == 0 || iMinus.size() == 0) {
+      // other presolve reductions may handle this case (e.g., implied free
+      // column substitution)
+      iPlus.clear();
+      iMinus.clear();
+      return false;
+    }
+
+    // take into account other variables present in the rows
+    collectAffectedCols(col, iPlus, objRowCols, pPlus, pMinus, affectedCols);
+    collectAffectedCols(col, iMinus, objRowCols, pMinus, pPlus, affectedCols);
+
+    // compute correction term
+    int64_t correction = 0;
+    for (HighsInt k : affectedCols) {
+      correction += static_cast<int64_t>(pPlus[k]) * pMinus[k];
+      pPlus[k] = 0;
+      pMinus[k] = 0;
+    }
+
+    int64_t mPlus = static_cast<int64_t>(iPlus.size());
+    int64_t mMinus = static_cast<int64_t>(iMinus.size());
+    int64_t neOld = nePlus + neMinus;
+    // note that we subtract the entries for column 'col' since these are
+    // eliminated
+    int64_t neNew =
+        mPlus * (neMinus - mMinus) + mMinus * (nePlus - mPlus) - correction;
+    neRed = neOld - neNew;
+    mrRed = mPlus + mMinus - mPlus * mMinus;
+    return true;
+  };
+
+  auto checkNewRow = [&](const newRow& nr, bool& isRedundant) {
+    HighsCDouble impliedLower = 0;
+    HighsCDouble impliedUpper = 0;
+    bool lowerFinite = true;
+    bool upperFinite = true;
+    isRedundant = false;
+    for (const auto& e : nr.entries) {
+      double lb = model->col_lower_[e.col];
+      double ub = model->col_upper_[e.col];
+      if (e.val > 0) {
+        lowerFinite = lowerFinite && lb != -kHighsInf;
+        if (lowerFinite) impliedLower += e.val * lb;
+        upperFinite = upperFinite && ub != kHighsInf;
+        if (upperFinite) impliedUpper += e.val * ub;
+      } else {
+        lowerFinite = lowerFinite && ub != kHighsInf;
+        if (lowerFinite) impliedLower += e.val * ub;
+        upperFinite = upperFinite && lb != -kHighsInf;
+        if (upperFinite) impliedUpper += e.val * lb;
+      }
+      if (!lowerFinite && !upperFinite) return Result::kOk;
+    }
+
+    double lower = lowerFinite ? static_cast<double>(impliedLower) : -kHighsInf;
+    double upper = upperFinite ? static_cast<double>(impliedUpper) : kHighsInf;
+
+    // check for infeasibility
+    if (lower > nr.upper + primal_feastol) return Result::kPrimalInfeasible;
+
+    // check for redundancy
+    isRedundant = upper <= nr.upper + primal_feastol;
+
+    return Result::kOk;
+  };
+
+  auto getRowData = [&](HighsInt row, HighsInt col, HighsInt multiplier,
+                        double& absCoef, HighsInt& direction, double& bound) {
+    if (row < 0) {
+      // artificial lower / upper bound row
+      direction = 1;
+      absCoef = 1.0;
+      bound = multiplier > 0 ? model->col_upper_[col] : -model->col_lower_[col];
+    } else {
+      HighsInt pPos = findNonzero(row, col);
+      assert(pPos != -1);
+      direction = multiplier * Avalue[pPos] > 0 ? HighsInt{1} : HighsInt{-1};
+      absCoef = std::abs(Avalue[pPos]);
+      bound = direction > 0 ? model->row_upper_[row] : -model->row_lower_[row];
+    }
+  };
+
+  auto collectRowEntries = [&](HighsInt row, HighsInt col, double scale,
+                               std::vector<newRowEntry>& newRowEntries,
+                               std::vector<HighsInt>& newRowMark) {
+    if (row < 0) return;
+    for (const auto& nz : getRowVector(row)) {
+      if (nz.index() == col) continue;
+      double val = scale * nz.value();
+      if (newRowMark[nz.index()] == -1) {
+        newRowMark[nz.index()] = static_cast<HighsInt>(newRowEntries.size());
+        newRowEntries.push_back({nz.index(), val});
+      } else {
+        newRowEntries[newRowMark[nz.index()]].val += val;
+      }
+    }
+  };
+
+  auto isReduction = [](int64_t neRed, int64_t mrRed) {
+    return neRed > 0 || (neRed == 0 && mrRed > 0);
+  };
+
+  auto insertOriginals =
+      [&](std::set<HighsInt>& rows,
+          const std::unordered_map<HighsInt, std::set<HighsInt>>& originals,
+          HighsInt row, HighsInt col) {
+        if (row == kUpperBoundRow)
+          rows.insert(-(2 * col + 1));
+        else if (row == kLowerBoundRow)
+          rows.insert(-(2 * col + 2));
+        else {
+          auto it = originals.find(row);
+          if (it != originals.end())
+            rows.insert(it->second.begin(), it->second.end());
+          else
+            rows.insert(row);
+        }
+      };
+
+  auto mergeOriginals =
+      [&](std::set<HighsInt>& rows,
+          const std::unordered_map<HighsInt, std::set<HighsInt>>& originals,
+          HighsInt plusRow, HighsInt minusRow, HighsInt col) {
+        rows.clear();
+        insertOriginals(rows, originals, plusRow, col);
+        insertOriginals(rows, originals, minusRow, col);
+      };
+
+  auto cernikovRedundant =
+      [&](std::set<HighsInt>& rows,
+          const std::unordered_map<HighsInt, std::set<HighsInt>>& originals,
+          HighsInt plusRow, HighsInt minusRow, HighsInt col,
+          HighsInt numColsElim) {
+        mergeOriginals(rows, originals, plusRow, minusRow, col);
+        return static_cast<HighsInt>(rows.size()) > numColsElim + 2;
+      };
+
+  // reformulate objective as a constraint: min c^T x + offset becomes
+  // min z with c^T x - z <= -offset. this allows FME to eliminate
+  // continuous columns with nonzero cost.
+  auto reformulateObjective = [&]() {
+    if (model->fme_obj_col_ != -1) {
+      assert(!colDeleted[model->fme_obj_col_]);
+      return;
+    }
+
+    HighsInt zCol = model->num_col_;
+    model->num_col_++;
+    model->a_matrix_.num_col_++;
+
+    // extend model vectors
+    model->col_cost_.push_back(1.0);
+    model->col_lower_.push_back(-kHighsInf);
+    model->col_upper_.push_back(kHighsInf);
+    model->integrality_.push_back(HighsVarType::kContinuous);
+    model->a_matrix_.start_.push_back(model->a_matrix_.start_.back());
+    if (model->col_names_.size() > 0) model->col_names_.push_back("fme_obj_z");
+
+    // extend presolve vectors
+    colhead.push_back(-1);
+    colsize.push_back(0);
+    colDeleted.push_back(0);
+    implColLower.push_back(-kHighsInf);
+    implColUpper.push_back(kHighsInf);
+    colLowerSource.push_back(-1);
+    colUpperSource.push_back(-1);
+    implRowDualSourceByCol.push_back({});
+    changedColFlag.push_back(1);
+    numProbes.push_back(0);
+
+    // update implied bound structures (pointers may be invalidated by
+    // reallocation of column vectors above)
+    impliedRowBounds.setBoundArrays(
+        model->col_lower_.data(), model->col_upper_.data(), implColLower.data(),
+        implColUpper.data(), colLowerSource.data(), colUpperSource.data());
+    impliedDualRowBounds.setNumSums(model->num_col_);
+
+    // register in postsolve stack
+    postsolve_stack.appendColToModel();
+
+    // build the objective constraint row: c^T x - z <= -offset
+    double offset = model->offset_;
+    std::vector<HighsInt> objIndices;
+    std::vector<double> objValues;
+    for (HighsInt j = 0; j < zCol; ++j) {
+      if (!colDeleted[j] && model->col_cost_[j] != 0.0) {
+        objIndices.push_back(j);
+        objValues.push_back(model->col_cost_[j]);
+      }
+    }
+    objIndices.push_back(zCol);
+    objValues.push_back(-1.0);
+
+    // zero out original costs and offset
+    for (HighsInt j = 0; j < zCol; ++j) model->col_cost_[j] = 0.0;
+    model->offset_ = 0.0;
+
+    // add the constraint row to the matrix
+    addToMatrix(postsolve_stack, -kHighsInf, -offset, objIndices, objValues);
+
+    // register reduction so getReducedPrimalSolution can compute z
+    std::vector<HighsPostsolveStack::Nonzero> costEntries;
+    for (size_t k = 0; k < objIndices.size(); k++)
+      costEntries.emplace_back(objIndices[k], objValues[k]);
+    postsolve_stack.fourierMotzkinObjCol(zCol, offset, costEntries);
+
+    model->fme_obj_col_ = zCol;
+
+    shrinkProblem(postsolve_stack);
+  };
+
+  auto collectCandidatesAndBuildHeap =
+      [&](std::vector<HighsInt>& candidates, Heap& heap,
+          std::vector<HighsInt>& iPlus, std::vector<HighsInt>& iMinus,
+          std::vector<HighsInt>& pPlus, std::vector<HighsInt>& pMinus,
+          std::vector<HighsInt>& affectedCols,
+          const std::vector<HighsInt>& objRowCols) {
+        // compute candidates
+        if (!computeCandidates(candidates)) return false;
+        // set up data structures for heap
+        heap.reset(model->num_col_, static_cast<HighsInt>(candidates.size()));
+        pPlus.assign(model->num_col_, 0);
+        pMinus.assign(model->num_col_, 0);
+        iPlus.reserve(model->num_row_);
+        iMinus.reserve(model->num_row_);
+        affectedCols.reserve(model->num_col_);
+        // inspect candidates (with limits)
+        HighsInt numFails = 0;
+        for (HighsInt col : candidates) {
+          int64_t neRed = 0;
+          int64_t mrRed = 0;
+          bool elimCandidate =
+              checkNonZeros(col, objRowCols, iPlus, iMinus, pPlus, pMinus,
+                            affectedCols, neRed, mrRed);
+          affectedCols.clear();
+          if (!elimCandidate || !isReduction(neRed, mrRed)) {
+            // count number of failures
+            if (++numFails > maxNumFails) break;
+            continue;
+          }
+          // add to heap
+          numFails = 0;
+          heap.push(col, neRed, mrRed);
+          if (heap.size() >= maxHeapSize) break;
+        }
+        if (heap.empty()) return false;
+        // heapify
+        heap.heapify();
+        return true;
+      };
+
+  // find index of a row within a list
+  auto findRowIndex = [](HighsInt row,
+                         const std::vector<FmeRow>& rows) -> HighsInt {
+    for (HighsInt i = 0; i < static_cast<HighsInt>(rows.size()); ++i)
+      if (rows[i].header.row == row) return i;
+    return -1;
+  };
+
+  auto collectRows = [&](const std::vector<HighsInt>& rows) {
+    std::vector<FmeRow> result;
+    for (HighsInt r : rows) {
+      if (r < 0) continue;
+      result.push_back(
+          {{r, model->row_lower_[r], model->row_upper_[r]}, getRowVector(r)});
+    }
+    return result;
+  };
+
+  auto inheritAncestry =
+      [&](std::unordered_map<HighsInt, std::vector<FmeAncestryEntry>>&
+              rowAncestry,
+          HighsInt newModelRow, HighsInt parentRow, HighsInt parentRowIndex,
+          HighsInt stepIndex, double scale, bool isMinus) {
+        if (parentRow < 0) return;
+        auto it = rowAncestry.find(parentRow);
+        if (it != rowAncestry.end()) {
+          for (const auto& a : it->second)
+            rowAncestry[newModelRow].push_back(
+                {a.step, a.parentRowIndex, a.scale * scale, a.isMinus});
+        }
+        if (parentRowIndex >= 0)
+          rowAncestry[newModelRow].push_back(
+              {stepIndex, parentRowIndex, scale, isMinus});
+      };
+
+  auto printLog = [&](HighsInt colsRemoved, HighsInt rowsRemoved,
+                      HighsInt rowsAdded) {
+    highsLogDev(options->log_options, HighsLogType::kInfo,
+                "Fourier-Motzkin (%s objective reformulation) added "
+                "%" HIGHSINT_FORMAT " rows and eliminated %" HIGHSINT_FORMAT
+                " rows and %" HIGHSINT_FORMAT " columns\n",
+                options->presolve_fm_obj_reformulation ? "with" : "without",
+                rowsAdded, rowsRemoved, colsRemoved);
+  };
+
+  // workspace vectors
+  std::vector<HighsInt> candidates;
+  std::vector<HighsInt> iPlus;
+  std::vector<HighsInt> iMinus;
+  std::vector<HighsInt> pPlus;
+  std::vector<HighsInt> pMinus;
+  std::vector<HighsInt> affectedCols;
+
+  // indexed max-heap
+  Heap heap;
+
+  // precompute the objective row: columns with nonzero cost
+  // used to simulate the objective constraint in checkRows before
+  // reformulation actually happens
+  std::vector<HighsInt> objRowCols;
+  if (options->presolve_fm_obj_reformulation && model->fme_obj_col_ == -1) {
+    for (HighsInt j = 0; j < model->num_col_; ++j) {
+      if (!colDeleted[j] && model->col_cost_[j] != 0.0) objRowCols.push_back(j);
+    }
+  }
+
+  // compute candidates and build initial heap
+  if (!collectCandidatesAndBuildHeap(candidates, heap, iPlus, iMinus, pPlus,
+                                     pMinus, affectedCols, objRowCols))
+    return finalise();
+
+  // vectors for computing new row entries
+  std::vector<newRowEntry> newRowEntries;
+  std::vector<HighsInt> newRowMark(model->num_col_, -1);
+
+  // vector for storing new rows
+  std::vector<newRow> newRows;
+
+  // workspace for filtering new rows
+  std::vector<double> rowLower;
+  std::vector<double> rowUpper;
+  std::vector<std::vector<HighsInt>> rowIndices;
+  std::vector<std::vector<double>> rowValues;
+  std::vector<NewRowOrigin> newRowOrigins;
+
+  // vector for saving affected candidates
+  std::vector<HighsInt> saveAffectedCols;
+
+  // counters for numbers of eliminations
+  numColsEliminated = 0;
+  HighsInt numColsEliminatedBlock = 0;
+  HighsInt numRowsEliminated = 0;
+  HighsInt numRowsAdded = 0;
+
+  // FM block data for postsolve
+  std::vector<FmeBlockStep> blockSteps;
+
+  // surviving row to its ancestry (which parent rows it descends from)
+  std::unordered_map<HighsInt, std::vector<FmeAncestryEntry>> rowAncestry;
+
+  // distinct original parent rows for each derived row (Cernikov check)
+  std::unordered_map<HighsInt, std::set<HighsInt>> rowOriginals;
+  std::set<HighsInt> mergedOriginals;
+
+  // main loop: eliminate variables from heap
+  while (!heap.empty()) {
+    HighsInt col = heap.top();
+    heap.remove(col);
+
+    // if this candidate has nonzero cost and objective has not yet been
+    // reformulated, perform the reformulation now and rebuild the heap
+    if (model->fme_obj_col_ == -1 && model->col_cost_[col] != 0.0) {
+      // finalise any in-progress FM block before reformulating, since
+      // reformulateObjective pushes other reductions onto the data stack
+      if (!blockSteps.empty()) {
+        postsolve_stack.fourierMotzkinBlockFinalise(blockSteps, rowAncestry);
+        printLog(numColsEliminatedBlock, numRowsEliminated, numRowsAdded);
+        blockSteps.clear();
+        rowAncestry.clear();
+        rowOriginals.clear();
+        numColsEliminatedBlock = 0;
+        numRowsEliminated = 0;
+        numRowsAdded = 0;
+      }
+      // reformulate objective
+      reformulateObjective();
+      // clear vector for objective and resize marker
+      objRowCols.clear();
+      newRowMark.resize(model->num_col_, -1);
+      // re-compute candidates and re-build heap
+      if (!collectCandidatesAndBuildHeap(candidates, heap, iPlus, iMinus, pPlus,
+                                         pMinus, affectedCols, objRowCols))
+        return finalise();
+      continue;
+    }
+
+    // compute affected columns
+    int64_t neRed = 0;
+    int64_t mrRed = 0;
+    bool elimCandidate = checkNonZeros(col, objRowCols, iPlus, iMinus, pPlus,
+                                       pMinus, affectedCols, neRed, mrRed);
+
+    // heap data should be up-to-date
+    assert(elimCandidate && isReduction(neRed, mrRed));
+
+    HighsInt stepIdx = static_cast<HighsInt>(blockSteps.size());
+
+    // perform elimination: generate new rows
+    newRows.clear();
+    for (HighsInt pRow : iPlus) {
+      double pCoefAbs;
+      double pBound;
+      HighsInt pDirection;
+      getRowData(pRow, col, HighsInt{1}, pCoefAbs, pDirection, pBound);
+
+      for (HighsInt mRow : iMinus) {
+        double mCoefAbs;
+        double mBound;
+        HighsInt mDirection;
+        getRowData(mRow, col, HighsInt{-1}, mCoefAbs, mDirection, mBound);
+
+        // scale factor to preserve violation tolerances (see section 4.3):
+        double s = (pCoefAbs * mCoefAbs) / (pCoefAbs + mCoefAbs);
+        double pScale = s / pCoefAbs;
+        double mScale = s / mCoefAbs;
+
+        // collect row entries
+        collectRowEntries(pRow, col, pDirection * pScale, newRowEntries,
+                          newRowMark);
+        collectRowEntries(mRow, col, mDirection * mScale, newRowEntries,
+                          newRowMark);
+
+        // reset marker before removing near-zeros
+        for (const auto& e : newRowEntries) newRowMark[e.col] = -1;
+
+        // remove near-zero entries
+        newRowEntries.erase(
+            std::remove_if(newRowEntries.begin(), newRowEntries.end(),
+                           [&](const newRowEntry& e) {
+                             return abs(e.val) <= options->small_matrix_value;
+                           }),
+            newRowEntries.end());
+
+        // store new row
+        double new_upper =
+            static_cast<double>(static_cast<HighsCDouble>(pScale) * pBound +
+                                static_cast<HighsCDouble>(mScale) * mBound);
+        newRows.push_back({newRowEntries, new_upper, pRow, mRow,
+                           pDirection * pScale, mDirection * mScale});
+
+        // clear vector
+        newRowEntries.clear();
+      }
+    }
+
+    // add new rows, filtering out redundant ones
+    rowLower.clear();
+    rowUpper.clear();
+    rowIndices.clear();
+    rowValues.clear();
+    newRowOrigins.clear();
+
+    for (const auto& nr : newRows) {
+      bool redundant = false;
+      HPRESOLVE_CHECKED_CALL(checkNewRow(nr, redundant));
+      if (redundant) continue;
+
+      // Cernikov redundancy check
+      if (cernikovRedundant(mergedOriginals, rowOriginals, nr.plusIndex,
+                            nr.minusIndex, col, numColsEliminated))
+        continue;
+
+      std::vector<HighsInt> indices;
+      std::vector<double> values;
+      indices.reserve(nr.entries.size());
+      values.reserve(nr.entries.size());
+      for (const auto& e : nr.entries) {
+        indices.push_back(e.col);
+        values.push_back(static_cast<double>(e.val));
+      }
+      rowLower.push_back(-kHighsInf);
+      rowUpper.push_back(nr.upper);
+      rowIndices.push_back(std::move(indices));
+      rowValues.push_back(std::move(values));
+      newRowOrigins.push_back(
+          {nr.plusIndex, nr.minusIndex, nr.plusScale, nr.minusScale});
+    }
+
+    // serialize row data for postsolve before addToMatrix invalidates slices
+    std::vector<FmeRow> plusRows = collectRows(iPlus);
+    std::vector<FmeRow> minusRows = collectRows(iMinus);
+
+    // push row data for this elimination step onto the postsolve stack
+    postsolve_stack.fourierMotzkinBlockPushStep(col, plusRows, minusRows);
+
+    // save block metadata
+    assert(model->col_cost_[col] == 0.0);
+    blockSteps.push_back({{model->col_lower_[col], model->col_upper_[col], col,
+                           static_cast<HighsInt>(plusRows.size()),
+                           static_cast<HighsInt>(minusRows.size())},
+                          {}});
+
+    // add new rows to matrix
+    HighsInt firstNewRow = model->num_row_;
+    if (!addToMatrix(postsolve_stack, rowLower, rowUpper, rowIndices,
+                     rowValues))
+      return finalise();
+    numRowsAdded += static_cast<HighsInt>(rowIndices.size());
+
+    // build FmeNewRow data and ancestry for this step
+    auto& stepNewRows = blockSteps.back().newRows;
+    stepNewRows.reserve(newRowOrigins.size());
+    for (HighsInt k = 0; k < static_cast<HighsInt>(newRowOrigins.size()); ++k) {
+      HighsInt newModelRow = firstNewRow + k;
+      const auto& origin = newRowOrigins[k];
+      HighsInt pIdx = findRowIndex(origin.plusRow, plusRows);
+      HighsInt mIdx = findRowIndex(origin.minusRow, minusRows);
+      inheritAncestry(rowAncestry, newModelRow, origin.plusRow, pIdx, stepIdx,
+                      origin.plusScale, false);
+      inheritAncestry(rowAncestry, newModelRow, origin.minusRow, mIdx, stepIdx,
+                      origin.minusScale, true);
+      mergeOriginals(mergedOriginals, rowOriginals, origin.plusRow,
+                     origin.minusRow, col);
+      rowOriginals[newModelRow] = mergedOriginals;
+      stepNewRows.push_back({newModelRow, pIdx, mIdx});
+    }
+
+    // mark column as deleted
+    markColDeleted(col);
+    ++numColsEliminatedBlock;
+    ++numColsEliminated;
+
+    // remove old rows containing col (skip bound rows)
+    for (HighsInt rp : iPlus) {
+      if (rp < 0) continue;
+      rowAncestry.erase(rp);
+      rowOriginals.erase(rp);
+      removeRow(rp);
+      ++numRowsEliminated;
+    }
+    for (HighsInt rm : iMinus) {
+      if (rm < 0) continue;
+      rowAncestry.erase(rm);
+      rowOriginals.erase(rm);
+      if (rowDeleted[rm]) continue;
+      removeRow(rm);
+      ++numRowsEliminated;
+    }
+
+    // update affected candidates in the heap
+    saveAffectedCols.swap(affectedCols);
+    for (HighsInt k : saveAffectedCols) {
+      // check if variable is a candidate
+      bool isCandidateCol = isCandidate(k);
+      // skip variable if it is not on the heap and no candidate
+      if (!heap.contains(k) && !isCandidateCol) continue;
+      // check column non-zeros
+      int64_t ne = 0;
+      int64_t mr = 0;
+      bool elimCandidate =
+          isCandidateCol && checkNonZeros(k, objRowCols, iPlus, iMinus, pPlus,
+                                          pMinus, affectedCols, ne, mr);
+      affectedCols.clear();
+      if (!elimCandidate || !isReduction(ne, mr)) {
+        // no candidate or not beneficial -> remove from heap
+        heap.remove(k);
+      } else if (!heap.contains(k)) {
+        // new candidate -> insert into heap
+        heap.insert(k, ne, mr);
+      } else {
+        // update heap
+        heap.update(k, ne, mr);
+      }
+    }
+    saveAffectedCols.clear();
+
+    if (checkLimits(postsolve_stack) != Result::kOk) break;
+  }
+
+  if (numColsEliminatedBlock > 0) {
+    // finalize the FM block
+    postsolve_stack.fourierMotzkinBlockFinalise(blockSteps, rowAncestry);
+
+    // log message
+    printLog(numColsEliminatedBlock, numRowsEliminated, numRowsAdded);
+  }
+
+  return finalise();
+}
+
+HPresolve::Result HPresolve::substitute(HighsInt substcol, HighsInt staycol,
+                                        double offset, double scale,
+                                        HighsInt row) {
   // Complementarity-member columns are never chosen as the substituted column.
   assert(!isComplMember(substcol));
+  HPRESOLVE_CHECKED_CALL(
+      updateCliqueTableSubstituteCol(substcol, staycol, offset, scale));
+  markColDeleted(substcol);
+  if (row != -1) removeRow(row);
+
+  // Preserve explicit integrality, i.e., upgrade implied integral
+  // column if it is substituting an integral column
+  if (model->integrality_[substcol] == HighsVarType::kInteger &&
+      model->integrality_[staycol] == HighsVarType::kImplicitInteger) {
+    model->integrality_[staycol] = HighsVarType::kInteger;
+    for (const HighsSliceNonzero& nonzero : getColumnVector(staycol)) {
+      ++rowsizeInteger[nonzero.index()];
+      --rowsizeImplInt[nonzero.index()];
+    }
+  }
+
   // substitute the column in each row where it occurs
   for (HighsInt coliter = colhead[substcol]; coliter != -1;) {
     HighsInt colrow = Arow[coliter];
@@ -11340,11 +12295,8 @@ void HPresolve::substitute(HighsInt substcol, HighsInt staycol, double offset,
     unlink(colpos);
 
     // adjust the sides
-    if (model->row_lower_[colrow] != -kHighsInf)
-      model->row_lower_[colrow] -= colval * offset;
-
-    if (model->row_upper_[colrow] != kHighsInf)
-      model->row_upper_[colrow] -= colval * offset;
+    addToRowLower(colrow, -static_cast<HighsCDouble>(colval) * offset);
+    addToRowUpper(colrow, -static_cast<HighsCDouble>(colval) * offset);
 
     addToMatrix(colrow, staycol, scale * colval);
     // printf("after substitution: ");
@@ -11366,6 +12318,8 @@ void HPresolve::substitute(HighsInt substcol, HighsInt staycol, double offset,
       model->col_cost_[staycol] = 0.0;
     model->col_cost_[substcol] = 0.0;
   }
+
+  return Result::kOk;
 }
 
 HPresolve::Result HPresolve::fixColToLower(HighsPostsolveStack& postsolve_stack,
@@ -11379,10 +12333,10 @@ HPresolve::Result HPresolve::fixColToLower(HighsPostsolveStack& postsolve_stack,
   if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleFixedCol);
   postsolve_stack.fixedColAtLower(col, fixval, model->col_cost_[col],
                                   getColumnVector(col));
-  removeFixedCol(col, fixval);
+  Result result = removeFixedCol(col, fixval);
   analysis_.logging_on_ = logging_on;
   if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleFixedCol);
-  return Result::kOk;
+  return result;
 }
 
 HPresolve::Result HPresolve::fixColToUpper(HighsPostsolveStack& postsolve_stack,
@@ -11396,21 +12350,32 @@ HPresolve::Result HPresolve::fixColToUpper(HighsPostsolveStack& postsolve_stack,
   if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleFixedCol);
   postsolve_stack.fixedColAtUpper(col, fixval, model->col_cost_[col],
                                   getColumnVector(col));
-  removeFixedCol(col, fixval);
+  Result result = removeFixedCol(col, fixval);
   analysis_.logging_on_ = logging_on;
   if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleFixedCol);
-  return Result::kOk;
+  return result;
 }
 
-void HPresolve::fixColToZero(HighsPostsolveStack& postsolve_stack,
-                             HighsInt col) {
+HPresolve::Result HPresolve::fixColToZero(HighsPostsolveStack& postsolve_stack,
+                                          HighsInt col) {
   const bool logging_on = analysis_.logging_on_;
   if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleFixedCol);
   postsolve_stack.fixedColAtZero(col, model->col_cost_[col],
                                  getColumnVector(col));
-  removeFixedCol(col, 0.0);
+  Result result = removeFixedCol(col, 0.0);
   analysis_.logging_on_ = logging_on;
   if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleFixedCol);
+  return result;
+}
+
+void HPresolve::unlinkRow(HighsInt row) {
+  assert(row >= 0);
+  assert(static_cast<size_t>(row) < rowroot.size());
+  storeRow(row);
+  for (HighsInt rowiter : rowpositions) {
+    assert(Arow[rowiter] == row);
+    unlink(rowiter);
+  }
 }
 
 void HPresolve::removeRow(HighsInt row) {
@@ -11433,63 +12398,47 @@ void HPresolve::removeRow(HighsInt row) {
   // first mark the row as logically deleted, so that it is not register as
   // singleton row upon removing its nonzeros
   markRowDeleted(row);
-  storeRow(row);
-  for (HighsInt rowiter : rowpositions) {
-    assert(Arow[rowiter] == row);
-    unlink(rowiter);
-  }
+  unlinkRow(row);
 }
 
-void HPresolve::removeFixedCol(HighsInt col) {
+HPresolve::Result HPresolve::removeFixedCol(HighsInt col) {
   const bool logging_on = analysis_.logging_on_;
   if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleFixedCol);
-  removeFixedCol(col, model->col_lower_[col]);
+  const Result result = removeFixedCol(col, model->col_lower_[col]);
   analysis_.logging_on_ = logging_on;
   if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleFixedCol);
+  return result;
 }
 
-void HPresolve::removeFixedCol(HighsInt col, double fixval) {
+HPresolve::Result HPresolve::removeFixedCol(HighsInt col, double fixval) {
   // remember the fix value of a complementarity member: it decides whether
   // its pair is resolved (zero) or forces the partner to zero (positive) --
   // see releaseResolvedComplementarityPairs
   if (isComplMember(col)) complColFixValue[col] = fixval;
+  HPRESOLVE_CHECKED_CALL(updateCliqueTableFixedCol(col, fixval));
   // mark the column as deleted first so that it is not registered as singleton
   // column upon removing its non-zeros
   markColDeleted(col);
 
-  if (this->in_initial_sweep_) {
-    for (HighsInt iEl = model->a_matrix_.start_[col];
-         iEl < model->a_matrix_.start_[col + 1]; iEl++) {
-      HighsInt colrow = model->a_matrix_.index_[iEl];
-      double colval = model->a_matrix_.value_[iEl];
-      if (model->row_lower_[colrow] != -kHighsInf)
-        model->row_lower_[colrow] -= colval * fixval;
-      if (model->row_upper_[colrow] != kHighsInf)
-        model->row_upper_[colrow] -= colval * fixval;
-    }
-  } else {
-    for (HighsInt coliter = colhead[col]; coliter != -1;) {
-      HighsInt colrow = Arow[coliter];
-      double colval = Avalue[coliter];
-      assert(Acol[coliter] == col);
+  for (HighsInt coliter = colhead[col]; coliter != -1;) {
+    HighsInt colrow = Arow[coliter];
+    double colval = Avalue[coliter];
+    assert(Acol[coliter] == col);
 
-      HighsInt colpos = coliter;
-      coliter = Anext[coliter];
+    HighsInt colpos = coliter;
+    coliter = Anext[coliter];
 
-      if (model->row_lower_[colrow] != -kHighsInf)
-        model->row_lower_[colrow] -= colval * fixval;
+    addToRowLower(colrow, -static_cast<HighsCDouble>(colval) * fixval);
+    addToRowUpper(colrow, -static_cast<HighsCDouble>(colval) * fixval);
 
-      if (model->row_upper_[colrow] != kHighsInf)
-        model->row_upper_[colrow] -= colval * fixval;
+    unlink(colpos);
 
-      unlink(colpos);
-
-      reinsertEquation(colrow);
-    }
+    reinsertEquation(colrow);
   }
   model->offset_ += model->col_cost_[col] * fixval;
   assert(std::isfinite(model->offset_));
   model->col_cost_[col] = 0;
+  return Result::kOk;
 }
 
 HPresolve::Result HPresolve::removeRowSingletons(
@@ -11551,11 +12500,6 @@ HPresolve::Result HPresolve::presolveChangedCols(
         i, kColLoopTimeCheckInterval, "the changed column loop"));
     const HighsInt col = changedCols[i];
     if (colDeleted[col]) continue;
-    size_t num_reductions = postsolve_stack.numReductions();
-    if (num_reductions == 35044) {
-      printf("HPresolve::presolveChangedCols reductions = %d\n",
-             int(num_reductions));
-    }
     HPRESOLVE_CHECKED_CALL(colPresolve(postsolve_stack, col));
     changedColFlag[col] = colDeleted[col];
   }
@@ -11587,8 +12531,8 @@ HPresolve::Result HPresolve::strengthenInequalities(
     HighsPostsolveStack& postsolve_stack, HighsInt& num_strengthened) {
   ComplTimeScope complTimeScope(complTiming.strengthenT);
   std::vector<int8_t> complementation;
-  std::vector<double> reducedcost;
-  std::vector<double> upper;
+  std::vector<HighsCDouble> reducedcost;
+  std::vector<HighsCDouble> upper;
   std::vector<HighsInt> indices;
   std::vector<HighsInt> positions;
   std::vector<HighsInt> stack;
@@ -11670,7 +12614,8 @@ HPresolve::Result HPresolve::strengthenInequalities(
       // activity.
       int8_t comp;
       double weight = Avalue[pos] * scale;
-      double ub = model->col_upper_[col] - model->col_lower_[col];
+      HighsCDouble ub = static_cast<HighsCDouble>(model->col_upper_[col]) -
+                        static_cast<HighsCDouble>(model->col_lower_[col]);
       if (weight > 0) {
         comp = 1;
         maxviolation +=
@@ -11733,7 +12678,7 @@ HPresolve::Result HPresolve::strengthenInequalities(
 
       for (size_t i = indices.size(); i > 0; --i) {
         HighsInt index = indices[i - 1];
-        double delta = upper[index] * reducedcost[index];
+        HighsCDouble delta = upper[index] * reducedcost[index];
 
         if (upper[index] <= 1000.0 && reducedcost[index] > smallVal &&
             lambda - delta <= smallVal)
@@ -11751,26 +12696,25 @@ HPresolve::Result HPresolve::strengthenInequalities(
             return reducedcost[i1] < reducedcost[i2];
           });
 
-      double al = reducedcost[alpos];
+      HighsCDouble al = reducedcost[alpos];
       coefs.resize(cover.size());
-      double coverrhs = std::max(
-          std::ceil(static_cast<double>(lambda / al - primal_feastol)), 1.0);
+      HighsCDouble coverrhs = max(ceil(lambda / al - primal_feastol), 1.0);
       HighsCDouble slackupper = -coverrhs;
 
-      double step = kHighsInf;
+      HighsCDouble step = kHighsInf;
       for (size_t i = 0; i != cover.size(); ++i) {
-        coefs[i] = std::ceil(
-            std::min(reducedcost[cover[i]], static_cast<double>(lambda)) / al -
-            options->small_matrix_value);
+        coefs[i] =
+            static_cast<double>(ceil(min(reducedcost[cover[i]], lambda) / al -
+                                     options->small_matrix_value));
         slackupper += upper[cover[i]] * coefs[i];
-        step = std::min(step, reducedcost[cover[i]] / coefs[i]);
+        step = min(step, reducedcost[cover[i]] / coefs[i]);
       }
-      step = std::min(step, static_cast<double>(maxviolation / coverrhs));
+      step = min(step, maxviolation / coverrhs);
       maxviolation -= step * coverrhs;
 
       HighsInt slackind = reducedcost.size();
       reducedcost.push_back(step);
-      upper.push_back(static_cast<double>(slackupper));
+      upper.push_back(slackupper);
 
       for (size_t i = 0; i != cover.size(); ++i)
         reducedcost[cover[i]] -= step * coefs[i];
@@ -11789,7 +12733,7 @@ HPresolve::Result HPresolve::strengthenInequalities(
                                  [&](HighsInt i) {
                                    return static_cast<size_t>(i) >=
                                               positions.size() ||
-                                          std::abs(reducedcost[i]) <= threshold;
+                                          abs(reducedcost[i]) <= threshold;
                                  }),
                   indices.end());
     if (indices.empty()) continue;
@@ -11815,11 +12759,11 @@ HPresolve::Result HPresolve::strengthenInequalities(
     if (scale < 0) {
       HighsCDouble lhs = model->row_lower_[row];
       updateNonZeros(row, lhs, HighsInt{-1});
-      model->row_lower_[row] = static_cast<double>(lhs);
+      changeRowLower(row, static_cast<double>(lhs));
     } else {
       HighsCDouble rhs = model->row_upper_[row];
       updateNonZeros(row, rhs, HighsInt{1});
-      model->row_upper_[row] = static_cast<double>(rhs);
+      changeRowUpper(row, static_cast<double>(rhs));
     }
 
     num_strengthened += indices.size();
@@ -11993,10 +12937,11 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
   std::vector<std::pair<double, HighsInt>> rowMax(rowsize.size());
   std::vector<std::pair<double, HighsInt>> colMax(colsize.size());
 
-  HighsHashTable<HighsInt, HighsInt> numRowSingletons;
-
   HighsInt nnz = Avalue.size();
-  rowHashes.assign(rowsize.begin(), rowsize.end());
+  // the initial row hashes are the numbers of non-singleton columns in the rows
+  rowHashes.resize(rowsize.size());
+  std::transform(rowsize.begin(), rowsize.end(), rowsizeSingleton.begin(),
+                 rowHashes.begin(), std::minus<HighsInt>());
   colHashes.assign(colsize.begin(), colsize.end());
 
   if (prcStats.enabled) prcStats.tAlloc = prcStats.now() - prcStats.t0;
@@ -12011,15 +12956,12 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
     return haveComplCols && colComplMember[col];
   };
 
-  // Step 1: Determine scales for rows and columns and remove column singletons
-  // from the initial row hashes which are initialized with the row sizes
+  // Step 1: Determine scales for rows and columns
   for (HighsInt i = 0; i != nnz; ++i) {
     if (Avalue[i] == 0.0) continue;
     assert(!colDeleted[Acol[i]]);
     if (colsize[Acol[i]] == 1) {
       colMax[Acol[i]].first = Avalue[i];
-      --rowHashes[Arow[i]];
-      numRowSingletons[Arow[i]] += 1;
       continue;
     }
     double absVal = std::abs(Avalue[i]);
@@ -12428,9 +13370,8 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
         parallel = duplicateColRowPos != -1;
         if (!parallel) break;
 
-        parallel = std::abs(static_cast<double>(
-                       Avalue[duplicateColRowPos] -
-                       static_cast<HighsCDouble>(colScale) * colNz.value())) <=
+        parallel = abs(Avalue[duplicateColRowPos] -
+                       static_cast<HighsCDouble>(colScale) * colNz.value()) <=
                    options->small_matrix_value;
         if (!parallel) break;
       }
@@ -12444,10 +13385,6 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
       switch (reductionCase) {
         case kDominanceDuplicateColToLower:
           delCol = duplicateCol;
-          if (colsize[duplicateCol] == 1) {
-            HighsInt row = Arow[colhead[duplicateCol]];
-            numRowSingletons[row] -= 1;
-          }
           // Forward map for original-space points (see ParallelColAbsorb):
           // a user solution with the dominated column off its fixed bound
           // otherwise maps to an infeasible presolved point.
@@ -12458,10 +13395,6 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
           break;
         case kDominanceDuplicateColToUpper:
           delCol = duplicateCol;
-          if (colsize[duplicateCol] == 1) {
-            HighsInt row = Arow[colhead[duplicateCol]];
-            numRowSingletons[row] -= 1;
-          }
           postsolve_stack.parallelColAbsorb(col, duplicateCol, colScale,
                                             model->col_upper_[duplicateCol],
                                             bothIntegral);
@@ -12469,10 +13402,6 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
           break;
         case kDominanceColToLower:
           delCol = col;
-          if (colsize[col] == 1) {
-            HighsInt row = Arow[colhead[col]];
-            numRowSingletons[row] -= 1;
-          }
           postsolve_stack.parallelColAbsorb(duplicateCol, col, 1.0 / colScale,
                                             model->col_lower_[col],
                                             bothIntegral);
@@ -12480,10 +13409,6 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
           break;
         case kDominanceColToUpper:
           delCol = col;
-          if (colsize[col] == 1) {
-            HighsInt row = Arow[colhead[col]];
-            numRowSingletons[row] -= 1;
-          }
           postsolve_stack.parallelColAbsorb(duplicateCol, col, 1.0 / colScale,
                                             model->col_upper_[col],
                                             bothIntegral);
@@ -12503,11 +13428,13 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
               model->integrality_[col] == HighsVarType::kInteger,
               model->integrality_[duplicateCol] == HighsVarType::kInteger,
               options->mip_feasibility_tolerance);
-          if (!ok_merge && debug_report) {
-            printf(
-                "HPresolve::detectParallelRowsAndCols Illegal merge "
-                "prevented\n");
-            break;
+          if (!ok_merge) {
+            if (debug_report) {
+              printf(
+                  "HPresolve::detectParallelRowsAndCols Illegal merge "
+                  "prevented\n");
+            }
+            continue;
           }
           // When merging a continuous variable into an integer
           // variable, the integer will become continuous - since any
@@ -12528,10 +13455,6 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
           // markChangedCol stamps the C5 column channel itself, so the
           // integrality change above needs no separate complC5TouchCol.
           markChangedCol(col);
-          if (colsize[duplicateCol] == 1) {
-            HighsInt row = Arow[colhead[duplicateCol]];
-            numRowSingletons[row] -= 1;
-          }
 
           // compute bounds of merged variable
           double mergeLower = 0;
@@ -12546,6 +13469,10 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
                          colScale * model->col_upper_[duplicateCol];
             mergeUpper = model->col_upper_[col] +
                          colScale * model->col_lower_[duplicateCol];
+          }
+
+          if (mipsolver != nullptr && mipsolver->mipdata_->cliquesExtracted) {
+            presolveCliqueTable.eliminateCol(col);
           }
 
           // change bounds
@@ -12613,7 +13540,21 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
   if (prcStats.enabled)
     prcStats.tCol = prcStats.now() - prcStats.t0 - prcStats.tHash;
 
-  for (HighsInt i = 0; i != model->num_row_; ++i) {
+  // Iterate non-cut rows before cut rows so that when a cut is
+  // parallel to a non-cut, the non-cut is already in the bucket as
+  // the surviving row and the cut is removed. This prevents a cut
+  // from absorbing a non-cut constraint which would cause the
+  // constraint to be lost when moveCutsToPool removes it.
+  std::vector<HighsInt> rowOrder(model->num_row_);
+  std::iota(rowOrder.begin(), rowOrder.end(), 0);
+  pdqsort(rowOrder.begin(), rowOrder.end(), [&](HighsInt a, HighsInt b) {
+    if (postsolve_stack.isCutRow(a) != postsolve_stack.isCutRow(b))
+      return !postsolve_stack.isCutRow(a);
+    return a < b;
+  });
+
+  for (HighsInt rowIndex = 0; rowIndex != model->num_row_; ++rowIndex) {
+    HighsInt i = rowOrder[rowIndex];
     if (rowDeleted[i]) continue;
     // A complementarity row is branched on and must survive: keep it out of
     // the parallel-row buckets entirely, so it is neither merged into a
@@ -12625,49 +13566,34 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
       if (prcStats.enabled) ++prcStats.rowMemberSkipped;
       continue;
     }
-    if (rowsize[i] <= 1 || (rowsize[i] == 2 && isEquation(i))) {
+    if (prcStats.enabled && rowsize[i] > 1 &&
+        !(rowsize[i] == 2 && isEquation(i))) {
+      ++prcStats.rowsSeen;
+      if (rowsize[i] == rowsizeSingleton[i]) ++prcStats.rowPureSingleton;
+    }
+    if (rowsize[i] <= 1 || (rowsize[i] == 2 && isEquation(i)) ||
+        rowsize[i] == rowsizeSingleton[i]) {
       HPRESOLVE_CHECKED_CALL(rowPresolve(postsolve_stack, i));
       continue;
     }
-    auto getNumSingletons = [&](HighsInt row) {
-      const HighsInt* numSingletonPtr = numRowSingletons.find(row);
-      return (numSingletonPtr ? *numSingletonPtr : 0);
-    };
-
-    const HighsInt numSingleton = getNumSingletons(i);
-
-    if (prcStats.enabled) {
-      ++prcStats.rowsSeen;
-      if (rowsize[i] - numSingleton == 0) ++prcStats.rowPureSingleton;
-    }
-
-    // A row whose nonzeros all sit in singleton columns can never take part in
-    // a parallel-row reduction, so keep it out of the buckets entirely.
-    // Proof, against the two guards below: the first requires the candidate to
-    // have the same non-singleton size, i.e. also zero, so both rows have
-    // numSingleton == rowsize >= 2 (rowsize <= 1 was handled above); the
-    // second then hits the `numSingletonCandidate > 1 || numSingleton > 1`
-    // branch, whose escape needs one of the two rows to have NO extra
-    // singleton -- impossible here.  A candidate with a nonzero non-singleton
-    // size is refused by the first guard.  So every pair involving such a row
-    // is refused, and dropping them changes no reduction.
-    //
-    // This matters because these rows all hash to the same value: rowHashes is
-    // seeded with rowsize and decremented once per singleton-column nonzero,
-    // and only non-singleton nonzeros are mixed in, so a pure-singleton row
-    // hashes to 0.  On KKT models they are numerous (25.9k on
-    // neos-4722843-widden_50_50), and the resulting single bucket made the
-    // scan quadratic: 336M candidate visits, 100% refused.
-    if (rowsize[i] - numSingleton == 0) continue;
-
     auto it = buckets.find(rowHashes[i]);
     decltype(it) last = it;
 
-#if !ENABLE_SPARSIFY_FOR_LP
-    if (mipsolver == nullptr && options->lp_presolve_requires_basis_postsolve &&
-        numSingleton != 0)
-      continue;
-#endif
+    // equalityRowAddition is only called if row i or the candidate row
+    // contains singleton columns, i.e. if one of the rows is not exactly
+    // parallel. hence, if may_require_basis_postsolve_ is true, row i is
+    // skipped here if it contains singleton columns, and a candidate row is
+    // skipped below if it contains singleton columns
+    if (may_require_basis_postsolve_ && rowsizeSingleton[i] != 0) continue;
+
+    // reductions with row i change or delete row i or the candidate rows, and
+    // the rowPresolve called by equalityRowAddition can also change other
+    // rows. hence, the hashes and the row maxima computed above only serve as
+    // filters, and the parallel check below uses the current rows
+    //
+    // delRow is the row that the last reduction with row i changed or
+    // deleted, and -1 if there was no reduction. delRow = i means that row i
+    // has changed or has been deleted
     HighsInt delRow = -1;
     int64_t rowBucketLen = 0;
     if (it != buckets.end()) storeRow(i);
@@ -12679,16 +13605,16 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
         ++rowBucketLen;
       }
 
-      const HighsInt numSingletonCandidate = getNumSingletons(parallelRowCand);
+      if (rowDeleted[parallelRowCand]) continue;
 
-#if !ENABLE_SPARSIFY_FOR_LP
-      if (mipsolver == nullptr &&
-          options->lp_presolve_requires_basis_postsolve &&
-          numSingletonCandidate != 0) {
+      const HighsInt numSingleton = rowsizeSingleton[i];
+      const HighsInt numSingletonCandidate = rowsizeSingleton[parallelRowCand];
+
+      if (may_require_basis_postsolve_ && numSingletonCandidate != 0) {
         if (prcStats.enabled) ++prcStats.rowRefusedLpBasis;
         continue;
       }
-#endif
+
       if (rowsize[i] - numSingleton !=
           rowsize[parallelRowCand] - numSingletonCandidate) {
         if (prcStats.enabled) ++prcStats.rowRefusedSize;
@@ -12730,13 +13656,15 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
         parallel = nzPos != -1;
         if (!parallel) break;
 
-        parallel = std::abs(static_cast<double>(
-                       Avalue[nzPos] -
-                       static_cast<HighsCDouble>(rowScale) * rowNz.value())) <=
+        parallel = abs(Avalue[nzPos] -
+                       static_cast<HighsCDouble>(rowScale) * rowNz.value()) <=
                    options->small_matrix_value;
         if (!parallel) break;
       }
       if (!parallel) continue;
+
+      if (may_require_basis_postsolve_)
+        assert(numSingleton == 0 && numSingletonCandidate == 0);
 
       if (numSingleton == 0 && numSingletonCandidate == 0) {
         bool rowLowerTightened = false;
@@ -12770,7 +13698,7 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
               rowDualLower[parallelRowCand] = tmp;
             }
 
-            model->row_upper_[parallelRowCand] = newUpper;
+            changeRowUpper(parallelRowCand, newUpper, true);
           }
         }
 
@@ -12804,7 +13732,7 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
               rowDualUpper[parallelRowCand] = tmp;
             }
 
-            model->row_lower_[parallelRowCand] = newLower;
+            changeRowLower(parallelRowCand, newLower, true);
           }
         }
         // remove implied bounds, since they might in general not be valid
@@ -12826,20 +13754,31 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
         //    HIGHSINT_FORMAT ")\n", numSingleton, numSingletonCandidate,
         //    model->row_lower_[parallelRowCand] ==
         //        model->row_upper_[parallelRowCand]);
+        assert(!may_require_basis_postsolve_);
         HPRESOLVE_CHECKED_CALL(equalityRowAddition(
             postsolve_stack, i, parallelRowCand, -rowScale, getStoredRow()));
         delRow = parallelRowCand;
+        // the candidate row has changed, remove it from the buckets
+        last = buckets.erase(last);
+        // equalityRowAddition calls rowPresolve, which can delete or change
+        // row i and overwrite rowpositions. stop if row i is deleted or only
+        // contains singleton columns
+        if (rowDeleted[i] || rowsize[i] == rowsizeSingleton[i]) break;
+        storeRow(i);
       } else if (isEquation(parallelRowCand)) {
         // printf(
         //    "nearly parallel case with %" HIGHSINT_FORMAT " singletons in eq
         //    row and %" HIGHSINT_FORMAT " " "singletons in other inequality
         //    row\n", numSingletonCandidate, numSingleton);
         // the row parallelRowCand is an equation; add it to the other row
+        assert(!may_require_basis_postsolve_);
         HPRESOLVE_CHECKED_CALL(equalityRowAddition(
             postsolve_stack, parallelRowCand, i,
             -rowMax[i].first / rowMax[parallelRowCand].first,
             getRowVector(parallelRowCand)));
+        // row i has changed or has been deleted, stop scanning
         delRow = i;
+        break;
       } else {
         assert(numSingleton == 1);
         assert(numSingletonCandidate == 1);
@@ -12869,16 +13808,17 @@ HPresolve::Result HPresolve::detectParallelRowsAndCols(
 
     if (prcStats.enabled && rowBucketLen > prcStats.rowBucketMax) {
       prcStats.rowBucketMax = rowBucketLen;
-      prcStats.rowMaxBucketCore = rowsize[i] - numSingleton;
+      prcStats.rowMaxBucketCore = rowsize[i] - rowsizeSingleton[i];
     }
+    if (prcStats.enabled && delRow != -1) ++prcStats.rowSuccess;
 
-    if (delRow != -1) {
-      if (prcStats.enabled) ++prcStats.rowSuccess;
-      if (delRow != i) buckets.erase(last);
-
-      HPRESOLVE_CHECKED_CALL(checkLimits(postsolve_stack));
-    } else
+    // reinsert row i only if it is unchanged and contains non-singleton
+    // columns. the rowPresolve called by equalityRowAddition may also have
+    // deleted row i
+    if (delRow != i && !rowDeleted[i] && rowsize[i] != rowsizeSingleton[i])
       buckets.emplace_hint(last, rowHashes[i], i);
+
+    if (delRow != -1) HPRESOLVE_CHECKED_CALL(checkLimits(postsolve_stack));
   }
 
   if (prcStats.enabled) {
@@ -12900,6 +13840,7 @@ template <typename RowStorageFormat>
 HPresolve::Result HPresolve::equalityRowAddition(
     HighsPostsolveStack& postsolve_stack, HighsInt stayrow, HighsInt removerow,
     double scale, const HighsMatrixSlice<RowStorageFormat>& rowvector) {
+  assert(!may_require_basis_postsolve_);
   // extract non-zero positions
   std::vector<HighsInt> stay_rowpositions;
   getRowPositions(stayrow, stay_rowpositions);
@@ -12920,57 +13861,23 @@ HPresolve::Result HPresolve::equalityRowAddition(
       addToMatrix(removerow, Acol[rowiter], scale * Avalue[rowiter]);
   }
 
-  if (model->row_upper_[removerow] != kHighsInf)
-    model->row_upper_[removerow] = static_cast<double>(
-        model->row_upper_[removerow] +
-        static_cast<HighsCDouble>(scale) * model->row_upper_[stayrow]);
-  if (model->row_lower_[removerow] != -kHighsInf)
-    model->row_lower_[removerow] = static_cast<double>(
-        model->row_lower_[removerow] +
-        static_cast<HighsCDouble>(scale) * model->row_upper_[stayrow]);
-
+  addToRowLower(removerow,
+                static_cast<HighsCDouble>(scale) * model->row_upper_[stayrow]);
+  addToRowUpper(removerow,
+                static_cast<HighsCDouble>(scale) * model->row_upper_[stayrow]);
+  // equalityRowAddition changes the size of removerow (unlink for
+  // common nonzeros, addToMatrix for the rest), so removerow must be
+  // re-keyed in the size-ordered equations set, otherwise the next
+  // removeDoubletonEquations (in rowPresolve, for example) finds a
+  // stale size
+  //
+  reinsertEquation(removerow);
+  //
   // row is now a singleton row, doubleton equation, or a row
   // that contains only singletons and we let the normal row presolve
   // handle the cases
   HPRESOLVE_CHECKED_CALL(rowPresolve(postsolve_stack, removerow));
   return Result::kOk;
-}
-
-void HPresolve::setRelaxedImpliedBounds() {
-  double hugeBound = primal_feastol / kHighsTiny;
-  for (HighsInt i = 0; i != model->num_col_; ++i) {
-    if (model->col_lower_[i] >= implColLower[i] &&
-        model->col_upper_[i] <= implColUpper[i])
-      continue;
-
-    if (std::abs(implColLower[i]) <= hugeBound) {
-      // if the bound is derived from a small nonzero value
-      // then we want to increase the margin so that we make sure
-      // the row it was derived from is violated if the column sits
-      // at this relaxed bound in the final solution.
-      HighsInt nzPos = findNonzero(colLowerSource[i], i);
-
-      double boundRelax = std::max(1000.0, std::abs(implColLower[i])) *
-                          primal_feastol /
-                          std::min(1.0, std::abs(Avalue[nzPos]));
-
-      double newLb = implColLower[i] - boundRelax;
-      if (newLb > model->col_lower_[i] + boundRelax)
-        model->col_lower_[i] = newLb;
-    }
-
-    if (std::abs(implColUpper[i]) <= hugeBound) {
-      HighsInt nzPos = findNonzero(colUpperSource[i], i);
-
-      double boundRelax = std::max(1000.0, std::abs(implColUpper[i])) *
-                          primal_feastol /
-                          std::min(1.0, std::abs(Avalue[nzPos]));
-
-      double newUb = implColUpper[i] + boundRelax;
-      if (newUb < model->col_upper_[i] - boundRelax)
-        model->col_upper_[i] = newUb;
-    }
-  }
 }
 
 void HPresolve::extractVarBounds(HighsInt row) {
@@ -13054,189 +13961,267 @@ void HPresolve::extractVarBounds(HighsInt row) {
     // compute coefficient for binary variable
     double vbCoef = -binCoef / nonzero.value();
 
+    // only record origin for size-2 one-sided rows that can be safely rewritten
+    HighsInt origin = rowsize[row] == 2 && !isRanged(row) ? row : -1;
+
     // add VLB
     if (vlbConstant != -kHighsInf)
       mipsolver->mipdata_->implications.addVLB(
           nonzero.index(), binCol, vbCoef, vlbConstant,
           model->col_lower_[nonzero.index()],
-          model->integrality_[nonzero.index()] != HighsVarType::kContinuous);
+          model->integrality_[nonzero.index()] != HighsVarType::kContinuous,
+          origin);
 
     // add VUB
     if (vubConstant != kHighsInf)
       mipsolver->mipdata_->implications.addVUB(
           nonzero.index(), binCol, vbCoef, vubConstant,
           model->col_upper_[nonzero.index()],
-          model->integrality_[nonzero.index()] != HighsVarType::kContinuous);
+          model->integrality_[nonzero.index()] != HighsVarType::kContinuous,
+          origin);
 
     // stop if no additional variable bounds can be found
     if (!useLhs && !useRhs) break;
   }
 }
 
-// Not currently called
-void HPresolve::debug(const HighsLp& lp, const HighsOptions& options) {
-  HighsSolution reducedsol;
-  HighsBasis reducedbasis;
-
-  HighsSolution sol;
-  HighsBasis basis;
-
-  HighsLp model = lp;
-  model.integrality_.assign(lp.num_col_, HighsVarType::kContinuous);
-
-  HighsPostsolveStack postsolve_stack;
-  postsolve_stack.initializeIndexMaps(lp.num_row_, lp.num_col_);
-  {
-    HPresolve presolve;
-    presolve.setInput(model, options, options.presolve_reduction_limit);
-    if (presolve.run(postsolve_stack) != HighsModelStatus::kNotset) return;
-    Highs highs;
-    highs.passModel(model);
-    highs.passOptions(options);
-    highs.setOptionValue("presolve", kHighsOffString);
-    highs.run();
-    if (highs.getModelStatus() != HighsModelStatus::kOptimal) return;
-    reducedsol = highs.getSolution();
-    reducedbasis = highs.getBasis();
+HPresolve::Result HPresolve::updateCliqueTableFixedCol(const HighsInt col,
+                                                       const double val) {
+  if (mipsolver == nullptr || !mipsolver->mipdata_->cliquesExtracted ||
+      model->integrality_[col] == HighsVarType::kContinuous ||
+      (val != 0.0 && val != 1.0)) {
+    return Result::kOk;
   }
-  model = lp;
-  sol = reducedsol;
-  basis = reducedbasis;
-  postsolve_stack.undo(options, sol, basis);
-  refineBasis(lp, sol, basis);
-  calculateRowValuesQuad(model, sol);
-#if 0
-  Highs highs;
-  highs.passModel(model);
-  highs.passOptions(options);
-  highs.setSolution(sol);
-  basis.debug_origin_name = "HPresolve::debug";
-  highs.setBasis(basis);
-  highs.run();
-  return;
-#endif
-  std::vector<HighsInt> flagCol(lp.num_col_, 1);
-  std::vector<HighsInt> flagRow(lp.num_row_, 1);
-  std::vector<HighsInt> Aend;
-  std::vector<HighsInt> ARstart;
-  std::vector<HighsInt> ARindex;
-  std::vector<double> ARvalue;
-  dev_kkt_check::KktInfo kktinfo = dev_kkt_check::initInfo();
-  Aend.assign(model.a_matrix_.start_.begin() + 1, model.a_matrix_.start_.end());
-  highsSparseTranspose(model.num_row_, model.num_col_, model.a_matrix_.start_,
-                       model.a_matrix_.index_, model.a_matrix_.value_, ARstart,
-                       ARindex, ARvalue);
-  dev_kkt_check::State state(
-      model.num_col_, model.num_row_, model.a_matrix_.start_, Aend,
-      model.a_matrix_.index_, model.a_matrix_.value_, ARstart, ARindex, ARvalue,
-      model.col_cost_, model.col_lower_, model.col_upper_, model.row_lower_,
-      model.row_upper_, flagCol, flagRow, sol.col_value, sol.col_dual,
-      sol.row_value, sol.row_dual, basis.col_status, basis.row_status);
-  bool checkResult = dev_kkt_check::checkKkt(state, kktinfo);
-  if (checkResult && kktinfo.pass_bfs) {
-    printf("kkt check of postsolved solution and basis passed\n");
-    return;
+  std::vector<HighsCliqueTable::CliqueVar> impliedFixings;
+  if (!presolveCliqueTable.fixCol(col, static_cast<bool>(val),
+                                  impliedFixings)) {
+    return Result::kPrimalInfeasible;
   }
-  size_t good = postsolve_stack.numReductions();
-  size_t bad = 0;
-  size_t reductionLim = (good + bad) / 2;
 
-  // good = 1734357, bad = 1734289;
-  // good = 1050606, bad = 1050605;
-  // good = 1811527, bad = 1811526;
-  // reductionLim = bad;
-  do {
-    model = lp;
-    model.integrality_.assign(lp.num_col_, HighsVarType::kContinuous);
-
-    {
-      HPresolve presolve;
-      presolve.setInput(model, options, options.presolve_reduction_limit);
-      presolve.computeIntermediateMatrix(flagRow, flagCol, reductionLim);
+  for (const HighsCliqueTable::CliqueVar& fixing : impliedFixings) {
+    if (colDeleted[fixing.col]) continue;
+    if (fixing.val < model->col_lower_[fixing.col] - primal_feastol ||
+        fixing.val > model->col_upper_[fixing.col] + primal_feastol) {
+      return Result::kPrimalInfeasible;
     }
-#if 1
-    model = lp;
-    model.integrality_.assign(lp.num_col_, HighsVarType::kContinuous);
-    HPresolve presolve;
-    presolve.setInput(model, options, options.presolve_reduction_limit);
-    HighsPostsolveStack tmp;
-    tmp.initializeIndexMaps(model.num_row_, model.num_col_);
-    presolve.setReductionLimit(reductionLim);
-    presolve.run(tmp);
+    HPRESOLVE_CHECKED_CALL(changeColBounds(fixing.col, fixing.val, fixing.val));
+  }
+  return Result::kOk;
+}
 
-    sol = reducedsol;
-    basis = reducedbasis;
-    postsolve_stack.undo(options, sol, basis, tmp.numReductions());
+HPresolve::Result HPresolve::updateCliqueTableSubstituteCol(
+    const HighsInt substCol, const HighsInt stayCol, const double offset,
+    const double scale) {
+  if (mipsolver == nullptr || !mipsolver->mipdata_->cliquesExtracted) {
+    return Result::kOk;
+  }
+  bool isBinary =
+      model->integrality_[substCol] != HighsVarType::kContinuous &&
+      model->integrality_[stayCol] != HighsVarType::kContinuous &&
+      model->col_lower_[substCol] == 0.0 && model->col_lower_[stayCol] == 0.0 &&
+      model->col_upper_[substCol] == 1.0 && model->col_upper_[stayCol] == 1.0 &&
+      ((offset == 0.0 && scale == 1.0) || (offset == 1.0 && scale == -1.0));
 
-    HighsBasis temp_basis;
-    HighsSolution temp_sol;
-    temp_basis.col_status.resize(model.num_col_);
-    temp_sol.col_dual.resize(model.num_col_);
-    temp_sol.col_value.resize(model.num_col_);
-    for (HighsInt i = 0; i != model.num_col_; ++i) {
-      temp_sol.col_dual[i] = sol.col_dual[tmp.getOrigColIndex(i)];
-      temp_sol.col_value[i] = sol.col_value[tmp.getOrigColIndex(i)];
-      temp_basis.col_status[i] = basis.col_status[tmp.getOrigColIndex(i)];
+  if (!isBinary) return Result::kOk;
+
+  HighsCliqueTable::CliqueVar replacement(
+      stayCol, scale == 1.0 ? HighsInt{1} : HighsInt{0});
+  std::vector<HighsCliqueTable::CliqueVar> impliedFixings;
+  if (!presolveCliqueTable.substituteCol(substCol, replacement, impliedFixings))
+    return Result::kPrimalInfeasible;
+
+  for (HighsCliqueTable::CliqueVar& v : impliedFixings) {
+    HighsInt col = static_cast<HighsInt>(v.col);
+    double val = static_cast<double>(v.val);
+    if (colDeleted[col]) continue;
+    if (val < model->col_lower_[col] - primal_feastol ||
+        val > model->col_upper_[col] + primal_feastol) {
+      return Result::kPrimalInfeasible;
+    }
+    HPRESOLVE_CHECKED_CALL(changeColBounds(col, val, val));
+  }
+  return Result::kOk;
+}
+
+void HPresolve::aggregateVarBounds() {
+  if (mipsolver == nullptr) return;
+
+  HighsImplications& implications = mipsolver->mipdata_->implications;
+  HighsCliqueTable& cliquetable = mipsolver->mipdata_->cliquetable;
+
+  struct colImpliedBounds {
+    HighsImplications::VarBound originalBound;
+    HighsImplications::VarBound standardBound;
+  };
+
+  // data structures
+  HighsHashTree<HighsInt, colImpliedBounds> vlbs;
+  HighsHashTree<HighsInt, colImpliedBounds> vubs;
+  std::vector<HighsCliqueTable::CliqueVar> vlbsClique;
+  std::vector<HighsCliqueTable::CliqueVar> vubsClique;
+  std::vector<std::vector<HighsCliqueTable::CliqueVar>> vlbsCover;
+  std::vector<std::vector<HighsCliqueTable::CliqueVar>> vubsCover;
+  std::vector<HighsBool> rowConsumed(model->num_row_, false);
+
+  // initialise counters
+  HighsInt numRowsRemoved = 0;
+  HighsInt numRowsModified = 0;
+  HighsInt numVarsLifted = 0;
+
+  for (HighsInt col = 0; col != model->num_col_; ++col) {
+    // skip deleted and binary columns (aggregate VLBs/VUBs on non-binary
+    // columns)
+    if (colDeleted[col] || isBinary(col)) continue;
+
+    // clear vectors
+    vlbs.clear();
+    vubs.clear();
+    vlbsClique.clear();
+    vubsClique.clear();
+
+    // get lower bound and upper bound
+    double lb = model->col_lower_[col];
+    double ub = model->col_upper_[col];
+
+    // compute range
+    double range = kHighsInf;
+    if (lb > -kHighsInf && ub < kHighsInf)
+      range = static_cast<double>(static_cast<HighsCDouble>(ub) - lb);
+
+    // collect VLBs: y >= coef * x + constant
+    // standardized form: y >= a * x + lb, where a > 0
+    if (lb > -kHighsInf) {
+      implications.getVlbs(col).for_each(
+          [&](HighsInt binaryCol, const HighsImplications::VarBound& vlb) {
+            // skip deleted cols
+            if (colDeleted[binaryCol]) return;
+            // skip if the VLB is dominated by the global lower bound
+            if (implications.redundantVlb(vlb, lb)) return;
+            // tighten so that minValue() >= lb
+            HighsImplications::VarBound v = vlb;
+            implications.tightenVlb(v, lb);
+            // standardize: a = maxValue() - lb
+            HighsCDouble newCoef = v.constant - static_cast<HighsCDouble>(lb);
+            if (v.coef > 0) newCoef += v.coef;
+            // skip if the standardized coefficient exceeds the variable range
+            if (newCoef > range + mipsolver->mipdata_->feastol) return;
+            vlbs.insert(binaryCol,
+                        colImpliedBounds{v, HighsImplications::VarBound{
+                                                static_cast<double>(newCoef),
+                                                lb, v.origin}});
+          });
+    }
+    // collect VUBs: y <= coef * x + constant
+    // standardized form: y <= ub - a * x, where a > 0
+    if (ub < kHighsInf) {
+      implications.getVubs(col).for_each(
+          [&](HighsInt binaryCol, const HighsImplications::VarBound& vub) {
+            // skip deleted cols
+            if (colDeleted[binaryCol]) return;
+            // skip if the VUB is dominated by the global upper bound
+            if (implications.redundantVub(vub, ub)) return;
+            // tighten so that maxValue() <= ub
+            HighsImplications::VarBound v = vub;
+            implications.tightenVub(v, ub);
+            // standardize: a = ub - minValue()
+            HighsCDouble newCoef = static_cast<HighsCDouble>(ub) - v.constant;
+            if (v.coef < 0) newCoef -= v.coef;
+            // skip if the standardized coefficient exceeds the variable range
+            if (newCoef > range + mipsolver->mipdata_->feastol) return;
+            vubs.insert(binaryCol,
+                        colImpliedBounds{v, HighsImplications::VarBound{
+                                                static_cast<double>(newCoef),
+                                                ub, v.origin}});
+          });
     }
 
-    temp_basis.row_status.resize(model.num_row_);
-    temp_sol.row_dual.resize(model.num_row_);
-    for (HighsInt i = 0; i != model.num_row_; ++i) {
-      temp_sol.row_dual[i] = sol.row_dual[tmp.getOrigRowIndex(i)];
-      temp_basis.row_status[i] = basis.row_status[tmp.getOrigRowIndex(i)];
-    }
-    temp_sol.row_value.resize(model.num_row_);
-    calculateRowValuesQuad(model, sol);
-    temp_basis.valid = true;
-    temp_basis.useful = true;
-    refineBasis(model, temp_sol, temp_basis);
-    Highs highs;
-    highs.passOptions(options);
-    highs.passModel(model);
-    temp_basis.debug_origin_name = "HPresolve::debug";
-    highs.setBasis(temp_basis);
-    // highs.writeModel("model.mps");
-    // highs.writeBasis("bad.bas");
-    highs.run();
-    printf("simplex iterations with postsolved basis: %" HIGHSINT_FORMAT "\n",
-           highs.getInfo().simplex_iteration_count);
-    checkResult = highs.getInfo().simplex_iteration_count == 0;
-#else
+    // set up cliques
+    vlbs.for_each([&](HighsInt binaryCol, colImpliedBounds& bounds) {
+      HighsInt val = bounds.originalBound.coef > 0 ? 1 : 0;
+      vlbsClique.emplace_back(binaryCol, val);
+    });
+    vubs.for_each([&](HighsInt binaryCol, colImpliedBounds& bounds) {
+      HighsInt val = bounds.originalBound.coef < 0 ? 1 : 0;
+      vubsClique.emplace_back(binaryCol, val);
+    });
 
-    if (reductionLim == good) break;
+    // clique cover
+    cliquetable.cliqueCover(vlbsClique, vlbsCover);
+    cliquetable.cliqueCover(vubsClique, vubsCover);
 
-    Aend.assign(model.a_matrix_.start_.begin() + 1,
-                model.a_matrix_.start_.end());
-    highsSparseTranspose(model.num_row_, model.num_col_, model.a_matrix_.start_,
-                         model.a_matrix_.index_, model.a_matrix_.value_,
-                         ARstart, ARindex, ARvalue);
-    sol = reducedsol;
-    basis = reducedbasis;
-    postsolve_stack.undo(options, sol, basis, reductionLim);
+    auto mergeCliques =
+        [&](std::vector<std::vector<HighsCliqueTable::CliqueVar>>& cover,
+            HighsHashTree<HighsInt, colImpliedBounds>& boundsMap,
+            double baseBound, HighsInt direction) {
+          for (const auto& clique : cover) {
+            if (clique.size() < 2) continue;
 
-    calculateRowValuesQuad(model, sol);
-    kktinfo = dev_kkt_check::initInfo();
-    checkResult = dev_kkt_check::checkKkt(state, kktinfo);
-    checkResult = checkResult && kktinfo.pass_bfs;
-#endif
-    if (bad == good - 1) break;
+            // find an unconsumed row to reuse and remove the rest
+            HighsInt row = -1;
+            for (const auto& var : clique) {
+              const auto* bounds = boundsMap.find(var.col);
+              HighsInt currentrow = bounds->originalBound.origin;
+              if (currentrow < 0) continue;
+              if (!rowConsumed[currentrow]) {
+                rowConsumed[currentrow] = true;
+                if (row == -1)
+                  row = currentrow;
+                else {
+                  removeRow(currentrow);
+                  numRowsRemoved++;
+                }
+              }
+            }
+            if (row == -1) continue;
 
-    if (checkResult) {
-      good = reductionLim;
-    } else {
-      bad = reductionLim;
-    }
-    reductionLim = (bad + good) / 2;
-    printf("binary search ongoing: good=%zu, bad=%zu\n", good, bad);
-  } while (true);
+            // origin is invalidated when row bounds change, so the
+            // row must still be one-sided
+            assert(!isRanged(row));
 
-  printf("binary search finished: good=%zu, bad=%zu\n", good, bad);
-  assert(false);
+            // rewrite the reused row with the aggregated constraint
+            unlinkRow(row);
+            addToMatrix(row, col, 1.0);
+            numRowsModified++;
+
+            HighsCDouble rowBound = baseBound;
+            for (const auto& var : clique) {
+              const auto* bounds = boundsMap.find(var.col);
+              double a = bounds->standardBound.coef;
+              numVarsLifted++;
+              if (var.val == 1) {
+                addToMatrix(row, var.col, -direction * a);
+              } else {
+                addToMatrix(row, var.col, direction * a);
+                rowBound += direction * a;
+              }
+            }
+
+            if (direction > 0) {
+              changeRowLower(row, static_cast<double>(rowBound));
+              changeRowUpper(row, kHighsInf);
+            } else {
+              changeRowLower(row, -kHighsInf);
+              changeRowUpper(row, static_cast<double>(rowBound));
+            }
+          }
+        };
+
+    if (lb > -kHighsInf) mergeCliques(vlbsCover, vlbs, lb, HighsInt{1});
+    if (ub < kHighsInf) mergeCliques(vubsCover, vubs, ub, HighsInt{-1});
+  }
+
+  if (numRowsRemoved > 0 || numRowsModified > 0)
+    highsLogDev(options->log_options, HighsLogType::kInfo,
+                "Implied variable bound aggregation: %" HIGHSINT_FORMAT
+                " rows removed, %" HIGHSINT_FORMAT
+                " rows modified, %" HIGHSINT_FORMAT " vars lifted\n",
+                numRowsRemoved, numRowsModified, numVarsLifted);
 }
 
 HPresolve::Result HPresolve::sparsify(HighsPostsolveStack& postsolve_stack) {
   ComplTimeScope complTimeScope(complTiming.sparsifyT);
-  assert(this->allow_rule_[kPresolveRuleSparsify]);
+  assert(!may_require_basis_postsolve_);
+  assert(allow_rule_[kPresolveRuleSparsify]);
   std::vector<HighsPostsolveStack::Nonzero> sparsifyRows;
   const bool logging_on = analysis_.logging_on_;
   if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleSparsify);
@@ -13287,9 +14272,9 @@ HPresolve::Result HPresolve::sparsify(HighsPostsolveStack& postsolve_stack) {
       possibleScales.clear();
 
       HighsInt misses = 0;
-      // allow no fillin if a completely continuous row is used to cancel a row
-      // that has integers as there are instances where this leads to a huge
-      // deterioration of cut performance
+      // allow no fillin if a completely continuous row is used to cancel a
+      // row that has integers as there are instances where this leads to a
+      // huge deterioration of cut performance
       HighsInt maxMisses = 1;
       if (rowsizeInteger[eqrow] == 0 && rowsizeInteger[candRow] != 0)
         --maxMisses;
@@ -13409,11 +14394,12 @@ HPresolve::Result HPresolve::sparsify(HighsPostsolveStack& postsolve_stack) {
               std::abs(it->first - scale) <= scaleTolerance) {
             // there already is a scale that is very close and could produce
             // a matrix value for this nonzero that is below the allowed
-            // threshold. Therefore we check if the matrix value is small enough
-            // for this nonzero to be deleted, in which case the number of
-            // deleted nonzeros for the other scale is increased. If it is not
-            // small enough we do not use this scale or the other one because
-            // such small matrix values may lead to numerical troubles.
+            // threshold. Therefore we check if the matrix value is small
+            // enough for this nonzero to be deleted, in which case the number
+            // of deleted nonzeros for the other scale is increased. If it is
+            // not small enough we do not use this scale or the other one
+            // because such small matrix values may lead to numerical
+            // troubles.
 
             // scale is already marked to be numerically bad
             if (it->second == -1) continue;
@@ -13446,8 +14432,8 @@ HPresolve::Result HPresolve::sparsify(HighsPostsolveStack& postsolve_stack) {
 
         assert(scale != 0.0 || numCancel == 0);
 
-        // cancels at least one nonzero if the scale cancels more than there is
-        // fillin
+        // cancels at least one nonzero if the scale cancels more than there
+        // is fillin
         if (numCancel > 1) sparsifyRows.emplace_back(candRow, scale);
       }
     }
@@ -13460,11 +14446,8 @@ HPresolve::Result HPresolve::sparsify(HighsPostsolveStack& postsolve_stack) {
       HighsInt row = sparsifyRow.index;
       double scale = sparsifyRow.value;
 
-      if (model->row_lower_[row] != -kHighsInf)
-        model->row_lower_[row] += scale * rhs;
-
-      if (model->row_upper_[row] != kHighsInf)
-        model->row_upper_[row] += scale * rhs;
+      addToRowLower(row, static_cast<HighsCDouble>(scale) * rhs);
+      addToRowUpper(row, static_cast<HighsCDouble>(scale) * rhs);
 
       for (HighsInt pos : rowpositions)
         addToMatrix(row, Acol[pos], scale * Avalue[pos]);
@@ -13499,8 +14482,7 @@ HighsInt HPresolve::debugGetCheckCol() const {
   HighsInt check_col = -1;
   if (check_col_name == "") return check_col;
   if (model->col_names_.size()) {
-    if (model->col_hash_.name2index.size() !=
-        static_cast<size_t>(model->num_col_))
+    if (model->col_hash_.size() != static_cast<size_t>(model->num_col_))
       model->col_hash_.form(model->col_names_);
     auto search = model->col_hash_.name2index.find(check_col_name);
     if (search != model->col_hash_.name2index.end()) {
@@ -13516,8 +14498,7 @@ HighsInt HPresolve::debugGetCheckRow() const {
   HighsInt check_row = -1;
   if (check_row_name == "") return check_row;
   if (model->row_names_.size()) {
-    if (model->row_hash_.name2index.size() !=
-        static_cast<size_t>(model->num_row_))
+    if (model->row_hash_.size() != static_cast<size_t>(model->num_row_))
       model->row_hash_.form(model->row_names_);
     auto search = model->row_hash_.name2index.find(check_row_name);
     if (search != model->row_hash_.name2index.end()) {

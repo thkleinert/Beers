@@ -127,7 +127,7 @@ class CharacterSet {
 
 // Table for the default set of characters
 const CharacterSet& defaultCharacterSet() {
-  static const CharacterSet character_set(default_non_chars);
+  static const CharacterSet character_set(kDefaultNonChars);
   return character_set;
 }
 
@@ -136,7 +136,7 @@ const CharacterSet& defaultCharacterSet() {
 // argument, the address comparison usually succeeds and no characters
 // are compared
 bool isDefaultCharacterSet(const std::string& chars) {
-  return &chars == &default_non_chars || chars == default_non_chars;
+  return &chars == &kDefaultNonChars || chars == kDefaultNonChars;
 }
 
 // Position of the first character of the first word in str at or after

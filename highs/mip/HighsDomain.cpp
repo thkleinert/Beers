@@ -144,6 +144,8 @@ HighsDomain::HighsDomain(HighsMipSolver& mipsolver) : mipsolver(&mipsolver) {
   changedrows_.reserve(mipsolver.numRow());
   infeasible_reason = Reason::unspecified();
   infeasible_ = false;
+  dualFixProbingPropagation.domain = this;
+  dualFixProbingPropagation.mipsolver = &mipsolver;
 }
 
 void HighsDomain::addCutpool(HighsCutPool& cutpool) {
@@ -706,6 +708,250 @@ void HighsDomain::CutpoolPropagation::updateActivityUbChange(
   }
 }
 
+void HighsDomain::DualFixProbingPropagation::recomputeLocks() {
+  mipsolver = domain->mipsolver;
+  redundantRowFlags_.assign(2 * mipsolver->numRow(), false);
+  redundantRowInds_.clear();
+  redundantRowInds_.reserve(2 * mipsolver->numRow());
+  zeroCostDirections_.assign(mipsolver->numCol(), FixUndecided);
+  fixedZeroCostColumns_.clear();
+  fixedZeroCostColumns_.reserve(mipsolver->numCol());
+
+  applyingZeroCostFixings_ = false;
+  previousRedundantRowSize = 0;
+  numGlobalRedundantRows_ = 0;
+  numCachedGlobalRedundantRows_ = 0;
+
+  colLowerLocksOriginal_.assign(mipsolver->numCol(), 0);
+  colUpperLocksOriginal_.assign(mipsolver->numCol(), 0);
+  colLowerReducedNumLocks_.assign(mipsolver->numCol(), 0);
+  colUpperReducedNumLocks_.assign(mipsolver->numCol(), 0);
+
+  candidateFixedCols_.clear();
+  candidateFixedCols_.reserve(mipsolver->numCol());
+  candidateColFixedFlags_.assign(mipsolver->numCol(), false);
+  clearColNumReducedLocks_.clear();
+  clearColNumReducedLocks_.reserve(mipsolver->numCol());
+  globalCandidateFixedCols_.clear();
+  globalCandidateFixedCols_.reserve(mipsolver->numCol());
+
+  // compute the locks for each variable
+  const HighsLp* model = mipsolver->model_;
+  for (HighsInt col = 0; col < model->a_matrix_.num_col_; col++) {
+    for (HighsInt k = model->a_matrix_.start_[col];
+         k < model->a_matrix_.start_[col + 1]; k++) {
+      const HighsInt row = model->a_matrix_.index_[k];
+      const double val = model->a_matrix_.value_[k];
+      const double lhs = model->row_lower_[row];
+      const double rhs = model->row_upper_[row];
+      if ((val > 0 && rhs != kHighsInf) || (val < 0 && lhs != -kHighsInf))
+        colUpperLocksOriginal_[col]++;
+      if ((val > 0 && lhs != -kHighsInf) || (val < 0 && rhs != kHighsInf))
+        colLowerLocksOriginal_[col]++;
+    }
+  }
+
+  // Check for any pre-redundant rows
+  for (HighsInt row = 0; row != mipsolver->numRow(); row++) {
+    updateRhsRedundant(row);
+    updateLhsRedundant(row);
+  }
+}
+
+void HighsDomain::DualFixProbingPropagation::cacheGlobalRedundantRows() {
+  // Go through rows made redundant via domain changes made while
+  // dualFixProbingPropagation was not enabled
+  for (; numCachedGlobalRedundantRows_ < numGlobalRedundantRows_;
+       ++numCachedGlobalRedundantRows_) {
+    const RowSide& side = redundantRowInds_[numCachedGlobalRedundantRows_];
+    const HighsInt start = mipsolver->mipdata_->ARstart_[side.row];
+    const HighsInt end = mipsolver->mipdata_->ARstart_[side.row + 1];
+    for (HighsInt i = start; i < end; ++i) {
+      const double val = mipsolver->mipdata_->ARvalue_[i];
+      if (val == 0.0) continue;
+      const HighsInt col = mipsolver->mipdata_->ARindex_[i];
+      const bool isUpperLock = (val > 0) == side.isRhs;
+      HighsInt& locks = isUpperLock ? colUpperLocksOriginal_[col]
+                                    : colLowerLocksOriginal_[col];
+      --locks;
+      const double cost = mipsolver->model_->col_cost_[col];
+      if (locks == 0 &&
+          ((isUpperLock && cost <= 0) || (!isUpperLock && cost >= 0))) {
+        globalCandidateFixedCols_.push_back(col);
+      }
+    }
+  }
+
+  // Schedule candidate fixes. These will naturally get fixed in the
+  // global domain over time.
+  HighsInt numCandidates = 0;
+  for (HighsInt col : globalCandidateFixedCols_) {
+    if (domain->isFixed(col) || candidateColFixedFlags_[col]) continue;
+    globalCandidateFixedCols_[numCandidates++] = col;
+    candidateColFixedFlags_[col] = true;
+    candidateFixedCols_.push_back(col);
+  }
+  globalCandidateFixedCols_.resize(numCandidates);
+}
+
+void HighsDomain::DualFixProbingPropagation::updateRhsRedundant(HighsInt row) {
+  RowSide idx{row, true};
+  if (domain->activitymaxinf_[row] != 0 || redundantRowFlags_[idx] ||
+      mipsolver->model_->row_upper_[row] == kHighsInf)
+    return;
+
+  if (domain->getMaxActivity(row) <=
+      mipsolver->model_->row_upper_[row] + mipsolver->mipdata_->feastol) {
+    redundantRowInds_.push_back(idx);
+    redundantRowFlags_[idx] = 1;
+    if (!isEnabled()) ++numGlobalRedundantRows_;
+  }
+}
+
+void HighsDomain::DualFixProbingPropagation::updateLhsRedundant(HighsInt row) {
+  RowSide idx{row, false};
+  if (domain->activitymininf_[row] != 0 || redundantRowFlags_[idx] ||
+      mipsolver->model_->row_lower_[row] == -kHighsInf)
+    return;
+
+  if (domain->getMinActivity(row) >=
+      mipsolver->model_->row_lower_[row] - mipsolver->mipdata_->feastol) {
+    redundantRowInds_.push_back(idx);
+    redundantRowFlags_[idx] = 1;
+    if (!isEnabled()) ++numGlobalRedundantRows_;
+  }
+}
+
+void HighsDomain::DualFixProbingPropagation::propagate() {
+  if (!isActive()) return;
+
+  auto addCandidateFixing = [&](const HighsInt col) {
+    if (!candidateColFixedFlags_[col]) {
+      candidateFixedCols_.push_back(col);
+      candidateColFixedFlags_[col] = true;
+    }
+  };
+
+  auto collectZeroCostFixing = [&](const HighsInt col,
+                                   const DualFixProbingFixDirection direction) {
+    fixedZeroCostColumns_.emplace_back(FixedZeroCostColumn{col, direction});
+  };
+
+  for (HighsInt i = previousRedundantRowSize;
+       i != static_cast<HighsInt>(redundantRowInds_.size()); ++i) {
+    const RowSide& idx = redundantRowInds_[i];
+    const HighsInt row = idx.row;
+    const bool isLhs = !idx.isRhs;
+    const HighsInt start = mipsolver->mipdata_->ARstart_[row];
+    const HighsInt end = mipsolver->mipdata_->ARstart_[row + 1];
+    for (HighsInt j = start; j < end; ++j) {
+      const HighsInt col = mipsolver->mipdata_->ARindex_[j];
+      if (domain->isFixed(col)) continue;
+      const double val = mipsolver->mipdata_->ARvalue_[j];
+      const double cost = mipsolver->model_->col_cost_[col];
+      if (val != 0.0) {
+        // if LHS: Positive val removes a lower lock, negative an upper
+        // if RHS: Negative val removes a lower lock, positive an upper
+        const bool reducesLowerLock = (val > 0) == isLhs;
+        if (reducesLowerLock && cost >= 0) {
+          if (colLowerReducedNumLocks_[col] == 0 &&
+              colUpperReducedNumLocks_[col] == 0) {
+            clearColNumReducedLocks_.push_back(col);
+          }
+          ++colLowerReducedNumLocks_[col];
+          if (colLowerReducedNumLocks_[col] == colLowerLocksOriginal_[col]) {
+            addCandidateFixing(col);
+          }
+        } else if (!reducesLowerLock && cost <= 0) {
+          if (colLowerReducedNumLocks_[col] == 0 &&
+              colUpperReducedNumLocks_[col] == 0) {
+            clearColNumReducedLocks_.push_back(col);
+          }
+          ++colUpperReducedNumLocks_[col];
+          if (colUpperReducedNumLocks_[col] == colUpperLocksOriginal_[col]) {
+            addCandidateFixing(col);
+          }
+        }
+      }
+    }
+  }
+
+  previousRedundantRowSize = static_cast<HighsInt>(redundantRowInds_.size());
+
+  for (const HighsInt col : candidateFixedCols_) {
+    if (domain->isFixed(col)) continue;
+    const bool canBeFixedToLower =
+        ableToFixToLb(col) &&
+        colLowerReducedNumLocks_[col] == colLowerLocksOriginal_[col];
+    const bool canBeFixedToUpper =
+        ableToFixToUb(col) &&
+        colUpperReducedNumLocks_[col] == colUpperLocksOriginal_[col];
+    if (!canBeFixedToLower && !canBeFixedToUpper) continue;
+    const double cost = mipsolver->model_->col_cost_[col];
+    if (cost == 0) {
+      DualFixProbingFixDirection direction = zeroCostDirections_[col];
+      if (direction == FixUndecided) {
+        direction = canBeFixedToLower ? FixLowerBound : FixUpperBound;
+      }
+      if (direction == FixLowerBound && canBeFixedToLower) {
+        collectZeroCostFixing(col, FixLowerBound);
+      } else if (direction == FixUpperBound && canBeFixedToUpper) {
+        collectZeroCostFixing(col, FixUpperBound);
+      }
+    } else {
+      if (canBeFixedToLower) {
+        domain->changeBound(HighsBoundType::kUpper, col,
+                            domain->col_lower_[col], Reason::unspecified());
+      } else if (canBeFixedToUpper) {
+        domain->changeBound(HighsBoundType::kLower, col,
+                            domain->col_upper_[col], Reason::unspecified());
+      }
+      if (domain->infeasible()) break;
+    }
+  }
+
+  for (const auto x : candidateFixedCols_) {
+    candidateColFixedFlags_[x] = false;
+  }
+  candidateFixedCols_.clear();
+}
+
+void HighsDomain::DualFixProbingPropagation::propagateZeroCosts() {
+  if (fixedZeroCostColumns_.empty()) return;
+
+  if (storeLiftingOpportunity != nullptr) {
+    storeLiftingOpportunity();
+    storeLiftingOpportunity = nullptr;
+  }
+
+  applyingZeroCostFixings_ = true;
+  if (zeroCostStartPos_ == kHighsIInf)
+    setZeroCostFixingPosition(
+        static_cast<HighsInt>(domain->getDomainChangeStack().size()));
+
+  for (const FixedZeroCostColumn& fixing : fixedZeroCostColumns_) {
+    if (domain->isFixed(fixing.col)) continue;
+    assert(zeroCostDirections_[fixing.col] == FixUndecided ||
+           zeroCostDirections_[fixing.col] == fixing.direction);
+    if (fixing.direction == FixLowerBound) {
+      domain->changeBound(HighsBoundType::kUpper, fixing.col,
+                          domain->col_lower_[fixing.col],
+                          Reason::unspecified());
+    } else {
+      domain->changeBound(HighsBoundType::kLower, fixing.col,
+                          domain->col_upper_[fixing.col],
+                          Reason::unspecified());
+    }
+    if (!domain->infeasible()) {
+      zeroCostDirections_[fixing.col] = fixing.direction;
+    } else {
+      break;
+    }
+  }
+
+  fixedZeroCostColumns_.clear();
+}
+
 namespace highs {
 template <>
 struct RbTreeTraits<
@@ -1175,12 +1421,14 @@ void HighsDomain::ObjectivePropagation::debugCheckObjectiveLower() const {
   for (HighsInt i = partitionStarts[numPartitions]; i < numObjNzs; ++i) {
     HighsInt col = objNonzeros[i];
     if (cost[col] > 0) {
+      if (domain->col_lower_[col] == 0.0) continue;
       if (domain->col_lower_[col] > -kHighsInf)
         lowerFromScratch +=
             static_cast<HighsCDouble>(domain->col_lower_[col]) * cost[col];
       else
         ++numInf;
     } else {
+      if (domain->col_upper_[col] == 0.0) continue;
       if (domain->col_upper_[col] < kHighsInf)
         lowerFromScratch +=
             static_cast<HighsCDouble>(domain->col_upper_[col]) * cost[col];
@@ -2337,6 +2585,8 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
     }
   };
 
+  const bool trackRedundancy = newbound > oldbound && getDualFixProbingActive();
+
   for (HighsInt i = start; i != end; ++i) {
     if (mip->a_matrix_.value_[i] > 0) {
       // INFINITY-REMOVAL MARK.  computeDelta expresses a bound move off
@@ -2379,11 +2629,14 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
         assert(tmpinf == activitymininf_[mip->a_matrix_.index_[i]]);
       }
 #endif
-
       if (recordRedundantRows_ &&
+          !dualFixProbingPropagation.isZeroCostFixingActive() &&
           mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf &&
           mip->row_upper_[mip->a_matrix_.index_[i]] == kHighsInf)
         updateRedundantRows(mip->a_matrix_.index_[i]);
+
+      if (trackRedundancy)
+        dualFixProbingPropagation.updateLhsRedundant(mip->a_matrix_.index_[i]);
 
       if (deltamin <= 0 &&
           activitymininf_[mip->a_matrix_.index_[i]] >= ninf_before_a) {
@@ -2431,11 +2684,14 @@ void HighsDomain::updateActivityLbChange(HighsInt col, double oldbound,
         assert(tmpinf == activitymaxinf_[mip->a_matrix_.index_[i]]);
       }
 #endif
-
       if (recordRedundantRows_ &&
+          !dualFixProbingPropagation.isZeroCostFixingActive() &&
           mip->row_lower_[mip->a_matrix_.index_[i]] == -kHighsInf &&
           mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf)
         updateRedundantRows(mip->a_matrix_.index_[i]);
+
+      if (trackRedundancy)
+        dualFixProbingPropagation.updateRhsRedundant(mip->a_matrix_.index_[i]);
 
       if (deltamax >= 0 &&
           activitymaxinf_[mip->a_matrix_.index_[i]] >= ninf_before_b) {
@@ -2549,6 +2805,8 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
     }
   };
 
+  const bool trackRedundancy = newbound < oldbound && getDualFixProbingActive();
+
   for (HighsInt i = start; i != end; ++i) {
     if (mip->a_matrix_.value_[i] > 0) {
       // Infinity-removal mark: see updateActivityLbChange's first branch.
@@ -2572,11 +2830,14 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
         assert(tmpinf == activitymaxinf_[mip->a_matrix_.index_[i]]);
       }
 #endif
-
       if (recordRedundantRows_ &&
+          !dualFixProbingPropagation.isZeroCostFixingActive() &&
           mip->row_lower_[mip->a_matrix_.index_[i]] == -kHighsInf &&
           mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf)
         updateRedundantRows(mip->a_matrix_.index_[i]);
+
+      if (trackRedundancy)
+        dualFixProbingPropagation.updateRhsRedundant(mip->a_matrix_.index_[i]);
 
       if (deltamax >= 0 &&
           activitymaxinf_[mip->a_matrix_.index_[i]] >= ninf_before_c) {
@@ -2625,11 +2886,14 @@ void HighsDomain::updateActivityUbChange(HighsInt col, double oldbound,
         assert(tmpinf == activitymininf_[mip->a_matrix_.index_[i]]);
       }
 #endif
-
       if (recordRedundantRows_ &&
+          !dualFixProbingPropagation.isZeroCostFixingActive() &&
           mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf &&
           mip->row_upper_[mip->a_matrix_.index_[i]] == kHighsInf)
         updateRedundantRows(mip->a_matrix_.index_[i]);
+
+      if (trackRedundancy)
+        dualFixProbingPropagation.updateLhsRedundant(mip->a_matrix_.index_[i]);
 
       if (deltamin <= 0 &&
           activitymininf_[mip->a_matrix_.index_[i]] >= ninf_before_d) {
@@ -3067,6 +3331,9 @@ void HighsDomain::changeBound(HighsDomainChange boundchg, Reason reason) {
 
   HighsInt prevPos;
   if (boundchg.boundtype == HighsBoundType::kLower) {
+    if (mipsolver->isColIntegral(boundchg.column)) {
+      boundchg.boundval = std::ceil(boundchg.boundval - feastol());
+    }
     if (boundchg.boundval <= col_lower_[boundchg.column]) {
       if (reason.type != Reason::kBranching) return;
       boundchg.boundval = col_lower_[boundchg.column];
@@ -3088,6 +3355,9 @@ void HighsDomain::changeBound(HighsDomainChange boundchg, Reason reason) {
     prevPos = colLowerPos_[boundchg.column];
     colLowerPos_[boundchg.column] = domchgstack_.size();
   } else {
+    if (mipsolver->isColIntegral(boundchg.column)) {
+      boundchg.boundval = std::floor(boundchg.boundval + feastol());
+    }
     if (boundchg.boundval >= col_upper_[boundchg.column]) {
       if (reason.type != Reason::kBranching) return;
       boundchg.boundval = col_upper_[boundchg.column];
@@ -3435,6 +3705,8 @@ bool HighsDomain::propagate() {
       if (!conflictprop.propagateConflictInds_.empty()) return true;
     }
 
+    if (!infeasible_ && dualFixProbingPropagation.isActive()) return true;
+
     return false;
   };
 
@@ -3680,6 +3952,13 @@ bool HighsDomain::propagate() {
       }
     }
 
+    if (!infeasible_ && dualFixProbingPropagation.isActive()) {
+      dualFixProbingPropagation.propagate();
+    }
+    if (!infeasible_ && dualFixProbingPropagation.isEnabled() &&
+        !havePropagationRows()) {
+      dualFixProbingPropagation.propagateZeroCosts();
+    }
     // After the generic queues have drained, complementarity deductions from
     // the tightened bounds may fix additional pair sides; their bound
     // changes re-seed the queues, so the loop continues to a joint fixpoint.
@@ -4226,7 +4505,6 @@ void HighsDomain::conflictAnalysis(HighsConflictPool& conflictPool,
   if (globaldom.infeasible() || !infeasible_) return;
   if (stackHasRowChange()) return;
 
-  // Not sure how this should be modified for the workers.
   globaldom.propagate();
   if (globaldom.infeasible()) return;
 
@@ -5217,10 +5495,8 @@ bool HighsDomain::ConflictSet::explainBoundChange(
       HighsInt ninfmin;
       HighsCDouble minAct;
       globaldom.computeMinActivity(0, len, inds, vals, ninfmin, minAct);
-      assert(ninfmin <= 1);
-      // todo: treat case with a single infinite contribution that propagated a
-      // bound
-      if (ninfmin == 1) return false;
+      // todo: treat case with a single infinite contribution
+      if (ninfmin > 0) return false;
 
       return explainBoundChangeLeq(currentFrontier, domchg, inds, vals, len,
                                    rhs, static_cast<double>(minAct));

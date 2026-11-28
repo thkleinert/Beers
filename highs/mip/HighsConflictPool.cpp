@@ -39,26 +39,21 @@ static bool conflictHasRowEntry(
   return false;
 }
 
-void HighsConflictPool::addConflictCut(
-    const HighsDomain& domain,
-    const std::set<HighsDomain::ConflictSet::LocalDomChg>& reasonSideFrontier) {
-  if (conflictHasRowEntry(reasonSideFrontier)) return;
+std::pair<HighsInt, HighsInt> HighsConflictPool::allocateConflict(
+    HighsInt conflictLen) {
   HighsInt conflictIndex;
   HighsInt start;
   HighsInt end;
-  HighsInt conflictLen = reasonSideFrontier.size();
   std::set<std::pair<HighsInt, HighsInt>>::iterator it;
   if (freeSpaces_.empty() ||
       (it = freeSpaces_.lower_bound(
            std::make_pair(conflictLen, HighsInt{-1}))) == freeSpaces_.end()) {
     start = conflictEntries_.size();
     end = start + conflictLen;
-
     conflictEntries_.resize(end);
   } else {
     std::pair<HighsInt, HighsInt> freeslot = *it;
     freeSpaces_.erase(it);
-
     start = freeslot.second;
     end = start + conflictLen;
     // if the space was not completely occupied, we register the remainder of
@@ -87,6 +82,19 @@ void HighsConflictPool::addConflictCut(
   modification_[conflictIndex] += 1;
   ages_[conflictIndex] = 0;
   ageDistribution_[ages_[conflictIndex]] += 1;
+
+  return {conflictIndex, start};
+}
+
+void HighsConflictPool::addConflictCut(
+    const HighsDomain& domain,
+    const std::set<HighsDomain::ConflictSet::LocalDomChg>& reasonSideFrontier) {
+  if (conflictHasRowEntry(reasonSideFrontier)) return;
+  HighsInt conflictLen = reasonSideFrontier.size();
+  auto alloc = allocateConflict(conflictLen);
+  HighsInt conflictIndex = alloc.first;
+  HighsInt start = alloc.second;
+  HighsInt end = start + conflictLen;
 
   HighsInt i = start;
   const std::vector<HighsDomainChange>& domchgStack_ =
@@ -123,50 +131,11 @@ void HighsConflictPool::addReconvergenceCut(
   // flip(reconvergenceDomchg) and is meaningless for a row change.
   if (reconvergenceDomchg.isRow || conflictHasRowEntry(reconvergenceFrontier))
     return;
-  HighsInt conflictIndex;
-  HighsInt start;
-  HighsInt end;
   HighsInt conflictLen = reconvergenceFrontier.size() + 1;
-  std::set<std::pair<HighsInt, HighsInt>>::iterator it;
-  if (freeSpaces_.empty() ||
-      (it = freeSpaces_.lower_bound(
-           std::make_pair(conflictLen, HighsInt{-1}))) == freeSpaces_.end()) {
-    start = conflictEntries_.size();
-    end = start + conflictLen;
-
-    conflictEntries_.resize(end);
-  } else {
-    std::pair<HighsInt, HighsInt> freeslot = *it;
-    freeSpaces_.erase(it);
-
-    start = freeslot.second;
-    end = start + conflictLen;
-    // if the space was not completely occupied, we register the remainder of
-    // it again in the priority queue
-    if (freeslot.first > conflictLen) {
-      freeSpaces_.emplace(freeslot.first - conflictLen, end);
-    }
-  }
-
-  // register the range of entries for this conflict with a reused or a new
-  // index
-  if (deletedConflicts_.empty()) {
-    conflictIndex = conflictRanges_.size();
-    conflictRanges_.emplace_back(start, end);
-    ages_.resize(conflictRanges_.size());
-    modification_.resize(conflictRanges_.size());
-    ageResetWhileLocked_.resize(conflictRanges_.size());
-  } else {
-    conflictIndex = deletedConflicts_.back();
-    deletedConflicts_.pop_back();
-    conflictRanges_[conflictIndex].first = start;
-    conflictRanges_[conflictIndex].second = end;
-  }
-
-  ageResetWhileLocked_[conflictIndex].store(0, std::memory_order_relaxed);
-  modification_[conflictIndex] += 1;
-  ages_[conflictIndex] = 0;
-  ageDistribution_[ages_[conflictIndex]] += 1;
+  auto alloc = allocateConflict(conflictLen);
+  HighsInt conflictIndex = alloc.first;
+  HighsInt start = alloc.second;
+  HighsInt end = start + conflictLen;
 
   HighsInt i = start;
   const std::vector<HighsDomainChange>& domchgStack_ =
@@ -256,49 +225,10 @@ void HighsConflictPool::addConflictFromOtherPool(
   // pools untouched; same net as addConflictCut.
   for (HighsInt i = 0; i != conflictLen; ++i)
     if (conflictEntries[i].isRow) return;
-  HighsInt conflictIndex;
-  HighsInt start;
-  HighsInt end;
-  std::set<std::pair<HighsInt, HighsInt>>::iterator it;
-  if (freeSpaces_.empty() ||
-      (it = freeSpaces_.lower_bound(
-           std::make_pair(conflictLen, HighsInt{-1}))) == freeSpaces_.end()) {
-    start = conflictEntries_.size();
-    end = start + conflictLen;
-
-    conflictEntries_.resize(end);
-  } else {
-    std::pair<HighsInt, HighsInt> freeslot = *it;
-    freeSpaces_.erase(it);
-
-    start = freeslot.second;
-    end = start + conflictLen;
-    // if the space was not completely occupied, we register the remainder of
-    // it again in the priority queue
-    if (freeslot.first > conflictLen) {
-      freeSpaces_.emplace(freeslot.first - conflictLen, end);
-    }
-  }
-
-  // register the range of entries for this conflict with a reused or a new
-  // index
-  if (deletedConflicts_.empty()) {
-    conflictIndex = conflictRanges_.size();
-    conflictRanges_.emplace_back(start, end);
-    ages_.resize(conflictRanges_.size());
-    modification_.resize(conflictRanges_.size());
-    ageResetWhileLocked_.resize(conflictRanges_.size());
-  } else {
-    conflictIndex = deletedConflicts_.back();
-    deletedConflicts_.pop_back();
-    conflictRanges_[conflictIndex].first = start;
-    conflictRanges_[conflictIndex].second = end;
-  }
-
-  ageResetWhileLocked_[conflictIndex].store(0, std::memory_order_relaxed);
-  modification_[conflictIndex] += 1;
-  ages_[conflictIndex] = 0;
-  ageDistribution_[ages_[conflictIndex]] += 1;
+  auto alloc = allocateConflict(conflictLen);
+  HighsInt conflictIndex = alloc.first;
+  HighsInt start = alloc.second;
+  HighsInt end = start + conflictLen;
 
   for (HighsInt i = 0; i != conflictLen; ++i) {
     assert(start + i < end);

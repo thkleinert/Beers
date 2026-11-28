@@ -18,6 +18,7 @@
 class HighsMipSolver;
 class HighsMipWorker;
 class HighsLpRelaxation;
+class HighsSearch;
 
 class HighsPrimalHeuristics {
  private:
@@ -34,6 +35,10 @@ class HighsPrimalHeuristics {
   mutable std::mutex observationsMutex;
 
   HighsRandom randgen;
+
+  bool subMipShouldRetry(HighsMipWorker& worker, const HighsSearch& heur,
+                         double fixingrate, double& maxfixingrate,
+                         HighsInt& targetdepth);
 
  public:
   HighsPrimalHeuristics(HighsMipSolver& mipsolver);

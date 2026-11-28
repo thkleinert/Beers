@@ -27,6 +27,11 @@ bool HighsImplications::computeImplications(HighsInt col, bool val) {
   const auto& domchgreason = globaldomain.getDomainChangeReason();
   size_t changedend = globaldomain.getChangedCols().size();
 
+  const bool dualFixProbingActive = globaldomain.getDualFixProbingActive();
+  if (dualFixProbingActive) {
+    globaldomain.getDualFixProbingPropagation().beginProbing();
+  }
+
   HighsInt stackimplicstart = domchgstack.size() + 1;
   HighsInt numImplications = -stackimplicstart;
   if (val)
@@ -46,6 +51,11 @@ bool HighsImplications::computeImplications(HighsInt col, bool val) {
     }
   };
 
+  if (dualFixProbingActive && storeLiftingOpportunity != nullptr) {
+    globaldomain.getDualFixProbingPropagation().storeLiftingOpportunity =
+        [&]() { storeLiftingOpportunities(col, val); };
+  }
+
   auto doBacktrack = [&](size_t changedend) {
     globaldomain.backtrack();
     globaldomain.clearChangedCols(changedend);
@@ -53,6 +63,9 @@ bool HighsImplications::computeImplications(HighsInt col, bool val) {
 
   auto isInfeasible = [&](HighsInt col, bool val) {
     if (!globaldomain.infeasible()) return false;
+    if (dualFixProbingActive) {
+      globaldomain.getDualFixProbingPropagation().endProbing();
+    }
     storeLiftingOpportunities(col, val);
     doBacktrack(changedend);
     cliquetable.vertexInfeasible(globaldomain, col, val);
@@ -62,6 +75,9 @@ bool HighsImplications::computeImplications(HighsInt col, bool val) {
   if (isInfeasible(col, val)) return true;
 
   globaldomain.propagate();
+  if (dualFixProbingActive) {
+    globaldomain.getDualFixProbingPropagation().endProbing();
+  }
 
   if (isInfeasible(col, val)) return true;
 
@@ -137,11 +153,25 @@ bool HighsImplications::computeImplications(HighsInt col, bool val) {
   mipsolver.mipdata_->getPseudoCost().addInferenceObservation(
       col, numImplications, val);
 
-  std::vector<HighsDomainChange> implics;
+  std::vector<HighsDomainChange> origStackCopy;
+  if (dualFixProbingActive) {
+    origStackCopy.assign(domchgstack.begin() + stackimplicstart,
+                         domchgstack.begin() + stackimplicend);
+  }
+
+  std::vector<HighsDomainChange>& implics =
+      val ? implicationsUp : implicationsDown;
+  implics.clear();
   implics.reserve(numImplications);
 
   HighsInt numEntries = mipsolver.mipdata_->cliquetable.getNumEntries();
   HighsInt maxEntries = 100000 + mipsolver.numNonzero();
+
+  HighsInt unsafeStackStart = dualFixProbingActive
+                                  ? globaldomain.getDualFixProbingPropagation()
+                                        .getZeroCostFixingPosition()
+                                  : stackimplicend;
+  HighsInt safeImplicsEnd = 0;
 
   for (HighsInt i = stackimplicstart; i < stackimplicend; ++i) {
     // CONTRACT: ROW-bound changes (complementarity row pins etc.) MUST not
@@ -155,6 +185,7 @@ bool HighsImplications::computeImplications(HighsInt col, bool val) {
       continue;
 
     implics.push_back(domchgstack[i]);
+    if (i < unsafeStackStart) safeImplicsEnd++;
   }
 
   // inform caller about lifting opportunities
@@ -163,18 +194,32 @@ bool HighsImplications::computeImplications(HighsInt col, bool val) {
   // backtrack
   doBacktrack(changedend);
 
-  // add the implications of binary variables to the clique table
-  auto binstart = std::partition(implics.begin(), implics.end(),
-                                 [&](const HighsDomainChange& a) {
-                                   return !globaldomain.isBinary(a.column);
-                                 });
+  for (const HighsDomainChange& implic : origStackCopy) {
+    if (globaldomain.isBinary(implic.column)) {
+      recordTentativeCliques(val, implic);
+    }
+  }
 
-  pdqsort(implics.begin(), binstart);
+  if (safeImplicsEnd < static_cast<HighsInt>(implics.size())) {
+    auto binstart =
+        std::partition(implics.begin() + safeImplicsEnd, implics.end(),
+                       [&](const HighsDomainChange& a) {
+                         return !globaldomain.isBinary(a.column);
+                       });
+    implics.erase(binstart, implics.end());
+  }
+
+  // add the implications of binary variables to the clique table
+  auto binstart =
+      std::partition(implics.begin(), implics.begin() + safeImplicsEnd,
+                     [&](const HighsDomainChange& a) {
+                       return !globaldomain.isBinary(a.column);
+                     });
 
   std::array<HighsCliqueTable::CliqueVar, 2> clique;
   clique[0] = HighsCliqueTable::CliqueVar(col, val);
 
-  for (auto i = binstart; i != implics.end(); ++i) {
+  for (auto i = binstart; i != implics.begin() + safeImplicsEnd; ++i) {
     if (i->boundtype == HighsBoundType::kLower)
       clique[1] = HighsCliqueTable::CliqueVar(i->column, 0);
     else
@@ -184,8 +229,13 @@ bool HighsImplications::computeImplications(HighsInt col, bool val) {
     if (globaldomain.infeasible() || globaldomain.isFixed(col)) return true;
   }
 
+  HighsInt numErasedBinaries =
+      static_cast<HighsInt>(implics.begin() + safeImplicsEnd - binstart);
+  implics.erase(binstart, implics.begin() + safeImplicsEnd);
+  safeImplicsEnd -= numErasedBinaries;
+
   // store variable bounds derived from implications
-  for (auto i = implics.begin(); i != binstart; ++i) {
+  for (auto i = implics.begin(); i != implics.begin() + safeImplicsEnd; ++i) {
     if (i->boundtype == HighsBoundType::kLower) {
       if (val == 1) {
         if (globaldomain.col_lower_[i->column] != -kHighsInf)
@@ -213,13 +263,22 @@ bool HighsImplications::computeImplications(HighsInt col, bool val) {
     }
   }
 
-  HighsInt loc = 2 * col + val;
-  implications[loc].computed = true;
-  implics.erase(binstart, implics.end());
-  if (!implics.empty()) {
-    implications[loc].implics = std::move(implics);
-    this->numImplications += implications[loc].implics.size();
+  ImplIdx idx{col, val};
+  hasProbed[idx] = true;
+  for (auto i = implics.begin(); i != implics.begin() + safeImplicsEnd; ++i) {
+    Implication implication;
+    if (i->boundtype == HighsBoundType::kLower) {
+      implication.lb = i->boundval;
+    } else {
+      implication.ub = i->boundval;
+    }
+    addImplication(idx, i->column, implication);
   }
+
+  pdqsort(implics.begin(), implics.end(),
+          [](const HighsDomainChange& a, const HighsDomainChange& b) {
+            return a.column < b.column;
+          });
 
   return false;
 }
@@ -232,7 +291,7 @@ std::pair<HighsInt, HighsImplications::VarBound> HighsImplications::getBestVub(
     const std::vector<double>& lpColDual, double& bestUb,
     const HighsDomain& globaldom) const {
   std::pair<HighsInt, VarBound> bestVub =
-      std::make_pair(-1, VarBound{0.0, kHighsInf});
+      std::make_pair(-1, VarBound{0.0, kHighsInf, -1});
   double minbestUb = bestUb;
   double bestUbDist = kHighsInf;
   int64_t bestvubnodes = 0;
@@ -306,7 +365,7 @@ std::pair<HighsInt, HighsImplications::VarBound> HighsImplications::getBestVlb(
     const std::vector<double>& lpColDual, double& bestLb,
     const HighsDomain& globaldom) const {
   std::pair<HighsInt, VarBound> bestVlb =
-      std::make_pair(-1, VarBound{0.0, -kHighsInf});
+      std::make_pair(-1, VarBound{0.0, -kHighsInf, -1});
   double maxbestlb = bestLb;
   double bestLbDist = kHighsInf;
   int64_t bestvlbnodes = 0;
@@ -372,9 +431,16 @@ std::pair<HighsInt, HighsImplications::VarBound> HighsImplications::getBestVlb(
 
 bool HighsImplications::runProbing(HighsInt col, HighsInt& numReductions) {
   HighsDomain& globaldomain = mipsolver.mipdata_->getDomain();
-  if (globaldomain.isBinary(col) && !implicationsCached(col, 1) &&
-      !implicationsCached(col, 0) &&
+  if (globaldomain.isBinary(col) && !probedBefore(col, 1) &&
+      !probedBefore(col, 0) &&
       mipsolver.mipdata_->cliquetable.getSubstitution(col) == nullptr) {
+    const bool dualFixProbingActive = globaldomain.getDualFixProbingActive();
+    if (dualFixProbingActive) {
+      clearTentativeCliques();
+      globaldomain.getDualFixProbingPropagation().setZeroCostFixingPosition(
+          kHighsIInf);
+    }
+
     bool infeasible = computeImplications(col, 1);
     if (globaldomain.infeasible()) return true;
     if (infeasible) return true;
@@ -387,44 +453,80 @@ bool HighsImplications::runProbing(HighsInt col, HighsInt& numReductions) {
     if (mipsolver.mipdata_->cliquetable.getSubstitution(col) != nullptr)
       return true;
 
-    // analyze implications
-    const std::vector<HighsDomainChange>& implicsdown =
-        getImplications(col, 0, infeasible);
-    const std::vector<HighsDomainChange>& implicsup =
-        getImplications(col, 1, infeasible);
-    HighsInt nimplicsdown = implicsdown.size();
-    HighsInt nimplicsup = implicsup.size();
+    if (dualFixProbingActive && !dualFixProbingBinInds_.empty()) {
+      HighsCliqueTable& cliquetable = mipsolver.mipdata_->cliquetable;
+      HighsCliqueTable::CliqueVar clique[2];
+      for (HighsInt k : dualFixProbingBinInds_) {
+        if (!globaldomain.isBinary(k) || colsubstituted[k]) continue;
+        if (globaldomain.infeasible()) return true;
+        const TentativeFixing& f = dualFixProbingBinFlags_[k];
+        if (f.isUndecided()) continue;
+        if (f.downProbe == TentativeFixing::FixLower &&
+            f.upProbe == TentativeFixing::FixLower) {
+          globaldomain.fixCol(k, globaldomain.col_lower_[k]);
+        } else if (f.downProbe == TentativeFixing::FixUpper &&
+                   f.upProbe == TentativeFixing::FixUpper) {
+          globaldomain.fixCol(k, globaldomain.col_upper_[k]);
+        } else if (f.downProbe == TentativeFixing::FixUpper &&
+                   f.upProbe == TentativeFixing::FixLower &&
+                   !cliquetable.isFull()) {
+          clique[0] = HighsCliqueTable::CliqueVar(col, 1);
+          clique[1] = HighsCliqueTable::CliqueVar(k, 1);
+          cliquetable.addClique(mipsolver, &clique[0], 2);
+          clique[0] = HighsCliqueTable::CliqueVar(col, 0);
+          clique[1] = HighsCliqueTable::CliqueVar(k, 0);
+          cliquetable.addClique(mipsolver, &clique[0], 2);
+        } else if (f.downProbe == TentativeFixing::FixLower &&
+                   f.upProbe == TentativeFixing::FixUpper &&
+                   !cliquetable.isFull()) {
+          clique[0] = HighsCliqueTable::CliqueVar(col, 1);
+          clique[1] = HighsCliqueTable::CliqueVar(k, 0);
+          cliquetable.addClique(mipsolver, &clique[0], 2);
+          clique[0] = HighsCliqueTable::CliqueVar(col, 0);
+          clique[1] = HighsCliqueTable::CliqueVar(k, 1);
+          cliquetable.addClique(mipsolver, &clique[0], 2);
+        }
+        if (globaldomain.infeasible()) return true;
+      }
+
+      clearTentativeCliques();
+    }
+
+    HighsInt nimplicsdown = implicationsDown.size();
+    HighsInt nimplicsup = implicationsUp.size();
     HighsInt u = 0;
     HighsInt d = 0;
 
     while (u < nimplicsup && d < nimplicsdown) {
-      if (implicsup[u].column < implicsdown[d].column)
+      if (implicationsUp[u].column < implicationsDown[d].column)
         ++u;
-      else if (implicsdown[d].column < implicsup[u].column)
+      else if (implicationsDown[d].column < implicationsUp[u].column)
         ++d;
       else {
-        assert(implicsup[u].column == implicsdown[d].column);
-        HighsInt implcol = implicsup[u].column;
+        assert(implicationsUp[u].column == implicationsDown[d].column);
+        HighsInt implcol = implicationsUp[u].column;
         double lbDown = globaldomain.col_lower_[implcol];
         double ubDown = globaldomain.col_upper_[implcol];
         double lbUp = lbDown;
         double ubUp = ubDown;
 
         do {
-          if (implicsdown[d].boundtype == HighsBoundType::kLower)
-            lbDown = std::max(lbDown, implicsdown[d].boundval);
-          else
-            ubDown = std::min(ubDown, implicsdown[d].boundval);
+          if (implicationsDown[d].boundtype == HighsBoundType::kLower) {
+            lbDown = std::max(lbDown, implicationsDown[d].boundval);
+          } else {
+            ubDown = std::min(ubDown, implicationsDown[d].boundval);
+          }
           ++d;
-        } while (d < nimplicsdown && implicsdown[d].column == implcol);
+        } while (d < nimplicsdown && implicationsDown[d].column == implcol);
 
         do {
-          if (implicsup[u].boundtype == HighsBoundType::kLower)
-            lbUp = std::max(lbUp, implicsup[u].boundval);
-          else
-            ubUp = std::min(ubUp, implicsup[u].boundval);
+          if (implicationsUp[u].boundtype == HighsBoundType::kLower) {
+            lbUp = std::max(lbUp, implicationsUp[u].boundval);
+          } else {
+            ubUp = std::min(ubUp, implicationsUp[u].boundval);
+          }
           ++u;
-        } while (u < nimplicsup && implicsup[u].column == implcol);
+        } while (u < nimplicsup && implicationsUp[u].column == implcol);
 
         if (colsubstituted[implcol] || globaldomain.isFixed(implcol)) continue;
 
@@ -446,21 +548,44 @@ bool HighsImplications::runProbing(HighsInt col, HighsInt& numReductions) {
             globaldomain.changeBound(HighsBoundType::kLower, implcol, lb,
                                      HighsDomain::Reason::unspecified());
             ++numReductions;
+            if (globaldomain.infeasible()) return true;
           }
 
           if (ub < globaldomain.col_upper_[implcol]) {
             globaldomain.changeBound(HighsBoundType::kUpper, implcol, ub,
                                      HighsDomain::Reason::unspecified());
             ++numReductions;
+            if (globaldomain.infeasible()) return true;
           }
         }
       }
     }
 
+    hasProbed[ImplIdx{col, 0}] = true;
+    hasProbed[ImplIdx{col, 1}] = true;
     return true;
   }
 
   return false;
+}
+
+void HighsImplications::addImplication(ImplIdx idx, HighsInt implCol,
+                                       Implication implic) {
+  auto insertresult = implications[idx].insert_or_get(implCol, implic);
+
+  if (!insertresult.second) {
+    if (insertresult.first->lb == -kHighsInf && implic.lb != -kHighsInf)
+      ++numImplications;
+    if (insertresult.first->ub == kHighsInf && implic.ub != kHighsInf)
+      ++numImplications;
+    insertresult.first->lb = std::max(implic.lb, insertresult.first->lb);
+    insertresult.first->ub = std::min(implic.ub, insertresult.first->ub);
+  } else {
+    if (implic.lb != -kHighsInf) ++numImplications;
+    if (implic.ub != kHighsInf) ++numImplications;
+  }
+
+  reverseImplications[implCol].insert_or_get(idx.col);
 }
 
 void HighsImplications::strengthenVarBound(VarBound& vbnd,
@@ -483,22 +608,32 @@ void HighsImplications::strengthenVarBound(VarBound& vbnd,
   vbnd.coef = -multiplier * (downaj + std::max(fj - f0, 0.0) / (1.0 - f0));
 };
 
+void HighsImplications::rowModified(HighsInt row) {
+  rowToVarBounds[row].for_each([&](HighsInt col, HighsInt binaryCol) {
+    VarBound* vb = vlbs[col].find(binaryCol);
+    if (vb && vb->origin == row) vb->origin = -1;
+    vb = vubs[col].find(binaryCol);
+    if (vb && vb->origin == row) vb->origin = -1;
+  });
+  rowToVarBounds[row].clear();
+}
+
 void HighsImplications::addVUB(HighsInt col, HighsInt vubcol, double vubcoef,
-                               double vubconstant) {
+                               double vubconstant, HighsInt origin) {
   addVUB(col, vubcol, vubcoef, vubconstant,
          mipsolver.mipdata_->getDomain().col_upper_[col],
-         mipsolver.isColIntegral(col));
+         mipsolver.isColIntegral(col), origin);
 }
 
 void HighsImplications::addVUB(HighsInt col, HighsInt vubcol, double vubcoef,
                                double vubconstant, double colupperbound,
-                               bool colisintegral) {
+                               bool colisintegral, HighsInt origin) {
   // assume that VUBs do not have infinite coefficients and infinite constant
   // terms since such VUBs effectively evaluate to NaN.
   assert(std::abs(vubcoef) != kHighsInf || std::abs(vubconstant) != kHighsInf);
   if (tooManyVarBounds()) return;
 
-  VarBound vub{vubcoef, vubconstant};
+  VarBound vub{vubcoef, vubconstant, origin};
 
   if (colisintegral) {
     // try to strengthen VUB
@@ -519,27 +654,30 @@ void HighsImplications::addVUB(HighsInt col, HighsInt vubcol, double vubcoef,
     if (minBound < currentMinBound - mipsolver.mipdata_->feastol) {
       currentvub.coef = vub.coef;
       currentvub.constant = vub.constant;
+      currentvub.origin = vub.origin;
     }
   } else
     numVarBounds++;
+
+  if (origin >= 0) rowToVarBounds[origin].insert(col, vubcol);
 }
 
 void HighsImplications::addVLB(HighsInt col, HighsInt vlbcol, double vlbcoef,
-                               double vlbconstant) {
+                               double vlbconstant, HighsInt origin) {
   addVLB(col, vlbcol, vlbcoef, vlbconstant,
          mipsolver.mipdata_->getDomain().col_lower_[col],
-         mipsolver.isColIntegral(col));
+         mipsolver.isColIntegral(col), origin);
 }
 
 void HighsImplications::addVLB(HighsInt col, HighsInt vlbcol, double vlbcoef,
                                double vlbconstant, double colllowerbound,
-                               bool colisintegral) {
+                               bool colisintegral, HighsInt origin) {
   // assume that VLBs do not have infinite coefficients and infinite constant
   // terms since such VLBs effectively evaluate to NaN.
   assert(std::abs(vlbcoef) != kHighsInf || std::abs(vlbconstant) != kHighsInf);
   if (tooManyVarBounds()) return;
 
-  VarBound vlb{vlbcoef, vlbconstant};
+  VarBound vlb{vlbcoef, vlbconstant, origin};
 
   if (colisintegral) {
     // try to strengthen VLB
@@ -561,9 +699,33 @@ void HighsImplications::addVLB(HighsInt col, HighsInt vlbcol, double vlbcoef,
     if (maxBound > currentMaxBound + mipsolver.mipdata_->feastol) {
       currentvlb.coef = vlb.coef;
       currentvlb.constant = vlb.constant;
+      currentvlb.origin = vlb.origin;
     }
   } else
     numVarBounds++;
+
+  if (origin >= 0) rowToVarBounds[origin].insert(col, vlbcol);
+}
+
+void HighsImplications::reindexRows(HighsInt nrows,
+                                    const std::vector<HighsInt>& newRowIndex) {
+  rowToVarBounds.clear();
+  rowToVarBounds.resize(nrows);
+
+  for (HighsInt col = 0; col < static_cast<HighsInt>(vlbs.size()); ++col) {
+    vlbs[col].for_each([&](HighsInt vlbCol, VarBound& vlb) {
+      if (vlb.origin >= 0) {
+        vlb.origin = newRowIndex[vlb.origin];
+        if (vlb.origin >= 0) rowToVarBounds[vlb.origin].insert(col, vlbCol);
+      }
+    });
+    vubs[col].for_each([&](HighsInt vubCol, VarBound& vub) {
+      if (vub.origin >= 0) {
+        vub.origin = newRowIndex[vub.origin];
+        if (vub.origin >= 0) rowToVarBounds[vub.origin].insert(col, vubCol);
+      }
+    });
+  }
 }
 
 void HighsImplications::rebuild(HighsInt ncols,
@@ -575,12 +737,21 @@ void HighsImplications::rebuild(HighsInt ncols,
   oldvlbs.swap(vlbs);
   oldvubs.swap(vubs);
 
+  std::vector<HighsHashTree<HighsInt, Implication>> oldimplications;
+  oldimplications.swap(implications);
+
   colsubstituted.clear();
   colsubstituted.shrink_to_fit();
   implications.clear();
   implications.shrink_to_fit();
+  hasProbed.clear();
+  hasProbed.shrink_to_fit();
+  reverseImplications.clear();
+  reverseImplications.shrink_to_fit();
 
   implications.resize(2 * ncols);
+  hasProbed.resize(2 * ncols);
+  reverseImplications.resize(ncols);
   colsubstituted.resize(ncols);
   substitutions.clear();
   vubs.clear();
@@ -589,6 +760,12 @@ void HighsImplications::rebuild(HighsInt ncols,
   vlbs.clear();
   vlbs.shrink_to_fit();
   vlbs.resize(ncols);
+  dualFixProbingBinInds_.clear();
+  dualFixProbingBinInds_.reserve(ncols);
+  dualFixProbingBinFlags_.assign(ncols, TentativeFixing{});
+  rowToVarBounds.clear();
+  rowToVarBounds.shrink_to_fit();
+  rowToVarBounds.resize(mipsolver.numRow());
   numImplications = 0;
   numVarBounds = 0;
   HighsInt oldncols = oldvubs.size();
@@ -616,7 +793,8 @@ void HighsImplications::rebuild(HighsInt ncols,
               newVubCol))
         return;
 
-      addVUB(newi, newVubCol, vub.coef, vub.constant);
+      addVUB(newi, newVubCol, vub.coef, vub.constant,
+             vub.origin >= 0 ? orig2reducedrow[vub.origin] : -1);
     });
 
     oldvlbs[i].for_each([&](HighsInt vlbCol, VarBound vlb) {
@@ -628,13 +806,23 @@ void HighsImplications::rebuild(HighsInt ncols,
               newVlbCol))
         return;
 
-      addVLB(newi, newVlbCol, vlb.coef, vlb.constant);
+      addVLB(newi, newVlbCol, vlb.coef, vlb.constant,
+             vlb.origin >= 0 ? orig2reducedrow[vlb.origin] : -1);
     });
 
-    // todo also add old implications once implications can be added
-    // incrementally for now we discard the old implications as they might be
-    // weaker then newly computed ones and adding them would block computation
-    // of new implications
+    if (mipsolver.mipdata_->getDomain().isBinary(newi)) {
+      for (HighsInt val = 0; val != 2; val++) {
+        oldimplications[ImplIdx{i, val}].for_each([&](HighsInt implCol,
+                                                      Implication impl) {
+          HighsInt newImplCol = orig2reducedcol[implCol];
+          if (newImplCol == -1 ||
+              !mipsolver.mipdata_->postSolveStack.isColLinearlyTransformable(
+                  newImplCol))
+            return;
+          addImplication(ImplIdx{newi, val}, newImplCol, impl);
+        });
+      }
+    }
   }
 }
 
@@ -645,18 +833,22 @@ void HighsImplications::buildFrom(const HighsImplications& init) {
   for (HighsInt i = 0; i != numcol; ++i) {
     init.vubs[i].for_each([&](HighsInt vubCol, VarBound vub) {
       if (!mipsolver.mipdata_->getDomain().isBinary(vubCol)) return;
-      addVUB(i, vubCol, vub.coef, vub.constant);
+      addVUB(i, vubCol, vub.coef, vub.constant, vub.origin);
     });
 
     init.vlbs[i].for_each([&](HighsInt vlbCol, VarBound vlb) {
       if (!mipsolver.mipdata_->getDomain().isBinary(vlbCol)) return;
-      addVLB(i, vlbCol, vlb.coef, vlb.constant);
+      addVLB(i, vlbCol, vlb.coef, vlb.constant, vlb.origin);
     });
 
-    // todo also add old implications once implications can be added
-    // incrementally for now we discard the old implications as they might be
-    // weaker then newly computed ones and adding them would block computation
-    // of new implications
+    if (mipsolver.mipdata_->getDomain().isBinary(i)) {
+      for (HighsInt val = 0; val != 2; val++) {
+        init.implications[ImplIdx{i, val}].for_each(
+            [&](HighsInt implCol, Implication implic) {
+              addImplication(ImplIdx{i, val}, implCol, implic);
+            });
+      }
+    }
   }
 }
 
@@ -681,7 +873,7 @@ void HighsImplications::separateImpliedBounds(
       HighsInt col = fracint.first;
       if (globaldom.col_lower_[col] != 0.0 ||
           globaldom.col_upper_[col] != 1.0 ||
-          (implicationsCached(col, 0) && implicationsCached(col, 1)))
+          (probedBefore(col, 0) && probedBefore(col, 1)))
         continue;
 
       mipsolver.profiling_->start(kMipClockProbingImplications);
@@ -720,6 +912,15 @@ void HighsImplications::separateImpliedBounds(
       mipsolver.mipdata_->cliquetable.numNeighbourhoodQueries = oldNumQueries;
   }
 
+  auto tryAddCut = [&](HighsInt implCol) {
+    double viol = sol[inds[0]] * vals[0] + sol[inds[1]] * vals[1] - rhs;
+    if (viol > feastol) {
+      cutpool.addCut(mipsolver, inds.data(), vals.data(), 2, rhs,
+                     HighsCutSense::kLe, !mipsolver.isColContinuous(implCol),
+                     false, false, false);
+    }
+  };
+
   for (std::pair<HighsInt, double> fracint :
        lpRelaxation.getFractionalIntegers()) {
     HighsInt col = fracint.first;
@@ -727,108 +928,45 @@ void HighsImplications::separateImpliedBounds(
     if (globaldom.col_lower_[col] != 0.0 || globaldom.col_upper_[col] != 1.0)
       continue;
 
-    bool infeas;
-    if (implicationsCached(col, 1)) {
-      const std::vector<HighsDomainChange>& implics =
-          getImplications(col, 1, infeas);
-      if (globaldom.infeasible()) return;
-
-      if (infeas) {
-        vals[0] = 1.0;
-        inds[0] = col;
-        cutpool.addCut(mipsolver, inds.data(), vals.data(), 1, 0.0,
-                       HighsCutSense::kLe, false, true, false);
-        continue;
-      }
-
-      HighsInt nimplics = implics.size();
-      for (HighsInt i = 0; i < nimplics; ++i) {
-        if (implics[i].boundtype == HighsBoundType::kUpper) {
-          if (implics[i].boundval + feastol >=
-              globaldom.col_upper_[implics[i].column])
-            continue;
-
-          vals[0] = 1.0;
-          inds[0] = implics[i].column;
-          vals[1] =
-              globaldom.col_upper_[implics[i].column] - implics[i].boundval;
-          inds[1] = col;
-          rhs = globaldom.col_upper_[implics[i].column];
-
-        } else {
-          if (implics[i].boundval - feastol <=
-              globaldom.col_lower_[implics[i].column])
-            continue;
-
-          vals[0] = -1.0;
-          inds[0] = implics[i].column;
-          vals[1] =
-              implics[i].boundval - globaldom.col_lower_[implics[i].column];
-          inds[1] = col;
-          rhs = -globaldom.col_lower_[implics[i].column];
-        }
-
-        double viol = sol[inds[0]] * vals[0] + sol[inds[1]] * vals[1] - rhs;
-
-        if (viol > feastol) {
-          // printf("added implied bound cut to pool\n");
-          cutpool.addCut(mipsolver, inds.data(), vals.data(), 2, rhs,
-                         HighsCutSense::kLe,
-                         !mipsolver.isColContinuous(implics[i].column), false,
-                         false, false);
-        }
-      }
-    }
-
-    if (implicationsCached(col, 0)) {
-      const std::vector<HighsDomainChange>& implics =
-          getImplications(col, 0, infeas);
-      if (globaldom.infeasible()) return;
-
-      if (infeas) {
-        vals[0] = -1.0;
-        inds[0] = col;
-        cutpool.addCut(mipsolver, inds.data(), vals.data(), 1, -1.0,
-                       HighsCutSense::kLe, false, true, false);
-        continue;
-      }
-
-      HighsInt nimplics = implics.size();
-      for (HighsInt i = 0; i < nimplics; ++i) {
-        if (implics[i].boundtype == HighsBoundType::kUpper) {
-          if (implics[i].boundval + feastol >=
-              globaldom.col_upper_[implics[i].column])
-            continue;
-
-          vals[0] = 1.0;
-          inds[0] = implics[i].column;
-          vals[1] =
-              implics[i].boundval - globaldom.col_upper_[implics[i].column];
-          inds[1] = col;
-          rhs = implics[i].boundval;
-        } else {
-          if (implics[i].boundval - feastol <=
-              globaldom.col_lower_[implics[i].column])
-            continue;
-
-          vals[0] = -1.0;
-          inds[0] = implics[i].column;
-          vals[1] =
-              globaldom.col_lower_[implics[i].column] - implics[i].boundval;
-          inds[1] = col;
-          rhs = -implics[i].boundval;
-        }
-
-        double viol = sol[inds[0]] * vals[0] + sol[inds[1]] * vals[1] - rhs;
-
-        if (viol > feastol) {
-          // printf("added implied bound cut to pool\n");
-          cutpool.addCut(mipsolver, inds.data(), vals.data(), 2, rhs,
-                         HighsCutSense::kLe,
-                         !mipsolver.isColContinuous(implics[i].column), false,
-                         false, false);
-        }
-      }
+    for (HighsInt val = 0; val != 2; val++) {
+      implications[ImplIdx{col, val}].for_each(
+          [&](HighsInt implCol, Implication implic) {
+            if (val == 1) {
+              if (implic.ub + feastol < globaldom.col_upper_[implCol]) {
+                vals[0] = 1.0;
+                inds[0] = implCol;
+                vals[1] = globaldom.col_upper_[implCol] - implic.ub;
+                inds[1] = col;
+                rhs = globaldom.col_upper_[implCol];
+                tryAddCut(implCol);
+              }
+              if (implic.lb - feastol > globaldom.col_lower_[implCol]) {
+                vals[0] = -1.0;
+                inds[0] = implCol;
+                vals[1] = implic.lb - globaldom.col_lower_[implCol];
+                inds[1] = col;
+                rhs = -globaldom.col_lower_[implCol];
+                tryAddCut(implCol);
+              }
+            } else {
+              if (implic.ub + feastol < globaldom.col_upper_[implCol]) {
+                vals[0] = 1.0;
+                inds[0] = implCol;
+                vals[1] = implic.ub - globaldom.col_upper_[implCol];
+                inds[1] = col;
+                rhs = implic.ub;
+                tryAddCut(implCol);
+              }
+              if (implic.lb - feastol > globaldom.col_lower_[implCol]) {
+                vals[0] = -1.0;
+                inds[0] = implCol;
+                vals[1] = globaldom.col_lower_[implCol] - implic.lb;
+                inds[1] = col;
+                rhs = -implic.lb;
+                tryAddCut(implCol);
+              }
+            }
+          });
     }
   }
 }
@@ -874,6 +1012,44 @@ void HighsImplications::cleanupVarbounds(HighsInt col) {
   numVarBounds -= delVbds.size();
 }
 
+bool HighsImplications::redundantVlb(const VarBound& vlb, double lb) const {
+  return vlb.maxValue() <= lb + mipsolver.mipdata_->feastol;
+}
+
+bool HighsImplications::redundantVub(const VarBound& vub, double ub) const {
+  return vub.minValue() >= ub - mipsolver.mipdata_->feastol;
+}
+
+bool HighsImplications::tightenVlb(VarBound& vlb, double lb) const {
+  if (redundantVlb(vlb, lb) ||
+      vlb.minValue() >= lb - mipsolver.mipdata_->epsilon)
+    return false;
+  double newcoef =
+      static_cast<double>(lb - static_cast<HighsCDouble>(vlb.maxValue()));
+  if (vlb.coef < 0)
+    vlb.coef = newcoef;
+  else {
+    vlb.constant = lb;
+    vlb.coef = -newcoef;
+  }
+  return true;
+}
+
+bool HighsImplications::tightenVub(VarBound& vub, double ub) const {
+  if (redundantVub(vub, ub) ||
+      vub.maxValue() <= ub + mipsolver.mipdata_->epsilon)
+    return false;
+  double newcoef =
+      static_cast<double>(ub - static_cast<HighsCDouble>(vub.minValue()));
+  if (vub.coef > 0)
+    vub.coef = newcoef;
+  else {
+    vub.constant = ub;
+    vub.coef = -newcoef;
+  }
+  return true;
+}
+
 void HighsImplications::cleanupVlb(HighsInt col, HighsInt vlbCol,
                                    HighsImplications::VarBound& vlb, double lb,
                                    bool& redundant, bool& infeasible,
@@ -889,27 +1065,18 @@ void HighsImplications::cleanupVlb(HighsInt col, HighsInt vlbCol,
   mipsolver.mipdata_->debugSolution.checkVlb(col, vlbCol, vlb.coef,
                                              vlb.constant);
 
-  HighsCDouble maxlb = vlb.maxValue();
-  HighsCDouble minlb = vlb.minValue();
-
-  if (maxlb <= lb + mipsolver.mipdata_->feastol) {
+  if (redundantVlb(vlb, lb)) {
     // variable bound is redundant
     redundant = true;
-  } else if (minlb < lb - mipsolver.mipdata_->epsilon) {
+  } else if (tightenVlb(vlb, lb)) {
     // coefficient can be tightened
-    double newcoef = static_cast<double>(lb - maxlb);
-    if (vlb.coef < 0) {
-      vlb.coef = newcoef;
-    } else {
-      vlb.constant = lb;
-      vlb.coef = -newcoef;
-    }
     // check tightened variable lower bound
     mipsolver.mipdata_->debugSolution.checkVlb(col, vlbCol, vlb.coef,
                                                vlb.constant);
-  } else if (allowBoundChanges && minlb > lb + mipsolver.mipdata_->epsilon) {
+  } else if (allowBoundChanges &&
+             vlb.minValue() > lb + mipsolver.mipdata_->epsilon) {
     mipsolver.mipdata_->getDomain().changeBound(
-        HighsBoundType::kLower, col, static_cast<double>(minlb),
+        HighsBoundType::kLower, col, vlb.minValue(),
         HighsDomain::Reason::unspecified());
     infeasible = mipsolver.mipdata_->getDomain().infeasible();
   }
@@ -930,27 +1097,18 @@ void HighsImplications::cleanupVub(HighsInt col, HighsInt vubCol,
   mipsolver.mipdata_->debugSolution.checkVub(col, vubCol, vub.coef,
                                              vub.constant);
 
-  HighsCDouble maxub = vub.maxValue();
-  HighsCDouble minub = vub.minValue();
-
-  if (minub >= ub - mipsolver.mipdata_->feastol) {
+  if (redundantVub(vub, ub)) {
     // variable bound is redundant
     redundant = true;
-  } else if (maxub > ub + mipsolver.mipdata_->epsilon) {
+  } else if (tightenVub(vub, ub)) {
     // coefficient can be tightened
-    double newcoef = static_cast<double>(ub - minub);
-    if (vub.coef > 0) {
-      vub.coef = newcoef;
-    } else {
-      vub.constant = ub;
-      vub.coef = -newcoef;
-    }
     // check tightened variable upper bound
     mipsolver.mipdata_->debugSolution.checkVub(col, vubCol, vub.coef,
                                                vub.constant);
-  } else if (allowBoundChanges && maxub < ub - mipsolver.mipdata_->epsilon) {
+  } else if (allowBoundChanges &&
+             vub.maxValue() < ub - mipsolver.mipdata_->epsilon) {
     mipsolver.mipdata_->getDomain().changeBound(
-        HighsBoundType::kUpper, col, static_cast<double>(maxub),
+        HighsBoundType::kUpper, col, vub.maxValue(),
         HighsDomain::Reason::unspecified());
     infeasible = mipsolver.mipdata_->getDomain().infeasible();
   }
@@ -961,38 +1119,30 @@ void HighsImplications::applyImplications(HighsDomain& domain,
                                           const HighsInt val) {
   assert(domain.isFixed(col));
 
-  auto checkImplication = [&](const HighsDomainChange& domchg) -> bool {
+  auto checkImplication = [&](const HighsInt implcol,
+                              const Implication& implic) -> bool {
     assert(!domain.infeasible());
-    if (domain.isFixed(domchg.column)) return false;
+    if (domain.isFixed(implcol)) return false;
     const bool isint =
-        domain.variableType(domchg.column) != HighsVarType::kContinuous;
+        domain.variableType(implcol) != HighsVarType::kContinuous;
     // Directly change bounds on all integer columns. Only change continuous
     // columns that fix the column, as changing their domains risks
     // suppressing further bound changes found in propagation, e.g.,
     // change [0, 100] -> [0, 50], propagation could tighten to [0, 48], but
     // such a tightening would not be applied due to min boundRange improvement.
-    if (domchg.boundtype == HighsBoundType::kLower) {
-      if ((!isint && domchg.boundval >
-                         domain.col_upper_[domchg.column] - domain.feastol()) ||
-          (isint && domchg.boundval >
-                        domain.col_lower_[domchg.column] + domain.feastol())) {
-        domain.changeBound(domchg, HighsDomain::Reason::cliqueTable(col, val));
-      }
-    } else {
-      if ((!isint && domchg.boundval <
-                         domain.col_lower_[domchg.column] + domain.feastol()) ||
-          (isint && domchg.boundval <
-                        domain.col_upper_[domchg.column] - domain.feastol())) {
-        domain.changeBound(domchg, HighsDomain::Reason::cliqueTable(col, val));
-      }
+    if ((!isint && implic.lb > domain.col_upper_[implcol] - domain.feastol()) ||
+        (isint && implic.lb > domain.col_lower_[implcol] + domain.feastol())) {
+      domain.changeBound(HighsBoundType::kLower, implcol, implic.lb,
+                         HighsDomain::Reason::cliqueTable(col, val));
+      if (domain.infeasible()) return true;
+    }
+    if ((!isint && implic.ub < domain.col_lower_[implcol] + domain.feastol()) ||
+        (isint && implic.ub < domain.col_upper_[implcol] - domain.feastol())) {
+      domain.changeBound(HighsBoundType::kUpper, implcol, implic.ub,
+                         HighsDomain::Reason::cliqueTable(col, val));
     }
     return domain.infeasible();
   };
 
-  HighsInt loc = 2 * col + val;
-  if (implications[loc].computed) {
-    for (HighsDomainChange& domchg : implications[loc].implics) {
-      if (checkImplication(domchg)) break;
-    }
-  }
+  implications[ImplIdx{col, val}].for_each(checkImplication);
 }

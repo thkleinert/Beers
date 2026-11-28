@@ -203,8 +203,6 @@ const ProbeEnvConfig& probeEnv() {
 
 HighsMipSolverData::HighsMipSolverData(HighsMipSolver& mipsolver)
     : mipsolver(mipsolver),
-      lps(1, HighsLpRelaxation(mipsolver)),
-      domains(1, HighsDomain(mipsolver)),
       pseudocosts(1),
       parallel_lock(false),
       heuristics(mipsolver),
@@ -259,6 +257,8 @@ HighsMipSolverData::HighsMipSolverData(HighsMipSolver& mipsolver)
       upper_limit(kHighsInf),
       optimality_limit(kHighsInf),
       debugSolution(mipsolver) {
+  lps.emplace_back(mipsolver);
+  domains.emplace_back(mipsolver);
   conflictpools.emplace_back(5 * mipsolver.options_mip_->mip_pool_age_limit,
                              mipsolver.options_mip_->mip_pool_soft_limit);
   cutpools.emplace_back(mipsolver.numCol(),
@@ -3862,7 +3862,9 @@ void HighsMipSolverData::runMipPresolve(
   }
   mipsolver.timer_.stop(mipsolver.timer_.presolve_clock);
 
-  if (presolve_status == HighsPresolveStatus::kOutOfMemory) return;
+  if (presolve_status == HighsPresolveStatus::kOutOfMemory ||
+      presolve_status == HighsPresolveStatus::kException)
+    return;
   // Report the final presolve reductions unless this is a restart
   if (mipsolver.options_mip_->presolve != kHighsOffString && numRestarts == 0)
     reportPresolveReductions(mipsolver.options_mip_->log_options,
@@ -4768,8 +4770,8 @@ try_again:
       mipsolver.orig_model_, solution.col_value, &solution.row_value, violation,
       complementarity_violation_, mipsolver_quad_objective_value);
   double bound_violation_ = 0;
-  double integrality_violation_ = 0;
   double row_violation_ = 0;
+  double integrality_violation_ = 0;
   violation.copy(bound_violation_, row_violation_, integrality_violation_);
   double mipsolver_objective_value = double(mipsolver_quad_objective_value);
   if (!feasible && allow_try_again && rejected) *rejected = true;
@@ -5513,19 +5515,13 @@ void HighsMipSolverData::basisTransfer() {
 
     // A row first appended during this restart has a basic slack.
     const auto& originalRowStatus = mipsolver.rootbasis->row_status;
-    for (HighsInt i = 0;
-         i < static_cast<HighsInt>(postSolveStack.getOrigRowIndex().size());
-         ++i) {
-      if (!postSolveStack.isOrigRow(i)) break;
+    for (HighsInt i : postSolveStack.getOrigRows()) {
       const HighsInt origRow = postSolveStack.getOrigRowIndex(i);
       if (origRow < static_cast<HighsInt>(originalRowStatus.size()))
         firstrootbasis.row_status[i] = originalRowStatus[origRow];
     }
 
-    for (HighsInt i = 0;
-         i < static_cast<HighsInt>(postSolveStack.getOrigColIndex().size());
-         ++i) {
-      if (!postSolveStack.isOrigCol(i)) break;
+    for (HighsInt i : postSolveStack.getOrigCols()) {
       HighsBasisStatus status =
           mipsolver.rootbasis->col_status[postSolveStack.getOrigColIndex(i)];
       firstrootbasis.col_status[i] = status;
@@ -8286,7 +8282,7 @@ void HighsMipSolverData::setCallbackDataOut(
 
 bool HighsMipSolverData::interruptFromCallbackWithData(
     const int callback_type, const double mipsolver_objective_value,
-    const std::string message) const {
+    const std::string& message) const {
   if (!mipsolver.callback_->callbackActive(callback_type)) return false;
   assert(!mipsolver.submip);
   setCallbackDataOut(mipsolver_objective_value);
@@ -9008,7 +9004,8 @@ void HighsMipSolverData::terminatorReport() const {
 }
 
 void HighsMipSolverData::reportOriginalPresolvedCol(
-    const HighsInt original_col, const std::vector<double> presolved_solution) {
+    const HighsInt original_col,
+    const std::vector<double>& presolved_solution) {
   if (original_col < 0 || original_col >= mipsolver.orig_model_->num_col_)
     return;
   // Find this column in the presolved model
@@ -9204,7 +9201,7 @@ HighsModelStatus HighsTerminator::terminationStatus() const {
   return HighsModelStatus::kNotset;
 }
 
-void HighsTerminator::report(const HighsLogOptions log_options) const {
+void HighsTerminator::report(const HighsLogOptions& log_options) const {
   highsLogUser(log_options, HighsLogType::kInfo, "\nTerminator:        ");
   for (HighsInt instance = 0; instance < this->num_instance; instance++)
     highsLogUser(log_options, HighsLogType::kInfo, " %20d",

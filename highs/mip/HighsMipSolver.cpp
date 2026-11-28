@@ -547,10 +547,24 @@ void HighsMipSolver::run() {
                  "Presolve: %s\n",
                  utilModelStatusToString(presolveStatus).c_str());
     if (modelstatus_ == HighsModelStatus::kOptimal) {
+      // Model has been reduced to empty in presolve, so optimality
+      // has been deduced
       mipdata_->lower_bound = 0;
       mipdata_->upper_bound = 0;
-      mipdata_->transformNewIntegerFeasibleSolution(std::vector<double>());
-      mipdata_->saveReportMipSolution();
+      double solution_objective =
+          mipdata_->transformNewIntegerFeasibleSolution(std::vector<double>());
+      if (solution_objective == kHighsInf) {
+        // Solution is not feasible (due to an error in presolve) so
+        // don't return a model status of HighsModelStatus::kOptimal!
+        modelstatus_ = HighsModelStatus::kSolveError;
+      } else {
+        // Set solution_objective = -kHighsInf, which ensures that the
+        // incumbent is viewed as an improving solution in
+        // saveReportMipSolution
+        solution_objective = -kHighsInf;
+      }
+      // Pass solution_objective as new_upper_limit
+      mipdata_->saveReportMipSolution(solution_objective);
     }
     cleanupSolve();
     return;
@@ -1289,11 +1303,13 @@ void HighsMipSolver::solvingReport(const std::string& solutionstatus) const {
   if (this->orig_model_->model_name_.length())
     row("Model", this->orig_model_->model_name_);
   row("Status", utilModelStatusToString(modelstatus_));
-  row("Primal bound", num(primal_bound_));
-  row("Dual bound", num(dual_bound_));
-  row("Gap", gapString.data());
-  if (!timeless_log)
-    row("P-D integral", num(mipdata_->primal_dual_integral.value));
+  if (modelstatus_ != HighsModelStatus::kSolveError) {
+    row("Primal bound", num(primal_bound_));
+    row("Dual bound", num(dual_bound_));
+    row("Gap", gapString.data());
+    if (!timeless_log)
+      row("P-D integral", num(mipdata_->primal_dual_integral.value));
+  }
   row("Solution status", solutionstatus);
   if (solutionstatus != "-") {
     cont(num(solution_objective_) + " (objective)");
@@ -2055,25 +2071,26 @@ void MipViolation::log(const HighsLogOptions& log_options,
                 source.c_str(), objective_value);
     if (this->num_bound_violations)
       highsLogDev(log_options, HighsLogType::kWarning,
-                  "   bound       (%d) with max of %.4g in column %d\n",
+                  "   variable bound   (%d) with max of %.4g in column %d\n",
                   int(this->num_bound_violations), this->bound_violation,
                   int(this->col_of_max_bound_violation));
+    if (this->num_row_violations)
+      highsLogDev(log_options, HighsLogType::kWarning,
+                  "   constraint bound (%d) with max of %.4g in row %d\n",
+                  int(this->num_row_violations), this->row_violation,
+                  int(this->row_of_max_row_violation));
     if (this->num_integrality_violations)
       highsLogDev(log_options, HighsLogType::kWarning,
-                  "   integrality (%d) with max of %.4g in column %d\n",
+                  "   integrality      (%d) with max of %.4g in column %d\n",
                   int(this->num_integrality_violations),
                   this->integrality_violation,
                   int(this->col_of_max_integrality_violation));
-    if (this->num_row_violations)
-      highsLogDev(log_options, HighsLogType::kWarning,
-                  "   row         (%d) with max of %.4g in row %d\n",
-                  int(this->num_row_violations), this->row_violation,
-                  int(this->row_of_max_row_violation));
   } else {
-    highsLogUser(log_options, HighsLogType::kWarning,
-                 "%s with objective %g has untransformed violations: "
-                 "bound = %.4g; integrality = %.4g; row = %.4g\n",
-                 source.c_str(), objective_value, this->bound_violation,
-                 this->integrality_violation, this->row_violation);
+    highsLogUser(
+        log_options, HighsLogType::kWarning,
+        "%s with objective %g has untransformed violations: "
+        "variable bound = %.4g; constraint bound = %.4g; integrality = %.4g\n",
+        source.c_str(), objective_value, this->bound_violation,
+        this->row_violation, this->integrality_violation);
   }
 }

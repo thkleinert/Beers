@@ -182,6 +182,16 @@ void HighsSearch::setMinReliable(HighsInt minreliable) {
 
 void HighsSearch::branchDownwards(HighsInt col, double newub,
                                   double branchpoint) {
+  openChildNode(col, newub, branchpoint, HighsBoundType::kUpper);
+}
+
+void HighsSearch::branchUpwards(HighsInt col, double newlb,
+                                double branchpoint) {
+  openChildNode(col, newlb, branchpoint, HighsBoundType::kLower);
+}
+
+void HighsSearch::openChildNode(HighsInt col, double boundval,
+                                double branchpoint, HighsBoundType boundtype) {
   NodeData& currnode = nodestack.back();
 
   assert(currnode.opensubtrees == 2);
@@ -190,8 +200,8 @@ void HighsSearch::branchDownwards(HighsInt col, double newub,
   currnode.opensubtrees = 1;
   currnode.branching_point = branchpoint;
   currnode.branchingdecision.column = col;
-  currnode.branchingdecision.boundval = newub;
-  currnode.branchingdecision.boundtype = HighsBoundType::kUpper;
+  currnode.branchingdecision.boundval = boundval;
+  currnode.branchingdecision.boundtype = boundtype;
 
   HighsInt domchgPos = localdom.getDomainChangeStack().size();
   bool passStabilizerToChildNode =
@@ -203,27 +213,21 @@ void HighsSearch::branchDownwards(HighsInt col, double newub,
   nodestack.back().domgchgStackPos = domchgPos;
 }
 
-void HighsSearch::branchUpwards(HighsInt col, double newlb,
-                                double branchpoint) {
-  NodeData& currnode = nodestack.back();
+void HighsSearch::flipBranchingDecision(NodeData& currnode) {
+  bool fallbackbranch =
+      currnode.branchingdecision.boundval == currnode.branching_point;
+  if (currnode.branchingdecision.boundtype == HighsBoundType::kLower) {
+    currnode.branchingdecision.boundtype = HighsBoundType::kUpper;
+    currnode.branchingdecision.boundval =
+        std::floor(currnode.branchingdecision.boundval - 0.5);
+  } else {
+    currnode.branchingdecision.boundtype = HighsBoundType::kLower;
+    currnode.branchingdecision.boundval =
+        std::ceil(currnode.branchingdecision.boundval + 0.5);
+  }
 
-  assert(currnode.opensubtrees == 2);
-  assert(mipsolver.isColIntegral(col));
-
-  currnode.opensubtrees = 1;
-  currnode.branching_point = branchpoint;
-  currnode.branchingdecision.column = col;
-  currnode.branchingdecision.boundval = newlb;
-  currnode.branchingdecision.boundtype = HighsBoundType::kLower;
-
-  HighsInt domchgPos = localdom.getDomainChangeStack().size();
-  bool passStabilizerToChildNode =
-      orbitsValidInChildNode(currnode.branchingdecision);
-  localdom.changeBound(currnode.branchingdecision);
-  nodestack.emplace_back(
-      currnode.lower_bound, currnode.estimate, currnode.nodeStart,
-      passStabilizerToChildNode ? currnode.stabilizerOrbits : nullptr);
-  nodestack.back().domgchgStackPos = domchgPos;
+  if (fallbackbranch)
+    currnode.branching_point = currnode.branchingdecision.boundval;
 }
 
 void HighsSearch::addBoundExceedingConflict() {
@@ -2157,19 +2161,12 @@ bool HighsSearch::backtrack(bool recoverBasis) {
         currnode.branchingdecision.boundval == currnode.branching_point;
     HighsInt domchgPos = localdom.getDomainChangeStack().size();
     // Complementarity branch: the second child fixes the sibling (dual)
-    // column, never the integer flip below (openComplementaritySibling).
+    // column, never the integer flip (openComplementaritySibling).
     const bool complFlip = openComplementaritySibling(currnode);
-    if (complFlip) {
-      // sibling child already set up
-    } else if (currnode.branchingdecision.boundtype == HighsBoundType::kLower) {
-      currnode.branchingdecision.boundtype = HighsBoundType::kUpper;
-      currnode.branchingdecision.boundval =
-          std::floor(currnode.branchingdecision.boundval - 0.5);
-    } else {
-      currnode.branchingdecision.boundtype = HighsBoundType::kLower;
-      currnode.branchingdecision.boundval =
-          std::ceil(currnode.branchingdecision.boundval + 0.5);
-    }
+    if (!complFlip)
+      flipBranchingDecision(currnode);
+    else if (fallbackbranch)
+      currnode.branching_point = currnode.branchingdecision.boundval;
     // A genuine integer-complement flip on a continuous column corrupts a
     // complementarity disjunction (see backtrackUntilDepth); the correct
     // sibling flip above is exempt.
@@ -2180,9 +2177,6 @@ bool HighsSearch::backtrack(bool recoverBasis) {
               (int)currnode.branchingdecision.boundtype,
               currnode.branchingdecision.boundval, currnode.branching_point,
               __FUNCTION__);
-
-    if (fallbackbranch)
-      currnode.branching_point = currnode.branchingdecision.boundval;
 
     size_t numChangedCols = localdom.getChangedCols().size();
     bool passStabilizerToChildNode =
@@ -2298,19 +2292,12 @@ bool HighsSearch::backtrackPlunge() {
     bool fallbackbranch =
         currnode.branchingdecision.boundval == currnode.branching_point;
     // Complementarity branch: the second child fixes the sibling (dual)
-    // column, never the integer flip below (openComplementaritySibling).
+    // column, never the integer flip (openComplementaritySibling).
     const bool complFlip = openComplementaritySibling(currnode);
-    if (complFlip) {
-      // sibling child already set up
-    } else if (currnode.branchingdecision.boundtype == HighsBoundType::kLower) {
-      currnode.branchingdecision.boundtype = HighsBoundType::kUpper;
-      currnode.branchingdecision.boundval =
-          std::floor(currnode.branchingdecision.boundval - 0.5);
-    } else {
-      currnode.branchingdecision.boundtype = HighsBoundType::kLower;
-      currnode.branchingdecision.boundval =
-          std::ceil(currnode.branchingdecision.boundval + 0.5);
-    }
+    if (!complFlip)
+      flipBranchingDecision(currnode);
+    else if (fallbackbranch)
+      currnode.branching_point = currnode.branchingdecision.boundval;
     // The correct sibling flip above is exempt; see backtrack().
     if (beersBnbTrace() && !complFlip &&
         !mipsolver.isColIntegral(currnode.branchingdecision.column))
@@ -2319,9 +2306,6 @@ bool HighsSearch::backtrackPlunge() {
               (int)currnode.branchingdecision.boundtype,
               currnode.branchingdecision.boundval, currnode.branching_point,
               __FUNCTION__);
-
-    if (fallbackbranch)
-      currnode.branching_point = currnode.branchingdecision.boundval;
 
     HighsInt domchgPos = domchgstack.size();
     size_t numChangedCols = localdom.getChangedCols().size();
@@ -2623,19 +2607,12 @@ bool HighsSearch::backtrackUntilDepth(HighsInt targetDepth) {
   bool fallbackbranch =
       currnode.branchingdecision.boundval == currnode.branching_point;
   // Complementarity branch: the second child fixes the sibling (dual)
-  // column, never the integer flip below (openComplementaritySibling).
+  // column, never the integer flip (openComplementaritySibling).
   const bool complFlip = openComplementaritySibling(currnode);
-  if (complFlip) {
-    // sibling child already set up
-  } else if (currnode.branchingdecision.boundtype == HighsBoundType::kLower) {
-    currnode.branchingdecision.boundtype = HighsBoundType::kUpper;
-    currnode.branchingdecision.boundval =
-        std::floor(currnode.branchingdecision.boundval - 0.5);
-  } else {
-    currnode.branchingdecision.boundtype = HighsBoundType::kLower;
-    currnode.branchingdecision.boundval =
-        std::ceil(currnode.branchingdecision.boundval + 0.5);
-  }
+  if (!complFlip)
+    flipBranchingDecision(currnode);
+  else if (fallbackbranch)
+    currnode.branching_point = currnode.branchingdecision.boundval;
   // The correct sibling flip above is exempt; see backtrack().
   if (beersBnbTrace() && !complFlip &&
       !mipsolver.isColIntegral(currnode.branchingdecision.column))
@@ -2644,9 +2621,6 @@ bool HighsSearch::backtrackUntilDepth(HighsInt targetDepth) {
             (int)currnode.branchingdecision.boundtype,
             currnode.branchingdecision.boundval, currnode.branching_point,
             __FUNCTION__);
-
-  if (fallbackbranch)
-    currnode.branching_point = currnode.branchingdecision.boundval;
 
   HighsInt domchgPos = localdom.getDomainChangeStack().size();
   bool passStabilizerToChildNode =

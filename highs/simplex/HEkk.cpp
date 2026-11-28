@@ -765,7 +765,6 @@ HighsStatus HEkk::undualize() {
   // its values will be over-written in constructing the corresponding
   // data for the primal problem
   vector<int8_t> dual_nonbasic_flag = basis_.nonbasicFlag_;
-  vector<int8_t> dual_nonbasic_move = basis_.nonbasicMove_;
   vector<HighsInt>& primal_basic_index = basis_.basicIndex_;
   vector<int8_t>& primal_nonbasic_flag = basis_.nonbasicFlag_;
   vector<int8_t>& primal_nonbasic_move = basis_.nonbasicMove_;
@@ -1077,6 +1076,25 @@ HighsStatus HEkk::solve(const bool force_phase2) {
                    simplexStrategyToString(kSimplexStrategyDualMulti).c_str(),
                    int(info_.num_concurrency));
     } else {
+      std::stringstream ss;
+      ss.str(std::string());
+      assert(simplex_strategy == kSimplexStrategyChoose ||
+             simplex_strategy == kSimplexStrategyDual);
+      ss << highsFormatToString(
+          "Choosing to use %s%s",
+          options_->parallel == kHighsOnString ? "serial " : "",
+          simplexStrategyToString(kSimplexStrategyDual).c_str());
+      if (options_->parallel == kHighsOnString) {
+        ss << highsFormatToString(" despite setting parallel = on\n");
+        ss << highsFormatToString(
+            "To force parallel dual simplex, set simplex_strategy to "
+            "kSimplexStrategyDualTasks = %d or (preferably) "
+            "kSimplexStrategyDualMulti = %d\n",
+            kSimplexStrategyDualTasks, kSimplexStrategyDualMulti);
+      }
+      highsLogUser(options_->log_options, HighsLogType::kInfo, "%s\n",
+                   ss.str().c_str());
+
       highsLogUser(options_->log_options, HighsLogType::kInfo, "Using %s\n",
                    simplexStrategyToString(kSimplexStrategyDual).c_str());
     }
@@ -3032,7 +3050,7 @@ double HEkk::computeDualForTableauColumn(const HighsInt iVar,
 }
 
 bool HEkk::reinvertOnNumericalTrouble(
-    const std::string method_name, double& numerical_trouble_measure,
+    const std::string& method_name, double& numerical_trouble_measure,
     const double alpha_from_col, const double alpha_from_row,
     const double numerical_trouble_tolerance) {
   double abs_alpha_from_col = fabs(alpha_from_col);
@@ -3820,6 +3838,8 @@ std::string HEkk::rebuildReason(const HighsInt rebuild_reason) const {
     rebuild_reason_string = "Primal infeasible in primal simplex";
   } else if (rebuild_reason == kRebuildReasonChooseColumnFail) {
     rebuild_reason_string = "Choose column failure";
+  } else if (rebuild_reason == kRebuildReasonExcessivePrimalValue) {
+    rebuild_reason_string = "Excessive primal value";
   } else {
     rebuild_reason_string = "Unidentified";
     assert(1 == 0);
@@ -4378,7 +4398,7 @@ void HEkk::unitBtranResidual(const HighsInt row_out, const HVector& row_ep,
   }
 }
 
-void HighsSimplexStats::report(FILE* file, std::string message) const {
+void HighsSimplexStats::report(FILE* file, const std::string& message) const {
   fprintf(file, "\nSimplex stats: %s\n", message.c_str());
   fprintf(file, "   valid                      = %d\n", this->valid);
   fprintf(file, "   iteration_count            = %d\n",
