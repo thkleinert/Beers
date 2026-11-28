@@ -5029,8 +5029,11 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
   // check for primal infeasibility
   HPRESOLVE_CHECKED_CALL(checkRowPrimalInfeasible(row));
 
-  // check for dual infeasibility
-  HPRESOLVE_CHECKED_CALL(checkRowDualInfeasible(row));
+  // check for dual infeasibility: a verdict from the implied row dual bounds
+  // of the relaxation, a dual argument that does not hold on a model with
+  // complementarity pairs (see the implied-equation guard below)
+  if (!hasComplementarity())
+    HPRESOLVE_CHECKED_CALL(checkRowDualInfeasible(row));
 
   // handle special cases directly via a call to the specialized procedure
   switch (rowsize[row]) {
