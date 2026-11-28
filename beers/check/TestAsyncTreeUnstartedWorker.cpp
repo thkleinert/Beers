@@ -3,11 +3,12 @@
 /// @brief  The asynchronous tree ends when a spawned worker task never
 ///         starts (issue #151).
 ///
-///         beers-test-async-tree-unstarted-worker <instance> <optimum>
+///         beers-test-async-tree-unstarted-worker <instance> <lp-lp|mip-lp>
+///                                                <optimum>
 ///
 ///         The main thread runs worker 0 itself and joins the other worker
 ///         tasks only after the loop.  HiGHS's scheduler hands a spawned
-///         task to a sleeping thread only if the push finds it on the
+///         task to an idle thread only if the push finds that thread on the
 ///         sleeper stack, so under load a worker task can stay queued for
 ///         the whole tree.  The loop used to end only once all k workers had
 ///         reported idle, and such a run polled until its time limit with
@@ -19,8 +20,8 @@
 ///         The solve must still end Optimal at the reference optimum, with
 ///         the asynchronous tree having run (its -V line, workers=2).
 ///
-///         The instance must be a pure-pair model whose -j 2 run reaches
-///         the asynchronous tree under -r lp-lp.
+///         The instance must reach the asynchronous tree at -j 2 under the
+///         given relaxation (mip-lp needs BEERS_ALLOW_MIP_LP=1).
 // -----------------------------------------------------------------------------
 
 #include <beers/core/kkt_reformulation.h>
@@ -48,9 +49,9 @@ using beers_test::check;
 using beers::core::StatusCode;
 
 constexpr int kThreads = 2;
-// Far above the solve's few seconds: a run that waits on the unstarted
-// worker ends here, as a time limit.
-constexpr double kTimeLimit = 60.0;
+// Far above the solve's seconds (also under ThreadSanitizer): a run that
+// waits on the unstarted worker ends here, as a time limit.
+constexpr double kTimeLimit = 300.0;
 
 // min x + y  s.t.  x + y >= 1: attaches the scheduler with kThreads threads.
 void attachScheduler() {
@@ -76,12 +77,17 @@ void attachScheduler() {
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc != 3) {
-    std::fprintf(stderr, "usage: %s <instance> <optimum>\n", argv[0]);
+  if (argc != 4 || (std::string(argv[2]) != "lp-lp" &&
+                    std::string(argv[2]) != "mip-lp")) {
+    std::fprintf(stderr, "usage: %s <instance> <lp-lp|mip-lp> <optimum>\n",
+                 argv[0]);
     return 2;
   }
   const std::string instance = argv[1];
-  const double optimum = std::strtod(argv[2], nullptr);
+  const auto relaxation = std::string(argv[2]) == "mip-lp"
+                              ? beers::core::RelaxationMode::MIP_LP
+                              : beers::core::RelaxationMode::LP_LP;
+  const double optimum = std::strtod(argv[3], nullptr);
 
   attachScheduler();
   check(highs::parallel::attached_num_threads() == kThreads,
@@ -124,7 +130,7 @@ int main(int argc, char** argv) {
   beers::core::KktReformulation problem(
       beers::util::FileHandling::get_mps_filename(instance),
       beers::util::FileHandling::get_aux_filename(instance),
-      beers::core::RelaxationMode::LP_LP);
+      relaxation);
   beers::core::Solver solver(problem);
   beers::core::Options options;
   options.time_limit(kTimeLimit);
