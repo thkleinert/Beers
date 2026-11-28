@@ -93,6 +93,10 @@ git.
   (#163).
 - Root probe: a forced side the LP refutes within one pivot ends the
   cap-out run and pause instead of counting as a no-op force (#171).
+- The cap-out unit test sets the MIP's upper limit to its cutoff, so it no
+  longer aborts on a Debug build's assertion (#177).
+- The cap-out unit test removes a census file left by an earlier run, so it
+  passes on a second run in the same build tree (#178).
 
 ### Removed
 

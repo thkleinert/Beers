@@ -226,7 +226,12 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   if (!lp) return;
   check(lp->beersLpProbeEnabled(), "probe route on (rebase mode)");
 
+  // The cutoff is also the MIP's upper limit, as for every production call
+  // (the root probe passes upper_limit itself): a solve stopped at the
+  // objective bound builds its dual proof against upper_limit
+  // (HighsLpRelaxation::storeDualUBProof), which must be finite (#176).
   const double cutoff = opt_obj + 1.0;
+  data.upper_limit = cutoff;
   std::vector<size_t> order(num_pairs);
   for (size_t i = 0; i < num_pairs; ++i) order[i] = i;
   HighsDomain dom(data.getDomain());
@@ -351,6 +356,9 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
 int main() {
   // Before anything reads them (each is latched on first use).
   setenv("BEERS_TICKS_PER_SEC", "1", 1);
+  // The census writer truncates the file at its first line, so a file left
+  // by an earlier run of this test would give a wrong start offset.
+  std::remove(kCensusPath);
   setenv("BEERS_LP_PROBE_LOG", kCensusPath, 1);
   setenv("BEERS_PROBE_TRACE", "1", 1);
   capoutMissRun("two-pivot refutation", {2, 0.6});
