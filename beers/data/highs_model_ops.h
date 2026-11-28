@@ -30,6 +30,7 @@
 #include <string>
 #include <algorithm>
 #include <limits>
+#include <stdexcept>
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
@@ -736,18 +737,22 @@ namespace beers
           m.setOptionValue("threads", (HighsInt)1);
           m.setOptionValue("parallel", saved_parallel);
         }
-      // kSolveError is a DIAGNOSED outcome, not an opaque failure: the MIP
-      // solver sets it when the solution it would otherwise have reported as
-      // optimal violates a complementarity pair of the original model (see
-      // HighsMipSolver::cleanupSolve), and solveMip sets it when an exception
-      // escapes the MIP solver (it logs the exception's message as an error
-      // first).  highsStatusFromHighsModelStatus maps every *Error model
-      // status to HighsStatus::kError, so letting hgs_check throw here would
-      // replace that verdict with "HiGHS returned an error status" and skip
-      // the solving report entirely.  Let it through instead: hgs_status
-      // turns kSolveError into MIPSolverExitCode::NUMERIC, which the solver
-      // renders as "Numerical trouble".  Every other error status still
-      // throws.
+      // An exception that escaped the MIP solver ended it with kSolveError
+      // (solveMip catches it and logs its message as an error): it is no
+      // verdict on the model, so it leaves this call as the exception it
+      // was, and the driver ends the run as for any other exception.
+      if (!m.getMipException().empty())
+        throw std::runtime_error(m.getMipException());
+      // kSolveError is otherwise a DIAGNOSED outcome, not an opaque failure:
+      // the MIP solver sets it when the solution it would otherwise have
+      // reported as optimal violates a complementarity pair of the original
+      // model (see HighsMipSolver::cleanupSolve).
+      // highsStatusFromHighsModelStatus maps every *Error model status to
+      // HighsStatus::kError, so letting hgs_check throw here would replace
+      // that verdict with "HiGHS returned an error status" and skip the
+      // solving report entirely.  Let it through instead: hgs_status turns
+      // kSolveError into MIPSolverExitCode::NUMERIC, which the solver renders
+      // as "Numerical trouble".  Every other error status still throws.
       if (const_cast<Highs&>(m).getModelStatus() == HighsModelStatus::kSolveError)
         return;
       hgs_check(rc, "optimize");

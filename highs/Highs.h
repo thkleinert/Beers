@@ -1925,6 +1925,18 @@ class Highs {
    */
   void suppressLogHeader();
 
+  /**
+   * @brief The message of an exception that ended the last MIP solve,
+   *        empty when none did.
+   *
+   * The MIP solver catches such an exception and ends the solve with
+   * kSolveError, the status a bilevel model also gets when its solution
+   * fails the complementarity check; the bilevel driver tells the two
+   * apart by this.  An exception from running out of memory ends the
+   * solve with kMemoryLimit and is not recorded here.
+   */
+  const std::string& getMipException() const { return mip_exception_; }
+
   void deprecationMessage(const std::string& method_name,
                           const std::string& alt_method_name) const;
 
@@ -2043,6 +2055,8 @@ class Highs {
   // across bound edits). Every other edit of the LP and every in-place
   // rewrite forgets it (simplexScansStale).
   mutable HighsInt simplex_crossed_ = -1;
+  // The exception message of the last MIP solve (getMipException)
+  std::string mip_exception_;
   // The offsets that keep the simplex work counters continuous across a
   // rebuild of the simplex solver
   double simplex_tick_base_[3] = {0, 0, 0};

@@ -5062,6 +5062,7 @@ HighsStatus Highs::callSolveLp(HighsLp& lp, const std::string& message,
 
 // The method below runs calls solveMip for the given MIP
 HighsStatus Highs::callSolveMip(HighsLp& lp, const std::string& message) {
+  mip_exception_.clear();
   // A model with complementarity pairs is a bilevel KKT model: an
   // environment variable that the bilevel solver no longer reads (its
   // feature is a solver option now) stops the solve here as it stops the
@@ -5113,6 +5114,7 @@ HighsStatus Highs::callSolveMip(HighsLp& lp, const std::string& message) {
   return_status = solveMip(solver_object, message);
   // Extract the model status
   model_status_ = solver_object.model_status_;
+  mip_exception_ = solver_object.exception_;
 
   return return_status;
 }

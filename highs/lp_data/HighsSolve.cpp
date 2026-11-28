@@ -993,10 +993,11 @@ HighsStatus solveMip(HighsMipSolverObject& solver_object,
   try {
     solver.run();
   } catch (const std::exception& exception) {
+    const bool is_oom =
+        handleExceptionIsOom(options.log_options, "MIP solver", exception);
     solver.modelstatus_ =
-        handleExceptionIsOom(options.log_options, "MIP solver", exception)
-            ? HighsModelStatus::kMemoryLimit
-            : HighsModelStatus::kSolveError;
+        is_oom ? HighsModelStatus::kMemoryLimit : HighsModelStatus::kSolveError;
+    if (!is_oom) solver_object.exception_ = exception.what();
   } catch (const HighsTask::Interrupt&) {
     highsLogDev(options.log_options, HighsLogType::kError,
                 "HighsTask interrupt when solving with MIP solver\n");

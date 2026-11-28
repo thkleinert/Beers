@@ -38,6 +38,9 @@ class HighsMipSolverObject {
   HighsTimer& timer_;
   HighsProfiling* profiling_ = nullptr;
   HighsModelStatus model_status_ = HighsModelStatus::kNotset;
+  // The message of an exception (other than running out of memory) that
+  // ended the MIP solve, empty when none did
+  std::string exception_;
   void setProfiling(HighsProfiling* profiling) {
     assert(profiling);
     profiling_ = profiling;
