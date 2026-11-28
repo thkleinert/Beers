@@ -476,9 +476,9 @@ namespace
   // counts as fixed; under lp-lp the leader is continuous and keeps 2/11.
   int run_ulpre_integer(const std::string& stem)
   {
-    InstanceLoaderT loader(stem + ".mps", stem + ".aux");
     const int X1 = 0, X2 = 1;
     {
+      InstanceLoaderT loader(stem + ".mps", stem + ".aux");
       InstanceDataT data = loader.get_instance_data();
       ULPresolveT pre;
       pre.run(data, {}, /*integer_leaders=*/true);
@@ -490,6 +490,7 @@ namespace
             "ulpre-int: X1 untouched");
     }
     {
+      InstanceLoaderT loader(stem + ".mps", stem + ".aux");
       InstanceDataT data = loader.get_instance_data();
       ULPresolveT pre;
       pre.run(data, {}, /*integer_leaders=*/false);
