@@ -195,6 +195,8 @@ bool HighsImplications::computeImplications(HighsInt col, bool val) {
   doBacktrack(changedend);
 
   for (const HighsDomainChange& implic : origStackCopy) {
+    // a row entry's .column is a row index (see the harvest above)
+    if (implic.isRow) continue;
     if (globaldomain.isBinary(implic.column)) {
       recordTentativeCliques(val, implic);
     }

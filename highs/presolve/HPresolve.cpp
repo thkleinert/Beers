@@ -2529,6 +2529,11 @@ HPresolve::Result HPresolve::normaliseCliqueRows(
     // skip redundant rows
     if (isRedundant(row)) continue;
 
+    // A complementarity row keeps its coefficients: the normalised row is
+    // valid for the feasible set but has a different slack function (see the
+    // coefficient strengthening guard).
+    if (isComplRow(row)) continue;
+
     // store row
     storeRow(row);
 
@@ -2966,8 +2971,11 @@ HPresolve::Result HPresolve::runProbing(HighsPostsolveStack& postsolve_stack) {
       }
     };
 
+    // Dual fixing inside probing is a dual reduction: unsound when
+    // complementarity is enforced outside the LP. See hasComplementarity().
     const bool dualFixProbingEnabled =
-        allow_rule_[kPresolveRuleDualFixProbing] && !mipsolver->submip;
+        allow_rule_[kPresolveRuleDualFixProbing] && !mipsolver->submip &&
+        !hasComplementarity();
     if (dualFixProbingEnabled) {
       domain.getDualFixProbingPropagation().recomputeLocks();
     }
@@ -4922,7 +4930,11 @@ HPresolve::Result HPresolve::singletonCol(HighsPostsolveStack& postsolve_stack,
   if (timing)
     analysis_.presolveTimerStop(kPresolveClockSingletonColDualImpliedFree);
 
-  if (this->allow_rule_[kPresolveRuleZeroCostSingleton]) {
+  // Relaxing a slack column out of its row changes the row's activity, which
+  // a row pair reads, and the affine primal map cannot read the record:
+  // off on a model with pairs.
+  if (this->allow_rule_[kPresolveRuleZeroCostSingleton] &&
+      !hasComplementarity()) {
     // Remove if col is double-sided finite slack
     HPRESOLVE_CHECKED_CALL(zeroCostSingleton(postsolve_stack, col));
   }
@@ -10293,7 +10305,11 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
     bool tryProbing = mipsolver != nullptr && modelHasIntegerCol;
     // bilevel_presolve_compl_probing=off skips complementarityProbing.
     bool tryComplProbing = options->bilevel_presolve_compl_probing;
-    bool tryFourierMotzkin = mipsolver != nullptr;
+    // Fourier-Motzkin elimination projects columns out of their rows and can
+    // append an objective column: pair members and complementarity rows
+    // would be eliminated or rewritten, and the affine primal map cannot read
+    // its records.  Off on a model with pairs.
+    bool tryFourierMotzkin = mipsolver != nullptr && !hasComplementarity();
     HighsInt numCliquesBeforeProbing = -1;
     bool domcolAfterProbingCalled = false;
     bool dependentEquationsCalled = mipsolver != nullptr;
@@ -14045,6 +14061,10 @@ HPresolve::Result HPresolve::updateCliqueTableSubstituteCol(
 
 void HPresolve::aggregateVarBounds() {
   if (mipsolver == nullptr) return;
+  // The aggregation removes the variable bound rows it merges and rewrites
+  // one of them; a complementarity row must survive with its slack function.
+  // Off on a model with pairs.
+  if (hasComplementarity()) return;
 
   HighsImplications& implications = mipsolver->mipdata_->implications;
   HighsCliqueTable& cliquetable = mipsolver->mipdata_->cliquetable;
