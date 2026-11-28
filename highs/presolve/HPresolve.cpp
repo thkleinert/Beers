@@ -7015,13 +7015,14 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
 
   // The initial sweep reduces the raw model before the complementarity
   // member flags exist (okSetupPresolveDataStructures), so it would remove
-  // or shift pair members unguarded: a model with pairs skips it.  So does
-  // a presolve under a matrix edit limit: the sweep compacts the model only
-  // at its end, so it cannot stop between two of its reductions.
+  // or shift pair members unguarded: a model with pairs skips it.  Under a
+  // matrix edit limit the sweep runs too: it compacts the model only at its
+  // end, so it cannot stop between two of its reductions, and the limit is
+  // checked once it is done (checkLimits below).  A presolve thus overshoots
+  // its limit by at most one sweep.
   if (options->presolve != kHighsOffString && mipsolver == nullptr &&
       !options->presolve_rule_test &&
-      this->allow_rule_[kPresolveRuleInitialSweep] && !hasComplementarity() &&
-      matrix_edit_limit_ == kHighsInf) {
+      this->allow_rule_[kPresolveRuleInitialSweep] && !hasComplementarity()) {
     numDeletedCols = 0;
     numDeletedRows = 0;
     analysis_.presolveTimerStart(kPresolveClockInitialSweep);
@@ -7044,7 +7045,11 @@ HPresolve::Result HPresolve::presolve(HighsPostsolveStack& postsolve_stack) {
       return Result::kPrimalInfeasible;
     if (sweep_result == HPresolveInitialSweep::Result::kDualInfeasible)
       return Result::kDualInfeasible;
-    // Check that time and reduction limits have not been reached
+    // Check that the time, reduction and matrix edit limits have not been
+    // reached.  A stop here returns before the presolve data structures are
+    // set up: the sweep has left the model compacted and the postsolve
+    // stack's index maps compressed, so shrinkProblem has nothing to do and
+    // the reduced model and its postsolve are complete.
     //
     // NB Setting presolve_reduction_limit = 0 ensures that presolve
     // returns after initial sweep
