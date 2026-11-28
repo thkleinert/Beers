@@ -400,11 +400,11 @@ CaseResult compareCase(const Case& c, HighsUInt seed) {
   return r;
 }
 // Two literals that share exactly one clique whose id has the same top 16
-// hash bits as the id of another clique of one of them, so that
-// HighsHashTree::find_common may miss the shared id (issue #118).  Every
-// other id is a triple on fresh columns.  Compares the partition of the two
-// literals with the reference routine; whether the query misses is printed
-// but not asserted, so the test holds once #118 is fixed on both sides.
+// hash bits as the id of another clique of one of them, the case in which
+// HighsHashTree::find_common used to miss the shared id (issue #118).  Every
+// other id is a triple on fresh columns.  The query must find the shared
+// clique, and the partition of the two literals must equal the reference
+// routine's.
 void checkHashChunkCollision() {
   using beers_test::check;
   HighsInt idA = -1, idB = -1;
@@ -462,6 +462,8 @@ void checkHashChunkCollision() {
         int(idA), int(idB), int(variant == 0 ? idB : idA),
         found ? "finds" : "misses", int(refStart.size() - 1),
         int(fastStart.size() - 1));
+    check(found, "the query finds the clique the two literals share (variant " +
+                     std::to_string(variant) + ")");
     check(refStart == fastStart && refVars[0] == fastVars[0] &&
               refVars[1] == fastVars[1] &&
               ref.numNeighbourhoodQueries == fast.numNeighbourhoodQueries,
@@ -624,8 +626,8 @@ int main() {
       {1000, 1500, 2, 1.0, 0.4, 0.8},
       // almost no cliques
       {500, 20, 5, 0.5, 0.0, 1.0},
-      // more than 34k clique ids: HighsHashTree::find_common misses some
-      // common ids there (issue #118), and the partition must miss the same
+      // more than 34k clique ids: hash chunks of clique ids collide there,
+      // where HighsHashTree::find_common used to miss common ids (issue #118)
       {4000, 40000, 6, 0.3, 0.1, 1.0, 3, 300},
       {6000, 70000, 5, 0.3, 0.0, 1.0, 2, 500},
       {3000, 90000, 4, 0.2, 0.0, 1.0, 2, 200},
