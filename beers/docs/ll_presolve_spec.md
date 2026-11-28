@@ -26,9 +26,8 @@ architecture is blocked today by two facts: (i) `HighsPostsolveStack`
 reduction records are private — callers can only `undo()`, not enumerate
 "col fixed at value / row deleted"; (ii) `presolve_rule_off` switches the
 fundamental rules (`kPresolveRuleSingletonRow`, `kPresolveRuleEmptyCol`, …)
-off only in the initial sweep and cannot switch off
-`kPresolveRuleDominatedCol` (without `presolve_rule_off_allow_all`),
-and column protection exists only via complementarity membership — marking
+off only in the initial sweep (the empty column rule everywhere only with
+`presolve_rule_off_allow_all`), and column protection exists only via complementarity membership — marking
 x-columns as fake pair members flips `hasComplementarity()` and disables all
 dual reductions, killing duality fixing itself. Until the stack gains a read
 API and a `colProtected` mechanism, the rules below are implemented directly

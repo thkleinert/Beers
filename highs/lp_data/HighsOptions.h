@@ -1786,9 +1786,9 @@ class HighsOptions : public HighsOptionsStruct {
 
     record_bool = new OptionRecordBool(
         "presolve_rule_off_allow_all",
-        "Let presolve_rule_off also switch off the normally always-on rules "
-        "(EmptyCol, DominatedCol, ...). Needed to make presolve objective-"
-        "independent for reduced models re-solved with changing objectives.",
+        "Let presolve_rule_off also switch off the empty column rule outside "
+        "the initial sweep. Needed to make presolve objective-independent "
+        "for reduced models re-solved with changing objectives.",
         advanced, &presolve_rule_off_allow_all, false);
     records.push_back(record_bool);
 
