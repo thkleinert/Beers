@@ -147,7 +147,9 @@ int main() {
     // A presolve stopped by its work limit right after its first reduction
     // (the row singleton 2x = 0 fixes and removes the only column, four
     // rows remain) is not a reduction to empty: the original LP is solved,
-    // with the unlimited solve's status and objective.
+    // with the unlimited solve's status and objective.  The initial sweep is
+    // off here: it would remove all five singleton rows before the limit
+    // check, and the case is the stop inside the main presolve loop.
     {
       HighsLp one;
       one.num_col_ = 1;
@@ -166,6 +168,9 @@ int main() {
       Highs stopped, unlimited;
       stopped.setOptionValue("output_flag", false);
       unlimited.setOptionValue("output_flag", false);
+      const HighsInt sweep_off = HighsInt{1} << kPresolveRuleInitialSweep;
+      stopped.setOptionValue("presolve_rule_off", sweep_off);
+      unlimited.setOptionValue("presolve_rule_off", sweep_off);
       stopped.passModel(one);
       unlimited.passModel(one);
       stopped.setPresolveWorkLimit(0);
