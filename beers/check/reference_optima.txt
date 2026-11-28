@@ -136,3 +136,8 @@ synth_gatemix                  2.0
 # two discriminating for the feature.
 tree-25_1-3-3_001             13.0
 rndgraph-25_1-3-3_002         15.0
+# Vendored for the PADM block test (its MIP blocks run the root dives).
+# Optimum 69/7: Optimal with primal == dual under -p off (pre-merge and
+# current builds), and the Optimal result of every converged run of the
+# evaluation archive.
+rndgraph-50_1-3-3_012         9.857142857142857
