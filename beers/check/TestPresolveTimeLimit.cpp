@@ -50,8 +50,11 @@
 //   probing": the limit did not run out in another presolve step first.
 // - the wall time stays within limit + max_overrun: the loop checks the
 //   clock.  Without the check the solve ends far past the bound.
-// - the status is kTimeLimit and the log has "Presolve: Time limit reached":
-//   the solve ended in presolve, with the presolve time-limit status.
+// - the status is kTimeLimit, with no node, no primal solution and no dual
+//   bound: the solve ended at the time limit check before the root node (a
+//   presolve that stops at the limit hands over its model, and the MIP
+//   solver stops at its first limit check, after the setup), so nothing ran
+//   after presolve.
 // - the simplex iteration count is 0.
 //
 // Sizes.  A Debug build recomputes a row's activity from scratch on every
@@ -83,6 +86,7 @@
 // each).  The test uses the public Highs API only, so it can run against
 // another build's library.
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -265,7 +269,8 @@ void solvePart(const char* part, const HighsLp& lp, double time_limit,
   const double wall =
       std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
           .count();
-  const HighsInt iterations = highs.getInfo().simplex_iteration_count;
+  const HighsInfo& info = highs.getInfo();
+  const HighsInt iterations = info.simplex_iteration_count;
   std::printf("%s: wall %.2f s for a %.0f s limit, status %s, %d simplex "
               "iterations\n",
               part, wall, time_limit,
@@ -288,8 +293,11 @@ void solvePart(const char* part, const HighsLp& lp, double time_limit,
         "the solve ends within the overrun bound");
   check(highs.getModelStatus() == HighsModelStatus::kTimeLimit,
         "the solve stops at the time limit");
-  check(log.find("Presolve: Time limit reached") != std::string::npos,
-        "the time limit is reached in presolve");
+  check(info.mip_node_count == 0 &&
+            info.primal_solution_status == kSolutionStatusNone &&
+            std::isinf(info.mip_dual_bound),
+        "the solve stops before the root node: no node, no primal "
+        "solution, no dual bound");
   check(iterations == 0, "no simplex iteration");
   if (beers_test::failures) printLinesOfInterest(log);
 }

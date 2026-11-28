@@ -1713,9 +1713,10 @@ if(BUILD_BEERS)
   # pair cliques plus one dense knapsack row, 3 s limit, and
   # enumerateSolutions on a feasible model of groups of 8 binaries plus a
   # tight dense knapsack row, 2 s limit.  Each asserts the dev-level stop
-  # line of its loop and none of the other stops, kTimeLimit with "Presolve:
-  # Time limit reached", a wall time within 8 s (columns) or 3 s
-  # (enumeration), and no simplex iteration.  The enumeration test also runs
+  # line of its loop and none of the other stops, kTimeLimit with no node,
+  # no primal solution and no dual bound (the solve stopped before the root
+  # node), a wall time within 8 s (columns) or 3 s (enumeration), and no
+  # simplex iteration.  The enumeration test also runs
   # presolve() alone and asserts that the presolved model keeps every
   # column the interrupted row would have fixed (its results are dropped)
   # and lost some that finished rows fixed.  The models are smaller in a
