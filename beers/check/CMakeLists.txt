@@ -793,15 +793,19 @@ if(BUILD_BEERS)
   # addIncumbent, trySolution, the shared profiler) is counted, and the
   # pass's BEERS_PROBE_TRACE line prints the count, which must be 0 on every
   # pass.  Each arm also requires the path that used to touch it:
-  # -r lp-lp: the side workers' proofs (12-20 per pass at -j 4; the pre-sniff
-  #   copies on the side threads ran the shared profiler);
+  # -r lp-lp: the side workers' proofs (13-23 per pass at -j 4 on
+  #   bmilplib_410_4; the pre-sniff copies on the side threads ran the
+  #   shared profiler).  bmilplib_410_8 builds 1-16: a dual proof is refused
+  #   when a small reduced cost sits on a column with an infinite bound
+  #   (upstream keeps such terms since HiGHS 1.16), and its side LPs often
+  #   end with one;
   # -r mip-lp: the incumbent candidates of the side workers' pre-sniff
   #   copies, now buffered for the main thread (180 at the first root on
   #   every run), and the pass after the restart at node 723 (serial tree,
   #   node limit), where the side workers' proofs used to extract cliques
   #   into the shared table and corrupted the heap on eilB101_0_100.
   # The race itself needs a sanitizer; the count is the Release-visible guard.
-  _beers_test(beers_bmilplib_410_8 "benchmark-mixed-integer/bmilplib_410_8" 30
+  _beers_test(beers_bmilplib_410_4 "benchmark-mixed-integer/bmilplib_410_4" 30
             "_lplp_j4_probe_side_threads"
             --threads 4
             --require "^[[]probe-par[]] 4 workers, [0-9]+ decisions merged, ([3-9]|[1-9][0-9]+) side-worker proofs, 0 side-thread shared accesses"
@@ -816,7 +820,7 @@ if(BUILD_BEERS)
             --forbid  "shared state touched on a side thread"
             --solver-arg=--serial-tree
             --solver-arg=--highs-option --solver-arg=mip_max_nodes=1000)
-  set_tests_properties(beers_bmilplib_410_8_lplp_j4_probe_side_threads_highs_bnb
+  set_tests_properties(beers_bmilplib_410_4_lplp_j4_probe_side_threads_highs_bnb
     PROPERTIES ENVIRONMENT "BEERS_DETERMINISTIC=0;BEERS_PROBE_TRACE=1"
       PROCESSORS 4)
   set_tests_properties(beers_bmilplib_410_8_miplp_j4_probe_side_threads_highs_bnb
