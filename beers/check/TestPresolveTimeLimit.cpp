@@ -5,12 +5,14 @@
 // dev-level line "Presolve stopped at the time limit in <loop>".
 //
 // Part "columns": the column loops that call colPresolve (singletonCol).
-// Binaries in pair cliques x_{2k} + x_{2k+1} <= 1 plus one knapsack row
-// over all of them with a capacity of 5 % of its weight.  Presolve turns the
-// pair rows into fixings and bounds until the columns are singletons of the
-// knapsack row, and every singleton column then costs a scan of that row
-// (dualFixing, detectDominatedCol), which is quadratic in the number of
-// binaries.
+// Binaries in pair cliques x_{2k} + x_{2k+1} <= 1 plus knapsack rows over
+// consecutive blocks of 1000 of them, each with a capacity of 5 % of its
+// weight.  Presolve turns the pair rows into fixings and bounds until the
+// columns are singletons of their knapsack row, and every singleton column
+// then costs a scan of that row (the substitution of dualFixing, singleton
+// column stuffing).  Both skip a row longer than 1000 entries, so one
+// knapsack row over all binaries would cost nothing per column; a block of
+// 1000 is the longest row they still scan.
 //
 // Part "enumeration": enumerateSolutions.  Binaries x in groups of 8 with
 // 1 <= sum <= 4, one binary w_k per group with 5 w_k + sum_group x <= 5, and
@@ -49,7 +51,8 @@
 // - the log has no stop line of the other loop and no "Time limit reached in
 //   probing": the limit did not run out in another presolve step first.
 // - the wall time stays within limit + max_overrun: the loop checks the
-//   clock.  Without the check the solve ends far past the bound.
+//   clock.  Without the check the solve ends past the bound (for the
+//   columns in Release only, see Sizes).
 // - the status is kTimeLimit, with no node, no primal solution and no dual
 //   bound: the solve ended at the time limit check before the root node (a
 //   presolve that stops at the limit hands over its model, and the MIP
@@ -63,28 +66,42 @@
 // Release-sized model takes more than a minute.  The models are therefore
 // smaller in a Debug build (NDEBUG not defined), with the same limits and
 // bounds; the Debug enumeration model is small enough that a few rows
-// finish within the limit, which the dropped-row check needs.  Measured on
-// an i7-11700K (motherbase, 2026-11-27, with other jobs on the machine, so
-// coarse); "unchecked" is the wall time of the run() solve against a
-// library whose check of the loop is disabled, or main's library (without
-// the check the next step after the loop stops the solve: for the
-// enumeration that is after one call, which works through all its rows);
-// "(n rows)" is the number of enumeration rows finished at the stop:
+// finish within the limit, which the dropped-row check needs.
+// "unchecked" is the wall time of the run() solve against a library whose
+// check of the loop is disabled (without the check the next step after
+// the loop stops the solve: for the enumeration that is after one call,
+// which works through all its rows); "(n rows)" is the number of
+// enumeration rows finished at the stop.  Enumeration measured on an
+// i7-11700K (motherbase, 2026-11-27, with other jobs on the machine, so
+// coarse), columns on a Xeon of metalgearray (2026-11-28, six such tests at
+// once):
 //
 // | part, build | binaries | loop reached | with the check | unchecked |
 // |---|---|---|---|---|
-// | columns, Release | 100000 | 0.15 s | 3.1 s for 3 s | over 60 s |
-// | columns, Debug | 25000 | 0.45 s | 3.1-3.3 s for 3 s | 46 s |
+// | columns, Release | 220000 | 2.0 s | 3.1 s for 3 s | 4.6 s |
+// | columns, Debug | 11000 | 2.3 s | 3.0 s for 3 s | 3.6 s |
 // | enumeration, Release | 32000 | 0.05 s | 2.0 s for 2 s (8-11 rows) | 66 s |
 // | enumeration, Debug | 640 | 0.03 s | 2.0 s for 2 s (4 rows) | 27 s |
 //
-// So the loop is reached within a fifth of the limit, and the unchecked
-// run is more than five times the bound (columns 8 s, enumeration 3 s) in
-// both builds.  The models take a few MB.
+// The enumeration loop is reached within a fifth of the limit, and the
+// unchecked run is more than five times the bound (3 s) in both builds.
+// The column loops are not: the steps before them (the dominated column
+// rule and the bound changes that make the columns singletons) grow with
+// the model in the same way as the loops and take about four fifths as
+// long, whatever the size.  The Release size sits in the
+// middle of the sizes whose limit falls into a column loop (115000 to
+// 320000 binaries on metalgearray; smaller ones finish presolve within the
+// limit, larger ones are still before the loops at 3 s), so the test
+// tolerates a machine about 1.5 times slower or 2 times faster; the Debug
+// window is narrower (9000 to 14500 binaries).  The column part's overrun
+// bound is 1 s, which the unchecked Release run fails; in Debug only the
+// missing stop line shows the unchecked loop.  The Release columns model
+// takes about 200 MB.
 //
 // An argument "columns" or "enumeration" runs only that part (one ctest
 // each).  The test uses the public Highs API only, so it can run against
 // another build's library.
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -153,14 +170,35 @@ HighsLp groupKnapsackModel(HighsInt n, HighsInt g, double groupLower,
   return lp;
 }
 
-// The model of part "columns": pair cliques, weights 1 to 97, capacity 5 %
-// of their sum.
+// The model of part "columns": pair cliques, weights 1 to 97, and the
+// knapsack split into rows over consecutive blocks of kColumnsKnapsackLength
+// binaries, each with a capacity of 5 % of its weight.
+const HighsInt kColumnsKnapsackLength = 1000;
 HighsLp pairKnapsackModel(HighsInt n) {
-  double weight = 0.0;
-  for (HighsInt j = 0; j < n; ++j)
-    weight += 1.0 + double((int64_t{j} * 104729) % 97);
-  return groupKnapsackModel(n, 2, -kHighsInf, 1.0, 1.0, 0.05 * weight,
-                            false);
+  HighsLp lp = groupKnapsackModel(n, 2, -kHighsInf, 1.0, 1.0, 0.0, false);
+  auto& a = lp.a_matrix_;
+  const HighsInt knapsack = lp.num_row_ - 1;
+  a.index_.resize(a.start_[knapsack]);
+  a.value_.resize(a.start_[knapsack]);
+  a.start_.resize(knapsack + 1);
+  lp.row_lower_.resize(knapsack);
+  lp.row_upper_.resize(knapsack);
+  for (HighsInt first = 0; first < n; first += kColumnsKnapsackLength) {
+    double weight = 0.0;
+    for (HighsInt j = first; j < std::min(n, first + kColumnsKnapsackLength);
+         ++j) {
+      const double w = 1.0 + double((int64_t{j} * 104729) % 97);
+      weight += w;
+      a.index_.push_back(j);
+      a.value_.push_back(w);
+    }
+    a.start_.push_back((HighsInt)a.index_.size());
+    lp.row_lower_.push_back(-kHighsInf);
+    lp.row_upper_.push_back(0.05 * weight);
+  }
+  lp.num_row_ = (HighsInt)lp.row_upper_.size();
+  a.num_row_ = lp.num_row_;
+  return lp;
 }
 
 // The model of part "enumeration": the first x of each group is not in the
@@ -355,15 +393,15 @@ int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   const std::string part = argc > 1 ? argv[1] : "";
 #ifdef NDEBUG
-  const HighsInt columnsSize = 100000;
+  const HighsInt columnsSize = 220000;
   const HighsInt enumerationSize = 32000;
 #else
   // A Debug build pays a row's length per bound change (see the header)
-  const HighsInt columnsSize = 25000;
+  const HighsInt columnsSize = 11000;
   const HighsInt enumerationSize = 640;
 #endif
   if (part != "enumeration")
-    solvePart("columns", pairKnapsackModel(columnsSize), 3.0, 5.0, true);
+    solvePart("columns", pairKnapsackModel(columnsSize), 3.0, 1.0, true);
   if (part != "columns") {
     const HighsLp lp = enumerationModel(enumerationSize);
     solvePart("enumeration", lp, 2.0, 1.0, false);
