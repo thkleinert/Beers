@@ -960,10 +960,13 @@ if(BUILD_BEERS)
   # re-solves after its first solve on Beers LP.  Route on and off must
   # prove the same optimum (the reference optimum where known); the ON arm's
   # LP routes block must have a root row with answered re-solves, the OFF
-  # arm none.  OR10x100-0.50_10.dat-50 without the root PADM, CLNS and DVS
-  # finds its incumbent in the tree and restarts (pair restart at node 675):
+  # arm none.  OR10x100-0.50_7.dat-50 without the root PADM, CLNS and DVS
+  # finds its incumbent in the tree and restarts (pair restart at node 705):
   # the route must be rebuilt for the restarted root (BEERS_LP_NODE_ROOT
-  # loads >= 2) and the run must still prove the optimum.
+  # loads >= 2) and the run must still prove the optimum.  (The test used
+  # OR10x100-0.50_10.dat-50 until the zero-cost singleton presolve rule
+  # reached the strong-duality LP: its incumbent no longer triggers a
+  # restart there.)
   foreach(_inst bmilplib_110_10 bmilplib_410_8)
     add_test(NAME beers_lp_root_resolves_${_inst}
       COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_root_route.py"
@@ -972,15 +975,15 @@ if(BUILD_BEERS)
               --time-limit 30)
     set_tests_properties(beers_lp_root_resolves_${_inst} PROPERTIES TIMEOUT 300)
   endforeach()
-  add_test(NAME beers_lp_root_resolves_restart_OR10x100-0.50_10.dat-50
+  add_test(NAME beers_lp_root_resolves_restart_OR10x100-0.50_7.dat-50
     COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_root_route.py"
             --solver "$<TARGET_FILE:beers>"
-            --instance "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/OR10x100-0.50_10.dat-50"
+            --instance "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/OR10x100-0.50_7.dat-50"
             --time-limit 60 --restart
             -o bilevel_padm_root=off -o bilevel_clns=off
             -o bilevel_dvs_root_lp=off -o bilevel_dvs_no_point=off
             -o bilevel_dvs_seeded=off)
-  set_tests_properties(beers_lp_root_resolves_restart_OR10x100-0.50_10.dat-50
+  set_tests_properties(beers_lp_root_resolves_restart_OR10x100-0.50_7.dat-50
     PROPERTIES TIMEOUT 300)
   # Roots of models the pair-tree route does not serve, under the same
   # control: hp1.dat-100 under -r mip-lp (integer columns in the main
