@@ -1,7 +1,8 @@
 // The auxiliary-LP clock (BeersLpWorkClock::kAuxiliary, make_aux_lp):
 // an LP that presolve reduces to empty books its presolve and postsolve
 // work, an LP on the tick clock keeps the synthetic ticks only, a work limit
-// stops the presolve itself (also when that leaves rows but no columns),
+// stops the presolve itself (also when that leaves rows but no columns, and
+// right after the initial sweep, which books its removed entries),
 // without presolve the scans are booked, and every model load, addRows and
 // addCols books its entries and its call.
 #include <cmath>
@@ -194,6 +195,65 @@ int main() {
                 << ", objective " << stopped.getInfo().objective_function_value
                 << " (unlimited "
                 << unlimited.getInfo().objective_function_value << ")\n";
+    }
+
+    // The initial sweep runs under a work limit and the limit is checked
+    // right after it: with limit 0 the presolve stops there, before the
+    // presolve data structures are set up.  The sweep removes the fixed
+    // column x2 (entries in r0 and r2) and then the singleton row r2 (its
+    // x0 entry), three of seven entries; r0 and r1 remain:
+    //   min -x0 - 2 x1 + x2
+    //   r0: x0 + x1 + x2 <= 4,  r1: x0 - x1 >= -1,  r2: x0 + 2 x2 <= 10
+    //   0 <= x0, x1 <= 4, x2 = 1;  optimum x = (1, 2, 1), objective -4.
+    // The stopped presolve books exactly the fixed part and the sweep's
+    // three entries, each as a link and an unlink, and the reduced LP gives
+    // the unlimited solve's optimum.
+    {
+      HighsLp lp;
+      lp.num_col_ = 3;
+      lp.num_row_ = 3;
+      lp.col_cost_ = {-1, -2, 1};
+      lp.col_lower_ = {0, 0, 1};
+      lp.col_upper_ = {4, 4, 1};
+      lp.row_lower_ = {-kHighsInf, -1, -kHighsInf};
+      lp.row_upper_ = {4, kHighsInf, 10};
+      lp.a_matrix_.format_ = MatrixFormat::kColwise;
+      lp.a_matrix_.num_col_ = 3;
+      lp.a_matrix_.num_row_ = 3;
+      lp.a_matrix_.start_ = {0, 3, 5, 7};
+      lp.a_matrix_.index_ = {0, 1, 2, 0, 1, 0, 2};
+      lp.a_matrix_.value_ = {1, 1, 1, 1, -1, 1, 2};
+      Highs stopped, unlimited;
+      stopped.setOptionValue("output_flag", false);
+      unlimited.setOptionValue("output_flag", false);
+      stopped.passModel(lp);
+      unlimited.passModel(lp);
+      stopped.setPresolveWorkLimit(0);
+      stopped.run();
+      unlimited.run();
+      // the incoming nonzeros and 4 per row and column (Highs::runPresolve)
+      const double fixed_part = 7 + 4.0 * (3 + 3);
+      check(stopped.getModelPresolveStatus() == HighsPresolveStatus::kReduced,
+            "the stop after the initial sweep did not hand on the reduced LP");
+      check(stopped.cumulativePresolveWork() == fixed_part + 2.0 * 3,
+            "the stop after the initial sweep did not book exactly the "
+            "sweep's edits (work " +
+                std::to_string(stopped.cumulativePresolveWork()) + ")");
+      check(unlimited.cumulativePresolveWork() >
+                stopped.cumulativePresolveWork(),
+            "the unlimited presolve did no more work than the stopped one");
+      check(stopped.getModelStatus() == HighsModelStatus::kOptimal &&
+                unlimited.getModelStatus() == HighsModelStatus::kOptimal,
+            "the stop after the initial sweep changed the model status");
+      check(std::fabs(stopped.getInfo().objective_function_value + 4) <=
+                    1e-9 &&
+                std::fabs(unlimited.getInfo().objective_function_value + 4) <=
+                    1e-9,
+            "the stop after the initial sweep changed the objective");
+      std::cout << "work limit 0, after the initial sweep: presolve "
+                << stopped.cumulativePresolveWork() << " (unlimited "
+                << unlimited.cumulativePresolveWork() << "), objective "
+                << stopped.getInfo().objective_function_value << "\n";
     }
 
     // Presolve off: the scans are booked on top of the ticks.
