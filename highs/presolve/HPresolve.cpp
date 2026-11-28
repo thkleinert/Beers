@@ -10619,9 +10619,12 @@ void HPresolve::removeFixedCol(HighsInt col, double fixval) {
   model->col_cost_[col] = 0;
 }
 
+// The loop tests i < size(): a nested reduction can clear singletonRows
+// while the loop runs, and i != size() then runs off its end (upstream
+// HiGHS PR 3139).
 HPresolve::Result HPresolve::removeRowSingletons(
     HighsPostsolveStack& postsolve_stack) {
-  for (size_t i = 0; i != singletonRows.size(); ++i) {
+  for (size_t i = 0; i < singletonRows.size(); ++i) {
     HighsInt row = singletonRows[i];
     if (rowDeleted[row] || rowsize[row] > 1) continue;
     // row presolve will delegate to rowSingleton() if the row size is 1
@@ -10634,9 +10637,11 @@ HPresolve::Result HPresolve::removeRowSingletons(
   return Result::kOk;
 }
 
+// The loop tests i < size(), as removeRowSingletons does (upstream HiGHS
+// PR 3139).
 HPresolve::Result HPresolve::presolveColSingletons(
     HighsPostsolveStack& postsolve_stack) {
-  for (size_t i = 0; i != singletonColumns.size(); ++i) {
+  for (size_t i = 0; i < singletonColumns.size(); ++i) {
     // Between two columns no reduction is half applied
     HPRESOLVE_CHECKED_CALL(checkLoopTimeLimit(
         i, kColLoopTimeCheckInterval, "the singleton column loop"));
