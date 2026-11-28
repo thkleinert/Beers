@@ -24,9 +24,10 @@ certificates, 3 BOBILib sets):
 The natural "build a standalone LL LP, run HPresolve, read back reductions"
 architecture is blocked today by two facts: (i) `HighsPostsolveStack`
 reduction records are private — callers can only `undo()`, not enumerate
-"col fixed at value / row deleted"; (ii) the always-on rule block
-(`kPresolveRuleSingletonRow`, `kPresolveRuleDominatedCol`, …, all before
-`kPresolveRuleFirstAllowOff`) cannot be disabled via `presolve_rule_off`,
+"col fixed at value / row deleted"; (ii) `presolve_rule_off` switches the
+fundamental rules (`kPresolveRuleSingletonRow`, `kPresolveRuleEmptyCol`, …)
+off only in the initial sweep and cannot switch off
+`kPresolveRuleDominatedCol` (without `presolve_rule_off_allow_all`),
 and column protection exists only via complementarity membership — marking
 x-columns as fake pair members flips `hasComplementarity()` and disables all
 dual reductions, killing duality fixing itself. Until the stack gains a read

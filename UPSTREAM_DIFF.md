@@ -17,6 +17,7 @@ shows the added fixture).
 |---|---|
 | **Upstream baseline** | `04024d701` — ERGO-Code/HiGHS, v1.15.1, merge of PR #3127 |
 | **Last upstream sync** | `608932cfb` — everything after it is fork work |
+| **Merge to 1.16 in progress** | this branch has upstream merged up to `1ceb0b3e19`, the parent of `7177e34074` (HPresolve.cpp split into rule files); `git log --first-parent` names each merged upstream point |
 
 ```bash
 git diff 04024d701 HEAD      # the fork, exactly: the baseline is an ancestor of HEAD
@@ -47,6 +48,13 @@ Useful for reviewers, and for deciding what could go upstream.
 `beers/` tree implements, the complementarity cut separators, λ-cleanup,
 complementarity propagation and branching, the complementarity presolve routines, and the pair
 remapping. Plain LP and MIP solving is unaffected at run time.
+
+Upstream presolve reductions the pair guards cannot cover are kept off on models with
+complementarity pairs (`HPresolve::hasComplementarity()`): the initial sweep, Fourier-Motzkin
+elimination, the zero-cost singleton rule, dual fixing inside probing and the variable bound
+aggregation; clique row normalisation skips complementarity rows. LPs without pairs that the
+bilevel solver presolves (the root LP relaxation, auxiliary LPs) take upstream's LP presolve
+unchanged, so upstream changes there move bilevel trees.
 
 Note the *compilation* is not separate: the bodies under `beers/` link into `libhighs`,
 so they are built into the `highs` binary too — a change there can break a plain build even
