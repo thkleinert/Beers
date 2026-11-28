@@ -5507,13 +5507,19 @@ void HighsMipSolverData::basisTransfer() {
   if (mipsolver.rootbasis) {
     const HighsInt numRow = mipsolver.numRow();
     const HighsInt numCol = mipsolver.numCol();
+    // A row first appended during this restart (the SD root rows) has a
+    // basic slack.  On a model without complementarity pairs and without SD
+    // root rows the rows presolve appends keep upstream's nonbasic status.
+    const bool pairs = !mipsolver.model_->bilevel_.pairs.empty() ||
+                       !mipsolver.model_->bilevel_.row_pairs.empty() ||
+                       sd_root_agg_rows_done;
     firstrootbasis.col_status.assign(numCol, HighsBasisStatus::kNonbasic);
-    firstrootbasis.row_status.assign(numRow, HighsBasisStatus::kBasic);
+    firstrootbasis.row_status.assign(
+        numRow, pairs ? HighsBasisStatus::kBasic : HighsBasisStatus::kNonbasic);
     firstrootbasis.valid = true;
     firstrootbasis.alien = true;
     firstrootbasis.useful = true;
 
-    // A row first appended during this restart has a basic slack.
     const auto& originalRowStatus = mipsolver.rootbasis->row_status;
     for (HighsInt i : postSolveStack.getOrigRows()) {
       const HighsInt origRow = postSolveStack.getOrigRowIndex(i);
