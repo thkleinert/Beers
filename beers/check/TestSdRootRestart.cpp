@@ -47,6 +47,9 @@ void checkRestarts(HighsProfiling& profiling, bool appendInitially,
   solver.runMipPresolve(-1);
   HighsMipSolverData& data = *solver.mipdata_;
   data.getLp().setProfiling(&profiling);
+  // The pseudocost runSetup builds before any restart: performRestart maps
+  // it to the original columns.
+  data.getPseudoCost() = HighsPseudocost(solver);
   check(data.sd_root_agg_rows_done == appendInitially &&
             solver.numRow() == (appendInitially ? 2 : 1),
         "initial SD delivery follows the option");
@@ -152,6 +155,9 @@ void checkPairBound(HighsProfiling& profiling) {
   solver.runMipPresolve(-1);
   HighsMipSolverData& data = *solver.mipdata_;
   data.getLp().setProfiling(&profiling);
+  // The pseudocost runSetup builds before any restart: performRestart maps
+  // it to the original columns.
+  data.getPseudoCost() = HighsPseudocost(solver);
   check(solver.numRow() == 2 && solver.model_->col_upper_[0] == 10,
         "the SD row is present before the pair-member bound is tightened");
 
