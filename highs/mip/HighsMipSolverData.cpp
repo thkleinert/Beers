@@ -4653,7 +4653,7 @@ void HighsMipSolverData::runSetup() {
         HighsInt{static_cast<int>(
             highs::parallel::cached_available_core_count())},
         HighsInt{static_cast<int>(std::thread::hardware_concurrency())},
-        mipsolver.getMaxNumWorkers(), HighsInt{highs::parallel::num_threads()});
+        mipsolver.getNumTreeWorkers(), HighsInt{highs::parallel::num_threads()});
   } else {
     highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
                  "Model after restart has "
