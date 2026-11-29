@@ -409,6 +409,9 @@ bool HighsTreeSearchDriver::nodesInstalled() {
     }
     return false;
 }
+// Experiment of #158 (HighsMipSolverData.cpp): BEERS_EXP_RESTART_DIAG.
+bool expRestartDiag();
+
 HighsTreeSearchDriver::RestartVote HighsTreeSearchDriver::checkRestart(const HighsMipWorker& worker,
                           HighsInt numWorkerVotes, HighsCDouble currTreeWeight,
                           double cachedFixingRate) {
@@ -473,6 +476,22 @@ HighsTreeSearchDriver::RestartVote HighsTreeSearchDriver::checkRestart(const Hig
             std::pow(1.5, nTreeRestarts));
 
         doRestart = numHugeTreeEstim + numWorkerVotes >= minHugeTreeEstim;
+        if (expRestartDiag())
+          highsLogUser(
+              options_mip_->log_options, HighsLogType::kInfo,
+              "[rv] node %lld run %lld weight %.6f last %.6f estim %.4g "
+              "(%.2fx run) gapred %.4f inactive %.1f%% huge %d votes %d/%lld "
+              "cutoff %.10g -> %s\n",
+              (long long)nNodes,
+              (long long)(nNodes - mipdata_->num_nodes_before_run),
+              double(treeWeight), treeweightLastCheck, currNodeEstim,
+              currNodeEstim /
+                  std::max(1.0, double(nNodes - mipdata_->num_nodes_before_run)),
+              gapReduction, fixingRate, (int)hugeTree,
+              (int)(numHugeTreeEstim + std::max(numWorkerVotes, HighsInt{0})),
+              (long long)minHugeTreeEstim,
+              worker.upper_limit + mip_.model_->offset_,
+              doRestart ? "restart" : (hugeTree ? "huge" : "reset"));
       }
 
       if (doRestart) return RestartVote::kWouldRestart;
@@ -514,6 +533,7 @@ bool HighsTreeSearchDriver::checkWorkerRestartVotes(const std::vector<RestartVot
     }
     // Force a restart if enough individual workers vote for it
     if (forcedRestart) {
+      mipdata_->exp_restart_trigger_ = "vote-forced";
       performRestart();
       return true;
     }
@@ -522,6 +542,7 @@ bool HighsTreeSearchDriver::checkWorkerRestartVotes(const std::vector<RestartVot
         master_worker, (numRestartVotes + numHugeTreeVotes + 2) / 2,
         master_worker.search_ptr_->treeweight);
     if (vote == RestartVote::kWouldRestart) {
+      mipdata_->exp_restart_trigger_ = "vote";
       performRestart();
       return true;
     }
@@ -1174,6 +1195,7 @@ bool HighsTreeSearchDriver::run() {
                    sgn * (pair_restart_ref_lb + off),
                    double(mipdata_->pruned_treeweight));
       ++mipdata_->pair_inc_restarts_;
+      mipdata_->exp_restart_trigger_ = "pair-incumbent";
       performRestart();
       return true;
     }
@@ -1762,6 +1784,7 @@ bool HighsTreeSearchDriver::run() {
       for (HighsInt i = 0; i < k; ++i) st.pub[i]->clear();
       mipdata_->display_open_nodes_override_ = -1;
       reportAsyncTree(" restart");
+      mipdata_->exp_restart_trigger_ = "vote-async";
       performRestart();
       return true;
     }
@@ -2272,6 +2295,7 @@ bool HighsTreeSearchDriver::runPlainSearch() {
                    sgn * (pair_restart_ref_lb + off),
                    double(mipdata_->pruned_treeweight));
       ++mipdata_->pair_inc_restarts_;
+      mipdata_->exp_restart_trigger_ = "pair-incumbent";
       performRestart();
       return true;
     }

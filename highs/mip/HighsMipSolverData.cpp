@@ -5161,6 +5161,62 @@ try_again:
   return transformed_solobj;
 }
 
+// Experiment of #158 (this branch only): see exp_stall_* in the header.
+// 0 stock, 1 cutoff, 2 input.
+static int expRestartRule() {
+  static const int rule = [] {
+    const char* e = std::getenv("BEERS_EXP_RESTART_RULE");
+    if (!e || !*e || !std::strcmp(e, "stock")) return 0;
+    if (!std::strcmp(e, "cutoff")) return 1;
+    if (!std::strcmp(e, "input")) return 2;
+    fprintf(stderr, "BEERS_EXP_RESTART_RULE=%s: expected stock|cutoff|input\n",
+            e);
+    std::exit(1);
+  }();
+  return rule;
+}
+bool expRestartDiag() {
+  static const bool diag = [] {
+    const char* e = std::getenv("BEERS_EXP_RESTART_DIAG");
+    return e && *e && std::strcmp(e, "0");
+  }();
+  return diag;
+}
+
+bool HighsMipSolverData::restartStalled() const {
+  if (!restart_sig_stalled_) return false;
+  const int rule = expRestartRule();
+  if (rule == 0) return true;
+  const char* why = nullptr;
+  const double ub_orig = upper_limit + mipsolver.model_->offset_;
+  // (No cutoff at the dry restart: any finite one is an improvement.)
+  if (exp_stall_ub_orig_ == kHighsInf
+          ? ub_orig < kHighsInf
+          : ub_orig < exp_stall_ub_orig_ -
+                          1e-9 * std::max(1.0, std::fabs(exp_stall_ub_orig_)))
+    why = "cutoff improved";
+  if (!why && rule == 2) {
+    const HighsDomain& dom = getDomain();
+    const size_t n = dom.col_lower_.size();
+    if (exp_stall_lower_.size() == n && exp_stall_upper_.size() == n) {
+      for (size_t j = 0; j != n; ++j)
+        if (dom.col_lower_[j] > exp_stall_lower_[j] + feastol ||
+            dom.col_upper_[j] < exp_stall_upper_[j] - feastol) {
+          why = "global domain tightened";
+          break;
+        }
+    }
+  }
+  if (!why) return true;
+  restart_sig_stalled_ = false;
+  if (expRestartDiag())
+    highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
+                 "[rx] stall ban lifted at node %lld: %s (cutoff %.10g -> "
+                 "%.10g)\n",
+                 (long long)num_nodes, why, exp_stall_ub_orig_, ub_orig);
+  return false;
+}
+
 bool HighsMipSolverData::isPurePairModel() const {
   return numintegercols == 0 &&
          (!mipsolver.model_->bilevel_.pairs.empty() ||
@@ -5178,7 +5234,7 @@ bool HighsMipSolverData::pairIncumbentRestartDue(double ref_ub,
   if (!mipsolver.options_mip_->bilevel_pair_restarts || mipsolver.submip ||
       !isPurePairModel())
     return false;
-  if (!mipsolver.options_mip_->mip_allow_restart || restart_sig_stalled_)
+  if (!mipsolver.options_mip_->mip_allow_restart || restartStalled())
     return false;
   if (mipsolver.options_mip_->presolve == kHighsOffString) return false;
   // gapfrac: share of the gap at tree start, ref_ub - ref_lb, the incumbent
@@ -5204,7 +5260,7 @@ bool HighsMipSolverData::restartAllowed() const {
   // models only): further restarts from this state are provably dry and
   // the level-based trigger would re-fire them forever.  See
   // restart_sig_stalled_ in the header.
-  if (restart_sig_stalled_) return false;
+  if (restartStalled()) return false;
   // Pure complementarity model: no stock restart triggers (root fixing-rate
   // or tree huge-tree / vote).  Measured on the current code they almost
   // only fire at the root, where we usually already hold the optimum, and
@@ -5335,6 +5391,23 @@ void HighsMipSolverData::performRestart() {
   const auto prev_signature =
       signature_needed ? model_signature(presolvedModel)
                        : decltype(model_signature(presolvedModel))();
+  // Experiment of #158: the state this restart rebuilds from (cutoff in the
+  // original space, global domain), kept if the rebuild comes back unchanged.
+  const double exp_pre_ub_orig = upper_limit + mipsolver.model_->offset_;
+  std::vector<double> exp_pre_lower, exp_pre_upper;
+  HighsInt exp_tight_cols = 0;
+  if (signature_needed && (expRestartRule() == 2 || expRestartDiag())) {
+    exp_pre_lower = getDomain().col_lower_;
+    exp_pre_upper = getDomain().col_upper_;
+    for (HighsInt j = 0; j < presolvedModel.num_col_ &&
+                         j < (HighsInt)exp_pre_lower.size();
+         ++j)
+      if (exp_pre_lower[j] > presolvedModel.col_lower_[j] + feastol ||
+          exp_pre_upper[j] < presolvedModel.col_upper_[j] - feastol)
+        ++exp_tight_cols;
+  }
+  const double exp_pre_lb_orig = lower_bound + mipsolver.model_->offset_;
+  const double exp_pre_tw = double(pruned_treeweight);
   postSolveStack.appendCutsToModel(numCuts);
   auto integrality = std::move(presolvedModel.integrality_);
   auto complementarity_pairs =
@@ -5473,8 +5546,23 @@ void HighsMipSolverData::performRestart() {
   // members that presolve cannot bake into the rebuild), and stock MIP
   // behavior must not change on pair-free models.
   if (rebuild_unchanged && (!mipsolver.model_->bilevel_.pairs.empty() ||
-                            !mipsolver.model_->bilevel_.row_pairs.empty()))
+                            !mipsolver.model_->bilevel_.row_pairs.empty())) {
     restart_sig_stalled_ = true;
+    exp_stall_ub_orig_ = exp_pre_ub_orig;
+    exp_stall_lower_ = std::move(exp_pre_lower);
+    exp_stall_upper_ = std::move(exp_pre_upper);
+  }
+  if (pair_diag && expRestartDiag())
+    highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
+                 "[rx] #%d trigger %s at node %lld: cutoff %.10g, bound "
+                 "%.10g (original space, minimised), pruned tree weight %.4f, "
+                 "%d cols with global bounds tighter than the model, "
+                 "unchanged %d, stalled %d\n",
+                 (int)numRestarts, exp_restart_trigger_, (long long)diag_nodes,
+                 exp_pre_ub_orig, exp_pre_lb_orig, exp_pre_tw,
+                 (int)exp_tight_cols, (int)rebuild_unchanged,
+                 (int)restart_sig_stalled_);
+  exp_restart_trigger_ = "root-fixrate";
   if (pair_diag)
     highsLogUser(
         mipsolver.options_mip_->log_options, HighsLogType::kInfo,

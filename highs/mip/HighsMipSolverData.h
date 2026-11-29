@@ -445,7 +445,26 @@ struct HighsMipSolverData {
   // to the one it replaced.  Once set, restartAllowed() returns false --
   // further rebuilds from this state are provably dry.  Pair-free models
   // keep stock behavior. (rationale + measurements: docs/restart_policy.md)
-  bool restart_sig_stalled_ = false;
+  // mutable: the restart-rule experiment below may lift the ban from a
+  // const query (restartStalled).
+  mutable bool restart_sig_stalled_ = false;
+  // Experiment of #158 (this branch only, never merged), environment
+  // BEERS_EXP_RESTART_RULE: how long the ban above holds.
+  //   unset/stock -- for good (the rule as merged);
+  //   cutoff      -- until the cutoff (upper_limit) improves on the one the
+  //                  dry restart saw;
+  //   input       -- until the cutoff improves or the global domain is
+  //                  tighter than the one the dry restart rebuilt from
+  //                  (the two inputs a rebuild and its root pass read
+  //                  besides the model itself).
+  // BEERS_EXP_RESTART_DIAG=1 logs every restart vote and restart.
+  // exp_stall_* hold the state the dry restart saw, in its (and, the
+  // rebuild being unchanged, the new) presolved space; the cutoff in the
+  // original space.
+  double exp_stall_ub_orig_ = kHighsInf;
+  std::vector<double> exp_stall_lower_;
+  std::vector<double> exp_stall_upper_;
+  const char* exp_restart_trigger_ = "root-fixrate";
   // Incumbent-triggered pure-pair restarts this solve (pairIncumbentRestartDue
   // caps them at 2); reset in init(), not per restart.
   HighsInt pair_inc_restarts_ = 0;
@@ -1132,6 +1151,9 @@ struct HighsMipSolverData {
   // Permission for the STOCK restart triggers: mip_allow_restart, minus
   // pure-pair models, which restart only via pairIncumbentRestartDue.
   bool restartAllowed() const;
+  // restart_sig_stalled_ under the experiment's BEERS_EXP_RESTART_RULE
+  // (lifts the ban when the rule's inputs have changed).
+  bool restartStalled() const;
   // Restart a pure-pair model once the tree has improved the incumbent by a
   // large share of the gap since this tree started, so presolve and the
   // cutoff-driven root probe re-run under the new cutoff (bilevel_pair_restarts,
