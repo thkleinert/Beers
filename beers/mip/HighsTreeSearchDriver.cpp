@@ -1323,7 +1323,7 @@ bool HighsTreeSearchDriver::run() {
     };
     for (HighsInt i = 0; i < k; ++i) {
       st.pub[i]->setSharedTally(&tally);
-      W[i].nodequeue.setSharedTally(&tally);
+      workerQueue(i).setSharedTally(&tally);
     }
     recountRetained();
     mipdata_->async_queue_tally_live_ = true;
@@ -1334,7 +1334,7 @@ bool HighsTreeSearchDriver::run() {
       mipdata_->async_queue_tally_live_ = false;
       for (HighsInt i = 0; i < k; ++i) {
         st.pub[i]->setSharedTally(nullptr);
-        W[i].nodequeue.setSharedTally(nullptr);
+        workerQueue(i).setSharedTally(nullptr);
       }
     };
     // The stock vote runs only where the serial tree's does: restartAllowed()
@@ -1756,7 +1756,7 @@ bool HighsTreeSearchDriver::run() {
       if (!submip && beers::util::beers_env_on("BEERS_VERBOSE", false)) {
         double live_peak = 0;
         for (HighsInt i = 0; i < k; ++i)
-          live_peak = std::max(live_peak, W[i].nodequeue.peakFootprintBytes());
+          live_peak = std::max(live_peak, workerQueue(i).peakFootprintBytes());
         char mem[96];
         std::snprintf(
             mem, sizeof(mem), " queues-peak=%.1fMB live-peak=%.1fMB",
@@ -1851,7 +1851,7 @@ bool HighsTreeSearchDriver::run() {
       HighsNodeQueue::Footprint& f = mipdata_->async_frontier_;
       f = HighsNodeQueue::Footprint();
       for (HighsInt i = 0; i < k; ++i) {
-        for (const HighsNodeQueue* q : {st.pub[i].get(), &W[i].nodequeue}) {
+        for (const HighsNodeQueue* q : {st.pub[i].get(), &workerQueue(i)}) {
           const HighsNodeQueue::Footprint g = q->footprint();
           f.nodes += g.nodes;
           f.domchgs += g.domchgs;
