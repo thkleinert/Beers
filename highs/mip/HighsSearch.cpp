@@ -2408,7 +2408,7 @@ bool HighsSearch::backtrackPlunge() {
   return true;
 }
 
-bool HighsSearch::backtrackPlunge(HighsNodeQueue& nodequeue) {
+bool HighsSearch::backtrackPlunge(HighsNodeQueue& nodequeue, bool postpone) {
   const std::vector<HighsDomainChange>& domchgstack =
       localdom.getDomainChangeStack();
 
@@ -2544,7 +2544,7 @@ bool HighsSearch::backtrackPlunge(HighsNodeQueue& nodequeue) {
     // we check if switching to the other branch of an ancestor yields a higher
     // additive branch score than staying in this node and if so we postpone the
     // node and put it to the queue to backtrack further.
-    if (!nodeToQueue) {
+    if (!nodeToQueue && postpone) {
       for (HighsInt i = nodestack.size() - 2; i >= 0; --i) {
         if (nodestack[i].opensubtrees == 0) continue;
         // Row-active branching stores a ROW index in .column (see

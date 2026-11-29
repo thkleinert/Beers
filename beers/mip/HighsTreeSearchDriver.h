@@ -66,6 +66,23 @@ class HighsTreeSearchDriver {
   // (searchQueue); otherwise run() takes runPlainSearch and the searches
   // stash them in their worker's processedNodes.
   const bool pair_model_;
+  // Experiment of #158 (this branch only, never merged): at one worker a
+  // pair model runs upstream's 1.16 serial loop (runPlainSearch) instead of
+  // the fork's.  Environment BEERS_EXP_UPSTREAM_SEARCH:
+  //   loop -- upstream loop and depth-first backtracking, the nodes it sets
+  //           aside queued straight into the shared path tree (fork storage);
+  //   full -- upstream loop and upstream storage: set-aside nodes stashed in
+  //           the worker's processedNodes with their whole reduced stacks and
+  //           moved into the queue at the round's end, one unshared segment
+  //           per node (HighsNodeQueue::emplaceNode).
+  // kExpOff for plain models, at more than one worker, or when unset.
+  enum ExpMode { kExpOff = 0, kExpLoop = 1, kExpFull = 2 };
+  ExpMode exp_mode_ = kExpOff;
+  // Node stacks dropped on a limit stop in runPlainSearch (pair models).
+  double exp_abandoned_lb_ = kHighsInf;
+  int64_t exp_abandoned_open_ = 0;
+  // Sets the open nodes of worker i's stack aside (runPlainSearch).
+  void setAsideOpenNodes(HighsInt i);
   // The pair searches' per-worker node queues (index = worker index):
   // written by the worker's search under the parallel lock, flushed into
   // the global queue at a barrier, the live queue of the asynchronous loop.

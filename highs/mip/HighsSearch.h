@@ -384,7 +384,10 @@ class HighsSearch {
   /// backtrack an unspecified amount of depth level until the next
   /// node that seems worthwhile to continue the plunge. Put unpromising nodes
   /// to the node queue
-  bool backtrackPlunge(HighsNodeQueue& nodequeue);
+  // postpone = false (experiment of #158 only): upstream 1.16's depth-first
+  // backtracking (no ancestor-score postponement), nodes still queued into
+  // the queue's path tree.
+  bool backtrackPlunge(HighsNodeQueue& nodequeue, bool postpone = true);
 
   /// for heuristics. Will discard nodes above targetDepth regardless of their
   /// status

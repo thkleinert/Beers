@@ -16,6 +16,7 @@
 #include <memory>
 #include <mutex>
 #include <numeric>
+#include <string>
 #include <thread>
 
 #include "beers/core/det_effort.hpp"
@@ -140,6 +141,23 @@ HighsTreeSearchDriver::HighsTreeSearchDriver(HighsMipSolver& mipsolver,
   // replay, so that option selects the barrier loop.
   async_tree = !submip && max_num_workers > 1 &&
                !options_mip_->mip_search_simulate_concurrency && pair_model_;
+  if (pair_model_ && max_num_workers == 1) {
+    const char* e = std::getenv("BEERS_EXP_UPSTREAM_SEARCH");
+    const std::string v = e ? e : "";
+    if (v == "loop") exp_mode_ = kExpLoop;
+    else if (v == "full") exp_mode_ = kExpFull;
+    else if (!v.empty() && v != "off") {
+      fprintf(stderr, "BEERS_EXP_UPSTREAM_SEARCH=%s: expected loop|full|off\n",
+              v.c_str());
+      std::abort();
+    }
+    static std::atomic<bool> announced{false};
+    if (exp_mode_ != kExpOff && !submip && !announced.exchange(true))
+      highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+                   "[exp-158] pair model on upstream's serial search: %s\n",
+                   exp_mode_ == kExpLoop ? "loop (fork storage)"
+                                         : "full (upstream storage)");
+  }
   mipdata_->async_limits_live_ = async_tree;
   async_started = false;
   // Per-worker busy-time accounting (idleness diagnostic). resize preserves any
@@ -641,7 +659,7 @@ bool HighsTreeSearchDriver::pruneNode(HighsInt i, bool& infeasible) {
     return pruned;
 }
 HighsNodeQueue* HighsTreeSearchDriver::searchQueue(HighsInt i) {
-  if (!pair_model_) return nullptr;
+  if (!pair_model_ || exp_mode_ == kExpFull) return nullptr;
   return mipdata_->parallelLockActive() ? &workerQueue(i)
                                         : &mipdata_->nodequeue;
 }
@@ -710,7 +728,8 @@ bool HighsTreeSearchDriver::backtrackPlunge(HighsInt i) {
       profiling_->start(kMipClockBacktrackPlunge);
     HighsNodeQueue* queue = searchQueue(i);
     const bool backtrack_plunge =
-        queue ? mipdata_->workers[i].search_ptr_->backtrackPlunge(*queue)
+        queue ? mipdata_->workers[i].search_ptr_->backtrackPlunge(
+                    *queue, exp_mode_ == kExpOff)
               : mipdata_->workers[i].search_ptr_->backtrackPlunge();
     if (!mipdata_->parallelLockActive())
       profiling_->stop(kMipClockBacktrackPlunge);
@@ -895,7 +914,7 @@ bool HighsTreeSearchDriver::parallelArmed() {
 }
 
 bool HighsTreeSearchDriver::run() {
-  if (!pair_model_) return runPlainSearch();
+  if (!pair_model_ || exp_mode_ != kExpOff) return runPlainSearch();
   // Incumbent and dual bound at tree start: references for the pure-pair
   // incumbent restart (pairIncumbentRestartDue).
   const double pair_restart_ref_ub = mipdata_->upper_bound;
@@ -1958,13 +1977,13 @@ void HighsTreeSearchDriver::processPreparedNodes(
       total_nodes_explored += nodes_explored;
       assignEarlyTermination(worker);
       if (worker.early_termination) stop = true;
-      worker.search_ptr_->stashOpenNodes();
+      setAsideOpenNodes(i);
       if (total_nodes_explored >= nodeLim || stop) {
         break;
       }
     }
     if (worker.search_ptr_->hasNode()) {
-      worker.search_ptr_->stashOpenNodes();
+      setAsideOpenNodes(i);
     }
     for (size_t j = worker.prepNodeIdx; j != worker.preparedNodes.size(); j++) {
       worker.processedNodes.emplace_back(std::move(worker.preparedNodes[j]),
@@ -1988,7 +2007,35 @@ void HighsTreeSearchDriver::processPreparedNodes(
   runTask(processWorkerNodes, tg, true, false, indices);
 }
 
+// Plain models: upstream's stash.  Pair models (experiment of #158): the
+// fork's limit-aware set-aside -- into the path tree (loop), or stashed
+// (full) unless a limit fired, when the stack is abandoned and only its
+// bound kept (HighsSearch::abandonOpenNodes, the fork's deep-stack
+// time-limit guard).
+void HighsTreeSearchDriver::setAsideOpenNodes(HighsInt i) {
+  HighsSearch& search = *mipdata_->workers[i].search_ptr_;
+  if (!pair_model_) {
+    search.stashOpenNodes();
+    return;
+  }
+  int64_t n = 0;
+  double lb = kHighsInf;
+  if (HighsNodeQueue* queue = searchQueue(i)) {
+    lb = search.openNodesToQueue(*queue, &n);
+  } else if (search.checkLimits()) {
+    lb = search.abandonOpenNodes(n);
+  } else {
+    search.stashOpenNodes();
+  }
+  exp_abandoned_lb_ = std::min(exp_abandoned_lb_, lb);
+  exp_abandoned_open_ += n;
+}
+
 bool HighsTreeSearchDriver::runPlainSearch() {
+  // Pure-pair incumbent restart references (pair models, experiment of
+  // #158; see run()).
+  const double pair_restart_ref_ub = mipdata_->upper_bound;
+  const double pair_restart_ref_lb = mipdata_->lower_bound;
   // Maximum node processing budget for each worker in a batch during parallel
   constexpr HighsInt kMaxNodesPerWorker = 100;
   const HighsInt maxNodesPerWorkerLim =
@@ -2037,6 +2084,8 @@ bool HighsTreeSearchDriver::runPlainSearch() {
       }
     }
 
+    exp_abandoned_lb_ = kHighsInf;
+    exp_abandoned_open_ = 0;
     // Process nodes (separation / heuristics / dives)
     processPreparedNodes(
         search_indices, workerRestartVotes, stallNodesPerWorker, root_node,
@@ -2119,11 +2168,16 @@ bool HighsTreeSearchDriver::runPlainSearch() {
     rebaseWorkerLimits();
 
     if (early_terminated_worker == -1) {
-      mipdata_->updateLowerBound(std::min(
-          mipdata_->upper_bound, mipdata_->nodequeue.getBestLowerBound()));
+      mipdata_->updateLowerBound(
+          std::min({mipdata_->upper_bound,
+                    mipdata_->nodequeue.getBestLowerBound(),
+                    exp_abandoned_lb_}));
     }
+    if (exp_abandoned_open_ > 0)
+      mipdata_->display_open_nodes_override_ =
+          mipdata_->nodequeue.numActiveNodes() + exp_abandoned_open_;
 
-    limit_reached = mipdata_->checkLimits();
+    limit_reached = mipdata_->checkLimits() || exp_abandoned_open_ > 0;
     if (limit_reached || early_terminated_worker != -1) {
       mipdata_->printDisplayLine();
       break;
@@ -2197,6 +2251,30 @@ bool HighsTreeSearchDriver::runPlainSearch() {
     if (nodeLim == maxNodesPerWorkerLim &&
         checkWorkerRestartVotes(workerRestartVotes))
       return true;
+
+    // Pure-pair incumbent restart (pair models, experiment of #158): the
+    // serial tree's trigger of run(), ported unchanged.
+    if (pair_model_ && max_num_workers == 1 &&
+        mipdata_->pairIncumbentRestartDue(pair_restart_ref_ub,
+                                          pair_restart_ref_lb)) {
+      const double sgn =
+          mip_.orig_model_->sense_ == ObjSense::kMaximize ? -1.0 : 1.0;
+      const double off = mip_.model_->offset_;
+      highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+                   "[pair-restart] incumbent trigger at node %lld: %.10g -> "
+                   "%.10g (%.1f%% of the tree-start gap to %.10g), pruned "
+                   "tree weight %.3f\n",
+                   (long long)mipdata_->num_nodes,
+                   sgn * (pair_restart_ref_ub + off),
+                   sgn * (mipdata_->upper_bound + off),
+                   100.0 * (pair_restart_ref_ub - mipdata_->upper_bound) /
+                       (pair_restart_ref_ub - pair_restart_ref_lb),
+                   sgn * (pair_restart_ref_lb + off),
+                   double(mipdata_->pruned_treeweight));
+      ++mipdata_->pair_inc_restarts_;
+      performRestart();
+      return true;
+    }
 
     if (spawn_more_workers) {
       HighsInt new_max_num_workers =
