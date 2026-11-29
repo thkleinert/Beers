@@ -2061,6 +2061,9 @@ void HighsTreeSearchDriver::setAsideOpenNodes(HighsInt i) {
   } else {
     search.stashOpenNodes();
   }
+  if (n == 0) return;
+  // Several workers of a batch round can abandon at once.
+  std::lock_guard<std::mutex> lk(exp_abandon_mx_);
   exp_abandoned_lb_ = std::min(exp_abandoned_lb_, lb);
   exp_abandoned_open_ += n;
 }

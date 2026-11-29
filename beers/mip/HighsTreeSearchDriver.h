@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <vector>
 
 #include "lp_data/HighsOptions.h"
@@ -89,9 +90,11 @@ class HighsTreeSearchDriver {
   ExpMode exp_mode_ = kExpOff;
   // exp_mode_ came from BEERS_EXP_UPSTREAM_BATCH (more than one worker).
   bool exp_batch_ = false;
-  // Node stacks dropped on a limit stop in runPlainSearch (pair models).
+  // Node stacks dropped on a limit stop in runPlainSearch (pair models);
+  // written by the workers of a batch round under exp_abandon_mx_.
   double exp_abandoned_lb_ = kHighsInf;
   int64_t exp_abandoned_open_ = 0;
+  std::mutex exp_abandon_mx_;
   // Sets the open nodes of worker i's stack aside (runPlainSearch).
   void setAsideOpenNodes(HighsInt i);
   // The pair searches' per-worker node queues (index = worker index):
