@@ -39,7 +39,7 @@ git.
 - The solver is named Beers: files under `beers/`, binary `beers`,
   environment prefix `BEERS_` (#64).
 - `UPSTREAM_DIFF.md` names every file the fork adds outside `beers/`
-  (#PRNUM).
+  (#179).
 - Solver knobs pruned: dead and duplicate ones deleted, tuning levers folded
   into constants (#62).
 - The in-tree LP runs untuned; the LP plugin and the CPLEX backend are
