@@ -498,6 +498,20 @@ if(BUILD_BEERS)
     ENVIRONMENT "BEERS_NODE_STACK_CHECK=1"
     PASS_REGULAR_EXPRESSION "Status +Optimal"
     FAIL_REGULAR_EXPRESSION "BEERS_NODE_STACK_CHECK:")
+  # The same check on the asynchronous tree's public queues, which take the
+  # live queues' nodes with their path tree (HighsNodeQueue::absorb): a
+  # -j 2 tree with a frontier of about 2,000 nodes at the node limit.
+  add_test(
+    NAME beers_node_queue_self_check_async
+    COMMAND $<TARGET_FILE:beers>
+            -i "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/OR10x500-0.50_6.dat-0"
+            -r mip-lp -t 120 -j 2 --highs-option mip_max_nodes=5000
+  )
+  set_tests_properties(beers_node_queue_self_check_async PROPERTIES
+    ENVIRONMENT "BEERS_NODE_STACK_CHECK=1;BEERS_ALLOW_MIP_LP=1"
+    PASS_REGULAR_EXPRESSION "Status +Solution limit reached"
+    FAIL_REGULAR_EXPRESSION "BEERS_NODE_STACK_CHECK:"
+    PROCESSORS 2)
 
   # The feature controls (beers/core/feature_controls.h): option records
   # bound to their own object's fields, the retired-environment errors, the
@@ -726,6 +740,24 @@ if(BUILD_BEERS)
     beers_synth_gatemix_classicgate_highs_bnb
     PROPERTIES ENVIRONMENT "BEERS_SD_GATE_MIX=0")
 
+  # Gate budget row of the gated-network detector (issue #181; derivations
+  # in reference_optima.txt).  _clean is the positive control: a budget row of
+  # gates only, detected, and the strategy-value cuts must fire.  _attract,
+  # _forced and _lb each put an idle column into the budget row that takes
+  # budget from the gates at a follower optimum (positive follower weight,
+  # forced up by a leader-coupled follower row, lower bound 1).  The detector
+  # must refuse those rows; before the fix each run returned a wrong Optimal
+  # (1, 1, 3 against 0, 0, 1), and the --forbid keeps a refused structure
+  # from passing through the cuts again.
+  _beers_test(beers_synth_gatebud_clean "synthetic/synth_gatebud_clean" 30 ""
+            --require-optimal --solver-arg=-V
+            --require "[[]strat-cuts[]] root bound .* with [1-9][0-9]* cuts")
+  foreach(_gb attract forced lb)
+    _beers_test(beers_synth_gatebud_${_gb} "synthetic/synth_gatebud_${_gb}" 30 ""
+              --require-optimal --solver-arg=-V
+              --forbid "[[]strat-cuts[]] consensus structure")
+  endforeach()
+
   # Auxiliary solves at -j >= 2 (beers/mip/HighsAuxiliarySolve.h).  Every case
   # above runs at -j 1, where a private Highs with threads=1 matches the
   # scheduler; at -j >= 2 run() refuses it, and the SD probe (so the EF row)
@@ -787,6 +819,15 @@ if(BUILD_BEERS)
   add_test(NAME beers_async_tree_restart_stock
            COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_async_tree_restart.py"
                    stock "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}")
+
+  # The asynchronous tree's worker queues in the tree memory accounting
+  # (issue #188): at -j 2 the report's "Open nodes" line shows the frontier
+  # the queues hold at a node limit, and mip_max_tree_memory counts them
+  # (the -j 1 run is the control of the memory stop).
+  add_test(NAME beers_async_tree_memory
+           COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_async_tree_memory.py"
+                   "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}")
+  set_tests_properties(beers_async_tree_memory PROPERTIES TIMEOUT 600 PROCESSORS 2)
 
   # The heuristic hook's node call point under the parallel tree (issue
   # #102; parallel_tree_search.md, "The node-heuristic hook"): with more
@@ -1419,6 +1460,23 @@ if(BUILD_BEERS)
   # driver.  Catches a wrong optimum / false Infeasible from a row delivered
   # onto the wrong columns, which is the in-range variant of the same defect.
   add_beers_test(beers_synth_nolink "synthetic/synth_nolink" 30)
+
+  # Joint validity of the representative dual bounds (#182,
+  # docs/sd_capacity_bound.md): a gated network with weights 1-3 where the
+  # exact SD row, the reachability bound, the closed form (2 rows), the C1.d
+  # pins (7) and the lazy capacity cuts all fire on one model.  Optimum 0.5
+  # by brute force over every leader point.  The _capmut0.5 control halves
+  # the capacity bound (BEERS_SD_CAPBOUND_MUT, deliberately unsound) and must
+  # exit 0 with the proven but wrong optimum 2/3, so the case actually
+  # reaches the capacity cut.  It asserts that value rather than WILL_FAIL,
+  # so a crash or a script error does not pass as the expected failure.
+  add_beers_test(beers_synth_sdjoint "synthetic/synth_sdjoint" 30)
+  _beers_test(beers_synth_sdjoint "synthetic/synth_sdjoint" 30 "_capmut0.5"
+              --require-optimal --expect-exit 0
+              --reference-optimum 0.666666666667)
+  set_tests_properties(
+    beers_synth_sdjoint_capmut0.5_highs_bnb
+    PROPERTIES ENVIRONMENT "BEERS_SD_CAPBOUND_MUT=0.5")
 
   # ---------------------------------------------------------------------------
   # Regression: SD-bounding flags pinned OFF => the pre-SD behavior stays

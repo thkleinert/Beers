@@ -38,6 +38,8 @@ git.
 
 - The solver is named Beers: files under `beers/`, binary `beers`,
   environment prefix `BEERS_` (#64).
+- `UPSTREAM_DIFF.md` names every file the fork adds outside `beers/`
+  (#179).
 - Solver knobs pruned: dead and duplicate ones deleted, tuning levers folded
   into constants (#62).
 - The in-tree LP runs untuned; the LP plugin and the CPLEX backend are
@@ -57,9 +59,25 @@ git.
 - The HiGHS base is 1.16; the end-to-end cap-out test on
   neos-1337307_50_50 is dropped, since its tree no longer reaches the
   cap-out path and the unit test covers it (#147).
+- `sd_capacity_bound.md` proves that the follower dual bounds the exact
+  strong-duality row combines (reachability, closed form, capacity cut,
+  C1.d pins) hold at one optimal dual together; the capacity cut after
+  presolve dual reductions, symmetry handling and restarts stays an
+  unproven sketch. No change in behaviour (#184).
 
 ### Fixed
 
+- At `-j >= 2` the asynchronous tree's worker queues count in the solving
+  report's `Open nodes` line and in the tree memory limit
+  (`mip_max_tree_memory`), which stops such a run as at one thread (#190).
+- At `-j >= 2` the nodes a worker hands to its public queue keep the
+  prefixes they share instead of a private copy of the whole stack each;
+  the asynchronous tree's open-node memory is back to the one-thread
+  figure per node (#191).
+- Strategy-value cuts no longer remove bilevel-feasible points when the
+  gate budget row holds a column that can take budget from the gates: the
+  gated-network detector accepts such an idle column only with lower bound 0,
+  a follower weight <= 0 and no other follower row (#181).
 - Time limit honoured by the SD extended-formulation LP (#79), the objective
   clique partition (#85), symmetry detection (#133), presolve's
   `singletonCol` and `enumerateSolutions` (#139) and `finaliseProbing`
