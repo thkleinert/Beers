@@ -158,6 +158,35 @@ HighsTreeSearchDriver::HighsTreeSearchDriver(HighsMipSolver& mipsolver,
                    exp_mode_ == kExpLoop ? "loop (fork storage)"
                                          : "full (upstream storage)");
   }
+  if (pair_model_ && max_num_workers > 1 && !submip) {
+    const char* e = std::getenv("BEERS_EXP_UPSTREAM_BATCH");
+    const std::string v = e ? e : "";
+    if (v == "loop") exp_mode_ = kExpLoop;
+    else if (v == "full") exp_mode_ = kExpFull;
+    else if (!v.empty() && v != "off") {
+      fprintf(stderr, "BEERS_EXP_UPSTREAM_BATCH=%s: expected loop|full|off\n",
+              v.c_str());
+      std::abort();
+    }
+    if (exp_mode_ != kExpOff) {
+      exp_batch_ = true;
+      async_tree = false;
+      // Upstream's worker count: one per thread (the fork keeps one spare
+      // worker for pair models, which the asynchronous tree never uses
+      // either: it spawns at most one worker per thread).
+      max_num_workers = std::min(
+          max_num_workers,
+          static_cast<HighsInt>(highs::parallel::num_threads()));
+      static std::atomic<bool> announced{false};
+      if (!announced.exchange(true))
+        highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+                     "[exp-158] pair model on upstream's batch loop, %d "
+                     "workers: %s\n",
+                     (int)max_num_workers,
+                     exp_mode_ == kExpLoop ? "loop (worker path trees)"
+                                           : "full (upstream storage)");
+    }
+  }
   mipdata_->async_limits_live_ = async_tree;
   async_started = false;
   // Per-worker busy-time accounting (idleness diagnostic). resize preserves any
@@ -1994,6 +2023,11 @@ void HighsTreeSearchDriver::processPreparedNodes(
     if (nodeLim == maxNodesPerWorkerLim) {
       // Need to spoof tree weight
       HighsCDouble currTreeWeight = worker.search_ptr_->treeweight;
+      // Pair models, loop (experiment of #158): the nodes this round set
+      // aside wait in the worker's queue instead of processedNodes.
+      if (pair_model_ && exp_mode_ == kExpLoop &&
+          worker.search_ptr_->countTreeWeight)
+        currTreeWeight += workerQueue(i).expWeightAbove(worker.optimality_limit);
       for (auto& node_treeweight_pair : worker.processedNodes) {
         if (node_treeweight_pair.second &&
             node_treeweight_pair.first.lower_bound > worker.optimality_limit) {
@@ -2122,6 +2156,7 @@ bool HighsTreeSearchDriver::runPlainSearch() {
           if (i == early_terminated_worker) continue;
           HighsMipWorker& worker = mipdata_->workers[i];
           worker.processedNodes.clear();
+          if (pair_model_) workerQueue(i).clear();
           worker.search_ptr_->resetStatistics();
           worker.resetHeurStats();
           worker.resetSepaStats();
@@ -2151,6 +2186,29 @@ bool HighsTreeSearchDriver::runPlainSearch() {
         }
       }
       worker.processedNodes.clear();
+      // Pair models, loop (experiment of #158): the worker's queue into the
+      // global queue, limit-aware like the asynchronous tree's drain (a
+      // limit keeps only the bound of what is left).
+      if (pair_model_) {
+        HighsNodeQueue& wq = workerQueue(i);
+        int64_t moved = 0;
+        while (wq.numNodes() > 0) {
+          if (moved++ % 32 == 0 && mipdata_->checkLimits()) {
+            exp_abandoned_lb_ =
+                std::min(exp_abandoned_lb_, wq.getBestLowerBound());
+            exp_abandoned_open_ += wq.numActiveNodes();
+            wq.clear();
+            break;
+          }
+          HighsNodeQueue::OpenNode node = std::move(wq.popBestNode());
+          const double w = mipdata_->nodequeue.emplaceNode(
+              std::move(node.domchgstack), std::move(node.branchings),
+              node.lower_bound, node.estimate, node.depth,
+              std::move(node.start));
+          if (worker.search_ptr_->countTreeWeight)
+            worker.search_ptr_->treeweight += w;
+        }
+      }
       profiling_->stop(kMipClockOpenNodesToQueue0);
       worker.search_ptr_->flushStatistics(mip_);
       syncSepaStats(worker);
@@ -2159,6 +2217,8 @@ bool HighsTreeSearchDriver::runPlainSearch() {
 
     if (infeasible) {
       mipdata_->nodequeue.clear();
+      if (pair_model_)
+        for (auto& queue : worker_queues_) queue->clear();
       mipdata_->pruned_treeweight = 1.0;
       mipdata_->updateLowerBound(std::min(kHighsInf, mipdata_->upper_bound));
       break;

@@ -296,6 +296,15 @@ double HighsNodeQueue::pruneNode(int64_t nodeId) {
   return treeweight;
 }
 
+double HighsNodeQueue::expWeightAbove(double limit) {
+  NodeLowerRbTree lowerTree(this);
+  HighsCDouble treeweight = 0.0;
+  for (int64_t n = lowerTree.empty() ? -1 : lowerTree.last();
+       n != -1 && nodes[n].lower_bound > limit; n = lowerTree.predecessor(n))
+    treeweight += std::ldexp(1.0, 1 - nodes[n].depth);
+  return double(treeweight);
+}
+
 double HighsNodeQueue::performBounding(double upper_limit) {
   NodeLowerRbTree lowerTree(this);
 

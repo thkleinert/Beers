@@ -367,6 +367,12 @@ class HighsNodeQueue {
 
   double pruneInfeasibleNodes(HighsDomain& globaldomain, double feastol);
 
+  // Experiment of #158 (this branch only): the tree weight of the active
+  // nodes whose lower bound is above limit -- the batch loop's spoofed
+  // restart-vote weight for a worker queue whose own optimality limit is
+  // +inf.
+  double expWeightAbove(double limit);
+
   double pruneNode(int64_t nodeId);
 
   double getBestLowerBound() const;

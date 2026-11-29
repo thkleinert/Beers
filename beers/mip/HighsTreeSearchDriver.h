@@ -76,8 +76,19 @@ class HighsTreeSearchDriver {
   //           moved into the queue at the round's end, one unshared segment
   //           per node (HighsNodeQueue::emplaceNode).
   // kExpOff for plain models, at more than one worker, or when unset.
+  //
+  // At more than one worker the same two modes come from
+  // BEERS_EXP_UPSTREAM_BATCH and replace the asynchronous tree with
+  // upstream's 1.16 batch loop (runPlainSearch, one worker per thread):
+  //   loop -- each search sets nodes aside into its own worker queue (a
+  //           path tree for the round), moved into the global queue at the
+  //           round's barrier (one unshared segment per node, the hand-off
+  //           the fork's barrier and asynchronous loops use as well);
+  //   full -- upstream's stash in processedNodes, as above.
   enum ExpMode { kExpOff = 0, kExpLoop = 1, kExpFull = 2 };
   ExpMode exp_mode_ = kExpOff;
+  // exp_mode_ came from BEERS_EXP_UPSTREAM_BATCH (more than one worker).
+  bool exp_batch_ = false;
   // Node stacks dropped on a limit stop in runPlainSearch (pair models).
   double exp_abandoned_lb_ = kHighsInf;
   int64_t exp_abandoned_open_ = 0;
