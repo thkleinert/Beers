@@ -840,6 +840,37 @@ bool HighsTreeSearchDriver::run() {
   // incumbent restart (pairIncumbentRestartDue).
   const double pair_restart_ref_ub = mipdata_->upper_bound;
   const double pair_restart_ref_lb = mipdata_->lower_bound;
+  // The incumbent-triggered restart (pairIncumbentRestartDue): whether it is
+  // due, with its log line and count when it is.  The serial tree checks it
+  // for pure-pair and mixed models alike.  The asynchronous tree checks it
+  // for mixed models only (bilevel_mixed_pair_restarts): in its
+  // single-worker pre-phase and at each pause, on the synced incumbent.  A
+  // mixed model whose stock rebuild came back unchanged (the stall flag) has
+  // no other restart left, and without this trigger a later, far better
+  // incumbent could never restart it (issue #192).  Pure-pair models stay
+  // without it in the asynchronous tree (measured_negatives.md).
+  auto incumbentRestartDue = [&]() {
+    if (!mipdata_->pairIncumbentRestartDue(pair_restart_ref_ub,
+                                           pair_restart_ref_lb))
+      return false;
+    // Report in the user's objective sense (the MIP core minimizes).
+    const double sgn =
+        mip_.orig_model_->sense_ == ObjSense::kMaximize ? -1.0 : 1.0;
+    const double off = mip_.model_->offset_;
+    highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+                 "[pair-restart] incumbent trigger at node %lld: %.10g -> "
+                 "%.10g (%.1f%% of the tree-start gap to %.10g), pruned "
+                 "tree weight %.3f\n",
+                 (long long)mipdata_->num_nodes,
+                 sgn * (pair_restart_ref_ub + off),
+                 sgn * (mipdata_->upper_bound + off),
+                 100.0 * (pair_restart_ref_ub - mipdata_->upper_bound) /
+                     (pair_restart_ref_ub - pair_restart_ref_lb),
+                 sgn * (pair_restart_ref_lb + off),
+                 double(mipdata_->pruned_treeweight));
+    ++mipdata_->pair_inc_restarts_;
+    return true;
+  };
   // Main solve loop
   std::vector<HighsInt> search_indices(1, 0);
   search_indices.reserve(max_num_workers);
@@ -1020,28 +1051,14 @@ bool HighsTreeSearchDriver::run() {
     if (nodeLim == kHighsIInf && checkWorkerRestartVotes(workerRestartVotes))
       return true;
 
-    // Pure-pair incumbent restart: serial tree only (certified at -j 1).  The
-    // async tree's single-worker pre-phase runs this same loop and is
-    // excluded explicitly.
-    if (!async_tree && max_num_workers == 1 &&
-        mipdata_->pairIncumbentRestartDue(pair_restart_ref_ub,
-                                          pair_restart_ref_lb)) {
-      // Report in the user's objective sense (the MIP core minimizes).
-      const double sgn =
-          mip_.orig_model_->sense_ == ObjSense::kMaximize ? -1.0 : 1.0;
-      const double off = mip_.model_->offset_;
-      highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
-                   "[pair-restart] incumbent trigger at node %lld: %.10g -> "
-                   "%.10g (%.1f%% of the tree-start gap to %.10g), pruned "
-                   "tree weight %.3f\n",
-                   (long long)mipdata_->num_nodes,
-                   sgn * (pair_restart_ref_ub + off),
-                   sgn * (mipdata_->upper_bound + off),
-                   100.0 * (pair_restart_ref_ub - mipdata_->upper_bound) /
-                       (pair_restart_ref_ub - pair_restart_ref_lb),
-                   sgn * (pair_restart_ref_lb + off),
-                   double(mipdata_->pruned_treeweight));
-      ++mipdata_->pair_inc_restarts_;
+    // Incumbent-triggered restart: the serial tree (pure-pair and mixed
+    // models), and the asynchronous tree's single-worker pre-phase, which
+    // runs this same loop, for mixed models only.
+    const bool incumbent_trigger_here =
+        (!async_tree && max_num_workers == 1) ||
+        (async_tree && num_workers == 1 &&
+         mipdata_->mixedPairRestartPolicy());
+    if (incumbent_trigger_here && incumbentRestartDue()) {
       performRestart();
       return true;
     }
@@ -1112,8 +1129,10 @@ bool HighsTreeSearchDriver::run() {
   //    its dive ends on the statistics all workers flushed, a verdict asks
   //    for a pause, and the pause re-casts it on the synced state; a
   //    confirmed restart stops the parked workers, and run() restarts once
-  //    they have all left.  The pure-pair incumbent trigger stays off here
-  //    (measured mixed), so pure-pair models still restart only serially.
+  //    they have all left.  A mixed model's incumbent trigger is checked at
+  //    each pause on the synced incumbent; the pure-pair incumbent trigger
+  //    stays off here (measured mixed), so pure-pair models still restart
+  //    only serially.
   //  * Not deterministic: who steals what depends on timing.  Measure with
   //    several seeds.
   // =========================================================================
@@ -1513,8 +1532,9 @@ bool HighsTreeSearchDriver::run() {
       // since an incumbent this pause accepted can retract it.  Only with
       // open nodes left and nothing abandoned (an abandoned stack means a
       // limit fired).  The workers are parked, so after a stop here none
-      // plunges again before run() restarts.  The pure-pair incumbent
-      // trigger stays off in this loop (measured mixed, measured_negatives.md).
+      // plunges again before run() restarts.  The incumbent trigger runs
+      // here for mixed models only (below); the pure-pair one stays off in
+      // this loop (measured mixed, measured_negatives.md).
       if (stock_votes)
         st.fixing_rate = mipdata_->percentageInactiveIntegers();
       if (st.restart_due && !st.stop.load() && open > 0 && !abandoned) {
@@ -1528,6 +1548,14 @@ bool HighsTreeSearchDriver::run() {
         }
       }
       st.restart_due = false;
+      // The incumbent-triggered restart of a mixed model, on the incumbent
+      // this pause synced (every buffered solution brings a pause).
+      if (!submip && !st.restart && !st.stop.load() && open > 0 &&
+          !abandoned && mipdata_->mixedPairRestartPolicy() &&
+          incumbentRestartDue()) {
+        st.restart = true;
+        st.stop.store(true);
+      }
       setHeuristicWorkers();
       mip_.setParallelLock(true);
       st.pause_req.store(0);
