@@ -440,17 +440,34 @@ if(BUILD_BEERS)
             --reference-optimum 4562
             --solver-arg=--seed --solver-arg=1
             --require "^.pair-restart. incumbent trigger at node ")
+  # The same trigger in the asynchronous tree at four threads (issue #192):
+  # checked in its single-worker pre-phase and at each pause.  On
+  # interKP-400-100-5-5 the first trees' incumbents are poor (about 10,000)
+  # and a dive soon brings one within 43-100 % of the tree-start gap, far
+  # above the trigger's 25 %, with no tree weight pruned yet.  This test's
+  # run passed 50 of 50 times (20 on an idle machine, 30 beside 12 busy
+  # loops), and the trigger fired on seeds 0-4 as well, each time within 3 s.
+  # Without the trigger in the asynchronous tree the line never appears at
+  # -j 4.  The run must still end Optimal at 5593, the -r mip-lp optimum.
+  _beers_test(beers_interKP-400-100-5-5 "benchmark-interdiction/interKP-400-100-5-5" 60
+            "_miplp_j4_incumbent_restart"
+            --relaxation mip-lp --threads 4 --require-optimal
+            --reference-optimum 5593
+            --require "^.pair-restart. incumbent trigger at node ")
 
   # -r mip-lp is internal (BEERS_ALLOW_MIP_LP, solver_options.md).
   set_tests_properties(
     beers_interKP-400-100-4-3_miplp_restart_policy_highs_bnb
     beers_interKP-400-100-4-3_miplp_restart_policy_off_highs_bnb
     beers_K5050W12.KNP_miplp_incumbent_restart_highs_bnb
+    beers_interKP-400-100-5-5_miplp_j4_incumbent_restart_highs_bnb
     beers_miblp_20_20_50_0110_15_5_miplp_restarts_highs_bnb
     beers_K5050W12.KNP_miplp_sd_restart_highs_bnb
     beers_h80x6320d_0_100_miplp_heuristics_on_highs_bnb
     beers_bmilplib_110_10_miplp_heuristics_off_highs_bnb
     PROPERTIES ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")
+  set_tests_properties(beers_interKP-400-100-5-5_miplp_j4_incumbent_restart_highs_bnb
+    PROPERTIES PROCESSORS 4)
 
   # Fractional bounds on integer leader columns (issue #165).  UL row
   # X1 + 11 X2 >= 9 with X1 in [4, 7] and X2 in {0, 1}; the follower row
