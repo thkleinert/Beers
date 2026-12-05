@@ -836,8 +836,8 @@ bool HighsTreeSearchDriver::parallelArmed() {
 }
 
 bool HighsTreeSearchDriver::run() {
-  // Incumbent and dual bound at tree start: references for the pure-pair
-  // incumbent restart (pairIncumbentRestartDue).
+  // Incumbent and dual bound at tree start: references for the incumbent
+  // restart (pairIncumbentRestartDue) of pure-pair and mixed models.
   const double pair_restart_ref_ub = mipdata_->upper_bound;
   const double pair_restart_ref_lb = mipdata_->lower_bound;
   // The incumbent-triggered restart (pairIncumbentRestartDue): whether it is
@@ -1129,10 +1129,11 @@ bool HighsTreeSearchDriver::run() {
   //    its dive ends on the statistics all workers flushed, a verdict asks
   //    for a pause, and the pause re-casts it on the synced state; a
   //    confirmed restart stops the parked workers, and run() restarts once
-  //    they have all left.  A mixed model's incumbent trigger is checked at
-  //    each pause on the synced incumbent; the pure-pair incumbent trigger
-  //    stays off here (measured mixed), so pure-pair models still restart
-  //    only serially.
+  //    they have all left.  The incumbent trigger of a model with integer
+  //    columns is checked at each pause on the synced incumbent; the
+  //    pure-pair incumbent trigger stays off here (no consistent benefit
+  //    measured, measured_negatives.md), so pure-pair models restart only
+  //    serially.
   //  * Not deterministic: who steals what depends on timing.  Measure with
   //    several seeds.
   // =========================================================================
@@ -1537,8 +1538,9 @@ bool HighsTreeSearchDriver::run() {
       // open nodes left and nothing abandoned (an abandoned stack means a
       // limit fired).  The workers are parked, so after a stop here none
       // plunges again before run() restarts.  The incumbent trigger runs
-      // here for mixed models only (below); the pure-pair one stays off in
-      // this loop (measured mixed, measured_negatives.md).
+      // here for models with integer columns only (below); the pure-pair one
+      // stays off in this loop (no consistent benefit measured,
+      // measured_negatives.md).
       if (stock_votes)
         st.fixing_rate = mipdata_->percentageInactiveIntegers();
       if (st.restart_due && !st.stop.load() && open > 0 && !abandoned) {
