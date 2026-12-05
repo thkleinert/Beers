@@ -1478,6 +1478,9 @@ bool HighsTreeSearchDriver::run() {
       syncGlobalDomain(all);
       if (!mipdata_->getDomain().infeasible()) mipdata_->getDomain().propagate();
       bool infeasible = mipdata_->getDomain().infeasible() || st.infeasible.load();
+      // The incumbent the public queues were bounded against (the incumbent
+      // trigger below decides only on that one).
+      double bounded_ub = mipdata_->upper_bound;
       if (!infeasible) {
         {
           std::lock_guard<std::mutex> lk(st.gmx);
@@ -1488,6 +1491,7 @@ bool HighsTreeSearchDriver::run() {
             st.pubcount[i] = st.pub[i]->numActiveNodes();
           }
         }
+        bounded_ub = mipdata_->upper_bound;
         syncGlobalPseudoCost();
         for (HighsInt i = 0; i < k; ++i)
           mipdata_->getPseudoCost().syncPseudoCost(W[i].getPseudocost());
@@ -1548,11 +1552,15 @@ bool HighsTreeSearchDriver::run() {
         }
       }
       st.restart_due = false;
-      // The incumbent-triggered restart of a mixed model, on the incumbent
-      // this pause synced (every buffered solution brings a pause).
+      // The incumbent-triggered restart of a model with integer columns, on
+      // the incumbent this pause synced and bounded the public queues
+      // against.  An incumbent the external-solution query accepted after
+      // the bounding waits for the next pause (a buffered solution or the
+      // heartbeat brings one), so the trigger never fires on a frontier
+      // that was not bounded against it.
       if (!submip && !st.restart && !st.stop.load() && open > 0 &&
-          !abandoned && mipdata_->mixedPairRestartPolicy() &&
-          incumbentRestartDue()) {
+          !abandoned && mipdata_->upper_bound == bounded_ub &&
+          mipdata_->mixedPairRestartPolicy() && incumbentRestartDue()) {
         st.restart = true;
         st.stop.store(true);
       }
