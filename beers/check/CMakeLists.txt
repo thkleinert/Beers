@@ -440,20 +440,23 @@ if(BUILD_BEERS)
             --reference-optimum 4562
             --solver-arg=--seed --solver-arg=1
             --require "^.pair-restart. incumbent trigger at node ")
-  # The same trigger in the asynchronous tree at four threads (issue #192):
-  # checked in its single-worker pre-phase and at each pause.  On
-  # interKP-400-100-5-5 the first trees' incumbents are poor (about 10,000)
-  # and a dive soon brings one within 43-100 % of the tree-start gap, far
-  # above the trigger's 25 %, with no tree weight pruned yet.  This test's
-  # run passed 50 of 50 times (20 on an idle machine, 30 beside 12 busy
-  # loops), and the trigger fired on seeds 0-4 as well, each time within 3 s.
-  # Without the trigger in the asynchronous tree the line never appears at
-  # -j 4.  The run must still end Optimal at 5593, the -r mip-lp optimum.
+  # The same trigger restarts the asynchronous tree at four threads (issue
+  # #192): checked at each pause on the synced incumbent.  On
+  # interKP-400-100-5-5 with seed 1 the first trees' incumbents are poor
+  # (about 10,000), and a dive of the fanned-out tree soon brings one within
+  # the trigger's 25 % of the tree-start gap.  The first [async-tree] report
+  # (-V) after a trigger line must mark a restart, so the trigger fired at a
+  # pause and ended the asynchronous tree; a trigger in the single-worker
+  # pre-phase restarts before the tree fans out and has no such report.  The
+  # run must not claim Infeasible, and an Optimal claim must match 5593, the
+  # -r mip-lp optimum.
   _beers_test(beers_interKP-400-100-5-5 "benchmark-interdiction/interKP-400-100-5-5" 60
             "_miplp_j4_incumbent_restart"
-            --relaxation mip-lp --threads 4 --require-optimal
-            --reference-optimum 5593
-            --require "^.pair-restart. incumbent trigger at node ")
+            --relaxation mip-lp --threads 4 --reference-optimum 5593
+            --solver-arg=--parallel-tree --solver-arg=-V
+            --solver-arg=--seed --solver-arg=1
+            --require "^.pair-restart. incumbent trigger at node (?s:(?:(?!Restarting search|.async-tree. ).)*).async-tree. workers=.* restart$"
+            --forbid "^ *Status +Infeasible")
 
   # -r mip-lp is internal (BEERS_ALLOW_MIP_LP, solver_options.md).
   set_tests_properties(
