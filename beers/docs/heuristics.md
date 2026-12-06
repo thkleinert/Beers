@@ -296,20 +296,22 @@ high, or is discarded when it does not beat the incumbent.
   first. Nothing else leaves the step. `-V` logs a moved point that is taken as
   `[one-opt] objective a -> b at node n`.
 - **Scope.** An offline scan of the 434 instance files finds such columns on 78 instances: the
-  45 generalized-interdiction instances and 33 MIPLIB-derived ones. Every other model, every
-  `-r lp-lp` model, and every run with the option off or under the literature preset gets an
+  45 generalized-interdiction instances and 33 MIPLIB-derived ones. The list is built on the
+  presolved model, which can hold such columns where the files do not (weish11.dat-100). Every
+  `-r lp-lp` model, and every run with the option off or under the literature preset, gets an
   empty list and keeps its tree.
-- **Measured** (`-r mip-lp -j 1 -t 300`, seeds 0-9, nine generalized-interdiction instances
-  that carry the seed swing): 84 of 90 solved against 81, shifted geometric mean 0.94 of
-  develop; general30-30-20-20-20-8 0.69, general20-20-20-20-20-8 0.82, general20-30-20-20-20-8
-  and general30-30-30-20-20-5 one more solve each. One known cost, general20-30-10-20-20-7 1.66:
-  at node 0 the step moves a fine leader binary, which frees a relaxing binary, so every seed
-  starts its tree with a 3-unit incumbent and the incumbent trigger (`restart_policy.md`) has no
-  improvement to fire on; develop's seeds where it fires take 0.74M-1.13M nodes, those where it
-  does not 1.38M-1.54M, and with the step 1.76M-1.82M on every seed. On the 33 MIPLIB-derived
-  instances (and weish11.dat-100), seeds 0-2, `-t 120`, it moves points only on cvs16r128-89
-  (same bounds at the time limit) and weish11.dat-100 (seed 0 2.5 -> 1.2 s). 20 controls from
-  other families at three seeds move nothing and keep develop's trees.
+- **Measured** (`-r mip-lp -j 1 -t 300`, seeds 0-9, against develop d90cd54252, nine
+  generalized-interdiction instances that carry the seed swing): 81 of 90 solved against 76,
+  shifted geometric mean 0.955 of develop (0.890 without general20-30-10-20-20-7);
+  general30-30-20-20-20-8 0.72 with 10 instead of 6 solved, general20-20-20-20-20-8 0.84. One
+  known cost, general20-30-10-20-20-7 1.67: at node 0 the step moves a fine leader binary, which
+  frees a relaxing binary, so every seed starts its tree with a 3-unit incumbent and the
+  incumbent trigger (`restart_policy.md`) has no improvement to fire on; develop's seeds where it
+  fires take 0.74M-1.13M nodes, those where it does not 1.38M-1.54M, and with the step
+  1.56M-1.82M on every seed. 20 controls from other families at three seeds: it moves points on
+  weish11.dat-100 (2 of 3 seeds, 0.79); the other runs keep develop's trees. On the 33
+  MIPLIB-derived instances, seeds 0-2, `-t 120`, it moves points only on cvs16r128-89 (same
+  primal bound at the time limit); every run that ends solved keeps develop's tree.
 
 Integer-aware heuristics for the nonzero case were measured not worth building now
 ([measured_negatives.md](measured_negatives.md#heuristics), issue #104). A leader whose integer

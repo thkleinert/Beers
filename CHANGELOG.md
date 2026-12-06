@@ -21,8 +21,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   integer column outside the complementarity pairs moved to its cheaper bound
   as far as its rows allow; on the generalized-interdiction family the point
   one relaxed row lower arrives earlier (nine seed-swing instances, ten seeds:
-  84 of 90 solved against 81, 0.94 of develop's time; general20-30-10-20-20-7
-  1.66). New option `bilevel_candidate_one_opt` (default on, off in the
+  81 of 90 solved against 76, 0.955 of develop's time; general20-30-10-20-20-7
+  1.67). New option `bilevel_candidate_one_opt` (default on, off in the
   literature preset).
 - Under `-r mip-lp`, pair models with integer columns run a sub-MIP under a
   guessed cutoff halfway between the dual bound and the incumbent, scheduled

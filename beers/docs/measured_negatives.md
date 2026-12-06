@@ -53,7 +53,7 @@ restriction to the dominant cost class (taken from the largest cost magnitude do
 magnitude exceeds the sum of all smaller ones: the 1e5 relaxing binaries of the
 generalized-interdiction family, and no column on any other instance of the 434) was measured
 against it on the same code, `-r mip-lp -j 1 -t 300`, seeds 0-9, nine generalized-interdiction
-instances:
+instances, against develop a70aae8bcd:
 
 | set | develop solved | restricted: solved / ratio | unrestricted: solved / ratio |
 |---|---|---|---|
@@ -70,8 +70,8 @@ of the tree-start gap and never fires (0 of 10 seeds). On develop the first incu
 units, a 3-unit point comes at node 2 700-3 100, and the trigger fires on 7 of 10 seeds. Tree
 size follows it: develop 0.74M-1.13M nodes with the trigger, 1.38M-1.54M without, the
 unrestricted form 1.76M-1.82M on every seed. All of these end on the optimum or within the gap,
-and the optimum as objective bound from the start gives 0.46M-0.48M nodes. The restart check of
-PR #282 leaves these trees unchanged. Outside the family the unrestricted form moves points only on
+and the optimum as objective bound from the start gives 0.46M-0.48M nodes. The incumbent restart
+check (`restart_policy.md`) leaves these trees unchanged. Outside the family the unrestricted form moves points only on
 cvs16r128-89 and weish11.dat-100. The restriction needs its own detection for no measured gain
 elsewhere, so the shipped step is the unrestricted one and general20-30-10-20-20-7 is its known
 cost.
