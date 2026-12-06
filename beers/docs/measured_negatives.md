@@ -21,6 +21,31 @@ very file's predecessors.
 
 ## 1. Approaches measured and rejected
 
+### Guessed cutoff one unit step below the incumbent, and a unit-count neighbourhood (2026-12-06, issue #281)
+
+On the generalized-interdiction family under `-r mip-lp` the objective counts relaxed leader rows
+in units of 1e5 (one relaxing binary per leader row, coefficient -1e5, cost 1e5) plus a fine part
+far below one unit. The tree waits for a point one unit below the incumbent; the guessed-cutoff
+sub-MIP guesses halfway between bound and incumbent and finds it in 1 of 182 calls. Two
+unit-aware variants were measured as full solves of modified instances (relaxing binaries
+outside a kept set fixed to 0), seed 0, develop a70aae8bcd. That is what a sub-MIP restricted the
+same way must search, with the whole solver's heuristics on its side:
+
+| instance | kept relaxing binaries | objective bound | first point at the target count: node / LP iterations | whole solve: nodes |
+|---|---|---|---|---|
+| general20-20-20-20-20-8 | the optimum's one | none | 73 471 / 534 148 | 103 023 |
+| general20-20-20-20-20-8 | the incumbent's two | one unit below the incumbent (100 086) | 81 179 / 534 321 | 133 650 |
+| general20-30-20-20-20-8 | the optimum's two | none | 301 212 / 2.66M | 793 962 |
+| general20-30-20-20-20-8 | the incumbent's three | one unit below the incumbent (200 152) | 198 081 / 1.41M | 977 098 |
+| general20-30-20-20-20-8 | the incumbent's three | the optimum (199 920) | 338 697 / 2.26M | 412 238 |
+
+develop itself reaches the target count at node 169 093 (1.03M iterations) and 767 577 (5.4M).
+Even the most favourable neighbourhood needs half a million LP iterations, while the
+guessed-cutoff schedule gives a call about 5 000 once calls miss, and every call misses on these
+instances. The leader's interdiction pattern moves 9 to 14 binaries between the incumbents and
+the point one unit lower, so no local neighbourhood of the incumbent holds it either. Neither
+variant was built; the unit drop (heuristics.md) works on the points the tree does find.
+
 ### Restarted-root vertex: the variants not shipped (2026-11-30, issue #87)
 
 **Decision: `bilevel_mixed_pair_restarts` ships the incumbent trigger alone

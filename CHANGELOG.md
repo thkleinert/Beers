@@ -17,6 +17,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- Under `-r mip-lp`, a candidate point whose dominant-cost integer columns
+  (outside every complementarity pair) are higher than their rows need is
+  offered without that cost first; on the generalized-interdiction family the
+  point one relaxed row lower arrives earlier (nine seed-swing instances, ten
+  seeds: 85 of 90 solved against 81, 0.87 of develop's time).
 - Under `-r mip-lp`, pair models with integer columns run a sub-MIP under a
   guessed cutoff halfway between the dual bound and the incumbent, scheduled
   on the solve's LP work, and restart on a point it finds; seeds whose tree

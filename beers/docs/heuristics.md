@@ -270,6 +270,41 @@ gap to the cutoff:
   runs the call; its point waits in the worker's bound until a pause syncs it, and the
   asynchronous tree's restart is served there (only `-j 1` was measured).
 
+**Unit drop** (`setupUnitDrop`, `unitDropCandidate`, `beers/mip/HighsRootPrimal.cpp`, issue
+#281). On the generalized-interdiction family each leader row has its own binary that relaxes it
+(coefficient -1e5 in the row, objective cost 1e5), so the objective counts relaxed leader rows in
+units of 1e5 plus a fine part far below one unit. The incumbents keep the same set of relaxed
+rows; a point that relaxes one row of that set fewer is found only deep in the tree, and the
+leaves on the way often hold a relaxing binary at 1 that their row does not need, because a
+branching fixed it there. Such a leaf arrives a whole unit too high, or is discarded when it does
+not beat the incumbent.
+
+- **The step.** Before any candidate point is offered (both incumbent funnels, every source),
+  each integer column of the dominant cost class that no complementarity pair holds and that is
+  in no row of a row pair moves towards its cheaper bound as far as its rows and its bounds
+  allow. The dominant cost class: the cost magnitudes split into a top class whose smallest
+  magnitude exceeds ten times the sum of all magnitudes below it; a model whose largest
+  magnitude does not dominate has none. The class and the column list are derived from the
+  presolved model at every setup.
+- **Soundness.** The moved point keeps the follower's problem and every pair as they are, so
+  it stays feasible for the single-level model when its rows hold; it is offered through the
+  ordinary acceptance (`addIncumbent`), which re-checks it in the original space. When the
+  acceptance rejects it, the point as given is offered after it (`-V` logs `[unit-drop] ...
+  rejected by the acceptance`). Nothing else leaves the step.
+- **Scope.** An offline scan of the 434 instances finds a dominant class with such columns on
+  the 45 generalized-interdiction instances only. Every other model, and every `-r lp-lp`
+  model, gets an empty column list and its tree is untouched.
+- **Fine costs stay.** Moving every costed integer column outside the pairs (a plain one-opt)
+  also fires on fine costs of 33 more instances of the 434 and on the generalized instances
+  without a relaxed row; there it only changes which of nearly equal points the tree keeps:
+  general20-30-10-20-20-7 1.45, general20-20-10-20-20-3 1.39 against develop over seeds 0-4,
+  where the dominant class leaves the first untouched and drops once on the second (0.98, 0.68).
+- **Measured** (`-r mip-lp -j 1 -t 300`, seeds 0-9, nine generalized-interdiction instances
+  that carry the seed swing): 85 of 90 solved against 81, shifted geometric mean 0.869 of
+  develop; general30-30-20-20-20-8 0.695, general30-30-30-20-20-5 5 -> 7 solved. 20 controls
+  from other families at three seeds make no drop and keep develop's trees (118 of 118 runs
+  with develop's nodes and LP iterations).
+
 Integer-aware heuristics for the nonzero case were measured not worth building now
 ([measured_negatives.md](measured_negatives.md#heuristics), issue #104). A leader whose integer
 columns are all fixed by bounds still counts as integer: its `mip-lp` model keeps the integer
