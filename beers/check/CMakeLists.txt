@@ -450,6 +450,20 @@ if(BUILD_BEERS)
             --solver-arg=--seed --solver-arg=0
             --require "(?s)[(]unchanged[)]$.*^.pair-restart. incumbent check at node [0-9]+: (?-s:.*), 0 of 76 open pairs resolved, 0 of them by the probe pass under the cutoff(?-s:.*) no restart$"
             --forbid  "incumbent trigger")
+  # A check that keeps the tree on pairs its probe pass resolves, then the
+  # stale stall flag (issue #271): weish11.dat-50 (vendored from BOBILib) at
+  # seed 14.  After an unchanged rebuild the incumbent at node 14 609
+  # resolves 4 of the 80 open pairs, all of them only by the check's probe
+  # pass, under a tenth: the tree is kept and takes the pass's column
+  # decisions.  With them 22 of the 201 column bounds are tighter than the
+  # model's, so the next incumbent restarts without a check, and the run
+  # ends Optimal at 595.905882353, the -r mip-lp optimum (seeds 0 to 19).
+  _beers_test(beers_weish11.dat-50 "benchmark-interdiction/weish11.dat-50" 60
+            "_miplp_incumbent_check_probe"
+            --relaxation mip-lp --threads 1 --require-optimal
+            --reference-optimum 595.905882353
+            --solver-arg=--seed --solver-arg=14
+            --require "(?s)[(]unchanged[)]$.*^.pair-restart. incumbent check at node [0-9]+: (?-s:.*), [1-9][0-9]* of [0-9]+ open pairs resolved, [1-9][0-9]* of them by the probe pass under the cutoff(?-s:.*) no restart$.*^.pair-restart. incumbent trigger at node [0-9]+: (?-s:.*), no check: [0-9]+ of [0-9]+ columns tightened since the unchanged rebuild$")
   # The same check at a pause of the asynchronous tree (four threads): on
   # interdiction45-3 the stock rebuilds come back unchanged early, and the
   # incumbents the fanned-out tree finds resolve 0-3 of the 64-67 open
@@ -559,6 +573,7 @@ if(BUILD_BEERS)
     beers_interKP-400-100-4-3_miplp_restart_policy_off_highs_bnb
     beers_general20-20-20-20-20-2_miplp_incumbent_check_highs_bnb
     beers_interdiction45-3_miplp_j4_incumbent_check_highs_bnb
+    beers_weish11.dat-50_miplp_incumbent_check_probe_highs_bnb
     beers_K5050W12.KNP_miplp_incumbent_restart_highs_bnb
     beers_interKP-400-100-5-5_miplp_j4_incumbent_restart_highs_bnb
     beers_interKP-400-100-4-4_miplp_guessed_cutoff_highs_bnb
