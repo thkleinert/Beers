@@ -1206,23 +1206,41 @@ struct HighsMipSolverData {
   // `ref_ub` / `ref_lb` = upper_bound / lower_bound when this tree started
   // (both frozen, so the yardstick does not shrink as the dual bound rises).
   bool pairIncumbentRestartDue(double ref_ub, double ref_lb) const;
-  // Whether the cutoff decides something on a pair model with integer
-  // columns, checked before its incumbent or guessed-cutoff restart once a
-  // rebuild has come back byte-identical (restart_sig_stalled_): the
-  // pairs the model's bounds leave open that the cutoff resolves -- on a
-  // copy of the global domain, after one complementarity probe pass under
-  // the cutoff -- make up kRestartDecidedPercent of them, or the global
-  // domain has fixed that share of the integer columns
-  // (percentageInactiveIntegers).  A restart throws the tree away; when the
-  // rebuild and its probe would decide less, the tree stays.  Sets
-  // cutoff_decided_pairs_ and cutoff_open_pairs_ for the log line.
+  // Whether the incumbent's cutoff decides something on a pair model with
+  // integer columns, checked before its incumbent or guessed-cutoff restart
+  // when cutoffCheckApplies: the pairs the model's bounds leave open that
+  // are resolved -- in the global domain, or by one complementarity probe
+  // pass under the cutoff on a copy of it -- make up kRestartDecidedPercent
+  // of them, or the global domain has fixed that share of the integer
+  // columns (percentageInactiveIntegers).  Sets cutoff_decided_pairs_,
+  // cutoff_open_pairs_, cutoff_check_proved_ and cutoff_check_decisions_.
   // (measurements: docs/restart_policy.md, issue #271)
   bool incumbentCutoffDecides();
+  // Whether the check applies: the stall flag is set and still describes the
+  // state, that is, the global domain has tightened the bounds of fewer than
+  // kRestartDecidedPercent of the columns past the model's.  Sets
+  // cutoff_tightened_cols_ (those columns).
+  bool cutoffCheckApplies();
+  HighsInt cutoff_tightened_cols_ = 0;
   // The stock root restart's fixing rate, in percent
   // (percentageInactiveIntegers), applied to the pairs as well.
   static constexpr double kRestartDecidedPercent = 10.0;
+  // Cumulative admission budget of the complementarity probe passes
+  // (complementarityRootProbe) and of the check passes of
+  // incumbentCutoffDecides: deterministic work units under bilevel Det1,
+  // wall seconds otherwise.
+  static constexpr double kComplProbeBudget = 5.0;
+  // What the last incumbentCutoffDecides found: the open pairs it counted
+  // resolved (in the global domain or by its probe pass), the open pairs
+  // (-1: not counted, the integer columns decided),
+  // those of the resolved ones that only the pass resolved, whether the pass
+  // proved that no improving solution exists, and the pass's decisions.
   HighsInt cutoff_decided_pairs_ = 0;
   HighsInt cutoff_open_pairs_ = 0;
+  HighsInt cutoff_probe_pairs_ = 0;  // of cutoff_decided_pairs_, by the pass
+  bool cutoff_check_proved_ = false;
+  double cutoff_check_time_ = -1.0;  // the pass's seconds, -1: no pass
+  std::vector<HighsDomainChange> cutoff_check_decisions_;
   void performRestart();
   bool checkSolution(const std::vector<double>& solution) const;
   // One complementarity pair evaluated at a column solution (see

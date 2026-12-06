@@ -3260,7 +3260,7 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
   // tree is empty (root processing, post-restart), and a single
   // pass is O(pairs) domain propagations plus warm-started LP re-solves.
   // A capping alternative to this entry gate was measured and rejected.
-  constexpr double budget = 5.0;
+  constexpr double budget = kComplProbeBudget;
   // Per-pass budget: the first pass (numRestarts==0) gets the full limit;
   // each post-restart pass gets what is left of the cumulative limit,
   // floored at a small follow-up (max(1, limit/5)) because the post-restart
@@ -5183,22 +5183,28 @@ static bool pairResolvedUnder(const HighsLp& model, size_t p,
 }
 
 // Issue #271.  The incumbent trigger fires on a share of the gap; whether
-// the new cutoff changes the model is a separate question.  Once a rebuild
-// has come back byte-identical, a restart whose probe decides at most two
-// sides throws the tree away for nothing (interdiction45-3 -r mip-lp, seeds
-// 0, 1, 3 and 4: 0-2 of 66 open pairs, 4k-22k nodes discarded, 0.45M-1.8M
-// nodes after it).  The collapses the trigger exists for resolve far more:
-// 13 of 63 open pairs on K5050W15.KNP, 114-227 of 584-801 on the interKP
-// family.  The probe pass below is the one the restarted root would run, on
-// the current global domain instead of the rebuilt model; on the panel its
-// decision count matched the restarted probe's within a few sides.  It
-// costs what a root pass costs (0.00-0.6 s on the panel), once per trigger
-// check; a check that does not restart is repeated only on a better
-// incumbent.
+// the better incumbent's cutoff changes the model is a separate question.
+// Once a rebuild has come back byte-identical and the global domain has not
+// moved past the model's bounds since (cutoffCheckApplies), what a restart
+// can bring is what the incumbent's cutoff resolves: the root probe under
+// it, and the pairs the global domain has resolved.  The probe pass below is the one the
+// restarted root would run, on the global domain instead of the rebuilt
+// model (restart_policy.md has the measured agreement).  It is a probe pass
+// like the root's: admitted while the probes' cumulative budget
+// (kComplProbeBudget) lasts and booked to it, so a solve's check passes cost
+// at most that budget plus one pass.  Without the budget the check cannot
+// look, and the restart goes ahead as without the check.
 bool HighsMipSolverData::incumbentCutoffDecides() {
   cutoff_decided_pairs_ = 0;
   cutoff_open_pairs_ = 0;
-  if (percentageInactiveIntegers() >= kRestartDecidedPercent) return true;
+  cutoff_check_proved_ = false;
+  cutoff_probe_pairs_ = 0;
+  cutoff_check_time_ = -1.0;
+  cutoff_check_decisions_.clear();
+  if (percentageInactiveIntegers() >= kRestartDecidedPercent) {
+    cutoff_open_pairs_ = -1;
+    return true;
+  }
   const HighsLp& model = *mipsolver.model_;
   const size_t num_pairs =
       model.bilevel_.pairs.size() + model.bilevel_.row_pairs.size();
@@ -5220,36 +5226,70 @@ bool HighsMipSolverData::incumbentCutoffDecides() {
         ++n;
     return n;
   };
-  cutoff_decided_pairs_ = countResolved();
+  const HighsInt resolved_globally = countResolved();
+  cutoff_decided_pairs_ = resolved_globally;
   if (cutoff_decided_pairs_ >= needed) return true;
   // The restarted root probes only under bilevel_root_probing; without it
-  // the rebuild sees the global domain alone.  Without a probe LP the pass
-  // propagates only, as the root probe does.
+  // the rebuild sees the global domain alone.
   if (!mipsolver.options_mip_->bilevel_root_probing ||
       upper_limit == kHighsInf)
     return false;
+  const bool det_budget = ::beers::core::det_effort() &&
+                          mipsolver.model_->bilevel_.from_bilevel_driver();
+  if ((det_budget ? root_probe_effort_ : root_probe_time_) >=
+      kComplProbeBudget)
+    return true;
+  const double t0 = mipsolver.timer_.read();
+  const double lp_work0 = complprobelp ? complprobelp->effort() : 0.0;
+  const auto prop_work0 = dom.getPropWork();
   if (complprobelp) complprobelp->setObjectiveLimit(upper_limit);
   const std::vector<size_t> order = complementarityProbeOrder();
   std::atomic<bool> no_cancel{false};
-  std::vector<HighsDomainChange> decisions;
   ProbePassConfig cfg;
   cfg.count_only = true;
   cfg.deadline = mipsolver.options_mip_->time_limit;
   const bool proved =
       probePass(dom, complprobelp.get(), upper_limit, order,
-                complProbeStallLimit(num_pairs), no_cancel, decisions, cfg,
-                ProbePassOutputs());
+                complProbeStallLimit(num_pairs), no_cancel,
+                cutoff_check_decisions_, cfg, ProbePassOutputs());
+  if (det_budget)
+    root_probe_effort_ +=
+        ((complprobelp ? complprobelp->effort() - lp_work0 : 0.0) +
+         double(dom.getPropWork() - prop_work0)) /
+        ::beers::core::det_ticks_per_sec();
+  cutoff_check_time_ = mipsolver.timer_.read() - t0;
+  root_probe_time_ += cutoff_check_time_;
+  if (!proved && !dom.infeasible() && !cutoff_check_decisions_.empty())
+    dom.propagate();
   if (proved || dom.infeasible()) {
+    cutoff_check_proved_ = true;
     cutoff_decided_pairs_ = cutoff_open_pairs_;
-    return true;
-  }
-  if (!decisions.empty()) dom.propagate();
-  if (dom.infeasible()) {
-    cutoff_decided_pairs_ = cutoff_open_pairs_;
+    cutoff_probe_pairs_ = cutoff_open_pairs_ - resolved_globally;
     return true;
   }
   cutoff_decided_pairs_ = countResolved();
+  cutoff_probe_pairs_ = cutoff_decided_pairs_ - resolved_globally;
   return cutoff_decided_pairs_ >= needed;
+}
+
+// The stall flag says that a rebuild came back byte-identical.  It goes
+// stale once the global domain has tightened the bounds of a tenth of the
+// columns past the model's (kRestartDecidedPercent, the rate the check uses
+// for pairs): a rebuild then changes the model by itself, and its root
+// re-separates on the tighter bounds (weish11.dat-50 -r mip-lp, seed 11:
+// the declined rebuild's root lifts the bound from 406.27 to 425.46 in 215
+// separation rounds).  The pair count of the check does not see that.
+bool HighsMipSolverData::cutoffCheckApplies() {
+  cutoff_tightened_cols_ = 0;
+  if (!restart_sig_stalled_) return false;
+  const HighsLp& model = *mipsolver.model_;
+  const HighsDomain& dom = getDomain();
+  for (HighsInt j = 0; j < model.num_col_; ++j)
+    if (dom.col_lower_[j] > model.col_lower_[j] + feastol ||
+        dom.col_upper_[j] < model.col_upper_[j] - feastol)
+      ++cutoff_tightened_cols_;
+  return cutoff_tightened_cols_ <
+         0.01 * kRestartDecidedPercent * double(model.num_col_);
 }
 
 bool HighsMipSolverData::guessedCutoffApplies() const {
