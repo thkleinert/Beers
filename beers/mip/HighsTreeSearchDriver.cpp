@@ -16,6 +16,7 @@
 #include <memory>
 #include <mutex>
 #include <numeric>
+#include <string>
 #include <thread>
 
 #include "beers/data/env_flag.hpp"
@@ -850,22 +851,6 @@ bool HighsTreeSearchDriver::run() {
   // Report in the user's objective sense (the MIP core minimizes).
   const double log_sgn =
       mip_.orig_model_->sense_ == ObjSense::kMaximize ? -1.0 : 1.0;
-  // What the new cutoff decides, for the trigger lines of a model with
-  // integer columns (empty for pure-pair models).
-  auto decidedText = [&]() -> std::string {
-    if (mipdata_->isPurePairModel()) return std::string();
-    char buf[160];
-    if (mipdata_->cutoff_open_pairs_ == 0 &&
-        mipdata_->cutoff_decided_pairs_ == 0)
-      std::snprintf(buf, sizeof buf, ", %.1f%% of the integer columns fixed",
-                    mipdata_->percentageInactiveIntegers());
-    else
-      std::snprintf(buf, sizeof buf,
-                    ", the cutoff resolves %d of %d open pairs",
-                    (int)mipdata_->cutoff_decided_pairs_,
-                    (int)mipdata_->cutoff_open_pairs_);
-    return std::string(buf);
-  };
   // On a model with integer columns whose rebuild has already come back
   // byte-identical (the stall flag), both restarts below also need the new
   // cutoff to decide something (incumbentCutoffDecides, issue #271): the
@@ -874,17 +859,31 @@ bool HighsTreeSearchDriver::run() {
   // still shrink the model by itself, and the restart goes ahead.  A check
   // that finds the cutoff decides too little keeps the tree and spends no
   // restart of the cap; the cutoff is recorded, so only a better incumbent
-  // checks again.
+  // checks again.  `decided` is what the check found, for the log lines
+  // (empty when no check ran).
+  std::string decided;
   auto cutoffDecides = [&](const char* trigger) {
-    if (mipdata_->isPurePairModel() || !mipdata_->restart_sig_stalled_ ||
-        mipdata_->incumbentCutoffDecides())
+    decided.clear();
+    if (mipdata_->isPurePairModel() || !mipdata_->restart_sig_stalled_)
       return true;
+    const bool decides = mipdata_->incumbentCutoffDecides();
+    char buf[160];
+    if (mipdata_->cutoff_open_pairs_ == 0)
+      std::snprintf(buf, sizeof buf, ", %.1f%% of the integer columns fixed",
+                    mipdata_->percentageInactiveIntegers());
+    else
+      std::snprintf(buf, sizeof buf,
+                    ", the cutoff resolves %d of %d open pairs",
+                    (int)mipdata_->cutoff_decided_pairs_,
+                    (int)mipdata_->cutoff_open_pairs_);
+    decided = buf;
+    if (decides) return true;
     highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
                  "[pair-restart] %s check at node %lld: incumbent %.10g, "
                  "pruned tree weight %.3f%s; no restart\n",
                  trigger, (long long)mipdata_->num_nodes,
                  log_sgn * (mipdata_->upper_bound + mip_.model_->offset_),
-                 double(mipdata_->pruned_treeweight), decidedText().c_str());
+                 double(mipdata_->pruned_treeweight), decided.c_str());
     undecided_ub = mipdata_->upper_bound;
     return false;
   };
@@ -908,8 +907,7 @@ bool HighsTreeSearchDriver::run() {
                    "incumbent %.10g, pruned tree weight %.3f%s\n",
                    (long long)mipdata_->num_nodes,
                    log_sgn * (mipdata_->upper_bound + mip_.model_->offset_),
-                   double(mipdata_->pruned_treeweight),
-                   decidedText().c_str());
+                   double(mipdata_->pruned_treeweight), decided.c_str());
       return true;
     }
     if (!mipdata_->pairIncumbentRestartDue(pair_restart_ref_ub,
@@ -928,8 +926,7 @@ bool HighsTreeSearchDriver::run() {
                  100.0 * (pair_restart_ref_ub - mipdata_->upper_bound) /
                      (pair_restart_ref_ub - pair_restart_ref_lb),
                  log_sgn * (pair_restart_ref_lb + off),
-                 double(mipdata_->pruned_treeweight),
-                 decidedText().c_str());
+                 double(mipdata_->pruned_treeweight), decided.c_str());
     ++mipdata_->pair_inc_restarts_;
     return true;
   };

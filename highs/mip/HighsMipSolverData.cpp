@@ -5186,7 +5186,7 @@ static bool pairResolvedUnder(const HighsLp& model, size_t p,
 // the new cutoff changes the model is a separate question.  Once a rebuild
 // has come back byte-identical, a restart whose probe decides at most two
 // sides throws the tree away for nothing (interdiction45-3 -r mip-lp, seeds
-// 0, 1, 3 and 4: 0-2 of 66 open pairs, 14k-31k nodes discarded, 0.45M-1.8M
+// 0, 1, 3 and 4: 0-2 of 66 open pairs, 4k-22k nodes discarded, 0.45M-1.8M
 // nodes after it).  The collapses the trigger exists for resolve far more:
 // 13 of 63 open pairs on K5050W15.KNP, 114-227 of 584-801 on the interKP
 // family.  The probe pass below is the one the restarted root would run, on
@@ -5236,7 +5236,7 @@ bool HighsMipSolverData::incumbentCutoffDecides() {
   cfg.count_only = true;
   cfg.deadline = mipsolver.options_mip_->time_limit;
   const bool proved =
-      probePass(dom, complprobelp ? complprobelp.get() : nullptr, upper_limit, order,
+      probePass(dom, complprobelp.get(), upper_limit, order,
                 complProbeStallLimit(num_pairs), no_cancel, decisions, cfg,
                 ProbePassOutputs());
   if (proved || dom.infeasible()) {
