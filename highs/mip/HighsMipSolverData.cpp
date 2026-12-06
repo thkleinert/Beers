@@ -5133,8 +5133,10 @@ bool HighsMipSolverData::pairIncumbentRestartDue(double ref_ub,
   // integer columns the stock rebuild can come back unchanged while the tree
   // later finds a far better incumbent: the new cutoff is new material for
   // the root probe (it runs on any strictly better cutoff), and the cap
-  // below bounds the restarts, so the mixed policy ignores the flag
-  // (interKP-400-100-4-4 -r mip-lp, issue #87).
+  // below bounds the restarts, so the mixed policy passes the flag here
+  // (interKP-400-100-4-4 -r mip-lp, issue #87); the tree driver then
+  // restarts only if the cutoff decides something (incumbentCutoffDecides,
+  // issue #271).
   if (!mipsolver.options_mip_->mip_allow_restart ||
       (restart_sig_stalled_ && !mixed))
     return false;
@@ -5181,17 +5183,18 @@ static bool pairResolvedUnder(const HighsLp& model, size_t p,
 }
 
 // Issue #271.  The incumbent trigger fires on a share of the gap; whether
-// the new cutoff changes the model is a separate question.  A restart whose
-// rebuild comes back unchanged and whose probe decides at most two sides
-// throws the tree away for nothing (interdiction45-3 -r mip-lp, seeds 0, 1,
-// 3 and 4: 0-2 of 66 open pairs, 14k-31k nodes discarded, 0.45M-1.8M nodes
-// after it).  The collapses the trigger exists for resolve far more: 13 of
-// 63 open pairs on K5050W15.KNP, 114-227 of 584-801 on the interKP family.  The probe pass below is the one the
-// restarted root would run, on the current global domain instead of the
-// rebuilt model; on the panel its decision count matched the restarted
-// probe's within a few sides.  It costs what a root pass costs (0.00-0.6 s
-// on the panel), once per trigger check: a check that does not restart
-// moves the trigger's reference to its incumbent.
+// the new cutoff changes the model is a separate question.  Once a rebuild
+// has come back byte-identical, a restart whose probe decides at most two
+// sides throws the tree away for nothing (interdiction45-3 -r mip-lp, seeds
+// 0, 1, 3 and 4: 0-2 of 66 open pairs, 14k-31k nodes discarded, 0.45M-1.8M
+// nodes after it).  The collapses the trigger exists for resolve far more:
+// 13 of 63 open pairs on K5050W15.KNP, 114-227 of 584-801 on the interKP
+// family.  The probe pass below is the one the restarted root would run, on
+// the current global domain instead of the rebuilt model; on the panel its
+// decision count matched the restarted probe's within a few sides.  It
+// costs what a root pass costs (0.00-0.6 s on the panel), once per trigger
+// check; a check that does not restart is repeated only on a better
+// incumbent.
 bool HighsMipSolverData::incumbentCutoffDecides() {
   cutoff_decided_pairs_ = 0;
   cutoff_open_pairs_ = 0;

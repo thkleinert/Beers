@@ -440,8 +440,9 @@ struct HighsMipSolverData {
   // performRestart when the rebuilt presolved model came back byte-identical
   // to the one it replaced.  Once set, restartAllowed() returns false --
   // further level-triggered rebuilds from this state are dry.  The incumbent
-  // trigger of pair models with integer columns restarts past it, since a
-  // better incumbent changes the state (bilevel_mixed_pair_restarts).
+  // trigger and the guessed-cutoff restart of pair models with integer
+  // columns restart past it when the better incumbent's cutoff decides
+  // something (incumbentCutoffDecides, bilevel_mixed_pair_restarts).
   // Pair-free models keep stock behavior. (rationale + measurements:
   // docs/restart_policy.md)
   bool restart_sig_stalled_ = false;
@@ -1203,12 +1204,11 @@ struct HighsMipSolverData {
   // integer columns takes the same trigger under mixedPairRestartPolicy(), in
   // the serial and the asynchronous tree.
   // `ref_ub` / `ref_lb` = upper_bound / lower_bound when this tree started
-  // (both frozen, so the yardstick does not shrink as the dual bound rises),
-  // or, on a model with integer columns, at the last check whose cutoff
-  // decided too little to restart (incumbentCutoffDecides).
+  // (both frozen, so the yardstick does not shrink as the dual bound rises).
   bool pairIncumbentRestartDue(double ref_ub, double ref_lb) const;
   // Whether the cutoff decides something on a pair model with integer
-  // columns, checked before its incumbent or guessed-cutoff restart: the
+  // columns, checked before its incumbent or guessed-cutoff restart once a
+  // rebuild has come back byte-identical (restart_sig_stalled_): the
   // pairs the model's bounds leave open that the cutoff resolves -- on a
   // copy of the global domain, after one complementarity probe pass under
   // the cutoff -- make up kRestartDecidedPercent of them, or the global
