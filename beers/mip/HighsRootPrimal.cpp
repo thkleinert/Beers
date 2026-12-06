@@ -303,7 +303,7 @@ void HighsMipSolverData::setupCandidateOneOpt() {
 }
 
 bool HighsMipSolverData::candidateOneOpt(const std::vector<double>& sol,
-                                         double solobj,
+                                         double solobj, double upper,
                                          std::vector<double>& moved,
                                          double& moved_obj) const {
   if (one_opt_cols_.empty()) return false;
@@ -312,18 +312,30 @@ bool HighsMipSolverData::candidateOneOpt(const std::vector<double>& sol,
   if ((HighsInt)sol.size() != model.num_col_ ||
       (HighsInt)ARstart_.size() != nrow + 1)
     return false;
-  // Which way each column gets cheaper, and how far its bound lets it go.
-  auto room_of = [&](HighsInt j, double x) {
-    return model.col_cost_[j] > 0 ? x - model.col_lower_[j]
-                                  : model.col_upper_[j] - x;
+  // Rows and bounds get only a rounding slack: a move that uses the
+  // feasibility tolerance leaves the point on the tolerance in the presolved
+  // model, which the original-space check of the acceptance rejects.
+  constexpr double kRoundingSlack = 1e-9;
+  // A column's value within the feasibility tolerance of an integer counts
+  // as that integer; how far its bound lets it move towards cheaper.
+  auto rounded = [&](HighsInt j, double& xr) {
+    xr = std::round(sol[j]);
+    return std::fabs(sol[j] - xr) <= feastol;
   };
-  bool movable = false;
-  for (HighsInt j : one_opt_cols_)
-    if (room_of(j, sol[j]) >= 1.0 - feastol) {
-      movable = true;
-      break;
-    }
-  if (!movable) return false;
+  auto bound_room = [&](HighsInt j, double xr) {
+    return model.col_cost_[j] > 0 ? xr - model.col_lower_[j]
+                                  : model.col_upper_[j] - xr;
+  };
+  // The bounds alone limit the gain: when even the full move cannot bring
+  // the point below the caller's upper bound, there is nothing to offer.
+  double reach = solobj;
+  for (HighsInt j : one_opt_cols_) {
+    double xr;
+    if (!rounded(j, xr)) continue;
+    const double room = std::floor(bound_room(j, xr) + kRoundingSlack);
+    if (room >= 1.0) reach -= std::fabs(model.col_cost_[j]) * room;
+  }
+  if (!(reach < upper)) return false;
   const auto& A = model.a_matrix_;
   std::vector<double> act(nrow, 0.0);
   std::vector<uint8_t> have(nrow, 0);
@@ -340,31 +352,32 @@ bool HighsMipSolverData::candidateOneOpt(const std::vector<double>& sol,
   moved = sol;
   double delta = 0.0;
   for (HighsInt j : one_opt_cols_) {
+    double xr;
+    if (!rounded(j, xr)) continue;
+    const double x0 = sol[j];
     const double dir = model.col_cost_[j] > 0 ? -1.0 : 1.0;
-    double room = room_of(j, moved[j]) + feastol;
+    double room = bound_room(j, xr) + kRoundingSlack;
     if (room < 1.0) continue;
     for (HighsInt k = A.start_[j]; k < A.start_[j + 1] && room >= 1.0; ++k) {
       const HighsInt r = A.index_[k];
-      if (r >= nrow) continue;
       const double a = dir * A.value_[k];
-      const double x = activity(r);
+      // The row's activity with this column at its rounded value.
+      const double x = activity(r) + A.value_[k] * (xr - x0);
       if (a > 0 && model.row_upper_[r] < kHighsInf)
-        room = std::min(room, (model.row_upper_[r] - x + feastol) / a);
+        room = std::min(room, (model.row_upper_[r] - x + kRoundingSlack) / a);
       else if (a < 0 && model.row_lower_[r] > -kHighsInf)
-        room = std::min(room, (x - model.row_lower_[r] + feastol) / -a);
+        room = std::min(room, (x - model.row_lower_[r] + kRoundingSlack) / -a);
     }
     // An infinite cheaper bound with no row to stop the move: no point.
     if (!std::isfinite(room)) continue;
     const double step = std::floor(room);
     if (step < 1.0) continue;
-    moved[j] += dir * step;
-    for (HighsInt k = A.start_[j]; k < A.start_[j + 1]; ++k) {
-      const HighsInt r = A.index_[k];
-      if (r < nrow) act[r] = activity(r) + dir * step * A.value_[k];
-    }
-    delta += dir * step * model.col_cost_[j];
+    moved[j] = xr + dir * step;
+    for (HighsInt k = A.start_[j]; k < A.start_[j + 1]; ++k)
+      act[A.index_[k]] = activity(A.index_[k]) + A.value_[k] * (moved[j] - x0);
+    delta += model.col_cost_[j] * (moved[j] - x0);
   }
-  if (!(delta < 0)) return false;
+  if (!(delta < 0) || !(solobj + delta < upper)) return false;
   moved_obj = solobj + delta;
   return true;
 }

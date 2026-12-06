@@ -620,15 +620,17 @@ struct HighsMipSolverData {
   // one_opt_cols_ lists those columns of the current presolved model (empty
   // in sub-MIPs and with the option off) and one_opt_pair_row_ marks the
   // rows of row pairs; setupCandidateOneOpt rebuilds both at every runSetup.
-  // in_one_opt_ marks the offer of a moved point in addIncumbent, which is
-  // not moved again or counted twice.
+  // in_one_opt_ marks the offer of a moved point to addIncumbent, which
+  // clears it on entry: that offer is not moved again or counted twice,
+  // and the points published inside it are offered as usual.
   std::vector<HighsInt> one_opt_cols_;
   std::vector<uint8_t> one_opt_pair_row_;
   bool in_one_opt_ = false;
   void setupCandidateOneOpt();
+  // The moved point of sol, when it is cheaper than sol and than upper.
   bool candidateOneOpt(const std::vector<double>& sol, double solobj,
-                         std::vector<double>& dropped,
-                         double& moved_obj) const;
+                       double upper, std::vector<double>& moved,
+                       double& moved_obj) const;
   // The ladder's row in the root Heuristics table, printed where the ladder
   // RUNS: after the chain's table, before the complementarity probe.
   void printComplementarityLnsRow(double ub_before, double secs) const;

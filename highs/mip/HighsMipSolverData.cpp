@@ -5676,6 +5676,7 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
   // The offer of a moved point (candidate one-opt, below) is part of this
   // call.
   const bool moved_offer = in_one_opt_;
+  in_one_opt_ = false;
   // profile for the [clns] cost line (cheap; no behaviour depends on it)
   if (!moved_offer) ++addinc_calls_;
   struct AddIncTimer {
@@ -5696,7 +5697,7 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
   std::vector<double> moved;
   double moved_obj;
   if (!moved_offer && !one_opt_cols_.empty() &&
-      candidateOneOpt(sol, solobj, moved, moved_obj)) {
+      candidateOneOpt(sol, solobj, upper_bound, moved, moved_obj)) {
     // The repair tick cap a caller set (rootLambdaOverlay) holds for the
     // point as given as well.
     const double cap = repair_tick_cap_;
