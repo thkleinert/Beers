@@ -414,15 +414,18 @@ if(BUILD_BEERS)
   # (bilevel_mixed_pair_restarts, restart_policy.md, issue #87).  On
   # interKP-400-100-4-3 at seed 6 the second stock restart's rebuild is
   # unchanged (the stall flag is set), and the incumbent trigger still fires
-  # after it; the first --require checks that order.  (At seed 0 the
-  # trigger does not fire within the limit.)  The control turns the option off: no trigger, and the stock restarts still happen, so the
-  # --forbid is not vacuous.  Restarts follow node counts, so the lines do
-  # not depend on the machine's speed (all appear within 5 s here).
+  # after it, because the new cutoff resolves 91 of the 801 open pairs, over
+  # a tenth (issue #271); the first --require checks that order and the
+  # count on the trigger line.  (At seed 0 the trigger does not fire within
+  # the limit.)  The control turns the option off: no trigger, and the stock
+  # restarts still happen, so the --forbid is not vacuous.  Restarts follow
+  # node counts, so the lines do not depend on the machine's speed (all
+  # appear within 5 s here).
   _beers_test(beers_interKP-400-100-4-3 "benchmark-interdiction/interKP-400-100-4-3" 20
             "_miplp_restart_policy"
             --relaxation mip-lp --threads 1
             --solver-arg=--seed --solver-arg=6
-            --require "(?s)[(]unchanged[)]$.*^.pair-restart. incumbent trigger at node "
+            --require "(?s)[(]unchanged[)]$.*^.pair-restart. incumbent trigger at node [0-9]+: (?-s:.*), the cutoff resolves [0-9]+ of 801 open pairs$"
             --require "^  Solution status +feasible")
   _beers_test(beers_interKP-400-100-4-3 "benchmark-interdiction/interKP-400-100-4-3" 20
             "_miplp_restart_policy_off"
@@ -430,6 +433,20 @@ if(BUILD_BEERS)
             --solver-arg=--seed --solver-arg=6
             --solver-arg=-o --solver-arg=bilevel_mixed_pair_restarts=off
             --require "^.pair-restart. #2 "
+            --forbid  "incumbent trigger")
+  # The incumbent trigger without a restart (issue #271): on
+  # general20-20-20-20-20-2 at seed 0 the second stock rebuild is unchanged
+  # (the stall flag is set), and the incumbent the tree finds at node 32 905
+  # closes a third of the tree-start gap.  The new cutoff resolves none of
+  # the 76 open pairs, so the tree is kept: no incumbent trigger, the run
+  # ends Optimal at 99 941, the -r mip-lp optimum (seeds 0 to 9), in about
+  # 60 000 nodes (about 78 000 with the restart).
+  _beers_test(beers_general20-20-20-20-20-2 "benchmark-interdiction/general20-20-20-20-20-2" 60
+            "_miplp_incumbent_check"
+            --relaxation mip-lp --threads 1 --require-optimal
+            --reference-optimum 99941
+            --solver-arg=--seed --solver-arg=0
+            --require "(?s)[(]unchanged[)]$.*^.pair-restart. incumbent check at node [0-9]+: (?-s:.*), the cutoff resolves 0 of 76 open pairs. no restart$"
             --forbid  "incumbent trigger")
   # The incumbent trigger on a mip-lp run that solves: K5050W12.KNP at seed 1
   # fires it once and ends Optimal at 4562, the -r mip-lp optimum (seed 0,
@@ -517,6 +534,7 @@ if(BUILD_BEERS)
     beers_2AP05-23_miplp_singleton_compl_restart_highs_bnb
     beers_interKP-400-100-4-3_miplp_restart_policy_highs_bnb
     beers_interKP-400-100-4-3_miplp_restart_policy_off_highs_bnb
+    beers_general20-20-20-20-20-2_miplp_incumbent_check_highs_bnb
     beers_K5050W12.KNP_miplp_incumbent_restart_highs_bnb
     beers_interKP-400-100-5-5_miplp_j4_incumbent_restart_highs_bnb
     beers_interKP-400-100-4-4_miplp_guessed_cutoff_highs_bnb
