@@ -241,40 +241,38 @@ void HighsMipSolverData::runGuessedCutoffSubMip(HighsMipWorker& worker) {
            ub_after, mipsolver.timer_.read() - t0);
 }
 
-void HighsMipSolverData::setupUnitDrop() {
-  // UNIT DROP.  On the generalized-interdiction family each leader row has
-  // its own binary that relaxes it (coefficient -M in the row) at objective
-  // cost M = 1e5, so the objective counts relaxed rows in units of M.  The
-  // tree reaches a point that relaxes one row fewer only deep in the tree,
-  // and the leaves it reaches on the way often carry a relaxing binary at 1
-  // that their row does not need: a branching fixed it there.  Such a point
-  // costs a whole unit too much and is discarded when it does not beat the
-  // incumbent, although the same point without that unit would.
-  //
-  // So every candidate point is offered without the units its rows do not
-  // need first: each integer column of the dominant cost class (below) that
-  // no complementarity pair holds, in no row of a row pair, moves towards
-  // its cheaper bound as far as its rows and bounds allow.  Fine-cost
-  // columns stay as they are: moving them changes which equally good points
-  // the tree keeps, which on the family's instances without a relaxed row
-  // only reshuffles the tree (measured in heuristics.md).  The
-  // follower's problem and every pair stay as they are, so the point stays
-  // feasible for the single-level model; it is offered through the ordinary
+void HighsMipSolverData::setupCandidateOneOpt() {
+  // CANDIDATE ONE-OPT (bilevel_candidate_one_opt).  Before a candidate point
+  // is offered, every integer column with an objective cost that no
+  // complementarity pair holds and that is in no row of a row pair moves
+  // towards its cheaper bound as far as its rows and bounds allow.  Such a
+  // column is outside the follower's problem: moving it changes no pair and
+  // no follower row, so the moved point stays feasible for the single-level
+  // model whenever its rows hold.  It is offered through the ordinary
   // acceptance (addIncumbent), which re-checks it in the original space, and
   // the point as given follows when it is not taken.  Nothing else leaves
   // this step.
   //
-  // Scope: pair models with such columns.  A model without them (every
-  // lp-lp model, every model without a dominant cost class, every model
-  // whose leader columns all enter the follower's rows) gets an empty list
-  // and is not touched.
-  unit_drop_cols_.clear();
-  unit_drop_pair_row_.clear();
+  // Why: on the generalized-interdiction family each leader row has its own
+  // binary that relaxes it (coefficient -1e5 in the row, objective cost
+  // 1e5), so the objective counts relaxed leader rows in units of 1e5.  The
+  // tree reaches a point that relaxes one row fewer only deep in the tree,
+  // and the leaves it reaches on the way often hold a relaxing binary at 1
+  // that their row does not need, because a branching fixed it there.  Such
+  // a point costs a whole unit too much and is discarded when it does not
+  // beat the incumbent, although the same point without that unit would.
+  //
+  // Scope: main MIP of a pair model with the option on.  A sub-MIP's points
+  // are moved where the main solve receives them, so the step runs once per
+  // point; a model without such columns (every lp-lp model) gets an empty
+  // list and is not touched.
+  one_opt_cols_.clear();
+  one_opt_pair_row_.clear();
   const HighsLp& model = *mipsolver.model_;
   const auto& bl = model.bilevel_;
-  // A sub-MIP's points are dropped where they are offered to the main
-  // solve, so the drop runs once per point.
-  if (mipsolver.submip || (bl.pairs.empty() && bl.row_pairs.empty())) return;
+  if (!mipsolver.options_mip_->bilevel_candidate_one_opt || mipsolver.submip ||
+      (bl.pairs.empty() && bl.row_pairs.empty()))
+    return;
   const HighsInt ncol = model.num_col_;
   const HighsInt nrow = model.num_row_;
   std::vector<uint8_t> member(ncol, 0);
@@ -282,53 +280,33 @@ void HighsMipSolverData::setupUnitDrop() {
     if (p.first >= 0 && p.first < ncol) member[p.first] = 1;
     if (p.second >= 0 && p.second < ncol) member[p.second] = 1;
   }
-  unit_drop_pair_row_.assign(nrow, 0);
+  one_opt_pair_row_.assign(nrow, 0);
   for (const auto& p : bl.row_pairs) {
-    if (p.first >= 0 && p.first < nrow) unit_drop_pair_row_[p.first] = 1;
+    if (p.first >= 0 && p.first < nrow) one_opt_pair_row_[p.first] = 1;
     if (p.second >= 0 && p.second < ncol) member[p.second] = 1;
   }
   const auto& A = model.a_matrix_;
   if (!A.isColwise() || model.integrality_.empty()) return;
-  // The dominant cost class: taken from the largest cost magnitude down, a
-  // magnitude joins while it exceeds the sum of all smaller magnitudes (one
-  // unit outweighs every finer cost together); the first that does not ends
-  // the class.  A model whose largest magnitude does not exceed the sum of
-  // the others has no class.
-  std::vector<double> mags;
-  for (HighsInt j = 0; j < ncol; ++j)
-    if (model.col_cost_[j] != 0.0) mags.push_back(std::fabs(model.col_cost_[j]));
-  if (mags.empty()) return;
-  std::sort(mags.begin(), mags.end());
-  std::vector<double> below(mags.size() + 1, 0.0);
-  for (size_t k = 0; k < mags.size(); ++k) below[k + 1] = below[k] + mags[k];
-  double unit = kHighsInf;
-  for (size_t k = mags.size(); k-- > 0;) {
-    // The first column of a run of equal magnitudes decides the run.
-    if (k > 0 && mags[k - 1] == mags[k]) continue;
-    if (mags[k] > below[k] && below[k] > 0) unit = mags[k];
-    else if (below[k] > 0) break;
-  }
-  if (unit == kHighsInf) return;
   for (HighsInt j = 0; j < ncol; ++j) {
-    if (member[j] || std::fabs(model.col_cost_[j]) < unit ||
+    if (member[j] || model.col_cost_[j] == 0.0 ||
         model.integrality_[j] != HighsVarType::kInteger)
       continue;
     bool free_of_pairs = true;
     for (HighsInt k = A.start_[j]; k < A.start_[j + 1]; ++k)
-      if (unit_drop_pair_row_[A.index_[k]]) {
+      if (one_opt_pair_row_[A.index_[k]]) {
         free_of_pairs = false;
         break;
       }
-    if (free_of_pairs) unit_drop_cols_.push_back(j);
+    if (free_of_pairs) one_opt_cols_.push_back(j);
   }
-  if (unit_drop_cols_.empty()) unit_drop_pair_row_.clear();
+  if (one_opt_cols_.empty()) one_opt_pair_row_.clear();
 }
 
-bool HighsMipSolverData::unitDropCandidate(const std::vector<double>& sol,
-                                           double solobj,
-                                           std::vector<double>& dropped,
-                                           double& dropped_obj) const {
-  if (unit_drop_cols_.empty()) return false;
+bool HighsMipSolverData::candidateOneOpt(const std::vector<double>& sol,
+                                         double solobj,
+                                         std::vector<double>& moved,
+                                         double& moved_obj) const {
+  if (one_opt_cols_.empty()) return false;
   const HighsLp& model = *mipsolver.model_;
   const HighsInt nrow = model.num_row_;
   if ((HighsInt)sol.size() != model.num_col_ ||
@@ -340,7 +318,7 @@ bool HighsMipSolverData::unitDropCandidate(const std::vector<double>& sol,
                                   : model.col_upper_[j] - x;
   };
   bool movable = false;
-  for (HighsInt j : unit_drop_cols_)
+  for (HighsInt j : one_opt_cols_)
     if (room_of(j, sol[j]) >= 1.0 - feastol) {
       movable = true;
       break;
@@ -359,11 +337,11 @@ bool HighsMipSolverData::unitDropCandidate(const std::vector<double>& sol,
     }
     return act[r];
   };
-  dropped = sol;
+  moved = sol;
   double delta = 0.0;
-  for (HighsInt j : unit_drop_cols_) {
+  for (HighsInt j : one_opt_cols_) {
     const double dir = model.col_cost_[j] > 0 ? -1.0 : 1.0;
-    double room = room_of(j, dropped[j]) + feastol;
+    double room = room_of(j, moved[j]) + feastol;
     if (room < 1.0) continue;
     for (HighsInt k = A.start_[j]; k < A.start_[j + 1] && room >= 1.0; ++k) {
       const HighsInt r = A.index_[k];
@@ -379,7 +357,7 @@ bool HighsMipSolverData::unitDropCandidate(const std::vector<double>& sol,
     if (!std::isfinite(room)) continue;
     const double step = std::floor(room);
     if (step < 1.0) continue;
-    dropped[j] += dir * step;
+    moved[j] += dir * step;
     for (HighsInt k = A.start_[j]; k < A.start_[j + 1]; ++k) {
       const HighsInt r = A.index_[k];
       if (r < nrow) act[r] = activity(r) + dir * step * A.value_[k];
@@ -387,7 +365,7 @@ bool HighsMipSolverData::unitDropCandidate(const std::vector<double>& sol,
     delta += dir * step * model.col_cost_[j];
   }
   if (!(delta < 0)) return false;
-  dropped_obj = solobj + delta;
+  moved_obj = solobj + delta;
   return true;
 }
 

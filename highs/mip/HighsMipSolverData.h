@@ -612,21 +612,22 @@ struct HighsMipSolverData {
   // The guessed-cutoff sub-MIP applies: bilevel_guessed_cutoff_submip on, a
   // main MIP with integer columns and pairs.
   bool guessedCutoffApplies() const;
-  // Unit drop (HighsRootPrimal.cpp): before a candidate point is offered,
-  // every integer column of the dominant cost class that no complementarity
-  // pair holds and that is in no row of a row pair moves towards its
-  // cheaper bound as far as its rows allow.  unit_drop_cols_ lists those
-  // columns of the current presolved model (empty in sub-MIPs) and
-  // unit_drop_pair_row_ marks the rows of row pairs; setupUnitDrop rebuilds
-  // both at every runSetup.  in_unit_drop_ marks the offer of a moved point
-  // in addIncumbent, which is not moved again or counted twice.
-  std::vector<HighsInt> unit_drop_cols_;
-  std::vector<uint8_t> unit_drop_pair_row_;
-  bool in_unit_drop_ = false;
-  void setupUnitDrop();
-  bool unitDropCandidate(const std::vector<double>& sol, double solobj,
+  // Candidate one-opt (bilevel_candidate_one_opt, HighsRootPrimal.cpp):
+  // before a candidate point is offered, every integer column with an
+  // objective cost that no complementarity pair holds and that is in no row
+  // of a row pair moves towards its cheaper bound as far as its rows allow.
+  // one_opt_cols_ lists those columns of the current presolved model (empty
+  // in sub-MIPs and with the option off) and one_opt_pair_row_ marks the
+  // rows of row pairs; setupCandidateOneOpt rebuilds both at every runSetup.
+  // in_one_opt_ marks the offer of a moved point in addIncumbent, which is
+  // not moved again or counted twice.
+  std::vector<HighsInt> one_opt_cols_;
+  std::vector<uint8_t> one_opt_pair_row_;
+  bool in_one_opt_ = false;
+  void setupCandidateOneOpt();
+  bool candidateOneOpt(const std::vector<double>& sol, double solobj,
                          std::vector<double>& dropped,
-                         double& dropped_obj) const;
+                         double& moved_obj) const;
   // The ladder's row in the root Heuristics table, printed where the ladder
   // RUNS: after the chain's table, before the complementarity probe.
   void printComplementarityLnsRow(double ub_before, double secs) const;
