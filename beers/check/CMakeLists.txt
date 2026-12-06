@@ -421,17 +421,20 @@ if(BUILD_BEERS)
   # share on the trigger line.  The control turns the option off: no
   # trigger, and the stock restarts still happen, so the --forbid is not
   # vacuous.  Restarts follow node counts, so the lines do not depend on the
-  # machine's speed (the trigger comes at node 44 133, about 10 s here).
-  _beers_test(beers_interKP-400-100-4-3 "benchmark-interdiction/interKP-400-100-4-3" 40
+  # machine's speed: the trigger comes at node 44 133 (about 20 s in a
+  # release build), and a node limit of 60 000 ends the run soon after it.
+  _beers_test(beers_interKP-400-100-4-3 "benchmark-interdiction/interKP-400-100-4-3" 300
             "_miplp_restart_policy"
             --relaxation mip-lp --threads 1
             --solver-arg=--seed --solver-arg=3
+            --solver-arg=--highs-option --solver-arg=mip_max_nodes=60000
             --require "(?s)[(]unchanged[)]$.*^.pair-restart. incumbent trigger at node [0-9]+: (?-s:.*), [0-9]+ of 801 open pairs resolved, [1-9][0-9]* of them by the probe pass under the cutoff"
             --require "^  Solution status +feasible")
-  _beers_test(beers_interKP-400-100-4-3 "benchmark-interdiction/interKP-400-100-4-3" 40
+  _beers_test(beers_interKP-400-100-4-3 "benchmark-interdiction/interKP-400-100-4-3" 300
             "_miplp_restart_policy_off"
             --relaxation mip-lp --threads 1
             --solver-arg=--seed --solver-arg=3
+            --solver-arg=--highs-option --solver-arg=mip_max_nodes=60000
             --solver-arg=-o --solver-arg=bilevel_mixed_pair_restarts=off
             --require "^.pair-restart. #2 "
             --forbid  "incumbent trigger")

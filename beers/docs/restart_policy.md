@@ -265,7 +265,10 @@ tree-identical to develop and to the rule without the second sync (the
 93rd is a time-limit cell).  An assertion build ran interdiction45-3,
 interKP-400-100-4-4, weish11.dat-50 and K5050W15.KNP at `-j 3` (16 runs,
 checks at pauses on 7, two tree closes at a pause) and five `-j 1` runs
-without a failed assertion, every run Optimal at the known optimum.
+without a failed assertion, every run Optimal at the known optimum; on
+metalgearray the same build ran 16 cells at `-j 4` (checks at pauses on 4,
+one tree close at a pause) and the restart tests, the two four-thread ones
+included, again without a failed assertion.
 
 **Four threads** (`-j 4 -t 120`, every run solved in both builds, one run
 at a time on four cores): interdiction45-3 seeds 1-15 0.795 (develop's five
