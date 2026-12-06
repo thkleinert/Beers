@@ -62,14 +62,14 @@ instances, against develop a70aae8bcd:
 | general20-30-10-20-20-7 | 10 | 10 / 1.020 | 10 / 1.664 |
 
 The restricted form wins only on general20-30-10-20-20-7, plus one seed of
-general20-20-10-20-20-3 (236 -> 36 s; its other nine runs are develop's trees). On
+general20-20-10-20-20-3 (236 -> 36 s; its other nine runs keep the trees without the step). On
 general20-30-10-20-20-7 the unrestricted form moves a fine leader binary at node 0. The leader row
 then holds without its relaxing binary, so the first 4-unit point 400 097.96 becomes 300 061.96, and
 the tree starts with a 3-unit incumbent. The incumbent trigger needs an improvement of a quarter
-of the tree-start gap and never fires (0 of 10 seeds). On develop the first incumbent has 4
+of the tree-start gap and never fires (0 of 10 seeds). Without the step the first incumbent has 4
 units, a 3-unit point comes at node 2 700-3 100, and the trigger fires on 7 of 10 seeds. Tree
-size follows it: develop 0.74M-1.13M nodes with the trigger, 1.38M-1.54M without, the
-unrestricted form 1.76M-1.82M on every seed. All of these end on the optimum or within the gap,
+size follows it: without the step 0.74M-1.13M nodes with the trigger, 1.38M-1.54M without, the
+unrestricted form 1.56M-1.82M on every seed. All of these end on the optimum or within the gap,
 and the optimum as objective bound from the start gives 0.46M-0.48M nodes. The incumbent restart
 check (`restart_policy.md`) leaves these trees unchanged. Outside the family the unrestricted form moves points only on
 cvs16r128-89 and weish11.dat-100. The restriction needs its own detection for no measured gain

@@ -306,12 +306,13 @@ high, or is discarded when it does not beat the incumbent.
   general30-30-20-20-20-8 0.72 with 10 instead of 6 solved, general20-20-20-20-20-8 0.84. One
   known cost, general20-30-10-20-20-7 1.67: at node 0 the step moves a fine leader binary, which
   frees a relaxing binary, so every seed starts its tree with a 3-unit incumbent and the
-  incumbent trigger (`restart_policy.md`) has no improvement to fire on; develop's seeds where it
-  fires take 0.74M-1.13M nodes, those where it does not 1.38M-1.54M, and with the step
-  1.56M-1.82M on every seed. 20 controls from other families at three seeds: it moves points on
-  weish11.dat-100 (2 of 3 seeds, 0.79); the other runs keep develop's trees. On the 33
+  incumbent trigger (`restart_policy.md`) has no improvement to fire on. With the option off it
+  fires on 7 of 10 seeds, which take 0.74M-1.13M nodes, the others 1.38M-1.54M; with the step it
+  fires on none and every seed takes 1.56M-1.82M. 20 controls from other families at three
+  seeds: it moves points on weish11.dat-100 (2 of 3 seeds, 0.79); the other runs keep the trees
+  of the option off. On the 33
   MIPLIB-derived instances, seeds 0-2, `-t 120`, it moves points only on cvs16r128-89 (same
-  primal bound at the time limit); every run that ends solved keeps develop's tree.
+  primal bound at the time limit); every run that ends solved keeps the tree of the option off.
 
 Integer-aware heuristics for the nonzero case were measured not worth building now
 ([measured_negatives.md](measured_negatives.md#heuristics), issue #104). A leader whose integer
