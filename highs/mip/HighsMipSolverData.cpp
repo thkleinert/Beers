@@ -4166,6 +4166,7 @@ void HighsMipSolverData::runSetup() {
   // rely on complementarityRootProbe running again (it may be budget-skipped),
   // which would otherwise leave the search preferring an unrelated pair.
   compl_leverage_pairs_.clear();
+  setupUnitDrop();
 
   last_disptime = -kHighsInf;
   disptime = 0;
@@ -5541,6 +5542,16 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
   // alike (for a row pair the residual of the inequality row must be
   // complementary to its dual column).
   if (!complementarityFeasible(sol)) return false;
+  // Unit drop: the same point without the cost its rows do not need is
+  // offered first; the point as given follows when that one is not taken.
+  {
+    std::vector<double> dropped;
+    double dropped_obj;
+    if (unitDropCandidate(sol, solobj, dropped, dropped_obj) &&
+        addIncumbent(dropped, dropped_obj, solution_source, print_display_line,
+                     is_user_solution, nullptr))
+      return true;
+  }
   const bool execute_mip_solution_callback =
       !is_user_solution && !mipsolver.submip &&
       (mipsolver.callback_->user_callback

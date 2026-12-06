@@ -241,6 +241,133 @@ void HighsMipSolverData::runGuessedCutoffSubMip(HighsMipWorker& worker) {
            ub_after, mipsolver.timer_.read() - t0);
 }
 
+void HighsMipSolverData::setupUnitDrop() {
+  // UNIT DROP.  On the generalized-interdiction family each leader row has
+  // its own binary that relaxes it (coefficient -M in the row) at objective
+  // cost M = 1e5, so the objective counts relaxed rows in units of M.  The
+  // tree reaches a point that relaxes one row fewer only deep in the tree,
+  // and the leaves it reaches on the way often carry a relaxing binary at 1
+  // that their row does not need: a branching fixed it there.  Such a point
+  // costs a whole unit too much and is discarded when it does not beat the
+  // incumbent, although the same point without that unit would.
+  //
+  // So every candidate point is offered without the cost its rows do not
+  // need first: each integer column with an objective cost whose rows are no
+  // follower's (no complementarity pair holds it or one of its rows) moves
+  // towards its cheaper bound as far as its rows and bounds allow.  The
+  // follower's problem and every pair stay as they are, so the point stays
+  // feasible for the single-level model; it is offered through the ordinary
+  // acceptance (addIncumbent), which re-checks it in the original space, and
+  // the point as given follows when it is not taken.  Nothing else leaves
+  // this step.
+  //
+  // Scope: pair models with such columns.  A model without them (every
+  // lp-lp model, every model whose leader columns all enter the follower's
+  // rows) gets an empty list and is not touched.
+  unit_drop_cols_.clear();
+  unit_drop_pair_row_.clear();
+  const HighsLp& model = *mipsolver.model_;
+  const auto& bl = model.bilevel_;
+  if (bl.pairs.empty() && bl.row_pairs.empty()) return;
+  const HighsInt ncol = model.num_col_;
+  const HighsInt nrow = model.num_row_;
+  std::vector<uint8_t> member(ncol, 0);
+  for (const auto& p : bl.pairs) {
+    if (p.first >= 0 && p.first < ncol) member[p.first] = 1;
+    if (p.second >= 0 && p.second < ncol) member[p.second] = 1;
+  }
+  unit_drop_pair_row_.assign(nrow, 0);
+  for (const auto& p : bl.row_pairs) {
+    if (p.first >= 0 && p.first < nrow) unit_drop_pair_row_[p.first] = 1;
+    if (p.second >= 0 && p.second < ncol) member[p.second] = 1;
+  }
+  const auto& A = model.a_matrix_;
+  if (!A.isColwise() || model.integrality_.empty()) return;
+  for (HighsInt j = 0; j < ncol; ++j) {
+    if (member[j] || model.col_cost_[j] == 0.0 ||
+        model.integrality_[j] != HighsVarType::kInteger)
+      continue;
+    bool free_of_pairs = true;
+    for (HighsInt k = A.start_[j]; k < A.start_[j + 1]; ++k)
+      if (unit_drop_pair_row_[A.index_[k]]) {
+        free_of_pairs = false;
+        break;
+      }
+    if (free_of_pairs) unit_drop_cols_.push_back(j);
+  }
+  if (unit_drop_cols_.empty()) unit_drop_pair_row_.clear();
+}
+
+bool HighsMipSolverData::unitDropCandidate(const std::vector<double>& sol,
+                                           double solobj,
+                                           std::vector<double>& dropped,
+                                           double& dropped_obj) const {
+  if (unit_drop_cols_.empty()) return false;
+  const HighsLp& model = *mipsolver.model_;
+  const HighsInt nrow = model.num_row_;
+  if ((HighsInt)sol.size() != model.num_col_ ||
+      (HighsInt)ARstart_.size() != nrow + 1)
+    return false;
+  // Which way each column gets cheaper, and how far its bound lets it go.
+  auto room_of = [&](HighsInt j, double x) {
+    return model.col_cost_[j] > 0 ? x - model.col_lower_[j]
+                                  : model.col_upper_[j] - x;
+  };
+  bool movable = false;
+  for (HighsInt j : unit_drop_cols_)
+    if (room_of(j, sol[j]) >= 1.0 - feastol) {
+      movable = true;
+      break;
+    }
+  if (!movable) return false;
+  const auto& A = model.a_matrix_;
+  std::vector<double> act(nrow, 0.0);
+  std::vector<uint8_t> have(nrow, 0);
+  auto activity = [&](HighsInt r) {
+    if (!have[r]) {
+      double a = 0.0;
+      for (HighsInt k = ARstart_[r]; k < ARstart_[r + 1]; ++k)
+        a += ARvalue_[k] * sol[ARindex_[k]];
+      act[r] = a;
+      have[r] = 1;
+    }
+    return act[r];
+  };
+  dropped = sol;
+  double delta = 0.0;
+  for (HighsInt j : unit_drop_cols_) {
+    const double dir = model.col_cost_[j] > 0 ? -1.0 : 1.0;
+    double room = room_of(j, dropped[j]);
+    if (room < 1.0 - feastol) continue;
+    for (HighsInt k = A.start_[j]; k < A.start_[j + 1] && room >= 1.0 - feastol;
+         ++k) {
+      const HighsInt r = A.index_[k];
+      if (r >= nrow) continue;
+      const double a = dir * A.value_[k];
+      const double x = activity(r);
+      if (a > 0 && model.row_upper_[r] < kHighsInf)
+        room = std::min(room, (model.row_upper_[r] - x) / a);
+      else if (a < 0 && model.row_lower_[r] > -kHighsInf)
+        room = std::min(room, (x - model.row_lower_[r]) / -a);
+    }
+    const double step = std::floor(room + feastol);
+    if (step < 1.0) continue;
+    dropped[j] += dir * step;
+    for (HighsInt k = A.start_[j]; k < A.start_[j + 1]; ++k) {
+      const HighsInt r = A.index_[k];
+      if (r < nrow) act[r] = activity(r) + dir * step * A.value_[k];
+    }
+    delta += dir * step * model.col_cost_[j];
+  }
+  if (!(delta < 0)) return false;
+  dropped_obj = solobj + delta;
+  ++unit_drop_points_;
+  if (::beers::core::root_primal_config().log)
+    printf("[unit-drop] objective %.10g -> %.10g at node %lld\n", solobj,
+           dropped_obj, (long long)num_nodes);
+  return true;
+}
+
 // The ladder's Heuristics-table row.  Geometry is
 // KktHeuristics::print_heuristics_table's row loop: two spaces, the
 // injection marker, the 17-wide name, the objective at ten significant

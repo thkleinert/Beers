@@ -79,6 +79,15 @@ bool HighsMipWorker::addIncumbent(const std::vector<double>& sol, double solobj,
   // presolved vector with feastol and fails closed on unevaluable pairs; the
   // postsolved-space check in transformNewIntegerFeasibleSolution is not the
   // same test (review 2026-09-22 S1b; its fix gated only the shared atomics).
+  // Unit drop (HighsMipSolverData::unitDropCandidate): the point without the
+  // cost its rows do not need is buffered in its place.
+  {
+    std::vector<double> dropped;
+    double dropped_obj;
+    if (mipdata_.complementarityFeasible(sol) &&
+        mipdata_.unitDropCandidate(sol, solobj, dropped, dropped_obj))
+      return addIncumbent(dropped, dropped_obj, solution_source, rejected);
+  }
   const bool improves = solobj < upper_bound;
   if (improves && mipdata_.complementarityFeasible(sol)) {
     // Get the transformed objective and solution if required

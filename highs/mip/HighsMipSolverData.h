@@ -612,6 +612,19 @@ struct HighsMipSolverData {
   // The guessed-cutoff sub-MIP applies: bilevel_guessed_cutoff_submip on, a
   // main MIP with integer columns and pairs.
   bool guessedCutoffApplies() const;
+  // Unit drop (HighsRootPrimal.cpp): before a candidate point is offered,
+  // every integer column outside the follower's structure that has an
+  // objective cost is moved towards its cheaper bound as far as its rows
+  // allow.  unit_drop_cols_ lists those columns of the current presolved
+  // model and unit_drop_pair_row_ marks the rows of row pairs; setupUnitDrop
+  // rebuilds both at every runSetup.
+  std::vector<HighsInt> unit_drop_cols_;
+  std::vector<uint8_t> unit_drop_pair_row_;
+  mutable std::atomic<int64_t> unit_drop_points_{0};
+  void setupUnitDrop();
+  bool unitDropCandidate(const std::vector<double>& sol, double solobj,
+                         std::vector<double>& dropped,
+                         double& dropped_obj) const;
   // The ladder's row in the root Heuristics table, printed where the ladder
   // RUNS: after the chain's table, before the complementarity probe.
   void printComplementarityLnsRow(double ub_before, double secs) const;
