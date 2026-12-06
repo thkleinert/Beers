@@ -21,6 +21,41 @@ very file's predecessors.
 
 ## 1. Approaches measured and rejected
 
+### Incumbent restarts that the cutoff does not decide: the variants not shipped (2026-12-06, issue #271)
+
+**Decision: the check of the new cutoff runs only once a rebuild has come
+back byte-identical (restart_policy.md).**  Before that flag, keeping the
+tree on a cutoff that resolves under a tenth of the open pairs loses.
+metalgearray, `-r mip-lp -j 1 -t 300`, develop a70aae8bcd against each
+variant; time is the shifted geometric mean, shift 1 s, a time limit
+counted as 300 s.
+
+| variant | cells | solved develop -> variant | time ratio | where it lost |
+|---|---|---|---|---|
+| check at every trigger; a check that keeps the tree moves the trigger's reference to its incumbent | 75 | 71 -> 74 | 0.933 | weish11.dat-50 seed 1: 31 s -> time limit (the reference move left the next incumbents under a quarter of the gap until the tree weight passed 0.1) |
+| check at every trigger; the next check waits for a better incumbent | 170 | 165 -> 169 | 1.007 | plusBCPIns_15_9_4 1.92 (8 seeds), plusBCPIns_8_7_1 1.39 (8), weish11.dat-50 1.20 (10) |
+| the same check, only after an unchanged rebuild (shipped) | 211 | 204 -> 210 | 0.962 | weish11.dat-50 1.23 (20 seeds), plusBCPIns_8_9_8 1.12 (20) |
+
+* **Why the early checks lose.**  Before the first unchanged rebuild, a
+  restart the cutoff does not decide still re-runs the root's heuristics
+  under the better cutoff.  weish11.dat-50 at seed 6 finds 778 from 885 by
+  complementarity RINS at the restarted root.  plusBCPIns_15_9_4 (root
+  bound 6, the optimum) restarts on 10 -> 9 and 9 -> 8 with 0 of 336 pairs
+  resolved and ends after 27 000 nodes at seed 0; the kept tree needs
+  810 000.
+* **No prediction without the probe.**  Reduced-cost fixing on the global
+  domain, and each pair's two side bounds stored from the last root probe
+  pass, see 1 of 63 pairs on K5050W15.KNP where the restarted root's probe
+  decides 13 and closes the run.  A threshold on them skips that restart.
+* **No threshold separates the panel below a tenth.**  The interdiction45-3
+  checks resolve 0-2 of 66 open pairs (3 %, above the stock end-of-root
+  restart rate of 2.5 %); the weish11.dat-50 checks 4-9 of 72-82.  A
+  threshold between the two would be fitted to this panel.
+* **The pruned tree weight and the nodes since the tree start do not
+  separate the gains from the losses either**: interdiction45-3 gains at
+  3 900-21 800 nodes, weish11.dat-50 loses at 1 800-8 100,
+  plusBCPIns_15_9_4 goes both ways at 100-1 200.
+
 ### Restarted-root vertex: the variants not shipped (2026-11-30, issue #87)
 
 **Decision: `bilevel_mixed_pair_restarts` ships the incumbent trigger alone

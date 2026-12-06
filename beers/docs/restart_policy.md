@@ -78,8 +78,10 @@ each pause, on the synced incumbent (issue #192).  The panels below ran at
 
 * It also fires after a byte-identical rebuild.  The stall flag guards the
   level-based stock triggers, while a better incumbent is new input for the
-  probe.  On interKP-400-100-4-4 the decisive trigger comes after an
-  unchanged rebuild on 10 of 18 seeds (11 of 18 in the both-parts arm).
+  probe.  There it restarts only when that input decides something (see the
+  section on the check below, issue #271).  On interKP-400-100-4-4 the
+  decisive trigger comes after an unchanged rebuild on 10 of 18 seeds (11
+  of 18 in the both-parts arm).
 * It fires only while under 0.1 of the tree weight is pruned (0.5 on
   pure-pair models), because a mixed tree holds integer fixings and
   pseudocosts that a rebuild throws away.  **The cap 0.1 was chosen
@@ -96,6 +98,111 @@ tree-weight, restart and presolve conditions, but outside the cap of two and wit
 tree-start reference, and independently of `bilevel_mixed_pair_restarts`: on interKP-400-100-4-4 at seed 3 the last tree starts without an incumbent,
 and on K5050W15.KNP at seed 7 both incumbent restarts go to tree points above the collapse
 threshold before the sub-MIP finds 4 610.
+
+### After an unchanged rebuild the cutoff must decide something (issue #271)
+
+Once a rebuild has come back byte-identical (the stall flag), the incumbent
+trigger and the guessed-cutoff restart restart only when the new cutoff
+decides something (`incumbentCutoffDecides`).  The check counts the pairs
+that the model's bounds leave open and that the cutoff resolves: those the
+global domain has resolved, plus those one complementarity probe pass under
+the cutoff resolves on a copy of the global domain.  That pass is the one the
+restarted root would run.  The restart goes ahead when the count reaches a
+tenth of the open pairs, or when a tenth of the integer columns are fixed
+(the stock root restart's fixing rate, `percentageInactiveIntegers`).
+Otherwise the tree stays, the cap of two is not spent, and the next check
+waits for a better incumbent.  The trigger lines carry the count
+(`..., the cutoff resolves k of n open pairs`); a check that keeps the tree
+logs `[pair-restart] incumbent check at node N: ...; no restart` (or
+`guessed-cutoff check`).  Pure-pair models are unchanged.
+
+**Mechanism.**  Measured with a temporary instrumented build (not
+committed) on 15 instances at seeds 0-4, `-r mip-lp -j 1 -t 300`, develop
+a70aae8bcd.  Each incumbent-triggered restart was compared with what was
+knowable before it.
+
+* The dry probe on the global domain predicts the restarted root's probe:
+  interdiction45-3 0-2 decided sides against 0-2 at the restarted root,
+  K5050W15.KNP 13 against 13, interKP-400-100-5-5 184 and 187 against 184
+  and 187, interKP-400-100-4-4 114 and 227 against 114 and 227.  It costs
+  0.00-0.6 s per check on the panel.
+* Without the probe the prediction fails where it matters.  Reduced-cost
+  fixing on the global domain and the probe's stored side bounds see 1 of
+  63 pairs on K5050W15.KNP at 4918 and 4995 (seeds 0 and 1, guessed-cutoff
+  sub-MIP off).  There the rebuild comes back unchanged, the restarted
+  root's probe decides 13 sides, complementarity RINS finds the optimum
+  4610 at that root, and the run ends three nodes later.
+* The null restarts are the ones issue #271 describes.  On interdiction45-3
+  at seeds 0, 1, 3 and 4 the rebuild comes back unchanged and the probe
+  decides 0-2 of 66 open pairs; the restart discards 4k-22k nodes of a
+  tree that then needs 0.45M-1.8M more.  On K5050W15.KNP at seed 4 the
+  two incumbent restarts resolve 1 of 64 pairs each, and the cap is spent
+  before 4610 is found.
+* Before the first unchanged rebuild, null restarts pay on primal-driven
+  instances.  The restarted root's heuristics (complementarity RINS, the
+  lambda overlay) run under the better cutoff: weish11.dat-50 at seed 6
+  finds 778 from 885 at the restarted root.  Checking the cutoff there as
+  well lost weish11.dat-50 (1.20 over 10 seeds) and plusBCPIns_15_9_4
+  (1.92 over 8), so the check waits for the stall flag
+  ([measured_negatives.md](measured_negatives.md)).  After the stall flag,
+  keeping the tree won on interdiction45-3, K5050W15.KNP, BCPIns_10_9_1
+  and general20-20-20-20-20-10.
+
+**Panel** (metalgearray, `-r mip-lp -j 1 -t 300`, at most eleven solver
+threads of these runs on the machine, develop a70aae8bcd against the branch;
+time is the shifted geometric mean, shift 1 s, a time limit counted as
+300 s):
+
+| set | cells | solved develop -> branch | time ratio | tree-identical |
+|---|---|---|---|---|
+| 15 trigger instances, seeds 0-4 | 75 | 71 -> 75 | 0.922 | 62 |
+| 20 controls, seeds 0-2 | 60 | 59 -> 59 | 0.998 | 57 |
+| further seeds of 10 instances | 76 | 74 -> 76 | 0.977 | 46 |
+| all | 211 | 204 -> 210 | 0.962 | 165 |
+
+| instance (seeds) | solved develop -> branch | time ratio |
+|---|---|---|
+| interdiction45-3 (10) | 5 -> 10 | 0.650 |
+| K5050W15.KNP (15) | 14 -> 15 | 0.768 |
+| plusBCPIns_15_9_4 (10) | 10 -> 10 | 0.722 |
+| BCPIns_10_9_1.txt_trad.txt_K10 (10) | 10 -> 10 | 0.863 |
+| general20-20-20-20-20-10 (10) | 10 -> 10 | 0.900 |
+| milp_30_30_30_2310_5_25 (10) | 10 -> 10 | 1.025 |
+| plusBCPIns_8_9_8 (20) | 20 -> 20 | 1.119 |
+| weish11.dat-50 (20) | 20 -> 20 | 1.227 |
+
+* **The cost: weish11.dat-50**, every seed solved, 1.23 over 20 seeds.  Its
+  stalled checks resolve 4-8 of 79-82 open pairs, just under a tenth, and
+  the tree develop restarts finds better incumbents sooner (seed 11: 685
+  within 3 600 nodes of the restart; 10 s -> 93 s, seed 19: 28 s -> 77 s).
+  plusBCPIns_8_9_8 is mixed, 0.92 at seeds 0-4, 1.25 at seeds 5-9 and 1.15
+  at seeds 10-19, on runs of 0.3-10 s.
+* Every cell without a check is tree-identical to develop except three
+  milp_30_30_30_2310_5_25 cells and one time-limit cell.  On milp_30 a
+  check decides and the restart goes ahead, and the trees part after it:
+  the probe pass on the copy also reaches shared state that the restarted
+  tree reads, the clique table and the implication store
+  (`HighsDomain::changeBound` derives the implications of a binary it
+  fixes).
+* interKP-400-100-4-4, interKP-400-100-5-5, K5050W12.KNP, mod010-0.100000
+  and lseu-0.900000: every cell identical.  Their triggers come before an
+  unchanged rebuild, or the check after one finds a fifth or more of the
+  open pairs resolved or a tenth or more of the integer columns fixed.
+* No objective disagreement.  `-r lp-lp` (6 instances) and the literature
+  preset under `-r mip-lp` (6 instances, 200 000 node limit) are identical
+  to develop in status, bounds, nodes and LP iterations.
+
+**Four threads** (interdiction45-3, `-j 4 -t 120`, seeds 1-15, one run at a
+time on four cores): every run solved in both builds, time ratio 0.777.
+develop's trigger restarts on 13 of 15 seeds.  With the check the trigger
+restarts on 2 seeds and keeps the tree on 12 (its checks resolve 0-3 of
+64-67 open pairs), and the five slowest develop runs (89-108 s) take
+23-74 s.
+One seed loses: 11, 5 s -> 71 s, where develop's restart is a lucky draw.
+At four threads the wins of the trigger stay: weish11.dat-50 1.00 and
+interKP-400-100-4-4 1.04 over seeds 1-8 (`-t 120`, every run solved), with
+one check that kept the tree (weish11.dat-50 seed 6); the rest is the
+spread of the asynchronous tree.
 
 A first version also held back every stock tree restart until an incumbent
 existed.  It solved more interKP-400-100-4-4 seeds, but cost on models that
@@ -315,5 +422,6 @@ compl_probe_rearm_ decision uses), restartAllowed() returns false: a restart
 that changed nothing shows that further level-triggered rebuilds from this
 state are dry. A better incumbent does change the state (a new cutoff for
 the probe), so the incumbent trigger of pair models with integer columns
-restarts past the flag (bilevel_mixed_pair_restarts). Pair-free models keep
+restarts past the flag (bilevel_mixed_pair_restarts) when the new cutoff
+decides something (issue #271). Pair-free models keep
 stock behavior.
