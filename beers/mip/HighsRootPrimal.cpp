@@ -251,10 +251,13 @@ void HighsMipSolverData::setupUnitDrop() {
   // costs a whole unit too much and is discarded when it does not beat the
   // incumbent, although the same point without that unit would.
   //
-  // So every candidate point is offered without the cost its rows do not
-  // need first: each integer column with an objective cost whose rows are no
-  // follower's (no complementarity pair holds it or one of its rows) moves
-  // towards its cheaper bound as far as its rows and bounds allow.  The
+  // So every candidate point is offered without the units its rows do not
+  // need first: each integer column of the dominant cost class (below) that
+  // no complementarity pair holds, in no row of a row pair, moves towards
+  // its cheaper bound as far as its rows and bounds allow.  Fine-cost
+  // columns stay as they are: moving them changes which equally good points
+  // the tree keeps, which on the family's instances without a relaxed row
+  // only reshuffles the tree (measured in heuristics.md).  The
   // follower's problem and every pair stay as they are, so the point stays
   // feasible for the single-level model; it is offered through the ordinary
   // acceptance (addIncumbent), which re-checks it in the original space, and
@@ -262,8 +265,9 @@ void HighsMipSolverData::setupUnitDrop() {
   // this step.
   //
   // Scope: pair models with such columns.  A model without them (every
-  // lp-lp model, every model whose leader columns all enter the follower's
-  // rows) gets an empty list and is not touched.
+  // lp-lp model, every model without a dominant cost class, every model
+  // whose leader columns all enter the follower's rows) gets an empty list
+  // and is not touched.
   unit_drop_cols_.clear();
   unit_drop_pair_row_.clear();
   const HighsLp& model = *mipsolver.model_;
@@ -283,11 +287,11 @@ void HighsMipSolverData::setupUnitDrop() {
   }
   const auto& A = model.a_matrix_;
   if (!A.isColwise() || model.integrality_.empty()) return;
-  // The unit: the costs split into a top class and the rest, and the
-  // (kUnitDominance: ten times)
-  // smallest top cost outweighs all other costs together.  The top class is
-  // found from the largest cost down: it grows while the next smaller
-  // magnitude still outweighs the sum of all magnitudes below it.
+  // The unit: the cost magnitudes split into a top class and the rest, and
+  // the smallest top magnitude is more than kUnitDominance times the sum of
+  // all magnitudes below it.  The class is found from the largest magnitude
+  // down and grows while the next smaller one still dominates in this sense;
+  // a model whose largest magnitude does not dominate has no unit.
   constexpr double kUnitDominance = 10.0;
   std::vector<double> mags;
   for (HighsInt j = 0; j < ncol; ++j)
