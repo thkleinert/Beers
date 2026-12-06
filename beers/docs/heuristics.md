@@ -281,29 +281,37 @@ not beat the incumbent.
 
 - **The step.** Before any candidate point is offered (both incumbent funnels, every source),
   each integer column of the dominant cost class that no complementarity pair holds and that is
-  in no row of a row pair moves towards its cheaper bound as far as its rows and its bounds
-  allow. The dominant cost class: the cost magnitudes split into a top class whose smallest
-  magnitude exceeds ten times the sum of all magnitudes below it; a model whose largest
-  magnitude does not dominate has none. The class and the column list are derived from the
-  presolved model at every setup.
+  in no row of a row pair moves towards its cheaper bound as far as its rows (within the
+  feasibility tolerance) and its bounds allow. The dominant cost class is taken from the largest
+  cost magnitude down: a magnitude joins while it exceeds the sum of all smaller magnitudes, and
+  the first that does not ends the class; a model whose largest magnitude does not exceed the sum
+  of the others has none. Columns and class come from the presolved model at every setup; a
+  sub-MIP has an empty list, its points are moved where the main solve receives them.
 - **Soundness.** The moved point keeps the follower's problem and every pair as they are, so
   it stays feasible for the single-level model when its rows hold; it is offered through the
   ordinary acceptance (`addIncumbent`), which re-checks it in the original space. When the
   acceptance rejects it, the point as given is offered after it (`-V` logs `[unit-drop] ...
-  rejected by the acceptance`). Nothing else leaves the step.
-- **Scope.** An offline scan of the 434 instances finds a dominant class with such columns on
-  the 45 generalized-interdiction instances only. Every other model, and every `-r lp-lp`
-  model, gets an empty column list and its tree is untouched.
+  rejected by the acceptance`). At `-j >= 2` a worker buffers the moved point and the point as
+  given behind it, and the acceptance at the next sync takes the second when it rejects the
+  first. Nothing else leaves the step.
+- **Scope.** An offline scan of the 434 instance files finds the class with such columns on the
+  45 generalized-interdiction instances only. Every other model, and every `-r lp-lp` model,
+  gets an empty column list and its tree is untouched.
 - **Fine costs stay.** Moving every costed integer column outside the pairs (a plain one-opt)
-  also fires on fine costs of 33 more instances of the 434 and on the generalized instances
-  without a relaxed row; there it only changes which of nearly equal points the tree keeps:
-  general20-30-10-20-20-7 1.45, general20-20-10-20-20-3 1.39 against develop over seeds 0-4,
-  where the dominant class leaves the first untouched and drops once on the second (0.98, 0.68).
+  gains nothing measured beyond the class: on the 33 other instances of the 434 where it could
+  act it moves a point on cvs16r128-89 (same bounds at the time limit) and on weish11.dat-100
+  (one seed of three faster), and on the generalized instances without general20-30-10-20-20-7
+  it is 0.863 of develop against the class's 0.880 (seven instances, ten seeds). On
+  general20-30-10-20-20-7 it costs 1.66: at node 0 it moves a fine binary, which frees a
+  relaxing one, so every seed starts its tree with a 3-unit incumbent. The incumbent trigger
+  (`restart_policy.md`) then has no improvement to fire on; develop's seeds where it fires take
+  0.74M-1.13M nodes, those where it does not 1.38M-1.54M, and the one-opt 1.76M-1.82M on every
+  seed.
 - **Measured** (`-r mip-lp -j 1 -t 300`, seeds 0-9, nine generalized-interdiction instances
-  that carry the seed swing): 85 of 90 solved against 81, shifted geometric mean 0.869 of
-  develop; general30-30-20-20-20-8 0.695, general30-30-30-20-20-5 5 -> 7 solved. 20 controls
-  from other families at three seeds make no drop and keep develop's trees (118 of 118 runs
-  with develop's nodes and LP iterations).
+  that carry the seed swing): 84 of 90 solved against 81, shifted geometric mean 0.891 of
+  develop; general30-30-20-20-20-8 0.714, general20-30-20-20-20-8 and general30-30-30-20-20-5
+  one more solve each. 54 runs without a drop keep develop's nodes and LP iterations; 20 controls
+  from other families at three seeds make no drop and keep develop's trees (60 of 60 runs).
 
 Integer-aware heuristics for the nonzero case were measured not worth building now
 ([measured_negatives.md](measured_negatives.md#heuristics), issue #104). A leader whose integer
