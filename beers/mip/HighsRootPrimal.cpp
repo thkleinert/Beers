@@ -283,8 +283,29 @@ void HighsMipSolverData::setupUnitDrop() {
   }
   const auto& A = model.a_matrix_;
   if (!A.isColwise() || model.integrality_.empty()) return;
+  // The unit: the costs split into a top class and the rest, and the
+  // (kUnitDominance: ten times)
+  // smallest top cost outweighs all other costs together.  The top class is
+  // found from the largest cost down: it grows while the next smaller
+  // magnitude still outweighs the sum of all magnitudes below it.
+  constexpr double kUnitDominance = 10.0;
+  std::vector<double> mags;
+  for (HighsInt j = 0; j < ncol; ++j)
+    if (model.col_cost_[j] != 0.0) mags.push_back(std::fabs(model.col_cost_[j]));
+  if (mags.empty()) return;
+  std::sort(mags.begin(), mags.end());
+  std::vector<double> below(mags.size() + 1, 0.0);
+  for (size_t k = 0; k < mags.size(); ++k) below[k + 1] = below[k] + mags[k];
+  double unit = kHighsInf;
+  for (size_t k = mags.size(); k-- > 0;) {
+    // The first column of a run of equal magnitudes decides the run.
+    if (k > 0 && mags[k - 1] == mags[k]) continue;
+    if (mags[k] > kUnitDominance * below[k] && below[k] > 0) unit = mags[k];
+    else if (below[k] > 0) break;
+  }
+  if (unit == kHighsInf) return;
   for (HighsInt j = 0; j < ncol; ++j) {
-    if (member[j] || model.col_cost_[j] == 0.0 ||
+    if (member[j] || std::fabs(model.col_cost_[j]) < unit ||
         model.integrality_[j] != HighsVarType::kInteger)
       continue;
     bool free_of_pairs = true;

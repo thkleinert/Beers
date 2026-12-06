@@ -5547,10 +5547,16 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
   {
     std::vector<double> dropped;
     double dropped_obj;
-    if (unitDropCandidate(sol, solobj, dropped, dropped_obj) &&
-        addIncumbent(dropped, dropped_obj, solution_source, print_display_line,
-                     is_user_solution, nullptr))
-      return true;
+    if (unitDropCandidate(sol, solobj, dropped, dropped_obj)) {
+      bool dropped_rejected = false;
+      if (addIncumbent(dropped, dropped_obj, solution_source,
+                       print_display_line, is_user_solution, &dropped_rejected))
+        return true;
+      if (dropped_rejected && ::beers::core::root_primal_config().log)
+        printf("[unit-drop] objective %.10g rejected by the acceptance, the "
+               "point as given (%.10g) follows\n",
+               dropped_obj, solobj);
+    }
   }
   const bool execute_mip_solution_callback =
       !is_user_solution && !mipsolver.submip &&
