@@ -1020,6 +1020,10 @@ struct HighsMipSolverData {
     bool seed_pseudocost = false;
     // Scan the row-pair loop at all.
     bool do_row_pairs = true;
+    // The caller only counts what the pass decides and discards its
+    // domain, so row pins are made on it while the tree is open as well
+    // (incumbentCutoffDecides).
+    bool count_only = false;
     // Row-pair indices this pass scans, in this order (nullptr = every row
     // pair in index order).  The parallel root probe hands each worker a
     // round-robin slice: on the xu / interKP / bmilplib families the row
@@ -1199,8 +1203,26 @@ struct HighsMipSolverData {
   // integer columns takes the same trigger under mixedPairRestartPolicy(), in
   // the serial and the asynchronous tree.
   // `ref_ub` / `ref_lb` = upper_bound / lower_bound when this tree started
-  // (both frozen, so the yardstick does not shrink as the dual bound rises).
+  // (both frozen, so the yardstick does not shrink as the dual bound rises),
+  // or, on a model with integer columns, at the last check whose cutoff
+  // decided too little to restart (incumbentCutoffDecides).
   bool pairIncumbentRestartDue(double ref_ub, double ref_lb) const;
+  // Whether the cutoff decides something on a pair model with integer
+  // columns, checked before its incumbent or guessed-cutoff restart: the
+  // pairs the model's bounds leave open that the cutoff resolves -- on a
+  // copy of the global domain, after one complementarity probe pass under
+  // the cutoff -- make up kRestartDecidedPercent of them, or the global
+  // domain has fixed that share of the integer columns
+  // (percentageInactiveIntegers).  A restart throws the tree away; when the
+  // rebuild and its probe would decide less, the tree stays.  Sets
+  // cutoff_decided_pairs_ and cutoff_open_pairs_ for the log line.
+  // (measurements: docs/restart_policy.md, issue #271)
+  bool incumbentCutoffDecides();
+  // The stock root restart's fixing rate, in percent
+  // (percentageInactiveIntegers), applied to the pairs as well.
+  static constexpr double kRestartDecidedPercent = 10.0;
+  HighsInt cutoff_decided_pairs_ = 0;
+  HighsInt cutoff_open_pairs_ = 0;
   void performRestart();
   bool checkSolution(const std::vector<double>& solution) const;
   // One complementarity pair evaluated at a column solution (see

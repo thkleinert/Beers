@@ -841,9 +841,48 @@ bool HighsTreeSearchDriver::parallelArmed() {
 
 bool HighsTreeSearchDriver::run() {
   // Incumbent and dual bound at tree start: references for the incumbent
-  // restart (pairIncumbentRestartDue) of pure-pair and mixed models.
-  const double pair_restart_ref_ub = mipdata_->upper_bound;
-  const double pair_restart_ref_lb = mipdata_->lower_bound;
+  // restart (pairIncumbentRestartDue) of pure-pair and mixed models.  On a
+  // model with integer columns a check that does not restart moves them to
+  // its incumbent and dual bound (cutoffDecides below).
+  double pair_restart_ref_ub = mipdata_->upper_bound;
+  double pair_restart_ref_lb = mipdata_->lower_bound;
+  // Report in the user's objective sense (the MIP core minimizes).
+  const double log_sgn =
+      mip_.orig_model_->sense_ == ObjSense::kMaximize ? -1.0 : 1.0;
+  // What the new cutoff decides, for the trigger lines of a model with
+  // integer columns (empty for pure-pair models).
+  auto decidedText = [&]() -> std::string {
+    if (mipdata_->isPurePairModel()) return std::string();
+    char buf[160];
+    if (mipdata_->cutoff_open_pairs_ == 0 &&
+        mipdata_->cutoff_decided_pairs_ == 0)
+      std::snprintf(buf, sizeof buf, ", %.1f%% of the integer columns fixed",
+                    mipdata_->percentageInactiveIntegers());
+    else
+      std::snprintf(buf, sizeof buf,
+                    ", the cutoff resolves %d of %d open pairs",
+                    (int)mipdata_->cutoff_decided_pairs_,
+                    (int)mipdata_->cutoff_open_pairs_);
+    return std::string(buf);
+  };
+  // On a model with integer columns both restarts below also need the new
+  // cutoff to decide something (incumbentCutoffDecides, issue #271).  A
+  // check that finds it does not keeps the tree, spends no restart of the
+  // cap and moves the trigger's reference to this incumbent and dual bound,
+  // so the next check waits for a quarter of the gap that is left.
+  auto cutoffDecides = [&](const char* trigger) {
+    if (mipdata_->isPurePairModel() || mipdata_->incumbentCutoffDecides())
+      return true;
+    highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+                 "[pair-restart] %s check at node %lld: incumbent %.10g, "
+                 "pruned tree weight %.3f%s; no restart\n",
+                 trigger, (long long)mipdata_->num_nodes,
+                 log_sgn * (mipdata_->upper_bound + mip_.model_->offset_),
+                 double(mipdata_->pruned_treeweight), decidedText().c_str());
+    pair_restart_ref_ub = mipdata_->upper_bound;
+    pair_restart_ref_lb = mipdata_->lower_bound;
+    return false;
+  };
   // The incumbent-triggered restart (pairIncumbentRestartDue): whether it is
   // due, with its log line and count when it is.  The serial tree checks it
   // for pure-pair and mixed models alike.  The asynchronous tree checks it
@@ -858,34 +897,32 @@ bool HighsTreeSearchDriver::run() {
   // asynchronous tree also when bilevel_mixed_pair_restarts is off.
   auto incumbentRestartDue = [&]() {
     if (mipdata_->consumeGuessedCutoffRestart()) {
-      const double sgn =
-          mip_.orig_model_->sense_ == ObjSense::kMaximize ? -1.0 : 1.0;
+      if (!cutoffDecides("guessed-cutoff")) return false;
       highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
                    "[pair-restart] guessed-cutoff trigger at node %lld: "
-                   "incumbent %.10g, pruned tree weight %.3f\n",
+                   "incumbent %.10g, pruned tree weight %.3f%s\n",
                    (long long)mipdata_->num_nodes,
-                   sgn * (mipdata_->upper_bound + mip_.model_->offset_),
-                   double(mipdata_->pruned_treeweight));
+                   log_sgn * (mipdata_->upper_bound + mip_.model_->offset_),
+                   double(mipdata_->pruned_treeweight),
+                   decidedText().c_str());
       return true;
     }
     if (!mipdata_->pairIncumbentRestartDue(pair_restart_ref_ub,
                                            pair_restart_ref_lb))
       return false;
-    // Report in the user's objective sense (the MIP core minimizes).
-    const double sgn =
-        mip_.orig_model_->sense_ == ObjSense::kMaximize ? -1.0 : 1.0;
+    const double ref_ub = pair_restart_ref_ub;
+    const double ref_lb = pair_restart_ref_lb;
+    if (!cutoffDecides("incumbent")) return false;
     const double off = mip_.model_->offset_;
     highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
                  "[pair-restart] incumbent trigger at node %lld: %.10g -> "
                  "%.10g (%.1f%% of the tree-start gap to %.10g), pruned "
-                 "tree weight %.3f\n",
-                 (long long)mipdata_->num_nodes,
-                 sgn * (pair_restart_ref_ub + off),
-                 sgn * (mipdata_->upper_bound + off),
-                 100.0 * (pair_restart_ref_ub - mipdata_->upper_bound) /
-                     (pair_restart_ref_ub - pair_restart_ref_lb),
-                 sgn * (pair_restart_ref_lb + off),
-                 double(mipdata_->pruned_treeweight));
+                 "tree weight %.3f%s\n",
+                 (long long)mipdata_->num_nodes, log_sgn * (ref_ub + off),
+                 log_sgn * (mipdata_->upper_bound + off),
+                 100.0 * (ref_ub - mipdata_->upper_bound) / (ref_ub - ref_lb),
+                 log_sgn * (ref_lb + off), double(mipdata_->pruned_treeweight),
+                 decidedText().c_str());
     ++mipdata_->pair_inc_restarts_;
     return true;
   };

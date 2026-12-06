@@ -2537,7 +2537,8 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   // Valid for any restriction of the LP the duals came from -- the forced
   // LPs are restrictions of it.
   const bool allow_row_pins_rc =
-      do_row_pairs && num_nodes == num_nodes_before_run;
+      do_row_pairs &&
+      (num_nodes == num_nodes_before_run || config.count_only);
   auto redcostFix = [&](const std::vector<LpBasisStatus>& cst,
                         const std::vector<double>& cval,
                         const std::vector<double>& cdual,
@@ -2846,9 +2847,11 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   openTailWindow();
   // Row-pin decisions change global ROW bounds and are applied directly to
   // the live domain, so they are only made while the tree is empty (every
-  // probe pass runs then; the guard states the invariant).
+  // probe pass runs then; the guard states the invariant), or when the
+  // caller discards the domain (count_only).
   const bool allow_row_pins =
-      do_row_pairs && num_nodes == num_nodes_before_run;
+      do_row_pairs &&
+      (num_nodes == num_nodes_before_run || config.count_only);
   size_t missA_r = 0, missB_r = 0;      // row-loop per-side consecutive misses
   bool abortA_r = false, abortB_r = false;
   IdleShadow shA_r, shB_r;
@@ -5152,6 +5155,98 @@ bool HighsMipSolverData::pairIncumbentRestartDue(double ref_ub,
   const double gap = ref_ub - ref_lb;
   if (!(gap > 0) || gap == kHighsInf) return false;
   return ref_ub - upper_bound >= kIncumbentRestartGapShare * gap;
+}
+
+// Whether pair p (the flat index space of numComplementarityPairs: column
+// pairs first, then row pairs) is resolved under the given bounds: its
+// primal member pinned at the reference bound, or its dual at zero.  The
+// same tests the probe uses to skip a pair.
+static bool pairResolvedUnder(const HighsLp& model, size_t p,
+                              const std::vector<double>& col_lower,
+                              const std::vector<double>& col_upper,
+                              const std::vector<double>& row_lower,
+                              const std::vector<double>& row_upper,
+                              double feastol) {
+  const auto& pairs = model.bilevel_.pairs;
+  if (p < pairs.size()) {
+    const auto& pr = pairs[p];
+    if (col_upper[pr.second] <= feastol) return true;
+    return pr.at_upper ? col_lower[pr.first] >= pr.bound_val - feastol
+                       : col_upper[pr.first] <= pr.bound_val + feastol;
+  }
+  const auto& rp = model.bilevel_.row_pairs[p - pairs.size()];
+  if (col_upper[rp.second] <= feastol) return true;
+  return rp.at_upper ? row_lower[rp.first] >= rp.bound_val - feastol
+                     : row_upper[rp.first] <= rp.bound_val + feastol;
+}
+
+// Issue #271.  The incumbent trigger fires on a share of the gap; whether
+// the new cutoff changes the model is a separate question.  A restart whose
+// rebuild comes back unchanged and whose probe decides at most two sides
+// throws the tree away for nothing (interdiction45-3 -r mip-lp, seeds 0, 1,
+// 3 and 4: 0-2 of 66 open pairs, 14k-31k nodes discarded, 0.45M-1.8M nodes
+// after it).  The collapses the trigger exists for resolve far more: 13 of
+// 63 open pairs on K5050W15.KNP, 114-227 of 584-801 on the interKP family.  The probe pass below is the one the
+// restarted root would run, on the current global domain instead of the
+// rebuilt model; on the panel its decision count matched the restarted
+// probe's within a few sides.  It costs what a root pass costs (0.00-0.6 s
+// on the panel), once per trigger check: a check that does not restart
+// moves the trigger's reference to its incumbent.
+bool HighsMipSolverData::incumbentCutoffDecides() {
+  cutoff_decided_pairs_ = 0;
+  cutoff_open_pairs_ = 0;
+  if (percentageInactiveIntegers() >= kRestartDecidedPercent) return true;
+  const HighsLp& model = *mipsolver.model_;
+  const size_t num_pairs =
+      model.bilevel_.pairs.size() + model.bilevel_.row_pairs.size();
+  std::vector<size_t> open;
+  open.reserve(num_pairs);
+  for (size_t p = 0; p < num_pairs; ++p)
+    if (!pairResolvedUnder(model, p, model.col_lower_, model.col_upper_,
+                           model.row_lower_, model.row_upper_, feastol))
+      open.push_back(p);
+  cutoff_open_pairs_ = (HighsInt)open.size();
+  if (open.empty()) return false;
+  const double needed = 0.01 * kRestartDecidedPercent * double(open.size());
+  HighsDomain dom(getDomain());
+  auto countResolved = [&]() {
+    HighsInt n = 0;
+    for (size_t p : open)
+      if (pairResolvedUnder(model, p, dom.col_lower_, dom.col_upper_,
+                            dom.row_lower_, dom.row_upper_, feastol))
+        ++n;
+    return n;
+  };
+  cutoff_decided_pairs_ = countResolved();
+  if (cutoff_decided_pairs_ >= needed) return true;
+  // The restarted root probes only under bilevel_root_probing; without it
+  // the rebuild sees the global domain alone.  Without a probe LP the pass
+  // propagates only, as the root probe does.
+  if (!mipsolver.options_mip_->bilevel_root_probing ||
+      upper_limit == kHighsInf)
+    return false;
+  if (complprobelp) complprobelp->setObjectiveLimit(upper_limit);
+  const std::vector<size_t> order = complementarityProbeOrder();
+  std::atomic<bool> no_cancel{false};
+  std::vector<HighsDomainChange> decisions;
+  ProbePassConfig cfg;
+  cfg.count_only = true;
+  cfg.deadline = mipsolver.options_mip_->time_limit;
+  const bool proved =
+      probePass(dom, complprobelp ? complprobelp.get() : nullptr, upper_limit, order,
+                complProbeStallLimit(num_pairs), no_cancel, decisions, cfg,
+                ProbePassOutputs());
+  if (proved || dom.infeasible()) {
+    cutoff_decided_pairs_ = cutoff_open_pairs_;
+    return true;
+  }
+  if (!decisions.empty()) dom.propagate();
+  if (dom.infeasible()) {
+    cutoff_decided_pairs_ = cutoff_open_pairs_;
+    return true;
+  }
+  cutoff_decided_pairs_ = countResolved();
+  return cutoff_decided_pairs_ >= needed;
 }
 
 bool HighsMipSolverData::guessedCutoffApplies() const {
