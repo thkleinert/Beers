@@ -27,13 +27,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
-- Under `-r mip-lp`, once a rebuild has come back unchanged, a pair model
-  with integer columns restarts on a better incumbent only when the new
-  cutoff resolves a tenth of its open pairs (counted by one probe pass on a
-  copy of the global domain) or a tenth of its integer columns are fixed;
-  otherwise it keeps the tree and spends no restart of its two
-  (interdiction45-3 solves 10 of 10 seeds instead of 5; weish11.dat-50 is
-  1.23x slower) (#271).
+- Under `-r mip-lp`, once a rebuild has come back unchanged, the incumbent
+  restart and the guessed-cutoff restart of a pair model with integer
+  columns go ahead only when the better incumbent's cutoff decides
+  something (a tenth of the open pairs resolved, counted with one probe
+  pass) or the global domain has moved past the model's bounds; otherwise
+  the tree keeps the pass's column fixings, and a pass that proves the
+  incumbent optimal ends the solve (interdiction45-3 solves 10 of 10 seeds
+  instead of 5) (#282).
 
 ### Fixed
 

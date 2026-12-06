@@ -311,10 +311,13 @@ The trigger passes the stall flag that blocks the stock vote after a
 byte-identical rebuild, so a model whose rebuilds came back unchanged
 still restarts once the tree finds a far better incumbent (weish11.dat-50
 under `-r mip-lp -j 4` otherwise stays on the weak model for millions of
-nodes), provided the new cutoff decides something.  That check runs at
-the pause on the main thread, with the other workers parked: one
-complementarity probe pass on a copy of the global domain
-([restart_policy.md](restart_policy.md), issue #271).  Pure-pair models stay without it here (rejected list below).
+nodes), provided the incumbent's cutoff decides something.  That check
+runs at the pause on the main thread, with the other workers parked: one
+complementarity probe pass on a copy of the global domain, whose column
+decisions enter the master domain when the tree is kept, and a pass that
+proves the incumbent optimal ends the tree like an infeasible domain
+([restart_policy.md](restart_policy.md), issue #271).  Its log line says
+`at a pause`.  Pure-pair models stay without it here (rejected list below).
 ctest `beers_interKP-400-100-5-5_miplp_j4_incumbent_restart`.
 
 *The guessed-cutoff sub-MIP's restart request* (`bilevel_guessed_cutoff_submip`,
