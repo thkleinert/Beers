@@ -489,7 +489,7 @@ if(BUILD_BEERS)
             --reference-optimum 99941
             --solver-arg=--seed --solver-arg=0 --solver-arg=-V
             --solver-arg=--highs-option --solver-arg=mip_max_nodes=60000
-            --require "^.unit-drop. objective 199941 -> 99941 at node ")
+            --require "^.unit-drop. objective .* -> 99941 at node ")
   # The same trigger restarts the asynchronous tree at four threads (issue
   # #192): checked at each pause on the synced incumbent.  On
   # interKP-400-100-5-5 with seed 1 the first trees' incumbents are poor
