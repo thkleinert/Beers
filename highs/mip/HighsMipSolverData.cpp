@@ -2847,8 +2847,8 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   openTailWindow();
   // Row-pin decisions change global ROW bounds and are applied directly to
   // the live domain, so they are only made while the tree is empty (every
-  // probe pass runs then; the guard states the invariant), or when the
-  // caller discards the domain (count_only).
+  // probe pass runs then; the guard states the invariant), or in a
+  // count_only pass, whose row pins stay in the caller's copy of the domain.
   const bool allow_row_pins =
       do_row_pairs &&
       (num_nodes == num_nodes_before_run || config.count_only);
@@ -3254,7 +3254,8 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
   const bool det_budget = ::beers::core::det_effort() &&
                          mipsolver.model_->bilevel_.from_bilevel_driver();
   const double pass_spent = det_budget ? complprobeeffort_ : complprobetime;
-  const double total_spent = det_budget ? root_probe_effort_ : root_probe_time_;
+  const double total_spent =
+      det_budget ? root_probe_effort_ : root_probe_time_ + cutoff_check_wall_;
   // Cumulative admission budget across probe passes: deterministic LP and
   // propagation work for bilevel Det1, wall seconds otherwise. Probing re-fires on incumbent improvements while the
   // tree is empty (root processing, post-restart), and a single
@@ -5236,8 +5237,8 @@ bool HighsMipSolverData::incumbentCutoffDecides() {
     return false;
   const bool det_budget = ::beers::core::det_effort() &&
                           mipsolver.model_->bilevel_.from_bilevel_driver();
-  if ((det_budget ? root_probe_effort_ : root_probe_time_) >=
-      kComplProbeBudget)
+  if ((det_budget ? root_probe_effort_
+                  : root_probe_time_ + cutoff_check_wall_) >= kComplProbeBudget)
     return true;
   const double t0 = mipsolver.timer_.read();
   const double lp_work0 = complprobelp ? complprobelp->effort() : 0.0;
@@ -5257,8 +5258,11 @@ bool HighsMipSolverData::incumbentCutoffDecides() {
         ((complprobelp ? complprobelp->effort() - lp_work0 : 0.0) +
          double(dom.getPropWork() - prop_work0)) /
         ::beers::core::det_ticks_per_sec();
+  // The wall time stays out of root_probe_time_ (the report's root line):
+  // the pass runs in the tree.  It counts against the wall budget through
+  // cutoff_check_wall_.
   cutoff_check_time_ = mipsolver.timer_.read() - t0;
-  root_probe_time_ += cutoff_check_time_;
+  cutoff_check_wall_ += cutoff_check_time_;
   if (!proved && !dom.infeasible() && !cutoff_check_decisions_.empty())
     dom.propagate();
   if (proved || dom.infeasible()) {

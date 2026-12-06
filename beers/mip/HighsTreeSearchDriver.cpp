@@ -863,15 +863,33 @@ bool HighsTreeSearchDriver::run() {
   // (the serial tree and the asynchronous tree's pre-phase), " at a pause"
   // in the asynchronous tree.
   const char* check_site = "";
+  // Set by a check that touched the global domain (its probe pass, the
+  // decisions it applies), so the caller re-syncs the domain copies, and by
+  // a check that closed the tree.
+  bool check_touched_domain = false;
+  bool check_closed_tree = false;
   auto cutoffDecides = [&](const char* trigger) {
     decided.clear();
-    if (mipdata_->isPurePairModel() || !mipdata_->cutoffCheckApplies())
+    check_touched_domain = false;
+    check_closed_tree = false;
+    if (mipdata_->isPurePairModel() || !mipdata_->restart_sig_stalled_)
       return true;
+    char buf[200];
+    if (!mipdata_->cutoffCheckApplies()) {
+      std::snprintf(buf, sizeof buf,
+                    ", no check: %d of %d columns tightened since the "
+                    "unchanged rebuild",
+                    (int)mipdata_->cutoff_tightened_cols_,
+                    (int)mip_.model_->num_col_);
+      decided = buf;
+      return true;
+    }
     // The check's probe LP can accept a better incumbent during its pass;
     // that one has not been checked.
     const double checked_ub = mipdata_->upper_bound;
     const bool decides = mipdata_->incumbentCutoffDecides();
-    char buf[200];
+    const bool ran_pass = mipdata_->cutoff_check_time_ >= 0.0;
+    check_touched_domain = ran_pass;
     if (mipdata_->cutoff_open_pairs_ < 0)
       std::snprintf(buf, sizeof buf, ", %.1f%% of the integer columns fixed",
                     mipdata_->percentageInactiveIntegers());
@@ -879,31 +897,38 @@ bool HighsTreeSearchDriver::run() {
       std::snprintf(buf, sizeof buf,
                     ", no open pairs, %.1f%% of the integer columns fixed",
                     mipdata_->percentageInactiveIntegers());
-    else
+    else if (ran_pass)
       std::snprintf(buf, sizeof buf,
                     ", %d of %d open pairs resolved, %d of them by the "
-                    "probe pass under the cutoff",
+                    "probe pass under the cutoff (%.2fs)",
                     (int)mipdata_->cutoff_decided_pairs_,
                     (int)mipdata_->cutoff_open_pairs_,
-                    (int)mipdata_->cutoff_probe_pairs_);
+                    (int)mipdata_->cutoff_probe_pairs_,
+                    mipdata_->cutoff_check_time_);
+    else
+      std::snprintf(buf, sizeof buf,
+                    ", %d of %d open pairs resolved in the global domain, "
+                    "no probe pass",
+                    (int)mipdata_->cutoff_decided_pairs_,
+                    (int)mipdata_->cutoff_open_pairs_);
     decided = buf;
-    if (mipdata_->cutoff_check_time_ >= 0.0) {
-      std::snprintf(buf, sizeof buf, " (%.2fs)", mipdata_->cutoff_check_time_);
-      decided += buf;
-    }
     std::snprintf(buf, sizeof buf, ", %d of %d columns tightened",
                   (int)mipdata_->cutoff_tightened_cols_,
                   (int)mip_.model_->num_col_);
     decided += buf;
-    // The pass proved that no solution beats the incumbent: the tree is
-    // done, and a restart would only re-prove it at the rebuilt root.
-    if (decides && mipdata_->cutoff_check_proved_) {
+    auto closeTree = [&]() {
       highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
                    "[pair-restart] %s check at node %lld%s: incumbent %.10g, "
                    "the probe proves no better solution; tree closed\n",
                    trigger, (long long)mipdata_->num_nodes, check_site,
                    log_sgn * (checked_ub + mip_.model_->offset_));
       mipdata_->getDomain().markInfeasible();
+      check_closed_tree = true;
+    };
+    // The pass proved that no solution beats the incumbent: the tree is
+    // done, and a restart would only re-prove it at the rebuilt root.
+    if (decides && mipdata_->cutoff_check_proved_) {
+      closeTree();
       return false;
     }
     if (decides) return true;
@@ -918,14 +943,14 @@ bool HighsTreeSearchDriver::run() {
     // domain and the decisions before it), so the tree keeps them.  Its row
     // pins stay out: the global domain takes row bounds only at the root.
     // (measurements: restart_policy.md)
-    {
-      HighsDomain& gdom = mipdata_->getDomain();
-      for (const HighsDomainChange& d : mipdata_->cutoff_check_decisions_) {
-        if (gdom.infeasible()) break;
-        if (!d.isRow) gdom.changeBound(d, HighsDomain::Reason::unspecified());
-      }
-      if (!gdom.infeasible()) gdom.propagate();
+    HighsDomain& gdom = mipdata_->getDomain();
+    for (const HighsDomainChange& d : mipdata_->cutoff_check_decisions_) {
+      if (gdom.infeasible()) break;
+      if (!d.isRow) gdom.changeBound(d, HighsDomain::Reason::unspecified());
     }
+    if (!gdom.infeasible()) gdom.propagate();
+    // Decisions that propagate to an empty domain prove it as well.
+    if (gdom.infeasible()) closeTree();
     undecided_ub = checked_ub;
     return false;
   };
@@ -1164,9 +1189,16 @@ bool HighsTreeSearchDriver::run() {
       performRestart();
       return true;
     }
+    // A check that kept the tree may have changed the global domain (its
+    // decisions, an incumbent its probe LP accepted): sync the copies again
+    // before workers are built from the domain.
+    if (check_touched_domain && !mipdata_->getDomain().infeasible()) {
+      resetGlobalDomain(spawn_more_workers, mipdata_->hasMultipleWorkers());
+      check_touched_domain = false;
+    }
     // A check whose probe pass proved that no better solution exists closes
     // the tree.
-    if (mipdata_->getDomain().infeasible()) {
+    if (check_closed_tree) {
       mipdata_->nodequeue.clear();
       for (HighsMipWorker& w : mipdata_->workers) w.nodequeue.clear();
       mipdata_->pruned_treeweight = 1.0;
@@ -1689,9 +1721,14 @@ bool HighsTreeSearchDriver::run() {
         st.restart = true;
         st.stop.store(true);
       }
+      if (!st.restart && check_touched_domain &&
+          !mipdata_->getDomain().infeasible()) {
+        resetGlobalDomain(/*force=*/true, /*resetWorkers=*/true);
+        check_touched_domain = false;
+      }
       // A check whose probe pass proved that no better solution exists
       // closes the tree.
-      if (!st.restart && mipdata_->getDomain().infeasible()) {
+      if (!st.restart && check_closed_tree) {
         std::lock_guard<std::mutex> lk(st.gmx);
         for (HighsInt i = 0; i < k; ++i) st.pub[i]->clear();
         std::fill(st.pubcount.begin(), st.pubcount.end(), 0);

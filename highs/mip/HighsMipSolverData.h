@@ -1021,9 +1021,9 @@ struct HighsMipSolverData {
     bool seed_pseudocost = false;
     // Scan the row-pair loop at all.
     bool do_row_pairs = true;
-    // The caller only counts what the pass decides and discards its
-    // domain, so row pins are made on it while the tree is open as well
-    // (incumbentCutoffDecides).
+    // A pass on a copy of the global domain while the tree is open
+    // (incumbentCutoffDecides): it makes row pins too, which stay in that
+    // copy; the caller applies only the column decisions.
     bool count_only = false;
     // Row-pair indices this pass scans, in this order (nullptr = every row
     // pair in index order).  The parallel root probe hands each worker a
@@ -1216,10 +1216,10 @@ struct HighsMipSolverData {
   // cutoff_open_pairs_, cutoff_check_proved_ and cutoff_check_decisions_.
   // (measurements: docs/restart_policy.md, issue #271)
   bool incumbentCutoffDecides();
-  // Whether the check applies: the stall flag is set and still describes the
-  // state, that is, the global domain has tightened the bounds of fewer than
-  // kRestartDecidedPercent of the columns past the model's.  Sets
-  // cutoff_tightened_cols_ (those columns).
+  // Whether the check applies: the stall flag is set, and the global domain
+  // has tightened the bounds of fewer than kRestartDecidedPercent of the
+  // columns past the model's (a rebuild with more of them is not
+  // byte-identical).  Sets cutoff_tightened_cols_ (those columns).
   bool cutoffCheckApplies();
   HighsInt cutoff_tightened_cols_ = 0;
   // The stock root restart's fixing rate, in percent
@@ -1227,8 +1227,9 @@ struct HighsMipSolverData {
   static constexpr double kRestartDecidedPercent = 10.0;
   // Cumulative admission budget of the complementarity probe passes
   // (complementarityRootProbe) and of the check passes of
-  // incumbentCutoffDecides: deterministic work units under bilevel Det1,
-  // wall seconds otherwise.
+  // incumbentCutoffDecides: deterministic LP and propagation work units when
+  // the deterministic effort clock runs a bilevel model, wall seconds
+  // otherwise.
   static constexpr double kComplProbeBudget = 5.0;
   // What the last incumbentCutoffDecides found: the open pairs it counted
   // resolved (in the global domain or by its probe pass), the open pairs
@@ -1240,6 +1241,9 @@ struct HighsMipSolverData {
   HighsInt cutoff_probe_pairs_ = 0;  // of cutoff_decided_pairs_, by the pass
   bool cutoff_check_proved_ = false;
   double cutoff_check_time_ = -1.0;  // the pass's seconds, -1: no pass
+  // Wall seconds of all check passes; charged to the wall budget beside
+  // root_probe_time_, and reported in the tree's time.
+  double cutoff_check_wall_ = 0.0;
   std::vector<HighsDomainChange> cutoff_check_decisions_;
   void performRestart();
   bool checkSolution(const std::vector<double>& solution) const;
