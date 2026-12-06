@@ -270,48 +270,44 @@ gap to the cutoff:
   runs the call; its point waits in the worker's bound until a pause syncs it, and the
   asynchronous tree's restart is served there (only `-j 1` was measured).
 
-**Unit drop** (`setupUnitDrop`, `unitDropCandidate`, `beers/mip/HighsRootPrimal.cpp`, issue
-#281). On the generalized-interdiction family each leader row has its own binary that relaxes it
-(coefficient -1e5 in the row, objective cost 1e5), so the objective counts relaxed leader rows in
-units of 1e5 plus a fine part far below one unit. The incumbents keep the same set of relaxed
-rows; a point that relaxes one row of that set fewer is found only deep in the tree, and the
-leaves on the way often hold a relaxing binary at 1 that their row does not need, because a
-branching fixed it there. Such a leaf arrives a whole unit too high, or is discarded when it does
-not beat the incumbent.
+**Candidate one-opt** (`bilevel_candidate_one_opt`, `setupCandidateOneOpt`, `candidateOneOpt`,
+`beers/mip/HighsRootPrimal.cpp`, issue #281). On the generalized-interdiction family each leader
+row has its own binary that relaxes it (coefficient -1e5 in the row, objective cost 1e5), so the
+objective counts relaxed leader rows in units of 1e5 plus a fine part far below one unit. The
+incumbents keep the same set of relaxed rows; a point that relaxes one row of that set fewer is
+found only deep in the tree, and the leaves on the way often hold a relaxing binary at 1 that
+their row does not need, because a branching fixed it there. Such a leaf arrives a whole unit too
+high, or is discarded when it does not beat the incumbent.
 
 - **The step.** Before any candidate point is offered (both incumbent funnels, every source),
-  each integer column of the dominant cost class that no complementarity pair holds and that is
-  in no row of a row pair moves towards its cheaper bound as far as its rows (within the
-  feasibility tolerance) and its bounds allow. The dominant cost class is taken from the largest
-  cost magnitude down: a magnitude joins while it exceeds the sum of all smaller magnitudes, and
-  the first that does not ends the class; a model whose largest magnitude does not exceed the sum
-  of the others has none. Columns and class come from the presolved model at every setup; a
-  sub-MIP has an empty list, its points are moved where the main solve receives them.
+  each integer column with an objective cost that no complementarity pair holds and that is in
+  no row of a row pair moves towards its cheaper bound as far as its rows (within the
+  feasibility tolerance) and its bounds allow. The column list comes from the presolved model at
+  every setup; a sub-MIP has an empty list, its points are moved where the main solve receives
+  them.
 - **Soundness.** The moved point keeps the follower's problem and every pair as they are, so
   it stays feasible for the single-level model when its rows hold; it is offered through the
   ordinary acceptance (`addIncumbent`), which re-checks it in the original space. When the
-  acceptance rejects it, the point as given is offered after it (`-V` logs `[unit-drop] ...
+  acceptance rejects it, the point as given is offered after it (`-V` logs `[one-opt] ...
   rejected by the acceptance`). At `-j >= 2` a worker buffers the moved point and the point as
   given behind it, and the acceptance at the next sync takes the second when it rejects the
-  first. Nothing else leaves the step.
-- **Scope.** An offline scan of the 434 instance files finds the class with such columns on the
-  45 generalized-interdiction instances only. Every other model, and every `-r lp-lp` model,
-  gets an empty column list and its tree is untouched.
-- **Fine costs stay.** Moving every costed integer column outside the pairs (a plain one-opt)
-  gains nothing measured beyond the class: on the 33 other instances of the 434 where it could
-  act it moves a point on cvs16r128-89 (same bounds at the time limit) and on weish11.dat-100
-  (one seed of three faster), and on the generalized instances without general20-30-10-20-20-7
-  it is 0.863 of develop against the class's 0.880 (seven instances, ten seeds). On
-  general20-30-10-20-20-7 it costs 1.66: at node 0 it moves a fine binary, which frees a
-  relaxing one, so every seed starts its tree with a 3-unit incumbent. The incumbent trigger
-  (`restart_policy.md`) then has no improvement to fire on; develop's seeds where it fires take
-  0.74M-1.13M nodes, those where it does not 1.38M-1.54M, and the one-opt 1.76M-1.82M on every
-  seed.
+  first. Nothing else leaves the step. `-V` logs a moved point that is taken as
+  `[one-opt] objective a -> b at node n`.
+- **Scope.** An offline scan of the 434 instance files finds such columns on 78 instances: the
+  45 generalized-interdiction instances and 33 MIPLIB-derived ones. Every other model, every
+  `-r lp-lp` model, and every run with the option off or under the literature preset gets an
+  empty list and keeps its tree.
 - **Measured** (`-r mip-lp -j 1 -t 300`, seeds 0-9, nine generalized-interdiction instances
-  that carry the seed swing): 84 of 90 solved against 81, shifted geometric mean 0.891 of
-  develop; general30-30-20-20-20-8 0.714, general20-30-20-20-20-8 and general30-30-30-20-20-5
-  one more solve each. 54 runs without a drop keep develop's nodes and LP iterations; 20 controls
-  from other families at three seeds make no drop and keep develop's trees (60 of 60 runs).
+  that carry the seed swing): 84 of 90 solved against 81, shifted geometric mean 0.94 of
+  develop; general30-30-20-20-20-8 0.69, general20-20-20-20-20-8 0.82, general20-30-20-20-20-8
+  and general30-30-30-20-20-5 one more solve each. One known cost, general20-30-10-20-20-7 1.66:
+  at node 0 the step moves a fine leader binary, which frees a relaxing binary, so every seed
+  starts its tree with a 3-unit incumbent and the incumbent trigger (`restart_policy.md`) has no
+  improvement to fire on; develop's seeds where it fires take 0.74M-1.13M nodes, those where it
+  does not 1.38M-1.54M, and with the step 1.76M-1.82M on every seed. On the 33 MIPLIB-derived
+  instances (and weish11.dat-100), seeds 0-2, `-t 120`, it moves points only on cvs16r128-89
+  (same bounds at the time limit) and weish11.dat-100 (seed 0 2.5 -> 1.2 s). 20 controls from
+  other families at three seeds move nothing and keep develop's trees.
 
 Integer-aware heuristics for the nonzero case were measured not worth building now
 ([measured_negatives.md](measured_negatives.md#heuristics), issue #104). A leader whose integer
