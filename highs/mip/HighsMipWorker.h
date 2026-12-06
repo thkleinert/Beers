@@ -130,6 +130,9 @@ class HighsMipWorker {
 
   bool addIncumbent(const std::vector<double>& sol, double solobj,
                     int solution_source, bool* rejected = nullptr);
+  // addIncumbent without the unit drop: the point as given.
+  bool addIncumbentAsGiven(const std::vector<double>& sol, double solobj,
+                           int solution_source, bool* rejected);
 
   std::pair<bool, double> transformNewIntegerFeasibleSolution(
       const std::vector<double>& sol) const;

@@ -613,14 +613,16 @@ struct HighsMipSolverData {
   // main MIP with integer columns and pairs.
   bool guessedCutoffApplies() const;
   // Unit drop (HighsRootPrimal.cpp): before a candidate point is offered,
-  // every integer column outside the follower's structure that has an
-  // objective cost is moved towards its cheaper bound as far as its rows
-  // allow.  unit_drop_cols_ lists those columns of the current presolved
-  // model and unit_drop_pair_row_ marks the rows of row pairs; setupUnitDrop
-  // rebuilds both at every runSetup.
+  // every integer column of the dominant cost class that no complementarity
+  // pair holds and that is in no row of a row pair moves towards its
+  // cheaper bound as far as its rows allow.  unit_drop_cols_ lists those
+  // columns of the current presolved model (empty in sub-MIPs) and
+  // unit_drop_pair_row_ marks the rows of row pairs; setupUnitDrop rebuilds
+  // both at every runSetup.  in_unit_drop_ marks the offer of a moved point
+  // in addIncumbent, which is not moved again or counted twice.
   std::vector<HighsInt> unit_drop_cols_;
   std::vector<uint8_t> unit_drop_pair_row_;
-  mutable std::atomic<int64_t> unit_drop_points_{0};
+  bool in_unit_drop_ = false;
   void setupUnitDrop();
   bool unitDropCandidate(const std::vector<double>& sol, double solobj,
                          std::vector<double>& dropped,

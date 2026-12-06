@@ -80,14 +80,26 @@ bool HighsMipWorker::addIncumbent(const std::vector<double>& sol, double solobj,
   // postsolved-space check in transformNewIntegerFeasibleSolution is not the
   // same test (review 2026-09-22 S1b; its fix gated only the shared atomics).
   // Unit drop (HighsMipSolverData::unitDropCandidate): the point without the
-  // cost its rows do not need is buffered in its place.
-  {
+  // cost its rows do not need is offered first, and the point as given is
+  // buffered after it, so the serial acceptance at the sync takes the point
+  // as given when it rejects the moved one.
+  if (!mipdata_.unit_drop_cols_.empty()) {
     std::vector<double> dropped;
     double dropped_obj;
+    const double ub0 = upper_bound;
     if (mipdata_.complementarityFeasible(sol) &&
-        mipdata_.unitDropCandidate(sol, solobj, dropped, dropped_obj))
-      return addIncumbent(dropped, dropped_obj, solution_source, rejected);
+        mipdata_.unitDropCandidate(sol, solobj, dropped, dropped_obj)) {
+      addIncumbentAsGiven(dropped, dropped_obj, solution_source, rejected);
+      if (solobj < ub0) solutions_.emplace_back(sol, solobj, solution_source);
+      return true;
+    }
   }
+  return addIncumbentAsGiven(sol, solobj, solution_source, rejected);
+}
+
+bool HighsMipWorker::addIncumbentAsGiven(const std::vector<double>& sol,
+                                         double solobj, int solution_source,
+                                         bool* rejected) {
   const bool improves = solobj < upper_bound;
   if (improves && mipdata_.complementarityFeasible(sol)) {
     // Get the transformed objective and solution if required

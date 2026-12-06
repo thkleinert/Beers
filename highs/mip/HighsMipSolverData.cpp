@@ -5531,32 +5531,49 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
                                       bool* rejected) {
   probeSideThreadNote("addIncumbent");
   assert(!parallelLockActive());
+  // The offer of a moved point (unit drop, below) is part of this call.
+  const bool moved_offer = in_unit_drop_;
   // profile for the [clns] cost line (cheap; no behaviour depends on it)
-  ++addinc_calls_;
+  if (!moved_offer) ++addinc_calls_;
   struct AddIncTimer {
     HighsMipSolverData& md;
     double t0;
-    ~AddIncTimer() { md.addinc_time_ += md.mipsolver.timer_.read() - t0; }
-  } addinc_timer{*this, mipsolver.timer_.read()};
+    bool on;
+    ~AddIncTimer() {
+      if (on) md.addinc_time_ += md.mipsolver.timer_.read() - t0;
+    }
+  } addinc_timer{*this, mipsolver.timer_.read(), !moved_offer};
   // Reject solutions that violate complementarity, column pairs and row pairs
   // alike (for a row pair the residual of the inequality row must be
   // complementary to its dual column).
   if (!complementarityFeasible(sol)) return false;
   // Unit drop: the same point without the cost its rows do not need is
   // offered first; the point as given follows when that one is not taken.
-  {
-    std::vector<double> dropped;
-    double dropped_obj;
-    if (unitDropCandidate(sol, solobj, dropped, dropped_obj)) {
-      bool dropped_rejected = false;
-      if (addIncumbent(dropped, dropped_obj, solution_source,
-                       print_display_line, is_user_solution, &dropped_rejected))
-        return true;
-      if (dropped_rejected && ::beers::core::root_primal_config().log)
-        printf("[unit-drop] objective %.10g rejected by the acceptance, the "
-               "point as given (%.10g) follows\n",
-               dropped_obj, solobj);
+  std::vector<double> dropped;
+  double dropped_obj;
+  if (!moved_offer && !unit_drop_cols_.empty() &&
+      unitDropCandidate(sol, solobj, dropped, dropped_obj)) {
+    // The repair tick cap a caller set (rootLambdaOverlay) holds for the
+    // point as given as well.
+    const double cap = repair_tick_cap_;
+    bool dropped_rejected = false;
+    in_unit_drop_ = true;
+    const bool taken =
+        addIncumbent(dropped, dropped_obj, solution_source, print_display_line,
+                     is_user_solution, &dropped_rejected);
+    in_unit_drop_ = false;
+    const bool log = ::beers::core::root_primal_config().log;
+    if (taken) {
+      if (log)
+        printf("[unit-drop] objective %.10g -> %.10g at node %lld\n", solobj,
+               dropped_obj, (long long)num_nodes);
+      return true;
     }
+    repair_tick_cap_ = cap;
+    if (dropped_rejected && log)
+      printf("[unit-drop] objective %.10g rejected by the acceptance, the "
+             "point as given (%.10g) follows\n",
+             dropped_obj, solobj);
   }
   const bool execute_mip_solution_callback =
       !is_user_solution && !mipsolver.submip &&

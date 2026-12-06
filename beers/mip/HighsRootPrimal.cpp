@@ -272,7 +272,9 @@ void HighsMipSolverData::setupUnitDrop() {
   unit_drop_pair_row_.clear();
   const HighsLp& model = *mipsolver.model_;
   const auto& bl = model.bilevel_;
-  if (bl.pairs.empty() && bl.row_pairs.empty()) return;
+  // A sub-MIP's points are dropped where they are offered to the main
+  // solve, so the drop runs once per point.
+  if (mipsolver.submip || (bl.pairs.empty() && bl.row_pairs.empty())) return;
   const HighsInt ncol = model.num_col_;
   const HighsInt nrow = model.num_row_;
   std::vector<uint8_t> member(ncol, 0);
@@ -287,12 +289,11 @@ void HighsMipSolverData::setupUnitDrop() {
   }
   const auto& A = model.a_matrix_;
   if (!A.isColwise() || model.integrality_.empty()) return;
-  // The unit: the cost magnitudes split into a top class and the rest, and
-  // the smallest top magnitude is more than kUnitDominance times the sum of
-  // all magnitudes below it.  The class is found from the largest magnitude
-  // down and grows while the next smaller one still dominates in this sense;
-  // a model whose largest magnitude does not dominate has no unit.
-  constexpr double kUnitDominance = 10.0;
+  // The dominant cost class: taken from the largest cost magnitude down, a
+  // magnitude joins while it exceeds the sum of all smaller magnitudes (one
+  // unit outweighs every finer cost together); the first that does not ends
+  // the class.  A model whose largest magnitude does not exceed the sum of
+  // the others has no class.
   std::vector<double> mags;
   for (HighsInt j = 0; j < ncol; ++j)
     if (model.col_cost_[j] != 0.0) mags.push_back(std::fabs(model.col_cost_[j]));
@@ -304,7 +305,7 @@ void HighsMipSolverData::setupUnitDrop() {
   for (size_t k = mags.size(); k-- > 0;) {
     // The first column of a run of equal magnitudes decides the run.
     if (k > 0 && mags[k - 1] == mags[k]) continue;
-    if (mags[k] > kUnitDominance * below[k] && below[k] > 0) unit = mags[k];
+    if (mags[k] > below[k] && below[k] > 0) unit = mags[k];
     else if (below[k] > 0) break;
   }
   if (unit == kHighsInf) return;
@@ -362,20 +363,21 @@ bool HighsMipSolverData::unitDropCandidate(const std::vector<double>& sol,
   double delta = 0.0;
   for (HighsInt j : unit_drop_cols_) {
     const double dir = model.col_cost_[j] > 0 ? -1.0 : 1.0;
-    double room = room_of(j, dropped[j]);
-    if (room < 1.0 - feastol) continue;
-    for (HighsInt k = A.start_[j]; k < A.start_[j + 1] && room >= 1.0 - feastol;
-         ++k) {
+    double room = room_of(j, dropped[j]) + feastol;
+    if (room < 1.0) continue;
+    for (HighsInt k = A.start_[j]; k < A.start_[j + 1] && room >= 1.0; ++k) {
       const HighsInt r = A.index_[k];
       if (r >= nrow) continue;
       const double a = dir * A.value_[k];
       const double x = activity(r);
       if (a > 0 && model.row_upper_[r] < kHighsInf)
-        room = std::min(room, (model.row_upper_[r] - x) / a);
+        room = std::min(room, (model.row_upper_[r] - x + feastol) / a);
       else if (a < 0 && model.row_lower_[r] > -kHighsInf)
-        room = std::min(room, (x - model.row_lower_[r]) / -a);
+        room = std::min(room, (x - model.row_lower_[r] + feastol) / -a);
     }
-    const double step = std::floor(room + feastol);
+    // An infinite cheaper bound with no row to stop the move: no point.
+    if (!std::isfinite(room)) continue;
+    const double step = std::floor(room);
     if (step < 1.0) continue;
     dropped[j] += dir * step;
     for (HighsInt k = A.start_[j]; k < A.start_[j + 1]; ++k) {
@@ -386,10 +388,6 @@ bool HighsMipSolverData::unitDropCandidate(const std::vector<double>& sol,
   }
   if (!(delta < 0)) return false;
   dropped_obj = solobj + delta;
-  ++unit_drop_points_;
-  if (::beers::core::root_primal_config().log)
-    printf("[unit-drop] objective %.10g -> %.10g at node %lld\n", solobj,
-           dropped_obj, (long long)num_nodes);
   return true;
 }
 
