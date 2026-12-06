@@ -117,19 +117,28 @@ and the guessed-cutoff restart are checked first (`incumbentCutoffDecides`):
   better than the incumbent; the row pins stay out, the global domain takes
   row bounds only at the root), and the next check waits for a better
   incumbent than the one checked.
-* A pass that proves no better solution exists closes the tree instead of
+* A pass that proves no better solution exists, or whose decisions
+  propagate the global domain to empty, closes the tree instead of
   restarting it.
+* The check runs after the round's global-domain sync; when its pass or its
+  decisions change the global domain, the domain copies are synced again
+  before workers are built from it or resume.
 * The pass is a probe pass like the root's: admitted while the probes'
   cumulative budget (`kComplProbeBudget`, 5 s or its deterministic work
-  units) lasts and booked to it (`compl. probe` in the `-V` timing).  Once
-  that is spent the restart goes ahead unchecked.
+  units) lasts and charged to it; its wall time is reported in the tree's
+  time, not in the root's.  Once the budget is spent the restart goes
+  ahead as without the check (its line says `no probe pass`); without
+  `bilevel_root_probing` the restarted root would not probe either, and
+  the check counts the global domain alone.
 
 Log lines: the trigger lines after a check carry `, k of n open pairs
 resolved, p of them by the probe pass under the cutoff (t s), c of m columns
-tightened`; a check that keeps the tree logs `[pair-restart] incumbent check
+tightened` (`..., resolved in the global domain, no probe pass` without a
+pass); a check that keeps the tree logs `[pair-restart] incumbent check
 at node N[ at a pause]: ...; no restart` (or `guessed-cutoff check`), and
-one that proves optimality `...; tree closed`.  Pure-pair models are
-unchanged.
+one that proves optimality `...; tree closed`.  A trigger past a stale
+flag carries `, no check: c of m columns tightened since the unchanged
+rebuild`.  Pure-pair models do not take the check.
 
 **Mechanism.**  Measured with a temporary instrumented build (not
 committed) on 15 instances at seeds 0-4, `-r mip-lp -j 1 -t 300`, develop
@@ -175,31 +184,32 @@ shown:
 
 | arm | weish11.dat-50 | plusBCPIns_8_9_8 | interdiction45-3 | K5050W15.KNP | plusBCPIns_15_9_4 | all |
 |---|---|---|---|---|---|---|
-| check after an unchanged rebuild alone (4a51e6627b) | 1.227 | 1.119 | 0.650 (10/10 solved) | 0.768 | 0.722 | 0.919 |
-| + budget, incumbent captured before the pass | 1.223 | 1.116 | 0.647 (10/10 solved) | 0.763 | 0.720 | 0.916 |
-| + a: apply the column decisions | 1.006 | 1.116 | 0.598 (10/10 solved) | 0.761 | 0.720 | 0.858 |
-| + b: stale flag at any tightened column | 1.172 | 0.993 | 0.648 (10/10 solved) | 0.830 | 1.001 | 0.945 |
-| + b: stale flag at a tenth of the columns | 1.087 | 0.965 | 0.648 (10/10 solved) | 0.761 | 0.898 | 0.893 |
-| + c: close the tree on a proof | 1.227 | 1.114 | 0.647 (10/10 solved) | 0.760 | 0.721 | 0.916 |
-| + a + b (any column) | 0.856 | 1.001 | 0.706 (8/10 solved) | 0.826 | 1.000 | 0.880 |
-| + a + b (any column) + c | 0.855 | 0.997 | 0.705 (8/10 solved) | 0.831 | 1.002 | 0.880 |
-| + a + b (a tenth) | 0.854 | 0.968 | 0.599 (10/10 solved) | 0.761 | 0.894 | 0.827 |
+| the check after an unchanged rebuild, keeping nothing on a decline | 1.227 | 1.119 | 0.650 (10/10 solved) | 0.768 | 0.722 | 0.919 |
+| the same with the budget and the incumbent captured before the pass | 1.223 | 1.116 | 0.647 (10/10 solved) | 0.763 | 0.720 | 0.916 |
+| ... and the declined pass's column decisions kept | 1.006 | 1.116 | 0.598 (10/10 solved) | 0.761 | 0.720 | 0.858 |
+| ... and a stale stall flag at any tightened column | 1.172 | 0.993 | 0.648 (10/10 solved) | 0.830 | 1.001 | 0.945 |
+| ... and a stale stall flag at a tenth of the columns | 1.087 | 0.965 | 0.648 (10/10 solved) | 0.761 | 0.898 | 0.893 |
+| ... and the tree closed on a proof | 1.227 | 1.114 | 0.647 (10/10 solved) | 0.760 | 0.721 | 0.916 |
+| ... decisions kept, stale flag at any column | 0.856 | 1.001 | 0.706 (8/10 solved) | 0.826 | 1.000 | 0.880 |
+| ... decisions kept, stale flag at any column, closed on a proof | 0.855 | 0.997 | 0.705 (8/10 solved) | 0.831 | 1.002 | 0.880 |
+| ... decisions kept, stale flag at a tenth of the columns | 0.854 | 0.968 | 0.599 (10/10 solved) | 0.761 | 0.894 | 0.827 |
 
 The arms below the first run on the build with the budget and the
 incumbent capture; develop solves interdiction45-3 on 5 of 10 seeds.
 
-* Applying the pass's column decisions (a) removes the weish11.dat-50 loss:
+* Keeping the declined pass's column decisions removes the weish11.dat-50 loss:
   the declined incumbent's decided sides tighten the global domain, the
   tree runs on the stronger domain, and the next better incumbent finds the
   stall flag stale.
-* The stale-flag test (b) at a tenth of the columns keeps the
+* The stale-flag test at a tenth of the columns keeps the
   plusBCPIns_15_9_4 win in part and removes the plusBCPIns_8_9_8 loss; at
   any tightened column it also restarts on interdiction45-3-like states
-  once (a) has tightened the domain (8 of 10 solved).
-* Closing the tree on a proof (c) never fired on these five instances; it
+  once the kept decisions have tightened the domain (8 of 10 solved).
+* Closing the tree on a proof never fired on these five instances; it
   fires on interKP-400-100-4-4 at seed 3, where the guessed-cutoff point
   4755 is optimal (12 062 nodes instead of a restart).
-* Shipped: a, b at a tenth, c.
+* The rule keeps the decisions, tests the flag at a tenth of the columns,
+  and closes the tree on a proof.
 
 **Panel of the shipped rule** (metalgearray, `-r mip-lp -j 1 -t 300`, at
 most eleven solver threads of these runs on the machine, develop
@@ -242,6 +252,20 @@ a70aae8bcd against the branch; time is the shifted geometric mean, shift
   4.35 s; neos-957323 1.5 s a pass, 8.5 s over six); the cumulative budget
   admits a check pass there only while the root passes have left part of
   their 5 s, so a solve spends at most that budget plus one pass on checks.
+
+**Domain sync after a check.**  The check runs after the round's
+global-domain sync, so its decisions (or an incumbent its probe LP accepts)
+are followed by a second sync; and only a check's own proof closes the
+tree.  Measured on motherbase (`-r mip-lp -j 1 -t 300`, the 75 cells of
+the five instances above and the 20 controls at seeds 0-2, develop, the
+rule without the second sync and the rule with it, all three on one
+machine): solved 126 / 131 / 131 of 132, time ratio against develop 0.887
+for both, 0.999 between them; of the 93 cells without a check, 92 are
+tree-identical to develop and to the rule without the second sync (the
+93rd is a time-limit cell).  An assertion build ran interdiction45-3,
+interKP-400-100-4-4, weish11.dat-50 and K5050W15.KNP at `-j 3` (16 runs,
+checks at pauses on 7, two tree closes at a pause) and five `-j 1` runs
+without a failed assertion, every run Optimal at the known optimum.
 
 **Four threads** (`-j 4 -t 120`, every run solved in both builds, one run
 at a time on four cores): interdiction45-3 seeds 1-15 0.795 (develop's five

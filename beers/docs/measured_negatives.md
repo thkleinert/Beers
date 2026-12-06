@@ -34,7 +34,7 @@ geometric mean, shift 1 s, a time limit counted as 300 s.
 |---|---|---|---|---|
 | check at every trigger; a check that keeps the tree moves the trigger's reference to its incumbent | 75 | 71 -> 74 | 0.933 | weish11.dat-50 seed 1: 31 s -> time limit (the reference move left the next incumbents under a quarter of the gap until the tree weight passed 0.1) |
 | check at every trigger; the next check waits for a better incumbent | 170 | 165 -> 169 | 1.007 | plusBCPIns_15_9_4 1.92 (8 seeds), plusBCPIns_8_7_1 1.39 (8), weish11.dat-50 1.20 (10) |
-| the same check, only after an unchanged rebuild (PR head 4a51e6627b) | 211 | 204 -> 210 | 0.962 | weish11.dat-50 1.23 (20 seeds), plusBCPIns_8_9_8 1.12 (20) |
+| the same check, only after an unchanged rebuild, keeping nothing on a decline | 211 | 204 -> 210 | 0.962 | weish11.dat-50 1.23 (20 seeds), plusBCPIns_8_9_8 1.12 (20) |
 
 On top of the last row (five instances, 75 cells, develop 69 solved):
 

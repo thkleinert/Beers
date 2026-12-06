@@ -314,8 +314,9 @@ under `-r mip-lp -j 4` otherwise stays on the weak model for millions of
 nodes), provided the incumbent's cutoff decides something.  That check
 runs at the pause on the main thread, with the other workers parked: one
 complementarity probe pass on a copy of the global domain, whose column
-decisions enter the master domain when the tree is kept, and a pass that
-proves the incumbent optimal ends the tree like an infeasible domain
+decisions enter the master domain when the tree is kept (the workers'
+copies are reset again before they resume), and a pass that proves the
+incumbent optimal ends the tree like an infeasible domain
 ([restart_policy.md](restart_policy.md), issue #271).  Its log line says
 `at a pause`.  Pure-pair models stay without it here (rejected list below).
 ctest `beers_interKP-400-100-5-5_miplp_j4_incumbent_restart`.
