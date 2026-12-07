@@ -163,10 +163,8 @@ set(highs_sources
     lp_data/Highs.cpp
     ../third_party/highs/highs/lp_data/HighsCallback.cpp
     ../third_party/highs/highs/lp_data/HighsDebug.cpp
-    ../third_party/highs/highs/lp_data/HighsIis.cpp
     ../third_party/highs/highs/lp_data/HighsInfo.cpp
     ../third_party/highs/highs/lp_data/HighsInfoDebug.cpp
-    ../third_party/highs/highs/lp_data/HighsDeprecated.cpp
     lp_data/HighsInterface.cpp
     ../third_party/highs/highs/lp_data/HighsLp.cpp
     ../third_party/highs/highs/lp_data/HighsLpUtils.cpp
@@ -284,8 +282,6 @@ set(highs_sources
     presolve/HPresolve.cpp
     ../third_party/highs/highs/presolve/HPresolveAnalysis.cpp
     ../third_party/highs/highs/presolve/HPresolveTest.cpp
-    ../third_party/highs/highs/presolve/ICrash.cpp
-    ../third_party/highs/highs/presolve/ICrashUtil.cpp
     ../third_party/highs/highs/presolve/ICrashX.cpp
     ../third_party/highs/highs/presolve/PresolveComponent.cpp
     ../third_party/highs/highs/simplex/HEkk.cpp
@@ -344,7 +340,6 @@ set(highs_headers
     ../third_party/highs/highs/lp_data/HighsCallback.h
     ../third_party/highs/highs/lp_data/HighsCallbackStruct.h
     ../third_party/highs/highs/lp_data/HighsDebug.h
-    ../third_party/highs/highs/lp_data/HighsIis.h
     ../third_party/highs/highs/lp_data/HighsInfo.h
     ../third_party/highs/highs/lp_data/HighsInfoDebug.h
     lp_data/HighsLp.h
@@ -478,8 +473,6 @@ set(highs_headers
     ../third_party/highs/highs/presolve/HighsSymmetry.h
     presolve/HPresolve.h
     ../third_party/highs/highs/presolve/HPresolveAnalysis.h
-    ../third_party/highs/highs/presolve/ICrash.h
-    ../third_party/highs/highs/presolve/ICrashUtil.h
     ../third_party/highs/highs/presolve/ICrashX.h
     ../third_party/highs/highs/presolve/PresolveComponent.h
     ../third_party/highs/highs/simplex/HApp.h

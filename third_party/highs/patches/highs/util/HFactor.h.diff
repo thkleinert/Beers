@@ -83,18 +83,18 @@
  
    // Rank deficiency information
  
-@@ -327,8 +328,8 @@
+@@ -326,10 +327,6 @@
+   void setDebugReport(const bool debug_report) {
      this->debug_report_ = debug_report;
    }
- 
+-
 -  // Information required to perform refactorization of the current
 -  // basis
-+  // The pivot sequence of the current INVERT, recorded for the hot
-+  // start record
-   RefactorInfo refactor_info_;
+-  RefactorInfo refactor_info_;
  
    // Properties of data held in HFactor.h
-@@ -358,6 +359,7 @@
+   HighsInt basis_matrix_num_el;
+@@ -358,6 +355,7 @@
    double pivot_tolerance;
    HighsInt highs_debug_level;
    double time_limit_;
@@ -102,7 +102,7 @@
  
    struct LogData {
      bool output_flag;
-@@ -465,10 +467,9 @@
+@@ -465,10 +463,9 @@
    void buildReportRankDeficiency();
    void buildMarkSingC();
    void buildFinish();
@@ -115,7 +115,7 @@
  
    // Action to take when pointers to the A matrix are no longer valid
    void invalidAMatrixAction();
-@@ -521,13 +522,21 @@
+@@ -521,13 +518,21 @@
      for (HighsInt k = mc_start[iCol]; k < mc_start[iCol] + mc_count_a[iCol];
           k++)
        max_value = max(max_value, fabs(mc_value[k]));
@@ -141,7 +141,7 @@
      double pivot_multiplier = mc_value[idel];
      mc_index[idel] = mc_index[imov];
      mc_value[idel] = mc_value[imov];
-@@ -539,10 +548,11 @@
+@@ -539,10 +544,11 @@
      mr_index[iput] = iCol;
    }
  

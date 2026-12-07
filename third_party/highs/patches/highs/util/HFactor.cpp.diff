@@ -8,7 +8,7 @@
    log_data = decltype(log_data)(new LogData());
    log_options.output_flag = &log_data->output_flag;
    log_options.log_to_console = &log_data->log_to_console;
-@@ -356,24 +357,17 @@
+@@ -356,25 +357,16 @@
  HighsInt HFactor::build(HighsTimerClock* factor_timer_clock_pointer) {
    // Set up a timer to prevent build running longer than time_limit_,
    // which is kHighsInf by default, and only set to a finite value in
@@ -32,29 +32,57 @@
 -  }
 -  // Refactoring from just the list of basic variables. Initialise the
 -  // refactorization information.
-+  // Initialise the refactorization information.
-   refactor_info_.clear();
+-  refactor_info_.clear();
    // Start the timer
    factor_timer.start(FactorInvert, factor_timer_clock_pointer);
-@@ -419,7 +413,6 @@
-     // matrix is incomplete, so clear any refactorization information
-     // and return
-     this->refactor_info_.clear();
+   build_synthetic_tick = 0;
+@@ -416,10 +408,7 @@
+   }
+   if (incomplete_basis) {
+     // Completing the factorization is not relevant if the basis
+-    // matrix is incomplete, so clear any refactorization information
+-    // and return
+-    this->refactor_info_.clear();
 -    assert(!this->refactor_info_.use);
++    // matrix is incomplete, so return
      const HighsInt basic_index_rank_deficiency =
          rank_deficiency - (num_row - num_basic);
      return basic_index_rank_deficiency;
-@@ -438,9 +431,6 @@
-   if (rank_deficiency) {
-     this->refactor_info_.clear();
-   } else {
+@@ -432,22 +421,6 @@
+   factor_timer.start(FactorInvertFinish, factor_timer_clock_pointer);
+   buildFinish();
+   factor_timer.stop(FactorInvertFinish, factor_timer_clock_pointer);
+-  //
+-  // Indicate that the refactorization information is known unless the basis was
+-  // rank deficient
+-  if (rank_deficiency) {
+-    this->refactor_info_.clear();
+-  } else {
 -    // Check that the refactorization information is not (yet) flagged
 -    // to be used in a future call
 -    assert(!this->refactor_info_.use);
-     // Record build_synthetic_tick to use as the value of
-     // build_synthetic_tick if refactorization is performed. Not only
-     // is there no build_synthetic_tick measure for refactorization,
-@@ -541,6 +531,12 @@
+-    // Record build_synthetic_tick to use as the value of
+-    // build_synthetic_tick if refactorization is performed. Not only
+-    // is there no build_synthetic_tick measure for refactorization,
+-    // if there were it would give an unrealistic underestimate of the
+-    // cost of factorization from scratch
+-    this->refactor_info_.build_synthetic_tick = this->build_synthetic_tick;
+-  }
+ 
+   // Record the number of entries in the INVERT
+   invert_num_el = l_start[num_row] + u_last_p[num_row - 1] + num_row;
+@@ -514,10 +487,6 @@
+ }
+ 
+ void HFactor::update(HVector* aq, HVector* ep, HighsInt* iRow, HighsInt* hint) {
+-  // Updating implies a change of basis. Since the refactorizaion info
+-  // no longer corresponds to the current basis, it must be
+-  // invalidated
+-  this->refactor_info_.clear();
+   // Special case
+   if (aq->next) {
+     updateCFT(aq, ep, iRow);
+@@ -541,6 +510,12 @@
    this->time_limit_ = kHighsInf;
    if (time_limit < 0) return;
    this->time_limit_ = time_limit;
@@ -67,7 +95,71 @@
  }
  
  void HFactor::luClear() {
-@@ -877,11 +873,20 @@
+@@ -600,7 +575,6 @@
+ 
+     HighsInt iMat = basic_index[iCol];
+     HighsInt iRow = -1;
+-    int8_t pivot_type = kPivotIllegal;
+     // Look for unit columns as pivots. If there is already a pivot
+     // corresponding to the nonzero in a unit column - evidenced by
+     // mr_count_before[iRow] being negative - then, obviously, it
+@@ -617,7 +591,6 @@
+       if (mr_count_before[lc_iRow] >= 0) {
+         if (report_unit)
+           printf("Stage %d: Logical\n", (int)(l_start.size() - 1));
+-        pivot_type = kPivotLogical;
+         iRow = lc_iRow;
+       } else {
+         mr_count_before[lc_iRow]++;
+@@ -645,7 +618,6 @@
+         // Don't exploit this special case in case the matrix is
+         // re-factorized after scaling has been applied, making this
+         // column non-unit.
+-        pivot_type = kPivotColSingleton;  //;kPivotUnit;//
+         iRow = a_index[start];
+       } else {
+         for (HighsInt k = start; k < start + count; k++) {
+@@ -669,10 +641,6 @@
+       // to be great enough so that, starting from it, the accumulated
+       // count can never reach zero
+       mr_count_before[iRow] = -num_basic;
+-      assert(pivot_type != kPivotIllegal);
+-      this->refactor_info_.pivot_row.push_back(iRow);
+-      this->refactor_info_.pivot_var.push_back(iMat);
+-      this->refactor_info_.pivot_type.push_back(pivot_type);
+     }
+     b_start[iCol + 1] = BcountX;
+     b_var[iCol] = iMat;
+@@ -758,10 +726,6 @@
+         u_pivot_value.push_back(b_value[pivot_k]);
+         u_start.push_back(u_index.size());
+         assert(b_var[iCol] == basic_index[iCol]);
+-
+-        this->refactor_info_.pivot_row.push_back(iRow);
+-        this->refactor_info_.pivot_var.push_back(basic_index[iCol]);
+-        this->refactor_info_.pivot_type.push_back(kPivotRowSingleton);
+       } else if (count == 1) {
+         if (report_singletons)
+           printf("Stage %d: Col singleton \n", (int)(l_start.size() - 1));
+@@ -793,9 +757,6 @@
+         u_pivot_value.push_back(b_value[pivot_k]);
+         u_start.push_back(u_index.size());
+         assert(b_var[iCol] == basic_index[iCol]);
+-        this->refactor_info_.pivot_row.push_back(iRow);
+-        this->refactor_info_.pivot_var.push_back(basic_index[iCol]);
+-        this->refactor_info_.pivot_type.push_back(kPivotColSingleton);
+       } else {
+         iwork[nwork++] = iCol;
+       }
+@@ -865,7 +826,6 @@
+   build_synthetic_tick += (num_row + nwork + MCcountX) * 40 + mr_countX * 20;
+   // Record the kernel dimension
+   kernel_dim = nwork;
+-  assert((HighsInt)this->refactor_info_.pivot_row.size() == num_basic - nwork);
+ }
+ 
+ HighsInt HFactor::buildKernel() {
+@@ -877,11 +837,20 @@
  
    const bool progress_report = false;  // num_basic != num_row;
    const HighsInt progress_frequency = 10000;
@@ -92,7 +184,7 @@
    HighsInt search_k = 0;
  
    const HighsInt check_nwork = -11;
-@@ -890,23 +895,20 @@
+@@ -890,23 +859,20 @@
      if (nwork == check_nwork) {
        reportAsm();
      }
@@ -129,7 +221,15 @@
      }
  
      /**
-@@ -994,6 +996,7 @@
+@@ -914,7 +880,6 @@
+      */
+     HighsInt jColPivot = -1;
+     HighsInt iRowPivot = -1;
+-    //    int8_t pivot_type = kPivotIllegal;
+     // 1.1. Setup search merits
+     HighsInt searchLimit = min(nwork, HighsInt{8});
+     HighsInt searchCount = 0;
+@@ -994,6 +959,7 @@
                }
              }
            }
@@ -137,7 +237,7 @@
  
            if (searchCount++ >= searchLimit && merit_pivot < merit_limit)
              foundPivot = true;
-@@ -1017,6 +1020,7 @@
+@@ -1017,6 +983,7 @@
              if (merit_local < merit_pivot) {
                HighsInt ifind = mc_start[j];
                while (mc_index[ifind] != i) ifind++;
@@ -145,7 +245,7 @@
                if (fabs(mc_value[ifind]) >= mc_min_pivot[j]) {
  #ifndef NDEBUG
                  candidate_pivot_value = fabs(mc_value[ifind]);
-@@ -1028,6 +1032,7 @@
+@@ -1028,6 +995,7 @@
                }
              }
            }
@@ -153,7 +253,7 @@
            if (searchCount++ >= searchLimit && merit_pivot < merit_limit)
              foundPivot = true;
            if (foundPivot) break;
-@@ -1044,6 +1049,7 @@
+@@ -1044,6 +1012,7 @@
        assert(jColPivot < 0);
        assert(!foundPivot);
        rank_deficiency = nwork + 1;
@@ -161,7 +261,7 @@
        highsLogDev(log_options, HighsLogType::kWarning,
                    "Factorization identifies rank deficiency of %d\n",
                    (int)rank_deficiency);
-@@ -1061,10 +1067,10 @@
+@@ -1061,10 +1030,10 @@
      //
      // Remove the pivot row index from the pivotal column of the
      // col-wise matrix. Also decreases the column count
@@ -174,7 +274,7 @@
      // Remove the pivotal column from the linked list of columns
      // containing it
      clinkDel(jColPivot);
-@@ -1091,7 +1097,7 @@
+@@ -1091,7 +1060,7 @@
        } else {
          // Otherwise, other entries in the pivotal column will be
          // smaller than the pivot, so zero the column
@@ -183,7 +283,18 @@
          // Add the pivotal row to the linked list of rows with its new
          // count
          assert(mr_count[iRowPivot] == original_pivotal_row_count - 1);
-@@ -1121,7 +1127,7 @@
+@@ -1103,10 +1072,6 @@
+     }
+     permute[jColPivot] = iRowPivot;
+     assert(mc_var[jColPivot] == basic_index[jColPivot]);
+-
+-    this->refactor_info_.pivot_row.push_back(iRowPivot);
+-    this->refactor_info_.pivot_var.push_back(basic_index[jColPivot]);
+-    this->refactor_info_.pivot_type.push_back(kPivotMarkowitz);
+ 
+     // 2.2. Store active pivot column to L
+     HighsInt start_A = mc_start[jColPivot];
+@@ -1121,7 +1086,7 @@
        l_index.push_back(iRow);
        l_value.push_back(value);
        mr_count_before[iRow] = mr_count[iRow];
@@ -192,7 +303,7 @@
      }
      l_start.push_back(l_index.size());
      fake_fill += 2 * mc_count_a[jColPivot];
-@@ -1137,6 +1143,8 @@
+@@ -1137,6 +1102,8 @@
      u_pivot_value.push_back(pivot_multiplier);
      u_start.push_back(u_index.size());
      fake_fill += end_N - start_N;
@@ -201,7 +312,7 @@
  
      // 2.4. Loop over pivot row to eliminate other column
      const HighsInt row_start = mr_start[iRowPivot];
-@@ -1147,7 +1155,7 @@
+@@ -1147,7 +1114,7 @@
        const HighsInt my_count = mc_count_a[iCol];
        const HighsInt my_start = mc_start[iCol];
        const HighsInt my_end = my_start + my_count - 1;
@@ -210,7 +321,7 @@
        colStoreN(iCol, iRowPivot, my_pivot);
  
        // 2.4.2. Elimination on the overlapping part
-@@ -1169,6 +1177,11 @@
+@@ -1169,6 +1136,11 @@
        }
        fake_eliminate += mwz_column_count;
        fake_eliminate += nFillin * 2;
@@ -222,7 +333,7 @@
  
        // 2.4.3. Remove cancellation gaps
        if (nCancel > 0) {
-@@ -1178,7 +1191,7 @@
+@@ -1178,7 +1150,7 @@
              mc_index[new_end] = mc_index[my_k];
              mc_value[new_end++] = mc_value[my_k];
            } else {
@@ -231,7 +342,7 @@
            }
          }
          mc_count_a[iCol] = new_end - my_start;
-@@ -1234,6 +1247,7 @@
+@@ -1234,6 +1206,7 @@
          mwz_column_mark[mwz_column_index[i]] = 1;
  
        // 2.4.6. Fix max value and link list
@@ -239,7 +350,7 @@
        colFixMax(iCol);
        if (my_count != mc_count_a[iCol]) {
          clinkDel(iCol);
-@@ -1256,6 +1270,7 @@
+@@ -1256,6 +1229,7 @@
    }
    build_synthetic_tick +=
        fake_search * 20 + fake_fill * 160 + fake_eliminate * 80;
@@ -247,7 +358,7 @@
    rank_deficiency = 0;
    return rank_deficiency;
  }
-@@ -1485,22 +1500,20 @@
+@@ -1485,22 +1459,20 @@
    pf_index.clear();
    pf_value.clear();
  
@@ -284,7 +395,7 @@
    const HighsInt a_count = mc_count_a[jCol];
    const HighsInt a_start = mc_start[jCol];
    const HighsInt a_end = a_start + a_count;
-@@ -1510,14 +1523,17 @@
+@@ -1510,14 +1482,17 @@
      const HighsInt original_row_count = mr_count[iRow];
      // Remove the column index from this row of the row-wise
      // matrix. Also decreases the row count
