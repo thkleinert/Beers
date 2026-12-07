@@ -299,10 +299,17 @@ interval plus half the gap to the cutoff:
   K5050W12.KNP 0.56, mod010-0.100000 0.81, K5050W15.KNP 0.80; the assignment-interdiction
   controls pay up to 1.21 (2AP05-18). The calls cost more wall time at four threads, since a
   call runs on one thread while its allowance is a share of the work of all four (up to 134 s
-  of calls in a 300 s run of interKP-400-100-4-3). A guess below the optimum misses on every
-  call while the incumbent and the dual bound stay put (interKP-400-100-4-4 with a first
-  incumbent of 5 772: guess 4 617, optimum 4 755); 5 of 48 four-thread runs of that instance
-  failed so.
+  of calls in a 300 s run of interKP-400-100-4-3).
+- **Refuted guesses measured** (issue #287, develop fe5cb86b61 against the refuted-guess lower
+  end, report `refuted-guess-20261207.md`). On interKP-400-100-4-4 a first incumbent below
+  about 6 050 puts the first guess below the optimum 4 755, and its sub-MIP ends Infeasible in
+  presolve (0 LP iterations). Repeating that guess, the run ends on the time limit: 6 of 64
+  one-thread seeds (seeds 10-73) and 1 of 72 four-thread seeds. With the guess formed above the
+  refuted one, the second call (at 200 000 iterations) finds 4 755 on every such run, and the
+  check closes the tree: the six one-thread seeds end Optimal in 19 to 57 s, eight four-thread
+  seeds in 8 to 12 s (72 of 72 solved against 71). A one-thread panel of 15 instances, seeds
+  0-9, keeps every tree: 6 calls end Infeasible (mod010-0.100000, weish11.dat-50), each the
+  last call of its run.
 
 **Candidate one-opt** (`bilevel_candidate_one_opt`, `setupCandidateOneOpt`, `candidateOneOpt`,
 `beers/mip/HighsRootPrimal.cpp`, issue #281). On the generalized-interdiction family each leader
