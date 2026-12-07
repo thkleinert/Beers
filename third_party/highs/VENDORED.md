@@ -35,8 +35,6 @@ check:
 
 - `check/TestMain.cpp` includes `beers/core/feature_controls.h`
 - `check/TestPresolveRules.cpp` includes `beers/lp_iface/LpSolverTypes.h`
-- `highs/mip/HighsCutGeneration.cpp` includes `beers/mip/HighsCutSafety.h`
-- `highs/mip/HighsCutPool.h` includes `beers/mip/HighsCutSense.h`
 
 ## Patched files
 
