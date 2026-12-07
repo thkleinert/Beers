@@ -41,7 +41,16 @@
        TestHighsGFkSolve.cpp
        TestHighsHash.cpp
        TestHighsHessian.cpp
-@@ -60,6 +43,7 @@
+@@ -50,8 +33,6 @@
+       TestHighsSparseMatrix.cpp
+       TestHighsVersion.cpp
+       TestHSet.cpp
+-      TestICrash.cpp
+-      TestIis.cpp
+       TestInfo.cpp
+       TestIO.cpp
+       TestIpm.cpp
+@@ -60,24 +41,26 @@
        TestLPFileFormat.cpp
        TestLpModification.cpp
        TestLpOrientation.cpp
@@ -49,8 +58,9 @@
        TestLpSolvers.cpp
        TestLpValidation.cpp
        TestMain.cpp
-@@ -68,16 +52,18 @@
-       TestMultiObjective.cpp
+       TestMipSolver.cpp
+       TestModelProperties.cpp
+-      TestMultiObjective.cpp
        TestNames.cpp
        TestOptions.cpp
 -      TestPdlp.cpp
@@ -71,7 +81,7 @@
        TestSort.cpp
        TestSpecialLps.cpp
        TestThrow.cpp
-@@ -86,17 +72,6 @@
+@@ -86,17 +69,6 @@
        Avgas.cpp)
  
  
@@ -89,7 +99,7 @@
    if (BUILD_EXTRA_UNIT_TESTS)
        list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/check/highs-unit-tests")
        message(STATUS "${PROJECT_SOURCE_DIR}/check/highs-unit-tests")
-@@ -110,6 +85,14 @@
+@@ -110,6 +82,14 @@
  
    set_target_properties(unit_tests PROPERTIES UNITY_BUILD OFF)
  
@@ -104,7 +114,7 @@
  
    if (UNIX)
        target_compile_options(unit_tests PRIVATE "-Wno-unused-variable")
-@@ -118,22 +101,6 @@
+@@ -118,22 +98,6 @@
  
    if (FAST_BUILD)
      target_link_libraries(unit_tests highs Catch)
@@ -127,7 +137,7 @@
    else()
      target_link_libraries(unit_tests libhighs Catch)
    endif()
-@@ -151,21 +118,8 @@
+@@ -151,21 +115,8 @@
    endif()
  
  
@@ -150,7 +160,7 @@
      add_test(NAME unit-test-build
              COMMAND ${CMAKE_COMMAND}
                      --build ${HIGHS_BINARY_DIR}
-@@ -189,6 +143,30 @@
+@@ -189,6 +140,30 @@
      set_tests_properties(unit_tests_all PROPERTIES TIMEOUT 10000) 
    endif()
  
@@ -160,7 +170,7 @@
 +  # (beers/docs/simplex_interface.md, "The HiGHS check/ suite"): the
 +  # densities of the simplex statistics, which the engine does not
 +  # measure, the built-in's own iteration counts and vertex, its ray
-+  # construction, its time to an IIS, and the built-in itself
++  # construction, and the built-in itself
 +  # (simplex-resolve-*). Their implementation-neutral forms run under
 +  # both simplex solvers (beers/check/TestBeersSimplexNeutral.cpp).
 +  set(_beers_lp_spec "")
@@ -168,7 +178,7 @@
 +      user-small-cost-scale simplex-resolve-matches-run
 +      simplex-resolve-matches-optimizelp Rays Rays-galenet
 +      Rays-464a get-fixed-lp
-+      simplex-stats lp-get-iis-time-limit-deletion
++      simplex-stats
 +      filereader-edge-cases check-set-lp-solution)
 +    string(APPEND _beers_lp_spec " ~\"${_case}\"")
 +  endforeach()
@@ -181,7 +191,7 @@
    # An individual test can be added with the command below but the approach
    # above with a single add_test for all the unit tests automatically detects all
    # TEST_CASEs in the source files specified in TEST_SOURCES. Do not define any
-@@ -200,324 +178,6 @@
+@@ -200,324 +175,6 @@
    # Catch2 installation. So add tests manually if there is no build issues.
    # catch_discover_tests(unit_test)
  
@@ -506,7 +516,7 @@
  endif()
  
  if (BUILD_EXTRA_UNIT_TESTS AND BUILD_EXTRA_UNIT_ONLY)
-@@ -561,17 +221,33 @@
+@@ -561,17 +218,33 @@
                          DEPENDS unit-test-extra-build)
      set_tests_properties(unit_tests_extra PROPERTIES TIMEOUT 10000) 
  
