@@ -624,17 +624,6 @@ class Highs {
    */
 
   /**
-   * @brief Identify the standard form of the HighsLp instance in
-   * HiGHS
-   */
-  HighsStatus getStandardFormLp(HighsInt& num_col, HighsInt& num_row,
-                                HighsInt& num_nz, double& offset,
-                                double* cost = nullptr, double* rhs = nullptr,
-                                HighsInt* start = nullptr,
-                                HighsInt* index = nullptr,
-                                double* value = nullptr);
-
-  /**
    * @brief Return a const reference to the internal presolved HighsLp
    * instance
    */
@@ -1873,11 +1862,6 @@ class Highs {
       HighsPresolveStatus::kNotPresolved;
   HighsModelStatus model_status_ = HighsModelStatus::kNotset;
 
-  bool standard_form_valid_ = false;
-  double standard_form_offset_;
-  std::vector<double> standard_form_cost_;
-  std::vector<double> standard_form_rhs_;
-  HighsSparseMatrix standard_form_matrix_;
 
   HEkk ekk_instance_;
   // The simplex solver; declared after ekk_instance_, which the
@@ -2014,16 +1998,12 @@ class Highs {
   void setHighsModelStatusAndClearSolutionAndBasis(
       const HighsModelStatus model_status);
 
-  // Clears derived model properties (like any presolved model,
-  // standard form LP, and ray information) that (unlike solution and
-  // basis) cannot be updated
+  // Clears derived model properties (like any presolved model and ray
+  // information) that (unlike solution and basis) cannot be updated
   void clearDerivedModelProperties();
 
   // Clears the presolved model and its status
   void clearPresolve();
-
-  // Clears the standard form LP
-  void clearStandardFormLp();
 
   // Clears the ray records
   void clearRayRecords() { simplex_->clearRayRecords(); }
@@ -2079,7 +2059,6 @@ class Highs {
   void reportSolvedLpQpStats();
 
   // Interface methods
-  HighsStatus formStandardFormLp();
   HighsStatus basisForSolution();
   HighsStatus addColsInterface(
       HighsInt ext_num_new_col, const double* ext_col_cost,

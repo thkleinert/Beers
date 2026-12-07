@@ -334,11 +334,7 @@ HighsStatus Highs::releaseMemory() {
   ranging_.row_bound_dn.in_var_.shrink_to_fit();
   ranging_.row_bound_dn.ou_var_.shrink_to_fit();
 
-  // 3. Shrink standard form LP vectors.
-  standard_form_cost_.shrink_to_fit();
-  standard_form_rhs_.shrink_to_fit();
-
-  // 4. Reset timer clocks (accumulated timing data).
+  // 3. Reset timer clocks (accumulated timing data).
   timer_.zeroAllClocks();
 
   return returnFromHighs(return_status);
@@ -2322,39 +2318,6 @@ HighsStatus Highs::calledOptimizeModel() {
   // whether anything worse has happened earlier
   return_status = highsStatusFromHighsModelStatus(model_status_);
   return returnFromOptimizeModel(return_status, undo_mods);
-}
-
-HighsStatus Highs::getStandardFormLp(HighsInt& num_col, HighsInt& num_row,
-                                     HighsInt& num_nz, double& offset,
-                                     double* cost, double* rhs, HighsInt* start,
-                                     HighsInt* index, double* value) {
-  this->logHeader();
-  if (!this->standard_form_valid_) {
-    HighsStatus status = formStandardFormLp();
-    assert(status == HighsStatus::kOk);
-    if (status != HighsStatus::kOk) return status;
-  }
-  num_col = this->standard_form_cost_.size();
-  num_row = this->standard_form_rhs_.size();
-  num_nz = this->standard_form_matrix_.start_[num_col];
-  offset = this->standard_form_offset_;
-  for (HighsInt iCol = 0; iCol < num_col; iCol++) {
-    if (cost) cost[iCol] = this->standard_form_cost_[iCol];
-    if (start) start[iCol] = this->standard_form_matrix_.start_[iCol];
-    if (index || value) {
-      for (HighsInt iEl = this->standard_form_matrix_.start_[iCol];
-           iEl < this->standard_form_matrix_.start_[iCol + 1]; iEl++) {
-        if (index) index[iEl] = this->standard_form_matrix_.index_[iEl];
-        if (value) value[iEl] = this->standard_form_matrix_.value_[iEl];
-      }
-    }
-  }
-  if (start) start[num_col] = this->standard_form_matrix_.start_[num_col];
-  if (rhs) {
-    for (HighsInt iRow = 0; iRow < num_row; iRow++)
-      rhs[iRow] = this->standard_form_rhs_[iRow];
-  }
-  return HighsStatus::kOk;
 }
 
 HighsStatus Highs::getFixedLp(HighsLp& lp) const {
@@ -4364,7 +4327,6 @@ HighsPostsolveStatus Highs::runPostsolve() {
 
 void Highs::clearDerivedModelProperties() {
   this->clearPresolve();
-  this->clearStandardFormLp();
   this->clearRayRecords();
 }
 
@@ -4372,14 +4334,6 @@ void Highs::clearPresolve() {
   model_presolve_status_ = HighsPresolveStatus::kNotPresolved;
   presolved_model_.clear();
   presolve_.clear();
-}
-
-void Highs::clearStandardFormLp() {
-  standard_form_valid_ = false;
-  standard_form_offset_ = 0;
-  standard_form_cost_.clear();
-  standard_form_rhs_.clear();
-  standard_form_matrix_.clear();
 }
 
 void Highs::invalidateSolverData() {
