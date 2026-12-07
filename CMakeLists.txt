@@ -127,11 +127,6 @@ if (BUILD_EXTRA_UNIT_ONLY)
   message(STATUS "Build only extra unit tests: ON")
 endif()
 
-CMAKE_DEPENDENT_OPTION(BUILD_EXTRA_PROBLEM_SET "Build extra instance tests" OFF "BUILD_TESTING" OFF)
-if (BUILD_EXTRA_PROBLEM_SET)
-  message(STATUS "Build extra instance tests: ON")
-endif()
-
 option(ZLIB "ZLIB" ON)
 message(STATUS "ZLIB: ${ZLIB}")
 
