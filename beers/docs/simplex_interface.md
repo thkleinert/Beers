@@ -714,10 +714,11 @@ option set of its process to `highs` through
 `beers::core::set_simplex_solver_process_default`. The same unit
 tests run against the engine with `unit_tests --simplex-solver beers-lp`
 (ctest `beers_lp_conformance_highs_suite`, label `beers_lp_conformance`):
-of the 417 cases of the HiGHS suite and the project's object-LP cases, 406
-conform (the 16 ray cases: 13), and the 13 cases of the engine's own
-services and implementation-neutral forms (`[beers_simplex_services]`,
-`[beers_simplex_neutral]`) run there too. The 10 left out assert what only
+`unit_tests` holds 379 cases. Of the 367 cases of the HiGHS suite and the
+project's object-LP cases, 357 conform (the 15 ray cases: 12), and the 12
+cases of the engine's own services and implementation-neutral forms
+(`[beers_simplex_services]`, `[beers_simplex_neutral]`) run there too, 369
+cases in all. The 10 left out assert what only
 the built-in does, each with the assertion that fails under the engine:
 
 | case | assertion | what the engine does |
