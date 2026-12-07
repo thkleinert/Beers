@@ -173,29 +173,6 @@ option(HIGHS_COVERAGE "Activate the code coverage compilation" OFF)
 set(DEBUG_MEMORY "Off" CACHE STRING "Sanitizers")
 
 
-option(CUPDLP_GPU "Build pdlp with GPU" OFF)
-message(STATUS "Build pdlp with GPU: ${CUPDLP_GPU}")
-
-option(CUPDLP_FIND_CUDA "Build pdlp with GPU" OFF)
-message(STATUS "Use FindCUDAConf: ${CUPDLP_FIND_CUDA}")
-
-option(HIGHS_GPU_LIB "Build highs GPU as a single lib" OFF)
-message(STATUS "Build GPU with delayed loading: ${HIGHS_GPU_LIB}")
-
-# For now
-if (HIGHS_GPU_LIB)
-  set(CUPDLP_GPU ON)
-endif()
-
-if(CUPDLP_GPU AND CMAKE_VERSION VERSION_LESS "3.25.0")
-    message("CUPDLP FindCUDAConf requires CMake version minumum 3.24. Please use a higher version of CMake.")
-endif()
-
-# if (NOT LINUX)
-  # set (CUPDLP_GPU OFF)
-  # message(STATUS "CUPLDP with Nvidia is only supported on Linux at the moment. Using CPU version.")
-# endif()
-
 option(BUILD_OPENBLAS "Build OpenBLAS" OFF)
 message(STATUS "Build OpenBLAS: ${BUILD_OPENBLAS}")
 option(NO_AVX512 "Build OpenBLAS without AVX512" OFF)
@@ -218,31 +195,7 @@ if (HIPO AND NOT FAST_BUILD)
   message(ERROR "HIPO is only available with FAST_BUILD=ON.")
 endif()
 
-if (CUPDLP_GPU)
-  if (WIN32)
-    set(BUILD_SHARED_LIBS ON)
-  endif()
-
-  set (CUPDLP_CPU OFF)
-  message(NOTICE "Set build cuPDLP with CUDA")
-
-  if (CUPDLP_FIND_CUDA)
-    # With FindCUDAConf.cmake
-    # Need to have the CUDA_HOME environment variable set.
-    include(FindCUDAConf)
-  else()
-    # Without FindCUDAConf.cmake
-    enable_language(CUDA)
-    find_package(CUDAToolkit REQUIRED)
-
-    set(CUDA_LIBRARY-NOTFOUND, OFF)
-    set(CUDA_LIBRARY CUDA::cudart CUDA::cublas CUDA::cusparse)
-  endif()
-
-else()
-  set (CUPDLP_CPU ON)
-    set(CUDA_LIBRARY-NOTFOUND true)
-endif()
+set (CUPDLP_CPU ON)
 
 if(BUILD_STATIC_EXE)
   set(BUILD_SHARED_LIBS OFF)
@@ -423,10 +376,6 @@ if (BUILD_CXX)
       message(STATUS "IPO / LTO: enabled")
     endif()
   endif()
-  if (CUPDLP_GPU AND CMAKE_INTERPROCEDURAL_OPTIMIZATION)
-      set(CMAKE_INTERPROCEDURAL_OPTIMIZATION FALSE)
-      message(STATUS "IPO / LTO is not supported at the moment when PDLP is using GPU: LTO disabled.")
-  endif()
 
   if (LINUX AND CMAKE_SIZEOF_VOID_P EQUAL 4)
       set(CMAKE_INTERPROCEDURAL_OPTIMIZATION FALSE)
@@ -530,16 +479,6 @@ if(NOT(${HIGHS_NO_DEFAULT_THREADS} STREQUAL "OFF"))
 	message(STATUS "Default multithreading: disabled")
 endif()
 
-# For debug of cuda locally
-
-# does not work with older CMake
-# add_compile_options("$<$<AND:$<CONFIG:Debug,RelWithDebInfo>,$<COMPILE_LANGUAGE:CUDA>>:-G>")
-
-# add_compile_options("$<$<COMPILE_LANGUAGE:CUDA>:-G>")
-
-if (CUPDLP_GPU AND UNIX)
-  add_compile_options("-Wno-deprecated-declarations")
-endif()
 # add_compile_options("-Wno-implicit-function-declaration")
 
 # set(CMAKE_C_FLAGS "-Wno-deprecated-declarations")
