@@ -703,10 +703,13 @@ if(BUILD_BEERS)
                      "AUX_FILE_PARSER: Trailing characters after the @NUMVARS")
   add_beers_aux_reject(aux_bad_coeff
                      "AUX_FILE_PARSER: Trailing characters in objective coefficient")
-  # A quadratic objective (a QUADOBJ section in synth_deadrow) is refused
-  # with one message: Beers solves linear bilevel problems.
-  add_beers_aux_reject(quadratic_objective
-                     "the instance has a quadratic objective, and Beers solves linear bilevel problems only")
+  # A quadratic objective (synth_deadrow with a QUADOBJ, QMATRIX or
+  # QSECTION section) is refused with one message: Beers solves linear
+  # bilevel problems.
+  foreach(_quadratic quadratic_objective quadratic_qmatrix quadratic_qsection)
+    add_beers_aux_reject(${_quadratic}
+                       "the instance has a quadratic objective, and Beers solves linear bilevel problems only")
+  endforeach()
 
   # ---------------------------------------------------------------------------
   # Lower-level presolve (beers/core/ll_presolve.h, spec in
