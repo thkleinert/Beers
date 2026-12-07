@@ -21,26 +21,6 @@
 #include "simplex/SimplexConst.h"
 #include "util/HFactor.h"
 
-enum TRAN_STAGE {
-  TRAN_STAGE_FTRAN_LOWER = 0,
-  TRAN_STAGE_FTRAN_UPPER_FT,
-  TRAN_STAGE_FTRAN_UPPER,
-  TRAN_STAGE_BTRAN_UPPER,
-  TRAN_STAGE_BTRAN_UPPER_FT,
-  TRAN_STAGE_BTRAN_LOWER,
-  NUM_TRAN_STAGE_TYPE,
-};
-
-struct TranStageAnalysis {
-  std::string name_;
-  HighsScatterData rhs_density_;
-  HighsInt num_decision_;
-  HighsInt num_wrong_original_sparse_decision_;
-  HighsInt num_wrong_original_hyper_decision_;
-  HighsInt num_wrong_new_sparse_decision_;
-  HighsInt num_wrong_new_hyper_decision_;
-};
-
 const HighsInt kAnIterTraceMaxNumRec = 20;
 const HighsLogType kIterationReportLogType = HighsLogType::kVerbose;
 
@@ -195,13 +175,6 @@ class HighsSimplexAnalysis {
   void invertReport(const bool header);
   void userInvertReport(const bool force);
   void userInvertReport(const bool header, const bool force);
-  bool predictEndDensity(const HighsInt tran_stage_id,
-                         const double start_density, double& end_density) const;
-  void afterTranStage(const HighsInt tran_stage_id, const double start_density,
-                      const double end_density, const double historical_density,
-                      const double predicted_end_density,
-                      const bool use_solve_sparse_original_HFactor_logic,
-                      const bool use_solve_sparse_new_HFactor_logic);
 
   void simplexTimerStart(const HighsInt simplex_clock,
                          const HighsInt thread_id = 0);
@@ -245,7 +218,6 @@ class HighsSimplexAnalysis {
   void operationRecordAfter(const HighsInt operation_type,
                             const HighsInt result_count);
   void summaryReport();
-  void summaryReportFactor() const;
   void reportSimplexTimer() const;
   void reportFactorTimer();
   void updateInvertFormData(const HFactor& factor);
@@ -381,14 +353,6 @@ class HighsSimplexAnalysis {
   HighsInt num_single_cost_shift;
   double max_single_cost_shift;
   double sum_single_cost_shift;
-
-  // Tolerances for analysis of TRAN stages - could be needed for
-  // control if this is ever used again!
-  vector<double> original_start_density_tolerance;
-  vector<double> new_start_density_tolerance;
-  vector<double> historical_density_tolerance;
-  vector<double> predicted_density_tolerance;
-  vector<TranStageAnalysis> tran_stage;
 
   std::unique_ptr<std::stringstream> analysis_log;
 

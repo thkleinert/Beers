@@ -69,43 +69,6 @@ void HighsSimplexAnalysis::setup(const std::string lp_name, const HighsLp& lp,
   // Set the row_dual_density to 1 since it's assumed all costs are at
   // least perturbed from zero, if not initially nonzero
   dual_col_density = 1;
-  // Set up the data structures for scatter data
-  tran_stage.resize(NUM_TRAN_STAGE_TYPE);
-  tran_stage[TRAN_STAGE_FTRAN_LOWER].name_ = "FTRAN lower";
-  tran_stage[TRAN_STAGE_FTRAN_UPPER_FT].name_ = "FTRAN upper FT";
-  tran_stage[TRAN_STAGE_FTRAN_UPPER].name_ = "FTRAN upper";
-  tran_stage[TRAN_STAGE_BTRAN_UPPER].name_ = "BTRAN upper";
-  tran_stage[TRAN_STAGE_BTRAN_UPPER_FT].name_ = "BTRAN upper FT";
-  tran_stage[TRAN_STAGE_BTRAN_LOWER].name_ = "BTRAN lower";
-  for (HighsInt tran_stage_type = 0; tran_stage_type < NUM_TRAN_STAGE_TYPE;
-       tran_stage_type++) {
-    TranStageAnalysis& stage = tran_stage[tran_stage_type];
-    initialiseScatterData(20, stage.rhs_density_);
-    stage.num_decision_ = 0;
-    stage.num_wrong_original_sparse_decision_ = 0;
-    stage.num_wrong_original_hyper_decision_ = 0;
-    stage.num_wrong_new_sparse_decision_ = 0;
-    stage.num_wrong_new_hyper_decision_ = 0;
-  }
-  original_start_density_tolerance.resize(NUM_TRAN_STAGE_TYPE);
-  new_start_density_tolerance.resize(NUM_TRAN_STAGE_TYPE);
-  historical_density_tolerance.resize(NUM_TRAN_STAGE_TYPE);
-  predicted_density_tolerance.resize(NUM_TRAN_STAGE_TYPE);
-
-  for (HighsInt tran_stage_type = 0; tran_stage_type < NUM_TRAN_STAGE_TYPE;
-       tran_stage_type++) {
-    original_start_density_tolerance[tran_stage_type] = 0.05;
-    new_start_density_tolerance[tran_stage_type] = 0.05;
-  }
-  historical_density_tolerance[TRAN_STAGE_FTRAN_LOWER] = 0.15;
-  historical_density_tolerance[TRAN_STAGE_FTRAN_UPPER] = 0.10;
-  historical_density_tolerance[TRAN_STAGE_BTRAN_UPPER] = 0.10;
-  historical_density_tolerance[TRAN_STAGE_BTRAN_LOWER] = 0.15;
-  predicted_density_tolerance[TRAN_STAGE_FTRAN_LOWER] = 0.10;
-  predicted_density_tolerance[TRAN_STAGE_FTRAN_UPPER] = 0.10;
-  predicted_density_tolerance[TRAN_STAGE_BTRAN_UPPER] = 0.10;
-  predicted_density_tolerance[TRAN_STAGE_BTRAN_LOWER] = 0.10;
-
   // Initialise the measures used to analyse accuracy of steepest edge weights
   //
   const HighsInt dual_edge_weight_strategy =
@@ -479,115 +442,6 @@ void HighsSimplexAnalysis::dualSteepestEdgeWeightError(
           max_sum_average_log_extreme_dual_steepest_edge_weight_error);
     }
   }
-}
-
-bool HighsSimplexAnalysis::predictEndDensity(const HighsInt tran_stage_type,
-                                             const double start_density,
-                                             double& end_density) const {
-  return predictFromScatterData(tran_stage[tran_stage_type].rhs_density_,
-                                start_density, end_density);
-}
-
-void HighsSimplexAnalysis::afterTranStage(
-    const HighsInt tran_stage_type, const double start_density,
-    const double end_density, const double historical_density,
-    const double predicted_end_density,
-    const bool use_solve_sparse_original_HFactor_logic,
-    const bool use_solve_sparse_new_HFactor_logic) {
-  TranStageAnalysis& stage = tran_stage[tran_stage_type];
-  const double rp = false;
-  const double kMaxHyperDensity = 0.1;
-
-  if (predicted_end_density > 0) {
-    stage.num_decision_++;
-    if (end_density <= kMaxHyperDensity) {
-      // Should have done hyper-sparse TRAN
-      if (use_solve_sparse_original_HFactor_logic) {
-        // Original logic makes wrong decision to use sparse TRAN
-        if (rp) {
-          printf("Original: Wrong sparse: ");
-          const double start_density_tolerance =
-              original_start_density_tolerance[tran_stage_type];
-          const double this_historical_density_tolerance =
-              historical_density_tolerance[tran_stage_type];
-          if (start_density > start_density_tolerance) {
-            printf("(start = %10.4g >  %4.2f)  or ", start_density,
-                   start_density_tolerance);
-          } else {
-            printf(" start = %10.4g              ", start_density);
-          }
-          if (historical_density > this_historical_density_tolerance) {
-            printf("(historical = %10.4g  > %4.2f); ", historical_density,
-                   this_historical_density_tolerance);
-          } else {
-            printf(" historical = %10.4g           ", historical_density);
-          }
-          printf("end = %10.4g", end_density);
-          if (end_density < 0.1 * historical_density) printf(" !! OG");
-          printf("\n");
-        }
-        stage.num_wrong_original_sparse_decision_++;
-      }
-      if (use_solve_sparse_new_HFactor_logic) {
-        // New logic makes wrong decision to use sparse TRAN
-        if (rp) {
-          printf("New     : Wrong sparse: ");
-          const double start_density_tolerance =
-              original_start_density_tolerance[tran_stage_type];
-          const double end_density_tolerance =
-              predicted_density_tolerance[tran_stage_type];
-          if (start_density > start_density_tolerance) {
-            printf("(start = %10.4g >  %4.2f)  or ", start_density,
-                   start_density_tolerance);
-          } else {
-            printf(" start = %10.4g                       ", start_density);
-          }
-          if (predicted_end_density > end_density_tolerance) {
-            printf("( predicted = %10.4g  > %4.2f); ", predicted_end_density,
-                   end_density_tolerance);
-          } else {
-            printf("  predicted = %10.4g           ", predicted_end_density);
-          }
-          printf("end = %10.4g", end_density);
-          if (end_density < 0.1 * predicted_end_density) printf(" !! NW");
-          printf("\n");
-        }
-        stage.num_wrong_new_sparse_decision_++;
-      }
-    } else {
-      // Should have done sparse TRAN
-      if (!use_solve_sparse_original_HFactor_logic) {
-        // Original logic makes wrong decision to use hyper TRAN
-        if (rp) {
-          printf(
-              "Original: Wrong  hyper: (start = %10.4g <= %4.2f) and "
-              "(historical = %10.4g <= %4.2f); end = %10.4g",
-              start_density, original_start_density_tolerance[tran_stage_type],
-              historical_density, historical_density_tolerance[tran_stage_type],
-              end_density);
-          if (end_density > 10.0 * historical_density) printf(" !! OG");
-          printf("\n");
-        }
-        stage.num_wrong_original_hyper_decision_++;
-      }
-      if (!use_solve_sparse_new_HFactor_logic) {
-        // New logic makes wrong decision to use hyper TRAN
-        if (rp) {
-          printf(
-              "New     : Wrong  hyper: (start = %10.4g <= %4.2f) and ( "
-              "predicted = %10.4g <= %4.2f); end = %10.4g",
-              start_density, new_start_density_tolerance[tran_stage_type],
-              predicted_end_density,
-              predicted_density_tolerance[tran_stage_type], end_density);
-          if (end_density > 10.0 * predicted_end_density) printf(" !! NW");
-          printf("\n");
-        }
-        stage.num_wrong_new_hyper_decision_++;
-      }
-    }
-  }
-  updateScatterData(start_density, end_density, stage.rhs_density_);
-  regressScatterData(stage.rhs_density_);
 }
 
 void HighsSimplexAnalysis::simplexTimerStart(const HighsInt simplex_clock,
@@ -1137,29 +991,6 @@ void HighsSimplexAnalysis::summaryReport() {
     printf("\n");
     // Remove any temporary record added for the final iterations
     if (add_extra_record) AnIterTraceNumRec--;
-  }
-}
-
-void HighsSimplexAnalysis::summaryReportFactor() const {
-  for (HighsInt tran_stage_type = 0; tran_stage_type < NUM_TRAN_STAGE_TYPE;
-       tran_stage_type++) {
-    const TranStageAnalysis& stage = tran_stage[tran_stage_type];
-    //    printScatterData(stage.name_, stage.rhs_density_);
-    printScatterDataRegressionComparison(stage.name_, stage.rhs_density_);
-    if (!stage.num_decision_) return;
-    printf("Of %10" HIGHSINT_FORMAT
-           " Sps/Hyper decisions made using regression:\n",
-           stage.num_decision_);
-    printf("   %10" HIGHSINT_FORMAT " wrong sparseTRAN; %10" HIGHSINT_FORMAT
-           " wrong hyperTRAN: using original "
-           "logic\n",
-           stage.num_wrong_original_sparse_decision_,
-           stage.num_wrong_original_hyper_decision_);
-    printf("   %10" HIGHSINT_FORMAT " wrong sparseTRAN; %10" HIGHSINT_FORMAT
-           " wrong hyperTRAN: using new      "
-           "logic\n",
-           stage.num_wrong_new_sparse_decision_,
-           stage.num_wrong_new_hyper_decision_);
   }
 }
 

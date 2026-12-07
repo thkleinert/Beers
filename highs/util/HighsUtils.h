@@ -57,30 +57,6 @@ struct HighsValueDistribution {
   HighsInt sum_count_;
 };
 
-struct HighsScatterData {
-  HighsInt max_num_point_;
-  HighsInt num_point_;
-  HighsInt last_point_;
-  std::vector<double> value0_;
-  std::vector<double> value1_;
-  bool have_regression_coeff_;
-  double linear_coeff0_;
-  double linear_coeff1_;
-  double linear_regression_error_;
-  double log_coeff0_;
-  double log_coeff1_;
-  double log_regression_error_;
-  HighsInt num_error_comparison_;
-  HighsInt num_awful_linear_;
-  HighsInt num_awful_log_;
-  HighsInt num_bad_linear_;
-  HighsInt num_bad_log_;
-  HighsInt num_fair_linear_;
-  HighsInt num_fair_log_;
-  HighsInt num_better_linear_;
-  HighsInt num_better_log_;
-};
-
 const double awful_regression_error = 2.0;
 const double bad_regression_error = 0.2;
 const double fair_regression_error = 0.02;
@@ -181,21 +157,6 @@ double doublePercentage(const HighsInt of, const HighsInt in);
 bool logValueDistribution(const HighsLogOptions& log_options,
                           const HighsValueDistribution& value_distribution,
                           const HighsInt mu = 0);
-bool initialiseScatterData(const HighsInt max_num_point,
-                           HighsScatterData& scatter_data);
-bool updateScatterData(const double value0, const double value1,
-                       HighsScatterData& scatter_data);
-bool regressScatterData(HighsScatterData& scatter_data);
-bool predictFromScatterData(const HighsScatterData& scatter_data,
-                            const double value0, double& predicted_value1,
-                            const bool log_regression = false);
-bool printScatterData(const std::string& name,
-                      const HighsScatterData& scatter_data);
-void printScatterDataRegressionComparison(const std::string& name,
-                                          const HighsScatterData& scatter_data);
-bool computeScatterDataRegressionError(HighsScatterData& scatter_data,
-                                       const bool print = false);
-
 double nearestPowerOfTwoScale(const double value);
 
 // returns true if the term val * x with x in [lb, ub] is negligible, i.e. if
