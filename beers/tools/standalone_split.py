@@ -198,17 +198,31 @@ BUILD_EDITS = {
          + "/check/HCheckConfig.h.in ${HIGHS_BINARY_DIR}/HCheckConfig.h)",
          "beers_configure_check_config()", 2),
         (VENDOR + "/check/CMakeLists.txt",
-         "include(CMakeDependentOption)\n",
-         "include(CMakeDependentOption)\n"
+         "include(CTest)\n",
+         "include(CTest)\n"
          "\n"
          "# HIGHS_DIR in HCheckConfig.h is the root of the vendored HiGHS tree,\n"
          "# where the upstream tests find check/instances.  HCheckConfig.h.in\n"
          "# spells it @CMAKE_SOURCE_DIR@, so the variable is set for this call.\n"
          "function(beers_configure_check_config)\n"
          "  set(CMAKE_SOURCE_DIR \"${PROJECT_SOURCE_DIR}/" + VENDOR + "\")\n"
-         "  configure_file(${CMAKE_CURRENT_FUNCTION_LIST_DIR}/HCheckConfig.h.in\n"
+         "  configure_file(${CMAKE_CURRENT_SOURCE_DIR}/HCheckConfig.h.in\n"
          "    ${HIGHS_BINARY_DIR}/HCheckConfig.h)\n"
          "endfunction()\n", 1),
+        ("cmake/cpp-highs.cmake",
+         "  $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>\n",
+         "  $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>\n"
+         "  # lp_data, mip and presolve are split between the vendored block and\n"
+         "  # the forked files, whose headers include each other by bare name.\n"
+         + "".join("  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/%s/%s>\n" % (top, d)
+                   for top in (VENDOR + "/highs", "highs")
+                   for d in ("lp_data", "mip", "presolve")), 1),
+        (VENDOR + "/check/CMakeLists.txt",
+         "  add_executable(unit_tests ${TEST_SOURCES})\n",
+         "  add_executable(unit_tests ${TEST_SOURCES})\n"
+         "  # The Beers cases include upstream test helpers as check/<file>.\n"
+         "  target_include_directories(unit_tests PRIVATE\n"
+         "    ${PROJECT_SOURCE_DIR}/" + VENDOR + ")\n", 1),
         ("beers/check/check_simplex_access.py",
          'DIRS = ("highs", "beers", "app", "check", "examples", "extern")',
          'DIRS = ("highs", "beers", "app", "' + VENDOR + '")', 1),
@@ -734,7 +748,7 @@ def removed_upstream(base, rows):
     return sorted(counts.items())
 
 
-def cmd_records(root, args):
+def cmd_records(root, args, written=None):
     rows = read_manifest(root)
     base = Base(root, args.upstream)
     md_path = os.path.join(root, VENDORED_MD)
@@ -770,6 +784,8 @@ def cmd_records(root, args):
         write_bytes(root, p, data)
     for p in stale:
         os.remove(os.path.join(root, p))
+    if written is not None:
+        written += [VENDORED_MD] + sorted(patches) + stale
     return 0
 
 
@@ -938,7 +954,7 @@ ROOT_TOKEN = re.compile(
     + r"/(?:[\w.+-]+(?:/[\w.+-]+)*/?)?(?:\{[\w.,+-]+\})?|" + _TOP + ")")
 REL_TOKEN = re.compile(r"(?<![\w./${}@\\-])(?P<path>(?:\.\./)+[\w.+/-]*)")
 SOURCE_ENTRY = re.compile(r"^(?P<ind>\s+)(?P<path>[\w.+-]+(?:/[\w.+-]+)*"
-                          r"\.(?:cpp|cc|c|h|hh|hpp))\s*$")
+                          r"\.(?:cpp|cc|c|h|hh|hpp))(?P<tail>\)?)\s*$")
 BRACE = re.compile(r"^(?P<pre>.*)\{(?P<alts>[\w.,+-]+)\}$")
 
 
@@ -1027,7 +1043,10 @@ def rewrite_text(lay, rows, path_pre, path_post, text, notes, docs):
                      r"([\w./-]+?)(>?\)?\s*)$", line)
         if is_cmake and m and m.group(2) in lay.pre_dirs:
             roots = lay.roots(m.group(2))
-            if len(roots) > 1 and None not in roots:
+            others = [r for r in roots if r != m.group(2)]
+            if len(roots) > 1 and None not in roots and not all(
+                    "${PROJECT_SOURCE_DIR}/" + r + (m.group(3).strip() or "\n")
+                    in text for r in others):
                 order = sorted(roots, key=lambda r: (not r.startswith(VENDOR),
                                                      r.startswith("highs"), r))
                 tail = m.group(3)
@@ -1078,7 +1097,8 @@ def rewrite_text(lay, rows, path_pre, path_post, text, notes, docs):
                     if p in lay.pre:
                         new = lay.file(p)
                         if rel_resolve(rel_base_post, se.group("path")) != new:
-                            line = se.group("ind") + "../" + new + "\n"
+                            line = se.group("ind") + "../" + new + \
+                                se.group("tail") + "\n"
         out_lines.append(line)
     return "".join(out_lines)
 
@@ -1113,6 +1133,12 @@ def cmd_move(root, args):
     for s in STEPS[:idx]:
         if s not in done:
             raise SplitError("move %s needs move %s first" % (step, s))
+    if args.docs and step not in done:
+        raise SplitError("--docs follows the move; run move --step %s first"
+                         % step)
+    if not args.docs and step in done:
+        print("move %s: already applied" % step)
+        return 0
     lay = Layout(root, rows, step)
     changes = []
     notes = []
@@ -1199,6 +1225,13 @@ def cmd_move(root, args):
     for post, text in sorted(real.items()):
         write_bytes(root, post, text.encode("latin-1"))
         run_git(root, "add", post)
+    if not args.docs:
+        # The move edits vendored build files; their records follow.
+        rec = argparse.Namespace(check=False, upstream=None)
+        written = []
+        cmd_records(root, rec, written)
+        for p in written:
+            run_git(root, "add", "--all", "--", p)
     print("move %s%s: %d moves, %d copies, %d edits" % (
         step, " --docs" if args.docs else "", len(moves), len(copies),
         len(real)))
