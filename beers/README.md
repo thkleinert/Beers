@@ -128,7 +128,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 > `padm_heuristic.cpp` returns `"(c) Martin Schmidt, Thomas Kleinert"` as its citation
 > string. He is credited in 22 files in this tree in total — `padm/` and much of `data/`,
 > including `instance_loader`, `model_builder`, `solution_handler` and the container types.
-> `AUTHORS` lists only upstream's five authors; see `../UPSTREAM_DIFF.md`.
+> `third_party/highs/AUTHORS` lists only upstream's five authors; see `../UPSTREAM_DIFF.md`.
 
 ---
 
@@ -252,7 +252,7 @@ ctest --test-dir build -R beers        # the bilevel test cases
 
 Tests live in [`check`](check), every case named `beers_*`:
 
-- **Unit-test binaries** (`add_executable` in `check/CMakeLists.txt`), among them `TestUserHeuristics`
+- **Unit-test binaries** (`add_executable` in `third_party/highs/check/CMakeLists.txt`), among them `TestUserHeuristics`
   (user-defined heuristics: registration order and slots, node dispatch, the per-call cap,
   exception isolation, accepted / rejected / invalid candidates, an unchanged built-in log
   with no-op registrations; `beers_user_heur_*`),
