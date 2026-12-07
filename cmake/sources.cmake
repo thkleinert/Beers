@@ -507,7 +507,6 @@ set(highs_sources
     util/HFactor.cpp
     util/HFactorDebug.cpp
     util/HFactorExtend.cpp
-    util/HFactorRefactor.cpp
     util/HFactorUtils.cpp
     util/HighsDynamicLibrary.cpp
     util/HighsHash.cpp

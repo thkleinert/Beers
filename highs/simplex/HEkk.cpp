@@ -389,11 +389,6 @@ void HEkk::setNlaPointersForTrans(const HighsLp& lp) {
   simplex_nla_.basic_index_ = basis_.basicIndex_.data();
 }
 
-void HEkk::setNlaRefactorInfo() {
-  simplex_nla_.factor_.refactor_info_ = this->hot_start_.refactor_info;
-  simplex_nla_.factor_.refactor_info_.use = true;
-}
-
 void HEkk::btran(HVector& rhs, const double expected_density) {
   assert(status_.has_nla);
   simplex_nla_.btran(rhs, expected_density);
