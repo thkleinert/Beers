@@ -231,7 +231,9 @@ interval plus half the gap to the cutoff:
   guesses halfway between it and the cutoff. No call runs while the incumbent is within a
   relative gap of 1e-3 (of max(1, |incumbent|)) of the lower end, so under an optimal incumbent
   the calls stop after a few refutations. A call that ends on its allowance without a point
-  refutes nothing. `-V` ends the `[guessed-cutoff]` line of a refuting call with `infeasible`.
+  refutes nothing. `-V` logs a call when it starts (`[guessed-cutoff] start at work ...`,
+  flushed) and when it ends (`[guessed-cutoff] at work ...`); the end line of a refuting call
+  ends with `infeasible`.
 
 - **Schedule.** The tree checks it once per plunge, outside the stock heuristic budget. It runs
   once the solve's LP iterations outside heuristics reach 50 000, then when they reach four times
