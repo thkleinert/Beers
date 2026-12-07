@@ -143,17 +143,6 @@ if ((NOT FAST_BUILD OR ALL_TESTS) AND NOT (BUILD_EXTRA_UNIT_ONLY))
   endif()
 
 
-  # check the C API
-  add_executable(capi_unit_tests TestCAPI.c TestCAPIPin.cpp)
-
-  if (FAST_BUILD)
-    target_link_libraries(capi_unit_tests highs)
-  else()
-    target_link_libraries(capi_unit_tests libhighs)
-  endif()
-
-  add_test(NAME capi_unit_tests COMMAND capi_unit_tests)
-
   # Check whether test executable builds OK.
   if ((NOT HIGHS_COVERAGE) AND
         (NOT BUILD_OPENBLAS OR

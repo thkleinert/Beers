@@ -1,17 +1,18 @@
 # HiGHS — upstream's README
 
 This is the README of upstream [HiGHS](https://github.com/ERGO-Code/HiGHS), kept here
-because this repository is a fork of it and still builds and ships the whole upstream
-solver: `highs`, `libhighs`, and the C interface, unchanged in
-behaviour. Everything below describes **that** solver, not the bilevel one.
+because this repository is a fork of it and builds upstream's `highs` binary and `libhighs`
+library, unchanged in behaviour. Everything below describes **that** solver, not the bilevel
+one.
 
 For the fork — the bilevel solver, what it adds, and how to build and run it — see
 [`README.md`](README.md). For what the fork changes relative to upstream, see
 [`UPSTREAM_DIFF.md`](UPSTREAM_DIFF.md).
 
-The badge block, which pointed at upstream's CI, has been dropped: those badges report on
-upstream's repository, not this one. The Meson build instructions have also been removed;
-this fork supports CMake only. The text is otherwise upstream's.
+The text is upstream's without three parts: the badge block, whose badges report on
+upstream's CI; the Meson build instructions, since this fork supports CMake only; and the
+sections on the Python, C, C# and Fortran interfaces and on the Nix build, which this
+repository does not contain.
 
 ---
 
@@ -21,8 +22,6 @@ this fork supports CMake only. The text is otherwise upstream's.
   - [Build from source using CMake](#build-from-source-using-cmake)
   - [Precompiled binaries](#precompiled-binaries)
 - [Running HiGHS](#running-highs)
-- [Interfaces](#interfaces)
-  - [C](#c)
 - [Reference](#reference)
 
 <a id="about-highs"></a>
@@ -143,19 +142,6 @@ options:
 
 ```
 For a full list of options, see the [options page](https://ergo-code.github.io/HiGHS/stable/options/definitions/) of the documentation website.
-
-<a id="interfaces"></a>
-
-## Interfaces
-
-There is a HiGHS interface for C in `HiGHS/highs/interfaces`, with example driver files in `HiGHS/examples/`. More on language and modelling interfaces can be found at https://ergo-code.github.io/HiGHS/stable/interfaces/other/.
-
-We are happy to give a reasonable level of support via email sent to highsopt@gmail.com.
-
-<a id="c"></a>
-
-### C
-The C API is in `HiGHS/highs/interfaces/highs_c_api.h`. It is included in the default build. For more details, check out the documentation website https://ergo-code.github.io/HiGHS/.
 
 <a id="reference"></a>
 

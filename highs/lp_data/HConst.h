@@ -227,7 +227,7 @@ enum class HighsModelStatus {
   kTimeLimit,
   kIterationLimit,
   // V2.0: put kUnknown after kSolutionLimit and kInterrupt - and then
-  // modify kMax and highs_c_api.h
+  // modify kMax
   kUnknown,
   kSolutionLimit,
   kInterrupt,

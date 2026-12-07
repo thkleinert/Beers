@@ -8,13 +8,13 @@ QP and MIP solvers are unchanged in behaviour and still build.
 Almost every file the fork adds lives under `beers/` or `website/`. The others are the
 repository's own `README.md`, `AGENTS.md`, `CLAUDE.md`, `UPSTREAM_DIFF.md`,
 `UPSTREAM_PORTS.md`, `README_HiGHS.md`, `CHANGELOG.md`, `RELEASING.md`, `.agents/`, `.claude/`,
-`.github/workflows/ci.yml`, and seven files inside upstream directories:
+`.github/workflows/ci.yml`, and six files inside upstream directories:
 
 - `highs/lp_data/HighsSimplex.{h,cpp}` and `highs/lp_data/BeersSimplexSolver.{h,cpp}`, the
   simplex interface of the solver object and its Beers LP implementation,
 - `highs/util/HighsCondVarWait.h`,
-- `check/TestCAPIPin.cpp`, and one test fixture,
-  `check/instances/general20-20-20-20-20-2.kkt.mps`, next to the upstream test that reads it.
+- one test fixture, `check/instances/general20-20-20-20-20-2.kkt.mps`, next to the upstream
+  test that reads it.
 
 Every other path is upstream's, and the ones that differ from the baseline are the fork's
 patches; `git diff --diff-filter=M 04024d701 HEAD -- highs app check cmake examples` lists

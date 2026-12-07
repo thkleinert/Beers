@@ -715,8 +715,7 @@ block shows no engine solve in a solver object (ctests
 **The HiGHS `check/` suite** tests the built-in simplex (iteration counts,
 edge weights): its unit-test main (`check/TestMain.cpp`) pins every
 option set of its process to `highs` through
-`beers::core::set_simplex_solver_process_default`, the C API tests call
-the same through a helper (`check/TestCAPIPin.cpp`), and the instance tests
+`beers::core::set_simplex_solver_process_default`, and the instance tests
 pass `bilevel_simplex_solver=highs` in their options file. The same unit
 tests run against the engine with `unit_tests --simplex-solver beers-lp`
 (ctest `beers_lp_conformance_highs_suite`, label `beers_lp_conformance`):
