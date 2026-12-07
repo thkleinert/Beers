@@ -352,9 +352,10 @@ Solver::add_root_cuts(const Options& options,
         // off): strict structural detection (consensus interdiction), then
         // a Kelley closure of value-function minorants -- valid at every
         // bilevel-feasible point.  The detection is strict and O(nnz), a
-        // no-op on every non-matching family.  On the matching tree-*
-        // family the implied-binary detection and the exact strong-duality
-        // row reach the same root bound after cut separation without these
+        // no-op on every non-matching family.  On the matching
+        // network-interdiction instances (tree-*, rndgraph-*) the
+        // implied-binary detection and the exact strong-duality
+        // row reach about the same root bound after cut separation without these
         // cuts, and the runs are faster without them (solver_options.md).
         problem_.add_strategy_value_root_cuts(options.time_limit(),
           configured_threads(), std::max(Real(0), options.time_limit() -
