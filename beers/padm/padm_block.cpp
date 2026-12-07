@@ -19,6 +19,7 @@
 
 #include <beers/data/aux_lp.h>
 #include <beers/data/default_exception.hpp>
+#include <beers/data/instance_data.h>
 #include <beers/data/pbc.hpp>
 #include <beers/data/solver_parameters.hpp>
 
