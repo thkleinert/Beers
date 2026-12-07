@@ -119,10 +119,8 @@ set(HIGHS_SHARED_EXTRAS_LIBRARY ${BUILD_SHARED_EXTRAS_LIB})
 
 option(FORTRAN "Build Fortran interface" OFF)
 message(STATUS "Build Fortran: ${FORTRAN}")
-option(CSHARP "Build CSharp interface" OFF)
-message(STATUS "Build CSharp: ${CSHARP}")
 
-if (FORTRAN OR CSHARP)
+if (FORTRAN)
   set(BUILD_SHARED_LIBS ON)
 endif()
 
@@ -178,9 +176,6 @@ if (NO_AVX512)
   message(STATUS "Build OpenBLAS without AVX512: ON")
 endif()
 
-if (HIPO AND CSHARP)
-  message(ERROR "HIPO is only available in C++. Not yet supported in C#.")
-endif()
 if (HIPO AND FORTRAN)
   message(ERROR "HIPO is only available in C++. Not yet supported in FORTRAN")
 endif()
@@ -522,17 +517,6 @@ if(NOT FAST_BUILD OR FORTRAN)
   endif(CMAKE_Fortran_COMPILER)
 endif()
 
-if(NOT FAST_BUILD OR CSHARP)
-  include(CheckLanguage)
-  check_language("CSharp")
-  if(CMAKE_CSharp_COMPILER)
-    enable_language(CSharp)
-    set(CSHARP_FOUND ON)
-  else()
-    set(CSHARP_FOUND OFF)
-  endif(CMAKE_CSharp_COMPILER)
-endif()
-
 # if zlib is found, then we can enable reading zlib-compressed input
 if(ZLIB AND NOT TARGET ZLIB::ZLIB)
   find_package(ZLIB 1.2.3)
@@ -818,11 +802,6 @@ else(FAST_BUILD)
 
   CMAKE_DEPENDENT_OPTION(BUILD_CXX_EXAMPLE "Build cxx example" ON "BUILD_EXAMPLES;BUILD_CXX" OFF)
   message(STATUS "Build C++ example: ${BUILD_CXX_EXAMPLE}")
-  CMAKE_DEPENDENT_OPTION(BUILD_CSHARP_EXAMPLE "Build CSharp example" ON "BUILD_EXAMPLES;CSHARP" OFF)
-  message(STATUS "Build CSharp example: ${BUILD_CSHARP_EXAMPLE}")
-
-  # CMAKE_DEPENDENT_OPTION(BUILD_CSHARP_EXAMPLE "Build Python example" ON "BUILD_EXAMPLES;PYTHON" OFF)
-  # message(STATUS "Build CSharp example: ${BUILD_CSHARP_EXAMPLE}")
 
   include(cpp-highs)
 

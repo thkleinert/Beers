@@ -2,7 +2,7 @@
 
 This is the README of upstream [HiGHS](https://github.com/ERGO-Code/HiGHS), kept here
 because this repository is a fork of it and still builds and ships the whole upstream
-solver: `highs`, `libhighs`, and the C / C# / Fortran interfaces, unchanged in
+solver: `highs`, `libhighs`, and the C and Fortran interfaces, unchanged in
 behaviour. Everything below describes **that** solver, not the bilevel one.
 
 For the fork — the bilevel solver, what it adds, and how to build and run it — see
@@ -23,7 +23,6 @@ this fork supports CMake only. The text is otherwise upstream's.
 - [Running HiGHS](#running-highs)
 - [Interfaces](#interfaces)
   - [C](#c)
-  - [CSharp](#csharp)
   - [Fortran](#fortran)
 - [Reference](#reference)
 
@@ -150,7 +149,7 @@ For a full list of options, see the [options page](https://ergo-code.github.io/H
 
 ## Interfaces
 
-There are HiGHS interfaces for C, C# and FORTRAN in `HiGHS/highs/interfaces`, with example driver files in `HiGHS/examples/`. More on language and modelling interfaces can be found at https://ergo-code.github.io/HiGHS/stable/interfaces/other/.
+There are HiGHS interfaces for C and FORTRAN in `HiGHS/highs/interfaces`, with example driver files in `HiGHS/examples/`. More on language and modelling interfaces can be found at https://ergo-code.github.io/HiGHS/stable/interfaces/other/.
 
 We are happy to give a reasonable level of support via email sent to highsopt@gmail.com.
 
@@ -158,29 +157,6 @@ We are happy to give a reasonable level of support via email sent to highsopt@gm
 
 ### C
 The C API is in `HiGHS/highs/interfaces/highs_c_api.h`. It is included in the default build. For more details, check out the documentation website https://ergo-code.github.io/HiGHS/.
-
-<a id="csharp"></a>
-
-### CSharp
-
-The nuget package Highs.Native is on https://www.nuget.org, at https://www.nuget.org/packages/Highs.Native/.
-
-It can be added to your C# project with `dotnet`
-
-```shell
-dotnet add package Highs.Native --version 1.15.1
-```
-
-The nuget package contains runtime libraries for
-
-* `win-x64`
-* `win-x86`
-* `linux-x64`
-* `linux-arm64`
-* `macos-x64`
-* `macos-arm64`
-
-Details for building locally can be found in `nuget/README.md`.
 
 <a id="fortran"></a>
 
