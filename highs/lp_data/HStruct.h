@@ -155,16 +155,6 @@ struct HighsIllConditioning {
   void clear();
 };
 
-struct HighsLinearObjective {
-  double weight = 0;
-  double offset = 0;
-  std::vector<double> coefficients;
-  double abs_tolerance = -1;
-  double rel_tolerance = -1;
-  HighsInt priority = 0;
-  void clear();
-};
-
 struct HighsProfilingRecord {
   std::vector<HighsInt> num_call;
   std::vector<double> run_time;

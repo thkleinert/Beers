@@ -106,7 +106,6 @@ LP reloads it; the built-in, which reads the LP at every solve, ignores it):
 | `handleInfCost`, `restoreInfCost` | costs and bounds of infinite-cost columns |
 | `assessSemiVariables` (its three call sites), `unapplyMods` | semi-variable bounds and types |
 | `completeSolutionFromDiscreteAssignment` (fix and restore) | bounds and types of the fixed columns |
-| `multiobjectiveSolve` (blend; each lexicographic objective), `returnFromLexicographicOptimization` | costs, offset, sense |
 | `getDualRayInterface` (costs restored after the zero-cost re-solve) | costs |
 | `changeObjectiveSense`, `changeObjectiveOffset` | sense, offset |
 
@@ -265,7 +264,7 @@ condition excludes a skeleton duty:
 | condition | duty it excludes |
 |---|---|
 | `output_flag` off | model statistics, solve reports, every skeleton log line |
-| `kRun` only: no read or write file option, no user objective or bound scale, no multi-objective | file actions, user scaling, `multiobjectiveSolve` |
+| `kRun` only: no read or write file option, no user objective or bound scale | file actions, user scaling |
 | `kRun` only: `threads` 0 or the size of the scheduler the calling thread is attached to (or none attached) | the thread-count error of `initializeMultiThreading` |
 | `use_warm_start` on | the solver cleared first |
 | `highs_debug_level` at its minimum | the debug-level assessment of the LP and the options |
@@ -382,7 +381,7 @@ contract change.
 
 ### Reader list (`Highs` members that touch `solution_` or `basis_`)
 
-52 functions: 50 out of line (`Highs.cpp`, `HighsInterface.cpp`,
+50 functions: 48 out of line (`Highs.cpp`, `HighsInterface.cpp`,
 `HighsDeprecated.cpp`) and the inline getters `getSolution` and `getBasis`.
 
 | class | functions | hook |
@@ -392,7 +391,7 @@ contract change.
 | set / replace (6) | `setSolution`, `readSolution`, `crossover` (export all), `readBasis` (export the basis), `setBasis`, `getIterate` (drop the basis) | as listed |
 | skeleton entry (1) | `calledOptimizeModel` (also `run`, `presolve`, `postsolve`, which touch the parts only through it) | export all |
 | return checks (2) | `forceHighsSolutionBasisSize` (leaves pending parts alone), `returnFromHighs` (exports the basis before its debug consistency check; everything before `clear()`) | as listed |
-| inside an entry (14) | `runPresolve`, `completeSolutionFromDiscreteAssignment`, `basisForSolution`, `callSolveLp`, `callSolveQp`, `callSolveMip`, `callRunPostsolve`, `returnFromOptimizeModel`, `reportSolvedLpQpStats`, `callLpKktCheck`, `restoreInfCost`, `userScaleSolution`, `returnFromLexicographicOptimization`, `multiobjectiveSolve` | none: their entry exported everything |
+| inside an entry (12) | `runPresolve`, `completeSolutionFromDiscreteAssignment`, `basisForSolution`, `callSolveLp`, `callSolveQp`, `callSolveMip`, `callRunPostsolve`, `returnFromOptimizeModel`, `reportSolvedLpQpStats`, `callLpKktCheck`, `restoreInfCost`, `userScaleSolution` | none: their entry exported everything |
 | through a hooked caller (6) | `setNonbasicStatusInterface` (bound edits), `appendNonbasicColsToBasisInterface`, `appendBasicRowsToBasisInterface` (adds), `formIllConditioningLp0`, `formIllConditioningLp1` (`getIllConditioning`), `releaseMemory` (`clearModel` drops first) | none |
 | flags only (2) | `invalidateSolution`, `invalidateBasis` | none |
 

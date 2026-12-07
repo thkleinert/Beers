@@ -522,8 +522,8 @@ class BeersSimplexSolver {
   // differ from what the implementation saw (user objective and bound
   // scaling and unscaling, infinite-cost handling and its restore,
   // semi-variable modifications, the fixed
-  // discrete columns of a solution's completion and their restore, a
-  // multi-objective blend, the dual-ray re-solve's costs restored, a sense
+  // discrete columns of a solution's completion and their restore, the
+  // dual-ray re-solve's costs restored, a sense
   // or offset change). An implementation keeping a copy of the LP treats
   // it as stale; the built-in reads the LP at every solve.
   virtual void onLpRewritten() = 0;

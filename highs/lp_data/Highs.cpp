@@ -264,7 +264,6 @@ HighsStatus Highs::clearModel() {
   dropSimplexAnswer(kBeersSimplexPartAll);
   simplexScansStale();
   model_.clear();
-  multi_linear_objective_.clear();
   saved_objective_and_solution_.clear();
   return clearSolver();
 }
@@ -918,36 +917,6 @@ HighsStatus Highs::passHessian(const HighsInt dim, const HighsInt num_nz,
   return passHessian(hessian);
 }
 
-HighsStatus Highs::passLinearObjectives(
-    const HighsInt num_linear_objective,
-    const HighsLinearObjective* linear_objective) {
-  if (num_linear_objective < 0) return HighsStatus::kOk;
-  this->multi_linear_objective_.clear();
-  for (HighsInt iObj = 0; iObj < num_linear_objective; iObj++)
-    if (this->addLinearObjective(linear_objective[iObj], iObj) !=
-        HighsStatus::kOk)
-      return HighsStatus::kError;
-  return HighsStatus::kOk;
-}
-
-HighsStatus Highs::addLinearObjective(
-    const HighsLinearObjective& linear_objective, const HighsInt iObj) {
-  if (model_.isQp()) {
-    highsLogUser(options_.log_options, HighsLogType::kError,
-                 "Cannot define additional linear objective for QP\n");
-    return HighsStatus::kError;
-  }
-  if (!this->validLinearObjective(linear_objective, iObj))
-    return HighsStatus::kError;
-  this->multi_linear_objective_.push_back(linear_objective);
-  return HighsStatus::kOk;
-}
-
-HighsStatus Highs::clearLinearObjectives() {
-  this->multi_linear_objective_.clear();
-  return HighsStatus::kOk;
-}
-
 HighsStatus Highs::passColName(const HighsInt col, const std::string& name) {
   const HighsInt num_col = this->model_.lp_.num_col_;
   if (col < 0 || col >= num_col) {
@@ -1460,14 +1429,12 @@ bool Highs::ownSimplexPathAdmissible(const BeersSimplexEntry entry) const {
   // Log lines: model statistics, solve reports and every skeleton
   // message are written only with output on
   if (options_.output_flag) return false;
-  // run() alone: file actions, user objective and bound scaling, and
-  // multi-objective solves
+  // run() alone: file actions and user objective and bound scaling
   if (entry == BeersSimplexEntry::kRun &&
       (!options_.read_solution_file.empty() ||
        !options_.read_basis_file.empty() || !options_.write_model_file.empty() ||
        !options_.solution_file.empty() || !options_.write_basis_file.empty() ||
-       options_.user_objective_scale || options_.user_bound_scale ||
-       multi_linear_objective_.size()))
+       options_.user_objective_scale || options_.user_bound_scale))
     return false;
   // run() alone: a thread count the scheduler this thread is attached to
   // cannot serve is the skeleton's error (initializeMultiThreading)
@@ -1540,15 +1507,13 @@ HighsStatus Highs::optimizeHighs() {
   // Level 1 of Highs::run()
   //
   // Move the "mods" to here
-  return this->multi_linear_objective_.size() ? this->multiobjectiveSolve()
-                                              : this->optimizeModel();
+  return this->optimizeModel();
 }
 
 HighsStatus Highs::optimizeLp() {
   // Solve what's in the HighsLp instance Highs::model_.lp_
   assert(!this->model_.isQp());
   assert(!this->model_.lp_.hasSemiVariables());
-  assert(!this->multi_linear_objective_.size());
   return this->calledOptimizeModel();
 }
 

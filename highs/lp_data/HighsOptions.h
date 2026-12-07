@@ -369,9 +369,6 @@ struct HighsOptionsStruct : public beers::core::FeatureControlFields {
   HighsInt ipm_iteration_limit;
 
 
-  // Option for multi-objective optimization
-  bool blend_multi_objectives;
-
   // Advanced options
   HighsInt log_dev_level;
   bool log_githash;
@@ -520,7 +517,6 @@ struct HighsOptionsStruct : public beers::core::FeatureControlFields {
         timeless_log(false),
         ipm_optimality_tolerance(0.0),
         ipm_iteration_limit(0),
-        blend_multi_objectives(false),
         log_dev_level(0),
         log_githash(false),
         solve_relaxation(false),
@@ -1249,12 +1245,6 @@ class HighsOptions : public HighsOptionsStruct {
         "ipm_iteration_limit", "Iteration limit for IPM solver", advanced,
         &ipm_iteration_limit, 0, kHighsIInf, kHighsIInf);
     records.push_back(record_int);
-
-    record_bool = new OptionRecordBool(
-        "blend_multi_objectives",
-        "Blend multiple objectives or apply lexicographically", advanced,
-        &blend_multi_objectives, true);
-    records.push_back(record_bool);
 
     beers::core::register_feature_control_records(records, *this);
 

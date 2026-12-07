@@ -47,7 +47,6 @@ if ((NOT FAST_BUILD OR ALL_TESTS) AND NOT (BUILD_EXTRA_UNIT_ONLY))
       TestMain.cpp
       TestMipSolver.cpp
       TestModelProperties.cpp
-      TestMultiObjective.cpp
       TestNames.cpp
       TestOptions.cpp
       TestPresolve.cpp
