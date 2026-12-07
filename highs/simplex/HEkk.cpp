@@ -1100,7 +1100,6 @@ HighsStatus HEkk::solve(const bool force_phase2) {
   // Can model_status_ = HighsModelStatus::kNotset be returned?
   assert(model_status_ != HighsModelStatus::kNotset);
 
-  if (analysis_.analyse_simplex_summary_data) analysis_.summaryReport();
   if (analysis_.analyse_factor_data) analysis_.reportInvertFormData();
   if (analysis_.analyse_factor_time) analysis_.reportFactorTimer();
   return returnFromEkkSolve(return_status);
@@ -2432,7 +2431,6 @@ void HEkk::initialiseCost(const SimplexAlgorithm algorithm,
   initialiseLpRowCost();
   info_.costs_shifted = false;
   info_.costs_perturbed = false;
-  analysis_.net_num_single_cost_shift = 0;
   // Primal simplex costs are either from the LP or set specially in phase 1
   if (algorithm == SimplexAlgorithm::kPrimal) return;
   // Dual simplex costs are either from the LP or perturbed
@@ -2528,12 +2526,6 @@ void HEkk::initialiseCost(const SimplexAlgorithm algorithm,
     } else {
       // Fixed - no perturb
     }
-    //    if (report_cost_perturbation) {
-    //      const double perturbation1 = fabs(info_.workCost_[i] -
-    //      previous_cost); if (perturbation1)
-    //        updateValueDistribution(perturbation1,
-    //                                analysis_.cost_perturbation1_distribution);
-    //    }
   }
   const double row_cost_perturbation_base_ =
       info_.dual_simplex_cost_perturbation_multiplier * 1e-12;
@@ -2545,11 +2537,6 @@ void HEkk::initialiseCost(const SimplexAlgorithm algorithm,
     double perturbation2 =
         (0.5 - info_.numTotRandomValue_[i]) * row_cost_perturbation_base_;
     info_.workCost_[i] += perturbation2;
-    //    if (report_cost_perturbation) {
-    //      perturbation2 = fabs(perturbation2);
-    //      updateValueDistribution(perturbation2,
-    //                              analysis_.cost_perturbation2_distribution);
-    //    }
   }
   info_.costs_perturbed = true;
 }
@@ -2762,13 +2749,8 @@ void HEkk::pivotColumnFtran(const HighsInt iCol, HVector& col_aq) {
   col_aq.clear();
   col_aq.packFlag = true;
   lp_.a_matrix_.collectAj(col_aq, iCol, 1);
-  if (analysis_.analyse_simplex_summary_data)
-    analysis_.operationRecordBefore(kSimplexNlaFtran, col_aq,
-                                    info_.col_aq_density);
   simplex_nla_.ftran(col_aq, info_.col_aq_density,
                      analysis_.pointer_serial_factor_clocks);
-  if (analysis_.analyse_simplex_summary_data)
-    analysis_.operationRecordAfter(kSimplexNlaFtran, col_aq);
   HighsInt num_row = lp_.num_row_;
   const double local_col_aq_density = (double)col_aq.count / num_row;
   updateOperationResultDensity(local_col_aq_density, info_.col_aq_density);
@@ -2782,13 +2764,8 @@ void HEkk::unitBtran(const HighsInt iRow, HVector& row_ep) {
   row_ep.index[0] = iRow;
   row_ep.array[iRow] = 1;
   row_ep.packFlag = true;
-  if (analysis_.analyse_simplex_summary_data)
-    analysis_.operationRecordBefore(kSimplexNlaBtranEp, row_ep,
-                                    info_.row_ep_density);
   simplex_nla_.btran(row_ep, info_.row_ep_density,
                      analysis_.pointer_serial_factor_clocks);
-  if (analysis_.analyse_simplex_summary_data)
-    analysis_.operationRecordAfter(kSimplexNlaBtranEp, row_ep);
   HighsInt num_row = lp_.num_row_;
   const double local_row_ep_density = (double)row_ep.count / num_row;
   updateOperationResultDensity(local_row_ep_density, info_.row_ep_density);
@@ -2801,13 +2778,8 @@ void HEkk::fullBtran(HVector& buffer) {
   // than 0 if the indices of the RHS (and true value of buffer.count)
   // isn't known.
   analysis_.simplexTimerStart(BtranFullClock);
-  if (analysis_.analyse_simplex_summary_data)
-    analysis_.operationRecordBefore(kSimplexNlaBtranFull, buffer,
-                                    info_.dual_col_density);
   simplex_nla_.btran(buffer, info_.dual_col_density,
                      analysis_.pointer_serial_factor_clocks);
-  if (analysis_.analyse_simplex_summary_data)
-    analysis_.operationRecordAfter(kSimplexNlaBtranFull, buffer);
   const double local_dual_col_density = (double)buffer.count / lp_.num_row_;
   updateOperationResultDensity(local_dual_col_density, info_.dual_col_density);
   analysis_.simplexTimerStop(BtranFullClock);
@@ -2838,22 +2810,6 @@ void HEkk::tableauRowPrice(const bool quad_precision, const HVector& row_ep,
   bool use_row_price_w_switch;
   choosePriceTechnique(info_.price_strategy, local_density, use_col_price,
                        use_row_price_w_switch);
-  if (analysis_.analyse_simplex_summary_data) {
-    if (use_col_price) {
-      const double expected_density = 1;
-      analysis_.operationRecordBefore(kSimplexNlaPriceAp, row_ep,
-                                      expected_density);
-      analysis_.num_col_price++;
-    } else if (use_row_price_w_switch) {
-      analysis_.operationRecordBefore(kSimplexNlaPriceAp, row_ep,
-                                      info_.row_ep_density);
-      analysis_.num_row_price_with_switch++;
-    } else {
-      analysis_.operationRecordBefore(kSimplexNlaPriceAp, row_ep,
-                                      info_.row_ep_density);
-      analysis_.num_row_price++;
-    }
-  }
   row_ap.clear();
   if (use_col_price) {
     // Perform column-wise PRICE
@@ -2883,8 +2839,6 @@ void HEkk::tableauRowPrice(const bool quad_precision, const HVector& row_ep,
   // Update the record of average row_ap density
   const double local_row_ap_density = (double)row_ap.count / solver_num_col;
   updateOperationResultDensity(local_row_ap_density, info_.row_ap_density);
-  if (analysis_.analyse_simplex_summary_data)
-    analysis_.operationRecordAfter(kSimplexNlaPriceAp, row_ap);
   analysis_.simplexTimerStop(PriceClock);
 }
 
@@ -2916,16 +2870,9 @@ double HEkk::priceScanWork(const bool col_price,
 void HEkk::fullPrice(const HVector& full_col, HVector& full_row) {
   analysis_.simplexTimerStart(PriceFullClock);
   full_row.clear();
-  if (analysis_.analyse_simplex_summary_data) {
-    const double expected_density = 1;
-    analysis_.operationRecordBefore(kSimplexNlaPriceFull, full_col,
-                                    expected_density);
-  }
   const bool quad_precision = false;
   lp_.a_matrix_.priceByColumn(quad_precision, full_row, full_col);
   addScanWork(priceScanWork(true, lp_.a_matrix_, full_col, full_row));
-  if (analysis_.analyse_simplex_summary_data)
-    analysis_.operationRecordAfter(kSimplexNlaPriceFull, full_row);
   analysis_.simplexTimerStop(PriceFullClock);
 }
 
@@ -3192,11 +3139,6 @@ bool HEkk::isBadBasisChange(const SimplexAlgorithm algorithm,
     }
   }
   if (cycling_detected) {
-    if (algorithm == SimplexAlgorithm::kDual) {
-      analysis_.num_dual_cycling_detections++;
-    } else {
-      analysis_.num_primal_cycling_detections++;
-    }
     highsLogDev(options_->log_options, HighsLogType::kWarning,
                 " basis change (%d out; %d in) is bad\n", (int)variable_out,
                 (int)variable_in);

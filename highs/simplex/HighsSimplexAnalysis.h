@@ -21,7 +21,6 @@
 #include "simplex/SimplexConst.h"
 #include "util/HFactor.h"
 
-const HighsInt kAnIterTraceMaxNumRec = 20;
 const HighsLogType kIterationReportLogType = HighsLogType::kVerbose;
 
 /**
@@ -39,7 +38,6 @@ class HighsSimplexAnalysis {
         model_name_(""),
         lp_name_(""),
         analyse_lp_data(false),
-        analyse_simplex_summary_data(false),
         analyse_simplex_runtime_data(false),
         analyse_simplex_time(false),
         analyse_factor_data(false),
@@ -93,29 +91,6 @@ class HighsSimplexAnalysis {
         min_concurrency(0),
         num_concurrency(0),
         max_concurrency(0),
-        num_col_price(0),
-        num_row_price(0),
-        num_row_price_with_switch(0),
-        num_primal_cycling_detections(0),
-        num_dual_cycling_detections(0),
-        num_quad_chuzc(0),
-        num_heap_chuzc(0),
-        sum_quad_chuzc_size(0.0),
-        sum_heap_chuzc_size(0.0),
-        max_quad_chuzc_size(0),
-        max_heap_chuzc_size(0),
-        num_improve_choose_column_row_call(0),
-        num_remove_pivot_from_pack(0),
-        num_correct_dual_primal_flip(0),
-        min_correct_dual_primal_flip_dual_infeasibility(kHighsInf),
-        max_correct_dual_primal_flip(0.0),
-        num_correct_dual_cost_shift(0),
-        max_correct_dual_cost_shift_dual_infeasibility(0.0),
-        max_correct_dual_cost_shift(0.0),
-        net_num_single_cost_shift(0),
-        num_single_cost_shift(0),
-        max_single_cost_shift(0.0),
-        sum_single_cost_shift(0.0),
         num_dual_steepest_edge_weight_check(0),
         num_dual_steepest_edge_weight_reject(0),
         num_wrong_low_dual_steepest_edge_weight(0),
@@ -151,15 +126,7 @@ class HighsSimplexAnalysis {
         sum_major_kernel_fill_factor(0.0),
         running_average_invert_fill_factor(1.0),
         running_average_kernel_fill_factor(1.0),
-        running_average_major_kernel_fill_factor(1.0),
-        AnIterIt0(0),
-        AnIterPrevIt(0),
-        AnIterOp{},
-        AnIterTraceNumRec(0),
-        AnIterTraceIterDl(0),
-        AnIterTrace{},
-        AnIterNumInvert{},
-        AnIterNumEdWtIt{} {}
+        running_average_major_kernel_fill_factor(1.0) {}
 
   // Pointer to timer
   HighsTimer* timer_;
@@ -205,19 +172,6 @@ class HighsSimplexAnalysis {
     return &thread_factor_clocks[i];
   }
 
-  void iterationRecord();
-  void iterationRecordMajor();
-  void operationRecordBefore(const HighsInt operation_type,
-                             const HVector& vector,
-                             const double historical_density);
-  void operationRecordBefore(const HighsInt operation_type,
-                             const HighsInt current_count,
-                             const double historical_density);
-  void operationRecordAfter(const HighsInt operation_type,
-                            const HVector& vector);
-  void operationRecordAfter(const HighsInt operation_type,
-                            const HighsInt result_count);
-  void summaryReport();
   void reportSimplexTimer() const;
   void reportFactorTimer();
   void updateInvertFormData(const HFactor& factor);
@@ -245,7 +199,6 @@ class HighsSimplexAnalysis {
 
   // Interpreted shortcuts from bit settings in highs_analysis_level
   bool analyse_lp_data;
-  bool analyse_simplex_summary_data;
   bool analyse_simplex_runtime_data;
   bool analyse_simplex_time;
   bool analyse_factor_data;
@@ -315,44 +268,6 @@ class HighsSimplexAnalysis {
   //  double basis_condition = 0; // Maybe useful
 
   // Records of how pivotal row PRICE was done
-  HighsInt num_col_price;
-  HighsInt num_row_price;
-  HighsInt num_row_price_with_switch;
-
-  HighsValueDistribution before_ftran_upper_sparse_density;
-  HighsValueDistribution ftran_upper_sparse_density;
-  HighsValueDistribution before_ftran_upper_hyper_density;
-  HighsValueDistribution ftran_upper_hyper_density;
-  HighsValueDistribution cost_perturbation1_distribution;
-  HighsValueDistribution cost_perturbation2_distribution;
-  HighsValueDistribution cleanup_dual_change_distribution;
-  HighsValueDistribution cleanup_primal_step_distribution;
-  HighsValueDistribution cleanup_dual_step_distribution;
-  HighsValueDistribution cleanup_primal_change_distribution;
-
-  HighsInt num_primal_cycling_detections;
-  HighsInt num_dual_cycling_detections;
-
-  HighsInt num_quad_chuzc;
-  HighsInt num_heap_chuzc;
-  double sum_quad_chuzc_size;
-  double sum_heap_chuzc_size;
-  HighsInt max_quad_chuzc_size;
-  HighsInt max_heap_chuzc_size;
-
-  HighsInt num_improve_choose_column_row_call;
-  HighsInt num_remove_pivot_from_pack;
-
-  HighsInt num_correct_dual_primal_flip;
-  double min_correct_dual_primal_flip_dual_infeasibility;
-  double max_correct_dual_primal_flip;
-  HighsInt num_correct_dual_cost_shift;
-  double max_correct_dual_cost_shift_dual_infeasibility;
-  double max_correct_dual_cost_shift;
-  HighsInt net_num_single_cost_shift;
-  HighsInt num_single_cost_shift;
-  double max_single_cost_shift;
-  double sum_single_cost_shift;
 
   std::unique_ptr<std::stringstream> analysis_log;
 
@@ -364,7 +279,6 @@ class HighsSimplexAnalysis {
   void reportThreads(const bool header);
   void reportMulti(const bool header);
   void reportOneDensity(const double density);
-  void printOneDensity(const double density) const;
   void reportDensity(const bool header);
   void reportInvert(const bool header);
   //  void reportCondition(const bool header);
@@ -373,9 +287,6 @@ class HighsSimplexAnalysis {
   void reportFreeListSize(const bool header);
   HighsInt intLog10(const double v) const;
   bool dualAlgorithm() const;
-
-  //  double AnIterCostlyDseFq;  //!< Frequency of iterations when DSE is costly
-  //  double AnIterCostlyDseMeasure;
 
   HighsInt num_dual_steepest_edge_weight_check;
   HighsInt num_dual_steepest_edge_weight_reject;
@@ -418,47 +329,6 @@ class HighsSimplexAnalysis {
   double running_average_kernel_fill_factor;
   double running_average_major_kernel_fill_factor;
 
-  HighsInt AnIterIt0;
-  HighsInt AnIterPrevIt;
-
-  // Major operation analysis struct
-  struct AnIterOpRec {
-    double AnIterOpHyperCANCEL;
-    double AnIterOpHyperTRAN;
-    HighsInt AnIterOpRsDim;
-    HighsInt AnIterOpNumCa;
-    HighsInt AnIterOpNumHyperOp;
-    HighsInt AnIterOpNumHyperRs;
-    double AnIterOpSumLog10RsDensity;
-    HighsInt AnIterOpRsMxNNZ;
-    std::string AnIterOpName;
-    HighsValueDistribution AnIterOp_density;
-  };
-  AnIterOpRec AnIterOp[kNumSimplexNlaOperation];
-
-  struct AnIterTraceRec {
-    double AnIterTraceTime;
-    double AnIterTraceMulti;
-    double AnIterTraceDensity[kNumSimplexNlaOperation];
-    double AnIterTraceCostlyDse;
-    HighsInt AnIterTraceIter;
-    HighsInt AnIterTrace_simplex_strategy;
-    HighsInt AnIterTrace_edge_weight_mode;
-  };
-
-  HighsInt AnIterTraceNumRec;
-  HighsInt AnIterTraceIterDl;
-  AnIterTraceRec AnIterTrace[1 + kAnIterTraceMaxNumRec + 1];
-
-  HighsInt AnIterNumInvert[kRebuildReasonCount];
-  HighsInt AnIterNumEdWtIt[(HighsInt)EdgeWeightMode::kCount];
-
-  HighsValueDistribution primal_step_distribution;
-  HighsValueDistribution dual_step_distribution;
-  HighsValueDistribution simplex_pivot_distribution;
-  HighsValueDistribution numerical_trouble_distribution;
-  HighsValueDistribution factor_pivot_threshold_distribution;
-  HighsValueDistribution edge_weight_error_distribution;
 };
 
 #endif /* SIMPLEX_HIGHSSIMPLEXANALYSIS_H_ */
