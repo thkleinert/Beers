@@ -903,11 +903,12 @@ def cmd_check(root, args):
         for r in vendored_rows(rows):
             if r.source not in srcs:
                 continue
-            data = read_bytes(root, current_path(root, r))
+            cur = current_path(root, r)
+            data = read_bytes(root, cur)
             if r.klass == "V":
                 if not base.same(r.upstream, data):
                     failures.append("%s differs from v1.15.1 but is listed "
-                                    "as verbatim" % r.source)
+                                    "as verbatim" % cur)
             elif r.klass == "P":
                 ppath = PATCH_DIR + "/" + r.upstream + ".diff"
                 if not os.path.exists(os.path.join(root, ppath)):
@@ -916,11 +917,11 @@ def cmd_check(root, args):
                 patch = read_bytes(root, ppath)
                 if apply_patch(base.read(r.upstream), patch) != data:
                     failures.append("%s does not match its patch record %s"
-                                    % (r.source, ppath))
+                                    % (cur, ppath))
                 n += 1
             elif r.klass == "A" and base.has(r.source):
                 failures.append("%s is listed as added by the fork but "
-                                "exists in v1.15.1" % r.source)
+                                "exists in v1.15.1" % cur)
         md = os.path.join(root, VENDORED_MD)
         rec = parse_whys(open(md).read()) if os.path.exists(md) else {}
         want = {r.upstream for r in vendored_rows(rows)
@@ -948,7 +949,6 @@ class Layout:
 
     def __init__(self, root, rows, step):
         self.step = step
-        idx = STEPS.index(step)
         self.map = {}
         pre = set()
         dests = {}
@@ -962,12 +962,8 @@ class Layout:
             else:
                 pre.add(p)
         for r in rows:
-            if r.op != "mv":
-                continue
-            if r.move == step:
+            if r.op == "mv" and r.move == step:
                 self.map[r.source] = r.destination
-            elif STEPS.index(r.move) > idx:
-                pass
         self.pre = pre
         self.post = {self.map.get(p, p) for p in pre}
         self.pre_dirs = set()
