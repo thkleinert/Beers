@@ -1100,7 +1100,6 @@ HighsStatus HEkk::solve(const bool force_phase2) {
   // Can model_status_ = HighsModelStatus::kNotset be returned?
   assert(model_status_ != HighsModelStatus::kNotset);
 
-  if (analysis_.analyse_factor_data) analysis_.reportInvertFormData();
   if (analysis_.analyse_factor_time) analysis_.reportFactorTimer();
   return returnFromEkkSolve(return_status);
 }
@@ -2010,9 +2009,6 @@ HighsInt HEkk::computeFactor() {
   const HighsInt rank_deficiency = simplex_nla_.invert();
   cumulative_build_synthetic_tick_ += simplex_nla_.build_synthetic_tick_;
   analysis_.simplexTimerStop(InvertClock);
-
-  if (analysis_.analyse_factor_data)
-    analysis_.updateInvertFormData(simplex_nla_.factor_);
 
   HighsInt alt_debug_level = -1;
   if (rank_deficiency) alt_debug_level = kHighsDebugLevelCostly;

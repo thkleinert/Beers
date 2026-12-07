@@ -29,8 +29,6 @@ void HighsSimplexAnalysis::setup(const std::string lp_name, const HighsLp& lp,
   // Set up analysis logic short-cuts
   analyse_simplex_runtime_data =
       kHighsAnalysisLevelSolverRuntimeData & options.highs_analysis_level;
-  analyse_factor_data =
-      kHighsAnalysisLevelNlaData & options.highs_analysis_level;
   analyse_simplex_data = analyse_simplex_runtime_data;
   highs_run_time = 0;
   last_user_log_time = -kHighsInf;
@@ -403,68 +401,6 @@ void HighsSimplexAnalysis::reportFactorTimer() {
            max_threads);
     factor_timer.reportFactorClock(all_factor_clocks);
   }
-}
-
-void HighsSimplexAnalysis::updateInvertFormData(const HFactor& factor) {
-  assert(analyse_factor_data);
-  const bool report_kernel = false;
-  num_invert++;
-  assert(factor.basis_matrix_num_el);
-  double invert_fill_factor =
-      ((1.0 * factor.invert_num_el) / factor.basis_matrix_num_el);
-  if (report_kernel) printf("INVERT fill = %6.2f", invert_fill_factor);
-  sum_invert_fill_factor += invert_fill_factor;
-  running_average_invert_fill_factor =
-      0.95 * running_average_invert_fill_factor + 0.05 * invert_fill_factor;
-
-  double kernel_relative_dim = (1.0 * factor.kernel_dim) / numRow;
-  if (report_kernel) printf("; kernel dim = %11.4g", kernel_relative_dim);
-  if (factor.kernel_dim) {
-    num_kernel++;
-    max_kernel_dim = max(kernel_relative_dim, max_kernel_dim);
-    sum_kernel_dim += kernel_relative_dim;
-    running_average_kernel_dim =
-        0.95 * running_average_kernel_dim + 0.05 * kernel_relative_dim;
-
-    HighsInt kernel_invert_num_el =
-        factor.invert_num_el -
-        (factor.basis_matrix_num_el - factor.kernel_num_el);
-    assert(factor.kernel_num_el);
-    double kernel_fill_factor =
-        (1.0 * kernel_invert_num_el) / factor.kernel_num_el;
-    sum_kernel_fill_factor += kernel_fill_factor;
-    running_average_kernel_fill_factor =
-        0.95 * running_average_kernel_fill_factor + 0.05 * kernel_fill_factor;
-    if (report_kernel) printf("; fill = %6.2f", kernel_fill_factor);
-    const double kMajorKernelRelativeDimThreshold = 0.1;
-    if (kernel_relative_dim > kMajorKernelRelativeDimThreshold) {
-      num_major_kernel++;
-      sum_major_kernel_fill_factor += kernel_fill_factor;
-      running_average_major_kernel_fill_factor =
-          0.95 * running_average_major_kernel_fill_factor +
-          0.05 * kernel_fill_factor;
-    }
-  }
-  if (report_kernel) printf("\n");
-}
-
-void HighsSimplexAnalysis::reportInvertFormData() const {
-  assert(analyse_factor_data);
-  printf("grep_kernel,%s,%s,%" HIGHSINT_FORMAT ",%" HIGHSINT_FORMAT
-         ",%" HIGHSINT_FORMAT ",",
-         model_name_.c_str(), lp_name_.c_str(), num_invert, num_kernel,
-         num_major_kernel);
-  if (num_kernel) printf("%g", sum_kernel_dim / num_kernel);
-  printf(",%g,%g,", running_average_kernel_dim, max_kernel_dim);
-  if (num_invert) printf("Fill-in,%g", sum_invert_fill_factor / num_invert);
-  printf(",");
-  if (num_kernel) printf("%g", sum_kernel_fill_factor / num_kernel);
-  printf(",");
-  if (num_major_kernel)
-    printf("%g", sum_major_kernel_fill_factor / num_major_kernel);
-  printf(",%g,%g,%g\n", running_average_invert_fill_factor,
-         running_average_kernel_fill_factor,
-         running_average_major_kernel_fill_factor);
 }
 
 void HighsSimplexAnalysis::iterationReport(const bool header) {

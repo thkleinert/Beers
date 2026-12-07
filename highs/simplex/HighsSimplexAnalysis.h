@@ -39,7 +39,6 @@ class HighsSimplexAnalysis {
         lp_name_(""),
         analyse_simplex_runtime_data(false),
         analyse_simplex_time(false),
-        analyse_factor_data(false),
         analyse_factor_time(false),
         analyse_simplex_data(false),
         simplex_strategy(0),
@@ -113,19 +112,7 @@ class HighsSimplexAnalysis {
         average_concurrency(0.0),
         average_fraction_of_possible_minor_iterations_performed(0.0),
         sum_multi_chosen(0),
-        sum_multi_finished(0),
-        num_invert(0),
-        num_kernel(0),
-        num_major_kernel(0),
-        max_kernel_dim(0.0),
-        sum_kernel_dim(0.0),
-        running_average_kernel_dim(0.0),
-        sum_invert_fill_factor(0.0),
-        sum_kernel_fill_factor(0.0),
-        sum_major_kernel_fill_factor(0.0),
-        running_average_invert_fill_factor(1.0),
-        running_average_kernel_fill_factor(1.0),
-        running_average_major_kernel_fill_factor(1.0) {}
+        sum_multi_finished(0) {}
 
   // Pointer to timer
   HighsTimer* timer_;
@@ -173,9 +160,6 @@ class HighsSimplexAnalysis {
 
   void reportSimplexTimer() const;
   void reportFactorTimer();
-  void updateInvertFormData(const HFactor& factor);
-  void reportInvertFormData() const;
-  HighsInt numInvert() const { return num_invert; }
 
   // Control methods to be moved to HEkkControl
   void dualSteepestEdgeWeightError(const double computed_edge_weight,
@@ -199,7 +183,6 @@ class HighsSimplexAnalysis {
   // Interpreted shortcuts from bit settings in highs_analysis_level
   bool analyse_simplex_runtime_data;
   bool analyse_simplex_time;
-  bool analyse_factor_data;
   bool analyse_factor_time;
   bool analyse_simplex_data;
 
@@ -312,21 +295,6 @@ class HighsSimplexAnalysis {
   double average_fraction_of_possible_minor_iterations_performed;
   HighsInt sum_multi_chosen;
   HighsInt sum_multi_finished;
-
-  // Analysis of INVERT form
-  HighsInt num_invert;
-  HighsInt num_kernel;
-  HighsInt num_major_kernel;
-  double max_kernel_dim;
-  double sum_kernel_dim;
-  double running_average_kernel_dim;
-  double sum_invert_fill_factor;
-  double sum_kernel_fill_factor;
-  double sum_major_kernel_fill_factor;
-  double running_average_invert_fill_factor;
-  double running_average_kernel_fill_factor;
-  double running_average_major_kernel_fill_factor;
-
 };
 
 #endif /* SIMPLEX_HIGHSSIMPLEXANALYSIS_H_ */
