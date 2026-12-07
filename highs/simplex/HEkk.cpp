@@ -335,13 +335,7 @@ void HEkk::updateStatus(LpAction action) {
       //    this->invalidateBasisArtifacts();
       break;
     case LpAction::kNewRows:
-      if (kExtendInvertWhenAddingRows) {
-        // Just clear Ekk data
-        this->clearEkkData();
-      } else {
-        // Clear everything
-        this->clear();
-      }
+      this->clear();
       //    this->invalidateBasisArtifacts();
       break;
     case LpAction::kDelCols:
@@ -1282,13 +1276,6 @@ void HEkk::addRows(const HighsLp& lp,
   //  }
   //  if (valid_simplex_lp)
   //    assert(ekk_instance_.lp_.dimensionsOk("addRows - simplex"));
-  if (kExtendInvertWhenAddingRows && this->status_.has_nla) {
-    this->simplex_nla_.addRows(&lp, basis_.basicIndex_.data(),
-                               &scaled_ar_matrix);
-    setNlaPointersForTrans(lp);
-    this->debugNlaCheckInvert("HEkk::addRows - on entry",
-                              kHighsDebugLevelExpensive + 1);
-  }
   // Update the number of rows in the simplex LP so that it's
   // consistent with simplex basis information
   this->lp_.num_row_ = lp.num_row_;

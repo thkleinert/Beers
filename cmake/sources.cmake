@@ -506,7 +506,6 @@ set(highs_sources
     simplex/HSimplexReport.cpp
     util/HFactor.cpp
     util/HFactorDebug.cpp
-    util/HFactorExtend.cpp
     util/HFactorUtils.cpp
     util/HighsDynamicLibrary.cpp
     util/HighsHash.cpp
