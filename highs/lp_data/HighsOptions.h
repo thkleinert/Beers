@@ -137,8 +137,6 @@ bool optionSolverOk(const HighsLogOptions& report_log_options,
                     const string& value);
 bool optionMipLpSolverOk(const HighsLogOptions& report_log_options,
                          const string& value);
-bool optionMipIpmSolverOk(const HighsLogOptions& report_log_options,
-                          const string& value);
 
 bool boolFromString(std::string value, bool& bool_value);
 
@@ -290,7 +288,6 @@ const string kWriteSolutionFileString = "solution_file";
 const string kRangingString = "ranging";
 const string kVersionString = "version";
 const string kWriteModelFileString = "write_model_file";
-const string kWritePresolvedModelFileString = "write_presolved_model_file";
 const string kReadSolutionFileString = "read_solution_file";
 
 // String for HiGHS log file option
@@ -304,7 +301,6 @@ const string kMipImprovingSolutionFileString = "mip_improving_solution_file";
 
 // Strings for MIP LP/IPM options
 const string kMipLpSolverString = "mip_lp_solver";
-const string kMipIpmSolverString = "mip_ipm_solver";
 
 struct HighsOptionsStruct : public beers::core::FeatureControlFields {
   // Run-time options read from the command line
@@ -341,7 +337,6 @@ struct HighsOptionsStruct : public beers::core::FeatureControlFields {
   HighsInt highs_analysis_level;
   HighsInt simplex_strategy;
   HighsInt simplex_scale_strategy;
-  HighsInt simplex_crash_strategy;
   HighsInt simplex_dual_edge_weight_strategy;
   HighsInt simplex_primal_edge_weight_strategy;
   HighsInt simplex_iteration_limit;
@@ -350,14 +345,9 @@ struct HighsOptionsStruct : public beers::core::FeatureControlFields {
   HighsInt simplex_max_concurrency;
 
   std::string log_file;
-  // Three bools are deprecated: remove in V2.0
-  bool write_model_to_file;
-  bool write_presolved_model_to_file;
-  bool write_solution_to_file;
 
   HighsInt write_solution_style;
   HighsInt glpsol_cost_row_location;
-  std::string write_presolved_model_file;
 
   // Control of HiGHS log
   bool output_flag;
@@ -448,7 +438,6 @@ struct HighsOptionsStruct : public beers::core::FeatureControlFields {
   bool mip_heuristic_run_shifting;
   double mip_min_logging_interval;
   std::string mip_lp_solver;
-  std::string mip_ipm_solver;
 #ifdef HIGHS_DEBUGSOL
   std::string mip_debug_solution_file;
 #endif
@@ -498,7 +487,6 @@ struct HighsOptionsStruct : public beers::core::FeatureControlFields {
         highs_analysis_level(0),
         simplex_strategy(0),
         simplex_scale_strategy(0),
-        simplex_crash_strategy(0),
         simplex_dual_edge_weight_strategy(0),
         simplex_primal_edge_weight_strategy(0),
         simplex_iteration_limit(0),
@@ -506,12 +494,8 @@ struct HighsOptionsStruct : public beers::core::FeatureControlFields {
         simplex_min_concurrency(0),
         simplex_max_concurrency(0),
         log_file(""),
-        write_model_to_file(false),
-        write_presolved_model_to_file(false),
-        write_solution_to_file(false),
         write_solution_style(0),
         glpsol_cost_row_location(0),
-        write_presolved_model_file(""),
         output_flag(false),
         log_to_console(false),
         timeless_log(false),
@@ -592,7 +576,6 @@ struct HighsOptionsStruct : public beers::core::FeatureControlFields {
         mip_heuristic_run_shifting(false),
         mip_min_logging_interval(0.0),
         mip_lp_solver(""),
-        mip_ipm_solver(""),
 #ifdef HIGHS_DEBUGSOL
         mip_debug_solution_file(""),
 #endif
@@ -828,13 +811,6 @@ class HighsOptions : public HighsOptionsStruct {
     records.push_back(record_int);
 
     record_int = new OptionRecordInt(
-        "simplex_crash_strategy",
-        "Strategy for simplex crash: off / LTSSF / Bixby (0/1/2)", now_advanced,
-        &simplex_crash_strategy, kSimplexCrashStrategyMin,
-        kSimplexCrashStrategyOff, kSimplexCrashStrategyMax);
-    records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
         "simplex_dual_edge_weight_strategy",
         "Strategy for simplex dual edge weights: Choose / "
         "Dantzig / Devex / Steepest "
@@ -899,22 +875,6 @@ class HighsOptions : public HighsOptionsStruct {
                                            &log_file, "");
     records.push_back(record_string);
 
-    record_bool =
-        new OptionRecordBool("write_model_to_file", "Write the model to a file",
-                             advanced, &write_model_to_file, false);
-    records.push_back(record_bool);
-
-    record_bool = new OptionRecordBool(
-        "write_presolved_model_to_file", "Write the presolved model to a file",
-        advanced, &write_presolved_model_to_file, false);
-    records.push_back(record_bool);
-
-    record_bool =
-        new OptionRecordBool("write_solution_to_file",
-                             "Write the primal and dual solution to a file",
-                             advanced, &write_solution_to_file, false);
-    records.push_back(record_bool);
-
     record_int = new OptionRecordInt(
         "write_solution_style",
         "Style of solution file (raw = computer-readable, "
@@ -959,11 +919,6 @@ class HighsOptions : public HighsOptionsStruct {
     record_string = new OptionRecordString(
         kWriteBasisFileString, "Write basis file", advanced, &write_basis_file,
         kHighsFilenameDefault);
-    records.push_back(record_string);
-
-    record_string = new OptionRecordString(
-        kWritePresolvedModelFileString, "Write presolved model file", advanced,
-        &write_presolved_model_file, kHighsFilenameDefault);
     records.push_back(record_string);
 
     record_bool = new OptionRecordBool(
@@ -1222,11 +1177,6 @@ class HighsOptions : public HighsOptionsStruct {
                                "MIP LP solver: \"choose\", \"simplex\", "
                                "\"ipm\" or \"ipx\"",
                                advanced, &mip_lp_solver, kHighsChooseString);
-    records.push_back(record_string);
-
-    record_string = new OptionRecordString(
-        kMipIpmSolverString, "MIP IPM solver: \"choose\" or \"ipx\"",
-        advanced, &mip_ipm_solver, kHighsChooseString);
     records.push_back(record_string);
 
     record_double = new OptionRecordDouble(
