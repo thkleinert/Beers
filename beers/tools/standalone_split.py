@@ -240,6 +240,60 @@ BUILD_EDITS = {
     ],
 }
 
+# Text edits of the --docs pass beyond the path rewrite: (path, old text,
+# new text, number of occurrences).
+DOC_EDITS = {
+    "vendored": [
+        ("README.md",
+         "Every file the fork adds is under `beers/`, apart from the "
+         "repository's meta files and one\n"
+         "test fixture, `" + VENDOR + "/check/instances/"
+         "general20-20-20-20-20-2.kkt.mps`, next to the upstream test\n"
+         "that reads it. The other files under `highs/`, `app/`, `" + VENDOR
+         + "/check/` and `cmake/` are HiGHS's own;\n"
+         "about eighty of them carry the fork's patches, because "
+         "complementarity has to be understood\n"
+         "by the MIP layer itself ([`UPSTREAM_DIFF.md`](UPSTREAM_DIFF.md)).\n",
+         "Every file the fork adds is under `beers/`, apart from the "
+         "repository's meta files, one test\n"
+         "fixture, `" + VENDOR + "/check/instances/"
+         "general20-20-20-20-20-2.kkt.mps`, next to the\n"
+         "upstream test that reads it, and the generic fixes listed in\n"
+         "[`" + VENDORED_MD + "`](" + VENDORED_MD + "). Upstream HiGHS "
+         "lives in\n"
+         "`" + VENDOR + "/`, in upstream's own layout: verbatim files, files "
+         "with a recorded patch, and\n"
+         "upstream's tests and instances. The upstream files the fork "
+         "changed most are under `highs/`,\n"
+         "because complementarity has to be understood by the MIP layer "
+         "itself\n"
+         "([`UPSTREAM_DIFF.md`](UPSTREAM_DIFF.md)); `app/` and `cmake/` hold "
+         "the build.\n", 1),
+        ("README.md", "| everything else | Upstream HiGHS |",
+         "| `" + VENDOR + "/` | Upstream HiGHS 1.15.1, verbatim or with the "
+         "patches recorded in `VENDORED.md` |", 1),
+    ],
+    "forked": [
+        ("README.md",
+         "upstream's tests and instances. The upstream files the fork "
+         "changed most are under `" + FORKED + "/`,\n"
+         "because complementarity has to be understood by the MIP layer "
+         "itself\n"
+         "([`UPSTREAM_DIFF.md`](UPSTREAM_DIFF.md)); `app/` and `cmake/` hold "
+         "the build.\n",
+         "upstream's tests and instances. The upstream files the fork "
+         "changed most are Beers code under\n"
+         "`" + FORKED + "/`, with their HiGHS names, because complementarity "
+         "has to be understood by the MIP\n"
+         "layer itself ([`UPSTREAM_DIFF.md`](UPSTREAM_DIFF.md)). The build "
+         "is the top-level `CMakeLists.txt`\n"
+         "with `cmake/`, `beers/CMakeLists.txt` (the library) and "
+         "`beers/app/CMakeLists.txt`.\n", 1),
+        ("README.md", "| `" + FORKED + "/mip/` | Patched HiGHS MIP files:",
+         "| `" + FORKED + "/mip/` | HiGHS MIP files Beers owns:", 1),
+    ],
+}
+
 # Files the path rewrite of a move reads.  Markdown only with --docs.
 BUILD_NAMES = {"CMakeLists.txt"}
 BUILD_SUFFIXES = (".cmake", ".yml", ".yaml", ".py", ".sh")
@@ -931,7 +985,8 @@ class Layout:
         out = set()
         prefix = d + "/"
         for p in self.pre:
-            if not p.startswith(prefix):
+            # A build file is no reason to keep a directory as a root.
+            if not p.startswith(prefix) or p in BUILD_FILES:
                 continue
             rel = p[len(prefix):]
             new = self.file(p)
@@ -942,16 +997,17 @@ class Layout:
         return out
 
 
-_TOP = r"(?:AUTHORS|Version\.txt|README_HiGHS\.md|THIRD_PARTY_NOTICES\.md)(?![\w.-])"
+_TOP = r"(?:AUTHORS|Version\.txt|README_HiGHS\.md|THIRD_PARTY_NOTICES\.md)(?![\w-]|\.\w)"
 _DIRS = r"(?:highs|check|extern|examples|app|beers/mip)"
 _REST = r"(?:/[\w.+-]+)*/?(?:\{[\w.,+-]+\})?"
 # A path from the top of the tree: after ${PROJECT_SOURCE_DIR}/ a bare
 # directory name counts, elsewhere the name needs a slash after it.
 ROOT_TOKEN = re.compile(
     r"(?:(?<=\$\{PROJECT_SOURCE_DIR\}/)|(?<=\$\{CMAKE_SOURCE_DIR\}/))"
-    r"(?P<path>" + _DIRS + _REST + "|" + _TOP + ")"
+    r"(?P<path>" + _DIRS + _REST + r"(?![\w+-]|\.\w)|" + _TOP + ")"
     r"|(?<![\w./${}@-])(?P<path2>" + _DIRS
-    + r"/(?:[\w.+-]+(?:/[\w.+-]+)*/?)?(?:\{[\w.,+-]+\})?|" + _TOP + ")")
+    + r"/(?:[\w.+-]+(?:/[\w.+-]+)*/?)?(?:\{[\w.,+-]+\})?(?![\w+-]|\.\w)|"
+    + _TOP + ")")
 REL_TOKEN = re.compile(r"(?<![\w./${}@\\-])(?P<path>(?:\.\./)+[\w.+/-]*)")
 SOURCE_ENTRY = re.compile(r"^(?P<ind>\s+)(?P<path>[\w.+-]+(?:/[\w.+-]+)*"
                           r"\.(?:cpp|cc|c|h|hh|hpp))(?P<tail>\)?)\s*$")
@@ -1170,17 +1226,18 @@ def cmd_move(root, args):
         new = rewrite_text(lay, rows, pre, post, old, notes, args.docs)
         if new != old:
             edits[post] = new
+    for post, old_s, new_s, count in (DOC_EDITS if args.docs
+                                      else BUILD_EDITS).get(step, []):
+        text = current(post)
+        n = text.count(old_s)
+        if n == count:
+            edits[post] = text.replace(old_s, new_s)
+        elif n == 0 and text.count(new_s) >= 1:
+            pass
+        else:
+            raise SplitError("%s: expected %d occurrence(s) of %r, found %d"
+                             % (post, count, old_s[:60], n))
     if not args.docs:
-        for post, old_s, new_s, count in BUILD_EDITS.get(step, []):
-            text = current(post)
-            n = text.count(old_s)
-            if n == count:
-                edits[post] = text.replace(old_s, new_s)
-            elif n == 0 and text.count(new_s) >= 1:
-                pass
-            else:
-                raise SplitError("%s: expected %d occurrence(s) of %r, found %d"
-                                 % (post, count, old_s[:60], n))
         for p in sorted(lay.pre):
             post = lay.file(p)
             if not post.endswith(CXX_SUFFIXES):
@@ -1216,6 +1273,12 @@ def cmd_move(root, args):
         os.makedirs(os.path.dirname(os.path.join(root, r.destination)),
                     exist_ok=True)
         run_git(root, "mv", r.source, r.destination)
+    for r in moves:
+        d = os.path.dirname(r.source)
+        while d and os.path.isdir(os.path.join(root, d)) and \
+                not os.listdir(os.path.join(root, d)):
+            os.rmdir(os.path.join(root, d))
+            d = os.path.dirname(d)
     for r in copies:
         os.makedirs(os.path.dirname(os.path.join(root, r.destination)),
                     exist_ok=True)
