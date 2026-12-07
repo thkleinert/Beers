@@ -19,13 +19,6 @@ if(BUILD_CXX_EXAMPLE AND BUILD_BEERS)
   set_target_properties(bilevel_user_heuristic PROPERTIES UNITY_BUILD OFF)
 endif()
 
-# if(BUILD_PYTHON_EXAMPLE)
-#   file(GLOB PYTHON_SRCS "*.py")
-#   foreach(FILE_NAME IN LISTS PYTHON_SRCS)
-#     add_python_example(${FILE_NAME})
-#   endforeach()
-# endif()
-
 if(BUILD_CXX_EXAMPLE)
   file(GLOB C_SRCS "*_minimal.c")
   # set(C_SRCS "call_highs_from_c_minimal.c")
