@@ -549,7 +549,8 @@ exact throughout; HiGHS's tolerances are not modelled.
 
 `M` is the exact-SD KKT model as the bilevel layer builds it (after the
 bilevel presolve, with every dual restriction of the previous sections, the
-static McCormick rows, the SD row and the strategy-value cuts). A point of
+static McCormick rows, the SD row and, with `bilevel_strategy_value_cuts`
+on, the strategy-value cuts). A point of
 `M` is a tuple `t = (x, z, d)`: the leader columns `x` (with the linking `y`
 binary), the follower primal columns `z`, and the dual block `d` (every
 `lambda` and `mu` column and the McCormick columns `u_v`, `u_sd_v` in

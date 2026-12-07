@@ -34,6 +34,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `bilevel_strategy_value_cuts` is off by default (the literature preset keeps
+  it off): on the 36 `tree-*` instances of network-interdiction/inter-fire,
+  the only ones the cuts fire on, the exact strong-duality formulation reaches
+  the same root bound without them; 72 of 72 runs solve either way with equal
+  objectives, off/on 0.885 in shifted geometric mean (`-r lp-lp` and `-r
+  mip-lp`, `-j 1`).
 - `measured_negatives.md` records two restart rules for the point the
   candidate one-opt improves at node 0 on general20-30-10-20-20-7 (the
   trigger's reference taken before the move, a restart at the end of the

@@ -1002,20 +1002,23 @@ if(BUILD_BEERS)
     PROPERTIES ENVIRONMENT "BEERS_SD_GATE_MIX=0")
 
   # Gate budget row of the gated-network detector (issue #181; derivations
-  # in reference_optima.txt).  _clean is the positive control: a budget row of
-  # gates only, detected, and the strategy-value cuts must fire.  _attract,
-  # _forced and _lb each put an idle column into the budget row that takes
-  # budget from the gates at a follower optimum (positive follower weight,
-  # forced up by a leader-coupled follower row, lower bound 1).  The detector
-  # must refuse those rows; before the fix each run returned a wrong Optimal
-  # (1, 1, 3 against 0, 0, 1), and the --forbid keeps a refused structure
-  # from passing through the cuts again.
+  # in reference_optima.txt).  All four switch the strategy-value cuts on
+  # (bilevel_strategy_value_cuts is off by default).  _clean is the positive
+  # control: a budget row of gates only, detected, and the strategy-value
+  # cuts must fire.  _attract, _forced and _lb each put an idle column into
+  # the budget row that takes budget from the gates at a follower optimum
+  # (positive follower weight, forced up by a leader-coupled follower row,
+  # lower bound 1).  The detector must refuse those rows; before the fix each
+  # run returned a wrong Optimal (1, 1, 3 against 0, 0, 1), and the --forbid
+  # keeps a refused structure from passing through the cuts again.
   _beers_test(beers_synth_gatebud_clean "synthetic/synth_gatebud_clean" 30 ""
             --require-optimal --solver-arg=-V
+            --solver-arg=-o --solver-arg=bilevel_strategy_value_cuts=on
             --require "[[]strat-cuts[]] root bound .* with [1-9][0-9]* cuts")
   foreach(_gb attract forced lb)
     _beers_test(beers_synth_gatebud_${_gb} "synthetic/synth_gatebud_${_gb}" 30 ""
               --require-optimal --solver-arg=-V
+              --solver-arg=-o --solver-arg=bilevel_strategy_value_cuts=on
               --forbid "[[]strat-cuts[]] consensus structure")
   endforeach()
 
