@@ -44,7 +44,7 @@ check:
 |---|---:|---:|---|
 | `README.md` | 15 | 212 | upstream README retitled and trimmed; says it describes the HiGHS library, not Beers |
 | `THIRD_PARTY_NOTICES.md` | 0 | 50 | deletions only |
-| `check/CMakeLists.txt` | 68 | 392 | Beers build of the vendored tests |
+| `check/CMakeLists.txt` | 83 | 395 | Beers build of the vendored tests |
 | `check/TestCallbacks.cpp` | 0 | 11 | deletions only |
 | `check/TestHighsHash.cpp` | 39 | 0 | test cases for hash tree common-element search with 16-bit hash collisions |
 | `check/TestHighsHessian.cpp` | 37 | 0 | test cases for square Hessian input; QP solves are refused |
