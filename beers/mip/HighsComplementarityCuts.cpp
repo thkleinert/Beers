@@ -571,6 +571,24 @@ struct HighsComplementarityCuts::BuiltCut {
   int n_colray = 0, n_rowray = 0, n_lamray = 0, n_lamray_up = 0;
 };
 
+// Upper bound on the residual of a column pair from the column's global
+// box: ub - bv for a lower-side pair (s_sign > 0), bv - lb for an
+// upper-side pair; kHighsInf when that bound is infinite.  Rounded up once
+// from the exact difference.
+static double colResidualUpperBound(const HighsDomain& gdom, HighsInt col,
+                                    double s_sign, double bound_val) {
+  if (s_sign > 0)
+    return gdom.col_upper_[col] >= kHighsInf
+               ? kHighsInf
+               : highsRoundCutRhs(
+                     HighsCDouble(gdom.col_upper_[col]) - bound_val,
+                     HighsCutSense::kLe);
+  return gdom.col_lower_[col] <= -kHighsInf
+             ? kHighsInf
+             : highsRoundCutRhs(HighsCDouble(bound_val) - gdom.col_lower_[col],
+                                HighsCutSense::kLe);
+}
+
 // Upper bound on the residual of a row pair via interval arithmetic on the
 // row's activity, using the node-local column bounds (global == false) or
 // the globally valid bounds (global == true).  The residual is measured
@@ -599,7 +617,9 @@ double HighsComplementarityCuts::rowResidualUpperBound(const SepCtx& ctx,
             /*want_min=*/s_sign > 0, act))
       return kHighsInf;
   }
-  return s_sign > 0 ? bound_val - double(act) : double(act) - bound_val;
+  // An upper bound: rounded up once from the exact difference.
+  return highsRoundCutRhs(s_sign > 0 ? bound_val - act : act - bound_val,
+                          HighsCutSense::kLe);
 }
 
 // Pool a globally valid cut held in the buffer's canonical a'x >= rhs
@@ -768,13 +788,8 @@ void HighsComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
       const double s_ub =
           vp.s_is_row ? rowResidualUpperBound(ctx, vp.id_s, vp.s_sign,
                                               vp.s_bound_val, true)
-          : vp.s_sign > 0
-              ? (gdom.col_upper_[vp.id_s] >= kHighsInf
-                     ? kHighsInf
-                     : gdom.col_upper_[vp.id_s] - vp.s_bound_val)
-              : (gdom.col_lower_[vp.id_s] <= -kHighsInf
-                     ? kHighsInf
-                     : vp.s_bound_val - gdom.col_lower_[vp.id_s]);
+                      : colResidualUpperBound(gdom, vp.id_s, vp.s_sign,
+                                              vp.s_bound_val);
       if (s_ub >= kHighsInf || s_ub <= feastol) {
         if (gstats.enabled) ++gstats.bpc_no_sub;
         continue;
@@ -1893,13 +1908,8 @@ bool HighsComplementarityCuts::buildGlobalApexVariant(SepCtx& ctx, size_t vi,
       const double gs_ub =
           vp.s_is_row ? rowResidualUpperBound(ctx, vp.id_s, s_sign,
                                               vp.s_bound_val, true)
-          : vp.s_sign > 0
-              ? (gdom.col_upper_[vp.id_s] >= kHighsInf
-                     ? kHighsInf
-                     : gdom.col_upper_[vp.id_s] - vp.s_bound_val)
-              : (gdom.col_lower_[vp.id_s] <= -kHighsInf
-                     ? kHighsInf
-                     : vp.s_bound_val - gdom.col_lower_[vp.id_s]);
+                      : colResidualUpperBound(gdom, vp.id_s, vp.s_sign,
+                                              vp.s_bound_val);
       const double gs_gap = gs_ub - gs;
       if (gs_ub < kHighsInf && gs_gap > feastol &&
           gs_gap <= kTiltFarBound * std::max(1.0, gs)) {

@@ -143,7 +143,7 @@ inline bool highsIntervalAddBoxedTermExact(double a, double lo, double up,
                                            bool want_min, HighsCDouble& acc) {
   const double b = (a > 0) == want_min ? lo : up;
   if (b <= -kHighsInf || b >= kHighsInf) return false;
-  acc += a * b;
+  acc += HighsCDouble(a) * b;
   return true;
 }
 
