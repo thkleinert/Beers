@@ -99,7 +99,7 @@ Never enters the MIP engine's per-node structures.
 ## Build integration
 
 - **CMake (primary):** append bilevel sources to the `highs` library in `cmake/sources.cmake`;
-  add `beers` to include dirs; add `beers` in `app/CMakeLists.txt` mirroring
+  add `beers` to include dirs; add `beers` in `beers/app/CMakeLists.txt` mirroring
   `highs-bin` (`OUTPUT_NAME beers`, `UNITY_BUILD OFF`), guarded by `BUILD_BEERS`. Wire
   `FAST_BUILD` path first. Existing targets untouched beyond appended sources.
 - **Bazel:** add `cc_binary` + fold sources into `:highs`; stub if not in CI, don't delete.
