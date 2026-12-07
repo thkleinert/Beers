@@ -334,7 +334,6 @@ HighsStatus Highs::releaseMemory() {
   ranging_.row_bound_dn.objective_.shrink_to_fit();
   ranging_.row_bound_dn.in_var_.shrink_to_fit();
   ranging_.row_bound_dn.ou_var_.shrink_to_fit();
-  iis_.clear();
 
   // 3. Shrink standard form LP vectors.
   standard_form_cost_.shrink_to_fit();
@@ -1087,12 +1086,6 @@ HighsStatus Highs::writePresolvedModel(const std::string& filename) {
   return writeLocalModel(presolved_model_, filename);
 }
 
-HighsStatus Highs::writeIisModel(const std::string& filename) {
-  HighsStatus return_status = this->getIisInterface();
-  if (return_status == HighsStatus::kError) return return_status;
-  return writeLocalModel(iis_.model_, filename);
-}
-
 HighsStatus Highs::writeLocalModel(HighsModel& model,
                                    const std::string& filename) {
   HighsStatus return_status = HighsStatus::kOk;
@@ -1346,8 +1339,6 @@ HighsStatus Highs::run() {
   if (this->userUnscale(user_scale_data) == HighsStatus::kError)
     return HighsStatus::kError;
 
-  if (this->options_.write_iis_model_file != "")
-    status = this->writeIisModel(this->options_.write_iis_model_file);
   if (this->options_.solution_file != "")
     status = this->writeSolution(this->options_.solution_file,
                                  this->options_.write_solution_style);
@@ -1474,7 +1465,6 @@ bool Highs::ownSimplexPathAdmissible(const BeersSimplexEntry entry) const {
   if (entry == BeersSimplexEntry::kRun &&
       (!options_.read_solution_file.empty() ||
        !options_.read_basis_file.empty() || !options_.write_model_file.empty() ||
-       !options_.write_iis_model_file.empty() ||
        !options_.solution_file.empty() || !options_.write_basis_file.empty() ||
        options_.user_objective_scale || options_.user_bound_scale ||
        multi_linear_objective_.size()))
@@ -2552,19 +2542,6 @@ HighsStatus Highs::getRanging(HighsRanging& ranging) {
   return return_status;
 }
 
-HighsStatus Highs::feasibilityRelaxation(const double global_lower_penalty,
-                                         const double global_upper_penalty,
-                                         const double global_rhs_penalty,
-                                         const double* local_lower_penalty,
-                                         const double* local_upper_penalty,
-                                         const double* local_rhs_penalty) {
-  materialiseSimplexAnswer(kBeersSimplexPartAll);
-  std::vector<HighsInt> infeasible_row_subset;
-  return elasticityFilter(global_lower_penalty, global_upper_penalty,
-                          global_rhs_penalty, local_lower_penalty,
-                          local_upper_penalty, local_rhs_penalty);
-}
-
 HighsStatus Highs::getIllConditioning(HighsIllConditioning& ill_conditioning,
                                       const bool constraint,
                                       const HighsInt method,
@@ -2589,12 +2566,6 @@ HighsStatus Highs::getObjectiveBoundScaling(HighsInt& suggested_objective_scale,
   suggested_objective_scale = data.suggested_user_objective_scale;
   suggested_bound_scale = data.suggested_user_bound_scale;
   return HighsStatus::kOk;
-}
-
-HighsStatus Highs::getIis(HighsIis& iis) {
-  HighsStatus return_status = this->getIisInterface();
-  iis = this->iis_;
-  return return_status;
 }
 
 HighsStatus Highs::getDualObjectiveValue(
@@ -4504,7 +4475,6 @@ void Highs::invalidateSolverData() {
   invalidateSolution();
   invalidateBasis();
   invalidateEkk();
-  clearIis();
 }
 
 void Highs::invalidateSolverDualData() {
@@ -4524,7 +4494,6 @@ void Highs::invalidateModelStatusAndInfo() {
   invalidateRanging();
   invalidateInfo();
   invalidateRunData();
-  clearIis();
 }
 
 void Highs::invalidateModelStatus() {
@@ -4555,8 +4524,6 @@ void Highs::invalidateRunData() { run_data_.invalidate(); }
 void Highs::invalidateRanging() { ranging_.invalidate(); }
 
 void Highs::invalidateEkk() { simplex_->invalidate(); }
-
-void Highs::clearIis() { iis_.clear(); }
 
 HighsStatus Highs::completeSolutionFromDiscreteAssignment() {
   // Determine whether the current solution of a MIP is feasible and,

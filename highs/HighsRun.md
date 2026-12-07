@@ -23,7 +23,6 @@ following actions are performed in `Highs::run()`
 
 - Read from a solution and/or basis file
 - Write out the model
-- Write out the IIS model
 - Write out the solution and/or basis file. 
 
 Writing out the presolved model is not one of them.
@@ -131,8 +130,6 @@ The next layer should just optimize what's in the `HighsModel` (without semi-var
   - Assess the multiple objectives for extreme values
 
   - Accumulate subsystem solve times
-
-- In IIS calculations, accumulate subsystem solve times
 
 
 

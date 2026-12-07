@@ -291,7 +291,6 @@ const string kRangingString = "ranging";
 const string kVersionString = "version";
 const string kWriteModelFileString = "write_model_file";
 const string kWritePresolvedModelFileString = "write_presolved_model_file";
-const string kWriteIisModelFileString = "write_iis_model_file";
 const string kReadSolutionFileString = "read_solution_file";
 
 // String for HiGHS log file option
@@ -359,7 +358,6 @@ struct HighsOptionsStruct : public beers::core::FeatureControlFields {
   HighsInt write_solution_style;
   HighsInt glpsol_cost_row_location;
   std::string write_presolved_model_file;
-  std::string write_iis_model_file;
 
   // Control of HiGHS log
   bool output_flag;
@@ -370,10 +368,6 @@ struct HighsOptionsStruct : public beers::core::FeatureControlFields {
   double ipm_optimality_tolerance;
   HighsInt ipm_iteration_limit;
 
-
-  // Options for IIS calculation
-  HighsInt iis_strategy;
-  double iis_time_limit;
 
   // Option for multi-objective optimization
   bool blend_multi_objectives;
@@ -530,14 +524,11 @@ struct HighsOptionsStruct : public beers::core::FeatureControlFields {
         write_solution_style(0),
         glpsol_cost_row_location(0),
         write_presolved_model_file(""),
-        write_iis_model_file(""),
         output_flag(false),
         log_to_console(false),
         timeless_log(false),
         ipm_optimality_tolerance(0.0),
         ipm_iteration_limit(0),
-        iis_strategy(0),
-        iis_time_limit(0.0),
         blend_multi_objectives(false),
         log_dev_level(0),
         log_githash(false),
@@ -1035,11 +1026,6 @@ class HighsOptions : public HighsOptionsStruct {
         &write_presolved_model_file, kHighsFilenameDefault);
     records.push_back(record_string);
 
-    record_string = new OptionRecordString(
-        kWriteIisModelFileString, "Write IIS model file", advanced,
-        &write_iis_model_file, kHighsFilenameDefault);
-    records.push_back(record_string);
-
     record_bool = new OptionRecordBool(
         "mip_detect_symmetry", "Whether MIP symmetry should be detected",
         advanced, &mip_detect_symmetry, true);
@@ -1319,21 +1305,6 @@ class HighsOptions : public HighsOptionsStruct {
         "ipm_iteration_limit", "Iteration limit for IPM solver", advanced,
         &ipm_iteration_limit, 0, kHighsIInf, kHighsIInf);
     records.push_back(record_int);
-
-    record_int = new OptionRecordInt(
-        "iis_strategy",
-        "Strategy for IIS calculation: "
-        "0 => Light test; 1 => Try dual ray; "
-        "2 => Try elastic LP; 4 => Prioritise columns; "
-        "8 => Find true IIS; 16 => Find relaxation IIS for MIP",
-        advanced, &iis_strategy, kIisStrategyMin, kIisStrategyDefault,
-        kIisStrategyMax);
-    records.push_back(record_int);
-
-    record_double = new OptionRecordDouble(
-        "iis_time_limit", "Time limit for computing IIS (seconds)", advanced,
-        &iis_time_limit, 0, kHighsInf, kHighsInf);
-    records.push_back(record_double);
 
     record_bool = new OptionRecordBool(
         "blend_multi_objectives",

@@ -388,10 +388,6 @@ const double* HighsSimplex::dualEdgeWeights() const {
              : nullptr;
 }
 
-const std::vector<double>& HighsSimplex::primalPhase1Dual() const {
-  return ekk_instance_.primal_phase1_dual_;
-}
-
 const HotStart& HighsSimplex::hotStart() const {
   return ekk_instance_.hot_start_;
 }

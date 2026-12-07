@@ -15,7 +15,6 @@
 #include <sstream>
 
 #include "lp_data/HighsCallback.h"
-#include "lp_data/HighsIis.h"
 #include "lp_data/HighsLpUtils.h"
 #include "lp_data/HighsRanging.h"
 #include "lp_data/HighsRunData.h"
@@ -730,11 +729,6 @@ class Highs {
   }
 
   /**
-   * @brief Return a const reference to the internal IIS LP instance
-   */
-  const HighsLp& getIisLp() const { return iis_.model_.lp_; }
-
-  /**
    * @brief Zero all clocks in the internal HighsTimer instance
    */
   void zeroAllClocks() { timer_.zeroAllClocks(); };
@@ -808,16 +802,6 @@ class Highs {
   HighsStatus getRanging(HighsRanging& ranging);
 
   /**
-   * @brief Solve the feasibility relaxation problem
-   */
-  HighsStatus feasibilityRelaxation(const double global_lower_penalty,
-                                    const double global_upper_penalty,
-                                    const double global_rhs_penalty,
-                                    const double* local_lower_penalty = nullptr,
-                                    const double* local_upper_penalty = nullptr,
-                                    const double* local_rhs_penalty = nullptr);
-
-  /**
    * @brief Get the ill-conditioning information for the current basis
    */
   HighsStatus getIllConditioning(HighsIllConditioning& ill_conditioning,
@@ -831,12 +815,6 @@ class Highs {
    */
   HighsStatus getObjectiveBoundScaling(HighsInt& suggested_objective_scale,
                                        HighsInt& suggested_bound_scale);
-
-  /**
-   * @brief Get (any) irreducible infeasible subsystem (IIS)
-   * information for the incumbent model
-   */
-  HighsStatus getIis(HighsIis& iis);
 
   /**
    * @brief Get the current model objective function value
@@ -1113,11 +1091,6 @@ class Highs {
    * @brief Write out the incumbent presolved model to a file
    */
   HighsStatus writePresolvedModel(const std::string& filename = "");
-
-  /**
-   * @brief Write out the internal IIS LP instance to a file
-   */
-  HighsStatus writeIisModel(const std::string& filename = "");
 
   /**
    * @brief Write out the given model to a file
@@ -1740,14 +1713,6 @@ class Highs {
                                        HVector& row_ep_buffer);
 
   /**
-   * @brief Get the primal simplex phase 1 dual values. Advanced
-   * method: for HiGHS IIS calculation
-   */
-  const std::vector<double>& getPrimalPhase1Dual() const {
-    return simplex_->primalPhase1Dual();
-  }
-
-  /**
    * @brief Generalisation of getColName and getRowName. Advanced
    * method: for HiGHS C++ and C API
    */
@@ -1944,7 +1909,6 @@ class Highs {
   HighsInfo info_;
   HighsRunData run_data_;
   HighsRanging ranging_;
-  HighsIis iis_;
   std::vector<HighsObjectiveSolution> saved_objective_and_solution_;
 
   HighsPresolveStatus model_presolve_status_ =
@@ -2113,7 +2077,7 @@ class Highs {
   // Invalidates all solver data in Highs class members by calling
   // invalidateModelStatus(), invalidateSolution(), invalidateBasis(),
   // invalidateRanging(), invalidateInfo(), invalidateRunData(),
-  // invalidateEkk() and clearIis()
+  // and invalidateEkk()
   void invalidateSolverData();
 
   // Invalidates all solver dual data in Highs class members by calling
@@ -2148,9 +2112,6 @@ class Highs {
 
   // Invalidates the simplex solver's retained data
   void invalidateEkk();
-
-  // Clears iis_
-  void clearIis();
 
   HighsStatus returnFromWriteSolution(FILE* file,
                                       const HighsStatus return_status);
@@ -2236,30 +2197,6 @@ class Highs {
   HighsStatus getPrimalRayInterface(bool& has_primal_ray,
                                     double* primal_ray_value);
   HighsStatus getRangingInterface();
-
-  HighsStatus getIisInterface();
-  HighsStatus getIisInterfaceReturn(
-      const HighsStatus return_status, const HighsOptions& original_options,
-      const std::vector<bool>& original_callbacks);
-
-  HighsStatus elasticityFilterReturn(
-      const HighsStatus return_status, const std::string& original_model_name,
-      const HighsModelStatus original_model_status,
-      const HighsInt original_num_col, const HighsInt original_num_row,
-      const std::vector<double>& original_col_cost,
-      const std::vector<double>& original_col_lower,
-      const std::vector<double>& original_col_upper,
-      const std::vector<HighsVarType>& original_integrality);
-  HighsStatus elasticityFilter(const double global_lower_penalty,
-                               const double global_upper_penalty,
-                               const double global_rhs_penalty,
-                               const double* local_lower_penalty,
-                               const double* local_upper_penalty,
-                               const double* local_rhs_penalty,
-                               const bool get_iis = false);
-  HighsStatus extractIis(HighsInt& num_iis_col, HighsInt& num_iis_row,
-                         HighsInt* iis_col_index, HighsInt* iis_row_index,
-                         HighsInt* iis_col_bound, HighsInt* iis_row_bound);
 
   HighsStatus returnFromLexicographicOptimization(
       const HighsStatus return_status, HighsInt original_lp_num_row);

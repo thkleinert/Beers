@@ -644,7 +644,7 @@ void possibleLowerCaseOptionValue(const std::string& name, std::string& value) {
       name == kWriteBasisFileString || name == kOptionsFileString ||
       name == kWriteSolutionFileString || name == kWriteModelFileString ||
       name == kWritePresolvedModelFileString ||
-      name == kWriteIisModelFileString || name == kReadSolutionFileString ||
+      name == kReadSolutionFileString ||
       name == kLogFileString ||
 #ifdef HIGHS_DEBUGSOL
       name == kMipDebugSolutionFileString ||

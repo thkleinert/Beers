@@ -299,28 +299,6 @@ enum PresolveRuleType : int {
   kPresolveRuleCount
 };
 
-enum IisStrategy : int {
-  kIisStrategyMin = 0,
-  kIisStrategyLight = kIisStrategyMin,  // 0
-  kIisStrategyFromRay = 1,
-  kIisStrategyFromLp = 2,
-  kIisStrategyIrreducible = 4,
-  kIisStrategyColPriority = 8,
-  kIisStrategyRelaxation = 16,
-  kIisStrategyDefault = kIisStrategyLight,
-  kIisStrategyMax = kIisStrategyFromRay + kIisStrategyFromLp +
-                    kIisStrategyIrreducible + kIisStrategyColPriority +
-                    kIisStrategyRelaxation
-};
-
-enum IisStatus : int {
-  kIisStatusMin = -1,
-  kIisStatusNotInConflict = kIisStatusMin,  // -1
-  kIisStatusMaybeInConflict,                // 0
-  kIisStatusInConflict,                     // 1
-  kIisStatusMax = kIisStatusInConflict
-};
-
 enum MipChooseSubMipRecord : int {
   kMipRecord = -1,
   kChooseRecord,

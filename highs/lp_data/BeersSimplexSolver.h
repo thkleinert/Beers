@@ -382,7 +382,7 @@ class BeersSimplexSolver {
   // Everything else stays the object's, for every implementation: the
   // options, the model and its edits (with the hooks and the
   // invalidations of model status, info and solution they cause),
-  // ranging, IIS and presolve data, and the materialisation rules
+  // ranging and presolve data, and the materialisation rules
   // below.
   virtual HighsStatus resolve(BeersSimplexResolveState& state,
                               const BeersSimplexRequest& request) = 0;
@@ -592,10 +592,9 @@ class BeersSimplexSolver {
   virtual void putIterate() = 0;
   virtual HighsStatus getIterate(HighsLp& lp, HighsBasis& basis) = 0;
   // Warm data of the last solve: dual edge weights in the order of the
-  // basic variables (nullptr when there are none), the primal phase 1
-  // duals, the hot start record (HotStart is the built-in's structure)
+  // basic variables (nullptr when there are none), the hot start record
+  // (HotStart is the built-in's structure)
   virtual const double* dualEdgeWeights() const = 0;
-  virtual const std::vector<double>& primalPhase1Dual() const = 0;
   virtual const HotStart& hotStart() const = 0;
 
   // Ranging of the optimal solution of the last solve of

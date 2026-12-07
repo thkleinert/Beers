@@ -124,9 +124,6 @@ class BeersSimplex : public BeersSimplexSolver {
   // the engine's own), by basis position, in the engine's scaled units
   // (BeersSimplexServices.cpp)
   const double* dualEdgeWeights() const override;
-  const std::vector<double>& primalPhase1Dual() const override {
-    return no_phase1_dual_;
-  }
   const HotStart& hotStart() const override { return no_hot_start_; }
 
   HighsStatus ranging(HighsLpSolverObject& solver_object,
@@ -409,7 +406,6 @@ class BeersSimplex : public BeersSimplexSolver {
   // Basic variables by position, in the object's index type.
   mutable std::vector<HighsInt> basic_index_;
   HighsRayRecord dual_ray_, primal_ray_;
-  std::vector<double> no_phase1_dual_;
   HotStart no_hot_start_;
   // The statistics of the last solve (noteSolveStats): the engine's
   // totals at the last work charge, and at the end of the solve before
