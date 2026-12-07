@@ -268,9 +268,26 @@ gap to the cutoff:
   an incumbent or its two restarts went to earlier points above the threshold
   ([restart_policy.md](restart_policy.md)).
 - **Scope.** Pair models with integer columns, main MIP: `-r lp-lp` never runs it, and the
-  literature preset sets the option off. At `-j >= 2` the worker that first reaches a milestone
-  runs the call; its point waits in the worker's bound until a pause syncs it, and the
-  asynchronous tree's restart is served there (only `-j 1` was measured).
+  literature preset sets the option off.
+- **Threads.** At `-j >= 2` only worker 0 calls it, inline in its plunge. Worker 0 runs the
+  pauses, so the other workers keep plunging while a call runs. A call on another worker would
+  park them all at the next pause until it returned: measured with calls on any heuristic
+  worker at `-j 8`, three of nine calls on K5050W05.KNP and gmu-35-50_0_100 ran on worker 1 and
+  held six workers parked for 0.8 s, 12.9 s and 8.7 s. Up to `-j 4` worker 0 is the only
+  heuristic worker once there is an incumbent. The tree's stop flag ends a running call when the
+  other workers end the tree (an infeasible global domain, a node, time or memory limit); a
+  stopped call offers the point it has like any other. Its point waits in worker 0's bound until
+  the pause right after the plunge syncs it, and the asynchronous tree's restart is served
+  there. A `-j 4` seed panel (9 instances, seeds 0-7, develop at 2f7c12a2b5,
+  `guessed-cutoff-threads-20261207.md`) has the option on against off at 0.76 of the time in
+  shifted geometric mean (70 against 69 of 72 solved): interKP-400-100-4-4 0.22,
+  K5050W12.KNP 0.56, mod010-0.100000 0.81, K5050W15.KNP 0.80; the assignment-interdiction
+  controls pay up to 1.21 (2AP05-18). The calls cost more wall time at four threads, since a
+  call runs on one thread while its allowance is a share of the work of all four (up to 134 s
+  of calls in a 300 s run of interKP-400-100-4-3). A guess below the optimum misses on every
+  call while the incumbent and the dual bound stay put (interKP-400-100-4-4 with a first
+  incumbent of 5 772: guess 4 617, optimum 4 755); 5 of 48 four-thread runs of that instance
+  failed so.
 
 **Candidate one-opt** (`bilevel_candidate_one_opt`, `setupCandidateOneOpt`, `candidateOneOpt`,
 `beers/mip/HighsRootPrimal.cpp`, issue #281). On the generalized-interdiction family each leader
