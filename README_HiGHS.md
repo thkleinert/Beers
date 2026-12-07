@@ -19,7 +19,6 @@ this fork supports CMake only. The text is otherwise upstream's.
 - [Documentation](#documentation)
 - [Installation](#installation)
   - [Build from source using CMake](#build-from-source-using-cmake)
-  - [Build with Nix*](#build-with-nix)
   - [Precompiled binaries](#precompiled-binaries)
 - [Running HiGHS](#running-highs)
 - [Interfaces](#interfaces)
@@ -74,42 +73,6 @@ To test whether the compilation was successful, change into the build directory 
     ctest
 ```
 More details on building with CMake can be found in `HiGHS/cmake/README.md`.
-
-<a id="build-with-nix"></a>
-
-#### Build with Nix
-
-There is a nix flake that provides the `highs` binary:
-
-```shell
-nix run .
-```
-
-You can even run [without installing
-anything](https://determinate.systems/posts/nix-run/), supposing you have
-installed [nix](https://nixos.org/download.html):
-
-```shell
-nix run github:ERGO-Code/HiGHS
-```
-
-The nix flake also provides the python package:
-
-```shell
-nix build .#highspy
-tree result/
-```
-
-And a devShell for testing it:
-
-```shell
-nix develop .#highspy
-python
->>> import highspy
->>> highspy.Highs()
-```
-
-_The nix build files are provided by the community and are not officially supported by the HiGHS development team._
 
 <a id="precompiled-binaries"></a>
 

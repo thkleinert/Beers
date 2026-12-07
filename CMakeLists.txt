@@ -17,9 +17,6 @@ set(CMAKE_CXX_COMPILER_NAMES clang++ g++ icpx c++ ${CMAKE_CXX_COMPILER_NAMES})
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
-option(HIGHS_VCPKG "Vcpkg integration: " OFF)
-message(STATUS "HIGHS_VCPKG: ${HIGHS_VCPKG}")
-include(vcpkg)
 include(set-version)
 set_version(VERSION ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -174,9 +171,6 @@ option(HIGHS_COVERAGE "Activate the code coverage compilation" OFF)
 # Only Debug atm
 # See below for RelWithDeb info, todo test wip
 set(DEBUG_MEMORY "Off" CACHE STRING "Sanitizers")
-
-# emscripten
-option(EMSCRIPTEN_HTML "Emscripten HTML output" OFF)
 
 
 option(CUPDLP_GPU "Build pdlp with GPU" OFF)
@@ -483,17 +477,13 @@ endif()
 
 set(CMAKE_MACOSX_RPATH TRUE)
 
-if (BUILD_DOTNET)
-    set(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
-else()
-    # use, i.e. don't skip the full RPATH for the build tree
-    set(CMAKE_SKIP_BUILD_RPATH FALSE)
+# use, i.e. don't skip the full RPATH for the build tree
+set(CMAKE_SKIP_BUILD_RPATH FALSE)
 
-    # when building, don't use the install RPATH already
-    # (but later on when installing)
-    set(CMAKE_BUILD_WITH_INSTALL_RPATH FALSE)
-    set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
-endif()
+# when building, don't use the install RPATH already
+# (but later on when installing)
+set(CMAKE_BUILD_WITH_INSTALL_RPATH FALSE)
+set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
 
 # In your CMakeLists.txt
 set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME "cli;libs")
@@ -899,8 +889,6 @@ else(FAST_BUILD)
   message(STATUS "Build C++ example: ${BUILD_CXX_EXAMPLE}")
   CMAKE_DEPENDENT_OPTION(BUILD_CSHARP_EXAMPLE "Build CSharp example" ON "BUILD_EXAMPLES;CSHARP" OFF)
   message(STATUS "Build CSharp example: ${BUILD_CSHARP_EXAMPLE}")
-  CMAKE_DEPENDENT_OPTION(BUILD_DOTNET "Build dotnet package" OFF "BUILD_EXAMPLES;CSHARP" OFF)
-  message(STATUS "Build dotnet package: ${BUILD_DOTNET}")
 
   # CMAKE_DEPENDENT_OPTION(BUILD_CSHARP_EXAMPLE "Build Python example" ON "BUILD_EXAMPLES;PYTHON" OFF)
   # message(STATUS "Build CSharp example: ${BUILD_CSHARP_EXAMPLE}")
@@ -916,11 +904,6 @@ else(FAST_BUILD)
     enable_testing()
     add_subdirectory(check)
   endif()
-
-  option(USE_DOTNET_STD_21 "Use .Net Standard 2.1 support" ON)
-  message(STATUS ".Net: Use .Net Framework 2.1 support: ${USE_DOTNET_STD_21}")
-
-  include(dotnet)
 
   if(EXP)
     add_executable(doctest)

@@ -464,47 +464,6 @@ else()
       target_compile_options(highs PUBLIC "$<$<COMPILE_LANGUAGE:CXX>:-Wno-invalid-offsetof>")
   endif()
 
-  if (BUILD_DOTNET)
-
-      # see: https://docs.microsoft.com/en-us/dotnet/core/rid-catalog
-      if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)")
-        set(DOTNET_PLATFORM arm64)
-      elseif(WIN32 AND (CMAKE_GENERATOR_PLATFORM STREQUAL "Win32" OR CMAKE_SIZEOF_VOID_P EQUAL 4))
-        set(DOTNET_PLATFORM x86)
-      else()
-        set(DOTNET_PLATFORM x64)
-      endif()
-
-      if(APPLE)
-        set(DOTNET_RID osx-${DOTNET_PLATFORM})
-      elseif(UNIX)
-        set(DOTNET_RID linux-${DOTNET_PLATFORM})
-      elseif(WIN32)
-        set(DOTNET_RID win-${DOTNET_PLATFORM})
-      else()
-        message(FATAL_ERROR "Unsupported system !")
-      endif()
-      message(STATUS ".Net RID: ${DOTNET_RID}")
-
-      set(DOTNET_PROJECT Highs.Native)
-      set(DOTNET_PROJECT_DIR ${PROJECT_BINARY_DIR}/dotnet/${DOTNET_PROJECT})
-      file(MAKE_DIRECTORY ${DOTNET_PROJECT_DIR}/runtimes/${DOTNET_RID}/native)
-
-      if (APPLE)
-        set(TARGET_FILE_NAME "highs.dylib")
-      elseif(UNIX)
-        set(TARGET_FILE_NAME "highs.so")
-      elseif(WIN32)
-        set(TARGET_FILE_NAME "highs.dll")
-      endif()
-
-      add_custom_command(TARGET highs POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E copy
-          "$<TARGET_FILE:highs>"
-        ${DOTNET_PROJECT_DIR}/runtimes/${DOTNET_RID}/native/${TARGET_FILE_NAME}
-        COMMENT "Copying to output directory")
-  endif()
-
 endif()
 
 if(FORTRAN_FOUND)
