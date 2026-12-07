@@ -70,6 +70,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- The complementarity cuts and the strong-duality root rows (aggregated row,
+  corners, single-facet projection, McCormick facet sides) sum their
+  right-hand sides in double-double with exact bound products and round once,
+  on the side that keeps the row valid, so large bounds no longer let
+  rounding cut off feasible points (#264).
 - Under `-r mip-lp` at `-j >= 2`, the guessed-cutoff sub-MIP runs on worker 0 only, so no
   pause parks the other workers while a call runs, and a call ends when the tree stops (#278).
 - Presolve of a restart skips the gcd substitution on an integer equation

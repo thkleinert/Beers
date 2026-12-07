@@ -802,9 +802,14 @@ void HighsComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
         //   lower (s_sign +1): r = x - bv  ->  x/s_ub + l/l_ub <= 1 + bv/s_ub
         //   upper (s_sign -1): r = bv - x  -> -x/s_ub + l/l_ub <= 1 - bv/s_ub
         // (bv == 0, lower side reproduces the historic cut exactly.)
+        // The rhs is 1 + coef * bv with the coefficient the cut carries,
+        // exact and rounded up once (the cut reads a'x <= rhs).
+        const double s_coef = vp.s_sign / s_ub;
         bpc_inds = {vp.id_s, vp.col_l};
-        bpc_vals = {vp.s_sign / s_ub, 1.0 / l_ub};
-        bpc_rhs = 1.0 + vp.s_sign * vp.s_bound_val / s_ub;
+        bpc_vals = {s_coef, 1.0 / l_ub};
+        bpc_rhs = highsRoundCutRhs(
+            HighsCDouble(1.0) + HighsCDouble(s_coef) * vp.s_bound_val,
+            HighsCutSense::kLe);
       } else {
         // Expand the residual through the row's coefficients.
         const auto& ARstart = mip.mipdata_->ARstart_;
@@ -815,7 +820,9 @@ void HighsComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
         // pair's stored reference bound (== the globally valid model bound
         // on its side; pins only move the opposite side).
         const double asign = -vp.s_sign / s_ub;
-        bpc_rhs = 1.0 - vp.s_sign * vp.s_bound_val / s_ub;
+        bpc_rhs = highsRoundCutRhs(
+            HighsCDouble(1.0) + HighsCDouble(asign) * vp.s_bound_val,
+            HighsCutSense::kLe);
         double lam_coef = 1.0 / l_ub;
         for (HighsInt k = ARstart[vp.id_s]; k < ARstart[vp.id_s + 1]; ++k) {
           if (ARindex[k] == vp.col_l) {
@@ -1069,7 +1076,10 @@ bool HighsComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
 
   std::fill(cut_coeff_.begin(), cut_coeff_.end(), 0.0);
   std::fill(row_inv_t_.begin(), row_inv_t_.end(), 0.0);
-  double cut_rhs = 1.0;
+  // The right-hand side sums bound * coefficient over every ray; on large
+  // bounds a double sum loses the cut's validity, so it is double-double with
+  // exact products and rounded down once, after the normalization below.
+  HighsCDouble cut_rhs = 1.0;
   bool has_finite = false;
   out.min_t = kHighsInf;
   out.kind = -1;
@@ -1225,7 +1235,7 @@ bool HighsComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
 
       const double inv_t = 1.0 / t_j;
       cut_coeff_[j] += inv_t;
-      cut_rhs += bnd * inv_t;
+      cut_rhs += HighsCDouble(bnd) * inv_t;
       has_finite = true;
 
     } else {
@@ -1245,7 +1255,7 @@ bool HighsComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
 
       const double inv_t = 1.0 / t_j;
       cut_coeff_[j] -= inv_t;
-      cut_rhs -= bnd * inv_t;
+      cut_rhs -= HighsCDouble(bnd) * inv_t;
       has_finite = true;
     }
   }
@@ -1332,8 +1342,9 @@ bool HighsComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
     if (t_k == kHighsInf) continue;
     noteStep(t_k, 2, k);
 
+    // The rhs term uses the coefficient the row expansion below applies.
     row_inv_t_[k] = sign / t_k;
-    cut_rhs += sign * bound / t_k;
+    cut_rhs += HighsCDouble(bound) * row_inv_t_[k];
     has_finite = true;
   }
   if (!has_finite) return false;
@@ -1423,8 +1434,11 @@ bool HighsComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
     return false;
   }
 
-  out.rhs = cut_rhs;
-  HighsCDouble viol = cut_rhs;
+  out.rhs = highsRoundCutRhs(cut_rhs, HighsCutSense::kGe);
+  // Every ray is anchored at a finite bound, so this holds; a non-finite
+  // side would make the cut meaningless rather than weak.
+  if (!std::isfinite(out.rhs)) return false;
+  HighsCDouble viol = out.rhs;
   HighsCDouble sqnorm = 0.0;
   for (size_t i = 0; i < out.inds.size(); ++i) {
     viol -= out.vals[i] * sol.col_value[out.inds[i]];

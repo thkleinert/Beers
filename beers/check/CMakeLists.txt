@@ -1856,6 +1856,18 @@ if(BUILD_BEERS)
     UNITY_BUILD OFF)
   add_test(NAME beers_unit_sd_single_facet_projection
     COMMAND beers-test-sd-single-facet-projection)
+  # Right-hand sides summed from large bound products (the strong-duality
+  # aggregation and the single-facet projection) are rounded once, down for
+  # a >= row: at or below the exact sum, and the largest such double
+  # (TestCutRhsRounding.cpp, hand-made rows on sides of 1e10 to 1e16).
+  add_executable(beers-test-cut-rhs-rounding TestCutRhsRounding.cpp)
+  target_link_libraries(beers-test-cut-rhs-rounding PRIVATE
+    ${PROJECT_NAMESPACE}::highs)
+  target_compile_features(beers-test-cut-rhs-rounding PRIVATE cxx_std_17)
+  set_target_properties(beers-test-cut-rhs-rounding PROPERTIES
+    UNITY_BUILD OFF)
+  add_test(NAME beers_unit_cut_rhs_rounding
+    COMMAND beers-test-cut-rhs-rounding)
   # End-to-end twin: the same instance through the ordinary reference-optimum
   # driver.  Catches a wrong optimum / false Infeasible from a row delivered
   # onto the wrong columns, which is the in-range variant of the same defect.

@@ -72,19 +72,43 @@ bool highsSafeDropTinyCoefficients(HighsInt& len, HighsInt* inds, double* vals,
 /// |shift| <= max_shift (e.g. feastol: the shift cannot move any feasibility
 /// verdict).  The box source (global domain vs node LP bounds) is likewise
 /// the caller's choice -- do NOT unify it here.
+///
+/// The rhs is double-double and each compensation is the exact product of
+/// the coefficient and the bound, so the caller rounds the right-hand side
+/// once, with highsRoundCutRhs, after its last change.
 void highsSafeDropTinyCoefficientsOverBox(std::vector<HighsInt>& inds,
                                           std::vector<double>& vals,
-                                          double& rhs, HighsCutSense sense,
+                                          HighsCDouble& rhs,
+                                          HighsCutSense sense,
                                           const double* box_lower,
                                           const double* box_upper,
                                           double tiny_tol, double max_shift);
 inline void highsSafeDropTinyCoefficientsOverBox(
-    std::vector<HighsInt>& inds, std::vector<double>& vals, double& rhs,
+    std::vector<HighsInt>& inds, std::vector<double>& vals, HighsCDouble& rhs,
     HighsCutSense sense, const std::vector<double>& box_lower,
     const std::vector<double>& box_upper, double tiny_tol, double max_shift) {
   highsSafeDropTinyCoefficientsOverBox(inds, vals, rhs, sense,
                                        box_lower.data(), box_upper.data(),
                                        tiny_tol, max_shift);
+}
+
+/// The double nearest to a double-double right-hand side on the side that
+/// keeps the cut valid: at or below it for a'x >= rhs (kGe), at or above it
+/// for a'x <= rhs (kLe).  A right-hand side that is a double already is
+/// returned unchanged.  Cut code accumulates a right-hand side made of bound
+/// products in HighsCDouble, with every product exact, and rounds it here
+/// once: a plain double sum rounds once per term, which near bounds of 1e10
+/// and above cuts off feasible points by more than the feasibility tolerance.
+inline double highsRoundCutRhs(const HighsCDouble& rhs, HighsCutSense sense) {
+  double r = double(rhs);
+  if (!std::isfinite(r)) return r;
+  // rhs - r is exact (two_sum), so its sign says on which side r lies.
+  const double below = double(rhs - r);
+  if (sense == HighsCutSense::kGe && below < 0.0)
+    r = std::nextafter(r, -kHighsInf);
+  else if (sense == HighsCutSense::kLe && below > 0.0)
+    r = std::nextafter(r, kHighsInf);
+  return r;
 }
 
 /// Inf-guarded accumulation of one term a * x, x in [lo, up], into a running
