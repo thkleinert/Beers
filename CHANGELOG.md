@@ -158,7 +158,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   transformation-stage density regression, summary-data analysis and
   INVERT form analysis, and the model-data analysis of `highs_analysis_level`,
   with the statistics only their reports read; the debug-level checks stay;
-  trees are unchanged.
+  trees are unchanged (#306).
 
 ### Fixed
 
