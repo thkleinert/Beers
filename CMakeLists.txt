@@ -717,7 +717,6 @@ if(NOT FAST_BUILD)
     ${PROJECT_SOURCE_DIR}/highs/mip
     ${PROJECT_SOURCE_DIR}/highs/model
     ${PROJECT_SOURCE_DIR}/highs/presolve
-    ${PROJECT_SOURCE_DIR}/highs/qpsolver
     ${PROJECT_SOURCE_DIR}/highs/simplex
     ${PROJECT_SOURCE_DIR}/highs/util)
 
