@@ -210,9 +210,6 @@ class HEkk {
   HighsSparseMatrix scaled_a_matrix_;
   HSimplexNla simplex_nla_;
 
-  // Unused, but retained since there is a const reference to this in
-  // a deprecated method
-
   double cost_scale_;
   double cost_perturbation_base_;
   double cost_perturbation_max_abs_cost_;
