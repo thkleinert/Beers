@@ -2,7 +2,7 @@
 
 This is the README of upstream [HiGHS](https://github.com/ERGO-Code/HiGHS), kept here
 because this repository is a fork of it and still builds and ships the whole upstream
-solver: `highs`, `libhighs`, `highspy`, and the C / C# / Fortran interfaces, unchanged in
+solver: `highs`, `libhighs`, and the C / C# / Fortran interfaces, unchanged in
 behaviour. Everything below describes **that** solver, not the bilevel one.
 
 For the fork — the bilevel solver, what it adds, and how to build and run it — see
@@ -22,7 +22,6 @@ this fork supports CMake only. The text is otherwise upstream's.
   - [Precompiled binaries](#precompiled-binaries)
 - [Running HiGHS](#running-highs)
 - [Interfaces](#interfaces)
-  - [Python](#python)
   - [C](#c)
   - [CSharp](#csharp)
   - [Fortran](#fortran)
@@ -151,40 +150,9 @@ For a full list of options, see the [options page](https://ergo-code.github.io/H
 
 ## Interfaces
 
-There are HiGHS interfaces for C, C#, FORTRAN, and Python in `HiGHS/highs/interfaces`, with example driver files in `HiGHS/examples/`. More on language and modelling interfaces can be found at https://ergo-code.github.io/HiGHS/stable/interfaces/other/.
+There are HiGHS interfaces for C, C# and FORTRAN in `HiGHS/highs/interfaces`, with example driver files in `HiGHS/examples/`. More on language and modelling interfaces can be found at https://ergo-code.github.io/HiGHS/stable/interfaces/other/.
 
 We are happy to give a reasonable level of support via email sent to highsopt@gmail.com.
-
-<a id="python"></a>
-
-### Python
-
-The python package `highspy` is a thin wrapper around HiGHS and is available on [PyPi](https://pypi.org/project/highspy/). It can be easily installed via `pip` by running
-
-```shell
-$ pip install highspy
-```
-
-Alternatively, `highspy` can be built from source.  Download the HiGHS source code and run
-
-```shell
-pip install .
-```
-from the root directory.
-
-The python package `highspy` depends on the `numpy` package and `numpy` will be installed as well, if it is not already present.
-
-The installation can be tested using the small example `HiGHS/examples/call_highs_from_python_highspy.py`.
-
-The [Google Colab Example Notebook](https://colab.research.google.com/drive/1JmHF53OYfU-0Sp9bzLw-D2TQyRABSjHb?usp=sharing) also demonstrates how to call `highspy`.
-
-To use HiPO in Python, the additional `highspy-extras` is required. It contains the HiPO dependencies and is Apache 2.0 licensed. It can be installed with
-
-```shell
-$ pip install highspy[extras]
-```
-
-For more details, see https://ergo-code.github.io/HiGHS/ at Interfaces -> Python -> HiPO in Python.
 
 <a id="c"></a>
 

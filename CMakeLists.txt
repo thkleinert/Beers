@@ -2,8 +2,7 @@
 # means, adding the subdirectories for all CMake projects in this tree, and
 # finding external libraries and turning them into imported targets.
 
-# Require CMake 3.15+ (matching scikit-build-core) Use new versions of all
-# policies up to CMake 3.27
+# Require CMake 3.15+. Use new versions of all policies up to CMake 3.27
 cmake_minimum_required(VERSION 3.15...3.27)
 
 # set preference for clang compiler and intel compiler over gcc and other compilers
@@ -130,12 +129,6 @@ endif()
 option(HIPO "Build HIPO" OFF)
 message(STATUS "Build HIPO: ${HIPO}")
 
-option(HIPO_PYTHON OFF)
-if (HIPO_PYTHON)
-  set(HIPO ON)
-  message(STATUS "Build HIPO in Python: ON, setting HIPO=ON")
-endif()
-
 include(${PROJECT_SOURCE_DIR}/beers/cmake/pristine-lp-reference.cmake)
 
 include(CMakeDependentOption)
@@ -177,7 +170,7 @@ option(BUILD_OPENBLAS "Build OpenBLAS" OFF)
 message(STATUS "Build OpenBLAS: ${BUILD_OPENBLAS}")
 option(NO_AVX512 "Build OpenBLAS without AVX512" OFF)
 
-if (HIPO_PYTHON OR BUILD_STATIC_EXE)
+if (BUILD_STATIC_EXE)
   set(NO_AVX512 ON)
 endif()
 
@@ -833,12 +826,12 @@ else(FAST_BUILD)
 
   include(cpp-highs)
 
-  if(BUILD_CXX AND NOT HIPO_PYTHON)
+  if(BUILD_CXX)
     add_subdirectory(app)
     add_subdirectory(examples)
   endif()
 
-  if(BUILD_TESTING AND NOT HIPO_PYTHON)
+  if(BUILD_TESTING)
     enable_testing()
     add_subdirectory(check)
   endif()
@@ -860,11 +853,7 @@ else(FAST_BUILD)
 
 endif()
 
-if (HIPO_PYTHON)
-  add_subdirectory(highspy)
-else()
-  add_subdirectory(extern)
-endif()
+add_subdirectory(extern)
 
 # Prevent nested directory structure in the archive
 set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY OFF)

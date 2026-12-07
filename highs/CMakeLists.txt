@@ -191,18 +191,16 @@ else()
   endif()
 
   if (BUILD_SHARED_EXTRAS_LIB)
-    if (NOT HIPO_PYTHON)
-      if(APPLE)
-        set_target_properties(highs PROPERTIES
-          INSTALL_RPATH "@loader_path;@loader_path/../${CMAKE_INSTALL_LIBDIR}"
-          BUILD_RPATH   "$<TARGET_FILE_DIR:highs_extras>"
-        )
-      elseif(UNIX)
-        set_target_properties(highs PROPERTIES
-          INSTALL_RPATH "$ORIGIN"
-          BUILD_RPATH   "$<TARGET_FILE_DIR:highs_extras>"
-        )
-      endif()
+    if(APPLE)
+      set_target_properties(highs PROPERTIES
+        INSTALL_RPATH "@loader_path;@loader_path/../${CMAKE_INSTALL_LIBDIR}"
+        BUILD_RPATH   "$<TARGET_FILE_DIR:highs_extras>"
+      )
+    elseif(UNIX)
+      set_target_properties(highs PROPERTIES
+        INSTALL_RPATH "$ORIGIN"
+        BUILD_RPATH   "$<TARGET_FILE_DIR:highs_extras>"
+      )
     endif()
   else()
     # PUBLIC: propagate link dependency in the highs library, so that 

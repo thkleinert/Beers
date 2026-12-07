@@ -12,7 +12,7 @@ Beers is a solver for **linear bilevel optimization problems** that uses
 **complementarity branch-and-bound** — no binary indicators and no big-M constants — supported
 by bilevel-specific presolve, cutting planes, and primal heuristics.
 
-The upstream solver is still here and still works: `highs`, `libhighs`, `highspy` and the
+The upstream solver is still here and still works: `highs`, `libhighs` and the
 C / C# / Fortran interfaces build and behave as they do upstream. Beers is an
 *additional* executable, `beers`. Upstream's own README — installation, interfaces,
 LP/QP/MIP usage — is kept at [`README_HiGHS.md`](README_HiGHS.md), with upstream's CI

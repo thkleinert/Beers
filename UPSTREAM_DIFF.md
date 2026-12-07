@@ -156,9 +156,8 @@ in-source; no CI check compares them with upstream on non-bilevel models (see be
 7. **No CI coverage for the non-bilevel MIP changes.** The LP agreement tests cover the LP
    solver; a regression job against upstream on a MIPLIB subset would turn the MIP layer's
    result-preserving argument into a check.
-8. **CMake is the only supported build system.** The inherited Bazel and Meson builds,
-   their configuration templates and the Meson-only dependency wrap have been removed.
-   Python packaging continues to use CMake through scikit-build-core.
+8. **CMake is the only build system.** There is no Bazel or Meson build and no Python
+   package.
 
 **Minor**
 
