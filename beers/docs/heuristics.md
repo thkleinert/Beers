@@ -273,7 +273,10 @@ gap to the cutoff:
   pauses, so the other workers keep plunging while a call runs. A call on another worker would
   park them all at the next pause until it returned. When any heuristic worker may call it,
   three of nine calls at `-j 8` on K5050W05.KNP and gmu-35-50_0_100 run on worker 1 and park
-  six workers for 0.8 s, 12.9 s and 8.7 s. Up to `-j 4` worker 0 is the only
+  six workers for 0.8 s, 12.9 s and 8.7 s. On a `-j 8` panel (6 instances, seeds 0-7) the
+  workers' idle time (the `[worker-profile]` gap to the busiest worker, summed) falls from
+  77.6 to 6.7 s per run on K5050W05.KNP and from 147.0 to 4.5 s on gmu-35-50_0_100 with the
+  calls on worker 0, at a time ratio of 1.010 over 48 paired runs. Up to `-j 4` worker 0 is the only
   heuristic worker once there is an incumbent. The tree's stop flag is set when the other workers end
   the tree (an infeasible global domain, or a node, leaf, time, memory or objective-target
   limit): no call starts once it is set, and a running call ends at the sub-MIP's next limit
