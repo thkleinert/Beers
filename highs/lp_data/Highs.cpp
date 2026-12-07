@@ -282,13 +282,6 @@ HighsStatus Highs::clearSolver() {
   return returnFromHighs(return_status);
 }
 
-HighsStatus Highs::clearSolverDualData() {
-  HighsStatus return_status = HighsStatus::kOk;
-  clearDerivedModelProperties();
-  invalidateSolverDualData();
-  return returnFromHighs(return_status);
-}
-
 HighsStatus Highs::releaseMemory() {
   HighsStatus return_status = HighsStatus::kOk;
   // 1. Clear all model and solver state (same as clear()).
@@ -3693,11 +3686,6 @@ HighsStatus Highs::getObjectiveSense(ObjSense& sense) const {
   return HighsStatus::kOk;
 }
 
-HighsStatus Highs::getObjectiveOffset(double& offset) const {
-  offset = model_.lp_.offset_;
-  return HighsStatus::kOk;
-}
-
 HighsStatus Highs::getCols(const HighsInt from_col, const HighsInt to_col,
                            HighsInt& num_col, double* costs, double* lower,
                            double* upper, HighsInt& num_nz, HighsInt* start,
@@ -4130,11 +4118,6 @@ std::string Highs::basisStatusToString(
 
 std::string Highs::basisValidityToString(const HighsInt basis_validity) const {
   return utilBasisValidityToString(basis_validity);
-}
-
-std::string Highs::presolveRuleTypeToString(
-    const HighsInt presolve_rule) const {
-  return utilPresolveRuleTypeToString(presolve_rule);
 }
 
 // Private methods

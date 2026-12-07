@@ -92,11 +92,6 @@ class Highs {
   HighsStatus clearSolver();
 
   /**
-   * @brief Clear all dual data associated with the model
-   */
-  HighsStatus clearSolverDualData();
-
-  /**
    * @brief Release all retained memory back to the allocator
    *
    * Clears all solver state and shrinks internal vectors to free
@@ -603,11 +598,6 @@ class Highs {
   HighsStatus writeInfo(const std::string& filename = "") const;
 
   /**
-   * @brief Get the value of infinity used by HiGHS
-   */
-  double getInfinity() const { return kHighsInf; }
-
-  /**
    * @brief Get the size of HighsInt
    */
   HighsInt getSizeofHighsInt() const {
@@ -681,11 +671,6 @@ class Highs {
     materialiseSimplexAnswer(kBeersSimplexPartSolution);
     return solution_;
   }
-
-  /**
-   * @brief Zero all clocks in the internal HighsTimer instance
-   */
-  void zeroAllClocks() { timer_.zeroAllClocks(); };
 
   /**
    * @brief Return a const reference to the internal HighsSolution
@@ -874,19 +859,9 @@ class Highs {
   HighsInt getNumNz() const { return model_.lp_.a_matrix_.numNz(); }
 
   /**
-   * @brief Get the number of Hessian matrix nonzeros in the incumbent model
-   */
-  HighsInt getHessianNumNz() const { return model_.hessian_.numNz(); }
-
-  /**
    * @brief Get the objective sense of the incumbent model
    */
   HighsStatus getObjectiveSense(ObjSense& sense) const;
-
-  /**
-   * @brief Get the objective offset of the incumbent model
-   */
-  HighsStatus getObjectiveOffset(double& offset) const;
 
   /**
    * @brief Get multiple columns from the model given by an interval [from_col,
@@ -1517,7 +1492,6 @@ class Highs {
   std::string solutionStatusToString(const HighsInt solution_status) const;
   std::string basisStatusToString(const HighsBasisStatus basis_status) const;
   std::string basisValidityToString(const HighsInt basis_validity) const;
-  std::string presolveRuleTypeToString(const HighsInt presolve_rule) const;
 
   /**
    * @brief Ensures that the global scheduler is initialized,
@@ -1667,19 +1641,6 @@ class Highs {
    */
   HighsStatus getColOrRowName(const HighsLp& lp, const bool is_col,
                               const HighsInt index, std::string& name) const;
-
-  /**
-   * @brief Development methods
-   */
-  HighsInt defineClock(const char* name) {
-    return this->timer_.clock_def(name);
-  }
-  void writeAllClocks() { this->timer_.writeAllClocks(); }
-  HighsStatus clearModelNames() {
-    this->model_.lp_.col_names_.clear();
-    this->model_.lp_.row_names_.clear();
-    return HighsStatus::kOk;
-  }
 
   void logHeader();
 
