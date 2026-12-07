@@ -292,7 +292,8 @@ interval plus half the gap to the cutoff:
   calls on worker 0, at a time ratio of 1.010 over 48 paired runs. Up to `-j 4` worker 0 is the only
   heuristic worker once there is an incumbent. The tree's stop flag is set when the other workers end
   the tree (an infeasible global domain, or a node, leaf, time, memory or objective-target
-  limit): no call starts once it is set, and a running call ends at the sub-MIP's next limit
+  limit, the free-memory floor included, which the workers test at each pass of their loop):
+  no call starts once it is set, and a running call ends at the sub-MIP's next limit
   check and offers the point it has like any other. Its point waits in worker 0's bound until
   the pause right after the plunge syncs it, and the asynchronous tree's restart is served
   there. A `-j 4` seed panel (9 instances, seeds 0-7, develop at 2f7c12a2b5,
