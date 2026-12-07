@@ -98,12 +98,12 @@ The steps of a race:
    interrupt flag, which the launcher thread also raises when the MIP's own
    deadline passes.  A lane stops only where it polls, though: HiGHS LP
    presolve never does, so the joining thread can wait for it past a lane
-   win, a dual finish or the deadline.  A lane that has not reached them yet checks the
-   stop flag first and skips them.  All lanes are joined before shared
+   win, a dual finish or the deadline.  A lane that has not reached it yet checks the
+   stop flag first and skips it.  All lanes are joined before shared
    state is touched.
 5. **Install**: the winner's basis goes into `lpsolver` (for the first LP:
-   into the first LP's own object) and is re-solved warm (0 iterations in
-   every observed case), the iteration-limit IPM fallback's pattern, so
+   into the first LP's own object) and is re-solved warm (378 iterations
+   in the run of the Log section below), the iteration-limit IPM fallback's pattern, so
    the LP's state is consistent and the usual status handling applies.
    For the first LP the dual's discarded iterations, the winner's pivots
    and the warm re-solve are credited to the root with its basis.  The
@@ -117,45 +117,56 @@ model on a 16 GB box).
 
 ## Log
 
-Default output, two places:
+The output below is one run: `beers -i s100_0_100 -r lp-lp -j 4 -t 150 -V`
+(the curated instance, 4 threads), where the IPX lane wins.  Default
+output, two places:
 
 ```
 Configuration
-  Root LP            Dual simplex, IPX        # j = 1: Dual simplex
+  Root LP            Dual simplex, IPX
 ...
-6.80s / 7.73s total
+12.00s / 14.38s total
 
 Root
-  Relaxation         -0.171097 (53 IPX iterations, 47.55s, thereof IPM 44.04s, crossover 0.87s)
+  Relaxation         -0.171097 (66 IPX iterations) (52.53s)
 ```
 
-The Configuration row lists the methods that race at this `-j`.  The Root
-block opens before the root LP, so its time is charged to Root and not to
-Single-level Reformulation.  The Relaxation row names the method whose
-answer was used; an IPM winner reports its IPM iterations and splits its
-wall time into IPM and crossover in the same row.  The split comes from the
-lane's IPM interrupt callback: IPX passes the iteration number only from
-IPM iterations (crossover and its inner linear solves pass -1), so the last
-numbered callback marks the end of IPM.  The final IPM iteration runs after
-the last numbered call and is counted as crossover.
-
-On an interactive terminal the Relaxation row is live while the root LP
-runs, redrawn in place every 100 ms after 0.5 s:
+The Configuration row lists the methods that race at this `-j` (at
+`-j 1`: Dual simplex).  The Root block opens before the root LP, so its
+time is charged to Root and not to Single-level Reformulation.  The
+Relaxation row names the method whose answer was used and, for an IPM
+winner, its IPM iterations.  `-V` adds the split of the winner's wall time
+into IPM and crossover:
 
 ```
-  Relaxation         ⠴ Concurrent Dual Simplex and IPX  48s
+  LP timing          IPM 48.25s, crossover 0.48s
 ```
 
-(`Dual Simplex  12s` without a race.)  It is erased as soon as the
-simplex solve returns, before `run()` can log a status warning, and the
-final row takes its place.  Piped or redirected output -- every benchmark
-log -- never gets it (`log_styled()`), nor does `-V`, whose per-lane trace
-prints between the title and the row:
+The split comes from the lane's IPM interrupt callback: IPX passes the
+iteration number only from IPM iterations (crossover and its inner linear
+solves pass -1), so the last numbered callback marks the end of IPM.  The
+final IPM iteration runs after the last numbered call and is counted as
+crossover.
+
+On an interactive terminal the status line at the bottom shows the root
+LP while it runs, redrawn in place every 100 ms after 0.5 s.  The same
+command on a terminal 160 columns wide (with `-t 70`) shows:
 
 ```
-[root-race] lane dual: Interrupted by user, 49442 iterations, 44.30s (lanes from 1.00s)
-[root-race] lane ipx (1 thread): Optimal, 53 IPM (42.86s) + 2936 crossover iterations (0.84s), 43.70s  <- winner
-[root-race] winner ipx installed: warm re-solve Optimal, 0 iterations; race total 45.07s
+•  6s in Root · total 18s / 70s  › Relaxation · Concurrent Dual Simplex and IPX
+```
+
+(`Dual Simplex` without a race.)  It is erased as soon as the simplex
+solve returns, before `run()` can log a status warning, and the final row
+takes its place.  Piped or redirected output -- every benchmark log --
+never gets it (`log_styled()`), nor does `-V`, whose per-lane trace prints
+between the title and the row:
+
+```
+[root-race] racing the root LP (cold, 4 threads)
+[root-race] lane dual: Interrupted, 29839 iterations, 49.91s (lanes from 1.00s)
+[root-race] lane ipx (1 thread): Optimal, 66 IPM (48.25s) + 3486 crossover iterations (0.48s), 48.73s  <- winner
+[root-race] winner ipx installed: warm re-solve Optimal, 378 iterations; race total 52.26s
 ```
 
 The same live row (`util::LiveRow`, `beers/data/log_layout.hpp`) covers
@@ -246,8 +257,8 @@ on these LPs.  On this hardware j = 2 (dual + IPX) is the best setting on
 four of the five.
 
 **Cancellation latency** (from the `-V` trace): dual and IPX stop
-within 0.02 s of a win.  The
-winner's warm re-solve was 0 iterations in every run.
+within 0.02 s of a win.  The winner's warm re-solve is 0 iterations in
+every run of this table.
 
 ## What did not work / open
 
