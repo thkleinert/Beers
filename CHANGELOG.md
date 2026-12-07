@@ -150,6 +150,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   no code reads (`iis_*`, `icrash*`, `blend_multi_objectives`,
   `simplex_crash_strategy`, `mip_ipm_solver`, the `write_*` options of the
   removed executable); trees are unchanged.
+- On the upstream ports branch, diagnostics no Beers path or test switches
+  on: the unused `MipTimer` class, and the built-in simplex's
+  transformation-stage density regression, summary-data analysis and
+  INVERT form analysis, and the model-data analysis of `highs_analysis_level`,
+  with the statistics only their reports read; the debug-level checks stay;
+  trees are unchanged.
 
 ### Fixed
 
