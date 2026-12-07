@@ -51,22 +51,6 @@ enum SimplexSolvePhase {
   kSolvePhaseMax = kSolvePhaseTabooBasis
 };
 
-enum SimplexCrashStrategy {
-  kSimplexCrashStrategyMin = 0,
-  kSimplexCrashStrategyOff = kSimplexCrashStrategyMin,
-  kSimplexCrashStrategyLtssfK,
-  kSimplexCrashStrategyLtssf = kSimplexCrashStrategyLtssfK,
-  kSimplexCrashStrategyBixby,
-  kSimplexCrashStrategyLtssfPri,
-  kSimplexCrashStrategyLtsfK,
-  kSimplexCrashStrategyLtsfPri,
-  kSimplexCrashStrategyLtsf,
-  kSimplexCrashStrategyBixbyNoNonzeroColCosts,
-  kSimplexCrashStrategyBasic,
-  kSimplexCrashStrategyTestSing,
-  kSimplexCrashStrategyMax = kSimplexCrashStrategyTestSing
-};
-
 enum SimplexEdgeWeightStrategy {
   kSimplexEdgeWeightStrategyMin = -1,
   kSimplexEdgeWeightStrategyChoose = kSimplexEdgeWeightStrategyMin,
@@ -118,21 +102,6 @@ enum RebuildReason {
   kRebuildReasonForceRefactor,                    // 10
   kRebuildReasonExcessivePrimalValue,             // 11
   kRebuildReasonCount
-};
-
-enum SimplexNlaOperation {
-  kSimplexNlaNull = -1,
-  kSimplexNlaBtranFull = 0,
-  kSimplexNlaPriceFull,
-  kSimplexNlaBtranBasicFeasibilityChange,
-  kSimplexNlaPriceBasicFeasibilityChange,
-  kSimplexNlaBtranEp,
-  kSimplexNlaPriceAp,
-  kSimplexNlaFtran,
-  kSimplexNlaFtranBfrt,
-  kSimplexNlaFtranDse,
-  kSimplexNlaBtranPse,
-  kNumSimplexNlaOperation
 };
 
 enum class EdgeWeightMode { kDantzig = 0, kDevex, kSteepestEdge, kCount };

@@ -31,7 +31,18 @@
    void initialiseSimplexStats() { simplex_stats_.initialise(iteration_count_); }
    void reportSimplexStats(FILE* file, const std::string message = "") const {
      simplex_stats_.report(file, message);
-@@ -247,6 +262,16 @@
+@@ -194,10 +209,6 @@
+   HighsSparseMatrix ar_matrix_;
+   HighsSparseMatrix scaled_a_matrix_;
+   HSimplexNla simplex_nla_;
+-
+-  // Unused, but retained since there is a const reference to this in
+-  // a deprecated method
+-  HotStart hot_start_;
+ 
+   double cost_scale_;
+   double cost_perturbation_base_;
+@@ -247,6 +258,16 @@
  
    double build_synthetic_tick_;
    double total_synthetic_tick_;
@@ -48,3 +59,21 @@
    HighsInt debug_solve_call_num_;
    HighsInt debug_basis_id_;
    bool time_report_;
+@@ -258,7 +279,6 @@
+   double debug_max_relative_dual_steepest_edge_weight_error;
+ 
+   std::vector<HighsSimplexBadBasisChangeRecord> bad_basis_change_;
+-  std::vector<double> primal_phase1_dual_;
+ 
+   HighsSimplexStats simplex_stats_;
+ 
+@@ -328,8 +348,7 @@
+ 
+   void updatePivots(const HighsInt variable_in, const HighsInt row_out,
+                     const HighsInt move_out);
+-  bool isBadBasisChange(const SimplexAlgorithm algorithm,
+-                        const HighsInt variable_in, const HighsInt row_out,
++  bool isBadBasisChange(const HighsInt variable_in, const HighsInt row_out,
+                         const HighsInt rebuild_reason);
+   void updateMatrix(const HighsInt variable_in, const HighsInt variable_out);
+ 

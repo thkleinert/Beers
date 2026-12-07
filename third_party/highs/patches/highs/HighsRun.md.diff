@@ -1,6 +1,6 @@
 --- a/highs/HighsRun.md
 +++ b/highs/HighsRun.md
-@@ -15,21 +15,18 @@
+@@ -15,21 +15,17 @@
  
  Other developments that have been implemented inelegantly are
  
@@ -15,7 +15,7 @@
  
  - Read from a solution and/or basis file
  - Write out the model
- - Write out the IIS model
+-- Write out the IIS model
  - Write out the solution and/or basis file. 
  
 -There is still one action in`app/RunHighs.cpp` that should be performed in `Highs::run()`
@@ -25,7 +25,7 @@
  
  These "HiGHS files" actions must only be performed at the "top level"
  of `Highs::run()`, and this is acheived by caching the file options in
-@@ -97,8 +94,7 @@
+@@ -97,14 +93,12 @@
  
  ### `Highs::run`
  
@@ -35,7 +35,14 @@
  
  ### `Highs::optimizeHighs()`
  
-@@ -124,7 +120,7 @@
+ The next layer applies any "mods" to the `HighsModel` class, and calls
+-`Highs::optimizeModel()` or `Highs::multiobjectiveSolve()` if there
+-are multiple objectives.
++`Highs::optimizeModel()`.
+ 
+ ### `Highs::optimizeModel()`
+ 
+@@ -124,20 +118,6 @@
  
  ## ToDo
  
@@ -43,4 +50,17 @@
 +- Write out the presolved model in `Highs::run()`
  
  - Move the "mods" to `Highs::optimizeHighs()`
- 
+-
+-- For problems with multiple objectives
+-
+-  - Apply user scaling to the multiple objectives 
+-
+-  - Assess the multiple objectives for extreme values
+-
+-  - Accumulate subsystem solve times
+-
+-- In IIS calculations, accumulate subsystem solve times
+-
+-
+-
+-

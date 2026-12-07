@@ -42,8 +42,6 @@ if ((NOT FAST_BUILD OR ALL_TESTS) AND NOT (BUILD_EXTRA_UNIT_ONLY))
       TestHighsSparseMatrix.cpp
       TestHighsVersion.cpp
       TestHSet.cpp
-      TestICrash.cpp
-      TestIis.cpp
       TestInfo.cpp
       TestIO.cpp
       TestIpm.cpp
@@ -58,7 +56,6 @@ if ((NOT FAST_BUILD OR ALL_TESTS) AND NOT (BUILD_EXTRA_UNIT_ONLY))
       TestMain.cpp
       TestMipSolver.cpp
       TestModelProperties.cpp
-      TestMultiObjective.cpp
       TestNames.cpp
       TestOptions.cpp
       TestPresolve.cpp
@@ -161,7 +158,7 @@ if ((NOT FAST_BUILD OR ALL_TESTS) AND NOT (BUILD_EXTRA_UNIT_ONLY))
   # (beers/docs/simplex_interface.md, "The HiGHS third_party/highs/check/ suite"): the
   # densities of the simplex statistics, which the engine does not
   # measure, the built-in's own iteration counts and vertex, its ray
-  # construction, its time to an IIS, and the built-in itself
+  # construction, and the built-in itself
   # (simplex-resolve-*). Their implementation-neutral forms run under
   # both simplex solvers (beers/check/TestBeersSimplexNeutral.cpp).
   set(_beers_lp_spec "")
@@ -169,7 +166,7 @@ if ((NOT FAST_BUILD OR ALL_TESTS) AND NOT (BUILD_EXTRA_UNIT_ONLY))
       user-small-cost-scale simplex-resolve-matches-run
       simplex-resolve-matches-optimizelp Rays Rays-galenet
       Rays-464a get-fixed-lp
-      simplex-stats lp-get-iis-time-limit-deletion
+      simplex-stats
       filereader-edge-cases check-set-lp-solution)
     string(APPEND _beers_lp_spec " ~\"${_case}\"")
   endforeach()
