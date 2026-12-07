@@ -158,9 +158,11 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
   // next pause (the pause waits for every worker to leave its plunge) and
   // leave the tree on one thread until the call ends.  One caller also
   // keeps the schedule and the miss state single-writer.  The tree's stop
-  // flag (tree_stop) ends the call when the other workers end the tree
-  // (an infeasible global domain, a node, time or memory limit); a stopped
-  // call offers what point it has like any other.  The point waits in
+  // flag (tree_stop) is set when the other workers end the tree (an
+  // infeasible global domain, or a node, leaf, time, memory or
+  // objective-target limit): a call does not start once it is set, and a
+  // running call ends at the sub-MIP's next limit check and offers what
+  // point it has like any other.  The point waits in
   // worker 0's bound until the pause right after the plunge syncs it, and
   // the restart it asks for is served there.  The asynchronous tree's order
   // is not deterministic.
@@ -220,6 +222,9 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
              "%lld\n", (long long)work, (long long)setup, (long long)allowance);
     return;
   }
+  // A tree that has stopped since the plunge began does not pay the
+  // sub-MIP's build, presolve and root (tree_stop is null at -j 1).
+  if (tree_stop && tree_stop->load(std::memory_order_relaxed)) return;
   const double guess = lb + kGuessFraction * (limit - lb);
   const double t0 = mipsolver.timer_.read();
   const int64_t iters0 = guessed_cutoff_lp_iterations_;

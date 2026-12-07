@@ -335,7 +335,9 @@ worker at the next pause until the call returned (the pause waits for
 each worker to leave its plunge).  Worker 0 alone also writes the
 schedule and the miss state that sizes each call.  The sub-MIP watches
 the tree's stop flag (`tree_stop`, inherited by its own sub-MIPs): when
-the other workers end the tree, the call ends with it.  The restart
+the other workers end the tree (an infeasible global domain, or a node,
+leaf, time, memory or objective-target limit), no call starts and a
+running call ends at the sub-MIP's next limit check.  The restart
 request was checked to be set and served at `-j 4` (K5050W15.KNP and
 weish11.dat-50), and a `-j 4` seed panel measures the option on against
 off ([heuristics.md](heuristics.md#mip-lp-heuristics-issue-104)).
