@@ -13,7 +13,7 @@ Beers is a solver for **linear bilevel optimization problems** that uses
 by bilevel-specific presolve, cutting planes, and primal heuristics.
 
 The upstream solver is still here and still works: `highs`, `libhighs` and the
-C and Fortran interfaces build and behave as they do upstream. Beers is an
+C interface build and behave as they do upstream. Beers is an
 *additional* executable, `beers`. Upstream's own README — installation, interfaces,
 LP/QP/MIP usage — is kept at [`README_HiGHS.md`](README_HiGHS.md), with upstream's CI
 badges and the unsupported Meson build instructions removed.

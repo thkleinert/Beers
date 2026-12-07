@@ -1,10 +1,10 @@
 # HiGHS CMake Build Instructions
 
-| OS       | C++   | Fortran |
-|:-------- | :---: | :------: |
-| Linux    | [![Status][linux_cpp_svg]][linux_cpp_link] | [![Status][linux_fortran_svg]][linux_fortran_link] |
-| MacOS    | [![Status][macos_cpp_svg]][macos_cpp_link] | [![Status][macos_fortran_svg]][macos_fortran_link]  |
-| Windows  | [![Status][windows_cpp_svg]][windows_cpp_link] | *(1)* |
+| OS       | C++   |
+|:-------- | :---: |
+| Linux    | [![Status][linux_cpp_svg]][linux_cpp_link] |
+| MacOS    | [![Status][macos_cpp_svg]][macos_cpp_link] |
+| Windows  | [![Status][windows_cpp_svg]][windows_cpp_link] |
 
 [linux_cpp_svg]: https://github.com/ERGO-Code/HiGHS/actions/workflows/cmake-linux-cpp.yml/badge.svg
 [linux_cpp_link]: https://github.com/ERGO-Code/HiGHS/actions/workflows/cmake-linux-cpp.yml
@@ -12,15 +12,6 @@
 [macos_cpp_link]: https://github.com/ERGO-Code/HiGHS/actions/workflows/cmake-macos-cpp.yml
 [windows_cpp_svg]: https://github.com/ERGO-Code/HiGHS/actions/workflows/cmake-windows-cpp.yml/badge.svg
 [windows_cpp_link]: https://github.com/ERGO-Code/HiGHS/actions/workflows/cmake-windows-cpp.yml
-
-[linux_fortran_svg]: https://github.com/ERGO-Code/HiGHS/actions/workflows/test-fortran-ubuntu.yml/badge.svg
-[linux_fortran_link]: https://github.com/ERGO-Code/HiGHS/actions/workflows/test-fortran-ubuntu.yml
-[macos_fortran_svg]: https://github.com/ERGO-Code/HiGHS/actions/workflows/test-fortran-macos.yml/badge.svg
-[macos_fortran_link]: https://github.com/ERGO-Code/HiGHS/actions/workflows/test-fortran-macos.yml
-[windows_fortran_svg]: https://github.com/ERGO-Code/HiGHS/actions/workflows/test-fortran-win.yml/badge.svg
-[windows_fortran_link]: https://github.com/ERGO-Code/HiGHS/actions/workflows/test-fortran-win.yml
-
-*(1)* Not tested yet.
 
 <!--# ?branch=main -->
 <br>
@@ -162,7 +153,6 @@ Following is a list of available options:
 | `CMAKE_BUILD_TYPE` | Release | see CMake documentation [here](https://cmake.org/cmake/help/latest/variable/CMAKE_BUILD_TYPE.html) |
 | `BUILD_SHARED_LIBS` | ON(*) |  Build shared libraries (.so or .dyld). * OFF by default on Windows |
 | `BUILD_CXX` | ON | Build C++ |
-| `FORTRAN` | OFF | Build Fortran interface |
 | `ZLIB` | ON | Use ZLIB if available |
 | `ALL_TESTS` | OFF | Run unit tests and extended instance test set |
 

@@ -1,18 +1,5 @@
 include(CTest)
 
-if (FORTRAN AND NOT BUILD_EXTRA_UNIT_ONLY)
-    set(CMAKE_Fortran_MODULE_DIRECTORY ${HIGHS_BINARY_DIR}/modules)
-    add_executable(fortrantest TestFortranAPI.f90)
-    if (NOT FAST_BUILD)
-        target_link_libraries(fortrantest libhighs FortranHighs)
-    else()
-        target_link_libraries(fortrantest highs FortranHighs)
-    endif()
-    target_include_directories(fortrantest PUBLIC 
-        ${PROJECT_SOURCE_DIR}/highs/interfaces
-        ${PROJECT_SOURCE_DIR}/check)
-endif()
-
 
 if ((NOT FAST_BUILD OR ALL_TESTS) AND NOT (BUILD_EXTRA_UNIT_ONLY))
   # prepare Catch library

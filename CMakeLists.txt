@@ -117,13 +117,6 @@ endif()
 
 set(HIGHS_SHARED_EXTRAS_LIBRARY ${BUILD_SHARED_EXTRAS_LIB})
 
-option(FORTRAN "Build Fortran interface" OFF)
-message(STATUS "Build Fortran: ${FORTRAN}")
-
-if (FORTRAN)
-  set(BUILD_SHARED_LIBS ON)
-endif()
-
 option(HIPO "Build HIPO" OFF)
 message(STATUS "Build HIPO: ${HIPO}")
 
@@ -176,9 +169,6 @@ if (NO_AVX512)
   message(STATUS "Build OpenBLAS without AVX512: ON")
 endif()
 
-if (HIPO AND FORTRAN)
-  message(ERROR "HIPO is only available in C++. Not yet supported in FORTRAN")
-endif()
 if (HIPO AND NOT FAST_BUILD)
   message(ERROR "HIPO is only available with FAST_BUILD=ON.")
 endif()
@@ -342,7 +332,7 @@ if (BUILD_CXX)
               "but it is not supported by the compiler. The check failed with this output:\n"
               "${check_ipo_support_output}")
     endif()
-  elseif(NOT ipo_supported OR (APPLE AND FORTRAN))
+  elseif(NOT ipo_supported)
     message(STATUS "IPO / LTO: disabled because it is not supported")
   elseif(NOT BUILD_SHARED_LIBS)
     # For a static library, we can't be sure whether the final linking will
@@ -504,17 +494,6 @@ if(MSVC)
   # Setting it will speed up run-time in debug (and compile-time?)
   #
   # add_definitions(-D_ITERATOR_DEBUG_LEVEL=0)
-endif()
-
-if(NOT FAST_BUILD OR FORTRAN)
-  include(CheckLanguage)
-  check_language("Fortran")
-  if(CMAKE_Fortran_COMPILER)
-    enable_language(Fortran)
-    set(FORTRAN_FOUND ON)
-  else()
-    set(FORTRAN_FOUND OFF)
-  endif(CMAKE_Fortran_COMPILER)
 endif()
 
 # if zlib is found, then we can enable reading zlib-compressed input
