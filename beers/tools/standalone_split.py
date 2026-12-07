@@ -926,13 +926,16 @@ class Layout:
         return out
 
 
+_TOP = r"(?:AUTHORS|Version\.txt|README_HiGHS\.md|THIRD_PARTY_NOTICES\.md)(?![\w.-])"
+_DIRS = r"(?:highs|check|extern|examples|app|beers/mip)"
+_REST = r"(?:/[\w.+-]+)*/?(?:\{[\w.,+-]+\})?"
+# A path from the top of the tree: after ${PROJECT_SOURCE_DIR}/ a bare
+# directory name counts, elsewhere the name needs a slash after it.
 ROOT_TOKEN = re.compile(
-    r"(?:(?<=\$\{PROJECT_SOURCE_DIR\}/)|(?<=\$\{CMAKE_SOURCE_DIR\}/)"
-    r"|(?<![\w./${}@-]))"
-    r"(?P<path>(?:highs|check|extern|examples|app|beers/mip)"
-    r"(?:/[\w.+-]+)*/?(?:\{[\w.,+-]+\})?"
-    r"|(?:AUTHORS|Version\.txt|README_HiGHS\.md|THIRD_PARTY_NOTICES\.md)"
-    r"(?![\w.-]))")
+    r"(?:(?<=\$\{PROJECT_SOURCE_DIR\}/)|(?<=\$\{CMAKE_SOURCE_DIR\}/))"
+    r"(?P<path>" + _DIRS + _REST + "|" + _TOP + ")"
+    r"|(?<![\w./${}@-])(?P<path2>" + _DIRS
+    + r"/(?:[\w.+-]+(?:/[\w.+-]+)*/?)?(?:\{[\w.,+-]+\})?|" + _TOP + ")")
 REL_TOKEN = re.compile(r"(?<![\w./${}@\\-])(?P<path>(?:\.\./)+[\w.+/-]*)")
 SOURCE_ENTRY = re.compile(r"^(?P<ind>\s+)(?P<path>[\w.+-]+(?:/[\w.+-]+)*"
                           r"\.(?:cpp|cc|c|h|hh|hpp))\s*$")
@@ -1036,12 +1039,13 @@ def rewrite_text(lay, rows, path_pre, path_post, text, notes, docs):
                 continue
 
         def root_sub(mm):
-            new = map_root_token(lay, mm.group("path"))
+            tok = mm.group("path") or mm.group("path2")
+            new = map_root_token(lay, tok)
             if new is None:
                 return mm.group(0)
             if new == []:
                 notes.append("%s: left %s (split between directories)"
-                             % (path_post, mm.group("path")))
+                             % (path_post, tok))
                 return mm.group(0)
             return new
         line = ROOT_TOKEN.sub(root_sub, line)
