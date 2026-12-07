@@ -717,7 +717,7 @@ tests run against the engine with `unit_tests --simplex-solver beers-lp`
 of the 417 cases of the HiGHS suite and the project's object-LP cases, 406
 conform (the 16 ray cases: 13), and the 13 cases of the engine's own
 services and implementation-neutral forms (`[beers_simplex_services]`,
-`[beers_simplex_neutral]`) run there too. The 11 left out assert what only
+`[beers_simplex_neutral]`) run there too. The 10 left out assert what only
 the built-in does, each with the assertion that fails under the engine:
 
 | case | assertion | what the engine does |
