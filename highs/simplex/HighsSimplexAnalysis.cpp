@@ -27,7 +27,6 @@ void HighsSimplexAnalysis::setup(const std::string lp_name, const HighsLp& lp,
   model_name_ = lp.model_name_;
   lp_name_ = lp_name;
   // Set up analysis logic short-cuts
-  analyse_lp_data = kHighsAnalysisLevelModelData & options.highs_analysis_level;
   analyse_simplex_runtime_data =
       kHighsAnalysisLevelSolverRuntimeData & options.highs_analysis_level;
   analyse_factor_data =

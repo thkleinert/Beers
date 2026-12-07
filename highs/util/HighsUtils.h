@@ -44,23 +44,6 @@ struct HighsIndexCollection {
   std::vector<HighsInt> mask_;
 };
 
-struct HighsValueDistribution {
-  std::string distribution_name_;
-  std::string value_name_;
-  HighsInt num_count_;
-  HighsInt num_zero_;
-  HighsInt num_one_;
-  double min_value_;
-  double max_value_;
-  std::vector<double> limit_;
-  std::vector<HighsInt> count_;
-  HighsInt sum_count_;
-};
-
-const double awful_regression_error = 2.0;
-const double bad_regression_error = 0.2;
-const double fair_regression_error = 0.02;
-
 HighsInt create(HighsIndexCollection& index_collection, const HighsInt from_col,
                 const HighsInt to_col, const HighsInt dimension);
 
@@ -132,31 +115,6 @@ void analyseVectorValues(
                    //!< different values in the vector
 );
 
-void analyseMatrixSparsity(
-    const HighsLogOptions& log_options,
-    const char* message,                  //!< Message to be printed
-    HighsInt numCol,                      //!< Number of columns
-    HighsInt numRow,                      //!< Number of rows
-    const std::vector<HighsInt>& Astart,  //!< Matrix column starts
-    const std::vector<HighsInt>& Aindex   //!< Matrix row indices
-);
-
-bool initialiseValueDistribution(const std::string& distribution_name,
-                                 const std::string& value_name,
-                                 const double min_value_limit,
-                                 const double max_value_limit,
-                                 const double base_value_limit,
-                                 HighsValueDistribution& value_distribution);
-
-bool updateValueDistribution(const double value,
-                             HighsValueDistribution& value_distribution);
-
-HighsInt integerPercentage(const HighsInt of, const HighsInt in);
-double doublePercentage(const HighsInt of, const HighsInt in);
-
-bool logValueDistribution(const HighsLogOptions& log_options,
-                          const HighsValueDistribution& value_distribution,
-                          const HighsInt mu = 0);
 double nearestPowerOfTwoScale(const double value);
 
 // returns true if the term val * x with x in [lb, ub] is negligible, i.e. if

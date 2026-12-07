@@ -37,7 +37,6 @@ class HighsSimplexAnalysis {
         numTot(0),
         model_name_(""),
         lp_name_(""),
-        analyse_lp_data(false),
         analyse_simplex_runtime_data(false),
         analyse_simplex_time(false),
         analyse_factor_data(false),
@@ -198,7 +197,6 @@ class HighsSimplexAnalysis {
   HighsLogOptions log_options;
 
   // Interpreted shortcuts from bit settings in highs_analysis_level
-  bool analyse_lp_data;
   bool analyse_simplex_runtime_data;
   bool analyse_simplex_time;
   bool analyse_factor_data;
