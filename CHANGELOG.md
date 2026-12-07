@@ -142,7 +142,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   engine's ranging and reduction; trees are unchanged (#297).
 - On the upstream ports branch, the check for quadratic constraints of the
   models Beers builds (`hgs_is_qcp`, `constraints_all_linear`), which always
-  passed; trees are unchanged.
+  passed; trees are unchanged (#304).
 
 ### Fixed
 
