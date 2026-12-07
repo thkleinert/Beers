@@ -3,7 +3,7 @@
 CTest helper: a start solution through the HiGHS option read_solution_file
 on a bilevel model (issue #273), under -r lp-lp and -r mip-lp.
 
-  * the solver writes its optimal point (write_solution_to_file); handed back
+  * the solver writes its optimal point (solution_file); handed back
     through read_solution_file, the MIP solver takes it as a feasible start
     with the same objective, and the run ends Optimal at the same value;
   * the same file with a column moved outside its bounds is not completed
@@ -45,8 +45,7 @@ for relaxation in ("lp-lp", "mip-lp"):
     for f in (sol, bad):
         if os.path.exists(f):
             os.remove(f)
-    opt, _ = run(relaxation, "write_solution_to_file=true",
-                 "solution_file=" + sol)
+    opt, _ = run(relaxation, "solution_file=" + sol)
     text = open(sol).read()
     # The first column value of the primal section, moved below any
     # column's lower bound.
