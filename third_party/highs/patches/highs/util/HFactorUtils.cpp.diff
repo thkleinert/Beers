@@ -1,0 +1,16 @@
+--- a/highs/util/HFactorUtils.cpp
++++ b/highs/util/HFactorUtils.cpp
+@@ -9,6 +9,13 @@
+  * @brief Types of solution classes
+  */
+ #include "util/HFactor.h"
++
++void RefactorInfo::clear() {
++  this->build_synthetic_tick = 0.0;
++  this->pivot_var.clear();
++  this->pivot_row.clear();
++  this->pivot_type.clear();
++}
+ 
+ void HFactor::invalidAMatrixAction() {
+   this->a_matrix_valid = false;

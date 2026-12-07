@@ -1,0 +1,156 @@
+--- a/highs/simplex/HEkkDual.cpp
++++ b/highs/simplex/HEkkDual.cpp
+@@ -609,6 +609,9 @@
+   // Switch to dual phase 1 bounds
+   ekk_instance_.initialiseBound(SimplexAlgorithm::kDual, solve_phase);
+   ekk_instance_.initialiseNonbasicValueAndMove();
++  // Free variables are boxed in phase 1, so the list of free variables
++  // created at the start of any earlier phase 2 must not be used
++  dualRow.freeList.clear();
+ 
+   // If there's no backtracking basis, save the initial basis in case of
+   // backtracking
+@@ -1424,6 +1427,8 @@
+   for (;;) {
+     // Choose the index of a good row to leave the basis
+     dualRHS.chooseNormal(&row_out);
++    // CHUZR scans the infeasibility list, or every row when it is dense
++    ekk_instance_.addScanWork(double(std::abs(dualRHS.workCount)));
+     if (row_out == kNoRowChosen) {
+       // No index found so may be dual optimal.
+       rebuild_reason = kRebuildReasonPossiblyOptimal;
+@@ -1597,17 +1602,22 @@
+   dualRow.chooseMakepack(row_ep, solver_num_col);
+   const double row_ep_scale =
+       ekk_instance_.getValueScale(dualRow.packCount, dualRow.packValue);
++  // CHUZC work: packing and scaling row_ap and row_ep
++  ekk_instance_.addScanWork(2.0 * double(dualRow.packCount));
+   analysis->simplexTimerStop(Chuzc1Clock);
+   // Loop until an acceptable pivot is found. Each pass either finds a
+   // pivot, identifies possible unboundedness, or reduced the number
+   // of nonzeros in dualRow.pack_value
+   HighsInt chuzc_pass = 0;
++  // Set when the time limit stops a run of small-pivot passes (below).
++  bool chuzc_time_limit = false;
+   for (;;) {
+     //
+     // Section 2: Determine the possible variables - candidates for CHUZC
+     analysis->simplexTimerStart(Chuzc2Clock);
+     dualRow.choosePossible();
+     analysis->simplexTimerStop(Chuzc2Clock);
++    ekk_instance_.addScanWork(double(dualRow.packCount));
+     //
+     // Take action if the step to an expanded bound is not positive, or
+     // there are no candidates for CHUZC
+@@ -1631,6 +1641,7 @@
+     // Sections 3 and 4: Perform (bound-flipping) ratio test. This can
+     // fail if the dual values are excessively large
+     bool chooseColumnFail = (dualRow.chooseFinal() != 0);
++    ekk_instance_.addScanWork(double(dualRow.workCount));
+     if (chooseColumnFail) {
+       rebuild_reason = kRebuildReasonChooseColumnFail;
+       return;
+@@ -1703,12 +1714,33 @@
+     // then end CHUZC
+     if (dualRow.workPivot >= 0 || dualRow.packCount <= 0) break;
+     chuzc_pass++;
++    // Time limit inside the small-pivot loop.  Every further pass follows
++    // a rejected (too small) pivot, removes at most one entry from the
++    // pack and repeats the whole BFRT, so one iteration can run up to
++    // packCount passes; bailout() is only reached after the iteration.
++    // On core2536-691_0_100 (presolved root LP, 10101 rows) one such
++    // iteration ran 145 s against a 20 s limit (14526 pivots removed in
++    // the solve).  Only the time is read here: an iteration that is not
++    // stopped makes the same passes and choices as before.
++    if (ekk_instance_.options_->time_limit < kHighsInf &&
++        ekk_instance_.timer_->read() > ekk_instance_.options_->time_limit) {
++      chuzc_time_limit = true;
++      break;
++    }
+   }
+   //
+   // Section 5: Reset the nonbasicMove values for free columns
+   analysis->simplexTimerStart(Chuzc5Clock);
+   dualRow.deleteFreemove();
+   analysis->simplexTimerStop(Chuzc5Clock);
++  if (chuzc_time_limit) {
++    // No basis change.  Any rebuild reason makes the rest of iterate()
++    // skip; the caller's bailout() then reads the same passed time limit
++    // and stops the solve with kTimeLimit before the rebuild runs.
++    variable_in = -1;
++    rebuild_reason = kRebuildReasonForceRefactor;
++    return;
++  }
+   // Record values for basis change, checking for numerical problems and update
+   // of dual variables
+   variable_in = dualRow.workPivot;  // Index of the column entering the basis
+@@ -1855,6 +1887,16 @@
+   });
+ 
+   highs::parallel::sync();
++  // PRICE + PACK + CC1 work, summed serially after the join so that the
++  // count is independent of the thread schedule
++  for (HighsInt i = 0; i < slice_num; i++)
++    ekk_instance_.addScanWork(
++        HEkk::priceScanWork(use_col_price,
++                            use_col_price ? slice_a_matrix[i]
++                                          : slice_ar_matrix[i],
++                            *row_ep, slice_row_ap[i]) +
++        2.0 * double(slice_row_ap[i].count));
++  ekk_instance_.addScanWork(2.0 * double(row_ep->count));
+ 
+   if (analysis->analyse_simplex_summary_data) {
+     // Determine the nonzero count of the whole row
+@@ -1880,6 +1922,7 @@
+ 
+   // Choose column 2, This only happens if didn't go out
+   HighsInt return_code = dualRow.chooseFinal();
++  ekk_instance_.addScanWork(double(dualRow.workCount));
+   if (return_code) {
+     // Only returns -1, if not zero
+     assert(return_code == -1);
+@@ -2081,11 +2124,14 @@
+     //    debugUpdatedObjectiveValue(ekk_instance_, algorithm, solve_phase,
+     //    "Before calling dualRow.updateDual");
+     dualRow.updateDual(theta_dual);
++    ekk_instance_.addScanWork(double(dualRow.packCount));
+     if (ekk_instance_.info_.simplex_strategy != kSimplexStrategyDualPlain &&
+         slice_PRICE) {
+       // Update the slice-by-slice copy of dual variables
+-      for (HighsInt i = 0; i < slice_num; i++)
++      for (HighsInt i = 0; i < slice_num; i++) {
+         slice_dualRow[i].updateDual(theta_dual);
++        ekk_instance_.addScanWork(double(slice_dualRow[i].packCount));
++      }
+     }
+     //    debugUpdatedObjectiveValue(ekk_instance_, algorithm, solve_phase,
+     //    "After calling dualRow.updateDual");
+@@ -2148,6 +2194,9 @@
+   double u_out = baseUpper[row_out];
+   theta_primal = (x_out - (delta_primal < 0 ? l_out : u_out)) / alpha_col;
+   const bool ok_update_primal = dualRHS.updatePrimal(&col_aq, theta_primal);
++  // primal and edge-weight updates over the pivotal column
++  ekk_instance_.addScanWork(
++      2.0 * double(col_aq.count >= 0 ? col_aq.count : solver_num_row));
+   if (!ok_update_primal) {
+     rebuild_reason = kRebuildReasonExcessivePrimalValue;
+     return;
+@@ -2192,7 +2241,9 @@
+   // add in DSE_Vector->synthetic_tick_ since this contains the
+   // contribution from forming row_ep = B^{-T}e_p.
+   ekk_instance_.total_synthetic_tick_ += col_aq.synthetic_tick;
++  ekk_instance_.cumulative_synthetic_tick_ += col_aq.synthetic_tick;
+   ekk_instance_.total_synthetic_tick_ += DSE_Vector->synthetic_tick;
++  ekk_instance_.cumulative_synthetic_tick_ += DSE_Vector->synthetic_tick;
+ }
+ 
+ // Record the shift in the cost of a particular column
+@@ -2875,6 +2926,8 @@
+     const double expected_density = 1;
+     simplex_nla->btran(dual_col, expected_density);
+     lp.a_matrix_.priceByColumn(quad_precision, dual_row, dual_col);
++    ekk_instance_.addScanWork(
++        HEkk::priceScanWork(true, lp.a_matrix_, dual_col, dual_row));
+   }
+   // Compute dual infeasibilities
+   ekk_instance_.computeSimplexDualInfeasible();

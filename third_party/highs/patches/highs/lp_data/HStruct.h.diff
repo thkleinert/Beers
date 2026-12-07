@@ -1,0 +1,10 @@
+--- a/highs/lp_data/HStruct.h
++++ b/highs/lp_data/HStruct.h
+@@ -41,7 +41,6 @@
+ };
+ 
+ struct RefactorInfo {
+-  bool use = false;
+   std::vector<HighsInt> pivot_row;
+   std::vector<HighsInt> pivot_var;
+   std::vector<int8_t> pivot_type;

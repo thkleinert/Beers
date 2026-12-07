@@ -1,0 +1,136 @@
+--- a/highs/simplex/HEkk.cpp
++++ b/highs/simplex/HEkk.cpp
+@@ -335,13 +335,7 @@
+       //    this->invalidateBasisArtifacts();
+       break;
+     case LpAction::kNewRows:
+-      if (kExtendInvertWhenAddingRows) {
+-        // Just clear Ekk data
+-        this->clearEkkData();
+-      } else {
+-        // Clear everything
+-        this->clear();
+-      }
++      this->clear();
+       //    this->invalidateBasisArtifacts();
+       break;
+     case LpAction::kDelCols:
+@@ -387,11 +381,6 @@
+   assert(status_.has_basis);
+   simplex_nla_.setLpAndScalePointers(&lp);
+   simplex_nla_.basic_index_ = basis_.basicIndex_.data();
+-}
+-
+-void HEkk::setNlaRefactorInfo() {
+-  simplex_nla_.factor_.refactor_info_ = this->hot_start_.refactor_info;
+-  simplex_nla_.factor_.refactor_info_.use = true;
+ }
+ 
+ void HEkk::btran(HVector& rhs, const double expected_density) {
+@@ -1217,7 +1206,14 @@
+       } else if (highs_basis.col_status[iCol] == HighsBasisStatus::kUpper) {
+         basis_.nonbasicMove_[iVar] = kNonbasicMoveDn;
+       } else {
+-        assert(highs_basis.col_status[iCol] == HighsBasisStatus::kZero);
++        // Fork (correctness fix): kNonbasic -- "side not resolved" --
++        // reaches here as well as kZero: Highs extends a basis for newly
++        // added columns by resizing col_status with kNonbasic, and the fork
++        // appends columns and rows at the root, so a warm node re-solve can
++        // be handed one.  Release treats it exactly like kZero (the assert
++        // compiles out); only debug builds died.
++        assert(highs_basis.col_status[iCol] == HighsBasisStatus::kZero ||
++               highs_basis.col_status[iCol] == HighsBasisStatus::kNonbasic);
+         basis_.nonbasicMove_[iVar] = kNonbasicMoveZe;
+       }
+     }
+@@ -1240,7 +1236,10 @@
+       } else if (highs_basis.row_status[iRow] == HighsBasisStatus::kUpper) {
+         basis_.nonbasicMove_[iVar] = kNonbasicMoveUp;
+       } else {
+-        assert(highs_basis.row_status[iRow] == HighsBasisStatus::kZero);
++        // As for columns: kNonbasic is the unresolved sentinel a basis
++        // extension leaves behind, and Release treats it as kZero.
++        assert(highs_basis.row_status[iRow] == HighsBasisStatus::kZero ||
++               highs_basis.row_status[iRow] == HighsBasisStatus::kNonbasic);
+         basis_.nonbasicMove_[iVar] = kNonbasicMoveZe;
+       }
+     }
+@@ -1277,13 +1276,6 @@
+   //  }
+   //  if (valid_simplex_lp)
+   //    assert(ekk_instance_.lp_.dimensionsOk("addRows - simplex"));
+-  if (kExtendInvertWhenAddingRows && this->status_.has_nla) {
+-    this->simplex_nla_.addRows(&lp, basis_.basicIndex_.data(),
+-                               &scaled_ar_matrix);
+-    setNlaPointersForTrans(lp);
+-    this->debugNlaCheckInvert("HEkk::addRows - on entry",
+-                              kHighsDebugLevelExpensive + 1);
+-  }
+   // Update the number of rows in the simplex LP so that it's
+   // consistent with simplex basis information
+   this->lp_.num_row_ = lp.num_row_;
+@@ -2019,6 +2011,7 @@
+   // Perform INVERT
+   analysis_.simplexTimerStart(InvertClock);
+   const HighsInt rank_deficiency = simplex_nla_.invert();
++  cumulative_build_synthetic_tick_ += simplex_nla_.build_synthetic_tick_;
+   analysis_.simplexTimerStop(InvertClock);
+   //
+   // Set up hot start information
+@@ -2891,12 +2884,40 @@
+     for (HighsInt iCol = 0; iCol < solver_num_col; iCol++)
+       row_ap.array[iCol] *= nonbasicFlag[iCol];
+   }
++  addScanWork(priceScanWork(use_col_price,
++                            use_col_price ? lp_.a_matrix_ : ar_matrix_,
++                            row_ep, row_ap));
+   // Update the record of average row_ap density
+   const double local_row_ap_density = (double)row_ap.count / solver_num_col;
+   updateOperationResultDensity(local_row_ap_density, info_.row_ap_density);
+   if (analysis_.analyse_simplex_summary_data)
+     analysis_.operationRecordAfter(kSimplexNlaPriceAp, row_ap);
+   analysis_.simplexTimerStop(PriceClock);
++}
++
++double HEkk::priceScanWork(const bool col_price,
++                           const HighsSparseMatrix& matrix,
++                           const HVector& column, const HVector& result) {
++  // Column-wise: the dot products over every column, then the pass that
++  // zeroes the basic components.
++  if (col_price) return double(matrix.numNz()) + 2.0 * double(matrix.num_col_);
++  // Row-wise: the support rows' entries (the nonbasic prefix of a
++  // partitioned matrix), the support itself and the result's nonzeros.  A
++  // count outside [0, num_row] means a dense column: every row.
++  const HighsInt num_row = matrix.num_row_;
++  if (column.count < 0 || column.count > num_row)
++    return double(matrix.numNz()) + double(num_row) +
++           double(std::max<HighsInt>(0, result.count));
++  const bool partitioned = matrix.format_ == MatrixFormat::kRowwisePartitioned;
++  double entries =
++      double(column.count) + double(std::max<HighsInt>(0, result.count));
++  for (HighsInt ix = 0; ix < column.count; ix++) {
++    const HighsInt iRow = column.index[ix];
++    const HighsInt to_iEl =
++        partitioned ? matrix.p_end_[iRow] : matrix.start_[iRow + 1];
++    entries += double(to_iEl - matrix.start_[iRow]);
++  }
++  return entries;
+ }
+ 
+ void HEkk::fullPrice(const HVector& full_col, HVector& full_row) {
+@@ -2909,6 +2930,7 @@
+   }
+   const bool quad_precision = false;
+   lp_.a_matrix_.priceByColumn(quad_precision, full_row, full_col);
++  addScanWork(priceScanWork(true, lp_.a_matrix_, full_col, full_row));
+   if (analysis_.analyse_simplex_summary_data)
+     analysis_.operationRecordAfter(kSimplexNlaPriceFull, full_row);
+   analysis_.simplexTimerStop(PriceFullClock);
+@@ -2927,6 +2949,7 @@
+       lp_.a_matrix_.collectAj(primal_col, i, info_.workValue_[i]);
+     }
+   }
++  addScanWork(double(num_col) + double(num_row));
+   // It's possible that the buffer has no nonzeros, so performing
+   // FTRAN is unnecessary. Not much of a saving, but the zero density
+   // looks odd in the analysis!

@@ -1,0 +1,21 @@
+--- a/highs/lp_data/HighsModelUtils.cpp
++++ b/highs/lp_data/HighsModelUtils.cpp
+@@ -1471,6 +1471,9 @@
+     case HighsModelStatus::kHighsInterrupt:
+       return "Interrupted by HiGHS";
+       break;
++    case HighsModelStatus::kMemoryStop:
++      return "Memory limit reached";
++      break;
+     case HighsModelStatus::kUnknown:
+       return "Unknown";
+       break;
+@@ -1567,6 +1570,8 @@
+       return HighsStatus::kWarning;
+     case HighsModelStatus::kHighsInterrupt:
+       return HighsStatus::kWarning;
++    case HighsModelStatus::kMemoryStop:
++      return HighsStatus::kWarning;
+     case HighsModelStatus::kUnknown:
+       return HighsStatus::kWarning;
+     default:

@@ -71,6 +71,13 @@ jobs:
       - name: Version tag
         run: sh beers/tools/check-version-tag.sh
 
+      # The vendored HiGHS block: the split manifest covers the tree and no
+      # vendored file includes a beers/ header outside the documented
+      # exceptions.  The patch records are checked by ctest
+      # (beers_vendored_split), which has the pristine v1.15.1 tree.
+      - name: Vendored split
+        run: python3 beers/tools/standalone_split.py check
+
       - name: Install ccache
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ccache
 

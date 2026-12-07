@@ -1,0 +1,125 @@
+--- a/highs/lp_data/HConst.h
++++ b/highs/lp_data/HConst.h
+@@ -27,6 +27,8 @@
+ const double kHighsUndefined = kHighsInf;
+ const double kHighsTiny = 1e-14;
+ const double kHighsMacheps = std::ldexp(1, -52);
++// 2^52: doubles of larger magnitude cannot represent fractional parts
++const double kHighsInvMacheps = 1 / kHighsMacheps;
+ const double kHighsZero = 1e-50;
+ const std::string kHighsOffString = "off";
+ const std::string kHighsChooseString = "choose";
+@@ -42,7 +44,6 @@
+ 
+ const HighsInt kNoThreadInstance = -1;
+ const bool kAllowDeveloperAssert = false;
+-const bool kExtendInvertWhenAddingRows = false;
+ 
+ enum class HighsLogType { kInfo = 1, kDetailed, kVerbose, kWarning, kError };
+ 
+@@ -148,6 +149,14 @@
+   kBasisValidityValid,
+   kBasisValidityMin = kBasisValidityInvalid,
+   kBasisValidityMax = kBasisValidityValid
++};
++
++enum CentringStatus {
++  kCentringStatusNone = 0,
++  kCentringStatusFailed,
++  kCentringStatusSuccess,
++  kCentringStatusMin = kCentringStatusNone,
++  kCentringStatusMax = kCentringStatusSuccess
+ };
+ 
+ const std::string kHighsBasisFileV1 = "v1";  // Deprecated
+@@ -218,15 +227,18 @@
+   kTimeLimit,
+   kIterationLimit,
+   // V2.0: put kUnknown after kSolutionLimit and kInterrupt - and then
+-  // modify kMax and highs_c_api.h, highs_csharp_api.cs,
+-  // highspy/highs_bindings.cpp
++  // modify kMax
+   kUnknown,
+   kSolutionLimit,
+   kInterrupt,
+   kMemoryLimit,
+   kHighsInterrupt,
++  // MIP stopped gracefully because the open-node storage estimate reached
++  // mip_max_tree_memory.  Unlike kMemoryLimit (an allocation failure with no
++  // solution) this is a limit stop: bounds and incumbent are valid.
++  kMemoryStop,
+   kMin = kNotset,
+-  kMax = kHighsInterrupt
++  kMax = kMemoryStop
+ };
+ 
+ enum HighsCallbackType : int {
+@@ -329,12 +341,8 @@
+   kSubSolverDuSimplexNoBasis,
+   kSubSolverPrSimplexBasis,
+   kSubSolverPrSimplexNoBasis,
+-  kSubSolverHipo,
+   kSubSolverIpx,
+-  kSubSolverHipoAc,
+   kSubSolverIpxAc,
+-  kSubSolverPdlp,
+-  kSubSolverQpAsm,
+   kSubSolverSubMip,
+   kLastSubSolver = kSubSolverSubMip,
+   kToSubSolver = kLastSubSolver + 1
+@@ -351,9 +359,6 @@
+ // Minimum and default IPM optimality tolerance
+ const double kMinimumIpmTolerance = 1e-12;
+ const double kDefaultIpmTolerance = 1e-1 * kDefaultKktTolerance;
+-
+-// Default QP Hessian regularization value
+-const double kHessianRegularizationValue = 1e-7;
+ 
+ // Default and max allowed power-of-two matrix scale factor
+ const HighsInt kDefaultAllowedMatrixPow2Scale = 20;
+@@ -407,45 +412,4 @@
+ const int8_t kPivotColSingleton = 3;
+ const int8_t kPivotMarkowitz = 4;
+ 
+-// For converting general LPs to form for PDLP
+-//
+-// Requires non-conforming names for cuPDLP-C
+-enum ConstraintType { EQ = 0, LEQ, GEQ, BOUND, FREE };
+-
+-// Mask for switching off PDLP features
+-enum PdlpFeaturesOff {
+-  kPdlpAllFeaturesOn = 0,
+-  kPdlpScalingOff = 1,
+-  kPdlpRestartOff = 2,
+-  kPdlpAdaptiveStepSizeOff = 4,
+-  kPdlpAllFeaturesOff =
+-      kPdlpScalingOff + kPdlpRestartOff + kPdlpAdaptiveStepSizeOff
+-};
+-
+-enum PdlpScalingBit {
+-  kPdlpScalingMin = 0,
+-  kPdlpScalingRuiz = 1,
+-  kPdlpScalingL2 = 2,
+-  kPdlpScalingPC = 4,
+-  kPdlpScalingMax = kPdlpScalingRuiz + kPdlpScalingL2 + kPdlpScalingPC
+-};
+-
+-enum PdlpStepSizeStrategy {
+-  kPdlpStepSizeStrategyFixed = 0,
+-  kPdlpStepSizeStrategyMin = kPdlpStepSizeStrategyFixed,
+-  kPdlpStepSizeStrategyAdaptive,
+-  kPdlpStepSizeStrategyMalitskyPock,
+-  kPdlpStepSizeStrategyPid,
+-  kPdlpStepSizeStrategyMax = kPdlpStepSizeStrategyPid
+-};
+-
+-enum PdlpRestartStrategy {
+-  kPdlpRestartStrategyOff = 0,
+-  kPdlpRestartStrategyMin = kPdlpRestartStrategyOff,
+-  kPdlpRestartStrategyFixed,
+-  kPdlpRestartStrategyAdaptive,
+-  kPdlpRestartStrategyHalpern,
+-  kPdlpRestartStrategyMax = kPdlpRestartStrategyHalpern
+-};
+-
+ #endif /* LP_DATA_HCONST_H_ */
