@@ -279,8 +279,6 @@ set(highs_sources
     presolve/HPresolve.cpp
     presolve/HPresolveAnalysis.cpp
     presolve/HPresolveTest.cpp
-    presolve/ICrash.cpp
-    presolve/ICrashUtil.cpp
     presolve/ICrashX.cpp
     presolve/PresolveComponent.cpp
     simplex/HEkk.cpp
@@ -472,8 +470,6 @@ set(highs_headers
     presolve/HighsSymmetry.h
     presolve/HPresolve.h
     presolve/HPresolveAnalysis.h
-    presolve/ICrash.h
-    presolve/ICrashUtil.h
     presolve/ICrashX.h
     presolve/PresolveComponent.h
     simplex/HApp.h

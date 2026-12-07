@@ -33,7 +33,6 @@ if ((NOT FAST_BUILD OR ALL_TESTS) AND NOT (BUILD_EXTRA_UNIT_ONLY))
       TestHighsSparseMatrix.cpp
       TestHighsVersion.cpp
       TestHSet.cpp
-      TestICrash.cpp
       TestInfo.cpp
       TestIO.cpp
       TestIpm.cpp

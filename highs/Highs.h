@@ -21,7 +21,6 @@
 #include "lp_data/BeersSimplexSolver.h"
 #include "lp_data/HighsSolutionDebug.h"
 #include "model/HighsModel.h"
-#include "presolve/ICrash.h"
 #include "presolve/PresolveComponent.h"
 
 /**
@@ -740,11 +739,6 @@ class Highs {
   const std::vector<HighsObjectiveSolution>& getSavedMipSolutions() const {
     return saved_objective_and_solution_;
   }
-
-  /**
-   * @brief Return a const reference to the internal ICrash info instance
-   */
-  const ICrashInfo& getICrashInfo() const { return icrash_info_; };
 
   /**
    * @brief Return a const reference to the internal HighsBasis instance
@@ -1896,7 +1890,6 @@ class Highs {
  private:
   HighsSolution solution_;
   HighsBasis basis_;
-  ICrashInfo icrash_info_;
 
   HighsModel model_;
   std::vector<HighsLinearObjective> multi_linear_objective_;

@@ -269,7 +269,7 @@ condition excludes a skeleton duty:
 | `kRun` only: `threads` 0 or the size of the scheduler the calling thread is attached to (or none attached) | the thread-count error of `initializeMultiThreading` |
 | `use_warm_start` on | the solver cleared first |
 | `highs_debug_level` at its minimum | the debug-level assessment of the LP and the options |
-| `solver` = `simplex` or `choose`, no centring, no iCrash | another method |
+| `solver` = `simplex` or `choose`, no centring | another method |
 | no infinite costs | `handleInfCost` / `restoreInfCost` |
 | not QP, not MIP (semi-variables included) | the QP refusal, the MIP and semi-variable routes |
 | at least one column | the empty-model answer |
@@ -412,8 +412,8 @@ method, time left after its set-up, iteration limit, cutoff, interrupt
 flag and, on an LP with routes, its work stop and its clock) and calls
 `resolve` wherever it solves an LP by simplex: an explicit dual or primal
 simplex method, or the default method with `solver` = `simplex` or
-`choose`, without centring or iCrash (which overrides any method);
-interior point and iCrash solves keep `run()` /
+`choose`, without centring (which overrides any method);
+interior point solves keep `run()` /
 `optimizeLp()`. On an LP whose solver object takes hinted requests (a
 route class set, [Routes at the seam](#routes-at-the-seam)) every request
 goes to `resolve`, whatever its method, so the routes see it first; under

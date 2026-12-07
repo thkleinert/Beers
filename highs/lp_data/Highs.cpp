@@ -1495,11 +1495,11 @@ bool Highs::ownSimplexPathAdmissible(const BeersSimplexEntry entry) const {
 bool Highs::directSimplexPathAdmissible(const BeersSimplexEntry entry) {
   if (!ownSimplexPathAdmissible(entry)) return false;
   const HighsLp& lp = model_.lp_;
-  // Another method: interior point, first order, centring, iCrash
+  // Another method: interior point, centring
   if (options_.solver != kSimplexString &&
       options_.solver != kHighsChooseString)
     return false;
-  if (options_.run_centring || options_.icrash) return false;
+  if (options_.run_centring) return false;
   // An empty model is answered without a solve
   if (lp.num_col_ == 0) return false;
   // Orientation is ensured by the skeleton
@@ -1793,59 +1793,6 @@ HighsStatus Highs::calledOptimizeModel() {
   const bool ipm_no_crossover =
       useIpm(options_.solver) && options_.run_crossover == kHighsOffString;
   const bool lp_no_solution_basis = ipm_no_crossover;
-  if (options_.icrash) {
-    ICrashStrategy strategy = ICrashStrategy::kICA;
-    bool strategy_ok = parseICrashStrategy(options_.icrash_strategy, strategy);
-    if (!strategy_ok) {
-      // std::cout << "ICrash error: unknown strategy." << std::endl;
-      highsLogUser(options_.log_options, HighsLogType::kError,
-                   "ICrash error: unknown strategy.\n");
-      return HighsStatus::kError;
-    }
-    ICrashOptions icrash_options{
-        options_.icrash_dualize,         strategy,
-        options_.icrash_starting_weight, options_.icrash_iterations,
-        options_.icrash_approx_iter,     options_.icrash_exact,
-        options_.icrash_breakpoints,     options_.log_options};
-
-    HighsStatus icrash_status =
-        callICrash(model_.lp_, icrash_options, icrash_info_);
-
-    if (icrash_status != HighsStatus::kOk)
-      return returnFromOptimizeModel(icrash_status, undo_mods);
-
-    // for now set the solution_.col_value
-    solution_.col_value = icrash_info_.x_values;
-    // Better not to use Highs::crossover
-    const bool use_highs_crossover = false;
-    if (use_highs_crossover) {
-      crossover(solution_);
-      // loops:
-      called_return_from_optimize_model = true;
-
-      options_.icrash = false;  // to avoid loop
-    } else {
-      HighsStatus crossover_status =
-          callCrossover(options_, model_.lp_, basis_, solution_, model_status_,
-                        info_, callback_);
-      // callCrossover can return HighsStatus::kWarning due to
-      // imprecise dual values. Ignore this since primal simplex will
-      // be called to clean up duals
-      highsLogUser(log_options, HighsLogType::kInfo,
-                   "Crossover following iCrash has return status of %s, and "
-                   "problem status is %s\n",
-                   highsStatusToString(crossover_status).c_str(),
-                   modelStatusToString(model_status_).c_str());
-      if (crossover_status == HighsStatus::kError)
-        return returnFromOptimizeModel(crossover_status, undo_mods);
-      assert(options_.simplex_strategy == kSimplexStrategyPrimal);
-    }
-    // timer_.stop();
-    // run();
-
-    // todo: add "dual" values
-    // return HighsStatus::kOk;
-  }
 
   // Even if options_.solver == kHighsChooseString in isolation will,
   // ultimately lead to a choice between simplex and IPM, if a basis
