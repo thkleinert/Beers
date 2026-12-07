@@ -212,7 +212,6 @@ class HEkk {
 
   // Unused, but retained since there is a const reference to this in
   // a deprecated method
-  HotStart hot_start_;
 
   double cost_scale_;
   double cost_perturbation_base_;

@@ -746,7 +746,6 @@ class LazyBuiltin : public BeersSimplexSolver {
     return inner_.getIterate(lp, b);
   }
   const double* dualEdgeWeights() const override { return inner_.dualEdgeWeights(); }
-  const HotStart& hotStart() const override { return inner_.hotStart(); }
   HighsStatus ranging(HighsLpSolverObject& o, HighsRanging& r) override {
     HighsLpSolverObject own = rebind(o);
     return inner_.ranging(own, r);

@@ -37,7 +37,6 @@ struct HighsRanging;
 struct HighsRayRecord;
 struct HighsSimplexStats;
 class HighsSparseMatrix;
-struct HotStart;
 
 // What a simplex solve is for, as the object knows it at the call
 // site. An implementation may use it to choose its start and method;
@@ -592,10 +591,8 @@ class BeersSimplexSolver {
   virtual void putIterate() = 0;
   virtual HighsStatus getIterate(HighsLp& lp, HighsBasis& basis) = 0;
   // Warm data of the last solve: dual edge weights in the order of the
-  // basic variables (nullptr when there are none), the hot start record
-  // (HotStart is the built-in's structure)
+  // basic variables (nullptr when there are none)
   virtual const double* dualEdgeWeights() const = 0;
-  virtual const HotStart& hotStart() const = 0;
 
   // Ranging of the optimal solution of the last solve of
   // solver_object.lp_

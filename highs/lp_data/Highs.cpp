@@ -46,7 +46,6 @@ HighsInt highsVersionMajor() { return HIGHS_VERSION_MAJOR; }
 HighsInt highsVersionMinor() { return HIGHS_VERSION_MINOR; }
 HighsInt highsVersionPatch() { return HIGHS_VERSION_PATCH; }
 const char* highsGithash() { return HIGHS_GITHASH; }
-const char* highsCompilationDate() { return "deprecated"; }
 
 Highs::Highs() : callback_(this) { selectSimplexSolver(); }
 
@@ -4139,19 +4138,6 @@ std::string Highs::presolveRuleTypeToString(
 }
 
 // Private methods
-void Highs::deprecationMessage(const std::string& method_name,
-                               const std::string& alt_method_name) const {
-  if (alt_method_name.compare("None") == 0) {
-    highsLogUser(options_.log_options, HighsLogType::kWarning,
-                 "Method %s is deprecated: no alternative method\n",
-                 method_name.c_str());
-  } else {
-    highsLogUser(options_.log_options, HighsLogType::kWarning,
-                 "Method %s is deprecated: alternative method is %s\n",
-                 method_name.c_str(), alt_method_name.c_str());
-  }
-}
-
 HighsPresolveStatus Highs::runPresolve(const bool force_lp_presolve,
                                        const bool force_presolve) {
   presolve_.clear();

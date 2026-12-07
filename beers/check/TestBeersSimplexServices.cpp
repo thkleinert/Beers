@@ -565,23 +565,3 @@ TEST_CASE("beers-simplex-dual-edge-weights", "[beers_simplex_services]") {
       REQUIRE(weights[r] > 0);
   }
 }
-
-// The service the engine leaves unavailable, as documented: the hot start
-// record (invalid; its consumer setHotStart is deprecated and refuses under
-// either simplex solver).
-TEST_CASE("beers-simplex-unavailable-services", "[beers_simplex_services]") {
-  Highs h;
-  select(h, "beers-lp");
-  load(h, "galenet", false);
-  REQUIRE(h.setOptionValue("presolve", "off") == HighsStatus::kOk);
-  REQUIRE(h.setOptionValue("simplex_strategy", kSimplexStrategyPrimal) ==
-          HighsStatus::kOk);
-  h.run();
-  REQUIRE(h.getModelStatus() == HighsModelStatus::kInfeasible);
-  REQUIRE(!h.getHotStart().valid);
-  for (const char* selector : {"highs", "beers-lp"}) {
-    Highs other;
-    select(other, selector);
-    REQUIRE(other.setHotStart(h.getHotStart()) == HighsStatus::kError);
-  }
-}

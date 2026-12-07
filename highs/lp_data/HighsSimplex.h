@@ -83,7 +83,6 @@ class HighsSimplex : public BeersSimplexSolver {
   void putIterate() override;
   HighsStatus getIterate(HighsLp& lp, HighsBasis& basis) override;
   const double* dualEdgeWeights() const override;
-  const HotStart& hotStart() const override;
 
   HighsStatus ranging(HighsLpSolverObject& solver_object,
                       HighsRanging& ranging) override;

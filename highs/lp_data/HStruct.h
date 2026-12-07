@@ -48,14 +48,6 @@ struct RefactorInfo {
   void clear();
 };
 
-// Unused, but retained since there is a const reference to this in a
-// deprecated method
-struct HotStart {
-  bool valid = false;
-  RefactorInfo refactor_info;
-  std::vector<int8_t> nonbasicMove;
-};
-
 struct HighsBasis {
   // Logical flags for a HiGHS basis:
   //

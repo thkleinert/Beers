@@ -1681,102 +1681,6 @@ class Highs {
     return HighsStatus::kOk;
   }
 
-  // Start of deprecated methods
-
-  std::string compilationDate() const { return "deprecated"; }
-
-  HighsStatus setLogCallback(void (*user_log_callback)(HighsLogType,
-                                                       const char*, void*),
-                             void* user_log_callback_data = nullptr);
-
-  HighsInt getNumCols() const {
-    deprecationMessage("getNumCols", "getNumCol");
-    return getNumCol();
-  }
-  HighsInt getNumRows() const {
-    deprecationMessage("getNumRows", "getNumRow");
-    return getNumRow();
-  }
-  HighsInt getNumEntries() {
-    deprecationMessage("getNumEntries", "getNumNz");
-    return getNumNz();
-  }
-
-  HighsStatus setHighsOptionValue(const std::string& option, const bool value);
-
-  HighsStatus setHighsOptionValue(const std::string& option,
-                                  const HighsInt value);
-
-#ifdef HIGHSINT64
-  HighsStatus setHighsOptionValue(const std::string& option,
-                                  const int value  //!< The option value
-  ) {
-    deprecationMessage("setHighsOptionValue", "setOptionValue");
-    return setOptionValue(option, HighsInt{value});
-  }
-#endif
-
-  HighsStatus setHighsOptionValue(const std::string& option,
-                                  const double value);
-
-  HighsStatus setHighsOptionValue(
-      const std::string& option,
-      const std::string& value  //!< The option value
-  );
-
-  HighsStatus setHighsOptionValue(const std::string& option, const char* value);
-
-  HighsStatus readHighsOptions(const std::string& filename  //!< The filename
-  );
-
-  HighsStatus passHighsOptions(const HighsOptions& options  //!< The options
-  );
-
-  HighsStatus getHighsOptionValue(const std::string& option, bool& value);
-
-  HighsStatus getHighsOptionValue(const std::string& option, HighsInt& value);
-
-  HighsStatus getHighsOptionValue(const std::string& option, double& value);
-
-  HighsStatus getHighsOptionValue(const std::string& option,
-                                  std::string& value);
-
-  HighsStatus getHighsOptionType(const std::string& option,
-                                 HighsOptionType& type  //!< The option type
-  );
-
-  const HighsOptions& getHighsOptions() const;
-
-  HighsStatus resetHighsOptions();
-
-  HighsStatus writeHighsOptions(const std::string& filename,  //!< The filename
-                                const bool report_only_deviations = true);
-
-  HighsInt getSimplexIterationCount() {
-    deprecationMessage("getSimplexIterationCount", "None");
-    return info_.simplex_iteration_count;
-  }
-
-  HighsStatus setHighsLogfile(FILE* logfile = nullptr);
-
-  HighsStatus setHighsOutput(FILE* output = nullptr);
-
-  const HighsInfo& getHighsInfo() const;
-
-  HighsStatus getHighsInfoValue(const std::string& info, HighsInt& value);
-
-  HighsStatus getHighsInfoValue(const std::string& info,
-                                double& value) const;  //!< The info value
-
-  HighsStatus writeHighsInfo(const std::string& filename  //!< The filename
-  );
-
-  double getHighsInfinity();
-
-  double getHighsRunTime();
-
-  const HighsModelStatus& getModelStatus(const bool scaled_model) const;
-
   void logHeader();
 
   /**
@@ -1793,55 +1697,6 @@ class Highs {
    * calls visible.
    */
   void suppressLogHeader() { written_log_header_ = true; }
-
-  void deprecationMessage(const std::string& method_name,
-                          const std::string& alt_method_name) const;
-
-  /**
-   * @brief Get the hot start basis data from the most recent simplex
-   * solve. Advanced method: for HiGHS MIP solver
-   */
-  const HotStart& getHotStart() const { return simplex_->hotStart(); }
-
-  /**
-   * @brief Set up for simplex using the supplied hot start
-   * data. Advanced method: for HiGHS MIP solver
-   */
-  HighsStatus setHotStart(const HotStart& hot_start) {
-    this->deprecationMessage("setHotStart", "None");
-    return HighsStatus::kError;
-  }
-
-  /**
-   * @brief Freeze the current internal HighsBasis instance and
-   * standard NLA, returning a value to be used to recover this basis
-   * and standard NLA at minimal cost. Advanced method: for HiGHS MIP
-   * solver
-   */
-  HighsStatus freezeBasis(HighsInt& frozen_basis_id) {
-    this->deprecationMessage("freezeBasis", "None");
-    return HighsStatus::kError;
-  }
-
-  /**
-   * @brief Unfreeze a frozen HighsBasis instance and standard NLA (if
-   * possible). Advanced method: for HiGHS MIP solver
-   */
-  HighsStatus unfreezeBasis(const HighsInt frozen_basis_id) {
-    this->deprecationMessage("unfreezeBasis", "None");
-    return HighsStatus::kError;
-  }
-
-  /**
-   * @brief Check that all frozen basis data has been
-   * cleared. Advanced method: for HiGHS MIP solver
-   */
-  HighsStatus frozenBasisAllDataClear() {
-    this->deprecationMessage("frozenBasisAllDataClear", "None");
-    return HighsStatus::kError;
-  }
-
-  // End of deprecated methods
  private:
   HighsSolution solution_;
   HighsBasis basis_;
@@ -2165,9 +2020,5 @@ class Highs {
                               const double ill_conditioning_bound);
   bool infeasibleBoundsOk();
 };
-
-// Start of deprecated methods not in the Highs class
-
-const char* highsCompilationDate();
 
 #endif

@@ -388,10 +388,6 @@ const double* HighsSimplex::dualEdgeWeights() const {
              : nullptr;
 }
 
-const HotStart& HighsSimplex::hotStart() const {
-  return ekk_instance_.hot_start_;
-}
-
 HighsStatus HighsSimplex::ranging(HighsLpSolverObject& solver_object,
                                   HighsRanging& ranging) {
   return getRangingData(ranging, solver_object, ekk_instance_);

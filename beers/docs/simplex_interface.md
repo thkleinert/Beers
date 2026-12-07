@@ -168,7 +168,7 @@ unbounded-or-infeasible verdict). The built-in ignores the kind.
 | | `basisCondition(lp, exact, report)` | `getKappa` | `computeBasisCondition` |
 | rays | `dualRayRecord()`, `primalRayRecord()` (records by reference), `clearRayRecords()` | `getDualRaySparse`, `getDualRayInterface`, `getPrimalRayInterface`, `clearRayRecords` | `dual_ray_record_`, `primal_ray_record_` |
 | iterate and warm data | `hasIterateToGet()`, `putIterate()`, `getIterate(lp, basis)` | `putIterate`, `getIterate` | `initialised_for_new_lp`, `putIterate`, `getIterate` + `getHighsBasis` |
-| | `dualEdgeWeights()`, `hotStart()` | `getDualEdgeWeights`, `getHotStart` | as before |
+| | `dualEdgeWeights()` | `getDualEdgeWeights` | as before |
 | ranging | `ranging(solver_object, ranging)` | `getRangingInterface` (`getRanging`, `writeSolution` with `ranging = on`) | `getRangingData`, which takes the built-in's `HEkk` as an argument and hands its basis to the shared computation `computeRangingData` (`HighsRanging.h`: the basis as `BeersRangingBasis`, in the built-in's variable convention, with an FTRAN callback) |
 | clocks and statistics | `cumulativeSyntheticTick()`, `cumulativeBuildSyntheticTick()`, `cumulativeScanWork()`, `stats()`, `reportStats(file)` | the `Highs` getters of the same names | HEkk's counters |
 | consistency checks | `retainedDataOk(lp)`, `factorRowCompatible(num_row)` | `optimizeModel` (assert), `returnFromHighs` | `debugRetainedDataOk`; `lpFactorRowCompatible` when a factor is held (true otherwise) |
@@ -191,8 +191,7 @@ Still built-in-shaped, for the second implementation to honour or change:
   gate for `getIterate`), not "an iterate was put".
 - The pointers from `basicIndex()` and `dualEdgeWeights()` stay valid until
   the next solve, factor, edit or clear.
-- `stats()` and `hotStart()` return the built-in's own structures
-  (`HighsSimplexStats`, `HotStart`).
+- `stats()` returns the built-in's own structure (`HighsSimplexStats`).
 
 ## Warm re-solve entry and lazy export
 
@@ -381,12 +380,11 @@ contract change.
 
 ### Reader list (`Highs` members that touch `solution_` or `basis_`)
 
-50 functions: 48 out of line (`Highs.cpp`, `HighsInterface.cpp`,
-`HighsDeprecated.cpp`) and the inline getters `getSolution` and `getBasis`.
+49 functions: 47 out of line (`Highs.cpp`, `HighsInterface.cpp`) and the inline getters `getSolution` and `getBasis`.
 
 | class | functions | hook |
 |---|---|---|
-| getters and exports (11) | `getSolution`, `getBasis`, `getFixedLp`, `getDualObjectiveValue`, `assessPrimalSolution`, `writeSolution` (both), `writeBasis`, `getBasicVariablesInterface`, `getRangingInterface`, `getIllConditioning` | export the parts read |
+| getters and exports (10) | `getSolution`, `getBasis`, `getFixedLp`, `getDualObjectiveValue`, `assessPrimalSolution`, `writeSolution`, `writeBasis`, `getBasicVariablesInterface`, `getRangingInterface`, `getIllConditioning` | export the parts read |
 | in-place edits (10) | `addColsInterface`, `addRowsInterface`, `deleteColsInterface`, `deleteRowsInterface` (all parts), `changeColBoundsInterface`, `changeRowBoundsInterface`, `changeCoefficientInterface`, `scaleColInterface`, `scaleRowInterface` (basis), plus `feasibleWrtBounds` (primal) | export first |
 | set / replace (6) | `setSolution`, `readSolution`, `crossover` (export all), `readBasis` (export the basis), `setBasis`, `getIterate` (drop the basis) | as listed |
 | skeleton entry (1) | `calledOptimizeModel` (also `run`, `presolve`, `postsolve`, which touch the parts only through it) | export all |
@@ -778,7 +776,6 @@ Unavailable, answered as such:
 
 | service | caller's observable behaviour |
 |---|---|
-| hot start (`getHotStart`) | a record with `valid = false`. The record is the built-in factor's refactor sequence and nonbasic moves (`HotStart`: "unused, but retained", `HStruct.h`); its only consumer, `setHotStart`, is deprecated and answers `kError` under either simplex solver, and no solver path reads it |
 | the factor pivot threshold handed to the post-postsolve clean-up | none (`pivotThresholdAfterSolve` false) |
 
 ## What goes through the interface so far
