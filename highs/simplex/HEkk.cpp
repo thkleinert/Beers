@@ -3108,8 +3108,7 @@ void HEkk::updatePivots(const HighsInt variable_in, const HighsInt row_out,
   analysis_.simplexTimerStop(UpdatePivotsClock);
 }
 
-bool HEkk::isBadBasisChange(const SimplexAlgorithm algorithm,
-                            const HighsInt variable_in, const HighsInt row_out,
+bool HEkk::isBadBasisChange(const HighsInt variable_in, const HighsInt row_out,
                             const HighsInt rebuild_reason) {
   if (rebuild_reason) return false;
   if (variable_in == -1 || row_out == -1) return false;
@@ -3124,11 +3123,6 @@ bool HEkk::isBadBasisChange(const SimplexAlgorithm algorithm,
   if (posible_cycling) {
     if (iteration_count_ == previous_iteration_cycling_detected + 1) {
       // Cycling detected on successive iterations suggests infinite cycling
-      //      highsLogDev(options_->log_options, HighsLogType::kWarning,
-      //		  "Cycling detected in %s simplex:");
-      // printf("Cycling detected in %s simplex solve %d (Iteration %d)",
-      //        algorithm == SimplexAlgorithm::kPrimal ? "primal" : "dual",
-      //        (int)debug_solve_call_num_, (int)iteration_count_);
       cycling_detected = true;
     } else {
       previous_iteration_cycling_detected = iteration_count_;
@@ -3728,7 +3722,7 @@ double HEkk::computeBasisCondition(const HighsLp& lp, const bool exact,
 }
 
 void HEkk::initialiseAnalysis() {
-  analysis_.setup(lp_name_, lp_, *options_, iteration_count_);
+  analysis_.setup(lp_name_, lp_, *options_);
 }
 
 std::string HEkk::rebuildReason(const HighsInt rebuild_reason) const {

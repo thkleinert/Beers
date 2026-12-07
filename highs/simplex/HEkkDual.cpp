@@ -2956,8 +2956,8 @@ HighsDebugStatus HEkkDual::debugDualSimplex(const std::string message,
 }
 
 bool HEkkDual::isBadBasisChange() {
-  return ekk_instance_.isBadBasisChange(SimplexAlgorithm::kDual, variable_in,
-                                        row_out, rebuild_reason);
+  return ekk_instance_.isBadBasisChange(variable_in, row_out,
+                                        rebuild_reason);
 }
 
 void HEkkDual::assessPossiblyDualUnbounded() {

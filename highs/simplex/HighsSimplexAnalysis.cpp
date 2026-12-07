@@ -18,8 +18,7 @@
 #include "util/FactorTimer.h"
 
 void HighsSimplexAnalysis::setup(const std::string lp_name, const HighsLp& lp,
-                                 const HighsOptions& options,
-                                 const HighsInt simplex_iteration_count_) {
+                                 const HighsOptions& options) {
   // Copy Problem size
   numRow = lp.num_row_;
   numCol = lp.num_col_;
@@ -29,7 +28,6 @@ void HighsSimplexAnalysis::setup(const std::string lp_name, const HighsLp& lp,
   // Set up analysis logic short-cuts
   analyse_simplex_runtime_data =
       kHighsAnalysisLevelSolverRuntimeData & options.highs_analysis_level;
-  analyse_simplex_data = analyse_simplex_runtime_data;
   highs_run_time = 0;
   last_user_log_time = -kHighsInf;
   delta_user_log_time = 5e0;
@@ -95,8 +93,6 @@ void HighsSimplexAnalysis::setup(const std::string lp_name, const HighsLp& lp,
   // set equal to first value
   average_concurrency = -1;
   average_fraction_of_possible_minor_iterations_performed = -1;
-  sum_multi_chosen = 0;
-  sum_multi_finished = 0;
 }
 
 void HighsSimplexAnalysis::setupSimplexTime(const HighsOptions& options) {

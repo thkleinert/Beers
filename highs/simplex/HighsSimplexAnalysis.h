@@ -40,7 +40,6 @@ class HighsSimplexAnalysis {
         analyse_simplex_runtime_data(false),
         analyse_simplex_time(false),
         analyse_factor_time(false),
-        analyse_simplex_data(false),
         simplex_strategy(0),
         edge_weight_mode(EdgeWeightMode::kSteepestEdge),
         solve_phase(0),
@@ -110,16 +109,13 @@ class HighsSimplexAnalysis {
         delta_user_log_time(1e0),
         timeless_log(false),
         average_concurrency(0.0),
-        average_fraction_of_possible_minor_iterations_performed(0.0),
-        sum_multi_chosen(0),
-        sum_multi_finished(0) {}
+        average_fraction_of_possible_minor_iterations_performed(0.0) {}
 
   // Pointer to timer
   HighsTimer* timer_;
 
   void setup(const std::string lp_name, const HighsLp& lp,
-             const HighsOptions& options,
-             const HighsInt simplex_iteration_count);
+             const HighsOptions& options);
   void setupSimplexTime(const HighsOptions& options);
   void setupFactorTime(const HighsOptions& options);
   void messaging(const HighsLogOptions& log_options_);
@@ -184,7 +180,6 @@ class HighsSimplexAnalysis {
   bool analyse_simplex_runtime_data;
   bool analyse_simplex_time;
   bool analyse_factor_time;
-  bool analyse_simplex_data;
 
   // Control parameters moving to info
   //  bool allow_dual_steepest_edge_to_devex_switch;
@@ -293,8 +288,6 @@ class HighsSimplexAnalysis {
 
   double average_concurrency;
   double average_fraction_of_possible_minor_iterations_performed;
-  HighsInt sum_multi_chosen;
-  HighsInt sum_multi_finished;
 };
 
 #endif /* SIMPLEX_HIGHSSIMPLEXANALYSIS_H_ */
