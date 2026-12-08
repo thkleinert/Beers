@@ -865,9 +865,9 @@ if(BUILD_BEERS)
   # The split between the vendored HiGHS block (third_party/highs) and the
   # Beers tree: the manifest covers the tree, no vendored file includes a
   # beers/ header outside the documented exceptions, and every vendored file
-  # matches its patch record against HiGHS v1.15.1 (the pristine tree when
-  # the LP reference build fetched it, the git tag otherwise; skipped when
-  # neither is there).
+  # matches its patch record against HiGHS v1.15.1.  The v1.15.1 files come
+  # from the pristine tree the LP reference build fetches, else from the git
+  # tag; with neither the test is reported as skipped, never as passed.
   set(_beers_split_upstream "")
   if(beers_pristine_highs_SOURCE_DIR)
     set(_beers_split_upstream --upstream "${beers_pristine_highs_SOURCE_DIR}")
@@ -876,7 +876,8 @@ if(BUILD_BEERS)
     NAME beers_vendored_split
     COMMAND ${Python3_EXECUTABLE}
             "${PROJECT_SOURCE_DIR}/beers/tools/standalone_split.py" check
-            --root "${PROJECT_SOURCE_DIR}" ${_beers_split_upstream}
+            --require-base --root "${PROJECT_SOURCE_DIR}"
+            ${_beers_split_upstream}
   )
   set_tests_properties(beers_vendored_split PROPERTIES SKIP_RETURN_CODE 77)
 

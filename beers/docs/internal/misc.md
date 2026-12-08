@@ -231,7 +231,7 @@ optimize_over is called once per row/pair -- up to tens of thousands of times on
 ## optimize_over kError fallback incident (from kkt_reformulation.h, optimize_over)
 
 The first call per model is the FULL root relaxation, deliberately cold-started without presolve or a warm basis (so later calls in the loop warm-start). On a large/degenerate instance that cold start can numerically break down before HiGHS reaches any model status: observed on irish-electricity_0_100, Highs::run() returned kError after 150+ s of non-converging Phase-1 primal simplex. That is exactly as untrustworthy as a SUBOPTIMAL status, so it gets the same safe no_bound fallback instead of throwing and crashing the whole solve.
-# Misc — narratives moved from beers/forked/mip (staging)
+# Misc — notes on the MIP-layer code
 
 ## rowBoundsLocallyModified: the two observed regressions (from HighsLpRelaxation.cpp, rowBoundsLocallyModified)
 

@@ -16,6 +16,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Includes
 target_include_directories(highs INTERFACE
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
+  # Also the root through which #include "../extern/pdqsort/pdqsort.h" in
+  # Beers tests resolves (third_party/highs/extern/pdqsort).
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/beers/forked>
   $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}>

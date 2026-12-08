@@ -707,7 +707,6 @@ if(NOT FAST_BUILD)
 
   include_directories(
     ${HIGHS_BINARY_DIR}
-    ${PROJECT_SOURCE_DIR}/app
     ${PROJECT_SOURCE_DIR}/third_party/highs/extern
     ${PROJECT_SOURCE_DIR}/third_party/highs/extern/zstr
     ${PROJECT_SOURCE_DIR}/third_party/highs/highs

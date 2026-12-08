@@ -1090,7 +1090,7 @@ separator itself was deleted) because the separator is known to be able to hang 
 emitting a big-M row and the dynamism default is tuned off a 4-instance
 sample -- the next person here will want to see exactly what is being
 emitted.  Free when the variable is unset.
-# Propagation hardening — narratives moved from beers/forked/mip (staging)
+# Propagation hardening — notes on the MIP-layer code
 
 ## Row-bound harvest poisoning the implication stores (from HighsImplications.cpp, computeImplications)
 

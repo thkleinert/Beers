@@ -671,13 +671,14 @@ compare). On a switch the current implementation first exports what it
 still holds back and is cleared; the new one starts without retained data.
 The object's own state (model, basis, solution, info) is kept.
 
-**Layering.** `beers/forked/` names no engine header. The interface header
+**Layering.** Neither `beers/forked/` nor the vendored `third_party/highs/` names an engine
+header. The interface header
 declares the hook `setBeersSimplexFactory` / `beersSimplexFactory`
 (`BeersSimplexFactory`, a plain function pointer, constant-initialised to
 none, `beers/forked/lp_data/BeersSimplexSolver.cpp`); the engine layer registers
 `createBeersSimplex` when the library is loaded, from a static object in
 `beers/lp_iface/BeersObjectLp.cpp`. So the engine layer depends on the
-interface, `beers/forked/` on the hook only. That translation unit is linked
+interface, the solver object (`beers/forked/`) on the hook only. That translation unit is linked
 whenever an LP of the MIP or bilevel layer is (each is a `BeersObjectLp`),
 so a static library keeps the registration as well. The engine layer is compiled into every build of the
 library: the `beers` binary links `libhighs` (shared by default);

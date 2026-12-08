@@ -117,7 +117,7 @@ Both remaining guards belong to the tuned `highs` LP backend: the relaxation
 feeds the warm `resolveLp` re-solves to
 `HighsLpBackend::sampleNodeResolveIterations`, and the backstop runs in
 `HEkk::returnFromSolve`. Other backends have neither guard.
-# Node-LP fast lanes — narratives moved from beers/forked/mip (staging)
+# Node-LP fast lanes — notes on the MIP-layer code
 
 ## Adaptive frozen-randvec guard (from HighsLpRelaxation.cpp, run)
 

@@ -266,7 +266,7 @@ anything across rounds that a stale generation could misalign.  It earns its
 place by making restart behaviour observable in the debug log (a second round
 reports gen 2), which is how the restart path was verified at all.  It is not
 a guard: published_num_col is the guard.
-# Presolve / raw-index contract — narratives moved from beers/forked/mip (staging)
+# Presolve / raw-index contract — notes on the MIP-layer code
 
 ## Why loadModel clears bilevel annotations, and the SD-template measurement (from HighsLpRelaxation.cpp, loadModel)
 

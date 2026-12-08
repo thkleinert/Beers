@@ -1,7 +1,7 @@
 # In-tree LP side
 
-The in-tree HiGHS LP solver (`third_party/highs/highs/simplex`, `beers/forked/lp_data`, `third_party/highs/highs/util`
-and `beers/forked/Highs.h`) is pristine HiGHS 1.15.1 (`04024d701f`) plus exactly the
+The in-tree HiGHS LP solver (`simplex/`, `lp_data/` and `util/` of `third_party/highs/highs/`,
+with the forked `beers/forked/Highs.h` and `beers/forked/lp_data/`) is pristine HiGHS 1.15.1 (`04024d701f`) plus exactly the
 fork code below. It carries none of the fork's former simplex tuning. Every
 LP of the solver is a solver object of its own, solved through the
 per-solve recipe `BeersObjectLp`; the
@@ -42,8 +42,8 @@ option the two tests are not registered.
 - `BeersObjectLp` uses `optimizeLp()` for an LP with that entry and
   `setOptionValue` for options; `HighsBasis` carries no payload, so
   `fromHighsBasis` returns none and `toHighsBasis` drops any.
-- There are no simplex tuning options or environment knobs: `third_party/highs/highs/simplex`,
-  `beers/forked/lp_data`, `third_party/highs/highs/util` and `beers/lp_iface` read no environment
+- There are no simplex tuning options or environment knobs: `simplex/`, `lp_data/` and `util/` of
+  `third_party/highs/highs/`, `beers/forked/lp_data/` and `beers/lp_iface` read no environment
   variable, and the node LP's HiGHS-only set-up writes only pristine HiGHS
   options (`HighsLpRelaxation::applyRelaxationTuning` forwards five of the
   MIP's; the feasibility pump zeroes

@@ -110,7 +110,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | `hgs_options.hpp` · `solver_parameters.hpp` | Option structs and parameter names. |
 | `dual_column_facts.hpp` | The per-dual-column facts table (bounds, each upper bound's validity class and source) that the bilevel presolve fills and the dual block is created from. |
 | `log_layout.hpp` | The report block/row layout shared by every phase's output; also used by the MIP layer's reports. |
-| `env_flag.hpp` | The one parser for boolean `BEERS_*` environment gates. **Included from `beers/forked/mip/`, `beers/forked/presolve/` and `beers/forked/lp_data/`** — moving or renaming it breaks the plain `highs` build. |
+| `env_flag.hpp` | The one parser for boolean `BEERS_*` environment gates. **Included from `beers/forked/mip/`, `beers/forked/presolve/` and `beers/forked/lp_data/`** — moving or renaming it breaks the library build. |
 | `file_handling.hpp` · `default_exception.hpp` · `pbc.hpp` · `mip_solver_exit_codes.hpp` | Paths, exceptions, contract macros, normalized exit codes. |
 
 ## `padm/` — the penalty alternating direction heuristic
@@ -135,8 +135,9 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 ## Where the rest of the solver lives
 
 The complementarity machinery sits in the fork's own MIP-layer units under `mip/` and
-`lp_iface/` here, and in the fork's patches to HiGHS files under `beers/forked/`. If you are
-looking for it, it is here:
+`lp_iface/` here, and in the upstream files Beers owns under `forked/`. The smaller changes to
+upstream files are patches recorded in `../third_party/highs/VENDORED.md`. If you are looking
+for it, it is here:
 
 | Concern | Files |
 |---|---|
@@ -252,7 +253,7 @@ ctest --test-dir build -R beers        # the bilevel test cases
 
 Tests live in [`check`](check), every case named `beers_*`:
 
-- **Unit-test binaries** (`add_executable` in `third_party/highs/check/CMakeLists.txt`), among them `TestUserHeuristics`
+- **Unit-test binaries** (`add_executable` in `check/CMakeLists.txt`), among them `TestUserHeuristics`
   (user-defined heuristics: registration order and slots, node dispatch, the per-call cap,
   exception isolation, accepted / rejected / invalid candidates, an unchanged built-in log
   with no-op registrations; `beers_user_heur_*`),

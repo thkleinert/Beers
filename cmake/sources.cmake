@@ -1,6 +1,8 @@
 set(include_dirs
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/extern>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}>
+  # Also the root through which #include "../extern/pdqsort/pdqsort.h" in
+  # forked and Beers files resolves (third_party/highs/extern/pdqsort).
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/beers/forked>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/io>

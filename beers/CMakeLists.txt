@@ -127,7 +127,7 @@ if(NOT FAST_BUILD)
     FILE "${HIGHS_BINARY_DIR}/highs-targets.cmake")
 
   # Configure the config file for the build tree:
-  # Either list all the beers/forked/* directories here, or put explicit paths in all the
+  # Either list all the include directories here, or put explicit paths in all the
   # include statements.
   # M reckons that the latter is more transparent, and I'm inclined to agree.
   set(CONF_INCLUDE_DIRS "${PROJECT_SOURCE_DIR}/beers/forked" "${HIGHS_BINARY_DIR}")

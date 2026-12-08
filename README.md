@@ -103,9 +103,8 @@ no optimum rather than merely not to crash.
 
 ## Repository layout
 
-Every file the fork adds is under `beers/`, apart from the repository's meta files, one test
-fixture, `third_party/highs/check/instances/general20-20-20-20-20-2.kkt.mps`, next to the
-upstream test that reads it, and the generic fixes listed in
+Every file the fork adds is under `beers/`, apart from the repository's meta files and the few
+files written for Beers that vendored files include or read, listed in
 [`third_party/highs/VENDORED.md`](third_party/highs/VENDORED.md). Upstream HiGHS lives in
 `third_party/highs/`, in upstream's own layout: verbatim files, files with a recorded patch, and
 upstream's tests and instances. The upstream files the fork changed most are Beers code under
@@ -156,7 +155,9 @@ Upstream HiGHS is by Julian Hall, Ivet Galabova, Qi Huangfu, Leona
 Gottwald, Michael Feldmeier and contributors — see [`third_party/highs/AUTHORS`](third_party/highs/AUTHORS) and
 [`third_party/highs/README.md`](third_party/highs/README.md). Parts of the bilevel solver, notably the PADM heuristic
 and several instance and container types, carry Martin Schmidt as co-author in their file
-headers.
+headers. Upstream's licence and third-party notices are in
+[`third_party/highs/LICENSE.txt`](third_party/highs/LICENSE.txt) and
+[`third_party/highs/THIRD_PARTY_NOTICES.md`](third_party/highs/THIRD_PARTY_NOTICES.md).
 
 If you use upstream HiGHS in an academic context, cite:
 
