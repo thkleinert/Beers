@@ -793,6 +793,10 @@ TEST_CASE("LpIfaceRoutedAnswerSurvivesDrop", "[lp_iface]") {
 // LP at more than one thread) still has its hinted re-solves answered by
 // the engine's routes.
 TEST_CASE("LpIfaceRoutesAnswerWithoutTheDirectPath", "[lp_iface]") {
+  // The third variant needs a scheduler of more than one thread, the
+  // default size; a case before may have left a one-thread scheduler
+  // behind, which ensureScheduler() would keep.
+  Highs::resetGlobalScheduler(true);
   ensureScheduler();
   const int attached = highs::parallel::attached_num_threads();
   for (int variant = 0; variant < 3; ++variant) {

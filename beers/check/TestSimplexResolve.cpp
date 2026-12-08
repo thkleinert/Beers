@@ -166,6 +166,11 @@ void runSequence(const std::string& model, const BeersSimplexEntry entry,
                  const bool request_limits) {
   INFO("model " << model << ", entry " << int(entry) << ", request limits "
                 << request_limits);
+  // The twins run with threads = 1, which run() refuses on a task
+  // scheduler of another width (Highs::initializeMultiThreading); the
+  // scheduler is the process's, and a case before, or the optimizeLp()
+  // sequence below, may have left a wider one
+  Highs::resetGlobalScheduler(true);
   Twin twin;
   twin.request.entry = entry;
   if (request_limits) {
