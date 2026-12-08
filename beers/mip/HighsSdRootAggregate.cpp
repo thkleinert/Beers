@@ -72,38 +72,26 @@ struct SdAggDerivation {
   HighsInt uncovered_link = -1;
 };
 
-// Interval of the affine form val'x + shift over the current column boxes;
-// +-inf-safe.  Exact products summed in double-double, the lower end
-// rounded down and the upper end up, so [lo, hi] encloses the form's exact
-// range (a side is infinite as soon as one term is unbounded on it).
+// Interval of the affine form val'x + shift over the current column boxes,
+// rounded outward (HighsBoxInterval): it encloses the form's exact range.
 void formInterval(const std::vector<HighsInt>& idx,
                   const std::vector<double>& val,
                   const std::vector<double>& cl, const std::vector<double>& cu,
                   double shift, double& lo, double& hi) {
-  HighsCDouble exact_lo = shift, exact_hi = shift;
-  bool lo_inf = false, hi_inf = false;
-  for (size_t k = 0; k < idx.size(); ++k) {
-    const double a = val[k];
-    const double l = cl[idx[k]];
-    const double u = cu[idx[k]];
-    const double at_lo = a > 0 ? l : u;
-    const double at_hi = a > 0 ? u : l;
-    if (a > 0 ? at_lo <= -kHighsInf : at_lo >= kHighsInf)
-      lo_inf = true;
-    else
-      exact_lo += HighsCDouble(a) * at_lo;
-    if (a > 0 ? at_hi >= kHighsInf : at_hi <= -kHighsInf)
-      hi_inf = true;
-    else
-      exact_hi += HighsCDouble(a) * at_hi;
-  }
-  lo = lo_inf ? -kHighsInf : highsRoundCutRhs(exact_lo, HighsCutSense::kGe);
-  hi = hi_inf ? kHighsInf : highsRoundCutRhs(exact_hi, HighsCutSense::kLe);
+  HighsBoxInterval box(shift);
+  for (size_t k = 0; k < idx.size(); ++k)
+    box.add(val[k], cl[idx[k]], cu[idx[k]]);
+  lo = box.lower();
+  hi = box.upper();
 }
 
 // Intersect a live (presolved-box) interval with the template's stored
 // original-space interval; on a crossed (numerically empty) intersection
-// keep the stored one -- the conservative pre-presolve information.
+// keep the stored one -- the conservative pre-presolve information.  Both
+// are rounded outward where they are built (formInterval here, the KKT
+// reformulation's cix_box_bounds and the presolve remap for the stored
+// ones), so each, and with it the intersection, encloses the form's exact
+// range.
 void intersectBox(double live_lo, double live_hi, double stored_lo,
                   double stored_hi, double& lo, double& hi) {
   lo = std::max(live_lo, stored_lo);

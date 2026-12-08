@@ -116,6 +116,55 @@ inline double highsRoundCutRhs(const HighsCDouble& rhs, HighsCutSense sense) {
   return r;
 }
 
+/// The quotient num / den on the given side of the exact quotient: at or
+/// below it for kGe, at or above it for kLe (den != 0, both finite).
+inline double highsRoundQuotient(double num, double den, HighsCutSense sense) {
+  double q = num / den;
+  if (!std::isfinite(q)) return q;
+  // q - num/den has the sign of (q * den - num) * den; q * den - num is
+  // exact in double-double.
+  const double r = double(HighsCDouble(q) * den - num);
+  const double q_minus_exact = den > 0 ? r : -r;
+  if (sense == HighsCutSense::kGe && q_minus_exact > 0.0)
+    q = std::nextafter(q, -kHighsInf);
+  else if (sense == HighsCutSense::kLe && q_minus_exact < 0.0)
+    q = std::nextafter(q, kHighsInf);
+  return q;
+}
+
+/// Interval of an affine form shift + sum_k a_k x_k over boxes x_k in
+/// [l_k, u_k], rounded outward: the exact products and the shift are summed
+/// in double-double, the lower end is rounded down and the upper end up, so
+/// [lower(), upper()] encloses the form's exact range.  A side is infinite
+/// as soon as one term is unbounded on it; a zero coefficient adds nothing.
+class HighsBoxInterval {
+ public:
+  explicit HighsBoxInterval(double shift = 0.0) : lo_(shift), hi_(shift) {}
+  void add(double a, double l, double u) {
+    if (a == 0.0) return;
+    const double at_lo = a > 0 ? l : u;
+    const double at_hi = a > 0 ? u : l;
+    if (std::abs(at_lo) >= kHighsInf)
+      lo_inf_ = true;
+    else
+      lo_ += HighsCDouble(a) * at_lo;
+    if (std::abs(at_hi) >= kHighsInf)
+      hi_inf_ = true;
+    else
+      hi_ += HighsCDouble(a) * at_hi;
+  }
+  double lower() const {
+    return lo_inf_ ? -kHighsInf : highsRoundCutRhs(lo_, HighsCutSense::kGe);
+  }
+  double upper() const {
+    return hi_inf_ ? kHighsInf : highsRoundCutRhs(hi_, HighsCutSense::kLe);
+  }
+
+ private:
+  HighsCDouble lo_, hi_;
+  bool lo_inf_ = false, hi_inf_ = false;
+};
+
 /// Inf-guarded accumulation of one term a * x, x in [lo, up], into a running
 /// interval [acc_lo, acc_hi] enclosing a'x over a box.  Extracted from the
 /// hand-rolled loops in the SD projected-cut separator (since deleted) with
