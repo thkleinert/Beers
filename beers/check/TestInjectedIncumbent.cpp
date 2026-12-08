@@ -1,0 +1,245 @@
+// -----------------------------------------------------------------------------
+/// @file
+/// @brief  The restart rules of a pair model with integer columns
+///         (restart_policy.md, issues #87 and #271) on an incumbent the test
+///         hands the tree at a set moment, so they do not wait for a seed's
+///         tree to find one.
+///
+///         beers-test-injected-incumbent <instance> <solution file> <when>
+///             <seed> <node limit> <optimum> [--require-optimal]
+///             [--preset <name>] [-o <option>=<value>]... <pattern>...
+///
+///         The solve is the solver's own (-r mip-lp, one thread, the -V
+///         lines), with the settings of --preset (beers/app/presets.cpp)
+///         in front of the -o ones, as the binary applies them.  The test offers the point in <solution file> (a
+///         solution_file the solver wrote, every column of the KKT model)
+///         once, through the MIP user-solution callback at the top of a tree
+///         round, which certifies it like any user point:
+///          - when = unchanged: at the first round after a rebuild came back
+///            unchanged (the stall flag; the log line ends "(unchanged)");
+///          - when = tree: at the first round of the tree.
+///         A seed then changes only what the tree holds at that moment, not
+///         whether a better incumbent arrives.  Each <pattern> must match a
+///         line of the log (std::regex_search), in the given order; the
+///         offer itself logs "[test] point offered".  A pattern written
+///         !<pattern> must match no line.  The run must not
+///         claim Infeasible, no incumbent may beat <optimum>, and an Optimal
+///         claim must match it; with --require-optimal the run must end
+///         Optimal.
+///
+///         The callback is installed on the solver's KKT model (the
+///         reformulation hands it out read-only; the test takes it as
+///         writable).  Under -r mip-lp with integer leader columns the
+///         driver installs no heuristic hook, so the MIP core consults the
+///         callback at every query.
+// -----------------------------------------------------------------------------
+
+#include <beers/core/kkt_reformulation.h>
+#include <beers/core/solver.h>
+#include <beers/data/file_handling.hpp>
+
+#include "Highs.h"
+#include "TestUtil.hpp"
+#include "presets.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <regex>
+#include <sstream>
+#include <string>
+#include <unistd.h>
+#include <utility>
+#include <vector>
+
+namespace {
+using beers::core::StatusCode;
+using beers_test::check;
+
+// Far above the solve's seconds: the node limit ends the run.
+constexpr double kTimeLimit = 600.0;
+
+// The column values of a solution file in the solver's output format: the
+// lines after "# Columns N" are "<name> <value>".
+std::vector<double> readColumns(const std::string& path) {
+  std::ifstream in(path);
+  std::string line;
+  std::vector<double> x;
+  while (std::getline(in, line))
+    if (line.rfind("# Columns ", 0) == 0) break;
+  const long n = line.empty() ? 0 : std::atol(line.c_str() + 10);
+  for (long j = 0; j < n && std::getline(in, line); ++j) {
+    std::istringstream ls(line);
+    std::string name;
+    double v;
+    if (!(ls >> name >> v)) break;
+    x.push_back(v);
+  }
+  return x;
+}
+
+struct Offer {
+  std::vector<double> point;
+  bool after_unchanged = true;
+  bool unchanged = false;
+  int offers = 0;
+};
+
+void callback(int type, const std::string& message,
+              const HighsCallbackOutput* out, HighsCallbackInput* in,
+              void* data) {
+  Offer& offer = *static_cast<Offer*>(data);
+  if (type == kCallbackLogging) {
+    if (message.find("(unchanged)") != std::string::npos)
+      offer.unchanged = true;
+    return;
+  }
+  if (type != kCallbackMipUserSolution || offer.offers > 0 ||
+      out->external_solution_query_origin !=
+          kExternalMipSolutionQueryOriginBeforeDive ||
+      (offer.after_unchanged && !offer.unchanged))
+    return;
+  ++offer.offers;
+  in->user_has_solution = true;
+  in->user_solution = offer.point;
+  std::printf("[test] point offered at the top of a tree round, incumbent "
+              "%.10g\n",
+              out->mip_primal_bound);
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+  if (argc < 8) {
+    std::fprintf(stderr,
+                 "usage: %s <instance> <solution file> <unchanged|tree> "
+                 "<seed> <node limit> <optimum> [--require-optimal] "
+                 "[--preset <name>] [-o <option>=<value>]... <pattern>...\n",
+                 argv[0]);
+    return 2;
+  }
+  const std::string instance = argv[1];
+  Offer offer;
+  offer.point = readColumns(argv[2]);
+  const std::string when = argv[3];
+  offer.after_unchanged = when == "unchanged";
+  check(when == "unchanged" || when == "tree", "<when> is unchanged or tree");
+  const int seed = std::atoi(argv[4]);
+  const std::string node_limit = argv[5];
+  const double optimum = std::strtod(argv[6], nullptr);
+  std::vector<std::pair<std::string, std::string>> options_kv;
+  std::vector<std::string> patterns;
+  std::vector<std::string> forbidden;
+  std::vector<std::pair<std::string, std::string>> preset_kv;
+  bool require_optimal = false;
+  for (int a = 7; a < argc; ++a) {
+    if (std::strcmp(argv[a], "--preset") == 0 && a + 1 < argc) {
+      const beers::app::Preset* preset = beers::app::find_preset(argv[++a]);
+      check(preset != nullptr, std::string("a preset named ") + argv[a]);
+      if (preset)
+        for (const auto& setting : preset->options)
+          preset_kv.emplace_back(setting.name, setting.value);
+      continue;
+    }
+    if (std::strcmp(argv[a], "--require-optimal") == 0) {
+      require_optimal = true;
+      continue;
+    }
+    if (std::strcmp(argv[a], "-o") == 0 && a + 1 < argc) {
+      const std::string kv = argv[++a];
+      const size_t eq = kv.find('=');
+      options_kv.emplace_back(kv.substr(0, eq),
+                              eq == std::string::npos ? "" : kv.substr(eq + 1));
+      continue;
+    }
+    if (argv[a][0] == '!')
+      forbidden.emplace_back(argv[a] + 1);
+    else
+      patterns.emplace_back(argv[a]);
+  }
+  if (beers_test::failures) return 1;
+
+  setenv("BEERS_ALLOW_MIP_LP", "1", 1);
+  beers::core::KktReformulation problem(
+      beers::util::FileHandling::get_mps_filename(instance),
+      beers::util::FileHandling::get_aux_filename(instance),
+      beers::core::RelaxationMode::MIP_LP);
+  beers::core::Solver solver(problem);
+  Highs& model = const_cast<Highs&>(problem.kkt_model());
+  check(model.setCallback(callback, &offer) == HighsStatus::kOk,
+        "the callback is installed");
+  check(model.startCallback(kCallbackLogging) == HighsStatus::kOk &&
+            model.startCallback(kCallbackMipUserSolution) == HighsStatus::kOk,
+        "the callback is started");
+
+  // The solve, its stdout (the -V lines) captured in a file.
+  char path[] = "/tmp/beers-injected-incumbent-XXXXXX";
+  const int fd = mkstemp(path);
+  check(fd >= 0, "a temporary file for the solve's output");
+  if (fd < 0) return 1;
+  std::fflush(stdout);
+  const int saved = dup(1);
+  dup2(fd, 1);
+  setenv("BEERS_VERBOSE", "1", 1);
+  beers::core::Options options;
+  options.time_limit(kTimeLimit);
+  options.threads(1);
+  options.random_seed(seed);
+  options.add_highs_option("mip_max_nodes", node_limit);
+  for (const auto& kv : preset_kv)
+    options.add_highs_option(kv.first, kv.second);
+  for (const auto& kv : options_kv)
+    options.add_highs_option(kv.first, kv.second);
+  solver.solve(options);
+  unsetenv("BEERS_VERBOSE");
+  std::fflush(stdout);
+  dup2(saved, 1);
+  close(saved);
+  close(fd);
+
+  std::ifstream in(path);
+  std::stringstream buf;
+  buf << in.rdbuf();
+  std::remove(path);
+  const std::string out = buf.str();
+
+  check((HighsInt)offer.point.size() == model.getNumCol(),
+        "the solution file holds every column of the KKT model (" +
+            std::to_string(offer.point.size()) + " of " +
+            std::to_string(model.getNumCol()) + ")");
+  check(offer.offers == 1, "the point was offered");
+
+  // The patterns, in order, each on a line after the previous one's.
+  std::istringstream lines(out);
+  std::string line;
+  size_t next = 0;
+  while (next < patterns.size() && std::getline(lines, line)) {
+    if (!std::regex_search(line, std::regex(patterns[next]))) continue;
+    std::printf("      %s\n", line.c_str());
+    ++next;
+  }
+  for (size_t k = next; k < patterns.size(); ++k)
+    check(false, "a line after the previous pattern's matches " + patterns[k]);
+  for (const std::string& f : forbidden) {
+    std::istringstream all(out);
+    bool found = false;
+    while (!found && std::getline(all, line))
+      found = std::regex_search(line, std::regex(f));
+    check(!found, "no line matches " + f);
+  }
+
+  check(solver.status() != StatusCode::INFEASIBLE, "no Infeasible claim");
+  if (require_optimal)
+    check(solver.status() == StatusCode::OPTIMAL, "the run ends Optimal");
+  const double tol = 1e-6 * std::max(1.0, std::fabs(optimum));
+  check(solver.incumbent() >= optimum - tol,
+        "incumbent " + std::to_string(solver.incumbent()) +
+            " does not beat the optimum " + std::to_string(optimum));
+  if (solver.status() == StatusCode::OPTIMAL)
+    check(std::fabs(solver.incumbent() - optimum) <= tol,
+          "the Optimal incumbent " + std::to_string(solver.incumbent()) +
+              " is the optimum " + std::to_string(optimum));
+  if (beers_test::failures) std::fprintf(stderr, "%s\n", out.c_str());
+  return beers_test::failures == 0 ? 0 : 1;
+}
