@@ -35,9 +35,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   generated manifest `beers/tools/split-manifest.tsv` say which files form
   the vendored HiGHS block and which Beers owns; `third_party/highs/VENDORED.md`
   and `third_party/highs/patches/` record every vendored patch against HiGHS
-  v1.15.1, and the test `beers_vendored_split` and a CI step check the records
-  and that no vendored file includes a `beers/` header outside the listed
-  exceptions.
+  v1.15.1; the test `beers_vendored_split` and a CI step check the records
+  against the pristine v1.15.1 tree and that no vendored file includes a
+  `beers/` header outside the listed exceptions (#310).
 
 ### Changed
 
