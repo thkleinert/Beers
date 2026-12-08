@@ -1,59 +1,78 @@
 #!/usr/bin/env python3
 """Split of the source tree into the vendored HiGHS block and the Beers tree.
 
-The tree holds two kinds of code that used to share upstream's layout:
-
   third_party/highs/   upstream HiGHS 1.15.1 (tag v1.15.1, 04024d701) in
-                       upstream's own layout: files that are verbatim, carry
-                       a small recorded patch, or were added by the fork as
-                       generic fixes; upstream's unit tests and instances.
-  beers/forked/        the upstream files Beers changed so much that Beers
-                       owns them; they keep their HiGHS class names.
+                       upstream's own layout: files that are verbatim or
+                       carry a recorded patch, files from v1.16.0, upstream's
+                       unit tests and instances, and the few files written
+                       for Beers that vendored files include or read.
+  beers/forked/        upstream files Beers owns, with their HiGHS class
+                       names, and the simplex interface beside them.
 
-Everything else Beers owns lives in beers/.  The split is one library: the
-two blocks compile into libhighs together with beers/.
+Everything else Beers owns lives in beers/.  The split is one library: both
+blocks compile into libhighs together with beers/.
 
-Which file goes where is decided by the rules below (FORKED_FILES and the
-tables after it), not by hand.  The generated manifest
-beers/tools/split-manifest.tsv lists every file of the split with its
-source path in upstream's layout, its destination and its class:
+Where a file goes follows from the tables below (FORKED_FILES, NEW_FORKED,
+BUILD_FILES, BEERS_IN_VENDOR, TOP_FILES, COPIES); every other file of
+upstream's directories highs/, check/, extern/ and examples/ is vendored.
+FORKED_FILES is an explicit list: the upstream files with the largest Beers
+changes, chosen in the split plan of 2026-12-07 that the owner approved.
+They are the Highs object with its options and model type, the MIP solver
+and its data, search, domain, LP relaxation, node queue, worker, separation
+and debug solution, presolve and the postsolve stack: 28 files that hold
+about 32,000 of the 37,000 lines changed against v1.15.1.  Upstream files
+with smaller changes stay vendored with their patch recorded.
+
+The generated manifest beers/tools/split-manifest.tsv lists every file of
+the split with its source path in upstream's layout, its destination, the
+move that carries it there and its class:
 
   V  verbatim: identical to the file of the same path in v1.15.1
   P  patched: differs from v1.15.1; the patch is recorded
-  A  added by the fork, kept in the vendored block (no upstream file)
-  F  forked: owned by Beers under beers/forked/
-  B  a Beers build file that leaves the upstream layout
+  A  from v1.16.0: no v1.15.1 file, identical to the v1.16.0 file
+  W  written for Beers, kept in the vendored block because vendored files
+     include or read it
+  F  forked: an upstream file Beers owns, under beers/forked/
+  N  written for Beers, kept beside the forked files (the simplex interface
+     of the Highs object)
+  B  a Beers build file
 
 Two moves carry the tree from upstream's layout to the split layout:
 
-  vendored   git mv of every V, P and A file to third_party/highs/, a copy
-             of upstream's LICENSE.txt beside them;
-  forked     git mv of the F files to beers/forked/, of the B files to
-             beers/, of the generic cut-safety headers from beers/mip/ into
-             the vendored block.
+  vendored   git mv of the V, P and A files and of the W files already in
+             upstream's directories to third_party/highs/, a copy of
+             upstream's LICENSE.txt beside them;
+  beers      git mv of the F and N files to beers/forked/, of the B files
+             to beers/, and of the W files in beers/mip/ into the vendored
+             block.
 
 A move rewrites build files (CMake lists, include roots, the CI workflow,
-test scripts) and, with --docs, Markdown paths; it never changes a C or C++
-source, apart from the include lines of the files that move between
-beers/mip/ and the vendored block (INCLUDE_EDITS).
+test scripts) and, with --docs, Markdown paths; it changes no C or C++
+source apart from the include lines that name the W files leaving
+beers/mip/ (INCLUDE_EDITS).
 
 Commands
-  manifest [--check]        write the manifest (needs the v1.15.1 tag)
+  manifest [--check]        write the manifest (needs the v1.15.1 and
+                            v1.16.0 tags)
   records  [--check]        write third_party/highs/VENDORED.md and one
                             patch per P file under third_party/highs/patches/
   move --step S [--docs] [--check]
-                            carry out move S (vendored or forked); with
+                            carry out move S (vendored or beers); with
                             --docs only the Markdown path rewrite
-  check [--upstream DIR]    what the tests and CI run: the manifest covers the
-                            tree, each move is complete or absent, the
-                            vendored block includes no beers/ header outside
-                            INCLUDE_ALLOWLIST, and every recorded patch turns
-                            the v1.15.1 file into the vendored file
+  check [--upstream DIR] [--require-base]
+                            what the tests and CI run: the manifest covers
+                            the tree (tracked and untracked files), each move
+                            is complete or absent, no vendored file includes
+                            a beers/ header outside INCLUDE_ALLOWLIST, every
+                            recorded patch turns the v1.15.1 file into the
+                            vendored file and no patch is left over
 
 The v1.15.1 files come from --upstream DIR (an unpacked HiGHS 1.15.1 tree,
 such as the one the pristine LP reference build fetches) or from the git tag.
---check prints what would change and exits 1 without writing anything.  All
-commands are idempotent.  Python 3.8 or newer, no third-party modules.
+Without either, check skips the patch records, or exits 77 (skipped) with
+--require-base.  --check prints what would change and exits 1 without
+writing anything.  All commands are idempotent.  Python 3.8 or newer, no
+third-party modules.
 """
 
 import argparse
@@ -77,7 +96,7 @@ MANIFEST = "beers/tools/split-manifest.tsv"
 VENDORED_MD = VENDOR + "/VENDORED.md"
 PATCH_DIR = VENDOR + "/patches"
 
-STEPS = ("vendored", "forked")
+STEPS = ("vendored", "beers")
 
 # Directories of upstream's layout whose files form the split.
 UPSTREAM_DIRS = ("highs/", "check/", "extern/", "examples/")
@@ -96,8 +115,9 @@ UPSTREAM_NAME = {"README_HiGHS.md": "README.md"}
 # Copied, not moved: the licence stays at the top level as well.
 COPIES = {"LICENSE.txt": VENDOR + "/LICENSE.txt"}
 
-# Upstream files Beers owns.  They move to beers/forked/ with the path below
-# highs/ kept, so every include of them resolves unchanged.
+# Upstream files Beers owns (see the module documentation for how they were
+# chosen).  They move to beers/forked/ with the path below highs/ kept, so
+# every include of them resolves unchanged.
 FORKED_FILES = (
     "highs/Highs.h",
     "highs/lp_data/Highs.cpp",
@@ -127,29 +147,50 @@ FORKED_FILES = (
     "highs/presolve/HPresolve.h",
     "highs/presolve/HighsPostsolveStack.cpp",
     "highs/presolve/HighsPostsolveStack.h",
-    # The simplex interface of the solver object and its built-in adapter.
+)
+
+# Files written for Beers that sit in upstream's layout beside the forked
+# files: the simplex interface of the Highs object and its adapter of the
+# built-in simplex.  They move with the forked files.
+NEW_FORKED = (
     "highs/lp_data/BeersSimplexSolver.cpp",
     "highs/lp_data/BeersSimplexSolver.h",
     "highs/lp_data/HighsSimplex.cpp",
     "highs/lp_data/HighsSimplex.h",
 )
 
-# Beers build files that leave upstream's layout with the forked move.
+# Beers build files that leave upstream's layout with the beers move.
 BUILD_FILES = {
     "highs/CMakeLists.txt": "beers/CMakeLists.txt",
     "app/CMakeLists.txt": "beers/app/CMakeLists.txt",
 }
 
-# Generic cut-safety fixes that include only HiGHS headers: they join the
-# vendored block with the forked move.
-INTO_VENDOR = {
-    "beers/mip/HighsCutSafety.cpp": VENDOR + "/highs/mip/HighsCutSafety.cpp",
-    "beers/mip/HighsCutSafety.h": VENDOR + "/highs/mip/HighsCutSafety.h",
-    "beers/mip/HighsCutSense.h": VENDOR + "/highs/mip/HighsCutSense.h",
+# Files written for Beers that live in the vendored block because vendored
+# files include or read them: source path -> (destination, why).  Those in
+# beers/mip/ join the block with the beers move; the others are already in
+# upstream's directories and move with the vendored move.
+BEERS_IN_VENDOR = {
+    "beers/mip/HighsCutSafety.cpp": (
+        VENDOR + "/highs/mip/HighsCutSafety.cpp",
+        "the cut-safety checks declared in `HighsCutSafety.h`"),
+    "beers/mip/HighsCutSafety.h": (
+        VENDOR + "/highs/mip/HighsCutSafety.h",
+        "included by `highs/mip/HighsCutGeneration.cpp` and by forked and "
+        "Beers files"),
+    "beers/mip/HighsCutSense.h": (
+        VENDOR + "/highs/mip/HighsCutSense.h",
+        "included by `highs/mip/HighsCutPool.h`"),
+    "highs/util/HighsCondVarWait.h": (
+        VENDOR + "/highs/util/HighsCondVarWait.h",
+        "included by vendored parallel and LP files (a condition-variable "
+        "wait ThreadSanitizer can follow)"),
+    "check/instances/general20-20-20-20-20-2.kkt.mps": (
+        VENDOR + "/check/instances/general20-20-20-20-20-2.kkt.mps",
+        "read by the Beers cases in `check/TestPresolve.cpp`"),
 }
 # The include lines that follow them (the only source edits of a move).
 INCLUDE_EDITS = {
-    "forked": [
+    "beers": [
         ('#include "beers/mip/HighsCutSafety.h"',
          '#include "mip/HighsCutSafety.h"'),
         ('#include "beers/mip/HighsCutSense.h"',
@@ -157,8 +198,9 @@ INCLUDE_EDITS = {
     ],
 }
 
-# Direct beers/ includes a vendored file may have: (source path, header,
-# the move after which the line is gone).  None = no end yet.
+# Includes of beers/ headers a vendored file may have, literal or reached
+# through a relative path: (source path, header, the move after which the
+# line is gone).  None = no end yet.
 INCLUDE_ALLOWLIST = (
     # The switch that runs the upstream suite against the Beers LP engine.
     ("check/TestMain.cpp", "beers/core/feature_controls.h", None),
@@ -166,8 +208,8 @@ INCLUDE_ALLOWLIST = (
     ("check/TestPresolveRules.cpp", "beers/lp_iface/LpSolverTypes.h", None),
     # The cut-safety headers, until they join the vendored block.
     ("highs/mip/HighsCutGeneration.cpp", "beers/mip/HighsCutSafety.h",
-     "forked"),
-    ("highs/mip/HighsCutPool.h", "beers/mip/HighsCutSense.h", "forked"),
+     "beers"),
+    ("highs/mip/HighsCutPool.h", "beers/mip/HighsCutSense.h", "beers"),
 )
 
 # Build edits a move needs beyond the path rewrite: (path after the move,
@@ -227,7 +269,7 @@ BUILD_EDITS = {
          'DIRS = ("highs", "beers", "app", "check", "examples", "extern")',
          'DIRS = ("highs", "beers", "app", "' + VENDOR + '")', 1),
     ],
-    "forked": [
+    "beers": [
         ("cmake/cpp-highs.cmake", "add_subdirectory(highs)",
          "add_subdirectory(beers highs)", 1),
         ("CMakeLists.txt", "add_subdirectory(highs)",
@@ -255,10 +297,9 @@ DOC_EDITS = {
          "complementarity has to be understood\n"
          "by the MIP layer itself ([`UPSTREAM_DIFF.md`](UPSTREAM_DIFF.md)).\n",
          "Every file the fork adds is under `beers/`, apart from the "
-         "repository's meta files, one test\n"
-         "fixture, `" + VENDOR + "/check/instances/"
-         "general20-20-20-20-20-2.kkt.mps`, next to the\n"
-         "upstream test that reads it, and the generic fixes listed in\n"
+         "repository's meta files and the few\n"
+         "files written for Beers that vendored files include or read, "
+         "listed in\n"
          "[`" + VENDORED_MD + "`](" + VENDORED_MD + "). Upstream HiGHS "
          "lives in\n"
          "`" + VENDOR + "/`, in upstream's own layout: verbatim files, files "
@@ -273,7 +314,7 @@ DOC_EDITS = {
          "| `" + VENDOR + "/` | Upstream HiGHS 1.15.1, verbatim or with the "
          "patches recorded in `VENDORED.md` |", 1),
     ],
-    "forked": [
+    "beers": [
         ("README.md",
          "upstream's tests and instances. The upstream files the fork "
          "changed most are under `" + FORKED + "/`,\n"
@@ -344,11 +385,14 @@ def write_bytes(root, path, data):
 def rule(src):
     """(destination, move, class without content) of a source path, or None."""
     if src in FORKED_FILES:
-        return FORKED + src[len("highs"):], "forked", "F"
+        return FORKED + src[len("highs"):], "beers", "F"
+    if src in NEW_FORKED:
+        return FORKED + src[len("highs"):], "beers", "N"
     if src in BUILD_FILES:
-        return BUILD_FILES[src], "forked", "B"
-    if src in INTO_VENDOR:
-        return INTO_VENDOR[src], "forked", None
+        return BUILD_FILES[src], "beers", "B"
+    if src in BEERS_IN_VENDOR:
+        move = "beers" if src.startswith("beers/") else "vendored"
+        return BEERS_IN_VENDOR[src][0], move, "W"
     if src in TOP_FILES:
         return VENDOR + "/" + TOP_FILES[src], "vendored", None
     if src in COPIES:
@@ -360,8 +404,8 @@ def rule(src):
 
 def explicit_sources():
     out = {}
-    for src in list(FORKED_FILES) + list(BUILD_FILES) + list(INTO_VENDOR) \
-            + list(TOP_FILES):
+    for src in list(FORKED_FILES) + list(NEW_FORKED) + list(BUILD_FILES) \
+            + list(BEERS_IN_VENDOR) + list(TOP_FILES):
         out[rule(src)[0]] = src
     return out
 
@@ -398,9 +442,15 @@ class Row:
                           self.klass, self.upstream, self.op))
 
 
-MANIFEST_HEADER = ("# Generated by beers/tools/standalone_split.py manifest; "
-                   "do not edit.\n"
-                   "# source\tdestination\tmove\tclass\tupstream\top\n")
+MANIFEST_HEADER = (
+    "# Generated by beers/tools/standalone_split.py manifest; do not edit.\n"
+    "# class: V verbatim v1.15.1, P patched (record in third_party/highs/"
+    "patches), A from v1.16.0,\n"
+    "#        W written for Beers and kept in the vendored block because "
+    "vendored files include or read it,\n"
+    "#        F upstream file Beers owns (beers/forked), N written for Beers "
+    "beside the forked files, B build file\n"
+    "# source\tdestination\tmove\tclass\tupstream\top\n")
 
 
 def read_manifest(root):
@@ -420,9 +470,24 @@ def tracked(root):
     return run_git(root, "ls-files", "-z").split("\0")[:-1]
 
 
+WALK_DIRS = (VENDOR, FORKED) + tuple(d.rstrip("/") for d in UPSTREAM_DIRS)
+
+
+def present_files(root):
+    """Tracked files and every file under the split's directories, tracked
+    or not."""
+    out = set(tracked(root))
+    for top in WALK_DIRS:
+        for d, _, files in os.walk(os.path.join(root, top)):
+            rel = os.path.relpath(d, root).replace(os.sep, "/")
+            for f in files:
+                out.add(rel + "/" + f)
+    return out
+
+
 def sources_in_tree(root):
     srcs = set()
-    for p in tracked(root):
+    for p in present_files(root):
         s = source_of(p)
         if s is not None:
             srcs.add(s)
@@ -474,6 +539,10 @@ class Base:
     def __init__(self, root, upstream=None):
         self.root, self.upstream = root, upstream
         self.ids = None
+        if upstream is not None and not os.path.isfile(
+                os.path.join(upstream, "highs", "Highs.h")):
+            raise SplitError("--upstream %s is not an unpacked HiGHS v1.15.1 "
+                             "tree (no highs/Highs.h there)" % upstream)
         if upstream is None:
             out = run_git(root, "ls-tree", "-r", BASE_TAG, check=False)
             if not out:
@@ -523,6 +592,12 @@ def build_manifest(root):
             upstream = "-"
         if klass is None:
             if upstream == "-":
+                blob = tag_blob(root, PORT_TAG, src)
+                if blob is None or blob != blob_id(read_bytes(root, cur)):
+                    raise SplitError(
+                        "%s has no v1.15.1 file and is not the v1.16.0 file; "
+                        "give it a rule (BEERS_IN_VENDOR, NEW_FORKED, ...)"
+                        % src)
                 klass = "A"
             elif base.same(upstream, read_bytes(root, cur)):
                 klass = "V"
@@ -648,26 +723,49 @@ upstream's `README.md`, `AUTHORS`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md` and
 | **Ports** | single fixes ported from later releases, recorded in [`UPSTREAM_PORTS.md`](../../UPSTREAM_PORTS.md) |
 | **Forked files** | the upstream files Beers changed most live in [`beers/forked/`](../../beers/forked) and are Beers code, not patches |
 
-Every file here is verbatim v1.15.1, carries a patch recorded below, or was
-added by the fork.  [`patches/`](patches) holds one unified diff per patched
-file, against the v1.15.1 file of the same upstream path.  The manifest
-[`beers/tools/split-manifest.tsv`](../../beers/tools/split-manifest.tsv) lists
-every file with its class.
+Every file here is verbatim v1.15.1, carries a patch recorded below, is a file
+of v1.16.0, or is one of the few files written for Beers that vendored files
+include or read (listed below).  [`patches/`](patches) holds one unified diff
+per patched file, against the v1.15.1 file of the same upstream path.  The
+manifest [`beers/tools/split-manifest.tsv`](../../beers/tools/split-manifest.tsv)
+lists every file with its class.
 
 Regenerate this file and the patches after changing a vendored file:
 
 ```bash
+python3 beers/tools/standalone_split.py manifest         # needs the v1.15.1 and v1.16.0 tags
 python3 beers/tools/standalone_split.py records          # needs the v1.15.1 tag
 python3 beers/tools/standalone_split.py check            # what ctest and CI run
 ```
 
-The check fails when a vendored file no longer matches its recorded patch.
-`records` keeps the "why" column; a new row starts with the kind of change it
-can tell from the tags and should be given its reason by hand.
+The check fails when a vendored file no longer matches its recorded patch,
+when a patch file has no patched file, and when a file under `third_party/highs/`
+or `beers/forked/`, tracked or not, is missing from the manifest.  `records`
+keeps the "why" column; a new row starts with the kind of change it can tell
+from the tags and is given its reason by hand.
+
+## Merging develop into the ports branch
+
+Develop has upstream's layout's paths (`highs/...`, `check/...`); the ports
+branch has the split layout.  After each develop-to-ports merge:
+
+1. Resolve the conflicts on the moved files: git follows the exact renames,
+   so a develop change to `highs/mip/X.cpp` lands in
+   `third_party/highs/highs/mip/X.cpp` or `beers/forked/mip/X.cpp`.
+2. Place every file develop adds under `highs/`, `check/`, `extern/` or
+   `examples/` by hand: `git mv` it to the place its rule gives
+   (`third_party/highs/...`, or `beers/forked/...` for a new forked file), add
+   it to `cmake/sources.cmake` with that path, and add a rule in
+   `beers/tools/standalone_split.py` when it is written for Beers.
+3. Run `manifest`, then `records`; give each new patched file its reason and
+   update the reason of every row whose patch changed.
+4. Run `check`, build, and run the tests.
+
+## Includes of Beers headers
 
 A vendored file includes vendored headers and the forked headers of
-`beers/forked/`, never another `beers/` header.  The exceptions, kept by the
-check:
+`beers/forked/`, never another `beers/` header, literally or through a relative
+path.  The exceptions, kept by the check:
 
 """
 
@@ -721,7 +819,7 @@ def render_records(root, rows, base, old_md):
     for r in vendored_rows(rows):
         cur = current_path(root, r)
         data = read_bytes(root, cur)
-        if r.klass == "A":
+        if r.klass in ("A", "W"):
             added.append(r)
             continue
         if r.klass == "V":
@@ -755,24 +853,19 @@ def render_records(root, rows, base, old_md):
     md = VENDORED_HEAD
     md += "\n".join(allowlist_lines(done)) + "\n"
     md += VENDORED_TABLE_HEAD + "\n".join(table) + "\n"
-    md += ("\n## Files added by the fork\n\n"
-           "Generic fixes and fixtures that have no upstream file.\n\n")
-    lines = []
-    for r in added:
-        rel = r.destination[len(VENDOR) + 1:]
-        note = ""
-        if base.upstream is None:
-            blob = tag_blob(root, PORT_TAG, rel)
-            if blob is not None and blob == blob_id(
-                    read_bytes(root, current_path(root, r))):
-                note = " (equal to v1.16.0)"
-            elif rel != r.source:
-                note = ""
-        else:
-            m = re.search(r"^- `%s`(.*)$" % re.escape(rel), old_md, re.M)
-            note = m.group(1) if m else ""
-        lines.append("- `%s`%s" % (rel, note))
-    md += "\n".join(sorted(lines)) + "\n"
+    md += ("\n## Files written for Beers\n\n"
+           "Beers files that live in this block because vendored files "
+           "include or read them.\n\n")
+    md += "\n".join(sorted(
+        "- `%s`: %s" % (r.destination[len(VENDOR) + 1:],
+                        BEERS_IN_VENDOR[r.source][1])
+        for r in added if r.klass == "W")) + "\n"
+    md += ("\n## Files from v1.16.0\n\n"
+           "Files with no v1.15.1 counterpart, identical to v1.16.0 "
+           "(ported test instances).\n\n")
+    md += "\n".join(sorted(
+        "- `%s`" % r.destination[len(VENDOR) + 1:]
+        for r in added if r.klass == "A")) + "\n"
     removed = removed_upstream(base, rows) if base.upstream is None else None
     if removed is None:
         m = re.search(r"\n## Upstream files not in the tree\n.*", old_md,
@@ -845,7 +938,21 @@ def cmd_records(root, args, written=None):
 
 # ---------------------------------------------------------------- check
 
-INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"](beers/[^">]+)[">]', re.M)
+INCLUDE_RE = re.compile(r'^\s*#\s*include\s*([<"])([^">]+)[">]', re.M)
+# Include roots of the library in either layout, in search order.
+INCLUDE_ROOTS = ("", VENDOR + "/extern", "extern", VENDOR + "/highs",
+                 "highs", VENDOR, FORKED)
+
+
+def resolve_include(root, cur, quote, inc):
+    """Repository path an include reaches, or None (a system header)."""
+    bases = ([posixpath.dirname(cur)] if quote == '"' else []) + \
+        list(INCLUDE_ROOTS)
+    for b in bases:
+        p = posixpath.normpath(posixpath.join(b, inc))
+        if not p.startswith("../") and os.path.isfile(os.path.join(root, p)):
+            return p
+    return None
 
 
 def include_findings(root, rows, done):
@@ -860,10 +967,19 @@ def include_findings(root, rows, done):
             continue
         text = read_bytes(root, cur).decode("latin-1")
         for m in INCLUDE_RE.finditer(text):
-            if (r.source, m.group(1)) in allowed:
-                seen.add((r.source, m.group(1)))
+            inc = m.group(2)
+            hit = resolve_include(root, cur, m.group(1), inc)
+            if inc.startswith("beers/") and not inc.startswith(FORKED + "/"):
+                target = inc
+            elif hit is not None and hit.startswith("beers/") and \
+                    not hit.startswith(FORKED + "/"):
+                target = hit
             else:
-                bad.append("%s includes %s" % (cur, m.group(1)))
+                continue
+            if (r.source, target) in allowed:
+                seen.add((r.source, target))
+            else:
+                bad.append("%s includes %s (%s)" % (cur, inc, target))
     unused = ["%s -> %s" % x for x in sorted(allowed - seen)]
     return bad, unused
 
@@ -897,7 +1013,20 @@ def cmd_check(root, args):
     try:
         base = Base(root, args.upstream)
     except SplitError as e:
+        if args.upstream is not None:
+            raise
+        if args.require_base:
+            for f in failures:
+                print("FAIL: " + f)
+            print("check: skipped, the patch records need the v1.15.1 files "
+                  "(%s)" % e)
+            return 1 if failures else 77
         print("check: patch records not checked (%s)" % e)
+    patched = {PATCH_DIR + "/" + r.upstream + ".diff" for r in rows
+               if r.klass == "P" and r.source in srcs}
+    for p in sorted(present_files(root)):
+        if p.startswith(PATCH_DIR + "/") and p not in patched:
+            failures.append("patch record without a patched file: %s" % p)
     if base is not None:
         n = 0
         for r in vendored_rows(rows):
@@ -919,9 +1048,9 @@ def cmd_check(root, args):
                     failures.append("%s does not match its patch record %s"
                                     % (cur, ppath))
                 n += 1
-            elif r.klass == "A" and base.has(r.source):
-                failures.append("%s is listed as added by the fork but "
-                                "exists in v1.15.1" % cur)
+            elif r.klass in ("A", "W") and base.has(r.source):
+                failures.append("%s is listed as class %s but exists in "
+                                "v1.15.1" % (cur, r.klass))
         md = os.path.join(root, VENDORED_MD)
         rec = parse_whys(open(md).read()) if os.path.exists(md) else {}
         want = {r.upstream for r in vendored_rows(rows)
@@ -1312,6 +1441,9 @@ def main(argv=None):
                     help="move: only the Markdown path rewrite")
     ap.add_argument("--upstream", help="unpacked HiGHS v1.15.1 tree used "
                     "instead of the git tag")
+    ap.add_argument("--require-base", action="store_true",
+                    help="check: exit 77 (skipped) when no v1.15.1 files are "
+                    "available instead of leaving the patch records out")
     args = ap.parse_args(argv)
     root = args.root or os.path.dirname(os.path.dirname(os.path.dirname(
         os.path.abspath(__file__))))

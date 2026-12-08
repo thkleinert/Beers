@@ -61,7 +61,7 @@ beers/app/RunBeers.cpp   (+ beers target, guarded by BUILD_BEERS)
 ```
 
 Includes rewritten `<util/...>` → `"beers/data/..."` to avoid clashing with the fork's
-own `third_party/highs/highs/util/`. Namespace `beers`.
+own `highs/util/`. Namespace `beers`.
 
 ## Checkpoints (fork must compile+link at each)
 
@@ -104,7 +104,7 @@ Never enters the MIP engine's per-node structures.
   `FAST_BUILD` path first. Existing targets untouched beyond appended sources.
 - **Bazel:** add `cc_binary` + fold sources into `:highs`; stub if not in CI, don't delete.
 - **meson:** skip the app for now (library + `highs` app unchanged); TODO note.
-- CTest: port `add_beers_test*` macros into fork `third_party/highs/check/`. The vanilla-vs-fork libhighs
+- CTest: port `add_beers_test*` macros into fork `check/`. The vanilla-vs-fork libhighs
   `LD_LIBRARY_PATH` hazard disappears (fork bin links fork lib directly) — a migration win.
 
 ## Verification
@@ -123,7 +123,7 @@ verifier from `highs_bilevel_solver.cc:216-247`.
 
 ## Risks
 
-1. `third_party/highs/highs/util/` vs bilevel util include clash → rename prefix to `beers/data/` during copy.
+1. `highs/util/` vs bilevel util include clash → rename prefix to `beers/data/` during copy.
 2. Factory double-uses the interface (build + parse) → parse detemplation is the deep step.
 3. Reformulation registers via the same native API the fork's mip patches consume → one repo,
    no ABI boundary; keep the post-solve verifier.

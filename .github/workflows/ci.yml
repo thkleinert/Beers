@@ -71,13 +71,6 @@ jobs:
       - name: Version tag
         run: sh beers/tools/check-version-tag.sh
 
-      # The vendored HiGHS block: the split manifest covers the tree and no
-      # vendored file includes a beers/ header outside the documented
-      # exceptions.  The patch records are checked by ctest
-      # (beers_vendored_split), which has the pristine v1.15.1 tree.
-      - name: Vendored split
-        run: python3 beers/tools/standalone_split.py check
-
       - name: Install ccache
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ccache
 
@@ -109,6 +102,16 @@ jobs:
           -DBEERS_PRISTINE_LP_REFERENCE=ON
           -DCMAKE_C_COMPILER_LAUNCHER=ccache
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+      # The vendored HiGHS block: the split manifest covers the tree, no
+      # vendored file includes a beers/ header outside the documented
+      # exceptions, and every patch record turns the v1.15.1 file into the
+      # vendored one.  The configure step fetched pristine v1.15.1 for the
+      # LP reference build; the check reads it from there.
+      - name: Vendored split
+        run: >
+          python3 beers/tools/standalone_split.py check --require-base
+          --upstream build/_deps/beers_pristine_highs-src
 
       # A bare --parallel is make -j without a limit.  With most of the tree
       # missing from the cache that starts every compiler at once, and a
