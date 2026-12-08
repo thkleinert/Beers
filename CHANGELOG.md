@@ -118,6 +118,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - The four-thread incumbent restart test repeats its run, at most six
   times, until the trigger restarts the asynchronous tree at a pause, instead
   of failing when thread timing lets the pre-phase fire it first (#277).
+- The mechanism tests that pinned one seed of a benchmark run to make
+  their mechanism show test it in a way that does not depend on one seed's
+  tree (#317).
 
 ## beers-v0.4.0 - 2026-12-04
 
