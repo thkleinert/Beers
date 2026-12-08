@@ -89,8 +89,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - At `-j >= 2` the tree workers test the free-memory floor (`mip_min_free_memory`) after
   each plunge and while idle, so a guessed-cutoff sub-MIP call on worker 0 no longer
   holds the memory-limit stop until it returns (#288).
-- A guessed-cutoff sub-MIP call that is in its presolve or root when the tree stops (free-memory
-  floor, time limit, interrupt) ends there, instead of 2-3 s later on mod010 (#325).
+- At `-j >= 2` a guessed-cutoff sub-MIP call whose presolve or complementarity root probe is
+  running when the tree stops (free-memory floor, limits) ends there: within 0.3 s of the floor
+  trip on mod010, against 1.8-1.9 s when the probe ran to its end (#325).
 - Presolve of a restart skips the gcd substitution on an integer equation
   with a single column, a complementarity row the singleton-row rule keeps,
   instead of dividing by zero (2AP05-23 under mip-lp at seed 10) (#279).
