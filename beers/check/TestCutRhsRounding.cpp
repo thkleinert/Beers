@@ -19,7 +19,8 @@
 /// 2. the delivered right-hand side is at or below the reference (valid);
 /// 3. it is the largest double at or below it (nothing given away).
 ///
-/// A last case checks highsRoundCutRhs's direction for both senses.
+/// A last case checks highsRoundCutRhs's direction for both senses, also on
+/// a double-double whose low part exceeds half an ulp of its high part.
 ///
 /// @author  Thomas Kleinert
 
@@ -137,6 +138,17 @@ void directionCase() {
   check(highsRoundCutRhs(exact, HighsCutSense::kGe) == 2.5 &&
             highsRoundCutRhs(exact, HighsCutSense::kLe) == 2.5,
         "highsRoundCutRhs: a double side is returned unchanged");
+  // A value whose low part is not below half an ulp of its high part:
+  // (2^60 + 1) - 2^60 leaves high 0 and low 1, and adding 1e-20 gives high
+  // 1e-20 and low 1, i.e. 1 + 1e-20.  Rounded up it must exceed 1.
+  const HighsCDouble unnormalized =
+      (HighsCDouble(std::ldexp(1.0, 60)) + 1.0) - std::ldexp(1.0, 60) +
+      1e-20;
+  check(highsRoundCutRhs(unnormalized, HighsCutSense::kLe) ==
+                std::nextafter(1.0, kHighsInf) &&
+            highsRoundCutRhs(unnormalized, HighsCutSense::kGe) == 1.0,
+        "highsRoundCutRhs: an unnormalized 1 + 1e-20 rounds up past 1 and "
+        "down to 1");
 }
 
 }  // namespace

@@ -100,10 +100,15 @@ inline void highsSafeDropTinyCoefficientsOverBox(
 /// once: a plain double sum rounds once per term, which near bounds of 1e10
 /// and above cuts off feasible points by more than the feasibility tolerance.
 inline double highsRoundCutRhs(const HighsCDouble& rhs, HighsCutSense sense) {
-  double r = double(rhs);
+  // Arithmetic on HighsCDouble does not keep |lo| below half an ulp of hi,
+  // so renormalize first: then r is the nearest double and the remainder
+  // below carries the sign of rhs - r.
+  HighsCDouble x = rhs;
+  x.renormalize();
+  double r = double(x);
   if (!std::isfinite(r)) return r;
-  // rhs - r is exact (two_sum), so its sign says on which side r lies.
-  const double below = double(rhs - r);
+  // x - r is exact (two_sum), so its sign says on which side r lies.
+  const double below = double(x - r);
   if (sense == HighsCutSense::kGe && below < 0.0)
     r = std::nextafter(r, -kHighsInf);
   else if (sense == HighsCutSense::kLe && below > 0.0)
