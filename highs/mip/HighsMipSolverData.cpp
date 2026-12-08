@@ -7907,17 +7907,19 @@ bool SdTemplateRemapper::composeForm(const std::vector<HighsInt>& idx,
       fail.col = oc;
       return false;
     }
-    const HighsCDouble c_col = c;
-    const HighsCDouble c_dup = pit->second;
     // Proportionality check: c_dup == scale * c_col exactly; the rewrite is
-    // an identity only then.
-    if (!cdoubleIsZero(c_dup - c_col * di.scale)) {
+    // an identity only then.  Both coefficients must be doubles, so the
+    // product is a two-product and the test exact.
+    double c_col = 0.0, c_dup = 0.0;
+    if (!cdoubleToDouble(c, c_col) || !cdoubleToDouble(pit->second, c_dup) ||
+        !cdoubleIsZero(HighsCDouble(c_col) * di.scale - c_dup)) {
       fail.kind = "dup-nonproportional-coeffs";
       fail.col = oc;
       return false;
     }
-    cst += c_col * di.zconst;
-    for (const auto& t : di.zlin) acc[t.first] += c_col * t.second;
+    cst += HighsCDouble(c_col) * di.zconst;
+    for (const auto& t : di.zlin)
+      acc[t.first] += HighsCDouble(c_col) * t.second;
   }
   return true;
 }
