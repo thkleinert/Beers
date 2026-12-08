@@ -1432,19 +1432,27 @@ bool HighsComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
     return false;
   }
 
-  // Normalize by max coefficient to improve LP numerical conditioning.
+  // Normalize for LP numerical conditioning by the power of two that puts
+  // the largest magnitude in [0.5, 1), as the stock cut scaling does: the
+  // scaling is exact, so the side stays exact for the coefficients the cut
+  // carries.  `unit` is the largest magnitude after it (1 when the
+  // coefficients are too small to normalize); the gates below measure
+  // against it, so they read as they would for a largest magnitude of 1.
   double maxc = 0.0;
   for (double v : out.vals) maxc = std::max(maxc, std::abs(v));
+  double unit = 1.0;
   if (maxc > 1e-10) {
-    for (double& v : out.vals) v /= maxc;
-    cut_rhs /= maxc;
+    int exp2 = 0;
+    std::frexp(maxc, &exp2);
+    for (double& v : out.vals) v = std::ldexp(v, -exp2);
+    cut_rhs *= std::ldexp(1.0, -exp2);
+    unit = std::ldexp(maxc, -exp2);
   }
 
-  // Reject numerically unreliable cuts: after normalization the largest
-  // magnitude is 1, so the dynamism is 1 / min |a_j|.
+  // Reject numerically unreliable cuts: the dynamism is unit / min |a_j|.
   double minc = kHighsInf;
   for (double v : out.vals) minc = std::min(minc, std::abs(v));
-  if (minc * kMaxDynamism < 1.0) {
+  if (minc * kMaxDynamism < unit) {
     if (cdiag.enabled) ++cdiag.f_dyn;
     return false;
   }
@@ -1459,7 +1467,7 @@ bool HighsComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
     viol -= out.vals[i] * sol.col_value[out.inds[i]];
     sqnorm += out.vals[i] * out.vals[i];
   }
-  if (double(viol) <= feastol) {
+  if (double(viol) <= feastol * unit) {
     if (cdiag.enabled) ++cdiag.f_viol;
     return false;  // defensive
   }
@@ -1629,14 +1637,19 @@ void HighsComplementarityCuts::collectViolatedPairs(SepCtx& ctx) {
     // there is none for structural columns -- would be skipped.
     const bool s_unit = p_s < 0;
     const bool l_unit = p_l < 0;
+    // An upper bound: the exact difference rounded up, as the row form.
     const double s_res_ub =
         pair.at_upper
             ? (model_lp.col_lower[col_s] <= -kHighsInf
                    ? kHighsInf
-                   : pair.bound_val - model_lp.col_lower[col_s])
+                   : highsRoundCutRhs(HighsCDouble(pair.bound_val) -
+                                          model_lp.col_lower[col_s],
+                                      HighsCutSense::kLe))
             : (model_lp.col_upper[col_s] >= kHighsInf
                    ? kHighsInf
-                   : model_lp.col_upper[col_s] - pair.bound_val);
+                   : highsRoundCutRhs(HighsCDouble(model_lp.col_upper[col_s]) -
+                                          pair.bound_val,
+                                      HighsCutSense::kLe));
     violated.push_back({p_s, p_l, s_val, l_val, s_res_ub,
                         model_lp.col_upper[col_l],
                         pair.at_upper ? -1.0 : 1.0, s_val * l_val, col_s,
