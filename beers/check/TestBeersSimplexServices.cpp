@@ -12,7 +12,6 @@
 #include <string>
 #include <vector>
 
-#include "HCheckConfig.h"
 #include "Highs.h"
 #include "beers/check/BeersTestLp.h"
 #include "beers/lp_iface/BeersSimplex.h"
@@ -25,7 +24,7 @@ namespace {
 const bool dev_run = false;
 
 std::string instance(const std::string& model) {
-  return std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
+  return std::string(BEERS_CHECK_LP_DIR) + "/" + model + ".mps";
 }
 
 void select(Highs& h, const std::string& solver) {

@@ -10,7 +10,6 @@
 #include <string>
 #include <vector>
 
-#include "HCheckConfig.h"
 #include "Highs.h"
 #include "catch.hpp"
 #include "lp_data/HighsSimplex.h"
@@ -178,7 +177,7 @@ void runSequence(const std::string& model, const BeersSimplexEntry entry,
     twin.request.hints = ~0u;
   }
   const std::string file =
-      std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
+      std::string(BEERS_CHECK_LP_DIR) + "/" + model + ".mps";
   twin.both([&](Highs& h) {
     h.setOptionValue("output_flag", false);
     h.setOptionValue("presolve", "off");

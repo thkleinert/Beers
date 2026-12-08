@@ -18,7 +18,6 @@
 #include <string>
 #include <vector>
 
-#include "HCheckConfig.h"
 #include "Highs.h"
 #include "util/HighsUtils.h"
 #include "beers/lp_iface/BeersSimplex.h"
@@ -33,7 +32,7 @@
 namespace {
 
 std::string instance(const std::string& model) {
-  return std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
+  return std::string(BEERS_CHECK_LP_DIR) + "/" + model + ".mps";
 }
 
 const BeersSimplex& engineOf(const Highs& h) {
