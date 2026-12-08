@@ -614,23 +614,8 @@ if(BUILD_BEERS)
             --forbid "^ *Status +Infeasible"
             --attempts 6)
 
-  # A stock restart at the root of a model rebuilt by a pair restart
-  # (issue #279).  On 2AP05-23 at seed 205 the root of the model rebuilt by
-  # the first pair restart finds 40 % of its integer columns inactive and
-  # restarts; its presolve meets a complementarity equation left with one
-  # integer column, which the singleton-row rule keeps and the gcd
-  # substitution of integer equations must skip (without the skip the run
-  # stops on SIGFPE).  -68 is the -r mip-lp optimum (seeds 0 to 23).
-  _beers_test(beers_2AP05-23 "benchmark-interdiction/2AP05-23" 30
-            "_miplp_singleton_compl_restart"
-            --relaxation mip-lp --threads 1 --require-optimal
-            --reference-optimum -68
-            --solver-arg=--seed --solver-arg=205
-            --require "(?s)^.pair-restart. #1 .*inactive integer columns, restarting$.*^.pair-restart. #2 ")
-
   # -r mip-lp is internal (BEERS_ALLOW_MIP_LP, solver_options.md).
   set_tests_properties(
-    beers_2AP05-23_miplp_singleton_compl_restart_highs_bnb
     beers_interKP-400-100-4-3_miplp_restart_policy_highs_bnb
     beers_interKP-400-100-4-3_miplp_restart_policy_off_highs_bnb
     beers_interdiction45-3_miplp_j4_incumbent_check_highs_bnb
@@ -2451,7 +2436,10 @@ if(BUILD_BEERS)
   # Search mechanisms on small constructed pair models
   # (TestMechanismModels.cpp): the model puts the solver into the state the
   # mechanism reacts to before any search, so the cases do not depend on a
-  # seed's tree; each runs seeds 0 to 39.
+  # seed's tree; each runs seeds 0 to 39.  The singleton complementarity
+  # equation case is the guard of issue #279 (a build without the d != 0
+  # skip in rowPresolve stops on SIGFPE at seed 0); its benchmark run
+  # reached the guard only after a pair restart, at 1 of seeds 0 to 39.
   add_executable(beers-test-mechanism-models TestMechanismModels.cpp)
   target_link_libraries(beers-test-mechanism-models PRIVATE ${PROJECT_NAMESPACE}::highs)
   target_include_directories(beers-test-mechanism-models PRIVATE
