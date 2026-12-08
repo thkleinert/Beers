@@ -78,9 +78,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - The complementarity cuts and the strong-duality root rows (aggregated row,
   corners, single-facet projection, McCormick facet sides) sum their
   right-hand sides in double-double with exact bound products and round them
-  once, on the side that keeps the row valid; intersection cuts are scaled by
-  a power of two and the strong-duality link boxes are rounded outward. Their
-  coefficients are still rounded to nearest (#264).
+  once, on the side that keeps the row valid; the aggregated row's side also
+  pays for the rounding of its coefficients, intersection cuts are scaled by a
+  power of two, and the strong-duality link boxes, live and stored, are
+  rounded outward. The coefficients of the intersection, bound-product,
+  corner and projection rows and of the McCormick facets are rounded to
+  nearest (#264).
 - Under `-r mip-lp` at `-j >= 2`, the guessed-cutoff sub-MIP runs on worker 0 only, so no
   pause parks the other workers while a call runs, and a call ends when the tree stops (#278).
 - At `-j >= 2` the tree workers test the free-memory floor (`mip_min_free_memory`) after
