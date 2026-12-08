@@ -32,11 +32,10 @@
 ///         <optimum>, and an Optimal claim must match it; with
 ///         --require-optimal the run must end Optimal.
 ///
-///         The callback is installed on the solver's KKT model (the
-///         reformulation hands it out read-only; the test takes it as
-///         writable).  Under -r mip-lp with integer leader columns the
-///         driver installs no heuristic hook, so the MIP core consults the
-///         callback at every query.
+///         The callback is installed on the solver's KKT model (see the
+///         comment at the cast in main).  Under -r mip-lp with integer
+///         leader columns the driver installs no heuristic hook, so the MIP
+///         core consults the callback at every query.
 // -----------------------------------------------------------------------------
 
 #include <beers/core/kkt_reformulation.h>
@@ -191,6 +190,19 @@ int main(int argc, char** argv) {
       beers::util::FileHandling::get_aux_filename(instance),
       beers::core::RelaxationMode::MIP_LP);
   beers::core::Solver solver(problem);
+  // The reformulation hands its KKT model out read-only, and neither it
+  // nor the solver offers a way to install a user callback, so the test
+  // takes the object as writable for two calls, before solve(): setCallback
+  // stores the function and its data pointer (in the callback record and
+  // in the log options, whose console output it leaves as it is), and
+  // startCallback sets two activity flags.  Nothing else of the object is
+  // written.  The driver installs no user callback of its own on this
+  // model (under -r mip-lp with integer leader columns it builds no
+  // heuristic hook either), so nothing it does reads or overwrites these
+  // fields, and no model data, option or solver state that the build or
+  // the solve depends on changes.  The callback only reads the log lines
+  // and offers the points, which the MIP core certifies like any user
+  // point.
   Highs& model = const_cast<Highs&>(problem.kkt_model());
   check(model.setCallback(callback, &offer) == HighsStatus::kOk,
         "the callback is installed");

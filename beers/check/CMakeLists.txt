@@ -446,9 +446,10 @@ if(BUILD_BEERS)
   # (199 941; the candidate one-opt is off, or it would offer that point
   # one row lower).  Its cutoff resolves none of the 76 open pairs and
   # fixes no column, so the tree is kept: no incumbent trigger, and the
-  # run ends Optimal at 99 941, the -r mip-lp optimum.  Seeds 0 to 39 check
-  # the point at 39 (at seed 33 the tree already holds a better
-  # incumbent).
+  # run ends Optimal at 99 941, the -r mip-lp optimum.  The test runs seed
+  # 0; seeds 0 to 39 check the point at 39, and the test fails at the
+  # other, seed 33, where the tree already holds a better incumbent
+  # (199 808), so the offered point does not reach the check.
   add_executable(beers-test-injected-incumbent TestInjectedIncumbent.cpp
     "${PROJECT_SOURCE_DIR}/beers/app/presets.cpp")
   target_include_directories(beers-test-injected-incumbent PRIVATE
@@ -505,7 +506,9 @@ if(BUILD_BEERS)
   # which closes far more than a quarter of the tree-start gap; the trigger
   # restarts the tree, and the run ends Optimal at 4 562, the -r mip-lp
   # optimum.  The guessed-cutoff sub-MIP is off, so the test sees the
-  # trigger alone.  Seeds 0 to 39 all show it.
+  # trigger alone.  The test runs seed 0; seeds 0 to 39 show the trigger at
+  # 39 and the test fails at the other, seed 16, where the root's restarts
+  # remove every pair before the tree, so no tree round takes the optimum.
   add_test(NAME beers_K5050W12.KNP_miplp_incumbent_restart
     COMMAND beers-test-injected-incumbent
       "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/K5050W12.KNP"
@@ -533,12 +536,18 @@ if(BUILD_BEERS)
   # A refuted guess is not repeated (check_guessed_cutoff_refuted.py): the
   # run starts from the optimum 4 755 (read_solution_file) and without
   # restarts, so the tree keeps its dual bound of about 4 598 past the
-  # second work milestone (200 000 LP iterations, node 178 000 or so).  The
-  # first call guesses about 4 676, below the optimum, and its sub-MIP
+  # second work milestone (200 000 LP iterations, node 178 000 at seed 0).
+  # The first call guesses about 4 676, below the optimum, and its sub-MIP
   # ends Infeasible; the next call must guess halfway between that guess
   # and the cutoff (about 4 715.6), not halfway from the dual bound (about
-  # 4 676.5 again).  Seeds 0 to 39 show it at 38: at seeds 12 and 15 the
-  # root closes the gap under the optimum's cutoff before the first call.
+  # 4 676.5 again), and no call may guess a refuted value.  The tree does
+  # not prove the optimum without restarts, and with them the run closes
+  # before the first milestone, so the run stops at a node limit: its
+  # primal bound there must be the optimum 4 755, and it must not claim
+  # Infeasible.  The test runs seed 0 (about 60 s); seeds 0 to 39 show the
+  # mechanism at 38, and the test fails at the other two, seeds 12 and 15,
+  # where the root closes the gap under the optimum's cutoff before the
+  # first call.
   add_test(NAME beers_interKP-400-100-4-4_miplp_guessed_cutoff_refuted_highs_bnb
     COMMAND ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/check_guessed_cutoff_refuted.py"
@@ -552,6 +561,8 @@ if(BUILD_BEERS)
       --solver-arg=--highs-option --solver-arg=mip_allow_restart=false
       --solver-arg=--highs-option --solver-arg=mip_max_nodes=210000
       --require "^MIP start solution is feasible, objective value is 4755$")
+  set_tests_properties(beers_interKP-400-100-4-4_miplp_guessed_cutoff_refuted_highs_bnb
+    PROPERTIES TIMEOUT 300)
   # Its controls: with bilevel_guessed_cutoff_submip off, and under the
   # literature preset (which sets it off), the same run makes no call.  Both
   # node limits take the run past the first work milestone (50 000 LP

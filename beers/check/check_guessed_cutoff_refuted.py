@@ -18,7 +18,12 @@ objective unit below its ub_before U2: G2 in [G1 + (U2 - 1 - G1) / 2,
 G1 + (U2 - G1) / 2], within a relative 1e-6.  The dual bound L2 at that
 call must lie far enough below G1 that a guess from L2 (the rule without
 the refuted guess, L2 + (U2 - L2) / 2) falls outside that interval, so the
-check tells the two rules apart.
+check tells the two rules apart.  No call may guess a value an earlier
+call refuted.
+
+The run may stop at a limit; its primal bound must then equal
+--reference-optimum (the run starts from that point, so it is the
+incumbent at every call).
 """
 import os
 import re
@@ -35,6 +40,13 @@ CALL = re.compile(
 def check_refuted(output):
     calls = [(float(m.group(1)), float(m.group(2)), float(m.group(3)),
               m.group(5) is not None) for m in CALL.finditer(output)]
+    for k, (g, _, u, refuted) in enumerate(calls):
+        if not refuted:
+            continue
+        for g_later, _, _, _ in calls[k + 1:]:
+            if abs(g_later - g) <= 1e-6 * max(1.0, abs(u)):
+                print(f"FAIL: a later call guesses the refuted value {g:.10g}")
+                return 1
     for k in range(len(calls) - 1):
         g1, _, _, refuted = calls[k]
         if not refuted:
@@ -68,6 +80,17 @@ def main():
         args.relaxation, branching_rule=args.branching_rule,
         threads=args.threads, extra_args=args.solver_arg)
     if ckb.check_run(args, output, returncode) != 0:
+        sys.exit(1)
+    primal = ckb.parse_output(output).get("objective", "")
+    ref = args.reference_optimum
+    try:
+        primal_ok = (ref is not None and
+                     abs(float(primal) - ref) <= 1e-6 * max(1.0, abs(ref)))
+    except ValueError:
+        primal_ok = False
+    if not primal_ok:
+        print(f"FAIL: primal bound {primal!r} at the stop is not the "
+              f"reference optimum {ref}")
         sys.exit(1)
     missing = [p for p in args.require
                if not re.search(p, output, re.MULTILINE)]
