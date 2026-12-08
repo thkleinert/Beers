@@ -133,7 +133,10 @@ inline bool highsRoundCoefficientOverBox(HighsCDouble exact, double lower,
                                          double& coef, HighsCDouble& side) {
   exact.renormalize();
   double a = double(exact);
+  // Renormalized, the residual's low word is below half an ulp of its high
+  // word, so resid * bound below is exact in double-double.
   HighsCDouble resid = exact - a;
+  resid.renormalize();
   double d = double(resid);
   if (d == 0.0) {
     coef = a;
@@ -148,6 +151,7 @@ inline bool highsRoundCoefficientOverBox(HighsCDouble exact, double lower,
   if (std::abs(bound) >= kHighsInf) {
     a = std::nextafter(a, d > 0 ? kHighsInf : -kHighsInf);
     resid = exact - a;
+    resid.renormalize();
     bound = payingBound(double(resid));
     if (std::abs(bound) >= kHighsInf) return false;
   }
