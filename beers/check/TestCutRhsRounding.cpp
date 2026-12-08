@@ -19,6 +19,10 @@
 /// 2. the delivered right-hand side is at or below the reference (valid);
 /// 3. it is the largest double at or below it (nothing given away).
 ///
+/// A third case aggregates rows on two columns whose aggregated coefficients
+/// are not doubles: the row must hold at the point where every row is tight,
+/// so the coefficients' rounding is paid for on the side.
+///
 /// A last case checks highsRoundCutRhs's direction for both senses, also on
 /// a double-double whose low part exceeds half an ulp of its high part.
 ///
@@ -105,6 +109,68 @@ void aggregationCase() {
         "tolerance");
 }
 
+// Aggregation onto two columns: rows  v_r x_c >= v_r * t_c  (exact sides,
+// t_0 = 2^33, t_1 = -2^33), all tight at x = t.  Neither aggregated
+// coefficient sum_r y_r v_r is a double; rounded to nearest, x_0's lands
+// below its exact sum and x_1's above, and the two large side terms
+// cancel, so with the side taken from the block sides alone (rounded down)
+// the row would cut off the tight point by about 7.6e-6.  The side must
+// pay for the coefficients' rounding over the box [-2^34, 2^34].
+void aggregationCoefficientCase() {
+  const double t = std::ldexp(1.0, 33);
+  const std::vector<HighsInt> col = {0, 0, 0, 1, 1, 1};
+  const std::vector<double> tight = {t, -t};
+  const std::vector<double> coefs = {2.3934, 2.2177, 2.9089,
+                                     2.4388, 2.7707, 2.8869};
+  const std::vector<double> duals = {0.771, 0.63, 0.376, 0.311, 0.79, 0.48};
+  const HighsInt n = (HighsInt)coefs.size();
+  std::vector<std::vector<HighsInt>> idx(n);
+  std::vector<std::vector<double>> val(n);
+  std::vector<double> lo(n), up(n, kHighsInf);
+  HighsCDouble exact_coef[2] = {0.0, 0.0};
+  HighsCDouble side = 0.0;
+  for (HighsInt r = 0; r < n; ++r) {
+    idx[r] = {col[r]};
+    val[r] = {coefs[r]};
+    lo[r] = coefs[r] * tight[col[r]];  // exact: t is a power of two
+    exact_coef[col[r]] += HighsCDouble(duals[r]) * coefs[r];
+    side += HighsCDouble(duals[r]) * lo[r];
+  }
+  const double side_down = highsRoundCutRhs(side, HighsCutSense::kGe);
+  HighsCDouble nearest_act = 0.0;
+  for (int c = 0; c < 2; ++c)
+    nearest_act += HighsCDouble(double(exact_coef[c])) * tight[c];
+  char what[200];
+  std::snprintf(what, sizeof(what),
+                "aggregated coefficients: nearest doubles and the block "
+                "sides cut the tight point off by %.3g",
+                double(side_down - nearest_act));
+  check(double(side_down - nearest_act) >
+            HighsOptions().mip_feasibility_tolerance,
+        what);
+  const std::vector<double> box_lower(2, -std::ldexp(1.0, 34)),
+      box_upper(2, std::ldexp(1.0, 34));
+  HighsLogOptions log_options;
+  std::vector<HighsInt> inds;
+  std::vector<double> vals;
+  double rhs = 0.0;
+  const bool ok = sdAggregateExtendedFormulationRow(
+      log_options, idx, val, lo, up, /*ncol0=*/2, /*nl=*/0, /*nrow_base=*/0,
+      duals, box_lower, box_upper, HighsOptions().mip_feasibility_tolerance,
+      inds, vals, rhs);
+  check(ok && inds.size() == 2, "aggregated coefficients: row over x_0, x_1");
+  if (!ok || inds.size() != 2) return;
+  HighsCDouble act = 0.0;
+  for (size_t k = 0; k < inds.size(); ++k)
+    act += HighsCDouble(vals[k]) * tight[inds[k]];
+  const double margin = double(act - rhs);
+  std::snprintf(what, sizeof(what),
+                "aggregated coefficients: the delivered row holds at the "
+                "tight point (margin %.3g)",
+                margin);
+  check(margin >= 0.0, what);
+}
+
 // Single-facet projection: the side is -base_const - sum_p up_p.
 void projectionCase() {
   const std::vector<HighsInt> base_index = {0};
@@ -155,6 +221,7 @@ void directionCase() {
 
 int main() {
   aggregationCase();
+  aggregationCoefficientCase();
   projectionCase();
   directionCase();
   std::printf("%s\n", g_failures ? "FAILED" : "PASS");

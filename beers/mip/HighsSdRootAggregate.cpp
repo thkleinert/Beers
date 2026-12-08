@@ -169,9 +169,9 @@ bool sdAggregateBlock(const HighsLogOptions& log_options,
                       double max_drop_shift, std::vector<HighsInt>& inds,
                       std::vector<double>& vals, double& rhs) {
   // The coefficients and sum_r y_r * side_r in double-double with exact
-  // products: each coefficient is rounded once, to nearest, and the side
-  // once, down, at the end; a double sum over large sides loses the row's
-  // validity.
+  // products; each coefficient is rounded once with its residual charged to
+  // the side (below), and the side is rounded down once at the end: a double
+  // sum over large sides loses the row's validity.
   std::vector<HighsCDouble> agg(ncol0 + nl, HighsCDouble(0.0));
   HighsCDouble exact_rhs = 0.0;
   for (size_t r = 0; r < block.size(); ++r) {
@@ -204,10 +204,35 @@ bool sdAggregateBlock(const HighsLogOptions& log_options,
                    double(agg[c]));
       return false;
     }
+  // Each coefficient is rounded to a double a_c and the rounding residual
+  // d_c = agg_c - a_c is paid for on the side: sum_c a_c x_c >= rhs -
+  // sum_c max_box(d_c x_c), the maximum taken at the upper bound for d_c > 0
+  // and at the lower bound for d_c < 0.  When that bound is infinite the
+  // coefficient is rounded the other way, so the residual changes sign and
+  // the other bound pays.  A column free on both sides cannot pay: its
+  // coefficient keeps the nearest double uncharged (an error of at most half
+  // an ulp of a_c times |x_c|).
   inds.clear();
   vals.clear();
   for (HighsInt c = 0; c < ncol0; ++c) {
-    const double a = double(agg[c]);
+    HighsCDouble exact = agg[c];
+    exact.renormalize();
+    double a = double(exact);
+    HighsCDouble resid = exact - a;
+    double d = double(resid);
+    if (d != 0.0) {
+      double bound = d > 0 ? box_upper[c] : box_lower[c];
+      if (std::abs(bound) >= kHighsInf) {
+        const double other = std::nextafter(a, d > 0 ? kHighsInf : -kHighsInf);
+        const double other_bound = d > 0 ? box_lower[c] : box_upper[c];
+        if (std::abs(other_bound) < kHighsInf) {
+          a = other;
+          resid = exact - a;
+          bound = other_bound;
+        }
+      }
+      if (std::abs(bound) < kHighsInf) exact_rhs -= resid * bound;
+    }
     if (a != 0.0) {
       inds.push_back(c);
       vals.push_back(a);
