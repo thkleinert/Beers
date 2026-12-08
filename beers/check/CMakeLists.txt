@@ -439,32 +439,32 @@ if(BUILD_BEERS)
             --require "^.pair-restart. #2 "
             --forbid  "incumbent trigger")
   # The incumbent trigger without a restart (issue #271): on
-  # general20-20-20-20-20-2 at seed 2 the second stock rebuild is unchanged
-  # (the stall flag is set), and the tree finds an incumbent at node 14 652.
+  # general20-20-20-20-20-2 at seed 11 the second stock rebuild is unchanged
+  # (the stall flag is set), and the tree finds an incumbent at node 8 868.
   # Its cutoff resolves none of the 76 open pairs and the global domain has
   # tightened no column bound, so the tree is kept: no incumbent trigger,
   # the run ends Optimal at 99 941, the -r mip-lp optimum (seeds 0 to 39),
-  # in about 57 000 nodes.
+  # in about 40 000 nodes.
   _beers_test(beers_general20-20-20-20-20-2 "benchmark-interdiction/general20-20-20-20-20-2" 60
             "_miplp_incumbent_check"
             --relaxation mip-lp --threads 1 --require-optimal
             --reference-optimum 99941
-            --solver-arg=--seed --solver-arg=2
+            --solver-arg=--seed --solver-arg=11
             --require "(?s)[(]unchanged[)]$.*^.pair-restart. incumbent check at node [0-9]+: (?-s:.*), 0 of 76 open pairs resolved, 0 of them by the probe pass under the cutoff(?-s:.*) no restart$"
             --forbid  "incumbent trigger")
   # A check that keeps the tree on pairs its probe pass resolves, then the
   # stale stall flag (issue #271): weish11.dat-50 (vendored from BOBILib) at
-  # seed 6.  After an unchanged rebuild the incumbent at node 13 665
-  # resolves 3 of the 79 open pairs, all of them only by the check's probe
+  # seed 30.  After an unchanged rebuild the incumbent at node 47 659
+  # resolves 5 of the 79 open pairs, all of them only by the check's probe
   # pass, under a tenth: the tree is kept and takes the pass's column
-  # decisions.  With them 23 of the 201 column bounds are tighter than the
+  # decisions.  With them 24 of the 201 column bounds are tighter than the
   # model's, so the next incumbent restarts without a check, and the run
   # ends Optimal at 595.905882353, the -r mip-lp optimum (seeds 0 to 31).
   _beers_test(beers_weish11.dat-50 "benchmark-interdiction/weish11.dat-50" 60
             "_miplp_incumbent_check_probe"
             --relaxation mip-lp --threads 1 --require-optimal
             --reference-optimum 595.905882353
-            --solver-arg=--seed --solver-arg=6
+            --solver-arg=--seed --solver-arg=30
             --require "(?s)[(]unchanged[)]$.*^.pair-restart. incumbent check at node [0-9]+: (?-s:.*), [1-9][0-9]* of [0-9]+ open pairs resolved, [1-9][0-9]* of them by the probe pass under the cutoff(?-s:.*) no restart$.*^.pair-restart. incumbent trigger at node [0-9]+: (?-s:.*), no check: [0-9]+ of [0-9]+ columns tightened since the unchanged rebuild$")
   # The same check at a pause of the asynchronous tree (four threads), on
   # interdiction45-3 at seed 5 (TestAsyncTreeIncumbentCheck.cpp): the three
@@ -484,15 +484,15 @@ if(BUILD_BEERS)
     COMMAND beers-test-async-tree-incumbent-check
       "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/interdiction45-3"
       5 40000 558.691176471)
-  # The incumbent trigger on a mip-lp run that solves: K5050W12.KNP at seed 1
-  # fires it once and ends Optimal at 4562, the -r mip-lp optimum (seed 0,
+  # The incumbent trigger on a mip-lp run that solves: K5050W12.KNP at seed 17
+  # fires it once and ends Optimal at 4562, the -r mip-lp optimum (seed 1,
   # where it does not fire, and the option off give the same value).  The
   # guessed-cutoff sub-MIP is off, so the test sees the trigger alone.
   _beers_test(beers_K5050W12.KNP "benchmark-interdiction/K5050W12.KNP" 60
             "_miplp_incumbent_restart"
             --relaxation mip-lp --threads 1 --require-optimal
             --reference-optimum 4562
-            --solver-arg=--seed --solver-arg=1
+            --solver-arg=--seed --solver-arg=17
             --solver-arg=-o --solver-arg=bilevel_guessed_cutoff_submip=off
             --require "^.pair-restart. incumbent trigger at node ")
   # The guessed-cutoff sub-MIP (runGuessedCutoffSubMip, heuristics.md): on
@@ -1887,6 +1887,10 @@ if(BUILD_BEERS)
   # aggregation and the single-facet projection) are rounded once, down for
   # a >= row: at or below the exact sum, and the largest such double
   # (TestCutRhsRounding.cpp, hand-made rows on sides of 1e10 to 1e16).
+  # Coefficients that are not doubles are paid for on the side over the
+  # column box, rounded the other way where the paying bound is infinite,
+  # and leave no row on a free column; the closed-form dual bound is at or
+  # above its exact quotient.
   add_executable(beers-test-cut-rhs-rounding TestCutRhsRounding.cpp)
   target_link_libraries(beers-test-cut-rhs-rounding PRIVATE
     ${PROJECT_NAMESPACE}::highs)
