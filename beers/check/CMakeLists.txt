@@ -464,7 +464,7 @@ if(BUILD_BEERS)
       unchanged 0 100000 99941 --require-optimal
       -o bilevel_candidate_one_opt=off
       "[(]unchanged[)]$"
-      "^\\[test\\] point offered"
+      "^\\[test\\] point 1 offered"
       "^\\[pair-restart\\] incumbent check at node [0-9]+: incumbent 199941, .*, 0 of 76 open pairs resolved, 0 of them by the probe pass under the cutoff.* no restart$"
       "!incumbent trigger")
   # A check that keeps the tree on pairs its probe pass resolves, then the
@@ -525,19 +525,28 @@ if(BUILD_BEERS)
             --solver-arg=--seed --solver-arg=3
             --solver-arg=--highs-option --solver-arg=mip_max_nodes=50000
             --require "(?s)[(]unchanged[)]$.*^.pair-restart. guessed-cutoff check at node [0-9]+: incumbent 4755, the probe proves no better solution. tree closed$")
-  # A refuted guess is not repeated: at seed 98 the first call guesses
-  # 4 595.2, below the optimum 4 755, and its sub-MIP ends Infeasible.  The
-  # incumbent and the dual bound stay where they are, and the next call
-  # guesses halfway between the refuted guess and the cutoff 5 728
-  # (5 161.6), finds 4 755, and the check closes the tree in about 29 000
-  # nodes.
-  _beers_test(beers_interKP-400-100-4-4 "benchmark-interdiction/interKP-400-100-4-4" 120
-            "_miplp_guessed_cutoff_refuted"
-            --relaxation mip-lp --threads 1 --require-optimal
-            --reference-optimum 4755
-            --solver-arg=--seed --solver-arg=98 --solver-arg=-V
-            --solver-arg=--highs-option --solver-arg=mip_max_nodes=100000
-            --require "(?s)^.guessed-cutoff. [^\n]* infeasible$.*^.guessed-cutoff. [^\n]* ub_after 4755 ")
+  # A refuted guess is not repeated (check_guessed_cutoff_refuted.py): the
+  # run starts from the optimum 4 755 (read_solution_file) and without
+  # restarts, so the tree keeps its dual bound of about 4 598 past the
+  # second work milestone (200 000 LP iterations, node 178 000 or so).  The
+  # first call guesses about 4 676, below the optimum, and its sub-MIP
+  # ends Infeasible; the next call must guess halfway between that guess
+  # and the cutoff (about 4 715.6), not halfway from the dual bound (about
+  # 4 676.5 again).  Seeds 0 to 39 show it at 38: at seeds 12 and 15 the
+  # root closes the gap under the optimum's cutoff before the first call.
+  add_test(NAME beers_interKP-400-100-4-4_miplp_guessed_cutoff_refuted_highs_bnb
+    COMMAND ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/check_guessed_cutoff_refuted.py"
+      --kkt-solver "$<TARGET_FILE:beers>"
+      --instance "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/interKP-400-100-4-4"
+      --time-limit 240 --relaxation mip-lp --threads 1
+      --reference-optimum 4755
+      --solver-arg=--seed --solver-arg=0 --solver-arg=-V
+      --solver-arg=-o
+      --solver-arg=read_solution_file=${BEERS_INSTANCE_ROOT}/points/interKP-400-100-4-4_optimum.sol
+      --solver-arg=--highs-option --solver-arg=mip_allow_restart=false
+      --solver-arg=--highs-option --solver-arg=mip_max_nodes=210000
+      --require "^MIP start solution is feasible, objective value is 4755$")
   # Its controls: with bilevel_guessed_cutoff_submip off, and under the
   # literature preset (which sets it off), the same run makes no call.  Both
   # node limits take the run past the first work milestone (50 000 LP
@@ -575,7 +584,7 @@ if(BUILD_BEERS)
       "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-20-20-20-2"
       "${BEERS_CHECK_POINTS}/general20-20-20-20-20-2_two_relaxed_rows.sol"
       tree 0 100000 99941 --require-optimal
-      "^\\[test\\] point offered"
+      "^\\[test\\] point 1 offered"
       "^\\[one-opt\\] objective 199941 -> 99941 at node ")
   foreach(_ctl off literature)
     if(_ctl STREQUAL "off")
@@ -588,7 +597,7 @@ if(BUILD_BEERS)
         "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-20-20-20-2"
         "${BEERS_CHECK_POINTS}/general20-20-20-20-20-2_two_relaxed_rows.sol"
         tree 0 20000 99941 ${_ctl_args}
-        "^\\[test\\] point offered"
+        "^\\[test\\] point 1 offered"
         "!one-opt")
   endforeach()
 

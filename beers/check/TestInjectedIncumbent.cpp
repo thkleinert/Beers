@@ -1,31 +1,36 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The restart rules of a pair model with integer columns
-///         (restart_policy.md, issues #87 and #271) on an incumbent the test
-///         hands the tree at a set moment, so they do not wait for a seed's
-///         tree to find one.
+///         (restart_policy.md, issues #87 and #271) and the candidate
+///         one-opt on incumbents the test hands the tree at set moments, so
+///         they do not wait for a seed's tree to find one.
 ///
-///         beers-test-injected-incumbent <instance> <solution file> <when>
-///             <seed> <node limit> <optimum> [--require-optimal]
+///         beers-test-injected-incumbent <instance> <solution file>[,...]
+///             <when> <seed> <node limit> <optimum> [--require-optimal]
 ///             [--preset <name>] [-o <option>=<value>]... <pattern>...
 ///
 ///         The solve is the solver's own (-r mip-lp, one thread, the -V
-///         lines), with the settings of --preset (beers/app/presets.cpp)
-///         in front of the -o ones, as the binary applies them.  The test offers the point in <solution file> (a
-///         solution_file the solver wrote, every column of the KKT model)
-///         once, through the MIP user-solution callback at the top of a tree
-///         round, which certifies it like any user point:
-///          - when = unchanged: at the first round after a rebuild came back
-///            unchanged (the stall flag; the log line ends "(unchanged)");
-///          - when = tree: at the first round of the tree.
-///         A seed then changes only what the tree holds at that moment, not
-///         whether a better incumbent arrives.  Each <pattern> must match a
-///         line of the log (std::regex_search), in the given order; the
-///         offer itself logs "[test] point offered".  A pattern written
-///         !<pattern> must match no line.  The run must not
-///         claim Infeasible, no incumbent may beat <optimum>, and an Optimal
-///         claim must match it; with --require-optimal the run must end
-///         Optimal.
+///         lines), with the settings of --preset (beers/app/presets.cpp) in
+///         front of the -o ones, as the binary applies them.  Each solution
+///         file is one the solver wrote (solution_file: every column of the
+///         KKT model).  The test offers their points in turn through the MIP
+///         user-solution callback at the top of a tree round, which
+///         certifies each like any user point:
+///          - when = unchanged: the first point at the first round after a
+///            rebuild came back unchanged (the stall flag; the log line
+///            ends "(unchanged)");
+///          - when = tree: the first point at the first round of the tree;
+///         each further point at the first round after a restart rule has
+///         answered the one before (a log line "[pair-restart] incumbent").
+///         A seed then changes only what the tree holds at those moments,
+///         not whether a better incumbent arrives.  Each offer logs
+///         "[test] point <k> offered".
+///
+///         Each <pattern> must match a line of the log (std::regex_search),
+///         in the given order; a pattern written !<pattern> must match no
+///         line.  The run must not claim Infeasible, no incumbent may beat
+///         <optimum>, and an Optimal claim must match it; with
+///         --require-optimal the run must end Optimal.
 ///
 ///         The callback is installed on the solver's KKT model (the
 ///         reformulation hands it out read-only; the test takes it as
@@ -81,10 +86,14 @@ std::vector<double> readColumns(const std::string& path) {
 }
 
 struct Offer {
-  std::vector<double> point;
+  // The points, offered in this order.
+  std::vector<std::vector<double>> points;
   bool after_unchanged = true;
   bool unchanged = false;
-  int offers = 0;
+  // A restart rule has answered the last point offered (a log line
+  // "[pair-restart] incumbent ..."), so the next one may follow.
+  bool answered = true;
+  size_t offers = 0;
 };
 
 void callback(int type, const std::string& message,
@@ -94,19 +103,23 @@ void callback(int type, const std::string& message,
   if (type == kCallbackLogging) {
     if (message.find("(unchanged)") != std::string::npos)
       offer.unchanged = true;
+    if (offer.offers > 0 &&
+        message.find("[pair-restart] incumbent ") != std::string::npos)
+      offer.answered = true;
     return;
   }
-  if (type != kCallbackMipUserSolution || offer.offers > 0 ||
+  if (type != kCallbackMipUserSolution ||
+      offer.offers == offer.points.size() || !offer.answered ||
       out->external_solution_query_origin !=
           kExternalMipSolutionQueryOriginBeforeDive ||
       (offer.after_unchanged && !offer.unchanged))
     return;
-  ++offer.offers;
   in->user_has_solution = true;
-  in->user_solution = offer.point;
-  std::printf("[test] point offered at the top of a tree round, incumbent "
-              "%.10g\n",
-              out->mip_primal_bound);
+  in->user_solution = offer.points[offer.offers++];
+  offer.answered = false;
+  std::printf("[test] point %zu offered at the top of a tree round, "
+              "incumbent %.10g\n",
+              offer.offers, out->mip_primal_bound);
 }
 }  // namespace
 
@@ -121,7 +134,12 @@ int main(int argc, char** argv) {
   }
   const std::string instance = argv[1];
   Offer offer;
-  offer.point = readColumns(argv[2]);
+  {
+    std::istringstream files(argv[2]);
+    std::string file;
+    while (std::getline(files, file, ','))
+      offer.points.push_back(readColumns(file));
+  }
   const std::string when = argv[3];
   offer.after_unchanged = when == "unchanged";
   check(when == "unchanged" || when == "tree", "<when> is unchanged or tree");
@@ -204,11 +222,14 @@ int main(int argc, char** argv) {
   std::remove(path);
   const std::string out = buf.str();
 
-  check((HighsInt)offer.point.size() == model.getNumCol(),
-        "the solution file holds every column of the KKT model (" +
-            std::to_string(offer.point.size()) + " of " +
-            std::to_string(model.getNumCol()) + ")");
-  check(offer.offers == 1, "the point was offered");
+  for (const auto& point : offer.points)
+    check((HighsInt)point.size() == model.getNumCol(),
+          "the solution file holds every column of the KKT model (" +
+              std::to_string(point.size()) + " of " +
+              std::to_string(model.getNumCol()) + ")");
+  check(offer.offers == offer.points.size(),
+        "every point was offered (" + std::to_string(offer.offers) + " of " +
+            std::to_string(offer.points.size()) + ")");
 
   // The patterns, in order, each on a line after the previous one's.
   std::istringstream lines(out);
