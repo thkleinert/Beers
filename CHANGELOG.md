@@ -70,13 +70,22 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- A start solution given through `read_solution_file` no longer crashes a
+  bilevel solve: a complete point that satisfies the bounds, rows and
+  integrality is the MIP start, judged on the pairs as well; any other point
+  is reported as not used instead of being completed by fixing its discrete
+  columns and solving the rest as an LP, which with pairs it is not (#273).
 - The complementarity cuts and the strong-duality root rows (aggregated row,
   corners, single-facet projection, McCormick facet sides) sum their
   right-hand sides in double-double with exact bound products and round once,
   on the side that keeps the row valid, so large bounds no longer let
   rounding cut off feasible points (#264).
+||||||| a265e3ff04
 - Under `-r mip-lp` at `-j >= 2`, the guessed-cutoff sub-MIP runs on worker 0 only, so no
   pause parks the other workers while a call runs, and a call ends when the tree stops (#278).
+- At `-j >= 2` the tree workers test the free-memory floor (`mip_min_free_memory`) after
+  each plunge and while idle, so a guessed-cutoff sub-MIP call on worker 0 no longer
+  holds the memory-limit stop until it returns (#288).
 - Presolve of a restart skips the gcd substitution on an integer equation
   with a single column, a complementarity row the singleton-row rule keeps,
   instead of dividing by zero (2AP05-23 under mip-lp at seed 10) (#279).
@@ -100,6 +109,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - The tests that require the parallel tree to fan out run on instances whose
   trees always reach a second worker at two and four threads, also on a
   loaded machine (#258).
+- The four-thread incumbent check test on interdiction45-3 holds the three
+  other scheduler threads, so worker 0 processes every node of the
+  four-worker asynchronous tree, and the check at a pause no longer depends
+  on thread timing; the run is no longer repeated (#299).
 - The four-thread incumbent restart test repeats its run, at most six
   times, until the trigger restarts the asynchronous tree at a pause, instead
   of failing when thread timing lets the pre-phase fire it first (#277).

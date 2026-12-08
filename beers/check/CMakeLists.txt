@@ -466,24 +466,24 @@ if(BUILD_BEERS)
             --reference-optimum 595.905882353
             --solver-arg=--seed --solver-arg=14
             --require "(?s)[(]unchanged[)]$.*^.pair-restart. incumbent check at node [0-9]+: (?-s:.*), [1-9][0-9]* of [0-9]+ open pairs resolved, [1-9][0-9]* of them by the probe pass under the cutoff(?-s:.*) no restart$.*^.pair-restart. incumbent trigger at node [0-9]+: (?-s:.*), no check: [0-9]+ of [0-9]+ columns tightened since the unchanged rebuild$")
-  # The same check at a pause of the asynchronous tree (four threads): on
-  # interdiction45-3 the stock rebuilds come back unchanged early, and the
-  # incumbents the fanned-out tree finds resolve 0-3 of the 64-67 open
-  # pairs, so the tree is kept (issue #271; on 12 of 15 seeds at -j 4).
-  # Whether the first such incumbent arrives at a pause or in the
-  # single-worker pre-phase depends on thread timing, so the run is
-  # repeated, at most six times, until one shows a check at a pause.  An
+  # The same check at a pause of the asynchronous tree (four threads), on
+  # interdiction45-3 at seed 1 (TestAsyncTreeIncumbentCheck.cpp): the three
+  # other scheduler threads are held by the test, so worker 0 processes
+  # every node of the four-worker tree, and the run does not depend on
+  # thread timing.  The fourth stock rebuild comes back unchanged (node
+  # 9 926), and the incumbents from node 20 802 on resolve 0-2 of the 66
+  # open pairs, so the tree is kept at the pauses that check them.  An
   # Optimal claim must match 558.691176471, the -r mip-lp optimum; the node
-  # limit ends a run well after the checks (they come at 22 000-86 000
-  # nodes).
-  _beers_test(beers_interdiction45-3 "benchmark-interdiction/interdiction45-3" 60
-            "_miplp_j4_incumbent_check"
-            --relaxation mip-lp --threads 4 --reference-optimum 558.691176471
-            --solver-arg=--parallel-tree
-            --solver-arg=--highs-option --solver-arg=mip_max_nodes=200000
-            --require "^.pair-restart. incumbent check at node [0-9]+ at a pause: (?-s:.*) no restart$"
-            --forbid "^ *Status +Infeasible"
-            --attempts 6)
+  # limit ends the run after the first checks (about 11 s in a release
+  # build).
+  add_executable(beers-test-async-tree-incumbent-check TestAsyncTreeIncumbentCheck.cpp)
+  target_link_libraries(beers-test-async-tree-incumbent-check PRIVATE ${PROJECT_NAMESPACE}::highs)
+  target_compile_features(beers-test-async-tree-incumbent-check PRIVATE cxx_std_17)
+  set_target_properties(beers-test-async-tree-incumbent-check PROPERTIES UNITY_BUILD OFF)
+  add_test(NAME beers_interdiction45-3_miplp_j4_incumbent_check_highs_bnb
+    COMMAND beers-test-async-tree-incumbent-check
+      "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/interdiction45-3"
+      1 40000 558.691176471)
   # The incumbent trigger on a mip-lp run that solves: K5050W12.KNP at seed 1
   # fires it once and ends Optimal at 4562, the -r mip-lp optimum (seed 0,
   # where it does not fire, and the option off give the same value).  The
@@ -690,6 +690,18 @@ if(BUILD_BEERS)
       beers_exp-1-500-5-5_0_100_miplp_restart_pools_s${_seed}_highs_bnb
       PROPERTIES ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")
   endforeach()
+
+  # A start solution through read_solution_file (Highs::
+  # completeSolutionFromDiscreteAssignment): the solver's own optimal point,
+  # read back, is a feasible MIP start under -r lp-lp and -r mip-lp; a point
+  # outside its bounds is not completed (the rest would be a model with
+  # pairs, not an LP) and is reported as not used.
+  add_test(NAME beers_start_solution_file
+    COMMAND ${Python3_EXECUTABLE}
+      "${CMAKE_CURRENT_SOURCE_DIR}/check_start_solution_file.py"
+      "$<TARGET_FILE:beers>"
+      "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/hp1.dat-100"
+      "${CMAKE_CURRENT_BINARY_DIR}/start_solution_file")
 
   # The relaxation gate (KktReformulation::mip_lp_allowed): -r mip-lp
   # without BEERS_ALLOW_MIP_LP is a usage error before the instance load;
@@ -1106,6 +1118,23 @@ if(BUILD_BEERS)
            COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_async_tree_memory.py"
                    "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}")
   set_tests_properties(beers_async_tree_memory PROPERTIES TIMEOUT 600 PROCESSORS 2)
+
+  # The free-memory floor ends a running guessed-cutoff sub-MIP call in the
+  # asynchronous tree (issue #288): the workers test the floor at each pass
+  # of their loop, and their stop ends the call through the tree's stop
+  # flag.  rss_ballast (LD_PRELOAD) raises the solver's resident
+  # set past the floor's 1 GB gate when the script sees the call start.
+  # PROCESSORS 4: the -j 4 run keeps four threads busy, so ctest runs it
+  # alone on a smaller machine.  The memory probe reads /proc: Linux only.
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_library(beers_rss_ballast MODULE rss_ballast.cpp)
+    target_link_libraries(beers_rss_ballast PRIVATE Threads::Threads)
+    add_test(NAME beers_floor_during_submip
+             COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
+                     "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
+                     "$<TARGET_FILE:beers_rss_ballast>")
+    set_tests_properties(beers_floor_during_submip PROPERTIES TIMEOUT 600 PROCESSORS 4)
+  endif()
 
   # The heuristic hook's node call point under the parallel tree (issue
   # #102; parallel_tree_search.md, "The node-heuristic hook"): with more
