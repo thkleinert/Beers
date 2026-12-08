@@ -104,7 +104,7 @@ no optimum rather than merely not to crash.
 ## Repository layout
 
 Every file the fork adds is under `beers/`, apart from the repository's meta files and the few
-files written for Beers that vendored files include or read, listed in
+files written for Beers that live in the vendored block, listed in
 [`third_party/highs/VENDORED.md`](third_party/highs/VENDORED.md). Upstream HiGHS lives in
 `third_party/highs/`, in upstream's own layout: verbatim files, files with a recorded patch, and
 upstream's tests and instances. The upstream files the fork changed most are under `highs/`,

@@ -13,8 +13,8 @@ repository's own `README.md`, `AGENTS.md`, `CLAUDE.md`, `UPSTREAM_DIFF.md`,
 
 - `highs/lp_data/HighsSimplex.{h,cpp}` and `highs/lp_data/BeersSimplexSolver.{h,cpp}`, the
   simplex interface of the solver object and its Beers LP implementation,
-- the few files written for Beers that vendored files include or read, in the vendored block
-  `third_party/highs/` and listed in [`third_party/highs/VENDORED.md`](third_party/highs/VENDORED.md).
+- the few files written for Beers that live in the vendored block
+  `third_party/highs/` and are listed in [`third_party/highs/VENDORED.md`](third_party/highs/VENDORED.md).
 
 Upstream's files live in `third_party/highs/`, in upstream's layout; `VENDORED.md` lists every
 patched file with its reason and keeps one diff per patched file against the baseline. The
