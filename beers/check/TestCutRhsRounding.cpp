@@ -188,8 +188,11 @@ void projectionCase() {
   std::vector<HighsInt> inds;
   std::vector<double> vals;
   double rhs = 0.0;
-  sdSingleFacetProjection(base_index, base_value, base_const, fi, fv,
-                          facet_up, inds, vals, rhs);
+  const std::vector<double> lo(3, -kHighsInf), up(3, kHighsInf);
+  const bool built = sdSingleFacetProjection(base_index, base_value,
+                                             base_const, fi, fv, facet_up, lo,
+                                             up, inds, vals, rhs);
+  check(built, "projection: row built");
   checkGeSide(rhs, ref, plain, "projection");
 }
 
