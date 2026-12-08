@@ -547,25 +547,25 @@ if(BUILD_BEERS)
             --forbid "guessed-cutoff")
   # The candidate one-opt (setupCandidateOneOpt, heuristics.md):
   # general20-20-20-20-20-2 relaxes leader rows at objective cost 1e5 each.
-  # At seed 9 a candidate of objective 299 861.2 arrives at node 39 873 with
+  # At seed 12 a candidate of objective 299 851 arrives at node 49 177 with
   # a relaxing binary its row does not need; the one-opt offers it one unit
-  # lower (199 861.2), and the run ends Optimal at 99 941 after about 58 000
+  # lower (199 851), and the run ends Optimal at 99 941 after about 64 000
   # nodes.  The -V line of the move is the check: without the option the
-  # run moves nothing (the tree reaches 99 941 only at node 81 201).
+  # run moves nothing (the tree reaches 99 941 only at node 88 507).
   _beers_test(beers_general20-20-20-20-20-2 "benchmark-interdiction/general20-20-20-20-20-2" 60
             "_miplp_candidate_one_opt"
             --relaxation mip-lp --threads 1 --require-optimal
             --reference-optimum 99941
-            --solver-arg=--seed --solver-arg=9 --solver-arg=-V
+            --solver-arg=--seed --solver-arg=12 --solver-arg=-V
             --require "^.one-opt. objective .* -> .* at node ")
   # Its controls: with bilevel_candidate_one_opt off, and under the
   # literature preset (which sets it off), the same run moves no point up
-  # to a node limit of 80 000, about twice the node of the move (the
+  # to a node limit of 80 000, about 1.6 times the node of the move (the
   # require on the Nodes row keeps the run that far).
   _beers_test(beers_general20-20-20-20-20-2 "benchmark-interdiction/general20-20-20-20-20-2" 60
             "_miplp_candidate_one_opt_off"
             --relaxation mip-lp --threads 1
-            --solver-arg=--seed --solver-arg=9 --solver-arg=-V
+            --solver-arg=--seed --solver-arg=12 --solver-arg=-V
             --solver-arg=-o --solver-arg=bilevel_candidate_one_opt=off
             --solver-arg=--highs-option --solver-arg=mip_max_nodes=80000
             --require "^  Nodes +80000$"
@@ -573,7 +573,7 @@ if(BUILD_BEERS)
   _beers_test(beers_general20-20-20-20-20-2 "benchmark-interdiction/general20-20-20-20-20-2" 60
             "_miplp_candidate_one_opt_literature"
             --relaxation mip-lp --threads 1
-            --solver-arg=--seed --solver-arg=9 --solver-arg=-V
+            --solver-arg=--seed --solver-arg=12 --solver-arg=-V
             --solver-arg=--preset --solver-arg=literature
             --solver-arg=--highs-option --solver-arg=mip_max_nodes=80000
             --require "^  Nodes +80000$"
@@ -602,7 +602,7 @@ if(BUILD_BEERS)
             --attempts 6)
 
   # A stock restart at the root of a model rebuilt by a pair restart
-  # (issue #279).  On 2AP05-23 at seed 205 the root of the model rebuilt by
+  # (issue #279).  On 2AP05-23 at seed 157 the root of the model rebuilt by
   # the first pair restart finds 40 % of its integer columns inactive and
   # restarts; its presolve meets a complementarity equation left with one
   # integer column, which the singleton-row rule keeps and the gcd
@@ -612,7 +612,7 @@ if(BUILD_BEERS)
             "_miplp_singleton_compl_restart"
             --relaxation mip-lp --threads 1 --require-optimal
             --reference-optimum -68
-            --solver-arg=--seed --solver-arg=205
+            --solver-arg=--seed --solver-arg=157
             --require "(?s)^.pair-restart. #1 .*inactive integer columns, restarting$.*^.pair-restart. #2 ")
 
   # -r mip-lp is internal (BEERS_ALLOW_MIP_LP, solver_options.md).
