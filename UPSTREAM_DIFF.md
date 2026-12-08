@@ -9,8 +9,8 @@ PDLP and no QP solver, and `Highs::run` refuses a model with a quadratic objecti
 Almost every file the fork adds lives under `beers/` or `website/`. The others are the
 repository's own `README.md`, `AGENTS.md`, `CLAUDE.md`, `UPSTREAM_DIFF.md`,
 `UPSTREAM_PORTS.md`, `CHANGELOG.md`, `RELEASING.md`, `.agents/`, `.claude/`,
-`.github/workflows/ci.yml`, and the few files written for Beers that vendored files include
-or read, which live in the vendored block `third_party/highs/` and are listed in
+`.github/workflows/ci.yml`, and the few files written for Beers that live in the vendored
+block `third_party/highs/` and are listed in
 [`third_party/highs/VENDORED.md`](third_party/highs/VENDORED.md).
 
 Upstream's files live in `third_party/highs/`, in upstream's layout; `VENDORED.md` lists every
