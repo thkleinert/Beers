@@ -499,17 +499,22 @@ if(BUILD_BEERS)
     COMMAND beers-test-async-tree-incumbent-check
       "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/interdiction45-3"
       5 40000 558.691176471)
-  # The incumbent trigger on a mip-lp run that solves: K5050W12.KNP at seed 1
-  # fires it once and ends Optimal at 4562, the -r mip-lp optimum (seed 0,
-  # where it does not fire, and the option off give the same value).  The
-  # guessed-cutoff sub-MIP is off, so the test sees the trigger alone.
-  _beers_test(beers_K5050W12.KNP "benchmark-interdiction/K5050W12.KNP" 60
-            "_miplp_incumbent_restart"
-            --relaxation mip-lp --threads 1 --require-optimal
-            --reference-optimum 4562
-            --solver-arg=--seed --solver-arg=1
-            --solver-arg=-o --solver-arg=bilevel_guessed_cutoff_submip=off
-            --require "^.pair-restart. incumbent trigger at node ")
+  # The incumbent trigger on a mip-lp run that solves
+  # (TestInjectedIncumbent.cpp): K5050W12.KNP gets a point of objective
+  # 6 471 before the root and the optimum 4 562 at the first tree round,
+  # which closes far more than a quarter of the tree-start gap; the trigger
+  # restarts the tree, and the run ends Optimal at 4 562, the -r mip-lp
+  # optimum.  The guessed-cutoff sub-MIP is off, so the test sees the
+  # trigger alone.  Seeds 0 to 39 all show it.
+  add_test(NAME beers_K5050W12.KNP_miplp_incumbent_restart
+    COMMAND beers-test-injected-incumbent
+      "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/K5050W12.KNP"
+      "${BEERS_CHECK_POINTS}/K5050W12.KNP_6471.sol,${BEERS_CHECK_POINTS}/K5050W12.KNP_optimum.sol"
+      setup 0 60000 4562 --require-optimal
+      -o bilevel_guessed_cutoff_submip=off
+      "^\\[test\\] point 1 offered"
+      "^\\[test\\] point 2 offered"
+      "^\\[pair-restart\\] incumbent trigger at node [0-9]+: .* -> 4562 ")
   # The guessed-cutoff sub-MIP (runGuessedCutoffSubMip, heuristics.md): on
   # interKP-400-100-4-4 at seed 3 the tree alone runs out of 120 s at about
   # 144 000 nodes with an incumbent of 6 596 (optimum 4 755).  The sub-MIP
@@ -629,7 +634,6 @@ if(BUILD_BEERS)
     beers_interKP-400-100-4-3_miplp_restart_policy_off_highs_bnb
     beers_interdiction45-3_miplp_j4_incumbent_check_highs_bnb
     beers_weish11.dat-50_miplp_incumbent_check_probe_highs_bnb
-    beers_K5050W12.KNP_miplp_incumbent_restart_highs_bnb
     beers_interKP-400-100-5-5_miplp_j4_incumbent_restart_highs_bnb
     beers_interKP-400-100-4-4_miplp_guessed_cutoff_highs_bnb
     beers_interKP-400-100-4-4_miplp_guessed_cutoff_refuted_highs_bnb

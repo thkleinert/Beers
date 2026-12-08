@@ -19,7 +19,11 @@
 ///          - when = unchanged: the first point at the first round after a
 ///            rebuild came back unchanged (the stall flag; the log line
 ///            ends "(unchanged)");
+///          - when = restart: the first point at the first round after a
+///            pair model's rebuild (a log line "[pair-restart] #");
 ///          - when = tree: the first point at the first round of the tree;
+///          - when = setup: the first point at the query after setup,
+///            before the root, and the second at the first tree round;
 ///         each further point at the first round after a restart rule has
 ///         answered the one before (a log line "[pair-restart] incumbent").
 ///         A seed then changes only what the tree holds at those moments,
@@ -29,8 +33,9 @@
 ///         Each <pattern> must match a line of the log (std::regex_search),
 ///         in the given order; a pattern written !<pattern> must match no
 ///         line.  The run must not claim Infeasible, no incumbent may beat
-///         <optimum>, and an Optimal claim must match it; with
-///         --require-optimal the run must end Optimal.
+///         <optimum>, and an Optimal claim must match it (<optimum> none: no
+///         optimum is known); with --require-optimal the run must end
+///         Optimal.
 ///
 ///         The callback is installed on the solver's KKT model (the
 ///         reformulation hands it out read-only; the test takes it as
@@ -88,8 +93,11 @@ std::vector<double> readColumns(const std::string& path) {
 struct Offer {
   // The points, offered in this order.
   std::vector<std::vector<double>> points;
-  bool after_unchanged = true;
-  bool unchanged = false;
+  // The log line the first point waits for (empty: none).
+  std::string wait_for;
+  bool seen = false;
+  // The first point at the query after setup, before the root.
+  bool at_setup = false;
   // A restart rule has answered the last point offered (a log line
   // "[pair-restart] incumbent ..."), so the next one may follow.
   bool answered = true;
@@ -101,32 +109,39 @@ void callback(int type, const std::string& message,
               void* data) {
   Offer& offer = *static_cast<Offer*>(data);
   if (type == kCallbackLogging) {
-    if (message.find("(unchanged)") != std::string::npos)
-      offer.unchanged = true;
+    if (!offer.wait_for.empty() &&
+        message.find(offer.wait_for) != std::string::npos)
+      offer.seen = true;
     if (offer.offers > 0 &&
         message.find("[pair-restart] incumbent ") != std::string::npos)
       offer.answered = true;
     return;
   }
   if (type != kCallbackMipUserSolution ||
-      offer.offers == offer.points.size() || !offer.answered ||
-      out->external_solution_query_origin !=
-          kExternalMipSolutionQueryOriginBeforeDive ||
-      (offer.after_unchanged && !offer.unchanged))
+      offer.offers == offer.points.size())
+    return;
+  const bool setup = offer.at_setup && offer.offers == 0;
+  if (setup ? out->external_solution_query_origin !=
+                  kExternalMipSolutionQueryOriginAfterSetup
+            : (!offer.answered ||
+               out->external_solution_query_origin !=
+                   kExternalMipSolutionQueryOriginBeforeDive ||
+               (!offer.wait_for.empty() && !offer.seen)))
     return;
   in->user_has_solution = true;
   in->user_solution = offer.points[offer.offers++];
-  offer.answered = false;
-  std::printf("[test] point %zu offered at the top of a tree round, "
-              "incumbent %.10g\n",
-              offer.offers, out->mip_primal_bound);
+  // After the point at setup the next one goes to the first tree round.
+  offer.answered = setup;
+  std::printf("[test] point %zu offered %s, incumbent %.10g\n", offer.offers,
+              setup ? "after setup" : "at the top of a tree round",
+              out->mip_primal_bound);
 }
 }  // namespace
 
 int main(int argc, char** argv) {
   if (argc < 8) {
     std::fprintf(stderr,
-                 "usage: %s <instance> <solution file> <unchanged|tree> "
+                 "usage: %s <instance> <solution file>[,...] <unchanged|restart|tree|setup> "
                  "<seed> <node limit> <optimum> [--require-optimal] "
                  "[--preset <name>] [-o <option>=<value>]... <pattern>...\n",
                  argv[0]);
@@ -141,11 +156,20 @@ int main(int argc, char** argv) {
       offer.points.push_back(readColumns(file));
   }
   const std::string when = argv[3];
-  offer.after_unchanged = when == "unchanged";
-  check(when == "unchanged" || when == "tree", "<when> is unchanged or tree");
+  if (when == "unchanged")
+    offer.wait_for = "(unchanged)";
+  else if (when == "restart")
+    offer.wait_for = "[pair-restart] #";
+  offer.at_setup = when == "setup";
+  check(when == "unchanged" || when == "restart" || when == "tree" ||
+            when == "setup",
+        "<when> is unchanged, restart, tree or setup");
   const int seed = std::atoi(argv[4]);
   const std::string node_limit = argv[5];
-  const double optimum = std::strtod(argv[6], nullptr);
+  // "none": no optimum is known; the run is only checked not to claim
+  // Infeasible.
+  const bool have_optimum = std::strcmp(argv[6], "none") != 0;
+  const double optimum = have_optimum ? std::strtod(argv[6], nullptr) : 0.0;
   std::vector<std::pair<std::string, std::string>> options_kv;
   std::vector<std::string> patterns;
   std::vector<std::string> forbidden;
@@ -254,10 +278,11 @@ int main(int argc, char** argv) {
   if (require_optimal)
     check(solver.status() == StatusCode::OPTIMAL, "the run ends Optimal");
   const double tol = 1e-6 * std::max(1.0, std::fabs(optimum));
-  check(solver.incumbent() >= optimum - tol,
-        "incumbent " + std::to_string(solver.incumbent()) +
-            " does not beat the optimum " + std::to_string(optimum));
-  if (solver.status() == StatusCode::OPTIMAL)
+  if (have_optimum)
+    check(solver.incumbent() >= optimum - tol,
+          "incumbent " + std::to_string(solver.incumbent()) +
+              " does not beat the optimum " + std::to_string(optimum));
+  if (have_optimum && solver.status() == StatusCode::OPTIMAL)
     check(std::fabs(solver.incumbent() - optimum) <= tol,
           "the Optimal incumbent " + std::to_string(solver.incumbent()) +
               " is the optimum " + std::to_string(optimum));
