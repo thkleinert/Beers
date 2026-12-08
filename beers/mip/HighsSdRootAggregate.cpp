@@ -72,24 +72,33 @@ struct SdAggDerivation {
   HighsInt uncovered_link = -1;
 };
 
-// Interval of a linear form over the current column boxes; +-inf-safe.
+// Interval of the affine form val'x + shift over the current column boxes;
+// +-inf-safe.  Exact products summed in double-double, the lower end
+// rounded down and the upper end up, so [lo, hi] encloses the form's exact
+// range (a side is infinite as soon as one term is unbounded on it).
 void formInterval(const std::vector<HighsInt>& idx,
                   const std::vector<double>& val,
                   const std::vector<double>& cl, const std::vector<double>& cu,
-                  double& lo, double& hi) {
-  lo = hi = 0.0;
+                  double shift, double& lo, double& hi) {
+  HighsCDouble exact_lo = shift, exact_hi = shift;
+  bool lo_inf = false, hi_inf = false;
   for (size_t k = 0; k < idx.size(); ++k) {
     const double a = val[k];
     const double l = cl[idx[k]];
     const double u = cu[idx[k]];
-    if (a > 0) {
-      lo += a > 0 && l <= -kHighsInf ? -kHighsInf : a * l;
-      hi += u >= kHighsInf ? kHighsInf : a * u;
-    } else {
-      lo += u >= kHighsInf ? -kHighsInf : a * u;
-      hi += l <= -kHighsInf ? kHighsInf : a * l;
-    }
+    const double at_lo = a > 0 ? l : u;
+    const double at_hi = a > 0 ? u : l;
+    if (a > 0 ? at_lo <= -kHighsInf : at_lo >= kHighsInf)
+      lo_inf = true;
+    else
+      exact_lo += HighsCDouble(a) * at_lo;
+    if (a > 0 ? at_hi >= kHighsInf : at_hi <= -kHighsInf)
+      hi_inf = true;
+    else
+      exact_hi += HighsCDouble(a) * at_hi;
   }
+  lo = lo_inf ? -kHighsInf : highsRoundCutRhs(exact_lo, HighsCutSense::kGe);
+  hi = hi_inf ? kHighsInf : highsRoundCutRhs(exact_hi, HighsCutSense::kLe);
 }
 
 // Intersect a live (presolved-box) interval with the template's stored
@@ -171,9 +180,11 @@ bool sdAggregateBlock(const HighsLogOptions& log_options,
                       const std::vector<double>& box_upper,
                       double max_drop_shift, std::vector<HighsInt>& inds,
                       std::vector<double>& vals, double& rhs) {
-  std::vector<double> agg(ncol0 + nl, 0.0);
-  // sum_r y_r * side_r in double-double with exact products, rounded down
-  // once at the end: a double sum over large sides loses the row's validity.
+  // The coefficients and sum_r y_r * side_r in double-double with exact
+  // products: each coefficient is rounded once, to nearest, and the side
+  // once, down, at the end; a double sum over large sides loses the row's
+  // validity.
+  std::vector<HighsCDouble> agg(ncol0 + nl, HighsCDouble(0.0));
   HighsCDouble exact_rhs = 0.0;
   for (size_t r = 0; r < block.size(); ++r) {
     const double y = rdual[nrow_base + r];
@@ -182,7 +193,7 @@ bool sdAggregateBlock(const HighsLogOptions& log_options,
     if (std::abs(side) >= kHighsInf) return false;
     exact_rhs += HighsCDouble(y) * side;
     for (size_t k = 0; k < block[r].index.size(); ++k)
-      agg[block[r].index[k]] += y * block[r].value[k];
+      agg[block[r].index[k]] += HighsCDouble(y) * block[r].value[k];
   }
   // The z-residual test is ABSOLUTE, deliberately: it must NOT scale with
   // the row's own magnitude.  z columns are FREE and ZERO-COST, so there is
@@ -197,21 +208,23 @@ bool sdAggregateBlock(const HighsLogOptions& log_options,
   // never actually admitting a bad row on this benchmark set -- but it was
   // seven orders of magnitude of unearned headroom on a soundness guard.
   for (HighsInt c = ncol0; c < ncol0 + nl; ++c)
-    if (std::abs(agg[c]) > 1e-9) {
+    if (std::abs(double(agg[c])) > 1e-9) {
       if (sdVerbose())
         highsLogUser(log_options, HighsLogType::kInfo,
                    "[sd-root-agg] z coefficients did not cancel (residual "
                    "%g); no aggregated row\n",
-                   agg[c]);
+                   double(agg[c]));
       return false;
     }
   inds.clear();
   vals.clear();
-  for (HighsInt c = 0; c < ncol0; ++c)
-    if (agg[c] != 0.0) {
+  for (HighsInt c = 0; c < ncol0; ++c) {
+    const double a = double(agg[c]);
+    if (a != 0.0) {
       inds.push_back(c);
-      vals.push_back(agg[c]);
+      vals.push_back(a);
     }
+  }
   // Tiny coefficients may NOT simply be discarded here: the row is
   // `sum_c agg[c]*x_c >= rhs`, so dropping a term without weakening rhs by
   // that term's box MAXIMUM tightens the row, and this row is appended to the
@@ -238,24 +251,16 @@ void sdLinkBoxes(const HighsLp& base, const HighsLp::HighsSdLink& lk,
     // Multi-column affine recovery: u = u_form'w + u_shift (u_col is the
     // -1 sentinel).  Interval of the form over the live boxes.
     formInterval(lk.u_form_index, lk.u_form_value, base.col_lower_,
-                 base.col_upper_, ul, uh);
-    if (ul > -kHighsInf) ul += h;
-    if (uh < kHighsInf) uh += h;
+                 base.col_upper_, h, ul, uh);
   } else {
-    const double wl = base.col_lower_[lk.u_col];
-    const double wu = base.col_upper_[lk.u_col];
-    ul = s > 0 ? (wl <= -kHighsInf ? -kHighsInf : s * wl + h)
-               : (wu >= kHighsInf ? -kHighsInf : s * wu + h);
-    uh = s > 0 ? (wu >= kHighsInf ? kHighsInf : s * wu + h)
-               : (wl <= -kHighsInf ? kHighsInf : s * wl + h);
+    formInterval({lk.u_col}, {s}, base.col_lower_, base.col_upper_, h, ul,
+                 uh);
   }
   intersectBox(ul, uh, lk.u_lb, lk.u_ub, u_lo, u_hi);
 
   double fl, fh;
   formInterval(lk.expr_index, lk.expr_value, base.col_lower_,
-               base.col_upper_, fl, fh);
-  if (fl > -kHighsInf) fl += lk.expr_shift;
-  if (fh < kHighsInf) fh += lk.expr_shift;
+               base.col_upper_, lk.expr_shift, fl, fh);
   intersectBox(fl, fh, lk.expr_lb, lk.expr_ub, e_lo, e_hi);
 
   v_lo = -kHighsInf;
@@ -263,9 +268,7 @@ void sdLinkBoxes(const HighsLp& base, const HighsLp::HighsSdLink& lk,
   if (lk.has_compl_form) {
     double gl, gh;
     formInterval(lk.expr2_index, lk.expr2_value, base.col_lower_,
-                 base.col_upper_, gl, gh);
-    if (gl > -kHighsInf) gl += lk.expr2_shift;
-    if (gh < kHighsInf) gh += lk.expr2_shift;
+                 base.col_upper_, lk.expr2_shift, gl, gh);
     intersectBox(gl, gh, lk.expr2_lb, lk.expr2_ub, v_lo, v_hi);
   }
 }
@@ -295,7 +298,11 @@ void sdLinkBoxes(const HighsLp& base, const HighsLp::HighsSdLink& lk,
 // replacement of z.
 //
 // Exact equality, no tolerance: a "nearly constant" factor keeps its
-// (tight, valid) McCormick facets instead.  Returns the number of links
+// (tight, valid) McCormick facets instead.  The live boxes are rounded
+// outward (formInterval), so a point box [c, c] means the exact range of
+// the factor's form is the double c itself and the fold's c is exact; a
+// form whose exact constant value is not a double leaves a box one unit in
+// the last place wide and keeps its facets.  Returns the number of links
 // folded; `out` is filled only when that is > 0, with the base form merged
 // through an accumulation map (zeros dropped).
 HighsInt foldConstantSdLinks(const HighsLp& base,
