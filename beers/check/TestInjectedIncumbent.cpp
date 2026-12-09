@@ -5,9 +5,11 @@
 ///         one-opt on incumbents the test hands the tree at set moments, so
 ///         they do not wait for a seed's tree to find one.
 ///
-///         beers-test-injected-incumbent <instance> <solution file>[,...]
-///             <moment>[,...] <seed> <node limit> <optimum>
-///             [--require-optimal] [--lp-lp] [--stop-after <n> <pattern>]
+///         beers-test-injected-incumbent <instance>
+///             <solution file>[,...]|none <moment>[,...]|none <seed>
+///             <node limit> <optimum> [--require-optimal]
+///             [--require-incumbent] [--lp-lp] [--stop-after <n> <pattern>]
+///             [--stop-at-lp-iterations <n>] [--echo]
 ///             [--preset <name>] [-o <option>=<value>]... <pattern>...
 ///
 ///         The solve is the solver's own (-r mip-lp, or -r lp-lp with
@@ -20,6 +22,8 @@
 ///         in the given order, each at its moment:
 ///          - setup: at the query after setup, before the root;
 ///          - tree: at the top of a tree round;
+///          - restart: at the top of a tree round after a restart (a
+///            "[pair-restart] #<k>" line);
 ///          - unchanged: at the top of a tree round after a rebuild came
 ///            back unchanged (the stall flag; the log line ends
 ///            "(unchanged)");
@@ -33,12 +37,17 @@
 ///         --stop-after interrupts the solve (the MIP interrupt callback)
 ///         once <n> lines of its output match <pattern>, so a run ends right
 ///         after the event it is for, whatever node it comes at.
+///         --stop-at-lp-iterations interrupts it once the MIP's LP
+///         iterations reach <n>, and the run must get there.  --echo prints
+///         the solve's output (a caller's script reads it); otherwise it is
+///         printed when a check fails.
 ///
 ///         Each <pattern> must match a line of the output (stdout and
 ///         stderr, std::regex_search), in the given order; a pattern written
 ///         !<pattern> must match no line.  The run must not claim
 ///         Infeasible, no incumbent may beat <optimum>, and an Optimal claim
-///         must match it; with --require-optimal the run must end Optimal.
+///         must match it; with --require-optimal the run must end Optimal,
+///         with --require-incumbent its incumbent must be <optimum>.
 ///
 ///         The callback is installed on the solver's KKT model (see the
 ///         comment at the cast in main).  The user-solution queries at
@@ -97,6 +106,7 @@ std::vector<double> readColumns(const std::string& path) {
 enum class When {
   kSetup,      // at the query after setup, before the root
   kTree,       // at the top of a tree round
+  kRestart,    // at the top of a tree round after a restart
   kUnchanged,  // at the top of a tree round after an unchanged rebuild
   kCheck,      // at the top of a tree round after an incumbent check that
                // follows the previous offer
@@ -106,6 +116,7 @@ struct Offer {
   // The points, offered in this order, each at its moment.
   std::vector<std::vector<double>> points;
   std::vector<When> when;
+  bool seen_restart = false;
   bool seen_unchanged = false;
   bool seen_check = false;
   size_t offers = 0;
@@ -117,6 +128,10 @@ struct Offer {
   off_t read_to = 0;
   std::string partial;
   int stop_matches = 0;
+  // --stop-at-lp-iterations: the solve is interrupted once its LP
+  // iterations reach this count.
+  int64_t stop_lp_iterations = 0;
+  bool stopped_at_lp_iterations = false;
 };
 
 // The lines the solve has written to the capture file since the last call,
@@ -143,6 +158,8 @@ void callback(int type, const std::string& message,
               void* data) {
   Offer& offer = *static_cast<Offer*>(data);
   if (type == kCallbackLogging) {
+    if (message.find("[pair-restart] #") != std::string::npos)
+      offer.seen_restart = true;
     if (message.find("(unchanged)") != std::string::npos)
       offer.seen_unchanged = true;
     if (message.find("[pair-restart] incumbent check at node") !=
@@ -152,6 +169,11 @@ void callback(int type, const std::string& message,
   }
   if (type == kCallbackMipInterrupt) {
     if (offer.stop_count > 0 && stopDue(offer)) in->user_interrupt = true;
+    if (offer.stop_lp_iterations > 0 &&
+        out->mip_total_lp_iterations >= offer.stop_lp_iterations) {
+      offer.stopped_at_lp_iterations = true;
+      in->user_interrupt = true;
+    }
     return;
   }
   if (type != kCallbackMipUserSolution ||
@@ -165,6 +187,7 @@ void callback(int type, const std::string& message,
           : out->external_solution_query_origin ==
                     kExternalMipSolutionQueryOriginBeforeDive &&
                 (when == When::kTree ||
+                 (when == When::kRestart && offer.seen_restart) ||
                  (when == When::kUnchanged && offer.seen_unchanged) ||
                  (when == When::kCheck && offer.seen_check));
   if (!due) return;
@@ -180,29 +203,34 @@ void callback(int type, const std::string& message,
 int main(int argc, char** argv) {
   if (argc < 8) {
     std::fprintf(stderr,
-                 "usage: %s <instance> <solution file>[,<solution file>] "
-                 "<moment>[,<moment>] "
-                 "<seed> <node limit> <optimum> [--require-optimal] "
+                 "usage: %s <instance> <solution file>[,...]|none "
+                 "<moment>[,...]|none <seed> <node limit> <optimum> "
+                 "[--require-optimal] [--require-incumbent] [--lp-lp] "
+                 "[--stop-after <n> <pattern>] "
+                 "[--stop-at-lp-iterations <n>] [--echo] "
                  "[--preset <name>] [-o <option>=<value>]... <pattern>...\n",
                  argv[0]);
     return 2;
   }
   const std::string instance = argv[1];
   Offer offer;
-  {
+  if (std::strcmp(argv[2], "none") != 0) {
     std::istringstream files(argv[2]);
     std::string file;
     while (std::getline(files, file, ','))
       offer.points.push_back(readColumns(file));
   }
-  {
+  if (std::strcmp(argv[3], "none") != 0) {
     std::istringstream moments(argv[3]);
     std::string w;
     while (std::getline(moments, w, ',')) {
-      check(w == "setup" || w == "tree" || w == "unchanged" || w == "check",
-            "a moment is setup, tree, unchanged or check (" + w + ")");
+      check(w == "setup" || w == "tree" || w == "restart" ||
+                w == "unchanged" || w == "check",
+            "a moment is setup, tree, restart, unchanged or check (" + w +
+                ")");
       offer.when.push_back(w == "setup"       ? When::kSetup
                            : w == "tree"      ? When::kTree
+                           : w == "restart"   ? When::kRestart
                            : w == "unchanged" ? When::kUnchanged
                                               : When::kCheck);
     }
@@ -218,6 +246,8 @@ int main(int argc, char** argv) {
   std::vector<std::pair<std::string, std::string>> preset_kv;
   bool require_optimal = false;
   bool lp_lp = false;
+  bool require_incumbent = false;
+  bool echo = false;
   for (int a = 7; a < argc; ++a) {
     if (std::strcmp(argv[a], "--preset") == 0 && a + 1 < argc) {
       const beers::app::Preset* preset = beers::app::find_preset(argv[++a]);
@@ -231,6 +261,20 @@ int main(int argc, char** argv) {
       offer.stop_count = std::atoi(argv[++a]);
       offer.stop_pattern = std::regex(argv[++a]);
       check(offer.stop_count > 0, "--stop-after takes a positive count");
+      continue;
+    }
+    if (std::strcmp(argv[a], "--stop-at-lp-iterations") == 0 && a + 1 < argc) {
+      offer.stop_lp_iterations = std::atoll(argv[++a]);
+      check(offer.stop_lp_iterations > 0,
+            "--stop-at-lp-iterations takes a positive count");
+      continue;
+    }
+    if (std::strcmp(argv[a], "--require-incumbent") == 0) {
+      require_incumbent = true;
+      continue;
+    }
+    if (std::strcmp(argv[a], "--echo") == 0) {
+      echo = true;
       continue;
     }
     if (std::strcmp(argv[a], "--lp-lp") == 0) {
@@ -280,7 +324,7 @@ int main(int argc, char** argv) {
         "the callback is installed");
   check(model.startCallback(kCallbackLogging) == HighsStatus::kOk &&
             model.startCallback(kCallbackMipUserSolution) == HighsStatus::kOk &&
-            (offer.stop_count == 0 ||
+            ((offer.stop_count == 0 && offer.stop_lp_iterations == 0) ||
              model.startCallback(kCallbackMipInterrupt) == HighsStatus::kOk),
         "the callback is started");
 
@@ -351,6 +395,10 @@ int main(int argc, char** argv) {
     check(!found, "no line matches " + f);
   }
 
+  if (offer.stop_lp_iterations > 0)
+    check(offer.stopped_at_lp_iterations,
+          "the solve reached " + std::to_string(offer.stop_lp_iterations) +
+              " LP iterations");
   check(solver.status() != StatusCode::INFEASIBLE, "no Infeasible claim");
   if (require_optimal)
     check(solver.status() == StatusCode::OPTIMAL, "the run ends Optimal");
@@ -362,6 +410,13 @@ int main(int argc, char** argv) {
     check(std::fabs(solver.incumbent() - optimum) <= tol,
           "the Optimal incumbent " + std::to_string(solver.incumbent()) +
               " is the optimum " + std::to_string(optimum));
-  if (beers_test::failures) std::fprintf(stderr, "%s\n", out.c_str());
+  if (require_incumbent)
+    check(std::fabs(solver.incumbent() - optimum) <= tol,
+          "the incumbent " + std::to_string(solver.incumbent()) +
+              " is the optimum " + std::to_string(optimum));
+  if (echo)
+    std::printf("%s\n", out.c_str());
+  else if (beers_test::failures)
+    std::fprintf(stderr, "%s\n", out.c_str());
   return beers_test::failures == 0 ? 0 : 1;
 }

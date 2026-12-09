@@ -527,7 +527,12 @@ if(BUILD_BEERS)
   # 17 000 nodes, well inside the node limit.  The point's restart request
   # meets an unchanged rebuild, so the cutoff is checked first (issue
   # #271): the check's probe pass proves that no better solution exists,
-  # and the tree closes without the restart.
+  # and the tree closes without the restart.  The case keeps its seed: the
+  # chain needs a tree that finds no incumbent near the optimum before the
+  # first work milestone, and a global domain that leaves the check to the
+  # probe pass, and seeds 0 to 39 take the whole chain at 19 (with the root
+  # and stock heuristics off as well, at 18).  The refuted-guess case below
+  # and its controls show the call schedule at every seed.
   _beers_test(beers_interKP-400-100-4-4 "benchmark-interdiction/interKP-400-100-4-4" 120
             "_miplp_guessed_cutoff"
             --relaxation mip-lp --threads 1 --require-optimal
@@ -535,58 +540,54 @@ if(BUILD_BEERS)
             --solver-arg=--seed --solver-arg=3
             --solver-arg=--highs-option --solver-arg=mip_max_nodes=50000
             --require "(?s)[(]unchanged[)]$.*^.pair-restart. guessed-cutoff check at node [0-9]+: incumbent 4755, the probe proves no better solution. tree closed$")
-  # A refuted guess is not repeated (check_guessed_cutoff_refuted.py): the
-  # run starts from the optimum 4 755 (read_solution_file) and without
-  # restarts, so the tree keeps its dual bound of about 4 598 past the
-  # second work milestone (200 000 LP iterations, node 178 000 at seed 0).
-  # The first call guesses about 4 676, below the optimum, and its sub-MIP
-  # ends Infeasible; the next call must guess halfway between that guess
-  # and the cutoff (about 4 715.6), not halfway from the dual bound (about
-  # 4 676.5 again), and no call may guess a refuted value.  The tree does
-  # not prove the optimum without restarts, and with them the run closes
-  # before the first milestone, so the run stops at a node limit: its
-  # primal bound there must be the optimum 4 755, and it must not claim
-  # Infeasible.  The test runs seed 0 (about 60 s); seeds 0 to 39 show the
-  # mechanism at 38, and the test fails at the other two, seeds 12 and 15,
-  # where the root closes the gap under the optimum's cutoff before the
-  # first call.
-  add_test(NAME beers_interKP-400-100-4-4_miplp_guessed_cutoff_refuted_highs_bnb
+  # A refuted guess is not repeated (check_guessed_cutoff_refuted.py, on
+  # the TestInjectedIncumbent.cpp driver): weish13.dat-50 (vendored from
+  # BOBILib) gets its optimum 759.423076923 (a point of a full -r mip-lp
+  # solve) after setup and runs without restarts, so the tree keeps a dual
+  # bound well below it.  The first call, at the first work milestone
+  # (50 000 LP iterations), guesses about 660, halfway between the dual
+  # bound (about 561) and the cutoff, below the optimum, and its sub-MIP
+  # ends Infeasible.  The second call, at four times that work (dual bound
+  # about 595), must guess halfway between the refuted guess and the cutoff
+  # (about 710), not halfway from the dual bound (about 677), and no call
+  # may guess a refuted value.  The run stops right after the second call
+  # (--stop-after), whatever node it comes at, in about 12 s; its incumbent
+  # there must be the optimum, and it must not claim Infeasible.  Seeds 0
+  # to 39 show the mechanism at every seed.
+  add_test(NAME beers_weish13.dat-50_miplp_guessed_cutoff_refuted
     COMMAND ${Python3_EXECUTABLE}
       "${CMAKE_CURRENT_SOURCE_DIR}/check_guessed_cutoff_refuted.py"
-      --kkt-solver "$<TARGET_FILE:beers>"
-      --instance "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/interKP-400-100-4-4"
-      --time-limit 240 --relaxation mip-lp --threads 1
-      --reference-optimum 4755
-      --solver-arg=--seed --solver-arg=0 --solver-arg=-V
-      --solver-arg=-o
-      --solver-arg=read_solution_file=${BEERS_INSTANCE_ROOT}/points/interKP-400-100-4-4_optimum.sol
-      --solver-arg=--highs-option --solver-arg=mip_allow_restart=false
-      --solver-arg=--highs-option --solver-arg=mip_max_nodes=210000
-      --require "^MIP start solution is feasible, objective value is 4755$")
-  set_tests_properties(beers_interKP-400-100-4-4_miplp_guessed_cutoff_refuted_highs_bnb
+      $<TARGET_FILE:beers-test-injected-incumbent>
+      "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/weish13.dat-50"
+      "${BEERS_CHECK_POINTS}/weish13.dat-50_optimum.sol"
+      setup 0 100000000 759.423076923 --require-incumbent --echo
+      --stop-after 2 "^\\[guessed-cutoff\\] at work"
+      -o mip_allow_restart=false
+      "^\\[test\\] point 1 offered after setup")
+  set_tests_properties(beers_weish13.dat-50_miplp_guessed_cutoff_refuted
     PROPERTIES TIMEOUT 300)
   # Its controls: with bilevel_guessed_cutoff_submip off, and under the
-  # literature preset (which sets it off), the same run makes no call.  Both
-  # node limits take the run past the first work milestone (50 000 LP
-  # iterations): about 56 000 iterations in 20 000 nodes with the option off,
-  # about 68 000 in 40 000 nodes under the literature preset; the --require
-  # on the LP iterations row keeps that true.
-  _beers_test(beers_interKP-400-100-4-4 "benchmark-interdiction/interKP-400-100-4-4" 120
-            "_miplp_guessed_cutoff_off"
-            --relaxation mip-lp --threads 1
-            --solver-arg=--seed --solver-arg=3 --solver-arg=-V
-            --solver-arg=-o --solver-arg=bilevel_guessed_cutoff_submip=off
-            --solver-arg=--highs-option --solver-arg=mip_max_nodes=20000
-            --require "^  LP iterations +([5-9][0-9]{4}|[1-9][0-9]{5,})$"
-            --forbid "guessed-cutoff")
-  _beers_test(beers_interKP-400-100-4-4 "benchmark-interdiction/interKP-400-100-4-4" 120
-            "_miplp_guessed_cutoff_literature"
-            --relaxation mip-lp --threads 1
-            --solver-arg=--seed --solver-arg=3 --solver-arg=-V
-            --solver-arg=--preset --solver-arg=literature
-            --solver-arg=--highs-option --solver-arg=mip_max_nodes=40000
-            --require "^  LP iterations +([5-9][0-9]{4}|[1-9][0-9]{5,})$"
-            --forbid "guessed-cutoff")
+  # literature preset (which sets it off), the same run makes no call up to
+  # 100 000 LP iterations (--stop-at-lp-iterations; the run must get
+  # there), past the first work milestone: the stock heuristics take at
+  # most a twentieth of the iterations (mip_heuristic_effort), and the run
+  # with the option on calls at the milestone at every seed.
+  foreach(_ctl off literature)
+    if(_ctl STREQUAL "off")
+      set(_ctl_args -o bilevel_guessed_cutoff_submip=off)
+    else()
+      set(_ctl_args --preset literature)
+    endif()
+    add_test(NAME beers_weish13.dat-50_miplp_guessed_cutoff_${_ctl}
+      COMMAND beers-test-injected-incumbent
+        "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/weish13.dat-50"
+        "${BEERS_CHECK_POINTS}/weish13.dat-50_optimum.sol"
+        setup 0 100000000 759.423076923 --require-incumbent
+        --stop-at-lp-iterations 100000 ${_ctl_args}
+        -o mip_allow_restart=false
+        "^\\[test\\] point 1 offered after setup"
+        "!guessed-cutoff")
+  endforeach()
   # The candidate one-opt (setupCandidateOneOpt, heuristics.md):
   # general20-20-20-20-20-2 relaxes leader rows at objective cost 1e5 each.
   # At the first tree round the test offers a point that relaxes a row it
@@ -646,9 +647,6 @@ if(BUILD_BEERS)
     beers_weish11.dat-50_miplp_incumbent_check_probe_highs_bnb
     beers_interKP-400-100-5-5_miplp_j4_incumbent_restart_highs_bnb
     beers_interKP-400-100-4-4_miplp_guessed_cutoff_highs_bnb
-    beers_interKP-400-100-4-4_miplp_guessed_cutoff_refuted_highs_bnb
-    beers_interKP-400-100-4-4_miplp_guessed_cutoff_off_highs_bnb
-    beers_interKP-400-100-4-4_miplp_guessed_cutoff_literature_highs_bnb
     beers_miblp_20_20_50_0110_15_5_miplp_restarts_highs_bnb
     beers_K5050W12.KNP_miplp_sd_restart_highs_bnb
     beers_h80x6320d_0_100_miplp_heuristics_on_highs_bnb
