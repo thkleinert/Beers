@@ -1152,6 +1152,16 @@ if(BUILD_BEERS)
                      "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
                      "$<TARGET_FILE:beers_rss_ballast>")
     set_tests_properties(beers_floor_during_submip PROPERTIES TIMEOUT 600 PROCESSORS 4)
+    # The same run with a bound on the stop delay (issue #325): the stop
+    # comes while the call's sub-MIP is in its complementarity root probe,
+    # which polls the tree's stop flag, so the call ends within 1 s of the
+    # moment the floor can trip (measured about 0.1 s; 1.6 to 1.7 s for a
+    # probe that runs to its end).
+    add_test(NAME beers_floor_during_submip_root
+             COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
+                     "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
+                     "$<TARGET_FILE:beers_rss_ballast>" 1.0)
+    set_tests_properties(beers_floor_during_submip_root PROPERTIES TIMEOUT 600 PROCESSORS 4)
   endif()
 
   # The heuristic hook's node call point under the parallel tree (issue
@@ -1923,6 +1933,18 @@ if(BUILD_BEERS)
     UNITY_BUILD OFF)
   add_test(NAME beers_unit_cut_rhs_rounding
     COMMAND beers-test-cut-rhs-rounding)
+  # A strong-duality link form that presolve composes into coefficients
+  # that are not doubles: the template keeps the link in double-double, and
+  # the corner rows built from it are implied by their exact rows over the
+  # column box (TestSdLinkFormRemap.cpp, a constructed model).
+  add_executable(beers-test-sd-link-form-remap TestSdLinkFormRemap.cpp)
+  target_link_libraries(beers-test-sd-link-form-remap PRIVATE
+    ${PROJECT_NAMESPACE}::highs)
+  target_compile_features(beers-test-sd-link-form-remap PRIVATE cxx_std_17)
+  set_target_properties(beers-test-sd-link-form-remap PROPERTIES
+    UNITY_BUILD OFF)
+  add_test(NAME beers_unit_sd_link_form_remap
+    COMMAND beers-test-sd-link-form-remap)
   # End-to-end twin: the same instance through the ordinary reference-optimum
   # driver.  Catches a wrong optimum / false Infeasible from a row delivered
   # onto the wrong columns, which is the in-range variant of the same defect.
