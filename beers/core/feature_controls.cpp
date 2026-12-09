@@ -146,6 +146,9 @@ namespace beers::core
       "BEERS_HEUR_ROUND_BUDGETED",
       // The window and the threshold of the cut-usefulness detector.
       "BEERS_CUTUSE_WINDOW", "BEERS_CUTUSE_MINFRAC",
+      // The simplex choice of PADM's warm re-solves: they run the primal
+      // simplex.
+      "BEERS_PADM_DUAL_RESOLVE",
     };
 
     // What the retired-variable error adds for a variable whose value meant
