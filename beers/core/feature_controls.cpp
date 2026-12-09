@@ -149,6 +149,9 @@ namespace beers::core
       // The simplex choice of PADM's warm re-solves: they run the primal
       // simplex.
       "BEERS_PADM_DUAL_RESOLVE",
+      // A fixed byte bound of the node route's checkpoint cache: the bound
+      // scales with the largest entry.
+      "BEERS_LP_CACHE_MB",
     };
 
     // What the retired-variable error adds for a variable whose value meant

@@ -451,10 +451,10 @@ the presets' settings against it; `beers_unit_feature_controls_options`,
 | `bilevel_parallel_root_probe` | bool | on | – | -- | `-j >= 2` in wall mode; LP-backed pass with >= 64 column pairs, not under `-b probe` | new 2026-11-19 | -- | The root probe's pass fanned out round-robin over all threads (private domains and LP copies, coupled through the decision bus); off runs the pass serially at any `-j`. ctest `beers_bmilplib_410_8_j2_parallel_probe_highs_bnb` (200 column pairs: the side worker's slice must appear in the `BEERS_PROBE_TRACE` output) and `..._off_highs_bnb` (no slice, the reference optimum); `beers_bmilplib_410_8_{lplp,miplp}_j4_probe_side_threads_highs_bnb` (no side-worker access to shared MIP state while the side workers' proofs and pre-sniff candidates run; issue #125, [compl_probe.md](compl_probe.md), "Side workers never touch shared MIP state") |
 | `bilevel_cut_use_detector` | bool | on | – | -- | pair models with node separation rounds (`mip_allow_cut_separation_at_nodes`, on by default; the rounds run with node cuts off too, on the global pool's root cuts); it acts with node cuts on (`bilevel_compl_node_cuts`) | new 2026-11-19 | the detector has no cost term: with its signal corrected the latch fires on 5 instances against 16 (`localcut-300`), so node cuts that cost more than they save stay on | The cut-usefulness latch (`HighsSeparation::separationRound`): after 50 node separation rounds it decides once whether at least 15 % of them lifted the bound. "No" (phase 2) stops the node cuts; "yes" (phase 1) changes nothing since 2026-11-30 (it shortened the plunges of the barrier loop on pair models from 100 to 15 nodes, a loop only `mip_search_simulate_concurrency` reached; the asynchronous tree plunges 100 nodes). Off never decides (phase 0): node cuts run to the end. With node cuts off it has no effect; the banner does not say so, because it declares no dependency. ctest `beers_general20-20-10-20-20-4_cut_use_detector_off_highs_bnb` (`-C both`) |
 
-**Removed, no replacement.** These 142 variables stop the run (exit 1);
+**Removed, no replacement.** These 143 variables stop the run (exit 1);
 their value is fixed in the code or their code is deleted, and
 `git log -S<name>` finds the commit that removed each, with the reason:
-`BEERS_CUTUSE_MINFRAC`, `BEERS_CUTUSE_WINDOW`, `BEERS_HEUR_ROUND_BUDGETED`, `BEERS_LP_PROBE_GUARD_FLOOR_US`, `BEERS_LP_PROBE_GUARD_ITERS`,
+`BEERS_CUTUSE_MINFRAC`, `BEERS_CUTUSE_WINDOW`, `BEERS_HEUR_ROUND_BUDGETED`, `BEERS_LP_CACHE_MB`, `BEERS_LP_PROBE_GUARD_FLOOR_US`, `BEERS_LP_PROBE_GUARD_ITERS`,
 `BEERS_LP_PROBE_GUARD_RATIO`, `BEERS_PADM_DUAL_RESOLVE`, `HBS_CLNS_LADDER`, `HBS_CLNS_NODES`, `HBS_CLNS_TIME`,
 `HBS_COMPL_PROBE_MAXFRUITLESS`, `HBS_COMPL_PROBE_PAIRSAFE`,
 `HBS_COMPL_ROWDIRTY`, `HBS_CUT_ANCHOR_MINSHIFT`, `HBS_CUT_MINSCORE`,
@@ -828,8 +828,8 @@ for the adapter, the probe and face configs of the relaxation), so it must
 be set before the solver starts. Switches follow the repository rule: unset
 gives the default, `0` / `off` / `false` / `no` is off, any other value on
 (`BEERS_LP_NODE_LP_REPORT` and `BEERS_LP_PERTURB_LOG` act on presence).
-The numbers (`BEERS_LP_CACHE_MB`, `BEERS_LP_PERTURB_MAX_ROWS`) are parsed strictly: a value
-that is not a number warns on stderr and keeps the default.
+The number `BEERS_LP_PERTURB_MAX_ROWS` is parsed strictly: a value that is
+not a number warns on stderr and keeps the default.
 The engine and adapter names are inert when the HiGHS simplex is selected
 (`bilevel_simplex_solver=highs`); `BEERS_LP_PROBE_LOG` (a census of every
 probe pass) and `BEERS_LP_DUMP` (LP request dumps) act on every backend.
@@ -837,8 +837,7 @@ probe pass) and `BEERS_LP_DUMP` (LP request dumps) act on every backend.
 (exit 1 at startup). The engine has one control per route
 and no tuning knobs: its numbers are constants at their measured or
 documented defaults (the former knobs are in *Removed options*); the
-numbers left here are a memory bound and the perturbation size gate,
-which ctests set.
+number left here is the perturbation size gate, which ctests set.
 The engine has no build option: its two call-path settings, the
 `-Bsymbolic-functions` link of the shared `highs` target (Linux, GNU /
 Clang) and the forced-inline `iterate()` steps (`BEERS_LP_LOOP_STEP`), are
@@ -848,7 +847,6 @@ against the out-of-line form;
 
 | Variable | Gate | Exercised? | Verdict | Values | Meaning |
 |---|---|---|---|---|---|
-| `BEERS_LP_CACHE_MB` | node-route checkpoint cache | M4f | **default** (unset) scaled: max(64 MiB, min(1 GiB, 256 x the largest entry)) | MB; values below 1 read as 1 | Fixed byte bound on the honest bytes of the entries. |
 | `BEERS_LP_PERTURB_MAX_ROWS` | entry perturbation and the large-LP tie ladder | The perturbation-gate study (2026-10-25): B&B 0.945-0.969 on three panels, neos-686190 0.626; loss cmflsp50 nodes 0.673 | **default `5000`** | rows; `0` no limit | No entry perturbation on LPs with at least this many rows. |
 | `BEERS_LP_NODE_LP_REPORT` | every backend that used a route | diagnostic | print-only | presence | Each backend prints its `BEERS_LP_*` lines once. [Report lines](beers_lp.md#6-report-lines) |
 | `BEERS_LP_TIMERS` | engine kernels | diagnostic | print-only | switch; default off in the solver, on in the engine unit tests (`TestBeersLpNodeLp`, `TestBeersLpDualSimplex`, `TestBeersLpFactor`) and `beers-lp-cleanup-replay`, which report the counters; the same parse everywhere | Kernel cycle counters (x86-64 builds) and the bench-only factor statistics; the `*gcycles` report fields. |
