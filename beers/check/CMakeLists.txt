@@ -446,10 +446,10 @@ if(BUILD_BEERS)
   # (199 941; the candidate one-opt is off, or it would offer that point
   # one row lower).  Its cutoff resolves none of the 76 open pairs and
   # fixes no column, so the tree is kept: no incumbent trigger, and the
-  # run ends Optimal at 99 941, the -r mip-lp optimum.  The test runs seed
-  # 0; seeds 0 to 39 check the point at 39, and the test fails at the
-  # other, seed 33, where the tree already holds a better incumbent
-  # (199 808), so the offered point does not reach the check.
+  # run ends Optimal at 99 941, the -r mip-lp optimum.  The root and stock
+  # heuristics are off: the tree's own incumbents then relax three leader
+  # rows or more (299 925 and above) when the point arrives, so the point
+  # reaches the check at every seed (seeds 0 to 39).
   add_executable(beers-test-injected-incumbent TestInjectedIncumbent.cpp
     "${PROJECT_SOURCE_DIR}/beers/app/presets.cpp")
   target_include_directories(beers-test-injected-incumbent PRIVATE
@@ -464,6 +464,7 @@ if(BUILD_BEERS)
       "${BEERS_CHECK_POINTS}/general20-20-20-20-20-2_two_relaxed_rows.sol"
       unchanged 0 100000 99941 --require-optimal
       -o bilevel_candidate_one_opt=off
+      -o bilevel_root_heuristics=off -o mip_heuristic_effort=0
       "[(]unchanged[)]$"
       "^\\[test\\] point 1 offered"
       "^\\[pair-restart\\] incumbent check at node [0-9]+: incumbent 199941, .*, 0 of 76 open pairs resolved, 0 of them by the probe pass under the cutoff.* no restart$"
@@ -507,19 +508,18 @@ if(BUILD_BEERS)
   # which closes far more than a quarter of the tree-start gap; the trigger
   # restarts the tree, and the run ends Optimal at 4 562, the -r mip-lp
   # optimum.  The guessed-cutoff sub-MIP is off, so the test sees the
-  # trigger alone.  The test runs seed 1; seeds 0 to 39 show the trigger at
-  # 35.  At the other five (0, 15, 28, 32, 33) complementarity RINS at the
-  # root improves the first point to 4 673 or 4 718, the root's restarts
-  # remove every pair, and the run holds 4 562 before the first tree round.
+  # trigger alone, and the root and stock heuristics are off, so the tree
+  # still holds the first point when the second arrives (seeds 0 to 39).
   add_test(NAME beers_K5050W12.KNP_miplp_incumbent_restart
     COMMAND beers-test-injected-incumbent
       "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/K5050W12.KNP"
       "${BEERS_CHECK_POINTS}/K5050W12.KNP_6471.sol,${BEERS_CHECK_POINTS}/K5050W12.KNP_optimum.sol"
-      setup 1 60000 4562 --require-optimal
+      setup,tree 1 60000 4562 --require-optimal
       -o bilevel_guessed_cutoff_submip=off
-      "^\\[test\\] point 1 offered"
-      "^\\[test\\] point 2 offered"
-      "^\\[pair-restart\\] incumbent trigger at node [0-9]+: .* -> 4562 ")
+      -o bilevel_root_heuristics=off -o mip_heuristic_effort=0
+      "^\\[test\\] point 1 offered after setup"
+      "^\\[test\\] point 2 offered at the top of a tree round, incumbent 6471$"
+      "^\\[pair-restart\\] incumbent trigger at node [0-9]+: 6471 -> 4562 ")
   # The guessed-cutoff sub-MIP (runGuessedCutoffSubMip, heuristics.md): on
   # interKP-400-100-4-4 at seed 3 the tree alone runs out of 120 s at about
   # 144 000 nodes with an incumbent of 6 596 (optimum 4 755).  The sub-MIP
@@ -1423,15 +1423,6 @@ if(BUILD_BEERS)
   # The root route: the root LP's re-solves after its first solve on Beers
   # LP.  The run must prove the optimum (the reference optimum where known)
   # and its LP routes block must have a root row with answered re-solves.
-  # OR10x100-0.50_10.dat-50 without the root PADM, CLNS, DVS and the
-  # alternate root seed finds its improving incumbent in the tree and
-  # restarts (the incumbent trigger fires at node 781): the route must be rebuilt for the
-  # restarted root (BEERS_LP_NODE_ROOT loads >= 2) and the run must still
-  # prove the optimum.  (The alternate seed, the strong-duality block's first
-  # LP optimum, completes to a root incumbent good enough that the tree's
-  # improvements stay below the restart trigger; it is switched off here.
-  # At random_seed 0 the tree's improvements also stay below the trigger;
-  # random_seed 1 gives the restart.)
   foreach(_inst bmilplib_110_10 bmilplib_410_8)
     add_test(NAME beers_lp_root_resolves_${_inst}
       COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_root_route.py"
@@ -1440,17 +1431,26 @@ if(BUILD_BEERS)
               --time-limit 30)
     set_tests_properties(beers_lp_root_resolves_${_inst} PROPERTIES TIMEOUT 300)
   endforeach()
+  # The route is rebuilt for a restarted root (TestInjectedIncumbent.cpp,
+  # -r lp-lp): OR10x100-0.50_10.dat-50 gets a point of objective 29 301.2
+  # after setup and the optimum 26 100.14 at the top of the first tree
+  # round, 28 % of the tree-start gap to the root bound 17 955.7; the
+  # incumbent trigger restarts the tree, the restarted root loads the route
+  # again (BEERS_LP_NODE_ROOT loads >= 2) and answers re-solves on it, and
+  # the run ends Optimal at the optimum.  The root and stock heuristics are
+  # off, so the tree holds the first point when the second arrives at every
+  # seed (seeds 0 to 39).
   add_test(NAME beers_lp_root_resolves_restart_OR10x100-0.50_10.dat-50
-    COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_root_route.py"
-            --solver "$<TARGET_FILE:beers>"
-            --instance "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/OR10x100-0.50_10.dat-50"
-            --time-limit 60 --restart
-            -o bilevel_padm_root=off -o bilevel_clns=off
-            -o bilevel_dvs_root_lp=off -o bilevel_dvs_no_point=off
-            -o bilevel_dvs_seeded=off -o bilevel_plain_optimum_seed=off
-            -o random_seed=1)
+    COMMAND beers-test-injected-incumbent
+      "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/OR10x100-0.50_10.dat-50"
+      "${BEERS_CHECK_POINTS}/OR10x100-0.50_10.dat-50_29301.sol,${BEERS_CHECK_POINTS}/OR10x100-0.50_10.dat-50_optimum.sol"
+      setup,tree 1 1000000 26100.1384554 --lp-lp --require-optimal
+      -o bilevel_root_heuristics=off -o mip_heuristic_effort=0
+      "^\\[test\\] point 2 offered at the top of a tree round, incumbent 29301.21599$"
+      "^\\[pair-restart\\] incumbent trigger at node [0-9]+: 29301.21599 -> 26100.13846 "
+      "^BEERS_LP_NODE_ROOT level=0 .* accepted=[1-9][0-9]* .* loads=([2-9]|[1-9][0-9]+) ")
   set_tests_properties(beers_lp_root_resolves_restart_OR10x100-0.50_10.dat-50
-    PROPERTIES TIMEOUT 300)
+    PROPERTIES ENVIRONMENT "BEERS_LP_NODE_LP_REPORT=1" TIMEOUT 300)
   # Roots of models the pair-tree route does not serve: hp1.dat-100 under -r mip-lp (integer columns in the main
   # MIP: its root re-solves run on the engine and hand the basis over to
   # the integer tree) and tree-25_1-3-3_001 (binarized leader, RINS / RENS
