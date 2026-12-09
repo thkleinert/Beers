@@ -90,8 +90,8 @@ in-source; no CI check compares them with upstream on non-bilevel models (see be
    and much of `data/`, including `instance_loader`, `model_builder`, `solution_handler` and
    the container types — and `padm/padm_heuristic.cpp:374` returns the string
    `"(c) Martin Schmidt, Thomas Kleinert"`, a copyright assertion rather than an authorship
-   note. Publication needs sign-off covering all of that, and `AUTHORS` lists only upstream's
-   five authors.
+   note. `LICENSE.txt` and `AUTHORS` name Thomas Kleinert, Henri Lefebvre and Martin Schmidt;
+   the HiGHS notice and upstream's five authors are in `THIRD_PARTY_NOTICES.md`.
 2. **The CI file misstates the project's intent for an open repo.** `.github/workflows/ci.yml`
    reads "This is a private fork … not for upstream contribution". Branches do get CI when they
    open a PR — `ci.yml`'s `pull_request:` trigger is unrestricted by branch, though

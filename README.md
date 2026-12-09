@@ -148,9 +148,10 @@ anything that should not be public, write to cheers@beers-solver.com.
 
 ## Licence and attribution
 
-MIT, as upstream HiGHS. Beers is by Thomas Kleinert, Henri Lefebvre and Martin Schmidt.
-Upstream HiGHS is by Julian Hall, Ivet Galabova, Qi Huangfu, Leona
-Gottwald, Michael Feldmeier and contributors — see [`AUTHORS`](AUTHORS) and
+MIT, as upstream HiGHS — see [`LICENSE.txt`](LICENSE.txt). Beers is by Thomas Kleinert,
+Henri Lefebvre and Martin Schmidt ([`AUTHORS`](AUTHORS)). Upstream HiGHS is by Julian Hall,
+Ivet Galabova, Qi Huangfu, Leona Gottwald, Michael Feldmeier and contributors; its licence
+notice and authors are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), its README in
 [`README_HiGHS.md`](README_HiGHS.md). Parts of the bilevel solver, notably the PADM heuristic
 and several instance and container types, carry Martin Schmidt as co-author in their file
 headers.
