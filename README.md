@@ -146,6 +146,11 @@ The full list, with the tests that pin each one, is in
 Beer gone flat? [Report an issue](https://github.com/thkleinert/Beers/issues/new/choose). For
 anything that should not be public, write to cheers@beers-solver.com.
 
+## Contributing
+
+Contributions are welcome; [`CONTRIBUTING.md`](CONTRIBUTING.md) covers building, testing,
+branches, commits and pull requests.
+
 ## Licence and attribution
 
 MIT, as upstream HiGHS — see [`LICENSE.txt`](LICENSE.txt). Beers is by Thomas Kleinert,
