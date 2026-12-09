@@ -423,6 +423,12 @@ if(BUILD_BEERS)
   # vacuous.  Restarts follow node counts, so the lines do not depend on the
   # machine's speed: the trigger comes at node 20 440 (about 10 s in a
   # release build), and a node limit of 60 000 ends the run after it.
+  # The case keeps its seed (seeds 0 to 39 take this path at 7): what the
+  # probe pass resolves beyond the global domain depends on the global
+  # domain the tree has built when its incumbent arrives.  A point handed
+  # to the tree (TestInjectedIncumbent.cpp) is checked only at the end of
+  # the round it starts, and that round's propagation under its cutoff
+  # resolves the pairs first, so the pass resolves none of them.
   _beers_test(beers_interKP-400-100-4-3 "benchmark-interdiction/interKP-400-100-4-3" 300
             "_miplp_restart_policy"
             --relaxation mip-lp --threads 1
@@ -478,6 +484,8 @@ if(BUILD_BEERS)
   # model's, so the next incumbent restarts without a check, and the run
   # ends Optimal at 595.905882353, the -r mip-lp optimum.  Of seeds 0 to 39
   # the run takes this path at 2, 3, 6 and 31 (26 depends on the load).
+  # The case keeps its seed for the reason the restart policy case above
+  # does: a handed point leaves the probe pass nothing to resolve.
   _beers_test(beers_weish11.dat-50 "benchmark-interdiction/weish11.dat-50" 60
             "_miplp_incumbent_check_probe"
             --relaxation mip-lp --threads 1 --require-optimal
