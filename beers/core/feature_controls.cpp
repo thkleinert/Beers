@@ -144,6 +144,8 @@ namespace beers::core
       // The budgeted arm of the root candidate polish: the polish runs
       // outside the root-heuristic budget.
       "BEERS_HEUR_ROUND_BUDGETED",
+      // The window and the threshold of the cut-usefulness detector.
+      "BEERS_CUTUSE_WINDOW", "BEERS_CUTUSE_MINFRAC",
     };
 
     // What the retired-variable error adds for a variable whose value meant

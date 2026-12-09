@@ -449,12 +449,12 @@ the presets' settings against it; `beers_unit_feature_controls_options`,
 | `bilevel_compl_node_cuts` | bool | off | off | `-C` | pair models | `-C node` / `both`: 0 explicit runs | see `bilevel_compl_root_cuts` | Complementarity intersection cuts at the tree nodes, locally valid (their globalized variants: `bilevel_node_cut_globalization`). Replaces `mip_complementarity_node_cuts` (HiGHS-side default on, overwritten by the driver) |
 | `bilevel_presolve_compl_tightening` | bool | on | – | -- | HiGHS presolve on, pair models | new 2026-11-19 | -- | The complementarity bound tightening inside HiGHS presolve (`HPresolve::complementarityBoundTighten`): the C2 scratch FBBT pass, the C3 finite member upper bounds, the pair-rule fixpoint, and the free-dual upper bounds (`complFreeDualUbPass`). Off skips them; the C5 redundancy release (`bilevel_presolve_compl_redundancy`) and the release of resolved pairs still run -- the release is bookkeeping that `shrinkProblem` needs, so it has no control. Before this option only `-p off` removed these rules, with all of presolve. ctest `beers_general20-20-10-20-20-4_compl_tightening_off_highs_bnb` keeps the reference optimum |
 | `bilevel_parallel_root_probe` | bool | on | – | -- | `-j >= 2` in wall mode; LP-backed pass with >= 64 column pairs, not under `-b probe` | new 2026-11-19 | -- | The root probe's pass fanned out round-robin over all threads (private domains and LP copies, coupled through the decision bus); off runs the pass serially at any `-j`. ctest `beers_bmilplib_410_8_j2_parallel_probe_highs_bnb` (200 column pairs: the side worker's slice must appear in the `BEERS_PROBE_TRACE` output) and `..._off_highs_bnb` (no slice, the reference optimum); `beers_bmilplib_410_8_{lplp,miplp}_j4_probe_side_threads_highs_bnb` (no side-worker access to shared MIP state while the side workers' proofs and pre-sniff candidates run; issue #125, [compl_probe.md](compl_probe.md), "Side workers never touch shared MIP state") |
-| `bilevel_cut_use_detector` | bool | on | – | -- | pair models with node separation rounds (`mip_allow_cut_separation_at_nodes`, on by default; the rounds run with node cuts off too, on the global pool's root cuts); it acts with node cuts on (`bilevel_compl_node_cuts`) | new 2026-11-19 | -- | The cut-usefulness latch (`HighsSeparation::separationRound`): over a window of node separation rounds (`BEERS_CUTUSE_WINDOW`) it decides once whether the rounds lift the bound often enough (`BEERS_CUTUSE_MINFRAC`). "No" (phase 2) stops the node cuts; "yes" (phase 1) changes nothing since 2026-11-30 (it shortened the plunges of the barrier loop on pair models from 100 to 15 nodes, a loop only `mip_search_simulate_concurrency` reached; the asynchronous tree plunges 100 nodes). Off never decides (phase 0): node cuts run to the end. With node cuts off it has no effect; the banner does not say so, because it declares no dependency. ctest `beers_general20-20-10-20-20-4_cut_use_detector_off_highs_bnb` (`-C both`) |
+| `bilevel_cut_use_detector` | bool | on | – | -- | pair models with node separation rounds (`mip_allow_cut_separation_at_nodes`, on by default; the rounds run with node cuts off too, on the global pool's root cuts); it acts with node cuts on (`bilevel_compl_node_cuts`) | new 2026-11-19 | the detector has no cost term: with its signal corrected the latch fires on 5 instances against 16 (`localcut-300`), so node cuts that cost more than they save stay on | The cut-usefulness latch (`HighsSeparation::separationRound`): after 50 node separation rounds it decides once whether at least 15 % of them lifted the bound. "No" (phase 2) stops the node cuts; "yes" (phase 1) changes nothing since 2026-11-30 (it shortened the plunges of the barrier loop on pair models from 100 to 15 nodes, a loop only `mip_search_simulate_concurrency` reached; the asynchronous tree plunges 100 nodes). Off never decides (phase 0): node cuts run to the end. With node cuts off it has no effect; the banner does not say so, because it declares no dependency. ctest `beers_general20-20-10-20-20-4_cut_use_detector_off_highs_bnb` (`-C both`) |
 
-**Removed, no replacement.** These 139 variables stop the run (exit 1);
+**Removed, no replacement.** These 141 variables stop the run (exit 1);
 their value is fixed in the code or their code is deleted, and
 `git log -S<name>` finds the commit that removed each, with the reason:
-`BEERS_HEUR_ROUND_BUDGETED`, `BEERS_LP_PROBE_GUARD_FLOOR_US`, `BEERS_LP_PROBE_GUARD_ITERS`,
+`BEERS_CUTUSE_MINFRAC`, `BEERS_CUTUSE_WINDOW`, `BEERS_HEUR_ROUND_BUDGETED`, `BEERS_LP_PROBE_GUARD_FLOOR_US`, `BEERS_LP_PROBE_GUARD_ITERS`,
 `BEERS_LP_PROBE_GUARD_RATIO`, `HBS_CLNS_LADDER`, `HBS_CLNS_NODES`, `HBS_CLNS_TIME`,
 `HBS_COMPL_PROBE_MAXFRUITLESS`, `HBS_COMPL_PROBE_PAIRSAFE`,
 `HBS_COMPL_ROWDIRTY`, `HBS_CUT_ANCHOR_MINSHIFT`, `HBS_CUT_MINSCORE`,
@@ -795,8 +795,6 @@ cuts cost what they save.
 
 | Variable | Gate | Exercised? | Verdict | Values | Meaning |
 |---|---|---|---|---|---|
-| `BEERS_CUTUSE_WINDOW` | detector runs on the default path, but **both consumers are inert there** (one kills node cut generation, already off; the other shortens the plunge limit only at `max_num_workers > 1`) | 1 run (`nodecutoff-177`, `=1`) | **the mechanism carries a negative:** the `[cutuse]` detector was found to be judging node cuts on a structurally impossible signal; with the signal corrected the latch fires 16 → 5 (`localcut-300`), i.e. cost-blind-harmful cuts stay on. The detector has no cost term | int, **default 50** | Rounds before the detector latches `cutuse_phase_` (`HighsSeparation::separationRound`) |
-| `BEERS_CUTUSE_MINFRAC` | same as `BEERS_CUTUSE_WINDOW` | 4 runs (`nodecutoff-177` `=1.0`, `gaudit-cutuse` `=0` ×3) | same as `BEERS_CUTUSE_WINDOW` | float, **default 0.15** | Improving-round fraction below which `cutuse_phase_` latches to 2 (`HighsSeparation::separationRound`) |
 | `BEERS_CUT_DIAG` | counters fire on both passes; print-only | never set in any of the 157 recorded runs | print-only | unset / set / `2` for per-cut `[cutrow]` lines | `[cutdiag]` exit summary (`HighsComplementarityCuts.cpp`) |
 | `BEERS_CANDSTAT` | `-C node`/`both` — **every increment is `!atRoot`** | never set in any of the 157 recorded runs | print-only, and under today's default it prints an all-zero line | set/unset (presence-test) | `[candstat]` candidate accounting (`HighsComplementarityCuts.cpp`) |
 | `BEERS_FLOORSTAT` | `-C node`/`both` — incremented only inside `selectNodeCuts` | never set in any of the 157 recorded runs | print-only; nothing prints under today's default | set/unset (presence-test) | `[floorstat]` score-floor accounting at exit: node rounds, candidates, the share that cleared the floor, rounds where all passed (the "relaxed-to-half" count of the deleted floor mode 1 is gone) |
@@ -1135,8 +1133,7 @@ and, for an integer knob, `1e3` or `2.5` now mean the default): `BEERS_HEUR_POOL
 (where `off` used to select the legacy pool), `BEERS_NODE_HEUR_START`
 (where `on` started node heuristics at once), `BEERS_PADM_PROBE`,
 `BEERS_LAMBDA_CLEANUP_NONCAND_W`, `BEERS_LAMBDA_CLEANUP_PV_CHECK`,
-`BEERS_BRANCH_LEVERAGE_FRAC`, `BEERS_CUTUSE_WINDOW`, `BEERS_CUTUSE_MINFRAC`,
-`BEERS_SD_CAPBOUND_MUT`, `BEERS_COMPL_FBBT_ROUNDS`, `BEERS_FACE_CANON_ITERS`;
+`BEERS_BRANCH_LEVERAGE_FRAC`, `BEERS_SD_CAPBOUND_MUT`, `BEERS_COMPL_FBBT_ROUNDS`, `BEERS_FACE_CANON_ITERS`;
 `BEERS_NODE_STACK_CHECK` uses the shared word parser (`off` used to enable
 it).  `BEERS_TICKS_PER_SEC` keeps `atof`: a non-number reads as 0, which the
 solver refuses with an error.  (The greedy pricing count's
@@ -1172,7 +1169,7 @@ stale, not wrong-at-the-time.
    was correct when audited on 2026-09-10 and is obsolete now.  Historical
    probe sweeps run before that commit should still be read as having run
    full column-pair probing regardless of bit 0.
-2. **`BEERS_CUTUSE_WINDOW` / `_MINFRAC` reachability.**  The detector genuinely
+2. **Cut-usefulness detector reachability.**  The detector genuinely
    runs on the default path (`HighsSeparation::separationRound` needs only `compl_mode &&
    num_nodes != 0 && scaledOptimal`; node separation ROUNDS still happen under
    `-C root` because they are gated by `mip_allow_cut_separation_at_nodes`, not
