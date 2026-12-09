@@ -147,6 +147,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   run on a constructed model or hand the tree a known point, and show
   their mechanism at 38 to 40 of seeds 0 to 39, where the seed-pinned
   benchmark runs showed it at 1 to 19 (#317).
+- The remaining seed-pinned mechanism tests (incumbent check with probe,
+  restart policy, guessed-cutoff sub-MIP, root re-solve after a restart) do
+  not depend on one seed's tree (#317).
 
 ## beers-v0.4.0 - 2026-12-04
 
