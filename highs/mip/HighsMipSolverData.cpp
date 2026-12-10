@@ -7796,39 +7796,6 @@ struct SdTemplateRemapper {
   HighsInt links_expr_folded = 0;
   bool usable = false;
 
-  // A folded multiplier: the presolved-space form of the row's derivative
-  // in the constant c that lambda (or a merged zeta) recovers to,
-  // d = expr + beta (the link's expr, plus beta, the base
-  // form's own coefficient on the multiplier: the -b_p of the dual
-  // objective).  publish() pays for the tolerance of c over the box of d.
-  struct FoldedMultiplier {
-    std::vector<HighsInt> index;
-    std::vector<HighsCDouble> coef;
-    HighsCDouble shift;
-    double stored_lo, stored_hi;  // the stored expr box, shifted by beta
-  };
-  std::vector<FoldedMultiplier> folded;
-  // The base form's coefficient on original column `col`.
-  HighsCDouble baseCoefficientOn(HighsInt col) const {
-    HighsCDouble beta = 0.0;
-    for (size_t k = 0; k < src.base_index.size(); ++k)
-      if (src.base_index[k] == col) beta += src.base_value[k];
-    return beta;
-  }
-  void recordFold(const std::vector<HighsInt>& index,
-                  const std::vector<HighsCDouble>& coef, HighsCDouble shift,
-                  double expr_lb, double expr_ub, HighsCDouble beta) {
-    FoldedMultiplier f;
-    f.index = index;
-    f.coef = coef;
-    f.shift = shift + beta;
-    HighsBoxInterval lo(HighsCDouble(expr_lb) + beta);
-    HighsBoxInterval hi(HighsCDouble(expr_ub) + beta);
-    f.stored_lo = expr_lb > -kHighsInf ? lo.lower() : -kHighsInf;
-    f.stored_hi = expr_ub < kHighsInf ? hi.upper() : kHighsInf;
-    folded.push_back(std::move(f));
-  }
-
   static const char* poisonKind(const AffinePrimalMap::Expr& e) {
     return AffinePrimalMap::poisonCauseName(e.cause);
   }
@@ -7845,7 +7812,7 @@ struct SdTemplateRemapper {
   void mapBaseForm();
   void mapRowChannel();
   void publish(HighsLp::HighsSdTemplate& dst, const std::vector<double>& lower,
-               const std::vector<double>& upper, double fold_tolerance);
+               const std::vector<double>& upper);
   void report(const HighsLogOptions& log_options,
               const HighsLp::HighsSdTemplate& dst) const;
 };
@@ -8139,8 +8106,6 @@ void SdTemplateRemapper::mapRowChannel() {
               base_acc[m.expr_index[k]] +=
                   HighsCDouble(di.zconst) * m.expr_value[k];
             base_cst += HighsCDouble(di.zconst) * cstm;
-            recordFold(m.expr_index, m.expr_value, cstm,
-                       L_p.expr_lb, L_p.expr_ub, baseCoefficientOn(L_p.u_col));
             links_folded += 2;
           }
           link_consumed[lj] = 1;
@@ -8257,8 +8222,6 @@ void SdTemplateRemapper::mapRowChannel() {
           base_acc[out_lk.expr_index[k]] +=
               HighsCDouble(ue.constant) * out_lk.expr_value[k];
         base_cst += HighsCDouble(ue.constant) * cst;
-        recordFold(out_lk.expr_index, out_lk.expr_value, cst,
-                   lk.expr_lb, lk.expr_ub, baseCoefficientOn(lk.u_col));
         ++links_folded;
       }
       continue;
@@ -8384,8 +8347,7 @@ void SdTemplateRemapper::mapRowChannel() {
 // coefficient on a free column that is not a double disables the template.
 void SdTemplateRemapper::publish(HighsLp::HighsSdTemplate& dst,
                                  const std::vector<double>& lower,
-                                 const std::vector<double>& upper,
-                                 double fold_tolerance) {
+                                 const std::vector<double>& upper) {
   if (usable &&
       (links_kept > 0 ||
        (src.aggregate_root &&
@@ -8394,39 +8356,6 @@ void SdTemplateRemapper::publish(HighsLp::HighsSdTemplate& dst,
     out.base_index.clear();
     out.base_value.clear();
     HighsCDouble side = -(base_cst + src.base_const);
-    // TOLERANCE OF A FOLDED MULTIPLIER.  The constant c a removed multiplier
-    // recovers to is the value presolve fixed it at, and presolve fixes
-    // within its feasibility tolerance: a forcing stationarity row fixes
-    // lambda at a bound that meets the row's side only up to that
-    // tolerance, e.g. at a committed upper bound that carries its outward
-    // margin.  The fixed value then violates the deleted stationarity row,
-    // and the folded row is off by (c - c*) * d(v) against the exact
-    // multiplier c*, where d = expr + beta is the row's derivative in the
-    // multiplier.  That error is tolerance-sized, but the fold turns it
-    // into coefficients of that size which cancel nothing, and a row whose
-    // coefficients are all of that size is a row domain propagation
-    // divides by: a 1e-8 violation becomes a bound change of whole units.
-    // A forcing row fixes only when its activity meets the side within
-    // tol / dynamism, so |c - c*| * |a_lambda| <= tol / dynamism and
-    // |c - c*| <= tol / max|a| <= tol for a row with a coefficient of
-    // magnitude at least 1.  The side pays tol over the box of d; a d
-    // without a finite box cannot be paid for and fails closed.
-    for (const FoldedMultiplier& f : folded) {
-      HighsBoxInterval box(f.shift);
-      for (size_t k = 0; k < f.index.size(); ++k)
-        box.add(f.coef[k], lower[f.index[k]], upper[f.index[k]]);
-      const double d_lo = std::max(box.lower(), f.stored_lo);
-      const double d_hi = std::min(box.upper(), f.stored_hi);
-      const double d_max = std::max(std::fabs(d_lo), std::fabs(d_hi));
-      if (!(d_max < kHighsInf)) {
-        usable = false;
-        fail.where = "base";
-        fail.kind = "folded-multiplier-unbounded-derivative";
-        fail.col = -1;
-        return;
-      }
-      side -= HighsCDouble(fold_tolerance) * d_max;
-    }
     for (const auto& t : base_acc) {
       // Same rule as transformForm: keep every nonzero.
       double a = 0.0;
@@ -8531,8 +8460,7 @@ void HighsMipSolverData::remapSdTemplate() {
     }
     remap.mapBaseForm();
     remap.mapRowChannel();
-    remap.publish(dst, presolvedModel.col_lower_, presolvedModel.col_upper_,
-                  mipsolver.options_mip_->primal_feasibility_tolerance);
+    remap.publish(dst, presolvedModel.col_lower_, presolvedModel.col_upper_);
     // The remap only ever DROPS links relative to the original template
     // (see the CONTRACT on HighsSdTemplate::links); a grown count would
     // mean a consumer-visible index-space invention.
