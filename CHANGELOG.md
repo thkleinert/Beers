@@ -37,6 +37,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   bound. Probing and enumeration inside presolve read the bound the pair was
   registered with, which presolve had moved, and could end in `Infeasible`
   or a wrong `Optimal` (#381).
+- Simple probing on an equation reads the implied bounds of its columns before
+  it removes the first one. Removing a fixed column reset the implied bounds
+  derived from its rows, so a later column was substituted with its weaker
+  box, or an infinite one; presolve then cut off the optimum or reported
+  `Infeasible` (#381). This also affects plain MIP presolve.
 
 ## beers-v0.5.2 - 2026-12-10
 

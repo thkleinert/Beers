@@ -4566,7 +4566,25 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
           // latter contains pointers to Acol and Avalue that may be invalidated
           // if these vectors are reallocated (see std::vector::push_back
           // performed in HPresolve::addToMatrix).
+          //
+          // Read every column's bounds, as used for the row's activity
+          // bounds, before the first column is removed or substituted.  Both
+          // unlink the column's nonzeros, which resets the implied bounds
+          // derived from every row the column appears in; when this row or
+          // another row of the column was the source of a later column's
+          // implied bound, reading that bound inside the loop would see the
+          // weaker column bound (or an infinite one) instead of the bound
+          // that made the activity bounds meet the right-hand side.
+          std::vector<std::pair<double, double>> probingBounds;
+          probingBounds.reserve(rowpositions.size());
           for (HighsInt rowiter : rowpositions) {
+            const HighsInt col = Acol[rowiter];
+            probingBounds.emplace_back(
+                impliedRowBounds.getImplVarLower(row, col),
+                impliedRowBounds.getImplVarUpper(row, col));
+          }
+          for (size_t k = 0; k < rowpositions.size(); ++k) {
+            const HighsInt rowiter = rowpositions[k];
             HighsInt col = Acol[rowiter];
             assert(Arow[rowiter] == row);
 
@@ -4575,8 +4593,8 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
 
             // get column lower and upper bounds used to compute bounds on row
             // activities
-            double col_lower = impliedRowBounds.getImplVarLower(row, col);
-            double col_upper = impliedRowBounds.getImplVarUpper(row, col);
+            const double col_lower = probingBounds[k].first;
+            const double col_upper = probingBounds[k].second;
             assert(col_lower != -kHighsInf);
             assert(col_upper != kHighsInf);
 
