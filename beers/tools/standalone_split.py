@@ -1605,10 +1605,10 @@ def rename_text(path, text, rows):
                              r"(?![A-Za-z0-9_])")
             text = replace_outside(text, pat, b, protected_line_spans(text))
             continue
-        # A token followed by a source suffix is a file name: file rows
-        # rename files.
+        # A token followed by a source suffix (or a brace list of them) is
+        # a file name: file rows rename files.
         pat = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(old) +
-                         r"(?![A-Za-z0-9_])(?!\.(?:h|hh|hpp|c|cc|cpp)\b)")
+                         r"(?![A-Za-z0-9_])(?!\.(?:h|hh|hpp|c|cc|cpp)\b|\.\{)")
         if not pat.search(text):
             continue
         spans = protected_line_spans(text)
