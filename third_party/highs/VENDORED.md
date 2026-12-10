@@ -65,7 +65,8 @@ path.  The exceptions, kept by the check:
 |---|---:|---:|---|
 | `README.md` | 15 | 212 | retitled with a note that it describes upstream HiGHS, not Beers; badges, Meson and Nix builds, the `highs` executable and the Python, C, C# and Fortran interface sections removed |
 | `THIRD_PARTY_NOTICES.md` | 0 | 50 | removed the notices of AMD, CLI11, METIS and RCM, which the tree does not contain |
-| `check/CMakeLists.txt` | 80 | 398 | the Beers LP conformance run of unit_tests, a working directory of its own for it and for unit_tests_all, its pthread link under LTO, the LP agreement tests and beers/check; removed the instance tests, the Fortran and C API tests and the GPU PDLP branch |
+| `check/CMakeLists.txt` | 80 | 400 | the Beers LP conformance run of unit_tests, a working directory of its own for it and for unit_tests_all, its pthread link under LTO, the LP agreement tests and beers/check; removed the instance tests, the Fortran and C API tests and the GPU PDLP branch; removed TestRanging and TestModelProperties with the ranging and ill-conditioning analysis |
+| `check/SpecialLps.h` | 0 | 10 | removed blendingMaxLp, used only by the removed ranging test |
 | `check/TestCallbacks.cpp` | 0 | 11 | removed the HiPO case of the interrupt callback test |
 | `check/TestFilereader.cpp` | 0 | 27 | removed the matrix-hessian-image case with the PBM image writer it tested |
 | `check/TestHighsHash.cpp` | 39 | 0 | test case for hash tree common-element search with 16-bit hash collisions |
@@ -87,8 +88,8 @@ path.  The exceptions, kept by the check:
 | `extern/README.md` | 5 | 184 | rewritten for the remaining third-party code: dropped the app, highs_extras and GPU entries, names the users of Catch |
 | `highs/HConfig.h.in` | 0 | 4 | removed the PDLP, HiPO and extras-library configuration macros |
 | `highs/HighsRun.md` | 6 | 26 | describes the run actions without the removed `highs` executable, IIS writing and multiple objectives |
-| `highs/io/HMpsFF.cpp` | 108 | 68 | speedup of the free-format MPS reader; reads the clock only every 1024th timeout check; removed allZeroed (no caller) |
-| `highs/io/HMpsFF.h` | 3 | 3 | speedup of the free-format MPS reader: clock-read counter member; removed allZeroed (no caller) and the declaration of parseFile, which has no definition |
+| `highs/io/HMpsFF.cpp` | 108 | 80 | speedup of the free-format MPS reader; reads the clock only every 1024th timeout check; removed allZeroed (no caller); removed the comment stripping behind a switch fixed to false |
+| `highs/io/HMpsFF.h` | 3 | 5 | speedup of the free-format MPS reader: clock-read counter member; removed allZeroed (no caller) and the declaration of parseFile, which has no definition; removed mps_comment_chars, read only by that stripping |
 | `highs/io/HighsIO.cpp` | 3 | 23 | removed external-API and BLAS banner; plain third-party notice line; removed highsReportLogOptions (no caller) |
 | `highs/io/HighsIO.h` | 0 | 2 | removed highsReportLogOptions (no caller) |
 | `highs/ipm/IpxWrapper.cpp` | 10 | 406 | removed the HiPO wrapper; records the IPX centring status; 1.16 port: free-row index bound check and slack columns on the reduced row indices |
@@ -119,8 +120,8 @@ path.  The exceptions, kept by the check:
 | `highs/ipm/ipx/lu_update.h` | 4 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/splitted_normal_matrix.cc` | 63 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/splitted_normal_matrix.h` | 8 | 2 | equal to v1.16.0 (port) |
-| `highs/lp_data/HConst.h` | 17 | 83 | kHighsInvMacheps, centring status enum, memory-stop model status; removed the PDLP, HiPO, QP, IIS, refactor-pivot and model-analysis constants |
-| `highs/lp_data/HStruct.h` | 0 | 28 | removed RefactorInfo, HotStart and HighsLinearObjective (refactor reuse, hot start, multiple objectives); removed HighsLpMods::isClear (no caller) |
+| `highs/lp_data/HConst.h` | 19 | 92 | kHighsInvMacheps, centring status enum, memory-stop model status; removed the PDLP, HiPO, QP, IIS, refactor-pivot and model-analysis constants; removed the analysis-level bits for solver time, NLA time, MIP data and presolve time, which nothing reads; removed kRangingValueToStringTolerance |
+| `highs/lp_data/HStruct.h` | 0 | 38 | removed RefactorInfo, HotStart and HighsLinearObjective (refactor reuse, hot start, multiple objectives); removed HighsLpMods::isClear (no caller); removed HighsIllConditioning and its record |
 | `highs/lp_data/HighsCallback.cpp` | 37 | 0 | resets the Beers callback fields; trySolution through the user-solution certifier; a cloned solver keeps the host's simplex solver |
 | `highs/lp_data/HighsCallback.h` | 96 | 1 | Beers callback fields: MIP solution query origins for dives and root rounds, the heuristic hook, synthetic ticks, the alternative root point, effective bounds, node depth, user-solution certification |
 | `highs/lp_data/HighsInfo.cpp` | 2 | 0 | IPM centring status info field |
@@ -128,13 +129,11 @@ path.  The exceptions, kept by the check:
 | `highs/lp_data/HighsInfoDebug.cpp` | 1 | 0 | handles the memory-stop model status |
 | `highs/lp_data/HighsLp.cpp` | 3 | 15 | bilevel pair data counted in emptiness and cleared with the LP; removed HighsLpMods::isClear (no caller) |
 | `highs/lp_data/HighsLpSolverObject.h` | 13 | 2 | solver object carries the Beers simplex solver, the solve kind and the IPM basis clean-up flag |
-| `highs/lp_data/HighsLpUtils.cpp` | 11 | 112 | accepts all-continuous integrality with complementarity pairs; no presolve reduction summary for bilevel models; removed the LP analysis (analyseLp); removed getLpCosts, getLpColBounds and getLpMatrixCoefficient (no caller) |
-| `highs/lp_data/HighsLpUtils.h` | 0 | 12 | removed analyseLp; removed getLpCosts, getLpColBounds and getLpMatrixCoefficient (no caller) |
+| `highs/lp_data/HighsLpUtils.cpp` | 11 | 216 | accepts all-continuous integrality with complementarity pairs; no presolve reduction summary for bilevel models; removed the LP analysis (analyseLp); removed getLpCosts, getLpColBounds and getLpMatrixCoefficient (no caller); removed removeRowsOfCountOne, called only behind a switch fixed to false |
+| `highs/lp_data/HighsLpUtils.h` | 0 | 14 | removed analyseLp; removed getLpCosts, getLpColBounds and getLpMatrixCoefficient (no caller); removed removeRowsOfCountOne |
 | `highs/lp_data/HighsModelUtils.cpp` | 5 | 104 | memory-stop model status text and return status; removed analyseModelBounds; removed checkedVarHighsNonbasicStatus (no caller) |
 | `highs/lp_data/HighsModelUtils.h` | 0 | 8 | removed analyseModelBounds; removed checkedVarHighsNonbasicStatus (no caller) |
-| `highs/lp_data/HighsRanging.cpp` | 46 | 23 | ranging computed from a basis the caller gives (computeRangingData on BeersRangingBasis), so the Beers LP engine can range; the built-in passes its simplex instance |
-| `highs/lp_data/HighsRanging.h` | 38 | 1 | BeersRangingBasis and computeRangingData: ranging of an optimal basis the caller gives |
-| `highs/lp_data/HighsSolution.cpp` | 5 | 90 | removed the PDLP wording of the solution checks; IPX may solve fewer rows than the LP (assert); formSimplexLpBasisAndFactor lives with the built-in simplex adapter (HighsSimplex.cpp); removed lpNoBasisKktCheck (no caller) |
+| `highs/lp_data/HighsSolution.cpp` | 6 | 107 | removed the PDLP wording of the solution checks; IPX may solve fewer rows than the LP (assert); formSimplexLpBasisAndFactor lives with the built-in simplex adapter (HighsSimplex.cpp); removed lpNoBasisKktCheck (no caller); removed the KKT report behind the switch printf_kkt, fixed to false |
 | `highs/lp_data/HighsSolution.h` | 0 | 4 | removed lpNoBasisKktCheck (no caller) |
 | `highs/lp_data/HighsSolve.cpp` | 22 | 101 | removed the PDLP and HiPO dispatch; simplex solves go through the object's simplex solver with a solve kind; the IPM clean-up honours the object's clean-up flag |
 | `highs/lp_data/HighsSolve.h` | 0 | 4 | removed usePdlp and useHipo |
@@ -174,30 +173,33 @@ path.  The exceptions, kept by the check:
 | `highs/parallel/HighsBinarySemaphore.h` | 8 | 4 | memory-ordering correctness fix in binary semaphore |
 | `highs/parallel/HighsParallel.h` | 22 | 7 | cached default thread count (HIGHS_NO_DEFAULT_THREADS gives one); thread count of the executor the calling thread is attached to |
 | `highs/parallel/HighsTaskExecutor.h` | 8 | 0 | query whether the calling thread has an executor |
+| `highs/presolve/HPresolveAnalysis.cpp` | 0 | 17 | removed the rule-log reports behind switches fixed to false |
 | `highs/presolve/HPresolveAnalysis.h` | 0 | 1 | removed the declaration of presolveReductionTypeToString, which has no definition |
 | `highs/presolve/HighsSymmetry.cpp` | 54 | 4 | symmetry detection counts its work and stops on a stop check (empty result, stacks unwound); orbitope branching column on raw-pointer bounds |
 | `highs/presolve/HighsSymmetry.h` | 29 | 17 | stop-check callback and raw-pointer bounds for symmetry detection; removed the component getters and the declaration of isomorphicToFirstLeave, which has no definition |
 | `highs/presolve/ICrashX.cpp` | 1 | 0 | crash passes the options time limit |
 | `highs/presolve/PresolveComponent.cpp` | 4 | 7 | matrix edit limit and count; removed unused dual negation |
 | `highs/presolve/PresolveComponent.h` | 4 | 2 | matrix edit counters; removed unused dual negation |
-| `highs/simplex/HEkk.cpp` | 46 | 131 | work counters for the deterministic work clock (factor build ticks, price scan work); removed the row-extension option, the refactor-info hot start, the primal phase-1 dual store, the simplex analysis records and the algorithm argument of isBadBasisChange; an added row's basis status may be nonbasic (assert); removed clearEkkControlInfo, clearEkkNlaInfo and setNlaPointersForTrans (no caller) |
-| `highs/simplex/HEkk.h` | 27 | 23 | work counters for the deterministic work clock; removed the refactor-info hot start, the primal phase-1 dual store and the algorithm argument of isBadBasisChange; removed clearEkkControlInfo, clearEkkNlaInfo, setNlaPointersForTrans, appendColsToVectors, appendRowsToVectors, getSimplexBasis and debugRowMatrix (no caller) and the declaration of getScalePointer, which has no definition |
-| `highs/simplex/HEkkDebug.cpp` | 0 | 26 | removed debugRowMatrix (no caller) |
-| `highs/simplex/HEkkDual.cpp` | 57 | 71 | work counters for the deterministic work clock; dual phase 1 clears the free list; CHUZC stops at the time limit; removed the simplex analysis records |
-| `highs/simplex/HEkkDualMulti.cpp` | 3 | 33 | work counters for the deterministic work clock; removed the simplex analysis records |
-| `highs/simplex/HEkkDualRow.cpp` | 0 | 19 | removed the CHUZC analysis counters; removed debugFindInWorkData (no caller) |
+| `highs/simplex/HEkk.cpp` | 54 | 506 | work counters for the deterministic work clock (factor build ticks, price scan work); removed the row-extension option, the refactor-info hot start, the primal phase-1 dual store, the simplex analysis records and the algorithm argument of isBadBasisChange; an added row's basis status may be nonbasic (assert); removed clearEkkControlInfo, clearEkkNlaInfo and setNlaPointersForTrans (no caller); removed the simplex and factor timers, the hand-set debug reports (solve, time, basis, iteration, dual and proof reports), the DSE and rank-deficiency checks behind switches fixed to false, and debugReportInitialBasis; removed unscaleSimplex, used only by the ranging |
+| `highs/simplex/HEkk.h` | 27 | 40 | work counters for the deterministic work clock; removed the refactor-info hot start, the primal phase-1 dual store and the algorithm argument of isBadBasisChange; removed clearEkkControlInfo, clearEkkNlaInfo, setNlaPointersForTrans, appendColsToVectors, appendRowsToVectors, getSimplexBasis and debugRowMatrix (no caller) and the declaration of getScalePointer, which has no definition; removed the simplex and factor timers and the debug-report flags and methods (debugReporting, timeReporting, debugComputeDual, debugReportInitialBasis, debugSimplexDualInfeasible); removed unscaleSimplex |
+| `highs/simplex/HEkkDebug.cpp` | 0 | 282 | removed debugRowMatrix (no caller); removed the debug reports (debugReporting, timeReporting, debugComputeDual, debugReportInitialBasis, debugSimplexDualInfeasible); debugInitialise keeps the solve counter |
+| `highs/simplex/HEkkDual.cpp` | 65 | 253 | work counters for the deterministic work clock; dual phase 1 clears the free list; CHUZC stops at the time limit; removed the simplex analysis records; removed the simplex and factor timers and the iteration debug reports |
+| `highs/simplex/HEkkDualMulti.cpp` | 7 | 52 | work counters for the deterministic work clock; removed the simplex analysis records; removed the simplex and factor timers |
+| `highs/simplex/HEkkDualRHS.cpp` | 1 | 25 | removed the simplex timer and a report switch fixed to false |
+| `highs/simplex/HEkkDualRow.cpp` | 2 | 69 | removed the CHUZC analysis counters; removed debugFindInWorkData (no caller); removed the simplex and factor timers, the BFRT reports and the Devex weight report |
 | `highs/simplex/HEkkDualRow.h` | 0 | 9 | removed debugFindInWorkData (no caller) and the declarations of reportWorkDataAndGroup and compareWorkDataAndGroup, which have no definition |
 | `highs/simplex/HEkkInterface.cpp` | 0 | 13 | removed appendColsToVectors and appendRowsToVectors (no caller) |
-| `highs/simplex/HEkkPrimal.cpp` | 30 | 49 | work counters for the deterministic work clock; removed the primal phase-1 dual store and the simplex analysis records |
+| `highs/simplex/HEkkPrimal.cpp` | 38 | 243 | work counters for the deterministic work clock; removed the primal phase-1 dual store and the simplex analysis records; removed the simplex and factor timers, the iteration, hyper-CHUZC, col_aq and phase reports and the local iteration report |
+| `highs/simplex/HEkkPrimal.h` | 0 | 4 | removed the hyper-CHUZC report switch and the local iteration report |
 | `highs/simplex/HSimplex.cpp` | 0 | 5 | removed unscaleSimplexCost (no caller) |
 | `highs/simplex/HSimplex.h` | 0 | 1 | removed unscaleSimplexCost (no caller) |
-| `highs/simplex/HSimplexNla.cpp` | 7 | 20 | the per-solve LP check runs only at debug level cheap or higher; removed adding rows to the factorization and the refactor_info_.clear() call; removed setBasicIndexPointers (no caller) |
-| `highs/simplex/HSimplexNla.h` | 0 | 5 | removed addRows; removed setBasicIndexPointers (no caller) and the declarations of passLpPointer and passScalePointer, which have no definition |
-| `highs/simplex/HighsSimplexAnalysis.cpp` | 2 | 881 | removed the simplex analysis and reporting (operation, iteration and transformation-stage records) |
-| `highs/simplex/HighsSimplexAnalysis.h` | 2 | 210 | removed the simplex analysis and reporting (operation, iteration and transformation-stage records); removed the declaration of reportFreeListSize, which has no definition |
+| `highs/simplex/HSimplexNla.cpp` | 16 | 86 | the per-solve LP check runs only at debug level cheap or higher; removed adding rows to the factorization and the refactor_info_.clear() call; removed setBasicIndexPointers (no caller); removed the simplex and factor timers, the DSE check and reportVector |
+| `highs/simplex/HSimplexNla.h` | 4 | 17 | removed addRows; removed setBasicIndexPointers (no caller) and the declarations of passLpPointer and passScalePointer, which have no definition; removed the factor-timer arguments and reportVector |
+| `highs/simplex/HighsSimplexAnalysis.cpp` | 2 | 1016 | removed the simplex analysis and reporting (operation, iteration and transformation-stage records); removed the simplex and factor timers |
+| `highs/simplex/HighsSimplexAnalysis.h` | 2 | 253 | removed the simplex analysis and reporting (operation, iteration and transformation-stage records); removed the declaration of reportFreeListSize, which has no definition; removed the simplex and factor timers |
 | `highs/simplex/SimplexConst.h` | 0 | 31 | removed the crash-strategy and NLA-operation enums |
-| `highs/util/HFactor.cpp` | 74 | 99 | work limit and kernel work counter in the factorization build, with the time check by pivot count or work; synthetic tick of the update; basic_index permuted through a buffer; removed the refactor-info reuse |
-| `highs/util/HFactor.h` | 36 | 39 | work limit, time limit and kernel work counter in the factorization; a column's minimum pivot respects the absolute pivot tolerance; removed addCols, deleteNonbasicCols, addRows, the refactor info and rebuild; removed getBaseIndex and invalidAMatrixAction (no caller) and the declaration of buildReportRankDeficiency, which has no definition |
+| `highs/util/HFactor.cpp` | 106 | 294 | work limit and kernel work counter in the factorization build, with the time check by pivot count or work; synthetic tick of the update; basic_index permuted through a buffer; removed the refactor-info reuse; removed the factor timer and the LU, progress, unit, singleton and Markowitz reports behind switches fixed to false |
+| `highs/util/HFactor.h` | 52 | 61 | work limit, time limit and kernel work counter in the factorization; a column's minimum pivot respects the absolute pivot tolerance; removed addCols, deleteNonbasicCols, addRows, the refactor info and rebuild; removed getBaseIndex and invalidAMatrixAction (no caller) and the declaration of buildReportRankDeficiency, which has no definition; removed the factor-timer arguments |
 | `highs/util/HFactorUtils.cpp` | 0 | 5 | removed refactor-info reuse; removed invalidAMatrixAction (no caller) |
 | `highs/util/HVectorBase.h` | 1 | 1 | initialises packFlag |
 | `highs/util/HighsCDouble.h` | 8 | 0 | equal to v1.16.0 (port) |
@@ -207,7 +209,7 @@ path.  The exceptions, kept by the check:
 | `highs/util/HighsSparseMatrix.cpp` | 0 | 49 | removed createColwise (no caller) |
 | `highs/util/HighsSparseMatrix.h` | 0 | 3 | removed createColwise (no caller) and the declaration of assessDimensions, which has no definition |
 | `highs/util/HighsSparseVectorSum.h` | 4 | 1 | templated value accessor for exact sums |
-| `highs/util/HighsTimer.h` | 3 | 6 | removed the HiPO analytic-centre clock (the IPX one takes its number) |
+| `highs/util/HighsTimer.h` | 3 | 35 | removed the HiPO analytic-centre clock (the IPX one takes its number); removed resetHighsTimer and writeAllClocks |
 | `highs/util/HighsUtils.cpp` | 9 | 658 | termIsZero (negligible-term test over the column's bounds); the matrix nonzero count read from the column starts (correctness fix); removed the value-distribution, scatter-data, percentage and matrix-sparsity analysis; removed getNorm2 (no caller) |
 | `highs/util/HighsUtils.h` | 5 | 83 | termIsZero declaration; removed the value-distribution, scatter-data, percentage and matrix-sparsity analysis; removed getNorm2 (no caller) |
 | `highs/util/stringutil.cpp` | 110 | 17 | speedup of the free-format MPS reader: character-set table scanning |
@@ -241,7 +243,7 @@ Files of v1.15.1 under `highs/`, `check/`, `extern/` and `examples/` that the fo
 
 | directory | files |
 |---|---:|
-| `check/` | 17 |
+| `check/` | 19 |
 | `check/hipo_test_option_files/` | 1 |
 | `check/instances/` | 14 |
 | `examples/` | 20 |
@@ -254,12 +256,13 @@ Files of v1.15.1 under `highs/`, `check/`, `extern/` and `examples/` that the fo
 | `highs/` | 7 |
 | `highs/interfaces/` | 4 |
 | `highs/ipm/hipo/` | 67 |
-| `highs/lp_data/` | 4 |
+| `highs/lp_data/` | 7 |
 | `highs/parallel/` | 1 |
 | `highs/pdlp/` | 5 |
 | `highs/pdlp/cupdlp/` | 30 |
 | `highs/pdlp/hipdlp/` | 15 |
 | `highs/presolve/` | 4 |
 | `highs/qpsolver/` | 34 |
+| `highs/simplex/` | 1 |
 | `highs/test_kkt/` | 4 |
-| `highs/util/` | 6 |
+| `highs/util/` | 7 |

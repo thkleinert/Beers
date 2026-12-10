@@ -148,9 +148,32 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - On the upstream ports branch, the PBM image writer of the constraint matrix
   and the Hessian (`Highs::matrixImage`, the options `write_matrix_image` and
   `write_hessian_image`); trees are unchanged (#352).
+- On the upstream ports branch, debug code behind `const bool` switches fixed
+  to false outside the built-in simplex and factorization (reports, dumps and
+  asserts of `Highs`, the MIP solver, presolve, postsolve and the MPS reader,
+  with `removeRowsOfCountOne`); trees are unchanged (#353).
+- On the upstream ports branch, the built-in simplex's debug reports and its
+  simplex and factor timers (`SimplexTimer`, `FactorTimer`, the clock calls
+  and the factor-timer arguments of `HFactor` and `HSimplexNla`); trees are
+  unchanged (#356).
+- On the upstream ports branch, the analysis-level bits nothing reads (8 solver
+  time, 32 NLA time, 64 MIP data, 256 presolve time); `highs_analysis_level`
+  accepts 0 to 150; trees are unchanged (#357).
+- On the upstream ports branch, cost and bound ranging (`Highs::getRanging`,
+  the option `ranging`, the ranging method of the simplex interface) and the
+  ill-conditioning analysis (`Highs::getIllConditioning`), with the tests of
+  only these; trees are unchanged (#359).
+- On the upstream ports branch, functions of Beers' own code that nothing
+  calls (data helpers, LP-interface accessors and conversions, the PADM
+  solver-name getters); trees are unchanged (#360).
 
 ### Fixed
 
+- On the upstream ports branch, the tests `beers_floor_during_submip` and
+  `beers_floor_during_submip_root` run at seed 9, whose tree finds its first
+  incumbent before it goes parallel, so the first guessed-cutoff call no
+  longer races the process's own growth to 1 GB under load, and the script
+  checks that order (#348).
 - On the upstream ports branch, when the strong-duality root block appends
   rows, the rebuilt global domain propagates the cut pool and the conflict
   pool again, including the cuts and conflicts the pools already hold when

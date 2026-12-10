@@ -1199,8 +1199,8 @@ if(BUILD_BEERS)
     # The same run with a bound on the stop delay (issue #325): the stop
     # comes while the call's sub-MIP is in its complementarity root probe,
     # which polls the tree's stop flag, so the call ends within 1 s of the
-    # moment the floor can trip (measured about 0.1 s; 1.6 to 1.7 s for a
-    # probe that runs to its end).
+    # moment the floor can trip (measured 0.1 to 0.3 s on an idle machine;
+    # 1.6 to 1.7 s for a probe that runs to its end).
     add_test(NAME beers_floor_during_submip_root
              COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
                      "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
@@ -2660,9 +2660,9 @@ if(BUILD_BEERS)
   # The Beers Catch cases: the LP interface of the solver objects, the
   # Beers LP engine behind the simplex interface and its services, the warm
   # re-solve entry of the built-in simplex, auxiliary solves on threads,
-  # presolve with complementarity pairs, a solution file with ranging and
-  # the refusal of a quadratic model.  The runner pins the simplex solver
-  # to the built-in (BeersTestMain.cpp); the second test runs the cases
+  # presolve with complementarity pairs and the refusal of a quadratic
+  # model.  The runner pins the simplex solver to the built-in
+  # (BeersTestMain.cpp); the second test runs the cases
   # against the Beers LP engine, without the two that check the built-in's
   # own re-solve ([highs_simplex_resolve]).  Each test has a working
   # directory of its own, since cases write files there by fixed names.
@@ -2675,7 +2675,6 @@ if(BUILD_BEERS)
     TestBeersSimplexNeutral.cpp
     TestBeersSimplexServices.cpp
     TestComplementarityPresolve.cpp
-    TestRangingSolutionFile.cpp
     TestSimplexResolve.cpp
     TestSquareHessian.cpp
     UpstreamTestHelpers.cpp

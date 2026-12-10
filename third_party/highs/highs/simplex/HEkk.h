@@ -50,11 +50,7 @@ class HEkk {
         total_synthetic_tick_(0.0),
         debug_solve_call_num_(0),
         debug_basis_id_(0),
-        time_report_(false),
         debug_initial_build_synthetic_tick_(0),
-        debug_solve_report_(false),
-        debug_iteration_report_(false),
-        debug_basis_report_(false),
         debug_dual_feasible(false),
         debug_max_relative_dual_steepest_edge_weight_error(0) {}
   /**
@@ -104,7 +100,6 @@ class HEkk {
   void addRows(const HighsLp& lp, const HighsSparseMatrix& scaled_ar_matrix);
   void deleteCols(const HighsIndexCollection& index_collection);
   void deleteRows(const HighsIndexCollection& index_collection);
-  void unscaleSimplex(const HighsLp& incumbent_lp);
   double factorSolveError();
 
   bool proofOfPrimalInfeasibility();
@@ -164,11 +159,6 @@ class HEkk {
                                     HighsSimplexInfo& info);
   // Debug methods
   void debugInitialise();
-  void debugReportInitialBasis();
-  void debugReporting(
-      const HighsInt save_mod_recover,
-      const HighsInt log_dev_level_ = kHighsLogDevLevelDetailed);
-  void timeReporting(const HighsInt save_mod_recover);
   HighsDebugStatus debugRetainedDataOk(const HighsLp& lp) const;
   HighsDebugStatus debugNlaCheckInvert(
       const std::string message, const HighsInt alt_debug_level = -1) const;
@@ -256,11 +246,7 @@ class HEkk {
   double cumulative_scan_work_ = 0.0;
   HighsInt debug_solve_call_num_;
   HighsInt debug_basis_id_;
-  bool time_report_;
   HighsInt debug_initial_build_synthetic_tick_;
-  bool debug_solve_report_;
-  bool debug_iteration_report_;
-  bool debug_basis_report_;
   bool debug_dual_feasible;
   double debug_max_relative_dual_steepest_edge_weight_error;
 
@@ -410,9 +396,6 @@ class HEkk {
   HighsDebugStatus devDebugDualSteepestEdgeWeights(const std::string message);
   HighsDebugStatus debugDualSteepestEdgeWeights(
       const HighsInt alt_debug_level = -1);
-  HighsDebugStatus debugSimplexDualInfeasible(const std::string message,
-                                              const bool force_report = false);
-  HighsDebugStatus debugComputeDual(const bool initialise = false) const;
   bool debugNoShiftsOrPerturbations() const;
   friend class HEkkPrimal;
   friend class HEkkDual;
