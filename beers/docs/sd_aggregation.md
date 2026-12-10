@@ -266,6 +266,30 @@ sorrell3_0_100, xuLarge900-9) reproduces its objectives exactly.  Known
 conservative edge: cross-restart chains are not tracked by the veto; they
 fail CLOSED with the `dup-chained-merge` instrument.
 
+### Folded multipliers carry the presolve tolerance
+
+When presolve removes a follower multiplier, the remap folds its term
+`lambda_p * expr_p` into the base form with the constant `c` the multiplier
+recovers to.  That constant is the value presolve fixed it at, and presolve
+fixes within its feasibility tolerance: a forcing stationarity row fixes
+`lambda_p` at a bound that meets the row's side only up to that tolerance,
+for example at a free-dual or member upper bound committed with its outward
+margin (`c = s + 1e-9 (1 + |s|)`).  Against the exact multiplier `c*` the
+folded row is off by `(c - c*) * d_p(v)`, where `d_p = expr_p + beta_p` is the
+row's derivative in the multiplier (`beta_p`, the base form's coefficient on
+`lambda_p`, is the `-b_p` of the dual objective).  Where the exact identity
+cancels, the folded row keeps coefficients and a side of size `1e-9`, and
+domain propagation divides by them: on small binary-leader instances a
+`1e-8` violation turned into whole-unit bound changes, a wrong `Optimal`
+or a wrong `Infeasible`.
+
+The remap therefore pays `tol * max(1, |c|) * max |d_p|` on the side for
+every folded multiplier, `tol` being the presolve's primal feasibility
+tolerance and the box of `d_p` the presolved box intersected with the stored
+expr box.  A folded multiplier whose `d_p` has no finite box cannot be paid
+for, and the template is disabled (`folded-multiplier-unbounded-derivative`).
+Regression: the `beers_synth_sd_fold_tolerance_*` ctest cases.
+
 ### Zero-link templates are templates too (delivery guard)
 
 `setup_sd_aggregate_root_template` emits one link per lower-level row that
