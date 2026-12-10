@@ -5,6 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Forked from HiGHS 1.15.1 highs/mip/HighsLpRelaxation.cpp; modified for Beers.
 #include "mip/HighsLpRelaxation.h"
 #include "beers/core/det_effort.hpp"
 

@@ -5,6 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Forked from HiGHS 1.15.1 highs/mip/HighsSeparation.cpp; modified for Beers.
 #include <cstdio>
 #include <cstdlib>
 #include "mip/HighsSeparation.h"

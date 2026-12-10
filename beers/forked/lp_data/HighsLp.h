@@ -5,6 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Forked from HiGHS 1.15.1 highs/lp_data/HighsLp.h; modified for Beers.
 /**@file lp_data/HighsLp.h
  * @brief
  */
