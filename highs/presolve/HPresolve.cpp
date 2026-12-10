@@ -544,6 +544,7 @@ bool HPresolve::okSetInput(HighsLp& model_, const HighsOptions& options_,
   if (!okResize(colDeleted, model->num_col_)) return false;
   // Mark columns participating in complementarity pairs so that presolve does
   // not substitute them out or fix them (which would destroy the pair).
+  complMarginedUb_.clear();
   complColFixValue.clear();
   complFbbtDried = false;
   if (!model->bilevel_.pairs.empty()) {
@@ -1457,6 +1458,13 @@ HPresolve::Result HPresolve::shrinkProblem(
           colBoundPairPrimal[newColIndex[i]] = colBoundPairPrimal[i];
       }
     }
+  }
+  {
+    std::unordered_map<HighsInt, std::pair<double, double>> remapped;
+    for (const auto& e : complMarginedUb_)
+      if (e.first < oldNumCol && newColIndex[e.first] >= 0)
+        remapped[newColIndex[e.first]] = e.second;
+    complMarginedUb_ = std::move(remapped);
   }
   colDeleted.assign(model->num_col_, false);
   model->col_cost_.resize(model->num_col_);
@@ -7385,6 +7393,7 @@ HPresolve::Result HPresolve::complFreeDualUbPass(
     if (safeUb < model->col_lower_[col]) safeUb = model->col_lower_[col];
     if (!(safeUb < model->col_upper_[col])) continue;
     HPRESOLVE_CHECKED_CALL(changeColUpper(col, safeUb));
+    complMarginedUb_[col] = {safeUb, std::max(s, model->col_lower_[col])};
     ++committed;
   }
   complTiming.freeDualUbCommits += committed;
@@ -7570,6 +7579,7 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
       const double ub = model->col_upper_[col];
       if (!(safeUb < ub)) return Result::kOk;
       HPRESOLVE_CHECKED_CALL(changeColUpper(col, safeUb));
+      complMarginedUb_[col] = {safeUb, std::max(s, model->col_lower_[col])};
       ++memberUbCommitted;
       if (ub >= kHighsInf ||
           ub - safeUb > kComplMemberUbProgressTol * (1.0 + std::fabs(ub)))
@@ -10570,6 +10580,15 @@ HPresolve::Result HPresolve::fixColToUpper(HighsPostsolveStack& postsolve_stack,
                                            HighsInt col) {
   double fixval = model->col_upper_[col];
   if (fixval == kHighsInf) return Result::kDualInfeasible;
+  // A dual upper bound committed with the outward margin fixes at the
+  // unmargined value it came from, as long as the bound is still that
+  // commit: the margin keeps the bound from being razor-tight, but as a fix
+  // value it is a multiplier off by the margin.
+  {
+    auto it = complMarginedUb_.find(col);
+    if (it != complMarginedUb_.end() && it->second.first == fixval)
+      fixval = std::max(it->second.second, model->col_lower_[col]);
+  }
 
   // printf("fixing column %" HIGHSINT_FORMAT " to %.15g\n", col, fixval);
 

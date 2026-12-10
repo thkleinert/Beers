@@ -263,6 +263,28 @@ fixed-side μ stays unbounded by construction: it is a bound dual, never
 listed.  Espresso: identical status, objective and nodes on 155/155; the
 pass fires on 8 instances (159 bounds).  (internal/presolve_ownership_brief.md)
 
+
+### A fix at a margined bound takes the unmargined value
+
+The margin keeps a committed bound from being razor-tight; it is not a value
+for the multiplier.  When a later reduction fixes such a column at its upper
+bound -- most often a forcing stationarity row, which fires when its
+activity meets the side within `primal_feastol / dynamism` -- the fixed
+value would be `s + 1e-9 (1 + |s|)` and the deleted row would be violated by
+the margin.  The strong-duality template remap folds a removed multiplier
+with the value presolve fixed it at, so that violation becomes coefficients
+and a side of size `1e-9` in the folded strong-duality row (the exact
+identity cancels around them), and domain propagation divides by them: a
+`1e-8` violation turns into whole-unit bound changes, a wrong `Optimal` or a
+wrong `Infeasible`.
+
+Both commit sites (`complFreeDualUbPass` and the member commit in
+`complementarityBoundTighten`) therefore record the unmargined scratch
+bound next to the margined one (`complMarginedUb_`, remapped by
+`shrinkProblem`), and `fixColToUpper` fixes a column whose upper bound is
+still that commit at the unmargined value.  The bound itself keeps its
+margin.  Regression: the `beers_synth_sd_fold_tolerance_*` ctest cases.
+
 ## 5. Component C4 — reporting & docs
 
 - `solver.h`: add a doc section ("Lower-level presolve") to the class
