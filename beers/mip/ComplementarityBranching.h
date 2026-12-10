@@ -117,8 +117,8 @@
  * and uses the int rule's built-in instead (the root probe's pseudocost
  * seeding still follows the registered entry's flag).
  */
-#ifndef MIP_HIGHS_COMPLEMENTARITY_BRANCHING_H_
-#define MIP_HIGHS_COMPLEMENTARITY_BRANCHING_H_
+#ifndef BEERS_MIP_COMPLEMENTARITY_BRANCHING_H_
+#define BEERS_MIP_COMPLEMENTARITY_BRANCHING_H_
 
 #include <functional>
 #include <memory>

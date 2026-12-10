@@ -5,8 +5,8 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#ifndef MIP_HIGHS_LAMBDA_CLEANUP_H_
-#define MIP_HIGHS_LAMBDA_CLEANUP_H_
+#ifndef BEERS_MIP_LAMBDA_CLEANUP_H_
+#define BEERS_MIP_LAMBDA_CLEANUP_H_
 
 #include <atomic>
 #include <cstdint>

@@ -24,8 +24,8 @@
  * threads=1 was for.  On a thread with no scheduler (a fresh std::thread)
  * threads=1 creates a private one-thread executor, exactly as before.
  */
-#ifndef MIP_HIGHS_AUXILIARY_SOLVE_H_
-#define MIP_HIGHS_AUXILIARY_SOLVE_H_
+#ifndef BEERS_MIP_AUXILIARY_SOLVE_H_
+#define BEERS_MIP_AUXILIARY_SOLVE_H_
 
 #include "parallel/HighsParallel.h"
 #include "util/HighsInt.h"

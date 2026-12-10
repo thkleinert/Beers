@@ -35,8 +35,8 @@
  * the cut pool.
  */
 
-#ifndef MIP_HIGHS_SD_CAPBOUND_CUTS_H_
-#define MIP_HIGHS_SD_CAPBOUND_CUTS_H_
+#ifndef BEERS_MIP_SD_CAP_BOUND_CUTS_H_
+#define BEERS_MIP_SD_CAP_BOUND_CUTS_H_
 
 #include <limits>
 #include <vector>

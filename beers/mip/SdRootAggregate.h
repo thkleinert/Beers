@@ -26,8 +26,8 @@
  * twice; the certificate differs (derived on the presolved model), which
  * is the measured trade.  Design + measurements: beers/docs/sd_aggregation.md.
  */
-#ifndef MIP_HIGHS_SD_ROOT_AGGREGATE_H_
-#define MIP_HIGHS_SD_ROOT_AGGREGATE_H_
+#ifndef BEERS_MIP_SD_ROOT_AGGREGATE_H_
+#define BEERS_MIP_SD_ROOT_AGGREGATE_H_
 
 #include "lp_data/HighsLp.h"
 #include "util/HighsInt.h"

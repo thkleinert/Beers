@@ -30,8 +30,8 @@
  * traced.  Off unless the variable
  * names a file; HighsLambdaCleanup::run calls in here only then.
  */
-#ifndef MIP_HIGHS_LAMBDA_CLEANUP_TRACE_H_
-#define MIP_HIGHS_LAMBDA_CLEANUP_TRACE_H_
+#ifndef BEERS_MIP_LAMBDA_CLEANUP_TRACE_H_
+#define BEERS_MIP_LAMBDA_CLEANUP_TRACE_H_
 
 #include <cstdint>
 #include <string>

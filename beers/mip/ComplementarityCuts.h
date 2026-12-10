@@ -21,8 +21,8 @@
  * disjunction alone.
  */
 
-#ifndef MIP_HIGHS_COMPLEMENTARITY_CUTS_H_
-#define MIP_HIGHS_COMPLEMENTARITY_CUTS_H_
+#ifndef BEERS_MIP_COMPLEMENTARITY_CUTS_H_
+#define BEERS_MIP_COMPLEMENTARITY_CUTS_H_
 
 #include <cstdint>
 #include <map>

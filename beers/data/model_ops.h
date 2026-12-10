@@ -16,8 +16,8 @@
 ///         cached senses/RHS without any per-model cache.
 // -----------------------------------------------------------------------------
 
-#ifndef BEERS_DATA_HIGHS_MODEL_OPS_H
-#define BEERS_DATA_HIGHS_MODEL_OPS_H 1
+#ifndef BEERS_DATA_MODEL_OPS_H
+#define BEERS_DATA_MODEL_OPS_H 1
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-parameter"
@@ -750,4 +750,4 @@ namespace beers
   } // namespace util
 } // namespace beers
 
-#endif // BEERS_DATA_HIGHS_MODEL_OPS_H
+#endif // BEERS_DATA_MODEL_OPS_H
