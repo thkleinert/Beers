@@ -221,6 +221,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- On the upstream ports branch, the cold route presolves a dense row that
+  repeats an equation as its remainder after that equation: the first LP
+  of the strong-duality root block of core2536-691_0_100 takes 1016-1061
+  iterations at seeds 0-4 (152 to 58259 before) (#361).
 - Website: exit codes 7 to 9, four tap notes and the root steps of How it's brewed match the solver again; Brewing history names the releases without a benchmark run and folds older release notes.
 - On the upstream ports branch, the tests `beers_floor_during_submip` and
   `beers_floor_during_submip_root` run at seed 9, whose tree finds its first

@@ -230,6 +230,7 @@ struct BeersLpNodeStats {
   int64_t cold_reductions = 0, cold_reduced_optimal = 0,
           cold_reduction_skips = 0;
   int64_t cold_reduced_infeasible = 0;  // answered kInfeasible from the reduced LP
+  int64_t cold_row_cancellations = 0;   // dense rows solved as their remainder
   int64_t cold_reduced_iterations = 0, cold_cleanup_iterations = 0,
           cold_direct_iterations = 0;
   double cold_reduce_seconds = 0, cold_reduced_seconds = 0,

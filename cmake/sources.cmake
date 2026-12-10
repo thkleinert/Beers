@@ -205,6 +205,7 @@ set(highs_sources
     ../beers/lp_iface/LpRequestDump.cpp
     ../beers/lp_iface/LpSolverTypes.cpp
     ../beers/lp_iface/LpRouteTally.cpp
+    ../beers/lp_iface/LpRowCancellation.cpp
     ../third_party/highs/highs/mip/HighsCliqueTable.cpp
     ../third_party/highs/highs/mip/HighsConflictPool.cpp
     ../third_party/highs/highs/mip/HighsCutGeneration.cpp
@@ -380,6 +381,7 @@ set(highs_headers
     ../beers/lp_iface/BeersLpRoute.h
     ../beers/lp_iface/BeersLpRoutes.h
     ../beers/lp_iface/LpRequestDump.h
+    ../beers/lp_iface/LpRowCancellation.h
     ../beers/lp_iface/LpSolverTypes.h
     ../beers/lp_iface/LpRouteTally.h
     ../third_party/highs/highs/mip/feasibilityjump.hh

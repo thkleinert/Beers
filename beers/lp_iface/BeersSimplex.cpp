@@ -12,6 +12,7 @@
 #include "beers/lp/DualSimplex.h"
 #include "beers/lp_iface/BeersLpRoute.h"
 #include "beers/lp_iface/LpRouteTally.h"
+#include "beers/lp_iface/LpRowCancellation.h"
 #include "lp_data/HighsLpSolverObject.h"
 #include "lp_data/HighsModelUtils.h"
 #include "lp_data/HighsSolution.h"
@@ -1538,6 +1539,9 @@ struct BeersSimplex::Reduction {
   PresolveComponent component;
   HighsOptions options;
   HighsTimer timer;
+  // The dense rows replaced by their remainder before the presolve
+  // (LpRowCancellation.h): the postsolved duals map back through them.
+  std::vector<LpRowCancellation> cancellations;
 };
 
 // The routes' host: the object's incumbent LP (views without copies), its
@@ -1714,7 +1718,36 @@ LpReturn BeersSimplex::Host::reduceModel(double time_limit,
   r->options.output_flag = false;
   r->options.time_limit = time_limit < kLpInf ? time_limit : kHighsInf;
   r->timer.start();
-  r->component.init(lp, r->timer);
+  // A dense row that repeats an equation on the equation's support is
+  // presolved as its remainder (LpRowCancellation.h): the reduction then
+  // sees the remainder, which on the strong-duality root block's corner
+  // row lets it remove the multiplier block again.
+  HighsLp cancelled_lp;
+  {
+    bool dense = false;
+    const double entries = lpDenseRowEntries(LpIndex(lp.num_col_));
+    std::vector<HighsInt> count(size_t(lp.num_row_), 0);
+    const HighsInt nnz = lp.a_matrix_.numNz();
+    for (HighsInt k = 0; k < nnz && !dense; ++k)
+      dense = double(++count[size_t(lp.a_matrix_.index_[size_t(k)])]) > entries;
+    LpModel full, cancelled;
+    if (dense) {
+      lpModelOf(lp, full);
+      if (cancelDenseRows(full, cancelled, r->cancellations)) {
+        cancelled_lp = lp;
+        cancelled_lp.row_lower_ = cancelled.row_lower;
+        cancelled_lp.row_upper_ = cancelled.row_upper;
+        cancelled_lp.a_matrix_.start_.assign(cancelled.a_start.begin(),
+                                             cancelled.a_start.end());
+        cancelled_lp.a_matrix_.index_.assign(cancelled.a_index.begin(),
+                                             cancelled.a_index.end());
+        cancelled_lp.a_matrix_.value_ = cancelled.a_value;
+      }
+    }
+  }
+  const bool cancelled = !r->cancellations.empty();
+  reduction.row_cancellations = int64_t(r->cancellations.size());
+  r->component.init(cancelled ? cancelled_lp : lp, r->timer);
   r->component.options_ = &r->options;
   const HighsPresolveStatus status = r->component.run();
   // The reduction's work goes to the object's presolve work, which the
@@ -1759,7 +1792,7 @@ LpReturn BeersSimplex::Host::reduceModel(double time_limit,
   // costs and offset).
   if (reduced.sense_ != ObjSense::kMinimize) return LpReturn::kError;
   lpModelOf(reduced, reduction.model);
-  reduction.changed = status != HighsPresolveStatus::kNotReduced;
+  reduction.changed = status != HighsPresolveStatus::kNotReduced || cancelled;
   reduction.decided = LpStatus::kNotSolved;
   s_.reduction_ = std::move(r);
   return LpReturn::kOk;
@@ -1802,9 +1835,13 @@ LpReturn BeersSimplex::Host::expandReduced(
   if (!isBasisConsistent(reduced, native)) return LpReturn::kError;
   data.postSolveStack.undo(s_.reduction_->options, solution, native);
   if (solution.col_value.size() != size_t(lp.num_col_) ||
+      solution.row_dual.size() != size_t(lp.num_row_) ||
       native.col_status.size() != size_t(lp.num_col_) ||
       native.row_status.size() != size_t(lp.num_row_) || !native.valid)
     return LpReturn::kError;
+  // The postsolved LP is the cancelled one: same point and basis, the
+  // equations' duals map back.
+  restoreRowDuals(s_.reduction_->cancellations, solution.row_dual);
   calculateRowValuesQuad(lp, solution);
   // Postsolve tells basic from nonbasic only; the bound of a nonbasic
   // variable follows from the point.

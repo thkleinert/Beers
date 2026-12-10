@@ -16,15 +16,19 @@
 //   beers-lp           Beers LP (beers::lp::DualSimplex) loaded with the
 //                      dumped model, solveFromBasis from the dumped basis or
 //                      from slack
-//   presolve-beers-lp  the native LP presolve, Beers LP from slack on the
-//                      reduced LP, postsolve, then the native clean-up
-//                      simplex from the postsolved basis
+//   presolve-beers-lp  the cold route's dense-row cancellation
+//                      (LpRowCancellation.h), the native LP presolve,
+//                      Beers LP from slack on the reduced LP, postsolve,
+//                      then the native clean-up simplex from the
+//                      postsolved basis (on the cancelled LP, which has
+//                      the dumped LP's optimum)
 //
 // One line per solve, key=value:
 //   LPREPLAY dump= class= occurrence= arm= status= objective= iterations=
 //            cleanup_iterations= work= refactors= decline= recovery= proof=
 //            refused= wall=
-//            load_s= presolve_s= reduced_rows= reduced_cols= rows= cols= nnz=
+//            load_s= presolve_s= reduced_rows= reduced_cols= row_cancellations=
+//            rows= cols= nnz=
 //            [k_<kernel>= shares of the Beers LP solve's cycles, with
 //            BEERS_LP_TIMERS=1] [a_<counter>= the engine solve's iteration
 //            anatomy, engine arms]
@@ -50,6 +54,7 @@
 #include "beers/lp/Env.h"
 #include "beers/lp/Timers.h"
 #include "beers/lp_iface/LpRequestDump.h"
+#include "beers/lp_iface/LpRowCancellation.h"
 #include "beers/check/BeersTestLp.h"
 
 namespace {
@@ -88,6 +93,8 @@ struct Outcome {
   int64_t engine_iterations = -1;
   double work = -1, wall = 0, load_s = 0, presolve_s = -1;
   int64_t reduced_rows = -1, reduced_cols = -1;
+  // presolve-beers-lp: dense rows cancelled before the presolve.
+  int64_t row_cancellations = -1;
   std::string kernels;
   // Start of the Beers LP solve: basis, slack, continued (--sequence).
   std::string start = "-";
@@ -460,6 +467,10 @@ void configure(beers::lp::DualSimplex& ds, const LpRequestDumpFile& d, BeersConf
   ds.tolerances().primal = tolP;
   ds.tolerances().dual = tolD;
   beers::lp::Config& cfg = ds.config();
+  // The run's random seed, as the adapter passes it to every engine it
+  // builds (LpSolveDefaults::random_seed).
+  for (const LpRequestDumpOption& x : d.native_options)
+    if (x.name == "random_seed") cfg.seed = uint64_t(uint32_t(x.i));
   switch (c) {
     case BeersConfig::kNode:
       if (d.request.hints & kLpHintBilevelPairTree)
@@ -789,7 +800,14 @@ Outcome runPresolveBeers(const LpRequestDumpFile& d, const Options& o) {
     h.setOptionValue("primal_feasibility_tolerance", d.defaults.primal_feasibility_tolerance);
   if (d.defaults.dual_feasibility_tolerance > 0)
     h.setOptionValue("dual_feasibility_tolerance", d.defaults.dual_feasibility_tolerance);
-  if (h.passModel(toHighsLp(d.model)) == HighsStatus::kError) {
+  // As the cold route's host: a dense row that repeats an equation is
+  // presolved as its remainder.
+  LpModel cancelled;
+  std::vector<LpRowCancellation> cancellations;
+  const LpModel& model =
+      cancelDenseRows(d.model, cancelled, cancellations) ? cancelled : d.model;
+  out.row_cancellations = int64_t(cancellations.size());
+  if (h.passModel(toHighsLp(model)) == HighsStatus::kError) {
     out.status = "Error";
     out.refused = "load";
     return out;
@@ -895,12 +913,12 @@ void printOutcome(const std::string& dump, const LpRequestDumpFile& d, const Out
       "iterations=%lld cleanup_iterations=%lld engine_iterations=%lld work=%.6g "
       "refactors=%lld decline=%s recovery=%s proof=%s refused=%s start=%s wall=%.6f load_s=%.6f "
       "presolve_s=%.6f "
-      "reduced_rows=%lld reduced_cols=%lld rows=%d cols=%d nnz=%lld%s\n",
+      "reduced_rows=%lld reduced_cols=%lld row_cancellations=%lld rows=%d cols=%d nnz=%lld%s\n",
       baseName(dump).c_str(), d.class_name.c_str(), (long long)d.occurrence, r.arm.c_str(),
       r.status.c_str(), r.objective, (long long)r.iterations, (long long)r.cleanup_iterations,
       (long long)r.engine_iterations, r.work, (long long)r.refactors, r.decline.c_str(),
       r.recovery.c_str(), r.proof.c_str(), r.refused.c_str(), r.start.c_str(), r.wall, r.load_s, r.presolve_s, (long long)r.reduced_rows,
-      (long long)r.reduced_cols, int(d.model.num_row),
+      (long long)r.reduced_cols, (long long)r.row_cancellations, int(d.model.num_row),
       int(d.model.num_col), (long long)d.model.a_index.size(), r.kernels.c_str());
   std::fflush(stdout);
 }

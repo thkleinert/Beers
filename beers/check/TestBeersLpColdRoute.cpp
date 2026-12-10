@@ -18,6 +18,7 @@
 #include "beers/check/BeersLpTestKernel.h"
 #include "beers/lp_iface/BeersLpRoute.h"
 #include "beers/lp_iface/LpRouteTally.h"
+#include "beers/lp_iface/LpRowCancellation.h"
 #include "beers/lp/Decline.h"
 #include "lp_data/HighsSimplex.h"
 
@@ -274,6 +275,122 @@ void presolvedColdSolves() {
   check(reduced >= 15, "presolve reduces most of the LPs");
 }
 
+
+// A dense row that is a multiple of an equation plus a small remainder,
+// the shape of the strong-duality root block's corner row on a model whose
+// follower objective is a multiple of an equation: every costed column has
+// c_j = 128 a_0j in the equation and c_j in the dense row, except one
+// column whose two entries differ from that ratio by 1e-8.  The host
+// presolves the dense row as its remainder; the answer is the original
+// LP's, with its duals.
+LpModel denseRowModel() {
+  const int costed = 300, multipliers = 50;
+  LpModel m;
+  m.num_col = costed + 2 + multipliers;
+  m.num_row = 2 + multipliers;
+  const LpIndex eq = 0, dense = m.num_row - 1;
+  std::vector<std::vector<std::pair<LpIndex, double>>> cols(size_t(m.num_col));
+  double sum = 0;
+  for (int j = 0; j < costed; ++j) {
+    const double c = j % 2 ? 2.0 : 1.0;
+    m.col_cost.push_back(c);
+    m.col_lower.push_back(0);
+    m.col_upper.push_back(1);
+    cols[size_t(j)] = {{eq, c / 128}, {dense, c}};
+    sum += c / 128;
+  }
+  // The exact pair and its twin parallel to 1e-8.
+  m.col_cost.push_back(100);
+  m.col_cost.push_back(102.400001024);
+  for (int k = 0; k < 2; ++k) {
+    m.col_lower.push_back(0);
+    m.col_upper.push_back(kLpInf);
+  }
+  cols[size_t(costed)] = {{eq, 0.78125}, {dense, 100}};
+  cols[size_t(costed) + 1] = {{eq, 0.800000008}, {dense, 102.4}};
+  // Multipliers, each in a row of its own and in the dense row, whose
+  // costs make the dense row binding.
+  for (int i = 0; i < multipliers; ++i) {
+    const LpIndex j = costed + 2 + i;
+    m.col_cost.push_back(-1);
+    m.col_lower.push_back(0);
+    m.col_upper.push_back(kLpInf);
+    cols[size_t(j)] = {{LpIndex(1 + i), 1.0}, {dense, -double(1 + i)}};
+    // x_i + multiplier_i <= 1
+    cols[size_t(i)].insert(cols[size_t(i)].begin() + 1, {LpIndex(1 + i), 1.0});
+  }
+  const double rhs = sum / 2;  // 1.7578125, exact
+  m.row_lower.assign(size_t(m.num_row), -kLpInf);
+  m.row_upper.assign(size_t(m.num_row), 1.0);
+  m.row_lower[size_t(eq)] = m.row_upper[size_t(eq)] = rhs;
+  m.row_lower[size_t(dense)] = 128 * rhs - 6;
+  m.row_upper[size_t(dense)] = kLpInf;
+  m.a_start.push_back(0);
+  for (const auto& col : cols) {
+    for (const auto& e : col) {
+      m.a_index.push_back(e.first);
+      m.a_value.push_back(e.second);
+    }
+    m.a_start.push_back(LpIndex(m.a_index.size()));
+  }
+  return m;
+}
+
+void denseRowCancellation() {
+  const LpModel m = denseRowModel();
+  check(m.consistent(), "dense row: model");
+  const LpIndex dense = m.num_row - 1;
+  // The cancellation itself.
+  LpModel cancelled;
+  std::vector<LpRowCancellation> cancellations;
+  check(cancelDenseRows(m, cancelled, cancellations) &&
+            cancellations.size() == 1 && cancellations[0].row == dense &&
+            cancellations[0].equation == 0 && cancellations[0].scale == 128,
+        "dense row: one cancellation by 128 times the equation");
+  LpIndex entries = 0;
+  for (LpIndex k : cancelled.a_index) entries += k == dense;
+  check(entries == 1 + 50 && cancelled.row_lower[size_t(dense)] == -6 &&
+            cancelled.row_upper[size_t(dense)] == kLpInf,
+        "dense row: the remainder and its bound");
+  std::vector<double> y(size_t(m.num_row), 1.0);
+  y[size_t(dense)] = 2.0;
+  restoreRowDuals(cancellations, y);
+  check(y[0] == 1.0 - 256.0, "dense row: the equation's dual");
+  // No dense row, or no equation in it: nothing to cancel.
+  LpModel inequality = m;
+  inequality.row_upper[0] = kLpInf;
+  check(!cancelDenseRows(inequality, cancelled, cancellations) &&
+            cancellations.empty(),
+        "dense row: an inequality is not cancelled against");
+  // The cold route: reduction of the cancelled LP, the engine's answer
+  // on the original LP against the built-in simplex.
+  Composite engine;
+  BeersTestLp reference;
+  check(reference.setHighsOptionValue("bilevel_simplex_solver", "highs") ==
+            HighsStatus::kOk,
+        "dense row: reference");
+  setup(engine, m, true);
+  setup(reference, m, true);
+  const LpSolveResult a = coldSolve(engine), b = coldSolve(reference);
+  const BeersLpNodeStats& s = engine.nodeStats();
+  check(b.status == LpStatus::kOptimal && a.status == LpStatus::kOptimal &&
+            a.route == LpSolveRoute::kSpecialised,
+        "dense row: answered by the engine");
+  check(near(a.objective, b.objective, 1e-9), "dense row: objective");
+  check(s.cold_row_cancellations == 1 && s.cold_reduced_optimal == 1,
+        "dense row: the reduced LP of the cancelled LP");
+  checkVertex(engine, a, "dense row");
+  // Duals of the original LP: the dual objective is the objective.
+  double dual = m.offset;
+  for (LpIndex i = 0; i < m.num_row; ++i)
+    dual += engine.rowDuals()[size_t(i)] * engine.rowValues()[size_t(i)];
+  for (LpIndex j = 0; j < m.num_col; ++j)
+    dual += engine.colDuals()[size_t(j)] * engine.colValues()[size_t(j)];
+  check(near(dual, a.objective, 1e-6), "dense row: dual objective");
+  std::cout << "dense row cancelled: " << a.simplex_iterations
+            << " iterations (" << s.cold_reduced_iterations << " reduced, "
+            << s.cold_cleanup_iterations << " clean-up)" << std::endl;
+}
 
 // A maximisation: the reduced LP is the minimisation form, the answer the
 // original's.
@@ -737,6 +854,7 @@ int main() {
   try {
     reductionService();
     presolvedColdSolves();
+    denseRowCancellation();
     maximisation();
     infeasibleRoot();
     unboundedRoot();

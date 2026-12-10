@@ -498,6 +498,10 @@ struct LpReduction {
   // The host booked `work` on its clock itself (the caller only reports
   // it, it does not charge it again).
   bool booked = false;
+  // Dense rows the host replaced by their remainder after an equation
+  // before the reduction (LpRowCancellation.h); `model` is the reduction
+  // of that LP, and its answers expand to the original LP.
+  int64_t row_cancellations = 0;
 };
 
 const char* lpStatusToString(LpStatus status);

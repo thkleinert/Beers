@@ -1394,6 +1394,7 @@ bool BeersLpRoutes::BeersLpRoute::coldSolve(
     const LpReturn reduced_status =
         host().reduceModel(time_left(), reduction);
     stats.cold_reduce_seconds += seconds_since(reduce_start);
+    stats.cold_row_cancellations += reduction.row_cancellations;
     if (reduction.work > 0) {
       if (!reduction.booked) host().chargeEngine(reduction.work);
       stats.ticks += reduction.work;

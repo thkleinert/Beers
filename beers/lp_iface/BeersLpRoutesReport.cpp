@@ -304,6 +304,7 @@ void BeersLpRoutes::reportRoutes() {
         .i("reduced_optimal", s.cold_reduced_optimal)
         .i("reduced_infeasible", s.cold_reduced_infeasible)
         .i("reduction_skips", s.cold_reduction_skips)
+        .i("row_cancellations", s.cold_row_cancellations)
         .i("reduced_iters", s.cold_reduced_iterations)
         .i("cleanup_iters", s.cold_cleanup_iterations)
         .i("direct_iters", s.cold_direct_iterations)

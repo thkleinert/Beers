@@ -192,10 +192,12 @@ One solve per arm and dump, on the calling thread. Arms:
 | `native` | a fresh LP on its own solver object (no route class, full-run entry) with the dumped native options (output, threads, time limit, presolve, solver, cutoff and iteration-limit options excepted: the arm sets those), the dumped feasibility tolerances, LP presolve off, dual simplex, warm from the dumped basis when there is one and the request was warm, else from slack. |
 | `native-presolve` | the same with LP presolve on, always cold (presolve ignores a basis). Its iteration count includes the postsolve clean-up. |
 | `beers-lp` | a fresh `beers::lp::DualSimplex`, configured (below), loaded with the dumped model, `solveFromBasis` from the dumped basis or from slack, with the bounds as a full diff (what the node route's pending engine passes). |
-| `presolve-beers-lp` | a native `Highs` with the dumped options: `presolve()`; Beers LP (cold configuration) from slack on the reduced LP; `postsolve()` with the engine's primal and dual values and basis, which runs the native clean-up simplex from the postsolved basis. `engine_iterations` are the engine's, `cleanup_iterations` the native clean-up's: what Beers LP would have to take over to do without the native solver. If presolve decides the LP, or the reduced LP has no rows or columns, the arm reports that and runs no engine. If the engine does not end Optimal the arm stops before postsolve and reports the engine's ending. |
+| `presolve-beers-lp` | the cold route's dense-row cancellation ([beers_lp.md, cold route](beers_lp.md#cold-route); `row_cancellations=` counts the rows); a native `Highs` with the dumped options and the cancelled LP: `presolve()`; Beers LP (cold configuration) from slack on the reduced LP; `postsolve()` with the engine's primal and dual values and basis, which runs the native clean-up simplex from the postsolved basis. `engine_iterations` are the engine's, `cleanup_iterations` the native clean-up's: what Beers LP would have to take over to do without the native solver. If presolve decides the LP, or the reduced LP has no rows or columns, the arm reports that and runs no engine. If the engine does not end Optimal the arm stops before postsolve and reports the engine's ending. |
 
 Beers LP configurations (`--beers-config`, default `auto`: `node` for tree
-and probe dumps, `lane` for cleanup and face dumps, `cold` otherwise):
+and probe dumps, `lane` for cleanup and face dumps, `cold` otherwise; every
+configuration takes the dumped `random_seed` as the engine's seed, as the
+adapter passes the run's seed to every engine it builds):
 
 - `cold`: what a cold solve with no fallback behind it should use: a
   standalone engine (`Config::standalone`, see
