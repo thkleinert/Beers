@@ -116,14 +116,14 @@ answer `Infeasible` there.
 Instances with continuous leaders (`cont`) have no brute force. Each arm is
 compared with the same arm run with presolve off (`-p off`), a weaker
 reference: both runs can be wrong in the same way, and the count is
-reported as `agrees` and `disagrees`, never as correct or wrong.
+reported as `agrees`, `drift` and `disagrees`, never as correct or wrong.
 
 ## Scoring
 
 | category | meaning |
 |---|---|
 | `correct` | the answer matches the reference: the status, and an optimum within `1e-9 * max(1, abs(ref))` |
-| `drift` | `Optimal` with a value off by more than that but within the default gap tolerance, `max(1e-6, 1e-4 * abs(ref))` (for `lp-lp`: above the bound by that much) |
+| `drift` | `Optimal` with a value off by more than that but within the default gap tolerance, `max(1e-6, 1e-4 * abs(ref))` (for `lp-lp`: above the bound by that much; for continuous leaders: apart from the presolve-off optimum by that much) |
 | `wrong` | a decided status (`Optimal`, `Infeasible`, `Unbounded`) the reference refutes |
 | `undecided` | `Unbounded relaxation` (exit code 10), or a time, memory or solution limit |
 | `crash` | anything else: no status line, a signal, a status such as `Numerical trouble` or `Solve error`, or a run that does not end within the time limit plus 60 s |

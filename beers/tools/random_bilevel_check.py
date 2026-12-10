@@ -876,15 +876,21 @@ def score(status, bound, ref, one_sided=False):
     return 'drift' if diff <= gap_tolerance(r) else 'wrong'
 
 
-def agree(a, b):
-    """Two solver answers agree (the presolve-off comparison)."""
+def compare(a, b):
+    """An answer against the presolve-off answer b (continuous leaders):
+    'agrees', 'drift' (optima apart by more than 1e-9 relative, within the
+    gap tolerance) or 'disagrees'."""
     if a[0] != b[0]:
-        return False
+        return 'disagrees'
     if a[0] != 'Optimal':
-        return True
-    if a[1] is None or b[1] is None:
-        return False
-    return abs(a[1] - b[1]) <= REL_EXACT * max(1.0, abs(b[1]))
+        return 'agrees'
+    if a[1] is None or b[1] is None or not math.isfinite(a[1]) \
+            or not math.isfinite(b[1]):
+        return 'disagrees'
+    diff = abs(a[1] - b[1])
+    if diff <= REL_EXACT * max(1.0, abs(b[1])):
+        return 'agrees'
+    return 'drift' if diff <= gap_tolerance(b[1]) else 'disagrees'
 
 
 def check_instance(job):
@@ -912,7 +918,7 @@ def check_instance(job):
             elif off[0] not in DECIDED:
                 cat = 'unscored'
             else:
-                cat = 'agrees' if agree(res, off) else 'disagrees'
+                cat = compare(res, off)
             refdesc = 'presolve-off %s %s' % (off[0], off[1])
         else:
             cat = score(res[0], res[1], ref, one_sided=(relax == 'lp-lp'))
@@ -991,7 +997,7 @@ def report(cells, arms):
     if any(counts[a]['agrees'] + counts[a]['disagrees'] for a in arms):
         print('Instances with continuous leaders have no brute force: they are')
         print('compared with the same arm run with presolve off (-p off), a')
-        print('weaker reference (agrees / disagrees).')
+        print('weaker reference (agrees / drift / disagrees).')
     listed = [c for c in cells if c[2] not in ('correct', 'agrees')]
     if listed:
         print()
