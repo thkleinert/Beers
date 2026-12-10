@@ -155,7 +155,7 @@ At any follower optimum the primal and dual objectives agree. That condition is 
 
 The rows are permanent, not pool cuts, so every later root snapshot (first LP solution, root basis, heuristic seeds) is conditioned on them.
 
-The order: derive the corner rows, solve the first root LP with them, test whether the aggregated row could add anything, and only if so solve the extended formulation, append the aggregated row and re-solve the root. No LP is solved without the corner rows.
+The order: derive the corner rows, solve the first root LP with them, test whether the aggregated row could add anything, and only if so solve the extended formulation, append the aggregated row and re-solve the root. The first root LP starts from the optimal basis of the presolved model alone, with the corner rows added basic.
 
 1. **Fold and cover.** Links whose factor has collapsed to a point join the linear part. One link without a usable facet would make the sum vacuous, so the block is dropped.
 2. **Corners.** One row per facet family that every link has, by box arithmetic, no LP.

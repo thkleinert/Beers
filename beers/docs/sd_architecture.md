@@ -71,11 +71,24 @@ third.
 
 We derive all corner inequalities, add those, solve that LP, see if the
 aggregated inequality could add something, and if yes, run the extended
-formulation, add the aggregated row and re-solve the root.  No LP is ever
-solved without the corner rows.
+formulation, add the aggregated row and re-solve the root.  The LP the
+test reads and the root starts from always carries the corner rows; it is
+solved warm from the optimum of the presolved model alone.
 
 1. **Corners.** Box arithmetic on the presolved boxes, no LP.
-2. **First root LP.** The presolved model with the corner rows.
+2. **First root LP.** The presolved model with the corner rows, solved
+   in two steps: the presolved model alone, cold, then the corner rows
+   added basic (the basis stays dual feasible) and a warm dual simplex
+   re-solve across them.  Cold with the corner rows the LP can be hard:
+   a corner row is dense over the primal and the multiplier columns, so
+   the LP presolve cannot remove the multiplier block, and where it is the
+   objective plus multiplier terms the dual simplex reaches the optimal
+   objective value at once and the rest is dual-degenerate pivoting whose
+   length turns on perturbation (core2536-691_0_100: 60 to 58,000
+   iterations by seed, against about 1,000 for the presolved model alone
+   and none for the re-solve).  If the presolved model alone ends without
+   an optimum, the first LP is solved cold.  Both solves count as the
+   first LP's iterations and work.
 3. **Test.** At its optimum x the family is evaluated in closed form
    (`sdGateMargin`): the block admits x iff
    base(x) + Σ_p min_k OE_pk(x) clears lin_sd's bound.  The block implies
@@ -92,8 +105,9 @@ solved without the corner rows.
    LP is re-solved warm across it: it starts from the first LP's basis
    with the new row basic, which stays dual feasible.
 
-At `-j 2` and above the first LP, the only root LP solved from scratch,
-and then the EF are each raced like the root LP
+At `-j 2` and above the cold solve of the first LP (the presolved model
+alone, or the first LP itself when it is solved cold), the only root LP
+solved from scratch, and then the EF are each raced like the root LP
 ([root_lp_racing.md](root_lp_racing.md)), one race at a time.  A winning
 lane's basis is re-solved warm on the EF's own object, so the aggregated
 row comes from the duals of a simplex optimum; since a different optimal

@@ -28,6 +28,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- The strong-duality root block solves the presolved model alone first and the first root LP warm from its basis with the corner rows added; cold with a dense corner row that LP could run to the time limit (core2536-691_0_100, issue #361).
 - Website: exit codes 7 to 9, four tap notes and the root steps of How it's brewed match the solver again; Brewing history names the releases without a benchmark run and folds older release notes.
 
 ## beers-v0.5.2 - 2026-12-10

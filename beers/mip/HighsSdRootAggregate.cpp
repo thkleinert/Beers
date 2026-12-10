@@ -1089,8 +1089,9 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
   // ---- The order: corners, first LP, test, (EF, aggregated row). ----
   //
   // 1. The corner rows are box arithmetic and valid without any LP, so
-  //    the first LP of the root is the presolved model WITH them; no LP is
-  //    ever solved without the corners.
+  //    the first LP of the root is the presolved model WITH them.  It
+  //    starts from the optimal basis of the presolved model alone, with
+  //    the corner rows added basic (see the solve below for why).
   // 2. At its optimum x the closed-form test (sdGateMargin) asks whether
   //    the aggregated row could add anything.  The z-block implies every
   //    corner, so the EF optimum is at least this LP's optimum; if x
@@ -1173,7 +1174,72 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
     bool gate_violated = false;
     double margin = 0.0;
     LpSolveResult first_result;
-    bool first_errored = !first || first->loadLp(plainlp) != LpReturn::kOk;
+    // A cold solve of the LP loaded on `first`: at two or more threads it
+    // is raced like the main root LP (the same lanes, grace and size
+    // limit, docs/root_lp_racing.md).  The lanes solve a copy; a winning
+    // lane's basis is installed on `first` and re-solved warm, so its
+    // optimum, basis and duals read as after a plain solve.
+    auto solveCold = [&](const char* what, LpSolveResult& result,
+                         bool& errored) {
+      if (tl < kHighsInf)
+        first_request.time_limit =
+            std::max(0.0, tl - mipsolver.timer_.read());
+      if (HighsLpRelaxation::blockLpRaceEligible(
+              mipsolver, first->highs().getLp(), what)) {
+        const HighsLpRelaxation::RaceOutcome race = HighsLpRelaxation::raceLp(
+            *mipsolver.options_mip_, mipsolver.timer_,
+            HighsLpRelaxation::rootRaceFinishHints(mipsolver),
+            first->highs().getLp(), first_settings, kHighsInf,
+            [&](const std::atomic<bool>* stop) {
+              LpSolveRequest request = first_request;
+              request.interrupt = stop;
+              LpSolveResult lane_result;
+              if (first->solve(request, lane_result) == LpReturn::kError)
+                lane_result.call_status = LpReturn::kError;
+              return lane_result;
+            },
+            what, "dual simplex");
+        bool lane_installed = false;
+        result = sdBlockLpRaceAnswer(
+            *first, race, what,
+            tl < kHighsInf ? std::max(0.0, tl - mipsolver.timer_.read())
+                           : kHighsInf,
+            log_options, beers::util::beers_verbose(),
+            /*clean_resolve_only=*/false, errored, lane_installed);
+        errored = errored || result.call_status == LpReturn::kError;
+      } else {
+        errored = first->solve(first_request, result) == LpReturn::kError;
+      }
+    };
+    // The first LP starts from the optimal basis of the presolved model
+    // alone.  The corner rows are dense (one entry per link term, on the
+    // base and multiplier columns alike) and are the only rows that join
+    // the primal and the multiplier columns besides the stationarity
+    // rows; cold, they keep the LP presolve from removing the multiplier
+    // block, and where the corner row is the objective plus multiplier
+    // terms the dual simplex meets the optimal objective value at once and
+    // spends the rest of the solve in dual-degenerate pivots, a search
+    // whose length turns on perturbation and tie-breaking (core2536-691_0_100:
+    // 60 to 58,000 iterations by seed).  Without them the LP presolve
+    // reduces the model and the solve is short; the corner rows are then
+    // added basic, the basis stays dual feasible, and the dual simplex
+    // re-solves the first LP across them.  The LP whose optimum the test
+    // reads, whose basis seeds the root and whose rows the model receives
+    // is the same as with a cold start: only its starting basis differs.
+    // When the presolved model alone ends without an optimum, the first LP
+    // is solved cold.
+    LpSolveResult plain_result;
+    bool plain_start = false;
+    if (first && !d.corners.empty() &&
+        first->loadLp(plainlp) == LpReturn::kOk) {
+      bool plain_errored = false;
+      solveCold("plain LP", plain_result, plain_errored);
+      plain_start =
+          !plain_errored && plain_result.status == LpStatus::kOptimal;
+    }
+    bool first_errored = !first;
+    if (!first_errored && !plain_start)
+      first_errored = first->loadLp(plainlp) != LpReturn::kOk;
     if (!first_errored && !d.corners.empty()) {
       std::vector<double> row_lo, row_up, row_value;
       std::vector<LpIndex> row_start, row_index;
@@ -1190,44 +1256,31 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
                          row_start.data(), row_index.data(),
                          row_value.data()) != LpReturn::kOk;
     }
-    // The time left now, after the model copy and load.
-    if (tl < kHighsInf)
-      first_request.time_limit = std::max(0.0, tl - mipsolver.timer_.read());
-    if (!first_errored &&
-        HighsLpRelaxation::blockLpRaceEligible(
-            mipsolver, first->highs().getLp(), "first LP")) {
-      // The first LP is the root's only solve without a basis: at two or
-      // more threads it is raced like the main root LP (the same lanes,
-      // grace and size limit, docs/root_lp_racing.md).  The lanes solve a
-      // copy; a winning lane's basis is installed on the first LP and
-      // re-solved warm, so its optimum, basis and duals read as after a
-      // plain solve.
-      const HighsLpRelaxation::RaceOutcome race = HighsLpRelaxation::raceLp(
-          *mipsolver.options_mip_, mipsolver.timer_,
-          HighsLpRelaxation::rootRaceFinishHints(mipsolver),
-          first->highs().getLp(), first_settings, kHighsInf,
-          [&](const std::atomic<bool>* stop) {
-            LpSolveRequest request = first_request;
-            request.interrupt = stop;
-            LpSolveResult result;
-            if (first->solve(request, result) == LpReturn::kError)
-              result.call_status = LpReturn::kError;
-            return result;
-          },
-          "first LP", "dual simplex");
-      bool first_lane_installed = false;
-      first_result = sdBlockLpRaceAnswer(
-          *first, race, "first LP",
-          tl < kHighsInf ? std::max(0.0, tl - mipsolver.timer_.read())
-                         : kHighsInf,
-          log_options, beers::util::beers_verbose(),
-          /*clean_resolve_only=*/false, first_errored, first_lane_installed);
+    if (!first_errored && plain_start) {
+      // The warm re-solve: no cold hint, so no LP presolve, and no race.
+      LpSolveRequest warm_request;
+      if (tl < kHighsInf)
+        warm_request.time_limit = std::max(0.0, tl - mipsolver.timer_.read());
       first_errored =
-          first_errored || first_result.call_status == LpReturn::kError;
-    } else {
-      first_errored =
-          first_errored ||
-          first->solve(first_request, first_result) == LpReturn::kError;
+          first->solve(warm_request, first_result) == LpReturn::kError;
+      if (sdVerbose())
+        highsLogUser(log_options, HighsLogType::kInfo,
+                     "[sd-root-agg] first LP from the plain LP's basis: "
+                     "plain %lld iters, warm re-solve across %d corner "
+                     "row(s) %lld iters\n",
+                     (long long)plain_result.simplex_iterations,
+                     (int)d.corners.size(),
+                     (long long)(first_errored
+                                     ? -1
+                                     : first_result.simplex_iterations));
+      // Both solves are the first LP's work.
+      if (!first_errored) {
+        first_result.simplex_iterations +=
+            std::max<LpCount>(0, plain_result.simplex_iterations);
+        first_result.work += plain_result.work;
+      }
+    } else if (!first_errored) {
+      solveCold("first LP", first_result, first_errored);
     }
     first_lp_secs = mipsolver.timer_.read() - t0;
     if (!first_errored && first_result.status == LpStatus::kOptimal) {
