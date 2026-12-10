@@ -41,6 +41,8 @@
 #include "util/HighsSplay.h"
 #include "util/HighsUtils.h"
 
+using namespace beers::mip;
+
 #define ENABLE_SPARSIFY_FOR_LP 0
 
 #define HPRESOLVE_CHECKED_CALL(presolveCall)                           \

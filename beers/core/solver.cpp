@@ -21,6 +21,8 @@
 #include "beers/mip/ComplementarityBranching.h"
 #include "beers/util/MemoryProbe.h"
 
+using namespace beers::mip;
+
 namespace beers
 {
   namespace core

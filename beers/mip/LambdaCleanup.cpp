@@ -27,6 +27,9 @@
 #include "mip/HighsMipSolver.h"
 #include "mip/HighsMipSolverData.h"
 
+namespace beers {
+namespace mip {
+
 // The input is nonzero. Keep a portable implementation for compilers that
 // do not expose the GCC/Clang intrinsic, including MSVC.
 static constexpr int cleanupTrailingZerosPortable(uint64_t value) {
@@ -1840,3 +1843,6 @@ bool LambdaCleanup::repairAtFixedPrimal(
   repair_time_ += mipdata.mipsolver.timer_.read() - t0;
   return true;
 }
+
+}  // namespace mip
+}  // namespace beers

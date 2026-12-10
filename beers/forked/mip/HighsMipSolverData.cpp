@@ -41,6 +41,8 @@
 #include "presolve/HPresolve.h"
 #include "util/HighsIntegers.h"
 
+using namespace beers::mip;
+
 thread_local bool tl_probe_side_thread = false;
 static std::atomic<int64_t> g_probe_side_thread_hits{0};
 

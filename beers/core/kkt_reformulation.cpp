@@ -22,6 +22,8 @@
 #include "beers/mip/SdRootAggregate.h"
 #include "parallel/HighsParallel.h"
 
+using namespace beers::mip;
+
 namespace beers
 {
   namespace core

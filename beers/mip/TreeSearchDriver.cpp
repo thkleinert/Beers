@@ -34,6 +34,9 @@
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"
 
+namespace beers {
+namespace mip {
+
 template <class F>
 void TreeSearchDriver::runTask(F&& f, highs::parallel::TaskGroup& tg,
                              bool parallel_lock, bool force_serial,
@@ -1991,3 +1994,6 @@ bool TreeSearchDriver::run() {
   profiling_->stop(kMipClockSearch);
   return false;
 }
+
+}  // namespace mip
+}  // namespace beers

@@ -18,6 +18,8 @@
 #include "mip/HighsDomainChange.h"
 #include "mip/HighsMipSolverData.h"
 
+using namespace beers::mip;
+
 static bool beersBnbTrace() {
   static const bool on = std::getenv("BEERS_BNB_TRACE") != nullptr;
   return on;

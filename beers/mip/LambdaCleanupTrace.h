@@ -42,6 +42,9 @@
 #include "mip/HighsMipSolverData.h"
 
 class BeersObjectLp;
+namespace beers {
+namespace mip {
+
 struct LambdaCleanupWorker;
 
 namespace lambda_cleanup_trace {
@@ -100,5 +103,8 @@ class Call {
 };
 
 }  // namespace lambda_cleanup_trace
+
+}  // namespace mip
+}  // namespace beers
 
 #endif

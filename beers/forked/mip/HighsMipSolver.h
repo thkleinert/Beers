@@ -25,6 +25,11 @@ struct HighsPseudocostInitialization;
 class HighsCliqueTable;
 class HighsImplications;
 class HighsMipWorker;
+namespace beers {
+namespace mip {
+class TreeSearchDriver;
+}  // namespace mip
+}  // namespace beers
 
 struct HighsTerminator {
   HighsInt num_instance;
@@ -243,7 +248,7 @@ class HighsMipSolver {
   // The tree search (workers, per-node steps, sync, restart votes, the
   // barrier and asynchronous loops) is TreeSearchDriver, which reads
   // the solver's state directly.
-  friend class TreeSearchDriver;
+  friend class beers::mip::TreeSearchDriver;
 };
 
 // ORIGINAL-SPACE complementarity pair judgement (issue #38).  A pair's

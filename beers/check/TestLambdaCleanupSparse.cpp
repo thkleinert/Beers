@@ -11,6 +11,8 @@
 #include "mip/HighsMipSolver.h"
 #include "mip/HighsMipSolverData.h"
 
+using namespace beers::mip;
+
 namespace {
 HighsLp model() {
   // p is fixed at the supplied node point; d0,d1 float in the cleanup:

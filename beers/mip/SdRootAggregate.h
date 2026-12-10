@@ -36,6 +36,9 @@
 
 struct HighsMipSolverData;
 
+namespace beers {
+namespace mip {
+
 /// Is every link of `tmpl` covered on its STORED (original-space) boxes
 /// alone -- a constant factor, or a box admitting one of the four facet
 /// families: the root coverage gate's rule (BEERS_SD_GATE_MIX included)
@@ -122,5 +125,8 @@ bool sdAggregateExtendedFormulationRow(
 /// row it is the first LP itself, with one it is a warm re-solve across
 /// that row.  Returns the number of rows appended.
 HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata);
+
+}  // namespace mip
+}  // namespace beers
 
 #endif

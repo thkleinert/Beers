@@ -70,7 +70,7 @@ class DefaultNodeRelaxation : public NodeRelaxation {
   // The basis behind a start handle of this class, or nullptr for an empty
   // handle or one of another implementation.
   static const LpBasis* startBasis(const NodeStartHandle& start);
-  LambdaCleanupWorker& cleanupWorker() { return cleanup_; }
+  mip::LambdaCleanupWorker& cleanupWorker() { return cleanup_; }
 
  private:
   friend class DefaultTrialSession;
@@ -85,7 +85,7 @@ class DefaultNodeRelaxation : public NodeRelaxation {
   // Proof buffers of the conflicts.
   std::vector<HighsInt> inds_;
   std::vector<double> vals_;
-  LambdaCleanupWorker cleanup_;
+  mip::LambdaCleanupWorker cleanup_;
   // The clean-up's canonical duals by flat pair index, from the last
   // branchingDuals call (its float columns' values stay in the worker:
   // LambdaCleanup::cleanedFloat).

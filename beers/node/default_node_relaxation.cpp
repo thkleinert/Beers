@@ -20,6 +20,8 @@
 #include "mip/HighsRedcostFixing.h"
 #include "util/HighsCDouble.h"
 
+using namespace beers::mip;
+
 namespace beers {
 
 namespace {

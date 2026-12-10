@@ -29,6 +29,8 @@
 #include "Highs.h"
 #include "beers/mip/SdRootAggregate.h"
 
+using namespace beers::mip;
+
 namespace {
 
 int g_failures = 0;

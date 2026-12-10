@@ -45,6 +45,8 @@
 #include "util/HighsCDouble.h"
 #include "util/HighsIntegers.h"
 
+using namespace beers::mip;
+
 using std::fabs;
 
 // A bilevel run names two statuses its own way (issue #156): the target

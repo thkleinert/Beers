@@ -27,6 +27,8 @@
 #include "beers/mip/ComplementarityCuts.h"
 #include "beers/mip/SdCapBoundCuts.h"
 
+using namespace beers::mip;
+
 // TEMPORARY INSTRUMENTATION (BEERS_DEPTHSTAT=1): where in the tree do node
 // separation rounds happen, and where do they actually lift the node LP
 // bound?  Bucketed by log2(depth).  Counts main-solve node rounds only.

@@ -17,6 +17,9 @@
 #include "mip/HighsMipWorker.h"
 #include "parallel/HighsParallel.h"
 
+namespace beers {
+namespace mip {
+
 // The branch-and-bound tree search after a completed root evaluation:
 // worker management, the per-node steps (evaluate, prune, separate, dive,
 // backtrack, heuristics), the cross-worker synchronisation primitives, the
@@ -125,5 +128,8 @@ class TreeSearchDriver {
                      int64_t* pending_queries = nullptr);
   bool parallelArmed();
 };
+
+}  // namespace mip
+}  // namespace beers
 
 #endif

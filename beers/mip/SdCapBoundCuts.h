@@ -45,6 +45,9 @@
 
 class HighsMipWorker;
 
+namespace beers {
+namespace mip {
+
 const std::string kSdCapBoundSepaString = "Separation: SD capacity bound";
 
 class SdCapBoundCuts : public HighsSeparator {
@@ -79,5 +82,8 @@ class SdCapBoundCuts : public HighsSeparator {
   HighsInt cached_generation_ = -2;
   const HighsMipWorker* mipworker_ = nullptr;
 };
+
+}  // namespace mip
+}  // namespace beers
 
 #endif

@@ -33,6 +33,9 @@
 #include "mip/HighsCutSense.h"
 #include "mip/HighsSeparator.h"
 
+namespace beers {
+namespace mip {
+
 class ComplementarityCuts : public HighsSeparator {
   // Adaptive kill-switch for node-cut globalization: during the probing
   // window would-be-pooled cuts are BUFFERED here, not pooled -- nothing
@@ -160,5 +163,8 @@ class ComplementarityCuts : public HighsSeparator {
   ComplementarityCuts(const HighsMipSolver& mipsolver)
       : HighsSeparator(mipsolver, "Separation: Complementarity") {}
 };
+
+}  // namespace mip
+}  // namespace beers
 
 #endif

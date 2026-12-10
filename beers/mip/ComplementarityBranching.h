@@ -134,6 +134,9 @@ class HighsMipSolver;
 class HighsPseudocost;
 class HighsOptions;
 
+namespace beers {
+namespace mip {
+
 // One engine-validated branching candidate.
 struct ComplBranchCandidate {
   // Flat pair index: [0, #column pairs) are column pairs, the rest row pairs
@@ -493,5 +496,8 @@ struct ComplBranchingState {
   std::vector<ComplBranchCandidate> candidates;
   std::vector<ComplBranchCandidate> promoted;
 };
+
+}  // namespace mip
+}  // namespace beers
 
 #endif

@@ -20,6 +20,9 @@
 #include "mip/HighsMipSolverData.h"
 #include "mip/HighsMipWorker.h"
 
+namespace beers {
+namespace mip {
+
 namespace {
 // A column-space refusal disables this separator for the WHOLE solve, so it
 // must never be silent (debugging history: docs/sd_capacity_bound.md).
@@ -191,3 +194,6 @@ void SdCapBoundCuts::separateLpSolution(HighsLpRelaxation& lpRelaxation,
                  "McCormick rows\n",
                  Z, lambda, (int)added);
 }
+
+}  // namespace mip
+}  // namespace beers

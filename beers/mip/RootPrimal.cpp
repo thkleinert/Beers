@@ -28,6 +28,8 @@
 #include "mip/HighsPrimalHeuristics.h"
 #include "mip/HighsSearch.h"
 
+using namespace beers::mip;
+
 bool HighsMipSolverData::runComplementarityLnsLadder(HighsMipWorker& worker) {
   // COMPLEMENTARITY RINS (bilevel_clns, default on): pin the pairs on which
   // the incumbent and the cut-free root LP agree and search the restricted

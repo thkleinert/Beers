@@ -18,6 +18,9 @@
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "beers/mip/LambdaCleanup.h"
 
+namespace beers {
+namespace mip {
+
 namespace lambda_cleanup_trace {
 namespace detail {
 
@@ -223,3 +226,6 @@ void Call::node(int64_t node_iters, int64_t weighted) {
 }
 
 }  // namespace lambda_cleanup_trace
+
+}  // namespace mip
+}  // namespace beers

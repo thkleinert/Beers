@@ -110,6 +110,9 @@
 #include "mip/HighsLpRelaxation.h"
 #include "mip/HighsMipSolverData.h"
 
+namespace beers {
+namespace mip {
+
 // Relative threshold for tableau / B^{-1} entries to suppress numerical noise.
 // Applied as ε_rel * max(1, |variable_value|) to handle large dual values.
 static constexpr double kEpsRel = 1e-7;
@@ -2521,3 +2524,6 @@ void ComplementarityCuts::separateLpSolution(
     cdepth.cuts[cutDepthBucket(node_depth)] +=
         (long)(cutsAdded - cstat_added_before);
 }
+
+}  // namespace mip
+}  // namespace beers

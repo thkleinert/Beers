@@ -44,6 +44,8 @@
 #include "beers/mip/SdRootAggregate.h"
 #include "util/HighsCDouble.h"
 
+using namespace beers::mip;
+
 namespace {
 
 int g_failures = 0;

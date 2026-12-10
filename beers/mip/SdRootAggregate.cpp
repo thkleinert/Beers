@@ -24,6 +24,9 @@
 #include "mip/HighsCutSense.h"
 #include "mip/HighsMipSolverData.h"
 
+namespace beers {
+namespace mip {
+
 // The EF's block rows (BlockRow::index, HighsInt) go to the LP interface's
 // addRows unconverted.
 static_assert(std::is_same<LpIndex, HighsInt>::value,
@@ -1522,3 +1525,6 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
       (int)appended_projection);
   return nnew;
 }
+
+}  // namespace mip
+}  // namespace beers

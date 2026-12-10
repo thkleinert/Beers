@@ -42,6 +42,8 @@
 #include "mip/HighsMipSolver.h"
 #include "mip/HighsPseudocost.h"
 
+using namespace beers::mip;
+
 namespace {
 
 using Source = ComplBranchSelection::Source;

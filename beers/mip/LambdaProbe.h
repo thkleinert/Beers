@@ -17,6 +17,9 @@
 class HighsDomain;
 struct HighsMipSolverData;
 
+namespace beers {
+namespace mip {
+
 // Lambda-side node probing with pins.  DEFAULT ON (the option
 // bilevel_lambda_probing=off disables it).  Bilevel models only: it runs where the
 // model has complementarity pairs, in tree-node evaluations of the main
@@ -279,5 +282,8 @@ struct LambdaProbeWorker {
 HighsInt lambdaProbeNode(HighsMipSolverData& mipdata,
                          LambdaProbeWorker& worker, HighsDomain& localdom,
                          const std::vector<double>& sol, HighsInt node_pos);
+
+}  // namespace mip
+}  // namespace beers
 
 #endif

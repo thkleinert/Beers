@@ -5,6 +5,8 @@
 #include "beers/node/cut_handover.h"
 #include "lp_data/HighsLp.h"
 
+using namespace beers::mip;
+
 int main() {
   HighsLp model;
   model.num_col_ = 4;

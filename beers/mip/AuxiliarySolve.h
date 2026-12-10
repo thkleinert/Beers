@@ -30,11 +30,17 @@
 #include "parallel/HighsParallel.h"
 #include "util/HighsInt.h"
 
+namespace beers {
+namespace mip {
+
 // The `threads` value a serial auxiliary Highs must carry to run on the
 // calling thread.
 inline HighsInt auxiliarySolveThreads() {
   const int attached = highs::parallel::attached_num_threads();
   return attached > 0 ? (HighsInt)attached : 1;
 }
+
+}  // namespace mip
+}  // namespace beers
 
 #endif

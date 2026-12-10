@@ -531,17 +531,17 @@ struct HighsMipSolverData {
   // structure plus cumulative stats. Rebuilt by runSetup after every
   // (re)presolve; each search's node relaxation owns its persistent cleanup
   // LP (see LambdaCleanupWorker), keyed to this structure's generation.
-  LambdaCleanup lambda_cleanup_;
+  beers::mip::LambdaCleanup lambda_cleanup_;
   // lambda-side node probing (bilevel_lambda_probing): the pair dual-column map,
   // rebuilt by runSetup after every (re)presolve.
-  LambdaProbe lambda_probe_;
+  beers::mip::LambdaProbe lambda_probe_;
   // bilevel_root_dual_overlay (default on, root primal stack): the lambda overlay of
   // HighsSearch's node evaluation, run on the ROOT LP point (global domain)
   // right before the first-root-LP and end-of-root heuristic call points, so
   // an overlay incumbent -- the tree's node-0 "D" -- is in hand before the
   // root portfolio / fallback spend anything.  Own cleanup worker
   // (persistent LP, warm across the two calls).
-  LambdaCleanupWorker root_overlay_worker_;
+  beers::mip::LambdaCleanupWorker root_overlay_worker_;
   // cost of the instance's root LP: the main LP's cumulative simplex ticks
   // at the end of the first round's root LP plus root_seed_ticks_ (a cold
   // solve done elsewhere for a seeded root); kept across restarts
@@ -648,7 +648,7 @@ struct HighsMipSolverData {
   // and this path runs from the callback, off the search threads.  It also
   // carries a structurally different LP -- the elastic min-violation build,
   // exact row bounds plus slack columns -- which run() must never inherit.
-  LambdaCleanupWorker user_solution_cleanup_worker_;
+  beers::mip::LambdaCleanupWorker user_solution_cleanup_worker_;
   // Outcome of the last user-solution CERTIFICATION (feasibility gate plus,
   // where it applies, the dual re-derivation).  A callback that holds several
   // candidates certifies them one by one through

@@ -35,6 +35,9 @@
 #include "mip/HighsPseudocost.h"
 #include "mip/HighsSearch.h"
 
+namespace beers {
+namespace mip {
+
 // ====================================================================
 // Policy side: scorers, stages, built-in rules.
 // ====================================================================
@@ -954,6 +957,11 @@ LambdaCleanupWorker* defaultCleanupWorker(beers::NodeRelaxation& r) {
 }
 
 }  // namespace
+
+}  // namespace mip
+}  // namespace beers
+
+using namespace beers::mip;
 
 void HighsSearch::filterBranchableRejectedPairs(
     const std::vector<double>& sol) {

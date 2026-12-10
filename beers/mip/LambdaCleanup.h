@@ -22,6 +22,9 @@ class HighsDomain;
 struct HighsMipSolverData;
 struct HighsComplementarityPairValue;
 
+namespace beers {
+namespace mip {
+
 // A statistics counter the parallel tree's workers bump concurrently (they
 // share one LambdaCleanup through mipdata): relaxed atomic adds, read
 // by value.  Copyable, unlike std::atomic, so the owning struct keeps its
@@ -481,5 +484,8 @@ const std::vector<HighsComplementarityPairValue>* lambdaCleanupPairValues(
 // when the last run() did not maintain the flags.
 const uint8_t* lambdaCleanupCandidateFlags(
     const LambdaCleanupWorker& worker, const std::vector<double>& sol);
+
+}  // namespace mip
+}  // namespace beers
 
 #endif

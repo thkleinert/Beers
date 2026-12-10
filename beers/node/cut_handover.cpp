@@ -15,6 +15,8 @@
 #include "mip/HighsMipSolverData.h"
 #include "mip/HighsMipWorker.h"
 
+using namespace beers::mip;
+
 namespace beers {
 
 // Neither pairs nor the optional cleanup closure classify every dual. A free
