@@ -954,7 +954,7 @@ double HighsLpRelaxation::LpRow::getMaxAbsVal(
 // Cut rows are global by construction and keep reading the LP.
 //
 // Inert today (measured 2026-09-09): in complementarity mode HighsSeparation
-// registers only HighsComplementarityCuts and HighsSdCapBoundCuts, both of
+// registers only ComplementarityCuts and SdCapBoundCuts, both of
 // which ignore their transLp argument, and the transformed LP is built
 // nowhere else -- so no pinned row currently reaches a pooled cut.  Correct
 // by construction here rather than by that distant registration decision.

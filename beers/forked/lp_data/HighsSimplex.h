@@ -9,9 +9,9 @@ class HEkk;
 
 // Forwards every call to the HEkk instance of the owning Highs object,
 // which outlives this wrapper. It keeps no state of its own.
-class HighsSimplex : public BeersSimplexSolver {
+class BuiltinSimplex : public BeersSimplexSolver {
  public:
-  explicit HighsSimplex(HEkk& ekk_instance)
+  explicit BuiltinSimplex(HEkk& ekk_instance)
       : ekk_instance_(ekk_instance) {}
 
   HighsStatus solve(HighsLpSolverObject& solver_object,
@@ -111,9 +111,9 @@ class HighsSimplex : public BeersSimplexSolver {
 // and basis install fails with an error and a log line, so that no solve
 // silently goes to the built-in simplex. The object replaces it with the
 // engine at its next solve once a factory is registered.
-class BeersSimplexUnregistered : public HighsSimplex {
+class BeersSimplexUnregistered : public BuiltinSimplex {
  public:
-  using HighsSimplex::HighsSimplex;
+  using BuiltinSimplex::BuiltinSimplex;
   HighsStatus solve(HighsLpSolverObject& solver_object,
                     BeersSimplexSolveKind kind) override;
   HighsStatus resolve(BeersSimplexResolveState& state,

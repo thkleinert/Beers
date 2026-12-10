@@ -42,3 +42,35 @@ token	MIP_HIGHS_SD_ROOT_AGGREGATE_H_	BEERS_MIP_SD_ROOT_AGGREGATE_H_
 token	HIGHS_TREE_SEARCH_DRIVER_H_	BEERS_MIP_TREE_SEARCH_DRIVER_H_
 token	UTIL_HIGHS_MEMORY_PROBE_H_	BEERS_UTIL_MEMORY_PROBE_H_
 token	BEERS_DATA_HIGHS_MODEL_OPS_H	BEERS_DATA_MODEL_OPS_H
+# Beers types of beers/mip/ with a HiGHS-style prefix.
+token	HighsComplBranchCandidate	ComplBranchCandidate
+token	HighsComplBranchContext	ComplBranchContext
+token	HighsComplBranchPointContext	ComplBranchPointContext
+token	HighsComplBranchPointLp	ComplBranchPointLp
+token	HighsComplBranchPointOutcome	ComplBranchPointOutcome
+token	HighsComplBranchPoint	ComplBranchPoint
+token	HighsComplBranchScorer	ComplBranchScorer
+token	HighsComplBranchSelection	ComplBranchSelection
+token	HighsComplBranchingScoredPolicy	ComplBranchingScoredPolicy
+token	HighsComplBranchingState	ComplBranchingState
+token	HighsComplementarityCuts	ComplementarityCuts
+token	HighsLambdaCleanupWorker	LambdaCleanupWorker
+token	HighsLambdaCleanup	LambdaCleanup
+token	HighsLambdaProbeWorker	LambdaProbeWorker
+token	HighsLambdaProbe	LambdaProbe
+token	HighsRelaxedStat	RelaxedStat
+token	HighsSdCapBoundCuts	SdCapBoundCuts
+token	HighsTreeSearchDriver	TreeSearchDriver
+# Beers types nested in HighsLp (beers/forked/lp_data/HighsLp.h).
+token	HighsBilevelAnnotations	BilevelAnnotations
+token	HighsBilevelPrepTime	BilevelPrepTime
+token	HighsBilevelFollowerObjective	BilevelFollowerObjective
+token	HighsFollowerFreeDuals	FollowerFreeDuals
+token	HighsComplementarityPair	ComplementarityPair
+token	HighsComplementarityRowPair	ComplementarityRowPair
+token	HighsSdTemplate	SdTemplate
+token	HighsSdLink	SdLink
+token	HighsSdCapBoundLink	SdCapBoundLink
+token	HighsSdCapBoundData	SdCapBoundData
+# The adapter of the built-in simplex to the simplex interface.
+token	HighsSimplex	BuiltinSimplex

@@ -2,7 +2,7 @@
 
 A `Highs` object reaches its simplex solver through one abstract class,
 `BeersSimplexSolver` (`beers/forked/lp_data/BeersSimplexSolver.h`). It has two
-implementations: the built-in HiGHS simplex (`HighsSimplex`) and the Beers
+implementations: the built-in HiGHS simplex (`BuiltinSimplex`) and the Beers
 LP engine (`BeersSimplex`, `beers/lp_iface/BeersSimplex.{h,cpp}`). The
 object builds the one its `bilevel_simplex_solver` option selects
 ([Selection](#selection)), so with `beers-lp` every simplex solve of every
@@ -21,14 +21,14 @@ there is no LP interface above the object any more.
 |---|---|---|
 | `BeersSimplexSolver` | `beers/forked/lp_data/BeersSimplexSolver.h` | abstract interface, non-copyable |
 | `BeersSimplexSolveKind` | same | what a solve is for, as the object knows it at the call site |
-| `HighsSimplex` | `beers/forked/lp_data/HighsSimplex.{h,cpp}` | the built-in simplex (`HEkk`, `solveLpSimplex`) behind the interface |
+| `BuiltinSimplex` | `beers/forked/lp_data/BuiltinSimplex.{h,cpp}` | the built-in simplex (`HEkk`, `solveLpSimplex`) behind the interface |
 | `BeersSimplex` | `beers/lp_iface/BeersSimplex.{h,cpp}` | the Beers LP engine (`beers/lp`) behind the interface: the translating adapter between the object's types and the engine's neutral ones |
 | `BeersSimplexFactory` | `beers/forked/lp_data/BeersSimplexSolver.{h,cpp}` | the registration hook through which the object builds a `BeersSimplex` without naming an engine header |
 
 The interface and its types carry the Beers name, while
 the files sit in `beers/forked/lp_data/` because they speak the object's types
 and `Highs.h` includes the interface. The built-in HiGHS simplex
-behind it is `HighsSimplex`; the engine's implementation is `BeersSimplex`.
+behind it is `BuiltinSimplex`; the engine's implementation is `BeersSimplex`.
 
 `third_party/highs/highs/simplex/` itself is unchanged: the built-in implementation calls
 `solveLpSimplex` exactly as `solveLp` did before.
@@ -205,7 +205,7 @@ re-solve of the LP as edited since the last solve from the object's
 retained state, without naming a method or an entry of the built-in;
 `run()` and `optimizeLp()` stay what they are.
 
-The built-in (`HighsSimplex::resolve`) is exactly `state.highs.run()` or
+The built-in (`BuiltinSimplex::resolve`) is exactly `state.highs.run()` or
 `state.highs.optimizeLp()`, as `request.entry` says, so results, info, log
 lines and clocks are those of that call. It never holds a part back, and
 `mayAnswerDirectly()` is false, so the object does not evaluate the
@@ -660,7 +660,7 @@ clock).
 ## Selection
 
 The object builds its simplex solver from `bilevel_simplex_solver`:
-`highs` builds `HighsSimplex` over its `ekk_instance_`, `beers-lp` (the
+`highs` builds `BuiltinSimplex` over its `ekk_instance_`, `beers-lp` (the
 default) builds a `BeersSimplex` through the registered factory. It does so
 at construction and after every option change (`setOptionValue`,
 `passOptions`, `readOptions`, `resetOptions` all end in
@@ -734,7 +734,7 @@ engine:
 | `Rays` | no immediate dual ray for a primal and dual infeasible LP | the engine proves infeasibility with its verified ray at once |
 | `Rays-galenet` | the ray satisfies the sign rules of the final basis's statuses | a valid Farkas ray that is not a row of `B^-1` of the final basis |
 | `Rays-464a` | the primal ray known only on the second request | known at once (certified) |
-| `simplex-resolve-matches-run`, `-optimizelp` | the solver is `HighsSimplex` (`dynamic_cast`) | tests of the built-in's resolve; the engine's direct path has `beers-simplex-lazy-contract` |
+| `simplex-resolve-matches-run`, `-optimizelp` | the solver is `BuiltinSimplex` (`dynamic_cast`) | tests of the built-in's resolve; the engine's direct path has `beers-simplex-lazy-contract` |
 
 The neutral forms (`beers/check/TestBeersSimplexNeutral.cpp`, under both
 simplex solvers) keep what holds for any correct simplex: the answers'
@@ -793,7 +793,7 @@ Unavailable, answered as such:
 
 Outside `third_party/highs/highs/simplex/`, `ekk_instance_` is now named only where the
 built-in needs it: the member of `Highs`, the built-in's construction and
-the built-in itself (`HighsSimplex.{h,cpp}`), and the
+the built-in itself (`BuiltinSimplex.{h,cpp}`), and the
 `HighsLpSolverObject` field with the object's four constructions of the
 solver object, because `solveLpSimplex` (`third_party/highs/highs/simplex/HApp.h`) and
 `formSimplexLpBasisAndFactor` read the instance from it. The ctest

@@ -125,7 +125,7 @@ void HighsMipSolver::reportRunBanner() {
   const bool has_pairs = !model_->bilevel_.pairs.empty() ||
                          !model_->bilevel_.row_pairs.empty();
   const bool tree_on = getMaxNumWorkers() > 1;
-  // The loop HighsTreeSearchDriver selects.
+  // The loop TreeSearchDriver selects.
   const bool tree_async = tree_on && has_pairs;
   std::cout << "[parallel] threads=" << nthreads
             << "  tree-search=" << (tree_on ? "on" : "off");
@@ -632,9 +632,9 @@ restart:
                                  : kSolutionSourceNone);
 
   // The tree search itself (workers, per-node steps, sync, restarts, both
-  // loops) lives in HighsTreeSearchDriver; one instance per root evaluation.
+  // loops) lives in TreeSearchDriver; one instance per root evaluation.
   {
-    HighsTreeSearchDriver driver(*this, master_worker);
+    TreeSearchDriver driver(*this, master_worker);
     if (driver.run()) goto restart;
   }
 

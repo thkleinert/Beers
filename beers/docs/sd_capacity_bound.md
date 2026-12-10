@@ -196,7 +196,7 @@ m_new is always recomputed from the current link, so no wrong row is emitted
 ## Eager capacity-bound knob vs the lazy separator (from kkt_reformulation.h, enable_sd_exact_mode)
 
 The eager knob was removed on 2026-10-25 (solver_options, Removed
-options). The eager knob was not how the feature is meant to be used: no incumbent exists at BUILD time, and rather than stand up a second heuristic just to invent one, the tightening is done by HighsSdCapBoundCuts during the search -- it reads mipdata.upper_bound, exactly the incumbent the existing heuristic stack (PADM, greedy, rounding) already produces, and re-emits a stronger row on every improvement. Measured: the lazy path alone closes 23 of 24 rndgraph-50/80 stems at 60 s, versus 21 for the eager knob fed a hand-supplied Z.
+options). The eager knob was not how the feature is meant to be used: no incumbent exists at BUILD time, and rather than stand up a second heuristic just to invent one, the tightening is done by SdCapBoundCuts during the search -- it reads mipdata.upper_bound, exactly the incumbent the existing heuristic stack (PADM, greedy, rounding) already produces, and re-emits a stronger row on every improvement. Measured: the lazy path alone closes 23 of 24 rndgraph-50/80 stems at 60 s, versus 21 for the eager knob fed a hand-supplied Z.
 
 ## Binarization certificate: adversarial review 2026-08-04 (from kkt_reformulation.h, leader_binarization_certified)
 
@@ -762,13 +762,13 @@ every feature that needs pairs does not act.
 | root probing and clique-table work | `HighsMipSolverData` | valid for every point |
 | analytic-centre fixing (a column whose analytic centre of the LP relaxation lies on a bound is fixed there) | `HighsMipSolverData::finishAnalyticCenterComputation` | valid for every point of that LP relaxation in exact arithmetic (the analytic centre lies in the relative interior); it uses a tolerance |
 | tableau, path-aggregation and mod-k cuts, clique and implied-bound cuts | `HighsSeparation`, `HighsCliqueTable`, `HighsImplications` | valid for every point of the system they read (the generic separators run because no pairs are registered) |
-| capacity cuts | `HighsSdCapBoundCuts` | (C3) |
+| capacity cuts | `SdCapBoundCuts` | (C3) |
 | strategy-value cuts | root cuts of the bilevel layer | valid at every bilevel-feasible point |
 | complementarity cuts, bound-product cuts, node-cut globalization, lambda probing, pair probing and pair reduced-cost tightening, complementarity propagation, dual clean-up, pair restarts | `bilevel_*` features | need complementarity pairs; do not act |
 | symmetry handling | `HighsSymmetries` | off on this class (guard) |
 | primal heuristics (HiGHS's rounding, diving, feasibility jump, RENS/RINS sub-MIPs; the bilevel greedy, rounding, PADM, dual-vertex searches, root overlay) | `HighsPrimalHeuristics`, `beers/core` | submit solutions through `trySolution`, which change the incumbent and so the limit; the dives and neighbourhood searches also add conflicts from infeasible local domains to the worker conflict pool (conflict analysis, valid for every point); `rootReducedCost` applies lurking reduced-cost bounds in a local copy of the global domain and, when propagation refutes the lurking bounds applied so far at cutoff value `c`, adds the conflict and raises the global lower bound on the objective to `c`: every point with objective below `c` satisfies those bounds, so no such point exists (valid for every point of the system read; cutoff-based where propagation uses the limit). It changes no global column bound. A search for global-domain bound changes in `beers/forked/mip`, `third_party/highs/highs/mip` (where `HighsPrimalHeuristics` lives) and `beers` found no other in the heuristics |
 | sub-MIPs | `HighsPrimalHeuristics::solveSubMip` | see "Sub-MIPs" below |
-| parallel tree (`-j > 1`): worker global-domain changes merged into the global domain | `HighsTreeSearchDriver::syncGlobalDomain` | each change comes from one of the kinds above in a worker; not audited separately |
+| parallel tree (`-j > 1`): worker global-domain changes merged into the global domain | `TreeSearchDriver::syncGlobalDomain` | each change comes from one of the kinds above in a worker; not audited separately |
 
 ### Which HiGHS presolve reductions are safe
 

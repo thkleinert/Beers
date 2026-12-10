@@ -142,13 +142,13 @@ for it, it is here:
 
 | Concern | Files |
 |---|---|
-| **The annotations** that carry bilevel structure into the solver | `beers/forked/lp_data/HighsLp.h` — `HighsBilevelAnnotations` |
+| **The annotations** that carry bilevel structure into the solver | `beers/forked/lp_data/HighsLp.h` — `BilevelAnnotations` |
 | **Complementarity presolve** | `beers/forked/presolve/HPresolve.cpp` — the `compl*` routines |
 | **Propagation and row-active branching** | `beers/forked/mip/HighsDomain.{h,cpp}`, `HighsDomainChange.h` |
 | **Pair branching** | `beers/mip/HighsComplementarityBranching.{h,cpp}` — the engine step, the `ComplementarityBranchingPolicy` registry and the `ComplementarityBranchingPointStrategy` registry (`node` / `face` / `auto`, option `mip_complementarity_branching_point`; how to add either: [`docs/branching_policies.md`](docs/branching_policies.md)); `HighsSearch.cpp` only calls it; the face LP is `HighsLpRelaxation::faceCanonicalPoint` |
-| **Cuts** | `beers/mip/HighsComplementarityCuts`, `HighsSdCapBoundCuts`, `HighsSdRootAggregate`; the cut helpers `beers/forked/mip/HighsCutSafety.{h,cpp}` and `HighsCutSense.h` |
+| **Cuts** | `beers/mip/ComplementarityCuts`, `SdCapBoundCuts`, `HighsSdRootAggregate`; the cut helpers `beers/forked/mip/HighsCutSafety.{h,cpp}` and `HighsCutSense.h` |
 | **Node relaxation** of the tree search (what solves a node; how to plug in your own) | `beers/node/` — see [`docs/node_relaxation.md`](docs/node_relaxation.md) |
-| **Dual degeneracy** | `beers/mip/HighsLambdaCleanup.{h,cpp}` |
+| **Dual degeneracy** | `beers/mip/LambdaCleanup.{h,cpp}` |
 | **MIP-layer primal heuristics** (complementarity RINS, the guessed-cutoff sub-MIP, the candidate one-opt) | `beers/mip/RootPrimal.cpp` — see [`docs/heuristics.md`](docs/heuristics.md) |
 | **Pair remapping across presolve** | `beers/forked/mip/HighsMipSolverData.cpp` — `remap*` |
 | **LP / simplex groundwork** | see [`docs/lp_groundwork.md`](docs/lp_groundwork.md) |

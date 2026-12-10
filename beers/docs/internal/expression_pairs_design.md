@@ -34,13 +34,13 @@ equalities legal.
 
 ### 1.1 The two pair structs — the row pair is already the affine special case
 
-- `HighsComplementarityPair` (`beers/forked/lp_data/HighsLp.h:394-407`): column vs
+- `ComplementarityPair` (`beers/forked/lp_data/HighsLp.h:394-407`): column vs
   column, with `at_upper`/`bound_val` giving the primal side the semantics
   "residual of column `first` from a *reference bound*" — i.e. already a
   one-term affine expression `±(x_j − bound_val)`. `bound_val` is a frozen
   registration-time snapshot (`HighsLp.h:379-387`), which is why any linear
   transform of the member invalidates it.
-- `HighsComplementarityRowPair` (`HighsLp.h:442-455`): **row residual vs
+- `ComplementarityRowPair` (`HighsLp.h:442-455`): **row residual vs
   column** — the primal side is already a full affine form `a'x` measured from
   a reference bound. Crucially, its contract (`HighsLp.h:424-437`) states that
   member *rows*, unlike member columns, "are legitimately REWRITTEN by

@@ -55,7 +55,7 @@ static void write(const std::string& text) {
 
 bool enabled() { return detail::file().f != nullptr; }
 
-void model(HighsLambdaCleanupWorker& worker, int64_t generation,
+void model(LambdaCleanupWorker& worker, int64_t generation,
            const LpModel& model, LpCount iteration_limit,
            bool rows_self_contained, double feastol,
            const std::vector<HighsInt>& mixed_rows) {
@@ -100,7 +100,7 @@ void model(HighsLambdaCleanupWorker& worker, int64_t generation,
   std::fflush(t.f);
 }
 
-void outcome(HighsLambdaCleanupWorker& worker, bool changed,
+void outcome(LambdaCleanupWorker& worker, bool changed,
              int64_t num_candidates) {
   const int64_t call = worker.trace_last_call;
   worker.trace_last_call = -1;
@@ -129,7 +129,7 @@ Call::~Call() {
 }
 
 void Call::begin(
-    HighsLambdaCleanupWorker& worker, BeersObjectLp& lp,
+    LambdaCleanupWorker& worker, BeersObjectLp& lp,
     const std::vector<HighsMipSolverData::ComplementarityPairValue>& pv,
     HighsInt numpairs, const std::vector<HighsInt>& pair_dual_col,
     double feastol) {

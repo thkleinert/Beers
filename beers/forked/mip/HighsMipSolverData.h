@@ -102,7 +102,7 @@ enum MipSolutionSource : int {
   kSolutionSourceBilevelPolish,       // O -- polish of a completion point
   kSolutionSourceBilevelPadm,         // A -- PADM (ADM alternation)
   // Not a heuristic lane: the lambda-cleanup overlay accepted at a gap-zero
-  // node (HighsSearch::branch, via HighsLambdaCleanup).  It shared "B" with
+  // node (HighsSearch::branch, via LambdaCleanup).  It shared "B" with
   // upstream's strong-branching byproduct, which made the fork's own
   // contribution unmeasurable -- "B" owns the final primal on 76 of 434
   // instances and improves on the root by a median 6.3%, with no way to say
@@ -232,7 +232,7 @@ struct HighsMipSolverData {
   // family pathology that the single serial sample correctly disables -- which
   // freezes the bound. Aggregating here makes every worker decide as serial does.
   // phase: 0 = probing, 1 = active, 2 = disabled. Reset per search phase in
-  // runSetup(). See HighsComplementarityCuts.
+  // runSetup(). See ComplementarityCuts.
   std::atomic<HighsInt> globalize_attempts_{0};
   std::atomic<HighsInt> globalize_margin_dead_{0};
   std::atomic<int> globalize_phase_{0};
@@ -530,18 +530,18 @@ struct HighsMipSolverData {
   // λ-cleanup (bilevel_dual_cleanup): precomputed float-set/row-closure
   // structure plus cumulative stats. Rebuilt by runSetup after every
   // (re)presolve; each search's node relaxation owns its persistent cleanup
-  // LP (see HighsLambdaCleanupWorker), keyed to this structure's generation.
-  HighsLambdaCleanup lambda_cleanup_;
+  // LP (see LambdaCleanupWorker), keyed to this structure's generation.
+  LambdaCleanup lambda_cleanup_;
   // lambda-side node probing (bilevel_lambda_probing): the pair dual-column map,
   // rebuilt by runSetup after every (re)presolve.
-  HighsLambdaProbe lambda_probe_;
+  LambdaProbe lambda_probe_;
   // bilevel_root_dual_overlay (default on, root primal stack): the lambda overlay of
   // HighsSearch's node evaluation, run on the ROOT LP point (global domain)
   // right before the first-root-LP and end-of-root heuristic call points, so
   // an overlay incumbent -- the tree's node-0 "D" -- is in hand before the
   // root portfolio / fallback spend anything.  Own cleanup worker
   // (persistent LP, warm across the two calls).
-  HighsLambdaCleanupWorker root_overlay_worker_;
+  LambdaCleanupWorker root_overlay_worker_;
   // cost of the instance's root LP: the main LP's cumulative simplex ticks
   // at the end of the first round's root LP plus root_seed_ticks_ (a cold
   // solve done elsewhere for a seeded root); kept across restarts
@@ -648,7 +648,7 @@ struct HighsMipSolverData {
   // and this path runs from the callback, off the search threads.  It also
   // carries a structurally different LP -- the elastic min-violation build,
   // exact row bounds plus slack columns -- which run() must never inherit.
-  HighsLambdaCleanupWorker user_solution_cleanup_worker_;
+  LambdaCleanupWorker user_solution_cleanup_worker_;
   // Outcome of the last user-solution CERTIFICATION (feasibility gate plus,
   // where it applies, the dual re-derivation).  A callback that holds several
   // candidates certifies them one by one through
@@ -1183,7 +1183,7 @@ struct HighsMipSolverData {
   // the base form.  See remapSdTemplate.
   void remapSdTemplate();
   // Push the ORIGINAL-space capacity-bound links through the cumulative
-  // postsolve map into presolved space, so HighsSdCapBoundCuts can run WITH
+  // postsolve map into presolved space, so SdCapBoundCuts can run WITH
   // presolve and restarts enabled. Unlike the SD template -- whose channels
   // partition a single summed identity, so losing one term invalidates the
   // whole inequality -- each capbound link is an INDEPENDENT strengthening

@@ -32,8 +32,8 @@ class HighsMipSolver;
 class HighsMipWorker;
 class HighsImplications;
 class HighsCliqueTable;
-struct HighsComplBranchingState;
-struct HighsComplBranchCandidate;
+struct ComplBranchingState;
+struct ComplBranchCandidate;
 
 class HighsSearch {
  public:
@@ -149,11 +149,11 @@ class HighsSearch {
   // (not reset by a lambda-probe re-evaluation); -1 before the first.
   int64_t nodeEvalIters0_ = -1;
   // lambda-side node probing (bilevel_lambda_probing): this search's skip state.
-  HighsLambdaProbeWorker lambdaProbeWorker_;
+  LambdaProbeWorker lambdaProbeWorker_;
   // Complementarity pair branching (beers/mip/ComplementarityBranching.h):
   // this search's policy instance and candidate buffers, created on the
   // first pair branch.  shared_ptr only because the type is incomplete here.
-  std::shared_ptr<HighsComplBranchingState> complBranching_;
+  std::shared_ptr<ComplBranchingState> complBranching_;
   // Pairs (numComplementarityPairs() indices) violated in the ORIGINAL space
   // by the current node's LP point, filled by evaluateNode when a leaf that
   // passed the presolved complementarity test was rejected after postsolve.
@@ -195,7 +195,7 @@ class HighsSearch {
   // Sets the pair branching decision of `pick` on the node (primal-tight
   // child first; openComplementaritySibling makes the dual-zero child).
   void applyPairBranching(NodeData& currnode,
-                          const HighsComplBranchCandidate& pick,
+                          const ComplBranchCandidate& pick,
                           double childLb);
   // Turn a complementarity node's remaining child into the sibling child
   // (dual column fixed to 0).  Returns false for any other node.
@@ -222,7 +222,7 @@ class HighsSearch {
   NodeResult recoverWithJointRelaxation();
   // Lambda completion of leaf points (completeLeafLambda), created at its
   // first use: the elastic clean-up LP of this search.
-  std::unique_ptr<HighsLambdaCleanupWorker> completionWorker_;
+  std::unique_ptr<LambdaCleanupWorker> completionWorker_;
   std::vector<double> completedLeaf_;
 
  private:

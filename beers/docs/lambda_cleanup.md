@@ -5,7 +5,7 @@ source comments (2026-08-14). Code keeps the contracts; this file keeps the why.
 
 **Where it runs.** The clean-up is the ranking lambda of the default node relaxation
 (`beers::DefaultNodeRelaxation`, [node_relaxation.md](node_relaxation.md)): the relaxation
-owns the search's `HighsLambdaCleanupWorker`, one per instance, created with it, and answers
+owns the search's `LambdaCleanupWorker`, one per instance, created with it, and answers
 `branchingDuals` with the cleaned duals, the bound-exceeding prune of a self-contained
 infeasible system, and the pair values the candidate loop reuses. The incumbent overlay and
 the prunes stay in the search. CLNS clamps the clean-up LPs of its dive through its own

@@ -110,8 +110,8 @@ struct Twin {
     edit(candidate);
   }
 
-  const HighsSimplex& builtin() const {
-    return dynamic_cast<const HighsSimplex&>(candidate.simplexSolver());
+  const BuiltinSimplex& builtin() const {
+    return dynamic_cast<const BuiltinSimplex&>(candidate.simplexSolver());
   }
 
   void solve(const std::string& step) {

@@ -1969,10 +1969,10 @@ const std::vector<double>* HighsSearch::completeLeafLambda(
   // primal part (model bounds, minimal violation) before the point may be
   // claimed as a leaf.
   HighsMipSolverData& mipdata = *mipsolver.mipdata_;
-  HighsLambdaCleanup& lc = mipdata.lambda_cleanup_;
+  LambdaCleanup& lc = mipdata.lambda_cleanup_;
   if (lc.built) {
     if (!completionWorker_)
-      completionWorker_.reset(new HighsLambdaCleanupWorker());
+      completionWorker_.reset(new LambdaCleanupWorker());
     completedLeaf_ = *outcome.point;
     double residual;
     if (lc.repairAtFixedPrimal(mipdata, *outcome.point, *completionWorker_,

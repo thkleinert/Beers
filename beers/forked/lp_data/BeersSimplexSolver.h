@@ -5,7 +5,7 @@
 // info, options and the presolve flow; the implementation owns what a
 // simplex keeps between solves (factor, its own basis representation,
 // edge weights and so on). The built-in implementation is
-// HighsSimplex. See beers/docs/simplex_interface.md.
+// BuiltinSimplex. See beers/docs/simplex_interface.md.
 // Available under the MIT License; see LICENSE.
 #ifndef LP_DATA_BEERS_SIMPLEX_SOLVER_H_
 #define LP_DATA_BEERS_SIMPLEX_SOLVER_H_
@@ -761,7 +761,7 @@ class BeersSimplexSolver {
 // engine header: it depends on this hook only, and the engine layer on the
 // interface. A Highs object builds its simplex solver from its
 // bilevel_simplex_solver option (Highs::selectSimplexSolver): the built-in
-// HighsSimplex for "highs", the registered factory for "beers-lp". Without
+// BuiltinSimplex for "highs", the registered factory for "beers-lp". Without
 // a registered factory "beers-lp" builds no simplex at all: every solve
 // fails with an error (never a silent built-in solve), and an object built
 // before the registration takes the engine at its next solve.

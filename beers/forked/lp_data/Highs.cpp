@@ -74,7 +74,7 @@ void Highs::selectSimplexSolver() {
       simplex_.reset(new BeersSimplexUnregistered(ekk_instance_));
       break;
     default:
-      simplex_.reset(new HighsSimplex(ekk_instance_));
+      simplex_.reset(new BuiltinSimplex(ekk_instance_));
       break;
   }
   // The work counters continue where the previous solver left them
@@ -3057,32 +3057,32 @@ HighsStatus Highs::addComplementarityPair(HighsInt s_col, HighsInt lam_col,
   return HighsStatus::kOk;
 }
 
-HighsStatus Highs::setSdTemplate(const HighsLp::HighsSdTemplate& tmpl) {
+HighsStatus Highs::setSdTemplate(const HighsLp::SdTemplate& tmpl) {
   model_.lp_.bilevel_.sd_template = tmpl;
   return HighsStatus::kOk;
 }
 
 HighsStatus Highs::setSdCapBound(
-    const HighsLp::HighsSdCapBoundData& capbound) {
+    const HighsLp::SdCapBoundData& capbound) {
   model_.lp_.bilevel_.sd_capbound = capbound;
   return HighsStatus::kOk;
 }
 
 HighsStatus Highs::setBilevelPrepTime(
-    const HighsLp::HighsBilevelAnnotations::HighsBilevelPrepTime& prep) {
+    const HighsLp::BilevelAnnotations::BilevelPrepTime& prep) {
   model_.lp_.bilevel_.prep_time = prep;
   return HighsStatus::kOk;
 }
 
 HighsStatus Highs::setBilevelFollowerObjective(
-    const HighsLp::HighsBilevelAnnotations::HighsBilevelFollowerObjective&
+    const HighsLp::BilevelAnnotations::BilevelFollowerObjective&
         obj) {
   model_.lp_.bilevel_.follower_obj = obj;
   return HighsStatus::kOk;
 }
 
 HighsStatus Highs::setFollowerFreeDuals(
-    const HighsLp::HighsBilevelAnnotations::HighsFollowerFreeDuals& fd) {
+    const HighsLp::BilevelAnnotations::FollowerFreeDuals& fd) {
   model_.lp_.bilevel_.follower_free_duals = fd;
   return HighsStatus::kOk;
 }

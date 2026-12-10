@@ -36,7 +36,7 @@ HighsLp model() {
 
 int main() {
   using beers_test::check;
-  using Result = HighsLambdaCleanup::Result;
+  using Result = LambdaCleanup::Result;
   HighsProfiling profiling;
   Highs owner;
   owner.setOptionValue("output_flag", false);
@@ -59,7 +59,7 @@ int main() {
   data.ARindex_ = {1, 2, 0, 1};
   data.ARvalue_ = {1, 1, 1, 1};
   HighsDomain domain(solver);
-  HighsLambdaCleanup cleanup;
+  LambdaCleanup cleanup;
   cleanup.build(data);
   check(cleanup.built && !cleanup.rows_self_contained,
         "fixture has a mixed cleanup row and a pure dual row");
@@ -72,7 +72,7 @@ int main() {
   check(mixed >= 0, "mixed row is present");
   if (mixed < 0) return 1;
 
-  HighsLambdaCleanupWorker worker;
+  LambdaCleanupWorker worker;
   std::vector<double> cleaned, floating;
   auto run = [&](double p) {
     return cleanup.run(data, domain, {p, 0.5, 0.5}, worker, cleaned, &floating);

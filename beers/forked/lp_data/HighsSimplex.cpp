@@ -31,7 +31,7 @@ int8_t nonbasicMove(const double lower, const double upper,
 
 }  // namespace
 
-HighsStatus HighsSimplex::solve(HighsLpSolverObject& solver_object,
+HighsStatus BuiltinSimplex::solve(HighsLpSolverObject& solver_object,
                                 BeersSimplexSolveKind /*kind*/) {
   assert(&solver_object.ekk_instance_ == &ekk_instance_);
   // Every built-in simplex solve is counted in the route tally (the
@@ -44,7 +44,7 @@ HighsStatus HighsSimplex::solve(HighsLpSolverObject& solver_object,
   return call_status;
 }
 
-HighsStatus HighsSimplex::resolve(BeersSimplexResolveState& state,
+HighsStatus BuiltinSimplex::resolve(BeersSimplexResolveState& state,
                                   const BeersSimplexRequest& request) {
   // The built-in's wrapper is the object's own skeleton: its limits are
   // in the options, and every part of its answer is written.
@@ -55,27 +55,27 @@ HighsStatus HighsSimplex::resolve(BeersSimplexResolveState& state,
                                                   : state.highs.optimizeLp();
 }
 
-void HighsSimplex::exportParts(uint8_t /*parts*/, HighsSolution& /*solution*/,
+void BuiltinSimplex::exportParts(uint8_t /*parts*/, HighsSolution& /*solution*/,
                                HighsBasis& /*basis*/) {
   export_count_++;
   assert(false);
 }
 
-void HighsSimplex::clear() { ekk_instance_.clear(); }
+void BuiltinSimplex::clear() { ekk_instance_.clear(); }
 
-void HighsSimplex::invalidate() { ekk_instance_.invalidate(); }
+void BuiltinSimplex::invalidate() { ekk_instance_.invalidate(); }
 
-void HighsSimplex::setLpName(const std::string& name) {
+void BuiltinSimplex::setLpName(const std::string& name) {
   ekk_instance_.lp_name_ = name;
 }
 
-bool HighsSimplex::pivotThresholdAfterSolve(double& threshold) const {
+bool BuiltinSimplex::pivotThresholdAfterSolve(double& threshold) const {
   if (!ekk_instance_.status_.initialised_for_solve) return false;
   threshold = ekk_instance_.info_.factor_pivot_threshold;
   return true;
 }
 
-void HighsSimplex::onAddCols(const HighsLp& lp, const HighsBasis& basis,
+void BuiltinSimplex::onAddCols(const HighsLp& lp, const HighsBasis& basis,
                              const HighsSparseMatrix& new_cols) {
   const HighsInt num_new_col = new_cols.num_col_;
   if (basis.useful && num_new_col > 0 && ekk_instance_.status_.has_basis) {
@@ -105,7 +105,7 @@ void HighsSimplex::onAddCols(const HighsLp& lp, const HighsBasis& basis,
   ekk_instance_.addCols(lp, new_cols);
 }
 
-void HighsSimplex::onAddRows(const HighsLp& lp, const HighsBasis& basis,
+void BuiltinSimplex::onAddRows(const HighsLp& lp, const HighsBasis& basis,
                              const HighsSparseMatrix& new_rows) {
   const HighsInt num_new_row = new_rows.num_row_;
   if (basis.useful && num_new_row > 0 && ekk_instance_.status_.has_basis) {
@@ -125,23 +125,23 @@ void HighsSimplex::onAddRows(const HighsLp& lp, const HighsBasis& basis,
   ekk_instance_.addRows(lp, new_rows);
 }
 
-void HighsSimplex::onDeleteCols(const HighsLp& /*lp*/,
+void BuiltinSimplex::onDeleteCols(const HighsLp& /*lp*/,
                                 const HighsIndexCollection& deleted) {
   ekk_instance_.deleteCols(deleted);
 }
 
-void HighsSimplex::onDeleteRows(const HighsLp& /*lp*/,
+void BuiltinSimplex::onDeleteRows(const HighsLp& /*lp*/,
                                 const HighsIndexCollection& deleted) {
   ekk_instance_.deleteRows(deleted);
 }
 
-void HighsSimplex::onChangeCosts(const HighsLp& /*lp*/,
+void BuiltinSimplex::onChangeCosts(const HighsLp& /*lp*/,
                                  const HighsIndexCollection& /*changed*/,
                                  const HighsInt* /*order*/) {
   ekk_instance_.updateStatus(LpAction::kNewCosts);
 }
 
-void HighsSimplex::onChangeColBounds(const HighsLp& lp,
+void BuiltinSimplex::onChangeColBounds(const HighsLp& lp,
                                      const HighsBasis& basis,
                                      const HighsIndexCollection& changed,
                                      const HighsInt* /*order*/) {
@@ -149,7 +149,7 @@ void HighsSimplex::onChangeColBounds(const HighsLp& lp,
   ekk_instance_.updateStatus(LpAction::kNewBounds);
 }
 
-void HighsSimplex::onChangeRowBounds(const HighsLp& lp,
+void BuiltinSimplex::onChangeRowBounds(const HighsLp& lp,
                                      const HighsBasis& basis,
                                      const HighsIndexCollection& changed,
                                      const HighsInt* /*order*/) {
@@ -157,7 +157,7 @@ void HighsSimplex::onChangeRowBounds(const HighsLp& lp,
   ekk_instance_.updateStatus(LpAction::kNewBounds);
 }
 
-void HighsSimplex::onChangeCoefficient(const HighsLp& /*lp*/,
+void BuiltinSimplex::onChangeCoefficient(const HighsLp& /*lp*/,
                                        HighsInt /*row*/,
                                        HighsInt /*col*/,
                                        double /*value*/) {
@@ -165,7 +165,7 @@ void HighsSimplex::onChangeCoefficient(const HighsLp& /*lp*/,
   ekk_instance_.updateStatus(LpAction::kNewRows);
 }
 
-void HighsSimplex::onScaleCol(const HighsLp& /*lp*/, HighsInt col,
+void BuiltinSimplex::onScaleCol(const HighsLp& /*lp*/, HighsInt col,
                               double scale_value) {
   const HighsSimplexStatus& simplex_status = ekk_instance_.status_;
   if (simplex_status.initialised_for_solve && scale_value < 0 &&
@@ -181,7 +181,7 @@ void HighsSimplex::onScaleCol(const HighsLp& /*lp*/, HighsInt col,
   ekk_instance_.updateStatus(LpAction::kScaledCol);
 }
 
-void HighsSimplex::onScaleRow(const HighsLp& lp, HighsInt row,
+void BuiltinSimplex::onScaleRow(const HighsLp& lp, HighsInt row,
                               double scale_value) {
   const HighsSimplexStatus& simplex_status = ekk_instance_.status_;
   if (simplex_status.initialised_for_solve && scale_value < 0 &&
@@ -198,12 +198,12 @@ void HighsSimplex::onScaleRow(const HighsLp& lp, HighsInt row,
   ekk_instance_.updateStatus(LpAction::kScaledRow);
 }
 
-void HighsSimplex::onNewBasis() {
+void BuiltinSimplex::onNewBasis() {
   // Clear any simplex basis
   ekk_instance_.updateStatus(LpAction::kNewBasis);
 }
 
-void HighsSimplex::setNonbasicMoves(const HighsLp& lp,
+void BuiltinSimplex::setNonbasicMoves(const HighsLp& lp,
                                     const HighsBasis& basis,
                                     const HighsIndexCollection& changed,
                                     const bool columns) {
@@ -310,26 +310,26 @@ HighsStatus formSimplexLpBasisAndFactor(HighsLpSolverObject& solver_object,
   return formSimplexLpBasisAndFactorReturn(HighsStatus::kOk, solver_object);
 }
 
-HighsStatus HighsSimplex::formBasisAndFactor(HighsLpSolverObject& solver_object,
+HighsStatus BuiltinSimplex::formBasisAndFactor(HighsLpSolverObject& solver_object,
                                              bool only_from_known_basis) {
   assert(&solver_object.ekk_instance_ == &ekk_instance_);
   return formSimplexLpBasisAndFactor(solver_object, only_from_known_basis);
 }
 
-bool HighsSimplex::hasInvert() const {
+bool BuiltinSimplex::hasInvert() const {
   return ekk_instance_.status_.has_invert;
 }
 
-const HighsInt* HighsSimplex::basicIndex() const {
+const HighsInt* BuiltinSimplex::basicIndex() const {
   assert(ekk_instance_.status_.has_invert);
   return ekk_instance_.basis_.basicIndex_.data();
 }
 
-bool HighsSimplex::isNonbasic(HighsInt var) const {
+bool BuiltinSimplex::isNonbasic(HighsInt var) const {
   return ekk_instance_.basis_.nonbasicFlag_[var] == kNonbasicFlagTrue;
 }
 
-void HighsSimplex::basisSolve(const HighsLp& lp, HVector& vector,
+void BuiltinSimplex::basisSolve(const HighsLp& lp, HVector& vector,
                               bool transpose) {
   // The simplex NLA may need the pointer to its LP to be refreshed so
   // that it can use its scale factors
@@ -342,7 +342,7 @@ void HighsSimplex::basisSolve(const HighsLp& lp, HVector& vector,
   }
 }
 
-void HighsSimplex::basisInverseRow(const HighsLp& lp, HighsInt row,
+void BuiltinSimplex::basisInverseRow(const HighsLp& lp, HighsInt row,
                                    double value, HVector& row_ep) {
   ekk_instance_.setNlaPointersForLpAndScale(lp);
   row_ep.clear();
@@ -353,71 +353,71 @@ void HighsSimplex::basisInverseRow(const HighsLp& lp, HighsInt row,
   ekk_instance_.btran(row_ep, ekk_instance_.info_.row_ep_density);
 }
 
-double HighsSimplex::basisCondition(const HighsLp& lp, bool exact,
+double BuiltinSimplex::basisCondition(const HighsLp& lp, bool exact,
                                     bool report) const {
   return ekk_instance_.computeBasisCondition(lp, exact, report);
 }
 
-HighsRayRecord& HighsSimplex::dualRayRecord() {
+HighsRayRecord& BuiltinSimplex::dualRayRecord() {
   return ekk_instance_.dual_ray_record_;
 }
 
-HighsRayRecord& HighsSimplex::primalRayRecord() {
+HighsRayRecord& BuiltinSimplex::primalRayRecord() {
   return ekk_instance_.primal_ray_record_;
 }
 
-void HighsSimplex::clearRayRecords() { ekk_instance_.clearRayRecords(); }
+void BuiltinSimplex::clearRayRecords() { ekk_instance_.clearRayRecords(); }
 
-bool HighsSimplex::hasIterateToGet() const {
+bool BuiltinSimplex::hasIterateToGet() const {
   return ekk_instance_.status_.initialised_for_new_lp;
 }
 
-void HighsSimplex::putIterate() { ekk_instance_.putIterate(); }
+void BuiltinSimplex::putIterate() { ekk_instance_.putIterate(); }
 
-HighsStatus HighsSimplex::getIterate(HighsLp& lp, HighsBasis& basis) {
+HighsStatus BuiltinSimplex::getIterate(HighsLp& lp, HighsBasis& basis) {
   HighsStatus call_status = ekk_instance_.getIterate();
   if (call_status != HighsStatus::kOk) return call_status;
   basis = ekk_instance_.getHighsBasis(lp);
   return HighsStatus::kOk;
 }
 
-const double* HighsSimplex::dualEdgeWeights() const {
+const double* BuiltinSimplex::dualEdgeWeights() const {
   return ekk_instance_.status_.has_dual_steepest_edge_weights
              ? ekk_instance_.dual_edge_weight_.data()
              : nullptr;
 }
 
-double HighsSimplex::cumulativeSyntheticTick() const {
+double BuiltinSimplex::cumulativeSyntheticTick() const {
   return ekk_instance_.cumulativeSyntheticTick();
 }
 
-double HighsSimplex::cumulativeBuildSyntheticTick() const {
+double BuiltinSimplex::cumulativeBuildSyntheticTick() const {
   return ekk_instance_.cumulativeBuildSyntheticTick();
 }
 
-double HighsSimplex::cumulativeScanWork() const {
+double BuiltinSimplex::cumulativeScanWork() const {
   return ekk_instance_.cumulativeScanWork();
 }
 
-const HighsSimplexStats& HighsSimplex::stats() const {
+const HighsSimplexStats& BuiltinSimplex::stats() const {
   return ekk_instance_.getSimplexStats();
 }
 
-void HighsSimplex::reportStats(FILE* file) const {
+void BuiltinSimplex::reportStats(FILE* file) const {
   ekk_instance_.reportSimplexStats(file);
 }
 
-bool HighsSimplex::retainedDataOk(const HighsLp& lp) const {
+bool BuiltinSimplex::retainedDataOk(const HighsLp& lp) const {
   return ekk_instance_.debugRetainedDataOk(lp) !=
          HighsDebugStatus::kLogicalError;
 }
 
-bool HighsSimplex::factorRowCompatible(HighsInt num_row) const {
+bool BuiltinSimplex::factorRowCompatible(HighsInt num_row) const {
   return !ekk_instance_.status_.has_nla ||
          ekk_instance_.lpFactorRowCompatible(num_row);
 }
 
-void HighsSimplex::dualRaySparse(const HighsLp& lp, HVector& row_ep) {
+void BuiltinSimplex::dualRaySparse(const HighsLp& lp, HVector& row_ep) {
   const HighsRayRecord& dual_ray = ekk_instance_.dual_ray_record_;
   basisInverseRow(lp, dual_ray.index, dual_ray.sign, row_ep);
 }
@@ -441,7 +441,7 @@ HighsStatus BeersSimplexUnregistered::resolve(
     BeersSimplexResolveState& state, const BeersSimplexRequest& request) {
   // The skeleton reaches solve(), which fails; a direct answer is never
   // offered (mayAnswerDirectly is the built-in's: false)
-  return HighsSimplex::resolve(state, request);
+  return BuiltinSimplex::resolve(state, request);
 }
 
 HighsStatus BeersSimplexUnregistered::formBasisAndFactor(

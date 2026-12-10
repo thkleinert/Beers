@@ -40,7 +40,7 @@ policy can make the search slow, but it can't make it wrong.
 
 ## 2. What a policy sees
 
-`select()` receives a read-only `HighsComplBranchContext`:
+`select()` receives a read-only `ComplBranchContext`:
 
 | Field | Meaning |
 |---|---|
@@ -54,7 +54,7 @@ policy can make the search slow, but it can't make it wrong.
 | `point` | The column values the candidates were built from (`nullptr` in unit tests). |
 | `strategy_point` | `point` is the branching-point strategy's point, not the node LP point. Always `false` with strategy `node`. |
 
-Each `HighsComplBranchCandidate` carries:
+Each `ComplBranchCandidate` carries:
 - `pair_index`: the flat pair index. Column pairs come first (`[0, #column pairs)`), then
   row pairs.
 - `value`: a `ComplementarityPairValue` with the primal and dual values clamped to the
@@ -80,13 +80,13 @@ class SmallestIndexPolicy : public ComplementarityBranchingPolicy {
  public:
   const char* name() const override { return "smallest-index"; }
 
-  HighsComplBranchSelection select(
-      const HighsComplBranchContext& ctx) override {
-    HighsComplBranchSelection sel;  // empty = abstain
+  ComplBranchSelection select(
+      const ComplBranchContext& ctx) override {
+    ComplBranchSelection sel;  // empty = abstain
     for (size_t k = 0; k < ctx.candidates.size(); ++k) {
       const HighsInt pair = ctx.candidates[k].pair_index;
       if (sel.empty() || pair < ctx.candidates[(size_t)sel.index].pair_index) {
-        sel.source = HighsComplBranchSelection::Source::kViolated;
+        sel.source = ComplBranchSelection::Source::kViolated;
         sel.index = (HighsInt)k;
         sel.score = -(double)pair;  // diagnostic only (BEERS_BRANCH_TRACE)
       }
@@ -116,7 +116,7 @@ Notes on the example:
 - **Reusable stages.** `complBranchArgmax` (with a scorer such as
   `complBranchScoreProduct`), `complBranchCleanupRerank` and `complBranchPromote` are
   public, so a rule can be "built-in X with a different scorer" in a few lines.
-  `HighsComplBranchingScoredPolicy` composes them.
+  `ComplBranchingScoredPolicy` composes them.
 - **State.** A policy object may keep state (counters, per-pair history). One instance
   exists per `HighsSearch`, which means per worker and per heuristic dive. It is created
   on the first pair branch and discarded on every restart, because restarts re-presolve
@@ -191,7 +191,7 @@ a rule that reads `ctx.pseudocost`.
 ## 6. Testing a new rule
 
 - **Unit level.** Build a candidate list by hand, wrap it in a
-  `HighsComplBranchContext`, call `select()` and check the index. The `colCand` and
+  `ComplBranchContext`, call `select()` and check the index. The `colCand` and
   `rowCand` helpers in `TestComplementarityBranching.cpp` do this.
 - **End to end.** Solve a small pair model with the rule selected and compare against an
   optimum enumerated over all pair sides (`enumerateOptimum` in the same file). A rule
@@ -263,7 +263,7 @@ rest:
 - If the auxiliary solve fails (not Optimal, iteration or time limit, objective check
   failed), the strategy proposes no point and the node takes the ordinary path.
 
-The strategy reaches the LP only through `HighsComplBranchPointLp`, which the engine
+The strategy reaches the LP only through `ComplBranchPointLp`, which the engine
 implements over the node relaxation's joint LP (`JointLpPointService`,
 `HighsLpRelaxation::faceCanonicalPoint`). A node relaxation without a joint LP
 ([node_relaxation.md](node_relaxation.md)) gives the strategy no LP service, and the strategy

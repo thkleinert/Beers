@@ -39,7 +39,7 @@ void reportCapBoundRefusal(HighsInt model_num_col, HighsInt published_num_col) {
 }
 }  // namespace
 
-void HighsSdCapBoundCuts::separateLpSolution(HighsLpRelaxation& lpRelaxation,
+void SdCapBoundCuts::separateLpSolution(HighsLpRelaxation& lpRelaxation,
                                              HighsLpAggregator& lpAggregator,
                                              HighsTransformedLp& transLp,
                                              HighsCutPool& cutpool) {

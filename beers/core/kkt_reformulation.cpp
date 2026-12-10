@@ -459,7 +459,7 @@ KktReformulation::publish_follower_free_duals()
         // absorbs the variable's reduced cost and must stay free above (the
         // fast0507_0_100 / vpphard_50_50 false-Infeasible class) -- out of
         // the commit by construction, not by a runtime test.
-        HighsLp::HighsBilevelAnnotations::HighsFollowerFreeDuals fd;
+        HighsLp::BilevelAnnotations::FollowerFreeDuals fd;
         const Index n_ll = data_.ll_num_primal_constraints;
         for (Index k = 0; k < n_ll; ++k)
           if (dual_facts_.lb[k] <= -::beers::util::hgs_infinity())
@@ -476,7 +476,7 @@ KktReformulation::enable_sd_exact_mode()
       {
         if (!sd_exact_static_gates_pass()) return;
         // The STATIC McCormick rows use the reachability bound; the capacity
-        // bound tightens them lazily (HighsSdCapBoundCuts, from the real
+        // bound tightens them lazily (SdCapBoundCuts, from the real
         // incumbent; docs/sd_capacity_bound.md).
         std::shared_ptr<const ::beers::core::DualBoundProvider>
           provider =
@@ -539,7 +539,7 @@ KktReformulation::publish_capbound_links(const gated_network::Consensus& S)
           gated_network::reachability_bounds(S);
         const Index n_ll = data_.ll_num_primal_constraints;
 
-        std::vector<HighsLp::HighsSdCapBoundLink> links;
+        std::vector<HighsLp::SdCapBoundLink> links;
         for (std::size_t v = 0; v < S.node_cap_row.size(); ++v)
           {
             const Index r = S.node_cap_row[v];
@@ -556,7 +556,7 @@ KktReformulation::publish_capbound_links(const gated_network::Consensus& S)
                 if (arc_into_w) ++outdeg;
               }
 
-            HighsLp::HighsSdCapBoundLink out;
+            HighsLp::SdCapBoundLink out;
             out.u_col  = HighsInt(lk.u_col);
             out.h_col  = HighsInt(first_dual_var_idx_ + r);
             out.y_col  = HighsInt(lk.x_col);
@@ -572,7 +572,7 @@ KktReformulation::publish_capbound_links(const gated_network::Consensus& S)
 
         // through the setter (like setSdTemplate/setBilevelPrepTime), not a
         // const_cast mutation of getLp()'s reference
-        HighsLp::HighsSdCapBoundData capbound;
+        HighsLp::SdCapBoundData capbound;
         capbound.links  = links;
         capbound.lambda = (S.budget > 0) ? double(S.budget) : 1.0;
         capbound.obj_ratio = double(zs.ratio);
@@ -857,7 +857,7 @@ KktReformulation::run_mip(Real time_limit)
         print_heuristics_summary();
         // Diagnostic: dump the full KKT-space solution (all columns) so it
         // can serve as a reference point for cut-validity checks
-        // (BEERS_COMPL_CUT_CHECK_SOL in HighsComplementarityCuts).
+        // (BEERS_COMPL_CUT_CHECK_SOL in ComplementarityCuts).
         if (const char* sp = std::getenv("BEERS_WRITE_SOL"))
           {
             std::ofstream out(sp);
@@ -882,7 +882,7 @@ void
 KktReformulation::publish_prep_time(Real total,
                         std::vector<std::pair<std::string, Real>> phases)
       {
-        HighsLp::HighsBilevelAnnotations::HighsBilevelPrepTime prep;
+        HighsLp::BilevelAnnotations::BilevelPrepTime prep;
         prep.total = double(total);
         prep.phases.reserve(phases.size());
         for (auto& p : phases)
@@ -893,7 +893,7 @@ KktReformulation::publish_prep_time(Real total,
 void
 KktReformulation::publish_follower_objective()
       {
-        HighsLp::HighsBilevelAnnotations::HighsBilevelFollowerObjective obj;
+        HighsLp::BilevelAnnotations::BilevelFollowerObjective obj;
         // dl is MAXIMIZE convention, dl = -sense * c, so c.y = -sense * dl.y;
         // the KKT model's first columns are the bilevel variables (x, y) in
         // the instance's ordering, which is what dl indexes.
@@ -1146,7 +1146,7 @@ KktReformulation::setup_sd_aggregate_root_template()
       {
         ensure_c_rows();
 
-        HighsLp::HighsSdTemplate t;
+        HighsLp::SdTemplate t;
         t.aggregate_root = true;
         t.base_const = Real(0.0);
         {
@@ -1211,7 +1211,7 @@ KktReformulation::setup_sd_aggregate_root_template()
                     ++folded;
                     continue;
                   }
-                HighsLp::HighsSdLink lk;
+                HighsLp::SdLink lk;
                 lk.u_col = (HighsInt)(data_.num_primal_vars + p);
                 lk.expr_index.assign(C_i.indices().begin(), C_i.indices().end());
                 lk.expr_value.assign(C_i.values().begin(), C_i.values().end());

@@ -312,7 +312,7 @@ heuristic with the machine loaded and requires identical verdicts, objective and
   simplex-interrupt callback once the run's ticks reach the budget (as
   `PadmBlock::solve`), the wall limit kept as the built-ins' safety net (the
   `-t` deadline and `kHeurWallFactor` x the budget, floored at 1 s); the certifier reports the
-  dual-repair LP's ticks (its `HighsLambdaCleanupWorker::ticks()` delta) back through
+  dual-repair LP's ticks (its `LambdaCleanupWorker::ticks()` delta) back through
   `HighsCallbackInput::user_solution_cert_ticks`. The per-nonzero floor exists because a
   certification that never reaches a repair LP costs no simplex ticks (measured ~1.2 ticks per
   nonzero of wall at the reference rate on bmilplib_410_8); without it a flood of such points

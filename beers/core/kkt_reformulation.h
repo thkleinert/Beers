@@ -286,7 +286,7 @@ namespace beers
       enable_sd_exact_mode();
 
       // Publish the per-link data the LAZY capacity-bound separator needs
-      // (HighsSdCapBoundCuts). The static McCormick rows keep the globally
+      // (SdCapBoundCuts). The static McCormick rows keep the globally
       // valid reachability M; the separator re-derives the sharper
       // phi-aware bound whenever the incumbent improves and adds a stronger
       // row, which is what makes this work WITHOUT knowing an incumbent at
@@ -600,7 +600,7 @@ namespace beers
 
       // Publish the follower's FREE duals -- lambda_r of every '=' LL row
       // whose facts lb is -inf -- onto the KKT model
-      // (HighsBilevelAnnotations::follower_free_duals), right after
+      // (BilevelAnnotations::follower_free_duals), right after
       // dual_lower_level created them.  HPresolve commits their finite
       // scratch-FBBT upper bounds before its initial sweep
       // (complFreeDualUbPass).  Bound duals (mu) are never listed: the

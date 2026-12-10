@@ -32,9 +32,9 @@
 // locals are the members of the same name.  One driver instance serves one
 // root evaluation: run() returns true when the search restarted and the
 // caller must re-evaluate the root and construct a fresh driver.
-class HighsTreeSearchDriver {
+class TreeSearchDriver {
  public:
-  HighsTreeSearchDriver(HighsMipSolver& mipsolver, HighsMipWorker& master_worker);
+  TreeSearchDriver(HighsMipSolver& mipsolver, HighsMipWorker& master_worker);
   // Runs the tree search to completion or to a restart (returns true).
   // The caller runs cleanupSolve() on false.
   bool run();

@@ -618,7 +618,7 @@ TEST_CASE("LpIfaceSimplexSolverOption", "[lp_iface]") {
   }
   REQUIRE(highs.setOptionValue("bilevel_simplex_solver", "highs") ==
           HighsStatus::kOk);
-  REQUIRE(dynamic_cast<const HighsSimplex*>(&highs.simplexSolver()) !=
+  REQUIRE(dynamic_cast<const BuiltinSimplex*>(&highs.simplexSolver()) !=
           nullptr);
   REQUIRE(!beers::core::beers_lp_selected(highs.getOptions()));
   REQUIRE(makeRoutedTestLp(highs.getOptions())->routeClass().lanes ==

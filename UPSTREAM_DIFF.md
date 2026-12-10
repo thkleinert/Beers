@@ -17,7 +17,7 @@ Upstream's files live in `third_party/highs/`, in upstream's layout; `VENDORED.m
 patched file with its reason and keeps one diff per patched file against the baseline. The
 upstream files the fork changed most are Beers code under `beers/forked/`, with their HiGHS
 names, next to the simplex interface of the solver object
-(`beers/forked/lp_data/HighsSimplex.{h,cpp}` and `BeersSimplexSolver.{h,cpp}`) and the cut
+(`beers/forked/lp_data/BuiltinSimplex.{h,cpp}` and `BeersSimplexSolver.{h,cpp}`) and the cut
 helpers that vendored, forked and Beers files include (`beers/forked/mip/HighsCutSafety.{h,cpp}`
 and `HighsCutSense.h`).
 
@@ -44,7 +44,7 @@ does not restate it — a prose copy of a diff goes stale at every merge, and th
 | Module map, conventions, and the documentation index | [`beers/README.md`](beers/README.md) |
 | The in-tree LP solver against pristine 1.15.1 | [`beers/docs/untuned_lp_side.md`](beers/docs/untuned_lp_side.md) |
 | Other changes below the MIP layer, which affect *every* model | [`beers/docs/lp_groundwork.md`](beers/docs/lp_groundwork.md) |
-| How bilevel structure reaches the solver | `beers/forked/lp_data/HighsLp.h` — `HighsBilevelAnnotations` |
+| How bilevel structure reaches the solver | `beers/forked/lp_data/HighsLp.h` — `BilevelAnnotations` |
 
 ---
 

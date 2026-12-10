@@ -47,7 +47,7 @@ class HighsMipWorker;
 
 const std::string kSdCapBoundSepaString = "Separation: SD capacity bound";
 
-class HighsSdCapBoundCuts : public HighsSeparator {
+class SdCapBoundCuts : public HighsSeparator {
  public:
   void separateLpSolution(HighsLpRelaxation& lpRelaxation,
                           HighsLpAggregator& lpAggregator,
@@ -61,7 +61,7 @@ class HighsSdCapBoundCuts : public HighsSeparator {
   // whereas the shared field is written concurrently while separation runs.
   // A TORN read there would yield an invalid Z, and an invalid Z is a
   // wrong-answer path, not a statistics glitch.
-  HighsSdCapBoundCuts(const HighsMipSolver& mipsolver,
+  SdCapBoundCuts(const HighsMipSolver& mipsolver,
                       const HighsMipWorker& mipworker)
       : HighsSeparator(mipsolver, kSdCapBoundSepaString),
         mipworker_(&mipworker) {}

@@ -835,7 +835,7 @@ worked on their own merits.
    fails both certificates in the safe direction. Accepted as inherited design.
 
 7. **Clean, do not "fix":** minimum-improvement thresholds are present where
-   they matter; `HighsSdCapBoundCuts` guards `submip`, column-space width, and
+   they matter; `SdCapBoundCuts` guards `submip`, column-space width, and
    `leader_obj >= lower_obj - feastol`; cap-bound and McCormick cuts emit with
    `propagate=false`; OBBT safe rounding as noted in item 2.
 

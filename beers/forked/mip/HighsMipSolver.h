@@ -241,9 +241,9 @@ class HighsMipSolver {
                            double root_timing_presolve,
                            double root_timing_setup);
   // The tree search (workers, per-node steps, sync, restart votes, the
-  // barrier and asynchronous loops) is HighsTreeSearchDriver, which reads
+  // barrier and asynchronous loops) is TreeSearchDriver, which reads
   // the solver's state directly.
-  friend class HighsTreeSearchDriver;
+  friend class TreeSearchDriver;
 };
 
 // ORIGINAL-SPACE complementarity pair judgement (issue #38).  A pair's

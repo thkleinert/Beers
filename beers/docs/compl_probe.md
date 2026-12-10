@@ -1446,7 +1446,7 @@ at full cost** (probe time 1.61 s either way), so the probe pass is not the
 expense -- its output is.  Direct separation cost is negligible (0.01 ->
 1.15 s); the cost is downstream.
 
-Aging does not reclaim these.  `HighsComplementarityCuts` adds through
+Aging does not reclaim these.  `ComplementarityCuts` adds through
 `cutpool.addCut`, so the full pool machinery applies (duplicate rejection,
 `agelim_`, the `softlimit_` pressure loop, `performAging()` from
 `HighsSeparation.cpp:428` and three sites in `HighsSearch`).  But a cut

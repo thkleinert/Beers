@@ -79,8 +79,8 @@ class HighsLp {
   // incumbent. Because Z only improves, the separator can re-derive a
   // smaller M' and emit a STRONGER row each time -- never mutating the
   // installed one, whose validity is tied to the M it was built with.
-  // See HighsSdCapBoundCuts and core/dual_bound_provider.hpp.
-  struct HighsSdCapBoundLink {
+  // See SdCapBoundCuts and core/dual_bound_provider.hpp.
+  struct SdCapBoundLink {
     HighsInt u_col = -1;
     HighsInt h_col = -1;
     HighsInt y_col = -1;
@@ -94,8 +94,8 @@ class HighsLp {
     double node_w = 1.0;
   };
 
-  struct HighsSdCapBoundData {
-    std::vector<HighsSdCapBoundLink> links;
+  struct SdCapBoundData {
+    std::vector<SdCapBoundLink> links;
     double lambda = 1.0;  // follower budget row rhs
     // leader objective = obj_ratio * phi(y) on the follower columns, from
     // the zero-sum certificate. A consumer holding a LEADER objective value
@@ -143,7 +143,7 @@ class HighsLp {
   // model and presolve are untouched.  Consumed by HighsSdRootAggregate
   // and the exact-SD build; the on-demand McCormick separator that also
   // read it is deleted.
-  struct HighsSdLink {
+  struct SdLink {
     HighsInt u_col;                 // the multiplier column (lambda_i)
     // expr_i = a'x.  The expr and expr2 forms and their shifts are kept in
     // double-double: presolve's affine map composes them into sums of
@@ -204,7 +204,7 @@ class HighsLp {
     double expr2_ub = kHighsInf;
     HighsCDouble expr2_shift = 0.0;
   };
-  struct HighsSdTemplate {
+  struct SdTemplate {
     std::vector<HighsInt> base_index;  // base linear form (legacy col mode)
     std::vector<double> base_value;
     double base_const = 0.0;
@@ -234,7 +234,7 @@ class HighsLp {
     // the solving model's template after every remap.  The one deliberate
     // divergence is the root-loop hasSdTemplate gate, which reads
     // orig_model_ and whose failure mode is cost-only (review backlog 6.3).
-    std::vector<HighsSdLink> links;
+    std::vector<SdLink> links;
   };
 
   // A column-based complementarity pair. Members are named first/second so
@@ -264,24 +264,24 @@ class HighsLp {
   // (Explicit constructors, not default member initialisers: the build is
   // pre-C++17, where the latter would make the struct a non-aggregate that
   // `{...}` cannot initialise.)
-  struct HighsComplementarityPair {
+  struct ComplementarityPair {
     HighsInt first;
     HighsInt second;
     bool at_upper;
     double bound_val;
-    HighsComplementarityPair(HighsInt first_, HighsInt second_,
+    ComplementarityPair(HighsInt first_, HighsInt second_,
                              bool at_upper_ = false, double bound_val_ = 0.0)
         : first(first_),
           second(second_),
           at_upper(at_upper_),
           bound_val(bound_val_) {}
-    HighsComplementarityPair()
+    ComplementarityPair()
         : first(-1), second(-1), at_upper(false), bound_val(0.0) {}
   };
 
   // A row-based complementarity pair: the residual of row `first` from one
   // of its OWN bounds is complementary to dual column `second`.  Mirrors
-  // HighsComplementarityPair's explicit bound-side metadata, replacing the
+  // ComplementarityPair's explicit bound-side metadata, replacing the
   // historic convention where every consumer re-derived the side from the
   // row's bound structure (<= row -> upper, >= row -> lower) -- which made
   // RANGED rows unrepresentable (three inconsistent per-site conventions:
@@ -312,39 +312,39 @@ class HighsLp {
   // Constructors are deliberately explicit-and-complete (no default
   // arguments): a rebuild site writing `{row, lam}` must not silently get
   // at_upper=false/bound_val=0 -- the same trap the column pair documents.
-  struct HighsComplementarityRowPair {
+  struct ComplementarityRowPair {
     HighsInt first;    // row index
     HighsInt second;   // dual (lambda) column index
     bool at_upper;     // residual measured from row_upper (true) / row_lower
     double bound_val;  // that bound's value (see above for validity domain)
-    HighsComplementarityRowPair(HighsInt first_, HighsInt second_,
+    ComplementarityRowPair(HighsInt first_, HighsInt second_,
                                 bool at_upper_, double bound_val_)
         : first(first_),
           second(second_),
           at_upper(at_upper_),
           bound_val(bound_val_) {}
-    HighsComplementarityRowPair()
+    ComplementarityRowPair()
         : first(-1), second(-1), at_upper(false), bound_val(0.0) {}
   };
 
-  struct HighsBilevelAnnotations {
+  struct BilevelAnnotations {
     // Populated only under bilevel_sd_capacity_bounds; empty otherwise.
-    HighsSdCapBoundData sd_capbound;
+    SdCapBoundData sd_capbound;
     // Complementarity pairs (s_i, lambda_i) requiring s_i * lambda_i = 0,
     // where s_i is `first`'s residual from one of its own bounds (see
-    // HighsComplementarityPair).  Triggers MIP solver routing and native
+    // ComplementarityPair).  Triggers MIP solver routing and native
     // complementarity branching.
     // Remapped by HighsMipSolverData::remapComplementarityPairs().
-    std::vector<HighsComplementarityPair> pairs;
+    std::vector<ComplementarityPair> pairs;
     // Row-based pairs (row_i, lambda_i): the residual of inequality row_i
-    // from the pair's reference bound (see HighsComplementarityRowPair) is
+    // from the pair's reference bound (see ComplementarityRowPair) is
     // complementary to dual column lambda_i.  Branching forces the row
     // active at that bound (row-active) or fixes lambda_i to zero; no slack
     // column is introduced.  See HighsDomain row-active branching.  These
     // hold a ROW index as well as a column index -- the only member here
     // that does -- so a remap must push both spaces, and a column-width
     // stamp alone would not describe them.
-    std::vector<HighsComplementarityRowPair> row_pairs;
+    std::vector<ComplementarityRowPair> row_pairs;
     // z-free strong-duality template, installed by the bilevel wrapper's
     // setup_sd_aggregate_root_template and consumed ONLY by
     // HighsSdRootAggregate at the MIP root.  Survives presolve as a mapped
@@ -352,7 +352,7 @@ class HighsLp {
     // transform.  Unlike the two members above it has no published_num_col
     // stamp: it is re-derived from the immutable original at every presolve
     // round, so a width comparison would not describe it.
-    HighsSdTemplate sd_template;
+    SdTemplate sd_template;
 
     // Wall time the bilevel wrapper spent BEFORE Highs::run() started the
     // MIP clock (instance load, KKT reformulation + UL/LL presolve, cut and
@@ -362,7 +362,7 @@ class HighsLp {
     // metadata: it carries no model indices, so it is deliberately NOT part
     // of empty() -- publishing timing alone must not trigger any bilevel
     // routing.
-    struct HighsBilevelPrepTime {
+    struct BilevelPrepTime {
       double total = 0.0;
       std::vector<std::pair<std::string, double>> phases;
       void clear() {
@@ -370,13 +370,13 @@ class HighsLp {
         phases.clear();
       }
     };
-    HighsBilevelPrepTime prep_time;
+    BilevelPrepTime prep_time;
     // The follower's objective over the ORIGINAL model's columns, for the
     // log only (the tree view shows it per incumbent): a solution's value is
     // scale * sum_k val[k] * x[idx[k]], in the instance file's own sense.
     // Reporting-only, like prep_time, and therefore NOT part of empty().
     // Left empty when the follower objective is not linear.
-    struct HighsBilevelFollowerObjective {
+    struct BilevelFollowerObjective {
       std::vector<HighsInt> idx;
       std::vector<double> val;
       double scale = 1.0;
@@ -391,7 +391,7 @@ class HighsLp {
         return scale * v;
       }
     };
-    HighsBilevelFollowerObjective follower_obj;
+    BilevelFollowerObjective follower_obj;
 
     // The follower's FREE duals: the lambda_r of the follower's '=' rows
     // (dual box lb = -inf after the bilevel presolve's facts), as ORIGINAL
@@ -409,7 +409,7 @@ class HighsLp {
     // rides onto presolvedModel is cleared by runMipPresolve; loadModel's
     // wholesale clear keeps it out of sub-MIPs.  published_num_col is the
     // guard: a consumer whose orig model has a different width refuses.
-    struct HighsFollowerFreeDuals {
+    struct FollowerFreeDuals {
       std::vector<HighsInt> cols;
       HighsInt published_num_col = -1;
       bool empty() const { return cols.empty(); }
@@ -418,7 +418,7 @@ class HighsLp {
         published_num_col = -1;
       }
     };
-    HighsFollowerFreeDuals follower_free_duals;
+    FollowerFreeDuals follower_free_duals;
 
     // Did the bilevel driver produce this model?  Set once, by the driver
     // itself (Highs::setBilevelDriverModel from KktReformulation::configure),
@@ -458,14 +458,14 @@ class HighsLp {
       sd_capbound.clear();
       pairs.clear();
       row_pairs.clear();
-      sd_template = HighsSdTemplate();
+      sd_template = SdTemplate();
       follower_free_duals.clear();
       prep_time.clear();
       from_driver = false;
     }
   };
 
-  HighsBilevelAnnotations bilevel_;
+  BilevelAnnotations bilevel_;
 
   HighsNameHash col_hash_;
   HighsNameHash row_hash_;

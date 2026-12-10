@@ -33,7 +33,7 @@
 #include "mip/HighsCutSense.h"
 #include "mip/HighsSeparator.h"
 
-class HighsComplementarityCuts : public HighsSeparator {
+class ComplementarityCuts : public HighsSeparator {
   // Adaptive kill-switch for node-cut globalization: during the probing
   // window would-be-pooled cuts are BUFFERED here, not pooled -- nothing
   // may enter the pool until the margin-death regime is known.  The regime
@@ -157,7 +157,7 @@ class HighsComplementarityCuts : public HighsSeparator {
     bpc_pooled_ = 0;
   }
 
-  HighsComplementarityCuts(const HighsMipSolver& mipsolver)
+  ComplementarityCuts(const HighsMipSolver& mipsolver)
       : HighsSeparator(mipsolver, "Separation: Complementarity") {}
 };
 
