@@ -437,7 +437,7 @@ Solver::exit_msg(StatusCode code)
 std::string
 Solver::algorithm_info()
       {
-        return "Beers " + version() + " using " +
+        return "Beers " + version() + " based on " +
           ::beers::util::hgs_version() + ".";
       }
 
