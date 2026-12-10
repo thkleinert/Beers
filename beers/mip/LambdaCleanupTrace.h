@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file mip/HighsLambdaCleanupTrace.h
+/**@file mip/LambdaCleanupTrace.h
  * @brief BEERS_LAMBDA_CLEANUP_TRACE=<path>: open-loop capture of the
  * branching cleanup LP stream for beers-lp-cleanup-replay
  * (beers/check/BeersLpCleanupReplay.cpp).

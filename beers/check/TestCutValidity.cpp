@@ -63,7 +63,7 @@
 
 #include <beers/core/kkt_reformulation.h>
 #include <beers/data/file_handling.hpp>
-#include <beers/data/highs_model_ops.h>
+#include <beers/data/model_ops.h>
 #include <beers/data/model_builder.h>
 
 #include "TestUtil.hpp"

@@ -20,7 +20,7 @@
 #ifndef BEERS_NODE_DEFAULT_NODE_RELAXATION_H_
 #define BEERS_NODE_DEFAULT_NODE_RELAXATION_H_
 
-#include "beers/mip/HighsLambdaCleanup.h"
+#include "beers/mip/LambdaCleanup.h"
 #include "beers/node/node_relaxation.h"
 
 namespace beers {

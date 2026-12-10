@@ -41,7 +41,7 @@
 #include "beers/core/lambda_bound_derivation.h"
 #include "lp_data/HighsOptions.h"
 #include "mip/HighsCutSafety.h"
-#include "beers/mip/HighsSdRootAggregate.h"
+#include "beers/mip/SdRootAggregate.h"
 #include "util/HighsCDouble.h"
 
 namespace {

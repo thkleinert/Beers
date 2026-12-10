@@ -234,7 +234,7 @@ Commit `1dbcac2b3` closed the immediate exposure while the branch still existed:
   `seedCutPool()`, and the `runMipPresolve()` call site.
 * `beers/forked/presolve/HighsPostsolveStack.h` — `getOrigColsIndex()`,
   `origColTransformed()`, `buildAffinePrimalMap()`.
-* `beers/mip/HighsSdCapBoundCuts.cpp`, `highs/mip/HighsProductMcCormickCuts.cpp`,
+* `beers/mip/SdCapBoundCuts.cpp`, `highs/mip/HighsProductMcCormickCuts.cpp`,
   `beers/forked/mip/HighsDomain.cpp` — consumer-side guards.
 * `beers/forked/lp_data/HighsLp.h` — `HighsBilevelAnnotations` and its index-space
   contract comment.

@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#include "beers/mip/HighsTreeSearchDriver.h"
+#include "beers/mip/TreeSearchDriver.h"
 
 #include <atomic>
 #include <chrono>

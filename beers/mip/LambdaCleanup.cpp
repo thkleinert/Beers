@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#include "beers/mip/HighsLambdaCleanup.h"
+#include "beers/mip/LambdaCleanup.h"
 
 #include <algorithm>
 #include <cassert>
@@ -23,7 +23,7 @@
 #include "beers/data/env_flag.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "mip/HighsDomain.h"
-#include "beers/mip/HighsLambdaCleanupTrace.h"
+#include "beers/mip/LambdaCleanupTrace.h"
 #include "mip/HighsMipSolver.h"
 #include "mip/HighsMipSolverData.h"
 
@@ -974,7 +974,7 @@ HighsLambdaCleanup::Result HighsLambdaCleanup::run(
   BeersObjectLp& lp = *worker.lp;
   const HighsInt n = (HighsInt)float_cols.size();
   HighsLambdaCleanupWorker::Scratch& sc = *worker.scratch;
-  // BEERS_LAMBDA_CLEANUP_TRACE (HighsLambdaCleanupTrace.h): this call's
+  // BEERS_LAMBDA_CLEANUP_TRACE (LambdaCleanupTrace.h): this call's
   // record, written once by the guard at every return.
   lambda_cleanup_trace::Call trace;
   if (lambda_cleanup_trace::enabled() && worker.trace_id >= 0)

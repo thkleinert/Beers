@@ -74,7 +74,7 @@ class HighsRelaxedStat {
 // incumbent candidate.
 //
 // Pair scoring then uses |raw primal| * |cleaned dual|
-// (complBranchCleanupRerank in HighsComplementarityBranching.cpp).
+// (complBranchCleanupRerank in ComplementarityBranching.cpp).
 //
 // Soundness contract: cleaned values are used ONLY for (a) pair scoring,
 // (b) assembling incumbent candidates that addIncumbent independently
@@ -158,7 +158,7 @@ struct HighsLambdaCleanupWorker {
   // element type lives in HighsMipSolverData.h, which includes this header.
   struct Scratch;
   std::unique_ptr<Scratch> scratch;
-  // BEERS_LAMBDA_CLEANUP_TRACE capture (see HighsLambdaCleanup.cpp): this
+  // BEERS_LAMBDA_CLEANUP_TRACE capture (see LambdaCleanup.cpp): this
   // worker's id in the trace (-1 before its first traced build), the tree
   // depth of the node the next run() call serves (set by the caller; -1 =
   // no tree node, e.g. the root overlay), and the trace call ids of the

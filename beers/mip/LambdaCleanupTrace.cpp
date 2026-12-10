@@ -5,10 +5,10 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file mip/HighsLambdaCleanupTrace.cpp
- * @brief BEERS_LAMBDA_CLEANUP_TRACE capture (format: HighsLambdaCleanupTrace.h).
+/**@file mip/LambdaCleanupTrace.cpp
+ * @brief BEERS_LAMBDA_CLEANUP_TRACE capture (format: LambdaCleanupTrace.h).
  */
-#include "beers/mip/HighsLambdaCleanupTrace.h"
+#include "beers/mip/LambdaCleanupTrace.h"
 
 #include <cmath>
 #include <cstdio>
@@ -16,7 +16,7 @@
 #include <mutex>
 
 #include "beers/lp_iface/BeersObjectLp.h"
-#include "beers/mip/HighsLambdaCleanup.h"
+#include "beers/mip/LambdaCleanup.h"
 
 namespace lambda_cleanup_trace {
 namespace detail {

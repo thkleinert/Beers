@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#include "beers/mip/HighsSdCapBoundCuts.h"
+#include "beers/mip/SdCapBoundCuts.h"
 
 #include <algorithm>
 #include <cmath>

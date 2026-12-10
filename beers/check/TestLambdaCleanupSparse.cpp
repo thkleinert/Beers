@@ -7,7 +7,7 @@
 #include "TestUtil.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "mip/HighsDomain.h"
-#include "beers/mip/HighsLambdaCleanup.h"
+#include "beers/mip/LambdaCleanup.h"
 #include "mip/HighsMipSolver.h"
 #include "mip/HighsMipSolverData.h"
 

@@ -5,13 +5,13 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/HighsComplementarityBranching.cpp
+/**@file beers/mip/ComplementarityBranching.cpp
  * @brief Complementarity pair branching: the engine side
  * (HighsSearch::complementarityBranch, HighsSearch::openComplementaritySibling)
  * and the policy side (built-in rules, stages, registry).  Overview and the
- * how-to for new policies: HighsComplementarityBranching.h.
+ * how-to for new policies: ComplementarityBranching.h.
  */
-#include "beers/mip/HighsComplementarityBranching.h"
+#include "beers/mip/ComplementarityBranching.h"
 
 #include <algorithm>
 #include <cassert>
@@ -28,7 +28,7 @@
 #include "io/HighsIO.h"
 #include "lp_data/HighsOptions.h"
 #include "mip/HighsDomain.h"
-#include "beers/mip/HighsLambdaCleanup.h"
+#include "beers/mip/LambdaCleanup.h"
 #include "beers/node/default_node_relaxation.h"
 #include "mip/HighsMipSolver.h"
 #include "mip/HighsMipSolverData.h"
@@ -353,7 +353,7 @@ std::string complementarityBranchingCheckOptions(const HighsOptions& options) {
 }
 
 // ====================================================================
-// Engine side (HighsSearch members; see HighsComplementarityBranching.h).
+// Engine side (HighsSearch members; see ComplementarityBranching.h).
 // ====================================================================
 namespace {
 
@@ -477,7 +477,7 @@ void tryAddCandidate(const HighsDomain& localdom, HighsInt i,
   out.push_back(makeCandidate(localdom, i, pairval, pin_flipped));
 }
 
-// ---- Branching-point strategies (HighsComplementarityBranching.h) ---------
+// ---- Branching-point strategies (ComplementarityBranching.h) ---------
 // Face canonicalisation: the minimiser of a hashed generic dual-side
 // objective over the node LP's optimal face, used for branching only.
 // Face objective constants (measured as one setting; no knob):
@@ -984,7 +984,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
     complBranching_ = std::make_shared<HighsComplBranchingState>();
   HighsComplBranchingState& state = *complBranching_;
 
-  // ---- Branching-point strategy (HighsComplementarityBranching.h) --------
+  // ---- Branching-point strategy (ComplementarityBranching.h) --------
   // The strategy proposes the point the candidates are built from: the node
   // LP point (strategy "node", or nothing proposed) or another point of the
   // node LP's optimal face ("face", "auto": the minimiser of a generic
@@ -1053,7 +1053,7 @@ bool HighsSearch::complementarityBranch(NodeData& currnode, double childLb,
   // auxiliary LP before scoring pairs.  Cleaned values feed ONLY the policy
   // (read-only, HighsComplBranchContext::cleaned_dual) and the incumbent
   // overlay here -- never the LP solution, pseudocosts, or the domain (see
-  // HighsLambdaCleanup.h).
+  // LambdaCleanup.h).
   beers::BranchingDuals duals;
   if (point_cleanup != HighsComplBranchPoint::Cleanup::kSkip) {
     // The default relaxation's clean-up trace (the node's depth and LP

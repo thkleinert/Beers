@@ -23,8 +23,8 @@
 #include "mip/HighsDebugSol.h"
 #include "mip/HighsDomain.h"
 #include "mip/HighsImplications.h"
-#include "beers/mip/HighsLambdaCleanup.h"
-#include "beers/mip/HighsLambdaProbe.h"
+#include "beers/mip/LambdaCleanup.h"
+#include "beers/mip/LambdaProbe.h"
 #include "mip/HighsLpRelaxation.h"
 #include "mip/HighsMipWorker.h"
 #include "mip/HighsNodeQueue.h"
@@ -111,7 +111,7 @@ enum MipSolutionSource : int {
   // Dual-vertex search (bilevel_dvs_seeded, beers/core/dual_vertex_search): walks
   // pivots of the follower's dual polyhedron from a root point.
   kSolutionSourceBilevelVertex,  // W
-  // Complementarity RINS (bilevel_clns, HighsRootPrimal.cpp): pins the pairs the
+  // Complementarity RINS (bilevel_clns, RootPrimal.cpp): pins the pairs the
   // incumbent and the root LP agree on and searches the restricted pair tree.
   // It publishes through a HighsSearch dive, so before this letter existed it
   // arrived as upstream's generic kSolutionSourceHeuristic ("H") and was
@@ -176,7 +176,7 @@ struct HighsComplementarityPairValue {
 };
 
 // Per-solve state of the complementarity branching-point strategy
-// (beers/mip/HighsComplementarityBranching.h,
+// (beers/mip/ComplementarityBranching.h,
 // ComplementarityBranchingPointStrategy).
 // Written only by the strategy; shared by every search (worker, dive) of one
 // solve and kept across restarts, so a decision taken once holds for the
@@ -584,7 +584,7 @@ struct HighsMipSolverData {
   // guessed-cutoff point asks for its restart on the same share of the gap
   // at its call.  0.10 fires on 13 instances and hurts.
   static constexpr double kIncumbentRestartGapShare = 0.25;
-  // The guessed-cutoff sub-MIP (HighsRootPrimal.cpp), called from the tree
+  // The guessed-cutoff sub-MIP (RootPrimal.cpp), called from the tree
   // search: on the serial tree's worker, and in the asynchronous tree on
   // worker 0 only, which passes the tree's stop flag (tree_stop).  It runs
   // when the solve's LP work (iterations outside heuristics) has reached
@@ -621,7 +621,7 @@ struct HighsMipSolverData {
   // The guessed-cutoff sub-MIP applies: bilevel_guessed_cutoff_submip on, a
   // main MIP with integer columns and pairs.
   bool guessedCutoffApplies() const;
-  // Candidate one-opt (bilevel_candidate_one_opt, HighsRootPrimal.cpp):
+  // Candidate one-opt (bilevel_candidate_one_opt, RootPrimal.cpp):
   // before a candidate point is offered, every integer column with an
   // objective cost that no complementarity pair holds and that is in no row
   // of a row pair moves towards its cheaper bound as far as its rows allow.
@@ -842,7 +842,7 @@ struct HighsMipSolverData {
   // space); empty when the probe did not run.
   std::vector<HighsInt> compl_leverage_pairs_;
   // The complementarity branching-point strategy's per-solve state (the
-  // "auto" face-canonical decision; see HighsComplementarityBranching.h)
+  // "auto" face-canonical decision; see ComplementarityBranching.h)
   // and the engine's statistics of the strategy points.
   HighsComplBranchPointSolveState compl_branch_point_;
   HighsComplBranchPointStats compl_branch_point_stats_;

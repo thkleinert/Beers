@@ -1123,7 +1123,7 @@ if(BUILD_BEERS)
               --forbid "[[]strat-cuts[]] consensus structure")
   endforeach()
 
-  # Auxiliary solves at -j >= 2 (beers/mip/HighsAuxiliarySolve.h).  Every case
+  # Auxiliary solves at -j >= 2 (beers/mip/AuxiliarySolve.h).  Every case
   # above runs at -j 1, where a private Highs with threads=1 matches the
   # scheduler; at -j >= 2 run() refuses it, and the SD probe (so the EF row)
   # and every lambda-cleanup LP ran dead -- no objective changes, only the
@@ -2313,7 +2313,7 @@ if(BUILD_BEERS)
       PASS_REGULAR_EXPRESSION "status Optimal, objective -201[.]51")
   endif()
 
-  # ComplementarityBranchingPolicy (beers/mip/HighsComplementarityBranching.h):
+  # ComplementarityBranchingPolicy (beers/mip/ComplementarityBranching.h):
   # registry + option resolution, the built-in rules on controlled candidate
   # lists (tie-breaking, tiny products, pseudocost fallback, lambda-cleanup
   # re-rank, leverage promotion), and end-to-end solves of small pair models

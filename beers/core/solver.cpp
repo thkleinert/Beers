@@ -18,8 +18,8 @@
 #include <beers/data/log_layout.hpp>
 #include "beers/lp_iface/LpRouteTally.h"
 #include "mip/HighsLpRelaxation.h"
-#include "beers/mip/HighsComplementarityBranching.h"
-#include "beers/util/HighsMemoryProbe.h"
+#include "beers/mip/ComplementarityBranching.h"
+#include "beers/util/MemoryProbe.h"
 
 namespace beers
 {

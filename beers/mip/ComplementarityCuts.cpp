@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/**@file beers/mip/HighsComplementarityCuts.cpp
+/**@file beers/mip/ComplementarityCuts.cpp
  * @brief Balas (1971) intersection cuts from complementarity disjunctions.
  *
  * Complementarity is represented in two forms:
@@ -86,7 +86,7 @@
  * it anywhere in the tree.  It is the ONLY sink for a node candidate.
  */
 
-#include "beers/mip/HighsComplementarityCuts.h"
+#include "beers/mip/ComplementarityCuts.h"
 
 #include <algorithm>
 #include <cassert>
@@ -177,7 +177,7 @@ static constexpr HighsInt kCandidateMult = 1;
 // build's -- a far-shifted (weak) global cut only churns the tree.
 // (family split behind the gate: docs/intersection_cuts.md)
 static constexpr double kGlobalizeMinRelScore = 0.5;
-// Adaptive kill-switch (see HighsComplementarityCuts.h): disable
+// Adaptive kill-switch (see ComplementarityCuts.h): disable
 // globalization for the rest of the search phase once at least
 // kGlobalizeMinAttempts attempts have been made and more than this fraction
 // died at the margin check.

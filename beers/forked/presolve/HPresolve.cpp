@@ -30,7 +30,7 @@
 #include "mip/HighsImplications.h"
 #include "mip/HighsMipSolverData.h"
 #include "mip/HighsObjectiveFunction.h"
-#include "beers/mip/HighsSdRootAggregate.h"
+#include "beers/mip/SdRootAggregate.h"
 #include "mip/MipTimer.h"
 #include "presolve/HighsPostsolveStack.h"
 #include "util/HFactor.h"

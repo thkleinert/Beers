@@ -13,7 +13,7 @@ models without pairs keep upstream's barrier loop.  Until 2026-11-30
 through the barrier loop (with a 2 s / 5000-node deferred ramp, a worker cap
 of threads + 1 and 15-node plunges once the cut-use detector confirmed
 cuts); that role is removed, and the option keeps only its upstream meaning
-for models without pairs.  Code: `HighsTreeSearchDriver::run` (`beers/mip/HighsTreeSearchDriver.cpp`;
+for models without pairs.  Code: `HighsTreeSearchDriver::run` (`beers/mip/TreeSearchDriver.cpp`;
 since 2026-09-22 the whole tree search -- workers, per-node steps, sync
 primitives, restart vote, barrier loop and async loop -- lives there and
 `HighsMipSolver::run` only constructs the driver), plus `async_upper_limit_` / `publishAsyncLimits` in

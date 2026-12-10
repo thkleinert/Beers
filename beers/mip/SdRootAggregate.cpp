@@ -3,7 +3,7 @@
 /*                                                                       */
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
-#include "beers/mip/HighsSdRootAggregate.h"
+#include "beers/mip/SdRootAggregate.h"
 
 #include "beers/data/env_flag.hpp"
 #include "beers/data/log_layout.hpp"

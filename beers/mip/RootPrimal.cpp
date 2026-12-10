@@ -21,7 +21,7 @@
 #include "beers/core/det_effort.hpp"
 #include "beers/core/root_primal.hpp"
 #include "beers/data/log_layout.hpp"
-#include "beers/mip/HighsLambdaCleanup.h"
+#include "beers/mip/LambdaCleanup.h"
 #include "beers/node/default_node_relaxation.h"
 #include "mip/HighsLpRelaxation.h"
 #include "mip/HighsMipSolverData.h"

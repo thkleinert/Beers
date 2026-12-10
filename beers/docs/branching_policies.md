@@ -4,7 +4,7 @@ How to add a new rule for choosing **which complementarity pair to branch on**, 
 through on one example: *branch on the violated pair with the smallest index*.
 
 The interface and registry live in
-[`beers/mip/HighsComplementarityBranching.h`](../mip/HighsComplementarityBranching.h);
+[`beers/mip/ComplementarityBranching.h`](../mip/ComplementarityBranching.h);
 its header comment is the reference, and this page is the walkthrough. Integer branching
 is not affected: it is upstream HiGHS code, and pair branching only runs at a node where
 no integer column was selected.
@@ -74,7 +74,7 @@ Because candidates already arrive in index order this is always entry 0, but the
 does not rely on that, so the rule keeps its meaning if the order ever changes.
 
 ```cpp
-#include "mip/HighsComplementarityBranching.h"
+#include "mip/ComplementarityBranching.h"
 
 class SmallestIndexPolicy : public ComplementarityBranchingPolicy {
  public:
@@ -312,5 +312,5 @@ Carried over from the extension list of the former `architecture_flow.html`
 
 - **Pseudocosts for row pairs.** Row-active branches carry no pseudocost
   history: the `pseudocost` and `probe` rules score a row pair by max-product
-  (`complBranchScorePseudocost` in `HighsComplementarityBranching.cpp`), and
+  (`complBranchScorePseudocost` in `ComplementarityBranching.cpp`), and
   the pseudocost store is indexed by columns.

@@ -19,7 +19,7 @@
 #include <beers/data/log_layout.hpp>
 
 #include "mip/HighsCutSafety.h"
-#include "beers/mip/HighsSdRootAggregate.h"
+#include "beers/mip/SdRootAggregate.h"
 #include "parallel/HighsParallel.h"
 
 namespace beers

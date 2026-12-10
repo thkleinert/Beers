@@ -19,7 +19,7 @@
 #include "beers/lp_iface/BeersSimplex.h"
 #include "beers/lp_iface/LpRequestDump.h"
 #include "beers/lp_iface/LpRouteTally.h"
-#include "beers/mip/HighsAuxiliarySolve.h"
+#include "beers/mip/AuxiliarySolve.h"
 #include "simplex/SimplexConst.h"
 
 namespace {

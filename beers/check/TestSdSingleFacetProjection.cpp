@@ -27,7 +27,7 @@
 #include <vector>
 
 #include "Highs.h"
-#include "beers/mip/HighsSdRootAggregate.h"
+#include "beers/mip/SdRootAggregate.h"
 
 namespace {
 

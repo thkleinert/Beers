@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#include "beers/mip/HighsLambdaProbe.h"
+#include "beers/mip/LambdaProbe.h"
 
 #include <algorithm>
 #include <atomic>

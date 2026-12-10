@@ -24,8 +24,8 @@
 #include "mip/HighsPathSeparator.h"
 #include "mip/HighsTableauSeparator.h"
 #include "mip/HighsTransformedLp.h"
-#include "beers/mip/HighsComplementarityCuts.h"
-#include "beers/mip/HighsSdCapBoundCuts.h"
+#include "beers/mip/ComplementarityCuts.h"
+#include "beers/mip/SdCapBoundCuts.h"
 
 // TEMPORARY INSTRUMENTATION (BEERS_DEPTHSTAT=1): where in the tree do node
 // separation rounds happen, and where do they actually lift the node LP

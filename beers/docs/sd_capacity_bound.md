@@ -152,7 +152,7 @@ already solves at 0 nodes, i.e. no real coverage at all. Vendoring costs
 ~6 KB and makes the regression net unconditional.
 # Staged from source comments: SD capacity-bound lazy tightening
 
-## Why the static reachability bound is vacuous (from HighsSdCapBoundCuts.h, file header)
+## Why the static reachability bound is vacuous (from SdCapBoundCuts.h, file header)
 
 The SD reformulation installs, per capped follower row, the static McCormick
 row u_v - h_v + M_v * y_v >= 0 with M_v a valid upper bound on the dual
@@ -168,7 +168,7 @@ Derivation of the phi-aware replacement h_v <= 1 + phi(y) * max(outdeg(v) /
 Lambda, 1): h_v <= 1 + out_v; each leaving arc dual q_vw <= in_w <= p + t_w;
 and Lambda*p + sum_j t_j <= phi(y) at optimality.
 
-## Silent column-space refusal cost debugging time (from HighsSdCapBoundCuts.cpp, reportCapBoundRefusal)
+## Silent column-space refusal cost debugging time (from SdCapBoundCuts.cpp, reportCapBoundRefusal)
 
 A column-space refusal disables the separator for the WHOLE solve without
 saying so; that silence is the exact failure mode the old
@@ -178,7 +178,7 @@ feature simply never helped".  Hence the once-per-process report under
 BEERS_SD_CAPBOUND_DEBUG (the same pattern existed in the since-deleted
 HighsProductMcCormickCuts).
 
-## Cache keyed on mapping generation (from HighsSdCapBoundCuts.cpp, separateLpSolution)
+## Cache keyed on mapping generation (from SdCapBoundCuts.cpp, separateLpSolution)
 
 The emitted_M_ cache must be keyed on the mapping generation, not just the
 link count: the presolve remap drops a VARIABLE subset each round, so after

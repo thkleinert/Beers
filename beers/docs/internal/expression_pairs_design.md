@@ -355,7 +355,7 @@ pairs** in increment 1 (declining a valid tightening is always sound):
 
 ### 3.4 Lambda cleanup
 
-`HighsLambdaCleanup.cpp` floats the dual columns of violated pairs in an
+`LambdaCleanup.cpp` floats the dual columns of violated pairs in an
 auxiliary LP (float set seeded from `pairs[i].second`/`row_pairs[i].second`,
 `:104-114`; primal members excluded — column pairs via `excluded[p.first]`
 (`:69-70`), row pairs by excluding the *entire row support* (`:71-81`), which
@@ -375,7 +375,7 @@ cleanup's win.
 
 ### 3.5 Separators reading pairs
 
-`HighsComplementarityCuts.cpp` (intersection cuts) is the strongest
+`ComplementarityCuts.cpp` (intersection cuts) is the strongest
 concrete-index consumer: each side of a `ViolatedPair` needs a **simplex
 tableau row** — `col_to_basis_row_[col]` for column sides (`:1497-1519`),
 `row_to_basis_row_[row]` for row sides (the logical's tableau row,

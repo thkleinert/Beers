@@ -16,8 +16,8 @@
 #include "mip/HighsConflictPool.h"
 #include "mip/HighsDebugSol.h"
 #include "mip/HighsDomain.h"
-#include "beers/mip/HighsLambdaCleanup.h"
-#include "beers/mip/HighsLambdaProbe.h"
+#include "beers/mip/LambdaCleanup.h"
+#include "beers/mip/LambdaProbe.h"
 #include "beers/node/node_relaxation.h"
 #include "mip/HighsLpRelaxation.h"
 #include "mip/HighsMipSolver.h"
@@ -150,7 +150,7 @@ class HighsSearch {
   int64_t nodeEvalIters0_ = -1;
   // lambda-side node probing (bilevel_lambda_probing): this search's skip state.
   HighsLambdaProbeWorker lambdaProbeWorker_;
-  // Complementarity pair branching (beers/mip/HighsComplementarityBranching.h):
+  // Complementarity pair branching (beers/mip/ComplementarityBranching.h):
   // this search's policy instance and candidate buffers, created on the
   // first pair branch.  shared_ptr only because the type is incomplete here.
   std::shared_ptr<HighsComplBranchingState> complBranching_;
@@ -182,7 +182,7 @@ class HighsSearch {
   double evalSharedOptimalityLimit_ = kHighsInf;
 
   // Engine side of complementarity pair branching, defined in
-  // HighsComplementarityBranching.cpp.  complementarityBranch returns true
+  // ComplementarityBranching.cpp.  complementarityBranch returns true
   // iff it pruned the node (`result` set); otherwise the node either carries
   // a pair branching decision or none was possible.
   bool complementarityBranch(NodeData& currnode, double childLb,

@@ -7,7 +7,7 @@
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 #include "mip/HighsMipSolverData.h"
 
-#include "beers/util/HighsMemoryProbe.h"
+#include "beers/util/MemoryProbe.h"
 
 #include <algorithm>
 #include <atomic>
@@ -30,12 +30,12 @@
 #include "beers/data/log_layout.hpp"
 #include "lp_data/HighsModelUtils.h"
 #include "beers/lp_iface/BeersObjectLp.h"
-#include "beers/mip/HighsComplementarityBranching.h"
+#include "beers/mip/ComplementarityBranching.h"
 #include "mip/HighsCutSafety.h"
-#include "beers/mip/HighsMipHeuristicHook.h"
+#include "beers/mip/MipHeuristicHook.h"
 #include "mip/HighsPseudocost.h"
 #include "mip/HighsRedcostFixing.h"
-#include "beers/mip/HighsSdRootAggregate.h"
+#include "beers/mip/SdRootAggregate.h"
 #include "mip/MipTimer.h"
 #include "parallel/HighsParallel.h"
 #include "presolve/HPresolve.h"
@@ -6488,7 +6488,7 @@ bool HighsMipSolverData::runRootHeuristicsPass(
     HighsMipWorker& worker, HighsSeparation& sepa, HighsProfiling* profiling,
     HighsLpRelaxation::Status& status, HighsInt& nseparounds) {
   if (rootlpsol.empty()) return false;
-  // Complementarity RINS (bilevel_clns, HighsRootPrimal.cpp)
+  // Complementarity RINS (bilevel_clns, RootPrimal.cpp)
   if (runComplementarityLnsLadder(worker)) return true;
   if (upper_limit != kHighsInf && !moreHeuristicsAllowed()) return false;
 
@@ -8802,7 +8802,7 @@ void HighsMipSolverData::queryExternalSolution(
   assert(!mipsolver.submip);
   HighsCallback* callback = mipsolver.callback_;
   // Two consumers share this dispatcher.  The solver-driven heuristic hook
-  // (beers/mip/HighsMipHeuristicHook.h) is invoked at the four seed-publishing
+  // (beers/mip/MipHeuristicHook.h) is invoked at the four seed-publishing
   // origins -- mapped onto its call points below -- and takes precedence;
   // the kCallbackMipUserSolution user callback remains the external-API
   // channel and fires at every origin when no hook is installed.
@@ -8827,7 +8827,7 @@ void HighsMipSolverData::queryExternalSolution(
       break;
   }
   const bool use_hook = callback->mip_heuristic_hook && is_hook_point;
-  // Root lambda overlay (bilevel_root_dual_overlay, HighsRootPrimal.cpp)
+  // Root lambda overlay (bilevel_root_dual_overlay, RootPrimal.cpp)
   if (use_hook) rootLambdaOverlayAtHook(external_solution_query_origin);
   const bool use_callback =
       !use_hook && callback->user_callback &&
@@ -9163,7 +9163,7 @@ bool HighsMipSolverData::certifyUserSolution(
     // mipdata's feastol mirror, because it is the CERTIFICATION gate's
     // tolerance that has to govern here -- the same one
     // repairAtFixedPrimal builds its fixings and its residual test
-    // against (see the contract in HighsLambdaCleanup.h).
+    // against (see the contract in LambdaCleanup.h).
     const double certtol = mipsolver.options_mip_->mip_feasibility_tolerance;
     // Provisional: the reasons it could not even be attempted.  If it does
     // run, the note is replaced by what the LP actually said, so an

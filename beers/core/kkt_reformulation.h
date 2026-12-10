@@ -37,7 +37,7 @@
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-parameter"
 #include "Highs.h"
-#include "beers/mip/HighsMipHeuristicHook.h"
+#include "beers/mip/MipHeuristicHook.h"
 #pragma clang diagnostic pop
 
 #include <beers/data/env_flag.hpp>
@@ -51,7 +51,7 @@
 #include <beers/data/solution_handler.h>
 #include <beers/data/solver_parameters.hpp>
 #include <beers/data/default_exception.hpp>
-#include <beers/data/highs_model_ops.h>
+#include <beers/data/model_ops.h>
 #include <beers/data/hgs_options.hpp>
 #include <beers/data/sparse_matrix.hpp>
 #include <beers/data/sparse_vector.hpp>
