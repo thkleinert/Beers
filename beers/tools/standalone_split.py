@@ -99,6 +99,7 @@ FORKED = "beers/forked"
 SELF = "beers/tools/standalone_split.py"
 MANIFEST = "beers/tools/split-manifest.tsv"
 VENDORED_MD = VENDOR + "/VENDORED.md"
+PORTS_MD = VENDOR + "/PORTS.md"
 PATCH_DIR = VENDOR + "/patches"
 
 STEPS = ("vendored", "beers")
@@ -341,7 +342,7 @@ BUILD_SUFFIXES = (".cmake", ".yml", ".yaml", ".py", ".sh")
 REWRITE_SKIP = {
     SELF, MANIFEST, "beers/tools/rename-to-beers.py",
     # Records of past changes and of upstream's own paths.
-    "CHANGELOG.md", "UPSTREAM_DIFF.md", "UPSTREAM_PORTS.md", VENDORED_MD,
+    "CHANGELOG.md", "UPSTREAM_DIFF.md", VENDORED_MD, PORTS_MD,
 }
 CXX_SUFFIXES = (".h", ".hh", ".hpp", ".c", ".cc", ".cpp")
 
@@ -418,7 +419,7 @@ def source_of(path):
     exp = explicit_sources()
     if path in exp:
         return exp[path]
-    if path in COPIES.values() or path == VENDORED_MD \
+    if path in COPIES.values() or path in (VENDORED_MD, PORTS_MD) \
             or path.startswith(PATCH_DIR + "/"):
         return None
     if path.startswith(VENDOR + "/"):
@@ -721,7 +722,7 @@ upstream's `README.md`, `AUTHORS`, `LICENSE.txt`, `THIRD_PARTY_NOTICES.md` and
 | | |
 |---|---|
 | **Base** | HiGHS v1.15.1, `04024d701` (ERGO-Code/HiGHS, merge of PR #3127) |
-| **Ports** | single fixes ported from later releases, recorded in [`UPSTREAM_PORTS.md`](../../UPSTREAM_PORTS.md) |
+| **Ports** | single fixes ported from later releases, recorded in [`PORTS.md`](PORTS.md) |
 | **Forked files** | the upstream files Beers changed most live in [`beers/forked/`](../../beers/forked) and are Beers code, not patches |
 
 Every file here is verbatim v1.15.1, carries a patch recorded below, is a file
