@@ -42,6 +42,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   derived from its rows, so a later column was substituted with its weaker
   box, or an infinite one; presolve then cut off the optimum or reported
   `Infeasible` (#381). This also affects plain MIP presolve.
+- Presolve keeps complementarity rows out of the integral row scaling with
+  rounded sides and of the Chvatal-Gomory strengthening. Both change which
+  points leave the row slack; the pair then took a slack row as active and
+  the solve ended in `Solve error` with an original pair violated (#381).
 
 ## beers-v0.5.2 - 2026-12-10
 

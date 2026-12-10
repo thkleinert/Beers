@@ -789,6 +789,35 @@ if(BUILD_BEERS)
     beers_synth_simple_probing_tight_miplp_highs_bnb
     PROPERTIES ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")
 
+  # Integral scaling with rounded sides changes the slack function of a row:
+  # once presolve has removed the follower columns of a complementarity row,
+  # -2 x0 + 6 x1 <= -1 (_round) and 6 x1 <= 1 (_scale) are all-integer, and
+  # the tightened rows -x0 + 3 x1 <= -1 and x1 <= 0 are tight at the leader
+  # point where the original rows have slack 1.  The pair then took the row
+  # as active, freed its dual, and the solution violated the original pair:
+  # Solve error.  The optima are brute-force values under mip-lp (_round -4,
+  # _scale 2), the same under the literature preset.
+  foreach(_case round scale)
+    if(_case STREQUAL "round")
+      set(_opt -4)
+    else()
+      set(_opt 2)
+    endif()
+    _beers_test(beers_synth_compl_row_int_${_case}
+              "synthetic/synth_compl_row_int_${_case}" 30 "_miplp"
+              --relaxation mip-lp --threads 1 --require-optimal
+              --reference-optimum ${_opt})
+    _beers_test(beers_synth_compl_row_int_${_case}
+              "synthetic/synth_compl_row_int_${_case}" 30 "_miplp_literature"
+              --relaxation mip-lp --threads 1 --require-optimal
+              --solver-arg=--preset --solver-arg=literature
+              --reference-optimum ${_opt})
+    set_tests_properties(
+      beers_synth_compl_row_int_${_case}_miplp_highs_bnb
+      beers_synth_compl_row_int_${_case}_miplp_literature_highs_bnb
+      PROPERTIES ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")
+  endforeach()
+
   # Cut and conflict propagation after a restart.  Under mip-lp the
   # strong-duality root block skips at the first root of
   # exp-1-500-5-5_0_100 and appends its corner rows only after the first pair

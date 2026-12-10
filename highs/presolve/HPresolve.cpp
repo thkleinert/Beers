@@ -4816,7 +4816,16 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
       // inequality or ranged row, first store row positions
       storeRow(row);
 
-      if (rowsize[row] == rowsizeInteger[row] + rowsizeImplInt[row]) {
+      // Never scale a complementarity row to integral coefficients with
+      // rounded sides, and never apply Chvatal-Gomory strengthening to it
+      // (the same rule as the coefficient strengthening below): the result
+      // is valid for the MIP feasible set but has a different slack
+      // function.  -2 x0 + 6 x1 <= -1 becomes -x0 + 3 x1 <= -1, so the
+      // point x0 = 1, x1 = 0 with slack 1 turns tight, and the pair then
+      // treats the row as active and frees its dual, whose original row is
+      // strictly slack.
+      if (!isComplRow(row) &&
+          rowsize[row] == rowsizeInteger[row] + rowsizeImplInt[row]) {
         std::vector<double> rowCoefs;
         std::vector<HighsInt> rowIndex;
         rowCoefs.reserve(rowsize[row]);
