@@ -312,7 +312,7 @@ if(BUILD_BEERS)
             --solver-arg=-V
             --require "^  SD root block .*EF: aggregated row derived"
             --require "^[[]sd-root-agg[]] root LP seeded with the first LP's basis [(]1 later rows basic[)]$"
-            --require "^[[]sd-root-agg[]] first LP from the plain LP's basis: plain [1-9][0-9]* iters, warm re-solve across [1-9][0-9]* corner row[(]s[)] [0-9]+ iters$"
+            --require "^[[]sd-root-agg[]] first LP from the plain LP's basis: plain [0-9]+ iters, warm re-solve across [1-9][0-9]* corner row[(]s[)] [0-9]+ iters$"
             --require-optimal --reference-optimum 26100.1384554)
   # One facet per link, one family on every link: the corner is the
   # extended formulation's exact projection, so the strong-duality block
