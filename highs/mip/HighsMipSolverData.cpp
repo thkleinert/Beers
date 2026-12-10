@@ -6494,9 +6494,12 @@ bool HighsMipSolverData::incumbentContradictsLpInfeasible(
     return false;
   const HighsInt num_col = lp.numCols();
   if (static_cast<HighsInt>(incumbent.size()) != num_col) return false;
+  // Column bounds without a tolerance: the domain holds bounds that are
+  // valid only for points better than the cutoff, and these can exclude the
+  // incumbent by less than feastol.
   for (HighsInt col = 0; col < num_col; ++col)
-    if (incumbent[col] < lp.colLower(col, getDomain()) - feastol ||
-        incumbent[col] > lp.colUpper(col, getDomain()) + feastol)
+    if (incumbent[col] < lp.colLower(col, getDomain()) ||
+        incumbent[col] > lp.colUpper(col, getDomain()))
       return false;
   for (HighsInt row = 0; row < lp.numRows(); ++row) {
     HighsInt len;

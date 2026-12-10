@@ -32,7 +32,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
-- A root LP reported infeasible while the incumbent satisfies all its rows and bounds within the feasibility tolerance is no longer a proof: the root keeps its bound and the run ends `Unknown` instead of returning the incumbent as optimal.
+- A root LP reported infeasible while the incumbent lies in its column bounds and satisfies all its rows within the feasibility tolerance is no longer a proof: the root keeps its bound and the run ends `Unknown` instead of returning the incumbent as optimal.
 - A doubleton equation that substitutes out a dual with a margined upper bound passes the unmargined value on to the stay column, so that the strong-duality root block cannot fold that dual at its margin into a residue row the built-in simplex declares infeasible (#397).
 - The strong-duality root block keeps the presolved model's matrix
   column-wise when it appends its rows. On a presolved model with fewer

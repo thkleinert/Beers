@@ -1364,7 +1364,8 @@ struct HighsMipSolverData {
                            HighsInt& ncuts, HighsLpRelaxation::Status& status);
   HighsLpRelaxation::Status evaluateRootLp(HighsMipWorker& worker);
   // The LP reports its rows and column bounds infeasible (not an objective
-  // cutoff), and the incumbent satisfies each of them within feastol.
+  // cutoff), and the incumbent lies in its column bounds and satisfies each
+  // of its rows within feastol.
   bool incumbentContradictsLpInfeasible(const HighsLpRelaxation& lp) const;
 
   void evaluateRootNode(HighsMipWorker& worker);
