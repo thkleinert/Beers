@@ -33,6 +33,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   complementarity pair, before the dual reductions start. Bounds recorded
   before a complementarity deduction tightened a column could fix a follower
   column wrongly and end in `Infeasible` or a wrong `Optimal` (#367).
+- Complementarity propagation measures a row pair against the row's current
+  bound. Probing and enumeration inside presolve read the bound the pair was
+  registered with, which presolve had moved, and could end in `Infeasible`
+  or a wrong `Optimal` (#381).
 
 ## beers-v0.5.2 - 2026-12-10
 

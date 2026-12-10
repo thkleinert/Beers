@@ -4065,14 +4065,22 @@ bool HighsDomain::propagateComplementarity() {
     if (row < 0 || row >= (HighsInt)row_upper_.size() || lam < 0 ||
         lam >= numCol)
       return;
-    // The pair's stored side and reference bound replace the historic
-    // bound-structure reading (<= -> upper, >= -> lower, ranged skipped):
-    // residual = at_upper ? bound_val - activity : activity - bound_val.
-    const double bv = pair.bound_val;
+    // The pair's stored side replaces the bound-structure reading (<= ->
+    // upper, >= -> lower, ranged skipped): residual = at_upper ? bv -
+    // activity : activity - bv.  The reference bound bv is this domain's own
+    // row bound on that side, the bound its activities and row propagation
+    // are measured against.  The stored pair.bound_val equals it only while
+    // the model is at rest; inside presolve the member row is rewritten
+    // (fixed-column shifts, substitutions, scaling) and bound_val keeps its
+    // registration value, so probing and enumeration would test the
+    // residual against a bound the row no longer has.  A row-active pin
+    // moves the opposite side only, so the side read here is never a pin.
+    const double bv = pair.at_upper ? row_upper_[row] : row_lower_[row];
+    if (bv == kHighsInf || bv == -kHighsInf) return;
     // Resolved when the node has pinned the row active AT this pair's
-    // reference bound (the opposite-side bound moved to bound_val) -- the
-    // per-pair form of the old "node interval collapsed" test, which they
-    // coincide with while rows are one-sided.
+    // reference bound (the opposite-side bound moved to bv) -- the per-pair
+    // form of the "node interval collapsed" test, which they coincide with
+    // while rows are one-sided.
     if (pair.at_upper ? row_lower_[row] >= bv - feastol
                       : row_upper_[row] <= bv + feastol)
       return;
