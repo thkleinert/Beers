@@ -2289,9 +2289,9 @@ HPresolve::Result HPresolve::finaliseProbing(
       HPRESOLVE_CHECKED_CALL(changeColUpper(i, domain.col_upper_[i]));
     if (domain.isFixed(i)) {
       numVarsFixed++;
-      postsolve_stack.removedFixedCol(i, model->col_lower_[i], 0.0,
-                                      HighsEmptySlice());
-      removeFixedCol(i);
+      const double fixval = complFixValue(i, model->col_lower_[i]);
+      postsolve_stack.removedFixedCol(i, fixval, 0.0, HighsEmptySlice());
+      removeFixedCol(i, fixval);
     } else {
       if (newLowerBnd) numBndsTightened++;
       if (newUpperBnd) numBndsTightened++;
@@ -3583,6 +3583,8 @@ HPresolve::Result HPresolve::transformColumn(
   // replace column x by x = scale * x' + constant
   if (mipsolver != nullptr)
     mipsolver->mipdata_->implications.columnTransformed(col, scale, constant);
+  // The column's bounds change meaning: a margined commit no longer applies.
+  complMarginedUb_.erase(col);
 
   // Record template-support transforms for the merge veto (review finding
   // C1): a duplicate-column merge AFTER this transform is unrescuable by
@@ -4175,7 +4177,7 @@ HPresolve::Result HPresolve::singletonRow(HighsPostsolveStack& postsolve_stack,
         lowerTightened = lb > model->col_lower_[col];
         upperTightened = ub < model->col_upper_[col];
       } else if (lowerTightened) {
-        lb = ub;
+        lb = ub = complFixValue(col, ub);
         lowerTightened = lb > model->col_lower_[col];
       } else {
         ub = lb;
@@ -4194,7 +4196,7 @@ HPresolve::Result HPresolve::singletonRow(HighsPostsolveStack& postsolve_stack,
   if (ub == lb) {
     postsolve_stack.removedFixedCol(col, lb, model->col_cost_[col],
                                     getColumnVector(col));
-    removeFixedCol(col);
+    removeFixedCol(col, lb);
   } else if (upperTightened)
     HPRESOLVE_CHECKED_CALL(changeColUpper(col, ub));
 
@@ -4589,9 +4591,10 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
             assert(col_upper != kHighsInf);
 
             if (model->col_lower_[col] == model->col_upper_[col]) {
-              postsolve_stack.removedFixedCol(col, model->col_lower_[col], 0.0,
+              const double fixval = complFixValue(col, model->col_lower_[col]);
+              postsolve_stack.removedFixedCol(col, fixval, 0.0,
                                               HighsEmptySlice());
-              removeFixedCol(col);
+              removeFixedCol(col, fixval);
               continue;
             }
 
@@ -5417,10 +5420,10 @@ HPresolve::Result HPresolve::colPresolve(HighsPostsolveStack& postsolve_stack,
   HPRESOLVE_CHECKED_CALL(checkColBounds(col, &isFixed));
   if (isFixed) {
     // remove fixed column
-    postsolve_stack.removedFixedCol(col, model->col_lower_[col],
-                                    model->col_cost_[col],
+    const double fixval = complFixValue(col, model->col_lower_[col]);
+    postsolve_stack.removedFixedCol(col, fixval, model->col_cost_[col],
                                     getColumnVector(col));
-    removeFixedCol(col);
+    removeFixedCol(col, fixval);
     return checkLimits(postsolve_stack);
   }
 
@@ -7391,9 +7394,15 @@ HPresolve::Result HPresolve::complFreeDualUbPass(
     if (!(s < kHighsInf) || s > kComplMemberUbCap) continue;
     double safeUb = s + kComplMemberUbMargin * (1.0 + std::fabs(s));
     if (safeUb < model->col_lower_[col]) safeUb = model->col_lower_[col];
-    if (!(safeUb < model->col_upper_[col])) continue;
+    if (!(safeUb < model->col_upper_[col])) {
+      // A bound already at this commit (a restart presolves the model that
+      // left the previous run, margin included) is the same commit.
+      if (s <= model->col_upper_[col] && model->col_upper_[col] <= safeUb)
+        recordMarginedUb(col, model->col_upper_[col], s);
+      continue;
+    }
     HPRESOLVE_CHECKED_CALL(changeColUpper(col, safeUb));
-    complMarginedUb_[col] = {safeUb, std::max(s, model->col_lower_[col])};
+    recordMarginedUb(col, safeUb, s);
     ++committed;
   }
   complTiming.freeDualUbCommits += committed;
@@ -7577,9 +7586,12 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
       // sign-constrained dual reads as "pinned at its lb").
       if (safeUb < model->col_lower_[col]) safeUb = model->col_lower_[col];
       const double ub = model->col_upper_[col];
-      if (!(safeUb < ub)) return Result::kOk;
+      if (!(safeUb < ub)) {
+        if (s <= ub && ub <= safeUb) recordMarginedUb(col, ub, s);
+        return Result::kOk;
+      }
       HPRESOLVE_CHECKED_CALL(changeColUpper(col, safeUb));
-      complMarginedUb_[col] = {safeUb, std::max(s, model->col_lower_[col])};
+      recordMarginedUb(col, safeUb, s);
       ++memberUbCommitted;
       if (ub >= kHighsInf ||
           ub - safeUb > kComplMemberUbProgressTol * (1.0 + std::fabs(ub)))
@@ -10559,9 +10571,33 @@ void HPresolve::substitute(HighsInt substcol, HighsInt staycol, double offset,
   }
 }
 
+void HPresolve::recordMarginedUb(HighsInt col, double margined,
+                                 double scratch) {
+  complMarginedUb_[col] = {margined, std::max(scratch, model->col_lower_[col])};
+}
+
+// The value a column is fixed or removed at, given the bound `value` the
+// reduction chose.  A dual upper bound committed with the outward margin
+// keeps the margin as a bound, so that it is never razor-tight, but it is
+// not a value for the multiplier: fixed there, the multiplier misses the
+// exact one by the margin, and a forcing or singleton stationarity row it
+// leaves the model with is violated by that much.  The strong-duality
+// template folds a removed multiplier with its fixed value, and the miss
+// becomes coefficients of the margin's size in the folded row.  So a fix
+// at the margined bound -- at the upper bound, or at a lower bound that was
+// collapsed onto it -- takes the unmargined value instead, never below a
+// lower bound the column had before the collapse.
+double HPresolve::complFixValue(HighsInt col, double value) const {
+  if (complMarginedUb_.empty()) return value;
+  auto it = complMarginedUb_.find(col);
+  if (it == complMarginedUb_.end() || it->second.first != value) return value;
+  const double lb = model->col_lower_[col];
+  return lb < value ? std::max(it->second.second, lb) : it->second.second;
+}
+
 HPresolve::Result HPresolve::fixColToLower(HighsPostsolveStack& postsolve_stack,
                                            HighsInt col) {
-  double fixval = model->col_lower_[col];
+  double fixval = complFixValue(col, model->col_lower_[col]);
   if (fixval == -kHighsInf) return Result::kDualInfeasible;
 
   // printf("fixing column %" HIGHSINT_FORMAT " to %.15g\n", col, fixval);
@@ -10578,17 +10614,8 @@ HPresolve::Result HPresolve::fixColToLower(HighsPostsolveStack& postsolve_stack,
 
 HPresolve::Result HPresolve::fixColToUpper(HighsPostsolveStack& postsolve_stack,
                                            HighsInt col) {
-  double fixval = model->col_upper_[col];
-  if (fixval == kHighsInf) return Result::kDualInfeasible;
-  // A dual upper bound committed with the outward margin fixes at the
-  // unmargined value it came from, as long as the bound is still that
-  // commit: the margin keeps the bound from being razor-tight, but as a fix
-  // value it is a multiplier off by the margin.
-  {
-    auto it = complMarginedUb_.find(col);
-    if (it != complMarginedUb_.end() && it->second.first == fixval)
-      fixval = std::max(it->second.second, model->col_lower_[col]);
-  }
+  if (model->col_upper_[col] == kHighsInf) return Result::kDualInfeasible;
+  double fixval = complFixValue(col, model->col_upper_[col]);
 
   // printf("fixing column %" HIGHSINT_FORMAT " to %.15g\n", col, fixval);
 

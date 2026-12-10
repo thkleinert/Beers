@@ -280,10 +280,26 @@ wrong `Infeasible`.
 
 Both commit sites (`complFreeDualUbPass` and the member commit in
 `complementarityBoundTighten`) therefore record the unmargined scratch
-bound next to the margined one (`complMarginedUb_`, remapped by
-`shrinkProblem`), and `fixColToUpper` fixes a column whose upper bound is
-still that commit at the unmargined value.  The bound itself keeps its
-margin.  Regression: the `beers_synth_sd_fold_tolerance_*` ctest cases.
+bound next to the margined one (`complMarginedUb_`); a commit that finds
+the bound already at its margined value, as a restart presolving the model
+that left the previous run does, records it too.  `shrinkProblem` remaps the
+record and `transformColumn` drops it.  Every path that fixes a column or
+removes it as fixed takes its value through `complFixValue`, which turns the
+margined bound into the unmargined one (never below a lower bound the column
+had before):
+
+- `fixColToUpper` and `fixColToLower` (forcing rows, dominated and empty
+  columns, dual fixing, the complementarity target, parallel columns, the
+  predictor bound analysis);
+- `singletonRow` where it snaps a tightened lower bound onto the upper bound;
+- `colPresolve` removing a column whose bounds are equal;
+- the domain transfer before probing, whose fixings can come from a lower
+  bound snapped onto the upper bound within `1e-9`;
+- the equal-bounds removal in the binary-substitution pass.
+
+The bound itself keeps its margin.  Regression: the
+`beers_synth_sd_fold_tolerance_*` and `beers_synth_sd_margin_singleton_*`
+ctest cases.
 
 ## 5. Component C4 — reporting & docs
 

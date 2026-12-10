@@ -756,6 +756,30 @@ if(BUILD_BEERS)
     beers_synth_sd_fold_tolerance_opt_miplp_highs_bnb
     PROPERTIES ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")
 
+  # The same margined dual bound reached through a singleton row: the row's
+  # implied lower bound meets the margined upper bound within tolerance, and
+  # the column is removed at that value.  The folded strong-duality row then
+  # carries a 1e-9 side, and the optimum drifts to 42.999999994 (_a,
+  # reference 43) and -2.00000000333 (_b, reference -2).  The reference
+  # tolerance cannot see that drift, so the printed primal bound is required
+  # to be the exact value.
+  _beers_test(beers_synth_sd_margin_singleton_a
+            "synthetic/synth_sd_margin_singleton_a" 30 "_miplp"
+            --relaxation mip-lp --threads 1 --require-optimal
+            --reference-optimum 43
+            --require "^  Primal bound +43$")
+  _beers_test(beers_synth_sd_margin_singleton_b
+            "synthetic/synth_sd_margin_singleton_b" 30
+            "_miplp_preset_literature"
+            --relaxation mip-lp --threads 1 --require-optimal
+            --solver-arg=--preset --solver-arg=literature
+            --reference-optimum -2
+            --require "^  Primal bound +-2$")
+  set_tests_properties(
+    beers_synth_sd_margin_singleton_a_miplp_highs_bnb
+    beers_synth_sd_margin_singleton_b_miplp_preset_literature_highs_bnb
+    PROPERTIES ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")
+
   # Cut and conflict propagation after a restart.  Under mip-lp the
   # strong-duality root block skips at the first root of
   # exp-1-500-5-5_0_100 and appends its corner rows only after the first pair
