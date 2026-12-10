@@ -289,7 +289,7 @@ void runLazySequence(const std::string& model) {
   REQUIRE(engineOf(t.late).counts().exports > 0);
   REQUIRE(engineOf(t.late).counts().direct > 0);
   // The built-in never held a part back
-  REQUIRE(dynamic_cast<const BuiltinSimplex&>(t.builtin.simplexSolver())
+  REQUIRE(dynamic_cast<const HighsSimplex&>(t.builtin.simplexSolver())
               .exportCount() == 0);
 }
 
@@ -757,7 +757,7 @@ class LazyBuiltin : public BeersSimplexSolver {
     return own;
   }
   HEkk ekk_;
-  BuiltinSimplex inner_{ekk_};
+  HighsSimplex inner_{ekk_};
   HighsProfiling profiling_;
   HighsSolution held_solution_;
   HighsBasis held_basis_;
@@ -1059,7 +1059,7 @@ TEST_CASE("beers-simplex-switch-from-callback", "[beers_simplex]") {
   h.clearSolver();
   h.run();
   REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
-  REQUIRE(dynamic_cast<const BuiltinSimplex*>(&h.simplexSolver()) != nullptr);
+  REQUIRE(dynamic_cast<const HighsSimplex*>(&h.simplexSolver()) != nullptr);
 }
 
 // The factor of a presolved LP is never the incumbent LP's

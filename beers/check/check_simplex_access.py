@@ -7,7 +7,7 @@ beers/docs/simplex_interface.md). The built-in simplex instance
 
   - beers/forked/Highs.h: the member declaration `HEkk ekk_instance_;`
   - beers/forked/lp_data/Highs.cpp: the built-in's construction
-    `new BuiltinSimplex(ekk_instance_)`, and that of its failing placeholder
+    `new HighsSimplex(ekk_instance_)`, and that of its failing placeholder
     for an unregistered engine, `new BeersSimplexUnregistered(ekk_instance_)`
     (a subclass of the built-in in HighsSimplex.{h,cpp})
   - beers/forked/lp_data/HighsSimplex.{h,cpp}: the built-in itself (any use)
@@ -113,7 +113,7 @@ def classify(rel, code, offset):
     line = code[line_start:line_end if line_end >= 0 else len(code)]
     if rel == "beers/forked/Highs.h" and re.fullmatch(r"\s*HEkk\s+ekk_instance_\s*;\s*", line):
         return "member"
-    if rel == "beers/forked/lp_data/Highs.cpp" and re.search(r"\bnew\s+(BuiltinSimplex|BeersSimplexUnregistered)\s*\(\s*ekk_instance_\s*\)", line):
+    if rel == "beers/forked/lp_data/Highs.cpp" and re.search(r"\bnew\s+(HighsSimplex|BeersSimplexUnregistered)\s*\(\s*ekk_instance_\s*\)", line):
         return "construction"
     if rel == "third_party/highs/highs/lp_data/HighsLpSolverObject.h":
         if re.fullmatch(r"\s*HEkk\s*&\s*ekk_instance_\s*;\s*", line):

@@ -195,7 +195,7 @@ void presolvedColdSolves() {
     BeersTestLp reference;
     check(reference.setHighsOptionValue("bilevel_simplex_solver", "highs") ==
                   HighsStatus::kOk &&
-              dynamic_cast<const BuiltinSimplex*>(
+              dynamic_cast<const HighsSimplex*>(
                   &reference.highs().simplexSolver()) != nullptr,
           std::string(name) + ": the reference is the built-in simplex");
     setup(engine, m, true);

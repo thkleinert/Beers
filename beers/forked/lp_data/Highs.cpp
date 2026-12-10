@@ -75,7 +75,7 @@ void Highs::selectSimplexSolver() {
       simplex_.reset(new BeersSimplexUnregistered(ekk_instance_));
       break;
     default:
-      simplex_.reset(new BuiltinSimplex(ekk_instance_));
+      simplex_.reset(new HighsSimplex(ekk_instance_));
       break;
   }
   // The work counters continue where the previous solver left them
