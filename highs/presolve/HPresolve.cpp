@@ -851,6 +851,15 @@ HPresolve::StatusResult HPresolve::isImpliedIntegral(HighsInt col) {
 
   if (!runDualDetection) return StatusResult(false);
 
+  // The detection below rounds the sides of every row of the column.  A
+  // complementarity row keeps its sides: rounding changes the row's slack
+  // (a slack point can turn tight), and the pair measures its residual from
+  // that slack.  Callers reach this loop under complementarity only through
+  // a non-equation pivot row, which they exclude; the check makes the rule
+  // hold here regardless of the caller.
+  for (const HighsSliceNonzero& nz : getColumnVector(col))
+    if (isComplRow(nz.index())) return StatusResult(false);
+
   for (const HighsSliceNonzero& nz : getColumnVector(col)) {
     double scale = 1.0 / nz.value();
     // if row coefficients are not integral, variable is not (implied) integral
@@ -4570,11 +4579,12 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
           // Read every column's bounds, as used for the row's activity
           // bounds, before the first column is removed or substituted.  Both
           // unlink the column's nonzeros, which resets the implied bounds
-          // derived from every row the column appears in; when this row or
-          // another row of the column was the source of a later column's
-          // implied bound, reading that bound inside the loop would see the
-          // weaker column bound (or an infinite one) instead of the bound
-          // that made the activity bounds meet the right-hand side.
+          // derived from the column's OTHER rows (getImplVarLower/Upper(row,
+          // .) never use a bound derived from this row itself).  When such a
+          // row was the source of a later column's implied bound, reading
+          // that bound inside the loop would see the weaker column bound (or
+          // an infinite one) instead of the bound that made the activity
+          // bounds meet the right-hand side.
           std::vector<std::pair<double, double>> probingBounds;
           probingBounds.reserve(rowpositions.size());
           for (HighsInt rowiter : rowpositions) {
