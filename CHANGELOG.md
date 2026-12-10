@@ -28,12 +28,29 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- The serial root probe pass does not start a second pass when one of its
+  LPs finds an improving solution. The nested pass re-solved the probe LP
+  inside the outer pass's re-solve, which then read a released solution
+  vector: a segmentation fault in branch-and-bound (#381).
 - Presolve fixes or removes a dual whose upper bound it committed with an outward margin at the unmargined value, on every path that fixes a column, so that the strong-duality root block cannot fold a multiplier that is off by the margin into a near-zero row that propagation turns into a wrong `Infeasible` or `Optimal` or a drifted optimum.
 - Website: exit codes 7 to 9, four tap notes and the root steps of How it's brewed match the solver again; Brewing history names the releases without a benchmark run and folds older release notes.
 - Presolve drops the implied row-dual bounds when it releases the last
   complementarity pair, before the dual reductions start. Bounds recorded
   before a complementarity deduction tightened a column could fix a follower
   column wrongly and end in `Infeasible` or a wrong `Optimal` (#367).
+- Complementarity propagation measures a row pair against the row's current
+  bound. Probing and enumeration inside presolve read the bound the pair was
+  registered with, which presolve had moved, and could end in `Infeasible`
+  or a wrong `Optimal` (#381).
+- Simple probing on an equation reads the implied bounds of its columns before
+  it removes the first one. Removing a fixed column reset the implied bounds
+  derived from its rows, so a later column was substituted with its weaker
+  box, or an infinite one; presolve then cut off the optimum or reported
+  `Infeasible` (#381). This also affects plain MIP presolve.
+- Presolve keeps complementarity rows out of the integral row scaling with
+  rounded sides and of the Chvatal-Gomory strengthening. Both change which
+  points leave the row slack; the pair then took a slack row as active and
+  the solve ended in `Solve error` with an original pair violated (#381).
 
 ## beers-v0.5.2 - 2026-12-10
 
