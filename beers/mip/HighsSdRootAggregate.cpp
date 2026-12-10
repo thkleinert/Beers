@@ -1174,18 +1174,19 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
     bool gate_violated = false;
     double margin = 0.0;
     LpSolveResult first_result;
-    // A cold solve of the LP loaded on `first`: at two or more threads it
-    // is raced like the main root LP (the same lanes, grace and size
-    // limit, docs/root_lp_racing.md).  The lanes solve a copy; a winning
-    // lane's basis is installed on `first` and re-solved warm, so its
-    // optimum, basis and duals read as after a plain solve.
-    auto solveCold = [&](const char* what, LpSolveResult& result,
-                         bool& errored) {
+    // The first LP's cold solve, of the LP loaded on `first` (the
+    // presolved model alone, or with the corner rows when it has no
+    // optimum): at two or more threads it is raced like the main root LP
+    // (the same lanes, grace and size limit, docs/root_lp_racing.md).  The
+    // lanes solve a copy; a winning lane's basis is installed on `first`
+    // and re-solved warm, so its optimum, basis and duals read as after a
+    // plain solve.
+    auto solveCold = [&](LpSolveResult& result, bool& errored) {
       if (tl < kHighsInf)
         first_request.time_limit =
             std::max(0.0, tl - mipsolver.timer_.read());
       if (HighsLpRelaxation::blockLpRaceEligible(
-              mipsolver, first->highs().getLp(), what)) {
+              mipsolver, first->highs().getLp(), "first LP")) {
         const HighsLpRelaxation::RaceOutcome race = HighsLpRelaxation::raceLp(
             *mipsolver.options_mip_, mipsolver.timer_,
             HighsLpRelaxation::rootRaceFinishHints(mipsolver),
@@ -1198,10 +1199,10 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
                 lane_result.call_status = LpReturn::kError;
               return lane_result;
             },
-            what, "dual simplex");
+            "first LP", "dual simplex");
         bool lane_installed = false;
         result = sdBlockLpRaceAnswer(
-            *first, race, what,
+            *first, race, "first LP",
             tl < kHighsInf ? std::max(0.0, tl - mipsolver.timer_.read())
                            : kHighsInf,
             log_options, beers::util::beers_verbose(),
@@ -1233,7 +1234,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
     if (first && !d.corners.empty() &&
         first->loadLp(plainlp) == LpReturn::kOk) {
       bool plain_errored = false;
-      solveCold("plain LP", plain_result, plain_errored);
+      solveCold(plain_result, plain_errored);
       plain_start =
           !plain_errored && plain_result.status == LpStatus::kOptimal;
     }
@@ -1280,7 +1281,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
         first_result.work += plain_result.work;
       }
     } else if (!first_errored) {
-      solveCold("first LP", first_result, first_errored);
+      solveCold(first_result, first_errored);
     }
     first_lp_secs = mipsolver.timer_.read() - t0;
     if (!first_errored && first_result.status == LpStatus::kOptimal) {

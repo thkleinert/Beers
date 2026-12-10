@@ -305,12 +305,14 @@ if(BUILD_BEERS)
   # The root LP re-solved warm across the aggregated row: OR10x100-0.50_10.dat-50
   # derives an aggregated row, and the root LP must start from the first
   # LP's basis with that one row basic (not fall back to a cold solve), and
-  # still reach the optimum.
+  # still reach the optimum.  The first LP itself is solved warm from the
+  # optimum of the presolved model alone, with the corner rows added basic.
   _beers_test(beers_OR10x100-0.50_10.dat-50 "benchmark-interdiction/OR10x100-0.50_10.dat-50" 60
             "_warm_root"
             --solver-arg=-V
             --require "^  SD root block .*EF: aggregated row derived"
             --require "^[[]sd-root-agg[]] root LP seeded with the first LP's basis [(]1 later rows basic[)]$"
+            --require "^[[]sd-root-agg[]] first LP from the plain LP's basis: plain [1-9][0-9]* iters, warm re-solve across [1-9][0-9]* corner row[(]s[)] [0-9]+ iters$"
             --require-optimal --reference-optimum 26100.1384554)
   # One facet per link, one family on every link: the corner is the
   # extended formulation's exact projection, so the strong-duality block
