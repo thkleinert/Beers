@@ -400,7 +400,7 @@ profiler) counts every access made on such a thread, and asserts in a
 Debug build.  `BEERS_PROBE_TRACE` prints the per-pass count in the
 `[probe-par] ... decisions merged` line, together with the side-worker
 proofs and the deferred solutions.  It also prints the first accesses by
-name.  ctest `beers_bmilplib_410_8_{lplp,miplp}_j4_probe_side_threads_highs_bnb`
+name.  ctest `beers_bmilplib_410_8_{lplp,miplp}_j4_probe_side_threads`
 require the count to be 0 while the formerly racing paths run.
 
 **History.**  Until 2026-11-27 the side workers' proofs ran the clique

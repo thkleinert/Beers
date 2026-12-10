@@ -704,7 +704,7 @@ the repair LP) give the object the host's value
 (`BeersObjectLp::selectSimplexSolver`); so do the object's own helper objects (the
 `repairSolution` clone of the callback, the analytic centre's object). The route tally checks it: under `highs` the LP routes
 block shows no engine solve in a solver object (ctests
-`beers_lp_builtin_simplex_*_highs_bnb`, which forbid the block), under
+`beers_lp_builtin_simplex_*`, which forbid the block), under
 `beers-lp` no built-in solve (`beers_simplex_never_builtin_*`).
 
 **The HiGHS `third_party/highs/check/` suite** tests the built-in simplex (iteration counts,
