@@ -10610,6 +10610,9 @@ void HPresolve::substitute(HighsInt substcol, HighsInt staycol, double offset,
 
 void HPresolve::recordMarginedUb(HighsInt col, double margined,
                                  double scratch) {
+  // Only a continuous column may be fixed at the unmargined value: it need
+  // not be integral.
+  if (model->integrality_[col] != HighsVarType::kContinuous) return;
   complMarginedUb_[col] = {margined, std::max(scratch, model->col_lower_[col])};
 }
 
