@@ -13,7 +13,7 @@
  * -------------
  * HighsSearch::branch() branches on an integer column first; only when it
  * selected none (and the model registers complementarity pairs) does it call
- * HighsSearch::complementarityBranch (defined in HighsComplementarityBranching
+ * HighsSearch::complementarityBranch (defined in ComplementarityBranching
  * .cpp).  That ENGINE function owns everything with a correctness contract:
  *
  *   0. The BRANCHING-POINT STRATEGY (ComplementarityBranchingPointStrategy,

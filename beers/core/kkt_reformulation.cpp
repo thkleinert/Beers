@@ -1189,7 +1189,7 @@ KktReformulation::setup_sd_aggregate_root_template()
                 if (C_i.num_nonzeros() == 0) continue;
                 // CONSTANT-FACTOR FOLD on the STORED boxes -- the same rule the
                 // root applies on live (presolved) intersect stored boxes
-                // (HighsSdRootAggregate, foldConstantSdLinks; the arithmetic is
+                // (SdRootAggregate, foldConstantSdLinks; the arithmetic is
                 // duplicated there in presolved space).  z_p = lambda_p*(C_p x)
                 // with lambda_p in [c, c] is c*(C_p x) exactly, and with C_p x in
                 // [e, e] it is e*lambda_p exactly, at every point of the model:
@@ -1263,7 +1263,7 @@ KktReformulation::setup_sd_aggregate_root_template()
         // open: the template is the build-time half of the SD machinery --
         // the link list and the corner DATA computed from committed column
         // bounds.  No rows enter the KKT model here; the aggregate and the
-        // corner rows are appended post-presolve (HighsSdRootAggregate),
+        // corner rows are appended post-presolve (SdRootAggregate),
         // which the SD root block row of the same block reports.
         std::cout << ::beers::util::log_row(
           "SD template",
@@ -1352,7 +1352,7 @@ KktReformulation::prepare_sd_corners()
             // place -- they only diverged while the OBBT bound sweep
             // existed.)  Reading is not optional: leaving the vi_lam_lo_
             // vector at its 0 default instead asserts lambda_p >= 0 for
-            // EVERY link, and intersectBox() in HighsSdRootAggregate takes
+            // EVERY link, and intersectBox() in SdRootAggregate takes
             // max(live_lo, stored_lo) -- so that 0 OVERRIDES a genuinely
             // free dual's -inf.  A link is built from a nonempty C row,
             // which an original '=' LL row (free dual) can perfectly well

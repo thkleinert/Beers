@@ -141,7 +141,7 @@ class HighsLp {
   // base + sum_i OE_i >= 0 (valid for any selection since each OE
   // dominates its term).  Only the base linear form and the per-link data
   // are stored -- no z columns, no lin_sd row, no product links -- so the
-  // model and presolve are untouched.  Consumed by HighsSdRootAggregate
+  // model and presolve are untouched.  Consumed by SdRootAggregate
   // and the exact-SD build; the on-demand McCormick separator that also
   // read it is deleted.
   struct SdLink {
@@ -217,7 +217,7 @@ class HighsLp {
     // are dropped conservatively.
     // Root-aggregation carrier (the -R default): the template is
     // installed purely as post-presolve bookkeeping for the one-shot root
-    // EF-LP aggregation (HighsSdRootAggregate; EF = the extended
+    // EF-LP aggregation (SdRootAggregate; EF = the extended
     // formulation of the strong-duality condition) -- the z-block and its
     // overestimators are rebuilt in PRESOLVED space at the root, solved
     // once warm from the root basis, and replaced by their dual-aggregated
@@ -348,7 +348,7 @@ class HighsLp {
     std::vector<ComplementarityRowPair> row_pairs;
     // z-free strong-duality template, installed by the bilevel wrapper's
     // setup_sd_aggregate_root_template and consumed ONLY by
-    // HighsSdRootAggregate at the MIP root.  Survives presolve as a mapped
+    // SdRootAggregate at the MIP root.  Survives presolve as a mapped
     // column list, via HighsMipSolverData::remapSdTemplate's affine
     // transform.  Unlike the two members above it has no published_num_col
     // stamp: it is re-derived from the immutable original at every presolve

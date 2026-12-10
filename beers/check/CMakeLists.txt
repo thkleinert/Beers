@@ -1090,7 +1090,7 @@ if(BUILD_BEERS)
   # SD link-gate C1/C2 coverage: the one link is covered ONLY by the compl-
   # substituted family C1 (open C_p x box, closed D_p y box, finite lambda
   # corner), so the classic-only gate discards the whole -R block while the
-  # default gate keeps it.  The gate is the ROOT one (HighsSdRootAggregate;
+  # default gate keeps it.  The gate is the ROOT one (SdRootAggregate;
   # the build-time gate is deleted).  The default arm exercises it AND the
   # builder's C1 emission; the _classicgate arm (BEERS_SD_GATE_MIX=0) exercises
   # the root's "skipped: link N has no overestimator" path.  BOTH must return
@@ -1928,7 +1928,7 @@ if(BUILD_BEERS)
   # (TestSdRootAggDelivery.cpp).  synth_nolink's lower level has no row
   # mentioning a leader variable, so setup_sd_aggregate_root_template
   # installs a template with a full base form and ZERO links -- the
-  # degenerate-linear delivery branch of HighsSdRootAggregate, which no
+  # degenerate-linear delivery branch of SdRootAggregate, which no
   # curated instance reaches.  That branch used to set its one-shot latch and
   # log a successful append without checking addRow's return, while being fed
   # an UNMAPPED (original-KKT-space) template, because remapSdTemplate was

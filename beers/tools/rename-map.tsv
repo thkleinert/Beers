@@ -74,3 +74,10 @@ token	HighsSdCapBoundLink	SdCapBoundLink
 token	HighsSdCapBoundData	SdCapBoundData
 # The adapter of the built-in simplex to the simplex interface.
 token	HighsSimplex	BuiltinSimplex
+# Module names of the renamed files, as prose names them.
+token	HighsAuxiliarySolve	AuxiliarySolve
+token	HighsComplementarityBranching	ComplementarityBranching
+token	HighsLambdaCleanupTrace	LambdaCleanupTrace
+token	HighsRootPrimal	RootPrimal
+token	HighsSdRootAggregate	SdRootAggregate
+token	HighsMemoryProbe	MemoryProbe

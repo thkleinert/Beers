@@ -150,7 +150,7 @@ or a name already taken (in any case). The four built-ins can't be replaced. A f
 ### b) As a built-in of the library (in tree, so `beers` can use it)
 
 The stock `beers` binary only knows the rules compiled into it. To ship the rule,
-add the class to `beers/mip/HighsComplementarityBranching.{h,cpp}` and one entry next to
+add the class to `beers/mip/ComplementarityBranching.{h,cpp}` and one entry next to
 the four existing ones in `registry()` in the .cpp:
 
 ```cpp

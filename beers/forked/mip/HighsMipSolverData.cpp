@@ -8275,7 +8275,7 @@ void SdTemplateRemapper::mapRowChannel() {
     if (ue.lin.size() != 1) {
       // Multi-column affine lambda recovery: exactly representable via
       // the link's u-form vectors, but only the aggregate-root consumer
-      // (HighsSdRootAggregate) reads them -- the projected-cuts
+      // (SdRootAggregate) reads them -- the projected-cuts
       // separator is single-column.  The separator is never armed for
       // aggregate_root templates (HighsSeparation/HighsMipSolver gate),
       // so store the composed form there and fail closed elsewhere.

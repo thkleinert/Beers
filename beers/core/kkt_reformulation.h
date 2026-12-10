@@ -448,7 +448,7 @@ namespace beers
       // install the mapped SD template as PURE BOOKKEEPING -- no z column,
       // no lin_sd row, no overestimator touches model_.  remapSdTemplate
       // pushes the forms through the affine postsolve map, and
-      // HighsSdRootAggregate rebuilds the z-block in PRESOLVED space at the
+      // SdRootAggregate rebuilds the z-block in PRESOLVED space at the
       // root -- inside a throwaway SIDE aux LP, never the solved model --
       // solves it once warm from the root basis, and pools the
       // dual-aggregated row + regime corners as cuts.
@@ -495,7 +495,7 @@ namespace beers
       // Fill the four corner arrays ONCE -- the ORIGINAL-space boxes the
       // template stores per link (expr_lb/ub, u_lb/ub), read from the
       // committed column bounds and the lambda oracle.  The coverage gate is
-      // NOT decided here: HighsSdRootAggregate decides it at the root, on
+      // NOT decided here: SdRootAggregate decides it at the root, on
       // these boxes intersected with the live presolved ones, after folding
       // every link whose factor box is a single point into the base form.
       void
@@ -765,7 +765,7 @@ namespace beers
       // 178 nodes -> 253013), while OE1 carries the COLLAPSE under branching
       // (with lambda_lo = 0 it reads z_p <= Cix_max*lambda_p, so branching
       // lambda_p to 0 forces z_p <= 0).  The regime-corner aggregates in
-      // HighsSdRootAggregate keep them apart for exactly this reason.
+      // SdRootAggregate keep them apart for exactly this reason.
       bool sd_corners_ready_ = false;       // vi_* filled by prepare_sd_corners
 
       // Per LL row: the ClosedFormLambdaProvider bound, or -1.  Audit only

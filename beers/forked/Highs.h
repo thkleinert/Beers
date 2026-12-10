@@ -1214,7 +1214,7 @@ class Highs {
    * @brief Install a strong-duality projected-cut template (see
    * HighsLp::bilevel_.sd_template): the base linear form + per-link data
    * describing the z-free strong-duality inequality.  Consumed by
-   * HighsSdRootAggregate (the -R default) and the exact-SD build; the
+   * SdRootAggregate (the -R default) and the exact-SD build; the
    * on-demand McCormick separator that also read it is deleted.  Indices
    * are this model's columns.
    */

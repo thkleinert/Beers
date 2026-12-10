@@ -14,7 +14,7 @@ over the original KKT columns; no `z` column reaches the MIP search.
 
 `-R` now means exactly one thing — **root aggregation**: nothing is built
 into `model_` pre-presolve; `setup_sd_aggregate_root_template` installs the
-mapped SD template as pure bookkeeping, and `HighsSdRootAggregate` rebuilds
+mapped SD template as pure bookkeeping, and `SdRootAggregate` rebuilds
 the z-block in PRESOLVED space at the MIP root.  The order there
 ([sd_architecture.md](sd_architecture.md#the-order-at-the-root)): the
 regime corners are derived and the first root LP is solved with them; at

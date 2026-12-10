@@ -30,7 +30,7 @@ namespace mip {
 // The EF's block rows (BlockRow::index, HighsInt) go to the LP interface's
 // addRows unconverted.
 static_assert(std::is_same<LpIndex, HighsInt>::value,
-              "HighsSdRootAggregate passes HighsInt index arrays as LpIndex");
+              "SdRootAggregate passes HighsInt index arrays as LpIndex");
 
 namespace {
 
