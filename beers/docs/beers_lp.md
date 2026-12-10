@@ -995,16 +995,17 @@ stages:
    and the corner row (100 / 0.78125 and 102.4 / 0.800000008) make every
    basis holding both numerically singular; the corner row's
    feasibility, a margin of 6 on 1e10, is decided by which of the two
-   carries the equation. On the seeds where the vertex picks the wrong
-   one, the factor replaced the same column by the corner row's logical
-   at refactors, the wrong signs that followed started the auxiliary
-   dual phase 1 (the LP has more than 10000 rows), and that phase 1 put
-   the column back: seed 0 alternated 47 times and declined after 30796
-   pivots (the first LP of the block: 152 / 37676 / 38084 / 60 / 58259
-   iterations, 0.2-34 s, at seeds 1 / 0 / 2 / 3 / 4). After the
+   carries the equation. Measured on the dense form (ports base
+   d9b59f07b3, 2026-12-10): on the seeds where the vertex picks the wrong
+   one, the factor replaces the same column by the corner row's logical
+   at refactors, the wrong signs that follow start the auxiliary dual
+   phase 1 (the LP has more than 10000 rows), and that phase 1 puts the
+   column back; seed 0 alternates 47 times and declines after 30796
+   pivots. The first LP of the block takes 152 / 37676 / 38084 / 60 /
+   58259 iterations, 0.2-34 s, at seeds 1 / 0 / 2 / 3 / 4. With the
    cancellation the presolve keeps 8522 rows and the reduced LP takes
    1016-1061 iterations, 0.24-0.25 s, at seeds 0-4, with no clean-up
-   pivot (2026-12-10).
+   pivot.
 2. **Reduced LP.** An engine of its own (not the workspace) solves the
    reduced LP from the slack basis in the standalone configuration: the
    certified infeasibility rule, the standalone recoveries and the
