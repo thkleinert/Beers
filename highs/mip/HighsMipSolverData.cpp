@@ -6424,6 +6424,18 @@ HighsLpRelaxation::Status HighsMipSolverData::evaluateRootLp(
       status = getLp().getStatus();
 
     if (status == HighsLpRelaxation::Status::kInfeasible) {
+      // An infeasible root LP that the incumbent satisfies is no proof (a
+      // scaling solver can declare a row of tiny coefficients infeasible
+      // that holds within the tolerance): the root keeps its bound, so the
+      // run cannot end Optimal or Infeasible from this prune.
+      if (incumbentContradictsLpInfeasible(getLp())) {
+        highsLogUser(mipsolver.options_mip_->log_options,
+                     HighsLogType::kWarning,
+                     "The root LP is infeasible, but the incumbent satisfies "
+                     "it: the root is closed with its bound %g kept\n",
+                     lower_bound + mipsolver.model_->offset_);
+        noteUnsolvedNode(lower_bound);
+      }
       updateLowerBound(std::min(kHighsInf, upper_bound));
       pruned_treeweight = 1.0;
       num_nodes += 1;
@@ -6474,6 +6486,31 @@ HighsLpRelaxation::Status HighsMipSolverData::evaluateRootLp(
 
     if (getDomain().getChangedCols().empty()) return status;
   } while (true);
+}
+
+bool HighsMipSolverData::incumbentContradictsLpInfeasible(
+    const HighsLpRelaxation& lp) const {
+  if (incumbent.empty() || lp.currentLpStatus() != LpStatus::kInfeasible)
+    return false;
+  const HighsInt num_col = lp.numCols();
+  if (static_cast<HighsInt>(incumbent.size()) != num_col) return false;
+  for (HighsInt col = 0; col < num_col; ++col)
+    if (incumbent[col] < lp.colLower(col, getDomain()) - feastol ||
+        incumbent[col] > lp.colUpper(col, getDomain()) + feastol)
+      return false;
+  for (HighsInt row = 0; row < lp.numRows(); ++row) {
+    HighsInt len;
+    const HighsInt* inds;
+    const double* vals;
+    lp.getRow(row, len, inds, vals);
+    HighsCDouble activity = 0.0;
+    for (HighsInt k = 0; k < len; ++k)
+      activity += static_cast<HighsCDouble>(incumbent[inds[k]]) * vals[k];
+    if (double(activity) < lp.rowLower(row) - feastol ||
+        double(activity) > lp.rowUpper(row) + feastol)
+      return false;
+  }
+  return true;
 }
 
 static void clockOff(HighsProfiling* profiling) {

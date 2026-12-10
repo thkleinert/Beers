@@ -1363,6 +1363,9 @@ struct HighsMipSolverData {
   bool rootSeparationRound(HighsMipWorker& worker, HighsSeparation& sepa,
                            HighsInt& ncuts, HighsLpRelaxation::Status& status);
   HighsLpRelaxation::Status evaluateRootLp(HighsMipWorker& worker);
+  // The LP reports its rows and column bounds infeasible (not an objective
+  // cutoff), and the incumbent satisfies each of them within feastol.
+  bool incumbentContradictsLpInfeasible(const HighsLpRelaxation& lp) const;
 
   void evaluateRootNode(HighsMipWorker& worker);
   // Install sd_first_lp_basis (extended by any later rows as basic) on the

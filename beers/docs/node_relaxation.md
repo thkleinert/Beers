@@ -129,7 +129,10 @@ implementation the search stays correct through these rules:
   with every pair and integer column fixed is closed then, and its bound stays in the
   global lower bound, so an exhausted tree ends `Unknown` unless the incumbent is within
   the optimality limit of that bound. A heuristic search closes such a node without keeping
-  its bound.
+  its bound. The root LP follows the same rule when it reports its rows and column bounds
+  infeasible (not an objective cutoff) while the incumbent satisfies every one of them
+  within the feasibility tolerance: the verdict contradicts an accepted point, so the root is
+  closed with its bound kept and the run ends `Unknown` instead of `Optimal`.
 - **Cutoff-conditional verdicts.** `BranchingDuals::kPruneBoundExceeding` closes the node as
   bound-exceeding, never as infeasible and never with a conflict. Return it only when your
   lambda system is the exact dual-completion system of the subtree under the local bounds
