@@ -21,6 +21,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- Presolve commits the upper bounds it derives on follower duals without an outward margin, so no fixing, substitution or derived bound can carry a margin into the strong-duality root block; the record of margined bounds and the unmargined fix values are removed.
 - Website: Bar staff drops the Tasters section (benchmark runs and reference machine).
 - The website build checks its exit-code and flag tables against the solver's source, and `beers --help` names the time limit's default (3600 s).
 - Website: links that leave the site open in a new tab.
