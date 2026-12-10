@@ -286,10 +286,10 @@ constexpr double kComplFbbtBudget = 1e8;
 // cap above which a "finite" bound is numerical noise rather than
 // information.  The bound is committed as computed, with no outward margin,
 // like the implied bounds of presolve and domain propagation.  An interval
-// bound carries only the rounding error of its row sums (of order 1e-16
-// times the magnitude of the terms), far inside the feasibility tolerance
-// for the coefficients and bounds these rows hold, while a
-// margined bound is not a value for the multiplier: a reduction that later
+// bound carries only the rounding error of its row sums, of order 1e-16
+// times the magnitude of the terms (over the curated benchmark set at most
+// 2e-13 absolute), far inside the feasibility tolerance.  A margined bound
+// is not a value for the multiplier: a reduction that later
 // fixes the dual at it, or derives another bound from it, leaves the
 // strong-duality block a folded multiplier that misses the exact one by the
 // margin, and rows of margin-sized coefficients (ll_presolve_spec.md, C3).

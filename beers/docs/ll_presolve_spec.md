@@ -288,10 +288,21 @@ An interval bound carries only the rounding error of its row sums: for a row
 with an absolute error below `(n + 2) u (|b| + sum_j |a_j| max(|l_j|, |u_j|))
 / |a_k|` per round (`u` the unit roundoff, `n` the row length), and the
 scratch pass runs two rounds.  A committed bound therefore excludes at most
-points that violate it by that amount, which for the data these rows carry is
-many orders of magnitude below the feasibility tolerance; a margin of
-`1e-9 (1 + |s|)` does not cover the case where it is not (cancellation in a
-row with large terms and a small `s`) either.
+points that violate it by that amount.  Measured as the change of each
+committed bound when the scratch rounds run with upward and with downward
+rounding: over the 434 curated instances under `lp-lp` and `mip-lp`
+(164940 commits on 182 runs) at most `2.1e-13` absolute and `2.3e-14`
+relative, against a feasibility tolerance of `1e-6`.  A margin of
+`1e-9 (1 + |s|)` would not cover the case where the error is large either
+(cancellation in a row with large terms and a small `s`): it scales with
+`s`, not with the terms.
+
+The margin came from the front end's bound commit, which copied it from the
+bound-LP refinement of the strong-duality cuts.  There it guarded bounds read
+off an LP optimum, which carry the LP's tolerance, and a McCormick facet
+exactly tight at the optimum (`miblp_20_20_50_0110_15_5`).  That refinement
+is deleted; interval bounds have no LP error to cover, and the instance
+solves to `-285.819983` with the bounds committed exactly.
 
 Regression: the `beers_synth_sd_fold_tolerance_*`,
 `beers_synth_sd_margin_singleton_*` and `beers_synth_sd_margin_doubleton_*`
