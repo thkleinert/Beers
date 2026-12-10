@@ -4073,8 +4073,12 @@ bool HighsDomain::propagateComplementarity() {
     // the model is at rest; inside presolve the member row is rewritten
     // (fixed-column shifts, substitutions, scaling) and bound_val keeps its
     // registration value, so probing and enumeration would test the
-    // residual against a bound the row no longer has.  A row-active pin
-    // moves the opposite side only, so the side read here is never a pin.
+    // residual against a bound the row no longer has.  Assumption: a row
+    // carries one pair (the pipeline drops ranged rows), so a row-active pin
+    // moves only the side opposite to the one read here.  A row with pairs on
+    // both sides would read the other pair's pin as its reference bound
+    // after that pin; its pair would then look resolved and lose a
+    // deduction, which weakens propagation but is not unsound.
     const double bv = pair.at_upper ? row_upper_[row] : row_lower_[row];
     if (bv == kHighsInf || bv == -kHighsInf) return;
     // Resolved when the node has pinned the row active AT this pair's

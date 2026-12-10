@@ -4579,11 +4579,12 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
           // Read every column's bounds, as used for the row's activity
           // bounds, before the first column is removed or substituted.  Both
           // unlink the column's nonzeros, which resets the implied bounds
-          // derived from every row the column appears in; when this row or
-          // another row of the column was the source of a later column's
-          // implied bound, reading that bound inside the loop would see the
-          // weaker column bound (or an infinite one) instead of the bound
-          // that made the activity bounds meet the right-hand side.
+          // derived from the column's OTHER rows (getImplVarLower/Upper(row,
+          // .) never use a bound derived from this row itself).  When such a
+          // row was the source of a later column's implied bound, reading
+          // that bound inside the loop would see the weaker column bound (or
+          // an infinite one) instead of the bound that made the activity
+          // bounds meet the right-hand side.
           std::vector<std::pair<double, double>> probingBounds;
           probingBounds.reserve(rowpositions.size());
           for (HighsInt rowiter : rowpositions) {
