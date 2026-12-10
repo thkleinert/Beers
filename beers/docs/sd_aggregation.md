@@ -280,14 +280,21 @@ row's derivative in the multiplier (`beta_p`, the base form's coefficient on
 `lambda_p`, is the `-b_p` of the dual objective).  Where the exact identity
 cancels, the folded row keeps coefficients and a side of size `1e-9`, and
 domain propagation divides by them: on small binary-leader instances a
-`1e-8` violation turned into whole-unit bound changes, a wrong `Optimal`
+`1e-8` violation turns into whole-unit bound changes, a wrong `Optimal`
 or a wrong `Infeasible`.
 
-The remap therefore pays `tol * max(1, |c|) * max |d_p|` on the side for
-every folded multiplier, `tol` being the presolve's primal feasibility
-tolerance and the box of `d_p` the presolved box intersected with the stored
-expr box.  A folded multiplier whose `d_p` has no finite box cannot be paid
-for, and the template is disabled (`folded-multiplier-unbounded-derivative`).
+The remap therefore pays `tol * max |d_p|` on the side for every folded
+multiplier, `tol` being the presolve's primal feasibility tolerance and the
+box of `d_p` the presolved box intersected with the stored expr box.  A
+forcing row fixes only when its activity meets its side within
+`tol / dynamism`, so `|c - c*| <= tol / max |a|`, at most `tol` for a
+stationarity row with a coefficient of magnitude 1 or more.  A folded
+multiplier whose `d_p` has no finite box cannot be paid for, and the
+template is disabled (`folded-multiplier-unbounded-derivative`).
+The payment is of the order of the tolerance, and an optimum where the
+strong-duality row binds can use it: on a panel of 9000 small random
+instances, three end within `3e-6` relative of the exact optimum instead of
+on it.
 Regression: the `beers_synth_sd_fold_tolerance_*` ctest cases.
 
 ### Zero-link templates are templates too (delivery guard)

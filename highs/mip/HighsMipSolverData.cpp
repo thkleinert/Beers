@@ -7796,13 +7796,12 @@ struct SdTemplateRemapper {
   HighsInt links_expr_folded = 0;
   bool usable = false;
 
-  // A folded multiplier: the constant c that lambda (or a merged zeta)
-  // recovers to, and the presolved-space form of the row's derivative in
-  // that multiplier, d = expr + beta (the link's expr, plus beta, the base
+  // A folded multiplier: the presolved-space form of the row's derivative
+  // in the constant c that lambda (or a merged zeta) recovers to,
+  // d = expr + beta (the link's expr, plus beta, the base
   // form's own coefficient on the multiplier: the -b_p of the dual
   // objective).  publish() pays for the tolerance of c over the box of d.
   struct FoldedMultiplier {
-    double value;
     std::vector<HighsInt> index;
     std::vector<HighsCDouble> coef;
     HighsCDouble shift;
@@ -7816,11 +7815,10 @@ struct SdTemplateRemapper {
       if (src.base_index[k] == col) beta += src.base_value[k];
     return beta;
   }
-  void recordFold(double value, const std::vector<HighsInt>& index,
+  void recordFold(const std::vector<HighsInt>& index,
                   const std::vector<HighsCDouble>& coef, HighsCDouble shift,
                   double expr_lb, double expr_ub, HighsCDouble beta) {
     FoldedMultiplier f;
-    f.value = value;
     f.index = index;
     f.coef = coef;
     f.shift = shift + beta;
@@ -8141,7 +8139,7 @@ void SdTemplateRemapper::mapRowChannel() {
               base_acc[m.expr_index[k]] +=
                   HighsCDouble(di.zconst) * m.expr_value[k];
             base_cst += HighsCDouble(di.zconst) * cstm;
-            recordFold(di.zconst, m.expr_index, m.expr_value, cstm,
+            recordFold(m.expr_index, m.expr_value, cstm,
                        L_p.expr_lb, L_p.expr_ub, baseCoefficientOn(L_p.u_col));
             links_folded += 2;
           }
@@ -8259,7 +8257,7 @@ void SdTemplateRemapper::mapRowChannel() {
           base_acc[out_lk.expr_index[k]] +=
               HighsCDouble(ue.constant) * out_lk.expr_value[k];
         base_cst += HighsCDouble(ue.constant) * cst;
-        recordFold(ue.constant, out_lk.expr_index, out_lk.expr_value, cst,
+        recordFold(out_lk.expr_index, out_lk.expr_value, cst,
                    lk.expr_lb, lk.expr_ub, baseCoefficientOn(lk.u_col));
         ++links_folded;
       }
@@ -8408,8 +8406,11 @@ void SdTemplateRemapper::publish(HighsLp::HighsSdTemplate& dst,
     // into coefficients of that size which cancel nothing, and a row whose
     // coefficients are all of that size is a row domain propagation
     // divides by: a 1e-8 violation becomes a bound change of whole units.
-    // So the side pays |c - c*| <= tol * max(1, |c|) over the box of d;
-    // a d without a finite box cannot be paid for and fails closed.
+    // A forcing row fixes only when its activity meets the side within
+    // tol / dynamism, so |c - c*| * |a_lambda| <= tol / dynamism and
+    // |c - c*| <= tol / max|a| <= tol for a row with a coefficient of
+    // magnitude at least 1.  The side pays tol over the box of d; a d
+    // without a finite box cannot be paid for and fails closed.
     for (const FoldedMultiplier& f : folded) {
       HighsBoxInterval box(f.shift);
       for (size_t k = 0; k < f.index.size(); ++k)
@@ -8424,9 +8425,7 @@ void SdTemplateRemapper::publish(HighsLp::HighsSdTemplate& dst,
         fail.col = -1;
         return;
       }
-      const double delta =
-          fold_tolerance * std::max(1.0, std::fabs(f.value));
-      side -= HighsCDouble(delta) * d_max;
+      side -= HighsCDouble(fold_tolerance) * d_max;
     }
     for (const auto& t : base_acc) {
       // Same rule as transformForm: keep every nonzero.
