@@ -1,0 +1,31 @@
+# Renames of Beers-owned names, applied by
+#   python3 beers/tools/standalone_split.py names
+# to every tracked text file outside third_party/highs/ (see the names
+# command of standalone_split.py for the row kinds).  A branch that still
+# has the old names runs the command, commits, and then merges the renamed
+# base.
+#
+# kind	old	new	flags
+# Beers files with a HiGHS-style prefix.
+file	beers/mip/HighsAuxiliarySolve.h	beers/mip/AuxiliarySolve.h
+file	beers/mip/HighsComplementarityBranching.cpp	beers/mip/ComplementarityBranching.cpp
+file	beers/mip/HighsComplementarityBranching.h	beers/mip/ComplementarityBranching.h
+file	beers/mip/HighsComplementarityCuts.cpp	beers/mip/ComplementarityCuts.cpp
+file	beers/mip/HighsComplementarityCuts.h	beers/mip/ComplementarityCuts.h
+file	beers/mip/HighsLambdaCleanup.cpp	beers/mip/LambdaCleanup.cpp
+file	beers/mip/HighsLambdaCleanup.h	beers/mip/LambdaCleanup.h
+file	beers/mip/HighsLambdaCleanupTrace.cpp	beers/mip/LambdaCleanupTrace.cpp
+file	beers/mip/HighsLambdaCleanupTrace.h	beers/mip/LambdaCleanupTrace.h
+file	beers/mip/HighsLambdaProbe.cpp	beers/mip/LambdaProbe.cpp
+file	beers/mip/HighsLambdaProbe.h	beers/mip/LambdaProbe.h
+file	beers/mip/HighsMipHeuristicHook.h	beers/mip/MipHeuristicHook.h
+file	beers/mip/HighsRootPrimal.cpp	beers/mip/RootPrimal.cpp
+file	beers/mip/HighsSdCapBoundCuts.cpp	beers/mip/SdCapBoundCuts.cpp
+file	beers/mip/HighsSdCapBoundCuts.h	beers/mip/SdCapBoundCuts.h
+file	beers/mip/HighsSdRootAggregate.cpp	beers/mip/SdRootAggregate.cpp
+file	beers/mip/HighsSdRootAggregate.h	beers/mip/SdRootAggregate.h
+file	beers/mip/HighsTreeSearchDriver.cpp	beers/mip/TreeSearchDriver.cpp
+file	beers/mip/HighsTreeSearchDriver.h	beers/mip/TreeSearchDriver.h
+file	beers/util/HighsMemoryProbe.h	beers/util/MemoryProbe.h
+file	beers/data/highs_model_ops.h	beers/data/model_ops.h
+file	beers/data/highs_model_ops.cpp	beers/data/model_ops.cpp
