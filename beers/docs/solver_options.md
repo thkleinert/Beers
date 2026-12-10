@@ -552,7 +552,6 @@ for `HBS_PADM_NODE` says that node PADM runs at every 50th evaluated open
 node, and that another frequency is set through the C++ API
 (`Options::padm_node_freq`).
 
-<!-- rename-to-beers: off -->
 **Old prefixes.** Until the rename to Beers (2026-11) the solver's
 environment variables were `HBS_*`, the MIP layer's own ones
 `HIGHS_COMPL_*` and `HIGHS_USERSOL_NODE_FREQ`, and PADM's two
@@ -567,7 +566,6 @@ read; use the solver option ..."; a name in this list, "was removed"; any
 other, "no longer read: environment variables now use the prefix BEERS_;
 X would be BEERS_Y" (`retired_environment_error`,
 `renamed_environment_name` in `beers/core/feature_controls.cpp`).
-<!-- rename-to-beers: on -->
 
 ## `BEERS_*` environment variables (solver wrapper, `beers/`)
 
