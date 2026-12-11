@@ -24,7 +24,6 @@
 
 #include "beers/data/env_flag.hpp"
 #include "io/Filereader.h"
-#include "io/LoadOptions.h"
 #include "ipm/IpxWrapper.h"
 #include "lp_data/HighsCallbackStruct.h"
 #include "lp_data/HighsInfoDebug.h"

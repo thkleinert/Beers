@@ -72,7 +72,6 @@ check/instances/25fv47.mps	third_party/highs/check/instances/25fv47.mps	vendored
 check/instances/3015.mps	third_party/highs/check/instances/3015.mps	vendored	V	check/instances/3015.mps	mv
 check/instances/3359.mps	third_party/highs/check/instances/3359.mps	vendored	A	-	mv
 check/instances/80bau3b.mps	third_party/highs/check/instances/80bau3b.mps	vendored	V	check/instances/80bau3b.mps	mv
-check/instances/WithInf.set	third_party/highs/check/instances/WithInf.set	vendored	V	check/instances/WithInf.set	mv
 check/instances/adlittle.mps	third_party/highs/check/instances/adlittle.mps	vendored	V	check/instances/adlittle.mps	mv
 check/instances/afiro.mps	third_party/highs/check/instances/afiro.mps	vendored	V	check/instances/afiro.mps	mv
 check/instances/atwood0.mps	third_party/highs/check/instances/atwood0.mps	vendored	V	check/instances/atwood0.mps	mv
@@ -165,7 +164,6 @@ check/instances/vol1.mps	third_party/highs/check/instances/vol1.mps	vendored	V	c
 check/instances/warnings.mps	third_party/highs/check/instances/warnings.mps	vendored	V	check/instances/warnings.mps	mv
 check/instances/woodinfe.mps	third_party/highs/check/instances/woodinfe.mps	vendored	V	check/instances/woodinfe.mps	mv
 check/matrix_multiplication.hpp	third_party/highs/check/matrix_multiplication.hpp	vendored	V	check/matrix_multiplication.hpp	mv
-check/sample_options_file	third_party/highs/check/sample_options_file	vendored	V	check/sample_options_file	mv
 examples/CMakeLists.txt	third_party/highs/examples/CMakeLists.txt	vendored	P	examples/CMakeLists.txt	mv
 examples/call_highs_from_cpp.cpp	third_party/highs/examples/call_highs_from_cpp.cpp	vendored	V	examples/call_highs_from_cpp.cpp	mv
 extern/README.md	third_party/highs/extern/README.md	vendored	P	extern/README.md	mv
@@ -192,8 +190,6 @@ highs/io/HMpsFF.cpp	third_party/highs/highs/io/HMpsFF.cpp	vendored	P	highs/io/HM
 highs/io/HMpsFF.h	third_party/highs/highs/io/HMpsFF.h	vendored	P	highs/io/HMpsFF.h	mv
 highs/io/HighsIO.cpp	third_party/highs/highs/io/HighsIO.cpp	vendored	P	highs/io/HighsIO.cpp	mv
 highs/io/HighsIO.h	third_party/highs/highs/io/HighsIO.h	vendored	P	highs/io/HighsIO.h	mv
-highs/io/LoadOptions.cpp	third_party/highs/highs/io/LoadOptions.cpp	vendored	V	highs/io/LoadOptions.cpp	mv
-highs/io/LoadOptions.h	third_party/highs/highs/io/LoadOptions.h	vendored	V	highs/io/LoadOptions.h	mv
 highs/io/filereaderlp/LICENSE	third_party/highs/highs/io/filereaderlp/LICENSE	vendored	V	highs/io/filereaderlp/LICENSE	mv
 highs/io/filereaderlp/builder.hpp	third_party/highs/highs/io/filereaderlp/builder.hpp	vendored	V	highs/io/filereaderlp/builder.hpp	mv
 highs/io/filereaderlp/def.hpp	third_party/highs/highs/io/filereaderlp/def.hpp	vendored	V	highs/io/filereaderlp/def.hpp	mv

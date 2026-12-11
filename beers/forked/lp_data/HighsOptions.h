@@ -235,32 +235,6 @@ OptionStatus getLocalOptionType(
 
 void resetLocalOptions(std::vector<OptionRecord*>& option_records);
 
-HighsStatus writeOptionsToFile(
-    FILE* file, const HighsLogOptions& report_log_options,
-    const std::vector<OptionRecord*>& option_records,
-    const bool report_only_deviations = false,
-    const HighsFileType file_type = HighsFileType::kFull);
-void reportOptions(FILE* file, const HighsLogOptions& report_log_options,
-                   const std::vector<OptionRecord*>& option_records,
-                   const bool report_only_deviations = false,
-                   const HighsFileType file_type = HighsFileType::kFull);
-void reportOption(FILE* file, const HighsLogOptions& report_log_options,
-                  const OptionRecordBool& option,
-                  const bool report_only_deviations,
-                  const HighsFileType file_type);
-void reportOption(FILE* file, const HighsLogOptions& report_log_options,
-                  const OptionRecordInt& option,
-                  const bool report_only_deviations,
-                  const HighsFileType file_type);
-void reportOption(FILE* file, const HighsLogOptions& report_log_options,
-                  const OptionRecordDouble& option,
-                  const bool report_only_deviations,
-                  const HighsFileType file_type);
-void reportOption(FILE* file, const HighsLogOptions& report_log_options,
-                  const OptionRecordString& option,
-                  const bool report_only_deviations,
-                  const HighsFileType file_type);
-
 const string kHighsRunLogFile = "Highs.log";
 
 const string kSimplexString = "simplex";
@@ -279,7 +253,6 @@ const string kParallelString = "parallel";
 const string kThreadsString = "threads";
 const string kRunCrossoverString = "run_crossover";
 const string kTimeLimitString = "time_limit";
-const string kOptionsFileString = "options_file";
 const string kRandomSeedString = "random_seed";
 const string kWriteSolutionFileString = "solution_file";
 const string kVersionString = "version";

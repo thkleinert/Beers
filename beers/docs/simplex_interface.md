@@ -662,7 +662,7 @@ The object builds its simplex solver from `bilevel_simplex_solver`:
 `highs` builds `HighsSimplex` over its `ekk_instance_`, `beers-lp` (the
 default) builds a `BeersSimplex` through the registered factory. It does so
 at construction and after every option change (`setOptionValue`,
-`passOptions`, `readOptions`, `resetOptions` all end in
+`passOptions`, `resetOptions` all end in
 `optionChangeAction`, which calls `selectSimplexSolver`); when the value
 selects the implementation it already has, nothing happens (one string
 compare). On a switch the current implementation first exports what it

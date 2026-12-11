@@ -20,7 +20,6 @@
 #include <sstream>
 
 #include "io/Filereader.h"
-#include "io/LoadOptions.h"
 #include "ipm/IpxWrapper.h"
 #include "beers/data/env_flag.hpp"
 #include "lp_data/HighsCallbackStruct.h"
@@ -218,23 +217,6 @@ HighsStatus Highs::setOptionValue(const std::string& option,
   return HighsStatus::kError;
 }
 
-HighsStatus Highs::readOptions(const std::string& filename) {
-  if (filename.size() <= 0) {
-    highsLogUser(options_.log_options, HighsLogType::kWarning,
-                 "Empty file name so not reading options\n");
-    return HighsStatus::kWarning;
-  }
-  HighsLogOptions report_log_options = options_.log_options;
-  switch (loadOptionsFromFile(report_log_options, options_, filename)) {
-    case HighsLoadOptionsStatus::kError:
-    case HighsLoadOptionsStatus::kEmpty:
-      return HighsStatus::kError;
-    default:
-      break;
-  }
-  return optionChangeAction();
-}
-
 HighsStatus Highs::passOptions(const HighsOptions& options) {
   if (passLocalOptions(options_.log_options, options, options_) ==
       OptionStatus::kOk)
@@ -245,31 +227,6 @@ HighsStatus Highs::passOptions(const HighsOptions& options) {
 HighsStatus Highs::resetOptions() {
   resetLocalOptions(options_.records);
   return optionChangeAction();
-}
-
-HighsStatus Highs::writeOptions(const std::string& filename,
-                                const bool report_only_deviations) {
-  this->logHeader();
-  HighsStatus return_status = HighsStatus::kOk;
-  FILE* file;
-  HighsFileType file_type;
-  return_status = interpretCallStatus(
-      options_.log_options,
-      openWriteFile(filename, "writeOptions", file, file_type), return_status,
-      "openWriteFile");
-  if (return_status == HighsStatus::kError) return return_status;
-  if (filename == "") file_type = HighsFileType::kMinimal;
-  // Report to user that options are being written to a file
-  if (filename != "")
-    highsLogUser(options_.log_options, HighsLogType::kInfo,
-                 "Writing the option values to %s\n", filename.c_str());
-  return_status = interpretCallStatus(
-      options_.log_options,
-      writeOptionsToFile(file, options_.log_options, options_.records,
-                         report_only_deviations, file_type),
-      return_status, "writeOptionsToFile");
-  if (file != stdout) fclose(file);
-  return return_status;
 }
 
 // HighsStatus Highs::getOptionType(const char* option, HighsOptionType* type)

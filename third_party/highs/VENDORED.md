@@ -81,7 +81,7 @@ path.  The exceptions, kept by the check:
 | `check/TestLpSolvers.cpp` | 2 | 142 | removed the PDLP and HiPO checks (those solver names are rejected) and the standard-form LP tests; removed the basis file options from highs-files-lp |
 | `check/TestMain.cpp` | 30 | 5 | test runner pins the simplex solver and can select the Beers LP engine |
 | `check/TestMipSolver.cpp` | 7 | 47 | removed the PDLP and HiPO cases and the mip_ipm_solver option checks |
-| `check/TestOptions.cpp` | 2 | 8 | removed the PDLP and HiPO option tests |
+| `check/TestOptions.cpp` | 2 | 95 | removed the PDLP and HiPO option tests; removed the options file cases (definitions-md, inf-value-options, incomplete-options-file-line) and the options file load and writes of internal-options and highs-options |
 | `check/TestPresolve.cpp` | 0 | 2 | removed a commented-out call of getPresolveOrigRowsIndex |
 | `check/TestPresolveRules.cpp` | 2 | 5 | removed the HiPDLP solve of the presolve-rules loop |
 | `check/TestRays.cpp` | 0 | 50 | removed the infeasible-QP ray test |
@@ -251,9 +251,9 @@ Files of v1.15.1 under `highs/`, `check/`, `extern/` and `examples/` that the fo
 
 | directory | files |
 |---|---:|
-| `check/` | 20 |
+| `check/` | 21 |
 | `check/hipo_test_option_files/` | 1 |
-| `check/instances/` | 14 |
+| `check/instances/` | 15 |
 | `examples/` | 20 |
 | `extern/` | 8 |
 | `extern/amd/` | 17 |
@@ -263,6 +263,7 @@ Files of v1.15.1 under `highs/`, `check/`, `extern/` and `examples/` that the fo
 | `extern/rcm/` | 3 |
 | `highs/` | 7 |
 | `highs/interfaces/` | 4 |
+| `highs/io/` | 2 |
 | `highs/ipm/basiclu/` | 7 |
 | `highs/ipm/hipo/` | 67 |
 | `highs/ipm/ipx/` | 2 |

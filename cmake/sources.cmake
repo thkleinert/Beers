@@ -149,7 +149,6 @@ set(highs_sources
     ../third_party/highs/highs/io/HighsIO.cpp
     ../third_party/highs/highs/io/HMpsFF.cpp
     ../third_party/highs/highs/io/HMPSIO.cpp
-    ../third_party/highs/highs/io/LoadOptions.cpp
     ../third_party/highs/highs/io/filereaderlp/reader.cpp
     ../third_party/highs/highs/ipm/IpxWrapper.cpp
     ../beers/forked/lp_data/BeersSimplexSolver.cpp
@@ -332,7 +331,6 @@ set(highs_headers
     ../third_party/highs/highs/io/HighsIO.h
     ../third_party/highs/highs/io/HMpsFF.h
     ../third_party/highs/highs/io/HMPSIO.h
-    ../third_party/highs/highs/io/LoadOptions.h
     ../third_party/highs/highs/io/filereaderlp/builder.hpp
     ../third_party/highs/highs/io/filereaderlp/def.hpp
     ../third_party/highs/highs/io/filereaderlp/model.hpp
