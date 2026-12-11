@@ -334,6 +334,30 @@ double HighsNodeQueue::performBounding(double upper_limit) {
   return double(treeweight);
 }
 
+int64_t HighsNodeQueue::placeNode(double lower_bound, double estimate,
+                                  HighsInt depth, LpStartTag&& start,
+                                  HighsInt stackSize) {
+  int64_t pos;
+
+  assert(estimate != kHighsInf);
+
+  if (freeslots.empty()) {
+    pos = nodes.size();
+    nodes.emplace_back(lower_bound, estimate, depth, stackSize);
+  } else {
+    pos = freeslots.top();
+    freeslots.pop();
+    nodes[pos] = OpenNode(lower_bound, estimate, depth, stackSize);
+  }
+
+  nodes[pos].start = std::move(start);
+  assert(nodes[pos].lower_bound == lower_bound);
+  assert(nodes[pos].estimate == estimate);
+  assert(nodes[pos].depth == depth);
+  if (nodePath_.size() < nodes.size()) nodePath_.resize(nodes.size());
+  return pos;
+}
+
 double HighsNodeQueue::emplaceNode(std::vector<HighsDomainChange>&& domchgs,
                                    std::vector<HighsInt>&& branchPositions,
                                    double lower_bound, double estimate,
@@ -441,16 +465,4 @@ void HighsNodeQueue::clear() {
   (*this).rowSideLast_.clear();
   (*this).checkRef_.clear();
   publishTally();
-}
-
-HighsNodeQueue::~HighsNodeQueue() {
-  static const bool stats = std::getenv("BEERS_NODE_STACK_STATS") != nullptr;
-  if (!stats || numNodes() == 0) return;
-  const double bytes = heapBytes();
-  std::fprintf(stderr,
-               "BEERS_NODE_STACK_STATS open=%lld stored=%lld segments=%lld "
-               "heap=%.1f MiB per_open=%.2f KiB\n",
-               (long long)numNodes(), (long long)numDomchgs,
-               (long long)numSegs_, bytes / 1048576.0,
-               bytes / 1024.0 / double(numNodes()));
 }

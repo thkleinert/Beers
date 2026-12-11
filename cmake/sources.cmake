@@ -222,7 +222,6 @@ set(highs_sources
     ../beers/forked/mip/HighsMipSolver.cpp
     ../beers/forked/mip/HighsMipSolverData.cpp
     ../beers/forked/mip/HighsMipWorker.cpp
-    ../beers/mip/MipWorkerMembers.cpp
     ../beers/mip/TreeSearchDriver.cpp
     ../third_party/highs/highs/mip/HighsModkSeparator.cpp
     ../beers/forked/mip/HighsNodeQueue.cpp
