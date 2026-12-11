@@ -28,7 +28,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 ### Changed
 
 - On the upstream ports branch, the member functions written for Beers of
-  the forked node queue, search, worker, separation and debug solution move
+  the forked node queue, search, separation and debug solution move
   to `beers/mip/*Members.cpp`, so the forked files hold the upstream
   members; every solve is unchanged (#406).
 - On the upstream ports branch, presolve finds the complementarity pairs of
