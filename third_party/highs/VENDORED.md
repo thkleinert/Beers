@@ -76,15 +76,17 @@ path.  The exceptions, kept by the check:
 | `check/TestHighsModel.cpp` | 3 | 1 | test expects an error for quadratic objectives since the QP solver is removed |
 | `check/TestHighsVersion.cpp` | 0 | 9 | removed the checks of the compilation date and of the third-party notice |
 | `check/TestIO.cpp` | 0 | 5 | removed a commented-out log callback line |
+| `check/TestInfo.cpp` | 0 | 26 | removed info-md and the info file writes of highs-info |
 | `check/TestIpm.cpp` | 4 | 26 | removed the PDLP and HiPO solves of the infeasibility test |
 | `check/TestIpx.cpp` | 1 | 0 | IPX test sets an unlimited time limit |
 | `check/TestLpSolvers.cpp` | 2 | 142 | removed the PDLP and HiPO checks (those solver names are rejected) and the standard-form LP tests; removed the basis file options from highs-files-lp |
 | `check/TestMain.cpp` | 30 | 5 | test runner pins the simplex solver and can select the Beers LP engine |
-| `check/TestMipSolver.cpp` | 7 | 47 | removed the PDLP and HiPO cases and the mip_ipm_solver option checks |
+| `check/TestMipSolver.cpp` | 7 | 48 | removed the PDLP and HiPO cases and the mip_ipm_solver option checks; removed a dev_run info write |
 | `check/TestOptions.cpp` | 2 | 95 | removed the PDLP and HiPO option tests; removed the options file cases (definitions-md, inf-value-options, incomplete-options-file-line) and the options file load and writes of internal-options and highs-options |
 | `check/TestPresolve.cpp` | 0 | 2 | removed a commented-out call of getPresolveOrigRowsIndex |
 | `check/TestPresolveRules.cpp` | 2 | 5 | removed the HiPDLP solve of the presolve-rules loop |
 | `check/TestRays.cpp` | 0 | 50 | removed the infeasible-QP ray test |
+| `check/TestRunData.cpp` | 0 | 27 | removed run-data-md and the run data file writes of highs-run-data |
 | `check/TestSpecialLps.cpp` | 2 | 21 | removed HiPO and PDLP cases from special LP tests |
 | `check/TestUserScale.cpp` | 0 | 59 | removed the QP user-scale tests |
 | `examples/CMakeLists.txt` | 8 | 14 | builds the Beers user-heuristic example; removed the C and Python example builds |
@@ -93,8 +95,8 @@ path.  The exceptions, kept by the check:
 | `highs/HighsRun.md` | 6 | 26 | describes the run actions without the removed `highs` executable, IIS writing and multiple objectives |
 | `highs/io/HMpsFF.cpp` | 108 | 80 | speedup of the free-format MPS reader; reads the clock only every 1024th timeout check; removed allZeroed (no caller); removed the comment stripping behind a switch fixed to false |
 | `highs/io/HMpsFF.h` | 3 | 5 | speedup of the free-format MPS reader: clock-read counter member; removed allZeroed (no caller) and the declaration of parseFile, which has no definition; removed mps_comment_chars, read only by that stripping |
-| `highs/io/HighsIO.cpp` | 3 | 23 | removed external-API and BLAS banner; plain third-party notice line; removed highsReportLogOptions (no caller) |
-| `highs/io/HighsIO.h` | 0 | 2 | removed highsReportLogOptions (no caller) |
+| `highs/io/HighsIO.cpp` | 3 | 54 | removed external-API and BLAS banner; plain third-party notice line; removed highsReportLogOptions (no caller); removed highsInsertMdEscapes and highsInsertMdId, used only by the removed Markdown writers of options, info and run data |
+| `highs/io/HighsIO.h` | 0 | 4 | removed highsReportLogOptions (no caller); removed highsInsertMdEscapes and highsInsertMdId |
 | `highs/ipm/IpxWrapper.cpp` | 10 | 406 | removed the HiPO wrapper; records the IPX centring status; 1.16 port: free-row index bound check and slack columns on the reduced row indices |
 | `highs/ipm/IpxWrapper.h` | 0 | 26 | removed the HiPO wrapper declarations |
 | `highs/ipm/basiclu/basiclu.h` | 10 | 5 | equal to v1.16.0 (port); removed the includes of basiclu_solve_sparse and of the object solve and update functions (no caller) |
@@ -133,8 +135,8 @@ path.  The exceptions, kept by the check:
 | `highs/lp_data/HStruct.h` | 0 | 38 | removed RefactorInfo, HotStart and HighsLinearObjective (refactor reuse, hot start, multiple objectives); removed HighsLpMods::isClear (no caller); removed HighsIllConditioning and its record |
 | `highs/lp_data/HighsCallback.cpp` | 37 | 0 | resets the Beers callback fields; trySolution through the user-solution certifier; a cloned solver keeps the host's simplex solver |
 | `highs/lp_data/HighsCallback.h` | 96 | 1 | Beers callback fields: MIP solution query origins for dives and root rounds, the heuristic hook, synthetic ticks, the alternative root point, effective bounds, node depth, user-solution certification |
-| `highs/lp_data/HighsInfo.cpp` | 2 | 0 | IPM centring status info field |
-| `highs/lp_data/HighsInfo.h` | 8 | 1 | IPM centring status info record; initialises valid flag |
+| `highs/lp_data/HighsInfo.cpp` | 2 | 72 | IPM centring status info field; removed writeInfoToFile and reportInfo (the info file writer) |
+| `highs/lp_data/HighsInfo.h` | 8 | 17 | IPM centring status info record; initialises valid flag; removed writeInfoToFile and reportInfo (the info file writer) |
 | `highs/lp_data/HighsInfoDebug.cpp` | 1 | 0 | handles the memory-stop model status |
 | `highs/lp_data/HighsLp.cpp` | 3 | 15 | bilevel pair data counted in emptiness and cleared with the LP; removed HighsLpMods::isClear (no caller) |
 | `highs/lp_data/HighsLpSolverObject.h` | 13 | 2 | solver object carries the Beers simplex solver, the solve kind and the IPM basis clean-up flag |
@@ -142,6 +144,8 @@ path.  The exceptions, kept by the check:
 | `highs/lp_data/HighsLpUtils.h` | 0 | 16 | removed analyseLp; removed getLpCosts, getLpColBounds and getLpMatrixCoefficient (no caller); removed removeRowsOfCountOne; removed readBasisFile |
 | `highs/lp_data/HighsModelUtils.cpp` | 5 | 104 | memory-stop model status text and return status; removed analyseModelBounds; removed checkedVarHighsNonbasicStatus (no caller) |
 | `highs/lp_data/HighsModelUtils.h` | 0 | 8 | removed analyseModelBounds; removed checkedVarHighsNonbasicStatus (no caller) |
+| `highs/lp_data/HighsRunData.cpp` | 0 | 83 | removed writeRunDataToFile and reportRunData (the run data file writer) |
+| `highs/lp_data/HighsRunData.h` | 0 | 18 | removed writeRunDataToFile and reportRunData (the run data file writer) |
 | `highs/lp_data/HighsSolution.cpp` | 6 | 107 | removed the PDLP wording of the solution checks; IPX may solve fewer rows than the LP (assert); formSimplexLpBasisAndFactor lives with the built-in simplex adapter (HighsSimplex.cpp); removed lpNoBasisKktCheck (no caller); removed the KKT report behind the switch printf_kkt, fixed to false |
 | `highs/lp_data/HighsSolution.h` | 0 | 4 | removed lpNoBasisKktCheck (no caller) |
 | `highs/lp_data/HighsSolve.cpp` | 22 | 101 | removed the PDLP and HiPO dispatch; simplex solves go through the object's simplex solver with a solve kind; the IPM clean-up honours the object's clean-up flag |

@@ -340,27 +340,6 @@ HighsStatus Highs::getRunDataValue(const std::string& run_data,
   }
 }
 
-HighsStatus Highs::writeRunData(const std::string& filename) const {
-  HighsStatus return_status = HighsStatus::kOk;
-  FILE* file;
-  HighsFileType file_type;
-  return_status = interpretCallStatus(
-      options_.log_options,
-      openWriteFile(filename, "writeRunData", file, file_type), return_status,
-      "openWriteFile");
-  if (return_status == HighsStatus::kError) return return_status;
-  // Report to user that options are being written to a file
-  if (filename != "")
-    highsLogUser(options_.log_options, HighsLogType::kInfo,
-                 "Writing the run_data values to %s\n", filename.c_str());
-  return_status = interpretCallStatus(
-      options_.log_options,
-      writeRunDataToFile(file, run_data_.valid, run_data_.records, file_type),
-      return_status, "writeRunDataToFile");
-  if (file != stdout) fclose(file);
-  return return_status;
-}
-
 HighsStatus Highs::getInfoValue(const std::string& info,
                                 HighsInt& value) const {
   InfoStatus status = getLocalInfoValue(options_.log_options, info, info_.valid,
@@ -406,27 +385,6 @@ HighsStatus Highs::getInfoValue(const std::string& info, double& value) const {
   } else {
     return HighsStatus::kError;
   }
-}
-
-HighsStatus Highs::writeInfo(const std::string& filename) const {
-  HighsStatus return_status = HighsStatus::kOk;
-  FILE* file;
-  HighsFileType file_type;
-  return_status =
-      interpretCallStatus(options_.log_options,
-                          openWriteFile(filename, "writeInfo", file, file_type),
-                          return_status, "openWriteFile");
-  if (return_status == HighsStatus::kError) return return_status;
-  // Report to user that options are being written to a file
-  if (filename != "")
-    highsLogUser(options_.log_options, HighsLogType::kInfo,
-                 "Writing the info values to %s\n", filename.c_str());
-  return_status = interpretCallStatus(
-      options_.log_options,
-      writeInfoToFile(file, info_.valid, info_.records, file_type),
-      return_status, "writeInfoToFile");
-  if (file != stdout) fclose(file);
-  return return_status;
 }
 
 /**

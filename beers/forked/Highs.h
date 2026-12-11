@@ -539,13 +539,6 @@ class Highs {
                              HighsRunDataType& type) const;
 
   /**
-   * @brief Write run data values to a file, with the extension ".html"
-   * producing HTML, otherwise using the standard format used to read
-   * options from a file.
-   */
-  HighsStatus writeRunData(const std::string& filename = "") const;
-
-  /**
    * @brief Get a const reference to the internal info values.
    */
   const HighsInfo& getInfo() const { return info_; }
@@ -564,13 +557,6 @@ class Highs {
   HighsStatus getInfoValue(const std::string& info, double& value) const;
 
   HighsStatus getInfoType(const std::string& info, HighsInfoType& type) const;
-
-  /**
-   * @brief Write info values to a file, with the extension ".html"
-   * producing HTML, otherwise using the standard format used to read
-   * options from a file.
-   */
-  HighsStatus writeInfo(const std::string& filename = "") const;
 
   /**
    * @brief Get the size of HighsInt
