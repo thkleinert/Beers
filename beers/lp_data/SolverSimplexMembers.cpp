@@ -34,7 +34,6 @@
 #include "mip/HighsMipSolver.h"
 #include "model/HighsHessianUtils.h"
 #include "parallel/HighsParallel.h"
-#include "presolve/ICrashX.h"
 #include "simplex/HSimplex.h"
 #include "simplex/HSimplexDebug.h"
 #include "util/HighsSort.h"

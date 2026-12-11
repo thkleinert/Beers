@@ -65,7 +65,7 @@ path.  The exceptions, kept by the check:
 |---|---:|---:|---|
 | `README.md` | 15 | 212 | retitled with a note that it describes upstream HiGHS, not Beers; badges, Meson and Nix builds, the `highs` executable and the Python, C, C# and Fortran interface sections removed |
 | `THIRD_PARTY_NOTICES.md` | 0 | 50 | removed the notices of AMD, CLI11, METIS and RCM, which the tree does not contain |
-| `check/CMakeLists.txt` | 80 | 400 | the Beers LP conformance run of unit_tests, a working directory of its own for it and for unit_tests_all, its pthread link under LTO, the LP agreement tests and beers/check; removed the instance tests, the Fortran and C API tests and the GPU PDLP branch; removed TestRanging and TestModelProperties with the ranging and ill-conditioning analysis |
+| `check/CMakeLists.txt` | 80 | 401 | the Beers LP conformance run of unit_tests, a working directory of its own for it and for unit_tests_all, its pthread link under LTO, the LP agreement tests and beers/check; removed the instance tests, the Fortran and C API tests and the GPU PDLP branch; removed TestRanging and TestModelProperties with the ranging and ill-conditioning analysis; removed TestCrossover with Highs::crossover |
 | `check/SpecialLps.h` | 0 | 10 | removed blendingMaxLp, used only by the removed ranging test |
 | `check/TestCallbacks.cpp` | 0 | 11 | removed the HiPO case of the interrupt callback test |
 | `check/TestFilereader.cpp` | 0 | 27 | removed the matrix-hessian-image case with the PBM image writer it tested |
@@ -118,12 +118,12 @@ path.  The exceptions, kept by the check:
 | `highs/ipm/ipx/ipm.cc` | 4 | 2 | 1.16 port: IPX claims infeasible or unbounded only with a large primal or dual residual |
 | `highs/ipm/ipx/iterate.cc` | 1 | 1 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/kkt_solver_basis.cc` | 10 | 0 | equal to v1.16.0 (port) |
-| `highs/ipm/ipx/lp_solver.cc` | 0 | 178 | removed LoadIPMStartingPoint with MakeIPMStartingPointValid, GetParameters, GetIterate, GetBasis, GetKKTMatrix and SymbolicInvert, which only the removed C interface called |
-| `highs/ipm/ipx/lp_solver.h` | 2 | 79 | removed LoadIPMStartingPoint, GetParameters, GetIterate, GetBasis, GetKKTMatrix and SymbolicInvert, which only the removed C interface called |
+| `highs/ipm/ipx/lp_solver.cc` | 0 | 244 | removed LoadIPMStartingPoint with MakeIPMStartingPointValid, GetParameters, GetIterate, GetBasis, GetKKTMatrix and SymbolicInvert, which only the removed C interface called; removed CrossoverFromStartingPoint, which only Highs::crossover called |
+| `highs/ipm/ipx/lp_solver.h` | 2 | 93 | removed LoadIPMStartingPoint, GetParameters, GetIterate, GetBasis, GetKKTMatrix and SymbolicInvert, which only the removed C interface called; removed CrossoverFromStartingPoint, which only Highs::crossover called |
 | `highs/ipm/ipx/lu_update.cc` | 8 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/lu_update.h` | 4 | 0 | equal to v1.16.0 (port) |
-| `highs/ipm/ipx/model.cc` | 0 | 163 | removed PresolveIPMStartingPoint, DualizeIPMStartingPoint and the point scaling only they used (the starting-point loader is removed) |
-| `highs/ipm/ipx/model.h` | 0 | 43 | removed PresolveIPMStartingPoint, DualizeIPMStartingPoint and the point scaling only they used (the starting-point loader is removed) |
+| `highs/ipm/ipx/model.cc` | 0 | 259 | removed PresolveIPMStartingPoint and PresolveStartingPoint with the point scaling and dualization only they used (their callers are removed) |
+| `highs/ipm/ipx/model.h` | 0 | 60 | removed PresolveIPMStartingPoint and PresolveStartingPoint with the point scaling and dualization only they used (their callers are removed) |
 | `highs/ipm/ipx/splitted_normal_matrix.cc` | 63 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/splitted_normal_matrix.h` | 8 | 2 | equal to v1.16.0 (port) |
 | `highs/lp_data/HConst.h` | 19 | 92 | kHighsInvMacheps, centring status enum, memory-stop model status; removed the PDLP, HiPO, QP, IIS, refactor-pivot and model-analysis constants; removed the analysis-level bits for solver time, NLA time, MIP data and presolve time, which nothing reads; removed kRangingValueToStringTolerance |
@@ -183,7 +183,6 @@ path.  The exceptions, kept by the check:
 | `highs/presolve/HPresolveAnalysis.h` | 0 | 1 | removed the declaration of presolveReductionTypeToString, which has no definition |
 | `highs/presolve/HighsSymmetry.cpp` | 54 | 4 | symmetry detection counts its work and stops on a stop check (empty result, stacks unwound); orbitope branching column on raw-pointer bounds |
 | `highs/presolve/HighsSymmetry.h` | 29 | 17 | stop-check callback and raw-pointer bounds for symmetry detection; removed the component getters and the declaration of isomorphicToFirstLeave, which has no definition |
-| `highs/presolve/ICrashX.cpp` | 1 | 0 | crash passes the options time limit |
 | `highs/presolve/PresolveComponent.cpp` | 4 | 7 | matrix edit limit and count; removed unused dual negation |
 | `highs/presolve/PresolveComponent.h` | 4 | 2 | matrix edit counters; removed unused dual negation |
 | `highs/simplex/HEkk.cpp` | 53 | 518 | work counters for the deterministic work clock (factor build ticks, price scan work); removed the row-extension option, the refactor-info hot start, the primal phase-1 dual store, the simplex analysis records and the algorithm argument of isBadBasisChange; an added row's basis status may be nonbasic (assert); removed clearEkkControlInfo, clearEkkNlaInfo and setNlaPointersForTrans (no caller); removed the simplex and factor timers, the hand-set debug reports (solve, time, basis, iteration, dual and proof reports), the DSE and rank-deficiency checks behind switches fixed to false, and debugReportInitialBasis; removed unscaleSimplex, used only by the ranging; removed the iterative refinement of the proof row behind a switch fixed to false and the dual-feasibility debug flag of setBasis (kDebugMipNodeDualFeasible, fixed to false) |
@@ -249,7 +248,7 @@ Files of v1.15.1 under `highs/`, `check/`, `extern/` and `examples/` that the fo
 
 | directory | files |
 |---|---:|
-| `check/` | 19 |
+| `check/` | 20 |
 | `check/hipo_test_option_files/` | 1 |
 | `check/instances/` | 14 |
 | `examples/` | 20 |
@@ -269,7 +268,7 @@ Files of v1.15.1 under `highs/`, `check/`, `extern/` and `examples/` that the fo
 | `highs/pdlp/` | 5 |
 | `highs/pdlp/cupdlp/` | 30 |
 | `highs/pdlp/hipdlp/` | 15 |
-| `highs/presolve/` | 4 |
+| `highs/presolve/` | 6 |
 | `highs/qpsolver/` | 34 |
 | `highs/simplex/` | 1 |
 | `highs/test_kkt/` | 4 |

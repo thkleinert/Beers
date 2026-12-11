@@ -31,7 +31,6 @@
 #include "mip/HighsMipSolver.h"
 #include "model/HighsHessianUtils.h"
 #include "parallel/HighsParallel.h"
-#include "presolve/ICrashX.h"
 #include "simplex/HSimplex.h"
 #include "simplex/HSimplexDebug.h"
 #include "util/HighsSort.h"
@@ -4737,34 +4736,6 @@ void Highs::reportSolvedLpQpStats() {
     highsLogUser(log_options, HighsLogType::kInfo,
                  "HiGHS run time      : %13.2f\n", run_time);
   }
-}
-
-HighsStatus Highs::crossover(const HighsSolution& user_solution) {
-  materialiseSimplexAnswer(kBeersSimplexPartAll);
-  HighsStatus return_status = HighsStatus::kOk;
-  HighsLogOptions& log_options = options_.log_options;
-  HighsLp& lp = model_.lp_;
-  if (lp.isMip()) {
-    highsLogUser(log_options, HighsLogType::kError,
-                 "Cannot apply crossover to solve MIP\n");
-    return_status = HighsStatus::kError;
-  } else if (model_.isQp()) {
-    highsLogUser(log_options, HighsLogType::kError,
-                 "Cannot apply crossover to solve QP\n");
-    return_status = HighsStatus::kError;
-  } else {
-    clearSolver();
-    solution_ = user_solution;
-    // Use IPX crossover to try to form a basic solution
-    return_status = callCrossover(options_, model_.lp_, basis_, solution_,
-                                  model_status_, info_, callback_);
-    if (return_status == HighsStatus::kError) return return_status;
-    // Get the objective and any KKT failures
-    info_.objective_function_value =
-        model_.lp_.objectiveValue(solution_.col_value);
-    getLpKktFailures(options_, model_.lp_, solution_, basis_, info_);
-  }
-  return returnFromHighs(return_status);
 }
 
 HighsStatus Highs::openLogFile(const std::string& log_file) {

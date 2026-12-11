@@ -290,7 +290,6 @@ set(highs_sources
     ../beers/presolve/ComplementarityPresolve.cpp
     ../third_party/highs/highs/presolve/HPresolveAnalysis.cpp
     ../third_party/highs/highs/presolve/HPresolveTest.cpp
-    ../third_party/highs/highs/presolve/ICrashX.cpp
     ../third_party/highs/highs/presolve/PresolveComponent.cpp
     ../third_party/highs/highs/simplex/HEkk.cpp
     ../third_party/highs/highs/simplex/HEkkControl.cpp
@@ -476,7 +475,6 @@ set(highs_headers
     ../third_party/highs/highs/presolve/HighsSymmetry.h
     ../beers/forked/presolve/HPresolve.h
     ../third_party/highs/highs/presolve/HPresolveAnalysis.h
-    ../third_party/highs/highs/presolve/ICrashX.h
     ../third_party/highs/highs/presolve/PresolveComponent.h
     ../third_party/highs/highs/simplex/HApp.h
     ../third_party/highs/highs/simplex/HEkk.h

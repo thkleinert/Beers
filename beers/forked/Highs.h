@@ -1432,13 +1432,6 @@ class Highs {
   void reportProfiling() const;
 
   /**
-   * @brief Run IPX crossover from a given HighsSolution instance and,
-   * if successful, set the internal HighsBasis and HighsSolution
-   * instance
-   */
-  HighsStatus crossover(const HighsSolution& user_solution);
-
-  /**
    * @brief Open a named log file
    */
   HighsStatus openLogFile(const std::string& log_file = "");
