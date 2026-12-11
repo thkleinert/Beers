@@ -27,6 +27,33 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- On the upstream ports branch, the member functions written for Beers of
+  the forked node queue, search, separation and debug solution move
+  to `beers/mip/*Members.cpp`, so the forked files hold the upstream
+  members; every solve is unchanged (#406).
+- On the upstream ports branch, the member functions written for Beers of
+  the forked `HighsMipSolverData` move to `beers/mip/MipSolverDataProbe.cpp`,
+  `MipSolverDataRemap.cpp` and `MipSolverDataMembers.cpp`, and the pair value
+  and branching-point types of its header become `beers::mip` types; every
+  solve is unchanged (#407).
+- On the upstream ports branch, the member functions written for Beers of
+  the forked `HighsMipSolver` and `HighsDomain` move to
+  `beers/mip/MipSolverMembers.cpp` and `beers/mip/DomainMembers.cpp`; every
+  solve is unchanged (#408).
+- On the upstream ports branch, the member functions written for Beers of
+  the forked `HighsLpRelaxation` move to `beers/mip/LpRelaxationMembers.cpp`,
+  `LpRelaxationFace.cpp` and `LpRelaxationRootRace.cpp`; every solve is
+  unchanged (#409).
+- On the upstream ports branch, the member functions written for Beers of
+  the forked `HPresolve` and `HighsPostsolveStack` move to
+  `beers/presolve/ComplementarityPresolve.cpp` and `PostsolveAffineMap.cpp`,
+  with the presolve timing they share in `beers/presolve/PresolveTiming.h`;
+  every solve is unchanged (#410).
+- On the upstream ports branch, the member functions written for Beers of
+  the forked solver object `Highs` move to
+  `beers/lp_data/SolverSimplexMembers.cpp` and `SolverBilevelMembers.cpp`,
+  with the annotation remap of a deletion from the forked
+  `HighsInterface.cpp`; every solve is unchanged (#411).
 - On the upstream ports branch, presolve finds the complementarity pairs of
   an empty member column through a column index instead of scanning every
   pair, with identical reductions: presolve of `neos-873061_0_100` takes
