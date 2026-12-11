@@ -75,7 +75,7 @@ path.  The exceptions, kept by the check:
 | `check/TestHighsHash.cpp` | 39 | 0 | test case for hash tree common-element search with 16-bit hash collisions |
 | `check/TestHighsModel.cpp` | 3 | 1 | test expects an error for quadratic objectives since the QP solver is removed |
 | `check/TestHighsVersion.cpp` | 0 | 9 | removed the checks of the compilation date and of the third-party notice |
-| `check/TestIO.cpp` | 0 | 5 | removed a commented-out log callback line |
+| `check/TestIO.cpp` | 2 | 7 | removed a commented-out log callback line; console-file-callback-log opens and closes its log file through the option log_file instead of Highs::openLogFile |
 | `check/TestInfo.cpp` | 0 | 26 | removed info-md and the info file writes of highs-info |
 | `check/TestIpm.cpp` | 4 | 26 | removed the PDLP and HiPO solves of the infeasibility test |
 | `check/TestIpx.cpp` | 1 | 0 | IPX test sets an unlimited time limit |

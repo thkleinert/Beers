@@ -4586,11 +4586,6 @@ void Highs::reportSolvedLpQpStats() {
   }
 }
 
-HighsStatus Highs::openLogFile(const std::string& log_file) {
-  highsOpenLogFile(options_.log_options, options_.records, log_file);
-  return HighsStatus::kOk;
-}
-
 HighsStatus Highs::closeLogFile() {
   // Work with a copy of the pointer for brevity
   FILE* log_stream = this->options_.log_options.log_stream;

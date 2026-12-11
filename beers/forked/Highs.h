@@ -1390,11 +1390,6 @@ class Highs {
   void reportProfiling() const;
 
   /**
-   * @brief Open a named log file
-   */
-  HighsStatus openLogFile(const std::string& log_file = "");
-
-  /**
    * @brief Close any open log file
    */
   HighsStatus closeLogFile();

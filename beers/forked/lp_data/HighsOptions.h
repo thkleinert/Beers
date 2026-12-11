@@ -235,8 +235,6 @@ OptionStatus getLocalOptionType(
 
 void resetLocalOptions(std::vector<OptionRecord*>& option_records);
 
-const string kHighsRunLogFile = "Highs.log";
-
 const string kSimplexString = "simplex";
 const string kIpmString = "ipm";
 const string kIpxString = "ipx";
