@@ -225,6 +225,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- Beers LP shifts the wrong signs that follow a basis repair instead of
+  starting dual phase 1, which pivoted the removed column back into the
+  singular basis and alternated with the next repair; on the root LP of
+  `core2536-691_0_100` this alternation cost up to 58 000 iterations (#361).
 - The serial root probe pass does not start a second pass when one of its
   LPs finds an improving solution. The nested pass re-solved the probe LP
   inside the outer pass's re-solve, which then read a released solution
