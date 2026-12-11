@@ -5,11 +5,13 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of Highs written for Beers: the choice of the simplex solver of
-// the object, its solution vectors, basis tags and kept starts, the crossed
-// bounds of its last solve, and the re-solve path with its request and
-// answer.  The forked beers/forked/lp_data/Highs.cpp keeps the upstream
-// members.
+// Members of Highs written for Beers: the simplex solver's class and shared
+// data, its solution vectors, basis tags and kept starts, the crossed bounds
+// of its last solve, and the re-solve path with its request and answer.  The
+// forked beers/forked/lp_data/Highs.cpp keeps the upstream members and
+// selectSimplexSolver, the one place outside the simplex interface that
+// constructs a simplex solver on ekk_instance_ (test
+// beers_simplex_interface_access).
 #include "Highs.h"
 
 #include <algorithm>
@@ -36,47 +38,6 @@
 #include "simplex/HSimplex.h"
 #include "simplex/HSimplexDebug.h"
 #include "util/HighsSort.h"
-
-void Highs::selectSimplexSolver() {
-  const BeersSimplexFactory factory = beersSimplexFactory();
-  const SimplexKind want = !beers::core::beers_lp_selected(options_)
-                               ? SimplexKind::kBuiltin
-                           : factory ? SimplexKind::kEngine
-                                     : SimplexKind::kUnregistered;
-  if (simplex_ && want == simplex_kind_) return;
-  // Never under a running call of the current one (a user callback
-  // changing the option): the next solve entry rebuilds
-  if (simplex_busy_) return;
-  double before[3] = {0, 0, 0};
-  if (simplex_) {
-    materialiseSimplexAnswer(kBeersSimplexPartAll);
-    before[0] = cumulativeSyntheticTick();
-    before[1] = cumulativeBuildSyntheticTick();
-    before[2] = cumulativeScanWork();
-    simplex_->clear();
-  }
-  switch (want) {
-    case SimplexKind::kEngine:
-      simplex_.reset(factory());
-      break;
-    case SimplexKind::kUnregistered:
-      simplex_.reset(new BeersSimplexUnregistered(ekk_instance_));
-      break;
-    default:
-      simplex_.reset(new HighsSimplex(ekk_instance_));
-      break;
-  }
-  // The work counters continue where the previous solver left them
-  simplex_tick_base_[0] = before[0] - simplex_->cumulativeSyntheticTick();
-  simplex_tick_base_[1] = before[1] - simplex_->cumulativeBuildSyntheticTick();
-  simplex_tick_base_[2] = before[2] - simplex_->cumulativeScanWork();
-  simplex_kind_ = want;
-  simplexScansStale();
-  simplex_->bind(BeersSimplexObject{*this, model_.lp_, options_, model_status_,
-                                    solution_, basis_, simplex_pending_,
-                                    cumulative_presolve_work_});
-  simplex_->setClass(simplex_class_);
-}
 
 void Highs::setSimplexClass(const BeersSimplexClass& cls) {
   if (cls == simplex_class_) return;
