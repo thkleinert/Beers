@@ -81,7 +81,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | **Strong duality (SD)** | |
 | `dual_bound_provider.h` | Generic interface the SD machinery queries for dual bounds. |
 | `gated_network_structure.h` | Structural fingerprint detecting the "gated network" shape (network interdiction), which unlocks the capacity-bound cuts. |
-| `strategy_cuts.h` | Strategy-value root cuts for that gated-network structure. |
+| `strategy_cuts.h` | Strategy-value root cuts for that gated-network structure (`bilevel_strategy_value_cuts`, off by default). |
 | **Heuristics** | |
 | `kkt_heuristics.h` | Orchestration behind the solver-driven heuristic hook: the engine chain and its budget, node re-fires, candidate injection and certification, reporting. See [`docs/heuristics.md`](docs/heuristics.md). |
 | `bilevel_greedy.h` | Follower-response heuristic. For a fixed leader `x`, solve the true follower LP; `(x, y(x))` is bilevel feasible *by construction*. |
@@ -128,7 +128,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 > `padm_heuristic.cpp` returns `"(c) Martin Schmidt, Thomas Kleinert"` as its citation
 > string. He is credited in 22 files in this tree in total — `padm/` and much of `data/`,
 > including `instance_loader`, `model_builder`, `solution_handler` and the container types.
-> `AUTHORS` lists only upstream's five authors; see `../UPSTREAM_DIFF.md`.
+> `AUTHORS` and `LICENSE.txt` name him with Thomas Kleinert and Henri Lefebvre.
 
 ---
 
@@ -147,6 +147,7 @@ looking for it, it is here:
 | **Cuts** | `beers/mip/HighsComplementarityCuts`, `HighsSdCapBoundCuts`, `HighsSdRootAggregate`, `HighsCutSafety`, `HighsCutSense` |
 | **Node relaxation** of the tree search (what solves a node; how to plug in your own) | `beers/node/` — see [`docs/node_relaxation.md`](docs/node_relaxation.md) |
 | **Dual degeneracy** | `beers/mip/HighsLambdaCleanup.{h,cpp}` |
+| **MIP-layer primal heuristics** (complementarity RINS, the guessed-cutoff sub-MIP, the candidate one-opt) | `beers/mip/HighsRootPrimal.cpp` — see [`docs/heuristics.md`](docs/heuristics.md) |
 | **Pair remapping across presolve** | `highs/mip/HighsMipSolverData.cpp` — `remap*` |
 | **LP / simplex groundwork** | see [`docs/lp_groundwork.md`](docs/lp_groundwork.md) |
 | **LPs on their solver objects** (every LP of the MIP and bilevel layers) | `beers/lp_iface/` — `BeersObjectLp` (the per-solve recipe: set-up and restore, refusals, status mapping, work clocks, checked loads and adds, basis in the tree's form, the engine's factory registration), `LpSolverTypes.h` (the neutral request, result and basis types, request hints), `LpRequestDump` (the `BEERS_LP_DUMP` request dumps, replayed by `beers/check/BeersLpReplay.cpp`, [`docs/lp_request_dump.md`](docs/lp_request_dump.md)); see [`docs/simplex_interface.md`](docs/simplex_interface.md#lps-on-their-solver-objects) |
@@ -166,6 +167,7 @@ briefs, plans and records of removed code are in [`docs/internal/`](docs/interna
 |---|---|
 | [`solver_options.md`](docs/solver_options.md) | Every CLI flag, solver option and environment variable, with defaults and measured evidence |
 | [`measured_negatives.md`](docs/measured_negatives.md) | **What has already been tried and measured worse, inert, or unsound** — plus the measurement methodology that keeps a sweep from producing a false conclusion |
+| [`random_bilevel_check.md`](docs/random_bilevel_check.md) | Small random instances against an exact brute force: the tool, its reference, the suite panel in ctest and the release panel |
 
 **Specifications and contracts** — normative; changing the code means changing these.
 
@@ -208,7 +210,7 @@ briefs, plans and records of removed code are in [`docs/internal/`](docs/interna
 | [`compl_probe.md`](docs/compl_probe.md) | The root complementarity probe: budgets, scan order, and the decisions behind its defaults |
 | [`lambda_probe_propagation.md`](docs/lambda_probe_propagation.md) | Where the lambda-side probe spends its propagation time, and the trajectory-identical shortcuts it takes |
 | [`lambda_cleanup.md`](docs/lambda_cleanup.md) | Canonical duals for branching: the clean-up LP of the default node relaxation |
-| [`restart_policy.md`](docs/restart_policy.md) | When the search restarts: pure-pair models only after a large tree improvement, and why |
+| [`restart_policy.md`](docs/restart_policy.md) | When the search restarts: after a large incumbent improvement, on pair models with integer columns only when the better incumbent's cutoff decides something, and why |
 | [`parallel_tree_search.md`](docs/parallel_tree_search.md) | The parallel tree at `-j >= 2`: workers, queues, and which models keep the serial tree |
 | [`determinism.md`](docs/determinism.md) | Reproducibility: work budgets in simplex ticks, and what can still change a trajectory |
 
@@ -294,8 +296,9 @@ Tests live in [`check`](check), every case named `beers_*`:
 - **Leader rows never enter a follower certificate** (the regime rule). Leader variable
   *boxes* are admissible; leader *rows* are not.
 - **Configuration is solver options, plus environment variables for diagnostics.** Every
-  feature switch is a solver option (`-o bilevel_*=...`, about fifty); about eighty `BEERS_*`
-  environment variables remain, for diagnostics, test hooks and the determinism controls.
+  feature switch is a solver option (`-o bilevel_*=...`, 55 of them); the solver reads 85
+  `BEERS_*` environment variables: 65 diagnostics, 14 settings (among them the determinism
+  controls), 4 test hooks and 2 that it sets for itself.
   Both are documented in `solver_options.md`. An unknown option name stops the run with an
   error, but a misspelled environment variable is silently ignored, so check its spelling
   against the doc when it appears to do nothing.

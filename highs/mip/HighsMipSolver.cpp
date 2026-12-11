@@ -131,8 +131,7 @@ void HighsMipSolver::reportRunBanner() {
   std::cout << '\n';
 
   // Full effective configuration: the feature controls (options), then the
-  // remaining environment parameters (value with a trailing '*' if set, else
-  // the default).
+  // tree and cut settings.
   {
     std::cout << "[config] features";
     for (const auto& c : beers::core::feature_controls())
@@ -140,13 +139,7 @@ void HighsMipSolver::reportRunBanner() {
                 << beers::core::feature_control_value(*options_mip_, c);
     std::cout << "\n";
   }
-  auto ev = [](const char* n, const char* def) -> std::string {
-    const char* v = std::getenv(n);
-    return v ? std::string(v) + "*" : std::string(def);
-  };
   std::cout << "[config] max-workers=" << getNumTreeWorkers() << "\n";
-  std::cout << "[config] cut-detector window=" << ev("BEERS_CUTUSE_WINDOW", "50")
-            << " minfrac=" << ev("BEERS_CUTUSE_MINFRAC", "0.15") << "\n";
   std::cout << "[config] cuts compl="
             << beers::core::compl_cuts_enabled(*options_mip_)
             << " root="
@@ -527,6 +520,12 @@ void HighsMipSolver::run() {
   if (modelstatus_ == HighsModelStatus::kNotset &&
       timer_.read() >= options_mip_->time_limit)
     modelstatus_ = HighsModelStatus::kTimeLimit;
+  // A sub-MIP whose tree has stopped (tree_stop, which presolve polls too)
+  // ends here with the status its next limit check would give, without the
+  // setup and root on the model a stopped presolve leaves.
+  if (modelstatus_ == HighsModelStatus::kNotset && tree_stop &&
+      tree_stop->load(std::memory_order_relaxed))
+    modelstatus_ = HighsModelStatus::kInterrupt;
 
   if (modelstatus_ != HighsModelStatus::kNotset) {
     // Presolve settled it: no root block will open, so nothing else would
@@ -1036,8 +1035,8 @@ if (pair_model && modelstatus_ == HighsModelStatus::kOptimal &&
     !search_incumbent && !feasible)
   modelstatus_ = HighsModelStatus::kNotset;
 
-// A node the tree closed without an LP answer (HighsSearch::branch,
-// bilevel_simplex_solver=beers-lp): an exhausted tree proves neither
+// A node the tree closed without an LP answer (HighsSearch::branch, a node
+// with every pair and integer column fixed): an exhausted tree proves neither
 // optimality nor infeasibility unless the incumbent is within the
 // optimality limit of that node's bound.
 {
@@ -1603,6 +1602,13 @@ void HighsMipSolver::solvingReport(const std::string& solutionstatus) const {
   }
   row("LP iterations",
       std::to_string((long long unsigned)mipdata_->total_lp_iterations));
+  // The guessed-cutoff sub-MIPs' iterations are not part of the count above
+  // (guessed_cutoff_lp_iterations_); they are reported beside it.
+  if (mipdata_->guessed_cutoff_lp_iterations_)
+    cont("+ " +
+         std::to_string(
+             (long long unsigned)mipdata_->guessed_cutoff_lp_iterations_) +
+         " (guessed-cutoff sub-MIPs)");
   // Preserve ordinary HiGHS reporting; Beers details are verbose-only.
   if (bl && beers::util::beers_verbose()) {
     if (mipdata_->sb_lp_iterations)

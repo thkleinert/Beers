@@ -200,6 +200,13 @@ HighsDomain::ConflictPoolPropagation::ConflictPoolPropagation(
   colLowerWatched_.resize(domain->mipsolver->numCol(), -1);
   colUpperWatched_.resize(domain->mipsolver->numCol(), -1);
   conflictpool_.addPropagationDomain(this);
+  // The pool can already hold conflicts when the domain registers, for
+  // example when the global domain is rebuilt after a restart.  Watch them as
+  // if they had been added after the registration.
+  const std::vector<std::pair<HighsInt, HighsInt>>& ranges =
+      conflictpool_.getConflictRanges();
+  for (HighsInt conflict = 0; conflict != HighsInt(ranges.size()); ++conflict)
+    if (ranges[conflict].first != -1) conflictAdded(conflict);
 }
 
 HighsDomain::ConflictPoolPropagation::ConflictPoolPropagation(
@@ -449,6 +456,14 @@ HighsDomain::CutpoolPropagation::CutpoolPropagation(HighsInt cutpoolindex,
                                                     HighsCutPool& cutpool_)
     : cutpoolindex(cutpoolindex), domain(domain), cutpool(&cutpool_) {
   cutpool->addPropagationDomain(this);
+  // The pool can already hold cuts when the domain registers, for example
+  // when the global domain is rebuilt after presolve returned a restart's cuts
+  // to the pool.  Take them up as if they had been added after the
+  // registration; without that the activity arrays miss them.
+  const HighsDynamicRowMatrix& matrix = cutpool->getMatrix();
+  for (HighsInt cut = 0; cut != matrix.getNumRows(); ++cut)
+    if (matrix.getRowStart(cut) != -1)
+      cutAdded(cut, matrix.columnsLinked(cut));
 }
 
 HighsDomain::CutpoolPropagation::CutpoolPropagation(
@@ -4050,14 +4065,26 @@ bool HighsDomain::propagateComplementarity() {
     if (row < 0 || row >= (HighsInt)row_upper_.size() || lam < 0 ||
         lam >= numCol)
       return;
-    // The pair's stored side and reference bound replace the historic
-    // bound-structure reading (<= -> upper, >= -> lower, ranged skipped):
-    // residual = at_upper ? bound_val - activity : activity - bound_val.
-    const double bv = pair.bound_val;
+    // The pair's stored side replaces the bound-structure reading (<= ->
+    // upper, >= -> lower, ranged skipped): residual = at_upper ? bv -
+    // activity : activity - bv.  The reference bound bv is this domain's own
+    // row bound on that side, the bound its activities and row propagation
+    // are measured against.  The stored pair.bound_val equals it only while
+    // the model is at rest; inside presolve the member row is rewritten
+    // (fixed-column shifts, substitutions, scaling) and bound_val keeps its
+    // registration value, so probing and enumeration would test the
+    // residual against a bound the row no longer has.  Assumption: a row
+    // carries one pair (the pipeline drops ranged rows), so a row-active pin
+    // moves only the side opposite to the one read here.  A row with pairs on
+    // both sides would read the other pair's pin as its reference bound
+    // after that pin; its pair would then look resolved and lose a
+    // deduction, which weakens propagation but is not unsound.
+    const double bv = pair.at_upper ? row_upper_[row] : row_lower_[row];
+    if (bv == kHighsInf || bv == -kHighsInf) return;
     // Resolved when the node has pinned the row active AT this pair's
-    // reference bound (the opposite-side bound moved to bound_val) -- the
-    // per-pair form of the old "node interval collapsed" test, which they
-    // coincide with while rows are one-sided.
+    // reference bound (the opposite-side bound moved to bv) -- the per-pair
+    // form of the "node interval collapsed" test, which they coincide with
+    // while rows are one-sided.
     if (pair.at_upper ? row_lower_[row] >= bv - feastol
                       : row_upper_[row] <= bv + feastol)
       return;
@@ -4334,29 +4361,34 @@ void HighsDomain::tightenCoefficients(HighsInt* inds, double* vals,
     if (vals[i] > 0) {
       if (col_upper_[inds[i]] == kHighsInf) return;
 
-      maxactivity += col_upper_[inds[i]] * vals[i];
+      maxactivity += HighsCDouble(col_upper_[inds[i]]) * vals[i];
     } else {
       if (col_lower_[inds[i]] == -kHighsInf) return;
 
-      maxactivity += col_lower_[inds[i]] * vals[i];
+      maxactivity += HighsCDouble(col_lower_[inds[i]]) * vals[i];
     }
   }
 
   HighsCDouble maxabscoef = maxactivity - rhs;
   if (maxabscoef > mipsolver->mipdata_->feastol) {
+    // An integer column's coefficient may be cut to any magnitude d at or
+    // above maxactivity - rhs, with the side lowered by (|a| - d) times the
+    // bound the term attains its maximum at; d is that difference rounded
+    // up, the side is summed exactly and rounded up once.
+    const double d = highsRoundCutRhs(maxabscoef, HighsCutSense::kLe);
     HighsCDouble upper = rhs;
     HighsInt tightened = 0;
     for (HighsInt i = 0; i != len; ++i) {
       if (mipsolver->isColContinuous(inds[i])) continue;
-      if (vals[i] > maxabscoef) {
-        HighsCDouble delta = vals[i] - maxabscoef;
+      if (vals[i] > d) {
+        HighsCDouble delta = HighsCDouble(vals[i]) - d;
         upper -= delta * col_upper_[inds[i]];
-        vals[i] = double(maxabscoef);
+        vals[i] = d;
         ++tightened;
-      } else if (vals[i] < -maxabscoef) {
-        HighsCDouble delta = -vals[i] - maxabscoef;
+      } else if (vals[i] < -d) {
+        HighsCDouble delta = HighsCDouble(-vals[i]) - d;
         upper += delta * col_lower_[inds[i]];
-        vals[i] = -double(maxabscoef);
+        vals[i] = -d;
         ++tightened;
       }
     }
@@ -4365,7 +4397,7 @@ void HighsDomain::tightenCoefficients(HighsInt* inds, double* vals,
       // printf("tightened %" HIGHSINT_FORMAT " coefficients, rhs changed from
       // %g to %g\n",
       //       tightened, rhs, double(upper));
-      rhs = double(upper);
+      rhs = highsRoundCutRhs(upper, HighsCutSense::kLe);
     }
   }
 }

@@ -309,8 +309,7 @@ Solver::build_reformulation(const Options& options,
         //
         // Skipped when bilevel_sd_exact_row fired: the exact persistent row already
         // supersedes the root aggregation, and combining them produced a
-        // wrong Infeasible verdict.  (rationale + measurements:
-        // docs/internal/sd_lazy_modes.md)
+        // wrong Infeasible verdict.
         if (problem_.sd_exact_mode())
           {
             // Detail behind the "implied-binary leader" line the SD-exact
@@ -348,15 +347,15 @@ void
 Solver::add_root_cuts(const Options& options,
                      std::vector<std::pair<std::string, Real>>& prep_phases)
       {
-        // Strategy-value root cuts: strict structural detection (consensus
-        // interdiction), then a Kelley closure of value-function minorants
-        // -- valid at every bilevel-feasible point.  Unconditional: the
-        // detection is strict and O(nnz), a verified no-op on every
-        // non-matching family (interdiction/general/T).  Where it DOES
-        // match it is the only technique that moves the tree-* root bound
-        // off 0 (0 -> 17.9-19.8; CGLP closure, level-1 RLT, SD/McCormick
-        // and Slater all measured exactly 0).  bilevel_strategy_value_cuts=off exists
-        // only for literature-only comparison arms.
+        // Strategy-value root cuts (bilevel_strategy_value_cuts, default
+        // off): strict structural detection (consensus interdiction), then
+        // a Kelley closure of value-function minorants -- valid at every
+        // bilevel-feasible point.  The detection is strict and O(nnz), a
+        // no-op on every non-matching family.  On the matching
+        // network-interdiction instances (tree-*, rndgraph-*) the
+        // implied-binary detection and the exact strong-duality
+        // row reach about the same root bound after cut separation without these
+        // cuts, and the runs are faster without them (solver_options.md).
         problem_.add_strategy_value_root_cuts(options.time_limit(),
           configured_threads(), std::max(Real(0), options.time_limit() -
             problem_.construction_time() - std::chrono::duration<Real>(
@@ -671,7 +670,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
         // Root aggregation is the ONLY surviving SD cut mechanism.
         // bilevel_sd_exact_row outranks it where its certificate holds, but that is
         // per-instance STATE decided after this banner -- the firing path
-        // prints its own line.  (docs/internal/sd_lazy_modes.md)
+        // prints its own line.
         std::cout << lg::log_row("Strong duality",
                                  resolved.bilevel_sd_root_block
                                      ? (verbose ? "root aggregation (permanent model rows)"

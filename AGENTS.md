@@ -12,10 +12,7 @@ operating procedure. Later explicit user instructions take precedence.
 - [Measured negatives](beers/docs/measured_negatives.md) records
   experiments already tried; read the relevant entry before proposing one.
 - The evaluation repository owns benchmark operations and current baselines.
-  Its local name is `highs-bilevel-evaluation`; on `ssh motherbase` it is
-  `/home/tkleinert/repositories/bilevel-benchmarks`.
-- [Reconciled notes](beers/docs/internal/agent_guidance_reconciliation.md)
-  explains which older instructions were superseded.
+  Host names, checkout locations and machine access live there.
 
 ## Branches and shared work
 
@@ -74,10 +71,17 @@ also needs `mip-lp` validation: the registered end-to-end suite uses `lp-lp`.
 Documentation-only edits need link/content checks, not a solver rebuild or
 a new benchmark.
 
+A performance claim needs an A/B run of one build with only the change
+switched, on a benchmark subset, with wrong answers checked against known
+optima; on noisy trees (pure-pair models) judge on several seeds, not one.
+Record the ratios and the instance set in the pull request
+([CONTRIBUTING.md](CONTRIBUTING.md), "Performance changes").
+
 Before benchmark work, read the evaluation repo's `AGENTS.md` and
-`.agents/skills/curated-benchmark/SKILL.md`. Check load and active processes
-on motherbase. During a timing run, do exploration and builds locally;
-do not launch competing runs or builds on motherbase. At most three
+`.agents/skills/curated-benchmark/SKILL.md`; it names the benchmark host.
+Check load and active processes on the benchmark host. During a timing run,
+do exploration and builds on another machine; do not launch competing runs
+or builds on the benchmark host. At most three
 concurrent single-threaded solver jobs are allowed for timing comparisons.
 Multi-threaded solver experiments require their own matched configuration.
 Never interrupt another tmux pane or kill solvers by a bare-name pattern;

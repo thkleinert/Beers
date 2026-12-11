@@ -6,7 +6,6 @@
 ///         Internalized into the fork from the wrapper repo. The reformulation
 ///         targets the fork-internal Highs directly (no model-interface template,
 ///         no wrapper facade) via the hgs_* helpers in beers/data/highs_model_ops.h.
-///         See docs/internal/bilevel_internalization_plan.md.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -238,7 +237,7 @@ main(int argc, char** argv)
   std::string usage_string = "\nUsage: " + std::string(argv[0])
     + " -i <instance> [options]\n"
       "\n  -i, --instance <path>     instance to solve (required)\n"
-      "  -t, --time-limit <secs>   wall-clock limit\n"
+      "  -t, --time-limit <secs>   wall-clock limit (default 3600)\n"
       "      --memory-limit <GB>   deterministic cap on the open-node storage\n"
       "                            estimate (default: none). Independent of this,\n"
       "                            the solve stops when the memory still available\n"

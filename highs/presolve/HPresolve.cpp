@@ -281,13 +281,18 @@ HighsInt complFbbtRounds() {
 // huge models never pay for it.
 constexpr double kComplFbbtBudget = 1e8;
 
-// Commit hygiene for the finite member upper bounds the scratch pass hands
-// over as HARD bounds (complementarityBoundTighten) -- the policy of the
-// front end's former stationarity FBBT (C3), kept verbatim: an outward
-// relative margin so a bound that cut machinery can meet exactly at the
-// optimum is never razor-tight, and a cap above which a "finite" bound is
-// numerical noise rather than information.
-constexpr double kComplMemberUbMargin = 1e-9;
+// Commit hygiene for the finite dual upper bounds the scratch pass hands
+// over as HARD bounds (complFreeDualUbPass, complementarityBoundTighten): a
+// cap above which a "finite" bound is numerical noise rather than
+// information.  The bound is committed as computed, with no outward margin,
+// like the implied bounds of presolve and domain propagation.  An interval
+// bound carries only the rounding error of its row sums, of order 1e-16
+// times the magnitude of the terms (over the curated benchmark set at most
+// 2e-13 absolute), far inside the feasibility tolerance.  A margined bound
+// is not a value for the multiplier: a reduction that later
+// fixes the dual at it, or derives another bound from it, leaves the
+// strong-duality block a folded multiplier that misses the exact one by the
+// margin, and rows of margin-sized coefficients (ll_presolve_spec.md, C3).
 constexpr double kComplMemberUbCap = 1e14;
 // A commit that improves the hard bound by less than this (relative) is
 // still made, but does not count as progress: fastPresolveLoop must not be
@@ -850,6 +855,15 @@ HPresolve::StatusResult HPresolve::isImpliedIntegral(HighsInt col) {
   }
 
   if (!runDualDetection) return StatusResult(false);
+
+  // The detection below rounds the sides of every row of the column.  A
+  // complementarity row keeps its sides: rounding changes the row's slack
+  // (a slack point can turn tight), and the pair measures its residual from
+  // that slack.  Callers reach this loop under complementarity only through
+  // a non-equation pivot row, which they exclude; the check makes the rule
+  // hold here regardless of the caller.
+  for (const HighsSliceNonzero& nz : getColumnVector(col))
+    if (isComplRow(nz.index())) return StatusResult(false);
 
   for (const HighsSliceNonzero& nz : getColumnVector(col)) {
     double scale = 1.0 / nz.value();
@@ -2465,6 +2479,7 @@ HPresolve::Result HPresolve::runProbing(HighsPostsolveStack& postsolve_stack) {
 
       // Check for timeout
       tt = this->timer->read();
+      if (treeStopped()) return Result::kStopped;
       if (tt > options->time_limit) {
         highsLogUser(options->log_options, HighsLogType::kInfo,
                      "Time limit reached in probing: "
@@ -4565,7 +4580,26 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
           // latter contains pointers to Acol and Avalue that may be invalidated
           // if these vectors are reallocated (see std::vector::push_back
           // performed in HPresolve::addToMatrix).
+          //
+          // Read every column's bounds, as used for the row's activity
+          // bounds, before the first column is removed or substituted.  Both
+          // unlink the column's nonzeros, which resets the implied bounds
+          // derived from the column's OTHER rows (getImplVarLower/Upper(row,
+          // .) never use a bound derived from this row itself).  When such a
+          // row was the source of a later column's implied bound, reading
+          // that bound inside the loop would see the weaker column bound (or
+          // an infinite one) instead of the bound that made the activity
+          // bounds meet the right-hand side.
+          std::vector<std::pair<double, double>> probingBounds;
+          probingBounds.reserve(rowpositions.size());
           for (HighsInt rowiter : rowpositions) {
+            const HighsInt col = Acol[rowiter];
+            probingBounds.emplace_back(
+                impliedRowBounds.getImplVarLower(row, col),
+                impliedRowBounds.getImplVarUpper(row, col));
+          }
+          for (size_t k = 0; k < rowpositions.size(); ++k) {
+            const HighsInt rowiter = rowpositions[k];
             HighsInt col = Acol[rowiter];
             assert(Arow[rowiter] == row);
 
@@ -4574,8 +4608,8 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
 
             // get column lower and upper bounds used to compute bounds on row
             // activities
-            double col_lower = impliedRowBounds.getImplVarLower(row, col);
-            double col_upper = impliedRowBounds.getImplVarUpper(row, col);
+            const double col_lower = probingBounds[k].first;
+            const double col_upper = probingBounds[k].second;
             assert(col_lower != -kHighsInf);
             assert(col_upper != kHighsInf);
 
@@ -4719,7 +4753,12 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
               }
             }
 
-            if (x1Cand != -1) {
+            // The substitution x1 = d * z + b needs d, the gcd of the other
+            // integer coefficients.  d == 0 means x1 is the only integer
+            // entry left: a complementarity row is kept by the singleton
+            // case above, so a singleton equation reaches this block, and
+            // there is nothing to substitute.
+            if (x1Cand != -1 && d != 0) {
               HighsInt x1Pos = rowpositions[x1Cand];
               HighsInt x1 = Acol[x1Pos];
               double rhs2 = rhs / static_cast<double>(d);
@@ -4792,7 +4831,16 @@ HPresolve::Result HPresolve::rowPresolve(HighsPostsolveStack& postsolve_stack,
       // inequality or ranged row, first store row positions
       storeRow(row);
 
-      if (rowsize[row] == rowsizeInteger[row] + rowsizeImplInt[row]) {
+      // Never scale a complementarity row to integral coefficients with
+      // rounded sides, and never apply Chvatal-Gomory strengthening to it
+      // (the same rule as the coefficient strengthening below): the result
+      // is valid for the MIP feasible set but has a different slack
+      // function.  -2 x0 + 6 x1 <= -1 becomes -x0 + 3 x1 <= -1, so the
+      // point x0 = 1, x1 = 0 with slack 1 turns tight, and the pair then
+      // treats the row as active and frees its dual, whose original row is
+      // strictly slack.
+      if (!isComplRow(row) &&
+          rowsize[row] == rowsizeInteger[row] + rowsizeImplInt[row]) {
         std::vector<double> rowCoefs;
         std::vector<HighsInt> rowIndex;
         rowCoefs.reserve(rowsize[row]);
@@ -7310,8 +7358,8 @@ static bool complPrescanLog() {
 // BEERS_COMPL_FBBT_ROUNDS (default 2; 0 disables this pass too), and the
 // same work budget applies to the SCOPED nonzeros.
 //
-// COMMIT: finite scratch upper bounds, hard, tighten-only, C3's outward
-// margin and cap, clamped to the column's lb.  Unlike commitMemberUb there
+// COMMIT: finite scratch upper bounds, hard, tighten-only, with C3's cap
+// and no margin, clamped to the column's lb.  Unlike commitMemberUb there
 // is NO "<= eps" skip: for a member that band belongs to the lambda := 0
 // rule, which fixes the dual and retires its pair; a free dual has no pair
 // and no rule owns the band, so skipping it would drop exactly the bounds
@@ -7375,10 +7423,9 @@ HPresolve::Result HPresolve::complFreeDualUbPass(
   for (const HighsInt col : cols) {
     const double s = scratch.ub[col];
     if (!(s < kHighsInf) || s > kComplMemberUbCap) continue;
-    double safeUb = s + kComplMemberUbMargin * (1.0 + std::fabs(s));
-    if (safeUb < model->col_lower_[col]) safeUb = model->col_lower_[col];
-    if (!(safeUb < model->col_upper_[col])) continue;
-    HPRESOLVE_CHECKED_CALL(changeColUpper(col, safeUb));
+    const double newUb = std::max(s, model->col_lower_[col]);
+    if (!(newUb < model->col_upper_[col])) continue;
+    HPRESOLVE_CHECKED_CALL(changeColUpper(col, newUb));
     ++committed;
   }
   complTiming.freeDualUbCommits += committed;
@@ -7518,7 +7565,7 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
   // pass above is the same interval arithmetic over ALL rows, and its
   // finite upper bounds on the pairs' DUAL members are committed as HARD
   // bounds.  Upper bounds only, tighten-only, in presolved units, with C3's
-  // margin and cap.
+  // cap and no margin.
   //
   // MEMBERS ONLY here.  C3 bounded every dual column; its other half --
   // the free duals of '=' LL rows -- is committed by complFreeDualUbPass,
@@ -7557,16 +7604,15 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
       const double s = scratch.ub[col];
       if (!(s < kHighsInf) || s > kComplMemberUbCap) return Result::kOk;
       if (s <= eps) return Result::kOk;
-      double safeUb = s + kComplMemberUbMargin * (1.0 + std::fabs(s));
       // Never below the column's own lower bound (scratch dust on a
       // sign-constrained dual reads as "pinned at its lb").
-      if (safeUb < model->col_lower_[col]) safeUb = model->col_lower_[col];
+      const double newUb = std::max(s, model->col_lower_[col]);
       const double ub = model->col_upper_[col];
-      if (!(safeUb < ub)) return Result::kOk;
-      HPRESOLVE_CHECKED_CALL(changeColUpper(col, safeUb));
+      if (!(newUb < ub)) return Result::kOk;
+      HPRESOLVE_CHECKED_CALL(changeColUpper(col, newUb));
       ++memberUbCommitted;
       if (ub >= kHighsInf ||
-          ub - safeUb > kComplMemberUbProgressTol * (1.0 + std::fabs(ub)))
+          ub - newUb > kComplMemberUbProgressTol * (1.0 + std::fabs(ub)))
         memberUbProgress = true;
       return Result::kOk;
     };
@@ -7576,9 +7622,7 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
       if (col < 0 || colDeleted[col]) return false;
       const double s = scratch.ub[col];
       if (!(s < kHighsInf) || s > kComplMemberUbCap || s <= eps) return false;
-      double safeUb = s + kComplMemberUbMargin * (1.0 + std::fabs(s));
-      if (safeUb < model->col_lower_[col]) safeUb = model->col_lower_[col];
-      return safeUb < model->col_upper_[col];
+      return std::max(s, model->col_lower_[col]) < model->col_upper_[col];
     };
     for (const auto& pair : model->bilevel_.pairs) {
       if (complPrimalSideResolved(pair)) {
@@ -8597,6 +8641,23 @@ void HPresolve::dropResolvedComplementarityPairs() {
   for (HighsInt row = 0; row < HighsInt(oldRowMember.size()); ++row) {
     if (oldRowMember[row] && !rowComplMember[row] && !rowDeleted[row])
       markChangedRow(row);
+  }
+
+  // The last pair is gone: the dual reductions (dualReductionsBanned()) open
+  // up on this model.  The implied row-dual bounds were recorded while pairs
+  // existed, from the dual constraints of columns whose bounds the
+  // complementarity deductions have tightened since (a pin of y at its bound,
+  // lambda := 0).  Those tightenings are not implied by the linear rows, so a
+  // row-dual bound derived from the looser column box need not hold on the
+  // current model.  Example: y0 with an infinite upper bound and cost -6 in
+  // row 3 y0 + 3 y4 = 4 implies the row dual is <= -2; once complementarity
+  // fixes y0 = 0, that bound makes y4 look weakly dominated, and fixing y4 at
+  // its lower bound 0 empties the row.  Drop every implied row-dual bound;
+  // resetting marks the row's columns changed, so the column presolve derives
+  // them again from the current bounds.
+  if (pairs.empty() && rowPairs.empty()) {
+    for (HighsInt row = 0; row < model->num_row_; ++row)
+      if (!rowDeleted[row]) resetRowDualImpliedBounds(row, -1);
   }
 }
 
@@ -9729,11 +9790,18 @@ HPresolve::Result HPresolve::removeSlacks(
 
 HPresolve::Result HPresolve::checkTimeLimit() {
   assert(timer);
-  if (options->time_limit < kHighsInf && timer->read() >= options->time_limit) {
+  if ((options->time_limit < kHighsInf &&
+       timer->read() >= options->time_limit) ||
+      treeStopped()) {
     time_limit_stopped_ = true;
     return Result::kStopped;
   }
   return Result::kOk;
+}
+
+bool HPresolve::treeStopped() const {
+  return mipsolver != nullptr && mipsolver->tree_stop != nullptr &&
+         mipsolver->tree_stop->load(std::memory_order_relaxed);
 }
 
 HPresolve::Result HPresolve::checkLoopTimeLimit(size_t iteration,
@@ -10997,13 +11065,17 @@ void HPresolve::ensureSdTplVetoIndex() {
         sdTemplateCoveredOnStoredBoxes(t)) {
       sdTplVetoActive = true;
       HighsInt form = 0;
+      // The original template's forms are built from model rows, so their
+      // double-double link coefficients are doubles.
       auto addForm = [&](const std::vector<HighsInt>& idx,
-                         const std::vector<double>& val) {
+                         const std::vector<HighsCDouble>& val) {
         for (size_t k = 0; k < idx.size(); ++k)
-          if (val[k] != 0.0) sdTplCoef[idx[k]][form] += val[k];
+          if (double(val[k]) != 0.0)
+            sdTplCoef[idx[k]][form] += double(val[k]);
         ++form;
       };
-      addForm(t.base_index, t.base_value);
+      addForm(t.base_index, std::vector<HighsCDouble>(t.base_value.begin(),
+                                                      t.base_value.end()));
       for (size_t li = 0; li < t.links.size(); ++li) {
         addForm(t.links[li].expr_index, t.links[li].expr_value);
         addForm(t.links[li].expr2_index, t.links[li].expr2_value);
@@ -11027,6 +11099,13 @@ bool HPresolve::sdTemplateVetoesMerge(
   const bool c_sup = ic != sdTplCoef.end() || c_u;
   const bool d_sup = id != sdTplCoef.end() || d_u;
   if (!c_sup && !d_sup) return false;  // pair foreign to the template
+  // b == colScale * a exactly: the remap composes the merged forms only on
+  // exact proportionality, so a merge it cannot use is vetoed here.
+  auto exactlyScaled = [colScale](double a, double b) {
+    HighsCDouble d = HighsCDouble(a) * colScale - b;
+    d.renormalize();
+    return double(d) == 0.0;
+  };
   // CHAIN rule: the pairwise rewrite captures the merged variable's own
   // recovery at merge time; a SECOND merge on the surviving slot poisons
   // that capture (dup-chained-merge), and no pairwise identity rescues a
@@ -11043,9 +11122,9 @@ bool HPresolve::sdTemplateVetoesMerge(
     return true;
   }
   // FORM proportionality: every form containing either member must contain
-  // both with  c_od == colScale * c_oc  (same relative tolerance as the
-  // rewrite check; an absent member counts as coefficient 0 and fails
-  // against a nonzero partner).
+  // both with  c_od == colScale * c_oc  exactly (as the rewrite checks it;
+  // an absent member counts as coefficient 0 and fails against a nonzero
+  // partner).
   {
     auto coefOf = [&](decltype(ic) it, HighsInt f) -> double {
       if (it == sdTplCoef.end()) return 0.0;
@@ -11060,9 +11139,7 @@ bool HPresolve::sdTemplateVetoesMerge(
     for (HighsInt f : forms) {
       const double a = coefOf(ic, f);
       const double b = coefOf(id, f);
-      const double ref =
-          std::max({std::abs(b), std::abs(colScale * a), 1.0});
-      if (std::abs(b - colScale * a) > 1e-9 * ref) {
+      if (!exactlyScaled(a, b)) {
         return true;
       }
     }
@@ -11081,18 +11158,16 @@ bool HPresolve::sdTemplateVetoesMerge(
     const HighsLp::HighsSdLink& lq_ = t.links[sdTplUcolLink[od]];
     std::map<HighsInt, double> r1, r2;
     for (size_t k = 0; k < lp_.expr_index.size(); ++k)
-      r1[lp_.expr_index[k]] += lp_.expr_value[k];
+      r1[lp_.expr_index[k]] += double(lp_.expr_value[k]);
     for (size_t k = 0; k < lq_.expr_index.size(); ++k)
-      r2[lq_.expr_index[k]] += lq_.expr_value[k];
+      r2[lq_.expr_index[k]] += double(lq_.expr_value[k]);
     bool prop = true;
     for (const auto& kv1 : r1) {
       const HighsInt c = kv1.first;
       const double a1 = kv1.second;
       auto it2 = r2.find(c);
       const double a2 = it2 == r2.end() ? 0.0 : it2->second;
-      const double ref =
-          std::max({std::abs(a2), std::abs(colScale * a1), 1.0});
-      if (std::abs(a2 - colScale * a1) > 1e-9 * ref) {
+      if (!exactlyScaled(a1, a2)) {
         prop = false;
         break;
       }
@@ -11102,7 +11177,7 @@ bool HPresolve::sdTemplateVetoesMerge(
         const HighsInt c = kv2.first;
         const double a2 = kv2.second;
         if (r1.count(c)) continue;
-        if (std::abs(a2) > 1e-9 * std::max(std::abs(a2), 1.0)) {
+        if (a2 != 0.0) {
           prop = false;
           break;
         }

@@ -1,21 +1,20 @@
 ---
 import Base from "../layouts/Base.astro";
-import { issueUrl, contactEmail } from "../data/site.js";
-// Placeholders (the benchmark colleague, machine specs) are marked .ph.
+import { repoUrl, issueUrl, contactEmail } from "../data/site.js";
 // Each brewer has a house beer: a pun on their own work.
 const brewers = [
   { name: "Thomas Kleinert", url: "https://thomaskleinert.com", photo: "/staff/thomas-kleinert.webp", initials: "TK", beer: "Branch & Bock" },
-  { name: "Henri Lefebvre", url: "https://henrilefebvre.com", photo: "/staff/henri-lefebvre.webp", initials: "HL", beer: "idol IPA" },
+  { name: "Henri Lefebvre", url: "https://henrilefebvre.com", photo: "/staff/henri-lefebvre.webp", initials: "HL", beer: "Double Run IPA" },
   { name: "Martin Schmidt", url: "https://martin-schmidt.science", photo: "/staff/martin-schmidt.webp", initials: "MS", beer: "PADM Pils" },
 ];
 ---
-<Base title="Bar staff" description="The people who build Beers, who run its benchmarks, and the HiGHS project it is built on. How to contribute.">
+<Base title="Bar staff" description="The people who build Beers and the HiGHS project it is built on. How to cite it and how to contribute.">
   <section class="page">
     <div class="wrap stack">
       <div class="sec-head">
         <div class="eyebrow">Contributors</div>
         <h1 class="page-title">Bar staff</h1>
-        <p class="lede">The people who brew Beers, the people who taste every batch, the brewery it is built on, and how to give them credit.</p>
+        <p class="lede">The people who brew Beers, the brewery it is built on, and how to give them credit.</p>
       </div>
       <div>
         <h2 style="font-size:1.5rem;margin-bottom:18px">Brewers</h2>
@@ -33,16 +32,13 @@ const brewers = [
           ))}
         </div>
       </div>
-      <div>
-        <h2 style="font-size:1.5rem;margin-bottom:18px">Tasters</h2>
-        <div class="people">
-          <div class="person"><h3>Benchmark runs</h3><div class="role">Runs every tagged release on the reference machine</div><a class="home" href="https://henrilefebvre.com">Henri Lefebvre</a></div>
-          <div class="person"><h3>Reference machine</h3><div class="role">The fixed hardware behind every number in Brewing history</div><div class="ph">CPU, memory and OS go here</div></div>
-        </div>
-      </div>
       <div class="prose">
         <h2 style="font-size:1.5rem">The brewery</h2>
         <p>Beers is a fork of <a href="https://github.com/ERGO-Code/HiGHS">HiGHS</a> by Julian Hall, Ivet Galabova, Qi Huangfu, Leona Gottwald, Michael Feldmeier and contributors. The LP, presolve and MIP machinery underneath is theirs; the fork's changes to it are listed in <code>UPSTREAM_DIFF.md</code>.</p>
+      </div>
+      <div class="prose">
+        <h2 style="font-size:1.5rem">Acknowledgements</h2>
+        <p>Henri Lefebvre and Martin Schmidt acknowledge the support from the Fondation Mathématique Jacques Hadamard in the program Gaspard Monge in Optimization and Operations Research.</p>
       </div>
       <div id="cite">
         <h2 style="font-size:1.5rem">Raise a glass</h2>
@@ -81,7 +77,7 @@ const brewers = [
         <p>Beer gone flat? <a href={issueUrl}>Report an issue</a> on GitHub, where the answer helps the next guest too. For what does not belong in public, such as a security problem, a confidential instance or an idea for working together, write to <a href={`mailto:${contactEmail}`}>{contactEmail}</a>. To report a conduct problem, write to <a href="mailto:conduct@beers-solver.com">conduct@beers-solver.com</a>.</p>
       </div>
       <div class="decisions">
-        <div class="decision"><h3>Pull up a stool</h3><p>Contributions are welcome. Branch off <code>develop</code>, keep one logical change per commit, and run <code>ctest --test-dir build -R beers</code> before opening a pull request.</p></div>
+        <div class="decision"><h3>Pull up a stool</h3><p>Contributions are welcome. Branch off <code>develop</code>, keep one logical change per commit, and run <code>ctest --test-dir build -R beers</code> before opening a pull request. The rest is in <a href={`${repoUrl}/blob/develop/CONTRIBUTING.md`}>CONTRIBUTING.md</a>.</p></div>
         <div class="decision"><h3>Bring numbers</h3><p>A performance change needs an A/B run with only that change switched, on a benchmark subset, with wrong answers checked. Use several seeds where trees are noisy.</p></div>
         <div class="decision"><h3>Mind the conventions</h3><p>Follower rows are stored as ≤ (the loader negates ≥ rows) and the follower objective is stored as maximize, so read every sign test taken from the literature with both in mind. Leader rows never enter a follower certificate; leader variable boxes may.</p></div>
       </div>
