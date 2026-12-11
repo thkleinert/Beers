@@ -53,11 +53,6 @@ void HighsLpRelaxation::setProfiling(HighsProfiling* profiling) {
   lpsolver.setProfiling(profiling);
 }
 
-void HighsLpRelaxation::setPresolve(bool on) {
-  lp_settings_.presolve = on ? LpToggle::kOn : LpToggle::kOff;
-  applySettings();
-}
-
 void HighsLpRelaxation::getCutPool(HighsInt& num_col, HighsInt& num_cut,
                                    std::vector<double>& cut_lower,
                                    std::vector<double>& cut_upper,

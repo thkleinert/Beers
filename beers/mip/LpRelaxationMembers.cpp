@@ -776,3 +776,8 @@ HighsCDouble HighsLpRelaxation::lpObjectiveSum(
   for (HighsInt i = 0; i != num_col; ++i) sum += static_cast<HighsCDouble>(x[i]) * cost[i];
   return sum;
 }
+
+void HighsLpRelaxation::setPresolve(bool on) {
+  lp_settings_.presolve = on ? LpToggle::kOn : LpToggle::kOff;
+  applySettings();
+}
