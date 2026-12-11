@@ -29,7 +29,6 @@ set(basiclu_sources
   ../third_party/highs/highs/ipm/basiclu/basiclu_object.c
   ../third_party/highs/highs/ipm/basiclu/basiclu_solve_dense.c
   ../third_party/highs/highs/ipm/basiclu/basiclu_solve_for_update.c
-  ../third_party/highs/highs/ipm/basiclu/basiclu_solve_sparse.c
   ../third_party/highs/highs/ipm/basiclu/basiclu_update.c
   ../third_party/highs/highs/ipm/basiclu/lu_build_factors.c
   ../third_party/highs/highs/ipm/basiclu/lu_condest.c
@@ -47,7 +46,6 @@ set(basiclu_sources
   ../third_party/highs/highs/ipm/basiclu/lu_singletons.c
   ../third_party/highs/highs/ipm/basiclu/lu_solve_dense.c
   ../third_party/highs/highs/ipm/basiclu/lu_solve_for_update.c
-  ../third_party/highs/highs/ipm/basiclu/lu_solve_sparse.c
   ../third_party/highs/highs/ipm/basiclu/lu_solve_symbolic.c
   ../third_party/highs/highs/ipm/basiclu/lu_solve_triangular.c
   ../third_party/highs/highs/ipm/basiclu/lu_update.c)
@@ -60,14 +58,9 @@ set(basiclu_headers
   ../third_party/highs/highs/ipm/basiclu/basiclu_obj_free.h
   ../third_party/highs/highs/ipm/basiclu/basiclu_obj_get_factors.h
   ../third_party/highs/highs/ipm/basiclu/basiclu_obj_initialize.h
-  ../third_party/highs/highs/ipm/basiclu/basiclu_obj_solve_dense.h
-  ../third_party/highs/highs/ipm/basiclu/basiclu_obj_solve_for_update.h
-  ../third_party/highs/highs/ipm/basiclu/basiclu_obj_solve_sparse.h
-  ../third_party/highs/highs/ipm/basiclu/basiclu_obj_update.h
   ../third_party/highs/highs/ipm/basiclu/basiclu_object.h
   ../third_party/highs/highs/ipm/basiclu/basiclu_solve_dense.h
   ../third_party/highs/highs/ipm/basiclu/basiclu_solve_for_update.h
-  ../third_party/highs/highs/ipm/basiclu/basiclu_solve_sparse.h
   ../third_party/highs/highs/ipm/basiclu/basiclu_update.h
   ../third_party/highs/highs/ipm/basiclu/basiclu.h
   ../third_party/highs/highs/ipm/basiclu/lu_def.h
@@ -88,7 +81,6 @@ set(ipx_sources
   ../third_party/highs/highs/ipm/ipx/indexed_vector.cc
   ../third_party/highs/highs/ipm/ipx/info.cc
   ../third_party/highs/highs/ipm/ipx/ipm.cc
-  ../third_party/highs/highs/ipm/ipx/ipx_c.cc
   ../third_party/highs/highs/ipm/ipx/iterate.cc
   ../third_party/highs/highs/ipm/ipx/kkt_solver_basis.cc
   ../third_party/highs/highs/ipm/ipx/kkt_solver_diag.cc
@@ -121,7 +113,6 @@ set(ipx_headers
   ../third_party/highs/highs/ipm/ipx/indexed_vector.h
   ../third_party/highs/highs/ipm/ipx/info.h
   ../third_party/highs/highs/ipm/ipx/ipm.h
-  ../third_party/highs/highs/ipm/ipx/ipx_c.h
   ../third_party/highs/highs/ipm/ipx/ipx_config.h
   ../third_party/highs/highs/ipm/ipx/ipx_info.h
   ../third_party/highs/highs/ipm/ipx/ipx_internal.h

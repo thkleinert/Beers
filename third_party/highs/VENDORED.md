@@ -94,20 +94,22 @@ path.  The exceptions, kept by the check:
 | `highs/io/HighsIO.h` | 0 | 2 | removed highsReportLogOptions (no caller) |
 | `highs/ipm/IpxWrapper.cpp` | 10 | 406 | removed the HiPO wrapper; records the IPX centring status; 1.16 port: free-row index bound check and slack columns on the reduced row indices |
 | `highs/ipm/IpxWrapper.h` | 0 | 26 | removed the HiPO wrapper declarations |
-| `highs/ipm/basiclu/basiclu.h` | 10 | 0 | equal to v1.16.0 (port) |
+| `highs/ipm/basiclu/basiclu.h` | 10 | 5 | equal to v1.16.0 (port); removed the includes of basiclu_solve_sparse and of the object solve and update functions (no caller) |
 | `highs/ipm/basiclu/basiclu_factorize.h` | 9 | 0 | equal to v1.16.0 (port) |
+| `highs/ipm/basiclu/basiclu_object.c` | 0 | 101 | removed basiclu_obj_solve_dense, basiclu_obj_solve_sparse, basiclu_obj_solve_for_update and basiclu_obj_update (no caller) |
 | `highs/ipm/basiclu/lu_build_factors.c` | 1 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/basiclu/lu_factorize_bump.c` | 4 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/basiclu/lu_initialize.c` | 2 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/basiclu/lu_internal.c` | 7 | 1 | equal to v1.16.0 (port) |
-| `highs/ipm/basiclu/lu_internal.h` | 4 | 0 | equal to v1.16.0 (port) |
+| `highs/ipm/basiclu/lu_internal.h` | 4 | 4 | equal to v1.16.0 (port); removed lu_solve_sparse (its only caller basiclu_solve_sparse is removed) |
 | `highs/ipm/basiclu/lu_setup_bump.c` | 1 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/basiclu/lu_singletons.c` | 1 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/basiclu_wrapper.cc` | 80 | 4 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/basiclu_wrapper.h` | 6 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/basis.cc` | 61 | 49 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/basis.h` | 7 | 15 | equal to v1.16.0 (port) |
-| `highs/ipm/ipx/control.h` | 1 | 0 | time limit accessor for IPX |
+| `highs/ipm/ipx/control.cc` | 0 | 4 | removed the parameters getter (no caller) |
+| `highs/ipm/ipx/control.h` | 1 | 1 | time limit accessor for IPX; removed the parameters getter (no caller) |
 | `highs/ipm/ipx/crossover.cc` | 4 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/forrest_tomlin.cc` | 8 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/forrest_tomlin.h` | 4 | 0 | equal to v1.16.0 (port) |
@@ -116,8 +118,12 @@ path.  The exceptions, kept by the check:
 | `highs/ipm/ipx/ipm.cc` | 4 | 2 | 1.16 port: IPX claims infeasible or unbounded only with a large primal or dual residual |
 | `highs/ipm/ipx/iterate.cc` | 1 | 1 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/kkt_solver_basis.cc` | 10 | 0 | equal to v1.16.0 (port) |
+| `highs/ipm/ipx/lp_solver.cc` | 0 | 178 | removed LoadIPMStartingPoint with MakeIPMStartingPointValid, GetParameters, GetIterate, GetBasis, GetKKTMatrix and SymbolicInvert, which only the removed C interface called |
+| `highs/ipm/ipx/lp_solver.h` | 2 | 79 | removed LoadIPMStartingPoint, GetParameters, GetIterate, GetBasis, GetKKTMatrix and SymbolicInvert, which only the removed C interface called |
 | `highs/ipm/ipx/lu_update.cc` | 8 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/lu_update.h` | 4 | 0 | equal to v1.16.0 (port) |
+| `highs/ipm/ipx/model.cc` | 0 | 163 | removed PresolveIPMStartingPoint, DualizeIPMStartingPoint and the point scaling only they used (the starting-point loader is removed) |
+| `highs/ipm/ipx/model.h` | 0 | 43 | removed PresolveIPMStartingPoint, DualizeIPMStartingPoint and the point scaling only they used (the starting-point loader is removed) |
 | `highs/ipm/ipx/splitted_normal_matrix.cc` | 63 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/splitted_normal_matrix.h` | 8 | 2 | equal to v1.16.0 (port) |
 | `highs/lp_data/HConst.h` | 19 | 92 | kHighsInvMacheps, centring status enum, memory-stop model status; removed the PDLP, HiPO, QP, IIS, refactor-pivot and model-analysis constants; removed the analysis-level bits for solver time, NLA time, MIP data and presolve time, which nothing reads; removed kRangingValueToStringTolerance |
@@ -255,7 +261,9 @@ Files of v1.15.1 under `highs/`, `check/`, `extern/` and `examples/` that the fo
 | `extern/rcm/` | 3 |
 | `highs/` | 7 |
 | `highs/interfaces/` | 4 |
+| `highs/ipm/basiclu/` | 7 |
 | `highs/ipm/hipo/` | 67 |
+| `highs/ipm/ipx/` | 2 |
 | `highs/lp_data/` | 7 |
 | `highs/parallel/` | 1 |
 | `highs/pdlp/` | 5 |
