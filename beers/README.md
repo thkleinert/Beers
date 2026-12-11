@@ -136,11 +136,12 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 ## Where the rest of the solver lives
 
 The complementarity machinery sits in the fork's own MIP-layer units under `mip/` and
-`lp_iface/` here, and in the upstream files Beers owns under `forked/`. A member function
-written for Beers of a forked class is defined in a Beers file under `mip/`
-(`NodeQueueMembers.cpp`, `SearchMembers.cpp`, `SeparationMembers.cpp`, `DebugSolMembers.cpp`,
-`MipSolverDataMembers.cpp`, `MipSolverDataProbe.cpp`, `MipSolverDataRemap.cpp`, `RootPrimal.cpp`);
-the forked file keeps the upstream members and the calls. The smaller changes to
+`lp_iface/` here, and in the upstream files Beers owns under `forked/`. The member
+functions written for Beers of the forked node queue, search, separation, debug solution and
+MIP solver data are defined in Beers files under `mip/` (`NodeQueueMembers.cpp`,
+`SearchMembers.cpp`, `SeparationMembers.cpp`, `DebugSolMembers.cpp`, `MipSolverDataMembers.cpp`,
+`MipSolverDataProbe.cpp`, `MipSolverDataRemap.cpp`, `RootPrimal.cpp`); those forked files keep
+the upstream members and the calls. The smaller changes to
 upstream files are patches recorded in `../third_party/highs/VENDORED.md`. If you are looking
 for it, it is here:
 
