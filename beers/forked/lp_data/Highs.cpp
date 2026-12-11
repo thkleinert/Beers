@@ -739,10 +739,6 @@ HighsStatus Highs::writeModel(const std::string& filename) {
   return writeLocalModel(model_, filename);
 }
 
-HighsStatus Highs::writePresolvedModel(const std::string& filename) {
-  return writeLocalModel(presolved_model_, filename);
-}
-
 HighsStatus Highs::writeLocalModel(HighsModel& model,
                                    const std::string& filename) {
   HighsStatus return_status = HighsStatus::kOk;

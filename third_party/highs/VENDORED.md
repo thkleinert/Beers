@@ -83,7 +83,7 @@ path.  The exceptions, kept by the check:
 | `check/TestMain.cpp` | 30 | 5 | test runner pins the simplex solver and can select the Beers LP engine |
 | `check/TestMipSolver.cpp` | 7 | 48 | removed the PDLP and HiPO cases and the mip_ipm_solver option checks; removed a dev_run info write |
 | `check/TestOptions.cpp` | 2 | 95 | removed the PDLP and HiPO option tests; removed the options file cases (definitions-md, inf-value-options, incomplete-options-file-line) and the options file load and writes of internal-options and highs-options |
-| `check/TestPresolve.cpp` | 0 | 2 | removed a commented-out call of getPresolveOrigRowsIndex |
+| `check/TestPresolve.cpp` | 2 | 8 | removed a commented-out call of getPresolveOrigRowsIndex; write-presolved-model passes the presolved model to the second solver object with getPresolvedModel instead of a model file |
 | `check/TestPresolveRules.cpp` | 2 | 5 | removed the HiPDLP solve of the presolve-rules loop |
 | `check/TestRays.cpp` | 0 | 50 | removed the infeasible-QP ray test |
 | `check/TestRunData.cpp` | 0 | 27 | removed run-data-md and the run data file writes of highs-run-data |

@@ -952,11 +952,6 @@ class Highs {
   HighsStatus writeModel(const std::string& filename = "");
 
   /**
-   * @brief Write out the incumbent presolved model to a file
-   */
-  HighsStatus writePresolvedModel(const std::string& filename = "");
-
-  /**
    * @brief Write out the given model to a file
    */
   HighsStatus writeLocalModel(HighsModel& model,
