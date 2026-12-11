@@ -28,8 +28,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 ### Changed
 
 - On the upstream ports branch, the automatic choice of the face-canonical
-  branching point no longer depends on which optimal root vertex the LP
-  returns (#413).
+  branching point is independent of which optimal vertex the node LP
+  returns: it requires a finite bound on every pair dual and counts the
+  violated pairs at the canonical point only, instead of comparing that
+  count with the vertex's (#413).
 - On the upstream ports branch, the member functions written for Beers of
   the forked node queue, search, separation and debug solution move
   to `beers/mip/*Members.cpp`, so the forked files hold the upstream
