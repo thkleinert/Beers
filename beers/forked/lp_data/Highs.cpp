@@ -820,33 +820,6 @@ HighsStatus Highs::readModel(const std::string& filename) {
   return returnFromHighs(return_status);
 }
 
-HighsStatus Highs::readBasis(const std::string& filename) {
-  materialiseSimplexAnswer(kBeersSimplexPartBasis);
-  this->logHeader();
-  HighsStatus return_status = HighsStatus::kOk;
-  // Try to read basis file into read_basis
-  HighsBasis read_basis = basis_;
-  return_status = interpretCallStatus(
-      options_.log_options,
-      readBasisFile(options_.log_options, model_.lp_, read_basis, filename),
-      return_status, "readBasis");
-  if (return_status != HighsStatus::kOk) return return_status;
-  // Basis read OK: check whether it's consistent with the LP
-  if (!isBasisConsistent(model_.lp_, read_basis)) {
-    highsLogUser(options_.log_options, HighsLogType::kError,
-                 "readBasis: invalid basis\n");
-    return HighsStatus::kError;
-  }
-  // Update the HiGHS basis and invalidate any simplex basis for the model
-  basis_ = read_basis;
-  basis_.valid = true;
-  basis_.useful = true;
-  // Follow implications of a new HiGHS basis
-  newHighsBasis();
-  // Can't use returnFromHighs since...
-  return HighsStatus::kOk;
-}
-
 HighsStatus Highs::writeModel(const std::string& filename) {
   return writeLocalModel(model_, filename);
 }
@@ -923,38 +896,6 @@ HighsStatus Highs::writeLocalModel(HighsModel& model,
     delete writer;
   }
   return returnFromHighs(return_status);
-}
-
-HighsStatus Highs::writeBasis(const std::string& filename) {
-  materialiseSimplexAnswer(kBeersSimplexPartBasis);
-  HighsStatus return_status = HighsStatus::kOk;
-  HighsStatus call_status;
-  FILE* file;
-  HighsFileType file_type;
-  call_status = openWriteFile(filename, "writeBasis", file, file_type);
-  return_status = interpretCallStatus(options_.log_options, call_status,
-                                      return_status, "openWriteFile");
-  if (return_status == HighsStatus::kError) return return_status;
-  call_status = normaliseNames(this->options_.log_options, this->model_.lp_);
-  return_status = interpretCallStatus(options_.log_options, call_status,
-                                      return_status, "normaliseNames");
-  assert(call_status != HighsStatus::kError);
-
-  // Report to user that basis is being written
-  if (filename != "") {
-    if (!basis_.valid) {
-      highsLogUser(options_.log_options, HighsLogType::kWarning,
-                   "No basis to write: generated null basis file %s\n",
-                   filename.c_str());
-      return_status = HighsStatus::kWarning;
-    } else {
-      highsLogUser(options_.log_options, HighsLogType::kInfo,
-                   "Writing the basis to %s\n", filename.c_str());
-    }
-  }
-  writeBasisFile(file, options_, model_.lp_, basis_);
-  if (file != stdout) fclose(file);
-  return return_status;
 }
 
 HighsStatus Highs::presolve() {
@@ -1067,8 +1008,6 @@ HighsStatus Highs::run() {
   HighsStatus status = HighsStatus::kOk;
   if (this->options_.read_solution_file != "")
     status = this->readSolution(this->options_.read_solution_file);
-  if (this->options_.read_basis_file != "")
-    status = this->readBasis(this->options_.read_basis_file);
   if (this->options_.write_model_file != "")
     status = this->writeModel(this->options_.write_model_file);
 
@@ -1111,8 +1050,6 @@ HighsStatus Highs::run() {
   if (this->options_.solution_file != "")
     status = this->writeSolution(this->options_.solution_file,
                                  this->options_.write_solution_style);
-  if (this->options_.write_basis_file != "")
-    status = this->writeBasis(this->options_.write_basis_file);
 
   return status;
 }

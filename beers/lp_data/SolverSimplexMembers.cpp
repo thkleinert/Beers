@@ -282,8 +282,7 @@ bool Highs::ownSimplexPathAdmissible(const BeersSimplexEntry entry) const {
   // run() alone: file actions and user objective and bound scaling
   if (entry == BeersSimplexEntry::kRun &&
       (!options_.read_solution_file.empty() ||
-       !options_.read_basis_file.empty() || !options_.write_model_file.empty() ||
-       !options_.solution_file.empty() || !options_.write_basis_file.empty() ||
+       !options_.write_model_file.empty() || !options_.solution_file.empty() ||
        options_.user_objective_scale || options_.user_bound_scale))
     return false;
   // run() alone: a thread count the scheduler this thread is attached to

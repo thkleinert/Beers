@@ -1,6 +1,14 @@
 --- a/check/TestFilereader.cpp
 +++ b/check/TestFilereader.cpp
-@@ -611,30 +611,3 @@
+@@ -486,7 +486,6 @@
+   std::vector<double> value = {2, 3};
+   REQUIRE(h.addRow(5, inf, 2, index.data(), value.data()) == HighsStatus::kOk);
+   h.run();
+-  REQUIRE(h.writeBasis("") == HighsStatus::kWarning);
+   REQUIRE(h.writeSolution("", kSolutionStylePretty) == HighsStatus::kOk);
+   REQUIRE(h.writeModel("") == HighsStatus::kOk);
+ 
+@@ -611,30 +610,3 @@
      printf("Added %d rows together     in %.2gs\n", int(lp.num_row_), tt);
    }
  }

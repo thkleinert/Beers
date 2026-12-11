@@ -609,8 +609,7 @@ OptionStatus setLocalOptionValue(const HighsLogOptions& report_log_options,
 
 void possibleLowerCaseOptionValue(const std::string& name, std::string& value) {
   // Don't convert values for file name options to lower case
-  if (name == kModelFileString || name == kReadBasisFileString ||
-      name == kWriteBasisFileString || name == kOptionsFileString ||
+  if (name == kModelFileString || name == kOptionsFileString ||
       name == kWriteSolutionFileString || name == kWriteModelFileString ||
       name == kReadSolutionFileString ||
       name == kLogFileString ||

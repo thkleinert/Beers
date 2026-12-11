@@ -1,0 +1,35 @@
+--- a/check/TestCheckSolution.cpp
++++ b/check/TestCheckSolution.cpp
+@@ -519,7 +519,6 @@
+ TEST_CASE("read-lp-file-basis", "[highs_check_solution]") {
+   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
+   const std::string model_file_name = test_name + ".lp";
+-  const std::string basis_file_name = test_name + ".bas";
+   const bool with_names = false;
+   HighsLp lp;
+   lp.num_col_ = 3;
+@@ -541,21 +540,19 @@
+   // Optimally x - basic; y - lower; z - lower
+   h.writeModel(model_file_name);
+   h.writeSolution("", 1);
+-  h.writeBasis("");
+-  h.writeBasis(basis_file_name);
++  const HighsBasis saved_basis = h.getBasis();
+ 
+   h.readModel(model_file_name);
+   // Variables now ordered y; z; x
+   h.writeModel("");
+-  h.readBasis(basis_file_name);
+-  // Old read basis yields initial basis: y - basic; z - lower; x -
++  h.setBasis(saved_basis);
++  // The old basis yields initial basis: y - basic; z - lower; x -
+   // lower, using basis for original ordering with new ordering. Not
+   // optimal - in fact basis matrix B = [0] is singular!
+   h.run();
+   REQUIRE(h.getInfo().simplex_iteration_count == 0);
+ 
+   std::remove(model_file_name.c_str());
+-  std::remove(basis_file_name.c_str());
+ 
+   h.resetGlobalScheduler(true);
+ }

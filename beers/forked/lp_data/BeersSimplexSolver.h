@@ -443,8 +443,7 @@ class BeersSimplexSolver {
   // keeps pending solution parts, because HiGHS keeps the solution
   // across setBasis: the implementation still owes them after
   // onNewBasis, whatever start it takes from the new basis. getIterate
-  // drops a pending basis once it has replaced it. readBasis exports
-  // the basis first (it starts from the current one); setSolution,
+  // drops a pending basis once it has replaced it. setSolution,
   // readSolution, postsolve and the other entries that merge into or
   // read what they then replace export everything first.
   virtual void exportParts(uint8_t parts, HighsSolution& solution,

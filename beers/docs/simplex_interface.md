@@ -365,8 +365,7 @@ Two decisions keep every existing getter's HiGHS semantics:
   solution parts, because HiGHS keeps the solution across `setBasis`: the
   implementation still owes them after `onNewBasis`, whatever start it
   takes from the new basis. `getIterate` drops a pending basis once it has
-  replaced it. `readBasis` exports the basis first (it starts from the
-  current one). `setSolution` merges (a primal-only solution keeps the old
+  replaced it. `setSolution` merges (a primal-only solution keeps the old
   duals), so it exports everything first, as do `readSolution` and
   `postsolve`.
 
@@ -379,13 +378,13 @@ contract change.
 
 ### Reader list (`Highs` members that touch `solution_` or `basis_`)
 
-44 functions: 42 out of line (`Highs.cpp`, `HighsInterface.cpp`) and the inline getters `getSolution` and `getBasis`.
+42 functions: 40 out of line (`Highs.cpp`, `HighsInterface.cpp`) and the inline getters `getSolution` and `getBasis`.
 
 | class | functions | hook |
 |---|---|---|
-| getters and exports (8) | `getSolution`, `getBasis`, `getFixedLp`, `getDualObjectiveValue`, `assessPrimalSolution`, `writeSolution`, `writeBasis`, `getBasicVariablesInterface` | export the parts read |
+| getters and exports (7) | `getSolution`, `getBasis`, `getFixedLp`, `getDualObjectiveValue`, `assessPrimalSolution`, `writeSolution`, `getBasicVariablesInterface` | export the parts read |
 | in-place edits (10) | `addColsInterface`, `addRowsInterface`, `deleteColsInterface`, `deleteRowsInterface` (all parts), `changeColBoundsInterface`, `changeRowBoundsInterface`, `changeCoefficientInterface`, `scaleColInterface`, `scaleRowInterface` (basis), plus `feasibleWrtBounds` (primal) | export first |
-| set / replace (5) | `setSolution`, `readSolution` (export all), `readBasis` (export the basis), `setBasis`, `getIterate` (drop the basis) | as listed |
+| set / replace (4) | `setSolution`, `readSolution` (export all), `setBasis`, `getIterate` (drop the basis) | as listed |
 | skeleton entry (1) | `calledOptimizeModel` (also `run`, `presolve`, `postsolve`, which touch the parts only through it) | export all |
 | return checks (2) | `forceHighsSolutionBasisSize` (leaves pending parts alone), `returnFromHighs` (exports the basis before its debug consistency check; everything before `clear()`) | as listed |
 | inside an entry (12) | `runPresolve`, `completeSolutionFromDiscreteAssignment`, `basisForSolution`, `callSolveLp`, `callSolveQp`, `callSolveMip`, `callRunPostsolve`, `returnFromOptimizeModel`, `reportSolvedLpQpStats`, `callLpKktCheck`, `restoreInfCost`, `userScaleSolution` | none: their entry exported everything |

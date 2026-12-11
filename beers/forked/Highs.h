@@ -178,11 +178,6 @@ class Highs {
    */
   HighsStatus readModel(const std::string& filename);
 
-  /**
-   * @brief Read in a basis
-   */
-  HighsStatus readBasis(const std::string& filename);
-
 
   /**
    * @brief Presolve the incumbent model, allowing the presolved model
@@ -993,11 +988,6 @@ class Highs {
    */
   HighsStatus writeLocalModel(HighsModel& model,
                               const std::string& filename = "");
-
-  /**
-   * @brief Write out the internal HighsBasis instance to a file
-   */
-  HighsStatus writeBasis(const std::string& filename = "");
 
   /**
    * Methods for incumbent model modification

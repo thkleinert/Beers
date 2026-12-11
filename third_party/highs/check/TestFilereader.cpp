@@ -486,7 +486,6 @@ TEST_CASE("handle-blank-space-names", "[highs_filereader]") {
   std::vector<double> value = {2, 3};
   REQUIRE(h.addRow(5, inf, 2, index.data(), value.data()) == HighsStatus::kOk);
   h.run();
-  REQUIRE(h.writeBasis("") == HighsStatus::kWarning);
   REQUIRE(h.writeSolution("", kSolutionStylePretty) == HighsStatus::kOk);
   REQUIRE(h.writeModel("") == HighsStatus::kOk);
 
