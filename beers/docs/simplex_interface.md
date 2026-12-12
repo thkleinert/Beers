@@ -712,7 +712,7 @@ option set of its process to `highs` through
 `beers::core::set_simplex_solver_process_default`. The same unit
 tests run against the engine with `unit_tests --simplex-solver beers-lp`
 (ctest `beers_lp_conformance_highs_suite`, label `beers_lp_conformance`):
-of the 268 cases of `unit_tests`, 260 conform (the 15 ray cases: 12). The
+of the 259 cases of `unit_tests`, 251 conform (the 15 ray cases: 12). The
 project's own Catch cases (the object-LP cases, the engine's services and
 implementation-neutral forms, `[beers_simplex_services]`,
 `[beers_simplex_neutral]`) are the 100 cases of `beers-unit-tests`

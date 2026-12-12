@@ -70,8 +70,8 @@ path.  The exceptions, kept by the check:
 | `check/TestBasis.cpp` | 12 | 150 | removed the Basis-file and Basis-read cases with the basis file reader and writer they tested; the restart helpers load the saved basis with setBasis only |
 | `check/TestBasisSolves.cpp` | 2 | 7 | 2913 restarts from a saved basis with setBasis instead of a basis file, without the basis writer's status checks |
 | `check/TestCallbacks.cpp` | 0 | 12 | removed the HiPO case of the interrupt callback test; removed a dev_run basis write |
-| `check/TestCheckSolution.cpp` | 3 | 6 | read-lp-file-basis reapplies the saved basis with setBasis instead of a basis file |
-| `check/TestFilereader.cpp` | 0 | 28 | removed the matrix-hessian-image case with the PBM image writer it tested; removed the basis writer check of handle-blank-space-names |
+| `check/TestCheckSolution.cpp` | 0 | 44 | removed read-lp-file-basis, which tests the basis file reader on a reordered LP file |
+| `check/TestFilereader.cpp` | 2 | 29 | removed the matrix-hessian-image case with the PBM image writer it tested; handle-blank-space-names expects the blank-name warning from the solution write that the removed basis write gave |
 | `check/TestHighsHash.cpp` | 39 | 0 | test case for hash tree common-element search with 16-bit hash collisions |
 | `check/TestHighsModel.cpp` | 3 | 1 | test expects an error for quadratic objectives since the QP solver is removed |
 | `check/TestHighsVersion.cpp` | 0 | 9 | removed the checks of the compilation date and of the third-party notice |
