@@ -627,8 +627,9 @@ class FaceCanonicalStrategy : public ComplementarityBranchingPointStrategy {
 // branching_policies.md, section 7).  The vertex's own violated
 // pairs are logged only.  A test that compares them with the canonical
 // point's decides by the LP solver's pivot path: on multidimensional
-// knapsack interdiction both counts agree within the spread between
-// optimal vertices, and the face rule wins there whatever the vertex shows.
+// knapsack interdiction the vertex count moves by up to 45 % between
+// optimal vertices while the canonical count stays put, and the tree with
+// the face rule on does not follow their ratio.
 //
 // The incumbent condition: while the face point is used the lambda-cleanup
 // is skipped, and with it the overlay incumbent of a node whose cleaned

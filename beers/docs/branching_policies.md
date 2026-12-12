@@ -232,10 +232,11 @@ pairs at that node's canonical point. No input depends on which optimal vertex t
 returned: the gates read the model and the bounds presolve and propagation derived for it, and
 the canonical point minimises a fixed objective over the
 optimal face, which any optimal dual identifies in full. The vertex's own violated pairs are
-logged but not used. On multidimensional knapsack interdiction the canonical point and the
-vertices of the root face violate about as many pairs (the vertices spread over a few pairs
-around the canonical count), and `face` wins whichever vertex the LP returned; a comparison of
-the two counts there decides by the LP's pivot path.
+logged but not used. On multidimensional knapsack interdiction the vertex's count moves with
+the vertex the LP returns while the canonical count stays put (OR5x500-0.25_8.dat-50: 163 to
+238 at the vertex against 182 to 185 at the canonical point over five seeds; OR30x250-0.50
+instances: canonical to vertex ratios from 0.96 to 1.12 between the seeds of one instance), and a run's tree with `face` on
+does not follow that ratio, so a test on the ratio decides by the LP's pivot path.
 
 The bounded-dual condition separates the two kinds of models on which `face` was measured.
 Where a pair dual has no finite bound (the general bilevel models derived from MIPLIB: ic97,
