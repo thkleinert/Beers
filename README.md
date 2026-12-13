@@ -110,10 +110,8 @@ no optimum rather than merely not to crash.
 
 ## Repository layout
 
-Every file Beers adds is under `beers/`, apart from the repository's meta files and the few
-files written for Beers that live in the vendored block, listed in
-[`third_party/highs/VENDORED.md`](third_party/highs/VENDORED.md). Upstream HiGHS lives in
-`third_party/highs/`, in upstream's own layout: verbatim files, files with a recorded patch, and
+Every file Beers adds is under `beers/`, apart from the repository's meta files. Upstream HiGHS
+lives in `third_party/highs/`, in upstream's own layout: verbatim files, files with a recorded patch, and
 upstream's tests and instances. The HiGHS files Beers changed most are Beers code under
 `beers/forked/`, with their HiGHS names, because complementarity has to be understood by the MIP
 layer itself; `VENDORED.md` also says which of Beers' changes to HiGHS code are bilevel-specific.
