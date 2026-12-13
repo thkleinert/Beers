@@ -499,6 +499,7 @@ set(highs_headers
     ../beers/forked/presolve/HighsPostsolveStack.h
     ../third_party/highs/highs/presolve/HighsSymmetry.h
     ../beers/forked/presolve/HPresolve.h
+    ../beers/presolve/ComplementarityPresolveCounts.h
     ../third_party/highs/highs/presolve/HPresolveAnalysis.h
     ../third_party/highs/highs/presolve/PresolveComponent.h
     ../third_party/highs/highs/simplex/HApp.h
