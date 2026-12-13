@@ -1593,7 +1593,8 @@ NAMES_TEXT_NAMES = {"CMakeLists.txt", ".gitignore"}
 # string literal (include lines are strings).
 FILE_SUFFIX = r"\.(?:h|hh|hpp|c|cc|cpp|cmake|py|txt|md|in|sh)\b"
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-MAP_KINDS = ("file", "token", "subword", "keep", "accept", "skip", "edit")
+MAP_KINDS = ("file", "token", "subword", "keep", "accept", "skip", "strings",
+             "edit")
 
 
 def unescape(s):
@@ -1626,6 +1627,9 @@ class NameMap:
                   tree already has it (a checked, harmless collision).
     kind skip:    a path, or a directory ending in "/": never renamed or
                   rewritten (provenance records, code that is not Beers').
+    kind strings: a path of a code file whose string literals name code
+                  (patterns over C++ sources): the subword rules apply
+                  inside its literals too, the bare rules not.
     kind edit:    path, old text, new text (\\n, \\t, \\\\ escapes): an
                   exact edit applied after the renames, for what a rule
                   cannot say; applied when old is present and new is not.
@@ -1635,6 +1639,7 @@ class NameMap:
     def __init__(self, root):
         self.files, self.tokens, self.subwords = [], [], []
         self.keep, self.accept, self.skip, self.edits = [], set(), [], []
+        self.string_files = set()
         path = os.path.join(root, RENAME_MAP)
         if not os.path.exists(path):
             return
@@ -1655,6 +1660,9 @@ class NameMap:
                     continue
                 if kind == "skip":
                     self.skip.append(cols[1])
+                    continue
+                if kind == "strings":
+                    self.string_files.add(cols[1])
                     continue
                 if kind == "edit":
                     if len(cols) != 4:
@@ -1714,7 +1722,11 @@ class NameMap:
         if key in self.cache:
             return self.cache[key]
         out = ident
-        if not self.kept(ident):
+        explicit = {o: n for k, o, n, f in self.tokens
+                    if not any(x.startswith(("scope=", "outside=")) for x in f)}
+        if ident in explicit:
+            out = explicit[ident]
+        elif not self.kept(ident):
             for _, old, new, flags, pat in self.subwords:
                 if out == old and not (bare_ok or "bare" in flags or
                                        (code and "bare-code" in flags)):
@@ -1778,6 +1790,12 @@ class NameMap:
             in_lit = k < len(spans) and spans[k][0] <= s < spans[k][1]
             is_file = bool(suffix.match(text, e))
             if in_lit and not is_file:
+                if path in self.string_files:
+                    new = self.word(ident, False)
+                    if new != ident:
+                        out.append(text[last:s])
+                        out.append(new)
+                        last = e
                 continue
             while c < len(comments) and comments[c][1] <= s:
                 c += 1

@@ -176,5 +176,7 @@ edit	third_party/highs/check/CMakeLists.txt	target_link_libraries(beers-lp-seque
 edit	third_party/highs/check/CMakeLists.txt	task scheduler's worker threads).  highs links	task scheduler's worker threads).  libbeers links
 edit	third_party/highs/check/CMakeLists.txt	through libhighs's DT_NEEDED	through libbeers's DT_NEEDED
 edit	third_party/highs/examples/CMakeLists.txt	PRIVATE ${PROJECT_NAMESPACE}::highs)	PRIVATE beers::beers)
+# Scripts whose strings are patterns over the C++ sources.
+strings	beers/check/check_simplex_access.py
 # The sequence driver is built against pristine HiGHS as well (skip row).
 edit	beers/check/LpSequenceDriver.cpp	#include "Highs.h"\n#include "parallel/HighsParallel.h"\n	#ifdef BEERS_LP_SEQUENCE_IN_TREE\n// The in-tree library under the names of pristine HiGHS, which this source\n// keeps so that both builds compile it.\n#include "Beers.h"\n#include "parallel/BeersParallel.h"\nusing Highs = Beers;\nusing HighsBasis = BeersBasis;\nusing HighsBasisStatus = BeersBasisStatus;\nusing HighsInfo = BeersInfo;\nusing HighsInt = BeersInt;\nusing HighsLp = BeersLp;\nusing HighsProfiling = BeersProfiling;\nusing HighsSolution = BeersSolution;\nusing HighsStatus = BeersStatus;\nstatic const double kHighsInf = kBeersInf;\nnamespace highs = beers;\n#else\n#include "Highs.h"\n#include "parallel/HighsParallel.h"\n#endif\n
