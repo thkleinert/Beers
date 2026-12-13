@@ -1618,9 +1618,10 @@ class NameMap:
                   letter (kHighsInf, TestHighsHash), and not followed by a
                   lower-case letter.  An identifier that is old itself
                   (bare) follows only with the flag "bare", or in C, C++
-                  and Python code outside comments with "bare-code".  Inside string literals
-                  of code only file names follow.  A name followed by "/"
-                  is a directory and keeps its name.
+                  and Python code outside comments with "bare-code".
+                  Inside string literals of code only file names and
+                  Catch tags ("[name]") follow.  A name of a directory of
+                  the tree followed by "/" is a path and keeps its name.
     kind keep:    an fnmatch pattern; identifiers it matches keep their name
                   under the subword rules.
     kind accept:  a new name the subword rules may produce although the
@@ -1789,7 +1790,10 @@ class NameMap:
                 k += 1
             in_lit = k < len(spans) and spans[k][0] <= s < spans[k][1]
             is_file = bool(suffix.match(text, e))
-            if in_lit and not is_file:
+            # A Catch tag ("[name]") is a name that CMake text repeats.
+            is_tag = in_lit and s > 0 and text[s - 1] == "[" and \
+                text.startswith("]", e)
+            if in_lit and not is_file and not is_tag:
                 if path in self.string_files:
                     new = self.word(ident, False)
                     if new != ident:
