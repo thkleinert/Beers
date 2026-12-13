@@ -209,8 +209,15 @@ target_include_directories(libbeers PUBLIC
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/extern>
 )
 
-# install the header files of highs
+# Install the headers: every header the installed headers include, so that
+# a consumer compiles against the install tree (ctest
+# beers_install_consumer).  The zstr headers serve the file readers compiled
+# into the library, no installed header includes them, and zstr.hpp reaches
+# strict_fstream.hpp through a path that exists only in the source tree.
 foreach(file ${headers})
+  if(file MATCHES "/extern/zstr/")
+    continue()
+  endif()
   get_filename_component(dir ${file} DIRECTORY)
 
   if(NOT dir STREQUAL "")

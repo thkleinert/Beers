@@ -2650,6 +2650,21 @@ if(BUILD_BEERS)
     set_tests_properties(beers_user_heur_example_nobuiltin PROPERTIES
       PASS_REGULAR_EXPRESSION "status Optimal, objective -201[.]51")
   endif()
+  # The installed package: install this build into a fresh prefix, check
+  # that every include of an installed header resolves in the install tree,
+  # and build and run the example against it through find_package(beers)
+  # (check_install_consumer.cmake).
+  add_test(NAME beers_install_consumer
+           COMMAND ${CMAKE_COMMAND}
+             "-DBUILD_DIR=${PROJECT_BINARY_DIR}"
+             "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}"
+             "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/install_consumer"
+             "-DPYTHON=${Python3_EXECUTABLE}"
+             "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
+             "-DGENERATOR=${CMAKE_GENERATOR}"
+             "-DINSTANCE=${BEERS_UH_HP1}"
+             -P "${CMAKE_CURRENT_SOURCE_DIR}/check_install_consumer.cmake")
+  set_tests_properties(beers_install_consumer PROPERTIES TIMEOUT 600)
 
   # ComplementarityBranchingPolicy (beers/mip/ComplementarityBranching.h):
   # registry + option resolution, the built-in rules on controlled candidate
