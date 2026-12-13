@@ -200,7 +200,7 @@ set(highs_sources
     ../third_party/highs/highs/mip/HighsConflictPool.cpp
     ../third_party/highs/highs/mip/HighsCutGeneration.cpp
     ../third_party/highs/highs/mip/HighsCutPool.cpp
-    ../beers/forked/mip/HighsCutSafety.cpp
+    ../beers/forked/mip/CutSafety.cpp
     ../beers/forked/mip/HighsDebugSol.cpp
     ../beers/mip/DebugSolMembers.cpp
     ../beers/forked/mip/HighsDomain.cpp
@@ -391,8 +391,8 @@ set(highs_headers
     ../third_party/highs/highs/mip/HighsConflictPool.h
     ../third_party/highs/highs/mip/HighsCutGeneration.h
     ../third_party/highs/highs/mip/HighsCutPool.h
-    ../beers/forked/mip/HighsCutSafety.h
-    ../beers/forked/mip/HighsCutSense.h
+    ../beers/forked/mip/CutSafety.h
+    ../beers/forked/mip/CutSense.h
     ../beers/forked/mip/HighsDebugSol.h
     ../beers/forked/mip/HighsDomain.h
     ../third_party/highs/highs/mip/HighsDomainChange.h

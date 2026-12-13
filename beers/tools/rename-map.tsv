@@ -92,3 +92,27 @@ token	mip_complementarity_cut_frequency	bilevel_complementarity_cut_frequency	st
 token	mip_best_bound_node_interval	bilevel_best_bound_node_interval	strings
 token	mip_max_tree_memory	bilevel_max_tree_memory	strings
 token	mip_min_free_memory	bilevel_min_free_memory	strings
+# The cut helpers Beers wrote beside the forked MIP files (included by
+# vendored, forked and Beers files, at global scope like their users).
+file	beers/forked/mip/HighsCutSafety.h	beers/forked/mip/CutSafety.h
+file	beers/forked/mip/HighsCutSafety.cpp	beers/forked/mip/CutSafety.cpp
+file	beers/forked/mip/HighsCutSense.h	beers/forked/mip/CutSense.h
+token	MIP_HIGHS_CUT_SAFETY_H_	BEERS_MIP_CUT_SAFETY_H_
+token	HIGHS_CUT_SENSE_H_	BEERS_MIP_CUT_SENSE_H_
+token	HighsCutSafety	CutSafety
+token	HighsCutSense	CutSense
+token	HighsBoxInterval	BoxInterval
+token	highsRoundCutRhs	roundCutRhs
+token	highsRoundCoefficientOverBox	roundCoefficientOverBox
+token	highsRoundQuotient	roundQuotient
+token	highsSafeDropTinyCoefficientsOverBox	safeDropTinyCoefficientsOverBox
+token	highsSafeDropTinyCoefficients	safeDropTinyCoefficients
+token	highsIntervalAddBoxedTermExact	intervalAddBoxedTermExact
+# The heuristic hook of beers/mip/MipHeuristicHook.h (forward-declared in
+# the vendored HighsCallback.h).
+token	HighsMipHeuristicHook	MipHeuristicHook
+token	HighsMipHeuristicCallPoint	MipHeuristicCallPoint
+# The force-inline macro of the forked HighsDomain.cpp.
+token	HIGHS_DOMAIN_FORCE_INLINE	BEERS_FORCE_INLINE
+# The template of the temporary MPS file of beers/data/model_ops.cpp.
+token	highs_mps_XXXXXX	beers_mps_XXXXXX	strings

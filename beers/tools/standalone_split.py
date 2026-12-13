@@ -166,9 +166,9 @@ FORKED_FILES = (
 # vendored, forked and Beers files include (in beers/mip/, the path below
 # beers/ kept).  They move with the forked files.
 NEW_FORKED = (
-    "beers/mip/HighsCutSafety.cpp",
-    "beers/mip/HighsCutSafety.h",
-    "beers/mip/HighsCutSense.h",
+    "beers/mip/CutSafety.cpp",
+    "beers/mip/CutSafety.h",
+    "beers/mip/CutSense.h",
     "highs/lp_data/BeersSimplexSolver.cpp",
     "highs/lp_data/BeersSimplexSolver.h",
     "highs/lp_data/HighsSimplex.cpp",
@@ -195,10 +195,10 @@ BEERS_IN_VENDOR = {
 # The include lines that follow them (the only source edits of a move).
 INCLUDE_EDITS = {
     "beers": [
-        ('#include "beers/mip/HighsCutSafety.h"',
-         '#include "mip/HighsCutSafety.h"'),
-        ('#include "beers/mip/HighsCutSense.h"',
-         '#include "mip/HighsCutSense.h"'),
+        ('#include "beers/mip/CutSafety.h"',
+         '#include "mip/CutSafety.h"'),
+        ('#include "beers/mip/CutSense.h"',
+         '#include "mip/CutSense.h"'),
     ],
 }
 
@@ -209,9 +209,9 @@ INCLUDE_ALLOWLIST = (
     # The switch that runs the upstream suite against the Beers LP engine.
     ("check/TestMain.cpp", "beers/core/feature_controls.h", None),
     # The cut helpers, until they join the forked files.
-    ("highs/mip/HighsCutGeneration.cpp", "beers/mip/HighsCutSafety.h",
+    ("highs/mip/HighsCutGeneration.cpp", "beers/mip/CutSafety.h",
      "beers"),
-    ("highs/mip/HighsCutPool.h", "beers/mip/HighsCutSense.h", "beers"),
+    ("highs/mip/HighsCutPool.h", "beers/mip/CutSense.h", "beers"),
 )
 
 # Build edits a move needs beyond the path rewrite: (path after the move,
@@ -761,7 +761,7 @@ The upstream files the fork changed most are Beers code under `beers/forked/`,
 with their HiGHS names, next to the simplex interface of the solver object
 (`beers/forked/lp_data/HighsSimplex.{h,cpp}` and `BeersSimplexSolver.{h,cpp}`)
 and the cut helpers that vendored, forked and Beers files include
-(`beers/forked/mip/HighsCutSafety.{h,cpp}` and `HighsCutSense.h`).
+(`beers/forked/mip/CutSafety.{h,cpp}` and `CutSense.h`).
 
 | Where the explanations live | |
 |---|---|
@@ -795,7 +795,7 @@ can break the build of every such program, upstream's unit tests included.
 | `-fno-semantic-interposition` (`beers/CMakeLists.txt`) | Bit-identical results, about 2 % of total time on the 434-instance set |
 | LP solver: work counters, three correctness fixes, the NLA debug-level gate | Listed in `untuned_lp_side.md`; checked against pristine 1.15.1 by the LP agreement tests |
 | `HighsCutPool` deferred retraction | Fixes a real cut-lifetime bug |
-| `HighsCutSense` | Fixes a class of silent wrong-answer bugs |
+| `CutSense` | Fixes a class of silent wrong-answer bugs |
 | `HighsDebugSol` / `HighsImplications` hardening | Catches unsound global facts |
 | Postsolve column-transform tracking | Generic mechanism, bilevel-motivated |
 | Presolve dependent-equations search: work limit (`HPresolve.cpp`, `HFactor`) | Behaviour change on every model: the search's factorization stops after 3.2e9 matrix entries visited (a few seconds) where upstream stops after `max(1, min(0.01 x time limit, 1000))` s of wall clock, 1000 s without a time limit; a time limit inside the search stops presolve.  Rows removed are identical on the 19 `check/instances` models that run the search |

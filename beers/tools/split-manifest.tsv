@@ -9,9 +9,9 @@ README_HiGHS.md	third_party/highs/README.md	vendored	P	README.md	mv
 THIRD_PARTY_NOTICES.md	third_party/highs/THIRD_PARTY_NOTICES.md	vendored	P	THIRD_PARTY_NOTICES.md	mv
 Version.txt	third_party/highs/Version.txt	vendored	V	Version.txt	mv
 app/CMakeLists.txt	beers/app/CMakeLists.txt	beers	B	app/CMakeLists.txt	mv
-beers/mip/HighsCutSafety.cpp	beers/forked/mip/HighsCutSafety.cpp	beers	N	-	mv
-beers/mip/HighsCutSafety.h	beers/forked/mip/HighsCutSafety.h	beers	N	-	mv
-beers/mip/HighsCutSense.h	beers/forked/mip/HighsCutSense.h	beers	N	-	mv
+beers/mip/CutSafety.cpp	beers/forked/mip/CutSafety.cpp	beers	N	-	mv
+beers/mip/CutSafety.h	beers/forked/mip/CutSafety.h	beers	N	-	mv
+beers/mip/CutSense.h	beers/forked/mip/CutSense.h	beers	N	-	mv
 check/Avgas.cpp	third_party/highs/check/Avgas.cpp	vendored	V	check/Avgas.cpp	mv
 check/Avgas.h	third_party/highs/check/Avgas.h	vendored	V	check/Avgas.h	mv
 check/CMakeLists.txt	third_party/highs/check/CMakeLists.txt	vendored	P	check/CMakeLists.txt	mv
