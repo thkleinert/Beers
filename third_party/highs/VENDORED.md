@@ -37,8 +37,7 @@ restate it in prose; for the vendored block it keeps one diff per patched file
 Almost every file the fork adds lives under `beers/` or `website/`.  The others
 are the repository's meta files at the top level (`README.md`, `AGENTS.md`,
 `CLAUDE.md`, `CHANGELOG.md`, `RELEASING.md`, `CONTRIBUTING.md` and the like),
-`.agents/`, `.claude/`, `.github/workflows/ci.yml`, and the few files written
-for Beers that live in this directory, listed under "Files written for Beers".
+`.agents/`, `.claude/` and `.github/workflows/ci.yml`.
 
 This directory holds upstream HiGHS in upstream's own layout: `highs/` (the
 solver sources), `check/` (upstream's unit tests and test instances), `extern/`
@@ -102,9 +101,8 @@ into a check.
 ## The vendored block
 
 Every file here is verbatim v1.15.1, carries a patch recorded below, is a file
-of v1.16.0, or is one of the few files written for Beers that live here because
-they are generic utilities (listed below); the Beers-written headers vendored
-files include live in `beers/forked/`.  [`patches/`](patches) holds one
+or is a file of v1.16.0; the Beers-written headers vendored files include live
+in `beers/forked/`.  [`patches/`](patches) holds one
 unified diff per patched file, against the v1.15.1 file of the same upstream
 path.  The manifest [`beers/tools/split-manifest.tsv`](../../beers/tools/split-manifest.tsv)
 lists every file with its class.
@@ -319,12 +317,6 @@ path.  The exceptions, kept by the check:
 | `highs/util/HighsUtils.h` | 5 | 83 | termIsZero declaration; removed the value-distribution, scatter-data, percentage and matrix-sparsity analysis; removed getNorm2 (no caller) |
 | `highs/util/stringutil.cpp` | 110 | 17 | speedup of the free-format MPS reader: character-set table scanning |
 | `highs/util/stringutil.h` | 4 | 20 | first_word helper for single-pass scanning; removed joinString and the text table's numColumns and sortRows (no caller) |
-
-## Files written for Beers
-
-Beers files that live in this block, because they are generic utilities.
-
-- `highs/util/HighsCondVarWait.h`: a generic utility beside upstream's parallel code (a condition-variable wait ThreadSanitizer can follow); included by forked and Beers files
 
 ## Files from v1.16.0
 

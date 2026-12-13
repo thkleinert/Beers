@@ -4,9 +4,7 @@
   third_party/highs/   upstream HiGHS 1.15.1 (tag v1.15.1, 04024d701) in
                        upstream's own layout: files that are verbatim or
                        carry a recorded patch, files from v1.16.0, upstream's
-                       unit tests and instances, and the few files written
-                       for Beers that live with them (generic utilities
-                       beside upstream's own).
+                       unit tests and instances.
   beers/forked/        upstream files Beers owns, with their HiGHS class
                        names, and the simplex interface and the cut helpers
                        beside them.
@@ -185,13 +183,7 @@ BUILD_FILES = {
 # generic utilities beside upstream's own: source path -> (destination,
 # why).  A source under beers/ joins the block with the beers move, one in
 # upstream's directories with the vendored move.
-BEERS_IN_VENDOR = {
-    "highs/util/HighsCondVarWait.h": (
-        VENDOR + "/highs/util/HighsCondVarWait.h",
-        "a generic utility beside upstream's parallel code (a "
-        "condition-variable wait ThreadSanitizer can follow); included by "
-        "forked and Beers files"),
-}
+BEERS_IN_VENDOR = {}
 # The include lines that follow them (the only source edits of a move).
 INCLUDE_EDITS = {
     "beers": [
@@ -748,8 +740,7 @@ restate it in prose; for the vendored block it keeps one diff per patched file
 Almost every file the fork adds lives under `beers/` or `website/`.  The others
 are the repository's meta files at the top level (`README.md`, `AGENTS.md`,
 `CLAUDE.md`, `CHANGELOG.md`, `RELEASING.md`, `CONTRIBUTING.md` and the like),
-`.agents/`, `.claude/`, `.github/workflows/ci.yml`, and the few files written
-for Beers that live in this directory, listed under "Files written for Beers".
+`.agents/`, `.claude/` and `.github/workflows/ci.yml`.
 
 This directory holds upstream HiGHS in upstream's own layout: `highs/` (the
 solver sources), `check/` (upstream's unit tests and test instances), `extern/`
@@ -813,9 +804,8 @@ into a check.
 ## The vendored block
 
 Every file here is verbatim v1.15.1, carries a patch recorded below, is a file
-of v1.16.0, or is one of the few files written for Beers that live here because
-they are generic utilities (listed below); the Beers-written headers vendored
-files include live in `beers/forked/`.  [`patches/`](patches) holds one
+or is a file of v1.16.0; the Beers-written headers vendored files include live
+in `beers/forked/`.  [`patches/`](patches) holds one
 unified diff per patched file, against the v1.15.1 file of the same upstream
 path.  The manifest [`beers/tools/split-manifest.tsv`](../../beers/tools/split-manifest.tsv)
 lists every file with its class.
@@ -947,13 +937,15 @@ def render_records(root, rows, base, old_md):
     md = VENDORED_HEAD
     md += "\n".join(allowlist_lines(done)) + "\n"
     md += VENDORED_TABLE_HEAD + "\n".join(table) + "\n"
-    md += ("\n## Files written for Beers\n\n"
-           "Beers files that live in this block, because they are generic "
-           "utilities.\n\n")
-    md += "\n".join(sorted(
+    written = sorted(
         "- `%s`: %s" % (r.destination[len(VENDOR) + 1:],
                         BEERS_IN_VENDOR[r.source][1])
-        for r in added if r.klass == "W")) + "\n"
+        for r in added if r.klass == "W")
+    if written:
+        md += ("\n## Files written for Beers\n\n"
+               "Beers files that live in this block, because they are generic "
+               "utilities.\n\n")
+        md += "\n".join(written) + "\n"
     md += ("\n## Files from v1.16.0\n\n"
            "Files with no v1.15.1 counterpart, identical to v1.16.0 "
            "(ported test instances).\n\n")

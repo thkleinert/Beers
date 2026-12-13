@@ -471,7 +471,6 @@ highs/util/HVectorBase.cpp	third_party/highs/highs/util/HVectorBase.cpp	vendored
 highs/util/HVectorBase.h	third_party/highs/highs/util/HVectorBase.h	vendored	P	highs/util/HVectorBase.h	mv
 highs/util/HighsCDouble.h	third_party/highs/highs/util/HighsCDouble.h	vendored	P	highs/util/HighsCDouble.h	mv
 highs/util/HighsComponent.h	third_party/highs/highs/util/HighsComponent.h	vendored	P	highs/util/HighsComponent.h	mv
-highs/util/HighsCondVarWait.h	third_party/highs/highs/util/HighsCondVarWait.h	vendored	W	-	mv
 highs/util/HighsDataStack.h	third_party/highs/highs/util/HighsDataStack.h	vendored	V	highs/util/HighsDataStack.h	mv
 highs/util/HighsDisjointSets.h	third_party/highs/highs/util/HighsDisjointSets.h	vendored	V	highs/util/HighsDisjointSets.h	mv
 highs/util/HighsHash.cpp	third_party/highs/highs/util/HighsHash.cpp	vendored	V	highs/util/HighsHash.cpp	mv

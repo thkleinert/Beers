@@ -521,7 +521,6 @@ set(highs_headers
     ../third_party/highs/highs/util/HFactorDebug.h
     ../third_party/highs/highs/util/HighsCDouble.h
     ../third_party/highs/highs/util/HighsComponent.h
-    ../third_party/highs/highs/util/HighsCondVarWait.h
     ../third_party/highs/highs/util/HighsDataStack.h
     ../third_party/highs/highs/util/HighsDisjointSets.h
     ../third_party/highs/highs/util/HighsHash.h
@@ -538,6 +537,7 @@ set(highs_headers
     ../third_party/highs/highs/util/HighsSparseMatrix.h
     ../third_party/highs/highs/util/HighsSparseVectorSum.h
     ../third_party/highs/highs/util/HighsSplay.h
+    ../beers/util/CondVarWait.h
     ../beers/util/MemoryProbe.h
     ../third_party/highs/highs/util/HighsTimer.h
     ../third_party/highs/highs/util/HighsUtils.h
