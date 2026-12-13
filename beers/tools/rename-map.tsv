@@ -1,7 +1,9 @@
 # Renames of Beers-owned names, applied by
 #   python3 beers/tools/standalone_split.py names
-# to every tracked text file outside third_party/highs/ (see the names
-# command of standalone_split.py for the row kinds).  A branch that still
+# to every tracked text file outside the provenance records of
+# third_party/highs/ (see the names command of standalone_split.py for the
+# row kinds).  The rows are names Beers wrote; names from HiGHS code keep
+# their HiGHS names.  A branch that still
 # has the old names runs the command, commits, and then merges the renamed
 # base.
 #

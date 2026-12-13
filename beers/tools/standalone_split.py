@@ -60,10 +60,11 @@ Commands
   move --step S [--docs] [--check]
                             carry out move S (vendored or beers); with
                             --docs only the Markdown path rewrite
-  names [--check]           apply beers/tools/rename-map.tsv to the Beers
-                            tree: git mv of the renamed files and the token
-                            rewrite of every tracked text file outside
-                            third_party/highs/ (read_rename_map says how)
+  names [--check]           apply beers/tools/rename-map.tsv, the names
+                            Beers wrote: git mv of the renamed files and the
+                            token rewrite of every tracked text file outside
+                            the vendored block's records (read_rename_map
+                            says how)
   check [--upstream DIR] [--require-base]
                             what the tests and CI run: the manifest covers
                             the tree (tracked and untracked files), each move
@@ -1524,11 +1525,17 @@ def cmd_move(root, args):
 # ---------------------------------------------------------------- names
 
 RENAME_MAP = "beers/tools/rename-map.tsv"
-# Never rewritten by the names command: the vendored block keeps upstream's
-# names, the changelog records what was, the map names the old names on
-# purpose, and the manifest's source column records where a file came from.
-NAMES_SKIP_PREFIX = (VENDOR + "/",)
-NAMES_SKIP = {"CHANGELOG.md", RENAME_MAP, MANIFEST}
+# Never rewritten by the names command: the provenance records and licence
+# notices of the vendored block, the changelog, which records what was, the
+# map, which names the old names on purpose, and the manifest, whose source
+# column records where a file came from.  The map renames names Beers wrote;
+# in a vendored file they stand only in the lines of its recorded patch, so
+# the names command rewrites the vendored block too, and records regenerates
+# the patches.
+NAMES_SKIP_PREFIX = (PATCH_DIR + "/",)
+NAMES_SKIP = {"CHANGELOG.md", RENAME_MAP, MANIFEST, VENDORED_MD, PORTS_MD} | {
+    VENDOR + "/" + f for f in ("LICENSE.txt", "AUTHORS", "README.md",
+                               "THIRD_PARTY_NOTICES.md", "Version.txt")}
 NAMES_CODE_EXT = (".c", ".cc", ".cpp", ".h", ".hh", ".hpp", ".py")
 NAMES_TEXT_EXT = NAMES_CODE_EXT + (
     ".md", ".txt", ".cmake", ".sh", ".yml", ".yaml", ".in", ".html", ".tsv",
@@ -1566,7 +1573,7 @@ def read_rename_map(root):
             if posixpath.dirname(old) != posixpath.dirname(new):
                 raise SplitError("file row leaves its directory: %s" % old)
             for p in (old, new):
-                if p.startswith(NAMES_SKIP_PREFIX):
+                if p.startswith(VENDOR + "/"):
                     raise SplitError("file row inside %s: %s" % (VENDOR, p))
         elif not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", old):
             raise SplitError("token row is not an identifier: %s" % old)
