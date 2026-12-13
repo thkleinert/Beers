@@ -16,13 +16,13 @@
 #include <vector>
 
 #include "lp_data/HConst.h"
-#include "lp_data/HighsLp.h"
+#include "lp_data/BeersLp.h"
 
-const double inf = kHighsInf;
+const double inf = kBeersInf;
 
 class SpecialLps {
  public:
-  void issue272Lp(HighsLp& lp, HighsModelStatus& require_model_status,
+  void issue272Lp(BeersLp& lp, BeersModelStatus& require_model_status,
                   double& optimal_objective) {
     lp.model_name_ = "issue272";
     lp.num_col_ = 2;
@@ -38,11 +38,11 @@ class SpecialLps {
     lp.sense_ = ObjSense::kMaximize;
     lp.offset_ = 0;
     lp.a_matrix_.format_ = MatrixFormat::kColwise;
-    require_model_status = HighsModelStatus::kOptimal;
+    require_model_status = BeersModelStatus::kOptimal;
     optimal_objective = 8.83333333333333;
   }
 
-  void issue280Lp(HighsLp& lp, HighsModelStatus& require_model_status,
+  void issue280Lp(BeersLp& lp, BeersModelStatus& require_model_status,
                   double& optimal_objective) {
     lp.model_name_ = "issue280";
     lp.num_col_ = 2;
@@ -58,11 +58,11 @@ class SpecialLps {
     lp.sense_ = ObjSense::kMinimize;
     lp.offset_ = 0;
     lp.a_matrix_.format_ = MatrixFormat::kColwise;
-    require_model_status = HighsModelStatus::kOptimal;
+    require_model_status = BeersModelStatus::kOptimal;
     optimal_objective = 1;
   }
 
-  void issue282Lp(HighsLp& lp, HighsModelStatus& require_model_status,
+  void issue282Lp(BeersLp& lp, BeersModelStatus& require_model_status,
                   double& optimal_objective) {
     lp.model_name_ = "issue282";
     lp.num_col_ = 2;
@@ -78,11 +78,11 @@ class SpecialLps {
     lp.sense_ = ObjSense::kMinimize;
     lp.offset_ = 0;
     lp.a_matrix_.format_ = MatrixFormat::kColwise;
-    require_model_status = HighsModelStatus::kOptimal;
+    require_model_status = BeersModelStatus::kOptimal;
     optimal_objective = -18;
   }
 
-  void issue285Lp(HighsLp& lp, HighsModelStatus& require_model_status) {
+  void issue285Lp(BeersLp& lp, BeersModelStatus& require_model_status) {
     lp.model_name_ = "issue285";
     lp.num_col_ = 2;
     lp.num_row_ = 3;
@@ -97,10 +97,10 @@ class SpecialLps {
     lp.sense_ = ObjSense::kMinimize;
     lp.offset_ = 0;
     lp.a_matrix_.format_ = MatrixFormat::kColwise;
-    require_model_status = HighsModelStatus::kInfeasible;
+    require_model_status = BeersModelStatus::kInfeasible;
   }
 
-  void issue295Lp(HighsLp& lp, HighsModelStatus& require_model_status,
+  void issue295Lp(BeersLp& lp, BeersModelStatus& require_model_status,
                   double& optimal_objective) {
     lp.model_name_ = "issue295";
     lp.num_col_ = 5;
@@ -116,11 +116,11 @@ class SpecialLps {
     lp.sense_ = ObjSense::kMinimize;
     lp.offset_ = 0;
     lp.a_matrix_.format_ = MatrixFormat::kColwise;
-    require_model_status = HighsModelStatus::kOptimal;
+    require_model_status = BeersModelStatus::kOptimal;
     optimal_objective = -2;
   }
 
-  void issue306Lp(HighsLp& lp, HighsModelStatus& require_model_status,
+  void issue306Lp(BeersLp& lp, BeersModelStatus& require_model_status,
                   double& optimal_objective) {
     lp.model_name_ = "issue30";
     lp.num_col_ = 10;
@@ -140,11 +140,11 @@ class SpecialLps {
     lp.sense_ = ObjSense::kMinimize;
     lp.offset_ = 0;
     lp.a_matrix_.format_ = MatrixFormat::kColwise;
-    require_model_status = HighsModelStatus::kOptimal;
+    require_model_status = BeersModelStatus::kOptimal;
     optimal_objective = -1.191;
   }
 
-  void issue425Lp(HighsLp& lp, HighsModelStatus& require_model_status) {
+  void issue425Lp(BeersLp& lp, BeersModelStatus& require_model_status) {
     lp.model_name_ = "issue425";
     lp.num_col_ = 4;
     lp.num_row_ = 4;
@@ -159,16 +159,16 @@ class SpecialLps {
     lp.sense_ = ObjSense::kMinimize;
     lp.offset_ = 0;
     lp.a_matrix_.format_ = MatrixFormat::kColwise;
-    require_model_status = HighsModelStatus::kInfeasible;
+    require_model_status = BeersModelStatus::kInfeasible;
   }
 
-  void issue669Lp(HighsLp& lp, HighsModelStatus& require_model_status) {
+  void issue669Lp(BeersLp& lp, BeersModelStatus& require_model_status) {
     lp.model_name_ = "issue669";
     lp.num_col_ = 27;
     lp.num_row_ = 9;
     vector<double> zero_vector_col;
     vector<double> zero_vector_row;
-    vector<HighsInt> zero_vector_start;
+    vector<BeersInt> zero_vector_start;
     for (int iCol = 0; iCol < lp.num_col_; iCol++) zero_vector_col.push_back(0);
     for (int iRow = 0; iRow < lp.num_row_; iRow++) zero_vector_row.push_back(0);
     lp.col_cost_ = zero_vector_col;
@@ -181,11 +181,11 @@ class SpecialLps {
     lp.sense_ = ObjSense::kMinimize;
     lp.offset_ = 0;
     lp.a_matrix_.format_ = MatrixFormat::kColwise;
-    require_model_status = HighsModelStatus::kOptimal;
+    require_model_status = BeersModelStatus::kOptimal;
   }
 
-  void primalDualInfeasible1Lp(HighsLp& lp,
-                               HighsModelStatus& require_model_status) {
+  void primalDualInfeasible1Lp(BeersLp& lp,
+                               BeersModelStatus& require_model_status) {
     lp.model_name_ = "primalDualInfeasible1";
     lp.num_col_ = 2;
     lp.num_row_ = 2;
@@ -200,11 +200,11 @@ class SpecialLps {
     lp.sense_ = ObjSense::kMaximize;
     lp.offset_ = 0;
     lp.a_matrix_.format_ = MatrixFormat::kColwise;
-    require_model_status = HighsModelStatus::kInfeasible;
+    require_model_status = BeersModelStatus::kInfeasible;
   }
 
-  void primalDualInfeasible2Lp(HighsLp& lp,
-                               HighsModelStatus& require_model_status) {
+  void primalDualInfeasible2Lp(BeersLp& lp,
+                               BeersModelStatus& require_model_status) {
     lp.model_name_ = "primalDualInfeasible2";
     lp.num_col_ = 2;
     lp.num_row_ = 2;
@@ -219,11 +219,11 @@ class SpecialLps {
     lp.sense_ = ObjSense::kMinimize;
     lp.offset_ = 0;
     lp.a_matrix_.format_ = MatrixFormat::kColwise;
-    require_model_status = HighsModelStatus::kInfeasible;
+    require_model_status = BeersModelStatus::kInfeasible;
   }
 
-  void primalDualInfeasible3Lp(HighsLp& lp,
-                               HighsModelStatus& require_model_status) {
+  void primalDualInfeasible3Lp(BeersLp& lp,
+                               BeersModelStatus& require_model_status) {
     lp.model_name_ = "primalDualInfeasible3";
     lp.num_col_ = 3;
     lp.num_row_ = 2;
@@ -236,10 +236,10 @@ class SpecialLps {
     lp.a_matrix_.index_ = {1, 2, 1, 2};
     lp.a_matrix_.value_ = {1, 1, 1, -1};
     lp.a_matrix_.format_ = MatrixFormat::kRowwise;
-    require_model_status = HighsModelStatus::kInfeasible;
+    require_model_status = BeersModelStatus::kInfeasible;
   }
 
-  void scipLpi2Lp(HighsLp& lp, HighsModelStatus& require_model_status) {
+  void scipLpi2Lp(BeersLp& lp, BeersModelStatus& require_model_status) {
     lp.model_name_ = "scipLpi2";
     lp.num_col_ = 2;
     lp.num_row_ = 2;
@@ -254,10 +254,10 @@ class SpecialLps {
     lp.sense_ = ObjSense::kMaximize;
     lp.offset_ = 0;
     lp.a_matrix_.format_ = MatrixFormat::kColwise;
-    require_model_status = HighsModelStatus::kUnbounded;
+    require_model_status = BeersModelStatus::kUnbounded;
   }
 
-  void scipLpi3Lp(HighsLp& lp, HighsModelStatus& require_model_status) {
+  void scipLpi3Lp(BeersLp& lp, BeersModelStatus& require_model_status) {
     lp.model_name_ = "scipLpi3";
     lp.num_col_ = 2;
     lp.num_row_ = 2;
@@ -272,10 +272,10 @@ class SpecialLps {
     lp.sense_ = ObjSense::kMinimize;
     lp.offset_ = 0;
     lp.a_matrix_.format_ = MatrixFormat::kColwise;
-    require_model_status = HighsModelStatus::kInfeasible;
+    require_model_status = BeersModelStatus::kInfeasible;
   }
 
-  void distillationLp(HighsLp& lp, HighsModelStatus& require_model_status,
+  void distillationLp(BeersLp& lp, BeersModelStatus& require_model_status,
                       double& optimal_objective) {
     lp.model_name_ = "distillation";
     lp.num_col_ = 2;
@@ -291,18 +291,18 @@ class SpecialLps {
     lp.sense_ = ObjSense::kMinimize;
     lp.offset_ = 0;
     lp.a_matrix_.format_ = MatrixFormat::kColwise;
-    require_model_status = HighsModelStatus::kOptimal;
+    require_model_status = BeersModelStatus::kOptimal;
     optimal_objective = 31.2;
   }
 
-  void distillationMip(HighsLp& lp, HighsModelStatus& require_model_status,
+  void distillationMip(BeersLp& lp, BeersModelStatus& require_model_status,
                        double& optimal_objective) {
     distillationLp(lp, require_model_status, optimal_objective);
-    lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kInteger};
+    lp.integrality_ = {BeersVarType::kInteger, BeersVarType::kInteger};
     optimal_objective = 32.0;
   }
 
-  void blendingLp(HighsLp& lp, HighsModelStatus& require_model_status,
+  void blendingLp(BeersLp& lp, BeersModelStatus& require_model_status,
                   double& optimal_objective) {
     lp.model_name_ = "blending";
     lp.num_col_ = 2;
@@ -318,11 +318,11 @@ class SpecialLps {
     lp.sense_ = ObjSense::kMinimize;
     lp.offset_ = 0;
     lp.a_matrix_.format_ = MatrixFormat::kColwise;
-    require_model_status = HighsModelStatus::kOptimal;
+    require_model_status = BeersModelStatus::kOptimal;
     optimal_objective = -2850;
   }
 
-  void ThreeDLp(HighsLp& lp, HighsModelStatus& require_model_status,
+  void ThreeDLp(BeersLp& lp, BeersModelStatus& require_model_status,
                 double& optimal_objective) {
     lp.model_name_ = "3-d LP";
     lp.num_col_ = 3;
@@ -338,24 +338,24 @@ class SpecialLps {
     lp.sense_ = ObjSense::kMaximize;
     lp.offset_ = 0;
     lp.a_matrix_.format_ = MatrixFormat::kColwise;
-    require_model_status = HighsModelStatus::kOptimal;
+    require_model_status = BeersModelStatus::kOptimal;
     optimal_objective = 7;
   }
 
-  void reportIssue(const HighsInt issue, const bool dev_run = false) {
+  void reportIssue(const BeersInt issue, const bool dev_run = false) {
     if (dev_run)
-      printf("\n *************\n * Issue %3" HIGHSINT_FORMAT
+      printf("\n *************\n * Issue %3" BEERSINT_FORMAT
              " *\n *************\n",
              issue);
   }
 
   void reportLpName(const std::string lp_name, const bool dev_run = false) {
     if (dev_run) {
-      HighsInt lp_name_length = lp_name.length();
+      BeersInt lp_name_length = lp_name.length();
       printf("\n **");
-      for (HighsInt i = 0; i < lp_name_length; i++) printf("*");
+      for (BeersInt i = 0; i < lp_name_length; i++) printf("*");
       printf("**\n * %s *\n **", lp_name.c_str());
-      for (HighsInt i = 0; i < lp_name_length; i++) printf("*");
+      for (BeersInt i = 0; i < lp_name_length; i++) printf("*");
       printf("**\n");
     }
   }
@@ -372,22 +372,22 @@ class SpecialLps {
     return error_ok;
   }
 
-  void reportSolution(Highs& highs, const bool dev_run = false) {
+  void reportSolution(Beers& beers, const bool dev_run = false) {
     if (!dev_run) return;
-    const HighsInfo& info = highs.getInfo();
+    const BeersInfo& info = beers.getInfo();
     if (info.primal_solution_status == kSolutionStatusFeasible) {
-      const HighsSolution& solution = highs.getSolution();
+      const BeersSolution& solution = beers.getSolution();
       printf("Solution\n");
       printf("Col       Value        Dual\n");
-      for (HighsInt iCol = 0; iCol < highs.getLp().num_col_; iCol++)
-        printf("%3" HIGHSINT_FORMAT " %11.4g %11.4g\n", iCol,
+      for (BeersInt iCol = 0; iCol < beers.getLp().num_col_; iCol++)
+        printf("%3" BEERSINT_FORMAT " %11.4g %11.4g\n", iCol,
                solution.col_value[iCol], solution.col_dual[iCol]);
       printf("Row       Value        Dual\n");
-      for (HighsInt iRow = 0; iRow < highs.getLp().num_row_; iRow++)
-        printf("%3" HIGHSINT_FORMAT " %11.4g %11.4g\n", iRow,
+      for (BeersInt iRow = 0; iRow < beers.getLp().num_row_; iRow++)
+        printf("%3" BEERSINT_FORMAT " %11.4g %11.4g\n", iRow,
                solution.row_value[iRow], solution.row_dual[iRow]);
     } else {
-      printf("info.primal_solution_status = %" HIGHSINT_FORMAT "\n",
+      printf("info.primal_solution_status = %" BEERSINT_FORMAT "\n",
              info.primal_solution_status);
     }
   }

@@ -10,7 +10,7 @@
  *
  * Linux only; everywhere else the probe reports "unknown" (infinite
  * headroom) and the stop never fires.  A reading costs two or three small
- * /proc reads, so callers rate-limit it (see HighsMipSolverData::checkLimits).
+ * /proc reads, so callers rate-limit it (see BeersMipSolverData::checkLimits).
  */
 #ifndef BEERS_UTIL_MEMORY_PROBE_H_
 #define BEERS_UTIL_MEMORY_PROBE_H_
@@ -36,8 +36,8 @@ namespace memory_probe {
 constexpr double kBytesPerMb = 1048576.0;
 
 struct Reading {
-  double available_mb = kHighsInf;  // min(MemAvailable, cgroup headroom)
-  double total_mb = kHighsInf;      // min(MemTotal, cgroup limit)
+  double available_mb = kBeersInf;  // min(MemAvailable, cgroup headroom)
+  double total_mb = kBeersInf;      // min(MemTotal, cgroup limit)
   double rss_mb = 0.0;              // this process
   bool valid = false;
 };

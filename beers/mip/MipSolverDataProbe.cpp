@@ -5,11 +5,11 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsMipSolverData written for Beers: the complementarity root
+// Members of BeersMipSolverData written for Beers: the complementarity root
 // probe (the probe pass, its order, seed LP and stall limit, the proofs it
 // propagates) and the reduced-cost tightening of pair sides, with the probe's
 // constants, its side-thread guard and its diagnostics.  The forked
-// beers/forked/mip/HighsMipSolverData.cpp keeps the upstream members.
+// beers/forked/mip/BeersMipSolverData.cpp keeps the upstream members.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -35,15 +35,15 @@
 #include "beers/mip/MipHeuristicHook.h"
 #include "beers/mip/SdRootAggregate.h"
 #include "beers/util/MemoryProbe.h"
-#include "lp_data/HighsModelUtils.h"
-#include "mip/HighsCutSafety.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsPseudocost.h"
-#include "mip/HighsRedcostFixing.h"
+#include "lp_data/BeersModelUtils.h"
+#include "mip/BeersCutSafety.h"
+#include "mip/BeersMipSolverData.h"
+#include "mip/BeersPseudocost.h"
+#include "mip/BeersRedcostFixing.h"
 #include "mip/MipTimer.h"
-#include "parallel/HighsParallel.h"
+#include "parallel/BeersParallel.h"
 #include "presolve/HPresolve.h"
-#include "util/HighsIntegers.h"
+#include "util/BeersIntegers.h"
 
 using namespace beers::mip;
 
@@ -92,7 +92,7 @@ constexpr int kPropsweepEvals = 50000;
 // default was used.
 constexpr size_t kPresniffLen = 4;
 // Per-solve iteration cap of the pre-sniff copy (see its use site).
-constexpr HighsInt kPresniffIterLimit = 1000;
+constexpr BeersInt kPresniffIterLimit = 1000;
 // Parameters of the probe pass that were knobs but were never varied in any
 // recorded run (2026-09-17 cleanup; each keeps its measurement in
 // docs/compl_probe.md).  Per-eval propagation is the adaptive policy (warm-up
@@ -152,7 +152,7 @@ constexpr int kProbeCapout = 3;
 // workers); the best of five measured values.
 constexpr int kProbeIterLimit = 200;
 // Work budget of the propagation-only sweep over ALL pairs that runs before
-// any LP work (classic probing), in HighsDomain::getPropWork units,
+// any LP work (classic probing), in BeersDomain::getPropWork units,
 // deterministic (~2-7 s of sweep at the 70-240 M units/s calibrated
 // 2026-09-14).  Its per-eval cost is propagation, which the LP-tick effort
 // meter does not see: neos-4722843-widden spent 111 s on 50k evals at 2 ms
@@ -202,9 +202,9 @@ static bool complRedcostLog() {
   return v;
 }
 
-HighsInt HighsMipSolverData::complementarityRedcostTighten(
+BeersInt BeersMipSolverData::complementarityRedcostTighten(
     const std::vector<double>& redcost, const std::vector<double>& value,
-    const std::vector<double>& lower, double lpobj, HighsDomain& dom) {
+    const std::vector<double>& lower, double lpobj, BeersDomain& dom) {
   // For a dual-feasible LP with objective z and reduced costs d, every
   // solution x within the bounds the LP was solved over satisfies
   //   obj(x) >= z + sum_{d_j > 0} d_j (x_j - v_j),
@@ -225,28 +225,28 @@ HighsInt HighsMipSolverData::complementarityRedcostTighten(
   // Negative reduced costs would analogously raise lower bounds off a
   // finite upper bound, but pair members rarely have one; left out.
   if (dom.infeasible()) return 0;
-  if (upper_limit == kHighsInf) return 0;
-  const HighsLp* model = mipsolver.model_;
+  if (upper_limit == kBeersInf) return 0;
+  const BeersLp* model = mipsolver.model_;
   if (model->bilevel_.pairs.empty() &&
       model->bilevel_.row_pairs.empty())
     return 0;
   const double gap = upper_limit - lpobj;
-  if (!(gap > 0) || gap >= kHighsInf) return 0;
+  if (!(gap > 0) || gap >= kBeersInf) return 0;
   const double tolerance = std::max(10 * feastol, epsilon * gap);
-  const HighsInt num_col = mipsolver.numCol();
-  if ((HighsInt)redcost.size() < num_col ||
-      (HighsInt)value.size() < num_col || (HighsInt)lower.size() < num_col)
+  const BeersInt num_col = mipsolver.numCol();
+  if ((BeersInt)redcost.size() < num_col ||
+      (BeersInt)value.size() < num_col || (BeersInt)lower.size() < num_col)
     return 0;
-  HighsInt num_changes = 0;
-  auto tightenCol = [&](HighsInt col) {
+  BeersInt num_changes = 0;
+  auto tightenCol = [&](BeersInt col) {
     if (dom.infeasible()) return;
     if (col < 0 || col >= num_col) return;
     const double d = redcost[col];
     if (d <= tolerance) return;
     const double lb = lower[col];
-    if (lb == -kHighsInf) return;
+    if (lb == -kBeersInf) return;
     const double base = std::max(value[col], lb);
-    if (base >= kHighsInf) return;
+    if (base >= kBeersInf) return;
     const double oldub = dom.col_upper_[col];
     const double newub = base + gap / d;
     // Strength filter.  Finite bounds are not free: every finite upper
@@ -262,12 +262,12 @@ HighsInt HighsMipSolverData::complementarityRedcostTighten(
     // the domain flags the infeasibility.
     const bool decides = newub <= lb + feastol;
     const bool tightens =
-        oldub >= kHighsInf
+        oldub >= kBeersInf
             ? decides
             : newub < oldub - feastol * std::max(1.0, std::fabs(oldub));
     if (!tightens) return;
-    dom.changeBound(HighsBoundType::kUpper, col, newub,
-                    HighsDomain::Reason::unspecified());
+    dom.changeBound(BeersBoundType::kUpper, col, newub,
+                    BeersDomain::Reason::unspecified());
     ++num_changes;
   };
   for (const auto& pair : model->bilevel_.pairs) {
@@ -283,14 +283,14 @@ HighsInt HighsMipSolverData::complementarityRedcostTighten(
   return num_changes;
 }
 
-HighsInt HighsMipSolverData::complementarityRedcostTighten(
-    HighsLpRelaxation& lprelax, HighsDomain& dom) {
+BeersInt BeersMipSolverData::complementarityRedcostTighten(
+    BeersLpRelaxation& lprelax, BeersDomain& dom) {
   if (!(mipsolver.options_mip_->bilevel_reduced_cost_tightening & 2))
     return 0;
   if (!lprelax.unscaledDualFeasible(lprelax.getStatus())) return 0;
-  const HighsLpRelaxation::Solution sol = lprelax.getSolution();
+  const BeersLpRelaxation::Solution sol = lprelax.getSolution();
   if (!sol.dual_valid || !sol.value_valid) return 0;
-  HighsInt num_changes = complementarityRedcostTighten(
+  BeersInt num_changes = complementarityRedcostTighten(
       sol.col_dual, sol.col_value, dom.col_lower_, lprelax.getObjective(),
       dom);
   if (num_changes && complRedcostLog())
@@ -300,13 +300,13 @@ HighsInt HighsMipSolverData::complementarityRedcostTighten(
   return num_changes;
 }
 
-void HighsMipSolverData::complementarityAddRootRedcost(
-    HighsLpRelaxation& lprelax) {
-  const HighsLp* model = mipsolver.model_;
+void BeersMipSolverData::complementarityAddRootRedcost(
+    BeersLpRelaxation& lprelax) {
+  const BeersLp* model = mipsolver.model_;
   if (model->bilevel_.pairs.empty() &&
       model->bilevel_.row_pairs.empty())
     return;
-  const HighsLpRelaxation::Solution sol = lprelax.getSolution();
+  const BeersLpRelaxation::Solution sol = lprelax.getSolution();
   if (!sol.dual_valid || !sol.value_valid) return;
   // Latest root LP wins: each successive root LP carries more cuts,
   // hence the tightest objective and the smallest gap at replay time
@@ -316,8 +316,8 @@ void HighsMipSolverData::complementarityAddRootRedcost(
   complrootlpobj = lprelax.getObjective();
   if (complRedcostLog()) {
     double maxd = 0.0;
-    const HighsInt num_col = mipsolver.numCol();
-    auto upd = [&](HighsInt c) {
+    const BeersInt num_col = mipsolver.numCol();
+    auto upd = [&](BeersInt c) {
       if (c >= 0 && c < num_col) maxd = std::max(maxd, sol.col_dual[c]);
     };
     for (const auto& pair : model->bilevel_.pairs) {
@@ -338,18 +338,18 @@ void HighsMipSolverData::complementarityAddRootRedcost(
 // background side-probe were removed 2026-09-29, measured neutral).
 // (measurements: docs/compl_probe.md)
 
-void HighsMipSolverData::complementarityProbeSeedLp(
-    HighsLpRelaxation& lprelax) {
+void BeersMipSolverData::complementarityProbeSeedLp(
+    BeersLpRelaxation& lprelax) {
   if (!mipsolver.options_mip_->bilevel_root_probing) return;
-  const HighsLp* model = mipsolver.model_;
+  const BeersLp* model = mipsolver.model_;
   if (model->bilevel_.pairs.empty() &&
       model->bilevel_.row_pairs.empty())
     return;
   // Refresh the seed on every root LP until the first probe consumed it,
   // so the probe LP carries the latest root cuts; keep it stable after.
-  if (complprobelp && complprobeupperlimit != kHighsInf) return;
+  if (complprobelp && complprobeupperlimit != kBeersInf) return;
   complprobelp =
-      std::unique_ptr<HighsLpRelaxation>(new HighsLpRelaxation(lprelax));
+      std::unique_ptr<BeersLpRelaxation>(new BeersLpRelaxation(lprelax));
   // The copy constructor does not propagate the profiling pointer to the
   // inner LP solver; HiGHS 1.15's solveLp dereferences it unconditionally,
   // so it must be re-attached on every copied relaxation (matches the
@@ -390,29 +390,29 @@ void HighsMipSolverData::complementarityProbeSeedLp(
 // cascade identically (the caps are what make refutations appear -- without
 // them the probe finds ~nothing). Reads only root snapshots, so it is safe to
 // call from a worker thread.
-void HighsMipSolverData::applyRootRedcostCaps(HighsDomain& dom, double cutoff) {
-  const HighsLp* model = mipsolver.model_;
+void BeersMipSolverData::applyRootRedcostCaps(BeersDomain& dom, double cutoff) {
+  const BeersLp* model = mipsolver.model_;
   const auto& pairs = model->bilevel_.pairs;
   const auto& row_pairs = model->bilevel_.row_pairs;
-  const HighsInt num_col = mipsolver.numCol();
-  if (dom.infeasible() || (HighsInt)complrootredcost.size() < num_col ||
-      (HighsInt)complrootvalue.size() < num_col ||
-      (HighsInt)complrootlower.size() < num_col)
+  const BeersInt num_col = mipsolver.numCol();
+  if (dom.infeasible() || (BeersInt)complrootredcost.size() < num_col ||
+      (BeersInt)complrootvalue.size() < num_col ||
+      (BeersInt)complrootlower.size() < num_col)
     return;
   const double gap = cutoff - complrootlpobj;
-  if (!(gap > 0 && gap < kHighsInf)) return;
+  if (!(gap > 0 && gap < kBeersInf)) return;
   const double tolerance = std::max(10 * feastol, epsilon * gap);
-  auto capCol = [&](HighsInt col) {
+  auto capCol = [&](BeersInt col) {
     if (dom.infeasible() || col < 0 || col >= num_col) return;
     const double d = complrootredcost[col];
     if (d <= tolerance) return;
     const double base = std::max(complrootvalue[col], complrootlower[col]);
-    if (base >= kHighsInf) return;
+    if (base >= kBeersInf) return;
     const double newub = base + gap / d;
     const double oldub = dom.col_upper_[col];
     if (newub >= oldub - feastol * std::max(1.0, std::fabs(oldub))) return;
-    dom.changeBound({newub, col, HighsBoundType::kUpper},
-                    HighsDomain::Reason::unspecified());
+    dom.changeBound({newub, col, BeersBoundType::kUpper},
+                    BeersDomain::Reason::unspecified());
   };
   for (const auto& pair : pairs) {
     capCol(pair.first);
@@ -430,56 +430,56 @@ void HighsMipSolverData::applyRootRedcostCaps(HighsDomain& dom, double cutoff) {
 // when they decide the column). Main thread only. minact stays valid across
 // applied changes: a>0 terms tighten uppers but contribute lowers, a<0
 // vice versa.
-HighsInt HighsMipSolverData::applyProbeProofFBBT(const ProbeProof& proof) {
-  HighsDomain& dom = getDomain();
+BeersInt BeersMipSolverData::applyProbeProofFBBT(const ProbeProof& proof) {
+  BeersDomain& dom = getDomain();
   if (dom.infeasible()) return 0;
-  const HighsInt num_col = mipsolver.numCol();
+  const BeersInt num_col = mipsolver.numCol();
   const size_t len = proof.inds.size();
-  HighsCDouble minact = 0.0;
-  HighsInt num_inf = 0;
+  BeersCDouble minact = 0.0;
+  BeersInt num_inf = 0;
   for (size_t k = 0; k < len; ++k) {
-    const HighsInt col = proof.inds[k];
+    const BeersInt col = proof.inds[k];
     if (col < 0 || col >= num_col) return 0;  // stale proof: never apply
     const double a = proof.vals[k];
     const double b = a > 0 ? dom.col_lower_[col] : dom.col_upper_[col];
-    if (b == -kHighsInf || b == kHighsInf) {
+    if (b == -kBeersInf || b == kBeersInf) {
       if (++num_inf > 1) return 0;  // no finite residual for any column
     } else {
       minact += a * b;
     }
   }
-  HighsInt num_changes = 0;
+  BeersInt num_changes = 0;
   for (size_t k = 0; k < len; ++k) {
     if (dom.infeasible()) break;
-    const HighsInt col = proof.inds[k];
+    const BeersInt col = proof.inds[k];
     const double a = proof.vals[k];
     const double b = a > 0 ? dom.col_lower_[col] : dom.col_upper_[col];
-    const bool contributes_inf = (b == -kHighsInf || b == kHighsInf);
+    const bool contributes_inf = (b == -kBeersInf || b == kBeersInf);
     // With one infinite contributor only that column has a finite residual.
     if (num_inf == 1 && !contributes_inf) continue;
-    HighsCDouble residual = HighsCDouble(proof.rhs) - minact;
+    BeersCDouble residual = BeersCDouble(proof.rhs) - minact;
     if (!contributes_inf) residual += a * b;  // remove own contribution
     const double newb = double(residual) / a;
     if (a > 0) {
       const double oldub = dom.col_upper_[col];
       const bool decides = newb <= dom.col_lower_[col] + feastol;
       const bool tightens =
-          oldub >= kHighsInf
+          oldub >= kBeersInf
               ? decides
               : newb < oldub - feastol * std::max(1.0, std::fabs(oldub));
       if (!tightens) continue;
-      dom.changeBound({newb, col, HighsBoundType::kUpper},
-                      HighsDomain::Reason::unspecified());
+      dom.changeBound({newb, col, BeersBoundType::kUpper},
+                      BeersDomain::Reason::unspecified());
     } else {
       const double oldlb = dom.col_lower_[col];
       const bool decides = newb >= dom.col_upper_[col] - feastol;
       const bool tightens =
-          oldlb <= -kHighsInf
+          oldlb <= -kBeersInf
               ? decides
               : newb > oldlb + feastol * std::max(1.0, std::fabs(oldlb));
       if (!tightens) continue;
-      dom.changeBound({newb, col, HighsBoundType::kLower},
-                      HighsDomain::Reason::unspecified());
+      dom.changeBound({newb, col, BeersBoundType::kLower},
+                      BeersDomain::Reason::unspecified());
     }
     ++num_changes;
   }
@@ -488,19 +488,19 @@ HighsInt HighsMipSolverData::applyProbeProofFBBT(const ProbeProof& proof) {
 
 // Column-pair scan order: largest |root-LP value| first (stable), falling back
 // to index order when the root snapshot is not yet available. See the header.
-std::vector<size_t> HighsMipSolverData::complementarityProbeOrder() const {
+std::vector<size_t> BeersMipSolverData::complementarityProbeOrder() const {
   const auto& pairs = mipsolver.model_->bilevel_.pairs;
-  const HighsInt num_col = mipsolver.numCol();
+  const BeersInt num_col = mipsolver.numCol();
   std::vector<size_t> order(pairs.size());
   for (size_t i = 0; i < pairs.size(); ++i) order[i] = i;
-  if ((HighsInt)complrootvalue.size() < num_col) return order;
+  if ((BeersInt)complrootvalue.size() < num_col) return order;
   auto prio = [&](size_t k) -> double {
-    auto v = [&](HighsInt c) {
+    auto v = [&](BeersInt c) {
       return (c >= 0 && c < num_col) ? std::fabs(complrootvalue[c]) : 0.0;
     };
     // s side ranked by |residual from its reference bound|, not |value|
     // (they coincide for the historic lower-side-at-zero pairs)
-    const HighsInt s = pairs[k].first;
+    const BeersInt s = pairs[k].first;
     const double s_res =
         (s >= 0 && s < num_col)
             ? std::fabs(pairs[k].at_upper
@@ -534,11 +534,11 @@ std::vector<size_t> HighsMipSolverData::complementarityProbeOrder() const {
 // `cancel` or the yield-stall. `seed_pseudocost` harvests one-sided bounds into
 // compl_force0_degradation_ (serial only -- member write, not thread-safe).
 // Returns true iff root closure was proved.
-bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
+bool BeersMipSolverData::probePass(BeersDomain& dom, BeersLpRelaxation* lp,
                                    double cutoff,
                                    const std::vector<size_t>& order,
                                    size_t stall_limit, std::atomic<bool>& cancel,
-                                   std::vector<HighsDomainChange>& out,
+                                   std::vector<BeersDomainChange>& out,
                                    const ProbePassConfig& config,
                                    const ProbePassOutputs& outputs) {
   // Unpack the knob/sink blocks (names preserved from the historical flat
@@ -567,24 +567,24 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   // call spends its root (on mod010 about 1.8 s of a call), and no limit
   // check of the sub-MIP runs inside it.  The main MIP has no stop flag.
   auto pastDeadline = [&]() {
-    return (deadline < kHighsInf && mipsolver.timer_.read() >= deadline) ||
+    return (deadline < kBeersInf && mipsolver.timer_.read() >= deadline) ||
            (mipsolver.tree_stop &&
             mipsolver.tree_stop->load(std::memory_order_relaxed));
   };
   // Cap on harvested dual proofs per pass (memory bound for the bg queue;
   // each proof is one FBBT row on the main thread, so the cap is generous).
   constexpr size_t kProbeProofCap = 256;
-  const HighsLp* model = mipsolver.model_;
+  const BeersLp* model = mipsolver.model_;
   const auto& pairs = model->bilevel_.pairs;
   const auto& row_pairs = model->bilevel_.row_pairs;
-  const HighsInt num_col = mipsolver.numCol();
-  if ((pairs.empty() && row_pairs.empty()) || cutoff == kHighsInf) return false;
+  const BeersInt num_col = mipsolver.numCol();
+  if ((pairs.empty() && row_pairs.empty()) || cutoff == kBeersInf) return false;
   dom.propagate();
   if (dom.infeasible()) return true;
   applyRootRedcostCaps(dom, cutoff);
   if (dom.infeasible()) return true;
   const bool use_lp = lp != nullptr;
-  HighsLpRelaxation::Status warm_status = HighsLpRelaxation::Status::kNotSet;
+  BeersLpRelaxation::Status warm_status = BeersLpRelaxation::Status::kNotSet;
   FILE* const census = probeCensusFile();
   static std::atomic<int> census_pass_seq{0};
   const int census_pass = census ? ++census_pass_seq : 0;
@@ -599,13 +599,13 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   int census_ph = 0, census_loop = -1;
   char census_side = '-';
   double census_pass_e0 = (census && lp) ? lp->effort() : 0.0;
-  // One PROBELP line: kind, HighsLpRelaxation status, LP status, iterations,
+  // One PROBELP line: kind, BeersLpRelaxation status, LP status, iterations,
   // wall, the bound it gave (z), refuted, dual proof harvested, engine
   // outcome (0 native, 1 engine, -1 declined, 2 routed but not shaped).
   // Sides continued from the previous capped state (beersLpProbeRestore).
   size_t chained_sides = 0;
-  auto censusSolve = [&](HighsLpRelaxation* l, const char* kind,
-                         HighsLpRelaxation::Status st, int64_t iters,
+  auto censusSolve = [&](BeersLpRelaxation* l, const char* kind,
+                         BeersLpRelaxation::Status st, int64_t iters,
                          double secs, double z, bool proof) {
     if (!census) return;
     ++census_solves;
@@ -627,7 +627,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
     const int64_t census_it0 = lp->getNumLpIterations();
     const auto census_t0 = std::chrono::steady_clock::now();
     census_e0 = lp->effort();
-    HighsLpRelaxation::Status wst =
+    BeersLpRelaxation::Status wst =
         lp->resolveLp(&dom);  // warm the LP against the capped base domain
     warm_status = wst;
     if (census)
@@ -635,12 +635,12 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
                   std::chrono::duration<double>(
                       std::chrono::steady_clock::now() - census_t0)
                       .count(),
-                  lp->unscaledDualFeasible(wst) ? lp->getObjective() : -kHighsInf,
+                  lp->unscaledDualFeasible(wst) ? lp->getObjective() : -kBeersInf,
                   false);
     // The probe route: the pass base becomes the engine checkpoint
     // every forced side starts from.
     lp->beersLpProbeResetCheckpoint();
-    if (wst == HighsLpRelaxation::Status::kOptimal) lp->beersLpProbeCheckpoint();
+    if (wst == BeersLpRelaxation::Status::kOptimal) lp->beersLpProbeCheckpoint();
     if (probeEnv().trace)
       fprintf(stderr,
               "[probe] warm: rows=%d st=%d dualfeas=%d obj=%.6g cutoff=%.6g\n",
@@ -649,7 +649,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   }
   bool proved = false;
   size_t dbg_scanned = 0, dbg_prop = 0, dbg_lpref = 0;
-  double dbg_minobj = kHighsInf, dbg_maxobj = -kHighsInf;
+  double dbg_minobj = kBeersInf, dbg_maxobj = -kBeersInf;
   // Futility-gate effort meter (used by futileAbort below). Deterministic by
   // default: elapsed effort is denominated in the probe LP's synthetic ticks
   // converted at det_ticks_per_sec(), so the abort point is a fixed amount of
@@ -717,9 +717,9 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   // Base objective bookkeeping and the per-eval LP-result scratch.
   double base_lb = (use_lp && lp->unscaledDualFeasible(warm_status))
                        ? lp->getObjective()
-                       : -kHighsInf;
+                       : -kBeersInf;
   bool last_eval_extra_changes = false;  // propagation tightened beyond the force
-  double cur_base_obj = base_lb > -kHighsInf ? base_lb : complrootlpobj;
+  double cur_base_obj = base_lb > -kBeersInf ? base_lb : complrootlpobj;
   bool last_ran_lp = false;              // the last evalSide actually solved the LP
   bool force_eval_prop = false;          // pre-sniff / prop sweep: propagate every eval
   bool in_presniff = false;              // pre-sniff in progress
@@ -731,15 +731,15 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   size_t redcost_fixes = 0, sweep_decisions = 0, sweep_evals = 0;
   int64_t last_lp_iters = 0;             // simplex iterations of that solve (0 if none)
   bool last_lp_genuine = false;          // see lpGenuineOptimal
-  auto lpGenuineOptimal = [&](HighsLpRelaxation::Status st) -> bool {
-    if (st != HighsLpRelaxation::Status::kOptimal) return false;
+  auto lpGenuineOptimal = [&](BeersLpRelaxation::Status st) -> bool {
+    if (st != BeersLpRelaxation::Status::kOptimal) return false;
     LpSolveResult info;
     return lp->currentSolveState(info) &&
            info.max_primal_infeasibility <= feastol &&
            info.max_dual_infeasibility <= feastol;
   };
   const bool warm_genuine = use_lp && lpGenuineOptimal(warm_status);
-  HighsLpRelaxation::Status last_lp_status = HighsLpRelaxation::Status::kNotSet;
+  BeersLpRelaxation::Status last_lp_status = BeersLpRelaxation::Status::kNotSet;
   // --- Effort-aware dead-tail abort (kProbeTailMin / kProbeTailFrac, experiment
   // 2026-09-11).  The yield-stall counts MISSES and is blind to what a miss
   // costs: on nw04-0.100000 the 4 fixings land in the first ~20 evals and
@@ -850,7 +850,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   // Objective of the base the checkpoint holds (warm solve, base re-solve,
   // last Optimal re-solve): an idle re-solve must also leave it unchanged.
   double value_base_z = base_lb;
-  auto evalSide = [&](const HighsDomainChange& force,
+  auto evalSide = [&](const BeersDomainChange& force,
                       bool lp_allowed = true) -> double {
     ++dbg_scanned;
     if (census) {
@@ -867,9 +867,9 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       const auto census_t0 = std::chrono::steady_clock::now();
       census_e0 = lp->effort();
       lp->beersLpProbeRestore();
-      const HighsInt pass_cap = lp->iterationLimit();
-      lp->setIterationLimit(std::max<HighsInt>(rebase_cap, pass_cap));
-      const HighsLpRelaxation::Status st = lp->resolveLp(&dom);
+      const BeersInt pass_cap = lp->iterationLimit();
+      lp->setIterationLimit(std::max<BeersInt>(rebase_cap, pass_cap));
+      const BeersLpRelaxation::Status st = lp->resolveLp(&dom);
       lp->setIterationLimit(pass_cap);
       lp_dirty = false;
       if (census)
@@ -878,14 +878,14 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
                         std::chrono::steady_clock::now() - census_t0)
                         .count(),
                     lp->unscaledDualFeasible(st) ? lp->getObjective()
-                                                 : -kHighsInf,
+                                                 : -kBeersInf,
                     false);
       gate_excluded_effort += futilityElapsed() - e0;
       rebase_open = false;
       if (value_gate) {
         const double z = lp->getObjective();
         const bool lp_idle =
-            st == HighsLpRelaxation::Status::kOptimal &&
+            st == BeersLpRelaxation::Status::kOptimal &&
             lp->getNumLpIterations() - rebase_it0 <=
                 (int64_t)probeEnv().value_idle_it &&
             std::fabs(z - value_base_z) <=
@@ -909,13 +909,13 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
             batch_nonlp = false;
           }
         }
-        if (st == HighsLpRelaxation::Status::kOptimal) value_base_z = z;
+        if (st == BeersLpRelaxation::Status::kOptimal) value_base_z = z;
         if (verdict) {
           rebase_verdict = std::max(rebase_verdict, idle ? 0 : 1);
           ++(idle ? value_idle_batches : value_eff_batches);
         }
       }
-      if (st == HighsLpRelaxation::Status::kOptimal) {
+      if (st == BeersLpRelaxation::Status::kOptimal) {
         rebase_capouts = 0;
         lp->beersLpProbeCheckpoint();
       } else if (lp->currentLpStatus() == LpStatus::kIterationLimit) {
@@ -936,7 +936,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
     const size_t stack0 = dom.getDomainChangeStack().size();
     {
       const double tc0 = trace_time ? mipsolver.timer_.read() : 0.0;
-      dom.changeBound(force, HighsDomain::Reason::branching());
+      dom.changeBound(force, BeersDomain::Reason::branching());
       if (trace_time) dbg_t_chg += mipsolver.timer_.read() - tc0;
     }
     if (!dom.infeasible() && eval_prop) {
@@ -951,9 +951,9 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
     last_eval_extra_changes = dom.getDomainChangeStack().size() > stack0 + 1;
     if (dom.infeasible()) {
       ++dbg_prop;
-      z = kHighsInf;
+      z = kBeersInf;
     } else if (use_lp && lp_ok && lp_off && dbg_scanned < capout_resume_at) {
-      z = -kHighsInf;  // LP paused after consecutive cap-outs
+      z = -kBeersInf;  // LP paused after consecutive cap-outs
     } else if (use_lp && lp_ok) {
       ran_lp = true;
       const double lp_t0 = trace_time ? mipsolver.timer_.read() : 0.0;
@@ -966,7 +966,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       if (census) census_e0 = lp->effort();
       lp->beersLpProbeRestore(&dom);
       if (lp->lastProbeChained()) ++chained_sides;
-      HighsLpRelaxation::Status st = lp->resolveLp(&dom);
+      BeersLpRelaxation::Status st = lp->resolveLp(&dom);
       lp->beersLpProbeAfterSolve(st);
       const double census_secs =
           census ? std::chrono::duration<double>(
@@ -984,10 +984,10 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       lp_dirty = true;  // the force is in the LP until the next flush
       if (capout_k > 0) {
         const bool capped =
-            st == HighsLpRelaxation::Status::kError &&
+            st == BeersLpRelaxation::Status::kError &&
             lp->currentLpStatus() == LpStatus::kIterationLimit;
         const bool lp_refuted =
-            st == HighsLpRelaxation::Status::kInfeasible ||
+            st == BeersLpRelaxation::Status::kInfeasible ||
             (lp->unscaledDualFeasible(st) && lp->getObjective() >= cutoff);
         if (capped) {
           // A retry that caps again (lp_off still set) doubles the pause.
@@ -1047,24 +1047,24 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
         dbg_it_total += dit;
         const double o_now = lp->getObjective();
         const bool refuted_now =
-            st == HighsLpRelaxation::Status::kInfeasible ||
+            st == BeersLpRelaxation::Status::kInfeasible ||
             (lp->unscaledDualFeasible(st) && o_now >= cutoff);
         if (refuted_now) dbg_it_ref += dit;
         (refuted_now ? dbg_it_refuted : dbg_it_open).push_back(dit);
         if (dbg_drain_pending) { dbg_it_after_drain += dit; ++dbg_n_after_drain; dbg_drain_pending = false; }
         else dbg_it_other += dit;
-        if (st == HighsLpRelaxation::Status::kError &&
+        if (st == BeersLpRelaxation::Status::kError &&
             lp->currentLpStatus() == LpStatus::kIterationLimit)
           ++dbg_n_capped;
       }
       const double o = lp->getObjective();
       const bool dfeas = lp->unscaledDualFeasible(st);
-      if (dfeas && o < kHighsInf) {
+      if (dfeas && o < kBeersInf) {
         dbg_minobj = std::min(dbg_minobj, o);
         dbg_maxobj = std::max(dbg_maxobj, o);
       }
-      if (st == HighsLpRelaxation::Status::kInfeasible) {
-        z = kHighsInf;
+      if (st == BeersLpRelaxation::Status::kInfeasible) {
+        z = kBeersInf;
         ++dbg_lpref;
         // Harvest the refutation's dual proof (built by run() for the
         // Farkas-infeasible and objective-bound exits): sum vals*x <= rhs,
@@ -1073,13 +1073,13 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
         // hasDualProof) whenever globalization failed -- locally pinned
         // rows, unfoldable infinite bounds, local-origin rows.
         if (proofs && proofs->size() < kProbeProofCap && lp->hasDualProof()) {
-          const HighsInt* pinds;
+          const BeersInt* pinds;
           const double* pvals;
           double prhs;
-          HighsInt plen;
+          BeersInt plen;
           lp->getDualProof(pinds, pvals, prhs, plen);
           if (plen > 0)
-            proofs->push_back({std::vector<HighsInt>(pinds, pinds + plen),
+            proofs->push_back({std::vector<BeersInt>(pinds, pinds + plen),
                                std::vector<double>(pvals, pvals + plen), prhs});
         }
       } else if (dfeas) {
@@ -1096,22 +1096,22 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
           compl_force0_target_[force.column] = force.boundval;
         }
       } else {
-        z = -kHighsInf;  // no valid bound
+        z = -kBeersInf;  // no valid bound
       }
       if (census)
         censusSolve(lp,
                     in_presniff ? "sniff"
                     : force.isRow
-                        ? (force.boundtype == HighsBoundType::kUpper ? "rowU"
+                        ? (force.boundtype == BeersBoundType::kUpper ? "rowU"
                                                                       : "rowL")
-                        : (force.boundtype == HighsBoundType::kUpper ? "colU"
+                        : (force.boundtype == BeersBoundType::kUpper ? "colU"
                                                                       : "colL"),
                     st, last_lp_iters, census_secs, z,
                     proofs && proofs->size() > census_proofs0);
     } else {
       // LP skipped: aborted direction, or unavailable.  No valid lower bound
       // either way.
-      z = -kHighsInf;
+      z = -kBeersInf;
     }
     {
       const double tb0 = trace_time ? mipsolver.timer_.read() : 0.0;
@@ -1147,7 +1147,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   // only weakens later z bounds -- fewer decisions at worst, never wrong
   // ones), it only risks thinning the cascade.
   // (measurements: docs/compl_probe.md)
-  auto applyDecision = [&](const HighsDomainChange& side) {
+  auto applyDecision = [&](const BeersDomainChange& side) {
     const double td0 = trace_time ? mipsolver.timer_.read() : 0.0;
     // Futility-budget calibration datum: where the first fixing lands.
     if (out.empty() && probeEnv().trace)
@@ -1173,7 +1173,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       share->decisions.push_back(side);
     }
     const size_t dec_stack0 = dom.getDomainChangeStack().size();
-    dom.changeBound(side, HighsDomain::Reason::unspecified());
+    dom.changeBound(side, BeersDomain::Reason::unspecified());
     lp_dirty = true;
     if (!dom.infeasible() && dec_prop > 0 && ++dec_since_prop >= dec_prop) {
       dec_since_prop = 0;
@@ -1196,7 +1196,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   // tight (own pushes come back through the bus). An infeasibility here is
   // a genuine closure proof: the domain holds only cutoff-valid decisions.
   size_t share_cursor = 0;
-  std::vector<HighsDomainChange> share_fresh;
+  std::vector<BeersDomainChange> share_fresh;
   bool seen_peer_decision = false;  // a parallel peer found a fixing
   auto drainShare = [&]() {
     if (!share || dom.infeasible()) return;
@@ -1207,7 +1207,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
         share_fresh.push_back(share->decisions[k]);
       share_cursor = share->decisions.size();
     }
-    for (const HighsDomainChange& d : share_fresh) {
+    for (const BeersDomainChange& d : share_fresh) {
       // Any fresh bus item is proof the probe is productive SOMEWHERE, even
       // when this worker's domain already implies it (the tightness filters
       // below skip it) -- the futility gate must see that.
@@ -1219,23 +1219,23 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       if (dom.infeasible()) break;
       if (!d.isRow) {
         if (d.column < 0 || d.column >= num_col) continue;
-        if (d.boundtype == HighsBoundType::kUpper &&
+        if (d.boundtype == BeersBoundType::kUpper &&
             dom.col_upper_[d.column] <= d.boundval + feastol)
           continue;
-        if (d.boundtype == HighsBoundType::kLower &&
+        if (d.boundtype == BeersBoundType::kLower &&
             dom.col_lower_[d.column] >= d.boundval - feastol)
           continue;
       } else {
-        if (d.column < 0 || d.column >= (HighsInt)dom.row_upper_.size())
+        if (d.column < 0 || d.column >= (BeersInt)dom.row_upper_.size())
           continue;
-        if (d.boundtype == HighsBoundType::kUpper &&
+        if (d.boundtype == BeersBoundType::kUpper &&
             dom.row_upper_[d.column] <= d.boundval + feastol)
           continue;
-        if (d.boundtype == HighsBoundType::kLower &&
+        if (d.boundtype == BeersBoundType::kLower &&
             dom.row_lower_[d.column] >= d.boundval - feastol)
           continue;
       }
-      dom.changeBound(d, HighsDomain::Reason::unspecified());
+      dom.changeBound(d, BeersDomain::Reason::unspecified());
       lp_dirty = true;
       ++dec_since_ckpt;
       dbg_drain_pending = true;
@@ -1408,7 +1408,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   // (otherwise the LP still holds A's solution when the pair is decided).
   std::vector<double> stashA_col, stashA_row, stashA_cdual, stashA_rdual;
   std::vector<LpBasisStatus> stashA_cstat, stashA_rstat;
-  double stashA_obj = -kHighsInf;
+  double stashA_obj = -kBeersInf;
   bool stashA_genuine = false;
   bool ranA = false, ranB = false, exactA = false, exactB = false;
   int64_t itersA = 0, itersB = 0;
@@ -1451,13 +1451,13 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
                         const std::vector<double>& rval,
                         const std::vector<double>& rdual, double zstar) {
     if (!redcost_on || proved || dom.infeasible()) return;
-    if (!(zstar > -kHighsInf) || (HighsInt)cst.size() < num_col ||
-        (HighsInt)cval.size() < num_col || (HighsInt)cdual.size() < num_col)
+    if (!(zstar > -kBeersInf) || (BeersInt)cst.size() < num_col ||
+        (BeersInt)cval.size() < num_col || (BeersInt)cdual.size() < num_col)
       return;
     const double need = cutoff - zstar;
     if (!(need > 0)) return;
     const double margin = 1e-9 * std::max(1.0, std::fabs(cutoff));
-    auto sideCost = [&](HighsInt j, bool move_up, double target) -> double {
+    auto sideCost = [&](BeersInt j, bool move_up, double target) -> double {
       // cost of moving nonbasic column j from its bound to `target`
       if (move_up && cst[j] == LpBasisStatus::kLower)
         return std::fabs(cdual[j]) * std::max(0.0, target - cval[j]);
@@ -1466,7 +1466,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       return 0.0;
     };
     for (size_t i = 0; i < pairs.size() && !proved && !dom.infeasible(); ++i) {
-      const HighsInt sc = pairs[i].first, lam = pairs[i].second;
+      const BeersInt sc = pairs[i].first, lam = pairs[i].second;
       if (sc < 0 || sc >= num_col || lam < 0 || lam >= num_col) continue;
       const double bv = pairs[i].bound_val;
       const bool s_pinned = pairs[i].at_upper ? dom.col_lower_[sc] >= bv - feastol
@@ -1476,18 +1476,18 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       const double cB = sideCost(sc, pairs[i].at_upper, bv);          // s -> bound
       const bool rA = cA >= need + margin, rB = cB >= need + margin;
       if (rA && rB) { proved = true; break; }
-      const HighsDomainChange s_pin{bv, sc, pairs[i].at_upper ? HighsBoundType::kLower
-                                                              : HighsBoundType::kUpper};
+      const BeersDomainChange s_pin{bv, sc, pairs[i].at_upper ? BeersBoundType::kLower
+                                                              : BeersBoundType::kUpper};
       if (rA) { applyDecision(s_pin); ++redcost_fixes; }
-      else if (rB) { applyDecision({0.0, lam, HighsBoundType::kUpper}); ++redcost_fixes; }
+      else if (rB) { applyDecision({0.0, lam, BeersBoundType::kUpper}); ++redcost_fixes; }
     }
     if (!allow_row_pins_rc) return;
-    const HighsInt nrow = (HighsInt)dom.row_upper_.size();
-    if ((HighsInt)rst.size() < nrow || (HighsInt)rval.size() < nrow ||
-        (HighsInt)rdual.size() < nrow)
+    const BeersInt nrow = (BeersInt)dom.row_upper_.size();
+    if ((BeersInt)rst.size() < nrow || (BeersInt)rval.size() < nrow ||
+        (BeersInt)rdual.size() < nrow)
       return;
     for (size_t i = 0; i < row_pairs.size() && !proved && !dom.infeasible(); ++i) {
-      const HighsInt row = row_pairs[i].first, lam = row_pairs[i].second;
+      const BeersInt row = row_pairs[i].first, lam = row_pairs[i].second;
       if (lam < 0 || lam >= num_col || row < 0 || row >= nrow) continue;
       if (dom.col_upper_[lam] <= feastol) continue;
       const double bv = row_pairs[i].bound_val;
@@ -1502,11 +1502,11 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
         cB = std::fabs(rdual[row]) * std::max(0.0, rval[row] - bv);
       const bool rA = cA >= need + margin, rB = cB >= need + margin;
       if (rA && rB) { proved = true; break; }
-      const HighsDomainChange pin =
-          row_pairs[i].at_upper ? HighsDomainChange{bv, row, HighsBoundType::kLower, true}
-                                : HighsDomainChange{bv, row, HighsBoundType::kUpper, true};
+      const BeersDomainChange pin =
+          row_pairs[i].at_upper ? BeersDomainChange{bv, row, BeersBoundType::kLower, true}
+                                : BeersDomainChange{bv, row, BeersBoundType::kUpper, true};
       if (rA) { applyDecision(pin); ++redcost_fixes; }
-      else if (rB) { applyDecision({0.0, lam, HighsBoundType::kUpper}); ++redcost_fixes; }
+      else if (rB) { applyDecision({0.0, lam, BeersBoundType::kUpper}); ++redcost_fixes; }
     }
   };
   std::vector<LpBasisStatus> live_cstat, live_rstat;
@@ -1571,7 +1571,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
   const double fallback_effort_frac = kFallbackEffortFrac;
   const double fallback_futile_secs = kFallbackFutileSecs;
   size_t fallback_dec0 = 0;
-  double fallback_start = 0.0, fallback_budget = kHighsInf;
+  double fallback_start = 0.0, fallback_budget = kBeersInf;
   int scan_phase = 1;
   size_t phase2_pos = order.size();  // walks down to seq_ii in phase 2
   size_t seq_ii = 0;                 // sequential modes
@@ -1668,16 +1668,16 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
     size_t i;
     if (!pickNext(i)) break;
     if (i >= pairs.size()) continue;
-    const HighsInt s = pairs[i].first, lam = pairs[i].second;
+    const BeersInt s = pairs[i].first, lam = pairs[i].second;
     if (s < 0 || s >= num_col || lam < 0 || lam >= num_col) continue;
     // The s-side pin moves the column ONTO the pair's reference bound (see
     // ComplementarityPair); skip when the s side is already pinned
     // there or the dual is already zero.  bound_val == 0 with lower side
     // reproduces the historic "col_upper <= feastol" skip exactly.
     const double bv_i = pairs[i].bound_val;
-    const HighsDomainChange s_pin{bv_i, s,
-                                  pairs[i].at_upper ? HighsBoundType::kLower
-                                                    : HighsBoundType::kUpper};
+    const BeersDomainChange s_pin{bv_i, s,
+                                  pairs[i].at_upper ? BeersBoundType::kLower
+                                                    : BeersBoundType::kUpper};
     const bool s_pinned = pairs[i].at_upper
                               ? dom.col_lower_[s] >= bv_i - feastol
                               : dom.col_upper_[s] <= bv_i + feastol;
@@ -1694,7 +1694,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
     census_side = 'A';
     census_ph = scan_phase;
     census_loop = gate_kind;
-    const double zA = evalSide({0.0, lam, HighsBoundType::kUpper}, doA);
+    const double zA = evalSide({0.0, lam, BeersBoundType::kUpper}, doA);
     afterSideA(zA, doB);
     if (cancel.load(std::memory_order_relaxed) || pastDeadline()) break;
     // Option 5: A refuted -> B is the decision; skip its LP (propagation
@@ -1719,8 +1719,8 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
     // sides produced a finite bound (an aborted / witness-skipped side is
     // -inf and says nothing); a refuted side (+inf) means the pair is being
     // DECIDED right below, not branched on, so it is excluded too.
-    if (pair_minz && i < pair_minz->size() && zA > -kHighsInf &&
-        zB > -kHighsInf && zA < kHighsInf && zB < kHighsInf) {
+    if (pair_minz && i < pair_minz->size() && zA > -kBeersInf &&
+        zB > -kBeersInf && zA < kBeersInf && zB < kBeersInf) {
       // Expressed in the root frame: the pair's gain over the CURRENT base,
       // added to the root objective, so the root-relative threshold in
       // complementarityRootProbe measures leverage, not base drift.
@@ -1736,7 +1736,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
     if (rA)
       applyDecision(s_pin);
     else if (rB)
-      applyDecision({0.0, lam, HighsBoundType::kUpper});
+      applyDecision({0.0, lam, BeersBoundType::kUpper});
     if (rA || rB) harvestPairDecision(rA, rB, v0);
     if (proved) break;
     // A side's miss counts whenever its LP was asked (doA / doB).
@@ -1782,10 +1782,10 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
         break;
       }
     }
-    const HighsInt row = row_pairs[i].first;
-    const HighsInt lam = row_pairs[i].second;
+    const BeersInt row = row_pairs[i].first;
+    const BeersInt lam = row_pairs[i].second;
     if (lam < 0 || lam >= num_col) continue;
-    if (row < 0 || row >= (HighsInt)dom.row_upper_.size()) continue;
+    if (row < 0 || row >= (BeersInt)dom.row_upper_.size()) continue;
     if (dom.col_upper_[lam] <= feastol) continue;
     // The pin is the pair's stored side/reference bound; resolved when the
     // domain has already pinned the row active there (opposite-side bound at
@@ -1794,10 +1794,10 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
     if (row_pairs[i].at_upper ? dom.row_lower_[row] >= bv - feastol
                               : dom.row_upper_[row] <= bv + feastol)
       continue;
-    const HighsDomainChange pin =
+    const BeersDomainChange pin =
         row_pairs[i].at_upper
-            ? HighsDomainChange{bv, row, HighsBoundType::kLower, true}
-            : HighsDomainChange{bv, row, HighsBoundType::kUpper, true};
+            ? BeersDomainChange{bv, row, BeersBoundType::kLower, true}
+            : BeersDomainChange{bv, row, BeersBoundType::kUpper, true};
     // side A forces lambda=0 (opposite = the row pin), side B forces the pin
     // (opposite lambda=0); closure/decision logic mirrors the column pairs.
     const bool doA = scan_phase != 5 && !abortA_r;
@@ -1805,7 +1805,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
     census_side = 'A';
     census_ph = scan_phase;
     census_loop = gate_kind;
-    const double zA = evalSide({0.0, lam, HighsBoundType::kUpper}, doA);
+    const double zA = evalSide({0.0, lam, BeersBoundType::kUpper}, doA);
     afterSideA(zA, doB);
     if (cancel.load(std::memory_order_relaxed) || pastDeadline()) break;
     census_side = 'B';
@@ -1829,7 +1829,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
     if (rA)
       applyDecision(pin);
     else if (rB)
-      applyDecision({0.0, lam, HighsBoundType::kUpper});
+      applyDecision({0.0, lam, BeersBoundType::kUpper});
     if (rA || rB) harvestPairDecision(rA, rB, v0);
     if (proved) break;
     consumeVerdict(missA_r, abortA_r, shA_r, missB_r, abortB_r, shB_r);
@@ -1884,16 +1884,16 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
         const int64_t census_it0 = lp->getNumLpIterations();
         const auto census_t0 = std::chrono::steady_clock::now();
         census_e0 = lp->effort();
-        HighsLpRelaxation::Status st = lp->resolveLp(&dom);
+        BeersLpRelaxation::Status st = lp->resolveLp(&dom);
         if (census)
           censusSolve(lp, "base", st, lp->getNumLpIterations() - census_it0,
                       std::chrono::duration<double>(
                           std::chrono::steady_clock::now() - census_t0)
                           .count(),
                       lp->unscaledDualFeasible(st) ? lp->getObjective()
-                                                   : -kHighsInf,
+                                                   : -kBeersInf,
                       false);
-        if (st == HighsLpRelaxation::Status::kOptimal) {
+        if (st == BeersLpRelaxation::Status::kOptimal) {
           lp->beersLpProbeCheckpoint();
           value_base_z = lp->getObjective();
         }
@@ -1910,19 +1910,19 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
       // main LP's column bounds are then re-synced from the domain (the
       // copy's flushDomain consumed the change lists, including the sniff's
       // decisions).
-      HighsLpRelaxation* main_lp = lp;
+      BeersLpRelaxation* main_lp = lp;
       // Declared before sniff_lp so it outlives the copy that uses it.
-      std::unique_ptr<HighsProfiling> sniff_prof;
-      std::unique_ptr<HighsLpRelaxation> sniff_lp;
+      std::unique_ptr<BeersProfiling> sniff_prof;
+      std::unique_ptr<BeersLpRelaxation> sniff_lp;
       {
-        sniff_lp.reset(new HighsLpRelaxation(*lp));
+        sniff_lp.reset(new BeersLpRelaxation(*lp));
         // A side worker's copy inherits side-thread mode (copy constructor)
-        // and gets a private profiler: binding a profiler to a Highs object
+        // and gets a private profiler: binding a profiler to a Beers object
         // re-initializes it against that object's timer, so the worker's own
         // one cannot be shared with a copy that dies first, and the MIP's
         // shared one is main-thread state (issue #125).
         if (sniff_lp->sideThreadMode()) {
-          sniff_prof.reset(new HighsProfiling());
+          sniff_prof.reset(new BeersProfiling());
           sniff_lp->setSingleThreadedProfiling(sniff_prof.get());
         } else {
           probeSideThreadNote("shared profiler (pre-sniff copy)");
@@ -1951,7 +1951,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
           const auto census_t0 = std::chrono::steady_clock::now();
           census_e0 = lp->effort();
           lp->setBeersLpProbeContext(true);
-          const HighsLpRelaxation::Status st = lp->resolveLp(&dom);
+          const BeersLpRelaxation::Status st = lp->resolveLp(&dom);
           if (census)
             censusSolve(lp, "sniffwarm", st,
                         lp->getNumLpIterations() - census_it0,
@@ -1959,10 +1959,10 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
                             std::chrono::steady_clock::now() - census_t0)
                             .count(),
                         lp->unscaledDualFeasible(st) ? lp->getObjective()
-                                                     : -kHighsInf,
+                                                     : -kBeersInf,
                         false);
           lp->beersLpProbeResetCheckpoint();
-          if (st == HighsLpRelaxation::Status::kOptimal)
+          if (st == BeersLpRelaxation::Status::kOptimal)
             lp->beersLpProbeCheckpoint();
         }
       }
@@ -1977,7 +1977,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
         lp = main_lp;
         main_lp->absorbDeferredProofs(*sniff_lp);
         if (!proved) {
-          const HighsInt ncol = (HighsInt)dom.col_lower_.size();
+          const BeersInt ncol = (BeersInt)dom.col_lower_.size();
           lp->changeColBoundsRange(0, ncol - 1, dom.col_lower_.data(),
                                              dom.col_upper_.data());
           dom.clearChangedCols();
@@ -2140,7 +2140,7 @@ bool HighsMipSolverData::probePass(HighsDomain& dom, HighsLpRelaxation* lp,
 // TIMES OUT at kStallMax <= 120, losing 90 of its 934 fixings. Both reps, load ~1.
 // So the tolerated dead tail cannot simply collapse to the floor.
 // (sweeps + the full bite-set A/B: docs/compl_probe.md)
-size_t HighsMipSolverData::complProbeStallLimit(size_t total_pairs) {
+size_t BeersMipSolverData::complProbeStallLimit(size_t total_pairs) {
   constexpr double kStallFrac = 0.02;
   constexpr size_t kStallMin = 80;
   constexpr size_t kStallMax = 160;  // the knee; 120 loses nursesched-sprint02
@@ -2149,8 +2149,8 @@ size_t HighsMipSolverData::complProbeStallLimit(size_t total_pairs) {
   return std::max(kStallMin, scaled);
 }
 
-HighsInt HighsMipSolverData::complementarityRootProbe(
-    HighsLpRelaxation* rootlp) {
+BeersInt BeersMipSolverData::complementarityRootProbe(
+    BeersLpRelaxation* rootlp) {
   probeSideThreadNote("complementarityRootProbe");
   // CLNS publishes through addIncumbent, whose improved-incumbent branch
   // re-enters here; that nested pass must be a no-op (see clns_active_).
@@ -2185,11 +2185,11 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
     pass_budget = std::max(budget - prior, min_followup);
   }
   if (!probe_on || pass_spent >= pass_budget) return 0;
-  if (upper_limit == kHighsInf || getDomain().infeasible()) return 0;
+  if (upper_limit == kBeersInf || getDomain().infeasible()) return 0;
   // Probe passes run only while the tree is empty (initial root
   // processing, post-restart).
   if (num_nodes != num_nodes_before_run) return 0;
-  const HighsLp* model = mipsolver.model_;
+  const BeersLp* model = mipsolver.model_;
   const auto& pairs = model->bilevel_.pairs;
   const auto& row_pairs = model->bilevel_.row_pairs;
   if (pairs.empty() && row_pairs.empty()) return 0;
@@ -2223,7 +2223,7 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
 
   // The serial root probe blocks root processing, so a single pass must not
   // overrun the global time limit: pass it into probePass as an absolute
-  // deadline (timer_ value; kHighsInf when no limit is set). Without this a
+  // deadline (timer_ value; kBeersInf when no limit is set). Without this a
   // pass on a large pairs model ran to its yield-stall regardless of -t.
   //
   // NOTE this is the GLOBAL limit, deliberately -- `pass_budget` above gates
@@ -2248,7 +2248,7 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
   const bool use_lp = complprobelp != nullptr;
   if (use_lp) complprobelp->setObjectiveLimit(upper_limit);
 
-  const HighsInt num_col = mipsolver.numCol();
+  const BeersInt num_col = mipsolver.numCol();
 
   // Only harvest per-side bounds for pseudocost seeding when the probe-seeded
   // pseudocost branching rule is selected; otherwise the store is never built.
@@ -2262,11 +2262,11 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
   }
   // Two-sided per-pair branching value for the leverage promotion below.
   std::vector<double> pair_minz;
-  if (leverage_on) pair_minz.assign(pairs.size(), -kHighsInf);
+  if (leverage_on) pair_minz.assign(pairs.size(), -kBeersInf);
 
   // All probing happens on a private copy of the global domain; only the
   // recorded decisions are applied back to the global domain at the end.
-  HighsDomain probedom(getDomain());
+  BeersDomain probedom(getDomain());
   const auto probe_prop0 = probedom.getPropWork();
   const double probe_work0 = use_lp ? complprobelp->effort() : 0.0;
   // Value-ordered scan: finds more decisions on some instances, never fewer
@@ -2276,9 +2276,9 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
   const size_t total_pairs = pairs.size() + row_pairs.size();
   const size_t stall_limit = complProbeStallLimit(total_pairs);
   std::atomic<bool> no_cancel{false};
-  std::vector<HighsDomainChange> decisions;
+  std::vector<BeersDomainChange> decisions;
   // By-products, always harvested.
-  double improving_lb = -kHighsInf;
+  double improving_lb = -kBeersInf;
   std::vector<ProbeProof> proofs;
   // Incumbent candidates the parallel pass buffered (always empty on the
   // serial path, whose LPs add them at once); added at the end.
@@ -2289,7 +2289,7 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
   int num_workers = 1;
   if (mipsolver.options_mip_->bilevel_parallel_root_probe &&
       !seed_pseudocost && use_lp && pairs.size() >= 64)
-    num_workers = std::max(1, (int)highs::parallel::num_threads());
+    num_workers = std::max(1, (int)beers::parallel::num_threads());
   bool proved_no_improvement = false;
   if (num_workers > 1) {
     ProbeShare share;
@@ -2311,16 +2311,16 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
                 w, slices[w].size(), row_slices[w].size());
     // Pristine proof baseline shared read-only by the side workers (worker 0
     // runs on this thread and globalizes against the live domain as before).
-    HighsDomain par_proof_baseline(getDomain());
+    BeersDomain par_proof_baseline(getDomain());
     par_proof_baseline.detachFromPools();
     struct ParWorker {
-      std::unique_ptr<HighsDomain> dom;
-      std::unique_ptr<HighsLpRelaxation> lp;
-      std::unique_ptr<HighsProfiling> prof;
-      std::vector<HighsDomainChange> dec;
+      std::unique_ptr<BeersDomain> dom;
+      std::unique_ptr<BeersLpRelaxation> lp;
+      std::unique_ptr<BeersProfiling> prof;
+      std::vector<BeersDomainChange> dec;
       std::vector<ProbeProof> proofs;
       std::vector<DeferredSolution> sols;
-      double lb = -kHighsInf;
+      double lb = -kBeersInf;
       bool proved = false;
     };
     std::vector<ParWorker> workers(num_workers);
@@ -2331,19 +2331,19 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
     // return no bound and the decision is lost (238 of 349 found), at 4x
     // the cap all 349 come back in the same wall.  complprobelp (worker 0)
     // gets the scaled cap for the pass and the serial cap back after it.
-    const HighsInt par_iter_limit = kProbeIterLimit * num_workers;
+    const BeersInt par_iter_limit = kProbeIterLimit * num_workers;
     complprobelp->setIterationLimit(par_iter_limit);
     for (int w = 1; w < num_workers; ++w) {
-      workers[w].dom.reset(new HighsDomain(probedom));
+      workers[w].dom.reset(new BeersDomain(probedom));
       workers[w].dom->detachFromPools();
-      workers[w].lp.reset(new HighsLpRelaxation(*complprobelp));
+      workers[w].lp.reset(new BeersLpRelaxation(*complprobelp));
       workers[w].lp->setSideThreadMode();
       // Each side worker's copy on its own engine (own LP), as
       // worker 0's complprobelp; its warm solve in probePass stays native.
       if (complprobelp->beersLpProbeEnabled())
         workers[w].lp->setBeersLpProbeContext(true);
       workers[w].lp->setNoRecoveryResolve();
-      workers[w].prof.reset(new HighsProfiling());
+      workers[w].prof.reset(new BeersProfiling());
       workers[w].lp->setSingleThreadedProfiling(workers[w].prof.get());
       workers[w].lp->setSideThreadProofContext(&par_proof_baseline,
                                                upper_limit);
@@ -2362,7 +2362,7 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
       for (int w = 1; w < num_workers; ++w) {
         threads.emplace_back([&, w]() {
           ProbeSideThreadScope side_scope;
-          highs::parallel::initialize_scheduler(1);
+          beers::parallel::initialize_scheduler(1);
           ProbePassConfig cfg;
           cfg.row_order = &row_slices[w];
           cfg.deadline = probe_deadline;
@@ -2414,7 +2414,7 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
     for (const ProbeProof& p : proofs) {
       if (getDomain().infeasible()) break;
       cliquetable.extractCliquesFromCut(mipsolver, p.inds.data(),
-                                        p.vals.data(), (HighsInt)p.inds.size(),
+                                        p.vals.data(), (BeersInt)p.inds.size(),
                                         p.rhs);
     }
     proved_no_improvement |= share.proved.load(std::memory_order_relaxed);
@@ -2461,11 +2461,11 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
   if (FILE* census = probeCensusFile()) {
     std::vector<std::string> keys;
     keys.reserve(decisions.size());
-    for (const HighsDomainChange& d : decisions) {
+    for (const BeersDomainChange& d : decisions) {
       char buf[96];
       std::snprintf(buf, sizeof buf, "%c%d%c%.9g", d.isRow ? 'r' : 'c',
                     int(d.column),
-                    d.boundtype == HighsBoundType::kUpper ? 'U' : 'L',
+                    d.boundtype == BeersBoundType::kUpper ? 'U' : 'L',
                     d.boundval);
       keys.emplace_back(buf);
     }
@@ -2482,9 +2482,9 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
   // objective degradation -- exactly a down-branch pseudocost observation. Done
   // serially here (after any parallel merge), so the addObservation calls on
   // the shared pseudocost are single-threaded.
-  if (seed_pseudocost && (HighsInt)complrootvalue.size() >= num_col) {
-    HighsPseudocost& ps = getPseudoCost();
-    for (HighsInt col = 0; col < num_col; ++col) {
+  if (seed_pseudocost && (BeersInt)complrootvalue.size() >= num_col) {
+    BeersPseudocost& ps = getPseudoCost();
+    for (BeersInt col = 0; col < num_col; ++col) {
       const double deg = compl_force0_degradation_[col];
       if (deg < 0.0) continue;              // unprobed / no LP bound
       // signed move from the root LP value to the recorded pin target
@@ -2499,7 +2499,7 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
   // LEVERAGE PROMOTION.  A pair whose TWO-SIDED probe value min(zA, zB)
   // covers a large slice of the root gap is a high-value branching dichotomy
   // -- but such a pair is usually SATISFIED by the node LP (its dual sits at 0
-  // there), so HighsSearch's violation filter never offers it as a candidate
+  // there), so BeersSearch's violation filter never offers it as a candidate
   // and the search grinds through the unit-leverage pairs instead.  Publish
   // the top few so selectBranchingCandidate can branch on them anyway.
   //
@@ -2513,16 +2513,16 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
   // root gap the probe measured against, and at most `kLeverageMax`
   // pairs.  PRIORITY only, never a correctness input.
   // (mechanism + measurements: docs/compl_probe.md)
-  if (leverage_on && upper_limit < kHighsInf && complrootlpobj > -kHighsInf) {
+  if (leverage_on && upper_limit < kBeersInf && complrootlpobj > -kBeersInf) {
     const double root_gap = upper_limit - complrootlpobj;
     if (root_gap > feastol) {
       const double thresh = complrootlpobj + complLeverageFrac() * root_gap;
-      std::vector<std::pair<double, HighsInt>> cand;
+      std::vector<std::pair<double, BeersInt>> cand;
       for (size_t i = 0; i < pair_minz.size(); ++i)
-        if (pair_minz[i] >= thresh) cand.emplace_back(pair_minz[i], (HighsInt)i);
+        if (pair_minz[i] >= thresh) cand.emplace_back(pair_minz[i], (BeersInt)i);
       std::sort(cand.begin(), cand.end(),
-                [](const std::pair<double, HighsInt>& a,
-                   const std::pair<double, HighsInt>& b) {
+                [](const std::pair<double, BeersInt>& a,
+                   const std::pair<double, BeersInt>& b) {
                   return a.first > b.first;
                 });
       const size_t keep = std::min<size_t>(cand.size(), kLeverageMax);
@@ -2535,7 +2535,7 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
                 "thr=%.6g:",
                 compl_leverage_pairs_.size(), cand.size(), complrootlpobj,
                 root_gap, thresh);
-        for (HighsInt p : compl_leverage_pairs_)
+        for (BeersInt p : compl_leverage_pairs_)
           fprintf(stderr, " %d(%.6g)", (int)p, pair_minz[p]);
         fprintf(stderr, "\n");
       }
@@ -2570,19 +2570,19 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
     getDomain().markInfeasible();
     if (complRedcostLog())
       printf("[compl-probe] proved no improvement below cutoff\n");
-    return (HighsInt)decisions.size();
+    return (BeersInt)decisions.size();
   }
   for (const auto& d : decisions) {
     if (getDomain().infeasible()) break;
-    getDomain().changeBound(d, HighsDomain::Reason::unspecified());
+    getDomain().changeBound(d, BeersDomain::Reason::unspecified());
   }
   if (!decisions.empty() && !getDomain().infeasible()) getDomain().propagate();
   // Non-fixing by-products: fold the improving-solution bound into the
   // persistent max (consumed by every updateLowerBound call) and give the
   // harvested dual proofs their one-shot FBBT against the global domain.
-  if (improving_lb > -kHighsInf) updateProbeImprovingLb(improving_lb);
+  if (improving_lb > -kBeersInf) updateProbeImprovingLb(improving_lb);
   if (!proofs.empty() && !getDomain().infeasible()) {
-    HighsInt proof_changes = 0;
+    BeersInt proof_changes = 0;
     for (const auto& proof : proofs) {
       if (getDomain().infeasible()) break;
       proof_changes += applyProbeProofFBBT(proof);
@@ -2596,7 +2596,7 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
               getDomain().infeasible() ? " (domain infeasible)" : "");
   }
   if ((complRedcostLog() || probeEnv().trace) &&
-      improving_lb > -kHighsInf)
+      improving_lb > -kBeersInf)
     fprintf(stderr, "[compl-probe] improving-solution LB harvested: %.10g\n",
             improving_lb);
   if (complRedcostLog() && !decisions.empty())
@@ -2613,14 +2613,14 @@ HighsInt HighsMipSolverData::complementarityRootProbe(
     else
       trySolution(sol.x, sol.source);
   }
-  return (HighsInt)decisions.size();
+  return (BeersInt)decisions.size();
 }
 
-HighsInt HighsMipSolverData::complementarityPropagateRootRedcost() {
+BeersInt BeersMipSolverData::complementarityPropagateRootRedcost() {
   if (!(mipsolver.options_mip_->bilevel_reduced_cost_tightening & 1))
     return 0;
   if (complrootredcost.empty()) return 0;
-  HighsInt num_changes = complementarityRedcostTighten(
+  BeersInt num_changes = complementarityRedcostTighten(
       complrootredcost, complrootvalue, complrootlower, complrootlpobj,
       getDomain());
   if (num_changes && complRedcostLog())

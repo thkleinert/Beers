@@ -13,36 +13,36 @@
 
 #include <set>
 
-#include "lp_data/HighsLpSolverObject.h"
+#include "lp_data/BeersLpSolverObject.h"
 
 // Methods for Ekk
 
 void debugDualChuzcFailNorms(
-    const HighsInt workCount,
-    const std::vector<std::pair<HighsInt, double>>& workData,
-    double& workDataNorm, const HighsInt numVar, const double* workDual,
+    const BeersInt workCount,
+    const std::vector<std::pair<BeersInt, double>>& workData,
+    double& workDataNorm, const BeersInt numVar, const double* workDual,
     double& workDualNorm);
 
-HighsDebugStatus debugDualChuzcFailQuad0(
-    const HighsOptions& options, const HighsInt workCount,
-    const std::vector<std::pair<HighsInt, double>>& workData,
-    const HighsInt numVar, const double* workDual, const double selectTheta,
+BeersDebugStatus debugDualChuzcFailQuad0(
+    const BeersOptions& options, const BeersInt workCount,
+    const std::vector<std::pair<BeersInt, double>>& workData,
+    const BeersInt numVar, const double* workDual, const double selectTheta,
     const double remainTheta, const bool force = false);
 
-HighsDebugStatus debugDualChuzcFailQuad1(
-    const HighsOptions& options, const HighsInt workCount,
-    const std::vector<std::pair<HighsInt, double>>& workData,
-    const HighsInt numVar, const double* workDual, const double selectTheta,
+BeersDebugStatus debugDualChuzcFailQuad1(
+    const BeersOptions& options, const BeersInt workCount,
+    const std::vector<std::pair<BeersInt, double>>& workData,
+    const BeersInt numVar, const double* workDual, const double selectTheta,
     const bool force = false);
 
-HighsDebugStatus debugDualChuzcFailHeap(
-    const HighsOptions& options, const HighsInt workCount,
-    const std::vector<std::pair<HighsInt, double>>& workData,
-    const HighsInt numVar, const double* workDual, const double selectTheta,
+BeersDebugStatus debugDualChuzcFailHeap(
+    const BeersOptions& options, const BeersInt workCount,
+    const std::vector<std::pair<BeersInt, double>>& workData,
+    const BeersInt numVar, const double* workDual, const double selectTheta,
     const bool force = false);
 
-HighsDebugStatus debugNonbasicFlagConsistent(const HighsOptions& options,
-                                             const HighsLp& lp,
+BeersDebugStatus debugNonbasicFlagConsistent(const BeersOptions& options,
+                                             const BeersLp& lp,
                                              const SimplexBasis& basis);
 
 #endif  // SIMPLEX_HSIMPLEXDEBUG_H_

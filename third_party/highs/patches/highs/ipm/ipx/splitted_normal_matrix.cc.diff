@@ -7,13 +7,13 @@
 +
  #include "ipm/ipx/timer.h"
  #include "ipm/ipx/utils.h"
-+#include "util/HighsCDouble.h"
++#include "util/BeersCDouble.h"
  
  namespace ipx {
 +
 +
 +// Accumulate each triangular solve in double-double precision.
-+static void PreciseSolve(const SparseMatrix& A, std::vector<HighsCDouble>& x,
++static void PreciseSolve(const SparseMatrix& A, std::vector<BeersCDouble>& x,
 +			 bool transpose, bool lower, bool unit) {
 +  const bool forward = transpose != lower;
 +  for (Int step = 0; step < A.cols(); ++step) {
@@ -22,7 +22,7 @@
 +    const Int end = A.end(j) - (!lower && !unit);
 +    const Int diagonal = lower ? begin - 1 : end;
 +    if (transpose) {
-+      HighsCDouble sum = 0;
++      BeersCDouble sum = 0;
 +      for (Int k = begin; k < end; ++k)
 +	sum += x[A.index(k)] * A.value(k);
 +      x[j] -= sum;
@@ -53,20 +53,20 @@
 +					double* rhs_dot_lhs) {
 +  assert(prepared_);
 +  Timer timer;
-+  std::vector<HighsCDouble> w(rhs.size(), 0.0), z(rhs.size(), 0.0);
++  std::vector<BeersCDouble> w(rhs.size(), 0.0), z(rhs.size(), 0.0);
 +  for (size_t i=0; i<rhs.size(); ++i) w[i]=rhs[i];
 +  timer.Reset();
 +  PreciseSolve(U_, w, true, false, false);
 +  PreciseSolve(L_, w, true, true, true);
 +  time_Bt_ += timer.Elapsed();
 +  timer.Reset();
-+  HighsCDouble energy = 0;
++  BeersCDouble energy = 0;
 +  for (Int j=0; j<N_.cols(); ++j) {
-+    HighsCDouble d = 0;
++    BeersCDouble d = 0;
 +    for (Int k=N_.colptr()[j]; k<N_.colptr()[j+1]; ++k)
 +      d += w[N_.rowidx()[k]] * N_.values()[k];
 +    // Accumulation can leave cancelling high/low parts; normalize
-+    // before multiplying two HighsCDouble values.
++    // before multiplying two BeersCDouble values.
 +    d.renormalize();
 +    energy += d*d;
 +    for (Int k=N_.colptr()[j]; k<N_.colptr()[j+1]; ++k)
@@ -79,7 +79,7 @@
 +  time_B_ += timer.Elapsed();
 +  for (size_t i=0; i<rhs.size(); ++i) {
 +    lhs[i] = double(z[i]+rhs[i]);
-+    energy += static_cast<HighsCDouble>(rhs[i])*rhs[i];
++    energy += static_cast<BeersCDouble>(rhs[i])*rhs[i];
 +  }
 +  for (Int i: free_positions_) lhs[i]=0.0;
 +  if (rhs_dot_lhs) *rhs_dot_lhs = double(energy);

@@ -91,8 +91,8 @@ struct Record {
   bool incoming_valid = false;
   std::vector<uint8_t> incoming_col, incoming_row;
   // Native outcome.
-  int32_t call_status = 0;   // HighsStatus: 0 ok, 1 warning, -1 error
-  int32_t model_status = 0;  // HighsModelStatus numbering (7 = optimal, 8 = infeasible)
+  int32_t call_status = 0;   // BeersStatus: 0 ok, 1 warning, -1 error
+  int32_t model_status = 0;  // BeersModelStatus numbering (7 = optimal, 8 = infeasible)
   double objective = 0;
   int64_t iterations = 0;
   int32_t num_primal_infeasibilities = 0, num_dual_infeasibilities = 0;

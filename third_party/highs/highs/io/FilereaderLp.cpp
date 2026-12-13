@@ -17,19 +17,19 @@
 #include <map>
 
 #include "io/filereaderlp/reader.hpp"
-#include "lp_data/HighsLpUtils.h"
+#include "lp_data/BeersLpUtils.h"
 
-FilereaderRetcode FilereaderLp::readModelFromFile(const HighsOptions& options,
+FilereaderRetcode FilereaderLp::readModelFromFile(const BeersOptions& options,
                                                   const std::string filename,
-                                                  HighsModel& model) {
+                                                  BeersModel& model) {
   bool warning_issued = false;
-  HighsLp& lp = model.lp_;
-  HighsHessian& hessian = model.hessian_;
+  BeersLp& lp = model.lp_;
+  BeersHessian& hessian = model.hessian_;
   try {
     Model m = readinstance(filename);
 
     if (!m.soss.empty()) {
-      highsLogUser(options.log_options, HighsLogType::kError,
+      beersLogUser(options.log_options, BeersLogType::kError,
                    "SOS not supported by HiGHS\n");
       return FilereaderRetcode::kParserError;
     }
@@ -40,8 +40,8 @@ FilereaderRetcode FilereaderLp::readModelFromFile(const HighsOptions& options,
     lp.num_col_ = m.variables.size();
     lp.num_row_ = m.constraints.size();
     lp.row_names_.resize(m.constraints.size());
-    lp.integrality_.assign(lp.num_col_, HighsVarType::kContinuous);
-    HighsInt num_continuous = 0;
+    lp.integrality_.assign(lp.num_col_, BeersVarType::kContinuous);
+    BeersInt num_continuous = 0;
     for (size_t i = 0; i < m.variables.size(); i++) {
       varindex[m.variables[i]->name] = i;
       lp.col_lower_.push_back(m.variables[i]->lowerbound);
@@ -49,13 +49,13 @@ FilereaderRetcode FilereaderLp::readModelFromFile(const HighsOptions& options,
       lp.col_names_.push_back(m.variables[i]->name);
       if (m.variables[i]->type == VariableType::BINARY ||
           m.variables[i]->type == VariableType::GENERAL) {
-        lp.integrality_[i] = HighsVarType::kInteger;
+        lp.integrality_[i] = BeersVarType::kInteger;
       } else if (m.variables[i]->type == VariableType::SEMICONTINUOUS) {
-        lp.integrality_[i] = HighsVarType::kSemiContinuous;
+        lp.integrality_[i] = BeersVarType::kSemiContinuous;
       } else if (m.variables[i]->type == VariableType::SEMIINTEGER) {
-        lp.integrality_[i] = HighsVarType::kSemiInteger;
+        lp.integrality_[i] = BeersVarType::kSemiInteger;
       } else {
-        lp.integrality_[i] = HighsVarType::kContinuous;
+        lp.integrality_[i] = BeersVarType::kContinuous;
         num_continuous++;
       }
     }
@@ -138,38 +138,38 @@ FilereaderRetcode FilereaderLp::readModelFromFile(const HighsOptions& options,
       lp.row_upper_.push_back(con->upperbound);
 
       if (!con->expr->quadterms.empty()) {
-        highsLogUser(options.log_options, HighsLogType::kError,
+        beersLogUser(options.log_options, BeersLogType::kError,
                      "Quadratic constraints not supported by HiGHS\n");
         return FilereaderRetcode::kParserError;
       }
     }
 
     // Check for empty row names, giving them a special name if possible
-    bool highs_prefix_ok = true;
-    bool used_highs_prefix = false;
-    std::string highs_prefix = "HiGHS_R";
-    for (HighsInt iRow = 0; iRow < lp.num_row_; iRow++) {
+    bool beers_prefix_ok = true;
+    bool used_beers_prefix = false;
+    std::string beers_prefix = "HiGHS_R";
+    for (BeersInt iRow = 0; iRow < lp.num_row_; iRow++) {
       // Look to see whether the name begins HiGHS_R
-      if (strncmp(lp.row_names_[iRow].c_str(), highs_prefix.c_str(), 7) == 0) {
+      if (strncmp(lp.row_names_[iRow].c_str(), beers_prefix.c_str(), 7) == 0) {
         printf("Name %s begins with \"HiGHS_R\"\n",
                lp.row_names_[iRow].c_str());
-        highs_prefix_ok = false;
+        beers_prefix_ok = false;
       } else if (lp.row_names_[iRow] == "") {
         // Make up a name beginning HiGHS_R
-        lp.row_names_[iRow] = highs_prefix + std::to_string(iRow);
-        used_highs_prefix = true;
+        lp.row_names_[iRow] = beers_prefix + std::to_string(iRow);
+        used_beers_prefix = true;
       }
     }
-    if (used_highs_prefix && !highs_prefix_ok) {
+    if (used_beers_prefix && !beers_prefix_ok) {
       // Have made up a name beginning HiGHS_R, but this occurs with
       // other "natural" rows, so abandon the row names
       lp.row_names_.clear();
-      highsLogUser(options.log_options, HighsLogType::kWarning,
+      beersLogUser(options.log_options, BeersLogType::kWarning,
                    "Cannot create row name beginning \"HiGHS_R\" due to others "
                    "with same prefix: row names cleared\n");
     }
 
-    HighsInt num_nz = 0;
+    BeersInt num_nz = 0;
     // lp.a_matrix_ is initialised with start_[0] for fictitious
     // column 0, so have to clear this before pushing back start
     lp.a_matrix_.start_.clear();
@@ -192,25 +192,25 @@ FilereaderRetcode FilereaderLp::readModelFromFile(const HighsOptions& options,
     // In a .lp file, more than one term involving the same variable
     // can appear in a constraint, resulting in repeated row indices
     // in a column
-    HighsSparseMatrix& matrix = lp.a_matrix_;
+    BeersSparseMatrix& matrix = lp.a_matrix_;
     assert(matrix.isColwise());
     num_nz = 0;
     std::vector<double> column(lp.num_row_, 0);
-    std::vector<HighsInt> nz_count(lp.num_row_, 0);
-    std::vector<HighsInt> zero_count(lp.num_row_, 0);
-    HighsInt sum_num_duplicate = 0;
-    HighsInt sum_num_zero = 0;
-    HighsInt sum_cancellation = 0;
-    HighsInt num_report = 0;
-    HighsInt max_num_report = 10;
-    for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
+    std::vector<BeersInt> nz_count(lp.num_row_, 0);
+    std::vector<BeersInt> zero_count(lp.num_row_, 0);
+    BeersInt sum_num_duplicate = 0;
+    BeersInt sum_num_zero = 0;
+    BeersInt sum_cancellation = 0;
+    BeersInt num_report = 0;
+    BeersInt max_num_report = 10;
+    for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++) {
       // Save the start, since this will be reduced if there are
       // repeated row indices in a column
-      const HighsInt from_el = matrix.start_[iCol];
-      for (HighsInt iEl = from_el; iEl < matrix.start_[iCol + 1]; iEl++) {
+      const BeersInt from_el = matrix.start_[iCol];
+      for (BeersInt iEl = from_el; iEl < matrix.start_[iCol + 1]; iEl++) {
         // Add in the value to zero or any previous nonzero in this
         // row
-        HighsInt iRow = matrix.index_[iEl];
+        BeersInt iRow = matrix.index_[iEl];
         double value = matrix.value_[iEl];
         if (value) {
           column[iRow] += value;
@@ -223,8 +223,8 @@ FilereaderRetcode FilereaderLp::readModelFromFile(const HighsOptions& options,
       // entries in column - both to eliminate the duplicate and
       // ensure that column is zeroed for the next matrix column.
       matrix.start_[iCol] = num_nz;
-      for (HighsInt iEl = from_el; iEl < matrix.start_[iCol + 1]; iEl++) {
-        HighsInt iRow = matrix.index_[iEl];
+      for (BeersInt iEl = from_el; iEl < matrix.start_[iCol + 1]; iEl++) {
+        BeersInt iRow = matrix.index_[iEl];
         if (column[iRow]) {
           assert(num_nz <= iEl);
           matrix.index_[num_nz] = iRow;
@@ -232,11 +232,11 @@ FilereaderRetcode FilereaderLp::readModelFromFile(const HighsOptions& options,
           num_nz++;
         }
         // Report explicit zeros and/or sum to a nonzero value
-        HighsInt num_ocurrence = zero_count[iRow] + nz_count[iRow];
+        BeersInt num_ocurrence = zero_count[iRow] + nz_count[iRow];
         if (num_ocurrence > 1) {
           if (nz_count[iRow] > 1) {
             if (num_report < max_num_report)
-              highsLogUser(options.log_options, HighsLogType::kWarning,
+              beersLogUser(options.log_options, BeersLogType::kWarning,
                            "Column %d (name \"%s\") occurs %d times in row %d "
                            "(name \"%s\"): values summed to %g\n",
                            int(iCol), lp.col_names_[iCol].c_str(),
@@ -246,7 +246,7 @@ FilereaderRetcode FilereaderLp::readModelFromFile(const HighsOptions& options,
           }
           if (zero_count[iRow] > 0) {
             if (num_report < max_num_report)
-              highsLogUser(options.log_options, HighsLogType::kWarning,
+              beersLogUser(options.log_options, BeersLogType::kWarning,
                            "Column %d (name \"%s\") contains %d explicit zero "
                            "coefficient%s in row %d (name \"%s\")\n",
                            int(iCol), lp.col_names_[iCol].c_str(),
@@ -263,7 +263,7 @@ FilereaderRetcode FilereaderLp::readModelFromFile(const HighsOptions& options,
         nz_count[iRow] = 0;
         column[iRow] = 0;
       }
-      for (HighsInt iRow = 0; iRow < lp.num_row_; iRow++) {
+      for (BeersInt iRow = 0; iRow < lp.num_row_; iRow++) {
         assert(zero_count[iRow] == 0);
         assert(nz_count[iRow] == 0);
         assert(column[iRow] == 0);
@@ -271,21 +271,21 @@ FilereaderRetcode FilereaderLp::readModelFromFile(const HighsOptions& options,
     }
     matrix.start_[lp.num_col_] = num_nz;
     warning_issued = sum_num_duplicate > 0 || sum_num_zero > 0;
-    HighsInt num_report_skipped = num_report - max_num_report;
+    BeersInt num_report_skipped = num_report - max_num_report;
     if (num_report_skipped > 0)
-      highsLogUser(options.log_options, HighsLogType::kInfo,
+      beersLogUser(options.log_options, BeersLogType::kInfo,
                    "Skipped %d further warning%s of this kind\n",
                    int(num_report_skipped), num_report_skipped > 1 ? "s" : "");
 
     if (sum_num_duplicate > 0)
-      highsLogUser(options.log_options, HighsLogType::kWarning,
+      beersLogUser(options.log_options, BeersLogType::kWarning,
                    "lp file contains %d repeated variable%s in constraints: "
                    "summing them yielded %d cancellation%s\n",
                    int(sum_num_duplicate), sum_num_duplicate > 1 ? "s" : "",
                    int(sum_cancellation),
                    (sum_cancellation == 0 || sum_cancellation > 1) ? "s" : "");
     if (sum_num_zero > 0)
-      highsLogUser(options.log_options, HighsLogType::kWarning,
+      beersLogUser(options.log_options, BeersLogType::kWarning,
                    "lp file contains %d explicit zero%s\n", int(sum_num_zero),
                    sum_num_zero > 1 ? "s" : "");
 
@@ -310,7 +310,7 @@ void FilereaderLp::writeToFile(FILE* file, const char* format, ...) {
   va_list argptr;
   va_start(argptr, format);
   std::array<char, LP_MAX_LINE_LENGTH + 1> stringbuffer = {};
-  HighsInt tokenlength =
+  BeersInt tokenlength =
       vsnprintf(stringbuffer.data(), stringbuffer.size(), format, argptr);
   va_end(argptr);
   if (this->linelength + tokenlength >= LP_MAX_LINE_LENGTH) {
@@ -342,31 +342,31 @@ void FilereaderLp::writeToFileVar(FILE* file, const std::string var_name) {
   this->writeToFile(file, " %s", var_name.c_str());
 }
 
-void FilereaderLp::writeToFileMatrixRow(FILE* file, const HighsInt iRow,
-                                        const HighsSparseMatrix& ar_matrix,
+void FilereaderLp::writeToFileMatrixRow(FILE* file, const BeersInt iRow,
+                                        const BeersSparseMatrix& ar_matrix,
                                         const std::vector<string>& col_names) {
   assert(ar_matrix.isRowwise());
 
-  for (HighsInt iEl = ar_matrix.start_[iRow]; iEl < ar_matrix.start_[iRow + 1];
+  for (BeersInt iEl = ar_matrix.start_[iRow]; iEl < ar_matrix.start_[iRow + 1];
        iEl++) {
-    HighsInt iCol = ar_matrix.index_[iEl];
+    BeersInt iCol = ar_matrix.index_[iEl];
     double coef = ar_matrix.value_[iEl];
     this->writeToFileValue(file, coef);
     this->writeToFileVar(file, col_names[iCol]);
   }
 }
 
-HighsStatus FilereaderLp::writeModelToFile(const HighsOptions& options,
+BeersStatus FilereaderLp::writeModelToFile(const BeersOptions& options,
                                            const std::string filename,
-                                           const HighsModel& model) {
-  const HighsLp& lp = model.lp_;
+                                           const BeersModel& model) {
+  const BeersLp& lp = model.lp_;
 
   const bool ok_names = lp.okNames();
   assert(ok_names);
-  if (!ok_names) return HighsStatus::kError;
+  if (!ok_names) return BeersStatus::kError;
 
   // Create a row-wise copy of the matrix
-  HighsSparseMatrix ar_matrix = lp.a_matrix_;
+  BeersSparseMatrix ar_matrix = lp.a_matrix_;
   ar_matrix.ensureRowwise();
 
   FILE* file = fopen(filename.c_str(), "w");
@@ -380,7 +380,7 @@ HighsStatus FilereaderLp::writeModelToFile(const HighsOptions& options,
                     lp.sense_ == ObjSense::kMinimize ? "min" : "max");
   this->writeToFileLineEnd(file);
   this->writeToFile(file, " obj:");
-  for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
+  for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++) {
     double coef = lp.col_cost_[iCol];
     if (coef != 0.0) {
       this->writeToFileValue(file, coef);
@@ -391,10 +391,10 @@ HighsStatus FilereaderLp::writeModelToFile(const HighsOptions& options,
                     " ");  // ToDo Unnecessary, but only to give empty diff
   if (model.isQp()) {
     this->writeToFile(file, "+ [");
-    for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
-      for (HighsInt iEl = model.hessian_.start_[iCol];
+    for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++) {
+      for (BeersInt iEl = model.hessian_.start_[iCol];
            iEl < model.hessian_.start_[iCol + 1]; iEl++) {
-        HighsInt iRow = model.hessian_.index_[iEl];
+        BeersInt iRow = model.hessian_.index_[iEl];
         if (iCol <= iRow) {
           double coef = model.hessian_.value_[iEl];
           if (iCol != iRow) coef *= 2;
@@ -418,7 +418,7 @@ HighsStatus FilereaderLp::writeModelToFile(const HighsOptions& options,
   // each
   this->writeToFile(file, "st");
   this->writeToFileLineEnd(file);
-  for (HighsInt iRow = 0; iRow < lp.num_row_; iRow++) {
+  for (BeersInt iRow = 0; iRow < lp.num_row_; iRow++) {
     if (lp.row_lower_[iRow] == lp.row_upper_[iRow]) {
       // Equality constraint
       this->writeToFileVar(file, lp.row_names_[iRow]);
@@ -431,8 +431,8 @@ HighsStatus FilereaderLp::writeModelToFile(const HighsOptions& options,
       // Need to distinguish the names when writing out boxed
       // constraint row as two single-sided constraints
       const bool boxed =
-          lp.row_lower_[iRow] > -kHighsInf && lp.row_upper_[iRow] < kHighsInf;
-      if (lp.row_lower_[iRow] > -kHighsInf) {
+          lp.row_lower_[iRow] > -kBeersInf && lp.row_upper_[iRow] < kBeersInf;
+      if (lp.row_lower_[iRow] > -kBeersInf) {
         // Has a lower bound
         this->writeToFileVar(file, lp.row_names_[iRow]);
         if (boxed) {
@@ -445,7 +445,7 @@ HighsStatus FilereaderLp::writeModelToFile(const HighsOptions& options,
         this->writeToFileValue(file, lp.row_lower_[iRow], true);
         this->writeToFileLineEnd(file);
       }
-      if (lp.row_upper_[iRow] < kHighsInf) {
+      if (lp.row_upper_[iRow] < kBeersInf) {
         // Has an upper bound
         this->writeToFileVar(file, lp.row_names_[iRow]);
         if (boxed) {
@@ -464,11 +464,11 @@ HighsStatus FilereaderLp::writeModelToFile(const HighsOptions& options,
   // write bounds section
   this->writeToFile(file, "bounds");
   this->writeToFileLineEnd(file);
-  for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
+  for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++) {
     const bool default_bounds =
-        lp.col_lower_[iCol] == 0 && lp.col_upper_[iCol] == kHighsInf;
+        lp.col_lower_[iCol] == 0 && lp.col_upper_[iCol] == kBeersInf;
     if (default_bounds) continue;
-    if (lp.col_lower_[iCol] <= -kHighsInf && lp.col_upper_[iCol] >= kHighsInf) {
+    if (lp.col_lower_[iCol] <= -kBeersInf && lp.col_upper_[iCol] >= kBeersInf) {
       // Free variable
       this->writeToFileVar(file, lp.col_names_[iCol]);
       this->writeToFile(file, " free");
@@ -486,7 +486,7 @@ HighsStatus FilereaderLp::writeModelToFile(const HighsOptions& options,
         this->writeToFile(file, " <=");
       }
       this->writeToFileVar(file, lp.col_names_[iCol]);
-      if (lp.col_upper_[iCol] < kHighsInf) {
+      if (lp.col_upper_[iCol] < kBeersInf) {
         // Finite upper bound
         this->writeToFile(file, " <=");
         this->writeToFileValue(file, lp.col_upper_[iCol], false);
@@ -498,8 +498,8 @@ HighsStatus FilereaderLp::writeModelToFile(const HighsOptions& options,
     // write binary section
     this->writeToFile(file, "bin");
     this->writeToFileLineEnd(file);
-    for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
-      if (lp.integrality_[iCol] == HighsVarType::kInteger) {
+    for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++) {
+      if (lp.integrality_[iCol] == BeersVarType::kInteger) {
         if (lp.col_lower_[iCol] == 0.0 && lp.col_upper_[iCol] == 1.0) {
           this->writeToFileVar(file, lp.col_names_[iCol]);
           this->writeToFileLineEnd(file);
@@ -510,8 +510,8 @@ HighsStatus FilereaderLp::writeModelToFile(const HighsOptions& options,
     // write general section
     this->writeToFile(file, "gen");
     this->writeToFileLineEnd(file);
-    for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
-      if (lp.integrality_[iCol] == HighsVarType::kInteger) {
+    for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++) {
+      if (lp.integrality_[iCol] == BeersVarType::kInteger) {
         if (lp.col_lower_[iCol] != 0.0 || lp.col_upper_[iCol] != 1.0) {
           this->writeToFileVar(file, lp.col_names_[iCol]);
           this->writeToFileLineEnd(file);
@@ -522,9 +522,9 @@ HighsStatus FilereaderLp::writeModelToFile(const HighsOptions& options,
     // write semi section
     this->writeToFile(file, "semi");
     this->writeToFileLineEnd(file);
-    for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
-      if (lp.integrality_[iCol] == HighsVarType::kSemiContinuous ||
-          lp.integrality_[iCol] == HighsVarType::kSemiInteger) {
+    for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++) {
+      if (lp.integrality_[iCol] == BeersVarType::kSemiContinuous ||
+          lp.integrality_[iCol] == BeersVarType::kSemiInteger) {
         this->writeToFileVar(file, lp.col_names_[iCol]);
         this->writeToFileLineEnd(file);
       }
@@ -535,5 +535,5 @@ HighsStatus FilereaderLp::writeModelToFile(const HighsOptions& options,
   this->writeToFileLineEnd(file);
 
   fclose(file);
-  return HighsStatus::kOk;
+  return BeersStatus::kOk;
 }

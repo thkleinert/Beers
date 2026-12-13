@@ -21,9 +21,9 @@
 #include <cstdint>
 #include <vector>
 
-class HighsDomain;
-class HighsMipWorker;
-class HighsLp;
+class BeersDomain;
+class BeersMipWorker;
+class BeersLp;
 namespace beers {
 namespace mip {
 struct LambdaCleanup;
@@ -32,13 +32,13 @@ struct LambdaCleanup;
 class NodeRelaxation;
 
 // Columns that cannot safely be handed to a primal-only relaxation.
-std::vector<uint8_t> nodeCutDualMask(const HighsLp& model,
+std::vector<uint8_t> nodeCutDualMask(const BeersLp& model,
                                      const mip::LambdaCleanup& cleanup);
 
 // Separates the worker's and the global cut pool at the relaxation's last
 // point, hands the rows it supports over through acceptCuts, releases the
 // others, and ages the worker's pool.
-void separateCutsForRelaxation(HighsMipWorker& worker, HighsDomain& localdom,
+void separateCutsForRelaxation(BeersMipWorker& worker, BeersDomain& localdom,
                                NodeRelaxation& relaxation);
 
 }  // namespace beers

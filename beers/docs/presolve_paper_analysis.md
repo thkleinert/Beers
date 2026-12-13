@@ -8,7 +8,7 @@ Preprint: <https://optimization-online.org/2021/03/8286/> ·
 Journal: <https://www.sciencedirect.com/science/article/pii/S2192440621001477>
 
 **Scope of this document.** This analysis targets **only** the HiGHS-submodule LP-LP complementarity
-solver: the KKT reformulation built in `incl/highs_bilevel/` + `incl/util/model_builder.hpp`, solved
+solver: the KKT reformulation built in `incl/beers_bilevel/` + `incl/util/model_builder.hpp`, solved
 by the native HiGHS complementarity branch-and-bound with Balas intersection cuts (see
 `docs/intersection_cuts.md`). It deliberately ignores the other bilevel backends in the repository.
 
@@ -200,7 +200,7 @@ These are stated verbatim in §9.
 
 ### 4.0 "Doesn't HiGHS presolve already do this?" — the decisive question
 
-HiGHS's own presolve (`incl/highs_bilevel/highs/highs/presolve/HPresolve.cpp`) **does** implement
+HiGHS's own presolve (`incl/beers_bilevel/highs/highs/presolve/HPresolve.cpp`) **does** implement
 dominated columns (`dominatedColumns`, L1048), dual fixing (`dualFixing`, L4682), parallel
 rows/columns (`detectParallelRowsAndCols`, L7259), substitution and aggregation. So the question is
 sharp and correct. The answer is **no for two of these techniques and mostly-yes for one**, and the
@@ -541,7 +541,7 @@ Instance_Data  ──►  LowerLevelPresolver  ──►  ReducedBilevelModel + 
                                      BilevelPostsolve.recover(solution)  ──► report / verification
 ```
 
-- **`LowerLevelPresolver`** (new, e.g. `incl/highs_bilevel/lower_level_presolve.hpp`): builds the
+- **`LowerLevelPresolver`** (new, e.g. `incl/beers_bilevel/lower_level_presolve.hpp`): builds the
   standalone follower model (§7.2, obj = `f` per §7.3), runs whitelisted detection, applies the policy
   table (§7.4), and emits a `ReducedBilevelModel` (removed cols/rows + a list of leader-side
   constraints to append) plus a `BilevelPostsolve` record.
@@ -554,13 +554,13 @@ Instance_Data  ──►  LowerLevelPresolver  ──►  ReducedBilevelModel + 
 
 **Stage 1 — outside the main model: HiGHS as an LP *oracle* + a few directly-coded rules.**
 Duality fixing (a sign test) and exact-parallel-row detection (row hashing) are ~30 lines each —
-cheaper to write than to scrape reductions back out of a `HighsPostsolveStack`. Use HiGHS itself only
+cheaper to write than to scrape reductions back out of a `BeersPostsolveStack`. Use HiGHS itself only
 for the parts that genuinely need an LP solver: the OBBT / redundancy certificates ("is this follower
 row or bound implied over `X`?"). This avoids the impedance mismatch of translating HiGHS's internal
 postsolve into our bookkeeping — the part most likely to be buggy.
 
-**Stage 2 — inside the main model: the deep reuse.** Add bilevel structure to `HighsModel` —
-`HighsBilevelData { follower_cols, follower_objective, lower_level_rows }`, mirroring the existing
+**Stage 2 — inside the main model: the deep reuse.** Add bilevel structure to `BeersModel` —
+`BeersBilevelData { follower_cols, follower_objective, lower_level_rows }`, mirroring the existing
 `complementarity_pairs_` member — add the `isLeaderVar` guard, and run a follower-objective-aware pass
 as the first phase of `HPresolve`, reusing `dualFixing` / `detectParallelRowsAndCols` natively. This is
 where reusing the implementations actually pays off.
@@ -568,7 +568,7 @@ where reusing the implementations actually pays off.
 **Keep it additive and gated, not a hard fork.** Guard every bilevel reduction on
 `if (model->bilevel_.has_value())`. It costs nothing, it is the pattern the fork already uses for
 `complementarity_pairs_`, it preserves re-baselining against upstream HiGHS, and it matches commit
-`24134c7` ("only highs_bilevel_solver uses the fork"). The result is a full bilevel solver that still
+`24134c7` ("only beers_bilevel_solver uses the fork"). The result is a full bilevel solver that still
 leaves vanilla HiGHS working.
 
 ### 7.7 Tests to pin down first

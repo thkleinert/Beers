@@ -5,8 +5,8 @@
 ///         list of values) per feature,
 ///         registered as ordinary HiGHS options.
 ///
-///         FeatureControlFields is a base of HighsOptionsStruct, so every
-///         HighsOptions copy (sub-MIPs, saved options) carries the fields,
+///         FeatureControlFields is a base of BeersOptionsStruct, so every
+///         BeersOptions copy (sub-MIPs, saved options) carries the fields,
 ///         and a read site uses the stock form `options_mip_->bilevel_x`.
 ///         The table in feature_controls.cpp lists every control once: its
 ///         option record, the banner rows, the retired-environment check and
@@ -28,7 +28,7 @@
 #include <utility>
 #include <vector>
 
-#include "util/HighsInt.h"
+#include "util/BeersInt.h"
 
 class OptionRecord;
 
@@ -75,8 +75,8 @@ namespace beers { namespace core {
     bool bilevel_parallel_root_probe = true;
     bool bilevel_leverage_branching = true;
     bool bilevel_lambda_probing = true;
-    HighsInt bilevel_compl_propagation = 5;
-    HighsInt bilevel_reduced_cost_tightening = 3;
+    BeersInt bilevel_compl_propagation = 5;
+    BeersInt bilevel_reduced_cost_tightening = 3;
     bool bilevel_dual_cleanup = true;
     bool bilevel_pair_restarts = true;
     bool bilevel_mixed_pair_restarts = true;
@@ -131,7 +131,7 @@ namespace beers { namespace core {
   enum class FeatureControlType
   {
     kBool,
-    kMask,   //< HighsInt bit mask, 0 = off
+    kMask,   //< BeersInt bit mask, 0 = off
     kString  //< a registered name; the default value is the built-in one
   };
 
@@ -140,9 +140,9 @@ namespace beers { namespace core {
     const char* name;
     FeatureControlType type;
     bool FeatureControlFields::*bool_field;
-    HighsInt FeatureControlFields::*mask_field;
+    BeersInt FeatureControlFields::*mask_field;
     std::string FeatureControlFields::*string_field;
-    HighsInt mask_max;        //< kMask only: the largest valid value
+    BeersInt mask_max;        //< kMask only: the largest valid value
     const char* description;  //< option record text
     /// The environment variable(s) or flag(s) this control replaces,
     /// space-separated.  An environment name listed here is retired: setting
@@ -170,7 +170,7 @@ namespace beers { namespace core {
   const FeatureControl* find_feature_control(const std::string& name);
 
   /// Pushes one option record per control onto `records`, bound to the
-  /// fields of `fields` (HighsOptions::initRecords).
+  /// fields of `fields` (BeersOptions::initRecords).
   void register_feature_control_records(std::vector<OptionRecord*>& records,
                                         FeatureControlFields& fields);
 

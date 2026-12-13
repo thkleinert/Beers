@@ -121,10 +121,10 @@ corners supply both regimes as standing rows.
   against the permanent-model-row default (the same model-row-vs-pool-cut
   channel effect the corner rows show at 1.8-2.3x), so it never had a path
   to becoming the default.  The cut-pool "protected cut" machinery that
-  existed only to serve it (`HighsCutPool::setProtected`/`isProtected`, the
-  aging exemptions in `HighsCutPool::performAging` /
-  `HighsLpRelaxation::performAging` / `removeObsoleteRows`, and the
-  force-selection pre-loop in `HighsCutPool::separate`) was removed with it.
+  existed only to serve it (`BeersCutPool::setProtected`/`isProtected`, the
+  aging exemptions in `BeersCutPool::performAging` /
+  `BeersLpRelaxation::performAging` / `removeObsoleteRows`, and the
+  force-selection pre-loop in `BeersCutPool::separate`) was removed with it.
   See `beers/mip/SdRootAggregate.cpp`.
 - The root-block LP deliberately has NO time cap: it is solved cold,
   with its own LP presolve, on the presolved model, where the mode-1 budget

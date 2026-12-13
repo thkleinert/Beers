@@ -40,7 +40,7 @@
 +  }
 +
    template <int SizeClass1, int SizeClass2>
-   static HighsHashTableEntry<K, V>* findCommonInLeaf(
+   static BeersHashTableEntry<K, V>* findCommonInLeaf(
        InnerLeaf<SizeClass1>* leaf1, InnerLeaf<SizeClass2>* leaf2, int hashPos) {
 @@ -533,23 +538,19 @@
        while (true) {

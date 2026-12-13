@@ -16,7 +16,7 @@
 ///         KKT column layout, the published LP point, the search state, its
 ///         budget) and a SINK through which it offers candidate points.
 ///         Every candidate goes through the solver's own acceptance gate
-///         (HighsCallbackInput::trySolution -> certifyUserSolution: bounds,
+///         (BeersCallbackInput::trySolution -> certifyUserSolution: bounds,
 ///         rows, integrality AND complementarity on the full KKT vector,
 ///         with dual re-derivation at fixed primal), so a heuristic can
 ///         never make the solver accept a point that is not bilevel

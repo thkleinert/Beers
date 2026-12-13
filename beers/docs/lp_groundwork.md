@@ -1,10 +1,10 @@
 # LP and simplex groundwork
 
-Changes Beers makes to HiGHS code **below** the MIP layer — in `Highs`, `HEkk`, the simplex
+Changes Beers makes to HiGHS code **below** the MIP layer — in `Beers`, `HEkk`, the simplex
 NLA, the build, the MPS reader and the LP relaxation's cut handling. Most are active on
 **every** model the solver builds, including its LPs and MIPs without complementarity pairs.
 
-The in-tree LP solver (`simplex/`, `lp_data/` and `util/` of `third_party/highs/highs/`, with the forked `beers/forked/Highs.h` and `beers/forked/lp_data/`) is
+The in-tree LP solver (`simplex/`, `lp_data/` and `util/` of `third_party/highs/highs/`, with the forked `beers/forked/Beers.h` and `beers/forked/lp_data/`) is
 pristine HiGHS 1.15.1 plus work counters, three correctness fixes, a debug-level gate and the
 bilevel/MIP functionality. [untuned_lp_side.md](untuned_lp_side.md) lists every one of those
 changes and the agreement check against pristine 1.15.1; it is the file to read when auditing
@@ -32,12 +32,12 @@ notes, which are records of removed code, and in git history.
 
 `HSimplexNla::debugCheckData` deep-copies the LP (`O(nnz)`) and compares the whole matrix
 against the factor's copy. It is called from every `HEkk::solve()`, which for a MIP means
-every node re-solve, so it now returns immediately below `kHighsDebugLevelCheap`. In
+every node re-solve, so it now returns immediately below `kBeersDebugLevelCheap`. In
 pristine 1.15.1 a failed check makes `HEkk::solve` return an error; at the default debug
 level 0 the gate skips that exit too
 ([untuned_lp_side.md](untuned_lp_side.md)).
 
-## 3. Cut lifetime in the LP relaxation — `HighsLpRelaxation.{h,cpp}`, `HighsCutPool.{h,cpp}`
+## 3. Cut lifetime in the LP relaxation — `BeersLpRelaxation.{h,cpp}`, `BeersCutPool.{h,cpp}`
 
 The complementarity separators add and retract cuts far more dynamically than upstream
 separators do, which exposed lifetime gaps:
@@ -45,7 +45,7 @@ separators do, which exposed lifetime gaps:
 - **Node-local cuts — REMOVED.** `addLocalCut` / `removeLocalCutsAfter` installed cuts owned by
   a subtree and unwound them on backtrack; the mechanism was deleted after measuring parity with
   it switched off.
-- **Deferred retraction** (`HighsCutPool`). A separator may retract a cut that is still in the
+- **Deferred retraction** (`BeersCutPool`). A separator may retract a cut that is still in the
   LP. An in-LP cut has age `-1` and is never selected, so marking it takes it out of
   circulation immediately; the actual deletion is deferred to `lpCutRemoved` or
   `performAging`.

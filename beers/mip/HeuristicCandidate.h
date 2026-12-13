@@ -13,9 +13,9 @@
 #define BEERS_MIP_HEURISTIC_CANDIDATE_H_
 
 #include "beers/data/env_flag.hpp"
-#include "lp_data/HighsCallback.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "lp_data/BeersCallback.h"
+#include "mip/BeersMipSolver.h"
+#include "mip/BeersMipSolverData.h"
 
 namespace beers {
 namespace mip {
@@ -23,7 +23,7 @@ namespace mip {
 // The certification hook is also used by Beers' own heuristics. Their
 // routine rejected candidates are diagnostics; an external user's rejection
 // remains visible without verbose logging.
-inline bool internalHeuristicCandidate(const HighsMipSolver& solver) {
+inline bool internalHeuristicCandidate(const BeersMipSolver& solver) {
   if (!solver.callback_) return false;
   const int src = solver.callback_->data_in.user_solution_source;
   return src == kSolutionSourceBilevelCompletion ||
@@ -32,7 +32,7 @@ inline bool internalHeuristicCandidate(const HighsMipSolver& solver) {
          src == kSolutionSourceBilevelVertex;
 }
 
-inline bool reportCandidate(const HighsMipSolver& solver) {
+inline bool reportCandidate(const BeersMipSolver& solver) {
   return !internalHeuristicCandidate(solver) || beers::util::beers_verbose();
 }
 

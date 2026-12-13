@@ -1,28 +1,28 @@
 --- a/highs/mip/HighsCutGeneration.cpp
 +++ b/highs/mip/HighsCutGeneration.cpp
 @@ -8,6 +8,7 @@
- #include "mip/HighsCutGeneration.h"
+ #include "mip/BeersCutGeneration.h"
  
  #include "../extern/pdqsort/pdqsort.h"
-+#include "mip/HighsCutSafety.h"
- #include "mip/HighsDomain.h"
- #include "mip/HighsMipSolverData.h"
- #include "mip/HighsTransformedLp.h"
++#include "mip/BeersCutSafety.h"
+ #include "mip/BeersDomain.h"
+ #include "mip/BeersMipSolverData.h"
+ #include "mip/BeersTransformedLp.h"
 @@ -53,7 +54,7 @@
  
        assert(solval[j] >= upper[j] - feastol);
  
 -      coverweight += vals[j] * upper[j];
-+      coverweight += HighsCDouble(vals[j]) * upper[j];
++      coverweight += BeersCDouble(vals[j]) * upper[j];
      }
  
      // sort the remaining variables by the contribution to the rows activity in
 @@ -113,7 +114,7 @@
      if (lambda > minlambda) break;
  
-     HighsInt j = cover[coversize];
+     BeersInt j = cover[coversize];
 -    coverweight += vals[j] * upper[j];
-+    coverweight += HighsCDouble(vals[j]) * upper[j];
++    coverweight += BeersCDouble(vals[j]) * upper[j];
    }
    if (coversize == 0) return false;
  
@@ -31,25 +31,25 @@
      if (coverflag[i]) {
        vals[i] = -phi_l(-vals[i]);
 -      rhs += vals[i] * upper[i];
-+      rhs += HighsCDouble(vals[i]) * upper[i];
++      rhs += BeersCDouble(vals[i]) * upper[i];
      } else {
        vals[i] = gamma_l(vals[i]);
      }
 @@ -694,7 +695,7 @@
-   HighsCDouble f0 = scalrhs - downrhs;
-   HighsCDouble oneoveroneminusf0 = 1.0 / (1.0 - f0);
+   BeersCDouble f0 = scalrhs - downrhs;
+   BeersCDouble oneoveroneminusf0 = 1.0 / (1.0 - f0);
  
 -  rhs = downrhs * bestdelta;
-+  rhs = HighsCDouble(downrhs) * bestdelta;
++  rhs = BeersCDouble(downrhs) * bestdelta;
    integralSupport = true;
    integralCoefficients = false;
-   for (HighsInt j = 0; j != rowlen; ++j) {
+   for (BeersInt j = 0; j != rowlen; ++j) {
 @@ -757,7 +758,8 @@
    return std::ldexp(1.0, expshift);
  }
  
--bool HighsCutGeneration::postprocessCut(const HighsDomain& globaldom) {
-+bool HighsCutGeneration::postprocessCut(const HighsDomain& globaldom,
+-bool BeersCutGeneration::postprocessCut(const BeersDomain& globaldom) {
++bool BeersCutGeneration::postprocessCut(const BeersDomain& globaldom,
 +                                        bool skipTinyDrop) {
    // right hand sides slightly below zero are likely due to numerical errors and
    // can cause numerical troubles with scaling, so set them to zero
@@ -70,9 +70,9 @@
 +
 +  // remove small coefficients (safe rhs compensation over the global domain)
 +  // and compact the surviving support. The drop + compaction is shared with
-+  // the bilevel fork's injected-cut paths via highsSafeDropTinyCoefficients so
++  // the bilevel fork's injected-cut paths via beersSafeDropTinyCoefficients so
 +  // both get identical numerical hygiene.
-+  if (!highsSafeDropTinyCoefficients(rowlen, inds, vals, rhs, globaldom,
++  if (!beersSafeDropTinyCoefficients(rowlen, inds, vals, rhs, globaldom,
 +                                     minCoefficientValue)) {
 +    return false;
 +  }
@@ -84,18 +84,18 @@
 +  // which (after the drop + compaction above) are exactly the non-dropped,
 +  // non-zero coefficients the original in-line loop inspected.
    integralSupport = true;
--  for (HighsInt i = rowlen - 1; i >= 0; --i) {
+-  for (BeersInt i = rowlen - 1; i >= 0; --i) {
 -    if (vals[i] == 0) continue;
 -    if (std::abs(vals[i]) <= minCoefficientValue) {
 -      if (vals[i] < 0) {
 -        double ub = globaldom.col_upper_[inds[i]];
--        if (ub == kHighsInf)
+-        if (ub == kBeersInf)
 -          return false;
 -        else
 -          rhs -= ub * vals[i];
 -      } else {
 -        double lb = globaldom.col_lower_[inds[i]];
--        if (lb == -kHighsInf)
+-        if (lb == -kBeersInf)
 -          return false;
 -        else
 -          rhs -= lb * vals[i];
@@ -106,13 +106,13 @@
 -    }
 -
 -    if (integralSupport && !lpRelaxation.isColIntegral(inds[i]))
-+  for (HighsInt i = 0; i != rowlen; ++i) {
++  for (BeersInt i = 0; i != rowlen; ++i) {
 +    if (!lpRelaxation.isColIntegral(inds[i])) {
        integralSupport = false;
 -  }
 -
 -  // remove zeros in place
--  for (HighsInt i = rowlen - 1; i >= 0; --i) {
+-  for (BeersInt i = rowlen - 1; i >= 0; --i) {
 -    if (vals[i] == 0.0) {
 -      --rowlen;
 -      inds[i] = inds[rowlen];
@@ -129,25 +129,25 @@
      // integral support -> determine scale to make all coefficients integral
 @@ -858,12 +850,12 @@
            double ub = globaldom.col_upper_[inds[i]];
-           if (ub == kHighsInf) return false;
+           if (ub == kBeersInf) return false;
  
 -          rhs -= delta * ub;
-+          rhs -= HighsCDouble(delta) * ub;
++          rhs -= BeersCDouble(delta) * ub;
          } else {
            double lb = globaldom.col_lower_[inds[i]];
-           if (lb == -kHighsInf) return false;
+           if (lb == -kBeersInf) return false;
  
 -          rhs -= delta * lb;
-+          rhs -= HighsCDouble(delta) * lb;
++          rhs -= BeersCDouble(delta) * lb;
          }
        }
  
 @@ -950,7 +942,7 @@
          // printf("remove: vals[i] = %g  upper[i] = %g\n", vals[i], upper[i]);
          if (vals[i] < 0) {
-           if (upper[i] == kHighsInf) return false;
+           if (upper[i] == kBeersInf) return false;
 -          rhs -= vals[i] * upper[i];
-+          rhs -= HighsCDouble(vals[i]) * upper[i];
++          rhs -= BeersCDouble(vals[i]) * upper[i];
          }
  
          ++numZeros;
@@ -155,20 +155,20 @@
  
        hasContinuous = true;
      } else {
--      if (upper[i] == kHighsInf) {
-+      if (upper[i] != kHighsInf &&
-+          std::abs(vals[i] * upper[i]) > kHighsInvMacheps)
+-      if (upper[i] == kBeersInf) {
++      if (upper[i] != kBeersInf &&
++          std::abs(vals[i] * upper[i]) > kBeersInvMacheps)
 +        return false;
-+      if (upper[i] >= kHighsIInf) {
++      if (upper[i] >= kBeersIInf) {
          hasUnboundedInts = true;
          hasGeneralInts = true;
        } else if (upper[i] != 1.0) {
 @@ -993,7 +988,7 @@
-       HighsInt j = cancelNzs[i];
+       BeersInt j = cancelNzs[i];
  
        if (vals[j] < 0) {
 -        rhs -= vals[j] * upper[j];
-+        rhs -= HighsCDouble(vals[j]) * upper[j];
++        rhs -= BeersCDouble(vals[j]) * upper[j];
        } else
          maxact -= vals[j] * upper[j];
  
@@ -177,11 +177,11 @@
  #endif
  
 +  // The right-hand side stays in double-double from the bound substitution
-+  // to its reversal (HighsTransformedLp): it is rounded once, after
++  // to its reversal (BeersTransformedLp): it is rounded once, after
 +  // untransform().
    bool intsPositive = true;
 -  if (!transLp.transform(vals_, upper, solval, inds_, rhs_, intsPositive))
-+  HighsCDouble transformedRhs = rhs_;
++  BeersCDouble transformedRhs = rhs_;
 +  if (!transLp.transform(vals_, upper, solval, inds_, transformedRhs,
 +                         intsPositive))
      return false;
@@ -222,18 +222,18 @@
    inds_.resize(rowlen);
 @@ -1189,6 +1189,7 @@
    // tolerance, add it to the cutpool
-   HighsInt cutindex = cutpool.addCut(lpRelaxation.getMipSolver(), inds_.data(),
+   BeersInt cutindex = cutpool.addCut(lpRelaxation.getMipSolver(), inds_.data(),
                                       vals_.data(), inds_.size(), rhs_,
-+                                     HighsCutSense::kLe,
++                                     BeersCutSense::kLe,
                                       integralSupport && integralCoefficients);
  
    // only return true if cut was accepted by the cutpool, i.e. not a duplicate
 @@ -1225,13 +1226,16 @@
              ? std::min(globaldom.col_upper_[col], localdomain.col_upper_[col])
              : std::max(globaldom.col_lower_[col], localdomain.col_lower_[col]);
-     if (vals[i] < 0 && globaldom.col_upper_[col] != kHighsInf) {
+     if (vals[i] < 0 && globaldom.col_upper_[col] != kBeersInf) {
 -      rhs -= globaldom.col_upper_[col] * vals[i];
-+      rhs -= HighsCDouble(globaldom.col_upper_[col]) * vals[i];
++      rhs -= BeersCDouble(globaldom.col_upper_[col]) * vals[i];
        vals[i] = -vals[i];
        complementation[i] = 1;
  
@@ -242,21 +242,21 @@
 -      rhs -= globaldom.col_lower_[col] * vals[i];
 +      // No finite bound to shift the column by (a double-double product of
 +      // an infinite bound is NaN): no conflict cut.
-+      if (globaldom.col_lower_[col] == -kHighsInf) return false;
-+      rhs -= HighsCDouble(globaldom.col_lower_[col]) * vals[i];
++      if (globaldom.col_lower_[col] == -kBeersInf) return false;
++      rhs -= BeersCDouble(globaldom.col_lower_[col]) * vals[i];
        complementation[i] = 0;
        solval[i] = solval[i] - globaldom.col_lower_[col];
      }
 @@ -1261,16 +1265,16 @@
    if (!complementation.empty()) {
-     for (HighsInt i = 0; i != rowlen; ++i) {
+     for (BeersInt i = 0; i != rowlen; ++i) {
        if (complementation[i]) {
 -        rhs -= globaldom.col_upper_[inds[i]] * vals[i];
-+        rhs -= HighsCDouble(globaldom.col_upper_[inds[i]]) * vals[i];
++        rhs -= BeersCDouble(globaldom.col_upper_[inds[i]]) * vals[i];
          vals[i] = -vals[i];
        } else
 -        rhs += globaldom.col_lower_[inds[i]] * vals[i];
-+        rhs += HighsCDouble(globaldom.col_lower_[inds[i]]) * vals[i];
++        rhs += BeersCDouble(globaldom.col_lower_[inds[i]]) * vals[i];
      }
    }
  
@@ -269,17 +269,17 @@
    proofinds.resize(rowlen);
 @@ -1283,7 +1287,8 @@
  
-   HighsInt cutindex = cutpool.addCut(lpRelaxation.getMipSolver(),
+   BeersInt cutindex = cutpool.addCut(lpRelaxation.getMipSolver(),
                                       proofinds.data(), proofvals.data(), rowlen,
 -                                     proofrhs, cutintegral, true, true, true);
-+                                     proofrhs, HighsCutSense::kLe, cutintegral,
++                                     proofrhs, BeersCutSense::kLe, cutintegral,
 +                                     true, true, true);
  
    // only return true if cut was accepted by the cutpool, i.e. not a duplicate
    // of a cut already in the pool
 @@ -1293,7 +1298,9 @@
- bool HighsCutGeneration::finalizeAndAddCut(const HighsDomain& globaldom,
-                                            std::vector<HighsInt>& inds_,
+ bool BeersCutGeneration::finalizeAndAddCut(const BeersDomain& globaldom,
+                                            std::vector<BeersInt>& inds_,
                                             std::vector<double>& vals_,
 -                                           double& rhs_) {
 +                                           double& rhs_,
@@ -301,12 +301,12 @@
  
    // if the cut is violated by a small factor above the feasibility
    // tolerance, add it to the cutpool
--  HighsInt cutindex = cutpool.addCut(lpRelaxation.getMipSolver(), inds_.data(),
+-  BeersInt cutindex = cutpool.addCut(lpRelaxation.getMipSolver(), inds_.data(),
 -                                     vals_.data(), inds_.size(), rhs_,
 -                                     integralSupport && integralCoefficients);
-+  HighsInt cutindex = cutpool.addCut(
++  BeersInt cutindex = cutpool.addCut(
 +      lpRelaxation.getMipSolver(), inds_.data(), vals_.data(), inds_.size(),
-+      rhs_, HighsCutSense::kLe, integralSupport && integralCoefficients,
++      rhs_, BeersCutSense::kLe, integralSupport && integralCoefficients,
 +      propagate, extractCliques);
  
    // only return true if cut was accepted by the cutpool, i.e. not a duplicate
@@ -316,7 +316,7 @@
    complementation[index] = 1 - complementation[index];
    solval[index] = upper[index] - solval[index];
 -  rhs -= upper[index] * vals[index];
-+  rhs -= HighsCDouble(upper[index]) * vals[index];
++  rhs -= BeersCDouble(upper[index]) * vals[index];
    vals[index] = -vals[index];
  }
  

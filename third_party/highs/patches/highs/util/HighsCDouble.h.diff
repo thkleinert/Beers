@@ -1,15 +1,15 @@
 --- a/highs/util/HighsCDouble.h
 +++ b/highs/util/HighsCDouble.h
 @@ -318,6 +318,14 @@
-   friend HighsCDouble ldexp(const HighsCDouble& v, int exp) {
-     return HighsCDouble(std::ldexp(v.hi, exp), std::ldexp(v.lo, exp));
+   friend BeersCDouble ldexp(const BeersCDouble& v, int exp) {
+     return BeersCDouble(std::ldexp(v.hi, exp), std::ldexp(v.lo, exp));
    }
 +
-+  friend const HighsCDouble& min(const HighsCDouble& a, const HighsCDouble& b) {
++  friend const BeersCDouble& min(const BeersCDouble& a, const BeersCDouble& b) {
 +    return a < b ? a : b;
 +  }
 +
-+  friend const HighsCDouble& max(const HighsCDouble& a, const HighsCDouble& b) {
++  friend const BeersCDouble& max(const BeersCDouble& a, const BeersCDouble& b) {
 +    return a > b ? a : b;
 +  }
  };

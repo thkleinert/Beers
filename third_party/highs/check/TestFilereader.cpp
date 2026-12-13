@@ -1,23 +1,23 @@
 #include <cstdio>
 
 #include "HCheckConfig.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "catch.hpp"
 #include "io/HMPSIO.h"
 #include "io/HMpsFF.h"
-#include "io/HighsIO.h"
-#include "lp_data/HighsLp.h"
-#include "lp_data/HighsLpUtils.h"
+#include "io/BeersIO.h"
+#include "lp_data/BeersLp.h"
+#include "lp_data/BeersLpUtils.h"
 
 const bool dev_run = false;
-const double inf = kHighsInf;
+const double inf = kBeersInf;
 
 TEST_CASE("filereader-edge-cases", "[highs_filereader]") {
   std::string model = "";
   std::string model_file;
-  HighsStatus run_status;
-  HighsStatus return_status;
-  HighsStatus read_status;
+  BeersStatus run_status;
+  BeersStatus return_status;
+  BeersStatus read_status;
 
   // Switching off for debugging
   const bool run_first_tests = true;
@@ -25,66 +25,66 @@ TEST_CASE("filereader-edge-cases", "[highs_filereader]") {
   const bool test_garbage_mps = true;
   const bool test_garbage_lp = true;
 
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  const HighsInfo& info = highs.getInfo();
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  const BeersInfo& info = beers.getInfo();
 
   if (run_first_tests) {
     // Try to run HiGHS with default options. No model loaded so OK
-    run_status = highs.run();
-    REQUIRE(highs.getModelStatus() == HighsModelStatus::kModelEmpty);
-    REQUIRE(run_status == HighsStatus::kOk);
+    run_status = beers.run();
+    REQUIRE(beers.getModelStatus() == BeersModelStatus::kModelEmpty);
+    REQUIRE(run_status == BeersStatus::kOk);
 
     // Load a non-existent MPS file and try to run HiGHS
     model = "";
-    model_file = std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-    return_status = highs.readModel(model_file);
-    REQUIRE(return_status == HighsStatus::kError);
-    run_status = highs.run();
-    REQUIRE(run_status == HighsStatus::kOk);
+    model_file = std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
+    return_status = beers.readModel(model_file);
+    REQUIRE(return_status == BeersStatus::kError);
+    run_status = beers.run();
+    REQUIRE(run_status == BeersStatus::kOk);
 
     // Load a non-existent LP file and try to run HiGHS
     model = "";
-    model_file = std::string(HIGHS_DIR) + "/check/instances/" + model + ".lp";
-    return_status = highs.readModel(model_file);
-    REQUIRE(return_status == HighsStatus::kError);
-    run_status = highs.run();
-    REQUIRE(run_status == HighsStatus::kOk);
+    model_file = std::string(BEERS_DIR) + "/check/instances/" + model + ".lp";
+    return_status = beers.readModel(model_file);
+    REQUIRE(return_status == BeersStatus::kError);
+    run_status = beers.run();
+    REQUIRE(run_status == BeersStatus::kOk);
 
     // Load a non-supported file type and try to run HiGHS
     model = "model";
-    model_file = std::string(HIGHS_DIR) + "/check/instances/" + model + ".xyz";
-    return_status = highs.readModel(model_file);
-    REQUIRE(return_status == HighsStatus::kError);
-    run_status = highs.run();
-    REQUIRE(run_status == HighsStatus::kOk);
+    model_file = std::string(BEERS_DIR) + "/check/instances/" + model + ".xyz";
+    return_status = beers.readModel(model_file);
+    REQUIRE(return_status == BeersStatus::kError);
+    run_status = beers.run();
+    REQUIRE(run_status == BeersStatus::kOk);
 
     // Load an LP file that does not end with a newline
     model = "no-newline-eof";
-    model_file = std::string(HIGHS_DIR) + "/check/instances/" + model + ".lp";
-    return_status = highs.readModel(model_file);
-    REQUIRE(return_status == HighsStatus::kOk);
+    model_file = std::string(BEERS_DIR) + "/check/instances/" + model + ".lp";
+    return_status = beers.readModel(model_file);
+    REQUIRE(return_status == BeersStatus::kOk);
 
-    run_status = highs.run();
-    REQUIRE(run_status == HighsStatus::kOk);
+    run_status = beers.run();
+    REQUIRE(run_status == BeersStatus::kOk);
 
     // Load an existing MPS file and run HiGHS
     model = "adlittle";
-    model_file = std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-    return_status = highs.readModel(model_file);
-    REQUIRE(return_status == HighsStatus::kOk);
+    model_file = std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
+    return_status = beers.readModel(model_file);
+    REQUIRE(return_status == BeersStatus::kOk);
 
-    run_status = highs.run();
-    REQUIRE(run_status == HighsStatus::kOk);
+    run_status = beers.run();
+    REQUIRE(run_status == BeersStatus::kOk);
     REQUIRE(info.simplex_iteration_count == 87);
 
     model = "garbage";
     if (test_garbage_mps) {
       if (dev_run) printf("\ngarbage.mps\n");
       model_file =
-          std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-      read_status = highs.readModel(model_file);
-      REQUIRE(read_status == HighsStatus::kError);
+          std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
+      read_status = beers.readModel(model_file);
+      REQUIRE(read_status == BeersStatus::kError);
     }
 
     if (test_garbage_lp) {
@@ -94,32 +94,32 @@ TEST_CASE("filereader-edge-cases", "[highs_filereader]") {
       // to the requirement that a LP format file must begin with a
       // keyword.
       if (dev_run) printf("\ngarbage.lp\n");
-      model_file = std::string(HIGHS_DIR) + "/check/instances/" + model + ".lp";
-      read_status = highs.readModel(model_file);
-      // Should be HighsStatus::kError); #2316
-      REQUIRE(read_status == HighsStatus::kOk);
-      REQUIRE(highs.getLp().num_col_ == 0);
-      REQUIRE(highs.getLp().num_row_ == 0);
-      REQUIRE(highs.getLp().a_matrix_.numNz() == 0);
+      model_file = std::string(BEERS_DIR) + "/check/instances/" + model + ".lp";
+      read_status = beers.readModel(model_file);
+      // Should be BeersStatus::kError); #2316
+      REQUIRE(read_status == BeersStatus::kOk);
+      REQUIRE(beers.getLp().num_col_ == 0);
+      REQUIRE(beers.getLp().num_row_ == 0);
+      REQUIRE(beers.getLp().a_matrix_.numNz() == 0);
     }
   }
 
   // blah blah not a good file
   model = "1448";
   if (dev_run) printf("\n%s.mps\n", model.c_str());
-  model_file = std::string(HIGHS_DIR) + "/check/instances/" + model + ".lp";
-  read_status = highs.readModel(model_file);
-  // Should be HighsStatus::kError); #2316
-  REQUIRE(read_status == HighsStatus::kOk);
+  model_file = std::string(BEERS_DIR) + "/check/instances/" + model + ".lp";
+  read_status = beers.readModel(model_file);
+  // Should be BeersStatus::kError); #2316
+  REQUIRE(read_status == BeersStatus::kOk);
 
   // Gurobi cannot read
   //
   // Minimize a subject to a >= 1 bounds a <= 0
   model = "1449a";
   if (dev_run) printf("\n%s.mps\n", model.c_str());
-  model_file = std::string(HIGHS_DIR) + "/check/instances/" + model + ".lp";
-  read_status = highs.readModel(model_file);
-  REQUIRE(read_status == HighsStatus::kError);
+  model_file = std::string(BEERS_DIR) + "/check/instances/" + model + ".lp";
+  read_status = beers.readModel(model_file);
+  REQUIRE(read_status == BeersStatus::kError);
 
   // Gurobi can read
   //
@@ -128,41 +128,41 @@ TEST_CASE("filereader-edge-cases", "[highs_filereader]") {
   // However, requiring "end" checks for file corruption
   model = "1449b";
   if (dev_run) printf("\n%s.mps\n", model.c_str());
-  model_file = std::string(HIGHS_DIR) + "/check/instances/" + model + ".lp";
-  read_status = highs.readModel(model_file);
-  REQUIRE(read_status == HighsStatus::kError);
+  model_file = std::string(BEERS_DIR) + "/check/instances/" + model + ".lp";
+  read_status = beers.readModel(model_file);
+  REQUIRE(read_status == BeersStatus::kError);
 
   model = "1451";
   // Vanilla .lp file, but for constraint named "end" which tests code
   // to permit keywords as constraint names
   if (dev_run) printf("\n%s.lp\n", model.c_str());
-  model_file = std::string(HIGHS_DIR) + "/check/instances/" + model + ".lp";
-  read_status = highs.readModel(model_file);
-  REQUIRE(read_status == HighsStatus::kOk);
-  run_status = highs.run();
-  REQUIRE(run_status == HighsStatus::kOk);
-  REQUIRE(highs.getModelStatus() == HighsModelStatus::kOptimal);
-  REQUIRE(highs.getInfo().objective_function_value == 2);
+  model_file = std::string(BEERS_DIR) + "/check/instances/" + model + ".lp";
+  read_status = beers.readModel(model_file);
+  REQUIRE(read_status == BeersStatus::kOk);
+  run_status = beers.run();
+  REQUIRE(run_status == BeersStatus::kOk);
+  REQUIRE(beers.getModelStatus() == BeersModelStatus::kOptimal);
+  REQUIRE(beers.getInfo().objective_function_value == 2);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 void freeFixedModelTest(const std::string model_name) {
   std::string filename;
-  filename = std::string(HIGHS_DIR) + "/check/instances/" + model_name + ".mps";
+  filename = std::string(BEERS_DIR) + "/check/instances/" + model_name + ".mps";
 
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  REQUIRE(highs.readModel(filename) == HighsStatus::kOk);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  REQUIRE(beers.readModel(filename) == BeersStatus::kOk);
 
-  HighsModel model_free = highs.getModel();
+  BeersModel model_free = beers.getModel();
 
-  REQUIRE(highs.setOptionValue("mps_parser_type_free", false) ==
-          HighsStatus::kOk);
+  REQUIRE(beers.setOptionValue("mps_parser_type_free", false) ==
+          BeersStatus::kOk);
 
-  REQUIRE(highs.readModel(filename) == HighsStatus::kWarning);
+  REQUIRE(beers.readModel(filename) == BeersStatus::kWarning);
 
-  HighsModel model_fixed = highs.getModel();
+  BeersModel model_fixed = beers.getModel();
 
   bool are_the_same = model_free == model_fixed;
   REQUIRE(are_the_same);
@@ -179,23 +179,23 @@ TEST_CASE("filereader-free-format-parser-qp", "[highs_filereader]") {
 
 TEST_CASE("filereader-free-format-parser-lp", "[highs_filereader]") {
   std::string filename;
-  filename = std::string(HIGHS_DIR) + "/check/instances/adlittle.mps";
-  HighsStatus status;
+  filename = std::string(BEERS_DIR) + "/check/instances/adlittle.mps";
+  BeersStatus status;
 
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  status = highs.readModel(filename);
-  REQUIRE(status == HighsStatus::kOk);
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  status = beers.readModel(filename);
+  REQUIRE(status == BeersStatus::kOk);
 
-  HighsLp lp_free = highs.getLp();
+  BeersLp lp_free = beers.getLp();
 
-  status = highs.setOptionValue("mps_parser_type_free", false);
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.setOptionValue("mps_parser_type_free", false);
+  REQUIRE(status == BeersStatus::kOk);
 
-  status = highs.readModel(filename);
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.readModel(filename);
+  REQUIRE(status == BeersStatus::kOk);
 
-  HighsLp lp_fixed = highs.getLp();
+  BeersLp lp_fixed = beers.getLp();
 
   bool are_the_same = lp_free == lp_fixed;
   REQUIRE(are_the_same);
@@ -205,35 +205,35 @@ TEST_CASE("filereader-free-format-parser-lp", "[highs_filereader]") {
 TEST_CASE("filereader-read-mps-lp", "[highs_filereader]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   std::string filename;
-  filename = std::string(HIGHS_DIR) + "/check/instances/adlittle.mps";
+  filename = std::string(BEERS_DIR) + "/check/instances/adlittle.mps";
 
-  HighsStatus status;
+  BeersStatus status;
 
   // Read mps
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  status = highs.readModel(filename);
-  REQUIRE(status == HighsStatus::kOk);
-  HighsLp lp_mps = highs.getLp();
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  status = beers.readModel(filename);
+  REQUIRE(status == BeersStatus::kOk);
+  BeersLp lp_mps = beers.getLp();
 
   // Write lp
   std::string filename_lp = test_name + ".lp";
-  status = highs.writeModel(filename_lp);
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.writeModel(filename_lp);
+  REQUIRE(status == BeersStatus::kOk);
 
-  status = highs.run();
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.run();
+  REQUIRE(status == BeersStatus::kOk);
 
-  const HighsInfo& info = highs.getInfo();
+  const BeersInfo& info = beers.getInfo();
   double mps_objective_function_value = info.objective_function_value;
 
   // Read lp and compare objective with mps
   if (dev_run) std::cout << "Reading " << filename_lp << std::endl;
-  status = highs.readModel(filename_lp);
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.readModel(filename_lp);
+  REQUIRE(status == BeersStatus::kOk);
 
-  status = highs.run();
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.run();
+  REQUIRE(status == BeersStatus::kOk);
 
   double delta =
       std::fabs(mps_objective_function_value - info.objective_function_value);
@@ -243,40 +243,40 @@ TEST_CASE("filereader-read-mps-lp", "[highs_filereader]") {
 
   std::remove(filename_lp.c_str());
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("filereader-integrality-constraints", "[highs_filereader]") {
   std::string filename;
-  filename = std::string(HIGHS_DIR) + "/check/instances/small_mip.mps";
+  filename = std::string(BEERS_DIR) + "/check/instances/small_mip.mps";
 
   // integer variables are COL03,COL04 so x[2], x[3].
-  const std::vector<HighsVarType> kIntegers{
-      HighsVarType::kContinuous, HighsVarType::kContinuous,
-      HighsVarType::kInteger,    HighsVarType::kInteger,
-      HighsVarType::kContinuous, HighsVarType::kContinuous,
-      HighsVarType::kContinuous, HighsVarType::kContinuous};
+  const std::vector<BeersVarType> kIntegers{
+      BeersVarType::kContinuous, BeersVarType::kContinuous,
+      BeersVarType::kInteger,    BeersVarType::kInteger,
+      BeersVarType::kContinuous, BeersVarType::kContinuous,
+      BeersVarType::kContinuous, BeersVarType::kContinuous};
 
-  HighsStatus status;
+  BeersStatus status;
 
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  status = highs.readModel(filename);
-  REQUIRE(status == HighsStatus::kOk);
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  status = beers.readModel(filename);
+  REQUIRE(status == BeersStatus::kOk);
 
-  HighsLp lp_free = highs.getLp();
+  BeersLp lp_free = beers.getLp();
 
   REQUIRE((int)lp_free.integrality_.size() == lp_free.num_col_);
   REQUIRE(lp_free.integrality_ == kIntegers);
 
   // Read mps with fixed format parser.
-  status = highs.setOptionValue("mps_parser_type_free", false);
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.setOptionValue("mps_parser_type_free", false);
+  REQUIRE(status == BeersStatus::kOk);
 
-  status = highs.readModel(filename);
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.readModel(filename);
+  REQUIRE(status == BeersStatus::kOk);
 
-  HighsLp lp_fixed = highs.getLp();
+  BeersLp lp_fixed = beers.getLp();
 
   REQUIRE((int)lp_fixed.integrality_.size() == lp_fixed.num_col_);
   REQUIRE(lp_fixed.integrality_ == kIntegers);
@@ -286,17 +286,17 @@ TEST_CASE("filereader-integrality-constraints", "[highs_filereader]") {
 }
 
 /*
-TEST_CASE("filereader-nan", "[highs_filereader]") {
+TEST_CASE("filereader-nan", "[beers_filereader]") {
   // Check that if
   std::string model_file;
-  Highs highs;
+  Beers highs;
   highs.setOptionValue("output_flag", dev_run);
-  model_file = std::string(HIGHS_DIR) + "/check/instances/nan0.mps";
-  REQUIRE(highs.readModel(model_file) == HighsStatus::kError);
-  model_file = std::string(HIGHS_DIR) + "/check/instances/nan1.mps";
-  REQUIRE(highs.readModel(model_file) == HighsStatus::kError);
-  model_file = std::string(HIGHS_DIR) + "/check/instances/nan2.mps";
-  REQUIRE(highs.readModel(model_file) == HighsStatus::kError);
+  model_file = std::string(BEERS_DIR) + "/check/instances/nan0.mps";
+  REQUIRE(highs.readModel(model_file) == BeersStatus::kError);
+  model_file = std::string(BEERS_DIR) + "/check/instances/nan1.mps";
+  REQUIRE(highs.readModel(model_file) == BeersStatus::kError);
+  model_file = std::string(BEERS_DIR) + "/check/instances/nan2.mps";
+  REQUIRE(highs.readModel(model_file) == BeersStatus::kError);
 }
 */
 
@@ -304,16 +304,16 @@ TEST_CASE("filereader-fixed-integer", "[highs_filereader]") {
   double objective_value;
   const double optimal_objective_value = 0;
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/fixed-binary.lp";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
+      std::string(BEERS_DIR) + "/check/instances/fixed-binary.lp";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
 
-  REQUIRE(highs.readModel(model_file) == HighsStatus::kOk);
-  REQUIRE(highs.run() == HighsStatus::kOk);
-  objective_value = highs.getInfo().objective_function_value;
+  REQUIRE(beers.readModel(model_file) == BeersStatus::kOk);
+  REQUIRE(beers.run() == BeersStatus::kOk);
+  objective_value = beers.getInfo().objective_function_value;
   REQUIRE(objective_value == optimal_objective_value);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("filereader-dD2e", "[highs_filereader]") {
@@ -322,28 +322,28 @@ TEST_CASE("filereader-dD2e", "[highs_filereader]") {
   // If read correctly, the optimal objective value is -3000
   double objective_value;
   const double optimal_objective_value = -3000;
-  std::string model_file = std::string(HIGHS_DIR) + "/check/instances/dD2e.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
+  std::string model_file = std::string(BEERS_DIR) + "/check/instances/dD2e.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
 
-  REQUIRE(highs.readModel(model_file) == HighsStatus::kOk);
-  REQUIRE(highs.run() == HighsStatus::kOk);
-  objective_value = highs.getInfo().objective_function_value;
+  REQUIRE(beers.readModel(model_file) == BeersStatus::kOk);
+  REQUIRE(beers.run() == BeersStatus::kOk);
+  objective_value = beers.getInfo().objective_function_value;
   REQUIRE(objective_value == optimal_objective_value);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
-// TEST_CASE("filereader-comment", "[highs_filereader]") {
+// TEST_CASE("filereader-comment", "[beers_filereader]") {
 //   // Check that comments - either whole line with * in first column,
 //   // or rest of line following */$ are handled correctly
 //   const double optimal_objective_value = -4;
 //   std::string model_file =
-//       std::string(HIGHS_DIR) + "/check/instances/comment.mps";
-//   Highs highs;
+//       std::string(BEERS_DIR) + "/check/instances/comment.mps";
+//   Beers highs;
 //   highs.setOptionValue("output_flag", dev_run);
-//   REQUIRE(highs.readModel(model_file) == HighsStatus::kOk);
-//   REQUIRE(highs.run() == HighsStatus::kOk);
+//   REQUIRE(highs.readModel(model_file) == BeersStatus::kOk);
+//   REQUIRE(highs.run() == BeersStatus::kOk);
 //   double objective_value = highs.getInfo().objective_function_value;
 //   REQUIRE(objective_value == optimal_objective_value);
 // }
@@ -351,10 +351,10 @@ TEST_CASE("filereader-dD2e", "[highs_filereader]") {
 TEST_CASE("writeLocalModel", "[highs_filereader]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   std::string write_model_file = test_name + ".mps";
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  HighsModel model;
-  HighsLp& lp = model.lp_;
+  BeersModel model;
+  BeersLp& lp = model.lp_;
 
   lp.num_col_ = 2;
   lp.num_row_ = 3;
@@ -366,43 +366,43 @@ TEST_CASE("writeLocalModel", "[highs_filereader]") {
   lp.a_matrix_.value_ = {2, 3, 2, 2, 4, 1};
 
   if (dev_run) printf("\nModel with no column lower or upper bounds\n");
-  REQUIRE(h.writeLocalModel(model, write_model_file) == HighsStatus::kError);
+  REQUIRE(h.writeLocalModel(model, write_model_file) == BeersStatus::kError);
   lp.col_lower_ = {0, 0};
 
   if (dev_run) printf("\nModel with no column upper bounds\n");
-  REQUIRE(h.writeLocalModel(model, write_model_file) == HighsStatus::kError);
+  REQUIRE(h.writeLocalModel(model, write_model_file) == BeersStatus::kError);
   lp.col_upper_ = {inf, inf};
 
   // Model has no dimensions for a_matrix_, but these are set in
   // writeLocalModel.
   if (dev_run) printf("\nModel with no column or row names\n");
-  REQUIRE(h.writeLocalModel(model, write_model_file) == HighsStatus::kOk);
+  REQUIRE(h.writeLocalModel(model, write_model_file) == BeersStatus::kOk);
   lp.col_names_ = {"C0", "C1"};
   lp.row_names_ = {"R0", "R1", "R2"};
 
   if (dev_run) printf("\nModel with column and row names\n");
-  REQUIRE(h.writeLocalModel(model, write_model_file) == HighsStatus::kOk);
+  REQUIRE(h.writeLocalModel(model, write_model_file) == BeersStatus::kOk);
 
   // Introduce illegal start
   if (dev_run) printf("\nModel with start entry > num_nz\n");
   lp.a_matrix_.start_ = {0, 7, 6};
-  REQUIRE(h.writeLocalModel(model, write_model_file) == HighsStatus::kError);
+  REQUIRE(h.writeLocalModel(model, write_model_file) == BeersStatus::kError);
 
   // Introduce illegal start
   if (dev_run) printf("\nModel with start entry -1\n");
   lp.a_matrix_.start_ = {0, -1, 6};
-  REQUIRE(h.writeLocalModel(model, write_model_file) == HighsStatus::kError);
+  REQUIRE(h.writeLocalModel(model, write_model_file) == BeersStatus::kError);
   lp.a_matrix_.start_ = {0, 3, 6};
 
   // Introduce illegal index
   if (dev_run) printf("\nModel with index entry -1\n");
   lp.a_matrix_.index_ = {0, -1, 2, 0, 1, 2};
-  REQUIRE(h.writeLocalModel(model, write_model_file) == HighsStatus::kError);
+  REQUIRE(h.writeLocalModel(model, write_model_file) == BeersStatus::kError);
 
   // Introduce illegal index
   if (dev_run) printf("\nModel with index entry 3 >= num_row\n");
   lp.a_matrix_.index_ = {0, 1, 3, 0, 1, 2};
-  REQUIRE(h.writeLocalModel(model, write_model_file) == HighsStatus::kError);
+  REQUIRE(h.writeLocalModel(model, write_model_file) == BeersStatus::kError);
 
   std::remove(write_model_file.c_str());
 }
@@ -410,14 +410,14 @@ TEST_CASE("writeLocalModel", "[highs_filereader]") {
 TEST_CASE("write-MI-bound-model", "[highs_filereader]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   std::string write_model_file = test_name + ".mps";
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  h.addCol(1, -kHighsInf, 1, 0, nullptr, nullptr);
-  h.changeColIntegrality(0, HighsVarType::kInteger);
+  h.addCol(1, -kBeersInf, 1, 0, nullptr, nullptr);
+  h.changeColIntegrality(0, BeersVarType::kInteger);
   h.passColName(0, "x");
-  std::vector<HighsInt> index = {0};
+  std::vector<BeersInt> index = {0};
   std::vector<double> value = {1};
-  h.addRow(-10, kHighsInf, 1, index.data(), value.data());
+  h.addRow(-10, kBeersInf, 1, index.data(), value.data());
   h.passRowName(0, "r");
   h.run();
   double required_objective_value = h.getInfo().objective_function_value;
@@ -435,24 +435,24 @@ TEST_CASE("write-MI-bound-model", "[highs_filereader]") {
 
 TEST_CASE("mps-warnings", "[highs_filereader]") {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/warnings.mps";
-  Highs h;
+      std::string(BEERS_DIR) + "/check/instances/warnings.mps";
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  HighsStatus return_status = h.readModel(model_file);
-  REQUIRE(return_status == HighsStatus::kWarning);
+  BeersStatus return_status = h.readModel(model_file);
+  REQUIRE(return_status == BeersStatus::kWarning);
 }
 
 TEST_CASE("mps-silly-names", "[highs_filereader]") {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/silly-names.mps";
-  Highs h;
+      std::string(BEERS_DIR) + "/check/instances/silly-names.mps";
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  HighsStatus return_status = h.readModel(model_file);
-  REQUIRE(return_status == HighsStatus::kOk);
+  BeersStatus return_status = h.readModel(model_file);
+  REQUIRE(return_status == BeersStatus::kOk);
 }
 
 TEST_CASE("handle-blank-space-names", "[highs_filereader]") {
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 2;
   lp.col_cost_ = {8, 10};
@@ -463,38 +463,38 @@ TEST_CASE("handle-blank-space-names", "[highs_filereader]") {
   lp.a_matrix_.start_ = {0, 2, 4};
   lp.a_matrix_.index_ = {0, 1, 0, 1};
   lp.a_matrix_.value_ = {1, 2, 2, 4};
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  REQUIRE(h.passModel(lp) == HighsStatus::kOk);
+  REQUIRE(h.passModel(lp) == BeersStatus::kOk);
   h.run();
   // Names will be created when writing the solution
-  REQUIRE(h.writeSolution("", 1) == HighsStatus::kWarning);
-  REQUIRE(h.writeModel("") == HighsStatus::kOk);
+  REQUIRE(h.writeSolution("", 1) == BeersStatus::kWarning);
+  REQUIRE(h.writeModel("") == BeersStatus::kOk);
 
   lp.col_names_ = {"Column", "Column"};
   lp.row_names_ = {"Row0", "Row1"};
-  REQUIRE(h.passModel(lp) == HighsStatus::kOk);
-  REQUIRE(h.writeModel("") == HighsStatus::kWarning);
+  REQUIRE(h.passModel(lp) == BeersStatus::kOk);
+  REQUIRE(h.writeModel("") == BeersStatus::kWarning);
 
   lp.col_names_ = {"Column0", ""};
-  REQUIRE(h.passModel(lp) == HighsStatus::kOk);
+  REQUIRE(h.passModel(lp) == BeersStatus::kOk);
   h.run();
-  REQUIRE(h.writeSolution("", kSolutionStyleOldRaw) == HighsStatus::kWarning);
-  REQUIRE(h.writeModel("") == HighsStatus::kOk);
+  REQUIRE(h.writeSolution("", kSolutionStyleOldRaw) == BeersStatus::kWarning);
+  REQUIRE(h.writeModel("") == BeersStatus::kOk);
 
-  std::vector<HighsInt> index = {0, 1};
+  std::vector<BeersInt> index = {0, 1};
   std::vector<double> value = {2, 3};
-  REQUIRE(h.addRow(5, inf, 2, index.data(), value.data()) == HighsStatus::kOk);
+  REQUIRE(h.addRow(5, inf, 2, index.data(), value.data()) == BeersStatus::kOk);
   h.run();
   // The new row has no name, so the first write after it warns
-  REQUIRE(h.writeSolution("", kSolutionStylePretty) == HighsStatus::kWarning);
-  REQUIRE(h.writeModel("") == HighsStatus::kOk);
+  REQUIRE(h.writeSolution("", kSolutionStylePretty) == BeersStatus::kWarning);
+  REQUIRE(h.writeModel("") == BeersStatus::kOk);
 
   lp.row_names_[1] = "Row 1";
-  REQUIRE(h.passModel(lp) == HighsStatus::kOk);
+  REQUIRE(h.passModel(lp) == BeersStatus::kOk);
   h.run();
-  REQUIRE(h.writeSolution("", 1) == HighsStatus::kWarning);
-  REQUIRE(h.writeModel("") == HighsStatus::kOk);
+  REQUIRE(h.writeSolution("", 1) == BeersStatus::kWarning);
+  REQUIRE(h.writeModel("") == BeersStatus::kOk);
 
   h.resetGlobalScheduler(true);
 }
@@ -505,7 +505,7 @@ TEST_CASE("read-highs-lp-file0", "[highs_filereader]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string model_file_name0 = test_name + "-0.lp";
   const std::string model_file_name1 = test_name + "-1.lp";
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 1;
   lp.num_row_ = 3;
   lp.col_cost_ = {8};
@@ -518,15 +518,15 @@ TEST_CASE("read-highs-lp-file0", "[highs_filereader]") {
   lp.a_matrix_.value_ = {2, -3, 7};
   lp.col_names_ = {"col"};
   lp.row_names_ = {"row", "55", "9.9"};
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  REQUIRE(h.passModel(lp) == HighsStatus::kOk);
+  REQUIRE(h.passModel(lp) == BeersStatus::kOk);
   // Create a .lp file for this model - that has numeric constants as
   // row names
-  REQUIRE(h.writeModel(model_file_name0) == HighsStatus::kOk);
+  REQUIRE(h.writeModel(model_file_name0) == BeersStatus::kOk);
   // Make sure that the .lp file for this model can be read OK
-  REQUIRE(h.readModel(model_file_name0) == HighsStatus::kOk);
-  REQUIRE(h.writeModel(model_file_name1) == HighsStatus::kOk);
+  REQUIRE(h.readModel(model_file_name0) == BeersStatus::kOk);
+  REQUIRE(h.writeModel(model_file_name1) == BeersStatus::kOk);
 
   std::remove(model_file_name0.c_str());
   std::remove(model_file_name1.c_str());
@@ -537,13 +537,13 @@ TEST_CASE("read-highs-lp-file0", "[highs_filereader]") {
 TEST_CASE("read-highs-lp-file1", "[highs_filereader]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   std::string filename;
-  filename = std::string(HIGHS_DIR) + "/check/instances/rgn.mps";
+  filename = std::string(BEERS_DIR) + "/check/instances/rgn.mps";
   std::string model_file_name = test_name + ".lp";
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  REQUIRE(h.readModel(filename) == HighsStatus::kOk);
-  REQUIRE(h.writeModel(model_file_name) == HighsStatus::kOk);
-  REQUIRE(h.readModel(model_file_name) == HighsStatus::kOk);
+  REQUIRE(h.readModel(filename) == BeersStatus::kOk);
+  REQUIRE(h.writeModel(model_file_name) == BeersStatus::kOk);
+  REQUIRE(h.readModel(model_file_name) == BeersStatus::kOk);
 
   std::remove(model_file_name.c_str());
 
@@ -560,9 +560,9 @@ TEST_CASE("lp-duplicate-variable", "[highs_filereader]") {
   if (dev_run) printf("Using .lp file\n%s", file_content.c_str());
   fprintf(file, "%s", file_content.c_str());
   fclose(file);
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  REQUIRE(h.readModel(lp_file) == HighsStatus::kWarning);
+  REQUIRE(h.readModel(lp_file) == BeersStatus::kWarning);
 
   std::remove(lp_file.c_str());
 }
@@ -576,20 +576,20 @@ inline double getWallTime() {
 
 TEST_CASE("efficient-add-row", "[highs_filereader]") {
   std::string filename;
-  filename = std::string(HIGHS_DIR) + "/check/instances/adlittle.mps";
+  filename = std::string(BEERS_DIR) + "/check/instances/adlittle.mps";
   //    "/srv/mps_da/neos.mps.gz";
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  REQUIRE(h.readModel(filename) == HighsStatus::kOk);
-  HighsLp lp = h.getLp();
+  REQUIRE(h.readModel(filename) == BeersStatus::kOk);
+  BeersLp lp = h.getLp();
   h.passModel(lp.num_col_, 0, 0, 0, 0, 0, 0, 0.0, lp.col_cost_.data(),
               lp.col_lower_.data(), lp.col_upper_.data(), nullptr, nullptr,
               nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
   lp.a_matrix_.ensureRowwise();
   double tt = 0;
   if (dev_run) tt = -getWallTime();
-  for (HighsInt iRow = 0; iRow < lp.num_row_; iRow++) {
-    HighsInt iEl = lp.a_matrix_.start_[iRow];
+  for (BeersInt iRow = 0; iRow < lp.num_row_; iRow++) {
+    BeersInt iEl = lp.a_matrix_.start_[iRow];
     h.addRow(lp.row_lower_[iRow], lp.row_upper_[iRow],
              lp.a_matrix_.start_[iRow + 1] - iEl, &lp.a_matrix_.index_[iEl],
              &lp.a_matrix_.value_[iEl]);
@@ -599,7 +599,7 @@ TEST_CASE("efficient-add-row", "[highs_filereader]") {
     printf("Added %d rows individually in %.2gs\n", int(lp.num_row_), tt);
   }
 
-  REQUIRE(h.deleteRows(0, lp.num_row_ - 1) == HighsStatus::kOk);
+  REQUIRE(h.deleteRows(0, lp.num_row_ - 1) == BeersStatus::kOk);
   REQUIRE(h.getLp().num_row_ == 0);
 
   if (dev_run) tt = -getWallTime();

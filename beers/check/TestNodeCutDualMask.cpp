@@ -3,17 +3,17 @@
 #include "TestUtil.hpp"
 #include "beers/mip/LambdaCleanup.h"
 #include "beers/node/cut_handover.h"
-#include "lp_data/HighsLp.h"
+#include "lp_data/BeersLp.h"
 
 using namespace beers::mip;
 
 int main() {
-  HighsLp model;
+  BeersLp model;
   model.num_col_ = 4;
   model.num_row_ = 2;
   model.col_cost_ = {0, 0, 0, 0};
-  model.col_lower_ = {0, 0, -kHighsInf, -kHighsInf};
-  model.col_upper_ = {1, kHighsInf, kHighsInf, kHighsInf};
+  model.col_lower_ = {0, 0, -kBeersInf, -kBeersInf};
+  model.col_upper_ = {1, kBeersInf, kBeersInf, kBeersInf};
   model.row_lower_ = {0, 0};
   model.row_upper_ = {0, 0};
   // Stationarity rows: paired lambda + free lambda_1 = 0; independently,

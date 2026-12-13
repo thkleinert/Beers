@@ -540,7 +540,7 @@ if(BUILD_BEERS)
               --forbid  "incumbent trigger")
     # The LP relaxation keeps the model's free sides of pair duals and of
     # non-pair continuous columns until the first restart only
-    # (HighsLpRelaxation::keepModelFreeSides): a restart's presolve may rely
+    # (BeersLpRelaxation::keepModelFreeSides): a restart's presolve may rely
     # on the derived bounds its model has as model bounds, so from then on
     # the LP uses the domain's bounds.  The case checks, on
     # interKP-400-100-4-3 at seed 0, that a restart happens (the line exists),
@@ -988,7 +988,7 @@ if(BUILD_BEERS)
 
     # Strong-duality root rows appended to a nearly empty presolved model.
     # Presolve leaves one row with two nonzeros, and the corner rows carry more
-    # nonzeros than that, so Highs::addRow stores the matrix row-wise; the
+    # nonzeros than that, so Beers::addRow stores the matrix row-wise; the
     # domain propagation read its row starts as column starts.  With fewer rows
     # than columns (lb01997, lb02104, mix10714) the transpose read past its
     # arrays: a segmentation fault.  With more rows (ub02086, ub03936) it built
@@ -1123,7 +1123,7 @@ if(BUILD_BEERS)
         PROPERTIES ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")
     endforeach()
 
-    # A start solution through read_solution_file (Highs::
+    # A start solution through read_solution_file (Beers::
     # completeSolutionFromDiscreteAssignment): the solver's own optimal point,
     # read back, is a feasible MIP start under -r lp-lp and -r mip-lp; a point
     # outside its bounds is not completed (the rest would be a model with
@@ -1245,7 +1245,7 @@ if(BUILD_BEERS)
       PASS_REGULAR_EXPRESSION "Status +Optimal"
       FAIL_REGULAR_EXPRESSION "BEERS_NODE_STACK_CHECK:")
     # The same check on the asynchronous tree's public queues, which take the
-    # live queues' nodes with their path tree (HighsNodeQueue::absorb): a
+    # live queues' nodes with their path tree (BeersNodeQueue::absorb): a
     # -j 2 tree with a frontier of about 2,000 nodes at the node limit.
     add_test(
       NAME beers_node_queue_self_check_async
@@ -1285,7 +1285,7 @@ if(BUILD_BEERS)
                      "${CMAKE_CURRENT_BINARY_DIR}/feature_controls")
   endif()
 
-  # Outside third_party/highs/highs/simplex/ the Highs object reaches its simplex only
+  # Outside third_party/highs/highs/simplex/ the Beers object reaches its simplex only
   # through the simplex interface (beers/docs/simplex_interface.md).
   add_test(
     NAME beers_simplex_interface_access
@@ -1428,7 +1428,7 @@ if(BUILD_BEERS)
     add_beers_test(beers_synth_dualfix "synthetic/synth_dualfix" 30)
     # Pins the MPS objective CONSTANT: identical to synth_dualfix but with an
     # objective-row RHS entry, so its optimum is 7.0 rather than 0.0.  A loader
-    # that ignores HighsLp::offset_ returns 0.0 here.
+    # that ignores BeersLp::offset_ returns 0.0 here.
     add_beers_test(beers_synth_objconst "synthetic/synth_objconst" 30)
     # synth_uh_response (TestUserHeuristics' follower_response regressions):
     # UL min Y - Z + 2W - 100, X, Z in [0,1]; LL max Y + W s.t. RF1: Y <= X,
@@ -1551,7 +1551,7 @@ if(BUILD_BEERS)
     endforeach()
 
     # Auxiliary solves at -j >= 2 (beers/mip/AuxiliarySolve.h).  Every case
-    # above runs at -j 1, where a private Highs with threads=1 matches the
+    # above runs at -j 1, where a private Beers with threads=1 matches the
     # scheduler; at -j >= 2 run() refuses it, and the SD probe (so the EF row)
     # and every lambda-cleanup LP ran dead -- no objective changes, only the
     # work, which is why a reference-optimum check never saw it.  At -j 2 this
@@ -3313,7 +3313,7 @@ if(BUILD_BEERS)
     BEERS_DOMINATED_COLS_MPS="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/dominated-cols-container-overflow.mps")
   set_target_properties(beers-test-presolve-robustness PROPERTIES UNITY_BUILD OFF)
   add_test(NAME beers_unit_presolve_robustness COMMAND beers-test-presolve-robustness)
-  # The lambda-probe gates' work unit (HighsDomain::getScanWork)
+  # The lambda-probe gates' work unit (BeersDomain::getScanWork)
   add_executable(beers-test-scan-work TestScanWork.cpp)
   target_link_libraries(beers-test-scan-work PRIVATE beers::beers)
   target_compile_features(beers-test-scan-work PRIVATE cxx_std_17)
@@ -3424,13 +3424,13 @@ if(BUILD_BEERS)
   set_tests_properties(beers_unit_large_int_bounds_presolve_off PROPERTIES
     TIMEOUT 600)
   # Symmetry detection's initial refinement stops at the time limit (issue
-  # #127, HighsSymmetryDetection::partitionRefinement).  Asserts the stop's
+  # #127, BeersSymmetryDetection::partitionRefinement).  Asserts the stop's
   # log line, kTimeLimit, a wall time within 5 s + 5 s, no presolve stop and
   # no simplex iteration.  The 160000-binary chain with a cost period of 10
   # makes the unchecked refinement 222-337 s on an i7-11700K, over 20x the
   # bound, while the phases before it take 1.0-1.5 s; without the check the log line
   # is missing and the overrun assertion or the 60 s timeout fails.  Also
-  # checks the same stop in the search task (HighsSymmetryDetection::run)
+  # checks the same stop in the search task (BeersSymmetryDetection::run)
   # directly on a 60 x 60 grid: a stop that fires ends the search with no
   # symmetries, one that never fires gives the same generators as none.
   add_executable(beers-test-symmetry-time-limit TestSymmetryTimeLimit.cpp)
@@ -3646,7 +3646,7 @@ if(BUILD_BEERS)
   # model.  The runner pins the simplex solver to the built-in
   # (BeersTestMain.cpp); the second test runs the cases
   # against the Beers LP engine, without the two that check the built-in's
-  # own re-solve ([highs_simplex_resolve]).  Each test has a working
+  # own re-solve ([beers_simplex_resolve]).  Each test has a working
   # directory of its own, since cases write files there by fixed names.
   add_executable(beers-unit-tests
     BeersTestMain.cpp
@@ -3679,7 +3679,7 @@ if(BUILD_BEERS)
   add_test(NAME beers_unit_tests COMMAND beers-unit-tests
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/beers-unit-tests-highs")
   add_test(NAME beers_unit_tests_beers_lp
-    COMMAND beers-unit-tests --simplex-solver beers-lp "~[highs_simplex_resolve]"
+    COMMAND beers-unit-tests --simplex-solver beers-lp "~[beers_simplex_resolve]"
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/beers-unit-tests-beers-lp")
   set_tests_properties(beers_unit_tests beers_unit_tests_beers_lp PROPERTIES
     TIMEOUT 3000)

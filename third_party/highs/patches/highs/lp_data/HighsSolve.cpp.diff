@@ -4,20 +4,20 @@
   * @brief Class-independent utilities for HiGHS
   */
  
--#include "HighsExternalApi.h"
+-#include "BeersExternalApi.h"
  #include "ipm/IpxWrapper.h"
- #include "lp_data/HighsSolutionDebug.h"
+ #include "lp_data/BeersSolutionDebug.h"
 -#include "pdlp/CupdlpWrapper.h"
 -#include "pdlp/HiPdlpWrapper.h"
  #include "simplex/HApp.h"
  
 -// The method below runs the simplex, IPX, HiPO or PDLP solver on the LP
 +// The method below runs the simplex or IPX solver on the LP
- HighsStatus solveLp(HighsLpSolverObject& solver_object, const string message) {
-   HighsStatus return_status = HighsStatus::kOk;
-   HighsStatus call_status;
+ BeersStatus solveLp(BeersLpSolverObject& solver_object, const string message) {
+   BeersStatus return_status = BeersStatus::kOk;
+   BeersStatus call_status;
 @@ -39,15 +36,13 @@
-     if (return_status == HighsStatus::kError) return return_status;
+     if (return_status == BeersStatus::kError) return return_status;
    }
    const bool use_only_ipm = useIpm(options.solver) || options.run_centring;
 -  bool use_hipo = useHipo(options, kSolverString, solver_object.lp_);
@@ -26,19 +26,19 @@
    // Now actually solve LPs!
    //
    // lambda for solving LP by simplex
--  auto simplexSolve = [&]() -> HighsStatus {
-+  auto simplexSolve = [&](const BeersSimplexSolveKind kind) -> HighsStatus {
-     return_status = HighsStatus::kOk;
+-  auto simplexSolve = [&]() -> BeersStatus {
++  auto simplexSolve = [&](const BeersSimplexSolveKind kind) -> BeersStatus {
+     return_status = BeersStatus::kOk;
 -    call_status = solveLpSimplex(solver_object);
 +    // The one entry into the object's simplex solver
 +    call_status = solver_object.simplex_.solve(solver_object, kind);
      return_status = interpretCallStatus(options.log_options, call_status,
                                          return_status, "solveLpSimplex");
-     if (return_status == HighsStatus::kError) return return_status;
+     if (return_status == BeersStatus::kError) return return_status;
 @@ -65,56 +60,17 @@
      return_status = interpretCallStatus(options.log_options, call_status,
                                          return_status, "solveUnconstrainedLp");
-     if (return_status == HighsStatus::kError) return return_status;
+     if (return_status == BeersStatus::kError) return return_status;
 -  } else if (use_only_ipm || usePdlp(options.solver)) {
 -    // Use IPM or PDLP
 -    if (use_only_ipm) {
@@ -48,9 +48,9 @@
 -        try {
 -          call_status = solveLpHipo(solver_object);
 -        } catch (const std::exception& exception) {
--          highsLogDev(options.log_options, HighsLogType::kError,
+-          beersLogDev(options.log_options, BeersLogType::kError,
 -                      "Exception %s in solveLpHipo\n", exception.what());
--          call_status = HighsStatus::kError;
+-          call_status = BeersStatus::kError;
 -        }
 -        return_status = interpretCallStatus(options.log_options, call_status,
 -                                            return_status, "solveLpHipo");
@@ -58,9 +58,9 @@
 -        try {
 -          call_status = solveLpIpx(solver_object);
 -        } catch (const std::exception& exception) {
--          highsLogDev(options.log_options, HighsLogType::kError,
+-          beersLogDev(options.log_options, BeersLogType::kError,
 -                      "Exception %s in solveLpIpx\n", exception.what());
--          call_status = HighsStatus::kError;
+-          call_status = BeersStatus::kError;
 -        }
 -        return_status = interpretCallStatus(options.log_options, call_status,
 -                                            return_status, "solveLpIpx");
@@ -72,17 +72,17 @@
 -        try {
 -          call_status = solveLpCupdlp(solver_object);
 -        } catch (const std::exception& exception) {
--          highsLogDev(options.log_options, HighsLogType::kError,
+-          beersLogDev(options.log_options, BeersLogType::kError,
 -                      "Exception %s in solveLpCupdlp\n", exception.what());
--          call_status = HighsStatus::kError;
+-          call_status = BeersStatus::kError;
 -        }
 -      } else {
 -        try {
 -          call_status = solveLpHiPdlp(solver_object);
 -        } catch (const std::exception& exception) {
--          highsLogDev(options.log_options, HighsLogType::kError,
+-          beersLogDev(options.log_options, BeersLogType::kError,
 -                      "Exception %s in solveHiPdlp\n", exception.what());
--          call_status = HighsStatus::kError;
+-          call_status = BeersStatus::kError;
 -        }
 -      }
 -      profiling->stop(kSubSolverPdlp);
@@ -94,30 +94,30 @@
 +    try {
 +      call_status = solveLpIpx(solver_object);
 +    } catch (const std::exception& exception) {
-+      highsLogDev(options.log_options, HighsLogType::kError,
++      beersLogDev(options.log_options, BeersLogType::kError,
 +                  "Exception %s in solveLpIpx\n", exception.what());
-+      call_status = HighsStatus::kError;
++      call_status = BeersStatus::kError;
 +    }
 +    return_status = interpretCallStatus(options.log_options, call_status,
 +                                        return_status, "solveLpIpx");
      // Check for error return
-     if (return_status == HighsStatus::kError) return return_status;
+     if (return_status == BeersStatus::kError) return return_status;
  
 @@ -123,7 +79,7 @@
  
      if (useIpm(options.solver) || options.run_centring) {
-       // Setting the IPM-specific values of (highs_)info_ has been done in
+       // Setting the IPM-specific values of (beers_)info_ has been done in
 -      // solveLpHipo/Ipx
 +      // solveLpIpx
        const bool unwelcome_ipx_status =
-           solver_object.model_status_ == HighsModelStatus::kUnknown ||
+           solver_object.model_status_ == BeersModelStatus::kUnknown ||
            (solver_object.model_status_ ==
 @@ -143,7 +99,8 @@
-             options.run_centring ? kHighsOffString.c_str()
+             options.run_centring ? kBeersOffString.c_str()
                                   : options.run_crossover.c_str());
          const bool allow_simplex_cleanup =
--            options.run_crossover != kHighsOffString && !options.run_centring;
-+            options.run_crossover != kHighsOffString &&
+-            options.run_crossover != kBeersOffString && !options.run_centring;
++            options.run_crossover != kBeersOffString &&
 +            !options.run_centring && solver_object.ipm_basis_cleanup_;
          if (allow_simplex_cleanup) {
            // IPX has returned a model status that HiGHS would rather
@@ -128,12 +128,12 @@
            // ToDo: Check whether simplex can exploit the primal solution
 -          // returned by HiPO/IPX
 +          // returned by IPX
-           highsLogUser(options.log_options, HighsLogType::kWarning,
+           beersLogUser(options.log_options, BeersLogType::kWarning,
                         "IPM solution is imprecise, so clean up with simplex\n");
 -          return_status = simplexSolve();
 +          return_status = simplexSolve(BeersSimplexSolveKind::kIpmCleanup);
-           if (return_status == HighsStatus::kError) return return_status;
-         }  // options.run_crossover == kHighsOnString
+           if (return_status == BeersStatus::kError) return return_status;
+         }  // options.run_crossover == kBeersOnString
             // clang-format off
 @@ -165,7 +122,7 @@
      }
@@ -141,7 +141,7 @@
      // Use Simplex
 -    return_status = simplexSolve();
 +    return_status = simplexSolve(solver_object.simplex_solve_kind_);
-     if (return_status == HighsStatus::kError) return return_status;
+     if (return_status == BeersStatus::kError) return return_status;
    }
    // Analyse the HiGHS (basic) solution
 @@ -680,41 +637,5 @@
@@ -157,8 +157,8 @@
 -}
 -
 -// Decide whether to use the HiPO IPM solver
--bool useHipo(const HighsOptions& options,
--             const std::string& specific_solver_option, const HighsLp& lp,
+-bool useHipo(const BeersOptions& options,
+-             const std::string& specific_solver_option, const BeersLp& lp,
 -             const bool logging) {
 -  // specific_solver_option wll be "solver", "mip_lp_solver" or
 -  // "mip_ipm_solver" according to context
@@ -179,7 +179,7 @@
 -    use_hipo = false;
 -  } else if (specific_solver_option_value == kIpmString ||
 -             specific_solver_option_value == kHipoString || force_ipm) {
--    use_hipo = HighsExternalApi::isAvailable<HighsExtras::hipo>();
+-    use_hipo = BeersExternalApi::isAvailable<BeersExtras::hipo>();
 -  }
 -  if (options.run_centring) use_hipo = false;
 -  // Later decide between HiPO and IPX based on LP properties

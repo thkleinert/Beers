@@ -3,14 +3,14 @@
 #include <fstream>
 
 #include "HCheckConfig.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "catch.hpp"
 
 const bool dev_run = false;
 
-const HighsInt kLogBufferSize = kIoBufferSize;
-const HighsInt kLogUserCallbackNoData = -1;
-const HighsInt kLogUserCallbackData = 99;
+const BeersInt kLogBufferSize = kIoBufferSize;
+const BeersInt kLogUserCallbackNoData = -1;
+const BeersInt kLogUserCallbackData = 99;
 
 char alt_printed_log[kLogBufferSize];
 
@@ -22,40 +22,40 @@ using std::strncmp;
 using std::strstr;
 
 // Callback that saves message for comparison
-static void myLogCallback(HighsLogType type, const char* message,
+static void myLogCallback(BeersLogType type, const char* message,
                           void* user_log_callback_data) {
   strcpy(alt_printed_log, message);
 }
 
 TEST_CASE("run-callback", "[highs_io]") {
-  std::string filename = std::string(HIGHS_DIR) + "/check/instances/avgas.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.readModel(filename);
-  highs.run();
+  std::string filename = std::string(BEERS_DIR) + "/check/instances/avgas.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.readModel(filename);
+  beers.run();
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("log-callback", "[highs_io]") {
   bool output_flag = true;
   bool log_to_console = false;
-  HighsInt log_dev_level = kHighsLogDevLevelInfo;
-  HighsLogOptions log_options;
+  BeersInt log_dev_level = kBeersLogDevLevelInfo;
+  BeersLogOptions log_options;
   log_options.log_stream = stdout;
   log_options.output_flag = &output_flag;
   log_options.log_to_console = &log_to_console;
   log_options.log_dev_level = &log_dev_level;
   log_options.user_log_callback = myLogCallback;
 
-  highsLogDev(log_options, HighsLogType::kInfo, "Hi %s!", "HiGHS");
+  beersLogDev(log_options, BeersLogType::kInfo, "Hi %s!", "HiGHS");
   if (dev_run) printf("Log callback yields \"%s\"\n", alt_printed_log);
   REQUIRE(strcmp(alt_printed_log, "Hi HiGHS!") == 0);
 
   // Check that nothing is printed if the type is VERBOSE when
-  // log_dev_level is kHighsLogDevLevelInfo;
+  // log_dev_level is kBeersLogDevLevelInfo;
   *alt_printed_log = '\0';
-  highsLogDev(log_options, HighsLogType::kVerbose, "Hi %s!", "HiGHS");
+  beersLogDev(log_options, BeersLogType::kVerbose, "Hi %s!", "HiGHS");
   REQUIRE(*alt_printed_log == '\0');
 
   {
@@ -63,13 +63,13 @@ TEST_CASE("log-callback", "[highs_io]") {
     memset(long_message, 'H', sizeof(long_message));
     long_message[sizeof(long_message) - 2] = '\0';
     long_message[sizeof(long_message) - 1] = '\n';
-    highsLogDev(log_options, HighsLogType::kInfo, long_message);
+    beersLogDev(log_options, BeersLogType::kInfo, long_message);
     if (dev_run) printf("Log callback yields \"%s\"\n", alt_printed_log);
     REQUIRE(strncmp(alt_printed_log, "HHHH", 4) == 0);
     REQUIRE(strlen(alt_printed_log) <= sizeof(alt_printed_log));
   }
 
-  highsLogUser(log_options, HighsLogType::kInfo, "Hello %s!\n", "HiGHS");
+  beersLogUser(log_options, BeersLogType::kInfo, "Hello %s!\n", "HiGHS");
   REQUIRE(strlen(alt_printed_log) > 9);
   REQUIRE(strcmp(alt_printed_log, "Hello HiGHS!\n") == 0);
 
@@ -78,26 +78,26 @@ TEST_CASE("log-callback", "[highs_io]") {
     memset(long_message, 'H', sizeof(long_message));
     long_message[sizeof(long_message) - 2] = '\0';
     long_message[sizeof(long_message) - 1] = '\n';
-    highsLogUser(log_options, HighsLogType::kWarning, long_message);
+    beersLogUser(log_options, BeersLogType::kWarning, long_message);
     if (dev_run) printf("Log callback yields \"%s\"\n", alt_printed_log);
     REQUIRE(strstr(alt_printed_log, "HHHH") != nullptr);
     REQUIRE(strlen(alt_printed_log) <= sizeof(alt_printed_log));
   }
 }
 
-HighsCallbackFunctionType userLoggingCallback =
+BeersCallbackFunctionType userLoggingCallback =
     [](int callback_type, const std::string& message,
-       const HighsCallbackOutput* data_out, HighsCallbackInput* data_in,
+       const BeersCallbackOutput* data_out, BeersCallbackInput* data_in,
        void* user_callback_data) {
       fprintf(static_cast<FILE*>(user_callback_data), "%s", message.c_str());
     };
 
 TEST_CASE("console-file-callback-log", "[highs_io]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
-  const std::string test_highs_log = test_name + ".log";
+  const std::string test_beers_log = test_name + ".log";
   const std::string test_user_log = test_name + "user.log";
-  std::string filename = std::string(HIGHS_DIR) + "/check/instances/avgas.mps";
-  Highs h;
+  std::string filename = std::string(BEERS_DIR) + "/check/instances/avgas.mps";
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
   h.readModel(filename);
   FILE* file;
@@ -107,7 +107,7 @@ TEST_CASE("console-file-callback-log", "[highs_io]") {
   // Console logging appearing appropriately can only be tested by eye
   // in debug, the others are tested by the log/callback file existing
   h.setOptionValue("output_flag", true);
-  for (HighsInt k = 0; k < 8; k++) {
+  for (BeersInt k = 0; k < 8; k++) {
     const bool callback_log = (k & 1) != 0;
     const bool file_log = (k & 2) != 0;
     const bool console_log = (k & 4) != 0 && dev_run;
@@ -116,7 +116,7 @@ TEST_CASE("console-file-callback-log", "[highs_io]") {
              console_log ? "console" : "       ", file_log ? "file" : "    ",
              callback_log ? "callback" : "        ");
     h.setOptionValue("log_to_console", console_log);
-    if (file_log) h.setOptionValue("log_file", test_highs_log);
+    if (file_log) h.setOptionValue("log_file", test_beers_log);
     if (callback_log) {
       file = fopen(test_user_log.c_str(), "w");
       //  void* p_user_callback_data = file;
@@ -126,14 +126,14 @@ TEST_CASE("console-file-callback-log", "[highs_io]") {
     h.run();
     if (file_log) {
       h.closeLogFile();
-      std::ifstream fin(test_highs_log.c_str());
+      std::ifstream fin(test_beers_log.c_str());
       const bool exists = fin.is_open();
       REQUIRE(exists);
       fin.close();
-      std::remove(test_highs_log.c_str());
+      std::remove(test_beers_log.c_str());
       h.setOptionValue("log_file", "");
     } else {
-      std::ifstream fin(test_highs_log.c_str());
+      std::ifstream fin(test_beers_log.c_str());
       const bool exists = fin.is_open();
       REQUIRE(!exists);
     }
@@ -152,7 +152,7 @@ TEST_CASE("console-file-callback-log", "[highs_io]") {
     }
   }
 
-  std::remove(test_highs_log.c_str());
+  std::remove(test_beers_log.c_str());
   std::remove(test_user_log.c_str());
   h.resetGlobalScheduler(true);
 }

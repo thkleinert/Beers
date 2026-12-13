@@ -43,9 +43,9 @@
 #include <beers/core/solver.h>
 #include <beers/data/file_handling.hpp>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "TestUtil.hpp"
-#include "parallel/HighsParallel.h"
+#include "parallel/BeersParallel.h"
 
 #include <algorithm>
 #include <atomic>
@@ -71,19 +71,19 @@ constexpr double kTimeLimit = 600.0;
 
 // min x + y  s.t.  x + y >= 1: attaches the scheduler with kThreads threads.
 void attachScheduler() {
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 1;
   lp.col_cost_ = {1.0, 1.0};
   lp.col_lower_ = {0.0, 0.0};
   lp.col_upper_ = {10.0, 10.0};
   lp.row_lower_ = {1.0};
-  lp.row_upper_ = {kHighsInf};
+  lp.row_upper_ = {kBeersInf};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_ = {0, 1, 2};
   lp.a_matrix_.index_ = {0, 0};
   lp.a_matrix_.value_ = {1.0, 1.0};
-  Highs h;
+  Beers h;
   h.resetGlobalScheduler(true);
   h.setOptionValue("output_flag", false);
   h.setOptionValue("threads", kThreads);
@@ -107,7 +107,7 @@ int main(int argc, char** argv) {
   const double optimum = std::strtod(argv[5], nullptr);
 
   attachScheduler();
-  check(highs::parallel::attached_num_threads() == kThreads,
+  check(beers::parallel::attached_num_threads() == kThreads,
         "scheduler attached with " + std::to_string(kThreads) + " threads");
 
   // Hold the other scheduler threads with one task each until the solve has
@@ -117,7 +117,7 @@ int main(int argc, char** argv) {
   // run at the final taskWait.
   std::atomic<int> held{0};
   std::atomic<bool> release{false};
-  highs::parallel::TaskGroup tg;
+  beers::parallel::TaskGroup tg;
   for (int i = 0; i < kHeld; ++i)
     tg.spawn([&]() {
       held.fetch_add(1, std::memory_order_acq_rel);
@@ -167,14 +167,14 @@ int main(int argc, char** argv) {
   options.time_limit(kTimeLimit);
   options.threads(kThreads);
   options.random_seed(seed);
-  options.add_highs_option("mip_max_nodes", node_limit);
+  options.add_beers_option("mip_max_nodes", node_limit);
   // The pair tree is under test: without this the instance gets the exact
   // strong-duality formulation (declared-binary leader, bounded duals).
-  options.add_highs_option("bilevel_sd_exact_row", "off");
+  options.add_beers_option("bilevel_sd_exact_row", "off");
   // ... and without the mip-lp heuristics, whose early incumbents change
   // the tree the seed was chosen for
   for (const auto& kv : beers_test::kMipLpTreeHeuristicsOff)
-    options.add_highs_option(kv[0], kv[1]);
+    options.add_beers_option(kv[0], kv[1]);
   solver.solve(options);
   unsetenv("BEERS_VERBOSE");
   std::fflush(stdout);

@@ -18,7 +18,7 @@
 #include <beers/data/log_layout.hpp>
 
 // kSolutionSource* -- the lane letters an injected candidate reports with.
-#include "mip/HighsMipSolverData.h"
+#include "mip/BeersMipSolverData.h"
 
 #include <algorithm>
 #include <chrono>
@@ -58,10 +58,10 @@ namespace beers
       KktHeuristics::certified_integer_primal_cols() const
       {
         std::vector<Index> cols;
-        const HighsLp& lp = r_.model_.getLp();
+        const BeersLp& lp = r_.model_.getLp();
         for (Index j = 0; j < Index(lp.integrality_.size()) &&
                           j < r_.data_.num_primal_vars; ++j)
-          if (lp.integrality_[j] != HighsVarType::kContinuous)
+          if (lp.integrality_[j] != BeersVarType::kContinuous)
             cols.push_back(j);
         return cols;
       }
@@ -157,10 +157,10 @@ namespace beers
       KktHeuristics::detect_twins(const std::vector<Index>& free_followers)
       {
         HeuristicManager& m = r_.heur_;
-        const HighsLp& lp = r_.model_.getLp();
+        const BeersLp& lp = r_.model_.getLp();
         const Index n_ul = r_.data_.ul_num_primal_vars;
-        HighsSparseMatrix colwise;
-        const HighsSparseMatrix* a = &lp.a_matrix_;
+        BeersSparseMatrix colwise;
+        const BeersSparseMatrix* a = &lp.a_matrix_;
         if (!a->isColwise())
           {
             colwise = lp.a_matrix_;
@@ -168,7 +168,7 @@ namespace beers
             a = &colwise;
           }
         auto vartype = [&](Index j) {
-          return lp.integrality_.empty() ? HighsVarType::kContinuous
+          return lp.integrality_.empty() ? BeersVarType::kContinuous
                                          : lp.integrality_[j];
         };
         auto mix = [](std::uint64_t h) {
@@ -186,16 +186,16 @@ namespace beers
         };
         auto key = [&](Index j) {
           std::uint64_t h = 0;
-          for (HighsInt k = a->start_[j]; k < a->start_[j + 1]; ++k)
+          for (BeersInt k = a->start_[j]; k < a->start_[j + 1]; ++k)
             h += mix(mix(std::uint64_t(a->index_[k])) ^ bits(a->value_[k]));
           h ^= mix(bits(lp.col_cost_[j]) + 0x9e3779b97f4a7c15ULL);
           h ^= mix(std::uint64_t(int(vartype(j))) + 0x632be59bd9b4e019ULL);
           return h;
         };
-        using Column = std::vector<std::pair<HighsInt, double>>;
+        using Column = std::vector<std::pair<BeersInt, double>>;
         auto column = [&](Index j) {
           Column c;
-          for (HighsInt k = a->start_[j]; k < a->start_[j + 1]; ++k)
+          for (BeersInt k = a->start_[j]; k < a->start_[j + 1]; ++k)
             c.emplace_back(a->index_[k], a->value_[k]);
           std::sort(c.begin(), c.end());
           return c;
@@ -264,7 +264,7 @@ namespace beers
         if (!m.leader_twins_found_)
           {
             m.leader_twins_found_ = true;
-            const HighsLp& lp = r_.model_.getLp();
+            const BeersLp& lp = r_.model_.getLp();
             const Index n_ul = r_.data_.ul_num_primal_vars;
             const Index n_pv = r_.data_.num_primal_vars;
             if (n_ul > 0
@@ -327,13 +327,13 @@ namespace beers
       }
 
       void
-      KktHeuristics::adopt_effective_bounds(const HighsCallbackOutput* data_out)
+      KktHeuristics::adopt_effective_bounds(const BeersCallbackOutput* data_out)
       {
         if (!r_.heur_.eff_lb_.empty()) return;   // once
         if (!data_out || !data_out->effective_col_lower ||
             !data_out->effective_col_upper)
           return;
-        const HighsLp& lp = r_.model_.getLp();
+        const BeersLp& lp = r_.model_.getLp();
         const std::vector<double>& pl = *data_out->effective_col_lower;
         const std::vector<double>& pu = *data_out->effective_col_upper;
         const Index n = Index(lp.num_col_);
@@ -488,9 +488,9 @@ namespace beers
       }
 
       void
-      KktHeuristics::run_heuristics(const HighsMipHeuristicCallPoint call_point,
-                     const HighsCallbackOutput* data_out,
-                     HighsCallbackInput* data_in)
+      KktHeuristics::run_heuristics(const BeersMipHeuristicCallPoint call_point,
+                     const BeersCallbackOutput* data_out,
+                     BeersCallbackInput* data_in)
       {
         // ONE anchor per callback: every wall cap below reads
         // r_.heur_.wall_left(), which measures from here.  See note_callback_entry.
@@ -503,16 +503,16 @@ namespace beers
           user_solve_start(data_out);
         switch (call_point)
           {
-            case HighsMipHeuristicCallPoint::kFirstRootLp:
+            case BeersMipHeuristicCallPoint::kFirstRootLp:
               root_lp_heuristics(data_out, data_in);
               break;
-            case HighsMipHeuristicCallPoint::kRootSepaRound:
+            case BeersMipHeuristicCallPoint::kRootSepaRound:
               sepa_round_heuristics(data_out, data_in);
               break;
-            case HighsMipHeuristicCallPoint::kRootDone:
+            case BeersMipHeuristicCallPoint::kRootDone:
               root_done_heuristics(data_out, data_in);
               break;
-            case HighsMipHeuristicCallPoint::kNode:
+            case BeersMipHeuristicCallPoint::kNode:
               node_heuristics(data_out, data_in);
               break;
           }
@@ -532,8 +532,8 @@ namespace beers
       }
 
       void
-      KktHeuristics::root_lp_heuristics(const HighsCallbackOutput* data_out,
-                         HighsCallbackInput* data_in)
+      KktHeuristics::root_lp_heuristics(const BeersCallbackOutput* data_out,
+                         BeersCallbackInput* data_in)
       {
         if (r_.heur_.heur_root_done_)
           return;
@@ -566,15 +566,15 @@ namespace beers
       }
 
       void
-      KktHeuristics::root_done_heuristics(const HighsCallbackOutput* data_out,
-                           HighsCallbackInput* data_in)
+      KktHeuristics::root_done_heuristics(const BeersCallbackOutput* data_out,
+                           BeersCallbackInput* data_in)
       {
         root_done_portfolio(data_out, data_in);
       }
 
       void
-      KktHeuristics::root_done_portfolio(const HighsCallbackOutput* data_out,
-                          HighsCallbackInput* data_in)
+      KktHeuristics::root_done_portfolio(const BeersCallbackOutput* data_out,
+                          BeersCallbackInput* data_in)
       {
         if (!r_.heur_.heur_root_done_)
           {
@@ -641,8 +641,8 @@ namespace beers
       // clamped to the effort and wall left), start presolve and dual-start
       // IPM.  Once per solve.
       void
-      KktHeuristics::dvs_nopoint(const HighsCallbackOutput* data_out,
-                                  HighsCallbackInput* data_in,
+      KktHeuristics::dvs_nopoint(const BeersCallbackOutput* data_out,
+                                  BeersCallbackInput* data_in,
                                   bool after_pass)
       {
         if (!r_.heur_.features_.bilevel_dvs_no_point || r_.heur_.dvs_nopoint_done_)
@@ -700,8 +700,8 @@ namespace beers
       }
 
       void
-      KktHeuristics::sepa_round_heuristics(const HighsCallbackOutput* data_out,
-                            HighsCallbackInput* data_in)
+      KktHeuristics::sepa_round_heuristics(const BeersCallbackOutput* data_out,
+                            BeersCallbackInput* data_in)
       {
         if (!r_.heur_.heur_root_attempted_)
           return;   // the portfolio owns the first shot -- its TURN, not its
@@ -734,7 +734,7 @@ namespace beers
       }
 
       bool
-      KktHeuristics::sepa_round_builtin(const HighsCallbackOutput* data_out,
+      KktHeuristics::sepa_round_builtin(const BeersCallbackOutput* data_out,
                                         std::vector<HeurCandidate>& cands)
       {
         // greedy is this lane's ONLY producer (round-relax, the other one,
@@ -802,9 +802,9 @@ namespace beers
       };
 
       RootHeuristicPass::RootHeuristicPass(KktHeuristics& h,
-                                           HeuristicManager& m, Highs& model,
-                                           const HighsCallbackOutput* data_out,
-                                           HighsCallbackInput* data_in,
+                                           HeuristicManager& m, Beers& model,
+                                           const BeersCallbackOutput* data_out,
+                                           BeersCallbackInput* data_in,
                                            unsigned user_bits)
         : h_(h), m_(m), model_(model), data_out_(data_out), data_in_(data_in),
           rpc_(root_primal_config()),
@@ -843,7 +843,7 @@ namespace beers
           if (builtin && !stopped_at_bound_
               && h_.leader_lift(data_out_->mip_solution, lifted))
             {
-              lifted_.reset(new HighsCallbackOutput(*data_out_));
+              lifted_.reset(new BeersCallbackOutput(*data_out_));
               lifted_->mip_solution.swap(lifted);
               lifted_->mip_solution_alt.clear();
             }
@@ -1419,7 +1419,7 @@ namespace beers
       // ---- the engines -----------------------------------------------------
 
       RootHeuristicPass::HeurCandidate
-      RootHeuristicPass::complete_from(const HighsCallbackOutput* seed,
+      RootHeuristicPass::complete_from(const BeersCallbackOutput* seed,
                                        const char* tag, const char* row)
       {
         // own thread: an aux solve on the engine thread hits the
@@ -1462,10 +1462,10 @@ namespace beers
       }
 
       void
-      RootHeuristicPass::run_greedy(const HighsCallbackOutput* seed,
+      RootHeuristicPass::run_greedy(const BeersCallbackOutput* seed,
                                     const char* tag, const char* row,
                                     const char* polish_tag,
-                                    const HighsCallbackOutput* lifted)
+                                    const BeersCallbackOutput* lifted)
       {
         // stopped_at_bound_ as well as the engine switch: note_entry_state
         // sets that flag when the tree already holds an incumbent at the
@@ -1543,7 +1543,7 @@ namespace beers
       }
 
       void
-      RootHeuristicPass::run_padm(const HighsCallbackOutput* seed,
+      RootHeuristicPass::run_padm(const BeersCallbackOutput* seed,
                                   const char* tag, const char* row,
                                   bool alt_seed)
       {
@@ -1797,7 +1797,7 @@ namespace beers
         if (have_alt_seed && !stopped_at_bound_ && !stop_
             && !(stopped_at_bound_ = heur_proves_optimal()))
           {
-            HighsCallbackOutput alt = *data_out_;
+            BeersCallbackOutput alt = *data_out_;
             alt.mip_solution = data_out_->mip_solution_alt;
             alt.mip_solution_alt.clear();
             const Real spent_primary = m_.heur_spent_;
@@ -1984,7 +1984,7 @@ namespace beers
       // their futures capture goes away.
       void
       KktHeuristics::run_root_heuristic_pass(
-        const HighsCallbackOutput* data_out, HighsCallbackInput* data_in,
+        const BeersCallbackOutput* data_out, BeersCallbackInput* data_in,
         unsigned user_bits)
       {
         RootHeuristicPass pass(*this, r_.heur_, r_.model_, data_out, data_in,
@@ -2000,7 +2000,7 @@ namespace beers
       // net (the same contract heur_budget's wall clamp keeps).
       void
       KktHeuristics::dvs_budget_mode(DualVertexSearch::Params& P,
-                                     const HighsCallbackOutput* data_out) const
+                                     const BeersCallbackOutput* data_out) const
       {
         P.det = det_effort();
         P.ticks_per_sec = det_ticks_per_sec();
@@ -2043,7 +2043,7 @@ namespace beers
         const double lb = double(r_.heur_.root_dual_bound_);
         if (!(std::fabs(lb) < 1e30) || !(std::fabs(obj) < 1e30))
           return false;
-        // The solver's own stop (HighsMipSolverData::computeNewUpperLimit
+        // The solver's own stop (BeersMipSolverData::computeNewUpperLimit
         // for a continuous objective): lb >= ub - max(rel * |ub|, abs), with
         // |ub| the original-space objective.  NOT rel * max(1, |ub|): below
         // |ub| = 1 that is an absolute 1e-4 the solver does not grant, so
@@ -2068,7 +2068,7 @@ namespace beers
       // One DVS call: clamp the cap to the effort and live wall left
       // (heur_budget, NOT bnb_time_left: the latter reads the callback-ENTRY
       // snapshot and ignores the wall the chain has already burnt), run it
-      // off the engine's thread (the aux Highs would bind the engine's
+      // off the engine's thread (the aux Beers would bind the engine's
       // thread-local scheduler, see polish_candidate), and push the
       // candidate + its heuristics-table row.  `z_obj` < inf: seeded walk
       // from the bilevel-feasible `z`; inf: root-LP walk with the
@@ -2076,7 +2076,7 @@ namespace beers
       // small to start.
       bool
       KktHeuristics::dvs_call(std::vector<HeurCandidate>& cands,
-                              const HighsCallbackOutput* data_out,
+                              const BeersCallbackOutput* data_out,
                               DualVertexSearch::Params& P,
                               const RealVector& z, double z_obj,
                               const char* tag, const char* row,
@@ -2164,7 +2164,7 @@ namespace beers
 
       void
       KktHeuristics::dvs_root(std::vector<HeurCandidate>& cands,
-                              const HighsCallbackOutput* data_out,
+                              const BeersCallbackOutput* data_out,
                               std::size_t first, Real beat,
                               const char* tag, const char* row)
       {
@@ -2182,7 +2182,7 @@ namespace beers
         // sits at 4 174 nonzeros, so the threshold keeps 2.4x margin.  The
         // seeded lane's analogue of the lane's expensive-root-LP skip.
         {
-          const HighsInt nnz = r_.model_.getLp().a_matrix_.value_.size();
+          const BeersInt nnz = r_.model_.getLp().a_matrix_.value_.size();
           if (int64_t(nnz) > rpc.dvs_max_nnz)
             {
               if (rpc.log)
@@ -2241,7 +2241,7 @@ namespace beers
 
       void
       KktHeuristics::dvs_from_rootlp(std::vector<HeurCandidate>& cands,
-                                const HighsCallbackOutput* data_out,
+                                const BeersCallbackOutput* data_out,
                                 double cap, bool presolve, bool ipm,
                                 const char* row, const RealVector* from)
       {
@@ -2291,8 +2291,8 @@ namespace beers
       }
 
       void
-      KktHeuristics::node_heuristics(const HighsCallbackOutput* data_out,
-                      HighsCallbackInput* data_in)
+      KktHeuristics::node_heuristics(const BeersCallbackOutput* data_out,
+                      BeersCallbackInput* data_in)
       {
         if (::beers::util::beers_env_on("BEERS_PADM_DEBUG", false))
           std::cout << "[padm-node-debug] node query, published size="
@@ -2366,7 +2366,7 @@ namespace beers
       }
 
       void
-      KktHeuristics::node_heur_scaffold(bool enabled, const HighsCallbackOutput* data_out,
+      KktHeuristics::node_heur_scaffold(bool enabled, const BeersCallbackOutput* data_out,
                          const char* tag, Real& secs_acc, Count& runs,
                          Count& seen, Count& backoff, Count& nonimp,
                          const std::function<bool()>& prepare,
@@ -2412,14 +2412,14 @@ namespace beers
       bool
       KktHeuristics::point_integral(const RealVector& v) const
       {
-        const HighsLp& lp = r_.model_.getLp();
+        const BeersLp& lp = r_.model_.getLp();
         if (lp.integrality_.empty())
           return true;
         const Real tol = Real(1e-6);
         for (Index j = 0; j < Index(lp.integrality_.size()) &&
                           j < Index(v.size()); ++j)
           {
-            if (lp.integrality_[j] == HighsVarType::kContinuous)
+            if (lp.integrality_[j] == BeersVarType::kContinuous)
               continue;
             if (std::fabs(v[j] - std::round(v[j])) > tol)
               return false;
@@ -2434,7 +2434,7 @@ namespace beers
       }
 
       bool
-      KktHeuristics::try_candidate(HeurCandidate& c, HighsCallbackInput* data_in)
+      KktHeuristics::try_candidate(HeurCandidate& c, BeersCallbackInput* data_in)
       {
         // A REJECTION is treated as final.  That is a POLICY, not a proven
         // property of the gate: repairAtFixedPrimal reuses a warm basis across
@@ -2468,7 +2468,7 @@ namespace beers
           data_in->user_solution_source = source_for_tag(c.tag);
         bool accepted;
         if (!c.full.empty())
-          accepted = data_in->trySolution(HighsInt(c.full.size()),
+          accepted = data_in->trySolution(BeersInt(c.full.size()),
                                           c.full.data());
         else
           accepted = inject_padm_point(c.xy, c.duals, data_in, c.tag);
@@ -2479,7 +2479,7 @@ namespace beers
 
       void
       KktHeuristics::inject_best(std::vector<HeurCandidate>& cands,
-                  HighsCallbackInput* data_in,
+                  BeersCallbackInput* data_in,
                   Real entry_bound)
       {
         // BEERS_HEUR_INJECT_DEBUG: who won the injection, and whether the win
@@ -2547,7 +2547,7 @@ namespace beers
       KktHeuristics::HeurCandidate
       KktHeuristics::polish_candidate(const HeurCandidate& src,
                        const std::vector<HeurCandidate>& cands,
-                       const HighsCallbackOutput* data_out,
+                       const BeersCallbackOutput* data_out,
                        const char* tag)
       {
         HeuristicManager::HeurRunning live_mark(r_.heur_, "Polish");
@@ -2606,7 +2606,7 @@ namespace beers
             const RealVector vec = c.full.empty()
               ? assemble_kkt_solution(c.xy, c.duals)
               : c.full;
-            // NEVER solve an aux Highs on the engine's thread: its
+            // NEVER solve an aux Beers on the engine's thread: its
             // thread-local scheduler handle is the engine's j-thread
             // executor and a threads=1 instance errors against it
             // ("global scheduler has already been initialized").  A fresh
@@ -2670,7 +2670,7 @@ namespace beers
       }
 
       void
-      KktHeuristics::stratcut_diag(const char* where, const HighsCallbackOutput* data_out)
+      KktHeuristics::stratcut_diag(const char* where, const BeersCallbackOutput* data_out)
       {
         if (!::beers::util::beers_env_on("BEERS_STRATCUT_DIAG", false))
           return;
@@ -2790,7 +2790,7 @@ namespace beers
       }
 
       KktHeuristics::HeurCandidate
-      KktHeuristics::padm_run_root(const HighsCallbackOutput* data_out,
+      KktHeuristics::padm_run_root(const BeersCallbackOutput* data_out,
                     Real& pass_best, Real min_cap,
                     const char* tag,
                     const char* row,
@@ -3115,7 +3115,7 @@ namespace beers
       }
 
       KktHeuristics::PadmLaneSpec
-      KktHeuristics::padm_lane_spec(const HighsCallbackOutput* data_out,
+      KktHeuristics::padm_lane_spec(const BeersCallbackOutput* data_out,
                                     bool seed_duals, bool scale_aware,
                                     const char* tag,
                                     const std::atomic<bool>* stop,
@@ -3252,7 +3252,7 @@ namespace beers
       }
 
       bool
-      KktHeuristics::greedy_compute_root(const HighsCallbackOutput* data_out)
+      KktHeuristics::greedy_compute_root(const BeersCallbackOutput* data_out)
       {
         HeuristicManager::HeurRunning live_mark(r_.heur_, "Completion");
         // Runs on the async lane.  greedy_secs_ is lane-local until the
@@ -3435,8 +3435,8 @@ namespace beers
       }
 
       void
-      KktHeuristics::padm_run_node(const HighsCallbackOutput* data_out,
-                      HighsCallbackInput* data_in)
+      KktHeuristics::padm_run_node(const BeersCallbackOutput* data_out,
+                      BeersCallbackInput* data_in)
       {
         // With the built-in ROOT heuristics or root PADM off no root PADM run
         // built the persistent instance; node PADM is not a root heuristic,
@@ -3643,7 +3643,7 @@ namespace beers
 
       bool
       KktHeuristics::inject_padm_point(const RealVector& xy, const RealVector& duals,
-                          HighsCallbackInput* data_in, const char* tag)
+                          BeersCallbackInput* data_in, const char* tag)
       {
         // Integer columns: a fractional point would pass setSolution (kOk
         // means "recorded", not "feasible") and be rejected later by
@@ -3701,11 +3701,11 @@ namespace beers
         // description of the failure -- the "User-supplied solution has ...
         // violations: bound / integrality / row / complementarity (dual
         // re-derivation: ...)" warning, with the actual numbers, from
-        // HighsMipSolverData.  A second line here says less than that one and
+        // BeersMipSolverData.  A second line here says less than that one and
         // describes a condition that no longer exists: it read "HiGHS rejected
         // the solution vector" back when this call was setSolution, which
         // merely RECORDED the point and could only fail on a malformed vector.
-        return data_in->trySolution(HighsInt(sol.size()), sol.data());
+        return data_in->trySolution(BeersInt(sol.size()), sol.data());
       }
 
       void
@@ -3969,14 +3969,14 @@ namespace beers
         {
         public:
           const InstanceData* data = nullptr;
-          const Highs* model = nullptr;
+          const Beers* model = nullptr;
           int n_kkt = 0;
           int first_dual = 0;
           const std::vector<UserPair>* col_pairs = nullptr;
           const std::vector<UserPair>* row_pairs_v = nullptr;
           const std::vector<double>* eff_lb = nullptr;   // null: model bounds
           const std::vector<double>* eff_ub = nullptr;
-          const HighsCallbackOutput* d = nullptr;        // null: no call data
+          const BeersCallbackOutput* d = nullptr;        // null: no call data
           HeuristicCallPoint cp = HeuristicCallPoint::kRoot;
           int depth = 0;
           double cap = 0.0;          // own wall cap, seconds from t0
@@ -4030,19 +4030,19 @@ namespace beers
           bool has_valid_bounds() const override { return eff_lb != nullptr; }
           double col_lower(int j) const override
           {
-            if (j < 0 || j >= n_kkt) return -kHighsInf;
+            if (j < 0 || j >= n_kkt) return -kBeersInf;
             return eff_lb ? (*eff_lb)[j] : model->getLp().col_lower_[j];
           }
           double col_upper(int j) const override
           {
-            if (j < 0 || j >= n_kkt) return kHighsInf;
+            if (j < 0 || j >= n_kkt) return kBeersInf;
             return eff_ub ? (*eff_ub)[j] : model->getLp().col_upper_[j];
           }
           bool is_integer(int j) const override
           {
-            const HighsLp& lp = model->getLp();
+            const BeersLp& lp = model->getLp();
             return j >= 0 && j < int(lp.integrality_.size())
-              && lp.integrality_[j] != HighsVarType::kContinuous;
+              && lp.integrality_[j] != BeersVarType::kContinuous;
           }
           double elapsed() const
           {
@@ -4090,7 +4090,7 @@ namespace beers
         // kUser candidate for the round's inject_best.  NODE mode: every
         // submission is certified at once; the best accepted point is kept
         // ARMED (the callback buffer holds one point, and a rejected offer
-        // disarms whatever was armed -- see HighsCallbackInput::trySolution)
+        // disarms whatever was armed -- see BeersCallbackInput::trySolution)
         // by re-offering it after a rejection.
         class UserHeurSink final : public BilevelCandidateSink
         {
@@ -4098,7 +4098,7 @@ namespace beers
           using HeurCandidate = KktHeuristics::HeurCandidate;
 
           UserHeurSink(KktHeuristics& h, const HeuristicManager::UserHeuristic& u,
-                       const UserHeurContext& ctx, HighsCallbackInput* in,
+                       const UserHeurContext& ctx, BeersCallbackInput* in,
                        std::vector<HeurCandidate>* buffer)
             : h_(h), u_(u), ctx_(ctx), in_(in), buffer_(buffer)
           {
@@ -4273,7 +4273,7 @@ namespace beers
                 // the rejection disarmed the buffer: restore the best point
                 in_->user_solution_source = armed_src_;
                 in_->user_solution_letter = armed_letter_;
-                in_->trySolution(HighsInt(armed_.size()), armed_.data());
+                in_->trySolution(BeersInt(armed_.size()), armed_.data());
                 ++tries;
               }
             if (ctx_.det)
@@ -4298,7 +4298,7 @@ namespace beers
           KktHeuristics& h_;
           const HeuristicManager::UserHeuristic& u_;
           const UserHeurContext& ctx_;
-          HighsCallbackInput* in_;
+          BeersCallbackInput* in_;
           std::vector<HeurCandidate>* buffer_;
           std::string reason_;
           bool found_ = false;
@@ -4316,7 +4316,7 @@ namespace beers
       double
       KktHeuristics::user_cert_floor() const
       {
-        const HighsLp& klp = r_.model_.getLp();
+        const BeersLp& klp = r_.model_.getLp();
         return kUserCertFixedTicks
           + double(klp.a_matrix_.numNz() + klp.num_col_ + klp.num_row_);
       }
@@ -4324,10 +4324,10 @@ namespace beers
       double
       KktHeuristics::user_value_limit() const
       {
-        double inf = kHighsInf;
+        double inf = kBeersInf;
         if (r_.model_.getOptionValue("infinite_bound", inf)
-            != HighsStatus::kOk || !(inf > 0.0))
-          inf = kHighsInf;
+            != BeersStatus::kOk || !(inf > 0.0))
+          inf = kBeersInf;
         return inf;
       }
 
@@ -4348,7 +4348,7 @@ namespace beers
           return false;
         if (!m.user_dual_lp_)
           {
-            HighsLp lp = r_.model_.getLp();
+            BeersLp lp = r_.model_.getLp();
             lp.integrality_.clear();
             lp.bilevel_.pairs.clear();
             lp.bilevel_.row_pairs.clear();
@@ -4422,8 +4422,8 @@ namespace beers
           if (lb[j] > ub[j]) return false;   // fixed primal outside its box
         // A refused update leaves the LP at the PREVIOUS request's bounds:
         // solving it would hand back that earlier point as this one.
-        if (lp.highs().changeColsBounds(0, HighsInt(lb.size()) - 1, lb.data(),
-                                        ub.data()) != HighsStatus::kOk)
+        if (lp.beers().changeColsBounds(0, BeersInt(lb.size()) - 1, lb.data(),
+                                        ub.data()) != BeersStatus::kOk)
           return false;
         // budget: work units (det) with the built-ins' wall safety net, or
         // wall; both per solve
@@ -4463,7 +4463,7 @@ namespace beers
       KktHeuristics::Real
       KktHeuristics::kkt_objective(const RealVector& full) const
       {
-        const HighsLp& lp = r_.model_.getLp();
+        const BeersLp& lp = r_.model_.getLp();
         Real v = Real(lp.offset_);
         const Index n = std::min(Index(full.size()), Index(lp.col_cost_.size()));
         for (Index j = 0; j < n; ++j)
@@ -4473,7 +4473,7 @@ namespace beers
 
       FollowerResponse
       KktHeuristics::user_follower_response(const RealVector& x,
-                                            const HighsCallbackOutput* data_out,
+                                            const BeersCallbackOutput* data_out,
                                             Real wall_cap, bool tick_mode,
                                             Real* effort_used)
       {
@@ -4574,7 +4574,7 @@ namespace beers
       }
 
       void
-      KktHeuristics::user_solve_start(const HighsCallbackOutput* data_out)
+      KktHeuristics::user_solve_start(const BeersCallbackOutput* data_out)
       {
         r_.heur_.user_solve_started_ = true;
         for (UserHeuristic& u : r_.heur_.user_heuristics_)
@@ -4629,8 +4629,8 @@ namespace beers
       KktHeuristics::UserRunResult
       KktHeuristics::run_user_heuristic(UserHeuristic& u,
                                         HeuristicCallPoint call_point,
-                                        const HighsCallbackOutput* data_out,
-                                        HighsCallbackInput* data_in,
+                                        const BeersCallbackOutput* data_out,
+                                        BeersCallbackInput* data_in,
                                         std::vector<HeurCandidate>* buffer,
                                         Real cap_limit)
       {
@@ -4741,7 +4741,7 @@ namespace beers
                              [buffer](std::size_t a, std::size_t b)
                              { return (*buffer)[a].obj < (*buffer)[b].obj; });
             // BEERS_DETERMINISTIC: the stop is the certification's own WORK
-            // (the repair LP's ticks, HighsCallbackInput::
+            // (the repair LP's ticks, BeersCallbackInput::
             // user_solution_cert_ticks) against the call's deterministic
             // account, so which points get certified does not depend on
             // machine load; the -t deadline still stops it.  Otherwise the
@@ -4819,8 +4819,8 @@ namespace beers
       }
 
       bool
-      KktHeuristics::sepa_round_user(const HighsCallbackOutput* data_out,
-                                     HighsCallbackInput* data_in,
+      KktHeuristics::sepa_round_user(const BeersCallbackOutput* data_out,
+                                     BeersCallbackInput* data_in,
                                      std::vector<HeurCandidate>& cands)
       {
         HeuristicManager& m = r_.heur_;
@@ -4860,8 +4860,8 @@ namespace beers
       }
 
       void
-      KktHeuristics::user_run_node(const HighsCallbackOutput* data_out,
-                                   HighsCallbackInput* data_in)
+      KktHeuristics::user_run_node(const BeersCallbackOutput* data_out,
+                                   BeersCallbackInput* data_in)
       {
         // Its OWN scaffold, deliberately not node_heur_scaffold: that one
         // reads the shared node pool and feeds the dry streak, and a user
@@ -4935,13 +4935,13 @@ namespace beers
 
       void
       KktReformulation::HeurHookAdapter::runHeuristics(
-          HighsMipHeuristicCallPoint call_point,
-          const HighsCallbackOutput& data_out,
-          HighsCallbackInput& data_in)
+          BeersMipHeuristicCallPoint call_point,
+          const BeersCallbackOutput& data_out,
+          BeersCallbackInput& data_in)
       {
         // A heuristic failing must never propagate into the MIP search.
         // This is the ONLY frame between the handlers and
-        // HighsMipSolverData::queryExternalSolution: run_heuristics is a
+        // BeersMipSolverData::queryExternalSolution: run_heuristics is a
         // bare switch and the four handlers all do throwing work
         // (build_models, ensure_padm_problem, build_polish, allocations),
         // so without this an out-of-memory in a heuristic unwinds through
@@ -4956,7 +4956,7 @@ namespace beers
         // `if (!certifyUserSolution(data_in.user_solution)) return;` before
         // addIncumbent -- so even a half-written vector from a producer
         // that threw mid-setSolution is rejected there, not trusted.
-        // NB the arming itself carries no verdict: HighsCallbackInput::
+        // NB the arming itself carries no verdict: BeersCallbackInput::
         // setSolution sets user_has_solution unconditionally.  Do not add a
         // fast path that skips certification on the strength of this flag.
         try

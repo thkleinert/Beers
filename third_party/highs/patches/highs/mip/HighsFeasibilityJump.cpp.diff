@@ -1,14 +1,14 @@
 --- a/highs/mip/HighsFeasibilityJump.cpp
 +++ b/highs/mip/HighsFeasibilityJump.cpp
 @@ -10,6 +10,11 @@
- #include "util/HighsSparseMatrix.h"
+ #include "util/BeersSparseMatrix.h"
  
- HighsModelStatus HighsMipSolverData::feasibilityJump() {
+ BeersModelStatus BeersMipSolverData::feasibilityJump() {
 +  // Feasibility jump is blind to complementarity pairs: any point it finds
 +  // is rejected by addIncumbent, so the run is pure wasted time. Skip it.
 +  if (!mipsolver.model_->bilevel_.pairs.empty() ||
 +      !mipsolver.model_->bilevel_.row_pairs.empty())
-+    return HighsModelStatus::kNotset;
++    return BeersModelStatus::kNotset;
    // This is the (presolved) model being solved
-   const HighsLp* model = this->mipsolver.model_;
-   const HighsLogOptions& log_options = mipsolver.options_mip_->log_options;
+   const BeersLp* model = this->mipsolver.model_;
+   const BeersLogOptions& log_options = mipsolver.options_mip_->log_options;

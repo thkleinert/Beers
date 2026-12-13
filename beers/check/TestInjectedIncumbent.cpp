@@ -60,7 +60,7 @@
 #include <beers/core/solver.h>
 #include <beers/data/file_handling.hpp>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "TestUtil.hpp"
 #include "presets.h"
 
@@ -154,7 +154,7 @@ bool stopDue(Offer& offer) {
 }
 
 void callback(int type, const std::string& message,
-              const HighsCallbackOutput* out, HighsCallbackInput* in,
+              const BeersCallbackOutput* out, BeersCallbackInput* in,
               void* data) {
   Offer& offer = *static_cast<Offer*>(data);
   if (type == kCallbackLogging) {
@@ -327,13 +327,13 @@ int main(int argc, char** argv) {
   // that the build or the solve depends on changes.  The callback only reads the log lines
   // and offers the points, which the MIP core certifies like any user
   // point.
-  Highs& model = const_cast<Highs&>(problem.kkt_model());
-  check(model.setCallback(callback, &offer) == HighsStatus::kOk,
+  Beers& model = const_cast<Beers&>(problem.kkt_model());
+  check(model.setCallback(callback, &offer) == BeersStatus::kOk,
         "the callback is installed");
-  check(model.startCallback(kCallbackLogging) == HighsStatus::kOk &&
-            model.startCallback(kCallbackMipUserSolution) == HighsStatus::kOk &&
+  check(model.startCallback(kCallbackLogging) == BeersStatus::kOk &&
+            model.startCallback(kCallbackMipUserSolution) == BeersStatus::kOk &&
             ((offer.stop_count == 0 && offer.stop_lp_iterations == 0) ||
-             model.startCallback(kCallbackMipInterrupt) == HighsStatus::kOk),
+             model.startCallback(kCallbackMipInterrupt) == BeersStatus::kOk),
         "the callback is started");
 
   // The solve, its stdout (the -V lines) and stderr (the LP route report
@@ -354,11 +354,11 @@ int main(int argc, char** argv) {
   options.time_limit(kTimeLimit);
   options.threads(1);
   options.random_seed(seed);
-  options.add_highs_option("mip_max_nodes", node_limit);
+  options.add_beers_option("mip_max_nodes", node_limit);
   for (const auto& kv : preset_kv)
-    options.add_highs_option(kv.first, kv.second);
+    options.add_beers_option(kv.first, kv.second);
   for (const auto& kv : options_kv)
-    options.add_highs_option(kv.first, kv.second);
+    options.add_beers_option(kv.first, kv.second);
   solver.solve(options);
   unsetenv("BEERS_VERBOSE");
   std::fflush(stdout);
@@ -376,7 +376,7 @@ int main(int argc, char** argv) {
   const std::string out = buf.str();
 
   for (const auto& point : offer.points)
-    check(other_width || (HighsInt)point.size() == model.getNumCol(),
+    check(other_width || (BeersInt)point.size() == model.getNumCol(),
           "the solution file holds every column of the KKT model (" +
               std::to_string(point.size()) + " of " +
               std::to_string(model.getNumCol()) + ")");

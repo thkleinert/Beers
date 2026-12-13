@@ -26,7 +26,7 @@
 #include <cstdio>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/mip/SdRootAggregate.h"
 
 using namespace beers::mip;
@@ -44,40 +44,40 @@ const std::vector<double> kLower = {0.0, -1.0, 0.0, 0.0};
 const std::vector<double> kUpper = {4.0, 2.0, 3.0, 5.0};
 
 double solve(const std::vector<double>& cost, bool extended,
-             const std::vector<HighsInt>& inds, const std::vector<double>& vals,
-             double rhs, const std::vector<HighsInt>& base_index,
+             const std::vector<BeersInt>& inds, const std::vector<double>& vals,
+             double rhs, const std::vector<BeersInt>& base_index,
              const std::vector<double>& base_value, double base_const,
-             const std::vector<std::vector<HighsInt>>& fi,
+             const std::vector<std::vector<BeersInt>>& fi,
              const std::vector<std::vector<double>>& fv,
              const std::vector<double>& up, bool& optimal) {
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", false);
-  const HighsInt n = (HighsInt)kLower.size();
-  for (HighsInt j = 0; j < n; ++j)
+  const BeersInt n = (BeersInt)kLower.size();
+  for (BeersInt j = 0; j < n; ++j)
     h.addCol(cost[j], kLower[j], kUpper[j], 0, nullptr, nullptr);
   if (!extended) {
-    h.addRow(rhs, kHighsInf, (HighsInt)inds.size(), inds.data(), vals.data());
+    h.addRow(rhs, kBeersInf, (BeersInt)inds.size(), inds.data(), vals.data());
   } else {
-    const HighsInt nl = (HighsInt)up.size();
-    for (HighsInt p = 0; p < nl; ++p)
-      h.addCol(0.0, -kHighsInf, kHighsInf, 0, nullptr, nullptr);
-    std::vector<HighsInt> li(base_index);
+    const BeersInt nl = (BeersInt)up.size();
+    for (BeersInt p = 0; p < nl; ++p)
+      h.addCol(0.0, -kBeersInf, kBeersInf, 0, nullptr, nullptr);
+    std::vector<BeersInt> li(base_index);
     std::vector<double> lv(base_value);
-    for (HighsInt p = 0; p < nl; ++p) {
+    for (BeersInt p = 0; p < nl; ++p) {
       li.push_back(n + p);
       lv.push_back(1.0);
     }
-    h.addRow(-base_const, kHighsInf, (HighsInt)li.size(), li.data(), lv.data());
-    for (HighsInt p = 0; p < nl; ++p) {
-      std::vector<HighsInt> ri(fi[p]);
+    h.addRow(-base_const, kBeersInf, (BeersInt)li.size(), li.data(), lv.data());
+    for (BeersInt p = 0; p < nl; ++p) {
+      std::vector<BeersInt> ri(fi[p]);
       std::vector<double> rv(fv[p]);
       ri.push_back(n + p);
       rv.push_back(1.0);
-      h.addRow(-kHighsInf, up[p], (HighsInt)ri.size(), ri.data(), rv.data());
+      h.addRow(-kBeersInf, up[p], (BeersInt)ri.size(), ri.data(), rv.data());
     }
   }
   h.run();
-  optimal = h.getModelStatus() == HighsModelStatus::kOptimal;
+  optimal = h.getModelStatus() == BeersModelStatus::kOptimal;
   return h.getInfo().objective_function_value;
 }
 
@@ -85,25 +85,25 @@ double solve(const std::vector<double>& cost, bool extended,
 
 int main() {
   // base'w = 2 w0 - w1 + w3, base_const = -3 (lin_sd: base'w + z >= 3)
-  const std::vector<HighsInt> base_index = {0, 1, 3};
+  const std::vector<BeersInt> base_index = {0, 1, 3};
   const std::vector<double> base_value = {2.0, -1.0, 1.0};
   const double base_const = -3.0;
   // facet 1 (first McCormick shape):  z_1 - 1.5 w1 + 2 w2 <= 4
   // facet 2 (second McCormick shape): z_2 + w0 - 0.5 w3 <= -1
-  const std::vector<std::vector<HighsInt>> fi = {{1, 2}, {0, 3}};
+  const std::vector<std::vector<BeersInt>> fi = {{1, 2}, {0, 3}};
   const std::vector<std::vector<double>> fv = {{-1.5, 2.0}, {1.0, -0.5}};
   const std::vector<double> up = {4.0, -1.0};
 
-  std::vector<HighsInt> inds;
+  std::vector<BeersInt> inds;
   std::vector<double> vals;
   double rhs = 0.0;
-  const std::vector<double> free_lo(4, -kHighsInf), free_up(4, kHighsInf);
+  const std::vector<double> free_lo(4, -kBeersInf), free_up(4, kBeersInf);
   const bool built =
       sdSingleFacetProjection(base_index, base_value, base_const, fi, fv, up,
                               free_lo, free_up, inds, vals, rhs);
   check(built, "projection row built");
   // expected: (2-1) w0 + (-1+1.5) w1 - 2 w2 + (1+0.5) w3 >= 3 - 4 + 1 = 0
-  const std::vector<HighsInt> want_i = {0, 1, 2, 3};
+  const std::vector<BeersInt> want_i = {0, 1, 2, 3};
   const std::vector<double> want_v = {1.0, 0.5, -2.0, 1.5};
   bool coef_ok = inds == want_i && vals.size() == want_v.size();
   for (size_t k = 0; coef_ok && k < vals.size(); ++k)

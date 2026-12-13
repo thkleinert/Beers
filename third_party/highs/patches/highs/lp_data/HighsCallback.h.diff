@@ -21,13 +21,13 @@
 +
 +// fork addition: solver-driven external heuristics
 +// (beers/mip/MipHeuristicHook.h)
-+class HighsMipHeuristicHook;
++class BeersMipHeuristicHook;
  
  /**
   * Struct to handle callback output data
 @@ -37,6 +52,13 @@
-   Highs* highs = nullptr;
-   HighsLogType log_type;
+   Beers* beers = nullptr;
+   BeersLogType log_type;
    double running_time;
 +  // Deterministic stand-in for running_time: cumulative simplex work
 +  // (see HEkk::cumulative_synthetic_tick_).  Unlike running_time this is
@@ -36,9 +36,9 @@
 +  // In the MIP solver it is the work of the master's joint LP; the node work
 +  // of a node relaxation without a joint LP (beers/node) is not included.
 +  double synthetic_ticks = 0.0;
-   HighsInt simplex_iteration_count;
-   HighsInt ipm_iteration_count;
-   HighsInt pdlp_iteration_count;
+   BeersInt simplex_iteration_count;
+   BeersInt ipm_iteration_count;
+   BeersInt pdlp_iteration_count;
 @@ -47,6 +69,25 @@
    double mip_dual_bound;
    double mip_gap;
@@ -56,15 +56,15 @@
 +  // Fork addition, C++ side only (ignored by the C conversion, like
 +  // mip_solution_alt): the EFFECTIVE box of every ORIGINAL column -- the
 +  // presolved model's bounds mapped back to original space and intersected
-+  // with the original bounds (HighsMipSolverData::computeEffectiveOrigBounds,
++  // with the original bounds (BeersMipSolverData::computeEffectiveOrigBounds,
 +  // which states when they are valid).  Published to the heuristic hook
 +  // only; null whenever no such box is available, in which case consumers
 +  // keep the original model's bounds.
 +  const std::vector<double>* effective_col_lower = nullptr;
 +  const std::vector<double>* effective_col_upper = nullptr;
-   HighsInt cutpool_num_col;
-   HighsInt cutpool_num_cut;
-   std::vector<HighsInt> cutpool_start;
+   BeersInt cutpool_num_col;
+   BeersInt cutpool_num_cut;
+   std::vector<BeersInt> cutpool_start;
 @@ -55,6 +96,9 @@
    std::vector<double> cutpool_lower;
    std::vector<double> cutpool_upper;
@@ -73,10 +73,10 @@
 +  // the node whose LP point the Dive origin publishes; 0 at the root origins.
 +  int64_t mip_node_depth = 0;
  
-   operator HighsCallbackDataOut() const;
+   operator BeersCallbackDataOut() const;
  };
 @@ -63,12 +107,57 @@
-   Highs* highs = nullptr;
+   Beers* beers = nullptr;
    bool user_interrupt = false;
    bool user_has_solution = false;
 +  // Set by a callback that wrote its own block to the log (e.g. the bilevel
@@ -114,9 +114,9 @@
 +  UserSolutionCertifier user_solution_certifier = nullptr;
 +  void* user_solution_certifier_data = nullptr;
  
-   HighsStatus setSolution(HighsInt num_entries, const double* value);
+   BeersStatus setSolution(BeersInt num_entries, const double* value);
  
-   HighsStatus setSolution(HighsInt num_entries, const HighsInt* index,
+   BeersStatus setSolution(BeersInt num_entries, const BeersInt* index,
                            const double* value);
 +
 +  // Record the point AND return the solver's real verdict on it: true means
@@ -129,20 +129,20 @@
 +  // (addIncumbent) still runs afterwards and may decline a certified point
 +  // for not improving.  With no certifier installed this degrades to
 +  // setSolution's "recorded" semantics.
-+  bool trySolution(HighsInt num_entries, const double* value);
++  bool trySolution(BeersInt num_entries, const double* value);
  
-   HighsStatus repairSolution();
+   BeersStatus repairSolution();
  
 @@ -91,6 +180,12 @@
-   HighsCallbackFunctionType user_callback = nullptr;
-   HighsCCallbackType c_callback = nullptr;
+   BeersCallbackFunctionType user_callback = nullptr;
+   BeersCCallbackType c_callback = nullptr;
    void* user_callback_data = nullptr;
 +  // Fork addition: solver-driven external heuristics.  Installed through
-+  // Highs::setMipHeuristicHook, invoked by the MIP core at the native
++  // Beers::setMipHeuristicHook, invoked by the MIP core at the native
 +  // heuristic call points (see beers/mip/MipHeuristicHook.h).  NOT owned
 +  // here, and deliberately NOT reset by clear(): clear() runs inside
 +  // setCallback, which an installer may never call.
-+  HighsMipHeuristicHook* mip_heuristic_hook = nullptr;
-   Highs* highs = nullptr;
++  BeersMipHeuristicHook* mip_heuristic_hook = nullptr;
+   Beers* beers = nullptr;
    std::vector<bool> active;
-   HighsCallbackOutput data_out;
+   BeersCallbackOutput data_out;

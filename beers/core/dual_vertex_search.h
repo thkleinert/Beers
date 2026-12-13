@@ -38,7 +38,7 @@
 #include <string>
 #include <vector>
 
-#include <Highs.h>
+#include <Beers.h>
 
 #include "beers/lp_iface/BeersObjectLp.h"
 
@@ -128,7 +128,7 @@ namespace beers
       // plp_, dlp_ and elp_ from instead of src's own column bounds.  They
       // are model_ bounds intersected with the presolved boxes, so already
       // never looser than src; used verbatim.
-      DualVertexSearch(const Highs& src, int first_dual, int n_dual,
+      DualVertexSearch(const Beers& src, int first_dual, int n_dual,
                        const std::vector<double>* col_lb = nullptr,
                        const std::vector<double>* col_ub = nullptr);
 
@@ -164,7 +164,7 @@ namespace beers
         bool at_upper = false;
         double bound = 0.0;
       };
-      bool build(const Highs& src, const std::vector<double>* col_lb,
+      bool build(const Beers& src, const std::vector<double>* col_lb,
                  const std::vector<double>* col_ub);
       // Effort accounting.  wall(): since run start; effort(): budget
       // units spent (det: work_/tps_, else wall()).  run_lp() sets the
@@ -225,7 +225,7 @@ namespace beers
       std::unique_ptr<BeersObjectLp> dlp_;  // D: dual cols x dual-only rows
       // The KKT model the search was built from: its options decide which
       // solver the walk's LPs get (aux_lp: make_aux_lp with a host).
-      const Highs* host_ = nullptr;
+      const Beers* host_ = nullptr;
       std::vector<int> drow_src_;           // D row -> src row
       // dual state (local indices)
       std::vector<double> lam_;

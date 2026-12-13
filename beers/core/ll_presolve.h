@@ -657,7 +657,7 @@ namespace beers
       // shared per-row interval-activity scan: finite-part sums plus per-side
       // infinity counters.  fbbt_fixpoint needs the counters for its
       // single-inf residual trick; row_activity saturates them back to +-inf.
-      // HiGHS stores an infinite bound as +-kHighsInf (1e30), but the FBBT
+      // HiGHS stores an infinite bound as +-kBeersInf (1e30), but the FBBT
       // machinery below detects infinity with `== +-numeric_limits::infinity()`
       // and saturates to it.  Seeds therefore have to be normalized on the way
       // in, or the infinity COUNTERS never fire: n_lo_inf/n_hi_inf stay 0, the

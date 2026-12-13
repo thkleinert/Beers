@@ -13,7 +13,7 @@
 +  /// square-and-multiply loop consumes the exponent's bits in reverse -- so the
 +  /// table has to be filled by calling this function, not by any recurrence in
 +  /// the index.)
-+  static u64 sparse_index_pow(HighsInt index) {
++  static u64 sparse_index_pow(BeersInt index) {
 +    return modexp_M61(c[index & 63] & M61(),
 +                      (static_cast<u64>(index) >> 6) + 1);
 +  }
@@ -29,7 +29,7 @@
 +    assert(hash < M61());
 +  }
 +
-   static void sparse_combine(u64& hash, HighsInt index, u64 value) {
+   static void sparse_combine(u64& hash, BeersInt index, u64 value) {
      // we take each value of the sparse hash as coefficient for a polynomial
      // of the finite field modulo the mersenne prime 2^61-1 where the monomial
 @@ -391,31 +416,6 @@
@@ -42,7 +42,7 @@
 -    hash = static_cast<u32>(result);
 -  }
 -
--  static void sparse_inverse_combine32(u32& hash, HighsInt index, u64 value) {
+-  static void sparse_inverse_combine32(u32& hash, BeersInt index, u64 value) {
 -    // same hash algorithm as sparse_combine(), but for updating a hash value to
 -    // the state before it was changed with a call to sparse_combine(). This is
 -    // easily possible as the hash value just uses finite field arithmetic. We

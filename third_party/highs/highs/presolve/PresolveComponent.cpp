@@ -13,21 +13,21 @@
 
 #include "presolve/HPresolve.h"
 
-HighsStatus PresolveComponent::init(const HighsLp& lp, HighsTimer& timer,
+BeersStatus PresolveComponent::init(const BeersLp& lp, BeersTimer& timer,
                                     bool mip) {
   data_.postSolveStack.initializeIndexMaps(lp.num_row_, lp.num_col_);
   data_.reduced_lp_ = lp;
   this->timer = &timer;
-  return HighsStatus::kOk;
+  return BeersStatus::kOk;
 }
 
-HighsPresolveStatus PresolveComponent::run() {
+BeersPresolveStatus PresolveComponent::run() {
   presolve::HPresolve presolve;
   // an out-of-memory return books no edits of a previous run
   matrix_edits = 0;
   if (!presolve.okSetInput(data_.reduced_lp_, *options_,
                            options_->presolve_reduction_limit, timer)) {
-    presolve_status_ = HighsPresolveStatus::kOutOfMemory;
+    presolve_status_ = BeersPresolveStatus::kOutOfMemory;
     return presolve_status_;
   }
 

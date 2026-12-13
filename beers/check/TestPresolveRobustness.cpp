@@ -14,46 +14,46 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "TestUtil.hpp"
 
 namespace {
 
-const double kInf = kHighsInf;
+const double kInf = kBeersInf;
 
-void passLp(Highs& highs, const HighsLp& lp) {
-  if (highs.passModel(lp) != HighsStatus::kOk)
+void passLp(Beers& beers, const BeersLp& lp) {
+  if (beers.passModel(lp) != BeersStatus::kOk)
     beers_test::check(false, "pass model " + lp.model_name_);
 }
 
-using Setup = std::function<void(Highs&)>;
-using Verdict = std::function<bool(Highs&)>;
+using Setup = std::function<void(Beers&)>;
+using Verdict = std::function<bool(Beers&)>;
 
 void runCase(const std::string& name, const Setup& setup,
              const std::vector<std::string>& presolve, const Verdict& verdict) {
   for (const char* simplex : {"highs", "beers-lp"}) {
     for (const std::string& p : presolve) {
-      Highs highs;
-      highs.setOptionValue("output_flag", false);
-      highs.setOptionValue("bilevel_simplex_solver", std::string(simplex));
-      setup(highs);
-      highs.setOptionValue("presolve", p);
-      const HighsStatus run_status = highs.run();
+      Beers beers;
+      beers.setOptionValue("output_flag", false);
+      beers.setOptionValue("bilevel_simplex_solver", std::string(simplex));
+      setup(beers);
+      beers.setOptionValue("presolve", p);
+      const BeersStatus run_status = beers.run();
       std::printf("%s %s presolve %s: run %d, %s, objective %.9g\n",
                   name.c_str(), simplex, p.c_str(), int(run_status),
-                  highs.modelStatusToString(highs.getModelStatus()).c_str(),
-                  highs.getInfo().objective_function_value);
-      beers_test::check(run_status != HighsStatus::kError && verdict(highs),
+                  beers.modelStatusToString(beers.getModelStatus()).c_str(),
+                  beers.getInfo().objective_function_value);
+      beers_test::check(run_status != BeersStatus::kError && verdict(beers),
                         name + " with " + simplex + ", presolve " + p);
-      highs.resetGlobalScheduler(true);
+      beers.resetGlobalScheduler(true);
     }
   }
 }
 
 Verdict optimal(double optimum) {
-  return [optimum](Highs& h) {
+  return [optimum](Beers& h) {
     const double obj = h.getInfo().objective_function_value;
-    return h.getModelStatus() == HighsModelStatus::kOptimal &&
+    return h.getModelStatus() == BeersModelStatus::kOptimal &&
            std::fabs(obj - optimum) <= 1e-6 * std::max(1.0, std::fabs(optimum));
   };
 }
@@ -65,7 +65,7 @@ int main() {
   // after a column of the row changed). That change is not ported; the
   // model presolves to empty without it here.
   {
-    HighsLp lp;
+    BeersLp lp;
     lp.model_name_ = "issue-3140";
     lp.num_col_ = 9;
     lp.num_row_ = 5;
@@ -78,14 +78,14 @@ int main() {
     lp.a_matrix_.start_ = {0, 2, 3, 3, 5, 7, 9, 11, 13, 15};
     lp.a_matrix_.index_ = {1, 2, 0, 0, 3, 3, 4, 0, 3, 2, 3, 2, 4, 0, 1};
     lp.a_matrix_.value_ = {-3, -2, 1, 2, 1, -3, 2, 1, -3, -1, 1, 1, 3, -3, -2};
-    Highs h;
+    Beers h;
     h.setOptionValue("output_flag", false);
     passLp(h, lp);
     h.presolve();
     std::printf("issue-3140 presolve status: %s\n",
                 h.presolveStatusToString(h.getModelPresolveStatus()).c_str());
     beers_test::check(
-        h.getModelPresolveStatus() == HighsPresolveStatus::kReducedToEmpty,
+        h.getModelPresolveStatus() == BeersPresolveStatus::kReducedToEmpty,
         "issue-3140 presolves to empty");
     h.resetGlobalScheduler(true);
   }
@@ -94,8 +94,8 @@ int main() {
   // without a postsolve record.
   runCase(
       "pr-3261",
-      [](Highs& h) {
-        HighsLp lp;
+      [](Beers& h) {
+        BeersLp lp;
         lp.model_name_ = "pr-3261";
         lp.num_col_ = 2;
         lp.num_row_ = 1;
@@ -108,8 +108,8 @@ int main() {
         lp.a_matrix_.start_ = {0, 1, 2};
         lp.a_matrix_.index_ = {0, 0};
         lp.a_matrix_.value_ = {2, 2};
-        lp.integrality_ = {HighsVarType::kInteger,
-                           HighsVarType::kSemiContinuous};
+        lp.integrality_ = {BeersVarType::kInteger,
+                           BeersVarType::kSemiContinuous};
         passLp(h, lp);
       },
       {"on"}, optimal(7.0));
@@ -118,8 +118,8 @@ int main() {
   // equation hid the unboundedness of this LP (ray x0 = x1 = t, x2 = 0).
   runCase(
       "dual-bound-relaxation-unbounded",
-      [](Highs& h) {
-        HighsLp lp;
+      [](Beers& h) {
+        BeersLp lp;
         lp.model_name_ = "dual-bound-relaxation-unbounded";
         lp.num_col_ = 3;
         lp.num_row_ = 2;
@@ -135,8 +135,8 @@ int main() {
         passLp(h, lp);
       },
       {"on"},
-      [](Highs& h) {
-        return h.getModelStatus() == HighsModelStatus::kUnbounded;
+      [](Beers& h) {
+        return h.getModelStatus() == BeersModelStatus::kUnbounded;
       });
 
   // #3385: rows with an infinite side were taken for implied equations.
@@ -144,8 +144,8 @@ int main() {
   // without the fix.
   runCase(
       "implied-equation-unbounded",
-      [](Highs& h) {
-        HighsLp lp;
+      [](Beers& h) {
+        BeersLp lp;
         lp.model_name_ = "implied-equation-unbounded";
         lp.num_col_ = 8;
         lp.num_row_ = 2;
@@ -155,10 +155,10 @@ int main() {
         lp.row_lower_ = {-19, -1};
         lp.row_upper_ = {kInf, kInf};
         lp.integrality_ = {
-            HighsVarType::kInteger,        HighsVarType::kInteger,
-            HighsVarType::kInteger,        HighsVarType::kInteger,
-            HighsVarType::kSemiContinuous, HighsVarType::kInteger,
-            HighsVarType::kInteger,        HighsVarType::kContinuous};
+            BeersVarType::kInteger,        BeersVarType::kInteger,
+            BeersVarType::kInteger,        BeersVarType::kInteger,
+            BeersVarType::kSemiContinuous, BeersVarType::kInteger,
+            BeersVarType::kInteger,        BeersVarType::kContinuous};
         lp.a_matrix_.format_ = MatrixFormat::kColwise;
         lp.a_matrix_.start_ = {0, 1, 2, 3, 4, 6, 8, 9, 11};
         lp.a_matrix_.index_ = {0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1};
@@ -166,16 +166,16 @@ int main() {
         passLp(h, lp);
       },
       {"off", "on"},
-      [](Highs& h) {
-        return h.getModelStatus() == HighsModelStatus::kUnbounded ||
-               h.getModelStatus() == HighsModelStatus::kUnboundedOrInfeasible;
+      [](Beers& h) {
+        return h.getModelStatus() == BeersModelStatus::kUnbounded ||
+               h.getModelStatus() == BeersModelStatus::kUnboundedOrInfeasible;
       });
 
   // #3392: row presolve did not see that a free singleton column forces a
   // positive dual on a row without a lower side (upstream issue 3391).
   // The fork's presolve reaches the same status without the fix.
   {
-    HighsLp lp;
+    BeersLp lp;
     lp.model_name_ = "issue-3391";
     lp.num_col_ = 3;
     lp.num_row_ = 2;
@@ -187,7 +187,7 @@ int main() {
     lp.a_matrix_.start_ = {0, 2, 3, 5};
     lp.a_matrix_.index_ = {0, 1, 1, 0, 1};
     lp.a_matrix_.value_ = {-1, -1, 1, -1, -2};
-    Highs h;
+    Beers h;
     h.setOptionValue("output_flag", false);
     h.setOptionValue("solver", "ipm");
     h.setOptionValue("run_crossover", "off");
@@ -195,7 +195,7 @@ int main() {
     h.run();
     std::printf("issue-3391: %s\n",
                 h.modelStatusToString(h.getModelStatus()).c_str());
-    beers_test::check(h.getModelStatus() == HighsModelStatus::kUnbounded,
+    beers_test::check(h.getModelStatus() == BeersModelStatus::kUnbounded,
                       "issue-3391 is unbounded");
     h.resetGlobalScheduler(true);
   }
@@ -206,8 +206,8 @@ int main() {
   // fix too.
   runCase(
       "dominated-cols-container-overflow",
-      [](Highs& h) {
-        if (h.readModel(BEERS_DOMINATED_COLS_MPS) != HighsStatus::kOk)
+      [](Beers& h) {
+        if (h.readModel(BEERS_DOMINATED_COLS_MPS) != BeersStatus::kOk)
           beers_test::check(false, "read dominated-cols-container-overflow");
       },
       {"on"}, optimal(2.0));
@@ -217,8 +217,8 @@ int main() {
   // undefined behaviour has no visible effect in a release build.
   runCase(
       "doubleton-equations-reinserted-row",
-      [](Highs& h) {
-        HighsLp lp;
+      [](Beers& h) {
+        BeersLp lp;
         lp.model_name_ = "doubleton-equations-reinserted-row";
         lp.num_col_ = 3;
         lp.num_row_ = 1;
@@ -231,10 +231,10 @@ int main() {
         lp.a_matrix_.start_ = {0, 1, 2, 3};
         lp.a_matrix_.index_ = {0, 0, 0};
         lp.a_matrix_.value_ = {2, -5, 5};
-        lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kInteger,
-                           HighsVarType::kInteger};
+        lp.integrality_ = {BeersVarType::kInteger, BeersVarType::kInteger,
+                           BeersVarType::kInteger};
         h.setOptionValue("presolve_rule_off",
-                         HighsInt{(1 << kPresolveRuleForcingRow) |
+                         BeersInt{(1 << kPresolveRuleForcingRow) |
                                   (1 << kPresolveRuleDoubletonEquation)});
         passLp(h, lp);
       },
@@ -245,8 +245,8 @@ int main() {
   // bound (upstream issue 3565). Only builds with assertions abort.
   runCase(
       "issue-3565",
-      [](Highs& h) {
-        HighsLp lp;
+      [](Beers& h) {
+        BeersLp lp;
         lp.model_name_ = "issue-3565";
         lp.num_col_ = 3;
         lp.num_row_ = 1;
@@ -262,21 +262,21 @@ int main() {
         passLp(h, lp);
       },
       {"on"},
-      [](Highs& h) {
-        return h.getModelStatus() == HighsModelStatus::kOptimal;
+      [](Beers& h) {
+        return h.getModelStatus() == BeersModelStatus::kOptimal;
       });
 
   // #3367: upstream issue 3359 (parallel rows on a larger model) must run;
   // it also runs without the fix here.
   runCase(
       "issue-3359",
-      [](Highs& h) {
-        if (h.readModel(BEERS_ISSUE3359_MPS) != HighsStatus::kOk)
+      [](Beers& h) {
+        if (h.readModel(BEERS_ISSUE3359_MPS) != BeersStatus::kOk)
           beers_test::check(false, "read 3359.mps");
       },
       {"on"},
-      [](Highs& h) {
-        return h.getModelStatus() != HighsModelStatus::kSolveError;
+      [](Beers& h) {
+        return h.getModelStatus() != BeersModelStatus::kSolveError;
       });
 
   return beers_test::failures ? 1 : 0;

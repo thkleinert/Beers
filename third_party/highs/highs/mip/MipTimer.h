@@ -114,7 +114,7 @@ enum iClockMip : int {
   kToMipClock = kLastMipClock + 1
 };
 
-const HighsInt kNumThreadMipClock = kLastMipClock;
+const BeersInt kNumThreadMipClock = kLastMipClock;
 
 const double tolerance_percent_report = 0.1;
 

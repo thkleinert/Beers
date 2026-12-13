@@ -50,8 +50,8 @@ namespace beers
       //@{
       /// The solver object the block is built in.  Only before the block
       /// moves onto its LP (the model builders and checks).
-      Highs& model();
-      const Highs& model() const;
+      Beers& model();
+      const Beers& model() const;
       /// The block is on its LP (after its first solve as a continuous
       /// linear block).
       bool on_block_lp() const { return bool(lp_); }
@@ -172,7 +172,7 @@ namespace beers
                  double wall_secs, bool clamped, double tick_clamp,
                  double engine_max_step = 0.0) const;
 
-      Highs model_;
+      Beers model_;
       std::unique_ptr<BeersObjectLp> lp_;
       LpSettings lp_settings_;       //< of lp_: thread policy, method, output
       bool mip_ = false;

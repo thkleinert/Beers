@@ -8,7 +8,7 @@
 
 #include "io/HMpsFF.h"
 
-#include "lp_data/HighsModelUtils.h"
+#include "lp_data/BeersModelUtils.h"
 
 #ifdef ZLIB_FOUND
 #include "../extern/zstr/zstr.hpp"
@@ -19,28 +19,28 @@ namespace free_format_parser {
 const bool kNoClockCalls = false;
 
 FreeFormatParserReturnCode HMpsFF::loadProblem(
-    const HighsLogOptions& log_options, const std::string filename,
-    HighsModel& model) {
+    const BeersLogOptions& log_options, const std::string filename,
+    BeersModel& model) {
   // Keep track of any warnings that are issued so that
-  // Highs::readModel can return HighsStatus::kWarning
+  // Beers::readModel can return BeersStatus::kWarning
   warning_issued_ = false;
-  HighsLp& lp = model.lp_;
-  HighsHessian& hessian = model.hessian_;
+  BeersLp& lp = model.lp_;
+  BeersHessian& hessian = model.hessian_;
   FreeFormatParserReturnCode result = parse(log_options, filename);
   if (result != FreeFormatParserReturnCode::kSuccess) return result;
 
   if (!qrows_entries.empty()) {
-    highsLogUser(log_options, HighsLogType::kError,
+    beersLogUser(log_options, BeersLogType::kError,
                  "Quadratic rows not supported by HiGHS\n");
     return FreeFormatParserReturnCode::kParserError;
   }
   if (!sos_entries.empty()) {
-    highsLogUser(log_options, HighsLogType::kError,
+    beersLogUser(log_options, BeersLogType::kError,
                  "SOS not supported by HiGHS\n");
     return FreeFormatParserReturnCode::kParserError;
   }
   if (!cone_entries.empty()) {
-    highsLogUser(log_options, HighsLogType::kError,
+    beersLogUser(log_options, BeersLogType::kError,
                  "Cones not supported by HiGHS\n");
     return FreeFormatParserReturnCode::kParserError;
   }
@@ -62,7 +62,7 @@ FreeFormatParserReturnCode HMpsFF::loadProblem(
   // occurrence
   if (has_duplicate_row_name_) {
     warning_issued_ = true;
-    highsLogUser(log_options, HighsLogType::kWarning,
+    beersLogUser(log_options, BeersLogType::kWarning,
                  "Linear constraints %d and %d have the same name \"%s\"\n",
                  (int)duplicate_row_name_index0_,
                  (int)duplicate_row_name_index1_, duplicate_row_name_.c_str());
@@ -70,7 +70,7 @@ FreeFormatParserReturnCode HMpsFF::loadProblem(
   }
   if (has_duplicate_col_name_) {
     warning_issued_ = true;
-    highsLogUser(log_options, HighsLogType::kWarning,
+    beersLogUser(log_options, BeersLogType::kWarning,
                  "Variables %d and %d have the same name \"%s\"\n",
                  (int)duplicate_col_name_index0_,
                  (int)duplicate_col_name_index1_, duplicate_col_name_.c_str());
@@ -78,7 +78,7 @@ FreeFormatParserReturnCode HMpsFF::loadProblem(
   }
   col_cost.assign(num_col, 0);
   for (auto i : coeffobj) col_cost[i.first] = i.second;
-  HighsInt status = fillMatrix(log_options);
+  BeersInt status = fillMatrix(log_options);
   if (status) return FreeFormatParserReturnCode::kParserError;
   status = fillHessian(log_options);
   if (status) return FreeFormatParserReturnCode::kParserError;
@@ -109,7 +109,7 @@ FreeFormatParserReturnCode HMpsFF::loadProblem(
   // Only set up lp.integrality_ if non-continuous
   bool is_mip = false;
   for (const auto& var_type : col_integrality) {
-    if (var_type != HighsVarType::kContinuous) {
+    if (var_type != BeersVarType::kContinuous) {
       is_mip = true;
       break;
     }
@@ -132,7 +132,7 @@ FreeFormatParserReturnCode HMpsFF::loadProblem(
   return FreeFormatParserReturnCode::kSuccess;
 }
 
-HighsInt HMpsFF::fillMatrix(const HighsLogOptions& log_options) {
+BeersInt HMpsFF::fillMatrix(const BeersLogOptions& log_options) {
   size_t num_entries = entries.size();
   if (num_entries != static_cast<size_t>(num_nz)) return 1;
 
@@ -142,30 +142,30 @@ HighsInt HMpsFF::fillMatrix(const HighsLogOptions& log_options) {
   // Nothing to do if there are no entries in the matrix
   if (!num_entries) return 0;
 
-  HighsInt newColIndex = std::get<0>(entries.at(0));
+  BeersInt newColIndex = std::get<0>(entries.at(0));
 
-  for (HighsInt k = 0; k < num_nz; k++) {
+  for (BeersInt k = 0; k < num_nz; k++) {
     a_value.at(k) = std::get<2>(entries.at(k));
     a_index.at(k) = std::get<1>(entries.at(k));
 
     if (std::get<0>(entries.at(k)) != newColIndex) {
-      HighsInt nEmptyCols = std::get<0>(entries.at(k)) - newColIndex;
+      BeersInt nEmptyCols = std::get<0>(entries.at(k)) - newColIndex;
       newColIndex = std::get<0>(entries.at(k));
       if (newColIndex >= num_col) return 1;
 
       a_start.at(newColIndex) = k;
-      for (HighsInt i = 1; i < nEmptyCols; i++) {
+      for (BeersInt i = 1; i < nEmptyCols; i++) {
         a_start.at(newColIndex - i) = k;
       }
     }
   }
 
-  for (HighsInt col = newColIndex + 1; col <= num_col; col++)
+  for (BeersInt col = newColIndex + 1; col <= num_col; col++)
     a_start[col] = num_nz;
 
-  for (HighsInt i = 0; i < num_col; i++) {
+  for (BeersInt i = 0; i < num_col; i++) {
     if (a_start[i] > a_start[i + 1]) {
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "Non-monotonic starts in MPS file reader\n");
       return 1;
     }
@@ -174,7 +174,7 @@ HighsInt HMpsFF::fillMatrix(const HighsLogOptions& log_options) {
   return 0;
 }
 
-HighsInt HMpsFF::fillHessian(const HighsLogOptions& log_options) {
+BeersInt HMpsFF::fillHessian(const BeersLogOptions& log_options) {
   size_t num_entries = q_entries.size();
   if (!num_entries) {
     q_dim = 0;
@@ -190,22 +190,22 @@ HighsInt HMpsFF::fillHessian(const HighsLogOptions& log_options) {
   // Use q_length to determine the number of entries in each column,
   // and then as workspace to point to the next entry to be filled in
   // each column
-  std::vector<HighsInt> q_length;
+  std::vector<BeersInt> q_length;
   q_length.assign(q_dim, 0);
 
   for (size_t iEl = 0; iEl < num_entries; iEl++) {
-    HighsInt iCol = std::get<1>(q_entries[iEl]);
+    BeersInt iCol = std::get<1>(q_entries[iEl]);
     q_length[iCol]++;
   }
   q_start[0] = 0;
-  for (HighsInt iCol = 0; iCol < num_col; iCol++) {
+  for (BeersInt iCol = 0; iCol < num_col; iCol++) {
     q_start[iCol + 1] = q_start[iCol] + q_length[iCol];
     q_length[iCol] = q_start[iCol];
   }
 
   for (size_t iEl = 0; iEl < num_entries; iEl++) {
-    HighsInt iRow = std::get<0>(q_entries[iEl]);
-    HighsInt iCol = std::get<1>(q_entries[iEl]);
+    BeersInt iRow = std::get<0>(q_entries[iEl]);
+    BeersInt iCol = std::get<1>(q_entries[iEl]);
     double value = std::get<2>(q_entries[iEl]);
     q_index[q_length[iCol]] = iRow;
     q_value[q_length[iCol]] = value;
@@ -222,7 +222,7 @@ bool HMpsFF::timeout() {
   // the first. The time limit can therefore be overrun by the time
   // taken to read kTimeoutCallInterval lines, which for the largest
   // files seen so far is under a millisecond
-  const HighsInt kTimeoutCallInterval = 1024;
+  const BeersInt kTimeoutCallInterval = 1024;
   if (num_call_before_clock_read > 0) {
     num_call_before_clock_read--;
     return false;
@@ -243,18 +243,18 @@ bool HMpsFF::getMpsLine(std::istream& file, std::string& strline, bool& skip) {
   return true;
 }
 
-FreeFormatParserReturnCode HMpsFF::parse(const HighsLogOptions& log_options,
+FreeFormatParserReturnCode HMpsFF::parse(const BeersLogOptions& log_options,
                                          const std::string& filename) {
   HMpsFF::Parsekey keyword = HMpsFF::Parsekey::kNone;
 
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "readMPS: Trying to open file %s\n", filename.c_str());
 #ifdef ZLIB_FOUND
   zstr::ifstream f;
   try {
     f.open(filename.c_str(), std::ios::in);
   } catch (const strict_fstream::Exception& e) {
-    highsLogDev(log_options, HighsLogType::kInfo, e.what());
+    beersLogDev(log_options, BeersLogType::kInfo, e.what());
     return FreeFormatParserReturnCode::kFileNotFound;
   }
 #else
@@ -326,7 +326,7 @@ FreeFormatParserReturnCode HMpsFF::parse(const HighsLogOptions& log_options,
     }
 
     // Assign bounds to columns that remain binary by default
-    for (HighsInt colidx = 0; colidx < num_col; colidx++) {
+    for (BeersInt colidx = 0; colidx < num_col; colidx++) {
       if (col_binary[colidx]) {
         col_lower[colidx] = 0.0;
         col_upper[colidx] = 1.0;
@@ -338,7 +338,7 @@ FreeFormatParserReturnCode HMpsFF::parse(const HighsLogOptions& log_options,
       return FreeFormatParserReturnCode::kParserError;
     }
   } else {
-    highsLogDev(log_options, HighsLogType::kInfo,
+    beersLogDev(log_options, BeersLogType::kInfo,
                 "readMPS: Not opened file OK\n");
     f.close();
     return FreeFormatParserReturnCode::kFileNotFound;
@@ -354,40 +354,40 @@ FreeFormatParserReturnCode HMpsFF::parse(const HighsLogOptions& log_options,
   return FreeFormatParserReturnCode::kSuccess;
 }
 
-bool HMpsFF::cannotParseSection(const HighsLogOptions& log_options,
+bool HMpsFF::cannotParseSection(const BeersLogOptions& log_options,
                                 const HMpsFF::Parsekey keyword) {
   switch (keyword) {
       // Identify the sections that cannot be parsed
     case HMpsFF::Parsekey::kDelayedrows:
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "MPS file reader cannot parse DELAYEDROWS section\n");
       break;
     case HMpsFF::Parsekey::kModelcuts:
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "MPS file reader cannot parse MODELCUTS section\n");
       break;
     case HMpsFF::Parsekey::kUsercuts:
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "MPS file reader cannot parse USERCUTS section\n");
       break;
     case HMpsFF::Parsekey::kIndicators:
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "MPS file reader cannot parse INDICATORS section\n");
       break;
     case HMpsFF::Parsekey::kGencons:
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "MPS file reader cannot parse GENCONS section\n");
       break;
     case HMpsFF::Parsekey::kPwlobj:
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "MPS file reader cannot parse PWLOBJ section\n");
       break;
     case HMpsFF::Parsekey::kPwlnam:
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "MPS file reader cannot parse PWLNAM section\n");
       break;
     case HMpsFF::Parsekey::kPwlcon:
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "MPS file reader cannot parse PWLCON section\n");
       break;
     default:
@@ -541,7 +541,7 @@ HMpsFF::Parsekey HMpsFF::checkFirstWord(std::string& strline, size_t& start,
   return HMpsFF::Parsekey::kNone;
 }
 
-HighsInt HMpsFF::getColIdx(const std::string& colname, const bool add_if_new) {
+BeersInt HMpsFF::getColIdx(const std::string& colname, const bool add_if_new) {
   // look up column name
   auto mit = colname2idx.find(colname);
   if (mit != colname2idx.end()) return mit->second;
@@ -550,15 +550,15 @@ HighsInt HMpsFF::getColIdx(const std::string& colname, const bool add_if_new) {
   // add new continuous column with default bounds
   colname2idx.emplace(colname, num_col++);
   col_names.push_back(colname);
-  col_integrality.push_back(HighsVarType::kContinuous);
+  col_integrality.push_back(BeersVarType::kContinuous);
   col_binary.push_back(false);
   col_lower.push_back(0.0);
-  col_upper.push_back(kHighsInf);
+  col_upper.push_back(kBeersInf);
 
   return num_col - 1;
 }
 
-HMpsFF::Parsekey HMpsFF::parseDefault(const HighsLogOptions& log_options,
+HMpsFF::Parsekey HMpsFF::parseDefault(const BeersLogOptions& log_options,
                                       std::istream& file) {
   std::string strline, word;
   bool skip;
@@ -573,7 +573,7 @@ HMpsFF::Parsekey HMpsFF::parseDefault(const HighsLogOptions& log_options,
       if (e < strline.length()) {
         mps_name = first_word(strline, e);
       }
-      highsLogDev(log_options, HighsLogType::kInfo,
+      beersLogDev(log_options, BeersLogType::kInfo,
                   "readMPS: Read NAME    OK\n");
       return HMpsFF::Parsekey::kNone;
     }
@@ -612,7 +612,7 @@ double getWallTime() {
   return wall_time;
 }
 
-HMpsFF::Parsekey HMpsFF::parseObjsense(const HighsLogOptions& log_options,
+HMpsFF::Parsekey HMpsFF::parseObjsense(const BeersLogOptions& log_options,
                                        std::istream& file) {
   std::string strline, word;
 
@@ -635,7 +635,7 @@ HMpsFF::Parsekey HMpsFF::parseObjsense(const HighsLogOptions& log_options,
       obj_sense = ObjSense::kMinimize;
       continue;
     }
-    highsLogDev(log_options, HighsLogType::kInfo,
+    beersLogDev(log_options, BeersLogType::kInfo,
                 "readMPS: Read OBJSENSE OK\n");
     // start of new section?
     if (key != HMpsFF::Parsekey::kNone) {
@@ -645,7 +645,7 @@ HMpsFF::Parsekey HMpsFF::parseObjsense(const HighsLogOptions& log_options,
   return HMpsFF::Parsekey::kFail;
 }
 
-HMpsFF::Parsekey HMpsFF::parseRows(const HighsLogOptions& log_options,
+HMpsFF::Parsekey HMpsFF::parseRows(const BeersLogOptions& log_options,
                                    std::istream& file) {
   std::string strline, word;
   bool hasobj = false;
@@ -670,27 +670,27 @@ HMpsFF::Parsekey HMpsFF::parseRows(const HighsLogOptions& log_options,
 
     // start of new section?
     if (key != HMpsFF::Parsekey::kNone) {
-      highsLogDev(log_options, HighsLogType::kInfo,
+      beersLogDev(log_options, BeersLogType::kInfo,
                   "readMPS: Read ROWS    OK\n");
       if (!hasobj) {
         warning_issued_ = true;
-        highsLogUser(log_options, HighsLogType::kWarning,
+        beersLogUser(log_options, BeersLogType::kWarning,
                      "No objective row found\n");
-        rowname2idx.emplace("artificial_empty_objective", HighsInt{-1});
+        rowname2idx.emplace("artificial_empty_objective", BeersInt{-1});
       };
       return key;
     }
 
     if (strline[start] == 'G') {
       row_lower.push_back(0.0);
-      row_upper.push_back(kHighsInf);
+      row_upper.push_back(kBeersInf);
       row_type.push_back(Boundtype::kGe);
     } else if (strline[start] == 'E') {
       row_lower.push_back(0.0);
       row_upper.push_back(0.0);
       row_type.push_back(Boundtype::kEq);
     } else if (strline[start] == 'L') {
-      row_lower.push_back(-kHighsInf);
+      row_lower.push_back(-kBeersInf);
       row_upper.push_back(0.0);
       row_type.push_back(Boundtype::kLe);
     } else if (strline[start] == 'N') {
@@ -704,7 +704,7 @@ HMpsFF::Parsekey HMpsFF::parseRows(const HighsLogOptions& log_options,
     } else {
       std::string unidentified = strline.substr(start);
       trim(unidentified);
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "Entry \"%s\" in ROWS section of MPS file is unidentified\n",
                    unidentified.c_str());
       return HMpsFF::Parsekey::kFail;
@@ -725,12 +725,12 @@ HMpsFF::Parsekey HMpsFF::parseRows(const HighsLogOptions& log_options,
 
     // Do not add to matrix if row is free.
     if (isFreeRow) {
-      rowname2idx.emplace(rowname, HighsInt{-2});
+      rowname2idx.emplace(rowname, BeersInt{-2});
       continue;
     }
 
     // so in rowname2idx -1 is the objective, -2 is all the free rows
-    auto ret = rowname2idx.emplace(rowname, isobj ? HighsInt{-1} : (num_row++));
+    auto ret = rowname2idx.emplace(rowname, isobj ? BeersInt{-1} : (num_row++));
     // ret is a pair consisting of an iterator to the inserted
     // element (or the already-existing element if no insertion
     // happened) and a bool denoting whether the insertion took place
@@ -756,7 +756,7 @@ HMpsFF::Parsekey HMpsFF::parseRows(const HighsLogOptions& log_options,
   }
 
   // Hard to imagine how the following lines are executed
-  highsLogUser(log_options, HighsLogType::kError,
+  beersLogUser(log_options, BeersLogType::kError,
                "Anomalous exit when parsing BOUNDS section of MPS file\n");
   assert(1 == 0);
   // Update num_row in case there is free rows. They won't be added to the
@@ -765,25 +765,25 @@ HMpsFF::Parsekey HMpsFF::parseRows(const HighsLogOptions& log_options,
   return HMpsFF::Parsekey::kFail;
 }
 
-typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
+typename HMpsFF::Parsekey HMpsFF::parseCols(const BeersLogOptions& log_options,
                                             std::istream& file) {
   std::string colname = "";
   std::string strline, word;
-  HighsInt rowidx;
+  BeersInt rowidx;
   size_t start, end;
   bool integral_cols = false;
   assert(num_col == 0);
   // Define the scattered value vector, index vector and count
   std::vector<double> col_value;
-  std::vector<HighsInt> col_index;
-  HighsInt col_count = 0;
+  std::vector<BeersInt> col_index;
+  BeersInt col_count = 0;
   double col_cost = 0;
   col_value.assign(num_row, 0);
   col_index.resize(num_row);
 
   // Records the row index found for a row name by the caller, which
   // has already looked the name up in rowname2idx
-  auto setRowIdx = [&rowidx, this](HighsInt row_index) {
+  auto setRowIdx = [&rowidx, this](BeersInt row_index) {
     rowidx = row_index;
 
     if (rowidx >= 0)
@@ -812,8 +812,8 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
           coeffobj.push_back(std::make_pair(num_col - 1, col_cost));
           col_cost = 0;
         }
-        for (HighsInt iEl = 0; iEl < col_count; iEl++) {
-          const HighsInt iRow = col_index[iEl];
+        for (BeersInt iEl = 0; iEl < col_count; iEl++) {
+          const BeersInt iRow = col_index[iEl];
           assert(col_value[iRow]);
           entries.push_back(
               std::make_tuple(num_col - 1, iRow, col_value[iRow]));
@@ -826,13 +826,13 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
                         num_ignored_duplicate_cost_nz > 0 ||
                         num_ignored_duplicate_matrix_nz > 0;
       if (warning_issued_)
-        highsLogUser(log_options, HighsLogType::kWarning,
+        beersLogUser(log_options, BeersLogType::kWarning,
                      "COLUMNS section: ignored %d undefined rows %d duplicate "
                      "cost values and %d duplicate matrix values\n",
                      int(num_ignored_row_name),
                      int(num_ignored_duplicate_cost_nz),
                      int(num_ignored_duplicate_matrix_nz));
-      highsLogDev(log_options, HighsLogType::kInfo,
+      beersLogDev(log_options, BeersLogType::kInfo,
                   "readMPS: Read COLUMNS OK\n");
       return key;
     }
@@ -846,8 +846,8 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
 
       if ((integral_cols && marker != "'INTEND'") ||
           (!integral_cols && marker != "'INTORG'")) {
-        highsLogUser(
-            log_options, HighsLogType::kError,
+        beersLogUser(
+            log_options, BeersLogType::kError,
             "Integrality marker error in COLUMNS section of MPS file\n");
         return Parsekey::kFail;
       }
@@ -876,14 +876,14 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
         // Delete trailing spaces
         name = trim(name);
         if (name.size() > 8) {
-          highsLogUser(log_options, HighsLogType::kError,
+          beersLogUser(log_options, BeersLogType::kError,
                        "Row name \"%s\" with spaces exceeds fixed format name "
                        "length of 8\n",
                        name.c_str());
           return HMpsFF::Parsekey::kFail;
         } else {
           warning_issued_ = true;
-          highsLogUser(log_options, HighsLogType::kWarning,
+          beersLogUser(log_options, BeersLogType::kWarning,
                        "Row name \"%s\" with spaces has length %d, so assume "
                        "fixed format\n",
                        name.c_str(), (int)name.size());
@@ -900,8 +900,8 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
           coeffobj.push_back(std::make_pair(num_col - 1, col_cost));
           col_cost = 0;
         }
-        for (HighsInt iEl = 0; iEl < col_count; iEl++) {
-          const HighsInt iRow = col_index[iEl];
+        for (BeersInt iEl = 0; iEl < col_count; iEl++) {
+          const BeersInt iRow = col_index[iEl];
           assert(col_value[iRow]);
           entries.push_back(
               std::make_tuple(num_col - 1, iRow, col_value[iRow]));
@@ -928,14 +928,14 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
 
       // Mark the column as integer, according to whether
       // the integral_cols flag is set
-      col_integrality.push_back(integral_cols ? HighsVarType::kInteger
-                                              : HighsVarType::kContinuous);
+      col_integrality.push_back(integral_cols ? BeersVarType::kInteger
+                                              : BeersVarType::kContinuous);
       // Mark the column as binary as well
       col_binary.push_back(integral_cols && kintegerVarsInColumnsAreBinary);
 
       // initialize with default bounds
       col_lower.push_back(0.0);
-      col_upper.push_back(kHighsInf);
+      col_upper.push_back(kBeersInf);
     }
 
     assert(num_col > 0);
@@ -945,7 +945,7 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
 
     if (word == "") {
       trim(marker);
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "No coefficient given for column \"%s\"\n", marker.c_str());
       return HMpsFF::Parsekey::kFail;
     }
@@ -954,8 +954,8 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
     if (mit == rowname2idx.end()) {
       num_ignored_row_name++;
       if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
-        highsLogUser(
-            log_options, HighsLogType::kWarning,
+        beersLogUser(
+            log_options, BeersLogType::kWarning,
             "Row name \"%s\" in COLUMNS section is not defined: ignored\n",
             marker.c_str());
         report_ignored_row_name_frequency *= 2;
@@ -964,7 +964,7 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
       bool is_nan = false;
       double value = getValue(word, is_nan);  // atof(word.c_str());
       if (is_nan) {
-        highsLogUser(log_options, HighsLogType::kError,
+        beersLogUser(log_options, BeersLogType::kError,
                      "Coefficient for column \"%s\" is NaN\n", marker.c_str());
         return HMpsFF::Parsekey::kFail;
       }
@@ -978,7 +978,7 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
             if (num_ignored_duplicate_matrix_nz %
                     report_ignored_duplicate_matrix_nz_frequency ==
                 0) {
-              highsLogUser(log_options, HighsLogType::kWarning,
+              beersLogUser(log_options, BeersLogType::kWarning,
                            "Column \"%s\" has duplicate nonzero %g in row "
                            "\"%s\": ignored\n",
                            colname.c_str(), value, marker.c_str());
@@ -995,7 +995,7 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
             if (num_ignored_duplicate_cost_nz %
                     report_ignored_duplicate_cost_nz_frequency ==
                 0) {
-              highsLogUser(log_options, HighsLogType::kWarning,
+              beersLogUser(log_options, BeersLogType::kWarning,
                            "Column \"%s\" has duplicate nonzero %g in "
                            "objective row \"%s\": ignored\n",
                            colname.c_str(), value, marker.c_str());
@@ -1021,7 +1021,7 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
       // sailed past it (mps-reader-perf review finding, fixed 2026-09-20).
       if (word == "") {
         trim(marker);
-        highsLogUser(log_options, HighsLogType::kError,
+        beersLogUser(log_options, BeersLogType::kError,
                      "No coefficient given for column \"%s\"\n",
                      marker.c_str());
         return HMpsFF::Parsekey::kFail;
@@ -1033,8 +1033,8 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
       if (mit == rowname2idx.end()) {
         num_ignored_row_name++;
         if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
-          highsLogUser(
-              log_options, HighsLogType::kWarning,
+          beersLogUser(
+              log_options, BeersLogType::kWarning,
               "Row name \"%s\" in COLUMNS section is not defined: ignored\n",
               marker.c_str());
           report_ignored_row_name_frequency *= 2;
@@ -1044,7 +1044,7 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
       bool is_nan = false;
       double value = getValue(word, is_nan);  // atof(word.c_str());
       if (is_nan) {
-        highsLogUser(log_options, HighsLogType::kError,
+        beersLogUser(log_options, BeersLogType::kError,
                      "Coefficient for column \"%s\" is NaN\n", marker.c_str());
         return HMpsFF::Parsekey::kFail;
       }
@@ -1058,7 +1058,7 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
             if (num_ignored_duplicate_matrix_nz %
                     report_ignored_duplicate_matrix_nz_frequency ==
                 0) {
-              highsLogUser(log_options, HighsLogType::kWarning,
+              beersLogUser(log_options, BeersLogType::kWarning,
                            "Column \"%s\" has duplicate nonzero %g in row "
                            "\"%s\": ignored\n",
                            colname.c_str(), value, marker.c_str());
@@ -1075,7 +1075,7 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
             if (num_ignored_duplicate_cost_nz %
                     report_ignored_duplicate_cost_nz_frequency ==
                 0) {
-              highsLogUser(log_options, HighsLogType::kWarning,
+              beersLogUser(log_options, BeersLogType::kWarning,
                            "Column \"%s\" has duplicate nonzero %g in "
                            "objective row \"%s\": ignored\n",
                            colname.c_str(), value, objective_name.c_str());
@@ -1092,11 +1092,11 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
   return Parsekey::kFail;
 }
 
-HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
+HMpsFF::Parsekey HMpsFF::parseRhs(const BeersLogOptions& log_options,
                                   std::istream& file) {
   std::string strline;
 
-  auto parseName = [this](const std::string& name, HighsInt& rowidx,
+  auto parseName = [this](const std::string& name, BeersInt& rowidx,
                           bool& has_entry) {
     auto mit = rowname2idx.find(name);
 
@@ -1113,7 +1113,7 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
     }
   };
 
-  auto addRhs = [this](double val, HighsInt rowidx) {
+  auto addRhs = [this](double val, BeersInt rowidx) {
     if (rowidx > -1) {
       if (row_type[rowidx] == Boundtype::kEq ||
           row_type[rowidx] == Boundtype::kLe) {
@@ -1158,11 +1158,11 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
       warning_issued_ =
           num_ignored_row_name > 0 || num_ignored_duplicate_rhs > 0;
       if (warning_issued_)
-        highsLogUser(
-            log_options, HighsLogType::kWarning,
+        beersLogUser(
+            log_options, BeersLogType::kWarning,
             "RHS section: ignored %d undefined rows and %d duplicate values\n",
             int(num_ignored_row_name), int(num_ignored_duplicate_rhs));
-      highsLogDev(log_options, HighsLogType::kInfo,
+      beersLogDev(log_options, BeersLogType::kInfo,
                   "readMPS: Read RHS     OK\n");
       return key;
     }
@@ -1174,7 +1174,7 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
       end = begin;
     }
 
-    HighsInt rowidx;
+    BeersInt rowidx;
 
     size_t end_marker;
     std::string marker = first_word(strline, end, end_marker);
@@ -1184,7 +1184,7 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
 
     if (word == "") {
       trim(marker);
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "No bound given for row \"%s\"\n", marker.c_str());
       return HMpsFF::Parsekey::kFail;
     }
@@ -1202,7 +1202,7 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
         word = first_word(strline, end_marker, end);
         if (word == "") {
           trim(marker);
-          highsLogUser(log_options, HighsLogType::kError,
+          beersLogUser(log_options, BeersLogType::kError,
                        "No bound given for SIF row \"%s\"\n", marker.c_str());
           return HMpsFF::Parsekey::kFail;
         }
@@ -1213,7 +1213,7 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
     if (mit == rowname2idx.end()) {
       num_ignored_row_name++;
       if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
-        highsLogUser(log_options, HighsLogType::kWarning,
+        beersLogUser(log_options, BeersLogType::kWarning,
                      "Row name \"%s\" in RHS section is not defined: ignored\n",
                      marker.c_str());
         report_ignored_row_name_frequency *= 2;
@@ -1227,7 +1227,7 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
         if (num_ignored_duplicate_rhs %
                 report_ignored_duplicate_rhs_frequency ==
             0) {
-          highsLogUser(log_options, HighsLogType::kWarning,
+          beersLogUser(log_options, BeersLogType::kWarning,
                        "Row name \"%s\" in RHS section has duplicate value %g: "
                        "ignored\n",
                        marker.c_str(), value);
@@ -1235,7 +1235,7 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
         }
       } else {
         if (is_nan) {
-          highsLogUser(log_options, HighsLogType::kError,
+          beersLogUser(log_options, BeersLogType::kError,
                        "RHS for row \"%s\" is NaN\n", marker.c_str());
           return HMpsFF::Parsekey::kFail;
         }
@@ -1253,7 +1253,7 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
       // Same stale-`word` relocation as the parseCols second pair above.
       if (word == "") {
         trim(marker);
-        highsLogUser(log_options, HighsLogType::kError,
+        beersLogUser(log_options, BeersLogType::kError,
                      "No coefficient given for rhs of row \"%s\"\n",
                      marker.c_str());
         return HMpsFF::Parsekey::kFail;
@@ -1265,8 +1265,8 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
       if (mit == rowname2idx.end()) {
         num_ignored_row_name++;
         if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
-          highsLogUser(
-              log_options, HighsLogType::kWarning,
+          beersLogUser(
+              log_options, BeersLogType::kWarning,
               "Row name \"%s\" in RHS section is not defined: ignored\n",
               marker.c_str());
           report_ignored_row_name_frequency *= 2;
@@ -1282,7 +1282,7 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
         if (num_ignored_duplicate_rhs %
                 report_ignored_duplicate_rhs_frequency ==
             0) {
-          highsLogUser(log_options, HighsLogType::kWarning,
+          beersLogUser(log_options, BeersLogType::kWarning,
                        "Row name \"%s\" in RHS section has duplicate value %g: "
                        "ignored\n",
                        marker.c_str(), value);
@@ -1290,7 +1290,7 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
         }
       } else {
         if (is_nan) {
-          highsLogUser(log_options, HighsLogType::kError,
+          beersLogUser(log_options, BeersLogType::kError,
                        "RHS for row \"%s\" is NaN\n", marker.c_str());
           return HMpsFF::Parsekey::kFail;
         }
@@ -1302,17 +1302,17 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
   return Parsekey::kFail;
 }
 
-HMpsFF::Parsekey HMpsFF::parseBounds(const HighsLogOptions& log_options,
+HMpsFF::Parsekey HMpsFF::parseBounds(const BeersLogOptions& log_options,
                                      std::istream& file) {
   std::string strline, word;
 
-  HighsInt num_mi = 0;
-  HighsInt num_pl = 0;
-  HighsInt num_bv = 0;
-  HighsInt num_li = 0;
-  HighsInt num_ui = 0;
-  HighsInt num_si = 0;
-  HighsInt num_sc = 0;
+  BeersInt num_mi = 0;
+  BeersInt num_pl = 0;
+  BeersInt num_bv = 0;
+  BeersInt num_li = 0;
+  BeersInt num_ui = 0;
+  BeersInt num_si = 0;
+  BeersInt num_sc = 0;
 
   std::vector<bool> has_lower;
   std::vector<bool> has_upper;
@@ -1336,49 +1336,49 @@ HMpsFF::Parsekey HMpsFF::parseBounds(const HighsLogOptions& log_options,
     // start of new section?
     if (key != Parsekey::kNone) {
       if (num_mi)
-        highsLogUser(
-            log_options, HighsLogType::kInfo,
-            "Number of MI entries in BOUNDS section is %" HIGHSINT_FORMAT "\n",
+        beersLogUser(
+            log_options, BeersLogType::kInfo,
+            "Number of MI entries in BOUNDS section is %" BEERSINT_FORMAT "\n",
             num_mi);
       if (num_pl)
-        highsLogUser(
-            log_options, HighsLogType::kInfo,
-            "Number of PL entries in BOUNDS section is %" HIGHSINT_FORMAT "\n",
+        beersLogUser(
+            log_options, BeersLogType::kInfo,
+            "Number of PL entries in BOUNDS section is %" BEERSINT_FORMAT "\n",
             num_pl);
       if (num_bv)
-        highsLogUser(
-            log_options, HighsLogType::kInfo,
-            "Number of BV entries in BOUNDS section is %" HIGHSINT_FORMAT "\n",
+        beersLogUser(
+            log_options, BeersLogType::kInfo,
+            "Number of BV entries in BOUNDS section is %" BEERSINT_FORMAT "\n",
             num_bv);
       if (num_li)
-        highsLogUser(
-            log_options, HighsLogType::kInfo,
-            "Number of LI entries in BOUNDS section is %" HIGHSINT_FORMAT "\n",
+        beersLogUser(
+            log_options, BeersLogType::kInfo,
+            "Number of LI entries in BOUNDS section is %" BEERSINT_FORMAT "\n",
             num_li);
       if (num_ui)
-        highsLogUser(
-            log_options, HighsLogType::kInfo,
-            "Number of UI entries in BOUNDS section is %" HIGHSINT_FORMAT "\n",
+        beersLogUser(
+            log_options, BeersLogType::kInfo,
+            "Number of UI entries in BOUNDS section is %" BEERSINT_FORMAT "\n",
             num_ui);
       if (num_si)
-        highsLogUser(
-            log_options, HighsLogType::kInfo,
-            "Number of SI entries in BOUNDS section is %" HIGHSINT_FORMAT "\n",
+        beersLogUser(
+            log_options, BeersLogType::kInfo,
+            "Number of SI entries in BOUNDS section is %" BEERSINT_FORMAT "\n",
             num_si);
       if (num_sc)
-        highsLogUser(
-            log_options, HighsLogType::kInfo,
-            "Number of SC entries in BOUNDS section is %" HIGHSINT_FORMAT "\n",
+        beersLogUser(
+            log_options, BeersLogType::kInfo,
+            "Number of SC entries in BOUNDS section is %" BEERSINT_FORMAT "\n",
             num_sc);
       warning_issued_ =
           num_ignored_duplicate_bound || num_fractional_integer_bound > 0;
       if (warning_issued_)
-        highsLogUser(log_options, HighsLogType::kWarning,
+        beersLogUser(log_options, BeersLogType::kWarning,
                      "BOUNDS section: ignored %d duplicate values and %d "
                      "fractional integer bounds\n",
                      int(num_ignored_duplicate_bound),
                      int(num_fractional_integer_bound));
-      highsLogDev(log_options, HighsLogType::kInfo,
+      beersLogDev(log_options, BeersLogType::kInfo,
                   "readMPS: Read BOUNDS  OK\n");
       return key;
     }
@@ -1441,7 +1441,7 @@ HMpsFF::Parsekey HMpsFF::parseBounds(const HighsLogOptions& log_options,
       num_sc++;
     } else {
       trim(word);
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "Entry in BOUNDS section of MPS file is of type \"%s\"\n",
                    word.c_str());
       return HMpsFF::Parsekey::kFail;
@@ -1464,7 +1464,7 @@ HMpsFF::Parsekey HMpsFF::parseBounds(const HighsLogOptions& log_options,
 
     // BOUNDS: get column index from name, without adding new column
     // if not existing yet
-    HighsInt colidx = getColIdx(marker, false);
+    BeersInt colidx = getColIdx(marker, false);
     if (colidx < 0) {
       // add new column if did not exist yet
       colidx = getColIdx(marker, true);
@@ -1480,8 +1480,8 @@ HMpsFF::Parsekey HMpsFF::parseBounds(const HighsLogOptions& log_options,
       if (num_ignored_duplicate_bound %
               report_ignored_duplicate_bound_frequency ==
           0) {
-        highsLogUser(
-            log_options, HighsLogType::kWarning,
+        beersLogUser(
+            log_options, BeersLogType::kWarning,
             "Column name \"%s\" in BOUNDS section has duplicate %s bound "
             "definition: ignored\n",
             marker.c_str(), is_lb ? "lower" : "upper");
@@ -1497,24 +1497,24 @@ HMpsFF::Parsekey HMpsFF::parseBounds(const HighsLogOptions& log_options,
       {
         if (!is_lb || !is_ub) {
           trim(marker);
-          highsLogUser(log_options, HighsLogType::kError,
-                       "BV row %s but [is_lb, is_ub] = [%1" HIGHSINT_FORMAT
-                       ", %1" HIGHSINT_FORMAT "]\n",
+          beersLogUser(log_options, BeersLogType::kError,
+                       "BV row %s but [is_lb, is_ub] = [%1" BEERSINT_FORMAT
+                       ", %1" BEERSINT_FORMAT "]\n",
                        marker.c_str(), is_lb, is_ub);
           assert(is_lb && is_ub);
           return HMpsFF::Parsekey::kFail;
         }
         assert(is_lb && is_ub);
         // Mark the column as integer and binary
-        col_integrality[colidx] = HighsVarType::kInteger;
+        col_integrality[colidx] = BeersVarType::kInteger;
         col_binary[colidx] = true;
         assert(col_lower[colidx] == 0.0);
         col_upper[colidx] = 1.0;
       } else {
         // continuous: MI, PL or FR
         col_binary[colidx] = false;
-        if (is_lb) col_lower[colidx] = -kHighsInf;
-        if (is_ub) col_upper[colidx] = kHighsInf;
+        if (is_lb) col_lower[colidx] = -kBeersInf;
+        if (is_ub) col_upper[colidx] = kBeersInf;
       }
       if (is_lb) has_lower[colidx] = true;
       if (is_ub) has_upper[colidx] = true;
@@ -1526,7 +1526,7 @@ HMpsFF::Parsekey HMpsFF::parseBounds(const HighsLogOptions& log_options,
 
     if (word == "") {
       trim(marker);
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "No bound given for %s row \"%s\"\n", bound_type.c_str(),
                    marker.c_str());
       return HMpsFF::Parsekey::kFail;
@@ -1534,21 +1534,21 @@ HMpsFF::Parsekey HMpsFF::parseBounds(const HighsLogOptions& log_options,
     bool is_nan = false;
     double value = getValue(word, is_nan);  // atof(word.c_str());
     if (is_nan) {
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "Bound for column \"%s\" is NaN\n", marker.c_str());
       return HMpsFF::Parsekey::kFail;
     }
     if (is_integral) {
       assert(is_lb || is_ub || is_semi);
       // Must be LI, UI or SI, and value should be integer
-      HighsInt i_value = static_cast<HighsInt>(value);
+      BeersInt i_value = static_cast<BeersInt>(value);
       double dl = value - i_value;
       if (dl) {
         num_fractional_integer_bound++;
         if (num_fractional_integer_bound %
                 report_fractional_integer_bound_frequency ==
             0) {
-          highsLogUser(log_options, HighsLogType::kWarning,
+          beersLogUser(log_options, BeersLogType::kWarning,
                        "Bound for LI/UI/SI column \"%s\" is %g: not integer\n",
                        marker.c_str(), value);
           report_fractional_integer_bound_frequency *= 2;
@@ -1556,14 +1556,14 @@ HMpsFF::Parsekey HMpsFF::parseBounds(const HighsLogOptions& log_options,
       }
       if (is_semi) {
         // Bound marker SI defines the column as semi-integer
-        col_integrality[colidx] = HighsVarType::kSemiInteger;
+        col_integrality[colidx] = BeersVarType::kSemiInteger;
       } else {
         // Bound marker LI or UI defines the column as integer
-        col_integrality[colidx] = HighsVarType::kInteger;
+        col_integrality[colidx] = BeersVarType::kInteger;
       }
     } else if (is_semi) {
       // Bound marker SC defines the column as semi-continuous
-      col_integrality[colidx] = HighsVarType::kSemiContinuous;
+      col_integrality[colidx] = BeersVarType::kSemiContinuous;
     }
     // Assign the bounds that have been read
     if (is_lb) {
@@ -1580,11 +1580,11 @@ HMpsFF::Parsekey HMpsFF::parseBounds(const HighsLogOptions& log_options,
   return Parsekey::kFail;
 }
 
-HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
+HMpsFF::Parsekey HMpsFF::parseRanges(const BeersLogOptions& log_options,
                                      std::istream& file) {
   std::string strline, word;
 
-  auto parseName = [this](const std::string& name, HighsInt& rowidx) {
+  auto parseName = [this](const std::string& name, BeersInt& rowidx) {
     auto mit = rowname2idx.find(name);
 
     assert(mit != rowname2idx.end());
@@ -1593,14 +1593,14 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
     assert(rowidx < num_row);
   };
 
-  auto addRhs = [this](double val, HighsInt& rowidx) {
+  auto addRhs = [this](double val, BeersInt& rowidx) {
     if ((row_type[rowidx] == Boundtype::kEq && val < 0) ||
         row_type[rowidx] == Boundtype::kLe) {
-      assert(row_upper.at(rowidx) < kHighsInf);
+      assert(row_upper.at(rowidx) < kBeersInf);
       row_lower.at(rowidx) = row_upper.at(rowidx) - fabs(val);
     } else if ((row_type[rowidx] == Boundtype::kEq && val > 0) ||
                row_type[rowidx] == Boundtype::kGe) {
-      assert(row_lower.at(rowidx) > (-kHighsInf));
+      assert(row_lower.at(rowidx) > (-kBeersInf));
       row_upper.at(rowidx) = row_lower.at(rowidx) + fabs(val);
     }
     has_row_entry_[rowidx] = true;
@@ -1626,17 +1626,17 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
       warning_issued_ =
           num_ignored_row_name > 0 || num_ignored_duplicate_range > 0;
       if (warning_issued_)
-        highsLogUser(log_options, HighsLogType::kWarning,
+        beersLogUser(log_options, BeersLogType::kWarning,
                      "RANGES section: ignored %d undefined/illegal rows and %d "
                      "duplicate values\n",
                      int(num_ignored_row_name),
                      int(num_ignored_duplicate_range));
-      highsLogDev(log_options, HighsLogType::kInfo,
+      beersLogDev(log_options, BeersLogType::kInfo,
                   "readMPS: Read RANGES  OK\n");
       return key;
     }
 
-    HighsInt rowidx;
+    BeersInt rowidx;
 
     size_t end_marker;
     std::string marker = first_word(strline, end, end_marker);
@@ -1646,7 +1646,7 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
 
     if (word == "") {
       trim(marker);
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "No range given for row \"%s\"\n", marker.c_str());
       return HMpsFF::Parsekey::kFail;
     }
@@ -1655,8 +1655,8 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
     if (mit == rowname2idx.end()) {
       num_ignored_row_name++;
       if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
-        highsLogUser(
-            log_options, HighsLogType::kWarning,
+        beersLogUser(
+            log_options, BeersLogType::kWarning,
             "Row name \"%s\" in RANGES section is not defined: ignored\n",
             marker.c_str());
         report_ignored_row_name_frequency *= 2;
@@ -1666,8 +1666,8 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
       if (rowidx < 0) {
         num_ignored_row_name++;
         if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
-          highsLogUser(
-              log_options, HighsLogType::kWarning,
+          beersLogUser(
+              log_options, BeersLogType::kWarning,
               "Row name \"%s\" in RANGES section is not valid: ignored\n",
               marker.c_str());
           report_ignored_row_name_frequency *= 2;
@@ -1680,7 +1680,7 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
           if (num_ignored_duplicate_range %
                   report_ignored_duplicate_range_frequency ==
               0) {
-            highsLogUser(log_options, HighsLogType::kWarning,
+            beersLogUser(log_options, BeersLogType::kWarning,
                          "Row name \"%s\" in RANGES section has duplicate "
                          "value %g: ignored\n",
                          marker.c_str(), value);
@@ -1688,7 +1688,7 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
           }
         } else {
           if (is_nan) {
-            highsLogUser(log_options, HighsLogType::kError,
+            beersLogUser(log_options, BeersLogType::kError,
                          "Range for row \"%s\" is NaN\n", marker.c_str());
             return HMpsFF::Parsekey::kFail;
           }
@@ -1706,7 +1706,7 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
 
       if (word == "") {
         trim(marker);
-        highsLogUser(log_options, HighsLogType::kError,
+        beersLogUser(log_options, BeersLogType::kError,
                      "No range given for row \"%s\"\n", marker.c_str());
         return HMpsFF::Parsekey::kFail;
       }
@@ -1715,8 +1715,8 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
       if (mit == rowname2idx.end()) {
         num_ignored_row_name++;
         if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
-          highsLogUser(
-              log_options, HighsLogType::kWarning,
+          beersLogUser(
+              log_options, BeersLogType::kWarning,
               "Row name \"%s\" in RANGES section is not defined: ignored\n",
               marker.c_str());
           report_ignored_row_name_frequency *= 2;
@@ -1726,8 +1726,8 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
         if (rowidx < 0) {
           num_ignored_row_name++;
           if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
-            highsLogUser(
-                log_options, HighsLogType::kWarning,
+            beersLogUser(
+                log_options, BeersLogType::kWarning,
                 "Row name \"%s\" in RANGES section is not valid: ignored\n",
                 marker.c_str());
             report_ignored_row_name_frequency *= 2;
@@ -1740,7 +1740,7 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
             if (num_ignored_duplicate_range %
                     report_ignored_duplicate_range_frequency ==
                 0) {
-              highsLogUser(log_options, HighsLogType::kWarning,
+              beersLogUser(log_options, BeersLogType::kWarning,
                            "Row name \"%s\" in RANGES section has duplicate "
                            "value %g: ignored\n",
                            marker.c_str(), value);
@@ -1748,7 +1748,7 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
             }
           } else {
             if (is_nan) {
-              highsLogUser(log_options, HighsLogType::kError,
+              beersLogUser(log_options, BeersLogType::kError,
                            "Range for row \"%s\" is NaN\n", marker.c_str());
               return HMpsFF::Parsekey::kFail;
             }
@@ -1759,7 +1759,7 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
 
       if (!is_end(strline, end)) {
         trim(marker);
-        highsLogUser(log_options, HighsLogType::kError,
+        beersLogUser(log_options, BeersLogType::kError,
                      "Unknown specifiers in RANGES section for row \"%s\"\n",
                      marker.c_str());
         return HMpsFF::Parsekey::kFail;
@@ -1771,7 +1771,7 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
 }
 
 typename HMpsFF::Parsekey HMpsFF::parseHessian(
-    const HighsLogOptions& log_options, std::istream& file,
+    const BeersLogOptions& log_options, std::istream& file,
     const HMpsFF::Parsekey keyword) {
   assert(keyword == HMpsFF::Parsekey::kQuadobj ||
          keyword == HMpsFF::Parsekey::kQmatrix);
@@ -1781,7 +1781,7 @@ typename HMpsFF::Parsekey HMpsFF::parseHessian(
 }
 
 typename HMpsFF::Parsekey HMpsFF::parseQuadRows(
-    const HighsLogOptions& log_options, std::istream& file,
+    const BeersLogOptions& log_options, std::istream& file,
     const HMpsFF::Parsekey keyword) {
   assert(keyword == HMpsFF::Parsekey::kQsection ||
          keyword == HMpsFF::Parsekey::kQcmatrix);
@@ -1789,22 +1789,22 @@ typename HMpsFF::Parsekey HMpsFF::parseQuadRows(
       keyword == HMpsFF::Parsekey::kQsection ? "QSECTION" : "QCMATRIX";
   std::string strline;
   std::string col_name;
-  HighsInt rowidx;  // index of quadratic row
+  BeersInt rowidx;  // index of quadratic row
 
   // Get row name from section argument
   std::string rowname = first_word(section_args, 0);
   if (rowname.empty()) {
-    highsLogUser(log_options, HighsLogType::kError,
+    beersLogUser(log_options, BeersLogType::kError,
                  "No row name given in argument of %s\n", section_name.c_str());
     return HMpsFF::Parsekey::kFail;
   }
 
   auto mit = rowname2idx.find(rowname);
   // if row of section does not exist or is free (index -2), then skip
-  if (mit == rowname2idx.end() || mit->second == HighsInt{-2}) {
+  if (mit == rowname2idx.end() || mit->second == BeersInt{-2}) {
     if (mit == rowname2idx.end()) {
       warning_issued_ = true;
-      highsLogUser(log_options, HighsLogType::kWarning,
+      beersLogUser(log_options, BeersLogType::kWarning,
                    "Row name \"%s\" in %s section is not defined: ignored\n",
                    rowname.c_str(), section_name.c_str());
     }
@@ -1820,7 +1820,7 @@ typename HMpsFF::Parsekey HMpsFF::parseQuadRows(
 
       // start of new section?
       if (key != Parsekey::kNone) {
-        highsLogDev(log_options, HighsLogType::kInfo, "readMPS: Read %s  OK\n",
+        beersLogDev(log_options, BeersLogType::kInfo, "readMPS: Read %s  OK\n",
                     section_name.c_str());
         return key;
       }
@@ -1839,7 +1839,7 @@ typename HMpsFF::Parsekey HMpsFF::parseQuadRows(
 }
 
 typename HMpsFF::Parsekey HMpsFF::parseQuadMatrix(
-    const HighsLogOptions& log_options, std::istream& file,
+    const BeersLogOptions& log_options, std::istream& file,
     const std::string& section_name, std::vector<Triplet>& q_entries) {
   // Store all nonzeros in the section. QMATRIX/QCMATRIX should have
   // all entries, whereas every off-diagonal QUADOBJ/QSECTION entry
@@ -1853,7 +1853,7 @@ typename HMpsFF::Parsekey HMpsFF::parseQuadMatrix(
   std::string coeff_name;
   size_t end_row_name;
   size_t end_coeff_name;
-  HighsInt colidx, rowidx;
+  BeersInt colidx, rowidx;
 
   bool skip;
   while (getMpsLine(file, strline, skip)) {
@@ -1866,7 +1866,7 @@ typename HMpsFF::Parsekey HMpsFF::parseQuadMatrix(
 
     // start of new section?
     if (key != Parsekey::kNone) {
-      highsLogDev(log_options, HighsLogType::kInfo, "readMPS: Read %s OK\n",
+      beersLogDev(log_options, BeersLogType::kInfo, "readMPS: Read %s OK\n",
                   section_name.c_str());
       return key;
     }
@@ -1887,8 +1887,8 @@ typename HMpsFF::Parsekey HMpsFF::parseQuadMatrix(
       if (coeff_name == "") {
         trim(row_name);
         trim(col_name);
-        highsLogUser(
-            log_options, HighsLogType::kError,
+        beersLogUser(
+            log_options, BeersLogType::kError,
             "%s has no coefficient for entry \"%s\" in column \"%s\"\n",
             section_name.c_str(), row_name.c_str(), col_name.c_str());
         return HMpsFF::Parsekey::kFail;
@@ -1900,8 +1900,8 @@ typename HMpsFF::Parsekey HMpsFF::parseQuadMatrix(
       bool is_nan = false;
       double coeff = getValue(coeff_name, is_nan);  // atof(word.c_str());
       if (is_nan) {
-        highsLogUser(
-            log_options, HighsLogType::kError,
+        beersLogUser(
+            log_options, BeersLogType::kError,
             "Hessian coefficient for entry \"%s\" in column \"%s\" is NaN\n",
             row_name.c_str(), col_name.c_str());
         return HMpsFF::Parsekey::kFail;
@@ -1922,7 +1922,7 @@ typename HMpsFF::Parsekey HMpsFF::parseQuadMatrix(
   return HMpsFF::Parsekey::kFail;
 }
 
-typename HMpsFF::Parsekey HMpsFF::parseCones(const HighsLogOptions& log_options,
+typename HMpsFF::Parsekey HMpsFF::parseCones(const BeersLogOptions& log_options,
                                              std::istream& file) {
   size_t end = 0;
 
@@ -1931,7 +1931,7 @@ typename HMpsFF::Parsekey HMpsFF::parseCones(const HighsLogOptions& log_options,
   end = first_word_end(section_args, end);
 
   if (conename.empty()) {
-    highsLogUser(log_options, HighsLogType::kError,
+    beersLogUser(log_options, BeersLogType::kError,
                  "Cone name missing in CSECTION\n");
     return HMpsFF::Parsekey::kFail;
   }
@@ -1955,7 +1955,7 @@ typename HMpsFF::Parsekey HMpsFF::parseCones(const HighsLogOptions& log_options,
 
   if (conetypestr.empty()) {
     trim(section_args);
-    highsLogUser(log_options, HighsLogType::kError,
+    beersLogUser(log_options, BeersLogType::kError,
                  "Cone type missing in CSECTION %s\n", section_args.c_str());
     return HMpsFF::Parsekey::kFail;
   }
@@ -1977,7 +1977,7 @@ typename HMpsFF::Parsekey HMpsFF::parseCones(const HighsLogOptions& log_options,
     conetype = ConeType::kDPow;
   else {
     trim(conetypestr);
-    highsLogUser(log_options, HighsLogType::kError,
+    beersLogUser(log_options, BeersLogType::kError,
                  "Unrecognized cone type %s\n", conetypestr.c_str());
     return HMpsFF::Parsekey::kFail;
   }
@@ -1985,7 +1985,7 @@ typename HMpsFF::Parsekey HMpsFF::parseCones(const HighsLogOptions& log_options,
   cone_name.push_back(conename);
   cone_type.push_back(conetype);
   cone_param.push_back(atof(coneparam.c_str()));
-  cone_entries.push_back(std::vector<HighsInt>());
+  cone_entries.push_back(std::vector<BeersInt>());
 
   // now parse the cone entries: one column per line
   std::string strline;
@@ -1999,13 +1999,13 @@ typename HMpsFF::Parsekey HMpsFF::parseCones(const HighsLogOptions& log_options,
     HMpsFF::Parsekey key = checkFirstWord(strline, begin, end, colname);
 
     if (key != Parsekey::kNone) {
-      highsLogDev(log_options, HighsLogType::kInfo,
+      beersLogDev(log_options, BeersLogType::kInfo,
                   "readMPS: Read CSECTION OK\n");
       return key;
     }
 
     // colname -> colidx
-    HighsInt colidx = getColIdx(colname);
+    BeersInt colidx = getColIdx(colname);
     assert(colidx >= 0);
     assert(colidx < num_col);
 
@@ -2015,7 +2015,7 @@ typename HMpsFF::Parsekey HMpsFF::parseCones(const HighsLogOptions& log_options,
   return HMpsFF::Parsekey::kFail;
 }
 
-typename HMpsFF::Parsekey HMpsFF::parseSos(const HighsLogOptions& log_options,
+typename HMpsFF::Parsekey HMpsFF::parseSos(const BeersLogOptions& log_options,
                                            std::istream& file,
                                            const HMpsFF::Parsekey keyword) {
   std::string strline, word;
@@ -2030,7 +2030,7 @@ typename HMpsFF::Parsekey HMpsFF::parseSos(const HighsLogOptions& log_options,
     HMpsFF::Parsekey key = checkFirstWord(strline, begin, end, word);
 
     if (key != Parsekey::kNone) {
-      highsLogDev(log_options, HighsLogType::kInfo,
+      beersLogDev(log_options, BeersLogType::kInfo,
                   "readMPS: Read SETS    OK\n");
       return key;
     }
@@ -2040,14 +2040,14 @@ typename HMpsFF::Parsekey HMpsFF::parseSos(const HighsLogOptions& log_options,
       std::string sosname = first_word(strline, end);
 
       if (sosname.empty()) {
-        highsLogUser(log_options, HighsLogType::kError,
+        beersLogUser(log_options, BeersLogType::kError,
                      "No name given for SOS\n");
         return HMpsFF::Parsekey::kFail;
       }
 
       sos_type.push_back(word[1] == '1' ? 1 : 2);
       sos_name.push_back(sosname);
-      sos_entries.push_back(std::vector<std::pair<HighsInt, double> >());
+      sos_entries.push_back(std::vector<std::pair<BeersInt, double> >());
       continue;
     }
 
@@ -2056,7 +2056,7 @@ typename HMpsFF::Parsekey HMpsFF::parseSos(const HighsLogOptions& log_options,
      */
     if (sos_entries.empty()) {
       trim(strline);
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "SOS type specification missing before %s.\n",
                    strline.c_str());
       return HMpsFF::Parsekey::kFail;
@@ -2072,7 +2072,7 @@ typename HMpsFF::Parsekey HMpsFF::parseSos(const HighsLogOptions& log_options,
       // we expect SOS definitions to be contiguous for now
       if (word != sos_name.back()) {
         trim(word);
-        highsLogUser(log_options, HighsLogType::kError,
+        beersLogUser(log_options, BeersLogType::kError,
                      "SOS specification for SOS %s mixed with SOS %s. This is "
                      "currently not supported.\n",
                      sos_name.back().c_str(), word.c_str());
@@ -2080,7 +2080,7 @@ typename HMpsFF::Parsekey HMpsFF::parseSos(const HighsLogOptions& log_options,
       }
       if (is_end(strline, end)) {
         trim(strline);
-        highsLogUser(log_options, HighsLogType::kError,
+        beersLogUser(log_options, BeersLogType::kError,
                      "Missing variable in SOS specification line %s.\n",
                      strline.c_str());
         return HMpsFF::Parsekey::kFail;
@@ -2090,7 +2090,7 @@ typename HMpsFF::Parsekey HMpsFF::parseSos(const HighsLogOptions& log_options,
     }
 
     // colname -> colidx
-    HighsInt colidx = getColIdx(colname);
+    BeersInt colidx = getColIdx(colname);
     assert(colidx >= 0);
     assert(colidx < num_col);
 
@@ -2101,7 +2101,7 @@ typename HMpsFF::Parsekey HMpsFF::parseSos(const HighsLogOptions& log_options,
       bool is_nan = false;
       weight = getValue(word, is_nan);  // atof(word.c_str());
       if (is_nan) {
-        highsLogUser(log_options, HighsLogType::kError,
+        beersLogUser(log_options, BeersLogType::kError,
                      "Weight for column \"%s\" is NaN\n", colname.c_str());
         return HMpsFF::Parsekey::kFail;
       }
@@ -2114,7 +2114,7 @@ typename HMpsFF::Parsekey HMpsFF::parseSos(const HighsLogOptions& log_options,
 }
 
 double HMpsFF::getValue(const std::string& word, bool& is_nan,
-                        const HighsInt id) const {
+                        const BeersInt id) const {
   // Lambda to replace any d or D by E
   auto dD2e = [&](std::string& word) {
     size_t ix = word.find("D");

@@ -8,8 +8,8 @@
 -
 -struct RefactorInfo {
 -  bool use = false;
--  std::vector<HighsInt> pivot_row;
--  std::vector<HighsInt> pivot_var;
+-  std::vector<BeersInt> pivot_row;
+-  std::vector<BeersInt> pivot_var;
 -  std::vector<int8_t> pivot_type;
 -  double build_synthetic_tick;
 -  void clear();
@@ -23,7 +23,7 @@
 -  std::vector<int8_t> nonbasicMove;
  };
  
- struct HighsBasis {
+ struct BeersBasis {
 @@ -123,7 +106,6 @@
    std::vector<double> save_inf_cost_variable_upper;
  
@@ -31,31 +31,31 @@
 -  bool isClear();
  };
  
- struct HighsNameHash {
+ struct BeersNameHash {
 @@ -143,26 +125,6 @@
  
- struct HighsPresolveLog {
-   std::vector<HighsPresolveRuleLog> rule;
+ struct BeersPresolveLog {
+   std::vector<BeersPresolveRuleLog> rule;
 -  void clear();
 -};
 -
--struct HighsIllConditioningRecord {
--  HighsInt index;
+-struct BeersIllConditioningRecord {
+-  BeersInt index;
 -  double multiplier;
 -};
 -
--struct HighsIllConditioning {
--  std::vector<HighsIllConditioningRecord> record;
+-struct BeersIllConditioning {
+-  std::vector<BeersIllConditioningRecord> record;
 -  void clear();
 -};
 -
--struct HighsLinearObjective {
+-struct BeersLinearObjective {
 -  double weight = 0;
 -  double offset = 0;
 -  std::vector<double> coefficients;
 -  double abs_tolerance = -1;
 -  double rel_tolerance = -1;
--  HighsInt priority = 0;
+-  BeersInt priority = 0;
    void clear();
  };
  

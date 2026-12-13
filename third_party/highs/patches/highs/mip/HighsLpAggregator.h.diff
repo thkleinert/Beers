@@ -2,25 +2,25 @@
 +++ b/highs/mip/HighsLpAggregator.h
 @@ -19,6 +19,7 @@
  
- #include "util/HighsSparseVectorSum.h"
+ #include "util/BeersSparseVectorSum.h"
  
-+class HighsDomain;
- class HighsLpRelaxation;
++class BeersDomain;
+ class BeersLpRelaxation;
  
  /// Helper class to compute single-row relaxations from the current LP
 @@ -26,11 +27,14 @@
- class HighsLpAggregator {
+ class BeersLpAggregator {
   private:
-   const HighsLpRelaxation& lprelaxation;
+   const BeersLpRelaxation& lprelaxation;
 +  // global bounds that decide whether a tiny aggregated term is negligible
-+  const HighsDomain& globaldom_;
++  const BeersDomain& globaldom_;
  
-   HighsSparseVectorSum vectorsum;
+   BeersSparseVectorSum vectorsum;
  
   public:
--  HighsLpAggregator(const HighsLpRelaxation& lprelaxation);
-+  HighsLpAggregator(const HighsLpRelaxation& lprelaxation,
-+                    const HighsDomain& globaldom);
+-  BeersLpAggregator(const BeersLpRelaxation& lprelaxation);
++  BeersLpAggregator(const BeersLpRelaxation& lprelaxation,
++                    const BeersDomain& globaldom);
  
    /// add an LP row to the aggregation using the given weight
-   void addRow(HighsInt row, double weight);
+   void addRow(BeersInt row, double weight);

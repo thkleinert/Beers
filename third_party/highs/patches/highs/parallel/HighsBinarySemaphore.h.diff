@@ -8,7 +8,7 @@
 +        if (data_->count.load(std::memory_order_relaxed) == 1) {
            if (try_acquire()) return;
          }
-         HighsSpinMutex::yieldProcessor();
+         BeersSpinMutex::yieldProcessor();
 @@ -73,7 +73,9 @@
      }
  

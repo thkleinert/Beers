@@ -37,11 +37,11 @@ string(REPLACE "." ";" _highs_version_parts "${HIGHS_VERSION}")
 list(GET _highs_version_parts 0 HIGHS_VERSION_MAJOR)
 list(GET _highs_version_parts 1 HIGHS_VERSION_MINOR)
 list(GET _highs_version_parts 2 HIGHS_VERSION_PATCH)
-set(HIGHS_SOURCE_DIR ${PROJECT_SOURCE_DIR})
-set(HIGHS_BINARY_DIR ${PROJECT_BINARY_DIR})
+set(BEERS_SOURCE_DIR ${PROJECT_SOURCE_DIR})
+set(BEERS_BINARY_DIR ${PROJECT_BINARY_DIR})
 message(STATUS "Vendored HiGHS version: ${HIGHS_VERSION}")
 
-set(PROJECT_NAMESPACE highs)
+set(PROJECT_NAMESPACE beers)
 
 # use C++11 standard
 set(CMAKE_CXX_STANDARD 11)
@@ -144,7 +144,7 @@ message(STATUS "ZLIB: ${ZLIB}")
 option(BUILD_EXAMPLES "Build examples" ON)
 message(STATUS "Build examples: ${BUILD_EXAMPLES}")
 
-option(HIGHS_COVERAGE "Activate the code coverage compilation" OFF)
+option(BEERS_COVERAGE "Activate the code coverage compilation" OFF)
 
 # Address | Thread | Leak
 # Linux atm
@@ -353,7 +353,7 @@ check_cxx_source_compiles(
         _mm_pause();
         return 0;
     }"
-  HIGHS_HAVE_MM_PAUSE)
+  BEERS_HAVE_MM_PAUSE)
 
 if(MSVC)
   check_cxx_source_compiles(
@@ -367,7 +367,7 @@ if(MSVC)
             _BitScanReverse64(&x, y);
             return 0;
         }"
-    HIGHS_HAVE_BITSCAN_REVERSE)
+    BEERS_HAVE_BITSCAN_REVERSE)
 else()
   check_cxx_source_compiles(
     "#include <cstdint>
@@ -377,7 +377,7 @@ else()
             x = __builtin_clzll(y);
             return 0;
         }"
-    HIGHS_HAVE_BUILTIN_CLZ)
+    BEERS_HAVE_BUILTIN_CLZ)
 endif()
 
 set(CMAKE_MACOSX_RPATH TRUE)
@@ -395,7 +395,7 @@ set(CMAKE_INSTALL_DEFAULT_COMPONENT_NAME "cli;libs")
 
 
 include(CheckCXXCompilerFlag)
-if (NOT HIGHS_COVERAGE AND NOT APPLE)
+if (NOT BEERS_COVERAGE AND NOT APPLE)
   if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(ppc64|powerpc64)")
       check_cxx_compiler_flag("-mpopcntd" COMPILER_SUPPORTS_POPCNTD)
       if(COMPILER_SUPPORTS_POPCNTD)
@@ -413,19 +413,19 @@ endif()
 option(DEBUGSOL "check the debug solution" OFF)
 
 if(DEBUGSOL)
-  add_definitions("-DHIGHS_DEBUGSOL")
+  add_definitions("-DBEERS_DEBUGSOL")
 endif()
 
-option(HIGHSINT64 "Use 64 bit integers indexing" OFF)
+option(BEERSINT64 "Use 64 bit integers indexing" OFF)
 
-if(NOT(${HIGHSINT64} STREQUAL "OFF"))
-  message(STATUS "HIGHSINT64: " ${HIGHSINT64})
+if(NOT(${BEERSINT64} STREQUAL "OFF"))
+  message(STATUS "BEERSINT64: " ${BEERSINT64})
 endif()
 
 # At the moment there is a threading bug on Windows; this is the workaround
-option(HIGHS_NO_DEFAULT_THREADS "Disable multithreading" OFF)
+option(BEERS_NO_DEFAULT_THREADS "Disable multithreading" OFF)
 
-if(NOT(${HIGHS_NO_DEFAULT_THREADS} STREQUAL "OFF"))
+if(NOT(${BEERS_NO_DEFAULT_THREADS} STREQUAL "OFF"))
 	message(STATUS "Default multithreading: disabled")
 endif()
 
@@ -508,7 +508,7 @@ endif()
 # string(TIMESTAMP TODAY "%Y-%m-%d")
 # message(STATUS "Compilation date: " ${TODAY})
 
-configure_file(${PROJECT_SOURCE_DIR}/third_party/highs/highs/HConfig.h.in ${HIGHS_BINARY_DIR}/HConfig.h)
+configure_file(${PROJECT_SOURCE_DIR}/third_party/highs/highs/HConfig.h.in ${BEERS_BINARY_DIR}/HConfig.h)
 
 if (NOT DEBUG_MEMORY STREQUAL "Off")
   if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
@@ -594,7 +594,7 @@ elseif (DEBUG_MEMORY STREQUAL "Memory")
 endif()
 
 # HiGHS coverage update in progress
-if(HIGHS_COVERAGE)
+if(BEERS_COVERAGE)
   if(WIN32)
     message(FATAL_ERROR "Error: code coverage analysis is only available under Linux for now.")
   endif()
@@ -648,7 +648,7 @@ endif()
 CMAKE_DEPENDENT_OPTION(BUILD_CXX_EXAMPLE "Build cxx example" ON "BUILD_EXAMPLES;BUILD_CXX" OFF)
 message(STATUS "Build C++ example: ${BUILD_CXX_EXAMPLE}")
 
-include(cpp-highs)
+include(cpp-beers)
 
 if(BUILD_CXX)
   add_subdirectory(beers/app app)

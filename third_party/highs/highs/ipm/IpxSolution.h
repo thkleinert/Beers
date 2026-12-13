@@ -15,8 +15,8 @@
 
 #include <vector>
 
-#include "util/HighsInt.h"
-typedef HighsInt ipxint;
+#include "util/BeersInt.h"
+typedef BeersInt ipxint;
 
 struct IpxSolution {
   ipxint num_col;

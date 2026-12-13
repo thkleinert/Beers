@@ -54,7 +54,7 @@ struct Parameters : public ipx_parameters {
     centring_ratio_reduction = 1.5;
     centring_alpha_scaling = 0.5;
     bad_products_tolerance = 3;
-    highs_logging = false;
+    beers_logging = false;
     timeless_log = false;
     log_options = nullptr;
   }

@@ -14,10 +14,10 @@
 #include <cstdio>
 
 #include "lp_data/HConst.h"
-#include "lp_data/HighsLp.h"
-#include "lp_data/HighsModelUtils.h"
-#include "lp_data/HighsOptions.h"
-#include "util/HighsUtils.h"
+#include "lp_data/BeersLp.h"
+#include "lp_data/BeersModelUtils.h"
+#include "lp_data/BeersOptions.h"
+#include "util/BeersUtils.h"
 #include "util/stringutil.h"
 
 #ifdef ZLIB_FOUND
@@ -30,19 +30,19 @@ using std::map;
 // Read file called filename. Returns 0 if OK and 1 if file can't be opened
 //
 FilereaderRetcode readMps(
-    const HighsLogOptions& log_options, const std::string& filename,
-    HighsInt mxNumRow, HighsInt mxNumCol, HighsInt& numRow, HighsInt& numCol,
-    ObjSense& objSense, double& objOffset, vector<HighsInt>& Astart,
-    vector<HighsInt>& Aindex, vector<double>& Avalue, vector<double>& colCost,
+    const BeersLogOptions& log_options, const std::string& filename,
+    BeersInt mxNumRow, BeersInt mxNumCol, BeersInt& numRow, BeersInt& numCol,
+    ObjSense& objSense, double& objOffset, vector<BeersInt>& Astart,
+    vector<BeersInt>& Aindex, vector<double>& Avalue, vector<double>& colCost,
     vector<double>& colLower, vector<double>& colUpper,
     vector<double>& rowLower, vector<double>& rowUpper,
-    vector<HighsVarType>& integerColumn, std::string& objective_name,
+    vector<BeersVarType>& integerColumn, std::string& objective_name,
     vector<std::string>& col_names, vector<std::string>& row_names,
-    HighsInt& Qdim, vector<HighsInt>& Qstart, vector<HighsInt>& Qindex,
-    vector<double>& Qvalue, HighsInt& cost_row_location, bool& warning_issued,
-    const HighsInt keep_n_rows) {
+    BeersInt& Qdim, vector<BeersInt>& Qstart, vector<BeersInt>& Qindex,
+    vector<double>& Qvalue, BeersInt& cost_row_location, bool& warning_issued,
+    const BeersInt keep_n_rows) {
   // Keep track of any warnings that are issued so that
-  // Highs::readModel can return HighsStatus::kWarning
+  // Beers::readModel can return BeersStatus::kWarning
   warning_issued = false;
   // MPS file buffer
   numRow = 0;
@@ -56,14 +56,14 @@ FilereaderRetcode readMps(
   // Astart.clear() added since setting Astart.push_back(0) in
   // setup_clearModel() messes up the MPS read
   Astart.clear();
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "readMPS: Trying to open file %s\n", filename.c_str());
 #ifdef ZLIB_FOUND
   zstr::ifstream file;
   try {
     file.open(filename, std::ios::in);
   } catch (const strict_fstream::Exception& e) {
-    highsLogDev(log_options, HighsLogType::kInfo, e.what());
+    beersLogDev(log_options, BeersLogType::kInfo, e.what());
     return FilereaderRetcode::kFileNotFound;
   }
 #else
@@ -71,23 +71,23 @@ FilereaderRetcode readMps(
   file.open(filename, std::ios::in);
 #endif
   if (!file.is_open()) {
-    highsLogDev(log_options, HighsLogType::kInfo,
+    beersLogDev(log_options, BeersLogType::kInfo,
                 "readMPS: Not opened file OK\n");
     return FilereaderRetcode::kFileNotFound;
   }
-  highsLogDev(log_options, HighsLogType::kInfo, "readMPS: Opened file  OK\n");
+  beersLogDev(log_options, BeersLogType::kInfo, "readMPS: Opened file  OK\n");
   // Input buffer
-  const HighsInt lmax = 128;
+  const BeersInt lmax = 128;
   std::array<char, lmax> line;
   std::array<char, 2> flag = {0, 0};
   std::array<double, 3> data;
 
-  HighsInt num_alien_entries = 0;
-  HighsVarType integerCol = HighsVarType::kContinuous;
+  BeersInt num_alien_entries = 0;
+  BeersVarType integerCol = BeersVarType::kContinuous;
 
   // Load NAME
   load_mpsLine(file, integerCol, lmax, line.data(), flag.data(), data.data());
-  highsLogDev(log_options, HighsLogType::kInfo, "readMPS: Read NAME    OK\n");
+  beersLogDev(log_options, BeersLogType::kInfo, "readMPS: Read NAME    OK\n");
   // Load OBJSENSE or ROWS
   load_mpsLine(file, integerCol, lmax, line.data(), flag.data(), data.data());
   if (flag[0] == 'O') {
@@ -102,7 +102,7 @@ FilereaderRetcode readMps(
     } else {
       return FilereaderRetcode::kParserError;
     }
-    highsLogDev(log_options, HighsLogType::kInfo,
+    beersLogDev(log_options, BeersLogType::kInfo,
                 "readMPS: Read OBJSENSE OK\n");
     // Load ROWS
     load_mpsLine(file, integerCol, lmax, line.data(), flag.data(), data.data());
@@ -141,7 +141,7 @@ FilereaderRetcode readMps(
       row_names.push_back(name);
     }
   }
-  highsLogDev(log_options, HighsLogType::kInfo, "readMPS: Read ROWS    OK\n");
+  beersLogDev(log_options, BeersLogType::kInfo, "readMPS: Read ROWS    OK\n");
 
   // Load COLUMNS
   map<double, int> colIndex;
@@ -149,10 +149,10 @@ FilereaderRetcode readMps(
   // flag[1] is used to indicate whether there is more to read on the
   // line - field 5 non-empty. save_flag1 is used to deduce whether
   // the row name and value are from fields 5 and 6, or 3 and 4
-  HighsInt save_flag1 = 0;
+  BeersInt save_flag1 = 0;
   while (load_mpsLine(file, integerCol, lmax, line.data(), flag.data(),
                       data.data())) {
-    HighsInt iRow = rowIndex[data[2]] - 1;
+    BeersInt iRow = rowIndex[data[2]] - 1;
     std::string name = "";
     if (iRow >= 0) name = row_names[iRow];
     if (lastName != data[1]) {  // New column
@@ -178,7 +178,7 @@ FilereaderRetcode readMps(
     if (data[2] == objName)  // Cost
       colCost.back() = data[0];
     else if (data[0] != 0) {
-      HighsInt iRow = rowIndex[data[2]] - 1;
+      BeersInt iRow = rowIndex[data[2]] - 1;
       if (iRow >= 0) {
         if (rowType[iRow] != 'N' || keep_n_rows != kKeepNRowsDeleteEntries) {
           Aindex.push_back(iRow);
@@ -197,8 +197,8 @@ FilereaderRetcode readMps(
           name = field_5;
         }
         num_alien_entries++;
-        highsLogDev(
-            log_options, HighsLogType::kInfo,
+        beersLogDev(
+            log_options, BeersLogType::kInfo,
             "COLUMNS section contains row %-8s not in ROWS    section, line: "
             "%s\n",
             name.c_str(), line);
@@ -210,13 +210,13 @@ FilereaderRetcode readMps(
 
   if (num_alien_entries) {
     warning_issued = true;
-    highsLogUser(log_options, HighsLogType::kWarning,
-                 "COLUMNS section entries contain %8" HIGHSINT_FORMAT
+    beersLogUser(log_options, BeersLogType::kWarning,
+                 "COLUMNS section entries contain %8" BEERSINT_FORMAT
                  " with row not in ROWS  "
                  "  section: ignored\n",
                  num_alien_entries);
   }
-  highsLogDev(log_options, HighsLogType::kInfo, "readMPS: Read COLUMNS OK\n");
+  beersLogDev(log_options, BeersLogType::kInfo, "readMPS: Read COLUMNS OK\n");
 
   // Load RHS
   num_alien_entries = 0;
@@ -225,7 +225,7 @@ FilereaderRetcode readMps(
   while (load_mpsLine(file, integerCol, lmax, line.data(), flag.data(),
                       data.data())) {
     if (data[2] != objName) {
-      HighsInt iRow = rowIndex[data[2]] - 1;
+      BeersInt iRow = rowIndex[data[2]] - 1;
       if (iRow >= 0) {
         RHS[iRow] = data[0];
       } else {
@@ -241,7 +241,7 @@ FilereaderRetcode readMps(
           name = field_5;
         }
         num_alien_entries++;
-        highsLogUser(log_options, HighsLogType::kInfo,
+        beersLogUser(log_options, BeersLogType::kInfo,
                      "RHS     section contains row %-8s not in ROWS    "
                      "section, line: %s\n",
                      name.c_str(), line);
@@ -250,8 +250,8 @@ FilereaderRetcode readMps(
       // Treat negation of a RHS entry for the N row as an objective
       // offset. Not all MPS readers do this, so give different
       // reported objective values for problems (eg e226)
-      highsLogDev(
-          log_options, HighsLogType::kInfo,
+      beersLogDev(
+          log_options, BeersLogType::kInfo,
           "Using RHS value of %g for N-row in MPS file as negated objective "
           "offset\n",
           data[0]);
@@ -261,13 +261,13 @@ FilereaderRetcode readMps(
   }
   if (num_alien_entries) {
     warning_issued = true;
-    highsLogUser(log_options, HighsLogType::kWarning,
-                 "RHS     section entries contain %8" HIGHSINT_FORMAT
+    beersLogUser(log_options, BeersLogType::kWarning,
+                 "RHS     section entries contain %8" BEERSINT_FORMAT
                  " with row not in ROWS  "
                  "  section: ignored\n",
                  num_alien_entries);
   }
-  highsLogDev(log_options, HighsLogType::kInfo, "readMPS: Read RHS     OK\n");
+  beersLogDev(log_options, BeersLogType::kInfo, "readMPS: Read RHS     OK\n");
 
   // Load RANGES
   num_alien_entries = 0;
@@ -277,7 +277,7 @@ FilereaderRetcode readMps(
     save_flag1 = 0;
     while (load_mpsLine(file, integerCol, lmax, line.data(), flag.data(),
                         data.data())) {
-      HighsInt iRow = rowIndex[data[2]] - 1;
+      BeersInt iRow = rowIndex[data[2]] - 1;
       if (iRow >= 0) {
         if (rowType[iRow] == 'L' || (rowType[iRow] == 'E' && data[0] < 0)) {
           rowLower[iRow] = RHS[iRow] - fabs(data[0]);
@@ -300,8 +300,8 @@ FilereaderRetcode readMps(
           name = field_5;
         }
         num_alien_entries++;
-        highsLogDev(
-            log_options, HighsLogType::kInfo,
+        beersLogDev(
+            log_options, BeersLogType::kInfo,
             "RANGES  section contains row %-8s not in ROWS    section, line: "
             "%s\n",
             name.c_str(), line);
@@ -311,23 +311,23 @@ FilereaderRetcode readMps(
   }
 
   // Setup bounds for row without 'RANGE'
-  for (HighsInt iRow = 0; iRow < numRow; iRow++) {
+  for (BeersInt iRow = 0; iRow < numRow; iRow++) {
     switch (rowType[iRow]) {
       case 'L':
-        rowLower[iRow] = -kHighsInf;
+        rowLower[iRow] = -kBeersInf;
         rowUpper[iRow] = RHS[iRow];
         break;
       case 'G':
         rowLower[iRow] = RHS[iRow];
-        rowUpper[iRow] = +kHighsInf;
+        rowUpper[iRow] = +kBeersInf;
         break;
       case 'E':
         rowLower[iRow] = RHS[iRow];
         rowUpper[iRow] = RHS[iRow];
         break;
       case 'N':
-        rowLower[iRow] = -kHighsInf;
-        rowUpper[iRow] = +kHighsInf;
+        rowLower[iRow] = -kBeersInf;
+        rowUpper[iRow] = +kBeersInf;
         break;
       case 'X':
         break;
@@ -335,55 +335,55 @@ FilereaderRetcode readMps(
   }
   if (num_alien_entries) {
     warning_issued = true;
-    highsLogUser(log_options, HighsLogType::kWarning,
-                 "RANGES  section entries contain %8" HIGHSINT_FORMAT
+    beersLogUser(log_options, BeersLogType::kWarning,
+                 "RANGES  section entries contain %8" BEERSINT_FORMAT
                  " with row not in ROWS  "
                  "  section: ignored\n",
                  num_alien_entries);
   }
-  highsLogDev(log_options, HighsLogType::kInfo, "readMPS: Read RANGES  OK\n");
+  beersLogDev(log_options, BeersLogType::kInfo, "readMPS: Read RANGES  OK\n");
 
   // Load BOUNDS
   num_alien_entries = 0;
   colLower.assign(numCol, 0);
-  colUpper.assign(numCol, kHighsInf);
+  colUpper.assign(numCol, kBeersInf);
   if (flag[0] == 'B') {
     while (load_mpsLine(file, integerCol, lmax, line.data(), flag.data(),
                         data.data())) {
       // Find the column index associated with the name "data[2]". If
       // the name is in colIndex then the value stored is the true
       // column index plus one. Otherwise 0 will be returned.
-      HighsInt iCol = colIndex[data[2]] - 1;
+      BeersInt iCol = colIndex[data[2]] - 1;
       if (iCol >= 0) {
         switch (flag[0]) {
           case 'O': /*LO*/
             colLower[iCol] = data[0];
             break;
           case 'I': /*MI*/
-            colLower[iCol] = -kHighsInf;
+            colLower[iCol] = -kBeersInf;
             break;
           case 'L': /*PL*/
-            colUpper[iCol] = kHighsInf;
+            colUpper[iCol] = kBeersInf;
             break;
           case 'X': /*FX*/
             colLower[iCol] = data[0];
             colUpper[iCol] = data[0];
             break;
           case 'R': /*FR*/
-            colLower[iCol] = -kHighsInf;
-            colUpper[iCol] = kHighsInf;
+            colLower[iCol] = -kBeersInf;
+            colUpper[iCol] = kBeersInf;
             break;
           case 'P': /*UP*/
             colUpper[iCol] = data[0];
-            if (colLower[iCol] == 0 && data[0] < 0) colLower[iCol] = -kHighsInf;
+            if (colLower[iCol] == 0 && data[0] < 0) colLower[iCol] = -kBeersInf;
             break;
         }
       } else {
         std::string name(&line[field_3_start],
                          &line[field_3_start] + field_3_width);
         num_alien_entries++;
-        highsLogDev(
-            log_options, HighsLogType::kInfo,
+        beersLogDev(
+            log_options, BeersLogType::kInfo,
             "BOUNDS  section contains col %-8s not in COLUMNS section, line: "
             "%s\n",
             name.c_str(), line);
@@ -393,20 +393,20 @@ FilereaderRetcode readMps(
   // Load Hessian
   if (flag[0] == 'Q') {
     warning_issued = true;
-    highsLogUser(log_options, HighsLogType::kWarning,
+    beersLogUser(log_options, BeersLogType::kWarning,
                  "Quadratic section: under development. Assumes "
                  "QUADOBJ/QSECTION section\n");
     Qdim = numCol;
-    HighsInt hessian_nz = 0;
-    HighsInt previous_col = -1;
+    BeersInt hessian_nz = 0;
+    BeersInt previous_col = -1;
     bool has_diagonal = false;
     Qstart.clear();
     while (load_mpsLine(file, integerCol, lmax, line.data(), flag.data(),
                         data.data())) {
-      HighsInt iCol0 = colIndex[data[1]] - 1;
+      BeersInt iCol0 = colIndex[data[1]] - 1;
       std::string name0 = "";
       if (iCol0 >= 0) name0 = col_names[iCol0];
-      HighsInt iCol1 = colIndex[data[2]] - 1;
+      BeersInt iCol1 = colIndex[data[2]] - 1;
       std::string name1 = "";
       if (iCol1 >= 0) name1 = col_names[iCol1];
       double value = data[0];
@@ -419,7 +419,7 @@ FilereaderRetcode readMps(
           if (previous_col >= 0 && !has_diagonal)
             return FilereaderRetcode::kParserError;
           // New column, so set up starts of any intermediate (empty) columns
-          for (HighsInt iCol = previous_col + 1; iCol < iCol0; iCol++)
+          for (BeersInt iCol = previous_col + 1; iCol < iCol0; iCol++)
             Qstart.push_back(hessian_nz);
           Qstart.push_back(hessian_nz);
           previous_col = iCol0;
@@ -437,35 +437,35 @@ FilereaderRetcode readMps(
     }
     // Hessian entries have been read, so set up starts of any remaining (empty)
     // columns
-    for (HighsInt iCol = previous_col + 1; iCol < numCol; iCol++)
+    for (BeersInt iCol = previous_col + 1; iCol < numCol; iCol++)
       Qstart.push_back(hessian_nz);
     Qstart.push_back(hessian_nz);
-    assert((HighsInt)Qstart.size() == Qdim + 1);
-    assert((HighsInt)Qindex.size() == hessian_nz);
-    assert((HighsInt)Qvalue.size() == hessian_nz);
+    assert((BeersInt)Qstart.size() == Qdim + 1);
+    assert((BeersInt)Qindex.size() == hessian_nz);
+    assert((BeersInt)Qvalue.size() == hessian_nz);
   }
   // Determine the number of integer variables and set bounds of [0,1]
   // for integer variables without bounds
-  HighsInt num_int = 0;
-  for (HighsInt iCol = 0; iCol < numCol; iCol++) {
-    if (integerColumn[iCol] == HighsVarType::kInteger) {
+  BeersInt num_int = 0;
+  for (BeersInt iCol = 0; iCol < numCol; iCol++) {
+    if (integerColumn[iCol] == BeersVarType::kInteger) {
       num_int++;
-      if (colUpper[iCol] >= kHighsInf) colUpper[iCol] = 1;
+      if (colUpper[iCol] >= kBeersInf) colUpper[iCol] = 1;
     }
   }
   if (num_alien_entries) {
     warning_issued = true;
-    highsLogUser(log_options, HighsLogType::kWarning,
-                 "BOUNDS  section entries contain %8" HIGHSINT_FORMAT
+    beersLogUser(log_options, BeersLogType::kWarning,
+                 "BOUNDS  section entries contain %8" BEERSINT_FORMAT
                  " with col not in "
                  "COLUMNS section: ignored\n",
                  num_alien_entries);
   }
-  highsLogDev(log_options, HighsLogType::kInfo, "readMPS: Read BOUNDS  OK\n");
-  highsLogDev(log_options, HighsLogType::kInfo, "readMPS: Read ENDATA  OK\n");
-  highsLogDev(log_options, HighsLogType::kInfo,
-              "readMPS: Model has %" HIGHSINT_FORMAT
-              " rows and %" HIGHSINT_FORMAT " columns with %" HIGHSINT_FORMAT
+  beersLogDev(log_options, BeersLogType::kInfo, "readMPS: Read BOUNDS  OK\n");
+  beersLogDev(log_options, BeersLogType::kInfo, "readMPS: Read ENDATA  OK\n");
+  beersLogDev(log_options, BeersLogType::kInfo,
+              "readMPS: Model has %" BEERSINT_FORMAT
+              " rows and %" BEERSINT_FORMAT " columns with %" BEERSINT_FORMAT
               " integer\n",
               numRow, numCol, num_int);
   // Load ENDATA and close file
@@ -475,9 +475,9 @@ FilereaderRetcode readMps(
   return FilereaderRetcode::kOk;
 }
 
-bool load_mpsLine(std::istream& file, HighsVarType& integerVar, HighsInt lmax,
+bool load_mpsLine(std::istream& file, BeersVarType& integerVar, BeersInt lmax,
                   char* line, char* flag, double* data) {
-  HighsInt F1 = 1, F2 = 4, F3 = 14, F4 = 24, F5 = 39, F6 = 49;
+  BeersInt F1 = 1, F2 = 4, F3 = 14, F4 = 24, F5 = 39, F6 = 49;
 
   // check the buffer
   if (flag[1]) {
@@ -496,7 +496,7 @@ bool load_mpsLine(std::istream& file, HighsVarType& integerVar, HighsInt lmax,
       return false;
 
     // Line trim   -- to delete tailing white spaces
-    HighsInt lcnt = strlen(line) - 1;
+    BeersInt lcnt = strlen(line) - 1;
     // if file.get() did not stop because it reached the lmax-1 limit,
     // then because it reached a newline char (or eof); lets consume this
     // newline (or do nothing if eof)
@@ -519,16 +519,16 @@ bool load_mpsLine(std::istream& file, HighsVarType& integerVar, HighsInt lmax,
     if (line[F3] == '\'') {
       if (line[F3 + 1] == 'M' && line[F3 + 2] == 'A' && line[F3 + 3] == 'R' &&
           line[F3 + 4] == 'K' && line[F3 + 5] == 'E' && line[F3 + 6] == 'R') {
-        HighsInt cnter = line[F3 + 8];
+        BeersInt cnter = line[F3 + 8];
         while (line[cnter] != '\'') ++cnter;
         if (line[cnter + 1] == 'I' && line[cnter + 2] == 'N' &&
             line[cnter + 3] == 'T' && line[cnter + 4] == 'O' &&
             line[cnter + 5] == 'R' && line[cnter + 6] == 'G')
-          integerVar = HighsVarType::kInteger;
+          integerVar = BeersVarType::kInteger;
         else if (line[cnter + 1] == 'I' && line[cnter + 2] == 'N' &&
                  line[cnter + 3] == 'T' && line[cnter + 4] == 'E' &&
                  line[cnter + 5] == 'N' && line[cnter + 6] == 'D')
-          integerVar = HighsVarType::kContinuous;
+          integerVar = BeersVarType::kContinuous;
         continue;
       }
     }
@@ -548,24 +548,24 @@ bool load_mpsLine(std::istream& file, HighsVarType& integerVar, HighsInt lmax,
   return true;
 }
 
-HighsStatus writeModelAsMps(const HighsOptions& options,
+BeersStatus writeModelAsMps(const BeersOptions& options,
                             const std::string& filename,
-                            const HighsModel& model, const bool free_format) {
+                            const BeersModel& model, const bool free_format) {
   bool warning_found = false;
-  const HighsLp& lp = model.lp_;
+  const BeersLp& lp = model.lp_;
 
   const bool ok_names = lp.okNames();
   assert(ok_names);
-  if (!ok_names) return HighsStatus::kError;
+  if (!ok_names) return BeersStatus::kError;
 
-  const HighsHessian& hessian = model.hessian_;
+  const BeersHessian& hessian = model.hessian_;
 
-  HighsInt max_name_length = maxNameLength(lp);
+  BeersInt max_name_length = maxNameLength(lp);
   bool use_free_format = free_format;
   if (!free_format) {
     if (max_name_length > 8) {
-      highsLogUser(options.log_options, HighsLogType::kWarning,
-                   "Maximum name length is %" HIGHSINT_FORMAT
+      beersLogUser(options.log_options, BeersLogType::kWarning,
+                   "Maximum name length is %" BEERSINT_FORMAT
                    " so using free format rather "
                    "than fixed format\n",
                    max_name_length);
@@ -580,56 +580,56 @@ HighsStatus writeModelAsMps(const HighsOptions& options,
   // triangular
   if (hessian.dim_) assert(hessian.format_ == HessianFormat::kTriangular);
 
-  HighsStatus write_status = writeMps(
+  BeersStatus write_status = writeMps(
       options.log_options, filename, lp.model_name_, lp.num_row_, lp.num_col_,
       hessian.dim_, lp.sense_, lp.offset_, lp.col_cost_, lp.col_lower_,
       lp.col_upper_, lp.row_lower_, lp.row_upper_, lp.a_matrix_.start_,
       lp.a_matrix_.index_, lp.a_matrix_.value_, hessian.start_, hessian.index_,
       hessian.value_, lp.integrality_, local_objective_name, lp.col_names_,
       lp.row_names_, use_free_format);
-  if (write_status == HighsStatus::kOk && warning_found)
-    return HighsStatus::kWarning;
+  if (write_status == BeersStatus::kOk && warning_found)
+    return BeersStatus::kWarning;
   return write_status;
 }
 
-HighsStatus writeMps(
-    const HighsLogOptions& log_options, const std::string& filename,
-    const std::string& model_name, const HighsInt& num_row,
-    const HighsInt& num_col, const HighsInt& q_dim, const ObjSense& sense,
+BeersStatus writeMps(
+    const BeersLogOptions& log_options, const std::string& filename,
+    const std::string& model_name, const BeersInt& num_row,
+    const BeersInt& num_col, const BeersInt& q_dim, const ObjSense& sense,
     const double& offset, const vector<double>& col_cost,
     const vector<double>& col_lower, const vector<double>& col_upper,
     const vector<double>& row_lower, const vector<double>& row_upper,
-    const vector<HighsInt>& a_start, const vector<HighsInt>& a_index,
-    const vector<double>& a_value, const vector<HighsInt>& q_start,
-    const vector<HighsInt>& q_index, const vector<double>& q_value,
-    const vector<HighsVarType>& integrality, const std::string& objective_name,
+    const vector<BeersInt>& a_start, const vector<BeersInt>& a_index,
+    const vector<double>& a_value, const vector<BeersInt>& q_start,
+    const vector<BeersInt>& q_index, const vector<double>& q_value,
+    const vector<BeersVarType>& integrality, const std::string& objective_name,
     const vector<std::string>& col_names, const vector<std::string>& row_names,
     const bool use_free_format) {
-  HighsInt num_no_cost_zero_columns = 0;
-  HighsInt num_no_cost_zero_columns_in_bounds_section = 0;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  BeersInt num_no_cost_zero_columns = 0;
+  BeersInt num_no_cost_zero_columns_in_bounds_section = 0;
+  beersLogDev(log_options, BeersLogType::kInfo,
               "writeMPS: Trying to open file %s\n", filename.c_str());
   FILE* file = fopen(filename.c_str(), "w");
   if (file == 0) {
-    highsLogUser(log_options, HighsLogType::kError, "Cannot open file %s\n",
+    beersLogUser(log_options, BeersLogType::kError, "Cannot open file %s\n",
                  filename.c_str());
-    return HighsStatus::kError;
+    return BeersStatus::kError;
   }
-  highsLogDev(log_options, HighsLogType::kInfo, "writeMPS: Opened file  OK\n");
+  beersLogDev(log_options, BeersLogType::kInfo, "writeMPS: Opened file  OK\n");
   // Check that the names are no longer than 8 characters for fixed format write
-  HighsInt max_name_length =
+  BeersInt max_name_length =
       std::max(maxNameLength(col_names), maxNameLength(row_names));
   if (!use_free_format && max_name_length > 8) {
-    highsLogUser(
-        log_options, HighsLogType::kError,
-        "Cannot write fixed MPS with names of length (up to) %" HIGHSINT_FORMAT
+    beersLogUser(
+        log_options, BeersLogType::kError,
+        "Cannot write fixed MPS with names of length (up to) %" BEERSINT_FORMAT
         "\n",
         max_name_length);
     fclose(file);
-    return HighsStatus::kError;
+    return BeersStatus::kError;
   }
   assert(objective_name != "");
-  vector<HighsInt> r_ty;
+  vector<BeersInt> r_ty;
   vector<double> rhs, ranges;
   bool have_rhs = false;
   bool have_ranges = false;
@@ -638,20 +638,20 @@ HighsStatus writeMps(
   r_ty.resize(num_row);
   rhs.assign(num_row, 0);
   ranges.assign(num_row, 0);
-  for (HighsInt r_n = 0; r_n < num_row; r_n++) {
+  for (BeersInt r_n = 0; r_n < num_row; r_n++) {
     if (row_lower[r_n] == row_upper[r_n]) {
       // Equality constraint - Type E - range = 0
       r_ty[r_n] = MPS_ROW_TY_E;
       rhs[r_n] = row_lower[r_n];
-    } else if (!highs_isInfinity(row_upper[r_n])) {
+    } else if (!beers_isInfinity(row_upper[r_n])) {
       // Upper bounded constraint - Type L
       r_ty[r_n] = MPS_ROW_TY_L;
       rhs[r_n] = row_upper[r_n];
-      if (!highs_isInfinity(-row_lower[r_n])) {
+      if (!beers_isInfinity(-row_lower[r_n])) {
         // Boxed constraint - range = u-l
         ranges[r_n] = row_upper[r_n] - row_lower[r_n];
       }
-    } else if (!highs_isInfinity(-row_lower[r_n])) {
+    } else if (!beers_isInfinity(-row_lower[r_n])) {
       // Lower bounded constraint - Type G
       r_ty[r_n] = MPS_ROW_TY_G;
       rhs[r_n] = row_lower[r_n];
@@ -662,7 +662,7 @@ HighsStatus writeMps(
     }
   }
 
-  for (HighsInt r_n = 0; r_n < num_row; r_n++) {
+  for (BeersInt r_n = 0; r_n < num_row; r_n++) {
     if (rhs[r_n]) {
       have_rhs = true;
       break;
@@ -671,7 +671,7 @@ HighsStatus writeMps(
   // Check whether there is an objective offset - which will be defines as a RHS
   // on the cost row
   if (offset) have_rhs = true;
-  for (HighsInt r_n = 0; r_n < num_row; r_n++) {
+  for (BeersInt r_n = 0; r_n < num_row; r_n++) {
     if (ranges[r_n]) {
       have_ranges = true;
       break;
@@ -679,26 +679,26 @@ HighsStatus writeMps(
   }
   have_int = false;
   if (integrality.size()) {
-    for (HighsInt c_n = 0; c_n < num_col; c_n++) {
-      if (integrality[c_n] == HighsVarType::kInteger ||
-          integrality[c_n] == HighsVarType::kSemiContinuous ||
-          integrality[c_n] == HighsVarType::kSemiInteger) {
+    for (BeersInt c_n = 0; c_n < num_col; c_n++) {
+      if (integrality[c_n] == BeersVarType::kInteger ||
+          integrality[c_n] == BeersVarType::kSemiContinuous ||
+          integrality[c_n] == BeersVarType::kSemiInteger) {
         have_int = true;
         break;
       }
     }
   }
-  for (HighsInt c_n = 0; c_n < num_col; c_n++) {
+  for (BeersInt c_n = 0; c_n < num_col; c_n++) {
     if (col_lower[c_n]) {
       have_bounds = true;
       break;
     }
     bool discrete = false;
     if (have_int)
-      discrete = integrality[c_n] == HighsVarType::kInteger ||
-                 integrality[c_n] == HighsVarType::kSemiContinuous ||
-                 integrality[c_n] == HighsVarType::kSemiInteger;
-    if (!highs_isInfinity(col_upper[c_n]) || discrete) {
+      discrete = integrality[c_n] == BeersVarType::kInteger ||
+                 integrality[c_n] == BeersVarType::kSemiContinuous ||
+                 integrality[c_n] == BeersVarType::kSemiInteger;
+    if (!beers_isInfinity(col_upper[c_n]) || discrete) {
       // If the upper bound is finite, or the variable is integer or a
       // semi-variable then there is a BOUNDS section. Integer
       // variables with infinite upper bound are indicated as LI. All
@@ -707,11 +707,11 @@ HighsStatus writeMps(
       break;
     }
   }
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "Model: RHS =     %s\n       RANGES =  %s\n       BOUNDS =  %s\n",
-              highsBoolToString(have_rhs).c_str(),
-              highsBoolToString(have_ranges).c_str(),
-              highsBoolToString(have_bounds).c_str());
+              beersBoolToString(have_rhs).c_str(),
+              beersBoolToString(have_ranges).c_str(),
+              beersBoolToString(have_bounds).c_str());
 
   // Field:    1           2          3         4         5         6
   // Columns:  2-3        5-12      15-22     25-36     40-47     50-61 Indexed
@@ -748,11 +748,11 @@ HighsStatus writeMps(
 
   fprintf(file, "NAME        %s\n", model_name.c_str());
   const bool use_objsense = true;
-  const HighsInt use_sense = use_objsense ? 1 : (HighsInt)sense;
+  const BeersInt use_sense = use_objsense ? 1 : (BeersInt)sense;
   if (sense == ObjSense::kMaximize) fprintf(file, "OBJSENSE\n  MAX\n");
   fprintf(file, "ROWS\n");
   fprintf(file, " N  %-8s\n", objective_name.c_str());
-  for (HighsInt r_n = 0; r_n < num_row; r_n++) {
+  for (BeersInt r_n = 0; r_n < num_row; r_n++) {
     if (r_ty[r_n] == MPS_ROW_TY_E) {
       fprintf(file, " E  %-8s\n", row_names[r_n].c_str());
     } else if (r_ty[r_n] == MPS_ROW_TY_G) {
@@ -764,10 +764,10 @@ HighsStatus writeMps(
     }
   }
   bool integerFg = false;
-  HighsInt nIntegerMk = 0;
+  BeersInt nIntegerMk = 0;
   fprintf(file, "COLUMNS\n");
   const bool write_no_cost_zero_columns = true;
-  for (HighsInt c_n = 0; c_n < num_col; c_n++) {
+  for (BeersInt c_n = 0; c_n < num_col; c_n++) {
     const bool no_cost_zero_column =
         !col_cost[c_n] && a_start[c_n] == a_start[c_n + 1];
     if (no_cost_zero_column) {
@@ -781,17 +781,17 @@ HighsStatus writeMps(
       continue;
     }
     if (have_int) {
-      if (integrality[c_n] == HighsVarType::kInteger && !integerFg) {
+      if (integrality[c_n] == BeersVarType::kInteger && !integerFg) {
         // Start an integer section
         fprintf(file,
-                "    MARK%04" HIGHSINT_FORMAT
+                "    MARK%04" BEERSINT_FORMAT
                 "  'MARKER'                 'INTORG'\n",
                 nIntegerMk++);
         integerFg = true;
-      } else if (integrality[c_n] != HighsVarType::kInteger && integerFg) {
+      } else if (integrality[c_n] != BeersVarType::kInteger && integerFg) {
         // End an integer section
         fprintf(file,
-                "    MARK%04" HIGHSINT_FORMAT
+                "    MARK%04" BEERSINT_FORMAT
                 "  'MARKER'                 'INTEND'\n",
                 nIntegerMk++);
         integerFg = false;
@@ -802,9 +802,9 @@ HighsStatus writeMps(
       fprintf(file, "    %-8s  %-8s  %.15g\n", col_names[c_n].c_str(),
               objective_name.c_str(), v);
     }
-    for (HighsInt el_n = a_start[c_n]; el_n < a_start[c_n + 1]; el_n++) {
+    for (BeersInt el_n = a_start[c_n]; el_n < a_start[c_n + 1]; el_n++) {
       double v = a_value[el_n];
-      HighsInt r_n = a_index[el_n];
+      BeersInt r_n = a_index[el_n];
       fprintf(file, "    %-8s  %-8s  %.15g\n", col_names[c_n].c_str(),
               row_names[r_n].c_str(), v);
     }
@@ -812,7 +812,7 @@ HighsStatus writeMps(
   // End any integer section
   if (integerFg)
     fprintf(file,
-            "    MARK%04" HIGHSINT_FORMAT
+            "    MARK%04" BEERSINT_FORMAT
             "  'MARKER'                 'INTEND'\n",
             nIntegerMk++);
   have_rhs = true;
@@ -823,7 +823,7 @@ HighsStatus writeMps(
       double v = -use_sense * offset;
       fprintf(file, "    RHS_V     %-8s  %.15g\n", objective_name.c_str(), v);
     }
-    for (HighsInt r_n = 0; r_n < num_row; r_n++) {
+    for (BeersInt r_n = 0; r_n < num_row; r_n++) {
       double v = rhs[r_n];
       if (v) {
         fprintf(file, "    RHS_V     %-8s  %.15g\n", row_names[r_n].c_str(), v);
@@ -832,7 +832,7 @@ HighsStatus writeMps(
   }
   if (have_ranges) {
     fprintf(file, "RANGES\n");
-    for (HighsInt r_n = 0; r_n < num_row; r_n++) {
+    for (BeersInt r_n = 0; r_n < num_row; r_n++) {
       double v = ranges[r_n];
       if (v) {
         fprintf(file, "    RANGE     %-8s  %.15g\n", row_names[r_n].c_str(), v);
@@ -841,19 +841,19 @@ HighsStatus writeMps(
   }
   if (have_bounds) {
     fprintf(file, "BOUNDS\n");
-    for (HighsInt c_n = 0; c_n < num_col; c_n++) {
+    for (BeersInt c_n = 0; c_n < num_col; c_n++) {
       double lb = col_lower[c_n];
       double ub = col_upper[c_n];
       bool discrete = false;
       if (have_int)
-        discrete = integrality[c_n] == HighsVarType::kInteger ||
-                   integrality[c_n] == HighsVarType::kSemiContinuous ||
-                   integrality[c_n] == HighsVarType::kSemiInteger;
+        discrete = integrality[c_n] == BeersVarType::kInteger ||
+                   integrality[c_n] == BeersVarType::kSemiContinuous ||
+                   integrality[c_n] == BeersVarType::kSemiInteger;
       const bool no_cost_zero_column =
           !col_cost[c_n] && a_start[c_n] == a_start[c_n + 1];
       if (no_cost_zero_column) {
         // Possibly skip this column if it's zero and has no cost
-        if (!highs_isInfinity(ub) || lb) {
+        if (!beers_isInfinity(ub) || lb) {
           // Column would have a bound to report
           num_no_cost_zero_columns_in_bounds_section++;
         }
@@ -863,57 +863,57 @@ HighsStatus writeMps(
         // Equal lower and upper bounds: Fixed
         fprintf(file, " FX BOUND     %-8s  %.15g\n", col_names[c_n].c_str(),
                 lb);
-      } else if (highs_isInfinity(-lb) && highs_isInfinity(ub)) {
+      } else if (beers_isInfinity(-lb) && beers_isInfinity(ub)) {
         // Infinite lower and upper bounds: Free
         fprintf(file, " FR BOUND     %-8s\n", col_names[c_n].c_str());
       } else {
         if (discrete) {
           // Warn if writing non-integer bounds for integer or semi-integer
           // variables
-          if (integrality[c_n] == HighsVarType::kInteger ||
-              integrality[c_n] == HighsVarType::kSemiInteger) {
-            if (lb > -kHighsInf) {
-              HighsInt i_lb = static_cast<HighsInt>(lb);
+          if (integrality[c_n] == BeersVarType::kInteger ||
+              integrality[c_n] == BeersVarType::kSemiInteger) {
+            if (lb > -kBeersInf) {
+              BeersInt i_lb = static_cast<BeersInt>(lb);
               double dl = lb - i_lb;
               if (dl)
-                highsLogUser(log_options, HighsLogType::kWarning,
+                beersLogUser(log_options, BeersLogType::kWarning,
                              "Lower bound for integer or semi-integer column "
                              "\"%s\" is %g: not integer\n",
                              col_names[c_n].c_str(), lb);
             }
-            if (ub < kHighsInf) {
-              HighsInt i_ub = static_cast<HighsInt>(ub);
+            if (ub < kBeersInf) {
+              BeersInt i_ub = static_cast<BeersInt>(ub);
               double dl = ub - i_ub;
               if (dl)
-                highsLogUser(log_options, HighsLogType::kWarning,
+                beersLogUser(log_options, BeersLogType::kWarning,
                              "Upper bound for integer or semi-integer column "
                              "\"%s\" is %g: not integer\n",
                              col_names[c_n].c_str(), ub);
             }
           }
-          if (integrality[c_n] == HighsVarType::kInteger) {
+          if (integrality[c_n] == BeersVarType::kInteger) {
             if (lb == 0 && ub == 1) {
               // Binary
               fprintf(file, " BV BOUND     %-8s\n", col_names[c_n].c_str());
             } else {
-              if (!highs_isInfinity(-lb)) {
+              if (!beers_isInfinity(-lb)) {
                 // Finite lower bound. No need to state this if LB is
                 // zero unless UB is infinite
-                if (lb || highs_isInfinity(ub))
+                if (lb || beers_isInfinity(ub))
                   fprintf(file, " LI BOUND     %-8s  %.15g\n",
                           col_names[c_n].c_str(), lb);
               } else {
                 // Infinite lower bound
                 fprintf(file, " MI BOUND     %-8s\n", col_names[c_n].c_str());
               }
-              if (!highs_isInfinity(ub)) {
+              if (!beers_isInfinity(ub)) {
                 // Finite upper bound
                 fprintf(file, " UI BOUND     %-8s  %.15g\n",
                         col_names[c_n].c_str(), ub);
               }
             }
-          } else if (integrality[c_n] == HighsVarType::kSemiInteger ||
-                     integrality[c_n] == HighsVarType::kSemiContinuous) {
+          } else if (integrality[c_n] == BeersVarType::kSemiInteger ||
+                     integrality[c_n] == BeersVarType::kSemiContinuous) {
             // Have to use lb and ub to define semi-variables: lb is
             // naturally finite, but what if ub is infinite?
             //
@@ -922,23 +922,23 @@ HighsStatus writeMps(
             // bounds value - since options.infinite_bound is
             // unavailable
             const double infinite_bound = 1e30;
-            const bool inf_lb = lb <= -kHighsInf;
+            const bool inf_lb = lb <= -kBeersInf;
             const double use_lb = inf_lb ? -infinite_bound : lb;
-            const bool inf_ub = ub >= kHighsInf;
+            const bool inf_ub = ub >= kBeersInf;
             const double use_ub = inf_ub ? infinite_bound : ub;
             if (inf_lb)
-              highsLogUser(
-                  log_options, HighsLogType::kWarning,
+              beersLogUser(
+                  log_options, BeersLogType::kWarning,
                   "Lower bound for semi-variable \"%s\" is %g but writing %g\n",
                   col_names[c_n].c_str(), lb, use_lb);
             if (inf_ub)
-              highsLogUser(
-                  log_options, HighsLogType::kWarning,
+              beersLogUser(
+                  log_options, BeersLogType::kWarning,
                   "Upper bound for semi-variable \"%s\" is %g but writing %g\n",
                   col_names[c_n].c_str(), ub, use_ub);
             fprintf(file, " LO BOUND     %-8s  %.15g\n", col_names[c_n].c_str(),
                     use_lb);
-            if (integrality[c_n] == HighsVarType::kSemiInteger) {
+            if (integrality[c_n] == BeersVarType::kSemiInteger) {
               fprintf(file, " SI BOUND     %-8s  %.15g\n",
                       col_names[c_n].c_str(), use_ub);
             } else {
@@ -948,7 +948,7 @@ HighsStatus writeMps(
             }
           }
         } else {
-          if (!highs_isInfinity(-lb)) {
+          if (!beers_isInfinity(-lb)) {
             // Lower bounded variable - default is 0
             if (lb) {
               fprintf(file, " LO BOUND     %-8s  %.15g\n",
@@ -958,7 +958,7 @@ HighsStatus writeMps(
             // Infinite lower bound
             fprintf(file, " MI BOUND     %-8s\n", col_names[c_n].c_str());
           }
-          if (!highs_isInfinity(ub)) {
+          if (!beers_isInfinity(ub)) {
             // Upper bounded variable
             fprintf(file, " UP BOUND     %-8s  %.15g\n", col_names[c_n].c_str(),
                     ub);
@@ -969,15 +969,15 @@ HighsStatus writeMps(
   }
   if (q_dim) {
     // Write out Hessian info
-    assert((HighsInt)q_start.size() >= q_dim + 1);
-    assert((HighsInt)q_index.size() >= q_start[q_dim]);
-    assert((HighsInt)q_value.size() >= q_start[q_dim]);
+    assert((BeersInt)q_start.size() >= q_dim + 1);
+    assert((BeersInt)q_index.size() >= q_start[q_dim]);
+    assert((BeersInt)q_value.size() >= q_start[q_dim]);
 
     // Assumes that Hessian entries are the lower triangle column-wise
     fprintf(file, "QUADOBJ\n");
-    for (HighsInt col = 0; col < q_dim; col++) {
-      for (HighsInt el = q_start[col]; el < q_start[col + 1]; el++) {
-        HighsInt row = q_index[el];
+    for (BeersInt col = 0; col < q_dim; col++) {
+      for (BeersInt el = q_start[col]; el < q_start[col + 1]; el++) {
+        BeersInt row = q_index[el];
         assert(row >= col);
         // May have explicit zeroes on the diagonal
         if (q_value[el])
@@ -988,14 +988,14 @@ HighsStatus writeMps(
   }
   fprintf(file, "ENDATA\n");
   if (num_no_cost_zero_columns)
-    highsLogUser(log_options, HighsLogType::kInfo,
-                 "Model has %" HIGHSINT_FORMAT
-                 " zero columns with no costs: %" HIGHSINT_FORMAT
+    beersLogUser(log_options, BeersLogType::kInfo,
+                 "Model has %" BEERSINT_FORMAT
+                 " zero columns with no costs: %" BEERSINT_FORMAT
                  " have finite upper bounds "
                  "or nonzero lower bounds and are %swritten in MPS file\n",
                  num_no_cost_zero_columns,
                  num_no_cost_zero_columns_in_bounds_section,
                  write_no_cost_zero_columns ? "" : "not ");
   fclose(file);
-  return HighsStatus::kOk;
+  return BeersStatus::kOk;
 }

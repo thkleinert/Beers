@@ -500,7 +500,7 @@ void IPM::AssessCentrality(const Vector& xl, const Vector& xu,
   const Int m = iterate_->model().rows();
   const Int n = iterate_->model().cols();
 
-  double minxz = kHighsInf;
+  double minxz = kBeersInf;
   double maxxz = 0.0;
 
   const double gamma = 0.1;

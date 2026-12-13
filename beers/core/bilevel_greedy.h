@@ -36,7 +36,7 @@
 #include <utility>
 #include <vector>
 
-#include <Highs.h>
+#include <Beers.h>
 
 #include <beers/data/env_flag.hpp>
 #include <beers/data/mip_solver_exit_codes.hpp>
@@ -82,7 +82,7 @@ namespace beers
         // different witness rows, since a witness is a singleton in y and the
         // sign of its coefficient decides which side it can serve.
         //
-        BilevelGreedy(const Highs& src,
+        BilevelGreedy(const Beers& src,
                        const beers::util::InstanceData& data,
                        const std::vector<DomShift>& dom_shift
                          = std::vector<DomShift>());
@@ -112,7 +112,7 @@ namespace beers
         Count sel_checked() const { return sel_checked_; }
         /// The user-solution gate's bound tolerance (the MIP's
         /// mip_feasibility_tolerance, applied absolutely -- see
-        /// HighsMipSolver::solutionFeasible): a packaged dual that leaves
+        /// BeersMipSolver::solutionFeasible): a packaged dual that leaves
         /// the effective box by no more than this ships unselected, since
         /// the gate accepts it as it is.
         void set_gate_tolerance(Real tol) { gate_tol_ = tol; }
@@ -250,7 +250,7 @@ namespace beers
         // finitely-bounded leader columns -- keyed off bounds, not declared
         // integrality, since LP-LP leaders are continuous.
         bool
-        detect(const Highs& src);
+        detect(const Beers& src);
 
         // Completion + bound-move greedy from one leader seed.  Fills the
         // best (leader, follower, F) reached and returns whether any UL
@@ -263,7 +263,7 @@ namespace beers
         // follower LP over the LL rows only, with the leader kept as fixed
         // columns (C-coefficients act as constants once the bounds pin them)
         void
-        build_follower(const Highs& src);
+        build_follower(const Beers& src);
 
         /// Promote the duals of the LP1 that produced the winning seed.  A
         /// COMPLETION is one follower LP at one leader, so these are the
@@ -426,7 +426,7 @@ namespace beers
         // The KKT model the heuristic was built from: its options decide
         // which solver the heuristic's LPs get (aux_lp: make_aux_lp with a
         // host).
-        const Highs* host_ = nullptr;
+        const Beers* host_ = nullptr;
         /// the same, validated and with the witness coefficient resolved off
         /// the row view build_follower built the LP from: `w` = 1/|a|, the
         /// per-unit weight the pinned multiplier moves onto lambda_row with.

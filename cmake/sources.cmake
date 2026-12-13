@@ -19,7 +19,7 @@ set(include_dirs
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/beers/forked/presolve>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/simplex>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/util>
-  $<BUILD_INTERFACE:${HIGHS_BINARY_DIR}>)
+  $<BUILD_INTERFACE:${BEERS_BINARY_DIR}>)
 
 set(basiclu_sources
   ../third_party/highs/highs/ipm/basiclu/basiclu_factorize.c
@@ -138,37 +138,37 @@ set(ipx_headers
   ../third_party/highs/highs/ipm/ipx/timer.h
   ../third_party/highs/highs/ipm/ipx/utils.h)
 
-# redefinition of 'kHighsInf'
+# redefinition of 'kBeersInf'
 set_source_files_properties (io/filereaderlp/reader.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
 
-set(highs_sources
+set(beers_sources
     ../third_party/highs/highs/io/Filereader.cpp
     ../third_party/highs/highs/io/FilereaderLp.cpp
     ../third_party/highs/highs/io/FilereaderMps.cpp
-    ../third_party/highs/highs/io/HighsIO.cpp
+    ../third_party/highs/highs/io/BeersIO.cpp
     ../third_party/highs/highs/io/HMpsFF.cpp
     ../third_party/highs/highs/io/HMPSIO.cpp
     ../third_party/highs/highs/io/filereaderlp/reader.cpp
     ../third_party/highs/highs/ipm/IpxWrapper.cpp
     ../beers/forked/lp_data/BeersSimplexSolver.cpp
-    ../beers/forked/lp_data/Highs.cpp
+    ../beers/forked/lp_data/Beers.cpp
     ../beers/lp_data/SolverBilevelMembers.cpp
     ../beers/lp_data/SolverSimplexMembers.cpp
-    ../third_party/highs/highs/lp_data/HighsCallback.cpp
-    ../third_party/highs/highs/lp_data/HighsDebug.cpp
-    ../third_party/highs/highs/lp_data/HighsInfo.cpp
-    ../third_party/highs/highs/lp_data/HighsInfoDebug.cpp
-    ../beers/forked/lp_data/HighsInterface.cpp
-    ../third_party/highs/highs/lp_data/HighsLp.cpp
-    ../third_party/highs/highs/lp_data/HighsLpUtils.cpp
-    ../third_party/highs/highs/lp_data/HighsModelUtils.cpp
-    ../beers/forked/lp_data/HighsOptions.cpp
-    ../third_party/highs/highs/lp_data/HighsRunData.cpp
-    ../beers/forked/lp_data/HighsSimplex.cpp
-    ../third_party/highs/highs/lp_data/HighsSolution.cpp
-    ../third_party/highs/highs/lp_data/HighsSolutionDebug.cpp
-    ../third_party/highs/highs/lp_data/HighsSolve.cpp
-    ../third_party/highs/highs/lp_data/HighsStatus.cpp
+    ../third_party/highs/highs/lp_data/BeersCallback.cpp
+    ../third_party/highs/highs/lp_data/BeersDebug.cpp
+    ../third_party/highs/highs/lp_data/BeersInfo.cpp
+    ../third_party/highs/highs/lp_data/BeersInfoDebug.cpp
+    ../beers/forked/lp_data/BeersInterface.cpp
+    ../third_party/highs/highs/lp_data/BeersLp.cpp
+    ../third_party/highs/highs/lp_data/BeersLpUtils.cpp
+    ../third_party/highs/highs/lp_data/BeersModelUtils.cpp
+    ../beers/forked/lp_data/BeersOptions.cpp
+    ../third_party/highs/highs/lp_data/BeersRunData.cpp
+    ../beers/forked/lp_data/BuiltinSimplex.cpp
+    ../third_party/highs/highs/lp_data/BeersSolution.cpp
+    ../third_party/highs/highs/lp_data/BeersSolutionDebug.cpp
+    ../third_party/highs/highs/lp_data/BeersSolve.cpp
+    ../third_party/highs/highs/lp_data/BeersStatus.cpp
     ../beers/lp/BasisFactor.cpp
     ../beers/lp/BasisFactorCompact.cpp
     ../beers/lp/BasisFactorFt.cpp
@@ -196,47 +196,47 @@ set(highs_sources
     ../beers/lp_iface/LpRequestDump.cpp
     ../beers/lp_iface/LpSolverTypes.cpp
     ../beers/lp_iface/LpRouteTally.cpp
-    ../third_party/highs/highs/mip/HighsCliqueTable.cpp
-    ../third_party/highs/highs/mip/HighsConflictPool.cpp
-    ../third_party/highs/highs/mip/HighsCutGeneration.cpp
-    ../third_party/highs/highs/mip/HighsCutPool.cpp
-    ../beers/forked/mip/HighsCutSafety.cpp
-    ../beers/forked/mip/HighsDebugSol.cpp
+    ../third_party/highs/highs/mip/BeersCliqueTable.cpp
+    ../third_party/highs/highs/mip/BeersConflictPool.cpp
+    ../third_party/highs/highs/mip/BeersCutGeneration.cpp
+    ../third_party/highs/highs/mip/BeersCutPool.cpp
+    ../beers/forked/mip/BeersCutSafety.cpp
+    ../beers/forked/mip/BeersDebugSol.cpp
     ../beers/mip/DebugSolMembers.cpp
-    ../beers/forked/mip/HighsDomain.cpp
+    ../beers/forked/mip/BeersDomain.cpp
     ../beers/mip/DomainMembers.cpp
-    ../third_party/highs/highs/mip/HighsDynamicRowMatrix.cpp
-    ../third_party/highs/highs/mip/HighsFeasibilityJump.cpp
-    ../third_party/highs/highs/mip/HighsGFkSolve.cpp
-    ../third_party/highs/highs/mip/HighsImplications.cpp
-    ../third_party/highs/highs/mip/HighsLpAggregator.cpp
-    ../beers/forked/mip/HighsLpRelaxation.cpp
+    ../third_party/highs/highs/mip/BeersDynamicRowMatrix.cpp
+    ../third_party/highs/highs/mip/BeersFeasibilityJump.cpp
+    ../third_party/highs/highs/mip/BeersGFkSolve.cpp
+    ../third_party/highs/highs/mip/BeersImplications.cpp
+    ../third_party/highs/highs/mip/BeersLpAggregator.cpp
+    ../beers/forked/mip/BeersLpRelaxation.cpp
     ../beers/mip/LpRelaxationFace.cpp
     ../beers/mip/LpRelaxationMembers.cpp
     ../beers/mip/LpRelaxationRootRace.cpp
-    ../beers/forked/mip/HighsMipSolver.cpp
+    ../beers/forked/mip/BeersMipSolver.cpp
     ../beers/mip/MipSolverMembers.cpp
-    ../beers/forked/mip/HighsMipSolverData.cpp
+    ../beers/forked/mip/BeersMipSolverData.cpp
     ../beers/mip/MipSolverDataMembers.cpp
     ../beers/mip/MipSolverDataProbe.cpp
     ../beers/mip/MipSolverDataRemap.cpp
-    ../beers/forked/mip/HighsMipWorker.cpp
+    ../beers/forked/mip/BeersMipWorker.cpp
     ../beers/mip/TreeSearchDriver.cpp
-    ../third_party/highs/highs/mip/HighsModkSeparator.cpp
-    ../beers/forked/mip/HighsNodeQueue.cpp
+    ../third_party/highs/highs/mip/BeersModkSeparator.cpp
+    ../beers/forked/mip/BeersNodeQueue.cpp
     ../beers/mip/NodeQueueMembers.cpp
-    ../third_party/highs/highs/mip/HighsObjectiveFunction.cpp
-    ../third_party/highs/highs/mip/HighsPathSeparator.cpp
-    ../third_party/highs/highs/mip/HighsPrimalHeuristics.cpp
+    ../third_party/highs/highs/mip/BeersObjectiveFunction.cpp
+    ../third_party/highs/highs/mip/BeersPathSeparator.cpp
+    ../third_party/highs/highs/mip/BeersPrimalHeuristics.cpp
     ../beers/mip/RootPrimal.cpp
-    ../third_party/highs/highs/mip/HighsPseudocost.cpp
-    ../third_party/highs/highs/mip/HighsRedcostFixing.cpp
-    ../beers/forked/mip/HighsSearch.cpp
+    ../third_party/highs/highs/mip/BeersPseudocost.cpp
+    ../third_party/highs/highs/mip/BeersRedcostFixing.cpp
+    ../beers/forked/mip/BeersSearch.cpp
     ../beers/mip/SearchMembers.cpp
-    ../beers/forked/mip/HighsSeparation.cpp
+    ../beers/forked/mip/BeersSeparation.cpp
     ../beers/mip/SeparationMembers.cpp
-    ../third_party/highs/highs/mip/HighsSeparator.cpp
-    ../third_party/highs/highs/mip/HighsTableauSeparator.cpp
+    ../third_party/highs/highs/mip/BeersSeparator.cpp
+    ../third_party/highs/highs/mip/BeersTableauSeparator.cpp
     ../beers/mip/ComplementarityBranching.cpp
     ../beers/mip/ComplementarityCuts.cpp
     ../beers/mip/LambdaCleanup.cpp
@@ -247,7 +247,7 @@ set(highs_sources
     ../beers/node/cut_handover.cpp
     ../beers/node/default_node_relaxation.cpp
     ../beers/node/node_relaxation_registry.cpp
-    ../third_party/highs/highs/mip/HighsTransformedLp.cpp
+    ../third_party/highs/highs/mip/BeersTransformedLp.cpp
     ../beers/core/bilevel_greedy.cpp
     ../beers/core/bilevel_heuristic.cpp
     ../beers/core/bilevel_rounding.cpp
@@ -277,13 +277,13 @@ set(highs_sources
     ../beers/padm/padm_heuristic.cpp
     ../beers/padm/padm_block.cpp
     ../beers/padm/padm_reformulation.cpp
-    ../third_party/highs/highs/model/HighsHessian.cpp
-    ../third_party/highs/highs/model/HighsHessianUtils.cpp
-    ../third_party/highs/highs/model/HighsModel.cpp
-    ../third_party/highs/highs/parallel/HighsTaskExecutor.cpp
-    ../beers/forked/presolve/HighsPostsolveStack.cpp
+    ../third_party/highs/highs/model/BeersHessian.cpp
+    ../third_party/highs/highs/model/BeersHessianUtils.cpp
+    ../third_party/highs/highs/model/BeersModel.cpp
+    ../third_party/highs/highs/parallel/BeersTaskExecutor.cpp
+    ../beers/forked/presolve/BeersPostsolveStack.cpp
     ../beers/presolve/PostsolveAffineMap.cpp
-    ../third_party/highs/highs/presolve/HighsSymmetry.cpp
+    ../third_party/highs/highs/presolve/BeersSymmetry.cpp
     ../beers/forked/presolve/HPresolve.cpp
     ../beers/presolve/ComplementarityPresolve.cpp
     ../third_party/highs/highs/presolve/HPresolveAnalysis.cpp
@@ -298,7 +298,7 @@ set(highs_sources
     ../third_party/highs/highs/simplex/HEkkDualRow.cpp
     ../third_party/highs/highs/simplex/HEkkInterface.cpp
     ../third_party/highs/highs/simplex/HEkkPrimal.cpp
-    ../third_party/highs/highs/simplex/HighsSimplexAnalysis.cpp
+    ../third_party/highs/highs/simplex/BeersSimplexAnalysis.cpp
     ../third_party/highs/highs/simplex/HSimplex.cpp
     ../third_party/highs/highs/simplex/HSimplexDebug.cpp
     ../third_party/highs/highs/simplex/HSimplexNla.cpp
@@ -309,25 +309,25 @@ set(highs_sources
     ../third_party/highs/highs/util/HFactor.cpp
     ../third_party/highs/highs/util/HFactorDebug.cpp
     ../third_party/highs/highs/util/HFactorUtils.cpp
-    ../third_party/highs/highs/util/HighsHash.cpp
-    ../third_party/highs/highs/util/HighsLinearSumBounds.cpp
-    ../third_party/highs/highs/util/HighsMatrixUtils.cpp
-    ../third_party/highs/highs/util/HighsSort.cpp
-    ../third_party/highs/highs/util/HighsSparseMatrix.cpp
-    ../third_party/highs/highs/util/HighsUtils.cpp
+    ../third_party/highs/highs/util/BeersHash.cpp
+    ../third_party/highs/highs/util/BeersLinearSumBounds.cpp
+    ../third_party/highs/highs/util/BeersMatrixUtils.cpp
+    ../third_party/highs/highs/util/BeersSort.cpp
+    ../third_party/highs/highs/util/BeersSparseMatrix.cpp
+    ../third_party/highs/highs/util/BeersUtils.cpp
     ../third_party/highs/highs/util/HSet.cpp
     ../third_party/highs/highs/util/HVectorBase.cpp
     ../third_party/highs/highs/util/stringutil.cpp)
 
 # add catch header?
-set(highs_headers
+set(beers_headers
     ../third_party/highs/extern/pdqsort/pdqsort.h
     ../third_party/highs/extern/zstr/strict_fstream.hpp
     ../third_party/highs/extern/zstr/zstr.hpp
     ../third_party/highs/highs/io/Filereader.h
     ../third_party/highs/highs/io/FilereaderLp.h
     ../third_party/highs/highs/io/FilereaderMps.h
-    ../third_party/highs/highs/io/HighsIO.h
+    ../third_party/highs/highs/io/BeersIO.h
     ../third_party/highs/highs/io/HMpsFF.h
     ../third_party/highs/highs/io/HMPSIO.h
     ../third_party/highs/highs/io/filereaderlp/builder.hpp
@@ -338,22 +338,22 @@ set(highs_headers
     ../third_party/highs/highs/ipm/IpxWrapper.h
     ../beers/forked/lp_data/BeersSimplexSolver.h
     ../third_party/highs/highs/lp_data/HConst.h
-    ../third_party/highs/highs/lp_data/HighsCallback.h
-    ../third_party/highs/highs/lp_data/HighsCallbackStruct.h
-    ../third_party/highs/highs/lp_data/HighsDebug.h
-    ../third_party/highs/highs/lp_data/HighsInfo.h
-    ../third_party/highs/highs/lp_data/HighsInfoDebug.h
-    ../beers/forked/lp_data/HighsLp.h
-    ../third_party/highs/highs/lp_data/HighsLpSolverObject.h
-    ../third_party/highs/highs/lp_data/HighsLpUtils.h
-    ../third_party/highs/highs/lp_data/HighsModelUtils.h
-    ../beers/forked/lp_data/HighsOptions.h
-    ../third_party/highs/highs/lp_data/HighsRunData.h
-    ../beers/forked/lp_data/HighsSimplex.h
-    ../third_party/highs/highs/lp_data/HighsSolution.h
-    ../third_party/highs/highs/lp_data/HighsSolutionDebug.h
-    ../third_party/highs/highs/lp_data/HighsSolve.h
-    ../third_party/highs/highs/lp_data/HighsStatus.h
+    ../third_party/highs/highs/lp_data/BeersCallback.h
+    ../third_party/highs/highs/lp_data/BeersCallbackStruct.h
+    ../third_party/highs/highs/lp_data/BeersDebug.h
+    ../third_party/highs/highs/lp_data/BeersInfo.h
+    ../third_party/highs/highs/lp_data/BeersInfoDebug.h
+    ../beers/forked/lp_data/BeersLp.h
+    ../third_party/highs/highs/lp_data/BeersLpSolverObject.h
+    ../third_party/highs/highs/lp_data/BeersLpUtils.h
+    ../third_party/highs/highs/lp_data/BeersModelUtils.h
+    ../beers/forked/lp_data/BeersOptions.h
+    ../third_party/highs/highs/lp_data/BeersRunData.h
+    ../beers/forked/lp_data/BuiltinSimplex.h
+    ../third_party/highs/highs/lp_data/BeersSolution.h
+    ../third_party/highs/highs/lp_data/BeersSolutionDebug.h
+    ../third_party/highs/highs/lp_data/BeersSolve.h
+    ../third_party/highs/highs/lp_data/BeersStatus.h
     ../third_party/highs/highs/lp_data/HStruct.h
     ../beers/lp_iface/BeersLpCleanupLane.h
     ../beers/lp_iface/BeersLpEditLog.h
@@ -386,35 +386,35 @@ set(highs_headers
     ../beers/lp_iface/LpSolverTypes.h
     ../beers/lp_iface/LpRouteTally.h
     ../third_party/highs/highs/mip/feasibilityjump.hh
-    ../third_party/highs/highs/mip/HighsCliqueTable.h
-    ../third_party/highs/highs/mip/HighsConflictPool.h
-    ../third_party/highs/highs/mip/HighsCutGeneration.h
-    ../third_party/highs/highs/mip/HighsCutPool.h
-    ../beers/forked/mip/HighsCutSafety.h
-    ../beers/forked/mip/HighsCutSense.h
-    ../beers/forked/mip/HighsDebugSol.h
-    ../beers/forked/mip/HighsDomain.h
-    ../third_party/highs/highs/mip/HighsDomainChange.h
-    ../third_party/highs/highs/mip/HighsDynamicRowMatrix.h
-    ../third_party/highs/highs/mip/HighsGFkSolve.h
-    ../third_party/highs/highs/mip/HighsImplications.h
-    ../third_party/highs/highs/mip/HighsLpAggregator.h
-    ../beers/forked/mip/HighsLpRelaxation.h
-    ../beers/forked/mip/HighsMipSolver.h
-    ../beers/forked/mip/HighsMipSolverData.h
-    ../beers/forked/mip/HighsMipWorker.h
+    ../third_party/highs/highs/mip/BeersCliqueTable.h
+    ../third_party/highs/highs/mip/BeersConflictPool.h
+    ../third_party/highs/highs/mip/BeersCutGeneration.h
+    ../third_party/highs/highs/mip/BeersCutPool.h
+    ../beers/forked/mip/BeersCutSafety.h
+    ../beers/forked/mip/BeersCutSense.h
+    ../beers/forked/mip/BeersDebugSol.h
+    ../beers/forked/mip/BeersDomain.h
+    ../third_party/highs/highs/mip/BeersDomainChange.h
+    ../third_party/highs/highs/mip/BeersDynamicRowMatrix.h
+    ../third_party/highs/highs/mip/BeersGFkSolve.h
+    ../third_party/highs/highs/mip/BeersImplications.h
+    ../third_party/highs/highs/mip/BeersLpAggregator.h
+    ../beers/forked/mip/BeersLpRelaxation.h
+    ../beers/forked/mip/BeersMipSolver.h
+    ../beers/forked/mip/BeersMipSolverData.h
+    ../beers/forked/mip/BeersMipWorker.h
     ../beers/mip/TreeSearchDriver.h
-    ../third_party/highs/highs/mip/HighsModkSeparator.h
-    ../beers/forked/mip/HighsNodeQueue.h
-    ../third_party/highs/highs/mip/HighsObjectiveFunction.h
-    ../third_party/highs/highs/mip/HighsPathSeparator.h
-    ../third_party/highs/highs/mip/HighsPrimalHeuristics.h
-    ../third_party/highs/highs/mip/HighsPseudocost.h
-    ../third_party/highs/highs/mip/HighsRedcostFixing.h
-    ../beers/forked/mip/HighsSearch.h
-    ../beers/forked/mip/HighsSeparation.h
-    ../third_party/highs/highs/mip/HighsSeparator.h
-    ../third_party/highs/highs/mip/HighsTableauSeparator.h
+    ../third_party/highs/highs/mip/BeersModkSeparator.h
+    ../beers/forked/mip/BeersNodeQueue.h
+    ../third_party/highs/highs/mip/BeersObjectiveFunction.h
+    ../third_party/highs/highs/mip/BeersPathSeparator.h
+    ../third_party/highs/highs/mip/BeersPrimalHeuristics.h
+    ../third_party/highs/highs/mip/BeersPseudocost.h
+    ../third_party/highs/highs/mip/BeersRedcostFixing.h
+    ../beers/forked/mip/BeersSearch.h
+    ../beers/forked/mip/BeersSeparation.h
+    ../third_party/highs/highs/mip/BeersSeparator.h
+    ../third_party/highs/highs/mip/BeersTableauSeparator.h
     ../beers/mip/ComplementarityBranching.h
     ../beers/mip/ComplementarityCuts.h
     ../beers/mip/AuxiliarySolve.h
@@ -427,7 +427,7 @@ set(highs_headers
     ../beers/node/default_node_relaxation.h
     ../beers/node/node_relaxation.h
     ../beers/node/node_relaxation_registry.h
-    ../third_party/highs/highs/mip/HighsTransformedLp.h
+    ../third_party/highs/highs/mip/BeersTransformedLp.h
     ../third_party/highs/highs/mip/MipTimer.h
     ../beers/core/bilevel_greedy.h
     ../beers/core/bilevel_heuristic.h
@@ -478,21 +478,21 @@ set(highs_headers
     ../beers/padm/default_terminator.hpp
     ../beers/padm/options.hpp
     ../beers/padm/status_codes.hpp
-    ../third_party/highs/highs/model/HighsHessian.h
-    ../third_party/highs/highs/model/HighsHessianUtils.h
-    ../third_party/highs/highs/model/HighsModel.h
-    ../third_party/highs/highs/parallel/HighsBinarySemaphore.h
-    ../third_party/highs/highs/parallel/HighsCacheAlign.h
-    ../third_party/highs/highs/parallel/HighsCombinable.h
-    ../third_party/highs/highs/parallel/HighsMutex.h
-    ../third_party/highs/highs/parallel/HighsParallel.h
-    ../third_party/highs/highs/parallel/HighsSchedulerConstants.h
-    ../third_party/highs/highs/parallel/HighsSpinMutex.h
-    ../third_party/highs/highs/parallel/HighsSplitDeque.h
-    ../third_party/highs/highs/parallel/HighsTask.h
-    ../third_party/highs/highs/parallel/HighsTaskExecutor.h
-    ../beers/forked/presolve/HighsPostsolveStack.h
-    ../third_party/highs/highs/presolve/HighsSymmetry.h
+    ../third_party/highs/highs/model/BeersHessian.h
+    ../third_party/highs/highs/model/BeersHessianUtils.h
+    ../third_party/highs/highs/model/BeersModel.h
+    ../third_party/highs/highs/parallel/BeersBinarySemaphore.h
+    ../third_party/highs/highs/parallel/BeersCacheAlign.h
+    ../third_party/highs/highs/parallel/BeersCombinable.h
+    ../third_party/highs/highs/parallel/BeersMutex.h
+    ../third_party/highs/highs/parallel/BeersParallel.h
+    ../third_party/highs/highs/parallel/BeersSchedulerConstants.h
+    ../third_party/highs/highs/parallel/BeersSpinMutex.h
+    ../third_party/highs/highs/parallel/BeersSplitDeque.h
+    ../third_party/highs/highs/parallel/BeersTask.h
+    ../third_party/highs/highs/parallel/BeersTaskExecutor.h
+    ../beers/forked/presolve/BeersPostsolveStack.h
+    ../third_party/highs/highs/presolve/BeersSymmetry.h
     ../beers/forked/presolve/HPresolve.h
     ../third_party/highs/highs/presolve/HPresolveAnalysis.h
     ../third_party/highs/highs/presolve/PresolveComponent.h
@@ -502,7 +502,7 @@ set(highs_headers
     ../third_party/highs/highs/simplex/HEkkDualRHS.h
     ../third_party/highs/highs/simplex/HEkkDualRow.h
     ../third_party/highs/highs/simplex/HEkkPrimal.h
-    ../third_party/highs/highs/simplex/HighsSimplexAnalysis.h
+    ../third_party/highs/highs/simplex/BeersSimplexAnalysis.h
     ../third_party/highs/highs/simplex/HSimplex.h
     ../third_party/highs/highs/simplex/HSimplexDebug.h
     ../third_party/highs/highs/simplex/HSimplexNla.h
@@ -512,31 +512,31 @@ set(highs_headers
     ../third_party/highs/highs/util/HFactor.h
     ../third_party/highs/highs/util/HFactorConst.h
     ../third_party/highs/highs/util/HFactorDebug.h
-    ../third_party/highs/highs/util/HighsCDouble.h
-    ../third_party/highs/highs/util/HighsComponent.h
-    ../third_party/highs/highs/util/HighsCondVarWait.h
-    ../third_party/highs/highs/util/HighsDataStack.h
-    ../third_party/highs/highs/util/HighsDisjointSets.h
-    ../third_party/highs/highs/util/HighsHash.h
-    ../third_party/highs/highs/util/HighsHashTree.h
-    ../third_party/highs/highs/util/HighsInt.h
-    ../third_party/highs/highs/util/HighsIntegers.h
-    ../third_party/highs/highs/util/HighsLinearSumBounds.h
-    ../third_party/highs/highs/util/HighsMatrixSlice.h
-    ../third_party/highs/highs/util/HighsMatrixUtils.h
-    ../third_party/highs/highs/util/HighsMemoryAllocation.h
-    ../third_party/highs/highs/util/HighsRandom.h
-    ../third_party/highs/highs/util/HighsRbTree.h
-    ../third_party/highs/highs/util/HighsSort.h
-    ../third_party/highs/highs/util/HighsSparseMatrix.h
-    ../third_party/highs/highs/util/HighsSparseVectorSum.h
-    ../third_party/highs/highs/util/HighsSplay.h
+    ../third_party/highs/highs/util/BeersCDouble.h
+    ../third_party/highs/highs/util/BeersComponent.h
+    ../third_party/highs/highs/util/BeersCondVarWait.h
+    ../third_party/highs/highs/util/BeersDataStack.h
+    ../third_party/highs/highs/util/BeersDisjointSets.h
+    ../third_party/highs/highs/util/BeersHash.h
+    ../third_party/highs/highs/util/BeersHashTree.h
+    ../third_party/highs/highs/util/BeersInt.h
+    ../third_party/highs/highs/util/BeersIntegers.h
+    ../third_party/highs/highs/util/BeersLinearSumBounds.h
+    ../third_party/highs/highs/util/BeersMatrixSlice.h
+    ../third_party/highs/highs/util/BeersMatrixUtils.h
+    ../third_party/highs/highs/util/BeersMemoryAllocation.h
+    ../third_party/highs/highs/util/BeersRandom.h
+    ../third_party/highs/highs/util/BeersRbTree.h
+    ../third_party/highs/highs/util/BeersSort.h
+    ../third_party/highs/highs/util/BeersSparseMatrix.h
+    ../third_party/highs/highs/util/BeersSparseVectorSum.h
+    ../third_party/highs/highs/util/BeersSplay.h
     ../beers/util/MemoryProbe.h
-    ../third_party/highs/highs/util/HighsTimer.h
-    ../third_party/highs/highs/util/HighsUtils.h
+    ../third_party/highs/highs/util/BeersTimer.h
+    ../third_party/highs/highs/util/BeersUtils.h
     ../third_party/highs/highs/util/HSet.h
     ../third_party/highs/highs/util/HVector.h
     ../third_party/highs/highs/util/HVectorBase.h
     ../third_party/highs/highs/util/stringutil.h
-    ../beers/forked/Highs.h
+    ../beers/forked/Beers.h
   )

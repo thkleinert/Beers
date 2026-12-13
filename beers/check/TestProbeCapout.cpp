@@ -1,5 +1,5 @@
 // The complementarity probe's cap-out miss run, driven on a hand-built
-// model through HighsMipSolverData::probePass.
+// model through BeersMipSolverData::probePass.
 //
 // The path (rebase mode, i.e. the probe route on the engine): forced sides
 // that stop at the probe LP's iteration cap form a cap-out run; once the run
@@ -55,12 +55,12 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "TestUtil.hpp"
-#include "mip/HighsDomain.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "mip/BeersDomain.h"
+#include "mip/BeersLpRelaxation.h"
+#include "mip/BeersMipSolver.h"
+#include "mip/BeersMipSolverData.h"
 
 namespace {
 using beers_test::check;
@@ -68,13 +68,13 @@ using beers_test::check;
 constexpr const char* kCensusPath = "probe_capout_census.log";
 
 struct Gadget {
-  HighsInt t, h;  // pair (s = h, lambda = t)
+  BeersInt t, h;  // pair (s = h, lambda = t)
   int k;
   double cz;
 };
 
 struct Model {
-  HighsLp lp;
+  BeersLp lp;
   std::vector<Gadget> gadgets;
   std::vector<double> optimum;  // the complementary LP optimum
 };
@@ -82,12 +82,12 @@ struct Model {
 // Column-wise model of the gadgets in this order; pair index = gadget index.
 Model buildModel(const std::vector<std::pair<int, double>>& spec) {
   Model m;
-  HighsLp& lp = m.lp;
-  std::vector<HighsInt> start{0}, index;
+  BeersLp& lp = m.lp;
+  std::vector<BeersInt> start{0}, index;
   std::vector<double> value;
-  HighsInt row = 0;
+  BeersInt row = 0;
   auto addCol = [&](double cost, double lo, double up, double opt,
-                    const std::vector<std::pair<HighsInt, double>>& entries) {
+                    const std::vector<std::pair<BeersInt, double>>& entries) {
     lp.col_cost_.push_back(cost);
     lp.col_lower_.push_back(lo);
     lp.col_upper_.push_back(up);
@@ -96,13 +96,13 @@ Model buildModel(const std::vector<std::pair<int, double>>& spec) {
       index.push_back(e.first);
       value.push_back(e.second);
     }
-    start.push_back((HighsInt)index.size());
-    return (HighsInt)lp.col_cost_.size() - 1;
+    start.push_back((BeersInt)index.size());
+    return (BeersInt)lp.col_cost_.size() - 1;
   };
   for (const auto& g : spec) {
     const int k = g.first;
     const double cz = g.second;
-    std::vector<std::pair<HighsInt, double>> t_entries;
+    std::vector<std::pair<BeersInt, double>> t_entries;
     for (int i = 0; i < k; ++i) t_entries.push_back({row + i, -1.0});
     Gadget gd;
     gd.k = k;
@@ -112,14 +112,14 @@ Model buildModel(const std::vector<std::pair<int, double>>& spec) {
     for (int i = 0; i < k; ++i) addCol(-1.0, 0.0, 1.0, 1.0, {{row + i, 1.0}});
     for (int i = 0; i < k; ++i) addCol(cz, 0.0, 1.0, 0.0, {{row + i, -1.0}});
     for (int i = 0; i < k; ++i) {
-      lp.row_lower_.push_back(-kHighsInf);
+      lp.row_lower_.push_back(-kBeersInf);
       lp.row_upper_.push_back(0.0);
     }
     row += k;
     m.gadgets.push_back(gd);
     lp.bilevel_.pairs.emplace_back(gd.h, gd.t);
   }
-  lp.num_col_ = (HighsInt)lp.col_cost_.size();
+  lp.num_col_ = (BeersInt)lp.col_cost_.size();
   lp.num_row_ = row;
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.num_col_ = lp.num_col_;
@@ -184,44 +184,44 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   const size_t num_pairs = model.gadgets.size();
   const std::vector<size_t> refute_pairs{14, num_pairs - 1};
 
-  Highs owner;
+  Beers owner;
   owner.setOptionValue("output_flag", false);
   owner.setOptionValue("threads", 1);
-  check(owner.initializeMultiThreading() == HighsStatus::kOk, "scheduler");
-  HighsOptions options = owner.getOptions();
+  check(owner.initializeMultiThreading() == BeersStatus::kOk, "scheduler");
+  BeersOptions options = owner.getOptions();
   options.presolve = "off";
-  HighsCallback callback(nullptr);
-  HighsSolution solution;
-  HighsMipSolver mip(callback, options, model.lp, solution);
-  HighsProfiling profiling;
+  BeersCallback callback(nullptr);
+  BeersSolution solution;
+  BeersMipSolver mip(callback, options, model.lp, solution);
+  BeersProfiling profiling;
   profiling.multi_threaded = false;
   profiling.initialize(mip.timer_, false);
   mip.setProfiling(&profiling);
-  mip.mipdata_.reset(new HighsMipSolverData(mip));
-  HighsMipSolverData& data = *mip.mipdata_;
+  mip.mipdata_.reset(new BeersMipSolverData(mip));
+  BeersMipSolverData& data = *mip.mipdata_;
   data.feastol = options.mip_feasibility_tolerance;
   data.epsilon = options.small_matrix_value;
   data.setupDomainPropagation();
 
   // The root LP, then the probe LP seeded from it as the root probe does
   // (the probe's 200-iteration cap, no recovery re-solve, the probe route).
-  HighsLpRelaxation& rootlp = data.getLp();
+  BeersLpRelaxation& rootlp = data.getLp();
   rootlp.setProfiling(&profiling);
   rootlp.loadModel();
-  const HighsLpRelaxation::Status root_st = rootlp.run();
-  check(root_st == HighsLpRelaxation::Status::kOptimal, "root LP optimal");
+  const BeersLpRelaxation::Status root_st = rootlp.run();
+  check(root_st == BeersLpRelaxation::Status::kOptimal, "root LP optimal");
   double opt_obj = 0.0;
-  for (HighsInt j = 0; j < model.lp.num_col_; ++j)
+  for (BeersInt j = 0; j < model.lp.num_col_; ++j)
     opt_obj += model.lp.col_cost_[j] * model.optimum[j];
   const std::vector<double>& root_x = rootlp.getSolution().col_value;
-  double max_dev = root_x.size() == model.optimum.size() ? 0.0 : kHighsInf;
+  double max_dev = root_x.size() == model.optimum.size() ? 0.0 : kBeersInf;
   for (size_t j = 0; j < root_x.size() && j < model.optimum.size(); ++j)
     max_dev = std::max(max_dev, std::fabs(root_x[j] - model.optimum[j]));
   std::printf("root LP point: objective %.9g, max deviation %g\n", opt_obj,
               max_dev);
   check(max_dev < 1e-9, "root LP optimum is the complementary point");
   data.complementarityProbeSeedLp(rootlp);
-  HighsLpRelaxation* lp = data.complprobelp.get();
+  BeersLpRelaxation* lp = data.complprobelp.get();
   check(lp != nullptr, "probe LP seeded");
   if (!lp) return;
   check(lp->beersLpProbeEnabled(), "probe route on (rebase mode)");
@@ -229,21 +229,21 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   // The cutoff is also the MIP's upper limit, as for every production call
   // (the root probe passes upper_limit itself): a solve stopped at the
   // objective bound builds its dual proof against upper_limit
-  // (HighsLpRelaxation::storeDualUBProof), which must be finite (#176).
+  // (BeersLpRelaxation::storeDualUBProof), which must be finite (#176).
   const double cutoff = opt_obj + 1.0;
   data.upper_limit = cutoff;
   std::vector<size_t> order(num_pairs);
   for (size_t i = 0; i < num_pairs; ++i) order[i] = i;
-  HighsDomain dom(data.getDomain());
+  BeersDomain dom(data.getDomain());
   std::atomic<bool> cancel{false};
-  std::vector<HighsDomainChange> out;
-  HighsMipSolverData::ProbePassConfig config;
+  std::vector<BeersDomainChange> out;
+  BeersMipSolverData::ProbePassConfig config;
   config.effort_gates = false;
   std::fflush(nullptr);
   const std::streamoff census_offset = censusSize();
   const bool proved =
       data.probePass(dom, lp, cutoff, order, /*stall_limit=*/1000, cancel, out,
-                     config, HighsMipSolverData::ProbePassOutputs());
+                     config, BeersMipSolverData::ProbePassOutputs());
   std::fflush(nullptr);
 
   // --- Outcome: no closure claimed (an improving point exists), the refute
@@ -251,18 +251,18 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   check(!proved, "no root closure claimed");
   bool all_valid = true;
   std::vector<bool> decided(num_pairs, false);
-  for (const HighsDomainChange& d : out) {
+  for (const BeersDomainChange& d : out) {
     if (d.isRow || d.column < 0 || d.column >= model.lp.num_col_) {
       all_valid = false;
       continue;
     }
     const double v = model.optimum[d.column];
-    if (d.boundtype == HighsBoundType::kUpper ? v > d.boundval + 1e-9
+    if (d.boundtype == BeersBoundType::kUpper ? v > d.boundval + 1e-9
                                               : v < d.boundval - 1e-9)
       all_valid = false;
     for (size_t p = 0; p < num_pairs; ++p)
       if (d.column == model.gadgets[p].h &&
-          d.boundtype == HighsBoundType::kUpper && d.boundval == 0.0)
+          d.boundtype == BeersBoundType::kUpper && d.boundval == 0.0)
         decided[p] = true;
   }
   std::printf("decisions %zu\n", out.size());
@@ -318,7 +318,7 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
     if (sides[n].lpst == int(LpStatus::kIterationLimit)) ++capped_before;
   check(first_gap < sides.size() && capped_before >= 3,
         "three capped sides, then the LP pauses");
-  const int optimal = int(HighsLpRelaxation::Status::kOptimal);
+  const int optimal = int(BeersLpRelaxation::Status::kOptimal);
   size_t repauses = 0, reset_at = sides.size();
   long long reset_it = -1;
   for (size_t n = first_gap; n < sides.size(); ++n) {

@@ -15,9 +15,9 @@
 #include <vector>
 
 #include "lp_data/HConst.h"
-#include "util/HighsTimer.h"
+#include "util/BeersTimer.h"
 
-struct HighsSolution {
+struct BeersSolution {
   bool value_valid = false;
   bool dual_valid = false;
   std::vector<double> col_value;
@@ -29,18 +29,18 @@ struct HighsSolution {
   void clear();
   void print(const std::string& prefix = "",
              const std::string& message = "") const;
-  bool isModelRow(HighsInt row) const {
+  bool isModelRow(BeersInt row) const {
     return static_cast<size_t>(row) < row_value.size();
   }
 };
 
-struct HighsObjectiveSolution {
+struct BeersObjectiveSolution {
   double objective;
   std::vector<double> col_value;
   void clear();
 };
 
-struct HighsBasis {
+struct BeersBasis {
   // Logical flags for a HiGHS basis:
   //
   // valid: has been factored by HiGHS
@@ -55,11 +55,11 @@ struct HighsBasis {
   bool alien = true;
   bool useful = false;
   bool was_alien = true;
-  HighsInt debug_id = -1;
-  HighsInt debug_update_count = -1;
+  BeersInt debug_id = -1;
+  BeersInt debug_update_count = -1;
   std::string debug_origin_name = "None";
-  std::vector<HighsBasisStatus> col_status;
-  std::vector<HighsBasisStatus> row_status;
+  std::vector<BeersBasisStatus> col_status;
+  std::vector<BeersBasisStatus> row_status;
   void print(const std::string& prefix = "",
              const std::string& message = "") const;
   void printScalars(const std::string& prefix = "",
@@ -68,39 +68,39 @@ struct HighsBasis {
   void clear();
 };
 
-struct HighsScale {
-  HighsInt strategy;
+struct BeersScale {
+  BeersInt strategy;
   bool has_scaling;
-  HighsInt num_col;
-  HighsInt num_row;
+  BeersInt num_col;
+  BeersInt num_row;
   double cost;
   std::vector<double> col;
   std::vector<double> row;
 };
 
-struct HighsLpMods {
+struct BeersLpMods {
   // Semi-variables with zero lower bound that are treated as non-semi
-  std::vector<HighsInt> save_non_semi_variable_index;
+  std::vector<BeersInt> save_non_semi_variable_index;
 
   // Semi-variables with inconsistent bounds that are fixed at zero
-  std::vector<HighsInt> save_inconsistent_semi_variable_index;
+  std::vector<BeersInt> save_inconsistent_semi_variable_index;
   std::vector<double> save_inconsistent_semi_variable_lower_bound_value;
   std::vector<double> save_inconsistent_semi_variable_upper_bound_value;
-  std::vector<HighsVarType> save_inconsistent_semi_variable_type;
+  std::vector<BeersVarType> save_inconsistent_semi_variable_type;
 
   // Semi-variables whose lower bound is ignored when solving the
   // relaxation
-  std::vector<HighsInt> save_relaxed_semi_variable_lower_bound_index;
+  std::vector<BeersInt> save_relaxed_semi_variable_lower_bound_index;
   std::vector<double> save_relaxed_semi_variable_lower_bound_value;
 
   // Semi-variables whose upper bound is too large to be used as a
   // big-M when converting them to an integer variables plus an
   // integer/continuous variables as appropriate
-  std::vector<HighsInt> save_tightened_semi_variable_upper_bound_index;
+  std::vector<BeersInt> save_tightened_semi_variable_upper_bound_index;
   std::vector<double> save_tightened_semi_variable_upper_bound_value;
 
   // Variables with infinite costs that are fixed during solve
-  std::vector<HighsInt> save_inf_cost_variable_index;
+  std::vector<BeersInt> save_inf_cost_variable_index;
   std::vector<double> save_inf_cost_variable_cost;
   std::vector<double> save_inf_cost_variable_lower;
   std::vector<double> save_inf_cost_variable_upper;
@@ -108,7 +108,7 @@ struct HighsLpMods {
   void clear();
 };
 
-struct HighsNameHash {
+struct BeersNameHash {
   std::unordered_map<std::string, int> name2index;
   void form(const std::vector<std::string>& name);
   bool hasDuplicate(const std::vector<std::string>& name);
@@ -117,90 +117,90 @@ struct HighsNameHash {
   void clear();
 };
 
-struct HighsPresolveRuleLog {
-  HighsInt call;
-  HighsInt col_removed;
-  HighsInt row_removed;
+struct BeersPresolveRuleLog {
+  BeersInt call;
+  BeersInt col_removed;
+  BeersInt row_removed;
 };
 
-struct HighsPresolveLog {
-  std::vector<HighsPresolveRuleLog> rule;
+struct BeersPresolveLog {
+  std::vector<BeersPresolveRuleLog> rule;
   void clear();
 };
 
-struct HighsProfilingRecord {
-  std::vector<HighsInt> num_call;
+struct BeersProfilingRecord {
+  std::vector<BeersInt> num_call;
   std::vector<double> run_time;
   std::vector<double> start_time;
 };
 
-struct HighsProfiling {
-  HighsTimer* timer = nullptr;
+struct BeersProfiling {
+  BeersTimer* timer = nullptr;
   bool multi_threaded = true;
   std::string model_name_ = "";
   bool sub_solver_ = false;
   bool mip_ = false;
-  HighsInt num_profiling_clock_ = -1;
+  BeersInt num_profiling_clock_ = -1;
   std::vector<std::string> name;
   // These vectors are over threads
   std::vector<uint8_t> submip;
-  std::vector<HighsProfilingRecord> record;
-  std::vector<HighsProfilingRecord> submip_record;
+  std::vector<BeersProfilingRecord> record;
+  std::vector<BeersProfilingRecord> submip_record;
   bool initialized = false;
 
-  void initialize(HighsTimer& timer_, const bool subsolver_profiling,
+  void initialize(BeersTimer& timer_, const bool subsolver_profiling,
                   const bool mip_profiling = false);
   void clear();
-  HighsInt numThread();
-  HighsInt myThread();
+  BeersInt numThread();
+  BeersInt myThread();
   void setSubMip(const bool submip);
   bool isSubMip();
-  HighsProfilingRecord* getHighsProfilingRecord(
-      const HighsInt record_type = kChooseRecord);
-  void start(const HighsInt profiling_clock, const bool restart = false);
-  void stop(const HighsInt profiling_clock);
-  double read(const HighsInt profiling_clock,
-              const HighsInt record_type = kChooseRecord);
-  bool running(const HighsInt profiling_clock,
-               const HighsInt record_type = kChooseRecord);
-  HighsInt numCall(const HighsInt profiling_clock,
-                   const HighsInt record_type = kChooseRecord);
+  BeersProfilingRecord* getBeersProfilingRecord(
+      const BeersInt record_type = kChooseRecord);
+  void start(const BeersInt profiling_clock, const bool restart = false);
+  void stop(const BeersInt profiling_clock);
+  double read(const BeersInt profiling_clock,
+              const BeersInt record_type = kChooseRecord);
+  bool running(const BeersInt profiling_clock,
+               const BeersInt record_type = kChooseRecord);
+  BeersInt numCall(const BeersInt profiling_clock,
+                   const BeersInt record_type = kChooseRecord);
   void solveCall(const std::string& model, const bool submip);
-  //  HighsInt getSepaClockIndex(const std::string& name);
+  //  BeersInt getSepaClockIndex(const std::string& name);
 };
 
-struct HighsSimplexStats {
+struct BeersSimplexStats {
   bool valid;
-  HighsInt iteration_count;
-  HighsInt num_invert;
-  HighsInt last_invert_num_el;
-  HighsInt last_factored_basis_num_el;
+  BeersInt iteration_count;
+  BeersInt num_invert;
+  BeersInt last_invert_num_el;
+  BeersInt last_factored_basis_num_el;
   double col_aq_density;
   double row_ep_density;
   double row_ap_density;
   double row_DSE_density;
   void report(FILE* file, const std::string message = "") const;
-  void initialise(const HighsInt iteration_count_ = 0);
+  void initialise(const BeersInt iteration_count_ = 0);
 };
 
-struct HighsUserScaleData {
-  HighsInt user_objective_scale = 0;
-  HighsInt user_bound_scale = 0;
+struct BeersUserScaleData {
+  BeersInt user_objective_scale = 0;
+  BeersInt user_bound_scale = 0;
   double infinite_cost;
   double infinite_bound;
   double small_matrix_value;
   double large_matrix_value;
-  HighsInt num_infinite_costs;
-  HighsInt num_infinite_hessian_values;
-  HighsInt num_infinite_col_bounds;
-  HighsInt num_infinite_row_bounds;
-  HighsInt num_small_matrix_values;
-  HighsInt num_large_matrix_values;
-  HighsInt suggested_user_objective_scale;
-  HighsInt suggested_user_bound_scale;
+  BeersInt num_infinite_costs;
+  BeersInt num_infinite_hessian_values;
+  BeersInt num_infinite_col_bounds;
+  BeersInt num_infinite_row_bounds;
+  BeersInt num_small_matrix_values;
+  BeersInt num_large_matrix_values;
+  BeersInt suggested_user_objective_scale;
+  BeersInt suggested_user_bound_scale;
   bool applied = false;
-  void initialise(const HighsInt& user_objective_scale_,
-                  const HighsInt& user_bound_scale_,
+  void initialise(const BeersInt& user_objective_scale_,
+                  const BeersInt& user_bound_scale_,
                   const double& infinite_cost_, const double& infinite_bound_,
                   const double& small_matrix_value_,
                   const double& large_matrix_value_);

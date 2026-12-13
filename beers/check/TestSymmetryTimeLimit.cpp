@@ -1,6 +1,6 @@
 // Symmetry detection's initial partition refinement stops at the time limit
-// (issue #127).  HighsMipSolverData::startSymmetryDetection runs
-// HighsSymmetryDetection::initializeDetection on the calling thread at the
+// (issue #127).  BeersMipSolverData::startSymmetryDetection runs
+// BeersSymmetryDetection::initializeDetection on the calling thread at the
 // root, before the first LP.  The refinement splits the cells of the model's
 // graph until the partition is equitable.  This chain of overlapping
 // set-packing triples (x_j + x_{j+1} + x_{j+2} <= 1) has identical rows and a
@@ -22,7 +22,7 @@
 //   in presolve, before the root (a slow or Debug build).
 // - the simplex iteration count is 0: the stop came before the first LP.
 //
-// The search that follows the refinement (HighsSymmetryDetection::run, a
+// The search that follows the refinement (BeersSymmetryDetection::run, a
 // task) asks the same stop.  It is tested directly, on a 60 x 60 grid of
 // binaries with a row per grid row and per grid column: the search finds 60
 // generators, and its refinement and leaves do more than the 2^20 units of
@@ -47,69 +47,69 @@
 // queries stay serial.
 //
 // An argument "search" or "solve" runs only that part.  "solve" uses the
-// public Highs API only, so it can run against another build's library (a
-// control without the check); "search" builds HighsSymmetryDetection from
+// public Beers API only, so it can run against another build's library (a
+// control without the check); "search" builds BeersSymmetryDetection from
 // this build's header and cannot.
 #include <chrono>
 #include <cstdio>
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "TestUtil.hpp"
-#include "parallel/HighsParallel.h"
-#include "presolve/HighsSymmetry.h"
+#include "parallel/BeersParallel.h"
+#include "presolve/BeersSymmetry.h"
 
 namespace {
-HighsLp chainModel(HighsInt n, HighsInt costPeriod) {
-  HighsLp lp;
+BeersLp chainModel(BeersInt n, BeersInt costPeriod) {
+  BeersLp lp;
   lp.num_col_ = n;
   lp.num_row_ = n - 2;
   lp.sense_ = ObjSense::kMaximize;
   lp.col_cost_.resize(n);
-  for (HighsInt j = 0; j < n; ++j)
+  for (BeersInt j = 0; j < n; ++j)
     lp.col_cost_[j] = double((int64_t{j} * 7919) % costPeriod + 1);
   lp.col_lower_.assign(n, 0.0);
   lp.col_upper_.assign(n, 1.0);
-  lp.row_lower_.assign(n - 2, -kHighsInf);
+  lp.row_lower_.assign(n - 2, -kBeersInf);
   lp.row_upper_.assign(n - 2, 1.0);
-  lp.integrality_.assign(n, HighsVarType::kInteger);
+  lp.integrality_.assign(n, BeersVarType::kInteger);
   auto& a = lp.a_matrix_;  // its start_ is {0} already
   a.format_ = MatrixFormat::kRowwise;
   a.num_col_ = n;
   a.num_row_ = n - 2;
-  for (HighsInt i = 0; i < n - 2; ++i) {
-    for (HighsInt k = 0; k < 3; ++k) {
+  for (BeersInt i = 0; i < n - 2; ++i) {
+    for (BeersInt k = 0; k < 3; ++k) {
       a.index_.push_back(i + k);
       a.value_.push_back(1.0);
     }
-    a.start_.push_back((HighsInt)a.index_.size());
+    a.start_.push_back((BeersInt)a.index_.size());
   }
   return lp;
 }
 // m x k binaries, at most one per grid row and one per grid column, column
 // wise as loadModelAsGraph reads a presolved model.
-HighsLp gridModel(HighsInt m, HighsInt k) {
-  HighsLp lp;
+BeersLp gridModel(BeersInt m, BeersInt k) {
+  BeersLp lp;
   lp.num_col_ = m * k;
   lp.num_row_ = m + k;
   lp.col_cost_.assign(m * k, -1.0);
   lp.col_lower_.assign(m * k, 0.0);
   lp.col_upper_.assign(m * k, 1.0);
-  lp.row_lower_.assign(m + k, -kHighsInf);
+  lp.row_lower_.assign(m + k, -kBeersInf);
   lp.row_upper_.assign(m + k, 1.0);
-  lp.integrality_.assign(m * k, HighsVarType::kInteger);
+  lp.integrality_.assign(m * k, BeersVarType::kInteger);
   auto& a = lp.a_matrix_;  // its start_ is {0} already
   a.format_ = MatrixFormat::kColwise;
   a.num_col_ = m * k;
   a.num_row_ = m + k;
-  for (HighsInt i = 0; i < m; ++i)
-    for (HighsInt j = 0; j < k; ++j) {
+  for (BeersInt i = 0; i < m; ++i)
+    for (BeersInt j = 0; j < k; ++j) {
       a.index_.push_back(i);
       a.value_.push_back(1.0);
       a.index_.push_back(m + j);
       a.value_.push_back(1.0);
-      a.start_.push_back((HighsInt)a.index_.size());
+      a.start_.push_back((BeersInt)a.index_.size());
     }
   return lp;
 }
@@ -117,14 +117,14 @@ HighsLp gridModel(HighsInt m, HighsInt k) {
 struct SearchResult {
   bool initialized = false;
   bool stopped = false;
-  HighsInt asked = 0;
-  HighsSymmetries symmetries;
+  BeersInt asked = 0;
+  BeersSymmetries symmetries;
 };
 
 // stop: 0 none, 1 never true, 2 true once the initial refinement is done
-SearchResult searchGrid(const HighsLp& lp, int stop) {
+SearchResult searchGrid(const BeersLp& lp, int stop) {
   SearchResult r;
-  HighsSymmetryDetection detection;
+  BeersSymmetryDetection detection;
   detection.loadModelAsGraph(lp, 1e-9);
   bool armed = false;
   if (stop != 0)
@@ -141,7 +141,7 @@ SearchResult searchGrid(const HighsLp& lp, int stop) {
 
 void checkSearchStop() {
   using beers_test::check;
-  const HighsLp lp = gridModel(60, 60);
+  const BeersLp lp = gridModel(60, 60);
   const SearchResult none = searchGrid(lp, 0);
   const SearchResult never = searchGrid(lp, 1);
   const SearchResult armed = searchGrid(lp, 2);
@@ -177,61 +177,61 @@ int main(int argc, char** argv) {
   if (part != "solve") {
     // run() expects to be on a worker of the task scheduler, as in the
     // solver.
-    highs::parallel::initialize_scheduler(1);
+    beers::parallel::initialize_scheduler(1);
     checkSearchStop();
     if (part == "search") return beers_test::failures ? 1 : 0;
   }
-  const HighsInt n = 160000;
+  const BeersInt n = 160000;
   const double time_limit = 5.0;
   // Generous for a loaded machine, yet far below the unchecked refinement.
   const double max_overrun = 5.0;
-  Highs highs;
+  Beers beers;
   // The log goes to the callback only, to look for the stop lines.
-  highs.setOptionValue("output_flag", true);
-  highs.setOptionValue("log_to_console", false);
+  beers.setOptionValue("output_flag", true);
+  beers.setOptionValue("log_to_console", false);
   std::string log;
-  highs.setCallback(
+  beers.setCallback(
       [](int callback_type, const std::string& message,
-         const HighsCallbackOutput*, HighsCallbackInput*, void* data) {
+         const BeersCallbackOutput*, BeersCallbackInput*, void* data) {
         if (callback_type == kCallbackLogging)
           *static_cast<std::string*>(data) += message;
       },
       &log);
-  check(highs.startCallback(kCallbackLogging) == HighsStatus::kOk,
+  check(beers.startCallback(kCallbackLogging) == BeersStatus::kOk,
         "the log callback starts");
-  highs.setOptionValue("time_limit", time_limit);
-  check(highs.setOptionValue("threads", HighsInt{1}) == HighsStatus::kOk,
+  beers.setOptionValue("time_limit", time_limit);
+  check(beers.setOptionValue("threads", BeersInt{1}) == BeersStatus::kOk,
         "one thread");
-  check(highs.setOptionValue("mip_detect_symmetry", true) == HighsStatus::kOk,
+  check(beers.setOptionValue("mip_detect_symmetry", true) == BeersStatus::kOk,
         "symmetry detection is on");
-  check(highs.setOptionValue("presolve_rule_off",
-                             HighsInt{1} << kPresolveRuleEnumeration) ==
-            HighsStatus::kOk,
+  check(beers.setOptionValue("presolve_rule_off",
+                             BeersInt{1} << kPresolveRuleEnumeration) ==
+            BeersStatus::kOk,
         "enumeration presolve is off");
-  check(highs.setOptionValue("mip_min_cliquetable_entries_for_parallelism",
-                             kHighsIInf) == HighsStatus::kOk,
+  check(beers.setOptionValue("mip_min_cliquetable_entries_for_parallelism",
+                             kBeersIInf) == BeersStatus::kOk,
         "the clique queries are serial");
-  check(highs.passModel(chainModel(n, 10)) == HighsStatus::kOk,
+  check(beers.passModel(chainModel(n, 10)) == BeersStatus::kOk,
         "the chain model loads");
   std::printf("solving the %d-binary chain with a %.0f s limit\n", int(n),
               time_limit);
   const auto t0 = std::chrono::steady_clock::now();
-  highs.run();
+  beers.run();
   const double wall =
       std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
           .count();
-  const HighsInt iterations = highs.getInfo().simplex_iteration_count;
+  const BeersInt iterations = beers.getInfo().simplex_iteration_count;
   std::printf("wall %.2f s for a %.0f s limit, status %s, %d simplex "
               "iterations\n",
               wall, time_limit,
-              highs.modelStatusToString(highs.getModelStatus()).c_str(),
+              beers.modelStatusToString(beers.getModelStatus()).c_str(),
               int(iterations));
   check(log.find("Symmetry detection stopped at the time limit") !=
             std::string::npos,
         "the symmetry detection stops at the time limit");
   check(wall <= time_limit + max_overrun,
         "the solve ends within the overrun bound");
-  check(highs.getModelStatus() == HighsModelStatus::kTimeLimit,
+  check(beers.getModelStatus() == BeersModelStatus::kTimeLimit,
         "the solve stops at the time limit");
   check(log.find("Presolve: Time limit reached") == std::string::npos,
         "the limit is not used up in presolve");

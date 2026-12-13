@@ -80,7 +80,7 @@ namespace beers
       /// upper level objective
       SparseVector cu;
       SparseVector du;
-      // Leader objective CONSTANT (HighsLp::offset_ of the .mps, already
+      // Leader objective CONSTANT (BeersLp::offset_ of the .mps, already
       // multiplied by the leader's sense the same way cu/du are).  The MPS
       // objective row's RHS entry lands here; dropping it shifts the reported
       // optimum by exactly this value.  The follower has no constant: the .aux

@@ -32,7 +32,7 @@
 #include <cmath>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 
 #include <beers/core/gated_network_structure.h>
 #include <beers/data/model_ops.h>
@@ -61,7 +61,7 @@ namespace beers { namespace core { namespace sd_exact {
       // Each guard has a concrete counterexample: see
       // beers/check/TestSdCertRefusal.cpp and docs/sd_capacity_bound.md.
       bool
-      leader_binarization_certified(const Highs& model,
+      leader_binarization_certified(const Beers& model,
                                     const InstanceData& data,
                                     const gated_network::Consensus& S);
 
@@ -139,7 +139,7 @@ namespace beers { namespace core { namespace sd_exact {
         }
       };
       LinkingBinarity
-      linking_binarity(const Highs& model, const InstanceData& data,
+      linking_binarity(const Beers& model, const InstanceData& data,
                        const gated_network::Consensus& S,
                        const NetworkFacts& net);
 }}}  // namespace beers::core::sd_exact

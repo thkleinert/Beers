@@ -22,38 +22,38 @@
 #include <cstdio>
 #include <string>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "TestUtil.hpp"
 
 int main(int argc, char** argv) {
   const std::string presolve = argc > 1 ? argv[1] : "on";
   const double optimum = 9;
   for (const char* simplex : {"highs", "beers-lp"}) {
-    for (HighsInt seed : {0, 1, 2, 3}) {
-      Highs highs;
-      highs.setOptionValue("output_flag", false);
-      if (highs.readModel(BEERS_LARGE_INT_BOUNDS_LP) != HighsStatus::kOk) {
+    for (BeersInt seed : {0, 1, 2, 3}) {
+      Beers beers;
+      beers.setOptionValue("output_flag", false);
+      if (beers.readModel(BEERS_LARGE_INT_BOUNDS_LP) != BeersStatus::kOk) {
         beers_test::check(false, "read large-int-bounds");
         return 1;
       }
-      highs.setOptionValue("mip_rel_gap", 0.0);
-      highs.setOptionValue("mip_abs_gap", 0.0);
-      highs.setOptionValue("random_seed", seed);
-      highs.setOptionValue("presolve", presolve);
-      highs.setOptionValue("bilevel_simplex_solver", std::string(simplex));
-      highs.run();
-      const double obj = highs.getInfo().objective_function_value;
+      beers.setOptionValue("mip_rel_gap", 0.0);
+      beers.setOptionValue("mip_abs_gap", 0.0);
+      beers.setOptionValue("random_seed", seed);
+      beers.setOptionValue("presolve", presolve);
+      beers.setOptionValue("bilevel_simplex_solver", std::string(simplex));
+      beers.run();
+      const double obj = beers.getInfo().objective_function_value;
       std::printf("large-int-bounds presolve %s, %s seed %d: %s, objective "
                   "%.10g\n",
                   presolve.c_str(), simplex, int(seed),
-                  highs.modelStatusToString(highs.getModelStatus()).c_str(),
+                  beers.modelStatusToString(beers.getModelStatus()).c_str(),
                   obj);
       beers_test::check(
-          highs.getModelStatus() == HighsModelStatus::kOptimal &&
+          beers.getModelStatus() == BeersModelStatus::kOptimal &&
               std::fabs(obj - optimum) <= 1e-6,
           std::string("large-int-bounds reaches the optimum with presolve ") +
               presolve + ", " + simplex + " seed " + std::to_string(seed));
-      highs.resetGlobalScheduler(true);
+      beers.resetGlobalScheduler(true);
     }
   }
   return beers_test::failures ? 1 : 0;

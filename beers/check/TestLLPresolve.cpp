@@ -133,7 +133,7 @@ run_empty_d_checks(const std::string& stem)
 
   pre.apply_dual_side(facts, data);
 
-  Highs model;
+  Beers model;
   hgs::hgs_init(model);
   ModelBuilder::hpr(model, data);
   const int first_dual = hgs::hgs_num_vars(model);
@@ -260,7 +260,7 @@ namespace
   // facts table in their build order (no closed form, so no validity
   // stamp), then HPR + the dual block created from the table.  (C3, the
   // stationarity FBBT that used to sit between the two, is HPresolve's.)
-  int build_kkt(Highs& model, InstanceDataT& data, LLPresolveT& pre,
+  int build_kkt(Beers& model, InstanceDataT& data, LLPresolveT& pre,
                 bool run_apply_dominated)
   {
     beers::util::DualColumnFacts facts =
@@ -326,7 +326,7 @@ namespace
     // Model side: apply_dual_side pins, apply_dominated commits, and the
     // dual-column arithmetic that places them ([lambda | mu_lb | mu_ub],
     // positions in ll_var_with_lb/ub_idxs order = Y1..Y5 here).
-    Highs model;
+    Beers model;
     LLPresolveT& p2 = pre;
     const int fd = build_kkt(model, data, p2, /*run_apply_dominated=*/true);
 
@@ -379,7 +379,7 @@ namespace
     check(data.constraint_sense[RL] != hgs::hgs_equal(),
           "forced: dead RL keeps its inequality sense");
 
-    Highs model;
+    Beers model;
     const int fd = build_kkt(model, data, pre, /*run_apply_dominated=*/true);
     check(near(hgs::hgs_ub(model, fd + RL), 0.0),
           "forced: dead RL's lambda ub pinned to 0");
@@ -424,7 +424,7 @@ namespace
     check(pre.stats().dead_rows == 1, "c3: R2 dead after the fixing");
     check(pre.stats().lambda_pinned == 0, "c3: elastic chain gated off");
 
-    Highs model;
+    Beers model;
     const int fd = build_kkt(model, data, pre, /*run_apply_dominated=*/true);
     check(hgs::hgs_ub(model, fd + R1) >= kInf,
           "c3: lambda_R1 ub left to HPresolve (no front-end C3 commit)");
@@ -556,7 +556,7 @@ namespace
               pre.stats().dominated_lb.found == 0,
           "release: no C1.d dominated bound (Y1 taken by the release first)");
 
-    Highs model;
+    Beers model;
     const int fd = build_kkt(model, data, pre, /*run_apply_dominated=*/true);
     check(near(hgs::hgs_ub(model, fd + (int)data.ub_dual_pos(0)), 0.0),
           "release: Y1's mu_ub column (ub_dual_pos(0)) pinned to 0");
@@ -575,7 +575,7 @@ namespace
     pre_off.run(data_off, dead_rows_off);
     check(pre_off.stats().bound_releases_ub == 0,
           "release: bilevel_ll_dead_rows=off disables the release");
-    Highs model_off;
+    Beers model_off;
     const int fd_off =
       build_kkt(model_off, data_off, pre_off, /*run_apply_dominated=*/true);
     check(hgs::hgs_ub(model_off, fd_off + (int)data_off.ub_dual_pos(0)) >= kInf,
@@ -641,7 +641,7 @@ namespace
               data.constraint_sense[RC] != hgs::hgs_equal(),
           "c1c: the flip is reflected in data.constraint_sense");
 
-    Highs model;
+    Beers model;
     const int fd = build_kkt(model, data, pre, /*run_apply_dominated=*/true);
     check(hgs::hgs_lb(model, fd + RF1) <= -kInf,
           "c1c: flipped RF1's lambda is a FREE (eq) dual, free below");

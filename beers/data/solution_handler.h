@@ -64,7 +64,7 @@ namespace beers
       static
       void
       solution(RealVector& solution,
-	       Highs& model,
+	       Beers& model,
 	       const InstanceData& data,
 	       IntValue solution_number=0, // solution number
 	       bool polish=true,

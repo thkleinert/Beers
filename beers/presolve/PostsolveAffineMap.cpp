@@ -5,24 +5,24 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsPostsolveStack written for Beers: the affine map from the
+// Members of BeersPostsolveStack written for Beers: the affine map from the
 // presolved columns back to the original ones.  The forked
-// beers/forked/presolve/HighsPostsolveStack.cpp keeps the upstream members.
-#include "presolve/HighsPostsolveStack.h"
+// beers/forked/presolve/BeersPostsolveStack.cpp keeps the upstream members.
+#include "presolve/BeersPostsolveStack.h"
 
 #include <numeric>
 #include <set>
 
 #include "lp_data/HConst.h"
-#include "lp_data/HighsModelUtils.h"
-#include "lp_data/HighsOptions.h"
-#include "util/HighsCDouble.h"
-#include "util/HighsUtils.h"
+#include "lp_data/BeersModelUtils.h"
+#include "lp_data/BeersOptions.h"
+#include "util/BeersCDouble.h"
+#include "util/BeersUtils.h"
 
 namespace presolve {
 
-bool HighsPostsolveStack::buildAffinePrimalMap(
-    const std::vector<HighsInt>& requested_cols, AffinePrimalMap& out) {
+bool BeersPostsolveStack::buildAffinePrimalMap(
+    const std::vector<BeersInt>& requested_cols, AffinePrimalMap& out) {
   out.expr.clear();
 
   // ---- Pass 0: collect the column-defining records in postsolve order
@@ -30,11 +30,11 @@ bool HighsPostsolveStack::buildAffinePrimalMap(
   // reductions are popped (to advance the stream position) and skipped.
   struct Rec {
     ReductionType type;
-    HighsInt col = -1;   // defined column (original space)
-    HighsInt col2 = -1;  // second defined column (DuplicateColumn)
+    BeersInt col = -1;   // defined column (original space)
+    BeersInt col2 = -1;  // second defined column (DuplicateColumn)
     double a = 0.0;      // scale / coefSubst
     double b = 0.0;      // constant / rhs / fixValue
-    HighsBasisStatus fix_type = HighsBasisStatus::kNonbasic;  // FixedCol
+    BeersBasisStatus fix_type = BeersBasisStatus::kNonbasic;  // FixedCol
     std::vector<Nonzero> deps;  // dependency columns with coefficients
   };
   std::vector<Rec> recs;
@@ -163,7 +163,7 @@ bool HighsPostsolveStack::buildAffinePrimalMap(
   // its push time, so their defining records were pushed LATER (= appear
   // EARLIER in postsolve order); marking in presolve order (recs reversed)
   // reaches every transitive dependency in one sweep.
-  std::set<HighsInt> needed(requested_cols.begin(), requested_cols.end());
+  std::set<BeersInt> needed(requested_cols.begin(), requested_cols.end());
   for (auto it = recs.rbegin(); it != recs.rend(); ++it) {
     const Rec& rec = *it;
     if (rec.col < 0) continue;
@@ -181,15 +181,15 @@ bool HighsPostsolveStack::buildAffinePrimalMap(
   // either a surviving presolved column (lazy unit init below -- safe,
   // because a dep whose defining record exists appears EARLIER in postsolve
   // order and is already composed) or already-composed.
-  const HighsInt n_pres = (HighsInt)origColIndex.size();
-  std::vector<HighsInt> pres_of((size_t)std::max(origNumCol, HighsInt{0}),
-                                HighsInt{-1});
-  for (HighsInt j = 0; j < n_pres; ++j)
+  const BeersInt n_pres = (BeersInt)origColIndex.size();
+  std::vector<BeersInt> pres_of((size_t)std::max(origNumCol, BeersInt{0}),
+                                BeersInt{-1});
+  for (BeersInt j = 0; j < n_pres; ++j)
     if (origColIndex[j] >= 0 && origColIndex[j] < origNumCol)
       pres_of[origColIndex[j]] = j;
 
-  std::map<HighsInt, AffinePrimalMap::Expr>& exprs = out.expr;
-  auto getExpr = [&](HighsInt oc) -> const AffinePrimalMap::Expr& {
+  std::map<BeersInt, AffinePrimalMap::Expr>& exprs = out.expr;
+  auto getExpr = [&](BeersInt oc) -> const AffinePrimalMap::Expr& {
     auto it = exprs.find(oc);
     if (it != exprs.end()) return it->second;
     AffinePrimalMap::Expr e;
@@ -217,7 +217,7 @@ bool HighsPostsolveStack::buildAffinePrimalMap(
       exprs[rec.col] = std::move(e);
       return;
     }
-    std::map<HighsInt, double> acc;
+    std::map<BeersInt, double> acc;
     double cst = rec.b / a_col;
     bool poisoned = false;
     for (const Nonzero& d : rec.deps) {
@@ -257,7 +257,7 @@ bool HighsPostsolveStack::buildAffinePrimalMap(
     // composition, so the pair fails closed: invalidate both members'
     // entries.  (Reachable via implied-integer bound shifts, doubleton
     // scaling, and restart scaleMIP followed by a parallel-column merge.)
-    for (HighsInt m : {rec.col, rec.col2}) {
+    for (BeersInt m : {rec.col, rec.col2}) {
       if (m < 0) continue;
       auto dit = out.dup.find(m);
       if (dit == out.dup.end() || !dit->second.z_ok) continue;
@@ -287,7 +287,7 @@ bool HighsPostsolveStack::buildAffinePrimalMap(
         // ... and a removedFixedCol whose bounds collapsed only because of
         // an OPTIMALITY-based fixing (origColOptimalityFix_: the C5
         // redundancy release's lambda := 0) is chosen too.
-        e.chosen = rec.fix_type != HighsBasisStatus::kNonbasic ||
+        e.chosen = rec.fix_type != BeersBasisStatus::kNonbasic ||
                    origColOptimalityFix(rec.col);
         e.fix_type = (int)rec.fix_type;
         exprs[rec.col] = std::move(e);
@@ -373,7 +373,7 @@ bool HighsPostsolveStack::buildAffinePrimalMap(
 
   // Materialise entries for every requested column (surviving columns get
   // their unit expression here if no record touched them).
-  for (HighsInt oc : requested_cols) (void)getExpr(oc);
+  for (BeersInt oc : requested_cols) (void)getExpr(oc);
   return true;
 }
 

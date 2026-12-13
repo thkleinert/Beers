@@ -1,7 +1,7 @@
 // ------------------------------------------------------------------------------
 /// @file
 /// @brief  Normalized solve-status codes for the bilevel solver (produced from
-///         HiGHS's HighsModelStatus by the hgs_status() wrapper)
+///         HiGHS's BeersModelStatus by the hgs_status() wrapper)
 ///
 /// @author  Martin Schmidt
 /// @author  Thomas Kleinert

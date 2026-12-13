@@ -26,14 +26,14 @@ namespace beers
       }
       double lp_size(const BeersObjectLp& m)
       {
-        const Highs& h = m.highs();
+        const Beers& h = m.beers();
         return double(h.getNumNz() + h.getNumRow() + h.getNumCol());
       }
       // The scaling for the walk's dual LP (performance only): off for the
       // walk, the default (1) for a presolved dual start.
       void set_simplex_scaling(BeersObjectLp& m, int strategy)
       {
-        m.setOption("simplex_scale_strategy", HighsInt(strategy));
+        m.setOption("simplex_scale_strategy", BeersInt(strategy));
       }
       // DETERMINISTIC WORK MODEL of a DVS call, in tick-equivalents (one
       // effort second = det_ticks_per_sec() of them).  Simplex ticks alone
@@ -131,14 +131,14 @@ namespace beers
         {
           work_ += kIterRow
                      * double(std::max<LpCount>(0, result.simplex_iterations))
-                     * double(m.highs().getNumRow())
+                     * double(m.beers().getNumRow())
                    + kIpm * sz
                      * double(std::max<LpCount>(0, result.ipm_iterations));
         }
       return result;
     }
 
-    DualVertexSearch::DualVertexSearch(const Highs& src, int first_dual,
+    DualVertexSearch::DualVertexSearch(const Beers& src, int first_dual,
                                        int n_dual,
                                        const std::vector<double>* col_lb,
                                        const std::vector<double>* col_ub)
@@ -147,12 +147,12 @@ namespace beers
       ok_ = build(src, col_lb, col_ub);
     }
 
-    bool DualVertexSearch::build(const Highs& src,
+    bool DualVertexSearch::build(const Beers& src,
                                  const std::vector<double>* col_lb,
                                  const std::vector<double>* col_ub)
     {
       host_ = &src;
-      HighsLp lp = src.getLp();
+      BeersLp lp = src.getLp();
       // Effective KKT bounds, when supplied, replace the column box for
       // every model built here: plp_ (primal + dual boxes), dlp_ (the dual
       // block, so presolve's pins shrink D and its finite ubs bound D's
@@ -185,7 +185,7 @@ namespace beers
       // be pinned by the walk itself, so such a model is not supported.
       int_cols_.clear();
       for (int j = 0; j < (int)lp.integrality_.size() && j < n_col_; ++j)
-        if (lp.integrality_[j] != HighsVarType::kContinuous)
+        if (lp.integrality_[j] != BeersVarType::kContinuous)
           {
             if (j >= first_dual_ && j < first_dual_ + n_dual_) return false;
             int_cols_.push_back(j);
@@ -232,7 +232,7 @@ namespace beers
       for (int j = 0; j < n_col_; ++j)
         {
           const bool in = j >= first_dual_ && j < first_dual_ + n_dual_;
-          for (HighsInt p = st[j]; p < st[j + 1]; ++p)
+          for (BeersInt p = st[j]; p < st[j + 1]; ++p)
             {
               has[ix[p]] = 1;
               if (!in) mixed[ix[p]] = 1;
@@ -253,14 +253,14 @@ namespace beers
           if (side_[k].kind == 2) row_sides[side_[k].idx].push_back(k);
         side_row_.assign(n_dual_, {});
         for (int j = 0; j < n_col_; ++j)
-          for (HighsInt p = st[j]; p < st[j + 1]; ++p)
+          for (BeersInt p = st[j]; p < st[j + 1]; ++p)
             for (int k : row_sides[ix[p]])
               side_row_[k].push_back({j, vl[p]});
       }
 
-      HighsLp dl;
+      BeersLp dl;
       dl.num_col_ = n_dual_;
-      dl.num_row_ = (HighsInt)drow_src_.size();
+      dl.num_row_ = (BeersInt)drow_src_.size();
       dl.col_cost_.assign(n_dual_, 0.0);
       dl.col_lower_ = dlo_;
       dl.col_upper_ = dhi_;
@@ -276,14 +276,14 @@ namespace beers
       for (int k = 0; k < n_dual_; ++k)
         {
           const int j = first_dual_ + k;
-          for (HighsInt p = st[j]; p < st[j + 1]; ++p)
+          for (BeersInt p = st[j]; p < st[j + 1]; ++p)
             if (map[ix[p]] >= 0)
               {
                 dl.a_matrix_.index_.push_back(map[ix[p]]);
                 dl.a_matrix_.value_.push_back(vl[p]);
               }
           dl.a_matrix_.start_.push_back(
-            (HighsInt)dl.a_matrix_.index_.size());
+            (BeersInt)dl.a_matrix_.index_.size());
         }
       // Auxiliary LPs (aux_lp): silent, one thread, presolve off.
       const LpSettings aux =
@@ -331,7 +331,7 @@ namespace beers
             if (side_[k].at_upper) lo = std::max(lo, side_[k].bound);
             else hi = std::min(hi, side_[k].bound);
           }
-      plp_->highs().changeColsBounds(1, &col, &lo, &hi);
+      plp_->beers().changeColsBounds(1, &col, &lo, &hi);
     }
 
     void DualVertexSearch::apply(const std::vector<char>& in)
@@ -343,7 +343,7 @@ namespace beers
           if (s.kind == 0 || applied_[k] == in[k]) continue;
           applied_[k] = in[k];
           const int dc = first_dual_ + k;
-          if (in[k]) plp_->highs().changeColsBounds(1, &dc, &dlo_[k], &dhi_[k]);
+          if (in[k]) plp_->beers().changeColsBounds(1, &dc, &dlo_[k], &dhi_[k]);
           else {
             // Out of support the dual is ZERO by complementarity, so pin it
             // there -- projected onto the column's own range so a dual that
@@ -354,7 +354,7 @@ namespace beers
             // at all, so V(S) could return a non-complementary point that
             // only addIncumbent's certification rejects later.
             const double z = std::max(dlo_[k], std::min(dhi_[k], 0.0));
-            plp_->highs().changeColsBounds(1, &dc, &z, &z);
+            plp_->beers().changeColsBounds(1, &dc, &z, &z);
           }
           if (s.kind == 1)
             dirty.push_back(s.idx);
@@ -366,7 +366,7 @@ namespace beers
                   if (s.at_upper) lo = s.bound;
                   else hi = s.bound;
                 }
-              plp_->highs().changeRowsBounds(1, &s.idx, &lo, &hi);
+              plp_->beers().changeRowsBounds(1, &s.idx, &lo, &hi);
             }
         }
       for (int c : dirty) set_col_bounds(c);
@@ -384,7 +384,7 @@ namespace beers
           z[j] = v;
           col_lo_[j] = col_hi_[j] = v;
           set_col_bounds(j);
-          if (elp_) elp_->highs().changeColsBounds(1, &j, &v, &v);
+          if (elp_) elp_->beers().changeColsBounds(1, &j, &v, &v);
         }
       return true;
     }
@@ -394,13 +394,13 @@ namespace beers
       // Activities of the rows that hold no dual column (drow_src_ are the
       // dual-only rows; a row with a dual column is a follower row whose
       // dual side the walk owns), on plp_'s matrix.
-      HighsSparseMatrix colwise;
-      const HighsLp& lp = plp_->highs().getLp();
-      const HighsSparseMatrix* a = &BeersObjectLp::colwiseMatrix(lp, colwise);
+      BeersSparseMatrix colwise;
+      const BeersLp& lp = plp_->beers().getLp();
+      const BeersSparseMatrix* a = &BeersObjectLp::colwiseMatrix(lp, colwise);
       std::vector<double> act(n_row_, 0.0);
       std::vector<char> has_dual(n_row_, 0);
       for (int j = 0; j < n_col_; ++j)
-        for (HighsInt p = a->start_[j]; p < a->start_[j + 1]; ++p)
+        for (BeersInt p = a->start_[j]; p < a->start_[j + 1]; ++p)
           {
             act[a->index_[p]] += a->value_[p] * z[j];
             if (j >= first_dual_ && j < first_dual_ + n_dual_)
@@ -423,7 +423,7 @@ namespace beers
       const LpSolveResult r = run_lp(*plp_, &stats_.t_lp, presolved, request);
       stats_.lp_iters += std::max<LpCount>(0, r.simplex_iterations);
       if (r.status != LpStatus::kOptimal)
-        return kHighsInf;
+        return kBeersInf;
       return r.objective;
     }
 
@@ -431,8 +431,8 @@ namespace beers
     {
       lam_ = dlp_->colValues();
       drow_act_ = dlp_->rowValues();
-      if (!dlp_->highs().basisValid()) return false;
-      const int nc = dlp_->highs().getNumCol(), nr = dlp_->highs().getNumRow();
+      if (!dlp_->beers().basisValid()) return false;
+      const int nc = dlp_->beers().getNumCol(), nr = dlp_->beers().getNumRow();
       cstat_.resize(nc);
       for (int j = 0; j < nc; ++j) cstat_[j] = dlp_->colBasisStatus(j);
       rstat_.resize(nr);
@@ -443,7 +443,7 @@ namespace beers
       // No rows, no header (getBasicVariables returned kOk for an empty
       // basis); build() never makes such a D, but keep the semantics.
       if (nr == 0) return (int)lam_.size() == n_dual_;
-      const HighsInt* header = dlp_->basicHeader();
+      const BeersInt* header = dlp_->basicHeader();
       if (!header) return false;
       for (size_t p = 0; p < basic_.size(); ++p)
         basic_[p] = header[p] < nc ? header[p] : -(1 + header[p] - nc);
@@ -455,14 +455,14 @@ namespace beers
       std::vector<double> row_act(n_row_, 0.0);
       // The column-wise matrix (a converted copy, should the object hold
       // it row-wise).
-      HighsSparseMatrix colwise;
-      const HighsSparseMatrix* a =
-        &BeersObjectLp::colwiseMatrix(plp_->highs().getLp(), colwise);
-      const HighsInt* st = a->start_.data();
-      const HighsInt* ix = a->index_.data();
+      BeersSparseMatrix colwise;
+      const BeersSparseMatrix* a =
+        &BeersObjectLp::colwiseMatrix(plp_->beers().getLp(), colwise);
+      const BeersInt* st = a->start_.data();
+      const BeersInt* ix = a->index_.data();
       const double* vl = a->value_.data();
       for (int j = 0; j < n_col_; ++j)
-        for (HighsInt p = st[j]; p < st[j + 1]; ++p)
+        for (BeersInt p = st[j]; p < st[j + 1]; ++p)
           row_act[ix[p]] += vl[p] * z[j];
       std::vector<double> cost(n_dual_, 0.0);
       std::vector<LpIndex> idx(n_dual_);
@@ -471,7 +471,7 @@ namespace beers
           idx[k] = k;
           cost[k] = residual(k, z, row_act);
         }
-      dlp_->highs().changeColsCost(n_dual_, idx.data(), cost.data());
+      dlp_->beers().changeColsCost(n_dual_, idx.data(), cost.data());
       LpSolveRequest request;
       // On the engine the presolved dual start is a cold dual simplex solve
       // behind the LP presolve: the engine has no interior point method,
@@ -505,7 +505,7 @@ namespace beers
         set_simplex_scaling(*dlp_, 0);
       if (r.status != LpStatus::kOptimal) return false;
       std::fill(cost.begin(), cost.end(), 0.0);
-      dlp_->highs().changeColsCost(n_dual_, idx.data(), cost.data());
+      dlp_->beers().changeColsCost(n_dual_, idx.data(), cost.data());
       // the zero-cost re-solve shares the budget instead of getting a
       // second full one
       r = run_lp(*dlp_, nullptr);
@@ -528,9 +528,9 @@ namespace beers
         {
           // plp_'s model, original boxes, zero objective
           LpModel lp;
-          if (BeersObjectLp::fromHighsLp(plp_->highs().getLp(), lp) ==
+          if (BeersObjectLp::fromBeersLp(plp_->beers().getLp(), lp) ==
               LpReturn::kError)
-            return kHighsInf;
+            return kBeersInf;
           lp.col_lower = col_lo_;
           lp.col_upper = col_hi_;
           lp.row_lower = row_lo_;
@@ -543,7 +543,7 @@ namespace beers
           if (!elp_ || elp_->loadModel(std::move(lp)) != LpReturn::kOk)
             {
               elp_.reset();
-              return kHighsInf;
+              return kBeersInf;
             }
           e_applied_.assign(n_dual_, 1);
         }
@@ -553,11 +553,11 @@ namespace beers
           if (side_[k].kind == 0 || e_applied_[k] == in[k]) continue;
           e_applied_[k] = in[k];
           const int dc = first_dual_ + k;
-          if (in[k]) elp_->highs().changeColsBounds(1, &dc, &dlo_[k], &dhi_[k]);
+          if (in[k]) elp_->beers().changeColsBounds(1, &dc, &dlo_[k], &dhi_[k]);
           else {
             // mirror of the pinned-LP branch above
             const double z = std::max(dlo_[k], std::min(dhi_[k], 0.0));
-            elp_->highs().changeColsBounds(1, &dc, &z, &z);
+            elp_->beers().changeColsBounds(1, &dc, &z, &z);
           }
         }
       std::vector<double> cost(n_col_, 0.0);
@@ -574,13 +574,13 @@ namespace beers
         }
       std::vector<LpIndex> idx(n_col_);
       for (int j = 0; j < n_col_; ++j) idx[j] = j;
-      elp_->highs().changeColsCost(n_col_, idx.data(), cost.data());
+      elp_->beers().changeColsCost(n_col_, idx.data(), cost.data());
       ++stats_.lps;
       ++stats_.feas_lps;
       const LpSolveResult r = run_lp(*elp_, &stats_.t_lp);
       stats_.lp_iters += std::max<LpCount>(0, r.simplex_iterations);
       if (r.status != LpStatus::kOptimal)
-        return kHighsInf;
+        return kBeersInf;
       return std::max(0.0, r.objective + off);
     }
 
@@ -593,7 +593,7 @@ namespace beers
     bool DualVertexSearch::run_relax(const std::vector<double>& z,
                                      const Params& P)
     {
-      return run_impl(z, kHighsInf, P, true);
+      return run_impl(z, kBeersInf, P, true);
     }
 
     bool DualVertexSearch::run_impl(const std::vector<double>& z,
@@ -651,7 +651,7 @@ namespace beers
       struct Eval
       {
         bool feas = false;
-        double v = kHighsInf;
+        double v = kBeersInf;
       };
       const double gtol = 1e-6;
       bool phase1 = false;
@@ -666,7 +666,7 @@ namespace beers
           {
             const double g = solve_gap(s);
             e.v = g;
-            if (g < kHighsInf)
+            if (g < kBeersInf)
               {
                 ez = elp_->colValues();
                 erow = elp_->rowValues();
@@ -675,7 +675,7 @@ namespace beers
           }
         apply(s);
         const double v = solve_primal(start_presolve);
-        if (v < kHighsInf)
+        if (v < kBeersInf)
           {
             e.feas = true;
             e.v = v;
@@ -686,7 +686,7 @@ namespace beers
       };
       auto better = [](const Eval& a, const Eval& b) {
         if (a.feas != b.feas) return a.feas;
-        if (!(a.v < kHighsInf)) return false;
+        if (!(a.v < kBeersInf)) return false;
         return a.v < b.v - 1e-9 * std::max(1.0, std::fabs(a.v));
       };
 
@@ -694,14 +694,14 @@ namespace beers
       Eval cur = evaluate(in);
       start_presolve = false;
       stats_.t_start_lp = elapsed() - stats_.t_dual_start;
-      stats_.start_obj = cur.feas ? cur.v : kHighsInf;
+      stats_.start_obj = cur.feas ? cur.v : kBeersInf;
       if (!cur.feas)
         {
           if (!relax) return finish("start-infeasible");
           phase1 = true;
           cur = evaluate(in);
           stats_.start_gap = stats_.min_gap = cur.v;
-          if (!(cur.v < kHighsInf)) return finish("gap-lp-fail");
+          if (!(cur.v < kBeersInf)) return finish("gap-lp-fail");
         }
       std::vector<double> cur_z = ez, cur_row = erow;
       double p1_best = phase1 ? cur.v : 0.0;
@@ -820,7 +820,7 @@ namespace beers
               ++stats_.ftran;
               double tbest = (std::isfinite(dhi_[j]) && std::isfinite(dlo_[j]))
                                ? dhi_[j] - dlo_[j]
-                               : kHighsInf;
+                               : kBeersInf;
               int lpos = -1;
               bool lup = false;
               double lw = 0.0;
@@ -864,7 +864,7 @@ namespace beers
                       lw = std::fabs(wi);
                     }
                 }
-              if (!(tbest < kHighsInf)) continue;  // ray
+              if (!(tbest < kBeersInf)) continue;  // ray
               // neighbour basis (for the tabu set)
               std::vector<int> nbas = basic_;
               if (lpos >= 0) nbas[lpos] = j;
@@ -970,7 +970,7 @@ namespace beers
           ++stall;
           // take the move on D
           // the pivoted basis, inexact: the LP repairs it if needed
-          // (an alien HighsBasis on HiGHS, as the fresh one built here was)
+          // (an alien BeersBasis on HiGHS, as the fresh one built here was)
           LpBasis b;
           b.valid = true;
           b.exact = false;
@@ -1017,7 +1017,7 @@ namespace beers
                   res = "move-infeasible";
                   break;
                 }
-              if (phase1 && !(e.v < kHighsInf))
+              if (phase1 && !(e.v < kBeersInf))
                 {
                   res = "gap-lp-fail";
                   break;

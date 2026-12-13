@@ -2,11 +2,11 @@
 +++ b/highs/util/HighsSparseVectorSum.h
 @@ -56,7 +56,10 @@
  
-   const std::vector<HighsInt>& getNonzeros() const { return nonzeroinds; }
+   const std::vector<BeersInt>& getNonzeros() const { return nonzeroinds; }
  
--  double getValue(HighsInt index) const { return double(values[index]); }
+-  double getValue(BeersInt index) const { return double(values[index]); }
 +  template <typename T = double>
-+  T getValue(HighsInt index) const {
++  T getValue(BeersInt index) const {
 +    return static_cast<T>(values[index]);
 +  }
  

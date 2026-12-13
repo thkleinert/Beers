@@ -16,10 +16,10 @@
  
 -class MipTimer {
 - public:
--  void initialiseMipClocks(HighsTimerClock& mip_timer_clock,
--                           const HighsInt thread_mip_clock_offset) {
--    HighsTimer* timer_pointer = mip_timer_clock.timer_pointer_;
--    std::vector<HighsInt>& clock = mip_timer_clock.clock_;
+-  void initialiseMipClocks(BeersTimerClock& mip_timer_clock,
+-                           const BeersInt thread_mip_clock_offset) {
+-    BeersTimer* timer_pointer = mip_timer_clock.timer_pointer_;
+-    std::vector<BeersInt>& clock = mip_timer_clock.clock_;
 -
 -    clock.resize(kLastMipClock);
 -    clock[kMipClockTotal] = 0;
@@ -30,7 +30,7 @@
 -    // Sometimes the analytic centre clock isn't stopped - because it
 -    // runs on a separate thread. Although it would be good to
 -    // understand this better, for now don't assert that this clock
--    // has stopped in HighsTimer.h. This is done with a hard-coded
+-    // has stopped in BeersTimer.h. This is done with a hard-coded
 -    // clock IDs that need to equal clock[kMipClockHipoSolveAnalyticCentreLp]
 -    // and clock[kMipClockIpxSolveAnalyticCentreLp]
 -    //
@@ -192,17 +192,17 @@
 -  };
 -
 -  bool reportMipClockList(const char* grepStamp,
--                          const std::vector<HighsInt> mip_clock_list,
--                          const HighsTimerClock& mip_timer_clock,
--                          const HighsInt kMipClockIdeal = kMipClockTotal,
+-                          const std::vector<BeersInt> mip_clock_list,
+-                          const BeersTimerClock& mip_timer_clock,
+-                          const BeersInt kMipClockIdeal = kMipClockTotal,
 -                          const double tolerance_percent_report_ = -1) {
--    HighsTimer* timer_pointer = mip_timer_clock.timer_pointer_;
+-    BeersTimer* timer_pointer = mip_timer_clock.timer_pointer_;
 -    if (!timer_pointer->printf_flag) return false;
--    const std::vector<HighsInt>& clock = mip_timer_clock.clock_;
--    HighsInt mip_clock_list_size = mip_clock_list.size();
--    std::vector<HighsInt> clockList;
+-    const std::vector<BeersInt>& clock = mip_timer_clock.clock_;
+-    BeersInt mip_clock_list_size = mip_clock_list.size();
+-    std::vector<BeersInt> clockList;
 -    clockList.resize(mip_clock_list_size);
--    for (HighsInt en = 0; en < mip_clock_list_size; en++) {
+-    for (BeersInt en = 0; en < mip_clock_list_size; en++) {
 -      clockList[en] = clock[mip_clock_list[en]];
 -    }
 -    const double ideal_sum_time =
@@ -215,21 +215,21 @@
 -
 -  void csvMipClockList(const std::string grep_query,
 -                       const std::string model_name,
--                       const std::vector<HighsInt> mip_clock_list,
--                       const HighsTimerClock& mip_timer_clock,
--                       const HighsInt kMipClockIdeal, const bool header,
+-                       const std::vector<BeersInt> mip_clock_list,
+-                       const BeersTimerClock& mip_timer_clock,
+-                       const BeersInt kMipClockIdeal, const bool header,
 -                       const bool end_line) {
--    HighsTimer* timer_pointer = mip_timer_clock.timer_pointer_;
+-    BeersTimer* timer_pointer = mip_timer_clock.timer_pointer_;
 -    if (!timer_pointer->printf_flag) return;
--    const std::vector<HighsInt>& clock = mip_timer_clock.clock_;
+-    const std::vector<BeersInt>& clock = mip_timer_clock.clock_;
 -    const double ideal_sum_time =
 -        timer_pointer->clock_time[clock[kMipClockIdeal]];
 -    if (ideal_sum_time < 1e-2) return;
--    const HighsInt num_clock = mip_clock_list.size();
+-    const BeersInt num_clock = mip_clock_list.size();
 -    if (header) {
 -      printf("grep_%s,model,ideal", grep_query.c_str());
--      for (HighsInt iX = 0; iX < num_clock; iX++) {
--        HighsInt iclock = clock[mip_clock_list[iX]];
+-      for (BeersInt iX = 0; iX < num_clock; iX++) {
+-        BeersInt iclock = clock[mip_clock_list[iX]];
 -        printf(",%s", timer_pointer->clock_names[iclock].c_str());
 -      }
 -      printf(",Unaccounted");
@@ -239,8 +239,8 @@
 -    double sum_time = 0;
 -    printf("grep_%s,%s,%11.4g", grep_query.c_str(), model_name.c_str(),
 -           ideal_sum_time);
--    for (HighsInt iX = 0; iX < num_clock; iX++) {
--      HighsInt iclock = clock[mip_clock_list[iX]];
+-    for (BeersInt iX = 0; iX < num_clock; iX++) {
+-      BeersInt iclock = clock[mip_clock_list[iX]];
 -      double time = timer_pointer->read(iclock);
 -      sum_time += time;
 -      printf(",%11.4g", time);
@@ -249,16 +249,16 @@
 -    if (end_line) printf("\n");
 -  }
 -
--  void reportMipCoreClock(const HighsTimerClock& mip_timer_clock) {
--    //    const std::vector<HighsInt>& clock = mip_timer_clock.clock_;
--    const std::vector<HighsInt> mip_clock_list{
+-  void reportMipCoreClock(const BeersTimerClock& mip_timer_clock) {
+-    //    const std::vector<BeersInt>& clock = mip_timer_clock.clock_;
+-    const std::vector<BeersInt> mip_clock_list{
 -        kMipClockPresolve, kMipClockSolve, kMipClockPostsolve};
 -    reportMipClockList("MipCore_", mip_clock_list, mip_timer_clock,
 -                       kMipClockTotal);
 -  };
 -
--  void reportMipLevel1Clock(const HighsTimerClock& mip_timer_clock) {
--    const std::vector<HighsInt> mip_clock_list{kMipClockInit,
+-  void reportMipLevel1Clock(const BeersTimerClock& mip_timer_clock) {
+-    const std::vector<BeersInt> mip_clock_list{kMipClockInit,
 -                                               kMipClockRunPresolve,
 -                                               kMipClockRunSetup,
 -                                               kMipClockFeasibilityJump,
@@ -271,8 +271,8 @@
 -                       kMipClockTotal, tolerance_percent_report);
 -  };
 -
--  void reportMipSolveLpClock(const HighsTimerClock& mip_timer_clock) {
--    const std::vector<HighsInt> mip_clock_list{
+-  void reportMipSolveLpClock(const BeersTimerClock& mip_timer_clock) {
+-    const std::vector<BeersInt> mip_clock_list{
 -        kMipClockDuSimplexBasisSolveLp,
 -        kMipClockDuSimplexNoBasisSolveLp,
 -        kMipClockPrSimplexBasisSolveLp,
@@ -285,21 +285,21 @@
 -                       kMipClockTotal);  //, tolerance_percent_report);
 -  };
 -
--  void reportMipSubMipSolveClock(const HighsTimerClock& mip_timer_clock) {
--    const std::vector<HighsInt> mip_clock_list{kMipClockSubMipSolve};
+-  void reportMipSubMipSolveClock(const BeersTimerClock& mip_timer_clock) {
+-    const std::vector<BeersInt> mip_clock_list{kMipClockSubMipSolve};
 -    reportMipClockList("MipSlvLp", mip_clock_list, mip_timer_clock,
 -                       kMipClockTotal);  //, tolerance_percent_report);
 -  };
 -
--  void reportMipPresolveClock(const HighsTimerClock& mip_timer_clock) {
--    const std::vector<HighsInt> mip_clock_list{kMipClockProbingPresolve,
+-  void reportMipPresolveClock(const BeersTimerClock& mip_timer_clock) {
+-    const std::vector<BeersInt> mip_clock_list{kMipClockProbingPresolve,
 -                                               kMipClockEnumerationPresolve};
 -    reportMipClockList("MipPrslv", mip_clock_list, mip_timer_clock,
 -                       kMipClockRunPresolve, tolerance_percent_report);
 -  };
 -
--  void reportAltEvaluateRootNodeClock(const HighsTimerClock& mip_timer_clock) {
--    const std::vector<HighsInt> mip_clock_list{kMipClockEvaluateRootNode0,
+-  void reportAltEvaluateRootNodeClock(const BeersTimerClock& mip_timer_clock) {
+-    const std::vector<BeersInt> mip_clock_list{kMipClockEvaluateRootNode0,
 -                                               kMipClockEvaluateRootNode1,
 -                                               kMipClockEvaluateRootNode2};
 -    reportMipClockList(
@@ -307,8 +307,8 @@
 -        kMipClockEvaluateRootNode);  //, tolerance_percent_report);
 -  };
 -
--  void reportMipEvaluateRootNodeClock(const HighsTimerClock& mip_timer_clock) {
--    const std::vector<HighsInt> mip_clock_list{
+-  void reportMipEvaluateRootNodeClock(const BeersTimerClock& mip_timer_clock) {
+-    const std::vector<BeersInt> mip_clock_list{
 -        kMipClockStartSymmetryDetection,
 -        kMipClockStartAnalyticCentreComputation,
 -        kMipClockEvaluateRootLp,
@@ -333,8 +333,8 @@
 -        kMipClockEvaluateRootNode);  //, tolerance_percent_report);
 -  };
 -
--  void reportMipRootSeparationClock(const HighsTimerClock& mip_timer_clock) {
--    const std::vector<HighsInt> mip_clock_list{
+-  void reportMipRootSeparationClock(const BeersTimerClock& mip_timer_clock) {
+-    const std::vector<BeersInt> mip_clock_list{
 -        kMipClockRootSeparationRound,
 -        kMipClockRootSeparationFinishAnalyticCentreComputation,
 -        kMipClockRootSeparationCentralRounding,
@@ -343,8 +343,8 @@
 -                       kMipClockRootSeparation);  //, tolerance_percent_report);
 -  };
 -
--  void reportMipSearchClock(const HighsTimerClock& mip_timer_clock) {
--    const std::vector<HighsInt> mip_clock_list{
+-  void reportMipSearchClock(const BeersTimerClock& mip_timer_clock) {
+-    const std::vector<BeersInt> mip_clock_list{
 -        kMipClockPerformAging1,        kMipClockDive,
 -        kMipClockOpenNodesToQueue0,    kMipClockDomainPropgate,
 -        kMipClockPruneInfeasibleNodes, kMipClockUpdateLocalDomain,
@@ -355,8 +355,8 @@
 -                       kMipClockSearch, tolerance_percent_report);
 -  };
 -
--  void reportMipDiveClock(const HighsTimerClock& mip_timer_clock) {
--    const std::vector<HighsInt> mip_clock_list{
+-  void reportMipDiveClock(const BeersTimerClock& mip_timer_clock) {
+-    const std::vector<BeersInt> mip_clock_list{
 -        kMipClockDiveEvaluateNode, kMipClockDivePrimalHeuristics,
 -        kMipClockTheDive, kMipClockBacktrackPlunge, kMipClockPerformAging2};
 -    reportMipClockList("MipDive_", mip_clock_list, mip_timer_clock,
@@ -364,16 +364,16 @@
 -  };
 -
 -  void reportMipDivePrimalHeuristicsClock(
--      const HighsTimerClock& mip_timer_clock) {
--    const std::vector<HighsInt> mip_clock_list{
+-      const BeersTimerClock& mip_timer_clock) {
+-    const std::vector<BeersInt> mip_clock_list{
 -        kMipClockDiveRandomizedRounding, kMipClockDiveRens, kMipClockDiveRins};
 -    reportMipClockList("MipDivePrimalHeuristics", mip_clock_list,
 -                       mip_timer_clock, kMipClockDivePrimalHeuristics,
 -                       tolerance_percent_report);
 -  };
 -
--  void reportMipNodeSearchClock(const HighsTimerClock& mip_timer_clock) {
--    const std::vector<HighsInt> mip_clock_list{
+-  void reportMipNodeSearchClock(const BeersTimerClock& mip_timer_clock) {
+-    const std::vector<BeersInt> mip_clock_list{
 -        kMipClockCurrentNodeToQueue, kMipClockNodePrunedLoop,
 -        //      kMipClockSearchBacktrack,
 -        kMipClockOpenNodesToQueue1, kMipClockEvaluateNode1,
@@ -382,8 +382,8 @@
 -                       kMipClockNodeSearch);  //, tolerance_percent_report);
 -  };
 -
--  void reportMipSeparationClock(const HighsTimerClock& mip_timer_clock) {
--    const std::vector<HighsInt> mip_clock_list{
+-  void reportMipSeparationClock(const BeersTimerClock& mip_timer_clock) {
+-    const std::vector<BeersInt> mip_clock_list{
 -        kMipClockImplboundSepa, kMipClockCliqueSepa, kMipClockTableauSepa,
 -        kMipClockPathAggrSepa, kMipClockModKSepa};
 -    reportMipClockList("MipSeparation", mip_clock_list, mip_timer_clock,
@@ -391,9 +391,9 @@
 -  };
 -
 -  void csvMipClock(const std::string model_name,
--                   const HighsTimerClock& mip_timer_clock, const bool header,
+-                   const BeersTimerClock& mip_timer_clock, const bool header,
 -                   const bool end_line) {
--    const std::vector<HighsInt> mip_clock_list{
+-    const std::vector<BeersInt> mip_clock_list{
 -        kMipClockRunPresolve, kMipClockEvaluateRootNode,
 -        kMipClockDivePrimalHeuristics, kMipClockTheDive, kMipClockNodeSearch};
 -    csvMipClockList("csvMIP", model_name, mip_clock_list, mip_timer_clock,
@@ -401,9 +401,9 @@
 -  };
 -
 -  void csvEvaluateRootNodeClock(const std::string model_name,
--                                const HighsTimerClock& mip_timer_clock,
+-                                const BeersTimerClock& mip_timer_clock,
 -                                const bool header, const bool end_line) {
--    const std::vector<HighsInt> mip_clock_list{
+-    const std::vector<BeersInt> mip_clock_list{
 -        kMipClockStartSymmetryDetection,
 -        kMipClockStartAnalyticCentreComputation,
 -        kMipClockEvaluateRootLp,
@@ -425,10 +425,10 @@
 -  };
 -
 -  void reportFjClock(std::string& model,
--                     const HighsTimerClock& mip_timer_clock) {
--    HighsTimer* timer_pointer = mip_timer_clock.timer_pointer_;
+-                     const BeersTimerClock& mip_timer_clock) {
+-    BeersTimer* timer_pointer = mip_timer_clock.timer_pointer_;
 -    if (!timer_pointer->printf_flag) return;
--    HighsInt iClock = mip_timer_clock.clock_[kMipClockFeasibilityJump];
+-    BeersInt iClock = mip_timer_clock.clock_[kMipClockFeasibilityJump];
 -    const double fj_time = timer_pointer->read(iClock);
 -    const double total_time = timer_pointer->read();
 -    const double pct = total_time > 0 ? 1e2 * fj_time / total_time : 0;

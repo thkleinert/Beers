@@ -39,16 +39,16 @@ class HEkkDualRHS {
    * @brief Choose the row index of a good variable to leave the basis (CHUZR)
    */
   void chooseNormal(
-      HighsInt* chIndex  //!< Row index of variable chosen to leave the basis
+      BeersInt* chIndex  //!< Row index of variable chosen to leave the basis
   );
 
   /**
    * @brief Choose a set of row indices of good variables to leave the basis
    * (Multiple CHUZR)
    */
-  void chooseMultiGlobal(HighsInt* chIndex,  //!< Set of indices of chosen rows
-                         HighsInt* chCount,  //!< Number of chosen rows
-                         HighsInt chLimit    //!< Limit on number of chosen rows
+  void chooseMultiGlobal(BeersInt* chIndex,  //!< Set of indices of chosen rows
+                         BeersInt* chCount,  //!< Number of chosen rows
+                         BeersInt chLimit    //!< Limit on number of chosen rows
   );
 
   /**
@@ -56,9 +56,9 @@ class HEkkDualRHS {
    * (Multiple CHUZR)
    */
   void chooseMultiHyperGraphAuto(
-      HighsInt* chIndex,  //!< Set of indices of chosen rows
-      HighsInt* chCount,  //!< Number of chosen rows
-      HighsInt chLimit    //!< Limit on number of chosen rows
+      BeersInt* chIndex,  //!< Set of indices of chosen rows
+      BeersInt* chCount,  //!< Number of chosen rows
+      BeersInt chLimit    //!< Limit on number of chosen rows
   );
 
   /**
@@ -66,9 +66,9 @@ class HEkkDualRHS {
    * (Multiple CHUZR)
    */
   void chooseMultiHyperGraphPart(
-      HighsInt* chIndex,  //!< Set of indices of chosen rows
-      HighsInt* chCount,  //!< Number of chosen rows
-      HighsInt chLimit    //!< Limit on number of chosen rows
+      BeersInt* chIndex,  //!< Set of indices of chosen rows
+      BeersInt* chCount,  //!< Number of chosen rows
+      BeersInt chLimit    //!< Limit on number of chosen rows
   );
 
   /**
@@ -85,7 +85,7 @@ class HEkkDualRHS {
    * occurred
    */
   void updatePivots(
-      const HighsInt iRow,  //!< row where the basis change has occurred
+      const BeersInt iRow,  //!< row where the basis change has occurred
       const double value    //!< New primal value in this row
   );
 
@@ -114,21 +114,21 @@ class HEkkDualRHS {
 
   double workCutoff;   //!< Limit for row to be in list with greatest primal
                        //!< infeasibilities
-  HighsInt workCount;  //!< Number of rows in list with greatest primal
+  BeersInt workCount;  //!< Number of rows in list with greatest primal
                        //!< infeasibilities
   std::vector<char> workMark;  //!< Flag set if row is in list of those with
                                //!< greatest primal infeasibilities
-  std::vector<HighsInt>
+  std::vector<BeersInt>
       workIndex;  //!< List of rows with greatest primal infeasibilities
   std::vector<double> work_infeasibility;
 
-  HighsInt partNum;
-  HighsInt partNumRow;
-  HighsInt partNumCol;
-  HighsInt partNumCut;
-  HighsInt partSwitch;
-  std::vector<HighsInt> workPartition;
-  HighsSimplexAnalysis* analysis;
+  BeersInt partNum;
+  BeersInt partNumRow;
+  BeersInt partNumCol;
+  BeersInt partNumCut;
+  BeersInt partSwitch;
+  std::vector<BeersInt> workPartition;
+  BeersSimplexAnalysis* analysis;
 };
 
 #endif /* SIMPLEX_HEKKDUALRHS_H_ */

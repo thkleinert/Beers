@@ -30,21 +30,21 @@
 #include <utility>
 #include <vector>
 
-#include "mip/HighsCutSense.h"
-#include "mip/HighsSeparator.h"
+#include "mip/BeersCutSense.h"
+#include "mip/BeersSeparator.h"
 
 namespace beers {
 namespace mip {
 
-class ComplementarityCuts : public HighsSeparator {
+class ComplementarityCuts : public BeersSeparator {
   // Adaptive kill-switch for node-cut globalization: during the probing
   // window would-be-pooled cuts are BUFFERED here, not pooled -- nothing
   // may enter the pool until the margin-death regime is known.  The regime
-  // decision is AGGREGATED across workers in HighsMipSolverData
+  // decision is AGGREGATED across workers in BeersMipSolverData
   // (globalize_attempts_/_margin_dead_/_phase_); the buffer stays
   // per-worker and flushes or discards once the shared phase is decided.
   // (rationale + incidents: docs/intersection_cuts.md)
-  std::vector<std::vector<HighsInt>> gbuf_inds_;
+  std::vector<std::vector<BeersInt>> gbuf_inds_;
   std::vector<std::vector<double>> gbuf_vals_;
   std::vector<double> gbuf_rhs_;
   // Family tag for the buffered cuts: the buffer carries BOTH bound-product
@@ -52,7 +52,7 @@ class ComplementarityCuts : public HighsSeparator {
   // split counters below must not merge them when the buffer drains.
   std::vector<uint8_t> gbuf_is_bpc_;
 
-  // --- Cut-family split (see HighsSeparator::cutBreakdown) --------------
+  // --- Cut-family split (see BeersSeparator::cutBreakdown) --------------
   // getNumCutsFound() is a pool delta over the whole separator, so it sums
   // two families with different controls.  These count the actual sinks:
   //   ic_root_pooled_  intersection cuts accepted by the pool at the root
@@ -76,16 +76,16 @@ class ComplementarityCuts : public HighsSeparator {
   // lb-pair and its ub-pair, distinct dual columns): keyed on (is_row, id)
   // alone they share a throttle slot, and at the root -- where both residual
   // ubs equal ub - lb -- the second pair's cut was routinely suppressed.
-  std::map<std::tuple<bool, HighsInt, HighsInt>, std::pair<double, double>>
+  std::map<std::tuple<bool, BeersInt, BeersInt>, std::pair<double, double>>
       bpc_last_;
 
   // Per-call dense scratch, persisted across separateLpSolution calls so the
   // heap capacity is reused instead of reallocated every call.  Safe because
-  // the separator object is per-worker: each HighsMipWorker owns its own
-  // HighsSeparation, which owns its separator instances -- no sharing.  Each
+  // the separator object is per-worker: each BeersMipWorker owns its own
+  // BeersSeparation, which owns its separator instances -- no sharing.  Each
   // buffer is assign()ed to the required size (and initial value) at the
   // start of the code that uses it; no state is carried between calls.
-  std::vector<HighsInt> col_to_basis_row_, row_to_basis_row_;
+  std::vector<BeersInt> col_to_basis_row_, row_to_basis_row_;
   std::vector<int8_t> gcol_side_, grow_side_;
   std::vector<double> gcol_bound_, grow_bound_;
   std::vector<double> tableau_row_s_, tableau_row_l_;
@@ -100,15 +100,15 @@ class ComplementarityCuts : public HighsSeparator {
 
   // Upper bound on the residual of a row pair via interval arithmetic (see
   // the definition for the exact contract).
-  double rowResidualUpperBound(const SepCtx& ctx, HighsInt row, double s_sign,
+  double rowResidualUpperBound(const SepCtx& ctx, BeersInt row, double s_sign,
                                double bound_val, bool global) const;
   // Globalization pool plumbing: immediate pool add, the phase-aware sink,
   // the probing-window buffer drain, and the regime decision (see the
   // class-head comment and the .cpp file header).
-  void addGlobalCutToPool(SepCtx& ctx, std::vector<HighsInt>& inds,
+  void addGlobalCutToPool(SepCtx& ctx, std::vector<BeersInt>& inds,
                           std::vector<double>& vals, double rhs, bool is_bpc);
-  void poolGlobalCut(SepCtx& ctx, std::vector<HighsInt> inds,
-                     std::vector<double> vals, double rhs, HighsCutSense sense,
+  void poolGlobalCut(SepCtx& ctx, std::vector<BeersInt> inds,
+                     std::vector<double> vals, double rhs, BeersCutSense sense,
                      bool is_bpc);
   void drainGlobalBuffer(bool pool, SepCtx& ctx);
   void decideGlobalizePhase(SepCtx& ctx);
@@ -136,23 +136,23 @@ class ComplementarityCuts : public HighsSeparator {
   // pooled here; node cuts come back as candidates for selectNodeCuts.
   void buildCutCandidates(SepCtx& ctx, bool globalize,
                           std::vector<Candidate>& candidates,
-                          HighsInt& cutsAdded);
+                          BeersInt& cutsAdded);
   // Assemble phase: score, floor, budget and orthogonality selection over the
   // node-cut candidates, pooling the global variant of each accepted one.
   void selectNodeCuts(SepCtx& ctx, std::vector<Candidate>& candidates,
-                      HighsInt node_depth, HighsInt effective_limit,
-                      HighsInt& cutsAdded);
+                      BeersInt node_depth, BeersInt effective_limit,
+                      BeersInt& cutsAdded);
 
  public:
-  void separateLpSolution(HighsLpRelaxation& lpRelaxation,
-                          HighsLpAggregator& lpAggregator,
-                          HighsTransformedLp& transLp,
-                          HighsCutPool& cutpool) override;
+  void separateLpSolution(BeersLpRelaxation& lpRelaxation,
+                          BeersLpAggregator& lpAggregator,
+                          BeersTransformedLp& transLp,
+                          BeersCutPool& cutpool) override;
 
   std::vector<std::pair<std::string, int64_t>> cutBreakdown() const override;
 
   void resetStats() override {
-    HighsSeparator::resetStats();
+    BeersSeparator::resetStats();
     ic_root_pooled_ = 0;
     dense_refused_ = 0;
     ic_global_ = 0;
@@ -160,8 +160,8 @@ class ComplementarityCuts : public HighsSeparator {
     bpc_pooled_ = 0;
   }
 
-  ComplementarityCuts(const HighsMipSolver& mipsolver)
-      : HighsSeparator(mipsolver, "Separation: Complementarity") {}
+  ComplementarityCuts(const BeersMipSolver& mipsolver)
+      : BeersSeparator(mipsolver, "Separation: Complementarity") {}
 };
 
 }  // namespace mip

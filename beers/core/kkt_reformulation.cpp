@@ -19,9 +19,9 @@
 #include <beers/data/env_flag.hpp>
 #include <beers/data/log_layout.hpp>
 
-#include "mip/HighsCutSafety.h"
+#include "mip/BeersCutSafety.h"
 #include "beers/mip/SdRootAggregate.h"
-#include "parallel/HighsParallel.h"
+#include "parallel/BeersParallel.h"
 
 using namespace beers::mip;
 
@@ -30,10 +30,10 @@ namespace
 // "name (#index)", or "#index" where the model has no name: for the -V
 // lines of the exact strong-duality gate.
 std::string
-named_index(const std::vector<std::string>& names, HighsInt i)
+named_index(const std::vector<std::string>& names, BeersInt i)
 {
   const std::string idx = "#" + std::to_string(i);
-  if (i >= 0 && i < HighsInt(names.size()) && !names[i].empty())
+  if (i >= 0 && i < BeersInt(names.size()) && !names[i].empty())
     return names[i] + " (" + idx + ")";
   return idx;
 }
@@ -172,7 +172,7 @@ KktReformulation::derive_dual_facts()
       }
 
 // The size and the coefficient ranges are printed HERE, in block shape,
-// instead of by Highs::reportModelStats and
+// instead of by Beers::reportModelStats and
 // assessExcessiveObjectiveBoundScaling -- those print a semicolon-separated
 // sentence and a four-line sub-table in a geometry of their own, and they
 // report the model TWICE with the "Solving MIP model with:" block that
@@ -182,7 +182,7 @@ void
 KktReformulation::print_kkt_model_rows(Real build_secs) const
       {
         namespace lg = ::beers::util;
-        const HighsLp& lp = model_.getLp();
+        const BeersLp& lp = model_.getLp();
         const long long nnz = (long long)lp.a_matrix_.value_.size();
         const long long pairs =
           (long long)(lp.bilevel_.pairs.size() + lp.bilevel_.row_pairs.size());
@@ -471,14 +471,14 @@ KktReformulation::publish_follower_free_duals()
         // absorbs the variable's reduced cost and must stay free above (the
         // fast0507_0_100 / vpphard_50_50 false-Infeasible class) -- out of
         // the commit by construction, not by a runtime test.
-        HighsLp::BilevelAnnotations::FollowerFreeDuals fd;
+        BeersLp::BilevelAnnotations::FollowerFreeDuals fd;
         const Index n_ll = data_.ll_num_primal_constraints;
         for (Index k = 0; k < n_ll; ++k)
           if (dual_facts_.lb[k] <= -::beers::util::hgs_infinity())
-            fd.cols.push_back(HighsInt(first_dual_var_idx_ + k));
+            fd.cols.push_back(BeersInt(first_dual_var_idx_ + k));
         if (fd.cols.empty()) return;
         fd.published_num_col =
-            HighsInt(::beers::util::hgs_num_vars(model_));
+            BeersInt(::beers::util::hgs_num_vars(model_));
         ::beers::util::hgs_check(model_.setFollowerFreeDuals(fd),
                                           "setFollowerFreeDuals");
       }
@@ -540,7 +540,7 @@ KktReformulation::enable_sd_exact_mode()
                                  "follower row "
                               << named_index(
                                    model_.getLp().row_names_,
-                                   HighsInt(data_.ul_num_primal_constraints +
+                                   BeersInt(data_.ul_num_primal_constraints +
                                             p))
                               << " multiplies a leader column and has the "
                                  "box ["
@@ -685,7 +685,7 @@ KktReformulation::enable_sd_exact_mode()
         // presolve and propagation, probing, the pair restarts, the
         // complementarity cuts, the pair heuristics.  The rows replace the
         // root strong-duality block and change what the tree branches on:
-        // integer columns are branched first (HighsSearch::branch), and at
+        // integer columns are branched first (BeersSearch::branch), and at
         // an integral leader the rows give strong duality, hence
         // complementary slackness, so no pair is left to branch on beyond
         // tolerance.  The annotation lets the generic MIP separators and
@@ -718,7 +718,7 @@ KktReformulation::print_sd_exact_binarity_refusal(
           }
         std::cout << "linking column "
                   << named_index(model_.getLp().col_names_,
-                                 HighsInt(data_.linking_vars_idxs[k]))
+                                 BeersInt(data_.linking_vars_idxs[k]))
                   << " is not declared binary, and the implied source "
                      "refuses: ";
         const sd_exact::NetworkFacts& net = network_facts();
@@ -781,7 +781,7 @@ KktReformulation::publish_capbound_links()
             ++products_in_row[sd_exact_products_[k].row];
           }
 
-        std::vector<HighsLp::SdCapBoundLink> links;
+        std::vector<BeersLp::SdCapBoundLink> links;
         for (std::size_t v = 0; v < S.node_cap_row.size(); ++v)
           {
             const Index r = S.node_cap_row[v];
@@ -799,10 +799,10 @@ KktReformulation::publish_capbound_links()
                 if (arc_into_w) ++outdeg;
               }
 
-            HighsLp::SdCapBoundLink out;
-            out.u_col  = HighsInt(pr.col);
-            out.h_col  = HighsInt(first_dual_var_idx_ + r);
-            out.y_col  = HighsInt(pr.x_col);
+            BeersLp::SdCapBoundLink out;
+            out.u_col  = BeersInt(pr.col);
+            out.h_col  = BeersInt(first_dual_var_idx_ + r);
+            out.y_col  = BeersInt(pr.x_col);
             // The M ACTUALLY installed in the static row, so the separator
             // never emits a row weaker than the model already has.
             out.m_installed = double(pr.hi);
@@ -814,16 +814,16 @@ KktReformulation::publish_capbound_links()
 
         // through the setter (like setSdTemplate/setBilevelPrepTime), not a
         // const_cast mutation of getLp()'s reference
-        HighsLp::SdCapBoundData capbound;
+        BeersLp::SdCapBoundData capbound;
         capbound.links  = links;
         capbound.lambda = (S.budget > 0) ? double(S.budget) : 1.0;
         capbound.obj_ratio = net.zero_sum_ratio;
         capbound.published_num_col =
-          HighsInt(::beers::util::hgs_num_vars(model_));
+          BeersInt(::beers::util::hgs_num_vars(model_));
         // The dual block (duals, then the product columns of
         // enable_sd_exact_mode) starts here; every column below is a leader
         // or follower primal.
-        capbound.orig_first_dual_col = HighsInt(first_dual_var_idx_);
+        capbound.orig_first_dual_col = BeersInt(first_dual_var_idx_);
         model_.setSdCapBound(capbound);
         if (::beers::util::beers_verbose())
           std::cout << "[sd-capbound-lazy] published " << links.size()
@@ -985,7 +985,7 @@ void
 KktReformulation::publish_prep_time(Real total,
                         std::vector<std::pair<std::string, Real>> phases)
       {
-        HighsLp::BilevelAnnotations::BilevelPrepTime prep;
+        BeersLp::BilevelAnnotations::BilevelPrepTime prep;
         prep.total = double(total);
         prep.phases.reserve(phases.size());
         for (auto& p : phases)
@@ -996,7 +996,7 @@ KktReformulation::publish_prep_time(Real total,
 void
 KktReformulation::publish_follower_objective()
       {
-        HighsLp::BilevelAnnotations::BilevelFollowerObjective obj;
+        BeersLp::BilevelAnnotations::BilevelFollowerObjective obj;
         // dl is MAXIMIZE convention, dl = -sense * c, so c.y = -sense * dl.y;
         // the KKT model's first columns are the bilevel variables (x, y) in
         // the instance's ordering, which is what dl indexes.
@@ -1008,7 +1008,7 @@ KktReformulation::publish_follower_objective()
             data_.cu.num_nonzeros() == 0;
         for (Count p = 0; p < data_.dl.num_nonzeros(); ++p)
           {
-            obj.idx.push_back(HighsInt(data_.dl.index(p)));
+            obj.idx.push_back(BeersInt(data_.dl.index(p)));
             obj.val.push_back(double(data_.dl.value(p)));
           }
         if (!obj.idx.empty()) model_.setBilevelFollowerObjective(obj);
@@ -1023,7 +1023,7 @@ KktReformulation::add_strategy_value_root_cuts(Real bnb_time_limit, Count thread
           return 0;
         // The HPR, integrality relaxed: a model only (no solve here); the
         // Kelley closure loads it into its LP once the structure matches.
-        Highs hpr;
+        Beers hpr;
         ::beers::util::hgs_init(hpr);
         ModelBuilder::hpr(hpr, data_);
         // batched: the per-column setter is O(num_col) inside HiGHS
@@ -1150,12 +1150,12 @@ KktReformulation::setup_root_heuristics(const PadmRootOptions& opts)
             ::beers::util::beers_verbose())
           {
             // the leader columns the engines keep integral
-            const std::vector<HighsVarType>& integrality =
+            const std::vector<BeersVarType>& integrality =
               model_.getLp().integrality_;
             Index n_int = 0;
             for (Index j = 0; j < data_.ul_num_primal_vars
                    && j < Index(integrality.size()); ++j)
-              if (integrality[j] != HighsVarType::kContinuous)
+              if (integrality[j] != BeersVarType::kContinuous)
                 ++n_int;
             std::cout << "[heuristics] enabled under mip-lp: " << n_int
                       << " integer leader column" << (n_int == 1 ? "" : "s")
@@ -1195,7 +1195,7 @@ KktReformulation::setup_root_heuristics(const PadmRootOptions& opts)
                    std::to_string(heur_.user_node_pub_freq_).c_str(), 1);
           }
         // First-class invocation: the MIP core drives the heuristics
-        // through the HighsMipHeuristicHook at its native call points
+        // through the BeersMipHeuristicHook at its native call points
         // (first root LP before separation, per incumbent-less separation
         // round, end of root, node cadence) -- see run_heuristics in
         // kkt_heuristics.hpp.  This replaces the kCallbackMipUserSolution
@@ -1239,7 +1239,7 @@ KktReformulation::setup_sd_aggregate_root_template()
       {
         ensure_c_rows();
 
-        HighsLp::SdTemplate t;
+        BeersLp::SdTemplate t;
         t.aggregate_root = true;
         t.base_const = Real(0.0);
         {
@@ -1265,7 +1265,7 @@ KktReformulation::setup_sd_aggregate_root_template()
         // is not a double the build folds nothing and keeps those links,
         // which the root's fold takes over (foldConstantSdLinks pays the
         // rounding on the side over the presolved box).
-        std::map<Index, HighsCDouble> folded_base;
+        std::map<Index, BeersCDouble> folded_base;
         Count links = 0, folded = 0;
         for (int attempt = 0; attempt < 2; ++attempt)
           {
@@ -1293,7 +1293,7 @@ KktReformulation::setup_sd_aggregate_root_template()
                     if (ulo != Real(0.0))
                       for (Count e = 0; e < C_i.num_nonzeros(); ++e)
                         folded_base[C_i.index(e)] +=
-                          HighsCDouble(ulo) * C_i.value(e);
+                          BeersCDouble(ulo) * C_i.value(e);
                     ++folded;
                     continue;
                   }
@@ -1304,8 +1304,8 @@ KktReformulation::setup_sd_aggregate_root_template()
                     ++folded;
                     continue;
                   }
-                HighsLp::SdLink lk;
-                lk.u_col = (HighsInt)(data_.num_primal_vars + p);
+                BeersLp::SdLink lk;
+                lk.u_col = (BeersInt)(data_.num_primal_vars + p);
                 lk.expr_index.assign(C_i.indices().begin(), C_i.indices().end());
                 lk.expr_value.assign(C_i.values().begin(), C_i.values().end());
                 lk.expr_lb = vi_cix_minus_[p];
@@ -1326,7 +1326,7 @@ KktReformulation::setup_sd_aggregate_root_template()
                 ++links;
               }
             if (folded_base.empty()) break;
-            std::map<Index, HighsCDouble> merged = folded_base;
+            std::map<Index, BeersCDouble> merged = folded_base;
             for (size_t k = 0; k < t.base_index.size(); ++k)
               merged[t.base_index[k]] += t.base_value[k];
             bool exact = true;
@@ -1342,7 +1342,7 @@ KktReformulation::setup_sd_aggregate_root_template()
               {
                 const Real v = double(kv.second);
                 if (v == Real(0.0)) continue;
-                t.base_index.push_back((HighsInt)kv.first);
+                t.base_index.push_back((BeersInt)kv.first);
                 t.base_value.push_back(v);
               }
             break;
@@ -1403,11 +1403,11 @@ KktReformulation::ensure_c_rows()
 void
 KktReformulation::cix_box_bounds(const SparseVector& C_i, Real& lo, Real& hi) const
       {
-        // Rounded outward (HighsBoxInterval): the box encloses the exact
+        // Rounded outward (BeersBoxInterval): the box encloses the exact
         // range of C_i x, so a point box means C_i x is that double at every
         // point of the box, and the root's intersection with it stays an
         // enclosure.
-        HighsBoxInterval box;
+        BeersBoxInterval box;
         for (Count e = 0; e < C_i.num_nonzeros(); ++e)
           {
             const Index c = C_i.index(e);
@@ -1459,18 +1459,18 @@ KktReformulation::prepare_sd_corners()
       }
 
 TreeScheduling
-apply_run_options(Highs& highs,
+apply_run_options(Beers& beers,
                   const std::vector<std::pair<std::string, std::string>>&
-                    highs_options,
+                    beers_options,
                   bool strict)
       {
         // Raw options override the API settings.  The tree switch is derived
         // only after the last thread override, and a raw `parallel` (an
         // explicit "choose" included) is kept as set.
         TreeScheduling tree;
-        for (const auto& kv : highs_options)
+        for (const auto& kv : beers_options)
           {
-            if (highs.setOptionValue(kv.first, kv.second) != HighsStatus::kOk)
+            if (beers.setOptionValue(kv.first, kv.second) != BeersStatus::kOk)
               {
                 if (!strict) continue;
                 throw std::runtime_error(
@@ -1479,26 +1479,26 @@ apply_run_options(Highs& highs,
               }
             tree.raw_parallel |= kv.first == "parallel";
           }
-        const HighsOptions& options = highs.getOptions();
+        const BeersOptions& options = beers.getOptions();
         // threads = 0 is HiGHS's automatic count.  Every decision below and
         // the banner need the count the run really gets: the size of the
         // scheduler this thread already belongs to, else the size a new
         // one gets for 0.  Neither looks at the CPU affinity.
         if (options.threads == 0)
           {
-            const int attached = highs::parallel::attached_num_threads();
-            highs.setOptionValue("threads", HighsInt(
-                attached > 0 ? attached : highs::parallel::default_num_threads()));
+            const int attached = beers::parallel::attached_num_threads();
+            beers.setOptionValue("threads", BeersInt(
+                attached > 0 ? attached : beers::parallel::default_num_threads()));
             tree.threads_automatic = true;
           }
         if (!tree.raw_parallel)
-          highs.setOptionValue("parallel",
+          beers.setOptionValue("parallel",
             options.bilevel_parallel_tree && options.threads >= 2 ? "on" : "off");
         // Work budgets do not constrain the requested thread count.  Only a
         // single-thread run can promise deterministic scheduling; keep that
         // path serial even if a raw parallel option was supplied.
         if (det_effort() && options.threads == 1)
-          highs.setOptionValue("parallel", "off");
+          beers.setOptionValue("parallel", "off");
         return tree;
       }
 
@@ -1506,7 +1506,7 @@ void
 KktReformulation::configure(Count threads, bool output,
                 const std::string& presolve, int random_seed,
                 const std::vector<std::pair<std::string, std::string>>&
-                  highs_options)
+                  beers_options)
       {
         // The app already printed a header naming this HiGHS version; the
         // library's own one-shot header would otherwise land at the first
@@ -1515,15 +1515,15 @@ KktReformulation::configure(Count threads, bool output,
         // Every model this class builds is a bilevel model, whatever survives
         // in it: pairs, the binarized exact-SD form, or a plain LP left by a
         // fully resolved lower level.  The log shape follows the RUN, not the
-        // residue (HighsLp::bilevel_.from_driver).
+        // residue (BeersLp::bilevel_.from_driver).
         model_.setBilevelDriverModel(true);
         ::beers::util::hgs_param(model_, util::SolverIntParam::NUM_THREADS, IntValue(threads), false);
         ::beers::util::hgs_param(model_, util::SolverIntParam::OUTPUT_FLAG, IntValue(output ? 1 : 0), false);
         ::beers::util::hgs_set_string_option(model_, "presolve", presolve);
         if (random_seed != 0)
           ::beers::util::hgs_set_int_option(model_, "random_seed",
-                                                     HighsInt(random_seed));
-        apply_run_options(model_, highs_options, /*strict=*/true);
+                                                     BeersInt(random_seed));
+        apply_run_options(model_, beers_options, /*strict=*/true);
         // The bilevel layer read the same list before the presolve
         // (set_feature_controls); both readers must agree.
         assert(feature_controls_equal(features_, model_.getOptions()));
@@ -1539,7 +1539,7 @@ KktReformulation::leader_binarization_certified()
 bool
 KktReformulation::model_has_pairs() const
       {
-        const HighsLp& lp = model_.getLp();
+        const BeersLp& lp = model_.getLp();
         return !lp.bilevel_.pairs.empty() ||
                !lp.bilevel_.row_pairs.empty();
       }
@@ -1548,9 +1548,9 @@ bool
 KktReformulation::model_is_mip() const
       {
         if (model_has_pairs()) return true;
-        const HighsLp& lp = model_.getLp();
-        for (const HighsVarType vt : lp.integrality_)
-          if (vt != HighsVarType::kContinuous) return true;
+        const BeersLp& lp = model_.getLp();
+        for (const BeersVarType vt : lp.integrality_)
+          if (vt != BeersVarType::kContinuous) return true;
         return false;
       }
 

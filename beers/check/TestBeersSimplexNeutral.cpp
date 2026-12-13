@@ -13,11 +13,11 @@
 #include <algorithm>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "check/SpecialLps.h"
 #include "catch.hpp"
 
-bool checkPrimalRayValue(Highs& highs, const std::vector<double>& primal_ray_value);
+bool checkPrimalRayValue(Beers& beers, const std::vector<double>& primal_ray_value);
 
 namespace {
 
@@ -27,10 +27,10 @@ std::string instance(const std::string& model) {
   return std::string(BEERS_CHECK_LP_DIR) + "/" + model + ".mps";
 }
 
-void select(Highs& h, const std::string& solver) {
+void select(Beers& h, const std::string& solver) {
   REQUIRE(h.setOptionValue("bilevel_simplex_solver", solver) ==
-          HighsStatus::kOk);
-  REQUIRE(h.setOptionValue("output_flag", false) == HighsStatus::kOk);
+          BeersStatus::kOk);
+  REQUIRE(h.setOptionValue("output_flag", false) == BeersStatus::kOk);
 }
 
 // Whether y (one multiplier per row) proves the LP infeasible, independent
@@ -39,8 +39,8 @@ void select(Highs& h, const std::string& solver) {
 // [r_min, r_max], and y^T A x = z^T x, so disjoint intervals leave no x.
 // Entries of z below the rounding of their products (relative 1e-9) are
 // taken as zero, as is a multiplier below 1e-12 relative to the largest.
-bool provesInfeasible(const HighsLp& lp, const std::vector<double>& y) {
-  const HighsInt m = lp.num_row_, n = lp.num_col_;
+bool provesInfeasible(const BeersLp& lp, const std::vector<double>& y) {
+  const BeersInt m = lp.num_row_, n = lp.num_col_;
   if (y.size() != size_t(m)) return false;
   double y_max = 0;
   for (const double v : y) y_max = std::max(y_max, std::fabs(v));
@@ -49,16 +49,16 @@ bool provesInfeasible(const HighsLp& lp, const std::vector<double>& y) {
     return coefficient == 0 ? 0.0 : coefficient * bound;
   };
   double r_min = 0, r_max = 0, scale = 0;
-  for (HighsInt i = 0; i < m; ++i) {
+  for (BeersInt i = 0; i < m; ++i) {
     double v = y[size_t(i)];
     if (std::fabs(v) <= 1e-12 * y_max) v = 0;
     r_min += product(v, v > 0 ? lp.row_lower_[i] : lp.row_upper_[i]);
     r_max += product(v, v > 0 ? lp.row_upper_[i] : lp.row_lower_[i]);
   }
   double x_min = 0, x_max = 0;
-  for (HighsInt j = 0; j < n; ++j) {
+  for (BeersInt j = 0; j < n; ++j) {
     double z = 0, size = 0;
-    for (HighsInt e = lp.a_matrix_.start_[j]; e < lp.a_matrix_.start_[j + 1];
+    for (BeersInt e = lp.a_matrix_.start_[j]; e < lp.a_matrix_.start_[j + 1];
          ++e) {
       const double term = y[size_t(lp.a_matrix_.index_[e])] *
                           lp.a_matrix_.value_[e];
@@ -84,12 +84,12 @@ bool provesInfeasible(const HighsLp& lp, const std::vector<double>& y) {
 TEST_CASE("beers-neutral-user-small-cost-scale", "[beers_simplex_neutral]") {
   for (const char* selector : kSelectors) {
     INFO("selector " << selector);
-    Highs highs;
-    select(highs, selector);
-    const HighsSolution& solution = highs.getSolution();
-    highs.setOptionValue("presolve", kHighsOffString);
-    const double inf = kHighsInf;
-    HighsLp lp;
+    Beers beers;
+    select(beers, selector);
+    const BeersSolution& solution = beers.getSolution();
+    beers.setOptionValue("presolve", kBeersOffString);
+    const double inf = kBeersInf;
+    BeersLp lp;
     lp.num_col_ = 2;
     lp.num_row_ = 2;
     lp.col_cost_ = {10, 25};
@@ -101,35 +101,35 @@ TEST_CASE("beers-neutral-user-small-cost-scale", "[beers_simplex_neutral]") {
     lp.a_matrix_.start_ = {0, 2, 4};
     lp.a_matrix_.index_ = {0, 1, 0, 1};
     lp.a_matrix_.value_ = {1, 1, 2, 4};
-    REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
-    REQUIRE(highs.run() == HighsStatus::kOk);
+    REQUIRE(beers.passModel(lp) == BeersStatus::kOk);
+    REQUIRE(beers.run() == BeersStatus::kOk);
     REQUIRE(solution.col_value[0] == 40);
     REQUIRE(solution.col_value[1] == 20);
 
-    REQUIRE(highs.setOptionValue("user_objective_scale", -30) ==
-            HighsStatus::kOk);
-    highs.clearSolver();
-    REQUIRE(highs.run() == HighsStatus::kOk);
-    REQUIRE(highs.getModelStatus() == HighsModelStatus::kOptimal);
+    REQUIRE(beers.setOptionValue("user_objective_scale", -30) ==
+            BeersStatus::kOk);
+    beers.clearSolver();
+    REQUIRE(beers.run() == BeersStatus::kOk);
+    REQUIRE(beers.getModelStatus() == BeersModelStatus::kOptimal);
     // (The info measures the unscaled duals, by which the slack vertex
     // is not optimal.) A vertex: (0, 0) or (40, 20)
-    REQUIRE(highs.getInfo().num_primal_infeasibilities == 0);
+    REQUIRE(beers.getInfo().num_primal_infeasibilities == 0);
     const bool slack = solution.col_value[0] == 0 && solution.col_value[1] == 0;
     const bool optimum =
         solution.col_value[0] == 40 && solution.col_value[1] == 20;
     REQUIRE((slack || optimum));
 
-    REQUIRE(highs.setOptionValue("user_objective_scale", 0) ==
-            HighsStatus::kOk);
-    REQUIRE(highs.run() == HighsStatus::kOk);
+    REQUIRE(beers.setOptionValue("user_objective_scale", 0) ==
+            BeersStatus::kOk);
+    REQUIRE(beers.run() == BeersStatus::kOk);
     REQUIRE(solution.col_value[0] == 40);
     REQUIRE(solution.col_value[1] == 20);
 
-    REQUIRE(highs.readModel(instance("flugpl")) != HighsStatus::kError);
-    REQUIRE(highs.setOptionValue("user_objective_scale", -30) ==
-            HighsStatus::kOk);
-    REQUIRE(highs.run() != HighsStatus::kError);
-    highs.resetGlobalScheduler(true);
+    REQUIRE(beers.readModel(instance("flugpl")) != BeersStatus::kError);
+    REQUIRE(beers.setOptionValue("user_objective_scale", -30) ==
+            BeersStatus::kOk);
+    REQUIRE(beers.run() != BeersStatus::kError);
+    beers.resetGlobalScheduler(true);
   }
 }
 
@@ -145,45 +145,45 @@ TEST_CASE("beers-neutral-get-fixed-lp", "[beers_simplex_neutral]") {
   for (const char* selector : kSelectors) {
     INFO("selector " << selector);
     const double tolerance = 1e-8;
-    Highs h;
+    Beers h;
     select(h, selector);
-    REQUIRE(h.readModel(instance("flugpl")) == HighsStatus::kOk);
-    HighsLp fixed_lp;
-    REQUIRE(h.getFixedLp(fixed_lp) == HighsStatus::kError);
-    REQUIRE(h.run() == HighsStatus::kOk);
+    REQUIRE(h.readModel(instance("flugpl")) == BeersStatus::kOk);
+    BeersLp fixed_lp;
+    REQUIRE(h.getFixedLp(fixed_lp) == BeersStatus::kError);
+    REQUIRE(h.run() == BeersStatus::kOk);
     const double mip_objective = h.getInfo().objective_function_value;
-    const HighsSolution solution = h.getSolution();
-    const HighsLp mip = h.getLp();
-    std::vector<HighsInt> col_set;
+    const BeersSolution solution = h.getSolution();
+    const BeersLp mip = h.getLp();
+    std::vector<BeersInt> col_set;
     std::vector<double> fixed_value;
-    for (HighsInt j = 0; j < mip.num_col_; ++j)
-      if (mip.integrality_[j] == HighsVarType::kInteger) {
+    for (BeersInt j = 0; j < mip.num_col_; ++j)
+      if (mip.integrality_[j] == BeersVarType::kInteger) {
         col_set.push_back(j);
         fixed_value.push_back(solution.col_value[j]);
       }
     h.clearIntegrality();
-    h.changeColsBounds(HighsInt(col_set.size()), col_set.data(),
+    h.changeColsBounds(BeersInt(col_set.size()), col_set.data(),
                        fixed_value.data(), fixed_value.data());
-    h.setOptionValue("presolve", kHighsOffString);
-    REQUIRE(h.run() == HighsStatus::kOk);
-    REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+    h.setOptionValue("presolve", kBeersOffString);
+    REQUIRE(h.run() == BeersStatus::kOk);
+    REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
     REQUIRE(std::fabs(h.getInfo().objective_function_value - mip_objective) <
             tolerance);
     h.clearSolver();
-    REQUIRE(h.setSolution(solution) == HighsStatus::kOk);
-    REQUIRE(h.run() == HighsStatus::kOk);
+    REQUIRE(h.setSolution(solution) == BeersStatus::kOk);
+    REQUIRE(h.run() == BeersStatus::kOk);
     REQUIRE(std::fabs(h.getInfo().objective_function_value - mip_objective) <
             tolerance);
-    REQUIRE(h.passModel(mip) == HighsStatus::kOk);
-    REQUIRE(h.run() == HighsStatus::kOk);
+    REQUIRE(h.passModel(mip) == BeersStatus::kOk);
+    REQUIRE(h.run() == BeersStatus::kOk);
     const double second_mip_objective = h.getInfo().objective_function_value;
     double mip_rel_gap = 0;
-    REQUIRE(h.getOptionValue("mip_rel_gap", mip_rel_gap) == HighsStatus::kOk);
+    REQUIRE(h.getOptionValue("mip_rel_gap", mip_rel_gap) == BeersStatus::kOk);
     REQUIRE(std::fabs(second_mip_objective - mip_objective) <=
             mip_rel_gap * std::max(1.0, std::fabs(mip_objective)));
-    REQUIRE(h.getFixedLp(fixed_lp) == HighsStatus::kOk);
-    REQUIRE(h.passModel(fixed_lp) == HighsStatus::kOk);
-    REQUIRE(h.run() == HighsStatus::kOk);
+    REQUIRE(h.getFixedLp(fixed_lp) == BeersStatus::kOk);
+    REQUIRE(h.passModel(fixed_lp) == BeersStatus::kOk);
+    REQUIRE(h.run() == BeersStatus::kOk);
     REQUIRE(std::fabs(h.getInfo().objective_function_value -
                       second_mip_objective) < tolerance);
     h.resetGlobalScheduler(true);
@@ -198,36 +198,36 @@ TEST_CASE("beers-neutral-set-lp-solution", "[beers_simplex_neutral]") {
   for (const char* selector : kSelectors) {
     for (const std::string model : {"adlittle", "shell", "stair"}) {
       INFO("selector " << selector << " model " << model);
-      Highs highs;
-      select(highs, selector);
-      REQUIRE(highs.readModel(instance(model)) == HighsStatus::kOk);
-      REQUIRE(highs.run() == HighsStatus::kOk);
-      REQUIRE(highs.getModelStatus() == HighsModelStatus::kOptimal);
-      const double objective = highs.getInfo().objective_function_value;
-      const HighsSolution solution = highs.getSolution();
+      Beers beers;
+      select(beers, selector);
+      REQUIRE(beers.readModel(instance(model)) == BeersStatus::kOk);
+      REQUIRE(beers.run() == BeersStatus::kOk);
+      REQUIRE(beers.getModelStatus() == BeersModelStatus::kOptimal);
+      const double objective = beers.getInfo().objective_function_value;
+      const BeersSolution solution = beers.getSolution();
       const double tolerance = 1e-7 * std::max(1.0, std::fabs(objective));
-      highs.clear();
-      select(highs, selector);
-      REQUIRE(highs.readModel(instance(model)) == HighsStatus::kOk);
-      REQUIRE(highs.setSolution(solution) == HighsStatus::kOk);
-      REQUIRE(highs.run() == HighsStatus::kOk);
-      REQUIRE(highs.getModelStatus() == HighsModelStatus::kOptimal);
-      REQUIRE(std::fabs(highs.getInfo().objective_function_value - objective) <
+      beers.clear();
+      select(beers, selector);
+      REQUIRE(beers.readModel(instance(model)) == BeersStatus::kOk);
+      REQUIRE(beers.setSolution(solution) == BeersStatus::kOk);
+      REQUIRE(beers.run() == BeersStatus::kOk);
+      REQUIRE(beers.getModelStatus() == BeersModelStatus::kOptimal);
+      REQUIRE(std::fabs(beers.getInfo().objective_function_value - objective) <
               tolerance);
       const std::string file =
           std::string("beers-neutral-") + selector + "-" + model + ".sol";
-      REQUIRE(highs.writeSolution(file, kSolutionStyleSparse) ==
-              HighsStatus::kOk);
-      highs.clear();
-      select(highs, selector);
-      REQUIRE(highs.readModel(instance(model)) == HighsStatus::kOk);
-      REQUIRE(highs.readSolution(file) == HighsStatus::kOk);
-      REQUIRE(highs.run() == HighsStatus::kOk);
-      REQUIRE(highs.getModelStatus() == HighsModelStatus::kOptimal);
-      REQUIRE(std::fabs(highs.getInfo().objective_function_value - objective) <
+      REQUIRE(beers.writeSolution(file, kSolutionStyleSparse) ==
+              BeersStatus::kOk);
+      beers.clear();
+      select(beers, selector);
+      REQUIRE(beers.readModel(instance(model)) == BeersStatus::kOk);
+      REQUIRE(beers.readSolution(file) == BeersStatus::kOk);
+      REQUIRE(beers.run() == BeersStatus::kOk);
+      REQUIRE(beers.getModelStatus() == BeersModelStatus::kOptimal);
+      REQUIRE(std::fabs(beers.getInfo().objective_function_value - objective) <
               tolerance);
       std::remove(file.c_str());
-      highs.resetGlobalScheduler(true);
+      beers.resetGlobalScheduler(true);
     }
   }
 }
@@ -244,126 +244,126 @@ TEST_CASE("beers-neutral-rays", "[beers_simplex_neutral]") {
     // galenet, and further infeasible LPs of check/instances
     for (const std::string model : {"galenet", "box1", "forest6", "klein1"}) {
       INFO("model " << model);
-      Highs highs;
-      select(highs, selector);
-      REQUIRE(highs.setOptionValue("presolve", "off") == HighsStatus::kOk);
-      REQUIRE(highs.readModel(instance(model)) == HighsStatus::kOk);
-      REQUIRE(highs.run() == HighsStatus::kOk);
-      REQUIRE(highs.getModelStatus() == HighsModelStatus::kInfeasible);
+      Beers beers;
+      select(beers, selector);
+      REQUIRE(beers.setOptionValue("presolve", "off") == BeersStatus::kOk);
+      REQUIRE(beers.readModel(instance(model)) == BeersStatus::kOk);
+      REQUIRE(beers.run() == BeersStatus::kOk);
+      REQUIRE(beers.getModelStatus() == BeersModelStatus::kInfeasible);
       bool has_dual_ray = false;
-      std::vector<double> ray(size_t(highs.getNumRow()));
-      REQUIRE(highs.getDualRay(has_dual_ray, ray.data()) == HighsStatus::kOk);
+      std::vector<double> ray(size_t(beers.getNumRow()));
+      REQUIRE(beers.getDualRay(has_dual_ray, ray.data()) == BeersStatus::kOk);
       REQUIRE(has_dual_ray);
-      REQUIRE(provesInfeasible(highs.getLp(), ray));
-      highs.resetGlobalScheduler(true);
+      REQUIRE(provesInfeasible(beers.getLp(), ray));
+      beers.resetGlobalScheduler(true);
     }
     // The primal and dual infeasible LP of Rays: infeasible; a ray known
     // at once and the one asked for both prove it
     {
-      Highs highs;
-      select(highs, selector);
-      REQUIRE(highs.setOptionValue("presolve", "off") == HighsStatus::kOk);
+      Beers beers;
+      select(beers, selector);
+      REQUIRE(beers.setOptionValue("presolve", "off") == BeersStatus::kOk);
       SpecialLps special_lps;
-      HighsLp lp;
-      HighsModelStatus require_model_status;
+      BeersLp lp;
+      BeersModelStatus require_model_status;
       special_lps.primalDualInfeasible1Lp(lp, require_model_status);
-      REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
-      REQUIRE(highs.run() == HighsStatus::kOk);
-      REQUIRE(highs.getModelStatus() == require_model_status);
+      REQUIRE(beers.passModel(lp) == BeersStatus::kOk);
+      REQUIRE(beers.run() == BeersStatus::kOk);
+      REQUIRE(beers.getModelStatus() == require_model_status);
       bool has_dual_ray = false;
       std::vector<double> ray(size_t(lp.num_row_));
-      REQUIRE(highs.getDualRay(has_dual_ray) == HighsStatus::kOk);
-      REQUIRE(highs.getDualRay(has_dual_ray, ray.data()) == HighsStatus::kOk);
+      REQUIRE(beers.getDualRay(has_dual_ray) == BeersStatus::kOk);
+      REQUIRE(beers.getDualRay(has_dual_ray, ray.data()) == BeersStatus::kOk);
       REQUIRE(has_dual_ray);
-      REQUIRE(provesInfeasible(highs.getLp(), ray));
+      REQUIRE(provesInfeasible(beers.getLp(), ray));
       bool has_primal_ray = true;
-      REQUIRE(highs.getPrimalRay(has_primal_ray) == HighsStatus::kOk);
+      REQUIRE(beers.getPrimalRay(has_primal_ray) == BeersStatus::kOk);
       REQUIRE(!has_primal_ray);
-      highs.resetGlobalScheduler(true);
+      beers.resetGlobalScheduler(true);
     }
     // Rays-464a: min -x - y, x - y = 0, x and y free: the ray (d, d)
     {
-      Highs highs;
-      select(highs, selector);
-      highs.addCol(-1.0, -kHighsInf, kHighsInf, 0, nullptr, nullptr);
-      highs.addCol(-1.0, -kHighsInf, kHighsInf, 0, nullptr, nullptr);
-      HighsInt index[2] = {0, 1};
+      Beers beers;
+      select(beers, selector);
+      beers.addCol(-1.0, -kBeersInf, kBeersInf, 0, nullptr, nullptr);
+      beers.addCol(-1.0, -kBeersInf, kBeersInf, 0, nullptr, nullptr);
+      BeersInt index[2] = {0, 1};
       double value[2] = {1.0, -1.0};
-      highs.addRow(0.0, 0.0, 2, index, value);
-      REQUIRE(highs.setOptionValue("allow_unbounded_or_infeasible", true) ==
-              HighsStatus::kOk);
+      beers.addRow(0.0, 0.0, 2, index, value);
+      REQUIRE(beers.setOptionValue("allow_unbounded_or_infeasible", true) ==
+              BeersStatus::kOk);
       for (const char* presolve : {"off", "on"}) {
         INFO("presolve " << presolve);
-        REQUIRE(highs.setOptionValue("presolve", presolve) ==
-                HighsStatus::kOk);
-        REQUIRE(highs.setBasis() == HighsStatus::kOk);
-        REQUIRE(highs.run() == HighsStatus::kOk);
-        const HighsModelStatus status = highs.getModelStatus();
-        REQUIRE((status == HighsModelStatus::kUnbounded ||
-                 status == HighsModelStatus::kUnboundedOrInfeasible));
+        REQUIRE(beers.setOptionValue("presolve", presolve) ==
+                BeersStatus::kOk);
+        REQUIRE(beers.setBasis() == BeersStatus::kOk);
+        REQUIRE(beers.run() == BeersStatus::kOk);
+        const BeersModelStatus status = beers.getModelStatus();
+        REQUIRE((status == BeersModelStatus::kUnbounded ||
+                 status == BeersModelStatus::kUnboundedOrInfeasible));
         for (int pass = 0; pass < 2; ++pass) {
           bool has_primal_ray = false;
           std::vector<double> ray(2);
-          REQUIRE(highs.getPrimalRay(has_primal_ray, ray.data()) ==
-                  HighsStatus::kOk);
+          REQUIRE(beers.getPrimalRay(has_primal_ray, ray.data()) ==
+                  BeersStatus::kOk);
           REQUIRE(has_primal_ray);
           REQUIRE(ray[0] == ray[1]);
           REQUIRE(ray[0] > 0);
-          REQUIRE(checkPrimalRayValue(highs, ray));
+          REQUIRE(checkPrimalRayValue(beers, ray));
         }
-        REQUIRE(highs.getModelStatus() == HighsModelStatus::kUnbounded);
+        REQUIRE(beers.getModelStatus() == BeersModelStatus::kUnbounded);
         bool has_dual_ray = true;
-        REQUIRE(highs.getDualRay(has_dual_ray) == HighsStatus::kOk);
+        REQUIRE(beers.getDualRay(has_dual_ray) == BeersStatus::kOk);
         REQUIRE(!has_dual_ray);
         // The options the ray's solve changed are restored
         bool allow = false;
-        REQUIRE(highs.getOptionValue("allow_unbounded_or_infeasible",
-                                     allow) == HighsStatus::kOk);
+        REQUIRE(beers.getOptionValue("allow_unbounded_or_infeasible",
+                                     allow) == BeersStatus::kOk);
         REQUIRE(allow);
         std::string presolve_now;
-        REQUIRE(highs.getOptionValue("presolve", presolve_now) ==
-                HighsStatus::kOk);
+        REQUIRE(beers.getOptionValue("presolve", presolve_now) ==
+                BeersStatus::kOk);
         REQUIRE(presolve_now == presolve);
       }
-      highs.resetGlobalScheduler(true);
+      beers.resetGlobalScheduler(true);
     }
     // Rays-2415: an unbounded MIP, whose ray getPrimalRay finds by a
     // re-solve of the relaxation with presolve off; the options it
     // changed for that solve and the MIP's dual solution status are
     // restored whichever way the solver records the ray
     {
-      Highs highs;
-      select(highs, selector);
-      HighsLp lp;
+      Beers beers;
+      select(beers, selector);
+      BeersLp lp;
       lp.num_col_ = 1;
       lp.num_row_ = 1;
       lp.col_cost_ = {-1};
       lp.col_lower_ = {0};
-      lp.col_upper_ = {kHighsInf};
+      lp.col_upper_ = {kBeersInf};
       lp.row_lower_ = {0};
-      lp.row_upper_ = {kHighsInf};
+      lp.row_upper_ = {kBeersInf};
       lp.a_matrix_.start_ = {0, 1};
       lp.a_matrix_.index_ = {0};
       lp.a_matrix_.value_ = {1};
-      lp.integrality_ = {HighsVarType::kInteger};
-      REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
-      REQUIRE(highs.run() == HighsStatus::kOk);
+      lp.integrality_ = {BeersVarType::kInteger};
+      REQUIRE(beers.passModel(lp) == BeersStatus::kOk);
+      REQUIRE(beers.run() == BeersStatus::kOk);
       bool has_primal_ray = false;
       std::vector<double> ray(1);
-      REQUIRE(highs.getPrimalRay(has_primal_ray, ray.data()) ==
-              HighsStatus::kOk);
+      REQUIRE(beers.getPrimalRay(has_primal_ray, ray.data()) ==
+              BeersStatus::kOk);
       REQUIRE(has_primal_ray);
       REQUIRE(ray[0] > 0);
       std::string presolve_now;
-      REQUIRE(highs.getOptionValue("presolve", presolve_now) ==
-              HighsStatus::kOk);
-      REQUIRE(presolve_now == kHighsChooseString);
+      REQUIRE(beers.getOptionValue("presolve", presolve_now) ==
+              BeersStatus::kOk);
+      REQUIRE(presolve_now == kBeersChooseString);
       bool relaxation = true;
-      REQUIRE(highs.getOptionValue("solve_relaxation", relaxation) ==
-              HighsStatus::kOk);
+      REQUIRE(beers.getOptionValue("solve_relaxation", relaxation) ==
+              BeersStatus::kOk);
       REQUIRE(!relaxation);
-      REQUIRE(highs.getInfo().dual_solution_status == kSolutionStatusNone);
-      highs.resetGlobalScheduler(true);
+      REQUIRE(beers.getInfo().dual_solution_status == kSolutionStatusNone);
+      beers.resetGlobalScheduler(true);
     }
   }
 }

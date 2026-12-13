@@ -31,7 +31,7 @@
  }
  
 -void HEkk::clearEkkControlInfo() {
--  HighsSimplexInfo& info = this->info_;
+-  BeersSimplexInfo& info = this->info_;
 -  info.control_iteration_count0 = 0;
 -  info.col_aq_density = 0.0;
 -  info.row_ep_density = 0.0;
@@ -51,7 +51,7 @@
 -}
 -
 -void HEkk::clearEkkNlaInfo() {
--  HighsSimplexInfo& info = this->info_;
+-  BeersSimplexInfo& info = this->info_;
 -  info.factor_pivot_threshold = 0;
 -  info.update_limit = 0;
 -}
@@ -75,12 +75,12 @@
        break;
      case LpAction::kDelCols:
 @@ -380,18 +340,6 @@
- void HEkk::setNlaPointersForLpAndScale(const HighsLp& lp) {
+ void HEkk::setNlaPointersForLpAndScale(const BeersLp& lp) {
    assert(status_.has_nla);
    simplex_nla_.setLpAndScalePointers(&lp);
 -}
 -
--void HEkk::setNlaPointersForTrans(const HighsLp& lp) {
+-void HEkk::setNlaPointersForTrans(const BeersLp& lp) {
 -  assert(status_.has_nla);
 -  assert(status_.has_basis);
 -  simplex_nla_.setLpAndScalePointers(&lp);
@@ -103,7 +103,7 @@
    dual_simplex_phase1_cleanup_level_ = 0;
  
 @@ -1024,8 +970,6 @@
-     return returnFromEkkSolve(HighsStatus::kError);
+     return returnFromEkkSolve(BeersStatus::kError);
    }
  
 -  const bool report_initial_basis = false;
@@ -112,8 +112,8 @@
    assert(status_.has_basis);
    assert(status_.has_invert);
 @@ -1113,9 +1057,6 @@
-   // Can model_status_ = HighsModelStatus::kNotset be returned?
-   assert(model_status_ != HighsModelStatus::kNotset);
+   // Can model_status_ = BeersModelStatus::kNotset be returned?
+   assert(model_status_ != BeersModelStatus::kNotset);
  
 -  if (analysis_.analyse_simplex_summary_data) analysis_.summaryReport();
 -  if (analysis_.analyse_factor_data) analysis_.reportInvertFormData();
@@ -127,38 +127,38 @@
    //
 -  if (kDebugMipNodeDualFeasible) {
 -    // The basis should be dual feasible unless it was alien
--    debug_dual_feasible = !highs_basis.was_alien;
+-    debug_dual_feasible = !beers_basis.was_alien;
 -  } else {
 -    assert(!debug_dual_feasible);
 -  }
-   HighsOptions& options = *options_;
-   if (debugHighsBasisConsistent(options, lp_, highs_basis) ==
-       HighsDebugStatus::kLogicalError) {
+   BeersOptions& options = *options_;
+   if (debugBeersBasisConsistent(options, lp_, beers_basis) ==
+       BeersDebugStatus::kLogicalError) {
 @@ -1217,7 +1152,14 @@
-       } else if (highs_basis.col_status[iCol] == HighsBasisStatus::kUpper) {
+       } else if (beers_basis.col_status[iCol] == BeersBasisStatus::kUpper) {
          basis_.nonbasicMove_[iVar] = kNonbasicMoveDn;
        } else {
--        assert(highs_basis.col_status[iCol] == HighsBasisStatus::kZero);
+-        assert(beers_basis.col_status[iCol] == BeersBasisStatus::kZero);
 +        // Fork (correctness fix): kNonbasic -- "side not resolved" --
-+        // reaches here as well as kZero: Highs extends a basis for newly
++        // reaches here as well as kZero: Beers extends a basis for newly
 +        // added columns by resizing col_status with kNonbasic, and the fork
 +        // appends columns and rows at the root, so a warm node re-solve can
 +        // be handed one.  Release treats it exactly like kZero (the assert
 +        // compiles out); only debug builds died.
-+        assert(highs_basis.col_status[iCol] == HighsBasisStatus::kZero ||
-+               highs_basis.col_status[iCol] == HighsBasisStatus::kNonbasic);
++        assert(beers_basis.col_status[iCol] == BeersBasisStatus::kZero ||
++               beers_basis.col_status[iCol] == BeersBasisStatus::kNonbasic);
          basis_.nonbasicMove_[iVar] = kNonbasicMoveZe;
        }
      }
 @@ -1240,7 +1182,10 @@
-       } else if (highs_basis.row_status[iRow] == HighsBasisStatus::kUpper) {
+       } else if (beers_basis.row_status[iRow] == BeersBasisStatus::kUpper) {
          basis_.nonbasicMove_[iVar] = kNonbasicMoveUp;
        } else {
--        assert(highs_basis.row_status[iRow] == HighsBasisStatus::kZero);
+-        assert(beers_basis.row_status[iRow] == BeersBasisStatus::kZero);
 +        // As for columns: kNonbasic is the unresolved sentinel a basis
 +        // extension leaves behind, and Release treats it as kZero.
-+        assert(highs_basis.row_status[iRow] == HighsBasisStatus::kZero ||
-+               highs_basis.row_status[iRow] == HighsBasisStatus::kNonbasic);
++        assert(beers_basis.row_status[iRow] == BeersBasisStatus::kZero ||
++               beers_basis.row_status[iRow] == BeersBasisStatus::kNonbasic);
          basis_.nonbasicMove_[iVar] = kNonbasicMoveZe;
        }
      }
@@ -171,26 +171,26 @@
 -                               &scaled_ar_matrix);
 -    setNlaPointersForTrans(lp);
 -    this->debugNlaCheckInvert("HEkk::addRows - on entry",
--                              kHighsDebugLevelExpensive + 1);
+-                              kBeersDebugLevelExpensive + 1);
 -  }
    // Update the number of rows in the simplex LP so that it's
    // consistent with simplex basis information
    this->lp_.num_row_ = lp.num_row_;
 @@ -1295,54 +1233,6 @@
  }
- void HEkk::deleteRows(const HighsIndexCollection& index_collection) {
+ void HEkk::deleteRows(const BeersIndexCollection& index_collection) {
    this->updateStatus(LpAction::kDelRows);
 -}
 -
--void HEkk::unscaleSimplex(const HighsLp& incumbent_lp) {
+-void HEkk::unscaleSimplex(const BeersLp& incumbent_lp) {
 -  if (!this->simplex_in_scaled_space_) return;
 -  assert(incumbent_lp.scale_.has_scaling);
--  const HighsInt num_col = incumbent_lp.num_col_;
--  const HighsInt num_row = incumbent_lp.num_row_;
+-  const BeersInt num_col = incumbent_lp.num_col_;
+-  const BeersInt num_row = incumbent_lp.num_row_;
 -  const vector<double>& col_scale = incumbent_lp.scale_.col;
 -  const vector<double>& row_scale = incumbent_lp.scale_.row;
--  for (HighsInt iCol = 0; iCol < num_col; iCol++) {
--    const HighsInt iVar = iCol;
+-  for (BeersInt iCol = 0; iCol < num_col; iCol++) {
+-    const BeersInt iVar = iCol;
 -    const double factor = col_scale[iCol];
 -    this->info_.workCost_[iVar] /= factor;
 -    this->info_.workDual_[iVar] /= factor;
@@ -202,8 +202,8 @@
 -    this->info_.workLowerShift_[iVar] *= factor;
 -    this->info_.workUpperShift_[iVar] *= factor;
 -  }
--  for (HighsInt iRow = 0; iRow < num_row; iRow++) {
--    const HighsInt iVar = num_col + iRow;
+-  for (BeersInt iRow = 0; iRow < num_row; iRow++) {
+-    const BeersInt iVar = num_col + iRow;
 -    const double factor = row_scale[iRow];
 -    this->info_.workCost_[iVar] *= factor;
 -    this->info_.workDual_[iVar] *= factor;
@@ -215,9 +215,9 @@
 -    this->info_.workLowerShift_[iVar] /= factor;
 -    this->info_.workUpperShift_[iVar] /= factor;
 -  }
--  for (HighsInt iRow = 0; iRow < num_row; iRow++) {
+-  for (BeersInt iRow = 0; iRow < num_row; iRow++) {
 -    double factor;
--    const HighsInt iVar = this->basis_.basicIndex_[iRow];
+-    const BeersInt iVar = this->basis_.basicIndex_[iRow];
 -    if (iVar < num_col) {
 -      factor = col_scale[iVar];
 -    } else {
@@ -230,18 +230,18 @@
 -  this->simplex_in_scaled_space_ = false;
  }
  
- HighsSolution HEkk::getSolution() {
+ BeersSolution HEkk::getSolution() {
 @@ -1798,10 +1688,8 @@
    // permuted according to INVERT. Scatter the edge weights so that,
    // after INVERT, they can be gathered according to the new
    // permutation of basicIndex
 -  analysis_.simplexTimerStart(PermWtClock);
-   for (HighsInt i = 0; i < lp_.num_row_; i++)
+   for (BeersInt i = 0; i < lp_.num_row_; i++)
      scattered_dual_edge_weight_[basicIndex[i]] = dual_edge_weight_[i];
 -  analysis_.simplexTimerStop(PermWtClock);
  
    // Call computeFactor to perform INVERT
-   HighsInt rank_deficiency = computeFactor();
+   BeersInt rank_deficiency = computeFactor();
 @@ -1812,25 +1700,6 @@
          "%d)\n",
          (int)debug_solve_call_num_, (int)iteration_count_);
@@ -250,7 +250,7 @@
 -  if (artificial_rank_deficiency) {
 -    if (!info_.phase1_backtracking_test_done && solve_phase == kSolvePhase1) {
 -      // Claim rank deficiency to test backtracking
--      // printf("Phase1 (Iter %" HIGHSINT_FORMAT
+-      // printf("Phase1 (Iter %" BEERSINT_FORMAT
 -      //        ") Claiming rank deficiency to test backtracking\n",
 -      //        iteration_count_);
 -      rank_deficiency = 1;
@@ -258,7 +258,7 @@
 -    } else if (!info_.phase2_backtracking_test_done &&
 -               solve_phase == kSolvePhase2) {
 -      // Claim rank deficiency to test backtracking
--      // printf("Phase2 (Iter %" HIGHSINT_FORMAT
+-      // printf("Phase2 (Iter %" BEERSINT_FORMAT
 -      //        ") Claiming rank deficiency to test backtracking\n",
 -      //        iteration_count_);
 -      rank_deficiency = 1;
@@ -273,7 +273,7 @@
    // Gather the edge weights according to the permutation of
    // basicIndex after INVERT
 -  analysis_.simplexTimerStart(PermWtClock);
-   for (HighsInt i = 0; i < lp_.num_row_; i++)
+   for (BeersInt i = 0; i < lp_.num_row_; i++)
      dual_edge_weight_[i] = scattered_dual_edge_weight_[basicIndex[i]];
 -  analysis_.simplexTimerStop(PermWtClock);
    return true;
@@ -282,9 +282,9 @@
 @@ -1896,10 +1763,8 @@
  
  void HEkk::putBacktrackingBasis() {
-   const vector<HighsInt>& basicIndex = basis_.basicIndex_;
+   const vector<BeersInt>& basicIndex = basis_.basicIndex_;
 -  analysis_.simplexTimerStart(PermWtClock);
-   for (HighsInt i = 0; i < lp_.num_row_; i++)
+   for (BeersInt i = 0; i < lp_.num_row_; i++)
      scattered_dual_edge_weight_[basicIndex[i]] = dual_edge_weight_[i];
 -  analysis_.simplexTimerStop(PermWtClock);
    putBacktrackingBasis(basicIndex);
@@ -296,8 +296,8 @@
  void HEkk::computePrimalObjectiveValue() {
 -  analysis_.simplexTimerStart(ComputePrObjClock);
    info_.primal_objective_value = 0;
-   for (HighsInt iRow = 0; iRow < lp_.num_row_; iRow++) {
-     HighsInt iVar = basis_.basicIndex_[iRow];
+   for (BeersInt iRow = 0; iRow < lp_.num_row_; iRow++) {
+     BeersInt iVar = basis_.basicIndex_[iRow];
 @@ -1940,11 +1804,9 @@
    info_.primal_objective_value += lp_.offset_;
    // Now have primal objective value
@@ -305,11 +305,11 @@
 -  analysis_.simplexTimerStop(ComputePrObjClock);
  }
  
- void HEkk::computeDualObjectiveValue(const HighsInt phase) {
+ void HEkk::computeDualObjectiveValue(const BeersInt phase) {
 -  analysis_.simplexTimerStart(ComputeDuObjClock);
    info_.dual_objective_value = 0;
-   const HighsInt num_tot = lp_.num_col_ + lp_.num_row_;
-   for (HighsInt iCol = 0; iCol < num_tot; iCol++) {
+   const BeersInt num_tot = lp_.num_col_ + lp_.num_row_;
+   for (BeersInt iCol = 0; iCol < num_tot; iCol++) {
 @@ -1963,7 +1825,6 @@
    }
    // Now have dual objective value
@@ -317,7 +317,7 @@
 -  analysis_.simplexTimerStop(ComputeDuObjClock);
  }
  
- bool HEkk::rebuildRefactor(HighsInt rebuild_reason) {
+ bool HEkk::rebuildRefactor(BeersInt rebuild_reason) {
 @@ -1995,17 +1856,6 @@
        }
      }
@@ -337,11 +337,11 @@
  }
  
 @@ -2017,17 +1867,8 @@
-   highsAssert(lpFactorRowCompatible(),
+   beersAssert(lpFactorRowCompatible(),
                "HEkk::computeFactor: lpFactorRowCompatible");
    // Perform INVERT
 -  analysis_.simplexTimerStart(InvertClock);
-   const HighsInt rank_deficiency = simplex_nla_.invert();
+   const BeersInt rank_deficiency = simplex_nla_.invert();
 -  analysis_.simplexTimerStop(InvertClock);
 -  //
 -  // Set up hot start information
@@ -353,8 +353,8 @@
 -    analysis_.updateInvertFormData(simplex_nla_.factor_);
 +  cumulative_build_synthetic_tick_ += simplex_nla_.build_synthetic_tick_;
  
-   HighsInt alt_debug_level = -1;
-   if (rank_deficiency) alt_debug_level = kHighsDebugLevelCostly;
+   BeersInt alt_debug_level = -1;
+   if (rank_deficiency) alt_debug_level = kBeersDebugLevelCostly;
 @@ -2054,26 +1895,12 @@
  }
  
@@ -363,25 +363,25 @@
 -    analysis_.simplexTimerStart(SimplexIzDseWtClock);
 -    analysis_.simplexTimerStart(DseIzClock);
 -  }
-   const HighsInt num_row = lp_.num_row_;
+   const BeersInt num_row = lp_.num_row_;
    HVector row_ep;
    row_ep.setup(num_row);
-   assert((HighsInt)dual_edge_weight_.size() >= num_row);
-   for (HighsInt iRow = 0; iRow < num_row; iRow++)
+   assert((BeersInt)dual_edge_weight_.size() >= num_row);
+   for (BeersInt iRow = 0; iRow < num_row; iRow++)
      dual_edge_weight_[iRow] = computeDualSteepestEdgeWeight(iRow, row_ep);
 -  if (analysis_.analyse_simplex_time) {
 -    analysis_.simplexTimerStop(SimplexIzDseWtClock);
 -    analysis_.simplexTimerStop(DseIzClock);
 -    if (initial) {
 -      double IzDseWtTT = analysis_.simplexTimerRead(SimplexIzDseWtClock);
--      highsLogDev(options_->log_options, HighsLogType::kDetailed,
--                  "Computed %" HIGHSINT_FORMAT " initial DSE weights in %gs\n",
+-      beersLogDev(options_->log_options, BeersLogType::kDetailed,
+-                  "Computed %" BEERSINT_FORMAT " initial DSE weights in %gs\n",
 -                  num_row, IzDseWtTT);
 -    }
 -  }
  }
  
- double HEkk::computeDualSteepestEdgeWeight(const HighsInt iRow,
+ double HEkk::computeDualSteepestEdgeWeight(const BeersInt iRow,
 @@ -2083,8 +1910,7 @@
    row_ep.index[0] = iRow;
    row_ep.array[iRow] = 1;
@@ -393,13 +393,13 @@
    updateOperationResultDensity(local_row_ep_density, info_.row_ep_density);
    return row_ep.norm2();
 @@ -2095,7 +1921,6 @@
-     const HighsInt row_out, const HighsInt variable_in, const HVector* column,
+     const BeersInt row_out, const BeersInt variable_in, const HVector* column,
      const double new_pivotal_edge_weight, const double Kai,
      const double* dual_steepest_edge_array) {
 -  analysis_.simplexTimerStart(DseUpdateWeightClock);
  
-   const HighsInt num_row = lp_.num_row_;
-   const HighsInt column_count = column->count;
+   const BeersInt num_row = lp_.num_row_;
+   const BeersInt column_count = column->count;
 @@ -2106,92 +1931,6 @@
    const double col_ap_scale = simplex_nla_.basicColScaleFactor(row_out);
    const double inv_col_ap_scale = 1.0 / col_ap_scale;
@@ -436,11 +436,11 @@
 -                                    analysis_.pointer_serial_factor_clocks);
 -    double max_dse_column_error = 0;
 -    double sum_dse_column_error = 0;
--    HighsInt num_dse_column_error = 0;
+-    BeersInt num_dse_column_error = 0;
 -    const double dse_column_value_tolerance = 1e-2;
 -    const double dse_column_error_tolerance = 1e-4;
--    HighsInt DSE_array_count = 0;
--    for (HighsInt iRow = 0; iRow < num_row; iRow++) {
+-    BeersInt DSE_array_count = 0;
+-    for (BeersInt iRow = 0; iRow < num_row; iRow++) {
 -      const double dual_steepest_edge_array_value =
 -          dual_steepest_edge_array[iRow] * inv_col_ap_scale;
 -      if (dual_steepest_edge_array_value) DSE_array_count++;
@@ -469,7 +469,7 @@
 -          dse_column_error_tolerance);
 -      printf("DSE column count alt = %d; og = %d)\n",
 -             (int)alt_dual_steepest_edge_column.count, (int)DSE_array_count);
--      for (HighsInt iRow = 0; iRow < num_row; iRow++) {
+-      for (BeersInt iRow = 0; iRow < num_row; iRow++) {
 -        const double dual_steepest_edge_array_value =
 -            dual_steepest_edge_array[iRow] * inv_col_ap_scale;
 -        if (alt_dual_steepest_edge_column.array[iRow] != 0 &&
@@ -491,7 +491,7 @@
 -    }
 -  }
  
-   if ((HighsInt)dual_edge_weight_.size() < num_row) {
+   if ((BeersInt)dual_edge_weight_.size() < num_row) {
      printf(
 @@ -2217,30 +1956,16 @@
        aa_iRow *= col_aq_scale;
@@ -522,8 +522,8 @@
                                    const double new_pivotal_edge_weight) {
 -  analysis_.simplexTimerStart(DevexUpdateWeightClock);
  
-   const HighsInt num_row = lp_.num_row_;
-   const HighsInt column_count = column->count;
+   const BeersInt num_row = lp_.num_row_;
+   const BeersInt column_count = column->count;
 @@ -2265,7 +1990,6 @@
      dual_edge_weight_[iRow] = max(dual_edge_weight_[iRow],
                                    new_pivotal_edge_weight * aa_iRow * aa_iRow);
@@ -580,7 +580,7 @@
 @@ -2772,41 +2482,25 @@
  }
  
- void HEkk::pivotColumnFtran(const HighsInt iCol, HVector& col_aq) {
+ void HEkk::pivotColumnFtran(const BeersInt iCol, HVector& col_aq) {
 -  analysis_.simplexTimerStart(FtranClock);
    col_aq.clear();
    col_aq.packFlag = true;
@@ -593,13 +593,13 @@
 -  if (analysis_.analyse_simplex_summary_data)
 -    analysis_.operationRecordAfter(kSimplexNlaFtran, col_aq);
 +  simplex_nla_.ftran(col_aq, info_.col_aq_density);
-   HighsInt num_row = lp_.num_row_;
+   BeersInt num_row = lp_.num_row_;
    const double local_col_aq_density = (double)col_aq.count / num_row;
    updateOperationResultDensity(local_col_aq_density, info_.col_aq_density);
 -  analysis_.simplexTimerStop(FtranClock);
  }
  
- void HEkk::unitBtran(const HighsInt iRow, HVector& row_ep) {
+ void HEkk::unitBtran(const BeersInt iRow, HVector& row_ep) {
 -  analysis_.simplexTimerStart(BtranClock);
    row_ep.clear();
    row_ep.count = 1;
@@ -614,7 +614,7 @@
 -  if (analysis_.analyse_simplex_summary_data)
 -    analysis_.operationRecordAfter(kSimplexNlaBtranEp, row_ep);
 +  simplex_nla_.btran(row_ep, info_.row_ep_density);
-   HighsInt num_row = lp_.num_row_;
+   BeersInt num_row = lp_.num_row_;
    const double local_row_ep_density = (double)row_ep.count / num_row;
    updateOperationResultDensity(local_row_ep_density, info_.row_ep_density);
 -  analysis_.simplexTimerStop(BtranClock);
@@ -639,14 +639,14 @@
 -  analysis_.simplexTimerStop(BtranFullClock);
  }
  
- void HEkk::choosePriceTechnique(const HighsInt price_strategy,
+ void HEkk::choosePriceTechnique(const BeersInt price_strategy,
 @@ -2844,7 +2530,6 @@
  
  void HEkk::tableauRowPrice(const bool quad_precision, const HVector& row_ep,
-                            HVector& row_ap, const HighsInt debug_report) {
+                            HVector& row_ap, const BeersInt debug_report) {
 -  analysis_.simplexTimerStart(PriceClock);
-   const HighsInt solver_num_row = lp_.num_row_;
-   const HighsInt solver_num_col = lp_.num_col_;
+   const BeersInt solver_num_row = lp_.num_row_;
+   const BeersInt solver_num_col = lp_.num_col_;
    const double local_density = 1.0 * row_ep.count / solver_num_row;
 @@ -2852,22 +2537,6 @@
    bool use_row_price_w_switch;
@@ -672,7 +672,7 @@
    if (use_col_price) {
      // Perform column-wise PRICE
 @@ -2891,31 +2560,47 @@
-     for (HighsInt iCol = 0; iCol < solver_num_col; iCol++)
+     for (BeersInt iCol = 0; iCol < solver_num_col; iCol++)
        row_ap.array[iCol] *= nonbasicFlag[iCol];
    }
 +  addScanWork(priceScanWork(use_col_price,
@@ -687,7 +687,7 @@
 +}
 +
 +double HEkk::priceScanWork(const bool col_price,
-+                           const HighsSparseMatrix& matrix,
++                           const BeersSparseMatrix& matrix,
 +                           const HVector& column, const HVector& result) {
 +  // Column-wise: the dot products over every column, then the pass that
 +  // zeroes the basic components.
@@ -695,16 +695,16 @@
 +  // Row-wise: the support rows' entries (the nonbasic prefix of a
 +  // partitioned matrix), the support itself and the result's nonzeros.  A
 +  // count outside [0, num_row] means a dense column: every row.
-+  const HighsInt num_row = matrix.num_row_;
++  const BeersInt num_row = matrix.num_row_;
 +  if (column.count < 0 || column.count > num_row)
 +    return double(matrix.numNz()) + double(num_row) +
-+           double(std::max<HighsInt>(0, result.count));
++           double(std::max<BeersInt>(0, result.count));
 +  const bool partitioned = matrix.format_ == MatrixFormat::kRowwisePartitioned;
 +  double entries =
-+      double(column.count) + double(std::max<HighsInt>(0, result.count));
-+  for (HighsInt ix = 0; ix < column.count; ix++) {
-+    const HighsInt iRow = column.index[ix];
-+    const HighsInt to_iEl =
++      double(column.count) + double(std::max<BeersInt>(0, result.count));
++  for (BeersInt ix = 0; ix < column.count; ix++) {
++    const BeersInt iRow = column.index[ix];
++    const BeersInt to_iEl =
 +        partitioned ? matrix.p_end_[iRow] : matrix.start_[iRow + 1];
 +    entries += double(to_iEl - matrix.start_[iRow]);
 +  }
@@ -729,8 +729,8 @@
  
  void HEkk::computePrimal() {
 -  analysis_.simplexTimerStart(ComputePrimalClock);
-   const HighsInt num_row = lp_.num_row_;
-   const HighsInt num_col = lp_.num_col_;
+   const BeersInt num_row = lp_.num_row_;
+   const BeersInt num_col = lp_.num_col_;
    // Setup a local buffer for the values of basic variables
 @@ -2927,12 +2612,12 @@
        lp_.a_matrix_.collectAj(primal_col, i, info_.workValue_[i]);
@@ -748,8 +748,8 @@
      updateOperationResultDensity(local_primal_col_density,
                                   info_.primal_col_density);
 @@ -2948,11 +2633,9 @@
-   info_.max_primal_infeasibility = kHighsIllegalInfeasibilityMeasure;
-   info_.sum_primal_infeasibilities = kHighsIllegalInfeasibilityMeasure;
+   info_.max_primal_infeasibility = kBeersIllegalInfeasibilityMeasure;
+   info_.sum_primal_infeasibilities = kBeersIllegalInfeasibilityMeasure;
  
 -  analysis_.simplexTimerStop(ComputePrimalClock);
  }
@@ -769,11 +769,11 @@
 -    debugSimplexDualInfeasible("(old duals)", true);
 -  }
    // Copy the costs in case the basic costs are all zero
-   const HighsInt num_tot = lp_.num_col_ + lp_.num_row_;
-   for (HighsInt i = 0; i < num_tot; i++)
+   const BeersInt num_tot = lp_.num_col_ + lp_.num_row_;
+   for (BeersInt i = 0; i < num_tot; i++)
 @@ -2986,17 +2664,12 @@
        info_.workDual_[i] -= dual_row.array[i];
-     for (HighsInt i = lp_.num_col_; i < num_tot; i++)
+     for (BeersInt i = lp_.num_col_; i < num_tot; i++)
        info_.workDual_[i] -= dual_col.array[i - lp_.num_col_];
 -    if (debug_compute_dual) {
 -      debugComputeDual();
@@ -781,18 +781,18 @@
 -    }
    }
    // Indicate that the dual infeasibility information isn't known
-   info_.num_dual_infeasibilities = kHighsIllegalInfeasibilityCount;
-   info_.max_dual_infeasibility = kHighsIllegalInfeasibilityMeasure;
-   info_.sum_dual_infeasibilities = kHighsIllegalInfeasibilityMeasure;
+   info_.num_dual_infeasibilities = kBeersIllegalInfeasibilityCount;
+   info_.max_dual_infeasibility = kBeersIllegalInfeasibilityMeasure;
+   info_.sum_dual_infeasibilities = kBeersIllegalInfeasibilityMeasure;
  
 -  analysis_.simplexTimerStop(ComputeDualClock);
  }
  
- double HEkk::computeDualForTableauColumn(const HighsInt iVar,
+ double HEkk::computeDualForTableauColumn(const BeersInt iVar,
 @@ -3074,7 +2747,6 @@
  
- void HEkk::updateFactor(HVector* column, HVector* row_ep, HighsInt* iRow,
-                         HighsInt* hint) {
+ void HEkk::updateFactor(HVector* column, HVector* row_ep, BeersInt* iRow,
+                         BeersInt* hint) {
 -  analysis_.simplexTimerStart(UpdateFactorClock);
    simplex_nla_.update(column, row_ep, iRow, hint);
    // Now have a representation of B^{-1}, but it is not fresh
@@ -805,18 +805,18 @@
    // Use the next level down for the debug level, since the cost of
    // checking the INVERT every iteration is an order more expensive
    // than checking after factorization.
-   HighsInt alt_debug_level = options_->highs_debug_level - 1;
+   BeersInt alt_debug_level = options_->beers_debug_level - 1;
 -  // Forced expensive debug for development work
--  //  if (debug_solve_report_) alt_debug_level = kHighsDebugLevelExpensive;
-   HighsDebugStatus debug_status =
+-  //  if (debug_solve_report_) alt_debug_level = kBeersDebugLevelExpensive;
+   BeersDebugStatus debug_status =
        debugNlaCheckInvert("HEkk::updateFactor", alt_debug_level);
-   if (debug_status == HighsDebugStatus::kError) {
+   if (debug_status == BeersDebugStatus::kError) {
 @@ -3104,7 +2773,6 @@
  
- void HEkk::updatePivots(const HighsInt variable_in, const HighsInt row_out,
-                         const HighsInt move_out) {
+ void HEkk::updatePivots(const BeersInt variable_in, const BeersInt row_out,
+                         const BeersInt move_out) {
 -  analysis_.simplexTimerStart(UpdatePivotsClock);
-   HighsInt variable_out = basis_.basicIndex_[row_out];
+   BeersInt variable_out = basis_.basicIndex_[row_out];
  
    // update hash value of basis
 @@ -3146,11 +2814,9 @@
@@ -827,18 +827,18 @@
 -}
 -
 -bool HEkk::isBadBasisChange(const SimplexAlgorithm algorithm,
--                            const HighsInt variable_in, const HighsInt row_out,
+-                            const BeersInt variable_in, const BeersInt row_out,
 +}
 +
-+bool HEkk::isBadBasisChange(const HighsInt variable_in, const HighsInt row_out,
-                             const HighsInt rebuild_reason) {
++bool HEkk::isBadBasisChange(const BeersInt variable_in, const BeersInt row_out,
+                             const BeersInt rebuild_reason) {
    if (rebuild_reason) return false;
    if (variable_in == -1 || row_out == -1) return false;
 @@ -3165,22 +2831,12 @@
    if (posible_cycling) {
      if (iteration_count_ == previous_iteration_cycling_detected + 1) {
        // Cycling detected on successive iterations suggests infinite cycling
--      //      highsLogDev(options_->log_options, HighsLogType::kWarning,
+-      //      beersLogDev(options_->log_options, BeersLogType::kWarning,
 -      //		  "Cycling detected in %s simplex:");
 -      // printf("Cycling detected in %s simplex solve %d (Iteration %d)",
 -      //        algorithm == SimplexAlgorithm::kPrimal ? "primal" : "dual",
@@ -854,13 +854,13 @@
 -    } else {
 -      analysis_.num_primal_cycling_detections++;
 -    }
-     highsLogDev(options_->log_options, HighsLogType::kWarning,
+     beersLogDev(options_->log_options, BeersLogType::kWarning,
                  " basis change (%d out; %d in) is bad\n", (int)variable_out,
                  (int)variable_in);
 @@ -3204,10 +2860,8 @@
  
- void HEkk::updateMatrix(const HighsInt variable_in,
-                         const HighsInt variable_out) {
+ void HEkk::updateMatrix(const BeersInt variable_in,
+                         const BeersInt variable_out) {
 -  analysis_.simplexTimerStart(UpdateMatrixClock);
    ar_matrix_.update(variable_in, variable_out, lp_.a_matrix_);
    //  assert(ar_matrix_.debugPartitionOk(basis_.nonbasicFlag_.data()));
@@ -875,7 +875,7 @@
 -  analysis_.simplexTimerStart(ComputePrIfsClock);
    const double scaled_primal_feasibility_tolerance =
        options_->primal_feasibility_tolerance;
-   HighsInt& num_primal_infeasibility = info_.num_primal_infeasibilities;
+   BeersInt& num_primal_infeasibility = info_.num_primal_infeasibilities;
 @@ -3290,11 +2943,9 @@
        sum_primal_infeasibility += primal_infeasibility;
      }
@@ -899,7 +899,7 @@
 @@ -3472,15 +3122,6 @@
  }
  
- HighsStatus HEkk::returnFromEkkSolve(const HighsStatus return_status) {
+ BeersStatus HEkk::returnFromEkkSolve(const BeersStatus return_status) {
 -  if (analysis_.analyse_simplex_time)
 -    analysis_.simplexTimerStop(SimplexTotalClock);
 -  // Restore any modified development or timing settings and analyse
@@ -920,11 +920,11 @@
 +  analysis_.setup(lp_name_, lp_, *options_);
  }
  
- std::string HEkk::rebuildReason(const HighsInt rebuild_reason) const {
+ std::string HEkk::rebuildReason(const BeersInt rebuild_reason) const {
 @@ -4070,23 +3711,8 @@
-   HighsLp& lp = this->lp_;
+   BeersLp& lp = this->lp_;
  
-   HighsInt debug_product_report = kDebugReportOff;
+   BeersInt debug_product_report = kDebugReportOff;
 -  const bool debug_proof_report_on = true;
 -  bool debug_rows_report = false;
 -  bool debug_proof_report = false;
@@ -948,17 +948,17 @@
 @@ -4094,14 +3720,6 @@
    // refinement_tolerance);
    // Determine the maximum absolute value in row_ep
-   HighsCDouble proof_lower = 0.0;
--  const HighsInt max_num_basic_proof_report = 25;
--  const HighsInt max_num_zeroed_report = 25;
--  HighsInt num_zeroed_for_small_report = 0;
+   BeersCDouble proof_lower = 0.0;
+-  const BeersInt max_num_basic_proof_report = 25;
+-  const BeersInt max_num_zeroed_report = 25;
+-  BeersInt num_zeroed_for_small_report = 0;
 -  double max_zeroed_for_small_value = 0;
--  HighsInt num_zeroed_for_lb_report = 0;
+-  BeersInt num_zeroed_for_lb_report = 0;
 -  double max_zeroed_for_lb_value = 0;
--  HighsInt num_zeroed_for_ub_report = 0;
+-  BeersInt num_zeroed_for_ub_report = 0;
 -  double max_zeroed_for_ub_value = 0;
-   for (HighsInt iX = 0; iX < row_ep.count; iX++) {
-     HighsInt iRow = row_ep.index[iX];
+   for (BeersInt iX = 0; iX < row_ep.count; iX++) {
+     BeersInt iRow = row_ep.index[iX];
      // Give row_ep the sign of the leaving row - as is done in
 @@ -4110,18 +3728,6 @@
      assert(row_ep_value);
@@ -981,7 +981,7 @@
      }
 @@ -4134,18 +3740,6 @@
        rowBound = lp.row_lower_[iRow];
-       if (highs_isInfinity(-rowBound)) {
+       if (beers_isInfinity(-rowBound)) {
          // row lower bound is infinite
 -        if (debug_proof_report) {
 -          const double abs_row_ep_value = std::abs(row_ep_value);
@@ -1000,7 +1000,7 @@
        }
 @@ -4154,18 +3748,6 @@
        rowBound = lp.row_upper_[iRow];
-       if (highs_isInfinity(rowBound)) {
+       if (beers_isInfinity(rowBound)) {
          // row upper bound is infinite
 -        if (debug_proof_report) {
 -          const double abs_row_ep_value = std::abs(row_ep_value);
@@ -1020,7 +1020,7 @@
 @@ -4187,31 +3769,6 @@
    }
  
-   HighsInt proof_num_nz = proof_index.size();
+   BeersInt proof_num_nz = proof_index.size();
 -  if (debug_rows_report) {
 -    simplex_nla_.reportArray("Row e_p", lp.num_col_, &row_ep, true);
 -    simplex_nla_.reportVector("Proof", proof_num_nz, proof_value, proof_index,
@@ -1031,10 +1031,10 @@
 -        "HEkk::proofOfPrimalInfeasibility row_ep.count = %d; proof_num_nz = "
 -        "%d; row_ep_scale = %g\n",
 -        (int)row_ep.count, (int)proof_num_nz, row_ep_scale);
--    HighsInt num_basic_proof_report = 0;
+-    BeersInt num_basic_proof_report = 0;
 -    double max_basic_proof_value = 0;
--    for (HighsInt i = 0; i < proof_num_nz; ++i) {
--      const HighsInt iCol = proof_index[i];
+-    for (BeersInt i = 0; i < proof_num_nz; ++i) {
+-      const BeersInt iCol = proof_index[i];
 -      const double value = proof_value[i];
 -      const double abs_value = std::abs(value);
 -      if (!basis_.nonbasicFlag_[iCol] && max_basic_proof_value < abs_value &&
@@ -1046,12 +1046,12 @@
 -      }
 -    }
 -  }
-   HighsCDouble implied_upper = 0.0;
-   HighsCDouble sumInf = 0.0;
-   for (HighsInt i = 0; i < proof_num_nz; ++i) {
+   BeersCDouble implied_upper = 0.0;
+   BeersCDouble sumInf = 0.0;
+   for (BeersInt i = 0; i < proof_num_nz; ++i) {
 @@ -4249,13 +3806,6 @@
-         highsBoolToString(infinite_implied_upper).c_str(),
-         highsBoolToString(proof_of_primal_infeasibility).c_str());
+         beersBoolToString(infinite_implied_upper).c_str(),
+         beersBoolToString(proof_of_primal_infeasibility).c_str());
    }
 -  if (debug_proof_report) {
 -    printf("HEkk::proofOfPrimalInfeasibility has %sfinite implied upper bound",
@@ -1078,7 +1078,7 @@
 -        "and norm of %g\n",
 -        (int)residual.count, (int)lp.num_row_, residual_norm);
    if (!residual_norm) return;
-   // Normalise using nearest power of 2 to ||correction_rhs|| so kHighsTiny
+   // Normalise using nearest power of 2 to ||correction_rhs|| so kBeersTiny
    // isn't used adversely
 @@ -4320,11 +3860,6 @@
        row_ep.index[row_ep.count++] = iRow;
@@ -1091,4 +1091,4 @@
 -        (int)residual.count, (int)lp.num_row_, correction_norm);
  }
  
- void HEkk::unitBtranResidual(const HighsInt row_out, const HVector& row_ep,
+ void HEkk::unitBtranResidual(const BeersInt row_out, const HVector& row_ep,

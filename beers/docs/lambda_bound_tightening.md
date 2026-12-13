@@ -347,7 +347,7 @@ parked; items (3)-(5) of the proposed work were not built at all.
 ### Built, measured, and PARKED: the loop run
 
 `HPresolve::lambdaDerivedTighten`, called from `fastPresolveLoop`, rules
-travelling on `HighsLp::bilevel_.lambda_derived`, both bound-dependent guards
+travelling on `BeersLp::bilevel_.lambda_derived`, both bound-dependent guards
 re-evaluated from live bounds every round. ADDED alongside the build-time run,
 never moved -- non-regressing by construction.
 
@@ -425,9 +425,9 @@ bit-identical with and without the pass.
 
 **The SEQUENCING HAZARD section is wrong for the default configuration, and
 the "sync must come first" ordering with it.** It assumed consumers snapshot
-bounds and never re-read them. `HighsSdProjectedCuts` re-reads the LIVE
+bounds and never re-read them. `BeersSdProjectedCuts` re-reads the LIVE
 domain box on every separation call and intersects it with the template's
-static bounds by plain min/max (`HighsSdProjectedCuts.cpp:641-652` for the u
+static bounds by plain min/max (`BeersSdProjectedCuts.cpp:641-652` for the u
 corner, `:577-598` for the expr corner). A hard column bound committed inside
 presolve therefore reaches the separator through the domain automatically --
 no sync step, no template refresh. That is why (2) could be added without
@@ -479,7 +479,7 @@ of `M`.
 ### Open, and deliberately not attempted
 
 Moving template CONSTRUCTION past presolve. `postSolveStack` is anchored ONCE
-to the ORIGINAL model (`HighsMipSolverData::init()` calls
+to the ORIGINAL model (`BeersMipSolverData::init()` calls
 `initializeIndexMaps(numRow, numCol)` before any presolve, and captures
 `orig_model_` there), and `remapSdTemplate` always transforms FROM
 `orig_model_->bilevel_.sd_template` through that cumulative stack, at the root

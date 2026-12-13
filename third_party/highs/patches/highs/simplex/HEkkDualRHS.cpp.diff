@@ -32,24 +32,24 @@
 -  if (!keep_timer_running) analysis->simplexTimerStop(ChuzrDualClock);
  }
  
- void HEkkDualRHS::chooseMultiGlobal(HighsInt* chIndex, HighsInt* chCount,
-                                     HighsInt chLimit) {
+ void HEkkDualRHS::chooseMultiGlobal(BeersInt* chIndex, BeersInt* chCount,
+                                     BeersInt chLimit) {
 -  analysis->simplexTimerStart(ChuzrDualClock);
  
-   for (HighsInt i = 0; i < chLimit; i++) chIndex[i] = -1;
+   for (BeersInt i = 0; i < chLimit; i++) chIndex[i] = -1;
  
 @@ -208,7 +195,6 @@
-   if ((HighsInt)(setP.size()) > chLimit) setP.resize(chLimit);
-   *chCount = static_cast<HighsInt>(setP.size());
+   if ((BeersInt)(setP.size()) > chLimit) setP.resize(chLimit);
+   *chCount = static_cast<BeersInt>(setP.size());
    for (size_t i = 0; i < setP.size(); i++) chIndex[i] = setP[i].second;
 -  analysis->simplexTimerStop(ChuzrDualClock);
  }
  
- void HEkkDualRHS::chooseMultiHyperGraphAuto(HighsInt* chIndex,
+ void HEkkDualRHS::chooseMultiHyperGraphAuto(BeersInt* chIndex,
 @@ -224,13 +210,11 @@
- void HEkkDualRHS::chooseMultiHyperGraphPart(HighsInt* chIndex,
-                                             HighsInt* chCount,
-                                             HighsInt chLimit) {
+ void HEkkDualRHS::chooseMultiHyperGraphPart(BeersInt* chIndex,
+                                             BeersInt* chCount,
+                                             BeersInt chLimit) {
 -  analysis->simplexTimerStart(ChuzrDualClock);
  
    // Force to use partition method, unless doesn't exist
@@ -78,8 +78,8 @@
  bool HEkkDualRHS::updatePrimal(HVector* column, double theta) {
 -  analysis->simplexTimerStart(UpdatePrimalClock);
  
-   const HighsInt numRow = ekk_instance_.lp_.num_row_;
-   const HighsInt columnCount = column->count;
+   const BeersInt numRow = ekk_instance_.lp_.num_row_;
+   const BeersInt columnCount = column->count;
 @@ -344,7 +325,6 @@
          baseValue[iRow] >= kExcessivePrimalValue)
        num_excessive_primal++;

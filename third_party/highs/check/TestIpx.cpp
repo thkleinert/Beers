@@ -1,13 +1,13 @@
 #include "HCheckConfig.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "catch.hpp"
 #include "ipm/ipx/ipx_status.h"
 #include "ipm/ipx/lp_solver.h"
 #include "lp_data/HConst.h"
-#include "lp_data/HighsCallback.h"
-#include "lp_data/HighsLp.h"
-#include "lp_data/HighsStatus.h"
-#include "parallel/HighsParallel.h"
+#include "lp_data/BeersCallback.h"
+#include "lp_data/BeersLp.h"
+#include "lp_data/BeersStatus.h"
+#include "parallel/BeersParallel.h"
 
 // Example for using IPX from its C++ interface. The program solves the Netlib
 // problem afiro.
@@ -21,8 +21,8 @@ const bool dev_run = false;
 
 using Int = ipxint;
 
-constexpr HighsInt num_var = 12;
-constexpr HighsInt num_constr = 9;
+constexpr BeersInt num_var = 12;
+constexpr BeersInt num_constr = 9;
 const double offset = 0;
 const double obj[] = {-0.2194, 0.0, 0.0,   0.0,     0.0, 0.0,
                       0.0,     0.0, -0.32, -0.5564, 0.6, -0.48};
@@ -30,8 +30,8 @@ const double lb[num_var] = {0.0};
 const double ub[] = {80.0,     283.303,  283.303, 312.813, 349.187, INFINITY,
                      INFINITY, INFINITY, 57.201,  500.0,   500.501, 357.501};
 // Constraint matrix in CSC format with 0-based indexing.
-const HighsInt Ap[] = {0, 2, 6, 10, 14, 18, 20, 22, 24, 26, 28, 30, 32};
-const HighsInt Ai[] = {0, 5, 1, 6, 7, 8, 2, 6, 7, 8, 3, 6, 7, 8, 4, 6,
+const BeersInt Ap[] = {0, 2, 6, 10, 14, 18, 20, 22, 24, 26, 28, 30, 32};
+const BeersInt Ai[] = {0, 5, 1, 6, 7, 8, 2, 6, 7, 8, 3, 6, 7, 8, 4, 6,
                        7, 8, 1, 2, 2, 3, 2, 4, 0, 6, 0, 5, 2, 5, 5, 7};
 const double Ax[] = {-1.0,      0.301,   1.0,   -1.0, 0.301, 1.06,    1.0,
                      -1.0,      0.313,   1.06,  1.0,  -1.0,  0.313,   0.96,
@@ -45,9 +45,9 @@ TEST_CASE("test-ipx", "[highs_ipx]") {
   ipx::LpSolver lps;
   ipx::Parameters parameters;
   if (!dev_run) parameters.display = 0;
-  parameters.highs_logging = false;
+  parameters.beers_logging = false;
   parameters.timeless_log = false;
-  parameters.time_limit = kHighsInf;
+  parameters.time_limit = kBeersInf;
   lps.SetParameters(parameters);
 
   // Solve the LP.
@@ -55,10 +55,10 @@ TEST_CASE("test-ipx", "[highs_ipx]") {
                                   Ai, Ax, rhs, constr_type);
   REQUIRE(load_status == 0);
 
-  highs::parallel::initialize_scheduler();
+  beers::parallel::initialize_scheduler();
 
   // set empty callback to avoid issues
-  HighsCallback callback(nullptr);
+  BeersCallback callback(nullptr);
   lps.SetCallback(&callback);
 
   Int status = lps.Solve();
@@ -92,6 +92,6 @@ TEST_CASE("test-ipx", "[highs_ipx]") {
   (void)(info);  // surpress unused variable.
 
   // hack to reset global scheduler
-  Highs h;
+  Beers h;
   h.resetGlobalScheduler(true);
 }

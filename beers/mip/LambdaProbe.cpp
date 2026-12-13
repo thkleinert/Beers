@@ -15,8 +15,8 @@
 #include <utility>
 
 #include "beers/data/env_flag.hpp"
-#include "mip/HighsDomain.h"
-#include "mip/HighsMipSolverData.h"
+#include "mip/BeersDomain.h"
+#include "mip/BeersMipSolverData.h"
 
 namespace beers {
 namespace mip {
@@ -126,9 +126,9 @@ void lambdaProbeStatsLp(int route, bool first, double ticks, double secs) {
                                 std::memory_order_relaxed);
 }
 
-void LambdaProbe::build(const HighsMipSolverData& mipdata) {
-  const HighsLp& model = *mipdata.mipsolver.model_;
-  const HighsInt ncol = model.num_col_;
+void LambdaProbe::build(const BeersMipSolverData& mipdata) {
+  const BeersLp& model = *mipdata.mipsolver.model_;
+  const BeersInt ncol = model.num_col_;
   is_dual.assign(ncol, 0);
   for (const auto& p : model.bilevel_.pairs)
     if (p.second >= 0 && p.second < ncol) is_dual[p.second] = 1;
@@ -152,17 +152,17 @@ void LambdaProbe::build(const HighsMipSolverData& mipdata) {
 // side at its bound, dual column's upper bound at most feastol),
 // kRuledOutDual one on the LP point's dual value.
 enum DualSideVerdict { kEvaluate = 0, kRuledOutTight, kRuledOutDual };
-static DualSideVerdict dualSideRulesOut(const HighsLp& model, HighsInt i,
+static DualSideVerdict dualSideRulesOut(const BeersLp& model, BeersInt i,
                                         const std::vector<double>& sol,
-                                        const HighsDomain& localdom,
+                                        const BeersDomain& localdom,
                                         double feastol) {
   const auto& pairs = model.bilevel_.pairs;
-  const HighsInt numcol = (HighsInt)sol.size();
-  HighsInt dc;
-  if (i < (HighsInt)pairs.size()) {
+  const BeersInt numcol = (BeersInt)sol.size();
+  BeersInt dc;
+  if (i < (BeersInt)pairs.size()) {
     const auto& p = pairs[i];
     if (p.first < 0 || p.second < 0 || p.first >= numcol ||
-        p.second >= numcol || p.first >= (HighsInt)localdom.col_lower_.size())
+        p.second >= numcol || p.first >= (BeersInt)localdom.col_lower_.size())
       return kEvaluate;
     if (p.at_upper ? localdom.col_lower_[p.first] >= p.bound_val
                    : localdom.col_upper_[p.first] <= p.bound_val)
@@ -171,14 +171,14 @@ static DualSideVerdict dualSideRulesOut(const HighsLp& model, HighsInt i,
   } else {
     const auto& p = model.bilevel_.row_pairs[i - pairs.size()];
     if (p.first < 0 || p.second < 0 || p.second >= numcol ||
-        p.first >= (HighsInt)localdom.row_lower_.size())
+        p.first >= (BeersInt)localdom.row_lower_.size())
       return kEvaluate;
     if (p.at_upper ? p.bound_val <= localdom.row_lower_[p.first]
                    : p.bound_val >= localdom.row_upper_[p.first])
       return kRuledOutTight;
     dc = p.second;
   }
-  if (dc >= (HighsInt)localdom.col_lower_.size()) return kEvaluate;
+  if (dc >= (BeersInt)localdom.col_lower_.size()) return kEvaluate;
   if (localdom.col_upper_[dc] <= feastol) return kRuledOutTight;
   const double dual = std::max(localdom.col_lower_[dc],
                                std::min(sol[dc], localdom.col_upper_[dc]));
@@ -187,18 +187,18 @@ static DualSideVerdict dualSideRulesOut(const HighsLp& model, HighsInt i,
 
 // The pin of pair i: its primal member at the reference bound (the
 // primal-tight child of pair branching).
-static HighsDomainChange primalPin(const HighsLp& model, HighsInt i) {
+static BeersDomainChange primalPin(const BeersLp& model, BeersInt i) {
   const auto& pairs = model.bilevel_.pairs;
-  if (i < (HighsInt)pairs.size()) {
+  if (i < (BeersInt)pairs.size()) {
     const auto& p = pairs[i];
-    return HighsDomainChange(
+    return BeersDomainChange(
         p.bound_val, p.first,
-        p.at_upper ? HighsBoundType::kLower : HighsBoundType::kUpper);
+        p.at_upper ? BeersBoundType::kLower : BeersBoundType::kUpper);
   }
   const auto& p = model.bilevel_.row_pairs[i - pairs.size()];
-  return HighsDomainChange(
+  return BeersDomainChange(
       p.bound_val, p.first,
-      p.at_upper ? HighsBoundType::kLower : HighsBoundType::kUpper,
+      p.at_upper ? BeersBoundType::kLower : BeersBoundType::kUpper,
       /*isRow=*/true);
 }
 
@@ -206,8 +206,8 @@ static HighsDomainChange primalPin(const HighsLp& model, HighsInt i) {
 // marks only when the node with domain-change stack `stack` descends from
 // the node that set them (its stack extends theirs) and clears them
 // otherwise; returns whether it descends.
-static bool survivorPrepare(LambdaProbeWorker& worker, HighsInt np,
-                            const std::vector<HighsDomainChange>& stack) {
+static bool survivorPrepare(LambdaProbeWorker& worker, BeersInt np,
+                            const std::vector<BeersDomainChange>& stack) {
   if (worker.surv_mark.size() != (size_t)np) {
     worker.surv_mark.assign(np, 0);
     worker.surv_marked.clear();
@@ -218,8 +218,8 @@ static bool survivorPrepare(LambdaProbeWorker& worker, HighsInt np,
       stack.size() >= worker.surv_stack.size()) {
     desc = true;
     for (size_t q = 0; q < worker.surv_stack.size(); ++q) {
-      const HighsDomainChange& a = worker.surv_stack[q];
-      const HighsDomainChange& b = stack[q];
+      const BeersDomainChange& a = worker.surv_stack[q];
+      const BeersDomainChange& b = stack[q];
       if (a.column != b.column || a.boundval != b.boundval ||
           a.boundtype != b.boundtype || a.isRow != b.isRow) {
         desc = false;
@@ -228,7 +228,7 @@ static bool survivorPrepare(LambdaProbeWorker& worker, HighsInt np,
     }
   }
   if (!desc) {
-    for (HighsInt i : worker.surv_marked) worker.surv_mark[i] = 0;
+    for (BeersInt i : worker.surv_marked) worker.surv_mark[i] = 0;
     worker.surv_marked.clear();
   }
   return desc;
@@ -246,9 +246,9 @@ static bool survivorsCostly(const LambdaProbeWorker& worker) {
 // the node's probes left the domain infeasible (then no mark survives).
 static void survivorCommit(
     LambdaProbeWorker& worker,
-    const std::vector<std::pair<HighsInt, uint8_t>>& next,
-    const std::vector<HighsDomainChange>& stack, bool infeasible) {
-  for (HighsInt i : worker.surv_marked) worker.surv_mark[i] = 0;
+    const std::vector<std::pair<BeersInt, uint8_t>>& next,
+    const std::vector<BeersDomainChange>& stack, bool infeasible) {
+  for (BeersInt i : worker.surv_marked) worker.surv_mark[i] = 0;
   worker.surv_marked.clear();
   if (infeasible) return;
   for (const auto& e : next) {
@@ -258,9 +258,9 @@ static void survivorCommit(
   worker.surv_stack.assign(stack.begin(), stack.end());
 }
 
-HighsInt lambdaProbeNode(HighsMipSolverData& md, LambdaProbeWorker& worker,
-                         HighsDomain& localdom, const std::vector<double>& sol,
-                         HighsInt node_pos) {
+BeersInt lambdaProbeNode(BeersMipSolverData& md, LambdaProbeWorker& worker,
+                         BeersDomain& localdom, const std::vector<double>& sol,
+                         BeersInt node_pos) {
   const LambdaProbe& probe = md.lambda_probe_;
   if (worker.generation != probe.generation) {
     worker = LambdaProbeWorker();
@@ -275,8 +275,8 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, LambdaProbeWorker& worker,
   // matter only; pins are sound either way).
   const auto& stack = localdom.getDomainChangeStack();
   if (worker.last_pos == node_pos && node_pos > 0 &&
-      node_pos <= (HighsInt)stack.size()) {
-    const HighsDomainChange& c = stack[node_pos - 1];
+      node_pos <= (BeersInt)stack.size()) {
+    const BeersDomainChange& c = stack[node_pos - 1];
     if (c.column == worker.last_chg.column &&
         c.boundval == worker.last_chg.boundval &&
         c.boundtype == worker.last_chg.boundtype &&
@@ -326,22 +326,22 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, LambdaProbeWorker& worker,
   }
 
   const double feastol = md.feastol;
-  const HighsLp& model = *md.mipsolver.model_;
-  const HighsInt np = md.numComplementarityPairs();
-  std::vector<std::pair<HighsInt, HighsInt>> cand;  // (pair, dual column)
+  const BeersLp& model = *md.mipsolver.model_;
+  const BeersInt np = md.numComplementarityPairs();
+  std::vector<std::pair<BeersInt, BeersInt>> cand;  // (pair, dual column)
   // A node whose domain is the last scan's plus later (tightening)
   // stack entries skips the pairs that scan ruled out by a tightness rule:
   // they are ruled out here again, so the candidates and their order are
   // those of the full scan.
   const bool scan_open = worker.open_pairs_valid &&
                          localdom.stackWatchIntact();
-  const HighsInt nscan =
-      scan_open ? (HighsInt)worker.open_pairs.size() : np;
+  const BeersInt nscan =
+      scan_open ? (BeersInt)worker.open_pairs.size() : np;
   int64_t prefiltered = np - nscan;
-  HighsInt nopen = 0;
+  BeersInt nopen = 0;
   if (!scan_open) worker.open_pairs.clear();
-  for (HighsInt k = 0; k < nscan; ++k) {
-    const HighsInt i = scan_open ? worker.open_pairs[k] : k;
+  for (BeersInt k = 0; k < nscan; ++k) {
+    const BeersInt i = scan_open ? worker.open_pairs[k] : k;
     const DualSideVerdict v =
         dualSideRulesOut(model, i, sol, localdom, feastol);
     if (v != kRuledOutTight) {
@@ -364,11 +364,11 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, LambdaProbeWorker& worker,
     // the LP violates are worth a probe.
     if (std::fabs(pv.dual) <= feastol) continue;
     if (pv.is_row) {
-      if (pv.row_boundtype == HighsBoundType::kLower
+      if (pv.row_boundtype == BeersBoundType::kLower
               ? pv.row_boundval <= localdom.row_lower_[pv.row]
               : pv.row_boundval >= localdom.row_upper_[pv.row])
         continue;
-    } else if (pv.col_boundtype == HighsBoundType::kUpper
+    } else if (pv.col_boundtype == BeersBoundType::kUpper
                    ? localdom.col_upper_[pv.primal_col] <= pv.col_boundval
                    : localdom.col_lower_[pv.primal_col] >= pv.col_boundval) {
       continue;
@@ -416,8 +416,8 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, LambdaProbeWorker& worker,
   };
   // Tentatively apply chg, propagate, undo; true when the propagation proved
   // the domain infeasible.
-  auto refuted = [&](const HighsDomainChange& chg) {
-    localdom.changeBound(chg, HighsDomain::Reason::branching());
+  auto refuted = [&](const BeersDomainChange& chg) {
+    localdom.changeBound(chg, BeersDomain::Reason::branching());
     if (!localdom.infeasible()) localdom.propagate();
     if (!localdom.infeasible() && deepNow()) {
       // continue the same propagation to its fixpoint
@@ -451,12 +451,12 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, LambdaProbeWorker& worker,
   // last probe.  Pinning inside the loop barely changed a later verdict
   // (nodes 0.998 over 36 dev-set runs), and every later probe propagated
   // the pin and backtracked its consequences.
-  std::vector<HighsInt> topin;
+  std::vector<BeersInt> topin;
   localdom.setPropagateRoundLimit(1);
   const bool desc = survivorPrepare(worker, np, stack);
   const bool costly = survivorsCostly(worker);
   // The survivor marks for the descendants of this node.
-  std::vector<std::pair<HighsInt, uint8_t>> next;
+  std::vector<std::pair<BeersInt, uint8_t>> next;
   for (const auto& c : cand) {
     const double ew0 = explore_work;
     const uint8_t mark = desc ? worker.surv_mark[c.first] : 0;
@@ -472,7 +472,7 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, LambdaProbeWorker& worker,
       next.emplace_back(c.first, uint8_t(mark + 1));
       continue;
     }
-    const HighsInt dc = c.second;
+    const BeersInt dc = c.second;
     // Tier 1 first: lambda_i <= 0 already crosses a row of lambda_i's own
     // column at the current activities -- the infeasibility the bound change
     // itself would flag, read without making it.
@@ -482,7 +482,7 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, LambdaProbeWorker& worker,
     } else {
       if (stats) stats->shallow.fetch_add(1, std::memory_order_relaxed);
       const bool ref =
-          refuted(HighsDomainChange(0.0, dc, HighsBoundType::kUpper));
+          refuted(BeersDomainChange(0.0, dc, BeersBoundType::kUpper));
       if (ref) {
         ++tr_ref;
         if (stats) stats->refuted.fetch_add(1, std::memory_order_relaxed);
@@ -495,19 +495,19 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, LambdaProbeWorker& worker,
   }
   localdom.setPropagateRoundLimit(-1);
 
-  HighsInt nfix = 0;
-  for (HighsInt i : topin) {
+  BeersInt nfix = 0;
+  for (BeersInt i : topin) {
     if (localdom.infeasible()) break;
     // only a pin that tightens the local domain counts
-    const HighsDomainChange chg = primalPin(model, i);
-    const bool lower = chg.boundtype == HighsBoundType::kLower;
+    const BeersDomainChange chg = primalPin(model, i);
+    const bool lower = chg.boundtype == BeersBoundType::kLower;
     const double cur = lower ? (chg.isRow ? localdom.row_lower_[chg.column]
                                           : localdom.col_lower_[chg.column])
                              : (chg.isRow ? localdom.row_upper_[chg.column]
                                           : localdom.col_upper_[chg.column]);
     if (lower ? chg.boundval <= cur + feastol : chg.boundval >= cur - feastol)
       continue;
-    localdom.changeBound(chg, HighsDomain::Reason::unspecified());
+    localdom.changeBound(chg, BeersDomain::Reason::unspecified());
     ++nfix;
   }
 
@@ -519,7 +519,7 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, LambdaProbeWorker& worker,
       LambdaProbeWorker::kYieldDecay * worker.pin_n + (double)nfix;
 
   if (nfix == 0 && !localdom.infeasible()) {
-    worker.last_pos = (HighsInt)stack.size();
+    worker.last_pos = (BeersInt)stack.size();
     if (!stack.empty()) worker.last_chg = stack.back();
   } else {
     worker.last_pos = -1;
@@ -546,7 +546,7 @@ HighsInt lambdaProbeNode(HighsMipSolverData& md, LambdaProbeWorker& worker,
     stats->scan_work.fetch_add(np, std::memory_order_relaxed);
     stats->mix((uint64_t)cand.size());
     stats->mix((uint64_t)(localdom.getScanWork() - w0));
-    for (HighsInt i : topin) stats->mix((uint64_t)i);
+    for (BeersInt i : topin) stats->mix((uint64_t)i);
     stats->mix((uint64_t)nfix);
   }
   return nfix;

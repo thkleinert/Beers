@@ -2,7 +2,7 @@
 
 > HISTORICAL NOTE (2026-09): the `bilevel_.product` channel and everything
 > that consumed it (`remapProductTriples`, `propagateProductTriples`,
-> `HighsProductMcCormickCuts`, the `beers_remap_live_product` mutation oracle)
+> `BeersProductMcCormickCuts`, the `beers_remap_live_product` mutation oracle)
 > was DELETED with the model-resident z machinery. The contract itself, and
 > the lessons below, still govern every surviving publisher.
 
@@ -31,8 +31,8 @@ option path — could break it again.
 
 | publisher | flag | remap | presolve | consumer-side guard |
 |---|---|---|---|---|
-| `bilevel_.sd_capbound` | `bilevel_sd_capacity_bounds` | `HighsMipSolverData::remapCapBoundLinks()` | **ON** | `published_num_col` width check + `submip` refusal |
-| `bilevel_.product` (deleted) | the product propagator switch / auto-SD mode 3 | `HighsMipSolverData::remapProductTriples()` | **ON** | `published_num_col` width check (both consumers) |
+| `bilevel_.sd_capbound` | `bilevel_sd_capacity_bounds` | `BeersMipSolverData::remapCapBoundLinks()` | **ON** | `published_num_col` width check + `submip` refusal |
+| `bilevel_.product` (deleted) | the product propagator switch / auto-SD mode 3 | `BeersMipSolverData::remapProductTriples()` | **ON** | `published_num_col` width check (both consumers) |
 | `bilevel_.sd_template` mapped column-list | `setup_sd_aggregate_root_template` (`-R`, the only producer since 2026-09) | `remapSdTemplate()` affine transform | **ON** | reads the solving model only |
 | ~~`bilevel_.sd_template` row-carried~~ | ~~lazy-SD mode 3~~ | was maintained inside presolve (protected carrier rows) | **DELETED** | producer deleted 2026-09, the channel itself 2026-10: `base_row`, `base_shift`, `expr_row`, the carrier protection, the in-place remap, the scale exemption and `sdCarrierShift` are gone |
 
@@ -41,19 +41,19 @@ remapped — see the audit below.
 
 ## The contract for new publishers
 
-1. **Publish into `HighsLp::bilevel_`**, not as a loose `HighsLp` field. See the
-   comment block above `BilevelAnnotations` in `beers/forked/lp_data/HighsLp.h`.
+1. **Publish into `BeersLp::bilevel_`**, not as a loose `BeersLp` field. See the
+   comment block above `BilevelAnnotations` in `beers/forked/lp_data/BeersLp.h`.
    The migration is complete: the pairs, the row pairs and the SD template sit
    there as `bilevel_.pairs`, `bilevel_.row_pairs` and `bilevel_.sd_template`
    (history at the end of this file).
 
    Publishing into `bilevel_` also buys the sub-MIP fix for free:
-   `HighsLpRelaxation::loadModel()` clears `bilevel_` wholesale, so annotations
+   `BeersLpRelaxation::loadModel()` clears `bilevel_` wholesale, so annotations
    cannot ride into a sub-MIP — whose incumbent is only a *local* bound — or
    into `presolvedModel` at a restart.
 
 2. **Write a remap** next to `remapCapBoundLinks()` /
-   `remapProductTriples()` in `beers/forked/mip/HighsMipSolverData.cpp`, and call it
+   `remapProductTriples()` in `beers/forked/mip/BeersMipSolverData.cpp`, and call it
    from `runMipPresolve()`. That single call site covers the root presolve,
    every restart, and the presolve-only path.
    * Map **always from `orig_model_`**, never from `presolvedModel`.
@@ -125,8 +125,8 @@ remapped — see the audit below.
 ### `product_triples_` → `bilevel_.product`
 
 The original table said "no consumer-side guard". That was **wrong**: both
-consumers (`HighsDomain::propagateProductTriples` and
-`HighsProductMcCormickCuts::separateLpSolution`) guarded with
+consumers (`BeersDomain::propagateProductTriples` and
+`BeersProductMcCormickCuts::separateLpSolution`) guarded with
 `model_ != orig_model_`. That guard is over-conservative rather than unsound —
 it refuses every presolved model — so the feature was fail-safe, not
 wrong-answer-prone. The real hole was elsewhere: `loadModel()` cleared
@@ -188,7 +188,7 @@ configuration worth shipping. Deleted, along with `sd_template_legacy_installed_
 The `presolve_transform` flag, which every template set from then on, was
 removed later: every template is remapped.
 
-Its consumer-side fallback in `HighsSdProjectedCuts` went with it, and that was
+Its consumer-side fallback in `BeersSdProjectedCuts` went with it, and that was
 the genuinely unsound half: it read the template from `orig_model_` whenever the
 solving model's copy was empty, admitted by a `num_col` **equality** check. Equal
 width does not imply an identity mapping — presolve can complement or rescale a
@@ -219,24 +219,24 @@ Commit `1dbcac2b3` closed the immediate exposure while the branch still existed:
   option string (a route removed 2026-09-11), so `presolve=on` there silently
   re-enabled presolve with raw indices live. Moot now — nothing forces presolve off, and nothing is re-asserted after
   the experiment hook.
-* `HighsLpRelaxation::loadModel()` copies `*mipsolver.model_` wholesale and
+* `BeersLpRelaxation::loadModel()` copies `*mipsolver.model_` wholesale and
   cleared only `integrality_` and the complementarity pairs, so `bilevel_` leaked
   into sub-MIPs and into `presolvedModel` at restart. It now clears `bilevel_`
   too — which is what makes `bilevel_` the safe home for new annotations.
-* `HighsLp::clear()` did not clear `bilevel_`. Fixed.
+* `BeersLp::clear()` did not clear `bilevel_`. Fixed.
 
 ## Where to look
 
 * `beers/core/kkt_reformulation.h` — `run_mip()` (the branch is gone),
   `publish_capbound_links()`, `register_product_triples()`.
-* `beers/forked/mip/HighsMipSolverData.cpp` — `remapCapBoundLinks()`,
+* `beers/forked/mip/BeersMipSolverData.cpp` — `remapCapBoundLinks()`,
   `remapProductTriples()`, `remapSdTemplate()`, `remapComplementarityPairs()`,
   `seedCutPool()`, and the `runMipPresolve()` call site.
-* `beers/forked/presolve/HighsPostsolveStack.h` — `getOrigColsIndex()`,
+* `beers/forked/presolve/BeersPostsolveStack.h` — `getOrigColsIndex()`,
   `origColTransformed()`, `buildAffinePrimalMap()`.
-* `beers/mip/SdCapBoundCuts.cpp`, `beers/forked/mip/HighsDomain.cpp` —
+* `beers/mip/SdCapBoundCuts.cpp`, `beers/forked/mip/BeersDomain.cpp` —
   consumer-side guards.
-* `beers/forked/lp_data/HighsLp.h` — `BilevelAnnotations` and its index-space
+* `beers/forked/lp_data/BeersLp.h` — `BilevelAnnotations` and its index-space
   contract comment.
 
 ---
@@ -245,11 +245,11 @@ Commit `1dbcac2b3` closed the immediate exposure while the branch still existed:
 
 # presolve_raw_index_contract narrative moved from core lp_data source comments
 
-## Bilevel annotations struct: migration history (from beers/forked/lp_data/HighsLp.h, BilevelAnnotations)
+## Bilevel annotations struct: migration history (from beers/forked/lp_data/BeersLp.h, BilevelAnnotations)
 
 The migration into the bilevel annotations struct is COMPLETE.
 complementarity_pairs_, complementarity_row_pairs_, product_triples_ and
-sd_template_ all used to sit loose on HighsLp, accreted one field per feature
+sd_template_ all used to sit loose on BeersLp, accreted one field per feature
 -- each with its own index-space contract, its own (or missing) presolve-remap
 story, and its own set of places needing to be kept in sync.  That divergence
 is exactly what produced the silent bugs the struct exists to prevent: a
@@ -257,7 +257,7 @@ scalar a remap forgot to copy, and annotations riding into a sub-MIP because
 one clear site listed three names out of four.  They are now `pairs`,
 `row_pairs`, `product` and `sd_template`.
 
-## product mapped_generation: why the diagnostic field exists (from beers/forked/lp_data/HighsLp.h, HighsProductTripleData)
+## product mapped_generation: why the diagnostic field exists (from beers/forked/lp_data/BeersLp.h, BeersProductTripleData)
 
 Unlike sd_capbound's identically-named field, no consumer gates on the product
 links' mapped_generation, because neither product-link consumer caches
@@ -267,7 +267,7 @@ reports gen 2), which is how the restart path was verified at all.  It is not
 a guard: published_num_col is the guard.
 # Presolve / raw-index contract — notes on the MIP-layer code
 
-## Why loadModel clears bilevel annotations, and the SD-template measurement (from HighsLpRelaxation.cpp, loadModel)
+## Why loadModel clears bilevel annotations, and the SD-template measurement (from BeersLpRelaxation.cpp, loadModel)
 
 Bilevel annotations are indexed against the model that published them. The
 loadModel copy feeds sub-MIPs and the restart presolve, whose column spaces
@@ -277,13 +277,13 @@ presolved-space copies from orig_model_ in runMipPresolve, and a sub-MIP
 must not use them at all (its incumbent is only a LOCAL bound).
 
 This includes the SD template. It DID ride into sub-MIPs before it moved
-into bilevel_ (as a loose HighsLp field nothing here cleared), so that was
+into bilevel_ (as a loose BeersLp field nothing here cleared), so that was
 preserved through the migration rather than dropped silently -- and then
 measured. No path was found on which the template and sub-MIPs coexist:
 
 * A template exists only on the lazy-SD path, which registers
   complementarity pairs -- and complementarityPresent() disables EVERY
-  primal heuristic wholesale (HighsPrimalHeuristics.cpp), which is where
+  primal heuristic wholesale (BeersPrimalHeuristics.cpp), which is where
   sub-MIPs come from. Measured: max sub-MIP depth 0, and 0 sub-MIP separator
   calls across clique / xuLarge / general / 2AP05.
 * Sub-MIPs do run on a model with the exact strong-duality rows (the stock
@@ -307,7 +307,7 @@ separate SD cuts is weaker, never wrong. And the submip_calls / submip_cuts
 counters added alongside make the case detectable rather than silent, which
 is why they stay.
 
-## The obj_ratio omission (from HighsMipSolverData.cpp, remapCapBoundLinks)
+## The obj_ratio omission (from BeersMipSolverData.cpp, remapCapBoundLinks)
 
 remapCapBoundLinks originally named the carried fields one by one, which
 silently dropped obj_ratio when that field was added later: the remap kept

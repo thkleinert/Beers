@@ -2,47 +2,47 @@
 +++ b/highs/lp_data/HighsLpSolverObject.h
 @@ -13,19 +13,21 @@
  
- #include "lp_data/HighsInfo.h"
- #include "lp_data/HighsOptions.h"
+ #include "lp_data/BeersInfo.h"
+ #include "lp_data/BeersOptions.h"
 +#include "lp_data/BeersSimplexSolver.h"
  #include "simplex/HEkk.h"
  
- class HighsLpSolverObject {
+ class BeersLpSolverObject {
   public:
-   HighsLpSolverObject(HighsLp& lp, HighsBasis& basis, HighsSolution& solution,
-                       HighsInfo& highs_info, HEkk& ekk_instance,
--                      HighsCallback& callback, HighsOptions& options,
--                      HighsTimer& timer)
-+                      BeersSimplexSolver& simplex, HighsCallback& callback,
-+                      HighsOptions& options, HighsTimer& timer)
+   BeersLpSolverObject(BeersLp& lp, BeersBasis& basis, BeersSolution& solution,
+                       BeersInfo& beers_info, HEkk& ekk_instance,
+-                      BeersCallback& callback, BeersOptions& options,
+-                      BeersTimer& timer)
++                      BeersSimplexSolver& simplex, BeersCallback& callback,
++                      BeersOptions& options, BeersTimer& timer)
        : lp_(lp),
          basis_(basis),
          solution_(solution),
-         highs_info_(highs_info),
+         beers_info_(beers_info),
          ekk_instance_(ekk_instance),
 +        simplex_(simplex),
          callback_(callback),
          options_(options),
          timer_(timer) {}
 @@ -34,12 +36,21 @@
-   HighsBasis& basis_;
-   HighsSolution& solution_;
-   HighsInfo& highs_info_;
+   BeersBasis& basis_;
+   BeersSolution& solution_;
+   BeersInfo& beers_info_;
 +  // The built-in simplex's instance; solves reach it only through
 +  // simplex_
    HEkk& ekk_instance_;
 +  // The object's simplex solver: every simplex solve goes through it
 +  BeersSimplexSolver& simplex_;
-   HighsCallback& callback_;
-   HighsOptions& options_;
-   HighsTimer& timer_;
-   HighsProfiling* profiling_ = nullptr;
-   HighsModelStatus model_status_ = HighsModelStatus::kNotset;
-+  // What the object's simplex solve is for (Highs::callSolveLp)
+   BeersCallback& callback_;
+   BeersOptions& options_;
+   BeersTimer& timer_;
+   BeersProfiling* profiling_ = nullptr;
+   BeersModelStatus model_status_ = BeersModelStatus::kNotset;
++  // What the object's simplex solve is for (Beers::callSolveLp)
 +  BeersSimplexSolveKind simplex_solve_kind_ = BeersSimplexSolveKind::kIncumbent;
-+  // Highs::setIpmBasisCleanup: false leaves an unwelcome interior point
++  // Beers::setIpmBasisCleanup: false leaves an unwelcome interior point
 +  // status without the simplex clean-up.
 +  bool ipm_basis_cleanup_ = true;
-   void setProfiling(HighsProfiling* profiling) {
+   void setProfiling(BeersProfiling* profiling) {
      assert(profiling);
      profiling_ = profiling;

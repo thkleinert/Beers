@@ -1,4 +1,4 @@
-// The object's warm re-solve entry (Highs::resolve) under the built-in
+// The object's warm re-solve entry (Beers::resolve) under the built-in
 // simplex: an edit / re-solve sequence gives exactly what run() or
 // optimizeLp() give on a twin object, field by field, including the
 // work clocks, and the request's own limits do not reach the built-in;
@@ -10,21 +10,21 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "catch.hpp"
-#include "lp_data/HighsSimplex.h"
-#include "parallel/HighsParallel.h"
+#include "lp_data/BuiltinSimplex.h"
+#include "parallel/BeersParallel.h"
 
 namespace {
 
-void requireSameState(const Highs& reference, const Highs& candidate,
-                      HighsStatus reference_call, HighsStatus candidate_call,
+void requireSameState(const Beers& reference, const Beers& candidate,
+                      BeersStatus reference_call, BeersStatus candidate_call,
                       const std::string& step) {
   INFO("step " << step);
   REQUIRE(reference_call == candidate_call);
   REQUIRE(reference.getModelStatus() == candidate.getModelStatus());
-  const HighsInfo& a = reference.getInfo();
-  const HighsInfo& b = candidate.getInfo();
+  const BeersInfo& a = reference.getInfo();
+  const BeersInfo& b = candidate.getInfo();
   REQUIRE(a.valid == b.valid);
   REQUIRE(a.simplex_iteration_count == b.simplex_iteration_count);
   REQUIRE(a.ipm_iteration_count == b.ipm_iteration_count);
@@ -67,16 +67,16 @@ void requireSameState(const Highs& reference, const Highs& candidate,
           b.num_complementarity_violations);
   REQUIRE(a.max_complementarity_violation == b.max_complementarity_violation);
   REQUIRE(a.primal_dual_objective_error == b.primal_dual_objective_error);
-  const HighsSolution& x = reference.getSolution();
-  const HighsSolution& y = candidate.getSolution();
+  const BeersSolution& x = reference.getSolution();
+  const BeersSolution& y = candidate.getSolution();
   REQUIRE(x.value_valid == y.value_valid);
   REQUIRE(x.dual_valid == y.dual_valid);
   REQUIRE(x.col_value == y.col_value);
   REQUIRE(x.row_value == y.row_value);
   REQUIRE(x.col_dual == y.col_dual);
   REQUIRE(x.row_dual == y.row_dual);
-  const HighsBasis& p = reference.getBasis();
-  const HighsBasis& q = candidate.getBasis();
+  const BeersBasis& p = reference.getBasis();
+  const BeersBasis& q = candidate.getBasis();
   REQUIRE(p.valid == q.valid);
   REQUIRE(p.alien == q.alien);
   REQUIRE(p.useful == q.useful);
@@ -96,11 +96,11 @@ void requireSameState(const Highs& reference, const Highs& candidate,
 // Both objects get every edit; reference solves through the entry the
 // request names, candidate through resolve(request).
 struct Twin {
-  Highs reference;
-  Highs candidate;
+  Beers reference;
+  Beers candidate;
   BeersSimplexRequest request;
-  HighsProfiling reference_profiling;
-  HighsProfiling candidate_profiling;
+  BeersProfiling reference_profiling;
+  BeersProfiling candidate_profiling;
 
   template <typename Edit>
   void both(Edit edit) {
@@ -108,16 +108,16 @@ struct Twin {
     edit(candidate);
   }
 
-  const HighsSimplex& builtin() const {
-    return dynamic_cast<const HighsSimplex&>(candidate.simplexSolver());
+  const BuiltinSimplex& builtin() const {
+    return dynamic_cast<const BuiltinSimplex&>(candidate.simplexSolver());
   }
 
   void solve(const std::string& step) {
     const int64_t resolves = builtin().resolveCount();
-    const HighsStatus reference_call =
+    const BeersStatus reference_call =
         request.entry == BeersSimplexEntry::kRun ? reference.run()
                                                  : reference.optimizeLp();
-    const HighsStatus candidate_call = candidate.resolve(request);
+    const BeersStatus candidate_call = candidate.resolve(request);
     requireSameState(reference, candidate, reference_call, candidate_call,
                      step);
     INFO("step " << step);
@@ -127,10 +127,10 @@ struct Twin {
     REQUIRE(builtin().lastRequest().entry == request.entry);
     REQUIRE(builtin().lastRequest().hints == request.hints);
     // Completed: never looser than the caller's value or the option
-    const HighsOptions& options = candidate.getOptions();
+    const BeersOptions& options = candidate.getOptions();
     REQUIRE(builtin().lastRequest().iteration_limit <=
             request.iteration_limit);
-    if (options.simplex_iteration_limit < kHighsIInf)
+    if (options.simplex_iteration_limit < kBeersIInf)
       REQUIRE(builtin().lastRequest().iteration_limit <=
               int64_t{options.simplex_iteration_limit});
     REQUIRE(builtin().lastRequest().objective_cutoff <=
@@ -142,7 +142,7 @@ struct Twin {
 };
 
 // Halve column j's range towards its current value, or fix it at a bound
-void tighten(Highs& h, const HighsInt j) {
+void tighten(Beers& h, const BeersInt j) {
   const double lo = h.getLp().col_lower_[j];
   const double up = h.getLp().col_upper_[j];
   const double x =
@@ -165,10 +165,10 @@ void runSequence(const std::string& model, const BeersSimplexEntry entry,
   INFO("model " << model << ", entry " << int(entry) << ", request limits "
                 << request_limits);
   // The twins run with threads = 1, which run() refuses on a task
-  // scheduler of another width (Highs::initializeMultiThreading); the
+  // scheduler of another width (Beers::initializeMultiThreading); the
   // scheduler is the process's, and a case before, or the optimizeLp()
   // sequence below, may have left a wider one
-  Highs::resetGlobalScheduler(true);
+  Beers::resetGlobalScheduler(true);
   Twin twin;
   twin.request.entry = entry;
   if (request_limits) {
@@ -176,79 +176,79 @@ void runSequence(const std::string& model, const BeersSimplexEntry entry,
     // built-in takes its limits from the options only
     twin.request.iteration_limit = 1;
     twin.request.time_limit = 0;
-    twin.request.objective_cutoff = -kHighsInf;
+    twin.request.objective_cutoff = -kBeersInf;
     twin.request.hints = ~0u;
   }
   const std::string file =
       std::string(BEERS_CHECK_LP_DIR) + "/" + model + ".mps";
-  twin.both([&](Highs& h) {
+  twin.both([&](Beers& h) {
     h.setOptionValue("output_flag", false);
     h.setOptionValue("presolve", "off");
     h.setOptionValue("threads", 1);
     h.setOptionValue("solver", "simplex");
-    REQUIRE(h.readModel(file) != HighsStatus::kError);
+    REQUIRE(h.readModel(file) != BeersStatus::kError);
   });
   if (entry == BeersSimplexEntry::kOptimizeLp) {
     // optimizeLp() needs the caller's task scheduler and profiling
-    highs::parallel::initialize_scheduler();
+    beers::parallel::initialize_scheduler();
     twin.reference.initializeSingleThreadedProfiling(
         &twin.reference_profiling);
     twin.candidate.initializeSingleThreadedProfiling(
         &twin.candidate_profiling);
   }
   twin.solve("cold");
-  const HighsInt n = twin.reference.getLp().num_col_;
+  const BeersInt n = twin.reference.getLp().num_col_;
   for (int k = 1; k <= 4; ++k) {
-    const HighsInt j = HighsInt((37 * k) % n);
-    twin.both([&](Highs& h) { tighten(h, j); });
+    const BeersInt j = BeersInt((37 * k) % n);
+    twin.both([&](Beers& h) { tighten(h, j); });
     twin.solve("bound " + std::to_string(k));
   }
-  twin.both([&](Highs& h) {
+  twin.both([&](Beers& h) {
     h.setOptionValue("objective_bound",
                      h.getInfo().objective_function_value + 1e-7);
-    tighten(h, HighsInt((29 * n) / 31 % n));
+    tighten(h, BeersInt((29 * n) / 31 % n));
   });
   twin.solve("cutoff");
   {
     // The cutoff is set only as an option, yet the completed request
     // carries it (or the tighter one of the request)
     const double bound = twin.candidate.getOptions().objective_bound;
-    REQUIRE(bound < kHighsInf);
+    REQUIRE(bound < kBeersInf);
     REQUIRE(twin.builtin().lastRequest().objective_cutoff ==
             std::min(bound, twin.request.objective_cutoff));
   }
-  twin.both([&](Highs& h) { h.setOptionValue("objective_bound", kHighsInf); });
+  twin.both([&](Beers& h) { h.setOptionValue("objective_bound", kBeersInf); });
   twin.solve("uncut");
   twin.both(
-      [&](Highs& h) { h.changeColCost(0, h.getLp().col_cost_[0] + 1.0); });
+      [&](Beers& h) { h.changeColCost(0, h.getLp().col_cost_[0] + 1.0); });
   twin.solve("cost");
-  twin.both([&](Highs& h) {
-    const HighsInt len = n < 5 ? n : 5;
-    std::vector<HighsInt> index(len);
+  twin.both([&](Beers& h) {
+    const BeersInt len = n < 5 ? n : 5;
+    std::vector<BeersInt> index(len);
     std::vector<double> value(len, 1.0);
     double activity = 0;
-    for (HighsInt c = 0; c < len; ++c) {
+    for (BeersInt c = 0; c < len; ++c) {
       index[c] = c;
       activity += h.getSolution().col_value[c];
     }
-    h.addRow(-kHighsInf, activity - 1e-3 * std::fabs(activity) - 1e-3, len,
+    h.addRow(-kBeersInf, activity - 1e-3 * std::fabs(activity) - 1e-3, len,
              index.data(), value.data());
   });
   twin.solve("add row");
-  twin.both([&](Highs& h) {
-    const HighsBasis basis = h.getBasis();
-    const HighsInt j = HighsInt((11 * n) / 13 % n);
+  twin.both([&](Beers& h) {
+    const BeersBasis basis = h.getBasis();
+    const BeersInt j = BeersInt((11 * n) / 13 % n);
     h.changeColBounds(j, h.getLp().col_lower_[j] - 1.0,
                       h.getLp().col_upper_[j]);
     h.setBasis(basis);
   });
   twin.solve("set basis");
-  twin.both([&](Highs& h) {
+  twin.both([&](Beers& h) {
     h.setOptionValue("simplex_strategy", kSimplexStrategyPrimal);
     h.changeColCost(0, h.getLp().col_cost_[0] - 1.0);
   });
   twin.solve("primal");
-  twin.both([&](Highs& h) {
+  twin.both([&](Beers& h) {
     h.setOptionValue("simplex_strategy", kSimplexStrategyDual);
     h.setOptionValue("simplex_iteration_limit", 3);
     h.deleteRows(h.getLp().num_row_ - 1, h.getLp().num_row_ - 1);
@@ -256,33 +256,33 @@ void runSequence(const std::string& model, const BeersSimplexEntry entry,
   twin.solve("delete row, iteration limit");
   REQUIRE(twin.builtin().lastRequest().iteration_limit ==
           std::min<int64_t>(3, twin.request.iteration_limit));
-  twin.both([&](Highs& h) {
-    h.setOptionValue("simplex_iteration_limit", kHighsIInf);
+  twin.both([&](Beers& h) {
+    h.setOptionValue("simplex_iteration_limit", kBeersIInf);
     h.clearSolver();
   });
   twin.solve("cold again");
   // A presolved solve: no basis, presolve on
-  twin.both([&](Highs& h) {
+  twin.both([&](Beers& h) {
     h.setOptionValue("presolve", "on");
     h.clearSolver();
   });
   twin.solve("presolve");
-  twin.both([&](Highs& h) { h.setOptionValue("presolve", "off"); });
+  twin.both([&](Beers& h) { h.setOptionValue("presolve", "off"); });
   // A time limit hit at once: the run time is past it
-  twin.both([&](Highs& h) {
+  twin.both([&](Beers& h) {
     h.setOptionValue("time_limit", 1e-9);
     h.clearSolver();
   });
   twin.solve("time limit");
-  REQUIRE(twin.reference.getModelStatus() == HighsModelStatus::kTimeLimit);
+  REQUIRE(twin.reference.getModelStatus() == BeersModelStatus::kTimeLimit);
   REQUIRE(twin.builtin().lastRequest().time_limit == 0);
-  twin.both([&](Highs& h) { h.setOptionValue("time_limit", kHighsInf); });
+  twin.both([&](Beers& h) { h.setOptionValue("time_limit", kBeersInf); });
   // An interrupt by the user's simplex interrupt callback after two
   // iterations of a cold solve
-  twin.both([&](Highs& h) {
+  twin.both([&](Beers& h) {
     h.setCallback(
         [](int callback_type, const std::string&,
-           const HighsCallbackOutput* data_out, HighsCallbackInput* data_in,
+           const BeersCallbackOutput* data_out, BeersCallbackInput* data_in,
            void*) {
           if (callback_type == kCallbackSimplexInterrupt &&
               data_out->simplex_iteration_count >= 2)
@@ -293,8 +293,8 @@ void runSequence(const std::string& model, const BeersSimplexEntry entry,
     h.clearSolver();
   });
   twin.solve("interrupt");
-  REQUIRE(twin.reference.getModelStatus() == HighsModelStatus::kInterrupt);
-  twin.both([&](Highs& h) {
+  REQUIRE(twin.reference.getModelStatus() == BeersModelStatus::kInterrupt);
+  twin.both([&](Beers& h) {
     h.stopCallback(kCallbackSimplexInterrupt);
     h.clearSolver();
   });

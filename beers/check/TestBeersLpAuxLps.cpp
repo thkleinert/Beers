@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/core/feature_controls.h"
 #include "beers/data/aux_lp.h"
 #include "beers/check/BeersLpTestKernel.h"
@@ -26,14 +26,14 @@ void check(bool condition, const std::string& message) {
   if (!condition) throw std::runtime_error(message);
 }
 bool readCheckLp(const std::string& name, LpModel& m) {
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", false);
   if (h.readModel(std::string(BEERS_CHECK_LP_DIR) + "/" + name + ".mps") ==
-      HighsStatus::kError)
+      BeersStatus::kError)
     return false;
-  HighsLp lp = h.getLp();
+  BeersLp lp = h.getLp();
   lp.integrality_.clear();
-  return BeersObjectLp::fromHighsLp(lp, m) == LpReturn::kOk;
+  return BeersObjectLp::fromBeersLp(lp, m) == LpReturn::kOk;
 }
 bool near(double a, double b, double tolerance) {
   return std::fabs(a - b) <= tolerance * std::max(1.0, std::fabs(b));
@@ -216,7 +216,7 @@ void followerCheck() {
     if (a.status != LpStatus::kOptimal) continue;
     check(near(a.objective, b.objective, 1e-7), label + ": objective");
     // The values the check certifies give the answer's objective.
-    check(engine->highs().primalValuesValid(), label + ": values");
+    check(engine->beers().primalValuesValid(), label + ": values");
     double value = models[k].offset;
     const std::vector<double>& x = engine->colValues();
     for (LpIndex j = 0; j < models[k].num_col; ++j)
@@ -237,7 +237,7 @@ void followerCheck() {
 // keep the fixed columns and the rows.
 void userDuals() {
   using namespace beers::util;
-  Highs on;
+  Beers on;
   on.setOptionValue("output_flag", false);
   int answered = 0, solves = 0, optimal = 0;
   for (const char* name : {"afiro", "adlittle", "sctest", "e226", "israel",
@@ -245,7 +245,7 @@ void userDuals() {
     LpModel m;
     check(readCheckLp(name, m), std::string(name) + ": read");
     // The points to fix: the LP's optimum, then points moved off it.
-    Highs h;
+    Beers h;
     h.setOptionValue("output_flag", false);
     h.readModel(std::string(BEERS_CHECK_LP_DIR) + "/" + name + ".mps");
     h.run();
@@ -285,8 +285,8 @@ void userDuals() {
       const LpRouteClassCounts before = row(LpRouteClass::kUserDuals);
       for (int arm = 0; arm < 2; ++arm) {
         BeersObjectLp* lp = arm == 0 ? engine.get() : reference.get();
-        check(lp->highs().changeColsBounds(0, n - 1, lb.data(), ub.data()) ==
-                  HighsStatus::kOk,
+        check(lp->beers().changeColsBounds(0, n - 1, lb.data(), ub.data()) ==
+                  BeersStatus::kOk,
               label + ": bounds");
         LpSolveRequest request;
         request.hints = aux_lp_hints(*lp);

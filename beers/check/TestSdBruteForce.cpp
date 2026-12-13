@@ -69,7 +69,7 @@ namespace
   phi(const InstanceData& data, const std::vector<Index>& leader_cols,
       const std::vector<double>& assignment)
   {
-    Highs m;
+    Beers m;
     hgs::hgs_init(m);
     hgs::hgs_param(m, hgs::SolverIntParam::OUTPUT_FLAG, 0, false);
     ModelBuilder::lower_level(m, data);
@@ -173,7 +173,7 @@ main(int argc, char** argv)
   // Brute force: enumerate ALL 2^n binary assignments, keep the feasible
   // ones (respecting the leader's own UL budget rows, read generically off
   // the model rather than assuming a specific Phi), track the minimum phi.
-  Highs hpr_check;
+  Beers hpr_check;
   hgs::hgs_init(hpr_check);
   hgs::hgs_param(hpr_check, hgs::SolverIntParam::OUTPUT_FLAG, 0, false);
   ModelBuilder::hpr(hpr_check, data);
@@ -187,7 +187,7 @@ main(int argc, char** argv)
       // Feasibility w.r.t. the leader's OWN UL rows: fix the leader columns
       // on a fresh HPR copy and check the UL block is satisfiable (bounds
       // only touch leader columns, so any UL-row violation is immediate).
-      Highs feas;
+      Beers feas;
       hgs::hgs_init(feas);
       hgs::hgs_param(feas, hgs::SolverIntParam::OUTPUT_FLAG, 0, false);
       ModelBuilder::hpr(feas, data);

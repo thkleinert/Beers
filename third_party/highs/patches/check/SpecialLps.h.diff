@@ -2,18 +2,18 @@
 +++ b/check/SpecialLps.h
 @@ -320,16 +320,6 @@
      lp.a_matrix_.format_ = MatrixFormat::kColwise;
-     require_model_status = HighsModelStatus::kOptimal;
+     require_model_status = BeersModelStatus::kOptimal;
      optimal_objective = -2850;
 -  }
 -
--  void blendingMaxLp(HighsLp& lp, HighsModelStatus& require_model_status,
+-  void blendingMaxLp(BeersLp& lp, BeersModelStatus& require_model_status,
 -                     double& optimal_objective) {
 -    blendingLp(lp, require_model_status, optimal_objective);
 -    lp.model_name_ = "blendingMax";
--    for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++)
+-    for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++)
 -      lp.col_cost_[iCol] = -lp.col_cost_[iCol];
 -    lp.sense_ = ObjSense::kMaximize;
 -    optimal_objective = -optimal_objective;
    }
  
-   void ThreeDLp(HighsLp& lp, HighsModelStatus& require_model_status,
+   void ThreeDLp(BeersLp& lp, BeersModelStatus& require_model_status,

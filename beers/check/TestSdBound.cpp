@@ -73,7 +73,7 @@ namespace
   solve_primal(const InstanceData& data, const std::vector<Index>& leader_cols,
                const std::vector<double>& assignment)
   {
-    Highs m;
+    Beers m;
     hgs::hgs_init(m);
     hgs::hgs_param(m, hgs::SolverIntParam::OUTPUT_FLAG, 0, false);
     ModelBuilder::lower_level(m, data);
@@ -109,7 +109,7 @@ namespace
     std::map<Index, double> fixed;
     for (std::size_t k = 0; k < leader_cols.size(); ++k) fixed[leader_cols[k]] = assignment[k];
 
-    Highs m;
+    Beers m;
     hgs::hgs_init(m);
     hgs::hgs_param(m, hgs::SolverIntParam::OUTPUT_FLAG, 0, false);
     ModelBuilder::dual_lower_level(m, data, /*first_dual_var_idx=*/0);
@@ -173,7 +173,7 @@ main(int argc, char** argv)
       beers::util::InstanceLoader loader(mps, aux);
       data = loader.get_instance_data();
 
-      Highs hpr;
+      Beers hpr;
       hgs::hgs_init(hpr);
       hgs::hgs_param(hpr, hgs::SolverIntParam::OUTPUT_FLAG, 0, false);
       ModelBuilder::hpr(hpr, data);

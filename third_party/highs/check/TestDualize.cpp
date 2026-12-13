@@ -1,25 +1,25 @@
 #include "HCheckConfig.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "catch.hpp"
 
-const double inf = kHighsInf;
+const double inf = kBeersInf;
 const bool dev_run = false;
 const double double_equal_tolerance = 1e-5;
 
-void detailedOutput(Highs& highs);
-void dualizeTest(Highs& highs);
-void simpleTest(Highs& highs);
-void fixedColumnTest(Highs& highs);
-void freeColumnTest(Highs& highs);
-void colUpperBoundTest(Highs& highs);
-void rowUpperBoundTest(Highs& highs);
-void distillationTest(Highs& highs);
-HighsLp distillationLp();
-void instanceTest(Highs& highs, const std::string model_name);
+void detailedOutput(Beers& beers);
+void dualizeTest(Beers& beers);
+void simpleTest(Beers& beers);
+void fixedColumnTest(Beers& beers);
+void freeColumnTest(Beers& beers);
+void colUpperBoundTest(Beers& beers);
+void rowUpperBoundTest(Beers& beers);
+void distillationTest(Beers& beers);
+BeersLp distillationLp();
+void instanceTest(Beers& beers, const std::string model_name);
 
 TEST_CASE("Dualize", "[highs_test_dualize]") {
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
   // simpleTest(highs);
   // distillationTest(highs);
   // freeColumnTest(highs);
@@ -29,30 +29,30 @@ TEST_CASE("Dualize", "[highs_test_dualize]") {
   //  instanceTest(highs, "avgas");
   //  instanceTest(highs, "afiro");
   //  instanceTest(highs, "adlittle");
-  instanceTest(highs, "25fv47");
-  highs.resetGlobalScheduler(true);
+  instanceTest(beers, "25fv47");
+  beers.resetGlobalScheduler(true);
 }
 
-void dualizeTest(Highs& highs) {
-  const HighsInfo& info = highs.getInfo();
-  highs.setOptionValue("presolve", "off");
-  highs.setOptionValue("simplex_dualize_strategy", kHighsOptionOff);
-  highs.setBasis();
-  highs.run();
+void dualizeTest(Beers& beers) {
+  const BeersInfo& info = beers.getInfo();
+  beers.setOptionValue("presolve", "off");
+  beers.setOptionValue("simplex_dualize_strategy", kBeersOptionOff);
+  beers.setBasis();
+  beers.run();
   //  if (dev_run) highs.writeSolution("", true);
   double primal_objective = info.objective_function_value;
-  highs.setOptionValue("simplex_dualize_strategy", kHighsOptionOn);
-  highs.setBasis();
+  beers.setOptionValue("simplex_dualize_strategy", kBeersOptionOn);
+  beers.setBasis();
   //  detailedOutput(highs);
-  highs.run();
+  beers.run();
   // if (dev_run) highs.writeSolution("", true);
   double dual_objective = info.objective_function_value;
   double dl = fabs(primal_objective - dual_objective);
   REQUIRE(dl < double_equal_tolerance);
 }
 
-HighsLp distillationLp() {
-  HighsLp lp;
+BeersLp distillationLp() {
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 3;
   lp.col_cost_ = {8, 10};
@@ -67,16 +67,16 @@ HighsLp distillationLp() {
   return lp;
 }
 
-void detailedOutput(Highs& highs) {
+void detailedOutput(Beers& beers) {
   if (!dev_run) return;
-  highs.setOptionValue("output_flag", true);
-  highs.setOptionValue("log_dev_level", 1);
-  highs.setOptionValue("highs_debug_level", 2);
+  beers.setOptionValue("output_flag", true);
+  beers.setOptionValue("log_dev_level", 1);
+  beers.setOptionValue("beers_debug_level", 2);
 }
 
-void simpleTest(Highs& highs) {
-  HighsModel model;
-  HighsLp& lp = model.lp_;
+void simpleTest(Beers& beers) {
+  BeersModel model;
+  BeersLp& lp = model.lp_;
   lp.num_col_ = 2;
   lp.num_row_ = 1;
   lp.col_cost_ = {2, 1};
@@ -88,70 +88,70 @@ void simpleTest(Highs& highs) {
   lp.a_matrix_.index_ = {0, 0};
   lp.a_matrix_.value_ = {1, 1};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
-  highs.passModel(model);
-  dualizeTest(highs);
-  highs.clear();
+  beers.passModel(model);
+  dualizeTest(beers);
+  beers.clear();
 }
 
-void distillationTest(Highs& highs) {
-  HighsModel model;
+void distillationTest(Beers& beers) {
+  BeersModel model;
   model.lp_ = distillationLp();
-  highs.passModel(model);
-  dualizeTest(highs);
+  beers.passModel(model);
+  dualizeTest(beers);
 
   double x0_lower = 3;
   if (dev_run) printf("\nGive a lower bound on x0 of %g\n", x0_lower);
-  highs.changeColBounds(0, x0_lower, inf);
-  dualizeTest(highs);
+  beers.changeColBounds(0, x0_lower, inf);
+  dualizeTest(beers);
 
   double x1_upper = 0.5;
   if (dev_run) printf("\nGive an upper bound on x1 of %g\n", x1_upper);
-  highs.changeColBounds(1, -inf, x1_upper);
-  dualizeTest(highs);
+  beers.changeColBounds(1, -inf, x1_upper);
+  dualizeTest(beers);
 
-  highs.clear();
+  beers.clear();
 }
 
-void freeColumnTest(Highs& highs) {
-  HighsModel model;
-  HighsLp& lp = model.lp_;
+void freeColumnTest(Beers& beers) {
+  BeersModel model;
+  BeersLp& lp = model.lp_;
   lp = distillationLp();
   if (dev_run) printf("\nFree column 1 of distillation\n");
   lp.col_lower_[1] = -inf;
-  highs.passModel(model);
-  dualizeTest(highs);
-  highs.clear();
+  beers.passModel(model);
+  dualizeTest(beers);
+  beers.clear();
 }
 
-void fixedColumnTest(Highs& highs) {
-  HighsModel model;
-  HighsLp& lp = model.lp_;
+void fixedColumnTest(Beers& beers) {
+  BeersModel model;
+  BeersLp& lp = model.lp_;
   lp = distillationLp();
   double x0_fixed = 1;
   if (dev_run) printf("\nFix column 0 of distillation to be %g\n", x0_fixed);
   lp.col_lower_[0] = x0_fixed;
   lp.col_upper_[0] = x0_fixed;
-  highs.passModel(model);
-  dualizeTest(highs);
-  highs.clear();
+  beers.passModel(model);
+  dualizeTest(beers);
+  beers.clear();
 }
 
-void colUpperBoundTest(Highs& highs) {
-  HighsModel model;
-  HighsLp& lp = model.lp_;
+void colUpperBoundTest(Beers& beers) {
+  BeersModel model;
+  BeersLp& lp = model.lp_;
   lp = distillationLp();
   double col1_upper = 1;
   if (dev_run) printf("\nGive an upper bound on col 1 of %g\n", col1_upper);
   lp.col_upper_[1] = col1_upper;
   // Needs reduced lower bound for feasiblilty
   //  double col2_lower = 5.7; lp.col_lower_[2] = col2_lower;
-  highs.passModel(model);
-  dualizeTest(highs);
+  beers.passModel(model);
+  dualizeTest(beers);
 }
 
-void rowUpperBoundTest(Highs& highs) {
-  HighsModel model;
-  HighsLp& lp = model.lp_;
+void rowUpperBoundTest(Beers& beers) {
+  BeersModel model;
+  BeersLp& lp = model.lp_;
   lp = distillationLp();
   double row0_upper = 7.1;
   if (dev_run) printf("\nGive an upper bound on row 0 of %g\n", row0_upper);
@@ -159,14 +159,14 @@ void rowUpperBoundTest(Highs& highs) {
   // Needs reduced lower bound for feasiblilty
   double row2_lower = 5.7;
   lp.row_lower_[2] = row2_lower;
-  highs.passModel(model);
-  dualizeTest(highs);
+  beers.passModel(model);
+  dualizeTest(beers);
 }
 
-void instanceTest(Highs& highs, const std::string model_name) {
+void instanceTest(Beers& beers, const std::string model_name) {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/" + model_name + ".mps";
+      std::string(BEERS_DIR) + "/check/instances/" + model_name + ".mps";
   if (dev_run) printf("\nSolving model %s\n", model_name.c_str());
-  REQUIRE(highs.readModel(model_file) == HighsStatus::kOk);
-  dualizeTest(highs);
+  REQUIRE(beers.readModel(model_file) == BeersStatus::kOk);
+  dualizeTest(beers);
 }

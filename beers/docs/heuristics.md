@@ -191,7 +191,7 @@ The banner shows a `Root heuristics  built-in off` row.
 
 ## Coexistence
 
-`Highs::setMipHeuristicHook` on the KKT model replaces the bilevel adapter: built-in and user
+`Beers::setMipHeuristicHook` on the KKT model replaces the bilevel adapter: built-in and user
 heuristics then all go silent -- the registry is the supported path. The
 `kCallbackMipUserSolution` callback is unchanged (bypassed at the hook's call points while the
 adapter is installed). User heuristics run in both relaxations, as the built-ins do: under the
@@ -242,7 +242,7 @@ integral itself:
   heuristic; feasibility jump is off by default), whose limit checks do not call back
   (exp-1-500-5-5_0_100: 6.4 of 7.3 s of a one-node block solve in 85 sub-MIP calls), and its
   presolve runs without probing and solution enumeration. Both start with clique extraction
-  (`HPresolve::prepareProbing`, `HighsCliqueTable::extractCliques`), which checks neither the
+  (`HPresolve::prepareProbing`, `BeersCliqueTable::extractCliques`), which checks neither the
   time limit nor a work limit: on bab6_0_100 (57 120 binary leader columns) one block presolve
   sat 51 s in it, every stack sample inside `extractCliques`, and the solve ended 44 s past
   `-t`. Without it that block solve takes 2.5 s and stops at the clamp, and the run ends at
@@ -489,7 +489,7 @@ option.
   of 4.1). The clamp is now also the block MIP's LP iteration limit, the clamp over the charge
   per LP iteration (`mip_iteration_limit` in `padm_block.cpp`), so the iterations the charge
   counts are the ones the limit stops. The MIP caps each simplex solve at the iterations left,
-  as a budgeted sub-MIP does (`Highs::setMipLpIterationLimit`), and at the limit it stops instead
+  as a budgeted sub-MIP does (`Beers::setMipLpIterationLimit`), and at the limit it stops instead
   of running the interior-point recovery of an unbudgeted MIP (that recovery turned a 2.2 s
   clamped root LP of lectsched-5-obj_50_50 into 28 s).
   The limit is exact at the block's root, where the runaway solves were. After node 0 the
@@ -799,7 +799,7 @@ plus the objective cut, by construction.
 
 ## PADM MIP-start feasibility elaboration (from padm_reformulation.h, impose_integrality())
 
-The LP alternation re-solves warm off the basis the Highs instance retains
+The LP alternation re-solves warm off the basis the Beers instance retains
 between calls, but a MIP solve cannot reuse a basis or a tree -- each
 iteration is a fresh branch-and-bound. The MIP-start seed stays feasible
 because the only edits between solves are to the OBJECTIVE (update_1st
@@ -973,8 +973,8 @@ User decision 2026-08-04: a heuristic exists to produce FEASIBLE points, and imp
 The heuristics build their LPs in the ORIGINAL KKT space, so they never saw
 anything presolve proved.  Now, at the first hook call of a solve, the MIP
 core maps the presolved column boxes back to every original column through
-the affine postsolve map (`HighsMipSolverData::computeEffectiveOrigBounds`)
-and publishes them (`HighsCallbackOutput::effective_col_lower/upper`) while
+the affine postsolve map (`BeersMipSolverData::computeEffectiveOrigBounds`)
+and publishes them (`BeersCallbackOutput::effective_col_lower/upper`) while
 complementarity pairs are alive; `KktHeuristics::adopt_effective_bounds`
 intersects them with `model_`'s bounds once.  PADM (both blocks), DVS (plp_,
 dlp_, elp_), greedy (leader box, follower LP, HPR seed model) and the rounding
@@ -1028,7 +1028,7 @@ disagreement being closed). Applied as an INTERSECTION so it can never loosen
 a bound -- in particular never clamps an `=`-row lambda the KKT model leaves
 free. Ordering is safe by construction: every source runs in `build_model()`
 (the facts table of `derive_dual_facts()`, which the dual block is created
-from) or the solver setup phases, all before `Highs::run()`, hence before any
+from) or the solver setup phases, all before `Beers::run()`, hence before any
 PADM instance is built in the root callback.  (The C3 stationarity ubs used to
 be one more source; they now live in HPresolve, so they reach the heuristics
 only through the effective KKT bounds below.)
@@ -1297,7 +1297,7 @@ observable.
 
 `setSolution` only RECORDS a point. The verdict -- `solutionFeasible`, then
 `repairAtFixedPrimal` if only the dual block is wrong, then `addIncumbent` --
-used to run in `HighsMipSolverData` AFTER the callback had returned, with no
+used to run in `BeersMipSolverData` AFTER the callback had returned, with no
 signal back. Reading its `kOk` as "accepted" cost two things:
 
 * `inject_best` stopped at the first candidate it offered. If that one was
@@ -1310,7 +1310,7 @@ signal back. Reading its `kOk` as "accepted" cost two things:
   very point: PADM, the greedy sweep and the polish were abandoned for a
   point that was then thrown away.
 
-Fix: `HighsCallbackInput::trySolution` -- the solver installs a certification
+Fix: `BeersCallbackInput::trySolution` -- the solver installs a certification
 hook for the duration of a user-solution query, so the callback can put a
 candidate to the REAL gate while it can still act on the answer. A rejected
 point is disarmed and costs nothing; the next candidate still gets its turn.
@@ -1707,12 +1707,12 @@ node LP with degenerate duals.  Two ways around the 1-opt wall:
   The seeded walk is skipped above 10 000 presolved nonzeros
   (`RootPrimalConfig::dvs_max_nnz`, fixed): there it did 0 pivots and 1 LP in 97 of 97 calls
   over rpb-lean-434 / rpb-mid-434 (74.9 s, 91% of the seeded lane's cost).
-* **Complementarity RINS (CLNS, `HighsPrimalHeuristics::complementarityLns`).**
+* **Complementarity RINS (CLNS, `BeersPrimalHeuristics::complementarityLns`).**
   The optimum differs from the root incumbent in 1-15 pairs and from the
   root LP's satisfied sides in 0-9 (a since-removed CLNS diagnostic over miss99).  Pin
   every pair both points decide the same way on exactly one side (strict:
   a doubly-zero pair is degenerate and its pin is the usual wrong one),
-  search the rest with `HighsSearch` in heuristic mode (pair branching,
+  search the rest with `BeersSearch` in heuristic mode (pair branching,
   propagation, the lambda overlay), and retry an exhaustively searched
   neighbourhood with the least confident pins dropped (ladder).  The LP
   point is the root LP optimum before the root cuts (`firstlpsol`), at every
@@ -1723,7 +1723,7 @@ node LP with degenerate duals.  Two ways around the 1-opt wall:
   publishes must not trigger the nested probe pass nor the node-cadence
   user-solution query (2AP05-5 fired the node heuristics 44 times from
   inside the root before this was suppressed).  On xuLarge most of its cost
-  was the original-space repair LP of each publish (fresh Highs + presolve
+  was the original-space repair LP of each publish (fresh Beers + presolve
   per publish); see "Persistent certification repair LP" below.
 
 **Persistent certification repair LP**
@@ -1731,13 +1731,13 @@ node LP with degenerate duals.  Two ways around the 1-opt wall:
 `solutionFeasible` on the raw point (heuristic points meet rows only to
 feastol, so nearly every heuristic publish) gets a repair LP: `orig_model_`
 as a pure LP, one side of every complementarity pair pinned, integers fixed
-to their rounded values.  Each `HighsMipSolverData` keeps ONE such `Highs`
+to their rounded values.  Each `BeersMipSolverData` keeps ONE such `Beers`
 object (`repair_lp_`), built on the first repair; each later repair sets
 all column and row bounds (`changeColsBounds` / `changeRowsBounds` over the
 full range, O(n) like the pin loops themselves) and re-solves warm from the
 held basis.  Safe to keep for the object's lifetime: `orig_model_` is set
 once in `init()` and restarts re-presolve `model_` only; sub-MIPs have
-their own `HighsMipSolverData` and so their own LP over their own model;
+their own `BeersMipSolverData` and so their own LP over their own model;
 the LP is destroyed with the MIP data.  Memory: it stays resident for the
 whole solve -- a full copy of `orig_model_` plus the simplex (HEkk) data of
 its last solve -- and each nested sub-MIP that repairs holds one more over
@@ -1749,7 +1749,7 @@ row pairs, presolve unless `mip_root_presolve_only`, the MIP's profiling);
 
 Cold solves are presolved on a freshly built LP: the first repair, and any
 repair that finds the held LP without a basis (a presolved solve that ends
-infeasible, interrupted or at the time limit clears it, `Highs.cpp`
+infeasible, interrupted or at the time limit clears it, `Beers.cpp`
 `no_incumbent_lp_solution_or_basis`).  HiGHS skips presolve whenever the LP
 holds a basis, so warm solves never presolve.  An unpresolved cold solve is
 rejected: 0.14 vs 0.77 s on xuLarge1000-1, but at -t 300 (2026-09-30) it
@@ -1855,7 +1855,7 @@ count among them).  Side effect of the clamp: CLNS on sing326_50_50 spent
 LPs), now 3 s.  Two traps met on the way: HiGHS keeps the callback input
 across runs, so a clamp callback must assign `user_interrupt` both ways
 (a flag left set stopped the next solve at iteration 0); and an
-interrupted node LP must not enter HighsSearch's all-fixed recovery (fresh
+interrupted node LP must not enter BeersSearch's all-fixed recovery (fresh
 LP with presolve, primal simplex, IPM), which it now skips for kInterrupt.
 
 **Re-measured on branch root-primal** (M2, -j 1, 3 parallel jobs,
@@ -2030,7 +2030,7 @@ solved, identical 299 opt / 53 infeas / 82 TL, 0 objective disagreements,
 0 primal-beats-dual, wall on the 352 common 1549.2 -> 1529.4 s (-1.28%),
 and the node-0 incumbent equal to the best known on 294 of 359 scored
 against 219 (61.0% -> 81.9%).  Dropping the umbrella also ends its name
-collision with `HighsLpRelaxation`'s cold-root primal-simplex gate, which
+collision with `BeersLpRelaxation`'s cold-root primal-simplex gate, which
 then read the same variable: switching the umbrella off used to disable
 that too.
 

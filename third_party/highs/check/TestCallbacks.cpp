@@ -3,21 +3,21 @@
 #include <cstring>
 
 #include "HCheckConfig.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "catch.hpp"
 #include "lp_data/HConst.h"
-#include "lp_data/HighsCallback.h"
+#include "lp_data/BeersCallback.h"
 
 const bool dev_run = false;
 
 const double egout_optimal_objective = 568.1007;
 const double egout_objective_target = 610;
-const HighsInt adlittle_ipm_iteration_limit = 5;
-const HighsInt adlittle_simplex_iteration_limit = 30;
+const BeersInt adlittle_ipm_iteration_limit = 5;
+const BeersInt adlittle_simplex_iteration_limit = 30;
 
-const HighsInt kLogBufferSize = kIoBufferSize;
-const HighsInt kUserCallbackNoData = -1;
-const HighsInt kUserCallbackData = 99;
+const BeersInt kLogBufferSize = kIoBufferSize;
+const BeersInt kUserCallbackNoData = -1;
+const BeersInt kUserCallbackData = 99;
 
 char printed_log[kLogBufferSize];
 
@@ -29,25 +29,25 @@ using std::strncmp;
 using std::strstr;
 
 struct MipData {
-  HighsInt num_col;
-  HighsVarType* integrality;
+  BeersInt num_col;
+  BeersVarType* integrality;
 };
 
 struct UserMipSolution {
   double optimal_objective_value;
   std::vector<double> optimal_solution;
-  HighsInt require_external_solution_query_origin;
+  BeersInt require_external_solution_query_origin;
 };
 
 // Callback that saves message for comparison
-HighsCallbackFunctionType myLogCallback =
+BeersCallbackFunctionType myLogCallback =
     [](int callback_type, const std::string& message,
-       const HighsCallbackOutput* data_out, HighsCallbackInput* data_in,
+       const BeersCallbackOutput* data_out, BeersCallbackInput* data_in,
        void* user_callback_data) { strcpy(printed_log, message.c_str()); };
 
-HighsCallbackFunctionType userMipSolutionCallback =
+BeersCallbackFunctionType userMipSolutionCallback =
     [](int callback_type, const std::string& message,
-       const HighsCallbackOutput* data_out, HighsCallbackInput* data_in,
+       const BeersCallbackOutput* data_out, BeersCallbackInput* data_in,
        void* user_callback_data) {
       if (dev_run) {
         printf(
@@ -56,15 +56,15 @@ HighsCallbackFunctionType userMipSolutionCallback =
             data_out->objective_function_value, data_out->mip_dual_bound,
             data_out->mip_primal_bound);
         MipData callback_data = *(static_cast<MipData*>(user_callback_data));
-        HighsInt num_col = callback_data.num_col;
-        HighsVarType* integrality = callback_data.integrality;
-        HighsInt num_integer = 0;
-        for (HighsInt iCol = 0; iCol < num_col; iCol++)
-          if (integrality[iCol] == HighsVarType::kInteger) num_integer++;
+        BeersInt num_col = callback_data.num_col;
+        BeersVarType* integrality = callback_data.integrality;
+        BeersInt num_integer = 0;
+        for (BeersInt iCol = 0; iCol < num_col; iCol++)
+          if (integrality[iCol] == BeersVarType::kInteger) num_integer++;
         if (num_integer < 50) {
           printf(" and solution [");
-          for (HighsInt iCol = 0; iCol < num_col; iCol++) {
-            if (integrality[iCol] != HighsVarType::kInteger) continue;
+          for (BeersInt iCol = 0; iCol < num_col; iCol++) {
+            if (integrality[iCol] != BeersVarType::kInteger) continue;
             double value = data_out->mip_solution[iCol];
             if (std::abs(value) < 1e-5) {
               printf("0");
@@ -72,14 +72,14 @@ HighsCallbackFunctionType userMipSolutionCallback =
               printf("1");
             } else {
               bool printed = false;
-              for (HighsInt k = 2; k < 10; k++) {
+              for (BeersInt k = 2; k < 10; k++) {
                 if (std::abs(value - k) < 1e-5) {
                   printf("%1d", int(k));
                   printed = true;
                 }
               }
               if (printed) continue;
-              for (HighsInt k = 10; k < 999; k++) {
+              for (BeersInt k = 10; k < 999; k++) {
                 if (std::abs(value - k) < 1e-5) {
                   printf(" %d ", int(k));
                   printed = true;
@@ -97,9 +97,9 @@ HighsCallbackFunctionType userMipSolutionCallback =
       }
     };
 
-HighsCallbackFunctionType userInterruptCallback =
+BeersCallbackFunctionType userInterruptCallback =
     [](int callback_type, const std::string& message,
-       const HighsCallbackOutput* data_out, HighsCallbackInput* data_in,
+       const BeersCallbackOutput* data_out, BeersCallbackInput* data_in,
        void* user_callback_data) {
       // Extract local_callback_data from user_callback_data unless it
       // is nullptr
@@ -168,17 +168,17 @@ HighsCallbackFunctionType userInterruptCallback =
       }
     };
 
-HighsCallbackFunctionType userMipCutPoolCallback =
+BeersCallbackFunctionType userMipCutPoolCallback =
     [](int callback_type, const std::string& message,
-       const HighsCallbackOutput* data_out, HighsCallbackInput* data_in,
+       const BeersCallbackOutput* data_out, BeersCallbackInput* data_in,
        void* user_callback_data) {
       if (dev_run) {
         printf("userMipCutPoolCallback: dim(%2d, %2d, %2d)\n",
                int(data_out->cutpool_num_col), int(data_out->cutpool_num_cut),
                int(data_out->cutpool_value.size()));
-        for (HighsInt iCut = 0; iCut < data_out->cutpool_num_cut; iCut++) {
+        for (BeersInt iCut = 0; iCut < data_out->cutpool_num_cut; iCut++) {
           printf("Cut %d\n", int(iCut));
-          for (HighsInt iEl = data_out->cutpool_start[iCut];
+          for (BeersInt iEl = data_out->cutpool_start[iCut];
                iEl < data_out->cutpool_start[iCut + 1]; iEl++) {
             printf("   %2d %11.5g\n", int(data_out->cutpool_index[iEl]),
                    data_out->cutpool_value[iEl]);
@@ -187,9 +187,9 @@ HighsCallbackFunctionType userMipCutPoolCallback =
       }
     };
 
-HighsCallbackFunctionType userkMipUserSolution =
+BeersCallbackFunctionType userkMipUserSolution =
     [](int callback_type, const std::string& message,
-       const HighsCallbackOutput* data_out, HighsCallbackInput* data_in,
+       const BeersCallbackOutput* data_out, BeersCallbackInput* data_in,
        void* user_callback_data) {
       UserMipSolution callback_data =
           *(static_cast<UserMipSolution*>(user_callback_data));
@@ -212,9 +212,9 @@ HighsCallbackFunctionType userkMipUserSolution =
       }
     };
 
-HighsCallbackFunctionType userkMipUserSetSolution =
+BeersCallbackFunctionType userkMipUserSetSolution =
     [](int callback_type, const std::string& message,
-       const HighsCallbackOutput* data_out, HighsCallbackInput* data_in,
+       const BeersCallbackOutput* data_out, BeersCallbackInput* data_in,
        void* user_callback_data) {
       const auto& callback_data =
           *(static_cast<UserMipSolution*>(user_callback_data));
@@ -233,9 +233,9 @@ HighsCallbackFunctionType userkMipUserSetSolution =
       }
     };
 
-HighsCallbackFunctionType userkMipUserSetPartialSolution =
+BeersCallbackFunctionType userkMipUserSetPartialSolution =
     [](int callback_type, const std::string& message,
-       const HighsCallbackOutput* data_out, HighsCallbackInput* data_in,
+       const BeersCallbackOutput* data_out, BeersCallbackInput* data_in,
        void* user_callback_data) {
       const auto& callback_data =
           *(static_cast<UserMipSolution*>(user_callback_data));
@@ -251,11 +251,11 @@ HighsCallbackFunctionType userkMipUserSetPartialSolution =
               callback_data.optimal_objective_value);
 
         // get every other index
-        std::vector<HighsInt> index;
+        std::vector<BeersInt> index;
         std::vector<double> value;
 
-        for (HighsInt i = 0;
-             i < static_cast<HighsInt>(callback_data.optimal_solution.size());
+        for (BeersInt i = 0;
+             i < static_cast<BeersInt>(callback_data.optimal_solution.size());
              i++) {
           if (i % 2 == 0) {
             index.push_back(i);
@@ -268,11 +268,11 @@ HighsCallbackFunctionType userkMipUserSetPartialSolution =
       }
     };
 
-std::function<void(int, const std::string&, const HighsCallbackOutput*,
-                   HighsCallbackInput*, void*)>
+std::function<void(int, const std::string&, const BeersCallbackOutput*,
+                   BeersCallbackInput*, void*)>
     userDataCallback = [](int callback_type, const std::string& message,
-                          const HighsCallbackOutput* data_out,
-                          HighsCallbackInput* data_in,
+                          const BeersCallbackOutput* data_out,
+                          BeersCallbackInput* data_in,
                           void* user_callback_data) {
       assert(callback_type == kCallbackMipInterrupt ||
              callback_type == kCallbackMipLogging ||
@@ -292,8 +292,8 @@ std::function<void(int, const std::string&, const HighsCallbackOutput*,
 TEST_CASE("my-callback-logging", "[highs_callback]") {
   bool output_flag = true;  // Still runs quietly
   bool log_to_console = false;
-  HighsInt log_dev_level = kHighsLogDevLevelInfo;
-  HighsLogOptions log_options;
+  BeersInt log_dev_level = kBeersLogDevLevelInfo;
+  BeersLogOptions log_options;
   log_options.clear();
   log_options.log_stream = stdout;
   log_options.output_flag = &output_flag;
@@ -302,14 +302,14 @@ TEST_CASE("my-callback-logging", "[highs_callback]") {
   log_options.user_callback = myLogCallback;
   log_options.user_callback_active = true;
 
-  highsLogDev(log_options, HighsLogType::kInfo, "Hi %s!", "HiGHS");
+  beersLogDev(log_options, BeersLogType::kInfo, "Hi %s!", "HiGHS");
   if (dev_run) printf("Log callback yields \"%s\"\n", printed_log);
   REQUIRE(strcmp(printed_log, "Hi HiGHS!") == 0);
 
   // Check that nothing is printed if the type is VERBOSE when
-  // log_dev_level is kHighsLogDevLevelInfo;
+  // log_dev_level is kBeersLogDevLevelInfo;
   *printed_log = '\0';
-  highsLogDev(log_options, HighsLogType::kVerbose, "Hi %s!", "HiGHS");
+  beersLogDev(log_options, BeersLogType::kVerbose, "Hi %s!", "HiGHS");
   REQUIRE(*printed_log == '\0');
 
   {
@@ -317,13 +317,13 @@ TEST_CASE("my-callback-logging", "[highs_callback]") {
     memset(long_message, 'H', sizeof(long_message));
     long_message[sizeof(long_message) - 2] = '\0';
     long_message[sizeof(long_message) - 1] = '\n';
-    highsLogDev(log_options, HighsLogType::kInfo, long_message);
+    beersLogDev(log_options, BeersLogType::kInfo, long_message);
     if (dev_run) printf("Log callback yields \"%s\"\n", printed_log);
     REQUIRE(strncmp(printed_log, "HHHH", 4) == 0);
     REQUIRE(strlen(printed_log) <= sizeof(printed_log));
   }
 
-  highsLogUser(log_options, HighsLogType::kInfo, "Hello %s!\n", "HiGHS");
+  beersLogUser(log_options, BeersLogType::kInfo, "Hello %s!\n", "HiGHS");
   REQUIRE(strlen(printed_log) > 9);
   REQUIRE(strcmp(printed_log, "Hello HiGHS!\n") == 0);
 
@@ -332,7 +332,7 @@ TEST_CASE("my-callback-logging", "[highs_callback]") {
     memset(long_message, 'H', sizeof(long_message));
     long_message[sizeof(long_message) - 2] = '\0';
     long_message[sizeof(long_message) - 1] = '\n';
-    highsLogUser(log_options, HighsLogType::kWarning, long_message);
+    beersLogUser(log_options, BeersLogType::kWarning, long_message);
     if (dev_run) printf("Log callback yields \"%s\"\n", printed_log);
     REQUIRE(strstr(printed_log, "HHHH") != nullptr);
     REQUIRE(strlen(printed_log) <= sizeof(printed_log));
@@ -342,169 +342,169 @@ TEST_CASE("my-callback-logging", "[highs_callback]") {
 TEST_CASE("highs-callback-logging", "[highs_callback]") {
   // Uses userInterruptCallback to start logging lines with
   // "userInterruptCallback(kUserCallbackData): " since
-  // Highs::setCallback has second argument p_user_callback_data
-  std::string filename = std::string(HIGHS_DIR) + "/check/instances/avgas.mps";
+  // Beers::setCallback has second argument p_user_callback_data
+  std::string filename = std::string(BEERS_DIR) + "/check/instances/avgas.mps";
   int user_callback_data = kUserCallbackData;
   void* p_user_callback_data =
       reinterpret_cast<void*>(static_cast<intptr_t>(user_callback_data));
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setCallback(userInterruptCallback, p_user_callback_data);
-  highs.startCallback(kCallbackLogging);
-  highs.readModel(filename);
-  highs.run();
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setCallback(userInterruptCallback, p_user_callback_data);
+  beers.startCallback(kCallbackLogging);
+  beers.readModel(filename);
+  beers.run();
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("highs-callback-solution-basis-logging", "[highs_callback]") {
-  std::string filename = std::string(HIGHS_DIR) + "/check/instances/avgas.mps";
+  std::string filename = std::string(BEERS_DIR) + "/check/instances/avgas.mps";
   int user_callback_data = kUserCallbackData;
   void* p_user_callback_data =
       reinterpret_cast<void*>(static_cast<intptr_t>(user_callback_data));
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.readModel(filename);
-  highs.run();
-  highs.setCallback(userInterruptCallback, p_user_callback_data);
-  highs.startCallback(kCallbackLogging);
-  if (dev_run) highs.writeSolution("", kSolutionStylePretty);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.readModel(filename);
+  beers.run();
+  beers.setCallback(userInterruptCallback, p_user_callback_data);
+  beers.startCallback(kCallbackLogging);
+  if (dev_run) beers.writeSolution("", kSolutionStylePretty);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("highs-callback-simplex-interrupt", "[highs_callback]") {
   std::string filename =
-      std::string(HIGHS_DIR) + "/check/instances/adlittle.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setCallback(userInterruptCallback);
-  highs.startCallback(kCallbackSimplexInterrupt);
-  highs.readModel(filename);
-  HighsStatus status = highs.run();
-  REQUIRE(status == HighsStatus::kWarning);
-  REQUIRE(highs.getModelStatus() == HighsModelStatus::kInterrupt);
-  REQUIRE(highs.getInfo().simplex_iteration_count >
+      std::string(BEERS_DIR) + "/check/instances/adlittle.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setCallback(userInterruptCallback);
+  beers.startCallback(kCallbackSimplexInterrupt);
+  beers.readModel(filename);
+  BeersStatus status = beers.run();
+  REQUIRE(status == BeersStatus::kWarning);
+  REQUIRE(beers.getModelStatus() == BeersModelStatus::kInterrupt);
+  REQUIRE(beers.getInfo().simplex_iteration_count >
           adlittle_simplex_iteration_limit);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("highs-callback-ipm-interrupt", "[highs_callback]") {
   std::string filename =
-      std::string(HIGHS_DIR) + "/check/instances/adlittle.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setCallback(userInterruptCallback);
-  highs.startCallback(kCallbackIpmInterrupt);
-  highs.readModel(filename);
-  highs.setOptionValue("solver", kIpxString);
-  REQUIRE(highs.run() == HighsStatus::kWarning);
-  REQUIRE(highs.getModelStatus() == HighsModelStatus::kInterrupt);
-  REQUIRE(highs.getInfo().ipm_iteration_count ==
+      std::string(BEERS_DIR) + "/check/instances/adlittle.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setCallback(userInterruptCallback);
+  beers.startCallback(kCallbackIpmInterrupt);
+  beers.readModel(filename);
+  beers.setOptionValue("solver", kIpxString);
+  REQUIRE(beers.run() == BeersStatus::kWarning);
+  REQUIRE(beers.getModelStatus() == BeersModelStatus::kInterrupt);
+  REQUIRE(beers.getInfo().ipm_iteration_count ==
           adlittle_ipm_iteration_limit + 1);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("highs-callback-mip-interrupt", "[highs_callback]") {
-  std::string filename = std::string(HIGHS_DIR) + "/check/instances/egout.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("presolve", kHighsOffString);
-  highs.setCallback(userInterruptCallback);
-  highs.startCallback(kCallbackMipInterrupt);
-  highs.readModel(filename);
-  HighsStatus status = highs.run();
-  REQUIRE(status == HighsStatus::kWarning);
-  REQUIRE(highs.getModelStatus() == HighsModelStatus::kInterrupt);
-  REQUIRE(highs.getInfo().objective_function_value > egout_optimal_objective);
+  std::string filename = std::string(BEERS_DIR) + "/check/instances/egout.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setOptionValue("presolve", kBeersOffString);
+  beers.setCallback(userInterruptCallback);
+  beers.startCallback(kCallbackMipInterrupt);
+  beers.readModel(filename);
+  BeersStatus status = beers.run();
+  REQUIRE(status == BeersStatus::kWarning);
+  REQUIRE(beers.getModelStatus() == BeersModelStatus::kInterrupt);
+  REQUIRE(beers.getInfo().objective_function_value > egout_optimal_objective);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("highs-callback-mip-improving", "[highs_callback]") {
-  std::string filename = std::string(HIGHS_DIR) + "/check/instances/egout.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("presolve", kHighsOffString);
-  double user_callback_data = kHighsInf;
+  std::string filename = std::string(BEERS_DIR) + "/check/instances/egout.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setOptionValue("presolve", kBeersOffString);
+  double user_callback_data = kBeersInf;
   void* p_user_callback_data = (void*)(&user_callback_data);
-  highs.setCallback(userInterruptCallback, p_user_callback_data);
-  highs.startCallback(kCallbackMipImprovingSolution);
-  highs.readModel(filename);
-  highs.run();
+  beers.setCallback(userInterruptCallback, p_user_callback_data);
+  beers.startCallback(kCallbackMipImprovingSolution);
+  beers.readModel(filename);
+  beers.run();
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("highs-callback-mip-data", "[highs_callback]") {
-  std::string filename = std::string(HIGHS_DIR) + "/check/instances/egout.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("presolve", kHighsOffString);
-  highs.setCallback(userDataCallback);
-  highs.startCallback(kCallbackMipImprovingSolution);
-  highs.startCallback(kCallbackMipLogging);
-  highs.readModel(filename);
-  highs.run();
+  std::string filename = std::string(BEERS_DIR) + "/check/instances/egout.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setOptionValue("presolve", kBeersOffString);
+  beers.setCallback(userDataCallback);
+  beers.startCallback(kCallbackMipImprovingSolution);
+  beers.startCallback(kCallbackMipLogging);
+  beers.readModel(filename);
+  beers.run();
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("highs-callback-mip-solution", "[highs_callback]") {
-  std::string filename = std::string(HIGHS_DIR) + "/check/instances/egout.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("presolve", kHighsOffString);
-  highs.readModel(filename);
+  std::string filename = std::string(BEERS_DIR) + "/check/instances/egout.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setOptionValue("presolve", kBeersOffString);
+  beers.readModel(filename);
   // To print the values of the integer variables in the callback,
   // need the number of columns and the integrality. Set this up in a
   // struct to be passed via user_callback_data
-  HighsLp lp = highs.getLp();
+  BeersLp lp = beers.getLp();
   MipData user_callback_data;
   user_callback_data.num_col = int(lp.num_col_);
   user_callback_data.integrality = lp.integrality_.data();
   void* p_user_callback_data = &user_callback_data;
 
-  highs.setCallback(userMipSolutionCallback, p_user_callback_data);
-  highs.startCallback(kCallbackMipSolution);
-  highs.run();
+  beers.setCallback(userMipSolutionCallback, p_user_callback_data);
+  beers.startCallback(kCallbackMipSolution);
+  beers.run();
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("highs-callback-mip-cut-pool", "[highs_callback]") {
-  std::string filename = std::string(HIGHS_DIR) + "/check/instances/flugpl.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.readModel(filename);
-  highs.setCallback(userMipCutPoolCallback);
-  highs.startCallback(kCallbackMipGetCutPool);
-  highs.run();
+  std::string filename = std::string(BEERS_DIR) + "/check/instances/flugpl.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.readModel(filename);
+  beers.setCallback(userMipCutPoolCallback);
+  beers.startCallback(kCallbackMipGetCutPool);
+  beers.run();
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 static void runMipUserSolutionTest(
-    HighsCallbackFunctionType callback_function) {
+    BeersCallbackFunctionType callback_function) {
   const std::vector<std::string> model = {"p0548", "flugpl", "gt2", "egout",
                                           "sp150x300d"};
-  const std::vector<HighsInt> require_origin = {0, 1, 2, 3, 4};  //, 4, 5, 6};
+  const std::vector<BeersInt> require_origin = {0, 1, 2, 3, 4};  //, 4, 5, 6};
   assert(model.size() == require_origin.size());
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("mip_rel_gap", 0);
-  HighsInt from_model = 0;
-  HighsInt to_model = HighsInt(model.size());
-  for (HighsInt iModel = from_model; iModel < to_model; iModel++) {
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setOptionValue("mip_rel_gap", 0);
+  BeersInt from_model = 0;
+  BeersInt to_model = BeersInt(model.size());
+  for (BeersInt iModel = from_model; iModel < to_model; iModel++) {
     const std::string filename =
-        std::string(HIGHS_DIR) + "/check/instances/" + model[iModel] + ".mps";
-    highs.readModel(filename);
-    highs.run();
-    std::vector<double> optimal_solution = highs.getSolution().col_value;
-    double objective_function_value0 = highs.getInfo().objective_function_value;
-    highs.clearSolver();
+        std::string(BEERS_DIR) + "/check/instances/" + model[iModel] + ".mps";
+    beers.readModel(filename);
+    beers.run();
+    std::vector<double> optimal_solution = beers.getSolution().col_value;
+    double objective_function_value0 = beers.getInfo().objective_function_value;
+    beers.clearSolver();
 
     UserMipSolution user_callback_data;
     user_callback_data.optimal_objective_value = objective_function_value0;
@@ -513,17 +513,17 @@ static void runMipUserSolutionTest(
         require_origin[iModel];
     void* p_user_callback_data = (void*)(&user_callback_data);
 
-    highs.setCallback(callback_function, p_user_callback_data);
-    highs.startCallback(kCallbackMipUserSolution);
-    highs.run();
-    highs.stopCallback(kCallbackMipUserSolution);
-    double objective_function_value1 = highs.getInfo().objective_function_value;
+    beers.setCallback(callback_function, p_user_callback_data);
+    beers.startCallback(kCallbackMipUserSolution);
+    beers.run();
+    beers.stopCallback(kCallbackMipUserSolution);
+    double objective_function_value1 = beers.getInfo().objective_function_value;
     double objective_diff =
         std::fabs(objective_function_value1 - objective_function_value0) /
         std::max(1.0, std::fabs(objective_function_value0));
     REQUIRE(objective_diff < 1e-12);
   }
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("highs-callback-mip-user-solution", "[highs-callback]") {
@@ -538,36 +538,36 @@ TEST_CASE("highs-callback-mip-user-set-partial-solution", "[highs-callback]") {
   runMipUserSolutionTest(userkMipUserSetPartialSolution);
 }
 
-// HighsCCallbackType
+// BeersCCallbackType
 static void cstyle_userCallback(const int callback_type, const char* message,
-                                const HighsCallbackDataOut* data_out,
-                                HighsCallbackDataIn* data_in,
+                                const BeersCallbackDataOut* data_out,
+                                BeersCallbackDataIn* data_in,
                                 void* user_callback_data) {
-  HighsCallbackType cbType = static_cast<HighsCallbackType>(callback_type);
-  HighsCallbackOutput* cbOut =
-      static_cast<HighsCallbackOutput*>(data_out->cbdata);
+  BeersCallbackType cbType = static_cast<BeersCallbackType>(callback_type);
+  BeersCallbackOutput* cbOut =
+      static_cast<BeersCallbackOutput*>(data_out->cbdata);
 
   assert(user_callback_data != nullptr);
   double local_callback_data = *static_cast<double*>(user_callback_data);
 
   if (dev_run) {
     switch (cbType) {
-      case HighsCallbackType::kCallbackLogging:
+      case BeersCallbackType::kCallbackLogging:
         printf("userCallback(%11.4g): %s\n", local_callback_data, message);
         break;
 
-      case HighsCallbackType::kCallbackMipImprovingSolution:
+      case BeersCallbackType::kCallbackMipImprovingSolution:
         printf("userCallback(%11.4g): improving solution with objective = %g\n",
                local_callback_data, cbOut->objective_function_value);
         printf("userCallback(%11.4g): improving solution with value[0] = %g\n",
                local_callback_data, cbOut->mip_solution[0]);
         break;
 
-      case HighsCallbackType::kCallbackMipLogging:
+      case BeersCallbackType::kCallbackMipLogging:
         printf("userCallback(%11.4g): MIP logging\n", local_callback_data);
         break;
 
-      case HighsCallbackType::kCallbackMipInterrupt:
+      case BeersCallbackType::kCallbackMipInterrupt:
         printf("userCallback(%11.4g): MIP interrupt\n", local_callback_data);
         break;
       default:
@@ -575,24 +575,24 @@ static void cstyle_userCallback(const int callback_type, const char* message,
     }
   }
 
-  if (cbType == HighsCallbackType::kCallbackMipLogging ||
-      cbType == HighsCallbackType::kCallbackMipInterrupt) {
+  if (cbType == BeersCallbackType::kCallbackMipLogging ||
+      cbType == BeersCallbackType::kCallbackMipInterrupt) {
     data_in->user_interrupt = true;
   }
 }
 
 // test that the c callback also works in c++
 TEST_CASE("highs-callback-mip-user-solution-c", "[highs-callback]") {
-  std::string filename = std::string(HIGHS_DIR) + "/check/instances/egout.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("presolve", kHighsOffString);
-  highs.readModel(filename);
+  std::string filename = std::string(BEERS_DIR) + "/check/instances/egout.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setOptionValue("presolve", kBeersOffString);
+  beers.readModel(filename);
 
   double my_callback_data = 5.5;
-  highs.setCallback(cstyle_userCallback, static_cast<void*>(&my_callback_data));
-  highs.startCallback(kCallbackMipSolution);
+  beers.setCallback(cstyle_userCallback, static_cast<void*>(&my_callback_data));
+  beers.startCallback(kCallbackMipSolution);
 
-  highs.run();
-  highs.resetGlobalScheduler(true);
+  beers.run();
+  beers.resetGlobalScheduler(true);
 }

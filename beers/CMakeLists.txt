@@ -4,8 +4,8 @@ endif()
 
 # Define library.
 include(sources)
-set(sources ${highs_sources} ${ipx_sources} ${basiclu_sources})
-set(headers ${highs_headers} ${ipx_headers} ${basiclu_headers})
+set(sources ${beers_sources} ${ipx_sources} ${basiclu_sources})
+set(headers ${beers_headers} ${ipx_headers} ${basiclu_headers})
 
 # The Beers version: beers_version.h is written at BUILD time from the
 # beers-v* git tags (fallback beers/VERSION), so a rebuild after a new commit
@@ -36,8 +36,8 @@ endif()
 if(MSVC)
   string(REPLACE "." ","  PROJECT_RC_VERSION "${PROJECT_VERSION}")
   configure_file(${PROJECT_SOURCE_DIR}/version.rc.in
-    "${HIGHS_BINARY_DIR}/version.rc" @ONLY)
-  set(win_version_file ${HIGHS_BINARY_DIR}/version.rc)
+    "${BEERS_BINARY_DIR}/version.rc" @ONLY)
+  set(win_version_file ${BEERS_BINARY_DIR}/version.rc)
 else()
   set(win_version_file)
 endif()
@@ -57,7 +57,7 @@ if(APPLE)
     UNITY_BUILD_BATCH_SIZE 8)
 
   if(NOT CMAKE_VERSION VERSION_LESS 3.20)
-    set_target_properties(libbeers PROPERTIES UNITY_BUILD_UNIQUE_ID "HIGHS_UNITY_ID")
+    set_target_properties(libbeers PROPERTIES UNITY_BUILD_UNIQUE_ID "BEERS_UNITY_ID")
   endif()
 endif()
 
@@ -157,7 +157,7 @@ endif()
 target_include_directories(libbeers PRIVATE ${include_dirs})
 
 if(MSVC)
-  list(APPEND highs_compile_opts
+  list(APPEND beers_compile_opts
     "/bigobj" # Allow big object
     "/DNOMINMAX"
     "/DWIN32_LEAN_AND_MEAN=1"
@@ -168,11 +168,11 @@ if(MSVC)
     "/fp:precise"
     )
   if (CMAKE_BUILD_TYPE STREQUAL Release)
-    list(APPEND highs_compile_opts
+    list(APPEND beers_compile_opts
       "/DNDEBUG")
   endif()
   # MSVC warning suppressions
-  list(APPEND highs_compile_opts
+  list(APPEND beers_compile_opts
     "/wd4005" # 'macro-redefinition'
     "/wd4018" # 'expression' : signed/unsigned mismatch
     "/wd4065" # switch statement contains 'default' but no 'case' labels
@@ -194,9 +194,9 @@ if(MSVC)
     "/wd4800" # 'type' : forcing value to bool 'true' or 'false' (performance warning)
     "/wd4996" # The compiler encountered a deprecated declaration.
     )
-  target_compile_options(libbeers PRIVATE ${highs_compile_opts})
+  target_compile_options(libbeers PRIVATE ${beers_compile_opts})
 # else()
-#   list(APPEND highs_compile_opts "-fwrapv")
+#   list(APPEND beers_compile_opts "-fwrapv")
 endif()
 
 
@@ -230,7 +230,7 @@ foreach(file ${headers})
 
   install(FILES ${file} DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/highs/${dir})
 endforeach()
-install(FILES ${HIGHS_BINARY_DIR}/HConfig.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/highs)
+install(FILES ${BEERS_BINARY_DIR}/HConfig.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/highs)
 
 # target_compile_options(libbeers PRIVATE "-Wall")
 # target_compile_options(libbeers PRIVATE "-Wunused")

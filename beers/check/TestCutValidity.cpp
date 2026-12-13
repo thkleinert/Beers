@@ -46,7 +46,7 @@
 ///            too.  Domain exclusions are NOT asserted on even here: once
 ///            the incumbent equals the optimum, cutoff reductions may
 ///            legitimately exclude THIS optimal point while keeping
-///            another (the HighsDebugSol caveat).
+///            another (the BeersDebugSol caveat).
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -83,15 +83,15 @@ namespace
   constexpr double kTol = 1e-6;
 
   // All row activities in one pass over the column-wise matrix.
-  std::vector<double> activities(const HighsLp& lp,
+  std::vector<double> activities(const BeersLp& lp,
                                  const std::vector<double>& sol)
   {
     std::vector<double> act(lp.num_row_, 0.0);
-    for (HighsInt j = 0; j < lp.num_col_; ++j)
+    for (BeersInt j = 0; j < lp.num_col_; ++j)
       {
         const double v = sol[j];
         if (v == 0.0) continue;
-        for (HighsInt e = lp.a_matrix_.start_[j];
+        for (BeersInt e = lp.a_matrix_.start_[j];
              e < lp.a_matrix_.start_[j + 1]; ++e)
           act[lp.a_matrix_.index_[e]] += lp.a_matrix_.value_[e] * v;
       }
@@ -101,13 +101,13 @@ namespace
   // The pair's primal-side residual at `sol` (column pairs: distance of
   // `first`'s value from the pair's reference bound; row pairs: distance
   // of the row activity from the pair's reference row bound).
-  double col_pair_residual(const HighsLp::ComplementarityPair& p,
+  double col_pair_residual(const BeersLp::ComplementarityPair& p,
                            const std::vector<double>& sol)
   {
     return p.at_upper ? p.bound_val - sol[p.first]
                       : sol[p.first] - p.bound_val;
   }
-  double row_pair_residual(const HighsLp::ComplementarityRowPair& p,
+  double row_pair_residual(const BeersLp::ComplementarityRowPair& p,
                            const std::vector<double>& act)
   {
     return p.at_upper ? p.bound_val - act[p.first]
@@ -117,13 +117,13 @@ namespace
   // Verify `sol` against every row, bound and pair of `lp`.  Returns a
   // human-readable failure description, or "" when the point is a genuine
   // complementarity-feasible point of the KKT model.
-  std::string verify_point(const HighsLp& lp, const std::vector<double>& sol)
+  std::string verify_point(const BeersLp& lp, const std::vector<double>& sol)
   {
-    for (HighsInt j = 0; j < lp.num_col_; ++j)
+    for (BeersInt j = 0; j < lp.num_col_; ++j)
       if (sol[j] < lp.col_lower_[j] - kTol || sol[j] > lp.col_upper_[j] + kTol)
         return "column " + std::to_string(j) + " out of bounds";
     const std::vector<double> act = activities(lp, sol);
-    for (HighsInt r = 0; r < lp.num_row_; ++r)
+    for (BeersInt r = 0; r < lp.num_row_; ++r)
       if (act[r] < lp.row_lower_[r] - 1e-5 || act[r] > lp.row_upper_[r] + 1e-5)
         return "row " + std::to_string(r) + " violated by " +
                std::to_string(std::max(lp.row_lower_[r] - act[r],
@@ -150,7 +150,7 @@ namespace
   }
 
   // Solve `m` silently; returns true on Optimal and fills sol.
-  bool solve_lp(Highs& m, std::vector<double>& sol)
+  bool solve_lp(Beers& m, std::vector<double>& sol)
   {
     m.setOptionValue("output_flag", false);
     m.setOptionValue("time_limit", 60.0);
@@ -158,8 +158,8 @@ namespace
     // fails too.  (The old compound `run() != kOk && status != kOptimal`
     // was vacuous: the second test subsumed it, and an errored run with a
     // stale-Optimal status would have slipped through -- review finding.)
-    if (m.run() == HighsStatus::kError) return false;
-    if (m.getModelStatus() != HighsModelStatus::kOptimal) return false;
+    if (m.run() == BeersStatus::kError) return false;
+    if (m.getModelStatus() != BeersModelStatus::kOptimal) return false;
     sol = m.getSolution().col_value;
     return true;
   }
@@ -214,19 +214,19 @@ main(int argc, char** argv)
 
   // Local copy with a guaranteed COLUMN-WISE matrix: activities() below
   // walks a_matrix_ column by column, and the built model may be row-wise.
-  HighsLp lp = problem.kkt_model().getLp();
+  BeersLp lp = problem.kkt_model().getLp();
   lp.a_matrix_.ensureColwise();
   const InstanceData& data = problem.instance_data();
-  const HighsInt npv = data.num_primal_vars;
+  const BeersInt npv = data.num_primal_vars;
 
   check(!lp.bilevel_.pairs.empty() || !lp.bilevel_.row_pairs.empty(),
         "KKT model carries complementarity pairs");
 
   // The bare KKT LP (no pair annotations): the sampler, the dual-completion
   // LP and the verifier all work on this.
-  HighsLp bare = lp;
-  bare.bilevel_ = HighsLp::BilevelAnnotations();
-  bare.integrality_.assign(bare.num_col_, HighsVarType::kContinuous);
+  BeersLp bare = lp;
+  bare.bilevel_ = BeersLp::BilevelAnnotations();
+  bare.integrality_.assign(bare.num_col_, BeersVarType::kContinuous);
 
   int points_used = 0;
   long total_checked = 0;
@@ -282,7 +282,7 @@ main(int argc, char** argv)
         // Exclusions at the optimum are NOT asserted on: once the incumbent
         // matches the optimum, cutoff-driven reductions may legitimately
         // exclude THIS optimal point while keeping another (the documented
-        // HighsDebugSol caveat).  Corruption that moves the optimum is
+        // BeersDebugSol caveat).  Corruption that moves the optimum is
         // caught by the reference-optimum assertion above instead.
         if (nexcl > 0)
           std::printf("note: optimum lane -C %s: %zu cut(s) reported "
@@ -307,27 +307,27 @@ main(int argc, char** argv)
       // 1. Random-objective vertex of the HPR polytope (primal columns
       //    only; dual columns cost 0 so the LP stays bounded via their
       //    own bounds or simply keeps them at a vertex value we discard).
-      HighsLp samp = bare;
+      BeersLp samp = bare;
       samp.col_cost_.assign(samp.num_col_, 0.0);
-      for (HighsInt j = 0; j < npv; ++j) samp.col_cost_[j] = unit(rng);
+      for (BeersInt j = 0; j < npv; ++j) samp.col_cost_[j] = unit(rng);
       samp.sense_ = ObjSense::kMinimize;
-      Highs S;
+      Beers S;
       S.setOptionValue("output_flag", false);
       S.passModel(samp);
       std::vector<double> svec;
       if (!solve_lp(S, svec)) continue;
 
       // 2. Follower response at the sampled leader part.
-      Highs F;
+      Beers F;
       F.setOptionValue("output_flag", false);
       ModelBuilder::lower_level(F, data);
-      for (HighsInt v = 0; v < hgs::hgs_num_vars(F); ++v)
+      for (BeersInt v = 0; v < hgs::hgs_num_vars(F); ++v)
         {
           const char vt = hgs::hgs_vtype(F, v);
           if (vt == hgs::hgs_integer() || vt == hgs::hgs_binary())
             hgs::hgs_vtype(F, v, hgs::hgs_continuous());
         }
-      for (HighsInt v = 0; v < data.ul_num_primal_vars; ++v)
+      for (BeersInt v = 0; v < data.ul_num_primal_vars; ++v)
         {
           hgs::hgs_lb(F, v, svec[v]);
           hgs::hgs_ub(F, v, svec[v]);
@@ -337,15 +337,15 @@ main(int argc, char** argv)
 
       // 3. Fix the KKT primal columns to (x, y*) and complete the
       //    dual/slack columns by a feasibility LP.
-      HighsLp fixlp = bare;
+      BeersLp fixlp = bare;
       fixlp.col_cost_.assign(fixlp.num_col_, 0.0);
-      for (HighsInt j = 0; j < npv; ++j)
+      for (BeersInt j = 0; j < npv; ++j)
         {
           const double v = (j < data.ul_num_primal_vars) ? svec[j] : fvec[j];
           fixlp.col_lower_[j] = v;
           fixlp.col_upper_[j] = v;
         }
-      Highs D1;
+      Beers D1;
       D1.setOptionValue("output_flag", false);
       D1.passModel(fixlp);
       std::vector<double> sol;
@@ -372,7 +372,7 @@ main(int argc, char** argv)
             }
         if (changed)
           {
-            Highs D2;
+            Beers D2;
             D2.setOptionValue("output_flag", false);
             D2.passModel(fixlp);
             if (!solve_lp(D2, sol)) continue;
@@ -398,7 +398,7 @@ main(int argc, char** argv)
       {
         std::ofstream out(ref_file);
         out.precision(17);
-        for (HighsInt j = 0; j < lp.num_col_; ++j) out << sol[j] << "\n";
+        for (BeersInt j = 0; j < lp.num_col_; ++j) out << sol[j] << "\n";
       }
       for (const std::string cmode : {std::string("root"), std::string("both")})
         {

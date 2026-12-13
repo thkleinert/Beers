@@ -10,7 +10,7 @@
 +  centring_status = kCentringStatusNone;
    objective_function_value = 0;
    mip_dual_bound = 0;
-   mip_gap = kHighsInf;
+   mip_gap = kBeersInf;
 @@ -79,12 +78,11 @@
    if (info_.ipm_iteration_count != this->ipm_iteration_count) return false;
    if (info_.crossover_iteration_count != this->crossover_iteration_count)
@@ -30,28 +30,28 @@
    return InfoStatus::kOk;
  }
 -
--HighsStatus writeInfoToFile(FILE* file, const bool valid, const HighsInfo& info,
--                            const HighsFileType file_type) {
+-BeersStatus writeInfoToFile(FILE* file, const bool valid, const BeersInfo& info,
+-                            const BeersFileType file_type) {
 -  return writeInfoToFile(file, valid, info.records, file_type);
 -}
 -
--HighsStatus writeInfoToFile(FILE* file, const bool valid,
+-BeersStatus writeInfoToFile(FILE* file, const bool valid,
 -                            const std::vector<InfoRecord*>& info_records,
--                            const HighsFileType file_type) {
--  const bool documentation_file = file_type == HighsFileType::kMd;
--  if (!documentation_file && !valid) return HighsStatus::kWarning;
+-                            const BeersFileType file_type) {
+-  const bool documentation_file = file_type == BeersFileType::kMd;
+-  if (!documentation_file && !valid) return BeersStatus::kWarning;
 -  if (documentation_file || valid) reportInfo(file, info_records, file_type);
--  return HighsStatus::kOk;
+-  return BeersStatus::kOk;
 -}
 -
 -void reportInfo(FILE* file, const std::vector<InfoRecord*>& info_records,
--                const HighsFileType file_type) {
--  HighsInt num_info = info_records.size();
--  for (HighsInt index = 0; index < num_info; index++) {
--    HighsInfoType type = info_records[index]->type;
--    if (type == HighsInfoType::kInt64) {
+-                const BeersFileType file_type) {
+-  BeersInt num_info = info_records.size();
+-  for (BeersInt index = 0; index < num_info; index++) {
+-    BeersInfoType type = info_records[index]->type;
+-    if (type == BeersInfoType::kInt64) {
 -      reportInfo(file, ((InfoRecordInt64*)info_records[index])[0], file_type);
--    } else if (type == HighsInfoType::kInt) {
+-    } else if (type == BeersInfoType::kInt) {
 -      reportInfo(file, ((InfoRecordInt*)info_records[index])[0], file_type);
 -    } else {
 -      reportInfo(file, ((InfoRecordDouble*)info_records[index])[0], file_type);
@@ -60,12 +60,12 @@
 -}
 -
 -void reportInfo(FILE* file, const InfoRecordInt64& info,
--                const HighsFileType file_type) {
--  if (file_type == HighsFileType::kMd) {
+-                const BeersFileType file_type) {
+-  if (file_type == BeersFileType::kMd) {
 -    fprintf(file, "## %s\n- %s\n- Type: long integer\n\n",
--            highsInsertMdEscapes(info.name).c_str(),
--            highsInsertMdEscapes(info.description).c_str());
--  } else if (file_type == HighsFileType::kFull) {
+-            beersInsertMdEscapes(info.name).c_str(),
+-            beersInsertMdEscapes(info.description).c_str());
+-  } else if (file_type == BeersFileType::kFull) {
 -    fprintf(file, "\n# %s\n# [type: int64_t]\n%s = %" PRId64 "\n",
 -            info.description.c_str(), info.name.c_str(), *info.value);
 -  } else {
@@ -74,27 +74,27 @@
 -}
 -
 -void reportInfo(FILE* file, const InfoRecordInt& info,
--                const HighsFileType file_type) {
--  if (file_type == HighsFileType::kMd) {
+-                const BeersFileType file_type) {
+-  if (file_type == BeersFileType::kMd) {
 -    fprintf(file, "## %s\n- %s\n- Type: integer\n\n",
--            highsInsertMdEscapes(info.name).c_str(),
--            highsInsertMdEscapes(info.description).c_str());
--  } else if (file_type == HighsFileType::kFull) {
--    fprintf(file, "\n# %s\n# [type: HighsInt]\n%s = %" HIGHSINT_FORMAT "\n",
+-            beersInsertMdEscapes(info.name).c_str(),
+-            beersInsertMdEscapes(info.description).c_str());
+-  } else if (file_type == BeersFileType::kFull) {
+-    fprintf(file, "\n# %s\n# [type: HighsInt]\n%s = %" BEERSINT_FORMAT "\n",
 -            info.description.c_str(), info.name.c_str(), *info.value);
 -  } else {
--    fprintf(file, "%-30s = %" HIGHSINT_FORMAT "\n", info.name.c_str(),
+-    fprintf(file, "%-30s = %" BEERSINT_FORMAT "\n", info.name.c_str(),
 -            *info.value);
 -  }
 -}
 -
 -void reportInfo(FILE* file, const InfoRecordDouble& info,
--                const HighsFileType file_type) {
--  if (file_type == HighsFileType::kMd) {
+-                const BeersFileType file_type) {
+-  if (file_type == BeersFileType::kMd) {
 -    fprintf(file, "## %s\n- %s\n- Type: double\n\n",
--            highsInsertMdEscapes(info.name).c_str(),
--            highsInsertMdEscapes(info.description).c_str());
--  } else if (file_type == HighsFileType::kFull) {
+-            beersInsertMdEscapes(info.name).c_str(),
+-            beersInsertMdEscapes(info.description).c_str());
+-  } else if (file_type == BeersFileType::kFull) {
 -    fprintf(file, "\n# %s\n# [type: double]\n%s = %g\n",
 -            info.description.c_str(), info.name.c_str(), *info.value);
 -  } else {

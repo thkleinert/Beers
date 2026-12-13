@@ -1,5 +1,5 @@
 #include "HCheckConfig.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "SpecialLps.h"
 #include "catch.hpp"
 
@@ -14,61 +14,61 @@ void presolveSolvePostsolve(const std::string& model_file,
 
 TEST_CASE("presolve-solve-postsolve-lp", "[highs_test_presolve]") {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/25fv47.mps";
+      std::string(BEERS_DIR) + "/check/instances/25fv47.mps";
   presolveSolvePostsolve(model_file);
 }
 
 TEST_CASE("postsolve-no-basis", "[highs_test_presolve]") {
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/afiro.mps";
-  highs.readModel(model_file);
-  highs.run();
+      std::string(BEERS_DIR) + "/check/instances/afiro.mps";
+  beers.readModel(model_file);
+  beers.run();
   const double objective_function_value =
-      highs.getInfo().objective_function_value;
-  highs.clearSolver();
-  highs.presolve();
-  HighsLp presolved_lp = highs.getPresolvedLp();
-  Highs highs1;
-  highs1.setOptionValue("output_flag", dev_run);
+      beers.getInfo().objective_function_value;
+  beers.clearSolver();
+  beers.presolve();
+  BeersLp presolved_lp = beers.getPresolvedLp();
+  Beers beers1;
+  beers1.setOptionValue("output_flag", dev_run);
   if (dev_run)
     printf("presolved_lp.integrality_.size() = %d\n",
            int(presolved_lp.integrality_.size()));
   presolved_lp.integrality_.clear();
-  highs1.setOptionValue("presolve", kHighsOffString);
-  highs1.passModel(presolved_lp);
-  highs1.run();
-  HighsSolution solution = highs1.getSolution();
-  HighsStatus status;
-  for (HighsInt k = 0; k < 2; k++) {
+  beers1.setOptionValue("presolve", kBeersOffString);
+  beers1.passModel(presolved_lp);
+  beers1.run();
+  BeersSolution solution = beers1.getSolution();
+  BeersStatus status;
+  for (BeersInt k = 0; k < 2; k++) {
     if (dev_run)
       printf(
           "Calling highs.postsolve(solution) with solution.col_value.size() = "
           "%d solution.col_dual.size() = %d\n",
           int(solution.col_value.size()), int(solution.col_dual.size()));
-    status = highs.postsolve(solution);
+    status = beers.postsolve(solution);
     if (k == 0) {
       // With dual values, optimality can be identified
-      REQUIRE(status == HighsStatus::kOk);
-      REQUIRE(highs.getModelStatus() == HighsModelStatus::kOptimal);
+      REQUIRE(status == BeersStatus::kOk);
+      REQUIRE(beers.getModelStatus() == BeersModelStatus::kOptimal);
     } else {
       // Without dual values, optimality can't be identified
-      REQUIRE(status == HighsStatus::kWarning);
-      REQUIRE(highs.getModelStatus() == HighsModelStatus::kUnknown);
+      REQUIRE(status == BeersStatus::kWarning);
+      REQUIRE(beers.getModelStatus() == BeersModelStatus::kUnknown);
     }
-    REQUIRE(std::fabs(highs.getInfo().objective_function_value -
+    REQUIRE(std::fabs(beers.getInfo().objective_function_value -
                       objective_function_value) <=
             1e-8 * std::max(1.0, std::fabs(objective_function_value)));
     // Compare the primal solution for the reduced and original problem
-    HighsSolution postsolve_solution = highs.getSolution();
-    const HighsInt* original_col_indices = highs.getPresolveOrigColsIndex();
+    BeersSolution postsolve_solution = beers.getSolution();
+    const BeersInt* original_col_indices = beers.getPresolveOrigColsIndex();
     if (dev_run)
       printf(
           "Presolved model   Original model\n"
           "Col      Primal  Col      Primal\n");
-    for (HighsInt iCol = 0; iCol < presolved_lp.num_col_; iCol++) {
-      HighsInt original_iCol = original_col_indices[iCol];
+    for (BeersInt iCol = 0; iCol < presolved_lp.num_col_; iCol++) {
+      BeersInt original_iCol = original_col_indices[iCol];
       if (dev_run)
         printf("%3d %11.5g  %3d %11.5g\n", int(iCol), solution.col_value[iCol],
                int(original_iCol), postsolve_solution.col_value[original_iCol]);
@@ -80,78 +80,78 @@ TEST_CASE("postsolve-no-basis", "[highs_test_presolve]") {
     solution.row_dual.clear();
   }
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("presolve-solve-postsolve-mip", "[highs_test_presolve]") {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/flugpl.mps";
+      std::string(BEERS_DIR) + "/check/instances/flugpl.mps";
   presolveSolvePostsolve(model_file);
 }
 
 TEST_CASE("presolve-solve-postsolve-relaxation", "[highs_test_presolve]") {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/flugpl.mps";
+      std::string(BEERS_DIR) + "/check/instances/flugpl.mps";
   presolveSolvePostsolve(model_file, true);
 }
 
 TEST_CASE("presolve", "[highs_test_presolve]") {
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
 
   // Make sure that an empty LP returns kNotReduced
-  const HighsModel& presolved_model = highs.getPresolvedModel();
-  REQUIRE(highs.presolve() == HighsStatus::kOk);
-  REQUIRE(highs.getModelPresolveStatus() == HighsPresolveStatus::kNotReduced);
+  const BeersModel& presolved_model = beers.getPresolvedModel();
+  REQUIRE(beers.presolve() == BeersStatus::kOk);
+  REQUIRE(beers.getModelPresolveStatus() == BeersPresolveStatus::kNotReduced);
 
   std::string model_file;
-  model_file = std::string(HIGHS_DIR) + "/check/instances/adlittle.mps";
-  highs.readModel(model_file);
-  REQUIRE(highs.presolve() == HighsStatus::kOk);
-  REQUIRE(highs.getModelPresolveStatus() == HighsPresolveStatus::kReduced);
+  model_file = std::string(BEERS_DIR) + "/check/instances/adlittle.mps";
+  beers.readModel(model_file);
+  REQUIRE(beers.presolve() == BeersStatus::kOk);
+  REQUIRE(beers.getModelPresolveStatus() == BeersPresolveStatus::kReduced);
   REQUIRE(!presolved_model.isEmpty());
 
-  model_file = std::string(HIGHS_DIR) + "/check/instances/gas11.mps";
-  highs.readModel(model_file);
-  REQUIRE(highs.presolve() == HighsStatus::kOk);
-  REQUIRE(highs.getModelPresolveStatus() ==
-          HighsPresolveStatus::kUnboundedOrInfeasible);
+  model_file = std::string(BEERS_DIR) + "/check/instances/gas11.mps";
+  beers.readModel(model_file);
+  REQUIRE(beers.presolve() == BeersStatus::kOk);
+  REQUIRE(beers.getModelPresolveStatus() ==
+          BeersPresolveStatus::kUnboundedOrInfeasible);
   REQUIRE(presolved_model.isEmpty());
 
-  HighsLp lp;
-  HighsModelStatus require_model_status;
+  BeersLp lp;
+  BeersModelStatus require_model_status;
   double optimal_objective;
   SpecialLps special_lps;
 
   special_lps.scipLpi3Lp(lp, require_model_status);
-  highs.passModel(lp);
-  REQUIRE(highs.presolve() == HighsStatus::kOk);
-  REQUIRE(highs.getModelPresolveStatus() == HighsPresolveStatus::kInfeasible);
-  REQUIRE(highs.getModelStatus() == require_model_status);
+  beers.passModel(lp);
+  REQUIRE(beers.presolve() == BeersStatus::kOk);
+  REQUIRE(beers.getModelPresolveStatus() == BeersPresolveStatus::kInfeasible);
+  REQUIRE(beers.getModelStatus() == require_model_status);
   REQUIRE(presolved_model.isEmpty());
 
   special_lps.distillationLp(lp, require_model_status, optimal_objective);
   // Have to set matrix dimensions to match presolved_model.lp_
   lp.setMatrixDimensions();
-  highs.passModel(lp);
-  REQUIRE(highs.presolve() == HighsStatus::kOk);
+  beers.passModel(lp);
+  REQUIRE(beers.presolve() == BeersStatus::kOk);
   REQUIRE(lp.equalButForNames(presolved_model.lp_));
-  REQUIRE(highs.getModelPresolveStatus() == HighsPresolveStatus::kNotReduced);
-  REQUIRE(highs.getModelStatus() == HighsModelStatus::kNotset);
+  REQUIRE(beers.getModelPresolveStatus() == BeersPresolveStatus::kNotReduced);
+  REQUIRE(beers.getModelStatus() == BeersModelStatus::kNotset);
   REQUIRE(!presolved_model.isEmpty());
 
   special_lps.primalDualInfeasible1Lp(lp, require_model_status);
-  highs.passModel(lp);
-  REQUIRE(highs.presolve() == HighsStatus::kOk);
-  REQUIRE(highs.getModelPresolveStatus() == HighsPresolveStatus::kInfeasible);
-  REQUIRE(highs.getModelStatus() == HighsModelStatus::kInfeasible);
+  beers.passModel(lp);
+  REQUIRE(beers.presolve() == BeersStatus::kOk);
+  REQUIRE(beers.getModelPresolveStatus() == BeersPresolveStatus::kInfeasible);
+  REQUIRE(beers.getModelStatus() == BeersModelStatus::kInfeasible);
   REQUIRE(presolved_model.isEmpty());
 }
 
 TEST_CASE("empty-row", "[highs_test_presolve]") {
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  HighsLp lp;
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  BeersLp lp;
   lp.num_col_ = 3;
   lp.num_row_ = 1;
   lp.col_cost_ = {-7.0, -6.0, -5.0};
@@ -163,69 +163,69 @@ TEST_CASE("empty-row", "[highs_test_presolve]") {
   lp.a_matrix_.start_ = {0, 0};
   // LP has empty constraint matrix so doesn't need to be presolved,
   // and shouldn't be since this would cause vacuous null pointer
-  // operation in util/HighsMatrixSlice.h (see #1531)
-  highs.passModel(lp);
-  highs.run();
-  const HighsSolution& solution = highs.getSolution();
-  const HighsBasis& basis = highs.getBasis();
-  REQUIRE(HighsInt(solution.row_value.size()) == lp.num_row_);
-  REQUIRE(HighsInt(basis.row_status.size()) == lp.num_row_);
+  // operation in util/BeersMatrixSlice.h (see #1531)
+  beers.passModel(lp);
+  beers.run();
+  const BeersSolution& solution = beers.getSolution();
+  const BeersBasis& basis = beers.getBasis();
+  REQUIRE(BeersInt(solution.row_value.size()) == lp.num_row_);
+  REQUIRE(BeersInt(basis.row_status.size()) == lp.num_row_);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 void presolveSolvePostsolve(const std::string& model_file,
                             const bool solve_relaxation) {
-  Highs highs0;
-  Highs highs1;
-  highs0.setOptionValue("output_flag", dev_run);
-  highs1.setOptionValue("output_flag", dev_run);
-  HighsStatus return_status;
-  highs0.readModel(model_file);
-  highs0.setOptionValue("solve_relaxation", solve_relaxation);
-  return_status = highs0.presolve();
-  REQUIRE(return_status == HighsStatus::kOk);
-  HighsPresolveStatus model_presolve_status = highs0.getModelPresolveStatus();
-  if (model_presolve_status == HighsPresolveStatus::kTimeout) {
+  Beers beers0;
+  Beers beers1;
+  beers0.setOptionValue("output_flag", dev_run);
+  beers1.setOptionValue("output_flag", dev_run);
+  BeersStatus return_status;
+  beers0.readModel(model_file);
+  beers0.setOptionValue("solve_relaxation", solve_relaxation);
+  return_status = beers0.presolve();
+  REQUIRE(return_status == BeersStatus::kOk);
+  BeersPresolveStatus model_presolve_status = beers0.getModelPresolveStatus();
+  if (model_presolve_status == BeersPresolveStatus::kTimeout) {
     if (dev_run)
       printf("Presolve timeout: return status = %d\n", (int)return_status);
   }
-  HighsLp lp = highs0.getPresolvedLp();
-  highs1.passModel(lp);
-  highs1.setOptionValue("solve_relaxation", solve_relaxation);
-  highs1.setOptionValue("presolve", kHighsOffString);
-  highs1.run();
-  HighsSolution solution = highs1.getSolution();
-  const double objective_value = highs1.getInfo().objective_function_value;
+  BeersLp lp = beers0.getPresolvedLp();
+  beers1.passModel(lp);
+  beers1.setOptionValue("solve_relaxation", solve_relaxation);
+  beers1.setOptionValue("presolve", kBeersOffString);
+  beers1.run();
+  BeersSolution solution = beers1.getSolution();
+  const double objective_value = beers1.getInfo().objective_function_value;
   if (lp.isMip() && !solve_relaxation) {
-    return_status = highs0.postsolve(solution);
-    REQUIRE(return_status == HighsStatus::kWarning);
-    HighsModelStatus model_status = highs0.getModelStatus();
-    REQUIRE(model_status == HighsModelStatus::kUnknown);
+    return_status = beers0.postsolve(solution);
+    REQUIRE(return_status == BeersStatus::kWarning);
+    BeersModelStatus model_status = beers0.getModelStatus();
+    REQUIRE(model_status == BeersModelStatus::kUnknown);
     const double dl_objective_value =
-        std::fabs(highs0.getInfo().objective_function_value - objective_value);
+        std::fabs(beers0.getInfo().objective_function_value - objective_value);
     REQUIRE(dl_objective_value < 1e-9);
-    REQUIRE(highs0.getInfo().primal_solution_status == kSolutionStatusFeasible);
+    REQUIRE(beers0.getInfo().primal_solution_status == kSolutionStatusFeasible);
     double mip_feasibility_tolerance;
-    highs0.getOptionValue("mip_feasibility_tolerance",
+    beers0.getOptionValue("mip_feasibility_tolerance",
                           mip_feasibility_tolerance);
-    REQUIRE(highs0.getInfo().max_integrality_violation <=
+    REQUIRE(beers0.getInfo().max_integrality_violation <=
             mip_feasibility_tolerance);
   } else {
-    HighsBasis basis = highs1.getBasis();
+    BeersBasis basis = beers1.getBasis();
     REQUIRE(basis.valid);
-    return_status = highs0.postsolve(solution, basis);
-    REQUIRE(return_status == HighsStatus::kOk);
-    HighsModelStatus model_status = highs0.getModelStatus();
-    REQUIRE(model_status == HighsModelStatus::kOptimal);
-    REQUIRE(highs0.getInfo().simplex_iteration_count <= 0);
+    return_status = beers0.postsolve(solution, basis);
+    REQUIRE(return_status == BeersStatus::kOk);
+    BeersModelStatus model_status = beers0.getModelStatus();
+    REQUIRE(model_status == BeersModelStatus::kOptimal);
+    REQUIRE(beers0.getInfo().simplex_iteration_count <= 0);
   }
 
-  highs1.resetGlobalScheduler(true);
+  beers1.resetGlobalScheduler(true);
 }
 
-HighsStatus zeroCostColSing() {
-  HighsLp lp;
+BeersStatus zeroCostColSing() {
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 1;
 
@@ -251,21 +251,21 @@ HighsStatus zeroCostColSing() {
   lp.col_cost_.push_back(0);
   lp.col_cost_.push_back(1);
 
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  HighsStatus status = highs.passModel(lp);
-  assert(status == HighsStatus::kOk);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  BeersStatus status = beers.passModel(lp);
+  assert(status == BeersStatus::kOk);
 
-  status = highs.run();
+  status = beers.run();
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 
   return status;
 }
 
 // handled by doubleton equality
-HighsStatus colSingDoubletonEquality() {
-  HighsLp lp;
+BeersStatus colSingDoubletonEquality() {
+  BeersLp lp;
   lp.num_col_ = 4;
   lp.num_row_ = 2;
 
@@ -311,20 +311,20 @@ HighsStatus colSingDoubletonEquality() {
   lp.col_cost_.push_back(1);
   lp.col_cost_.push_back(1);
 
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  HighsStatus status = highs.passModel(lp);
-  assert(status == HighsStatus::kOk);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  BeersStatus status = beers.passModel(lp);
+  assert(status == BeersStatus::kOk);
 
-  status = highs.run();
+  status = beers.run();
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 
   return status;
 }
 
-HighsStatus colSingDoubletonInequality() {
-  HighsLp lp;
+BeersStatus colSingDoubletonInequality() {
+  BeersLp lp;
   lp.num_col_ = 4;
   lp.num_row_ = 2;
 
@@ -370,21 +370,21 @@ HighsStatus colSingDoubletonInequality() {
   lp.col_cost_.push_back(1);
   lp.col_cost_.push_back(1);
 
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  HighsStatus status = highs.passModel(lp);
-  assert(status == HighsStatus::kOk);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  BeersStatus status = beers.passModel(lp);
+  assert(status == BeersStatus::kOk);
 
-  status = highs.run();
+  status = beers.run();
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 
   return status;
 }
 
 // handled by doubleton equality
-HighsStatus twoColSingDoubletonEquality() {
-  HighsLp lp;
+BeersStatus twoColSingDoubletonEquality() {
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 1;
 
@@ -410,21 +410,21 @@ HighsStatus twoColSingDoubletonEquality() {
   lp.col_cost_.push_back(1);
   lp.col_cost_.push_back(2);
 
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  HighsStatus status = highs.passModel(lp);
-  assert(status == HighsStatus::kOk);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  BeersStatus status = beers.passModel(lp);
+  assert(status == BeersStatus::kOk);
 
-  status = highs.run();
+  status = beers.run();
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 
   return status;
 }
 
 // handled by special case.
-HighsStatus twoColSingDoubletonInequality() {
-  HighsLp lp;
+BeersStatus twoColSingDoubletonInequality() {
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 1;
 
@@ -450,15 +450,15 @@ HighsStatus twoColSingDoubletonInequality() {
   lp.col_cost_.push_back(1);
   lp.col_cost_.push_back(2);
 
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  HighsStatus status = highs.passModel(lp);
-  assert(status == HighsStatus::kOk);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  BeersStatus status = beers.passModel(lp);
+  assert(status == BeersStatus::kOk);
 
-  highs.run();
-  status = highs.run();
+  beers.run();
+  status = beers.run();
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 
   return status;
 }
@@ -466,42 +466,42 @@ HighsStatus twoColSingDoubletonInequality() {
 // No commas in test case name.
 TEST_CASE("zero-cost", "[presolve-col-sing]") {
   if (dev_run) std::cout << "Presolve 1." << std::endl;
-  HighsStatus status = zeroCostColSing();
-  std::string str = highsStatusToString(status);
+  BeersStatus status = zeroCostColSing();
+  std::string str = beersStatusToString(status);
   CHECK(str == "OK");
 }
 
 TEST_CASE("col-sing-doubleton-eq", "[presolve-col-sing]") {
   if (dev_run) std::cout << "Presolve 2." << std::endl;
-  HighsStatus status = colSingDoubletonEquality();
-  std::string str = highsStatusToString(status);
+  BeersStatus status = colSingDoubletonEquality();
+  std::string str = beersStatusToString(status);
   CHECK(str == "OK");
 }
 
 TEST_CASE("col-sing-doubleton-ineq", "[presolve-col-sing]") {
   if (dev_run) std::cout << "Presolve 3." << std::endl;
-  HighsStatus status = colSingDoubletonInequality();
-  std::string str = highsStatusToString(status);
+  BeersStatus status = colSingDoubletonInequality();
+  std::string str = beersStatusToString(status);
   CHECK(str == "OK");
 }
 
 TEST_CASE("two-col-sing-doubleton-eq", "[presolve-col-sing]") {
   if (dev_run) std::cout << "Presolve 4." << std::endl;
-  HighsStatus status = twoColSingDoubletonEquality();
-  std::string str = highsStatusToString(status);
+  BeersStatus status = twoColSingDoubletonEquality();
+  std::string str = beersStatusToString(status);
   CHECK(str == "OK");
 }
 
 TEST_CASE("two-col-sing-doubleton-ineq", "[presolve-col-sing]") {
   if (dev_run) std::cout << "Presolve 5." << std::endl;
-  HighsStatus status = twoColSingDoubletonInequality();
-  std::string str = highsStatusToString(status);
+  BeersStatus status = twoColSingDoubletonInequality();
+  std::string str = beersStatusToString(status);
   REQUIRE(str == "OK");
 }
 
 // test case failing
-HighsStatus issue425() {
-  HighsLp lp;
+BeersStatus issue425() {
+  BeersLp lp;
   lp.num_col_ = 4;
   lp.num_row_ = 4;
 
@@ -530,7 +530,7 @@ HighsStatus issue425() {
   lp.a_matrix_.value_.push_back(1);
 
   lp.col_lower_.assign(lp.num_col_, 0);
-  lp.col_upper_.assign(lp.num_col_, kHighsInf);
+  lp.col_upper_.assign(lp.num_col_, kBeersInf);
 
   std::vector<double> b{1, 2, 2, 4};
   lp.row_lower_ = b;
@@ -541,14 +541,14 @@ HighsStatus issue425() {
   lp.col_cost_.push_back(1);
   lp.col_cost_.push_back(2);
 
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  HighsStatus status = highs.passModel(lp);
-  assert(status == HighsStatus::kOk);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  BeersStatus status = beers.passModel(lp);
+  assert(status == BeersStatus::kOk);
 
-  status = highs.run();
+  status = beers.run();
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 
   return status;
 }
@@ -558,89 +558,89 @@ TEST_CASE("presolve-issue-425", "[highs_test_presolve]") {
     std::cout << std::endl;
     std::cout << "Presolve issue 425." << std::endl;
   }
-  HighsStatus status = issue425();
-  REQUIRE(status == HighsStatus::kOk);
+  BeersStatus status = issue425();
+  REQUIRE(status == BeersStatus::kOk);
 }
 
 TEST_CASE("postsolve-reduced-to-empty", "[highs_test_presolve]") {
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
   // Read MIP model "egout"
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/egout.mps";
-  highs.readModel(model_file);
+      std::string(BEERS_DIR) + "/check/instances/egout.mps";
+  beers.readModel(model_file);
 
   // Turn into LP
-  std::vector<HighsInt> vars(highs.getNumCol(), 1);
-  std::vector<HighsVarType> integral(highs.getNumCol(),
-                                     HighsVarType::kContinuous);
-  highs.changeColsIntegrality(vars.data(), integral.data());
+  std::vector<BeersInt> vars(beers.getNumCol(), 1);
+  std::vector<BeersVarType> integral(beers.getNumCol(),
+                                     BeersVarType::kContinuous);
+  beers.changeColsIntegrality(vars.data(), integral.data());
 
   // Presolve
-  HighsStatus presolveStatus = highs.presolve();
-  REQUIRE(presolveStatus == HighsStatus::kOk);
+  BeersStatus presolveStatus = beers.presolve();
+  REQUIRE(presolveStatus == BeersStatus::kOk);
 
   // Presolve reduced the problem to empty
-  REQUIRE(highs.getModelPresolveStatus() ==
-          HighsPresolveStatus::kReducedToEmpty);
+  REQUIRE(beers.getModelPresolveStatus() ==
+          BeersPresolveStatus::kReducedToEmpty);
 
   // Set up empty solution
-  HighsSolution hsol = HighsSolution();
+  BeersSolution hsol = BeersSolution();
   hsol.value_valid = true;
   hsol.dual_valid = true;
 
   // Postsolve solution
-  HighsStatus postsolveStatus = highs.postsolve(hsol);
-  REQUIRE(postsolveStatus == HighsStatus::kOk);
+  BeersStatus postsolveStatus = beers.postsolve(hsol);
+  REQUIRE(postsolveStatus == BeersStatus::kOk);
 
   // Postsolved solution should be feasible / optimal
-  REQUIRE(highs.getModelStatus() == HighsModelStatus::kOptimal);
-  REQUIRE(highs.getInfo().num_primal_infeasibilities == 0);
-  REQUIRE(highs.getInfo().num_dual_infeasibilities == 0);
+  REQUIRE(beers.getModelStatus() == BeersModelStatus::kOptimal);
+  REQUIRE(beers.getInfo().num_primal_infeasibilities == 0);
+  REQUIRE(beers.getInfo().num_dual_infeasibilities == 0);
 }
 
 TEST_CASE("write-presolved-model", "[highs_test_presolve]") {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/afiro.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  REQUIRE(highs.readModel(model_file) == HighsStatus::kOk);
-  highs.presolve();
-  // Solve the presolved model using a new Highs instance
-  Highs highs1;
-  highs1.setOptionValue("output_flag", dev_run);
-  highs1.passModel(highs.getPresolvedModel());
-  highs1.run();
+      std::string(BEERS_DIR) + "/check/instances/afiro.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  REQUIRE(beers.readModel(model_file) == BeersStatus::kOk);
+  beers.presolve();
+  // Solve the presolved model using a new Beers instance
+  Beers beers1;
+  beers1.setOptionValue("output_flag", dev_run);
+  beers1.passModel(beers.getPresolvedModel());
+  beers1.run();
   // Extract the optimal solution and basis
-  HighsSolution solution = highs1.getSolution();
-  HighsBasis basis = highs1.getBasis();
+  BeersSolution solution = beers1.getSolution();
+  BeersBasis basis = beers1.getBasis();
   // Perform postsolve using the optimal solution and basis for the
   // presolved model
-  highs.postsolve(solution, basis);
+  beers.postsolve(solution, basis);
   // The solution should be optimal, so no solver is run, and
   // simplex_iteration_count is -1
-  REQUIRE(highs.getInfo().simplex_iteration_count == -1);
+  REQUIRE(beers.getInfo().simplex_iteration_count == -1);
 
-  highs1.resetGlobalScheduler(true);
+  beers1.resetGlobalScheduler(true);
 }
 
 TEST_CASE("presolve-slacks", "[highs_test_presolve]") {
   // This LP reduces to empty, because the equation is a doubleton
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 1;
   lp.col_cost_ = {1, 0};
   lp.col_lower_ = {0, 0};
-  lp.col_upper_ = {kHighsInf, kHighsInf};
+  lp.col_upper_ = {kBeersInf, kBeersInf};
   lp.row_lower_ = {1};
   lp.row_upper_ = {1};
   lp.a_matrix_.start_ = {0, 1, 2};
   lp.a_matrix_.index_ = {0, 0};
   lp.a_matrix_.value_ = {1, 1};
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  REQUIRE(h.passModel(lp) == HighsStatus::kOk);
-  REQUIRE(h.presolve() == HighsStatus::kOk);
+  REQUIRE(h.passModel(lp) == BeersStatus::kOk);
+  REQUIRE(h.presolve() == BeersStatus::kOk);
   REQUIRE(h.getPresolvedLp().num_col_ == 0);
   REQUIRE(h.getPresolvedLp().num_row_ == 0);
 
@@ -648,16 +648,16 @@ TEST_CASE("presolve-slacks", "[highs_test_presolve]") {
   lp.num_row_ = 2;
   lp.col_cost_ = {-10, -25, 0, 0};
   lp.col_lower_ = {0, 0, 0, 0};
-  lp.col_upper_ = {kHighsInf, kHighsInf, kHighsInf, kHighsInf};
+  lp.col_upper_ = {kBeersInf, kBeersInf, kBeersInf, kBeersInf};
   lp.row_lower_ = {80, 120};
   lp.row_upper_ = {80, 120};
   lp.a_matrix_.start_ = {0, 2, 4, 5, 6};
   lp.a_matrix_.index_ = {0, 1, 0, 1, 0, 1};
   lp.a_matrix_.value_ = {1, 1, 2, 4, 1, 1};
-  REQUIRE(h.setOptionValue("presolve_remove_slacks", true) == HighsStatus::kOk);
-  REQUIRE(h.passModel(lp) == HighsStatus::kOk);
-  REQUIRE(h.run() == HighsStatus::kOk);
-  REQUIRE(h.presolve() == HighsStatus::kOk);
+  REQUIRE(h.setOptionValue("presolve_remove_slacks", true) == BeersStatus::kOk);
+  REQUIRE(h.passModel(lp) == BeersStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
+  REQUIRE(h.presolve() == BeersStatus::kOk);
   REQUIRE(h.getPresolvedLp().num_col_ == 2);
   REQUIRE(h.getPresolvedLp().num_row_ == 2);
 
@@ -666,94 +666,94 @@ TEST_CASE("presolve-slacks", "[highs_test_presolve]") {
 
 TEST_CASE("presolve-issue-2095", "[highs_test_presolve]") {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/issue-2095.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.readModel(model_file);
-  REQUIRE(highs.presolve() == HighsStatus::kOk);
-  REQUIRE(highs.getModelPresolveStatus() == HighsPresolveStatus::kReduced);
+      std::string(BEERS_DIR) + "/check/instances/issue-2095.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.readModel(model_file);
+  REQUIRE(beers.presolve() == BeersStatus::kOk);
+  REQUIRE(beers.getModelPresolveStatus() == BeersPresolveStatus::kReduced);
 }
 
 TEST_CASE("presolve-only-at-root", "[highs_test_presolve]") {
-  std::string model_file = std::string(HIGHS_DIR) + "/check/instances/rgn.mps";
+  std::string model_file = std::string(BEERS_DIR) + "/check/instances/rgn.mps";
 
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
   // Allow only presolve at root node
-  highs.setOptionValue("mip_root_presolve_only", true);
-  highs.readModel(model_file);
-  REQUIRE(highs.run() == HighsStatus::kOk);
+  beers.setOptionValue("mip_root_presolve_only", true);
+  beers.readModel(model_file);
+  REQUIRE(beers.run() == BeersStatus::kOk);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("lifting-for-probing", "[highs_test_presolve]") {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/gesa2.mps";
+      std::string(BEERS_DIR) + "/check/instances/gesa2.mps";
 
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
   // Enable lifting for probing
-  highs.setOptionValue("mip_lifting_for_probing", 1);
-  highs.readModel(model_file);
-  REQUIRE(highs.presolve() == HighsStatus::kOk);
+  beers.setOptionValue("mip_lifting_for_probing", 1);
+  beers.readModel(model_file);
+  REQUIRE(beers.presolve() == BeersStatus::kOk);
 }
 
 TEST_CASE("presolve-issue-2388", "[highs_test_presolve]") {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/issue-2388.lp";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.readModel(model_file);
-  REQUIRE(highs.presolve() == HighsStatus::kOk);
-  REQUIRE(highs.getModelPresolveStatus() ==
-          HighsPresolveStatus::kReducedToEmpty);
+      std::string(BEERS_DIR) + "/check/instances/issue-2388.lp";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.readModel(model_file);
+  REQUIRE(beers.presolve() == BeersStatus::kOk);
+  REQUIRE(beers.getModelPresolveStatus() ==
+          BeersPresolveStatus::kReducedToEmpty);
 }
 
 TEST_CASE("presolve-issue-2402", "[highs_test_presolve]") {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/issue-2402.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.readModel(model_file);
-  REQUIRE(highs.presolve() == HighsStatus::kOk);
-  REQUIRE(highs.getModelPresolveStatus() == HighsPresolveStatus::kInfeasible);
+      std::string(BEERS_DIR) + "/check/instances/issue-2402.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.readModel(model_file);
+  REQUIRE(beers.presolve() == BeersStatus::kOk);
+  REQUIRE(beers.getModelPresolveStatus() == BeersPresolveStatus::kInfeasible);
 }
 
 TEST_CASE("presolve-issue-2446", "[highs_test_presolve]") {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/issue-2446.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.readModel(model_file);
-  REQUIRE(highs.presolve() == HighsStatus::kOk);
-  REQUIRE(highs.getModelPresolveStatus() == HighsPresolveStatus::kReduced);
+      std::string(BEERS_DIR) + "/check/instances/issue-2446.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.readModel(model_file);
+  REQUIRE(beers.presolve() == BeersStatus::kOk);
+  REQUIRE(beers.getModelPresolveStatus() == BeersPresolveStatus::kReduced);
 }
 
 TEST_CASE("presolve-solve-postsolve-no-col-dual", "[highs_test_presolve]") {
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/afiro.mps";
-  highs.readModel(model_file);
-  highs.presolve();
-  HighsLp presolved_lp = highs.getPresolvedLp();
-  Highs highs1;
-  highs1.setOptionValue("output_flag", dev_run);
-  highs1.setOptionValue("presolve", kHighsOffString);
-  highs1.passModel(presolved_lp);
-  highs1.run();
-  HighsSolution solution = highs1.getSolution();
+      std::string(BEERS_DIR) + "/check/instances/afiro.mps";
+  beers.readModel(model_file);
+  beers.presolve();
+  BeersLp presolved_lp = beers.getPresolvedLp();
+  Beers beers1;
+  beers1.setOptionValue("output_flag", dev_run);
+  beers1.setOptionValue("presolve", kBeersOffString);
+  beers1.passModel(presolved_lp);
+  beers1.run();
+  BeersSolution solution = beers1.getSolution();
 
   // Perform postsolve using the optimal solution and basis for the
   // presolved model
-  REQUIRE(highs.postsolve(solution) == HighsStatus::kOk);
+  REQUIRE(beers.postsolve(solution) == BeersStatus::kOk);
 
   // If row duals are supplied, then column duals must also be suppplied
   solution.col_dual.clear();
-  REQUIRE(highs.postsolve(solution) == HighsStatus::kError);
+  REQUIRE(beers.postsolve(solution) == BeersStatus::kError);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("presolve-egout-ac", "[highs_test_presolve]") {
@@ -761,58 +761,58 @@ TEST_CASE("presolve-egout-ac", "[highs_test_presolve]") {
   // sparsify is used to reduce the LP to empty. However, when
   // starting from an empty LP, basis postsolve is always used
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/egout-ac.mps";
-  Highs h;
+      std::string(BEERS_DIR) + "/check/instances/egout-ac.mps";
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  REQUIRE(h.setOptionValue("presolve_rule_logging", true) == HighsStatus::kOk);
+  REQUIRE(h.setOptionValue("presolve_rule_logging", true) == BeersStatus::kOk);
   if (dev_run)
-    REQUIRE(h.setOptionValue("log_dev_level", 1) == HighsStatus::kOk);
-  REQUIRE(h.readModel(model_file) == HighsStatus::kOk);
+    REQUIRE(h.setOptionValue("log_dev_level", 1) == BeersStatus::kOk);
+  REQUIRE(h.readModel(model_file) == BeersStatus::kOk);
   // Firstly check that pure presolve reduces the LP to empty
-  REQUIRE(h.presolve() == HighsStatus::kOk);
+  REQUIRE(h.presolve() == BeersStatus::kOk);
   // Ensure that sparsify isn't called
   REQUIRE(h.getPresolveLog().rule[kPresolveRuleSparsify].call == 0);
 
-  const HighsLp& presolved_lp = h.getPresolvedLp();
+  const BeersLp& presolved_lp = h.getPresolvedLp();
   REQUIRE(presolved_lp.num_col_ == 0);
   REQUIRE(presolved_lp.num_row_ == 0);
 
-  HighsSolution solution;
-  HighsBasis basis;
+  BeersSolution solution;
+  BeersBasis basis;
   basis.useful = true;
   solution.value_valid = true;
   solution.dual_valid = true;
   // Check that postsolve with the empty solution and basis runs OK -
   // ie doesn't trigger assert due to sparsify having been used
-  REQUIRE(h.postsolve(solution, basis) == HighsStatus::kOk);
+  REQUIRE(h.postsolve(solution, basis) == BeersStatus::kOk);
 
   // Check that using IPM with crossover runs OK without using
   // sparsify
-  REQUIRE(h.setOptionValue("solver", kIpmString) == HighsStatus::kOk);
-  REQUIRE(h.run() == HighsStatus::kOk);
+  REQUIRE(h.setOptionValue("solver", kIpmString) == BeersStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
   REQUIRE(h.getPresolveLog().rule[kPresolveRuleSparsify].call == 0);
 
   // Check that pure presolve reduces the LP to empty without using
   // sparsify
-  REQUIRE(h.presolve() == HighsStatus::kOk);
+  REQUIRE(h.presolve() == BeersStatus::kOk);
   REQUIRE(h.getPresolveLog().rule[kPresolveRuleSparsify].call == 0);
-  REQUIRE(h.postsolve(solution, basis) == HighsStatus::kOk);
+  REQUIRE(h.postsolve(solution, basis) == BeersStatus::kOk);
 
   // Check that pure presolve reduces the LP to empty using sparsify
   // when lp_presolve_requires_basis_postsolve is false
   bool lp_presolve_requires_basis_postsolve = false;
   REQUIRE(h.setOptionValue("lp_presolve_requires_basis_postsolve",
                            lp_presolve_requires_basis_postsolve) ==
-          HighsStatus::kOk);
-  REQUIRE(h.presolve() == HighsStatus::kOk);
+          BeersStatus::kOk);
+  REQUIRE(h.presolve() == BeersStatus::kOk);
   REQUIRE(h.getPresolveLog().rule[kPresolveRuleSparsify].call > 0);
-  REQUIRE(h.postsolve(solution, basis) == HighsStatus::kOk);
+  REQUIRE(h.postsolve(solution, basis) == BeersStatus::kOk);
   REQUIRE(h.getOptions().lp_presolve_requires_basis_postsolve ==
           lp_presolve_requires_basis_postsolve);
 
   // Now, with crossover off
-  REQUIRE(h.setOptionValue("run_crossover", kHighsOffString) ==
-          HighsStatus::kOk);
+  REQUIRE(h.setOptionValue("run_crossover", kBeersOffString) ==
+          BeersStatus::kOk);
 
   // Now reset lp_presolve_requires_basis_postsolve default to true,
   // to test whether it's set false due to running IPM without
@@ -820,10 +820,10 @@ TEST_CASE("presolve-egout-ac", "[highs_test_presolve]") {
   lp_presolve_requires_basis_postsolve = true;
   REQUIRE(h.setOptionValue("lp_presolve_requires_basis_postsolve",
                            lp_presolve_requires_basis_postsolve) ==
-          HighsStatus::kOk);
+          BeersStatus::kOk);
 
-  REQUIRE(h.clearSolver() == HighsStatus::kOk);
-  REQUIRE(h.run() == HighsStatus::kOk);
+  REQUIRE(h.clearSolver() == BeersStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
   REQUIRE(h.getPresolveLog().rule[kPresolveRuleSparsify].call > 0);
   // Ensure that lp_presolve_requires_basis_postsolve has been reset
   // to true, after being set false before presolve when using IPM
@@ -836,14 +836,14 @@ TEST_CASE("presolve-egout-ac", "[highs_test_presolve]") {
 
 TEST_CASE("dual-bound-tightening", "[highs_test_presolve]") {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/gesa2.mps";
+      std::string(BEERS_DIR) + "/check/instances/gesa2.mps";
 
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.readModel(model_file);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.readModel(model_file);
 
   // complement variables to get code coverage
-  HighsLp lp = highs.getLp();
+  BeersLp lp = beers.getLp();
   std::transform(lp.a_matrix_.value_.begin(), lp.a_matrix_.value_.end(),
                  lp.a_matrix_.value_.begin(), [](double v) { return -v; });
   std::transform(lp.col_cost_.begin(), lp.col_cost_.end(), lp.col_cost_.begin(),
@@ -854,22 +854,22 @@ TEST_CASE("dual-bound-tightening", "[highs_test_presolve]") {
                  lp.col_lower_.begin(), [](double v) { return -v; });
   std::swap(lp.col_lower_, lp.col_upper_);
 
-  highs.passModel(lp);
-  REQUIRE(highs.presolve() == HighsStatus::kOk);
+  beers.passModel(lp);
+  REQUIRE(beers.presolve() == BeersStatus::kOk);
 }
 
 TEST_CASE("presolve-rule-off", "[highs_test_presolve]") {
   std::string model = "afiro";
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-  Highs h;
+      std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
   h.readModel(model_file);
   h.setOptionValue("log_dev_level", 1);
   h.setOptionValue("presolve_rule_logging", true);
-  HighsInt full_presolve_num_col, full_presolve_num_row;
+  BeersInt full_presolve_num_col, full_presolve_num_row;
   // Run presolve with and without aggregator
-  for (HighsInt k = 0; k < 2; k++) {
+  for (BeersInt k = 0; k < 2; k++) {
     h.presolve();
     if (k == 0) {
       full_presolve_num_col = h.getPresolvedLp().num_col_;
@@ -877,14 +877,14 @@ TEST_CASE("presolve-rule-off", "[highs_test_presolve]") {
       if (dev_run)
         printf("Presolved %s has num_col = %d; num_row = %d\n", model.c_str(),
                int(full_presolve_num_col), int(full_presolve_num_row));
-      HighsPresolveLog presolve_log = h.getPresolveLog();
+      BeersPresolveLog presolve_log = h.getPresolveLog();
       REQUIRE(presolve_log.rule[kPresolveRuleAggregator].col_removed > 0);
-      HighsInt presolve_rule_off =
+      BeersInt presolve_rule_off =
           std::pow(int(2), int(kPresolveRuleAggregator));
       h.setOptionValue("presolve_rule_off", presolve_rule_off);
     } else if (k > 0) {
-      HighsInt presolve_num_col = h.getPresolvedLp().num_col_;
-      HighsInt presolve_num_row = h.getPresolvedLp().num_row_;
+      BeersInt presolve_num_col = h.getPresolvedLp().num_col_;
+      BeersInt presolve_num_row = h.getPresolvedLp().num_row_;
       REQUIRE(presolve_num_col > full_presolve_num_col);
       REQUIRE(presolve_num_row > full_presolve_num_row);
       if (dev_run)
@@ -897,20 +897,20 @@ TEST_CASE("presolve-rule-off", "[highs_test_presolve]") {
 
 TEST_CASE("presolve-issue-2874", "[highs_test_presolve]") {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/issue-2874-3.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.readModel(model_file);
-  REQUIRE(highs.presolve() == HighsStatus::kOk);
-  REQUIRE(highs.getModelPresolveStatus() == HighsPresolveStatus::kInfeasible);
+      std::string(BEERS_DIR) + "/check/instances/issue-2874-3.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.readModel(model_file);
+  REQUIRE(beers.presolve() == BeersStatus::kOk);
+  REQUIRE(beers.getModelPresolveStatus() == BeersPresolveStatus::kInfeasible);
 }
 
 TEST_CASE("bound_implied", "[highs_test_presolve]") {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/bound_implied.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.readModel(model_file);
-  highs.run();
-  REQUIRE(highs.getModelStatus() == HighsModelStatus::kOptimal);
+      std::string(BEERS_DIR) + "/check/instances/bound_implied.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.readModel(model_file);
+  beers.run();
+  REQUIRE(beers.getModelStatus() == BeersModelStatus::kOptimal);
 }

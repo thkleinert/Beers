@@ -15,7 +15,7 @@
 #include <list>
 
 #include "io/Filereader.h"
-#include "io/HighsIO.h"
+#include "io/BeersIO.h"
 
 #define BUFFERSIZE 561
 #define LP_MAX_LINE_LENGTH 560
@@ -25,24 +25,24 @@
 
 class FilereaderLp : public Filereader {
  public:
-  FilereaderRetcode readModelFromFile(const HighsOptions& options,
+  FilereaderRetcode readModelFromFile(const BeersOptions& options,
                                       const std::string filename,
-                                      HighsModel& model);
+                                      BeersModel& model);
 
-  HighsStatus writeModelToFile(const HighsOptions& options,
+  BeersStatus writeModelToFile(const BeersOptions& options,
                                const std::string filename,
-                               const HighsModel& model);
+                               const BeersModel& model);
 
  private:
   // functions to write files
-  HighsInt linelength;
+  BeersInt linelength;
   void writeToFile(FILE* file, const char* format, ...);
   void writeToFileLineEnd(FILE* file);
   void writeToFileValue(FILE* file, const double value,
                         const bool force_plus = true);
   void writeToFileVar(FILE* file, const std::string var_name);
-  void writeToFileMatrixRow(FILE* file, const HighsInt iRow,
-                            const HighsSparseMatrix& ar_matrix,
+  void writeToFileMatrixRow(FILE* file, const BeersInt iRow,
+                            const BeersSparseMatrix& ar_matrix,
                             const std::vector<string>& col_names);
 };
 

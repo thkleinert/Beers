@@ -13,9 +13,9 @@
 
 #include <sstream>
 
-void reportSimplexPhaseIterations(const HighsLogOptions& log_options,
-                                  const HighsInt iteration_count,
-                                  HighsSimplexInfo& info,
+void reportSimplexPhaseIterations(const BeersLogOptions& log_options,
+                                  const BeersInt iteration_count,
+                                  BeersSimplexInfo& info,
                                   const bool initialise) {
   if (info.run_quiet) return;
   if (initialise) {
@@ -27,28 +27,28 @@ void reportSimplexPhaseIterations(const HighsLogOptions& log_options,
     info.primal_bound_swap0 = info.primal_bound_swap;
     return;
   }
-  const HighsInt delta_iteration_count =
+  const BeersInt delta_iteration_count =
       iteration_count - info.iteration_count0;
-  const HighsInt delta_dual_phase1_iteration_count =
+  const BeersInt delta_dual_phase1_iteration_count =
       info.dual_phase1_iteration_count - info.dual_phase1_iteration_count0;
-  const HighsInt delta_dual_phase2_iteration_count =
+  const BeersInt delta_dual_phase2_iteration_count =
       info.dual_phase2_iteration_count - info.dual_phase2_iteration_count0;
-  const HighsInt delta_primal_phase1_iteration_count =
+  const BeersInt delta_primal_phase1_iteration_count =
       info.primal_phase1_iteration_count - info.primal_phase1_iteration_count0;
-  const HighsInt delta_primal_phase2_iteration_count =
+  const BeersInt delta_primal_phase2_iteration_count =
       info.primal_phase2_iteration_count - info.primal_phase2_iteration_count0;
-  const HighsInt delta_primal_bound_swap =
+  const BeersInt delta_primal_bound_swap =
       info.primal_bound_swap - info.primal_bound_swap0;
 
-  HighsInt check_delta_iteration_count =
+  BeersInt check_delta_iteration_count =
       delta_dual_phase1_iteration_count + delta_dual_phase2_iteration_count +
       delta_primal_phase1_iteration_count + delta_primal_phase2_iteration_count;
   if (check_delta_iteration_count != delta_iteration_count) {
-    highsLogUser(
-        log_options, HighsLogType::kError,
-        "Iteration total error %" HIGHSINT_FORMAT " + %" HIGHSINT_FORMAT
-        " + %" HIGHSINT_FORMAT " + %" HIGHSINT_FORMAT " = %" HIGHSINT_FORMAT
-        " != %" HIGHSINT_FORMAT "\n",
+    beersLogUser(
+        log_options, BeersLogType::kError,
+        "Iteration total error %" BEERSINT_FORMAT " + %" BEERSINT_FORMAT
+        " + %" BEERSINT_FORMAT " + %" BEERSINT_FORMAT " = %" BEERSINT_FORMAT
+        " != %" BEERSINT_FORMAT "\n",
         delta_dual_phase1_iteration_count, delta_dual_phase2_iteration_count,
         delta_primal_phase1_iteration_count,
         delta_primal_phase2_iteration_count, check_delta_iteration_count,
@@ -71,7 +71,7 @@ void reportSimplexPhaseIterations(const HighsLogOptions& log_options,
     iteration_report << "PrSwap " << delta_primal_bound_swap << "; ";
   }
 
-  highsLogDev(log_options, HighsLogType::kInfo,
-              "Simplex iterations: %sTotal %" HIGHSINT_FORMAT "\n",
+  beersLogDev(log_options, BeersLogType::kInfo,
+              "Simplex iterations: %sTotal %" BEERSINT_FORMAT "\n",
               iteration_report.str().c_str(), delta_iteration_count);
 }

@@ -28,7 +28,7 @@ import sys
 INCLUDE = re.compile(r'^\s*#\s*include\s*([<"])([^>"]+)[>"]', re.M)
 
 # Include directories of the library build, relative to the source root
-# (cmake/sources.cmake, include_dirs, and cmake/cpp-highs.cmake).
+# (cmake/sources.cmake, include_dirs, and cmake/cpp-beers.cmake).
 SOURCE_DIRS = [
     "third_party/highs/extern",
     "",

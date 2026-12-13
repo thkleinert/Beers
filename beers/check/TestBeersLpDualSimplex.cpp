@@ -65,7 +65,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/lp/Env.h"
 #include "beers/lp/Timers.h"
 #include "beers/lp/DualSimplex.h"
@@ -423,19 +423,19 @@ double lagrangeCheck(const LpModel& md, const std::vector<double>& cl, const std
 
 // Native reference solve (presolve off, dual simplex, serial).
 struct Reference {
-  HighsModelStatus status;
+  BeersModelStatus status;
   double objective;
 };
 // builtin: the built-in simplex (bilevel_simplex_solver = highs), not the
 // engine behind the solver object.
 Reference referenceSolve(const LpModel& md, bool builtin = false) {
-  Highs h;
+  Beers h;
   if (builtin) h.setOptionValue("bilevel_simplex_solver", "highs");
   h.setOptionValue("output_flag", false);
   h.setOptionValue("presolve", "off");
   h.setOptionValue("solver", "simplex");
   h.setOptionValue("threads", 1);
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = md.num_col;
   lp.num_row_ = md.num_row;
   lp.offset_ = md.offset;
@@ -480,7 +480,7 @@ void runHand(const std::string& name, Dense A, std::vector<double> c, std::vecto
     check(farkasCheck(md, cl, cu, rl, ru, ds), name + ": farkas certificate");
   if (expect != Status::kInfeasible) {
     const Reference ref = referenceSolve(md);
-    if (ref.status == HighsModelStatus::kOptimal && r.status == Status::kOptimal)
+    if (ref.status == BeersModelStatus::kOptimal && r.status == Status::kOptimal)
       check(std::fabs(ref.objective - r.objective) <= 1e-9 * std::max(1.0, std::fabs(ref.objective)),
             name + ": native objective " + fmt(ref.objective));
     if (r.status == Status::kCutoff)
@@ -1322,7 +1322,7 @@ void testToleranceEdges() {
           std::string why;
           check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why, 0.0),
                 tag + ": farkas (exact) " + why);
-          check(referenceSolve(md).status == HighsModelStatus::kInfeasible, tag + ": native does not prune");
+          check(referenceSolve(md).status == BeersModelStatus::kInfeasible, tag + ": native does not prune");
         }
         if (r.status == Status::kOptimal) {
           const Kkt k = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
@@ -1420,7 +1420,7 @@ void testInfeasibleAtTolerance() {
             if (a == 1.0) {
               check(r.status == Status::kInfeasible, tag + ": not claimed");
               check(ds.counters().absoluteClaims == 1, tag + ": not an absolute claim");
-              const bool native = referenceSolve(md).status == HighsModelStatus::kInfeasible;
+              const bool native = referenceSolve(md).status == BeersModelStatus::kInfeasible;
               check(native, tag + ": native does not prune");
               nativeAgrees += native;
             }
@@ -1575,7 +1575,7 @@ void testFarkasUndroppedTolerance() {
     // one claimed.
     if (std::string(name).find("seed4") != std::string::npos)
       check(ds.counters().toleranceMixed > 0, tag + ": no candidate after moving the mass");
-    check(referenceSolve(md, true).status == HighsModelStatus::kInfeasible,
+    check(referenceSolve(md, true).status == BeersModelStatus::kInfeasible,
           tag + ": the built-in simplex does not prune");
     if (r.status != Status::kInfeasible) continue;
     // Independent check of the exported ray w (original units): z = w^T A,
@@ -1638,7 +1638,7 @@ void testFarkasUndroppedTolerance() {
     const std::string tag = "undropped-tolerance feasible control x_108 >= " + fmt(lower) + ": " +
                             statusName(r.status) + " (" + declineName(r.reason) + ", " + proofName(r.proof) + ")";
     std::cout << tag << '\n';
-    check(ref.status == HighsModelStatus::kOptimal, tag + ": the built-in simplex does not find the control feasible");
+    check(ref.status == BeersModelStatus::kOptimal, tag + ": the built-in simplex does not find the control feasible");
     check(r.status != Status::kInfeasible, tag + ": claimed Infeasible");
     if (r.status == Status::kOptimal)
       check(std::fabs(r.objective - ref.objective) <= 1e-6 * std::max(1.0, std::fabs(ref.objective)),
@@ -1777,7 +1777,7 @@ void testFarkasRoundingSkip() {
                               " (" + declineName(r.reason) + ", " + proofName(r.proof) + ")";
       std::cout << tag << '\n';
       check(r.status == Status::kInfeasible && r.hasRay, tag + ": not claimed");
-      check(referenceSolve(md).status == HighsModelStatus::kInfeasible, tag + ": native does not prune");
+      check(referenceSolve(md).status == BeersModelStatus::kInfeasible, tag + ": native does not prune");
       if (c.skip)
         check(r.proof == ProofKind::kTolerance, tag + ": expected a tolerance proof");
       else
@@ -1812,7 +1812,7 @@ void testFarkasZeroEntryCharge() {
                             statusName(r.status) + " (" + declineName(r.reason) + ", " + proofName(r.proof) + ")";
     std::cout << tag << '\n';
     if (ample) {
-      check(referenceSolve(md).status == HighsModelStatus::kInfeasible, tag + ": native does not prune");
+      check(referenceSolve(md).status == BeersModelStatus::kInfeasible, tag + ": native does not prune");
       check(r.status == Status::kInfeasible && r.hasRay && r.proof == ProofKind::kCertified,
             tag + ": expected a certified proof");
     } else {
@@ -1863,7 +1863,7 @@ void testFarkasSignUncertainEntry() {
     std::cout << tag << '\n';
     // The native solver does not decide the badly scaled case either.
     if (c.expect != 2)
-      check(referenceSolve(md).status == HighsModelStatus::kInfeasible, tag + ": native does not prune");
+      check(referenceSolve(md).status == BeersModelStatus::kInfeasible, tag + ": native does not prune");
     if (c.expect == 0)
       check(r.status == Status::kInfeasible && r.hasRay && r.proof == ProofKind::kCertified,
             tag + ": expected a certified proof");
@@ -1929,7 +1929,7 @@ void testFarkasWithinTolerance() {
           check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds, &why,
                             c.certified ? 1e-7 : 0.0),
                 tag + ": farkas " + why);
-          check(referenceSolve(md).status == HighsModelStatus::kInfeasible, tag + ": native does not prune");
+          check(referenceSolve(md).status == BeersModelStatus::kInfeasible, tag + ": native does not prune");
         }
         check(ds.counters().absoluteClaims == (c.certified ? 0 : 1), tag + ": absolute claims counted");
         check(r.proof == (c.certified ? ProofKind::kCertified : ProofKind::kExact),
@@ -2247,12 +2247,12 @@ void testStandaloneRecovery() {
     }
     if (scaled) continue;
     const Reference ref = referenceSolve(md);
-    if (ref.status == HighsModelStatus::kOptimal) {
+    if (ref.status == BeersModelStatus::kOptimal) {
       check(rb.status == Status::kOptimal, tag + ": native Optimal, standalone " + statusName(rb.status));
       if (rb.status == Status::kOptimal)
         check(std::fabs(ref.objective - rb.objective) <= 1e-7 * std::max(1.0, std::fabs(ref.objective)),
               tag + ": objective " + fmt(rb.objective) + " native " + fmt(ref.objective));
-    } else if (ref.status == HighsModelStatus::kInfeasible) {
+    } else if (ref.status == BeersModelStatus::kInfeasible) {
       check(rb.status == Status::kInfeasible, tag + ": native Infeasible, standalone " + statusName(rb.status));
     }
   }
@@ -2490,8 +2490,8 @@ void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& d
                  const Reference& ref, double cutoff, RandomStats& st) {
   const std::vector<double>&cl = md.col_lower, &cu = md.col_upper, &rl = md.row_lower,
                      &ru = md.row_upper;
-  const bool refOpt = ref.status == HighsModelStatus::kOptimal;
-  const bool refInf = ref.status == HighsModelStatus::kInfeasible;
+  const bool refOpt = ref.status == BeersModelStatus::kOptimal;
+  const bool refInf = ref.status == BeersModelStatus::kInfeasible;
   const double refTol = 1e-7 * std::max(1.0, std::fabs(ref.objective));
   ++st.solves;
   switch (r.status) {
@@ -2538,7 +2538,7 @@ void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& d
       check(k.ok(1e-7), tag + " kkt " + k.str());
       check(std::fabs(k.objective - r.objective) <= 1e-9 * (1 + std::fabs(r.objective)),
             tag + " objective " + fmt(r.objective) + " vs c^T x " + fmt(k.objective));
-      check(ref.status != HighsModelStatus::kUnbounded, tag + " optimal " + fmt(r.objective) + " on an LP native calls unbounded");
+      check(ref.status != BeersModelStatus::kUnbounded, tag + " optimal " + fmt(r.objective) + " on an LP native calls unbounded");
       if (refInf) {
         ++st.nativeContradicted;  // KKT-clean point: native's claim is the tolerance artefact
       } else if (refOpt && std::fabs(r.objective - ref.objective) > refTol) {
@@ -2588,7 +2588,7 @@ void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& d
       const bool certified = unboundedCheck(md, ds, &why);
       check(certified, tag + " unbounded certificate: " + why + ", native status " +
                                               std::to_string(int(ref.status)) + " " + fmt(ref.objective));
-      if (ref.status != HighsModelStatus::kUnbounded && ref.status != HighsModelStatus::kUnboundedOrInfeasible)
+      if (ref.status != BeersModelStatus::kUnbounded && ref.status != BeersModelStatus::kUnboundedOrInfeasible)
         ++st.nativeContradicted;
       check(!r.objectiveIsBound && r.objective == -inf, tag + " unbounded export " + fmt(r.objective));
       break;
@@ -2733,7 +2733,7 @@ void testRandomSeed(uint32_t seed, int trials, RandomStats& st) {
       Request wreq;
       Reference wref = referenceSolve(md);
       const double cu = U(rng);
-      if (cu < 0.3 && wref.status == HighsModelStatus::kOptimal) {
+      if (cu < 0.3 && wref.status == BeersModelStatus::kOptimal) {
         // Far below the optimum (cutoff claims) or tight around it: the
         // minus side may prune, the plus side never may (proposed test 3).
         if (U(rng) < 0.5) {
@@ -2759,7 +2759,7 @@ void testRandomSeed(uint32_t seed, int trials, RandomStats& st) {
             check(wr.objective == wr.dualBound &&
                       L >= wr.objective - 1e-9 * (1 + std::fabs(wr.objective)),
                   rtag + " limit bound " + fmt(wr.objective) + " independent L " + fmt(L));
-            if (wref.status == HighsModelStatus::kOptimal)
+            if (wref.status == BeersModelStatus::kOptimal)
               check(wr.objective <= wref.objective + 1e-7 * (1 + std::fabs(wref.objective)),
                     rtag + " limit bound " + fmt(wr.objective) + " above native " + fmt(wref.objective));
           } else {
@@ -2869,7 +2869,7 @@ void testPhase1Restores() {
       if (U(rng) < 0.5) randomEdits(rng, md, ds, cl0, cu0);
       const Reference ref = referenceSolve(md);
       Request q;
-      if (ref.status == HighsModelStatus::kOptimal && U(rng) < 0.5)
+      if (ref.status == BeersModelStatus::kOptimal && U(rng) < 0.5)
         q.cutoff = ref.objective + (U(rng) < 0.7 ? -1.0 : 1.0) * U(rng) * 0.3 * std::max(1.0, std::fabs(ref.objective));
       const bool limit = U(rng) < (mode == 5 ? 0.6 : 0.3);
       if (limit) q.iterationLimit = 1 + int(U(rng) * 6);
@@ -2885,7 +2885,7 @@ void testPhase1Restores() {
           const double L = lagrangeCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
           check(L >= r.objective - 1e-9 * (1 + std::fabs(r.objective)),
                 tag + " limit bound " + fmt(r.objective) + " independent L " + fmt(L));
-          if (ref.status == HighsModelStatus::kOptimal)
+          if (ref.status == BeersModelStatus::kOptimal)
             check(r.objective <= ref.objective + 1e-7 * (1 + std::fabs(ref.objective)),
                   tag + " limit bound " + fmt(r.objective) + " above native " + fmt(ref.objective));
         } else {
@@ -3353,18 +3353,18 @@ bool sameBasisUpToFixed(const LpModel& md, const LpBasis& a, const LpBasis& b) {
 // Native reference of a model in its own sense, with duals and basis;
 // start (optional): the basis the native solve starts from.
 struct SenseReference {
-  HighsModelStatus status = HighsModelStatus::kNotset;
+  BeersModelStatus status = BeersModelStatus::kNotset;
   double objective = 0;
   std::vector<double> colDual, rowDual;
   LpBasis basis;
 };
 SenseReference senseReference(const LpModel& md, const LpBasis* start = nullptr) {
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", false);
   h.setOptionValue("presolve", "off");
   h.setOptionValue("solver", "simplex");
   h.setOptionValue("threads", 1);
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = md.num_col;
   lp.num_row_ = md.num_row;
   lp.sense_ = md.sense == LpSense::kMaximize ? ObjSense::kMaximize : ObjSense::kMinimize;
@@ -3382,17 +3382,17 @@ SenseReference senseReference(const LpModel& md, const LpBasis* start = nullptr)
   lp.a_matrix_.value_ = md.a_value;
   h.passModel(lp);
   if (start) {
-    HighsBasis hb;
+    BeersBasis hb;
     auto map = [](LpBasisStatus s) {
       switch (s) {
         case LpBasisStatus::kBasic:
-          return HighsBasisStatus::kBasic;
+          return BeersBasisStatus::kBasic;
         case LpBasisStatus::kUpper:
-          return HighsBasisStatus::kUpper;
+          return BeersBasisStatus::kUpper;
         case LpBasisStatus::kZero:
-          return HighsBasisStatus::kZero;
+          return BeersBasisStatus::kZero;
         default:
-          return HighsBasisStatus::kLower;
+          return BeersBasisStatus::kLower;
       }
     };
     for (LpBasisStatus s : start->col_status) hb.col_status.push_back(map(s));
@@ -3404,24 +3404,24 @@ SenseReference senseReference(const LpModel& md, const LpBasis* start = nullptr)
   SenseReference r;
   r.status = h.getModelStatus();
   r.objective = h.getInfo().objective_function_value;
-  if (r.status == HighsModelStatus::kOptimal) {
+  if (r.status == BeersModelStatus::kOptimal) {
     r.colDual = h.getSolution().col_dual;
     r.rowDual = h.getSolution().row_dual;
-    const HighsBasis& hb = h.getBasis();
-    auto map = [](HighsBasisStatus s) {
+    const BeersBasis& hb = h.getBasis();
+    auto map = [](BeersBasisStatus s) {
       switch (s) {
-        case HighsBasisStatus::kBasic:
+        case BeersBasisStatus::kBasic:
           return LpBasisStatus::kBasic;
-        case HighsBasisStatus::kUpper:
+        case BeersBasisStatus::kUpper:
           return LpBasisStatus::kUpper;
-        case HighsBasisStatus::kZero:
+        case BeersBasisStatus::kZero:
           return LpBasisStatus::kZero;
         default:
           return LpBasisStatus::kLower;
       }
     };
-    for (HighsBasisStatus s : hb.col_status) r.basis.col_status.push_back(map(s));
-    for (HighsBasisStatus s : hb.row_status) r.basis.row_status.push_back(map(s));
+    for (BeersBasisStatus s : hb.col_status) r.basis.col_status.push_back(map(s));
+    for (BeersBasisStatus s : hb.row_status) r.basis.row_status.push_back(map(s));
     r.basis.valid = hb.valid;
   }
   return r;
@@ -3518,14 +3518,14 @@ void testMaximizeTwin() {
     }
     // Independent of the twin: the native solver in the maximize sense.
     const SenseReference ref = senseReference(mx);
-    check(ref.status == HighsModelStatus::kOptimal &&
+    check(ref.status == BeersModelStatus::kOptimal &&
               std::fabs(ref.objective - rh.objective) <= 1e-7 * std::max(1.0, std::fabs(ref.objective)),
           tag + ": native maximize objective " + fmt(ref.objective) + " engine " + fmt(rh.objective));
     LpBasis bh;
     hi.getBasis(bh);
     // The native solve started from the engine's optimal basis.
     const SenseReference at = senseReference(mx, &bh);
-    if (at.status == HighsModelStatus::kOptimal && sameBasisUpToFixed(mx, bh, at.basis)) {
+    if (at.status == BeersModelStatus::kOptimal && sameBasisUpToFixed(mx, bh, at.basis)) {
       // One basis, one dual solution: the sign convention is native's.
       std::vector<double> d, y;
       hi.getColDuals(d);
@@ -4216,7 +4216,7 @@ void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs)
             const double L = lagrangeCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
             check(L >= wr.objective - 1e-9 * (1 + std::fabs(wr.objective)),
                   rtag + " limit bound " + fmt(wr.objective) + " independent L " + fmt(L));
-            if (ref.status == HighsModelStatus::kOptimal)
+            if (ref.status == BeersModelStatus::kOptimal)
               check(wr.objective <= ref.objective + 1e-7 * (1 + std::fabs(ref.objective)),
                     rtag + " limit bound " + fmt(wr.objective) + " above native " + fmt(ref.objective));
           }
@@ -4597,7 +4597,7 @@ void testCostEditRegressions() {
       const Reference ref = referenceSolve(md);
       RandomStats st;
       checkResult(tag, md, ds, r, ref, inf, st);
-      check(r.status == Status::kOptimal && ref.status == HighsModelStatus::kOptimal &&
+      check(r.status == Status::kOptimal && ref.status == BeersModelStatus::kOptimal &&
                 std::fabs(r.objective - ref.objective) <= 1e-7 * std::max(1.0, std::fabs(ref.objective)),
             tag + " " + statusName(r.status) + " " + fmt(r.objective) + " native " + fmt(ref.objective));
     }
@@ -5399,7 +5399,7 @@ void compareFresh(const std::string& tag, const RowModel& M, DualSimplex& ds, co
   // the fresh seed: a Beers-LP-vs-native tolerance case of that LP, not a row
   // event (both Beers LP answers are KKT-verified by checkResult).
   if (r.status == Status::kOptimal && f.status == Status::kOptimal &&
-      ref.status == HighsModelStatus::kOptimal &&
+      ref.status == BeersModelStatus::kOptimal &&
       std::fabs(r.objective - f.objective) <= 1e-9 * std::max(1.0, std::fabs(f.objective)) &&
       std::fabs(ref.objective - f.objective) > 1e-7 * std::max(1.0, std::fabs(ref.objective))) {
     ++fc.nativeOnly;
@@ -5409,7 +5409,7 @@ void compareFresh(const std::string& tag, const RowModel& M, DualSimplex& ds, co
   // sub-tolerance wrong sign on an unbounded side: a dual-tolerance outcome
   // (see subTolUnboundedWrongSign); the KKT check of checkResult still runs.
   bool unboundedTol = false;
-  if (r.status == Status::kOptimal && ref.status == HighsModelStatus::kOptimal &&
+  if (r.status == Status::kOptimal && ref.status == BeersModelStatus::kOptimal &&
       r.objective - ref.objective > 1e-6 * std::max(1.0, std::fabs(ref.objective)) &&
       subTolUnboundedWrongSign(M.md, ds)) {
     unboundedTol = true;
@@ -5430,7 +5430,7 @@ void compareFresh(const std::string& tag, const RowModel& M, DualSimplex& ds, co
     // A fresh seed off native by more than its tolerance while ours agrees
     // with native is the fresh seed's tolerance case of that LP.
     const double diff = std::fabs(r.objective - f.objective), scale = std::max(1.0, std::fabs(f.objective));
-    const bool oursNative = ref.status == HighsModelStatus::kOptimal &&
+    const bool oursNative = ref.status == BeersModelStatus::kOptimal &&
                             std::fabs(r.objective - ref.objective) <= 1e-7 * std::max(1.0, std::fabs(ref.objective));
     // Ours below the fresh seed beyond that, with the fresh seed's
     // dual wrong-signed within tolerance on an unbounded side (the
@@ -5465,7 +5465,7 @@ void compareFresh(const std::string& tag, const RowModel& M, DualSimplex& ds, co
                            (r.status == Status::kOptimal && f.status == Status::kInfeasible);
     // Ours Optimal (KKT-verified) and native Optimal at the same objective:
     // the fresh seed's tolerance case.
-    const bool oursNative = r.status == Status::kOptimal && ref.status == HighsModelStatus::kOptimal &&
+    const bool oursNative = r.status == Status::kOptimal && ref.status == BeersModelStatus::kOptimal &&
                             std::fabs(r.objective - ref.objective) <= 1e-7 * std::max(1.0, std::fabs(ref.objective));
     if (certified)
       ++fc.certifiedDisagreements;
@@ -6134,14 +6134,14 @@ void columnEditTrial(std::mt19937& rng, const std::string& tag, ColumnEditStats&
       if (f.status == Status::kOptimal)
         check(std::fabs(r.objective - f.objective) <= 1e-7 * (1 + std::fabs(f.objective)),
               rt + ": objective " + fmt(r.objective) + " vs fresh " + fmt(f.objective));
-      check(ref.status == HighsModelStatus::kOptimal &&
+      check(ref.status == BeersModelStatus::kOptimal &&
                 std::fabs(r.objective - ref.objective) <= 1e-7 * (1 + std::fabs(ref.objective)),
             rt + ": objective " + fmt(r.objective) + " vs native " + fmt(ref.objective));
     } else if (r.status == Status::kInfeasible) {
       ++st.infeasible;
       check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, *next),
             rt + ": farkas certificate");
-      check(ref.status != HighsModelStatus::kOptimal, rt + ": infeasible but native optimal");
+      check(ref.status != BeersModelStatus::kOptimal, rt + ": infeasible but native optimal");
     }
     ds = std::move(next);
   }

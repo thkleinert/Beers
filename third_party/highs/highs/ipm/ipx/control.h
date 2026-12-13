@@ -5,7 +5,7 @@
 #include <ostream>
 #include <sstream>
 #include <string>
-#include "io/HighsIO.h"
+#include "io/BeersIO.h"
 #include "ipm/ipx/ipx_internal.h"
 #include "ipm/ipx/multistream.h"
 #include "ipm/ipx/timer.h"
@@ -52,7 +52,7 @@ public:
     std::ostream& Debug(Int level=1) const;
 
     // Sends logging to HiGHS logging or the log stream according to
-    // parameters.highs_logging, if >= parameters.print_interval
+    // parameters.beers_logging, if >= parameters.print_interval
     // seconds have been elapsed since the last call to IntervalLog()
     // or to ResetPrintInterval().
     void hIntervalLog(std::stringstream& logging) const;
@@ -97,7 +97,7 @@ public:
 
 
     void parameters(const Parameters& new_parameters);
-    void callback(HighsCallback* callback);
+    void callback(BeersCallback* callback);
 
     // Opens the log file defined in parameters.logfile, if any.
     // Ignores if an error occurs; in this case no file log is written.
@@ -112,7 +112,7 @@ public:
 private:
     void MakeStream();           // composes output_
     Parameters parameters_;
-    HighsCallback* callback_ = nullptr;
+    BeersCallback* callback_ = nullptr;
     std::ofstream logfile_;
     Timer timer_;                // total runtime
     mutable Timer interval_;     // time since last interval log

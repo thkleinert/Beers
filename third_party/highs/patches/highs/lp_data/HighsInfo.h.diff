@@ -3,19 +3,19 @@
 @@ -90,16 +90,15 @@
  // todo: when creating the new info don't forget underscores for class
  // variables but no underscores for struct
- struct HighsInfoStruct {
+ struct BeersInfoStruct {
 -  bool valid;
 +  bool valid = false;
    int64_t mip_node_count;
-   HighsInt simplex_iteration_count;
-   HighsInt ipm_iteration_count;
-   HighsInt crossover_iteration_count;
--  HighsInt pdlp_iteration_count;
--  HighsInt qp_iteration_count;
-   HighsInt primal_solution_status;
-   HighsInt dual_solution_status;
-   HighsInt basis_validity;
-+  HighsInt centring_status;
+   BeersInt simplex_iteration_count;
+   BeersInt ipm_iteration_count;
+   BeersInt crossover_iteration_count;
+-  BeersInt pdlp_iteration_count;
+-  BeersInt qp_iteration_count;
+   BeersInt primal_solution_status;
+   BeersInt dual_solution_status;
+   BeersInt basis_validity;
++  BeersInt centring_status;
    double objective_function_value;
    double mip_dual_bound;
    double mip_gap;
@@ -54,26 +54,26 @@
    std::vector<InfoRecord*> records;
  };
 -
--HighsStatus writeInfoToFile(
--    FILE* file, const bool valid, const HighsInfo& info,
--    const HighsFileType file_type = HighsFileType::kFull);
+-BeersStatus writeInfoToFile(
+-    FILE* file, const bool valid, const BeersInfo& info,
+-    const BeersFileType file_type = BeersFileType::kFull);
  
- InfoStatus getInfoIndex(const HighsLogOptions& report_log_options,
+ InfoStatus getInfoIndex(const BeersLogOptions& report_log_options,
                          const std::string& name,
 @@ -424,16 +415,4 @@
                              const std::vector<InfoRecord*>& info_records,
-                             HighsInfoType& type);
+                             BeersInfoType& type);
  
--HighsStatus writeInfoToFile(
+-BeersStatus writeInfoToFile(
 -    FILE* file, const bool valid, const std::vector<InfoRecord*>& info_records,
--    const HighsFileType file_type = HighsFileType::kFull);
+-    const BeersFileType file_type = BeersFileType::kFull);
 -void reportInfo(FILE* file, const std::vector<InfoRecord*>& info_records,
--                const HighsFileType file_type = HighsFileType::kFull);
+-                const BeersFileType file_type = BeersFileType::kFull);
 -void reportInfo(FILE* file, const InfoRecordInt64& info,
--                const HighsFileType file_type = HighsFileType::kFull);
+-                const BeersFileType file_type = BeersFileType::kFull);
 -void reportInfo(FILE* file, const InfoRecordInt& info,
--                const HighsFileType file_type = HighsFileType::kFull);
+-                const BeersFileType file_type = BeersFileType::kFull);
 -void reportInfo(FILE* file, const InfoRecordDouble& info,
--                const HighsFileType file_type = HighsFileType::kFull);
+-                const BeersFileType file_type = BeersFileType::kFull);
 -
  #endif

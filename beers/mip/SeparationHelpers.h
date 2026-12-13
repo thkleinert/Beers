@@ -15,7 +15,7 @@
 #include <atomic>
 #include <cstdlib>
 
-#include "mip/HighsMipSolver.h"
+#include "mip/BeersMipSolver.h"
 
 namespace beers {
 namespace mip {
@@ -29,7 +29,7 @@ namespace mip {
 // Not in a sub-MIP of such a model, whether or not its presolve left any
 // pair: a sub-MIP heuristic is budgeted in LP iterations, and the
 // separators' own work on the product-column rows is outside that budget.
-inline bool genericSeparation(const HighsMipSolver& mipsolver) {
+inline bool genericSeparation(const BeersMipSolver& mipsolver) {
   const bool exact_rows = mipsolver.orig_model_->bilevel_.sd_exact_rows;
   if (exact_rows && mipsolver.submip) return false;
   const bool compl_mode = !mipsolver.model_->bilevel_.pairs.empty() ||
@@ -40,10 +40,10 @@ inline bool genericSeparation(const HighsMipSolver& mipsolver) {
 // TEMPORARY INSTRUMENTATION (BEERS_DEPTHSTAT=1): where in the tree do node
 // separation rounds happen, and where do they actually lift the node LP
 // bound?  Bucketed by log2(depth).  Counts main-solve node rounds only.
-inline int depthBucket(HighsInt d) {
+inline int depthBucket(BeersInt d) {
   if (d <= 0) return 0;
   int b = 1;
-  while ((HighsInt{1} << b) <= d && b < 12) ++b;
+  while ((BeersInt{1} << b) <= d && b < 12) ++b;
   return b;  // 1 -> depth 1, 2 -> 2..3, 3 -> 4..7, ...
 }
 struct DepthStat {

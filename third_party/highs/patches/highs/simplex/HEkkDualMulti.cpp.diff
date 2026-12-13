@@ -2,7 +2,7 @@
 +++ b/highs/simplex/HEkkDualMulti.cpp
 @@ -18,7 +18,6 @@
  #include "lp_data/HConst.h"
- #include "parallel/HighsParallel.h"
+ #include "parallel/BeersParallel.h"
  #include "simplex/HEkkDual.h"
 -#include "simplex/SimplexTimer.h"
  
@@ -15,13 +15,13 @@
 -  analysis->simplexTimerStart(BtranClock);
  
    // 4.1. Prepare BTRAN buffer
-   HighsInt multi_ntasks = 0;
+   BeersInt multi_ntasks = 0;
 @@ -188,11 +186,6 @@
      }
    }
  
 -  if (analysis->analyse_simplex_summary_data) {
--    for (HighsInt i = 0; i < multi_ntasks; i++)
+-    for (BeersInt i = 0; i < multi_ntasks; i++)
 -      analysis->operationRecordBefore(kSimplexNlaBtranEp, 1,
 -                                      ekk_instance_.info_.row_ep_density);
 -  }
@@ -32,7 +32,7 @@
        work_ep->index[0] = iRow;
        work_ep->array[iRow] = 1;
        work_ep->packFlag = true;
--      HighsTimerClock* factor_timer_clock_pointer =
+-      BeersTimerClock* factor_timer_clock_pointer =
 -          analysis->getThreadFactorTimerClockPointer();
        ekk_instance_.simplex_nla_.btran(*work_ep,
 -                                       ekk_instance_.info_.row_ep_density,
@@ -46,13 +46,13 @@
    // printf("\n");
  
 -  if (analysis->analyse_simplex_summary_data) {
--    for (HighsInt i = 0; i < multi_ntasks; i++)
+-    for (BeersInt i = 0; i < multi_ntasks; i++)
 -      analysis->operationRecordAfter(kSimplexNlaBtranEp,
 -                                     multi_vector[i]->count);
 -  }
    // 4.3 Put back edge weights: the edge weights for the chosen rows
    // are stored in multi_choice[*].infeasEdWt
-   for (HighsInt i = 0; i < multi_ntasks; i++)
+   for (BeersInt i = 0; i < multi_ntasks; i++)
      multi_choice[multi_iwhich[i]].infeasEdWt = multi_EdWt[i];
  
 -  analysis->simplexTimerStop(BtranClock);
@@ -65,7 +65,7 @@
  void HEkkDual::minorUpdateRows() {
 -  analysis->simplexTimerStart(UpdateRowClock);
    const HVector* Row = multi_finish[multi_nFinish].row_ep;
-   HighsInt updateRows_inDense =
+   BeersInt updateRows_inDense =
        (Row->count < 0) || (Row->count > 0.1 * solver_num_row);
 @@ -521,7 +504,6 @@
        }
@@ -82,7 +82,7 @@
 -  analysis->simplexTimerStart(FtranMixParClock);
  
    // Prepare buffers
-   HighsInt multi_ntasks = 0;
+   BeersInt multi_ntasks = 0;
    double multi_density[kSimplexConcurrencyLimit * 2 + 1];
    HVector_ptr multi_vector[kSimplexConcurrencyLimit * 2 + 1];
    // BFRT first
@@ -94,7 +94,7 @@
    multi_ntasks++;
    if (edge_weight_mode == EdgeWeightMode::kSteepestEdge) {
      // Then DSE
-     for (HighsInt iFn = 0; iFn < multi_nFinish; iFn++) {
+     for (BeersInt iFn = 0; iFn < multi_nFinish; iFn++) {
 -      if (analysis->analyse_simplex_summary_data)
 -        analysis->operationRecordBefore(kSimplexNlaFtranDse,
 -                                        multi_finish[iFn].row_ep->count,
@@ -105,7 +105,7 @@
 @@ -635,10 +609,6 @@
    }
    // Then Column
-   for (HighsInt iFn = 0; iFn < multi_nFinish; iFn++) {
+   for (BeersInt iFn = 0; iFn < multi_nFinish; iFn++) {
 -    if (analysis->analyse_simplex_summary_data)
 -      analysis->operationRecordBefore(kSimplexNlaFtran,
 -                                      multi_finish[iFn].col_aq->count,
@@ -114,10 +114,10 @@
      multi_vector[multi_ntasks] = multi_finish[iFn].col_aq;
      multi_ntasks++;
 @@ -651,10 +621,7 @@
-     for (HighsInt i = start; i < end; i++) {
+     for (BeersInt i = start; i < end; i++) {
        HVector_ptr rhs = multi_vector[i];
        double density = multi_density[i];
--      HighsTimerClock* factor_timer_clock_pointer =
+-      BeersTimerClock* factor_timer_clock_pointer =
 -          analysis->getThreadFactorTimerClockPointer();
 -      ekk_instance_.simplex_nla_.ftran(*rhs, density,
 -                                       factor_timer_clock_pointer);
@@ -137,7 +137,7 @@
    // Update rates
 -  if (analysis->analyse_simplex_summary_data)
 -    analysis->operationRecordAfter(kSimplexNlaFtranBfrt, col_BFRT.count);
-   for (HighsInt iFn = 0; iFn < multi_nFinish; iFn++) {
+   for (BeersInt iFn = 0; iFn < multi_nFinish; iFn++) {
      MFinish* finish = &multi_finish[iFn];
      HVector* Col = finish->col_aq;
 @@ -677,21 +644,15 @@
@@ -161,9 +161,9 @@
  
  void HEkkDual::majorUpdateFtranFinal() {
 -  analysis->simplexTimerStart(FtranMixFinalClock);
-   HighsInt updateFTRAN_inDense = dualRHS.workCount < 0;
+   BeersInt updateFTRAN_inDense = dualRHS.workCount < 0;
    if (updateFTRAN_inDense) {
-     for (HighsInt iFn = 0; iFn < multi_nFinish; iFn++) {
+     for (BeersInt iFn = 0; iFn < multi_nFinish; iFn++) {
 @@ -759,7 +720,6 @@
        }
      }

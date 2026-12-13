@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#include "util/HighsInt.h"
-typedef HighsInt ipxint;
+#include "util/BeersInt.h"
+typedef BeersInt ipxint;
 
 #endif /* IPX_CONFIG_H_ */

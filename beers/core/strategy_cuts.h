@@ -64,7 +64,7 @@ namespace beers
       // applies to the instance at all.
       // -----------------------------------------------------------------
       double
-      family_cut_violation(Highs& model,
+      family_cut_violation(Beers& model,
                            const InstanceData& data,
                            const std::vector<double>& sol,
                            bool& structured);
@@ -100,10 +100,10 @@ namespace beers
       // of cuts added.
       // -----------------------------------------------------------------
       int
-      add_root_cuts(Highs& target, Highs& hpr,
+      add_root_cuts(Beers& target, Beers& hpr,
                     const InstanceData& data,
                     const FeatureControlFields& controls,
-                    double time_cap, int threads, double wall_cap = kHighsInf);
+                    double time_cap, int threads, double wall_cap = kBeersInf);
 
     } // namespace strategy_cuts
   } // namespace core

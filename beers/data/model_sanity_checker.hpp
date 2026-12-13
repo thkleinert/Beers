@@ -53,7 +53,7 @@ namespace beers
        */
       static
       bool
-      sizes_are_sane(const Highs& model,
+      sizes_are_sane(const Beers& model,
 		     const InstanceData& data)
       {
 	return (data.num_primal_vars == ::beers::util::hgs_num_vars(model))
@@ -65,7 +65,7 @@ namespace beers
        */
       static
       bool
-      inequalities_have_correct_sense(const Highs& model,
+      inequalities_have_correct_sense(const Beers& model,
 				      Dimension ul_num_primal_constraints,
 				      Dimension ll_num_primal_constraints)
       {
@@ -95,7 +95,7 @@ namespace beers
        */
       static
       bool
-      ll_vars_all_continuous(const Highs& model,
+      ll_vars_all_continuous(const Beers& model,
 			     Dimension ul_num_primal_vars,
 			     Dimension ll_num_primal_vars)
       {

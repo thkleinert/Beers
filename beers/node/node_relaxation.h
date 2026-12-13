@@ -9,7 +9,7 @@
  * @brief The seam between the tree search and whatever computes the
  * relaxation of a tree node.
  *
- * One instance per HighsSearch.  The root node (root LP, root cuts, root
+ * One instance per BeersSearch.  The root node (root LP, root cuts, root
  * probing, root heuristics) does not go through this interface.
  */
 #ifndef BEERS_NODE_NODE_RELAXATION_H_
@@ -20,15 +20,15 @@
 #include <utility>
 #include <vector>
 
-#include "util/HighsInt.h"
+#include "util/BeersInt.h"
 
-class HighsConflictPool;
-class HighsCutPool;
-struct HighsCutSet;
-class HighsDomain;
-class HighsLpRelaxation;
-class HighsMipWorker;
-class HighsPseudocost;
+class BeersConflictPool;
+class BeersCutPool;
+struct BeersCutSet;
+class BeersDomain;
+class BeersLpRelaxation;
+class BeersMipWorker;
+class BeersPseudocost;
 
 namespace beers {
 
@@ -84,7 +84,7 @@ struct NodeSolveRequest {
   // Column and row bounds of the node.  The domain's changed-column and
   // changed-row lists name the bounds changed since the last syncDomain or
   // evaluate; the search clears them once the solve returns.
-  HighsDomain& localdom;
+  BeersDomain& localdom;
   // Objective limit: the solve may stop once its bound passes it.  The
   // upper limit of the node's evaluation: the search prunes the node, and
   // hands DualReductionContext and ConflictContext, with this same value,
@@ -120,10 +120,10 @@ struct NodeSolveOutcome {
   // The point, one value per column.  Non-null whenever solved(status).
   const std::vector<double>* point = nullptr;
   // Integral columns fractional at the point, with the semantics of
-  // HighsLpRelaxation::getFractionalIntegers.  Non-null whenever
+  // BeersLpRelaxation::getFractionalIntegers.  Non-null whenever
   // solved(status) for an outcome of evaluate (a trial outcome may leave it
   // nullptr).
-  const std::vector<std::pair<HighsInt, double>>* fractional = nullptr;
+  const std::vector<std::pair<BeersInt, double>>* fractional = nullptr;
   // Simplex iterations and LP work units of this solve.
   int64_t iterations = 0;
   double work = 0.0;
@@ -165,29 +165,29 @@ class TrialSession {
   // Solve the relaxation of the node under `localdom` (the node's domain
   // with one trial bound change).  The outcome stays valid until the next
   // solve or the session's destruction.
-  virtual const NodeSolveOutcome& solve(HighsDomain& localdom) = 0;
+  virtual const NodeSolveOutcome& solve(BeersDomain& localdom) = 0;
 };
 
 // The node's domain and pools for the reductions that read the relaxation's
 // duals (reduced-cost fixing and tightening).
 struct DualReductionContext {
-  HighsDomain& localdom;
-  HighsDomain& globaldom;
-  HighsConflictPool& conflictpool;
-  HighsPseudocost& pseudocost;
+  BeersDomain& localdom;
+  BeersDomain& globaldom;
+  BeersConflictPool& conflictpool;
+  BeersPseudocost& pseudocost;
   // The evaluation's upper limit (NodeSolveRequest::cutoff, or lower after
-  // an incumbent the evaluation installed); kHighsInf: no incumbent yet.
+  // an incumbent the evaluation installed); kBeersInf: no incumbent yet.
   double upper_limit;
   bool in_heuristic;
 };
 
 // The node's domain and pools for a conflict from a proof of the last solve.
 struct ConflictContext {
-  HighsDomain& localdom;
-  HighsDomain& globaldom;
-  HighsConflictPool& conflictpool;
-  HighsPseudocost& pseudocost;
-  HighsCutPool& cutpool;
+  BeersDomain& localdom;
+  BeersDomain& globaldom;
+  BeersConflictPool& conflictpool;
+  BeersPseudocost& pseudocost;
+  BeersCutPool& cutpool;
   // Inside the node's evaluation, its upper limit (as in
   // DualReductionContext); from the branching (trial solves, pair-branching
   // prunes), the limit at that moment.
@@ -196,7 +196,7 @@ struct ConflictContext {
 
 // The lambda the pair branching ranks its candidates with.
 struct BranchingDualRequest {
-  const HighsDomain& localdom;
+  const BeersDomain& localdom;
   // The point the candidates are built from: the node's, or the branching
   // point strategy's.
   const std::vector<double>& point;
@@ -217,7 +217,7 @@ struct BranchingDuals {
   // kRanked: the ranking lambda of every pair, by flat pair index.
   const std::vector<double>* per_pair = nullptr;
   // Optional, valid until the next call: the pair values at (point,
-  // localdom), bitwise equal to HighsMipSolverData::complementarityPairValue
+  // localdom), bitwise equal to BeersMipSolverData::complementarityPairValue
   // with the local domain, and one byte per pair, nonzero exactly when the
   // pair passes the branching candidate test.
   const std::vector<mip::ComplementarityPairValue>* pair_values = nullptr;
@@ -240,10 +240,10 @@ struct NodeRelaxationSetup {
   // of the parallel tree is made while that worker is being constructed:
   // the clone must not read it before its first call.  A factory is called
   // on a complete worker.
-  HighsMipWorker& worker;
+  BeersMipWorker& worker;
   // The worker's joint LP (mipdata->lps[k]); the default wraps it, others
   // may ignore it.  Never owned by the instance.
-  HighsLpRelaxation* joint_lp;
+  BeersLpRelaxation* joint_lp;
   // The MIP's restart count at creation: every restart builds new instances
   // from the new root.
   int64_t root_generation;
@@ -262,8 +262,8 @@ class NodeRelaxation {
   // evaluate.  The search clears both lists once the call returns, so an
   // implementation may read them or the full bounds, and need not clear
   // them.
-  virtual void syncDomain(HighsDomain& localdom) = 0;
-  virtual void resetToGlobalDomain(const HighsDomain& globaldom) = 0;
+  virtual void syncDomain(BeersDomain& localdom) = 0;
+  virtual void resetToGlobalDomain(const BeersDomain& globaldom) = 0;
   virtual void setCutoff(double cutoff) = 0;
 
   // ---- solve ----
@@ -301,19 +301,19 @@ class NodeRelaxation {
   virtual CutRowSupport cutRowSupport() const { return CutRowSupport::kNone; }
   // Rows the pools separated at the last point, globally valid, already
   // filtered by cutRowSupport().  Each row arrives with one in-LP reference
-  // of its pool (HighsCutPool::separate takes it): a kept row's reference
-  // is the implementation's to release (HighsCutPool::lpCutRemoved) when it
+  // of its pool (BeersCutPool::separate takes it): a kept row's reference
+  // is the implementation's to release (BeersCutPool::lpCutRemoved) when it
   // drops the row; a row it does not keep must be released here.
-  virtual void acceptCuts(HighsCutSet& cuts) {}
+  virtual void acceptCuts(BeersCutSet& cuts) {}
 
   // ---- optional; the defaults do nothing ----
-  // Stop node solves after `limit` simplex iterations (kHighsIInf: none).
-  virtual void setIterationLimit(HighsInt limit) {}
+  // Stop node solves after `limit` simplex iterations (kBeersIInf: none).
+  virtual void setIterationLimit(BeersInt limit) {}
   // Reduced costs that certify the last outcome's bound, or nullptr.
   virtual const std::vector<double>* reducedCosts() const { return nullptr; }
   // How degenerate the last solve was (1 = not; >= 10 turns strong branching
   // off at the node).
-  virtual double degeneracyFactor(const HighsDomain& localdom) const {
+  virtual double degeneracyFactor(const BeersDomain& localdom) const {
     return 1.0;
   }
   // Tighten the node's domain from the duals of the last solve.  May add
@@ -362,7 +362,7 @@ class NodeRelaxation {
   // and treats any other pointer as nullptr (pool-only separation through
   // acceptCuts, no stock heuristics).  The branching-point strategy's LP
   // service works on the returned LP.
-  virtual HighsLpRelaxation* jointLp() { return nullptr; }
+  virtual BeersLpRelaxation* jointLp() { return nullptr; }
 };
 
 }  // namespace beers

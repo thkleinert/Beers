@@ -5,10 +5,10 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsLpRelaxation written for Beers: the face-canonical point
+// Members of BeersLpRelaxation written for Beers: the face-canonical point
 // of the optimal face (the branching-point strategy's face LPs).  The forked
-// beers/forked/mip/HighsLpRelaxation.cpp keeps the upstream members.
-#include "mip/HighsLpRelaxation.h"
+// beers/forked/mip/BeersLpRelaxation.cpp keeps the upstream members.
+#include "mip/BeersLpRelaxation.h"
 
 #include <algorithm>
 #include <atomic>
@@ -29,25 +29,25 @@
 #include "beers/core/feature_controls.h"
 #include "beers/data/env_flag.hpp"
 #include "beers/lp_iface/LpRequestDump.h"
-#include "lp_data/HighsSolve.h"
-#include "mip/HighsCutPool.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
-#include "mip/HighsPseudocost.h"
+#include "lp_data/BeersSolve.h"
+#include "mip/BeersCutPool.h"
+#include "mip/BeersDomain.h"
+#include "mip/BeersMipSolver.h"
+#include "mip/BeersMipSolverData.h"
+#include "mip/BeersMipWorker.h"
+#include "mip/BeersPseudocost.h"
 #include "mip/MipTimer.h"
-#include "parallel/HighsParallel.h"
+#include "parallel/BeersParallel.h"
 #include "simplex/SimplexConst.h"
-#include "util/HighsCDouble.h"
-#include "util/HighsCondVarWait.h"
-#include "util/HighsHash.h"
+#include "util/BeersCDouble.h"
+#include "util/BeersCondVarWait.h"
+#include "util/BeersHash.h"
 
-bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
+bool BeersLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
                                            double dtol,
                                            std::vector<double>& out,
                                            FaceCanonStats& stats,
-                                           HighsInt depth) {
+                                           BeersInt depth) {
   ++stats.calls;
   const LpSolveResult& r = lp_object_.lastResult();
   if (r.status != LpStatus::kOptimal || !lpsolver.primalValuesValid() ||
@@ -56,13 +56,13 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
     return false;
   }
   const auto t0 = std::chrono::steady_clock::now();
-  const HighsInt ncol = lpsolver.getNumCol(), nrow = lpsolver.getNumRow();
-  if ((HighsInt)cost.size() != ncol) return false;
+  const BeersInt ncol = lpsolver.getNumCol(), nrow = lpsolver.getNumRow();
+  if ((BeersInt)cost.size() != ncol) return false;
   const std::vector<double>& x = colValues();
   const std::vector<double>& cd = colDuals();
   const std::vector<double>& rv = rowValues();
   const std::vector<double>& rd = rowDuals();
-  const HighsInt nmodelcol = mipsolver.numCol();
+  const BeersInt nmodelcol = mipsolver.numCol();
   const ModelView m = getModelView();
 
   // Face bounds: the node LP's bounds, with every column of nonzero reduced
@@ -80,7 +80,7 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
   // dd_nonbasic is printed by BEERS_FACE_CANON_STATS only: the per-column
   // basis-status query runs only then.
   const bool count_dd = faceLaneEnv().stats;
-  for (HighsInt j = 0; j < ncol; ++j) {
+  for (BeersInt j = 0; j < ncol; ++j) {
     obj0 += m.col_cost[j] * x[j];
     const bool fix = std::fabs(cd[j]) > dtol ||
                      (j < nmodelcol && mipsolver.isColIntegral(j));
@@ -93,7 +93,7 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
       ++stats.dd_nonbasic;  // dual-degenerate nonbasic: the face extends here
     }
   }
-  for (HighsInt i = 0; i < nrow; ++i) {
+  for (BeersInt i = 0; i < nrow; ++i) {
     if (!(std::fabs(rd[i]) > dtol)) continue;
     const double v = std::max(rl[i], std::min(ru[i], rv[i]));
     rl[i] = v;
@@ -109,7 +109,7 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
     face_prev_up_.resize(ncol);
     face_prev_fix_.resize(ncol);
     face_prev_rfix_.resize(nrow);
-    for (HighsInt j = 0; j < ncol; ++j) {
+    for (BeersInt j = 0; j < ncol; ++j) {
       const uint8_t f = cl[j] == cu[j] && m.col_lower[j] < m.col_upper[j];
       if (have) {
         stats.path_cols += m.col_lower[j] != face_prev_lo_[j] ||
@@ -120,7 +120,7 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
       face_prev_up_[j] = m.col_upper[j];
       face_prev_fix_[j] = f;
     }
-    for (HighsInt i = 0; i < nrow; ++i) {
+    for (BeersInt i = 0; i < nrow; ++i) {
       const uint8_t f = std::fabs(rd[i]) > dtol;
       if (have) stats.row_fix_flips += f != face_prev_rfix_[i];
       face_prev_rfix_[i] = f;
@@ -154,7 +154,7 @@ bool HighsLpRelaxation::faceCanonicalPoint(const std::vector<double>& cost,
   return faceCanonicalLane(cost, obj0, m.col_cost, out, stats, t0, depth);
 }
 
-const HighsLpRelaxation::FaceLaneEnv& HighsLpRelaxation::faceLaneEnv() {
+const BeersLpRelaxation::FaceLaneEnv& BeersLpRelaxation::faceLaneEnv() {
   static const FaceLaneEnv env = [] {
     FaceLaneEnv f;
     f.stats = std::getenv("BEERS_FACE_CANON_STATS") != nullptr;
@@ -168,15 +168,15 @@ const HighsLpRelaxation::FaceLaneEnv& HighsLpRelaxation::faceLaneEnv() {
 
 // A face solve whose node is not one level below the previous face solve's
 // node: a backtrack or a queue pop.
-bool HighsLpRelaxation::faceJump(HighsInt depth) const {
+bool BeersLpRelaxation::faceJump(BeersInt depth) const {
   return depth >= 0 && face_prev_depth_ >= 0 && depth != face_prev_depth_ + 1;
 }
 
 // A dive whose face moved as much as after a jump: bound edits on more than
 // a quarter of the columns and rows, the cleanup lane's own full-edit
 // threshold.
-bool HighsLpRelaxation::faceMoved(HighsInt num_edits, HighsInt ncol,
-                                  HighsInt nrow) {
+bool BeersLpRelaxation::faceMoved(BeersInt num_edits, BeersInt ncol,
+                                  BeersInt nrow) {
   return 4 * (int64_t)num_edits > (int64_t)ncol + nrow;
 }
 
@@ -188,13 +188,13 @@ bool HighsLpRelaxation::faceMoved(HighsInt num_edits, HighsInt ncol,
 // lets a simplex solver with a resident cleanup solver answer it (the
 // engine's cleanup lane: sparse beers::lp::Edits, the object's own solve
 // otherwise).
-bool HighsLpRelaxation::faceCanonicalLane(
+bool BeersLpRelaxation::faceCanonicalLane(
     const std::vector<double>& cost, double obj0, const double* model_cost,
     std::vector<double>& out, FaceCanonStats& stats,
-    std::chrono::steady_clock::time_point t0, HighsInt depth) {
+    std::chrono::steady_clock::time_point t0, BeersInt depth) {
   BeersObjectLp& L = *face_lp_;
-  Highs& face = L.highs();
-  const HighsInt ncol = lpsolver.getNumCol(), nrow = lpsolver.getNumRow();
+  Beers& face = L.beers();
+  const BeersInt ncol = lpsolver.getNumCol(), nrow = lpsolver.getNumRow();
   const std::vector<double>& cl = face_col_lower_;
   const std::vector<double>& cu = face_col_upper_;
   const std::vector<double>& rl = face_row_lower_;
@@ -215,7 +215,7 @@ bool HighsLpRelaxation::faceCanonicalLane(
                  face_sig_nnz_ != (int64_t)lpsolver.getNumNz() ||
                  L.lastResult().status != LpStatus::kOptimal;
   if (!rebuild)
-    for (HighsInt i = 0; i < nrow; ++i) {
+    for (BeersInt i = 0; i < nrow; ++i) {
       const LpRow& lr = lprows[i];
       const auto& sg = face_sig_rows_[i];
       if (sg.first != (lr.origin == LpRow::Origin::kModel ? lr.index
@@ -229,7 +229,7 @@ bool HighsLpRelaxation::faceCanonicalLane(
   const bool lane_stats = faceLaneEnv().stats;
   const auto te0 = lane_stats ? std::chrono::steady_clock::now() : t0;
   bool ready = false;
-  HighsInt num_edits = 0;  // bound edits sent on a warm call
+  BeersInt num_edits = 0;  // bound edits sent on a warm call
   // The relaxation's first face solve (the auto selector's) runs cold, from
   // the slack basis: from the node basis, dual simplex faces every
   // dual-degenerate nonbasic of the optimal face with the face objective's
@@ -239,7 +239,7 @@ bool HighsLpRelaxation::faceCanonicalLane(
   face_prev_basis_.valid = false;
   if (rebuild) {
     ++stats.rebuilds;
-    HighsLp hlp;
+    BeersLp hlp;
     exportLp(hlp);
     hlp.col_cost_ = cost;
     hlp.offset_ = 0.0;
@@ -249,7 +249,7 @@ bool HighsLpRelaxation::faceCanonicalLane(
     hlp.row_upper_ = ru;
     face_sig_rows_.resize(nrow);
     face_sig_gen_.resize(nrow);
-    for (HighsInt i = 0; i < nrow; ++i) {
+    for (BeersInt i = 0; i < nrow; ++i) {
       face_sig_rows_[i] = {lprows[i].origin == LpRow::Origin::kModel
                                ? lprows[i].index
                                : -1 - lprows[i].index,
@@ -260,7 +260,7 @@ bool HighsLpRelaxation::faceCanonicalLane(
     face_sig_nnz_ = (int64_t)lpsolver.getNumNz();
     if (L.loadLp(std::move(hlp)) != LpReturn::kError) {
       if (first_face_solve) {
-        ready = face.clearSolver() != HighsStatus::kError;  // cold, see below
+        ready = face.clearSolver() != BeersStatus::kError;  // cold, see below
       } else {
         LpBasis lb;
         getBasis(lb);
@@ -272,8 +272,8 @@ bool HighsLpRelaxation::faceCanonicalLane(
     // so the start rule below knows the edit count before anything is sent.
     ready = true;
     for (int pass = 0; pass < 2; ++pass) {
-      const HighsInt dim = pass == 0 ? ncol : nrow;
-      const HighsLp& face_lp = face.getLp();
+      const BeersInt dim = pass == 0 ? ncol : nrow;
+      const BeersLp& face_lp = face.getLp();
       const double* lo0 = pass == 0 ? face_lp.col_lower_.data()
                                     : face_lp.row_lower_.data();
       const double* up0 = pass == 0 ? face_lp.col_upper_.data()
@@ -286,14 +286,14 @@ bool HighsLpRelaxation::faceCanonicalLane(
       ix.clear();
       el.clear();
       eu.clear();
-      for (HighsInt k = 0; k < dim; ++k)
+      for (BeersInt k = 0; k < dim; ++k)
         if (lo[k] != lo0[k] || up[k] != up0[k]) {
           ix.push_back((LpIndex)k);
           el.push_back(lo[k]);
           eu.push_back(up[k]);
         }
     }
-    num_edits = (HighsInt)(face_edit_index_.size() + face_redit_index_.size());
+    num_edits = (BeersInt)(face_edit_index_.size() + face_redit_index_.size());
     stats.edit_cols += (long long)face_edit_index_.size();
     stats.edit_rows += (long long)face_redit_index_.size();
     // The previous face optimum's basis, read before the edits make the
@@ -303,21 +303,21 @@ bool HighsLpRelaxation::faceCanonicalLane(
         (faceJump(depth) || faceMoved(num_edits, ncol, nrow)))
       L.getBasis(face_prev_basis_);
     if (!face_edit_index_.empty())
-      ready = face.changeColsBounds((HighsInt)face_edit_index_.size(),
+      ready = face.changeColsBounds((BeersInt)face_edit_index_.size(),
                                     face_edit_index_.data(),
                                     face_edit_lower_.data(),
-                                    face_edit_upper_.data()) != HighsStatus::kError;
+                                    face_edit_upper_.data()) != BeersStatus::kError;
     if (ready && !face_redit_index_.empty())
-      ready = face.changeRowsBounds((HighsInt)face_redit_index_.size(),
+      ready = face.changeRowsBounds((BeersInt)face_redit_index_.size(),
                                     face_redit_index_.data(),
                                     face_redit_lower_.data(),
-                                    face_redit_upper_.data()) != HighsStatus::kError;
+                                    face_redit_upper_.data()) != BeersStatus::kError;
     // The caller's cost changes when its cache re-keys (restart, pair or
     // row counts): the warm LP must solve the current objective.
     if (ready && ncol > 0 &&
         !std::equal(cost.begin(), cost.end(), face.getLp().col_cost_.data()))
       ready = face.changeColsCost(0, ncol - 1, cost.data()) !=
-              HighsStatus::kError;
+              BeersStatus::kError;
   }
   bool ok = false;
   if (ready) {
@@ -333,7 +333,7 @@ bool HighsLpRelaxation::faceCanonicalLane(
         mipsolver.options_mip_->time_limit - mipsolver.timer_.read(), 0.0);
     // The relaxation's work deadline is an absolute stop on ITS effort;
     // the face LP gets what is left of it on its own counter.
-    if (work_deadline_ < kHighsInf)
+    if (work_deadline_ < kBeersInf)
       request.work_deadline =
           L.effort() + std::max(0.0, work_deadline_ - effort());
     request.hints = kLpHintBilevelCleanup | kLpHintFaceLp;
@@ -383,9 +383,9 @@ bool HighsLpRelaxation::faceCanonicalLane(
       nb.exact = true;
       nb.col_status.resize(ncol);
       nb.row_status.resize(nrow);
-      for (HighsInt j = 0; j < ncol; ++j)
+      for (BeersInt j = 0; j < ncol; ++j)
         nb.col_status[j] = colBasisStatus(j);
-      for (HighsInt i = 0; i < nrow; ++i)
+      for (BeersInt i = 0; i < nrow; ++i)
         nb.row_status[i] = rowBasisStatus(i);
       if (L.setBasis(nb) != LpReturn::kError) {
         request.method = LpMethod::kPrimalSimplex;
@@ -428,7 +428,7 @@ bool HighsLpRelaxation::faceCanonicalLane(
         face.primalValuesValid()) {
       const std::vector<double>& z = L.colValues();
       double obj1 = 0.0;
-      for (HighsInt j = 0; j < ncol; ++j) obj1 += model_cost[j] * z[j];
+      for (BeersInt j = 0; j < ncol; ++j) obj1 += model_cost[j] * z[j];
       if (obj1 <= obj0 + 1e-6 * (1.0 + std::fabs(obj0))) {
         out = z;
         ok = true;
@@ -436,7 +436,7 @@ bool HighsLpRelaxation::faceCanonicalLane(
         if (lane_stats) {
           const std::vector<double>& xn = colValues();
           double md = 0.0;
-          for (HighsInt j = 0; j < ncol; ++j)
+          for (BeersInt j = 0; j < ncol; ++j)
             md = std::max(md, std::fabs(z[j] - xn[j]));
           stats.same_point += md <= 1e-9;
           stats.t_extract += std::chrono::duration<double>(

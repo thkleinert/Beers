@@ -2,11 +2,11 @@
 +++ b/highs/util/HighsTimer.h
 @@ -23,8 +23,7 @@
  
- const HighsInt check_clock = -46;
- const HighsInt simplex_no_basis_clock = 8;
--const HighsInt hipo_analytic_centre_clock = 9;
--const HighsInt ipx_analytic_centre_clock = 10;
-+const HighsInt ipx_analytic_centre_clock = 9;
+ const BeersInt check_clock = -46;
+ const BeersInt simplex_no_basis_clock = 8;
+-const BeersInt hipo_analytic_centre_clock = 9;
+-const BeersInt ipx_analytic_centre_clock = 10;
++const BeersInt ipx_analytic_centre_clock = 9;
  const bool kNoClockCalls = false;
  
  /**
@@ -14,15 +14,15 @@
    }
  
    /**
--   * @brief Reset a HighsTimer instance to its state after the
+-   * @brief Reset a BeersTimer instance to its state after the
 -   * constructor
 -   */
--  void resetHighsTimer() {
+-  void resetBeersTimer() {
 -    this->num_clock = 0;
 -    this->clock_num_call.clear();
 -    this->clock_start.clear();
 -    this->clock_names.clear();
--    HighsInt i_clock = clock_def("Run HiGHS");
+-    BeersInt i_clock = clock_def("Run HiGHS");
 -    assert(i_clock == 0);
 -    (void)i_clock;
 -    this->presolve_clock = clock_def("Presolve");
@@ -42,7 +42,7 @@
 -   * @brief write all clocks
 -   */
 -  void writeAllClocks() {
--    for (HighsInt i = 0; i < num_clock; i++)
+-    for (BeersInt i = 0; i < num_clock; i++)
 -      if (clock_num_call[i])
 -        if (printf_flag)
 -          printf("Time %7.5f for %9d calls of clock %3d: %s\n", clock_time[i],
@@ -52,7 +52,7 @@
 -  /**
     * @brief Start a clock
     */
-   void start(const HighsInt i_clock = 0  //!< Index of the clock to be started
+   void start(const BeersInt i_clock = 0  //!< Index of the clock to be started
 @@ -116,8 +86,7 @@
      // Check that the clock's been stopped. It should be set to
      // getWallTime() >= 0 (or initialised to initial_clock_start > 0)

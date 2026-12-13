@@ -39,7 +39,7 @@
 #include <vector>
 
 #include "beers/lp_iface/LpSolverTypes.h"
-#include "mip/HighsMipSolverData.h"
+#include "mip/BeersMipSolverData.h"
 
 class BeersObjectLp;
 namespace beers {
@@ -56,7 +56,7 @@ bool enabled();
 void model(LambdaCleanupWorker& worker, int64_t generation,
            const LpModel& model, LpCount iteration_limit,
            bool rows_self_contained, double feastol,
-           const std::vector<HighsInt>& mixed_rows);
+           const std::vector<BeersInt>& mixed_rows);
 // The Q record: the caller's outcome of the worker's last traced run().
 void outcome(LambdaCleanupWorker& worker, bool changed,
              int64_t num_candidates);
@@ -74,8 +74,8 @@ class Call {
   // basis hash, the raw-violated pairs.
   void begin(
       LambdaCleanupWorker& worker, BeersObjectLp& lp,
-      const std::vector<HighsMipSolverData::ComplementarityPairValue>& pv,
-      HighsInt numpairs, const std::vector<HighsInt>& pair_dual_col,
+      const std::vector<BeersMipSolverData::ComplementarityPairValue>& pv,
+      BeersInt numpairs, const std::vector<BeersInt>& pair_dual_col,
       double feastol);
   // b / o / r: the sparse edits sent (two values per entry for bounds).
   void edits(const char* tag, const std::vector<LpIndex>& idx,
@@ -99,7 +99,7 @@ class Call {
 
  private:
   std::string text_;
-  std::vector<std::pair<HighsInt, HighsInt>> cand_;  // (pair, cleanup col)
+  std::vector<std::pair<BeersInt, BeersInt>> cand_;  // (pair, cleanup col)
 };
 
 }  // namespace lambda_cleanup_trace

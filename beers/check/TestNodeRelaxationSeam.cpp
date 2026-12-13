@@ -68,13 +68,13 @@
 #include <beers/data/file_handling.hpp>
 
 #include "ComplTestModels.hpp"
-#include "Highs.h"
+#include "Beers.h"
 #include "TestUtil.hpp"
 #include "beers/node/default_node_relaxation.h"
 #include "beers/node/node_relaxation_registry.h"
-#include "mip/HighsCutPool.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
+#include "mip/BeersCutPool.h"
+#include "mip/BeersMipSolverData.h"
+#include "mip/BeersMipWorker.h"
 
 namespace {
 
@@ -162,22 +162,22 @@ Counters g_counters;
 class WorseTrialSession : public beers::TrialSession {
  public:
   WorseTrialSession(std::unique_ptr<beers::TrialSession> inner,
-                    const HighsMipSolver& mipsolver)
+                    const BeersMipSolver& mipsolver)
       : inner_(std::move(inner)), mipsolver_(mipsolver) {}
-  const NodeSolveOutcome& solve(HighsDomain& localdom) override {
+  const NodeSolveOutcome& solve(BeersDomain& localdom) override {
     outcome_ = inner_->solve(localdom);
     if (!beers::dualFeasible(outcome_.status) || !outcome_.point)
       return outcome_;
     const std::vector<double>& x = *outcome_.point;
     double bound = 0.0;
-    for (HighsInt i = 0; i < mipsolver_.numCol(); ++i)
+    for (BeersInt i = 0; i < mipsolver_.numCol(); ++i)
       bound += mipsolver_.colCost(i) * x[i];
     worse_ = x;
-    for (HighsInt i = 0; i < mipsolver_.numCol(); ++i) {
+    for (BeersInt i = 0; i < mipsolver_.numCol(); ++i) {
       const double c = mipsolver_.colCost(i);
-      if (c > 0 && localdom.col_upper_[i] < kHighsInf)
+      if (c > 0 && localdom.col_upper_[i] < kBeersInf)
         worse_[i] = localdom.col_upper_[i];
-      if (c < 0 && localdom.col_lower_[i] > -kHighsInf)
+      if (c < 0 && localdom.col_lower_[i] > -kBeersInf)
         worse_[i] = localdom.col_lower_[i];
     }
     outcome_.status = beers::NodeSolveStatus::kDualFeasible;
@@ -191,7 +191,7 @@ class WorseTrialSession : public beers::TrialSession {
 
  private:
   std::unique_ptr<beers::TrialSession> inner_;
-  const HighsMipSolver& mipsolver_;
+  const BeersMipSolver& mipsolver_;
   NodeSolveOutcome outcome_;
   std::vector<double> worse_;
 };
@@ -209,11 +209,11 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
 
   const char* name() const override { return "test-handicapped"; }
 
-  void syncDomain(HighsDomain& localdom) override {
+  void syncDomain(BeersDomain& localdom) override {
     noteCall();
     inner_->syncDomain(localdom);
   }
-  void resetToGlobalDomain(const HighsDomain& globaldom) override {
+  void resetToGlobalDomain(const BeersDomain& globaldom) override {
     noteCall();
     inner_->resetToGlobalDomain(globaldom);
   }
@@ -226,19 +226,19 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
     noteLeafBranching(request.localdom);
     noteSolveLimits(request.cutoff);
     outcome_ = inner_->evaluate(request);
-    const HighsMipSolver& mipsolver = worker_->getMipSolver();
+    const BeersMipSolver& mipsolver = worker_->getMipSolver();
     if ((g_handicaps & kScrambleDuals) && outcome_.point) {
       scrambled_ = *outcome_.point;
-      const HighsLp& model = *mipsolver.model_;
+      const BeersLp& model = *mipsolver.model_;
       for (const auto& p : model.bilevel_.pairs)
-        if (p.second >= 0 && p.second < (HighsInt)scrambled_.size())
+        if (p.second >= 0 && p.second < (BeersInt)scrambled_.size())
           scrambled_[p.second] = 0.0;
       for (const auto& p : model.bilevel_.row_pairs)
-        if (p.second >= 0 && p.second < (HighsInt)scrambled_.size())
+        if (p.second >= 0 && p.second < (BeersInt)scrambled_.size())
           scrambled_[p.second] = 0.0;
       const double before = outcome_.objective;
       double objective = 0.0;
-      for (HighsInt i = 0; i < mipsolver.numCol(); ++i)
+      for (BeersInt i = 0; i < mipsolver.numCol(); ++i)
         objective += mipsolver.colCost(i) * scrambled_[i];
       outcome_.point = &scrambled_;
       outcome_.objective = objective;
@@ -282,27 +282,27 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
                ? beers::CutRowSupport::kWithoutDualColumns
                : beers::CutRowSupport::kAll;
   }
-  void acceptCuts(HighsCutSet& cuts) override {
+  void acceptCuts(BeersCutSet& cuts) override {
     g_counters.rows_kept += cuts.numCuts();
     // The inner joint LP keeps the rows and releases their references when
     // its aging drops them.
     inner_->acceptCuts(cuts);
   }
 
-  void setIterationLimit(HighsInt limit) override {
+  void setIterationLimit(BeersInt limit) override {
     inner_->setIterationLimit(limit);
   }
   const std::vector<double>* reducedCosts() const override {
     return hidden() ? nullptr : inner_->reducedCosts();
   }
-  double degeneracyFactor(const HighsDomain& localdom) const override {
+  double degeneracyFactor(const BeersDomain& localdom) const override {
     return hidden() ? 1.0 : inner_->degeneracyFactor(localdom);
   }
   void reduceDomainWithDuals(
       const beers::DualReductionContext& context) override {
     if (hidden()) return;
     noteReductionLimit(context.upper_limit);
-    HighsLpRelaxation* lp = inner_->jointLp();
+    BeersLpRelaxation* lp = inner_->jointLp();
     const bool past_limit =
         lp && lp->getObjective() > context.upper_limit;
     const size_t before = context.localdom.getDomainChangeStack().size();
@@ -329,7 +329,7 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
           new WorseTrialSession(std::move(trials), worker_->getMipSolver()));
     return trials;
   }
-  HighsLpRelaxation* jointLp() override {
+  BeersLpRelaxation* jointLp() override {
     return hidden() ? nullptr : inner_->jointLp();
   }
 
@@ -362,18 +362,18 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
  private:
   bool hidden() const { return (g_handicaps & kHideJoint) != 0; }
 
-  static std::vector<HighsDomainChange> branchings(const HighsDomain& dom) {
-    std::vector<HighsDomainChange> b;
-    for (HighsInt pos : dom.getBranchingPositions())
+  static std::vector<BeersDomainChange> branchings(const BeersDomain& dom) {
+    std::vector<BeersDomainChange> b;
+    for (BeersInt pos : dom.getBranchingPositions())
       b.push_back(dom.getDomainChangeStack()[pos]);
     return b;
   }
   // An accepted leaf (primal feasible, integral, every pair satisfied, a
   // joint-feasible lambda) whose valid bound its point does not attain,
   // with an integer column left unfixed.
-  void noteOpenLeaf(const HighsDomain& localdom) {
+  void noteOpenLeaf(const BeersDomain& localdom) {
     open_leaf_ = false;
-    const HighsMipSolver& mipsolver = worker_->getMipSolver();
+    const BeersMipSolver& mipsolver = worker_->getMipSolver();
     if (!beers::primalFeasible(outcome_.status) || !outcome_.bound_valid ||
         outcome_.point_attains_bound || !outcome_.fractional ||
         !outcome_.fractional->empty() ||
@@ -381,7 +381,7 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
         !mipsolver.mipdata_->complementarityFeasible(*outcome_.point))
       return;
     bool unfixed = false;
-    for (HighsInt i = 0; i < mipsolver.numCol() && !unfixed; ++i)
+    for (BeersInt i = 0; i < mipsolver.numCol() && !unfixed; ++i)
       unfixed = mipsolver.isColIntegral(i) &&
                 localdom.col_upper_[i] - localdom.col_lower_[i] >= 0.5;
     if (!unfixed) return;
@@ -391,14 +391,14 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
   }
   // The node after such a leaf is its child by one integer-column
   // branching: the search branched the leaf instead of recovering it.
-  void noteLeafBranching(const HighsDomain& localdom) {
+  void noteLeafBranching(const BeersDomain& localdom) {
     if (!open_leaf_) return;
     open_leaf_ = false;
-    const std::vector<HighsDomainChange> b = branchings(localdom);
+    const std::vector<BeersDomainChange> b = branchings(localdom);
     if (b.size() != open_leaf_branchings_.size() + 1) return;
     for (size_t i = 0; i < open_leaf_branchings_.size(); ++i)
       if (!(b[i] == open_leaf_branchings_[i])) return;
-    const HighsDomainChange& last = b.back();
+    const BeersDomainChange& last = b.back();
     if (!last.isRow && worker_->getMipSolver().isColIntegral(last.column))
       ++g_counters.leaf_integer_branches;
   }
@@ -407,7 +407,7 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
   // asynchronous tree's shared limit (another worker's publication moves
   // it).
   void noteSolveLimits(double cutoff) {
-    const HighsMipSolverData& mipdata = *worker_->getMipSolver().mipdata_;
+    const BeersMipSolverData& mipdata = *worker_->getMipSolver().mipdata_;
     solve_cutoff_ = cutoff;
     solve_own_limit_ = worker_->upper_limit;
     solve_global_limit_ = mipdata.upper_limit;
@@ -418,7 +418,7 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
   // this worker's own the limit tightens by design (the search must use
   // it); otherwise the context limit is the solve's.
   void noteReductionLimit(double limit) {
-    const HighsMipSolverData& mipdata = *worker_->getMipSolver().mipdata_;
+    const BeersMipSolverData& mipdata = *worker_->getMipSolver().mipdata_;
     if (worker_->upper_limit != solve_own_limit_ ||
         mipdata.upper_limit != solve_global_limit_)
       return;
@@ -434,17 +434,17 @@ class HandicappedNodeRelaxation : public NodeRelaxation {
       ++g_counters.stale_calls;
   }
 
-  HighsMipWorker* worker_;
+  BeersMipWorker* worker_;
   long long generation_;
   std::unique_ptr<NodeRelaxation> inner_;
   NodeSolveOutcome outcome_;
   std::vector<double> scrambled_;
   bool open_leaf_ = false;
-  std::vector<HighsDomainChange> open_leaf_branchings_;
-  double solve_cutoff_ = kHighsInf;
-  double solve_own_limit_ = kHighsInf;
-  double solve_global_limit_ = kHighsInf;
-  double solve_shared_limit_ = kHighsInf;
+  std::vector<BeersDomainChange> open_leaf_branchings_;
+  double solve_cutoff_ = kBeersInf;
+  double solve_own_limit_ = kBeersInf;
+  double solve_global_limit_ = kBeersInf;
+  double solve_shared_limit_ = kBeersInf;
 };
 
 std::unique_ptr<NodeRelaxation> createHandicapped(
@@ -485,11 +485,11 @@ void printCounters() {
 
 // ---- the children ---------------------------------------------------------
 
-// `child api <mask|default> <n>`: buildModel(n) through the Highs API.
+// `child api <mask|default> <n>`: buildModel(n) through the Beers API.
 int childApi(const std::string& mask, int n) {
   using namespace compl_test_models;
   const ComplModel m = buildModel(n);
-  Highs h;
+  Beers h;
   // These solves must branch: node cuts only, as the pair-branching tests
   // run them (the root cuts close these small models at the root).
   h.setOptionValue("bilevel_compl_root_cuts", false);
@@ -522,35 +522,35 @@ int childApi(const std::string& mask, int n) {
 // no cost touches.  The node LPs are pair feasible, so every integral node
 // point is a leaf, and z is never fixed by branching on the knapsack.
 int childLeaf(const std::string& mask, int items) {
-  HighsLp lp;
-  const HighsInt n = items;
+  BeersLp lp;
+  const BeersInt n = items;
   // columns: x (n binaries), s, lam (the pair), z
-  const HighsInt s_col = n, lam_col = n + 1, z_col = n + 2;
+  const BeersInt s_col = n, lam_col = n + 1, z_col = n + 2;
   lp.num_col_ = n + 3;
   lp.sense_ = ObjSense::kMinimize;
   lp.col_cost_.assign(lp.num_col_, 0.0);
   lp.col_lower_.assign(lp.num_col_, 0.0);
   lp.col_upper_.assign(lp.num_col_, 1.0);
   lp.col_upper_[z_col] = 10.0;
-  lp.integrality_.assign(lp.num_col_, HighsVarType::kContinuous);
+  lp.integrality_.assign(lp.num_col_, BeersVarType::kContinuous);
   // rows: 0: knapsack sum w_i x_i <= cap; 1: s + lam <= 1
   std::vector<double> w(n);
   double total = 0.0;
-  for (HighsInt i = 0; i < n; ++i) {
+  for (BeersInt i = 0; i < n; ++i) {
     w[i] = 3.0 + (7 * i % 11) + 0.5 * (i % 3);
     lp.col_cost_[i] = -(w[i] + 1.0 + (5 * i % 7));
-    lp.integrality_[i] = HighsVarType::kInteger;
+    lp.integrality_[i] = BeersVarType::kInteger;
     total += w[i];
   }
   lp.col_cost_[s_col] = -0.25;
   lp.col_cost_[lam_col] = -0.5;
-  lp.integrality_[z_col] = HighsVarType::kInteger;
+  lp.integrality_[z_col] = BeersVarType::kInteger;
   lp.num_row_ = 3;
-  lp.row_lower_ = {-kHighsInf, -kHighsInf, 2.0};
-  lp.row_upper_ = {0.45 * total, 1.0, kHighsInf};
+  lp.row_lower_ = {-kBeersInf, -kBeersInf, 2.0};
+  lp.row_upper_ = {0.45 * total, 1.0, kBeersInf};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_.assign(1, 0);
-  for (HighsInt c = 0; c < lp.num_col_; ++c) {
+  for (BeersInt c = 0; c < lp.num_col_; ++c) {
     if (c < n) {
       lp.a_matrix_.index_.push_back(0);
       lp.a_matrix_.value_.push_back(w[c]);
@@ -560,9 +560,9 @@ int childLeaf(const std::string& mask, int items) {
       lp.a_matrix_.index_.push_back(1);
       lp.a_matrix_.value_.push_back(1.0);
     }
-    lp.a_matrix_.start_.push_back((HighsInt)lp.a_matrix_.index_.size());
+    lp.a_matrix_.start_.push_back((BeersInt)lp.a_matrix_.index_.size());
   }
-  Highs h;
+  Beers h;
   h.setOptionValue("bilevel_compl_root_cuts", false);
   h.setOptionValue("presolve", "off");
   h.setOptionValue("threads", 1);
@@ -607,25 +607,25 @@ int childKkt(const std::string& mask, const std::string& path,
   // declared-binary leader and bounded duals gets the exact strong-duality
   // rows, and its tree ends before the seam's rules are reached.
   // (Under lp-lp the structural exact mode stays as the solver sets it.)
-  if (mode == "mip-lp") options.add_highs_option("bilevel_sd_exact_row", "off");
+  if (mode == "mip-lp") options.add_beers_option("bilevel_sd_exact_row", "off");
   // The same for the mip-lp heuristics: their early incumbents end the tree
   // before the seam's rules are reached.
   if (mode == "mip-lp")
     for (const auto& kv : beers_test::kMipLpTreeHeuristicsOff)
-      options.add_highs_option(kv[0], kv[1]);
+      options.add_beers_option(kv[0], kv[1]);
   // The leaf-recovery scenario is pinned on the tree that follows the
   // solver object's root vertex.
-  if (standardRoot) options.add_highs_option("bilevel_node_lp_cold_solves", "off");
+  if (standardRoot) options.add_beers_option("bilevel_node_lp_cold_solves", "off");
   // The restarted runs of restart_parallel: a node cap ends the rare long
   // final tree (see caseRestartParallel), a wall limit backs it up.
   if (variant == "capped") {
-    options.add_highs_option("mip_max_nodes", std::to_string(kRestartNodeCap));
+    options.add_beers_option("mip_max_nodes", std::to_string(kRestartNodeCap));
     options.time_limit(60);
   }
   // The restarts-off control of restart_parallel: without restarts that
   // tree does not finish in 300 s, and 10 s show it never restarts.
   if (!restarts) {
-    options.add_highs_option("mip_allow_restart", "false");
+    options.add_beers_option("mip_allow_restart", "false");
     options.time_limit(10);
   }
   // The repeated runs of limit_snapshot: one random seed per run.
@@ -633,7 +633,7 @@ int childKkt(const std::string& mask, const std::string& path,
     options.random_seed(std::stoi(variant.substr(4)));
   if (mask != "default") {
     g_handicaps = (unsigned)std::stoul(mask);
-    options.add_highs_option("bilevel_node_relaxation", "test-handicapped");
+    options.add_beers_option("bilevel_node_relaxation", "test-handicapped");
   }
   // mip-lp is internal: KktReformulation refuses it without the switch.
   if (mode == "mip-lp") setenv("BEERS_ALLOW_MIP_LP", "1", 1);

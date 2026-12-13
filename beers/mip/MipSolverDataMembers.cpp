@@ -5,13 +5,13 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsMipSolverData written for Beers: complementarity verdicts
+// Members of BeersMipSolverData written for Beers: complementarity verdicts
 // and pair values, the restart policy of pair models, the incumbent cutoff
 // check, the memory stops, external solutions at nodes, effective original
 // bounds, the user-solution certifier with its repair LP
 // (beers/mip/RepairLp.h) and the footer's tree snapshot.  The root probe is in
 // MipSolverDataProbe.cpp, the presolve remap in MipSolverDataRemap.cpp; the
-// forked beers/forked/mip/HighsMipSolverData.cpp keeps the upstream members.
+// forked beers/forked/mip/BeersMipSolverData.cpp keeps the upstream members.
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -39,15 +39,15 @@
 #include "beers/mip/RepairLp.h"
 #include "beers/mip/SdRootAggregate.h"
 #include "beers/util/MemoryProbe.h"
-#include "lp_data/HighsModelUtils.h"
-#include "mip/HighsCutSafety.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsPseudocost.h"
-#include "mip/HighsRedcostFixing.h"
+#include "lp_data/BeersModelUtils.h"
+#include "mip/BeersCutSafety.h"
+#include "mip/BeersMipSolverData.h"
+#include "mip/BeersPseudocost.h"
+#include "mip/BeersRedcostFixing.h"
 #include "mip/MipTimer.h"
-#include "parallel/HighsParallel.h"
+#include "parallel/BeersParallel.h"
 #include "presolve/HPresolve.h"
-#include "util/HighsIntegers.h"
+#include "util/BeersIntegers.h"
 
 using namespace beers::mip;
 
@@ -56,9 +56,9 @@ using namespace beers::mip;
 // acceptance gate), so the copies cannot drift apart.
 //
 // Column value pushed back inside the clamp domain (none: unchanged).
-static inline double clampToDomain(const HighsDomain* clampdom, HighsInt col,
+static inline double clampToDomain(const BeersDomain* clampdom, BeersInt col,
                                    double v) {
-  if (!clampdom || col >= (HighsInt)clampdom->col_lower_.size()) return v;
+  if (!clampdom || col >= (BeersInt)clampdom->col_lower_.size()) return v;
   return std::max(clampdom->col_lower_[col],
                   std::min(v, clampdom->col_upper_[col]));
 }
@@ -70,33 +70,33 @@ static inline double pairPrimalResidual(bool at_upper, double bound_val,
   return at_upper ? bound_val - value : value - bound_val;
 }
 
-double HighsMipSolverData::complementarityRowActivity(
-    HighsInt row, const std::vector<double>& colvalue,
-    const HighsDomain* clampdom) const {
+double BeersMipSolverData::complementarityRowActivity(
+    BeersInt row, const std::vector<double>& colvalue,
+    const BeersDomain* clampdom) const {
   double activity = 0.0;
-  for (HighsInt k = ARstart_[row]; k < ARstart_[row + 1]; ++k) {
-    const HighsInt col = ARindex_[k];
+  for (BeersInt k = ARstart_[row]; k < ARstart_[row + 1]; ++k) {
+    const BeersInt col = ARindex_[k];
     activity += ARvalue_[k] * clampToDomain(clampdom, col, colvalue[col]);
   }
   return activity;
 }
 
-HighsMipSolverData::ComplementarityPairValue
-HighsMipSolverData::complementarityPairValue(
-    HighsInt index, const std::vector<double>& colvalue,
-    const HighsDomain* clampdom, const double* row_activity) const {
+BeersMipSolverData::ComplementarityPairValue
+BeersMipSolverData::complementarityPairValue(
+    BeersInt index, const std::vector<double>& colvalue,
+    const BeersDomain* clampdom, const double* row_activity) const {
   ComplementarityPairValue value;
   const auto& pairs = mipsolver.model_->bilevel_.pairs;
   const auto& row_pairs = mipsolver.model_->bilevel_.row_pairs;
-  const HighsInt numcol = static_cast<HighsInt>(colvalue.size());
+  const BeersInt numcol = static_cast<BeersInt>(colvalue.size());
   // See the header: with a clamp domain the point is first pushed back inside
   // that domain, so a value the node has already fixed cannot report a
   // violation.
-  auto colVal = [&](HighsInt col) {
+  auto colVal = [&](BeersInt col) {
     return clampToDomain(clampdom, col, colvalue[col]);
   };
 
-  if (index < (HighsInt)pairs.size()) {
+  if (index < (BeersInt)pairs.size()) {
     const auto& pair = pairs[index];
     value.primal_col = pair.first;
     value.dual_col = pair.second;
@@ -113,16 +113,16 @@ HighsMipSolverData::complementarityPairValue(
         pairPrimalResidual(pair.at_upper, pair.bound_val, value.col_value);
     value.col_boundval = pair.bound_val;
     value.col_boundtype =
-        pair.at_upper ? HighsBoundType::kLower : HighsBoundType::kUpper;
+        pair.at_upper ? BeersBoundType::kLower : BeersBoundType::kUpper;
     value.dual = colVal(pair.second);
   } else {
-    const auto& pair = row_pairs[index - (HighsInt)pairs.size()];
-    const HighsInt row = pair.first;
+    const auto& pair = row_pairs[index - (BeersInt)pairs.size()];
+    const BeersInt row = pair.first;
     value.is_row = true;
     value.row = row;
     value.dual_col = pair.second;
     if (row < 0 || pair.second < 0 || pair.second >= numcol ||
-        row + 1 >= (HighsInt)ARstart_.size())
+        row + 1 >= (BeersInt)ARstart_.size())
       return value;
     // Row activity is computed from the column solution and the row-wise
     // matrix: getSolution().row_value is NOT reliably populated in the node-LP
@@ -134,7 +134,7 @@ HighsMipSolverData::complementarityPairValue(
     // activity is clamped in its own right -- that is the step that makes a
     // row an ancestor pinned to equality report residual 0 instead of the
     // distance from a point outside the node.
-    if (clampdom && row < (HighsInt)clampdom->row_lower_.size())
+    if (clampdom && row < (BeersInt)clampdom->row_lower_.size())
       activity = std::max(clampdom->row_lower_[row],
                           std::min(activity, clampdom->row_upper_[row]));
     // The residual and the branch bound stay measured against the pair's
@@ -146,7 +146,7 @@ HighsMipSolverData::complementarityPairValue(
     value.row_activity = activity;
     value.primal = pairPrimalResidual(pair.at_upper, pair.bound_val, activity);
     value.row_boundtype =
-        pair.at_upper ? HighsBoundType::kLower : HighsBoundType::kUpper;
+        pair.at_upper ? BeersBoundType::kLower : BeersBoundType::kUpper;
     value.row_boundval = pair.bound_val;
     value.dual = colVal(pair.second);
   }
@@ -156,8 +156,8 @@ HighsMipSolverData::complementarityPairValue(
   return value;
 }
 
-bool HighsMipSolverData::complementarityFeasible(
-    const std::vector<double>& colvalue, HighsInt* num_violated,
+bool BeersMipSolverData::complementarityFeasible(
+    const std::vector<double>& colvalue, BeersInt* num_violated,
     double* max_violation) const {
   if (num_violated) *num_violated = 0;
   if (max_violation) *max_violation = 0.0;
@@ -166,8 +166,8 @@ bool HighsMipSolverData::complementarityFeasible(
   if (!full_sweep) return complementarityVerdict(colvalue);
 
   bool feasible = true;
-  const HighsInt numpairs = numComplementarityPairs();
-  for (HighsInt i = 0; i < numpairs; ++i) {
+  const BeersInt numpairs = numComplementarityPairs();
+  for (BeersInt i = 0; i < numpairs; ++i) {
     const ComplementarityPairValue value = complementarityPairValue(i, colvalue);
     if (!value.valid) {
       // FAIL CLOSED.  This is an acceptance gate (addIncumbent), so skipping a
@@ -199,11 +199,11 @@ bool HighsMipSolverData::complementarityFeasible(
 // clamp domain; the only difference is that a row pair whose |dual| is at
 // most feastol is not violated whatever its activity (the minimum is at most
 // |dual|, and a NaN primal compares false), so its activity sum is skipped.
-bool HighsMipSolverData::complementarityVerdict(
+bool BeersMipSolverData::complementarityVerdict(
     const std::vector<double>& colvalue) const {
   const auto& pairs = mipsolver.model_->bilevel_.pairs;
   const auto& row_pairs = mipsolver.model_->bilevel_.row_pairs;
-  const HighsInt numcol = static_cast<HighsInt>(colvalue.size());
+  const BeersInt numcol = static_cast<BeersInt>(colvalue.size());
   const double* const x = colvalue.data();
   for (const auto& pair : pairs) {
     if (pair.first < 0 || pair.second < 0 || pair.first >= numcol ||
@@ -216,9 +216,9 @@ bool HighsMipSolverData::complementarityVerdict(
     if (violation > feastol) return false;
   }
   for (const auto& pair : row_pairs) {
-    const HighsInt row = pair.first;
+    const BeersInt row = pair.first;
     if (row < 0 || pair.second < 0 || pair.second >= numcol ||
-        row + 1 >= (HighsInt)ARstart_.size())
+        row + 1 >= (BeersInt)ARstart_.size())
       return false;
     const double dual = x[pair.second];
     if (std::fabs(dual) <= feastol) continue;
@@ -231,28 +231,28 @@ bool HighsMipSolverData::complementarityVerdict(
   return true;
 }
 
-void HighsMipSolverData::originalSpaceViolatedPairs(
-    const std::vector<double>& sol, std::vector<HighsInt>& violated) {
+void BeersMipSolverData::originalSpaceViolatedPairs(
+    const std::vector<double>& sol, std::vector<BeersInt>& violated) {
   violated.clear();
   const auto& pairs = mipsolver.model_->bilevel_.pairs;
   const auto& row_pairs = mipsolver.model_->bilevel_.row_pairs;
   if (sol.empty() || (pairs.empty() && row_pairs.empty())) return;
-  const HighsLp& orig = *mipsolver.orig_model_;
-  HighsSolution solution;
+  const BeersLp& orig = *mipsolver.orig_model_;
+  BeersSolution solution;
   solution.col_value = sol;
   solution.value_valid = true;
   postSolveStack.undoPrimal(*mipsolver.options_mip_, solution, -1, true);
-  if (calculateRowValuesQuad(orig, solution) != HighsStatus::kOk) return;
+  if (calculateRowValuesQuad(orig, solution) != BeersStatus::kOk) return;
   const std::vector<double>& x = solution.col_value;
   const std::vector<double>& ax = solution.row_value;
-  const HighsInt* orig_col = postSolveStack.getOrigColsIndex();
-  const HighsInt* orig_row = postSolveStack.getOrigRowsIndex();
-  const HighsInt num_col = mipsolver.model_->num_col_;
-  const HighsInt num_row = mipsolver.model_->num_row_;
-  auto origCol = [&](HighsInt col) -> HighsInt {
+  const BeersInt* orig_col = postSolveStack.getOrigColsIndex();
+  const BeersInt* orig_row = postSolveStack.getOrigRowsIndex();
+  const BeersInt num_col = mipsolver.model_->num_col_;
+  const BeersInt num_row = mipsolver.model_->num_row_;
+  auto origCol = [&](BeersInt col) -> BeersInt {
     if (col < 0 || col >= num_col) return -1;
-    const HighsInt oc = orig_col[col];
-    return oc >= 0 && oc < orig.num_col_ && oc < (HighsInt)x.size() ? oc : -1;
+    const BeersInt oc = orig_col[col];
+    return oc >= 0 && oc < orig.num_col_ && oc < (BeersInt)x.size() ? oc : -1;
   };
   // solutionFeasible's pair verdict (complPairViolation, bound-form residual
   // test), so the pairs named here are the ones that rejected the point
@@ -267,33 +267,33 @@ void HighsMipSolverData::originalSpaceViolatedPairs(
   // remapComplementarityPairs), so the residual can be measured directly on
   // the postsolved columns.
   for (size_t i = 0; i < pairs.size(); ++i) {
-    const HighsInt os = origCol(pairs[i].first);
-    const HighsInt ol = origCol(pairs[i].second);
+    const BeersInt os = origCol(pairs[i].first);
+    const BeersInt ol = origCol(pairs[i].second);
     if (os < 0 || ol < 0) continue;
     if (isViolated(x[os], pairs[i].bound_val, pairs[i].at_upper, x[ol]))
-      violated.push_back((HighsInt)i);
+      violated.push_back((BeersInt)i);
   }
   // Row pairs: the presolved pair's side metadata describes the PRESOLVED
   // row, so look up the original pair of the original row.
   if (row_pairs.empty()) return;
   const auto& orig_row_pairs = orig.bilevel_.row_pairs;
-  std::unordered_map<HighsInt, size_t> orig_pair_of_row;
+  std::unordered_map<BeersInt, size_t> orig_pair_of_row;
   orig_pair_of_row.reserve(orig_row_pairs.size());
   for (size_t k = 0; k < orig_row_pairs.size(); ++k)
     orig_pair_of_row.emplace(orig_row_pairs[k].first, k);
   for (size_t k = 0; k < row_pairs.size(); ++k) {
-    const HighsInt row = row_pairs[k].first;
+    const BeersInt row = row_pairs[k].first;
     if (row < 0 || row >= num_row) continue;
-    const HighsInt orow = orig_row[row];
-    if (orow < 0 || orow >= orig.num_row_ || orow >= (HighsInt)ax.size())
+    const BeersInt orow = orig_row[row];
+    if (orow < 0 || orow >= orig.num_row_ || orow >= (BeersInt)ax.size())
       continue;
     const auto it = orig_pair_of_row.find(orow);
     if (it == orig_pair_of_row.end()) continue;
     const auto& opair = orig_row_pairs[it->second];
-    if (opair.second < 0 || opair.second >= (HighsInt)x.size()) continue;
+    if (opair.second < 0 || opair.second >= (BeersInt)x.size()) continue;
     if (isViolated(ax[orow], opair.bound_val, opair.at_upper,
                    x[opair.second]))
-      violated.push_back((HighsInt)(pairs.size() + k));
+      violated.push_back((BeersInt)(pairs.size() + k));
   }
 }
 
@@ -302,12 +302,12 @@ void HighsMipSolverData::originalSpaceViolatedPairs(
 /// (s_i, λ_i) and row pairs (row_i, λ_i), where the row member is the
 /// residual of the inequality row.  See the header for how this deliberately
 /// differs from complementarityFeasible.
-bool HighsMipSolverData::hasViolatedComplementarityPair(
-    const HighsLpRelaxation& lp) const {
+bool BeersMipSolverData::hasViolatedComplementarityPair(
+    const BeersLpRelaxation& lp) const {
   const auto& pairs = mipsolver.model_->bilevel_.pairs;
   const auto& row_pairs = mipsolver.model_->bilevel_.row_pairs;
   if (pairs.empty() && row_pairs.empty()) return false;
-  const HighsLpRelaxation::Solution sol = lp.getSolution();
+  const BeersLpRelaxation::Solution sol = lp.getSolution();
   // The column loop indexes col_value unguarded while the row loop below
   // checks row_value's length, and that asymmetry looks like an oversight.
   // It was measured 2026-09-09 and it is not one -- do not "harmonise" them
@@ -320,7 +320,7 @@ bool HighsMipSolverData::hasViolatedComplementarityPair(
   //     separation round that keeps it;
   //   * the row_value guard below never fired either (size == num_row_ at
   //     every call), i.e. the precedent for adding one here is itself inert.
-  // A negative index cannot arise at all: Highs::addComplementarityPair and
+  // A negative index cannot arise at all: Beers::addComplementarityPair and
   // addComplementarityRowPair reject out-of-range indices at the API
   // boundary and are the only writers of orig_model_->bilevel_, and
   // remapComplementarityPairs only pushes under `ps >= 0 && pl >= 0`.
@@ -332,8 +332,8 @@ bool HighsMipSolverData::hasViolatedComplementarityPair(
                              : sol.col_value[pair.first] - pair.bound_val;
     if (s_res > feastol && sol.col_value[pair.second] > feastol) return true;
   }
-  const HighsInt lp_num_row = lp.numRows();
-  if ((HighsInt)sol.row_value.size() == lp_num_row) {
+  const BeersInt lp_num_row = lp.numRows();
+  if ((BeersInt)sol.row_value.size() == lp_num_row) {
     for (const auto& pair : row_pairs) {
       if (pair.first < 0 || pair.first >= lp_num_row) continue;
       if (sol.col_value[pair.second] <= feastol) continue;
@@ -353,7 +353,7 @@ bool HighsMipSolverData::hasViolatedComplementarityPair(
 // SD/EF finalization phase (see the header comment): the explicit tail of
 // runMipPresolve, so the pipeline reads presolve -> SD/EF finalization ->
 // root.
-void HighsMipSolverData::finalizeRootModel() {
+void BeersMipSolverData::finalizeRootModel() {
   // Root SD aggregation, permanent-row delivery (the -R default, with
   // bilevel_sd_root_block=on): derive on the freshly presolved model and
   // append the rows BEFORE runSetup builds any row-indexed structure, so
@@ -361,17 +361,17 @@ void HighsMipSolverData::finalizeRootModel() {
   // conflicts).  Self-gates on the aggregate_root template and fires once
   // per solve (sd_root_agg_rows_done); the root cut-path delivery in
   // evaluateRootNode is the fallback when this did not run.
-  if (mipsolver.modelstatus_ == HighsModelStatus::kNotset)
+  if (mipsolver.modelstatus_ == BeersModelStatus::kNotset)
     addSdRootAggregateModelRows(*this);
 }
 
-bool HighsMipSolverData::isPurePairModel() const {
+bool BeersMipSolverData::isPurePairModel() const {
   return numintegercols == 0 &&
          (!mipsolver.model_->bilevel_.pairs.empty() ||
           !mipsolver.model_->bilevel_.row_pairs.empty());
 }
 
-bool HighsMipSolverData::mixedPairRestartPolicy() const {
+bool BeersMipSolverData::mixedPairRestartPolicy() const {
   return mipsolver.options_mip_->bilevel_mixed_pair_restarts &&
          !mipsolver.submip && numintegercols > 0 &&
          (!mipsolver.model_->bilevel_.pairs.empty() ||
@@ -394,7 +394,7 @@ static constexpr double kMaxTreeWeightMixedRestart = 0.1;
 // Pair models with integer columns take it too under
 // mixedPairRestartPolicy (bilevel_mixed_pair_restarts).
 // (measurements: docs/restart_policy.md)
-bool HighsMipSolverData::pairIncumbentRestartDue(double ref_ub,
+bool BeersMipSolverData::pairIncumbentRestartDue(double ref_ub,
                                                  double ref_lb) const {
   const bool mixed = mixedPairRestartPolicy();
   if (mipsolver.submip) return false;
@@ -413,22 +413,22 @@ bool HighsMipSolverData::pairIncumbentRestartDue(double ref_ub,
   if (!mipsolver.options_mip_->mip_allow_restart ||
       (restart_sig_stalled_ && !mixed))
     return false;
-  if (mipsolver.options_mip_->presolve == kHighsOffString) return false;
+  if (mipsolver.options_mip_->presolve == kBeersOffString) return false;
   // kIncumbentRestartGapShare: share of the gap at tree start, ref_ub -
   // ref_lb, the incumbent must have closed since then (a primal-only test
   // against a fixed yardstick); max_restarts: cap on
   // incumbent-triggered restarts per solve; max_treewt: skip once this much
   // tree weight is pruned (the tree is nearly done and a rebuild would throw
   // it away).
-  constexpr HighsInt max_restarts = 2;
+  constexpr BeersInt max_restarts = 2;
   constexpr double max_treewt = 0.5;
   if (pair_inc_restarts_ >= max_restarts) return false;
-  if (ref_ub == kHighsInf || !(upper_bound < ref_ub)) return false;
+  if (ref_ub == kBeersInf || !(upper_bound < ref_ub)) return false;
   if (double(pruned_treeweight) >=
       (mixed ? kMaxTreeWeightMixedRestart : max_treewt))
     return false;
   const double gap = ref_ub - ref_lb;
-  if (!(gap > 0) || gap == kHighsInf) return false;
+  if (!(gap > 0) || gap == kBeersInf) return false;
   return ref_ub - upper_bound >= kIncumbentRestartGapShare * gap;
 }
 
@@ -436,7 +436,7 @@ bool HighsMipSolverData::pairIncumbentRestartDue(double ref_ub,
 // pairs first, then row pairs) is resolved under the given bounds: its
 // primal member pinned at the reference bound, or its dual at zero.  The
 // same tests the probe uses to skip a pair.
-static bool pairResolvedUnder(const HighsLp& model, size_t p,
+static bool pairResolvedUnder(const BeersLp& model, size_t p,
                               const std::vector<double>& col_lower,
                               const std::vector<double>& col_upper,
                               const std::vector<double>& row_lower,
@@ -467,7 +467,7 @@ static bool pairResolvedUnder(const HighsLp& model, size_t p,
 // (kComplProbeBudget) lasts and booked to it, so a solve's check passes cost
 // at most that budget plus one pass.  Without the budget the check cannot
 // look, and the restart goes ahead as without the check.
-bool HighsMipSolverData::incumbentCutoffDecides() {
+bool BeersMipSolverData::incumbentCutoffDecides() {
   cutoff_decided_pairs_ = 0;
   cutoff_open_pairs_ = 0;
   cutoff_check_proved_ = false;
@@ -478,7 +478,7 @@ bool HighsMipSolverData::incumbentCutoffDecides() {
     cutoff_open_pairs_ = -1;
     return true;
   }
-  const HighsLp& model = *mipsolver.model_;
+  const BeersLp& model = *mipsolver.model_;
   const size_t num_pairs =
       model.bilevel_.pairs.size() + model.bilevel_.row_pairs.size();
   std::vector<size_t> open;
@@ -487,25 +487,25 @@ bool HighsMipSolverData::incumbentCutoffDecides() {
     if (!pairResolvedUnder(model, p, model.col_lower_, model.col_upper_,
                            model.row_lower_, model.row_upper_, feastol))
       open.push_back(p);
-  cutoff_open_pairs_ = (HighsInt)open.size();
+  cutoff_open_pairs_ = (BeersInt)open.size();
   if (open.empty()) return false;
   const double needed = 0.01 * kRestartDecidedPercent * double(open.size());
-  HighsDomain dom(getDomain());
+  BeersDomain dom(getDomain());
   auto countResolved = [&]() {
-    HighsInt n = 0;
+    BeersInt n = 0;
     for (size_t p : open)
       if (pairResolvedUnder(model, p, dom.col_lower_, dom.col_upper_,
                             dom.row_lower_, dom.row_upper_, feastol))
         ++n;
     return n;
   };
-  const HighsInt resolved_globally = countResolved();
+  const BeersInt resolved_globally = countResolved();
   cutoff_decided_pairs_ = resolved_globally;
   if (cutoff_decided_pairs_ >= needed) return true;
   // The restarted root probes only under bilevel_root_probing; without it
   // the rebuild sees the global domain alone.
   if (!mipsolver.options_mip_->bilevel_root_probing ||
-      upper_limit == kHighsInf)
+      upper_limit == kBeersInf)
     return false;
   const bool det_budget = ::beers::core::det_effort() &&
                           mipsolver.model_->bilevel_.from_bilevel_driver();
@@ -555,12 +555,12 @@ bool HighsMipSolverData::incumbentCutoffDecides() {
 // re-separates on the tighter bounds (weish11.dat-50 -r mip-lp, seed 11:
 // the declined rebuild's root lifts the bound from 406.27 to 425.46 in 215
 // separation rounds).  The pair count of the check does not see that.
-bool HighsMipSolverData::cutoffCheckApplies() {
+bool BeersMipSolverData::cutoffCheckApplies() {
   cutoff_tightened_cols_ = 0;
   if (!restart_sig_stalled_) return false;
-  const HighsLp& model = *mipsolver.model_;
-  const HighsDomain& dom = getDomain();
-  for (HighsInt j = 0; j < model.num_col_; ++j)
+  const BeersLp& model = *mipsolver.model_;
+  const BeersDomain& dom = getDomain();
+  for (BeersInt j = 0; j < model.num_col_; ++j)
     if (dom.col_lower_[j] > model.col_lower_[j] + feastol ||
         dom.col_upper_[j] < model.col_upper_[j] - feastol)
       ++cutoff_tightened_cols_;
@@ -568,7 +568,7 @@ bool HighsMipSolverData::cutoffCheckApplies() {
          0.01 * kRestartDecidedPercent * double(model.num_col_);
 }
 
-bool HighsMipSolverData::guessedCutoffApplies() const {
+bool BeersMipSolverData::guessedCutoffApplies() const {
   return mipsolver.options_mip_->bilevel_guessed_cutoff_submip &&
          !mipsolver.submip && numintegercols > 0 &&
          (!mipsolver.model_->bilevel_.pairs.empty() ||
@@ -585,21 +585,21 @@ bool HighsMipSolverData::guessedCutoffApplies() const {
 // in its worker's buffer until a sync, and a point the serial acceptance
 // rejects never restarts the tree.  Returns true and drops the request when
 // it is served.
-bool HighsMipSolverData::consumeGuessedCutoffRestart() {
+bool BeersMipSolverData::consumeGuessedCutoffRestart() {
   const double target =
       guessed_cutoff_restart_ub_.load(std::memory_order_relaxed);
-  if (target == kHighsInf ||
+  if (target == kBeersInf ||
       !(upper_bound <= target + feastol * std::max(1.0, std::fabs(target))) ||
       !guessedCutoffApplies() ||
       !mipsolver.options_mip_->mip_allow_restart ||
-      mipsolver.options_mip_->presolve == kHighsOffString ||
+      mipsolver.options_mip_->presolve == kBeersOffString ||
       !(double(pruned_treeweight) < kMaxTreeWeightMixedRestart))
     return false;
-  guessed_cutoff_restart_ub_.store(kHighsInf, std::memory_order_relaxed);
+  guessed_cutoff_restart_ub_.store(kBeersInf, std::memory_order_relaxed);
   return true;
 }
 
-bool HighsMipSolverData::restartAllowed() const {
+bool BeersMipSolverData::restartAllowed() const {
   if (!mipsolver.options_mip_->mip_allow_restart) return false;
   // A previous restart's rebuild came back byte-identical (pair-carrying
   // models only): further level-triggered rebuilds from this state are dry
@@ -625,7 +625,7 @@ bool HighsMipSolverData::restartAllowed() const {
 // Also trigger root separation when complementarity pairs are violated.
 // Root separation only fires with the root cut lane on (bilevel_compl_root_cuts;
 // the lane flag also raises the stall limit to 25, see compl_root_cuts_lane).
-bool HighsMipSolverData::hasViolatedComplementarityPairs() {
+bool BeersMipSolverData::hasViolatedComplementarityPairs() {
   if (!beers::core::compl_root_cuts_lane(*mipsolver.options_mip_))
     return false;
   if (!beers::core::compl_cuts_enabled(*mipsolver.options_mip_))
@@ -635,27 +635,27 @@ bool HighsMipSolverData::hasViolatedComplementarityPairs() {
   return hasViolatedComplementarityPair(getLp());
 }
 
-bool HighsMipSolverData::seedRootLpFromFirstLp() {
+bool BeersMipSolverData::seedRootLpFromFirstLp() {
   // The SD root block already solved this LP (docs/sd_architecture.md);
   // measured: opm2's first root LP 12.5 s -> 0.09 s (docs/root_lp_racing.md).
   if (!sd_seed_root_lp || !sd_first_lp_basis.valid) return false;
   sd_seed_root_lp = false;  // one shot
-  const HighsInt num_col = mipsolver.numCol();
-  const HighsInt num_row = mipsolver.numRow();
-  if ((HighsInt)sd_first_lp_basis.col_status.size() != num_col ||
-      (HighsInt)sd_first_lp_basis.row_status.size() > num_row) {
-    sd_first_lp_basis = HighsBasis();
+  const BeersInt num_col = mipsolver.numCol();
+  const BeersInt num_row = mipsolver.numRow();
+  if ((BeersInt)sd_first_lp_basis.col_status.size() != num_col ||
+      (BeersInt)sd_first_lp_basis.row_status.size() > num_row) {
+    sd_first_lp_basis = BeersBasis();
     sd_first_lp_iters = 0;
     sd_first_lp_ticks = 0.0;
     return false;
   }
-  const HighsInt first_rows = (HighsInt)sd_first_lp_basis.row_status.size();
-  HighsBasis basis = sd_first_lp_basis;
-  sd_first_lp_basis = HighsBasis();
+  const BeersInt first_rows = (BeersInt)sd_first_lp_basis.row_status.size();
+  BeersBasis basis = sd_first_lp_basis;
+  sd_first_lp_basis = BeersBasis();
   // Rows appended after the first LP (the aggregated strong-duality row)
   // are basic: the basis stays dual feasible and the dual simplex re-solves
   // across them.
-  basis.row_status.resize(num_row, HighsBasisStatus::kBasic);
+  basis.row_status.resize(num_row, BeersBasisStatus::kBasic);
   basis.valid = true;
   basis.alien = true;
   basis.useful = true;
@@ -669,29 +669,29 @@ bool HighsMipSolverData::seedRootLpFromFirstLp() {
   root_seed_ticks_ += sd_first_lp_ticks;
   sd_first_lp_ticks = 0.0;
   if (beers::util::beers_verbose())
-    highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
+    beersLogUser(mipsolver.options_mip_->log_options, BeersLogType::kInfo,
                  "[sd-root-agg] root LP seeded with the first LP's basis "
                  "(%d later rows basic)\n",
                  (int)(num_row - first_rows));
   return true;
 }
 
-bool HighsMipSolverData::memoryStop() const {
-  const HighsOptions& options = *mipsolver.options_mip_;
+bool BeersMipSolverData::memoryStop() const {
+  const BeersOptions& options = *mipsolver.options_mip_;
   if (memory_stop_.load(std::memory_order_relaxed)) return true;
 
   // (1) Explicit cap on the open-node storage estimate.  Depends only on the
   // queue contents, so it is deterministic.  Plus the solver
   // state the workers' LP LPs retain for the tree (the node-LP
   // engine's checkpoint cache and kept parent states, each shared factor
-  // epoch / LP table once; Highs::simplexRetainedBytes, 0 for plain
+  // epoch / LP table once; Beers::simplexRetainedBytes, 0 for plain
   // MIP and with bilevel_simplex_solver=highs), recounted at deterministic points.
   // The asynchronous tree's worker queues count too (async_queue_tally_,
   // zero outside that loop); a stop a worker saw (asyncTreeMemoryReached)
   // holds even if the estimate is back below the limit here.
-  if (options.bilevel_max_tree_memory < kHighsInf) {
+  if (options.bilevel_max_tree_memory < kBeersInf) {
     double retained = 0;
-    for (const HighsMipWorker& w : workers) retained += double(w.getLpRelaxation().retainedBytes());
+    for (const BeersMipWorker& w : workers) retained += double(w.getLpRelaxation().retainedBytes());
     double est_mb =
         (nodequeue.estimatedBytes() +
          double(async_queue_tally_.estimatedBytes.load(std::memory_order_relaxed)) +
@@ -705,13 +705,13 @@ bool HighsMipSolverData::memoryStop() const {
               1048576.0);
     if (reached || est_mb >= options.bilevel_max_tree_memory) {
       if (!memory_stop_.exchange(true) &&
-          mipsolver.modelstatus_ == HighsModelStatus::kNotset) {
-        highsLogUser(options.log_options, HighsLogType::kWarning,
+          mipsolver.modelstatus_ == BeersModelStatus::kNotset) {
+        beersLogUser(options.log_options, BeersLogType::kWarning,
                      "Open-node storage estimate %g MB (of it LP solver "
                      "state %g MB) reached bilevel_max_tree_memory = %g MB: "
                      "stopping\n",
                      est_mb, retained / 1048576.0, options.bilevel_max_tree_memory);
-        mipsolver.modelstatus_ = HighsModelStatus::kMemoryStop;
+        mipsolver.modelstatus_ = BeersModelStatus::kMemoryStop;
       }
       return true;
     }
@@ -720,14 +720,14 @@ bool HighsMipSolverData::memoryStop() const {
   // (2) Live check of the free-memory floor.
   if (!freeMemoryFloorReached()) return false;
   if (!memory_stop_.exchange(true) &&
-      mipsolver.modelstatus_ == HighsModelStatus::kNotset) {
-    highsLogUser(options.log_options, HighsLogType::kWarning,
+      mipsolver.modelstatus_ == BeersModelStatus::kNotset) {
+    beersLogUser(options.log_options, BeersLogType::kWarning,
                  "Available memory %.0f MB is below the floor of %.0f MB "
                  "(this process holds %.0f MB): stopping\n",
                  floor_available_mb_.load(std::memory_order_relaxed),
                  floor_mb_.load(std::memory_order_relaxed),
                  floor_rss_mb_.load(std::memory_order_relaxed));
-    mipsolver.modelstatus_ = HighsModelStatus::kMemoryStop;
+    mipsolver.modelstatus_ = BeersModelStatus::kMemoryStop;
   }
   return true;
 }
@@ -738,7 +738,7 @@ bool HighsMipSolverData::memoryStop() const {
 // runs on the machine (not deterministic).  One reading per
 // kCheckIntervalSeconds of solve time over all callers (the compare-exchange
 // picks the one that reads); a call between readings costs a clock read.
-bool HighsMipSolverData::freeMemoryFloorReached() const {
+bool BeersMipSolverData::freeMemoryFloorReached() const {
   if (floor_reached_.load(std::memory_order_acquire)) return true;
   const double min_free_mb = mipsolver.options_mip_->bilevel_min_free_memory;
   if (min_free_mb == 0.0) return false;
@@ -767,11 +767,11 @@ bool HighsMipSolverData::freeMemoryFloorReached() const {
 // worker queues' estimate plus the LP solver state as of the last pause.
 // Lock-free (relaxed atomics); the status and the warning are left to the
 // main thread's memoryStop, which this latch makes see the stop too.
-bool HighsMipSolverData::asyncTreeMemoryReached() const {
+bool BeersMipSolverData::asyncTreeMemoryReached() const {
   if (!async_queue_tally_live_) return false;
   if (async_memory_reached_.load(std::memory_order_relaxed)) return true;
   const double limit = mipsolver.options_mip_->bilevel_max_tree_memory;
-  if (!(limit < kHighsInf)) return false;
+  if (!(limit < kBeersInf)) return false;
   const int64_t bytes =
       async_queue_tally_.estimatedBytes.load(std::memory_order_relaxed) +
       async_retained_bytes_.load(std::memory_order_relaxed);
@@ -781,8 +781,8 @@ bool HighsMipSolverData::asyncTreeMemoryReached() const {
   return true;
 }
 
-void HighsMipSolverData::possiblyQueryExternalSolutionAtNode(
-    const HighsInt depth, const std::vector<double>* node_point,
+void BeersMipSolverData::possiblyQueryExternalSolutionAtNode(
+    const BeersInt depth, const std::vector<double>* node_point,
     const std::vector<double>* own_lp_point) {
   if (usersol_node_freq_ <= 0) return;
   if (clns_active_) return;  // CLNS search nodes are not tree nodes
@@ -836,7 +836,7 @@ void HighsMipSolverData::possiblyQueryExternalSolutionAtNode(
   usersol_node_point_ = nullptr;
 }
 
-void HighsMipSolverData::runDeferredNodeQueries() {
+void BeersMipSolverData::runDeferredNodeQueries() {
   assert(!parallelLockActive());
   std::deque<DeferredNodeQuery> pending;
   {
@@ -912,7 +912,7 @@ void HighsMipSolverData::runDeferredNodeQueries() {
 // boxes are deliberately NOT refreshed there.
 //
 // Per original column j, from the affine postsolve map
-// (HighsPostsolveStack::buildAffinePrimalMap, x_orig = c + sum a_k w_k):
+// (BeersPostsolveStack::buildAffinePrimalMap, x_orig = c + sum a_k w_k):
 //   forced removal (no linear part)  -> [c, c]
 //   identity / linear transform / multi-column affine recovery
 //                                    -> interval of c + a'w over the presolved
@@ -921,33 +921,33 @@ void HighsMipSolverData::runDeferredNodeQueries() {
 //   DuplicateColumn) or no entry     -> the original bound
 // always intersected with the original bounds, so never looser.  A crossed
 // intersection (numerical) keeps the original bounds for that column.
-void HighsMipSolverData::computeEffectiveOrigBounds() {
+void BeersMipSolverData::computeEffectiveOrigBounds() {
   eff_orig_bounds_computed_ = true;
   eff_orig_col_lower_.clear();
   eff_orig_col_upper_.clear();
-  const HighsLp& orig = *mipsolver.orig_model_;
-  const HighsLp& pres = *mipsolver.model_;
+  const BeersLp& orig = *mipsolver.orig_model_;
+  const BeersLp& pres = *mipsolver.model_;
   if (pres.bilevel_.pairs.empty() && pres.bilevel_.row_pairs.empty()) return;
-  const HighsInt n = orig.num_col_;
+  const BeersInt n = orig.num_col_;
   const double t_start = mipsolver.timer_.read();
   std::vector<double> lo = orig.col_lower_, hi = orig.col_upper_;
-  std::vector<HighsInt> cols(n);
-  for (HighsInt j = 0; j < n; ++j) cols[j] = j;
-  HighsInt n_chosen = 0, n_const_forced = 0, n_const_lower = 0,
+  std::vector<BeersInt> cols(n);
+  for (BeersInt j = 0; j < n; ++j) cols[j] = j;
+  BeersInt n_chosen = 0, n_const_forced = 0, n_const_lower = 0,
            n_const_upper = 0, n_const_zero = 0, n_const_comp_forced = 0,
            n_const_comp_chosen = 0;
-  presolve::HighsPostsolveStack::AffinePrimalMap amap;
+  presolve::BeersPostsolveStack::AffinePrimalMap amap;
   if (!postSolveStack.buildAffinePrimalMap(cols, amap)) return;
   for (const auto& kv : amap.expr) {
-    const HighsInt j = kv.first;
+    const BeersInt j = kv.first;
     const auto& e = kv.second;
     if (j < 0 || j >= n || e.poisoned) continue;
     if (e.lin.empty()) {
       // census of the constant recoveries, by record kind (diagnostic)
-      if (e.fix_type == (int)HighsBasisStatus::kNonbasic) ++n_const_forced;
-      else if (e.fix_type == (int)HighsBasisStatus::kLower) ++n_const_lower;
-      else if (e.fix_type == (int)HighsBasisStatus::kUpper) ++n_const_upper;
-      else if (e.fix_type == (int)HighsBasisStatus::kZero) ++n_const_zero;
+      if (e.fix_type == (int)BeersBasisStatus::kNonbasic) ++n_const_forced;
+      else if (e.fix_type == (int)BeersBasisStatus::kLower) ++n_const_lower;
+      else if (e.fix_type == (int)BeersBasisStatus::kUpper) ++n_const_upper;
+      else if (e.fix_type == (int)BeersBasisStatus::kZero) ++n_const_zero;
       else if (e.chosen) ++n_const_comp_chosen;
       else ++n_const_comp_forced;
     }
@@ -957,16 +957,16 @@ void HighsMipSolverData::computeEffectiveOrigBounds() {
     }
     double l = e.constant, u = e.constant;
     for (const auto& t : e.lin) {
-      const HighsInt k = t.first;
+      const BeersInt k = t.first;
       const double a = t.second;
       if (k < 0 || k >= pres.num_col_ || a == 0.0) continue;
       const double wl = pres.col_lower_[k], wu = pres.col_upper_[k];
       if (a > 0) {
-        l = (l <= -kHighsInf || wl <= -kHighsInf) ? -kHighsInf : l + a * wl;
-        u = (u >= kHighsInf || wu >= kHighsInf) ? kHighsInf : u + a * wu;
+        l = (l <= -kBeersInf || wl <= -kBeersInf) ? -kBeersInf : l + a * wl;
+        u = (u >= kBeersInf || wu >= kBeersInf) ? kBeersInf : u + a * wu;
       } else {
-        l = (l <= -kHighsInf || wu >= kHighsInf) ? -kHighsInf : l + a * wu;
-        u = (u >= kHighsInf || wl <= -kHighsInf) ? kHighsInf : u + a * wl;
+        l = (l <= -kBeersInf || wu >= kBeersInf) ? -kBeersInf : l + a * wu;
+        u = (u >= kBeersInf || wl <= -kBeersInf) ? kBeersInf : u + a * wl;
       }
     }
     const double nl = std::max(l, lo[j]);
@@ -980,7 +980,7 @@ void HighsMipSolverData::computeEffectiveOrigBounds() {
   eff_orig_col_upper_ = std::move(hi);
   if (beers::util::beers_verbose() ||
       beers::util::beers_env_on("BEERS_PADM_DEBUG", false))
-    highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
+    beersLogUser(mipsolver.options_mip_->log_options, BeersLogType::kInfo,
                  "[eff-bounds] effective boxes for %d original columns "
                  "(%.2fs); constant recoveries: removedFixedCol %d, "
                  "fixedColAtLower %d, AtUpper %d, AtZero %d, composed forced "
@@ -992,11 +992,11 @@ void HighsMipSolverData::computeEffectiveOrigBounds() {
                  (int)n_chosen);
 }
 
-bool HighsMipSolverData::userSolutionCertifierCallback(
+bool BeersMipSolverData::userSolutionCertifierCallback(
     void* mipdata, const std::vector<double>& sol) {
-  HighsMipSolverData& md = *static_cast<HighsMipSolverData*>(mipdata);
+  BeersMipSolverData& md = *static_cast<BeersMipSolverData*>(mipdata);
   // The certification's deterministic cost -- the dual-repair LP's simplex
-  // ticks -- reported back to the caller (HighsCallbackInput::
+  // ticks -- reported back to the caller (BeersCallbackInput::
   // user_solution_cert_ticks), so it can budget certifications in work
   // rather than wall time.
   const double ticks0 = md.user_solution_cleanup_worker_.ticks();
@@ -1016,7 +1016,7 @@ bool HighsMipSolverData::userSolutionCertifierCallback(
 // The incumbent gate (addIncumbent) is deliberately NOT part of it: it mutates
 // the search, and a certified point that it declines for not improving cannot
 // be beaten by anything behind it anyway.
-bool HighsMipSolverData::certifyUserSolution(
+bool BeersMipSolverData::certifyUserSolution(
     const std::vector<double>& user_solution) {
   // A point is certified column by column against the original model, so
   // one of another width cannot be read at all: decline it.  (A point
@@ -1024,7 +1024,7 @@ bool HighsMipSolverData::certifyUserSolution(
   // typical case.)
   if (user_solution.size() !=
       static_cast<size_t>(mipsolver.orig_model_->num_col_)) {
-    highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kWarning,
+    beersLogUser(mipsolver.options_mip_->log_options, BeersLogType::kWarning,
                  "User solution has %d entries, the model has %d columns: "
                  "ignored\n",
                  int(user_solution.size()),
@@ -1039,7 +1039,7 @@ bool HighsMipSolverData::certifyUserSolution(
   user_solution_cert_.point = user_solution;
   user_solution_cert_.accepted = false;
   user_solution_cert_.repaired = false;
-  user_solution_cert_.repair_residual = kHighsInf;
+  user_solution_cert_.repair_residual = kBeersInf;
   user_solution_cert_.reduced.clear();
   user_solution_cert_.objective = 0;
 
@@ -1064,7 +1064,7 @@ bool HighsMipSolverData::certifyUserSolution(
   double row_violation_ = 0;
   double integrality_violation_ = 0;
   double complementarity_violation_ = 0;
-  HighsCDouble user_solution_quad_objective_value = 0;
+  BeersCDouble user_solution_quad_objective_value = 0;
   const bool feasible = mipsolver.solutionFeasible(
       mipsolver.orig_model_, user_solution, nullptr, bound_violation_,
       row_violation_, integrality_violation_, complementarity_violation_,
@@ -1077,7 +1077,7 @@ bool HighsMipSolverData::certifyUserSolution(
   // passes the SAME gate that rejected the original, so the outcome can
   // be reported once, after addIncumbent has had its say.
   bool repaired = false;
-  double repair_residual = kHighsInf;
+  double repair_residual = kBeersInf;
   // Why the repair did not save the candidate, for the discard report.
   const char* repair_note = "";
   if (!feasible) {
@@ -1137,7 +1137,7 @@ bool HighsMipSolverData::certifyUserSolution(
         // fires for an already-rejected candidate, and it makes the
         // contract exact: the repair is accepted only if the repaired
         // point passes the identical test the original failed.
-        HighsSolution repaired_solution;
+        BeersSolution repaired_solution;
         repaired_solution.col_value = repaired_reduced;
         repaired_solution.value_valid = true;
         postSolveStack.undoPrimal(*mipsolver.options_mip_, repaired_solution);
@@ -1146,7 +1146,7 @@ bool HighsMipSolverData::certifyUserSolution(
         double repaired_row_violation = 0;
         double repaired_integrality_violation = 0;
         double repaired_complementarity_violation = 0;
-        HighsCDouble repaired_quad_objective_value = 0;
+        BeersCDouble repaired_quad_objective_value = 0;
         if (mipsolver.solutionFeasible(
                 mipsolver.orig_model_, repaired_solution.col_value,
                 &repaired_solution.row_value, repaired_bound_violation,
@@ -1165,8 +1165,8 @@ bool HighsMipSolverData::certifyUserSolution(
           // point is dropped rather than handed on, so a still-infeasible
           // repair can never be stored as the reported solution.
           if (reportCandidate(mipsolver)) {
-            highsLogUser(mipsolver.options_mip_->log_options,
-                         HighsLogType::kWarning,
+            beersLogUser(mipsolver.options_mip_->log_options,
+                         BeersLogType::kWarning,
                          "%s: re-derived duals (stationarity "
                          "residual %.4g) still violate the original model: bound "
                          "= %.4g; row = %.4g; complementarity = %.4g\n",
@@ -1181,8 +1181,8 @@ bool HighsMipSolverData::certifyUserSolution(
     }
     if (!repaired) {
       if (reportCandidate(mipsolver)) {
-        highsLogUser(mipsolver.options_mip_->log_options,
-                     HighsLogType::kWarning,
+        beersLogUser(mipsolver.options_mip_->log_options,
+                     BeersLogType::kWarning,
                      "%s with objective %g has "
                      "violations: bound = %.4g; integrality = %.4g; row = "
                      "%.4g; complementarity = %.4g (dual re-derivation: "
@@ -1210,7 +1210,7 @@ bool HighsMipSolverData::certifyUserSolution(
 // dive does not freeze it, after every node the serial search evaluates --
 // `unflushed_nodes` is that search's count not yet added to num_nodes.
 // Cheap when not due: a timer read and a comparison.
-void HighsMipSolverData::publishTreeSnapshot(const int solution_source,
+void BeersMipSolverData::publishTreeSnapshot(const int solution_source,
                                              const int64_t unflushed_nodes) {
   if (mipsolver.submip || root_eval_active_ ||
       mipsolver.options_mip_->timeless_log ||
@@ -1235,10 +1235,10 @@ void HighsMipSolverData::publishTreeSnapshot(const int solution_source,
     // clocks are the footer's own), then how far the tree has come.
     const int sense = (int)mipsolver.orig_model_->sense_;
     const std::string inc_s =
-        upper_bound != kHighsInf
-            ? highsFormatToString("incumbent %.10g", sense * fub) +
+        upper_bound != kBeersInf
+            ? beersFormatToString("incumbent %.10g", sense * fub) +
                   (has_follower_obj_
-                       ? highsFormatToString(" \u00b7 follower %.10g",
+                       ? beersFormatToString(" \u00b7 follower %.10g",
                                              follower_obj_)
                        : std::string())
             : std::string("no incumbent");
@@ -1259,7 +1259,7 @@ void HighsMipSolverData::publishTreeSnapshot(const int solution_source,
     // digits, below what the table shows (1e-9 relative).
     const bool improving =
         solution_source != kSolutionSourceNone &&
-        (last_plot_ub_ == kHighsInf ||
+        (last_plot_ub_ == kBeersInf ||
          upper_bound <
              last_plot_ub_ - 1e-9 * std::max(1.0, std::fabs(last_plot_ub_)));
     if (improving) last_plot_ub_ = upper_bound;
@@ -1267,7 +1267,7 @@ void HighsMipSolverData::publishTreeSnapshot(const int solution_source,
         improving ? solutionSourceToString(solution_source) : std::string();
     const size_t src_at = src_s.find_first_not_of(' ');
     beers::util::log_plot_point(
-        sense * flb, sense * fub, upper_bound != kHighsInf, fgap,
+        sense * flb, sense * fub, upper_bound != kBeersInf, fgap,
         (long long)shown_nodes,
         src_at == std::string::npos ? '\0' : src_s[src_at],
         src_at == std::string::npos
@@ -1287,13 +1287,13 @@ namespace mip {
 // The repair LP's settings.  Every setting has a neutral meaning; the
 // limits (wall time, work cap) are per solve (transformNewIntegerFeasible-
 // Solution).
-static LpSettings repairLpSettings(const HighsMipSolver& mipsolver) {
+static LpSettings repairLpSettings(const BeersMipSolver& mipsolver) {
   LpSettings settings;
   settings.output = LpToggle::kOff;
   // Set primal feasibility tolerance for LP solves according to
   // mip_feasibility_tolerance. Interestingly, dual feasibility
   // tolerance not set to smaller tolerance as in
-  // HighsLpRelaxationconstructor.
+  // BeersLpRelaxationconstructor.
   double mip_primal_feasibility_tolerance =
       mipsolver.options_mip_->mip_feasibility_tolerance;
   if (!mipsolver.orig_model_->bilevel_.row_pairs.empty())
@@ -1323,13 +1323,13 @@ static LpSettings repairLpSettings(const HighsMipSolver& mipsolver) {
 // bounds, and solutionFeasible re-checks it on the result) and the given
 // bounds.  nullptr when no LP could be set up (the repair then fails).
 std::unique_ptr<BeersObjectLp> newRepairLp(
-    const HighsMipSolver& mipsolver, const std::vector<double>& col_lower,
+    const BeersMipSolver& mipsolver, const std::vector<double>& col_lower,
     const std::vector<double>& col_upper, const std::vector<double>& row_lower,
     const std::vector<double>& row_upper) {
   // The repair LP is a routed LP: its cold solve carries the cold hint
   // (with bilevel_node_lp_cold_solves), its re-solves the auxiliary hint
   // (solve_repair), tallied in the repair row.
-  const HighsOptions& options = *mipsolver.options_mip_;
+  const BeersOptions& options = *mipsolver.options_mip_;
   std::unique_ptr<BeersObjectLp> lp(new BeersObjectLp());
   lp->setUpRouted(options);
   // The node route alone: the repair LP carries no cleanup hint.
@@ -1337,10 +1337,10 @@ std::unique_ptr<BeersObjectLp> newRepairLp(
   // The MIP's minimal solve entry (optimizeLp) and the profiling target it
   // dereferences.
   lp->setRunEntry(false);
-  lp->highs().setProfiling(mipsolver.profiling_);
+  lp->beers().setProfiling(mipsolver.profiling_);
   if (lp->configure(repairLpSettings(mipsolver)) == LpReturn::kError)
     return nullptr;
-  HighsLp model = *mipsolver.orig_model_;
+  BeersLp model = *mipsolver.orig_model_;
   model.integrality_.clear();
   model.bilevel_.pairs.clear();
   model.bilevel_.row_pairs.clear();

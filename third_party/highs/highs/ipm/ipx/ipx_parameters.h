@@ -1,7 +1,7 @@
 #ifndef IPX_PARAMETERS_H_
 #define IPX_PARAMETERS_H_
 
-#include "io/HighsIO.h"
+#include "io/BeersIO.h"
 #include "ipm/ipx/ipx_config.h"
 #include <iostream>
 
@@ -63,9 +63,9 @@ struct ipx_parameters {
     ipxint bad_products_tolerance;
 
     /* HiGHS logging parameters */
-    bool highs_logging;
+    bool beers_logging;
     bool timeless_log;
-    const HighsLogOptions* log_options;
+    const BeersLogOptions* log_options;
   
 };
 

@@ -135,7 +135,7 @@ set_up_owned_lp(BeersObjectLp& lp,
     }
 
 std::unique_ptr<BeersObjectLp>
-make_aux_lp(const LpSettings& settings, const Highs& host, AuxLpOwner owner)
+make_aux_lp(const LpSettings& settings, const Beers& host, AuxLpOwner owner)
     {
       return make_aux_lp(settings, host.getOptions(), owner);
     }
@@ -148,20 +148,20 @@ aux_lp_hints(const BeersObjectLp& lp)
     }
 
 std::unique_ptr<BeersObjectLp>
-make_lp_from(const Highs& source, BeersLpWorkClock work)
+make_lp_from(const Beers& source, BeersLpWorkClock work)
     {
       return make_lp_from(source, source.getLp(), work);
     }
 
 std::unique_ptr<BeersObjectLp>
-make_lp_from(const Highs& source, const HighsLp& model, BeersLpWorkClock work)
+make_lp_from(const Beers& source, const BeersLp& model, BeersLpWorkClock work)
     {
       // A PADM block (the block clock) with bilevel_simplex_solver=beers-lp
       // and the PADM-block control on in the block's options (the host
       // hands its simplex solver controls to the block's solver object):
       // the LP takes the engine's routes, and every solve of it carries
       // aux_lp_hints.
-      const HighsOptions& options = source.getOptions();
+      const BeersOptions& options = source.getOptions();
       const bool routed = work == BeersLpWorkClock::kBlock &&
                           ::beers::core::beers_lp_selected(options) &&
                           options.bilevel_node_lp_padm_blocks;
@@ -170,7 +170,7 @@ make_lp_from(const Highs& source, const HighsLp& model, BeersLpWorkClock work)
       lp->setAuxiliaryRoutes(LpRouteClass::kPadmBlock);
       // Everything the solver object was configured with (output, threads,
       // method, tolerances), so the LP solves as that object would have.
-      if (lp->passOptions(source.getOptions()) == HighsStatus::kError)
+      if (lp->passOptions(source.getOptions()) == BeersStatus::kError)
         return nullptr;
       lp->setWorkClock(work);
       if (lp->loadLp(model) == LpReturn::kError) return nullptr;
@@ -178,13 +178,13 @@ make_lp_from(const Highs& source, const HighsLp& model, BeersLpWorkClock work)
     }
 
 LpReturn
-aux_lp_load(BeersObjectLp& lp, const HighsLp& model)
+aux_lp_load(BeersObjectLp& lp, const BeersLp& model)
     {
       return lp.loadLp(model);
     }
 
 LpReturn
-aux_lp_load(BeersObjectLp& lp, HighsLp&& model)
+aux_lp_load(BeersObjectLp& lp, BeersLp&& model)
     {
       return lp.loadLp(std::move(model));
     }
@@ -215,7 +215,7 @@ using aux_lp_detail::aux_lp_sense_to_bounds;
 void
 aux_lp_add_var(BeersObjectLp& lp, double lb, double ub, double obj)
     {
-      const HighsInt start = 0;
+      const BeersInt start = 0;
       aux_lp_check(lp.addCols(1, &obj, &lb, &ub, 0, &start, nullptr, nullptr),
                    "addVar");
     }
@@ -225,7 +225,7 @@ aux_lp_add_vars(BeersObjectLp& lp, int num, const std::vector<double>& lbs,
                 const std::vector<double>& ubs)
     {
       const std::vector<double> costs(num, 0.0);
-      const std::vector<HighsInt> starts(num, 0);
+      const std::vector<BeersInt> starts(num, 0);
       aux_lp_check(lp.addCols(num, costs.data(), lbs.data(), ubs.data(), 0,
                               starts.data(), nullptr, nullptr),
                    "addVars");
@@ -237,7 +237,7 @@ aux_lp_add_constr(BeersObjectLp& lp, int numnz, const int* idx,
     {
       double lb, ub;
       aux_lp_sense_to_bounds(sense, rhs, lb, ub);
-      const HighsInt start = 0;
+      const BeersInt start = 0;
       aux_lp_check(lp.addRows(1, &lb, &ub, numnz, &start, idx, val),
                    "addConstr");
     }
@@ -260,26 +260,26 @@ aux_lp_add_constrs(BeersObjectLp& lp, int num, int numnz,
 void
 aux_lp_set_lb(BeersObjectLp& lp, int col, double value)
     {
-      const double upper = lp.highs().getLp().col_upper_[col];
+      const double upper = lp.beers().getLp().col_upper_[col];
       aux_lp_check(BeersObjectLp::lpReturn(
-                       lp.highs().changeColsBounds(1, &col, &value, &upper)),
+                       lp.beers().changeColsBounds(1, &col, &value, &upper)),
                    "LB set");
     }
 
 void
 aux_lp_set_ub(BeersObjectLp& lp, int col, double value)
     {
-      const double lower = lp.highs().getLp().col_lower_[col];
+      const double lower = lp.beers().getLp().col_lower_[col];
       aux_lp_check(BeersObjectLp::lpReturn(
-                       lp.highs().changeColsBounds(1, &col, &lower, &value)),
+                       lp.beers().changeColsBounds(1, &col, &lower, &value)),
                    "UB set");
     }
 
 char
 aux_lp_constr_sense(const BeersObjectLp& lp, int row)
     {
-      const double lo = lp.highs().getLp().row_lower_[row];
-      const double hi = lp.highs().getLp().row_upper_[row];
+      const double lo = lp.beers().getLp().row_lower_[row];
+      const double hi = lp.beers().getLp().row_upper_[row];
       const bool lo_inf = lo <= -kLpInf / 2;
       const bool hi_inf = hi >=  kLpInf / 2;
       // A free row has no (sense, rhs) representation (hgs_constr_sense).
@@ -300,18 +300,18 @@ aux_lp_set_rhs(BeersObjectLp& lp, int row, double rhs)
       double lb, ub;
       aux_lp_sense_to_bounds(sense, rhs, lb, ub);
       aux_lp_check(BeersObjectLp::lpReturn(
-                       lp.highs().changeRowsBounds(1, &row, &lb, &ub)),
+                       lp.beers().changeRowsBounds(1, &row, &lb, &ub)),
                    "RHS set");
     }
 
 void
 aux_lp_set_costs(BeersObjectLp& lp, const std::vector<double>& cost)
     {
-      HighsInt num_col = lp.highs().getNumCol();
-      if (HighsInt(cost.size()) < num_col) num_col = HighsInt(cost.size());
+      BeersInt num_col = lp.beers().getNumCol();
+      if (BeersInt(cost.size()) < num_col) num_col = BeersInt(cost.size());
       if (num_col == 0) return;
       aux_lp_check(BeersObjectLp::lpReturn(
-                       lp.highs().changeColsCost(0, num_col - 1, cost.data())),
+                       lp.beers().changeColsCost(0, num_col - 1, cost.data())),
                    "ObjCoeffs set");
     }
 

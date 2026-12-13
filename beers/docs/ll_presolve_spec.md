@@ -22,7 +22,7 @@ certificates, 3 BOBILib sets):
 ### Why not stock HPresolve as the oracle (descoped, future work)
 
 The natural "build a standalone LL LP, run HPresolve, read back reductions"
-architecture is blocked today by two facts: (i) `HighsPostsolveStack`
+architecture is blocked today by two facts: (i) `BeersPostsolveStack`
 reduction records are private — callers can only `undo()`, not enumerate
 "col fixed at value / row deleted"; (ii) the always-on rule block
 (`kPresolveRuleSingletonRow`, `kPresolveRuleDominatedCol`, …, all before

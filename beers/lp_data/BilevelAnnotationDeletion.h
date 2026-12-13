@@ -15,24 +15,24 @@
 
 #include <vector>
 
-#include "io/HighsIO.h"
-#include "lp_data/HighsLp.h"
-#include "util/HighsInt.h"
+#include "io/BeersIO.h"
+#include "lp_data/BeersLp.h"
+#include "util/BeersInt.h"
 
-struct HighsIndexCollection;
+struct BeersIndexCollection;
 
 namespace beers {
 
 // The old -> new index map of a deletion: map[old] is the entry's index
 // after compaction, or -1 if the entry was deleted.
-std::vector<HighsInt> buildDeleteIndexMap(
-    const HighsIndexCollection& index_collection, const HighsInt entry_dim);
+std::vector<BeersInt> buildDeleteIndexMap(
+    const BeersIndexCollection& index_collection, const BeersInt entry_dim);
 
 // Push a column and/or row deletion through lp.bilevel_.
-void deleteBilevelAnnotations(HighsLp& lp,
-                              const std::vector<HighsInt>* col_map,
-                              const std::vector<HighsInt>* row_map,
-                              const HighsLogOptions& log_options);
+void deleteBilevelAnnotations(BeersLp& lp,
+                              const std::vector<BeersInt>* col_map,
+                              const std::vector<BeersInt>* row_map,
+                              const BeersLogOptions& log_options);
 
 }  // namespace beers
 

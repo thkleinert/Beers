@@ -11,9 +11,9 @@
 #ifndef IO_FILEREADER_H_
 #define IO_FILEREADER_H_
 
-#include "io/HighsIO.h"
-#include "lp_data/HighsOptions.h"
-#include "model/HighsModel.h"
+#include "io/BeersIO.h"
+#include "lp_data/BeersOptions.h"
+#include "model/BeersModel.h"
 
 enum class FilereaderRetcode {
   kOk = 0,
@@ -24,20 +24,20 @@ enum class FilereaderRetcode {
   kTimeout
 };
 
-void interpretFilereaderRetcode(const HighsLogOptions& log_options,
+void interpretFilereaderRetcode(const BeersLogOptions& log_options,
                                 const std::string& filename,
                                 const FilereaderRetcode code);
 std::string extractModelName(const std::string& filename);
 
 class Filereader {
  public:
-  virtual FilereaderRetcode readModelFromFile(const HighsOptions& options,
+  virtual FilereaderRetcode readModelFromFile(const BeersOptions& options,
                                               const std::string filename,
-                                              HighsModel& model) = 0;
-  virtual HighsStatus writeModelToFile(const HighsOptions& options,
+                                              BeersModel& model) = 0;
+  virtual BeersStatus writeModelToFile(const BeersOptions& options,
                                        const std::string filename,
-                                       const HighsModel& model) = 0;
-  static Filereader* getFilereader(const HighsLogOptions& log_options,
+                                       const BeersModel& model) = 0;
+  static Filereader* getFilereader(const BeersLogOptions& log_options,
                                    const std::string filename);
 
   virtual ~Filereader(){};

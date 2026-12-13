@@ -7,7 +7,7 @@
 ///         (kNotSolved, no valid bound) with the lambda of every pair set to
 ///         0 in the reported point, so that no pair is violated at the
 ///         iterate.  The model is the small pair model of ComplTestModels,
-///         solved through the Highs API with its optimum enumerated by plain
+///         solved through the Beers API with its optimum enumerated by plain
 ///         LPs.
 ///
 ///         Cases (ctest beers_unresolved_node_<case>):
@@ -38,14 +38,14 @@
 #include <vector>
 
 #include "ComplTestModels.hpp"
-#include "Highs.h"
+#include "Beers.h"
 #include "TestUtil.hpp"
 #include "beers/node/default_node_relaxation.h"
 #include "beers/node/node_relaxation_registry.h"
 #include "lp_data/BeersSimplexSolver.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
+#include "mip/BeersMipSolver.h"
+#include "mip/BeersMipSolverData.h"
+#include "mip/BeersMipWorker.h"
 
 namespace {
 
@@ -84,10 +84,10 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
 
   const char* name() const override { return "test-unresolved"; }
 
-  void syncDomain(HighsDomain& localdom) override {
+  void syncDomain(BeersDomain& localdom) override {
     inner_->syncDomain(localdom);
   }
-  void resetToGlobalDomain(const HighsDomain& globaldom) override {
+  void resetToGlobalDomain(const BeersDomain& globaldom) override {
     stopWithholding();
     inner_->resetToGlobalDomain(globaldom);
   }
@@ -109,12 +109,12 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
     unsolved_ = true;
     ++(open ? g_counters.unsolved : g_counters.unsolved_leaves);
     point_ = *outcome_.point;
-    const HighsLp& model = *worker_->getMipSolver().model_;
+    const BeersLp& model = *worker_->getMipSolver().model_;
     for (const auto& p : model.bilevel_.pairs)
-      if (p.second >= 0 && p.second < (HighsInt)point_.size())
+      if (p.second >= 0 && p.second < (BeersInt)point_.size())
         point_[p.second] = 0.0;
     for (const auto& p : model.bilevel_.row_pairs)
-      if (p.second >= 0 && p.second < (HighsInt)point_.size())
+      if (p.second >= 0 && p.second < (BeersInt)point_.size())
         point_[p.second] = 0.0;
     outcome_.status = beers::NodeSolveStatus::kNotSolved;
     outcome_.bound_valid = false;
@@ -146,14 +146,14 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
   beers::CutRowSupport cutRowSupport() const override {
     return inner_->cutRowSupport();
   }
-  void acceptCuts(HighsCutSet& cuts) override { inner_->acceptCuts(cuts); }
-  void setIterationLimit(HighsInt limit) override {
+  void acceptCuts(BeersCutSet& cuts) override { inner_->acceptCuts(cuts); }
+  void setIterationLimit(BeersInt limit) override {
     inner_->setIterationLimit(limit);
   }
   const std::vector<double>* reducedCosts() const override {
     return unsolved_ ? nullptr : inner_->reducedCosts();
   }
-  double degeneracyFactor(const HighsDomain& localdom) const override {
+  double degeneracyFactor(const BeersDomain& localdom) const override {
     return inner_->degeneracyFactor(localdom);
   }
   void reduceDomainWithDuals(
@@ -169,7 +169,7 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
   std::unique_ptr<beers::TrialSession> openTrials() override {
     return unsolved_ ? nullptr : inner_->openTrials();
   }
-  HighsLpRelaxation* jointLp() override {
+  BeersLpRelaxation* jointLp() override {
     return unsolved_ ? nullptr : inner_->jointLp();
   }
   // An unsolved node has no duals to rank its pairs with.
@@ -198,8 +198,8 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
   // A pair whose dual column can still be positive and whose primal side is
   // not fixed at its reference bound (presolve is off: the model's pair
   // indices are the solver's).
-  bool hasOpenPair(const HighsDomain& localdom) const {
-    const HighsLp& model = *worker_->getMipSolver().model_;
+  bool hasOpenPair(const BeersDomain& localdom) const {
+    const BeersLp& model = *worker_->getMipSolver().model_;
     for (const auto& p : model.bilevel_.pairs) {
       if (!(localdom.col_upper_[p.second] > 0.0)) continue;
       if (p.at_upper ? localdom.col_lower_[p.first] < p.bound_val
@@ -214,14 +214,14 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
     }
     return false;
   }
-  static std::vector<HighsDomainChange> branchings(const HighsDomain& dom) {
-    std::vector<HighsDomainChange> b;
-    for (HighsInt pos : dom.getBranchingPositions())
+  static std::vector<BeersDomainChange> branchings(const BeersDomain& dom) {
+    std::vector<BeersDomainChange> b;
+    for (BeersInt pos : dom.getBranchingPositions())
       b.push_back(dom.getDomainChangeStack()[pos]);
     return b;
   }
-  bool pairMember(const HighsDomainChange& c) const {
-    const HighsLp& model = *worker_->getMipSolver().model_;
+  bool pairMember(const BeersDomainChange& c) const {
+    const BeersLp& model = *worker_->getMipSolver().model_;
     for (const auto& p : model.bilevel_.pairs)
       if (!c.isRow && (c.column == p.first || c.column == p.second))
         return true;
@@ -231,22 +231,22 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
   }
   // The evaluation after an unsolved node: is it that node's child by one
   // branching on a pair member?
-  void noteBranching(const HighsDomain& localdom) {
+  void noteBranching(const BeersDomain& localdom) {
     if (!unsolved_) return;
-    const std::vector<HighsDomainChange> b = branchings(localdom);
+    const std::vector<BeersDomainChange> b = branchings(localdom);
     if (b.size() != branchings_.size() + 1) return;
     for (size_t i = 0; i < branchings_.size(); ++i)
       if (!(b[i] == branchings_[i])) return;
     if (pairMember(b.back())) ++g_counters.unsolved_branched;
   }
 
-  HighsMipWorker* worker_;
+  BeersMipWorker* worker_;
   std::unique_ptr<NodeRelaxation> inner_;
   NodeSolveOutcome outcome_;
   bool unsolved_ = false;
   std::vector<double> point_;
-  std::vector<std::pair<HighsInt, double>> no_fractional_;
-  std::vector<HighsDomainChange> branchings_;
+  std::vector<std::pair<BeersInt, double>> no_fractional_;
+  std::vector<BeersDomainChange> branchings_;
 };
 
 std::unique_ptr<NodeRelaxation> createUnresolved(
@@ -262,7 +262,7 @@ struct Log {
 };
 
 void logCallback(int type, const std::string& message,
-                 const HighsCallbackOutput*, HighsCallbackInput*, void* data) {
+                 const BeersCallbackOutput*, BeersCallbackInput*, void* data) {
   if (type != kCallbackLogging) return;
   Log& log = *static_cast<Log*>(data);
   if (message.find("Failed to solve node") != std::string::npos)
@@ -272,7 +272,7 @@ void logCallback(int type, const std::string& message,
 }
 
 struct Result {
-  HighsModelStatus status = HighsModelStatus::kNotset;
+  BeersModelStatus status = BeersModelStatus::kNotset;
   double objective = 0.0;
   double enumerated = 0.0;
   Log log;
@@ -284,7 +284,7 @@ Result solve(Mode mode, const std::string& simplex) {
   g_counters = Counters();
   const ComplModel m = buildModel(3);
   Result r;
-  Highs h;
+  Beers h;
   // The log reaches the callback only (the checks read its warnings).
   h.setOptionValue("log_to_console", false);
   // The model must branch: node cuts only, as the pair-branching tests run
@@ -339,7 +339,7 @@ void caseBranch() {
     beers_test::check(r.log.fallback_closures == 0,
                       what + "no node closed by the re-solve fallback (" +
                           std::to_string(r.log.fallback_closures) + ")");
-    beers_test::check(r.status == HighsModelStatus::kOptimal &&
+    beers_test::check(r.status == BeersModelStatus::kOptimal &&
                           beers_test::near(r.objective, r.enumerated,
                                            1e-6 * (1 + std::fabs(r.enumerated))),
                       what + "Optimal at the enumerated optimum");
@@ -355,10 +355,10 @@ void caseLeaf() {
   beers_test::check(r.log.fallback_closures > 0,
                     what + "leaves were closed after the re-solves failed (" +
                         std::to_string(r.log.fallback_closures) + ")");
-  beers_test::check(r.status == HighsModelStatus::kUnknown &&
+  beers_test::check(r.status == BeersModelStatus::kUnknown &&
                         r.log.incomplete > 0,
                     what + "the exhausted tree ends Unknown (" +
-                        Highs().modelStatusToString(r.status) + ")");
+                        Beers().modelStatusToString(r.status) + ")");
 }
 
 }  // namespace

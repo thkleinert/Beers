@@ -22,9 +22,9 @@
 #include "beers/lp/DualSimplex.h"
 #include "beers/lp/Env.h"
 #include "beers/lp/Timers.h"
-#include "Highs.h"
-#include "mip/HighsLpRelaxation.h"
-#include "parallel/HighsParallel.h"
+#include "Beers.h"
+#include "mip/BeersLpRelaxation.h"
+#include "parallel/BeersParallel.h"
 
 namespace {
 void check(bool condition,const std::string& message) {
@@ -151,7 +151,7 @@ void scenarios() {
     check(kernel.restoreIterate()==LpReturn::kOk,"restore numerical state");
     compare(kernel,reference,"snapshot restored");
     const double optimum=kernel.objectiveValue();
-    check(std::abs(kernel.highs().getInfo().objective_function_value-optimum)<1e-7,"raw access synchronizes");
+    check(std::abs(kernel.beers().getInfo().objective_function_value-optimum)<1e-7,"raw access synchronizes");
     compare(kernel,reference,"after raw access");
     // Crossed bounds and infeasibility are native fallbacks, never claims
     // made from an almost-zero pivot.
@@ -177,11 +177,11 @@ void scenarios() {
     kernel.solve(limited,limited_result);
     check(kernel.nodeStats().accepted==accepted,"finite iteration bypasses kernel");
     // Invalid bootstrap factors must be refused rather than published.
-    kernel.setHighsOptionValue("time_limit",0.0);
+    kernel.setBeersOptionValue("time_limit",0.0);
     LpSolveRequest sticky; sticky.hints=kLpHintBilevelPairTree;
     kernel.solve(sticky,limited_result);
     check(kernel.nodeStats().accepted==accepted,"sticky time limit bypasses kernel");
-    kernel.setHighsOptionValue("time_limit",kHighsInf);
+    kernel.setBeersOptionValue("time_limit",kBeersInf);
     compare(kernel,reference,"recover from sticky time limit");
   }
 }
@@ -201,14 +201,14 @@ LpSolveResult solveWith(BeersLpKernel& b,double cutoff,LpCount iterations=kLpCou
   check(b.solve(r,result)!=LpReturn::kError || result.route==LpSolveRoute::kUnanswered,"solve call");
   return result;
 }
-// The tree's Farkas consumer (HighsLpRelaxation::storeDualInfProof): w > 0
+// The tree's Farkas consumer (BeersLpRelaxation::storeDualInfProof): w > 0
 // pairs with row upper, w < 0 with row lower; the proof w^T A x <= rhs must
 // be violated by every x in the column box.
 void checkFarkas(BeersLpKernel& b,const char* label,bool strict=true) {
   bool has_ray=false; LpSparseVector w;
   check(b.getFarkasRay(has_ray,w)==LpReturn::kOk && has_ray,std::string(label)+": ray exported");
   check(b.lastResult().basis_valid,std::string(label)+": basis valid with ray");
-  LpModel model; BeersObjectLp::fromHighsLp(b.highs().getLp(), model);
+  LpModel model; BeersObjectLp::fromBeersLp(b.beers().getLp(), model);
   double rhs=0; std::vector<double> ap(model.num_col,0.0);
   for (int k=0;k<w.count;++k) {
     const int i=w.index[k]; const double wi=w.array[i];
@@ -270,7 +270,7 @@ void compareSparse(BeersLpKernel& kernel,BeersLpKernel& reference,const char* la
   check(a.max_primal_infeasibility<=1e-7 && a.max_dual_infeasibility<=1e-7,l+": residuals");
   check(kernel.primalValuesValid() && kernel.dualValuesValid(),l+": valid solution");
   // Independent KKT check of the exported point in original units.
-  LpModel m; BeersObjectLp::fromHighsLp(kernel.highs().getLp(), m);
+  LpModel m; BeersObjectLp::fromBeersLp(kernel.beers().getLp(), m);
   const auto& x=kernel.colValues(); const auto& rv=kernel.rowValues();
   const auto& y=kernel.rowDuals(); const auto& d=kernel.colDuals();
   double obj=m.offset;
@@ -445,7 +445,7 @@ void sparseScenarios() {
   // Raw access synchronizes; structural edits reload the workspace.
   {
     const BeersLpKernel& readonly=kernel;
-    check(std::abs(readonly.highs().getInfo().objective_function_value-kernel.objectiveValue())<1e-7,
+    check(std::abs(readonly.beers().getInfo().objective_function_value-kernel.objectiveValue())<1e-7,
           "raw access synchronizes");
     compareSparse(kernel,reference,"sparse after raw access");
     const auto loads=kernel.nodeStats().loads;
@@ -655,7 +655,7 @@ void sparseWorkCharge() {
         "engine work charge within 20x of native ticks on the same sequence");
   // The engine books its charge on the solver object's tick clock, which
   // is the LP's clock: the routes' charge is part of it.
-  const double objectTicks=kernel.highs().cumulativeSyntheticTick();
+  const double objectTicks=kernel.beers().cumulativeSyntheticTick();
   check(std::fabs(kernel.effort()-objectTicks)<=1e-9*std::max(1.0,objectTicks),
         "the LP's clock is the solver object's tick clock");
   check(kernel.nodeStats().ticks>0 &&
@@ -1019,16 +1019,16 @@ void rawObjectiveEscape() {
     LpBasis parent; kernel.getBasis(parent);
     check(kernel.saveIterate()==LpReturn::kOk,"raw-objective save independent parent");
     const BeersLpKernel& readonly=kernel;
-    check(std::abs(readonly.highs().getInfo().objective_function_value-
+    check(std::abs(readonly.beers().getInfo().objective_function_value-
                    reference.objectiveValue())<1e-7,"const raw access synchronizes objective");
     check(kernel.restoreIterate()==LpReturn::kOk,"const raw access retains independent snapshot");
     compare(kernel,reference,"const raw snapshot remains valid");
-    (void)readonly.highs();
+    (void)readonly.beers();
     const auto const_hits=kernel.nodeStats().cache_hits;
     kernel.setBasis(parent);
     check(kernel.nodeStats().cache_hits>const_hits,"const raw access retains basis cache");
     const auto hits=kernel.nodeStats().cache_hits;
-    check(kernel.highs().changeColCost(0,10)!=HighsStatus::kError,"raw objective mutation");
+    check(kernel.beers().changeColCost(0,10)!=BeersStatus::kError,"raw objective mutation");
     const int col=0; const double cost=10;
     reference.changeColCosts(1,&col,&cost);
     if (restore_saved) kernel.restoreIterate();
@@ -1071,16 +1071,16 @@ void routingHints() {
 
 void denseSequence(int rows,int repetitions,bool benchmark) {
   const auto model=denseModel(rows);
-  HighsProfiling candidate_profile,reference_profile;
+  BeersProfiling candidate_profile,reference_profile;
   BeersLpKernel candidate,reference;
-  highs::parallel::initialize_scheduler();
+  beers::parallel::initialize_scheduler();
   candidate.setRunEntry(false);
   reference.setRunEntry(false);
   candidate.initializeSingleThreadedProfiling(&candidate_profile);
   reference.initializeSingleThreadedProfiling(&reference_profile);
-  HighsOptions options;
-  HighsLpRelaxation::applyRelaxationTuning(candidate.native().highs(),options);
-  HighsLpRelaxation::applyRelaxationTuning(reference.native().highs(),options);
+  BeersOptions options;
+  BeersLpRelaxation::applyRelaxationTuning(candidate.native().beers(),options);
+  BeersLpRelaxation::applyRelaxationTuning(reference.native().beers(),options);
   setup(candidate,model,true); setup(reference,model,false);
   compare(candidate,reference,"dense bootstrap");
   compare(candidate,reference,"dense seed");
@@ -1171,7 +1171,7 @@ void cleanupMaximize() {
     check(lane.cleanupStats().answered==answered+1,l+": answered by the lane");
     check(a.status==LpStatus::kOptimal && b.status==LpStatus::kOptimal,l+": optimal");
     check(std::abs(a.objective-b.objective)<1e-9*(1+std::abs(b.objective)),l+": objective");
-    LpModel m; BeersObjectLp::fromHighsLp(lane.highs().getLp(), m);
+    LpModel m; BeersObjectLp::fromBeersLp(lane.beers().getLp(), m);
     const std::vector<double>& x=lane.colValues();
     double obj=m.offset;
     for (int j=0;j<m.num_col;++j) obj+=m.col_cost[j]*x[j];
@@ -1686,7 +1686,7 @@ void freshCompare(BeersLpKernel& kernel,const std::string& label) {
   const LpSolveResult& a=kernel.lastResult();
   if (a.route!=LpSolveRoute::kSpecialised) return;
   if (a.status!=LpStatus::kOptimal && a.status!=LpStatus::kInfeasible) return;
-  LpModel m; BeersObjectLp::fromHighsLp(kernel.highs().getLp(), m);
+  LpModel m; BeersObjectLp::fromBeersLp(kernel.beers().getLp(), m);
   beers::lp::DualSimplex fresh;
   check(fresh.load(m),label+": fresh load");
   const beers::lp::Result f=fresh.solveFromBasis(LpBasis(),beers::lp::Request());
@@ -1865,9 +1865,9 @@ void columnAndCostEdits() {
 // The check LPs of the in-tree solver's agreement test (their LP
 // relaxations), read with the native reader.
 bool readCheckLp(const std::string& name,LpModel& m) {
-  Highs h; h.setOptionValue("output_flag",false);
-  if (h.readModel(std::string(BEERS_CHECK_LP_DIR)+"/"+name+".mps")==HighsStatus::kError) return false;
-  HighsLp lp=h.getLp(); lp.a_matrix_.ensureColwise();
+  Beers h; h.setOptionValue("output_flag",false);
+  if (h.readModel(std::string(BEERS_CHECK_LP_DIR)+"/"+name+".mps")==BeersStatus::kError) return false;
+  BeersLp lp=h.getLp(); lp.a_matrix_.ensureColwise();
   m=LpModel();
   m.num_col=lp.num_col_; m.num_row=lp.num_row_;
   m.sense=lp.sense_==ObjSense::kMaximize ? LpSense::kMaximize : LpSense::kMinimize;

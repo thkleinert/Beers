@@ -15,26 +15,26 @@
 #include <limits>
 #include <string>
 
-#include "util/HighsInt.h"
+#include "util/BeersInt.h"
 
-const std::string kHighsCopyrightStatement =
+const std::string kBeersCopyrightStatement =
     "Copyright (c) 2026 under MIT licence terms";
 
-const size_t kHighsSize_tInf = (std::numeric_limits<size_t>::max)();
-const HighsInt kHighsIInf = (std::numeric_limits<HighsInt>::max)();
-const HighsInt kHighsIInf32 = (std::numeric_limits<int>::max)();
-const double kHighsInf = std::numeric_limits<double>::infinity();
-const double kHighsUndefined = kHighsInf;
-const double kHighsTiny = 1e-14;
-const double kHighsMacheps = std::ldexp(1, -52);
+const size_t kBeersSize_tInf = (std::numeric_limits<size_t>::max)();
+const BeersInt kBeersIInf = (std::numeric_limits<BeersInt>::max)();
+const BeersInt kBeersIInf32 = (std::numeric_limits<int>::max)();
+const double kBeersInf = std::numeric_limits<double>::infinity();
+const double kBeersUndefined = kBeersInf;
+const double kBeersTiny = 1e-14;
+const double kBeersMacheps = std::ldexp(1, -52);
 // 2^52: doubles of larger magnitude cannot represent fractional parts
-const double kHighsInvMacheps = 1 / kHighsMacheps;
-const double kHighsZero = 1e-50;
-const std::string kHighsOffString = "off";
-const std::string kHighsChooseString = "choose";
-const std::string kHighsOnString = "on";
-const HighsInt kHighsMaxStringLength = 512;
-const HighsInt kSimplexConcurrencyLimit = 8;
+const double kBeersInvMacheps = 1 / kBeersMacheps;
+const double kBeersZero = 1e-50;
+const std::string kBeersOffString = "off";
+const std::string kBeersChooseString = "choose";
+const std::string kBeersOnString = "on";
+const BeersInt kBeersMaxStringLength = 512;
+const BeersInt kSimplexConcurrencyLimit = 8;
 const double kRunningAverageMultiplier = 0.05;
 
 const double kExcessivelySmallObjectiveCoefficient = 1e-4;
@@ -42,10 +42,10 @@ const double kExcessivelyLargeObjectiveCoefficient = 1e6;
 const double kExcessivelySmallBoundValue = 1e-4;
 const double kExcessivelyLargeBoundValue = 1e6;
 
-const HighsInt kNoThreadInstance = -1;
+const BeersInt kNoThreadInstance = -1;
 const bool kAllowDeveloperAssert = false;
 
-enum class HighsLogType { kInfo = 1, kDetailed, kVerbose, kWarning, kError };
+enum class BeersLogType { kInfo = 1, kDetailed, kVerbose, kWarning, kError };
 
 enum SimplexScaleStrategy {
   kSimplexScaleStrategyMin = 0,
@@ -59,16 +59,16 @@ enum SimplexScaleStrategy {
   kSimplexScaleStrategyMax = kSimplexScaleStrategyMaxValue
 };
 
-enum HighsDebugLevel {
-  kHighsDebugLevelNone = 0,
-  kHighsDebugLevelCheap,
-  kHighsDebugLevelCostly,
-  kHighsDebugLevelExpensive,
-  kHighsDebugLevelMin = kHighsDebugLevelNone,
-  kHighsDebugLevelMax = kHighsDebugLevelExpensive
+enum BeersDebugLevel {
+  kBeersDebugLevelNone = 0,
+  kBeersDebugLevelCheap,
+  kBeersDebugLevelCostly,
+  kBeersDebugLevelExpensive,
+  kBeersDebugLevelMin = kBeersDebugLevelNone,
+  kBeersDebugLevelMax = kBeersDebugLevelExpensive
 };
 
-enum class HighsDebugStatus {
+enum class BeersDebugStatus {
   kNotChecked = -1,
   kOk,
   kSmallError,
@@ -79,20 +79,20 @@ enum class HighsDebugStatus {
   kLogicalError,
 };
 
-enum HighsAnalysisLevel {
-  kHighsAnalysisLevelNone = 0,
-  kHighsAnalysisLevelSolverSummaryData = 2,
-  kHighsAnalysisLevelSolverRuntimeData = 4,
-  kHighsAnalysisLevelNlaData = 16,
-  kHighsAnalysisLevelMipTime = 128,
-  kHighsAnalysisLevelMin = kHighsAnalysisLevelNone,
-  kHighsAnalysisLevelMax =
-      kHighsAnalysisLevelSolverSummaryData +
-      kHighsAnalysisLevelSolverRuntimeData + kHighsAnalysisLevelNlaData +
-      kHighsAnalysisLevelMipTime
+enum BeersAnalysisLevel {
+  kBeersAnalysisLevelNone = 0,
+  kBeersAnalysisLevelSolverSummaryData = 2,
+  kBeersAnalysisLevelSolverRuntimeData = 4,
+  kBeersAnalysisLevelNlaData = 16,
+  kBeersAnalysisLevelMipTime = 128,
+  kBeersAnalysisLevelMin = kBeersAnalysisLevelNone,
+  kBeersAnalysisLevelMax =
+      kBeersAnalysisLevelSolverSummaryData +
+      kBeersAnalysisLevelSolverRuntimeData + kBeersAnalysisLevelNlaData +
+      kBeersAnalysisLevelMipTime
 };
 
-enum class HighsVarType : uint8_t {
+enum class BeersVarType : uint8_t {
   kContinuous = 0,
   kInteger = 1,
   kSemiContinuous = 2,
@@ -100,22 +100,22 @@ enum class HighsVarType : uint8_t {
   kImplicitInteger = 4,
 };
 
-enum class HighsOptionType { kBool = 0, kInt, kDouble, kString };
+enum class BeersOptionType { kBool = 0, kInt, kDouble, kString };
 
-enum class HighsInfoType { kInt64 = -1, kInt = 1, kDouble };
+enum class BeersInfoType { kInt64 = -1, kInt = 1, kDouble };
 
-enum class HighsRunDataType { kInt64 = -1, kInt = 1, kDouble };
+enum class BeersRunDataType { kInt64 = -1, kInt = 1, kDouble };
 
 enum OptionOffChooseOn {
-  kHighsOptionOff = -1,
-  kHighsOptionChoose,
-  kHighsOptionOn
+  kBeersOptionOff = -1,
+  kBeersOptionChoose,
+  kBeersOptionOn
 };
 
 enum IpxDualizeStrategy {
-  kIpxDualizeStrategyOff = kHighsOptionOff,
-  kIpxDualizeStrategyChoose = kHighsOptionChoose,
-  kIpxDualizeStrategyOn = kHighsOptionOn,
+  kIpxDualizeStrategyOff = kBeersOptionOff,
+  kIpxDualizeStrategyChoose = kBeersOptionChoose,
+  kIpxDualizeStrategyOn = kBeersOptionOn,
   kIpxDualizeStrategyLukas,
   kIpxDualizeStrategyFilippo,
   kIpxDualizeStrategyMin = kIpxDualizeStrategyOff,
@@ -152,8 +152,8 @@ enum CentringStatus {
   kCentringStatusMax = kCentringStatusSuccess
 };
 
-const std::string kHighsBasisFileV1 = "v1";  // Deprecated
-const std::string kHighsBasisFileV2 = "v2";
+const std::string kBeersBasisFileV1 = "v1";  // Deprecated
+const std::string kBeersBasisFileV2 = "v2";
 
 enum SolutionStyle {
   kSolutionStyleOldRaw = -1,
@@ -173,13 +173,13 @@ enum GlpsolCostRowLocation {
   kGlpsolCostRowLocationMin = kGlpsolCostRowLocationLast
 };
 
-const std::string kHighsFilenameDefault = "";
-const std::string kHighsMinimalColNamePrefix = "c";
-const std::string kHighsMinimalrowNamePrefix = "r";
-const std::string kHighsUniqueColNamePrefix = "c_ekk";
-const std::string kHighsUniquerowNamePrefix = "r_ekk";
+const std::string kBeersFilenameDefault = "";
+const std::string kBeersMinimalColNamePrefix = "c";
+const std::string kBeersMinimalrowNamePrefix = "r";
+const std::string kBeersUniqueColNamePrefix = "c_ekk";
+const std::string kBeersUniquerowNamePrefix = "r_ekk";
 
-enum class HighsPresolveStatus {
+enum class BeersPresolveStatus {
   kNotPresolved = -1,
   kNotReduced,
   kInfeasible,
@@ -193,14 +193,14 @@ enum class HighsPresolveStatus {
   kOutOfMemory,  // V2.0: Move above kNotSet
 };
 
-enum class HighsPostsolveStatus {  // V2.0: Delete if not used!
+enum class BeersPostsolveStatus {  // V2.0: Delete if not used!
   kNotPresolved = -1,
   kNoPrimalSolutionError,
   kSolutionRecovered,
   kBasisError
 };
 
-enum class HighsModelStatus {
+enum class BeersModelStatus {
   // NB Add new status values to the end so that int cast of status
   // values is unchanged, since enums are not preserved in some
   // interfaces
@@ -225,7 +225,7 @@ enum class HighsModelStatus {
   kSolutionLimit,
   kInterrupt,
   kMemoryLimit,
-  kHighsInterrupt,
+  kBeersInterrupt,
   // MIP stopped gracefully because the open-node storage estimate reached
   // bilevel_max_tree_memory.  Unlike kMemoryLimit (an allocation failure with no
   // solution) this is a limit stop: bounds and incumbent are valid.
@@ -234,7 +234,7 @@ enum class HighsModelStatus {
   kMax = kMemoryStop
 };
 
-enum HighsCallbackType : int {
+enum BeersCallbackType : int {
   kCallbackMin = 0,
   kCallbackLogging = kCallbackMin,    // 0
   kCallbackSimplexInterrupt,          // 1
@@ -251,7 +251,7 @@ enum HighsCallbackType : int {
 };
 
 /** SCIP/CPLEX-like HiGHS basis status for columns and rows. */
-enum class HighsBasisStatus : uint8_t {
+enum class BeersBasisStatus : uint8_t {
   kLower =
       0,   // (slack) variable is at its lower bound [including fixed variables]
   kBasic,  // (slack) variable is basic
@@ -332,31 +332,31 @@ const double kMinimumIpmTolerance = 1e-12;
 const double kDefaultIpmTolerance = 1e-1 * kDefaultKktTolerance;
 
 // Default and max allowed power-of-two matrix scale factor
-const HighsInt kDefaultAllowedMatrixPow2Scale = 20;
-const HighsInt kMaxAllowedMatrixPow2Scale = 30;
+const BeersInt kDefaultAllowedMatrixPow2Scale = 20;
+const BeersInt kMaxAllowedMatrixPow2Scale = 30;
 
 // Illegal values of num/max/sum infeasibility - used to indicate that true
 // values aren't known
-const double kHighsIllegalInfeasibilityMeasure = kHighsInf;
-const HighsInt kHighsIllegalInfeasibilityCount = -1;
+const double kBeersIllegalInfeasibilityMeasure = kBeersInf;
+const BeersInt kBeersIllegalInfeasibilityCount = -1;
 
 // Illegal values of num/max/sum residual - used to indicate that true
 // values aren't known
-const double kHighsIllegalResidualMeasure = kHighsInf;
-const HighsInt kHighsIllegalResidualCount = -1;
+const double kBeersIllegalResidualMeasure = kBeersInf;
+const BeersInt kBeersIllegalResidualCount = -1;
 
-// Illegal values for HighsError - used to indicate that true
+// Illegal values for BeersError - used to indicate that true
 // values aren't known
-const double kHighsIllegalErrorValue = kHighsInf;
-const HighsInt kHighsIllegalErrorIndex = -1;
+const double kBeersIllegalErrorValue = kBeersInf;
+const BeersInt kBeersIllegalErrorIndex = -1;
 
 // Illegal values for complementarity violations used to indicate that true
 // values aren't known
-const double kHighsIllegalComplementarityViolation = kHighsInf;
-const HighsInt kHighsIllegalComplementarityCount = -1;
+const double kBeersIllegalComplementarityViolation = kBeersInf;
+const BeersInt kBeersIllegalComplementarityCount = -1;
 
-const double kHighsIllegalDoubleMeasure = -kHighsInf;
-const HighsInt kHighsIllegalIntMeasure = -1;
+const double kBeersIllegalDoubleMeasure = -kBeersInf;
+const BeersInt kBeersIllegalIntMeasure = -1;
 
 // Maximum upper bound on semi-variables
 const double kMaxSemiVariableUpper = 1e5;
@@ -365,14 +365,14 @@ const double kMaxSemiVariableUpper = 1e5;
 const double kExcessivePrimalValue = 1e25;
 
 // Hash marker for duplicates
-const HighsInt kHashIsDuplicate = -1;
+const BeersInt kHashIsDuplicate = -1;
 
-// Tolerance values for highsDoubleToString
+// Tolerance values for beersDoubleToString
 const double kModelValueToStringTolerance = 1e-15;
-const double kHighsSolutionValueToStringTolerance = 1e-13;
+const double kBeersSolutionValueToStringTolerance = 1e-13;
 const double kGlpsolSolutionValueToStringTolerance = 1e-12;
 
 // Termination link in linked lists
-const HighsInt kNoLink = -1;
+const BeersInt kNoLink = -1;
 
 #endif /* LP_DATA_HCONST_H_ */

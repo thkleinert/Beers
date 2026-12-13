@@ -14,9 +14,9 @@
 #include <iostream>
 #include <set>
 
-#include "io/HighsIO.h"
+#include "io/BeersIO.h"
 #include "lp_data/HConst.h"
-#include "parallel/HighsParallel.h"
+#include "parallel/BeersParallel.h"
 #include "simplex/HEkkDual.h"
 
 using std::cout;
@@ -49,11 +49,11 @@ void HEkkDual::iterateMulti() {
     if (multi_nFinish) {
       majorUpdate();
     } else {
-      highsLogDev(
-          ekk_instance_.options_->log_options, HighsLogType::kWarning,
-          "PAMI skipping majorUpdate() due to multi_nFinish = %" HIGHSINT_FORMAT
+      beersLogDev(
+          ekk_instance_.options_->log_options, BeersLogType::kWarning,
+          "PAMI skipping majorUpdate() due to multi_nFinish = %" BEERSINT_FORMAT
           "; "
-          "rebuild_reason = %" HIGHSINT_FORMAT "\n",
+          "rebuild_reason = %" BEERSINT_FORMAT "\n",
           multi_nFinish, rebuild_reason);
     }
     return;
@@ -75,11 +75,11 @@ void HEkkDual::majorChooseRow() {
    * Major loop:
    *     repeat 1-5, until we found a good sets of choices
    */
-  std::vector<HighsInt> choiceIndex(multi_num, 0);
+  std::vector<BeersInt> choiceIndex(multi_num, 0);
   std::vector<double>& edge_weight = ekk_instance_.dual_edge_weight_;
   for (;;) {
     // 1. Multiple CHUZR
-    HighsInt initialCount = 0;
+    BeersInt initialCount = 0;
 
     // Call the hyper-graph method, but partSwitch=0 so just uses
     // choose_multi_global
@@ -92,9 +92,9 @@ void HEkkDual::majorChooseRow() {
     }
 
     // 2. Shrink the size by cutoff
-    HighsInt choiceCount = 0;
-    for (HighsInt i = 0; i < initialCount; i++) {
-      HighsInt iRow = choiceIndex[i];
+    BeersInt choiceCount = 0;
+    for (BeersInt i = 0; i < initialCount; i++) {
+      BeersInt iRow = choiceIndex[i];
       if (dualRHS.work_infeasibility[iRow] / edge_weight[iRow] >=
           dualRHS.workCutoff) {
         choiceIndex[choiceCount++] = iRow;
@@ -108,16 +108,16 @@ void HEkkDual::majorChooseRow() {
     }
 
     // 3. Store the choiceIndex to buffer
-    for (HighsInt ich = 0; ich < multi_num; ich++)
+    for (BeersInt ich = 0; ich < multi_num; ich++)
       multi_choice[ich].row_out = kNoRowChosen;
-    for (HighsInt ich = 0; ich < choiceCount; ich++)
+    for (BeersInt ich = 0; ich < choiceCount; ich++)
       multi_choice[ich].row_out = choiceIndex[ich];
 
     // 4. Parallel BTRAN and compute weight
     majorChooseRowBtran();
 
     // 5. Update row densities
-    for (HighsInt ich = 0; ich < multi_num; ich++) {
+    for (BeersInt ich = 0; ich < multi_num; ich++) {
       if (multi_choice[ich].row_out >= 0) {
         const double local_row_ep_density =
             (double)multi_choice[ich].row_ep.count / solver_num_row;
@@ -128,9 +128,9 @@ void HEkkDual::majorChooseRow() {
 
     if (edge_weight_mode == EdgeWeightMode::kSteepestEdge) {
       // 6. Check updated and computed weight - just for dual steepest edge
-      HighsInt countWrongEdWt = 0;
-      for (HighsInt i = 0; i < multi_num; i++) {
-        const HighsInt iRow = multi_choice[i].row_out;
+      BeersInt countWrongEdWt = 0;
+      for (BeersInt i = 0; i < multi_num; i++) {
+        const BeersInt iRow = multi_choice[i].row_out;
         if (iRow < 0) continue;
         double updated_edge_weight = edge_weight[iRow];
         computed_edge_weight = edge_weight[iRow] = multi_choice[i].infeasEdWt;
@@ -150,8 +150,8 @@ void HEkkDual::majorChooseRow() {
   // 6. Take other info associated with choices
   multi_chosen = 0;
   const double kPamiCutoff = 0.95;
-  for (HighsInt i = 0; i < multi_num; i++) {
-    const HighsInt iRow = multi_choice[i].row_out;
+  for (BeersInt i = 0; i < multi_num; i++) {
+    const BeersInt iRow = multi_choice[i].row_out;
     if (iRow < 0) continue;
     multi_chosen++;
     // Other info
@@ -172,12 +172,12 @@ void HEkkDual::majorChooseRow() {
 void HEkkDual::majorChooseRowBtran() {
 
   // 4.1. Prepare BTRAN buffer
-  HighsInt multi_ntasks = 0;
-  HighsInt multi_iRow[kSimplexConcurrencyLimit];
-  HighsInt multi_iwhich[kSimplexConcurrencyLimit];
+  BeersInt multi_ntasks = 0;
+  BeersInt multi_iRow[kSimplexConcurrencyLimit];
+  BeersInt multi_iwhich[kSimplexConcurrencyLimit];
   double multi_EdWt[kSimplexConcurrencyLimit];
   HVector_ptr multi_vector[kSimplexConcurrencyLimit];
-  for (HighsInt ich = 0; ich < multi_num; ich++) {
+  for (BeersInt ich = 0; ich < multi_num; ich++) {
     if (multi_choice[ich].row_out >= 0) {
       multi_iRow[multi_ntasks] = multi_choice[ich].row_out;
       multi_vector[multi_ntasks] = &multi_choice[ich].row_ep;
@@ -190,13 +190,13 @@ void HEkkDual::majorChooseRowBtran() {
   // 4.2 Perform BTRAN
   // #pragma omp parallel for schedule(static, 1)
   // printf("start %d tasks for btran\n", multi_ntasks);
-  // std::vector<HighsInt> tmp(multi_ntasks);
-  highs::parallel::for_each(0, multi_ntasks, [&](HighsInt start, HighsInt end) {
-    for (HighsInt i = start; i < end; i++) {
+  // std::vector<BeersInt> tmp(multi_ntasks);
+  beers::parallel::for_each(0, multi_ntasks, [&](BeersInt start, BeersInt end) {
+    for (BeersInt i = start; i < end; i++) {
       // printf("worker %d runs task %i\n", highs::parallel::thread_num(),
       // i);
       // tmp[i] = highs::parallel::thread_num();
-      const HighsInt iRow = multi_iRow[i];
+      const BeersInt iRow = multi_iRow[i];
       HVector_ptr work_ep = multi_vector[i];
       work_ep->clear();
       work_ep->count = 1;
@@ -217,14 +217,14 @@ void HEkkDual::majorChooseRowBtran() {
   });
 
   // printf("multi_ntask task schedule:");
-  // for (HighsInt i = 0; i < multi_ntasks; ++i) {
+  // for (BeersInt i = 0; i < multi_ntasks; ++i) {
   //  printf(" %d->w%d", i, tmp[i]);
   //}
   // printf("\n");
 
   // 4.3 Put back edge weights: the edge weights for the chosen rows
   // are stored in multi_choice[*].infeasEdWt
-  for (HighsInt i = 0; i < multi_ntasks; i++)
+  for (BeersInt i = 0; i < multi_ntasks; i++)
     multi_choice[multi_iwhich[i]].infeasEdWt = multi_EdWt[i];
 
 }
@@ -237,8 +237,8 @@ void HEkkDual::minorChooseRow() {
    */
   multi_iChoice = -1;
   double bestMerit = 0;
-  for (HighsInt ich = 0; ich < multi_num; ich++) {
-    const HighsInt iRow = multi_choice[ich].row_out;
+  for (BeersInt ich = 0; ich < multi_num; ich++) {
+    const BeersInt iRow = multi_choice[ich].row_out;
     if (iRow < 0) continue;
     double infeasValue = multi_choice[ich].infeasValue;
     double infeasEdWt = multi_choice[ich].infeasEdWt;
@@ -286,7 +286,7 @@ void HEkkDual::minorUpdate() {
   finish->move_in = ekk_instance_.basis_.nonbasicMove_[variable_in];
   finish->shiftOut = ekk_instance_.info_.workShift_[variable_out];
   finish->flipList.clear();
-  for (HighsInt i = 0; i < dualRow.workCount; i++)
+  for (BeersInt i = 0; i < dualRow.workCount; i++)
     finish->flipList.push_back(dualRow.workData[i].first);
 
   // Minor update - key parts
@@ -296,7 +296,7 @@ void HEkkDual::minorUpdate() {
   minorUpdateRows();
   if (minor_new_devex_framework) {
     /*
-    printf("Iter %7" HIGHSINT_FORMAT " (Major %7" HIGHSINT_FORMAT "): Minor new
+    printf("Iter %7" BEERSINT_FORMAT " (Major %7" BEERSINT_FORMAT "): Minor new
     Devex framework\n", ekk_instance_.iteration_count_,
            multi_iteration);
     */
@@ -307,9 +307,9 @@ void HEkkDual::minorUpdate() {
   iterationAnalysisMinor();
 
   // Minor update - check for the next iteration
-  HighsInt countRemain = 0;
-  for (HighsInt i = 0; i < multi_num; i++) {
-    HighsInt iRow = multi_choice[i].row_out;
+  BeersInt countRemain = 0;
+  for (BeersInt i = 0; i < multi_num; i++) {
+    BeersInt iRow = multi_choice[i].row_out;
     if (iRow < 0) continue;
     double myInfeas = multi_choice[i].infeasValue;
     double myWeight = multi_choice[i].infeasEdWt;
@@ -328,7 +328,7 @@ void HEkkDual::minorUpdateDual() {
   } else {
     dualRow.updateDual(theta_dual);
     if (slice_PRICE) {
-      for (HighsInt i = 0; i < slice_num; i++)
+      for (BeersInt i = 0; i < slice_num; i++)
         slice_dualRow[i].updateDual(theta_dual);
     }
   }
@@ -344,10 +344,10 @@ void HEkkDual::minorUpdateDual() {
   /**
    * 3. Apply local bound flips
    */
-  for (HighsInt ich = 0; ich < multi_num; ich++) {
+  for (BeersInt ich = 0; ich < multi_num; ich++) {
     if (ich == multi_iChoice || multi_choice[ich].row_out >= 0) {
       HVector* this_ep = &multi_choice[ich].row_ep;
-      for (HighsInt i = 0; i < dualRow.workCount; i++) {
+      for (BeersInt i = 0; i < dualRow.workCount; i++) {
         double dot = a_matrix->computeDot(*this_ep, dualRow.workData[i].first);
         multi_choice[ich].baseValue -= dualRow.workData[i].second * dot;
       }
@@ -375,7 +375,7 @@ void HEkkDual::minorUpdatePrimal() {
     std::vector<double>& edge_weight = ekk_instance_.dual_edge_weight_;
     assert(row_out >= 0);
     if (row_out < 0)
-      printf("ERROR: row_out = %" HIGHSINT_FORMAT " in minorUpdatePrimal\n",
+      printf("ERROR: row_out = %" BEERSINT_FORMAT " in minorUpdatePrimal\n",
              row_out);
     const double updated_edge_weight = edge_weight[row_out];
     new_devex_framework = newDevexFramework(updated_edge_weight);
@@ -395,7 +395,7 @@ void HEkkDual::minorUpdatePrimal() {
    * 5. Update the other primal value
    *    By the pivot (theta_primal)
    */
-  for (HighsInt ich = 0; ich < multi_num; ich++) {
+  for (BeersInt ich = 0; ich < multi_num; ich++) {
     if (multi_choice[ich].row_out >= 0) {
       HVector* this_ep = &multi_choice[ich].row_ep;
       double dot = a_matrix->computeDot(*this_ep, variable_in);
@@ -441,11 +441,11 @@ void HEkkDual::minorUpdatePivots() {
 
 void HEkkDual::minorUpdateRows() {
   const HVector* Row = multi_finish[multi_nFinish].row_ep;
-  HighsInt updateRows_inDense =
+  BeersInt updateRows_inDense =
       (Row->count < 0) || (Row->count > 0.1 * solver_num_row);
   if (updateRows_inDense) {
-    HighsInt multi_nTasks = 0;
-    HighsInt multi_iwhich[kSimplexConcurrencyLimit];
+    BeersInt multi_nTasks = 0;
+    BeersInt multi_iwhich[kSimplexConcurrencyLimit];
     double multi_xpivot[kSimplexConcurrencyLimit];
     HVector_ptr multi_vector[kSimplexConcurrencyLimit];
 
@@ -456,11 +456,11 @@ void HEkkDual::minorUpdateRows() {
      */
 
     // Collect tasks
-    for (HighsInt ich = 0; ich < multi_num; ich++) {
+    for (BeersInt ich = 0; ich < multi_num; ich++) {
       if (multi_choice[ich].row_out >= 0) {
         HVector* next_ep = &multi_choice[ich].row_ep;
         double pivotX = a_matrix->computeDot(*next_ep, variable_in);
-        if (fabs(pivotX) < kHighsTiny) continue;
+        if (fabs(pivotX) < kBeersTiny) continue;
         multi_vector[multi_nTasks] = next_ep;
         multi_xpivot[multi_nTasks] = -pivotX / alpha_row;
         multi_iwhich[multi_nTasks] = ich;
@@ -471,9 +471,9 @@ void HEkkDual::minorUpdateRows() {
     // Perform tasks
     // #pragma omp parallel for schedule(dynamic)
     // printf("minorUpdatesRows: starting %d tasks\n", multi_nTasks);
-    highs::parallel::for_each(
-        0, multi_nTasks, [&](HighsInt start, HighsInt end) {
-          for (HighsInt i = start; i < end; i++) {
+    beers::parallel::for_each(
+        0, multi_nTasks, [&](BeersInt start, BeersInt end) {
+          for (BeersInt i = start; i < end; i++) {
             HVector_ptr nextEp = multi_vector[i];
             const double xpivot = multi_xpivot[i];
             nextEp->saxpy(xpivot, Row);
@@ -486,16 +486,16 @@ void HEkkDual::minorUpdateRows() {
 
     // Put weight back
     if (edge_weight_mode == EdgeWeightMode::kSteepestEdge) {
-      for (HighsInt i = 0; i < multi_nTasks; i++)
+      for (BeersInt i = 0; i < multi_nTasks; i++)
         multi_choice[multi_iwhich[i]].infeasEdWt = multi_xpivot[i];
     }
   } else {
     // Sparse mode: just do it sequentially
-    for (HighsInt ich = 0; ich < multi_num; ich++) {
+    for (BeersInt ich = 0; ich < multi_num; ich++) {
       if (multi_choice[ich].row_out >= 0) {
         HVector* next_ep = &multi_choice[ich].row_ep;
         double pivotX = a_matrix->computeDot(*next_ep, variable_in);
-        if (fabs(pivotX) < kHighsTiny) continue;
+        if (fabs(pivotX) < kBeersTiny) continue;
         next_ep->saxpy(-pivotX / alpha_row, Row);
         next_ep->tight();
         if (edge_weight_mode == EdgeWeightMode::kSteepestEdge) {
@@ -508,7 +508,7 @@ void HEkkDual::minorUpdateRows() {
 
 void HEkkDual::minorInitialiseDevexFramework() {
   // Set the local Devex weights to 1
-  for (HighsInt i = 0; i < multi_num; i++) {
+  for (BeersInt i = 0; i < multi_num; i++) {
     multi_choice[i].infeasEdWt = 1.0;
   }
   minor_new_devex_framework = false;
@@ -527,16 +527,16 @@ void HEkkDual::majorUpdate() {
   majorUpdateFtranFinal();
 
   // Major update - check for roll back
-  for (HighsInt iFn = 0; iFn < multi_nFinish; iFn++) {
+  for (BeersInt iFn = 0; iFn < multi_nFinish; iFn++) {
     MFinish* iFinish = &multi_finish[iFn];
     HVector* iColumn = iFinish->col_aq;
-    HighsInt iRow_Out = iFinish->row_out;
+    BeersInt iRow_Out = iFinish->row_out;
 
     // Use the two pivot values to identify numerical trouble
     if (ekk_instance_.reinvertOnNumericalTrouble(
             "HEkkDual::majorUpdate", numericalTrouble, iColumn->array[iRow_Out],
             iFinish->alpha_row, kMultiNumericalTroubleTolerance)) {
-      // HighsInt startUpdate = ekk_instance_.info_.update_count -
+      // BeersInt startUpdate = ekk_instance_.info_.update_count -
       // multi_nFinish;
       rebuild_reason = kRebuildReasonPossiblySingularBasis;
       // if (startUpdate > 0) {
@@ -556,21 +556,21 @@ void HEkkDual::majorUpdate() {
 void HEkkDual::majorUpdateFtranPrepare() {
   // Prepare FTRAN BFRT buffer
   col_BFRT.clear();
-  for (HighsInt iFn = 0; iFn < multi_nFinish; iFn++) {
+  for (BeersInt iFn = 0; iFn < multi_nFinish; iFn++) {
     MFinish* finish = &multi_finish[iFn];
     HVector* Vec = finish->col_BFRT;
     a_matrix->collectAj(*Vec, finish->variable_in, finish->theta_primal);
 
     // Update this buffer by previous Row_ep
-    for (HighsInt jFn = iFn - 1; jFn >= 0; jFn--) {
+    for (BeersInt jFn = iFn - 1; jFn >= 0; jFn--) {
       MFinish* jFinish = &multi_finish[jFn];
       double* jRow_epArray = jFinish->row_ep->array.data();
       double pivotX = 0;
-      for (HighsInt k = 0; k < Vec->count; k++) {
-        HighsInt iRow = Vec->index[k];
+      for (BeersInt k = 0; k < Vec->count; k++) {
+        BeersInt iRow = Vec->index[k];
         pivotX += Vec->array[iRow] * jRow_epArray[iRow];
       }
-      if (fabs(pivotX) > kHighsTiny) {
+      if (fabs(pivotX) > kBeersTiny) {
         pivotX /= jFinish->alpha_row;
         a_matrix->collectAj(*Vec, jFinish->variable_in, -pivotX);
         a_matrix->collectAj(*Vec, jFinish->variable_out, pivotX);
@@ -580,7 +580,7 @@ void HEkkDual::majorUpdateFtranPrepare() {
   }
 
   // Prepare regular FTRAN buffer
-  for (HighsInt iFn = 0; iFn < multi_nFinish; iFn++) {
+  for (BeersInt iFn = 0; iFn < multi_nFinish; iFn++) {
     MFinish* iFinish = &multi_finish[iFn];
     HVector* iColumn = iFinish->col_aq;
     iColumn->clear();
@@ -592,7 +592,7 @@ void HEkkDual::majorUpdateFtranPrepare() {
 void HEkkDual::majorUpdateFtranParallel() {
 
   // Prepare buffers
-  HighsInt multi_ntasks = 0;
+  BeersInt multi_ntasks = 0;
   double multi_density[kSimplexConcurrencyLimit * 2 + 1];
   HVector_ptr multi_vector[kSimplexConcurrencyLimit * 2 + 1];
   // BFRT first
@@ -601,14 +601,14 @@ void HEkkDual::majorUpdateFtranParallel() {
   multi_ntasks++;
   if (edge_weight_mode == EdgeWeightMode::kSteepestEdge) {
     // Then DSE
-    for (HighsInt iFn = 0; iFn < multi_nFinish; iFn++) {
+    for (BeersInt iFn = 0; iFn < multi_nFinish; iFn++) {
       multi_density[multi_ntasks] = ekk_instance_.info_.row_DSE_density;
       multi_vector[multi_ntasks] = multi_finish[iFn].row_ep;
       multi_ntasks++;
     }
   }
   // Then Column
-  for (HighsInt iFn = 0; iFn < multi_nFinish; iFn++) {
+  for (BeersInt iFn = 0; iFn < multi_nFinish; iFn++) {
     multi_density[multi_ntasks] = ekk_instance_.info_.col_aq_density;
     multi_vector[multi_ntasks] = multi_finish[iFn].col_aq;
     multi_ntasks++;
@@ -617,8 +617,8 @@ void HEkkDual::majorUpdateFtranParallel() {
   // Perform FTRAN
   // #pragma omp parallel for schedule(dynamic, 1)
   // printf("majorUpdateFtranParallel: starting %d tasks\n", multi_ntasks);
-  highs::parallel::for_each(0, multi_ntasks, [&](HighsInt start, HighsInt end) {
-    for (HighsInt i = start; i < end; i++) {
+  beers::parallel::for_each(0, multi_ntasks, [&](BeersInt start, BeersInt end) {
+    for (BeersInt i = start; i < end; i++) {
       HVector_ptr rhs = multi_vector[i];
       double density = multi_density[i];
       ekk_instance_.simplex_nla_.ftran(*rhs, density);
@@ -626,7 +626,7 @@ void HEkkDual::majorUpdateFtranParallel() {
   });
 
   // Update ticks
-  for (HighsInt iFn = 0; iFn < multi_nFinish; iFn++) {
+  for (BeersInt iFn = 0; iFn < multi_nFinish; iFn++) {
     MFinish* finish = &multi_finish[iFn];
     HVector* Col = finish->col_aq;
     HVector* Row = finish->row_ep;
@@ -637,7 +637,7 @@ void HEkkDual::majorUpdateFtranParallel() {
   }
 
   // Update rates
-  for (HighsInt iFn = 0; iFn < multi_nFinish; iFn++) {
+  for (BeersInt iFn = 0; iFn < multi_nFinish; iFn++) {
     MFinish* finish = &multi_finish[iFn];
     HVector* Col = finish->col_aq;
     HVector* Row = finish->row_ep;
@@ -653,41 +653,41 @@ void HEkkDual::majorUpdateFtranParallel() {
 }
 
 void HEkkDual::majorUpdateFtranFinal() {
-  HighsInt updateFTRAN_inDense = dualRHS.workCount < 0;
+  BeersInt updateFTRAN_inDense = dualRHS.workCount < 0;
   if (updateFTRAN_inDense) {
-    for (HighsInt iFn = 0; iFn < multi_nFinish; iFn++) {
+    for (BeersInt iFn = 0; iFn < multi_nFinish; iFn++) {
       multi_finish[iFn].col_aq->count = -1;
       multi_finish[iFn].row_ep->count = -1;
       double* myCol = multi_finish[iFn].col_aq->array.data();
       double* myRow = multi_finish[iFn].row_ep->array.data();
-      for (HighsInt jFn = 0; jFn < iFn; jFn++) {
-        HighsInt pivotRow = multi_finish[jFn].row_out;
+      for (BeersInt jFn = 0; jFn < iFn; jFn++) {
+        BeersInt pivotRow = multi_finish[jFn].row_out;
         const double pivotAlpha = multi_finish[jFn].alpha_row;
         const double* pivotArray = multi_finish[jFn].col_aq->array.data();
         double pivotX1 = myCol[pivotRow];
         double pivotX2 = myRow[pivotRow];
 
         // The FTRAN regular buffer
-        if (fabs(pivotX1) > kHighsTiny) {
+        if (fabs(pivotX1) > kBeersTiny) {
           const double pivot = pivotX1 / pivotAlpha;
           // #pragma omp parallel for
-          highs::parallel::for_each(
+          beers::parallel::for_each(
               0, solver_num_row,
-              [&](HighsInt start, HighsInt end) {
-                for (HighsInt i = start; i < end; i++)
+              [&](BeersInt start, BeersInt end) {
+                for (BeersInt i = start; i < end; i++)
                   myCol[i] -= pivot * pivotArray[i];
               },
               100);
           myCol[pivotRow] = pivot;
         }
         // The FTRAN-DSE buffer
-        if (fabs(pivotX2) > kHighsTiny) {
+        if (fabs(pivotX2) > kBeersTiny) {
           const double pivot = pivotX2 / pivotAlpha;
           // #pragma omp parallel for
-          highs::parallel::for_each(
+          beers::parallel::for_each(
               0, solver_num_row,
-              [&](HighsInt start, HighsInt end) {
-                for (HighsInt i = start; i < end; i++)
+              [&](BeersInt start, BeersInt end) {
+                for (BeersInt i = start; i < end; i++)
                   myRow[i] -= pivot * pivotArray[i];
               },
               100);
@@ -696,23 +696,23 @@ void HEkkDual::majorUpdateFtranFinal() {
       }
     }
   } else {
-    for (HighsInt iFn = 0; iFn < multi_nFinish; iFn++) {
+    for (BeersInt iFn = 0; iFn < multi_nFinish; iFn++) {
       MFinish* finish = &multi_finish[iFn];
       HVector* Col = finish->col_aq;
       HVector* Row = finish->row_ep;
-      for (HighsInt jFn = 0; jFn < iFn; jFn++) {
+      for (BeersInt jFn = 0; jFn < iFn; jFn++) {
         MFinish* jFinish = &multi_finish[jFn];
-        HighsInt pivotRow = jFinish->row_out;
+        BeersInt pivotRow = jFinish->row_out;
         double pivotX1 = Col->array[pivotRow];
         // The FTRAN regular buffer
-        if (fabs(pivotX1) > kHighsTiny) {
+        if (fabs(pivotX1) > kBeersTiny) {
           pivotX1 /= jFinish->alpha_row;
           Col->saxpy(-pivotX1, jFinish->col_aq);
           Col->array[pivotRow] = pivotX1;
         }
         // The FTRAN-DSE buffer
         double pivotX2 = Row->array[pivotRow];
-        if (fabs(pivotX2) > kHighsTiny) {
+        if (fabs(pivotX2) > kBeersTiny) {
           pivotX2 /= jFinish->alpha_row;
           Row->saxpy(-pivotX2, jFinish->col_aq);
           Row->array[pivotRow] = pivotX2;
@@ -730,10 +730,10 @@ void HEkkDual::majorUpdatePrimal() {
     const double* mixArray = col_BFRT.array.data();
     double* local_work_infeasibility = dualRHS.work_infeasibility.data();
     // #pragma omp parallel for schedule(static)
-    highs::parallel::for_each(
+    beers::parallel::for_each(
         0, solver_num_row,
-        [&](HighsInt start, HighsInt end) {
-          for (HighsInt iRow = start; iRow < end; iRow++) {
+        [&](BeersInt start, BeersInt end) {
+          for (BeersInt iRow = start; iRow < end; iRow++) {
             baseValue[iRow] -= mixArray[iRow];
             const double value = baseValue[iRow];
             const double less = baseLower[iRow] - value;
@@ -751,7 +751,7 @@ void HEkkDual::majorUpdatePrimal() {
         (edge_weight_mode == EdgeWeightMode::kDevex && !new_devex_framework)) {
       // Dense update of any edge weights (except weights for pivotal rows)
       std::vector<double>& edge_weight = ekk_instance_.dual_edge_weight_;
-      for (HighsInt iFn = 0; iFn < multi_nFinish; iFn++) {
+      for (BeersInt iFn = 0; iFn < multi_nFinish; iFn++) {
         // multi_finish[iFn].EdWt has already been transformed to correspond to
         // the new basis
         const double new_pivotal_edge_weight = multi_finish[iFn].EdWt;
@@ -761,10 +761,10 @@ void HEkkDual::majorUpdatePrimal() {
           const double* dseArray = multi_finish[iFn].row_ep->array.data();
           const double Kai = -2 / multi_finish[iFn].alpha_row;
           // #pragma omp parallel for schedule(static)
-          highs::parallel::for_each(
+          beers::parallel::for_each(
               0, solver_num_row,
-              [&](HighsInt start, HighsInt end) {
-                for (HighsInt iRow = start; iRow < end; iRow++) {
+              [&](BeersInt start, BeersInt end) {
+                for (BeersInt iRow = start; iRow < end; iRow++) {
                   const double aa_iRow = colArray[iRow];
                   edge_weight[iRow] +=
                       aa_iRow * (new_pivotal_edge_weight * aa_iRow +
@@ -776,7 +776,7 @@ void HEkkDual::majorUpdatePrimal() {
               100);
         } else {
           // Update Devex weights
-          for (HighsInt iRow = 0; iRow < solver_num_row; iRow++) {
+          for (BeersInt iRow = 0; iRow < solver_num_row; iRow++) {
             const double aa_iRow = colArray[iRow];
             edge_weight[iRow] = max(
                 edge_weight[iRow], new_pivotal_edge_weight * aa_iRow * aa_iRow);
@@ -795,7 +795,7 @@ void HEkkDual::majorUpdatePrimal() {
     // on the previous updated weights not the computed pivotal weight
     // that's known. For the rows pivotal in this set of MI, the
     // weights will be over-written in the next section of code.
-    for (HighsInt iFn = 0; iFn < multi_nFinish; iFn++) {
+    for (BeersInt iFn = 0; iFn < multi_nFinish; iFn++) {
       MFinish* finish = &multi_finish[iFn];
       HVector* Col = finish->col_aq;
       const double new_pivotal_edge_weight = finish->EdWt;
@@ -816,9 +816,9 @@ void HEkkDual::majorUpdatePrimal() {
   }
 
   // Update primal value for the rows pivotal in this set of MI
-  for (HighsInt iFn = 0; iFn < multi_nFinish; iFn++) {
+  for (BeersInt iFn = 0; iFn < multi_nFinish; iFn++) {
     MFinish* finish = &multi_finish[iFn];
-    HighsInt iRow = finish->row_out;
+    BeersInt iRow = finish->row_out;
     double value = baseValue[iRow] - finish->basicBound + finish->basicValue;
     dualRHS.updatePivots(iRow, value);
   }
@@ -828,8 +828,8 @@ void HEkkDual::majorUpdatePrimal() {
       (edge_weight_mode == EdgeWeightMode::kDevex && !new_devex_framework)) {
     // Update weights for the pivots using the computed values.
     std::vector<double>& edge_weight = ekk_instance_.dual_edge_weight_;
-    for (HighsInt iFn = 0; iFn < multi_nFinish; iFn++) {
-      const HighsInt iRow = multi_finish[iFn].row_out;
+    for (BeersInt iFn = 0; iFn < multi_nFinish; iFn++) {
+      const BeersInt iRow = multi_finish[iFn].row_out;
       const double new_pivotal_edge_weight = multi_finish[iFn].EdWt;
       const double* colArray = multi_finish[iFn].col_aq->array.data();
       // The weight for this pivot is known, but weights for rows
@@ -838,8 +838,8 @@ void HEkkDual::majorUpdatePrimal() {
         // Steepest edge
         const double* dseArray = multi_finish[iFn].row_ep->array.data();
         double Kai = -2 / multi_finish[iFn].alpha_row;
-        for (HighsInt jFn = 0; jFn < iFn; jFn++) {
-          HighsInt jRow = multi_finish[jFn].row_out;
+        for (BeersInt jFn = 0; jFn < iFn; jFn++) {
+          BeersInt jRow = multi_finish[jFn].row_out;
           double value = colArray[jRow];
           edge_weight[jRow] +=
               value * (new_pivotal_edge_weight * value + Kai * dseArray[jRow]);
@@ -849,8 +849,8 @@ void HEkkDual::majorUpdatePrimal() {
         edge_weight[iRow] = new_pivotal_edge_weight;
       } else {
         // Devex
-        for (HighsInt jFn = 0; jFn < iFn; jFn++) {
-          HighsInt jRow = multi_finish[jFn].row_out;
+        for (BeersInt jFn = 0; jFn < iFn; jFn++) {
+          BeersInt jRow = multi_finish[jFn].row_out;
           const double value = colArray[jRow];
           edge_weight[jRow] =
               max(edge_weight[jRow], new_pivotal_edge_weight * value * value);
@@ -867,8 +867,8 @@ void HEkkDual::majorUpdateFactor() {
   /**
    * 9. Update the factor by CFT
    */
-  HighsInt* iRows = new HighsInt[multi_nFinish];
-  for (HighsInt iCh = 0; iCh < multi_nFinish - 1; iCh++) {
+  BeersInt* iRows = new BeersInt[multi_nFinish];
+  for (BeersInt iCh = 0; iCh < multi_nFinish - 1; iCh++) {
     multi_finish[iCh].row_ep->next = multi_finish[iCh + 1].row_ep;
     multi_finish[iCh].col_aq->next = multi_finish[iCh + 1].col_aq;
     iRows[iCh] = multi_finish[iCh].row_out;
@@ -893,7 +893,7 @@ void HEkkDual::majorUpdateFactor() {
 }
 
 void HEkkDual::majorRollback() {
-  for (HighsInt iFn = multi_nFinish - 1; iFn >= 0; iFn--) {
+  for (BeersInt iFn = multi_nFinish - 1; iFn >= 0; iFn--) {
     MFinish* finish = &multi_finish[iFn];
 
     // 1. Roll back pivot
@@ -907,7 +907,7 @@ void HEkkDual::majorRollback() {
     ekk_instance_.updateMatrix(finish->variable_out, finish->variable_in);
 
     // 3. Roll back flips
-    for (HighsInt var : finish->flipList) {
+    for (BeersInt var : finish->flipList) {
       ekk_instance_.flipBound(var);
     }
 
@@ -925,7 +925,7 @@ bool HEkkDual::checkNonUnitWeightError(std::string message) const {
   if (edge_weight_mode == EdgeWeightMode::kDantzig) {
     std::vector<double>& edge_weight = ekk_instance_.dual_edge_weight_;
     double unit_wt_error = 0;
-    for (HighsInt iRow = 0; iRow < solver_num_row; iRow++) {
+    for (BeersInt iRow = 0; iRow < solver_num_row; iRow++) {
       unit_wt_error += fabs(edge_weight[iRow] - 1.0);
     }
     error_found = unit_wt_error > 1e-4;
@@ -952,7 +952,7 @@ void HEkkDual::iterationAnalysisMinor() {
 }
 
 void HEkkDual::iterationAnalysisMajorData() {
-  HighsSimplexInfo& info = ekk_instance_.info_;
+  BeersSimplexInfo& info = ekk_instance_.info_;
   analysis->numerical_trouble = numericalTrouble;
   analysis->min_concurrency = info.min_concurrency;
   analysis->num_concurrency = info.num_concurrency;

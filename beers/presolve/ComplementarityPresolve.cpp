@@ -26,27 +26,27 @@
 #include <unordered_set>
 
 #include "../extern/pdqsort/pdqsort.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/data/env_flag.hpp"
 #include "beers/mip/SdRootAggregate.h"
-#include "io/HighsIO.h"
+#include "io/BeersIO.h"
 #include "lp_data/HConst.h"
 #include "lp_data/HStruct.h"
-#include "lp_data/HighsLpUtils.h"
-#include "lp_data/HighsSolution.h"
-#include "mip/HighsCliqueTable.h"
-#include "mip/HighsImplications.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsObjectiveFunction.h"
+#include "lp_data/BeersLpUtils.h"
+#include "lp_data/BeersSolution.h"
+#include "mip/BeersCliqueTable.h"
+#include "mip/BeersImplications.h"
+#include "mip/BeersMipSolverData.h"
+#include "mip/BeersObjectiveFunction.h"
 #include "mip/MipTimer.h"
-#include "presolve/HighsPostsolveStack.h"
+#include "presolve/BeersPostsolveStack.h"
 #include "util/HFactor.h"
-#include "util/HighsCDouble.h"
-#include "util/HighsIntegers.h"
-#include "util/HighsLinearSumBounds.h"
-#include "util/HighsMemoryAllocation.h"
-#include "util/HighsSplay.h"
-#include "util/HighsUtils.h"
+#include "util/BeersCDouble.h"
+#include "util/BeersIntegers.h"
+#include "util/BeersLinearSumBounds.h"
+#include "util/BeersMemoryAllocation.h"
+#include "util/BeersSplay.h"
+#include "util/BeersUtils.h"
 #include "beers/presolve/PresolveTiming.h"
 
 using namespace beers::mip;
@@ -87,9 +87,9 @@ namespace {
 // hard bounds before the pair rules of each tighten call.  0 restores the
 // pre-C2 one-level residual certificates exactly (and skips the scratch pass
 // entirely).  Read-once env override.
-HighsInt complFbbtRounds() {
-  static HighsInt v = [] {
-    return (HighsInt)beers::util::beers_env_integer(
+BeersInt complFbbtRounds() {
+  static BeersInt v = [] {
+    return (BeersInt)beers::util::beers_env_integer(
         "BEERS_COMPL_FBBT_ROUNDS", 2);
   }();
   return v;
@@ -160,15 +160,15 @@ void complFreeDualCounts(int64_t& ub_commits, int64_t& budget_skips,
 // the exclusion is the soundness statement; the recording block is merely
 // why it costs nothing today.
 // (rationale + measurements: docs/internal/misc.md)
-bool HPresolve::isLowerImpliedForDual(HighsInt col) const {
+bool HPresolve::isLowerImpliedForDual(BeersInt col) const {
   if (hasComplementarity() && isComplMember(col))
-    return model->col_lower_[col] == -kHighsInf;
+    return model->col_lower_[col] == -kBeersInf;
   return isLowerImplied(col);
 }
 
-bool HPresolve::isUpperImpliedForDual(HighsInt col) const {
+bool HPresolve::isUpperImpliedForDual(BeersInt col) const {
   if (hasComplementarity() && isComplMember(col))
-    return model->col_upper_[col] == kHighsInf;
+    return model->col_upper_[col] == kBeersInf;
   return isUpperImplied(col);
 }
 
@@ -179,10 +179,10 @@ bool HPresolve::capacityGuard() const {
 }
 
 bool HPresolve::capacityGuardKeepsCol(
-    const HighsPostsolveStack& postsolve_stack, HighsInt col) const {
+    const BeersPostsolveStack& postsolve_stack, BeersInt col) const {
   if (!capacityGuard()) return false;
-  const HighsInt orig = postsolve_stack.getOrigColIndex(col);
-  const HighsInt firstDual =
+  const BeersInt orig = postsolve_stack.getOrigColIndex(col);
+  const BeersInt firstDual =
       mipsolver->orig_model_->bilevel_.sd_capbound.orig_first_dual_col;
   // Only an untransformed PRIMAL column (leader or follower primal) may be
   // fixed by an objective argument: fixing it restricts primal columns only
@@ -194,18 +194,18 @@ bool HPresolve::capacityGuardKeepsCol(
          postsolve_stack.origColTransformed(orig);
 }
 
-void HPresolve::resetRowDualImpliedBoundsDerivedFromRowCols(HighsInt row) {
+void HPresolve::resetRowDualImpliedBoundsDerivedFromRowCols(BeersInt row) {
   // a row that gains a finite side loosens its dual bound from zero to
   // infinity; implied row dual bounds derived from the dual constraints of
   // the row's columns used the old dual bound and are reset
-  for (const HighsSliceNonzero& nz : getRowVector(row))
+  for (const BeersSliceNonzero& nz : getRowVector(row))
     resetRowDualImpliedBoundsDerivedFromCol(nz.index());
 }
 
 void HPresolve::flushEquationReinserts() {
   if (pendingEqReinsert.empty()) return;
-  for (HighsInt row : pendingEqReinsert) {
-    if (row < 0 || row >= (HighsInt)eqReinsertPending.size()) continue;
+  for (BeersInt row : pendingEqReinsert) {
+    if (row < 0 || row >= (BeersInt)eqReinsertPending.size()) continue;
     eqReinsertPending[row] = 0;
     // Replay the queued key, NOT the current rowsize, and do not re-test
     // isEquation/rowDeleted: those are properties of flush time, whereas the
@@ -227,20 +227,20 @@ void HPresolve::buildColPairIndex() {
   // Counting sort of the pair positions by member column: each list is
   // walked in order, so every column's positions come out ascending.  A pair
   // whose two members are the same column is listed once.
-  const HighsInt numCol = model->num_col_;
+  const BeersInt numCol = model->num_col_;
   const auto& pairs = model->bilevel_.pairs;
   const auto& rowPairs = model->bilevel_.row_pairs;
-  auto inRange = [&](HighsInt c) { return c >= 0 && c < numCol; };
+  auto inRange = [&](BeersInt c) { return c >= 0 && c < numCol; };
   colPairStart.assign(numCol + 1, 0);
   for (const auto& pr : pairs) {
     if (inRange(pr.first)) ++colPairStart[pr.first + 1];
     if (pr.second != pr.first && inRange(pr.second))
       ++colPairStart[pr.second + 1];
   }
-  for (HighsInt c = 0; c < numCol; ++c) colPairStart[c + 1] += colPairStart[c];
+  for (BeersInt c = 0; c < numCol; ++c) colPairStart[c + 1] += colPairStart[c];
   colPairIndex.resize(colPairStart[numCol]);
-  std::vector<HighsInt> next(colPairStart.begin(), colPairStart.end() - 1);
-  for (HighsInt k = 0; k < (HighsInt)pairs.size(); ++k) {
+  std::vector<BeersInt> next(colPairStart.begin(), colPairStart.end() - 1);
+  for (BeersInt k = 0; k < (BeersInt)pairs.size(); ++k) {
     const auto& pr = pairs[k];
     if (inRange(pr.first)) colPairIndex[next[pr.first]++] = k;
     if (pr.second != pr.first && inRange(pr.second))
@@ -254,10 +254,10 @@ void HPresolve::buildColPairIndex() {
 
 // The dualFixing exemption under complementarity (see there): a column that
 // is no pair member and appears in no pair row.
-bool HPresolve::complDualFixExempt(HighsInt col) const {
+bool HPresolve::complDualFixExempt(BeersInt col) const {
   if (!options->bilevel_presolve_compl_dual_fixing || isComplMember(col))
     return false;
-  for (HighsInt pos = colhead[col]; pos != -1; pos = Anext[pos])
+  for (BeersInt pos = colhead[col]; pos != -1; pos = Anext[pos])
     if (isComplRow(Arow[pos])) return false;
   return true;
 }
@@ -273,7 +273,7 @@ void HPresolve::complScratchFbbt(ComplScratchBounds& scratch) {
   // validity flag so a call that skips the pass leaves it invalid, exactly
   // like a freshly constructed instance.
   scratch.valid = false;
-  const HighsInt fbbtRounds = complFbbtRounds();
+  const BeersInt fbbtRounds = complFbbtRounds();
   if (fbbtRounds > 0 && complFbbtDried) ++complTiming.fbbtDriedSkips;
   if (fbbtRounds > 0 && !complFbbtDried) {
     // Per-call work limit: the pass visits each nonzero once per activity
@@ -300,20 +300,20 @@ void HPresolve::complScratchFbbt(ComplScratchBounds& scratch) {
 // activities are computed (the others keep whatever the arrays held), so a
 // caller passing one may read nothing but scratch.lb/ub.
 void HPresolve::complScratchFbbtRounds(ComplScratchBounds& scratch,
-                                       HighsInt rounds,
-                                       const std::vector<HighsInt>* rows) {
+                                       BeersInt rounds,
+                                       const std::vector<BeersInt>* rows) {
   scratch.lb = model->col_lower_;
   scratch.ub = model->col_upper_;
   scratch.actLo.resize(model->num_row_);
   scratch.actHi.resize(model->num_row_);
   scratch.nInfLo.resize(model->num_row_);
   scratch.nInfHi.resize(model->num_row_);
-  const HighsInt numIter =
-      rows ? static_cast<HighsInt>(rows->size()) : model->num_row_;
+  const BeersInt numIter =
+      rows ? static_cast<BeersInt>(rows->size()) : model->num_row_;
 
   auto computeScratchActivities = [&]() {
-    for (HighsInt it = 0; it < numIter; ++it) {
-      const HighsInt row = rows ? (*rows)[it] : it;
+    for (BeersInt it = 0; it < numIter; ++it) {
+      const BeersInt row = rows ? (*rows)[it] : it;
       if (rowDeleted[row]) {
         // Keep deleted-row entries at the values a freshly resized
         // vector would hold (the arrays are reused across calls).
@@ -324,26 +324,26 @@ void HPresolve::complScratchFbbtRounds(ComplScratchBounds& scratch,
         continue;
       }
       double lo = 0.0, hi = 0.0;
-      HighsInt nInfLo = 0, nInfHi = 0;
-      for (const HighsSliceNonzero& nz : getRowVector(row)) {
+      BeersInt nInfLo = 0, nInfHi = 0;
+      for (const BeersSliceNonzero& nz : getRowVector(row)) {
         const double val = nz.value();
         const double lb = scratch.lb[nz.index()];
         const double ub = scratch.ub[nz.index()];
         if (val > 0) {
-          if (ub == kHighsInf)
+          if (ub == kBeersInf)
             ++nInfHi;
           else
             hi += val * ub;
-          if (lb == -kHighsInf)
+          if (lb == -kBeersInf)
             ++nInfLo;
           else
             lo += val * lb;
         } else {
-          if (lb == -kHighsInf)
+          if (lb == -kBeersInf)
             ++nInfHi;
           else
             hi += val * lb;
-          if (ub == kHighsInf)
+          if (ub == kBeersInf)
             ++nInfLo;
           else
             lo += val * ub;
@@ -356,16 +356,16 @@ void HPresolve::complScratchFbbtRounds(ComplScratchBounds& scratch,
     }
   };
 
-  for (HighsInt round = 0; round < rounds; ++round) {
+  for (BeersInt round = 0; round < rounds; ++round) {
     computeScratchActivities();
-    for (HighsInt it = 0; it < numIter; ++it) {
-      const HighsInt row = rows ? (*rows)[it] : it;
+    for (BeersInt it = 0; it < numIter; ++it) {
+      const BeersInt row = rows ? (*rows)[it] : it;
       if (rowDeleted[row]) continue;
       const double rl = model->row_lower_[row];
       const double ru = model->row_upper_[row];
-      if (rl == -kHighsInf && ru == kHighsInf) continue;
-      for (const HighsSliceNonzero& nz : getRowVector(row)) {
-        const HighsInt col = nz.index();
+      if (rl == -kBeersInf && ru == kBeersInf) continue;
+      for (const BeersSliceNonzero& nz : getRowVector(row)) {
+        const BeersInt col = nz.index();
         const double val = nz.value();
         // The column's own contribution to each activity side, from its
         // CURRENT scratch bounds.  The stored activities are from the
@@ -377,14 +377,14 @@ void HPresolve::complScratchFbbtRounds(ComplScratchBounds& scratch,
         double cHi, cLo;
         bool cHiInf, cLoInf;
         if (val > 0) {
-          cHiInf = scratch.ub[col] == kHighsInf;
+          cHiInf = scratch.ub[col] == kBeersInf;
           cHi = cHiInf ? 0.0 : val * scratch.ub[col];
-          cLoInf = scratch.lb[col] == -kHighsInf;
+          cLoInf = scratch.lb[col] == -kBeersInf;
           cLo = cLoInf ? 0.0 : val * scratch.lb[col];
         } else {
-          cHiInf = scratch.lb[col] == -kHighsInf;
+          cHiInf = scratch.lb[col] == -kBeersInf;
           cHi = cHiInf ? 0.0 : val * scratch.lb[col];
-          cLoInf = scratch.ub[col] == kHighsInf;
+          cLoInf = scratch.ub[col] == kBeersInf;
           cLo = cLoInf ? 0.0 : val * scratch.ub[col];
         }
         // Residual activity of the OTHER columns: finite only when no
@@ -393,36 +393,36 @@ void HPresolve::complScratchFbbtRounds(ComplScratchBounds& scratch,
                                   ? scratch.actHi[row] - cHi
                               : (scratch.nInfHi[row] == 1 && cHiInf)
                                   ? scratch.actHi[row]
-                                  : kHighsInf;
+                                  : kBeersInf;
         const double resMin = scratch.nInfLo[row] == 0
                                   ? scratch.actLo[row] - cLo
                               : (scratch.nInfLo[row] == 1 && cLoInf)
                                   ? scratch.actLo[row]
-                                  : -kHighsInf;
-        if (ru != kHighsInf && resMin != -kHighsInf) {
+                                  : -kBeersInf;
+        if (ru != kBeersInf && resMin != -kBeersInf) {
           const double bound = (ru - resMin) / val;
           if (val > 0) {
             double newUb = bound;
-            if (model->integrality_[col] != HighsVarType::kContinuous)
+            if (model->integrality_[col] != BeersVarType::kContinuous)
               newUb = std::floor(newUb + primal_feastol);
             scratch.ub[col] = std::min(scratch.ub[col], newUb);
           } else {
             double newLb = bound;
-            if (model->integrality_[col] != HighsVarType::kContinuous)
+            if (model->integrality_[col] != BeersVarType::kContinuous)
               newLb = std::ceil(newLb - primal_feastol);
             scratch.lb[col] = std::max(scratch.lb[col], newLb);
           }
         }
-        if (rl != -kHighsInf && resMax != kHighsInf) {
+        if (rl != -kBeersInf && resMax != kBeersInf) {
           const double bound = (rl - resMax) / val;
           if (val > 0) {
             double newLb = bound;
-            if (model->integrality_[col] != HighsVarType::kContinuous)
+            if (model->integrality_[col] != BeersVarType::kContinuous)
               newLb = std::ceil(newLb - primal_feastol);
             scratch.lb[col] = std::max(scratch.lb[col], newLb);
           } else {
             double newUb = bound;
-            if (model->integrality_[col] != HighsVarType::kContinuous)
+            if (model->integrality_[col] != BeersVarType::kContinuous)
               newUb = std::floor(newUb + primal_feastol);
             scratch.ub[col] = std::min(scratch.ub[col], newUb);
           }
@@ -440,7 +440,7 @@ void HPresolve::complScratchFbbtRounds(ComplScratchBounds& scratch,
   computeScratchActivities();
 }
 
-void HPresolve::pinRowActive(HighsInt row, double bound_val, bool at_upper) {
+void HPresolve::pinRowActive(BeersInt row, double bound_val, bool at_upper) {
   if (at_upper)
     model->row_lower_[row] = bound_val;
   else
@@ -448,8 +448,8 @@ void HPresolve::pinRowActive(HighsInt row, double bound_val, bool at_upper) {
   // the row is an equality now: drop the inequality's dual sign claim
   // (freeing both sides is always sound; the claim would be invalid
   // when the pin comes from the complementarity certificate)
-  changeRowDualLower(row, -kHighsInf);
-  changeRowDualUpper(row, kHighsInf);
+  changeRowDualLower(row, -kBeersInf);
+  changeRowDualUpper(row, kBeersInf);
   markChangedRow(row);
   // a newly created equation must enter the equation set
   // (reinsertEquation only handles rows that are already in it)
@@ -458,7 +458,7 @@ void HPresolve::pinRowActive(HighsInt row, double bound_val, bool at_upper) {
 }
 
 // Live row scale (max abs coefficient of the row's CURRENT nonzero set),
-// needed to margin the certificates the same way HighsDomain::
+// needed to margin the certificates the same way BeersDomain::
 // propagateComplementarity margins its node-level row-pair certificates
 // (docs/propagation_hardening.md item 1).  Recomputed here because presolve
 // rewrites rows as it runs.  Caching per row (in the caller-owned
@@ -468,14 +468,14 @@ void HPresolve::pinRowActive(HighsInt row, double bound_val, bool at_upper) {
 // before this helper is consulted.  Returns the margin
 // eps * max(1, 10 * row_scale).
 double HPresolve::complCertMargin(
-    HighsInt row, std::unordered_map<HighsInt, double>& rowScaleCache) const {
+    BeersInt row, std::unordered_map<BeersInt, double>& rowScaleCache) const {
   double scale;
   auto it = rowScaleCache.find(row);
   if (it != rowScaleCache.end()) {
     scale = it->second;
   } else {
     double maxabsval = 0.0;
-    for (const HighsSliceNonzero& nz : getRowVector(row))
+    for (const BeersSliceNonzero& nz : getRowVector(row))
       maxabsval = std::max(maxabsval, std::abs(nz.value()));
     scale = std::max(1.0, maxabsval);
     rowScaleCache.emplace(row, scale);
@@ -504,8 +504,8 @@ double HPresolve::complCertMargin(
 // nothing else -- it would delete the dominant rule, not harden it.
 // (measured amplification: docs/propagation_hardening.md)
 void HPresolve::complFreshImpliedBounds(
-    HighsInt col, const ComplScratchBounds& scratch,
-    std::unordered_map<HighsInt, double>& rowScaleCache, double& lb,
+    BeersInt col, const ComplScratchBounds& scratch,
+    std::unordered_map<BeersInt, double>& rowScaleCache, double& lb,
     double& ub, double& lbHard, double& ubHard) {
   lb = model->col_lower_[col];
   ub = model->col_upper_[col];
@@ -515,8 +515,8 @@ void HPresolve::complFreshImpliedBounds(
   }
   lbHard = model->col_lower_[col];
   ubHard = model->col_upper_[col];
-  for (HighsInt pos = colhead[col]; pos != -1; pos = Anext[pos]) {
-    const HighsInt row = Arow[pos];
+  for (BeersInt pos = colhead[col]; pos != -1; pos = Anext[pos]) {
+    const BeersInt row = Arow[pos];
     const double val = Avalue[pos];
     if (rowDeleted[row]) continue;
     const double rowLower = model->row_lower_[row];
@@ -531,38 +531,38 @@ void HPresolve::complFreshImpliedBounds(
     // activity.
     const double margin = complCertMargin(row, rowScaleCache) / std::fabs(val);
     if (val > 0) {
-      if (rowLower != -kHighsInf) {
+      if (rowLower != -kBeersInf) {
         const double resMax =
             impliedRowBounds.getResidualSumUpperOrig(row, col, val);
-        if (resMax < kHighsInf) {
+        if (resMax < kBeersInf) {
           const double cand = (rowLower - resMax) / val - margin;
           lb = std::max(lb, cand);
           lbHard = std::max(lbHard, cand);
         }
       }
-      if (rowUpper != kHighsInf) {
+      if (rowUpper != kBeersInf) {
         const double resMin =
             impliedRowBounds.getResidualSumLowerOrig(row, col, val);
-        if (resMin > -kHighsInf) {
+        if (resMin > -kBeersInf) {
           const double cand = (rowUpper - resMin) / val + margin;
           ub = std::min(ub, cand);
           ubHard = std::min(ubHard, cand);
         }
       }
     } else {
-      if (rowUpper != kHighsInf) {
+      if (rowUpper != kBeersInf) {
         const double resMin =
             impliedRowBounds.getResidualSumLowerOrig(row, col, val);
-        if (resMin > -kHighsInf) {
+        if (resMin > -kBeersInf) {
           const double cand = (rowUpper - resMin) / val - margin;
           lb = std::max(lb, cand);
           lbHard = std::max(lbHard, cand);
         }
       }
-      if (rowLower != -kHighsInf) {
+      if (rowLower != -kBeersInf) {
         const double resMax =
             impliedRowBounds.getResidualSumUpperOrig(row, col, val);
-        if (resMax < kHighsInf) {
+        if (resMax < kBeersInf) {
           const double cand = (rowLower - resMax) / val + margin;
           ub = std::min(ub, cand);
           ubHard = std::min(ubHard, cand);
@@ -654,35 +654,35 @@ static bool complPrescanLog() {
 // each committed bound is a valid inequality there; the annotation only
 // selects which ones to keep.
 HPresolve::Result HPresolve::complFreeDualUbPass(
-    HighsPostsolveStack& postsolve_stack) {
+    BeersPostsolveStack& postsolve_stack) {
   // Part of the complementarity tightening (bilevel_presolve_compl_tightening).
   if (!options->bilevel_presolve_compl_tightening) return Result::kOk;
   if (complFreeDualOrig_.empty()) return Result::kOk;
   if (model->bilevel_.pairs.empty() && model->bilevel_.row_pairs.empty())
     return Result::kOk;
-  const HighsInt rounds = complFbbtRounds();
+  const BeersInt rounds = complFbbtRounds();
   if (rounds <= 0) return Result::kOk;
   const double t0 = complTiming.now();
-  const HighsInt numOrig = static_cast<HighsInt>(complFreeDualOrig_.size());
+  const BeersInt numOrig = static_cast<BeersInt>(complFreeDualOrig_.size());
 
   // Live annotated columns, mapped through the cumulative postsolve stack
   // (valid in every presolve round, restarts included).
-  std::vector<HighsInt> cols;
-  for (HighsInt col = 0; col < model->num_col_; ++col) {
+  std::vector<BeersInt> cols;
+  for (BeersInt col = 0; col < model->num_col_; ++col) {
     if (colDeleted[col] || isComplMember(col)) continue;
-    const HighsInt oc = postsolve_stack.getOrigColIndex(col);
+    const BeersInt oc = postsolve_stack.getOrigColIndex(col);
     if (oc >= 0 && oc < numOrig && complFreeDualOrig_[oc]) cols.push_back(col);
   }
   if (cols.empty()) return Result::kOk;
 
   // Scope: every row an annotated column appears in, in index order.
   std::vector<uint8_t> inScope(model->num_row_, 0);
-  for (const HighsInt col : cols)
-    for (const HighsSliceNonzero& nz : getColumnVector(col))
+  for (const BeersInt col : cols)
+    for (const BeersSliceNonzero& nz : getColumnVector(col))
       inScope[nz.index()] = 1;
-  std::vector<HighsInt> rows;
+  std::vector<BeersInt> rows;
   double scopedNnz = 0.0;
-  for (HighsInt row = 0; row < model->num_row_; ++row)
+  for (BeersInt row = 0; row < model->num_row_; ++row)
     if (inScope[row] && !rowDeleted[row]) {
       rows.push_back(row);
       scopedNnz += rowsize[row];
@@ -696,10 +696,10 @@ HPresolve::Result HPresolve::complFreeDualUbPass(
   ComplScratchBounds scratch;
   complScratchFbbtRounds(scratch, rounds, &rows);
 
-  HighsInt committed = 0;
-  for (const HighsInt col : cols) {
+  BeersInt committed = 0;
+  for (const BeersInt col : cols) {
     const double s = scratch.ub[col];
-    if (!(s < kHighsInf) || s > kComplMemberUbCap) continue;
+    if (!(s < kBeersInf) || s > kComplMemberUbCap) continue;
     const double newUb = std::max(s, model->col_lower_[col]);
     if (!(newUb < model->col_upper_[col])) continue;
     HPRESOLVE_CHECKED_CALL(changeColUpper(col, newUb));
@@ -720,12 +720,12 @@ HPresolve::Result HPresolve::complInfeasiblePrescan() {
   // unmargined floor is a documented open gap (see complFreshImpliedBounds).
   ComplScratchBounds noScratch;
   noScratch.valid = false;
-  std::unordered_map<HighsInt, double> rowScaleCache;
+  std::unordered_map<BeersInt, double> rowScaleCache;
   double lb_l, ub_l, lbHard_l, ubHard_l;
   double lb_s, ub_s, lbHard_s, ubHard_s;
 
   for (const auto& pair : model->bilevel_.pairs) {
-    const HighsInt s_col = pair.first, lam_col = pair.second;
+    const BeersInt s_col = pair.first, lam_col = pair.second;
     if (s_col < 0 || s_col >= model->num_col_) continue;
     if (lam_col < 0 || lam_col >= model->num_col_) continue;
     if (colDeleted[s_col] || colDeleted[lam_col]) continue;
@@ -751,14 +751,14 @@ HPresolve::Result HPresolve::complInfeasiblePrescan() {
   }
 
   for (const auto& pair : model->bilevel_.row_pairs) {
-    const HighsInt row = pair.first, lam_col = pair.second;
+    const BeersInt row = pair.first, lam_col = pair.second;
     if (row < 0 || row >= model->num_row_) continue;
     if (lam_col < 0 || lam_col >= model->num_col_) continue;
     if (rowDeleted[row] || colDeleted[lam_col]) continue;
     if (model->col_upper_[lam_col] <= eps) continue;  // already resolved
     const double bv =
         pair.at_upper ? model->row_upper_[row] : model->row_lower_[row];
-    if (bv <= -kHighsInf || bv >= kHighsInf) continue;
+    if (bv <= -kBeersInf || bv >= kBeersInf) continue;
     complFreshImpliedBounds(lam_col, noScratch, rowScaleCache, lb_l, ub_l,
                             lbHard_l, ubHard_l);
     if (!(lb_l > eps)) continue;
@@ -783,7 +783,7 @@ HPresolve::Result HPresolve::complInfeasiblePrescan() {
 }
 
 HPresolve::Result HPresolve::complementarityBoundTighten(
-    HighsPostsolveStack& postsolve_stack) {
+    BeersPostsolveStack& postsolve_stack) {
   // Accumulate this call's wall time on every return path.
   struct ComplTimeGuard {
     std::chrono::steady_clock::time_point t0 =
@@ -873,13 +873,13 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
   //   * a commit counts as progress (fastPresolveLoop re-enters, scratch
   //     is recomputed over the tighter box) unless it only shaves dust, and
   //     it keeps the dry-out latch open -- a pass that commits paid.
-  HighsInt memberUbCommitted = 0;
+  BeersInt memberUbCommitted = 0;
   bool memberUbProgress = false;
   if (scratch.valid) {
-    auto commitMemberUb = [&](HighsInt col) -> Result {
+    auto commitMemberUb = [&](BeersInt col) -> Result {
       if (col < 0 || colDeleted[col]) return Result::kOk;
       const double s = scratch.ub[col];
-      if (!(s < kHighsInf) || s > kComplMemberUbCap) return Result::kOk;
+      if (!(s < kBeersInf) || s > kComplMemberUbCap) return Result::kOk;
       if (s <= eps) return Result::kOk;
       // Never below the column's own lower bound (scratch dust on a
       // sign-constrained dual reads as "pinned at its lb").
@@ -888,17 +888,17 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
       if (!(newUb < ub)) return Result::kOk;
       HPRESOLVE_CHECKED_CALL(changeColUpper(col, newUb));
       ++memberUbCommitted;
-      if (ub >= kHighsInf ||
+      if (ub >= kBeersInf ||
           ub - newUb > kComplMemberUbProgressTol * (1.0 + std::fabs(ub)))
         memberUbProgress = true;
       return Result::kOk;
     };
     // Would commitMemberUb tighten `col`?  (Counts the commits the
     // resolved-primal-side skip suppresses; diagnostic only.)
-    auto wouldCommit = [&](HighsInt col) {
+    auto wouldCommit = [&](BeersInt col) {
       if (col < 0 || colDeleted[col]) return false;
       const double s = scratch.ub[col];
-      if (!(s < kHighsInf) || s > kComplMemberUbCap || s <= eps) return false;
+      if (!(s < kBeersInf) || s > kComplMemberUbCap || s <= eps) return false;
       return std::max(s, model->col_lower_[col]) < model->col_upper_[col];
     };
     for (const auto& pair : model->bilevel_.pairs) {
@@ -909,13 +909,13 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
       HPRESOLVE_CHECKED_CALL(commitMemberUb(pair.second));
     }
     for (const auto& rpair : model->bilevel_.row_pairs) {
-      const HighsInt row = rpair.first;
+      const BeersInt row = rpair.first;
       bool resolved = row < 0 || rowDeleted[row];
       if (!resolved) {
         // row pinned ACTIVE at the pair's reference side
         const double bv = rpair.at_upper ? model->row_upper_[row]
                                          : model->row_lower_[row];
-        resolved = bv > -kHighsInf && bv < kHighsInf &&
+        resolved = bv > -kBeersInf && bv < kBeersInf &&
                    (rpair.at_upper
                         ? model->row_lower_[row] >= bv - primal_feastol
                         : model->row_upper_[row] <= bv + primal_feastol);
@@ -932,17 +932,17 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
 
   // Scratch activity bounds of a row (whole-row versions for the row-pair
   // tests): finite only when the pass ran and no contributor is infinite.
-  auto scratchRowActLo = [&](HighsInt row) {
+  auto scratchRowActLo = [&](BeersInt row) {
     return scratch.valid && scratch.nInfLo[row] == 0 ? scratch.actLo[row]
-                                                     : -kHighsInf;
+                                                     : -kBeersInf;
   };
-  auto scratchRowActHi = [&](HighsInt row) {
+  auto scratchRowActHi = [&](BeersInt row) {
     return scratch.valid && scratch.nInfHi[row] == 0 ? scratch.actHi[row]
-                                                     : kHighsInf;
+                                                     : kBeersInf;
   };
 
   // Per-fixing evidence log (BEERS_COMPL_FBBT_LOG), original model indices.
-  auto logFix = [&](const char* rule, HighsInt col, HighsInt row = -1) {
+  auto logFix = [&](const char* rule, BeersInt col, BeersInt row = -1) {
     if (!complFbbtLog()) return;
     fprintf(stderr, "[compl-tighten] rule=%s origCol=%d origRow=%d\n", rule,
             col >= 0 ? (int)postsolve_stack.getOrigColIndex(col) : -1,
@@ -960,14 +960,14 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
   // see its definition for the live-row-scale rationale and why per-call
   // caching is safe.  Member storage, cleared here so each call still starts
   // from an empty cache (the per-call safety argument is unchanged).
-  std::unordered_map<HighsInt, double>& rowScaleCache = complRowScaleCache_;
+  std::unordered_map<BeersInt, double>& rowScaleCache = complRowScaleCache_;
   rowScaleCache.clear();
 
   // Fresh implied bounds of a column (complFreshImpliedBounds carries the
   // full soundness contract, including the deliberately unmargined scratch
   // floor): lb/ub see the scratch bounds, lbHard/ubHard carry the
   // scratch-free (pre-C2) certificate for the dry-out latch attribution.
-  auto freshImpliedBounds = [&](HighsInt col, double& lb, double& ub,
+  auto freshImpliedBounds = [&](BeersInt col, double& lb, double& ub,
                                 double& lbHard, double& ubHard) {
     complFreshImpliedBounds(col, scratch, rowScaleCache, lb, ub, lbHard,
                             ubHard);
@@ -983,7 +983,7 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
     ++complTiming.tightenRounds;
 
     for (const auto& pair : model->bilevel_.pairs) {
-      const HighsInt s_col = pair.first, lam_col = pair.second;
+      const BeersInt s_col = pair.first, lam_col = pair.second;
       // Skip pairs already resolved or with an eliminated member
       if (colDeleted[s_col] || colDeleted[lam_col]) continue;
       if (model->col_upper_[lam_col] <= eps) continue;
@@ -1063,8 +1063,8 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
     // shifts, scaling -- and every rewrite moves bound and activity
     // consistently; see ComplementarityRowPair).
     for (const auto& pair : model->bilevel_.row_pairs) {
-      const HighsInt row = pair.first;
-      const HighsInt lam_col = pair.second;
+      const BeersInt row = pair.first;
+      const BeersInt lam_col = pair.second;
       if (rowDeleted[row] || colDeleted[lam_col]) continue;
       if (model->col_upper_[lam_col] <= eps) continue;  // resolved
       const double bv = pair.at_upper ? model->row_upper_[row]
@@ -1072,7 +1072,7 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
       // Validation only: the reference side must have stayed finite (member
       // rows are only rewritten by affine-consistent transforms, which
       // preserve finiteness).
-      if (bv <= -kHighsInf || bv >= kHighsInf) continue;
+      if (bv <= -kBeersInf || bv >= kBeersInf) continue;
       // Resolved when the row is pinned active AT THIS PAIR'S side (its far
       // bound has reached bv): the residual is then identically zero and the
       // pair holds for any dual.  For a one-sided row this is exactly
@@ -1177,7 +1177,7 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
         ++numFixed;
       }
     }
-    complTightenProgress += (HighsInt)numFixed;
+    complTightenProgress += (BeersInt)numFixed;
   } while (numFixed > 0);
 
   // Dry-out: a scratch pass whose certificates fired nothing the one-level
@@ -1194,7 +1194,7 @@ HPresolve::Result HPresolve::complementarityBoundTighten(
 }
 
 HPresolve::Result HPresolve::complementarityReleaseTail(
-    HighsPostsolveStack& postsolve_stack) {
+    BeersPostsolveStack& postsolve_stack) {
   // bilevel_presolve_compl_redundancy (default ON): vacuous-dual redundancy release.
   // Runs after the resolution fixpoint (its certificates only get stronger
   // as bounds commit) and before the release sweep, which then drops the
@@ -1206,7 +1206,7 @@ HPresolve::Result HPresolve::complementarityReleaseTail(
     size_t redundancyFixed = 0;
     HPRESOLVE_CHECKED_CALL(
         complRedundancyRelease(postsolve_stack, redundancyFixed));
-    complTightenProgress += (HighsInt)redundancyFixed;
+    complTightenProgress += (BeersInt)redundancyFixed;
     complTiming.redundancyReleases += (int64_t)redundancyFixed;
   }
 
@@ -1217,7 +1217,7 @@ HPresolve::Result HPresolve::complementarityReleaseTail(
                              model->bilevel_.row_pairs.size();
   HPRESOLVE_CHECKED_CALL(releaseResolvedComplementarityPairs());
   complTightenProgress +=
-      (HighsInt)(pairsBefore - model->bilevel_.pairs.size() -
+      (BeersInt)(pairsBefore - model->bilevel_.pairs.size() -
                  model->bilevel_.row_pairs.size());
   if (complTimingEnabled)
     complTiming.release += complTiming.now() - timeRelease;
@@ -1301,7 +1301,7 @@ HPresolve::Result HPresolve::complementarityReleaseTail(
 // every pair -- the mapping preserves the complementarity-feasible set's
 // optimal value by construction.
 HPresolve::Result HPresolve::complRedundancyRelease(
-    HighsPostsolveStack& postsolve_stack, size_t& numFixed) {
+    BeersPostsolveStack& postsolve_stack, size_t& numFixed) {
   if (!options->bilevel_presolve_compl_redundancy) return Result::kOk;
   // Off under the capacity guard (see capacityGuard()): the release keeps
   // SOME optimal point, and nothing shows that it keeps one at which the
@@ -1313,19 +1313,19 @@ HPresolve::Result HPresolve::complRedundancyRelease(
   if (capacityGuard()) return Result::kOk;
   ++complTiming.redundancyCalls;
   const double eps = primal_feastol;
-  const double inf = kHighsInf;
+  const double inf = kBeersInf;
 
   // Work caps: the certificate only pays on small dual columns; anything
   // bigger is skipped rather than half-checked.
-  const HighsInt kMaxLamCol = 32;   // lambda / helper column length
-  const HighsInt kMaxRowLen = 64;   // absorbed / twin / helper-scan row length
+  const BeersInt kMaxLamCol = 32;   // lambda / helper column length
+  const BeersInt kMaxRowLen = 64;   // absorbed / twin / helper-scan row length
   const int kMaxHelpers = 4;        // helper candidates tried per lambda
 
   // lambda must be the dual (second) side of exactly one pair and never a
   // primal (first) side.  Dense per-column counts: the hash containers this
   // replaces were rebuilt from scratch on every pass, i.e. O(#pairs) hash
   // inserts per fastPresolveLoop iteration.
-  std::vector<HighsInt>& secondCount = complC5SecondCount_;
+  std::vector<BeersInt>& secondCount = complC5SecondCount_;
   std::vector<uint8_t>& firstCols = complC5IsFirst_;
   secondCount.assign(model->num_col_, 0);
   firstCols.assign(model->num_col_, 0);
@@ -1334,8 +1334,8 @@ HPresolve::Result HPresolve::complRedundancyRelease(
   // index would be a silent heap write here (the unordered_map/set this
   // replaced merely stored a garbage key).  The codebase does not assume
   // pair indices are in range -- do not assume it here either.
-  const HighsInt nCol = model->num_col_;
-  auto validCol = [nCol](HighsInt c) { return c >= 0 && c < nCol; };
+  const BeersInt nCol = model->num_col_;
+  auto validCol = [nCol](BeersInt c) { return c >= 0 && c < nCol; };
   for (const auto& pair : model->bilevel_.pairs) {
     if (validCol(pair.second)) ++secondCount[pair.second];
     if (validCol(pair.first)) firstCols[pair.first] = 1;
@@ -1355,9 +1355,9 @@ HPresolve::Result HPresolve::complRedundancyRelease(
     complC5DirtyCols_.clear();
     complC5RowTouch_.assign(model->num_row_, complC5PassCounter_);
   }
-  for (const HighsInt c : complC5DirtyCols_) {
+  for (const BeersInt c : complC5DirtyCols_) {
     complC5ColDirty_[c] = 0;
-    for (HighsInt pos = colhead[c]; pos != -1; pos = Anext[pos])
+    for (BeersInt pos = colhead[c]; pos != -1; pos = Anext[pos])
       complC5RowTouch_[Arow[pos]] = complC5PassCounter_;
   }
   complC5DirtyCols_.clear();
@@ -1374,7 +1374,7 @@ HPresolve::Result HPresolve::complRedundancyRelease(
     std::memcpy(&u, &d, sizeof(u));
     return hashMix(h, u);
   };
-  auto levelOneHash = [&](HighsInt lam) {
+  auto levelOneHash = [&](BeersInt lam) {
     uint64_t h = 0xcbf29ce484222325ULL;
     h = hashDbl(h, model->col_lower_[lam]);
     h = hashDbl(h, model->col_upper_[lam]);
@@ -1386,8 +1386,8 @@ HPresolve::Result HPresolve::complRedundancyRelease(
     h = hashMix(h, static_cast<uint64_t>(colsize[lam]));
     h = hashMix(h, static_cast<uint64_t>(secondCount[lam]));
     h = hashMix(h, static_cast<uint64_t>(firstCols[lam]));
-    for (HighsInt pos = colhead[lam]; pos != -1; pos = Anext[pos]) {
-      const HighsInt row = Arow[pos];
+    for (BeersInt pos = colhead[lam]; pos != -1; pos = Anext[pos]) {
+      const BeersInt row = Arow[pos];
       h = hashMix(h, static_cast<uint64_t>(row));
       h = hashDbl(h, Avalue[pos]);
       h = hashMix(h, static_cast<uint64_t>(rowDeleted[row] ? 1 : 0));
@@ -1399,16 +1399,16 @@ HPresolve::Result HPresolve::complRedundancyRelease(
     return h;
   };
 
-  std::unordered_map<HighsInt, double>& rowScaleCache = complRowScaleCache_;
+  std::unordered_map<BeersInt, double>& rowScaleCache = complRowScaleCache_;
 
-  auto isContinuous = [&](HighsInt col) {
+  auto isContinuous = [&](BeersInt col) {
     return model->integrality_.empty() ||
-           model->integrality_[col] == HighsVarType::kContinuous;
+           model->integrality_[col] == BeersVarType::kContinuous;
   };
 
   // One-sided-inequality normalization to <=-form.  Returns false for
   // equality/ranged rows.  sgn = +1 keeps the row, -1 negates it.
-  auto normalizeIneq = [&](HighsInt row, double& sgn, double& rhs) {
+  auto normalizeIneq = [&](BeersInt row, double& sgn, double& rhs) {
     const double rl = model->row_lower_[row];
     const double ru = model->row_upper_[row];
     const bool hasLo = rl != -inf, hasUp = ru != inf;
@@ -1426,12 +1426,12 @@ HPresolve::Result HPresolve::complRedundancyRelease(
   // Absorber test for an equality row (rl == ru finite): some cost-0
   // continuous non-member column singleton w != lam whose forced value is
   // interval-contained in its bounds (margin complCertMargin/|a_w|).
-  auto rowAbsorbable = [&](HighsInt row, HighsInt lam) {
+  auto rowAbsorbable = [&](BeersInt row, BeersInt lam) {
     const double rl = model->row_lower_[row];
     if (rl != model->row_upper_[row] || rl == -inf || rl == inf) return false;
     if (rowsize[row] > kMaxRowLen) return false;
-    for (const HighsSliceNonzero& nz : getRowVector(row)) {
-      const HighsInt w = nz.index();
+    for (const BeersSliceNonzero& nz : getRowVector(row)) {
+      const BeersInt w = nz.index();
       if (w == lam) continue;
       if (colsize[w] != 1) continue;
       if (isComplMember(w)) continue;
@@ -1463,7 +1463,7 @@ HPresolve::Result HPresolve::complRedundancyRelease(
   // and cost four heap allocations per certificate try (millions per pass on
   // pair-dense models).
   struct IneqRow {
-    HighsInt row;
+    BeersInt row;
     double sgn;    // normalization to <=-form
     double rhs;    // normalized rhs
     double aLam;   // normalized lambda coefficient
@@ -1472,17 +1472,17 @@ HPresolve::Result HPresolve::complRedundancyRelease(
   std::vector<IneqRow> ineq;
   std::vector<const IneqRow*> kept;
   std::vector<const IneqRow*> blocked;
-  std::vector<HighsInt> helpers;
+  std::vector<BeersInt> helpers;
 
   // The certificate proper: pure (reads only, commits nothing), so its
   // verdict is a function of the inputs the memo tracks.  `memoizable` is
   // cleared as soon as the evaluation reaches the helper arm, which reads
   // rows outside lambda's own neighbourhood.
-  auto certify = [&](HighsInt lam, bool& memoizable) -> bool {
+  auto certify = [&](BeersInt lam, bool& memoizable) -> bool {
     // Classify lambda's rows.
     ineq.clear();
-    for (HighsInt pos = colhead[lam]; pos != -1; pos = Anext[pos]) {
-      const HighsInt row = Arow[pos];
+    for (BeersInt pos = colhead[lam]; pos != -1; pos = Anext[pos]) {
+      const BeersInt row = Arow[pos];
       if (rowDeleted[row]) continue;
       if (model->row_lower_[row] == -inf && model->row_upper_[row] == inf)
         continue;  // free row constrains nothing
@@ -1506,10 +1506,10 @@ HPresolve::Result HPresolve::complRedundancyRelease(
       // identical normalized coefficients on every column except lam
       if (rowsize[kept.row] != rowsize[cand.row]) return false;
       if (rowsize[cand.row] > kMaxRowLen) return false;
-      for (const HighsSliceNonzero& nz : getRowVector(cand.row)) {
-        const HighsInt c = nz.index();
+      for (const BeersSliceNonzero& nz : getRowVector(cand.row)) {
+        const BeersInt c = nz.index();
         if (c == lam) continue;
-        const HighsInt kpos = findNonzero(kept.row, c);
+        const BeersInt kpos = findNonzero(kept.row, c);
         if (kpos == -1) return false;
         if (kept.sgn * Avalue[kpos] != cand.sgn * nz.value()) return false;
       }
@@ -1543,10 +1543,10 @@ HPresolve::Result HPresolve::complRedundancyRelease(
       // inequalities.
       helpers.clear();
       for (size_t bi = 0; bi < blocked.size() && bi < 2; ++bi) {
-        const HighsInt brow = blocked[bi]->row;
+        const BeersInt brow = blocked[bi]->row;
         if (rowsize[brow] > kMaxRowLen) continue;
-        for (const HighsSliceNonzero& nz : getRowVector(brow)) {
-          const HighsInt h = nz.index();
+        for (const BeersSliceNonzero& nz : getRowVector(brow)) {
+          const BeersInt h = nz.index();
           if ((int)helpers.size() >= kMaxHelpers) break;
           if (h == lam || isComplMember(h)) continue;
           if (model->col_cost_[h] != 0.0) continue;
@@ -1560,7 +1560,7 @@ HPresolve::Result HPresolve::complRedundancyRelease(
         }
       }
 
-      for (const HighsInt h : helpers) {
+      for (const BeersInt h : helpers) {
         // From here the certificate reads the helper's OWN rows, which are
         // not in lambda's tracked neighbourhood: the verdict must not be
         // memoized.
@@ -1568,8 +1568,8 @@ HPresolve::Result HPresolve::complRedundancyRelease(
         // z's own rows must all be one-sided non-member inequalities (an
         // equality containing the free z can never absorb it).
         bool hOk = true;
-        for (HighsInt pos = colhead[h]; pos != -1 && hOk; pos = Anext[pos]) {
-          const HighsInt row = Arow[pos];
+        for (BeersInt pos = colhead[h]; pos != -1 && hOk; pos = Anext[pos]) {
+          const BeersInt row = Arow[pos];
           if (rowDeleted[row]) continue;
           if (model->row_lower_[row] == -inf && model->row_upper_[row] == inf)
             continue;  // free row constrains nothing
@@ -1592,14 +1592,14 @@ HPresolve::Result HPresolve::complRedundancyRelease(
         };
         // kept lambda-rows (helper coefficient looked up per row)
         for (const IneqRow* r : kept) {
-          const HighsInt hpos = findNonzero(r->row, h);
+          const BeersInt hpos = findNonzero(r->row, h);
           const double aH = hpos == -1 ? 0.0 : r->sgn * Avalue[hpos];
           addCond(-r->aLam, -aH);
         }
         // helper-only rows (rows of z that do not contain lam; rows that do
         // are already classified above -- kept or twin-exempt)
-        for (HighsInt pos = colhead[h]; pos != -1; pos = Anext[pos]) {
-          const HighsInt row = Arow[pos];
+        for (BeersInt pos = colhead[h]; pos != -1; pos = Anext[pos]) {
+          const BeersInt row = Arow[pos];
           if (rowDeleted[row]) continue;
           if (findNonzero(row, lam) != -1) continue;
           double sgn, rhs;
@@ -1618,7 +1618,7 @@ HPresolve::Result HPresolve::complRedundancyRelease(
 
   // Attempt to certify the release of `lam`; on success commit lam := 0.
   // Returns kOk always except on a propagation error from changeColUpper.
-  auto tryRelease = [&](HighsInt lam, HighsInt pairRow) -> Result {
+  auto tryRelease = [&](BeersInt lam, BeersInt pairRow) -> Result {
     ++complTiming.redundancyScans;
     if (colDeleted[lam]) return Result::kOk;
     if (model->col_upper_[lam] <= eps) return Result::kOk;  // already resolved
@@ -1635,7 +1635,7 @@ HPresolve::Result HPresolve::complRedundancyRelease(
     const uint64_t hash = levelOneHash(lam);
     if (complC5Pass_[lam] >= 0 && complC5Hash_[lam] == hash) {
       bool clean = true;
-      for (HighsInt pos = colhead[lam]; pos != -1 && clean; pos = Anext[pos])
+      for (BeersInt pos = colhead[lam]; pos != -1 && clean; pos = Anext[pos])
         if (complC5RowTouch_[Arow[pos]] >= complC5Pass_[lam]) clean = false;
       if (clean) {
         ++complTiming.redundancySkips;
@@ -1673,12 +1673,12 @@ HPresolve::Result HPresolve::complRedundancyRelease(
   }
   for (const auto& pair : model->bilevel_.pairs) {
     if (colDeleted[pair.first]) continue;
-    HPRESOLVE_CHECKED_CALL(tryRelease(pair.second, HighsInt{-1}));
+    HPRESOLVE_CHECKED_CALL(tryRelease(pair.second, BeersInt{-1}));
   }
   return Result::kOk;
 }
 
-bool HPresolve::complSideFixedAtZero(HighsInt col) const {
+bool HPresolve::complSideFixedAtZero(BeersInt col) const {
   const double eps = primal_feastol;
   if (colDeleted[col]) {
     auto it = complColFixValue.find(col);
@@ -1687,7 +1687,7 @@ bool HPresolve::complSideFixedAtZero(HighsInt col) const {
   return model->col_upper_[col] <= eps && model->col_lower_[col] >= -eps;
 }
 
-bool HPresolve::complSidePositive(HighsInt col) const {
+bool HPresolve::complSidePositive(BeersInt col) const {
   const double eps = primal_feastol;
   if (colDeleted[col]) {
     auto it = complColFixValue.find(col);
@@ -1697,9 +1697,9 @@ bool HPresolve::complSidePositive(HighsInt col) const {
 }
 
 bool HPresolve::complPrimalSideResolved(
-    const HighsLp::ComplementarityPair& pair) const {
+    const BeersLp::ComplementarityPair& pair) const {
   const double eps = primal_feastol;
-  const HighsInt col = pair.first;
+  const BeersInt col = pair.first;
   const double bv = pair.bound_val;
   if (colDeleted[col]) {
     // removed at a fix value: resolved iff that value sits at the reference
@@ -1713,9 +1713,9 @@ bool HPresolve::complPrimalSideResolved(
 }
 
 bool HPresolve::complPrimalSidePositive(
-    const HighsLp::ComplementarityPair& pair) const {
+    const BeersLp::ComplementarityPair& pair) const {
   const double eps = primal_feastol;
-  const HighsInt col = pair.first;
+  const BeersInt col = pair.first;
   const double bv = pair.bound_val;
   if (colDeleted[col]) {
     // removed at a fix value strictly away from the reference bound: the
@@ -1745,7 +1745,7 @@ HPresolve::Result HPresolve::releaseResolvedComplementarityPairs() {
   // bounds must not trigger this (see the Phase-2 note above): they are not
   // committed statements about the feasible set.
   for (const auto& pair : model->bilevel_.pairs) {
-    const HighsInt s_col = pair.first, lam_col = pair.second;
+    const BeersInt s_col = pair.first, lam_col = pair.second;
     // s side measured as its residual from the pair's reference bound; the
     // dual side stays a plain value-at-zero test.
     const bool sPos = complPrimalSidePositive(pair);
@@ -1768,7 +1768,7 @@ HPresolve::Result HPresolve::releaseResolvedComplementarityPairs() {
   // Phase 2) -- the residual is then identically zero and the pair is
   // resolved.
   for (const auto& pair : model->bilevel_.row_pairs) {
-    const HighsInt row = pair.first;
+    const BeersInt row = pair.first;
     if (rowDeleted[row]) continue;
     if (!complSidePositive(pair.second)) continue;
     // The reference bound is the live bound on the pair's side (see the
@@ -1776,7 +1776,7 @@ HPresolve::Result HPresolve::releaseResolvedComplementarityPairs() {
     // only -- affine-consistent rewrites preserve it.
     const double bv = pair.at_upper ? model->row_upper_[row]
                                     : model->row_lower_[row];
-    if (bv <= -kHighsInf || bv >= kHighsInf) continue;
+    if (bv <= -kBeersInf || bv >= kBeersInf) continue;
     // Already pinned at THIS pair's side: nothing to do (the per-pair form
     // of the historic isEquation skip; see the fixpoint pass).
     if (pair.at_upper ? model->row_lower_[row] >= bv - primal_feastol
@@ -1788,8 +1788,8 @@ HPresolve::Result HPresolve::releaseResolvedComplementarityPairs() {
       model->row_upper_[row] = bv;
     // equality now: drop the inequality's dual sign claim (see the fixpoint
     // pass -- freeing both sides is always sound)
-    changeRowDualLower(row, -kHighsInf);
-    changeRowDualUpper(row, kHighsInf);
+    changeRowDualLower(row, -kBeersInf);
+    changeRowDualUpper(row, kBeersInf);
     markChangedRow(row);
     // a newly created equation must enter the equation set (reinsertEquation
     // only handles rows that are already in it)
@@ -1822,8 +1822,8 @@ void HPresolve::dropResolvedComplementarityPairs() {
 
   auto& rowPairs = model->bilevel_.row_pairs;
   for (size_t k = 0; k < rowPairs.size();) {
-    const HighsInt row = rowPairs[k].first;
-    const HighsInt lam = rowPairs[k].second;
+    const BeersInt row = rowPairs[k].first;
+    const BeersInt lam = rowPairs[k].second;
     // Resolved when the dual is pinned at zero, when the row is pinned to
     // equality AT this pair's reference bound (residual identically zero, so
     // the pair holds for ANY dual value -- with one pair per row side every
@@ -1849,7 +1849,7 @@ void HPresolve::dropResolvedComplementarityPairs() {
     const double bv = rowPairs[k].at_upper ? model->row_upper_[row]
                                            : model->row_lower_[row];
     const bool residual_zero =
-        bv > -kHighsInf && bv < kHighsInf &&
+        bv > -kBeersInf && bv < kBeersInf &&
         (rowPairs[k].at_upper
              ? model->row_lower_[row] >= bv - primal_feastol
              : model->row_upper_[row] <= bv + primal_feastol);
@@ -1857,7 +1857,7 @@ void HPresolve::dropResolvedComplementarityPairs() {
     // For a removed row the verdict was recorded at deletion time (2 = the
     // row was still slack with an unpinned dual); anything else is sound.
     const bool removed_unresolved =
-        removed && row < (HighsInt)complRowDeletedResolved.size() &&
+        removed && row < (BeersInt)complRowDeletedResolved.size() &&
         complRowDeletedResolved[row] == 2;
     if (dual_pinned || residual_zero || removed) {
       if (removed_unresolved)
@@ -1872,7 +1872,7 @@ void HPresolve::dropResolvedComplementarityPairs() {
         // of them by row removal, verdict 2 exactly 0 times), so changing
         // control flow here would be a change to a path no measurement can
         // exercise.  The diagnostic is the shippable half.
-        highsLogUser(options->log_options, HighsLogType::kError,
+        beersLogUser(options->log_options, BeersLogType::kError,
                      "complementarity row pair (row %d, dual col %d) released "
                      "because the row was removed while its residual could "
                      "still be positive and its dual is not pinned at zero; "
@@ -1901,13 +1901,13 @@ void HPresolve::dropResolvedComplementarityPairs() {
     std::fill(colBoundPairPrimal.begin(), colBoundPairPrimal.end(),
               uint8_t{0});
   std::fill(rowComplMember.begin(), rowComplMember.end(), uint8_t{0});
-  std::fill(rowComplDual.begin(), rowComplDual.end(), HighsInt{-1});
+  std::fill(rowComplDual.begin(), rowComplDual.end(), BeersInt{-1});
 
   for (const auto& pair : pairs) {
     colComplMember[pair.first] = 1;
     colComplMember[pair.second] = 1;
     if ((pair.at_upper || pair.bound_val != 0.0) &&
-        pair.first < (HighsInt)colBoundPairPrimal.size())
+        pair.first < (BeersInt)colBoundPairPrimal.size())
       colBoundPairPrimal[pair.first] = 1;
   }
   for (const auto& pair : rowPairs) {
@@ -1916,15 +1916,15 @@ void HPresolve::dropResolvedComplementarityPairs() {
     colComplMember[pair.second] = 1;
   }
 
-  for (HighsInt col = 0; col < HighsInt(oldColMember.size()); ++col) {
+  for (BeersInt col = 0; col < BeersInt(oldColMember.size()); ++col) {
     if (!oldColMember[col] || colComplMember[col]) continue;
     complColFixValue.erase(col);
     if (colDeleted[col]) continue;
     markChangedCol(col);
-    for (const HighsSliceNonzero& nonzero : getColumnVector(col))
+    for (const BeersSliceNonzero& nonzero : getColumnVector(col))
       markChangedRow(nonzero.index());
   }
-  for (HighsInt row = 0; row < HighsInt(oldRowMember.size()); ++row) {
+  for (BeersInt row = 0; row < BeersInt(oldRowMember.size()); ++row) {
     if (oldRowMember[row] && !rowComplMember[row] && !rowDeleted[row])
       markChangedRow(row);
   }
@@ -1942,12 +1942,12 @@ void HPresolve::dropResolvedComplementarityPairs() {
   // resetting marks the row's columns changed, so the column presolve derives
   // them again from the current bounds.
   if (pairs.empty() && rowPairs.empty()) {
-    for (HighsInt row = 0; row < model->num_row_; ++row)
+    for (BeersInt row = 0; row < model->num_row_; ++row)
       if (!rowDeleted[row]) resetRowDualImpliedBounds(row, -1);
   }
 }
 
-HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
+HPresolve::Result HPresolve::complementarityProbing(BeersInt& numCommits) {
   ComplTimeScope setupScope(complTiming.probeSetupT);
   numCommits = 0;
   const double eps = primal_feastol;
@@ -1966,7 +1966,7 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
   // is exempt: pinning it is a genuine strengthening.  Declining always
   // costs weish10 2.4x the nodes (OR30/weish10 measurements and the history
   // of the rejected modes: docs/presolve_paper_analysis.md).
-  HighsInt numPairSafeSkips = 0;
+  BeersInt numPairSafeSkips = 0;
   // Resolving-pin levels per member column, for the pair-safe guard below:
   // committing col_upper down to ubPinLevel[c] (dual members and lower-side
   // s members -- level 0 for every historic pair) or col_lower up to
@@ -1977,8 +1977,8 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
   // nonzero-bound primal of another would keep only one level.  KKT models
   // cannot produce that (primal and dual index ranges are disjoint), and the
   // guard is a productivity heuristic, not a soundness gate.
-  std::unordered_map<HighsInt, double> ubPinLevel;
-  std::unordered_map<HighsInt, double> lbPinLevel;
+  std::unordered_map<BeersInt, double> ubPinLevel;
+  std::unordered_map<BeersInt, double> lbPinLevel;
   for (const auto& pr : model->bilevel_.pairs) {
     ubPinLevel.emplace(pr.second, 0.0);
     if (pr.at_upper)
@@ -2008,14 +2008,14 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
   // scratch vectors without clearing them.
   std::vector<double> probeLb(model->num_col_);
   std::vector<double> probeUb(model->num_col_);
-  std::vector<HighsInt> probeEpoch(model->num_col_, -1);
-  std::vector<HighsInt> touched;  // columns with overlay bounds, this probe
-  HighsInt epoch = -1;
+  std::vector<BeersInt> probeEpoch(model->num_col_, -1);
+  std::vector<BeersInt> touched;  // columns with overlay bounds, this probe
+  BeersInt epoch = -1;
 
-  auto colLb = [&](HighsInt c) {
+  auto colLb = [&](BeersInt c) {
     return probeEpoch[c] == epoch ? probeLb[c] : model->col_lower_[c];
   };
-  auto colUb = [&](HighsInt c) {
+  auto colUb = [&](BeersInt c) {
     return probeEpoch[c] == epoch ? probeUb[c] : model->col_upper_[c];
   };
 
@@ -2027,7 +2027,7 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
   // propagation queue.
   int64_t nzBudget = std::max(int64_t{1000000}, 20 * (int64_t)numNonzeros());
   const int64_t kProbeNzCap = 50000;
-  const HighsInt kProbeMaxRowSize = 500;
+  const BeersInt kProbeMaxRowSize = 500;
   int64_t probeBudget = 0;
   // Unproductive-abort: if a quarter of the budget is gone without a single
   // commit, the instance's structure does not support probing -- stop.
@@ -2036,7 +2036,7 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
     return numCommits == 0 && nzBudgetStart - nzBudget > nzBudgetStart / 4;
   };
 
-  std::vector<HighsInt> queue;
+  std::vector<BeersInt> queue;
   std::vector<uint8_t> inQueue(model->num_row_, 0);
 
   // --- pair-rule candidate index -------------------------------------------
@@ -2051,11 +2051,11 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
   // single-pass semantics that a pair whose column is overlaid by an
   // EARLIER pair of the same sweep is only re-examined if its index is
   // still ahead (the heap only accepts indices > the current position).
-  // Same idea as HighsDomain::complAdj_ at node level.
-  const std::vector<HighsLp::ComplementarityPair>& cpairs =
+  // Same idea as BeersDomain::complAdj_ at node level.
+  const std::vector<BeersLp::ComplementarityPair>& cpairs =
       model->bilevel_.pairs;
-  std::vector<HighsInt> pairAdjStart(model->num_col_ + 1, 0);
-  std::vector<HighsInt> pairAdj;
+  std::vector<BeersInt> pairAdjStart(model->num_col_ + 1, 0);
+  std::vector<BeersInt> pairAdj;
   {
     // Range-guarded like okSetInput's member-flag loops: pairAdjStart is a
     // DENSE array indexed by raw pair column indices, so an out-of-range
@@ -2063,25 +2063,25 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
     // never indexed by column at all).  A pair with an invalid column
     // simply gets no adjacency entry -- it can then only be visited via
     // staticPairs, which is what the pre-change full scan did for it too.
-    const HighsInt nCol = model->num_col_;
-    auto validCol = [nCol](HighsInt c) { return c >= 0 && c < nCol; };
+    const BeersInt nCol = model->num_col_;
+    auto validCol = [nCol](BeersInt c) { return c >= 0 && c < nCol; };
     for (const auto& pr : cpairs) {
       if (validCol(pr.first)) ++pairAdjStart[pr.first];
       if (validCol(pr.second)) ++pairAdjStart[pr.second];
     }
-    HighsInt sum = 0;
-    for (HighsInt c = 0; c <= model->num_col_; ++c) {
-      const HighsInt cnt = pairAdjStart[c];
+    BeersInt sum = 0;
+    for (BeersInt c = 0; c <= model->num_col_; ++c) {
+      const BeersInt cnt = pairAdjStart[c];
       pairAdjStart[c] = sum;
       sum += cnt;
     }
     pairAdj.resize(sum);
-    std::vector<HighsInt> fill(pairAdjStart.begin(), pairAdjStart.end() - 1);
+    std::vector<BeersInt> fill(pairAdjStart.begin(), pairAdjStart.end() - 1);
     for (size_t k = 0; k < cpairs.size(); ++k) {
       if (validCol(cpairs[k].first))
-        pairAdj[fill[cpairs[k].first]++] = (HighsInt)k;
+        pairAdj[fill[cpairs[k].first]++] = (BeersInt)k;
       if (validCol(cpairs[k].second))
-        pairAdj[fill[cpairs[k].second]++] = (HighsInt)k;
+        pairAdj[fill[cpairs[k].second]++] = (BeersInt)k;
     }
   }
   // Pairs that fire off the committed bounds alone (no overlay needed), i.e.
@@ -2112,20 +2112,20 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
   // 149.6M of 149.7M pair-rule calls came from 10,832 static pairs re-pushed
   // across 31,422 sweeps = 6.7s of a 7.0s probing pass).
   // `sPos && lamPos` (a committed-bound infeasibility) is kept unconditionally.
-  std::vector<HighsInt> staticPairs;
+  std::vector<BeersInt> staticPairs;
   std::vector<uint8_t> inStatic(cpairs.size(), 0);
-  std::vector<HighsInt> dirtyCols;
+  std::vector<BeersInt> dirtyCols;
   std::vector<uint8_t> dirtyColFlag(model->num_col_, 0);
   bool staticInitialised = false;
   // Record a committed bound change so the next refresh revisits this
   // column's pairs.  Must be called for EVERY changeCol{Upper,Lower} in this
   // function.
-  auto markProbeDirty = [&](HighsInt c) {
+  auto markProbeDirty = [&](BeersInt c) {
     if (c < 0 || c >= model->num_col_ || dirtyColFlag[c]) return;
     dirtyColFlag[c] = 1;
     dirtyCols.push_back(c);
   };
-  auto staticQualifies = [&](HighsInt k) {
+  auto staticQualifies = [&](BeersInt k) {
     const auto& pr = cpairs[k];
     const double bv = pr.bound_val;
     const bool sPos = (pr.at_upper ? bv - model->col_upper_[pr.first]
@@ -2145,15 +2145,15 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
       staticInitialised = true;
       complTiming.probeRebuildScans += (int64_t)cpairs.size();
       for (size_t k = 0; k < cpairs.size(); ++k) {
-        if (!staticQualifies((HighsInt)k)) continue;
+        if (!staticQualifies((BeersInt)k)) continue;
         inStatic[k] = 1;
-        staticPairs.push_back((HighsInt)k);
+        staticPairs.push_back((BeersInt)k);
       }
     } else {
       bool dropped = false;
-      for (HighsInt c : dirtyCols) {
-        for (HighsInt i = pairAdjStart[c]; i != pairAdjStart[c + 1]; ++i) {
-          const HighsInt k = pairAdj[i];
+      for (BeersInt c : dirtyCols) {
+        for (BeersInt i = pairAdjStart[c]; i != pairAdjStart[c + 1]; ++i) {
+          const BeersInt k = pairAdj[i];
           ++complTiming.probeRebuildScans;
           const bool q = staticQualifies(k);
           if (q && !inStatic[k]) {
@@ -2168,20 +2168,20 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
       if (dropped)
         staticPairs.erase(
             std::remove_if(staticPairs.begin(), staticPairs.end(),
-                           [&](HighsInt k) { return !inStatic[k]; }),
+                           [&](BeersInt k) { return !inStatic[k]; }),
             staticPairs.end());
     }
     // Clear the flags on BOTH paths: the initial full scan also consumes
     // dirtyCols, and leaving a flag set would make markProbeDirty a permanent
     // no-op for that column, silently freezing its pairs' membership.
-    for (HighsInt c : dirtyCols) dirtyColFlag[c] = 0;
+    for (BeersInt c : dirtyCols) dirtyColFlag[c] = 0;
     dirtyCols.clear();
     complTiming.probeStaticSize = (int64_t)staticPairs.size();
   };
   // Per-sweep "already evaluated" stamps and the ascending-order work heap.
-  std::vector<HighsInt> pairSweepStamp(cpairs.size(), -1);
-  HighsInt pairSweep = -1;
-  std::vector<HighsInt> pairHeap;  // min-heap over pair indices
+  std::vector<BeersInt> pairSweepStamp(cpairs.size(), -1);
+  BeersInt pairSweep = -1;
+  std::vector<BeersInt> pairHeap;  // min-heap over pair indices
 
   // Propagate one assumption.  seedCol/seedUb impose ub(seedCol) = seedUb;
   // pinnedRow >= 0 additionally pins that row to [pinnedVal, pinnedVal].
@@ -2190,8 +2190,8 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
   // (the historic single sides) is (col_lower, 0); pinning an upper-side
   // pair member AT its reference bound is (bound_val, col_upper) -- a raised
   // LOWER bound, which the old seedUb-only shape could not express.
-  auto probe = [&](HighsInt seedCol, double seedLb, double seedUb,
-                   HighsInt pinnedRow, double pinnedVal) -> bool {
+  auto probe = [&](BeersInt seedCol, double seedLb, double seedUb,
+                   BeersInt pinnedRow, double pinnedVal) -> bool {
     ++complTiming.probes;
     // committed bounds only move between probes (commitIntersection and the
     // two single-side commits, each of which marks the columns it moved)
@@ -2203,11 +2203,11 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
     // the previous probe's exit (unpopped tail / pair-rule enqueues).
     // Sweeping the queue (idempotent on already-popped entries) replaces the
     // O(num_row) full fill.
-    for (HighsInt r : queue) inQueue[r] = 0;
+    for (BeersInt r : queue) inQueue[r] = 0;
     queue.clear();
     probeBudget = std::min(nzBudget, kProbeNzCap);
 
-    auto setOverlay = [&](HighsInt c, double lb, double ub) {
+    auto setOverlay = [&](BeersInt c, double lb, double ub) {
       if (probeEpoch[c] != epoch) {
         probeEpoch[c] = epoch;
         touched.push_back(c);
@@ -2215,9 +2215,9 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
       probeLb[c] = lb;
       probeUb[c] = ub;
     };
-    auto enqueueRowsOfCol = [&](HighsInt c) {
-      for (HighsInt pos = colhead[c]; pos != -1; pos = Anext[pos]) {
-        const HighsInt row = Arow[pos];
+    auto enqueueRowsOfCol = [&](BeersInt c) {
+      for (BeersInt pos = colhead[c]; pos != -1; pos = Anext[pos]) {
+        const BeersInt row = Arow[pos];
         if (rowDeleted[row] || inQueue[row]) continue;
         if (rowsize[row] > kProbeMaxRowSize) continue;
         inQueue[row] = 1;
@@ -2248,48 +2248,48 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
       ++complTiming.probeSweeps;
       ComplTimeScope rowScope(complTiming.probeRowT);
       for (size_t qi = 0; qi < queue.size() && probeBudget > 0; ++qi) {
-        const HighsInt row = queue[qi];
+        const BeersInt row = queue[qi];
         ++complTiming.probeRowPops;
         inQueue[row] = 0;
         const double rl =
             row == pinnedRow ? pinnedVal : model->row_lower_[row];
         const double ru =
             row == pinnedRow ? pinnedVal : model->row_upper_[row];
-        if (rl == -kHighsInf && ru == kHighsInf) continue;
+        if (rl == -kBeersInf && ru == kBeersInf) continue;
 
         nzBudget -= rowsize[row];
         probeBudget -= rowsize[row];
 
         // activity bounds under the overlay, with infinity counting
-        HighsCDouble minAct = 0.0, maxAct = 0.0;
-        HighsInt numInfMin = 0, numInfMax = 0;
-        for (const HighsSliceNonzero& nz : getRowVector(row)) {
+        BeersCDouble minAct = 0.0, maxAct = 0.0;
+        BeersInt numInfMin = 0, numInfMax = 0;
+        for (const BeersSliceNonzero& nz : getRowVector(row)) {
           const double l = colLb(nz.index());
           const double u = colUb(nz.index());
           const double a = nz.value();
           const double cmin = a > 0 ? a * l : a * u;
           const double cmax = a > 0 ? a * u : a * l;
-          if (cmin == -kHighsInf)
+          if (cmin == -kBeersInf)
             ++numInfMin;
           else
             minAct += cmin;
-          if (cmax == kHighsInf)
+          if (cmax == kBeersInf)
             ++numInfMax;
           else
             maxAct += cmax;
         }
 
-        if (numInfMin == 0 && ru != kHighsInf &&
+        if (numInfMin == 0 && ru != kBeersInf &&
             violated(double(minAct) - ru, ru))
           return false;
-        if (numInfMax == 0 && rl != -kHighsInf &&
+        if (numInfMax == 0 && rl != -kBeersInf &&
             violated(rl - double(maxAct), rl))
           return false;
 
         // column deductions from the row residuals
         if (numInfMin > 1 && numInfMax > 1) continue;
-        for (const HighsSliceNonzero& nz : getRowVector(row)) {
-          const HighsInt c = nz.index();
+        for (const BeersSliceNonzero& nz : getRowVector(row)) {
+          const BeersInt c = nz.index();
           const double a = nz.value();
           const double l = colLb(c);
           const double u = colUb(c);
@@ -2300,27 +2300,27 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
           double resMin, resMax;
           if (numInfMin == 0)
             resMin = double(minAct - cmin);
-          else if (numInfMin == 1 && cmin == -kHighsInf)
+          else if (numInfMin == 1 && cmin == -kBeersInf)
             resMin = double(minAct);
           else
-            resMin = -kHighsInf;
+            resMin = -kBeersInf;
           if (numInfMax == 0)
             resMax = double(maxAct - cmax);
-          else if (numInfMax == 1 && cmax == kHighsInf)
+          else if (numInfMax == 1 && cmax == kBeersInf)
             resMax = double(maxAct);
           else
-            resMax = kHighsInf;
+            resMax = kBeersInf;
 
-          double newLb = -kHighsInf, newUb = kHighsInf;
+          double newLb = -kBeersInf, newUb = kBeersInf;
           if (a > 0) {
-            if (ru != kHighsInf && resMin != -kHighsInf)
+            if (ru != kBeersInf && resMin != -kBeersInf)
               newUb = (ru - resMin) / a;
-            if (rl != -kHighsInf && resMax != kHighsInf)
+            if (rl != -kBeersInf && resMax != kBeersInf)
               newLb = (rl - resMax) / a;
           } else {
-            if (ru != kHighsInf && resMin != -kHighsInf)
+            if (ru != kBeersInf && resMin != -kBeersInf)
               newLb = (ru - resMin) / a;
-            if (rl != -kHighsInf && resMax != kHighsInf)
+            if (rl != -kBeersInf && resMax != kBeersInf)
               newUb = (rl - resMax) / a;
           }
 
@@ -2330,12 +2330,12 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
           bool improved = false;
           double lb2 = l, ub2 = u;
           if (newUb < ub2 - std::max(1000.0 * eps, 1e-2 * std::fabs(ub2)) ||
-              (ub2 == kHighsInf && newUb != kHighsInf)) {
+              (ub2 == kBeersInf && newUb != kBeersInf)) {
             ub2 = newUb;
             improved = true;
           }
           if (newLb > lb2 + std::max(1000.0 * eps, 1e-2 * std::fabs(lb2)) ||
-              (lb2 == -kHighsInf && newLb != -kHighsInf)) {
+              (lb2 == -kBeersInf && newLb != -kBeersInf)) {
             lb2 = newLb;
             improved = true;
           }
@@ -2348,7 +2348,7 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
       // Reset the residual inQueue flags (the unpopped tail left on budget
       // exhaustion; popped rows already cleared their own flag) instead of
       // the O(num_row) full fill.
-      for (HighsInt r : queue) inQueue[r] = 0;
+      for (BeersInt r : queue) inQueue[r] = 0;
       queue.clear();
 
       // complementarity-pair rules under the overlay.  The s side is
@@ -2358,9 +2358,9 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
       rowScope.stop();
       ComplTimeScope pairScope(complTiming.probePairT);
       pairRulesPending = false;
-      auto applyPairRules = [&](const HighsLp::ComplementarityPair& pr) {
+      auto applyPairRules = [&](const BeersLp::ComplementarityPair& pr) {
         ++complTiming.probePairRuleCalls;
-        const HighsInt s = pr.first, lam = pr.second;
+        const BeersInt s = pr.first, lam = pr.second;
         if (colDeleted[s] || colDeleted[lam]) return true;
         const double bv = pr.bound_val;
         // residual lower bound under the overlay
@@ -2395,26 +2395,26 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
       // reached.
       ++pairSweep;
       pairHeap.clear();
-      auto pushPair = [&](HighsInt p) {
+      auto pushPair = [&](BeersInt p) {
         if (pairSweepStamp[p] == pairSweep) return;
         pairSweepStamp[p] = pairSweep;
         pairHeap.push_back(p);
         std::push_heap(pairHeap.begin(), pairHeap.end(),
-                       std::greater<HighsInt>());
+                       std::greater<BeersInt>());
       };
-      auto pushColPairs = [&](HighsInt c, HighsInt after) {
-        for (HighsInt i = pairAdjStart[c]; i != pairAdjStart[c + 1]; ++i)
+      auto pushColPairs = [&](BeersInt c, BeersInt after) {
+        for (BeersInt i = pairAdjStart[c]; i != pairAdjStart[c + 1]; ++i)
           if (pairAdj[i] > after) pushPair(pairAdj[i]);
       };
       complTiming.probeStaticPushes += (int64_t)staticPairs.size();
-      for (HighsInt p : staticPairs) pushPair(p);
+      for (BeersInt p : staticPairs) pushPair(p);
       size_t touchedSeen = touched.size();
       for (size_t ti = 0; ti < touchedSeen; ++ti)
-        pushColPairs(touched[ti], HighsInt{-1});
+        pushColPairs(touched[ti], BeersInt{-1});
       while (!pairHeap.empty()) {
         std::pop_heap(pairHeap.begin(), pairHeap.end(),
-                      std::greater<HighsInt>());
-        const HighsInt p = pairHeap.back();
+                      std::greater<BeersInt>());
+        const BeersInt p = pairHeap.back();
         pairHeap.pop_back();
         if (!applyPairRules(cpairs[p])) return false;
         // columns newly overlaid by this pair enter the same sweep, but only
@@ -2430,11 +2430,11 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
 
   // Save the overlay of a finished probe so it can be intersected with the
   // other side's probe.
-  std::vector<std::pair<HighsInt, std::pair<double, double>>> sideBounds;
+  std::vector<std::pair<BeersInt, std::pair<double, double>>> sideBounds;
   auto snapshotOverlay = [&]() {
     sideBounds.clear();
     sideBounds.reserve(touched.size());
-    for (HighsInt c : touched)
+    for (BeersInt c : touched)
       sideBounds.push_back({c, {probeLb[c], probeUb[c]}});
   };
 
@@ -2442,7 +2442,7 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
   // two branch feasible sets contains all complementarity-feasible points.
   auto commitIntersection = [&]() -> Result {
     for (const auto& side_entry : sideBounds) {
-      const HighsInt c = side_entry.first;
+      const BeersInt c = side_entry.first;
       const auto& bA = side_entry.second;
       if (probeEpoch[c] != epoch) continue;  // not tightened on side B
       if (colDeleted[c]) continue;
@@ -2451,13 +2451,13 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
       const double oldUb = model->col_upper_[c];
       const double oldLb = model->col_lower_[c];
       if (newUb < oldUb - std::max(1000.0 * eps, 1e-3 * std::fabs(oldUb)) ||
-          (oldUb == kHighsInf && newUb != kHighsInf)) {
+          (oldUb == kBeersInf && newUb != kBeersInf)) {
         // Pair-safe guard: skip a bound that would resolve a pair by pinning
         // a member at its resolving level -- 0 for duals and lower-side
         // members with bound_val 0, the reference bound in general (see the
         // note at the top of this function).
         auto pin = ubPinLevel.find(c);
-        if (oldUb != kHighsInf &&
+        if (oldUb != kBeersInf &&
             pin != ubPinLevel.end() && newUb <= pin->second + eps &&
             model->col_lower_[c] >= pin->second - eps) {
           ++numPairSafeSkips;
@@ -2468,12 +2468,12 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
         ++numCommits;
       }
       if (newLb > oldLb + std::max(1000.0 * eps, 1e-3 * std::fabs(oldLb)) ||
-          (oldLb == -kHighsInf && newLb != -kHighsInf)) {
+          (oldLb == -kBeersInf && newLb != -kBeersInf)) {
         // Mirror guard for the lb direction: raising an upper-side member's
         // lower bound onto its reference bound resolves that pair the same
         // way (unreachable before bound-aware pairs existed).
         auto pin = lbPinLevel.find(c);
-        if (oldLb != -kHighsInf &&
+        if (oldLb != -kBeersInf &&
             pin != lbPinLevel.end() && newLb >= pin->second - eps &&
             model->col_upper_[c] <= pin->second + eps) {
           ++numPairSafeSkips;
@@ -2499,7 +2499,7 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
   // for both pair kinds; the side-B assumption (probeSideB) and the
   // side-A-infeasible commit (commitSideA) are supplied by the caller.
   auto probePairAndCommit =
-      [&](HighsInt lam_col, const std::function<bool()>& probeSideB,
+      [&](BeersInt lam_col, const std::function<bool()>& probeSideB,
           const std::function<Result()>& commitSideA) -> Result {
     // side A: dual = 0
     const bool feasA =
@@ -2527,12 +2527,12 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
   for (size_t k = 0; k < model->bilevel_.pairs.size(); ++k) {
     if (nzBudget <= 0 || unproductive()) break;
     const auto& cpair = model->bilevel_.pairs[k];
-    const HighsInt s_col = cpair.first;
-    const HighsInt lam_col = cpair.second;
+    const BeersInt s_col = cpair.first;
+    const BeersInt lam_col = cpair.second;
     if (colDeleted[s_col] || colDeleted[lam_col]) continue;
     if (complPrimalSideResolved(cpair) || complSideFixedAtZero(lam_col))
       continue;
-    const HighsInt commitsBefore = numCommits;
+    const BeersInt commitsBefore = numCommits;
     // The s-side assumption pins the column AT the pair's reference bound:
     // (bv, col_upper) for an upper-side pair, (col_lower, bv) otherwise --
     // the historic (col_lower, 0) for bound_val == 0.
@@ -2561,17 +2561,17 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
   for (size_t k = 0; k < model->bilevel_.row_pairs.size(); ++k) {
     if (nzBudget <= 0 || unproductive()) break;
     const auto& rpair = model->bilevel_.row_pairs[k];
-    const HighsInt row = rpair.first;
-    const HighsInt lam_col = rpair.second;
+    const BeersInt row = rpair.first;
+    const BeersInt lam_col = rpair.second;
     if (rowDeleted[row] || colDeleted[lam_col]) continue;
     if (complSideFixedAtZero(lam_col)) continue;
-    const HighsInt commitsBefore = numCommits;
+    const BeersInt commitsBefore = numCommits;
 
     // The active side to probe is the pair's own reference side; its bound
     // is read live (see the fixpoint pass).  Finiteness is validation only.
     const double pinnedVal = rpair.at_upper ? model->row_upper_[row]
                                             : model->row_lower_[row];
-    if (pinnedVal <= -kHighsInf || pinnedVal >= kHighsInf) continue;
+    if (pinnedVal <= -kBeersInf || pinnedVal >= kBeersInf) continue;
     // Already pinned at this pair's side: resolved, nothing to probe (the
     // per-pair form of the historic isEquation skip).
     if (rpair.at_upper ? model->row_lower_[row] >= pinnedVal - eps
@@ -2595,7 +2595,7 @@ HPresolve::Result HPresolve::complementarityProbing(HighsInt& numCommits) {
   }
 
   if (numPairSafeSkips)
-    highsLogDev(options->log_options, HighsLogType::kInfo,
+    beersLogDev(options->log_options, BeersLogType::kInfo,
                 "Complementarity probing declined %d pair-resolving "
                 "fixings (pair-safe)\n", (int)numPairSafeSkips);
   return Result::kOk;
@@ -2612,7 +2612,7 @@ HPresolve::Result HPresolve::checkLoopTimeLimit(size_t iteration,
   assert(interval > 0 && (interval & (interval - 1)) == 0);
   if ((iteration & (interval - 1)) != 0) return Result::kOk;
   if (checkTimeLimit() == Result::kOk) return Result::kOk;
-  highsLogDev(options->log_options, HighsLogType::kInfo,
+  beersLogDev(options->log_options, BeersLogType::kInfo,
               "Presolve stopped at the time limit in %s\n", loop);
   return Result::kStopped;
 }
@@ -2627,9 +2627,9 @@ void HPresolve::ensureSdTplVetoIndex() {
   if (sdTplVetoBuilt) return;
   sdTplVetoBuilt = true;
   sdTplVetoActive = false;
-  const HighsLp* orig = mipsolver ? mipsolver->orig_model_ : nullptr;
+  const BeersLp* orig = mipsolver ? mipsolver->orig_model_ : nullptr;
   if (orig != nullptr) {
-    const HighsLp::SdTemplate& t = orig->bilevel_.sd_template;
+    const BeersLp::SdTemplate& t = orig->bilevel_.sd_template;
     // PROTECTION POLICY, a cost decision and not a gate: the veto forgoes
     // reductions and buys only remappability, so it is spent only where
     // the template's stored boxes already prove the block derivable
@@ -2640,34 +2640,34 @@ void HPresolve::ensureSdTplVetoIndex() {
     if (t.aggregate_root && !t.links.empty() &&
         sdTemplateCoveredOnStoredBoxes(t)) {
       sdTplVetoActive = true;
-      HighsInt form = 0;
+      BeersInt form = 0;
       // The original template's forms are built from model rows, so their
       // double-double link coefficients are doubles.
-      auto addForm = [&](const std::vector<HighsInt>& idx,
-                         const std::vector<HighsCDouble>& val) {
+      auto addForm = [&](const std::vector<BeersInt>& idx,
+                         const std::vector<BeersCDouble>& val) {
         for (size_t k = 0; k < idx.size(); ++k)
           if (double(val[k]) != 0.0)
             sdTplCoef[idx[k]][form] += double(val[k]);
         ++form;
       };
-      addForm(t.base_index, std::vector<HighsCDouble>(t.base_value.begin(),
+      addForm(t.base_index, std::vector<BeersCDouble>(t.base_value.begin(),
                                                       t.base_value.end()));
       for (size_t li = 0; li < t.links.size(); ++li) {
         addForm(t.links[li].expr_index, t.links[li].expr_value);
         addForm(t.links[li].expr2_index, t.links[li].expr2_value);
-        sdTplUcolLink.emplace(t.links[li].u_col, (HighsInt)li);
+        sdTplUcolLink.emplace(t.links[li].u_col, (BeersInt)li);
       }
     }
   }
 }
 
 bool HPresolve::sdTemplateVetoesMerge(
-    const HighsPostsolveStack& postsolve_stack, HighsInt col,
-    HighsInt duplicateCol, double colScale) {
+    const BeersPostsolveStack& postsolve_stack, BeersInt col,
+    BeersInt duplicateCol, double colScale) {
   ensureSdTplVetoIndex();
   if (!sdTplVetoActive) return false;
-  const HighsInt oc = postsolve_stack.getOrigColIndex(col);
-  const HighsInt od = postsolve_stack.getOrigColIndex(duplicateCol);
+  const BeersInt oc = postsolve_stack.getOrigColIndex(col);
+  const BeersInt od = postsolve_stack.getOrigColIndex(duplicateCol);
   auto ic = sdTplCoef.find(oc);
   auto id = sdTplCoef.find(od);
   const bool c_u = sdTplUcolLink.count(oc) > 0;
@@ -2678,7 +2678,7 @@ bool HPresolve::sdTemplateVetoesMerge(
   // b == colScale * a exactly: the remap composes the merged forms only on
   // exact proportionality, so a merge it cannot use is vetoed here.
   auto exactlyScaled = [colScale](double a, double b) {
-    HighsCDouble d = HighsCDouble(a) * colScale - b;
+    BeersCDouble d = BeersCDouble(a) * colScale - b;
     d.renormalize();
     return double(d) == 0.0;
   };
@@ -2702,17 +2702,17 @@ bool HPresolve::sdTemplateVetoesMerge(
   // an absent member counts as coefficient 0 and fails against a nonzero
   // partner).
   {
-    auto coefOf = [&](decltype(ic) it, HighsInt f) -> double {
+    auto coefOf = [&](decltype(ic) it, BeersInt f) -> double {
       if (it == sdTplCoef.end()) return 0.0;
       auto fit = it->second.find(f);
       return fit == it->second.end() ? 0.0 : fit->second;
     };
-    std::set<HighsInt> forms;
+    std::set<BeersInt> forms;
     if (ic != sdTplCoef.end())
       for (const auto& t : ic->second) forms.insert(t.first);
     if (id != sdTplCoef.end())
       for (const auto& t : id->second) forms.insert(t.first);
-    for (HighsInt f : forms) {
+    for (BeersInt f : forms) {
       const double a = coefOf(ic, f);
       const double b = coefOf(id, f);
       if (!exactlyScaled(a, b)) {
@@ -2728,18 +2728,18 @@ bool HPresolve::sdTemplateVetoesMerge(
     return true;
   }
   if (c_u && d_u) {
-    const HighsLp::SdTemplate& t =
+    const BeersLp::SdTemplate& t =
         mipsolver->orig_model_->bilevel_.sd_template;
-    const HighsLp::SdLink& lp_ = t.links[sdTplUcolLink[oc]];
-    const HighsLp::SdLink& lq_ = t.links[sdTplUcolLink[od]];
-    std::map<HighsInt, double> r1, r2;
+    const BeersLp::SdLink& lp_ = t.links[sdTplUcolLink[oc]];
+    const BeersLp::SdLink& lq_ = t.links[sdTplUcolLink[od]];
+    std::map<BeersInt, double> r1, r2;
     for (size_t k = 0; k < lp_.expr_index.size(); ++k)
       r1[lp_.expr_index[k]] += double(lp_.expr_value[k]);
     for (size_t k = 0; k < lq_.expr_index.size(); ++k)
       r2[lq_.expr_index[k]] += double(lq_.expr_value[k]);
     bool prop = true;
     for (const auto& kv1 : r1) {
-      const HighsInt c = kv1.first;
+      const BeersInt c = kv1.first;
       const double a1 = kv1.second;
       auto it2 = r2.find(c);
       const double a2 = it2 == r2.end() ? 0.0 : it2->second;
@@ -2750,7 +2750,7 @@ bool HPresolve::sdTemplateVetoesMerge(
     }
     if (prop)
       for (const auto& kv2 : r2) {
-        const HighsInt c = kv2.first;
+        const BeersInt c = kv2.first;
         const double a2 = kv2.second;
         if (r1.count(c)) continue;
         if (a2 != 0.0) {

@@ -5,10 +5,10 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsMipSolverData written for Beers: the remap of the
+// Members of BeersMipSolverData written for Beers: the remap of the
 // complementarity pairs, the capacity-bound links and the strong-duality
 // template from the original model into the presolved one, and the row
-// scales presolve leaves.  The forked beers/forked/mip/HighsMipSolverData.cpp
+// scales presolve leaves.  The forked beers/forked/mip/BeersMipSolverData.cpp
 // keeps the upstream members.
 #include <algorithm>
 #include <atomic>
@@ -35,53 +35,53 @@
 #include "beers/mip/MipHeuristicHook.h"
 #include "beers/mip/SdRootAggregate.h"
 #include "beers/util/MemoryProbe.h"
-#include "lp_data/HighsModelUtils.h"
-#include "mip/HighsCutSafety.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsPseudocost.h"
-#include "mip/HighsRedcostFixing.h"
+#include "lp_data/BeersModelUtils.h"
+#include "mip/BeersCutSafety.h"
+#include "mip/BeersMipSolverData.h"
+#include "mip/BeersPseudocost.h"
+#include "mip/BeersRedcostFixing.h"
 #include "mip/MipTimer.h"
-#include "parallel/HighsParallel.h"
+#include "parallel/BeersParallel.h"
 #include "presolve/HPresolve.h"
-#include "util/HighsIntegers.h"
+#include "util/BeersIntegers.h"
 
 using namespace beers::mip;
 
-void HighsMipSolverData::notePresolveRowScale(HighsInt orig_row,
+void BeersMipSolverData::notePresolveRowScale(BeersInt orig_row,
                                               double scale) {
-  const HighsInt num_orig_row = mipsolver.orig_model_->num_row_;
+  const BeersInt num_orig_row = mipsolver.orig_model_->num_row_;
   if (orig_row < 0 || orig_row >= num_orig_row) return;
   if (orig_row_scale_.empty()) orig_row_scale_.assign(num_orig_row, 1.0);
   orig_row_scale_[orig_row] *= scale;
 }
 
-double HighsMipSolverData::presolvedRowScale(HighsInt row) const {
+double BeersMipSolverData::presolvedRowScale(BeersInt row) const {
   if (orig_row_scale_.empty() || row < 0 ||
       row >= postSolveStack.getNumRowIndex())
     return 1.0;
-  const HighsInt orow = postSolveStack.getOrigRowIndex(row);
-  if (orow < 0 || orow >= (HighsInt)orig_row_scale_.size()) return 1.0;
+  const BeersInt orow = postSolveStack.getOrigRowIndex(row);
+  if (orow < 0 || orow >= (BeersInt)orig_row_scale_.size()) return 1.0;
   return std::fabs(orig_row_scale_[orow]);
 }
 
 // Shared inverse-map builder for the four remap/seed sites (see the header
 // declaration): origColIndex[presolved_col] = original_col, inverted with
 // the bounds guard on the original index.
-HighsMipSolverData::PresolvedColMap HighsMipSolverData::buildPresolvedColMap(
-    HighsInt n_pres) const {
+BeersMipSolverData::PresolvedColMap BeersMipSolverData::buildPresolvedColMap(
+    BeersInt n_pres) const {
   PresolvedColMap map;
   map.n_orig = mipsolver.orig_model_->num_col_;
   map.orig_col = postSolveStack.getOrigColsIndex();
   map.stack = &postSolveStack;
   map.presolved_of.assign(map.n_orig, -1);
-  for (HighsInt j = 0; j < n_pres; ++j) {
-    const HighsInt oc = map.orig_col[j];
+  for (BeersInt j = 0; j < n_pres; ++j) {
+    const BeersInt oc = map.orig_col[j];
     if (oc >= 0 && oc < map.n_orig) map.presolved_of[oc] = j;
   }
   return map;
 }
 
-void HighsMipSolverData::remapComplementarityPairs() {
+void BeersMipSolverData::remapComplementarityPairs() {
   // The postsolve stack is cumulative: it is initialised once in init() with
   // the original dimensions, and getOrigColsIndex()[j] maps presolved column j
   // back to the *original* model column across all (restart) presolve rounds.
@@ -97,9 +97,9 @@ void HighsMipSolverData::remapComplementarityPairs() {
 
   // origColIndex[presolved_col] = original_col.  Build the inverse (shared
   // helper; carries the bounds guard).
-  const HighsInt n_orig = mipsolver.orig_model_->num_col_;
+  const BeersInt n_orig = mipsolver.orig_model_->num_col_;
   const PresolvedColMap cmap = buildPresolvedColMap(presolvedModel.num_col_);
-  const std::vector<HighsInt>& presolved_of = cmap.presolved_of;
+  const std::vector<BeersInt>& presolved_of = cmap.presolved_of;
 
   // Keep only pairs where both sides survive presolve.  A side that was fixed
   // (necessarily to 0, since member columns are protected from substitution)
@@ -112,16 +112,16 @@ void HighsMipSolverData::remapComplementarityPairs() {
   // checked.  Keeping them apart matters: on OR30x100-0.75_4.dat-0 all 100
   // releases land in the removed bucket while the pre-presolve dual upper
   // bound was +inf, and reporting those as "dual fixed" hid that entirely.
-  HighsInt col_kept = 0, col_primal_fixed = 0, col_dual_fixed = 0;
-  HighsInt col_primal_removed = 0, col_dual_removed = 0;
-  HighsInt zero_set_changed = 0;
+  BeersInt col_kept = 0, col_primal_fixed = 0, col_dual_fixed = 0;
+  BeersInt col_primal_removed = 0, col_dual_removed = 0;
+  BeersInt zero_set_changed = 0;
   auto& pairs = presolvedModel.bilevel_.pairs;
   pairs.clear();
   pairs.reserve(orig_pairs.size());
   for (const auto& orig_pair : orig_pairs) {
-    const HighsInt s = orig_pair.first, lam = orig_pair.second;
-    const HighsInt ps = (s >= 0 && s < n_orig) ? presolved_of[s] : -1;
-    const HighsInt pl = (lam >= 0 && lam < n_orig) ? presolved_of[lam] : -1;
+    const BeersInt s = orig_pair.first, lam = orig_pair.second;
+    const BeersInt ps = (s >= 0 && s < n_orig) ? presolved_of[s] : -1;
+    const BeersInt pl = (lam >= 0 && lam < n_orig) ? presolved_of[lam] : -1;
     // A member whose ZERO SET presolve changed (shifting linear transform or
     // duplicate-column absorption) no longer encodes s*lambda = 0 under its
     // presolved identity: keeping the pair would enforce the WRONG product,
@@ -203,26 +203,26 @@ void HighsMipSolverData::remapComplementarityPairs() {
   // Row-based pairs: remap the row via origRowIndex and the dual column via
   // origColIndex.  The row and dual column are both protected from presolve
   // removal (rowComplMember / colComplMember), so surviving pairs keep both.
-  HighsInt row_kept = 0, row_primal_active = 0, row_dual_fixed = 0;
-  HighsInt row_dual_removed = 0;
+  BeersInt row_kept = 0, row_primal_active = 0, row_dual_fixed = 0;
+  BeersInt row_dual_removed = 0;
   auto& row_pairs = presolvedModel.bilevel_.row_pairs;
   row_pairs.clear();
   if (!orig_row_pairs.empty()) {
-    const HighsInt n_orig_row = mipsolver.orig_model_->num_row_;
-    const HighsInt n_pres_row = presolvedModel.num_row_;
-    const HighsInt* orig_row = postSolveStack.getOrigRowsIndex();
-    std::vector<HighsInt> presolved_row_of(n_orig_row, -1);
-    for (HighsInt i = 0; i < n_pres_row; ++i) {
+    const BeersInt n_orig_row = mipsolver.orig_model_->num_row_;
+    const BeersInt n_pres_row = presolvedModel.num_row_;
+    const BeersInt* orig_row = postSolveStack.getOrigRowsIndex();
+    std::vector<BeersInt> presolved_row_of(n_orig_row, -1);
+    for (BeersInt i = 0; i < n_pres_row; ++i) {
       // Only original model rows can be members of original row pairs.
-      const HighsInt orow = orig_row[i];
+      const BeersInt orow = orig_row[i];
       if (orow >= 0 && orow < n_orig_row) presolved_row_of[orow] = i;
     }
     row_pairs.reserve(orig_row_pairs.size());
     for (const auto& orig_rpair : orig_row_pairs) {
-      const HighsInt row = orig_rpair.first, lam = orig_rpair.second;
-      const HighsInt pr =
+      const BeersInt row = orig_rpair.first, lam = orig_rpair.second;
+      const BeersInt pr =
           (row >= 0 && row < n_orig_row) ? presolved_row_of[row] : -1;
-      const HighsInt pl = (lam >= 0 && lam < n_orig) ? presolved_of[lam] : -1;
+      const BeersInt pl = (lam >= 0 && lam < n_orig) ? presolved_of[lam] : -1;
       // Same zero-set defence as for column pairs above.
       if (pl >= 0 && postSolveStack.origColZeroSetChanged(lam)) {
         ++zero_set_changed;
@@ -254,9 +254,9 @@ void HighsMipSolverData::remapComplementarityPairs() {
           // deduction lives where it is decidable, in HPresolve's
           // row-nonbinding certificate against the live reference bound.
           bool at_upper;
-          if (prl <= -kHighsInf && pru < kHighsInf)
+          if (prl <= -kBeersInf && pru < kBeersInf)
             at_upper = true;
-          else if (pru >= kHighsInf && prl > -kHighsInf)
+          else if (pru >= kBeersInf && prl > -kBeersInf)
             at_upper = false;
           else {
             // Ranged survivor: cannot tell which side the original pair
@@ -292,7 +292,7 @@ void HighsMipSolverData::remapComplementarityPairs() {
   }
 
   // Record the census for the KKT model block's Compl. presolve row, which
-  // HighsMipSolver::run prints after the Presolve row.  The five-column table
+  // BeersMipSolver::run prints after the Presolve row.  The five-column table
   // below (what was primal- or dual-fixed, what was released unverified) is
   // the -V detail behind that row.
   compl_col_total_ = (int)orig_pairs.size();
@@ -301,8 +301,8 @@ void HighsMipSolverData::remapComplementarityPairs() {
   compl_row_kept_ = (int)row_kept;
   if (!mipsolver.submip && (!orig_pairs.empty() || !orig_row_pairs.empty()) &&
       beers::util::beers_verbose())
-    highsLogUser(
-        mipsolver.options_mip_->log_options, HighsLogType::kInfo,
+    beersLogUser(
+        mipsolver.options_mip_->log_options, BeersLogType::kInfo,
         "Complementarity presolve\n"
         "  pair type       total     kept   primal fixed    dual fixed"
         "   removed (unverified)\n"
@@ -320,14 +320,14 @@ void HighsMipSolverData::remapComplementarityPairs() {
   // Warn loudly rather than assert -- the relaxation is caught again by the
   // original-space complementarity re-check after the final solve.
   if (zero_set_changed > 0)
-    highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kWarning,
+    beersLogUser(mipsolver.options_mip_->log_options, BeersLogType::kWarning,
                  "%d complementarity pair(s) dropped: presolve changed a "
                  "member's zero set despite member guards; model may be "
                  "relaxed\n",
                  (int)zero_set_changed);
 }
 
-void HighsMipSolverData::remapCapBoundLinks() {
+void BeersMipSolverData::remapCapBoundLinks() {
   // ALWAYS transform FROM the immutable original -- postSolveStack is
   // cumulative; same rule as remapComplementarityPairs.
   const auto& src = mipsolver.orig_model_->bilevel_.sd_capbound;
@@ -340,13 +340,13 @@ void HighsMipSolverData::remapCapBoundLinks() {
   // (incident history: docs/presolve_raw_index_contract.md)
   dst = src;
   dst.links.clear();
-  dst.orig_first_dual_col = -1;  // original-space only, see HighsLp.h
+  dst.orig_first_dual_col = -1;  // original-space only, see BeersLp.h
   if (src.links.empty()) {
     dst.clear();
     return;
   }
 
-  const HighsInt n_pres = presolvedModel.num_col_;
+  const BeersInt n_pres = presolvedModel.num_col_;
   const PresolvedColMap cmap = buildPresolvedColMap(n_pres);
 
   // Identity-only mapping: a column presolve merely RENUMBERED is safe to
@@ -358,18 +358,18 @@ void HighsMipSolverData::remapCapBoundLinks() {
   // PresolvedColMap::identityMapped) is checked HERE and enforced by dropping
   // (release builds are -DNDEBUG; dropping is unconditionally sound for this
   // family).
-  auto map1 = [&](HighsInt oc) -> HighsInt { return cmap.identityMapped(oc); };
+  auto map1 = [&](BeersInt oc) -> BeersInt { return cmap.identityMapped(oc); };
 
-  HighsInt kept = 0, dropped = 0;
+  BeersInt kept = 0, dropped = 0;
   for (const auto& lk : src.links) {
-    const HighsInt pu = map1(lk.u_col);
-    const HighsInt ph = map1(lk.h_col);
-    const HighsInt py = map1(lk.y_col);
+    const BeersInt pu = map1(lk.u_col);
+    const BeersInt ph = map1(lk.h_col);
+    const BeersInt py = map1(lk.y_col);
     if (pu < 0 || ph < 0 || py < 0) {
       ++dropped;
       continue;
     }
-    HighsLp::SdCapBoundLink out = lk;
+    BeersLp::SdCapBoundLink out = lk;
     out.u_col = pu;
     out.h_col = ph;
     out.y_col = py;
@@ -390,20 +390,20 @@ void HighsMipSolverData::remapCapBoundLinks() {
 
 namespace {
 // True when the double-double value is exactly zero.
-bool cdoubleIsZero(HighsCDouble x) {
+bool cdoubleIsZero(BeersCDouble x) {
   x.renormalize();
   return double(x) == 0.0;
 }
 
 // The double equal to the double-double value; false when it is not one.
-bool cdoubleToDouble(HighsCDouble x, double& out) {
+bool cdoubleToDouble(BeersCDouble x, double& out) {
   x.renormalize();
   out = double(x);
   return double(x - out) == 0.0;
 }
 
 // Composition state for the mapped column-list branch of
-// HighsMipSolverData::remapSdTemplate: the affine postsolve map `amap`, the
+// BeersMipSolverData::remapSdTemplate: the affine postsolve map `amap`, the
 // disable diagnostics `fail`, the accumulating base form (base_acc/base_cst)
 // and the per-channel counters are shared by the affine composer and all
 // three channel mappers, so they live together here rather than as a long
@@ -411,12 +411,12 @@ bool cdoubleToDouble(HighsCDouble x, double& out) {
 // the later phases are no-ops, exactly as the original `if (usable && ...)`
 // guards enforced.
 struct SdTemplateRemapper {
-  using AffinePrimalMap = presolve::HighsPostsolveStack::AffinePrimalMap;
+  using AffinePrimalMap = presolve::BeersPostsolveStack::AffinePrimalMap;
 
-  explicit SdTemplateRemapper(const HighsLp::SdTemplate& src)
+  explicit SdTemplateRemapper(const BeersLp::SdTemplate& src)
       : src(src) {}
 
-  const HighsLp::SdTemplate& src;
+  const BeersLp::SdTemplate& src;
   AffinePrimalMap amap;
 
   // Precise disable diagnostics (item: sound template mapping).  Records
@@ -426,54 +426,54 @@ struct SdTemplateRemapper {
   // decision still keys on the boolean failure itself.
   struct RemapFail {
     const char* where = nullptr;  // "base" / "link-expr" / "u_col" / ...
-    HighsInt link = -1;           // ordinal in the ORIGINAL link list
+    BeersInt link = -1;           // ordinal in the ORIGINAL link list
     const char* kind = nullptr;   // mechanism name
-    HighsInt col = -1;            // first offending original column
+    BeersInt col = -1;            // first offending original column
   } fail;
 
-  HighsLp::SdTemplate out;
+  BeersLp::SdTemplate out;
   // The base form's coefficients and constant in double-double: publish()
   // rounds each coefficient once and pays its residual on base_const.
-  HighsCDouble base_cst = 0.0;
-  std::map<HighsInt, HighsCDouble> base_acc;
-  HighsInt links_kept = 0, links_zero = 0, links_folded = 0, links_merged = 0;
+  BeersCDouble base_cst = 0.0;
+  std::map<BeersInt, BeersCDouble> base_acc;
+  BeersInt links_kept = 0, links_zero = 0, links_folded = 0, links_merged = 0;
   // Folded because the EXPR factor was constant (the mirror of
   // links_folded, which counts a constant LAMBDA factor).  Counted
   // separately so the report says WHICH factor collapsed.
-  HighsInt links_expr_folded = 0;
+  BeersInt links_expr_folded = 0;
   bool usable = false;
 
   static const char* poisonKind(const AffinePrimalMap::Expr& e) {
     return AffinePrimalMap::poisonCauseName(e.cause);
   }
 
-  bool buildAffineMap(presolve::HighsPostsolveStack& postSolveStack);
-  bool composeForm(const std::vector<HighsInt>& idx,
-                   const std::vector<HighsCDouble>& val,
-                   std::map<HighsInt, HighsCDouble>& acc, HighsCDouble& cst);
-  bool transformForm(const std::vector<HighsInt>& idx,
-                     const std::vector<HighsCDouble>& val,
-                     std::vector<HighsInt>& out_idx,
-                     std::vector<HighsCDouble>& out_val,
-                     HighsCDouble& out_const);
+  bool buildAffineMap(presolve::BeersPostsolveStack& postSolveStack);
+  bool composeForm(const std::vector<BeersInt>& idx,
+                   const std::vector<BeersCDouble>& val,
+                   std::map<BeersInt, BeersCDouble>& acc, BeersCDouble& cst);
+  bool transformForm(const std::vector<BeersInt>& idx,
+                     const std::vector<BeersCDouble>& val,
+                     std::vector<BeersInt>& out_idx,
+                     std::vector<BeersCDouble>& out_val,
+                     BeersCDouble& out_const);
   void mapBaseForm();
   void mapRowChannel();
-  void publish(HighsLp::SdTemplate& dst, const std::vector<double>& lower,
+  void publish(BeersLp::SdTemplate& dst, const std::vector<double>& lower,
                const std::vector<double>& upper);
-  void report(const HighsLogOptions& log_options,
-              const HighsLp::SdTemplate& dst) const;
+  void report(const BeersLogOptions& log_options,
+              const BeersLp::SdTemplate& dst) const;
 };
 
 // Collect the support of every original form the template references and ask
 // the cumulative postsolve stack for the affine recovery of those columns.
 bool SdTemplateRemapper::buildAffineMap(
-    presolve::HighsPostsolveStack& postSolveStack) {
-  std::vector<HighsInt> support;
-  for (HighsInt c : src.base_index) support.push_back(c);
+    presolve::BeersPostsolveStack& postSolveStack) {
+  std::vector<BeersInt> support;
+  for (BeersInt c : src.base_index) support.push_back(c);
   for (const auto& lk : src.links) {
     support.push_back(lk.u_col);
-    for (HighsInt c : lk.expr_index) support.push_back(c);
-    for (HighsInt c : lk.expr2_index) support.push_back(c);
+    for (BeersInt c : lk.expr_index) support.push_back(c);
+    for (BeersInt c : lk.expr2_index) support.push_back(c);
   }
   return postSolveStack.buildAffinePrimalMap(support, amap);
 }
@@ -495,20 +495,20 @@ bool SdTemplateRemapper::buildAffineMap(
 // fail the check and correctly keep the form unmappable.  Single-
 // column uses (u_col, pair/col channels) never see this path: they
 // read amap.expr directly and stay disabled on poisoned entries.
-bool SdTemplateRemapper::composeForm(const std::vector<HighsInt>& idx,
-                                     const std::vector<HighsCDouble>& val,
-                                     std::map<HighsInt, HighsCDouble>& acc,
-                                     HighsCDouble& cst) {
+bool SdTemplateRemapper::composeForm(const std::vector<BeersInt>& idx,
+                                     const std::vector<BeersCDouble>& val,
+                                     std::map<BeersInt, BeersCDouble>& acc,
+                                     BeersCDouble& cst) {
   // Pass A: raw per-original-column coefficients (a column may repeat).
-  std::map<HighsInt, HighsCDouble> raw;
+  std::map<BeersInt, BeersCDouble> raw;
   for (size_t k = 0; k < idx.size(); ++k) raw[idx[k]] += val[k];
   // Per-form failure slots; call sites decide whether the form failure
   // disables anything before promoting them into `fail`.
   fail.kind = nullptr;
   fail.col = -1;
   for (const auto& kv : raw) {
-    const HighsInt oc = kv.first;
-    const HighsCDouble c = kv.second;
+    const BeersInt oc = kv.first;
+    const BeersCDouble c = kv.second;
     auto it = amap.expr.find(oc);
     if (it == amap.expr.end()) {
       fail.kind = "no-amap-entry";
@@ -566,14 +566,14 @@ bool SdTemplateRemapper::composeForm(const std::vector<HighsInt>& idx,
     // product is a two-product and the test exact.
     double c_col = 0.0, c_dup = 0.0;
     if (!cdoubleToDouble(c, c_col) || !cdoubleToDouble(pit->second, c_dup) ||
-        !cdoubleIsZero(HighsCDouble(c_col) * di.scale - c_dup)) {
+        !cdoubleIsZero(BeersCDouble(c_col) * di.scale - c_dup)) {
       fail.kind = "dup-nonproportional-coeffs";
       fail.col = oc;
       return false;
     }
-    cst += HighsCDouble(c_col) * di.zconst;
+    cst += BeersCDouble(c_col) * di.zconst;
     for (const auto& t : di.zlin)
-      acc[t.first] += HighsCDouble(c_col) * t.second;
+      acc[t.first] += BeersCDouble(c_col) * t.second;
   }
   return true;
 }
@@ -582,13 +582,13 @@ bool SdTemplateRemapper::composeForm(const std::vector<HighsInt>& idx,
 // identity that every facet multiplies by a different bound, so a rounding of
 // it could not be paid on one side; it stays unrounded, and each facet rounds
 // its own coefficients once and pays the residuals over the column box.
-bool SdTemplateRemapper::transformForm(const std::vector<HighsInt>& idx,
-                                       const std::vector<HighsCDouble>& val,
-                                       std::vector<HighsInt>& out_idx,
-                                       std::vector<HighsCDouble>& out_val,
-                                       HighsCDouble& out_const) {
-  std::map<HighsInt, HighsCDouble> acc;
-  HighsCDouble cst = 0.0;
+bool SdTemplateRemapper::transformForm(const std::vector<BeersInt>& idx,
+                                       const std::vector<BeersCDouble>& val,
+                                       std::vector<BeersInt>& out_idx,
+                                       std::vector<BeersCDouble>& out_val,
+                                       BeersCDouble& out_const) {
+  std::map<BeersInt, BeersCDouble> acc;
+  BeersCDouble cst = 0.0;
   if (!composeForm(idx, val, acc, cst)) return false;
   out_idx.clear();
   out_val.clear();
@@ -610,11 +610,11 @@ bool SdTemplateRemapper::transformForm(const std::vector<HighsInt>& idx,
 
 // form2 == s * form1 exactly, per aggregated original coefficient over the
 // union of supports: the merged bilinear term is an identity only then.
-bool formsProportional(const std::vector<HighsInt>& i1,
-                       const std::vector<HighsCDouble>& v1,
-                       const std::vector<HighsInt>& i2,
-                       const std::vector<HighsCDouble>& v2, double s) {
-  std::map<HighsInt, HighsCDouble> diff;
+bool formsProportional(const std::vector<BeersInt>& i1,
+                       const std::vector<BeersCDouble>& v1,
+                       const std::vector<BeersInt>& i2,
+                       const std::vector<BeersCDouble>& v2, double s) {
+  std::map<BeersInt, BeersCDouble> diff;
   for (size_t k = 0; k < i2.size(); ++k) diff[i2[k]] += v2[k];
   for (size_t k = 0; k < i1.size(); ++k)
     diff[i1[k]] -= v1[k] * s;
@@ -628,18 +628,18 @@ bool formsProportional(const std::vector<HighsInt>& i1,
 void divBounds(double lb, double ub, double s, double& olb, double& oub) {
   const double at_lo = s > 0 ? lb : ub;
   const double at_hi = s > 0 ? ub : lb;
-  olb = std::abs(at_lo) >= kHighsInf
-            ? -kHighsInf
-            : highsRoundQuotient(at_lo, s, HighsCutSense::kGe);
-  oub = std::abs(at_hi) >= kHighsInf
-            ? kHighsInf
-            : highsRoundQuotient(at_hi, s, HighsCutSense::kLe);
+  olb = std::abs(at_lo) >= kBeersInf
+            ? -kBeersInf
+            : beersRoundQuotient(at_lo, s, BeersCutSense::kGe);
+  oub = std::abs(at_hi) >= kBeersInf
+            ? kBeersInf
+            : beersRoundQuotient(at_hi, s, BeersCutSense::kLe);
 }
 
 // Bounds on a + s*b from boxes of a and b (inf-safe), rounded outward.
 void sumScaledBounds(double alb, double aub, double blb, double bub, double s,
                      double& olb, double& oub) {
-  HighsBoxInterval box;
+  BeersBoxInterval box;
   box.add(1.0, alb, aub);
   box.add(s, blb, bub);
   olb = box.lower();
@@ -669,7 +669,7 @@ void SdTemplateRemapper::mapBaseForm() {
   out.aggregate_root = src.aggregate_root;
   // The base form is a >= row: its coefficients may stay in double-double
   // here, publish() rounds them and pays the residuals on base_const.
-  const std::vector<HighsCDouble> base_value(src.base_value.begin(),
+  const std::vector<BeersCDouble> base_value(src.base_value.begin(),
                                              src.base_value.end());
   usable = composeForm(src.base_index, base_value, base_acc, base_cst);
   if (!usable) fail.where = "base";
@@ -692,10 +692,10 @@ void SdTemplateRemapper::mapBaseForm() {
 void SdTemplateRemapper::mapRowChannel() {
   if (!usable) return;
 
-  std::map<HighsInt, HighsInt> link_of_ucol;
+  std::map<BeersInt, BeersInt> link_of_ucol;
   bool ucol_unique = true;
   for (size_t li2 = 0; li2 < src.links.size(); ++li2)
-    if (!link_of_ucol.emplace(src.links[li2].u_col, (HighsInt)li2).second)
+    if (!link_of_ucol.emplace(src.links[li2].u_col, (BeersInt)li2).second)
       ucol_unique = false;
   std::vector<uint8_t> link_consumed(src.links.size(), 0);
 
@@ -713,7 +713,7 @@ void SdTemplateRemapper::mapRowChannel() {
         auto pit2 = link_of_ucol.find(di.partner);
         if (pit2 == link_of_ucol.end() || (size_t)pit2->second == li) {
           fail.where = "u_col";
-          fail.link = (HighsInt)li;
+          fail.link = (BeersInt)li;
           fail.kind = "dup-u-partner-not-a-link";
           fail.col = lk.u_col;
           usable = false;
@@ -728,18 +728,18 @@ void SdTemplateRemapper::mapRowChannel() {
         if (!formsProportional(L_p.expr_index, L_p.expr_value, L_q.expr_index,
                                L_q.expr_value, s)) {
           fail.where = "u_col";
-          fail.link = (HighsInt)li;
+          fail.link = (BeersInt)li;
           fail.kind = "dup-u-links-nonproportional-exprs";
           fail.col = lk.u_col;
           usable = false;
           return;
         }
-        HighsLp::SdLink m;
-        HighsCDouble cstm = 0.0;
+        BeersLp::SdLink m;
+        BeersCDouble cstm = 0.0;
         if (!transformForm(L_p.expr_index, L_p.expr_value, m.expr_index,
                            m.expr_value, cstm)) {
           fail.where = "link-expr";
-          fail.link = (HighsInt)lp;
+          fail.link = (BeersInt)lp;
           usable = false;
           return;
         }
@@ -751,8 +751,8 @@ void SdTemplateRemapper::mapRowChannel() {
           } else {
             for (size_t k = 0; k < m.expr_index.size(); ++k)
               base_acc[m.expr_index[k]] +=
-                  HighsCDouble(di.zconst) * m.expr_value[k];
-            base_cst += HighsCDouble(di.zconst) * cstm;
+                  BeersCDouble(di.zconst) * m.expr_value[k];
+            base_cst += BeersCDouble(di.zconst) * cstm;
             links_folded += 2;
           }
           link_consumed[lj] = 1;
@@ -774,7 +774,7 @@ void SdTemplateRemapper::mapRowChannel() {
           m.u_shift = di.zconst;
         } else {
           fail.where = "u_col";
-          fail.link = (HighsInt)li;
+          fail.link = (BeersInt)li;
           fail.kind = "multi-column-u-recovery";
           fail.col = lk.u_col;
           usable = false;
@@ -793,11 +793,11 @@ void SdTemplateRemapper::mapRowChannel() {
         // b_q == s * b_p exactly: with a b off by d the merged facets
         // C1/C2 would miss the term d * lambda_q.
         if (L_p.has_compl_form && L_q.has_compl_form) {
-          if (cdoubleIsZero(HighsCDouble(L_q.compl_b) -
-                            HighsCDouble(L_p.compl_b) * s) &&
+          if (cdoubleIsZero(BeersCDouble(L_q.compl_b) -
+                            BeersCDouble(L_p.compl_b) * s) &&
               formsProportional(L_p.expr2_index, L_p.expr2_value,
                                 L_q.expr2_index, L_q.expr2_value, s)) {
-            HighsCDouble cst2 = 0.0;
+            BeersCDouble cst2 = 0.0;
             if (transformForm(L_p.expr2_index, L_p.expr2_value, m.expr2_index,
                               m.expr2_value, cst2)) {
               m.has_compl_form = true;
@@ -820,7 +820,7 @@ void SdTemplateRemapper::mapRowChannel() {
     }
     if (uit == amap.expr.end() || uit->second.poisoned) {
       fail.where = "u_col";
-      fail.link = (HighsInt)li;
+      fail.link = (BeersInt)li;
       if (uit == amap.expr.end()) {
         fail.kind = "no-amap-entry";
         fail.col = lk.u_col;
@@ -845,8 +845,8 @@ void SdTemplateRemapper::mapRowChannel() {
       return;
     }
     const auto& ue = uit->second;
-    HighsLp::SdLink out_lk;
-    HighsCDouble cst = 0.0;
+    BeersLp::SdLink out_lk;
+    BeersCDouble cst = 0.0;
     if (!transformForm(lk.expr_index, lk.expr_value, out_lk.expr_index,
                        out_lk.expr_value, cst)) {
       // Expr unmappable: sound only if the term vanishes anyway.
@@ -855,7 +855,7 @@ void SdTemplateRemapper::mapRowChannel() {
         continue;
       }
       fail.where = "link-expr";
-      fail.link = (HighsInt)li;
+      fail.link = (BeersInt)li;
       usable = false;
       return;
     }
@@ -867,8 +867,8 @@ void SdTemplateRemapper::mapRowChannel() {
       } else {
         for (size_t k = 0; k < out_lk.expr_index.size(); ++k)
           base_acc[out_lk.expr_index[k]] +=
-              HighsCDouble(ue.constant) * out_lk.expr_value[k];
-        base_cst += HighsCDouble(ue.constant) * cst;
+              BeersCDouble(ue.constant) * out_lk.expr_value[k];
+        base_cst += BeersCDouble(ue.constant) * cst;
         ++links_folded;
       }
       continue;
@@ -917,11 +917,11 @@ void SdTemplateRemapper::mapRowChannel() {
       // the link's u-form vectors, but only the aggregate-root consumer
       // (SdRootAggregate) reads them -- the projected-cuts
       // separator is single-column.  The separator is never armed for
-      // aggregate_root templates (HighsSeparation/HighsMipSolver gate),
+      // aggregate_root templates (BeersSeparation/BeersMipSolver gate),
       // so store the composed form there and fail closed elsewhere.
       if (!src.aggregate_root) {
         fail.where = "u_col";
-        fail.link = (HighsInt)li;
+        fail.link = (BeersInt)li;
         fail.kind = "multi-column-u-recovery";
         fail.col = lk.u_col;
         usable = false;
@@ -955,7 +955,7 @@ void SdTemplateRemapper::mapRowChannel() {
     // unmappable D_i y form just drops them for this link (sound --
     // unlike term-dropping).
     if (lk.has_compl_form) {
-      HighsCDouble cst2 = 0.0;
+      BeersCDouble cst2 = 0.0;
       if (transformForm(lk.expr2_index, lk.expr2_value, out_lk.expr2_index,
                         out_lk.expr2_value, cst2)) {
         out_lk.has_compl_form = true;
@@ -990,9 +990,9 @@ void SdTemplateRemapper::mapRowChannel() {
 // The base form is summed in double-double; lin_sd reads  base'w + sum_p z_p
 // >= -base_const, so each coefficient is rounded with its residual paid on
 // the side -base_const over the presolved column box [lower, upper]
-// (highsRoundCoefficientOverBox), and base_const is rounded up.  A
+// (beersRoundCoefficientOverBox), and base_const is rounded up.  A
 // coefficient on a free column that is not a double disables the template.
-void SdTemplateRemapper::publish(HighsLp::SdTemplate& dst,
+void SdTemplateRemapper::publish(BeersLp::SdTemplate& dst,
                                  const std::vector<double>& lower,
                                  const std::vector<double>& upper) {
   if (usable &&
@@ -1002,12 +1002,12 @@ void SdTemplateRemapper::publish(HighsLp::SdTemplate& dst,
          src.links.empty())))) {
     out.base_index.clear();
     out.base_value.clear();
-    HighsCDouble side = -(base_cst + src.base_const);
+    BeersCDouble side = -(base_cst + src.base_const);
     for (const auto& t : base_acc) {
       // Same rule as transformForm: keep every nonzero.
       double a = 0.0;
-      if (!highsRoundCoefficientOverBox(t.second, lower[t.first],
-                                        upper[t.first], HighsCutSense::kGe, a,
+      if (!beersRoundCoefficientOverBox(t.second, lower[t.first],
+                                        upper[t.first], BeersCutSense::kGe, a,
                                         side)) {
         usable = false;
         fail.where = "base";
@@ -1019,18 +1019,18 @@ void SdTemplateRemapper::publish(HighsLp::SdTemplate& dst,
       out.base_index.push_back(t.first);
       out.base_value.push_back(a);
     }
-    out.base_const = -highsRoundCutRhs(side, HighsCutSense::kGe);
+    out.base_const = -beersRoundCutRhs(side, BeersCutSense::kGe);
     dst = std::move(out);
   }
 }
 
-void SdTemplateRemapper::report(const HighsLogOptions& log_options,
-                               const HighsLp::SdTemplate& dst) const {
+void SdTemplateRemapper::report(const BeersLogOptions& log_options,
+                               const BeersLp::SdTemplate& dst) const {
   // Always-on disable report for the root-aggregation carrier: the user
   // decision on this path is "no SD rows at all when presolve breaks the
   // template, but MEASURE how often that happens" (docs/sd_aggregation.md).
   if (src.aggregate_root && !usable)
-    highsLogUser(log_options, HighsLogType::kInfo,
+    beersLogUser(log_options, BeersLogType::kInfo,
                  "[sd-root-agg] template DISABLED by presolve: form %s "
                  "(link %d) mechanism %s first-offending-origcol %d; no "
                  "root aggregation\n",
@@ -1038,7 +1038,7 @@ void SdTemplateRemapper::report(const HighsLogOptions& log_options,
                  fail.kind ? fail.kind : "unknown", (int)fail.col);
   else if (src.aggregate_root && links_kept == 0 &&
            links_zero + links_folded + links_expr_folded > 0)
-    highsLogUser(log_options, HighsLogType::kInfo,
+    beersLogUser(log_options, BeersLogType::kInfo,
                  "[sd-root-agg] all %d link(s) vanished under presolve "
                  "(%d zero, %d lambda-folded, %d expr-folded); lin_sd "
                  "degenerates to a LINEAR row\n",
@@ -1051,7 +1051,7 @@ void SdTemplateRemapper::report(const HighsLogOptions& log_options,
   // whenever anything collapsed.
   else if (src.aggregate_root && links_kept > 0 &&
            links_zero + links_folded + links_expr_folded > 0)
-    highsLogUser(log_options, HighsLogType::kInfo,
+    beersLogUser(log_options, BeersLogType::kInfo,
                  "[sd-root-agg] %d of %d link(s) collapsed to linear "
                  "(%d zero, %d lambda-folded, %d expr-folded); %d bilinear "
                  "link(s) reach the EF\n",
@@ -1061,7 +1061,7 @@ void SdTemplateRemapper::report(const HighsLogOptions& log_options,
 }
 }  // namespace
 
-void HighsMipSolverData::remapSdTemplate() {
+void BeersMipSolverData::remapSdTemplate() {
   const auto& src = mipsolver.orig_model_->bilevel_.sd_template;
   auto& dst = presolvedModel.bilevel_.sd_template;
 
@@ -1095,11 +1095,11 @@ void HighsMipSolverData::remapSdTemplate() {
   // place whenever the call-site gate had already let such a template
   // through unmapped.
   if (!src.links.empty() || !src.base_index.empty()) {
-    dst = HighsLp::SdTemplate();
+    dst = BeersLp::SdTemplate();
     SdTemplateRemapper remap(src);
     if (!remap.buildAffineMap(postSolveStack)) {
       if (src.aggregate_root)
-        highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
+        beersLogUser(mipsolver.options_mip_->log_options, BeersLogType::kInfo,
                      "[sd-root-agg] template DISABLED by presolve (affine map "
                      "unavailable); no root aggregation\n");
       return;
@@ -1123,5 +1123,5 @@ void HighsMipSolverData::remapSdTemplate() {
   // sum is not a valid inequality.)  Template consumers read the SOLVING
   // model only and have no fallback to orig_model_, so an empty template
   // means they stay silent rather than reverting to original-space indices.
-  dst = HighsLp::SdTemplate();
+  dst = BeersLp::SdTemplate();
 }

@@ -5,13 +5,13 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-#include "lp_data/HighsModelUtils.h"
+#include "lp_data/BeersModelUtils.h"
 #include "presolve/HPresolve.h"
 
-void HPresolveAnalysis::setup(const HighsLp* model_,
-                              const HighsOptions* options_,
-                              const HighsInt& numDeletedRows_,
-                              const HighsInt& numDeletedCols_,
+void HPresolveAnalysis::setup(const BeersLp* model_,
+                              const BeersOptions* options_,
+                              const BeersInt& numDeletedRows_,
+                              const BeersInt& numDeletedCols_,
                               const bool silent) {
   model = model_;
   options = options_;
@@ -27,16 +27,16 @@ void HPresolveAnalysis::setup(const HighsLp* model_,
     // allow_rule_[*], commenting on the rules switched off
     if (!silent) {
       if (options->presolve_rule_off) {
-        highsLogUser(options->log_options, HighsLogType::kInfo,
+        beersLogUser(options->log_options, BeersLogType::kInfo,
                      "Presolve rules not allowed:\n");
       } else {
-        highsLogUser(options->log_options, HighsLogType::kInfo,
+        beersLogUser(options->log_options, BeersLogType::kInfo,
                      "Permitted suppression of presolve rules via "
                      "presolve_rule_off option:\n");
       }
     }
-    HighsInt bit = 1;
-    for (HighsInt rule_type = kPresolveRuleMin; rule_type < kPresolveRuleCount;
+    BeersInt bit = 1;
+    for (BeersInt rule_type = kPresolveRuleMin; rule_type < kPresolveRuleCount;
          rule_type++) {
       // Identify whether this rule is allowed
       const bool allow = !(options->presolve_rule_off & bit);
@@ -47,7 +47,7 @@ void HPresolveAnalysis::setup(const HighsLp* model_,
         if (!silent)
           if (!allow ||
               (!options->presolve_rule_off && options_->log_dev_level))
-            highsLogUser(options->log_options, HighsLogType::kInfo,
+            beersLogUser(options->log_options, BeersLogType::kInfo,
                          "   Rule %2d (set bit %2d = %5d): %s\n",
                          int(rule_type), int(rule_type), int(bit),
                          utilPresolveRuleTypeToString(rule_type).c_str());
@@ -55,7 +55,7 @@ void HPresolveAnalysis::setup(const HighsLp* model_,
         // This is a rule that cannot be switched off so, if an
         // attempt is made, don't allow it to be off and comment
         // negatively
-        highsLogUser(options->log_options, HighsLogType::kWarning,
+        beersLogUser(options->log_options, BeersLogType::kWarning,
                      "Cannot disallow rule %2d (bit %2d = %5d): %s\n",
                      int(rule_type), int(rule_type), int(bit),
                      utilPresolveRuleTypeToString(rule_type).c_str());
@@ -73,9 +73,9 @@ void HPresolveAnalysis::setup(const HighsLp* model_,
   original_num_row_ = model->num_row_;
 }
 
-void HighsPresolveLog::clear() {
+void BeersPresolveLog::clear() {
   this->rule.resize(kPresolveRuleCount);
-  for (HighsInt rule_type = 0; rule_type < kPresolveRuleCount; rule_type++) {
+  for (BeersInt rule_type = 0; rule_type < kPresolveRuleCount; rule_type++) {
     this->rule[rule_type].call = 0;
     this->rule[rule_type].col_removed = 0;
     this->rule[rule_type].row_removed = 0;
@@ -87,13 +87,13 @@ void HPresolveAnalysis::resetNumDeleted() {
   num_deleted_cols0_ = 0;
 }
 
-void HPresolveAnalysis::startPresolveRuleLog(const HighsInt rule_type) {
+void HPresolveAnalysis::startPresolveRuleLog(const BeersInt rule_type) {
   assert(logging_on_);
   assert(rule_type >= kPresolveRuleMin && rule_type <= kPresolveRuleMax);
   assert(allow_rule_[rule_type]);
   // Prevent any future calls to "start" until logging is on again
   logging_on_ = false;
-  const HighsInt check_rule = kPresolveRuleIllegal;
+  const BeersInt check_rule = kPresolveRuleIllegal;
   if (rule_type == check_rule) {
     printf(">> startPresolveRuleLog [%6d, %6d] for (%2d) %s\n", int(check_rule),
            int(*numDeletedRows), int(*numDeletedCols),
@@ -127,7 +127,7 @@ void HPresolveAnalysis::startPresolveRuleLog(const HighsInt rule_type) {
   }
 }
 
-void HPresolveAnalysis::stopPresolveRuleLog(const HighsInt rule_type) {
+void HPresolveAnalysis::stopPresolveRuleLog(const BeersInt rule_type) {
   assert(logging_on_);
   assert(rule_type == log_rule_type_);
   const int check_rule = kPresolveRuleIllegal;
@@ -136,8 +136,8 @@ void HPresolveAnalysis::stopPresolveRuleLog(const HighsInt rule_type) {
            int(*numDeletedRows), int(*numDeletedCols),
            utilPresolveRuleTypeToString(check_rule).c_str());
   }
-  const HighsInt num_removed_row = *numDeletedRows - num_deleted_rows0_;
-  const HighsInt num_removed_col = *numDeletedCols - num_deleted_cols0_;
+  const BeersInt num_removed_row = *numDeletedRows - num_deleted_rows0_;
+  const BeersInt num_removed_col = *numDeletedCols - num_deleted_cols0_;
   assert(num_removed_row >= 0);
   assert(num_removed_col >= 0);
   presolve_log_.rule[rule_type].col_removed += num_removed_col;
@@ -160,10 +160,10 @@ void HPresolveAnalysis::stopPresolveRuleLog(const HighsInt rule_type) {
 
 bool HPresolveAnalysis::analysePresolveRuleLog(const bool report) {
   if (!allow_logging_) return true;
-  const HighsLogOptions& log_options = options->log_options;
-  HighsInt sum_removed_row = 0;
-  HighsInt sum_removed_col = 0;
-  for (HighsInt rule_type = kPresolveRuleMin; rule_type < kPresolveRuleCount;
+  const BeersLogOptions& log_options = options->log_options;
+  BeersInt sum_removed_row = 0;
+  BeersInt sum_removed_col = 0;
+  for (BeersInt rule_type = kPresolveRuleMin; rule_type < kPresolveRuleCount;
        rule_type++) {
     sum_removed_row += presolve_log_.rule[rule_type].row_removed;
     sum_removed_col += presolve_log_.rule[rule_type].col_removed;
@@ -171,38 +171,38 @@ bool HPresolveAnalysis::analysePresolveRuleLog(const bool report) {
   if (report && sum_removed_row + sum_removed_col) {
     const std::string rule =
         "-------------------------------------------------------";
-    highsLogUser(log_options, HighsLogType::kInfo, "%s\n", rule.c_str());
-    highsLogUser(log_options, HighsLogType::kInfo,
+    beersLogUser(log_options, BeersLogType::kInfo, "%s\n", rule.c_str());
+    beersLogUser(log_options, BeersLogType::kInfo,
                  "%-25s      Rows      Cols     Calls\n",
                  "Presolve rule removed");
-    highsLogUser(log_options, HighsLogType::kInfo, "%s\n", rule.c_str());
-    for (HighsInt rule_type = kPresolveRuleMin; rule_type < kPresolveRuleCount;
+    beersLogUser(log_options, BeersLogType::kInfo, "%s\n", rule.c_str());
+    for (BeersInt rule_type = kPresolveRuleMin; rule_type < kPresolveRuleCount;
          rule_type++)
       if (presolve_log_.rule[rule_type].call ||
           presolve_log_.rule[rule_type].row_removed ||
           presolve_log_.rule[rule_type].col_removed)
-        highsLogUser(log_options, HighsLogType::kInfo, "%-25s %9d %9d %9d\n",
+        beersLogUser(log_options, BeersLogType::kInfo, "%-25s %9d %9d %9d\n",
                      utilPresolveRuleTypeToString(rule_type).c_str(),
                      (int)presolve_log_.rule[rule_type].row_removed,
                      (int)presolve_log_.rule[rule_type].col_removed,
                      (int)presolve_log_.rule[rule_type].call);
-    highsLogUser(log_options, HighsLogType::kInfo, "%s\n", rule.c_str());
-    highsLogUser(log_options, HighsLogType::kInfo, "%-25s %9d %9d\n",
+    beersLogUser(log_options, BeersLogType::kInfo, "%s\n", rule.c_str());
+    beersLogUser(log_options, BeersLogType::kInfo, "%-25s %9d %9d\n",
                  "Total reductions", (int)sum_removed_row,
                  (int)sum_removed_col);
-    highsLogUser(log_options, HighsLogType::kInfo, "%s\n", rule.c_str());
-    highsLogUser(log_options, HighsLogType::kInfo, "%-25s %9d %9d\n",
+    beersLogUser(log_options, BeersLogType::kInfo, "%s\n", rule.c_str());
+    beersLogUser(log_options, BeersLogType::kInfo, "%-25s %9d %9d\n",
                  "Original  model", (int)original_num_row_,
                  (int)original_num_col_);
-    highsLogUser(log_options, HighsLogType::kInfo, "%-25s %9d %9d\n",
+    beersLogUser(log_options, BeersLogType::kInfo, "%-25s %9d %9d\n",
                  "Presolved model", (int)(original_num_row_ - sum_removed_row),
                  (int)(original_num_col_ - sum_removed_col));
-    highsLogUser(log_options, HighsLogType::kInfo, "%s\n", rule.c_str());
+    beersLogUser(log_options, BeersLogType::kInfo, "%s\n", rule.c_str());
   }
   if (original_num_row_ == model->num_row_ &&
       original_num_col_ == model->num_col_) {
     if (sum_removed_row != *numDeletedRows) {
-      highsLogDev(log_options, HighsLogType::kError,
+      beersLogDev(log_options, BeersLogType::kError,
                   "%d = sum_removed_row != numDeletedRows = %d\n",
                   (int)sum_removed_row, (int)*numDeletedRows);
       fflush(stdout);
@@ -210,7 +210,7 @@ bool HPresolveAnalysis::analysePresolveRuleLog(const bool report) {
       return false;
     }
     if (sum_removed_col != *numDeletedCols) {
-      highsLogDev(log_options, HighsLogType::kError,
+      beersLogDev(log_options, BeersLogType::kError,
                   "%d = sum_removed_col != numDeletedCols = %d\n",
                   (int)sum_removed_col, (int)*numDeletedCols);
       fflush(stdout);

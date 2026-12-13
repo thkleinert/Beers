@@ -11,9 +11,9 @@
  *
  * WHO OWNS WHAT
  * -------------
- * HighsSearch::branch() branches on an integer column first; only when it
+ * BeersSearch::branch() branches on an integer column first; only when it
  * selected none (and the model registers complementarity pairs) does it call
- * HighsSearch::complementarityBranch (defined in ComplementarityBranching
+ * BeersSearch::complementarityBranch (defined in ComplementarityBranching
  * .cpp).  That ENGINE function owns everything with a correctness contract:
  *
  *   0. The BRANCHING-POINT STRATEGY (ComplementarityBranchingPointStrategy,
@@ -38,7 +38,7 @@
  *      decision, never turn a non-branching node into a branching one).
  *   4. Executing the pick: the node's branching decision (row-active or
  *      column pin), the sibling child (compl_sibling_col / _branching_point,
- *      opened by HighsSearch::openComplementaritySibling), branching points
+ *      opened by BeersSearch::openComplementaritySibling), branching points
  *      for the pseudocost observations.
  *   5. The safety net: if the policy selects nothing valid while violated
  *      candidates exist, the engine branches anyway on the max-product
@@ -69,14 +69,14 @@
  *         if (sel.source == ComplBranchSelection::Source::kNone ||
  *             ctx.candidates[k].value.dual > sel.score) {
  *           sel.source = ComplBranchSelection::Source::kViolated;
- *           sel.index = (HighsInt)k;
+ *           sel.index = (BeersInt)k;
  *           sel.score = ctx.candidates[k].value.dual;
  *         }
  *       return sel;
  *     }
  *   };
  *
- *   // once, before Highs::run() -- typically at program start-up:
+ *   // once, before Beers::run() -- typically at program start-up:
  *   ComplementarityBranchingPolicyRegistry::registerPolicy(
  *       "my-rule", "largest dual first",
  *       [] { return std::unique_ptr<ComplementarityBranchingPolicy>(
@@ -96,14 +96,14 @@
  * ------------------------------
  * bilevel_complementarity_branching_policy (string, default "") names a
  * registered policy.  Empty means "max-product".  An unknown name falls back
- * to "max-product"; HighsMipSolver::run warns about it once per solve at
+ * to "max-product"; BeersMipSolver::run warns about it once per solve at
  * set-up (complementarityBranchingCheckOptions).
  *
  * LIFETIME AND STATE
  * ------------------
- * One policy instance per HighsSearch, created by the factory on the first
- * complementarity branch of that search.  A HighsSearch exists per worker
- * (HighsMipWorker) and per heuristic dive; HighsMipWorker::resetSearch --
+ * One policy instance per BeersSearch, created by the factory on the first
+ * complementarity branch of that search.  A BeersSearch exists per worker
+ * (BeersMipWorker) and per heuristic dive; BeersMipWorker::resetSearch --
  * after the root, and after every restart -- discards the search and with it
  * the policy, so policy state never outlives a tree (restarts re-presolve and
  * REMAP the pair index space, so stale per-pair state would be wrong).
@@ -126,13 +126,13 @@
 #include <vector>
 
 #include "lp_data/HConst.h"
-#include "mip/HighsMipSolverData.h"
-#include "util/HighsInt.h"
+#include "mip/BeersMipSolverData.h"
+#include "util/BeersInt.h"
 
-class HighsDomain;
-class HighsMipSolver;
-class HighsPseudocost;
-class HighsOptions;
+class BeersDomain;
+class BeersMipSolver;
+class BeersPseudocost;
+class BeersOptions;
 
 namespace beers {
 namespace mip {
@@ -140,28 +140,28 @@ namespace mip {
 // One engine-validated branching candidate.
 struct ComplBranchCandidate {
   // Flat pair index: [0, #column pairs) are column pairs, the rest row pairs
-  // (HighsMipSolverData::numComplementarityPairs).  Also the index into
+  // (BeersMipSolverData::numComplementarityPairs).  Also the index into
   // ComplBranchContext::cleaned_dual.
-  HighsInt pair_index = -1;
+  BeersInt pair_index = -1;
   // Raw pair value at the node LP point, CLAMPED to the local domain
-  // (HighsMipSolverData::complementarityPairValue with the local domain).
+  // (BeersMipSolverData::complementarityPairValue with the local domain).
   // For a column pair, col_boundtype/col_boundval are the pin the engine
   // will impose -- after the pin-side flip when pin_flipped is set.
-  HighsMipSolverData::ComplementarityPairValue value;
+  BeersMipSolverData::ComplementarityPairValue value;
   // The standard primal-tight pin was a no-op, so the engine pins the OTHER
   // side of the primal column at the reference bound (see the .cpp).
   bool pin_flipped = false;
   // A pair branched on because the leaf's point was rejected in the original
-  // space (HighsSearch::rejectedLeafPairs_).  Its presolved violation is at
+  // space (BeersSearch::rejectedLeafPairs_).  Its presolved violation is at
   // most feastol, so a branching delta measured on it would be ~0 and blow
   // up the pseudocost ratio; the engine records no observation for it.
   bool no_pseudocost = false;
   // Local bounds at selection time.  Column pairs: the primal column's
   // bounds; row pairs: the row's bounds.  dual_*: the dual column's bounds.
-  double primal_lower = -kHighsInf;
-  double primal_upper = kHighsInf;
-  double dual_lower = -kHighsInf;
-  double dual_upper = kHighsInf;
+  double primal_lower = -kBeersInf;
+  double primal_upper = kBeersInf;
+  double dual_lower = -kBeersInf;
+  double dual_upper = kBeersInf;
 };
 
 // Read-only decision context handed to a policy.
@@ -178,21 +178,21 @@ struct ComplBranchContext {
   // unless the cleanup ran and produced them at this node.
   const std::vector<double>* cleaned_dual;
   // Pseudocosts of this search; nullptr when unavailable (unit tests).
-  const HighsPseudocost* pseudocost;
+  const BeersPseudocost* pseudocost;
   // Local domain of this search, for policies that need more than the
   // per-candidate bounds; nullptr in unit tests.
   //
   // CONTRACT: the context is a VIEW for choosing an index, nothing more.
-  // `const` here is shallow -- HighsDomain and HighsPseudocost hold non-const
+  // `const` here is shallow -- BeersDomain and BeersPseudocost hold non-const
   // pointers back into the solver -- so it does not stop a policy from
   // reaching shared solver state (global domain, incumbent, pools).  Doing so
   // is outside the contract: it bypasses the engine's validity checks, and in
   // the parallel tree that state is shared with other workers, so even READING
   // it through those back-pointers is unsynchronised.  Use only the fields of
   // this struct and the candidates' own data.
-  const HighsDomain* localdom;
-  // Branching depth of the node (HighsDomain::getBranchDepth).
-  HighsInt depth;
+  const BeersDomain* localdom;
+  // Branching depth of the node (BeersDomain::getBranchDepth).
+  BeersInt depth;
   // The MIP feasibility tolerance the candidate filter used.
   double feastol;
   // The column values the candidates (and the promoted list) were built
@@ -219,9 +219,9 @@ struct ComplBranchContext {
 struct ComplBranchSelection {
   enum class Source { kNone, kViolated, kPromoted };
   Source source = Source::kNone;
-  HighsInt index = -1;
+  BeersInt index = -1;
   // Diagnostic only (printed by BEERS_BRANCH_TRACE).
-  double score = -kHighsInf;
+  double score = -kBeersInf;
   // Statistics only: the cleanup re-rank replaced the raw pick
   // (lambda-cleanup's picks-changed counter).
   bool cleanup_changed_pick = false;
@@ -259,15 +259,15 @@ double complBranchScorePseudocost(const ComplBranchContext& ctx,
 // Argmax over ctx.candidates in list order with a STRICT > from -inf, so the
 // first of equal scores wins and a NaN score never wins.  Returns -1 if no
 // candidate scored above -inf; *best_score receives the winning score.
-HighsInt complBranchArgmax(const ComplBranchContext& ctx,
+BeersInt complBranchArgmax(const ComplBranchContext& ctx,
                            ComplBranchScorer scorer, double* best_score);
 
 // lambda-cleanup re-rank of the violated candidates (post-pass of the
 // product rule).  Returns the new pick, or `current` when there are no
 // cleaned duals or the cleanup zeroed every candidate's dual.  *changed
 // reports whether the pick moved to a different pair.
-HighsInt complBranchCleanupRerank(const ComplBranchContext& ctx,
-                                  HighsInt current, bool* changed);
+BeersInt complBranchCleanupRerank(const ComplBranchContext& ctx,
+                                  BeersInt current, bool* changed);
 
 // Leverage promotion: replace a NON-EMPTY selection by the first promoted
 // pair, if any.  An empty selection stays empty.
@@ -304,7 +304,7 @@ class ComplementarityBranchingPolicyRegistry {
       Factory;
 
   // Register a policy under `name`.  Names are case-insensitive and
-  // surrounding spaces are ignored, matching how Highs::setOptionValue
+  // surrounding spaces are ignored, matching how Beers::setOptionValue
   // normalises the option value ("MyRule" and "myrule" are the same name;
   // names() lists them lower-cased).  Returns false (and changes nothing) for
   // an empty name, an empty factory or a name already registered -- the
@@ -369,7 +369,7 @@ class ComplementarityBranchingPolicyRegistrar {
 //
 // LP work a strategy needs goes through ComplBranchPointLp, a service
 // the engine implements over the node relaxation (the face LP runs on the
-// MIP's selected solver object; HighsLpRelaxation::faceCanonicalPoint).
+// MIP's selected solver object; BeersLpRelaxation::faceCanonicalPoint).
 
 // The LP service of a branching-point strategy.
 class ComplBranchPointLp {
@@ -380,7 +380,7 @@ class ComplBranchPointLp {
   // The node LP's cumulative work (LP work units), for work gates.
   virtual double effort() const = 0;
   // The minimiser of `cost` over the node LP's optimal face (see
-  // HighsLpRelaxation::faceCanonicalPoint): false, `out` untouched, unless
+  // BeersLpRelaxation::faceCanonicalPoint): false, `out` untouched, unless
   // the face LP solved Optimal and kept the node objective within tolerance.
   // The engine keeps the face-LP statistics.
   virtual bool faceOptimum(const std::vector<double>& cost,
@@ -390,22 +390,22 @@ class ComplBranchPointLp {
 
 // What a strategy sees.  Model data is read through mipsolver (pairs,
 // bounds, rows), read-only; solve_state is the strategy's own per-solve
-// record (HighsMipSolverData::compl_branch_point_), shared by the concurrent
+// record (BeersMipSolverData::compl_branch_point_), shared by the concurrent
 // searches of the parallel tree: hold solve_state.mutex while reading or
 // writing it.
 struct ComplBranchPointContext {
-  const HighsMipSolver& mipsolver;
+  const BeersMipSolver& mipsolver;
   // The node LP's column values.
   const std::vector<double>& node_point;
-  const HighsDomain& localdom;
-  // Tree depth of the node (HighsSearch::getCurrentDepth).
-  HighsInt depth;
+  const BeersDomain& localdom;
+  // Tree depth of the node (BeersSearch::getCurrentDepth).
+  BeersInt depth;
   // The search is a heuristic dive.
   bool in_heuristic;
   // nullptr when no LP service is available (unit tests).
   ComplBranchPointLp* lp;
   ComplBranchPointSolveState& solve_state;
-  // The search's upper limit (HighsSearch::getUpperLimit): infinite while
+  // The search's upper limit (BeersSearch::getUpperLimit): infinite while
   // the solve has neither an incumbent nor an objective cutoff set by the
   // user.
   double upper_limit;
@@ -452,7 +452,7 @@ class ComplementarityBranchingPointStrategy {
 //   "auto"  decides once per solve, at the first tree branching, between
 //           "node" and "face" (the selector rules are in the .cpp and in
 //           branching_policies.md).
-// One instance per HighsSearch, created with the policy's lifetime.
+// One instance per BeersSearch, created with the policy's lifetime.
 class ComplementarityBranchingPointRegistry {
  public:
   typedef std::function<
@@ -471,23 +471,23 @@ class ComplementarityBranchingPointRegistry {
 // The strategy the options select: bilevel_complementarity_branching_point when
 // it names a registered strategy; when it is empty, "auto"; an unknown name
 // resolves the same way as empty, with `unknown` set.
-std::string complementarityBranchingPointName(const HighsOptions& options,
+std::string complementarityBranchingPointName(const BeersOptions& options,
                                               bool* unknown = nullptr);
 
 // The policy the options select (see SELECTION OF THE ACTIVE POLICY).  An
 // unknown bilevel_complementarity_branching_policy resolves to "max-product";
 // `unknown`, when given, is set in that case.
-std::string complementarityBranchingPolicyName(const HighsOptions& options,
+std::string complementarityBranchingPolicyName(const BeersOptions& options,
                                                bool* unknown = nullptr);
 // Whether the root probe should seed pseudocosts for the selected policy.
-bool complementarityBranchingSeedsPseudocost(const HighsOptions& options);
+bool complementarityBranchingSeedsPseudocost(const BeersOptions& options);
 // Resolve the configured policy once at solve set-up: logs a warning for an
 // unknown bilevel_complementarity_branching_policy or
 // bilevel_complementarity_branching_point and returns the policy name that will
 // be used.
-std::string complementarityBranchingCheckOptions(const HighsOptions& options);
+std::string complementarityBranchingCheckOptions(const BeersOptions& options);
 
-// Engine-side state a HighsSearch keeps for complementarity branching: the
+// Engine-side state a BeersSearch keeps for complementarity branching: the
 // strategy and policy instances and reusable candidate buffers.  Not part of
 // the policy interface.
 struct ComplBranchingState {

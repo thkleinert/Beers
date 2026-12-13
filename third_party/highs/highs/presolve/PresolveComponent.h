@@ -19,10 +19,10 @@
 #include <string>
 #include <utility>
 
-#include "lp_data/HighsLp.h"
-#include "presolve/HighsPostsolveStack.h"
-#include "util/HighsComponent.h"
-#include "util/HighsTimer.h"
+#include "lp_data/BeersLp.h"
+#include "presolve/BeersPostsolveStack.h"
+#include "util/BeersComponent.h"
+#include "util/BeersTimer.h"
 
 // Class defining the Presolve Component to be used in HiGHS.
 // What used to be in Presolve.h but allowing for further testing and dev.
@@ -30,17 +30,17 @@
 // The structure of component is general, of the presolve component - presolve
 // specific.
 
-struct PresolveComponentData : public HighsComponentData {
-  HighsLp reduced_lp_;
-  presolve::HighsPostsolveStack postSolveStack;
-  HighsSolution recovered_solution_;
-  HighsBasis recovered_basis_;
-  HighsPresolveLog presolve_log_;
+struct PresolveComponentData : public BeersComponentData {
+  BeersLp reduced_lp_;
+  presolve::BeersPostsolveStack postSolveStack;
+  BeersSolution recovered_solution_;
+  BeersBasis recovered_basis_;
+  BeersPresolveLog presolve_log_;
 
   void clear() {
     is_valid = false;
 
-    postSolveStack = presolve::HighsPostsolveStack();
+    postSolveStack = presolve::BeersPostsolveStack();
 
     reduced_lp_.clear();
     recovered_solution_.clear();
@@ -50,13 +50,13 @@ struct PresolveComponentData : public HighsComponentData {
   virtual ~PresolveComponentData() = default;
 };
 
-// HighsComponentInfo is a placeholder for details we want to query from outside
+// BeersComponentInfo is a placeholder for details we want to query from outside
 // of HiGHS like execution information. Times are recorded at the end of
-// Highs::run()
-struct PresolveComponentInfo : public HighsComponentInfo {
-  HighsInt n_rows_removed = 0;
-  HighsInt n_cols_removed = 0;
-  HighsInt n_nnz_removed = 0;
+// Beers::run()
+struct PresolveComponentInfo : public BeersComponentInfo {
+  BeersInt n_rows_removed = 0;
+  BeersInt n_cols_removed = 0;
+  BeersInt n_nnz_removed = 0;
 
   double presolve_time = 0;
   double postsolve_time = 0;
@@ -64,28 +64,28 @@ struct PresolveComponentInfo : public HighsComponentInfo {
   virtual ~PresolveComponentInfo() = default;
 };
 
-class PresolveComponent : public HighsComponent {
+class PresolveComponent : public BeersComponent {
  public:
   void clear() override;
 
-  HighsStatus init(const HighsLp& lp, HighsTimer& timer, bool mip = false);
+  BeersStatus init(const BeersLp& lp, BeersTimer& timer, bool mip = false);
 
-  HighsPresolveStatus run();
+  BeersPresolveStatus run();
   // Matrix edits of the last run() (HPresolve::matrixEdits) and the limit
-  // the next run() stops at (kHighsInf: none).
+  // the next run() stops at (kBeersInf: none).
   double matrix_edits = 0.0;
-  double matrix_edit_limit = kHighsInf;
+  double matrix_edit_limit = kBeersInf;
 
-  HighsLp& getReducedProblem() { return data_.reduced_lp_; }
-  HighsPresolveLog& getPresolveLog() { return data_.presolve_log_; }
+  BeersLp& getReducedProblem() { return data_.reduced_lp_; }
+  BeersPresolveLog& getPresolveLog() { return data_.presolve_log_; }
 
   PresolveComponentInfo info_;
   PresolveComponentData data_;
-  const HighsOptions* options_;
-  HighsTimer* timer;
+  const BeersOptions* options_;
+  BeersTimer* timer;
 
-  HighsPresolveStatus presolve_status_ = HighsPresolveStatus::kNotPresolved;
-  HighsPostsolveStatus postsolve_status_ = HighsPostsolveStatus::kNotPresolved;
+  BeersPresolveStatus presolve_status_ = BeersPresolveStatus::kNotPresolved;
+  BeersPostsolveStatus postsolve_status_ = BeersPostsolveStatus::kNotPresolved;
 
   virtual ~PresolveComponent() = default;
 };

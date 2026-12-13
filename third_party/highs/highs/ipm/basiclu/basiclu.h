@@ -23,7 +23,7 @@ extern "C"{
 #include <stdint.h>
 #include "HConfig.h"
   
-#ifdef HIGHSINT64
+#ifdef BEERSINT64
 typedef int64_t lu_int;
 #define LU_INT_MAX INT64_MAX
 #else

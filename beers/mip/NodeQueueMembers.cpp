@@ -5,10 +5,10 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsNodeQueue written for Beers: the shared path tree of the
+// Members of BeersNodeQueue written for Beers: the shared path tree of the
 // open nodes (segments, attach and detach, compaction, the split rebuild),
 // the side histogram, the shared tally and the index self-check.  The
-// forked beers/forked/mip/HighsNodeQueue.cpp keeps the upstream members.
+// forked beers/forked/mip/BeersNodeQueue.cpp keeps the upstream members.
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -19,14 +19,14 @@
 
 #include "beers/data/env_flag.hpp"
 #include "lp_data/HConst.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsNodeQueue.h"
+#include "mip/BeersDomain.h"
+#include "mip/BeersLpRelaxation.h"
+#include "mip/BeersMipSolverData.h"
+#include "mip/BeersNodeQueue.h"
 
 // A node dropped without being taken up: its start tag goes with it, so a
 // state the block LP kept for it (LpStartTag::holder) can be released.
-void HighsNodeQueue::unlinkPruned(int64_t node) {
+void BeersNodeQueue::unlinkPruned(int64_t node) {
   unlink(node);
   nodes[node].start = LpStartTag();
 }
@@ -36,7 +36,7 @@ void HighsNodeQueue::unlinkPruned(int64_t node) {
 // it here too (moving them one by one through popBestNode / emplaceNode
 // would give each node a parentless copy of its whole reduced stack).  The
 // copied forest hangs off no segment of this queue.  src is left empty.
-void HighsNodeQueue::absorb(HighsNodeQueue& src) {
+void BeersNodeQueue::absorb(BeersNodeQueue& src) {
   if (src.numNodes() == 0) return;
   assert(src.numCol == numCol);
   // src segment -> segment here; parents first (DFS from src's roots)
@@ -63,14 +63,14 @@ void HighsNodeQueue::absorb(HighsNodeQueue& src) {
     segs_[d].entries.reserve(g.entries.size());
     for (const SegEntry& e : g.entries) {
       const uint8_t f = e.flags();
-      double predVal = (f & kSegUpper) ? kHighsInf : -kHighsInf;
+      double predVal = (f & kSegUpper) ? kBeersInf : -kBeersInf;
       if (!(f & kSegRow))
         predVal = ((f & kSegUpper) ? src.colUpperRecs_[e.index()]
                                    : src.colLowerRecs_[e.index()])[e.recPos]
                       .predVal;
-      const HighsDomainChange chg{
-          e.val, HighsInt(e.index()),
-          (f & kSegUpper) ? HighsBoundType::kUpper : HighsBoundType::kLower,
+      const BeersDomainChange chg{
+          e.val, BeersInt(e.index()),
+          (f & kSegUpper) ? BeersBoundType::kUpper : BeersBoundType::kLower,
           (f & kSegRow) != 0};
       pushSegEntry(d, chg, (f & kSegChain) != 0, !(f & kSegFirst), predVal,
                    0);
@@ -91,7 +91,7 @@ void HighsNodeQueue::absorb(HighsNodeQueue& src) {
   for (int64_t n = 0; n != (int64_t)src.nodes.size(); ++n) {
     if (isFree[n]) continue;
     OpenNode& o = src.nodes[n];
-    const double estimate = o.estimate == kHighsInf ? o.lower_bound : o.estimate;
+    const double estimate = o.estimate == kBeersInf ? o.lower_bound : o.estimate;
     const int64_t pos = placeNode(o.lower_bound, estimate, o.depth,
                                   std::move(o.start), o.stackSize);
     const int32_t seg = src.nodePath_[n].seg;
@@ -113,7 +113,7 @@ void HighsNodeQueue::absorb(HighsNodeQueue& src) {
   publishTally();
 }
 
-void HighsNodeQueue::publishTallySlow() {
+void BeersNodeQueue::publishTallySlow() {
   const int64_t est = int64_t(estimatedBytes());
   const int64_t fp = int64_t(footprint().bytes);
   if (est != tallyEstimated_)
@@ -133,7 +133,7 @@ void HighsNodeQueue::publishTallySlow() {
   tallyFootprint_ = fp;
 }
 
-void HighsNodeQueue::setSharedTally(SharedTally* tally) {
+void BeersNodeQueue::setSharedTally(SharedTally* tally) {
   if (tally_ != nullptr) {
     tally_->estimatedBytes.fetch_sub(tallyEstimated_, std::memory_order_relaxed);
     tally_->footprintBytes.fetch_sub(tallyFootprint_, std::memory_order_relaxed);
@@ -148,7 +148,7 @@ void HighsNodeQueue::setSharedTally(SharedTally* tally) {
 // Path tree, see the header.
 //
 // Along a chain the stored entries of one column side only tighten (a
-// HighsDomain stack records a lower-side change only when it is at or above
+// BeersDomain stack records a lower-side change only when it is at or above
 // the current lower bound), so a node's bound on a side -- the last entry of
 // that side on its chain, the one its reduced stack keeps -- is the largest
 // (upper side: smallest) of them.  Every record carries the value of the
@@ -173,7 +173,7 @@ void HighsNodeQueue::setSharedTally(SharedTally* tally) {
 //    values left, so a deduction round costs O(1) per side.
 // ---------------------------------------------------------------------------
 
-bool HighsNodeQueue::selfCheckFromEnv() {
+bool BeersNodeQueue::selfCheckFromEnv() {
   static const bool on = [] {
     // The shared word parser: off/false/no/0 leave the check off (the old
     // first-character test turned it on for every word but "0...").
@@ -182,7 +182,7 @@ bool HighsNodeQueue::selfCheckFromEnv() {
   return on;
 }
 
-int32_t HighsNodeQueue::allocSegment(int32_t parent) {
+int32_t BeersNodeQueue::allocSegment(int32_t parent) {
   int32_t s;
   if (!freeSegs_.empty()) {
     s = freeSegs_.back();
@@ -217,7 +217,7 @@ int32_t HighsNodeQueue::allocSegment(int32_t parent) {
 
 // Forgets a stored entry's record and counters (its segment slot is the
 // caller's).
-void HighsNodeQueue::dropEntry(const SegEntry& e) {
+void BeersNodeQueue::dropEntry(const SegEntry& e) {
   if (e.flags() & kSegChain) --numChainEntries_;
   if (e.flags() & kSegRow) return;
   --numRecs_;
@@ -233,17 +233,17 @@ void HighsNodeQueue::dropEntry(const SegEntry& e) {
   recs.pop_back();
   if (recs.empty()) {
     if (upper)
-      colUpperPruneEnd[e.index()] = kHighsInf;
+      colUpperPruneEnd[e.index()] = kBeersInf;
     else
-      colLowerPruneEnd[e.index()] = -kHighsInf;
+      colLowerPruneEnd[e.index()] = -kBeersInf;
   }
 }
 
-void HighsNodeQueue::freeSegment(int32_t s) {
+void BeersNodeQueue::freeSegment(int32_t s) {
   Segment& g = segs_[s];
   assert(segBelow_[s] == 0 && g.firstLeaf == -1 && g.firstChild == -1);
-  const HighsInt numEntries = g.entries.size();
-  for (HighsInt j = 0; j != numEntries; ++j) dropEntry(g.entries[j]);
+  const BeersInt numEntries = g.entries.size();
+  for (BeersInt j = 0; j != numEntries; ++j) dropEntry(g.entries[j]);
   if (g.prevSib != -1)
     segs_[g.prevSib].nextSib = g.nextSib;
   else if (g.parent != -1)
@@ -263,10 +263,10 @@ void HighsNodeQueue::freeSegment(int32_t s) {
 
 // The stored entry for chg at position idx of segment seg, with its record
 // and counters (the caller places it there).
-HighsNodeQueue::SegEntry HighsNodeQueue::makeEntry(
-    int32_t seg, int32_t idx, const HighsDomainChange& chg, bool chain,
+BeersNodeQueue::SegEntry BeersNodeQueue::makeEntry(
+    int32_t seg, int32_t idx, const BeersDomainChange& chg, bool chain,
     bool hasPred, double predVal) {
-  const bool upper = chg.boundtype == HighsBoundType::kUpper;
+  const bool upper = chg.boundtype == BeersBoundType::kUpper;
   const uint8_t flags = (upper ? kSegUpper : 0) | (chg.isRow ? kSegRow : 0) |
                         (chain ? kSegChain : 0) | (hasPred ? 0 : kSegFirst);
   assert(chg.column >= 0 && uint32_t(chg.column) <= kSegIndexMask);
@@ -293,9 +293,9 @@ HighsNodeQueue::SegEntry HighsNodeQueue::makeEntry(
   return e;
 }
 
-void HighsNodeQueue::pushSegEntry(int32_t seg, const HighsDomainChange& chg,
+void BeersNodeQueue::pushSegEntry(int32_t seg, const BeersDomainChange& chg,
                                   bool chain, bool hasPred, double predVal,
-                                  HighsInt rawPos) {
+                                  BeersInt rawPos) {
   const int32_t idx = (int32_t)segs_[seg].entries.size();
   const SegEntry e = makeEntry(seg, idx, chg, chain, hasPred, predVal);
   segs_[seg].entries.push_back(e);
@@ -303,12 +303,12 @@ void HighsNodeQueue::pushSegEntry(int32_t seg, const HighsDomainChange& chg,
   if (!hasPred) ++segs_[seg].redSize;
 }
 
-void HighsNodeQueue::releaseRaw(int32_t seg) {
+void BeersNodeQueue::releaseRaw(int32_t seg) {
   segs_[seg].keepRaw = false;
   std::vector<int32_t>().swap(segs_[seg].raw);
 }
 
-void HighsNodeQueue::attachNode(int64_t node, int32_t leaf) {
+void BeersNodeQueue::attachNode(int64_t node, int32_t leaf) {
   NodePath& np = nodePath_[node];
   np.seg = leaf;
   np.prevLeaf = -1;
@@ -326,7 +326,7 @@ void HighsNodeQueue::attachNode(int64_t node, int32_t leaf) {
 // entry): it counts the node on each side it holds (each side of a chain
 // has one first entry) and adds it to (attach) or removes it from (detach)
 // the histogram of each side that has one.
-void HighsNodeQueue::chainSides(int32_t leaf, int64_t delta) {
+void BeersNodeQueue::chainSides(int32_t leaf, int64_t delta) {
   if (++curStamp_ == 0) {
     std::fill(sideStamp_.begin(), sideStamp_.end(), 0);
     curStamp_ = 1;
@@ -337,7 +337,7 @@ void HighsNodeQueue::chainSides(int32_t leaf, int64_t delta) {
       const SegEntry& e = *it;
       const uint8_t f = e.flags();
       if (f & kSegRow) continue;
-      const HighsInt col = e.index();
+      const BeersInt col = e.index();
       const bool upper = f & kSegUpper;
       const size_t side = 2 * size_t(col) + (upper ? 1 : 0);
       uint32_t& stamp = sideStamp_[side];
@@ -370,11 +370,11 @@ void HighsNodeQueue::chainSides(int32_t leaf, int64_t delta) {
 // best first, exact for the values held; complete when every value is.
 // A value beyond the held ones of an incomplete histogram is not known,
 // so it is not added (the histogram stays the best ones exactly).
-bool HighsNodeQueue::histBetter(double a, double b, bool upper) {
+bool BeersNodeQueue::histBetter(double a, double b, bool upper) {
   return upper ? a > b : a < b;
 }
 
-void HighsNodeQueue::histAdd(SideHist& h, double v, bool upper) {
+void BeersNodeQueue::histAdd(SideHist& h, double v, bool upper) {
   int i = 0;
   while (i < h.size && histBetter(h.val[i], v, upper)) ++i;
   if (i < h.size && h.val[i] == v) {
@@ -396,7 +396,7 @@ void HighsNodeQueue::histAdd(SideHist& h, double v, bool upper) {
   ++h.size;
 }
 
-void HighsNodeQueue::histRemove(SideHist& h, double v) {
+void BeersNodeQueue::histRemove(SideHist& h, double v) {
   for (int i = 0; i < h.size; ++i) {
     if (h.val[i] != v) continue;
     if (--h.cnt[i] == 0) {
@@ -410,7 +410,7 @@ void HighsNodeQueue::histRemove(SideHist& h, double v) {
   }
 }
 
-void HighsNodeQueue::detachNode(int64_t node) {
+void BeersNodeQueue::detachNode(int64_t node) {
   NodePath& np = nodePath_[node];
   const int32_t leaf = np.seg;
   if (leaf == -1) return;
@@ -444,7 +444,7 @@ void HighsNodeQueue::detachNode(int64_t node) {
 // side takes over the dropped entry's previous entry (each chain keeps one
 // first entry per side, every node's bound and every reduced size stay).
 // Segments a search's cache holds are left alone (it may split them).
-void HighsNodeQueue::mergeOnlyChild(int32_t p) {
+void BeersNodeQueue::mergeOnlyChild(int32_t p) {
   Segment& g = segs_[p];
   if (g.firstLeaf != -1 || g.firstChild == -1) return;
   const int32_t c = g.firstChild;
@@ -545,11 +545,11 @@ void HighsNodeQueue::mergeOnlyChild(int32_t p) {
 
 // The reduced stack of a chain: per side its last entry, in chain order,
 // a branching position when that entry is on its side's branching chain --
-// what HighsDomain::getReducedDomainChangeStack returns for the stack the
+// what BeersDomain::getReducedDomainChangeStack returns for the stack the
 // chain was cut from.
-void HighsNodeQueue::materialize(int32_t leaf,
-                                 std::vector<HighsDomainChange>& stack,
-                                 std::vector<HighsInt>& branchings) {
+void BeersNodeQueue::materialize(int32_t leaf,
+                                 std::vector<BeersDomainChange>& stack,
+                                 std::vector<BeersInt>& branchings) {
   stack.clear();
   branchings.clear();
   if (leaf == -1) return;
@@ -573,19 +573,19 @@ void HighsNodeQueue::materialize(int32_t leaf,
     for (const SegEntry& e : segs_[*it].entries) {
       if (slot(e) == raw) {
         if (e.flags() & kSegChain) branchings.push_back(stack.size());
-        stack.emplace_back(e.val, HighsInt(e.index()),
-                           (e.flags() & kSegUpper) ? HighsBoundType::kUpper
-                                                 : HighsBoundType::kLower,
+        stack.emplace_back(e.val, BeersInt(e.index()),
+                           (e.flags() & kSegUpper) ? BeersBoundType::kUpper
+                                                 : BeersBoundType::kLower,
                            (e.flags() & kSegRow) != 0);
       }
       ++raw;
     }
   for (int32_t s : chainScratch_)
     for (const SegEntry& e : segs_[s].entries) slot(e) = -1;
-  assert((HighsInt)stack.size() == segs_[leaf].redSize);
+  assert((BeersInt)stack.size() == segs_[leaf].redSize);
 }
 
-void HighsNodeQueue::collectSubtreeNodes(int32_t seg, std::set<int64_t>& out) {
+void BeersNodeQueue::collectSubtreeNodes(int32_t seg, std::set<int64_t>& out) {
   dfsScratch_.clear();
   dfsScratch_.push_back(seg);
   while (!dfsScratch_.empty()) {
@@ -598,7 +598,7 @@ void HighsNodeQueue::collectSubtreeNodes(int32_t seg, std::set<int64_t>& out) {
   }
 }
 
-int64_t HighsNodeQueue::countAbove(const std::vector<SideRec>& recs,
+int64_t BeersNodeQueue::countAbove(const std::vector<SideRec>& recs,
                                          double val) const {
   int64_t n = 0;
   for (const SideRec& r : recs)
@@ -606,7 +606,7 @@ int64_t HighsNodeQueue::countAbove(const std::vector<SideRec>& recs,
   return n;
 }
 
-int64_t HighsNodeQueue::countBelow(const std::vector<SideRec>& recs,
+int64_t BeersNodeQueue::countBelow(const std::vector<SideRec>& recs,
                                          double val) const {
   int64_t n = 0;
   for (const SideRec& r : recs)
@@ -618,7 +618,7 @@ int64_t HighsNodeQueue::countBelow(const std::vector<SideRec>& recs,
 // bound.  Such a side is one of any open node's sides (each chain has one
 // first entry per side it holds); the sides go in the order of a sweep over
 // the columns, lower side first.
-void HighsNodeQueue::deduceGlobalBounds(HighsDomain& globaldomain,
+void BeersNodeQueue::deduceGlobalBounds(BeersDomain& globaldomain,
                                         int64_t anyNode,
                                         size_t numopennodes) {
   const int64_t numOpen = (int64_t)numopennodes;
@@ -629,12 +629,12 @@ void HighsNodeQueue::deduceGlobalBounds(HighsDomain& globaldomain,
       const bool upper = e.flags() & kSegUpper;
       if ((upper ? colUpperCount_[e.index()] : colLowerCount_[e.index()]) ==
           numOpen)
-        deduceSides.push_back(2 * HighsInt(e.index()) + (upper ? 1 : 0));
+        deduceSides.push_back(2 * BeersInt(e.index()) + (upper ? 1 : 0));
     }
   std::sort(deduceSides.begin(), deduceSides.end());
 
-  for (HighsInt side : deduceSides) {
-    const HighsInt i = side >> 1;
+  for (BeersInt side : deduceSides) {
+    const BeersInt i = side >> 1;
     const bool upper = side & 1;
     const std::vector<SideRec>& recs =
         upper ? colUpperRecs_[i] : colLowerRecs_[i];
@@ -659,12 +659,12 @@ void HighsNodeQueue::deduceGlobalBounds(HighsDomain& globaldomain,
     const double best = hists_[h].val[0];
     if (!upper) {
       if (!(best > globaldomain.col_lower_[i])) continue;
-      globaldomain.changeBound(HighsBoundType::kLower, i, best,
-                               HighsDomain::Reason::unspecified());
+      globaldomain.changeBound(BeersBoundType::kLower, i, best,
+                               BeersDomain::Reason::unspecified());
     } else {
       if (!(best < globaldomain.col_upper_[i])) continue;
-      globaldomain.changeBound(HighsBoundType::kUpper, i, best,
-                               HighsDomain::Reason::unspecified());
+      globaldomain.changeBound(BeersBoundType::kUpper, i, best,
+                               BeersDomain::Reason::unspecified());
     }
     if (globaldomain.infeasible()) break;
   }
@@ -676,7 +676,7 @@ void HighsNodeQueue::deduceGlobalBounds(HighsDomain& globaldomain,
 // last record (its bound) has value v, so the nodes at v number
 // sum_r below(r.seg) * ([r.val == v] - [r.predVal == v]): one pass with a
 // value -> count table (values compared with ==, so -0.0 counts as 0.0).
-void HighsNodeQueue::sideHistogram(const std::vector<SideRec>& recs,
+void BeersNodeQueue::sideHistogram(const std::vector<SideRec>& recs,
                                    bool upper, SideHist& out) {
   size_t cap = 16;
   while (cap < 2 * recs.size()) cap <<= 1;
@@ -705,7 +705,7 @@ void HighsNodeQueue::sideHistogram(const std::vector<SideRec>& recs,
     }
     extCounts_[h] += b;
   };
-  const double none = upper ? kHighsInf : -kHighsInf;
+  const double none = upper ? kBeersInf : -kBeersInf;
   extUsed_.clear();
   for (const SideRec& r : recs) {
     const int64_t b = segBelow_[r.seg];
@@ -739,10 +739,10 @@ void HighsNodeQueue::sideHistogram(const std::vector<SideRec>& recs,
 // holds all of it, so the others are superseded in each of them), in stack
 // order; a stored entry's previous entry is the last entry of its side
 // before a.
-void HighsNodeQueue::appendCompacted(const HighsDomain& dom, int32_t sid,
-                                     HighsInt a, HighsInt b) {
-  const std::vector<HighsDomainChange>& stack = dom.getDomainChangeStack();
-  const std::vector<std::pair<double, HighsInt>>& prev =
+void BeersNodeQueue::appendCompacted(const BeersDomain& dom, int32_t sid,
+                                     BeersInt a, BeersInt b) {
+  const std::vector<BeersDomainChange>& stack = dom.getDomainChangeStack();
+  const std::vector<std::pair<double, BeersInt>>& prev =
       dom.getPreviousBounds();
   if (++buildStamp_ == 0) {
     std::fill(buildColStamp_.begin(), buildColStamp_.end(), 0);
@@ -751,10 +751,10 @@ void HighsNodeQueue::appendCompacted(const HighsDomain& dom, int32_t sid,
   }
   unitKeep_.assign(b - a, 0);
   size_t numKept = 0;
-  for (HighsInt i = b - 1; i >= a; --i) {
-    const HighsDomainChange& c = stack[i];
+  for (BeersInt i = b - 1; i >= a; --i) {
+    const BeersDomainChange& c = stack[i];
     const size_t side =
-        2 * size_t(c.column) + (c.boundtype == HighsBoundType::kUpper ? 1 : 0);
+        2 * size_t(c.column) + (c.boundtype == BeersBoundType::kUpper ? 1 : 0);
     std::vector<uint32_t>& stamps = c.isRow ? buildRowStamp_ : buildColStamp_;
     if (stamps.size() <= side) stamps.resize(2 * side + 2, 0);
     if (stamps[side] == buildStamp_) continue;
@@ -765,15 +765,15 @@ void HighsNodeQueue::appendCompacted(const HighsDomain& dom, int32_t sid,
   segs_[sid].entries.reserve(segs_[sid].entries.size() + numKept);
   if (segs_[sid].keepRaw)
     segs_[sid].raw.reserve(segs_[sid].raw.size() + numKept);
-  for (HighsInt i = a; i < b; ++i) {
+  for (BeersInt i = a; i < b; ++i) {
     if (!unitKeep_[i - a]) continue;
-    HighsInt p = prev[i].second;
+    BeersInt p = prev[i].second;
     while (p >= a) p = prev[p].second;
     const bool hasPred = p != -1;
-    const bool upper = stack[i].boundtype == HighsBoundType::kUpper;
+    const bool upper = stack[i].boundtype == BeersBoundType::kUpper;
     pushSegEntry(sid, stack[i], dom.onBranchChain(i), hasPred,
                  hasPred ? stack[p].boundval
-                         : (upper ? kHighsInf : -kHighsInf),
+                         : (upper ? kBeersInf : -kBeersInf),
                  i);
   }
 }
@@ -788,15 +788,15 @@ void HighsNodeQueue::appendCompacted(const HighsDomain& dom, int32_t sid,
 // children, leaf nodes and count; its first entry of a side that x now
 // holds follows x's entry (each chain keeps one first entry per side, every
 // node's bound and the reduced size of every chain are unchanged).
-int32_t HighsNodeQueue::splitRebuild(const HighsDomain& dom, int32_t x,
-                                     HighsInt p) {
-  const std::vector<HighsDomainChange>& stack = dom.getDomainChangeStack();
-  const std::vector<std::pair<double, HighsInt>>& prev =
+int32_t BeersNodeQueue::splitRebuild(const BeersDomain& dom, int32_t x,
+                                     BeersInt p) {
+  const std::vector<BeersDomainChange>& stack = dom.getDomainChangeStack();
+  const std::vector<std::pair<double, BeersInt>>& prev =
       dom.getPreviousBounds();
   const int32_t y = allocSegment(-1);
   Segment& g = segs_[x];
   Segment& t = segs_[y];
-  const HighsInt A = g.rawBegin;
+  const BeersInt A = g.rawBegin;
   assert(A < p && p < g.rawEnd);
   // entries are in stack order: the moved ones start at the first at p
   assert(g.keepRaw && g.raw.size() == g.entries.size());
@@ -837,25 +837,25 @@ int32_t HighsNodeQueue::splitRebuild(const HighsDomain& dom, int32_t x,
   splitAdd_.clear();
   for (int32_t j = 0; j != numMoved; ++j) {
     const SegEntry& e = segs_[y].entries[j];
-    const HighsDomainChange c(e.val, e.index(),
-                              (e.flags() & kSegUpper) ? HighsBoundType::kUpper
-                                                      : HighsBoundType::kLower,
+    const BeersDomainChange c(e.val, e.index(),
+                              (e.flags() & kSegUpper) ? BeersBoundType::kUpper
+                                                      : BeersBoundType::kLower,
                               (e.flags() & kSegRow) != 0);
-    HighsInt pos = dom.currentPosition(c);
+    BeersInt pos = dom.currentPosition(c);
     while (pos >= p) pos = prev[pos].second;
     if (pos >= A) splitAdd_.emplace_back(pos, j);
   }
   std::sort(splitAdd_.begin(), splitAdd_.end());
   // x's first entries before the split, less the moved ones
-  HighsInt movedFirsts = 0;
+  BeersInt movedFirsts = 0;
   for (const SegEntry& e : segs_[y].entries)
     movedFirsts += (e.flags() & kSegFirst) != 0;
-  const HighsInt parentRed =
+  const BeersInt parentRed =
       segs_[x].parent == -1 ? 0 : segs_[segs_[x].parent].redSize;
-  const HighsInt keptFirsts = segs_[y].redSize - parentRed - movedFirsts;
+  const BeersInt keptFirsts = segs_[y].redSize - parentRed - movedFirsts;
   // merge the gained entries into x's remaining ones, in stack order: only
   // the entries from the first gained position on move
-  HighsInt firstsAdded = 0;
+  BeersInt firstsAdded = 0;
   if (buildStamp_ > 0xFFFFFFF0u) {
     std::fill(buildColStamp_.begin(), buildColStamp_.end(), 0);
     std::fill(buildRowStamp_.begin(), buildRowStamp_.end(), 0);
@@ -883,13 +883,13 @@ int32_t HighsNodeQueue::splitRebuild(const HighsDomain& dom, int32_t x,
         r.idx = (int32_t)segs_[x].entries.size() - 1;
       }
     };
-    auto addFromStack = [&](const std::pair<HighsInt, int32_t>& add) {
-      const HighsInt i = add.first;
+    auto addFromStack = [&](const std::pair<BeersInt, int32_t>& add) {
+      const BeersInt i = add.first;
       const SegEntry& moved = segs_[y].entries[add.second];
       const bool hasPred = !(moved.flags() & kSegFirst);
-      const HighsDomainChange& c = stack[i];
-      const bool upper = c.boundtype == HighsBoundType::kUpper;
-      double predVal = upper ? kHighsInf : -kHighsInf;
+      const BeersDomainChange& c = stack[i];
+      const bool upper = c.boundtype == BeersBoundType::kUpper;
+      double predVal = upper ? kBeersInf : -kBeersInf;
       if (hasPred && !c.isRow)
         predVal = ((moved.flags() & kSegUpper) ? colUpperRecs_[moved.index()]
                                                : colLowerRecs_[moved.index()])
@@ -923,7 +923,7 @@ int32_t HighsNodeQueue::splitRebuild(const HighsDomain& dom, int32_t x,
   // the first moved entry of each side x holds now follows x's entry
   const uint32_t seen = ++buildStamp_;
   Segment& tt = segs_[y];
-  HighsInt tailFirsts = 0;
+  BeersInt tailFirsts = 0;
   for (int32_t j = 0; j != numMoved; ++j) {
     SegEntry& e = tt.entries[j];
     const uint8_t f = e.flags();
@@ -951,20 +951,20 @@ int32_t HighsNodeQueue::splitRebuild(const HighsDomain& dom, int32_t x,
   return y;
 }
 
-double HighsNodeQueue::emplaceLocalNode(HighsDomain& localdom,
+double BeersNodeQueue::emplaceLocalNode(BeersDomain& localdom,
                                         PathCache& cache,
-                                        HighsInt frozenBranchings,
+                                        BeersInt frozenBranchings,
                                         double lower_bound, double estimate,
-                                        HighsInt depth, LpStartTag start) {
-  const std::vector<HighsDomainChange>& stack = localdom.getDomainChangeStack();
-  const std::vector<HighsInt>& bpos = localdom.getBranchingPositions();
-  const HighsInt n = stack.size();
-  const HighsInt numBranch = bpos.size();
+                                        BeersInt depth, LpStartTag start) {
+  const std::vector<BeersDomainChange>& stack = localdom.getDomainChangeStack();
+  const std::vector<BeersInt>& bpos = localdom.getBranchingPositions();
+  const BeersInt n = stack.size();
+  const BeersInt numBranch = bpos.size();
   // the stack the search installed (up to its first own branching): no
   // later stack of this search leaves it inside, so it gets a segment of
   // its own and splits never rebuild it
-  const HighsInt frozen = std::min(frozenBranchings, numBranch);
-  const HighsInt frozenEnd = frozen < numBranch ? bpos[frozen] : n;
+  const BeersInt frozen = std::min(frozenBranchings, numBranch);
+  const BeersInt frozenEnd = frozen < numBranch ? bpos[frozen] : n;
 
   if (cache.queue != this) {
     cache.queue = this;
@@ -976,13 +976,13 @@ double HighsNodeQueue::emplaceLocalNode(HighsDomain& localdom,
   // domain's floor are unchanged since then, and from there on as far as
   // the entries the search popped were pushed again equal (compared with
   // the copy of the last queued stack, branching chain flag included).
-  HighsInt floor = std::min<HighsInt>(localdom.takeStackFloor(),
-                                      (HighsInt)cache.raw.size());
+  BeersInt floor = std::min<BeersInt>(localdom.takeStackFloor(),
+                                      (BeersInt)cache.raw.size());
   {
-    const HighsInt lim = std::min<HighsInt>(n, (HighsInt)cache.raw.size());
+    const BeersInt lim = std::min<BeersInt>(n, (BeersInt)cache.raw.size());
     while (floor < lim) {
-      const HighsDomainChange& a = stack[floor];
-      const HighsDomainChange& b = cache.raw[floor];
+      const BeersDomainChange& a = stack[floor];
+      const BeersDomainChange& b = cache.raw[floor];
       if (std::memcmp(&a.boundval, &b.boundval, sizeof(double)) != 0 ||
           a.column != b.column || a.boundtype != b.boundtype ||
           a.isRow != b.isRow ||
@@ -994,7 +994,7 @@ double HighsNodeQueue::emplaceLocalNode(HighsDomain& localdom,
   cache.raw.resize(floor);
   cache.rawChain.resize(floor);
   cache.raw.insert(cache.raw.end(), stack.begin() + floor, stack.end());
-  for (HighsInt i = floor; i < n; ++i)
+  for (BeersInt i = floor; i < n; ++i)
     cache.rawChain.push_back(localdom.onBranchChain(i));
 
   // The chain of the last queued stack, as far as it still holds this one:
@@ -1031,9 +1031,9 @@ double HighsNodeQueue::emplaceLocalNode(HighsDomain& localdom,
 
   // New segments for the rest, each compacted over its whole stretch (the
   // installed stack's part on its own).
-  HighsInt from = parent == -1 ? 0 : segs_[parent].rawEnd;
+  BeersInt from = parent == -1 ? 0 : segs_[parent].rawEnd;
   while (from < n) {
-    const HighsInt end = from < frozenEnd ? frozenEnd : n;
+    const BeersInt end = from < frozenEnd ? frozenEnd : n;
     const int32_t sid = allocSegment(parent);
     segs_[sid].rawBegin = from;
     segs_[sid].rawEnd = end;
@@ -1045,7 +1045,7 @@ double HighsNodeQueue::emplaceLocalNode(HighsDomain& localdom,
     from = end;
   }
 
-  const HighsInt stackSize = parent == -1 ? 0 : segs_[parent].redSize;
+  const BeersInt stackSize = parent == -1 ? 0 : segs_[parent].redSize;
   const int64_t pos =
       placeNode(lower_bound, estimate, depth, std::move(start), stackSize);
   attachNode(pos, parent);
@@ -1054,14 +1054,14 @@ double HighsNodeQueue::emplaceLocalNode(HighsDomain& localdom,
 
   if (selfCheck_) {
     // the chain against the stack's own reduction
-    std::vector<HighsInt> refBranch;
-    std::vector<HighsDomainChange> ref =
+    std::vector<BeersInt> refBranch;
+    std::vector<BeersDomainChange> ref =
         localdom.getReducedDomainChangeStack(refBranch);
-    std::vector<HighsDomainChange> got;
-    std::vector<HighsInt> gotBranch;
+    std::vector<BeersDomainChange> got;
+    std::vector<BeersInt> gotBranch;
     materialize(parent, got, gotBranch);
     if (got == ref && gotBranch == refBranch &&
-        (HighsInt)ref.size() == stackSize) {
+        (BeersInt)ref.size() == stackSize) {
       checkRef_[pos] = std::make_pair(std::move(ref), std::move(refBranch));
       // the index too, often while the queue is small
       if (numNodes() < 256 || (++numSelfChecked_ & 255) == 0) validateIndex();
@@ -1082,23 +1082,23 @@ double HighsNodeQueue::emplaceLocalNode(HighsDomain& localdom,
 // node bounds and their counts where a histogram is kept, sideHistogram,
 // and the
 // record counts above the smallest / below the largest node bound.
-void HighsNodeQueue::validateIndex() {
+void BeersNodeQueue::validateIndex() {
   struct SideInfo {
     int64_t holders = 0;
-    double lo = kHighsInf, hi = -kHighsInf;
+    double lo = kBeersInf, hi = -kBeersInf;
     int64_t loCnt = 0, hiCnt = 0;
     std::vector<double> vals;
   };
   std::vector<SideInfo> info(2 * size_t(numCol));
-  std::vector<HighsDomainChange> stk;
-  std::vector<HighsInt> br;
+  std::vector<BeersDomainChange> stk;
+  std::vector<BeersInt> br;
   for (int64_t node = 0; node != (int64_t)nodes.size(); ++node) {
     if (node >= (int64_t)nodePath_.size() || nodePath_[node].seg == -1)
       continue;
     materialize(nodePath_[node].seg, stk, br);
-    for (const HighsDomainChange& c : stk) {
+    for (const BeersDomainChange& c : stk) {
       if (c.isRow) continue;
-      const bool up = c.boundtype == HighsBoundType::kUpper;
+      const bool up = c.boundtype == BeersBoundType::kUpper;
       SideInfo& si = info[2 * size_t(c.column) + up];
       ++si.holders;
       si.vals.push_back(c.boundval);
@@ -1108,12 +1108,12 @@ void HighsNodeQueue::validateIndex() {
       if (c.boundval == si.hi) ++si.hiCnt;
     }
   }
-  auto fail = [&](const char* what, HighsInt col, bool up) {
+  auto fail = [&](const char* what, BeersInt col, bool up) {
     std::fprintf(stderr, "BEERS_NODE_STACK_CHECK: index %s wrong, col %d %s\n",
                  what, (int)col, up ? "upper" : "lower");
     std::abort();
   };
-  for (HighsInt col = 0; col != numCol; ++col)
+  for (BeersInt col = 0; col != numCol; ++col)
     for (int up = 0; up != 2; ++up) {
       const SideInfo& si = info[2 * size_t(col) + up];
       const std::vector<SideRec>& recs =
@@ -1161,7 +1161,7 @@ void HighsNodeQueue::validateIndex() {
 
 // BEERS_NODE_STACK_CHECK: the stack a node gets back at pop is the one it
 // was queued with (splits rebuild segments other nodes share).
-void HighsNodeQueue::checkPopped(int64_t node) {
+void BeersNodeQueue::checkPopped(int64_t node) {
   auto it = checkRef_.find(node);
   if (it == checkRef_.end()) return;  // queued whole (emplaceNode)
   if (nodes[node].domchgstack != it->second.first ||
@@ -1176,11 +1176,11 @@ void HighsNodeQueue::checkPopped(int64_t node) {
   }
 }
 
-double HighsNodeQueue::heapBytes() const {
+double BeersNodeQueue::heapBytes() const {
   double b = double(nodes.capacity()) * sizeof(OpenNode);
   for (const OpenNode& n : nodes)
-    b += double(n.domchgstack.capacity()) * sizeof(HighsDomainChange) +
-         double(n.branchings.capacity()) * sizeof(HighsInt);
+    b += double(n.domchgstack.capacity()) * sizeof(BeersDomainChange) +
+         double(n.branchings.capacity()) * sizeof(BeersInt);
   b += double(segs_.capacity()) * sizeof(Segment) +
        double(segBelow_.capacity()) * sizeof(int64_t);
   for (const Segment& g : segs_)
@@ -1193,7 +1193,7 @@ double HighsNodeQueue::heapBytes() const {
   return b;
 }
 
-HighsNodeQueue::~HighsNodeQueue() {
+BeersNodeQueue::~BeersNodeQueue() {
   static const bool stats = std::getenv("BEERS_NODE_STACK_STATS") != nullptr;
   if (!stats || numNodes() == 0) return;
   const double bytes = heapBytes();

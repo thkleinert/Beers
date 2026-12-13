@@ -14,13 +14,13 @@
 +  const int keyB = 91344;
 +  const int keyC = 159347;
 +
-+  REQUIRE((HighsHashHelpers::hash(keyA) >> 48) ==
-+          (HighsHashHelpers::hash(keyB) >> 48));
-+  REQUIRE((HighsHashHelpers::hash(keyA) >> 48) ==
-+          (HighsHashHelpers::hash(keyC) >> 48));
++  REQUIRE((BeersHashHelpers::hash(keyA) >> 48) ==
++          (BeersHashHelpers::hash(keyB) >> 48));
++  REQUIRE((BeersHashHelpers::hash(keyA) >> 48) ==
++          (BeersHashHelpers::hash(keyC) >> 48));
 +
-+  HighsHashTree<int> tree1;
-+  HighsHashTree<int> tree2;
++  BeersHashTree<int> tree1;
++  BeersHashTree<int> tree2;
 +
 +  tree1.insert(keyA);
 +  tree1.insert(keyB);

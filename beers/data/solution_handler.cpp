@@ -15,7 +15,7 @@ namespace beers
   {
 void
 SolutionHandler::solution(RealVector& solution,
-	       Highs& model,
+	       Beers& model,
 	       const InstanceData& data,
 	       IntValue solution_number, // solution number
 	       bool polish,
@@ -31,7 +31,7 @@ SolutionHandler::solution(RealVector& solution,
 	               "supported; returning the incumbent instead "
 	               "of solution " << solution_number << "\n";
 
-	// query solution from the Highs model
+	// query solution from the Beers model
 	for (Index idx = 0; idx < ::beers::util::hgs_num_vars(model); ++idx)
 	  solution[idx] = ::beers::util::hgs_x(model, idx);
 

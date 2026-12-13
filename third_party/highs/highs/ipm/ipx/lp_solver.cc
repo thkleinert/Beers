@@ -131,7 +131,7 @@ void LpSolver::SetParameters(Parameters new_parameters) {
     control_.parameters(new_parameters);
 }
 
-void LpSolver::SetCallback(HighsCallback* callback) {
+void LpSolver::SetCallback(BeersCallback* callback) {
     control_.callback(callback);
 }
 

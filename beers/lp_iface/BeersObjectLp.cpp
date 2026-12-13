@@ -24,40 +24,40 @@
 
 namespace {
 const std::string& toggleString(const LpToggle toggle) {
-  return toggle == LpToggle::kOn ? kHighsOnString : kHighsOffString;
+  return toggle == LpToggle::kOn ? kBeersOnString : kBeersOffString;
 }
-HighsInt countToHighs(const LpCount count) {
-  return count >= static_cast<LpCount>(kHighsIInf) ? kHighsIInf
-                                                   : static_cast<HighsInt>(count);
+BeersInt countToBeers(const LpCount count) {
+  return count >= static_cast<LpCount>(kBeersIInf) ? kBeersIInf
+                                                   : static_cast<BeersInt>(count);
 }
-LpSolutionStatus solutionStatusOf(const HighsInt status) {
+LpSolutionStatus solutionStatusOf(const BeersInt status) {
   if (status == kSolutionStatusFeasible) return LpSolutionStatus::kFeasible;
   if (status == kSolutionStatusInfeasible) return LpSolutionStatus::kInfeasible;
   return LpSolutionStatus::kNone;
 }
 // Whether a solve with this method and these options runs the simplex,
-// which goes through the object's per-solve entry (Highs::resolve);
+// which goes through the object's per-solve entry (Beers::resolve);
 // interior point and centring solves keep the skeleton's entries.
-bool solvesBySimplex(const LpMethod method, const HighsOptions& options) {
+bool solvesBySimplex(const LpMethod method, const BeersOptions& options) {
   if (options.run_centring) return false;
   if (method == LpMethod::kDualSimplex || method == LpMethod::kPrimalSimplex)
     return true;
   if (method != LpMethod::kDefault) return false;
   return options.solver == kSimplexString ||
-         options.solver == kHighsChooseString;
+         options.solver == kBeersChooseString;
 }
-void prepareDense(const HighsInt dim, LpSparseVector& v) {
-  if (v.dim != dim || static_cast<HighsInt>(v.array.size()) != dim)
+void prepareDense(const BeersInt dim, LpSparseVector& v) {
+  if (v.dim != dim || static_cast<BeersInt>(v.array.size()) != dim)
     v.setup(dim);
   else
     v.clear();
 }
 // An HVector's listed nonzeros, in their order.
-void copySparse(const HVector& from, const HighsInt dim, const double sign,
+void copySparse(const HVector& from, const BeersInt dim, const double sign,
                 LpSparseVector& to) {
   prepareDense(dim, to);
-  for (HighsInt k = 0; k < from.count; k++) {
-    const HighsInt i = from.index[k];
+  for (BeersInt k = 0; k < from.count; k++) {
+    const BeersInt i = from.index[k];
     to.index[k] = i;
     to.array[i] = sign * from.array[i];
   }
@@ -82,19 +82,19 @@ BeersSimplexStartTag payloadTag(const LpBasis& basis) {
   }
   return tag;
 }
-// The model conversions move index vectors between LpModel and HighsLp.
-static_assert(std::is_same<LpIndex, HighsInt>::value,
+// The model conversions move index vectors between LpModel and BeersLp.
+static_assert(std::is_same<LpIndex, BeersInt>::value,
               "LpIndex must be HighsInt");
-// A HighsLp the loads take: continuous, bounds consistent in size and
+// A BeersLp the loads take: continuous, bounds consistent in size and
 // valid (passModel refuses a lower bound of +inf or an upper bound of -inf
 // with kError but keeps the model).
-bool loadableLp(const HighsLp& lp) {
+bool loadableLp(const BeersLp& lp) {
   for (size_t j = 0; j < lp.integrality_.size(); j++)
-    if (lp.integrality_[j] != HighsVarType::kContinuous) return false;
-  const HighsInt n = static_cast<HighsInt>(lp.col_lower_.size());
-  const HighsInt m = static_cast<HighsInt>(lp.row_lower_.size());
-  return n == static_cast<HighsInt>(lp.col_upper_.size()) &&
-         m == static_cast<HighsInt>(lp.row_upper_.size()) &&
+    if (lp.integrality_[j] != BeersVarType::kContinuous) return false;
+  const BeersInt n = static_cast<BeersInt>(lp.col_lower_.size());
+  const BeersInt m = static_cast<BeersInt>(lp.row_lower_.size());
+  return n == static_cast<BeersInt>(lp.col_upper_.size()) &&
+         m == static_cast<BeersInt>(lp.row_upper_.size()) &&
          lpBoundsValid(n, lp.col_lower_.data(), lp.col_upper_.data()) &&
          lpBoundsValid(m, lp.row_lower_.data(), lp.row_upper_.data());
 }
@@ -113,59 +113,59 @@ struct BeersSimplexRegistration {
 
 // ---- Mappings ----------------------------------------------------------------------
 
-LpStatus BeersObjectLp::statusFromHighs(const HighsModelStatus model_status) {
+LpStatus BeersObjectLp::statusFromBeers(const BeersModelStatus model_status) {
   switch (model_status) {
-    case HighsModelStatus::kNotset:
+    case BeersModelStatus::kNotset:
       return LpStatus::kNotSolved;
-    case HighsModelStatus::kOptimal:
+    case BeersModelStatus::kOptimal:
       return LpStatus::kOptimal;
     // An LP without columns: optimal or infeasible depending on its row
     // bounds, which this mapping does not see (mapResult decides).
-    case HighsModelStatus::kModelEmpty:
+    case BeersModelStatus::kModelEmpty:
       return LpStatus::kUnknown;
-    case HighsModelStatus::kInfeasible:
+    case BeersModelStatus::kInfeasible:
       return LpStatus::kInfeasible;
-    case HighsModelStatus::kUnbounded:
+    case BeersModelStatus::kUnbounded:
       return LpStatus::kUnbounded;
-    case HighsModelStatus::kUnboundedOrInfeasible:
+    case BeersModelStatus::kUnboundedOrInfeasible:
       return LpStatus::kUnboundedOrInfeasible;
-    case HighsModelStatus::kObjectiveBound:
+    case BeersModelStatus::kObjectiveBound:
       return LpStatus::kObjectiveCutoff;
-    case HighsModelStatus::kIterationLimit:
+    case BeersModelStatus::kIterationLimit:
       return LpStatus::kIterationLimit;
-    case HighsModelStatus::kTimeLimit:
+    case BeersModelStatus::kTimeLimit:
       return LpStatus::kTimeLimit;
     // kWorkLimit is told apart by the object LP, which knows whether its
     // own work stop fired.
-    case HighsModelStatus::kInterrupt:
-    case HighsModelStatus::kHighsInterrupt:
+    case BeersModelStatus::kInterrupt:
+    case BeersModelStatus::kBeersInterrupt:
       return LpStatus::kInterrupted;
-    case HighsModelStatus::kUnknown:
-    case HighsModelStatus::kObjectiveTarget:
+    case BeersModelStatus::kUnknown:
+    case BeersModelStatus::kObjectiveTarget:
       return LpStatus::kUnknown;
-    case HighsModelStatus::kLoadError:
-    case HighsModelStatus::kModelError:
-    case HighsModelStatus::kPresolveError:
-    case HighsModelStatus::kSolveError:
-    case HighsModelStatus::kPostsolveError:
-    case HighsModelStatus::kMemoryLimit:
-    case HighsModelStatus::kSolutionLimit:
+    case BeersModelStatus::kLoadError:
+    case BeersModelStatus::kModelError:
+    case BeersModelStatus::kPresolveError:
+    case BeersModelStatus::kSolveError:
+    case BeersModelStatus::kPostsolveError:
+    case BeersModelStatus::kMemoryLimit:
+    case BeersModelStatus::kSolutionLimit:
     // A MIP-only stop (the open-node memory check); no LP solve reports it.
-    case HighsModelStatus::kMemoryStop:
+    case BeersModelStatus::kMemoryStop:
       return LpStatus::kError;
   }
   return LpStatus::kError;
 }
 
-LpMethod BeersObjectLp::effectiveMethodOf(const HighsOptions& options,
+LpMethod BeersObjectLp::effectiveMethodOf(const BeersOptions& options,
                                           const LpMethod method) {
   // Options that override any method choice, explicit ones included (a
   // request's method only sets `solver`):
-  //  run_centring  solveLp runs IPX (HighsSolve.cpp, use_only_ipm)
+  //  run_centring  solveLp runs IPX (BeersSolve.cpp, use_only_ipm)
   if (options.run_centring) return LpMethod::kBarrier;
   if (method != LpMethod::kDefault) return method;
   const std::string& solver = options.solver;
-  if (solver == kSimplexString || solver == kHighsChooseString)
+  if (solver == kSimplexString || solver == kBeersChooseString)
     return options.simplex_strategy == kSimplexStrategyPrimal
                ? LpMethod::kPrimalSimplex
                : LpMethod::kDualSimplex;
@@ -174,18 +174,18 @@ LpMethod BeersObjectLp::effectiveMethodOf(const HighsOptions& options,
   return LpMethod::kDefault;  // unknown: honours nothing
 }
 
-LpSolveDefaults BeersObjectLp::solveDefaultsOf(const HighsOptions& options) {
+LpSolveDefaults BeersObjectLp::solveDefaultsOf(const BeersOptions& options) {
   LpSolveDefaults defaults;
   defaults.primal_feasibility_tolerance = options.primal_feasibility_tolerance;
   defaults.dual_feasibility_tolerance = options.dual_feasibility_tolerance;
   defaults.iteration_limit =
-      options.simplex_iteration_limit >= kHighsIInf
+      options.simplex_iteration_limit >= kBeersIInf
           ? kLpCountInf
           : static_cast<LpCount>(options.simplex_iteration_limit);
   defaults.time_limit = options.time_limit;
   defaults.small_matrix_value = options.small_matrix_value;
   defaults.presolve =
-      options.presolve == kHighsOffString ? LpToggle::kOff : LpToggle::kOn;
+      options.presolve == kBeersOffString ? LpToggle::kOff : LpToggle::kOn;
   defaults.random_seed = static_cast<int>(options.random_seed);
   return defaults;
 }
@@ -198,20 +198,20 @@ const uint32_t BeersObjectLp::kCapabilities =
 
 // ---- Model and basis conversions --------------------------------------------------
 
-void BeersObjectLp::toHighsBasis(const LpBasis& from, HighsBasis& to) {
+void BeersObjectLp::toBeersBasis(const LpBasis& from, BeersBasis& to) {
   to.valid = from.valid;
   to.alien = !from.exact;
-  // was_alien only feeds a developer log line in Highs::setBasis; an exact
+  // was_alien only feeds a developer log line in Beers::setBasis; an exact
   // basis from getBasis() after a solve has was_alien = false.
   to.was_alien = !from.exact;
   to.col_status.resize(from.col_status.size());
   for (size_t j = 0; j < from.col_status.size(); j++)
-    to.col_status[j] = static_cast<HighsBasisStatus>(from.col_status[j]);
+    to.col_status[j] = static_cast<BeersBasisStatus>(from.col_status[j]);
   to.row_status.resize(from.row_status.size());
   for (size_t i = 0; i < from.row_status.size(); i++)
-    to.row_status[i] = static_cast<HighsBasisStatus>(from.row_status[i]);
+    to.row_status[i] = static_cast<BeersBasisStatus>(from.row_status[i]);
 }
-void BeersObjectLp::fromHighsBasis(const HighsBasis& from, LpBasis& to) {
+void BeersObjectLp::fromBeersBasis(const BeersBasis& from, LpBasis& to) {
   to.valid = from.valid;
   to.exact = !from.alien;
   to.col_status.resize(from.col_status.size());
@@ -226,11 +226,11 @@ void BeersObjectLp::fromHighsBasis(const HighsBasis& from, LpBasis& to) {
 }
 
 
-const HighsSparseMatrix& BeersObjectLp::colwiseMatrix(
-    const HighsLp& lp, HighsSparseMatrix& scratch) {
+const BeersSparseMatrix& BeersObjectLp::colwiseMatrix(
+    const BeersLp& lp, BeersSparseMatrix& scratch) {
   if (lp.a_matrix_.isColwise()) return lp.a_matrix_;
   scratch = lp.a_matrix_;
-  // The LP's dimensions, as Highs::passModel takes them (the follower
+  // The LP's dimensions, as Beers::passModel takes them (the follower
   // recession check's row-wise LP leaves the matrix's own unset).
   scratch.num_col_ = lp.num_col_;
   scratch.num_row_ = lp.num_row_;
@@ -238,11 +238,11 @@ const HighsSparseMatrix& BeersObjectLp::colwiseMatrix(
   return scratch;
 }
 
-LpReturn BeersObjectLp::fromHighsLp(const HighsLp& from, LpModel& to) {
+LpReturn BeersObjectLp::fromBeersLp(const BeersLp& from, LpModel& to) {
   for (size_t j = 0; j < from.integrality_.size(); j++)
-    if (from.integrality_[j] != HighsVarType::kContinuous) return LpReturn::kError;
-  HighsSparseMatrix colwise;
-  const HighsSparseMatrix* matrix = &colwiseMatrix(from, colwise);
+    if (from.integrality_[j] != BeersVarType::kContinuous) return LpReturn::kError;
+  BeersSparseMatrix colwise;
+  const BeersSparseMatrix* matrix = &colwiseMatrix(from, colwise);
   to.num_col = from.num_col_;
   to.num_row = from.num_row_;
   to.sense = from.sense_ == ObjSense::kMaximize ? LpSense::kMaximize
@@ -266,7 +266,7 @@ LpReturn BeersObjectLp::fromHighsLp(const HighsLp& from, LpModel& to) {
   return LpReturn::kOk;
 }
 
-void BeersObjectLp::toHighsLp(const LpModel& from, HighsLp& to) {
+void BeersObjectLp::toBeersLp(const LpModel& from, BeersLp& to) {
   to.clear();
   to.num_col_ = from.num_col;
   to.num_row_ = from.num_row;
@@ -286,7 +286,7 @@ void BeersObjectLp::toHighsLp(const LpModel& from, HighsLp& to) {
   to.a_matrix_.value_ = from.a_value;
 }
 
-void BeersObjectLp::toHighsLp(LpModel&& from, HighsLp& to) {
+void BeersObjectLp::toBeersLp(LpModel&& from, BeersLp& to) {
   to.clear();
   to.num_col_ = from.num_col;
   to.num_row_ = from.num_row;
@@ -307,13 +307,13 @@ void BeersObjectLp::toHighsLp(LpModel&& from, HighsLp& to) {
   from.clear();
 }
 
-BeersObjectLp::BeersObjectLp(Highs& lp) : lp_(lp) {
+BeersObjectLp::BeersObjectLp(Beers& lp) : lp_(lp) {
   // HVector's default constructor leaves `size` uninitialised, and the
   // queries compare it with num_row before calling setup().
   hvector_scratch_.setup(0);
 }
 
-BeersObjectLp::BeersObjectLp() : owned_(new Highs()), lp_(*owned_) {
+BeersObjectLp::BeersObjectLp() : owned_(new Beers()), lp_(*owned_) {
   hvector_scratch_.setup(0);
   lp_.setOptionValue("output_flag", false);
   if (lp_.getOptions().infinite_bound != kLpInfiniteBound)
@@ -322,15 +322,15 @@ BeersObjectLp::BeersObjectLp() : owned_(new Highs()), lp_(*owned_) {
   timed_solves_ = true;
 }
 
-LpReturn BeersObjectLp::lpReturn(const HighsStatus status) {
-  if (status == HighsStatus::kOk) return LpReturn::kOk;
-  if (status == HighsStatus::kWarning) return LpReturn::kWarning;
+LpReturn BeersObjectLp::lpReturn(const BeersStatus status) {
+  if (status == BeersStatus::kOk) return LpReturn::kOk;
+  if (status == BeersStatus::kWarning) return LpReturn::kWarning;
   return LpReturn::kError;
 }
 
 // ---- Set-up --------------------------------------------------------------------
 
-void BeersObjectLp::setUpRouted(const HighsOptions& host) {
+void BeersObjectLp::setUpRouted(const BeersOptions& host) {
   lp_.setOptionValue("output_flag", false);
   if (lp_.getOptions().infinite_bound != kLpInfiniteBound)
     lp_.setOptionValue("infinite_bound", kLpInfiniteBound);
@@ -347,7 +347,7 @@ void BeersObjectLp::selectSimplexSolver(
 }
 
 void BeersObjectLp::copyFrom(BeersObjectLp& source) {
-  Highs& from = source.lp_;
+  Beers& from = source.lp_;
   lp_.setOptionValue("output_flag", false);
   if (lp_.getOptions().infinite_bound != kLpInfiniteBound)
     lp_.setOptionValue("infinite_bound", kLpInfiniteBound);
@@ -363,7 +363,7 @@ void BeersObjectLp::copyFrom(BeersObjectLp& source) {
   BeersSimplexStartTag tag;
   bool held = false;
   from.getBasisTag(tag, held);
-  toHighsBasis(cloned, basis_scratch_);
+  toBeersBasis(cloned, basis_scratch_);
   lp_.setBasis(basis_scratch_, held ? tag : BeersSimplexStartTag());
   settings_ = source.settings_;
   barrier_solver_ = source.barrier_solver_;
@@ -376,41 +376,41 @@ void BeersObjectLp::copyFrom(BeersObjectLp& source) {
   noteLoad();
 }
 
-HighsStatus BeersObjectLp::setOption(const std::string& name, const bool value) {
-  if (name == "infinite_bound") return HighsStatus::kError;
+BeersStatus BeersObjectLp::setOption(const std::string& name, const bool value) {
+  if (name == "infinite_bound") return BeersStatus::kError;
   lp_.dropSimplexRetainedStates();
   return lp_.setOptionValue(name, value);
 }
-HighsStatus BeersObjectLp::setOption(const std::string& name,
-                                     const HighsInt value) {
-  if (name == "infinite_bound") return HighsStatus::kError;
+BeersStatus BeersObjectLp::setOption(const std::string& name,
+                                     const BeersInt value) {
+  if (name == "infinite_bound") return BeersStatus::kError;
   lp_.dropSimplexRetainedStates();
   return lp_.setOptionValue(name, value);
 }
-HighsStatus BeersObjectLp::setOption(const std::string& name,
+BeersStatus BeersObjectLp::setOption(const std::string& name,
                                      const double value) {
-  if (name == "infinite_bound") return HighsStatus::kError;
+  if (name == "infinite_bound") return BeersStatus::kError;
   lp_.dropSimplexRetainedStates();
   return lp_.setOptionValue(name, value);
 }
-HighsStatus BeersObjectLp::setOption(const std::string& name,
+BeersStatus BeersObjectLp::setOption(const std::string& name,
                                      const std::string& value) {
-  if (name == "infinite_bound") return HighsStatus::kError;
+  if (name == "infinite_bound") return BeersStatus::kError;
   lp_.dropSimplexRetainedStates();
   return lp_.setOptionValue(name, value);
 }
 
-HighsStatus BeersObjectLp::passOptions(const HighsOptions& options) {
+BeersStatus BeersObjectLp::passOptions(const BeersOptions& options) {
   lp_.dropSimplexRetainedStates();
-  HighsStatus status = lp_.passOptions(options);
+  BeersStatus status = lp_.passOptions(options);
   if (lp_.getOptions().infinite_bound != kLpInfiniteBound) {
     lp_.setOptionValue("infinite_bound", kLpInfiniteBound);
-    status = worseStatus(status, HighsStatus::kWarning);
+    status = worseStatus(status, BeersStatus::kWarning);
   }
   return status;
 }
 
-void BeersObjectLp::setCallbackChain(HighsCallbackFunctionType chain,
+void BeersObjectLp::setCallbackChain(BeersCallbackFunctionType chain,
                                      void* chain_data) {
   chain_ = chain;
   chain_data_ = chain_data;
@@ -458,8 +458,8 @@ LpReturn BeersObjectLp::loadModel(const LpModel& model) {
       !lpBoundsValid(model.num_row, model.row_lower.data(),
                      model.row_upper.data()))
     return LpReturn::kError;
-  HighsLp lp;
-  toHighsLp(model, lp);
+  BeersLp lp;
+  toBeersLp(model, lp);
   const LpReturn status = lpReturn(lp_.passModel(std::move(lp)));
   noteLoad();
   return status;
@@ -472,21 +472,21 @@ LpReturn BeersObjectLp::loadModel(LpModel&& model) {
       !lpBoundsValid(model.num_row, model.row_lower.data(),
                      model.row_upper.data()))
     return LpReturn::kError;
-  HighsLp lp;
-  toHighsLp(std::move(model), lp);
+  BeersLp lp;
+  toBeersLp(std::move(model), lp);
   const LpReturn status = lpReturn(lp_.passModel(std::move(lp)));
   noteLoad();
   return status;
 }
 
-LpReturn BeersObjectLp::loadLp(const HighsLp& lp) {
+LpReturn BeersObjectLp::loadLp(const BeersLp& lp) {
   if (!loadableLp(lp)) return LpReturn::kError;
   const LpReturn status = lpReturn(lp_.passModel(lp));
   noteLoad();
   return status;
 }
 
-LpReturn BeersObjectLp::loadLp(HighsLp&& lp) {
+LpReturn BeersObjectLp::loadLp(BeersLp&& lp) {
   if (!loadableLp(lp)) return LpReturn::kError;
   const LpReturn status = lpReturn(lp_.passModel(std::move(lp)));
   noteLoad();
@@ -495,7 +495,7 @@ LpReturn BeersObjectLp::loadLp(HighsLp&& lp) {
 
 LpReturn BeersObjectLp::configure(const LpSettings& settings) {
   settings_ = settings;
-  HighsStatus status = HighsStatus::kOk;
+  BeersStatus status = BeersStatus::kOk;
   if (settings.primal_feasibility_tolerance >= 0)
     status = worseStatus(
         status, lp_.setOptionValue("primal_feasibility_tolerance",
@@ -506,7 +506,7 @@ LpReturn BeersObjectLp::configure(const LpSettings& settings) {
                                    settings.dual_feasibility_tolerance));
   if (settings.random_seed >= 0)
     status = worseStatus(status, lp_.setOptionValue(
-                                     "random_seed", HighsInt{settings.random_seed}));
+                                     "random_seed", BeersInt{settings.random_seed}));
   if (settings.output != LpToggle::kDefault)
     status = worseStatus(status, lp_.setOptionValue(
                                      "output_flag", settings.output == LpToggle::kOn));
@@ -519,7 +519,7 @@ LpReturn BeersObjectLp::configure(const LpSettings& settings) {
   if (settings.iteration_limit >= 0)
     status = worseStatus(status,
                          lp_.setOptionValue("simplex_iteration_limit",
-                                            countToHighs(settings.iteration_limit)));
+                                            countToBeers(settings.iteration_limit)));
   switch (settings.method) {
     case LpMethod::kDefault:
       break;
@@ -528,7 +528,7 @@ LpReturn BeersObjectLp::configure(const LpSettings& settings) {
       status = worseStatus(status, lp_.setOptionValue("solver", kSimplexString));
       status = worseStatus(
           status, lp_.setOptionValue("simplex_strategy",
-                                     HighsInt{settings.method == LpMethod::kDualSimplex
+                                     BeersInt{settings.method == LpMethod::kDualSimplex
                                                   ? kSimplexStrategyDual
                                                   : kSimplexStrategyPrimal}));
       break;
@@ -547,7 +547,7 @@ LpMethod BeersObjectLp::effectiveMethod(const LpMethod method) const {
 
 bool BeersObjectLp::honoursWorkLimit(const LpMethod method,
                                      const LpToggle crossover) const {
-  const HighsOptions& options = lp_.getOptions();
+  const BeersOptions& options = lp_.getOptions();
   if (options.run_centring) return false;
   const LpMethod m = effectiveMethod(method);
   if (m == LpMethod::kDualSimplex || m == LpMethod::kPrimalSimplex) return true;
@@ -555,7 +555,7 @@ bool BeersObjectLp::honoursWorkLimit(const LpMethod method,
   // Barrier counts only the simplex clean-up after crossover.
   if (crossover == LpToggle::kOn) return true;
   if (crossover == LpToggle::kOff) return false;
-  return options.run_crossover != kHighsOffString;
+  return options.run_crossover != kBeersOffString;
 }
 
 bool BeersObjectLp::honoursInterrupt(const LpMethod method) const {
@@ -568,8 +568,8 @@ bool BeersObjectLp::honoursInterrupt(const LpMethod method) const {
 
 LpReturn BeersObjectLp::applyRequest(const LpSolveRequest& request,
                                      SavedOptions& saved) {
-  const HighsOptions& options = lp_.getOptions();
-  HighsStatus status = HighsStatus::kOk;
+  const BeersOptions& options = lp_.getOptions();
+  BeersStatus status = BeersStatus::kOk;
   saved = SavedOptions();
   if (request.time_limit < kLpInf) {
     saved.time_limit = options.time_limit;
@@ -590,14 +590,14 @@ LpReturn BeersObjectLp::applyRequest(const LpSolveRequest& request,
     saved.simplex_iteration_limit_set = true;
     status = worseStatus(status,
                          lp_.setOptionValue("simplex_iteration_limit",
-                                            countToHighs(request.iteration_limit)));
+                                            countToBeers(request.iteration_limit)));
   }
   if (request.ipm_iteration_limit < kLpCountInf) {
     saved.ipm_iteration_limit = options.ipm_iteration_limit;
     saved.ipm_iteration_limit_set = true;
     status = worseStatus(status,
                          lp_.setOptionValue("ipm_iteration_limit",
-                                            countToHighs(request.ipm_iteration_limit)));
+                                            countToBeers(request.ipm_iteration_limit)));
   }
   if (request.presolve != LpToggle::kDefault) {
     saved.presolve = options.presolve;
@@ -624,7 +624,7 @@ LpReturn BeersObjectLp::applyRequest(const LpSolveRequest& request,
       case LpMethod::kDualSimplex:
       case LpMethod::kPrimalSimplex: {
         status = worseStatus(status, lp_.setOptionValue("solver", kSimplexString));
-        const HighsInt strategy = request.method == LpMethod::kDualSimplex
+        const BeersInt strategy = request.method == LpMethod::kDualSimplex
                                       ? kSimplexStrategyDual
                                       : kSimplexStrategyPrimal;
         // Only an actual change is written (and restored): setOptionValue
@@ -664,19 +664,19 @@ void BeersObjectLp::restoreRequest(const SavedOptions& saved) {
 }
 
 LpReturn BeersObjectLp::applyThreadPolicy() {
-  const HighsOptions& options = lp_.getOptions();
-  HighsStatus status = HighsStatus::kOk;
+  const BeersOptions& options = lp_.getOptions();
+  BeersStatus status = BeersStatus::kOk;
   // Applied at solve time, not restored; only an actual change is written.
   if (settings_.threads == LpThreads::kSerial) {
-    const HighsInt threads = beers::mip::auxiliarySolveThreads();
+    const BeersInt threads = beers::mip::auxiliarySolveThreads();
     if (options.threads != threads)
       status = worseStatus(status, lp_.setOptionValue("threads", threads));
-    if (options.parallel != kHighsOffString)
-      status = worseStatus(status, lp_.setOptionValue("parallel", kHighsOffString));
+    if (options.parallel != kBeersOffString)
+      status = worseStatus(status, lp_.setOptionValue("parallel", kBeersOffString));
   } else if (settings_.threads == LpThreads::kFixed) {
-    if (options.threads != HighsInt{settings_.num_threads})
+    if (options.threads != BeersInt{settings_.num_threads})
       status = worseStatus(status, lp_.setOptionValue(
-                                       "threads", HighsInt{settings_.num_threads}));
+                                       "threads", BeersInt{settings_.num_threads}));
   }
   return lpReturn(status);
 }
@@ -695,7 +695,7 @@ void BeersObjectLp::armCallback(const LpSolveRequest& request,
     BeersObjectLp* self = this;
     lp_.setCallback(
         [self](int callback_type, const std::string& message,
-               const HighsCallbackOutput* data_out, HighsCallbackInput* data_in,
+               const BeersCallbackOutput* data_out, BeersCallbackInput* data_in,
                void*) {
           const bool fired = callback_type == kCallbackSimplexInterrupt &&
                              self->effort() > self->stop_work_;
@@ -768,7 +768,7 @@ double BeersObjectLp::workClockOf(const void* data) {
 }
 
 void BeersObjectLp::mapResult(const ResultInputs& in, LpSolveResult& result) {
-  const HighsLp& lp = *in.lp;
+  const BeersLp& lp = *in.lp;
   if (in.note.path == BeersSimplexAnswerNote::kUnanswered) {
     // The simplex solver's own path left the request unanswered: no
     // status, no solution, the trivial bound of the model's sense, and the
@@ -776,7 +776,7 @@ void BeersObjectLp::mapResult(const ResultInputs& in, LpSolveResult& result) {
     result = LpSolveResult();
     result.status = LpStatus::kUnknown;
     result.call_status = LpReturn::kError;
-    result.native_status = static_cast<int>(HighsModelStatus::kSolveError);
+    result.native_status = static_cast<int>(BeersModelStatus::kSolveError);
     result.objective = lp.sense_ == ObjSense::kMaximize ? kLpInf : -kLpInf;
     result.basis_valid = in.basis_valid;
     result.simplex_iterations =
@@ -790,40 +790,40 @@ void BeersObjectLp::mapResult(const ResultInputs& in, LpSolveResult& result) {
     result.route = LpSolveRoute::kUnanswered;
     return;
   }
-  const HighsModelStatus model_status = in.model_status;
-  const HighsInfo& info = *in.info;
+  const BeersModelStatus model_status = in.model_status;
+  const BeersInfo& info = *in.info;
   result.call_status = lpReturn(in.call_status);
   result.native_status = static_cast<int>(model_status);
-  result.status = statusFromHighs(model_status);
-  if (model_status == HighsModelStatus::kModelEmpty) {
+  result.status = statusFromBeers(model_status);
+  if (model_status == BeersModelStatus::kModelEmpty) {
     // No columns, so every row activity is 0: infeasible iff some row's
     // bounds exclude 0 (beyond the primal feasibility tolerance).
     result.status = LpStatus::kOptimal;
-    for (HighsInt i = 0; i < lp.num_row_; i++)
+    for (BeersInt i = 0; i < lp.num_row_; i++)
       if (lp.row_lower_[i] > in.primal_tolerance ||
           lp.row_upper_[i] < -in.primal_tolerance) {
         result.status = LpStatus::kInfeasible;
         break;
       }
   }
-  if (model_status == HighsModelStatus::kInterrupt && in.work_stop_fired &&
+  if (model_status == BeersModelStatus::kInterrupt && in.work_stop_fired &&
       !in.interrupt_fired)
     result.status = LpStatus::kWorkLimit;
   result.objective = info.objective_function_value;
   // An LP without columns: its objective is the offset (HiGHS invalidates
   // its info and reports 0).
-  if (model_status == HighsModelStatus::kModelEmpty) result.objective = lp.offset_;
+  if (model_status == BeersModelStatus::kModelEmpty) result.objective = lp.offset_;
   result.primal_status = solutionStatusOf(info.primal_solution_status);
   result.dual_status = solutionStatusOf(info.dual_solution_status);
   result.basis_valid = info.basis_validity == kBasisValidityValid;
-  // HiGHS reports an unknown measure as kHighsIllegalInfeasibilityMeasure,
+  // HiGHS reports an unknown measure as kBeersIllegalInfeasibilityMeasure,
   // which is +infinity: the neutral kLpInf.
   result.max_primal_infeasibility = info.max_primal_infeasibility;
   result.max_dual_infeasibility = info.max_dual_infeasibility;
   result.simplex_iterations = info.simplex_iteration_count;
   result.ipm_iterations = info.ipm_iteration_count;
   result.crossover_iterations = info.crossover_iteration_count;
-  if (in.call_status == HighsStatus::kError) {
+  if (in.call_status == BeersStatus::kError) {
     // The call can fail before solving, leaving the previous solve's model
     // status and info in place: report none of it.  native_status keeps
     // the raw model status for diagnostics.
@@ -840,14 +840,14 @@ void BeersObjectLp::mapResult(const ResultInputs& in, LpSolveResult& result) {
   if (in.note.path == BeersSimplexAnswerNote::kOwn) {
     // Answered by the simplex solver's own path: a stop at the request's
     // work stop is the work limit
-    if (in.note.work_stop && model_status == HighsModelStatus::kInterrupt)
+    if (in.note.work_stop && model_status == BeersModelStatus::kInterrupt)
       result.status = LpStatus::kWorkLimit;
     result.max_step_work = in.note.max_step_work;
     result.route = LpSolveRoute::kSpecialised;
   }
 }
 
-void BeersObjectLp::fillResult(const HighsStatus call_status,
+void BeersObjectLp::fillResult(const BeersStatus call_status,
                                LpSolveResult& result) const {
   ResultInputs in;
   in.call_status = call_status;
@@ -868,40 +868,40 @@ LpReturn BeersObjectLp::solveState(LpSolveResult& state) const {
   state = LpSolveResult();
   // An unanswered request reads so until the next solve
   if (lp_.simplexAnswerNote().path == BeersSimplexAnswerNote::kUnanswered) {
-    fillResult(HighsStatus::kOk, state);
+    fillResult(BeersStatus::kOk, state);
     return LpReturn::kOk;
   }
   // No solve outcome (nothing loaded, never solved, or invalidated by an
-  // edit): report nothing.  This also avoids HighsInfo::valid, which HiGHS
+  // edit): report nothing.  This also avoids BeersInfo::valid, which HiGHS
   // leaves uninitialised until the first model load.
-  if (lp_.getModelStatus() == HighsModelStatus::kNotset) {
-    state.native_status = static_cast<int>(HighsModelStatus::kNotset);
+  if (lp_.getModelStatus() == BeersModelStatus::kNotset) {
+    state.native_status = static_cast<int>(BeersModelStatus::kNotset);
     state.status = LpStatus::kNotSolved;
     return LpReturn::kWarning;
   }
-  fillResult(HighsStatus::kOk, state);
+  fillResult(BeersStatus::kOk, state);
   return lp_.getInfo().valid ? LpReturn::kOk : LpReturn::kWarning;
 }
 
 LpStatus BeersObjectLp::currentStatus() const {
   const BeersSimplexAnswerNote& note = lp_.simplexAnswerNote();
   if (note.path == BeersSimplexAnswerNote::kUnanswered) return LpStatus::kUnknown;
-  const HighsModelStatus model_status = lp_.getModelStatus();
-  if (model_status == HighsModelStatus::kNotset) return LpStatus::kNotSolved;
-  LpStatus status = statusFromHighs(model_status);
-  if (model_status == HighsModelStatus::kModelEmpty) {
-    const HighsLp& lp = lp_.getLp();
+  const BeersModelStatus model_status = lp_.getModelStatus();
+  if (model_status == BeersModelStatus::kNotset) return LpStatus::kNotSolved;
+  LpStatus status = statusFromBeers(model_status);
+  if (model_status == BeersModelStatus::kModelEmpty) {
+    const BeersLp& lp = lp_.getLp();
     const double tol = solved_primal_tolerance_ >= 0
                            ? solved_primal_tolerance_
                            : lp_.getOptions().primal_feasibility_tolerance;
     status = LpStatus::kOptimal;
-    for (HighsInt i = 0; i < lp.num_row_; i++)
+    for (BeersInt i = 0; i < lp.num_row_; i++)
       if (lp.row_lower_[i] > tol || lp.row_upper_[i] < -tol) {
         status = LpStatus::kInfeasible;
         break;
       }
   }
-  if (model_status == HighsModelStatus::kInterrupt &&
+  if (model_status == BeersModelStatus::kInterrupt &&
       ((stop_work_fired_ && !stop_flag_fired_) ||
        (note.path == BeersSimplexAnswerNote::kOwn && note.work_stop)))
     status = LpStatus::kWorkLimit;
@@ -911,14 +911,14 @@ LpStatus BeersObjectLp::currentStatus() const {
 bool BeersObjectLp::solveInfoCurrent() const {
   if (lp_.simplexAnswerNote().path == BeersSimplexAnswerNote::kUnanswered)
     return true;
-  if (lp_.getModelStatus() == HighsModelStatus::kNotset) return false;
+  if (lp_.getModelStatus() == BeersModelStatus::kNotset) return false;
   return lp_.getInfo().valid;
 }
 
 double BeersObjectLp::objectiveValue() const {
   double value = 0;
   if (lp_.simplexAnswerObjective(value)) return value;
-  if (lp_.getModelStatus() == HighsModelStatus::kModelEmpty)
+  if (lp_.getModelStatus() == BeersModelStatus::kModelEmpty)
     return lp_.getLp().offset_;
   return lp_.getInfo().objective_function_value;
 }
@@ -980,7 +980,7 @@ LpReturn BeersObjectLp::solve(const LpSolveRequest& request,
       if (self.set_up_.saved.any()) self.restoreRequest(self.set_up_.saved);
       // (as set_up_ = SolveSetUp(), without rewriting the saved strings)
       self.set_up_.request = nullptr;
-      self.set_up_.work_stop = kHighsInf;
+      self.set_up_.work_stop = kBeersInf;
       self.set_up_.saved.clearFlags();
       self.set_up_.applied = false;
       self.stop_flag_ = nullptr;
@@ -1020,9 +1020,9 @@ LpReturn BeersObjectLp::solve(const LpSolveRequest& request,
   // so a work stop bounds it too: what is left of the stop, in presolve
   // units.
   struct PresolveLimitScope {
-    Highs* lp = nullptr;
+    Beers* lp = nullptr;
     ~PresolveLimitScope() {
-      if (lp) lp->setPresolveWorkLimit(kHighsInf);
+      if (lp) lp->setPresolveWorkLimit(kBeersInf);
     }
   } presolve_limit_scope;
   if (work_clock_ == BeersLpWorkClock::kBlock && work_stop < kLpInf) {
@@ -1039,7 +1039,7 @@ LpReturn BeersObjectLp::solve(const LpSolveRequest& request,
                              kAuxTicksPerPresolveWork);
     presolve_limit_scope.lp = &lp_;
   }
-  HighsStatus call_status;
+  BeersStatus call_status;
   if (routed || by_simplex) {
     BeersSimplexRequest simplex_request;
     simplex_request.entry =
@@ -1098,9 +1098,9 @@ LpReturn BeersObjectLp::solve(const LpSolveRequest& request,
 
 void BeersObjectLp::getBasis(LpBasis& basis) const {
   // While the simplex solver's retained state holds the basis in this
-  // form: no HighsBasis
+  // form: no BeersBasis
   if (lp_.getSimplexOwnBasis(kBeersSimplexOwnBasisNeutralLp, &basis)) return;
-  fromHighsBasis(lp_.getBasis(), basis);
+  fromBeersBasis(lp_.getBasis(), basis);
   // The tag the simplex solver knows the basis by (its retained state):
   // the payload a later setBasis hands back
   BeersSimplexStartTag tag;
@@ -1112,8 +1112,8 @@ void BeersObjectLp::getBasis(LpBasis& basis) const {
   }
 }
 
-void BeersObjectLp::getBasis(HighsBasis& basis) const {
-  const HighsBasis& from = lp_.getBasis();
+void BeersObjectLp::getBasis(BeersBasis& basis) const {
+  const BeersBasis& from = lp_.getBasis();
   basis.valid = from.valid;
   basis.alien = from.alien;
   basis.was_alien = from.alien;
@@ -1132,12 +1132,12 @@ void BeersObjectLp::getBasis(HighsBasis& basis) const {
 LpReturn BeersObjectLp::setBasis(const LpBasis& basis) {
   // The tree's basis as it is, to a simplex solver whose own form it is
   bool done = false;
-  const HighsStatus own =
+  const BeersStatus own =
       lp_.setSimplexOwnBasis(kBeersSimplexOwnBasisNeutralLp, &basis, done);
   if (done) return lpReturn(own);
   // A member scratch keeps its capacity, so installing a stored basis (once
-  // per backtrack) allocates nothing; Highs::setBasis copies it in.
-  toHighsBasis(basis, basis_scratch_);
+  // per backtrack) allocates nothing; Beers::setBasis copies it in.
+  toBeersBasis(basis, basis_scratch_);
   return lpReturn(lp_.setBasis(basis_scratch_, payloadTag(basis)));
 }
 
@@ -1149,14 +1149,14 @@ void BeersObjectLp::getBasisStatuses(std::vector<LpBasisStatus>& col_status,
     row_status = status_scratch_.row_status;
     return;
   }
-  const HighsInt num_col = lp_.getNumCol();
-  const HighsInt num_row = lp_.getNumRow();
-  const HighsBasis& basis = lp_.getBasis();
+  const BeersInt num_col = lp_.getNumCol();
+  const BeersInt num_row = lp_.getNumRow();
+  const BeersBasis& basis = lp_.getBasis();
   col_status.resize(num_col);
   row_status.resize(num_row);
-  for (HighsInt col = 0; col < num_col; col++)
+  for (BeersInt col = 0; col < num_col; col++)
     col_status[col] = static_cast<LpBasisStatus>(basis.col_status[col]);
-  for (HighsInt row = 0; row < num_row; row++)
+  for (BeersInt row = 0; row < num_row; row++)
     row_status[row] = static_cast<LpBasisStatus>(basis.row_status[row]);
 }
 
@@ -1175,32 +1175,32 @@ void BeersObjectLp::preferStart(const LpStartTag& tag) {
 
 // ---- Checked edits ----------------------------------------------------------------
 
-bool BeersObjectLp::validAddVectors(const HighsInt num, const HighsInt num_nz,
-                                    const HighsInt* start,
-                                    const HighsInt* index,
-                                    const double* value, const HighsInt dim) {
+bool BeersObjectLp::validAddVectors(const BeersInt num, const BeersInt num_nz,
+                                    const BeersInt* start,
+                                    const BeersInt* index,
+                                    const double* value, const BeersInt dim) {
   // Checked before the add: HiGHS can
   // refuse a bad call after appending part of it.
   if (num < 0 || num_nz < 0) return false;
   if (num_nz == 0) return true;
   if (start == nullptr || index == nullptr || value == nullptr || num == 0)
     return false;
-  for (HighsInt el = 0; el < num_nz; el++)
+  for (BeersInt el = 0; el < num_nz; el++)
     if (!(std::fabs(value[el]) < kLpLargeMatrixValue)) return false;  // NaN too
-  if (static_cast<HighsInt>(add_vector_marks_.size()) < dim)
+  if (static_cast<BeersInt>(add_vector_marks_.size()) < dim)
     add_vector_marks_.resize(dim, -1);
   bool valid = true;
-  HighsInt checked = 0;  // entries [0, checked) may carry marks
-  for (HighsInt k = 0; k < num && valid; k++) {
-    const HighsInt from = start[k];
-    const HighsInt to = k + 1 < num ? start[k + 1] : num_nz;
+  BeersInt checked = 0;  // entries [0, checked) may carry marks
+  for (BeersInt k = 0; k < num && valid; k++) {
+    const BeersInt from = start[k];
+    const BeersInt to = k + 1 < num ? start[k + 1] : num_nz;
     // Starts must tile [0, num_nz] in order.
     if (from != checked || from > to || to > num_nz) {
       valid = false;
       break;
     }
-    for (HighsInt el = from; el < to; el++, checked++) {
-      const HighsInt i = index[el];
+    for (BeersInt el = from; el < to; el++, checked++) {
+      const BeersInt i = index[el];
       if (i < 0 || i >= dim || add_vector_marks_[i] == k) {
         valid = false;
         break;
@@ -1208,109 +1208,109 @@ bool BeersObjectLp::validAddVectors(const HighsInt num, const HighsInt num_nz,
       add_vector_marks_[i] = k;
     }
   }
-  for (HighsInt el = 0; el < checked; el++) {
-    const HighsInt i = index[el];
+  for (BeersInt el = 0; el < checked; el++) {
+    const BeersInt i = index[el];
     if (i >= 0 && i < dim) add_vector_marks_[i] = -1;
   }
   return valid;
 }
 
-LpReturn BeersObjectLp::addRows(const HighsInt num, const double* lower,
-                                const double* upper, const HighsInt num_nz,
-                                const HighsInt* start, const HighsInt* index,
+LpReturn BeersObjectLp::addRows(const BeersInt num, const double* lower,
+                                const double* upper, const BeersInt num_nz,
+                                const BeersInt* start, const BeersInt* index,
                                 const double* value) {
   if (!validAddVectors(num, num_nz, start, index, value, lp_.getNumCol()))
     return LpReturn::kError;
-  const HighsInt num_row_before = lp_.getNumRow();
-  const HighsStatus status =
+  const BeersInt num_row_before = lp_.getNumRow();
+  const BeersStatus status =
       lp_.addRows(num, lower, upper, num_nz, start, index, value);
   // A refused add leaves the row count as it was
-  if (status == HighsStatus::kError && lp_.getNumRow() != num_row_before)
+  if (status == BeersStatus::kError && lp_.getNumRow() != num_row_before)
     lp_.deleteRows(num_row_before, lp_.getNumRow() - 1);
   noteLoad(double(num) + double(num_nz));
   return lpReturn(status);
 }
 
-LpReturn BeersObjectLp::addCols(const HighsInt num, const double* cost,
+LpReturn BeersObjectLp::addCols(const BeersInt num, const double* cost,
                                 const double* lower, const double* upper,
-                                const HighsInt num_nz, const HighsInt* start,
-                                const HighsInt* index, const double* value) {
+                                const BeersInt num_nz, const BeersInt* start,
+                                const BeersInt* index, const double* value) {
   if (!validAddVectors(num, num_nz, start, index, value, lp_.getNumRow()))
     return LpReturn::kError;
-  const HighsStatus status =
+  const BeersStatus status =
       lp_.addCols(num, cost, lower, upper, num_nz, start, index, value);
   noteLoad(double(num) + double(num_nz));
   return lpReturn(status);
 }
 
-LpReturn BeersObjectLp::setPrimalStart(const HighsInt num,
+LpReturn BeersObjectLp::setPrimalStart(const BeersInt num,
                                        const double* col_values) {
   if (col_values == nullptr || num != lp_.getNumCol() || num <= 0)
     return LpReturn::kError;
-  HighsSolution start;
+  BeersSolution start;
   start.col_value.assign(col_values, col_values + num);
   return lpReturn(lp_.setSolution(start));
 }
 
 // ---- Tableau and ray --------------------------------------------------------------
 
-LpReturn BeersObjectLp::basisInverseRow(const HighsInt position,
+LpReturn BeersObjectLp::basisInverseRow(const BeersInt position,
                                         LpSparseVector& row) {
-  const HighsInt num_row = lp_.getNumRow();
+  const BeersInt num_row = lp_.getNumRow();
   if (!lp_.hasInvert() || position < 0 || position >= num_row) {
     prepareDense(num_row, row);
     return LpReturn::kError;
   }
   if (hvector_scratch_.size != num_row) hvector_scratch_.setup(num_row);
-  const HighsStatus status = lp_.getBasisInverseRowSparse(position, hvector_scratch_);
+  const BeersStatus status = lp_.getBasisInverseRowSparse(position, hvector_scratch_);
   copySparse(hvector_scratch_, num_row, 1.0, row);
   return lpReturn(status);
 }
 
-LpReturn BeersObjectLp::basisInverseRowDense(const HighsInt position,
+LpReturn BeersObjectLp::basisInverseRowDense(const BeersInt position,
                                              double* row) {
   if (row == nullptr) return LpReturn::kError;
   return lpReturn(lp_.getBasisInverseRow(position, row, nullptr, nullptr));
 }
 
-LpReturn BeersObjectLp::tableauRow(const HighsInt position, LpSparseVector& row,
+LpReturn BeersObjectLp::tableauRow(const BeersInt position, LpSparseVector& row,
                                    const LpSparseVector* binv_row) {
-  const HighsInt num_col = lp_.getNumCol();
+  const BeersInt num_col = lp_.getNumCol();
   // Cleared first, so an error leaves an empty vector.  On success
   // getReducedRow overwrites every entry of the dense row and lists the
   // nonzeros in column order.
   prepareDense(num_col, row);
   // getReducedRow reads binv_row densely over num_row entries.
-  const HighsInt num_row = lp_.getNumRow();
+  const BeersInt num_row = lp_.getNumRow();
   if (binv_row != nullptr &&
       (binv_row->dim != num_row ||
-       static_cast<HighsInt>(binv_row->array.size()) != num_row))
+       static_cast<BeersInt>(binv_row->array.size()) != num_row))
     return LpReturn::kError;
   const double* binv = binv_row ? binv_row->array.data() : nullptr;
-  HighsInt count = 0;
-  const HighsStatus status =
+  BeersInt count = 0;
+  const BeersStatus status =
       lp_.getReducedRow(position, row.array.data(), &count, row.index.data(), binv);
   row.count = count;
   return lpReturn(status);
 }
 
-LpReturn BeersObjectLp::tableauRowDense(const HighsInt position, double* row,
+LpReturn BeersObjectLp::tableauRowDense(const BeersInt position, double* row,
                                         const double* binv_row) {
   if (row == nullptr) return LpReturn::kError;
   return lpReturn(lp_.getReducedRow(position, row, nullptr, nullptr, binv_row));
 }
 
-LpReturn BeersObjectLp::tableauColumn(const HighsInt col,
+LpReturn BeersObjectLp::tableauColumn(const BeersInt col,
                                       LpSparseVector& column) {
-  const HighsInt num_row = lp_.getNumRow();
+  const BeersInt num_row = lp_.getNumRow();
   prepareDense(num_row, column);
   // The indexed form, so the nonzeros keep the order the FTRAN produced
   // them in (the dual-vertex search's ratio test breaks ties in that
   // order); the dense values are the same either way.
-  HighsInt count = 0;
-  const HighsStatus status = lp_.getReducedColumn(col, column.array.data(),
+  BeersInt count = 0;
+  const BeersStatus status = lp_.getReducedColumn(col, column.array.data(),
                                                   &count, column.index.data());
-  if (status == HighsStatus::kError) {
+  if (status == BeersStatus::kError) {
     prepareDense(num_row, column);
     return LpReturn::kError;
   }
@@ -1319,11 +1319,11 @@ LpReturn BeersObjectLp::tableauColumn(const HighsInt col,
 }
 
 LpReturn BeersObjectLp::farkasRay(bool& has_ray, LpSparseVector& multipliers) {
-  const HighsInt num_row = lp_.getNumRow();
+  const BeersInt num_row = lp_.getNumRow();
   if (hvector_scratch_.size != num_row) hvector_scratch_.setup(num_row);
   has_ray = false;
-  const HighsStatus status = lp_.getDualRaySparse(has_ray, hvector_scratch_);
-  if (status == HighsStatus::kError || !has_ray) {
+  const BeersStatus status = lp_.getDualRaySparse(has_ray, hvector_scratch_);
+  if (status == BeersStatus::kError || !has_ray) {
     has_ray = false;
     prepareDense(num_row, multipliers);
     return lpReturn(status);

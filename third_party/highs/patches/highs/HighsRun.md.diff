@@ -4,52 +4,52 @@
  
  Other developments that have been implemented inelegantly are
  
--### Actioning executable run-time options via `Highs::run()`
-+### Actioning file options via `Highs::run()`
+-### Actioning executable run-time options via `Beers::run()`
++### Actioning file options via `Beers::run()`
  
  As [#2269](https://github.com/ERGO-Code/HiGHS/issues/2269)
- highlighted, users of `cvxpy` can only execute `Highs::run()`, so the
--following actions that were previously in `app/RunHighs.cpp`, are now
--performed in `Highs::run()`
-+following actions are performed in `Highs::run()`
+ highlighted, users of `cvxpy` can only execute `Beers::run()`, so the
+-following actions that were previously in `app/RunBeers.cpp`, are now
+-performed in `Beers::run()`
++following actions are performed in `Beers::run()`
  
  - Read from a solution and/or basis file
  - Write out the model
 -- Write out the IIS model
  - Write out the solution and/or basis file. 
  
--There is still one action in`app/RunHighs.cpp` that should be performed in `Highs::run()`
+-There is still one action in`app/RunBeers.cpp` that should be performed in `Beers::run()`
 -
 -- Write out the presolved model
 +Writing out the presolved model is not one of them.
  
  These "HiGHS files" actions must only be performed at the "top level"
- of `Highs::run()`, and this is acheived by caching the file options in
+ of `Beers::run()`, and this is acheived by caching the file options in
 @@ -97,14 +93,12 @@
  
- ### `Highs::run`
+ ### `Beers::run`
  
 -This "outer" layer can contain the "HiGHS files" actions that were
--previously in `app/RunHighs.cpp`, and user scaling
+-previously in `app/RunBeers.cpp`, and user scaling
 +This "outer" layer contains the "HiGHS files" actions and user scaling
  
- ### `Highs::optimizeHighs()`
+ ### `Beers::optimizeBeers()`
  
- The next layer applies any "mods" to the `HighsModel` class, and calls
--`Highs::optimizeModel()` or `Highs::multiobjectiveSolve()` if there
+ The next layer applies any "mods" to the `BeersModel` class, and calls
+-`Beers::optimizeModel()` or `Beers::multiobjectiveSolve()` if there
 -are multiple objectives.
-+`Highs::optimizeModel()`.
++`Beers::optimizeModel()`.
  
- ### `Highs::optimizeModel()`
+ ### `Beers::optimizeModel()`
  
 @@ -124,20 +118,6 @@
  
  ## ToDo
  
--- Move the code to write out the presolved model from `app/RunHighs.cpp` to `Highs::run()`
-+- Write out the presolved model in `Highs::run()`
+-- Move the code to write out the presolved model from `app/RunBeers.cpp` to `Beers::run()`
++- Write out the presolved model in `Beers::run()`
  
- - Move the "mods" to `Highs::optimizeHighs()`
+ - Move the "mods" to `Beers::optimizeBeers()`
 -
 -- For problems with multiple objectives
 -

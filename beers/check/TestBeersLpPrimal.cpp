@@ -31,7 +31,7 @@
 #include <vector>
 
 #include "beers/core/feature_controls.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/lp/DualSimplex.h"
 
 using namespace beers::lp;
@@ -93,19 +93,19 @@ LpModel toModel(Dense& A, const std::vector<double>& c, const std::vector<double
 // ---- the native reference ----------------------------------------------------------
 
 struct Native {
-  HighsModelStatus status = HighsModelStatus::kNotset;
+  BeersModelStatus status = BeersModelStatus::kNotset;
   double objective = 0;
   int64_t iterations = 0;
 };
 
 Native nativeSolve(const LpModel& md, bool primal) {
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", false);
   h.setOptionValue("presolve", "off");
   h.setOptionValue("solver", "simplex");
   h.setOptionValue("simplex_strategy", primal ? 4 : 1);
   h.setOptionValue("threads", 1);
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = md.num_col;
   lp.num_row_ = md.num_row;
   lp.sense_ = md.sense == LpSense::kMaximize ? ObjSense::kMaximize : ObjSense::kMinimize;
@@ -326,15 +326,15 @@ bool sameValue(double a, double b, double rel) {
 enum class Expect { kOptimal, kInfeasible, kUnbounded, kEither, kUnknown };
 
 Expect expected(const Native& d, const Native& p) {
-  auto one = [](HighsModelStatus s) {
+  auto one = [](BeersModelStatus s) {
     switch (s) {
-      case HighsModelStatus::kOptimal:
+      case BeersModelStatus::kOptimal:
         return Expect::kOptimal;
-      case HighsModelStatus::kInfeasible:
+      case BeersModelStatus::kInfeasible:
         return Expect::kInfeasible;
-      case HighsModelStatus::kUnbounded:
+      case BeersModelStatus::kUnbounded:
         return Expect::kUnbounded;
-      case HighsModelStatus::kUnboundedOrInfeasible:
+      case BeersModelStatus::kUnboundedOrInfeasible:
         return Expect::kEither;
       default:
         return Expect::kUnknown;
@@ -835,13 +835,13 @@ void testTargeted() {
 // Unbounded (proof "tolerance").  Controls: without the tolerance claim,
 // or without the recovery chain, the solve stays Unreliable.
 void testGas11() {
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", false);
-  if (h.readModel(std::string(BEERS_CHECK_LP_DIR) + "/gas11.mps") == HighsStatus::kError) {
+  if (h.readModel(std::string(BEERS_CHECK_LP_DIR) + "/gas11.mps") == BeersStatus::kError) {
     check(false, "gas11: read");
     return;
   }
-  const HighsLp& lp = h.getLp();
+  const BeersLp& lp = h.getLp();
   LpModel md;
   md.num_col = LpIndex(lp.num_col_);
   md.num_row = LpIndex(lp.num_row_);
@@ -915,7 +915,7 @@ LpModel longPhase1(int m, int n, uint32_t seed) {
 void testLimits() {
   const LpModel md = longPhase1(60, 40, 7);
   const Native ref = nativeSolve(md, false);
-  check(ref.status == HighsModelStatus::kOptimal, "limits: reference optimal");
+  check(ref.status == BeersModelStatus::kOptimal, "limits: reference optimal");
   Request pr;
   pr.method = Method::kPrimal;
   // Iteration limit inside phase 1, then the continued solve.
@@ -1076,7 +1076,7 @@ void testLarge() {
             << ") dual " << statusName(rb.status) << " obj=" << fmt(rb.objective) << " it=" << rb.iterations
             << " native dual=" << fmt(ref.objective) << " it=" << ref.iterations << " native primal it=" << np.iterations
             << '\n';
-  check(ref.status == HighsModelStatus::kOptimal, "large: reference optimal");
+  check(ref.status == BeersModelStatus::kOptimal, "large: reference optimal");
   check(ra.status == Status::kOptimal && rb.status == Status::kOptimal, "large: both optimal");
   check(sameValue(ra.objective, rb.objective, 1e-9), "large: primal and dual objectives agree");
   check(sameValue(ra.objective, ref.objective, 1e-9), "large: primal objective agrees with native");

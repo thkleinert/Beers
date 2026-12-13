@@ -8,19 +8,19 @@
 /**@file presolve/HPresolveAnalysis.h
  * @brief
  */
-#ifndef PRESOLVE_HIGHS_PRESOLVE_ANALYSIS_H_
-#define PRESOLVE_HIGHS_PRESOLVE_ANALYSIS_H_
+#ifndef PRESOLVE_BEERS_PRESOLVE_ANALYSIS_H_
+#define PRESOLVE_BEERS_PRESOLVE_ANALYSIS_H_
 
 class HPresolveAnalysis {
-  const HighsLp* model;
-  const HighsOptions* options;
+  const BeersLp* model;
+  const BeersOptions* options;
   const bool* allow_rule;
-  const HighsInt* numDeletedRows;
-  const HighsInt* numDeletedCols;
+  const BeersInt* numDeletedRows;
+  const BeersInt* numDeletedCols;
 
   // store original problem sizes for reference
-  HighsInt original_num_col_;
-  HighsInt original_num_row_;
+  BeersInt original_num_col_;
+  BeersInt original_num_row_;
 
  public:
   std::vector<bool> allow_rule_;
@@ -29,21 +29,21 @@ class HPresolveAnalysis {
   bool logging_on_;
 
   int log_rule_type_;
-  HighsInt num_deleted_rows0_;
-  HighsInt num_deleted_cols0_;
-  HighsPresolveLog presolve_log_;
+  BeersInt num_deleted_rows0_;
+  BeersInt num_deleted_cols0_;
+  BeersPresolveLog presolve_log_;
 
   // for LP presolve
   //
   // Transform options->presolve_rule_off into logical settings in
   // allow_rule_[*], commenting on the rules switched off
-  void setup(const HighsLp* model_, const HighsOptions* options_,
-             const HighsInt& numDeletedRows_, const HighsInt& numDeletedCols_,
+  void setup(const BeersLp* model_, const BeersOptions* options_,
+             const BeersInt& numDeletedRows_, const BeersInt& numDeletedCols_,
              const bool silent);
   void resetNumDeleted();
 
-  void startPresolveRuleLog(const HighsInt rule_type);
-  void stopPresolveRuleLog(const HighsInt rule_type);
+  void startPresolveRuleLog(const BeersInt rule_type);
+  void stopPresolveRuleLog(const BeersInt rule_type);
   bool analysePresolveRuleLog(const bool report = false);
   friend class HPresolve;
 };

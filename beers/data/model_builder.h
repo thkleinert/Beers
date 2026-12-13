@@ -74,22 +74,22 @@ namespace beers
 
       /**
        *  @brief Build HPR.
-       *  @param  model   The Highs object to which the model is added.
+       *  @param  model   The Beers object to which the model is added.
        *  @param  data    The instance data.
        */
       void
       static
-      hpr(Highs& model, const InstanceData& data);
+      hpr(Beers& model, const InstanceData& data);
 
 
       /**
        *  @brief Build primal lower level.
-       *  @param  model   The Highs object to which the model is added.
+       *  @param  model   The Beers object to which the model is added.
        *  @param  data    The instance data.
        */
       void
       static
-      lower_level(Highs& lower_level_model, const InstanceData& data); // lower_level
+      lower_level(Beers& lower_level_model, const InstanceData& data); // lower_level
 
 
       /**
@@ -100,21 +100,21 @@ namespace beers
        *  facts are baked in here, not written onto the model afterwards.
        *  The facts-less overload uses the plain sign constraints.
        *
-       *  @param  model               The Highs object to which the model is added.
+       *  @param  model               The Beers object to which the model is added.
        *  @param  data                The instance data.
        *  @param  first_dual_var_idx  The first dual variable index.
        *  @param  facts               Per-dual-column bounds (size num_ll_duals).
        */
       void
       static
-      dual_lower_level(Highs& model,
+      dual_lower_level(Beers& model,
                        const InstanceData& data,
                        Index first_dual_var_idx,
                        const DualColumnFacts& facts);
 
       void
       static
-      dual_lower_level(Highs& model,
+      dual_lower_level(Beers& model,
                        const InstanceData& data,
                        Index first_dual_var_idx);
 
@@ -122,13 +122,13 @@ namespace beers
       /**
        *  @brief Build dual lower level with the dual constraints
        *         D^T lambda - lb duals + ub duals = dl (ll_dual_constraints).
-       *  @param  model               The Highs object to which the model is added.
+       *  @param  model               The Beers object to which the model is added.
        *  @param  data                The instance data.
        *  @param  first_dual_var_idx  The first dual variable index.
        */
       void
       static
-      dual_lower_level_native(Highs& model,
+      dual_lower_level_native(Beers& model,
                               InstanceData& data,
                               Index first_dual_var_idx);
 
@@ -136,19 +136,19 @@ namespace beers
       /**
        *  @brief  Add variables.
        *
-       *  @param  model    The Highs model to which the constrains should be added
+       *  @param  model    The Beers model to which the constrains should be added
        *  @param  vars     The variable vector that contains lbs, ubs, types, and names
        */
       static
       void
-      variables(Highs& model,
+      variables(Beers& model,
                   const VariableVector& vars); // variables(...)
 
 
       /**
        *  @brief  Add constraint of the form Ax + By <>= b.
        *
-       *  @param  model             The Highs model to which the constrains should be added
+       *  @param  model             The Beers model to which the constrains should be added
        *  @param  x_mat             Sparse Matrix A belonging to the upper level variables
        *  @param  y_mat             Sparse Matrix B belonging to the lower level variables
        *  @param  rhs               Sparse Vector of right-hand side
@@ -158,7 +158,7 @@ namespace beers
        */
       static
       void
-      constraints(Highs& model,
+      constraints(Beers& model,
 		    const SparseMatrix& x_mat,
 		    const SparseMatrix& y_mat,
 		    const SparseVector& rhs,
@@ -168,13 +168,13 @@ namespace beers
       /**
        *  @brief  Build linear objective terms for two vectors.
        *          This sets all unset variables to zero.
-       *  @param  model      The Highs model that is edited.
+       *  @param  model      The Beers model that is edited.
        *  @param  x_coeffs   Sparse Vector of indices and coeffs.
        *  @param  y_coeffs   Sparse Vector of indices and coeffs.
        */
       static
       void
-      linear_objective(Highs& model,
+      linear_objective(Beers& model,
                          const SparseVector& x_coeffs,
                          const SparseVector& y_coeffs); // linear_objective
 
@@ -186,7 +186,7 @@ namespace beers
        */
       static
       void
-      ll_dual_variables_for_primal_constraints(Highs& model,
+      ll_dual_variables_for_primal_constraints(Beers& model,
                                                  const InstanceData& data,
                                                  const DualColumnFacts& facts); // ll_dual_variables_for_primal_constraints
 
@@ -199,7 +199,7 @@ namespace beers
        */
       static
       void
-      ll_dual_variables_for_primal_var_bounds(Highs& model,
+      ll_dual_variables_for_primal_var_bounds(Beers& model,
                                                 const InstanceData& data,
                                                 const DualColumnFacts& facts); // ll_dual_variables_for_primal_var_bounds
 
@@ -208,13 +208,13 @@ namespace beers
        *  @brief  Build dual constraints D^T lambda - lb duals + ub duals = dl
        *          This assumes that the lambdas of the rows come first, then
        *          the duals of the bounds
-       *  @param  model               The Highs C model.
+       *  @param  model               The Beers C model.
        *  @param  data                The primal instance data.
        *  @param  first_dual_var_idx  The first dual variable index.
        */
       static
       void
-      ll_dual_constraints(Highs& model,
+      ll_dual_constraints(Beers& model,
                             InstanceData& data,
                             Index first_dual_var_idx); // ll_dual_constraints
 
@@ -222,13 +222,13 @@ namespace beers
       /**
        *  @brief  Build the lower level stationarity constraints
        *          -D^T lambda + lb duals - ub duals = -dl.
-       *  @param  model               The Highs C model.
+       *  @param  model               The Beers C model.
        *  @param  data                The primal instance data.
        *  @param  first_dual_var_idx  The first dual variable index.
        */
       static
       void
-      ll_stationarity_constraints(Highs& model,
+      ll_stationarity_constraints(Beers& model,
                                     const InstanceData& data,
                                     Index first_dual_var_idx); // stationarity_constraints
 

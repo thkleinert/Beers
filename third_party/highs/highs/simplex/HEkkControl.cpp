@@ -54,7 +54,7 @@ void HEkk::assessDSEWeightError(const double computed_edge_weight,
   edge_weight_error_ = std::fabs(updated_edge_weight - computed_edge_weight) /
                        std::max(1.0, computed_edge_weight);
   if (edge_weight_error_ > options_->dual_steepest_edge_weight_error_tolerance)
-    highsLogDev(options_->log_options, HighsLogType::kInfo,
+    beersLogDev(options_->log_options, BeersLogType::kInfo,
                 "Dual steepest edge weight error is %g\n", edge_weight_error_);
   // Compute the relative deviation in the updated weight compared
   // with the computed weight
@@ -102,9 +102,9 @@ bool HEkk::switchToDevex() {
     info_.num_costly_DSE_iteration++;
     info_.costly_DSE_frequency += kRunningAverageMultiplier * 1.0;
     // What if non-dual iterations have been performed: need to think about this
-    HighsInt local_iteration_count =
+    BeersInt local_iteration_count =
         iteration_count_ - info_.control_iteration_count0;
-    HighsInt local_num_tot = lp_.num_col_ + lp_.num_row_;
+    BeersInt local_num_tot = lp_.num_col_ + lp_.num_row_;
     // Switch to Devex if at least 5% of the (at least) 0.1NumTot iterations
     // have been costly
     switch_to_devex =
@@ -116,9 +116,9 @@ bool HEkk::switchToDevex() {
          kCostlyDseFractionNumTotalIterationBeforeSwitch * local_num_tot);
 
     if (switch_to_devex) {
-      highsLogDev(options_->log_options, HighsLogType::kInfo,
-                  "Switch from DSE to Devex after %" HIGHSINT_FORMAT
-                  " costly DSE iterations of %" HIGHSINT_FORMAT
+      beersLogDev(options_->log_options, BeersLogType::kInfo,
+                  "Switch from DSE to Devex after %" BEERSINT_FORMAT
+                  " costly DSE iterations of %" BEERSINT_FORMAT
                   " with "
                   "densities C_Aq = %11.4g; R_Ep = %11.4g; R_Ap = "
                   "%11.4g; DSE = %11.4g\n",
@@ -136,7 +136,7 @@ bool HEkk::switchToDevex() {
     switch_to_devex = info_.allow_dual_steepest_edge_to_devex_switch &&
                       local_measure > local_threshold;
     if (switch_to_devex) {
-      highsLogDev(options_->log_options, HighsLogType::kInfo,
+      beersLogDev(options_->log_options, BeersLogType::kInfo,
                   "Switch from DSE to Devex with log error measure of %g > "
                   "%g = threshold\n",
                   local_measure, local_threshold);

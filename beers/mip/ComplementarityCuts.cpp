@@ -99,16 +99,16 @@
 #include <utility>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/data/env_flag.hpp"
 #include "lp_data/HConst.h"
-#include "lp_data/HighsLp.h"
-#include "mip/HighsCutGeneration.h"
-#include "mip/HighsCutPool.h"
-#include "mip/HighsCutSafety.h"
-#include "util/HighsCDouble.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolverData.h"
+#include "lp_data/BeersLp.h"
+#include "mip/BeersCutGeneration.h"
+#include "mip/BeersCutPool.h"
+#include "mip/BeersCutSafety.h"
+#include "util/BeersCDouble.h"
+#include "mip/BeersLpRelaxation.h"
+#include "mip/BeersMipSolverData.h"
 
 namespace beers {
 namespace mip {
@@ -133,7 +133,7 @@ static constexpr double kMaxStep = 1e10;
 // there -- only genuine floating-point noise may be ignored.
 static constexpr double kUnboundedZeroTol = 1e-9;
 // Default cut cap (overridden at runtime by bilevel_complementarity_cut_limit).
-static constexpr HighsInt kDefaultCutLimit = 10;
+static constexpr BeersInt kDefaultCutLimit = 10;
 // Reject cuts whose coefficient dynamism (max|a| / min|a|) exceeds this.
 static constexpr double kMaxDynamism = 1e7;
 // Tilt far-bound guard: skip a tilt when the gap to the bound exceeds this
@@ -169,7 +169,7 @@ static constexpr double kTiltLambdaFraction = 0.5;
 // set and feeds the parallelism/dynamism filters.
 // Expanding the pool explodes the tree.
 // (A/B measurements behind the default: docs/intersection_cuts.md)
-static constexpr HighsInt kCandidateMult = 1;
+static constexpr BeersInt kCandidateMult = 1;
 // Shifted-apex globalization of node cuts (see file header), the option
 // bilevel_node_cut_globalization: the globally valid variant is pooled only
 // for candidates the node-cut selection accepts (keeps the pool aligned with
@@ -189,7 +189,7 @@ static constexpr double kGlobalizeMaxMarginDead = 0.2;
 // losses >25%).  Cuts built during the window are buffered, not pooled:
 // nothing may reach the pool before the regime is known.
 // (window-sizing incidents: docs/intersection_cuts.md)
-static constexpr HighsInt kGlobalizeMinAttempts = 50;
+static constexpr BeersInt kGlobalizeMinAttempts = 50;
 // Bound-product cuts (s/s_ub + l/l_ub <= 1 from finite globally valid
 // bounds on BOTH pair sides), the option bilevel_bound_product_cuts.  The
 // bounds appear dynamically --
@@ -304,10 +304,10 @@ static CandStat cstat;
 // BEERS_DEPTHSTAT=1 prints, per log2 depth bucket, how many node separation
 // calls happened and how many cuts they accepted.
 // ---------------------------------------------------------------------------
-static int cutDepthBucket(HighsInt d) {
+static int cutDepthBucket(BeersInt d) {
   if (d <= 0) return 0;
   int b = 1;
-  while ((HighsInt{1} << b) <= d && b < 12) ++b;
+  while ((BeersInt{1} << b) <= d && b < 12) ++b;
   return b;
 }
 static const char* const kCutDepthName[13] = {
@@ -357,7 +357,7 @@ static CutDepthStat cdepth;
 // was used purely to ORDER candidates and to run the parallelism filter.
 // The cut POOL, which node cuts deliberately bypass (they are derived on the
 // node-local domain and must not be globalised), does carry such a filter:
-//   minScore = minScoreFactor * bestObservedScore          (HighsCutPool.cpp)
+//   minScore = minScoreFactor * bestObservedScore          (BeersCutPool.cpp)
 // a RELATIVE floor that self-calibrates, so it needs no per-instance tuning.
 // The node path applies a per-round version of it: drop every candidate
 // below kNodeCutMinScoreFactor x the best score of THIS round.  The pool's
@@ -373,7 +373,7 @@ static constexpr double kNodeCutMinScoreFactor = 0.5;
 // churn families cut deep (plusBCP/2AP05/enigma/ic97: 60-95% at depth >= 8).
 // Exempting the shallow rounds keeps the cut supply of the instances that need
 // it while still filtering the deep churn.
-static constexpr HighsInt kNodeCutMinScoreDepth = 8;
+static constexpr BeersInt kNodeCutMinScoreDepth = 8;
 struct FloorStat {
   const bool enabled = std::getenv("BEERS_FLOORSTAT") != nullptr;
   std::atomic<long> rounds{0}, cand{0}, passed{0}, tightened{0};
@@ -464,19 +464,19 @@ namespace {
 // residual of a >= row, or an upper-side column pair whose residual is
 // bound_val - x).
 struct ViolatedPair {
-  HighsInt p_s, p_l;      // basis positions of the two sides
+  BeersInt p_s, p_l;      // basis positions of the two sides
   double s_val, l_val;    // current RESIDUAL values (s_val is the row
                           // residual for row pairs, the reference-bound
                           // residual for column pairs)
   double s_ub, l_ub;      // valid upper bounds on the two sides' residuals
-                          // (kHighsInf if none); used for tilt
+                          // (kBeersInf if none); used for tilt
                           // strengthening
   double s_sign;          // +1 lower-side column / <= row residual, -1 for
                           // >= row / upper-side column
   double violation;
-  HighsInt id_s;          // column index, or row index for row pairs
+  BeersInt id_s;          // column index, or row index for row pairs
   bool s_is_row;          // s side is a row residual
-  HighsInt col_l;         // column index of the dual (λ) side
+  BeersInt col_l;         // column index of the dual (λ) side
   double s_bound_val;     // the reference bound the residual is measured
                           // from: the pair's own model bound for column
                           // pairs (0 for historic pairs), the row bound on
@@ -506,7 +506,7 @@ constexpr int8_t kNoRay = 0, kRayLower = 1, kRayUpper = 2, kNeedsZero = 3;
 // (value - bound); a row-activity step act += d changes it by
 // +d * (B^-1)_{p,k}, so rows store (bound - activity).
 struct ApexShift {
-  HighsInt idx;
+  BeersInt idx;
   double delta;
 };
 
@@ -516,24 +516,24 @@ struct ApexShift {
 // share.  The references are bound once per call; the vectors are per-call
 // state produced by one phase and consumed by later ones.
 struct ComplementarityCuts::SepCtx {
-  HighsLpRelaxation& lpRelaxation;
-  HighsCutPool& cutpool;
-  const HighsMipSolver& mip;
+  BeersLpRelaxation& lpRelaxation;
+  BeersCutPool& cutpool;
+  const BeersMipSolver& mip;
   // Live views of the LP (valid while it is not changed; separation does
   // not change it).  Basis statuses are read through lpRelaxation.
-  const HighsLpRelaxation::Solution sol;
-  const HighsLpRelaxation::ModelView model_lp;
-  const HighsLpRelaxation::MatrixView A;
-  const HighsInt numCol;
-  const HighsInt numRow;
-  const HighsInt numModelRow;
+  const BeersLpRelaxation::Solution sol;
+  const BeersLpRelaxation::ModelView model_lp;
+  const BeersLpRelaxation::MatrixView A;
+  const BeersInt numCol;
+  const BeersInt numRow;
+  const BeersInt numModelRow;
   const double feastol;
-  const HighsDomain& gdom;
+  const BeersDomain& gdom;
   const std::vector<double>& growLower;
   const std::vector<double>& growUpper;
   const bool atRoot;
   // Does the NODE still contain the debug reference point?  Computed under
-  // HIGHS_DEBUGSOL only; false otherwise.
+  // BEERS_DEBUGSOL only; false otherwise.
   bool dbg_node_contains;
   // Violated pairs, most-violated first.
   std::vector<ViolatedPair> violated;
@@ -547,31 +547,31 @@ struct ComplementarityCuts::SepCtx {
 
 // Node-cut candidates kept for scoring/selection after the build loop.
 struct ComplementarityCuts::Candidate {
-  std::vector<HighsInt> inds;
+  std::vector<BeersInt> inds;
   std::vector<double> vals;
   double rhs;
-  double score;  // viol / (support * ||a||), as in HighsCutPool::separate
+  double score;  // viol / (support * ||a||), as in BeersCutPool::separate
   double norm;
   // Globally valid shifted-apex variant (globalize mode 2): pooled only
   // if this candidate is accepted by the node-cut selection.  Empty inds
   // if no global variant survived.
-  std::vector<HighsInt> ginds;
+  std::vector<BeersInt> ginds;
   std::vector<double> gvals;
   double grhs = 0.0;
 };
 
 // One built cut variant for a given tilt configuration.
 struct ComplementarityCuts::BuiltCut {
-  std::vector<HighsInt> inds;
+  std::vector<BeersInt> inds;
   std::vector<double> vals;
   double rhs;
   double norm;
-  double score;  // viol / (support * ||a||), as HighsCutPool::separate
+  double score;  // viol / (support * ||a||), as BeersCutPool::separate
   // diagnostics: the binding (smallest) exit step and its ray
-  double min_t = kHighsInf;
+  double min_t = kBeersInf;
   int kind = -1;      // 0 col@lower, 1 col@upper, 2 row
   bool bind_l = false;  // the lambda-side margin set that step
-  HighsInt idx = -1;
+  BeersInt idx = -1;
   // ray census: entities with a finite exit step, and how many of the
   // column rays are lambda columns sitting at a finite upper bound
   int n_colray = 0, n_rowray = 0, n_lamray = 0, n_lamray_up = 0;
@@ -579,20 +579,20 @@ struct ComplementarityCuts::BuiltCut {
 
 // Upper bound on the residual of a column pair from the column's global
 // box: ub - bv for a lower-side pair (s_sign > 0), bv - lb for an
-// upper-side pair; kHighsInf when that bound is infinite.  Rounded up once
+// upper-side pair; kBeersInf when that bound is infinite.  Rounded up once
 // from the exact difference.
-static double colResidualUpperBound(const HighsDomain& gdom, HighsInt col,
+static double colResidualUpperBound(const BeersDomain& gdom, BeersInt col,
                                     double s_sign, double bound_val) {
   if (s_sign > 0)
-    return gdom.col_upper_[col] >= kHighsInf
-               ? kHighsInf
-               : highsRoundCutRhs(
-                     HighsCDouble(gdom.col_upper_[col]) - bound_val,
-                     HighsCutSense::kLe);
-  return gdom.col_lower_[col] <= -kHighsInf
-             ? kHighsInf
-             : highsRoundCutRhs(HighsCDouble(bound_val) - gdom.col_lower_[col],
-                                HighsCutSense::kLe);
+    return gdom.col_upper_[col] >= kBeersInf
+               ? kBeersInf
+               : beersRoundCutRhs(
+                     BeersCDouble(gdom.col_upper_[col]) - bound_val,
+                     BeersCutSense::kLe);
+  return gdom.col_lower_[col] <= -kBeersInf
+             ? kBeersInf
+             : beersRoundCutRhs(BeersCDouble(bound_val) - gdom.col_lower_[col],
+                                BeersCutSense::kLe);
 }
 
 // Upper bound on the residual of a row pair via interval arithmetic on the
@@ -601,43 +601,43 @@ static double colResidualUpperBound(const HighsDomain& gdom, HighsInt col,
 // from the pair's stored reference bound `bound_val` (which equals the
 // static model bound on the pair's side; row-active pins only move the
 // OPPOSITE side, so no live row-bound read belongs here).  Returns
-// kHighsInf when the activity is unbounded on the relevant side.
+// kBeersInf when the activity is unbounded on the relevant side.
 double ComplementarityCuts::rowResidualUpperBound(const SepCtx& ctx,
-                                                       HighsInt row,
+                                                       BeersInt row,
                                                        double s_sign,
                                                        double bound_val,
                                                        bool global) const {
   const auto& ARstart = ctx.mip.mipdata_->ARstart_;
   const auto& ARindex = ctx.mip.mipdata_->ARindex_;
   const auto& ARvalue = ctx.mip.mipdata_->ARvalue_;
-  if (row + 1 >= (HighsInt)ARstart.size()) return kHighsInf;
-  HighsCDouble act = 0.0;
-  for (HighsInt k = ARstart[row]; k < ARstart[row + 1]; ++k) {
-    const HighsInt j = ARindex[k];
+  if (row + 1 >= (BeersInt)ARstart.size()) return kBeersInf;
+  BeersCDouble act = 0.0;
+  for (BeersInt k = ARstart[row]; k < ARstart[row + 1]; ++k) {
+    const BeersInt j = ARindex[k];
     const double a = ARvalue[k];
     // upper side (s_sign +1): res = bv - a'x, need the activity minimum.
     // lower side (s_sign -1): res = a'x - bv, need the activity maximum.
-    if (!highsIntervalAddBoxedTermExact(
+    if (!beersIntervalAddBoxedTermExact(
             a, global ? ctx.gdom.col_lower_[j] : ctx.model_lp.col_lower[j],
             global ? ctx.gdom.col_upper_[j] : ctx.model_lp.col_upper[j],
             /*want_min=*/s_sign > 0, act))
-      return kHighsInf;
+      return kBeersInf;
   }
   // An upper bound: rounded up once from the exact difference.
-  return highsRoundCutRhs(s_sign > 0 ? bound_val - act : act - bound_val,
-                          HighsCutSense::kLe);
+  return beersRoundCutRhs(s_sign > 0 ? bound_val - act : act - bound_val,
+                          BeersCutSense::kLe);
 }
 
 // Pool a globally valid cut held in the buffer's canonical a'x >= rhs
 // form.  The pool normalizes to its own storage form; nothing is negated
 // here.  addCut reorders its arguments in place, hence the non-const refs.
 void ComplementarityCuts::addGlobalCutToPool(SepCtx& ctx,
-                                                  std::vector<HighsInt>& inds,
+                                                  std::vector<BeersInt>& inds,
                                                   std::vector<double>& vals,
                                                   double rhs, bool is_bpc) {
-  const HighsInt row = ctx.cutpool.addCut(
-      ctx.mip, inds.data(), vals.data(), static_cast<HighsInt>(inds.size()),
-      rhs, HighsCutSense::kGe,
+  const BeersInt row = ctx.cutpool.addCut(
+      ctx.mip, inds.data(), vals.data(), static_cast<BeersInt>(inds.size()),
+      rhs, BeersCutSense::kGe,
       /*integral=*/false, /*propagate=*/false,
       /*extractCliques=*/false);
   // addCut returns -1 for a duplicate it rejected; only accepted cuts move
@@ -658,11 +658,11 @@ void ComplementarityCuts::addGlobalCutToPool(SepCtx& ctx,
 // Callers state the sense they derived; the buffer's canonical form is
 // a'x >= rhs, so a kLe cut is normalized here, once, on the way in.
 void ComplementarityCuts::poolGlobalCut(SepCtx& ctx,
-                                             std::vector<HighsInt> inds,
+                                             std::vector<BeersInt> inds,
                                              std::vector<double> vals,
-                                             double rhs, HighsCutSense sense,
+                                             double rhs, BeersCutSense sense,
                                              bool is_bpc) {
-  if (sense == HighsCutSense::kLe) {
+  if (sense == BeersCutSense::kLe) {
     for (double& v : vals) v = -v;
     rhs = -rhs;
   }
@@ -699,7 +699,7 @@ void ComplementarityCuts::drainGlobalBuffer(bool pool, SepCtx& ctx) {
   gbuf_is_bpc_.shrink_to_fit();
 }
 
-// Regime decision on the AGGREGATE cross-worker sample (HighsMipSolverData).
+// Regime decision on the AGGREGATE cross-worker sample (BeersMipSolverData).
 // Two robustness points over the old per-separator one-shot:
 //  - The probing window scales with the worker count. Margin-death grows with
 //    node depth (deep general* domains); N workers each reach ~1/N the depth in
@@ -714,8 +714,8 @@ void ComplementarityCuts::decideGlobalizePhase(SepCtx& ctx) {
   int cur = md.globalize_phase_.load(std::memory_order_relaxed);
   if (cur == 2) return;  // terminal
   const int64_t att = md.globalize_attempts_.load();
-  const HighsInt nworkers =
-      std::max(HighsInt{1}, static_cast<HighsInt>(md.workers.size()));
+  const BeersInt nworkers =
+      std::max(BeersInt{1}, static_cast<BeersInt>(md.workers.size()));
   if (att < static_cast<int64_t>(kGlobalizeMinAttempts) * nworkers) return;
   const bool pathological =
       md.globalize_margin_dead_.load() > kGlobalizeMaxMarginDead * att;
@@ -765,12 +765,12 @@ void ComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
   // the root since 2026-09-09 (the -C root default flip was certified with
   // bound-product cuts off); node-level BPC behavior is unchanged.
   if (ctx.atRoot) return;
-  const HighsMipSolver& mip = ctx.mip;
+  const BeersMipSolver& mip = ctx.mip;
   const bool bpc_on = mip.options_mip_->bilevel_bound_product_cuts;
-  HighsCutPool& cutpool = ctx.cutpool;
-  const HighsDomain& gdom = ctx.gdom;
+  BeersCutPool& cutpool = ctx.cutpool;
+  const BeersDomain& gdom = ctx.gdom;
   const double feastol = ctx.feastol;
-  const HighsInt numCol = ctx.numCol;
+  const BeersInt numCol = ctx.numCol;
   if (gstats.enabled && bpc_on) {
     if (cutpool.getNumAvailableCuts() > mip.options_mip_->mip_pool_soft_limit)
       ++gstats.bpc_pass_blocked;
@@ -779,12 +779,12 @@ void ComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
   }
   if (bpc_on &&
       cutpool.getNumAvailableCuts() <= mip.options_mip_->mip_pool_soft_limit) {
-    std::vector<HighsInt> bpc_inds;
+    std::vector<BeersInt> bpc_inds;
     std::vector<double> bpc_vals;
     for (const ViolatedPair& vp : ctx.violated) {
       if (gstats.enabled) ++gstats.bpc_seen;
       const double l_ub = gdom.col_upper_[vp.col_l];
-      if (l_ub >= kHighsInf || l_ub <= feastol) {
+      if (l_ub >= kBeersInf || l_ub <= feastol) {
         if (gstats.enabled) ++gstats.bpc_no_lub;
         continue;
       }
@@ -796,7 +796,7 @@ void ComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
                                               vp.s_bound_val, true)
                       : colResidualUpperBound(gdom, vp.id_s, vp.s_sign,
                                               vp.s_bound_val);
-      if (s_ub >= kHighsInf || s_ub <= feastol) {
+      if (s_ub >= kBeersInf || s_ub <= feastol) {
         if (gstats.enabled) ++gstats.bpc_no_sub;
         continue;
       }
@@ -829,19 +829,19 @@ void ComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
         // <= 1 holds with any smaller nonnegative factors wherever r * l ==
         // 0, r <= s_ub and l <= l_ub, whatever the sign of the other one.
         const double s_coef =
-            vp.s_sign * highsRoundQuotient(1.0, s_ub, HighsCutSense::kGe);
+            vp.s_sign * beersRoundQuotient(1.0, s_ub, BeersCutSense::kGe);
         bpc_inds = {vp.id_s, vp.col_l};
         bpc_vals = {s_coef,
-                    highsRoundQuotient(1.0, l_ub, HighsCutSense::kGe)};
-        bpc_rhs = highsRoundCutRhs(
-            HighsCDouble(1.0) + HighsCDouble(s_coef) * vp.s_bound_val,
-            HighsCutSense::kLe);
+                    beersRoundQuotient(1.0, l_ub, BeersCutSense::kGe)};
+        bpc_rhs = beersRoundCutRhs(
+            BeersCDouble(1.0) + BeersCDouble(s_coef) * vp.s_bound_val,
+            BeersCutSense::kLe);
       } else {
         // Expand the residual through the row's coefficients.
         const auto& ARstart = mip.mipdata_->ARstart_;
         const auto& ARindex = mip.mipdata_->ARindex_;
         const auto& ARvalue = mip.mipdata_->ARvalue_;
-        if (vp.id_s + 1 >= (HighsInt)ARstart.size()) continue;
+        if (vp.id_s + 1 >= (BeersInt)ARstart.size()) continue;
         // s_sign +1: res = bv - a'x; s_sign -1: res = a'x - bv, with bv the
         // pair's stored reference bound (== the globally valid model bound
         // on its side; pins only move the opposite side).
@@ -851,21 +851,21 @@ void ComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
         // the global box; a cut with such a coefficient on a free column
         // that is not a double is not built.
         const double asign =
-            -vp.s_sign * highsRoundQuotient(1.0, s_ub, HighsCutSense::kGe);
-        HighsCDouble side =
-            HighsCDouble(1.0) + HighsCDouble(asign) * vp.s_bound_val;
-        HighsCDouble lam_coef =
-            highsRoundQuotient(1.0, l_ub, HighsCutSense::kGe);
+            -vp.s_sign * beersRoundQuotient(1.0, s_ub, BeersCutSense::kGe);
+        BeersCDouble side =
+            BeersCDouble(1.0) + BeersCDouble(asign) * vp.s_bound_val;
+        BeersCDouble lam_coef =
+            beersRoundQuotient(1.0, l_ub, BeersCutSense::kGe);
         bool payable = true;
-        for (HighsInt k = ARstart[vp.id_s]; k < ARstart[vp.id_s + 1]; ++k) {
+        for (BeersInt k = ARstart[vp.id_s]; k < ARstart[vp.id_s + 1]; ++k) {
           if (ARindex[k] == vp.col_l) {
-            lam_coef += HighsCDouble(asign) * ARvalue[k];
+            lam_coef += BeersCDouble(asign) * ARvalue[k];
             continue;
           }
           double a = 0.0;
-          if (!highsRoundCoefficientOverBox(
-                  HighsCDouble(asign) * ARvalue[k], gdom.col_lower_[ARindex[k]],
-                  gdom.col_upper_[ARindex[k]], HighsCutSense::kLe, a, side)) {
+          if (!beersRoundCoefficientOverBox(
+                  BeersCDouble(asign) * ARvalue[k], gdom.col_lower_[ARindex[k]],
+                  gdom.col_upper_[ARindex[k]], BeersCutSense::kLe, a, side)) {
             payable = false;
             break;
           }
@@ -874,9 +874,9 @@ void ComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
         }
         double l_coef = 0.0;
         if (payable &&
-            !highsRoundCoefficientOverBox(lam_coef, gdom.col_lower_[vp.col_l],
+            !beersRoundCoefficientOverBox(lam_coef, gdom.col_lower_[vp.col_l],
                                           gdom.col_upper_[vp.col_l],
-                                          HighsCutSense::kLe, l_coef, side))
+                                          BeersCutSense::kLe, l_coef, side))
           payable = false;
         if (!payable) {
           if (gstats.enabled) ++gstats.bpc_unpayable;
@@ -884,10 +884,10 @@ void ComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
         }
         bpc_inds.push_back(vp.col_l);
         bpc_vals.push_back(l_coef);
-        bpc_rhs = highsRoundCutRhs(side, HighsCutSense::kLe);
+        bpc_rhs = beersRoundCutRhs(side, BeersCutSense::kLe);
       }
       // Same dynamism screen as the intersection cuts.
-      double maxc = 0.0, minc = kHighsInf;
+      double maxc = 0.0, minc = kBeersInf;
       for (double v : bpc_vals) {
         const double a = std::abs(v);
         if (a <= 1e-12) continue;
@@ -904,10 +904,10 @@ void ComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
       // (BEERS_COMPL_CUT_CHECK_SOL): BPC cuts are pooled globally, so an
       // invalid one is a model-corrupting bug worth reporting directly.
       {
-#ifdef HIGHS_DEBUGSOL
+#ifdef BEERS_DEBUGSOL
         if (mip.mipdata_->debugSolution.debugSolActive) {
           const auto& dsol = mip.mipdata_->debugSolution.debugSolution;
-          if ((HighsInt)dsol.size() >= numCol) {
+          if ((BeersInt)dsol.size() >= numCol) {
             double act = 0.0;
             for (size_t i = 0; i < bpc_inds.size(); ++i)
               act += bpc_vals[i] * dsol[bpc_inds[i]];
@@ -925,7 +925,7 @@ void ComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
         }
 #endif
         const std::vector<double>& ref = debugCheckSolution();
-        if ((HighsInt)ref.size() >= numCol) {
+        if ((BeersInt)ref.size() >= numCol) {
           ++debugCheckCount;
           double act = 0.0;
           for (size_t i = 0; i < bpc_inds.size(); ++i)
@@ -949,10 +949,10 @@ void ComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
       // there is no regime signal and the cut is pooled directly (explicit
       // override).  Either way the cut is the a'x <= rhs form derived above.
       if (!mip.options_mip_->bilevel_node_cut_globalization) {
-        const HighsInt brow =
+        const BeersInt brow =
             cutpool.addCut(mip, bpc_inds.data(), bpc_vals.data(),
-                           static_cast<HighsInt>(bpc_inds.size()), bpc_rhs,
-                           HighsCutSense::kLe,
+                           static_cast<BeersInt>(bpc_inds.size()), bpc_rhs,
+                           BeersCutSense::kLe,
                            /*integral=*/false, /*propagate=*/false,
                            /*extractCliques=*/false);
         if (brow >= 0) {
@@ -960,7 +960,7 @@ void ComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
           cutpool.setCutFamilyBpc(brow);
         }
       } else {
-        poolGlobalCut(ctx, bpc_inds, bpc_vals, bpc_rhs, HighsCutSense::kLe,
+        poolGlobalCut(ctx, bpc_inds, bpc_vals, bpc_rhs, BeersCutSense::kLe,
                       /*is_bpc=*/true);
       }
       ++bpc_emitted_;
@@ -976,13 +976,13 @@ void ComplementarityCuts::emitBoundProductCuts(SepCtx& ctx) {
 // ctx.shifted_rows) of every nonbasic entity whose anchor differs from its
 // LP value.
 void ComplementarityCuts::buildGlobalizationTables(SepCtx& ctx) {
-  const HighsLpRelaxation& lp = ctx.lpRelaxation;
-  const HighsDomain& gdom = ctx.gdom;
-  const HighsLpRelaxation::Solution& sol = ctx.sol;
-  const HighsLpRelaxation::ModelView& model_lp = ctx.model_lp;
-  const HighsInt numCol = ctx.numCol;
-  const HighsInt numRow = ctx.numRow;
-  const HighsInt numModelRow = ctx.numModelRow;
+  const BeersLpRelaxation& lp = ctx.lpRelaxation;
+  const BeersDomain& gdom = ctx.gdom;
+  const BeersLpRelaxation::Solution& sol = ctx.sol;
+  const BeersLpRelaxation::ModelView& model_lp = ctx.model_lp;
+  const BeersInt numCol = ctx.numCol;
+  const BeersInt numRow = ctx.numRow;
+  const BeersInt numModelRow = ctx.numModelRow;
   const double feastol = ctx.feastol;
   std::vector<ApexShift>& shifted_cols = ctx.shifted_cols;
   std::vector<ApexShift>& shifted_rows = ctx.shifted_rows;
@@ -990,7 +990,7 @@ void ComplementarityCuts::buildGlobalizationTables(SepCtx& ctx) {
   gcol_bound_.assign(numCol, 0.0);
   grow_side_.assign(numRow, kNoRay);
   grow_bound_.assign(numRow, 0.0);
-  for (HighsInt j = 0; j < numCol; ++j) {
+  for (BeersInt j = 0; j < numCol; ++j) {
     const LpBasisStatus st = lp.colBasisStatus(j);
     if (st == LpBasisStatus::kBasic) continue;
     const double gl = gdom.col_lower_[j];
@@ -999,22 +999,22 @@ void ComplementarityCuts::buildGlobalizationTables(SepCtx& ctx) {
     if (gu - gl <= 0.0) {
       // Globally fixed: no ray; a (transient) offset of the LP value from
       // the global fixing still displaces the apex.
-      if (gl > -kHighsInf && std::abs(v - gl) > feastol)
+      if (gl > -kBeersInf && std::abs(v - gl) > feastol)
         shifted_cols.push_back({j, v - gl});
       continue;
     }
     int8_t side;
     if (st == LpBasisStatus::kLower)
-      side = gl > -kHighsInf ? kRayLower
-                             : (gu < kHighsInf ? kRayUpper : kNeedsZero);
+      side = gl > -kBeersInf ? kRayLower
+                             : (gu < kBeersInf ? kRayUpper : kNeedsZero);
     else if (st == LpBasisStatus::kUpper)
-      side = gu < kHighsInf ? kRayUpper
-                            : (gl > -kHighsInf ? kRayLower : kNeedsZero);
+      side = gu < kBeersInf ? kRayUpper
+                            : (gl > -kBeersInf ? kRayLower : kNeedsZero);
     else
       side = kNeedsZero;  // free nonbasic (kZero) or defensive
     // Both bounds finite: the side is free (see the anchor-side note at the
     // top of this file).
-    if (side != kNeedsZero && gl > -kHighsInf && gu < kHighsInf) {
+    if (side != kNeedsZero && gl > -kBeersInf && gu < kBeersInf) {
       const int8_t near =
           std::abs(v - gl) <= std::abs(v - gu) ? kRayLower : kRayUpper;
       if (near != side) {
@@ -1043,7 +1043,7 @@ void ComplementarityCuts::buildGlobalizationTables(SepCtx& ctx) {
       }
     }
   }
-  for (HighsInt k = 0; k < numRow; ++k) {
+  for (BeersInt k = 0; k < numRow; ++k) {
     const LpBasisStatus rst = lp.rowBasisStatus(k);
     if (rst == LpBasisStatus::kBasic) continue;
     double grl, gru;
@@ -1058,20 +1058,20 @@ void ComplementarityCuts::buildGlobalizationTables(SepCtx& ctx) {
     const double act = sol.row_value[k];
     if (gru - grl <= feastol) {
       // Global equality: no ray; account a possible activity offset.
-      if (gru < kHighsInf && std::abs(act - gru) > feastol)
+      if (gru < kBeersInf && std::abs(act - gru) > feastol)
         shifted_rows.push_back({k, gru - act});
       continue;
     }
     int8_t side;
     if (rst == LpBasisStatus::kLower)
-      side = grl > -kHighsInf ? kRayLower
-                              : (gru < kHighsInf ? kRayUpper : kNeedsZero);
+      side = grl > -kBeersInf ? kRayLower
+                              : (gru < kBeersInf ? kRayUpper : kNeedsZero);
     else if (rst == LpBasisStatus::kUpper)
-      side = gru < kHighsInf ? kRayUpper
-                             : (grl > -kHighsInf ? kRayLower : kNeedsZero);
+      side = gru < kBeersInf ? kRayUpper
+                             : (grl > -kBeersInf ? kRayLower : kNeedsZero);
     else
       side = kNeedsZero;
-    if (side != kNeedsZero && grl > -kHighsInf && gru < kHighsInf) {
+    if (side != kNeedsZero && grl > -kBeersInf && gru < kBeersInf) {
       const int8_t near =
           std::abs(act - grl) <= std::abs(act - gru) ? kRayLower : kRayUpper;
       if (near != side) {
@@ -1111,15 +1111,15 @@ bool ComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
                                                double beta, double v_s,
                                                double v_l, double s_sign,
                                                bool global, BuiltCut& out) {
-  const HighsInt numCol = ctx.numCol;
-  const HighsInt numRow = ctx.numRow;
-  const HighsInt numModelRow = ctx.numModelRow;
+  const BeersInt numCol = ctx.numCol;
+  const BeersInt numRow = ctx.numRow;
+  const BeersInt numModelRow = ctx.numModelRow;
   const double feastol = ctx.feastol;
-  const HighsLpRelaxation& lp = ctx.lpRelaxation;
-  const HighsLpRelaxation::ModelView& model_lp = ctx.model_lp;
-  const HighsDomain& gdom = ctx.gdom;
-  const HighsLpRelaxation::MatrixView& A = ctx.A;
-  const HighsLpRelaxation::Solution& sol = ctx.sol;
+  const BeersLpRelaxation& lp = ctx.lpRelaxation;
+  const BeersLpRelaxation::ModelView& model_lp = ctx.model_lp;
+  const BeersDomain& gdom = ctx.gdom;
+  const BeersLpRelaxation::MatrixView& A = ctx.A;
+  const BeersLpRelaxation::Solution& sol = ctx.sol;
   const std::vector<char>& is_lambda_col = ctx.is_lambda_col;
 
   const double eps_s = kEpsRel * std::max(1.0, v_s);
@@ -1130,20 +1130,20 @@ bool ComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
   // The right-hand side sums bound * coefficient over every ray; on large
   // bounds a double sum loses the cut's validity, so it is double-double with
   // exact products and rounded down once, after the normalization below.
-  HighsCDouble cut_rhs = 1.0;
+  BeersCDouble cut_rhs = 1.0;
   bool has_finite = false;
-  out.min_t = kHighsInf;
+  out.min_t = kBeersInf;
   out.kind = -1;
   out.idx = -1;
   bool bind_l_last = false;
   out.n_colray = out.n_rowray = out.n_lamray = out.n_lamray_up = 0;
-  auto noteStep = [&](double t, int kind, HighsInt idx) {
+  auto noteStep = [&](double t, int kind, BeersInt idx) {
     if (cdiag.enabled) {
       if (kind == 2) {
         ++out.n_rowray;
       } else {
         ++out.n_colray;
-        if (idx < (HighsInt)is_lambda_col.size() && is_lambda_col[idx]) {
+        if (idx < (BeersInt)is_lambda_col.size() && is_lambda_col[idx]) {
           ++out.n_lamray;
           if (kind == 1) ++out.n_lamray_up;
         }
@@ -1169,7 +1169,7 @@ bool ComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
   // measured on the bounds the cut must be valid against -- the GLOBAL
   // domain for a globally pooled build (shifted-apex and root), the
   // NODE's LP bounds for an interior-node build -- and is required
-  // (>= 0, possibly kHighsInf) for every rayed entity of every build;
+  // (>= 0, possibly kBeersInf) for every rayed entity of every build;
   // node-local builds are NOT exempt.  A side may be treated as
   // non-binding only under a range-keyed certificate: te <= 0 (moving
   // the entity away from its anchor only helps), or te * range <= eps
@@ -1188,30 +1188,30 @@ bool ComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
     const double te_l = tau_l + alpha * tau_s;
     auto binding = [&](double te, double eps) {
       if (te <= 0.0) return false;
-      const bool bind = range >= kHighsInf ? te > kUnboundedZeroTol
+      const bool bind = range >= kBeersInf ? te > kUnboundedZeroTol
                                            : te * range > eps;
       // Diagnostic: rate below the margin-scaled floor that the
       // range-aware rule binds -- the exact regime of the fixed bug.
       if (cdiag.enabled && bind && te <= eps) ++cdiag.g_eps_rescued;
       return bind;
     };
-    const double t_s = binding(te_s, eps_s) ? v_s / te_s : kHighsInf;
-    const double t_l = binding(te_l, eps_l) ? v_l / te_l : kHighsInf;
+    const double t_s = binding(te_s, eps_s) ? v_s / te_s : kBeersInf;
+    const double t_l = binding(te_l, eps_l) ? v_l / te_l : kBeersInf;
     const double t = std::min(t_s, t_l);
     bind_l_last = t_l <= t_s;
     if (t > kMaxStep) {
       // A finite t here means a side is binding (its rate-times-range is
       // NOT negligible) yet its coefficient 1/t would fall below what the
       // numerics keep -- uncertifiable, so abandon the cut.
-      if (t < kHighsInf) return -2.0;
-      return kHighsInf;
+      if (t < kBeersInf) return -2.0;
+      return kBeersInf;
     }
     if (t < kMinStep) return -1.0;
     return t;
   };
 
   // --- Structural (column) non-basics ---
-  for (HighsInt j = 0; j < numCol; ++j) {
+  for (BeersInt j = 0; j < numCol; ++j) {
     int8_t side;
     double bnd = 0.0;
     double range = 0.0;  // reachable displacement from the ray anchor
@@ -1281,12 +1281,12 @@ bool ComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
         }
         return false;
       }
-      if (t_j == kHighsInf) continue;
+      if (t_j == kBeersInf) continue;
       noteStep(t_j, 0, j);
 
       const double inv_t = 1.0 / t_j;
       cut_coeff_[j] += inv_t;
-      cut_rhs += HighsCDouble(bnd) * inv_t;
+      cut_rhs += BeersCDouble(bnd) * inv_t;
       has_finite = true;
 
     } else {
@@ -1301,18 +1301,18 @@ bool ComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
         }
         return false;
       }
-      if (t_j == kHighsInf) continue;
+      if (t_j == kBeersInf) continue;
       noteStep(t_j, 1, j);
 
       const double inv_t = 1.0 / t_j;
       cut_coeff_[j] -= inv_t;
-      cut_rhs -= HighsCDouble(bnd) * inv_t;
+      cut_rhs -= BeersCDouble(bnd) * inv_t;
       has_finite = true;
     }
   }
 
   // --- Row (logical) non-basics ---
-  for (HighsInt k = 0; k < numRow; ++k) {
+  for (BeersInt k = 0; k < numRow; ++k) {
     int8_t side;
     double bound = 0.0;
     double range = 0.0;  // reachable displacement from the ray anchor
@@ -1390,12 +1390,12 @@ bool ComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
       }
       return false;
     }
-    if (t_k == kHighsInf) continue;
+    if (t_k == kBeersInf) continue;
     noteStep(t_k, 2, k);
 
     // The rhs term uses the coefficient the row expansion below applies.
     row_inv_t_[k] = sign / t_k;
-    cut_rhs += HighsCDouble(bound) * row_inv_t_[k];
+    cut_rhs += BeersCDouble(bound) * row_inv_t_[k];
     has_finite = true;
   }
   if (!has_finite) return false;
@@ -1415,27 +1415,27 @@ bool ComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
   // Expand row displacement terms (a_k'x - bound)/t into column
   // coefficients via A.  A column's coefficient is summed exactly in
   // double-double and rounded once, its residual paid on the side over the
-  // box (highsRoundCoefficientOverBox); a coefficient on a free column that
+  // box (beersRoundCoefficientOverBox); a coefficient on a free column that
   // is not a double abandons the cut.
   bool any_row_slack = false;
-  for (HighsInt k = 0; k < numRow; ++k)
+  for (BeersInt k = 0; k < numRow; ++k)
     if (row_inv_t_[k] != 0.0) { any_row_slack = true; break; }
 
   if (any_row_slack) {
     // A is column-wise (the LP interface's matrix view).
-    for (HighsInt j = 0; j < numCol; ++j) {
-      HighsCDouble coef = cut_coeff_[j];
+    for (BeersInt j = 0; j < numCol; ++j) {
+      BeersCDouble coef = cut_coeff_[j];
       bool touched = false;
-      for (HighsInt el = A.start[j]; el < A.start[j + 1]; ++el) {
-        const HighsInt k = A.index[el];
+      for (BeersInt el = A.start[j]; el < A.start[j + 1]; ++el) {
+        const BeersInt k = A.index[el];
         if (row_inv_t_[k] != 0.0) {
-          coef += HighsCDouble(row_inv_t_[k]) * A.value[el];
+          coef += BeersCDouble(row_inv_t_[k]) * A.value[el];
           touched = true;
         }
       }
       if (!touched) continue;
-      if (!highsRoundCoefficientOverBox(coef, box_lo[j], box_up[j],
-                                        HighsCutSense::kGe, cut_coeff_[j],
+      if (!beersRoundCoefficientOverBox(coef, box_lo[j], box_up[j],
+                                        BeersCutSense::kGe, cut_coeff_[j],
                                         cut_rhs)) {
         if (cdiag.enabled) ++cdiag.f_unpayable;
         return false;
@@ -1470,13 +1470,13 @@ bool ComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
   // kGe / max_shift = feastol / this build's box.)
   out.inds.clear();
   out.vals.clear();
-  for (HighsInt j = 0; j < numCol; ++j) {
+  for (BeersInt j = 0; j < numCol; ++j) {
     if (cut_coeff_[j] == 0.0) continue;
     out.inds.push_back(j);
     out.vals.push_back(cut_coeff_[j]);
   }
-  highsSafeDropTinyCoefficientsOverBox(out.inds, out.vals, cut_rhs,
-                                       HighsCutSense::kGe, box_lo, box_up,
+  beersSafeDropTinyCoefficientsOverBox(out.inds, out.vals, cut_rhs,
+                                       BeersCutSense::kGe, box_lo, box_up,
                                        /*tiny_tol=*/1e-10,
                                        /*max_shift=*/feastol);
   if (out.inds.empty()) {
@@ -1502,19 +1502,19 @@ bool ComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
   }
 
   // Reject numerically unreliable cuts: the dynamism is unit / min |a_j|.
-  double minc = kHighsInf;
+  double minc = kBeersInf;
   for (double v : out.vals) minc = std::min(minc, std::abs(v));
   if (minc * kMaxDynamism < unit) {
     if (cdiag.enabled) ++cdiag.f_dyn;
     return false;
   }
 
-  out.rhs = highsRoundCutRhs(cut_rhs, HighsCutSense::kGe);
+  out.rhs = beersRoundCutRhs(cut_rhs, BeersCutSense::kGe);
   // Every ray is anchored at a finite bound, so this holds; a non-finite
   // side would make the cut meaningless rather than weak.
   if (!std::isfinite(out.rhs)) return false;
-  HighsCDouble viol = out.rhs;
-  HighsCDouble sqnorm = 0.0;
+  BeersCDouble viol = out.rhs;
+  BeersCDouble sqnorm = 0.0;
   for (size_t i = 0; i < out.inds.size(); ++i) {
     viol -= out.vals[i] * sol.col_value[out.inds[i]];
     sqnorm += out.vals[i] * out.vals[i];
@@ -1529,30 +1529,30 @@ bool ComplementarityCuts::buildCutForPair(SepCtx& ctx, double alpha,
   return true;
 }
 
-#ifdef HIGHS_DEBUGSOL
+#ifdef BEERS_DEBUGSOL
 namespace {
 // Does the NODE (its column bounds and its model-row bounds, i.e. every
 // branching decision on the path) still contain the debug reference point?
 // Only then is a node-derived cut excluding the reference a validity bug.
-bool debugNodeContainsReference(const HighsMipSolver& mip,
-                                const HighsLpRelaxation::ModelView& model_lp,
-                                const HighsLpRelaxation::MatrixView& A,
-                                HighsInt numCol,
-                                HighsInt numRow) {
+bool debugNodeContainsReference(const BeersMipSolver& mip,
+                                const BeersLpRelaxation::ModelView& model_lp,
+                                const BeersLpRelaxation::MatrixView& A,
+                                BeersInt numCol,
+                                BeersInt numRow) {
   bool dbg_node_contains = false;
   if (mip.mipdata_->debugSolution.debugSolActive) {
     const auto& dsol = mip.mipdata_->debugSolution.debugSolution;
-    if ((HighsInt)dsol.size() >= numCol) {
+    if ((BeersInt)dsol.size() >= numCol) {
       dbg_node_contains = true;
-      for (HighsInt j = 0; j < numCol && dbg_node_contains; ++j)
+      for (BeersInt j = 0; j < numCol && dbg_node_contains; ++j)
         dbg_node_contains = dsol[j] >= model_lp.col_lower[j] - 1e-6 &&
                             dsol[j] <= model_lp.col_upper[j] + 1e-6;
-      const HighsInt nmr = mip.numRow();
-      for (HighsInt k = 0; k < nmr && dbg_node_contains; ++k) {
+      const BeersInt nmr = mip.numRow();
+      for (BeersInt k = 0; k < nmr && dbg_node_contains; ++k) {
         const auto& ARstart = mip.mipdata_->ARstart_;
-        if (k + 1 >= (HighsInt)ARstart.size()) break;
-        HighsCDouble a = 0.0;
-        for (HighsInt e = ARstart[k]; e < ARstart[k + 1]; ++e)
+        if (k + 1 >= (BeersInt)ARstart.size()) break;
+        BeersCDouble a = 0.0;
+        for (BeersInt e = ARstart[k]; e < ARstart[k + 1]; ++e)
           a += mip.mipdata_->ARvalue_[e] * dsol[mip.mipdata_->ARindex_[e]];
         dbg_node_contains = double(a) >= model_lp.row_lower[k] - 1e-6 &&
                             double(a) <= model_lp.row_upper[k] + 1e-6;
@@ -1566,13 +1566,13 @@ bool debugNodeContainsReference(const HighsMipSolver& mip,
         beers::util::beers_env_on("BEERS_DBGSOL_LPSCAN", false);
     if (dbg_node_contains && dbg_lpscan) {
       std::vector<double> ract(numRow, 0.0);
-      for (HighsInt j = 0; j < numCol; ++j) {
+      for (BeersInt j = 0; j < numCol; ++j) {
         const double v = dsol[j];
         if (v == 0.0) continue;
-        for (HighsInt e = A.start[j]; e < A.start[j + 1]; ++e)
+        for (BeersInt e = A.start[j]; e < A.start[j + 1]; ++e)
           ract[A.index[e]] += A.value[e] * v;
       }
-      for (HighsInt k = mip.numRow(); k < numRow; ++k) {
+      for (BeersInt k = mip.numRow(); k < numRow; ++k) {
         const double lo = model_lp.row_lower[k], up = model_lp.row_upper[k];
         const double vio = std::max(lo - ract[k], ract[k] - up);
         if (vio > 1e-6)
@@ -1601,18 +1601,18 @@ void ComplementarityCuts::reportComplAnalytics(const SepCtx& ctx) const {
   analytics_done = true;
   const auto& pairs = ctx.mip.model_->bilevel_.pairs;
   const auto& row_pairs = ctx.mip.model_->bilevel_.row_pairs;
-  const HighsLpRelaxation::ModelView& model_lp = ctx.model_lp;
-  const HighsInt numCol = ctx.numCol;
-  const HighsInt numRow = ctx.numRow;
+  const BeersLpRelaxation::ModelView& model_lp = ctx.model_lp;
+  const BeersInt numCol = ctx.numCol;
+  const BeersInt numRow = ctx.numRow;
   auto stats = [](std::vector<double>& v) {
     std::sort(v.begin(), v.end());
     std::fprintf(stderr, "min %.3g / med %.3g / max %.3g", v.front(),
                  v[v.size() / 2], v.back());
   };
   std::vector<double> lub;
-  HighsInt col_l_fin = 0, col_s_fin = 0;
+  BeersInt col_l_fin = 0, col_s_fin = 0;
   for (const auto& pair : pairs) {
-    if (model_lp.col_upper[pair.second] < kHighsInf) {
+    if (model_lp.col_upper[pair.second] < kBeersInf) {
       ++col_l_fin;
       lub.push_back(model_lp.col_upper[pair.second]);
     }
@@ -1620,19 +1620,19 @@ void ComplementarityCuts::reportComplAnalytics(const SepCtx& ctx) const {
     // the pair's reference bound
     const double far = pair.at_upper ? -model_lp.col_lower[pair.first]
                                      : model_lp.col_upper[pair.first];
-    if (far < kHighsInf) ++col_s_fin;
+    if (far < kBeersInf) ++col_s_fin;
   }
-  HighsInt row_l_fin = 0, row_s_fin = 0;
+  BeersInt row_l_fin = 0, row_s_fin = 0;
   for (const auto& rpair : row_pairs) {
-    const HighsInt row = rpair.first, col_l = rpair.second;
+    const BeersInt row = rpair.first, col_l = rpair.second;
     if (row < 0 || row >= numRow || col_l < 0 || col_l >= numCol) continue;
-    if (model_lp.col_upper[col_l] < kHighsInf) {
+    if (model_lp.col_upper[col_l] < kBeersInf) {
       ++row_l_fin;
       lub.push_back(model_lp.col_upper[col_l]);
     }
     const double s_sign = rpair.at_upper ? 1.0 : -1.0;
     if (rowResidualUpperBound(ctx, row, s_sign, rpair.bound_val, false) <
-        kHighsInf)
+        kBeersInf)
       ++row_s_fin;
   }
   std::fprintf(stderr,
@@ -1658,19 +1658,19 @@ void ComplementarityCuts::reportComplAnalytics(const SepCtx& ctx) const {
 // first); see ViolatedPair (file scope) for the member semantics.  Reads the
 // basis-position maps built by the caller.
 void ComplementarityCuts::collectViolatedPairs(SepCtx& ctx) {
-  const HighsMipSolver& mip = ctx.mip;
+  const BeersMipSolver& mip = ctx.mip;
   const auto& pairs = mip.model_->bilevel_.pairs;
   const auto& row_pairs = mip.model_->bilevel_.row_pairs;
-  const HighsLpRelaxation::Solution& sol = ctx.sol;
-  const HighsLpRelaxation::ModelView& model_lp = ctx.model_lp;
-  const HighsInt numCol = ctx.numCol;
-  const HighsInt numRow = ctx.numRow;
+  const BeersLpRelaxation::Solution& sol = ctx.sol;
+  const BeersLpRelaxation::ModelView& model_lp = ctx.model_lp;
+  const BeersInt numCol = ctx.numCol;
+  const BeersInt numRow = ctx.numRow;
   const double feastol = ctx.feastol;
 
   std::vector<ViolatedPair>& violated = ctx.violated;
   violated.reserve(pairs.size() + row_pairs.size());
   for (const auto& pair : pairs) {
-    const HighsInt col_s = pair.first, col_l = pair.second;
+    const BeersInt col_s = pair.first, col_l = pair.second;
     // s side measured as its RESIDUAL from the pair's reference bound; an
     // upper-side pair's residual moves opposite to the column, which the
     // existing >= -row s_sign machinery expresses (ys = s_sign * tableau).
@@ -1682,8 +1682,8 @@ void ComplementarityCuts::collectViolatedPairs(SepCtx& ctx) {
                              : sol.col_value[col_s] - pair.bound_val;
     const double l_val = sol.col_value[col_l];
     if (s_val <= feastol || l_val <= feastol) continue;
-    HighsInt p_s = col_to_basis_row_[col_s];
-    HighsInt p_l = col_to_basis_row_[col_l];
+    BeersInt p_s = col_to_basis_row_[col_s];
+    BeersInt p_l = col_to_basis_row_[col_l];
     // A nonbasic side is handled with a synthetic unit tableau row (see
     // ViolatedPair::s_unit_row); only a genuinely un-expressible side --
     // there is none for structural columns -- would be skipped.
@@ -1692,25 +1692,25 @@ void ComplementarityCuts::collectViolatedPairs(SepCtx& ctx) {
     // An upper bound: the exact difference rounded up, as the row form.
     const double s_res_ub =
         pair.at_upper
-            ? (model_lp.col_lower[col_s] <= -kHighsInf
-                   ? kHighsInf
-                   : highsRoundCutRhs(HighsCDouble(pair.bound_val) -
+            ? (model_lp.col_lower[col_s] <= -kBeersInf
+                   ? kBeersInf
+                   : beersRoundCutRhs(BeersCDouble(pair.bound_val) -
                                           model_lp.col_lower[col_s],
-                                      HighsCutSense::kLe))
-            : (model_lp.col_upper[col_s] >= kHighsInf
-                   ? kHighsInf
-                   : highsRoundCutRhs(HighsCDouble(model_lp.col_upper[col_s]) -
+                                      BeersCutSense::kLe))
+            : (model_lp.col_upper[col_s] >= kBeersInf
+                   ? kBeersInf
+                   : beersRoundCutRhs(BeersCDouble(model_lp.col_upper[col_s]) -
                                           pair.bound_val,
-                                      HighsCutSense::kLe));
+                                      BeersCutSense::kLe));
     violated.push_back({p_s, p_l, s_val, l_val, s_res_ub,
                         model_lp.col_upper[col_l],
                         pair.at_upper ? -1.0 : 1.0, s_val * l_val, col_s,
                         false, col_l, pair.bound_val, s_unit, l_unit});
   }
   if (!row_pairs.empty() &&
-      (HighsInt)sol.row_value.size() == numRow) {
+      (BeersInt)sol.row_value.size() == numRow) {
     for (const auto& rpair : row_pairs) {
-      const HighsInt row = rpair.first, col_l = rpair.second;
+      const BeersInt row = rpair.first, col_l = rpair.second;
       if (row < 0 || row >= numRow || col_l < 0 || col_l >= numCol) continue;
       // Residual from the pair's stored side/reference bound.  A row pinned
       // active by branching has its activity forced to that bound, so res ~ 0
@@ -1722,8 +1722,8 @@ void ComplementarityCuts::collectViolatedPairs(SepCtx& ctx) {
                                         : act - rpair.bound_val;
       const double l_val = sol.col_value[col_l];
       if (res <= feastol || l_val <= feastol) continue;
-      HighsInt p_s = row_to_basis_row_[row];
-      HighsInt p_l = col_to_basis_row_[col_l];
+      BeersInt p_s = row_to_basis_row_[row];
+      BeersInt p_l = col_to_basis_row_[col_l];
       // A violated row pair's logical is basic (a nonbasic logical means
       // the row is at a bound, i.e. residual 0), so only the dual side can
       // be nonbasic here (at a positive committed upper bound).
@@ -1740,15 +1740,15 @@ void ComplementarityCuts::collectViolatedPairs(SepCtx& ctx) {
 
 // Assemble phase: node cuts bypass the cut pool, so select here: greedily
 // accept the best-scored candidates (efficacy with a support penalty, the
-// same score HighsCutPool::separate uses) while rejecting candidates nearly
+// same score BeersCutPool::separate uses) while rejecting candidates nearly
 // parallel to an already accepted cut.  Only the globally valid shifted-apex
 // variant of an accepted candidate reaches the pool; the local row itself is
 // not delivered anywhere.
 void ComplementarityCuts::selectNodeCuts(SepCtx& ctx,
                                               std::vector<Candidate>& candidates,
-                                              HighsInt node_depth,
-                                              HighsInt effective_limit,
-                                              HighsInt& cutsAdded) {
+                                              BeersInt node_depth,
+                                              BeersInt effective_limit,
+                                              BeersInt& cutsAdded) {
   if (ctx.atRoot || candidates.empty()) return;
   std::sort(candidates.begin(), candidates.end(),
             [](const Candidate& a, const Candidate& b) {
@@ -1780,7 +1780,7 @@ void ComplementarityCuts::selectNodeCuts(SepCtx& ctx,
   // same nonzero products in the same ascending-index order as the old
   // dense-accepted form (indices absent from either cut contribute an
   // exact 0), so the dot results are identical.
-  std::vector<std::vector<HighsInt>> accepted_inds;
+  std::vector<std::vector<BeersInt>> accepted_inds;
   std::vector<std::vector<double>> accepted_vals;
   std::vector<double> accepted_norms;
   std::vector<double> dense(ctx.numCol, 0.0);
@@ -1815,7 +1815,7 @@ void ComplementarityCuts::selectNodeCuts(SepCtx& ctx,
     // Accepted candidate: pool its globally valid variant (mode 2).
     if (!cand.ginds.empty())
       poolGlobalCut(ctx, cand.ginds, cand.gvals, cand.grhs,
-                    HighsCutSense::kGe, /*is_bpc=*/false);
+                    BeersCutSense::kGe, /*is_bpc=*/false);
     accepted_inds.push_back(cand.inds);
     accepted_vals.push_back(cand.vals);
     accepted_norms.push_back(cand.norm);
@@ -1845,23 +1845,23 @@ void ComplementarityCuts::debugCheckCut(const SepCtx& ctx, size_t vi,
   const ViolatedPair& vp = ctx.violated[vi];
   const double s_val = vp.s_val;
   const double l_val = vp.l_val;
-  const HighsMipSolver& mip = ctx.mip;
-  const HighsInt numCol = ctx.numCol;
-  const HighsInt numModelRow = ctx.numModelRow;
-  const HighsDomain& gdom = ctx.gdom;
+  const BeersMipSolver& mip = ctx.mip;
+  const BeersInt numCol = ctx.numCol;
+  const BeersInt numModelRow = ctx.numModelRow;
+  const BeersDomain& gdom = ctx.gdom;
   const std::vector<double>& growLower = ctx.growLower;
   const std::vector<double>& growUpper = ctx.growUpper;
   const bool atRoot = ctx.atRoot;
-#ifdef HIGHS_DEBUGSOL
+#ifdef BEERS_DEBUGSOL
   const bool dbg_node_contains = ctx.dbg_node_contains;
 #endif
-#ifdef HIGHS_DEBUGSOL
+#ifdef BEERS_DEBUGSOL
   // Prefer the DebugSol facility's PRESOLVED-space mapping when active:
   // the env-file reference is in original space and misaligns under
   // presolve.
   if (mip.mipdata_->debugSolution.debugSolActive) {
     const auto& dsol = mip.mipdata_->debugSolution.debugSolution;
-    if ((HighsInt)dsol.size() >= numCol) {
+    if ((BeersInt)dsol.size() >= numCol) {
       double act = 0.0;
       for (size_t i = 0; i < c.inds.size(); ++i)
         act += c.vals[i] * dsol[c.inds[i]];
@@ -1879,21 +1879,21 @@ void ComplementarityCuts::debugCheckCut(const SepCtx& ctx, size_t vi,
   }
 #endif
   const std::vector<double>& ref = debugCheckSolution();
-  if ((HighsInt)ref.size() < numCol) return;
+  if ((BeersInt)ref.size() < numCol) return;
   ++debugCheckCount;
   double act = 0.0;
   for (size_t i = 0; i < c.inds.size(); ++i)
     act += c.vals[i] * ref[c.inds[i]];
   if (act >= c.rhs - 1e-6) return;
   bool inDomain = true;
-  for (HighsInt j = 0; j < numCol && inDomain; ++j)
+  for (BeersInt j = 0; j < numCol && inDomain; ++j)
     inDomain = ref[j] >= gdom.col_lower_[j] - 1e-6 &&
                ref[j] <= gdom.col_upper_[j] + 1e-6;
-  for (HighsInt k = 0; k < numModelRow && inDomain; ++k) {
+  for (BeersInt k = 0; k < numModelRow && inDomain; ++k) {
     const auto& ARstart = mip.mipdata_->ARstart_;
-    if (k + 1 >= (HighsInt)ARstart.size()) break;
-    HighsCDouble a = 0.0;
-    for (HighsInt e = ARstart[k]; e < ARstart[k + 1]; ++e)
+    if (k + 1 >= (BeersInt)ARstart.size()) break;
+    BeersCDouble a = 0.0;
+    for (BeersInt e = ARstart[k]; e < ARstart[k + 1]; ++e)
       a += mip.mipdata_->ARvalue_[e] * ref[mip.mipdata_->ARindex_[e]];
     inDomain = double(a) >= growLower[k] - 1e-6 &&
                double(a) <= growUpper[k] + 1e-6;
@@ -1922,9 +1922,9 @@ bool ComplementarityCuts::buildGlobalApexVariant(SepCtx& ctx, size_t vi,
   const double s_val = vp.s_val;
   const double l_val = vp.l_val;
   const double s_sign = vp.s_sign;
-  const HighsMipSolver& mip = ctx.mip;
+  const BeersMipSolver& mip = ctx.mip;
   const double feastol = ctx.feastol;
-  const HighsDomain& gdom = ctx.gdom;
+  const BeersDomain& gdom = ctx.gdom;
   const std::vector<ApexShift>& shifted_cols = ctx.shifted_cols;
   const std::vector<ApexShift>& shifted_rows = ctx.shifted_rows;
   // Thin binding of buildCutForPair to this pair's s_sign, as in the caller.
@@ -1933,7 +1933,7 @@ bool ComplementarityCuts::buildGlobalApexVariant(SepCtx& ctx, size_t vi,
     return buildCutForPair(ctx, alpha, beta, v_s, v_l, s_sign, global, out);
   };
   bool have_gcut = false;
-  HighsCDouble dv_s = 0.0, dv_l = 0.0;
+  BeersCDouble dv_s = 0.0, dv_l = 0.0;
   for (const ApexShift& sh : shifted_cols) {
     dv_s += sh.delta * (s_sign * tableau_row_s_[sh.idx]);
     dv_l += sh.delta * tableau_row_l_[sh.idx];
@@ -1976,7 +1976,7 @@ bool ComplementarityCuts::buildGlobalApexVariant(SepCtx& ctx, size_t vi,
                       : colResidualUpperBound(gdom, vp.id_s, vp.s_sign,
                                               vp.s_bound_val);
       const double gs_gap = gs_ub - gs;
-      if (gs_ub < kHighsInf && gs_gap > feastol &&
+      if (gs_ub < kBeersInf && gs_gap > feastol &&
           gs_gap <= kTiltFarBound * std::max(1.0, gs)) {
         galpha = gtilt * glam / gs_gap;
         gv_l = glam - galpha * gs_gap;
@@ -2021,28 +2021,28 @@ bool ComplementarityCuts::buildGlobalApexVariant(SepCtx& ctx, size_t vi,
 // 0.19-0.43.  Scope: root cuts only.  The globally valid companions of node
 // cuts (poolGlobalCut) are built only off the root (`globalize` requires
 // !atRoot), so they are outside the rule, as they were when it was measured.
-static double denseCutLength(HighsInt numCol) {
+static double denseCutLength(BeersInt numCol) {
   return std::max(0.3 * double(numCol), 200.0);
 }
 
 void ComplementarityCuts::buildCutCandidates(
     SepCtx& ctx, bool globalize, std::vector<Candidate>& candidates,
-    HighsInt& cutsAdded) {
-  HighsLpRelaxation& lp = ctx.lpRelaxation;
-  const HighsMipSolver& mip = ctx.mip;
-  const HighsInt numCol = ctx.numCol;
-  const HighsInt numRow = ctx.numRow;
+    BeersInt& cutsAdded) {
+  BeersLpRelaxation& lp = ctx.lpRelaxation;
+  const BeersMipSolver& mip = ctx.mip;
+  const BeersInt numCol = ctx.numCol;
+  const BeersInt numRow = ctx.numRow;
   const double feastol = ctx.feastol;
-  const HighsDomain& gdom = ctx.gdom;
+  const BeersDomain& gdom = ctx.gdom;
   const std::vector<double>& growLower = ctx.growLower;
   const std::vector<double>& growUpper = ctx.growUpper;
   const bool atRoot = ctx.atRoot;
-  HighsCutPool& cutpool = ctx.cutpool;
+  BeersCutPool& cutpool = ctx.cutpool;
   std::vector<ViolatedPair>& violated = ctx.violated;
   const std::vector<char>& is_lambda_col = ctx.is_lambda_col;
   const std::vector<ApexShift>& shifted_cols = ctx.shifted_cols;
   const std::vector<ApexShift>& shifted_rows = ctx.shifted_rows;
-#ifdef HIGHS_DEBUGSOL
+#ifdef BEERS_DEBUGSOL
   const bool dbg_node_contains = ctx.dbg_node_contains;
 #endif
 
@@ -2055,14 +2055,14 @@ void ComplementarityCuts::buildCutCandidates(
   bi_row_l_.assign(numRow, 0.0);
   cut_coeff_.assign(numCol, 0.0);
   row_inv_t_.assign(numRow, 0.0);
-  std::vector<HighsInt> cut_inds;
+  std::vector<BeersInt> cut_inds;
   std::vector<double> cut_vals;
 
   if (!atRoot) candidates.reserve(violated.size());
 
   for (size_t vi = 0; vi < violated.size(); ++vi) {
     const ViolatedPair& vp = violated[vi];
-    const HighsInt p_s = vp.p_s, p_l = vp.p_l;
+    const BeersInt p_s = vp.p_s, p_l = vp.p_l;
     const double s_val = vp.s_val;
     const double l_val = vp.l_val;
     const double s_sign = vp.s_sign;
@@ -2131,7 +2131,7 @@ void ComplementarityCuts::buildCutCandidates(
     double v_l = l_val;
     if (tilt > 0.0) {
       const double s_gap = vp.s_ub - s_val;
-      if (vp.s_ub < kHighsInf && s_gap > feastol &&
+      if (vp.s_ub < kBeersInf && s_gap > feastol &&
           s_gap <= kTiltFarBound * std::max(1.0, s_val)) {
         alpha = tilt * l_val / s_gap;
         v_l = l_val - alpha * s_gap;
@@ -2144,7 +2144,7 @@ void ComplementarityCuts::buildCutCandidates(
     const double tilt_l = kTiltLambdaFraction;
     if (tilt_l > 0.0) {
       const double l_gap = vp.l_ub - l_val;
-      if (vp.l_ub < kHighsInf && l_gap > feastol) {
+      if (vp.l_ub < kBeersInf && l_gap > feastol) {
         const double beta = tilt_l * s_val / l_gap;
         have_tilted =
             buildCut(alpha, beta, s_val - beta * l_gap, v_l, false, tilted);
@@ -2184,7 +2184,7 @@ void ComplementarityCuts::buildCutCandidates(
       else if (win.kind == 1) ++cdiag.argmin_col_upper;
       else if (win.kind == 2) ++cdiag.argmin_row;
       if (win.kind >= 0 && win.kind <= 1 && win.idx >= 0 &&
-          win.idx < (HighsInt)is_lambda_col.size() && is_lambda_col[win.idx])
+          win.idx < (BeersInt)is_lambda_col.size() && is_lambda_col[win.idx])
         ++cdiag.argmin_is_lambda;
       // Latched once: the per-built-cut getenv would rescan the environment
       // on every winning cut.
@@ -2203,16 +2203,16 @@ void ComplementarityCuts::buildCutCandidates(
                      win.n_lamray, win.n_lamray_up, win.bind_l ? 'l' : 's',
                      win.kind,
                      (win.kind >= 0 && win.kind <= 1 && win.idx >= 0 &&
-                      win.idx < (HighsInt)is_lambda_col.size() &&
+                      win.idx < (BeersInt)is_lambda_col.size() &&
                       is_lambda_col[win.idx])
                          ? 1
                          : 0);
     }
 
     if (atRoot) {
-      // Root cuts go through HighsCutGeneration::finalizeAndAddCut -- the
+      // Root cuts go through BeersCutGeneration::finalizeAndAddCut -- the
       // entry vanilla HiGHS provides for externally generated cuts (its other
-      // caller is HighsPathSeparator).  That buys the coefficient cleanup,
+      // caller is BeersPathSeparator).  That buys the coefficient cleanup,
       // the 10*feastol violation check, tightenCoefficients and duplicate
       // rejection that every upstream separator passes through and this one
       // previously skipped by calling cutpool.addCut directly.
@@ -2223,7 +2223,7 @@ void ComplementarityCuts::buildCutCandidates(
       cut_vals = win.vals;
       for (double& v : cut_vals) v = -v;
       double le_rhs = -win.rhs;
-      HighsCutGeneration cutGen(ctx.lpRelaxation, cutpool);
+      BeersCutGeneration cutGen(ctx.lpRelaxation, cutpool);
       // skipTinyDrop: skipping the tiny-coefficient drop ENTIRELY is what
       // preserves these cuts.  The drop compensates the rhs over the column's
       // bound, so on a LARGE bound -- and KKT models are full of them -- it
@@ -2271,11 +2271,11 @@ void ComplementarityCuts::buildCutCandidates(
 }
 
 void ComplementarityCuts::separateLpSolution(
-    HighsLpRelaxation& lpRelaxation, HighsLpAggregator& /*lpAggregator*/,
-    HighsTransformedLp& /*transLp*/, HighsCutPool& cutpool) {
+    BeersLpRelaxation& lpRelaxation, BeersLpAggregator& /*lpAggregator*/,
+    BeersTransformedLp& /*transLp*/, BeersCutPool& cutpool) {
   if (!lpRelaxation.hasFactorization()) return;
 
-  const HighsMipSolver& mip = lpRelaxation.getMipSolver();
+  const BeersMipSolver& mip = lpRelaxation.getMipSolver();
   const auto& pairs = mip.model_->bilevel_.pairs;
   const auto& row_pairs = mip.model_->bilevel_.row_pairs;
   if (pairs.empty() && row_pairs.empty()) return;
@@ -2313,16 +2313,16 @@ void ComplementarityCuts::separateLpSolution(
   // Cut-usefulness kill-switch (node cuts only): if the detector found these cuts
   // are bound-neutral churn on this instance (general* family), stop generating
   // them. Root cuts are exempt -- they are measured/decided separately and are
-  // not the churn source. See HighsMipSolverData cutuse_*.
+  // not the churn source. See BeersMipSolverData cutuse_*.
   if (!atRoot &&
       mip.mipdata_->cutuse_phase_.load(std::memory_order_relaxed) == 2)
     return;
 
   // nodeDepth() is the search depth of the node being separated, refreshed
-  // once per HighsSeparation::separate() call.
-  const HighsInt node_depth = atRoot ? HighsInt{0} : nodeDepth();
+  // once per BeersSeparation::separate() call.
+  const BeersInt node_depth = atRoot ? BeersInt{0} : nodeDepth();
 
-  const HighsInt freq = mip.options_mip_->bilevel_complementarity_cut_frequency;
+  const BeersInt freq = mip.options_mip_->bilevel_complementarity_cut_frequency;
   if (freq <= 0) return;
   if (freq > 1 && (mip.mipdata_->num_nodes % freq) != 0) return;
 
@@ -2330,21 +2330,21 @@ void ComplementarityCuts::separateLpSolution(
       cutpool.getNumAvailableCuts() > mip.options_mip_->mip_pool_soft_limit)
     return;
 
-  const HighsLpRelaxation::Solution sol = lpRelaxation.getSolution();
-  const HighsLpRelaxation::ModelView model_lp = lpRelaxation.getModelView();
-  const HighsLpRelaxation::MatrixView A = lpRelaxation.getMatrixView();
+  const BeersLpRelaxation::Solution sol = lpRelaxation.getSolution();
+  const BeersLpRelaxation::ModelView model_lp = lpRelaxation.getModelView();
+  const BeersLpRelaxation::MatrixView A = lpRelaxation.getMatrixView();
 
-  const HighsInt numCol = lpRelaxation.numCols();
-  const HighsInt numRow = lpRelaxation.numRows();
+  const BeersInt numCol = lpRelaxation.numCols();
+  const BeersInt numRow = lpRelaxation.numRows();
   const double feastol = mip.mipdata_->feastol;
 
   // Map LP column / LP row logical → basis position (-1 if non-basic).
   col_to_basis_row_.assign(numCol, -1);
   row_to_basis_row_.assign(numRow, -1);
   {
-    const HighsInt* basisinds = lpRelaxation.basicHeader();
-    for (HighsInt r = 0; r < numRow; ++r) {
-      HighsInt bv = basisinds[r];
+    const BeersInt* basisinds = lpRelaxation.basicHeader();
+    for (BeersInt r = 0; r < numRow; ++r) {
+      BeersInt bv = basisinds[r];
       if (bv >= 0 && bv < numCol)
         col_to_basis_row_[bv] = r;
       else if (bv >= numCol && bv < numCol + numRow)
@@ -2355,17 +2355,17 @@ void ComplementarityCuts::separateLpSolution(
   // Globally valid bounds: the global domain for columns; for the model rows
   // the domain's row bounds when row-active branching maintains them (see
   // resetToGlobalDomain), else the model's static row bounds.
-  const HighsDomain& gdom = mip.mipdata_->getDomain();
-#ifdef HIGHS_DEBUGSOL
+  const BeersDomain& gdom = mip.mipdata_->getDomain();
+#ifdef BEERS_DEBUGSOL
   const bool dbg_node_contains =
       debugNodeContainsReference(mip, model_lp, A, numCol, numRow);
 #endif
-  const HighsInt numModelRow = mip.numRow();
+  const BeersInt numModelRow = mip.numRow();
   const std::vector<double>& growLower =
-      (HighsInt)gdom.row_lower_.size() >= numModelRow ? gdom.row_lower_
+      (BeersInt)gdom.row_lower_.size() >= numModelRow ? gdom.row_lower_
                                                       : mip.model_->row_lower_;
   const std::vector<double>& growUpper =
-      (HighsInt)gdom.row_upper_.size() >= numModelRow ? gdom.row_upper_
+      (BeersInt)gdom.row_upper_.size() >= numModelRow ? gdom.row_upper_
                                                       : mip.model_->row_upper_;
 
   // Per-call context shared with the extracted phases (see SepCtx).
@@ -2373,7 +2373,7 @@ void ComplementarityCuts::separateLpSolution(
              A,            numCol,    numRow,   numModelRow,
              feastol,      gdom,      growLower, growUpper,
              atRoot,       false};
-#ifdef HIGHS_DEBUGSOL
+#ifdef BEERS_DEBUGSOL
   ctx.dbg_node_contains = dbg_node_contains;
 #endif
 
@@ -2386,7 +2386,7 @@ void ComplementarityCuts::separateLpSolution(
 
   if (violated.empty()) return;
 
-  const HighsInt cut_limit = mip.options_mip_->bilevel_complementarity_cut_limit > 0
+  const BeersInt cut_limit = mip.options_mip_->bilevel_complementarity_cut_limit > 0
                                  ? mip.options_mip_->bilevel_complementarity_cut_limit
                                  : kDefaultCutLimit;
 
@@ -2429,7 +2429,7 @@ void ComplementarityCuts::separateLpSolution(
         is_lambda_col[rpair.second] = 1;
   }
 
-  const HighsInt n_violated = static_cast<HighsInt>(violated.size());
+  const BeersInt n_violated = static_cast<BeersInt>(violated.size());
   // Root cap on violated pairs turned into cuts per call.  Root separation
   // cost tracks cuts PER ROUND, not the number of rounds (neos-934278
   // saturates this cap at ~85 cuts a call and spends 271s over 26 rounds,
@@ -2439,12 +2439,12 @@ void ComplementarityCuts::separateLpSolution(
   // cap-30 arm matched cap-100 on solved and cut the per-round volume cost
   // (rootcap30-300 vs rootcuts-300), and 30 is the value the -C root
   // DEFAULT was certified with (boundstall2-rootcap30-300).
-  constexpr HighsInt kRootCutLimit = 30;
-  const HighsInt effective_limit =
+  constexpr BeersInt kRootCutLimit = 30;
+  const BeersInt effective_limit =
       (atRoot && beers::core::compl_root_cuts_lane(*mip.options_mip_))
           ? kRootCutLimit
           : cut_limit;
-  const HighsInt candidate_limit =
+  const BeersInt candidate_limit =
       atRoot ? effective_limit
              : std::min(n_violated, kCandidateMult * effective_limit);
 
@@ -2467,7 +2467,7 @@ void ComplementarityCuts::separateLpSolution(
   const bool globalize =
       !atRoot && mip.options_mip_->bilevel_node_cut_globalization &&
       mip.mipdata_->globalize_phase_.load(std::memory_order_relaxed) != 2 &&
-      (HighsInt)sol.row_value.size() == numRow &&
+      (BeersInt)sol.row_value.size() == numRow &&
       cutpool.getNumAvailableCuts() <= mip.options_mip_->mip_pool_soft_limit;
 
   // poolGlobalCut is the ONLY node sink, and it only fires under `globalize`:
@@ -2493,7 +2493,7 @@ void ComplementarityCuts::separateLpSolution(
   if (globalize) buildGlobalizationTables(ctx);
 
   std::vector<Candidate> candidates;
-  HighsInt cutsAdded = 0;
+  BeersInt cutsAdded = 0;
   // Refine phase: tableau extraction, tilt variants and the globally
   // valid shifted-apex companion, per violated pair (see
   // buildCutCandidates).  Root cuts are pooled inside; node cuts come
@@ -2502,7 +2502,7 @@ void ComplementarityCuts::separateLpSolution(
 
   // Node cuts bypass the cut pool, so select here: greedily accept the
   // best-scored candidates (efficacy with a support penalty, the same score
-  // HighsCutPool::separate uses) while rejecting candidates nearly parallel
+  // BeersCutPool::separate uses) while rejecting candidates nearly parallel
   // to an already accepted cut.
   if (cstat.enabled && !atRoot) {
     if (mip.submip) {
@@ -2511,7 +2511,7 @@ void ComplementarityCuts::separateLpSolution(
       cstat.built += (long)candidates.size();
     }
   }
-  const HighsInt cstat_added_before = cutsAdded;
+  const BeersInt cstat_added_before = cutsAdded;
   selectNodeCuts(ctx, candidates, node_depth, effective_limit, cutsAdded);
   if (cstat.enabled && !atRoot) {
     const long added = (long)(cutsAdded - cstat_added_before);

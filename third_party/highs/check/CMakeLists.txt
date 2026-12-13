@@ -1,12 +1,12 @@
 include(CTest)
 
-# HIGHS_DIR in HCheckConfig.h is the root of the vendored HiGHS tree,
+# BEERS_DIR in HCheckConfig.h is the root of the vendored HiGHS tree,
 # where the upstream tests find check/instances.  HCheckConfig.h.in
 # spells it @CMAKE_SOURCE_DIR@, so the variable is set for this call.
 function(beers_configure_check_config)
   set(CMAKE_SOURCE_DIR "${PROJECT_SOURCE_DIR}/third_party/highs")
   configure_file(${CMAKE_CURRENT_SOURCE_DIR}/HCheckConfig.h.in
-    ${HIGHS_BINARY_DIR}/HCheckConfig.h)
+    ${BEERS_BINARY_DIR}/HCheckConfig.h)
 endfunction()
 
 
@@ -29,16 +29,16 @@ if (NOT FAST_BUILD OR ALL_TESTS)
       TestEkk.cpp
       TestFactor.cpp
       TestFilereader.cpp
-      TestHighsCDouble.cpp
-      TestHighsGFkSolve.cpp
-      TestHighsHash.cpp
-      TestHighsHessian.cpp
-      TestHighsIntegers.cpp
-      TestHighsModel.cpp
-      TestHighsParallel.cpp
-      TestHighsRbTree.cpp
-      TestHighsSparseMatrix.cpp
-      TestHighsVersion.cpp
+      TestBeersCDouble.cpp
+      TestBeersGFkSolve.cpp
+      TestBeersHash.cpp
+      TestBeersHessian.cpp
+      TestBeersIntegers.cpp
+      TestBeersModel.cpp
+      TestBeersParallel.cpp
+      TestBeersRbTree.cpp
+      TestBeersSparseMatrix.cpp
+      TestBeersVersion.cpp
       TestHSet.cpp
       TestInfo.cpp
       TestIO.cpp
@@ -73,9 +73,9 @@ if (NOT FAST_BUILD OR ALL_TESTS)
   set_target_properties(unit_tests PROPERTIES UNITY_BUILD OFF)
 
   # After LTO inlining, unit_tests references pthread_create directly (the
-  # task scheduler's worker threads).  highs links Threads::Threads PRIVATE;
+  # task scheduler's worker threads).  libbeers links Threads::Threads PRIVATE;
   # before glibc 2.34 pthread_create lives in libpthread, and GNU ld will
-  # not resolve it through libhighs's DT_NEEDED entry ("DSO missing from
+  # not resolve it through libbeers's DT_NEEDED entry ("DSO missing from
   # command line").
   find_package(Threads REQUIRED)
   target_link_libraries(unit_tests Threads::Threads)
@@ -87,7 +87,7 @@ if (NOT FAST_BUILD OR ALL_TESTS)
   endif()
 
   if (FAST_BUILD)
-    target_link_libraries(unit_tests highs Catch)
+    target_link_libraries(unit_tests libbeers Catch)
   else()
     target_link_libraries(unit_tests libhighs Catch)
   endif()
@@ -106,10 +106,10 @@ if (NOT FAST_BUILD OR ALL_TESTS)
 
 
   # Check whether test executable builds OK.
-  if (NOT HIGHS_COVERAGE)
+  if (NOT BEERS_COVERAGE)
     add_test(NAME unit-test-build
             COMMAND ${CMAKE_COMMAND}
-                    --build ${HIGHS_BINARY_DIR}
+                    --build ${BEERS_BINARY_DIR}
                     --target unit_tests
                     #  --config ${CMAKE_BUILD_TYPE}
             )
@@ -178,11 +178,11 @@ endif()
 add_subdirectory(${PROJECT_SOURCE_DIR}/beers/check ${PROJECT_BINARY_DIR}/beers/check)
 
 if(BEERS_PRISTINE_LP_REFERENCE)
- # One LP solve sequence on a raw Highs, compiled against the in-tree HiGHS
+ # One LP solve sequence on a raw Beers, compiled against the in-tree HiGHS
  # here and against pristine 1.15.1 in the reference sub-build
  # (beers/cmake/pristine-lp-reference.cmake): the outputs must be identical.
  add_executable(beers-lp-sequence-driver ../../../beers/check/LpSequenceDriver.cpp)
- target_link_libraries(beers-lp-sequence-driver PRIVATE highs)
+ target_link_libraries(beers-lp-sequence-driver PRIVATE libbeers)
  # Selects the built-in simplex, the solver the reference checks.
  target_compile_definitions(beers-lp-sequence-driver PRIVATE
   BEERS_LP_SEQUENCE_IN_TREE)

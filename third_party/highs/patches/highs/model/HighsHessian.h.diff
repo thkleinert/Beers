@@ -4,11 +4,11 @@
      return (this->format_ == HessianFormat::kTriangular ||
              this->format_ == HessianFormat::kSquare);
    };
--  bool scaleOk(const HighsInt cost_scale, const double small_matrix_value,
+-  bool scaleOk(const BeersInt cost_scale, const double small_matrix_value,
 -               const double large_matrix_value) const;
-   HighsInt numNz() const;
+   BeersInt numNz() const;
    bool empty() const;
 -  bool isDiagonal() const;
-   double diag(HighsInt i) const;
-   HighsHessian toSquare() const;
+   double diag(BeersInt i) const;
+   BeersHessian toSquare() const;
    void print(const std::string& message = "") const;

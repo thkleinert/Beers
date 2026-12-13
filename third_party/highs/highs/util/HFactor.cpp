@@ -18,7 +18,7 @@
 #include "util/HFactorDebug.h"
 #include "util/HVector.h"
 #include "util/HVectorBase.h"
-#include "util/HighsTimer.h"
+#include "util/BeersTimer.h"
 
 // std::vector, std::max and std::min used in HFactor.h for local
 // in-line functions, so HFactor.h has #include <algorithm>
@@ -30,69 +30,69 @@ using std::make_pair;
 using std::min;
 using std::pair;
 
-static void solveMatrixT(const HighsInt X_Start, const HighsInt x_end,
-                         const HighsInt y_start, const HighsInt y_end,
-                         const HighsInt* t_index, const double* t_value,
-                         const double t_pivot, HighsInt* rhs_count,
-                         HighsInt* rhs_index, double* rhs_array) {
+static void solveMatrixT(const BeersInt X_Start, const BeersInt x_end,
+                         const BeersInt y_start, const BeersInt y_end,
+                         const BeersInt* t_index, const double* t_value,
+                         const double t_pivot, BeersInt* rhs_count,
+                         BeersInt* rhs_index, double* rhs_array) {
   // Collect by X
   double pivot_multiplier = 0;
-  for (HighsInt k = X_Start; k < x_end; k++)
+  for (BeersInt k = X_Start; k < x_end; k++)
     pivot_multiplier += t_value[k] * rhs_array[t_index[k]];
 
   // Scatter by Y
-  if (fabs(pivot_multiplier) > kHighsTiny) {
-    HighsInt work_count = *rhs_count;
+  if (fabs(pivot_multiplier) > kBeersTiny) {
+    BeersInt work_count = *rhs_count;
 
     pivot_multiplier /= t_pivot;
-    for (HighsInt k = y_start; k < y_end; k++) {
-      const HighsInt index = t_index[k];
+    for (BeersInt k = y_start; k < y_end; k++) {
+      const BeersInt index = t_index[k];
       const double value0 = rhs_array[index];
       const double value1 = value0 - pivot_multiplier * t_value[k];
       if (value0 == 0) rhs_index[work_count++] = index;
-      rhs_array[index] = (fabs(value1) < kHighsTiny) ? kHighsZero : value1;
+      rhs_array[index] = (fabs(value1) < kBeersTiny) ? kBeersZero : value1;
     }
 
     *rhs_count = work_count;
   }
 }
 
-static void solveHyper(const HighsInt h_size, const HighsInt* h_lookup,
-                       const HighsInt* h_pivot_index,
-                       const double* h_pivot_value, const HighsInt* h_start,
-                       const HighsInt* h_end, const HighsInt* h_index,
+static void solveHyper(const BeersInt h_size, const BeersInt* h_lookup,
+                       const BeersInt* h_pivot_index,
+                       const double* h_pivot_value, const BeersInt* h_start,
+                       const BeersInt* h_end, const BeersInt* h_index,
                        const double* h_value, HVector* rhs) {
-  HighsInt rhs_count = rhs->count;
-  HighsInt* rhs_index = rhs->index.data();
+  BeersInt rhs_count = rhs->count;
+  BeersInt* rhs_index = rhs->index.data();
   double* rhs_array = rhs->array.data();
 
   // Take count
 
   // Build list
   char* list_mark = rhs->cwork.data();
-  HighsInt* list_index = rhs->iwork.data();
-  HighsInt* list_stack = &rhs->iwork[h_size];
-  HighsInt list_count = 0;
+  BeersInt* list_index = rhs->iwork.data();
+  BeersInt* list_stack = &rhs->iwork[h_size];
+  BeersInt list_count = 0;
 
-  HighsInt count_pivot = 0;
-  HighsInt count_entry = 0;
+  BeersInt count_pivot = 0;
+  BeersInt count_entry = 0;
 
-  for (HighsInt i = 0; i < rhs_count; i++) {
+  for (BeersInt i = 0; i < rhs_count; i++) {
     // Skip touched index
-    HighsInt i_trans =
+    BeersInt i_trans =
         h_lookup[rhs_index[i]];  // XXX: this contains a bug iTran
     if (list_mark[i_trans])      // XXX bug here
       continue;
 
-    HighsInt Hi = i_trans;      // H matrix pivot index
-    HighsInt Hk = h_start[Hi];  // H matrix non zero position
-    HighsInt n_stack = -1;      // Usage of the stack (-1 not used)
+    BeersInt Hi = i_trans;      // H matrix pivot index
+    BeersInt Hk = h_start[Hi];  // H matrix non zero position
+    BeersInt n_stack = -1;      // Usage of the stack (-1 not used)
 
     list_mark[Hi] = 1;  // Mark this as touched
 
     for (;;) {
       if (Hk < h_end[Hi]) {
-        HighsInt Hi_sub = h_lookup[h_index[Hk++]];
+        BeersInt Hi_sub = h_lookup[h_index[Hk++]];
         if (list_mark[Hi_sub] == 0) {  // Go to a child
           list_mark[Hi_sub] = 1;       // Mark as touched
           list_stack[++n_stack] = Hi;  // Store current into stack
@@ -119,16 +119,16 @@ static void solveHyper(const HighsInt h_size, const HighsInt* h_lookup,
   // Solve with list
   if (h_pivot_value == 0) {
     rhs_count = 0;
-    for (HighsInt iList = list_count - 1; iList >= 0; iList--) {
-      HighsInt i = list_index[iList];
+    for (BeersInt iList = list_count - 1; iList >= 0; iList--) {
+      BeersInt i = list_index[iList];
       list_mark[i] = 0;
-      HighsInt pivotRow = h_pivot_index[i];
+      BeersInt pivotRow = h_pivot_index[i];
       double pivot_multiplier = rhs_array[pivotRow];
-      if (fabs(pivot_multiplier) > kHighsTiny) {
+      if (fabs(pivot_multiplier) > kBeersTiny) {
         rhs_index[rhs_count++] = pivotRow;
-        const HighsInt start = h_start[i];
-        const HighsInt end = h_end[i];
-        for (HighsInt k = start; k < end; k++)
+        const BeersInt start = h_start[i];
+        const BeersInt end = h_end[i];
+        for (BeersInt k = start; k < end; k++)
           rhs_array[h_index[k]] -= pivot_multiplier * h_value[k];
       } else
         rhs_array[pivotRow] = 0;
@@ -136,18 +136,18 @@ static void solveHyper(const HighsInt h_size, const HighsInt* h_lookup,
     rhs->count = rhs_count;
   } else {
     rhs_count = 0;
-    for (HighsInt iList = list_count - 1; iList >= 0; iList--) {
-      HighsInt i = list_index[iList];
+    for (BeersInt iList = list_count - 1; iList >= 0; iList--) {
+      BeersInt i = list_index[iList];
       list_mark[i] = 0;
-      HighsInt pivotRow = h_pivot_index[i];
+      BeersInt pivotRow = h_pivot_index[i];
       double pivot_multiplier = rhs_array[pivotRow];
-      if (fabs(pivot_multiplier) > kHighsTiny) {
+      if (fabs(pivot_multiplier) > kBeersTiny) {
         pivot_multiplier /= h_pivot_value[i];
         rhs_array[pivotRow] = pivot_multiplier;
         rhs_index[rhs_count++] = pivotRow;
-        const HighsInt start = h_start[i];
-        const HighsInt end = h_end[i];
-        for (HighsInt k = start; k < end; k++)
+        const BeersInt start = h_start[i];
+        const BeersInt end = h_end[i];
+        for (BeersInt k = start; k < end; k++)
           rhs_array[h_index[k]] -= pivot_multiplier * h_value[k];
       } else
         rhs_array[pivotRow] = 0;
@@ -156,53 +156,53 @@ static void solveHyper(const HighsInt h_size, const HighsInt* h_lookup,
   }
 }
 
-void HFactor::setup(const HighsSparseMatrix& a_matrix,
-                    std::vector<HighsInt>& basic_index,
+void HFactor::setup(const BeersSparseMatrix& a_matrix,
+                    std::vector<BeersInt>& basic_index,
                     const double pivot_threshold, const double pivot_tolerance,
-                    const HighsInt highs_debug_level,
-                    const HighsLogOptions* log_options) {
-  HighsInt basic_index_size = basic_index.size();
+                    const BeersInt beers_debug_level,
+                    const BeersLogOptions* log_options) {
+  BeersInt basic_index_size = basic_index.size();
   // Nothing to do if basic index has no entries, and mustn't try to
   // pass the pointer to entry 0 of a vector of size 0.
   if (basic_index_size <= 0) return;
   this->setupGeneral(&a_matrix, basic_index_size, basic_index.data(),
-                     pivot_threshold, pivot_tolerance, highs_debug_level,
+                     pivot_threshold, pivot_tolerance, beers_debug_level,
                      log_options);
   return;
 }
 
-void HFactor::setupGeneral(const HighsSparseMatrix* a_matrix,
-                           HighsInt num_basic, HighsInt* basic_index,
+void HFactor::setupGeneral(const BeersSparseMatrix* a_matrix,
+                           BeersInt num_basic, BeersInt* basic_index,
                            const double pivot_threshold,
                            const double pivot_tolerance,
-                           const HighsInt highs_debug_level,
-                           const HighsLogOptions* log_options) {
+                           const BeersInt beers_debug_level,
+                           const BeersLogOptions* log_options) {
   this->setupGeneral(a_matrix->num_col_, a_matrix->num_row_, num_basic,
                      a_matrix->start_.data(), a_matrix->index_.data(),
                      a_matrix->value_.data(), basic_index, pivot_threshold,
-                     pivot_tolerance, highs_debug_level, log_options, true,
+                     pivot_tolerance, beers_debug_level, log_options, true,
                      kUpdateMethodFt);
 }
 
 void HFactor::setup(
-    const HighsInt num_col_, const HighsInt num_row_, const HighsInt* a_start_,
-    const HighsInt* a_index_, const double* a_value_, HighsInt* basic_index_,
+    const BeersInt num_col_, const BeersInt num_row_, const BeersInt* a_start_,
+    const BeersInt* a_index_, const double* a_value_, BeersInt* basic_index_,
     const double pivot_threshold_, const double pivot_tolerance_,
-    const HighsInt highs_debug_level_, const HighsLogOptions* log_options_,
-    const bool use_original_HFactor_logic_, const HighsInt update_method_) {
+    const BeersInt beers_debug_level_, const BeersLogOptions* log_options_,
+    const bool use_original_HFactor_logic_, const BeersInt update_method_) {
   setupGeneral(num_col_, num_row_, num_row_, a_start_, a_index_, a_value_,
                basic_index_, pivot_threshold_, pivot_tolerance_,
-               highs_debug_level_, log_options_, use_original_HFactor_logic_,
+               beers_debug_level_, log_options_, use_original_HFactor_logic_,
                update_method_);
 }
 
 void HFactor::setupGeneral(
-    const HighsInt num_col_, const HighsInt num_row_, HighsInt num_basic_,
-    const HighsInt* a_start_, const HighsInt* a_index_, const double* a_value_,
-    HighsInt* basic_index_, const double pivot_threshold_,
-    const double pivot_tolerance_, const HighsInt highs_debug_level_,
-    const HighsLogOptions* log_options_, const bool use_original_HFactor_logic_,
-    const HighsInt update_method_) {
+    const BeersInt num_col_, const BeersInt num_row_, BeersInt num_basic_,
+    const BeersInt* a_start_, const BeersInt* a_index_, const double* a_value_,
+    BeersInt* basic_index_, const double pivot_threshold_,
+    const double pivot_tolerance_, const BeersInt beers_debug_level_,
+    const BeersLogOptions* log_options_, const bool use_original_HFactor_logic_,
+    const BeersInt update_method_) {
   // Copy Problem size and (pointer to) coefficient matrix
   num_row = num_row_;
   num_col = num_col_;
@@ -217,9 +217,9 @@ void HFactor::setupGeneral(
       max(kMinPivotThreshold, min(pivot_threshold_, kMaxPivotThreshold));
   pivot_tolerance =
       max(kMinPivotTolerance, min(pivot_tolerance_, kMaxPivotTolerance));
-  highs_debug_level = highs_debug_level_;
-  time_limit_ = kHighsInf;
-  work_limit_ = kHighsInf;
+  beers_debug_level = beers_debug_level_;
+  time_limit_ = kBeersInf;
+  work_limit_ = kBeersInf;
   log_data = decltype(log_data)(new LogData());
   log_options.output_flag = &log_data->output_flag;
   log_options.log_to_console = &log_data->log_to_console;
@@ -248,9 +248,9 @@ void HFactor::setupGeneral(
   basis_matrix_limit_size = 0;
 
   iwork.assign(num_row + 1, 0);
-  for (HighsInt i = 0; i < num_col; i++) iwork[a_start[i + 1] - a_start[i]]++;
-  const HighsInt b_max_dim = max(num_row, num_basic);
-  for (HighsInt i = num_row, counted = 0; i >= 0 && counted < b_max_dim; i--)
+  for (BeersInt i = 0; i < num_col; i++) iwork[a_start[i + 1] - a_start[i]]++;
+  const BeersInt b_max_dim = max(num_row, num_basic);
+  for (BeersInt i = num_row, counted = 0; i >= 0 && counted < b_max_dim; i--)
     basis_matrix_limit_size += i * iwork[i], counted += iwork[i];
   basis_matrix_limit_size += b_max_dim;
 
@@ -261,11 +261,11 @@ void HFactor::setupGeneral(
   b_value.resize(basis_matrix_limit_size);
 
   // Allocate space for pivot records
-  const HighsInt permute_max_dim = max(num_row, num_basic);
+  const BeersInt permute_max_dim = max(num_row, num_basic);
   permute.resize(permute_max_dim);
 
   // Allocate space for Markowitz matrices
-  const HighsInt mc_dim = num_basic;
+  const BeersInt mc_dim = num_basic;
   mc_var.resize(mc_dim);
   mc_start.resize(mc_dim);
   mc_count_a.resize(mc_dim);
@@ -286,14 +286,14 @@ void HFactor::setupGeneral(
   mwz_column_array.assign(num_row, 0);
 
   // Allocate space for count-link-list
-  const HighsInt col_link_max_count = num_row;
-  const HighsInt col_link_dim = num_basic;
+  const BeersInt col_link_max_count = num_row;
+  const BeersInt col_link_dim = num_basic;
   col_link_first.assign(col_link_max_count + 1, -1);
   col_link_next.resize(col_link_dim);
   col_link_last.resize(col_link_dim);
 
-  const HighsInt row_link_max_count = num_basic;
-  const HighsInt row_link_dim = num_row;
+  const BeersInt row_link_max_count = num_basic;
+  const BeersInt row_link_dim = num_row;
   // Strictly not necessary, but nice if it's the right size
   row_link_first.resize(row_link_max_count + 1);
   row_link_first.assign(row_link_max_count + 1, -1);
@@ -340,7 +340,7 @@ void HFactor::setupGeneral(
   rhs_.count = -1;
 }
 
-void HFactor::setupMatrix(const HighsInt* a_start_, const HighsInt* a_index_,
+void HFactor::setupMatrix(const BeersInt* a_start_, const BeersInt* a_index_,
                           const double* a_value_) {
   a_start = a_start_;
   a_index = a_index_;
@@ -348,16 +348,16 @@ void HFactor::setupMatrix(const HighsInt* a_start_, const HighsInt* a_index_,
   this->a_matrix_valid = true;
 }
 
-void HFactor::setupMatrix(const HighsSparseMatrix* a_matrix) {
+void HFactor::setupMatrix(const BeersSparseMatrix* a_matrix) {
   setupMatrix(a_matrix->start_.data(), a_matrix->index_.data(),
               a_matrix->value_.data());
 }
 
-HighsInt HFactor::build() {
+BeersInt HFactor::build() {
   // Set up a timer to prevent build running longer than time_limit_,
-  // which is kHighsInf by default, and only set to a finite value in
+  // which is kBeersInf by default, and only set to a finite value in
   // HPresolve::removeDependentEquations, as is work_limit_
-  HighsTimer build_timer;
+  BeersTimer build_timer;
   build_timer_ = &build_timer;
   build_timer.start();
   build_kernel_work = 0;
@@ -368,7 +368,7 @@ HighsInt HFactor::build() {
   build_synthetic_tick = 0;
   // Build the L, U factor
   buildSimple();
-  const HighsInt build_kernel_return = buildKernel();
+  const BeersInt build_kernel_return = buildKernel();
   //
   // build_kernel_return of kBuildKernelReturnTimeout (<0) indicates
   // that time limit has been reached, otherwise it's the rank
@@ -382,8 +382,8 @@ HighsInt HFactor::build() {
   const bool incomplete_basis = num_basic < num_row;
   if (rank_deficiency || incomplete_basis) {
     if (num_basic == num_row)
-      highsLogDev(log_options, HighsLogType::kWarning,
-                  "Rank deficiency of %" HIGHSINT_FORMAT
+      beersLogDev(log_options, BeersLogType::kWarning,
+                  "Rank deficiency of %" BEERSINT_FORMAT
                   " identified in basis matrix\n",
                   rank_deficiency);
     // Singular matrix B: reorder the basic variables so that the
@@ -395,7 +395,7 @@ HighsInt HFactor::build() {
   if (incomplete_basis) {
     // Completing the factorization is not relevant if the basis
     // matrix is incomplete, so return
-    const HighsInt basic_index_rank_deficiency =
+    const BeersInt basic_index_rank_deficiency =
         rank_deficiency - (num_row - num_basic);
     return basic_index_rank_deficiency;
   }
@@ -406,7 +406,7 @@ HighsInt HFactor::build() {
   invert_num_el = l_start[num_row] + u_last_p[num_row - 1] + num_row;
 
   kernel_dim -= rank_deficiency;
-  debugLogRankDeficiency(highs_debug_level, log_options, rank_deficiency,
+  debugLogRankDeficiency(beers_debug_level, log_options, rank_deficiency,
                          basis_matrix_num_el, invert_num_el, kernel_dim,
                          kernel_num_el, nwork);
   return rank_deficiency;
@@ -452,7 +452,7 @@ void HFactor::btranCall(std::vector<double>& vector) {
   vector = std::move(this->rhs_.array);
 }
 
-void HFactor::update(HVector* aq, HVector* ep, HighsInt* iRow, HighsInt* hint) {
+void HFactor::update(HVector* aq, HVector* ep, BeersInt* iRow, BeersInt* hint) {
   // Special case
   if (aq->next) {
     updateCFT(aq, ep, iRow);
@@ -473,13 +473,13 @@ bool HFactor::setPivotThreshold(const double new_pivot_threshold) {
 }
 
 void HFactor::setTimeLimit(const double time_limit) {
-  this->time_limit_ = kHighsInf;
+  this->time_limit_ = kBeersInf;
   if (time_limit < 0) return;
   this->time_limit_ = time_limit;
 }
 
 void HFactor::setWorkLimit(const double work_limit) {
-  this->work_limit_ = kHighsInf;
+  this->work_limit_ = kBeersInf;
   if (work_limit < 0) return;
   this->work_limit_ = work_limit;
 }
@@ -504,11 +504,11 @@ void HFactor::buildSimple() {
    */
   luClear();
 
-  const HighsInt progress_frequency = 100000;
+  const BeersInt progress_frequency = 100000;
 
   // Set all values of permute to -1 so that unpermuted (rank
   // deficient) columns can be identified
-  const HighsInt permute_dim = num_basic;
+  const BeersInt permute_dim = num_basic;
   // Strictly not necessary, but nice if it's the right size
   permute.resize(permute_dim);
   permute.assign(permute_dim, -1);
@@ -516,20 +516,20 @@ void HFactor::buildSimple() {
   /**
    * 1. Prepare basis matrix and deal with unit columns
    */
-  HighsInt BcountX = 0;
+  BeersInt BcountX = 0;
   fill_n(mr_count_before.data(), num_row, 0);
   nwork = 0;
   // Compile a vector iwork of the indices within basic_index of the
   // its nwork non-unit structural columns: they will be formed into
   // the B matrix as the kernel
-  const HighsInt iwork_dim = num_basic;
+  const BeersInt iwork_dim = num_basic;
   // Strictly not necessary, but nice if it's the right size
   iwork.resize(iwork_dim + 1, 0);
   iwork.assign(iwork_dim + 1, 0);
-  for (HighsInt iCol = 0; iCol < num_basic; iCol++) {
+  for (BeersInt iCol = 0; iCol < num_basic; iCol++) {
 
-    HighsInt iMat = basic_index[iCol];
-    HighsInt iRow = -1;
+    BeersInt iMat = basic_index[iCol];
+    BeersInt iRow = -1;
     // Look for unit columns as pivots. If there is already a pivot
     // corresponding to the nonzero in a unit column - evidenced by
     // mr_count_before[iRow] being negative - then, obviously, it
@@ -542,7 +542,7 @@ void HFactor::buildSimple() {
       // 1.1 Logical column
       //
       // Check for double pivot
-      HighsInt lc_iRow = iMat - num_col;
+      BeersInt lc_iRow = iMat - num_col;
       if (mr_count_before[lc_iRow] >= 0) {
         iRow = lc_iRow;
       } else {
@@ -553,8 +553,8 @@ void HFactor::buildSimple() {
       }
     } else {
       // 1.2 Structural column
-      HighsInt start = a_start[iMat];
-      HighsInt count = a_start[iMat + 1] - start;
+      BeersInt start = a_start[iMat];
+      BeersInt count = a_start[iMat + 1] - start;
       // If this column and all subsequent columns are zero (so count
       // is 0) then a_index[start] and a_value[start] are unassigned,
       // so determine a unit column in two stages
@@ -572,9 +572,9 @@ void HFactor::buildSimple() {
         // column non-unit.
         iRow = a_index[start];
       } else {
-        for (HighsInt k = start; k < start + count; k++) {
+        for (BeersInt k = start; k < start + count; k++) {
           mr_count_before[a_index[k]]++;
-          assert(BcountX < (HighsInt)b_index.size());
+          assert(BcountX < (BeersInt)b_index.size());
           b_index[BcountX] = a_index[k];
           b_value[BcountX++] = a_value[k];
         }
@@ -614,20 +614,20 @@ void HFactor::buildSimple() {
   double t2_store_u = u_index.size();
   double t2_store_p = nwork;
   while (nwork > 0) {
-    HighsInt nworkLast = nwork;
+    BeersInt nworkLast = nwork;
     nwork = 0;
-    for (HighsInt i = 0; i < nworkLast; i++) {
-      const HighsInt iCol = iwork[i];
-      const HighsInt start = b_start[iCol];
-      const HighsInt end = b_start[iCol + 1];
-      HighsInt pivot_k = -1;
-      HighsInt found_row_singleton = 0;
-      HighsInt count = 0;
+    for (BeersInt i = 0; i < nworkLast; i++) {
+      const BeersInt iCol = iwork[i];
+      const BeersInt start = b_start[iCol];
+      const BeersInt end = b_start[iCol + 1];
+      BeersInt pivot_k = -1;
+      BeersInt found_row_singleton = 0;
+      BeersInt count = 0;
 
       // 2.1 Search for singleton
       t2_search += end - start;
-      for (HighsInt k = start; k < end; k++) {
-        const HighsInt iRow = b_index[k];
+      for (BeersInt k = start; k < end; k++) {
+        const BeersInt iRow = b_index[k];
         if (mr_count_before[iRow] == 1) {
           pivot_k = k;
           found_row_singleton = 1;
@@ -642,11 +642,11 @@ void HFactor::buildSimple() {
       if (found_row_singleton) {
         // 2.2 Deal with row singleton
         const double pivot_multiplier = 1 / b_value[pivot_k];
-        for (HighsInt section = 0; section < 2; section++) {
-          HighsInt p0 = section == 0 ? start : pivot_k + 1;
-          HighsInt p1 = section == 0 ? pivot_k : end;
-          for (HighsInt k = p0; k < p1; k++) {
-            HighsInt iRow = b_index[k];
+        for (BeersInt section = 0; section < 2; section++) {
+          BeersInt p0 = section == 0 ? start : pivot_k + 1;
+          BeersInt p1 = section == 0 ? pivot_k : end;
+          for (BeersInt k = p0; k < p1; k++) {
+            BeersInt iRow = b_index[k];
             if (mr_count_before[iRow] > 0) {
               l_index.push_back(iRow);
               l_value.push_back(b_value[k] * pivot_multiplier);
@@ -657,7 +657,7 @@ void HFactor::buildSimple() {
             mr_count_before[iRow]--;
           }
         }
-        HighsInt iRow = b_index[pivot_k];
+        BeersInt iRow = b_index[pivot_k];
         mr_count_before[iRow] = 0;
         permute[iCol] = iRow;
         l_start.push_back(l_index.size());
@@ -668,16 +668,16 @@ void HFactor::buildSimple() {
         assert(b_var[iCol] == basic_index[iCol]);
       } else if (count == 1) {
         // 2.3 Deal with column singleton
-        for (HighsInt k = start; k < pivot_k; k++) {
+        for (BeersInt k = start; k < pivot_k; k++) {
           u_index.push_back(b_index[k]);
           u_value.push_back(b_value[k]);
         }
-        for (HighsInt k = pivot_k + 1; k < end; k++) {
+        for (BeersInt k = pivot_k + 1; k < end; k++) {
           u_index.push_back(b_index[k]);
           u_value.push_back(b_value[k]);
         }
 
-        HighsInt iRow = b_index[pivot_k];
+        BeersInt iRow = b_index[pivot_k];
         mr_count_before[iRow] = 0;
         permute[iCol] = iRow;
         l_start.push_back(l_index.size());
@@ -707,11 +707,11 @@ void HFactor::buildSimple() {
   // 3.1 Prepare row links, row matrix spaces
   row_link_first.assign(num_basic + 1, -1);
   mr_count.assign(num_row, 0);
-  HighsInt mr_countX = 0;
+  BeersInt mr_countX = 0;
   // Determine the number of entries in the kernel
   kernel_num_el = 0;
-  for (HighsInt iRow = 0; iRow < num_row; iRow++) {
-    HighsInt count = mr_count_before[iRow];
+  for (BeersInt iRow = 0; iRow < num_row; iRow++) {
+    BeersInt count = mr_count_before[iRow];
     if (count > 0) {
       mr_start[iRow] = mr_countX;
       mr_space[iRow] = count * 2;
@@ -724,22 +724,22 @@ void HFactor::buildSimple() {
 
   // 3.2 Prepare column links, kernel matrix
   col_link_first.assign(num_row + 1, -1);
-  const HighsInt mc_dim = num_basic;
+  const BeersInt mc_dim = num_basic;
   mc_index.clear();
   mc_value.clear();
   mc_count_a.assign(mc_dim, 0);
   mc_count_n.assign(mc_dim, 0);
-  HighsInt MCcountX = 0;
-  for (HighsInt i = 0; i < nwork; i++) {
-    HighsInt iCol = iwork[i];
+  BeersInt MCcountX = 0;
+  for (BeersInt i = 0; i < nwork; i++) {
+    BeersInt iCol = iwork[i];
     mc_var[iCol] = b_var[iCol];
     mc_start[iCol] = MCcountX;
     mc_space[iCol] = (b_start[iCol + 1] - b_start[iCol]) * 2;
     MCcountX += mc_space[iCol];
     mc_index.resize(MCcountX);
     mc_value.resize(MCcountX);
-    for (HighsInt k = b_start[iCol]; k < b_start[iCol + 1]; k++) {
-      const HighsInt iRow = b_index[k];
+    for (BeersInt k = b_start[iCol]; k < b_start[iCol + 1]; k++) {
+      const BeersInt iRow = b_index[k];
       const double value = b_value[k];
       if (mr_count_before[iRow] > 0) {
         colInsert(iCol, iRow, value);
@@ -756,31 +756,31 @@ void HFactor::buildSimple() {
   kernel_dim = nwork;
 }
 
-HighsInt HFactor::buildKernel() {
+BeersInt HFactor::buildKernel() {
   // Deal with the kernel part by 'n-work' pivoting
 
   double fake_search = 0;
   double fake_fill = 0;
   double fake_eliminate = 0;
 
-  const HighsInt progress_frequency = 10000;
+  const BeersInt progress_frequency = 10000;
   // The work limit stops the kernel once the matrix entries it has
   // visited, including the scans of rows and columns for an entry to
   // delete, exceed the limit, whatever the machine and its load; the
   // time limit stops it at that wall-clock time. Both are checked
   // between pivots: a pivot's elimination is not interrupted, so either
   // limit can be overshot by one pivot
-  const bool check_for_work = this->work_limit_ < kHighsInf;
-  const bool check_for_timeout = this->time_limit_ < kHighsInf;
+  const bool check_for_work = this->work_limit_ < kBeersInf;
+  const bool check_for_timeout = this->time_limit_ < kBeersInf;
   // Read the clock every 100 pivots, and sooner once a million entries
   // have been visited since the last read, since dense pivots are slow
-  const HighsInt timer_frequency = 100;
+  const BeersInt timer_frequency = 100;
   const int64_t timer_work_interval = 1000000;
   int64_t kernel_work = 0;
   int64_t timer_work = 0;
-  HighsInt search_k = 0;
+  BeersInt search_k = 0;
 
-  const HighsInt check_nwork = -11;
+  const BeersInt check_nwork = -11;
   while (nwork-- > 0) {
     //    printf("\nnwork = %d\n", (int)nwork);
     if (nwork == check_nwork) {
@@ -805,11 +805,11 @@ HighsInt HFactor::buildKernel() {
     /**
      * 1. Search for the pivot
      */
-    HighsInt jColPivot = -1;
-    HighsInt iRowPivot = -1;
+    BeersInt jColPivot = -1;
+    BeersInt iRowPivot = -1;
     // 1.1. Setup search merits
-    HighsInt searchLimit = min(nwork, HighsInt{8});
-    HighsInt searchCount = 0;
+    BeersInt searchLimit = min(nwork, BeersInt{8});
+    BeersInt searchCount = 0;
 
     double merit_limit = 1.0 * num_basic * num_row;
     double merit_pivot = merit_limit;
@@ -838,20 +838,20 @@ HighsInt HFactor::buildKernel() {
     //
     // Row count can be more than the number of rows if num_basic >
     // num_row
-    const HighsInt max_count = max(num_row, num_basic);
-    for (HighsInt count = 2; !foundPivot && count <= max_count; count++) {
+    const BeersInt max_count = max(num_row, num_basic);
+    for (BeersInt count = 2; !foundPivot && count <= max_count; count++) {
       // Column count cannot exceed the number of rows
       if (count <= num_row) {
         // 1.3.1 Search for columns
-        for (HighsInt j = col_link_first[count]; j != -1;
+        for (BeersInt j = col_link_first[count]; j != -1;
              j = col_link_next[j]) {
           double min_pivot = mc_min_pivot[j];
-          HighsInt start = mc_start[j];
-          HighsInt end = start + mc_count_a[j];
-          for (HighsInt k = start; k < end; k++) {
+          BeersInt start = mc_start[j];
+          BeersInt end = start + mc_count_a[j];
+          for (BeersInt k = start; k < end; k++) {
             if (fabs(mc_value[k]) >= min_pivot) {
-              HighsInt i = mc_index[k];
-              HighsInt row_count = mr_count[i];
+              BeersInt i = mc_index[k];
+              BeersInt row_count = mr_count[i];
               double merit_local = 1.0 * (count - 1) * (row_count - 1);
               if (merit_pivot > merit_local) {
 #ifndef NDEBUG
@@ -877,16 +877,16 @@ HighsInt HFactor::buildKernel() {
       // Row count cannot exceed the number of basic variables
       if (count <= num_basic) {
         // 1.3.2 Search for rows
-        for (HighsInt i = row_link_first[count]; i != -1;
+        for (BeersInt i = row_link_first[count]; i != -1;
              i = row_link_next[i]) {
-          HighsInt start = mr_start[i];
-          HighsInt end = start + mr_count[i];
-          for (HighsInt k = start; k < end; k++) {
-            HighsInt j = mr_index[k];
-            HighsInt column_count = mc_count_a[j];
+          BeersInt start = mr_start[i];
+          BeersInt end = start + mr_count[i];
+          for (BeersInt k = start; k < end; k++) {
+            BeersInt j = mr_index[k];
+            BeersInt column_count = mc_count_a[j];
             double merit_local = 1.0 * (count - 1) * (column_count - 1);
             if (merit_local < merit_pivot) {
-              HighsInt ifind = mc_start[j];
+              BeersInt ifind = mc_start[j];
               while (mc_index[ifind] != i) ifind++;
               kernel_work += ifind - mc_start[j];
               if (fabs(mc_value[ifind]) >= mc_min_pivot[j]) {
@@ -918,7 +918,7 @@ HighsInt HFactor::buildKernel() {
       assert(!foundPivot);
       rank_deficiency = nwork + 1;
       build_kernel_work = double(kernel_work);
-      highsLogDev(log_options, HighsLogType::kWarning,
+      beersLogDev(log_options, BeersLogType::kWarning,
                   "Factorization identifies rank deficiency of %d\n",
                   (int)rank_deficiency);
       return rank_deficiency;
@@ -928,8 +928,8 @@ HighsInt HFactor::buildKernel() {
      * 2. Elimination other elements by the pivot
      */
 #ifndef NDEBUG
-    const HighsInt original_pivotal_row_count = mr_count[iRowPivot];
-    const HighsInt original_pivotal_col_count = mc_count_a[jColPivot];
+    const BeersInt original_pivotal_row_count = mr_count[iRowPivot];
+    const BeersInt original_pivotal_col_count = mc_count_a[jColPivot];
 #endif
     // 2.1. Delete the pivot
     //
@@ -948,7 +948,7 @@ HighsInt HFactor::buildKernel() {
     if (!singleton_pivot)
       assert(candidate_pivot_value == fabs(pivot_multiplier));
     if (fabs(pivot_multiplier) < pivot_tolerance) {
-      highsLogDev(log_options, HighsLogType::kWarning,
+      beersLogDev(log_options, BeersLogType::kWarning,
                   "Defer singular pivot = %11.4g\n", pivot_multiplier);
       // Matrix is singular, but defer return since other valid pivots
       // may exist.
@@ -979,11 +979,11 @@ HighsInt HFactor::buildKernel() {
     assert(mc_var[jColPivot] == basic_index[jColPivot]);
 
     // 2.2. Store active pivot column to L
-    HighsInt start_A = mc_start[jColPivot];
-    HighsInt end_A = start_A + mc_count_a[jColPivot];
-    HighsInt mwz_column_count = 0;
-    for (HighsInt k = start_A; k < end_A; k++) {
-      const HighsInt iRow = mc_index[k];
+    BeersInt start_A = mc_start[jColPivot];
+    BeersInt end_A = start_A + mc_count_a[jColPivot];
+    BeersInt mwz_column_count = 0;
+    for (BeersInt k = start_A; k < end_A; k++) {
+      const BeersInt iRow = mc_index[k];
       const double value = mc_value[k] / pivot_multiplier;
       mwz_column_index[mwz_column_count++] = iRow;
       mwz_column_array[iRow] = value;
@@ -997,9 +997,9 @@ HighsInt HFactor::buildKernel() {
     fake_fill += 2 * mc_count_a[jColPivot];
 
     // 2.3. Store non active pivot column to U
-    HighsInt end_N = start_A + mc_space[jColPivot];
-    HighsInt start_N = end_N - mc_count_n[jColPivot];
-    for (HighsInt i = start_N; i < end_N; i++) {
+    BeersInt end_N = start_A + mc_space[jColPivot];
+    BeersInt start_N = end_N - mc_count_n[jColPivot];
+    for (BeersInt i = start_N; i < end_N; i++) {
       u_index.push_back(mc_index[i]);
       u_value.push_back(mc_value[i]);
     }
@@ -1011,28 +1011,28 @@ HighsInt HFactor::buildKernel() {
     kernel_work += 3 * (end_A - start_A) + (end_N - start_N);
 
     // 2.4. Loop over pivot row to eliminate other column
-    const HighsInt row_start = mr_start[iRowPivot];
-    const HighsInt row_end = row_start + mr_count[iRowPivot];
-    for (HighsInt row_k = row_start; row_k < row_end; row_k++) {
+    const BeersInt row_start = mr_start[iRowPivot];
+    const BeersInt row_end = row_start + mr_count[iRowPivot];
+    for (BeersInt row_k = row_start; row_k < row_end; row_k++) {
       // 2.4.1. My pointer
-      HighsInt iCol = mr_index[row_k];
-      const HighsInt my_count = mc_count_a[iCol];
-      const HighsInt my_start = mc_start[iCol];
-      const HighsInt my_end = my_start + my_count - 1;
+      BeersInt iCol = mr_index[row_k];
+      const BeersInt my_count = mc_count_a[iCol];
+      const BeersInt my_start = mc_start[iCol];
+      const BeersInt my_end = my_start + my_count - 1;
       double my_pivot = colDelete(iCol, iRowPivot, kernel_work);
       colStoreN(iCol, iRowPivot, my_pivot);
 
       // 2.4.2. Elimination on the overlapping part
-      HighsInt nFillin = mwz_column_count;
-      HighsInt nCancel = 0;
-      for (HighsInt my_k = my_start; my_k < my_end; my_k++) {
-        HighsInt iRow = mc_index[my_k];
+      BeersInt nFillin = mwz_column_count;
+      BeersInt nCancel = 0;
+      for (BeersInt my_k = my_start; my_k < my_end; my_k++) {
+        BeersInt iRow = mc_index[my_k];
         double value = mc_value[my_k];
         if (mwz_column_mark[iRow]) {
           mwz_column_mark[iRow] = 0;
           nFillin--;
           value -= my_pivot * mwz_column_array[iRow];
-          if (fabs(value) < kHighsTiny) {
+          if (fabs(value) < kBeersTiny) {
             value = 0;
             nCancel++;
           }
@@ -1049,8 +1049,8 @@ HighsInt HFactor::buildKernel() {
 
       // 2.4.3. Remove cancellation gaps
       if (nCancel > 0) {
-        HighsInt new_end = my_start;
-        for (HighsInt my_k = my_start; my_k < my_end; my_k++) {
+        BeersInt new_end = my_start;
+        for (BeersInt my_k = my_start; my_k < my_end; my_k++) {
           if (mc_value[my_k] != 0) {
             mc_index[new_end] = mc_index[my_k];
             mc_value[new_end++] = mc_value[my_k];
@@ -1066,13 +1066,13 @@ HighsInt HFactor::buildKernel() {
         // 2.4.4.1 Check column size
         if (mc_count_a[iCol] + mc_count_n[iCol] + nFillin > mc_space[iCol]) {
           // p1&2=active, p3&4=non active, p5=new p1, p7=new p3
-          HighsInt p1 = mc_start[iCol];
-          HighsInt p2 = p1 + mc_count_a[iCol];
-          HighsInt p3 = p1 + mc_space[iCol] - mc_count_n[iCol];
-          HighsInt p4 = p1 + mc_space[iCol];
+          BeersInt p1 = mc_start[iCol];
+          BeersInt p2 = p1 + mc_count_a[iCol];
+          BeersInt p3 = p1 + mc_space[iCol] - mc_count_n[iCol];
+          BeersInt p4 = p1 + mc_space[iCol];
           mc_space[iCol] += max(mc_space[iCol], nFillin);
-          HighsInt p5 = mc_start[iCol] = mc_index.size();
-          HighsInt p7 = p5 + mc_space[iCol] - mc_count_n[iCol];
+          BeersInt p5 = mc_start[iCol] = mc_index.size();
+          BeersInt p7 = p5 + mc_space[iCol] - mc_count_n[iCol];
           mc_index.resize(p5 + mc_space[iCol]);
           mc_value.resize(p5 + mc_space[iCol]);
           copy(&mc_index[p1], &mc_index[p2], &mc_index[p5]);
@@ -1082,21 +1082,21 @@ HighsInt HFactor::buildKernel() {
         }
 
         // 2.4.4.2 Fill into column copy
-        for (HighsInt i = 0; i < mwz_column_count; i++) {
-          HighsInt iRow = mwz_column_index[i];
+        for (BeersInt i = 0; i < mwz_column_count; i++) {
+          BeersInt iRow = mwz_column_index[i];
           if (mwz_column_mark[iRow])
             colInsert(iCol, iRow, -my_pivot * mwz_column_array[iRow]);
         }
 
         // 2.4.4.3 Fill into the row copy
-        for (HighsInt i = 0; i < mwz_column_count; i++) {
-          HighsInt iRow = mwz_column_index[i];
+        for (BeersInt i = 0; i < mwz_column_count; i++) {
+          BeersInt iRow = mwz_column_index[i];
           if (mwz_column_mark[iRow]) {
             // Expand row space
             if (mr_count[iRow] == mr_space[iRow]) {
-              HighsInt p1 = mr_start[iRow];
-              HighsInt p2 = p1 + mr_count[iRow];
-              HighsInt p3 = mr_start[iRow] = mr_index.size();
+              BeersInt p1 = mr_start[iRow];
+              BeersInt p2 = p1 + mr_count[iRow];
+              BeersInt p3 = mr_start[iRow] = mr_index.size();
               mr_space[iRow] *= 2;
               mr_index.resize(p3 + mr_space[iRow]);
               copy(&mr_index[p1], &mr_index[p2], &mr_index[p3]);
@@ -1107,7 +1107,7 @@ HighsInt HFactor::buildKernel() {
       }
 
       // 2.4.5. Reset pivot column mark
-      for (HighsInt i = 0; i < mwz_column_count; i++)
+      for (BeersInt i = 0; i < mwz_column_count; i++)
         mwz_column_mark[mwz_column_index[i]] = 1;
 
       // 2.4.6. Fix max value and link list
@@ -1120,12 +1120,12 @@ HighsInt HFactor::buildKernel() {
     }
 
     // 2.5. Clear pivot column buffer
-    for (HighsInt i = 0; i < mwz_column_count; i++)
+    for (BeersInt i = 0; i < mwz_column_count; i++)
       mwz_column_mark[mwz_column_index[i]] = 0;
 
     // 2.6. Correct row links for the remain active part
-    for (HighsInt i = start_A; i < end_A; i++) {
-      HighsInt iRow = mc_index[i];
+    for (BeersInt i = start_A; i < end_A; i++) {
+      BeersInt iRow = mc_index[i];
       if (mr_count_before[iRow] != mr_count[iRow]) {
         rlinkDel(iRow);
         rlinkAdd(iRow, mr_count[iRow]);
@@ -1140,7 +1140,7 @@ HighsInt HFactor::buildKernel() {
 }
 
 void HFactor::buildHandleRankDeficiency() {
-  debugReportRankDeficiency(0, highs_debug_level, log_options, num_row, permute,
+  debugReportRankDeficiency(0, beers_debug_level, log_options, num_row, permute,
                             iwork, basic_index, rank_deficiency,
                             row_with_no_pivot, col_with_no_pivot);
   // iwork can now be used as workspace: use it to accumulate the new
@@ -1161,7 +1161,7 @@ void HFactor::buildHandleRankDeficiency() {
   }
   row_with_no_pivot.resize(rank_deficiency);
   col_with_no_pivot.resize(rank_deficiency);
-  HighsInt lc_rank_deficiency = 0;
+  BeersInt lc_rank_deficiency = 0;
   if (num_basic < num_row) {
     // iwork still has to be used to indicate the rows with no pivots,
     // so resize it
@@ -1172,9 +1172,9 @@ void HFactor::buildHandleRankDeficiency() {
     iwork.resize(num_basic);
   }
   // ToDo: surely this is neater as iwork.assign(num_row, -1);
-  for (HighsInt i = 0; i < num_row; i++) iwork[i] = -1;
-  for (HighsInt i = 0; i < num_basic; i++) {
-    HighsInt perm_i = permute[i];
+  for (BeersInt i = 0; i < num_row; i++) iwork[i] = -1;
+  for (BeersInt i = 0; i < num_basic; i++) {
+    BeersInt perm_i = permute[i];
     if (perm_i >= 0) {
       iwork[perm_i] = basic_index[i];
     } else {
@@ -1185,14 +1185,14 @@ void HFactor::buildHandleRankDeficiency() {
     // Resize permute and complete iwork and col_with_no_pivot with
     // fictitious indices and entries of basic_index
     permute.resize(num_row);
-    for (HighsInt i = num_basic; i < num_row; i++) {
+    for (BeersInt i = num_basic; i < num_row; i++) {
       col_with_no_pivot[lc_rank_deficiency++] = i;
       permute[i] = -1;
     }
   }
   assert(lc_rank_deficiency == rank_deficiency);
   lc_rank_deficiency = 0;
-  for (HighsInt i = 0; i < num_row; i++) {
+  for (BeersInt i = 0; i < num_row; i++) {
     if (iwork[i] < 0) {
       // Record the rows with no pivots in row_with_no_pivot and indicate them
       // within iwork by storing the negation of one more than their
@@ -1206,23 +1206,23 @@ void HFactor::buildHandleRankDeficiency() {
     // Record fictitious rows with no pivots for the excess basic
     // variables so that permute will be constructed as a permutation
     // of all entries in basic_index
-    for (HighsInt i = num_row; i < num_basic; i++) {
+    for (BeersInt i = num_row; i < num_basic; i++) {
       row_with_no_pivot[lc_rank_deficiency] = i;
       iwork[i] = -(lc_rank_deficiency + 1);
       lc_rank_deficiency++;
     }
   }
   assert(lc_rank_deficiency == rank_deficiency);
-  debugReportRankDeficiency(1, highs_debug_level, log_options, num_row, permute,
+  debugReportRankDeficiency(1, beers_debug_level, log_options, num_row, permute,
                             iwork, basic_index, rank_deficiency,
                             row_with_no_pivot, col_with_no_pivot);
-  const HighsInt row_rank_deficiency =
-      rank_deficiency - max(num_basic - num_row, (HighsInt)0);
+  const BeersInt row_rank_deficiency =
+      rank_deficiency - max(num_basic - num_row, (BeersInt)0);
   // Complete the permutation using the indices of rows with no pivot,
   // the last max(num_basic-num_row, 0) of which will be fictitious
-  for (HighsInt k = 0; k < rank_deficiency; k++) {
-    HighsInt iRow = row_with_no_pivot[k];
-    HighsInt iCol = col_with_no_pivot[k];
+  for (BeersInt k = 0; k < rank_deficiency; k++) {
+    BeersInt iRow = row_with_no_pivot[k];
+    BeersInt iCol = col_with_no_pivot[k];
     assert(permute[iCol] == -1);
     permute[iCol] = iRow;
     if (k < row_rank_deficiency) {
@@ -1233,11 +1233,11 @@ void HFactor::buildHandleRankDeficiency() {
       u_start.push_back(u_index.size());
     }
   }
-  debugReportRankDeficiency(2, highs_debug_level, log_options, num_row, permute,
+  debugReportRankDeficiency(2, beers_debug_level, log_options, num_row, permute,
                             iwork, basic_index, rank_deficiency,
                             row_with_no_pivot, col_with_no_pivot);
   debugReportRankDeficientASM(
-      highs_debug_level, log_options, num_row, mc_start, mc_count_a, mc_index,
+      beers_debug_level, log_options, num_row, mc_start, mc_count_a, mc_index,
       mc_value, iwork, rank_deficiency, col_with_no_pivot, row_with_no_pivot);
 }
 
@@ -1245,16 +1245,16 @@ void HFactor::buildMarkSingC() {
   // Singular matrix B: reorder the basic variables so that the
   // singular columns are in the position corresponding to the
   // logical which replaces them
-  debugReportMarkSingC(0, highs_debug_level, log_options, num_row, iwork,
+  debugReportMarkSingC(0, beers_debug_level, log_options, num_row, iwork,
                        basic_index);
 
-  const HighsInt basic_index_rank_deficiency =
-      rank_deficiency - max(num_row - num_basic, (HighsInt)0);
+  const BeersInt basic_index_rank_deficiency =
+      rank_deficiency - max(num_row - num_basic, (BeersInt)0);
   var_with_no_pivot.resize(rank_deficiency);
-  for (HighsInt k = 0; k < rank_deficiency; k++) {
-    HighsInt ASMrow = row_with_no_pivot[k];
-    HighsInt ASMcol = col_with_no_pivot[k];
-    assert(ASMrow < (HighsInt)iwork.size());
+  for (BeersInt k = 0; k < rank_deficiency; k++) {
+    BeersInt ASMrow = row_with_no_pivot[k];
+    BeersInt ASMcol = col_with_no_pivot[k];
+    assert(ASMrow < (BeersInt)iwork.size());
     assert(-iwork[ASMrow] - 1 >= 0 && -iwork[ASMrow] - 1 < rank_deficiency);
     // Store negation of 1+ASMcol so that removing column 0 can be
     // identified!
@@ -1272,7 +1272,7 @@ void HFactor::buildMarkSingC() {
       var_with_no_pivot[k] = -1;
     }
   }
-  debugReportMarkSingC(1, highs_debug_level, log_options, num_row, iwork,
+  debugReportMarkSingC(1, beers_debug_level, log_options, num_row, iwork,
                        basic_index);
 }
 
@@ -1280,33 +1280,33 @@ void HFactor::buildFinish() {
   // Must only be called in the case where there are at least as many basic
   // variables as rows
   assert(num_basic >= num_row);
-  //  debugPivotValueAnalysis(highs_debug_level, log_options, num_row,
+  //  debugPivotValueAnalysis(beers_debug_level, log_options, num_row,
   //  u_pivot_value);
   // The look up table
-  for (HighsInt i = 0; i < num_row; i++) u_pivot_lookup[u_pivot_index[i]] = i;
+  for (BeersInt i = 0; i < num_row; i++) u_pivot_lookup[u_pivot_index[i]] = i;
   l_pivot_index = u_pivot_index;
   l_pivot_lookup = u_pivot_lookup;
 
   // LR space
-  HighsInt LcountX = l_index.size();
+  BeersInt LcountX = l_index.size();
   lr_index.resize(LcountX);
   lr_value.resize(LcountX);
 
   // LR pointer
   iwork.assign(num_row, 0);
-  for (HighsInt k = 0; k < LcountX; k++) iwork[l_pivot_lookup[l_index[k]]]++;
+  for (BeersInt k = 0; k < LcountX; k++) iwork[l_pivot_lookup[l_index[k]]]++;
 
   lr_start.assign(num_row + 1, 0);
-  for (HighsInt i = 1; i <= num_row; i++)
+  for (BeersInt i = 1; i <= num_row; i++)
     lr_start[i] = lr_start[i - 1] + iwork[i - 1];
 
   // LR elements
   iwork.assign(&lr_start[0], &lr_start[num_row]);
-  for (HighsInt i = 0; i < num_row; i++) {
-    const HighsInt index = l_pivot_index[i];
-    for (HighsInt k = l_start[i]; k < l_start[i + 1]; k++) {
-      HighsInt iRow = l_pivot_lookup[l_index[k]];
-      HighsInt i_put = iwork[iRow]++;
+  for (BeersInt i = 0; i < num_row; i++) {
+    const BeersInt index = l_pivot_index[i];
+    for (BeersInt k = l_start[i]; k < l_start[i + 1]; k++) {
+      BeersInt iRow = l_pivot_lookup[l_index[k]];
+      BeersInt i_put = iwork[iRow]++;
       lr_index[i_put] = index;
       lr_value[i_put] = l_value[k];
     }
@@ -1318,9 +1318,9 @@ void HFactor::buildFinish() {
   u_start.resize(num_row);
 
   // UR space
-  HighsInt u_countX = u_index.size();
-  HighsInt ur_stuff_size = update_method == kUpdateMethodFt ? 5 : 0;
-  HighsInt ur_count_size = u_countX + ur_stuff_size * num_row;
+  BeersInt u_countX = u_index.size();
+  BeersInt ur_stuff_size = update_method == kUpdateMethodFt ? 5 : 0;
+  BeersInt ur_count_size = u_countX + ur_stuff_size * num_row;
   ur_index.resize(ur_count_size);
   ur_value.resize(ur_count_size);
 
@@ -1330,9 +1330,9 @@ void HFactor::buildFinish() {
   ur_start.assign(num_row + 1, 0);
   ur_lastp.assign(num_row, 0);
   ur_space.assign(num_row, ur_stuff_size);
-  for (HighsInt k = 0; k < u_countX; k++)
+  for (BeersInt k = 0; k < u_countX; k++)
     ur_lastp[u_pivot_lookup[u_index[k]]]++;
-  for (HighsInt i = 1; i <= num_row; i++)
+  for (BeersInt i = 1; i <= num_row; i++)
     ur_start[i] = ur_start[i - 1] + ur_lastp[i - 1] + ur_stuff_size;
   ur_start.resize(num_row);
 
@@ -1340,11 +1340,11 @@ void HFactor::buildFinish() {
   //
   // NB ur_lastp initialised here!
   ur_lastp = ur_start;
-  for (HighsInt i = 0; i < num_row; i++) {
-    const HighsInt index = u_pivot_index[i];
-    for (HighsInt k = u_start[i]; k < u_last_p[i]; k++) {
-      HighsInt iRow = u_pivot_lookup[u_index[k]];
-      HighsInt i_put = ur_lastp[iRow]++;
+  for (BeersInt i = 0; i < num_row; i++) {
+    const BeersInt index = u_pivot_index[i];
+    for (BeersInt k = u_start[i]; k < u_last_p[i]; k++) {
+      BeersInt iRow = u_pivot_lookup[u_index[k]];
+      BeersInt i_put = ur_lastp[iRow]++;
       ur_index[i_put] = index;
       ur_value[i_put] = u_value[k];
     }
@@ -1366,25 +1366,25 @@ void HFactor::buildFinish() {
 
   // Finally, permute the basic variables
   iwork.assign(basic_index, basic_index + num_basic);
-  for (HighsInt i = 0; i < num_basic; i++) basic_index[permute[i]] = iwork[i];
+  for (BeersInt i = 0; i < num_basic; i++) basic_index[permute[i]] = iwork[i];
   // If there are more basic variables than rows, basic_index
   // should have been permuted so that its last num_basic-num_row
   // entries are logicals
-  for (HighsInt i = num_row; i < num_basic; i++)
+  for (BeersInt i = num_row; i < num_basic; i++)
     assert(basic_index[i] >= num_col);
   // Add cost of buildFinish to build_synthetic_tick
   build_synthetic_tick += num_row * 80 + (LcountX + u_countX) * 60;
 }
 
-void HFactor::zeroCol(const HighsInt jCol, const double pivot_multiplier,
+void HFactor::zeroCol(const BeersInt jCol, const double pivot_multiplier,
                       int64_t& work) {
-  const HighsInt a_count = mc_count_a[jCol];
-  const HighsInt a_start = mc_start[jCol];
-  const HighsInt a_end = a_start + a_count;
-  for (HighsInt iEl = a_start; iEl < a_end; iEl++) {
+  const BeersInt a_count = mc_count_a[jCol];
+  const BeersInt a_start = mc_start[jCol];
+  const BeersInt a_end = a_start + a_count;
+  for (BeersInt iEl = a_start; iEl < a_end; iEl++) {
     const double abs_value = std::abs(mc_value[iEl]);
-    const HighsInt iRow = mc_index[iEl];
-    const HighsInt original_row_count = mr_count[iRow];
+    const BeersInt iRow = mc_index[iEl];
+    const BeersInt original_row_count = mr_count[iRow];
     // Remove the column index from this row of the row-wise
     // matrix. Also decreases the row count
     rowDelete(jCol, iRow, work);
@@ -1421,23 +1421,23 @@ void HFactor::ftranL(HVector& rhs, const double expected_density) const {
                             expected_density > kHyperFtranL;
   if (sparse_solve) {
     // Alias to RHS
-    HighsInt* rhs_index = rhs.index.data();
+    BeersInt* rhs_index = rhs.index.data();
     double* rhs_array = rhs.array.data();
     // Alias to factor L
-    const HighsInt* l_start = this->l_start.data();
-    const HighsInt* l_index = this->l_index.data();
+    const BeersInt* l_start = this->l_start.data();
+    const BeersInt* l_index = this->l_index.data();
     const double* l_value = this->l_value.data();
     // Local accumulation of RHS count
-    HighsInt rhs_count = 0;
+    BeersInt rhs_count = 0;
     // Transform
-    for (HighsInt i = 0; i < num_row; i++) {
-      HighsInt pivotRow = l_pivot_index[i];
+    for (BeersInt i = 0; i < num_row; i++) {
+      BeersInt pivotRow = l_pivot_index[i];
       const double pivot_multiplier = rhs_array[pivotRow];
-      if (fabs(pivot_multiplier) > kHighsTiny) {
+      if (fabs(pivot_multiplier) > kBeersTiny) {
         rhs_index[rhs_count++] = pivotRow;
-        const HighsInt start = l_start[i];
-        const HighsInt end = l_start[i + 1];
-        for (HighsInt k = start; k < end; k++)
+        const BeersInt start = l_start[i];
+        const BeersInt end = l_start[i + 1];
+        for (BeersInt k = start; k < end; k++)
           rhs_array[l_index[k]] -= pivot_multiplier * l_value[k];
       } else
         rhs_array[pivotRow] = 0;
@@ -1446,7 +1446,7 @@ void HFactor::ftranL(HVector& rhs, const double expected_density) const {
     rhs.count = rhs_count;
   } else {
     // Hyper-sparse solve
-    const HighsInt* l_index = this->l_index.data();
+    const BeersInt* l_index = this->l_index.data();
     const double* l_value = this->l_value.data();
     solveHyper(num_row, l_pivot_lookup.data(), l_pivot_index.data(), 0,
                l_start.data(), &l_start[1], &l_index[0], &l_value[0], &rhs);
@@ -1461,24 +1461,24 @@ void HFactor::btranL(HVector& rhs, const double expected_density) const {
                             expected_density > kHyperBtranL;
   if (sparse_solve) {
     // Alias to RHS
-    HighsInt* rhs_index = rhs.index.data();
+    BeersInt* rhs_index = rhs.index.data();
     double* rhs_array = rhs.array.data();
     // Alias to factor L
-    const HighsInt* lr_start = this->lr_start.data();
-    const HighsInt* lr_index = this->lr_index.data();
+    const BeersInt* lr_start = this->lr_start.data();
+    const BeersInt* lr_index = this->lr_index.data();
     const double* lr_value = this->lr_value.data();
     // Local accumulation of RHS count
-    HighsInt rhs_count = 0;
+    BeersInt rhs_count = 0;
     // Transform
-    for (HighsInt i = num_row - 1; i >= 0; i--) {
-      HighsInt pivotRow = l_pivot_index[i];
+    for (BeersInt i = num_row - 1; i >= 0; i--) {
+      BeersInt pivotRow = l_pivot_index[i];
       const double pivot_multiplier = rhs_array[pivotRow];
-      if (fabs(pivot_multiplier) > kHighsTiny) {
+      if (fabs(pivot_multiplier) > kBeersTiny) {
         rhs_index[rhs_count++] = pivotRow;
         rhs_array[pivotRow] = pivot_multiplier;
-        const HighsInt start = lr_start[i];
-        const HighsInt end = lr_start[i + 1];
-        for (HighsInt k = start; k < end; k++)
+        const BeersInt start = lr_start[i];
+        const BeersInt end = lr_start[i + 1];
+        for (BeersInt k = start; k < end; k++)
           rhs_array[lr_index[k]] -= pivot_multiplier * lr_value[k];
       } else
         rhs_array[pivotRow] = 0;
@@ -1487,7 +1487,7 @@ void HFactor::btranL(HVector& rhs, const double expected_density) const {
     rhs.count = rhs_count;
   } else {
     // Hyper-sparse solve
-    const HighsInt* lr_index = this->lr_index.data();
+    const BeersInt* lr_index = this->lr_index.data();
     const double* lr_value = this->lr_value.data();
     solveHyper(num_row, l_pivot_lookup.data(), l_pivot_index.data(), 0,
                lr_start.data(), &lr_start[1], &lr_index[0], &lr_value[0], &rhs);
@@ -1526,33 +1526,33 @@ void HFactor::ftranU(HVector& rhs, const double expected_density) const {
     // Alias to non constant
     double rhs_synthetic_tick = 0;
     // Alias to RHS
-    HighsInt* rhs_index = rhs.index.data();
+    BeersInt* rhs_index = rhs.index.data();
     double* rhs_array = rhs.array.data();
     // Alias to factor U
-    const HighsInt* u_start = this->u_start.data();
-    const HighsInt* u_end = this->u_last_p.data();
-    const HighsInt* u_index = this->u_index.data();
+    const BeersInt* u_start = this->u_start.data();
+    const BeersInt* u_end = this->u_last_p.data();
+    const BeersInt* u_index = this->u_index.data();
     const double* u_value = this->u_value.data();
     // Local accumulation of RHS count
-    HighsInt rhs_count = 0;
+    BeersInt rhs_count = 0;
     // Transform
-    HighsInt u_pivot_count = u_pivot_index.size();
-    for (HighsInt i_logic = u_pivot_count - 1; i_logic >= 0; i_logic--) {
+    BeersInt u_pivot_count = u_pivot_index.size();
+    for (BeersInt i_logic = u_pivot_count - 1; i_logic >= 0; i_logic--) {
       // Skip void
       if (u_pivot_index[i_logic] == -1) continue;
       // Normal part
-      const HighsInt pivotRow = u_pivot_index[i_logic];
+      const BeersInt pivotRow = u_pivot_index[i_logic];
       double pivot_multiplier = rhs_array[pivotRow];
-      if (fabs(pivot_multiplier) > kHighsTiny) {
+      if (fabs(pivot_multiplier) > kBeersTiny) {
         pivot_multiplier /= u_pivot_value[i_logic];
         rhs_index[rhs_count++] = pivotRow;
         rhs_array[pivotRow] = pivot_multiplier;
-        const HighsInt start = u_start[i_logic];
-        const HighsInt end = u_end[i_logic];
+        const BeersInt start = u_start[i_logic];
+        const BeersInt end = u_end[i_logic];
         if (i_logic >= num_row) {
           rhs_synthetic_tick += (end - start);
         }
-        for (HighsInt k = start; k < end; k++)
+        for (BeersInt k = start; k < end; k++)
           rhs_array[u_index[k]] -= pivot_multiplier * u_value[k];
       } else
         rhs_array[pivotRow] = 0;
@@ -1569,7 +1569,7 @@ void HFactor::ftranU(HVector& rhs, const double expected_density) const {
           expected_density, current_density, final_density);
     }
   } else {
-    const HighsInt* u_index = this->u_index.data();
+    const BeersInt* u_index = this->u_index.data();
     const double* u_value = this->u_value.data();
     solveHyper(num_row, u_pivot_lookup.data(), u_pivot_index.data(),
                u_pivot_value.data(), u_start.data(), u_last_p.data(),
@@ -1600,32 +1600,32 @@ void HFactor::btranU(HVector& rhs, const double expected_density) const {
     double rhs_synthetic_tick = 0;
     // Alias to RHS
     double* rhs_array = rhs.array.data();
-    HighsInt* rhs_index = rhs.index.data();
+    BeersInt* rhs_index = rhs.index.data();
     // Alias to factor U
-    const HighsInt* ur_start = this->ur_start.data();
-    const HighsInt* ur_end = this->ur_lastp.data();
-    const HighsInt* ur_index = this->ur_index.data();
+    const BeersInt* ur_start = this->ur_start.data();
+    const BeersInt* ur_end = this->ur_lastp.data();
+    const BeersInt* ur_index = this->ur_index.data();
     const double* ur_value = this->ur_value.data();
     // Local accumulation of RHS count
-    HighsInt rhs_count = 0;
+    BeersInt rhs_count = 0;
     // Transform
-    HighsInt u_pivot_count = u_pivot_index.size();
-    for (HighsInt i_logic = 0; i_logic < u_pivot_count; i_logic++) {
+    BeersInt u_pivot_count = u_pivot_index.size();
+    for (BeersInt i_logic = 0; i_logic < u_pivot_count; i_logic++) {
       // Skip void
       if (u_pivot_index[i_logic] == -1) continue;
       // Normal part
-      const HighsInt pivotRow = u_pivot_index[i_logic];
+      const BeersInt pivotRow = u_pivot_index[i_logic];
       double pivot_multiplier = rhs_array[pivotRow];
-      if (fabs(pivot_multiplier) > kHighsTiny) {
+      if (fabs(pivot_multiplier) > kBeersTiny) {
         pivot_multiplier /= u_pivot_value[i_logic];
         rhs_index[rhs_count++] = pivotRow;
         rhs_array[pivotRow] = pivot_multiplier;
-        const HighsInt start = ur_start[i_logic];
-        const HighsInt end = ur_end[i_logic];
+        const BeersInt start = ur_start[i_logic];
+        const BeersInt end = ur_end[i_logic];
         if (i_logic >= num_row) {
           rhs_synthetic_tick += (end - start);
         }
-        for (HighsInt k = start; k < end; k++)
+        for (BeersInt k = start; k < end; k++)
           rhs_array[ur_index[k]] -= pivot_multiplier * ur_value[k];
       } else
         rhs_array[pivotRow] = 0;
@@ -1660,27 +1660,27 @@ void HFactor::btranU(HVector& rhs, const double expected_density) const {
 void HFactor::ftranFT(HVector& vector) const {
   // Alias to non constant
   assert(vector.count >= 0);
-  HighsInt rhs_count = vector.count;
-  HighsInt* rhs_index = vector.index.data();
+  BeersInt rhs_count = vector.count;
+  BeersInt* rhs_index = vector.index.data();
   double* rhs_array = vector.array.data();
   // Alias to PF buffer
-  const HighsInt pf_pivot_count = pf_pivot_index.size();
-  const HighsInt* pf_pivot_index = this->pf_pivot_index.data();
-  const HighsInt* pf_start = this->pf_start.data();
-  const HighsInt* pf_index = this->pf_index.data();
+  const BeersInt pf_pivot_count = pf_pivot_index.size();
+  const BeersInt* pf_pivot_index = this->pf_pivot_index.data();
+  const BeersInt* pf_start = this->pf_start.data();
+  const BeersInt* pf_index = this->pf_index.data();
   const double* pf_value = this->pf_value.data();
-  for (HighsInt i = 0; i < pf_pivot_count; i++) {
-    HighsInt iRow = pf_pivot_index[i];
+  for (BeersInt i = 0; i < pf_pivot_count; i++) {
+    BeersInt iRow = pf_pivot_index[i];
     double value0 = rhs_array[iRow];
     double value1 = value0;
-    const HighsInt start = pf_start[i];
-    const HighsInt end = pf_start[i + 1];
-    for (HighsInt k = start; k < end; k++)
+    const BeersInt start = pf_start[i];
+    const BeersInt end = pf_start[i + 1];
+    for (BeersInt k = start; k < end; k++)
       value1 -= rhs_array[pf_index[k]] * pf_value[k];
     // This would skip the situation where they are both zeros
     if (value0 || value1) {
       if (value0 == 0) rhs_index[rhs_count++] = iRow;
-      rhs_array[iRow] = (fabs(value1) < kHighsTiny) ? kHighsZero : value1;
+      rhs_array[iRow] = (fabs(value1) < kBeersTiny) ? kBeersZero : value1;
     }
   }
   // Save count back
@@ -1694,30 +1694,30 @@ void HFactor::ftranFT(HVector& vector) const {
 void HFactor::btranFT(HVector& vector) const {
   // Alias to non constant
   assert(vector.count >= 0);
-  HighsInt rhs_count = vector.count;
-  HighsInt* rhs_index = vector.index.data();
+  BeersInt rhs_count = vector.count;
+  BeersInt* rhs_index = vector.index.data();
   double* rhs_array = vector.array.data();
   // Alias to PF buffer
-  const HighsInt pf_pivot_count = pf_pivot_index.size();
-  const HighsInt* pf_pivot_index = this->pf_pivot_index.data();
-  const HighsInt* pf_start = this->pf_start.data();
-  const HighsInt* pf_index = this->pf_index.data();
+  const BeersInt pf_pivot_count = pf_pivot_index.size();
+  const BeersInt* pf_pivot_index = this->pf_pivot_index.data();
+  const BeersInt* pf_start = this->pf_start.data();
+  const BeersInt* pf_index = this->pf_index.data();
   const double* pf_value = this->pf_value.data();
   // Apply row ETA backward
   double rhs_synthetic_tick = 0;
-  for (HighsInt i = pf_pivot_count - 1; i >= 0; i--) {
-    HighsInt pivotRow = pf_pivot_index[i];
+  for (BeersInt i = pf_pivot_count - 1; i >= 0; i--) {
+    BeersInt pivotRow = pf_pivot_index[i];
     double pivot_multiplier = rhs_array[pivotRow];
     if (pivot_multiplier) {
-      const HighsInt start = pf_start[i];
-      const HighsInt end = pf_start[i + 1];
+      const BeersInt start = pf_start[i];
+      const BeersInt end = pf_start[i + 1];
       rhs_synthetic_tick += (end - start);
-      for (HighsInt k = start; k < end; k++) {
-        HighsInt iRow = pf_index[k];
+      for (BeersInt k = start; k < end; k++) {
+        BeersInt iRow = pf_index[k];
         double value0 = rhs_array[iRow];
         double value1 = value0 - pivot_multiplier * pf_value[k];
         if (value0 == 0) rhs_index[rhs_count++] = iRow;
-        rhs_array[iRow] = (fabs(value1) < kHighsTiny) ? kHighsZero : value1;
+        rhs_array[iRow] = (fabs(value1) < kBeersTiny) ? kBeersZero : value1;
       }
     }
   }
@@ -1728,31 +1728,31 @@ void HFactor::btranFT(HVector& vector) const {
 
 void HFactor::ftranPF(HVector& vector) const {
   // Alias to PF buffer
-  const HighsInt pf_pivot_count = pf_pivot_index.size();
-  const HighsInt* pf_pivot_index = this->pf_pivot_index.data();
+  const BeersInt pf_pivot_count = pf_pivot_index.size();
+  const BeersInt* pf_pivot_index = this->pf_pivot_index.data();
   const double* pf_pivot_value = this->pf_pivot_value.data();
-  const HighsInt* pf_start = this->pf_start.data();
-  const HighsInt* pf_index = this->pf_index.data();
+  const BeersInt* pf_start = this->pf_start.data();
+  const BeersInt* pf_index = this->pf_index.data();
   const double* pf_value = this->pf_value.data();
 
   // Alias to non constant
-  HighsInt rhs_count = vector.count;
-  HighsInt* rhs_index = vector.index.data();
+  BeersInt rhs_count = vector.count;
+  BeersInt* rhs_index = vector.index.data();
   double* rhs_array = vector.array.data();
 
   // Forwardly
-  for (HighsInt i = 0; i < pf_pivot_count; i++) {
-    HighsInt pivotRow = pf_pivot_index[i];
+  for (BeersInt i = 0; i < pf_pivot_count; i++) {
+    BeersInt pivotRow = pf_pivot_index[i];
     double pivot_multiplier = rhs_array[pivotRow];
-    if (fabs(pivot_multiplier) > kHighsTiny) {
+    if (fabs(pivot_multiplier) > kBeersTiny) {
       pivot_multiplier /= pf_pivot_value[i];
       rhs_array[pivotRow] = pivot_multiplier;
-      for (HighsInt k = pf_start[i]; k < pf_start[i + 1]; k++) {
-        const HighsInt index = pf_index[k];
+      for (BeersInt k = pf_start[i]; k < pf_start[i + 1]; k++) {
+        const BeersInt index = pf_index[k];
         const double value0 = rhs_array[index];
         const double value1 = value0 - pivot_multiplier * pf_value[k];
         if (value0 == 0) rhs_index[rhs_count++] = index;
-        rhs_array[index] = (fabs(value1) < kHighsTiny) ? kHighsZero : value1;
+        rhs_array[index] = (fabs(value1) < kBeersTiny) ? kBeersZero : value1;
       }
     }
   }
@@ -1763,29 +1763,29 @@ void HFactor::ftranPF(HVector& vector) const {
 
 void HFactor::btranPF(HVector& vector) const {
   // Alias to PF buffer
-  const HighsInt pf_pivot_count = pf_pivot_index.size();
-  const HighsInt* pf_pivot_index = this->pf_pivot_index.data();
+  const BeersInt pf_pivot_count = pf_pivot_index.size();
+  const BeersInt* pf_pivot_index = this->pf_pivot_index.data();
   const double* pf_pivot_value = this->pf_pivot_value.data();
-  const HighsInt* pf_start = this->pf_start.data();
-  const HighsInt* pf_index = this->pf_index.data();
+  const BeersInt* pf_start = this->pf_start.data();
+  const BeersInt* pf_index = this->pf_index.data();
   const double* pf_value = this->pf_value.data();
 
   // Alias to non constant
-  HighsInt rhs_count = vector.count;
-  HighsInt* rhs_index = vector.index.data();
+  BeersInt rhs_count = vector.count;
+  BeersInt* rhs_index = vector.index.data();
   double* rhs_array = vector.array.data();
 
   // Backwardly
-  for (HighsInt i = pf_pivot_count - 1; i >= 0; i--) {
-    HighsInt pivotRow = pf_pivot_index[i];
+  for (BeersInt i = pf_pivot_count - 1; i >= 0; i--) {
+    BeersInt pivotRow = pf_pivot_index[i];
     double pivot_multiplier = rhs_array[pivotRow];
-    for (HighsInt k = pf_start[i]; k < pf_start[i + 1]; k++)
+    for (BeersInt k = pf_start[i]; k < pf_start[i + 1]; k++)
       pivot_multiplier -= pf_value[k] * rhs_array[pf_index[k]];
     pivot_multiplier /= pf_pivot_value[i];
 
     if (rhs_array[pivotRow] == 0) rhs_index[rhs_count++] = pivotRow;
     rhs_array[pivotRow] =
-        (fabs(pivot_multiplier) < kHighsTiny) ? 1e-100 : pivot_multiplier;
+        (fabs(pivot_multiplier) < kBeersTiny) ? 1e-100 : pivot_multiplier;
   }
 
   // Save count
@@ -1794,13 +1794,13 @@ void HFactor::btranPF(HVector& vector) const {
 
 void HFactor::ftranMPF(HVector& vector) const {
   // Alias to non constant
-  HighsInt rhs_count = vector.count;
-  HighsInt* rhs_index = vector.index.data();
+  BeersInt rhs_count = vector.count;
+  BeersInt* rhs_index = vector.index.data();
   double* rhs_array = vector.array.data();
 
   // Forwardly
-  HighsInt pf_pivot_count = pf_pivot_value.size();
-  for (HighsInt i = 0; i < pf_pivot_count; i++) {
+  BeersInt pf_pivot_count = pf_pivot_value.size();
+  for (BeersInt i = 0; i < pf_pivot_count; i++) {
     solveMatrixT(pf_start[i * 2 + 1], pf_start[i * 2 + 2], pf_start[i * 2],
                  pf_start[i * 2 + 1], pf_index.data(), pf_value.data(),
                  pf_pivot_value[i], &rhs_count, rhs_index, rhs_array);
@@ -1812,12 +1812,12 @@ void HFactor::ftranMPF(HVector& vector) const {
 
 void HFactor::btranMPF(HVector& vector) const {
   // Alias to non constant
-  HighsInt rhs_count = vector.count;
-  HighsInt* rhs_index = vector.index.data();
+  BeersInt rhs_count = vector.count;
+  BeersInt* rhs_index = vector.index.data();
   double* rhs_array = vector.array.data();
 
   // Backwardly
-  for (HighsInt i = pf_pivot_value.size() - 1; i >= 0; i--) {
+  for (BeersInt i = pf_pivot_value.size() - 1; i >= 0; i--) {
     solveMatrixT(pf_start[i * 2], pf_start[i * 2 + 1], pf_start[i * 2 + 1],
                  pf_start[i * 2 + 2], pf_index.data(), pf_value.data(),
                  pf_pivot_value[i], &rhs_count, rhs_index, rhs_array);
@@ -1829,13 +1829,13 @@ void HFactor::btranMPF(HVector& vector) const {
 
 void HFactor::ftranAPF(HVector& vector) const {
   // Alias to non constant
-  HighsInt rhs_count = vector.count;
-  HighsInt* rhs_index = vector.index.data();
+  BeersInt rhs_count = vector.count;
+  BeersInt* rhs_index = vector.index.data();
   double* rhs_array = vector.array.data();
 
   // Backwardly
-  HighsInt pf_pivot_count = pf_pivot_value.size();
-  for (HighsInt i = pf_pivot_count - 1; i >= 0; i--) {
+  BeersInt pf_pivot_count = pf_pivot_value.size();
+  for (BeersInt i = pf_pivot_count - 1; i >= 0; i--) {
     solveMatrixT(pf_start[i * 2 + 1], pf_start[i * 2 + 2], pf_start[i * 2],
                  pf_start[i * 2 + 1], pf_index.data(), pf_value.data(),
                  pf_pivot_value[i], &rhs_count, rhs_index, rhs_array);
@@ -1847,13 +1847,13 @@ void HFactor::ftranAPF(HVector& vector) const {
 
 void HFactor::btranAPF(HVector& vector) const {
   // Alias to non constant
-  HighsInt rhs_count = vector.count;
-  HighsInt* rhs_index = vector.index.data();
+  BeersInt rhs_count = vector.count;
+  BeersInt* rhs_index = vector.index.data();
   double* rhs_array = vector.array.data();
 
   // Forwardly
-  HighsInt pf_pivot_count = pf_pivot_value.size();
-  for (HighsInt i = 0; i < pf_pivot_count; i++) {
+  BeersInt pf_pivot_count = pf_pivot_value.size();
+  for (BeersInt i = 0; i < pf_pivot_count; i++) {
     solveMatrixT(pf_start[i * 2], pf_start[i * 2 + 1], pf_start[i * 2 + 1],
                  pf_start[i * 2 + 2], pf_index.data(), pf_value.data(),
                  pf_pivot_value[i], &rhs_count, rhs_index, rhs_array);
@@ -1861,8 +1861,8 @@ void HFactor::btranAPF(HVector& vector) const {
   vector.count = rhs_count;
 }
 
-void HFactor::updateCFT(HVector* aq, HVector* ep, HighsInt* iRow
-                        //, HighsInt* hint
+void HFactor::updateCFT(HVector* aq, HVector* ep, BeersInt* iRow
+                        //, BeersInt* hint
 ) {
   /*
    * In the major update loop, the prefix
@@ -1871,13 +1871,13 @@ void HFactor::updateCFT(HVector* aq, HVector* ep, HighsInt* iRow
    * p(p) = previous pivot  (0 =< pp < cp)
    */
 
-  HighsInt num_update = 0;
+  BeersInt num_update = 0;
   for (HVector* vec = aq; vec != 0; vec = vec->next) num_update++;
 
   HVector** aq_work = new HVector*[num_update];
   HVector** ep_work = new HVector*[num_update];
 
-  for (HighsInt i = 0; i < num_update; i++) {
+  for (BeersInt i = 0; i < num_update; i++) {
     aq_work[i] = aq;
     ep_work[i] = ep;
     aq = aq->next;
@@ -1885,43 +1885,43 @@ void HFactor::updateCFT(HVector* aq, HVector* ep, HighsInt* iRow
   }
 
   // Pivot related buffers
-  HighsInt pf_np0 = pf_pivot_index.size();
-  HighsInt* p_logic = new HighsInt[num_update];
+  BeersInt pf_np0 = pf_pivot_index.size();
+  BeersInt* p_logic = new BeersInt[num_update];
   double* p_value = new double[num_update];
   double* p_alpha = new double[num_update];
-  for (HighsInt cp = 0; cp < num_update; cp++) {
-    HighsInt c_row = iRow[cp];
-    HighsInt i_logic = u_pivot_lookup[c_row];
+  for (BeersInt cp = 0; cp < num_update; cp++) {
+    BeersInt c_row = iRow[cp];
+    BeersInt i_logic = u_pivot_lookup[c_row];
     p_logic[cp] = i_logic;
     p_value[cp] = u_pivot_value[i_logic];
     p_alpha[cp] = aq_work[cp]->array[c_row];
   }
 
   // Temporary U pointers
-  HighsInt* t_start = new HighsInt[num_update + 1];
+  BeersInt* t_start = new BeersInt[num_update + 1];
   double* t_pivot = new double[num_update];
   t_start[0] = u_index.size();
 
   // Logically sorted previous row_ep
-  vector<pair<HighsInt, HighsInt>> sorted_pp;
+  vector<pair<BeersInt, BeersInt>> sorted_pp;
 
   // Major update loop
-  for (HighsInt cp = 0; cp < num_update; cp++) {
+  for (BeersInt cp = 0; cp < num_update; cp++) {
     // 1. Expand partial FTRAN result to buffer
     iwork.clear();
-    for (HighsInt i = 0; i < aq_work[cp]->packCount; i++) {
-      HighsInt index = aq_work[cp]->packIndex[i];
+    for (BeersInt i = 0; i < aq_work[cp]->packCount; i++) {
+      BeersInt index = aq_work[cp]->packIndex[i];
       double value = aq_work[cp]->packValue[i];
       iwork.push_back(index);
       dwork[index] = value;
     }
 
     // 2. Update partial FTRAN result by recent FT matrix
-    for (HighsInt pp = 0; pp < cp; pp++) {
-      HighsInt p_row = iRow[pp];
+    for (BeersInt pp = 0; pp < cp; pp++) {
+      BeersInt p_row = iRow[pp];
       double value = dwork[p_row];
-      HighsInt pf_pp = pp + pf_np0;
-      for (HighsInt i = pf_start[pf_pp]; i < pf_start[pf_pp + 1]; i++)
+      BeersInt pf_pp = pp + pf_np0;
+      for (BeersInt i = pf_start[pf_pp]; i < pf_start[pf_pp + 1]; i++)
         value -= dwork[pf_index[i]] * pf_value[i];
       iwork.push_back(p_row);  // OK to duplicate
       dwork[p_row] = value;
@@ -1930,12 +1930,12 @@ void HFactor::updateCFT(HVector* aq, HVector* ep, HighsInt* iRow
     // 3. Store the partial FTRAN result to matrix U
     double ppaq = dwork[iRow[cp]];  // pivot of the partial aq
     dwork[iRow[cp]] = 0;
-    HighsInt u_countX = t_start[cp];
-    HighsInt u_startX = u_countX;
-    for (HighsInt index : iwork) {
+    BeersInt u_countX = t_start[cp];
+    BeersInt u_startX = u_countX;
+    for (BeersInt index : iwork) {
       double value = dwork[index];
       dwork[index] = 0;  // This effectively removes all duplication
-      if (fabs(value) > kHighsTiny) {
+      if (fabs(value) > kBeersTiny) {
         u_index.push_back(index);
         u_value.push_back(value);
       }
@@ -1946,21 +1946,21 @@ void HFactor::updateCFT(HVector* aq, HVector* ep, HighsInt* iRow
 
     // 4. Expand partial BTRAN result to buffer
     iwork.clear();
-    for (HighsInt i = 0; i < ep_work[cp]->packCount; i++) {
-      HighsInt index = ep_work[cp]->packIndex[i];
+    for (BeersInt i = 0; i < ep_work[cp]->packCount; i++) {
+      BeersInt index = ep_work[cp]->packIndex[i];
       double value = ep_work[cp]->packValue[i];
       iwork.push_back(index);
       dwork[index] = value;
     }
 
     // 5. Delete logical later rows (in logical order)
-    for (HighsInt isort = 0; isort < cp; isort++) {
-      HighsInt pp = sorted_pp[isort].second;
-      HighsInt p_row = iRow[pp];
+    for (BeersInt isort = 0; isort < cp; isort++) {
+      BeersInt pp = sorted_pp[isort].second;
+      BeersInt p_row = iRow[pp];
       double multiplier = -p_value[pp] * dwork[p_row];
-      if (fabs(dwork[p_row]) > kHighsTiny) {
-        for (HighsInt i = 0; i < ep_work[pp]->packCount; i++) {
-          HighsInt index = ep_work[pp]->packIndex[i];
+      if (fabs(dwork[p_row]) > kBeersTiny) {
+        for (BeersInt i = 0; i < ep_work[pp]->packCount; i++) {
+          BeersInt index = ep_work[pp]->packIndex[i];
           double value = ep_work[pp]->packValue[i];
           iwork.push_back(index);
           dwork[index] += value * multiplier;
@@ -1970,10 +1970,10 @@ void HFactor::updateCFT(HVector* aq, HVector* ep, HighsInt* iRow
     }
 
     // 6. Update partial BTRAN result by recent U columns
-    for (HighsInt pp = 0; pp < cp; pp++) {
-      HighsInt kpivot = iRow[pp];
+    for (BeersInt pp = 0; pp < cp; pp++) {
+      BeersInt kpivot = iRow[pp];
       double value = dwork[kpivot];
-      for (HighsInt k = t_start[pp]; k < t_start[pp + 1]; k++)
+      for (BeersInt k = t_start[pp]; k < t_start[pp + 1]; k++)
         value -= dwork[u_index[k]] * u_value[k];
       value /= t_pivot[pp];
       iwork.push_back(kpivot);
@@ -1982,8 +1982,8 @@ void HFactor::updateCFT(HVector* aq, HVector* ep, HighsInt* iRow
 
     // 6.x compute current alpha
     double thex = 0;
-    for (HighsInt k = u_startX; k < u_countX; k++) {
-      HighsInt index = u_index[k];
+    for (BeersInt k = u_startX; k < u_countX; k++) {
+      BeersInt index = u_index[k];
       double value = u_value[k];
       thex += dwork[index] * value;
     }
@@ -1992,10 +1992,10 @@ void HFactor::updateCFT(HVector* aq, HVector* ep, HighsInt* iRow
     // 7. Store BTRAN result to FT elimination, update logic helper
     dwork[iRow[cp]] = 0;
     double pivot_multiplier = -p_value[cp];
-    for (HighsInt index : iwork) {
+    for (BeersInt index : iwork) {
       double value = dwork[index];
       dwork[index] = 0;
-      if (fabs(value) > kHighsTiny) {
+      if (fabs(value) > kBeersTiny) {
         pf_index.push_back(index);
         pf_value.push_back(value * pivot_multiplier);
       }
@@ -2010,16 +2010,16 @@ void HFactor::updateCFT(HVector* aq, HVector* ep, HighsInt* iRow
   }
 
   // Now modify the U matrix
-  for (HighsInt cp = 0; cp < num_update; cp++) {
+  for (BeersInt cp = 0; cp < num_update; cp++) {
     // 1. Delete pivotal row from U
-    HighsInt cIndex = iRow[cp];
-    HighsInt cLogic = p_logic[cp];
+    BeersInt cIndex = iRow[cp];
+    BeersInt cLogic = p_logic[cp];
     u_total_x -= ur_lastp[cLogic] - ur_start[cLogic];
-    for (HighsInt k = ur_start[cLogic]; k < ur_lastp[cLogic]; k++) {
+    for (BeersInt k = ur_start[cLogic]; k < ur_lastp[cLogic]; k++) {
       // Find the pivotal position
-      HighsInt i_logic = u_pivot_lookup[ur_index[k]];
-      HighsInt i_find = u_start[i_logic];
-      HighsInt i_last = --u_last_p[i_logic];
+      BeersInt i_logic = u_pivot_lookup[ur_index[k]];
+      BeersInt i_find = u_start[i_logic];
+      BeersInt i_last = --u_last_p[i_logic];
       for (; i_find <= i_last; i_find++)
         if (u_index[i_find] == cIndex) break;
       // Put last to find, and delete last
@@ -2029,11 +2029,11 @@ void HFactor::updateCFT(HVector* aq, HVector* ep, HighsInt* iRow
 
     // 2. Delete pivotal column from UR
     u_total_x -= u_last_p[cLogic] - u_start[cLogic];
-    for (HighsInt k = u_start[cLogic]; k < u_last_p[cLogic]; k++) {
+    for (BeersInt k = u_start[cLogic]; k < u_last_p[cLogic]; k++) {
       // Find the pivotal position
-      HighsInt i_logic = u_pivot_lookup[u_index[k]];
-      HighsInt i_find = ur_start[i_logic];
-      HighsInt i_last = --ur_lastp[i_logic];
+      BeersInt i_logic = u_pivot_lookup[u_index[k]];
+      BeersInt i_find = ur_start[i_logic];
+      BeersInt i_last = --ur_lastp[i_logic];
       for (; i_find <= i_last; i_find++)
         if (ur_index[i_find] == cIndex) break;
       // Put last to find, and delete last
@@ -2043,30 +2043,30 @@ void HFactor::updateCFT(HVector* aq, HVector* ep, HighsInt* iRow
     }
 
     // 3. Insert the (stored) partial FTRAN to the row matrix
-    HighsInt u_startX = t_start[cp];
-    HighsInt u_endX = t_start[cp + 1];
+    BeersInt u_startX = t_start[cp];
+    BeersInt u_endX = t_start[cp + 1];
     u_total_x += u_endX - u_startX;
     // Store column as UR elements
-    for (HighsInt k = u_startX; k < u_endX; k++) {
+    for (BeersInt k = u_startX; k < u_endX; k++) {
       // Which ETA file
-      HighsInt i_logic = u_pivot_lookup[u_index[k]];
+      BeersInt i_logic = u_pivot_lookup[u_index[k]];
 
       // Move row to the end if necessary
       if (ur_space[i_logic] == 0) {
         // Make pointers
-        HighsInt row_start = ur_start[i_logic];
-        HighsInt row_count = ur_lastp[i_logic] - row_start;
-        HighsInt new_start = ur_index.size();
-        HighsInt new_space = row_count * 1.1 + 5;
+        BeersInt row_start = ur_start[i_logic];
+        BeersInt row_count = ur_lastp[i_logic] - row_start;
+        BeersInt new_start = ur_index.size();
+        BeersInt new_space = row_count * 1.1 + 5;
 
         // Check matrix UR
         ur_index.resize(new_start + new_space);
         ur_value.resize(new_start + new_space);
 
         // Move elements
-        HighsInt i_from = row_start;
-        HighsInt i_end = row_start + row_count;
-        HighsInt i_to = new_start;
+        BeersInt i_from = row_start;
+        BeersInt i_end = row_start + row_count;
+        BeersInt i_to = new_start;
         copy(&ur_index[i_from], &ur_index[i_end], &ur_index[i_to]);
         copy(&ur_value[i_from], &ur_value[i_end], &ur_value[i_to]);
 
@@ -2078,7 +2078,7 @@ void HFactor::updateCFT(HVector* aq, HVector* ep, HighsInt* iRow
 
       // Put into the next available space
       ur_space[i_logic]--;
-      HighsInt i_put = ur_lastp[i_logic]++;
+      BeersInt i_put = ur_lastp[i_logic]++;
       ur_index[i_put] = cIndex;
       ur_value[i_put] = u_value[k];
     }
@@ -2109,21 +2109,21 @@ void HFactor::updateCFT(HVector* aq, HVector* ep, HighsInt* iRow
   delete[] t_pivot;
 }
 
-void HFactor::updateFT(HVector* aq, HVector* ep, HighsInt iRow
-                       //, HighsInt* hint
+void HFactor::updateFT(HVector* aq, HVector* ep, BeersInt iRow
+                       //, BeersInt* hint
 ) {
   // Store pivot
-  HighsInt p_logic = u_pivot_lookup[iRow];
+  BeersInt p_logic = u_pivot_lookup[iRow];
   double pivot = u_pivot_value[p_logic];
   double alpha = aq->array[iRow];
   u_pivot_index[p_logic] = -1;
 
   // Delete pivotal row from U
-  for (HighsInt k = ur_start[p_logic]; k < ur_lastp[p_logic]; k++) {
+  for (BeersInt k = ur_start[p_logic]; k < ur_lastp[p_logic]; k++) {
     // Find the pivotal position
-    HighsInt i_logic = u_pivot_lookup[ur_index[k]];
-    HighsInt i_find = u_start[i_logic];
-    HighsInt i_last = --u_last_p[i_logic];
+    BeersInt i_logic = u_pivot_lookup[ur_index[k]];
+    BeersInt i_find = u_start[i_logic];
+    BeersInt i_last = --u_last_p[i_logic];
     for (; i_find <= i_last; i_find++)
       if (u_index[i_find] == iRow) break;
     // Put last to find, and delete last
@@ -2132,11 +2132,11 @@ void HFactor::updateFT(HVector* aq, HVector* ep, HighsInt iRow
   }
 
   // Delete pivotal column from UR
-  for (HighsInt k = u_start[p_logic]; k < u_last_p[p_logic]; k++) {
+  for (BeersInt k = u_start[p_logic]; k < u_last_p[p_logic]; k++) {
     // Find the pivotal position
-    HighsInt i_logic = u_pivot_lookup[u_index[k]];
-    HighsInt i_find = ur_start[i_logic];
-    HighsInt i_last = --ur_lastp[i_logic];
+    BeersInt i_logic = u_pivot_lookup[u_index[k]];
+    BeersInt i_find = ur_start[i_logic];
+    BeersInt i_last = --ur_lastp[i_logic];
     for (; i_find <= i_last; i_find++)
       if (ur_index[i_find] == iRow) break;
     // Put last to find, and delete last
@@ -2147,37 +2147,37 @@ void HFactor::updateFT(HVector* aq, HVector* ep, HighsInt iRow
 
   // Store column to U
   u_start.push_back(u_index.size());
-  for (HighsInt i = 0; i < aq->packCount; i++)
+  for (BeersInt i = 0; i < aq->packCount; i++)
     if (aq->packIndex[i] != iRow) {
       u_index.push_back(aq->packIndex[i]);
       u_value.push_back(aq->packValue[i]);
     }
   u_last_p.push_back(u_index.size());
-  HighsInt u_startX = u_start.back();
-  HighsInt u_endX = u_last_p.back();
+  BeersInt u_startX = u_start.back();
+  BeersInt u_endX = u_last_p.back();
   u_total_x += u_endX - u_startX + 1;
 
   // Store column as UR elements
-  for (HighsInt k = u_startX; k < u_endX; k++) {
+  for (BeersInt k = u_startX; k < u_endX; k++) {
     // Which ETA file
-    HighsInt i_logic = u_pivot_lookup[u_index[k]];
+    BeersInt i_logic = u_pivot_lookup[u_index[k]];
 
     // Move row to the end if necessary
     if (ur_space[i_logic] == 0) {
       // Make pointers
-      HighsInt row_start = ur_start[i_logic];
-      HighsInt row_count = ur_lastp[i_logic] - row_start;
-      HighsInt new_start = ur_index.size();
-      HighsInt new_space = row_count * 1.1 + 5;
+      BeersInt row_start = ur_start[i_logic];
+      BeersInt row_count = ur_lastp[i_logic] - row_start;
+      BeersInt new_start = ur_index.size();
+      BeersInt new_space = row_count * 1.1 + 5;
 
       // Check matrix UR
       ur_index.resize(new_start + new_space);
       ur_value.resize(new_start + new_space);
 
       // Move elements
-      HighsInt i_from = row_start;
-      HighsInt i_end = row_start + row_count;
-      HighsInt i_to = new_start;
+      BeersInt i_from = row_start;
+      BeersInt i_end = row_start + row_count;
+      BeersInt i_to = new_start;
       copy(&ur_index[i_from], &ur_index[i_end], &ur_index[i_to]);
       copy(&ur_value[i_from], &ur_value[i_end], &ur_value[i_to]);
 
@@ -2189,7 +2189,7 @@ void HFactor::updateFT(HVector* aq, HVector* ep, HighsInt iRow
 
     // Put into the next available space
     ur_space[i_logic]--;
-    HighsInt i_put = ur_lastp[i_logic]++;
+    BeersInt i_put = ur_lastp[i_logic]++;
     ur_index[i_put] = iRow;
     ur_value[i_put] = u_value[k];
   }
@@ -2205,7 +2205,7 @@ void HFactor::updateFT(HVector* aq, HVector* ep, HighsInt iRow
   u_pivot_value.push_back(pivot * alpha);
 
   // Store row_ep as R matrix
-  for (HighsInt i = 0; i < ep->packCount; i++) {
+  for (BeersInt i = 0; i < ep->packCount; i++) {
     if (ep->packIndex[i] != iRow) {
       pf_index.push_back(ep->packIndex[i]);
       pf_value.push_back(-ep->packValue[i] * pivot);
@@ -2226,15 +2226,15 @@ void HFactor::updateFT(HVector* aq, HVector* ep, HighsInt iRow
   //        *hint = 1;
 }
 
-void HFactor::updatePF(HVector* aq, HighsInt iRow, HighsInt* hint) {
+void HFactor::updatePF(HVector* aq, BeersInt iRow, BeersInt* hint) {
   // Check space
-  const HighsInt column_count = aq->packCount;
-  const HighsInt* variable_index = aq->packIndex.data();
+  const BeersInt column_count = aq->packCount;
+  const BeersInt* variable_index = aq->packIndex.data();
   const double* columnArray = aq->packValue.data();
 
   // Copy the pivotal column
-  for (HighsInt i = 0; i < column_count; i++) {
-    HighsInt index = variable_index[i];
+  for (BeersInt i = 0; i < column_count; i++) {
+    BeersInt index = variable_index[i];
     double value = columnArray[i];
     if (index != iRow) {
       pf_index.push_back(index);
@@ -2252,17 +2252,17 @@ void HFactor::updatePF(HVector* aq, HighsInt iRow, HighsInt* hint) {
   if (u_total_x > u_merit_x) *hint = 1;
 }
 
-void HFactor::updateMPF(HVector* aq, HVector* ep, HighsInt iRow,
-                        HighsInt* hint) {
+void HFactor::updateMPF(HVector* aq, HVector* ep, BeersInt iRow,
+                        BeersInt* hint) {
   // Store elements
-  for (HighsInt i = 0; i < aq->packCount; i++) {
+  for (BeersInt i = 0; i < aq->packCount; i++) {
     pf_index.push_back(aq->packIndex[i]);
     pf_value.push_back(aq->packValue[i]);
   }
-  HighsInt p_logic = u_pivot_lookup[iRow];
-  HighsInt u_startX = u_start[p_logic];
-  HighsInt u_endX = u_start[p_logic + 1];
-  for (HighsInt k = u_startX; k < u_endX; k++) {
+  BeersInt p_logic = u_pivot_lookup[iRow];
+  BeersInt u_startX = u_start[p_logic];
+  BeersInt u_endX = u_start[p_logic + 1];
+  for (BeersInt k = u_startX; k < u_endX; k++) {
     pf_index.push_back(u_index[k]);
     pf_value.push_back(-u_value[k]);
   }
@@ -2270,7 +2270,7 @@ void HFactor::updateMPF(HVector* aq, HVector* ep, HighsInt iRow,
   pf_value.push_back(-u_pivot_value[p_logic]);
   pf_start.push_back(pf_index.size());
 
-  for (HighsInt i = 0; i < ep->packCount; i++) {
+  for (BeersInt i = 0; i < ep->packCount; i++) {
     pf_index.push_back(ep->packIndex[i]);
     pf_value.push_back(ep->packValue[i]);
   }
@@ -2284,21 +2284,21 @@ void HFactor::updateMPF(HVector* aq, HVector* ep, HighsInt iRow,
   if (u_total_x > u_merit_x) *hint = 1;
 }
 
-void HFactor::updateAPF(HVector* aq, HVector* ep, HighsInt iRow
-                        //, HighsInt* hint
+void HFactor::updateAPF(HVector* aq, HVector* ep, BeersInt iRow
+                        //, BeersInt* hint
 ) {
   // Store elements
-  for (HighsInt i = 0; i < aq->packCount; i++) {
+  for (BeersInt i = 0; i < aq->packCount; i++) {
     pf_index.push_back(aq->packIndex[i]);
     pf_value.push_back(aq->packValue[i]);
   }
 
-  HighsInt variable_out = basic_index[iRow];
+  BeersInt variable_out = basic_index[iRow];
   if (variable_out >= num_col) {
     pf_index.push_back(variable_out - num_col);
     pf_value.push_back(-1);
   } else {
-    for (HighsInt k = a_start[variable_out]; k < a_start[variable_out + 1];
+    for (BeersInt k = a_start[variable_out]; k < a_start[variable_out + 1];
          k++) {
       pf_index.push_back(a_index[k]);
       pf_value.push_back(-a_value[k]);
@@ -2306,7 +2306,7 @@ void HFactor::updateAPF(HVector* aq, HVector* ep, HighsInt iRow
   }
   pf_start.push_back(pf_index.size());
 
-  for (HighsInt i = 0; i < ep->packCount; i++) {
+  for (BeersInt i = 0; i < ep->packCount; i++) {
     pf_index.push_back(ep->packIndex[i]);
     pf_value.push_back(ep->packValue[i]);
   }

@@ -22,10 +22,10 @@
 #include "beers/data/aux_lp.h"
 #include "beers/data/env_flag.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
-#include "mip/HighsDomain.h"
+#include "mip/BeersDomain.h"
 #include "beers/mip/LambdaCleanupTrace.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "mip/BeersMipSolver.h"
+#include "mip/BeersMipSolverData.h"
 
 namespace beers {
 namespace mip {
@@ -66,7 +66,7 @@ static int64_t lastRunIters(const LpSolveResult& result) {
 // pair models).  Once the wall is spent the solve returns at once with
 // kTimeLimit, which every caller treats as a sound fallback -- never a prune
 // or a repair.  An infinite outer limit leaves the limit alone.
-static LpSolveRequest cleanupRequest(const HighsMipSolverData& mipdata,
+static LpSolveRequest cleanupRequest(const BeersMipSolverData& mipdata,
                                      const LambdaCleanupWorker& worker,
                                      LpStart start) {
   LpSolveRequest request;
@@ -100,7 +100,7 @@ static inline bool sameCleanupValue(const double a, const double b) {
 // Every buffer is assigned/resized at the start of the code that uses it;
 // no state is carried between calls, only capacity.
 struct LambdaCleanupWorker::Scratch {
-  std::vector<HighsMipSolverData::ComplementarityPairValue> pv;
+  std::vector<BeersMipSolverData::ComplementarityPairValue> pv;
   std::vector<double> lb, ub;
   std::vector<double> w, vals;
   std::vector<LpIndex> idx;
@@ -119,10 +119,10 @@ struct LambdaCleanupWorker::Scratch {
   int64_t inc_gen = -1;
   size_t inc_ncol = 0;
   bool inc_valid = false;
-  std::vector<HighsInt> inc_cols;       // referenced columns
+  std::vector<BeersInt> inc_cols;       // referenced columns
   std::vector<double> inc_colval;       // their clamped values, last call
-  std::vector<HighsInt> inc_col_start;  // column -> 2 * pair + (1: row support)
-  std::vector<HighsInt> inc_col_ref;
+  std::vector<BeersInt> inc_col_start;  // column -> 2 * pair + (1: row support)
+  std::vector<BeersInt> inc_col_ref;
   std::vector<uint8_t> inc_summed;      // row pair r is summed (cacheable)
   std::vector<double> inc_rowlo, inc_rowup;  // row pair's clamp bounds
   std::vector<double> act;              // activity per row pair
@@ -134,23 +134,23 @@ struct LambdaCleanupWorker::Scratch {
   // and adds only the nonzero terms: a zero term adds +-0.0 to a sum that
   // started at +0.0, which leaves it bitwise unchanged (the sum is never
   // -0.0), so this is the full row-order sum bit for bit.
-  std::vector<HighsInt> inc_col_pos;  // per ref: entry in its row, or -1
-  std::vector<HighsInt> rp_start;     // per row pair: first entry slot
-  std::vector<HighsInt> rp_slot;      // per entry: index into inc_colval
-  std::vector<HighsInt> rp_wstart;    // per row pair: first block
+  std::vector<BeersInt> inc_col_pos;  // per ref: entry in its row, or -1
+  std::vector<BeersInt> rp_start;     // per row pair: first entry slot
+  std::vector<BeersInt> rp_slot;      // per entry: index into inc_colval
+  std::vector<BeersInt> rp_wstart;    // per row pair: first block
   std::vector<uint64_t> rp_mask;
   std::vector<double> rp_pre;
-  std::vector<HighsInt> rp_minchg;
+  std::vector<BeersInt> rp_minchg;
   // Inc_cols as runs of consecutive columns (first index, length), and
   // the cleanup columns as runs of consecutive model columns (first
   // cleanup column, length; built per structure generation), for the
   // two-at-a-time compare passes.
-  std::vector<std::pair<HighsInt, HighsInt>> inc_runs;
+  std::vector<std::pair<BeersInt, BeersInt>> inc_runs;
   int64_t fc_runs_gen = -1;
-  std::vector<std::pair<HighsInt, HighsInt>> fc_runs;
+  std::vector<std::pair<BeersInt, BeersInt>> fc_runs;
   std::vector<uint8_t> dirty;           // per pair: 1 value, 2 activity
-  std::vector<HighsInt> dirty_list;
-  std::vector<HighsInt> uncached;       // pairs evaluated on every call
+  std::vector<BeersInt> dirty_list;
+  std::vector<BeersInt> uncached;       // pairs evaluated on every call
   // What the incremental pass maintains for run()'s per-call update.
   // viol[i] = pair i violated (valid, violation > feastol) at the last
   // evaluation, num_viol their count.  wdirty / wdirty_list: pairs
@@ -166,15 +166,15 @@ struct LambdaCleanupWorker::Scratch {
   int64_t num_viol = 0;
   double viol_tol = -1.0;
   std::vector<uint8_t> wdirty;
-  std::vector<HighsInt> wdirty_list;
+  std::vector<BeersInt> wdirty_list;
   bool w_full = true;
   // Pairs of each cleanup column (ascending), for the incremental weight
   // pass: a column's weight is re-summed over its pairs in the same order
   // as the full pass, so it is bitwise the full pass's value.
   int64_t colpairs_gen = -1;
-  std::vector<HighsInt> colpairs_start, colpairs;
+  std::vector<BeersInt> colpairs_start, colpairs;
   std::vector<uint8_t> wcol_mark;
-  std::vector<HighsInt> wcols;
+  std::vector<BeersInt> wcols;
   // Incremental row update: the mutable rows (fixed support or row
   // pair), the distinct model columns of their fixed entries with the
   // rows using each (rows ascending), the node-solution value of each such
@@ -182,13 +182,13 @@ struct LambdaCleanupWorker::Scratch {
   // sparse row update (bit compared), and whether applied_rl / applied_ru
   // hold that update's values for every mutable row (rows_valid).
   int64_t rows_gen = -1;
-  std::vector<HighsInt> mut_rows;
-  std::vector<HighsInt> fix_cols, fix_start, fix_rows;
+  std::vector<BeersInt> mut_rows;
+  std::vector<BeersInt> fix_cols, fix_start, fix_rows;
   std::vector<double> fix_val;
   std::vector<double> rp_lo, rp_up;  // by mutable-row slot
-  std::vector<HighsInt> mut_slot;    // row -> mutable-row slot, -1 constant
+  std::vector<BeersInt> mut_slot;    // row -> mutable-row slot, -1 constant
   std::vector<uint8_t> row_mark;
-  std::vector<HighsInt> row_dirty;
+  std::vector<BeersInt> row_dirty;
   bool rows_valid = false;
 };
 
@@ -212,40 +212,40 @@ static bool sameBits(double a, double b) {
 
 // Fill sc.pv for every pair at (sol, localdom), incrementally (see Scratch).
 static void pairValuesIncremental(
-    const HighsMipSolverData& mipdata, const LambdaCleanup& lc,
-    const HighsDomain& localdom, const std::vector<double>& sol,
+    const BeersMipSolverData& mipdata, const LambdaCleanup& lc,
+    const BeersDomain& localdom, const std::vector<double>& sol,
     const double feastol, LambdaCleanupWorker::Scratch& sc) {
-  const HighsLp& model = *mipdata.mipsolver.model_;
+  const BeersLp& model = *mipdata.mipsolver.model_;
   const auto& pairs = model.bilevel_.pairs;
   const auto& row_pairs = model.bilevel_.row_pairs;
-  const HighsInt ncp = (HighsInt)pairs.size();
-  const HighsInt num_rp = (HighsInt)row_pairs.size();
-  const HighsInt numpairs = ncp + num_rp;
-  const HighsInt numcol = (HighsInt)sol.size();
+  const BeersInt ncp = (BeersInt)pairs.size();
+  const BeersInt num_rp = (BeersInt)row_pairs.size();
+  const BeersInt numpairs = ncp + num_rp;
+  const BeersInt numcol = (BeersInt)sol.size();
   const size_t clampcols = localdom.col_lower_.size();
   const size_t clamprows = localdom.row_lower_.size();
-  auto rowLo = [&](HighsInt row) {
-    return (size_t)row < clamprows ? localdom.row_lower_[row] : -kHighsInf;
+  auto rowLo = [&](BeersInt row) {
+    return (size_t)row < clamprows ? localdom.row_lower_[row] : -kBeersInf;
   };
-  auto rowUp = [&](HighsInt row) {
-    return (size_t)row < clamprows ? localdom.row_upper_[row] : kHighsInf;
+  auto rowUp = [&](BeersInt row) {
+    return (size_t)row < clamprows ? localdom.row_upper_[row] : kBeersInf;
   };
   if (sc.inc_gen != lc.generation || sc.inc_ncol != sol.size() ||
       sc.pv.size() != (size_t)numpairs || sc.viol_tol != feastol) {
     sc.inc_gen = lc.generation;
     sc.inc_ncol = sol.size();
     sc.inc_valid = false;
-    sc.pv.assign(numpairs, HighsMipSolverData::ComplementarityPairValue());
+    sc.pv.assign(numpairs, BeersMipSolverData::ComplementarityPairValue());
     sc.inc_summed.assign(num_rp, 0);
     sc.uncached.clear();
-    std::vector<HighsInt> pos(numcol, -1);
+    std::vector<BeersInt> pos(numcol, -1);
     sc.inc_cols.clear();
-    std::vector<std::pair<HighsInt, HighsInt>> refs;  // (column, ref)
-    std::vector<HighsInt> refpos;  // entry in the row (row refs), else -1
+    std::vector<std::pair<BeersInt, BeersInt>> refs;  // (column, ref)
+    std::vector<BeersInt> refpos;  // entry in the row (row refs), else -1
     // The referenced columns are kept in ascending order, so the
     // per-call scan reads the solution and the bounds in address order;
     // which pairs a change marks does not depend on the order.
-    auto ref = [&](HighsInt c, HighsInt r, HighsInt p = -1) {
+    auto ref = [&](BeersInt c, BeersInt r, BeersInt p = -1) {
       pos[c] = 0;
       refs.emplace_back(c, r);
       refpos.push_back(p);
@@ -253,7 +253,7 @@ static void pairValuesIncremental(
     sc.rp_start.assign(num_rp + 1, 0);
     sc.rp_wstart.assign(num_rp + 1, 0);
     sc.rp_slot.clear();
-    for (HighsInt i = 0; i < ncp; ++i) {
+    for (BeersInt i = 0; i < ncp; ++i) {
       const auto& pr = pairs[i];
       if (pr.first < 0 || pr.second < 0 || pr.first >= numcol ||
           pr.second >= numcol) {
@@ -263,24 +263,24 @@ static void pairValuesIncremental(
       ref(pr.first, 2 * i);
       ref(pr.second, 2 * i);
     }
-    for (HighsInt r = 0; r < num_rp; ++r) {
+    for (BeersInt r = 0; r < num_rp; ++r) {
       const auto& pr = row_pairs[r];
-      const HighsInt row = pr.first, i = ncp + r;
+      const BeersInt row = pr.first, i = ncp + r;
       if (row < 0 || pr.second < 0 || pr.second >= numcol ||
-          row + 1 >= (HighsInt)mipdata.ARstart_.size()) {
+          row + 1 >= (BeersInt)mipdata.ARstart_.size()) {
         sc.uncached.push_back(i);
         continue;
       }
       sc.inc_summed[r] = 1;
       ref(pr.second, 2 * i);
-      const HighsInt k0 = mipdata.ARstart_[row];
-      for (HighsInt k = k0; k < mipdata.ARstart_[row + 1]; ++k)
+      const BeersInt k0 = mipdata.ARstart_[row];
+      for (BeersInt k = k0; k < mipdata.ARstart_[row + 1]; ++k)
         ref(mipdata.ARindex_[k], 2 * i + 1, k - k0);
     }
     sc.inc_runs.clear();
-    for (HighsInt c = 0; c < numcol; ++c) {
+    for (BeersInt c = 0; c < numcol; ++c) {
       if (pos[c] < 0) continue;
-      pos[c] = (HighsInt)sc.inc_cols.size();
+      pos[c] = (BeersInt)sc.inc_cols.size();
       if (!sc.inc_cols.empty() && sc.inc_cols.back() == c - 1)
         ++sc.inc_runs.back().second;
       else
@@ -288,12 +288,12 @@ static void pairValuesIncremental(
       sc.inc_cols.push_back(c);
     }
     // Entry slots and blocks per row pair (empty for an unsummed one).
-    for (HighsInt r = 0; r < num_rp; ++r) {
-      HighsInt len = 0;
+    for (BeersInt r = 0; r < num_rp; ++r) {
+      BeersInt len = 0;
       if (sc.inc_summed[r]) {
-        const HighsInt row = row_pairs[r].first;
+        const BeersInt row = row_pairs[r].first;
         len = mipdata.ARstart_[row + 1] - mipdata.ARstart_[row];
-        for (HighsInt k = mipdata.ARstart_[row]; k < mipdata.ARstart_[row + 1];
+        for (BeersInt k = mipdata.ARstart_[row]; k < mipdata.ARstart_[row + 1];
              ++k)
           sc.rp_slot.push_back(pos[mipdata.ARindex_[k]]);
       }
@@ -309,9 +309,9 @@ static void pairValuesIncremental(
     for (size_t j = 0; j < ns; ++j) sc.inc_col_start[j + 1] += sc.inc_col_start[j];
     sc.inc_col_ref.assign(refs.size(), 0);
     sc.inc_col_pos.assign(refs.size(), -1);
-    std::vector<HighsInt> fill(sc.inc_col_start.begin(), sc.inc_col_start.end() - 1);
+    std::vector<BeersInt> fill(sc.inc_col_start.begin(), sc.inc_col_start.end() - 1);
     for (size_t k = 0; k < refs.size(); ++k) {
-      const HighsInt at = fill[pos[refs[k].first]]++;
+      const BeersInt at = fill[pos[refs[k].first]]++;
       sc.inc_col_ref[at] = refs[k].second;
       sc.inc_col_pos[at] = refpos[k];
     }
@@ -330,7 +330,7 @@ static void pairValuesIncremental(
   }
   // Record pair i's (re-)evaluated value: violated flag, count, and the
   // weight pass's dirty mark.
-  auto noteEval = [&](HighsInt i) {
+  auto noteEval = [&](BeersInt i) {
     const uint8_t v = sc.pv[i].valid && sc.pv[i].violation > feastol;
     sc.num_viol += (int64_t)v - (int64_t)sc.viol[i];
     sc.viol[i] = v;
@@ -340,12 +340,12 @@ static void pairValuesIncremental(
       sc.wdirty_list.push_back(i);
     }
   };
-  auto evalPair = [&](HighsInt i) {
+  auto evalPair = [&](BeersInt i) {
     if (i < ncp) {
       sc.pv[i] = mipdata.complementarityPairValue(i, sol, &localdom);
       return;
     }
-    const HighsInt r = i - ncp;
+    const BeersInt r = i - ncp;
     if (!sc.inc_summed[r]) {
       sc.pv[i] = mipdata.complementarityPairValue(i, sol, &localdom);
       return;
@@ -353,21 +353,21 @@ static void pairValuesIncremental(
     sc.pv[i] = mipdata.complementarityPairValue(i, sol, &localdom, &sc.act[r]);
   };
   // Row pair r's activity from its first changed block on (see Scratch).
-  auto anchoredActivity = [&](HighsInt r) {
-    const HighsInt row = row_pairs[r].first;
+  auto anchoredActivity = [&](BeersInt r) {
+    const BeersInt row = row_pairs[r].first;
     const double* const a = mipdata.ARvalue_.data() + mipdata.ARstart_[row];
-    const HighsInt* const slot = sc.rp_slot.data() + sc.rp_start[r];
+    const BeersInt* const slot = sc.rp_slot.data() + sc.rp_start[r];
     const double* const val = sc.inc_colval.data();
     uint64_t* const mask = sc.rp_mask.data() + sc.rp_wstart[r];
     double* const pre = sc.rp_pre.data() + sc.rp_wstart[r];
-    const HighsInt nw = sc.rp_wstart[r + 1] - sc.rp_wstart[r];
-    HighsInt b = sc.rp_minchg[r] >> 6;
+    const BeersInt nw = sc.rp_wstart[r + 1] - sc.rp_wstart[r];
+    BeersInt b = sc.rp_minchg[r] >> 6;
     double s = b < nw ? pre[b] : 0.0;
     for (; b < nw; ++b) {
       pre[b] = s;
       uint64_t m = mask[b];
       while (m) {
-        const HighsInt k = (b << 6) + (HighsInt)cleanupTrailingZeros(m);
+        const BeersInt k = (b << 6) + (BeersInt)cleanupTrailingZeros(m);
         s += a[k] * val[slot[k]];
         m &= m - 1;
       }
@@ -375,41 +375,41 @@ static void pairValuesIncremental(
     sc.rp_minchg[r] = sc.rp_start[r + 1] - sc.rp_start[r];
     return s;
   };
-  for (HighsInt i : sc.uncached) {
+  for (BeersInt i : sc.uncached) {
     sc.pv[i] = mipdata.complementarityPairValue(i, sol, &localdom);
     noteEval(i);
   }
   if (!sc.inc_valid) {
     for (size_t j = 0; j < sc.inc_cols.size(); ++j) {
-      const HighsInt c = sc.inc_cols[j];
+      const BeersInt c = sc.inc_cols[j];
       double v = sol[c];
       if ((size_t)c < clampcols)
         v = std::max(localdom.col_lower_[c], std::min(v, localdom.col_upper_[c]));
       sc.inc_colval[j] = v;
     }
-    for (HighsInt r = 0; r < num_rp; ++r) {
+    for (BeersInt r = 0; r < num_rp; ++r) {
       if (!sc.inc_summed[r]) continue;
-      const HighsInt row = row_pairs[r].first;
+      const BeersInt row = row_pairs[r].first;
       sc.inc_rowlo[r] = rowLo(row);
       sc.inc_rowup[r] = rowUp(row);
-      const HighsInt e0 = sc.rp_start[r], len = sc.rp_start[r + 1] - e0;
+      const BeersInt e0 = sc.rp_start[r], len = sc.rp_start[r + 1] - e0;
       uint64_t* const mask = sc.rp_mask.data() + sc.rp_wstart[r];
-      for (HighsInt w = sc.rp_wstart[r]; w < sc.rp_wstart[r + 1]; ++w)
+      for (BeersInt w = sc.rp_wstart[r]; w < sc.rp_wstart[r + 1]; ++w)
         sc.rp_mask[w] = 0;
-      for (HighsInt k = 0; k < len; ++k)
+      for (BeersInt k = 0; k < len; ++k)
         if (sc.inc_colval[sc.rp_slot[e0 + k]] != 0.0)
           mask[k >> 6] |= uint64_t{1} << (k & 63);
       sc.rp_minchg[r] = 0;
       sc.act[r] = anchoredActivity(r);
     }
-    for (HighsInt i = 0; i < ncp; ++i)
+    for (BeersInt i = 0; i < ncp; ++i)
       evalPair(i);
-    for (HighsInt r = 0; r < num_rp; ++r)
+    for (BeersInt r = 0; r < num_rp; ++r)
       if (sc.inc_summed[r]) evalPair(ncp + r);
     sc.inc_valid = true;
     // Every pair holds a fresh value: count afresh, full weight pass next.
     sc.num_viol = 0;
-    for (HighsInt i = 0; i < numpairs; ++i) {
+    for (BeersInt i = 0; i < numpairs; ++i) {
       sc.viol[i] = sc.pv[i].valid && sc.pv[i].violation > feastol;
       sc.cand[i] = sc.pv[i].valid && !(sc.pv[i].violation <= feastol);
       sc.num_viol += sc.viol[i];
@@ -417,24 +417,24 @@ static void pairValuesIncremental(
     sc.w_full = true;
   } else {
     sc.dirty_list.clear();
-    auto mark = [&](HighsInt i, uint8_t what) {
+    auto mark = [&](BeersInt i, uint8_t what) {
       if (!sc.dirty[i]) sc.dirty_list.push_back(i);
       sc.dirty[i] |= what;
     };
     // One referenced column: re-read its clamped value, and on a bitwise
     // change record it and mark the pairs reading it.
     auto scanCol = [&](size_t j) {
-      const HighsInt c = sc.inc_cols[j];
+      const BeersInt c = sc.inc_cols[j];
       double v = sol[c];
       if ((size_t)c < clampcols)
         v = std::max(localdom.col_lower_[c], std::min(v, localdom.col_upper_[c]));
       if (sameBits(v, sc.inc_colval[j])) return;
       sc.inc_colval[j] = v;
-      for (HighsInt k = sc.inc_col_start[j]; k < sc.inc_col_start[j + 1]; ++k) {
-        const HighsInt rf = sc.inc_col_ref[k];
+      for (BeersInt k = sc.inc_col_start[j]; k < sc.inc_col_start[j + 1]; ++k) {
+        const BeersInt rf = sc.inc_col_ref[k];
         if (rf & 1) {
           // A row-support entry: its nonzero bit and the row's first change.
-          const HighsInt r = (rf >> 1) - ncp, p = sc.inc_col_pos[k];
+          const BeersInt r = (rf >> 1) - ncp, p = sc.inc_col_pos[k];
           uint64_t& w = sc.rp_mask[sc.rp_wstart[r] + (p >> 6)];
           const uint64_t bit = uint64_t{1} << (p & 63);
           w = v != 0.0 ? (w | bit) : (w & ~bit);
@@ -473,16 +473,16 @@ static void pairValuesIncremental(
 #endif
       for (; j < jend; ++j) scanCol(j);
     }
-    for (HighsInt r = 0; r < num_rp; ++r) {
+    for (BeersInt r = 0; r < num_rp; ++r) {
       if (!sc.inc_summed[r]) continue;
-      const HighsInt row = row_pairs[r].first;
+      const BeersInt row = row_pairs[r].first;
       const double lo = rowLo(row), up = rowUp(row);
       if (sameBits(lo, sc.inc_rowlo[r]) && sameBits(up, sc.inc_rowup[r])) continue;
       sc.inc_rowlo[r] = lo;
       sc.inc_rowup[r] = up;
       mark(ncp + r, 1);
     }
-    for (HighsInt i : sc.dirty_list) {
+    for (BeersInt i : sc.dirty_list) {
       if ((sc.dirty[i] & 2) && i >= ncp)
         sc.act[i - ncp] = anchoredActivity(i - ncp);
       sc.dirty[i] = 0;
@@ -496,8 +496,8 @@ static void pairValuesIncremental(
       beers::util::beers_env_integer("BEERS_LAMBDA_CLEANUP_PV_CHECK", 0);
   if (check == 0) return;
   if (check == 2 && numpairs > 0)
-    sc.pv[0].violation = std::nextafter(sc.pv[0].violation, kHighsInf);
-  for (HighsInt i = 0; i < numpairs; ++i) {
+    sc.pv[0].violation = std::nextafter(sc.pv[0].violation, kBeersInf);
+  for (BeersInt i = 0; i < numpairs; ++i) {
     const auto ref = mipdata.complementarityPairValue(i, sol, &localdom);
     const auto& v = sc.pv[i];
     if (ref.valid != v.valid || ref.is_row != v.is_row ||
@@ -516,7 +516,7 @@ static void pairValuesIncremental(
   }
 }
 
-const std::vector<HighsMipSolverData::ComplementarityPairValue>*
+const std::vector<BeersMipSolverData::ComplementarityPairValue>*
 lambdaCleanupPairValues(const LambdaCleanupWorker& worker,
                         const std::vector<double>& sol) {
   const LambdaCleanupWorker::Scratch* sc = worker.scratch.get();
@@ -535,7 +535,7 @@ const uint8_t* lambdaCleanupCandidateFlags(
 LambdaCleanupWorker::LambdaCleanupWorker() : scratch(new Scratch()) {}
 LambdaCleanupWorker::~LambdaCleanupWorker() = default;
 
-void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
+void LambdaCleanup::build(const BeersMipSolverData& mipdata) {
   built = false;
   build_status = BuildStatus::kNeverBuilt;
   ++generation;
@@ -544,8 +544,8 @@ void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
   pair_dual_col.clear();
   rows.clear();
 
-  const HighsMipSolver& mipsolver = mipdata.mipsolver;
-  const HighsLp& model = *mipsolver.model_;
+  const BeersMipSolver& mipsolver = mipdata.mipsolver;
+  const BeersLp& model = *mipsolver.model_;
   const auto& pairs = model.bilevel_.pairs;
   const auto& row_pairs = model.bilevel_.row_pairs;
   if (pairs.empty() && row_pairs.empty()) {
@@ -555,8 +555,8 @@ void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
     build_status = BuildStatus::kNoPairs;
     return;
   }
-  const HighsInt num_col = model.num_col_;
-  const HighsInt num_row = model.num_row_;
+  const BeersInt num_col = model.num_col_;
+  const BeersInt num_row = model.num_row_;
 
   // Columns that must never float: the primal side of a column pair (its
   // value IS the pair's partner value), and any column in the support of a
@@ -574,37 +574,37 @@ void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
   for (const auto& rp : row_pairs) {
     if (rp.first < 0 || rp.first >= num_row) continue;
     is_rowpair_row[rp.first] = 1;
-    HighsInt len;
-    const HighsInt* inds;
+    BeersInt len;
+    const BeersInt* inds;
     const double* vals;
     mipdata.getRow(rp.first, len, inds, vals);
-    for (HighsInt k = 0; k < len; ++k) excluded[inds[k]] = 1;
+    for (BeersInt k = 0; k < len; ++k) excluded[inds[k]] = 1;
   }
 
-  auto eligible = [&](HighsInt col) {
+  auto eligible = [&](BeersInt col) {
     return !excluded[col] && model.col_cost_[col] == 0.0 &&
-           mipsolver.variableType(col) == HighsVarType::kContinuous;
+           mipsolver.variableType(col) == BeersVarType::kContinuous;
   };
 
   cleanup_col_of.assign(num_col, -1);
   bool overflow = false;
-  std::vector<HighsInt> worklist;
+  std::vector<BeersInt> worklist;
   // Grows during seeding, then frozen as the closure guard below.
-  HighsInt max_float = num_col;
-  auto addFloat = [&](HighsInt col) {
+  BeersInt max_float = num_col;
+  auto addFloat = [&](BeersInt col) {
     if (cleanup_col_of[col] >= 0 || overflow) return;
-    if ((HighsInt)float_cols.size() >= max_float) {
+    if ((BeersInt)float_cols.size() >= max_float) {
       overflow = true;
       return;
     }
-    cleanup_col_of[col] = (HighsInt)float_cols.size();
+    cleanup_col_of[col] = (BeersInt)float_cols.size();
     float_cols.push_back(col);
     worklist.push_back(col);
   };
 
-  const HighsInt numpairs = mipdata.numComplementarityPairs();
-  for (HighsInt i = 0; i < numpairs; ++i) {
-    const HighsInt dual = i < (HighsInt)pairs.size()
+  const BeersInt numpairs = mipdata.numComplementarityPairs();
+  for (BeersInt i = 0; i < numpairs; ++i) {
+    const BeersInt dual = i < (BeersInt)pairs.size()
                               ? pairs[i].second
                               : row_pairs[i - pairs.size()].second;
     // lb >= 0 keeps the gap semantics honest: a paired dual that may go
@@ -619,29 +619,29 @@ void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
   // the CLOSURE escaping the dual block through mixed rows and pulling in a
   // large share of the rest of the model, which would make the cleanup LP a
   // second node LP.  Refuse and stay inert instead.
-  const HighsInt num_seed = (HighsInt)float_cols.size();
+  const BeersInt num_seed = (BeersInt)float_cols.size();
   max_float = std::max(2 * num_seed, num_col / 2);
 
   // Closure to fixpoint: every model row touching a float column joins R;
   // every eligible column in an R row joins F.  Linear in nnz (each column
   // enters the worklist once, each row is expanded once).
   std::vector<uint8_t> row_in_R(num_row, 0);
-  std::vector<HighsInt> R;
+  std::vector<BeersInt> R;
   while (!worklist.empty() && !overflow) {
-    const HighsInt col = worklist.back();
+    const BeersInt col = worklist.back();
     worklist.pop_back();
-    const HighsInt start = model.a_matrix_.start_[col];
-    const HighsInt end = model.a_matrix_.start_[col + 1];
-    for (HighsInt k = start; k < end; ++k) {
-      const HighsInt row = model.a_matrix_.index_[k];
+    const BeersInt start = model.a_matrix_.start_[col];
+    const BeersInt end = model.a_matrix_.start_[col + 1];
+    for (BeersInt k = start; k < end; ++k) {
+      const BeersInt row = model.a_matrix_.index_[k];
       if (row_in_R[row]) continue;
       row_in_R[row] = 1;
       R.push_back(row);
-      HighsInt len;
-      const HighsInt* inds;
+      BeersInt len;
+      const BeersInt* inds;
       const double* vals;
       mipdata.getRow(row, len, inds, vals);
-      for (HighsInt j = 0; j < len; ++j)
+      for (BeersInt j = 0; j < len; ++j)
         if (cleanup_col_of[inds[j]] < 0 && eligible(inds[j]))
           addFloat(inds[j]);
     }
@@ -658,7 +658,7 @@ void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
   rows_self_contained = true;
   has_narrowed_rows = false;
   rows.reserve(R.size());
-  for (HighsInt row : R) {
+  for (BeersInt row : R) {
     Row r;
     r.model_row = row;
     r.lower = model.row_lower_[row];
@@ -673,12 +673,12 @@ void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
     // rule changes that; the assert documents the invariant the
     // self-containment argument additionally relies on.
     assert(!r.is_row_pair);
-    HighsInt len;
-    const HighsInt* inds;
+    BeersInt len;
+    const BeersInt* inds;
     const double* vals;
     mipdata.getRow(row, len, inds, vals);
-    for (HighsInt k = 0; k < len; ++k) {
-      const HighsInt c = cleanup_col_of[inds[k]];
+    for (BeersInt k = 0; k < len; ++k) {
+      const BeersInt c = cleanup_col_of[inds[k]];
       if (c >= 0)
         r.float_entries.emplace_back(c, vals[k]);
       else
@@ -689,9 +689,9 @@ void LambdaCleanup::build(const HighsMipSolverData& mipdata) {
   }
 
   pair_dual_col.resize(numpairs);
-  HighsInt unmapped_pairs = 0;
-  for (HighsInt i = 0; i < numpairs; ++i) {
-    const HighsInt dual = i < (HighsInt)pairs.size()
+  BeersInt unmapped_pairs = 0;
+  for (BeersInt i = 0; i < numpairs; ++i) {
+    const BeersInt dual = i < (BeersInt)pairs.size()
                               ? pairs[i].second
                               : row_pairs[i - pairs.size()].second;
     // Keep the SEEDING invariant (see the lb >= 0 test above) through the
@@ -747,7 +747,7 @@ double LambdaCleanupWorker::ticks() const {
 // violation instead of being handed feastol of it for free.  run() passes
 // false and gets the feastol-widened pure-feasibility LP it has always had.
 static bool buildWorkerLp(const LambdaCleanup& lc,
-                          const HighsMipSolverData& mipdata,
+                          const BeersMipSolverData& mipdata,
                           LambdaCleanupWorker& worker, bool elastic,
                           LpCount iteration_limit) {
   if (worker.lp) worker.ticks_retired += worker.lp->effort();
@@ -785,14 +785,14 @@ static bool buildWorkerLp(const LambdaCleanup& lc,
     worker.lp.reset();
     return false;
   }
-  // Fresh Highs instances need the profiling pointer re-attached (solveLp
+  // Fresh Beers instances need the profiling pointer re-attached (solveLp
   // dereferences it unconditionally; see complementarityProbeSeedLp).
-  lp.highs().setProfiling(mipdata.mipsolver.profiling_);
+  lp.beers().setProfiling(mipdata.mipsolver.profiling_);
 
-  const HighsLp& full = *mipdata.mipsolver.model_;
+  const BeersLp& full = *mipdata.mipsolver.model_;
   LpModel model;
-  const HighsInt n = (HighsInt)lc.float_cols.size();
-  const HighsInt m = (HighsInt)lc.rows.size();
+  const BeersInt n = (BeersInt)lc.float_cols.size();
+  const BeersInt m = (BeersInt)lc.rows.size();
   model.num_row = m;
   // Constant rows (no fixed support, not row pairs) keep these bounds for the
   // whole solve; the others are overwritten per call.  In the NON-elastic
@@ -816,13 +816,13 @@ static bool buildWorkerLp(const LambdaCleanup& lc,
     worker.elastic_lo.assign(m, -1);
     worker.elastic_hi.assign(m, -1);
   }
-  HighsInt num_col = n;
-  for (HighsInt r = 0; r < m; ++r) {
+  BeersInt num_col = n;
+  for (BeersInt r = 0; r < m; ++r) {
     const auto& row = lc.rows[r];
     model.row_lower[r] =
-        row.lower == -kHighsInf ? row.lower : row.lower - feastol * row.widen;
+        row.lower == -kBeersInf ? row.lower : row.lower - feastol * row.widen;
     model.row_upper[r] =
-        row.upper == kHighsInf ? row.upper : row.upper + feastol * row.widen;
+        row.upper == kBeersInf ? row.upper : row.upper + feastol * row.widen;
     for (const auto& e : row.float_entries) {
       row_index.push_back(e.first);
       row_value.push_back(e.second);
@@ -833,12 +833,12 @@ static bool buildWorkerLp(const LambdaCleanup& lc,
       // slack's VALUE is that side's violation, in the same absolute units
       // solutionFeasible measures row infeasibility in.  A side with no
       // finite bound has nothing to relax and gets no column.
-      if (row.lower != -kHighsInf) {
+      if (row.lower != -kBeersInf) {
         worker.elastic_lo[r] = num_col++;
         row_index.push_back(worker.elastic_lo[r]);
         row_value.push_back(1.0);
       }
-      if (row.upper != kHighsInf) {
+      if (row.upper != kBeersInf) {
         worker.elastic_hi[r] = num_col++;
         row_index.push_back(worker.elastic_hi[r]);
         row_value.push_back(-1.0);
@@ -851,13 +851,13 @@ static bool buildWorkerLp(const LambdaCleanup& lc,
   const LpIndex num_nz = (LpIndex)row_index.size();
   model.a_start.assign(num_col + 1, 0);
   for (LpIndex k = 0; k < num_nz; ++k) ++model.a_start[row_index[k] + 1];
-  for (HighsInt c = 0; c < num_col; ++c)
+  for (BeersInt c = 0; c < num_col; ++c)
     model.a_start[c + 1] += model.a_start[c];
   model.a_index.resize(num_nz);
   model.a_value.resize(num_nz);
   {
     std::vector<LpIndex> fill(model.a_start.begin(), model.a_start.end() - 1);
-    for (HighsInt r = 0; r < m; ++r)
+    for (BeersInt r = 0; r < m; ++r)
       for (LpIndex k = row_start[r]; k < row_start[r + 1]; ++k) {
         const LpIndex pos = fill[row_index[k]]++;
         model.a_index[pos] = r;
@@ -871,16 +871,16 @@ static bool buildWorkerLp(const LambdaCleanup& lc,
   model.col_cost.assign(n, 0.0);
   model.col_cost.resize(num_col, 1.0);
   model.col_lower.assign(num_col, 0.0);
-  model.col_upper.assign(num_col, kHighsInf);
-  for (HighsInt c = 0; c < n; ++c) {
+  model.col_upper.assign(num_col, kBeersInf);
+  for (BeersInt c = 0; c < n; ++c) {
     model.col_lower[c] = full.col_lower_[lc.float_cols[c]];
     model.col_upper[c] = full.col_upper_[lc.float_cols[c]];
   }
   if (!elastic && lambda_cleanup_trace::enabled()) {
     // BEERS_LAMBDA_CLEANUP_TRACE: the build record, with the mixed rows the
     // infeasibility probe frees.
-    std::vector<HighsInt> mixed;
-    for (HighsInt r = 0; r < m; ++r)
+    std::vector<BeersInt> mixed;
+    for (BeersInt r = 0; r < m; ++r)
       if (lc.rows[r].is_row_pair || !lc.rows[r].fixed_entries.empty()) mixed.push_back(r);
     lambda_cleanup_trace::model(worker, (int64_t)lc.generation, model, iteration_limit, lc.rows_self_contained,
                                 mipdata.feastol, mixed);
@@ -907,7 +907,7 @@ static bool buildWorkerLp(const LambdaCleanup& lc,
 }
 
 LambdaCleanup::Result LambdaCleanup::run(
-    const HighsMipSolverData& mipdata, const HighsDomain& localdom,
+    const BeersMipSolverData& mipdata, const BeersDomain& localdom,
     const std::vector<double>& sol, LambdaCleanupWorker& worker,
     std::vector<double>& cleaned_dual, std::vector<double>* cleaned_float) {
   worker.scratch->pv_filled = false;
@@ -915,24 +915,24 @@ LambdaCleanup::Result LambdaCleanup::run(
   worker.trace_last_call = -1;
   if (!built) return Result::kFallback;
   const double feastol = mipdata.feastol;
-  const HighsInt numpairs = mipdata.numComplementarityPairs();
+  const BeersInt numpairs = mipdata.numComplementarityPairs();
   const double t0 = mipdata.mipsolver.timer_.read();
   static const bool stats_on = std::getenv("BEERS_LAMBDA_CLEANUP_STATS") != nullptr;
 
   // Pair values with the same local-domain clamp the branching loop uses, so
   // the weights describe what is still open in THIS node.
-  std::vector<HighsMipSolverData::ComplementarityPairValue>& pv =
+  std::vector<BeersMipSolverData::ComplementarityPairValue>& pv =
       worker.scratch->pv;
-  HighsInt num_violated = 0;
+  BeersInt num_violated = 0;
   if (!lambdaCleanupPvIncr())
-    pv.assign(numpairs, HighsMipSolverData::ComplementarityPairValue());
+    pv.assign(numpairs, BeersMipSolverData::ComplementarityPairValue());
   if (lambdaCleanupPvIncr()) {
     pairValuesIncremental(mipdata, *this, localdom, sol, feastol,
                           *worker.scratch);
-    num_violated = (HighsInt)worker.scratch->num_viol;
+    num_violated = (BeersInt)worker.scratch->num_viol;
     worker.scratch->cand_ok = true;
   } else {
-    for (HighsInt i = 0; i < numpairs; ++i) {
+    for (BeersInt i = 0; i < numpairs; ++i) {
       pv[i] = mipdata.complementarityPairValue(i, sol, &localdom);
       if (pv[i].valid && pv[i].violation > feastol) ++num_violated;
     }
@@ -974,7 +974,7 @@ LambdaCleanup::Result LambdaCleanup::run(
     }
   }
   BeersObjectLp& lp = *worker.lp;
-  const HighsInt n = (HighsInt)float_cols.size();
+  const BeersInt n = (BeersInt)float_cols.size();
   LambdaCleanupWorker::Scratch& sc = *worker.scratch;
   // BEERS_LAMBDA_CLEANUP_TRACE (LambdaCleanupTrace.h): this call's
   // record, written once by the guard at every return.
@@ -988,7 +988,7 @@ LambdaCleanup::Result LambdaCleanup::run(
   const bool profile = stats_on;
   if (profile) ++sparse_calls_;
   // Every solve is the LP's full solve with its final status checks
-  // (Highs::run() on the solver object); only the edits before it differ.
+  // (Beers::run() on the solver object); only the edits before it differ.
   auto solve = [&](LpStart start, LpSolveResult& out,
                    char kind) -> LpReturn {
     const double start_time = profile ? mipdata.mipsolver.timer_.read() : 0.0;
@@ -1024,8 +1024,8 @@ LambdaCleanup::Result LambdaCleanup::run(
     const double* const du = localdom.col_upper_.data();
     double* const al = worker.applied_lb.data();
     double* const au = worker.applied_ub.data();
-    const HighsInt* const fc = float_cols.data();
-    auto boundCol = [&](HighsInt c) {
+    const BeersInt* const fc = float_cols.data();
+    auto boundCol = [&](BeersInt c) {
       const double l = dl[fc[c]], u = du[fc[c]];
       // Evaluate both comparisons: the bitwise combination is deliberate
       // in this hot path and the integer casts make that intent explicit.
@@ -1044,7 +1044,7 @@ LambdaCleanup::Result LambdaCleanup::run(
     if (sc.fc_runs_gen != generation) {
       sc.fc_runs_gen = generation;
       sc.fc_runs.clear();
-      for (HighsInt c = 0; c < n; ++c) {
+      for (BeersInt c = 0; c < n; ++c) {
         if (c > 0 && fc[c] == fc[c - 1] + 1)
           ++sc.fc_runs.back().second;
         else
@@ -1052,12 +1052,12 @@ LambdaCleanup::Result LambdaCleanup::run(
       }
     }
     for (const auto& run : sc.fc_runs) {
-      HighsInt c = run.first;
-      const HighsInt cend = c + run.second;
+      BeersInt c = run.first;
+      const BeersInt cend = c + run.second;
 #if defined(__SSE2__)
       const double* const l0 = dl + fc[c];
       const double* const u0 = du + fc[c];
-      for (HighsInt d = 0; c + 2 <= cend; c += 2, d += 2) {
+      for (BeersInt d = 0; c + 2 <= cend; c += 2, d += 2) {
         const __m128d l = _mm_loadu_pd(l0 + d), u = _mm_loadu_pd(u0 + d);
         const __m128i eq = _mm_and_si128(
             _mm_cmpeq_epi32(_mm_castpd_si128(l),
@@ -1080,9 +1080,9 @@ LambdaCleanup::Result LambdaCleanup::run(
     }
     traceEdits("b", true);
     if (!sc.idx.empty())
-      lp_desc_ok &= lp.highs().changeColsBounds((HighsInt)sc.idx.size(), sc.idx.data(),
+      lp_desc_ok &= lp.beers().changeColsBounds((BeersInt)sc.idx.size(), sc.idx.data(),
                                        sc.v1.data(), sc.v2.data()) !=
-                    HighsStatus::kError;
+                    BeersStatus::kError;
   }
 
   // Sparse objective swap: send the weights that changed since the last call.
@@ -1124,7 +1124,7 @@ LambdaCleanup::Result LambdaCleanup::run(
     // reach 0 when possible.  Added as +0.0 instead of skipped (branch-free):
     // w holds sums of positive terms from +0.0, never -0.0, so x + 0.0 == x
     // bitwise.
-    auto weightTerm = [&](HighsInt i) {
+    auto weightTerm = [&](BeersInt i) {
       const double s = std::fabs(pv[i].primal);
       const double f = pv[i].violation > feastol ? 1.0 : noncand_w;
       return s <= feastol ? 0.0 : f;
@@ -1133,60 +1133,60 @@ LambdaCleanup::Result LambdaCleanup::run(
       if (sc.colpairs_gen != generation) {
         sc.colpairs_gen = generation;
         sc.colpairs_start.assign(n + 1, 0);
-        for (HighsInt i = 0; i < numpairs; ++i)
+        for (BeersInt i = 0; i < numpairs; ++i)
           if (pair_dual_col[i] >= 0) ++sc.colpairs_start[pair_dual_col[i] + 1];
-        for (HighsInt c = 0; c < n; ++c)
+        for (BeersInt c = 0; c < n; ++c)
           sc.colpairs_start[c + 1] += sc.colpairs_start[c];
         sc.colpairs.assign(sc.colpairs_start[n], 0);
-        std::vector<HighsInt> fill(sc.colpairs_start.begin(),
+        std::vector<BeersInt> fill(sc.colpairs_start.begin(),
                                    sc.colpairs_start.end() - 1);
-        for (HighsInt i = 0; i < numpairs; ++i)
+        for (BeersInt i = 0; i < numpairs; ++i)
           if (pair_dual_col[i] >= 0) sc.colpairs[fill[pair_dual_col[i]]++] = i;
         sc.wcol_mark.assign(n, 0);
       }
       sc.wcols.clear();
-      for (HighsInt i : sc.wdirty_list) {
+      for (BeersInt i : sc.wdirty_list) {
         sc.wdirty[i] = 0;
-        const HighsInt c = pair_dual_col[i];
+        const BeersInt c = pair_dual_col[i];
         if (c < 0 || sc.wcol_mark[c]) continue;
         sc.wcol_mark[c] = 1;
         sc.wcols.push_back(c);
       }
       sc.wdirty_list.clear();
       std::sort(sc.wcols.begin(), sc.wcols.end());
-      for (HighsInt c : sc.wcols) {
+      for (BeersInt c : sc.wcols) {
         sc.wcol_mark[c] = 0;
         double sum = 0.0;
-        const HighsInt k1 = sc.colpairs_start[c + 1];
-        for (HighsInt k = sc.colpairs_start[c]; k < k1; ++k) {
-          const HighsInt i = sc.colpairs[k];
+        const BeersInt k1 = sc.colpairs_start[c + 1];
+        for (BeersInt k = sc.colpairs_start[c]; k < k1; ++k) {
+          const BeersInt i = sc.colpairs[k];
           if (pv[i].valid) sum += weightTerm(i);
         }
         w[c] = sum;
       }
     } else {
       w.assign(n, 0.0);
-      for (HighsInt i : sc.wdirty_list) sc.wdirty[i] = 0;
+      for (BeersInt i : sc.wdirty_list) sc.wdirty[i] = 0;
       sc.wdirty_list.clear();
       sc.w_full = false;
       double* const wd = w.data();
-      for (HighsInt i = 0; i < numpairs; ++i) {
+      for (BeersInt i = 0; i < numpairs; ++i) {
         if (!pv[i].valid || pair_dual_col[i] < 0) continue;
         wd[pair_dual_col[i]] += weightTerm(i);
       }
     }
     sc.idx.clear();
     sc.v1.clear();
-    auto sendCost = [&](HighsInt c) {
+    auto sendCost = [&](BeersInt c) {
       if (sameCleanupValue(w[c], worker.applied_cost[c])) return;
       sc.idx.push_back((LpIndex)c);
       sc.v1.push_back(w[c]);
       worker.applied_cost[c] = w[c];
     };
     if (w_inc) {
-      for (HighsInt c : sc.wcols) sendCost(c);
+      for (BeersInt c : sc.wcols) sendCost(c);
     } else {
-      for (HighsInt c = 0; c < n; ++c) sendCost(c);
+      for (BeersInt c = 0; c < n; ++c) sendCost(c);
     }
     if (profile) {
       costs_changed_ += (int64_t)sc.idx.size();
@@ -1195,12 +1195,12 @@ LambdaCleanup::Result LambdaCleanup::run(
     traceEdits("o", false);
     if (trace.on) {
       int64_t weighted = 0;
-      for (HighsInt c = 0; c < n; ++c) weighted += w[c] != 0.0;
+      for (BeersInt c = 0; c < n; ++c) weighted += w[c] != 0.0;
       trace.node(worker.node_iters, weighted);
     }
     if (!sc.idx.empty())
-      lp_desc_ok &= lp.highs().changeColsCost((HighsInt)sc.idx.size(), sc.idx.data(),
-                                      sc.v1.data()) != HighsStatus::kError;
+      lp_desc_ok &= lp.beers().changeColsCost((BeersInt)sc.idx.size(), sc.idx.data(),
+                                      sc.v1.data()) != BeersStatus::kError;
   }
 
   // Rows with fixed support get the node solution folded into the RHS; rows
@@ -1228,13 +1228,13 @@ LambdaCleanup::Result LambdaCleanup::run(
     // it by MODEL column.  Practically unreachable (the relaxation carries
     // numCol columns), but it is a read off the end if it ever is.
     for (const auto& e : row.fixed_entries)
-      if (e.first >= 0 && e.first < (HighsInt)sol.size())
+      if (e.first >= 0 && e.first < (BeersInt)sol.size())
         shift += e.second * sol[e.first];
     const double tol = feastol * (full_widen ? 1.0 : row.widen);
     rl = row.is_row_pair ? localdom.row_lower_[row.model_row] : row.lower;
     ru = row.is_row_pair ? localdom.row_upper_[row.model_row] : row.upper;
-    if (rl != -kHighsInf) rl -= shift + tol;
-    if (ru != kHighsInf) ru -= shift - tol;
+    if (rl != -kBeersInf) rl -= shift + tol;
+    if (ru != kBeersInf) ru -= shift - tol;
   };
   // Incremental sparse row update (bitwise): a mutable row's sides
   // depend only on the node-solution values of its fixed entries and, for
@@ -1249,14 +1249,14 @@ LambdaCleanup::Result LambdaCleanup::run(
     sc.rows_valid = false;
     sc.mut_rows.clear();
     sc.mut_slot.assign(rows.size(), -1);
-    std::vector<std::pair<HighsInt, HighsInt>> refs;  // (column, row)
+    std::vector<std::pair<BeersInt, BeersInt>> refs;  // (column, row)
     for (size_t r = 0; r < rows.size(); ++r) {
       const Row& row = rows[r];
       if (!row.is_row_pair && row.fixed_entries.empty()) continue;
-      sc.mut_slot[r] = (HighsInt)sc.mut_rows.size();
-      sc.mut_rows.push_back((HighsInt)r);
+      sc.mut_slot[r] = (BeersInt)sc.mut_rows.size();
+      sc.mut_rows.push_back((BeersInt)r);
       for (const auto& e : row.fixed_entries)
-        if (e.first >= 0) refs.emplace_back(e.first, (HighsInt)r);
+        if (e.first >= 0) refs.emplace_back(e.first, (BeersInt)r);
     }
     std::sort(refs.begin(), refs.end());
     refs.erase(std::unique(refs.begin(), refs.end()), refs.end());
@@ -1265,12 +1265,12 @@ LambdaCleanup::Result LambdaCleanup::run(
     sc.fix_rows.clear();
     for (size_t k = 0; k < refs.size(); ++k) {
       if (k == 0 || refs[k].first != refs[k - 1].first) {
-        if (k > 0) sc.fix_start.push_back((HighsInt)sc.fix_rows.size());
+        if (k > 0) sc.fix_start.push_back((BeersInt)sc.fix_rows.size());
         sc.fix_cols.push_back(refs[k].first);
       }
       sc.fix_rows.push_back(refs[k].second);
     }
-    if (!refs.empty()) sc.fix_start.push_back((HighsInt)sc.fix_rows.size());
+    if (!refs.empty()) sc.fix_start.push_back((BeersInt)sc.fix_rows.size());
     sc.fix_val.assign(sc.fix_cols.size(), 0.0);
     sc.rp_lo.assign(sc.mut_rows.size(), 0.0);
     sc.rp_up.assign(sc.mut_rows.size(), 0.0);
@@ -1279,8 +1279,8 @@ LambdaCleanup::Result LambdaCleanup::run(
   };
   // The inputs a mutable row's sides read: column values (absent past the
   // end of sol, as rowSides skips them) and a row pair's local bounds.
-  auto fixValue = [&](HighsInt c) {
-    return c < (HighsInt)sol.size() ? sol[c] : 0.0;
+  auto fixValue = [&](BeersInt c) {
+    return c < (BeersInt)sol.size() ? sol[c] : 0.0;
   };
   auto setRowBounds = [&](bool full_widen, bool all_rows) {
     const bool sparse = !full_widen && !all_rows;
@@ -1308,7 +1308,7 @@ LambdaCleanup::Result LambdaCleanup::run(
       mutable_rows = (int64_t)sc.mut_rows.size();
       if (sc.rows_valid) {
         sc.row_dirty.clear();
-        auto markRow = [&](HighsInt r) {
+        auto markRow = [&](BeersInt r) {
           if (sc.row_mark[r]) return;
           sc.row_mark[r] = 1;
           sc.row_dirty.push_back(r);
@@ -1317,7 +1317,7 @@ LambdaCleanup::Result LambdaCleanup::run(
           const double v = fixValue(sc.fix_cols[j]);
           if (sameBits(v, sc.fix_val[j])) continue;
           sc.fix_val[j] = v;
-          for (HighsInt k = sc.fix_start[j]; k < sc.fix_start[j + 1]; ++k)
+          for (BeersInt k = sc.fix_start[j]; k < sc.fix_start[j + 1]; ++k)
             markRow(sc.fix_rows[k]);
         }
         for (size_t t = 0; t < sc.mut_rows.size(); ++t) {
@@ -1331,12 +1331,12 @@ LambdaCleanup::Result LambdaCleanup::run(
           markRow(sc.mut_rows[t]);
         }
         std::sort(sc.row_dirty.begin(), sc.row_dirty.end());
-        for (HighsInt r : sc.row_dirty) {
+        for (BeersInt r : sc.row_dirty) {
           sc.row_mark[r] = 0;
           sendSparse((size_t)r);
         }
       } else {
-        for (HighsInt r : sc.mut_rows) sendSparse((size_t)r);
+        for (BeersInt r : sc.mut_rows) sendSparse((size_t)r);
         for (size_t j = 0; j < sc.fix_cols.size(); ++j)
           sc.fix_val[j] = fixValue(sc.fix_cols[j]);
         for (size_t t = 0; t < sc.mut_rows.size(); ++t) {
@@ -1358,7 +1358,7 @@ LambdaCleanup::Result LambdaCleanup::run(
         double rl, ru;
         rowSides(r, full_widen, rl, ru);
         const LpIndex ri = (LpIndex)r;
-        desc_ok &= lp.highs().changeRowsBounds(1, &ri, &rl, &ru) != HighsStatus::kError;
+        desc_ok &= lp.beers().changeRowsBounds(1, &ri, &rl, &ru) != BeersStatus::kError;
         worker.applied_rl[r] = rl;
         worker.applied_ru[r] = ru;
       }
@@ -1370,9 +1370,9 @@ LambdaCleanup::Result LambdaCleanup::run(
       }
       traceEdits("r", true);
       if (!sc.idx.empty())
-        desc_ok &= lp.highs().changeRowsBounds((HighsInt)sc.idx.size(), sc.idx.data(),
+        desc_ok &= lp.beers().changeRowsBounds((BeersInt)sc.idx.size(), sc.idx.data(),
                                       sc.v1.data(), sc.v2.data()) !=
-                   HighsStatus::kError;
+                   BeersStatus::kError;
     }
     return desc_ok;
   };
@@ -1489,8 +1489,8 @@ LambdaCleanup::Result LambdaCleanup::run(
         if (row.is_row_pair || !row.fixed_entries.empty()) {
           const LpIndex ri = (LpIndex)r;
           const double free_lo = -kLpInf, free_up = kLpInf;
-          probe_desc_ok &= lp.highs().changeRowsBounds(1, &ri, &free_lo, &free_up) !=
-                           HighsStatus::kError;
+          probe_desc_ok &= lp.beers().changeRowsBounds(1, &ri, &free_lo, &free_up) !=
+                           BeersStatus::kError;
           // Force the next sparse call to restore every row freed here.
           worker.applied_rl[r] = -kLpInf;
           worker.applied_ru[r] = kLpInf;
@@ -1521,8 +1521,8 @@ LambdaCleanup::Result LambdaCleanup::run(
               if (rows[r].is_row_pair || !rows[r].fixed_entries.empty()) {
                 const LpIndex ri = (LpIndex)r;
                 const double free_lo = -kLpInf, free_up = kLpInf;
-                desc_ok &= lp.highs().changeRowsBounds(1, &ri, &free_lo, &free_up) !=
-                           HighsStatus::kError;
+                desc_ok &= lp.beers().changeRowsBounds(1, &ri, &free_lo, &free_up) !=
+                           BeersStatus::kError;
                 worker.applied_rl[r] = -kLpInf;
                 worker.applied_ru[r] = kLpInf;
                 sc.rows_valid = false;
@@ -1579,10 +1579,10 @@ LambdaCleanup::Result LambdaCleanup::run(
   }
   cleaned_dual.resize(numpairs);
   {
-    const HighsInt* const pdc = pair_dual_col.data();
+    const BeersInt* const pdc = pair_dual_col.data();
     const double* const cfv = cf.data();
     double* const cd = cleaned_dual.data();
-    for (HighsInt i = 0; i < numpairs; ++i) {
+    for (BeersInt i = 0; i < numpairs; ++i) {
       if (pdc[i] >= 0)
         cd[i] = cfv[pdc[i]];
       else
@@ -1591,10 +1591,10 @@ LambdaCleanup::Result LambdaCleanup::run(
     int64_t zeroed = 0;
     if (lambdaCleanupPvIncr() && sc.viol.size() == (size_t)numpairs) {
       const uint8_t* const vf = sc.viol.data();
-      for (HighsInt i = 0; i < numpairs; ++i)
+      for (BeersInt i = 0; i < numpairs; ++i)
         zeroed += vf[i] & (std::fabs(cd[i]) <= feastol);
     } else {
-      for (HighsInt i = 0; i < numpairs; ++i)
+      for (BeersInt i = 0; i < numpairs; ++i)
         zeroed += pv[i].valid && pv[i].violation > feastol &&
                   std::fabs(cd[i]) <= feastol;
     }
@@ -1614,14 +1614,14 @@ const std::vector<double>* LambdaCleanup::cleanedFloat(
 }
 
 bool LambdaCleanup::repairAtFixedPrimal(
-    const HighsMipSolverData& mipdata, const std::vector<double>& sol,
+    const BeersMipSolverData& mipdata, const std::vector<double>& sol,
     LambdaCleanupWorker& worker, std::vector<double>& repaired,
     double& residual) {
-  residual = kHighsInf;
+  residual = kBeersInf;
   last_repair_verdict = RepairVerdict::kNotAttempted;
   if (!built) return false;
   // ONE tolerance, read from the gate that will judge the repaired candidate
-  // (HighsMipSolver::solutionFeasible).  mipdata.feastol is assigned from the
+  // (BeersMipSolver::solutionFeasible).  mipdata.feastol is assigned from the
   // same option and never re-scaled, so the two agree today; the assert keeps
   // that an invariant rather than a coincidence, because BOTH uses below
   // depend on it:
@@ -1640,10 +1640,10 @@ bool LambdaCleanup::repairAtFixedPrimal(
   const double certtol =
       mipdata.mipsolver.options_mip_->mip_feasibility_tolerance;
   assert(certtol == mipdata.feastol);
-  const HighsInt numpairs = mipdata.numComplementarityPairs();
+  const BeersInt numpairs = mipdata.numComplementarityPairs();
   const double t0 = mipdata.mipsolver.timer_.read();
 
-  const HighsInt n = (HighsInt)float_cols.size();
+  const BeersInt n = (BeersInt)float_cols.size();
   if (n == 0) return false;
   // An LP built by run() is a different program (feastol-widened rows, no
   // slack columns), so it is rebuilt rather than reused.  In practice this
@@ -1664,7 +1664,7 @@ bool LambdaCleanup::repairAtFixedPrimal(
   // repair_lp_failed_) never shows more failures than attempts.
   ++repair_attempts_;
   if (!worker.lp || worker.generation != generation || !worker.elastic) {
-    const HighsInt cap = std::max((HighsInt)10000, (HighsInt)(20 * n));
+    const BeersInt cap = std::max((BeersInt)10000, (BeersInt)(20 * n));
     if (!buildWorkerLp(*this, mipdata, worker, /*elastic=*/true,
                        LpCount(cap))) {
       ++repair_lp_failed_;
@@ -1681,15 +1681,15 @@ bool LambdaCleanup::repairAtFixedPrimal(
 
   // Float bounds come from the MODEL, which already carries every dual-side
   // presolve pin (a pinned column arrives as [0, 0]).  Deliberately NOT from
-  // a HighsDomain: worker domains carry node-local and cutoff-conditional
+  // a BeersDomain: worker domains carry node-local and cutoff-conditional
   // redcost tightenings, and certifying a candidate against those could
   // exclude a valid optimum.
-  const HighsLp& full = *mipdata.mipsolver.model_;
+  const BeersLp& full = *mipdata.mipsolver.model_;
   std::vector<double>& lb = worker.scratch->lb;
   std::vector<double>& ub = worker.scratch->ub;
   lb.resize(n);
   ub.resize(n);
-  for (HighsInt c = 0; c < n; ++c) {
+  for (BeersInt c = 0; c < n; ++c) {
     lb[c] = full.col_lower_[float_cols[c]];
     ub[c] = full.col_upper_[float_cols[c]];
   }
@@ -1701,13 +1701,13 @@ bool LambdaCleanup::repairAtFixedPrimal(
   // certtol -- the gate's own tolerance, see the contract above.  Pairs whose
   // dual did not make the float set keep the candidate's own value and are
   // re-certified downstream.
-  for (HighsInt i = 0; i < numpairs; ++i) {
-    const HighsMipSolverData::ComplementarityPairValue pv =
+  for (BeersInt i = 0; i < numpairs; ++i) {
+    const BeersMipSolverData::ComplementarityPairValue pv =
         mipdata.complementarityPairValue(i, sol, nullptr);
     if (!pv.valid || pv.dual_col < 0 ||
-        pv.dual_col >= (HighsInt)cleanup_col_of.size())
+        pv.dual_col >= (BeersInt)cleanup_col_of.size())
       continue;
-    const HighsInt c = cleanup_col_of[pv.dual_col];
+    const BeersInt c = cleanup_col_of[pv.dual_col];
     if (c < 0) continue;
     if (std::fabs(pv.primal) > certtol) {
       // Pin to the value CLOSEST TO ZERO the model allows, not to a literal
@@ -1726,8 +1726,8 @@ bool LambdaCleanup::repairAtFixedPrimal(
     }
   }
   bool ok_desc =
-      lp.highs().changeColsBounds(0, n - 1, lb.data(), ub.data()) !=
-      HighsStatus::kError;
+      lp.beers().changeColsBounds(0, n - 1, lb.data(), ub.data()) !=
+      BeersStatus::kError;
 
   // The objective is the elastic columns' unit costs, installed at build time
   // and never changed (run() edits costs only on its own non-elastic LP).
@@ -1743,14 +1743,14 @@ bool LambdaCleanup::repairAtFixedPrimal(
     if (!row.is_row_pair && row.fixed_entries.empty()) continue;
     double shift = 0.0;
     for (const auto& e : row.fixed_entries)
-      if (e.first >= 0 && e.first < (HighsInt)sol.size())
+      if (e.first >= 0 && e.first < (BeersInt)sol.size())
         shift += e.second * sol[e.first];
     double rl = row.lower;
     double ru = row.upper;
-    if (rl != -kHighsInf) rl -= shift;
-    if (ru != kHighsInf) ru -= shift;
+    if (rl != -kBeersInf) rl -= shift;
+    if (ru != kBeersInf) ru -= shift;
     const LpIndex ri = (LpIndex)r;
-    ok_desc &= lp.highs().changeRowsBounds(1, &ri, &rl, &ru) != HighsStatus::kError;
+    ok_desc &= lp.beers().changeRowsBounds(1, &ri, &rl, &ru) != BeersStatus::kError;
   }
   if (!ok_desc) {
     worker.generation = -1;  // LP no longer describes the system; rebuild
@@ -1800,7 +1800,7 @@ bool LambdaCleanup::repairAtFixedPrimal(
   }
 
   const std::vector<double>& v = lp.colValues();
-  if ((HighsInt)v.size() < lp.highs().getNumCol()) {
+  if ((BeersInt)v.size() < lp.beers().getNumCol()) {
     last_repair_verdict = RepairVerdict::kNoVerdict;
     ++repair_lp_failed_;
     repair_time_ += mipdata.mipsolver.timer_.read() - t0;
@@ -1834,9 +1834,9 @@ bool LambdaCleanup::repairAtFixedPrimal(
 
   last_repair_verdict = RepairVerdict::kWithinTolerance;
   ++repair_within_tol_;
-  for (HighsInt c = 0; c < n; ++c) {
-    const HighsInt col = float_cols[c];
-    if (col < 0 || col >= (HighsInt)repaired.size()) continue;
+  for (BeersInt c = 0; c < n; ++c) {
+    const BeersInt col = float_cols[c];
+    if (col < 0 || col >= (BeersInt)repaired.size()) continue;
     repaired[col] = v[c];
   }
   repair_time_ += mipdata.mipsolver.timer_.read() - t0;

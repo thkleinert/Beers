@@ -12,7 +12,7 @@
  * primal heuristics use, publishing an LP relaxation point (postsolved to
  * the original model space) as the warm-start seed for each call.  The
  * implementation lives OUTSIDE the MIP core -- the bilevel layer implements
- * this interface and installs it via Highs::setMipHeuristicHook -- so the
+ * this interface and installs it via Beers::setMipHeuristicHook -- so the
  * core owns the INVOCATION (when heuristics run, on which seed) while the
  * problem-specific machinery (PADM's leader/follower decomposition, the
  * greedy follower response, pair-aware FJ) stays where its problem
@@ -29,19 +29,19 @@
  * when a hook is installed it takes precedence at the call points below.
  *
  * Candidate injection is unchanged: the hook receives the same
- * HighsCallbackOutput/HighsCallbackInput pair the callback did, offers
- * candidates through HighsCallbackInput::trySolution (synchronous
+ * BeersCallbackOutput/BeersCallbackInput pair the callback did, offers
+ * candidates through BeersCallbackInput::trySolution (synchronous
  * certification) or setSolution, and the solver's acceptance gate decides.
  */
 #ifndef BEERS_MIP_MIP_HEURISTIC_HOOK_H_
 #define BEERS_MIP_MIP_HEURISTIC_HOOK_H_
 
-#include "lp_data/HighsCallback.h"
+#include "lp_data/BeersCallback.h"
 
 // The solver-chosen call points, mirroring where evaluateRootNode runs the
-// native heuristics (see HighsMipSolverData::evaluateRootNode /
+// native heuristics (see BeersMipSolverData::evaluateRootNode /
 // rootSeparationRound):
-enum class HighsMipHeuristicCallPoint {
+enum class BeersMipHeuristicCallPoint {
   // The plain root LP optimum (firstlpsol), BEFORE any root cut
   // separation -- the timing at which the native ziRound / randomized
   // rounding / shifting run.  Seed: firstlpsol, plus the alternate
@@ -59,16 +59,16 @@ enum class HighsMipHeuristicCallPoint {
   kNode,
 };
 
-class HighsMipHeuristicHook {
+class BeersMipHeuristicHook {
  public:
-  virtual ~HighsMipHeuristicHook() = default;
+  virtual ~BeersMipHeuristicHook() = default;
   // data_out carries the published seed(s) and search state (bounds,
   // synthetic_ticks for deterministic budgeting); data_in is the injection
   // channel, with the solver's certifier installed for the duration of the
   // call so trySolution returns the real acceptance verdict.
-  virtual void runHeuristics(HighsMipHeuristicCallPoint call_point,
-                             const HighsCallbackOutput& data_out,
-                             HighsCallbackInput& data_in) = 0;
+  virtual void runHeuristics(BeersMipHeuristicCallPoint call_point,
+                             const BeersCallbackOutput& data_out,
+                             BeersCallbackInput& data_in) = 0;
 };
 
 #endif  // BEERS_MIP_MIP_HEURISTIC_HOOK_H_

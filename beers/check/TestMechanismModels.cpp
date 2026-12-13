@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Search mechanisms on small constructed pair models, through the
-///         public Highs API, at every random seed of a range.
+///         public Beers API, at every random seed of a range.
 ///
 ///         A mechanism test on a benchmark instance needs a seed whose tree
 ///         reaches the state the mechanism reacts to, and a change that
@@ -12,7 +12,7 @@
 ///          - candidate-one-opt: a user point (kCallbackMipUserSolution at
 ///            the query after setup, before any incumbent) holds a costed
 ///            relaxing integer column at 1 that its row does not need.  The
-///            one-opt (HighsMipSolverData::candidateOneOpt) offers the point
+///            one-opt (BeersMipSolverData::candidateOneOpt) offers the point
 ///            with it at 0 first, so the incumbent at the next query is the
 ///            moved point; with bilevel_candidate_one_opt off it is the
 ///            point as given.
@@ -30,7 +30,7 @@
 #include <vector>
 
 #include "ComplTestModels.hpp"
-#include "Highs.h"
+#include "Beers.h"
 #include "catch.hpp"
 
 using namespace compl_test_models;
@@ -46,32 +46,32 @@ constexpr int kNumSeeds = 40;
 // reaches it before x2.
 struct OneOptModel {
   ComplModel m;
-  HighsInt r = -1;
-  HighsInt x1 = -1;
+  BeersInt r = -1;
+  BeersInt x1 = -1;
 };
 
 OneOptModel buildOneOptModel() {
   OneOptModel o;
   o.m = buildModel(4);
-  HighsLp& lp = o.m.lp;
-  const HighsInt base = lp.num_col_;
+  BeersLp& lp = o.m.lp;
+  const BeersInt base = lp.num_col_;
   o.r = base;
   o.x1 = base + 1;
   const std::vector<double> cost = {3.0, -1.0, -1.0};
   const std::vector<double> coef = {-1.0, 1.0, 1.0};
-  const HighsInt row = lp.num_row_;
+  const BeersInt row = lp.num_row_;
   lp.num_row_ += 1;
-  lp.row_lower_.push_back(-kHighsInf);
+  lp.row_lower_.push_back(-kBeersInf);
   lp.row_upper_.push_back(1.0);
-  lp.integrality_.assign(base, HighsVarType::kContinuous);
-  for (HighsInt k = 0; k < 3; ++k) {
+  lp.integrality_.assign(base, BeersVarType::kContinuous);
+  for (BeersInt k = 0; k < 3; ++k) {
     lp.col_cost_.push_back(cost[k]);
     lp.col_lower_.push_back(0.0);
     lp.col_upper_.push_back(1.0);
-    lp.integrality_.push_back(HighsVarType::kInteger);
+    lp.integrality_.push_back(BeersVarType::kInteger);
     lp.a_matrix_.index_.push_back(row);
     lp.a_matrix_.value_.push_back(coef[k]);
-    lp.a_matrix_.start_.push_back((HighsInt)lp.a_matrix_.index_.size());
+    lp.a_matrix_.start_.push_back((BeersInt)lp.a_matrix_.index_.size());
   }
   lp.num_col_ += 3;
   return o;
@@ -81,24 +81,24 @@ struct OneOptRun {
   std::vector<double> point;
   int offers = 0;
   // The incumbent at the first query after the offer.
-  double bound_after_offer = kHighsInf;
+  double bound_after_offer = kBeersInf;
   bool seen_after_offer = false;
 };
 
 // The incumbent the solver holds right after taking the user point.
-OneOptRun runOneOpt(const OneOptModel& o, bool one_opt, HighsInt seed) {
-  Highs h;
+OneOptRun runOneOpt(const OneOptModel& o, bool one_opt, BeersInt seed) {
+  Beers h;
   h.setOptionValue("output_flag", false);
-  REQUIRE(h.setOptionValue("random_seed", seed) == HighsStatus::kOk);
+  REQUIRE(h.setOptionValue("random_seed", seed) == BeersStatus::kOk);
   REQUIRE(h.setOptionValue("bilevel_candidate_one_opt", one_opt) ==
-          HighsStatus::kOk);
-  REQUIRE(h.passModel(o.m.lp) == HighsStatus::kOk);
+          BeersStatus::kOk);
+  REQUIRE(h.passModel(o.m.lp) == BeersStatus::kOk);
   for (const PairSpec& p : o.m.pairs)
     REQUIRE(h.addComplementarityPair(p.s, p.lam, p.at_upper) ==
-            HighsStatus::kOk);
+            BeersStatus::kOk);
   for (const RowPairSpec& rp : o.m.row_pairs)
     REQUIRE(h.addComplementarityRowPair(rp.row, rp.lam, 1) ==
-            HighsStatus::kOk);
+            BeersStatus::kOk);
   OneOptRun run;
   // The pair block at 0 satisfies every pair and row; x1 = 1 and r = 1,
   // which the row does not need: objective -1 + 3 = 2.
@@ -106,7 +106,7 @@ OneOptRun runOneOpt(const OneOptModel& o, bool one_opt, HighsInt seed) {
   run.point[o.x1] = 1.0;
   run.point[o.r] = 1.0;
   auto callback = [](int type, const std::string&,
-                     const HighsCallbackOutput* out, HighsCallbackInput* in,
+                     const BeersCallbackOutput* out, BeersCallbackInput* in,
                      void* data) {
     OneOptRun& run = *static_cast<OneOptRun*>(data);
     if (type != kCallbackMipUserSolution) return;
@@ -124,26 +124,26 @@ OneOptRun runOneOpt(const OneOptModel& o, bool one_opt, HighsInt seed) {
     in->user_has_solution = true;
     in->user_solution = run.point;
   };
-  REQUIRE(h.setCallback(callback, &run) == HighsStatus::kOk);
-  REQUIRE(h.startCallback(kCallbackMipUserSolution) == HighsStatus::kOk);
+  REQUIRE(h.setCallback(callback, &run) == BeersStatus::kOk);
+  REQUIRE(h.startCallback(kCallbackMipUserSolution) == BeersStatus::kOk);
   h.run();
-  REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+  REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
   return run;
 }
 
 // Integer column x in [0, 10] in the row pair's row 3 x = 6 and in
 // x + lam + z <= 12; lam (the pair's dual) and z have objective -1 and
 // -1/2.  Optimum x = 2, lam = 10, z = 0: -12.
-HighsLp buildSingletonEquationModel() {
-  HighsLp lp;
+BeersLp buildSingletonEquationModel() {
+  BeersLp lp;
   lp.num_col_ = 3;
   lp.num_row_ = 2;
   lp.col_cost_ = {-1.0, -1.0, -0.5};
   lp.col_lower_ = {0.0, 0.0, 0.0};
   lp.col_upper_ = {10.0, 10.0, 10.0};
-  lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kContinuous,
-                     HighsVarType::kInteger};
-  lp.row_lower_ = {6.0, -kHighsInf};
+  lp.integrality_ = {BeersVarType::kInteger, BeersVarType::kContinuous,
+                     BeersVarType::kInteger};
+  lp.row_lower_ = {6.0, -kBeersInf};
   lp.row_upper_ = {6.0, 12.0};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_ = {0, 2, 3, 4};
@@ -160,7 +160,7 @@ HighsLp buildSingletonEquationModel() {
 
 TEST_CASE("candidate-one-opt-moves-a-user-point", "[mechanism_models]") {
   const OneOptModel o = buildOneOptModel();
-  for (HighsInt seed = 0; seed < kNumSeeds; ++seed) {
+  for (BeersInt seed = 0; seed < kNumSeeds; ++seed) {
     CAPTURE(seed);
     // On: the point with r at 0 is taken, objective -1.
     const OneOptRun on = runOneOpt(o, true, seed);
@@ -176,15 +176,15 @@ TEST_CASE("candidate-one-opt-moves-a-user-point", "[mechanism_models]") {
 }
 
 TEST_CASE("singleton-compl-equation-presolve", "[mechanism_models]") {
-  const HighsLp lp = buildSingletonEquationModel();
-  for (HighsInt seed = 0; seed < kNumSeeds; ++seed) {
+  const BeersLp lp = buildSingletonEquationModel();
+  for (BeersInt seed = 0; seed < kNumSeeds; ++seed) {
     CAPTURE(seed);
-    Highs h;
+    Beers h;
     h.setOptionValue("output_flag", false);
-    REQUIRE(h.setOptionValue("random_seed", seed) == HighsStatus::kOk);
-    REQUIRE(h.passModel(lp) == HighsStatus::kOk);
+    REQUIRE(h.setOptionValue("random_seed", seed) == BeersStatus::kOk);
+    REQUIRE(h.passModel(lp) == BeersStatus::kOk);
     h.run();
-    REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+    REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
     REQUIRE(std::fabs(h.getInfo().objective_function_value - (-12.0)) <=
             1e-9);
   }

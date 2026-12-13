@@ -28,12 +28,12 @@
 #include <utility>
 #include <vector>
 
-#include "io/HighsIO.h"
-#include "model/HighsModel.h"
-// #include "util/HighsInt.h"
+#include "io/BeersIO.h"
+#include "model/BeersModel.h"
+// #include "util/BeersInt.h"
 #include "util/stringutil.h"
 
-using Triplet = std::tuple<HighsInt, HighsInt, double>;
+using Triplet = std::tuple<BeersInt, BeersInt, double>;
 
 enum class FreeFormatParserReturnCode {
   kSuccess,
@@ -54,29 +54,29 @@ double getWallTime();
 class HMpsFF {
  public:
   HMpsFF() {}
-  FreeFormatParserReturnCode loadProblem(const HighsLogOptions& log_options,
+  FreeFormatParserReturnCode loadProblem(const BeersLogOptions& log_options,
                                          const std::string filename,
-                                         HighsModel& model);
+                                         BeersModel& model);
 
-  double time_limit_ = kHighsInf;
+  double time_limit_ = kBeersInf;
   bool warning_issued_ = false;
 
  private:
   double start_time;
   // Number of calls to timeout() that may be made before the clock is
   // read again
-  HighsInt num_call_before_clock_read = 0;
+  BeersInt num_call_before_clock_read = 0;
 
-  HighsInt num_row;
-  HighsInt num_col;
-  HighsInt num_nz;
+  BeersInt num_row;
+  BeersInt num_col;
+  BeersInt num_nz;
   std::string mps_name;
 
   ObjSense obj_sense = ObjSense::kMinimize;  // Minimization by default
   double obj_offset = 0;
 
-  std::vector<HighsInt> a_start;
-  std::vector<HighsInt> a_index;
+  std::vector<BeersInt> a_start;
+  std::vector<BeersInt> a_index;
   std::vector<double> a_value;
   std::vector<double> col_cost;
   std::vector<double> col_lower;
@@ -87,11 +87,11 @@ class HMpsFF {
   std::vector<std::string> row_names;
   std::vector<std::string> col_names;
 
-  std::vector<HighsVarType> col_integrality;
+  std::vector<BeersVarType> col_integrality;
 
-  HighsInt q_dim;
-  std::vector<HighsInt> q_start;
-  std::vector<HighsInt> q_index;
+  BeersInt q_dim;
+  std::vector<BeersInt> q_start;
+  std::vector<BeersInt> q_index;
   std::vector<double> q_value;
 
   // Keep track of columns that are binary by default, being columns
@@ -101,18 +101,18 @@ class HMpsFF {
   std::vector<bool> col_binary;
 
   // Record where the cost row is encountered
-  HighsInt cost_row_location;
+  BeersInt cost_row_location;
 
   // Record whether there are duplicate row or column names, and the
   // name and indices of the first duplicates
   bool has_duplicate_row_name_;
   bool has_duplicate_col_name_;
   std::string duplicate_row_name_;
-  HighsInt duplicate_row_name_index0_;
-  HighsInt duplicate_row_name_index1_;
+  BeersInt duplicate_row_name_index0_;
+  BeersInt duplicate_row_name_index1_;
   std::string duplicate_col_name_;
-  HighsInt duplicate_col_name_index0_;
-  HighsInt duplicate_col_name_index1_;
+  BeersInt duplicate_col_name_index0_;
+  BeersInt duplicate_col_name_index1_;
 
   // Record whether there is a data entry in the RHS section of an MPS
   // file for the objective or a row. Have to be class data members so
@@ -120,8 +120,8 @@ class HMpsFF {
   bool has_obj_entry_;
   std::vector<bool> has_row_entry_;
 
-  HighsInt fillMatrix(const HighsLogOptions& log_options);
-  HighsInt fillHessian(const HighsLogOptions& log_options);
+  BeersInt fillMatrix(const BeersLogOptions& log_options);
+  BeersInt fillHessian(const BeersLogOptions& log_options);
 
   /// how to treat variables that appear in COLUMNS section first
   /// assume them to be binary as in the original IBM interpretation
@@ -169,31 +169,31 @@ class HMpsFF {
 
   std::string objective_name;
   std::vector<Boundtype> row_type;
-  std::vector<HighsInt> integer_column;
+  std::vector<BeersInt> integer_column;
 
   std::vector<Triplet> entries;
   HessianFormat q_format;
   std::vector<Triplet> q_entries;
   std::vector<std::vector<Triplet>> qrows_entries;
-  std::vector<std::pair<HighsInt, double>> coeffobj;
+  std::vector<std::pair<BeersInt, double>> coeffobj;
 
   std::vector<std::string> sos_name;
   std::vector<short> sos_type;
-  std::vector<std::vector<std::pair<HighsInt, double>>> sos_entries;
+  std::vector<std::vector<std::pair<BeersInt, double>>> sos_entries;
 
   std::vector<std::string> cone_name;
   std::vector<ConeType> cone_type;
   std::vector<double> cone_param;
-  std::vector<std::vector<HighsInt>> cone_entries;
-  std::unordered_map<std::string, HighsInt> rowname2idx;
-  std::unordered_map<std::string, HighsInt> colname2idx;
+  std::vector<std::vector<BeersInt>> cone_entries;
+  std::unordered_map<std::string, BeersInt> rowname2idx;
+  std::unordered_map<std::string, BeersInt> colname2idx;
 
   mutable std::string section_args;
 
   bool timeout();
   bool getMpsLine(std::istream& file, std::string& strline, bool& skip);
 
-  FreeFormatParserReturnCode parse(const HighsLogOptions& log_options,
+  FreeFormatParserReturnCode parse(const BeersLogOptions& log_options,
                                    const std::string& filename);
   // Checks first word of strline and wraps it by it_begin and it_end
   HMpsFF::Parsekey checkFirstWord(std::string& strline, size_t& start,
@@ -201,42 +201,42 @@ class HMpsFF {
 
   // Get index of column from column name, possibly adding new column
   // if no index is found
-  HighsInt getColIdx(const std::string& colname, const bool add_if_new = true);
+  BeersInt getColIdx(const std::string& colname, const bool add_if_new = true);
 
-  HMpsFF::Parsekey parseDefault(const HighsLogOptions& log_options,
+  HMpsFF::Parsekey parseDefault(const BeersLogOptions& log_options,
                                 std::istream& file);
-  HMpsFF::Parsekey parseObjsense(const HighsLogOptions& log_options,
+  HMpsFF::Parsekey parseObjsense(const BeersLogOptions& log_options,
                                  std::istream& file);
-  HMpsFF::Parsekey parseRows(const HighsLogOptions& log_options,
+  HMpsFF::Parsekey parseRows(const BeersLogOptions& log_options,
                              std::istream& file);
-  HMpsFF::Parsekey parseCols(const HighsLogOptions& log_options,
+  HMpsFF::Parsekey parseCols(const BeersLogOptions& log_options,
                              std::istream& file);
-  HMpsFF::Parsekey parseRhs(const HighsLogOptions& log_options,
+  HMpsFF::Parsekey parseRhs(const BeersLogOptions& log_options,
                             std::istream& file);
-  HMpsFF::Parsekey parseRanges(const HighsLogOptions& log_options,
+  HMpsFF::Parsekey parseRanges(const BeersLogOptions& log_options,
                                std::istream& file);
-  HMpsFF::Parsekey parseBounds(const HighsLogOptions& log_options,
+  HMpsFF::Parsekey parseBounds(const BeersLogOptions& log_options,
                                std::istream& file);
-  HMpsFF::Parsekey parseHessian(const HighsLogOptions& log_options,
+  HMpsFF::Parsekey parseHessian(const BeersLogOptions& log_options,
                                 std::istream& file,
                                 const HMpsFF::Parsekey keyword);
-  HMpsFF::Parsekey parseQuadRows(const HighsLogOptions& log_options,
+  HMpsFF::Parsekey parseQuadRows(const BeersLogOptions& log_options,
                                  std::istream& file,
                                  const HMpsFF::Parsekey keyword);
-  HMpsFF::Parsekey parseQuadMatrix(const HighsLogOptions& log_options,
+  HMpsFF::Parsekey parseQuadMatrix(const BeersLogOptions& log_options,
                                    std::istream& file,
                                    const std::string& section_name,
                                    std::vector<Triplet>& q_entries);
 
-  HMpsFF::Parsekey parseCones(const HighsLogOptions& log_options,
+  HMpsFF::Parsekey parseCones(const BeersLogOptions& log_options,
                               std::istream& file);
-  HMpsFF::Parsekey parseSos(const HighsLogOptions& log_options,
+  HMpsFF::Parsekey parseSos(const BeersLogOptions& log_options,
                             std::istream& file, const HMpsFF::Parsekey keyword);
 
-  bool cannotParseSection(const HighsLogOptions& log_options,
+  bool cannotParseSection(const BeersLogOptions& log_options,
                           const HMpsFF::Parsekey keyword);
   double getValue(const std::string& word, bool& is_nan,
-                  const HighsInt id = -1) const;
+                  const BeersInt id = -1) const;
 };
 
 }  // namespace free_format_parser

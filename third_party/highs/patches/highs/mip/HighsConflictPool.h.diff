@@ -4,10 +4,10 @@
      ageDistribution_.resize(agelim_ + 1);
    }
  
--  unsigned getModificationCount(HighsInt cut) const {
+-  unsigned getModificationCount(BeersInt cut) const {
 -    return modification_[cut];
 -  }
 -
-   void addPropagationDomain(HighsDomain::ConflictPoolPropagation* domain) {
+   void addPropagationDomain(BeersDomain::ConflictPoolPropagation* domain) {
      propagationDomains.push_back(domain);
    }

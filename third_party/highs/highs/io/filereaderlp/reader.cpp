@@ -248,7 +248,7 @@ struct ProcessedToken {
 // set to how many tokens we may need to look ahead
 #define NRAWTOKEN 3
 
-const double kHighsInf = std::numeric_limits<double>::infinity();
+const double kBeersInf = std::numeric_limits<double>::infinity();
 class Reader {
  private:
 #ifdef ZLIB_FOUND
@@ -606,8 +606,8 @@ void Reader::processboundssec() {
         next1->type == ProcessedTokenType::FREE) {
       std::string name = begin->name;
       std::shared_ptr<Variable> var = builder.getvarbyname(name);
-      var->lowerbound = -kHighsInf;
-      var->upperbound = kHighsInf;
+      var->lowerbound = -kBeersInf;
+      var->upperbound = kBeersInf;
       begin = ++next1;
       continue;
     }
@@ -729,7 +729,7 @@ void Reader::processbinsec() {
     std::shared_ptr<Variable> var = builder.getvarbyname(name);
     var->type = VariableType::BINARY;
     // Respect any bounds already declared
-    if (var->upperbound == kHighsInf) var->upperbound = 1.0;
+    if (var->upperbound == kBeersInf) var->upperbound = 1.0;
   }
 }
 
@@ -1018,7 +1018,7 @@ void Reader::processtokens() {
     // check if infinity
     if (rawtokens[0].istype(RawTokenType::STR) &&
         iskeyword(svalue_lc, LP_KEYWORD_INF, LP_KEYWORD_INF_N)) {
-      processedtokens.emplace_back(kHighsInf);
+      processedtokens.emplace_back(kBeersInf);
       nextrawtoken();
       continue;
     }

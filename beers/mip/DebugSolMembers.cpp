@@ -5,34 +5,34 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsDebugSol written for Beers: the row activities of the
+// Members of BeersDebugSol written for Beers: the row activities of the
 // debug solution and the check of a stored conflict against it.  The
-// forked beers/forked/mip/HighsDebugSol.cpp keeps the upstream members.
-#include "mip/HighsDebugSol.h"
+// forked beers/forked/mip/BeersDebugSol.cpp keeps the upstream members.
+#include "mip/BeersDebugSol.h"
 
-#ifdef HIGHS_DEBUGSOL
+#ifdef BEERS_DEBUGSOL
 
 #include <algorithm>
 #include <cstdlib>
 
-#include "lp_data/HighsLpUtils.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "lp_data/BeersLpUtils.h"
+#include "mip/BeersDomain.h"
+#include "mip/BeersLpRelaxation.h"
+#include "mip/BeersMipSolver.h"
+#include "mip/BeersMipSolverData.h"
 
-void HighsDebugSol::ensureRowActivities() {
-  const HighsLp& lp = *mipsolver->model_;
-  if ((HighsInt)debugSolution.size() != lp.num_col_) {
+void BeersDebugSol::ensureRowActivities() {
+  const BeersLp& lp = *mipsolver->model_;
+  if ((BeersInt)debugSolution.size() != lp.num_col_) {
     // Solution and model are out of step (mid-presolve, or before the
     // reduced-space remap in runSetup).  Refuse to evaluate rather than
     // read the wrong columns.
     debugSolRowActivity.clear();
     return;
   }
-  if ((HighsInt)debugSolRowActivity.size() == lp.num_row_) return;
+  if ((BeersInt)debugSolRowActivity.size() == lp.num_row_) return;
 
-  HighsSolution dbgSol;
+  BeersSolution dbgSol;
   dbgSol.dual_valid = false;
   dbgSol.value_valid = true;
   dbgSol.col_value = debugSolution;
@@ -40,9 +40,9 @@ void HighsDebugSol::ensureRowActivities() {
   debugSolRowActivity = std::move(dbgSol.row_value);
 }
 
-bool HighsDebugSol::rowActivity(HighsInt row, double& activity) {
+bool BeersDebugSol::rowActivity(BeersInt row, double& activity) {
   ensureRowActivities();
-  if (row < 0 || row >= (HighsInt)debugSolRowActivity.size()) return false;
+  if (row < 0 || row >= (BeersInt)debugSolRowActivity.size()) return false;
   activity = debugSolRowActivity[row];
   return true;
 }
@@ -63,9 +63,9 @@ bool HighsDebugSol::rowActivity(HighsInt row, double& activity) {
 // Validated non-vacuous and false-positive-free before landing: it provably
 // fires on widened entries, and over stock non-pair MIPs solved through the
 // library it stays silent (flugpl alone: 771 live checks).
-void HighsDebugSol::checkStoredConflict(const HighsDomainChange* entries,
-                                        HighsInt len,
-                                        HighsInt numUnweakenedLeading) const {
+void BeersDebugSol::checkStoredConflict(const BeersDomainChange* entries,
+                                        BeersInt len,
+                                        BeersInt numUnweakenedLeading) const {
   // len == 0 is NOT skipped.  An empty clause is the most dangerous thing the
   // pool can hold: propagateConflict scans an empty entry range, leaves
   // numInactive at 0, and takes `case 0:` -- which sets domain->infeasible_
@@ -85,8 +85,8 @@ void HighsDebugSol::checkStoredConflict(const HighsDomainChange* entries,
   if (!debugSolActive || len < 0) return;
 
   const double feastol = mipsolver->mipdata_->feastol;
-  HighsInt numSatisfied = 0;
-  for (HighsInt i = 0; i < len; ++i) {
+  BeersInt numSatisfied = 0;
+  for (BeersInt i = 0; i < len; ++i) {
     // Entries we cannot evaluate must NOT be counted as satisfied.  The
     // assert fires when EVERY entry is satisfied, so inflating numSatisfied
     // pushes it toward a spurious abort; skipping without counting is the
@@ -98,7 +98,7 @@ void HighsDebugSol::checkStoredConflict(const HighsDomainChange* entries,
     // "skipping makes numSatisfied < len unfalsifiable, so the check silently
     // passes" is a fair reading that would otherwise get acted on:
     //   * isRow -- statically impossible at both (only) call sites.
-    //     HighsConflictPool::addConflictCut returns before writing anything
+    //     BeersConflictPool::addConflictCut returns before writing anything
     //     when conflictHasRowEntry(reasonSideFrontier), and
     //     addReconvergenceCut when that OR reconvergenceDomchg.isRow; the
     //     entries written are exactly those frontier members, and entry 0 of
@@ -112,8 +112,8 @@ void HighsDebugSol::checkStoredConflict(const HighsDomainChange* entries,
     // both -r lp-lp and -r mip-lp (conflict analysis bails out on pair
     // models), so stock MIPs through `highs` are the whole live population.
     if (entries[i].isRow) continue;
-    const HighsInt col = entries[i].column;
-    if (col < 0 || col >= (HighsInt)debugSolution.size()) continue;
+    const BeersInt col = entries[i].column;
+    if (col < 0 || col >= (BeersInt)debugSolution.size()) continue;
 
     // The pool weakens continuous entries by -+feastol, so the comparison
     // takes a matching +-feastol of slack.  The leading entries of a
@@ -125,7 +125,7 @@ void HighsDebugSol::checkStoredConflict(const HighsDomainChange* entries,
     // 0).  checkConflictReconvergenceFrontier evaluates that same head with
     // no slack; match it.
     const double slack = i < numUnweakenedLeading ? 0.0 : feastol;
-    if (entries[i].boundtype == HighsBoundType::kLower) {
+    if (entries[i].boundtype == BeersBoundType::kLower) {
       if (debugSolution[col] >= entries[i].boundval - slack) ++numSatisfied;
     } else {
       if (debugSolution[col] <= entries[i].boundval + slack) ++numSatisfied;

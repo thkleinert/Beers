@@ -16,12 +16,12 @@
 #include <vector>
 
 #include "beers/lp_iface/BeersObjectLp.h"
-#include "mip/HighsMipSolver.h"
+#include "mip/BeersMipSolver.h"
 
 namespace beers {
 namespace mip {
 
-// One persistent certification repair LP per HighsMipSolverData, re-solved
+// One persistent certification repair LP per BeersMipSolverData, re-solved
 // warm (the CLNS budget relies on it).  A cold solve presolves unless mip_root_presolve_only: HiGHS
 // skips presolve whenever the LP holds a basis, so the warm re-solves of the
 // persistent LP never presolve.  An unpresolved cold solve is cheaper on
@@ -39,7 +39,7 @@ const double kRepairWarmTickFloor = 1e6;
 // bounds, and solutionFeasible re-checks it on the result) and the given
 // bounds.  nullptr when no LP could be set up (the repair then fails).
 std::unique_ptr<BeersObjectLp> newRepairLp(
-    const HighsMipSolver& mipsolver, const std::vector<double>& col_lower,
+    const BeersMipSolver& mipsolver, const std::vector<double>& col_lower,
     const std::vector<double>& col_upper, const std::vector<double>& row_lower,
     const std::vector<double>& row_upper);
 

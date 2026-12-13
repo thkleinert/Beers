@@ -10,5 +10,5 @@
 -  refactor_info_.clear();
 -}
  
- void HFactor::reportLu(const HighsInt l_u_or_both, const bool full) const {
+ void HFactor::reportLu(const BeersInt l_u_or_both, const bool full) const {
    if (l_u_or_both < kReportLuJustL || l_u_or_both > kReportLuBoth) return;

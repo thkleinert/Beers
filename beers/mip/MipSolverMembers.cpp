@@ -5,11 +5,11 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsMipSolver written for Beers: the run banner, the solve
+// Members of BeersMipSolver written for Beers: the run banner, the solve
 // diagnostics, the complementarity check of the final solution in the
 // original space, and the unbounded-or-infeasible decision; and the free
 // helpers of beers/mip/MipSolverHelpers.h.  The forked
-// beers/forked/mip/HighsMipSolver.cpp keeps the upstream members.
+// beers/forked/mip/BeersMipSolver.cpp keeps the upstream members.
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -30,25 +30,25 @@
 #include "beers/mip/MipSolverHelpers.h"
 #include "beers/mip/TreeSearchDriver.h"
 #include "beers/util/MemoryProbe.h"
-#include "lp_data/HighsLpUtils.h"
-#include "lp_data/HighsModelUtils.h"
-#include "mip/HighsCliqueTable.h"
-#include "mip/HighsCutPool.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsImplications.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
-#include "mip/HighsPseudocost.h"
-#include "mip/HighsSearch.h"
-#include "mip/HighsSeparation.h"
+#include "lp_data/BeersLpUtils.h"
+#include "lp_data/BeersModelUtils.h"
+#include "mip/BeersCliqueTable.h"
+#include "mip/BeersCutPool.h"
+#include "mip/BeersDomain.h"
+#include "mip/BeersImplications.h"
+#include "mip/BeersLpRelaxation.h"
+#include "mip/BeersMipSolver.h"
+#include "mip/BeersMipSolverData.h"
+#include "mip/BeersMipWorker.h"
+#include "mip/BeersPseudocost.h"
+#include "mip/BeersSearch.h"
+#include "mip/BeersSeparation.h"
 #include "mip/MipTimer.h"
 #include "presolve/HPresolve.h"
-#include "presolve/HighsPostsolveStack.h"
+#include "presolve/BeersPostsolveStack.h"
 #include "presolve/PresolveComponent.h"
-#include "util/HighsCDouble.h"
-#include "util/HighsIntegers.h"
+#include "util/BeersCDouble.h"
+#include "util/BeersIntegers.h"
 
 using namespace beers::mip;
 
@@ -57,14 +57,14 @@ using std::fabs;
 // One-time summary of the parallel configuration (before the restart loop).
 // Raw tuning dump: -V only (BEERS_VERBOSE). The default view gets the wrapper's
 // structured banner instead.
-void HighsMipSolver::reportRunBanner() {
+void BeersMipSolver::reportRunBanner() {
   // Honor output_flag: this dump goes to raw std::cout (it predates the
   // logging plumbing), so a silenced solve must skip it here -- the one
   // gate log_options would otherwise have applied (Appendix A residue).
   if (submip || !options_mip_->output_flag ||
       !beers::util::beers_env_on("BEERS_VERBOSE", false))
     return;
-  const int nthreads = highs::parallel::num_threads();
+  const int nthreads = beers::parallel::num_threads();
   const bool has_pairs = !model_->bilevel_.pairs.empty() ||
                          !model_->bilevel_.row_pairs.empty();
   const bool tree_on = getMaxNumWorkers() > 1;
@@ -105,7 +105,7 @@ void HighsMipSolver::reportRunBanner() {
 // per-separator cut totals flush, the BEERS_NODE_PROFILE breakdown and the
 // BEERS_LAMBDA_CLEANUP_STATS line.  Everything here is either env-gated or
 // output_flag-gated; none of it affects the solution or the model status.
-void HighsMipSolver::reportSolveDiagnostics() {
+void BeersMipSolver::reportSolveDiagnostics() {
 // Per-worker busy time / idleness (only meaningful when >1 worker ran).
 if (!submip && options_mip_->output_flag &&
     mipdata_->worker_busy_time_.size() > 1) {
@@ -130,16 +130,16 @@ if (!submip && options_mip_->output_flag &&
            << (100.0 * (busiest - b) / busiest) << "%)";
     }
     line << "\n";
-    highsLogUser(options_mip_->log_options, HighsLogType::kInfo, "%s",
+    beersLogUser(options_mip_->log_options, BeersLogType::kInfo, "%s",
                  line.str().c_str());
   }
 }
 // Node points the parallel tree deferred to the heuristic hook
-// (HighsMipSolverData::runDeferredNodeQueries); -V only.
+// (BeersMipSolverData::runDeferredNodeQueries); -V only.
 if (!submip && options_mip_->output_flag && beers::util::beers_verbose()) {
   std::lock_guard<std::mutex> lk(mipdata_->deferred_node_mx_);
   if (mipdata_->deferred_node_buffered_ > 0)
-    highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+    beersLogUser(options_mip_->log_options, BeersLogType::kInfo,
                  "[node-hook] deferred node points: buffered=%lld "
                  "evicted=%lld replayed=%lld discarded=%lld "
                  "unreplayed=%lld syncs=%lld max-per-sync=%lld\n",
@@ -158,7 +158,7 @@ if (!submip && options_mip_->output_flag && beers::util::beers_verbose()) {
 if (!submip) {
   // Flush worker cut stats into sepa_cut_totals; the per-family counts are
   // reported in the solving report's "Cuts" section (see solvingReport).
-  for (HighsMipWorker& worker : mipdata_->workers)
+  for (BeersMipWorker& worker : mipdata_->workers)
     if (worker.sepa_ptr_) worker.sepa_ptr_->flushCutStats();
 }
 if (!submip && std::getenv("BEERS_NODE_PROFILE") && mipdata_->node_eval_count_) {
@@ -260,7 +260,7 @@ if (!submip && std::getenv("BEERS_FACE_CANON_STATS")) {
   ComplBranchPointStats& fs = mipdata_->compl_branch_point_stats_;
   std::lock_guard<std::mutex> lock(fs.mutex);
   if (fs.lp.calls > 0)
-    highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+    beersLogUser(options_mip_->log_options, BeersLogType::kInfo,
                  "[face-canon] calls %lld ok %lld iters %lld fail_status %lld "
                  "fail_obj %lld seconds %.3f setup %.3f rebuilds %lld used "
                  "%lld resolved %lld incumbents %lld prunes %lld fallback "
@@ -271,8 +271,8 @@ if (!submip && std::getenv("BEERS_FACE_CANON_STATS")) {
                  fs.prunes, fs.fallback, fs.lp.ticks, fs.lp.dd_nonbasic);
   // The face lane's anatomy (the PR #49 node-LP engine's face route).
   if (fs.lp.calls > 0) {
-    const HighsLpRelaxation::FaceCanonStats& l = fs.lp;
-    highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+    const BeersLpRelaxation::FaceCanonStats& l = fs.lp;
+    beersLogUser(options_mip_->log_options, BeersLogType::kInfo,
                  "[face-canon-lane] warm %lld hist %lld,%lld,%lld,%lld,%lld,"
                  "%lld,%lld,%lld edits col %lld row %lld path_cols %lld "
                  "fix_flips %lld row_fix_flips %lld same_point %lld t_bounds "
@@ -341,7 +341,7 @@ if (!submip && options_mip_->bilevel_dual_cleanup &&
 // when the model HAS pairs but the solution could not be lined up against the
 // original columns, i.e. the check never ran -- the caller fails closed on
 // that, exactly as on a real violation.
-bool HighsMipSolver::verifyComplementarityInOriginalSpace(bool havesolution) {
+bool BeersMipSolver::verifyComplementarityInOriginalSpace(bool havesolution) {
 // Cleared before the check below so the values can never be stale from an
 // earlier cleanupSolve on this object -- they now feed the model status,
 // not just a log line.
@@ -359,13 +359,13 @@ const bool have_orig_pairs = !orig_model_->bilevel_.pairs.empty() ||
                              !orig_model_->bilevel_.row_pairs.empty();
 bool complementarity_unverified =
     havesolution && have_orig_pairs &&
-    (HighsInt)solution_.size() != orig_model_->num_col_;
+    (BeersInt)solution_.size() != orig_model_->num_col_;
 if (complementarity_unverified)
-  highsLogUser(options_mip_->log_options, HighsLogType::kWarning,
+  beersLogUser(options_mip_->log_options, BeersLogType::kWarning,
                "cannot verify complementarity: solution has %d entries but "
                "the original model has %d columns\n",
                (int)solution_.size(), (int)orig_model_->num_col_);
-if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
+if (havesolution && (BeersInt)solution_.size() == orig_model_->num_col_ &&
     have_orig_pairs) {
   // Same tolerance and measure as the search's acceptance gate
   // (complementarityFeasible): a pair holds when one part is zero to
@@ -375,13 +375,13 @@ if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
   // not tested: it mixes the units of both parts and flags complementary
   // points whose dual is large.
   const double ctol = options_mip_->mip_feasibility_tolerance;
-  HighsInt num_viol = 0;
+  BeersInt num_viol = 0;
   double max_viol = 0.0;
-  HighsInt max_viol_first = -1, max_viol_second = -1;
+  BeersInt max_viol_first = -1, max_viol_second = -1;
   double max_viol_a = 0.0, max_viol_b = 0.0;
   for (const auto& pair : orig_model_->bilevel_.pairs) {
-    if (pair.first >= (HighsInt)solution_.size() ||
-        pair.second >= (HighsInt)solution_.size())
+    if (pair.first >= (BeersInt)solution_.size() ||
+        pair.second >= (BeersInt)solution_.size())
       continue;
     // a = s-side RESIDUAL from the pair's reference bound (== value for
     // the historic lower-side-at-zero pairs); the verdict is
@@ -413,18 +413,18 @@ if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
   std::vector<double> activity;
   if (!orig_model_->bilevel_.row_pairs.empty() &&
       calculateRowValuesQuad(*orig_model_, solution_, activity) !=
-          HighsStatus::kOk) {
+          BeersStatus::kOk) {
     // Not checked at all (release builds, a row-wise matrix -- sizes are
     // guarded above): fail closed, as for a size mismatch.
     complementarity_unverified = true;
-    highsLogUser(options_mip_->log_options, HighsLogType::kWarning,
+    beersLogUser(options_mip_->log_options, BeersLogType::kWarning,
                  "cannot verify row complementarity: row activities of the "
                  "original model could not be computed\n");
   } else if (!orig_model_->bilevel_.row_pairs.empty()) {
     for (const auto& pair : orig_model_->bilevel_.row_pairs) {
-      HighsInt row = pair.first;
+      BeersInt row = pair.first;
       if (row < 0 || row >= orig_model_->num_row_ ||
-          pair.second >= (HighsInt)solution_.size())
+          pair.second >= (BeersInt)solution_.size())
         continue;
       // residual from the pair's stored reference bound -- this loop runs
       // in the ORIGINAL model space, where the registration snapshot is
@@ -453,7 +453,7 @@ if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
   complementarity_num_violated_ = num_viol;
   complementarity_violation_ = max_viol;
   if (num_viol > 0)
-    highsLogUser(options_mip_->log_options, HighsLogType::kWarning,
+    beersLogUser(options_mip_->log_options, BeersLogType::kWarning,
                  "MIP solution violates %d complementarity pair(s) of the "
                  "original model (max violation %g, at pair "
                  "col/row=%d,col=%d with terms %g and %g)\n",
@@ -465,11 +465,11 @@ if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
 
 // The search accepted a point as incumbent iff its upper bound is finite:
 // upper_bound and the stored solution change together only in
-// HighsMipSolverData::addIncumbent and the start-solution check.
+// BeersMipSolverData::addIncumbent and the start-solution check.
 // mipdata_->incumbent is NOT equivalent (runSetup seeds it from any stored
 // point, feasible or not).
-bool HighsMipSolver::hasAcceptedIncumbent() const {
-  return mipdata_ && mipdata_->upper_bound < kHighsInf;
+bool BeersMipSolver::hasAcceptedIncumbent() const {
+  return mipdata_ && mipdata_->upper_bound < kBeersInf;
 }
 
 // kUnboundedOrInfeasible says that presolve found a dual infeasibility, or
@@ -493,13 +493,13 @@ bool HighsMipSolver::hasAcceptedIncumbent() const {
 // Bilevel models only, and never in a sub-MIP: stock HiGHS keeps its
 // verdict.  The solve happens only on this (rare) status, so it costs
 // nothing elsewhere.
-void HighsMipSolver::decideUnboundedOrInfeasible() {
-  if (modelstatus_ != HighsModelStatus::kUnboundedOrInfeasible || submip ||
+void BeersMipSolver::decideUnboundedOrInfeasible() {
+  if (modelstatus_ != BeersModelStatus::kUnboundedOrInfeasible || submip ||
       !orig_model_->bilevel_.from_bilevel_driver())
     return;
   const double t0 = timer_.read();
   const double tl = options_mip_->time_limit;
-  const double remaining = tl < kHighsInf ? tl - t0 : kHighsInf;
+  const double remaining = tl < kBeersInf ? tl - t0 : kBeersInf;
   LpStatus status = LpStatus::kNotSolved;
   if (remaining > 0) {
     // The run's simplex solver (bilevel_simplex_solver), as every auxiliary
@@ -513,14 +513,14 @@ void HighsMipSolver::decideUnboundedOrInfeasible() {
         options_mip_->primal_feasibility_tolerance;
     settings.dual_feasibility_tolerance =
         options_mip_->dual_feasibility_tolerance;
-    HighsLp relaxation = *orig_model_;
+    BeersLp relaxation = *orig_model_;
     relaxation.integrality_.clear();
     relaxation.bilevel_ = decltype(relaxation.bilevel_)();
     LpSolveRequest request;
     request.start = LpStart::kCold;
     request.method = LpMethod::kPrimalSimplex;
     request.presolve = LpToggle::kOff;
-    if (remaining < kHighsInf) request.time_limit = remaining;
+    if (remaining < kBeersInf) request.time_limit = remaining;
     LpSolveResult result;
     if (lp->configure(settings) != LpReturn::kError &&
         lp->loadLp(std::move(relaxation)) == LpReturn::kOk &&
@@ -532,21 +532,21 @@ void HighsMipSolver::decideUnboundedOrInfeasible() {
   const char* verdict = "undecided";
   switch (status) {
     case LpStatus::kInfeasible:
-      modelstatus_ = HighsModelStatus::kInfeasible;
+      modelstatus_ = BeersModelStatus::kInfeasible;
       verdict = "infeasible";
       break;
     case LpStatus::kUnbounded:
-      modelstatus_ = HighsModelStatus::kUnbounded;
+      modelstatus_ = BeersModelStatus::kUnbounded;
       verdict = "unbounded";
       break;
     case LpStatus::kTimeLimit:
-      modelstatus_ = HighsModelStatus::kTimeLimit;
+      modelstatus_ = BeersModelStatus::kTimeLimit;
       verdict = "undecided at the time limit";
       break;
     default:
       break;
   }
-  highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+  beersLogUser(options_mip_->log_options, BeersLogType::kInfo,
                "Infeasible or unbounded: the relaxation is %s (%s, re-solved "
                "without presolve, %.2fs)\n",
                verdict, lpStatusToString(status), timer_.read() - t0);
@@ -555,22 +555,22 @@ void HighsMipSolver::decideUnboundedOrInfeasible() {
 namespace beers {
 namespace mip {
 
-std::string bilevelStatusText(HighsModelStatus status) {
-  if (status == HighsModelStatus::kObjectiveTarget)
+std::string bilevelStatusText(BeersModelStatus status) {
+  if (status == BeersModelStatus::kObjectiveTarget)
     return "Objective target reached";
-  if (status == HighsModelStatus::kUnbounded) return "Unbounded relaxation";
+  if (status == BeersModelStatus::kUnbounded) return "Unbounded relaxation";
   return utilModelStatusToString(status);
 }
 
-void reportRootTimingBlock(const HighsMipSolver& solver,
-                           HighsInt& root_eval_index,
+void reportRootTimingBlock(const BeersMipSolver& solver,
+                           BeersInt& root_eval_index,
                            const double root_timing_presolve,
                            const double root_timing_setup,
                            const RootTimingBaseline& base) {
   if (solver.submip ||
       !beers::util::beers_env_on("BEERS_VERBOSE", false))
     return;
-  const HighsMipSolverData& mipdata = *solver.mipdata_;
+  const BeersMipSolverData& mipdata = *solver.mipdata_;
   const double rt_total = solver.timer_.read() - base.t0;
   // evaluateRootLp time includes the compl redcost/probe calls made within
   // it; subtract them so root-lp shows the pure LP-solve+propagation time.

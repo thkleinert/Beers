@@ -1,48 +1,48 @@
 --- a/highs/lp_data/HConst.h
 +++ b/highs/lp_data/HConst.h
 @@ -27,6 +27,8 @@
- const double kHighsUndefined = kHighsInf;
- const double kHighsTiny = 1e-14;
- const double kHighsMacheps = std::ldexp(1, -52);
+ const double kBeersUndefined = kBeersInf;
+ const double kBeersTiny = 1e-14;
+ const double kBeersMacheps = std::ldexp(1, -52);
 +// 2^52: doubles of larger magnitude cannot represent fractional parts
-+const double kHighsInvMacheps = 1 / kHighsMacheps;
- const double kHighsZero = 1e-50;
- const std::string kHighsOffString = "off";
- const std::string kHighsChooseString = "choose";
++const double kBeersInvMacheps = 1 / kBeersMacheps;
+ const double kBeersZero = 1e-50;
+ const std::string kBeersOffString = "off";
+ const std::string kBeersChooseString = "choose";
 @@ -42,7 +44,6 @@
  
- const HighsInt kNoThreadInstance = -1;
+ const BeersInt kNoThreadInstance = -1;
  const bool kAllowDeveloperAssert = false;
 -const bool kExtendInvertWhenAddingRows = false;
  
- enum class HighsLogType { kInfo = 1, kDetailed, kVerbose, kWarning, kError };
+ enum class BeersLogType { kInfo = 1, kDetailed, kVerbose, kWarning, kError };
  
 @@ -80,22 +81,15 @@
  
- enum HighsAnalysisLevel {
-   kHighsAnalysisLevelNone = 0,
--  kHighsAnalysisLevelModelData = 1,
-   kHighsAnalysisLevelSolverSummaryData = 2,
-   kHighsAnalysisLevelSolverRuntimeData = 4,
--  kHighsAnalysisLevelSolverTime = 8,
-   kHighsAnalysisLevelNlaData = 16,
--  kHighsAnalysisLevelNlaTime = 32,
--  kHighsAnalysisLevelMipData = 64,
-   kHighsAnalysisLevelMipTime = 128,
--  kHighsAnalysisLevelPresolveTime = 256,
-   kHighsAnalysisLevelMin = kHighsAnalysisLevelNone,
-   kHighsAnalysisLevelMax =
--      kHighsAnalysisLevelModelData + kHighsAnalysisLevelSolverSummaryData +
--      kHighsAnalysisLevelSolverRuntimeData + kHighsAnalysisLevelSolverTime +
--      kHighsAnalysisLevelNlaData + kHighsAnalysisLevelNlaTime +
--      kHighsAnalysisLevelMipData + kHighsAnalysisLevelMipTime +
--      kHighsAnalysisLevelPresolveTime
-+      kHighsAnalysisLevelSolverSummaryData +
-+      kHighsAnalysisLevelSolverRuntimeData + kHighsAnalysisLevelNlaData +
-+      kHighsAnalysisLevelMipTime
+ enum BeersAnalysisLevel {
+   kBeersAnalysisLevelNone = 0,
+-  kBeersAnalysisLevelModelData = 1,
+   kBeersAnalysisLevelSolverSummaryData = 2,
+   kBeersAnalysisLevelSolverRuntimeData = 4,
+-  kBeersAnalysisLevelSolverTime = 8,
+   kBeersAnalysisLevelNlaData = 16,
+-  kBeersAnalysisLevelNlaTime = 32,
+-  kBeersAnalysisLevelMipData = 64,
+   kBeersAnalysisLevelMipTime = 128,
+-  kBeersAnalysisLevelPresolveTime = 256,
+   kBeersAnalysisLevelMin = kBeersAnalysisLevelNone,
+   kBeersAnalysisLevelMax =
+-      kBeersAnalysisLevelModelData + kBeersAnalysisLevelSolverSummaryData +
+-      kBeersAnalysisLevelSolverRuntimeData + kBeersAnalysisLevelSolverTime +
+-      kBeersAnalysisLevelNlaData + kBeersAnalysisLevelNlaTime +
+-      kBeersAnalysisLevelMipData + kBeersAnalysisLevelMipTime +
+-      kBeersAnalysisLevelPresolveTime
++      kBeersAnalysisLevelSolverSummaryData +
++      kBeersAnalysisLevelSolverRuntimeData + kBeersAnalysisLevelNlaData +
++      kBeersAnalysisLevelMipTime
  };
  
- enum class HighsVarType : uint8_t {
+ enum class BeersVarType : uint8_t {
 @@ -148,6 +142,14 @@
    kBasisValidityValid,
    kBasisValidityMin = kBasisValidityInvalid,
@@ -57,29 +57,29 @@
 +  kCentringStatusMax = kCentringStatusSuccess
  };
  
- const std::string kHighsBasisFileV1 = "v1";  // Deprecated
+ const std::string kBeersBasisFileV1 = "v1";  // Deprecated
 @@ -218,15 +220,18 @@
    kTimeLimit,
    kIterationLimit,
    // V2.0: put kUnknown after kSolutionLimit and kInterrupt - and then
--  // modify kMax and highs_c_api.h, highs_csharp_api.cs,
--  // highspy/highs_bindings.cpp
+-  // modify kMax and beers_c_api.h, beers_csharp_api.cs,
+-  // highspy/beers_bindings.cpp
 +  // modify kMax
    kUnknown,
    kSolutionLimit,
    kInterrupt,
    kMemoryLimit,
-   kHighsInterrupt,
+   kBeersInterrupt,
 +  // MIP stopped gracefully because the open-node storage estimate reached
 +  // bilevel_max_tree_memory.  Unlike kMemoryLimit (an allocation failure with no
 +  // solution) this is a limit stop: bounds and incumbent are valid.
 +  kMemoryStop,
    kMin = kNotset,
--  kMax = kHighsInterrupt
+-  kMax = kBeersInterrupt
 +  kMax = kMemoryStop
  };
  
- enum HighsCallbackType : int {
+ enum BeersCallbackType : int {
 @@ -287,28 +292,6 @@
    kPresolveRuleCount
  };
@@ -131,17 +131,17 @@
 -const double kHessianRegularizationValue = 1e-7;
  
  // Default and max allowed power-of-two matrix scale factor
- const HighsInt kDefaultAllowedMatrixPow2Scale = 20;
+ const BeersInt kDefaultAllowedMatrixPow2Scale = 20;
 @@ -393,59 +369,10 @@
  
- // Tolerance values for highsDoubleToString
+ // Tolerance values for beersDoubleToString
  const double kModelValueToStringTolerance = 1e-15;
 -const double kRangingValueToStringTolerance = 1e-13;
- const double kHighsSolutionValueToStringTolerance = 1e-13;
+ const double kBeersSolutionValueToStringTolerance = 1e-13;
  const double kGlpsolSolutionValueToStringTolerance = 1e-12;
  
  // Termination link in linked lists
- const HighsInt kNoLink = -1;
+ const BeersInt kNoLink = -1;
  
 -const int8_t kPivotIllegal = -1;
 -const int8_t kPivotLogical = 0;

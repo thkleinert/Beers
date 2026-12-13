@@ -46,7 +46,7 @@ namespace beers
       /// Shorthand for the option bilevel_follower_unboundedness_check
       /// (appended to the option list; CLI --[no-]check-follower-unboundedness).
       Options& check_follower_unboundedness(bool v)
-      { return add_highs_option("bilevel_follower_unboundedness_check", v ? "on" : "off"); }
+      { return add_beers_option("bilevel_follower_unboundedness_check", v ? "on" : "off"); }
       Options& follower_unboundedness_time_limit(Real v) { follower_unboundedness_time_limit_ = v; return *this; }
       Options& time_limit(Real v)            { time_limit_ = v;              return *this; }
       // Deterministic cap, in GB, on the estimated open-node storage (0 = none;
@@ -78,19 +78,19 @@ namespace beers
       /// the option bilevel_root_heuristics (appended to the option list);
       /// CLI: --no-builtin-root-heur.
       Options& builtin_root_heuristics(bool v)
-      { return add_highs_option("bilevel_root_heuristics", v ? "on" : "off"); }
+      { return add_beers_option("bilevel_root_heuristics", v ? "on" : "off"); }
       /// One `name=value` HiGHS option setting (a feature control such as
       /// bilevel_lambda_probing, or any stock option), appended to the
       /// ordered list: a later setting of the same name wins.
-      Options& add_highs_option(const std::string& name, const std::string& value)
-      { highs_options_.emplace_back(name, value);
-        highs_option_from_preset_.push_back(0);                               return *this; }
+      Options& add_beers_option(const std::string& name, const std::string& value)
+      { beers_options_.emplace_back(name, value);
+        beers_option_from_preset_.push_back(0);                               return *this; }
       /// The same, for a setting that comes from the --preset (the banner
       /// names its source).  The app places these in front of the explicit
       /// settings.
       Options& add_preset_option(const std::string& name, const std::string& value)
-      { highs_options_.emplace_back(name, value);
-        highs_option_from_preset_.push_back(1);                               return *this; }
+      { beers_options_.emplace_back(name, value);
+        beers_option_from_preset_.push_back(1);                               return *this; }
 
       // getters
       Real follower_unboundedness_time_limit() const { return follower_unboundedness_time_limit_; }
@@ -107,11 +107,11 @@ namespace beers
       const std::string& presolve()        const { return presolve_; }
       int   random_seed()                  const { return random_seed_; }
       const std::string& preset()          const { return preset_; }
-      const std::vector<std::pair<std::string, std::string>>& highs_options() const
-      { return highs_options_; }
-      /// Whether entry `i` of highs_options() came from the preset.
-      bool highs_option_from_preset(std::size_t i) const
-      { return highs_option_from_preset_[i] != 0; }
+      const std::vector<std::pair<std::string, std::string>>& beers_options() const
+      { return beers_options_; }
+      /// Whether entry `i` of beers_options() came from the preset.
+      bool beers_option_from_preset(std::size_t i) const
+      { return beers_option_from_preset_[i] != 0; }
 
       // (The run configuration is now printed by the solver's grouped
       // print_config_banner(); the old flat print_options() dump is gone.)
@@ -147,7 +147,7 @@ namespace beers
       int   random_seed_;
       /// Name of the --preset the run was started with ("" = none), with
       /// the names it overrode.  The preset's option settings are entries
-      /// of highs_options_; this is carried only so the banner can name it.
+      /// of beers_options_; this is carried only so the banner can name it.
       std::string preset_;
       Real  memory_limit_gb_;     //< GB cap on open-node storage estimate (0 = none)
       /// HiGHS options for the main KKT model, in order (-o / --option
@@ -157,8 +157,8 @@ namespace beers
       /// set here; any other option is a measurement passthrough, not a
       /// tuning surface (e.g. mip_search_simulate_concurrency=true runs the
       /// barrier loop's round structure serially on a model without pairs).
-      std::vector<std::pair<std::string, std::string>> highs_options_;
-      std::vector<char> highs_option_from_preset_;  //< parallel to highs_options_
+      std::vector<std::pair<std::string, std::string>> beers_options_;
+      std::vector<char> beers_option_from_preset_;  //< parallel to beers_options_
     };
 
   } // namespace core

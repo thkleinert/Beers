@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/data/aux_lp.h"
 #include "beers/check/BeersLpTestKernel.h"
 #include "beers/lp_iface/BeersLpRoute.h"
@@ -31,14 +31,14 @@ void check(bool condition, const std::string& message) {
   if (!condition) throw std::runtime_error(message);
 }
 bool readCheckLp(const std::string& name, LpModel& m) {
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", false);
   if (h.readModel(std::string(BEERS_CHECK_LP_DIR) + "/" + name + ".mps") ==
-      HighsStatus::kError)
+      BeersStatus::kError)
     return false;
-  HighsLp lp = h.getLp();
+  BeersLp lp = h.getLp();
   lp.integrality_.clear();
-  return BeersObjectLp::fromHighsLp(lp, m) == LpReturn::kOk;
+  return BeersObjectLp::fromBeersLp(lp, m) == LpReturn::kOk;
 }
 void setup(BeersTestLp& lp, const LpModel& model, bool presolve) {
   LpSettings settings;
@@ -502,7 +502,7 @@ void statuses() {
 void factory() {
   using namespace beers::util;
   const LpSettings settings = aux_lp_settings(1, true);
-  Highs host;
+  Beers host;
   host.setOptionValue("output_flag", false);
   {
     auto lp = make_aux_lp(settings, host, AuxLpOwner::kPolish);

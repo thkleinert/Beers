@@ -1,5 +1,5 @@
 #include "HCheckConfig.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "catch.hpp"
 #include "util/HFactor.h"
 
@@ -8,15 +8,15 @@ const bool dev_run = false;
 HVector rhs;
 HVector col_aq;
 HVector row_ep;
-std::vector<HighsInt> basic_set;
+std::vector<BeersInt> basic_set;
 std::vector<double> solution;
-HighsLp lp;
-HighsInt num_col;
-HighsInt num_row;
-HighsInt basis_change;
+BeersLp lp;
+BeersInt num_col;
+BeersInt num_row;
+BeersInt basis_change;
 HFactor factor;
-HighsInt rowOut(const HighsInt variable_out);
-bool iterate(const HighsInt variable_out, const HighsInt variable_in);
+BeersInt rowOut(const BeersInt variable_out);
+bool iterate(const BeersInt variable_out, const BeersInt variable_in);
 bool testSolve();
 bool testSolveDense();
 
@@ -24,64 +24,64 @@ TEST_CASE("Factor-dense-tran", "[highs_test_factor]") {
   std::string filename;
   const bool avgas = false;  // true;//
   std::string model = avgas ? "avgas" : "adlittle";
-  filename = std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  highs.readModel(filename);
-  lp = highs.getLp();
+  filename = std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  beers.readModel(filename);
+  lp = beers.getLp();
   num_row = lp.num_row_;
-  highs.run();
+  beers.run();
   basic_set.resize(num_row);
   // Get the optimal set of basic variables
-  highs.getBasicVariables(basic_set.data());
-  for (HighsInt iRow = 0; iRow < num_row; iRow++)
+  beers.getBasicVariables(basic_set.data());
+  for (BeersInt iRow = 0; iRow < num_row; iRow++)
     basic_set[iRow] =
         basic_set[iRow] < 0 ? num_col - basic_set[iRow] + 1 : basic_set[iRow];
   factor.setup(lp.a_matrix_, basic_set);
   factor.build();
   solution.resize(num_row);
-  HighsRandom random;
-  for (HighsInt iRow = 0; iRow < num_row; iRow++)
+  BeersRandom random;
+  for (BeersInt iRow = 0; iRow < num_row; iRow++)
     solution[iRow] = random.fraction();
   rhs.setup(num_row);
   REQUIRE(testSolveDense());
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("Factor-put-get-iterate", "[highs_test_factor]") {
   std::string filename;
   const bool avgas = false;  // true;//
   std::string model = avgas ? "avgas" : "adlittle";
-  filename = std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  highs.readModel(filename);
+  filename = std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  beers.readModel(filename);
   // Switch off presolve so that recovery of DSE weights can be
   // assessed
-  highs.setOptionValue("presolve", kHighsOffString);
-  highs.run();
-  HighsSolution solution = highs.getSolution();
-  HighsBasis basis = highs.getBasis();
-  const HighsLp& lp = highs.getLp();
+  beers.setOptionValue("presolve", kBeersOffString);
+  beers.run();
+  BeersSolution solution = beers.getSolution();
+  BeersBasis basis = beers.getBasis();
+  const BeersLp& lp = beers.getLp();
   double value;
   double integer_value;
   double lower;
   double upper;
   double save_lower;
   double save_upper;
-  HighsInt num_test = 0;
-  const HighsInt max_num_test = 10;
+  BeersInt num_test = 0;
+  const BeersInt max_num_test = 10;
   bool put_iterate = false;
   if (dev_run) {
-    highs.setOptionValue("highs_debug_level", 2);
-    highs.setOptionValue("log_dev_level", 2);
+    beers.setOptionValue("beers_debug_level", 2);
+    beers.setOptionValue("log_dev_level", 2);
   }
-  for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
+  for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++) {
     value = solution.col_value[iCol];
     integer_value = round(value);
     if (std::fabs(value - integer_value) < 1e-1) continue;
-    assert(basis.col_status[iCol] == HighsBasisStatus::kBasic);
+    assert(basis.col_status[iCol] == BeersBasisStatus::kBasic);
     save_lower = lp.col_lower_[iCol];
     save_upper = lp.col_upper_[iCol];
     if (value < integer_value) {
@@ -97,35 +97,35 @@ TEST_CASE("Factor-put-get-iterate", "[highs_test_factor]") {
           "\nChanging bounds on column %d (value %g) from [%g, %g] to [%g, "
           "%g]\n",
           (int)iCol, value, save_lower, save_upper, lower, upper);
-    highs.changeColBounds(iCol, lower, upper);
+    beers.changeColBounds(iCol, lower, upper);
     if (!put_iterate) {
-      REQUIRE(highs.putIterate() == HighsStatus::kOk);
+      REQUIRE(beers.putIterate() == BeersStatus::kOk);
     } else {
-      REQUIRE(highs.getIterate() == HighsStatus::kOk);
+      REQUIRE(beers.getIterate() == BeersStatus::kOk);
     }
     num_test++;
-    highs.run();
+    beers.run();
     if (num_test == max_num_test) break;
-    highs.changeColBounds(iCol, save_lower, save_upper);
+    beers.changeColBounds(iCol, save_lower, save_upper);
   }
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("Factor-get-set-invert", "[highs_test_factor]") {
   std::string filename;
   const bool avgas = false;  // true;//
   std::string model = avgas ? "avgas" : "adlittle";
-  filename = std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
+  filename = std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
 
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  highs.readModel(filename);
-  lp = highs.getLp();
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  beers.readModel(filename);
+  lp = beers.getLp();
   num_col = lp.num_col_;
   num_row = lp.num_row_;
-  std::vector<HighsInt> variable_out;
-  std::vector<HighsInt> variable_in;
+  std::vector<BeersInt> variable_out;
+  std::vector<BeersInt> variable_in;
   if (avgas) {
     variable_out = {16, 9, 15, 12, 8, 14};
     variable_in = {5, 2, 0, 4, 3, 6};
@@ -144,10 +144,10 @@ TEST_CASE("Factor-get-set-invert", "[highs_test_factor]") {
                    27, 7,  58, 18,  69, 92, 31,  63, 12,  14, 6,  74, 30,
                    11, 49, 79, 53,  81, 42, 82,  58, 1};
   }
-  HighsRandom random;
+  BeersRandom random;
   solution.resize(num_row);
   basic_set.clear();
-  for (HighsInt iRow = 0; iRow < num_row; iRow++) {
+  for (BeersInt iRow = 0; iRow < num_row; iRow++) {
     solution[iRow] = random.fraction();
     basic_set.push_back(num_col + iRow);
   }
@@ -156,15 +156,15 @@ TEST_CASE("Factor-get-set-invert", "[highs_test_factor]") {
   row_ep.setup(num_row);
   factor.setup(lp.a_matrix_, basic_set);
   factor.build();
-  HighsInt from_basis_change = 0;
-  HighsInt to_basis_change = avgas ? 3 : 65;
+  BeersInt from_basis_change = 0;
+  BeersInt to_basis_change = avgas ? 3 : 65;
   for (basis_change = from_basis_change; basis_change < to_basis_change;
        basis_change++) {
     if (basis_change == 50) factor.build();
     REQUIRE(iterate(variable_out[basis_change], variable_in[basis_change]));
   }
 
-  std::vector<HighsInt> get_basic_set = basic_set;
+  std::vector<BeersInt> get_basic_set = basic_set;
   InvertibleRepresentation invert = factor.getInvert();
   std::vector<InvertibleRepresentation> invert_set;
   from_basis_change = to_basis_change;
@@ -184,14 +184,14 @@ TEST_CASE("Factor-get-set-invert", "[highs_test_factor]") {
     REQUIRE(iterate(variable_out[basis_change], variable_in[basis_change]));
 }
 
-HighsInt rowOut(const HighsInt variable_out) {
-  for (HighsInt iRow = 0; iRow < num_row; iRow++)
+BeersInt rowOut(const BeersInt variable_out) {
+  for (BeersInt iRow = 0; iRow < num_row; iRow++)
     if (basic_set[iRow] == variable_out) return iRow;
   return -1;
 }
 
-bool iterate(const HighsInt variable_out, const HighsInt variable_in) {
-  const HighsInt row_out = rowOut(variable_out);
+bool iterate(const BeersInt variable_out, const BeersInt variable_in) {
+  const BeersInt row_out = rowOut(variable_out);
   if (row_out < 0) return false;
   row_ep.clear();
   row_ep.count = 1;
@@ -206,8 +206,8 @@ bool iterate(const HighsInt variable_out, const HighsInt variable_in) {
   factor.ftranCall(col_aq, 1);
 
   basic_set[row_out] = variable_in;
-  HighsInt rebuild_reason = 0;
-  HighsInt lc_row_out = row_out;
+  BeersInt rebuild_reason = 0;
+  BeersInt lc_row_out = row_out;
   factor.update(&col_aq, &row_ep, &lc_row_out, &rebuild_reason);
   if (rebuild_reason) return false;
 
@@ -220,15 +220,15 @@ bool testSolve() {
   bool test_sparse_btran = test_all;
   bool test_dense_ftran = test_all;
   bool test_dense_btran = test_all;
-  const HighsInt check_basis_change = -66;
+  const BeersInt check_basis_change = -66;
   const bool debug_report = basis_change == check_basis_change;
   if (debug_report) {
     printf("basis_change = %d\n", (int)basis_change);
   }
   factor.setDebugReport(debug_report);
   double error_norm;
-  HighsInt iCol;
-  HighsRandom random(basis_change);
+  BeersInt iCol;
+  BeersRandom random(basis_change);
   iCol = random.integer(num_row);
   if (test_sparse_ftran) {
     // Sparse FTRAN
@@ -236,7 +236,7 @@ bool testSolve() {
     lp.a_matrix_.collectAj(rhs, basic_set[iCol], 1);
     factor.ftranCall(rhs, 1);
     error_norm = 0;
-    for (HighsInt iRow = 0; iRow < num_row; iRow++) {
+    for (BeersInt iRow = 0; iRow < num_row; iRow++) {
       if (iRow == iCol) {
         error_norm = std::max(std::fabs(1 - rhs.array[iRow]), error_norm);
       } else {
@@ -255,13 +255,13 @@ bool testSolve() {
     unit.assign(num_row, 0);
     unit[iCol] = 1.0;
     rhs.clear();
-    for (HighsInt iCol = 0; iCol < num_row; iCol++) {
+    for (BeersInt iCol = 0; iCol < num_row; iCol++) {
       rhs.array[iCol] = lp.a_matrix_.computeDot(unit, basic_set[iCol]);
       if (rhs.array[iCol]) rhs.index[rhs.count++] = iCol;
     }
     factor.btranCall(rhs, 1);
     error_norm = 0;
-    for (HighsInt iRow = 0; iRow < num_row; iRow++) {
+    for (BeersInt iRow = 0; iRow < num_row; iRow++) {
       if (iRow == iCol) {
         error_norm = std::max(std::fabs(1 - rhs.array[iRow]), error_norm);
       } else {
@@ -276,11 +276,11 @@ bool testSolve() {
   if (test_dense_ftran) {
     // FTRAN
     rhs.clear();
-    for (HighsInt iCol = 0; iCol < num_row; iCol++)
+    for (BeersInt iCol = 0; iCol < num_row; iCol++)
       lp.a_matrix_.collectAj(rhs, basic_set[iCol], solution[iCol]);
     factor.ftranCall(rhs, 1);
     error_norm = 0;
-    for (HighsInt iRow = 0; iRow < num_row; iRow++)
+    for (BeersInt iRow = 0; iRow < num_row; iRow++)
       error_norm =
           std::max(std::fabs(solution[iRow] - rhs.array[iRow]), error_norm);
     if (debug_report)
@@ -291,13 +291,13 @@ bool testSolve() {
   if (test_dense_btran) {
     // BTRAN
     rhs.clear();
-    for (HighsInt iCol = 0; iCol < num_row; iCol++) {
+    for (BeersInt iCol = 0; iCol < num_row; iCol++) {
       rhs.array[iCol] = lp.a_matrix_.computeDot(solution, basic_set[iCol]);
       if (rhs.array[iCol]) rhs.index[rhs.count++] = iCol;
     }
     factor.btranCall(rhs, 1);
     error_norm = 0;
-    for (HighsInt iRow = 0; iRow < num_row; iRow++)
+    for (BeersInt iRow = 0; iRow < num_row; iRow++)
       error_norm =
           std::max(std::fabs(solution[iRow] - rhs.array[iRow]), error_norm);
     if (debug_report)
@@ -316,16 +316,16 @@ bool testSolveDense() {
   bool test_dense_btran = test_all;
   std::vector<double> rhs_dense;
   double error_norm = 0;
-  HighsInt iCol;
+  BeersInt iCol;
   if (test_sparse_ftran) {
-    HighsRandom random;
+    BeersRandom random;
     iCol = random.integer(num_row);
     rhs.clear();
     lp.a_matrix_.collectAj(rhs, basic_set[iCol], 1);
     rhs_dense = rhs.array;
     factor.ftranCall(rhs_dense);
     error_norm = 0;
-    for (HighsInt iRow = 0; iRow < num_row; iRow++) {
+    for (BeersInt iRow = 0; iRow < num_row; iRow++) {
       if (iRow == iCol) {
         error_norm = std::max(std::fabs(1 - rhs_dense[iRow]), error_norm);
       } else {
@@ -338,12 +338,12 @@ bool testSolveDense() {
 
   if (test_dense_ftran) {
     rhs.clear();
-    for (HighsInt iCol = 0; iCol < num_row; iCol++)
+    for (BeersInt iCol = 0; iCol < num_row; iCol++)
       lp.a_matrix_.collectAj(rhs, basic_set[iCol], solution[iCol]);
     rhs_dense = rhs.array;
     factor.ftranCall(rhs_dense);
     error_norm = 0;
-    for (HighsInt iRow = 0; iRow < num_row; iRow++)
+    for (BeersInt iRow = 0; iRow < num_row; iRow++)
       error_norm =
           std::max(std::fabs(solution[iRow] - rhs_dense[iRow]), error_norm);
     if (dev_run) printf("Dense   FTRAN: %g\n", error_norm);
@@ -356,11 +356,11 @@ bool testSolveDense() {
     unit.assign(num_row, 0);
     unit[iCol] = 1.0;
     rhs_dense.clear();
-    for (HighsInt iCol = 0; iCol < num_row; iCol++)
+    for (BeersInt iCol = 0; iCol < num_row; iCol++)
       rhs_dense.push_back(lp.a_matrix_.computeDot(unit, basic_set[iCol]));
     factor.btranCall(rhs_dense);
     error_norm = 0;
-    for (HighsInt iRow = 0; iRow < num_row; iRow++) {
+    for (BeersInt iRow = 0; iRow < num_row; iRow++) {
       if (iRow == iCol) {
         error_norm = std::max(std::fabs(1 - rhs_dense[iRow]), error_norm);
       } else {
@@ -374,11 +374,11 @@ bool testSolveDense() {
   if (test_dense_btran) {
     // Dense BTRAN
     rhs_dense.clear();
-    for (HighsInt iCol = 0; iCol < num_row; iCol++)
+    for (BeersInt iCol = 0; iCol < num_row; iCol++)
       rhs_dense.push_back(lp.a_matrix_.computeDot(solution, basic_set[iCol]));
     factor.btranCall(rhs_dense);
     error_norm = 0;
-    for (HighsInt iRow = 0; iRow < num_row; iRow++)
+    for (BeersInt iRow = 0; iRow < num_row; iRow++)
       error_norm =
           std::max(std::fabs(solution[iRow] - rhs_dense[iRow]), error_norm);
     if (dev_run) printf("Sparse  BTRAN: %g\n", error_norm);

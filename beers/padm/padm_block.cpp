@@ -16,7 +16,7 @@
 
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "beers/lp_iface/LpRouteTally.h"
-#include "lp_data/HighsLpUtils.h"
+#include "lp_data/BeersLpUtils.h"
 
 #include <beers/data/aux_lp.h>
 #include <beers/data/default_exception.hpp>
@@ -98,7 +98,7 @@ mip_iteration_limit(double tick_clamp, double nnz)
 // The MIP start of a MIP block, completed on the block's LP route.  The
 // block's solver object completes an infeasible start whose discrete values
 // are all integral by an LP over the continuous columns with the discrete
-// ones fixed (Highs::completeSolutionFromDiscreteAssignment), and fixes a
+// ones fixed (Beers::completeSolutionFromDiscreteAssignment), and fixes a
 // discrete value only when it is integral and within its bounds.  With
 // bilevel_simplex_solver=beers-lp and bilevel_node_lp_padm_blocks on in the
 // block's options
@@ -111,31 +111,31 @@ mip_iteration_limit(double tick_clamp, double nnz)
 // without continuous columns (discarded), and every start with the
 // controls off.
 inline std::vector<double>
-complete_mip_start(const Highs& m, const std::vector<double>& start,
+complete_mip_start(const Beers& m, const std::vector<double>& start,
                    double time_limit, const std::atomic<bool>* stop)
 {
-  const HighsOptions& options = m.getOptions();
-  const HighsLp& lp = m.getLp();
+  const BeersOptions& options = m.getOptions();
+  const BeersLp& lp = m.getLp();
   if (!::beers::core::beers_lp_selected(options)
       || !options.bilevel_node_lp_padm_blocks
-      || start.empty() || HighsInt(start.size()) != lp.num_col_
-      || HighsInt(lp.integrality_.size()) != lp.num_col_)
+      || start.empty() || BeersInt(start.size()) != lp.num_col_
+      || BeersInt(lp.integrality_.size()) != lp.num_col_)
     return start;
-  HighsSolution point;
+  BeersSolution point;
   point.col_value = start;
   point.value_valid = true;
   if (point.hasUndefined()) return start;
-  if (calculateRowValuesQuad(lp, point) != HighsStatus::kOk) return start;
+  if (calculateRowValuesQuad(lp, point) != BeersStatus::kOk) return start;
   bool valid = false, integral = false, feasible = false;
   if (assessLpPrimalSolution("", options, lp, point, valid, integral, feasible)
-        == HighsStatus::kError
+        == BeersStatus::kError
       || !valid || feasible)
     return start;
-  HighsLp fixed = lp;
-  HighsInt num_continuous = 0;
-  for (HighsInt j = 0; j < lp.num_col_; ++j)
+  BeersLp fixed = lp;
+  BeersInt num_continuous = 0;
+  for (BeersInt j = 0; j < lp.num_col_; ++j)
     {
-      if (lp.integrality_[j] == HighsVarType::kContinuous)
+      if (lp.integrality_[j] == BeersVarType::kContinuous)
         {
           ++num_continuous;
           continue;
@@ -157,7 +157,7 @@ complete_mip_start(const Highs& m, const std::vector<double>& start,
   if (!completion) return start;
   LpSettings settings;
   settings.output = LpToggle::kOff;
-  HighsInt threads = 0;
+  BeersInt threads = 0;
   m.getOptionValue("threads", threads);
   thread_policy(settings, int(threads));
   if (completion->configure(settings) == LpReturn::kError) return start;
@@ -170,7 +170,7 @@ complete_mip_start(const Highs& m, const std::vector<double>& start,
       || result.status != LpStatus::kOptimal)
     return std::vector<double>();
   const std::vector<double>& x = completion->colValues();
-  if (HighsInt(x.size()) != lp.num_col_) return std::vector<double>();
+  if (BeersInt(x.size()) != lp.num_col_) return std::vector<double>();
   return x;
 }
 } // namespace padm_block_detail
@@ -182,14 +182,14 @@ PadmBlock::PadmBlock()
 
 PadmBlock::~PadmBlock() {}
 
-Highs&
+Beers&
 PadmBlock::model()
 {
   require(!lp_);
   return model_;
 }
 
-const Highs&
+const Beers&
 PadmBlock::model() const
 {
   require(!lp_);
@@ -210,7 +210,7 @@ PadmBlock::to_block_lp()
   if (!lp_)
     throw ::beers::util::DefaultException(
       "PadmBlock::to_block_lp", "the block LP refused the block");
-  HighsInt threads = 0;
+  BeersInt threads = 0;
   model_.getOptionValue("threads", threads);
   lp_settings_ = LpSettings();
   padm_block_detail::thread_policy(lp_settings_, int(threads));
@@ -243,7 +243,7 @@ PadmBlock::impose_integrality(const std::vector<Index>& cols)
   //    default.)
   //  - no probing and no solution enumeration in the block's presolve:
   //    both start with clique extraction over the binary rows
-  //    (HPresolve::prepareProbing -> HighsCliqueTable::extractCliques),
+  //    (HPresolve::prepareProbing -> BeersCliqueTable::extractCliques),
   //    which checks neither the time limit nor a work limit.  On bab6_0_100
   //    under -r mip-lp (57 120 binary leader columns) one block presolve
   //    sat 51 s in it, every stack sample inside extractCliques, and the
@@ -256,10 +256,10 @@ PadmBlock::impose_integrality(const std::vector<Index>& cols)
       model_.setOptionValue("mip_heuristic_run_rens", false);
       model_.setOptionValue("mip_heuristic_run_root_reduced_cost", false);
       model_.setOptionValue("mip_heuristic_run_feasibility_jump", false);
-      HighsInt rule_off = 0;
+      BeersInt rule_off = 0;
       model_.getOptionValue("presolve_rule_off", rule_off);
-      rule_off |= (HighsInt(1) << int(kPresolveRuleProbing))
-                  | (HighsInt(1) << int(kPresolveRuleEnumeration));
+      rule_off |= (BeersInt(1) << int(kPresolveRuleProbing))
+                  | (BeersInt(1) << int(kPresolveRuleEnumeration));
       model_.setOptionValue("presolve_rule_off", rule_off);
     }
   mip_ = mip_ || !cols.empty();
@@ -268,28 +268,28 @@ PadmBlock::impose_integrality(const std::vector<Index>& cols)
 PadmBlock::Index
 PadmBlock::num_vars() const
 {
-  return lp_ ? Index(lp_->highs().getNumCol())
+  return lp_ ? Index(lp_->beers().getNumCol())
              : ::beers::util::hgs_num_vars(model_);
 }
 
 PadmBlock::Index
 PadmBlock::num_constrs() const
 {
-  return lp_ ? Index(lp_->highs().getNumRow())
+  return lp_ ? Index(lp_->beers().getNumRow())
              : ::beers::util::hgs_num_constrs(model_);
 }
 
 PadmBlock::Real
 PadmBlock::lb(Index col) const
 {
-  return lp_ ? lp_->highs().getLp().col_lower_[col]
+  return lp_ ? lp_->beers().getLp().col_lower_[col]
              : ::beers::util::hgs_lb(model_, col);
 }
 
 PadmBlock::Real
 PadmBlock::ub(Index col) const
 {
-  return lp_ ? lp_->highs().getLp().col_upper_[col]
+  return lp_ ? lp_->beers().getLp().col_upper_[col]
              : ::beers::util::hgs_ub(model_, col);
 }
 
@@ -312,14 +312,14 @@ PadmBlock::set_bounds(Index col, Real lower, Real upper)
 {
   if (lp_)
     {
-      if (lp_->highs().changeColsBounds(1, &col, &lower, &upper) ==
-          HighsStatus::kError)
+      if (lp_->beers().changeColsBounds(1, &col, &lower, &upper) ==
+          BeersStatus::kError)
         throw ::beers::util::DefaultException(
           "PadmBlock::set_bounds", "the LP's solver object returned an error status");
     }
   else
     ::beers::util::hgs_check(
-      model_.changeColBounds(HighsInt(col), lower, upper), "set_bounds");
+      model_.changeColBounds(BeersInt(col), lower, upper), "set_bounds");
 }
 
 void
@@ -354,7 +354,7 @@ PadmBlock::set_threads(int threads)
   ::beers::util::hgs_param(model_, util::SolverIntParam::NUM_THREADS, threads,
                            false);
   if (!lp_) return;
-  lp_->setOption("threads", HighsInt(threads));
+  lp_->setOption("threads", BeersInt(threads));
   padm_block_detail::thread_policy(lp_settings_, threads);
   lp_->configure(lp_settings_);
 }
@@ -373,7 +373,7 @@ PadmBlock::set_output(bool output)
 bool
 PadmBlock::set_control(const std::string& name, const std::string& value)
 {
-  const bool ok = model_.setOptionValue(name, value) == HighsStatus::kOk;
+  const bool ok = model_.setOptionValue(name, value) == BeersStatus::kOk;
   if (ok && lp_) lp_->setOption(name, value);
   return ok;
 }
@@ -405,7 +405,7 @@ MIPSolverExitCode
 PadmBlock::solve_model(Real time_limit, double tick_clamp,
                        const std::atomic<bool>* stop, const TraceTag& tag)
 {
-  Highs& m = model_;
+  Beers& m = model_;
   const auto wall_entry = std::chrono::steady_clock::now();
   // An LP solve reads time_limit against the model's CUMULATIVE run clock
   // (determinism.md, #27), and this model persists across solves and
@@ -441,8 +441,8 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
         ? tick_clamp : std::numeric_limits<double>::infinity();
       m.setCallback(
         [seen_ptr, ticks_ptr, clamped_ptr, limit, stop, mip_nnz](
-          int type, const std::string&, const HighsCallbackOutput* out,
-          HighsCallbackInput* in, void*)
+          int type, const std::string&, const BeersCallbackOutput* out,
+          BeersCallbackInput* in, void*)
         {
           if (type != kCallbackMipInterrupt || !out || !in) return;
           *ticks_ptr = double(out->synthetic_ticks);
@@ -478,7 +478,7 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
       const double stop_tick = tick_clamp > 0.0
         ? ticks0 + tick_clamp
         : std::numeric_limits<double>::infinity();
-      Highs* mp = &m;
+      Beers* mp = &m;
       // the last callback's iterations and work, for the trace line only
       PadmBlock* seen = tracing ? this : nullptr;
       // The presolve is counted work, so the clamp bounds it too (it runs
@@ -488,14 +488,14 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
                                / BeersObjectLp::kPolicyTicksPerPresolveWork);
       m.setCallback(
         [mp, stop_tick, ticks0, stop, seen](int, const std::string&,
-                                            const HighsCallbackOutput* data_out,
-                                            HighsCallbackInput* data_in, void*)
+                                            const BeersCallbackOutput* data_out,
+                                            BeersCallbackInput* data_in, void*)
         {
           const double work = BeersObjectLp::blockWorkOf(*mp);
           if (seen)
             seen->observe(
               data_out
-                ? double(std::max<HighsInt>(0, data_out->simplex_iteration_count))
+                ? double(std::max<BeersInt>(0, data_out->simplex_iteration_count))
                 : 0.0,
               work - ticks0);
           if (work > stop_tick
@@ -510,7 +510,7 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
   const auto disarm = [&m]()
   {
     m.stopCallback(kCallbackSimplexInterrupt);
-    m.setPresolveWorkLimit(kHighsInf);
+    m.setPresolveWorkLimit(kBeersInf);
   };
   Counters start;
   if (tracing) start = counters();
@@ -545,7 +545,7 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
       if (mip_)
         {
           m.stopCallback(kCallbackMipInterrupt);
-          m.setPresolveWorkLimit(kHighsInf);
+          m.setPresolveWorkLimit(kBeersInf);
           m.setMipLpIterationLimit(std::numeric_limits<int64_t>::max());
           mip_work_ += mip_seen;
         }
@@ -554,12 +554,12 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
   if (mip_)
     {
       m.stopCallback(kCallbackMipInterrupt);
-      m.setPresolveWorkLimit(kHighsInf);
+      m.setPresolveWorkLimit(kBeersInf);
       m.setMipLpIterationLimit(std::numeric_limits<int64_t>::max());
       // the whole solve's iterations, also past the last limit check
       mip_seen = std::max(mip_seen, padm_block_detail::mip_solve_work(
         0.0,
-        double(std::max<HighsInt>(0, m.getInfo().simplex_iteration_count)),
+        double(std::max<BeersInt>(0, m.getInfo().simplex_iteration_count)),
         mip_nnz));
       mip_work_ += mip_seen;
       if (tracing)
@@ -576,19 +576,19 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
     }
   lpRouteTallyBlockSolve(
     m.getLp().isMip(),
-    std::max<HighsInt>(0, m.getInfo().simplex_iteration_count),
+    std::max<BeersInt>(0, m.getInfo().simplex_iteration_count),
     std::chrono::duration<double>(
       std::chrono::steady_clock::now() - wall0).count());
   if (clamp) disarm();
   // a MIP block also stops at the clamp's iteration limit
   clamp_hit_ = (clamp || mip_) && tick_clamp > 0.0
     && !(stop && stop->load(std::memory_order_relaxed))
-    && (m.getModelStatus() == HighsModelStatus::kInterrupt
-        || (mip_ && m.getModelStatus() == HighsModelStatus::kIterationLimit));
+    && (m.getModelStatus() == BeersModelStatus::kInterrupt
+        || (mip_ && m.getModelStatus() == BeersModelStatus::kIterationLimit));
   // not on a MIP block: its work is invisible here (see clamp)
   if (tracing && !mip_)
     trace(tag, start, work0, time_limit, int(m.getModelStatus()),
-          double(std::max<HighsInt>(0, m.getInfo().simplex_iteration_count)),
+          double(std::max<BeersInt>(0, m.getInfo().simplex_iteration_count)),
           std::chrono::duration<double>(
             std::chrono::steady_clock::now() - wall0).count(),
           clamp, tick_clamp);
@@ -638,13 +638,13 @@ PadmBlock::solve_lp(Real time_limit, double tick_clamp,
         PadmBlock* self = this;
         lp_->setCallbackChain(
           [self, work0](int type, const std::string&,
-                        const HighsCallbackOutput* data_out,
-                        HighsCallbackInput*, void*)
+                        const BeersCallbackOutput* data_out,
+                        BeersCallbackInput*, void*)
           {
             if (type != kCallbackSimplexInterrupt) return;
             self->observe(
               data_out
-                ? double(std::max<HighsInt>(0, data_out->simplex_iteration_count))
+                ? double(std::max<BeersInt>(0, data_out->simplex_iteration_count))
                 : 0.0,
               self->lp_->effort() - work0);
           },
@@ -660,7 +660,7 @@ PadmBlock::solve_lp(Real time_limit, double tick_clamp,
   // (hgs_optimize): the solver's own solve-error verdict alone is an
   // outcome (NUMERIC), traced like any other.
   const bool solve_error = result.call_status == LpReturn::kError
-    && result.native_status == int(HighsModelStatus::kSolveError);
+    && result.native_status == int(BeersModelStatus::kSolveError);
   if (result.call_status == LpReturn::kError && !solve_error)
     throw ::beers::util::DefaultException(
       "PadmBlock::solve", "the LP's solver object returned an error status");
@@ -671,7 +671,7 @@ PadmBlock::solve_lp(Real time_limit, double tick_clamp,
   // request is not a clamp hit: what is left is the work stop.
   clamp_hit_ = tick_clamp > 0.0
     && !(stop && stop->load(std::memory_order_relaxed))
-    && result.native_status == int(HighsModelStatus::kInterrupt);
+    && result.native_status == int(BeersModelStatus::kInterrupt);
   if (tracing)
     {
       // A failed call reports no iteration count; the solver still holds
@@ -687,16 +687,16 @@ PadmBlock::solve_lp(Real time_limit, double tick_clamp,
   // The statuses the solver-object mapping (hgs_status_or) takes apart from
   // the LP outcome mapping (aux_lp_exit_code): a memory stop, a solution limit, an objective target,
   // the solver's own interrupt and an LP without columns.
-  switch (HighsModelStatus(result.native_status))
+  switch (BeersModelStatus(result.native_status))
     {
-    case HighsModelStatus::kMemoryStop:
+    case BeersModelStatus::kMemoryStop:
       return MIPSolverExitCode::MEMORY_STOP;
-    case HighsModelStatus::kSolutionLimit:
+    case BeersModelStatus::kSolutionLimit:
       return MIPSolverExitCode::SOLUTION_LIMIT;
-    case HighsModelStatus::kObjectiveTarget:
+    case BeersModelStatus::kObjectiveTarget:
       return MIPSolverExitCode::USER_OBJ_LIMIT;
-    case HighsModelStatus::kHighsInterrupt:
-    case HighsModelStatus::kModelEmpty:
+    case BeersModelStatus::kBeersInterrupt:
+    case BeersModelStatus::kModelEmpty:
       return MIPSolverExitCode::NUMERIC;
     default:
       break;
@@ -735,7 +735,7 @@ void
 PadmBlock::get_basis(LpBasis& basis) const
 {
   if (lp_) lp_->getBasis(basis);
-  else BeersObjectLp::fromHighsBasis(model_.getBasis(), basis);
+  else BeersObjectLp::fromBeersBasis(model_.getBasis(), basis);
 }
 
 bool
@@ -747,15 +747,15 @@ PadmBlock::set_basis(LpBasis basis)
     return false;
   basis.row_status.resize(nrow, LpBasisStatus::kBasic);
   if (lp_) return lp_->setBasis(basis) == LpReturn::kOk;
-  HighsBasis native;
-  BeersObjectLp::toHighsBasis(basis, native);
-  return model_.setBasis(native) == HighsStatus::kOk;
+  BeersBasis native;
+  BeersObjectLp::toBeersBasis(basis, native);
+  return model_.setBasis(native) == BeersStatus::kOk;
 }
 
 PadmBlock::Counters
 PadmBlock::counters() const
 {
-  return Counters::of(lp_ ? lp_->highs() : model_);
+  return Counters::of(lp_ ? lp_->beers() : model_);
 }
 
 void
@@ -795,7 +795,7 @@ PadmBlock::trace(const TraceTag& tag, const Counters& start, double work0,
         * BeersObjectLp::kPolicyTicksPerPresolveWork
     + (now.postsolve - start.postsolve)
         * BeersObjectLp::kPolicyTicksPerPostsolveWork;
-  const long long nz = lp_ ? (long long)lp_->highs().getNumNz()
+  const long long nz = lp_ ? (long long)lp_->beers().getNumNz()
                            : (long long)model_.getLp().a_matrix_.numNz();
   std::fprintf(stderr,
       "[padm-sub] %s m=%d n=%d nz=%lld status=%d it=%.17g "

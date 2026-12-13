@@ -33,7 +33,7 @@
 //
 // Every switchable presolve rule but the search is off, so that only the
 // search can remove a row.  The log goes to a file in the working directory.
-// The test uses the public Highs API only, so it can run against another
+// The test uses the public Beers API only, so it can run against another
 // build's library.
 #include <cstdint>
 #include <cstdio>
@@ -43,7 +43,7 @@
 #include <utility>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "TestUtil.hpp"
 
 namespace {
@@ -62,12 +62,12 @@ uint64_t nextRandom(uint64_t& state) {
   return state;
 }
 
-HighsLp rowwiseLp(const std::vector<std::vector<std::pair<HighsInt, double>>>&
+BeersLp rowwiseLp(const std::vector<std::vector<std::pair<BeersInt, double>>>&
                       rows,
-                  HighsInt n, const std::vector<double>& point) {
-  HighsLp lp;
+                  BeersInt n, const std::vector<double>& point) {
+  BeersLp lp;
   lp.num_col_ = n;
-  lp.num_row_ = (HighsInt)rows.size();
+  lp.num_row_ = (BeersInt)rows.size();
   lp.col_cost_.assign(n, 1.0);
   lp.col_lower_.assign(n, 0.0);
   lp.col_upper_.assign(n, 10.0);
@@ -82,20 +82,20 @@ HighsLp rowwiseLp(const std::vector<std::vector<std::pair<HighsInt, double>>>&
       a.value_.push_back(entry.second);
       rhs += entry.second * point[entry.first];
     }
-    a.start_.push_back((HighsInt)a.index_.size());
+    a.start_.push_back((BeersInt)a.index_.size());
     lp.row_lower_.push_back(rhs);
     lp.row_upper_.push_back(rhs);
   }
   return lp;
 }
 
-HighsLp randomDependentModel(HighsInt n, HighsInt s, HighsInt d) {
+BeersLp randomDependentModel(BeersInt n, BeersInt s, BeersInt d) {
   uint64_t state = 88172645463325252ull;
-  std::vector<std::vector<std::pair<HighsInt, double>>> rows(n);
+  std::vector<std::vector<std::pair<BeersInt, double>>> rows(n);
   std::vector<char> used(n, 0);
-  for (HighsInt i = 0; i < n - d; ++i) {
-    while ((HighsInt)rows[i].size() < s) {
-      const HighsInt j = HighsInt(nextRandom(state) % uint64_t(n));
+  for (BeersInt i = 0; i < n - d; ++i) {
+    while ((BeersInt)rows[i].size() < s) {
+      const BeersInt j = BeersInt(nextRandom(state) % uint64_t(n));
       if (used[j]) continue;
       used[j] = 1;
       rows[i].push_back({j, double(1 + nextRandom(state) % 9)});
@@ -103,29 +103,29 @@ HighsLp randomDependentModel(HighsInt n, HighsInt s, HighsInt d) {
     for (const auto& entry : rows[i]) used[entry.first] = 0;
   }
   std::vector<double> sum(n, 0.0);
-  for (HighsInt t = 0; t < d; ++t) {
-    for (HighsInt i : {2 * t, 2 * t + 1})
+  for (BeersInt t = 0; t < d; ++t) {
+    for (BeersInt i : {2 * t, 2 * t + 1})
       for (const auto& entry : rows[i]) sum[entry.first] += entry.second;
-    for (HighsInt j = 0; j < n; ++j)
+    for (BeersInt j = 0; j < n; ++j)
       if (sum[j] != 0.0) rows[n - d + t].push_back({j, sum[j]});
     sum.assign(n, 0.0);
   }
   std::vector<double> point(n);
-  for (HighsInt j = 0; j < n; ++j) point[j] = double(1 + j % 5);
-  HighsLp lp = rowwiseLp(rows, n, point);
-  for (HighsInt j = 0; j < n; ++j)
+  for (BeersInt j = 0; j < n; ++j) point[j] = double(1 + j % 5);
+  BeersLp lp = rowwiseLp(rows, n, point);
+  for (BeersInt j = 0; j < n; ++j)
     lp.col_cost_[j] = double(nextRandom(state) % 7) - 3.0;
   return lp;
 }
 
 // x_i - x_{i+1 mod k} = b_i, with the point x_j = 1 + 4 (j mod 2), so that
 // b_i = -4 or 4 (k even)
-HighsLp cycleModel(HighsInt k) {
-  std::vector<std::vector<std::pair<HighsInt, double>>> rows(k);
-  for (HighsInt i = 0; i < k; ++i)
+BeersLp cycleModel(BeersInt k) {
+  std::vector<std::vector<std::pair<BeersInt, double>>> rows(k);
+  for (BeersInt i = 0; i < k; ++i)
     rows[i] = {{i, 1.0}, {(i + 1) % k, -1.0}};
   std::vector<double> point(k);
-  for (HighsInt j = 0; j < k; ++j) point[j] = double(1 + 4 * (j % 2));
+  for (BeersInt j = 0; j < k; ++j) point[j] = double(1 + 4 * (j % 2));
   return rowwiseLp(rows, k, point);
 }
 
@@ -136,39 +136,39 @@ std::string readFile(const std::string& path) {
   return buffer.str();
 }
 
-// A Highs with the model, every switchable rule but the search off, and its
+// A Beers with the model, every switchable rule but the search off, and its
 // log in the file
-void setUp(Highs& highs, const HighsLp& lp, double time_limit,
+void setUp(Beers& beers, const BeersLp& lp, double time_limit,
            const std::string& log_file) {
-  HighsInt rules_off = 0;
+  BeersInt rules_off = 0;
   for (int rule = kPresolveRuleFirstAllowOff; rule <= kPresolveRuleLastAllowOff;
        ++rule)
     if (rule != kPresolveRuleDependentEquations)
-      rules_off |= HighsInt{1} << rule;
+      rules_off |= BeersInt{1} << rule;
   std::remove(log_file.c_str());
-  highs.setOptionValue("log_to_console", false);
-  highs.setOptionValue("log_file", log_file);
-  highs.setOptionValue("time_limit", time_limit);
-  highs.setOptionValue("presolve_rule_off", rules_off);
-  highs.passModel(lp);
+  beers.setOptionValue("log_to_console", false);
+  beers.setOptionValue("log_file", log_file);
+  beers.setOptionValue("time_limit", time_limit);
+  beers.setOptionValue("presolve_rule_off", rules_off);
+  beers.passModel(lp);
 }
 
-HighsLp presolved(const HighsLp& lp, double time_limit) {
-  Highs highs;
-  setUp(highs, lp, time_limit, "beers-test-dependent-equations-agree.log");
-  const HighsStatus status = highs.presolve();
-  check(status == HighsStatus::kOk,
+BeersLp presolved(const BeersLp& lp, double time_limit) {
+  Beers beers;
+  setUp(beers, lp, time_limit, "beers-test-dependent-equations-agree.log");
+  const BeersStatus status = beers.presolve();
+  check(status == BeersStatus::kOk,
         "presolve at a time limit of " + std::to_string(time_limit) +
             " s returns ok");
-  return highs.getPresolvedLp();
+  return beers.getPresolvedLp();
 }
 
 void agreePart() {
-  const HighsInt n = 1800;
-  const HighsInt d = 20;
-  const HighsLp lp = randomDependentModel(n, 10, d);
-  const HighsLp tight = presolved(lp, 60.0);
-  const HighsLp loose = presolved(lp, 1e6);
+  const BeersInt n = 1800;
+  const BeersInt d = 20;
+  const BeersLp lp = randomDependentModel(n, 10, d);
+  const BeersLp tight = presolved(lp, 60.0);
+  const BeersLp loose = presolved(lp, 1e6);
   std::printf("presolved rows: %d at 60 s, %d at 1e6 s, of %d\n",
               int(tight.num_row_), int(loose.num_row_), int(n));
   check(tight.num_row_ == n - d && tight.num_col_ == n,
@@ -181,40 +181,40 @@ void agreePart() {
         "the presolved models agree");
 }
 
-const HighsInt kCycleSize = 1000000;
+const BeersInt kCycleSize = 1000000;
 
 void workLimitPart() {
-  const HighsLp lp = cycleModel(kCycleSize);
+  const BeersLp lp = cycleModel(kCycleSize);
   const std::string log_file = "beers-test-dependent-equations-work.log";
-  Highs highs;
-  setUp(highs, lp, kHighsInf, log_file);
-  const HighsStatus status = highs.presolve();
+  Beers beers;
+  setUp(beers, lp, kBeersInf, log_file);
+  const BeersStatus status = beers.presolve();
   const std::string log = readFile(log_file);
   check(log.find(std::string(kWorkStop)) != std::string::npos &&
             log.find(kAtWorkLimit) != std::string::npos,
         "the search stops at its work limit");
-  check(status == HighsStatus::kOk, "presolve returns ok");
-  check(highs.getModelPresolveStatus() == HighsPresolveStatus::kNotReduced,
+  check(status == BeersStatus::kOk, "presolve returns ok");
+  check(beers.getModelPresolveStatus() == BeersPresolveStatus::kNotReduced,
         "presolve reports the model not reduced");
-  check(highs.getPresolvedLp().num_row_ == kCycleSize,
+  check(beers.getPresolvedLp().num_row_ == kCycleSize,
         "the search removes no row when it stops");
 }
 
 void deadlinePart() {
-  const HighsLp lp = cycleModel(kCycleSize);
+  const BeersLp lp = cycleModel(kCycleSize);
   const std::string log_file = "beers-test-dependent-equations-deadline.log";
-  Highs highs;
-  setUp(highs, lp, 1.8, log_file);
-  highs.run();
+  Beers beers;
+  setUp(beers, lp, 1.8, log_file);
+  beers.run();
   const std::string log = readFile(log_file);
   const bool search_stopped =
       log.find(std::string(kWorkStop)) != std::string::npos &&
       log.find(kAtTimeLimit) != std::string::npos;
   std::printf("the time limit stopped %s\n",
               search_stopped ? "the search" : "the solve outside the search");
-  check(highs.getModelStatus() == HighsModelStatus::kTimeLimit,
+  check(beers.getModelStatus() == BeersModelStatus::kTimeLimit,
         "the solve ends at the time limit");
-  const HighsLp& incumbent = highs.getLp();
+  const BeersLp& incumbent = beers.getLp();
   check(incumbent.num_row_ == lp.num_row_ &&
             incumbent.num_col_ == lp.num_col_ &&
             incumbent.a_matrix_.numNz() == lp.a_matrix_.numNz() &&

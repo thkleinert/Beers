@@ -24,7 +24,7 @@
 
 // Limit on the number of column slices for parallel calculations. SIP
 // uses num_threads-2 slices; PAMI uses num_threads-1 slices
-const HighsInt kHighsSlicedLimit = kSimplexConcurrencyLimit;
+const BeersInt kBeersSlicedLimit = kSimplexConcurrencyLimit;
 // Was 100, but can't see why this should be higher than
 // kSimplexConcurrencyLimit; const double kMaxOkGrowth = 1e4;
 
@@ -45,7 +45,7 @@ class HEkkDual {
   /**
    * @brief Solve a model instance
    */
-  HighsStatus solve(const bool force_phase2 = false);
+  BeersStatus solve(const bool force_phase2 = false);
 
   const SimplexAlgorithm algorithm = SimplexAlgorithm::kDual;
 
@@ -75,7 +75,7 @@ class HEkkDual {
    * used with non-logical initial basis
    */
   void initSlice(
-      const HighsInt init_sliced_num  //!< Ideal number of slices - true number
+      const BeersInt init_sliced_num  //!< Ideal number of slices - true number
                                       //!< is modified in light of limits
   );
 
@@ -165,7 +165,7 @@ class HEkkDual {
   /**
    * @brief Single line report after rebuild or cleanup
    */
-  void reportRebuild(const HighsInt reason_for_rebuild);
+  void reportRebuild(const BeersInt reason_for_rebuild);
 
   /**
    * @brief Choose the index of a good row to leave the basis (CHUZR)
@@ -243,8 +243,8 @@ class HEkkDual {
    */
   void updatePivots();
 
-  void shiftCost(const HighsInt iCol, const double amount);
-  void shiftBack(const HighsInt iCol);
+  void shiftCost(const BeersInt iCol, const double amount);
+  void shiftBack(const BeersInt iCol);
 
   /**
    * @brief Initialise a Devex framework: reference set is all basic
@@ -257,7 +257,7 @@ class HEkkDual {
    * other actions
    */
   void interpretDualEdgeWeightStrategy(
-      const HighsInt simplex_dual_edge_weight_strategy);
+      const BeersInt simplex_dual_edge_weight_strategy);
 
   bool reachedExactObjectiveBound();
   double computeExactDualObjectiveValue(HVector& dual_col, HVector& dual_row);
@@ -353,7 +353,7 @@ class HEkkDual {
   // private:
   void possiblyUseLiDualSteepestEdge();
   void computeDualInfeasibilitiesWithFixedVariableFlips();
-  void correctDualInfeasibilities(HighsInt& free_infeasibility_count);
+  void correctDualInfeasibilities(BeersInt& free_infeasibility_count);
 
   bool proofOfPrimalInfeasibility();
   void saveDualRay();
@@ -363,16 +363,16 @@ class HEkkDual {
   void reportOnPossibleLpDualInfeasibility();
 
   bool checkNonUnitWeightError(std::string message) const;
-  bool dualInfoOk(const HighsLp& lp) const;
+  bool dualInfoOk(const BeersLp& lp) const;
   bool bailoutOnDualObjective();
-  HighsDebugStatus debugDualSimplex(const std::string message,
+  BeersDebugStatus debugDualSimplex(const std::string message,
                                     const bool initialise = false);
 
   bool isBadBasisChange();
   void assessPossiblyDualUnbounded();
 
   // Devex scalars
-  HighsInt num_devex_iterations =
+  BeersInt num_devex_iterations =
       0;  //!< Number of Devex iterations with the current framework
   bool new_devex_framework = false;  //!< Set a new Devex framework
   bool minor_new_devex_framework =
@@ -382,14 +382,14 @@ class HEkkDual {
   HEkk& ekk_instance_;
 
   // Model
-  HighsInt solver_num_row;
-  HighsInt solver_num_col;
-  HighsInt solver_num_tot;
+  BeersInt solver_num_row;
+  BeersInt solver_num_col;
+  BeersInt solver_num_tot;
   double inv_solver_num_row;  // 1.0 / solver_num_row
 
-  const HighsSparseMatrix* a_matrix;
+  const BeersSparseMatrix* a_matrix;
   const HSimplexNla* simplex_nla;
-  HighsSimplexAnalysis* analysis;
+  BeersSimplexAnalysis* analysis;
 
   const int8_t* jMove;
   const double* workRange;
@@ -419,8 +419,8 @@ class HEkkDual {
   double objective_bound;
 
   bool force_phase2;
-  HighsInt solve_phase;
-  HighsInt rebuild_reason;
+  BeersInt solve_phase;
+  BeersInt rebuild_reason;
 
   HVector row_ep;
   HVector row_ap;
@@ -434,15 +434,15 @@ class HEkkDual {
   HEkkDualRow dualRow;
 
   // Solving related buffers
-  HighsInt dualInfeasCount;
+  BeersInt dualInfeasCount;
 
   HEkkDualRHS dualRHS;
 
   // Simplex pivotal information
-  HighsInt row_out;
-  HighsInt variable_out;
-  HighsInt move_out;  // -1 from small to lower, +1 to upper
-  HighsInt variable_in;
+  BeersInt row_out;
+  BeersInt variable_out;
+  BeersInt move_out;  // -1 from small to lower, +1 to upper
+  BeersInt variable_in;
   double delta_primal;
   double theta_dual;
   double theta_primal;
@@ -455,19 +455,19 @@ class HEkkDual {
   bool check_invert_condition = false;
 
   // Partitioned coefficient matrix
-  HighsInt slice_num;
-  HighsInt slice_PRICE;
-  HighsInt slice_start[kHighsSlicedLimit + 1];
-  HighsSparseMatrix slice_a_matrix[kHighsSlicedLimit];
-  HighsSparseMatrix slice_ar_matrix[kHighsSlicedLimit];
-  HVector slice_row_ap[kHighsSlicedLimit];
+  BeersInt slice_num;
+  BeersInt slice_PRICE;
+  BeersInt slice_start[kBeersSlicedLimit + 1];
+  BeersSparseMatrix slice_a_matrix[kBeersSlicedLimit];
+  BeersSparseMatrix slice_ar_matrix[kBeersSlicedLimit];
+  HVector slice_row_ap[kBeersSlicedLimit];
   std::vector<HEkkDualRow> slice_dualRow;
 
   /**
    * @brief Multiple CHUZR data
    */
   struct MChoice {
-    HighsInt row_out;
+    BeersInt row_out;
     double baseValue;
     double baseLower;
     double baseUpper;
@@ -485,11 +485,11 @@ class HEkkDual {
   struct MFinish {
     int8_t move_in;
     double shiftOut;
-    std::vector<HighsInt> flipList;
+    std::vector<BeersInt> flipList;
 
-    HighsInt row_out;
-    HighsInt variable_out;
-    HighsInt variable_in;
+    BeersInt row_out;
+    BeersInt variable_out;
+    BeersInt variable_in;
     double alpha_row;
     double theta_primal;
     double basicBound;
@@ -500,12 +500,12 @@ class HEkkDual {
     HVector_ptr col_BFRT;
   };
 
-  HighsInt multi_num;
-  HighsInt multi_chosen;
-  HighsInt multi_iChoice;
-  HighsInt multi_nFinish;
-  HighsInt multi_iteration;
-  HighsInt multi_chooseAgain;
+  BeersInt multi_num;
+  BeersInt multi_chosen;
+  BeersInt multi_iChoice;
+  BeersInt multi_nFinish;
+  BeersInt multi_iteration;
+  BeersInt multi_chooseAgain;
   MChoice multi_choice[kSimplexConcurrencyLimit];
   MFinish multi_finish[kSimplexConcurrencyLimit];
 };

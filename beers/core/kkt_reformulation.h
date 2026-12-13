@@ -36,7 +36,7 @@
 // HiGHS types for the user-solution callback (PADM root heuristic)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-parameter"
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/mip/MipHeuristicHook.h"
 #pragma clang diagnostic pop
 
@@ -109,9 +109,9 @@ namespace beers
     /// throws std::runtime_error when `strict`, else it is skipped (the
     /// banner path: usage_error() reports it).
     TreeScheduling
-    apply_run_options(Highs& highs,
+    apply_run_options(Beers& beers,
                       const std::vector<std::pair<std::string, std::string>>&
-                        highs_options,
+                        beers_options,
                       bool strict);
 
     class KktReformulation
@@ -353,7 +353,7 @@ namespace beers
       void set_heuristic_time_budget(Real bnb_budget);
 
       // Publish the preparation wall time (total + named phases) onto the
-      // B&B model so HighsMipSolver::cleanupSolve folds it into the solving
+      // B&B model so BeersMipSolver::cleanupSolve folds it into the solving
       // report's Timing block.  Call once, right before run_mip.
       void
       publish_prep_time(Real total,
@@ -377,7 +377,7 @@ namespace beers
       // ---------------------------------------------------------------------
       Count
       add_strategy_value_root_cuts(Real bnb_time_limit, Count threads,
-                                   Real wall_cap = kHighsInf);
+                                   Real wall_cap = kBeersInf);
 
       // PADM root-heuristic options, the results table and the cout
       // silencer now live on HeuristicManager (core/heuristic_manager.h) -- the
@@ -495,7 +495,7 @@ namespace beers
                 const std::string& presolve = "choose",
                 int random_seed = 0,
                 const std::vector<std::pair<std::string, std::string>>&
-                  highs_options = {});
+                  beers_options = {});
 
       // Accessors
       const InstanceData& instance_data()  const { return data_; }
@@ -506,7 +506,7 @@ namespace beers
       // Read-only view of the built KKT model (columns, rows, bilevel_
       // pair annotations).  Test-facing: beers/check/TestCutValidity.cpp
       // samples bilevel-feasible points in exactly this column space.
-      const Highs& kkt_model() const { return model_; }
+      const Beers& kkt_model() const { return model_; }
       // True iff the KKT model still carries complementarity structure (column
       // or row pairs).  When ll_presolve fully resolves the lower level, ALL
       // pairs are removed and HiGHS solves model_ as a plain LP -- which emits
@@ -578,7 +578,7 @@ namespace beers
       //
       // The consumers are still pre-run -- the SD corners and template
       // facets, and the heuristics' dual spaces, all read these bounds off
-      // the built model before Highs::run().  (open items: the backlog in
+      // the built model before Beers::run().  (open items: the backlog in
       // docs/ll_presolve_spec.md, section 8; the rest of the extension list
       // of the old architecture_flow.html went to the backlogs of
       // sd_architecture.md, compl_probe.md and branching_policies.md,
@@ -684,7 +684,7 @@ namespace beers
         bool wall_cut = false;
         RealVector xy, duals, full;
         // Memo of the MIP side's acceptance verdict on this point (see
-        // HighsCallbackInput::trySolution), so a candidate that the
+        // BeersCallbackInput::trySolution), so a candidate that the
         // bound short-circuit already put to the gate is not certified --
         // and its dual-repair LP not re-solved -- when the injection
         // comes round to it.
@@ -692,26 +692,26 @@ namespace beers
         Cert cert = Cert::kUnknown;
       };
 
-      // Adapter the MIP core calls back through (Highs::setMipHeuristicHook,
+      // Adapter the MIP core calls back through (Beers::setMipHeuristicHook,
       // installed by setup_root_heuristics).  Not owned by HiGHS; this
       // object outlives the model_ member it is installed on, so the
       // pointer can never dangle during a run.
-      struct HeurHookAdapter final : HighsMipHeuristicHook
+      struct HeurHookAdapter final : BeersMipHeuristicHook
       {
         Self* owner = nullptr;
         // Body in kkt_heuristics.cpp (constructs the complete KktHeuristics).
         // A heuristic failing must never propagate into the MIP search: this
         // is the ONLY frame between the handlers and
-        // HighsMipSolverData::queryExternalSolution, so it catches and
+        // BeersMipSolverData::queryExternalSolution, so it catches and
         // swallows LOUDLY -- see the fuller note with the definition.
         void
-        runHeuristics(HighsMipHeuristicCallPoint call_point,
-                      const HighsCallbackOutput& data_out,
-                      HighsCallbackInput& data_in) override;
+        runHeuristics(BeersMipHeuristicCallPoint call_point,
+                      const BeersCallbackOutput& data_out,
+                      BeersCallbackInput& data_in) override;
       };
       HeurHookAdapter heur_hook_;
 
-      Highs model_;
+      Beers model_;
       // Wall time of the constructor (instance parsing); charged to the
       // "instance load" preparation phase by the solver's timing report.
       double construction_time_ = 0.0;

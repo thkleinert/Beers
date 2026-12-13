@@ -2,7 +2,7 @@
 +++ b/highs/lp_data/HighsLpUtils.cpp
 @@ -563,7 +563,12 @@
                   num_non_semi);
-     return_status = HighsStatus::kWarning;
+     return_status = BeersStatus::kWarning;
    }
 -  if (!num_non_continuous_variables) {
 +  // With complementarity pairs registered, an all-continuous integrality_
@@ -11,7 +11,7 @@
 +  // code assumes integrality_ is non-empty whenever isMip() is true.
 +  if (!num_non_continuous_variables && lp.bilevel_.pairs.empty() &&
 +      lp.bilevel_.row_pairs.empty()) {
-     highsLogUser(options.log_options, HighsLogType::kWarning,
+     beersLogUser(options.log_options, BeersLogType::kWarning,
                   "No semi-integer/integer variables in model with non-empty "
                   "integrality\n");
 @@ -946,13 +951,9 @@
@@ -19,7 +19,7 @@
      // Scaling will be tried, so ensure that any previous scaling is not applied
      lp.unapplyScale();
 -    const bool analyse_lp_data =
--        kHighsAnalysisLevelModelData & options.highs_analysis_level;
+-        kBeersAnalysisLevelModelData & options.beers_analysis_level;
 -    if (analyse_lp_data) analyseLp(options.log_options, lp);
      scaleLp(options, lp);
      // If the LP is now scaled, then the scaling is new
@@ -32,45 +32,45 @@
    return num_int;
  }
  
--void getLpCosts(const HighsLp& lp, const HighsInt from_col,
--                const HighsInt to_col, double* XcolCost) {
+-void getLpCosts(const BeersLp& lp, const BeersInt from_col,
+-                const BeersInt to_col, double* XcolCost) {
 -  assert(0 <= from_col && from_col < lp.num_col_);
 -  assert(0 <= to_col && to_col < lp.num_col_);
 -  if (from_col > to_col) return;
--  for (HighsInt col = from_col; col < to_col + 1; col++)
+-  for (BeersInt col = from_col; col < to_col + 1; col++)
 -    XcolCost[col - from_col] = lp.col_cost_[col];
 -}
 -
--void getLpColBounds(const HighsLp& lp, const HighsInt from_col,
--                    const HighsInt to_col, double* XcolLower,
+-void getLpColBounds(const BeersLp& lp, const BeersInt from_col,
+-                    const BeersInt to_col, double* XcolLower,
 -                    double* XcolUpper) {
 -  assert(0 <= from_col && from_col < lp.num_col_);
 -  assert(0 <= to_col && to_col < lp.num_col_);
 -  if (from_col > to_col) return;
--  for (HighsInt col = from_col; col < to_col + 1; col++) {
+-  for (BeersInt col = from_col; col < to_col + 1; col++) {
 -    if (XcolLower != nullptr) XcolLower[col - from_col] = lp.col_lower_[col];
 -    if (XcolUpper != nullptr) XcolUpper[col - from_col] = lp.col_upper_[col];
 -  }
 -}
 -
- void getLpRowBounds(const HighsLp& lp, const HighsInt from_row,
-                     const HighsInt to_row, double* XrowLower,
+ void getLpRowBounds(const BeersLp& lp, const BeersInt from_row,
+                     const BeersInt to_row, double* XrowLower,
                      double* XrowUpper) {
 @@ -1889,27 +1869,6 @@
-   for (HighsInt row = from_row; row < to_row + 1; row++) {
+   for (BeersInt row = from_row; row < to_row + 1; row++) {
      if (XrowLower != nullptr) XrowLower[row - from_row] = lp.row_lower_[row];
      if (XrowUpper != nullptr) XrowUpper[row - from_row] = lp.row_upper_[row];
 -  }
 -}
 -
 -// Get a single coefficient from the matrix
--void getLpMatrixCoefficient(const HighsLp& lp, const HighsInt Xrow,
--                            const HighsInt Xcol, double* val) {
+-void getLpMatrixCoefficient(const BeersLp& lp, const BeersInt Xrow,
+-                            const BeersInt Xcol, double* val) {
 -  assert(0 <= Xrow && Xrow < lp.num_row_);
 -  assert(0 <= Xcol && Xcol < lp.num_col_);
 -
--  HighsInt get_el = -1;
--  for (HighsInt el = lp.a_matrix_.start_[Xcol];
+-  BeersInt get_el = -1;
+-  for (BeersInt el = lp.a_matrix_.start_[Xcol];
 -       el < lp.a_matrix_.start_[Xcol + 1]; el++) {
 -    if (lp.a_matrix_.index_[el] == Xrow) {
 -      get_el = el;
@@ -86,11 +86,11 @@
  
 @@ -2108,71 +2067,6 @@
    }
-   highsLogUser(log_options, HighsLogType::kInfo,
-                "             Start   %10" HIGHSINT_FORMAT "\n", num_nz);
+   beersLogUser(log_options, BeersLogType::kInfo,
+                "             Start   %10" BEERSINT_FORMAT "\n", num_nz);
 -}
 -
--void analyseLp(const HighsLogOptions& log_options, const HighsLp& lp) {
+-void analyseLp(const BeersLogOptions& log_options, const BeersLp& lp) {
 -  /*
 -  vector<double> min_colBound;
 -  vector<double> min_rowBound;
@@ -100,13 +100,13 @@
 -  min_rowBound.resize(lp.num_row_);
 -  colRange.resize(lp.num_col_);
 -  rowRange.resize(lp.num_row_);
--  for (HighsInt col = 0; col < lp.num_col_; col++)
+-  for (BeersInt col = 0; col < lp.num_col_; col++)
 -    min_colBound[col] = min(fabs(lp.col_lower_[col]), fabs(lp.col_upper_[col]));
--  for (HighsInt row = 0; row < lp.num_row_; row++)
+-  for (BeersInt row = 0; row < lp.num_row_; row++)
 -    min_rowBound[row] = min(fabs(lp.row_lower_[row]), fabs(lp.row_upper_[row]));
--  for (HighsInt col = 0; col < lp.num_col_; col++)
+-  for (BeersInt col = 0; col < lp.num_col_; col++)
 -    colRange[col] = lp.col_upper_[col] - lp.col_lower_[col];
--  for (HighsInt row = 0; row < lp.num_row_; row++)
+-  for (BeersInt row = 0; row < lp.num_row_; row++)
 -    rowRange[row] = lp.row_upper_[row] - lp.row_lower_[row];
 -  */
 -  std::string message;
@@ -115,10 +115,10 @@
 -  } else {
 -    message = "Unscaled";
 -  }
--  highsLogDev(log_options, HighsLogType::kInfo, "\n%s model data: Analysis\n",
+-  beersLogDev(log_options, BeersLogType::kInfo, "\n%s model data: Analysis\n",
 -              message.c_str());
 -  if (lp.is_scaled_) {
--    const HighsScale& scale = lp.scale_;
+-    const BeersScale& scale = lp.scale_;
 -    analyseVectorValues(&log_options, "Column scaling factors", lp.num_col_,
 -                        scale.col, true, lp.model_name_);
 -    analyseVectorValues(&log_options, "Row    scaling factors", lp.num_row_,
@@ -155,104 +155,104 @@
 -                     lp.row_upper_);
  }
  
- HighsStatus readSolutionFile(const std::string& filename,
+ BeersStatus readSolutionFile(const std::string& filename,
 @@ -2839,24 +2733,6 @@
-   return HighsStatus::kOk;
+   return BeersStatus::kOk;
  }
  
--HighsStatus readBasisFile(const HighsLogOptions& log_options, HighsLp& lp,
--                          HighsBasis& basis, const std::string& filename) {
+-BeersStatus readBasisFile(const BeersLogOptions& log_options, BeersLp& lp,
+-                          BeersBasis& basis, const std::string& filename) {
 -  // Opens a basis file as an ifstream
--  HighsStatus return_status = HighsStatus::kOk;
+-  BeersStatus return_status = BeersStatus::kOk;
 -  std::ifstream in_file;
 -  in_file.open(filename.c_str(), std::ios::in);
 -  if (in_file.is_open()) {
 -    return_status = readBasisStream(log_options, lp, basis, in_file);
 -    in_file.close();
 -  } else {
--    highsLogUser(log_options, HighsLogType::kError,
+-    beersLogUser(log_options, BeersLogType::kError,
 -                 "readBasisFile: Cannot open readable file \"%s\"\n",
 -                 filename.c_str());
--    return_status = HighsStatus::kError;
+-    return_status = BeersStatus::kError;
 -  }
 -  return return_status;
 -}
 -
- HighsStatus readBasisStream(const HighsLogOptions& log_options, HighsLp& lp,
-                             HighsBasis& basis, std::ifstream& in_file) {
+ BeersStatus readBasisStream(const BeersLogOptions& log_options, BeersLp& lp,
+                             BeersBasis& basis, std::ifstream& in_file) {
    // Reads a basis as an ifstream, returning an error if what's read is
 @@ -3100,6 +2976,11 @@
- void reportPresolveReductions(const HighsLogOptions& log_options,
-                               HighsPresolveStatus presolve_status,
-                               const HighsLp& lp, const HighsLp& presolved_lp) {
+ void reportPresolveReductions(const BeersLogOptions& log_options,
+                               BeersPresolveStatus presolve_status,
+                               const BeersLp& lp, const BeersLp& presolved_lp) {
 +  // The "Presolve reductions: ..." summary is suppressed for BILEVEL models
 +  // only: there the per-pass HiGHS presolve log already shows the counts and
 +  // the complementarity presolve table reports the bilevel-specific
 +  // breakdown.  Plain LP/MIP users keep the upstream line.
 +  if (!lp.bilevel_.empty()) return;
-   const HighsInt num_col_from = lp.num_col_;
-   const HighsInt num_row_from = lp.num_row_;
-   const HighsInt num_nz_from = lp.a_matrix_.numNz();
+   const BeersInt num_col_from = lp.num_col_;
+   const BeersInt num_row_from = lp.num_row_;
+   const BeersInt num_nz_from = lp.a_matrix_.numNz();
 @@ -3362,110 +3243,6 @@
    // Clear any modifications inherited from lp_
    lp.mods_.clear();
    return lp;
 -}
 -
--void removeRowsOfCountOne(const HighsLogOptions& log_options, HighsLp& lp) {
--  vector<HighsInt>& a_start = lp.a_matrix_.start_;
--  vector<HighsInt>& a_index = lp.a_matrix_.index_;
+-void removeRowsOfCountOne(const BeersLogOptions& log_options, BeersLp& lp) {
+-  vector<BeersInt>& a_start = lp.a_matrix_.start_;
+-  vector<BeersInt>& a_index = lp.a_matrix_.index_;
 -  vector<double>& a_value = lp.a_matrix_.value_;
--  vector<HighsInt> a_count;
--  vector<HighsInt> ar_count;
--  vector<HighsInt> ar_start;
--  vector<HighsInt> ar_index;
+-  vector<BeersInt> a_count;
+-  vector<BeersInt> ar_count;
+-  vector<BeersInt> ar_start;
+-  vector<BeersInt> ar_index;
 -  vector<double> ar_value;
 -  const bool have_name = lp.row_names_.size() > 0;
--  HighsInt num_nz = a_start[lp.num_col_];
--  const HighsInt original_num_nz = num_nz;
--  const HighsInt original_num_row = lp.num_row_;
--  HighsInt num_row_count_1 = 0;
+-  BeersInt num_nz = a_start[lp.num_col_];
+-  const BeersInt original_num_nz = num_nz;
+-  const BeersInt original_num_row = lp.num_row_;
+-  BeersInt num_row_count_1 = 0;
 -  ar_count.assign(lp.num_row_, 0);
--  for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
--    for (HighsInt iEl = a_start[iCol]; iEl < a_start[iCol + 1]; iEl++)
+-  for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++) {
+-    for (BeersInt iEl = a_start[iCol]; iEl < a_start[iCol + 1]; iEl++)
 -      ar_count[a_index[iEl]]++;
 -  }
 -  ar_start.push_back(0);
--  for (HighsInt iRow = 0; iRow < lp.num_row_; iRow++) {
+-  for (BeersInt iRow = 0; iRow < lp.num_row_; iRow++) {
 -    ar_start.push_back(ar_start[iRow] + ar_count[iRow]);
 -    ar_count[iRow] = ar_start[iRow];
 -  }
 -  ar_index.resize(num_nz);
 -  ar_value.resize(num_nz);
--  for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
--    for (HighsInt iEl = a_start[iCol]; iEl < a_start[iCol + 1]; iEl++) {
--      HighsInt iRow = a_index[iEl];
+-  for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++) {
+-    for (BeersInt iEl = a_start[iCol]; iEl < a_start[iCol + 1]; iEl++) {
+-      BeersInt iRow = a_index[iEl];
 -      ar_index[ar_count[iRow]] = iCol;
 -      ar_value[ar_count[iRow]] = a_value[iEl];
 -      ar_count[iRow]++;
 -    }
 -  }
--  HighsInt newRow = 0;
--  HighsInt newEl = 0;
--  for (HighsInt iRow = 0; iRow < lp.num_row_; iRow++) {
--    const HighsInt row_count = ar_start[iRow + 1] - ar_start[iRow];
+-  BeersInt newRow = 0;
+-  BeersInt newEl = 0;
+-  for (BeersInt iRow = 0; iRow < lp.num_row_; iRow++) {
+-    const BeersInt row_count = ar_start[iRow + 1] - ar_start[iRow];
 -    if (row_count == 1) {
--      HighsInt iCol = ar_index[ar_start[iRow]];
+-      BeersInt iCol = ar_index[ar_start[iRow]];
 -      double value = ar_value[ar_start[iRow]];
 -      assert(value);
 -      if (value > 0) {
--        if (lp.row_lower_[iRow] > -kHighsInf)
+-        if (lp.row_lower_[iRow] > -kBeersInf)
 -          lp.col_lower_[iCol] =
 -              std::max(lp.row_lower_[iRow] / value, lp.col_lower_[iCol]);
--        if (lp.row_upper_[iRow] < kHighsInf)
+-        if (lp.row_upper_[iRow] < kBeersInf)
 -          lp.col_upper_[iCol] =
 -              std::min(lp.row_upper_[iRow] / value, lp.col_upper_[iCol]);
 -      } else {
--        if (lp.row_lower_[iRow] > -kHighsInf)
+-        if (lp.row_lower_[iRow] > -kBeersInf)
 -          lp.col_upper_[iCol] =
 -              std::min(lp.row_lower_[iRow] / value, lp.col_upper_[iCol]);
--        if (lp.row_upper_[iRow] < kHighsInf)
+-        if (lp.row_upper_[iRow] < kBeersInf)
 -          lp.col_lower_[iCol] =
 -              std::max(lp.row_upper_[iRow] / value, lp.col_lower_[iCol]);
 -      }
@@ -263,7 +263,7 @@
 -    lp.row_upper_[newRow] = lp.row_upper_[iRow];
 -    if (have_name) lp.row_names_[newRow] = lp.row_names_[iRow];
 -    ar_start[newRow] = newEl;
--    for (HighsInt iEl = ar_start[iRow]; iEl < ar_start[iRow + 1]; iEl++) {
+-    for (BeersInt iEl = ar_start[iRow]; iEl < ar_start[iRow + 1]; iEl++) {
 -      ar_index[newEl] = ar_index[iEl];
 -      ar_value[newEl] = ar_value[iEl];
 -      newEl++;
@@ -278,20 +278,20 @@
 -
 -  num_nz = ar_start[lp.num_row_];
 -  a_count.assign(lp.num_col_, 0);
--  for (HighsInt iRow = 0; iRow < lp.num_row_; iRow++) {
--    for (HighsInt iEl = ar_start[iRow]; iEl < ar_start[iRow + 1]; iEl++)
+-  for (BeersInt iRow = 0; iRow < lp.num_row_; iRow++) {
+-    for (BeersInt iEl = ar_start[iRow]; iEl < ar_start[iRow + 1]; iEl++)
 -      a_count[ar_index[iEl]]++;
 -  }
 -  a_start[0] = 0;
--  for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
+-  for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++) {
 -    a_start[iCol + 1] = a_start[iCol] + a_count[iCol];
 -    a_count[iCol] = a_start[iCol];
 -  }
 -  a_index.resize(num_nz);
 -  a_value.resize(num_nz);
--  for (HighsInt iRow = 0; iRow < lp.num_row_; iRow++) {
--    for (HighsInt iEl = ar_start[iRow]; iEl < ar_start[iRow + 1]; iEl++) {
--      HighsInt iCol = ar_index[iEl];
+-  for (BeersInt iRow = 0; iRow < lp.num_row_; iRow++) {
+-    for (BeersInt iEl = ar_start[iRow]; iEl < ar_start[iRow + 1]; iEl++) {
+-      BeersInt iCol = ar_index[iEl];
 -      a_index[a_count[iCol]] = iRow;
 -      a_value[a_count[iCol]] = ar_value[iEl];
 -      a_count[iCol]++;
@@ -299,8 +299,8 @@
 -  }
 -  assert(original_num_row - lp.num_row_ == num_row_count_1);
 -  assert(original_num_nz - num_nz == num_row_count_1);
--  highsLogUser(log_options, HighsLogType::kWarning,
+-  beersLogUser(log_options, BeersLogType::kWarning,
 -               "Removed %d rows of count 1\n", (int)num_row_count_1);
  }
  
- void getSubVectors(const HighsIndexCollection& index_collection,
+ void getSubVectors(const BeersIndexCollection& index_collection,

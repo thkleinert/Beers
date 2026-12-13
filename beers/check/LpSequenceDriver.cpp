@@ -25,8 +25,26 @@
 #include <string>
 #include <vector>
 
+#ifdef BEERS_LP_SEQUENCE_IN_TREE
+// The in-tree library under the names of pristine HiGHS, which this source
+// keeps so that both builds compile it.
+#include "Beers.h"
+#include "parallel/BeersParallel.h"
+using Highs = Beers;
+using HighsBasis = BeersBasis;
+using HighsBasisStatus = BeersBasisStatus;
+using HighsInfo = BeersInfo;
+using HighsInt = BeersInt;
+using HighsLp = BeersLp;
+using HighsProfiling = BeersProfiling;
+using HighsSolution = BeersSolution;
+using HighsStatus = BeersStatus;
+static const double kHighsInf = kBeersInf;
+namespace highs = beers;
+#else
 #include "Highs.h"
 #include "parallel/HighsParallel.h"
+#endif
 
 namespace {
 

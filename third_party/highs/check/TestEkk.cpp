@@ -1,100 +1,100 @@
 #include "HCheckConfig.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "SpecialLps.h"
 #include "catch.hpp"
 #include "lp_data/HConst.h"
 
 const bool dev_run = false;
 
-void ekk_solve(Highs& highs, std::string presolve,
-               const HighsModelStatus require_model_status,
+void ekk_solve(Beers& beers, std::string presolve,
+               const BeersModelStatus require_model_status,
                const double require_optimal_objective = 0) {
   SpecialLps special_lps;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  const HighsInfo& info = highs.getInfo();
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  const BeersInfo& info = beers.getInfo();
 
-  REQUIRE(highs.setOptionValue("simplex_strategy", kSimplexStrategyDual) ==
-          HighsStatus::kOk);
+  REQUIRE(beers.setOptionValue("simplex_strategy", kSimplexStrategyDual) ==
+          BeersStatus::kOk);
 
-  REQUIRE(highs.setOptionValue("presolve", presolve) == HighsStatus::kOk);
+  REQUIRE(beers.setOptionValue("presolve", presolve) == BeersStatus::kOk);
 
-  REQUIRE(highs.setBasis() == HighsStatus::kOk);
+  REQUIRE(beers.setBasis() == BeersStatus::kOk);
 
-  REQUIRE(highs.run() == HighsStatus::kOk);
+  REQUIRE(beers.run() == BeersStatus::kOk);
 
-  REQUIRE(highs.getModelStatus() == require_model_status);
+  REQUIRE(beers.getModelStatus() == require_model_status);
 
-  if (require_model_status == HighsModelStatus::kOptimal) {
+  if (require_model_status == BeersModelStatus::kOptimal) {
     REQUIRE(special_lps.objectiveOk(info.objective_function_value,
                                     require_optimal_objective, dev_run));
   }
 
-  REQUIRE(highs.resetOptions() == HighsStatus::kOk);
-  highs.setOptionValue("output_flag", dev_run);
+  REQUIRE(beers.resetOptions() == BeersStatus::kOk);
+  beers.setOptionValue("output_flag", dev_run);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
-void ekk_distillation(Highs& highs) {
+void ekk_distillation(Beers& beers) {
   SpecialLps special_lps;
   special_lps.reportLpName("distillation", dev_run);
-  HighsLp lp;
-  HighsModelStatus require_model_status;
+  BeersLp lp;
+  BeersModelStatus require_model_status;
   double optimal_objective;
   special_lps.distillationLp(lp, require_model_status, optimal_objective);
-  REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
-  ekk_solve(highs, "on", require_model_status, optimal_objective);
+  REQUIRE(beers.passModel(lp) == BeersStatus::kOk);
+  ekk_solve(beers, "on", require_model_status, optimal_objective);
 }
 
-void ekk_blending(Highs& highs) {
+void ekk_blending(Beers& beers) {
   SpecialLps special_lps;
   special_lps.reportLpName("blending", dev_run);
-  HighsLp lp;
-  HighsModelStatus require_model_status;
+  BeersLp lp;
+  BeersModelStatus require_model_status;
   double optimal_objective;
   special_lps.blendingLp(lp, require_model_status, optimal_objective);
-  REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
-  ekk_solve(highs, "on", require_model_status, optimal_objective);
+  REQUIRE(beers.passModel(lp) == BeersStatus::kOk);
+  ekk_solve(beers, "on", require_model_status, optimal_objective);
 }
 
-void ekk_scipLpi3(Highs& highs) {
+void ekk_scipLpi3(Beers& beers) {
   SpecialLps special_lps;
   special_lps.reportLpName("scipLpi3", dev_run);
-  HighsLp lp;
-  HighsModelStatus require_model_status;
+  BeersLp lp;
+  BeersModelStatus require_model_status;
   special_lps.scipLpi3Lp(lp, require_model_status);
-  REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
-  ekk_solve(highs, "off", require_model_status);
+  REQUIRE(beers.passModel(lp) == BeersStatus::kOk);
+  ekk_solve(beers, "off", require_model_status);
 }
 
 TEST_CASE("Ekk", "[highs_test_ekk]") {
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  HighsLp lp;
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  BeersLp lp;
   const bool from_file = true;
   if (from_file) {
     std::string model_file =
-        std::string(HIGHS_DIR) + "/check/instances/25fv47.mps";
+        std::string(BEERS_DIR) + "/check/instances/25fv47.mps";
     // "/check/instances/adlittle.mps";
-    REQUIRE(highs.readModel(model_file) == HighsStatus::kOk);
+    REQUIRE(beers.readModel(model_file) == BeersStatus::kOk);
 
-    REQUIRE(highs.setOptionValue("simplex_strategy", kSimplexStrategyDual) ==
-            HighsStatus::kOk);
+    REQUIRE(beers.setOptionValue("simplex_strategy", kSimplexStrategyDual) ==
+            BeersStatus::kOk);
     if (dev_run)
-      highs.setOptionValue("log_dev_level", kHighsLogDevLevelDetailed);
-    REQUIRE(highs.run() == HighsStatus::kOk);
+      beers.setOptionValue("log_dev_level", kBeersLogDevLevelDetailed);
+    REQUIRE(beers.run() == BeersStatus::kOk);
   } else {
     //    ekk_distillation(highs);
-    ekk_blending(highs);
+    ekk_blending(beers);
     //    ekk_scipLpi3(highs);
   }
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("EkkPrimal-all", "[highs_test_ekk]") {
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  ekk_distillation(highs);
-  ekk_blending(highs);
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  ekk_distillation(beers);
+  ekk_blending(beers);
 }

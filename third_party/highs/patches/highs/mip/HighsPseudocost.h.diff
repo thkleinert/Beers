@@ -1,51 +1,51 @@
 --- a/highs/mip/HighsPseudocost.h
 +++ b/highs/mip/HighsPseudocost.h
 @@ -161,16 +161,6 @@
-   void setMinReliable(HighsInt minreliable) { this->minreliable = minreliable; }
+   void setMinReliable(BeersInt minreliable) { this->minreliable = minreliable; }
  
-   HighsInt getMinReliable() const { return minreliable; }
+   BeersInt getMinReliable() const { return minreliable; }
 -
--  HighsInt getNumObservations(HighsInt col) const {
+-  BeersInt getNumObservations(BeersInt col) const {
 -    return nsamplesup[col] + nsamplesdown[col];
 -  }
 -
--  HighsInt getNumObservationsUp(HighsInt col) const { return nsamplesup[col]; }
+-  BeersInt getNumObservationsUp(BeersInt col) const { return nsamplesup[col]; }
 -
--  HighsInt getNumObservationsDown(HighsInt col) const {
+-  BeersInt getNumObservationsDown(BeersInt col) const {
 -    return nsamplesdown[col];
 -  }
  
-   void addCutoffObservation(HighsInt col, bool upbranch) {
-     HighsPseudocostDelta& delta = markChanged(col);
+   void addCutoffObservation(BeersInt col, bool upbranch) {
+     BeersPseudocostDelta& delta = markChanged(col);
 @@ -244,14 +234,6 @@
      return std::min(nsamplesup[col], nsamplesdown[col]) >= minreliable;
    }
  
--  bool isReliableUp(HighsInt col) const {
+-  bool isReliableUp(BeersInt col) const {
 -    return nsamplesup[col] >= minreliable;
 -  }
 -
--  bool isReliableDown(HighsInt col) const {
+-  bool isReliableDown(BeersInt col) const {
 -    return nsamplesdown[col] >= minreliable;
 -  }
 -
    double getAvgPseudocost() const { return cost_total; }
  
-   double getPseudocostUp(HighsInt col, double frac, double offset) const {
+   double getPseudocostUp(BeersInt col, double frac, double offset) const {
 @@ -299,12 +281,33 @@
      return down * pseudocostdown[col];
    }
  
--  double getConflictScoreUp(HighsInt col) const {
+-  double getConflictScoreUp(BeersInt col) const {
 -    return conflictscoreup[col] / conflict_weight;
 -  }
 -
--  double getConflictScoreDown(HighsInt col) const {
+-  double getConflictScoreDown(BeersInt col) const {
 -    return conflictscoredown[col] / conflict_weight;
 +  // Returns estimated objective improvement for pushing col down by delta
 +  // (e.g. from its current LP value to 0). Used for complementarity branching
 +  // where the push distance is not necessarily a fractional part in [0,1].
-+  double getPseudocostDownByDelta(HighsInt col, double delta) const {
++  double getPseudocostDownByDelta(BeersInt col, double delta) const {
 +    if (nsamplesdown[col] == 0 || nsamplesdown[col] < minreliable) {
 +      double w = nsamplesdown[col] == 0
 +                     ? 0.0
@@ -60,7 +60,7 @@
 +  // improvement for pushing col UP by delta.  Used for complementarity
 +  // branching on an upper-side pair, whose primal-tight child moves the
 +  // column up onto its reference bound.
-+  double getPseudocostUpByDelta(HighsInt col, double delta) const {
++  double getPseudocostUpByDelta(BeersInt col, double delta) const {
 +    if (nsamplesup[col] == 0 || nsamplesup[col] < minreliable) {
 +      double w = nsamplesup[col] == 0
 +                     ? 0.0
@@ -71,4 +71,4 @@
 +    return delta * pseudocostup[col];
    }
  
-   double getScore(HighsInt col, double upcost, double downcost) const {
+   double getScore(BeersInt col, double upcost, double downcost) const {

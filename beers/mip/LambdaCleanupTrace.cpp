@@ -61,7 +61,7 @@ bool enabled() { return detail::file().f != nullptr; }
 void model(LambdaCleanupWorker& worker, int64_t generation,
            const LpModel& model, LpCount iteration_limit,
            bool rows_self_contained, double feastol,
-           const std::vector<HighsInt>& mixed_rows) {
+           const std::vector<BeersInt>& mixed_rows) {
   using detail::putDouble;
   using detail::putInt;
   detail::File& t = detail::file();
@@ -97,7 +97,7 @@ void model(LambdaCleanupWorker& worker, int64_t generation,
   vec("v", model.a_value);
   out += "\nx";
   putInt(out, (long long)mixed_rows.size());
-  for (HighsInt r : mixed_rows) putInt(out, r);
+  for (BeersInt r : mixed_rows) putInt(out, r);
   out += "\n";
   detail::write(out);
   std::fflush(t.f);
@@ -124,7 +124,7 @@ Call::~Call() {
   detail::putInt(text_, (long long)cand_.size());
   for (const auto& pc : cand_)
     detail::putDouble(text_, has_cleaned && pc.second >= 0 &&
-                                     pc.second < (HighsInt)cleaned.size()
+                                     pc.second < (BeersInt)cleaned.size()
                                  ? cleaned[pc.second]
                                  : std::nan(""));
   text_ += "\n";
@@ -133,8 +133,8 @@ Call::~Call() {
 
 void Call::begin(
     LambdaCleanupWorker& worker, BeersObjectLp& lp,
-    const std::vector<HighsMipSolverData::ComplementarityPairValue>& pv,
-    HighsInt numpairs, const std::vector<HighsInt>& pair_dual_col,
+    const std::vector<BeersMipSolverData::ComplementarityPairValue>& pv,
+    BeersInt numpairs, const std::vector<BeersInt>& pair_dual_col,
     double feastol) {
   using detail::putDouble;
   using detail::putInt;
@@ -178,7 +178,7 @@ void Call::begin(
   text_ += hb;
   text_ += "\nK";
   std::string body;
-  for (HighsInt i = 0; i < numpairs; ++i) {
+  for (BeersInt i = 0; i < numpairs; ++i) {
     if (!pv[i].valid || pv[i].violation <= feastol) continue;
     cand_.emplace_back(i, pair_dual_col[i]);
     putInt(body, i);

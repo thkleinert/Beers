@@ -272,8 +272,8 @@ Pre-fixed pairs should **not** be registered with HiGHS for complementarity bran
 
 ### 5.2 Per-Node Propagation (implemented 2026-07)
 
-`HighsDomain::propagateComplementarity()` runs whenever the generic
-propagation queues drain (so every `HighsDomain::propagate()` reaches a joint
+`BeersDomain::propagateComplementarity()` runs whenever the generic
+propagation queues drain (so every `BeersDomain::propagate()` reaches a joint
 fixpoint of row propagation and complementarity deductions), using the
 domain's node-local bounds and incrementally maintained row activities as
 certificates. Deduction classes (bitmask `bilevel_compl_propagation`, default 5):
@@ -321,7 +321,7 @@ column; everything else in the derivation is unchanged.
 - `getBasicVariablesArray()` entries $\ge$ numCol denote the logical of row
   (entry − numCol); its position in the array is the basis row usable with
   `getReducedRow` / `getBasisInverseRow`.
-- `HighsBasis::row_status` refers to the **activity**: `kLower` = activity at
+- `BeersBasis::row_status` refers to the **activity**: `kLower` = activity at
   `row_lower_`.
 
 For a basic variable at basis position $p$ and a nonbasic entity moved by
@@ -367,7 +367,7 @@ structure and clears both complementarity vectors. The restart path restored
 presolve round then saw no row pairs, dropped protected LL rows as redundant,
 and silently lost their complementarities (observed as a bogus
 better-than-optimal "Optimal" on general20-20-10-20-20-4 with `--cut-mode
-both`). Both vectors are now restored, and `HighsMipSolver::cleanupSolve`
+both`). Both vectors are now restored, and `BeersMipSolver::cleanupSolve`
 verifies the final original-space solution against the *original* model's
 pairs, warning loudly on violation.
 
@@ -507,7 +507,7 @@ is the extreme case: 83 rounds / 230 cut rows take the root LP from
 Why the default is nonetheless `off`, in aggregate (sgm wall, shift 1 s,
 relative to `--cut-mode node`): `both` 1.084, `root` 1.031.  Two costs
 dominate.  Enabling root cuts flips `hasViolatedComplementarityPairs()`
-(`HighsMipSolverData.cpp`), which opens the root loop for up to
+(`BeersMipSolverData.cpp`), which opens the root loop for up to
 `2*sqrt(#pairs)` rounds and raises the stall limit 3 -> 25; median rounds go
 1 -> 17.  And `--cut-mode both` seeds the node-cut cascade on families whose
 bound does not move (plusBCPIns_8_7_9 node cuts 326 -> 2,883 at flat tree).
@@ -657,7 +657,7 @@ early clean streak to slip through a decision its 48% overall death rate
 contradicts.  Hence kGlobalizeMinAttempts = 50 (scaled by worker count).
 
 The decision aggregates attempt/margin-dead counters across workers in
-HighsMipSolverData: a per-separator sample fragments across parallel workers
+BeersMipSolverData: a per-separator sample fragments across parallel workers
 and diverges from serial, wrongly re-enabling the general* pathology.  The
 cut buffer stays per-worker.
 
@@ -720,7 +720,7 @@ pooled directly.
 The cut is assembled in the a'x >= rhs form, so dropping a term a_j*x_j is
 sound only after weakening the rhs by that term's MAXIMUM over a box valid
 wherever the cut applies (the GE sense flips this relative to
-HighsSdProjectedCuts, whose <= cuts subtract the MINIMUM).  Without the
+BeersSdProjectedCuts, whose <= cuts subtract the MINIMUM).  Without the
 compensation the drop is unsound: the post-normalization dynamism guard
 bounds only the RETAINED coefficient band, never (dropped coefficient x
 reachable value), and on these instances a row activity of ~2e7 turns a
@@ -743,18 +743,18 @@ cut counts fell 67-77% corpus-wide.  Losing the inequality is a far worse
 trade than losing the 1e-10 term.
 
 The same policy was mirrored at the since-deleted
-HighsProductMcCormickCuts::emitFacet, where
+BeersProductMcCormickCuts::emitFacet, where
 the compensation branch is unexercised on the measured corpus: every
 coefficient reaching it is exactly 0.0, so that site performs zero
 compensations and zero keeps; it is kept consistent regardless.
 
-## First-plunge root predicate and the global-box coupling (HISTORICAL -- HighsProductMcCormickCuts deleted 2026-09)
+## First-plunge root predicate and the global-box coupling (HISTORICAL -- BeersProductMcCormickCuts deleted 2026-09)
 
 Root-vs-node must be decided by the explicit root-eval window
 (root_eval_active_), NOT num_nodes == 0: num_nodes is only flushed after a
 plunge completes, so it reads 0 for every node of the FIRST plunge.  Those
 calls took the root branch and POOLED their facets globally -- the same
-wrong-Optimal trap fixed in HighsSdProjectedCuts.cpp and
+wrong-Optimal trap fixed in BeersSdProjectedCuts.cpp and
 ComplementarityCuts.cpp.  In the product separator it is not a
 soundness bug only because the McCormick box is the GLOBAL domain at both
 sinks, so the facet is globally valid wherever it lands; but the predicate

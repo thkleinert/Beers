@@ -6,11 +6,11 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/mip/AuxiliarySolve.h
- * @brief The `threads` value of a serial auxiliary Highs solve.
+ * @brief The `threads` value of a serial auxiliary Beers solve.
  *
  * The task scheduler is per thread: the thread that ran the outer solve and
  * every worker of its executor belong to one scheduler of -j threads.
- * Highs::run() refuses an instance whose `threads` option is neither 0 nor
+ * Beers::run() refuses an instance whose `threads` option is neither 0 nor
  * that size -- kError before any work, and silent under output_flag=false.
  * A hard-coded threads=1 on an auxiliary LP therefore works at -j 1 and
  * fails on every call at -j >= 2: the lambda-cleanup LP and the SD root
@@ -27,17 +27,17 @@
 #ifndef BEERS_MIP_AUXILIARY_SOLVE_H_
 #define BEERS_MIP_AUXILIARY_SOLVE_H_
 
-#include "parallel/HighsParallel.h"
-#include "util/HighsInt.h"
+#include "parallel/BeersParallel.h"
+#include "util/BeersInt.h"
 
 namespace beers {
 namespace mip {
 
-// The `threads` value a serial auxiliary Highs must carry to run on the
+// The `threads` value a serial auxiliary Beers must carry to run on the
 // calling thread.
-inline HighsInt auxiliarySolveThreads() {
-  const int attached = highs::parallel::attached_num_threads();
-  return attached > 0 ? (HighsInt)attached : 1;
+inline BeersInt auxiliarySolveThreads() {
+  const int attached = beers::parallel::attached_num_threads();
+  return attached > 0 ? (BeersInt)attached : 1;
 }
 
 }  // namespace mip

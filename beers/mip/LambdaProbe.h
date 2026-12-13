@@ -11,11 +11,11 @@
 #include <cstdint>
 #include <vector>
 
-#include "mip/HighsDomainChange.h"
-#include "util/HighsInt.h"
+#include "mip/BeersDomainChange.h"
+#include "util/BeersInt.h"
 
-class HighsDomain;
-struct HighsMipSolverData;
+class BeersDomain;
+struct BeersMipSolverData;
 
 namespace beers {
 namespace mip {
@@ -42,11 +42,11 @@ namespace mip {
 //
 // - LP witness: a pair with lambda_i = 0 at the LP point is not probed; that
 //   point lies in the node's domain and witnesses the dual-side child.
-// - Tier 1: HighsDomain::upperBoundChangeInfeasible reads whether
+// - Tier 1: BeersDomain::upperBoundChangeInfeasible reads whether
 //   lambda_i <= 0 already crosses a row of lambda_i's own column at the
 //   current activities, without making the change (55-99 % of the pins on
 //   interKP / OR5x500).
-// - Shallow / deep: a probe propagates one round of HighsDomain::propagate's
+// - Shallow / deep: a probe propagates one round of BeersDomain::propagate's
 //   queue loop; a survivor continues to the fixpoint while the deep gate
 //   (LambdaProbeWorker) says deep probing pays or is cheap.
 // - Incremental skip: a node whose parent was the last node probed in full
@@ -61,7 +61,7 @@ namespace mip {
 //
 // The pins of a pass are applied after its last probe.  A re-evaluation pass
 // after a pin round does not observe the parent's branching inferences again
-// (HighsSearch::evaluateNode), so the pseudocosts see each node once.
+// (BeersSearch::evaluateNode), so the pseudocosts see each node once.
 
 // BEERS_LAMBDA_PROBE_STATS: whether the stats are on, and one node-LP solve
 // of the gates' yardstick (route 0 native, 1 node-LP engine, 2 native after
@@ -74,19 +74,19 @@ struct LambdaProbe {
   // model column -> 1 if it is the dual member of some complementarity pair
   std::vector<uint8_t> is_dual;
   int64_t generation = 0;
-  void build(const HighsMipSolverData& mipdata);
+  void build(const BeersMipSolverData& mipdata);
 };
 
-// Per-HighsSearch state: the incremental skip, the yield gate and the deep
+// Per-BeersSearch state: the incremental skip, the yield gate and the deep
 // gate, all judged on THIS search's probes and node LPs (fed by
-// HighsSearch::evaluateNode).
+// BeersSearch::evaluateNode).
 struct LambdaProbeWorker {
   int64_t generation = -1;
   // stack size and last stack entry when the last probe ended without a
   // pin, a capped gated one included; last_pos = -1 when it pinned (the
   // node is re-evaluated and re-probed)
-  HighsInt last_pos = -1;
-  HighsDomainChange last_chg;
+  BeersInt last_pos = -1;
+  BeersDomainChange last_chg;
   int64_t evals = 0;
   // The yield gate and the deep gate both keep measuring on every
   // kExplore-th evaluation while they are closed.
@@ -94,7 +94,7 @@ struct LambdaProbeWorker {
 
   // Every gate decision is made in deterministic WORK, never on the clock,
   // so a run reproduces from its seed.  The probe's work is
-  // HighsDomain::getScanWork -- the row entries propagation touches (the
+  // BeersDomain::getScanWork -- the row entries propagation touches (the
   // matrix entries of every bound change's activity update, the probe's own
   // change, the cascade's deductions and their undo, plus the entries of
   // every row and cut propagate() scans) with each complementarity pair the
@@ -110,7 +110,7 @@ struct LambdaProbeWorker {
   // route reads 0.40, engine / native 0.95-1.08 on the OR and general30
   // cells; sento1 / pb6 / interKP-500-100-4-1 sit at 1.44-1.82 and lseu-0.9
   // at 0.79, the tick rescale's spread of native ticks per wall.  Until
-  // 2026-11-15 the unit was HighsDomain::getPropWork, which books a
+  // 2026-11-15 the unit was BeersDomain::getPropWork, which books a
   // propagated row as one unit whatever its length and a pair examination as
   // one entry: on OR30x100 it put 35 % of the probe in the first round, 25 %
   // in the deep continuation and 39 % in the undo where the wall has
@@ -171,8 +171,8 @@ struct LambdaProbeWorker {
   // 22 -> 7 s, nodes +6-7 %, the gap 0.648 -> 0.627 % (5 / 5); every other
   // cell 0.99-1.01.
   static constexpr int kGatedCandCap = 256;
-  HighsInt gated_cursor = 0;
-  void recordYield(bool gated, HighsInt pins) {
+  BeersInt gated_cursor = 0;
+  void recordYield(bool gated, BeersInt pins) {
     if (pins > 0)
       explore_every = kExplore;
     else if (gated)
@@ -242,7 +242,7 @@ struct LambdaProbeWorker {
   // set by a pin round: the next evaluateNode call is the node's
   // re-evaluation
   bool reeval_pending = false;
-  std::vector<HighsInt> open_pairs;
+  std::vector<BeersInt> open_pairs;
   bool open_pairs_valid = false;
   bool in_reeval = false;
   // Survivor skip: a candidate that survived its shallow probe at an ancestor
@@ -268,9 +268,9 @@ struct LambdaProbeWorker {
   // (5 / 5), elsewhere 0.99-1.01.
   static constexpr int kSurvivorMaxAge = 250;
   static constexpr double kSurvivorMinDeepWork = 700.0;
-  std::vector<HighsDomainChange> surv_stack;
+  std::vector<BeersDomainChange> surv_stack;
   std::vector<uint8_t> surv_mark;
-  std::vector<HighsInt> surv_marked;
+  std::vector<BeersInt> surv_marked;
   // BEERS_LAMBDA_PROBE_STATS deep-gate trace only (no decision reads them)
   bool trace_seen = false, trace_open = false;
 };
@@ -279,9 +279,9 @@ struct LambdaProbeWorker {
 // `node_pos` on the domain-change stack).  Returns the number of pins
 // applied; the probes' own bound changes are undone.  The caller re-evaluates
 // the node on a pin and prunes it when a pin left the domain infeasible.
-HighsInt lambdaProbeNode(HighsMipSolverData& mipdata,
-                         LambdaProbeWorker& worker, HighsDomain& localdom,
-                         const std::vector<double>& sol, HighsInt node_pos);
+BeersInt lambdaProbeNode(BeersMipSolverData& mipdata,
+                         LambdaProbeWorker& worker, BeersDomain& localdom,
+                         const std::vector<double>& sol, BeersInt node_pos);
 
 }  // namespace mip
 }  // namespace beers

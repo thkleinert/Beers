@@ -9,7 +9,7 @@
 
 #include <beers/core/lambda_bound_derivation.h>
 
-#include "mip/HighsCutSafety.h"
+#include "mip/BeersCutSafety.h"
 
 namespace beers
 {
@@ -92,7 +92,7 @@ derive(const InstanceData& data,
         // The worst case of the leader term C_r . x over the leader BOX
         // (max, since we need b_r - C_r.x >= 0 to hold everywhere), summed
         // exactly so the guard below decides on the exact value.
-        std::vector<HighsCDouble> cx_max(n, HighsCDouble(0.0));
+        std::vector<BeersCDouble> cx_max(n, BeersCDouble(0.0));
         std::vector<char> has_C(n, 0);
         std::vector<char> cx_unbounded(n, 0);
         for (Index r = 0; r < n; ++r)
@@ -106,7 +106,7 @@ derive(const InstanceData& data,
                                      : data.primal_vars.lb(c);
               if (!(std::abs(at) < ::beers::util::hgs_infinity()))
                 { cx_unbounded[r] = 1; continue; }
-              cx_max[r] += HighsCDouble(v) * at;
+              cx_max[r] += BeersCDouble(v) * at;
             }
 
         // Which follower columns own an lb dual, and with what lb. The
@@ -140,7 +140,7 @@ derive(const InstanceData& data,
             if (std::abs(data.primal_vars.lb(j)) > eps) continue;  // need lb_j == 0
             if (cx_unbounded[r]) continue;         // leader term not box-bounded
             {
-              HighsCDouble rhs_eff = HighsCDouble(rhs[r]) - cx_max[r];
+              BeersCDouble rhs_eff = BeersCDouble(rhs[r]) - cx_max[r];
               rhs_eff.renormalize();
               if (double(rhs_eff) < 0.0) continue;  // need rhs_eff_r >= 0 always
             }
@@ -155,7 +155,7 @@ derive(const InstanceData& data,
 
             // Rounded up: the bound is a column bound and a McCormick
             // corner of the strong-duality links, valid at or above dl/a.
-            res.bound[r] = highsRoundQuotient(dl[j], a, HighsCutSense::kLe);
+            res.bound[r] = beersRoundQuotient(dl[j], a, BeersCutSense::kLe);
             ++res.derived;
           }
         return res;

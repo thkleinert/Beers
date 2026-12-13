@@ -13,7 +13,7 @@
 namespace beers::core::sd_exact
 {
 bool
-leader_binarization_certified(const Highs& model,
+leader_binarization_certified(const Beers& model,
                                     const InstanceData& data,
                                     const gated_network::Consensus& S)
       {
@@ -203,7 +203,7 @@ network_facts(const InstanceData& data, const gated_network::Consensus& S)
       }
 
 LinkingBinarity
-linking_binarity(const Highs& model, const InstanceData& data,
+linking_binarity(const Beers& model, const InstanceData& data,
                  const gated_network::Consensus& S, const NetworkFacts& net)
       {
         LinkingBinarity out;

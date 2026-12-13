@@ -3,9 +3,9 @@
 @@ -66,6 +66,73 @@
    if (isInfeasible(col, val)) return true;
  
-   HighsInt stackimplicend = domchgstack.size();
+   BeersInt stackimplicend = domchgstack.size();
 +
-+#ifdef HIGHS_DEBUGSOL
++#ifdef BEERS_DEBUGSOL
 +  // If the debug solution sits on this probing branch (dbg[col] == val),
 +  // every COLUMN bound the propagation derived must contain it -- these are
 +  // exactly the deductions harvested into cliques/VLBs/VUBs/implications
@@ -20,15 +20,15 @@
 +    const auto& dbg = mipsolver.mipdata_->debugSolution;
 +    const double feastol = mipsolver.mipdata_->feastol;
 +    if (!dbg.debugSolution.empty() &&
-+        (HighsInt)dbg.debugSolution.size() > col &&
++        (BeersInt)dbg.debugSolution.size() > col &&
 +        std::abs(dbg.debugSolution[col] - (val ? 1.0 : 0.0)) <= feastol) {
 +      bool anyViolated = false;
-+      for (HighsInt i = stackimplicstart - 1; i < stackimplicend; ++i) {
++      for (BeersInt i = stackimplicstart - 1; i < stackimplicend; ++i) {
 +        const auto& dc = domchgstack[i];
 +        if (dc.isRow) continue;
-+        if (dc.column >= (HighsInt)dbg.debugSolution.size()) continue;
++        if (dc.column >= (BeersInt)dbg.debugSolution.size()) continue;
 +        const double dval = dbg.debugSolution[dc.column];
-+        const bool viol = dc.boundtype == HighsBoundType::kLower
++        const bool viol = dc.boundtype == BeersBoundType::kLower
 +                              ? dval < dc.boundval - feastol
 +                              : dval > dc.boundval + feastol;
 +        if (viol) anyViolated = true;
@@ -39,28 +39,28 @@
 +                " chain (%d entries):\n",
 +                (int)col, (int)val,
 +                (int)(stackimplicend - stackimplicstart + 1));
-+        for (HighsInt i = stackimplicstart - 1; i < stackimplicend; ++i) {
++        for (BeersInt i = stackimplicstart - 1; i < stackimplicend; ++i) {
 +          const auto& dc = domchgstack[i];
 +          if (dc.isRow) {
 +            fprintf(stderr,
 +                    "  [%3d] ROW=%4d %s := %-12g reason(type=%d idx=%d)\n",
 +                    (int)i, (int)dc.column,
-+                    dc.boundtype == HighsBoundType::kLower ? "lb" : "ub",
++                    dc.boundtype == BeersBoundType::kLower ? "lb" : "ub",
 +                    dc.boundval, (int)domchgreason[i].type,
 +                    (int)domchgreason[i].index);
 +            continue;
 +          }
-+          const double dval = dc.column < (HighsInt)dbg.debugSolution.size()
++          const double dval = dc.column < (BeersInt)dbg.debugSolution.size()
 +                                  ? dbg.debugSolution[dc.column]
-+                                  : kHighsInf;
-+          const bool viol = dc.boundtype == HighsBoundType::kLower
++                                  : kBeersInf;
++          const bool viol = dc.boundtype == BeersBoundType::kLower
 +                                ? dval < dc.boundval - feastol
 +                                : dval > dc.boundval + feastol;
 +          fprintf(stderr,
 +                  "  [%3d] col=%4d %s := %-12g reason(type=%d idx=%d) "
 +                  "dbg=%-12g%s\n",
 +                  (int)i, (int)dc.column,
-+                  dc.boundtype == HighsBoundType::kLower ? "lb" : "ub",
++                  dc.boundtype == BeersBoundType::kLower ? "lb" : "ub",
 +                  dc.boundval, (int)domchgreason[i].type,
 +                  (int)domchgreason[i].index, dval,
 +                  viol ? "  <-- VIOLATED" : "");
@@ -75,28 +75,28 @@
    mipsolver.mipdata_->getPseudoCost().addInferenceObservation(
        col, numImplications, val);
 @@ -77,6 +144,12 @@
-   HighsInt maxEntries = 100000 + mipsolver.numNonzero();
+   BeersInt maxEntries = 100000 + mipsolver.numNonzero();
  
-   for (HighsInt i = stackimplicstart; i < stackimplicend; ++i) {
+   for (BeersInt i = stackimplicstart; i < stackimplicend; ++i) {
 +    // CONTRACT: ROW-bound changes (complementarity row pins etc.) MUST not
 +    // be harvested -- every implication store below (clique table, VLB/VUB
 +    // tables, implications[loc]) is COLUMN-indexed, so a row entry would be
 +    // misread as a bound on the column sharing the row's index.
 +    // (rationale + observed unsound-optimum incident: docs/propagation_hardening.md)
 +    if (domchgstack[i].isRow) continue;
-     if (domchgreason[i].type == HighsDomain::Reason::kCliqueTable &&
+     if (domchgreason[i].type == BeersDomain::Reason::kCliqueTable &&
          ((domchgreason[i].index >> 1) == col || numEntries >= maxEntries))
        continue;
 @@ -155,7 +228,8 @@
  static constexpr bool kUseDualsForBreakingTies = true;
  
- std::pair<HighsInt, HighsImplications::VarBound> HighsImplications::getBestVub(
--    HighsInt col, const HighsSolution& lpSolution, double& bestUb,
-+    HighsInt col, const std::vector<double>& lpColValue,
+ std::pair<BeersInt, BeersImplications::VarBound> BeersImplications::getBestVub(
+-    BeersInt col, const BeersSolution& lpSolution, double& bestUb,
++    BeersInt col, const std::vector<double>& lpColValue,
 +    const std::vector<double>& lpColDual, double& bestUb,
-     const HighsDomain& globaldom) const {
-   std::pair<HighsInt, VarBound> bestVub =
-       std::make_pair(-1, VarBound{0.0, kHighsInf});
+     const BeersDomain& globaldom) const {
+   std::pair<BeersInt, VarBound> bestVub =
+       std::make_pair(-1, VarBound{0.0, kBeersInf});
 @@ -171,8 +245,8 @@
      if (minVubVal < minbestUb - mipsolver.mipdata_->feastol) return true;
      if (kUseDualsForBreakingTies) {
@@ -109,7 +109,7 @@
          return true;
      }
 @@ -190,12 +264,12 @@
-     if (vub.coef == kHighsInf) return;
+     if (vub.coef == kBeersInf) return;
      if (globaldom.isFixed(vubCol)) return;
      assert(globaldom.isBinary(vubCol));
 -    double vubval = lpSolution.col_value[vubCol] * vub.coef + vub.constant;
@@ -128,13 +128,13 @@
 @@ -228,7 +302,8 @@
  }
  
- std::pair<HighsInt, HighsImplications::VarBound> HighsImplications::getBestVlb(
--    HighsInt col, const HighsSolution& lpSolution, double& bestLb,
-+    HighsInt col, const std::vector<double>& lpColValue,
+ std::pair<BeersInt, BeersImplications::VarBound> BeersImplications::getBestVlb(
+-    BeersInt col, const BeersSolution& lpSolution, double& bestLb,
++    BeersInt col, const std::vector<double>& lpColValue,
 +    const std::vector<double>& lpColDual, double& bestLb,
-     const HighsDomain& globaldom) const {
-   std::pair<HighsInt, VarBound> bestVlb =
-       std::make_pair(-1, VarBound{0.0, -kHighsInf});
+     const BeersDomain& globaldom) const {
+   std::pair<BeersInt, VarBound> bestVlb =
+       std::make_pair(-1, VarBound{0.0, -kBeersInf});
 @@ -244,8 +319,8 @@
      if (maxVlbVal > maxbestlb + mipsolver.mipdata_->feastol) return true;
      if (kUseDualsForBreakingTies) {
@@ -170,7 +170,7 @@
 -        cutpool.addCut(mipsolver, inds.data(), vals.data(), 1, 0.0, false, true,
 -                       false);
 +        cutpool.addCut(mipsolver, inds.data(), vals.data(), 1, 0.0,
-+                       HighsCutSense::kLe, false, true, false);
++                       BeersCutSense::kLe, false, true, false);
          continue;
        }
  
@@ -178,7 +178,7 @@
          if (viol > feastol) {
            // printf("added implied bound cut to pool\n");
            cutpool.addCut(mipsolver, inds.data(), vals.data(), 2, rhs,
-+                         HighsCutSense::kLe,
++                         BeersCutSense::kLe,
                           !mipsolver.isColContinuous(implics[i].column), false,
                           false, false);
          }
@@ -189,7 +189,7 @@
 -        cutpool.addCut(mipsolver, inds.data(), vals.data(), 1, -1.0, false,
 -                       true, false);
 +        cutpool.addCut(mipsolver, inds.data(), vals.data(), 1, -1.0,
-+                       HighsCutSense::kLe, false, true, false);
++                       BeersCutSense::kLe, false, true, false);
          continue;
        }
  
@@ -197,7 +197,7 @@
          if (viol > feastol) {
            // printf("added implied bound cut to pool\n");
            cutpool.addCut(mipsolver, inds.data(), vals.data(), 2, rhs,
-+                         HighsCutSense::kLe,
++                         BeersCutSense::kLe,
                           !mipsolver.isColContinuous(implics[i].column), false,
                           false, false);
          }

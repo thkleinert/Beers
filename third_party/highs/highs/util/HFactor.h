@@ -17,11 +17,11 @@
 #include <memory>
 #include <vector>
 
-#include "io/HighsIO.h"
+#include "io/BeersIO.h"
 #include "lp_data/HConst.h"
-#include "util/HighsTimer.h"
+#include "util/BeersTimer.h"
 #include "util/HVector.h"
-#include "util/HighsSparseMatrix.h"
+#include "util/BeersSparseMatrix.h"
 
 // Uses max and min for local in-line functions
 using std::max;
@@ -30,39 +30,39 @@ using std::vector;
 
 // Returned by HFactor::build when its kernel stops at the work limit
 // or the time limit
-const HighsInt kBuildKernelReturnTimeout = -1;
+const BeersInt kBuildKernelReturnTimeout = -1;
 
 struct InvertibleRepresentation {
   // Factor L
-  std::vector<HighsInt> l_pivot_index;
-  std::vector<HighsInt> l_pivot_lookup;
-  std::vector<HighsInt> l_start;
-  std::vector<HighsInt> l_index;
+  std::vector<BeersInt> l_pivot_index;
+  std::vector<BeersInt> l_pivot_lookup;
+  std::vector<BeersInt> l_start;
+  std::vector<BeersInt> l_index;
   std::vector<double> l_value;
-  std::vector<HighsInt> lr_start;
-  std::vector<HighsInt> lr_index;
+  std::vector<BeersInt> lr_start;
+  std::vector<BeersInt> lr_index;
   std::vector<double> lr_value;
 
   // Factor U
-  std::vector<HighsInt> u_pivot_lookup;
-  std::vector<HighsInt> u_pivot_index;
+  std::vector<BeersInt> u_pivot_lookup;
+  std::vector<BeersInt> u_pivot_index;
   std::vector<double> u_pivot_value;
 
-  //  HighsInt u_total_x;
-  std::vector<HighsInt> u_start;
-  std::vector<HighsInt> u_last_p;
-  std::vector<HighsInt> u_index;
+  //  BeersInt u_total_x;
+  std::vector<BeersInt> u_start;
+  std::vector<BeersInt> u_last_p;
+  std::vector<BeersInt> u_index;
   std::vector<double> u_value;
 
-  std::vector<HighsInt> ur_start;
-  std::vector<HighsInt> ur_lastp;
-  std::vector<HighsInt> ur_space;
-  std::vector<HighsInt> ur_index;
+  std::vector<BeersInt> ur_start;
+  std::vector<BeersInt> ur_lastp;
+  std::vector<BeersInt> ur_space;
+  std::vector<BeersInt> ur_index;
   std::vector<double> ur_value;
-  std::vector<HighsInt> pf_start;
-  std::vector<HighsInt> pf_index;
+  std::vector<BeersInt> pf_start;
+  std::vector<BeersInt> pf_index;
   std::vector<double> pf_value;
-  std::vector<HighsInt> pf_pivot_index;
+  std::vector<BeersInt> pf_pivot_index;
   std::vector<double> pf_pivot_value;
   void clear();
 };
@@ -124,9 +124,9 @@ class HFactor {
         basic_index(nullptr),
         pivot_threshold(0.0),
         pivot_tolerance(0.0),
-        highs_debug_level(0),
-        time_limit_(kHighsInf),
-        work_limit_(kHighsInf),
+        beers_debug_level(0),
+        time_limit_(kBeersInf),
+        work_limit_(kBeersInf),
         use_original_HFactor_logic(false),
         debug_report_(false),
         basis_matrix_limit_size(0),
@@ -148,57 +148,57 @@ class HFactor {
    * count-link-list, L factor and U factor
    */
 
-  void setup(const HighsSparseMatrix& a_matrix,
-             std::vector<HighsInt>& basic_index,
+  void setup(const BeersSparseMatrix& a_matrix,
+             std::vector<BeersInt>& basic_index,
              const double pivot_threshold = kDefaultPivotThreshold,
              const double pivot_tolerance = kDefaultPivotTolerance,
-             const HighsInt highs_debug_level = kHighsDebugLevelMin,
-             const HighsLogOptions* log_options = NULL);
+             const BeersInt beers_debug_level = kBeersDebugLevelMin,
+             const BeersLogOptions* log_options = NULL);
 
-  void setupGeneral(const HighsSparseMatrix* a_matrix, HighsInt num_basic,
-                    HighsInt* basic_index,
+  void setupGeneral(const BeersSparseMatrix* a_matrix, BeersInt num_basic,
+                    BeersInt* basic_index,
                     const double pivot_threshold = kDefaultPivotThreshold,
                     const double pivot_tolerance = kDefaultPivotTolerance,
-                    const HighsInt highs_debug_level = kHighsDebugLevelMin,
-                    const HighsLogOptions* log_options = NULL);
+                    const BeersInt beers_debug_level = kBeersDebugLevelMin,
+                    const BeersLogOptions* log_options = NULL);
 
-  void setup(const HighsInt num_col,   //!< Number of columns
-             const HighsInt num_row,   //!< Number of rows
-             const HighsInt* a_start,  //!< Column starts of constraint matrix
-             const HighsInt* a_index,  //!< Row indices of constraint matrix
+  void setup(const BeersInt num_col,   //!< Number of columns
+             const BeersInt num_row,   //!< Number of rows
+             const BeersInt* a_start,  //!< Column starts of constraint matrix
+             const BeersInt* a_index,  //!< Row indices of constraint matrix
              const double* a_value,    //!< Row values of constraint matrix
-             HighsInt* basic_index,    //!< Indices of basic variables
+             BeersInt* basic_index,    //!< Indices of basic variables
              const double pivot_threshold =
                  kDefaultPivotThreshold,  //!< Pivoting threshold
              const double pivot_tolerance =
                  kDefaultPivotTolerance,  //!< Min absolute pivot
-             const HighsInt highs_debug_level = kHighsDebugLevelMin,
-             const HighsLogOptions* log_options = NULL,
+             const BeersInt beers_debug_level = kBeersDebugLevelMin,
+             const BeersLogOptions* log_options = NULL,
              const bool use_original_HFactor_logic = true,
-             const HighsInt update_method = kUpdateMethodFt);
+             const BeersInt update_method = kUpdateMethodFt);
 
   void setupGeneral(
-      const HighsInt num_col,    //!< Number of columns
-      const HighsInt num_row,    //!< Number of rows
-      const HighsInt num_basic,  //!< Number of indices in basic_index
-      const HighsInt* a_start,   //!< Column starts of constraint matrix
-      const HighsInt* a_index,   //!< Row indices of constraint matrix
+      const BeersInt num_col,    //!< Number of columns
+      const BeersInt num_row,    //!< Number of rows
+      const BeersInt num_basic,  //!< Number of indices in basic_index
+      const BeersInt* a_start,   //!< Column starts of constraint matrix
+      const BeersInt* a_index,   //!< Row indices of constraint matrix
       const double* a_value,     //!< Row values of constraint matrix
-      HighsInt* basic_index,     //!< Indices of "basic" variables
+      BeersInt* basic_index,     //!< Indices of "basic" variables
       const double pivot_threshold =
           kDefaultPivotThreshold,  //!< Pivoting threshold
       const double pivot_tolerance =
           kDefaultPivotTolerance,  //!< Min absolute pivot
-      const HighsInt highs_debug_level = kHighsDebugLevelMin,
-      const HighsLogOptions* log_options = NULL,
+      const BeersInt beers_debug_level = kBeersDebugLevelMin,
+      const BeersLogOptions* log_options = NULL,
       const bool use_original_HFactor_logic = true,
-      const HighsInt update_method = kUpdateMethodFt);
+      const BeersInt update_method = kUpdateMethodFt);
 
   void setupMatrix(
-      const HighsInt* a_start,  //!< Column starts of constraint matrix
-      const HighsInt* a_index,  //!< Row indices of constraint matrix
+      const BeersInt* a_start,  //!< Column starts of constraint matrix
+      const BeersInt* a_index,  //!< Row indices of constraint matrix
       const double* a_value);   //!< Row values of constraint matrix
-  void setupMatrix(const HighsSparseMatrix* a_matrix);
+  void setupMatrix(const BeersSparseMatrix* a_matrix);
   /**
    * @brief Form \f$PBQ=LU\f$ for basis matrix \f$B\f$ or report degree of rank
    * deficiency.
@@ -206,7 +206,7 @@ class HFactor {
    * @return 0 if successful, otherwise rank_deficiency>0
    *
    */
-  HighsInt build();
+  BeersInt build();
 
   /**
    * @brief Solve \f$B\mathbf{x}=\mathbf{b}\f$ (FTRAN)
@@ -234,8 +234,8 @@ class HFactor {
    */
   void update(HVector* aq,     //!< Vector \f$B^{-1}\mathbf{a}_q\f$
               HVector* ep,     //!< Vector \f$B^{-T}\mathbf{e}_p\f$
-              HighsInt* iRow,  //!< Index of pivotal row
-              HighsInt* hint   //!< Reinversion status
+              BeersInt* iRow,  //!< Index of pivotal row
+              BeersInt* hint   //!< Reinversion status
   );
 
   /**
@@ -278,39 +278,39 @@ class HFactor {
   /**
    * @brief Degree of rank deficiency in \f$B\f$
    */
-  HighsInt rank_deficiency;
+  BeersInt rank_deficiency;
 
   /**
    * @brief Rows not pivoted on
    */
-  vector<HighsInt> row_with_no_pivot;
+  vector<BeersInt> row_with_no_pivot;
 
   /**
    * @brief (Basis matrix) columns not pivoted on
    */
-  vector<HighsInt> col_with_no_pivot;
+  vector<BeersInt> col_with_no_pivot;
 
   /**
    * @brief Variables not pivoted on
    */
-  vector<HighsInt> var_with_no_pivot;
+  vector<BeersInt> var_with_no_pivot;
 
   /**
    * @brief Gets a_start since it is private
    */
-  const HighsInt* getAstart() const { return a_start; }
+  const BeersInt* getAstart() const { return a_start; }
 
   /**
    * @brief Gets a_index since it is private
    */
-  const HighsInt* getAindex() const { return a_index; }
+  const BeersInt* getAindex() const { return a_index; }
 
   /**
    * @brief Gets a_value since it is private
    */
   const double* getAvalue() const { return a_value; }
 
-  void reportLu(const HighsInt l_u_or_both = kReportLuBoth,
+  void reportLu(const BeersInt l_u_or_both = kReportLuBoth,
                 const bool full = true) const;
   void reportAsm() const;
 
@@ -322,10 +322,10 @@ class HFactor {
   }
 
   // Properties of data held in HFactor.h
-  HighsInt basis_matrix_num_el;
-  HighsInt invert_num_el;
-  HighsInt kernel_dim;
-  HighsInt kernel_num_el;
+  BeersInt basis_matrix_num_el;
+  BeersInt invert_num_el;
+  BeersInt kernel_dim;
+  BeersInt kernel_num_el;
 
   /**
    * Data of the factor
@@ -333,117 +333,117 @@ class HFactor {
 
   // private:
   // Problem size, coefficient matrix and update method
-  HighsInt num_row;
-  HighsInt num_col;
-  HighsInt num_basic;
+  BeersInt num_row;
+  BeersInt num_col;
+  BeersInt num_basic;
   double inv_num_row;  // 1.0/num_row
 
  private:
   bool a_matrix_valid;
-  const HighsInt* a_start;
-  const HighsInt* a_index;
+  const BeersInt* a_start;
+  const BeersInt* a_index;
   const double* a_value;
-  HighsInt* basic_index;
+  BeersInt* basic_index;
   double pivot_threshold;
   double pivot_tolerance;
-  HighsInt highs_debug_level;
+  BeersInt beers_debug_level;
   double time_limit_;
   double work_limit_;
 
   struct LogData {
     bool output_flag;
     bool log_to_console;
-    HighsInt log_dev_level;
+    BeersInt log_dev_level;
   };
   std::unique_ptr<LogData> log_data;
-  HighsLogOptions log_options;
+  BeersLogOptions log_options;
 
   bool use_original_HFactor_logic;
   bool debug_report_;
-  HighsInt basis_matrix_limit_size;
-  HighsInt update_method;
+  BeersInt basis_matrix_limit_size;
+  BeersInt update_method;
 
   // Internal timing
-  HighsTimer* build_timer_;
+  BeersTimer* build_timer_;
 
   // Working buffer
-  HighsInt nwork;
-  vector<HighsInt> iwork;
+  BeersInt nwork;
+  vector<BeersInt> iwork;
   vector<double> dwork;
 
   // Basis matrix
-  vector<HighsInt> b_var;  // Temp
-  vector<HighsInt> b_start;
-  vector<HighsInt> b_index;
+  vector<BeersInt> b_var;  // Temp
+  vector<BeersInt> b_start;
+  vector<BeersInt> b_index;
   vector<double> b_value;
 
   // Permutation
-  vector<HighsInt> permute;
+  vector<BeersInt> permute;
 
   // Kernel matrix
-  vector<HighsInt> mc_var;  // Temp
-  vector<HighsInt> mc_start;
-  vector<HighsInt> mc_count_a;
-  vector<HighsInt> mc_count_n;
-  vector<HighsInt> mc_space;
-  vector<HighsInt> mc_index;
+  vector<BeersInt> mc_var;  // Temp
+  vector<BeersInt> mc_start;
+  vector<BeersInt> mc_count_a;
+  vector<BeersInt> mc_count_n;
+  vector<BeersInt> mc_space;
+  vector<BeersInt> mc_index;
   vector<double> mc_value;
   vector<double> mc_min_pivot;
 
   // Row wise kernel matrix
-  vector<HighsInt> mr_start;
-  vector<HighsInt> mr_count;
-  vector<HighsInt> mr_space;
-  vector<HighsInt> mr_count_before;
-  vector<HighsInt> mr_index;
+  vector<BeersInt> mr_start;
+  vector<BeersInt> mr_count;
+  vector<BeersInt> mr_space;
+  vector<BeersInt> mr_count_before;
+  vector<BeersInt> mr_index;
 
   // Kernel column buffer
-  vector<HighsInt> mwz_column_index;
+  vector<BeersInt> mwz_column_index;
   vector<char> mwz_column_mark;
   vector<double> mwz_column_array;
 
   // Count link list
-  vector<HighsInt> col_link_first;
-  vector<HighsInt> col_link_next;
-  vector<HighsInt> col_link_last;
+  vector<BeersInt> col_link_first;
+  vector<BeersInt> col_link_next;
+  vector<BeersInt> col_link_last;
 
-  vector<HighsInt> row_link_first;
-  vector<HighsInt> row_link_next;
-  vector<HighsInt> row_link_last;
+  vector<BeersInt> row_link_first;
+  vector<BeersInt> row_link_next;
+  vector<BeersInt> row_link_last;
 
   // Factor L
-  vector<HighsInt> l_pivot_lookup;
-  vector<HighsInt> l_pivot_index;
+  vector<BeersInt> l_pivot_lookup;
+  vector<BeersInt> l_pivot_index;
 
-  vector<HighsInt> l_start;
-  vector<HighsInt> l_index;
+  vector<BeersInt> l_start;
+  vector<BeersInt> l_index;
   vector<double> l_value;
-  vector<HighsInt> lr_start;
-  vector<HighsInt> lr_index;
+  vector<BeersInt> lr_start;
+  vector<BeersInt> lr_index;
   vector<double> lr_value;
 
   // Factor U
-  vector<HighsInt> u_pivot_lookup;
-  vector<HighsInt> u_pivot_index;
+  vector<BeersInt> u_pivot_lookup;
+  vector<BeersInt> u_pivot_index;
   vector<double> u_pivot_value;
 
-  HighsInt u_merit_x;  // Only in PF and MPF
-  HighsInt u_total_x;  // Only in PF and MPF
-  vector<HighsInt> u_start;
-  vector<HighsInt> u_last_p;
-  vector<HighsInt> u_index;
+  BeersInt u_merit_x;  // Only in PF and MPF
+  BeersInt u_total_x;  // Only in PF and MPF
+  vector<BeersInt> u_start;
+  vector<BeersInt> u_last_p;
+  vector<BeersInt> u_index;
   vector<double> u_value;
-  vector<HighsInt> ur_start;
-  vector<HighsInt> ur_lastp;
-  vector<HighsInt> ur_space;
-  vector<HighsInt> ur_index;
+  vector<BeersInt> ur_start;
+  vector<BeersInt> ur_lastp;
+  vector<BeersInt> ur_space;
+  vector<BeersInt> ur_index;
   vector<double> ur_value;
 
   // Update buffer
   vector<double> pf_pivot_value;
-  vector<HighsInt> pf_pivot_index;
-  vector<HighsInt> pf_start;
-  vector<HighsInt> pf_index;
+  vector<BeersInt> pf_pivot_index;
+  vector<BeersInt> pf_start;
+  vector<BeersInt> pf_index;
   vector<double> pf_value;
 
   HVector rhs_;
@@ -451,16 +451,16 @@ class HFactor {
   // Implementation
   void buildSimple();
   //    void buildKernel();
-  HighsInt buildKernel();
+  BeersInt buildKernel();
   void buildHandleRankDeficiency();
   void buildMarkSingC();
   void buildFinish();
-  void zeroCol(const HighsInt iCol, const double pivot_multiplier,
+  void zeroCol(const BeersInt iCol, const double pivot_multiplier,
                int64_t& work);
   void luClear();
 
   void reportIntVector(const std::string name,
-                       const vector<HighsInt> entry) const;
+                       const vector<BeersInt> entry) const;
   void reportDoubleVector(const std::string name,
                           const vector<double> entry) const;
 
@@ -478,29 +478,29 @@ class HFactor {
   void ftranAPF(HVector& vector) const;
   void btranAPF(HVector& vector) const;
 
-  void updateCFT(HVector* aq, HVector* ep, HighsInt* iRow);
-  void updateFT(HVector* aq, HVector* ep, HighsInt iRow);
-  void updatePF(HVector* aq, HighsInt iRow, HighsInt* hint);
-  void updateMPF(HVector* aq, HVector* ep, HighsInt iRow, HighsInt* hint);
-  void updateAPF(HVector* aq, HVector* ep, HighsInt iRow);
+  void updateCFT(HVector* aq, HVector* ep, BeersInt* iRow);
+  void updateFT(HVector* aq, HVector* ep, BeersInt iRow);
+  void updatePF(HVector* aq, BeersInt iRow, BeersInt* hint);
+  void updateMPF(HVector* aq, HVector* ep, BeersInt iRow, BeersInt* hint);
+  void updateAPF(HVector* aq, HVector* ep, BeersInt iRow);
 
   /**
    * Local in-line functions
    */
-  void colInsert(const HighsInt iCol, const HighsInt iRow, const double value) {
-    const HighsInt iput = mc_start[iCol] + mc_count_a[iCol]++;
+  void colInsert(const BeersInt iCol, const BeersInt iRow, const double value) {
+    const BeersInt iput = mc_start[iCol] + mc_count_a[iCol]++;
     mc_index[iput] = iRow;
     mc_value[iput] = value;
   }
-  void colStoreN(const HighsInt iCol, const HighsInt iRow, const double value) {
-    const HighsInt iput =
+  void colStoreN(const BeersInt iCol, const BeersInt iRow, const double value) {
+    const BeersInt iput =
         mc_start[iCol] + mc_space[iCol] - (++mc_count_n[iCol]);
     mc_index[iput] = iRow;
     mc_value[iput] = value;
   }
-  void colFixMax(const HighsInt iCol) {
+  void colFixMax(const BeersInt iCol) {
     double max_value = 0;
-    for (HighsInt k = mc_start[iCol]; k < mc_start[iCol] + mc_count_a[iCol];
+    for (BeersInt k = mc_start[iCol]; k < mc_start[iCol] + mc_count_a[iCol];
          k++)
       max_value = max(max_value, fabs(mc_value[k]));
     // Record the minimum value for an acceptable pivot in this column. It
@@ -513,9 +513,9 @@ class HFactor {
   }
 
   // The delete functions add the number of entries they scan to work
-  double colDelete(const HighsInt iCol, const HighsInt iRow, int64_t& work) {
-    HighsInt idel = mc_start[iCol];
-    HighsInt imov = idel + (--mc_count_a[iCol]);
+  double colDelete(const BeersInt iCol, const BeersInt iRow, int64_t& work) {
+    BeersInt idel = mc_start[iCol];
+    BeersInt imov = idel + (--mc_count_a[iCol]);
     while (mc_index[idel] != iRow) idel++;
     work += idel - mc_start[iCol] + 1;
     double pivot_multiplier = mc_value[idel];
@@ -524,30 +524,30 @@ class HFactor {
     return pivot_multiplier;
   }
 
-  void rowInsert(const HighsInt iCol, const HighsInt iRow) {
-    HighsInt iput = mr_start[iRow] + mr_count[iRow]++;
+  void rowInsert(const BeersInt iCol, const BeersInt iRow) {
+    BeersInt iput = mr_start[iRow] + mr_count[iRow]++;
     mr_index[iput] = iCol;
   }
 
-  void rowDelete(const HighsInt iCol, const HighsInt iRow, int64_t& work) {
-    HighsInt idel = mr_start[iRow];
-    HighsInt imov = idel + (--mr_count[iRow]);
+  void rowDelete(const BeersInt iCol, const BeersInt iRow, int64_t& work) {
+    BeersInt idel = mr_start[iRow];
+    BeersInt imov = idel + (--mr_count[iRow]);
     while (mr_index[idel] != iCol) idel++;
     work += idel - mr_start[iRow] + 1;
     mr_index[idel] = mr_index[imov];
   }
 
-  void clinkAdd(const HighsInt index, const HighsInt count) {
-    const HighsInt mover = col_link_first[count];
+  void clinkAdd(const BeersInt index, const BeersInt count) {
+    const BeersInt mover = col_link_first[count];
     col_link_last[index] = -2 - count;
     col_link_next[index] = mover;
     col_link_first[count] = index;
     if (mover >= 0) col_link_last[mover] = index;
   }
 
-  void clinkDel(const HighsInt index) {
-    const HighsInt xlast = col_link_last[index];
-    const HighsInt xnext = col_link_next[index];
+  void clinkDel(const BeersInt index) {
+    const BeersInt xlast = col_link_last[index];
+    const BeersInt xnext = col_link_next[index];
     if (xlast >= 0)
       col_link_next[xlast] = xnext;
     else
@@ -555,17 +555,17 @@ class HFactor {
     if (xnext >= 0) col_link_last[xnext] = xlast;
   }
 
-  void rlinkAdd(const HighsInt index, const HighsInt count) {
-    const HighsInt mover = row_link_first[count];
+  void rlinkAdd(const BeersInt index, const BeersInt count) {
+    const BeersInt mover = row_link_first[count];
     row_link_last[index] = -2 - count;
     row_link_next[index] = mover;
     row_link_first[count] = index;
     if (mover >= 0) row_link_last[mover] = index;
   }
 
-  void rlinkDel(const HighsInt index) {
-    const HighsInt xlast = row_link_last[index];
-    const HighsInt xnext = row_link_next[index];
+  void rlinkDel(const BeersInt index) {
+    const BeersInt xlast = row_link_last[index];
+    const BeersInt xnext = row_link_next[index];
     if (xlast >= 0)
       row_link_next[xlast] = xnext;
     else

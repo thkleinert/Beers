@@ -86,11 +86,11 @@ void apiCase(const std::string& option, const std::string& value) {
   beers::core::Options options;
   options.time_limit(120);
   options.threads(1);
-  options.add_highs_option(option, value);
+  options.add_beers_option(option, value);
   // the target must be reached before the root proves the optimum
   if (g_mip_lp)
     for (const auto& kv : beers_test::kMipLpTreeHeuristicsOff)
-      options.add_highs_option(kv[0], kv[1]);
+      options.add_beers_option(kv[0], kv[1]);
   solver.solve(options);
   check(solver.status() == expectedStatus(option),
         what + ": status " + beers::core::Solver::exit_msg(solver.status()));

@@ -9,5 +9,5 @@
  * @brief
  */
 
-#include "lp_data/HighsLpUtils.h"
+#include "lp_data/BeersLpUtils.h"
 #include "simplex/HEkk.h"

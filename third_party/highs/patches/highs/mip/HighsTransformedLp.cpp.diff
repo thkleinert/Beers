@@ -3,11 +3,11 @@
 @@ -18,7 +18,7 @@
      : lprelaxation(lprelaxation), globaldom_(globaldom) {
    assert(lprelaxation.scaledOptimal(lprelaxation.getStatus()));
-   const HighsMipSolver& mipsolver = implications.mipsolver;
--  const HighsSolution& lpSolution = lprelaxation.getLpSolver().getSolution();
-+  const HighsLpRelaxation::Solution lpSolution = lprelaxation.getSolution();
+   const BeersMipSolver& mipsolver = implications.mipsolver;
+-  const BeersSolution& lpSolution = lprelaxation.getLpSolver().getSolution();
++  const BeersLpRelaxation::Solution lpSolution = lprelaxation.getSolution();
  
-   HighsInt numTransformedCol = lprelaxation.numCols() + lprelaxation.numRows();
+   BeersInt numTransformedCol = lprelaxation.numCols() + lprelaxation.numRows();
  
 @@ -46,13 +46,15 @@
      simpleUbDist[col] = bestub - lpSolution.col_value[col];
@@ -28,7 +28,7 @@
      lbDist[col] = lpSolution.col_value[col] - bestlb;
      if (lbDist[col] <= mipsolver.mipdata_->feastol) lbDist[col] = 0.0;
 @@ -82,9 +84,9 @@
-         std::fabs(HighsIntegers::nearestInteger(lpSolution.col_value[col]) -
+         std::fabs(BeersIntegers::nearestInteger(lpSolution.col_value[col]) -
                    lpSolution.col_value[col]) < mipsolver.mipdata_->feastol) {
        bestVub[col] = mipsolver.mipdata_->implications.getBestVub(
 -          col, lpSolution, bestub, globaldom_);
@@ -42,22 +42,22 @@
 @@ -133,7 +135,21 @@
                                     std::vector<double>& upper,
                                     std::vector<double>& solval,
-                                    std::vector<HighsInt>& inds, double& rhs,
+                                    std::vector<BeersInt>& inds, double& rhs,
 -                                   bool& integersPositive, bool preferVbds) {
 +                                   bool& integersPositive, bool preferVbds,
 +                                   bool enforceSameBds) {
-+  HighsCDouble exactRhs = rhs;
++  BeersCDouble exactRhs = rhs;
 +  const bool ok = transform(vals, upper, solval, inds, exactRhs,
 +                            integersPositive, preferVbds, enforceSameBds);
 +  rhs = double(exactRhs);
 +  return ok;
 +}
 +
-+bool HighsTransformedLp::transform(std::vector<double>& vals,
++bool BeersTransformedLp::transform(std::vector<double>& vals,
 +                                   std::vector<double>& upper,
 +                                   std::vector<double>& solval,
-+                                   std::vector<HighsInt>& inds,
-+                                   HighsCDouble& rhs, bool& integersPositive,
++                                   std::vector<BeersInt>& inds,
++                                   BeersCDouble& rhs, bool& integersPositive,
 +                                   bool preferVbds, bool enforceSameBds) {
    // vector sum should be empty
    assert(vectorsum.getNonzeros().empty());
@@ -67,7 +67,7 @@
  
      if (ub - lb < mip.options_mip_->small_matrix_value) {
 -      tmpRhs -= std::min(lb, ub) * vals[i];
-+      tmpRhs -= HighsCDouble(std::min(lb, ub)) * vals[i];
++      tmpRhs -= BeersCDouble(std::min(lb, ub)) * vals[i];
        remove(i);
        continue;
      }
@@ -127,7 +127,7 @@
          if (vals[i] > 0) {
            // relax away using lower bound
 -          tmpRhs -= lb * vals[i];
-+          tmpRhs -= HighsCDouble(lb) * vals[i];
++          tmpRhs -= BeersCDouble(lb) * vals[i];
            boundTypes[col] = oldBoundType;
            remove(i);
            continue;
@@ -136,7 +136,7 @@
          if (vals[i] < 0) {
            // relax away using upper bound
 -          tmpRhs -= ub * vals[i];
-+          tmpRhs -= HighsCDouble(ub) * vals[i];
++          tmpRhs -= BeersCDouble(ub) * vals[i];
            boundTypes[col] = oldBoundType;
            remove(i);
            continue;
@@ -144,7 +144,7 @@
          break;
        case BoundType::kVariableLb:
 -        tmpRhs -= bestVlb[col].second.constant * vals[i];
-+        tmpRhs -= HighsCDouble(bestVlb[col].second.constant) * vals[i];
++        tmpRhs -= BeersCDouble(bestVlb[col].second.constant) * vals[i];
          vectorsum.add(bestVlb[col].first, vals[i] * bestVlb[col].second.coef);
          if (vals[i] > 0) {
            boundTypes[col] = oldBoundType;
@@ -153,7 +153,7 @@
          break;
        case BoundType::kVariableUb:
 -        tmpRhs -= bestVub[col].second.constant * vals[i];
-+        tmpRhs -= HighsCDouble(bestVub[col].second.constant) * vals[i];
++        tmpRhs -= BeersCDouble(bestVub[col].second.constant) * vals[i];
          vectorsum.add(bestVub[col].first, vals[i] * bestVub[col].second.coef);
          vals[i] = -vals[i];
          if (vals[i] > 0) {
@@ -172,7 +172,7 @@
 @@ -340,7 +389,8 @@
  
      double maxError = 0.0;
-     auto IsZero = [&](HighsInt col, double val) {
+     auto IsZero = [&](BeersInt col, double val) {
 -      if (std::abs(val) <= mip.options_mip_->small_matrix_value) return true;
 +      if (termIsZero(val, getLb(col), getUb(col), mip.mipdata_->epsilon))
 +        return true;
@@ -180,8 +180,8 @@
      };
  
 @@ -365,6 +415,8 @@
-   for (HighsInt j = 0; j != numNz; ++j) {
-     HighsInt col = inds[j];
+   for (BeersInt j = 0; j != numNz; ++j) {
+     BeersInt col = inds[j];
  
 +    if (enforceSameBds && boundTypes[col] != BoundType::kUnused) continue;
 +
@@ -189,7 +189,7 @@
      double lb = getLb(col);
      double ub = getUb(col);
 @@ -373,7 +425,9 @@
-     assert(lb != -kHighsInf || ub != kHighsInf);
+     assert(lb != -kBeersInf || ub != kBeersInf);
  
      // set bound type for previously unprocessed integer-constrained variables
 -    if (!lprelaxation.isColIntegral(col)) continue;
@@ -202,17 +202,17 @@
 @@ -412,14 +466,14 @@
        case BoundType::kSimpleLb: {
          // shift (lower bound)
-         assert(lb != -kHighsInf);
+         assert(lb != -kBeersInf);
 -        tmpRhs -= lb * vals[j];
-+        tmpRhs -= HighsCDouble(lb) * vals[j];
++        tmpRhs -= BeersCDouble(lb) * vals[j];
          solval[j] = lbDist[col];
          break;
        }
        case BoundType::kSimpleUb: {
          // complement (upper bound)
-         assert(ub != kHighsInf);
+         assert(ub != kBeersInf);
 -        tmpRhs -= ub * vals[j];
-+        tmpRhs -= HighsCDouble(ub) * vals[j];
++        tmpRhs -= BeersCDouble(ub) * vals[j];
          vals[j] = -vals[j];
          solval[j] = ubDist[col];
          break;
@@ -237,34 +237,34 @@
    if (numNz == 0 && rhs >= -mip.mipdata_->feastol) return false;
  
 @@ -449,6 +507,15 @@
- bool HighsTransformedLp::untransform(std::vector<double>& vals,
-                                      std::vector<HighsInt>& inds, double& rhs,
+ bool BeersTransformedLp::untransform(std::vector<double>& vals,
+                                      std::vector<BeersInt>& inds, double& rhs,
                                       bool integral) {
-+  HighsCDouble exactRhs = rhs;
++  BeersCDouble exactRhs = rhs;
 +  const bool ok = untransform(vals, inds, exactRhs, integral);
 +  rhs = double(exactRhs);
 +  return ok;
 +}
 +
-+bool HighsTransformedLp::untransform(std::vector<double>& vals,
-+                                     std::vector<HighsInt>& inds,
-+                                     HighsCDouble& rhs, bool integral) {
-   HighsCDouble tmpRhs = rhs;
-   const HighsMipSolver& mip = lprelaxation.getMipSolver();
-   const HighsInt slackOffset = mip.numCol();
++bool BeersTransformedLp::untransform(std::vector<double>& vals,
++                                     std::vector<BeersInt>& inds,
++                                     BeersCDouble& rhs, bool integral) {
+   BeersCDouble tmpRhs = rhs;
+   const BeersMipSolver& mip = lprelaxation.getMipSolver();
+   const BeersInt slackOffset = mip.numCol();
 @@ -461,24 +528,25 @@
  
      switch (boundTypes[col]) {
        case BoundType::kVariableLb: {
 -        tmpRhs += bestVlb[col].second.constant * vals[i];
-+        tmpRhs += HighsCDouble(bestVlb[col].second.constant) * vals[i];
++        tmpRhs += BeersCDouble(bestVlb[col].second.constant) * vals[i];
          vectorsum.add(bestVlb[col].first, -vals[i] * bestVlb[col].second.coef);
          vectorsum.add(col, vals[i]);
          break;
        }
        case BoundType::kVariableUb: {
 -        tmpRhs -= bestVub[col].second.constant * vals[i];
-+        tmpRhs -= HighsCDouble(bestVub[col].second.constant) * vals[i];
++        tmpRhs -= BeersCDouble(bestVub[col].second.constant) * vals[i];
          vectorsum.add(bestVub[col].first, vals[i] * bestVub[col].second.coef);
          vectorsum.add(col, -vals[i]);
          break;
@@ -272,33 +272,33 @@
        case BoundType::kSimpleLb: {
          if (col < slackOffset) {
 -          tmpRhs += vals[i] * globaldom_.col_lower_[col];
-+          tmpRhs += HighsCDouble(vals[i]) * globaldom_.col_lower_[col];
++          tmpRhs += BeersCDouble(vals[i]) * globaldom_.col_lower_[col];
            vectorsum.add(col, vals[i]);
          } else {
-           HighsInt row = col - slackOffset;
+           BeersInt row = col - slackOffset;
 -          tmpRhs += vals[i] * lprelaxation.slackLower(row, globaldom_);
-+          tmpRhs += HighsCDouble(vals[i]) *
++          tmpRhs += BeersCDouble(vals[i]) *
 +                    lprelaxation.slackLower(row, globaldom_);
  
-           HighsInt rowlen;
-           const HighsInt* rowinds;
+           BeersInt rowlen;
+           const BeersInt* rowinds;
 @@ -492,11 +560,12 @@
        }
        case BoundType::kSimpleUb: {
          if (col < slackOffset) {
 -          tmpRhs -= vals[i] * globaldom_.col_upper_[col];
-+          tmpRhs -= HighsCDouble(vals[i]) * globaldom_.col_upper_[col];
++          tmpRhs -= BeersCDouble(vals[i]) * globaldom_.col_upper_[col];
            vectorsum.add(col, -vals[i]);
          } else {
-           HighsInt row = col - slackOffset;
+           BeersInt row = col - slackOffset;
 -          tmpRhs -= vals[i] * lprelaxation.slackUpper(row, globaldom_);
-+          tmpRhs -= HighsCDouble(vals[i]) *
++          tmpRhs -= BeersCDouble(vals[i]) *
 +                    lprelaxation.slackUpper(row, globaldom_);
            vals[i] = -vals[i];
  
-           HighsInt rowlen;
+           BeersInt rowlen;
 @@ -507,6 +576,12 @@
-           for (HighsInt j = 0; j != rowlen; ++j)
+           for (BeersInt j = 0; j != rowlen; ++j)
              vectorsum.add(rowinds[j], vals[i] * rowvals[j]);
          }
 +        break;
@@ -312,7 +312,7 @@
    }
 @@ -527,20 +602,22 @@
      bool abort = false;
-     auto IsZero = [&](HighsInt col, double val) {
+     auto IsZero = [&](BeersInt col, double val) {
        assert(col < mip.numCol());
 +      if (termIsZero(val, globaldom_.col_lower_[col],
 +                     globaldom_.col_upper_[col], mip.mipdata_->epsilon))
@@ -322,17 +322,17 @@
  
        if (absval <= mip.mipdata_->feastol) {
          if (val > 0) {
-           if (globaldom_.col_lower_[col] == -kHighsInf)
+           if (globaldom_.col_lower_[col] == -kBeersInf)
              abort = true;
            else
 -            tmpRhs -= val * globaldom_.col_lower_[col];
-+            tmpRhs -= HighsCDouble(val) * globaldom_.col_lower_[col];
++            tmpRhs -= BeersCDouble(val) * globaldom_.col_lower_[col];
          } else {
-           if (globaldom_.col_upper_[col] == kHighsInf)
+           if (globaldom_.col_upper_[col] == kBeersInf)
              abort = true;
            else
 -            tmpRhs -= val * globaldom_.col_upper_[col];
-+            tmpRhs -= HighsCDouble(val) * globaldom_.col_upper_[col];
++            tmpRhs -= BeersCDouble(val) * globaldom_.col_upper_[col];
          }
          return true;
        }

@@ -39,7 +39,7 @@ BilevelRounding::run(const std::vector<Real>& point, Real time_cap,
             return false;
           // Baseline for this run's deterministic budget.  polish_ may not
           // exist yet (build_polish() is lazy); 0.0 is still the right
-          // baseline in that case, because a freshly constructed Highs starts
+          // baseline in that case, because a freshly constructed Beers starts
           // at zero ticks, so the later delta measures exactly this run.  When
           // polish_ DOES persist from an earlier run() its accumulated ticks
           // are captured here, which is what makes the delta per-run.
@@ -115,7 +115,7 @@ BilevelRounding::polish_ticks_used() const
 void
 BilevelRounding::build_polish()
         {
-          HighsLp lp = src_.getLp();
+          BeersLp lp = src_.getLp();
           // Effective KKT bounds (set_column_bounds), when supplied: the
           // polish LP, its restore originals and the integer clamp targets
           // all read the effective box.
@@ -138,7 +138,7 @@ BilevelRounding::build_polish()
           // clamp targets), then strip integrality so the polish stays a
           // plain LP.
           for (Index j = 0; j < Index(lp.integrality_.size()); ++j)
-            if (lp.integrality_[j] != HighsVarType::kContinuous)
+            if (lp.integrality_[j] != BeersVarType::kContinuous)
               int_cols_.push_back({j, lp.col_lower_[j], lp.col_upper_[j]});
           lp.integrality_.clear();
           lp.bilevel_.pairs.clear();
@@ -170,7 +170,7 @@ BilevelRounding::build_polish()
 
           // originals for restore_bounds(): only pair columns / pair rows
           // are ever touched
-          const HighsLp& polish_lp = polish_->highs().getLp();
+          const BeersLp& polish_lp = polish_->beers().getLp();
           const double* col_lo = polish_lp.col_lower_.data();
           const double* col_hi = polish_lp.col_upper_.data();
           const double* row_lo = polish_lp.row_lower_.data();
@@ -199,11 +199,11 @@ BilevelRounding::restore_bounds()
         {
           bool ok = true;
           for (const auto& c : col_orig_)
-            ok = (polish_->highs().changeColsBounds(1, &c.idx, &c.lo, &c.hi)
-                    == HighsStatus::kOk) && ok;
+            ok = (polish_->beers().changeColsBounds(1, &c.idx, &c.lo, &c.hi)
+                    == BeersStatus::kOk) && ok;
           for (const auto& r : row_orig_)
-            ok = (polish_->highs().changeRowsBounds(1, &r.idx, &r.lo, &r.hi)
-                    == HighsStatus::kOk) && ok;
+            ok = (polish_->beers().changeRowsBounds(1, &r.idx, &r.lo, &r.hi)
+                    == BeersStatus::kOk) && ok;
           if (!ok)
             {
               polish_stale_ = true;
@@ -257,7 +257,7 @@ BilevelRounding::decode(const std::vector<Real>& point, bool apply)
                   else
                     {
                       const Real zero = Real(0);
-                      polish_->highs().changeColsBounds(1, &fix, &zero, &zero);
+                      polish_->beers().changeColsBounds(1, &fix, &zero, &zero);
                     }
                 }
               ++n_col_fix;
@@ -270,7 +270,7 @@ BilevelRounding::decode(const std::vector<Real>& point, bool apply)
           // so fail loudly instead.  Skipped entirely when there are no row
           // pairs: decode_key() advertises itself as cheap and is called per
           // node trigger, and this O(nnz) pass was its dominant cost.
-          const HighsLp& lp = src_.getLp();
+          const BeersLp& lp = src_.getLp();
           // act_ is a MEMBER buffer: decode fires once per node trigger, and
           // a fresh O(num_row) allocation per fire showed up in the profile;
           // assign() reuses the capacity across fires.
@@ -282,7 +282,7 @@ BilevelRounding::decode(const std::vector<Real>& point, bool apply)
                 {
                   const Real xj = point[j];
                   if (xj == Real(0)) continue;
-                  for (HighsInt e = lp.a_matrix_.start_[j];
+                  for (BeersInt e = lp.a_matrix_.start_[j];
                        e < lp.a_matrix_.start_[j + 1]; ++e)
                     act_[lp.a_matrix_.index_[e]] += lp.a_matrix_.value_[e] * xj;
                 }
@@ -296,9 +296,9 @@ BilevelRounding::decode(const std::vector<Real>& point, bool apply)
               // (an unfixed pair can only make the polish point violate the
               // engine's pair certificate, never accept an unsound one)
               Real slack;
-              if (hi < kHighsInf && lo <= -kHighsInf)
+              if (hi < kBeersInf && lo <= -kBeersInf)
                 slack = hi - act_[p.first];
-              else if (lo > -kHighsInf && hi >= kHighsInf)
+              else if (lo > -kBeersInf && hi >= kBeersInf)
                 slack = act_[p.first] - lo;
               else
                 { last_key_.push_back('-'); continue; }
@@ -310,17 +310,17 @@ BilevelRounding::decode(const std::vector<Real>& point, bool apply)
               if (fix_lam)
                 {
                   const Real zero = Real(0);
-                  polish_->highs().changeColsBounds(1, &p.second, &zero, &zero);
+                  polish_->beers().changeColsBounds(1, &p.second, &zero, &zero);
                   ++n_lam_fix;
                 }
-              else if (hi < kHighsInf)
+              else if (hi < kBeersInf)
                 {
-                  polish_->highs().changeRowsBounds(1, &p.first, &hi, &hi);
+                  polish_->beers().changeRowsBounds(1, &p.first, &hi, &hi);
                   ++n_row_active;
                 }
               else
                 {
-                  polish_->highs().changeRowsBounds(1, &p.first, &lo, &lo);
+                  polish_->beers().changeRowsBounds(1, &p.first, &lo, &lo);
                   ++n_row_active;
                 }
             }
@@ -340,7 +340,7 @@ BilevelRounding::decode(const std::vector<Real>& point, bool apply)
                   last_key_.push_back(',');
                   if (!apply)
                     continue;
-                  polish_->highs().changeColsBounds(1, &c.idx, &v, &v);
+                  polish_->beers().changeColsBounds(1, &c.idx, &v, &v);
                   ++n_int_fix;
                 }
             }

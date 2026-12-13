@@ -10,7 +10,7 @@
 namespace presolve {
 
 HPresolve::Result HPresolve::presolveRuleTest(
-    HighsPostsolveStack& postsolve_stack) {
+    BeersPostsolveStack& postsolve_stack) {
   assert(options->presolve_rule_test);
   if (options->presolve_rule_test == kPresolveRuleColStuffing) {
     return presolveRuleTestColStuffing(postsolve_stack);
@@ -18,18 +18,18 @@ HPresolve::Result HPresolve::presolveRuleTest(
   return Result::kOk;
 }
 HPresolve::Result HPresolve::presolveRuleTestColStuffing(
-    HighsPostsolveStack& postsolve_stack) {
+    BeersPostsolveStack& postsolve_stack) {
   assert(options->presolve_rule_test == kPresolveRuleColStuffing);
   assert(model->num_row_ == 1);
-  highsLogUser(options->log_options, HighsLogType::kInfo,
+  beersLogUser(options->log_options, BeersLogType::kInfo,
                "HPresolve::presolveRuleTestColStuffing\n");
   HPresolve::Result result = Result::kOk;
-  for (HighsInt col = 0; col < model->num_col_; col++) {
+  for (BeersInt col = 0; col < model->num_col_; col++) {
     if (colDeleted[col]) continue;
     result = singletonColStuffing(postsolve_stack, col);
     if (result != Result::kOk) return result;
   }
-  highsLogUser(options->log_options, HighsLogType::kInfo,
+  beersLogUser(options->log_options, BeersLogType::kInfo,
                "HPresolve::presolveRuleTestColStuffing: Stuffing removed %d "
                "rows and %d columns\n",
                int(numDeletedRows), int(numDeletedCols));

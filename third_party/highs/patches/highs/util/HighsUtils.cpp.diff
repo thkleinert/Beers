@@ -2,13 +2,13 @@
 +++ b/highs/util/HighsUtils.cpp
 @@ -67,7 +67,7 @@
    // Make a AR copy
-   std::vector<HighsInt> iwork(numRow, 0);
+   std::vector<BeersInt> iwork(numRow, 0);
    ARstart.resize(numRow + 1, 0);
--  HighsInt AcountX = Aindex.size();
-+  HighsInt AcountX = Astart[numCol];
+-  BeersInt AcountX = Aindex.size();
++  BeersInt AcountX = Astart[numCol];
    ARindex.resize(AcountX);
    ARvalue.resize(AcountX);
-   for (HighsInt k = 0; k < AcountX; k++) {
+   for (BeersInt k = 0; k < AcountX; k++) {
 @@ -284,13 +284,6 @@
    }
    assert(!null_data);
@@ -17,54 +17,54 @@
 -
 -double getNorm2(const std::vector<double>& values) {
 -  double sum = 0;
--  HighsInt values_size = values.size();
--  for (HighsInt i = 0; i < values_size; i++) sum += values[i] * values[i];
+-  BeersInt values_size = values.size();
+-  for (BeersInt i = 0; i < values_size; i++) sum += values[i] * values[i];
 -  return sum;
  }
  
- bool highs_isInfinity(double val) {
+ bool beers_isInfinity(double val) {
 @@ -558,656 +551,6 @@
    */
  }
  
--void analyseMatrixSparsity(const HighsLogOptions& log_options,
--                           const char* message, HighsInt numCol,
--                           HighsInt numRow, const std::vector<HighsInt>& Astart,
--                           const std::vector<HighsInt>& Aindex) {
+-void analyseMatrixSparsity(const BeersLogOptions& log_options,
+-                           const char* message, BeersInt numCol,
+-                           BeersInt numRow, const std::vector<BeersInt>& Astart,
+-                           const std::vector<BeersInt>& Aindex) {
 -  if (numCol == 0) return;
--  std::vector<HighsInt> rowCount;
--  std::vector<HighsInt> colCount;
+-  std::vector<BeersInt> rowCount;
+-  std::vector<BeersInt> colCount;
 -
 -  rowCount.assign(numRow, 0);
 -  colCount.resize(numCol);
 -
--  for (HighsInt col = 0; col < numCol; col++) {
+-  for (BeersInt col = 0; col < numCol; col++) {
 -    colCount[col] = Astart[col + 1] - Astart[col];
--    for (HighsInt el = Astart[col]; el < Astart[col + 1]; el++)
+-    for (BeersInt el = Astart[col]; el < Astart[col + 1]; el++)
 -      rowCount[Aindex[el]]++;
 -  }
 -  analyseVectorValues(&log_options, "Column counts", numCol, colCount);
 -  analyseVectorValues(&log_options, "Row counts", numRow, rowCount);
 -
--  const HighsInt maxCat = 10;
--  std::vector<HighsInt> CatV;
--  std::vector<HighsInt> rowCatK;
--  std::vector<HighsInt> colCatK;
+-  const BeersInt maxCat = 10;
+-  std::vector<BeersInt> CatV;
+-  std::vector<BeersInt> rowCatK;
+-  std::vector<BeersInt> colCatK;
 -  CatV.resize(maxCat + 1);
 -  rowCatK.assign(maxCat + 1, 0);
 -  colCatK.assign(maxCat + 1, 0);
 -
 -  CatV[1] = 1;
--  for (HighsInt cat = 2; cat < maxCat + 1; cat++) {
+-  for (BeersInt cat = 2; cat < maxCat + 1; cat++) {
 -    CatV[cat] = 2 * CatV[cat - 1];
 -  }
 -
--  HighsInt maxRowCount = 0;
--  HighsInt maxColCount = 0;
--  for (HighsInt col = 0; col < numCol; col++) {
+-  BeersInt maxRowCount = 0;
+-  BeersInt maxColCount = 0;
+-  for (BeersInt col = 0; col < numCol; col++) {
 -    maxColCount = std::max(colCount[col], maxColCount);
--    HighsInt fdCat = maxCat;
--    for (HighsInt cat = 0; cat < maxCat - 1; cat++) {
+-    BeersInt fdCat = maxCat;
+-    for (BeersInt cat = 0; cat < maxCat - 1; cat++) {
 -      if (colCount[col] < CatV[cat + 1]) {
 -        fdCat = cat;
 -        break;
@@ -73,10 +73,10 @@
 -    colCatK[fdCat]++;
 -  }
 -
--  for (HighsInt row = 0; row < numRow; row++) {
+-  for (BeersInt row = 0; row < numRow; row++) {
 -    maxRowCount = std::max(rowCount[row], maxRowCount);
--    HighsInt fdCat = maxCat;
--    for (HighsInt cat = 0; cat < maxCat - 1; cat++) {
+-    BeersInt fdCat = maxCat;
+-    for (BeersInt cat = 0; cat < maxCat - 1; cat++) {
 -      if (rowCount[row] < CatV[cat + 1]) {
 -        fdCat = cat;
 -        break;
@@ -85,23 +85,23 @@
 -    rowCatK[fdCat]++;
 -  }
 -
--  highsLogDev(log_options, HighsLogType::kInfo, "\n%s\n\n", message);
--  HighsInt lastRpCat = -1;
--  for (HighsInt cat = 0; cat < maxCat + 1; cat++) {
+-  beersLogDev(log_options, BeersLogType::kInfo, "\n%s\n\n", message);
+-  BeersInt lastRpCat = -1;
+-  for (BeersInt cat = 0; cat < maxCat + 1; cat++) {
 -    if (colCatK[cat]) lastRpCat = cat;
 -  }
--  HighsInt cat = maxCat;
+-  BeersInt cat = maxCat;
 -  if (colCatK[cat]) lastRpCat = cat;
--  HighsInt pct;
+-  BeersInt pct;
 -  double v;
--  for (HighsInt cat = 0; cat < lastRpCat; cat++) {
+-  for (BeersInt cat = 0; cat < lastRpCat; cat++) {
 -    v = 100 * colCatK[cat];
 -    v = v / numCol + 0.5;
 -    pct = v;
--    highsLogDev(log_options, HighsLogType::kInfo,
--                "%12" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT
--                "%%) columns of count in [%3" HIGHSINT_FORMAT
--                ", %3" HIGHSINT_FORMAT "]\n",
+-    beersLogDev(log_options, BeersLogType::kInfo,
+-                "%12" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT
+-                "%%) columns of count in [%3" BEERSINT_FORMAT
+-                ", %3" BEERSINT_FORMAT "]\n",
 -                colCatK[cat], pct, CatV[cat], CatV[cat + 1] - 1);
 -  }
 -
@@ -110,37 +110,37 @@
 -  v = v / numCol + 0.5;
 -  pct = v;
 -  if (cat == maxCat) {
--    highsLogDev(log_options, HighsLogType::kInfo,
--                "%12" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT
--                "%%) columns of count in [%3" HIGHSINT_FORMAT ", inf]\n",
+-    beersLogDev(log_options, BeersLogType::kInfo,
+-                "%12" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT
+-                "%%) columns of count in [%3" BEERSINT_FORMAT ", inf]\n",
 -                colCatK[cat], pct, CatV[cat]);
 -  } else {
--    highsLogDev(log_options, HighsLogType::kInfo,
--                "%12" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT
--                "%%) columns of count in [%3" HIGHSINT_FORMAT
--                ", %3" HIGHSINT_FORMAT "]\n",
+-    beersLogDev(log_options, BeersLogType::kInfo,
+-                "%12" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT
+-                "%%) columns of count in [%3" BEERSINT_FORMAT
+-                ", %3" BEERSINT_FORMAT "]\n",
 -                colCatK[cat], pct, CatV[cat], CatV[cat + 1] - 1);
 -  }
--  highsLogDev(log_options, HighsLogType::kInfo,
--              "Max count is %" HIGHSINT_FORMAT " / %" HIGHSINT_FORMAT "\n\n",
+-  beersLogDev(log_options, BeersLogType::kInfo,
+-              "Max count is %" BEERSINT_FORMAT " / %" BEERSINT_FORMAT "\n\n",
 -              maxColCount, numRow);
 -
 -  lastRpCat = -1;
--  for (HighsInt cat = 0; cat < maxCat + 1; cat++) {
+-  for (BeersInt cat = 0; cat < maxCat + 1; cat++) {
 -    if (rowCatK[cat]) lastRpCat = cat;
 -  }
 -  cat = maxCat;
 -  if (rowCatK[cat]) lastRpCat = cat;
 -  pct = 0;
 -  v = 0;
--  for (HighsInt cat = 0; cat < lastRpCat; cat++) {
+-  for (BeersInt cat = 0; cat < lastRpCat; cat++) {
 -    v = 100 * rowCatK[cat];
 -    v = v / numRow + 0.5;
 -    pct = v;
--    highsLogDev(log_options, HighsLogType::kInfo,
--                "%12" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT
--                "%%)    rows of count in [%3" HIGHSINT_FORMAT
--                ", %3" HIGHSINT_FORMAT "]\n",
+-    beersLogDev(log_options, BeersLogType::kInfo,
+-                "%12" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT
+-                "%%)    rows of count in [%3" BEERSINT_FORMAT
+-                ", %3" BEERSINT_FORMAT "]\n",
 -                rowCatK[cat], pct, CatV[cat], CatV[cat + 1] - 1);
 -  }
 -
@@ -149,19 +149,19 @@
 -  v = v / numRow + 0.5;
 -  pct = v;
 -  if (cat == maxCat) {
--    highsLogDev(log_options, HighsLogType::kInfo,
--                "%12" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT
--                "%%)    rows of count in [%3" HIGHSINT_FORMAT ", inf]\n",
+-    beersLogDev(log_options, BeersLogType::kInfo,
+-                "%12" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT
+-                "%%)    rows of count in [%3" BEERSINT_FORMAT ", inf]\n",
 -                rowCatK[cat], pct, CatV[cat]);
 -  } else {
--    highsLogDev(log_options, HighsLogType::kInfo,
--                "%12" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT
--                "%%)    rows of count in [%3" HIGHSINT_FORMAT
--                ", %3" HIGHSINT_FORMAT "]\n",
+-    beersLogDev(log_options, BeersLogType::kInfo,
+-                "%12" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT
+-                "%%)    rows of count in [%3" BEERSINT_FORMAT
+-                ", %3" BEERSINT_FORMAT "]\n",
 -                rowCatK[cat], pct, CatV[cat], CatV[cat + 1] - 1);
 -  }
--  highsLogDev(log_options, HighsLogType::kInfo,
--              "Max count is %" HIGHSINT_FORMAT " / %" HIGHSINT_FORMAT "\n",
+-  beersLogDev(log_options, BeersLogType::kInfo,
+-              "Max count is %" BEERSINT_FORMAT " / %" BEERSINT_FORMAT "\n",
 -              maxRowCount, numCol);
 -}
 -
@@ -170,7 +170,7 @@
 -                                 const double min_value_limit,
 -                                 const double max_value_limit,
 -                                 const double base_value_limit,
--                                 HighsValueDistribution& value_distribution) {
+-                                 BeersValueDistribution& value_distribution) {
 -  assert(min_value_limit > 0);
 -  assert(max_value_limit > 0);
 -  assert(base_value_limit > 1);
@@ -178,7 +178,7 @@
 -  value_distribution.value_name_ = value_name;
 -  if (min_value_limit <= 0) return false;
 -  if (max_value_limit < min_value_limit) return false;
--  HighsInt num_count;
+-  BeersInt num_count;
 -  if (min_value_limit == max_value_limit) {
 -    // For counting values below and above a value
 -    num_count = 1;
@@ -191,32 +191,32 @@
 -    //	   log_ratio, log_base_value_limit, log_ratio/log_base_value_limit);
 -    num_count = log_ratio / log_base_value_limit + 1;
 -  }
--  //  printf("initialiseValueDistribution: num_count = %" HIGHSINT_FORMAT "\n",
+-  //  printf("initialiseValueDistribution: num_count = %" BEERSINT_FORMAT "\n",
 -  //  num_count);
 -  value_distribution.count_.assign(num_count + 1, 0);
 -  value_distribution.limit_.assign(num_count, 0);
 -  value_distribution.limit_[0] = min_value_limit;
 -  //  printf("Interval  0 is [%10.4g, %10.4g)\n", 0.0,
 -  //  value_distribution.limit_[0]);
--  for (HighsInt i = 1; i < num_count; i++) {
+-  for (BeersInt i = 1; i < num_count; i++) {
 -    value_distribution.limit_[i] =
 -        base_value_limit * value_distribution.limit_[i - 1];
--    //    printf("Interval %2" HIGHSINT_FORMAT " is [%10.4g, %10.4g)\n", i,
+-    //    printf("Interval %2" BEERSINT_FORMAT " is [%10.4g, %10.4g)\n", i,
 -    //    value_distribution.limit_[i-1], value_distribution.limit_[i]);
 -  }
--  //  printf("Interval %2" HIGHSINT_FORMAT " is [%10.4g, inf)\n", num_count,
+-  //  printf("Interval %2" BEERSINT_FORMAT " is [%10.4g, inf)\n", num_count,
 -  //  value_distribution.limit_[num_count-1]);
 -  value_distribution.num_count_ = num_count;
 -  value_distribution.num_zero_ = 0;
 -  value_distribution.num_one_ = 0;
--  value_distribution.min_value_ = kHighsInf;
+-  value_distribution.min_value_ = kBeersInf;
 -  value_distribution.max_value_ = 0;
 -  value_distribution.sum_count_ = 0;
 -  return true;
 -}
 -
 -bool updateValueDistribution(const double value,
--                             HighsValueDistribution& value_distribution) {
+-                             BeersValueDistribution& value_distribution) {
 -  if (value_distribution.num_count_ < 0) return false;
 -  value_distribution.sum_count_++;
 -  const double abs_value = fabs(value);
@@ -232,7 +232,7 @@
 -    value_distribution.num_one_++;
 -    return true;
 -  }
--  for (HighsInt i = 0; i < value_distribution.num_count_; i++) {
+-  for (BeersInt i = 0; i < value_distribution.num_count_; i++) {
 -    if (abs_value < value_distribution.limit_[i]) {
 -      value_distribution.count_[i]++;
 -      return true;
@@ -242,63 +242,63 @@
 -  return true;
 -}
 -
--double doublePercentage(const HighsInt of, const HighsInt in) {
+-double doublePercentage(const BeersInt of, const BeersInt in) {
 -  return ((100.0 * of) / in);
 -}
 -
--HighsInt integerPercentage(const HighsInt of, const HighsInt in) {
+-BeersInt integerPercentage(const BeersInt of, const BeersInt in) {
 -  const double double_percentage = ((100.0 * of) / in) + 0.4999;
--  return (HighsInt)double_percentage;
+-  return (BeersInt)double_percentage;
 -}
 -
--bool logValueDistribution(const HighsLogOptions& log_options,
--                          const HighsValueDistribution& value_distribution,
--                          const HighsInt mu) {
+-bool logValueDistribution(const BeersLogOptions& log_options,
+-                          const BeersValueDistribution& value_distribution,
+-                          const BeersInt mu) {
 -  if (value_distribution.sum_count_ <= 0) return false;
--  const HighsInt num_count = value_distribution.num_count_;
+-  const BeersInt num_count = value_distribution.num_count_;
 -  if (num_count < 0) return false;
 -  if (value_distribution.distribution_name_ != "")
--    highsLogDev(log_options, HighsLogType::kInfo, "\n%s\n",
+-    beersLogDev(log_options, BeersLogType::kInfo, "\n%s\n",
 -                value_distribution.distribution_name_.c_str());
 -  std::string value_name = value_distribution.value_name_;
 -  bool not_reported_ones = true;
--  HighsInt sum_count =
+-  BeersInt sum_count =
 -      value_distribution.num_zero_ + value_distribution.num_one_;
 -  const double min_value = value_distribution.min_value_;
--  for (HighsInt i = 0; i < num_count + 1; i++)
+-  for (BeersInt i = 0; i < num_count + 1; i++)
 -    sum_count += value_distribution.count_[i];
 -  if (!sum_count) return false;
--  highsLogDev(log_options, HighsLogType::kInfo, "Min value = %g\n", min_value);
--  highsLogDev(log_options, HighsLogType::kInfo,
+-  beersLogDev(log_options, BeersLogType::kInfo, "Min value = %g\n", min_value);
+-  beersLogDev(log_options, BeersLogType::kInfo,
 -              "     Minimum %svalue is %10.4g", value_name.c_str(), min_value);
 -  if (mu > 0) {
--    highsLogDev(log_options, HighsLogType::kInfo,
--                "  corresponding to  %10" HIGHSINT_FORMAT
--                " / %10" HIGHSINT_FORMAT "\n",
--                (HighsInt)(min_value * mu), mu);
+-    beersLogDev(log_options, BeersLogType::kInfo,
+-                "  corresponding to  %10" BEERSINT_FORMAT
+-                " / %10" BEERSINT_FORMAT "\n",
+-                (BeersInt)(min_value * mu), mu);
 -  } else {
--    highsLogDev(log_options, HighsLogType::kInfo, "\n");
+-    beersLogDev(log_options, BeersLogType::kInfo, "\n");
 -  }
--  highsLogDev(log_options, HighsLogType::kInfo,
+-  beersLogDev(log_options, BeersLogType::kInfo,
 -              "     Maximum %svalue is %10.4g", value_name.c_str(),
 -              value_distribution.max_value_);
 -  if (mu > 0) {
--    highsLogDev(log_options, HighsLogType::kInfo,
--                "  corresponding to  %10" HIGHSINT_FORMAT
--                " / %10" HIGHSINT_FORMAT "\n",
--                (HighsInt)(value_distribution.max_value_ * mu), mu);
+-    beersLogDev(log_options, BeersLogType::kInfo,
+-                "  corresponding to  %10" BEERSINT_FORMAT
+-                " / %10" BEERSINT_FORMAT "\n",
+-                (BeersInt)(value_distribution.max_value_ * mu), mu);
 -  } else {
--    highsLogDev(log_options, HighsLogType::kInfo, "\n");
+-    beersLogDev(log_options, BeersLogType::kInfo, "\n");
 -  }
--  HighsInt sum_report_count = 0;
+-  BeersInt sum_report_count = 0;
 -  double percentage;
--  HighsInt int_percentage;
--  HighsInt count = value_distribution.num_zero_;
+-  BeersInt int_percentage;
+-  BeersInt count = value_distribution.num_zero_;
 -  if (count) {
 -    percentage = doublePercentage(count, sum_count);
 -    int_percentage = percentage;
--    highsLogDev(log_options, HighsLogType::kInfo,
--                "%12" HIGHSINT_FORMAT " %svalues (%3" HIGHSINT_FORMAT
+-    beersLogDev(log_options, BeersLogType::kInfo,
+-                "%12" BEERSINT_FORMAT " %svalues (%3" BEERSINT_FORMAT
 -                "%%) are %10.4g\n",
 -                count, value_name.c_str(), int_percentage, 0.0);
 -    sum_report_count += count;
@@ -307,37 +307,37 @@
 -  if (count) {
 -    percentage = doublePercentage(count, sum_count);
 -    int_percentage = percentage;
--    highsLogDev(log_options, HighsLogType::kInfo,
--                "%12" HIGHSINT_FORMAT " %svalues (%3" HIGHSINT_FORMAT
+-    beersLogDev(log_options, BeersLogType::kInfo,
+-                "%12" BEERSINT_FORMAT " %svalues (%3" BEERSINT_FORMAT
 -                "%%) in (%10.4g, %10.4g)",
 -                count, value_name.c_str(), int_percentage, 0.0,
 -                value_distribution.limit_[0]);
 -    sum_report_count += count;
 -    if (mu > 0) {
--      highsLogDev(log_options, HighsLogType::kInfo,
--                  " corresponding to (%10" HIGHSINT_FORMAT
--                  ", %10" HIGHSINT_FORMAT ")\n",
--                  0, (HighsInt)(value_distribution.limit_[0] * mu));
+-      beersLogDev(log_options, BeersLogType::kInfo,
+-                  " corresponding to (%10" BEERSINT_FORMAT
+-                  ", %10" BEERSINT_FORMAT ")\n",
+-                  0, (BeersInt)(value_distribution.limit_[0] * mu));
 -    } else {
--      highsLogDev(log_options, HighsLogType::kInfo, "\n");
+-      beersLogDev(log_options, BeersLogType::kInfo, "\n");
 -    }
 -  }
--  for (HighsInt i = 1; i < num_count; i++) {
+-  for (BeersInt i = 1; i < num_count; i++) {
 -    if (not_reported_ones && value_distribution.limit_[i - 1] >= 1.0) {
 -      count = value_distribution.num_one_;
 -      if (count) {
 -        percentage = doublePercentage(count, sum_count);
 -        int_percentage = percentage;
--        highsLogDev(log_options, HighsLogType::kInfo,
--                    "%12" HIGHSINT_FORMAT " %svalues (%3" HIGHSINT_FORMAT
+-        beersLogDev(log_options, BeersLogType::kInfo,
+-                    "%12" BEERSINT_FORMAT " %svalues (%3" BEERSINT_FORMAT
 -                    "%%) are             %10.4g",
 -                    count, value_name.c_str(), int_percentage, 1.0);
 -        sum_report_count += count;
 -        if (mu > 0) {
--          highsLogDev(log_options, HighsLogType::kInfo,
--                      " corresponding to %10" HIGHSINT_FORMAT "\n", mu);
+-          beersLogDev(log_options, BeersLogType::kInfo,
+-                      " corresponding to %10" BEERSINT_FORMAT "\n", mu);
 -        } else {
--          highsLogDev(log_options, HighsLogType::kInfo, "\n");
+-          beersLogDev(log_options, BeersLogType::kInfo, "\n");
 -        }
 -      }
 -      not_reported_ones = false;
@@ -346,21 +346,21 @@
 -    if (count) {
 -      percentage = doublePercentage(count, sum_count);
 -      int_percentage = percentage;
--      highsLogDev(log_options, HighsLogType::kInfo,
--                  "%12" HIGHSINT_FORMAT " %svalues (%3" HIGHSINT_FORMAT
+-      beersLogDev(log_options, BeersLogType::kInfo,
+-                  "%12" BEERSINT_FORMAT " %svalues (%3" BEERSINT_FORMAT
 -                  "%%) in [%10.4g, %10.4g)",
 -                  count, value_name.c_str(), int_percentage,
 -                  value_distribution.limit_[i - 1],
 -                  value_distribution.limit_[i]);
 -      sum_report_count += count;
 -      if (mu > 0) {
--        highsLogDev(log_options, HighsLogType::kInfo,
--                    " corresponding to [%10" HIGHSINT_FORMAT
--                    ", %10" HIGHSINT_FORMAT ")\n",
--                    (HighsInt)(value_distribution.limit_[i - 1] * mu),
--                    (HighsInt)(value_distribution.limit_[i] * mu));
+-        beersLogDev(log_options, BeersLogType::kInfo,
+-                    " corresponding to [%10" BEERSINT_FORMAT
+-                    ", %10" BEERSINT_FORMAT ")\n",
+-                    (BeersInt)(value_distribution.limit_[i - 1] * mu),
+-                    (BeersInt)(value_distribution.limit_[i] * mu));
 -      } else {
--        highsLogDev(log_options, HighsLogType::kInfo, "\n");
+-        beersLogDev(log_options, BeersLogType::kInfo, "\n");
 -      }
 -    }
 -  }
@@ -369,16 +369,16 @@
 -    if (count) {
 -      percentage = doublePercentage(count, sum_count);
 -      int_percentage = percentage;
--      highsLogDev(log_options, HighsLogType::kInfo,
--                  "%12" HIGHSINT_FORMAT " %svalues (%3" HIGHSINT_FORMAT
+-      beersLogDev(log_options, BeersLogType::kInfo,
+-                  "%12" BEERSINT_FORMAT " %svalues (%3" BEERSINT_FORMAT
 -                  "%%) are             %10.4g",
 -                  count, value_name.c_str(), int_percentage, 1.0);
 -      sum_report_count += count;
 -      if (mu > 0) {
--        highsLogDev(log_options, HighsLogType::kInfo,
--                    "  corresponding to  %10" HIGHSINT_FORMAT "\n", mu);
+-        beersLogDev(log_options, BeersLogType::kInfo,
+-                    "  corresponding to  %10" BEERSINT_FORMAT "\n", mu);
 -      } else {
--        highsLogDev(log_options, HighsLogType::kInfo, "\n");
+-        beersLogDev(log_options, BeersLogType::kInfo, "\n");
 -      }
 -    }
 -    not_reported_ones = false;
@@ -387,18 +387,18 @@
 -  if (count) {
 -    percentage = doublePercentage(count, sum_count);
 -    int_percentage = percentage;
--    highsLogDev(log_options, HighsLogType::kInfo,
--                "%12" HIGHSINT_FORMAT " %svalues (%3" HIGHSINT_FORMAT
+-    beersLogDev(log_options, BeersLogType::kInfo,
+-                "%12" BEERSINT_FORMAT " %svalues (%3" BEERSINT_FORMAT
 -                "%%) in [%10.4g,        inf)",
 -                count, value_name.c_str(), int_percentage,
 -                value_distribution.limit_[num_count - 1]);
 -    sum_report_count += count;
 -    if (mu > 0) {
--      highsLogDev(log_options, HighsLogType::kInfo,
--                  " corresponding to [%10" HIGHSINT_FORMAT ",        inf)\n",
--                  (HighsInt)(value_distribution.limit_[num_count - 1] * mu));
+-      beersLogDev(log_options, BeersLogType::kInfo,
+-                  " corresponding to [%10" BEERSINT_FORMAT ",        inf)\n",
+-                  (BeersInt)(value_distribution.limit_[num_count - 1] * mu));
 -    } else {
--      highsLogDev(log_options, HighsLogType::kInfo, "\n");
+-      beersLogDev(log_options, BeersLogType::kInfo, "\n");
 -    }
 -  }
 -  if (not_reported_ones) {
@@ -406,32 +406,32 @@
 -    if (count) {
 -      percentage = doublePercentage(count, sum_count);
 -      int_percentage = percentage;
--      highsLogDev(log_options, HighsLogType::kInfo,
--                  "%12" HIGHSINT_FORMAT " %svalues (%3" HIGHSINT_FORMAT
+-      beersLogDev(log_options, BeersLogType::kInfo,
+-                  "%12" BEERSINT_FORMAT " %svalues (%3" BEERSINT_FORMAT
 -                  "%%) are             %10.4g",
 -                  count, value_name.c_str(), int_percentage, 1.0);
 -      sum_report_count += count;
 -      if (mu > 0) {
--        highsLogDev(log_options, HighsLogType::kInfo,
--                    "  corresponding to  %10" HIGHSINT_FORMAT "\n", mu);
+-        beersLogDev(log_options, BeersLogType::kInfo,
+-                    "  corresponding to  %10" BEERSINT_FORMAT "\n", mu);
 -      } else {
--        highsLogDev(log_options, HighsLogType::kInfo, "\n");
+-        beersLogDev(log_options, BeersLogType::kInfo, "\n");
 -      }
 -    }
 -  }
--  highsLogDev(log_options, HighsLogType::kInfo,
--              "%12" HIGHSINT_FORMAT " %svalues\n", sum_count,
+-  beersLogDev(log_options, BeersLogType::kInfo,
+-              "%12" BEERSINT_FORMAT " %svalues\n", sum_count,
 -              value_name.c_str());
 -  if (sum_report_count != sum_count)
--    highsLogDev(log_options, HighsLogType::kInfo,
--                "ERROR: %" HIGHSINT_FORMAT
--                " = sum_report_count != sum_count = %" HIGHSINT_FORMAT "\n",
+-    beersLogDev(log_options, BeersLogType::kInfo,
+-                "ERROR: %" BEERSINT_FORMAT
+-                " = sum_report_count != sum_count = %" BEERSINT_FORMAT "\n",
 -                sum_report_count, sum_count);
 -  return true;
 -}
 -
--bool initialiseScatterData(const HighsInt max_num_point,
--                           HighsScatterData& scatter_data) {
+-bool initialiseScatterData(const BeersInt max_num_point,
+-                           BeersScatterData& scatter_data) {
 -  if (max_num_point < 1) return false;
 -  scatter_data.max_num_point_ = max_num_point;
 -  scatter_data.num_point_ = 0;
@@ -452,7 +452,7 @@
 -}
 -
 -bool updateScatterData(const double value0, const double value1,
--                       HighsScatterData& scatter_data) {
+-                       BeersScatterData& scatter_data) {
 -  if (value0 <= 0 || value1 <= 0) return false;
 -  scatter_data.num_point_++;
 -  scatter_data.last_point_++;
@@ -463,7 +463,7 @@
 -  return true;
 -}
 -
--bool regressScatterData(HighsScatterData& scatter_data) {
+-bool regressScatterData(BeersScatterData& scatter_data) {
 -  if (scatter_data.num_point_ < 5) return true;
 -  double log_x;
 -  double log_y;
@@ -477,10 +477,10 @@
 -  double sum_y = 0;
 -  double sum_xx = 0;
 -  double sum_xy = 0;
--  HighsInt point_num = 0;
--  for (HighsInt pass = 0; pass < 2; pass++) {
--    HighsInt from_point;
--    HighsInt to_point;
+-  BeersInt point_num = 0;
+-  for (BeersInt pass = 0; pass < 2; pass++) {
+-    BeersInt from_point;
+-    BeersInt to_point;
 -    if (pass == 0) {
 -      from_point = scatter_data.last_point_;
 -      to_point = std::min(scatter_data.num_point_, scatter_data.max_num_point_);
@@ -488,7 +488,7 @@
 -      from_point = 0;
 -      to_point = scatter_data.last_point_;
 -    }
--    for (HighsInt point = from_point; point < to_point; point++) {
+-    for (BeersInt point = from_point; point < to_point; point++) {
 -      point_num++;
 -      x = scatter_data.value0_[point];
 -      y = scatter_data.value1_[point];
@@ -557,7 +557,7 @@
 -  return true;
 -}
 -
--bool predictFromScatterData(const HighsScatterData& scatter_data,
+-bool predictFromScatterData(const BeersScatterData& scatter_data,
 -                            const double value0, double& predicted_value1,
 -                            const bool log_regression) {
 -  if (!scatter_data.have_regression_coeff_) return false;
@@ -572,7 +572,7 @@
 -  }
 -}
 -
--bool computeScatterDataRegressionError(HighsScatterData& scatter_data,
+-bool computeScatterDataRegressionError(BeersScatterData& scatter_data,
 -                                       const bool print) {
 -  if (!scatter_data.have_regression_coeff_) return false;
 -  if (scatter_data.num_point_ < scatter_data.max_num_point_) return false;
@@ -580,7 +580,7 @@
 -  if (print)
 -    printf(
 -        "Log regression\nPoint     Value0     Value1 PredValue1      Error\n");
--  for (HighsInt point = 0; point < scatter_data.max_num_point_; point++) {
+-  for (BeersInt point = 0; point < scatter_data.max_num_point_; point++) {
 -    double value0 = scatter_data.value0_[point];
 -    double value1 = scatter_data.value1_[point];
 -    double predicted_value1;
@@ -589,7 +589,7 @@
 -      if (
 -          //	10*error > awful_regression_error &&
 -          print)
--        printf("%5" HIGHSINT_FORMAT " %10.4g %10.4g %10.4g %10.4g\n", point,
+-        printf("%5" BEERSINT_FORMAT " %10.4g %10.4g %10.4g %10.4g\n", point,
 -               value0, value1, predicted_value1, error);
 -      sum_log_error += error;
 -    }
@@ -601,7 +601,7 @@
 -    printf(
 -        "Linear regression\nPoint     Value0     Value1 PredValue1      "
 -        "Error\n");
--  for (HighsInt point = 0; point < scatter_data.max_num_point_; point++) {
+-  for (BeersInt point = 0; point < scatter_data.max_num_point_; point++) {
 -    double value0 = scatter_data.value0_[point];
 -    double value1 = scatter_data.value1_[point];
 -    double predicted_value1;
@@ -610,7 +610,7 @@
 -      if (
 -          //	10*error > awful_regression_error &&
 -          print)
--        printf("%5" HIGHSINT_FORMAT " %10.4g %10.4g %10.4g %10.4g\n", point,
+-        printf("%5" BEERSINT_FORMAT " %10.4g %10.4g %10.4g %10.4g\n", point,
 -               value0, value1, predicted_value1, error);
 -      sum_linear_error += error;
 -    }
@@ -623,27 +623,27 @@
 -}
 -
 -bool printScatterData(const std::string& name,
--                      const HighsScatterData& scatter_data) {
+-                      const BeersScatterData& scatter_data) {
 -  if (!scatter_data.num_point_) return true;
 -  double x;
 -  double y;
--  HighsInt point_num = 0;
+-  BeersInt point_num = 0;
 -  printf("%s scatter data\n", name.c_str());
--  const HighsInt to_point =
+-  const BeersInt to_point =
 -      std::min(scatter_data.num_point_, scatter_data.max_num_point_);
--  for (HighsInt point = scatter_data.last_point_ + 1; point < to_point;
+-  for (BeersInt point = scatter_data.last_point_ + 1; point < to_point;
 -       point++) {
 -    point_num++;
 -    x = scatter_data.value0_[point];
 -    y = scatter_data.value1_[point];
--    printf("%" HIGHSINT_FORMAT ",%10.4g,%10.4g,%" HIGHSINT_FORMAT "\n", point,
+-    printf("%" BEERSINT_FORMAT ",%10.4g,%10.4g,%" BEERSINT_FORMAT "\n", point,
 -           x, y, point_num);
 -  }
--  for (HighsInt point = 0; point <= scatter_data.last_point_; point++) {
+-  for (BeersInt point = 0; point <= scatter_data.last_point_; point++) {
 -    point_num++;
 -    x = scatter_data.value0_[point];
 -    y = scatter_data.value1_[point];
--    printf("%" HIGHSINT_FORMAT ",%10.4g,%10.4g,%" HIGHSINT_FORMAT "\n", point,
+-    printf("%" BEERSINT_FORMAT ",%10.4g,%10.4g,%" BEERSINT_FORMAT "\n", point,
 -           x, y, point_num);
 -  }
 -  printf("Linear regression coefficients,%10.4g,%10.4g\n",
@@ -654,26 +654,26 @@
 -}
 -
 -void printScatterDataRegressionComparison(
--    const std::string& name, const HighsScatterData& scatter_data) {
+-    const std::string& name, const BeersScatterData& scatter_data) {
 -  if (!scatter_data.num_error_comparison_) return;
 -  printf("\n%s scatter data regression\n", name.c_str());
--  printf("%10" HIGHSINT_FORMAT " regression error comparisons\n",
+-  printf("%10" BEERSINT_FORMAT " regression error comparisons\n",
 -         scatter_data.num_error_comparison_);
--  printf("%10" HIGHSINT_FORMAT " regression awful  linear (>%10.4g)\n",
+-  printf("%10" BEERSINT_FORMAT " regression awful  linear (>%10.4g)\n",
 -         scatter_data.num_awful_linear_, awful_regression_error);
--  printf("%10" HIGHSINT_FORMAT " regression awful  log    (>%10.4g)\n",
+-  printf("%10" BEERSINT_FORMAT " regression awful  log    (>%10.4g)\n",
 -         scatter_data.num_awful_log_, awful_regression_error);
--  printf("%10" HIGHSINT_FORMAT " regression bad    linear (>%10.4g)\n",
+-  printf("%10" BEERSINT_FORMAT " regression bad    linear (>%10.4g)\n",
 -         scatter_data.num_bad_linear_, bad_regression_error);
--  printf("%10" HIGHSINT_FORMAT " regression bad    log    (>%10.4g)\n",
+-  printf("%10" BEERSINT_FORMAT " regression bad    log    (>%10.4g)\n",
 -         scatter_data.num_bad_log_, bad_regression_error);
--  printf("%10" HIGHSINT_FORMAT " regression fair   linear (>%10.4g)\n",
+-  printf("%10" BEERSINT_FORMAT " regression fair   linear (>%10.4g)\n",
 -         scatter_data.num_fair_linear_, fair_regression_error);
--  printf("%10" HIGHSINT_FORMAT " regression fair   log    (>%10.4g)\n",
+-  printf("%10" BEERSINT_FORMAT " regression fair   log    (>%10.4g)\n",
 -         scatter_data.num_fair_log_, fair_regression_error);
--  printf("%10" HIGHSINT_FORMAT " regression better linear\n",
+-  printf("%10" BEERSINT_FORMAT " regression better linear\n",
 -         scatter_data.num_better_linear_);
--  printf("%10" HIGHSINT_FORMAT " regression better log\n",
+-  printf("%10" BEERSINT_FORMAT " regression better log\n",
 -         scatter_data.num_better_log_);
 -}
 -
@@ -692,6 +692,6 @@
 +         absVal * std::max(std::abs(lb), std::abs(ub)) <= epsilon;
 +}
 +
- void highsAssert(const bool assert_condition, const std::string& message) {
+ void beersAssert(const bool assert_condition, const std::string& message) {
    if (assert_condition) return;
    printf("Failing highsAssert(\"%s\")\n", message.c_str());

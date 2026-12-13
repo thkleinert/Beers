@@ -2,22 +2,22 @@
 +++ b/highs/lp_data/HighsModelUtils.cpp
 @@ -19,73 +19,6 @@
  
- #include "lp_data/HighsSolution.h"
+ #include "lp_data/BeersSolution.h"
  #include "util/stringutil.h"
 -
--void analyseModelBounds(const HighsLogOptions& log_options, const char* message,
--                        HighsInt numBd, const std::vector<double>& lower,
+-void analyseModelBounds(const BeersLogOptions& log_options, const char* message,
+-                        BeersInt numBd, const std::vector<double>& lower,
 -                        const std::vector<double>& upper) {
 -  if (numBd == 0) return;
--  HighsInt numFr = 0;
--  HighsInt numLb = 0;
--  HighsInt numUb = 0;
--  HighsInt numBx = 0;
--  HighsInt numFx = 0;
--  for (HighsInt ix = 0; ix < numBd; ix++) {
--    if (highs_isInfinity(-lower[ix])) {
+-  BeersInt numFr = 0;
+-  BeersInt numLb = 0;
+-  BeersInt numUb = 0;
+-  BeersInt numBx = 0;
+-  BeersInt numFx = 0;
+-  for (BeersInt ix = 0; ix < numBd; ix++) {
+-    if (beers_isInfinity(-lower[ix])) {
 -      // Infinite lower bound
--      if (highs_isInfinity(upper[ix])) {
+-      if (beers_isInfinity(upper[ix])) {
 -        // Infinite lower bound and infinite upper bound: Fr
 -        numFr++;
 -      } else {
@@ -26,7 +26,7 @@
 -      }
 -    } else {
 -      // Finite lower bound
--      if (highs_isInfinity(upper[ix])) {
+-      if (beers_isInfinity(upper[ix])) {
 -        // Finite lower bound and infinite upper bound: Lb
 -        numLb++;
 -      } else {
@@ -41,99 +41,99 @@
 -      }
 -    }
 -  }
--  highsLogDev(log_options, HighsLogType::kInfo,
--              "Analysing %" HIGHSINT_FORMAT " %s bounds\n", numBd, message);
+-  beersLogDev(log_options, BeersLogType::kInfo,
+-              "Analysing %" BEERSINT_FORMAT " %s bounds\n", numBd, message);
 -  if (numFr > 0)
--    highsLogDev(log_options, HighsLogType::kInfo,
--                "   Free:  %7" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT "%%)\n",
+-    beersLogDev(log_options, BeersLogType::kInfo,
+-                "   Free:  %7" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT "%%)\n",
 -                numFr, (100 * numFr) / numBd);
 -  if (numLb > 0)
--    highsLogDev(log_options, HighsLogType::kInfo,
--                "   LB:    %7" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT "%%)\n",
+-    beersLogDev(log_options, BeersLogType::kInfo,
+-                "   LB:    %7" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT "%%)\n",
 -                numLb, (100 * numLb) / numBd);
 -  if (numUb > 0)
--    highsLogDev(log_options, HighsLogType::kInfo,
--                "   UB:    %7" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT "%%)\n",
+-    beersLogDev(log_options, BeersLogType::kInfo,
+-                "   UB:    %7" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT "%%)\n",
 -                numUb, (100 * numUb) / numBd);
 -  if (numBx > 0)
--    highsLogDev(log_options, HighsLogType::kInfo,
--                "   Boxed: %7" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT "%%)\n",
+-    beersLogDev(log_options, BeersLogType::kInfo,
+-                "   Boxed: %7" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT "%%)\n",
 -                numBx, (100 * numBx) / numBd);
 -  if (numFx > 0)
--    highsLogDev(log_options, HighsLogType::kInfo,
--                "   Fixed: %7" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT "%%)\n",
+-    beersLogDev(log_options, BeersLogType::kInfo,
+-                "   Fixed: %7" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT "%%)\n",
 -                numFx, (100 * numFx) / numBd);
--  highsLogDev(log_options, HighsLogType::kInfo,
+-  beersLogDev(log_options, BeersLogType::kInfo,
 -              "grep_CharMl,%s,Free,LB,UB,Boxed,Fixed\n", message);
--  highsLogDev(log_options, HighsLogType::kInfo,
--              "grep_CharMl,%" HIGHSINT_FORMAT ",%" HIGHSINT_FORMAT
--              ",%" HIGHSINT_FORMAT ",%" HIGHSINT_FORMAT ",%" HIGHSINT_FORMAT
--              ",%" HIGHSINT_FORMAT "\n",
+-  beersLogDev(log_options, BeersLogType::kInfo,
+-              "grep_CharMl,%" BEERSINT_FORMAT ",%" BEERSINT_FORMAT
+-              ",%" BEERSINT_FORMAT ",%" BEERSINT_FORMAT ",%" BEERSINT_FORMAT
+-              ",%" BEERSINT_FORMAT "\n",
 -              numBd, numFr, numLb, numUb, numBx, numFx);
 -}
  
- std::string statusToString(const HighsBasisStatus status, const double lower,
+ std::string statusToString(const BeersBasisStatus status, const double lower,
                             const double upper) {
 @@ -1323,43 +1256,6 @@
    }
  }
  
--HighsBasisStatus checkedVarHighsNonbasicStatus(
--    const HighsBasisStatus ideal_status, const double lower,
+-BeersBasisStatus checkedVarBeersNonbasicStatus(
+-    const BeersBasisStatus ideal_status, const double lower,
 -    const double upper) {
--  HighsBasisStatus checked_status;
--  if (ideal_status == HighsBasisStatus::kLower ||
--      ideal_status == HighsBasisStatus::kZero) {
+-  BeersBasisStatus checked_status;
+-  if (ideal_status == BeersBasisStatus::kLower ||
+-      ideal_status == BeersBasisStatus::kZero) {
 -    // Looking to give status LOWER or ZERO
--    if (highs_isInfinity(-lower)) {
+-    if (beers_isInfinity(-lower)) {
 -      // Lower bound is infinite
--      if (highs_isInfinity(upper)) {
+-      if (beers_isInfinity(upper)) {
 -        // Upper bound is infinite
--        checked_status = HighsBasisStatus::kZero;
+-        checked_status = BeersBasisStatus::kZero;
 -      } else {
 -        // Upper bound is finite
--        checked_status = HighsBasisStatus::kUpper;
+-        checked_status = BeersBasisStatus::kUpper;
 -      }
 -    } else {
--      checked_status = HighsBasisStatus::kLower;
+-      checked_status = BeersBasisStatus::kLower;
 -    }
 -  } else {
 -    // Looking to give status UPPER
--    if (highs_isInfinity(upper)) {
+-    if (beers_isInfinity(upper)) {
 -      // Upper bound is infinite
--      if (highs_isInfinity(-lower)) {
+-      if (beers_isInfinity(-lower)) {
 -        // Lower bound is infinite
--        checked_status = HighsBasisStatus::kZero;
+-        checked_status = BeersBasisStatus::kZero;
 -      } else {
 -        // Upper bound is finite
--        checked_status = HighsBasisStatus::kLower;
+-        checked_status = BeersBasisStatus::kLower;
 -      }
 -    } else {
--      checked_status = HighsBasisStatus::kUpper;
+-      checked_status = BeersBasisStatus::kUpper;
 -    }
 -  }
 -  return checked_status;
 -}
 -
  // Return a string representation of SolutionStatus
- std::string utilSolutionStatusToString(const HighsInt solution_status) {
+ std::string utilSolutionStatusToString(const BeersInt solution_status) {
    switch (solution_status) {
 @@ -1470,6 +1366,9 @@
        break;
-     case HighsModelStatus::kHighsInterrupt:
+     case BeersModelStatus::kBeersInterrupt:
        return "Interrupted by HiGHS";
 +      break;
-+    case HighsModelStatus::kMemoryStop:
++    case BeersModelStatus::kMemoryStop:
 +      return "Memory limit reached";
        break;
-     case HighsModelStatus::kUnknown:
+     case BeersModelStatus::kUnknown:
        return "Unknown";
 @@ -1567,6 +1466,8 @@
-       return HighsStatus::kWarning;
-     case HighsModelStatus::kHighsInterrupt:
-       return HighsStatus::kWarning;
-+    case HighsModelStatus::kMemoryStop:
-+      return HighsStatus::kWarning;
-     case HighsModelStatus::kUnknown:
-       return HighsStatus::kWarning;
+       return BeersStatus::kWarning;
+     case BeersModelStatus::kBeersInterrupt:
+       return BeersStatus::kWarning;
++    case BeersModelStatus::kMemoryStop:
++      return BeersStatus::kWarning;
+     case BeersModelStatus::kUnknown:
+       return BeersStatus::kWarning;
      default:

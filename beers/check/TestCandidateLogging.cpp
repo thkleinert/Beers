@@ -6,34 +6,34 @@
 #include <vector>
 
 #include "TestUtil.hpp"
-#include "Highs.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "Beers.h"
+#include "mip/BeersMipSolver.h"
+#include "mip/BeersMipSolverData.h"
 
-static void capture(HighsLogType, const char* message, void* data) {
+static void capture(BeersLogType, const char* message, void* data) {
   *static_cast<std::string*>(data) += message;
 }
 
 int main() {
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 1;
   lp.num_row_ = 0;
   lp.col_cost_ = {1.0};
   lp.col_lower_ = {0.0};
   lp.col_upper_ = {1.0};
-  lp.integrality_ = {HighsVarType::kContinuous};
+  lp.integrality_ = {BeersVarType::kContinuous};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_ = {0, 0};
-  HighsOptions options;
+  BeersOptions options;
   options.bilevel_user_solution_dual_repair = false;
   options.log_to_console = false;
   std::string log;
   options.log_options.user_log_callback = &capture;
   options.log_options.user_log_callback_data = &log;
-  HighsCallback callback(nullptr);
-  HighsSolution initial;
-  HighsMipSolver solver(callback, options, lp, initial);
-  solver.mipdata_.reset(new HighsMipSolverData(solver));
+  BeersCallback callback(nullptr);
+  BeersSolution initial;
+  BeersMipSolver solver(callback, options, lp, initial);
+  solver.mipdata_.reset(new BeersMipSolverData(solver));
   solver.mipdata_->postSolveStack.initializeIndexMaps(0, 1);
   const std::vector<double> invalid{-1.0};
   auto attempt = [&](int source, bool verbose) {

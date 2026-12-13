@@ -1,5 +1,5 @@
-#include "parallel/HighsParallel.h"
-#include "lp_data/HighsCallback.h"
+#include "parallel/BeersParallel.h"
+#include "lp_data/BeersCallback.h"
 #include "ipm/ipx/control.h"
 #include <iostream>
 
@@ -11,7 +11,7 @@ Control::Control() {
 }
 
 Int Control::InterruptCheck(const Int ipm_iteration_count) const {
-    HighsTaskExecutor::getThisWorkerDeque()->checkInterrupt();
+    BeersTaskExecutor::getThisWorkerDeque()->checkInterrupt();
     if (parameters_.time_limit >= 0.0 &&
         parameters_.time_limit < this->Elapsed())
         return IPX_ERROR_time_interrupt;
@@ -20,7 +20,7 @@ Int Control::InterruptCheck(const Int ipm_iteration_count) const {
     assert(callback_);
     if (callback_) {
       if (callback_->user_callback && callback_->active[kCallbackIpmInterrupt]) {
-	callback_->clearHighsCallbackOutput();
+	callback_->clearBeersCallbackOutput();
 	callback_->data_out.ipm_iteration_count = ipm_iteration_count;
 	if (callback_->callbackAction(kCallbackIpmInterrupt,
 				      "IPM interrupt"))
@@ -31,10 +31,10 @@ Int Control::InterruptCheck(const Int ipm_iteration_count) const {
 }
 
 void Control::hLog(std::string str) const {
-  if (parameters_.highs_logging) {
+  if (parameters_.beers_logging) {
     assert(parameters_.log_options);
-    HighsLogOptions log_options_ = *(parameters_.log_options);
-    highsLogUser(log_options_, HighsLogType::kInfo, "%s", str.c_str());
+    BeersLogOptions log_options_ = *(parameters_.log_options);
+    beersLogUser(log_options_, BeersLogType::kInfo, "%s", str.c_str());
   } else {
     output_ << str;
   }
@@ -43,10 +43,10 @@ void Control::hLog(std::string str) const {
 }
 
 void Control::hLog(std::stringstream& logging) const {
-  if (parameters_.highs_logging) {
+  if (parameters_.beers_logging) {
     assert(parameters_.log_options);
-    HighsLogOptions log_options_ = *(parameters_.log_options);
-    highsLogUser(log_options_, HighsLogType::kInfo, "%s", logging.str().c_str());
+    BeersLogOptions log_options_ = *(parameters_.log_options);
+    beersLogUser(log_options_, BeersLogType::kInfo, "%s", logging.str().c_str());
   } else {
     output_ << logging.str();
   }
@@ -60,10 +60,10 @@ void Control::hIntervalLog(std::stringstream& logging) const {
   if (parameters_.print_interval >= 0.0 &&
       interval_.Elapsed() >= parameters_.print_interval) {
     interval_.Reset();
-    if (parameters_.highs_logging) {
+    if (parameters_.beers_logging) {
       assert(parameters_.log_options);
-      HighsLogOptions log_options_ = *(parameters_.log_options);
-      highsLogUser(log_options_, HighsLogType::kInfo, "%s", logging.str().c_str());
+      BeersLogOptions log_options_ = *(parameters_.log_options);
+      beersLogUser(log_options_, BeersLogType::kInfo, "%s", logging.str().c_str());
     } else {
       output_ << logging.str();
     }
@@ -91,7 +91,7 @@ void Control::parameters(const Parameters& new_parameters) {
     MakeStream();
 }
 
-void Control::callback(HighsCallback* callback) {
+void Control::callback(BeersCallback* callback) {
     callback_ = callback;
 }
 

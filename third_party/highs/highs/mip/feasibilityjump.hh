@@ -14,7 +14,7 @@
 #include <random>
 #include <vector>
 
-#include "io/HighsIO.h"
+#include "io/BeersIO.h"
 #include "lp_data/HConst.h"
 
 #define FJ_LOG_PREFIX "Feasibility Jump: "
@@ -482,10 +482,10 @@ class FeasibilityJumpSolver {
   const size_t kMinEffortToLogging = 500 * kLoggingFrequency;
   const double kMinRelativeObjectiveImprovement = 1e-4;
 
-  const HighsLogOptions& logOptions;
+  const BeersLogOptions& logOptions;
 
  public:
-  FeasibilityJumpSolver(const HighsLogOptions& _logOptions, int seed = 0,
+  FeasibilityJumpSolver(const BeersLogOptions& _logOptions, int seed = 0,
                         double equalityTolerance = 1e-5,
                         double violationTolerance = 1e-5,
                         double _weightUpdateDecay = 1.0)
@@ -510,7 +510,7 @@ class FeasibilityJumpSolver {
   int solve(double* initialValues,
             std::function<CallbackControlFlow(FJStatus)> callback) {
     assert(callback);
-    highsLogDev(logOptions, HighsLogType::kInfo,
+    beersLogDev(logOptions, BeersLogType::kInfo,
                 FJ_LOG_PREFIX
                 "starting solve. weightUpdateDecay=%g, relaxContinuous=%d  \n",
                 weightUpdateDecay, problem.usedRelaxContinuous);
@@ -568,14 +568,14 @@ class FeasibilityJumpSolver {
 
  private:
   void logging(const int step, const bool header = false) {
-    const HighsLogType logType = HighsLogType::kDetailed;
+    const BeersLogType logType = BeersLogType::kDetailed;
     if (header) {
-      highsLogDev(logOptions, logType,
+      beersLogDev(logOptions, logType,
                   FJ_LOG_PREFIX
                   "       step  violations     good    bumps       effort (per "
                   "step)          Objective\n");
     } else {
-      highsLogDev(logOptions, logType,
+      beersLogDev(logOptions, logType,
                   " %10d    %8zd   %6zd %8zd %12zd    %6zd          %10.4g\n",
                   step, problem.violatedConstraints.size(), goodVarsSet.size(),
                   nBumps, totalEffort, step > 0 ? totalEffort / step : 0,
@@ -648,7 +648,7 @@ class FeasibilityJumpSolver {
   }
 
   void updateWeights() {
-    highsLogDev(logOptions, HighsLogType::kVerbose,
+    beersLogDev(logOptions, BeersLogType::kVerbose,
                 FJ_LOG_PREFIX "Reached a local minimum.\n");
     nBumps += 1;
     bool rescaleAllWeights = false;
@@ -786,7 +786,7 @@ class FeasibilityJumpSolver {
     const int CALLBACK_EFFORT = 500000;  // Originally 500000
     if (solution != nullptr ||
         totalEffort - effortAtLastCallback > CALLBACK_EFFORT) {
-      highsLogDev(logOptions, HighsLogType::kVerbose,
+      beersLogDev(logOptions, BeersLogType::kVerbose,
                   FJ_LOG_PREFIX "calling user termination.\n");
       effortAtLastCallback = totalEffort;
 
@@ -800,7 +800,7 @@ class FeasibilityJumpSolver {
 
       auto result = callback(status);
       if (result == CallbackControlFlow::Terminate) {
-        highsLogDev(logOptions, HighsLogType::kVerbose,
+        beersLogDev(logOptions, BeersLogType::kVerbose,
                     FJ_LOG_PREFIX "quitting.\n");
         return true;
       }

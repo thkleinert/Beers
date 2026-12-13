@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Small complementarity models for the end-to-end tests that drive
-///         the public Highs API (TestComplementarityBranching,
+///         the public Beers API (TestComplementarityBranching,
 ///         TestNodeRelaxationSeam), with an optimum enumerated by plain LPs
 ///         over every pair side.  Test-side only.
 // -----------------------------------------------------------------------------
@@ -12,22 +12,22 @@
 #include <utility>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 
 namespace compl_test_models {
 
 struct PairSpec {
-  HighsInt s;
-  HighsInt lam;
+  BeersInt s;
+  BeersInt lam;
   bool at_upper;
 };
 struct RowPairSpec {
-  HighsInt row;
-  HighsInt lam;
+  BeersInt row;
+  BeersInt lam;
 };
 
 struct ComplModel {
-  HighsLp lp;
+  BeersLp lp;
   std::vector<PairSpec> pairs;
   std::vector<RowPairSpec> row_pairs;
 };
@@ -35,9 +35,9 @@ struct ComplModel {
 // Brute-force optimum: every pair side combination as a plain LP.
 inline double enumerateOptimum(const ComplModel& m) {
   const size_t k = m.pairs.size() + m.row_pairs.size();
-  double best = kHighsInf;
+  double best = kBeersInf;
   for (size_t mask = 0; mask < (size_t(1) << k); ++mask) {
-    HighsLp lp = m.lp;
+    BeersLp lp = m.lp;
     lp.integrality_.clear();
     for (size_t i = 0; i < k; ++i) {
       const bool primal_side = (mask >> i) & 1;
@@ -59,11 +59,11 @@ inline double enumerateOptimum(const ComplModel& m) {
           lp.col_upper_[r.lam] = 0.0;
       }
     }
-    Highs h;
+    Beers h;
     h.setOptionValue("output_flag", false);
     h.passModel(lp);
     h.run();
-    if (h.getModelStatus() == HighsModelStatus::kOptimal)
+    if (h.getModelStatus() == BeersModelStatus::kOptimal)
       best = std::min(best, h.getInfo().objective_function_value);
   }
   return best;
@@ -72,17 +72,17 @@ inline double enumerateOptimum(const ComplModel& m) {
 // x_i and y_i complementary at their lower bound 0, u_i complementary to
 // v_i at u_i's UPPER bound, and a row pair (sum_i x_i <= cap, w); a knapsack
 // row couples everything so the LP relaxation violates many pairs at once.
-inline ComplModel buildModel(HighsInt n) {
+inline ComplModel buildModel(BeersInt n) {
   ComplModel m;
   // columns: x (n), y (n), u (n), v (n), w
-  const HighsInt ncol = 4 * n + 1;
-  HighsLp& lp = m.lp;
+  const BeersInt ncol = 4 * n + 1;
+  BeersLp& lp = m.lp;
   lp.num_col_ = ncol;
   lp.sense_ = ObjSense::kMinimize;
   lp.col_cost_.assign(ncol, 0.0);
   lp.col_lower_.assign(ncol, 0.0);
   lp.col_upper_.assign(ncol, 1.0);
-  for (HighsInt i = 0; i < n; ++i) {
+  for (BeersInt i = 0; i < n; ++i) {
     lp.col_cost_[i] = -(1.0 + 0.37 * i);            // x_i
     lp.col_cost_[n + i] = -(1.3 + 0.21 * (n - i));  // y_i
     lp.col_cost_[2 * n + i] = 0.5 + 0.11 * i;       // u_i (wants 0)
@@ -92,30 +92,30 @@ inline ComplModel buildModel(HighsInt n) {
   lp.col_cost_[4 * n] = -1.7;  // w
   // rows: 0: sum x_i <= cap (the row pair's row)
   //       1: sum (x_i + y_i + 0.5 v_i) <= 0.6 n (knapsack)
-  std::vector<std::vector<std::pair<HighsInt, double>>> rows(2);
-  for (HighsInt i = 0; i < n; ++i) {
+  std::vector<std::vector<std::pair<BeersInt, double>>> rows(2);
+  for (BeersInt i = 0; i < n; ++i) {
     rows[0].push_back({i, 1.0});
     rows[1].push_back({i, 1.0});
     rows[1].push_back({n + i, 1.0});
     rows[1].push_back({3 * n + i, 0.5});
   }
   lp.num_row_ = 2;
-  lp.row_lower_ = {-kHighsInf, -kHighsInf};
+  lp.row_lower_ = {-kBeersInf, -kBeersInf};
   lp.row_upper_ = {0.4 * n + 0.3, 0.6 * n};
   // column-wise matrix
-  std::vector<std::vector<std::pair<HighsInt, double>>> cols(ncol);
-  for (HighsInt r = 0; r < 2; ++r)
+  std::vector<std::vector<std::pair<BeersInt, double>>> cols(ncol);
+  for (BeersInt r = 0; r < 2; ++r)
     for (const auto& e : rows[r]) cols[e.first].push_back({r, e.second});
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_.assign(1, 0);
-  for (HighsInt c = 0; c < ncol; ++c) {
+  for (BeersInt c = 0; c < ncol; ++c) {
     for (const auto& e : cols[c]) {
       lp.a_matrix_.index_.push_back(e.first);
       lp.a_matrix_.value_.push_back(e.second);
     }
-    lp.a_matrix_.start_.push_back((HighsInt)lp.a_matrix_.index_.size());
+    lp.a_matrix_.start_.push_back((BeersInt)lp.a_matrix_.index_.size());
   }
-  for (HighsInt i = 0; i < n; ++i) {
+  for (BeersInt i = 0; i < n; ++i) {
     m.pairs.push_back({i, n + i, false});
     m.pairs.push_back({2 * n + i, 3 * n + i, true});
   }

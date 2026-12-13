@@ -28,9 +28,9 @@
 #include <beers/core/solver.h>
 #include <beers/data/file_handling.hpp>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "TestUtil.hpp"
-#include "parallel/HighsParallel.h"
+#include "parallel/BeersParallel.h"
 
 #include <algorithm>
 #include <atomic>
@@ -55,19 +55,19 @@ constexpr double kTimeLimit = 300.0;
 
 // min x + y  s.t.  x + y >= 1: attaches the scheduler with kThreads threads.
 void attachScheduler() {
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 1;
   lp.col_cost_ = {1.0, 1.0};
   lp.col_lower_ = {0.0, 0.0};
   lp.col_upper_ = {10.0, 10.0};
   lp.row_lower_ = {1.0};
-  lp.row_upper_ = {kHighsInf};
+  lp.row_upper_ = {kBeersInf};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_ = {0, 1, 2};
   lp.a_matrix_.index_ = {0, 0};
   lp.a_matrix_.value_ = {1.0, 1.0};
-  Highs h;
+  Beers h;
   h.resetGlobalScheduler(true);
   h.setOptionValue("output_flag", false);
   h.setOptionValue("threads", kThreads);
@@ -90,7 +90,7 @@ int main(int argc, char** argv) {
   const double optimum = std::strtod(argv[3], nullptr);
 
   attachScheduler();
-  check(highs::parallel::attached_num_threads() == kThreads,
+  check(beers::parallel::attached_num_threads() == kThreads,
         "scheduler attached with " + std::to_string(kThreads) + " threads");
 
   // Occupy the other scheduler thread with a task that holds it until the
@@ -100,7 +100,7 @@ int main(int argc, char** argv) {
   // and the stealer takes the oldest one, the blocker.  The extra no-op
   // tasks run at the final taskWait.
   std::atomic<bool> started{false}, release{false};
-  highs::parallel::TaskGroup tg;
+  beers::parallel::TaskGroup tg;
   tg.spawn([&]() {
     started.store(true, std::memory_order_release);
     while (!release.load(std::memory_order_acquire))
@@ -153,11 +153,11 @@ int main(int argc, char** argv) {
   // stays as the solver sets it.)
   if (relaxation == beers::core::RelaxationMode::MIP_LP)
     {
-      options.add_highs_option("bilevel_sd_exact_row", "off");
+      options.add_beers_option("bilevel_sd_exact_row", "off");
       // ... nor its heuristics: their early incumbents end the tree before
       // the second worker starts
       for (const auto& kv : beers_test::kMipLpTreeHeuristicsOff)
-        options.add_highs_option(kv[0], kv[1]);
+        options.add_beers_option(kv[0], kv[1]);
     }
   const auto t0 = std::chrono::steady_clock::now();
   solver.solve(options);

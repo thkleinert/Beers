@@ -29,12 +29,12 @@
 #ifndef BEERS_MIP_SD_ROOT_AGGREGATE_H_
 #define BEERS_MIP_SD_ROOT_AGGREGATE_H_
 
-#include "lp_data/HighsLp.h"
-#include "util/HighsInt.h"
-#include "mip/HighsLpRelaxation.h"
+#include "lp_data/BeersLp.h"
+#include "util/BeersInt.h"
+#include "mip/BeersLpRelaxation.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 
-struct HighsMipSolverData;
+struct BeersMipSolverData;
 
 namespace beers {
 namespace mip {
@@ -49,14 +49,14 @@ namespace mip {
 /// only the two COST-side effects a live template has before the root has
 /// spoken -- HPresolve's mappability veto (ensureSdTplVetoIndex), which
 /// forgoes reductions to keep the template remappable, and the extra root
-/// separation rounds (HighsMipSolverData's hasSdTemplate) -- and the
+/// separation rounds (BeersMipSolverData's hasSdTemplate) -- and the
 /// decision has to be made before presolve, where stored-box coverage is
 /// the only estimate there is.  Paying both effects unconditionally was
 /// measured to cost real solves (atlanta-ip_0_100 and
 /// nursesched-sprint02_0_100: Optimal -> time limit at -t 60).  An
 /// unprotected template still reaches the root whenever presolve leaves it
 /// mappable (6 of the 45 such espresso templates got a root block).
-bool sdTemplateCoveredOnStoredBoxes(const HighsLp::SdTemplate& tmpl);
+bool sdTemplateCoveredOnStoredBoxes(const BeersLp::SdTemplate& tmpl);
 
 /// The single inequality the strong-duality extended formulation projects
 /// onto when every link keeps exactly one facet  z_p + G_p'w <= up_p
@@ -67,21 +67,21 @@ bool sdTemplateCoveredOnStoredBoxes(const HighsLp::SdTemplate& tmpl);
 /// that cancel exactly are dropped; nothing else is (the caller applies the
 /// permanent-row tiny-coefficient rule).  The coefficient sums are exact in
 /// double-double; each is rounded with its residual paid on the side over the
-/// box [box_lower, box_upper] (highsRoundCoefficientOverBox) and the side is
+/// box [box_lower, box_upper] (beersRoundCoefficientOverBox) and the side is
 /// rounded down once.  Returns false, with no row, when a coefficient on a
 /// column free on both sides is not a double.
 bool sdSingleFacetProjection(
-    const std::vector<HighsInt>& base_index,
+    const std::vector<BeersInt>& base_index,
     const std::vector<double>& base_value, double base_const,
-    const std::vector<std::vector<HighsInt>>& facet_index,
+    const std::vector<std::vector<BeersInt>>& facet_index,
     const std::vector<std::vector<double>>& facet_value,
     const std::vector<double>& facet_up, const std::vector<double>& box_lower,
-    const std::vector<double>& box_upper, std::vector<HighsInt>& inds,
+    const std::vector<double>& box_upper, std::vector<BeersInt>& inds,
     std::vector<double>& vals, double& rhs);
 
 /// One of the strong-duality block's LPs (the first LP, the extended
 /// formulation; `what` in the -V trace) after its race
-/// (HighsLpRelaxation::raceLp on `lp`): the dual's answer, unless a lane
+/// (BeersLpRelaxation::raceLp on `lp`): the dual's answer, unless a lane
 /// won before the dual reached its optimum; then the lane's basis is
 /// installed on `lp` and re-solved warm (within `time_left`), and the
 /// answer carries the dual's and the re-solve's work and the iterations of
@@ -90,9 +90,9 @@ bool sdSingleFacetProjection(
 /// with a warning counts as failed too.  `lane_installed` tells whether the
 /// lane's basis was installed (false: the dual's answer stands).
 LpSolveResult sdBlockLpRaceAnswer(BeersObjectLp& lp,
-                                  const HighsLpRelaxation::RaceOutcome& race,
+                                  const BeersLpRelaxation::RaceOutcome& race,
                                   const char* what, double time_left,
-                                  const HighsLogOptions& log_options,
+                                  const BeersLogOptions& log_options,
                                   bool verbose, bool clean_resolve_only,
                                   bool& errored, bool& lane_installed);
 
@@ -104,14 +104,14 @@ LpSolveResult sdBlockLpRaceAnswer(BeersObjectLp& lp,
 /// tiny coefficient (the block passes the MIP feasibility tolerance).
 /// Returns false when no row results.
 bool sdAggregateExtendedFormulationRow(
-    const HighsLogOptions& log_options,
-    const std::vector<std::vector<HighsInt>>& row_index,
+    const BeersLogOptions& log_options,
+    const std::vector<std::vector<BeersInt>>& row_index,
     const std::vector<std::vector<double>>& row_value,
     const std::vector<double>& row_lower, const std::vector<double>& row_upper,
-    HighsInt ncol0, HighsInt nl, HighsInt nrow_base,
+    BeersInt ncol0, BeersInt nl, BeersInt nrow_base,
     const std::vector<double>& row_duals, const std::vector<double>& box_lower,
     const std::vector<double>& box_upper, double max_drop_shift,
-    std::vector<HighsInt>& inds, std::vector<double>& vals, double& rhs);
+    std::vector<BeersInt>& inds, std::vector<double>& vals, double& rhs);
 
 /// PRESOLVE-END stage (bilevel_sd_root_block, default 1), the only stage,
 /// in this order: derive the corner rows (box arithmetic, no LP), solve the
@@ -124,7 +124,7 @@ bool sdAggregateExtendedFormulationRow(
 /// The root LP starts from the first LP's basis: without an aggregated
 /// row it is the first LP itself, with one it is a warm re-solve across
 /// that row.  Returns the number of rows appended.
-HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata);
+BeersInt addSdRootAggregateModelRows(BeersMipSolverData& mipdata);
 
 }  // namespace mip
 }  // namespace beers

@@ -44,7 +44,7 @@ delete tags; those steps of a release are the owner's.
 
 Use the concrete types and `.h` / `.cpp` split already used by this layer;
 do not introduce new templates in `beers/`. Its index aliases use
-`int`; a migration to `HighsInt` is a separate decision.
+`int`; a migration to `BeersInt` is a separate decision.
 
 Preserve the solver's contracts: follower rows are normalized to `<=`, the
 stored follower objective uses maximize convention, and leader rows cannot

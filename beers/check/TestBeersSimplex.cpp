@@ -1,4 +1,4 @@
-// The Beers LP engine as a Highs object's simplex solver (BeersSimplex):
+// The Beers LP engine as a Beers object's simplex solver (BeersSimplex):
 //  - the lazy-export contract: an object whose engine holds every part of
 //    a direct answer back gives, getter by getter and after every edit,
 //    basis or solution set from outside, exactly what the same object
@@ -18,16 +18,16 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
-#include "util/HighsUtils.h"
+#include "Beers.h"
+#include "util/BeersUtils.h"
 #include "beers/lp_iface/BeersSimplex.h"
 #include "beers/lp_iface/LpRouteTally.h"
 #include "catch.hpp"
-#include "lp_data/HighsSimplex.h"
-#include "lp_data/HighsSolution.h"
-#include "lp_data/HighsLpSolverObject.h"
-#include "lp_data/HighsModelUtils.h"
-#include "lp_data/HighsSolve.h"
+#include "lp_data/BuiltinSimplex.h"
+#include "lp_data/BeersSolution.h"
+#include "lp_data/BeersLpSolverObject.h"
+#include "lp_data/BeersModelUtils.h"
+#include "lp_data/BeersSolve.h"
 
 namespace {
 
@@ -35,7 +35,7 @@ std::string instance(const std::string& model) {
   return std::string(BEERS_CHECK_LP_DIR) + "/" + model + ".mps";
 }
 
-const BeersSimplex& engineOf(const Highs& h) {
+const BeersSimplex& engineOf(const Beers& h) {
   const BeersSimplex* engine =
       dynamic_cast<const BeersSimplex*>(&h.simplexSolver());
   REQUIRE(engine != nullptr);
@@ -43,14 +43,14 @@ const BeersSimplex& engineOf(const Highs& h) {
 }
 
 // One thread: run() refuses threads = 1 on a task scheduler of another
-// width (Highs::initializeMultiThreading), and the scheduler is the
+// width (Beers::initializeMultiThreading), and the scheduler is the
 // process's, so one a case before left behind is shut down first.
-void select(Highs& h, const std::string& solver) {
-  Highs::resetGlobalScheduler(true);
+void select(Beers& h, const std::string& solver) {
+  Beers::resetGlobalScheduler(true);
   REQUIRE(h.setOptionValue("bilevel_simplex_solver", solver) ==
-          HighsStatus::kOk);
-  REQUIRE(h.setOptionValue("output_flag", false) == HighsStatus::kOk);
-  REQUIRE(h.setOptionValue("threads", 1) == HighsStatus::kOk);
+          BeersStatus::kOk);
+  REQUIRE(h.setOptionValue("output_flag", false) == BeersStatus::kOk);
+  REQUIRE(h.setOptionValue("threads", 1) == BeersStatus::kOk);
 }
 
 bool relativelyEqual(const double a, const double b, const double tol) {
@@ -58,12 +58,12 @@ bool relativelyEqual(const double a, const double b, const double tol) {
 }
 
 // Everything a reader of the object sees, compared bitwise.
-void requireSameAnswer(const Highs& late, const Highs& early,
+void requireSameAnswer(const Beers& late, const Beers& early,
                        const std::string& step) {
   INFO("step " << step);
   REQUIRE(late.getModelStatus() == early.getModelStatus());
-  const HighsInfo& a = late.getInfo();
-  const HighsInfo& b = early.getInfo();
+  const BeersInfo& a = late.getInfo();
+  const BeersInfo& b = early.getInfo();
   REQUIRE(a.valid == b.valid);
   REQUIRE(a.objective_function_value == b.objective_function_value);
   REQUIRE(a.simplex_iteration_count == b.simplex_iteration_count);
@@ -76,16 +76,16 @@ void requireSameAnswer(const Highs& late, const Highs& early,
   REQUIRE(a.max_dual_infeasibility == b.max_dual_infeasibility);
   REQUIRE(a.num_complementarity_violations ==
           b.num_complementarity_violations);
-  const HighsSolution& x = late.getSolution();
-  const HighsSolution& y = early.getSolution();
+  const BeersSolution& x = late.getSolution();
+  const BeersSolution& y = early.getSolution();
   REQUIRE(x.value_valid == y.value_valid);
   REQUIRE(x.dual_valid == y.dual_valid);
   REQUIRE(x.col_value == y.col_value);
   REQUIRE(x.row_value == y.row_value);
   REQUIRE(x.col_dual == y.col_dual);
   REQUIRE(x.row_dual == y.row_dual);
-  const HighsBasis& p = late.getBasis();
-  const HighsBasis& q = early.getBasis();
+  const BeersBasis& p = late.getBasis();
+  const BeersBasis& q = early.getBasis();
   REQUIRE(p.valid == q.valid);
   REQUIRE(p.alien == q.alien);
   REQUIRE(p.useful == q.useful);
@@ -99,7 +99,7 @@ void requireSameAnswer(const Highs& late, const Highs& early,
 // only at the checks, after the next edit or set, so its parts are still
 // held back when that call reaches the object.
 struct Lazy {
-  Highs builtin, late, early;
+  Beers builtin, late, early;
   BeersSimplexRequest request;
   template <typename Call>
   void all(Call call) {
@@ -110,9 +110,9 @@ struct Lazy {
   void solve(const std::string& step) {
     INFO("step " << step);
     const int64_t direct = engineOf(late).counts().direct;
-    const HighsStatus b = builtin.resolve(request);
-    const HighsStatus l = late.resolve(request);
-    const HighsStatus e = early.resolve(request);
+    const BeersStatus b = builtin.resolve(request);
+    const BeersStatus l = late.resolve(request);
+    const BeersStatus e = early.resolve(request);
     REQUIRE(l == e);
     // Reading everything at once: nothing of early's answer is held back
     early.getSolution();
@@ -122,11 +122,11 @@ struct Lazy {
     // them gives the measures the answer reported (exact, the same
     // function on the same vectors)
     if (early.getSolution().value_valid) {
-      HighsInfo kkt = early.getInfo();
-      HighsPrimalDualErrors errors;
+      BeersInfo kkt = early.getInfo();
+      BeersPrimalDualErrors errors;
       getLpKktFailures(early.getOptions(), early.getLp(), early.getSolution(),
                        early.getBasis(), kkt, errors, !early.getBasis().valid);
-      const HighsInfo& info = early.getInfo();
+      const BeersInfo& info = early.getInfo();
       REQUIRE(kkt.num_primal_infeasibilities == info.num_primal_infeasibilities);
       REQUIRE(kkt.max_primal_infeasibility == info.max_primal_infeasibility);
       REQUIRE(kkt.sum_primal_infeasibilities == info.sum_primal_infeasibilities);
@@ -139,7 +139,7 @@ struct Lazy {
     // The engine and the built-in agree on the outcome
     REQUIRE(builtin.getModelStatus() == late.getModelStatus());
     (void)b;
-    if (late.getModelStatus() == HighsModelStatus::kOptimal)
+    if (late.getModelStatus() == BeersModelStatus::kOptimal)
       REQUIRE(relativelyEqual(builtin.getInfo().objective_function_value,
                               late.getInfo().objective_function_value, 1e-6));
     lastDirect = engineOf(late).counts().direct > direct;
@@ -157,7 +157,7 @@ struct Lazy {
 };
 
 // Bounds for column j from early's answer (late's must stay pending)
-void tightenFrom(const Highs& early, const HighsInt j, double& lo,
+void tightenFrom(const Beers& early, const BeersInt j, double& lo,
                  double& up) {
   lo = early.getLp().col_lower_[j];
   up = early.getLp().col_upper_[j];
@@ -178,92 +178,92 @@ void runLazySequence(const std::string& model) {
   select(t.builtin, "highs");
   select(t.late, "beers-lp");
   select(t.early, "beers-lp");
-  t.all([&](Highs& h) {
+  t.all([&](Beers& h) {
     h.setOptionValue("presolve", "off");
-    REQUIRE(h.readModel(instance(model)) != HighsStatus::kError);
+    REQUIRE(h.readModel(instance(model)) != BeersStatus::kError);
   });
   t.solve("cold");
   t.check("cold");
-  const HighsInt n = t.early.getLp().num_col_;
+  const BeersInt n = t.early.getLp().num_col_;
   int direct_answers = 0;
   for (int k = 1; k <= 4; ++k) {
     double lo, up;
-    tightenFrom(t.early, HighsInt((37 * k) % n), lo, up);
-    t.all([&](Highs& h) { h.changeColBounds(HighsInt((37 * k) % n), lo, up); });
+    tightenFrom(t.early, BeersInt((37 * k) % n), lo, up);
+    t.all([&](Beers& h) { h.changeColBounds(BeersInt((37 * k) % n), lo, up); });
     t.solve("bound " + std::to_string(k));
     direct_answers += t.lastDirect;
   }
   t.check("bounds");
   // A cost edit with every part pending, then a re-solve
   t.pending("before cost edit");
-  t.all([&](Highs& h) { h.changeColCost(0, h.getLp().col_cost_[0] + 1.0); });
+  t.all([&](Beers& h) { h.changeColCost(0, h.getLp().col_cost_[0] + 1.0); });
   t.check("cost edit after a pending answer");
   t.solve("cost");
   direct_answers += t.lastDirect;
   // setBasis after a pending answer: the basis set replaces the pending
   // one, the pending solution is still owed
-  HighsBasis saved = t.early.getBasis();
+  BeersBasis saved = t.early.getBasis();
   {
     double lo, up;
-    tightenFrom(t.early, HighsInt((11 * n) / 13 % n), lo, up);
-    t.all([&](Highs& h) {
-      h.changeColBounds(HighsInt((11 * n) / 13 % n), lo, up);
+    tightenFrom(t.early, BeersInt((11 * n) / 13 % n), lo, up);
+    t.all([&](Beers& h) {
+      h.changeColBounds(BeersInt((11 * n) / 13 % n), lo, up);
     });
   }
   t.pending("before set basis");
   ++direct_answers;
-  t.all([&](Highs& h) { REQUIRE(h.setBasis(saved) == HighsStatus::kOk); });
+  t.all([&](Beers& h) { REQUIRE(h.setBasis(saved) == BeersStatus::kOk); });
   t.check("set basis after a pending answer");
   t.solve("after set basis");
   // setSolution after a pending answer (merges into the solution)
   t.pending("before set solution");
   {
-    HighsSolution primal;
+    BeersSolution primal;
     primal.col_value = t.early.getSolution().col_value;
     primal.value_valid = true;
-    t.all([&](Highs& h) { h.setSolution(primal); });
+    t.all([&](Beers& h) { h.setSolution(primal); });
   }
   t.check("set solution after a pending answer");
   t.solve("after set solution");
   // addRows after a pending answer
   t.pending("before add row");
   {
-    const HighsInt len = n < 5 ? n : 5;
-    std::vector<HighsInt> index(len);
+    const BeersInt len = n < 5 ? n : 5;
+    std::vector<BeersInt> index(len);
     std::vector<double> value(len, 1.0);
     double activity = 0;
-    for (HighsInt c = 0; c < len; ++c) {
+    for (BeersInt c = 0; c < len; ++c) {
       index[c] = c;
       activity += t.early.getSolution().col_value[c];
     }
     const double upper = activity - 1e-3 * std::fabs(activity) - 1e-3;
-    t.all([&](Highs& h) {
-      h.addRow(-kHighsInf, upper, len, index.data(), value.data());
+    t.all([&](Beers& h) {
+      h.addRow(-kBeersInf, upper, len, index.data(), value.data());
     });
   }
   t.check("add row after a pending answer");
   t.solve("after add row");
   // deleteCols after a pending answer
   t.pending("before delete column");
-  t.all([&](Highs& h) {
-    const HighsInt last = h.getLp().num_col_ - 1;
+  t.all([&](Beers& h) {
+    const BeersInt last = h.getLp().num_col_ - 1;
     h.deleteCols(last, last);
   });
   t.check("delete column after a pending answer");
   t.solve("after delete column");
   // clearSolver after a pending answer
   t.pending("before clear solver");
-  t.all([&](Highs& h) { h.clearSolver(); });
+  t.all([&](Beers& h) { h.clearSolver(); });
   t.check("clear solver after a pending answer");
   t.solve("after clear solver");
   // primal strategy, an iteration limit
-  t.all([&](Highs& h) {
+  t.all([&](Beers& h) {
     h.setOptionValue("simplex_strategy", kSimplexStrategyPrimal);
     h.changeColCost(0, h.getLp().col_cost_[0] - 1.0);
   });
   t.solve("primal");
   t.check("primal");
-  t.all([&](Highs& h) {
+  t.all([&](Beers& h) {
     h.setOptionValue("simplex_strategy", kSimplexStrategyDual);
     h.setOptionValue("simplex_iteration_limit", 3);
     h.deleteRows(h.getLp().num_row_ - 1, h.getLp().num_row_ - 1);
@@ -274,11 +274,11 @@ void runLazySequence(const std::string& model) {
     t.late.resolve(t.request);
     t.early.resolve(t.request);
     t.early.getSolution();
-    REQUIRE(t.late.getModelStatus() == HighsModelStatus::kIterationLimit);
+    REQUIRE(t.late.getModelStatus() == BeersModelStatus::kIterationLimit);
     t.check("iteration limit");
   }
-  t.all([&](Highs& h) {
-    h.setOptionValue("simplex_iteration_limit", kHighsIInf);
+  t.all([&](Beers& h) {
+    h.setOptionValue("simplex_iteration_limit", kBeersIInf);
     h.setOptionValue("presolve", "on");
     h.clearSolver();
   });
@@ -289,23 +289,23 @@ void runLazySequence(const std::string& model) {
   REQUIRE(engineOf(t.late).counts().exports > 0);
   REQUIRE(engineOf(t.late).counts().direct > 0);
   // The built-in never held a part back
-  REQUIRE(dynamic_cast<const HighsSimplex&>(t.builtin.simplexSolver())
+  REQUIRE(dynamic_cast<const BuiltinSimplex&>(t.builtin.simplexSolver())
               .exportCount() == 0);
 }
 
 struct Outcome {
-  HighsModelStatus status = HighsModelStatus::kNotset;
+  BeersModelStatus status = BeersModelStatus::kNotset;
   double objective = 0;
 };
 
 Outcome solveWith(const std::string& solver, const std::string& model,
                   const std::vector<std::pair<std::string, std::string>>& opts,
                   BeersSimplex::Counts* counts) {
-  Highs h;
+  Beers h;
   select(h, solver);
   for (const auto& o : opts) REQUIRE(h.setOptionValue(o.first, o.second) ==
-                                     HighsStatus::kOk);
-  REQUIRE(h.readModel(instance(model)) != HighsStatus::kError);
+                                     BeersStatus::kOk);
+  REQUIRE(h.readModel(instance(model)) != BeersStatus::kError);
   h.run();
   Outcome out;
   out.status = h.getModelStatus();
@@ -325,12 +325,12 @@ void requireAgreement(const std::string& model,
   const Outcome engine = solveWith("beers-lp", model, opts, &counts);
   // An unanswered solve is the engine's allowed outcome only where it is
   // listed (none of these LPs): it is counted and the test fails on it
-  if (engine.status == HighsModelStatus::kUnknown) {
+  if (engine.status == BeersModelStatus::kUnknown) {
     ++unanswered;
     return;
   }
   REQUIRE(engine.status == builtin.status);
-  if (engine.status == HighsModelStatus::kOptimal)
+  if (engine.status == BeersModelStatus::kOptimal)
     REQUIRE(relativelyEqual(engine.objective, builtin.objective, 1e-6));
 }
 
@@ -375,14 +375,14 @@ TEST_CASE("beers-simplex-agrees-with-builtin", "[beers_simplex]") {
     add(c);
     // Maximisation (the engine negates at load)
     {
-      Highs builtin, engine;
+      Beers builtin, engine;
       select(builtin, "highs");
       select(engine, "beers-lp");
-      for (Highs* h : {&builtin, &engine}) {
+      for (Beers* h : {&builtin, &engine}) {
         h->setOptionValue("presolve", "off");
-        REQUIRE(h->readModel(instance(model)) != HighsStatus::kError);
+        REQUIRE(h->readModel(instance(model)) != BeersStatus::kError);
         h->changeObjectiveSense(ObjSense::kMaximize);
-        HighsLp lp = h->getLp();
+        BeersLp lp = h->getLp();
         // A bounded maximisation: costs negated
         for (double& cost : lp.col_cost_) cost = -cost;
         h->passModel(lp);
@@ -390,10 +390,10 @@ TEST_CASE("beers-simplex-agrees-with-builtin", "[beers_simplex]") {
         h->run();
       }
       INFO("model " << model << " maximised");
-      if (engine.getModelStatus() == HighsModelStatus::kUnknown) ++unanswered;
+      if (engine.getModelStatus() == BeersModelStatus::kUnknown) ++unanswered;
       else {
         REQUIRE(engine.getModelStatus() == builtin.getModelStatus());
-        if (engine.getModelStatus() == HighsModelStatus::kOptimal)
+        if (engine.getModelStatus() == BeersModelStatus::kOptimal)
           REQUIRE(relativelyEqual(engine.getInfo().objective_function_value,
                                   builtin.getInfo().objective_function_value,
                                   1e-6));
@@ -414,27 +414,27 @@ TEST_CASE("beers-simplex-agrees-with-builtin", "[beers_simplex]") {
   }
   // Presolve's unbounded-or-infeasible verdict: the primal settle kind
   {
-    HighsModelStatus status[2];
+    BeersModelStatus status[2];
     for (int e = 0; e < 2; ++e) {
-      Highs h;
+      Beers h;
       select(h, e ? "beers-lp" : "highs");
-      HighsLp lp;
+      BeersLp lp;
       lp.num_col_ = 2;
       lp.num_row_ = 1;
       lp.col_cost_ = {-1, -1};
       lp.col_lower_ = {0, 0};
-      lp.col_upper_ = {kHighsInf, kHighsInf};
-      lp.row_lower_ = {-kHighsInf};
+      lp.col_upper_ = {kBeersInf, kBeersInf};
+      lp.row_lower_ = {-kBeersInf};
       lp.row_upper_ = {1};
       lp.a_matrix_.start_ = {0, 1, 2};
       lp.a_matrix_.index_ = {0, 0};
       lp.a_matrix_.value_ = {1, -1};
-      REQUIRE(h.passModel(lp) == HighsStatus::kOk);
+      REQUIRE(h.passModel(lp) == BeersStatus::kOk);
       h.run();
       status[e] = h.getModelStatus();
       if (e) add(engineOf(h).counts());
     }
-    if (status[1] == HighsModelStatus::kUnknown) ++unanswered;
+    if (status[1] == BeersModelStatus::kUnknown) ++unanswered;
     else
       REQUIRE(status[1] == status[0]);
   }
@@ -452,50 +452,50 @@ TEST_CASE("beers-simplex-never-builtin", "[beers_simplex]") {
   // Presolve on, an unhinted solve through the warm re-solve entry, and
   // the interior point clean-up, all on objects that select the engine
   for (const char* model : {"adlittle", "25fv47"}) {
-    Highs h;
+    Beers h;
     select(h, "beers-lp");
-    REQUIRE(h.readModel(instance(model)) != HighsStatus::kError);
+    REQUIRE(h.readModel(instance(model)) != BeersStatus::kError);
     h.run();
-    REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+    REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
     h.changeColBounds(0, h.getLp().col_lower_[0], h.getLp().col_lower_[0]);
     BeersSimplexRequest request;
     h.resolve(request);
-    Highs ipm;
+    Beers ipm;
     select(ipm, "beers-lp");
     ipm.setOptionValue("solver", "ipm");
     ipm.setOptionValue("run_crossover", "on");
-    REQUIRE(ipm.readModel(instance(model)) != HighsStatus::kError);
+    REQUIRE(ipm.readModel(instance(model)) != BeersStatus::kError);
     ipm.run();
   }
   // A MIP with sub-MIPs (dcmulti: sub-MIP depth 8 within a second): their
   // LPs and the root LP of every sub-MIP
   {
-    Highs h;
+    Beers h;
     select(h, "beers-lp");
-    REQUIRE(h.readModel(instance("dcmulti")) != HighsStatus::kError);
+    REQUIRE(h.readModel(instance("dcmulti")) != BeersStatus::kError);
     h.run();
-    REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+    REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
   }
   // The interior point clean-up kind itself (an unwelcome IPX status)
   {
-    Highs h;
+    Beers h;
     select(h, "beers-lp");
     h.setOptionValue("solver", "ipm");
     h.setOptionValue("run_crossover", "on");
     h.setOptionValue("presolve", "off");
     h.setOptionValue("ipm_optimality_tolerance", 1e-12);
-    REQUIRE(h.readModel(instance("greenbea")) != HighsStatus::kError);
+    REQUIRE(h.readModel(instance("greenbea")) != BeersStatus::kError);
     h.run();
     REQUIRE(engineOf(h).counts().kinds[int(BeersSimplexSolveKind::kIpmCleanup)] > 0);
   }
   // User scaling and a selector switch during the object's life, back to
   // the engine
   {
-    Highs h;
+    Beers h;
     select(h, "beers-lp");
     h.setOptionValue("presolve", "off");
     h.setOptionValue("user_bound_scale", 1);
-    REQUIRE(h.readModel(instance("adlittle")) != HighsStatus::kError);
+    REQUIRE(h.readModel(instance("adlittle")) != BeersStatus::kError);
     h.run();
     h.setOptionValue("user_bound_scale", 0);
     h.run();
@@ -503,16 +503,16 @@ TEST_CASE("beers-simplex-never-builtin", "[beers_simplex]") {
     h.setOptionValue("bilevel_simplex_solver", "beers-lp");
     h.clearSolver();
     h.run();
-    REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+    REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
   }
   lpRouteTallyRead(after);
   REQUIRE(after.builtin_simplex_solves == before.builtin_simplex_solves);
   REQUIRE(after.seam_simplex_solves > before.seam_simplex_solves);
   // The control: the same under the built-in is counted
   {
-    Highs h;
+    Beers h;
     select(h, "highs");
-    REQUIRE(h.readModel(instance("adlittle")) != HighsStatus::kError);
+    REQUIRE(h.readModel(instance("adlittle")) != BeersStatus::kError);
     h.run();
   }
   LpRouteCounts control;
@@ -531,26 +531,26 @@ namespace {
 
 class LazyBuiltin : public BeersSimplexSolver {
  public:
-  HighsStatus solve(HighsLpSolverObject& o, BeersSimplexSolveKind kind) override {
-    HighsLpSolverObject own = rebind(o);
+  BeersStatus solve(BeersLpSolverObject& o, BeersSimplexSolveKind kind) override {
+    BeersLpSolverObject own = rebind(o);
     own.simplex_solve_kind_ = kind;
-    const HighsStatus status = inner_.solve(own, kind);
+    const BeersStatus status = inner_.solve(own, kind);
     o.model_status_ = own.model_status_;
     return status;
   }
   bool mayAnswerDirectly() const override { return true; }
-  HighsStatus resolve(BeersSimplexResolveState& state,
+  BeersStatus resolve(BeersSimplexResolveState& state,
                       const BeersSimplexRequest& request) override {
     if (!state.direct_path_admissible)
-      return request.entry == BeersSimplexEntry::kRun ? state.highs.run()
-                                                      : state.highs.optimizeLp();
+      return request.entry == BeersSimplexEntry::kRun ? state.beers.run()
+                                                      : state.beers.optimizeLp();
     ++direct;
     state.answered_directly = true;
     if (!state.timer.running()) state.timer.start();
     // The skeleton's duties for a useful basis: solve the incumbent LP,
     // then the KKT check on the answer
-    HighsSolution solution = state.solution;
-    HighsBasis basis = state.basis;
+    BeersSolution solution = state.solution;
+    BeersBasis basis = state.basis;
     if (state.pending_parts & kBeersSimplexPartPrimal) {
       solution.col_value = held_solution_.col_value;
       solution.row_value = held_solution_.row_value;
@@ -567,11 +567,11 @@ class LazyBuiltin : public BeersSimplexSolver {
     state.info.simplex_iteration_count = 0;
     state.info.ipm_iteration_count = 0;
     state.info.crossover_iteration_count = 0;
-    HighsOptions& options = const_cast<HighsOptions&>(state.options);
-    HighsLpSolverObject own(state.lp, basis, solution, state.info, ekk_, inner_,
+    BeersOptions& options = const_cast<BeersOptions&>(state.options);
+    BeersLpSolverObject own(state.lp, basis, solution, state.info, ekk_, inner_,
                             state.callback, options, state.timer);
     own.setProfiling(&profiling_);
-    HighsStatus status = solveLp(own, "");
+    BeersStatus status = solveLp(own, "");
     state.model_status = own.model_status_;
     lpKktCheck(state.model_status, state.info, state.lp, solution, basis,
                options, "");
@@ -586,12 +586,12 @@ class LazyBuiltin : public BeersSimplexSolver {
     held_solution_ = std::move(solution);
     held_basis_ = std::move(basis);
     state.pending_parts = kBeersSimplexPartAll;
-    return status == HighsStatus::kError
+    return status == BeersStatus::kError
                ? status
-               : highsStatusFromHighsModelStatus(state.model_status);
+               : beersStatusFromBeersModelStatus(state.model_status);
   }
-  void exportParts(uint8_t parts, HighsSolution& solution,
-                   HighsBasis& basis) override {
+  void exportParts(uint8_t parts, BeersSolution& solution,
+                   BeersBasis& basis) override {
     ++exports;
     if (parts & kBeersSimplexPartPrimal) {
       solution.col_value = held_solution_.col_value;
@@ -612,26 +612,26 @@ class LazyBuiltin : public BeersSimplexSolver {
   bool pivotThresholdAfterSolve(double& t) const override {
     return inner_.pivotThresholdAfterSolve(t);
   }
-  void onAddCols(const HighsLp& lp, const HighsBasis& b,
-                 const HighsSparseMatrix& m) override { inner_.onAddCols(lp, b, m); }
-  void onAddRows(const HighsLp& lp, const HighsBasis& b,
-                 const HighsSparseMatrix& m) override { inner_.onAddRows(lp, b, m); }
-  void onDeleteCols(const HighsLp& lp, const HighsIndexCollection& c) override {
+  void onAddCols(const BeersLp& lp, const BeersBasis& b,
+                 const BeersSparseMatrix& m) override { inner_.onAddCols(lp, b, m); }
+  void onAddRows(const BeersLp& lp, const BeersBasis& b,
+                 const BeersSparseMatrix& m) override { inner_.onAddRows(lp, b, m); }
+  void onDeleteCols(const BeersLp& lp, const BeersIndexCollection& c) override {
     inner_.onDeleteCols(lp, c);
   }
-  void onDeleteRows(const HighsLp& lp, const HighsIndexCollection& c) override {
+  void onDeleteRows(const BeersLp& lp, const BeersIndexCollection& c) override {
     inner_.onDeleteRows(lp, c);
   }
-  void onChangeCosts(const HighsLp& lp, const HighsIndexCollection& c,
-                     const HighsInt* order) override {
+  void onChangeCosts(const BeersLp& lp, const BeersIndexCollection& c,
+                     const BeersInt* order) override {
     inner_.onChangeCosts(lp, c, order);
   }
   // A basis held back is this implementation's to keep current across
   // bound edits (the object leaves it pending): the object's nonbasic
   // status rule on the held statuses, which the built-in then reads.
-  void onChangeColBounds(const HighsLp& lp, const HighsBasis& b,
-                         const HighsIndexCollection& c,
-                         const HighsInt* order) override {
+  void onChangeColBounds(const BeersLp& lp, const BeersBasis& b,
+                         const BeersIndexCollection& c,
+                         const BeersInt* order) override {
     if (pending_ && (*pending_ & kBeersSimplexPartBasis)) {
       boundRule(lp, c, true, held_basis_);
       inner_.onChangeColBounds(lp, held_basis_, c, order);
@@ -639,9 +639,9 @@ class LazyBuiltin : public BeersSimplexSolver {
     }
     inner_.onChangeColBounds(lp, b, c, order);
   }
-  void onChangeRowBounds(const HighsLp& lp, const HighsBasis& b,
-                         const HighsIndexCollection& c,
-                         const HighsInt* order) override {
+  void onChangeRowBounds(const BeersLp& lp, const BeersBasis& b,
+                         const BeersIndexCollection& c,
+                         const BeersInt* order) override {
     if (pending_ && (*pending_ & kBeersSimplexPartBasis)) {
       boundRule(lp, c, false, held_basis_);
       inner_.onChangeRowBounds(lp, held_basis_, c, order);
@@ -652,80 +652,80 @@ class LazyBuiltin : public BeersSimplexSolver {
   void bind(const BeersSimplexObject& object) override {
     pending_ = &object.pending_parts;
   }
-  // Highs::setNonbasicStatusInterface on a basis of its own
-  static void boundRule(const HighsLp& lp, const HighsIndexCollection& c,
-                        bool cols, HighsBasis& basis) {
+  // Beers::setNonbasicStatusInterface on a basis of its own
+  static void boundRule(const BeersLp& lp, const BeersIndexCollection& c,
+                        bool cols, BeersBasis& basis) {
     if (!basis.valid) return;
     const std::vector<double>& lower = cols ? lp.col_lower_ : lp.row_lower_;
     const std::vector<double>& upper = cols ? lp.col_upper_ : lp.row_upper_;
-    std::vector<HighsBasisStatus>& status =
+    std::vector<BeersBasisStatus>& status =
         cols ? basis.col_status : basis.row_status;
-    const HighsInt dim = cols ? lp.num_col_ : lp.num_row_;
-    HighsInt from_k, to_k;
+    const BeersInt dim = cols ? lp.num_col_ : lp.num_row_;
+    BeersInt from_k, to_k;
     limits(c, from_k, to_k);
-    HighsInt set_from, set_to, ignore_from, ignore_to = -1, entry = 0;
-    for (HighsInt k = from_k; k <= to_k; k++) {
+    BeersInt set_from, set_to, ignore_from, ignore_to = -1, entry = 0;
+    for (BeersInt k = from_k; k <= to_k; k++) {
       updateOutInIndex(c, set_from, set_to, ignore_from, ignore_to, entry);
-      for (HighsInt i = set_from; i <= set_to; i++) {
-        if (status[i] == HighsBasisStatus::kBasic) continue;
+      for (BeersInt i = set_from; i <= set_to; i++) {
+        if (status[i] == BeersBasisStatus::kBasic) continue;
         const double lo = lower[i], up = upper[i];
-        HighsBasisStatus st = status[i];
+        BeersBasisStatus st = status[i];
         if (lo == up) {
-          if (st == HighsBasisStatus::kNonbasic) st = HighsBasisStatus::kLower;
-        } else if (!highs_isInfinity(-lo)) {
-          if (!highs_isInfinity(up)) {
-            if (st == HighsBasisStatus::kNonbasic)
-              st = std::fabs(lo) < std::fabs(up) ? HighsBasisStatus::kLower
-                                                 : HighsBasisStatus::kUpper;
+          if (st == BeersBasisStatus::kNonbasic) st = BeersBasisStatus::kLower;
+        } else if (!beers_isInfinity(-lo)) {
+          if (!beers_isInfinity(up)) {
+            if (st == BeersBasisStatus::kNonbasic)
+              st = std::fabs(lo) < std::fabs(up) ? BeersBasisStatus::kLower
+                                                 : BeersBasisStatus::kUpper;
           } else {
-            st = HighsBasisStatus::kLower;
+            st = BeersBasisStatus::kLower;
           }
-        } else if (!highs_isInfinity(up)) {
-          st = HighsBasisStatus::kUpper;
+        } else if (!beers_isInfinity(up)) {
+          st = BeersBasisStatus::kUpper;
         } else {
-          st = HighsBasisStatus::kZero;
+          st = BeersBasisStatus::kZero;
         }
         status[i] = st;
       }
       if (ignore_to >= dim - 1) break;
     }
   }
-  void onChangeCoefficient(const HighsLp& lp, HighsInt r, HighsInt c,
+  void onChangeCoefficient(const BeersLp& lp, BeersInt r, BeersInt c,
                            double v) override {
     inner_.onChangeCoefficient(lp, r, c, v);
   }
-  void onScaleCol(const HighsLp& lp, HighsInt c, double v) override {
+  void onScaleCol(const BeersLp& lp, BeersInt c, double v) override {
     inner_.onScaleCol(lp, c, v);
   }
-  void onScaleRow(const HighsLp& lp, HighsInt r, double v) override {
+  void onScaleRow(const BeersLp& lp, BeersInt r, double v) override {
     inner_.onScaleRow(lp, r, v);
   }
   void onNewBasis() override { inner_.onNewBasis(); }
   void onLpRewritten() override { inner_.onLpRewritten(); }
-  HighsStatus formBasisAndFactor(HighsLpSolverObject& o, bool only) override {
-    HighsLpSolverObject own = rebind(o);
+  BeersStatus formBasisAndFactor(BeersLpSolverObject& o, bool only) override {
+    BeersLpSolverObject own = rebind(o);
     return inner_.formBasisAndFactor(own, only);
   }
   bool hasInvert() const override { return inner_.hasInvert(); }
-  const HighsInt* basicIndex() const override { return inner_.basicIndex(); }
-  bool isNonbasic(HighsInt v) const override { return inner_.isNonbasic(v); }
-  void basisSolve(const HighsLp& lp, HVector& v, bool t) override {
+  const BeersInt* basicIndex() const override { return inner_.basicIndex(); }
+  bool isNonbasic(BeersInt v) const override { return inner_.isNonbasic(v); }
+  void basisSolve(const BeersLp& lp, HVector& v, bool t) override {
     inner_.basisSolve(lp, v, t);
   }
-  void basisInverseRow(const HighsLp& lp, HighsInt r, double v,
+  void basisInverseRow(const BeersLp& lp, BeersInt r, double v,
                        HVector& e) override { inner_.basisInverseRow(lp, r, v, e); }
-  void dualRaySparse(const HighsLp& lp, HVector& e) override {
+  void dualRaySparse(const BeersLp& lp, HVector& e) override {
     inner_.dualRaySparse(lp, e);
   }
-  double basisCondition(const HighsLp& lp, bool e, bool r) const override {
+  double basisCondition(const BeersLp& lp, bool e, bool r) const override {
     return inner_.basisCondition(lp, e, r);
   }
-  HighsRayRecord& dualRayRecord() override { return inner_.dualRayRecord(); }
-  HighsRayRecord& primalRayRecord() override { return inner_.primalRayRecord(); }
+  BeersRayRecord& dualRayRecord() override { return inner_.dualRayRecord(); }
+  BeersRayRecord& primalRayRecord() override { return inner_.primalRayRecord(); }
   void clearRayRecords() override { inner_.clearRayRecords(); }
   bool hasIterateToGet() const override { return inner_.hasIterateToGet(); }
   void putIterate() override { inner_.putIterate(); }
-  HighsStatus getIterate(HighsLp& lp, HighsBasis& b) override {
+  BeersStatus getIterate(BeersLp& lp, BeersBasis& b) override {
     return inner_.getIterate(lp, b);
   }
   const double* dualEdgeWeights() const override { return inner_.dualEdgeWeights(); }
@@ -736,29 +736,29 @@ class LazyBuiltin : public BeersSimplexSolver {
     return inner_.cumulativeBuildSyntheticTick();
   }
   double cumulativeScanWork() const override { return inner_.cumulativeScanWork(); }
-  const HighsSimplexStats& stats() const override { return inner_.stats(); }
+  const BeersSimplexStats& stats() const override { return inner_.stats(); }
   void reportStats(FILE* f) const override { inner_.reportStats(f); }
-  bool retainedDataOk(const HighsLp& lp) const override {
+  bool retainedDataOk(const BeersLp& lp) const override {
     return inner_.retainedDataOk(lp);
   }
-  bool factorRowCompatible(HighsInt r) const override {
+  bool factorRowCompatible(BeersInt r) const override {
     return inner_.factorRowCompatible(r);
   }
   int64_t direct = 0, exports = 0;
 
  private:
-  HighsLpSolverObject rebind(HighsLpSolverObject& o) {
-    HighsLpSolverObject own(o.lp_, o.basis_, o.solution_, o.highs_info_, ekk_,
+  BeersLpSolverObject rebind(BeersLpSolverObject& o) {
+    BeersLpSolverObject own(o.lp_, o.basis_, o.solution_, o.beers_info_, ekk_,
                             inner_, o.callback_, o.options_, o.timer_);
     own.profiling_ = o.profiling_ ? o.profiling_ : &profiling_;
     own.ipm_basis_cleanup_ = o.ipm_basis_cleanup_;
     return own;
   }
   HEkk ekk_;
-  HighsSimplex inner_{ekk_};
-  HighsProfiling profiling_;
-  HighsSolution held_solution_;
-  HighsBasis held_basis_;
+  BuiltinSimplex inner_{ekk_};
+  BeersProfiling profiling_;
+  BeersSolution held_solution_;
+  BeersBasis held_basis_;
   const uint8_t* pending_ = nullptr;
 };
 
@@ -773,18 +773,18 @@ struct LazyBuiltinFactory {
 
 void runLazyAgainstBuiltin(const std::string& model) {
   INFO("model " << model);
-  Highs reference;
+  Beers reference;
   select(reference, "highs");
-  std::unique_ptr<Highs> lazy_owner;
+  std::unique_ptr<Beers> lazy_owner;
   {
     LazyBuiltinFactory factory;
-    lazy_owner.reset(new Highs);
+    lazy_owner.reset(new Beers);
     select(*lazy_owner, "beers-lp");
   }
-  Highs& lazy = *lazy_owner;
+  Beers& lazy = *lazy_owner;
   LazyBuiltin& fake = const_cast<LazyBuiltin&>(
       dynamic_cast<const LazyBuiltin&>(lazy.simplexSolver()));
-  auto both = [&](const std::function<void(Highs&)>& call) {
+  auto both = [&](const std::function<void(Beers&)>& call) {
     call(reference);
     call(lazy);
   };
@@ -807,65 +807,65 @@ void runLazyAgainstBuiltin(const std::string& model) {
     REQUIRE(lazy.cumulativeSyntheticTick() ==
             reference.cumulativeSyntheticTick());
   };
-  both([&](Highs& h) {
+  both([&](Beers& h) {
     h.setOptionValue("presolve", "off");
-    REQUIRE(h.readModel(instance(model)) != HighsStatus::kError);
+    REQUIRE(h.readModel(instance(model)) != BeersStatus::kError);
   });
   solve("cold");
   check("cold");
-  const HighsInt n = reference.getLp().num_col_;
+  const BeersInt n = reference.getLp().num_col_;
   int direct_answers = 0;
   for (int k = 1; k <= 3; ++k) {
     double lo, up;
-    tightenFrom(reference, HighsInt((37 * k) % n), lo, up);
-    both([&](Highs& h) { h.changeColBounds(HighsInt((37 * k) % n), lo, up); });
+    tightenFrom(reference, BeersInt((37 * k) % n), lo, up);
+    both([&](Beers& h) { h.changeColBounds(BeersInt((37 * k) % n), lo, up); });
     direct_answers += solve("bound " + std::to_string(k));
   }
   check("bounds");
-  both([&](Highs& h) { h.changeColCost(0, h.getLp().col_cost_[0] + 1.0); });
+  both([&](Beers& h) { h.changeColCost(0, h.getLp().col_cost_[0] + 1.0); });
   check("cost edit after a pending answer");
   direct_answers += solve("cost");
-  const HighsBasis saved = reference.getBasis();
+  const BeersBasis saved = reference.getBasis();
   direct_answers += solve("before set basis");
-  both([&](Highs& h) { REQUIRE(h.setBasis(saved) == HighsStatus::kOk); });
+  both([&](Beers& h) { REQUIRE(h.setBasis(saved) == BeersStatus::kOk); });
   check("set basis after a pending answer");
   solve("after set basis");
   direct_answers += solve("before set solution");
   {
-    HighsSolution primal;
+    BeersSolution primal;
     primal.col_value = reference.getSolution().col_value;
     primal.value_valid = true;
-    both([&](Highs& h) { h.setSolution(primal); });
+    both([&](Beers& h) { h.setSolution(primal); });
   }
   check("set solution after a pending answer");
   solve("after set solution");
   direct_answers += solve("before add row");
   {
-    const HighsInt len = n < 5 ? n : 5;
-    std::vector<HighsInt> index(len);
+    const BeersInt len = n < 5 ? n : 5;
+    std::vector<BeersInt> index(len);
     std::vector<double> value(len, 1.0);
     double activity = 0;
-    for (HighsInt c = 0; c < len; ++c) {
+    for (BeersInt c = 0; c < len; ++c) {
       index[c] = c;
       activity += reference.getSolution().col_value[c];
     }
     const double upper = activity - 1e-3 * std::fabs(activity) - 1e-3;
-    both([&](Highs& h) {
-      h.addRow(-kHighsInf, upper, len, index.data(), value.data());
+    both([&](Beers& h) {
+      h.addRow(-kBeersInf, upper, len, index.data(), value.data());
     });
   }
   check("add row after a pending answer");
   solve("after add row");
   direct_answers += solve("before delete column");
-  both([&](Highs& h) {
-    const HighsInt last = h.getLp().num_col_ - 1;
+  both([&](Beers& h) {
+    const BeersInt last = h.getLp().num_col_ - 1;
     h.deleteCols(last, last);
   });
   check("delete column after a pending answer");
   solve("after delete column");
   direct_answers += solve("before run with presolve");
   // The skeleton entry exports on entry, every path of it
-  both([&](Highs& h) {
+  both([&](Beers& h) {
     h.setOptionValue("presolve", "on");
     h.clearSolver();
   });
@@ -888,10 +888,10 @@ TEST_CASE("beers-simplex-lazy-contract-builtin", "[beers_simplex]") {
 
 namespace {
 
-void requireSameOutcome(const Highs& a, const Highs& b, const std::string& what) {
+void requireSameOutcome(const Beers& a, const Beers& b, const std::string& what) {
   INFO(what);
   REQUIRE(a.getModelStatus() == b.getModelStatus());
-  if (a.getModelStatus() == HighsModelStatus::kOptimal)
+  if (a.getModelStatus() == BeersModelStatus::kOptimal)
     REQUIRE(relativelyEqual(a.getInfo().objective_function_value,
                             b.getInfo().objective_function_value, 1e-6));
 }
@@ -903,18 +903,18 @@ void requireSameOutcome(const Highs& a, const Highs& b, const std::string& what)
 TEST_CASE("beers-simplex-user-scaling", "[beers_simplex]") {
   for (const char* model : {"adlittle", "flugpl"}) {
     INFO("model " << model);
-    Highs builtin, engine;
+    Beers builtin, engine;
     select(builtin, "highs");
     select(engine, "beers-lp");
-    for (Highs* h : {&builtin, &engine}) {
+    for (Beers* h : {&builtin, &engine}) {
       h->setOptionValue("presolve", "off");
       h->setOptionValue("solve_relaxation", true);
-      REQUIRE(h->readModel(instance(model)) != HighsStatus::kError);
+      REQUIRE(h->readModel(instance(model)) != BeersStatus::kError);
     }
-    const std::vector<std::pair<HighsInt, HighsInt>> scales = {
+    const std::vector<std::pair<BeersInt, BeersInt>> scales = {
         {0, 0}, {1, 0}, {1, -2}, {0, 3}, {0, 0}};
     for (const auto& sc : scales) {
-      for (Highs* h : {&builtin, &engine}) {
+      for (Beers* h : {&builtin, &engine}) {
         h->setOptionValue("user_bound_scale", sc.first);
         h->setOptionValue("user_objective_scale", sc.second);
         h->run();
@@ -931,24 +931,24 @@ TEST_CASE("beers-simplex-user-scaling", "[beers_simplex]") {
 TEST_CASE("beers-simplex-ray-is-no-basis-row", "[beers_simplex]") {
   for (const char* model : {"galenet", "box1", "forest6"}) {
     INFO("model " << model);
-    Highs h;
+    Beers h;
     select(h, "beers-lp");
     h.setOptionValue("presolve", "off");
-    REQUIRE(h.readModel(instance(model)) != HighsStatus::kError);
+    REQUIRE(h.readModel(instance(model)) != BeersStatus::kError);
     h.run();
-    REQUIRE(h.getModelStatus() == HighsModelStatus::kInfeasible);
+    REQUIRE(h.getModelStatus() == BeersModelStatus::kInfeasible);
     bool has_ray = false;
     std::vector<double> ray(h.getLp().num_row_);
     h.getDualRay(has_ray, ray.data());
     REQUIRE(has_ray);
-    const HighsInt m = h.getLp().num_row_;
-    for (HighsInt row : {HighsInt(0), HighsInt(m / 2)}) {
+    const BeersInt m = h.getLp().num_row_;
+    for (BeersInt row : {BeersInt(0), BeersInt(m / 2)}) {
       HVector sparse;
       sparse.setup(m);
-      REQUIRE(h.getBasisInverseRowSparse(row, sparse) == HighsStatus::kOk);
+      REQUIRE(h.getBasisInverseRowSparse(row, sparse) == BeersStatus::kOk);
       std::vector<double> dense(m);
-      REQUIRE(h.getBasisInverseRow(row, dense.data()) == HighsStatus::kOk);
-      for (HighsInt i = 0; i < m; ++i)
+      REQUIRE(h.getBasisInverseRow(row, dense.data()) == BeersStatus::kOk);
+      for (BeersInt i = 0; i < m; ++i)
         REQUIRE(std::fabs(sparse.array[i] - dense[i]) <=
                 1e-9 * (1 + std::fabs(dense[i])));
     }
@@ -960,14 +960,14 @@ TEST_CASE("beers-simplex-ray-is-no-basis-row", "[beers_simplex]") {
 // presolve off and on; the engine's own test has the mechanism
 // (TestBeersLpDualSimplex, testScaledNearDependentFeasible)
 TEST_CASE("beers-simplex-scaled-near-dependent-feasible", "[beers_simplex]") {
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 4;
   lp.num_row_ = 5;
   lp.col_cost_ = {0, 0, 0, 0};
-  lp.col_lower_ = {0, 0, 0, -kHighsInf};
-  lp.col_upper_ = {kHighsInf, kHighsInf, kHighsInf, kHighsInf};
-  lp.row_lower_ = {-kHighsInf, -kHighsInf, -kHighsInf, -kHighsInf,
-                   -kHighsInf};
+  lp.col_lower_ = {0, 0, 0, -kBeersInf};
+  lp.col_upper_ = {kBeersInf, kBeersInf, kBeersInf, kBeersInf};
+  lp.row_lower_ = {-kBeersInf, -kBeersInf, -kBeersInf, -kBeersInf,
+                   -kBeersInf};
   lp.row_upper_ = {0, 0, 0, 0, -1};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_ = {0, 4, 8, 11, 14};
@@ -976,13 +976,13 @@ TEST_CASE("beers-simplex-scaled-near-dependent-feasible", "[beers_simplex]") {
                          1, 1, 1, -2, 1e7, -1e7, 1};
   for (const char* presolve : {"off", "on"}) {
     INFO("presolve " << presolve);
-    Highs h;
+    Beers h;
     select(h, "beers-lp");
     h.setOptionValue("solver", "simplex");
     h.setOptionValue("presolve", presolve);
-    REQUIRE(h.passModel(lp) == HighsStatus::kOk);
+    REQUIRE(h.passModel(lp) == BeersStatus::kOk);
     h.run();
-    REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+    REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
     REQUIRE(h.getInfo().num_primal_infeasibilities == 0);
     REQUIRE(h.getSolution().col_value[1] >= 1e5);
   }
@@ -991,29 +991,29 @@ TEST_CASE("beers-simplex-scaled-near-dependent-feasible", "[beers_simplex]") {
 // A ray describes the answer it came with: after an infeasible answer, a
 // reload (tolerance change) and an optimal answer there is no ray
 TEST_CASE("beers-simplex-no-stale-ray", "[beers_simplex]") {
-  Highs h;
+  Beers h;
   select(h, "beers-lp");
   h.setOptionValue("presolve", "off");
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 1;
   lp.num_row_ = 1;
   lp.col_cost_ = {1};
   lp.col_lower_ = {0};
   lp.col_upper_ = {1};
   lp.row_lower_ = {1 + 1e-6};
-  lp.row_upper_ = {kHighsInf};
+  lp.row_upper_ = {kBeersInf};
   lp.a_matrix_.start_ = {0, 1};
   lp.a_matrix_.index_ = {0};
   lp.a_matrix_.value_ = {1};
-  REQUIRE(h.passModel(lp) == HighsStatus::kOk);
+  REQUIRE(h.passModel(lp) == BeersStatus::kOk);
   h.run();
-  REQUIRE(h.getModelStatus() == HighsModelStatus::kInfeasible);
+  REQUIRE(h.getModelStatus() == BeersModelStatus::kInfeasible);
   bool has_ray = false;
   h.getDualRay(has_ray);
   REQUIRE(has_ray);
   h.setOptionValue("primal_feasibility_tolerance", 1e-5);
   h.run();
-  REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+  REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
   h.getDualRay(has_ray);
   REQUIRE(!has_ray);
 }
@@ -1023,103 +1023,103 @@ TEST_CASE("beers-simplex-no-stale-ray", "[beers_simplex]") {
 TEST_CASE("beers-simplex-unregistered-engine", "[beers_simplex]") {
   const BeersSimplexFactory saved = beersSimplexFactory();
   setBeersSimplexFactory(nullptr);
-  Highs h;
+  Beers h;
   select(h, "beers-lp");
-  REQUIRE(h.readModel(instance("adlittle")) != HighsStatus::kError);
-  const HighsStatus status = h.run();
+  REQUIRE(h.readModel(instance("adlittle")) != BeersStatus::kError);
+  const BeersStatus status = h.run();
   setBeersSimplexFactory(saved);
-  REQUIRE(status == HighsStatus::kError);
-  REQUIRE(h.getModelStatus() != HighsModelStatus::kOptimal);
-  REQUIRE(h.run() == HighsStatus::kOk);
-  REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+  REQUIRE(status == BeersStatus::kError);
+  REQUIRE(h.getModelStatus() != BeersModelStatus::kOptimal);
+  REQUIRE(h.run() == BeersStatus::kOk);
+  REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
   REQUIRE(dynamic_cast<const BeersSimplex*>(&h.simplexSolver()) != nullptr);
 }
 
 // A user callback that changes the selector during a solve: the running
 // simplex solver stays until the solve ends, the next solve switches
 TEST_CASE("beers-simplex-switch-from-callback", "[beers_simplex]") {
-  Highs h;
+  Beers h;
   select(h, "beers-lp");
   h.setOptionValue("presolve", "off");
-  REQUIRE(h.readModel(instance("etamacro")) != HighsStatus::kError);
+  REQUIRE(h.readModel(instance("etamacro")) != BeersStatus::kError);
   h.setCallback(
-      [](int callback_type, const std::string&, const HighsCallbackOutput*,
-         HighsCallbackInput*, void* user_data) {
+      [](int callback_type, const std::string&, const BeersCallbackOutput*,
+         BeersCallbackInput*, void* user_data) {
         if (callback_type == kCallbackSimplexInterrupt)
-          static_cast<Highs*>(user_data)->setOptionValue(
+          static_cast<Beers*>(user_data)->setOptionValue(
               "bilevel_simplex_solver", "highs");
       },
       &h);
   h.startCallback(kCallbackSimplexInterrupt);
   h.run();
-  REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+  REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
   h.stopCallback(kCallbackSimplexInterrupt);
   h.clearSolver();
   h.run();
-  REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
-  REQUIRE(dynamic_cast<const HighsSimplex*>(&h.simplexSolver()) != nullptr);
+  REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
+  REQUIRE(dynamic_cast<const BuiltinSimplex*>(&h.simplexSolver()) != nullptr);
 }
 
 // The factor of a presolved LP is never the incumbent LP's
 TEST_CASE("beers-simplex-no-foreign-factor", "[beers_simplex]") {
-  Highs reader;
+  Beers reader;
   reader.setOptionValue("output_flag", false);
-  REQUIRE(reader.readModel(instance("adlittle")) != HighsStatus::kError);
-  HighsLp lp = reader.getLp();
-  HighsBasis basis;
-  HighsSolution solution;
-  HighsInfo info;
+  REQUIRE(reader.readModel(instance("adlittle")) != BeersStatus::kError);
+  BeersLp lp = reader.getLp();
+  BeersBasis basis;
+  BeersSolution solution;
+  BeersInfo info;
   HEkk ekk;
   BeersSimplex engine;
-  HighsCallback callback(nullptr);
-  HighsOptions options;
+  BeersCallback callback(nullptr);
+  BeersOptions options;
   options.output_flag = false;
-  HighsTimer timer;
-  HighsLpSolverObject o(lp, basis, solution, info, ekk, engine, callback,
+  BeersTimer timer;
+  BeersLpSolverObject o(lp, basis, solution, info, ekk, engine, callback,
                         options, timer);
-  REQUIRE(engine.solve(o, BeersSimplexSolveKind::kReduced) == HighsStatus::kOk);
-  REQUIRE(o.model_status_ == HighsModelStatus::kOptimal);
+  REQUIRE(engine.solve(o, BeersSimplexSolveKind::kReduced) == BeersStatus::kOk);
+  REQUIRE(o.model_status_ == BeersModelStatus::kOptimal);
   REQUIRE(!engine.hasInvert());
   REQUIRE(engine.basicIndex() == nullptr);
 }
 
 // A basis install for the object is booked on the build clock
 TEST_CASE("beers-simplex-install-booked", "[beers_simplex]") {
-  Highs h;
+  Beers h;
   select(h, "beers-lp");
   h.setOptionValue("presolve", "off");
-  REQUIRE(h.readModel(instance("adlittle")) != HighsStatus::kError);
+  REQUIRE(h.readModel(instance("adlittle")) != BeersStatus::kError);
   h.run();
   const double build0 = h.cumulativeBuildSyntheticTick();
-  HighsBasis alien = h.getBasis();
+  BeersBasis alien = h.getBasis();
   alien.alien = true;
   alien.valid = false;
-  for (auto& s : alien.col_status) s = HighsBasisStatus::kLower;
-  for (auto& s : alien.row_status) s = HighsBasisStatus::kBasic;
-  REQUIRE(h.setBasis(alien) == HighsStatus::kOk);
+  for (auto& s : alien.col_status) s = BeersBasisStatus::kLower;
+  for (auto& s : alien.row_status) s = BeersBasisStatus::kBasic;
+  REQUIRE(h.setBasis(alien) == BeersStatus::kOk);
   REQUIRE(h.cumulativeBuildSyntheticTick() > build0);
 }
 
 // Added rows are appended to the engine's copy: no reload, and the answer
 // agrees with the built-in
 TEST_CASE("beers-simplex-add-rows-in-place", "[beers_simplex]") {
-  Highs builtin, engine;
+  Beers builtin, engine;
   select(builtin, "highs");
   select(engine, "beers-lp");
-  for (Highs* h : {&builtin, &engine}) {
+  for (Beers* h : {&builtin, &engine}) {
     h->setOptionValue("presolve", "off");
-    REQUIRE(h->readModel(instance("etamacro")) != HighsStatus::kError);
+    REQUIRE(h->readModel(instance("etamacro")) != BeersStatus::kError);
     h->run();
   }
   const int64_t loads = engineOf(engine).counts().loads;
-  const HighsInt n = engine.getLp().num_col_;
+  const BeersInt n = engine.getLp().num_col_;
   for (int k = 0; k < 3; ++k) {
-    std::vector<HighsInt> index = {HighsInt(k), HighsInt(k + 5), HighsInt(k + 9)};
+    std::vector<BeersInt> index = {BeersInt(k), BeersInt(k + 5), BeersInt(k + 9)};
     std::vector<double> value = {1.0, 1.0, 1.0};
     double activity = 0;
-    for (HighsInt c : index) activity += builtin.getSolution().col_value[c];
-    for (Highs* h : {&builtin, &engine}) {
-      h->addRow(-kHighsInf, activity - 0.1 * std::fabs(activity) - 0.1, 3,
+    for (BeersInt c : index) activity += builtin.getSolution().col_value[c];
+    for (Beers* h : {&builtin, &engine}) {
+      h->addRow(-kBeersInf, activity - 0.1 * std::fabs(activity) - 0.1, 3,
                 index.data(), value.data());
       BeersSimplexRequest request;
       h->resolve(request);
@@ -1134,41 +1134,41 @@ TEST_CASE("beers-simplex-add-rows-in-place", "[beers_simplex]") {
 TEST_CASE("beers-simplex-maximisation-signs", "[beers_simplex]") {
   for (const char* model : {"afiro", "adlittle", "box1", "ex72a", "forest6"}) {
     INFO("model " << model);
-    Highs builtin, engine;
+    Beers builtin, engine;
     select(builtin, "highs");
     select(engine, "beers-lp");
-    for (Highs* h : {&builtin, &engine}) {
+    for (Beers* h : {&builtin, &engine}) {
       h->setOptionValue("presolve", "off");
-      REQUIRE(h->readModel(instance(model)) != HighsStatus::kError);
-      HighsLp lp = h->getLp();
+      REQUIRE(h->readModel(instance(model)) != BeersStatus::kError);
+      BeersLp lp = h->getLp();
       for (double& c : lp.col_cost_) c = -c;
       lp.sense_ = ObjSense::kMaximize;
-      REQUIRE(h->passModel(lp) == HighsStatus::kOk);
+      REQUIRE(h->passModel(lp) == BeersStatus::kOk);
       h->run();
     }
     requireSameOutcome(engine, builtin, "maximised");
-    if (engine.getModelStatus() == HighsModelStatus::kOptimal) {
+    if (engine.getModelStatus() == BeersModelStatus::kOptimal) {
       // The duals satisfy the object's sign convention for a maximisation
       REQUIRE(engine.getInfo().num_dual_infeasibilities == 0);
       REQUIRE(builtin.getInfo().num_dual_infeasibilities == 0);
       // and give the same dual objective: sum of row duals times the
       // active row bound plus reduced costs times the active column bound
-      const HighsLp& lp = engine.getLp();
-      auto dual_objective = [&](const Highs& h) {
-        const HighsSolution& s = h.getSolution();
+      const BeersLp& lp = engine.getLp();
+      auto dual_objective = [&](const Beers& h) {
+        const BeersSolution& s = h.getSolution();
         double d = lp.offset_;
-        for (HighsInt i = 0; i < lp.num_row_; ++i)
+        for (BeersInt i = 0; i < lp.num_row_; ++i)
           d += s.row_dual[i] * s.row_value[i];
-        for (HighsInt j = 0; j < lp.num_col_; ++j)
+        for (BeersInt j = 0; j < lp.num_col_; ++j)
           d += s.col_dual[j] * s.col_value[j];
         return d;
       };
       REQUIRE(relativelyEqual(dual_objective(engine), dual_objective(builtin),
                               1e-6));
     }
-    if (engine.getModelStatus() == HighsModelStatus::kInfeasible) {
+    if (engine.getModelStatus() == BeersModelStatus::kInfeasible) {
       bool has_b = false, has_e = false;
-      const HighsInt m = engine.getLp().num_row_;
+      const BeersInt m = engine.getLp().num_row_;
       std::vector<double> rb(m), re(m);
       builtin.getDualRay(has_b, rb.data());
       engine.getDualRay(has_e, re.data());
@@ -1177,7 +1177,7 @@ TEST_CASE("beers-simplex-maximisation-signs", "[beers_simplex]") {
         // Same direction (a Farkas ray of these LPs is unique up to scale
         // on the rows both use): the sign convention is the built-in's
         double nb = 0, ne = 0, dot = 0;
-        for (HighsInt i = 0; i < m; ++i) {
+        for (BeersInt i = 0; i < m; ++i) {
           nb += rb[i] * rb[i];
           ne += re[i] * re[i];
           dot += rb[i] * re[i];

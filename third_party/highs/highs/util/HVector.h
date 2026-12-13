@@ -12,10 +12,10 @@
 #define UTIL_HVECTOR_H_
 
 #include "util/HVectorBase.h"
-#include "util/HighsCDouble.h"
+#include "util/BeersCDouble.h"
 
 using HVector = HVectorBase<double>;
-using HVectorQuad = HVectorBase<HighsCDouble>;
+using HVectorQuad = HVectorBase<BeersCDouble>;
 using HVector_ptr = HVector*;
 using HVectorQuad_ptr = HVectorQuad*;
 

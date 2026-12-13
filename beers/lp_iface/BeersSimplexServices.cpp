@@ -6,25 +6,25 @@
 #include <cstdint>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/lp/DualSimplex.h"
 #include "beers/lp_iface/BeersLpRoutes.h"
 #include "beers/lp_iface/BeersSimplex.h"
-#include "lp_data/HighsLpSolverObject.h"
+#include "lp_data/BeersLpSolverObject.h"
 
-double BeersSimplex::routesBasisCondition(const HighsLp& lp) const {
-  const HighsInt num_col = lp.num_col_, num_row = lp.num_row_;
+double BeersSimplex::routesBasisCondition(const BeersLp& lp) const {
+  const BeersInt num_col = lp.num_col_, num_row = lp.num_row_;
   if (num_row == 0) return 1;
   const LpIndex* head = routes_->basicHeader();
-  if (!head) return kHighsInf;
+  if (!head) return kBeersInf;
   // ||B||_1 of the object's basis matrix (logical columns +e_i)
   double norm_b = 0;
-  for (HighsInt r = 0; r < num_row; ++r) {
-    const HighsInt v = HighsInt(head[r]);
+  for (BeersInt r = 0; r < num_row; ++r) {
+    const BeersInt v = BeersInt(head[r]);
     double c_norm = 1;
     if (v < num_col) {
       c_norm = 0;
-      for (HighsInt e = lp.a_matrix_.start_[v]; e < lp.a_matrix_.start_[v + 1];
+      for (BeersInt e = lp.a_matrix_.start_[v]; e < lp.a_matrix_.start_[v + 1];
            ++e)
         c_norm += std::fabs(lp.a_matrix_.value_[size_t(e)]);
     }
@@ -33,11 +33,11 @@ double BeersSimplex::routesBasisCondition(const HighsLp& lp) const {
   // ||B^-1||_1: the largest column sum, accumulated over the rows
   const size_t m = size_t(num_row);
   std::vector<double> row(m), column_sum(m, 0.0);
-  for (HighsInt r = 0; r < num_row; ++r) {
+  for (BeersInt r = 0; r < num_row; ++r) {
     LpReturn status = LpReturn::kOk;
     if (!routes_->basisInverseRowDense(LpIndex(r), row.data(), status) ||
         status != LpReturn::kOk)
-      return kHighsInf;
+      return kBeersInf;
     for (size_t i = 0; i < m; ++i) column_sum[i] += std::fabs(row[i]);
   }
   return norm_b * *std::max_element(column_sum.begin(), column_sum.end());
@@ -76,20 +76,20 @@ void BeersSimplex::noteSolveStats() {
   const bool built = now.builds != stats_seen_.builds || !stats_.valid;
   stats_seen_ = now;
   stats_.valid = true;
-  stats_.iteration_count = HighsInt(now.iterations - stats_base_.iterations);
-  stats_.num_invert = HighsInt(now.builds - stats_base_.builds);
-  stats_.last_invert_num_el = HighsInt(ds_->factor().lastRefactorFill());
+  stats_.iteration_count = BeersInt(now.iterations - stats_base_.iterations);
+  stats_.num_invert = BeersInt(now.builds - stats_base_.builds);
+  stats_.last_invert_num_el = BeersInt(ds_->factor().lastRefactorFill());
   if (!built) return;
   double entries = 0;
   if (loaded_lp_ && loaded_lp_->a_matrix_.isColwise()) {
-    const HighsLp& lp = *loaded_lp_;
+    const BeersLp& lp = *loaded_lp_;
     for (const int32_t v : ds_->basicHeader())
       entries += v < int32_t(lp.num_col_)
                      ? double(lp.a_matrix_.start_[size_t(v) + 1] -
                               lp.a_matrix_.start_[size_t(v)])
                      : 1.0;
   }
-  stats_.last_factored_basis_num_el = HighsInt(entries);
+  stats_.last_factored_basis_num_el = BeersInt(entries);
 }
 
 // The dual steepest-edge weights of the factor the other services serve

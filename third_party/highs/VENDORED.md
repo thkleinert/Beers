@@ -10,7 +10,7 @@ points to.  Beers LP (`beers/lp/`), Beers' own dual simplex, solves every
 simplex LP by default; the built-in HiGHS simplex is the alternative
 `bilevel_simplex_solver=highs`, which the literature preset selects.  The
 repository has no PDLP, no QP solver and no `highs` executable, and
-`Highs::run` refuses a model with a quadratic objective.
+`Beers::run` refuses a model with a quadratic objective.
 
 This file is the one record of the fork's relation to upstream: its base, where
 upstream's files live, which of the fork's changes are bilevel-specific, and
@@ -47,10 +47,10 @@ solver sources), `check/` (upstream's unit tests and test instances), `extern/`
 the one library together with `beers/`.
 
 The upstream files the fork changed most are Beers code under `beers/forked/`,
-with their HiGHS names, next to the simplex interface of the solver object
-(`beers/forked/lp_data/HighsSimplex.{h,cpp}` and `BeersSimplexSolver.{h,cpp}`)
+next to the simplex interface of the solver object
+(`beers/forked/lp_data/BeersSimplex.{h,cpp}` and `BeersSimplexSolver.{h,cpp}`)
 and the cut helpers that vendored, forked and Beers files include
-(`beers/forked/mip/HighsCutSafety.{h,cpp}` and `HighsCutSense.h`).
+(`beers/forked/mip/BeersCutSafety.{h,cpp}` and `BeersCutSense.h`).
 
 | Where the explanations live | |
 |---|---|
@@ -59,13 +59,13 @@ and the cut helpers that vendored, forked and Beers files include
 | Module map, conventions, and the documentation index | [`beers/README.md`](../../beers/README.md) |
 | The in-tree LP solver against pristine 1.15.1 | [`beers/docs/untuned_lp_side.md`](../../beers/docs/untuned_lp_side.md) |
 | Other changes below the MIP layer, which affect *every* model | [`beers/docs/lp_groundwork.md`](../../beers/docs/lp_groundwork.md) |
-| How bilevel structure reaches the solver | `beers/forked/lp_data/HighsLp.h`: `BilevelAnnotations` |
+| How bilevel structure reaches the solver | `beers/forked/lp_data/BeersLp.h`: `BilevelAnnotations` |
 
 ## What is bilevel-specific, and what is not
 
 Useful for reviewers, and for deciding what could go upstream.
 
-**Bilevel-gated**, inert unless `HighsLp::bilevel_` is non-empty: everything
+**Bilevel-gated**, inert unless `BeersLp::bilevel_` is non-empty: everything
 the `beers/` tree implements apart from Beers LP, the complementarity cut
 separators, lambda-cleanup, complementarity propagation and branching, the
 complementarity presolve routines, and the pair remapping.  They do not act on
@@ -79,13 +79,13 @@ can break the build of every such program, upstream's unit tests included.
 
 | Change | Notes |
 |---|---|
-| Beers LP (`beers/lp/`, `beers/lp_iface/`) | The simplex solver of every `Highs` object under the default `bilevel_simplex_solver=beers-lp`; upstream's unit tests select the built-in simplex (`check/TestMain.cpp`) |
+| Beers LP (`beers/lp/`, `beers/lp_iface/`) | The simplex solver of every `Beers` object under the default `bilevel_simplex_solver=beers-lp`; upstream's unit tests select the built-in simplex (`check/TestMain.cpp`) |
 | Free-format MPS reader speedups | Pure win, no behaviour change |
 | `-fno-semantic-interposition` (`beers/CMakeLists.txt`) | Bit-identical results, about 2 % of total time on the 434-instance set |
 | LP solver: work counters, three correctness fixes, the NLA debug-level gate | Listed in `untuned_lp_side.md`; checked against pristine 1.15.1 by the LP agreement tests |
-| `HighsCutPool` deferred retraction | Fixes a real cut-lifetime bug |
-| `HighsCutSense` | Fixes a class of silent wrong-answer bugs |
-| `HighsDebugSol` / `HighsImplications` hardening | Catches unsound global facts |
+| `BeersCutPool` deferred retraction | Fixes a real cut-lifetime bug |
+| `BeersCutSense` | Fixes a class of silent wrong-answer bugs |
+| `BeersDebugSol` / `BeersImplications` hardening | Catches unsound global facts |
 | Postsolve column-transform tracking | Generic mechanism, bilevel-motivated |
 | Presolve dependent-equations search: work limit (`HPresolve.cpp`, `HFactor`) | Behaviour change on every model: the search's factorization stops after 3.2e9 matrix entries visited (a few seconds) where upstream stops after `max(1, min(0.01 x time limit, 1000))` s of wall clock, 1000 s without a time limit; a time limit inside the search stops presolve.  Rows removed are identical on the 19 `check/instances` models that run the search |
 
@@ -106,12 +106,17 @@ of v1.16.0, or is one of the few files written for Beers that live here because
 they are generic utilities (listed below); the Beers-written headers vendored
 files include live in `beers/forked/`.  [`patches/`](patches) holds one
 unified diff per patched file, against the v1.15.1 file of the same upstream
-path.  The manifest [`beers/tools/split-manifest.tsv`](../../beers/tools/split-manifest.tsv)
+path.  Every file carries the names of
+[`beers/tools/rename-map.tsv`](../../beers/tools/rename-map.tsv), applied by
+`standalone_split.py names`: a verbatim file equals the v1.15.1 file with the
+map's renames applied, and a patch is taken against that renamed file, so it
+holds only the changes beyond the renames.  The manifest [`beers/tools/split-manifest.tsv`](../../beers/tools/split-manifest.tsv)
 lists every file with its class.
 
 Regenerate this file and the patches after changing a vendored file:
 
 ```bash
+python3 beers/tools/standalone_split.py names            # the renames of rename-map.tsv
 python3 beers/tools/standalone_split.py manifest         # needs the v1.15.1 and v1.16.0 tags
 python3 beers/tools/standalone_split.py records          # needs the v1.15.1 tag
 python3 beers/tools/standalone_split.py check            # what ctest and CI run
@@ -158,7 +163,7 @@ path.  The exceptions, kept by the check:
 |---|---:|---:|---|
 | `README.md` | 16 | 212 | retitled with a note that it describes upstream HiGHS, not Beers; badges, Meson and Nix builds, the `highs` executable and the Python, C, C# and Fortran interface sections removed |
 | `THIRD_PARTY_NOTICES.md` | 0 | 50 | removed the notices of AMD, CLI11, METIS and RCM, which the tree does not contain |
-| `check/CMakeLists.txt` | 79 | 453 | the Beers LP conformance run of unit_tests, a working directory of its own for it and for unit_tests_all, its pthread link under LTO, the LP agreement tests and beers/check; removed the instance tests, the Fortran and C API tests and the GPU PDLP branch; removed TestRanging and TestModelProperties with the ranging and ill-conditioning analysis; removed TestCrossover with Highs::crossover; removed the extra unit test build (`BUILD_EXTRA_UNIT_TESTS`), whose `check/highs-unit-tests` is not part of the tree |
+| `check/CMakeLists.txt` | 80 | 454 | the Beers LP conformance run of unit_tests, a working directory of its own for it and for unit_tests_all, its pthread link under LTO, the LP agreement tests and beers/check; removed the instance tests, the Fortran and C API tests and the GPU PDLP branch; removed TestRanging and TestModelProperties with the ranging and ill-conditioning analysis; removed TestCrossover with Highs::crossover; removed the extra unit test build (`BUILD_EXTRA_UNIT_TESTS`), whose `check/highs-unit-tests` is not part of the tree |
 | `check/SpecialLps.h` | 0 | 10 | removed blendingMaxLp, used only by the removed ranging test |
 | `check/TestBasis.cpp` | 12 | 150 | removed the Basis-file and Basis-read cases with the basis file reader and writer they tested; the restart helpers load the saved basis with setBasis only |
 | `check/TestBasisSolves.cpp` | 2 | 7 | 2913 restarts from a saved basis with setBasis instead of a basis file, without the basis writer's status checks |
@@ -324,7 +329,7 @@ path.  The exceptions, kept by the check:
 
 Beers files that live in this block, because they are generic utilities.
 
-- `highs/util/HighsCondVarWait.h`: a generic utility beside upstream's parallel code (a condition-variable wait ThreadSanitizer can follow); included by forked and Beers files
+- `highs/util/BeersCondVarWait.h`: a generic utility beside upstream's parallel code (a condition-variable wait ThreadSanitizer can follow); included by forked and Beers files
 
 ## Files from v1.16.0
 

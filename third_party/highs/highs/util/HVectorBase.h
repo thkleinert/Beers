@@ -13,7 +13,7 @@
 
 #include <vector>
 
-#include "util/HighsInt.h"
+#include "util/BeersInt.h"
 
 // using std::map;
 using std::vector;
@@ -27,7 +27,7 @@ class HVectorBase {
   /**
    * @brief Initialise a vector
    */
-  void setup(HighsInt size_  //!< Dimension of the vector to be initialised
+  void setup(BeersInt size_  //!< Dimension of the vector to be initialised
   );
 
   /**
@@ -37,20 +37,20 @@ class HVectorBase {
   void clear();
   void clearScalars();
 
-  HighsInt size;           //!< Dimension of the vector
-  HighsInt count;          //!< Number of nonzeros
-  vector<HighsInt> index;  //!< Packed indices of nonzeros
+  BeersInt size;           //!< Dimension of the vector
+  BeersInt count;          //!< Number of nonzeros
+  vector<BeersInt> index;  //!< Packed indices of nonzeros
   vector<Real> array;      //!< Full-length array of values
 
   double synthetic_tick;  //!< Synthetic clock for operations with this vector
 
   // For update
   vector<char> cwork;       //!< char working buffer for UPDATE
-  vector<HighsInt> iwork;   //!< integer working buffer for UPDATE
+  vector<BeersInt> iwork;   //!< integer working buffer for UPDATE
   HVectorBase<Real>* next;  //!< Allows vectors to be linked for PAMI
 
   /*
-   * Zero values in Vector.array that exceed kHighsTiny in magnitude
+   * Zero values in Vector.array that exceed kBeersTiny in magnitude
    */
   void tight();
 
@@ -69,8 +69,8 @@ class HVectorBase {
   void reIndex();
 
   bool packFlag = false;       //!< Flag to indicate whether to pack or not
-  HighsInt packCount;          //!< Number of nonzeros packed
-  vector<HighsInt> packIndex;  //!< Packed indices
+  BeersInt packCount;          //!< Number of nonzeros packed
+  vector<BeersInt> packIndex;  //!< Packed indices
   vector<Real> packValue;      //!< Packed values
 
   /**

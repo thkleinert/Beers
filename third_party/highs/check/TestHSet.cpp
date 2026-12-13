@@ -5,8 +5,8 @@
 const bool dev_run = false;
 
 TEST_CASE("HSet", "[highs_test_hset]") {
-  const HighsInt size = 5;
-  const HighsInt max_entry = 10;
+  const BeersInt size = 5;
+  const BeersInt max_entry = 10;
   HSet set;
   REQUIRE(!set.setup(-1, max_entry));
   REQUIRE(!set.setup(0, max_entry));
@@ -61,9 +61,9 @@ TEST_CASE("HSet", "[highs_test_hset]") {
   REQUIRE(set.add(7));
   REQUIRE(set.add(5));
   set.print();
-  const HighsInt& count = set.count();
-  const vector<HighsInt>& entry = set.entry();
-  HighsInt entry_size = entry.size();
+  const BeersInt& count = set.count();
+  const vector<BeersInt>& entry = set.entry();
+  BeersInt entry_size = entry.size();
   REQUIRE(count == 4);
   REQUIRE(entry_size == 8);
   REQUIRE(entry[0] == 3);
@@ -71,10 +71,10 @@ TEST_CASE("HSet", "[highs_test_hset]") {
   REQUIRE(entry[2] == 7);
   REQUIRE(entry[3] == 5);
   if (dev_run) {
-    printf("Set(%" HIGHSINT_FORMAT ", %" HIGHSINT_FORMAT ")\nEntries: ",
+    printf("Set(%" BEERSINT_FORMAT ", %" BEERSINT_FORMAT ")\nEntries: ",
            entry_size, count);
-    for (HighsInt ix = 0; ix < count; ix++)
-      printf(" %" HIGHSINT_FORMAT "", entry[ix]);
+    for (BeersInt ix = 0; ix < count; ix++)
+      printf(" %" BEERSINT_FORMAT "", entry[ix]);
     printf("\n");
   }
 }

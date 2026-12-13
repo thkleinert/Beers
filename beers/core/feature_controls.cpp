@@ -21,7 +21,7 @@
 #endif
 
 #include "beers/node/node_relaxation_registry.h"
-#include "lp_data/HighsOptions.h"
+#include "lp_data/BeersOptions.h"
 
 namespace beers::core
 {
@@ -39,7 +39,7 @@ namespace beers::core
     }
 
     FeatureControl
-    mask(const char* name, HighsInt F::*field, HighsInt max,
+    mask(const char* name, BeersInt F::*field, BeersInt max,
          const char* description, const char* replaces,
          const char* requires = "")
     {
@@ -486,7 +486,7 @@ namespace beers::core
         else
           records.push_back(new OptionRecordInt(
               c.name, c.description, advanced, &(fields.*c.mask_field),
-              HighsInt{0}, kDefaults.*c.mask_field, c.mask_max));
+              BeersInt{0}, kDefaults.*c.mask_field, c.mask_max));
       }
   }
 

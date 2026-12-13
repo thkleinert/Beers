@@ -1,10 +1,10 @@
 --- a/highs/lp_data/HighsInfoDebug.cpp
 +++ b/highs/lp_data/HighsInfoDebug.cpp
 @@ -50,6 +50,7 @@
-     case HighsModelStatus::kSolutionLimit:
-     case HighsModelStatus::kInterrupt:
-     case HighsModelStatus::kHighsInterrupt:
-+    case HighsModelStatus::kMemoryStop:
-     case HighsModelStatus::kUnknown:
+     case BeersModelStatus::kSolutionLimit:
+     case BeersModelStatus::kInterrupt:
+     case BeersModelStatus::kBeersInterrupt:
++    case BeersModelStatus::kMemoryStop:
+     case BeersModelStatus::kUnknown:
        // Should have info
        assert(have_info == true);

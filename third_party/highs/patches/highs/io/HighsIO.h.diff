@@ -2,17 +2,17 @@
 +++ b/highs/io/HighsIO.h
 @@ -104,15 +104,11 @@
  
- void highsOpenLogFile(HighsOptions& options, const std::string& log_file);
+ void beersOpenLogFile(BeersOptions& options, const std::string& log_file);
  
--void highsReportLogOptions(const HighsLogOptions& log_options_);
+-void beersReportLogOptions(const BeersLogOptions& log_options_);
 -
- std::string highsFormatToString(const char* format, ...);
+ std::string beersFormatToString(const char* format, ...);
  
- const std::string highsBoolToString(const bool b,
-                                     const HighsInt field_width = 2);
+ const std::string beersBoolToString(const bool b,
+                                     const BeersInt field_width = 2);
  
--const std::string highsInsertMdEscapes(const std::string& from_string);
--const std::string highsInsertMdId(const std::string& from_string);
- const std::string highsTimeToString(const double time);
- const std::string highsTimeSecondToString(const double time);
+-const std::string beersInsertMdEscapes(const std::string& from_string);
+-const std::string beersInsertMdId(const std::string& from_string);
+ const std::string beersTimeToString(const double time);
+ const std::string beersTimeSecondToString(const double time);
  #endif

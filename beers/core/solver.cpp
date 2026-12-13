@@ -17,7 +17,7 @@
 
 #include <beers/data/log_layout.hpp>
 #include "beers/lp_iface/LpRouteTally.h"
-#include "mip/HighsLpRelaxation.h"
+#include "mip/BeersLpRelaxation.h"
 #include "beers/mip/ComplementarityBranching.h"
 #include "beers/util/MemoryProbe.h"
 
@@ -101,7 +101,7 @@ Solver::prepare(const Options& options)
       }
 
 // The process's peak resident set as the MIP solving report prints it
-// ("Peak memory", see HighsMipSolver::solvingReport); empty when unknown.
+// ("Peak memory", see BeersMipSolver::solvingReport); empty when unknown.
 static std::string
 peak_memory_row()
       {
@@ -178,11 +178,11 @@ Solver::build_reformulation(const Options& options,
         // will apply them (the raw -o list last): the thread
         // count and the tree switch.  No optimization starts here.  Done before any LP is built,
         // so a rejected option is a clean error up front.
-        Highs option_probe;
+        Beers option_probe;
         option_probe.setOptionValue("output_flag", false);
-        if (option_probe.setOptionValue("threads", options.threads()) != HighsStatus::kOk)
+        if (option_probe.setOptionValue("threads", options.threads()) != BeersStatus::kOk)
           throw std::invalid_argument("invalid thread count");
-        apply_run_options(option_probe, options.highs_options(), /*strict=*/true);
+        apply_run_options(option_probe, options.beers_options(), /*strict=*/true);
         // The feature controls of this run, from the same list: the
         // presolve and the model build below read them before configure()
         // applies the list to the KKT model.
@@ -191,7 +191,7 @@ Solver::build_reformulation(const Options& options,
         ll_options.features = features;
         if (features.bilevel_follower_unboundedness_check)
           {
-            HighsInt effective_threads = 0;
+            BeersInt effective_threads = 0;
             option_probe.getOptionValue("threads", effective_threads);
             ll_options.check_follower_unboundedness = true;
             ll_options.deterministic_recession = det_effort();
@@ -245,18 +245,18 @@ Solver::build_reformulation(const Options& options,
         // The -b branching policy goes in FRONT of the option list, so an
         // explicit setting of the same option overrides it like any other
         // driver-set value.
-        auto highs_options = options.highs_options();
+        auto beers_options = options.beers_options();
         if (!options.branching_policy().empty())
-          highs_options.insert(highs_options.begin(),
+          beers_options.insert(beers_options.begin(),
                                {"bilevel_complementarity_branching_policy",
                                 options.branching_policy()});
         if (options.memory_limit_gb() > 0.0)
-          highs_options.emplace_back(
+          beers_options.emplace_back(
             "bilevel_max_tree_memory",
             std::to_string(options.memory_limit_gb() * 1024.0));
         problem_.configure(options.threads(), /*main model output=*/true,
                            options.presolve(),
-                           options.random_seed(), highs_options);
+                           options.random_seed(), beers_options);
 
         // KKT build + UL/LL presolve + complementarity registration +
         // thread-scheduler setup.
@@ -293,7 +293,7 @@ Solver::build_reformulation(const Options& options,
 
         // The Single-level Reformulation block stays open: HiGHS appends its
         // Presolve / Compl. presolve / SD root block rows to it as those
-        // phases finish (HighsMipSolver, SdRootAggregate), and the Root
+        // phases finish (BeersMipSolver, SdRootAggregate), and the Root
         // block's title closes it.
         problem_.print_kkt_model_rows(kkt_build_secs_);
         // The SD root-aggregation template: model content, but installed
@@ -432,42 +432,42 @@ Solver::algorithm_info()
       }
 
 // The run's options as configure() will apply them: the thread count and
-// the option list on a fresh Highs.  A setting HiGHS rejects is skipped
+// the option list on a fresh Beers.  A setting HiGHS rejects is skipped
 // here; usage_error() reports it before the run starts.  `tree`, if given,
 // receives what the list said about the tree search.
-static HighsOptions
+static BeersOptions
 resolved_options(const Options& options, TreeScheduling* tree = nullptr)
       {
-        Highs probe;
+        Beers probe;
         probe.setOptionValue("output_flag", false);
-        probe.setOptionValue("threads", HighsInt(options.threads()));
+        probe.setOptionValue("threads", BeersInt(options.threads()));
         if (!options.branching_policy().empty())
           probe.setOptionValue("bilevel_complementarity_branching_policy",
                                options.branching_policy());
         const TreeScheduling scheduling =
-            apply_run_options(probe, options.highs_options(), /*strict=*/false);
+            apply_run_options(probe, options.beers_options(), /*strict=*/false);
         if (tree) *tree = scheduling;
         return probe.getOptions();
       }
 
 // Compare registry values rather than their command-line spelling.
 static bool
-same_option_value(const Highs& a, const Highs& b, const std::string& name)
+same_option_value(const Beers& a, const Beers& b, const std::string& name)
       {
-        HighsOptionType type;
-        if (a.getOptionType(name, type) != HighsStatus::kOk) return false;
+        BeersOptionType type;
+        if (a.getOptionType(name, type) != BeersStatus::kOk) return false;
         switch (type)
           {
-          case HighsOptionType::kBool:
+          case BeersOptionType::kBool:
             { bool x = false, y = false;
               a.getOptionValue(name, x); b.getOptionValue(name, y); return x == y; }
-          case HighsOptionType::kInt:
-            { HighsInt x = 0, y = 0;
+          case BeersOptionType::kInt:
+            { BeersInt x = 0, y = 0;
               a.getOptionValue(name, x); b.getOptionValue(name, y); return x == y; }
-          case HighsOptionType::kDouble:
+          case BeersOptionType::kDouble:
             { double x = 0, y = 0;
               a.getOptionValue(name, x); b.getOptionValue(name, y); return x == y; }
-          case HighsOptionType::kString:
+          case BeersOptionType::kString:
             { std::string x, y;
               a.getOptionValue(name, x); b.getOptionValue(name, y); return x == y; }
           }
@@ -477,7 +477,7 @@ same_option_value(const Highs& a, const Highs& b, const std::string& name)
 // Thread selection is independent of the work-budget policy.  An automatic
 // request (threads = 0) is already resolved to the scheduler's size.
 static int
-run_threads(const HighsOptions& resolved)
+run_threads(const BeersOptions& resolved)
       {
         return int(resolved.threads);
       }
@@ -488,11 +488,11 @@ static bool
 set_by_preset(const std::string& name, const void* ctx)
       {
         const Options& options = *static_cast<const Options*>(ctx);
-        const auto& list = options.highs_options();
+        const auto& list = options.beers_options();
         bool from_preset = false;
         for (std::size_t i = 0; i < list.size(); ++i)
           if (list[i].first == name)
-            from_preset = options.highs_option_from_preset(i);
+            from_preset = options.beers_option_from_preset(i);
         return from_preset;
       }
 
@@ -508,7 +508,7 @@ set_explicitly(const std::string& name, const void* ctx)
                                                false))
           return false;
         bool set = false;
-        for (const auto& kv : options.highs_options())
+        for (const auto& kv : options.beers_options())
           set = set || kv.first == name;
         return set && !set_by_preset(name, ctx);
       }
@@ -521,7 +521,7 @@ Solver::usage_error(const Options& options)
         // instance load, in the order of the option list.
         std::string msg;
         {
-          Highs probe;
+          Beers probe;
           probe.setOptionValue("output_flag", false);
           // The options Beers added under the mip_ prefix carry the
           // bilevel_ prefix; the mip_ spelling names its bilevel_ one.
@@ -537,7 +537,7 @@ Solver::usage_error(const Options& options)
                 return std::string("bilevel_") + rest;
             return std::string();
           };
-          for (const auto& kv : options.highs_options())
+          for (const auto& kv : options.beers_options())
             if (!bilevel_spelling(kv.first).empty())
               msg += "Error: option: " + kv.first + " was removed; use " +
                      bilevel_spelling(kv.first) + ".\n";
@@ -549,12 +549,12 @@ Solver::usage_error(const Options& options)
                      "max-product | pseudocost | probe | maxminviolation "
                      "(rules 0 to 3), or -b.\n";
             else if (probe.setOptionValue(kv.first, kv.second) !=
-                     HighsStatus::kOk)
+                     BeersStatus::kOk)
               msg += "Error: option: unknown option name or invalid value "
                      "in '" + kv.first + "=" + kv.second + "'.\n";
         }
         if (!msg.empty()) return msg;
-        const HighsOptions resolved = resolved_options(options);
+        const BeersOptions resolved = resolved_options(options);
         return feature_control_usage_error(resolved,
                                            run_threads(resolved),
                                            set_explicitly, &options);
@@ -579,7 +579,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
                                        : "objective-cut improvement";
 
         TreeScheduling scheduling;
-        const HighsOptions resolved = resolved_options(options, &scheduling);
+        const BeersOptions resolved = resolved_options(options, &scheduling);
         const bool verbose = lg::beers_verbose();
         lg::log_footer_time_limit(double(options.time_limit()));
         std::cout << lg::log_title("Configuration");
@@ -617,7 +617,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
         // names the tree that runs.
         if (effective_threads > 1)
           {
-            if (resolved.parallel != kHighsOnString)
+            if (resolved.parallel != kBeersOnString)
               std::cout << lg::log_row("Tree search", scheduling.raw_parallel
                   ? "serial (parallel=" + resolved.parallel + ")"
                   : std::string("serial"));
@@ -632,7 +632,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
         {
           std::string methods;
           for (const std::string& m :
-               HighsLpRelaxation::rootLpMethods(resolved, effective_threads))
+               BeersLpRelaxation::rootLpMethods(resolved, effective_threads))
             methods += (methods.empty() ? "" : ", ") + m;
           std::cout << lg::log_row("Root LP", methods);
         }
@@ -640,11 +640,11 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
           std::cout << lg::log_row(
             "Random seed", std::to_string((long long)options.random_seed()));
         if (verbose)
-          for (const auto& kv : options.highs_options())
+          for (const auto& kv : options.beers_options())
             if (!find_feature_control(kv.first))
               std::cout << lg::log_row("Options", kv.first + "=" + kv.second);
         if (options.memory_limit_gb() > 0.0 ||
-            resolved.bilevel_max_tree_memory < kHighsInf)
+            resolved.bilevel_max_tree_memory < kBeersInf)
           {
             char cap[64];
             std::snprintf(cap, sizeof(cap), "%g GB",
@@ -722,7 +722,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
                 resolved, run_threads(resolved), set_by_preset, &options);
             // A raw `parallel` decides the tree over bilevel_parallel_tree;
             // the row of a switch it contradicts says so.
-            const bool tree_on = resolved.parallel == kHighsOnString;
+            const bool tree_on = resolved.parallel == kBeersOnString;
             if (scheduling.raw_parallel && run_threads(resolved) > 1 &&
                 tree_on != bool(resolved.bilevel_parallel_tree))
               for (std::string& row : rows)
@@ -735,17 +735,17 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation)
           }
         else
           {
-            Highs actual;
+            Beers actual;
             actual.passOptions(resolved);
-            Highs preset;
-            const auto& list = options.highs_options();
+            Beers preset;
+            const auto& list = options.beers_options();
             for (std::size_t i = 0; i < list.size(); ++i)
-              if (options.highs_option_from_preset(i))
+              if (options.beers_option_from_preset(i))
                 preset.setOptionValue(list[i].first, list[i].second);
             for (std::size_t i = 0; i < list.size(); ++i)
               {
                 const std::string& name = list[i].first;
-                if (options.highs_option_from_preset(i)) continue;
+                if (options.beers_option_from_preset(i)) continue;
                 bool last = true;
                 for (std::size_t j = i + 1; j < list.size(); ++j)
                   if (list[j].first == name) last = false;
@@ -894,7 +894,7 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
           // or has a finite optimum behind an unbounded relaxation, was
           // called infeasible (issue #156).  The MIP solver now decides the
           // verdict on the relaxation before its report
-          // (HighsMipSolver::decideUnboundedOrInfeasible); one that stays
+          // (BeersMipSolver::decideUnboundedOrInfeasible); one that stays
           // undecided is numerical trouble, see below.
           case MIPSolverExitCode::INFEASIBLE:
             status_     = StatusCode::INFEASIBLE;

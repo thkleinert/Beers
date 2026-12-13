@@ -2,7 +2,7 @@
 /// @file
 /// @brief  Out-of-line bodies for ModelBuilder (see model_builder.h): assembly
 ///         of the HPR relaxation, the lower-level primal/dual blocks, the dual
-///         constraints and the stationarity rows into a Highs model.
+///         constraints and the stationarity rows into a Beers model.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -14,7 +14,7 @@ namespace beers
   namespace util
   {
 void
-ModelBuilder::hpr(Highs& model, const InstanceData& data)
+ModelBuilder::hpr(Beers& model, const InstanceData& data)
       {
         // add all primal variables x, y; they are already ordered: first upper, then lower
         variables(model, data.primal_vars);
@@ -48,7 +48,7 @@ ModelBuilder::hpr(Highs& model, const InstanceData& data)
       }
 
 void
-ModelBuilder::lower_level(Highs& lower_level_model, const InstanceData& data)
+ModelBuilder::lower_level(Beers& lower_level_model, const InstanceData& data)
       {
         // add all primal variables x, y; they are already ordered: first upper, then lower
         variables(lower_level_model, data.primal_vars);
@@ -73,7 +73,7 @@ ModelBuilder::lower_level(Highs& lower_level_model, const InstanceData& data)
       }
 
 void
-ModelBuilder::dual_lower_level(Highs& model,
+ModelBuilder::dual_lower_level(Beers& model,
                        const InstanceData& data,
                        Index first_dual_var_idx)
       {
@@ -82,7 +82,7 @@ ModelBuilder::dual_lower_level(Highs& model,
       }
 
 void
-ModelBuilder::dual_lower_level(Highs& model,
+ModelBuilder::dual_lower_level(Beers& model,
                        const InstanceData& data,
                        Index first_dual_var_idx,
                        const DualColumnFacts& facts)
@@ -104,7 +104,7 @@ ModelBuilder::dual_lower_level(Highs& model,
       }
 
 void
-ModelBuilder::dual_lower_level_native(Highs& model,
+ModelBuilder::dual_lower_level_native(Beers& model,
                               InstanceData& data,
                               Index first_dual_var_idx)
       {
@@ -125,7 +125,7 @@ ModelBuilder::dual_lower_level_native(Highs& model,
       }
 
 void
-ModelBuilder::variables(Highs& model,
+ModelBuilder::variables(Beers& model,
                   const VariableVector& vars)
       {
         ::beers::util::hgs_add_vars(model, vars.size(), vars.lbs(), vars.ubs(), vars.types(), vars.names());
@@ -133,7 +133,7 @@ ModelBuilder::variables(Highs& model,
       }
 
 void
-ModelBuilder::constraints(Highs& model,
+ModelBuilder::constraints(Beers& model,
 		    const SparseMatrix& x_mat,
 		    const SparseMatrix& y_mat,
 		    const SparseVector& rhs,
@@ -154,7 +154,7 @@ ModelBuilder::constraints(Highs& model,
 	std::copy(y_mat_rows.begin(), y_mat_rows.end(),
 		  std::inserter( row_idxs, row_idxs.end()));
 
-	// Highs needs compressed row format
+	// Beers needs compressed row format
 	IndexVector xy_cols(total_size);
 	RealVector xy_coeffs(total_size);
 	CountVector xy_row_begin;
@@ -226,7 +226,7 @@ ModelBuilder::constraints(Highs& model,
       }
 
 void
-ModelBuilder::linear_objective(Highs& model,
+ModelBuilder::linear_objective(Beers& model,
                          const SparseVector& x_coeffs,
                          const SparseVector& y_coeffs)
       {
@@ -251,7 +251,7 @@ ModelBuilder::linear_objective(Highs& model,
 // here: it is the default of the facts table
 // (DualColumnFacts::sign_constraints), which every caller starts from.
 void
-ModelBuilder::ll_dual_variables_for_primal_constraints(Highs& model,
+ModelBuilder::ll_dual_variables_for_primal_constraints(Beers& model,
                                                  const InstanceData& data,
                                                  const DualColumnFacts& facts)
       {
@@ -264,7 +264,7 @@ ModelBuilder::ll_dual_variables_for_primal_constraints(Highs& model,
       }
 
 void
-ModelBuilder::ll_dual_variables_for_primal_var_bounds(Highs& model,
+ModelBuilder::ll_dual_variables_for_primal_var_bounds(Beers& model,
                                                 const InstanceData& data,
                                                 const DualColumnFacts& facts)
       {
@@ -287,7 +287,7 @@ ModelBuilder::ll_dual_variables_for_primal_var_bounds(Highs& model,
       }
 
 void
-ModelBuilder::ll_dual_constraints(Highs& model,
+ModelBuilder::ll_dual_constraints(Beers& model,
                             InstanceData& data,
                             Index first_dual_var_idx)
       {
@@ -348,7 +348,7 @@ ModelBuilder::ll_dual_constraints(Highs& model,
       }
 
 void
-ModelBuilder::ll_stationarity_constraints(Highs& model,
+ModelBuilder::ll_stationarity_constraints(Beers& model,
                                     const InstanceData& data,
                                     Index first_dual_var_idx)
       {

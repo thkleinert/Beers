@@ -4,7 +4,7 @@
               const bool silent);
    void resetNumDeleted();
  
--  std::string presolveReductionTypeToString(const HighsInt reduction_type);
-   void startPresolveRuleLog(const HighsInt rule_type);
-   void stopPresolveRuleLog(const HighsInt rule_type);
+-  std::string presolveReductionTypeToString(const BeersInt reduction_type);
+   void startPresolveRuleLog(const BeersInt rule_type);
+   void stopPresolveRuleLog(const BeersInt rule_type);
    bool analysePresolveRuleLog(const bool report = false);

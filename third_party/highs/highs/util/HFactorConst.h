@@ -11,7 +11,7 @@
 #ifndef HFACTORCONST_H_
 #define HFACTORCONST_H_
 
-#include "util/HighsInt.h"
+#include "util/BeersInt.h"
 
 enum UPDATE_METHOD {
   kUpdateMethodFt = 1,
@@ -57,8 +57,8 @@ const double kMultiBuildSyntheticTickMu = 1.0;
 const double kNumericalTroubleTolerance = 1e-7;
 const double kMultiNumericalTroubleTolerance = 1e-7;
 
-const HighsInt kSyntheticTickReinversionMinUpdateCount = 50;
-const HighsInt kMultiSyntheticTickReinversionMinUpdateCount =
+const BeersInt kSyntheticTickReinversionMinUpdateCount = 50;
+const BeersInt kMultiSyntheticTickReinversionMinUpdateCount =
     kSyntheticTickReinversionMinUpdateCount;
 
 // Constants defining the space available for dimension-related
@@ -66,15 +66,15 @@ const HighsInt kMultiSyntheticTickReinversionMinUpdateCount =
 // basis_matrix_limit_size, the basis matrix limit size) for
 // fill-related identifiers like indices/values in Markowitz, and
 // update.
-const HighsInt kMCExtraEntriesMultiplier = 2;
-const HighsInt kMRExtraEntriesMultiplier = 2;
-const HighsInt kLFactorExtraEntriesMultiplier = 3;
-const HighsInt kUFactorExtraVectors = 1000;
-const HighsInt kUFactorExtraEntriesMultiplier = 3;
-const HighsInt kPFFPivotEntries = 1000;
-const HighsInt kPFVectors = 2000;
-const HighsInt kPFEntriesMultiplier = 4;
-const HighsInt kNewLRRowsExtraNz = 100;
+const BeersInt kMCExtraEntriesMultiplier = 2;
+const BeersInt kMRExtraEntriesMultiplier = 2;
+const BeersInt kLFactorExtraEntriesMultiplier = 3;
+const BeersInt kUFactorExtraVectors = 1000;
+const BeersInt kUFactorExtraEntriesMultiplier = 3;
+const BeersInt kPFFPivotEntries = 1000;
+const BeersInt kPFVectors = 2000;
+const BeersInt kPFEntriesMultiplier = 4;
+const BeersInt kNewLRRowsExtraNz = 100;
 
 enum ReportLuOption { kReportLuJustL = 1, kReportLuJustU, kReportLuBoth };
 

@@ -10,9 +10,9 @@
  #include "util/HVectorBase.h"
 @@ -220,6 +219,7 @@
        max(kMinPivotTolerance, min(pivot_tolerance_, kMaxPivotTolerance));
-   highs_debug_level = highs_debug_level_;
-   time_limit_ = kHighsInf;
-+  work_limit_ = kHighsInf;
+   beers_debug_level = beers_debug_level_;
+   time_limit_ = kBeersInf;
++  work_limit_ = kBeersInf;
    log_data = decltype(log_data)(new LogData());
    log_options.output_flag = &log_data->output_flag;
    log_options.log_to_console = &log_data->log_to_console;
@@ -20,13 +20,13 @@
                a_matrix->value_.data());
  }
  
--HighsInt HFactor::build(HighsTimerClock* factor_timer_clock_pointer) {
-+HighsInt HFactor::build() {
+-BeersInt HFactor::build(BeersTimerClock* factor_timer_clock_pointer) {
++BeersInt HFactor::build() {
    // Set up a timer to prevent build running longer than time_limit_,
-   // which is kHighsInf by default, and only set to a finite value in
+   // which is kBeersInf by default, and only set to a finite value in
 -  // HPresolve::removeDependentEquations
 +  // HPresolve::removeDependentEquations, as is work_limit_
-   HighsTimer build_timer;
+   BeersTimer build_timer;
    build_timer_ = &build_timer;
    build_timer.start();
 -
@@ -58,7 +58,7 @@
 -  }
 -  factor_timer.stop(FactorInvertSimple, factor_timer_clock_pointer);
 -  factor_timer.start(FactorInvertKernel, factor_timer_clock_pointer);
-   const HighsInt build_kernel_return = buildKernel();
+   const BeersInt build_kernel_return = buildKernel();
 -  factor_timer.stop(FactorInvertKernel, factor_timer_clock_pointer);
    //
    // build_kernel_return of kBuildKernelReturnTimeout (<0) indicates
@@ -69,8 +69,8 @@
    if (rank_deficiency || incomplete_basis) {
 -    factor_timer.start(FactorInvertDeficient, factor_timer_clock_pointer);
      if (num_basic == num_row)
-       highsLogDev(log_options, HighsLogType::kWarning,
-                   "Rank deficiency of %" HIGHSINT_FORMAT
+       beersLogDev(log_options, BeersLogType::kWarning,
+                   "Rank deficiency of %" BEERSINT_FORMAT
 @@ -412,42 +391,16 @@
      // logical which replaces them
      buildHandleRankDeficiency();
@@ -84,7 +84,7 @@
 -    this->refactor_info_.clear();
 -    assert(!this->refactor_info_.use);
 +    // matrix is incomplete, so return
-     const HighsInt basic_index_rank_deficiency =
+     const BeersInt basic_index_rank_deficiency =
          rank_deficiency - (num_row - num_basic);
      return basic_index_rank_deficiency;
    }
@@ -116,7 +116,7 @@
    // Record the number of entries in the INVERT
    invert_num_el = l_start[num_row] + u_last_p[num_row - 1] + num_row;
 @@ -456,26 +409,18 @@
-   debugLogRankDeficiency(highs_debug_level, log_options, rank_deficiency,
+   debugLogRankDeficiency(beers_debug_level, log_options, rank_deficiency,
                           basis_matrix_num_el, invert_num_el, kernel_dim,
                           kernel_num_el, nwork);
 -  factor_timer.stop(FactorInvert, factor_timer_clock_pointer);
@@ -124,7 +124,7 @@
  }
  
 -void HFactor::ftranCall(HVector& vector, const double expected_density,
--                        HighsTimerClock* factor_timer_clock_pointer) const {
+-                        BeersTimerClock* factor_timer_clock_pointer) const {
 +void HFactor::ftranCall(HVector& vector, const double expected_density) const {
    const bool use_indices = vector.count >= 0;
 -  FactorTimer factor_timer;
@@ -139,7 +139,7 @@
 -}
 -
 -void HFactor::ftranCall(std::vector<double>& vector,
--                        HighsTimerClock* factor_timer_clock_pointer) {
+-                        BeersTimerClock* factor_timer_clock_pointer) {
 -  FactorTimer factor_timer;
 -  factor_timer.start(FactorFtran, factor_timer_clock_pointer);
 +}
@@ -159,7 +159,7 @@
 -}
 -
 -void HFactor::btranCall(HVector& vector, const double expected_density,
--                        HighsTimerClock* factor_timer_clock_pointer) const {
+-                        BeersTimerClock* factor_timer_clock_pointer) const {
 +}
 +
 +void HFactor::btranCall(HVector& vector, const double expected_density) const {
@@ -176,7 +176,7 @@
 -}
 -
 -void HFactor::btranCall(std::vector<double>& vector,
--                        HighsTimerClock* factor_timer_clock_pointer) {
+-                        BeersTimerClock* factor_timer_clock_pointer) {
 +}
 +
 +void HFactor::btranCall(std::vector<double>& vector) {
@@ -192,7 +192,7 @@
    vector = std::move(this->rhs_.array);
  }
  
- void HFactor::update(HVector* aq, HVector* ep, HighsInt* iRow, HighsInt* hint) {
+ void HFactor::update(HVector* aq, HVector* ep, BeersInt* iRow, BeersInt* hint) {
 -  // Updating implies a change of basis. Since the refactorizaion info
 -  // no longer corresponds to the current basis, it must be
 -  // invalidated
@@ -201,13 +201,13 @@
    if (aq->next) {
      updateCFT(aq, ep, iRow);
 @@ -541,6 +476,12 @@
-   this->time_limit_ = kHighsInf;
+   this->time_limit_ = kBeersInf;
    if (time_limit < 0) return;
    this->time_limit_ = time_limit;
 +}
 +
 +void HFactor::setWorkLimit(const double work_limit) {
-+  this->work_limit_ = kHighsInf;
++  this->work_limit_ = kBeersInf;
 +  if (work_limit < 0) return;
 +  this->work_limit_ = work_limit;
  }
@@ -218,7 +218,7 @@
    luClear();
  
 -  const bool progress_report = false;
-   const HighsInt progress_frequency = 100000;
+   const BeersInt progress_frequency = 100000;
  
    // Set all values of permute to -1 so that unpermuted (rank
 @@ -576,15 +516,9 @@
@@ -230,7 +230,7 @@
 -  const bool report_markowitz = false;
 -  const bool report_anything =
 -      report_unit || report_singletons || report_markowitz;
-   HighsInt BcountX = 0;
+   BeersInt BcountX = 0;
    fill_n(mr_count_before.data(), num_row, 0);
    nwork = 0;
 -  if (report_anything) printf("\nFactor\n");
@@ -240,21 +240,21 @@
 @@ -593,14 +527,9 @@
    iwork.resize(iwork_dim + 1, 0);
    iwork.assign(iwork_dim + 1, 0);
-   for (HighsInt iCol = 0; iCol < num_basic; iCol++) {
+   for (BeersInt iCol = 0; iCol < num_basic; iCol++) {
 -    if (progress_report && iCol) {
 -      if (iCol % progress_frequency == 0)
 -        printf("HFactor::buildSimple stage = %6d\n", (int)iCol);
 -    }
  
-     HighsInt iMat = basic_index[iCol];
-     HighsInt iRow = -1;
+     BeersInt iMat = basic_index[iCol];
+     BeersInt iRow = -1;
 -    int8_t pivot_type = kPivotIllegal;
      // Look for unit columns as pivots. If there is already a pivot
      // corresponding to the nonzero in a unit column - evidenced by
      // mr_count_before[iRow] being negative - then, obviously, it
 @@ -615,9 +544,6 @@
        // Check for double pivot
-       HighsInt lc_iRow = iMat - num_col;
+       BeersInt lc_iRow = iMat - num_col;
        if (mr_count_before[lc_iRow] >= 0) {
 -        if (report_unit)
 -          printf("Stage %d: Logical\n", (int)(l_start.size() - 1));
@@ -273,7 +273,7 @@
 -        pivot_type = kPivotColSingleton;  //;kPivotUnit;//
          iRow = a_index[start];
        } else {
-         for (HighsInt k = start; k < start + count; k++) {
+         for (BeersInt k = start; k < start + count; k++) {
 @@ -669,10 +593,6 @@
        // to be great enough so that, starting from it, the accumulated
        // count can never reach zero
@@ -292,11 +292,11 @@
 -        if (report_singletons)
 -          printf("Stage %d: Row singleton (%4d, %g)\n",
 -                 (int)(l_start.size() - 1), (int)pivot_k, pivot_multiplier);
-         for (HighsInt section = 0; section < 2; section++) {
-           HighsInt p0 = section == 0 ? start : pivot_k + 1;
-           HighsInt p1 = section == 0 ? pivot_k : end;
-           for (HighsInt k = p0; k < p1; k++) {
-             HighsInt iRow = b_index[k];
+         for (BeersInt section = 0; section < 2; section++) {
+           BeersInt p0 = section == 0 ? start : pivot_k + 1;
+           BeersInt p1 = section == 0 ? pivot_k : end;
+           for (BeersInt k = p0; k < p1; k++) {
+             BeersInt iRow = b_index[k];
              if (mr_count_before[iRow] > 0) {
 -              if (report_singletons)
 -                printf("Row singleton: L En (%4d, %11.4g)\n", (int)iRow,
@@ -329,14 +329,14 @@
 -        if (report_singletons)
 -          printf("Stage %d: Col singleton \n", (int)(l_start.size() - 1));
          // 2.3 Deal with column singleton
-         for (HighsInt k = start; k < pivot_k; k++) {
+         for (BeersInt k = start; k < pivot_k; k++) {
 -          if (report_singletons)
 -            printf("Col singleton: U En (%4d, %11.4g)\n", (int)b_index[k],
 -                   b_value[k]);
            u_index.push_back(b_index[k]);
            u_value.push_back(b_value[k]);
          }
-         for (HighsInt k = pivot_k + 1; k < end; k++) {
+         for (BeersInt k = pivot_k + 1; k < end; k++) {
 -          if (report_singletons)
 -            printf("Col singleton: U En (%4d, %11.4g)\n", (int)b_index[k],
 -                   b_value[k]);
@@ -372,18 +372,18 @@
    build_synthetic_tick += (num_row + nwork + MCcountX) * 40 + mr_countX * 20;
    // Record the kernel dimension
    kernel_dim = nwork;
--  assert((HighsInt)this->refactor_info_.pivot_row.size() == num_basic - nwork);
+-  assert((BeersInt)this->refactor_info_.pivot_row.size() == num_basic - nwork);
  }
  
- HighsInt HFactor::buildKernel() {
+ BeersInt HFactor::buildKernel() {
 @@ -875,13 +763,21 @@
    double fake_fill = 0;
    double fake_eliminate = 0;
  
 -  const bool progress_report = false;  // num_basic != num_row;
-   const HighsInt progress_frequency = 10000;
+   const BeersInt progress_frequency = 10000;
 -  // Initial timer frequency: may be reduced if iterations get slow
--  HighsInt timer_frequency = 100;
+-  BeersInt timer_frequency = 100;
 -  double previous_iteration_time = 0;
 -  double average_iteration_time = 0;
 +  // The work limit stops the kernel once the matrix entries it has
@@ -392,17 +392,17 @@
 +  // time limit stops it at that wall-clock time. Both are checked
 +  // between pivots: a pivot's elimination is not interrupted, so either
 +  // limit can be overshot by one pivot
-+  const bool check_for_work = this->work_limit_ < kHighsInf;
-   const bool check_for_timeout = this->time_limit_ < kHighsInf;
++  const bool check_for_work = this->work_limit_ < kBeersInf;
+   const bool check_for_timeout = this->time_limit_ < kBeersInf;
 +  // Read the clock every 100 pivots, and sooner once a million entries
 +  // have been visited since the last read, since dense pivots are slow
-+  const HighsInt timer_frequency = 100;
++  const BeersInt timer_frequency = 100;
 +  const int64_t timer_work_interval = 1000000;
 +  int64_t kernel_work = 0;
 +  int64_t timer_work = 0;
-   HighsInt search_k = 0;
+   BeersInt search_k = 0;
  
-   const HighsInt check_nwork = -11;
+   const BeersInt check_nwork = -11;
 @@ -890,23 +786,20 @@
      if (nwork == check_nwork) {
        reportAsm();
@@ -417,8 +417,8 @@
 -          0.9 * average_iteration_time + 0.1 * iteration_time;
 -
 -      if (time_difference > this->time_limit_ / 1e3)
--        timer_frequency = std::max(HighsInt(1), timer_frequency / 10);
--      HighsInt iterations_left = kernel_dim - search_k + 1;
+-        timer_frequency = std::max(BeersInt(1), timer_frequency / 10);
+-      BeersInt iterations_left = kernel_dim - search_k + 1;
 -      double remaining_time_bound = average_iteration_time * iterations_left;
 -      double total_time_bound = current_time + remaining_time_bound;
 -      if (current_time > this->time_limit_ ||
@@ -442,27 +442,27 @@
      /**
 @@ -914,7 +807,6 @@
       */
-     HighsInt jColPivot = -1;
-     HighsInt iRowPivot = -1;
+     BeersInt jColPivot = -1;
+     BeersInt iRowPivot = -1;
 -    //    int8_t pivot_type = kPivotIllegal;
      // 1.1. Setup search merits
-     HighsInt searchLimit = min(nwork, HighsInt{8});
-     HighsInt searchCount = 0;
+     BeersInt searchLimit = min(nwork, BeersInt{8});
+     BeersInt searchCount = 0;
 @@ -922,28 +814,6 @@
      double merit_limit = 1.0 * num_basic * num_row;
      double merit_pivot = merit_limit;
  
 -    if (progress_report && search_k) {
 -      if (search_k % progress_frequency == 0) {
--        HighsInt min_col_count = kHighsIInf;
--        HighsInt min_row_count = kHighsIInf;
--        for (HighsInt count = 1; count < num_row; count++) {
+-        BeersInt min_col_count = kBeersIInf;
+-        BeersInt min_row_count = kBeersIInf;
+-        for (BeersInt count = 1; count < num_row; count++) {
 -          if (col_link_first[count] >= 0) {
 -            min_col_count = count;
 -            break;
 -          }
 -        }
--        for (HighsInt count = 1; count < num_basic; count++) {
+-        for (BeersInt count = 1; count < num_basic; count++) {
 -          if (row_link_first[count] >= 0) {
 -            min_row_count = count;
 -            break;
@@ -487,7 +487,7 @@
              foundPivot = true;
 @@ -1017,6 +888,7 @@
              if (merit_local < merit_pivot) {
-               HighsInt ifind = mc_start[j];
+               BeersInt ifind = mc_start[j];
                while (mc_index[ifind] != i) ifind++;
 +              kernel_work += ifind - mc_start[j];
                if (fabs(mc_value[ifind]) >= mc_min_pivot[j]) {
@@ -506,7 +506,7 @@
        assert(!foundPivot);
        rank_deficiency = nwork + 1;
 +      build_kernel_work = double(kernel_work);
-       highsLogDev(log_options, HighsLogType::kWarning,
+       beersLogDev(log_options, BeersLogType::kWarning,
                    "Factorization identifies rank deficiency of %d\n",
                    (int)rank_deficiency);
 @@ -1061,10 +935,10 @@
@@ -541,7 +541,7 @@
 -    this->refactor_info_.pivot_type.push_back(kPivotMarkowitz);
  
      // 2.2. Store active pivot column to L
-     HighsInt start_A = mc_start[jColPivot];
+     BeersInt start_A = mc_start[jColPivot];
 @@ -1121,7 +991,7 @@
        l_index.push_back(iRow);
        l_value.push_back(value);
@@ -559,11 +559,11 @@
 +    kernel_work += 3 * (end_A - start_A) + (end_N - start_N);
  
      // 2.4. Loop over pivot row to eliminate other column
-     const HighsInt row_start = mr_start[iRowPivot];
+     const BeersInt row_start = mr_start[iRowPivot];
 @@ -1147,7 +1019,7 @@
-       const HighsInt my_count = mc_count_a[iCol];
-       const HighsInt my_start = mc_start[iCol];
-       const HighsInt my_end = my_start + my_count - 1;
+       const BeersInt my_count = mc_count_a[iCol];
+       const BeersInt my_start = mc_start[iCol];
+       const BeersInt my_end = my_start + my_count - 1;
 -      double my_pivot = colDelete(iCol, iRowPivot);
 +      double my_pivot = colDelete(iCol, iRowPivot, kernel_work);
        colStoreN(iCol, iRowPivot, my_pivot);
@@ -614,37 +614,37 @@
 -    // Finally, if not calling buildFinish after refactorizing,
 -    // permute the basic variables
 -    iwork.assign(basic_index, basic_index + num_basic);
--    for (HighsInt i = 0; i < num_basic; i++) basic_index[permute[i]] = iwork[i];
+-    for (BeersInt i = 0; i < num_basic; i++) basic_index[permute[i]] = iwork[i];
 -    // If there are more basic variables than rows, basic_index
 -    // should have been permuted so that its last num_basic-num_row
 -    // entries are logicals
--    for (HighsInt i = num_row; i < num_basic; i++)
+-    for (BeersInt i = num_row; i < num_basic; i++)
 -      assert(basic_index[i] >= num_col);
 -    // Add cost of buildFinish to build_synthetic_tick
 -    build_synthetic_tick += num_row * 80 + (LcountX + u_countX) * 60;
 -  }
 -}
 -
--void HFactor::zeroCol(const HighsInt jCol) {
+-void HFactor::zeroCol(const BeersInt jCol) {
 +  // Finally, permute the basic variables
 +  iwork.assign(basic_index, basic_index + num_basic);
-+  for (HighsInt i = 0; i < num_basic; i++) basic_index[permute[i]] = iwork[i];
++  for (BeersInt i = 0; i < num_basic; i++) basic_index[permute[i]] = iwork[i];
 +  // If there are more basic variables than rows, basic_index
 +  // should have been permuted so that its last num_basic-num_row
 +  // entries are logicals
-+  for (HighsInt i = num_row; i < num_basic; i++)
++  for (BeersInt i = num_row; i < num_basic; i++)
 +    assert(basic_index[i] >= num_col);
 +  // Add cost of buildFinish to build_synthetic_tick
 +  build_synthetic_tick += num_row * 80 + (LcountX + u_countX) * 60;
 +}
 +
-+void HFactor::zeroCol(const HighsInt jCol, const double pivot_multiplier,
++void HFactor::zeroCol(const BeersInt jCol, const double pivot_multiplier,
 +                      int64_t& work) {
-   const HighsInt a_count = mc_count_a[jCol];
-   const HighsInt a_start = mc_start[jCol];
-   const HighsInt a_end = a_start + a_count;
+   const BeersInt a_count = mc_count_a[jCol];
+   const BeersInt a_start = mc_start[jCol];
+   const BeersInt a_end = a_start + a_count;
 @@ -1510,14 +1387,17 @@
-     const HighsInt original_row_count = mr_count[iRow];
+     const BeersInt original_row_count = mr_count[iRow];
      // Remove the column index from this row of the row-wise
      // matrix. Also decreases the row count
 -    rowDelete(jCol, iRow);
@@ -668,7 +668,7 @@
  }
  
 -void HFactor::ftranL(HVector& rhs, const double expected_density,
--                     HighsTimerClock* factor_timer_clock_pointer) const {
+-                     BeersTimerClock* factor_timer_clock_pointer) const {
 -  FactorTimer factor_timer;
 -  factor_timer.start(FactorFtranLower, factor_timer_clock_pointer);
 +void HFactor::ftranL(HVector& rhs, const double expected_density) const {
@@ -688,7 +688,7 @@
    if (sparse_solve) {
 -    factor_timer.start(FactorFtranLowerSps, factor_timer_clock_pointer);
      // Alias to RHS
-     HighsInt* rhs_index = rhs.index.data();
+     BeersInt* rhs_index = rhs.index.data();
      double* rhs_array = rhs.array.data();
 @@ -1570,30 +1444,22 @@
      }
@@ -698,7 +698,7 @@
    } else {
      // Hyper-sparse solve
 -    factor_timer.start(FactorFtranLowerHyper, factor_timer_clock_pointer);
-     const HighsInt* l_index = this->l_index.data();
+     const BeersInt* l_index = this->l_index.data();
      const double* l_value = this->l_value.data();
      solveHyper(num_row, l_pivot_lookup.data(), l_pivot_index.data(), 0,
                 l_start.data(), &l_start[1], &l_index[0], &l_value[0], &rhs);
@@ -708,7 +708,7 @@
 -}
 -
 -void HFactor::btranL(HVector& rhs, const double expected_density,
--                     HighsTimerClock* factor_timer_clock_pointer) const {
+-                     BeersTimerClock* factor_timer_clock_pointer) const {
 -  FactorTimer factor_timer;
 -  factor_timer.start(FactorBtranLower, factor_timer_clock_pointer);
 +  }
@@ -723,7 +723,7 @@
    if (sparse_solve) {
 -    factor_timer.start(FactorBtranLowerSps, factor_timer_clock_pointer);
      // Alias to RHS
-     HighsInt* rhs_index = rhs.index.data();
+     BeersInt* rhs_index = rhs.index.data();
      double* rhs_array = rhs.array.data();
 @@ -1619,46 +1485,33 @@
      }
@@ -733,7 +733,7 @@
    } else {
      // Hyper-sparse solve
 -    factor_timer.start(FactorBtranLowerHyper, factor_timer_clock_pointer);
-     const HighsInt* lr_index = this->lr_index.data();
+     const BeersInt* lr_index = this->lr_index.data();
      const double* lr_value = this->lr_value.data();
      solveHyper(num_row, l_pivot_lookup.data(), l_pivot_index.data(), 0,
                 lr_start.data(), &lr_start[1], &lr_index[0], &lr_value[0], &rhs);
@@ -751,7 +751,7 @@
 -}
 -
 -void HFactor::ftranU(HVector& rhs, const double expected_density,
--                     HighsTimerClock* factor_timer_clock_pointer) const {
+-                     BeersTimerClock* factor_timer_clock_pointer) const {
 +  }
 +}
 +
@@ -780,7 +780,7 @@
    if (sparse_solve) {
      const bool report_ftran_upper_sparse =
          false;  // current_density < kHyperCancel;
--    HighsInt use_clock;
+-    BeersInt use_clock;
 -    if (current_density < 0.1)
 -      use_clock = FactorFtranUpperSps2;
 -    else if (current_density < 0.5)
@@ -803,7 +803,7 @@
            expected_density, current_density, final_density);
      }
    } else {
--    HighsInt use_clock = -1;
+-    BeersInt use_clock = -1;
 -    if (current_density < 5e-6)
 -      use_clock = FactorFtranUpperHyper5;
 -    else if (current_density < 1e-5)
@@ -817,7 +817,7 @@
 -    else
 -      use_clock = FactorFtranUpperHyper0;
 -    factor_timer.start(use_clock, factor_timer_clock_pointer);
-     const HighsInt* u_index = this->u_index.data();
+     const BeersInt* u_index = this->u_index.data();
      const double* u_value = this->u_value.data();
      solveHyper(num_row, u_pivot_lookup.data(), u_pivot_index.data(),
                 u_pivot_value.data(), u_start.data(), u_last_p.data(),
@@ -836,7 +836,7 @@
 -}
 -
 -void HFactor::btranU(HVector& rhs, const double expected_density,
--                     HighsTimerClock* factor_timer_clock_pointer) const {
+-                     BeersTimerClock* factor_timer_clock_pointer) const {
 -  FactorTimer factor_timer;
 -  factor_timer.start(FactorBtranUpper, factor_timer_clock_pointer);
 +  }

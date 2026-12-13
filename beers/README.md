@@ -55,7 +55,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
   Solver::solve               core/solver.h
         │
         ▼
-  Highs::run()  ──►  the fork's MIP stack
+  Beers::run()  ──►  the fork's MIP stack
     complementarity presolve / branching / cuts / heuristics
         │
         ▼
@@ -68,7 +68,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 
 | Module | What it owns |
 |---|---|
-| **`kkt_reformulation.h`** | The centre of the solver. Builds the KKT LP relaxation from the instance, derives the dual-column facts the dual block is created with, registers the complementarity pairs, owns the SD template, and owns the solve: `run_mip()` is what reaches `Highs::run()`. Start here. |
+| **`kkt_reformulation.h`** | The centre of the solver. Builds the KKT LP relaxation from the instance, derives the dual-column facts the dual block is created with, registers the complementarity pairs, owns the SD template, and owns the solve: `run_mip()` is what reaches `Beers::run()`. Start here. |
 | `solver.h` | Thin driver (`Solver::solve`): sequences the phases, owns option plumbing and phase timing, and calls `kkt_reformulation`'s `run_mip()`. Holds no model state of its own. |
 | `options.hpp` | Solver options struct (CLI-facing). |
 | `status_codes.hpp` | Exit statuses. |
@@ -102,7 +102,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | `aux_file_parser.h` | `.aux` parsing — the MibS/BOBILib convention naming the follower's rows, columns and objective. |
 | `instance_data.h` | The bilevel instance struct. Note `dl` (follower objective) is stored in **maximize** convention. |
 | `model_builder.h` | Builds the HPR and the lower-level dual/KKT blocks. |
-| `model_ops.h` | Free functions over a fork-native `Highs`/`HighsLp` — the layer that replaced the old wrapper facade. |
+| `model_ops.h` | Free functions over a fork-native `Beers`/`BeersLp` — the layer that replaced the old wrapper facade. |
 | `aux_lp.h` | The auxiliary LPs, each on its own solver object (`BeersObjectLp`, `beers/lp_iface/`): the preset (`aux_lp_settings`, `make_aux_lp`), the block LPs of PADM (`make_lp_from`), the `hgs_*` edit mirrors and the LP outcome mapping; see [simplex_interface.md, LPs on their solver objects](docs/simplex_interface.md#lps-on-their-solver-objects). |
 | `ll_row_view.hpp` | Shared per-follower-row view of the `C` (leader) and `D` (follower) blocks. |
 | `solution_handler.h` | Solution extraction, reporting, and writing. |
@@ -155,15 +155,15 @@ for it, it is here:
 
 | Concern | Files |
 |---|---|
-| **The annotations** that carry bilevel structure into the solver | `beers/forked/lp_data/HighsLp.h` — `BilevelAnnotations`; set on the solver object in `beers/lp_data/SolverBilevelMembers.cpp` |
+| **The annotations** that carry bilevel structure into the solver | `beers/forked/lp_data/BeersLp.h` — `BilevelAnnotations`; set on the solver object in `beers/lp_data/SolverBilevelMembers.cpp` |
 | **Complementarity presolve** | `beers/presolve/ComplementarityPresolve.cpp` — the `HPresolve::compl*` routines, called from `beers/forked/presolve/HPresolve.cpp`; the shared presolve timing in `beers/presolve/PresolveTiming.h` |
-| **Propagation and row-active branching** | `beers/forked/mip/HighsDomain.{h,cpp}`, `HighsDomainChange.h`; complementarity propagation and row-bound changes in `beers/mip/DomainMembers.cpp` |
-| **Pair branching** | `beers/mip/ComplementarityBranching.{h,cpp}` — the engine step, the `ComplementarityBranchingPolicy` registry and the `ComplementarityBranchingPointStrategy` registry (`node` / `face` / `auto`, option `bilevel_complementarity_branching_point`; how to add either: [`docs/branching_policies.md`](docs/branching_policies.md)); `HighsSearch.cpp` only calls it; the face LP is `HighsLpRelaxation::faceCanonicalPoint` |
-| **Cuts** | `beers/mip/ComplementarityCuts`, `SdCapBoundCuts`, `SdRootAggregate`; the cut helpers `beers/forked/mip/HighsCutSafety.{h,cpp}` and `HighsCutSense.h` |
+| **Propagation and row-active branching** | `beers/forked/mip/BeersDomain.{h,cpp}`, `BeersDomainChange.h`; complementarity propagation and row-bound changes in `beers/mip/DomainMembers.cpp` |
+| **Pair branching** | `beers/mip/ComplementarityBranching.{h,cpp}` — the engine step, the `ComplementarityBranchingPolicy` registry and the `ComplementarityBranchingPointStrategy` registry (`node` / `face` / `auto`, option `bilevel_complementarity_branching_point`; how to add either: [`docs/branching_policies.md`](docs/branching_policies.md)); `BeersSearch.cpp` only calls it; the face LP is `BeersLpRelaxation::faceCanonicalPoint` |
+| **Cuts** | `beers/mip/ComplementarityCuts`, `SdCapBoundCuts`, `SdRootAggregate`; the cut helpers `beers/forked/mip/BeersCutSafety.{h,cpp}` and `BeersCutSense.h` |
 | **Node relaxation** of the tree search (what solves a node; how to plug in your own) | `beers/node/` — see [`docs/node_relaxation.md`](docs/node_relaxation.md) |
 | **Dual degeneracy** | `beers/mip/LambdaCleanup.{h,cpp}` |
 | **MIP-layer primal heuristics** (complementarity RINS, the guessed-cutoff sub-MIP, the candidate one-opt) | `beers/mip/RootPrimal.cpp` — see [`docs/heuristics.md`](docs/heuristics.md) |
-| **Pair remapping across presolve** | `beers/mip/MipSolverDataRemap.cpp` — `HighsMipSolverData::remap*` |
+| **Pair remapping across presolve** | `beers/mip/MipSolverDataRemap.cpp` — `BeersMipSolverData::remap*` |
 | **LP / simplex groundwork** | see [`docs/lp_groundwork.md`](docs/lp_groundwork.md) |
 | **LPs on their solver objects** (every LP of the MIP and bilevel layers) | `beers/lp_iface/` — `BeersObjectLp` (the per-solve recipe: set-up and restore, refusals, status mapping, work clocks, checked loads and adds, basis in the tree's form, the engine's factory registration), `LpSolverTypes.h` (the neutral request, result and basis types, request hints), `LpRequestDump` (the `BEERS_LP_DUMP` request dumps, replayed by `beers/check/BeersLpReplay.cpp`, [`docs/lp_request_dump.md`](docs/lp_request_dump.md)); see [`docs/simplex_interface.md`](docs/simplex_interface.md#lps-on-their-solver-objects) |
 | **Independent node-LP engine** (the simplex solver of the solver objects) | `beers/lp_iface/BeersSimplex.{h,cpp}` (the engine implementation of the solver object's simplex solver) and `beers/lp_iface/BeersLpRoutes.{h,cpp}` (the engine's routes over the object: routing, the unanswered contract, edit forwarding) with their private units `BeersLpRoute` (node route, bootstrap, accounting), `BeersLpRoutesReport.cpp` (report lines), `LpRouteTally` (solving-report tally), `BeersLpNodeState.h` (one engine state), `BeersLpStartStore` (checkpoint cache, kept starts), `BeersLpCleanupLane` (cleanup lane), `BeersLpEditLog.h`, and `beers/lp/` for the engine: `Config` (settings), `Engine` (workspace, checkpoints), `DualSimplex` (dual / primal simplex, certificates), `BasisFactor` (+ `Compact`, `Ft`, `Layout` units) + `MinorFactor` + `MinorUpdate` + `EtaFile` (LU, PFI and Forrest-Tomlin updates), `SolvePathModel.h` (the triangular-solve path model both factor files share), `RatioTest`, `LpData` (scaled model), `DualState`, `IndexedVector`, `Tolerances.h`, `ExactSign.h`, `Decline.h`, `Timers.h`; see [`docs/beers_lp.md`](docs/beers_lp.md) and the engine design [`docs/beers_lp_design.md`](docs/beers_lp_design.md) |
@@ -235,7 +235,7 @@ briefs, plans and records of removed code are in [`docs/internal/`](docs/interna
 |---|---|
 | [`lp_groundwork.md`](docs/lp_groundwork.md) | Fork changes below the MIP layer other than the LP solver's: tick counter, debug gate, cut lifetime, build flag, MPS reader |
 | [`untuned_lp_side.md`](docs/untuned_lp_side.md) | The in-tree HiGHS LP solver: pristine 1.15.1 plus work counters, correctness fixes and bilevel code; the pristine agreement check |
-| [`simplex_interface.md`](docs/simplex_interface.md) | The simplex interface inside the `Highs` object: methods, ownership, what is routed through it; the LPs on their solver objects (`BeersObjectLp`: per-solve recipe, clocks, refusals, status mapping) |
+| [`simplex_interface.md`](docs/simplex_interface.md) | The simplex interface inside the `Beers` object: methods, ownership, what is routed through it; the LPs on their solver objects (`BeersObjectLp`: per-solve recipe, clocks, refusals, status mapping) |
 | [`beers_lp.md`](docs/beers_lp.md) | Node-LP engine behind the solver objects (the default simplex solver, `bilevel_simplex_solver=beers-lp`; `-o bilevel_simplex_solver=highs`, shorthand `--simplex highs`, selects the built-in HiGHS simplex and disables every route): architecture and file map, design choices with their evidence, adapter routes, kept starts and memory bounds, report lines, knobs, threading, invariants and tests |
 | [`beers_lp_design.md`](docs/beers_lp_design.md) | Contract of the Beers LP sparse dual simplex: result statuses, LP form, minor LU, updates and epochs, dual iteration, shifts, phase 1, certificates, edits, checkpoints, memory accounting, engine files |
 | [`lp_request_dump.md`](docs/lp_request_dump.md) | The `BEERS_LP_DUMP` diagnostic: LP solve requests written to files and replayed with both simplex solvers |

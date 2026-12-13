@@ -7,7 +7,7 @@
 ///         the thread swap and status mapping of hgs_optimize / hgs_status.
 ///
 ///         The edit helpers mirror the hgs_* model operations of
-///         model_ops.h one to one (they reach the very same Highs
+///         model_ops.h one to one (they reach the very same Beers
 ///         calls), which keeps a migrated site bitwise neutral.
 ///
 ///         Design: beers/docs/simplex_interface.md, "LPs on their solver
@@ -24,8 +24,8 @@
 
 #include <beers/data/mip_solver_exit_codes.hpp>
 
-class Highs;
-class HighsLp;
+class Beers;
+class BeersLp;
 namespace beers { namespace core { struct FeatureControlFields; } }
 
 namespace beers
@@ -93,7 +93,7 @@ namespace beers
                          AuxLpOwner owner);
     // The same with the feature controls of `host`'s options.
     std::unique_ptr<BeersObjectLp> make_aux_lp(const LpSettings& settings,
-                                               const Highs& host,
+                                               const Beers& host,
                                                AuxLpOwner owner);
     // The hints of a solve on `lp`: kLpHintAuxiliary on an instance that
     // routes it, none on any other.
@@ -106,17 +106,17 @@ namespace beers
     // (work kBlock) with the node-LP engine and bilevel_node_lp_padm_blocks
     // on in the source's options takes the engine's routes (tally class
     // `padm block`), and every solve of it carries aux_lp_hints.
-    std::unique_ptr<BeersObjectLp> make_lp_from(const Highs& source,
+    std::unique_ptr<BeersObjectLp> make_lp_from(const Beers& source,
                                                 BeersLpWorkClock work);
     // The same with `model` (continuous) in place of the source's LP.
-    std::unique_ptr<BeersObjectLp> make_lp_from(const Highs& source,
-                                                const HighsLp& model,
+    std::unique_ptr<BeersObjectLp> make_lp_from(const Beers& source,
+                                                const BeersLp& model,
                                                 BeersLpWorkClock work);
 
-    // Load a HighsLp (BeersObjectLp::loadLp).  kError (LP untouched) for a
+    // Load a BeersLp (BeersObjectLp::loadLp).  kError (LP untouched) for a
     // non-continuous integrality_ or invalid bounds.
-    LpReturn aux_lp_load(BeersObjectLp& lp, const HighsLp& model);
-    LpReturn aux_lp_load(BeersObjectLp& lp, HighsLp&& model);
+    LpReturn aux_lp_load(BeersObjectLp& lp, const BeersLp& model);
+    LpReturn aux_lp_load(BeersObjectLp& lp, BeersLp&& model);
 
     // ---- model edits (hgs_* mirrors; kError throws like hgs_check) -------
     // hgs_add_var: one column without entries.

@@ -1,14 +1,14 @@
 --- a/highs/lp_data/HighsLp.cpp
 +++ b/highs/lp_data/HighsLp.cpp
 @@ -16,6 +16,8 @@
- #include "util/HighsMatrixUtils.h"
+ #include "util/BeersMatrixUtils.h"
  
- bool HighsLp::isMip() const {
+ bool BeersLp::isMip() const {
 +  if (!this->bilevel_.pairs.empty()) return true;
 +  if (!this->bilevel_.row_pairs.empty()) return true;
    size_t integrality_size = this->integrality_.size();
    if (integrality_size) {
-     assert(static_cast<HighsInt>(integrality_size) == this->num_col_);
+     assert(static_cast<BeersInt>(integrality_size) == this->num_col_);
 @@ -217,6 +219,7 @@
    this->row_names_.clear();
  
@@ -21,7 +21,7 @@
    this->save_inf_cost_variable_upper.clear();
  }
  
--bool HighsLpMods::isClear() {
+-bool BeersLpMods::isClear() {
 -  if (this->save_non_semi_variable_index.size()) return false;
 -  if (this->save_inconsistent_semi_variable_index.size()) return false;
 -  if (this->save_inconsistent_semi_variable_lower_bound_value.size())
@@ -36,6 +36,6 @@
 -  return true;
 -}
 -
- void HighsNameHash::form(const std::vector<std::string>& name) {
+ void BeersNameHash::form(const std::vector<std::string>& name) {
    this->clear();
    for (size_t index = 0; index < name.size(); index++) {

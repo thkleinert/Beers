@@ -12,16 +12,16 @@
 #define IO_FILEREADER_MPS_H_
 
 #include "io/Filereader.h"
-#include "lp_data/HighsStatus.h"
+#include "lp_data/BeersStatus.h"
 
 class FilereaderMps : public Filereader {
  public:
-  FilereaderRetcode readModelFromFile(const HighsOptions& options,
+  FilereaderRetcode readModelFromFile(const BeersOptions& options,
                                       const std::string filename,
-                                      HighsModel& model);
-  HighsStatus writeModelToFile(const HighsOptions& options,
+                                      BeersModel& model);
+  BeersStatus writeModelToFile(const BeersOptions& options,
                                const std::string filename,
-                               const HighsModel& model);
+                               const BeersModel& model);
 };
 
 #endif

@@ -11,11 +11,11 @@
 #ifndef SIMPLEX_HSIMPLEXREPORT_H_
 #define SIMPLEX_HSIMPLEXREPORT_H_
 
-#include "lp_data/HighsOptions.h"
+#include "lp_data/BeersOptions.h"
 #include "simplex/HSimplex.h"
 
-void reportSimplexPhaseIterations(const HighsLogOptions& log_options,
-                                  const HighsInt iteration_count,
-                                  HighsSimplexInfo& info,
+void reportSimplexPhaseIterations(const BeersLogOptions& log_options,
+                                  const BeersInt iteration_count,
+                                  BeersSimplexInfo& info,
                                   const bool initialise = false);
 #endif  // SIMPLEX_HSIMPLEXREPORT_H_

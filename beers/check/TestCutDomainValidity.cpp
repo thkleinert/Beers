@@ -23,19 +23,19 @@
 //
 // Part 6 (#3241, #3474, #3481): root reduced-cost lurking bounds on integer
 // columns with huge or infinite bounds: no stall, no cast outside the
-// HighsInt range, and the bounds stay in range.  Before the fix the call
+// BeersInt range, and the bounds stay in range.  Before the fix the call
 // with the upper bound 1e19 did not return.
 #include <cmath>
 #include <memory>
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "TestUtil.hpp"
-#include "mip/HighsCliqueTable.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "mip/BeersCliqueTable.h"
+#include "mip/BeersDomain.h"
+#include "mip/BeersMipSolver.h"
+#include "mip/BeersMipSolverData.h"
 
 namespace {
 
@@ -47,28 +47,28 @@ void solveFile(const char* path, const char* name, double optimum,
                const std::vector<std::string>& presolves) {
   for (const char* simplex : {"highs", "beers-lp"}) {
     for (const std::string& presolve : presolves) {
-      Highs highs;
-      highs.setOptionValue("output_flag", false);
-      if (highs.readModel(path) != HighsStatus::kOk) {
+      Beers beers;
+      beers.setOptionValue("output_flag", false);
+      if (beers.readModel(path) != BeersStatus::kOk) {
         beers_test::check(false, std::string("read ") + name);
         return;
       }
-      highs.setOptionValue("mip_rel_gap", 0.0);
-      highs.setOptionValue("mip_abs_gap", 0.0);
-      highs.setOptionValue("presolve", presolve);
-      highs.setOptionValue("bilevel_simplex_solver", std::string(simplex));
-      highs.run();
-      const double obj = highs.getInfo().objective_function_value;
+      beers.setOptionValue("mip_rel_gap", 0.0);
+      beers.setOptionValue("mip_abs_gap", 0.0);
+      beers.setOptionValue("presolve", presolve);
+      beers.setOptionValue("bilevel_simplex_solver", std::string(simplex));
+      beers.run();
+      const double obj = beers.getInfo().objective_function_value;
       std::printf("%s %s presolve %s: %s, objective %.10g\n", name, simplex,
                   presolve.c_str(),
-                  highs.modelStatusToString(highs.getModelStatus()).c_str(),
+                  beers.modelStatusToString(beers.getModelStatus()).c_str(),
                   obj);
       beers_test::check(
-          highs.getModelStatus() == HighsModelStatus::kOptimal &&
+          beers.getModelStatus() == BeersModelStatus::kOptimal &&
               objectiveNear(obj, optimum),
           std::string(name) + " reaches the optimum with " + simplex +
               " presolve " + presolve);
-      highs.resetGlobalScheduler(true);
+      beers.resetGlobalScheduler(true);
     }
   }
 }
@@ -76,41 +76,41 @@ void solveFile(const char* path, const char* name, double optimum,
 // A mipsolver over n binaries without rows, with its clique table and
 // domain set up, as upstream's clique tests build it.
 struct CliqueHarness {
-  HighsLp lp;
-  Highs highs;
-  std::unique_ptr<HighsCallback> callback;
-  HighsSolution solution;
-  std::unique_ptr<HighsMipSolver> mipsolver;
-  explicit CliqueHarness(HighsInt n) {
+  BeersLp lp;
+  Beers beers;
+  std::unique_ptr<BeersCallback> callback;
+  BeersSolution solution;
+  std::unique_ptr<BeersMipSolver> mipsolver;
+  explicit CliqueHarness(BeersInt n) {
     lp.num_col_ = n;
     lp.num_row_ = 0;
     lp.col_cost_.assign(n, 0.0);
     lp.col_lower_.assign(n, 0.0);
     lp.col_upper_.assign(n, 1.0);
-    lp.integrality_.assign(n, HighsVarType::kInteger);
+    lp.integrality_.assign(n, BeersVarType::kInteger);
     lp.a_matrix_.start_.assign(n + 1, 0);
-    highs.setOptionValue("output_flag", false);
-    highs.passModel(lp);
-    callback.reset(new HighsCallback(&highs));
+    beers.setOptionValue("output_flag", false);
+    beers.passModel(lp);
+    callback.reset(new BeersCallback(&beers));
     mipsolver.reset(
-        new HighsMipSolver(*callback, highs.getOptions(), lp, solution));
-    mipsolver->mipdata_ = std::unique_ptr<HighsMipSolverData>(
-        new HighsMipSolverData(*mipsolver));
+        new BeersMipSolver(*callback, beers.getOptions(), lp, solution));
+    mipsolver->mipdata_ = std::unique_ptr<BeersMipSolverData>(
+        new BeersMipSolverData(*mipsolver));
     mipsolver->mipdata_->feastol = 1e-6;
     mipsolver->mipdata_->setupDomainPropagation();
   }
 };
 
 void checkEqualityCliqueFixing() {
-  for (HighsInt activeVal : {1, 0}) {
+  for (BeersInt activeVal : {1, 0}) {
     CliqueHarness h(5);
-    HighsCliqueTable& cliquetable = h.mipsolver->mipdata_->cliquetable;
-    HighsDomain& domain = h.mipsolver->mipdata_->getDomain();
-    std::vector<HighsCliqueTable::CliqueVar> clique;
-    for (HighsInt i = 0; i < 5; ++i) clique.emplace_back(i, activeVal);
+    BeersCliqueTable& cliquetable = h.mipsolver->mipdata_->cliquetable;
+    BeersDomain& domain = h.mipsolver->mipdata_->getDomain();
+    std::vector<BeersCliqueTable::CliqueVar> clique;
+    for (BeersInt i = 0; i < 5; ++i) clique.emplace_back(i, activeVal);
     cliquetable.doAddClique(clique.data(), 5, true);
     cliquetable.setPresolveFlag(true);
-    for (HighsInt i = 0; i < 4; ++i) {
+    for (BeersInt i = 0; i < 4; ++i) {
       domain.fixCol(i, activeVal ? 0.0 : 1.0);
       cliquetable.vertexInfeasible(domain, i, activeVal);
     }
@@ -121,24 +121,24 @@ void checkEqualityCliqueFixing() {
                       "the last free member of an equality clique with "
                       "active value " +
                           std::to_string(activeVal) + " is fixed");
-    h.highs.resetGlobalScheduler(true);
+    h.beers.resetGlobalScheduler(true);
   }
 }
 
 void checkIntegerBoundRounding() {
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 6;
   lp.num_row_ = 6;
   lp.sense_ = ObjSense::kMinimize;
   lp.offset_ = -4;
   lp.col_cost_ = {5, 0, 0, 0, 0, -2.5};
-  lp.col_lower_ = {-kHighsInf, -kHighsInf, 0, -kHighsInf, -kHighsInf, -10};
-  lp.col_upper_ = {6, 4.5, 1, 6.25, 10, kHighsInf};
-  lp.row_lower_ = {-kHighsInf, -kHighsInf, 40, -30, -kHighsInf, -28.5};
-  lp.row_upper_ = {kHighsInf, 2, 40, -30, 0.5, kHighsInf};
-  lp.integrality_ = {HighsVarType::kInteger,    HighsVarType::kContinuous,
-                     HighsVarType::kInteger,    HighsVarType::kContinuous,
-                     HighsVarType::kContinuous, HighsVarType::kContinuous};
+  lp.col_lower_ = {-kBeersInf, -kBeersInf, 0, -kBeersInf, -kBeersInf, -10};
+  lp.col_upper_ = {6, 4.5, 1, 6.25, 10, kBeersInf};
+  lp.row_lower_ = {-kBeersInf, -kBeersInf, 40, -30, -kBeersInf, -28.5};
+  lp.row_upper_ = {kBeersInf, 2, 40, -30, 0.5, kBeersInf};
+  lp.integrality_ = {BeersVarType::kInteger,    BeersVarType::kContinuous,
+                     BeersVarType::kInteger,    BeersVarType::kContinuous,
+                     BeersVarType::kContinuous, BeersVarType::kContinuous};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_ = {0, 3, 7, 10, 13, 15, 19};
   lp.a_matrix_.index_ = {0, 2, 3, 1, 2, 3, 5, 1, 2, 3,
@@ -148,32 +148,32 @@ void checkIntegerBoundRounding() {
   const double optimum = -48401.0 / 1614.0;
   for (const char* simplex : {"highs", "beers-lp"}) {
     for (const std::string presolve : {"on", "off"}) {
-      Highs highs;
-      highs.setOptionValue("output_flag", false);
-      highs.passModel(lp);
-      highs.setOptionValue("presolve", presolve);
-      highs.setOptionValue("bilevel_simplex_solver", std::string(simplex));
-      highs.run();
-      const double obj = highs.getInfo().objective_function_value;
+      Beers beers;
+      beers.setOptionValue("output_flag", false);
+      beers.passModel(lp);
+      beers.setOptionValue("presolve", presolve);
+      beers.setOptionValue("bilevel_simplex_solver", std::string(simplex));
+      beers.run();
+      const double obj = beers.getInfo().objective_function_value;
       std::printf("integer bound rounding %s presolve %s: %s, objective %.10g\n",
                   simplex, presolve.c_str(),
-                  highs.modelStatusToString(highs.getModelStatus()).c_str(),
+                  beers.modelStatusToString(beers.getModelStatus()).c_str(),
                   obj);
-      beers_test::check(highs.getModelStatus() == HighsModelStatus::kOptimal &&
+      beers_test::check(beers.getModelStatus() == BeersModelStatus::kOptimal &&
                             objectiveNear(obj, optimum),
                         std::string("integer bound rounding model with ") +
                             simplex + " presolve " + presolve);
-      highs.resetGlobalScheduler(true);
+      beers.resetGlobalScheduler(true);
     }
   }
 }
 
 void checkDuplicateSizeTwoCliques() {
-  HighsCliqueTable::CliqueVar edge[] = {{0, 1}, {1, 1}};
-  HighsCliqueTable::CliqueVar otherEdge[] = {{0, 1}, {2, 1}};
+  BeersCliqueTable::CliqueVar edge[] = {{0, 1}, {1, 1}};
+  BeersCliqueTable::CliqueVar otherEdge[] = {{0, 1}, {2, 1}};
   {
     // remove the clique added last, then the first
-    HighsCliqueTable cliquetable(3);
+    BeersCliqueTable cliquetable(3);
     cliquetable.doAddClique(edge, 2);
     cliquetable.doAddClique(edge, 2);
     beers_test::check(cliquetable.numCliques() == 2,
@@ -187,7 +187,7 @@ void checkDuplicateSizeTwoCliques() {
   }
   {
     // remove the clique added first, with another edge in between
-    HighsCliqueTable cliquetable(3);
+    BeersCliqueTable cliquetable(3);
     cliquetable.doAddClique(edge, 2);
     cliquetable.doAddClique(otherEdge, 2);
     cliquetable.doAddClique(edge, 2);
@@ -206,26 +206,26 @@ void checkDuplicateSizeTwoCliques() {
   }
 }
 
-std::vector<std::pair<double, HighsDomainChange>> lurkingBounds(
+std::vector<std::pair<double, BeersDomainChange>> lurkingBounds(
     double lower, double upper, double redcost) {
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 1;
   lp.num_row_ = 0;
   lp.sense_ = ObjSense::kMinimize;
   lp.col_cost_ = {redcost};
   lp.col_lower_ = {lower};
   lp.col_upper_ = {upper};
-  lp.integrality_ = {HighsVarType::kInteger};
+  lp.integrality_ = {BeersVarType::kInteger};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_ = {0, 0};
-  Highs highs;
-  highs.setOptionValue("output_flag", false);
-  highs.passModel(lp);
-  HighsCallback callback(&highs);
-  HighsSolution solution;
-  HighsMipSolver mipsolver(callback, highs.getOptions(), lp, solution);
+  Beers beers;
+  beers.setOptionValue("output_flag", false);
+  beers.passModel(lp);
+  BeersCallback callback(&beers);
+  BeersSolution solution;
+  BeersMipSolver mipsolver(callback, beers.getOptions(), lp, solution);
   mipsolver.mipdata_ =
-      std::unique_ptr<HighsMipSolverData>(new HighsMipSolverData(mipsolver));
+      std::unique_ptr<BeersMipSolverData>(new BeersMipSolverData(mipsolver));
   mipsolver.mipdata_->feastol = 1e-6;
   mipsolver.mipdata_->lower_bound = 0.0;
   mipsolver.mipdata_->setupDomainPropagation();
@@ -234,7 +234,7 @@ std::vector<std::pair<double, HighsDomainChange>> lurkingBounds(
   mipsolver.mipdata_->redcostfixing.addRootRedcost(mipsolver, lpredcost, 0.0);
   auto result = mipsolver.mipdata_->redcostfixing.getLurkingBounds(
       mipsolver, mipsolver.mipdata_->getDomain());
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
   return result;
 }
 
@@ -243,14 +243,14 @@ void checkLurkingBounds() {
   auto lb = lurkingBounds(0.0, 10.0, 1.0);
   ok = ok && !lb.empty();
   for (const auto& b : lb)
-    ok = ok && b.second.boundtype == HighsBoundType::kUpper &&
+    ok = ok && b.second.boundtype == BeersBoundType::kUpper &&
          b.second.boundval >= 0.0 && b.second.boundval <= 9.0;
   beers_test::check(ok, "lurking upper bounds lie between finite bounds");
   ok = true;
   lb = lurkingBounds(-10.0, 0.0, -1.0);
   ok = ok && !lb.empty();
   for (const auto& b : lb)
-    ok = ok && b.second.boundtype == HighsBoundType::kLower &&
+    ok = ok && b.second.boundtype == BeersBoundType::kLower &&
          b.second.boundval >= -9.0 && b.second.boundval <= 0.0;
   beers_test::check(ok, "lurking lower bounds lie between finite bounds");
   beers_test::check(!lurkingBounds(0.0, 1e19, 1.0).empty() &&
@@ -259,16 +259,16 @@ void checkLurkingBounds() {
                     "as infinite");
   beers_test::check(lurkingBounds(1e16, 1e19, 1.0).empty() &&
                         lurkingBounds(-1e19, -1e16, -1.0).empty() &&
-                        lurkingBounds(-kHighsInf, 0.0, 1.0).empty() &&
-                        lurkingBounds(0.0, kHighsInf, -1.0).empty(),
+                        lurkingBounds(-kBeersInf, 0.0, 1.0).empty() &&
+                        lurkingBounds(0.0, kBeersInf, -1.0).empty(),
                     "no lurking bounds from a bound that cannot be handled");
   ok = true;
   for (const auto& b :
-       lurkingBounds(static_cast<double>(kHighsIInf - 10), 1e19, 1.0))
-    ok = ok && b.second.boundval <= static_cast<double>(kHighsIInf);
+       lurkingBounds(static_cast<double>(kBeersIInf - 10), 1e19, 1.0))
+    ok = ok && b.second.boundval <= static_cast<double>(kBeersIInf);
   for (const auto& b :
-       lurkingBounds(-1e19, -static_cast<double>(kHighsIInf - 10), -1.0))
-    ok = ok && b.second.boundval >= -static_cast<double>(kHighsIInf);
+       lurkingBounds(-1e19, -static_cast<double>(kBeersIInf - 10), -1.0))
+    ok = ok && b.second.boundval >= -static_cast<double>(kBeersIInf);
   beers_test::check(ok, "lurking bounds stay in the HighsInt range");
 }
 

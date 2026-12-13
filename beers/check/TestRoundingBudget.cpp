@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/core/bilevel_rounding.h"
 #include "beers/data/model_ops.h"
 
@@ -16,14 +16,14 @@ static void check(bool ok, const char* message) {
   if (!ok) throw std::runtime_error(message);
 }
 
-static HighsLp model(int cols, int rows) {
-  HighsLp lp;
+static BeersLp model(int cols, int rows) {
+  BeersLp lp;
   lp.num_col_ = cols;
   lp.num_row_ = rows;
   lp.col_cost_.assign(cols, -1);
   lp.col_lower_.assign(cols, 0);
   lp.col_upper_.assign(cols, 1);
-  lp.row_lower_.assign(rows, -kHighsInf);
+  lp.row_lower_.assign(rows, -kBeersInf);
   lp.row_upper_.assign(rows, double(cols) / 10);
   auto& a = lp.a_matrix_;
   a.format_ = MatrixFormat::kColwise;
@@ -49,15 +49,15 @@ int main(int argc, char** argv) {
     const std::vector<Rounding::Pair> empty_pairs;
     const std::vector<char> at_upper;
     const std::vector<double> bound;
-    Highs source;
+    Beers source;
     source.setOptionValue("output_flag", false);
     const bool wall = mode == "persistent-wall";
-    HighsLp lp = model(wall ? 200 : 50, wall ? 100 : 30);
+    BeersLp lp = model(wall ? 200 : 50, wall ? 100 : 30);
     if (mode == "integer") {
-      lp.integrality_.assign(50, HighsVarType::kContinuous);
-      lp.integrality_[0] = HighsVarType::kInteger;
+      lp.integrality_.assign(50, BeersVarType::kContinuous);
+      lp.integrality_[0] = BeersVarType::kInteger;
     }
-    check(source.passModel(lp) == HighsStatus::kOk, "model rejected");
+    check(source.passModel(lp) == BeersStatus::kOk, "model rejected");
     if (wall) {
       std::vector<Rounding::Pair> pairs;
       for (int j = 0; j < 100; ++j) pairs.push_back({2 * j, 2 * j + 1});
@@ -88,13 +88,13 @@ int main(int argc, char** argv) {
             "second fire renewed spent tick budget");
       check(rounding.run(point, 1e9),
             "callback/bounds leaked to next run");
-      Highs oracle;
+      Beers oracle;
       oracle.setOptionValue("output_flag", false);
       oracle.setOptionValue("threads", 1);
       oracle.setOptionValue("time_limit", 10.0);
-      check(oracle.passModel(lp) == HighsStatus::kOk, "oracle model rejected");
+      check(oracle.passModel(lp) == BeersStatus::kOk, "oracle model rejected");
       oracle.run();
-      check(oracle.getModelStatus() == HighsModelStatus::kOptimal,
+      check(oracle.getModelStatus() == BeersModelStatus::kOptimal,
             "generous independent control did not solve");
       check(std::fabs(rounding.best_obj() -
                       oracle.getInfo().objective_function_value) < 1e-8,
@@ -148,7 +148,7 @@ int main(int argc, char** argv) {
       point[0] = .7;
       check(rounding.run(point, 1e9), "integer face did not solve");
       check(rounding.best_full()[0] == 1, "polish did not fix rounded integer");
-      check(source.getLp().integrality_[0] == HighsVarType::kInteger,
+      check(source.getLp().integrality_[0] == BeersVarType::kInteger,
             "source integrality was mutated");
       check(source.getLp().col_lower_[0] == 0 &&
                 source.getLp().col_upper_[0] == 1,

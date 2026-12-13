@@ -4,7 +4,7 @@
 ///         branch-and-bound (no big-M).
 ///
 ///         Internalized into the fork from the wrapper repo. The reformulation
-///         targets the fork-internal Highs directly (no model-interface template,
+///         targets the fork-internal Beers directly (no model-interface template,
 ///         no wrapper facade) via the hgs_* helpers in beers/data/model_ops.h.
 ///
 /// @author  Thomas Kleinert
@@ -75,7 +75,7 @@ enum BeersExitCode : int {
 // every character in short_opts_ext.
 enum BeersLongOpt : int {
   kOptSeed         = 1002,  // --seed <n>
-  kOptHighsOption  = 1003,  // --highs-option: removed, a usage error naming -o
+  kOptBeersOption  = 1003,  // --highs-option: removed, a usage error naming -o
   kOptSerialTree   = 1004,  // --serial-tree (force serial tree at j >= 2)
   kOptPreset       = 1005,  // --preset <name> (beers/app/presets.cpp)
   kOptNoBuiltinRootHeur = 1006, // --no-builtin-root-heur
@@ -157,7 +157,7 @@ main(int argc, char** argv)
     { "parallel-tree",        no_argument,       nullptr, kOptParallelTree },
     { "seed",                 required_argument, nullptr, kOptSeed },
     { "option",               required_argument, nullptr, 'o' },
-    { "highs-option",         optional_argument, nullptr, kOptHighsOption },
+    { "highs-option",         optional_argument, nullptr, kOptBeersOption },
     { "simplex",              required_argument, nullptr, kOptSimplex },
     { "options-file",         required_argument, nullptr, kOptOptionsFile },
     { "preset",               required_argument, nullptr, kOptPreset },
@@ -195,7 +195,7 @@ main(int argc, char** argv)
   std::string preset_name;
   // -o / --option name=value and --options-file, in command
   // line order; applied to the KKT model last, after the preset's settings.
-  std::vector<std::pair<std::string, std::string>> highs_options;
+  std::vector<std::pair<std::string, std::string>> beers_options;
   bool        verbose = false;
   // Complementarity bound tightening happens entirely inside HiGHS presolve
   // (HPresolve::complementarityBoundTighten); there is no external pass.
@@ -249,7 +249,7 @@ main(int argc, char** argv)
       "  -o, --option k=v          solver option for the KKT model: a feature\n"
       "                            control (bilevel_*, solver_options.md) or any\n"
       "                            other HiGHS option (the option records of\n"
-      "                            beers/forked/lp_data/HighsOptions.h);\n"
+      "                            beers/forked/lp_data/BeersOptions.h);\n"
       "                            repeatable, the last setting of a name wins\n"
       "      --options-file <path> option settings, one 'name = value' per line\n"
       "                            ('#' starts a comment line, after any\n"
@@ -328,8 +328,8 @@ main(int argc, char** argv)
                   << "', keeping defaults\n";
         return;
       }
-    highs_options.emplace_back("bilevel_compl_root_cuts", root);
-    highs_options.emplace_back("bilevel_compl_node_cuts", node);
+    beers_options.emplace_back("bilevel_compl_root_cuts", root);
+    beers_options.emplace_back("bilevel_compl_node_cuts", node);
   };
 
   // Anchors the phase clock (log_layout.hpp): every block's close line
@@ -346,10 +346,10 @@ main(int argc, char** argv)
         case 'i': instance_path = optarg;  break;
         case 't': time_limit    = parse_int(optarg, "time limit (-t)"); break;
         case kOptCheckFollowerUnboundedness:
-          highs_options.emplace_back("bilevel_follower_unboundedness_check", "on");
+          beers_options.emplace_back("bilevel_follower_unboundedness_check", "on");
           break;
         case kOptNoCheckFollowerUnboundedness:
-          highs_options.emplace_back("bilevel_follower_unboundedness_check", "off");
+          beers_options.emplace_back("bilevel_follower_unboundedness_check", "off");
           break;
         case kOptFollowerUnboundednessTimeLimit:
           follower_unboundedness_time_limit = parse_double(
@@ -363,10 +363,10 @@ main(int argc, char** argv)
           break;
         case 'j': threads       = std::max(1, parse_int(optarg, "thread count (-j)")); break;
         case kOptSerialTree:
-          highs_options.emplace_back("bilevel_parallel_tree", "off");
+          beers_options.emplace_back("bilevel_parallel_tree", "off");
           break;
         case kOptParallelTree:
-          highs_options.emplace_back("bilevel_parallel_tree", "on");
+          beers_options.emplace_back("bilevel_parallel_tree", "on");
           break;
         case kOptMemoryLimit:
           memory_limit_gb = parse_double(optarg, "memory limit in GB (--memory-limit)");
@@ -386,10 +386,10 @@ main(int argc, char** argv)
                           << std::endl;
                 return kExitError;
               }
-            highs_options.emplace_back("bilevel_simplex_solver", optarg);
+            beers_options.emplace_back("bilevel_simplex_solver", optarg);
           }
           break;
-        case kOptHighsOption:
+        case kOptBeersOption:
           std::cerr << "Error: --highs-option was removed; use -o.\n";
           return kExitError;
         case 'o':
@@ -403,7 +403,7 @@ main(int argc, char** argv)
                           << std::endl;
                 return kExitError;
               }
-            highs_options.emplace_back(kv.substr(0, eq), kv.substr(eq + 1));
+            beers_options.emplace_back(kv.substr(0, eq), kv.substr(eq + 1));
           }
           break;
         case kOptOptionsFile:
@@ -446,7 +446,7 @@ main(int argc, char** argv)
                               << "': expected name = value\n";
                     return kExitError;
                   }
-                highs_options.emplace_back(name, value);
+                beers_options.emplace_back(name, value);
               }
           }
           break;
@@ -477,7 +477,7 @@ main(int argc, char** argv)
           break;
         case kOptPreset: preset_name = optarg; break;
         case kOptNoBuiltinRootHeur:
-          highs_options.emplace_back("bilevel_root_heuristics", "off");
+          beers_options.emplace_back("bilevel_root_heuristics", "off");
           break;
         case 'P':
           // -P sets both PADM switches, appended in place like any option
@@ -486,14 +486,14 @@ main(int argc, char** argv)
           // unknown value changes nothing.
           if (std::string(optarg) == "off")
             {
-              highs_options.emplace_back("bilevel_padm_root", "off");
-              highs_options.emplace_back("bilevel_padm_node", "off");
+              beers_options.emplace_back("bilevel_padm_root", "off");
+              beers_options.emplace_back("bilevel_padm_node", "off");
             }
           else if (parse_padm_mode(optarg, 0) != 0)
             {
               padm_mode = parse_padm_mode(optarg, padm_mode);
-              highs_options.emplace_back("bilevel_padm_root", "on");
-              highs_options.emplace_back("bilevel_padm_node", "on");
+              beers_options.emplace_back("bilevel_padm_root", "on");
+              beers_options.emplace_back("bilevel_padm_node", "on");
             }
           break;
         case 'Q': padm_penalty = parse_double(optarg, "PADM penalty (-Q)"); break;
@@ -568,7 +568,7 @@ main(int argc, char** argv)
       for (const auto& o : preset->options)
         {
           bool set_explicitly = false;
-          for (const auto& kv : highs_options)
+          for (const auto& kv : beers_options)
             set_explicitly = set_explicitly || kv.first == o.name;
           if (set_explicitly)
             overridden.push_back(o.name);
@@ -634,8 +634,8 @@ main(int argc, char** argv)
         .preset(preset_banner);
       for (const auto& kv : preset_options)
         options.add_preset_option(kv.first, kv.second);
-      for (const auto& kv : highs_options)
-        options.add_highs_option(kv.first, kv.second);
+      for (const auto& kv : beers_options)
+        options.add_beers_option(kv.first, kv.second);
 
       const std::string usage = Solver::usage_error(options);
       if (!usage.empty())
@@ -673,7 +673,7 @@ main(int argc, char** argv)
       Solver solver(problem);
       solver.solve(options);
       // Correctness verification happens inside the native MIP solver
-      // (HighsMipSolver::cleanupSolve, "compl. viol." lines); the wrapper's
+      // (BeersMipSolver::cleanupSolve, "compl. viol." lines); the wrapper's
       // former, weaker duplicate check was removed.
       // (history: docs/internal/misc.md)
       return exit_code_of(solver.status());

@@ -19,28 +19,28 @@
 #include <type_traits>
 #include <vector>
 
-#include "Highs.h"
-#include "mip/HighsCutSafety.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsCutSense.h"
-#include "mip/HighsMipSolverData.h"
+#include "Beers.h"
+#include "mip/BeersCutSafety.h"
+#include "mip/BeersLpRelaxation.h"
+#include "mip/BeersCutSense.h"
+#include "mip/BeersMipSolverData.h"
 
 namespace beers {
 namespace mip {
 
-// The EF's block rows (BlockRow::index, HighsInt) go to the LP interface's
+// The EF's block rows (BlockRow::index, BeersInt) go to the LP interface's
 // addRows unconverted.
-static_assert(std::is_same<LpIndex, HighsInt>::value,
+static_assert(std::is_same<LpIndex, BeersInt>::value,
               "SdRootAggregate passes HighsInt index arrays as LpIndex");
 
 namespace {
 
 // REPORTING.  Everything tagged [sd-root-agg] that is NOT behind a BEERS_*
 // environment gate fires on the DEFAULT path -- the SD root block is
-// unconditional -- so it must go through highsLogUser, not std::printf.  A
+// unconditional -- so it must go through beersLogUser, not std::printf.  A
 // printf from inside libbeers reaches stdout whatever the embedder set
 // output_flag / log_to_console / log_stream / the user log callback to, and
-// this is a library.  HighsLogType::kInfo carries no prefix, so the bytes on
+// this is a library.  BeersLogType::kInfo carries no prefix, so the bytes on
 // stdout are unchanged for the default output_flag=true runs that the
 // benchmark tooling greps.  The BEERS_*-gated debug dumps deliberately stay on
 // std::printf: they are opt-in and are wanted regardless of log settings.
@@ -49,15 +49,15 @@ namespace {
 // (up = +inf), for a facet row  coeffs <= up  (lo = -inf).  Coefficients
 // are kept locally so nothing ever queries a solver's matrix back.
 struct BlockRow {
-  std::vector<HighsInt> index;
+  std::vector<BeersInt> index;
   std::vector<double> value;
-  double lo = -kHighsInf;
-  double up = kHighsInf;
+  double lo = -kBeersInf;
+  double up = kBeersInf;
   // Facet metadata: family 1/2 = classic McCormick OE1/OE2, 3/4 =
   // compl-substituted C1/C2; -1 for lin_sd.  link = position in
   // tmpl.links.
   int family = -1;
-  HighsInt link = -1;
+  BeersInt link = -1;
 };
 
 // The presolve-end derivation: the assembled (unsolved) block and the
@@ -65,24 +65,24 @@ struct BlockRow {
 struct SdAggDerivation {
   struct Corner {
     int family;
-    std::vector<HighsInt> inds;
+    std::vector<BeersInt> inds;
     std::vector<double> vals;
     double rhs;
   };
   std::vector<Corner> corners;
   std::vector<BlockRow> block;
-  HighsInt ncol0 = 0, nrow0 = 0, nl = 0;
+  BeersInt ncol0 = 0, nrow0 = 0, nl = 0;
   // The coverage gate's verdict: the first link without any facet, or -1.
-  HighsInt uncovered_link = -1;
+  BeersInt uncovered_link = -1;
 };
 
 // Interval of the affine form val'x + shift over the current column boxes,
-// rounded outward (HighsBoxInterval): it encloses the form's exact range.
-void formInterval(const std::vector<HighsInt>& idx,
-                  const std::vector<HighsCDouble>& val,
+// rounded outward (BeersBoxInterval): it encloses the form's exact range.
+void formInterval(const std::vector<BeersInt>& idx,
+                  const std::vector<BeersCDouble>& val,
                   const std::vector<double>& cl, const std::vector<double>& cu,
-                  const HighsCDouble& shift, double& lo, double& hi) {
-  HighsBoxInterval box(shift);
+                  const BeersCDouble& shift, double& lo, double& hi) {
+  BeersBoxInterval box(shift);
   for (size_t k = 0; k < idx.size(); ++k)
     box.add(val[k], cl[idx[k]], cu[idx[k]]);
   lo = box.lower();
@@ -127,11 +127,11 @@ double envFrac(const char* name, double dflt) {
 // row cannot add anything and no EF LP need ever be solved.  Returns the
 // margin (>= -tol: no gain); `scale` returns the activity scale for the
 // caller's tolerance.
-double sdGateMargin(const std::vector<BlockRow>& block, HighsInt ncol0,
-                    HighsInt nl, const std::vector<double>& x,
+double sdGateMargin(const std::vector<BlockRow>& block, BeersInt ncol0,
+                    BeersInt nl, const std::vector<double>& x,
                     double& scale) {
   double lin_act = 0.0, lin_lo = 0.0;
-  std::vector<double> min_oe(nl, kHighsInf);
+  std::vector<double> min_oe(nl, kBeersInf);
   for (const auto& r : block) {
     if (r.link < 0) {
       lin_lo = r.lo;
@@ -146,8 +146,8 @@ double sdGateMargin(const std::vector<BlockRow>& block, HighsInt ncol0,
   }
   double gate_val = lin_act;
   scale = std::max(1.0, std::abs(lin_act));
-  for (HighsInt p = 0; p < nl; ++p) {
-    if (min_oe[p] >= kHighsInf) return -kHighsInf;  // defensive
+  for (BeersInt p = 0; p < nl; ++p) {
+    if (min_oe[p] >= kBeersInf) return -kBeersInf;  // defensive
     gate_val += min_oe[p];
     scale = std::max(scale, std::abs(min_oe[p]));
   }
@@ -162,35 +162,35 @@ double sdGateMargin(const std::vector<BlockRow>& block, HighsInt ncol0,
 // box_lower/box_upper are the base model's column bounds: the emitted row is
 // delivered as a PERMANENT `>= rhs` model row, so a tiny coefficient may only
 // be dropped against a compensating rhs weakening over that box (see the
-// highsSafeDropTinyCoefficientsOverBox contract).  max_drop_shift caps how
+// beersSafeDropTinyCoefficientsOverBox contract).  max_drop_shift caps how
 // much weakening is accepted; beyond it the coefficient is kept.
-bool sdAggregateBlock(const HighsLogOptions& log_options,
-                      const std::vector<BlockRow>& block, HighsInt ncol0,
-                      HighsInt nl, HighsInt nrow_base,
+bool sdAggregateBlock(const BeersLogOptions& log_options,
+                      const std::vector<BlockRow>& block, BeersInt ncol0,
+                      BeersInt nl, BeersInt nrow_base,
                       const std::vector<double>& rdual,
                       const std::vector<double>& box_lower,
                       const std::vector<double>& box_upper,
-                      double max_drop_shift, std::vector<HighsInt>& inds,
+                      double max_drop_shift, std::vector<BeersInt>& inds,
                       std::vector<double>& vals, double& rhs) {
   // The coefficients and sum_r y_r * side_r in double-double with exact
   // products; each coefficient is rounded once with its residual charged to
   // the side (below), and the side is rounded down once at the end: a double
   // sum over large sides loses the row's validity.
-  std::vector<HighsCDouble> agg(ncol0 + nl, HighsCDouble(0.0));
-  HighsCDouble exact_rhs = 0.0;
+  std::vector<BeersCDouble> agg(ncol0 + nl, BeersCDouble(0.0));
+  BeersCDouble exact_rhs = 0.0;
   for (size_t r = 0; r < block.size(); ++r) {
     const double y = rdual[nrow_base + r];
     if (std::abs(y) <= 1e-12) continue;
     const double side = y > 0 ? block[r].lo : block[r].up;
-    if (std::abs(side) >= kHighsInf) return false;
-    exact_rhs += HighsCDouble(y) * side;
+    if (std::abs(side) >= kBeersInf) return false;
+    exact_rhs += BeersCDouble(y) * side;
     for (size_t k = 0; k < block[r].index.size(); ++k)
-      agg[block[r].index[k]] += HighsCDouble(y) * block[r].value[k];
+      agg[block[r].index[k]] += BeersCDouble(y) * block[r].value[k];
   }
   // The z-residual test is ABSOLUTE, deliberately: it must NOT scale with
   // the row's own magnitude.  z columns are FREE and ZERO-COST, so there is
   // no box to charge a residual coefficient against -- unlike the base
-  // columns below, where highsSafeDropTinyCoefficientsOverBox can pay for a
+  // columns below, where beersSafeDropTinyCoefficientsOverBox can pay for a
   // dropped term with a compensating rhs weakening.  ANY surviving z
   // coefficient invalidates the projected row, whatever the row scale, as
   // the comment above already said.  The former test was
@@ -199,10 +199,10 @@ bool sdAggregateBlock(const HighsLogOptions& log_options,
   // largest residual ever observed was 1.1e-13.  So the loose test was
   // never actually admitting a bad row on this benchmark set -- but it was
   // seven orders of magnitude of unearned headroom on a soundness guard.
-  for (HighsInt c = ncol0; c < ncol0 + nl; ++c)
+  for (BeersInt c = ncol0; c < ncol0 + nl; ++c)
     if (std::abs(double(agg[c])) > 1e-9) {
       if (sdVerbose())
-        highsLogUser(log_options, HighsLogType::kInfo,
+        beersLogUser(log_options, BeersLogType::kInfo,
                    "[sd-root-agg] z coefficients did not cancel (residual "
                    "%g); no aggregated row\n",
                    double(agg[c]));
@@ -213,17 +213,17 @@ bool sdAggregateBlock(const HighsLogOptions& log_options,
   // sum_c max_box(d_c x_c), the maximum taken at the upper bound for d_c > 0
   // and at the lower bound for d_c < 0.  When that bound is infinite the
   // coefficient is rounded the other way, so the residual changes sign and
-  // the other bound pays (highsRoundCoefficientOverBox).  A column free on
+  // the other bound pays (beersRoundCoefficientOverBox).  A column free on
   // both sides cannot pay: a coefficient on it that is not a double leaves
   // no valid row with double coefficients, so no row is built.
   inds.clear();
   vals.clear();
-  for (HighsInt c = 0; c < ncol0; ++c) {
+  for (BeersInt c = 0; c < ncol0; ++c) {
     double a = 0.0;
-    if (!highsRoundCoefficientOverBox(agg[c], box_lower[c], box_upper[c],
-                                      HighsCutSense::kGe, a, exact_rhs)) {
+    if (!beersRoundCoefficientOverBox(agg[c], box_lower[c], box_upper[c],
+                                      BeersCutSense::kGe, a, exact_rhs)) {
       if (sdVerbose())
-        highsLogUser(log_options, HighsLogType::kInfo,
+        beersLogUser(log_options, BeersLogType::kInfo,
                      "[sd-root-agg] coefficient of free column %d is not a "
                      "double; no aggregated row\n",
                      (int)c);
@@ -239,10 +239,10 @@ bool sdAggregateBlock(const HighsLogOptions& log_options,
   // that term's box MAXIMUM tightens the row, and this row is appended to the
   // model permanently.  The base space contains free lambda columns, where no
   // finite compensation exists and the coefficient has to survive.
-  highsSafeDropTinyCoefficientsOverBox(inds, vals, exact_rhs,
-                                       HighsCutSense::kGe, box_lower,
+  beersSafeDropTinyCoefficientsOverBox(inds, vals, exact_rhs,
+                                       BeersCutSense::kGe, box_lower,
                                        box_upper, 1e-11, max_drop_shift);
-  rhs = highsRoundCutRhs(exact_rhs, HighsCutSense::kGe);
+  rhs = beersRoundCutRhs(exact_rhs, BeersCutSense::kGe);
   return !inds.empty();
 }
 
@@ -251,10 +251,10 @@ bool sdAggregateBlock(const HighsLogOptions& log_options,
 // (u = u_scale*w[u_col] + u_shift, or u_form'w + u_shift; expr = f'w +
 // expr_shift; v = expr2'w + expr2_shift).  v stays [-inf, inf] without the
 // compl-substituted form.
-void sdLinkBoxes(const HighsLp& base, const HighsLp::SdLink& lk,
+void sdLinkBoxes(const BeersLp& base, const BeersLp::SdLink& lk,
                  double& u_lo, double& u_hi, double& e_lo, double& e_hi,
                  double& v_lo, double& v_hi) {
-  HighsBoxInterval ubox(lk.u_shift);
+  BeersBoxInterval ubox(lk.u_shift);
   if (!lk.u_form_index.empty()) {
     // Multi-column affine recovery: u = u_form'w + u_shift (u_col is the
     // -1 sentinel).  Interval of the form over the live boxes.
@@ -272,8 +272,8 @@ void sdLinkBoxes(const HighsLp& base, const HighsLp::SdLink& lk,
                base.col_upper_, lk.expr_shift, fl, fh);
   intersectBox(fl, fh, lk.expr_lb, lk.expr_ub, e_lo, e_hi);
 
-  v_lo = -kHighsInf;
-  v_hi = kHighsInf;
+  v_lo = -kBeersInf;
+  v_hi = kBeersInf;
   if (lk.has_compl_form) {
     double gl, gh;
     formInterval(lk.expr2_index, lk.expr2_value, base.col_lower_,
@@ -314,34 +314,34 @@ void sdLinkBoxes(const HighsLp& base, const HighsLp::SdLink& lk,
 // the last place wide and keeps its facets.  Returns the number of links
 // folded; `out` is filled only when that is > 0, with the base form merged
 // through an accumulation map (zeros dropped).
-HighsInt foldConstantSdLinks(const HighsLp& base,
-                             const HighsLp::SdTemplate& tmpl,
-                             HighsLp::SdTemplate& out) {
+BeersInt foldConstantSdLinks(const BeersLp& base,
+                             const BeersLp::SdTemplate& tmpl,
+                             BeersLp::SdTemplate& out) {
   std::vector<char> fold(tmpl.links.size(), 0);
-  std::map<HighsInt, HighsCDouble> acc;
-  HighsCDouble cst = 0.0;
-  HighsInt nfold = 0;
+  std::map<BeersInt, BeersCDouble> acc;
+  BeersCDouble cst = 0.0;
+  BeersInt nfold = 0;
   for (size_t p = 0; p < tmpl.links.size(); ++p) {
-    const HighsLp::SdLink& lk = tmpl.links[p];
+    const BeersLp::SdLink& lk = tmpl.links[p];
     double ul, uh, el, eh, vl, vh;
     sdLinkBoxes(base, lk, ul, uh, el, eh, vl, vh);
-    if (ul == uh && ul > -kHighsInf && ul < kHighsInf) {
+    if (ul == uh && ul > -kBeersInf && ul < kBeersInf) {
       const double c = ul;
       if (c != 0.0) {
         for (size_t k = 0; k < lk.expr_index.size(); ++k)
-          acc[lk.expr_index[k]] += HighsCDouble(c) * lk.expr_value[k];
-        cst += HighsCDouble(c) * lk.expr_shift;
+          acc[lk.expr_index[k]] += BeersCDouble(c) * lk.expr_value[k];
+        cst += BeersCDouble(c) * lk.expr_shift;
       }
-    } else if (el == eh && el > -kHighsInf && el < kHighsInf) {
+    } else if (el == eh && el > -kBeersInf && el < kBeersInf) {
       const double e = el;
       if (e != 0.0) {
         if (lk.u_form_index.empty()) {
-          acc[lk.u_col] += HighsCDouble(e) * lk.u_scale;
+          acc[lk.u_col] += BeersCDouble(e) * lk.u_scale;
         } else {
           for (size_t k = 0; k < lk.u_form_index.size(); ++k)
-            acc[lk.u_form_index[k]] += HighsCDouble(e) * lk.u_form_value[k];
+            acc[lk.u_form_index[k]] += BeersCDouble(e) * lk.u_form_value[k];
         }
-        cst += HighsCDouble(e) * lk.u_shift;
+        cst += BeersCDouble(e) * lk.u_shift;
       }
     } else {
       continue;
@@ -356,14 +356,14 @@ HighsInt foldConstantSdLinks(const HighsLp& base,
   // pays for each coefficient's rounding over the column box, and
   // base_const rounds up.  A coefficient on a free column that is not a
   // double folds nothing: the links keep their facets.
-  HighsCDouble side = -(cst + tmpl.base_const);
-  std::vector<HighsInt> base_index;
+  BeersCDouble side = -(cst + tmpl.base_const);
+  std::vector<BeersInt> base_index;
   std::vector<double> base_value;
   for (const auto& t : acc) {
     double a = 0.0;
-    if (!highsRoundCoefficientOverBox(t.second, base.col_lower_[t.first],
+    if (!beersRoundCoefficientOverBox(t.second, base.col_lower_[t.first],
                                       base.col_upper_[t.first],
-                                      HighsCutSense::kGe, a, side))
+                                      BeersCutSense::kGe, a, side))
       return 0;
     if (a == 0.0) continue;
     base_index.push_back(t.first);
@@ -375,7 +375,7 @@ HighsInt foldConstantSdLinks(const HighsLp& base,
     if (!fold[p]) out.links.push_back(tmpl.links[p]);
   out.base_index = std::move(base_index);
   out.base_value = std::move(base_value);
-  out.base_const = -highsRoundCutRhs(side, HighsCutSense::kGe);
+  out.base_const = -beersRoundCutRhs(side, BeersCutSense::kGe);
   return nfold;
 }
 
@@ -383,21 +383,21 @@ HighsInt foldConstantSdLinks(const HighsLp& base,
 // template -- NO LP is solved here.  Returns false when the coverage gate
 // fails (a link without a classic facet leaves its z unbounded above and
 // makes lin_sd vacuous for EVERY link).
-bool deriveSdBlockAndCorners(const HighsLp& base,
-                             const HighsLp::SdTemplate& tmpl,
+bool deriveSdBlockAndCorners(const BeersLp& base,
+                             const BeersLp::SdTemplate& tmpl,
                              double max_drop_shift, bool corners,
                              SdAggDerivation& out) {
-  const HighsInt nrow0 = base.num_row_;
-  const HighsInt ncol0 = base.num_col_;
-  const HighsInt nl = (HighsInt)tmpl.links.size();
+  const BeersInt nrow0 = base.num_row_;
+  const BeersInt ncol0 = base.num_col_;
+  const BeersInt nl = (BeersInt)tmpl.links.size();
   out.ncol0 = ncol0;
   out.nrow0 = nrow0;
   out.nl = nl;
 
   // ---- per-link boxes (sdLinkBoxes). ----
   std::vector<double> u_lo(nl), u_hi(nl), e_lo(nl), e_hi(nl);
-  std::vector<double> v_lo(nl, -kHighsInf), v_hi(nl, kHighsInf);
-  for (HighsInt p = 0; p < nl; ++p)
+  std::vector<double> v_lo(nl, -kBeersInf), v_hi(nl, kBeersInf);
+  for (BeersInt p = 0; p < nl; ++p)
     sdLinkBoxes(base, tmpl.links[p], u_lo[p], u_hi[p], e_lo[p], e_hi[p],
                 v_lo[p], v_hi[p]);
 
@@ -418,14 +418,14 @@ bool deriveSdBlockAndCorners(const HighsLp& base,
   // emitted for the links the classic rule covers).
   const bool gate_mix =
       beers::util::beers_env_on("BEERS_SD_GATE_MIX", true);
-  for (HighsInt p = 0; p < nl; ++p) {
-    const HighsLp::SdLink& lk = tmpl.links[p];
-    const bool have1 = e_hi[p] < kHighsInf && u_lo[p] > -kHighsInf;
-    const bool have2 = u_hi[p] < kHighsInf && e_lo[p] > -kHighsInf;
+  for (BeersInt p = 0; p < nl; ++p) {
+    const BeersLp::SdLink& lk = tmpl.links[p];
+    const bool have1 = e_hi[p] < kBeersInf && u_lo[p] > -kBeersInf;
+    const bool have2 = u_hi[p] < kBeersInf && e_lo[p] > -kBeersInf;
     const bool have3 = gate_mix && lk.has_compl_form &&
-                       u_lo[p] > -kHighsInf && v_lo[p] > -kHighsInf;
+                       u_lo[p] > -kBeersInf && v_lo[p] > -kBeersInf;
     const bool have4 = gate_mix && lk.has_compl_form &&
-                       u_hi[p] < kHighsInf && v_hi[p] < kHighsInf;
+                       u_hi[p] < kBeersInf && v_hi[p] < kBeersInf;
     if (!have1 && !have2 && !have3 && !have4) {
       out.uncovered_link = p;
       return false;
@@ -438,10 +438,10 @@ bool deriveSdBlockAndCorners(const HighsLp& base,
   {
     // lin_sd:  base'w + sum_p z_p >= -base_const
     BlockRow r;
-    std::map<HighsInt, double> acc;
+    std::map<BeersInt, double> acc;
     for (size_t k = 0; k < tmpl.base_index.size(); ++k)
       acc[tmpl.base_index[k]] += tmpl.base_value[k];
-    for (HighsInt p = 0; p < nl; ++p) acc[ncol0 + p] += 1.0;
+    for (BeersInt p = 0; p < nl; ++p) acc[ncol0 + p] += 1.0;
     for (const auto& t : acc) {
       if (t.second == 0.0) continue;
       r.index.push_back(t.first);
@@ -456,23 +456,23 @@ bool deriveSdBlockAndCorners(const HighsLp& base,
   // over the column box, and R is rounded up once.  A facet whose
   // coefficient on a free column is not a double is not emitted (dropping a
   // facet only weakens the block).
-  auto emitFacet = [&](HighsInt p, int family,
-                       const std::map<HighsInt, HighsCDouble>& G,
-                       HighsCDouble R) {
+  auto emitFacet = [&](BeersInt p, int family,
+                       const std::map<BeersInt, BeersCDouble>& G,
+                       BeersCDouble R) {
     BlockRow r;
     r.index.push_back(ncol0 + p);
     r.value.push_back(1.0);
     for (const auto& t : G) {
       double a = 0.0;
-      if (!highsRoundCoefficientOverBox(t.second, base.col_lower_[t.first],
+      if (!beersRoundCoefficientOverBox(t.second, base.col_lower_[t.first],
                                         base.col_upper_[t.first],
-                                        HighsCutSense::kLe, a, R))
+                                        BeersCutSense::kLe, a, R))
         return false;
       if (a == 0.0) continue;
       r.index.push_back(t.first);
       r.value.push_back(a);
     }
-    r.up = highsRoundCutRhs(R, HighsCutSense::kLe);
+    r.up = beersRoundCutRhs(R, BeersCutSense::kLe);
     r.family = family;
     r.link = p;
     block.push_back(std::move(r));
@@ -481,8 +481,8 @@ bool deriveSdBlockAndCorners(const HighsLp& base,
   // The w-space coefficients of  c * u  for link lk (the constant part
   // c * u_shift is handled at the call sites): single-column recovery adds
   // c * u_scale on u_col, a multi-column u-form adds c * coef per entry.
-  auto addUTerm = [](std::map<HighsInt, HighsCDouble>& G,
-                     const HighsLp::SdLink& lk, const HighsCDouble& c) {
+  auto addUTerm = [](std::map<BeersInt, BeersCDouble>& G,
+                     const BeersLp::SdLink& lk, const BeersCDouble& c) {
     if (lk.u_form_index.empty()) {
       G[lk.u_col] += c * lk.u_scale;
     } else {
@@ -490,77 +490,77 @@ bool deriveSdBlockAndCorners(const HighsLp& base,
         G[lk.u_form_index[k]] += c * lk.u_form_value[k];
     }
   };
-  HighsInt nfac[5] = {0, 0, 0, 0, 0};
-  std::vector<HighsInt> link_facets(nl, 0);
-  for (HighsInt p = 0; p < nl; ++p) {
-    const HighsLp::SdLink& lk = tmpl.links[p];
+  BeersInt nfac[5] = {0, 0, 0, 0, 0};
+  std::vector<BeersInt> link_facets(nl, 0);
+  for (BeersInt p = 0; p < nl; ++p) {
+    const BeersLp::SdLink& lk = tmpl.links[p];
     const double h = lk.u_shift;
-    const HighsCDouble g = lk.expr_shift;
+    const BeersCDouble g = lk.expr_shift;
     // OE1:  z <= Eu*u + Ul*expr - Ul*Eu   (family 1)
-    if (e_hi[p] < kHighsInf && u_lo[p] > -kHighsInf) {
+    if (e_hi[p] < kBeersInf && u_lo[p] > -kBeersInf) {
       const double Eu = e_hi[p], Ul = u_lo[p];
-      std::map<HighsInt, HighsCDouble> G;
-      addUTerm(G, lk, HighsCDouble(-Eu));
+      std::map<BeersInt, BeersCDouble> G;
+      addUTerm(G, lk, BeersCDouble(-Eu));
       for (size_t k = 0; k < lk.expr_index.size(); ++k)
-        G[lk.expr_index[k]] += HighsCDouble(-Ul) * lk.expr_value[k];
+        G[lk.expr_index[k]] += BeersCDouble(-Ul) * lk.expr_value[k];
       if (emitFacet(p, 1, G,
-                    HighsCDouble(-Ul) * Eu + HighsCDouble(Eu) * h +
-                        HighsCDouble(Ul) * g)) {
+                    BeersCDouble(-Ul) * Eu + BeersCDouble(Eu) * h +
+                        BeersCDouble(Ul) * g)) {
         ++nfac[1];
         ++link_facets[p];
       }
     }
     // OE2:  z <= Uh*expr + El*u - Uh*El   (family 2)
-    if (u_hi[p] < kHighsInf && e_lo[p] > -kHighsInf) {
+    if (u_hi[p] < kBeersInf && e_lo[p] > -kBeersInf) {
       const double Uh = u_hi[p], El = e_lo[p];
-      std::map<HighsInt, HighsCDouble> G;
-      addUTerm(G, lk, HighsCDouble(-El));
+      std::map<BeersInt, BeersCDouble> G;
+      addUTerm(G, lk, BeersCDouble(-El));
       for (size_t k = 0; k < lk.expr_index.size(); ++k)
-        G[lk.expr_index[k]] += HighsCDouble(-Uh) * lk.expr_value[k];
+        G[lk.expr_index[k]] += BeersCDouble(-Uh) * lk.expr_value[k];
       if (emitFacet(p, 2, G,
-                    HighsCDouble(-Uh) * El + HighsCDouble(Uh) * g +
-                        HighsCDouble(El) * h)) {
+                    BeersCDouble(-Uh) * El + BeersCDouble(Uh) * g +
+                        BeersCDouble(El) * h)) {
         ++nfac[2];
         ++link_facets[p];
       }
     }
     if (!lk.has_compl_form) continue;
     const double b = lk.compl_b;
-    const HighsCDouble g2 = lk.expr2_shift;
+    const BeersCDouble g2 = lk.expr2_shift;
     // C1:  z <= (b - Vl)*u - Ul*v + Ul*Vl   (family 3), with the mode-1
     // dominance merge: at Ul == 0 it collapses to z <= (b - Vl)*u, which
     // the OE1 coefficient Eu implies whenever (b - Vl) >= Eu (u >= 0).  The
     // slope b - Vl is exact in double-double; it enters the u coefficients
     // and the side unrounded.
-    if (u_lo[p] > -kHighsInf && v_lo[p] > -kHighsInf) {
+    if (u_lo[p] > -kBeersInf && v_lo[p] > -kBeersInf) {
       const double Ul = u_lo[p], Vl = v_lo[p];
-      const HighsCDouble slope = HighsCDouble(b) - Vl;
+      const BeersCDouble slope = BeersCDouble(b) - Vl;
       const bool dominated =
-          Ul == 0.0 && e_hi[p] < kHighsInf && slope >= e_hi[p];
+          Ul == 0.0 && e_hi[p] < kBeersInf && slope >= e_hi[p];
       if (!dominated) {
-        std::map<HighsInt, HighsCDouble> G;
+        std::map<BeersInt, BeersCDouble> G;
         addUTerm(G, lk, -slope);
         for (size_t k = 0; k < lk.expr2_index.size(); ++k)
-          G[lk.expr2_index[k]] += HighsCDouble(Ul) * lk.expr2_value[k];
+          G[lk.expr2_index[k]] += BeersCDouble(Ul) * lk.expr2_value[k];
         if (emitFacet(p, 3, G,
-                      HighsCDouble(Ul) * Vl + slope * h -
-                          HighsCDouble(Ul) * g2)) {
+                      BeersCDouble(Ul) * Vl + slope * h -
+                          BeersCDouble(Ul) * g2)) {
           ++nfac[3];
           ++link_facets[p];
         }
       }
     }
     // C2:  z <= (b - Vh)*u - Uh*v + Uh*Vh   (family 4)
-    if (u_hi[p] < kHighsInf && v_hi[p] < kHighsInf) {
+    if (u_hi[p] < kBeersInf && v_hi[p] < kBeersInf) {
       const double Uh = u_hi[p], Vh = v_hi[p];
-      const HighsCDouble slope = HighsCDouble(b) - Vh;
-      std::map<HighsInt, HighsCDouble> G;
+      const BeersCDouble slope = BeersCDouble(b) - Vh;
+      std::map<BeersInt, BeersCDouble> G;
       addUTerm(G, lk, -slope);
       for (size_t k = 0; k < lk.expr2_index.size(); ++k)
-        G[lk.expr2_index[k]] += HighsCDouble(Uh) * lk.expr2_value[k];
+        G[lk.expr2_index[k]] += BeersCDouble(Uh) * lk.expr2_value[k];
       if (emitFacet(p, 4, G,
-                    HighsCDouble(Uh) * Vh + slope * h -
-                        HighsCDouble(Uh) * g2)) {
+                    BeersCDouble(Uh) * Vh + slope * h -
+                        BeersCDouble(Uh) * g2)) {
         ++nfac[4];
         ++link_facets[p];
       }
@@ -568,7 +568,7 @@ bool deriveSdBlockAndCorners(const HighsLp& base,
   }
   // A link whose every facet had a coefficient no bound could pay for is
   // uncovered after all: its z is unbounded above, as at the coverage gate.
-  for (HighsInt p = 0; p < nl; ++p)
+  for (BeersInt p = 0; p < nl; ++p)
     if (link_facets[p] == 0) {
       out.uncovered_link = p;
       return false;
@@ -582,10 +582,10 @@ bool deriveSdBlockAndCorners(const HighsLp& base,
   if (corners) {
     for (int fam = 1; fam <= 4; ++fam) {
       if (nfac[fam] != nl) continue;
-      std::map<HighsInt, HighsCDouble> acc;
+      std::map<BeersInt, BeersCDouble> acc;
       for (size_t k = 0; k < tmpl.base_index.size(); ++k)
         acc[tmpl.base_index[k]] += tmpl.base_value[k];
-      HighsCDouble crhs = -tmpl.base_const;
+      BeersCDouble crhs = -tmpl.base_const;
       for (const BlockRow& r : block) {
         if (r.family != fam) continue;
         crhs -= r.up;
@@ -603,9 +603,9 @@ bool deriveSdBlockAndCorners(const HighsLp& base,
       bool payable = true;
       for (const auto& t : acc) {
         double a = 0.0;
-        if (!highsRoundCoefficientOverBox(t.second, base.col_lower_[t.first],
+        if (!beersRoundCoefficientOverBox(t.second, base.col_lower_[t.first],
                                           base.col_upper_[t.first],
-                                          HighsCutSense::kGe, a, crhs)) {
+                                          BeersCutSense::kGe, a, crhs)) {
           payable = false;
           break;
         }
@@ -619,11 +619,11 @@ bool deriveSdBlockAndCorners(const HighsLp& base,
       // `>= cr.rhs` model row, so a tiny coefficient costs a compensating rhs
       // weakening over the column box, and an unbounded column keeps its
       // coefficient.  The side is rounded down once, after the drop.
-      highsSafeDropTinyCoefficientsOverBox(cr.inds, cr.vals, crhs,
-                                           HighsCutSense::kGe, base.col_lower_,
+      beersSafeDropTinyCoefficientsOverBox(cr.inds, cr.vals, crhs,
+                                           BeersCutSense::kGe, base.col_lower_,
                                            base.col_upper_, 1e-11,
                                            max_drop_shift);
-      cr.rhs = highsRoundCutRhs(crhs, HighsCutSense::kGe);
+      cr.rhs = beersRoundCutRhs(crhs, BeersCutSense::kGe);
       if (cr.inds.empty()) continue;
       const double dbg_level = envFrac("BEERS_SD_ROOT_AGG_DEBUG", 0.0);
       if (dbg_level != 0.0) {
@@ -670,14 +670,14 @@ bool deriveSdBlockAndCorners(const HighsLp& base,
 // indices are the RIGHT columns (nothing here knows the intended mapping), but
 // we can refuse the one shape that is certainly wrong, and we make the same
 // refusal loud so the underlying remap gap gets fixed rather than absorbed.
-bool sdRootAggIndicesDeliverable(const HighsLogOptions& log_options,
-                                 const HighsLp& lp,
-                                 const std::vector<HighsInt>& inds,
+bool sdRootAggIndicesDeliverable(const BeersLogOptions& log_options,
+                                 const BeersLp& lp,
+                                 const std::vector<BeersInt>& inds,
                                  const char* what) {
-  const HighsInt ncol = lp.num_col_;
+  const BeersInt ncol = lp.num_col_;
   for (size_t k = 0; k < inds.size(); ++k) {
     if (inds[k] >= 0 && inds[k] < ncol) continue;
-    highsLogUser(log_options, HighsLogType::kWarning,
+    beersLogUser(log_options, BeersLogType::kWarning,
                  "[sd-root-agg] REFUSED to append %s: index %d of %d is "
                  "outside the presolved column space [0, %d) -- the template "
                  "was not mapped into presolved space, so its coefficients "
@@ -690,38 +690,38 @@ bool sdRootAggIndicesDeliverable(const HighsLogOptions& log_options,
 
 }  // namespace
 
-bool sdTemplateCoveredOnStoredBoxes(const HighsLp::SdTemplate& tmpl) {
+bool sdTemplateCoveredOnStoredBoxes(const BeersLp::SdTemplate& tmpl) {
   const bool gate_mix =
       beers::util::beers_env_on("BEERS_SD_GATE_MIX", true);
-  for (const HighsLp::SdLink& lk : tmpl.links) {
+  for (const BeersLp::SdLink& lk : tmpl.links) {
     const double ul = lk.u_lb, uh = lk.u_ub;
     const double el = lk.expr_lb, eh = lk.expr_ub;
     // Constant factor: the root folds it (foldConstantSdLinks).
-    if (ul == uh && ul > -kHighsInf && ul < kHighsInf) continue;
-    if (el == eh && el > -kHighsInf && el < kHighsInf) continue;
-    const bool have1 = eh < kHighsInf && ul > -kHighsInf;
-    const bool have2 = uh < kHighsInf && el > -kHighsInf;
-    const bool have3 = gate_mix && lk.has_compl_form && ul > -kHighsInf &&
-                       lk.expr2_lb > -kHighsInf;
-    const bool have4 = gate_mix && lk.has_compl_form && uh < kHighsInf &&
-                       lk.expr2_ub < kHighsInf;
+    if (ul == uh && ul > -kBeersInf && ul < kBeersInf) continue;
+    if (el == eh && el > -kBeersInf && el < kBeersInf) continue;
+    const bool have1 = eh < kBeersInf && ul > -kBeersInf;
+    const bool have2 = uh < kBeersInf && el > -kBeersInf;
+    const bool have3 = gate_mix && lk.has_compl_form && ul > -kBeersInf &&
+                       lk.expr2_lb > -kBeersInf;
+    const bool have4 = gate_mix && lk.has_compl_form && uh < kBeersInf &&
+                       lk.expr2_ub < kBeersInf;
     if (!have1 && !have2 && !have3 && !have4) return false;
   }
   return true;
 }
 
 bool sdSingleFacetProjection(
-    const std::vector<HighsInt>& base_index,
+    const std::vector<BeersInt>& base_index,
     const std::vector<double>& base_value, double base_const,
-    const std::vector<std::vector<HighsInt>>& facet_index,
+    const std::vector<std::vector<BeersInt>>& facet_index,
     const std::vector<std::vector<double>>& facet_value,
     const std::vector<double>& facet_up, const std::vector<double>& box_lower,
-    const std::vector<double>& box_upper, std::vector<HighsInt>& inds,
+    const std::vector<double>& box_upper, std::vector<BeersInt>& inds,
     std::vector<double>& vals, double& rhs) {
-  std::map<HighsInt, HighsCDouble> acc;
+  std::map<BeersInt, BeersCDouble> acc;
   for (size_t k = 0; k < base_index.size(); ++k)
     acc[base_index[k]] += base_value[k];
-  HighsCDouble exact_rhs = -base_const;
+  BeersCDouble exact_rhs = -base_const;
   for (size_t p = 0; p < facet_up.size(); ++p) {
     exact_rhs -= facet_up[p];
     for (size_t k = 0; k < facet_index[p].size(); ++k)
@@ -731,8 +731,8 @@ bool sdSingleFacetProjection(
   vals.clear();
   for (const auto& t : acc) {
     double a = 0.0;
-    if (!highsRoundCoefficientOverBox(t.second, box_lower[t.first],
-                                      box_upper[t.first], HighsCutSense::kGe,
+    if (!beersRoundCoefficientOverBox(t.second, box_lower[t.first],
+                                      box_upper[t.first], BeersCutSense::kGe,
                                       a, exact_rhs)) {
       inds.clear();
       vals.clear();
@@ -743,19 +743,19 @@ bool sdSingleFacetProjection(
       vals.push_back(a);
     }
   }
-  rhs = highsRoundCutRhs(exact_rhs, HighsCutSense::kGe);
+  rhs = beersRoundCutRhs(exact_rhs, BeersCutSense::kGe);
   return true;
 }
 
 bool sdAggregateExtendedFormulationRow(
-    const HighsLogOptions& log_options,
-    const std::vector<std::vector<HighsInt>>& row_index,
+    const BeersLogOptions& log_options,
+    const std::vector<std::vector<BeersInt>>& row_index,
     const std::vector<std::vector<double>>& row_value,
     const std::vector<double>& row_lower, const std::vector<double>& row_upper,
-    HighsInt ncol0, HighsInt nl, HighsInt nrow_base,
+    BeersInt ncol0, BeersInt nl, BeersInt nrow_base,
     const std::vector<double>& row_duals, const std::vector<double>& box_lower,
     const std::vector<double>& box_upper, double max_drop_shift,
-    std::vector<HighsInt>& inds, std::vector<double>& vals, double& rhs) {
+    std::vector<BeersInt>& inds, std::vector<double>& vals, double& rhs) {
   std::vector<BlockRow> block(row_index.size());
   for (size_t r = 0; r < block.size(); ++r) {
     block[r].index = row_index[r];
@@ -769,9 +769,9 @@ bool sdAggregateExtendedFormulationRow(
 }
 
 LpSolveResult sdBlockLpRaceAnswer(BeersObjectLp& lp,
-                                  const HighsLpRelaxation::RaceOutcome& race,
+                                  const BeersLpRelaxation::RaceOutcome& race,
                                   const char* what, double time_left,
-                                  const HighsLogOptions& log_options,
+                                  const BeersLogOptions& log_options,
                                   bool verbose, bool clean_resolve_only,
                                   bool& errored, bool& lane_installed) {
   LpSolveResult answer = race.dual_result;
@@ -783,14 +783,14 @@ LpSolveResult sdBlockLpRaceAnswer(BeersObjectLp& lp,
   if (race.dual_result.call_status != LpReturn::kError &&
       race.dual_result.status == LpStatus::kOptimal) {
     if (verbose)
-      highsLogUser(log_options, HighsLogType::kInfo,
+      beersLogUser(log_options, BeersLogType::kInfo,
                    "[root-race] %s: lane %s won, but the dual reached its "
                    "optimum first on its own object; its answer stands\n",
                    what, race.lane_name.c_str());
     return answer;
   }
   LpSolveRequest warm_request;
-  if (time_left < kHighsInf) warm_request.time_limit = time_left;
+  if (time_left < kBeersInf) warm_request.time_limit = time_left;
   LpSolveResult warm_result;
   lane_installed = true;
   LpReturn resolve_return = LpReturn::kError;
@@ -822,7 +822,7 @@ LpSolveResult sdBlockLpRaceAnswer(BeersObjectLp& lp,
     errored = true;
   }
   if (verbose)
-    highsLogUser(log_options, HighsLogType::kInfo,
+    beersLogUser(log_options, BeersLogType::kInfo,
                  "[root-race] %s: winner %s installed: warm re-solve %s\n",
                  what, race.lane_name.c_str(), lpStatusToString(answer.status));
   return answer;
@@ -834,15 +834,15 @@ LpSolveResult sdBlockLpRaceAnswer(BeersObjectLp& lp,
 // the global domain, and the assignment destroys the old domain's pool
 // propagators; without the registration the tree would run without cut and
 // conflict propagation for the rest of the solve.
-static void rebuildGlobalDomainWithPools(HighsMipSolverData& mipdata) {
+static void rebuildGlobalDomainWithPools(BeersMipSolverData& mipdata) {
   mipdata.setupDomainPropagation();
   mipdata.getDomain().addCutpool(mipdata.getCutPool());
   mipdata.getDomain().addConflictPool(mipdata.getConflictPool());
 }
 
 // Adopts the wrapper's model, with the rows just appended, as the presolved
-// model.  Highs::addRow stores the matrix row-wise when the new rows carry
-// more nonzeros than the matrix held before (HighsSparseMatrix::addRows), which
+// model.  Beers::addRow stores the matrix row-wise when the new rows carry
+// more nonzeros than the matrix held before (BeersSparseMatrix::addRows), which
 // happens when presolve has reduced the model to a few nonzeros.  Every reader
 // of the presolved model (the row-wise transpose of setupDomainPropagation, the
 // LP relaxation, the cut and conflict pools) takes the matrix to be
@@ -851,7 +851,7 @@ static void rebuildGlobalDomainWithPools(HighsMipSolverData& mipdata) {
 // Append the permanent row lo <= a x to `h`.  addRow drops every
 // coefficient at or below the solver's small_matrix_value without touching
 // the side, which is not valid for a `>=` row in general; the derivation's
-// own drop (highsSafeDropTinyCoefficientsOverBox at 1e-11) keeps a
+// own drop (beersSafeDropTinyCoefficientsOverBox at 1e-11) keeps a
 // coefficient it cannot pay for over the column's box.  So the delivery
 // applies the same box-paid drop at the delivery threshold first: a tiny
 // coefficient on a bounded column is dropped with its cost paid into the
@@ -861,40 +861,40 @@ static void rebuildGlobalDomainWithPools(HighsMipSolverData& mipdata) {
 // coefficient on lb02104 and returned kWarning; the row landed while the
 // caller counted it as refused, and the next restart's presolve sized the
 // postsolve row map below the model and threw.)
-static bool sdRootDeliverRow(Highs& h, double lo, std::vector<HighsInt> inds,
+static bool sdRootDeliverRow(Beers& h, double lo, std::vector<BeersInt> inds,
                              std::vector<double> vals,
                              const std::vector<double>& col_lower,
                              const std::vector<double>& col_upper,
                              double max_shift) {
   const double tiny = h.getOptions().small_matrix_value;
-  HighsCDouble rhs = lo;
-  highsSafeDropTinyCoefficientsOverBox(inds, vals, rhs, HighsCutSense::kGe,
+  BeersCDouble rhs = lo;
+  beersSafeDropTinyCoefficientsOverBox(inds, vals, rhs, BeersCutSense::kGe,
                                        col_lower, col_upper, tiny, max_shift);
   for (double a : vals)
     if (std::abs(a) <= tiny) return false;
   if (inds.empty()) return false;
-  const double side = highsRoundCutRhs(rhs, HighsCutSense::kGe);
-  const HighsInt before = h.getNumRow();
-  const HighsStatus st =
-      h.addRow(side, kHighsInf, (HighsInt)inds.size(), inds.data(), vals.data());
-  assert(st == HighsStatus::kOk);
+  const double side = beersRoundCutRhs(rhs, BeersCutSense::kGe);
+  const BeersInt before = h.getNumRow();
+  const BeersStatus st =
+      h.addRow(side, kBeersInf, (BeersInt)inds.size(), inds.data(), vals.data());
+  assert(st == BeersStatus::kOk);
   (void)st;
   return h.getNumRow() == before + 1;
 }
 
-static void adoptModelWithAppendedRows(HighsMipSolverData& mipdata,
-                                       const Highs& h) {
+static void adoptModelWithAppendedRows(BeersMipSolverData& mipdata,
+                                       const Beers& h) {
   mipdata.presolvedModel = h.getLp();
   mipdata.presolvedModel.ensureColwise();
 }
 
-HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
-  HighsMipSolver& mipsolver = mipdata.mipsolver;
-  const HighsLogOptions& log_options = mipsolver.options_mip_->log_options;
+BeersInt addSdRootAggregateModelRows(BeersMipSolverData& mipdata) {
+  BeersMipSolver& mipsolver = mipdata.mipsolver;
+  const BeersLogOptions& log_options = mipsolver.options_mip_->log_options;
   if (mipsolver.submip) return 0;
   if (!mipsolver.options_mip_->bilevel_sd_root_block) return 0;
   if (mipdata.sd_root_agg_rows_done) return 0;
-  const HighsLp::SdTemplate& tmpl0 =
+  const BeersLp::SdTemplate& tmpl0 =
       mipsolver.model_->bilevel_.sd_template;
   if (!tmpl0.aggregate_root) return 0;
   // Rows are appended to the presolved model IN PLACE, so this path needs
@@ -908,23 +908,23 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
   // layout, the corners, the first LP's test margin, the EF -- reads the
   // folded template `tmpl`, never tmpl0.  A local copy only when something
   // folded; the solving model's template itself is left as remapped.
-  HighsLp::SdTemplate folded_tmpl;
-  const HighsInt n_folded =
+  BeersLp::SdTemplate folded_tmpl;
+  const BeersInt n_folded =
       foldConstantSdLinks(mipdata.presolvedModel, tmpl0, folded_tmpl);
-  const HighsLp::SdTemplate& tmpl = n_folded > 0 ? folded_tmpl : tmpl0;
+  const BeersLp::SdTemplate& tmpl = n_folded > 0 ? folded_tmpl : tmpl0;
 
   // -V census of the lambda boxes the block is built over: how many links
   // reach the root with a finite u upper / lower corner (live presolved box
   // intersected with the stored one).  Diagnostic only.
   if (sdVerbose() && !tmpl.links.empty()) {
-    HighsInt n_uhi = 0, n_ulo = 0;
-    for (const HighsLp::SdLink& lk : tmpl.links) {
+    BeersInt n_uhi = 0, n_ulo = 0;
+    for (const BeersLp::SdLink& lk : tmpl.links) {
       double ul, uh, el, eh, vl, vh;
       sdLinkBoxes(mipdata.presolvedModel, lk, ul, uh, el, eh, vl, vh);
-      if (uh < kHighsInf) ++n_uhi;
-      if (ul > -kHighsInf) ++n_ulo;
+      if (uh < kBeersInf) ++n_uhi;
+      if (ul > -kBeersInf) ++n_ulo;
     }
-    highsLogUser(log_options, HighsLogType::kInfo,
+    beersLogUser(log_options, BeersLogType::kInfo,
                  "[sd-root-agg] lambda boxes at the root: %d of %d links "
                  "with a finite u upper corner, %d with a finite lower\n",
                  (int)n_uhi, (int)tmpl.links.size(), (int)n_ulo);
@@ -963,7 +963,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
     }
     v += beers::util::log_paren(beers::util::log_secs(
         mipdata.sd_remap_secs + mipsolver.timer_.read() - report_start));
-    highsLogUser(log_options, HighsLogType::kInfo, "%s",
+    beersLogUser(log_options, BeersLogType::kInfo, "%s",
                  beers::util::log_row("SD root block", v).c_str());
   };
 
@@ -979,10 +979,10 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
     }
     // COPY the base before passModel: tmpl aliases presolvedModel.bilevel_,
     // which the move below guts (first version appended a 0-nonzero row).
-    std::vector<HighsInt> bi(tmpl.base_index.begin(), tmpl.base_index.end());
+    std::vector<BeersInt> bi(tmpl.base_index.begin(), tmpl.base_index.end());
     std::vector<double> bv(tmpl.base_value.begin(), tmpl.base_value.end());
     const double blo = -tmpl.base_const;
-    // Guard BEFORE any Highs object is built: a stale (unmapped) template is
+    // Guard BEFORE any Beers object is built: a stale (unmapped) template is
     // a bug upstream, not a condition to recover from, so refuse cheaply and
     // say so.  See sdRootAggIndicesDeliverable for why addRow's own range
     // check is not a substitute.
@@ -991,11 +991,11 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
       reportRoot("linear SD row REFUSED (unmapped indices)");
       return 0;
     }
-    Highs h;
+    Beers h;
     h.setOptionValue("output_flag", false);
     // Pass a COPY, not a move: a passModel failure must leave
     // presolvedModel intact (review finding M3).
-    if (h.passModel(mipdata.presolvedModel) != HighsStatus::kOk) {
+    if (h.passModel(mipdata.presolvedModel) != BeersStatus::kOk) {
       reportRoot("linear SD row not appended (passModel failed)");
       return 0;
     }
@@ -1010,7 +1010,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
     // is refused, so what addRow receives it adds as given.
     if (!sdRootDeliverRow(h, blo, bi, bv, mipdata.presolvedModel.col_lower_,
                           mipdata.presolvedModel.col_upper_, mipdata.feastol)) {
-      highsLogUser(log_options, HighsLogType::kWarning,
+      beersLogUser(log_options, BeersLogType::kWarning,
                    "[sd-root-agg] REFUSED to append the degenerate LINEAR "
                    "lin_sd: addRow rejected the row (%d nonzeros) against the "
                    "presolved model (%d columns).  No row appended, nothing "
@@ -1028,7 +1028,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
     // propagation state for the row count without this row.
     rebuildGlobalDomainWithPools(mipdata);
     if (sdVerbose())
-      highsLogUser(log_options, HighsLogType::kInfo,
+      beersLogUser(log_options, BeersLogType::kInfo,
                  "[sd-root-agg] appended 1 PERMANENT row: the degenerate "
                  "LINEAR lin_sd (%d nonzeros, all links vanished)\n",
                  (int)bi.size());
@@ -1078,13 +1078,13 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
   // in for the aggregated row, so bilevel_sd_root_ef=off (corners only)
   // does not build it.
   const bool one_facet_per_link =
-      d.nl >= 1 && (HighsInt)(d.block.size() - 1) == d.nl;
+      d.nl >= 1 && (BeersInt)(d.block.size() - 1) == d.nl;
   // Built here only when no corner covers the links: mixed families, or
   // bilevel_sd_root_corners=off.
   bool projection_built = false;
   if (one_facet_per_link && d.corners.empty() &&
       mipsolver.options_mip_->bilevel_sd_root_ef) {
-    std::vector<std::vector<HighsInt>> facet_index;
+    std::vector<std::vector<BeersInt>> facet_index;
     std::vector<std::vector<double>> facet_value;
     std::vector<double> facet_up;
     for (const BlockRow& r : d.block) {
@@ -1108,19 +1108,19 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
     // coefficient is paid for by an rhs weakening over the column box.  The
     // projection's side is rounded down already; it moves here only by a
     // drop, which is rounded down again.
-    HighsCDouble row_rhs = row.rhs;
-    highsSafeDropTinyCoefficientsOverBox(
-        row.inds, row.vals, row_rhs, HighsCutSense::kGe,
+    BeersCDouble row_rhs = row.rhs;
+    beersSafeDropTinyCoefficientsOverBox(
+        row.inds, row.vals, row_rhs, BeersCutSense::kGe,
         mipdata.presolvedModel.col_lower_, mipdata.presolvedModel.col_upper_,
         1e-11, drop_shift_cap);
-    row.rhs = highsRoundCutRhs(row_rhs, HighsCutSense::kGe);
+    row.rhs = beersRoundCutRhs(row_rhs, BeersCutSense::kGe);
     if (payable && !row.inds.empty()) {
       d.corners.push_back(std::move(row));
       projection_built = true;
     }
   }
   if (one_facet_per_link && sdVerbose())
-    highsLogUser(log_options, HighsLogType::kInfo,
+    beersLogUser(log_options, BeersLogType::kInfo,
                  "[sd-root-agg] one facet per link (%d links): the "
                  "projection row is %s, no LP here\n",
                  (int)d.nl,
@@ -1177,10 +1177,10 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
   // The first LP's basis, kept until the model rows are known.
   bool first_lp_basis_kept = false;
   mipdata.sd_seed_root_lp = false;
-  mipdata.sd_first_lp_basis = HighsBasis();
+  mipdata.sd_first_lp_basis = BeersBasis();
   mipdata.sd_first_lp_iters = 0;
   mipdata.sd_first_lp_ticks = 0.0;
-  std::vector<HighsInt> agg_inds;
+  std::vector<BeersInt> agg_inds;
   std::vector<double> agg_vals;
   double agg_rhs = 0.0;
   if (!one_facet_per_link && ef_enabled) {
@@ -1204,15 +1204,15 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
     else
       first->selectSimplexSolver(*mipsolver.options_mip_);
     LpSettings first_settings =
-        HighsLpRelaxation::relaxationSettings(*mipsolver.options_mip_);
+        BeersLpRelaxation::relaxationSettings(*mipsolver.options_mip_);
     first_settings.threads = LpThreads::kSerial;
-    HighsLpRelaxation::applyRelaxationTuning(first->highs(),
+    BeersLpRelaxation::applyRelaxationTuning(first->beers(),
                                              *mipsolver.options_mip_);
     if (first->configure(first_settings) == LpReturn::kError) first.reset();
     LpSolveRequest first_request;
     if (cold_route && first && first->routesHints(kLpHintColdStart))
       first_request.hints = kLpHintColdStart;
-    if (tl < kHighsInf) {
+    if (tl < kBeersInf) {
       const double remaining = tl - t0;
       if (remaining <= 0) {
         reportRoot("time limit reached before the first LP");
@@ -1221,7 +1221,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
     }
     // The presolved model without integrality or bilevel data; it is the
     // EF's base too, so the corners go onto the LP object, not this copy.
-    HighsLp plainlp = mipdata.presolvedModel;
+    BeersLp plainlp = mipdata.presolvedModel;
     plainlp.integrality_.clear();
     plainlp.bilevel_ = decltype(plainlp.bilevel_)();
     bool gate_violated = false;
@@ -1233,7 +1233,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
       std::vector<LpIndex> row_start, row_index;
       for (const auto& cr : d.corners) {
         row_lo.push_back(cr.rhs);
-        row_up.push_back(kHighsInf);
+        row_up.push_back(kBeersInf);
         row_start.push_back((LpIndex)row_index.size());
         row_index.insert(row_index.end(), cr.inds.begin(), cr.inds.end());
         row_value.insert(row_value.end(), cr.vals.begin(), cr.vals.end());
@@ -1245,21 +1245,21 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
                          row_value.data()) != LpReturn::kOk;
     }
     // The time left now, after the model copy and load.
-    if (tl < kHighsInf)
+    if (tl < kBeersInf)
       first_request.time_limit = std::max(0.0, tl - mipsolver.timer_.read());
     if (!first_errored &&
-        HighsLpRelaxation::blockLpRaceEligible(
-            mipsolver, first->highs().getLp(), "first LP")) {
+        BeersLpRelaxation::blockLpRaceEligible(
+            mipsolver, first->beers().getLp(), "first LP")) {
       // The first LP is the root's only solve without a basis: at two or
       // more threads it is raced like the main root LP (the same lanes,
       // grace and size limit, docs/root_lp_racing.md).  The lanes solve a
       // copy; a winning lane's basis is installed on the first LP and
       // re-solved warm, so its optimum, basis and duals read as after a
       // plain solve.
-      const HighsLpRelaxation::RaceOutcome race = HighsLpRelaxation::raceLp(
+      const BeersLpRelaxation::RaceOutcome race = BeersLpRelaxation::raceLp(
           *mipsolver.options_mip_, mipsolver.timer_,
-          HighsLpRelaxation::rootRaceFinishHints(mipsolver),
-          first->highs().getLp(), first_settings, kHighsInf,
+          BeersLpRelaxation::rootRaceFinishHints(mipsolver),
+          first->beers().getLp(), first_settings, kBeersInf,
           [&](const std::atomic<bool>* stop) {
             LpSolveRequest request = first_request;
             request.interrupt = stop;
@@ -1272,8 +1272,8 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
       bool first_lane_installed = false;
       first_result = sdBlockLpRaceAnswer(
           *first, race, "first LP",
-          tl < kHighsInf ? std::max(0.0, tl - mipsolver.timer_.read())
-                         : kHighsInf,
+          tl < kBeersInf ? std::max(0.0, tl - mipsolver.timer_.read())
+                         : kBeersInf,
           log_options, beers::util::beers_verbose(),
           /*clean_resolve_only=*/false, first_errored, first_lane_installed);
       first_errored =
@@ -1289,18 +1289,18 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
       margin = sdGateMargin(d.block, d.ncol0, d.nl, first->colValues(), scale);
       gate_violated = margin < -1e-6 * scale;
       // Keep the basis; whether it seeds the root LP is decided once the
-      // model rows are known (below).  The MIP keeps it as a HighsBasis
+      // model rows are known (below).  The MIP keeps it as a BeersBasis
       // (the restart code edits it in HiGHS's index space); the conversion
       // works for any LP.
-      if (first->highs().basisValid()) {
+      if (first->beers().basisValid()) {
         LpBasis basis;
         first->getBasis(basis);
-        BeersObjectLp::toHighsBasis(basis, mipdata.sd_first_lp_basis);
+        BeersObjectLp::toBeersBasis(basis, mipdata.sd_first_lp_basis);
         // A valid HiGHS basis is always "useful"; the neutral basis has no
-        // such flag (as HighsLpRelaxation::getBasis).
+        // such flag (as BeersLpRelaxation::getBasis).
         mipdata.sd_first_lp_basis.useful = mipdata.sd_first_lp_basis.valid;
         mipdata.sd_first_lp_iters =
-            (HighsInt)first_result.simplex_iterations;
+            (BeersInt)first_result.simplex_iterations;
         // The first LP's work in LP work units: the same unit as the main
         // LP's effort(), which firstlp_ticks_ reads.
         mipdata.sd_first_lp_ticks = first_result.work;
@@ -1310,7 +1310,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
                     ? ""
                     : "no gain over the corners at the first LP optimum, no EF";
       if (sdVerbose())
-        highsLogUser(log_options, HighsLogType::kInfo,
+        beersLogUser(log_options, BeersLogType::kInfo,
                      "[sd-root-agg] test at the first LP optimum: margin "
                      "%.6g -> %s (first LP %.2fs/%lld iters, %d corner "
                      "rows)\n",
@@ -1327,7 +1327,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
       verdict = std::string("first LP not optimal (") +
                 lpStatusToString(first_result.status) + "), corners only";
       if (sdVerbose())
-        highsLogUser(log_options, HighsLogType::kInfo,
+        beersLogUser(log_options, BeersLogType::kInfo,
                      "[sd-root-agg] first LP not optimal (%s); corners "
                      "only\n",
                      lpStatusToString(first_result.status));
@@ -1349,8 +1349,8 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
       LpSolveRequest ef_request;
       if (cold_route && ef && ef->routesHints(kLpHintColdStart))
         ef_request.hints = kLpHintColdStart;
-      if (tl < kHighsInf && tl - ta <= 0) {
-        mipdata.sd_first_lp_basis = HighsBasis();
+      if (tl < kBeersInf && tl - ta <= 0) {
+        mipdata.sd_first_lp_basis = BeersBasis();
         reportRoot("time limit reached before the EF");
         return 0;
       }
@@ -1359,10 +1359,10 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
         ef_ok = ef->loadLp(std::move(plainlp)) == LpReturn::kOk;
       if (ef_ok) {
         const std::vector<double> zeros(d.nl, 0.0);
-        const std::vector<double> lbs(d.nl, -kHighsInf), ubs(d.nl, kHighsInf);
+        const std::vector<double> lbs(d.nl, -kBeersInf), ubs(d.nl, kBeersInf);
         // no nonzeros: the z columns enter A through the block rows
-        const std::vector<HighsInt> starts(d.nl, 0);
-        ef_ok = ef->addCols((HighsInt)d.nl, zeros.data(), lbs.data(),
+        const std::vector<BeersInt> starts(d.nl, 0);
+        ef_ok = ef->addCols((BeersInt)d.nl, zeros.data(), lbs.data(),
                             ubs.data(), 0, starts.data(), nullptr,
                             nullptr) == LpReturn::kOk;
       }
@@ -1388,7 +1388,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
       }
       // The time left now: loading the model and appending the z columns
       // and block rows above is not part of the solve's allowance.
-      if (tl < kHighsInf)
+      if (tl < kBeersInf)
         ef_request.time_limit = std::max(0.0, tl - mipsolver.timer_.read());
       LpSolveResult ef_result;
       bool ef_errored = !ef_ok;
@@ -1401,12 +1401,12 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
       // on that object.  A different optimal basis gives different duals:
       // the aggregated row can differ between runs at two or more threads,
       // as everything downstream of a race.
-      if (!ef_errored && HighsLpRelaxation::blockLpRaceEligible(
-                             mipsolver, ef->highs().getLp(), "EF")) {
-        const HighsLpRelaxation::RaceOutcome race = HighsLpRelaxation::raceLp(
+      if (!ef_errored && BeersLpRelaxation::blockLpRaceEligible(
+                             mipsolver, ef->beers().getLp(), "EF")) {
+        const BeersLpRelaxation::RaceOutcome race = BeersLpRelaxation::raceLp(
             *mipsolver.options_mip_, mipsolver.timer_,
-            HighsLpRelaxation::rootRaceFinishHints(mipsolver),
-            ef->highs().getLp(), ef_settings, kHighsInf,
+            BeersLpRelaxation::rootRaceFinishHints(mipsolver),
+            ef->beers().getLp(), ef_settings, kBeersInf,
             [&](const std::atomic<bool>* stop) {
               LpSolveRequest request = ef_request;
               request.interrupt = stop;
@@ -1419,8 +1419,8 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
             "EF", "dual simplex");
         ef_result = sdBlockLpRaceAnswer(
             *ef, race, "EF",
-            tl < kHighsInf ? std::max(0.0, tl - mipsolver.timer_.read())
-                           : kHighsInf,
+            tl < kBeersInf ? std::max(0.0, tl - mipsolver.timer_.read())
+                           : kBeersInf,
             log_options, beers::util::beers_verbose(),
             // As for the dual, only a clean re-solve counts as solved.
             /*clean_resolve_only=*/true, ef_errored, ef_lane_won);
@@ -1438,7 +1438,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
         ef_secs = mipsolver.timer_.read() - ta;
         ef_solved = true;
         if (sdVerbose())
-          highsLogUser(log_options, HighsLogType::kInfo,
+          beersLogUser(log_options, BeersLogType::kInfo,
                        "[sd-root-agg] EF %s: %lld simplex iterations, "
                        "EF LP %.6g\n",
                        ef_lane_won ? "solve from the winning lane's basis"
@@ -1474,18 +1474,18 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
             plain->setUpRouted(*mipsolver.options_mip_);
           else
             plain->selectSimplexSolver(*mipsolver.options_mip_);
-          HighsLpRelaxation::applyRelaxationTuning(plain->highs(),
+          BeersLpRelaxation::applyRelaxationTuning(plain->beers(),
                                                    *mipsolver.options_mip_);
           LpSolveRequest plain_request;
           if (cold_route && plain->routesHints(kLpHintColdStart))
             plain_request.hints = kLpHintColdStart;
-          HighsLp plain_model = mipdata.presolvedModel;
+          BeersLp plain_model = mipdata.presolvedModel;
           plain_model.integrality_.clear();
           plain_model.bilevel_ = decltype(plain_model.bilevel_)();
           bool plain_ok =
               plain->configure(first_settings) != LpReturn::kError &&
               plain->loadLp(std::move(plain_model)) == LpReturn::kOk;
-          if (tl < kHighsInf)
+          if (tl < kBeersInf)
             plain_request.time_limit =
                 std::max(0.0, tl - mipsolver.timer_.read());
           LpSolveResult plain_result;
@@ -1495,7 +1495,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
                      plain_result.status == LpStatus::kOptimal;
           if (plain_ok) mipdata.sd_plain_lp_sol = plain->colValues();
           if (sdVerbose())
-            highsLogUser(log_options, HighsLogType::kInfo,
+            beersLogUser(log_options, BeersLogType::kInfo,
                          "[sd-root-agg] plain LP (second root seed): %s, "
                          "%lld simplex iterations, %.2fs\n",
                          plain_ok ? "optimal"
@@ -1511,25 +1511,25 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
     }
   }
 
-  // Append the derived rows as PERMANENT model rows through a Highs
-  // wrapper (setup-time only; keeps the HighsLp invariants without
+  // Append the derived rows as PERMANENT model rows through a Beers
+  // wrapper (setup-time only; keeps the BeersLp invariants without
   // hand-editing the matrix): the corners first, exactly where the first LP
   // had them, then the aggregated row.  The root LP starts from the first
   // LP's basis, with the aggregated row basic.
-  HighsInt nnew = (have_agg_row ? 1 : 0) + (HighsInt)d.corners.size();
-  HighsInt appended_corners = 0;
+  BeersInt nnew = (have_agg_row ? 1 : 0) + (BeersInt)d.corners.size();
+  BeersInt appended_corners = 0;
   // The closed-form projection row travels with the corners (family 0)
   // but is reported as what it is.
-  HighsInt appended_projection = 0;
+  BeersInt appended_projection = 0;
   if (nnew > 0) {
-    Highs h;
+    Beers h;
     h.setOptionValue("output_flag", false);
     // Pass a COPY, not a move: a passModel failure must leave
     // presolvedModel intact -- model_ still points at it and the solve
     // continues (review finding M3).  One presolved-model copy, once per
     // solve, is noise.
-    if (h.passModel(mipdata.presolvedModel) != HighsStatus::kOk) {
-      mipdata.sd_first_lp_basis = HighsBasis();
+    if (h.passModel(mipdata.presolvedModel) != BeersStatus::kOk) {
+      mipdata.sd_first_lp_basis = BeersBasis();
       reportRoot(verdict + "; rows not appended (passModel failed)");
       return 0;
     }
@@ -1546,7 +1546,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
                             mipdata.presolvedModel.col_lower_,
                             mipdata.presolvedModel.col_upper_,
                             drop_shift_cap)) {
-        highsLogUser(log_options, HighsLogType::kWarning,
+        beersLogUser(log_options, BeersLogType::kWarning,
                      "[sd-root-agg] REFUSED an SD corner row (family %d, %d "
                      "nonzeros): a coefficient below the delivery threshold "
                      "cannot be paid for over its column's box; not "
@@ -1557,7 +1557,7 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
       ++appended_corners;
       if (cr.family == 0) ++appended_projection;
     }
-    HighsInt appended_agg = 0;
+    BeersInt appended_agg = 0;
     if (have_agg_row &&
         sdRootAggIndicesDeliverable(log_options, mipdata.presolvedModel,
                                     agg_inds, "the aggregated EF-LP row") &&
@@ -1593,9 +1593,9 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
   // one).  A corner the model refused would make the two LPs differ, so then
   // nothing seeds.
   mipdata.sd_seed_root_lp = first_lp_basis_kept &&
-                            appended_corners == (HighsInt)d.corners.size();
+                            appended_corners == (BeersInt)d.corners.size();
   if (!mipdata.sd_seed_root_lp) {
-    mipdata.sd_first_lp_basis = HighsBasis();
+    mipdata.sd_first_lp_basis = BeersBasis();
     mipdata.sd_first_lp_iters = 0;
     mipdata.sd_first_lp_ticks = 0.0;
   }
@@ -1620,8 +1620,8 @@ HighsInt addSdRootAggregateModelRows(HighsMipSolverData& mipdata) {
     reportRoot(verdict + v);
   }
   if (sdVerbose())
-  highsLogUser(
-      log_options, HighsLogType::kInfo,
+  beersLogUser(
+      log_options, BeersLogType::kInfo,
       "[sd-root-agg] %d link(s), %d facet(s): appended %d PERMANENT row(s) "
       "(%s EF-LP row, %d corner(s), %d projection row(s))\n",
       (int)d.nl, (int)(d.block.size() - 1), (int)nnew,

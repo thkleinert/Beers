@@ -11,14 +11,14 @@
 #include <memory>
 
 #include "beers/core/feature_controls.h"
-#include "mip/HighsCutGeneration.h"
-#include "mip/HighsCutPool.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsRedcostFixing.h"
-#include "util/HighsCDouble.h"
+#include "mip/BeersCutGeneration.h"
+#include "mip/BeersCutPool.h"
+#include "mip/BeersDomain.h"
+#include "mip/BeersLpRelaxation.h"
+#include "mip/BeersMipSolver.h"
+#include "mip/BeersMipSolverData.h"
+#include "mip/BeersRedcostFixing.h"
+#include "util/BeersCDouble.h"
 
 using namespace beers::mip;
 
@@ -29,22 +29,22 @@ namespace {
 // The kind tag of the default's start handles (an LpBasis).
 const char kStartKind = 0;
 
-NodeSolveStatus nodeSolveStatus(HighsLpRelaxation::Status status) {
+NodeSolveStatus nodeSolveStatus(BeersLpRelaxation::Status status) {
   switch (status) {
-    case HighsLpRelaxation::Status::kOptimal:
+    case BeersLpRelaxation::Status::kOptimal:
       return NodeSolveStatus::kOptimal;
-    case HighsLpRelaxation::Status::kUnscaledPrimalFeasible:
+    case BeersLpRelaxation::Status::kUnscaledPrimalFeasible:
       return NodeSolveStatus::kPrimalFeasible;
-    case HighsLpRelaxation::Status::kUnscaledDualFeasible:
+    case BeersLpRelaxation::Status::kUnscaledDualFeasible:
       return NodeSolveStatus::kDualFeasible;
-    case HighsLpRelaxation::Status::kUnscaledInfeasible:
+    case BeersLpRelaxation::Status::kUnscaledInfeasible:
       return NodeSolveStatus::kNeither;
-    case HighsLpRelaxation::Status::kInfeasible:
+    case BeersLpRelaxation::Status::kInfeasible:
       return NodeSolveStatus::kInfeasible;
-    case HighsLpRelaxation::Status::kUnbounded:
+    case BeersLpRelaxation::Status::kUnbounded:
       return NodeSolveStatus::kUnbounded;
-    case HighsLpRelaxation::Status::kNotSet:
-    case HighsLpRelaxation::Status::kError:
+    case BeersLpRelaxation::Status::kNotSet:
+    case BeersLpRelaxation::Status::kError:
       break;
   }
   return NodeSolveStatus::kNotSolved;
@@ -62,7 +62,7 @@ class DefaultTrialSession : public TrialSession {
   explicit DefaultTrialSession(DefaultNodeRelaxation& owner)
       : owner_(owner),
         lp_(*owner.lp_),
-        playground_(new HighsLpRelaxation::Playground(lp_.playground())) {
+        playground_(new BeersLpRelaxation::Playground(lp_.playground())) {
     engine_lp_ =
         ::beers::core::beers_lp_selected(*lp_.getMipSolver().options_mip_);
     point_ = owner_.outcome_.point;
@@ -80,22 +80,22 @@ class DefaultTrialSession : public TrialSession {
       owner_.outcome_.point = &owner_.trial_point_;
   }
 
-  const NodeSolveOutcome& solve(HighsDomain& localdom) override {
+  const NodeSolveOutcome& solve(BeersDomain& localdom) override {
     const int64_t iterations0 = lp_.getNumLpIterations();
     const double work0 = lp_.effort();
-    const HighsLpRelaxation::Status status = playground_->solveLp(localdom);
+    const BeersLpRelaxation::Status status = playground_->solveLp(localdom);
     outcome_.iterations = lp_.getNumLpIterations() - iterations0;
-    if (HighsLpRelaxation::scaledOptimal(status)) lp_.performAging();
+    if (BeersLpRelaxation::scaledOptimal(status)) lp_.performAging();
     outcome_.work = lp_.effort() - work0;
     outcome_.status = nodeSolveStatus(status);
     // As for a node: the trial LP's point attains its objective, which
     // bounds the child exactly when the LP is dual feasible.
-    const HighsMipSolver& mipsolver = lp_.getMipSolver();
+    const BeersMipSolver& mipsolver = lp_.getMipSolver();
     const std::vector<double>& x = lp_.colValues();
-    HighsCDouble objective = -kHighsInf;
-    if (solved(outcome_.status) && (HighsInt)x.size() >= mipsolver.numCol()) {
+    BeersCDouble objective = -kBeersInf;
+    if (solved(outcome_.status) && (BeersInt)x.size() >= mipsolver.numCol()) {
       objective = 0.0;
-      for (HighsInt i = 0; i != mipsolver.numCol(); ++i)
+      for (BeersInt i = 0; i != mipsolver.numCol(); ++i)
         objective += x[i] * mipsolver.colCost(i);
     }
     outcome_.objective = double(objective);
@@ -111,28 +111,28 @@ class DefaultTrialSession : public TrialSession {
 
  private:
   DefaultNodeRelaxation& owner_;
-  HighsLpRelaxation& lp_;
-  std::unique_ptr<HighsLpRelaxation::Playground> playground_;
+  BeersLpRelaxation& lp_;
+  std::unique_ptr<BeersLpRelaxation::Playground> playground_;
   bool engine_lp_ = false;
   const std::vector<double>* point_ = nullptr;
   NodeSolveOutcome outcome_;
 };
 
 
-DefaultNodeRelaxation::DefaultNodeRelaxation(HighsLpRelaxation& lp)
+DefaultNodeRelaxation::DefaultNodeRelaxation(BeersLpRelaxation& lp)
     : lp_(&lp) {}
 
 const char* DefaultNodeRelaxation::name() const { return "default"; }
 
-void DefaultNodeRelaxation::syncDomain(HighsDomain& localdom) {
+void DefaultNodeRelaxation::syncDomain(BeersDomain& localdom) {
   lp_->flushDomain(localdom);
 }
 
-void DefaultNodeRelaxation::resetToGlobalDomain(const HighsDomain& globaldom) {
+void DefaultNodeRelaxation::resetToGlobalDomain(const BeersDomain& globaldom) {
   lp_->resetToGlobalDomain(globaldom);
 #ifndef NDEBUG
-  const HighsMipSolver& mipsolver = lp_->getMipSolver();
-  for (HighsInt i = 0; i != mipsolver.numCol(); ++i) {
+  const BeersMipSolver& mipsolver = lp_->getMipSolver();
+  for (BeersInt i = 0; i != mipsolver.numCol(); ++i) {
     assert(lp_->getModelView().col_lower[i] == globaldom.col_lower_[i] ||
            mipsolver.isColContinuous(i));
     assert(lp_->getModelView().col_upper[i] == globaldom.col_upper_[i] ||
@@ -147,13 +147,13 @@ void DefaultNodeRelaxation::setCutoff(double cutoff) {
 
 const NodeSolveOutcome& DefaultNodeRelaxation::evaluate(
     const NodeSolveRequest& request) {
-  HighsDomain& localdom = request.localdom;
+  BeersDomain& localdom = request.localdom;
   lp_->flushDomain(localdom);
   lp_->setObjectiveLimit(request.cutoff);
 
 #ifndef NDEBUG
-  const HighsMipSolver& mipsolver = lp_->getMipSolver();
-  for (HighsInt i = 0; i != mipsolver.numCol(); ++i) {
+  const BeersMipSolver& mipsolver = lp_->getMipSolver();
+  for (BeersInt i = 0; i != mipsolver.numCol(); ++i) {
     assert(lp_->getModelView().col_lower[i] == localdom.col_lower_[i] ||
            mipsolver.isColContinuous(i));
     assert(lp_->getModelView().col_upper[i] == localdom.col_upper_[i] ||
@@ -168,11 +168,11 @@ const NodeSolveOutcome& DefaultNodeRelaxation::evaluate(
     saved_primal_tolerance = lp_->primalFeasibilityTolerance();
     lp_->setPrimalFeasibilityTolerance(request.primal_tolerance);
   }
-  HighsLpRelaxation::Status status;
+  BeersLpRelaxation::Status status;
   {
     struct TreeTraceScope {
-      HighsLpRelaxation& lp;
-      TreeTraceScope(HighsLpRelaxation& l, bool tree) : lp(l) {
+      BeersLpRelaxation& lp;
+      TreeTraceScope(BeersLpRelaxation& l, bool tree) : lp(l) {
         lp.setTreeLpTraceContext(tree);
       }
       ~TreeTraceScope() { lp.setTreeLpTraceContext(false); }
@@ -183,7 +183,7 @@ const NodeSolveOutcome& DefaultNodeRelaxation::evaluate(
     lp_->setPrimalFeasibilityTolerance(saved_primal_tolerance);
 
   outcome_.status = nodeSolveStatus(status);
-  outcome_.cutoff_reached = status == HighsLpRelaxation::Status::kInfeasible &&
+  outcome_.cutoff_reached = status == BeersLpRelaxation::Status::kInfeasible &&
                             lp_->currentLpStatus() == LpStatus::kObjectiveCutoff;
   outcome_.interrupted = lp_->lastSolveInterrupted();
   outcome_.objective = lp_->getObjective();
@@ -215,7 +215,7 @@ void DefaultNodeRelaxation::setStart(const NodeStartHandle& start,
   std::shared_ptr<const LpBasis> basis =
       std::static_pointer_cast<const LpBasis>(start.state);
   if (only_if_consistent &&
-      (HighsInt)basis->row_status.size() != lp_->numRows())
+      (BeersInt)basis->row_status.size() != lp_->numRows())
     return;
   lp_->setStoredBasis(std::move(basis));
 }
@@ -229,14 +229,14 @@ const LpBasis* DefaultNodeRelaxation::startBasis(
 void DefaultNodeRelaxation::restoreStart() { lp_->recoverBasis(); }
 
 void DefaultNodeRelaxation::refreshStartAfterSeparation() {
-  if (lp_->getStatus() != HighsLpRelaxation::Status::kError &&
-      lp_->getStatus() != HighsLpRelaxation::Status::kNotSet)
+  if (lp_->getStatus() != BeersLpRelaxation::Status::kError &&
+      lp_->getStatus() != BeersLpRelaxation::Status::kNotSet)
     lp_->storeBasis();
 
   std::shared_ptr<const LpBasis> basis = lp_->getStoredBasis();
   if (!basis || !lp_->basisConsistent(*basis)) {
     std::shared_ptr<LpBasis> b = std::make_shared<LpBasis>();
-    HighsLpRelaxation::toLpBasis(lp_->getMipSolver().mipdata_->firstrootbasis,
+    BeersLpRelaxation::toLpBasis(lp_->getMipSolver().mipdata_->firstrootbasis,
                                  *b);
     b->row_status.resize(lp_->numRows(), LpBasisStatus::kBasic);
     basis = std::move(b);
@@ -244,27 +244,27 @@ void DefaultNodeRelaxation::refreshStartAfterSeparation() {
   }
 }
 
-void DefaultNodeRelaxation::setIterationLimit(HighsInt limit) {
+void DefaultNodeRelaxation::setIterationLimit(BeersInt limit) {
   lp_->setIterationLimit(limit);
 }
 
 const std::vector<double>* DefaultNodeRelaxation::reducedCosts() const {
-  if (!HighsLpRelaxation::unscaledDualFeasible(lp_->getStatus()))
+  if (!BeersLpRelaxation::unscaledDualFeasible(lp_->getStatus()))
     return nullptr;
   return &lp_->colDuals();
 }
 
 double DefaultNodeRelaxation::degeneracyFactor(
-    const HighsDomain& localdom) const {
+    const BeersDomain& localdom) const {
   return lp_->computeLPDegneracy(localdom);
 }
 
 void DefaultNodeRelaxation::reduceDomainWithDuals(
     const DualReductionContext& context) {
-  const HighsMipSolver& mipsolver = lp_->getMipSolver();
-  const HighsMipSolverData& mipdata = *mipsolver.mipdata_;
-  if (context.upper_limit == kHighsInf) {
-    lp_->computeBasicDegenerateDuals(kHighsInf, context.localdom,
+  const BeersMipSolver& mipsolver = lp_->getMipSolver();
+  const BeersMipSolverData& mipdata = *mipsolver.mipdata_;
+  if (context.upper_limit == kBeersInf) {
+    lp_->computeBasicDegenerateDuals(kBeersInf, context.localdom,
                                      context.globaldom, context.conflictpool,
                                      context.pseudocost, true);
     return;
@@ -277,7 +277,7 @@ void DefaultNodeRelaxation::reduceDomainWithDuals(
   // when a wrapper reports a bound weaker than the LP objective (issue
   // #128).  With this relaxation's own bound (= LP objective) it cannot:
   // the prune and this context read one limit per evaluation, also in the
-  // asynchronous tree (issue #155; HighsSearch::evaluateNode asserts it).
+  // asynchronous tree (issue #155; BeersSearch::evaluateNode asserts it).
   // The guard stays for relaxations that wrap this one.
   // A dual feasible LP's objective bounds every point of the node, so an
   // objective past the limit proves that no point better than the limit is
@@ -289,7 +289,7 @@ void DefaultNodeRelaxation::reduceDomainWithDuals(
   // as many reductions past the limit.  Without dual feasibility the
   // objective proves nothing, and no reduction is the valid answer.
   if (lp_->getObjective() > context.upper_limit) {
-    if (HighsLpRelaxation::unscaledDualFeasible(lp_->getStatus()))
+    if (BeersLpRelaxation::unscaledDualFeasible(lp_->getStatus()))
       context.localdom.markInfeasible();
     return;
   }
@@ -300,14 +300,14 @@ void DefaultNodeRelaxation::reduceDomainWithDuals(
         context.localdom, context.globaldom, context.conflictpool,
         context.pseudocost, true);
   }
-  HighsRedcostFixing::propagateRedCost(
+  BeersRedcostFixing::propagateRedCost(
       mipsolver, context.localdom, context.globaldom, *lp_,
       context.conflictpool, context.pseudocost, context.upper_limit);
   mipsolver.mipdata_->complementarityRedcostTighten(*lp_, context.localdom);
 }
 
 void DefaultNodeRelaxation::boundConflict(const ConflictContext& context) {
-  if (context.upper_limit != kHighsInf) {
+  if (context.upper_limit != kBeersInf) {
     double rhs;
     if (lp_->computeDualProof(context.globaldom, context.upper_limit, inds_,
                               vals_, rhs)) {
@@ -316,7 +316,7 @@ void DefaultNodeRelaxation::boundConflict(const ConflictContext& context) {
                                         inds_.size(), rhs, context.conflictpool,
                                         context.globaldom, context.pseudocost);
 
-      HighsCutGeneration cutGen(*lp_, context.cutpool);
+      BeersCutGeneration cutGen(*lp_, context.cutpool);
       lp_->getMipSolver().mipdata_->debugSolution.checkCut(
           inds_.data(), vals_.data(), inds_.size(), rhs);
       cutGen.generateConflict(context.localdom, context.globaldom, inds_, vals_,
@@ -337,7 +337,7 @@ void DefaultNodeRelaxation::infeasibilityConflict(
                                       rhs, context.conflictpool,
                                       context.globaldom, context.pseudocost);
 
-    HighsCutGeneration cutGen(*lp_, context.cutpool);
+    BeersCutGeneration cutGen(*lp_, context.cutpool);
     lp_->getMipSolver().mipdata_->debugSolution.checkCut(
         inds_.data(), vals_.data(), inds_.size(), rhs);
     cutGen.generateConflict(context.localdom, context.globaldom, inds_, vals_,
@@ -345,7 +345,7 @@ void DefaultNodeRelaxation::infeasibilityConflict(
   }
 }
 
-void DefaultNodeRelaxation::acceptCuts(HighsCutSet& cuts) {
+void DefaultNodeRelaxation::acceptCuts(BeersCutSet& cuts) {
   lp_->addCuts(cuts);
 }
 
@@ -356,7 +356,7 @@ std::unique_ptr<TrialSession> DefaultNodeRelaxation::openTrials() {
 BranchingDuals DefaultNodeRelaxation::branchingDuals(
     const BranchingDualRequest& request) {
   BranchingDuals duals;
-  HighsMipSolverData& mipdata = *lp_->getMipSolver().mipdata_;
+  BeersMipSolverData& mipdata = *lp_->getMipSolver().mipdata_;
   LambdaCleanup& lc = mipdata.lambda_cleanup_;
   if (!mipdata.mipsolver.options_mip_->bilevel_dual_cleanup || !lc.built)
     return duals;
@@ -392,8 +392,8 @@ bool DefaultNodeRelaxation::overlayBranchingDuals(std::vector<double>& point) {
       LambdaCleanup::cleanedFloat(cleanup_);
   if (!cleaned_float) return true;
   for (size_t c = 0; c < lc.float_cols.size(); ++c) {
-    const HighsInt mc = lc.float_cols[c];
-    if (mc >= 0 && mc < (HighsInt)point.size() && c < cleaned_float->size())
+    const BeersInt mc = lc.float_cols[c];
+    if (mc >= 0 && mc < (BeersInt)point.size() && c < cleaned_float->size())
       point[mc] = (*cleaned_float)[c];
   }
   return true;

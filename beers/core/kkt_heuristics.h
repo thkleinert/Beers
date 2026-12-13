@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Heuristics orchestration for the KKT reformulation, driven by
-///         the MIP core through HighsMipHeuristicHook (run_heuristics):
+///         the MIP core through BeersMipHeuristicHook (run_heuristics):
 ///         the root heuristic round (greedy follower-response completion,
 ///         its polish, PADM, the alternate-seed re-runs, DVS) on the first
 ///         root LP point -- that one is its own object, RootHeuristicPass
@@ -44,7 +44,7 @@
 // HiGHS types for the user-solution callback (PADM root heuristic)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-parameter"
-#include "Highs.h"
+#include "Beers.h"
 #pragma clang diagnostic pop
 
 #include "beers/mip/MipHeuristicHook.h"
@@ -72,7 +72,7 @@ namespace beers
     // backoffs, the cached PADM problem, greedy/rounding engines)
     // stays declared on the Reformulation, so the split moves CODE, not
     // data.  A plain class holding a fat reference to the complete
-    // KktReformulation (compare HighsPrimalHeuristics / HighsMipSolverData&):
+    // KktReformulation (compare BeersPrimalHeuristics / BeersMipSolverData&):
     // the bodies, in kkt_heuristics.cpp, see the complete owner type.
     //
     // LIFETIME RULE: instances are EPHEMERAL temporaries built by the
@@ -156,7 +156,7 @@ namespace beers
       // every source above and picks up future ones for free.
       //
       // ORDERING: every one of those mechanisms runs inside build_model() or
-      // the solver's setup phases, all of which complete before Highs::run()
+      // the solver's setup phases, all of which complete before Beers::run()
       // and therefore before this callback-driven code builds any PADM
       // instance.  The bounds read here are final.
       //
@@ -185,9 +185,9 @@ namespace beers
       // than model_.  The validity argument (every presolve-committed bound
       // is a feasibility consequence while dual reductions are blocked) is
       // stated where they are computed,
-      // HighsMipSolverData::computeEffectiveOrigBounds.
+      // BeersMipSolverData::computeEffectiveOrigBounds.
       void
-      adopt_effective_bounds(const HighsCallbackOutput* data_out);
+      adopt_effective_bounds(const BeersCallbackOutput* data_out);
 
       // Effective bound of KKT column `col` (model_'s when none adopted).
       Real eff_lb(Index col) const;
@@ -215,20 +215,20 @@ namespace beers
       void
       ensure_padm_problem();
 
-      // ---- Solver-driven heuristic entry (HighsMipHeuristicHook) ----------
+      // ---- Solver-driven heuristic entry (BeersMipHeuristicHook) ----------
       //
       // The MIP core invokes run_heuristics at its native heuristic call
       // points (beers/mip/MipHeuristicHook.h), publishing the
       // postsolved LP point for each in data_out->mip_solution.  The
       // user-solution callback is no longer the mechanism -- KktReformulation
-      // installs an adapter (heur_hook_) through Highs::setMipHeuristicHook --
+      // installs an adapter (heur_hook_) through Beers::setMipHeuristicHook --
       // but the injection channel is unchanged: candidates go through
       // data_in->trySolution / setSolution with the solver's certifier
       // installed for the duration of the call.
       void
-      run_heuristics(const HighsMipHeuristicCallPoint call_point,
-                     const HighsCallbackOutput* data_out,
-                     HighsCallbackInput* data_in);
+      run_heuristics(const BeersMipHeuristicCallPoint call_point,
+                     const BeersCallbackOutput* data_out,
+                     BeersCallbackInput* data_in);
 
       // Two published points count as the same SEED when no coordinate
       // moved beyond the MIP feasibility tolerance -- the same test (and
@@ -242,8 +242,8 @@ namespace beers
       // root and re-fires this call point, but the portfolio does not run
       // twice (the pre-hook behaviour of the end-of-root latch, kept).
       void
-      root_lp_heuristics(const HighsCallbackOutput* data_out,
-                         HighsCallbackInput* data_in);
+      root_lp_heuristics(const BeersCallbackOutput* data_out,
+                         BeersCallbackInput* data_in);
 
       // kRootDone, the legacy end-of-root timing.  The portfolio has
       // normally already run at kFirstRootLp; "once" is deliberately once
@@ -255,13 +255,13 @@ namespace beers
       // or with an unmoved seed (the no-root-cuts default path), this is a
       // no-op and the solve pays nothing extra.
       void
-      root_done_heuristics(const HighsCallbackOutput* data_out,
-                           HighsCallbackInput* data_in);
+      root_done_heuristics(const BeersCallbackOutput* data_out,
+                           BeersCallbackInput* data_in);
 
       // The legacy end-of-root body, unchanged.
       void
-      root_done_portfolio(const HighsCallbackOutput* data_out,
-                          HighsCallbackInput* data_in);
+      root_done_portfolio(const BeersCallbackOutput* data_out,
+                          BeersCallbackInput* data_in);
 
       // Deterministic fingerprint of a point, for the [round2-diff]
       // diagnostic below: FNV-1a over the raw bit patterns, so "the same
@@ -289,13 +289,13 @@ namespace beers
       // shared root pool -- re-grown with the separation work done so far,
       // same heur_pool_size sizing -- bounds the lane's total spend.
       void
-      sepa_round_heuristics(const HighsCallbackOutput* data_out,
-                            HighsCallbackInput* data_in);
+      sepa_round_heuristics(const BeersCallbackOutput* data_out,
+                            BeersCallbackInput* data_in);
       // The completion lane above (Options::builtin_root_heuristics): its
       // candidate is appended to `cands`; true when the lane ran, and the
       // caller then runs the round's ONE inject_best.
       bool
-      sepa_round_builtin(const HighsCallbackOutput* data_out,
+      sepa_round_builtin(const BeersCallbackOutput* data_out,
                          std::vector<HeurCandidate>& cands);
 
       // ONE heuristic round (greedy completion, polish, PADM, the
@@ -314,8 +314,8 @@ namespace beers
       // kRootDone for the end-of-root re-run, both for the defensive
       // first pass at kRootDone).
       void
-      run_root_heuristic_pass(const HighsCallbackOutput* data_out,
-                              HighsCallbackInput* data_in,
+      run_root_heuristic_pass(const BeersCallbackOutput* data_out,
+                              BeersCallbackInput* data_in,
                               unsigned user_bits =
                                 unsigned(HeuristicCallPoint::kRoot));
 
@@ -346,7 +346,7 @@ namespace beers
       };
       // on_solve_start for every entry, once per solve (first hook call).
       void
-      user_solve_start(const HighsCallbackOutput* data_out);
+      user_solve_start(const BeersCallbackOutput* data_out);
       // ONE call of ONE user heuristic: a context and a sink valid for the
       // call, its own wall cap (schedule time_cap, default 5 % of the B&B
       // budget, clamped to the -t deadline and to `cap_limit`), exception
@@ -359,8 +359,8 @@ namespace beers
       // certified at once through data_in.  Never touches heur_spent_.
       UserRunResult
       run_user_heuristic(UserHeuristic& u, HeuristicCallPoint call_point,
-                         const HighsCallbackOutput* data_out,
-                         HighsCallbackInput* data_in,
+                         const BeersCallbackOutput* data_out,
+                         BeersCallbackInput* data_in,
                          std::vector<HeurCandidate>* buffer,
                          Real cap_limit = std::numeric_limits<Real>::infinity());
       // kNode: every kNode entry on its OWN budget -- own warm-up
@@ -368,15 +368,15 @@ namespace beers
       // (5 % of the B&B budget) and backoff.  Never the shared node pool,
       // never the dry streak, not switched off by node_heur_off_.
       void
-      user_run_node(const HighsCallbackOutput* data_out,
-                    HighsCallbackInput* data_in);
+      user_run_node(const BeersCallbackOutput* data_out,
+                    BeersCallbackInput* data_in);
       // kRootSepaRound: the opt-in entries, after the completion lane,
       // appending to the SAME candidate vector (one inject_best per round);
       // each on a cumulative sepa-round pool of one call cap.  True when
       // one ran.
       bool
-      sepa_round_user(const HighsCallbackOutput* data_out,
-                      HighsCallbackInput* data_in,
+      sepa_round_user(const BeersCallbackOutput* data_out,
+                      BeersCallbackInput* data_in,
                       std::vector<HeurCandidate>& cands);
       // One call's cap: time_cap, or 5 % of the B&B budget (-t less
       // preparation) when 0.
@@ -390,7 +390,7 @@ namespace beers
       // receives the effort spent.
       FollowerResponse
       user_follower_response(const RealVector& x,
-                             const HighsCallbackOutput* data_out,
+                             const BeersCallbackOutput* data_out,
                              Real wall_cap, bool tick_mode = false,
                              Real* effort_used = nullptr);
       // submit_primal's dual completion: a KKT completion of the primal
@@ -432,7 +432,7 @@ namespace beers
       // "[dvs-lane]" / "dvs-lane" from a PADM lane point).
       void
       dvs_root(std::vector<HeurCandidate>& cands,
-               const HighsCallbackOutput* data_out,
+               const BeersCallbackOutput* data_out,
                std::size_t first = 0,
                Real beat = std::numeric_limits<Real>::infinity(),
                const char* tag = "[dvs-seeded]",
@@ -454,12 +454,12 @@ namespace beers
       bool at_root_bound(double obj) const;
       // Deterministic-effort vs wall budget of a DVS call (det_effort()).
       void dvs_budget_mode(DualVertexSearch::Params& P,
-                           const HighsCallbackOutput* data_out) const;
+                           const BeersCallbackOutput* data_out) const;
       // One DVS call on `z` (seeded when z_obj < inf, root-LP walk with the
       // feasibility phase otherwise): budget clamp, run, candidate `tag`,
       // heuristics-table `row`, cost line.  False when no budget was left.
       bool dvs_call(std::vector<HeurCandidate>& cands,
-                    const HighsCallbackOutput* data_out,
+                    const BeersCallbackOutput* data_out,
                     DualVertexSearch::Params& P, const RealVector& z,
                     double z_obj, const char* tag, const char* row,
                     const char* src_tag = nullptr);
@@ -472,15 +472,15 @@ namespace beers
       // start ran out) with a large cap, start presolve and dual-start IPM,
       // when the root portfolio found nothing.  Once per solve.
       void
-      dvs_nopoint(const HighsCallbackOutput* data_out,
-                   HighsCallbackInput* data_in, bool after_pass);
+      dvs_nopoint(const BeersCallbackOutput* data_out,
+                   BeersCallbackInput* data_in, bool after_pass);
       // The fallback's cap: dvs_nopoint_time, default
       // min(30, 0.1 * time limit).
       double dvs_nopoint_cap() const;
       // `seed`: the root point to walk from (null: heur_root_seed_).
       void
       dvs_from_rootlp(std::vector<HeurCandidate>& cands,
-                 const HighsCallbackOutput* data_out,
+                 const BeersCallbackOutput* data_out,
                  double cap, bool presolve, bool ipm, const char* row,
                  const RealVector* seed = nullptr);
 
@@ -488,8 +488,8 @@ namespace beers
       // on the published node LP point, BEERS_USERSOL_NODE_FREQ
       // cadence -- the legacy Dive-origin body, unchanged.
       void
-      node_heuristics(const HighsCallbackOutput* data_out,
-                      HighsCallbackInput* data_in);
+      node_heuristics(const BeersCallbackOutput* data_out,
+                      BeersCallbackInput* data_in);
 
       // Lazy construction of the shared rounding instance.
       void
@@ -510,7 +510,7 @@ namespace beers
       //                         (pool charged, but NO backoff bookkeeping --
       //                         the padm throw path's semantics).
       void
-      node_heur_scaffold(bool enabled, const HighsCallbackOutput* data_out,
+      node_heur_scaffold(bool enabled, const BeersCallbackOutput* data_out,
                          const char* tag, Real& secs_acc, Count& runs,
                          Count& seen, Count& backoff, Count& nonimp,
                          const std::function<bool()>& prepare,
@@ -547,7 +547,7 @@ namespace beers
       // side, which no repair can reach, so it cannot discard a rescuable
       // point.
       bool
-      try_candidate(HeurCandidate& c, HighsCallbackInput* data_in);
+      try_candidate(HeurCandidate& c, BeersCallbackInput* data_in);
 
       // Manager injection: try candidates best-objective-first until one is
       // ACCEPTED.  A candidate the gate turns down no longer consumes the
@@ -560,7 +560,7 @@ namespace beers
       // point that was actually taken.
       void
       inject_best(std::vector<HeurCandidate>& cands,
-                  HighsCallbackInput* data_in,
+                  BeersCallbackInput* data_in,
                   Real entry_bound = Real(1e300));
 
 
@@ -600,7 +600,7 @@ namespace beers
       HeurCandidate
       polish_candidate(const HeurCandidate& src,
                        const std::vector<HeurCandidate>& cands,
-                       const HighsCallbackOutput* data_out,
+                       const BeersCallbackOutput* data_out,
                        const char* tag = "[round-cand]");
 
       // Diagnostic (BEERS_STRATCUT_DIAG): report the strategy-value family cut
@@ -610,7 +610,7 @@ namespace beers
       // (dynamically / at nodes) would tighten the bound; ~0 everywhere means
       // the family is at its closure and a richer family is needed.
       void
-      stratcut_diag(const char* where, const HighsCallbackOutput* data_out);
+      stratcut_diag(const char* where, const BeersCallbackOutput* data_out);
 
       // Root PADM run from the published point (greedy seed + cut when one
       // is in hand).  `pass_best` is the best objective earlier engines of
@@ -623,7 +623,7 @@ namespace beers
       // iteration; the alternate-seed run (`alt_seed`) starts from that
       // record, never from the main run's end state.
       HeurCandidate
-      padm_run_root(const HighsCallbackOutput* data_out, Real& pass_best,
+      padm_run_root(const BeersCallbackOutput* data_out, Real& pass_best,
                     Real min_cap = Real(0),
                     const char* tag = "[padm-root]",
                     const char* row = "padm-root",
@@ -771,7 +771,7 @@ namespace beers
       // time limit when one is set, through heur_budget), the -t wall
       // anchor, the build inputs and the stop flag.
       PadmLaneSpec
-      padm_lane_spec(const HighsCallbackOutput* data_out, bool seed_duals,
+      padm_lane_spec(const BeersCallbackOutput* data_out, bool seed_duals,
                      bool scale_aware, const char* tag,
                      const std::atomic<bool>* stop,
                      const RealVector& root_point,
@@ -783,7 +783,7 @@ namespace beers
       // Threshold is the host primal bound only; the final best-of decision
       // against PADM's injected objective happens in the inject step.
       bool
-      greedy_compute_root(const HighsCallbackOutput* data_out);
+      greedy_compute_root(const BeersCallbackOutput* data_out);
 
       // Greedy candidate step (main thread, after the compute future):
       // record its result and package the point for the manager.  The duals
@@ -805,8 +805,8 @@ namespace beers
       // must restore that property itself.
       // (node-pattern localization removal record: docs/heuristics.md)
       void
-      padm_run_node(const HighsCallbackOutput* data_out,
-                      HighsCallbackInput* data_in);
+      padm_run_node(const BeersCallbackOutput* data_out,
+                      BeersCallbackInput* data_in);
 
       // Shared injection tail: integrality gate, assembly, and the
       // user-solution handoff. Returns true when HiGHS ACCEPTED the
@@ -814,7 +814,7 @@ namespace beers
       // which case the point is disarmed and the caller may offer another.
       bool
       inject_padm_point(const RealVector& xy, const RealVector& duals,
-                          HighsCallbackInput* data_in, const char* tag);
+                          BeersCallbackInput* data_in, const char* tag);
 
       // Assemble a full KKT-space point from a PADM (primal, dual) pair:
       // primal block and dual block are direct copies; the SD-exact
@@ -943,9 +943,9 @@ namespace beers
       using PadmBuildInputs = KktHeuristics::PadmBuildInputs;
       using PadmLaneSpec    = KktHeuristics::PadmLaneSpec;
 
-      RootHeuristicPass(KktHeuristics& h, HeuristicManager& m, Highs& model,
-                        const HighsCallbackOutput* data_out,
-                        HighsCallbackInput* data_in,
+      RootHeuristicPass(KktHeuristics& h, HeuristicManager& m, Beers& model,
+                        const BeersCallbackOutput* data_out,
+                        BeersCallbackInput* data_in,
                         unsigned user_bits =
                           unsigned(HeuristicCallPoint::kRoot));
 
@@ -964,11 +964,11 @@ namespace beers
       // them (see the bar inside).
       // `lifted`: the leader-lifted root point, the second seed when the
       // completion from `seed` misses the root bound (primary pass only).
-      void run_greedy(const HighsCallbackOutput* seed, const char* tag,
+      void run_greedy(const BeersCallbackOutput* seed, const char* tag,
                       const char* row, const char* polish_tag,
-                      const HighsCallbackOutput* lifted = nullptr);
+                      const BeersCallbackOutput* lifted = nullptr);
       // One completion from `seed`, as a candidate (not yet pushed).
-      HeurCandidate complete_from(const HighsCallbackOutput* seed,
+      HeurCandidate complete_from(const BeersCallbackOutput* seed,
                                   const char* tag, const char* row);
       // Hand a completion to PADM as its seed when it beats what is in hand.
       void hand_greedy_seed(const HeurCandidate& gc);
@@ -977,7 +977,7 @@ namespace beers
       void run_dvs_lane();
       // One root PADM run from `seed`.  Two seeds, one method, as
       // run_greedy; `alt_seed` marks the alternate-seed run (padm_run_root).
-      void run_padm(const HighsCallbackOutput* seed, const char* tag,
+      void run_padm(const BeersCallbackOutput* seed, const char* tag,
                     const char* row, bool alt_seed = false);
       // PADM again from the leader-lifted root point when the run from the
       // root point missed the root bound (kkt_heuristics.cpp).
@@ -1074,9 +1074,9 @@ namespace beers
       // ---- collaborators -------------------------------------------------
       KktHeuristics&             h_;
       HeuristicManager&          m_;
-      Highs&                     model_;
-      const HighsCallbackOutput* data_out_;
-      HighsCallbackInput*        data_in_;
+      Beers&                     model_;
+      const BeersCallbackOutput* data_out_;
+      BeersCallbackInput*        data_in_;
       const RootPrimalConfig&    rpc_;
 
       // ---- the state the engines share -----------------------------------
@@ -1108,7 +1108,7 @@ namespace beers
       bool stop_ = false;
       bool dvs_rootlp_ran_ = false;   // bilevel_dvs_root_lp ran this round
       // The leader-lifted root point as a callback snapshot (null: none).
-      std::unique_ptr<HighsCallbackOutput> lifted_;
+      std::unique_ptr<BeersCallbackOutput> lifted_;
       Real padm_nopoint_spent_ = Real(0);
       // Pool state at the start of the SEED-DEPENDENT block, so the
       // alternate seed pass can be handed exactly the budget the primary

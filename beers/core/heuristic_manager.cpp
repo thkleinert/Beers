@@ -77,7 +77,7 @@ HeuristicManager::heur_pool_size() const
       }
 
 HeuristicManager::Real
-HeuristicManager::heur_clock(const HighsCallbackOutput* d)
+HeuristicManager::heur_clock(const BeersCallbackOutput* d)
       {
         return det_effort()
           ? Real(d->synthetic_ticks) / det_ticks_per_sec()
@@ -85,7 +85,7 @@ HeuristicManager::heur_clock(const HighsCallbackOutput* d)
       }
 
 void
-HeuristicManager::note_callback_entry(const HighsCallbackOutput* d)
+HeuristicManager::note_callback_entry(const BeersCallbackOutput* d)
       {
         heur_wall_at_entry_ = Real(d->running_time);
         heur_wall_anchor_   = std::chrono::steady_clock::now();
@@ -93,7 +93,7 @@ HeuristicManager::note_callback_entry(const HighsCallbackOutput* d)
       }
 
 HeuristicManager::Real
-HeuristicManager::wall_left(const HighsCallbackOutput* d) const
+HeuristicManager::wall_left(const BeersCallbackOutput* d) const
       {
         const Real limit = wall_budget_ >= Real(0)
           ? wall_budget_ : padm_opts_.bnb_time_limit;
@@ -107,7 +107,7 @@ HeuristicManager::wall_left(const HighsCallbackOutput* d) const
 
 HeuristicManager::Real
 HeuristicManager::heur_budget(Real cap, Real floor,
-                       const HighsCallbackOutput* d) const
+                       const BeersCallbackOutput* d) const
       {
         // Keep the nominal work allowance independent of elapsed wall time.
         // Each engine separately receives the live global hard deadline.
@@ -161,7 +161,7 @@ HeuristicManager::has_user(unsigned call_point_bits) const
 char
 HeuristicManager::validate_source_letter(char c, const std::string& name)
       {
-        // Every letter a built-in MipSolutionSource prints (HighsMipSolverData::
+        // Every letter a built-in MipSolutionSource prints (BeersMipSolverData::
         // solutionSourceToString), upstream's and the fork's, both cases --
         // 'U' included ("Unbounded").  A user letter must not be mistaken
         // for any of them, so the default is 'E' (external).

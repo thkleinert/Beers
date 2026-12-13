@@ -1,36 +1,36 @@
 --- a/highs/mip/HighsModkSeparator.cpp
 +++ b/highs/mip/HighsModkSeparator.cpp
 @@ -45,20 +45,21 @@
-                                             HighsTransformedLp& transLp,
-                                             HighsCutPool& cutpool) {
-   const HighsMipSolver& mipsolver = lpRelaxation.getMipSolver();
--  const HighsLp& lp = lpRelaxation.getLp();
+                                             BeersTransformedLp& transLp,
+                                             BeersCutPool& cutpool) {
+   const BeersMipSolver& mipsolver = lpRelaxation.getMipSolver();
+-  const BeersLp& lp = lpRelaxation.getLp();
 -
 -  std::vector<uint8_t> skipRow(lp.num_row_);
-+  const HighsLpRelaxation::ModelView lp = lpRelaxation.getModelView();
-+  const HighsLpRelaxation::MatrixView a = lpRelaxation.getMatrixView();
++  const BeersLpRelaxation::ModelView lp = lpRelaxation.getModelView();
++  const BeersLpRelaxation::MatrixView a = lpRelaxation.getMatrixView();
 +
 +  std::vector<uint8_t> skipRow(lp.num_row);
  
    // mark all rows that have continuous variables with a nonzero solution value
    // in the transformed LP to be skipped
-   for (HighsInt col : mipsolver.mipdata_->continuous_cols) {
+   for (BeersInt col : mipsolver.mipdata_->continuous_cols) {
      if (transLp.boundDistance(col) == 0) continue;
  
--    const HighsInt start = lp.a_matrix_.start_[col];
--    const HighsInt end = lp.a_matrix_.start_[col + 1];
-+    const HighsInt start = a.start[col];
-+    const HighsInt end = a.start[col + 1];
+-    const BeersInt start = lp.a_matrix_.start_[col];
+-    const BeersInt end = lp.a_matrix_.start_[col + 1];
++    const BeersInt start = a.start[col];
++    const BeersInt end = a.start[col + 1];
  
-     for (HighsInt i = start; i != end; ++i)
+     for (BeersInt i = start; i != end; ++i)
 -      skipRow[lp.a_matrix_.index_[i]] = true;
 +      skipRow[a.index[i]] = true;
    }
  
-   HighsCutGeneration cutGen(lpRelaxation, cutpool);
+   BeersCutGeneration cutGen(lpRelaxation, cutpool);
 @@ -68,36 +69,36 @@
-   std::vector<HighsInt> intSystemIndex;
-   std::vector<HighsInt> intSystemStart;
+   std::vector<BeersInt> intSystemIndex;
+   std::vector<BeersInt> intSystemStart;
  
 -  intSystemValue.reserve(lp.a_matrix_.value_.size() + lp.num_row_);
 +  intSystemValue.reserve((size_t)lpRelaxation.numNonzeros() + lp.num_row);
@@ -39,7 +39,7 @@
 +  intSystemStart.reserve(lp.num_row + 1);
    intSystemStart.push_back(0);
  
-   std::vector<HighsInt> inds;
+   std::vector<BeersInt> inds;
    std::vector<double> vals;
    std::vector<double> scaleVals;
  
@@ -54,15 +54,15 @@
    std::vector<double> solval;
    double rhs;
  
--  const HighsSolution& lpSolution = lpRelaxation.getSolution();
-+  const HighsLpRelaxation::Solution lpSolution = lpRelaxation.getSolution();
-   HighsInt numNonzeroRhs = 0;
--  HighsInt maxIntRowLen = 1000 + 0.1 * lp.num_col_;
+-  const BeersSolution& lpSolution = lpRelaxation.getSolution();
++  const BeersLpRelaxation::Solution lpSolution = lpRelaxation.getSolution();
+   BeersInt numNonzeroRhs = 0;
+-  BeersInt maxIntRowLen = 1000 + 0.1 * lp.num_col_;
 -
--  for (HighsInt row = 0; row != lp.num_row_; ++row) {
-+  HighsInt maxIntRowLen = 1000 + 0.1 * lp.num_col;
+-  for (BeersInt row = 0; row != lp.num_row_; ++row) {
++  BeersInt maxIntRowLen = 1000 + 0.1 * lp.num_col;
 +
-+  for (HighsInt row = 0; row != lp.num_row; ++row) {
++  for (BeersInt row = 0; row != lp.num_row; ++row) {
      if (skipRow[row]) continue;
  
      bool leqRow;

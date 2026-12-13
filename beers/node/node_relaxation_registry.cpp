@@ -12,10 +12,10 @@
 #include <utility>
 
 #include "beers/node/default_node_relaxation.h"
-#include "io/HighsIO.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
+#include "io/BeersIO.h"
+#include "mip/BeersMipSolver.h"
+#include "mip/BeersMipSolverData.h"
+#include "mip/BeersMipWorker.h"
 
 namespace beers {
 
@@ -55,7 +55,7 @@ std::vector<std::string> registeredNodeRelaxations() {
 
 std::unique_ptr<NodeRelaxation> createNodeRelaxation(
     const NodeRelaxationSetup& setup) {
-  const HighsMipSolver& mipsolver = setup.worker.getMipSolver();
+  const BeersMipSolver& mipsolver = setup.worker.getMipSolver();
   const std::string& name = mipsolver.options_mip_->bilevel_node_relaxation;
   const bool pairs = !mipsolver.model_->bilevel_.pairs.empty() ||
                      !mipsolver.model_->bilevel_.row_pairs.empty();
@@ -74,7 +74,7 @@ std::unique_ptr<NodeRelaxation> createNodeRelaxation(
     // Once per process: an instance is built per worker and per restart.
     static std::once_flag warned;
     std::call_once(warned, [&] {
-      highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kWarning,
+      beersLogUser(mipsolver.options_mip_->log_options, BeersLogType::kWarning,
                    "Node relaxation \"%s\" is not registered (or its factory "
                    "built no instance); "
                    "using \"default\"\n",

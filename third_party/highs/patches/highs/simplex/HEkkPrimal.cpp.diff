@@ -5,7 +5,7 @@
  #include "../extern/pdqsort/pdqsort.h"
  #include "simplex/HEkkDual.h"
 -#include "simplex/SimplexTimer.h"
- #include "util/HighsSort.h"
+ #include "util/BeersSort.h"
  
  using std::min;
 @@ -62,13 +61,6 @@
@@ -14,13 +14,13 @@
                              no_simplex_primal_infeasibilities;
 -  // For reporting, save primal infeasibility data for the LP without
 -  // bound perturbations
--  const HighsInt unperturbed_num_infeasibilities =
+-  const BeersInt unperturbed_num_infeasibilities =
 -      info.num_primal_infeasibilities;
 -  const double unperturbed_max_infeasibility = info.max_primal_infeasibility;
 -  const double unperturbed_sum_infeasibilities =
 -      info.sum_primal_infeasibilities;
    if (near_optimal)
-     highsLogDev(options.log_options, HighsLogType::kDetailed,
+     beersLogDev(options.log_options, BeersLogType::kDetailed,
                  "Primal feasible and num / max / sum "
 @@ -107,21 +99,6 @@
      // removed by flips for and fixed variables shifts for the rest
@@ -51,15 +51,15 @@
 -  localReportIter(true);
    correctPrimal(true);
    while (solve_phase) {
-     HighsInt it0 = ekk_instance_.iteration_count_;
+     BeersInt it0 = ekk_instance_.iteration_count_;
 @@ -250,11 +226,6 @@
        // LP identified as not having an optimal solution
-       assert(ekk_instance_.model_status_ == HighsModelStatus::kInfeasible ||
-              ekk_instance_.model_status_ == HighsModelStatus::kUnbounded);
+       assert(ekk_instance_.model_status_ == BeersModelStatus::kInfeasible ||
+              ekk_instance_.model_status_ == BeersModelStatus::kUnbounded);
 -      // If infeasible, save the primal phase 1 dual values before
 -      // they are overwritten with the duals for the original
 -      // objective
--      if (ekk_instance_.model_status_ == HighsModelStatus::kInfeasible)
+-      if (ekk_instance_.model_status_ == BeersModelStatus::kInfeasible)
 -        ekk_instance_.primal_phase1_dual_ = ekk_instance_.info_.workDual_;
        break;
      }
@@ -68,8 +68,8 @@
  }
  
  void HEkkPrimal::iterate() {
--  const HighsInt from_check_iter = 15;
--  const HighsInt to_check_iter = from_check_iter + 10;
+-  const BeersInt from_check_iter = 15;
+-  const BeersInt to_check_iter = from_check_iter + 10;
 -  if (ekk_instance_.debug_solve_report_) {
 -    ekk_instance_.debug_iteration_report_ =
 -        ekk_instance_.iteration_count_ >= from_check_iter &&
@@ -81,7 +81,7 @@
 -  }
  
    if (debugPrimalSimplex("Before iteration") ==
-       HighsDebugStatus::kLogicalError) {
+       BeersDebugStatus::kLogicalError) {
 @@ -987,8 +947,11 @@
    if (local_use_hyper_chuzc) {
      if (!initialise_hyper_chuzc) hyperChooseColumn();
@@ -93,7 +93,7 @@
 +      ekk_instance_.addScanWork(double(num_nonbasic_free_col) +
 +                                double(num_tot));
        if (num_nonbasic_free_col) {
-         const vector<HighsInt>& nonbasic_free_col_set_entry =
+         const vector<BeersInt>& nonbasic_free_col_set_entry =
              nonbasic_free_col_set.entry();
 @@ -1019,24 +982,18 @@
        sortDecreasingHeap(num_hyper_chuzc_candidates, hyper_chuzc_measure,
@@ -109,7 +109,7 @@
 -        if (report_hyper_chuzc)
 -          printf(
 -              "Full CHUZC: Max         measure is %9.4g for column "
--              "%4" HIGHSINT_FORMAT
+-              "%4" BEERSINT_FORMAT
 -              ", and "
 -              "max non-candidate measure of  %9.4g\n",
 -              best_measure, variable_in, max_hyper_chuzc_non_candidate_measure);
@@ -122,15 +122,15 @@
 +                              double(num_tot));
      // Choose any attractive nonbasic free column
      if (num_nonbasic_free_col) {
-       const vector<HighsInt>& nonbasic_free_col_set_entry =
+       const vector<BeersInt>& nonbasic_free_col_set_entry =
 @@ -1064,7 +1021,6 @@
              dual_infeasibility * dual_infeasibility / edge_weight_[iCol];
        }
      }
 -    analysis->simplexTimerStop(ChuzcPrimalClock);
    }
-   //  printf("ChooseColumn: Iteration %" HIGHSINT_FORMAT ", choose column %"
-   //  HIGHSINT_FORMAT " with measure %g\n",
+   //  printf("ChooseColumn: Iteration %" BEERSINT_FORMAT ", choose column %"
+   //  BEERSINT_FORMAT " with measure %g\n",
 @@ -1140,7 +1096,6 @@
    const vector<double>& baseLower = info.baseLower_;
    const vector<double>& baseUpper = info.baseUpper_;
@@ -145,8 +145,8 @@
    ph1SorterT.clear();
 +  // CHUZR: the breakpoint collection and the passes over the pivotal column
 +  ekk_instance_.addScanWork(2.0 * double(col_aq.count));
-   for (HighsInt i = 0; i < col_aq.count; i++) {
-     HighsInt iRow = col_aq.index[i];
+   for (BeersInt i = 0; i < col_aq.count; i++) {
+     BeersInt iRow = col_aq.index[i];
      double dAlpha = col_aq.array[iRow] * move_in;
 @@ -1200,7 +1157,6 @@
      }
@@ -186,8 +186,8 @@
    double relaxSpace;
 +  // CHUZR: the two Harris passes over the pivotal column
 +  ekk_instance_.addScanWork(2.0 * double(col_aq.count));
-   for (HighsInt i = 0; i < col_aq.count; i++) {
-     HighsInt iRow = col_aq.index[i];
+   for (BeersInt i = 0; i < col_aq.count; i++) {
+     BeersInt iRow = col_aq.index[i];
      double alpha = col_aq.array[iRow] * move_in;
 @@ -1294,9 +1249,7 @@
        if (relaxSpace > relaxTheta * alpha) relaxTheta = relaxSpace / alpha;
@@ -198,8 +198,8 @@
 -  analysis->simplexTimerStart(Chuzr2Clock);
 +
    double bestAlpha = 0;
-   for (HighsInt i = 0; i < col_aq.count; i++) {
-     HighsInt iRow = col_aq.index[i];
+   for (BeersInt i = 0; i < col_aq.count; i++) {
+     BeersInt iRow = col_aq.index[i];
 @@ -1321,7 +1274,6 @@
        }
      }
@@ -238,8 +238,8 @@
 +  // pivotal row (row_ap and row_ep)
 +  ekk_instance_.addScanWork(
 +      double(col_aq.count >= 0 ? col_aq.count : num_row) +
-+      3.0 * (double(std::max<HighsInt>(0, row_ap.count)) +
-+             double(std::max<HighsInt>(0, row_ep.count))));
++      3.0 * (double(std::max<BeersInt>(0, row_ap.count)) +
++             double(std::max<BeersInt>(0, row_ep.count))));
  
    // Perform hyper-sparse CHUZC
    hyperChooseColumn();
@@ -253,7 +253,7 @@
    const vector<double>& workDual = ekk_instance_.info_.workDual_;
 -  if (report_hyper_chuzc)
 -    printf(
--        "H-S  CHUZC: Max changed measure is %9.4g for column %4" HIGHSINT_FORMAT
+-        "H-S  CHUZC: Max changed measure is %9.4g for column %4" BEERSINT_FORMAT
 -        "",
 -        max_changed_measure_value, max_changed_measure_column);
    double best_measure = max_changed_measure_value;
@@ -266,7 +266,7 @@
 -    if (report_hyper_chuzc)
 -      printf(
 -          ", and after HS CHUZC set it is now %9.4g for column "
--          "%4" HIGHSINT_FORMAT "",
+-          "%4" BEERSINT_FORMAT "",
 -          best_measure, variable_in);
      max_hyper_chuzc_non_candidate_measure =
          max(max_changed_measure_value, max_hyper_chuzc_non_candidate_measure);
@@ -299,7 +299,7 @@
 -  analysis->simplexTimerStart(ChuzcHyperBasicFeasibilityChangeClock);
    const vector<double>& workDual = ekk_instance_.info_.workDual_;
    const vector<int8_t>& nonbasicMove = ekk_instance_.basis_.nonbasicMove_;
-   HighsInt to_entry;
+   BeersInt to_entry;
 @@ -1689,12 +1632,10 @@
          hyperChooseColumnChangedInfeasibility(dual_infeasibility, iCol);
      }
@@ -312,13 +312,13 @@
 -  analysis->simplexTimerStart(ChuzcHyperDualClock);
    const vector<double>& workDual = ekk_instance_.info_.workDual_;
    const vector<int8_t>& nonbasicMove = ekk_instance_.basis_.nonbasicMove_;
-   HighsInt to_entry;
+   BeersInt to_entry;
 @@ -1707,10 +1648,6 @@
      if (iCol == check_column && ekk_instance_.iteration_count_ >= check_iter) {
        double measure =
            dual_infeasibility * dual_infeasibility / edge_weight_[iCol];
 -      if (report_hyper_chuzc) {
--        printf("Changing column %" HIGHSINT_FORMAT ": measure = %g \n",
+-        printf("Changing column %" BEERSINT_FORMAT ": measure = %g \n",
 -               check_column, measure);
 -      }
      }
@@ -329,7 +329,7 @@
        double measure =
            dual_infeasibility * dual_infeasibility / edge_weight_[iCol];
 -      if (report_hyper_chuzc) {
--        printf("Changing column %" HIGHSINT_FORMAT ": measure = %g \n",
+-        printf("Changing column %" BEERSINT_FORMAT ": measure = %g \n",
 -               check_column, measure);
 -      }
      }
@@ -360,7 +360,7 @@
  
  void HEkkPrimal::phase1UpdatePrimal() {
 -  analysis->simplexTimerStart(UpdatePrimalClock);
-   HighsSimplexInfo& info = ekk_instance_.info_;
+   BeersSimplexInfo& info = ekk_instance_.info_;
    col_basic_feasibility_change.clear();
    //
 @@ -1887,7 +1816,6 @@
@@ -376,7 +376,7 @@
      return;
    }
 -  analysis->simplexTimerStart(UpdatePrimalClock);
-   HighsSimplexInfo& info = ekk_instance_.info_;
+   BeersSimplexInfo& info = ekk_instance_.info_;
    bool primal_infeasible = false;
    double max_local_primal_infeasibility = 0;
 @@ -2056,7 +1983,6 @@
@@ -392,7 +392,7 @@
  
  void HEkkPrimal::basicFeasibilityChangeUpdateDual() {
 -  analysis->simplexTimerStart(UpdateDualBasicFeasibilityChangeClock);
-   HighsSimplexInfo& info = ekk_instance_.info_;
+   BeersSimplexInfo& info = ekk_instance_.info_;
    // For basic logicals, the change in the basic cost will be a
    // component in col_basic_feasibility_change. This will lead to it being
 @@ -2174,7 +2099,6 @@
@@ -408,7 +408,7 @@
    // sure) rather than 0 if the indices of the RHS (and true value of
    // col_basic_feasibility_change.count) isn't known.
 -  analysis->simplexTimerStart(BtranBasicFeasibilityChangeClock);
-   const HighsInt solver_num_row = ekk_instance_.lp_.num_row_;
+   const BeersInt solver_num_row = ekk_instance_.lp_.num_row_;
 -  if (analysis->analyse_simplex_summary_data)
 -    analysis->operationRecordBefore(
 -        kSimplexNlaBtranBasicFeasibilityChange, col_basic_feasibility_change,
@@ -433,7 +433,7 @@
  
  void HEkkPrimal::basicFeasibilityChangePrice() {
 -  analysis->simplexTimerStart(PriceBasicFeasibilityChangeClock);
-   const HighsSimplexInfo& info = ekk_instance_.info_;
+   const BeersSimplexInfo& info = ekk_instance_.info_;
    const double local_density =
        1.0 * col_basic_feasibility_change.count / num_row;
 @@ -2213,25 +2126,6 @@
@@ -496,7 +496,7 @@
 -  analysis->simplexTimerStart(DevexUpdateWeightClock);
    // Compute the pivot weight from the reference set
    double dPivotWeight = 0.0;
-   HighsInt to_entry;
+   BeersInt to_entry;
 @@ -2334,7 +2226,6 @@
    edge_weight_[variable_out] = max(1.0, dPivotWeight);
    edge_weight_[variable_in] = 1.0;
@@ -526,13 +526,13 @@
 -        "%g\n",
 -        (int)variable_in, (int)variable_out, col_aq_squared_2norm);
 -    printf("Pivotal column %d\nRow       Value\n", (int)variable_in);
--    for (HighsInt iRow = 0; iRow < num_row; iRow++) {
+-    for (BeersInt iRow = 0; iRow < num_row; iRow++) {
 -      if (col_aq.array[iRow])
 -        printf("%3d  %10.7g\n", (int)iRow, col_aq.array[iRow]);
 -    }
 -  }
    assert(ekk_instance_.basis_.nonbasicFlag_[variable_in]);
-   HighsInt iVar;
+   BeersInt iVar;
    double pivotal_row_value;
 @@ -2496,20 +2374,12 @@
  
@@ -589,8 +589,8 @@
 -
 -void HEkkPrimal::localReportIter(const bool header) {
 -  if (!report_hyper_chuzc) return;
--  const HighsSimplexInfo& info = ekk_instance_.info_;
--  HighsInt iteration_count = ekk_instance_.iteration_count_;
+-  const BeersSimplexInfo& info = ekk_instance_.info_;
+-  BeersInt iteration_count = ekk_instance_.iteration_count_;
 -  if (header) {
 -    localReportIterHeader();
 -    last_header_iteration_count_ = iteration_count;
@@ -600,37 +600,37 @@
 -      last_header_iteration_count_ = iteration_count;
 -    }
 -    if (row_out >= 0) {
--      printf("%5" HIGHSINT_FORMAT " %5" HIGHSINT_FORMAT "  %5" HIGHSINT_FORMAT
--             "  %5" HIGHSINT_FORMAT "",
+-      printf("%5" BEERSINT_FORMAT " %5" BEERSINT_FORMAT "  %5" BEERSINT_FORMAT
+-             "  %5" BEERSINT_FORMAT "",
 -             iteration_count, variable_in, row_out, variable_out);
 -    } else {
--      printf("%5" HIGHSINT_FORMAT " %5" HIGHSINT_FORMAT " Bound flip   ",
+-      printf("%5" BEERSINT_FORMAT " %5" BEERSINT_FORMAT " Bound flip   ",
 -             iteration_count, variable_in);
 -    }
 -    if (check_column >= 0 && iteration_count >= check_iter) {
--      HighsInt flag = ekk_instance_.basis_.nonbasicFlag_[check_column];
--      HighsInt move = ekk_instance_.basis_.nonbasicMove_[check_column];
+-      BeersInt flag = ekk_instance_.basis_.nonbasicFlag_[check_column];
+-      BeersInt move = ekk_instance_.basis_.nonbasicMove_[check_column];
 -      double lower = info.workLower_[check_column];
 -      double upper = info.workUpper_[check_column];
 -      double value;
 -      if (flag == kNonbasicFlagTrue) {
 -        value = info.workValue_[check_column];
 -      } else {
--        HighsInt iRow;
+-        BeersInt iRow;
 -        for (iRow = 0; iRow < num_row; iRow++) {
 -          if (ekk_instance_.basis_.basicIndex_[iRow] == check_column) break;
 -        }
 -        assert(iRow < num_row);
 -        value = info.baseValue_[iRow];
 -      }
--      printf(": Var %2" HIGHSINT_FORMAT " (%1" HIGHSINT_FORMAT
--             ", %2" HIGHSINT_FORMAT ") [%9.4g, %9.4g, %9.4g]",
+-      printf(": Var %2" BEERSINT_FORMAT " (%1" BEERSINT_FORMAT
+-             ", %2" BEERSINT_FORMAT ") [%9.4g, %9.4g, %9.4g]",
 -             check_column, flag, move, lower, value, upper);
 -      if (flag == kNonbasicFlagTrue) {
 -        double dual = info.workDual_[check_column];
 -        double weight = edge_weight_[check_column];
 -        double infeasibility = -move * dual;
--        if (lower == -kHighsInf && upper == kHighsInf)
+-        if (lower == -kBeersInf && upper == kBeersInf)
 -          infeasibility = fabs(dual);
 -        if (infeasibility < dual_feasibility_tolerance) infeasibility = 0;
 -        double measure = infeasibility * infeasibility / weight;
@@ -641,7 +641,7 @@
 -  }
  }
  
- void HEkkPrimal::reportRebuild(const HighsInt reason_for_rebuild) {
+ void HEkkPrimal::reportRebuild(const BeersInt reason_for_rebuild) {
 -  analysis->simplexTimerStart(ReportRebuildClock);
    iterationAnalysisData();
    analysis->rebuild_reason = reason_for_rebuild;
@@ -659,7 +659,7 @@
 -  analysis->simplexTimerStart(ComputePrIfsClock);
    const double primal_feasibility_tolerance =
        ekk_instance_.options_->primal_feasibility_tolerance;
-   HighsSimplexInfo& info = ekk_instance_.info_;
+   BeersSimplexInfo& info = ekk_instance_.info_;
 @@ -2804,7 +2603,6 @@
  
      assert(num_primal_infeasibility_ok);
@@ -667,16 +667,16 @@
 -  analysis->simplexTimerStop(ComputePrIfsClock);
  }
  
- void HEkkPrimal::shiftBound(const bool lower, const HighsInt iVar,
+ void HEkkPrimal::shiftBound(const bool lower, const BeersInt iVar,
 @@ -2889,10 +2687,7 @@
    // Possibly force the expensive check for development work
    const bool check_primal_edge_weights = true;
    if (check_primal_edge_weights) {
 -    const bool check_all_primal_edge_weights = false;
--    const HighsInt alt_debug_level = check_all_primal_edge_weights
--                                         ? (HighsInt)kHighsDebugLevelExpensive
--                                         : (HighsInt)kHighsDebugLevelCostly;
-+    const HighsInt alt_debug_level = (HighsInt)kHighsDebugLevelCostly;
+-    const BeersInt alt_debug_level = check_all_primal_edge_weights
+-                                         ? (BeersInt)kBeersDebugLevelExpensive
+-                                         : (BeersInt)kBeersDebugLevelCostly;
++    const BeersInt alt_debug_level = (BeersInt)kBeersDebugLevelCostly;
      //    printf("\nPerforming level %1d check %s for primal steepest edge
      //    weights\n", (int)alt_debug_level, message.c_str());
      return debugPrimalSteepestEdgeWeights(alt_debug_level);

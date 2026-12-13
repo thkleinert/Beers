@@ -4,23 +4,23 @@
      }
    }
  
--  std::pair<HighsInt, VarBound> getBestVub(HighsInt col,
--                                           const HighsSolution& lpSolution,
+-  std::pair<BeersInt, VarBound> getBestVub(BeersInt col,
+-                                           const BeersSolution& lpSolution,
 -                                           double& bestUb,
--                                           const HighsDomain& globaldom) const;
-+  std::pair<HighsInt, VarBound> getBestVub(
-+      HighsInt col, const std::vector<double>& lpColValue,
+-                                           const BeersDomain& globaldom) const;
++  std::pair<BeersInt, VarBound> getBestVub(
++      BeersInt col, const std::vector<double>& lpColValue,
 +      const std::vector<double>& lpColDual, double& bestUb,
-+      const HighsDomain& globaldom) const;
++      const BeersDomain& globaldom) const;
  
--  std::pair<HighsInt, VarBound> getBestVlb(HighsInt col,
--                                           const HighsSolution& lpSolution,
+-  std::pair<BeersInt, VarBound> getBestVlb(BeersInt col,
+-                                           const BeersSolution& lpSolution,
 -                                           double& bestLb,
--                                           const HighsDomain& globaldom) const;
-+  std::pair<HighsInt, VarBound> getBestVlb(
-+      HighsInt col, const std::vector<double>& lpColValue,
+-                                           const BeersDomain& globaldom) const;
++  std::pair<BeersInt, VarBound> getBestVlb(
++      BeersInt col, const std::vector<double>& lpColValue,
 +      const std::vector<double>& lpColDual, double& bestLb,
-+      const HighsDomain& globaldom) const;
++      const BeersDomain& globaldom) const;
  
-   bool runProbing(HighsInt col, HighsInt& numReductions);
+   bool runProbing(BeersInt col, BeersInt& numReductions);
  

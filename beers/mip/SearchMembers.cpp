@@ -5,10 +5,10 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsSearch written for Beers: the node relaxation it solves
+// Members of BeersSearch written for Beers: the node relaxation it solves
 // through, the node LP load and the leaf completion, the conflict context,
 // and the local queue of open nodes.  The forked
-// beers/forked/mip/HighsSearch.cpp keeps the upstream members.
+// beers/forked/mip/BeersSearch.cpp keeps the upstream members.
 #include <chrono>
 #include <cstring>
 #include <numeric>
@@ -16,39 +16,39 @@
 #include "beers/core/feature_controls.h"
 #include "beers/node/default_node_relaxation.h"
 #include "lp_data/HConst.h"
-#include "mip/HighsCutGeneration.h"
-#include "mip/HighsDomainChange.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsSearch.h"
+#include "mip/BeersCutGeneration.h"
+#include "mip/BeersDomainChange.h"
+#include "mip/BeersMipSolverData.h"
+#include "mip/BeersSearch.h"
 
 using namespace beers::mip;
 
-void HighsSearch::setRelaxation(
+void BeersSearch::setRelaxation(
     std::unique_ptr<beers::NodeRelaxation> relaxation) {
   relaxation_ = std::move(relaxation);
   lp = relaxation_ ? relaxation_->jointLp() : nullptr;
 }
 
-void HighsSearch::syncRelaxation() {
+void BeersSearch::syncRelaxation() {
   relaxation_->syncDomain(localdom);
   localdom.clearChangedCols();
   localdom.clearChangedRows();
 }
 
-void HighsSearch::setLpRelaxation(HighsLpRelaxation* lp) {
+void BeersSearch::setLpRelaxation(BeersLpRelaxation* lp) {
   setRelaxation(std::unique_ptr<beers::NodeRelaxation>(
       new beers::DefaultNodeRelaxation(*lp)));
 }
 
-beers::ConflictContext HighsSearch::conflictContext() {
+beers::ConflictContext BeersSearch::conflictContext() {
   return beers::ConflictContext{localdom,          mipworker.getGlobalDomain(),
                                 getConflictPool(), pseudocost,
                                 getCutPool(),      getUpperLimit()};
 }
 
-double HighsSearch::queueLocalNode(HighsNodeQueue& nodequeue,
+double BeersSearch::queueLocalNode(BeersNodeQueue& nodequeue,
                                    double lower_bound, double estimate,
-                                   HighsInt depth, const LpStartTag& start) {
+                                   BeersInt depth, const LpStartTag& start) {
   return nodequeue.emplaceLocalNode(localdom, queuePathCache_,
                                     queueFrozenBranchings_, lower_bound,
                                     estimate, depth, start);
@@ -65,8 +65,8 @@ double HighsSearch::queueLocalNode(HighsNodeQueue& nodequeue,
 // nodes are never processed, so only their bound matters: every open subtree
 // hangs below a stack entry whose lower bound it inherits, and the minimum
 // over those entries is a valid (if slightly weaker) dual bound.
-double HighsSearch::abandonOpenNodes(int64_t& num_open) {
-  double lb = kHighsInf;
+double BeersSearch::abandonOpenNodes(int64_t& num_open) {
+  double lb = kBeersInf;
   num_open = 0;
   for (const NodeData& nodeData : nodestack) {
     if (nodeData.opensubtrees == 0) continue;
@@ -81,7 +81,7 @@ double HighsSearch::abandonOpenNodes(int64_t& num_open) {
   return lb;
 }
 
-LpStartTag HighsSearch::queuedStart(const LpBasis* basis, NodeData* parent) {
+LpStartTag BeersSearch::queuedStart(const LpBasis* basis, NodeData* parent) {
   if (parent && parent->opensubtrees == 0 &&
       parent->kept.source != BeersLpSource::kNone) {
     LpStartTag start = parent->kept;
@@ -94,13 +94,13 @@ LpStartTag HighsSearch::queuedStart(const LpBasis* basis, NodeData* parent) {
   return start;
 }
 
-void HighsSearch::releaseKept(NodeData& node) {
+void BeersSearch::releaseKept(NodeData& node) {
   if (node.kept.source == BeersLpSource::kNone) return;
   if (lp) lp->releaseStart(node.kept);
   node.kept = LpStartTag();
 }
 
-void HighsSearch::loadNodeLp(HighsLpRelaxation& lpCopy) const {
+void BeersSearch::loadNodeLp(BeersLpRelaxation& lpCopy) const {
   lpCopy.setProfiling(mipsolver.profiling_);
   lpCopy.loadModel();
   lpCopy.changeColBoundsRange(0, mipsolver.numCol() - 1,
@@ -116,13 +116,13 @@ void HighsSearch::loadNodeLp(HighsLpRelaxation& lpCopy) const {
   // Same NOT OBSERVED caveat as the all-fixed prune in branch() -- this
   // block was reached zero times on 45 curated instances.
   if (mipsolver.numRow() > 0 &&
-      (HighsInt)localdom.row_lower_.size() >= mipsolver.numRow())
+      (BeersInt)localdom.row_lower_.size() >= mipsolver.numRow())
     lpCopy.changeRowBoundsRange(0, mipsolver.numRow() - 1,
                                 localdom.row_lower_.data(),
                                 localdom.row_upper_.data());
 }
 
-const std::vector<double>* HighsSearch::completeLeafLambda(
+const std::vector<double>* BeersSearch::completeLeafLambda(
     const beers::NodeSolveOutcome& outcome, double& objective) {
   objective = outcome.objective;
   if (outcome.duals == beers::DualMeaning::kJointFeasible) return outcome.point;
@@ -130,7 +130,7 @@ const std::vector<double>* HighsSearch::completeLeafLambda(
   // about joint feasibility, so it is re-derived at the point's fixed
   // primal part (model bounds, minimal violation) before the point may be
   // claimed as a leaf.
-  HighsMipSolverData& mipdata = *mipsolver.mipdata_;
+  BeersMipSolverData& mipdata = *mipsolver.mipdata_;
   LambdaCleanup& lc = mipdata.lambda_cleanup_;
   if (lc.built) {
     if (!completionWorker_)
@@ -149,9 +149,9 @@ const std::vector<double>* HighsSearch::completeLeafLambda(
   return nullptr;
 }
 
-HighsSearch::NodeResult HighsSearch::recoverWithJointRelaxation() {
+BeersSearch::NodeResult BeersSearch::recoverWithJointRelaxation() {
   ++mipsolver.mipdata_->node_recoveries_;
-  HighsLpRelaxation lpCopy(mipsolver);
+  BeersLpRelaxation lpCopy(mipsolver);
   // The temporary LP belongs to this search's worker, as every other
   // worker LP: under the parallel lock a candidate it finds goes to the
   // worker's buffer and a dual proof uses the worker's global domain.

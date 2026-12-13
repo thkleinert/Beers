@@ -2,16 +2,16 @@
 #include <iostream>
 
 #include "HCheckConfig.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "SpecialLps.h"
 #include "catch.hpp"
 
 const bool dev_run = false;
 
-void runWriteReadCheckSolution(Highs& highs, const std::string& test_name,
+void runWriteReadCheckSolution(Beers& beers, const std::string& test_name,
                                const std::string& model,
-                               const HighsModelStatus require_model_status,
-                               const HighsInt write_solution_style);
+                               const BeersModelStatus require_model_status,
+                               const BeersInt write_solution_style);
 
 void runSetLpSolution(const std::string model);
 
@@ -19,51 +19,51 @@ TEST_CASE("check-solution", "[highs_check_solution]") {
   std::string test_name = Catch::getResultCapture().getCurrentTestName();
   std::string model = "";
   std::string model_file;
-  HighsStatus read_status;
-  HighsStatus require_read_status;
-  HighsModelStatus require_model_status;
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  //  const HighsInfo& info = highs.getInfo();
+  BeersStatus read_status;
+  BeersStatus require_read_status;
+  BeersModelStatus require_model_status;
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  //  const BeersInfo& info = highs.getInfo();
 
-  HighsInt write_solution_style = kSolutionStyleRaw;
-  for (HighsInt pass = 0; pass < 2; pass++) {
+  BeersInt write_solution_style = kSolutionStyleRaw;
+  for (BeersInt pass = 0; pass < 2; pass++) {
     const bool test_st_test23 = false;
     if (test_st_test23) {
       model = "st-test23";
       model_file = "st-test23.lp";
-      require_read_status = HighsStatus::kWarning;
+      require_read_status = BeersStatus::kWarning;
     } else {
       model = "avgas";  // 25fv47";
       model_file =
-          std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-      require_read_status = HighsStatus::kOk;
+          std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
+      require_read_status = BeersStatus::kOk;
     }
 
-    read_status = highs.readModel(model_file);
+    read_status = beers.readModel(model_file);
     REQUIRE(read_status == require_read_status);
 
-    require_model_status = HighsModelStatus::kOptimal;
+    require_model_status = BeersModelStatus::kOptimal;
     test_name += "-";
-    runWriteReadCheckSolution(highs, test_name, model, require_model_status,
+    runWriteReadCheckSolution(beers, test_name, model, require_model_status,
                               write_solution_style);
     SpecialLps special_lps;
-    HighsLp lp;
+    BeersLp lp;
     double optimal_objective;
 
     model = "distillation";
     special_lps.distillationMip(lp, require_model_status, optimal_objective);
-    highs.passModel(lp);
+    beers.passModel(lp);
     test_name += "-";
-    runWriteReadCheckSolution(highs, test_name, model, require_model_status,
+    runWriteReadCheckSolution(beers, test_name, model, require_model_status,
                               write_solution_style);
 
     lp.clear();
     model = "primalDualInfeasible1Lp";
     special_lps.primalDualInfeasible1Lp(lp, require_model_status);
-    highs.passModel(lp);
+    beers.passModel(lp);
     test_name += "-";
-    runWriteReadCheckSolution(highs, test_name, model, require_model_status,
+    runWriteReadCheckSolution(beers, test_name, model, require_model_status,
                               write_solution_style);
     // Second pass uses sparse format
     write_solution_style = kSolutionStyleSparse;
@@ -72,30 +72,30 @@ TEST_CASE("check-solution", "[highs_check_solution]") {
 
 TEST_CASE("check-set-mip-solution", "[highs_check_solution]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
-  HighsStatus return_status;
+  BeersStatus return_status;
   const std::string model = "flugpl";
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-  Highs highs;
-  const HighsInfo& info = highs.getInfo();
+      std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
+  Beers beers;
+  const BeersInfo& info = beers.getInfo();
   if (dev_run) printf("\n********************\nSolving from scratch\n");
-  highs.setOptionValue("output_flag", dev_run);
-  highs.readModel(model_file);
-  HighsLp lp = highs.getLp();
+  beers.setOptionValue("output_flag", dev_run);
+  beers.readModel(model_file);
+  BeersLp lp = beers.getLp();
 
-  highs.run();
-  HighsSolution optimal_solution = highs.getSolution();
+  beers.run();
+  BeersSolution optimal_solution = beers.getSolution();
 
-  HighsInt scratch_num_nodes = info.mip_node_count;
-  HighsInt scratch_num_simplex = info.simplex_iteration_count;
+  BeersInt scratch_num_nodes = info.mip_node_count;
+  BeersInt scratch_num_simplex = info.simplex_iteration_count;
   if (dev_run) printf("Num nodes = %d\n", int(scratch_num_nodes));
 
   std::string solution_file = test_name + model + ".sol";
-  if (dev_run) REQUIRE(highs.writeSolution("") == HighsStatus::kOk);
+  if (dev_run) REQUIRE(beers.writeSolution("") == BeersStatus::kOk);
   ;
-  REQUIRE(highs.writeSolution(solution_file) == HighsStatus::kOk);
+  REQUIRE(beers.writeSolution(solution_file) == BeersStatus::kOk);
 
-  highs.clear();
+  beers.clear();
 
   const bool other_tests = true;
   const bool test0 = other_tests;
@@ -103,44 +103,44 @@ TEST_CASE("check-set-mip-solution", "[highs_check_solution]") {
   if (test0) {
     if (dev_run)
       printf("\n***************************\nSolving from saved solution\n");
-    highs.setOptionValue("output_flag", dev_run);
-    highs.readModel(model_file);
+    beers.setOptionValue("output_flag", dev_run);
+    beers.readModel(model_file);
 
-    return_status = highs.setSolution(optimal_solution);
-    REQUIRE(return_status == HighsStatus::kOk);
+    return_status = beers.setSolution(optimal_solution);
+    REQUIRE(return_status == BeersStatus::kOk);
 
-    return_status = highs.assessPrimalSolution(valid, integral, feasible);
-    REQUIRE(return_status == HighsStatus::kOk);
+    return_status = beers.assessPrimalSolution(valid, integral, feasible);
+    REQUIRE(return_status == BeersStatus::kOk);
 
-    highs.run();
+    beers.run();
     if (dev_run) printf("Num nodes = %d\n", int(info.mip_node_count));
     const bool different_search =
         info.mip_node_count != scratch_num_nodes ||
         info.simplex_iteration_count != scratch_num_simplex;
     REQUIRE(different_search);
-    highs.clear();
+    beers.clear();
   }
 
   const bool test1 = other_tests;
   if (test1) {
     if (dev_run)
       printf("\n***************************\nSolving from solution file\n");
-    highs.setOptionValue("output_flag", dev_run);
-    highs.readModel(model_file);
+    beers.setOptionValue("output_flag", dev_run);
+    beers.readModel(model_file);
 
-    return_status = highs.readSolution(solution_file);
-    REQUIRE(return_status == HighsStatus::kOk);
+    return_status = beers.readSolution(solution_file);
+    REQUIRE(return_status == BeersStatus::kOk);
 
-    return_status = highs.assessPrimalSolution(valid, integral, feasible);
-    REQUIRE(return_status == HighsStatus::kOk);
+    return_status = beers.assessPrimalSolution(valid, integral, feasible);
+    REQUIRE(return_status == BeersStatus::kOk);
 
-    highs.run();
+    beers.run();
     if (dev_run) printf("Num nodes = %d\n", int(info.mip_node_count));
     const bool different_search =
         info.mip_node_count != scratch_num_nodes ||
         info.simplex_iteration_count != scratch_num_simplex;
     REQUIRE(different_search);
-    highs.clear();
+    beers.clear();
   }
 
   const bool test2 = other_tests;
@@ -149,31 +149,31 @@ TEST_CASE("check-set-mip-solution", "[highs_check_solution]") {
       printf(
           "\n***************************\nSolving from saved integer "
           "solution\n");
-    highs.setOptionValue("output_flag", dev_run);
-    highs.readModel(model_file);
+    beers.setOptionValue("output_flag", dev_run);
+    beers.readModel(model_file);
 
-    HighsSolution solution = optimal_solution;
+    BeersSolution solution = optimal_solution;
     double solution_dl = 0;
-    for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
-      if (lp.integrality_[iCol] == HighsVarType::kInteger) continue;
+    for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++) {
+      if (lp.integrality_[iCol] == BeersVarType::kInteger) continue;
       solution_dl += std::fabs(solution.col_value[iCol]);
       solution.col_value[iCol] = 0;
     }
     REQUIRE(solution_dl);
 
-    return_status = highs.setSolution(solution);
-    REQUIRE(return_status == HighsStatus::kOk);
+    return_status = beers.setSolution(solution);
+    REQUIRE(return_status == BeersStatus::kOk);
 
-    return_status = highs.assessPrimalSolution(valid, integral, feasible);
-    REQUIRE(return_status == HighsStatus::kWarning);
+    return_status = beers.assessPrimalSolution(valid, integral, feasible);
+    REQUIRE(return_status == BeersStatus::kWarning);
 
-    highs.run();
+    beers.run();
     if (dev_run) printf("Num nodes = %d\n", int(info.mip_node_count));
     const bool different_search =
         info.mip_node_count != scratch_num_nodes ||
         info.simplex_iteration_count != scratch_num_simplex;
     REQUIRE(different_search);
-    highs.clear();
+    beers.clear();
   }
 
   const bool test3 = other_tests;
@@ -182,24 +182,24 @@ TEST_CASE("check-set-mip-solution", "[highs_check_solution]") {
       printf(
           "\n***************************\nSolving from column solution file\n");
     std::string column_solution_file =
-        std::string(HIGHS_DIR) + "/check/instances/flugpl_integer.sol";
+        std::string(BEERS_DIR) + "/check/instances/flugpl_integer.sol";
 
-    highs.setOptionValue("output_flag", dev_run);
-    highs.readModel(model_file);
+    beers.setOptionValue("output_flag", dev_run);
+    beers.readModel(model_file);
 
-    return_status = highs.readSolution(column_solution_file);
-    REQUIRE(return_status == HighsStatus::kOk);
+    return_status = beers.readSolution(column_solution_file);
+    REQUIRE(return_status == BeersStatus::kOk);
 
-    return_status = highs.assessPrimalSolution(valid, integral, feasible);
-    REQUIRE(return_status == HighsStatus::kWarning);
+    return_status = beers.assessPrimalSolution(valid, integral, feasible);
+    REQUIRE(return_status == BeersStatus::kWarning);
 
-    highs.run();
+    beers.run();
     if (dev_run) printf("Num nodes = %d\n", int(info.mip_node_count));
     const bool different_search =
         info.mip_node_count != scratch_num_nodes ||
         info.simplex_iteration_count != scratch_num_simplex;
     REQUIRE(different_search);
-    highs.clear();
+    beers.clear();
   }
 
   const bool test4 = other_tests;
@@ -209,32 +209,32 @@ TEST_CASE("check-set-mip-solution", "[highs_check_solution]") {
           "\n***************************\nSolving from illegal column solution "
           "file\n");
     std::string column_solution_file =
-        std::string(HIGHS_DIR) + "/check/instances/flugpl_illegal_integer.sol";
+        std::string(BEERS_DIR) + "/check/instances/flugpl_illegal_integer.sol";
 
-    highs.setOptionValue("output_flag", dev_run);
-    highs.readModel(model_file);
+    beers.setOptionValue("output_flag", dev_run);
+    beers.readModel(model_file);
 
-    return_status = highs.readSolution(column_solution_file);
-    REQUIRE(return_status == HighsStatus::kError);
+    return_status = beers.readSolution(column_solution_file);
+    REQUIRE(return_status == BeersStatus::kError);
 
-    highs.clear();
+    beers.clear();
   }
 
   const bool test5 = other_tests;
   if (test5) {
-    HighsSolution starting_solution = optimal_solution;
+    BeersSolution starting_solution = optimal_solution;
     if (dev_run)
       printf(
           "\n***************************\nSolving from partial integer "
           "solution\n");
-    highs.setOptionValue("output_flag", dev_run);
-    highs.readModel(model_file);
+    beers.setOptionValue("output_flag", dev_run);
+    beers.readModel(model_file);
 
-    HighsInt k = 0;
-    const HighsInt max_k = 1;
+    BeersInt k = 0;
+    const BeersInt max_k = 1;
     // Set a proportion of the integer variables to a fractional value
-    for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
-      if (lp.integrality_[iCol] != HighsVarType::kInteger) continue;
+    for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++) {
+      if (lp.integrality_[iCol] != BeersVarType::kInteger) continue;
       if (k <= max_k) {
         starting_solution.col_value[iCol] = 0.5;
         k++;
@@ -242,14 +242,14 @@ TEST_CASE("check-set-mip-solution", "[highs_check_solution]") {
         k = 0;
       }
     }
-    return_status = highs.setSolution(starting_solution);
-    REQUIRE(return_status == HighsStatus::kOk);
-    highs.run();
+    return_status = beers.setSolution(starting_solution);
+    REQUIRE(return_status == BeersStatus::kOk);
+    beers.run();
     const bool different_search =
         info.mip_node_count != scratch_num_nodes ||
         info.simplex_iteration_count != scratch_num_simplex;
     REQUIRE(different_search);
-    highs.clear();
+    beers.clear();
   }
 
   const bool test6 = other_tests;
@@ -258,14 +258,14 @@ TEST_CASE("check-set-mip-solution", "[highs_check_solution]") {
       printf(
           "\n***************************\nSolving from sparse integer "
           "solution\n");
-    HighsInt num_integer_variable = 0;
-    for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++)
-      if (lp.integrality_[iCol] == HighsVarType::kInteger)
+    BeersInt num_integer_variable = 0;
+    for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++)
+      if (lp.integrality_[iCol] == BeersVarType::kInteger)
         num_integer_variable++;
 
-    highs.setOptionValue("output_flag", dev_run);
-    highs.readModel(model_file);
-    std::vector<HighsInt> index;
+    beers.setOptionValue("output_flag", dev_run);
+    beers.readModel(model_file);
+    std::vector<BeersInt> index;
     std::vector<double> value;
     // Check that duplicate values are spotted
     index.push_back(0);
@@ -274,20 +274,20 @@ TEST_CASE("check-set-mip-solution", "[highs_check_solution]") {
     value.push_back(1);
     index.push_back(0);
     value.push_back(2);
-    HighsInt num_entries = index.size();
-    return_status = highs.setSolution(num_entries, index.data(), value.data());
-    REQUIRE(return_status == HighsStatus::kWarning);
+    BeersInt num_entries = index.size();
+    return_status = beers.setSolution(num_entries, index.data(), value.data());
+    REQUIRE(return_status == BeersStatus::kWarning);
 
     index.clear();
     value.clear();
     std::vector<bool> is_set;
     is_set.assign(lp.num_col_, false);
-    HighsInt num_to_set = 2;
+    BeersInt num_to_set = 2;
     assert(num_to_set > 0);
-    HighsRandom random;
-    for (HighsInt iSet = 0; iSet < num_to_set;) {
-      HighsInt iCol = random.integer(lp.num_col_);
-      if (lp.integrality_[iCol] != HighsVarType::kInteger) continue;
+    BeersRandom random;
+    for (BeersInt iSet = 0; iSet < num_to_set;) {
+      BeersInt iCol = random.integer(lp.num_col_);
+      if (lp.integrality_[iCol] != BeersVarType::kInteger) continue;
       if (is_set[iCol]) continue;
       is_set[iCol] = true;
       index.push_back(iCol);
@@ -296,47 +296,47 @@ TEST_CASE("check-set-mip-solution", "[highs_check_solution]") {
     }
     num_entries = index.size();
     assert(num_entries == num_to_set);
-    return_status = highs.setSolution(num_entries, index.data(), value.data());
-    REQUIRE(return_status == HighsStatus::kOk);
-    highs.run();
+    return_status = beers.setSolution(num_entries, index.data(), value.data());
+    REQUIRE(return_status == BeersStatus::kOk);
+    beers.run();
     const bool different_search =
         info.mip_node_count != scratch_num_nodes ||
         info.simplex_iteration_count != scratch_num_simplex;
     REQUIRE(different_search);
-    highs.clear();
+    beers.clear();
   }
   assert(other_tests);
   std::remove(solution_file.c_str());
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("set-pathological-solution", "[highs_check_solution]") {
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  HighsSolution solution;
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  BeersSolution solution;
 
   solution.clear();
-  highs.clearSolver();
-  highs.addCol(1.0, 0, 1, 0, nullptr, nullptr);
-  HighsInt index = 0;
+  beers.clearSolver();
+  beers.addCol(1.0, 0, 1, 0, nullptr, nullptr);
+  BeersInt index = 0;
   double value = 1.0;
-  highs.addRow(0, 1, 1, &index, &value);
+  beers.addRow(0, 1, 1, &index, &value);
   solution.col_value.push_back(0);
   solution.row_value.push_back(0);
-  highs.setSolution(solution);
-  highs.run();
-  REQUIRE(highs.getModelStatus() == HighsModelStatus::kOptimal);
+  beers.setSolution(solution);
+  beers.run();
+  REQUIRE(beers.getModelStatus() == BeersModelStatus::kOptimal);
 
   solution.clear();
-  highs.clearModel();
-  highs.addCol(1.0, -kHighsInf, kHighsInf, 0, nullptr, nullptr);
+  beers.clearModel();
+  beers.addCol(1.0, -kBeersInf, kBeersInf, 0, nullptr, nullptr);
   solution.col_value.push_back(0);
-  highs.setSolution(solution);
-  highs.run();
-  REQUIRE(highs.getModelStatus() == HighsModelStatus::kUnbounded);
+  beers.setSolution(solution);
+  beers.run();
+  REQUIRE(beers.getModelStatus() == BeersModelStatus::kUnbounded);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("check-set-lp-solution", "[highs_check_solution]") {
@@ -347,116 +347,116 @@ TEST_CASE("check-set-lp-solution", "[highs_check_solution]") {
 }
 
 TEST_CASE("check-set-rowwise-lp-solution", "[highs_check_solution]") {
-  const HighsInt num_col = 100;
-  std::vector<HighsInt> indices;
+  const BeersInt num_col = 100;
+  std::vector<BeersInt> indices;
   std::vector<double> values;
   indices.resize(num_col);
   values.resize(num_col);
-  for (HighsInt i = 0; i < num_col; i++) {
+  for (BeersInt i = 0; i < num_col; i++) {
     indices[i] = i;
     values[i] = sin((double)i + 1.0);
   }
   // Round 1
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  for (HighsInt i = 0; i < num_col; i++) {
-    highs.addCol(-1.0, 0.0, 1.0, 0, nullptr, nullptr);
-    highs.changeColIntegrality(i, HighsVarType::kInteger);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  for (BeersInt i = 0; i < num_col; i++) {
+    beers.addCol(-1.0, 0.0, 1.0, 0, nullptr, nullptr);
+    beers.changeColIntegrality(i, BeersVarType::kInteger);
   }
-  highs.addRow(0.0, 1.0, num_col, indices.data(), values.data());
-  highs.run();
-  double objective1 = highs.getInfo().objective_function_value;
-  HighsSolution solution = highs.getSolution();
+  beers.addRow(0.0, 1.0, num_col, indices.data(), values.data());
+  beers.run();
+  double objective1 = beers.getInfo().objective_function_value;
+  BeersSolution solution = beers.getSolution();
   solution.row_value.clear();
-  highs.clear();
+  beers.clear();
   // Round 2
-  highs.setOptionValue("output_flag", dev_run);
-  for (HighsInt i = 0; i < num_col; i++) {
-    highs.addCol(-1.0, 0.0, 1.0, 0, nullptr, nullptr);
-    highs.changeColIntegrality(i, HighsVarType::kInteger);
+  beers.setOptionValue("output_flag", dev_run);
+  for (BeersInt i = 0; i < num_col; i++) {
+    beers.addCol(-1.0, 0.0, 1.0, 0, nullptr, nullptr);
+    beers.changeColIntegrality(i, BeersVarType::kInteger);
   }
-  highs.addRow(0.0, 1.0, num_col, indices.data(), values.data());
-  highs.setSolution(solution);
-  highs.run();
-  double objective2 = highs.getInfo().objective_function_value;
+  beers.addRow(0.0, 1.0, num_col, indices.data(), values.data());
+  beers.setSolution(solution);
+  beers.run();
+  double objective2 = beers.getInfo().objective_function_value;
   REQUIRE(fabs(objective1 - objective2) / max(1.0, objective1) < 1e-5);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("check-set-mip-solution-extra-row", "[highs_check_solution]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string solution_file_name = test_name + ".sol";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.addVar(0, 2);
-  highs.addVar(0, 2);
-  highs.changeColCost(0, 1);
-  highs.changeColCost(1, 10);
-  highs.changeColIntegrality(0, HighsVarType::kInteger);
-  std::vector<HighsInt> index = {0, 1};
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.addVar(0, 2);
+  beers.addVar(0, 2);
+  beers.changeColCost(0, 1);
+  beers.changeColCost(1, 10);
+  beers.changeColIntegrality(0, BeersVarType::kInteger);
+  std::vector<BeersInt> index = {0, 1};
   std::vector<double> value = {1, 1};
-  highs.addRow(1, kHighsInf, 2, index.data(), value.data());
-  highs.run();
-  highs.writeSolution(solution_file_name);
-  if (dev_run) highs.writeSolution("", 1);
-  highs.clearSolver();
+  beers.addRow(1, kBeersInf, 2, index.data(), value.data());
+  beers.run();
+  beers.writeSolution(solution_file_name);
+  if (dev_run) beers.writeSolution("", 1);
+  beers.clearSolver();
   // Add a constraint that cuts off the optimal solution, but leaves
   // the integer assignment feasible
   value[0] = 1;
   value[1] = 4;
-  highs.addRow(4, kHighsInf, 2, index.data(), value.data());
+  beers.addRow(4, kBeersInf, 2, index.data(), value.data());
   // Read the original solution - testing that the row section is not
   // used
-  REQUIRE(highs.readSolution(solution_file_name) == HighsStatus::kOk);
-  highs.run();
-  if (dev_run) highs.writeSolution("", 1);
+  REQUIRE(beers.readSolution(solution_file_name) == BeersStatus::kOk);
+  beers.run();
+  if (dev_run) beers.writeSolution("", 1);
   std::remove(solution_file_name.c_str());
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("check-set-illegal-solution", "[highs_check_solution]") {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/avgas.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.readModel(model_file);
-  const HighsLp& lp = highs.getLp();
-  HighsSolution solution;
-  REQUIRE(highs.setSolution(solution) == HighsStatus::kError);
+      std::string(BEERS_DIR) + "/check/instances/avgas.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.readModel(model_file);
+  const BeersLp& lp = beers.getLp();
+  BeersSolution solution;
+  REQUIRE(beers.setSolution(solution) == BeersStatus::kError);
   solution.col_value.assign(lp.num_col_, 0);
-  REQUIRE(highs.setSolution(solution) == HighsStatus::kOk);
+  REQUIRE(beers.setSolution(solution) == BeersStatus::kOk);
 }
 
 TEST_CASE("read-miplib-solution", "[highs_check_solution]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 5;
   lp.num_row_ = 1;
   lp.sense_ = ObjSense::kMaximize;
   lp.col_cost_ = {8, 5, 3, 11, 7};
   lp.col_lower_.assign(lp.num_col_, 0);
   lp.col_upper_.assign(lp.num_col_, 1);
-  lp.integrality_.assign(lp.num_col_, HighsVarType::kInteger);
-  lp.row_lower_ = {-kHighsInf};
+  lp.integrality_.assign(lp.num_col_, BeersVarType::kInteger);
+  lp.row_lower_ = {-kBeersInf};
   lp.row_upper_ = {11};
   lp.a_matrix_.format_ = MatrixFormat::kRowwise;
   lp.a_matrix_.start_ = {0, 5};
   lp.a_matrix_.index_ = {0, 1, 2, 3, 4};
   lp.a_matrix_.value_ = {4, 3, 1, 5, 4};
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  h.setOptionValue("presolve", kHighsOffString);
-  REQUIRE(h.passModel(lp) == HighsStatus::kOk);
-  REQUIRE(h.run() == HighsStatus::kOk);
-  //  REQUIRE(h.writeSolution("", kSolutionStylePretty) == HighsStatus::kOk);
+  h.setOptionValue("presolve", kBeersOffString);
+  REQUIRE(h.passModel(lp) == BeersStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
+  //  REQUIRE(h.writeSolution("", kSolutionStylePretty) == BeersStatus::kOk);
   const std::vector<double>& col_value = h.getSolution().col_value;
   std::string miplib_sol_file = test_name + ".sol";
   FILE* file = fopen(miplib_sol_file.c_str(), "w");
   REQUIRE(file != 0);
   fprintf(file, "=obj= 22\n");
-  for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
+  for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++) {
     std::string col_name = "c" + std::to_string(int(iCol));
     lp.col_names_.push_back(col_name);
     if (std::fabs(col_value[iCol]) < 1e-2) continue;
@@ -465,14 +465,14 @@ TEST_CASE("read-miplib-solution", "[highs_check_solution]") {
   }
   fclose(file);
   // Can't read file yet, as model has no column names
-  REQUIRE(h.readSolution(miplib_sol_file) == HighsStatus::kError);
+  REQUIRE(h.readSolution(miplib_sol_file) == BeersStatus::kError);
 
   // Pass model again now that column names have been defined
 
-  REQUIRE(h.passModel(lp) == HighsStatus::kOk);
-  //  REQUIRE(h.writeModel("miplib.mps") == HighsStatus::kOk);
-  REQUIRE(h.readSolution(miplib_sol_file) == HighsStatus::kOk);
-  REQUIRE(h.run() == HighsStatus::kOk);
+  REQUIRE(h.passModel(lp) == BeersStatus::kOk);
+  //  REQUIRE(h.writeModel("miplib.mps") == BeersStatus::kOk);
+  REQUIRE(h.readSolution(miplib_sol_file) == BeersStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
   std::remove(miplib_sol_file.c_str());
 
   h.resetGlobalScheduler(true);
@@ -483,24 +483,24 @@ TEST_CASE("read-lp-file-solution", "[highs_check_solution]") {
   const std::string model_file_name = test_name + ".lp";
   const std::string solution_file_name = test_name + ".sol";
   const bool with_names = false;
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 3;
   lp.num_row_ = 2;
   lp.col_cost_ = {0, 1, 1};
   lp.col_lower_ = {0, 10, 0};
-  lp.col_upper_ = {kHighsInf, kHighsInf, kHighsInf};
+  lp.col_upper_ = {kBeersInf, kBeersInf, kBeersInf};
   if (with_names) lp.col_names_ = {"x", "y", "z"};
-  lp.row_lower_ = {1, -kHighsInf};
-  lp.row_upper_ = {kHighsInf, 2};
+  lp.row_lower_ = {1, -kBeersInf};
+  lp.row_upper_ = {kBeersInf, 2};
   if (with_names) lp.row_names_ = {"r-lo", "r-up"};
   lp.a_matrix_.start_ = {0, 2, 2, 4};
   lp.a_matrix_.index_ = {0, 1, 0, 1};
   lp.a_matrix_.value_ = {1, 1, 1, 1};
-  lp.integrality_ = {HighsVarType::kContinuous, HighsVarType::kContinuous,
-                     HighsVarType::kInteger};
-  Highs h;
+  lp.integrality_ = {BeersVarType::kContinuous, BeersVarType::kContinuous,
+                     BeersVarType::kInteger};
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  REQUIRE(h.passModel(lp) == HighsStatus::kOk);
+  REQUIRE(h.passModel(lp) == BeersStatus::kOk);
   h.run();
   h.writeModel(model_file_name);
   h.writeSolution(solution_file_name);
@@ -519,23 +519,23 @@ TEST_CASE("read-lp-file-solution", "[highs_check_solution]") {
 TEST_CASE("read-lp-file-rgn", "[highs_check_solution]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string filename =
-      std::string(HIGHS_DIR) + "/check/instances/rgn.mps";
+      std::string(BEERS_DIR) + "/check/instances/rgn.mps";
   const std::string model_file_name = test_name + ".lp";
   const std::string solution_file_name = test_name + ".sol";
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  REQUIRE(h.readModel(filename) == HighsStatus::kOk);
-  REQUIRE(h.run() == HighsStatus::kOk);
-  REQUIRE(h.writeSolution(solution_file_name) == HighsStatus::kOk);
-  REQUIRE(h.writeModel(model_file_name) == HighsStatus::kOk);
+  REQUIRE(h.readModel(filename) == BeersStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
+  REQUIRE(h.writeSolution(solution_file_name) == BeersStatus::kOk);
+  REQUIRE(h.writeModel(model_file_name) == BeersStatus::kOk);
 
-  REQUIRE(h.readModel(model_file_name) == HighsStatus::kOk);
-  REQUIRE(h.readSolution(solution_file_name) == HighsStatus::kOk);
+  REQUIRE(h.readModel(model_file_name) == BeersStatus::kOk);
+  REQUIRE(h.readSolution(solution_file_name) == BeersStatus::kOk);
   bool valid;
   bool integral;
   bool feasible;
   REQUIRE(h.assessPrimalSolution(valid, integral, feasible) ==
-          HighsStatus::kOk);
+          BeersStatus::kOk);
   REQUIRE(valid);
   REQUIRE(integral);
   REQUIRE(feasible);
@@ -546,95 +546,95 @@ TEST_CASE("read-lp-file-rgn", "[highs_check_solution]") {
   h.resetGlobalScheduler(true);
 }
 
-void runWriteReadCheckSolution(Highs& highs, const std::string& test_name,
+void runWriteReadCheckSolution(Beers& beers, const std::string& test_name,
                                const std::string& model,
-                               const HighsModelStatus require_model_status,
-                               const HighsInt write_solution_style) {
-  HighsStatus run_status;
-  HighsStatus return_status;
+                               const BeersModelStatus require_model_status,
+                               const BeersInt write_solution_style) {
+  BeersStatus run_status;
+  BeersStatus return_status;
   std::string solution_file;
-  HighsModelStatus status = HighsModelStatus::kNotset;
+  BeersModelStatus status = BeersModelStatus::kNotset;
   if (dev_run) printf("\nSolving model %s from scratch\n", model.c_str());
-  run_status = highs.run();
-  REQUIRE(run_status == HighsStatus::kOk);
+  run_status = beers.run();
+  REQUIRE(run_status == BeersStatus::kOk);
 
-  status = highs.getModelStatus();
+  status = beers.getModelStatus();
   REQUIRE(status == require_model_status);
 
   solution_file = test_name + model + ".sol";
   if (dev_run)
     printf("Writing solution in style %d to %s\n", int(write_solution_style),
            solution_file.c_str());
-  // For models without names, Highs::writeSolution will return
-  // HighsStatus::kWarning
-  HighsStatus require_status = highs.getLp().col_names_.size()
-                                   ? HighsStatus::kOk
-                                   : HighsStatus::kWarning;
-  REQUIRE(highs.writeSolution(solution_file, write_solution_style) ==
+  // For models without names, Beers::writeSolution will return
+  // BeersStatus::kWarning
+  BeersStatus require_status = beers.getLp().col_names_.size()
+                                   ? BeersStatus::kOk
+                                   : BeersStatus::kWarning;
+  REQUIRE(beers.writeSolution(solution_file, write_solution_style) ==
           require_status);
   if (dev_run)
-    REQUIRE(highs.writeSolution("", write_solution_style) == HighsStatus::kOk);
+    REQUIRE(beers.writeSolution("", write_solution_style) == BeersStatus::kOk);
 
-  const bool& value_valid = highs.getSolution().value_valid;
+  const bool& value_valid = beers.getSolution().value_valid;
   bool valid, integral, feasible;
 
   // primalDualInfeasible1Lp has no values in the solution file so,
   // after it's read, HiGHS::solution.value_valid is false
   if (dev_run) printf("Reading solution from %s\n", solution_file.c_str());
-  return_status = highs.readSolution(solution_file);
+  return_status = beers.readSolution(solution_file);
   if (value_valid) {
-    REQUIRE(return_status == HighsStatus::kOk);
+    REQUIRE(return_status == BeersStatus::kOk);
   } else {
-    REQUIRE(return_status == HighsStatus::kWarning);
+    REQUIRE(return_status == BeersStatus::kWarning);
   }
 
-  return_status = highs.assessPrimalSolution(valid, integral, feasible);
+  return_status = beers.assessPrimalSolution(valid, integral, feasible);
   if (value_valid) {
-    REQUIRE(return_status == HighsStatus::kOk);
+    REQUIRE(return_status == BeersStatus::kOk);
   } else {
-    REQUIRE(return_status == HighsStatus::kError);
+    REQUIRE(return_status == BeersStatus::kError);
   }
   if (dev_run) printf("Solving model from solution read from file\n");
-  run_status = highs.run();
-  REQUIRE(run_status == HighsStatus::kOk);
+  run_status = beers.run();
+  REQUIRE(run_status == BeersStatus::kOk);
 
-  status = highs.getModelStatus();
+  status = beers.getModelStatus();
   REQUIRE(status == require_model_status);
 
   std::remove(solution_file.c_str());
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 void runSetLpSolution(const std::string model) {
-  HighsStatus return_status;
-  Highs highs;
+  BeersStatus return_status;
+  Beers beers;
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-  const HighsInfo& info = highs.getInfo();
+      std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
+  const BeersInfo& info = beers.getInfo();
   if (dev_run) printf("\nSolving %s from scratch\n", model.c_str());
-  highs.setOptionValue("output_flag", dev_run);
-  if (dev_run) highs.setOptionValue("log_dev_level", 1);
+  beers.setOptionValue("output_flag", dev_run);
+  if (dev_run) beers.setOptionValue("log_dev_level", 1);
 
-  highs.readModel(model_file);
-  highs.run();
-  HighsInt simplex_iteration_count0 = info.simplex_iteration_count;
-  HighsSolution solution = highs.getSolution();
-  highs.clear();
+  beers.readModel(model_file);
+  beers.run();
+  BeersInt simplex_iteration_count0 = info.simplex_iteration_count;
+  BeersSolution solution = beers.getSolution();
+  beers.clear();
   if (dev_run) printf("\nSolving from saved solution\n");
-  highs.setOptionValue("output_flag", dev_run);
-  if (dev_run) highs.setOptionValue("log_dev_level", 1);
-  highs.readModel(model_file);
+  beers.setOptionValue("output_flag", dev_run);
+  if (dev_run) beers.setOptionValue("log_dev_level", 1);
+  beers.readModel(model_file);
 
   // solution.col_value.assign(highs.getNumCol(), 0);
 
-  return_status = highs.setSolution(solution);
-  REQUIRE(return_status == HighsStatus::kOk);
+  return_status = beers.setSolution(solution);
+  REQUIRE(return_status == BeersStatus::kOk);
 
-  highs.run();
+  beers.run();
   // Use a reduction in iteration count as a sanity check that
   // starting from the optimal solution has worked
-  HighsInt simplex_iteration_count1 = info.simplex_iteration_count;
+  BeersInt simplex_iteration_count1 = info.simplex_iteration_count;
   if (dev_run)
     printf(
         "For model %s: iteration counts are %d from logical basis and %d from "
@@ -644,35 +644,35 @@ void runSetLpSolution(const std::string model) {
   REQUIRE(simplex_iteration_count1 < simplex_iteration_count0);
 
   // Now write a sparse solution, and read it in to hot start
-  HighsInt write_solution_style = kSolutionStyleSparse;
+  BeersInt write_solution_style = kSolutionStyleSparse;
   std::string solution_file = model + ".sol";
   if (dev_run) printf("Writing sparse solution to %s\n", solution_file.c_str());
-  if (dev_run) return_status = highs.writeSolution("");
-  return_status = highs.writeSolution(solution_file, write_solution_style);
-  REQUIRE(return_status == HighsStatus::kOk);
+  if (dev_run) return_status = beers.writeSolution("");
+  return_status = beers.writeSolution(solution_file, write_solution_style);
+  REQUIRE(return_status == BeersStatus::kOk);
 
-  highs.clear();
-  highs.setOptionValue("output_flag", dev_run);
-  if (dev_run) highs.setOptionValue("log_dev_level", 1);
+  beers.clear();
+  beers.setOptionValue("output_flag", dev_run);
+  if (dev_run) beers.setOptionValue("log_dev_level", 1);
 
-  highs.readModel(model_file);
+  beers.readModel(model_file);
   if (dev_run)
     printf("Reading sparse solution from %s\n", solution_file.c_str());
-  return_status = highs.readSolution(solution_file);
-  REQUIRE(return_status == HighsStatus::kOk);
+  return_status = beers.readSolution(solution_file);
+  REQUIRE(return_status == BeersStatus::kOk);
 
   if (dev_run) printf("Solving model from sparse solution read from file\n");
-  HighsStatus run_status = highs.run();
-  REQUIRE(run_status == HighsStatus::kOk);
+  BeersStatus run_status = beers.run();
+  REQUIRE(run_status == BeersStatus::kOk);
 
-  HighsModelStatus status = highs.getModelStatus();
-  REQUIRE(status == HighsModelStatus::kOptimal);
+  BeersModelStatus status = beers.getModelStatus();
+  REQUIRE(status == BeersModelStatus::kOptimal);
 
-  highs.clear();
+  beers.clear();
 
   std::remove(solution_file.c_str());
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("miplib-sol-file", "[highs_filereader]") {
@@ -687,9 +687,9 @@ TEST_CASE("miplib-sol-file", "[highs_filereader]") {
   if (dev_run) printf("Using .lp file\n%s", file_content.c_str());
   fprintf(file, "%s", file_content.c_str());
   fclose(file);
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  REQUIRE(h.readModel(lp_file) == HighsStatus::kOk);
+  REQUIRE(h.readModel(lp_file) == BeersStatus::kOk);
 
   file = fopen(sol_file.c_str(), "w");
   file_content =
@@ -697,7 +697,7 @@ TEST_CASE("miplib-sol-file", "[highs_filereader]") {
   if (dev_run) printf("Using .sol file\n%s", file_content.c_str());
   fprintf(file, "%s", file_content.c_str());
   fclose(file);
-  REQUIRE(h.readSolution(sol_file) == HighsStatus::kOk);
+  REQUIRE(h.readSolution(sol_file) == BeersStatus::kOk);
 
   std::vector<double> solution = h.getSolution().col_value;
   REQUIRE(solution[0] == 0);
@@ -706,7 +706,7 @@ TEST_CASE("miplib-sol-file", "[highs_filereader]") {
   REQUIRE(solution[3] == 0);
   REQUIRE(solution[4] == 1);
 
-  REQUIRE(h.run() == HighsStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
 
   std::remove(lp_file.c_str());
   std::remove(sol_file.c_str());

@@ -11,7 +11,7 @@
 #include <string>
 
 #include "beers/core/feature_controls.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/data/aux_lp.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 
@@ -24,9 +24,9 @@ static void check(bool ok, const std::string& message) {
 // n / 2 rows x_i + 2 y_i <= 1 + i % 3, every column in one row only, costs
 // -(1 + i % 7) and -(2 + i % 5), 0 <= x, y <= 1: presolve removes it all
 // (column singletons), the simplex needs about one pivot per row.
-static HighsLp model(int n) {
+static BeersLp model(int n) {
   const int rows = n / 2;
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 2 * rows;
   lp.num_row_ = rows;
   lp.col_cost_.resize(2 * rows);
@@ -36,7 +36,7 @@ static HighsLp model(int n) {
   }
   lp.col_lower_.assign(2 * rows, 0);
   lp.col_upper_.assign(2 * rows, 1);
-  lp.row_lower_.assign(rows, -kHighsInf);
+  lp.row_lower_.assign(rows, -kBeersInf);
   lp.row_upper_.resize(rows);
   for (int i = 0; i < rows; ++i) lp.row_upper_[i] = 1.0 + i % 3;
   auto& a = lp.a_matrix_;
@@ -87,9 +87,9 @@ int main() {
           "presolved solves not optimal");
     check(std::fabs(ra.objective - rp.objective) <= 1e-6 * (1 + std::fabs(rp.objective)),
           "objectives differ");
-    const Highs& ha = aux->highs();
-    const Highs& hp = plain->highs();
-    check(ha.getModelPresolveStatus() == HighsPresolveStatus::kReducedToEmpty,
+    const Beers& ha = aux->beers();
+    const Beers& hp = plain->beers();
+    check(ha.getModelPresolveStatus() == BeersPresolveStatus::kReducedToEmpty,
           "the test LP is not reduced to empty");
     check(ha.cumulativePresolveWork() >= 3.0 * n, "presolve work not counted");
     check(std::fabs(plain->effort() - hp.cumulativeSyntheticTick()) <= 1e-9,
@@ -129,7 +129,7 @@ int main() {
     limited.work_limit = load_work;
     LpSolveResult rl;
     lim->solve(limited, rl);
-    const Highs& hl = lim->highs();
+    const Beers& hl = lim->beers();
     check(rl.status == LpStatus::kWorkLimit,
           "work-limited presolve did not stop on work (status " +
               std::to_string(int(rl.status)) + ")");
@@ -137,7 +137,7 @@ int main() {
     check(hl.cumulativePresolveWork() - fixed <
               0.75 * (ha.cumulativePresolveWork() - fixed),
           "the presolve was not cut short");
-    check(hl.getModelPresolveStatus() != HighsPresolveStatus::kReducedToEmpty,
+    check(hl.getModelPresolveStatus() != BeersPresolveStatus::kReducedToEmpty,
           "the work-limited presolve still reduced to empty");
     std::cout << "work limit " << limited.work_limit << ": status work limit, "
               << "presolve " << hl.cumulativePresolveWork() << " of "
@@ -149,13 +149,13 @@ int main() {
     // rows remain) is not a reduction to empty: the original LP is solved,
     // with the unlimited solve's status and objective.
     {
-      HighsLp one;
+      BeersLp one;
       one.num_col_ = 1;
       one.num_row_ = 5;
       one.col_cost_ = {0};
       one.col_lower_ = {0};
-      one.col_upper_ = {kHighsInf};
-      one.row_lower_ = {0, -kHighsInf, -kHighsInf, -kHighsInf, -kHighsInf};
+      one.col_upper_ = {kBeersInf};
+      one.row_lower_ = {0, -kBeersInf, -kBeersInf, -kBeersInf, -kBeersInf};
       one.row_upper_ = {0, 3, 5, 3, 4};
       one.a_matrix_.format_ = MatrixFormat::kColwise;
       one.a_matrix_.num_col_ = 1;
@@ -163,7 +163,7 @@ int main() {
       one.a_matrix_.start_ = {0, 5};
       one.a_matrix_.index_ = {0, 1, 2, 3, 4};
       one.a_matrix_.value_ = {2, 3, 1, 3, 1};
-      Highs stopped, unlimited;
+      Beers stopped, unlimited;
       stopped.setOptionValue("output_flag", false);
       unlimited.setOptionValue("output_flag", false);
       stopped.passModel(one);
@@ -172,14 +172,14 @@ int main() {
       stopped.run();
       unlimited.run();
       check(stopped.getModelPresolveStatus() ==
-                HighsPresolveStatus::kNotPresolved,
+                BeersPresolveStatus::kNotPresolved,
             "the stop after the first reduction did not fall back to the "
             "original LP");
       check(unlimited.getModelPresolveStatus() !=
-                HighsPresolveStatus::kNotPresolved,
+                BeersPresolveStatus::kNotPresolved,
             "the unlimited solve did not presolve");
       check(stopped.getModelStatus() == unlimited.getModelStatus() &&
-                stopped.getModelStatus() == HighsModelStatus::kOptimal,
+                stopped.getModelStatus() == BeersModelStatus::kOptimal,
             "the edit-limit stop changed the model status");
       check(std::fabs(stopped.getInfo().objective_function_value -
                       unlimited.getInfo().objective_function_value) <= 1e-9,
@@ -199,7 +199,7 @@ int main() {
     check(aux0->solve(off, r0) != LpReturn::kError &&
               r0.status == LpStatus::kOptimal,
           "unpresolved solve failed");
-    const Highs& h0 = aux0->highs();
+    const Beers& h0 = aux0->beers();
     check(h0.cumulativePresolveWork() == 0, "presolve counted without presolve");
     check(h0.cumulativeScanWork() > 0 &&
               aux0->effort() > h0.cumulativeSyntheticTick(),

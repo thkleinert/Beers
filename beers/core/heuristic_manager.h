@@ -44,7 +44,7 @@
 #include <unordered_set>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 
 #include <beers/core/bilevel_greedy.h>
@@ -163,7 +163,7 @@ namespace beers { namespace core {
       std::unique_ptr<PadmProblem> padm_problem_;  // persistent across invocations
       // EFFECTIVE KKT bounds: model_'s column bounds intersected with the
       // presolved boxes the MIP core publishes through the hook
-      // (HighsCallbackOutput::effective_col_lower/upper), adopted once, at
+      // (BeersCallbackOutput::effective_col_lower/upper), adopted once, at
       // the first call that carries them (KktHeuristics::adopt_effective_bounds).
       // Empty until then; every reader falls back to model_.
       RealVector eff_lb_, eff_ub_;
@@ -350,7 +350,7 @@ namespace beers { namespace core {
       // (why ticks, calibration measurements: docs/determinism.md and
       //  det_effort.hpp)
       // "Elapsed", in the seconds every existing budget is written in.
-      static Real heur_clock(const HighsCallbackOutput* d);
+      static Real heur_clock(const BeersCallbackOutput* d);
       // Effort left in the whole B&B budget, in the same seconds every
       // heuristic cap is written in.  ALWAYS via heur_clock, never via
       // d->running_time: under BEERS_DETERMINISTIC (default on) the caps are
@@ -358,13 +358,13 @@ namespace beers { namespace core {
       // whether a heuristic fires and thus reshapes the tree.  That is not
       // hypothetical -- backlog 3.3 is a wall-clock quantity clamping a tick
       // budget, and the xu coin-flip was a wall race in exactly this spot.
-      Real bnb_time_left(const HighsCallbackOutput* d) const
+      Real bnb_time_left(const BeersCallbackOutput* d) const
       { return padm_opts_.bnb_time_limit - heur_clock(d); }
 
       // ---- THE ONE definition of "wall time left" ------------------------
       //
       // d->running_time is written ONCE per callback, at
-      // HighsMipSolverData::setCallbackDataOut, immediately before the
+      // BeersMipSolverData::setCallbackDataOut, immediately before the
       // callback is invoked.  It does NOT advance while the chain runs, and
       // the chain runs for minutes.  Every wall cap of the form
       //   bnb_time_limit - d->running_time
@@ -396,9 +396,9 @@ namespace beers { namespace core {
       // the tick-denominated budgets, never a substitute for them -- it can
       // only ever shorten a cap, so it cannot make a heuristic fire that the
       // deterministic budget would not have fired.
-      void note_callback_entry(const HighsCallbackOutput* d);
+      void note_callback_entry(const BeersCallbackOutput* d);
 
-      Real wall_left(const HighsCallbackOutput* d) const;
+      Real wall_left(const BeersCallbackOutput* d) const;
 
       // The heuristic cap formula: an engine's own cap, clamped against the
       // effort left, floored so a nearly-exhausted budget still buys one
@@ -406,7 +406,7 @@ namespace beers { namespace core {
       // by hand at seven sites before this; the floor is the part that varies
       // (1s everywhere except DVS's 0), so it is a parameter.
       Real heur_budget(Real cap, Real floor,
-                       const HighsCallbackOutput* d) const;
+                       const BeersCallbackOutput* d) const;
 
       // Sum of the per-engine wall accumulators, i.e. total node-heur
       // wall so far.  Cheap to recompute from the existing *_secs_ members.

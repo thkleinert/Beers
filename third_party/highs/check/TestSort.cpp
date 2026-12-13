@@ -4,37 +4,37 @@
 #include "HCheckConfig.h"
 #include "catch.hpp"
 #include "lp_data/HConst.h"
-#include "util/HighsRandom.h"
-#include "util/HighsSort.h"
+#include "util/BeersRandom.h"
+#include "util/BeersSort.h"
 
 using std::vector;
 
 const bool dev_run = false;
 
 // No commas in test case name.
-void getRandomValues(const HighsInt num_values, vector<double>& values,
-                     vector<HighsInt>& indices) {
+void getRandomValues(const BeersInt num_values, vector<double>& values,
+                     vector<BeersInt>& indices) {
   // Set up a vector of random number and their corresponding indices
-  HighsRandom random;
-  for (HighsInt ix = 0; ix < num_values; ix++) {
+  BeersRandom random;
+  for (BeersInt ix = 0; ix < num_values; ix++) {
     values[1 + ix] = random.fraction();
     indices[1 + ix] = ix;
   }
 }
 
-void doFullSort(const HighsInt num_values, vector<double>& values,
-                vector<HighsInt>& indices) {
+void doFullSort(const BeersInt num_values, vector<double>& values,
+                vector<BeersInt>& indices) {
   // Sort the vector of random number and their corresponding indices
   maxheapsort(values.data(), indices.data(), num_values);
 }
 
-void doAddSort(HighsInt& num_values_sorted,
-               const HighsInt& max_num_values_sorted,
+void doAddSort(BeersInt& num_values_sorted,
+               const BeersInt& max_num_values_sorted,
                vector<double>& best_double_values,
-               vector<HighsInt>& best_indices, const HighsInt num_values,
-               const vector<double>& values, const vector<HighsInt>& indices) {
+               vector<BeersInt>& best_indices, const BeersInt num_values,
+               const vector<double>& values, const vector<BeersInt>& indices) {
   num_values_sorted = 0;
-  for (HighsInt ix = 1; ix <= num_values; ix++) {
+  for (BeersInt ix = 1; ix <= num_values; ix++) {
     addToDecreasingHeap(num_values_sorted, max_num_values_sorted,
                         best_double_values, best_indices, values[ix],
                         indices[ix]);
@@ -42,36 +42,36 @@ void doAddSort(HighsInt& num_values_sorted,
   sortDecreasingHeap(num_values_sorted, best_double_values, best_indices);
 }
 
-void reportValuesIndices(const HighsInt num_values,
+void reportValuesIndices(const BeersInt num_values,
                          const vector<double>& values,
-                         const vector<HighsInt>& indices) {
+                         const vector<BeersInt>& indices) {
   if (!dev_run) return;
   printf("\n  Ix      Value Index\n");
-  for (HighsInt ix = 1; ix <= num_values; ix++) {
-    printf("%4" HIGHSINT_FORMAT " %10.8f  %4" HIGHSINT_FORMAT "\n", ix,
+  for (BeersInt ix = 1; ix <= num_values; ix++) {
+    printf("%4" BEERSINT_FORMAT " %10.8f  %4" BEERSINT_FORMAT "\n", ix,
            values[ix], indices[ix]);
   }
 }
 
-void checkIncreasingSort(const HighsInt num_sorted,
+void checkIncreasingSort(const BeersInt num_sorted,
                          const vector<double>& values,
-                         const vector<HighsInt>& indices,
+                         const vector<BeersInt>& indices,
                          const vector<double>& original_values) {
   // Check that the random numbers are ascending and that the indices
   // point from the original values to their new positions
   bool error0 = false;
   bool error1 = false;
-  double previous = -kHighsInf;
-  for (HighsInt ix = 0; ix < num_sorted; ix++) {
+  double previous = -kBeersInf;
+  for (BeersInt ix = 0; ix < num_sorted; ix++) {
     if (values[1 + ix] < previous) {
-      printf("Values[%2" HIGHSINT_FORMAT "] = %f5.4 < %f5.4 = previous\n",
+      printf("Values[%2" BEERSINT_FORMAT "] = %f5.4 < %f5.4 = previous\n",
              1 + ix, values[1 + ix], previous);
       error0 = true;
     }
     previous = values[1 + ix];
     if (values[1 + ix] != original_values[1 + indices[1 + ix]]) {
-      printf("Values[%2" HIGHSINT_FORMAT
-             "] = %f5.4 != %f5.4 = original_values[indices[%2" HIGHSINT_FORMAT
+      printf("Values[%2" BEERSINT_FORMAT
+             "] = %f5.4 != %f5.4 = original_values[indices[%2" BEERSINT_FORMAT
              "]]\n",
              1 + ix, values[1 + ix], original_values[indices[1 + ix]], 1 + ix);
       error1 = true;
@@ -82,25 +82,25 @@ void checkIncreasingSort(const HighsInt num_sorted,
   REQUIRE(error1 == false);
 }
 
-void checkDecreasingSort(const HighsInt num_sorted,
+void checkDecreasingSort(const BeersInt num_sorted,
                          const vector<double>& values,
-                         const vector<HighsInt>& indices,
+                         const vector<BeersInt>& indices,
                          const vector<double>& original_values) {
   // Check that the random numbers are ascending and that the indices
   // point from the original values to their new positions
   bool error0 = false;
   bool error1 = false;
-  double previous = kHighsInf;
-  for (HighsInt ix = 0; ix < num_sorted; ix++) {
+  double previous = kBeersInf;
+  for (BeersInt ix = 0; ix < num_sorted; ix++) {
     if (values[1 + ix] > previous) {
-      printf("Values[%2" HIGHSINT_FORMAT "] = %f5.4 < %f5.4 = previous\n",
+      printf("Values[%2" BEERSINT_FORMAT "] = %f5.4 < %f5.4 = previous\n",
              1 + ix, values[1 + ix], previous);
       error0 = true;
     }
     previous = values[1 + ix];
     if (values[1 + ix] != original_values[1 + indices[1 + ix]]) {
-      printf("Values[%2" HIGHSINT_FORMAT
-             "] = %f5.4 != %f5.4 = original_values[indices[%2" HIGHSINT_FORMAT
+      printf("Values[%2" BEERSINT_FORMAT
+             "] = %f5.4 != %f5.4 = original_values[indices[%2" BEERSINT_FORMAT
              "]]\n",
              1 + ix, values[1 + ix], original_values[indices[1 + ix]], 1 + ix);
       error1 = true;
@@ -112,9 +112,9 @@ void checkDecreasingSort(const HighsInt num_sorted,
 }
 
 TEST_CASE("HiGHS_sort", "[highs_data]") {
-  HighsInt num_values = 10;
-  vector<HighsInt> indices;
-  vector<HighsInt> int_values;
+  BeersInt num_values = 10;
+  vector<BeersInt> indices;
+  vector<BeersInt> int_values;
   vector<double> double_values;
   vector<double> original_double_values;
   indices.resize(1 + num_values);
@@ -131,7 +131,7 @@ TEST_CASE("HiGHS_sort", "[highs_data]") {
                       original_double_values);
 
   // Use the indices of the previous sort as a vector of integers to sort
-  for (HighsInt ix = 0; ix < num_values; ix++) {
+  for (BeersInt ix = 0; ix < num_values; ix++) {
     double_values[ix] = double_values[ix + 1];
     int_values[ix] = indices[1 + ix];
   }
@@ -153,7 +153,7 @@ TEST_CASE("HiGHS_sort", "[highs_data]") {
   REQUIRE(ok == true);
 
   num_values = 14;
-  vector<HighsInt> set;
+  vector<BeersInt> set;
   vector<double> lb;
   vector<double> ub;
   set.resize(num_values);
@@ -203,7 +203,7 @@ TEST_CASE("HiGHS_sort", "[highs_data]") {
   lb[13] = 600;
   ub[13] = 1200;
 
-  vector<HighsInt> sorted_set = set;
+  vector<BeersInt> sorted_set = set;
   vector<double> sorted_lb;
   vector<double> sorted_ub;
   sorted_lb.resize(num_values);
@@ -212,31 +212,31 @@ TEST_CASE("HiGHS_sort", "[highs_data]") {
   sortSetData(num_values, sorted_set, lb.data(), ub.data(), NULL,
               sorted_lb.data(), sorted_ub.data(), NULL);
 
-  HighsInt prev_ix = -kHighsIInf;
-  for (HighsInt k0 = 0; k0 < num_values; k0++) {
-    HighsInt ix = sorted_set[k0];
+  BeersInt prev_ix = -kBeersIInf;
+  for (BeersInt k0 = 0; k0 < num_values; k0++) {
+    BeersInt ix = sorted_set[k0];
     REQUIRE(ix >= prev_ix);
-    HighsInt k1 = -kHighsIInf;
-    for (HighsInt k_1 = 0; k_1 < num_values; k_1++) {
+    BeersInt k1 = -kBeersIInf;
+    for (BeersInt k_1 = 0; k_1 < num_values; k_1++) {
       if (set[k_1] == ix) {
         k1 = k_1;
         break;
       }
     }
-    REQUIRE(k1 > -kHighsIInf);
+    REQUIRE(k1 > -kBeersIInf);
     REQUIRE(sorted_lb[k0] == lb[k1]);
     REQUIRE(sorted_ub[k0] == ub[k1]);
   }
 
   num_values = 10;
-  HighsInt max_num_values_sorted = 5;
-  vector<HighsInt> best_indices;
+  BeersInt max_num_values_sorted = 5;
+  vector<BeersInt> best_indices;
   vector<double> best_double_values;
   indices.assign(1 + num_values, 0);
   double_values.assign(1 + num_values, 0);
   best_indices.assign(1 + max_num_values_sorted, 0);
   best_double_values.assign(1 + max_num_values_sorted, 0);
-  HighsInt num_values_sorted;
+  BeersInt num_values_sorted;
   getRandomValues(num_values, double_values, indices);
   reportValuesIndices(num_values, double_values, indices);
   doAddSort(num_values_sorted, max_num_values_sorted, best_double_values,

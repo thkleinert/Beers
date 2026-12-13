@@ -1,6 +1,6 @@
 // Auxiliary LP solves inside a multi-threaded outer solve.
 //
-// Highs::run() refuses an instance whose `threads` option is neither 0 nor
+// Beers::run() refuses an instance whose `threads` option is neither 0 nor
 // the size of the scheduler the calling thread belongs to.  A threads=1
 // auxiliary LP therefore ran at -j 1 and failed silently on every call at
 // -j >= 2 (the lambda-cleanup LP and the SD root aggregation probe).
@@ -17,26 +17,26 @@
 #include <string>
 #include <thread>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "catch.hpp"
 #include "beers/check/BeersTestLp.h"
 #include "beers/mip/AuxiliarySolve.h"
-#include "parallel/HighsParallel.h"
+#include "parallel/BeersParallel.h"
 
 const bool dev_run = false;
 
 namespace {
 
 // min x + y  s.t.  x + y >= 1,  0 <= x, y <= 10:  optimum 1.
-HighsLp tinyLp() {
-  HighsLp lp;
+BeersLp tinyLp() {
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 1;
   lp.col_cost_ = {1.0, 1.0};
   lp.col_lower_ = {0.0, 0.0};
   lp.col_upper_ = {10.0, 10.0};
   lp.row_lower_ = {1.0};
-  lp.row_upper_ = {kHighsInf};
+  lp.row_upper_ = {kBeersInf};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_ = {0, 1, 2};
   lp.a_matrix_.index_ = {0, 0};
@@ -51,7 +51,7 @@ struct AuxOutcome {
   bool set_up = false;    // created, configured and loaded
   LpReturn call = LpReturn::kError;
   bool optimal = false;
-  HighsInt threads = -1;  // the LP's `threads` option after the solve
+  BeersInt threads = -1;  // the LP's `threads` option after the solve
   std::string parallel;   // and its `parallel` option
 };
 
@@ -59,7 +59,7 @@ struct AuxOutcome {
 // solved on the calling thread.
 AuxOutcome solveSerialAux() {
   AuxOutcome out;
-  out.attached = highs::parallel::attached_num_threads();
+  out.attached = beers::parallel::attached_num_threads();
   std::unique_ptr<BeersTestLp> aux = makeTestLp(true);
   LpSettings settings;
   settings.output = LpToggle::kOff;
@@ -72,8 +72,8 @@ AuxOutcome solveSerialAux() {
   out.call = aux->solve(LpSolveRequest(), result);
   out.optimal = result.status == LpStatus::kOptimal &&
                 std::abs(result.objective - 1.0) < 1e-9;
-  out.threads = aux->highs().getOptions().threads;
-  out.parallel = aux->highs().getOptions().parallel;
+  out.threads = aux->beers().getOptions().threads;
+  out.parallel = aux->beers().getOptions().parallel;
   return out;
 }
 
@@ -84,29 +84,29 @@ void requireSerialSolve(const AuxOutcome& out, int attached) {
   REQUIRE(out.optimal);
   // auxiliarySolveThreads(): the scheduler's size, or 1 without one
   REQUIRE(out.threads == (attached > 0 ? attached : 1));
-  REQUIRE(out.parallel == kHighsOffString);
+  REQUIRE(out.parallel == kBeersOffString);
 }
 
 }  // namespace
 
 TEST_CASE("AuxiliarySolveThreads", "[parallel]") {
   const int kThreads = 2;
-  Highs outer;
+  Beers outer;
   outer.resetGlobalScheduler(true);
   outer.setOptionValue("output_flag", dev_run);
   outer.setOptionValue("threads", kThreads);
-  REQUIRE(outer.passModel(tinyLp()) == HighsStatus::kOk);
-  REQUIRE(outer.run() == HighsStatus::kOk);
-  REQUIRE(highs::parallel::attached_num_threads() == kThreads);
+  REQUIRE(outer.passModel(tinyLp()) == BeersStatus::kOk);
+  REQUIRE(outer.run() == BeersStatus::kOk);
+  REQUIRE(beers::parallel::attached_num_threads() == kThreads);
   REQUIRE(beers::mip::auxiliarySolveThreads() == kThreads);
 
   // The trap itself: a raw threads=1 instance is refused on this thread.
   {
-    Highs aux;
+    Beers aux;
     aux.setOptionValue("output_flag", false);
     aux.setOptionValue("threads", 1);
-    REQUIRE(aux.passModel(tinyLp()) == HighsStatus::kOk);
-    REQUIRE(aux.run() == HighsStatus::kError);
+    REQUIRE(aux.passModel(tinyLp()) == BeersStatus::kOk);
+    REQUIRE(aux.run() == BeersStatus::kError);
   }
 
   // The thread of the outer solve.
@@ -118,7 +118,7 @@ TEST_CASE("AuxiliarySolveThreads", "[parallel]") {
   {
     std::atomic<bool> ran{false};
     AuxOutcome out;
-    highs::parallel::spawn([&]() {
+    beers::parallel::spawn([&]() {
       out = solveSerialAux();
       ran.store(true, std::memory_order_release);
     });
@@ -127,7 +127,7 @@ TEST_CASE("AuxiliarySolveThreads", "[parallel]") {
     while (!ran.load(std::memory_order_acquire) &&
            std::chrono::steady_clock::now() < deadline)
       std::this_thread::yield();
-    highs::parallel::sync();
+    beers::parallel::sync();
     requireSerialSolve(out, kThreads);
   }
 

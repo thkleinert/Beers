@@ -1,4 +1,4 @@
-// The objective clique partition (HighsCliqueTable::cliquePartition with an
+// The objective clique partition (BeersCliqueTable::cliquePartition with an
 // objective) is a greedy partition in the order of the objective weight.  It
 // finds each pivot's neighbours through an index of the pivot's cliques when
 // that is cheaper than querying every remaining variable (issue #86), and it
@@ -45,21 +45,21 @@
 #include <vector>
 
 #include "../extern/pdqsort/pdqsort.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "TestUtil.hpp"
-#include "mip/HighsCliqueTable.h"
-#include "mip/HighsMipSolver.h"
-#include "util/HighsRandom.h"
+#include "mip/BeersCliqueTable.h"
+#include "mip/BeersMipSolver.h"
+#include "util/BeersRandom.h"
 
 namespace {
-using CliqueVar = HighsCliqueTable::CliqueVar;
+using CliqueVar = BeersCliqueTable::CliqueVar;
 
 // The objective partition before #86: every pivot queries every variable
 // left in its range, and the variables left after a partition are re-sorted.
-void referencePartition(HighsCliqueTable& table,
+void referencePartition(BeersCliqueTable& table,
                         const std::vector<double>& objective,
                         std::vector<CliqueVar>& clqVars,
-                        std::vector<HighsInt>& partitionStart) {
+                        std::vector<BeersInt>& partitionStart) {
   table.getRandgen().shuffle(clqVars.data(), clqVars.size());
 
   pdqsort_branchless(clqVars.begin(), clqVars.end(),
@@ -68,13 +68,13 @@ void referencePartition(HighsCliqueTable& table,
                               (2 * v2.val - 1) * objective[v2.col];
                      });
 
-  std::vector<HighsInt> neighbourhoodInds;
-  HighsInt numClqVars = clqVars.size();
+  std::vector<BeersInt> neighbourhoodInds;
+  BeersInt numClqVars = clqVars.size();
   partitionStart.clear();
-  HighsInt extensionEnd = numClqVars;
+  BeersInt extensionEnd = numClqVars;
   partitionStart.push_back(0);
-  HighsInt lastSwappedIndex = 0;
-  for (HighsInt i = 0; i < numClqVars; ++i) {
+  BeersInt lastSwappedIndex = 0;
+  for (BeersInt i = 0; i < numClqVars; ++i) {
     if (i == extensionEnd) {
       partitionStart.push_back(i);
       extensionEnd = numClqVars;
@@ -88,13 +88,13 @@ void referencePartition(HighsCliqueTable& table,
       lastSwappedIndex = 0;
     }
     CliqueVar v = clqVars[i];
-    HighsInt extensionStart = i + 1;
+    BeersInt extensionStart = i + 1;
     CliqueVar* q = clqVars.data() + extensionStart;
-    HighsInt N = extensionEnd - extensionStart;
+    BeersInt N = extensionEnd - extensionStart;
     // queryNeighbourhood
     neighbourhoodInds.clear();
     if (table.numCliques(v) != 0)
-      for (HighsInt j = 0; j < N; ++j)
+      for (BeersInt j = 0; j < N; ++j)
         if (table.haveCommonClique(table.numNeighbourhoodQueries, v, q[j]))
           neighbourhoodInds.push_back(j);
     // partitionNeighbourhood
@@ -114,10 +114,10 @@ void referencePartition(HighsCliqueTable& table,
 // variables left that share a clique with it are its candidates, the first
 // candidate joins and the candidates shrink to its neighbours, until none is
 // left.  Quadratic, for small tables only.
-void greedyPartition(HighsCliqueTable& table,
+void greedyPartition(BeersCliqueTable& table,
                      const std::vector<double>& objective,
                      std::vector<CliqueVar>& clqVars,
-                     std::vector<HighsInt>& partitionStart) {
+                     std::vector<BeersInt>& partitionStart) {
   table.getRandgen().shuffle(clqVars.data(), clqVars.size());
 
   pdqsort_branchless(clqVars.begin(), clqVars.end(),
@@ -161,14 +161,14 @@ void greedyPartition(HighsCliqueTable& table,
 }
 
 struct Case {
-  HighsInt ncols;
-  HighsInt numCliques;
-  HighsInt maxCliqueSize;
+  BeersInt ncols;
+  BeersInt numCliques;
+  BeersInt maxCliqueSize;
   double sizeTwoShare;  // of the cliques
   double removeShare;   // of the cliques, removed after all are added
   double objShare;      // of the columns, in the objective
-  HighsInt numSeeds = 12;
-  HighsInt window = 0;  // columns a clique spans; 0: local, 4 * size + 8
+  BeersInt numSeeds = 12;
+  BeersInt window = 0;  // columns a clique spans; 0: local, 4 * size + 8
   bool distinct = false;  // distinct objective weights, else from a small set
 };
 
@@ -178,10 +178,10 @@ struct Case {
 // complement, or fewer than two distinct literals, is freed at once.
 class TableBuilder {
  public:
-  TableBuilder(HighsCliqueTable& table) : table(table) {}
+  TableBuilder(BeersCliqueTable& table) : table(table) {}
 
   void add(const std::vector<CliqueVar>& clique) {
-    HighsInt id;
+    BeersInt id;
     if (freeIds.empty()) {
       id = numIds++;
       alive.push_back(false);
@@ -207,26 +207,26 @@ class TableBuilder {
   }
 
   // removes a random clique that is alive, if any
-  void removeOne(HighsRandom& rng) {
-    std::vector<HighsInt> ids;
-    for (HighsInt id = 0; id < numIds; ++id)
+  void removeOne(BeersRandom& rng) {
+    std::vector<BeersInt> ids;
+    for (BeersInt id = 0; id < numIds; ++id)
       if (alive[id]) ids.push_back(id);
     if (ids.empty()) return;
-    HighsInt id = ids[rng.integer(ids.size())];
+    BeersInt id = ids[rng.integer(ids.size())];
     table.removeClique(id);
     alive[id] = false;
     freeIds.push_back(id);
   }
 
  private:
-  HighsCliqueTable& table;
-  HighsInt numIds = 0;
+  BeersCliqueTable& table;
+  BeersInt numIds = 0;
   std::vector<bool> alive;
-  std::vector<HighsInt> freeIds;
+  std::vector<BeersInt> freeIds;
 };
 
-void buildTable(HighsCliqueTable& table, const Case& c, HighsUInt seed) {
-  HighsRandom rng(seed);
+void buildTable(BeersCliqueTable& table, const Case& c, BeersUInt seed) {
+  BeersRandom rng(seed);
   TableBuilder builder(table);
   std::vector<CliqueVar> clique;
   std::vector<CliqueVar> lastSizeTwo;
@@ -236,14 +236,14 @@ void buildTable(HighsCliqueTable& table, const Case& c, HighsUInt seed) {
       // a duplicate size-two edge: sizeTwoCliques keeps one id for both
       clique = lastSizeTwo;
     } else {
-      HighsInt size = rng.fraction() < c.sizeTwoShare
+      BeersInt size = rng.fraction() < c.sizeTwoShare
                           ? 2
                           : 3 + rng.integer(c.maxCliqueSize - 2);
       // cliques are local in the column order, like the rows of a model
-      HighsInt base = rng.integer(c.ncols);
-      HighsInt window = std::min(c.ncols, c.window ? c.window : 4 * size + 8);
-      for (HighsInt j = 0; j < size; ++j) {
-        HighsInt col = (base + rng.integer(window)) % c.ncols;
+      BeersInt base = rng.integer(c.ncols);
+      BeersInt window = std::min(c.ncols, c.window ? c.window : 4 * size + 8);
+      for (BeersInt j = 0; j < size; ++j) {
+        BeersInt col = (base + rng.integer(window)) % c.ncols;
         bool dup = false;
         for (CliqueVar v : clique) dup = dup || v.col == col;
         // a repeated column now and then (the same literal, which shrinks
@@ -256,24 +256,24 @@ void buildTable(HighsCliqueTable& table, const Case& c, HighsUInt seed) {
     if (clique.size() == 2) lastSizeTwo = clique;
     builder.add(clique);
   };
-  for (HighsInt k = 0; k < c.numCliques; ++k) addRandom();
+  for (BeersInt k = 0; k < c.numCliques; ++k) addRandom();
   // remove some cliques, then add more into the freed slots and ids
-  HighsInt numRemove = HighsInt(c.removeShare * c.numCliques);
-  for (HighsInt r = 0; r < numRemove; ++r) builder.removeOne(rng);
-  for (HighsInt k = 0; k < numRemove; ++k) addRandom();
+  BeersInt numRemove = BeersInt(c.removeShare * c.numCliques);
+  for (BeersInt r = 0; r < numRemove; ++r) builder.removeOne(rng);
+  for (BeersInt k = 0; k < numRemove; ++k) addRandom();
 }
 
-void objectiveVars(const Case& c, HighsUInt seed, std::vector<double>& objective,
+void objectiveVars(const Case& c, BeersUInt seed, std::vector<double>& objective,
                    std::vector<CliqueVar>& clqVars) {
-  HighsRandom rng(seed + 7919);
+  BeersRandom rng(seed + 7919);
   objective.assign(c.ncols, 0.0);
   clqVars.clear();
   const double values[] = {-3.0, -2.0, -1.0, -0.5, 1.0, 2.0, 2.5, 4.0};
   // distinct weights: a random permutation of 1..ncols, with random signs
-  std::vector<HighsInt> magnitude(c.ncols);
-  for (HighsInt col = 0; col < c.ncols; ++col) magnitude[col] = col + 1;
+  std::vector<BeersInt> magnitude(c.ncols);
+  for (BeersInt col = 0; col < c.ncols; ++col) magnitude[col] = col + 1;
   rng.shuffle(magnitude.data(), c.ncols);
-  for (HighsInt col = 0; col < c.ncols; ++col) {
+  for (BeersInt col = 0; col < c.ncols; ++col) {
     if (rng.fraction() >= c.objShare) continue;
     if (c.distinct)
       objective[col] = (rng.fraction() < 0.5 ? -1.0 : 1.0) * magnitude[col];
@@ -288,13 +288,13 @@ double weight(const std::vector<double>& objective, CliqueVar v) {
 }
 
 // The properties every objective partition must have; returns what fails.
-std::string checkValid(const HighsCliqueTable& table,
+std::string checkValid(const BeersCliqueTable& table,
                        const std::vector<double>& objective,
                        const std::vector<CliqueVar>& input,
                        const std::vector<CliqueVar>& clqVars,
-                       const std::vector<HighsInt>& partitionStart) {
-  const HighsInt n = input.size();
-  if (HighsInt(clqVars.size()) != n) return "variable count changed";
+                       const std::vector<BeersInt>& partitionStart) {
+  const BeersInt n = input.size();
+  if (BeersInt(clqVars.size()) != n) return "variable count changed";
   if (partitionStart.empty() || partitionStart.front() != 0 ||
       partitionStart.back() != n)
     return "partition starts do not span the variables";
@@ -305,23 +305,23 @@ std::string checkValid(const HighsCliqueTable& table,
   auto byIndex = [](CliqueVar u, CliqueVar v) { return u.index() < v.index(); };
   std::sort(a.begin(), a.end(), byIndex);
   std::sort(b.begin(), b.end(), byIndex);
-  for (HighsInt j = 0; j < n; ++j)
+  for (BeersInt j = 0; j < n; ++j)
     if (!(a[j] == b[j])) return "not a permutation of the input";
   // the heaviest weight from each position on
-  std::vector<double> maxFrom(n + 1, -kHighsInf);
-  for (HighsInt j = n - 1; j >= 0; --j)
+  std::vector<double> maxFrom(n + 1, -kBeersInf);
+  for (BeersInt j = n - 1; j >= 0; --j)
     maxFrom[j] = std::max(maxFrom[j + 1], weight(objective, clqVars[j]));
   int64_t queries = 0;
   for (size_t p = 0; p + 1 < partitionStart.size(); ++p) {
-    const HighsInt start = partitionStart[p], end = partitionStart[p + 1];
+    const BeersInt start = partitionStart[p], end = partitionStart[p + 1];
     if (weight(objective, clqVars[start]) < maxFrom[start])
       return "partition " + std::to_string(p) +
              " does not start with the heaviest variable left";
-    for (HighsInt j = start; j < end; ++j) {
+    for (BeersInt j = start; j < end; ++j) {
       if (j > start &&
           weight(objective, clqVars[j]) > weight(objective, clqVars[j - 1]))
         return "weights increase inside partition " + std::to_string(p);
-      for (HighsInt i = start; i < j; ++i)
+      for (BeersInt i = start; i < j; ++i)
         if (!table.haveCommonClique(queries, clqVars[i], clqVars[j]))
           return "partition " + std::to_string(p) + " is not a clique";
     }
@@ -342,16 +342,16 @@ struct CaseResult {
   bool sameAsGreedy = false;
   bool valid = false;
   bool sameAsOld = false;     // order, starts and queries
-  HighsInt numPartitions = 0;
-  HighsInt numOldPartitions = 0;
+  BeersInt numPartitions = 0;
+  BeersInt numOldPartitions = 0;
   std::string what;
 };
 
-CaseResult compareCase(const Case& c, HighsUInt seed) {
+CaseResult compareCase(const Case& c, BeersUInt seed) {
   CaseResult r;
-  HighsCliqueTable old(c.ncols);
-  HighsCliqueTable ref(c.ncols);
-  HighsCliqueTable fast(c.ncols);
+  BeersCliqueTable old(c.ncols);
+  BeersCliqueTable ref(c.ncols);
+  BeersCliqueTable fast(c.ncols);
   buildTable(old, c, seed);
   buildTable(ref, c, seed);
   buildTable(fast, c, seed);
@@ -363,7 +363,7 @@ CaseResult compareCase(const Case& c, HighsUInt seed) {
   const int64_t oldQueries0 = old.numNeighbourhoodQueries;
   const int64_t refQueries0 = ref.numNeighbourhoodQueries;
   const int64_t fastQueries0 = fast.numNeighbourhoodQueries;
-  std::vector<HighsInt> oldStart, refStart, fastStart;
+  std::vector<BeersInt> oldStart, refStart, fastStart;
   referencePartition(old, objective, oldVars, oldStart);
   greedyPartition(ref, objective, refVars, refStart);
   fast.cliquePartition(objective, fastVars, fastStart);
@@ -401,17 +401,17 @@ CaseResult compareCase(const Case& c, HighsUInt seed) {
 }
 // Two literals that share exactly one clique whose id has the same top 16
 // hash bits as the id of another clique of one of them, so that
-// HighsHashTree::find_common missed the shared id before the fix of upstream
+// BeersHashTree::find_common missed the shared id before the fix of upstream
 // HiGHS PR #3327 (issue #118).  Every other id is a triple on fresh columns.
 // Checks that the query finds the shared id and that the partition of the
 // two literals equals the reference routine's.
 void checkHashChunkCollision() {
   using beers_test::check;
-  HighsInt idA = -1, idB = -1;
+  BeersInt idA = -1, idB = -1;
   {
-    std::vector<HighsInt> firstWithChunk(1 << 16, -1);
-    for (HighsInt id = 0; idB == -1; ++id) {
-      HighsInt chunk = HighsInt(HighsHashHelpers::hash(id) >> 48);
+    std::vector<BeersInt> firstWithChunk(1 << 16, -1);
+    for (BeersInt id = 0; idB == -1; ++id) {
+      BeersInt chunk = BeersInt(BeersHashHelpers::hash(id) >> 48);
       if (firstWithChunk[chunk] != -1) {
         idA = firstWithChunk[chunk];
         idB = id;
@@ -419,13 +419,13 @@ void checkHashChunkCollision() {
         firstWithChunk[chunk] = id;
     }
   }
-  const HighsInt ncols = 5 + 3 * (idB + 1);
+  const BeersInt ncols = 5 + 3 * (idB + 1);
   for (int variant = 0; variant < 2; ++variant) {
     // x = column 0 is in cliques idA and idB; y = column 1 shares idB
     // (variant 0) or idA (variant 1) with it
-    auto build = [&](HighsCliqueTable& table) {
-      HighsInt fresh = 5;
-      for (HighsInt id = 0; id <= idB; ++id) {
+    auto build = [&](BeersCliqueTable& table) {
+      BeersInt fresh = 5;
+      for (BeersInt id = 0; id <= idB; ++id) {
         std::vector<CliqueVar> c;
         bool shared = id == (variant == 0 ? idB : idA);
         if (id == idA || id == idB)
@@ -441,8 +441,8 @@ void checkHashChunkCollision() {
         table.doAddClique(c.data(), c.size());
       }
     };
-    HighsCliqueTable ref(ncols);
-    HighsCliqueTable fast(ncols);
+    BeersCliqueTable ref(ncols);
+    BeersCliqueTable fast(ncols);
     build(ref);
     build(fast);
     std::vector<double> objective(ncols, 0.0);
@@ -450,7 +450,7 @@ void checkHashChunkCollision() {
     objective[1] = -1.0;
     std::vector<CliqueVar> refVars = {CliqueVar(0, 1), CliqueVar(1, 1)};
     std::vector<CliqueVar> fastVars = refVars;
-    std::vector<HighsInt> refStart, fastStart;
+    std::vector<BeersInt> refStart, fastStart;
     int64_t probeQueries = 0;
     const bool found =
         ref.haveCommonClique(probeQueries, CliqueVar(0, 1), CliqueVar(1, 1));
@@ -478,19 +478,19 @@ void checkHashChunkCollision() {
 // costs, partitioned with the given mipsolver; returns the partition count.
 // With a limit, the limit is set to `limit` seconds after the solver's clock
 // reads when the partition starts.
-HighsInt chainPartitions(HighsInt n, HighsMipSolver* mipsolver,
-                         std::vector<HighsInt>& partitionStart,
-                         HighsOptions* options = nullptr, double limit = 0.0,
+BeersInt chainPartitions(BeersInt n, BeersMipSolver* mipsolver,
+                         std::vector<BeersInt>& partitionStart,
+                         BeersOptions* options = nullptr, double limit = 0.0,
                          double* seconds = nullptr) {
-  HighsCliqueTable table(n);
-  for (HighsInt j = 0; j + 2 < n; ++j) {
+  BeersCliqueTable table(n);
+  for (BeersInt j = 0; j + 2 < n; ++j) {
     CliqueVar triple[] = {CliqueVar(j, 1), CliqueVar(j + 1, 1),
                           CliqueVar(j + 2, 1)};
     table.doAddClique(triple, 3);
   }
   std::vector<double> objective(n);
   std::vector<CliqueVar> clqVars;
-  for (HighsInt j = 0; j < n; ++j) {
+  for (BeersInt j = 0; j < n; ++j) {
     objective[j] = -double(j + 1);
     clqVars.emplace_back(j, 1);
   }
@@ -504,40 +504,40 @@ HighsInt chainPartitions(HighsInt n, HighsMipSolver* mipsolver,
   return partitionStart.size() - 1;
 }
 
-bool isTrivial(const std::vector<HighsInt>& start, HighsInt n) {
-  bool trivial = HighsInt(start.size()) == n + 1;
-  for (HighsInt i = 0; trivial && i <= n; ++i) trivial = start[i] == i;
+bool isTrivial(const std::vector<BeersInt>& start, BeersInt n) {
+  bool trivial = BeersInt(start.size()) == n + 1;
+  for (BeersInt i = 0; trivial && i <= n; ++i) trivial = start[i] == i;
   return trivial;
 }
 
 void checkTimeLimit() {
   using beers_test::check;
-  const HighsInt n = 3000;
-  HighsLp lp;
+  const BeersInt n = 3000;
+  BeersLp lp;
   lp.num_col_ = n;
   lp.col_cost_.assign(n, -1.0);
   lp.col_lower_.assign(n, 0.0);
   lp.col_upper_.assign(n, 1.0);
-  lp.integrality_.assign(n, HighsVarType::kInteger);
+  lp.integrality_.assign(n, BeersVarType::kInteger);
   lp.a_matrix_.start_.assign(n + 1, 0);
-  HighsSolution solution;
-  HighsCallback callback(nullptr);
-  std::vector<HighsInt> start;
+  BeersSolution solution;
+  BeersCallback callback(nullptr);
+  std::vector<BeersInt> start;
 
-  const HighsInt free = chainPartitions(n, nullptr, start);
+  const BeersInt free = chainPartitions(n, nullptr, start);
   std::printf("without a mipsolver: %d partitions of %d variables\n",
               int(free), int(n));
   check(free < n, "control: the chain has a nontrivial partition");
 
-  HighsOptions noLimit;
-  HighsMipSolver noLimitSolver(callback, noLimit, lp, solution);
+  BeersOptions noLimit;
+  BeersMipSolver noLimitSolver(callback, noLimit, lp, solution);
   check(chainPartitions(n, &noLimitSolver, start) == free,
         "control: without a time limit the mipsolver changes nothing");
 
-  HighsOptions expired;
+  BeersOptions expired;
   expired.time_limit = 0.0;
-  HighsMipSolver expiredSolver(callback, expired, lp, solution);
-  const HighsInt atLimit = chainPartitions(n, &expiredSolver, start);
+  BeersMipSolver expiredSolver(callback, expired, lp, solution);
+  const BeersInt atLimit = chainPartitions(n, &expiredSolver, start);
   std::printf("time limit 0: %d partitions\n", int(atLimit));
   check(isTrivial(start, n),
         "at the time limit the partition is the trivial one");
@@ -546,13 +546,13 @@ void checkTimeLimit() {
   // s on a 48-core machine, most of it building the index), a limit kLimitSeconds
   // after the start, and a control with a limit far away that finishes it
   // and must take several times kLimitSeconds.
-  const HighsInt longN = 2000000;
+  const BeersInt longN = 2000000;
   const double kLimitSeconds = 0.01;
-  HighsOptions running;
-  HighsMipSolver runningSolver(callback, running, lp, solution);
+  BeersOptions running;
+  BeersMipSolver runningSolver(callback, running, lp, solution);
   runningSolver.timer_.start();
   double seconds = 0.0;
-  const HighsInt longFree = chainPartitions(longN, &runningSolver, start,
+  const BeersInt longFree = chainPartitions(longN, &runningSolver, start,
                                             &running, 1e6, &seconds);
   std::printf("chain of %d: %d partitions in %.3f s\n", int(longN),
               int(longFree), seconds);
@@ -570,13 +570,13 @@ void checkTimeLimit() {
   // whole clique, so the index is built long before the limit.  The even
   // columns lie between the members in the sorted order, so the variables
   // must be rearranged to give back those of the input.
-  const HighsInt cliqueN = 16000;
-  auto oneClique = [&](HighsMipSolver* solver, HighsOptions* options,
+  const BeersInt cliqueN = 16000;
+  auto oneClique = [&](BeersMipSolver* solver, BeersOptions* options,
                        double limit, double& seconds) {
-    HighsCliqueTable table(cliqueN);
+    BeersCliqueTable table(cliqueN);
     std::vector<CliqueVar> clique, clqVars;
     std::vector<double> objective(cliqueN);
-    for (HighsInt j = 0; j < cliqueN; ++j) {
+    for (BeersInt j = 0; j < cliqueN; ++j) {
       if (j % 2 == 1) clique.emplace_back(j, 1);
       clqVars.emplace_back(j, 1);
       objective[j] = -double(j + 1);
@@ -589,7 +589,7 @@ void checkTimeLimit() {
         std::chrono::duration<double>(std::chrono::steady_clock::now() - t0)
             .count();
     std::vector<char> seen(cliqueN, 0);
-    bool same = HighsInt(clqVars.size()) == cliqueN;
+    bool same = BeersInt(clqVars.size()) == cliqueN;
     for (CliqueVar v : clqVars) {
       if (!same) break;
       same = v.val == 1 && !seen[v.col];
@@ -600,7 +600,7 @@ void checkTimeLimit() {
   const bool cliqueSame = oneClique(&runningSolver, &running, 1e6, seconds);
   std::printf("one clique of %d: %d partitions in %.3f s\n",
               int(cliqueN / 2), int(start.size()) - 1, seconds);
-  check(cliqueSame && HighsInt(start.size()) == cliqueN / 2 + 2 &&
+  check(cliqueSame && BeersInt(start.size()) == cliqueN / 2 + 2 &&
             seconds > 5 * kLimitSeconds,
         "control: the odd columns are one partition, slower than the limit");
   const bool cliqueStopped =
@@ -628,7 +628,7 @@ int main() {
       {1000, 1500, 2, 1.0, 0.4, 0.8},
       // almost no cliques
       {500, 20, 5, 0.5, 0.0, 1.0},
-      // more than 34k clique ids: HighsHashTree::find_common missed some
+      // more than 34k clique ids: BeersHashTree::find_common missed some
       // common ids there before the fix of upstream PR #3327 (issue #118)
       {4000, 40000, 6, 0.3, 0.1, 1.0, 3, 300},
       {6000, 70000, 5, 0.3, 0.0, 1.0, 2, 500},
@@ -640,19 +640,19 @@ int main() {
       {1000, 1500, 2, 1.0, 0.4, 0.8, 6, 0, true},
       {4000, 40000, 6, 0.3, 0.1, 1.0, 2, 300, true},
   };
-  HighsInt numCases = 0, numGreedy = 0, numValid = 0;
-  HighsInt numDistinct = 0, numOld = 0, numTies = 0, numCountOk = 0;
-  HighsInt numTiesSameAsOld = 0;
+  BeersInt numCases = 0, numGreedy = 0, numValid = 0;
+  BeersInt numDistinct = 0, numOld = 0, numTies = 0, numCountOk = 0;
+  BeersInt numTiesSameAsOld = 0;
   double maxShift = 0.0;
   int64_t totalTies = 0, totalOldTies = 0;
   std::string firstMismatch;
   for (const Case& c : cases) {
-    for (HighsUInt seed = 1; seed <= HighsUInt(c.numSeeds); ++seed) {
+    for (BeersUInt seed = 1; seed <= BeersUInt(c.numSeeds); ++seed) {
       ++numCases;
       const CaseResult r = compareCase(c, seed);
       numGreedy += r.sameAsGreedy;
       numValid += r.valid;
-      const HighsInt shift = std::abs(r.numPartitions - r.numOldPartitions);
+      const BeersInt shift = std::abs(r.numPartitions - r.numOldPartitions);
       if (c.distinct) {
         ++numDistinct;
         numOld += r.sameAsOld;

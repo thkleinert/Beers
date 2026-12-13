@@ -1,11 +1,11 @@
-// The simplex solver of a Highs object, as an abstract interface
+// The simplex solver of a Beers object, as an abstract interface
 //
-// A Highs object holds exactly one simplex solver and reaches it only
+// A Beers object holds exactly one simplex solver and reaches it only
 // through this interface. The object owns the model, basis, solution,
 // info, options and the presolve flow; the implementation owns what a
 // simplex keeps between solves (factor, its own basis representation,
 // edge weights and so on). The built-in implementation is
-// HighsSimplex. See beers/docs/simplex_interface.md.
+// BuiltinSimplex. See beers/docs/simplex_interface.md.
 // Available under the MIT License; see LICENSE.
 #ifndef LP_DATA_BEERS_SIMPLEX_SOLVER_H_
 #define LP_DATA_BEERS_SIMPLEX_SOLVER_H_
@@ -19,23 +19,23 @@
 #include <vector>
 
 #include "lp_data/HConst.h"
-#include "lp_data/HighsStatus.h"
+#include "lp_data/BeersStatus.h"
 #include "util/HVector.h"
-#include "util/HighsInt.h"
+#include "util/BeersInt.h"
 
-class Highs;
-class HighsLpSolverObject;
-class HighsLp;
-class HighsInfo;
-class HighsOptions;
-class HighsTimer;
-struct HighsBasis;
-struct HighsCallback;
-struct HighsSolution;
-struct HighsIndexCollection;
-struct HighsRayRecord;
-struct HighsSimplexStats;
-class HighsSparseMatrix;
+class Beers;
+class BeersLpSolverObject;
+class BeersLp;
+class BeersInfo;
+class BeersOptions;
+class BeersTimer;
+struct BeersBasis;
+struct BeersCallback;
+struct BeersSolution;
+struct BeersIndexCollection;
+struct BeersRayRecord;
+struct BeersSimplexStats;
+class BeersSparseMatrix;
 
 // What a simplex solve is for, as the object knows it at the call
 // site. An implementation may use it to choose its start and method;
@@ -54,7 +54,7 @@ enum class BeersSimplexSolveKind {
   kPrimalSettle,
 };
 
-// Which of the object's solve entries a caller of Highs::resolve
+// Which of the object's solve entries a caller of Beers::resolve
 // would otherwise call: run() (file actions, user scaling, then the
 // model solve) or optimizeLp() (the model solve alone, the MIP layer's
 // LP entry)
@@ -72,7 +72,7 @@ enum class BeersSimplexToggle : int8_t { kDefault = -1, kOff = 0, kOn = 1 };
 // option decides)
 enum class BeersSimplexMethod : uint8_t { kDefault = 0, kDual, kPrimal };
 
-// One vector of a solution (Highs::getSolutionVector)
+// One vector of a solution (Beers::getSolutionVector)
 enum class BeersSimplexVector : uint8_t {
   kColValue = 0,
   kColDual,
@@ -80,8 +80,8 @@ enum class BeersSimplexVector : uint8_t {
   kRowDual,
 };
 
-// What travels with one warm re-solve (Highs::resolve). The caller
-// fills what it has; Highs::resolve completes the limits to the
+// What travels with one warm re-solve (Beers::resolve). The caller
+// fills what it has; Beers::resolve completes the limits to the
 // effective ones (the tighter of the caller's value and the object's
 // current option) before it hands the request to the implementation,
 // which reads its limits from the completed request only.
@@ -99,25 +99,25 @@ struct BeersSimplexRequest {
   BeersSimplexStart start = BeersSimplexStart::kWarm;
   BeersSimplexToggle presolve = BeersSimplexToggle::kDefault;
   BeersSimplexMethod method = BeersSimplexMethod::kDefault;
-  // Wall seconds left for this solve (kHighsInf: none). Completed with
+  // Wall seconds left for this solve (kBeersInf: none). Completed with
   // what the time_limit option leaves of the object's run time.
-  double time_limit = kHighsInf;
+  double time_limit = kBeersInf;
   // Simplex iterations for this solve (kNoIterationLimit: none).
   // Completed with the simplex_iteration_limit option.
   static constexpr int64_t kNoIterationLimit =
       std::numeric_limits<int64_t>::max();
   int64_t iteration_limit = kNoIterationLimit;
-  // Objective cutoff in the model's sense (kHighsInf: none). Completed
+  // Objective cutoff in the model's sense (kBeersInf: none). Completed
   // with the objective_bound option.
-  double objective_cutoff = kHighsInf;
-  // A stop on the caller's work clock (kHighsInf: none): work_clock
+  double objective_cutoff = kBeersInf;
+  // A stop on the caller's work clock (kBeersInf: none): work_clock
   // (work_clock_data) reads that clock, in the units of work_stop, with
   // what the object's work counters book during the solve included. An
   // implementation that answers by its own path stops at the first
   // iteration that starts with work_stop reached; the skeleton and the
   // built-in ignore it (the caller's simplex interrupt callback acts
   // there). Not completed by the object.
-  double work_stop = kHighsInf;
+  double work_stop = kBeersInf;
   double (*work_clock)(const void* data) = nullptr;
   const void* work_clock_data = nullptr;
   // A flag another thread raises to stop the solve (nullptr: none); as
@@ -140,7 +140,7 @@ struct BeersSimplexRequest {
 
 // How the last solve was answered, beyond the object's model status and
 // info, for a caller that reads the implementation's own paths
-// (Highs::simplexAnswerNote). Under the built-in the path is always
+// (Beers::simplexAnswerNote). Under the built-in the path is always
 // kGeneric.
 struct BeersSimplexAnswerNote {
   enum Path : uint8_t {
@@ -165,9 +165,9 @@ struct BeersSimplexAnswerNote {
 };
 
 // An implementation's name for one of its retained states, opaque to the
-// object: the tag of a basis it handed out (Highs::getBasisTag), passed
-// back with that basis (Highs::setBasis with a tag), or kept for a later
-// start (Highs::keepSimplexStart). kind 0 names none. holder points at
+// object: the tag of a basis it handed out (Beers::getBasisTag), passed
+// back with that basis (Beers::setBasis with a tag), or kept for a later
+// start (Beers::keepSimplexStart). kind 0 names none. holder points at
 // the caller's holder slot of a kept start (nullptr for a basis tag):
 // keepSimplexStart fills it, and the state is kept at most while some copy
 // of the caller's holder exists; the implementation moves the holder in
@@ -179,11 +179,11 @@ struct BeersSimplexStartTag {
 };
 
 // What an LP object is for, set once per object by its owner
-// (Highs::setSimplexClass): which of the implementation's own paths it
+// (Beers::setSimplexClass): which of the implementation's own paths it
 // may take for hinted requests, an opaque class id its tallies book them
 // under, and the nesting level its reports carry. The default (no lanes)
 // takes none. The object keeps it across a change of the simplex solver
-// and copies it to a clone (Highs::shareSimplexDataFrom).
+// and copies it to a clone (Beers::shareSimplexDataFrom).
 enum BeersSimplexLane : uint32_t {
   kBeersSimplexLaneNone = 0,
   // retained solver states for hinted re-solves, chosen by the request's
@@ -212,12 +212,12 @@ struct BeersSimplexClass {
 // nor moved). They are the members BeersSimplexResolveState names, plus
 // the presolve work counter (cumulativePresolveWork).
 struct BeersSimplexObject {
-  Highs& highs;
-  HighsLp& lp;
-  const HighsOptions& options;
-  HighsModelStatus& model_status;
-  HighsSolution& solution;
-  HighsBasis& basis;
+  Beers& beers;
+  BeersLp& lp;
+  const BeersOptions& options;
+  BeersModelStatus& model_status;
+  BeersSolution& solution;
+  BeersBasis& basis;
   uint8_t& pending_parts;
   double& presolve_work;
 };
@@ -238,23 +238,23 @@ enum BeersSimplexPart : uint8_t {
 };
 
 // The object's state a per-solve wrapper answers into, built by
-// Highs::resolve for each call. highs is the object itself, whose
+// Beers::resolve for each call. highs is the object itself, whose
 // run() and optimizeLp() are its full solve skeleton; the references
 // are its members of the same names.
 struct BeersSimplexResolveState {
-  Highs& highs;
-  HighsLp& lp;
-  const HighsOptions& options;
-  HighsTimer& timer;
-  HighsCallback& callback;
-  HighsModelStatus& model_status;
-  HighsInfo& info;
-  HighsSolution& solution;
-  HighsBasis& basis;
+  Beers& beers;
+  BeersLp& lp;
+  const BeersOptions& options;
+  BeersTimer& timer;
+  BeersCallback& callback;
+  BeersModelStatus& model_status;
+  BeersInfo& info;
+  BeersSolution& solution;
+  BeersBasis& basis;
   // BeersSimplexPart bits of the parts the implementation holds back
   uint8_t& pending_parts;
   // The object's decision whether this call may be answered without
-  // the skeleton (Highs::resolve, directSimplexPathAdmissible). Neither
+  // the skeleton (Beers::resolve, directSimplexPathAdmissible). Neither
   // decision is made for a request whose hints the implementation takes
   // (both read false): its own paths answer it, and where they leave it
   // the implementation asks directSimplexPathAdmissible itself.
@@ -303,14 +303,14 @@ class BeersSimplexSolver {
   virtual ~BeersSimplexSolver() = default;
 
   // Solve solver_object.lp_. On return the object's model_status_,
-  // basis_, solution_ and highs_info_ are set as the built-in simplex
+  // basis_, solution_ and beers_info_ are set as the built-in simplex
   // sets them.
   //
   // Built-in-shaped for now: solve and formBasisAndFactor take
-  // the HighsLpSolverObject, which still carries the built-in's
+  // the BeersLpSolverObject, which still carries the built-in's
   // instance (ekk_instance_, read by solveLpSimplex). That field is to
   // be removed when the second implementation arrives.
-  virtual HighsStatus solve(HighsLpSolverObject& solver_object,
+  virtual BeersStatus solve(BeersLpSolverObject& solver_object,
                             BeersSimplexSolveKind kind) = 0;
 
   // Whether this implementation can ever answer a warm re-solve
@@ -320,7 +320,7 @@ class BeersSimplexSolver {
   virtual bool mayAnswerDirectly() const = 0;
 
   // Warm re-solve of the object's incumbent LP (state.lp, as edited
-  // since the last solve), reached through Highs::resolve: the
+  // since the last solve), reached through Beers::resolve: the
   // implementation's whole per-solve wrapper. The built-in runs the
   // object's skeleton for request.entry (state.highs.run() or
   // optimizeLp()), so its results, info, logs and clocks are those of
@@ -328,7 +328,7 @@ class BeersSimplexSolver {
   // must when state.direct_path_admissible is false.
   //
   // Direct path. When the object found it admissible (the conditions
-  // are listed at Highs::directSimplexPathAdmissible), the skeleton
+  // are listed at Beers::directSimplexPathAdmissible), the skeleton
   // would do nothing but solve the incumbent LP from its useful basis
   // by simplex and check the answer, so an implementation may answer
   // itself; the object sets up no task scheduler and no profiling for
@@ -375,14 +375,14 @@ class BeersSimplexSolver {
   //    with kInterrupt.
   // The object does the rest of the skeleton's duties on a direct
   // answer, after the call: run data invalidated (valid after the kRun
-  // entry), called_return_from_optimize_model set, and returnFromHighs
+  // entry), called_return_from_optimize_model set, and returnFromBeers
   // (sizes, consistency and retained-data checks, run clock stopped).
   // Everything else stays the object's, for every implementation: the
   // options, the model and its edits (with the hooks and the
   // invalidations of model status, info and solution they cause),
   // presolve data, and the materialisation rules
   // below.
-  virtual HighsStatus resolve(BeersSimplexResolveState& state,
+  virtual BeersStatus resolve(BeersSimplexResolveState& state,
                               const BeersSimplexRequest& request) = 0;
 
   // Lazy export. Only a direct answer may leave parts pending; the
@@ -446,8 +446,8 @@ class BeersSimplexSolver {
   // drops a pending basis once it has replaced it. setSolution,
   // readSolution, postsolve and the other entries that merge into or
   // read what they then replace export everything first.
-  virtual void exportParts(uint8_t parts, HighsSolution& solution,
-                           HighsBasis& basis) = 0;
+  virtual void exportParts(uint8_t parts, BeersSolution& solution,
+                           BeersBasis& basis) = 0;
 
   // Discard all retained data (the next LP may have other dimensions)
   virtual void clear() = 0;
@@ -475,42 +475,42 @@ class BeersSimplexSolver {
   // keep a pointer. Added data is the tail of lp; the new matrix entries
   // are also passed on their own (column-wise for columns, row-wise for
   // rows), scaled by lp.scale_ when lp.scale_.has_scaling.
-  virtual void onAddCols(const HighsLp& lp, const HighsBasis& basis,
-                         const HighsSparseMatrix& new_cols) = 0;
-  virtual void onAddRows(const HighsLp& lp, const HighsBasis& basis,
-                         const HighsSparseMatrix& new_rows) = 0;
-  virtual void onDeleteCols(const HighsLp& lp,
-                            const HighsIndexCollection& deleted) = 0;
-  virtual void onDeleteRows(const HighsLp& lp,
-                            const HighsIndexCollection& deleted) = 0;
+  virtual void onAddCols(const BeersLp& lp, const BeersBasis& basis,
+                         const BeersSparseMatrix& new_cols) = 0;
+  virtual void onAddRows(const BeersLp& lp, const BeersBasis& basis,
+                         const BeersSparseMatrix& new_rows) = 0;
+  virtual void onDeleteCols(const BeersLp& lp,
+                            const BeersIndexCollection& deleted) = 0;
+  virtual void onDeleteRows(const BeersLp& lp,
+                            const BeersIndexCollection& deleted) = 0;
   // Cost and bound changes. order: when the edit came as a set, that set
   // in the caller's order (changed holds it sorted), else nullptr.
-  virtual void onChangeCosts(const HighsLp& lp,
-                             const HighsIndexCollection& changed,
-                             const HighsInt* order) = 0;
+  virtual void onChangeCosts(const BeersLp& lp,
+                             const BeersIndexCollection& changed,
+                             const BeersInt* order) = 0;
   // Bound changes. When the object's basis is valid, its nonbasic
   // entries in changed already have their status for the new bounds;
   // otherwise basis is passed unchanged. While the basis is pending the
   // object leaves it to the implementation (it is that one's to answer
   // for the new bounds) and basis is the object's previous copy.
-  virtual void onChangeColBounds(const HighsLp& lp, const HighsBasis& basis,
-                                 const HighsIndexCollection& changed,
-                                 const HighsInt* order) = 0;
-  virtual void onChangeRowBounds(const HighsLp& lp, const HighsBasis& basis,
-                                 const HighsIndexCollection& changed,
-                                 const HighsInt* order) = 0;
+  virtual void onChangeColBounds(const BeersLp& lp, const BeersBasis& basis,
+                                 const BeersIndexCollection& changed,
+                                 const BeersInt* order) = 0;
+  virtual void onChangeRowBounds(const BeersLp& lp, const BeersBasis& basis,
+                                 const BeersIndexCollection& changed,
+                                 const BeersInt* order) = 0;
   // value is the coefficient as stored in lp (unscaled, unlike the add
   // hooks' entries; 0 when it was dropped as small). No basis is
   // passed: when col is basic the object has already marked its basis
   // alien (basis_.alien, basis_.was_alien), since the basis matrix
   // changed.
-  virtual void onChangeCoefficient(const HighsLp& lp, HighsInt row,
-                                   HighsInt col, double value) = 0;
+  virtual void onChangeCoefficient(const BeersLp& lp, BeersInt row,
+                                   BeersInt col, double value) = 0;
   // A column or row multiplied by scale_value (nonzero; a negative
   // value swaps the bounds and the basis status at a bound)
-  virtual void onScaleCol(const HighsLp& lp, HighsInt col,
+  virtual void onScaleCol(const BeersLp& lp, BeersInt col,
                           double scale_value) = 0;
-  virtual void onScaleRow(const HighsLp& lp, HighsInt row,
+  virtual void onScaleRow(const BeersLp& lp, BeersInt row,
                           double scale_value) = 0;
   // The object's basis was replaced (set, read or invalidated)
   virtual void onNewBasis() = 0;
@@ -529,10 +529,10 @@ class BeersSimplexSolver {
   // ascending order, have new bounds. A bound repair, not a new LP: an
   // implementation that follows bound edits may treat it as such. The
   // default is the rewrite notice (the built-in does nothing on either).
-  virtual void onBoundsRepaired(const HighsLp& /*lp*/,
-                                const HighsBasis& /*basis*/,
-                                const std::vector<HighsInt>& /*cols*/,
-                                const std::vector<HighsInt>& /*rows*/) {
+  virtual void onBoundsRepaired(const BeersLp& /*lp*/,
+                                const BeersBasis& /*basis*/,
+                                const std::vector<BeersInt>& /*cols*/,
+                                const std::vector<BeersInt>& /*rows*/) {
     onLpRewritten();
   }
 
@@ -547,26 +547,26 @@ class BeersSimplexSolver {
   // basicIndex() returns, like that of dualEdgeWeights(), stays valid
   // until the next solve, factor, edit or clear. The solves use the
   // factor of the last solve or install, for the LP lp.
-  virtual HighsStatus formBasisAndFactor(HighsLpSolverObject& solver_object,
+  virtual BeersStatus formBasisAndFactor(BeersLpSolverObject& solver_object,
                                          bool only_from_known_basis) = 0;
   virtual bool hasInvert() const = 0;
-  virtual const HighsInt* basicIndex() const = 0;
+  virtual const BeersInt* basicIndex() const = 0;
   // Whether variable var (column, or num_col + row for a logical) is
   // nonbasic in the factored basis
-  virtual bool isNonbasic(HighsInt var) const = 0;
+  virtual bool isNonbasic(BeersInt var) const = 0;
   // vector := B^-1 vector, or B^-T vector when transpose
-  virtual void basisSolve(const HighsLp& lp, HVector& vector,
+  virtual void basisSolve(const BeersLp& lp, HVector& vector,
                           bool transpose) = 0;
   // row_ep := value times row `row` of B^-1 (a BTRAN of value * e_row)
-  virtual void basisInverseRow(const HighsLp& lp, HighsInt row, double value,
+  virtual void basisInverseRow(const BeersLp& lp, BeersInt row, double value,
                                HVector& row_ep) = 0;
   // row_ep := the dual ray of the record (dualRayRecord), sparse; only
   // called when the record holds a ray. The built-in computes it as
   // basisInverseRow(lp, index, sign, row_ep); an implementation whose ray
   // is not a row of B^-1 answers its own ray.
-  virtual void dualRaySparse(const HighsLp& lp, HVector& row_ep) = 0;
+  virtual void dualRaySparse(const BeersLp& lp, HVector& row_ep) = 0;
   // An estimate of the condition of B (exact: computed with B^-1)
-  virtual double basisCondition(const HighsLp& lp, bool exact,
+  virtual double basisCondition(const BeersLp& lp, bool exact,
                                 bool report) const = 0;
 
   // Ray records of the last solve: index (kNoRayIndex: none), sign and,
@@ -574,9 +574,9 @@ class BeersSimplexSolver {
   // mutable references the object writes into (the computed values;
   // around the cost change of its dual ray re-solve it saves and
   // restores the primal ray record, because the built-in clears its ray
-  // records on new costs). HighsRayRecord is the built-in's structure.
-  virtual HighsRayRecord& dualRayRecord() = 0;
-  virtual HighsRayRecord& primalRayRecord() = 0;
+  // records on new costs). BeersRayRecord is the built-in's structure.
+  virtual BeersRayRecord& dualRayRecord() = 0;
+  virtual BeersRayRecord& primalRayRecord() = 0;
   virtual void clearRayRecords() = 0;
 
   // The saved iterate (basis, factor and edge weights) of the
@@ -587,23 +587,23 @@ class BeersSimplexSolver {
   // when there is none.
   virtual bool hasIterateToGet() const = 0;
   virtual void putIterate() = 0;
-  virtual HighsStatus getIterate(HighsLp& lp, HighsBasis& basis) = 0;
+  virtual BeersStatus getIterate(BeersLp& lp, BeersBasis& basis) = 0;
   // Warm data of the last solve: dual edge weights in the order of the
   // basic variables (nullptr when there are none)
   virtual const double* dualEdgeWeights() const = 0;
 
   // Work clocks (cumulative over the object's life) and statistics
-  // (HighsSimplexStats is the built-in's structure)
+  // (BeersSimplexStats is the built-in's structure)
   virtual double cumulativeSyntheticTick() const = 0;
   virtual double cumulativeBuildSyntheticTick() const = 0;
   virtual double cumulativeScanWork() const = 0;
-  virtual const HighsSimplexStats& stats() const = 0;
+  virtual const BeersSimplexStats& stats() const = 0;
   virtual void reportStats(FILE* file) const = 0;
 
   // Consistency checks of the retained data against the object's LP
-  virtual bool retainedDataOk(const HighsLp& lp) const = 0;
+  virtual bool retainedDataOk(const BeersLp& lp) const = 0;
   // false when a retained factor has another number of rows
-  virtual bool factorRowCompatible(HighsInt num_row) const = 0;
+  virtual bool factorRowCompatible(BeersInt num_row) const = 0;
 
   // ---- Retained states and the implementation's own paths ----
   // The members below default to "none": the built-in keeps no state
@@ -621,7 +621,7 @@ class BeersSimplexSolver {
   // edit leaves it). Under those writes the object's members always
   // describe the current answer, as a getter reads it.
   virtual void bind(const BeersSimplexObject& /*object*/) {}
-  // The LP object's class (Highs::setSimplexClass): handed at set time
+  // The LP object's class (Beers::setSimplexClass): handed at set time
   // and after bind
   virtual void setClass(const BeersSimplexClass& /*cls*/) {}
   // Whether a request with these hints is one the class takes
@@ -650,15 +650,15 @@ class BeersSimplexSolver {
   virtual bool basisTag(BeersSimplexStartTag& /*tag*/, bool& /*held*/) {
     return false;
   }
-  // A basis set from outside with its tag (Highs::setBasis with a tag),
+  // A basis set from outside with its tag (Beers::setBasis with a tag),
   // offered before the object checks and installs it (an implementation
   // with retained states may take it, or hand its state over first);
   // endBasisOffer once that setBasis is done, accepted or refused.
   virtual void beginBasisOffer(const BeersSimplexStartTag& /*tag*/,
-                               const HighsBasis& /*basis*/) {}
+                               const BeersBasis& /*basis*/) {}
   virtual void endBasisOffer() {}
   // The implementation's own basis form, for callers that keep their bases
-  // in it (Highs::getSimplexOwnBasis, setSimplexOwnBasis): the id of the
+  // in it (Beers::getSimplexOwnBasis, setSimplexOwnBasis): the id of the
   // form (kBeersSimplexOwnBasisNone: none, every call below declines). The
   // object never reads a basis in that form, and passes one only to an
   // implementation whose form id is the one the caller names.
@@ -675,24 +675,24 @@ class BeersSimplexSolver {
   // The status of variable var (column, or num_col + row for a logical)
   // as the export of the pending basis would write it, read from the
   // retained state without the export; false: the object exports.
-  virtual bool ownBasisStatus(HighsInt /*var*/,
-                              HighsBasisStatus& /*status*/) const {
+  virtual bool ownBasisStatus(BeersInt /*var*/,
+                              BeersBasisStatus& /*status*/) const {
     return false;
   }
   // Whether that status is kBasic, read as ownBasisStatus reads it but
   // without what only a nonbasic status needs (the side of a fixed
   // variable); false: the object exports.
-  virtual bool ownBasisBasic(HighsInt /*var*/, bool& /*basic*/) const {
+  virtual bool ownBasisBasic(BeersInt /*var*/, bool& /*basic*/) const {
     return false;
   }
   // beginBasisOffer for a basis in the own form, which carries its tag:
   // true when a retained state took it and it is exact, with consistent
   // what the object's consistency check (isBasisConsistent) says of it, so
   // the object installs it without copying its statuses; false: converted
-  // holds it as a HighsBasis (as the caller would have passed it), which the
+  // holds it as a BeersBasis (as the caller would have passed it), which the
   // object installs. endBasisOffer follows either way.
   virtual bool beginOwnBasisOffer(const void* /*basis*/,
-                                  HighsBasis& /*converted*/,
+                                  BeersBasis& /*converted*/,
                                   bool& /*consistent*/) {
     return false;
   }
@@ -708,8 +708,8 @@ class BeersSimplexSolver {
   // answered the last request with these hints is kept for getIterate
   // (kOk); kWarning: none held, nothing saved. retainedIterateSaved: a
   // retained state is saved (by this call or by putIterate).
-  virtual HighsStatus putRetainedIterate(uint32_t /*hints*/) {
-    return HighsStatus::kWarning;
+  virtual BeersStatus putRetainedIterate(uint32_t /*hints*/) {
+    return BeersStatus::kWarning;
   }
   virtual bool retainedIterateSaved() const { return false; }
   // The duals of the current answer are computed when first read
@@ -735,20 +735,20 @@ class BeersSimplexSolver {
   // the object computes them from basisSolve as for the built-in.
   // row_vector / col_vector are dense; an index list (num_nz, indices
   // non-null) names the nonzeros.
-  virtual bool basisInverseRowDense(const HighsLp& /*lp*/, HighsInt /*row*/,
+  virtual bool basisInverseRowDense(const BeersLp& /*lp*/, BeersInt /*row*/,
                                     double* /*row_vector*/,
-                                    HighsStatus& /*status*/) {
+                                    BeersStatus& /*status*/) {
     return false;
   }
-  virtual bool reducedRow(const HighsLp& /*lp*/, HighsInt /*row*/,
+  virtual bool reducedRow(const BeersLp& /*lp*/, BeersInt /*row*/,
                           const double* /*basis_inverse_row*/,
-                          double* /*row_vector*/, HighsInt* /*num_nz*/,
-                          HighsInt* /*indices*/, HighsStatus& /*status*/) {
+                          double* /*row_vector*/, BeersInt* /*num_nz*/,
+                          BeersInt* /*indices*/, BeersStatus& /*status*/) {
     return false;
   }
-  virtual bool reducedColumn(const HighsLp& /*lp*/, HighsInt /*col*/,
-                             double* /*col_vector*/, HighsInt* /*num_nz*/,
-                             HighsInt* /*indices*/, HighsStatus& /*status*/) {
+  virtual bool reducedColumn(const BeersLp& /*lp*/, BeersInt /*col*/,
+                             double* /*col_vector*/, BeersInt* /*num_nz*/,
+                             BeersInt* /*indices*/, BeersStatus& /*status*/) {
     return false;
   }
 
@@ -758,9 +758,9 @@ class BeersSimplexSolver {
 // Beers LP layer registers when the library is loaded
 // (beers/lp_iface/BeersObjectLp.cpp), so that the solver object names no
 // engine header: it depends on this hook only, and the engine layer on the
-// interface. A Highs object builds its simplex solver from its
-// bilevel_simplex_solver option (Highs::selectSimplexSolver): the built-in
-// HighsSimplex for "highs", the registered factory for "beers-lp". Without
+// interface. A Beers object builds its simplex solver from its
+// bilevel_simplex_solver option (Beers::selectSimplexSolver): the built-in
+// BuiltinSimplex for "highs", the registered factory for "beers-lp". Without
 // a registered factory "beers-lp" builds no simplex at all: every solve
 // fails with an error (never a silent built-in solve), and an object built
 // before the registration takes the engine at its next solve.

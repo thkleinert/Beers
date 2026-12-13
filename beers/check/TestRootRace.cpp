@@ -6,7 +6,7 @@
 /// @file TestRootRace.cpp
 /// @brief The root LP race on an LP object of its own, as the
 ///        strong-duality block's first root LP uses it
-///        (HighsLpRelaxation::raceLp, sdBlockLpRaceAnswer), with a grace of
+///        (BeersLpRelaxation::raceLp, sdBlockLpRaceAnswer), with a grace of
 ///        zero so that the lanes start whatever the machine's speed.
 ///
 ///  lane     the dual waits for the race to be decided and then reports an
@@ -40,9 +40,9 @@
 #include <thread>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/mip/SdRootAggregate.h"
-#include "mip/HighsLpRelaxation.h"
+#include "mip/BeersLpRelaxation.h"
 
 using namespace beers::mip;
 
@@ -57,39 +57,39 @@ void check(bool ok, const std::string& what) {
 
 // A feasible, bounded LP with enough rows that the dual simplex takes a few
 // dozen pivots: min c'x, A x <= b, 0 <= x <= 10, c < 0.
-HighsLp makeLp() {
+BeersLp makeLp() {
   std::mt19937 rng(7);
   std::uniform_real_distribution<double> u(0.0, 1.0);
-  const HighsInt n = 80, m = 60;
-  HighsLp lp;
+  const BeersInt n = 80, m = 60;
+  BeersLp lp;
   lp.num_col_ = n;
   lp.num_row_ = m;
   lp.col_cost_.resize(n);
   lp.col_lower_.assign(n, 0.0);
   lp.col_upper_.assign(n, 10.0);
-  for (HighsInt j = 0; j < n; ++j) lp.col_cost_[j] = -1.0 - u(rng);
-  lp.row_lower_.assign(m, -kHighsInf);
+  for (BeersInt j = 0; j < n; ++j) lp.col_cost_[j] = -1.0 - u(rng);
+  lp.row_lower_.assign(m, -kBeersInf);
   lp.row_upper_.resize(m);
-  for (HighsInt i = 0; i < m; ++i) lp.row_upper_[i] = 20.0 + 10.0 * u(rng);
+  for (BeersInt i = 0; i < m; ++i) lp.row_upper_[i] = 20.0 + 10.0 * u(rng);
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.num_col_ = n;
   lp.a_matrix_.num_row_ = m;
   lp.a_matrix_.start_.assign(1, 0);
   lp.a_matrix_.index_.clear();
   lp.a_matrix_.value_.clear();
-  for (HighsInt j = 0; j < n; ++j) {
-    for (HighsInt i = 0; i < m; ++i)
+  for (BeersInt j = 0; j < n; ++j) {
+    for (BeersInt i = 0; i < m; ++i)
       if (u(rng) < 0.3) {
         lp.a_matrix_.index_.push_back(i);
         lp.a_matrix_.value_.push_back(0.1 + u(rng));
       }
-    lp.a_matrix_.start_.push_back((HighsInt)lp.a_matrix_.index_.size());
+    lp.a_matrix_.start_.push_back((BeersInt)lp.a_matrix_.index_.size());
   }
   return lp;
 }
 
-double referenceObjective(const HighsLp& lp) {
-  Highs h;
+double referenceObjective(const BeersLp& lp) {
+  Beers h;
   h.setOptionValue("output_flag", false);
   h.passModel(lp);
   h.run();
@@ -109,13 +109,13 @@ bool waitForDecision(const std::atomic<bool>* stop) {
 
 void runCase(bool late) {
   const std::string tag = late ? "late" : "lane";
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = std::getenv("BEERS_VERBOSE") != nullptr;
   options.log_to_console = options.output_flag;
   options.threads = 2;
-  HighsTimer timer;
+  BeersTimer timer;
   timer.start();
-  const HighsLp lp = makeLp();
+  const BeersLp lp = makeLp();
   const double ref = referenceObjective(lp);
 
   BeersObjectLp first;
@@ -130,9 +130,9 @@ void runCase(bool late) {
   request.hints = kLpHintColdStart;
 
   bool decided = false;
-  const HighsLpRelaxation::RaceOutcome race = HighsLpRelaxation::raceLp(
+  const BeersLpRelaxation::RaceOutcome race = BeersLpRelaxation::raceLp(
       options, timer, kLpHintBilevelRoot | kLpHintMipTree,
-      first.highs().getLp(), settings, kHighsInf,
+      first.beers().getLp(), settings, kBeersInf,
       [&](const std::atomic<bool>* stop) {
         decided = waitForDecision(stop);
         LpSolveResult result;
@@ -155,10 +155,10 @@ void runCase(bool late) {
                              race.lane_name + ")");
 
   bool errored = false;
-  HighsLogOptions log_options;
+  BeersLogOptions log_options;
   bool installed = false;
   const LpSolveResult answer = sdBlockLpRaceAnswer(
-      first, race, "test", kHighsInf, log_options, /*verbose=*/false,
+      first, race, "test", kBeersInf, log_options, /*verbose=*/false,
       /*clean_resolve_only=*/false, errored, installed);
   check(installed == !late,
         tag + (late ? ": no lane basis installed" : ": the lane basis is installed"));
@@ -167,7 +167,7 @@ void runCase(bool late) {
   check(std::fabs(answer.objective - ref) <= 1e-7 * std::max(1.0, std::fabs(ref)),
         tag + ": the reference objective (" + std::to_string(answer.objective) +
             " vs " + std::to_string(ref) + ")");
-  check(first.highs().basisValid(), tag + ": the caller's basis is valid");
+  check(first.beers().basisValid(), tag + ": the caller's basis is valid");
   check(answer.work >= race.dual_result.work,
         tag + ": the credited work is not below the dual's work (" +
             std::to_string(answer.work) + " >= " +
@@ -190,38 +190,38 @@ void runCase(bool late) {
 // columns, then the block: lin_sd  base'w + z_1 + z_2 >= 3  and two facets
 // per link  z_p + G'w <= up.
 struct EfData {
-  HighsInt n = 4, nl = 2, nrow_base = 1;
+  BeersInt n = 4, nl = 2, nrow_base = 1;
   std::vector<double> lower = {0.0, -1.0, 0.0, 0.0};
   std::vector<double> upper = {4.0, 2.0, 3.0, 5.0};
-  std::vector<std::vector<HighsInt>> idx = {
+  std::vector<std::vector<BeersInt>> idx = {
       {0, 1, 3, 4, 5}, {4, 1, 2}, {4, 1, 2}, {5, 0, 3}, {5, 0, 3}};
   std::vector<std::vector<double>> val = {{2.0, -1.0, 1.0, 1.0, 1.0},
                                           {1.0, -1.5, 2.0},
                                           {1.0, 1.0, -1.0},
                                           {1.0, 1.0, -0.5},
                                           {1.0, -1.0, 1.0}};
-  std::vector<double> lo = {3.0, -kHighsInf, -kHighsInf, -kHighsInf,
-                            -kHighsInf};
-  std::vector<double> up = {kHighsInf, 4.0, 2.0, -1.0, 1.0};
+  std::vector<double> lo = {3.0, -kBeersInf, -kBeersInf, -kBeersInf,
+                            -kBeersInf};
+  std::vector<double> up = {kBeersInf, 4.0, 2.0, -1.0, 1.0};
   std::vector<double> cost = {1.0, -1.0, -1.0, 1.0};
 };
 
-HighsLp makeEf(const EfData& e) {
-  HighsLp lp;
-  const HighsInt nc = e.n + e.nl;
+BeersLp makeEf(const EfData& e) {
+  BeersLp lp;
+  const BeersInt nc = e.n + e.nl;
   lp.num_col_ = nc;
   lp.col_cost_.assign(nc, 0.0);
-  lp.col_lower_.assign(nc, -kHighsInf);
-  lp.col_upper_.assign(nc, kHighsInf);
-  for (HighsInt j = 0; j < e.n; ++j) {
+  lp.col_lower_.assign(nc, -kBeersInf);
+  lp.col_upper_.assign(nc, kBeersInf);
+  for (BeersInt j = 0; j < e.n; ++j) {
     lp.col_cost_[j] = e.cost[j];
     lp.col_lower_[j] = e.lower[j];
     lp.col_upper_[j] = e.upper[j];
   }
   // rows: the base row  w0 + w1 + w2 + w3 <= 8, then the block
-  std::vector<std::vector<HighsInt>> ri = {{0, 1, 2, 3}};
+  std::vector<std::vector<BeersInt>> ri = {{0, 1, 2, 3}};
   std::vector<std::vector<double>> rv = {{1.0, 1.0, 1.0, 1.0}};
-  lp.row_lower_ = {-kHighsInf};
+  lp.row_lower_ = {-kBeersInf};
   lp.row_upper_ = {8.0};
   for (size_t r = 0; r < e.idx.size(); ++r) {
     ri.push_back(e.idx[r]);
@@ -229,7 +229,7 @@ HighsLp makeEf(const EfData& e) {
     lp.row_lower_.push_back(e.lo[r]);
     lp.row_upper_.push_back(e.up[r]);
   }
-  lp.num_row_ = (HighsInt)ri.size();
+  lp.num_row_ = (BeersInt)ri.size();
   lp.a_matrix_.format_ = MatrixFormat::kRowwise;
   lp.a_matrix_.num_col_ = nc;
   lp.a_matrix_.num_row_ = lp.num_row_;
@@ -241,36 +241,36 @@ HighsLp makeEf(const EfData& e) {
                                ri[r].end());
     lp.a_matrix_.value_.insert(lp.a_matrix_.value_.end(), rv[r].begin(),
                                rv[r].end());
-    lp.a_matrix_.start_.push_back((HighsInt)lp.a_matrix_.index_.size());
+    lp.a_matrix_.start_.push_back((BeersInt)lp.a_matrix_.index_.size());
   }
   lp.a_matrix_.ensureColwise();
   return lp;
 }
 
 // min cost'w over the box, the base row and one aggregated row.
-double boundWithRow(const EfData& e, const std::vector<HighsInt>& inds,
+double boundWithRow(const EfData& e, const std::vector<BeersInt>& inds,
                     const std::vector<double>& vals, double rhs, bool& ok) {
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", false);
-  for (HighsInt j = 0; j < e.n; ++j)
+  for (BeersInt j = 0; j < e.n; ++j)
     h.addCol(e.cost[j], e.lower[j], e.upper[j], 0, nullptr, nullptr);
-  const std::vector<HighsInt> bi = {0, 1, 2, 3};
+  const std::vector<BeersInt> bi = {0, 1, 2, 3};
   const std::vector<double> bv = {1.0, 1.0, 1.0, 1.0};
-  h.addRow(-kHighsInf, 8.0, 4, bi.data(), bv.data());
-  h.addRow(rhs, kHighsInf, (HighsInt)inds.size(), inds.data(), vals.data());
+  h.addRow(-kBeersInf, 8.0, 4, bi.data(), bv.data());
+  h.addRow(rhs, kBeersInf, (BeersInt)inds.size(), inds.data(), vals.data());
   h.run();
-  ok = h.getModelStatus() == HighsModelStatus::kOptimal;
+  ok = h.getModelStatus() == BeersModelStatus::kOptimal;
   return h.getInfo().objective_function_value;
 }
 
 bool rowFrom(const EfData& e, const std::vector<double>& duals,
-             std::vector<HighsInt>& inds, std::vector<double>& vals,
+             std::vector<BeersInt>& inds, std::vector<double>& vals,
              double& rhs) {
-  HighsLogOptions log_options;
+  BeersLogOptions log_options;
   // The block's cap: the MIP feasibility tolerance (its default here).
   return sdAggregateExtendedFormulationRow(
       log_options, e.idx, e.val, e.lo, e.up, e.n, e.nl, e.nrow_base, duals,
-      e.lower, e.upper, HighsOptions().mip_feasibility_tolerance, inds, vals,
+      e.lower, e.upper, BeersOptions().mip_feasibility_tolerance, inds, vals,
       rhs);
 }
 
@@ -284,14 +284,14 @@ bool rowFrom(const EfData& e, const std::vector<double>& duals,
 // basis is installed.
 void runEfCase(bool late) {
   const std::string tag = late ? "EF late" : "EF";
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = std::getenv("BEERS_VERBOSE") != nullptr;
   options.log_to_console = options.output_flag;
   options.threads = 2;
-  HighsTimer timer;
+  BeersTimer timer;
   timer.start();
   const EfData e;
-  const HighsLp lp = makeEf(e);
+  const BeersLp lp = makeEf(e);
   LpSettings settings;
   settings.output = LpToggle::kOff;
   settings.presolve = LpToggle::kOn;
@@ -305,7 +305,7 @@ void runEfCase(bool late) {
             cold.solve(LpSolveRequest(), cold_result) == LpReturn::kOk &&
             cold_result.status == LpStatus::kOptimal,
         tag + ": the cold solve is optimal");
-  std::vector<HighsInt> cold_inds;
+  std::vector<BeersInt> cold_inds;
   std::vector<double> cold_vals;
   double cold_rhs = 0.0;
   const bool cold_row =
@@ -318,9 +318,9 @@ void runEfCase(bool late) {
             ef.loadLp(lp) == LpReturn::kOk,
         tag + ": the EF is loaded");
   bool decided = false;
-  const HighsLpRelaxation::RaceOutcome race = HighsLpRelaxation::raceLp(
-      options, timer, kLpHintBilevelRoot | kLpHintMipTree, ef.highs().getLp(),
-      settings, kHighsInf,
+  const BeersLpRelaxation::RaceOutcome race = BeersLpRelaxation::raceLp(
+      options, timer, kLpHintBilevelRoot | kLpHintMipTree, ef.beers().getLp(),
+      settings, kBeersInf,
       [&](const std::atomic<bool>* stop) {
         decided = waitForDecision(stop);
         LpSolveResult result;
@@ -338,10 +338,10 @@ void runEfCase(bool late) {
   check(decided && race.winner > 0,
         tag + ": a lane won (" + race.lane_name + ")");
   bool errored = false;
-  HighsLogOptions log_options;
+  BeersLogOptions log_options;
   bool installed = false;
   const LpSolveResult answer = sdBlockLpRaceAnswer(
-      ef, race, "EF", kHighsInf, log_options, /*verbose=*/false,
+      ef, race, "EF", kBeersInf, log_options, /*verbose=*/false,
       /*clean_resolve_only=*/true, errored, installed);
   check(installed == !late, tag + (late ? ": the dual's answer stands"
                                         : ": the lane basis is installed"));
@@ -355,11 +355,11 @@ void runEfCase(bool late) {
   check(!errored && answer.status == LpStatus::kOptimal &&
             std::fabs(answer.objective - cold_result.objective) <= 1e-9,
         tag + ": the EF is optimal at the cold objective after the race");
-  check(ef.highs().basisValid(), tag + ": the EF's basis is valid");
+  check(ef.beers().basisValid(), tag + ": the EF's basis is valid");
   check(answer.work >= race.dual_result.work &&
             (late || answer.work >= 4321.0),
         tag + ": the credited work is not below the dual's work");
-  std::vector<HighsInt> inds;
+  std::vector<BeersInt> inds;
   std::vector<double> vals;
   double rhs = 0.0;
   const bool lane_row = rowFrom(e, ef.rowDuals(), inds, vals, rhs);

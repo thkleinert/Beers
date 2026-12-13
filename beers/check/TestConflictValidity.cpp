@@ -19,9 +19,9 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "TestUtil.hpp"
-#include "mip/HighsConflictPool.h"
+#include "mip/BeersConflictPool.h"
 
 namespace {
 const double kTol = 1e-6;
@@ -29,79 +29,79 @@ const double kTol = 1e-6;
 void checkIssue3433() {
   const struct {
     const char* simplex;
-    HighsInt seed;
+    BeersInt seed;
   } cells[] = {{"highs", 15}, {"highs", 19},    {"highs", 21},
                {"beers-lp", 23}, {"beers-lp", 24}, {"beers-lp", 35}};
-  Highs highs;
-  highs.setOptionValue("output_flag", false);
-  if (highs.readModel(BEERS_ISSUE3433_MPS) != HighsStatus::kOk) {
+  Beers beers;
+  beers.setOptionValue("output_flag", false);
+  if (beers.readModel(BEERS_ISSUE3433_MPS) != BeersStatus::kOk) {
     beers_test::check(false, "read issue-3433.mps");
     return;
   }
   for (const auto& cell : cells) {
-    highs.setOptionValue("output_flag", false);
-    highs.setOptionValue("random_seed", cell.seed);
-    highs.setOptionValue("parallel", kHighsOffString);
-    highs.setOptionValue("mip_rel_gap", 0.0);
-    highs.setOptionValue("bilevel_simplex_solver", std::string(cell.simplex));
-    highs.clearSolver();
-    highs.run();
-    const double obj = highs.getInfo().objective_function_value;
+    beers.setOptionValue("output_flag", false);
+    beers.setOptionValue("random_seed", cell.seed);
+    beers.setOptionValue("parallel", kBeersOffString);
+    beers.setOptionValue("mip_rel_gap", 0.0);
+    beers.setOptionValue("bilevel_simplex_solver", std::string(cell.simplex));
+    beers.clearSolver();
+    beers.run();
+    const double obj = beers.getInfo().objective_function_value;
     std::printf("issue-3433 %s seed %d: %s, objective %g\n", cell.simplex,
                 int(cell.seed),
-                highs.modelStatusToString(highs.getModelStatus()).c_str(),
+                beers.modelStatusToString(beers.getModelStatus()).c_str(),
                 obj);
-    beers_test::check(highs.getModelStatus() == HighsModelStatus::kOptimal &&
+    beers_test::check(beers.getModelStatus() == BeersModelStatus::kOptimal &&
                           beers_test::near(obj, 19.0, kTol),
                       std::string("issue-3433 reaches 19 with ") +
                           cell.simplex + " seed " + std::to_string(cell.seed));
   }
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 // max x0 + x1  s.t.  -x0 + x2 >= 0,  -x1 + 1000 x3 >= 0,  x1 + x3 <= 12,
 // x0, x1 >= 0,  x2 <= 1 (free below),  x3 in {0, 1}.  Maximum 12.
 void checkIssue3273() {
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 4;
   lp.num_row_ = 3;
   lp.sense_ = ObjSense::kMaximize;
   lp.col_cost_ = {1, 1, 0, 0};
-  lp.col_lower_ = {0, 0, -kHighsInf, 0};
-  lp.col_upper_ = {kHighsInf, kHighsInf, 1, 1};
-  lp.row_lower_ = {0, 0, -kHighsInf};
-  lp.row_upper_ = {kHighsInf, kHighsInf, 12};
+  lp.col_lower_ = {0, 0, -kBeersInf, 0};
+  lp.col_upper_ = {kBeersInf, kBeersInf, 1, 1};
+  lp.row_lower_ = {0, 0, -kBeersInf};
+  lp.row_upper_ = {kBeersInf, kBeersInf, 12};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_ = {0, 1, 3, 4, 6};
   lp.a_matrix_.index_ = {0, 1, 2, 0, 1, 2};
   lp.a_matrix_.value_ = {-1, -1, 1, 1, 1000, 1};
-  lp.integrality_ = {HighsVarType::kContinuous, HighsVarType::kContinuous,
-                     HighsVarType::kContinuous, HighsVarType::kInteger};
+  lp.integrality_ = {BeersVarType::kContinuous, BeersVarType::kContinuous,
+                     BeersVarType::kContinuous, BeersVarType::kInteger};
   for (const char* presolve : {"off", "on"}) {
-    Highs highs;
-    highs.setOptionValue("output_flag", false);
-    highs.setOptionValue("presolve", std::string(presolve));
-    if (highs.passModel(lp) != HighsStatus::kOk) {
+    Beers beers;
+    beers.setOptionValue("output_flag", false);
+    beers.setOptionValue("presolve", std::string(presolve));
+    if (beers.passModel(lp) != BeersStatus::kOk) {
       beers_test::check(false, "pass the issue-3273 model");
       return;
     }
-    highs.run();
-    const double obj = highs.getInfo().objective_function_value;
+    beers.run();
+    const double obj = beers.getInfo().objective_function_value;
     std::printf("issue-3273 presolve %s: %s, objective %g\n", presolve,
-                highs.modelStatusToString(highs.getModelStatus()).c_str(),
+                beers.modelStatusToString(beers.getModelStatus()).c_str(),
                 obj);
-    beers_test::check(highs.getModelStatus() == HighsModelStatus::kOptimal &&
+    beers_test::check(beers.getModelStatus() == BeersModelStatus::kOptimal &&
                           beers_test::near(obj, 12.0, kTol),
                       std::string("issue-3273 reaches 12 with presolve ") +
                           presolve);
-    highs.resetGlobalScheduler(true);
+    beers.resetGlobalScheduler(true);
   }
 }
 
 void checkEmptyConflictSync() {
-  HighsConflictPool workerPool(10, 100);
-  HighsConflictPool globalPool(10, 100);
-  HighsDomainChange domchg{1.0, 0, HighsBoundType::kLower};
+  BeersConflictPool workerPool(10, 100);
+  BeersConflictPool globalPool(10, 100);
+  BeersDomainChange domchg{1.0, 0, BeersBoundType::kLower};
   workerPool.addConflictFromOtherPool(&domchg, 1);
   workerPool.addConflictFromOtherPool(nullptr, 0);
   beers_test::check(workerPool.getNumConflicts() == 2,

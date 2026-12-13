@@ -11,14 +11,14 @@
 #ifndef SIMPLEX_HEKK_H_
 #define SIMPLEX_HEKK_H_
 
-#include "lp_data/HighsCallback.h"
+#include "lp_data/BeersCallback.h"
 #include "simplex/HSimplexNla.h"
-#include "simplex/HighsSimplexAnalysis.h"
+#include "simplex/BeersSimplexAnalysis.h"
 #include "util/HSet.h"
-#include "util/HighsHash.h"
-#include "util/HighsRandom.h"
+#include "util/BeersHash.h"
+#include "util/BeersRandom.h"
 
-class HighsLpSolverObject;
+class BeersLpSolverObject;
 
 class HEkk {
  public:
@@ -27,7 +27,7 @@ class HEkk {
         options_(nullptr),
         timer_(nullptr),
         lp_name_(""),
-        model_status_(HighsModelStatus::kNotset),
+        model_status_(BeersModelStatus::kNotset),
         simplex_in_scaled_space_(false),
         cost_scale_(1.0),
         cost_perturbation_base_(0.0),
@@ -35,7 +35,7 @@ class HEkk {
         iteration_count_(0),
         dual_simplex_cleanup_level_(0),
         dual_simplex_phase1_cleanup_level_(0),
-        previous_iteration_cycling_detected(-kHighsIInf),
+        previous_iteration_cycling_detected(-kBeersIInf),
         solve_bailout_(false),
         called_return_from_solve_(false),
         exit_algorithm_(SimplexAlgorithm::kNone),
@@ -74,64 +74,64 @@ class HEkk {
   void invalidateBasisArtifacts();
 
   void updateStatus(LpAction action);
-  void setNlaPointersForLpAndScale(const HighsLp& lp);
+  void setNlaPointersForLpAndScale(const BeersLp& lp);
   void btran(HVector& rhs, const double expected_density);
   void ftran(HVector& rhs, const double expected_density);
 
-  void moveLp(HighsLpSolverObject& solver_object);
-  void setPointers(HighsCallback* callback, HighsOptions* options,
-                   HighsTimer* timer);
-  HighsSparseMatrix* getScaledAMatrixPointer();
+  void moveLp(BeersLpSolverObject& solver_object);
+  void setPointers(BeersCallback* callback, BeersOptions* options,
+                   BeersTimer* timer);
+  BeersSparseMatrix* getScaledAMatrixPointer();
 
   void initialiseEkk();
-  HighsStatus dualize();
-  HighsStatus undualize();
-  HighsStatus permute();
-  HighsStatus unpermute();
-  HighsStatus solve(const bool force_phase2 = false);
-  HighsStatus setBasis();
-  HighsStatus setBasis(const HighsBasis& highs_basis);
+  BeersStatus dualize();
+  BeersStatus undualize();
+  BeersStatus permute();
+  BeersStatus unpermute();
+  BeersStatus solve(const bool force_phase2 = false);
+  BeersStatus setBasis();
+  BeersStatus setBasis(const BeersBasis& beers_basis);
 
   void putIterate();
-  HighsStatus getIterate();
+  BeersStatus getIterate();
 
-  void addCols(const HighsLp& lp, const HighsSparseMatrix& scaled_a_matrix);
-  void addRows(const HighsLp& lp, const HighsSparseMatrix& scaled_ar_matrix);
-  void deleteCols(const HighsIndexCollection& index_collection);
-  void deleteRows(const HighsIndexCollection& index_collection);
+  void addCols(const BeersLp& lp, const BeersSparseMatrix& scaled_a_matrix);
+  void addRows(const BeersLp& lp, const BeersSparseMatrix& scaled_ar_matrix);
+  void deleteCols(const BeersIndexCollection& index_collection);
+  void deleteRows(const BeersIndexCollection& index_collection);
   double factorSolveError();
 
   bool proofOfPrimalInfeasibility();
-  bool proofOfPrimalInfeasibility(HVector& row_ep, const HighsInt move_out,
-                                  const HighsInt row_out);
+  bool proofOfPrimalInfeasibility(HVector& row_ep, const BeersInt move_out,
+                                  const BeersInt row_out);
 
-  double getValueScale(const HighsInt count, const vector<double>& value) const;
-  double getMaxAbsRowValue(HighsInt row);
+  double getValueScale(const BeersInt count, const vector<double>& value) const;
+  double getMaxAbsRowValue(BeersInt row);
 
-  void unitBtranIterativeRefinement(const HighsInt row_out, HVector& row_ep);
-  void unitBtranResidual(const HighsInt row_out, const HVector& row_ep,
+  void unitBtranIterativeRefinement(const BeersInt row_out, HVector& row_ep);
+  void unitBtranResidual(const BeersInt row_out, const HVector& row_ep,
                          HVector& residual, double& residual_norm);
 
-  HighsSolution getSolution();
-  HighsBasis getHighsBasis(HighsLp& use_lp) const;
+  BeersSolution getSolution();
+  BeersBasis getBeersBasis(BeersLp& use_lp) const;
 
-  double computeBasisCondition(const HighsLp& lp, const bool exact = false,
+  double computeBasisCondition(const BeersLp& lp, const bool exact = false,
                                const bool report = false) const;
   double computeBasisCondition() const {
     return computeBasisCondition(this->lp_, false, false);
   }
 
-  HighsStatus initialiseSimplexLpBasisAndFactor(
+  BeersStatus initialiseSimplexLpBasisAndFactor(
       const bool only_from_known_basis = false);
   void handleRankDeficiency();
   void initialisePartitionedRowwiseMatrix();
   bool lpFactorRowCompatible() const;
-  bool lpFactorRowCompatible(const HighsInt expectedNumRow) const;
-  std::string simplexStrategyToString(const HighsInt simplex_strategy) const;
+  bool lpFactorRowCompatible(const BeersInt expectedNumRow) const;
+  std::string simplexStrategyToString(const BeersInt simplex_strategy) const;
 
   void zeroBasicDuals();
 
-  const HighsSimplexStats& getSimplexStats() const { return simplex_stats_; }
+  const BeersSimplexStats& getSimplexStats() const { return simplex_stats_; }
   // Fork (work counters the solver reads): cumulative
   // FTRAN/BTRAN/update ticks (pristine's total_synthetic_tick_ without its
   // reset at every INVERT), INVERT ticks, and PRICE/CHUZC/CHUZR scan work.
@@ -146,7 +146,7 @@ class HEkk {
   // of matrix plus the passes over its columns; row-wise, the (partition
   // prefix of the) rows in column's support plus the result.
   static double priceScanWork(const bool col_price,
-                              const HighsSparseMatrix& matrix,
+                              const BeersSparseMatrix& matrix,
                               const HVector& column, const HVector& result);
   void initialiseSimplexStats() { simplex_stats_.initialise(iteration_count_); }
   void reportSimplexStats(FILE* file, const std::string message = "") const {
@@ -154,64 +154,64 @@ class HEkk {
   }
 
   // Make this private later
-  void chooseSimplexStrategyThreads(const HighsOptions& options,
-                                    HighsSimplexInfo& info);
+  void chooseSimplexStrategyThreads(const BeersOptions& options,
+                                    BeersSimplexInfo& info);
   // Debug methods
   void debugInitialise();
-  HighsDebugStatus debugRetainedDataOk(const HighsLp& lp) const;
-  HighsDebugStatus debugNlaCheckInvert(
-      const std::string message, const HighsInt alt_debug_level = -1) const;
-  bool debugNlaScalingOk(const HighsLp& lp) const;
+  BeersDebugStatus debugRetainedDataOk(const BeersLp& lp) const;
+  BeersDebugStatus debugNlaCheckInvert(
+      const std::string message, const BeersInt alt_debug_level = -1) const;
+  bool debugNlaScalingOk(const BeersLp& lp) const;
 
   // Data members
-  HighsCallback* callback_;
-  HighsOptions* options_;
-  HighsTimer* timer_;
-  HighsSimplexAnalysis analysis_;
+  BeersCallback* callback_;
+  BeersOptions* options_;
+  BeersTimer* timer_;
+  BeersSimplexAnalysis analysis_;
 
-  HighsLp lp_;
+  BeersLp lp_;
   std::string lp_name_;
-  HighsSimplexStatus status_;
-  HighsSimplexInfo info_;
-  HighsModelStatus model_status_;
+  BeersSimplexStatus status_;
+  BeersSimplexInfo info_;
+  BeersModelStatus model_status_;
   SimplexBasis basis_;
-  HighsHashTable<uint64_t> visited_basis_;
-  HighsRandom random_;
+  BeersHashTable<uint64_t> visited_basis_;
+  BeersRandom random_;
   std::vector<double> dual_edge_weight_;
   std::vector<double> scattered_dual_edge_weight_;
 
   bool simplex_in_scaled_space_;
-  HighsSparseMatrix ar_matrix_;
-  HighsSparseMatrix scaled_a_matrix_;
+  BeersSparseMatrix ar_matrix_;
+  BeersSparseMatrix scaled_a_matrix_;
   HSimplexNla simplex_nla_;
 
   double cost_scale_;
   double cost_perturbation_base_;
   double cost_perturbation_max_abs_cost_;
-  HighsInt iteration_count_;
-  HighsInt dual_simplex_cleanup_level_;
-  HighsInt dual_simplex_phase1_cleanup_level_;
+  BeersInt iteration_count_;
+  BeersInt dual_simplex_cleanup_level_;
+  BeersInt dual_simplex_phase1_cleanup_level_;
 
-  HighsInt previous_iteration_cycling_detected;
+  BeersInt previous_iteration_cycling_detected;
 
   bool solve_bailout_;
   bool called_return_from_solve_;
   SimplexAlgorithm exit_algorithm_;
-  HighsInt return_primal_solution_status_;
-  HighsInt return_dual_solution_status_;
+  BeersInt return_primal_solution_status_;
+  BeersInt return_dual_solution_status_;
 
   // Data to be retained after proving primal infeasibility
-  vector<HighsInt> proof_index_;
+  vector<BeersInt> proof_index_;
   vector<double> proof_value_;
 
   // Data to be retained after computing primal or dual ray
-  HighsRayRecord dual_ray_record_;
-  HighsRayRecord primal_ray_record_;
+  BeersRayRecord dual_ray_record_;
+  BeersRayRecord primal_ray_record_;
 
   // Data to be retained when dualizing
-  HighsInt original_num_col_;
-  HighsInt original_num_row_;
-  HighsInt original_num_nz_;
+  BeersInt original_num_col_;
+  BeersInt original_num_row_;
+  BeersInt original_num_nz_;
   double original_offset_;
   vector<double> original_col_cost_;
   vector<double> original_col_lower_;
@@ -226,8 +226,8 @@ class HEkk {
   // The upper_bound_row vector accumulates the indices of boxed
   // constraints, whose upper bounds are treated as additional
   // constraints.
-  vector<HighsInt> upper_bound_col_;
-  vector<HighsInt> upper_bound_row_;
+  vector<BeersInt> upper_bound_col_;
+  vector<BeersInt> upper_bound_row_;
 
   double edge_weight_error_;
 
@@ -243,14 +243,14 @@ class HEkk {
   // PRICE, CHUZC and CHUZR entries visited, which the ticks do not see;
   // charged once per kernel call with a count the call knows.
   double cumulative_scan_work_ = 0.0;
-  HighsInt debug_solve_call_num_;
-  HighsInt debug_basis_id_;
-  HighsInt debug_initial_build_synthetic_tick_;
+  BeersInt debug_solve_call_num_;
+  BeersInt debug_basis_id_;
+  BeersInt debug_initial_build_synthetic_tick_;
   double debug_max_relative_dual_steepest_edge_weight_error;
 
-  std::vector<HighsSimplexBadBasisChangeRecord> bad_basis_change_;
+  std::vector<BeersSimplexBadBasisChangeRecord> bad_basis_change_;
 
-  HighsSimplexStats simplex_stats_;
+  BeersSimplexStats simplex_stats_;
 
  private:
   bool isUnconstrainedLp() const;
@@ -259,19 +259,19 @@ class HEkk {
   void updateSimplexOptions();
   void initialiseSimplexLpRandomVectors();
   void setNonbasicMove();
-  bool getNonsingularInverse(const HighsInt solve_phase = 0);
+  bool getNonsingularInverse(const BeersInt solve_phase = 0);
   bool getBacktrackingBasis();
   void putBacktrackingBasis();
   void putBacktrackingBasis(
-      const vector<HighsInt>& basicIndex_before_compute_factor);
+      const vector<BeersInt>& basicIndex_before_compute_factor);
   void computePrimalObjectiveValue();
-  void computeDualObjectiveValue(const HighsInt phase = 2);
-  bool rebuildRefactor(HighsInt rebuild_reason);
-  HighsInt computeFactor();
+  void computeDualObjectiveValue(const BeersInt phase = 2);
+  bool rebuildRefactor(BeersInt rebuild_reason);
+  BeersInt computeFactor();
   void computeDualSteepestEdgeWeights(const bool initial = false);
-  double computeDualSteepestEdgeWeight(const HighsInt iRow, HVector& row_ep);
-  void updateDualSteepestEdgeWeights(const HighsInt row_out,
-                                     const HighsInt variable_in,
+  double computeDualSteepestEdgeWeight(const BeersInt iRow, HVector& row_ep);
+  void updateDualSteepestEdgeWeights(const BeersInt row_out,
+                                     const BeersInt variable_in,
                                      const HVector* column,
                                      const double new_pivotal_edge_weight,
                                      const double Kai,
@@ -281,27 +281,27 @@ class HEkk {
   void resetSyntheticClock();
   void allocateWorkAndBaseArrays();
   void initialiseCost(const SimplexAlgorithm algorithm,
-                      const HighsInt solve_phase, const bool perturb = false);
+                      const BeersInt solve_phase, const bool perturb = false);
   void initialiseBound(const SimplexAlgorithm algorithm,
-                       const HighsInt solve_phase, const bool perturb = false);
+                       const BeersInt solve_phase, const bool perturb = false);
   void initialiseLpColCost();
   void initialiseLpRowCost();
   void initialiseLpColBound();
   void initialiseLpRowBound();
   void initialiseNonbasicValueAndMove();
-  void pivotColumnFtran(const HighsInt iCol, HVector& col_aq);
-  void unitBtran(const HighsInt iRow, HVector& row_ep);
+  void pivotColumnFtran(const BeersInt iCol, HVector& col_aq);
+  void unitBtran(const BeersInt iRow, HVector& row_ep);
   void fullBtran(HVector& buffer);
-  void choosePriceTechnique(const HighsInt price_strategy,
+  void choosePriceTechnique(const BeersInt price_strategy,
                             const double row_ep_density, bool& use_col_price,
                             bool& use_row_price_w_switch) const;
   void tableauRowPrice(const bool quad_precision, const HVector& row_ep,
                        HVector& row_ap,
-                       const HighsInt debug_report = kDebugReportOff);
+                       const BeersInt debug_report = kDebugReportOff);
   void fullPrice(const HVector& full_col, HVector& full_row);
   void computePrimal();
   void computeDual();
-  double computeDualForTableauColumn(const HighsInt iVar,
+  double computeDualForTableauColumn(const BeersInt iVar,
                                      const HVector& tableau_column) const;
   bool reinvertOnNumericalTrouble(const std::string method_name,
                                   double& numerical_trouble_measure,
@@ -309,22 +309,22 @@ class HEkk {
                                   const double alpha_from_row,
                                   const double numerical_trouble_tolerance);
 
-  void flipBound(const HighsInt iCol);
-  void updateFactor(HVector* column, HVector* row_ep, HighsInt* iRow,
-                    HighsInt* hint);
+  void flipBound(const BeersInt iCol);
+  void updateFactor(HVector* column, HVector* row_ep, BeersInt* iRow,
+                    BeersInt* hint);
 
   void transformForUpdate(HVector* column, HVector* row_ep,
-                          const HighsInt variable_in, HighsInt* row_out);
+                          const BeersInt variable_in, BeersInt* row_out);
 
-  void updatePivots(const HighsInt variable_in, const HighsInt row_out,
-                    const HighsInt move_out);
-  bool isBadBasisChange(const HighsInt variable_in, const HighsInt row_out,
-                        const HighsInt rebuild_reason);
-  void updateMatrix(const HighsInt variable_in, const HighsInt variable_out);
+  void updatePivots(const BeersInt variable_in, const BeersInt row_out,
+                    const BeersInt move_out);
+  bool isBadBasisChange(const BeersInt variable_in, const BeersInt row_out,
+                        const BeersInt rebuild_reason);
+  void updateMatrix(const BeersInt variable_in, const BeersInt variable_out);
 
   void computeInfeasibilitiesForReporting(
       const SimplexAlgorithm algorithm,
-      const HighsInt solve_phase = kSolvePhase2);
+      const BeersInt solve_phase = kSolvePhase2);
   void computeSimplexInfeasible();
   void computeSimplexPrimalInfeasible();
   void computeSimplexDualInfeasible();
@@ -335,19 +335,19 @@ class HEkk {
   void invalidateDualInfeasibilityRecord();
   void invalidateDualMaxSumInfeasibilityRecord();
   bool bailout();
-  HighsStatus returnFromEkkSolve(const HighsStatus return_status);
-  HighsStatus returnFromSolve(const HighsStatus return_status);
+  BeersStatus returnFromEkkSolve(const BeersStatus return_status);
+  BeersStatus returnFromSolve(const BeersStatus return_status);
 
   void initialiseAnalysis();
-  std::string rebuildReason(const HighsInt rebuild_reason) const;
+  std::string rebuildReason(const BeersInt rebuild_reason) const;
 
   void clearBadBasisChange(
       const BadBasisChangeReason reason = BadBasisChangeReason::kAll);
   void updateBadBasisChange(const HVector& col_aq, double theta_primal);
 
-  HighsInt addBadBasisChange(const HighsInt row_out,
-                             const HighsInt variable_out,
-                             const HighsInt variable_in,
+  BeersInt addBadBasisChange(const BeersInt row_out,
+                             const BeersInt variable_out,
+                             const BeersInt variable_in,
                              const BadBasisChangeReason reason,
                              const bool taboo = false);
   void clearBadBasisChangeTabooFlag();
@@ -367,33 +367,33 @@ class HEkk {
   bool switchToDevex();
 
   // private debug methods
-  HighsDebugStatus debugSimplex(const std::string message,
+  BeersDebugStatus debugSimplex(const std::string message,
                                 const SimplexAlgorithm algorithm,
-                                const HighsInt phase,
+                                const BeersInt phase,
                                 const bool initialise = false) const;
   void debugReportReinvertOnNumericalTrouble(
       const std::string method_name, const double numerical_trouble_measure,
       const double alpha_from_col, const double alpha_from_row,
       const double numerical_trouble_tolerance, const bool reinvert) const;
 
-  HighsDebugStatus debugUpdatedDual(const double updated_dual,
+  BeersDebugStatus debugUpdatedDual(const double updated_dual,
                                     const double computed_dual) const;
 
-  HighsDebugStatus debugBasisCorrect(const HighsLp* lp = NULL) const;
-  HighsDebugStatus debugBasisConsistent() const;
-  HighsDebugStatus debugNonbasicFlagConsistent() const;
-  HighsDebugStatus debugNonbasicMove(const HighsLp* lp = NULL) const;
-  HighsDebugStatus debugOkForSolve(const SimplexAlgorithm algorithm,
-                                   const HighsInt phase) const;
+  BeersDebugStatus debugBasisCorrect(const BeersLp* lp = NULL) const;
+  BeersDebugStatus debugBasisConsistent() const;
+  BeersDebugStatus debugNonbasicFlagConsistent() const;
+  BeersDebugStatus debugNonbasicMove(const BeersLp* lp = NULL) const;
+  BeersDebugStatus debugOkForSolve(const SimplexAlgorithm algorithm,
+                                   const BeersInt phase) const;
   bool debugWorkArraysOk(const SimplexAlgorithm algorithm,
-                         const HighsInt phase) const;
-  bool debugOneNonbasicMoveVsWorkArraysOk(const HighsInt var) const;
+                         const BeersInt phase) const;
+  bool debugOneNonbasicMoveVsWorkArraysOk(const BeersInt var) const;
 
-  HighsDebugStatus debugNonbasicFreeColumnSet(
-      const HighsInt num_free_col, const HSet nonbasic_free_col_set) const;
-  HighsDebugStatus devDebugDualSteepestEdgeWeights(const std::string message);
-  HighsDebugStatus debugDualSteepestEdgeWeights(
-      const HighsInt alt_debug_level = -1);
+  BeersDebugStatus debugNonbasicFreeColumnSet(
+      const BeersInt num_free_col, const HSet nonbasic_free_col_set) const;
+  BeersDebugStatus devDebugDualSteepestEdgeWeights(const std::string message);
+  BeersDebugStatus debugDualSteepestEdgeWeights(
+      const BeersInt alt_debug_level = -1);
   bool debugNoShiftsOrPerturbations() const;
   friend class HEkkPrimal;
   friend class HEkkDual;

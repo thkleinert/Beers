@@ -21,31 +21,31 @@
 
 #include "beers/data/env_flag.hpp"
 #include "beers/node/cut_handover.h"
-#include "mip/HighsCliqueTable.h"
-#include "mip/HighsCutPool.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsImplications.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsNodeQueue.h"
-#include "mip/HighsPseudocost.h"
-#include "mip/HighsSearch.h"
-#include "mip/HighsSeparation.h"
+#include "mip/BeersCliqueTable.h"
+#include "mip/BeersCutPool.h"
+#include "mip/BeersDomain.h"
+#include "mip/BeersImplications.h"
+#include "mip/BeersLpRelaxation.h"
+#include "mip/BeersNodeQueue.h"
+#include "mip/BeersPseudocost.h"
+#include "mip/BeersSearch.h"
+#include "mip/BeersSeparation.h"
 #include "mip/MipTimer.h"
-#include "util/HighsCDouble.h"
-#include "util/HighsIntegers.h"
+#include "util/BeersCDouble.h"
+#include "util/BeersIntegers.h"
 
 namespace beers {
 namespace mip {
 
 template <class F>
-void TreeSearchDriver::runTask(F&& f, highs::parallel::TaskGroup& tg,
+void TreeSearchDriver::runTask(F&& f, beers::parallel::TaskGroup& tg,
                              bool parallel_lock, bool force_serial,
-                             const std::vector<HighsInt>& indices) {
+                             const std::vector<BeersInt>& indices) {
   if (indices.empty()) return;
   mip_.setParallelLock(parallel_lock);
   const bool spawn_tasks = !force_serial && indices.size() > 1 &&
                            !options_mip_->mip_search_simulate_concurrency;
-  for (HighsInt i : indices) {
+  for (BeersInt i : indices) {
     if (spawn_tasks) {
       tg.spawn([&f, i] { f(i); });
     } else {
@@ -65,52 +65,52 @@ void TreeSearchDriver::runTask(F&& f, highs::parallel::TaskGroup& tg,
 // restores full plunges (nodeLim = inf).  `parallelArmed` is invoked lazily,
 // exactly as the old inline short-circuit did (it latches internally).
 template <typename ArmedFn>
-static void updateWorkerRampUp(HighsInt& nodeLim, const HighsInt num_workers,
-                               const HighsInt max_num_workers,
+static void updateWorkerRampUp(BeersInt& nodeLim, const BeersInt num_workers,
+                               const BeersInt max_num_workers,
                                ArmedFn&& parallelArmed) {
-  if (nodeLim == kHighsIInf && num_workers < max_num_workers &&
+  if (nodeLim == kBeersIInf && num_workers < max_num_workers &&
       parallelArmed())
     nodeLim = 1;
 
-  if (nodeLim != kHighsIInf) {
+  if (nodeLim != kBeersIInf) {
     if (num_workers >= max_num_workers) {
-      nodeLim = std::max(HighsInt{20}, 2 * nodeLim);
+      nodeLim = std::max(BeersInt{20}, 2 * nodeLim);
     }
     if (nodeLim > 100) {
-      nodeLim = kHighsIInf;
+      nodeLim = kBeersIInf;
     }
   }
 }
 
-// One dive of worker i, bounded by nodeLim (kHighsIInf = unbounded).
+// One dive of worker i, bounded by nodeLim (kBeersIInf = unbounded).
 // Returns true when this worker's plunge loop must stop (suboptimal node,
 // or the dive node limit was reached).
-bool TreeSearchDriver::diveWorker(HighsInt i, HighsInt nodeLim) {
-  HighsMipWorker& worker = mipdata_->workers[i];
-  const int64_t diveNodeLim = nodeLim == kHighsIInf
+bool TreeSearchDriver::diveWorker(BeersInt i, BeersInt nodeLim) {
+  BeersMipWorker& worker = mipdata_->workers[i];
+  const int64_t diveNodeLim = nodeLim == kBeersIInf
                                   ? std::numeric_limits<int64_t>::max()
                                   : worker.search_ptr_->nnodes + nodeLim;
   if (!worker.search_ptr_->currentNodePruned()) {
     if (!mipdata_->parallelLockActive()) profiling_->start(kMipClockTheDive);
-    const HighsSearch::NodeResult search_dive_result =
+    const BeersSearch::NodeResult search_dive_result =
         worker.search_ptr_->dive(diveNodeLim);
     if (!mipdata_->parallelLockActive()) profiling_->stop(kMipClockTheDive);
-    if (search_dive_result == HighsSearch::NodeResult::kSubOptimal) {
+    if (search_dive_result == BeersSearch::NodeResult::kSubOptimal) {
       return true;
     }
     worker.search_ptr_->getLocalLeaves()++;
   }
-  return nodeLim != kHighsIInf && worker.search_ptr_->nnodes >= diveNodeLim;
+  return nodeLim != kBeersIInf && worker.search_ptr_->nnodes >= diveNodeLim;
 }
 
 // BEERS_NODE_PROFILE driver-segment timing (serial): RAII accumulator.
 static const bool _drv_prof = std::getenv("BEERS_NODE_PROFILE") != nullptr;
 struct DrvTimer {
   bool on;
-  HighsTimer& t;
+  BeersTimer& t;
   double t0;
   double& acc;
-  DrvTimer(bool o, HighsTimer& tm, double& a)
+  DrvTimer(bool o, BeersTimer& tm, double& a)
       : on(o), t(tm), t0(o ? tm.read() : 0.0), acc(a) {}
   ~DrvTimer() {
     if (on) acc += t.read() - t0;
@@ -118,8 +118,8 @@ struct DrvTimer {
 };
 
 
-TreeSearchDriver::TreeSearchDriver(HighsMipSolver& mipsolver,
-                                             HighsMipWorker& master_worker_)
+TreeSearchDriver::TreeSearchDriver(BeersMipSolver& mipsolver,
+                                             BeersMipWorker& master_worker_)
     : mip_(mipsolver),
       mipdata_(mipsolver.mipdata_.get()),
       options_mip_(mipsolver.options_mip_),
@@ -145,9 +145,9 @@ TreeSearchDriver::TreeSearchDriver(HighsMipSolver& mipsolver,
   async_started = false;
   // Per-worker busy-time accounting (idleness diagnostic). resize preserves any
   // accumulation across restarts (max_num_workers is stable).
-  mipdata_->worker_busy_time_.resize(std::max(max_num_workers, HighsInt{1}), 0.0);
+  mipdata_->worker_busy_time_.resize(std::max(max_num_workers, BeersInt{1}), 0.0);
 
-  master_worker.resetSearch(HighsMipWorker::SearchOrigin::kNewRoot);
+  master_worker.resetSearch(BeersMipWorker::SearchOrigin::kNewRoot);
   master_worker.resetSepa();
   master_worker.nodequeue.clear();
   master_worker.nodequeue.setNumCol(mip_.numCol());
@@ -183,7 +183,7 @@ TreeSearchDriver::TreeSearchDriver(HighsMipSolver& mipsolver,
 // if the serial acceptance then rejects that point, nothing else would ever
 // raise them back -- upstream's per-worker copies had that hole too.
 void TreeSearchDriver::rebaseWorkerLimits() {
-  for (HighsMipWorker& w : mipdata_->workers) {
+  for (BeersMipWorker& w : mipdata_->workers) {
     w.upper_bound = mipdata_->upper_bound;
     w.upper_limit = mipdata_->upper_limit;
     w.optimality_limit = mipdata_->optimality_limit;
@@ -213,16 +213,16 @@ void TreeSearchDriver::destroyOldWorkers() {
       mipdata_->conflictpools.pop_back();
     }
 }
-void TreeSearchDriver::createNewWorkers(HighsInt num_new_workers) {
+void TreeSearchDriver::createNewWorkers(BeersInt num_new_workers) {
     if (num_new_workers <= 0) return;
     // Remove all cuts from non-global pool for copied LP
     mipdata_->lps.emplace_back(mipdata_->getLp());
     // Have to set the global sub-solver call time pointer here for
     // new worker 0, since
-    // HighsLpRelaxation::removeWorkerSpecificRows(); solves an LP
+    // BeersLpRelaxation::removeWorkerSpecificRows(); solves an LP
     mipdata_->lps.back().setProfiling(this->profiling_);
     mipdata_->lps.back().removeWorkerSpecificRows();
-    for (HighsInt i = 0; i != num_new_workers; ++i) {
+    for (BeersInt i = 0; i != num_new_workers; ++i) {
       if (i != 0) {
         mipdata_->lps.emplace_back(mipdata_->lps.back());
         mipdata_->lps.back().setProfiling(this->profiling_);
@@ -251,7 +251,7 @@ void TreeSearchDriver::createNewWorkers(HighsInt num_new_workers) {
           mipdata_->workers.back().search_ptr_->getLocalDomain());
     }
 }
-void TreeSearchDriver::constructAdditionalWorkerData(HighsMipWorker& worker) {
+void TreeSearchDriver::constructAdditionalWorkerData(BeersMipWorker& worker) {
     assert(mipdata_->cutpools.size() == 1 &&
            mipdata_->conflictpools.size() == 1);
     assert(&worker == &mipdata_->workers[0]);
@@ -269,14 +269,14 @@ void TreeSearchDriver::constructAdditionalWorkerData(HighsMipWorker& worker) {
     mipdata_->pseudocosts.emplace_back(mip_);
     worker.setPseudocost(&mipdata_->pseudocosts.back());
     worker.getLpRelaxation().setMipWorker(worker);
-    worker.resetSearch(HighsMipWorker::SearchOrigin::kSameRoot);
+    worker.resetSearch(BeersMipWorker::SearchOrigin::kSameRoot);
     worker.resetSepa();
     worker.nodequeue.clear();
     worker.nodequeue.setNumCol(mip_.numCol());
 }
 void TreeSearchDriver::syncSolutions() {
     // Note: Upper bound / limit of workers updated via addIncumbent
-    for (HighsMipWorker& worker : mipdata_->workers) {
+    for (BeersMipWorker& worker : mipdata_->workers) {
       for (auto& sol : worker.solutions_) {
         mipdata_->addIncumbent(std::get<0>(sol), std::get<1>(sol),
                                std::get<2>(sol));
@@ -284,10 +284,10 @@ void TreeSearchDriver::syncSolutions() {
       worker.solutions_.clear();
     }
 }
-void TreeSearchDriver::syncPools(std::vector<HighsInt>& indices) {
+void TreeSearchDriver::syncPools(std::vector<BeersInt>& indices) {
     if (!mipdata_->hasMultipleWorkers() || mipdata_->parallelLockActive())
       return;
-    for (const HighsInt i : indices) {
+    for (const BeersInt i : indices) {
       mipdata_->workers[i].getConflictPool().syncConflictPool(
           mipdata_->getConflictPool());
       mipdata_->workers[i].getCutPool().syncCutPool(mip_,
@@ -296,39 +296,39 @@ void TreeSearchDriver::syncPools(std::vector<HighsInt>& indices) {
     mipdata_->getCutPool().performAging();
     mipdata_->getConflictPool().performAging();
 }
-void TreeSearchDriver::syncGlobalDomain(std::vector<HighsInt>& indices) {
+void TreeSearchDriver::syncGlobalDomain(std::vector<BeersInt>& indices) {
     if (!mipdata_->hasMultipleWorkers()) return;
-    for (const HighsInt i : indices) {
-      HighsMipWorker& worker = mipdata_->workers[i];
+    for (const BeersInt i : indices) {
+      BeersMipWorker& worker = mipdata_->workers[i];
       const auto& domchgstack = worker.getGlobalDomain().getDomainChangeStack();
-      for (const HighsDomainChange& domchg : domchgstack) {
+      for (const BeersDomainChange& domchg : domchgstack) {
         // Complementarity propagation pushes ROW-bound entries (isRow) whose
         // .column is a row index: compare against the global domain's ROW
         // bounds for those (changeBound itself is already isRow-aware).
-        const HighsDomain& dom = mipdata_->getDomain();
+        const BeersDomain& dom = mipdata_->getDomain();
         const double cur_lower = domchg.isRow ? dom.row_lower_[domchg.column]
                                               : dom.col_lower_[domchg.column];
         const double cur_upper = domchg.isRow ? dom.row_upper_[domchg.column]
                                               : dom.col_upper_[domchg.column];
-        if ((domchg.boundtype == HighsBoundType::kLower &&
+        if ((domchg.boundtype == BeersBoundType::kLower &&
              domchg.boundval > cur_lower) ||
-            (domchg.boundtype == HighsBoundType::kUpper &&
+            (domchg.boundtype == BeersBoundType::kUpper &&
              domchg.boundval < cur_upper)) {
           mipdata_->getDomain().changeBound(domchg,
-                                            HighsDomain::Reason::unspecified());
+                                            BeersDomain::Reason::unspecified());
         }
       }
     }
 }
-void TreeSearchDriver::doResetWorkerDomain(HighsInt i) {
-    HighsMipWorker& worker = mipdata_->workers[i];
-    for (const HighsDomainChange& domchg :
+void TreeSearchDriver::doResetWorkerDomain(BeersInt i) {
+    BeersMipWorker& worker = mipdata_->workers[i];
+    for (const BeersDomainChange& domchg :
          mipdata_->getDomain().getDomainChangeStack()) {
       worker.getGlobalDomain().changeBound(domchg,
-                                           HighsDomain::Reason::unspecified());
+                                           BeersDomain::Reason::unspecified());
     }
 #ifndef NDEBUG
-    for (HighsInt col = 0; col < mip_.numCol(); ++col) {
+    for (BeersInt col = 0; col < mip_.numCol(); ++col) {
       assert(mipdata_->getDomain().col_lower_[col] ==
              worker.getGlobalDomain().col_lower_[col]);
       assert(mipdata_->getDomain().col_upper_[col] ==
@@ -336,7 +336,7 @@ void TreeSearchDriver::doResetWorkerDomain(HighsInt i) {
     }
 #endif
     worker.getGlobalDomain().setDomainChangeStack(
-        std::vector<HighsDomainChange>());
+        std::vector<BeersDomainChange>());
     // Warning: Resetting local domain cannot be done in parallel (changes
     // propagationDomains of main pool)
     worker.search_ptr_->resetLocalDomain();
@@ -346,21 +346,21 @@ void TreeSearchDriver::resetGlobalDomain(bool force, bool resetWorkers) {
     // if global propagation found bound changes, we update the domain
     if (!mipdata_->getDomain().getChangedCols().empty() || force) {
       profiling_->start(kMipClockUpdateLocalDomain);
-      highsLogDev(options_mip_->log_options, HighsLogType::kInfo,
-                  "added %" HIGHSINT_FORMAT " global bound changes\n",
-                  (HighsInt)mipdata_->getDomain().getChangedCols().size());
+      beersLogDev(options_mip_->log_options, BeersLogType::kInfo,
+                  "added %" BEERSINT_FORMAT " global bound changes\n",
+                  (BeersInt)mipdata_->getDomain().getChangedCols().size());
       mipdata_->cliquetable.cleanupFixed(mipdata_->getDomain());
       if (mipdata_->hasMultipleWorkers() && resetWorkers) {
         // Sync worker domains here. cleanupFixed might have found extra changes
-        std::vector<HighsInt> indices(num_workers);
+        std::vector<BeersInt> indices(num_workers);
         std::iota(indices.begin(), indices.end(), 0);
-        runTask([this](HighsInt i) { doResetWorkerDomain(i); }, tg, false, true, indices);
+        runTask([this](BeersInt i) { doResetWorkerDomain(i); }, tg, false, true, indices);
       }
-      for (const HighsInt col : mipdata_->getDomain().getChangedCols())
+      for (const BeersInt col : mipdata_->getDomain().getChangedCols())
         mipdata_->implications.cleanupVarbounds(col);
 
       mipdata_->getDomain().setDomainChangeStack(
-          std::vector<HighsDomainChange>());
+          std::vector<BeersDomainChange>());
       if (!mipdata_->hasMultipleWorkers())
         master_worker.search_ptr_->resetLocalDomain();
       mipdata_->getDomain().clearChangedCols();
@@ -370,31 +370,31 @@ void TreeSearchDriver::resetGlobalDomain(bool force, bool resetWorkers) {
 }
 void TreeSearchDriver::syncGlobalPseudoCost() {
     if (!mipdata_->hasMultipleWorkers()) return;
-    for (HighsMipWorker& worker : mipdata_->workers) {
+    for (BeersMipWorker& worker : mipdata_->workers) {
       mipdata_->getPseudoCost().flushPseudoCost(worker.getPseudocost());
     }
 }
-void TreeSearchDriver::resetWorkerPseudoCosts(std::vector<HighsInt>& indices) {
+void TreeSearchDriver::resetWorkerPseudoCosts(std::vector<BeersInt>& indices) {
     if (!mipdata_->hasMultipleWorkers()) return;
-    auto doResetWorkerPseudoCost = [&](HighsInt i) -> void {
+    auto doResetWorkerPseudoCost = [&](BeersInt i) -> void {
       mipdata_->getPseudoCost().syncPseudoCost(
           mipdata_->workers[i].getPseudocost());
     };
     runTask(doResetWorkerPseudoCost, tg, false, false, indices);
 }
 bool TreeSearchDriver::nodesInstalled() {
-    for (const HighsMipWorker& worker : mipdata_->workers) {
+    for (const BeersMipWorker& worker : mipdata_->workers) {
       if (worker.search_ptr_->hasNode()) return true;
     }
     return false;
 }
-TreeSearchDriver::RestartVote TreeSearchDriver::checkRestart(const HighsMipWorker& worker,
-                          HighsInt numWorkerVotes, double cachedFixingRate) {
+TreeSearchDriver::RestartVote TreeSearchDriver::checkRestart(const BeersMipWorker& worker,
+                          BeersInt numWorkerVotes, double cachedFixingRate) {
     int64_t nNodes = worker.search_ptr_->nnodes + mipdata_->num_nodes;
     if (!submip && nNodes >= nextCheck && mipdata_->restartAllowed()) {
-      const HighsInt nTreeRestarts =
+      const BeersInt nTreeRestarts =
           mipdata_->numRestarts - mipdata_->numRestartsRoot;
-      const HighsCDouble treeWeight =
+      const BeersCDouble treeWeight =
           worker.search_ptr_->treeweight + mipdata_->pruned_treeweight;
       double currNodeEstim =
           numNodesLastCheck - mipdata_->num_nodes_before_run +
@@ -428,7 +428,7 @@ TreeSearchDriver::RestartVote TreeSearchDriver::checkRestart(const HighsMipWorke
 
       if (!doRestart) {
         double gapReduction = 1.0;
-        if (worker.upper_limit != kHighsInf) {
+        if (worker.upper_limit != kBeersInf) {
           double oldGap = upperLimLastCheck - lowerBoundLastCheck;
           double newGap = worker.upper_limit - mipdata_->lower_bound;
           gapReduction = oldGap / newGap;
@@ -439,14 +439,14 @@ TreeSearchDriver::RestartVote TreeSearchDriver::checkRestart(const HighsMipWorke
                                  (nNodes - mipdata_->num_nodes_before_run)) {
           hugeTree = true;
         } else {
-          numWorkerVotes = -kHighsIInf;
+          numWorkerVotes = -kBeersIInf;
         }
 
         int64_t minHugeTreeOffset =
             (mipdata_->num_leaves + worker.search_ptr_->nleaves -
              mipdata_->num_leaves_before_run) /
             1000;
-        int64_t minHugeTreeEstim = HighsIntegers::nearestInteger(
+        int64_t minHugeTreeEstim = BeersIntegers::nearestInteger(
             activeIntegerRatio * (10 + minHugeTreeOffset) *
             std::pow(1.5, nTreeRestarts));
 
@@ -460,21 +460,21 @@ TreeSearchDriver::RestartVote TreeSearchDriver::checkRestart(const HighsMipWorke
     return RestartVote::kNoCheck;
 }
 void TreeSearchDriver::performRestart() {
-    highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+    beersLogUser(options_mip_->log_options, BeersLogType::kInfo,
                  "\nRestarting search from the root node\n");
     // The lock-free incumbent limits are in the old presolved space: a
     // search of the restarted root must not read them before the next
     // driver re-bases them (its constructor sets both again).
     mipdata_->async_limits_live_ = false;
-    mipdata_->async_upper_limit_.store(kHighsInf);
-    mipdata_->async_optimality_limit_.store(kHighsInf);
+    mipdata_->async_upper_limit_.store(kBeersInf);
+    mipdata_->async_optimality_limit_.store(kBeersInf);
     mipdata_->performRestart();
     profiling_->stop(kMipClockSearch);
 }
 bool TreeSearchDriver::checkWorkerRestartVotes(const std::vector<RestartVote>& votes) {
-    HighsInt numVoters = 0;
-    HighsInt numHugeTreeVotes = 0;
-    HighsInt numRestartVotes = 0;
+    BeersInt numVoters = 0;
+    BeersInt numHugeTreeVotes = 0;
+    BeersInt numRestartVotes = 0;
     for (const RestartVote vote : votes) {
       if (vote != RestartVote::kNoCheck) {
         ++numVoters;
@@ -508,7 +508,7 @@ bool TreeSearchDriver::checkWorkerRestartVotes(const std::vector<RestartVote>& v
 }
 // Update the appropriate values in case of no restart
 void TreeSearchDriver::recordRestartVote(RestartVote vote,
-                                              HighsInt numVotes) {
+                                              BeersInt numVotes) {
     if (vote == RestartVote::kHugeTree) {
       nextCheck = mipdata_->num_nodes + 100;
       numHugeTreeEstim += numVotes;
@@ -520,46 +520,46 @@ void TreeSearchDriver::recordRestartVote(RestartVote vote,
       lowerBoundLastCheck = mipdata_->lower_bound;
     }
 }
-void TreeSearchDriver::getSearchIndicesWithNoNodes(std::vector<HighsInt>& indices,
+void TreeSearchDriver::getSearchIndicesWithNoNodes(std::vector<BeersInt>& indices,
                                          std::vector<RestartVote>& restarts) {
     indices.clear();
     std::fill(restarts.begin(), restarts.end(), RestartVote::kNoCheck);
 
-    const HighsInt num_search_workers =
+    const BeersInt num_search_workers =
         std::min(num_workers,
-                 static_cast<HighsInt>(mipdata_->nodequeue.numActiveNodes()));
-    const HighsInt num_heuristic_workers =
-        mipdata_->upper_bound < kHighsInf
-            ? std::max(HighsInt{1}, (num_search_workers + 3) / 4)
-            : std::max(HighsInt{1}, (num_search_workers + 1) / 2);
+                 static_cast<BeersInt>(mipdata_->nodequeue.numActiveNodes()));
+    const BeersInt num_heuristic_workers =
+        mipdata_->upper_bound < kBeersInf
+            ? std::max(BeersInt{1}, (num_search_workers + 3) / 4)
+            : std::max(BeersInt{1}, (num_search_workers + 1) / 2);
 
-    for (HighsInt i = 0; i < num_search_workers; i++) {
+    for (BeersInt i = 0; i < num_search_workers; i++) {
       assert(!mipdata_->workers[i].search_ptr_->hasNode());
       indices.emplace_back(i);
       mipdata_->workers[i].setAllowHeuristics(i < num_heuristic_workers);
     }
 }
-void TreeSearchDriver::installNodes(std::vector<HighsInt>& indices,
+void TreeSearchDriver::installNodes(std::vector<BeersInt>& indices,
                           bool& limit_reached) {
     DrvTimer _dt(_drv_prof, timer_, mipdata_->drv_queue_time_);
-    const HighsInt bb_interval =
+    const BeersInt bb_interval =
         options_mip_->bilevel_best_bound_node_interval > 0
             ? options_mip_->bilevel_best_bound_node_interval
             : 10;
 
-    for (const HighsInt i : indices) {
+    for (const BeersInt i : indices) {
       if ((indices.size() == 1 && numQueueLeaves - lastLbLeave >= bb_interval) ||
           (indices.size() > 1 && i == 0)) {
         mipdata_->workers[i].search_ptr_->installNode(
             mipdata_->nodequeue.popBestBoundNode());
         lastLbLeave = numQueueLeaves;
       } else {
-        HighsInt bestBoundNodeStackSize =
+        BeersInt bestBoundNodeStackSize =
             mipdata_->nodequeue.getBestBoundDomchgStackSize();
         double bestBoundNodeLb = mipdata_->nodequeue.getBestLowerBound();
-        HighsNodeQueue::OpenNode nextNode(mipdata_->nodequeue.popBestNode());
+        BeersNodeQueue::OpenNode nextNode(mipdata_->nodequeue.popBestNode());
         if (nextNode.lower_bound == bestBoundNodeLb &&
-            (HighsInt)nextNode.domchgstack.size() == bestBoundNodeStackSize)
+            (BeersInt)nextNode.domchgstack.size() == bestBoundNodeStackSize)
           lastLbLeave = numQueueLeaves;
         mipdata_->workers[i].search_ptr_->installNode(std::move(nextNode));
       }
@@ -569,22 +569,22 @@ void TreeSearchDriver::installNodes(std::vector<HighsInt>& indices,
       if (mipdata_->workers[i].search_ptr_->getCurrentEstimate() >=
           mipdata_->upper_limit) {
         ++numStallNodes;
-        if (options_mip_->mip_max_stall_nodes != kHighsIInf &&
+        if (options_mip_->mip_max_stall_nodes != kBeersIInf &&
             numStallNodes >= options_mip_->mip_max_stall_nodes) {
           limit_reached = true;
-          modelstatus_ = HighsModelStatus::kSolutionLimit;
+          modelstatus_ = BeersModelStatus::kSolutionLimit;
           break;
         }
       } else
         numStallNodes = 0;
     }
 }
-bool TreeSearchDriver::evaluateNode(HighsInt i) {
+bool TreeSearchDriver::evaluateNode(BeersInt i) {
     if (!mipdata_->parallelLockActive())
       profiling_->start(kMipClockEvaluateNode1);
     if (mipdata_->workers[i].search_ptr_->evaluateNode() ==
-        HighsSearch::NodeResult::kSubOptimal) {
-      HighsNodeQueue& globalqueue = mipdata_->parallelLockActive()
+        BeersSearch::NodeResult::kSubOptimal) {
+      BeersNodeQueue& globalqueue = mipdata_->parallelLockActive()
                                         ? mipdata_->workers[i].nodequeue
                                         : mipdata_->nodequeue;
       mipdata_->workers[i].search_ptr_->currentNodeToQueue(globalqueue);
@@ -596,7 +596,7 @@ bool TreeSearchDriver::evaluateNode(HighsInt i) {
       profiling_->stop(kMipClockEvaluateNode1);
     return false;
 }
-bool TreeSearchDriver::pruneNode(HighsInt i) {
+bool TreeSearchDriver::pruneNode(BeersInt i) {
     DrvTimer _dt(_drv_prof, timer_, mipdata_->drv_prune_time_);
     if (!mipdata_->parallelLockActive())
       profiling_->start(kMipClockNodePrunedLoop);
@@ -616,13 +616,13 @@ bool TreeSearchDriver::pruneNode(HighsInt i) {
 // relaxation's jointLp() is that LP.  Any other pointer is treated as no
 // joint LP, so node separation and the stock heuristics never work on an LP
 // the relaxation does not read.
-static bool solvesWorkerLp(HighsMipWorker& worker) {
+static bool solvesWorkerLp(BeersMipWorker& worker) {
   return worker.search_ptr_->relaxation().jointLp() ==
          &worker.getLpRelaxation();
 }
-bool TreeSearchDriver::separateAndStoreBasis(HighsInt i) {
+bool TreeSearchDriver::separateAndStoreBasis(BeersInt i) {
     DrvTimer _dt(_drv_prof, timer_, mipdata_->drv_sepa_time_);
-    HighsMipWorker& worker = mipdata_->workers[i];
+    BeersMipWorker& worker = mipdata_->workers[i];
     if (options_mip_->mip_allow_cut_separation_at_nodes) {
       DrvTimer _dts(_drv_prof, timer_, mipdata_->drv_sepa_separate_time_);
       if (!mipdata_->parallelLockActive())
@@ -633,8 +633,8 @@ bool TreeSearchDriver::separateAndStoreBasis(HighsInt i) {
       if (solvesWorkerLp(worker)) {
         // The node's separation re-solves on the engine.
         struct SepaScope {
-          HighsLpRelaxation& lp;
-          explicit SepaScope(HighsLpRelaxation& l) : lp(l) { lp.setBeersLpSepaContext(true); }
+          BeersLpRelaxation& lp;
+          explicit SepaScope(BeersLpRelaxation& l) : lp(l) { lp.setBeersLpSepaContext(true); }
           ~SepaScope() { lp.setBeersLpSepaContext(false); }
         } sepa_scope(worker.getLpRelaxation());
         worker.sepa_ptr_->separate(worker.search_ptr_->getLocalDomain());
@@ -651,7 +651,7 @@ bool TreeSearchDriver::separateAndStoreBasis(HighsInt i) {
 
     if (worker.getGlobalDomain().infeasible()) {
       worker.search_ptr_->cutoffNode();
-      HighsNodeQueue& globalqueue = mipdata_->parallelLockActive()
+      BeersNodeQueue& globalqueue = mipdata_->parallelLockActive()
                                         ? worker.nodequeue
                                         : mipdata_->nodequeue;
       worker.search_ptr_->openNodesToQueue(globalqueue);
@@ -664,7 +664,7 @@ bool TreeSearchDriver::separateAndStoreBasis(HighsInt i) {
       mipdata_->drv_sepa_basis_time_ += timer_.read() - _basis_t0;
     return false;
 }
-bool TreeSearchDriver::backtrackPlunge(HighsInt i) {
+bool TreeSearchDriver::backtrackPlunge(BeersInt i) {
     DrvTimer _dt(_drv_prof, timer_, mipdata_->drv_plunge_time_);
     if (!mipdata_->parallelLockActive())
       profiling_->start(kMipClockBacktrackPlunge);
@@ -685,16 +685,16 @@ bool TreeSearchDriver::backtrackPlunge(HighsInt i) {
     }
     return false;
 }
-bool TreeSearchDriver::runHeuristics(HighsInt i) {
-    HighsMipWorker& worker = mipdata_->workers[i];
+bool TreeSearchDriver::runHeuristics(BeersInt i) {
+    BeersMipWorker& worker = mipdata_->workers[i];
     if (!mipdata_->parallelLockActive())
       profiling_->start(kMipClockDiveEvaluateNode);
-    const HighsSearch::NodeResult evaluate_node_result =
+    const BeersSearch::NodeResult evaluate_node_result =
         worker.search_ptr_->evaluateNode();
     if (!mipdata_->parallelLockActive())
       profiling_->stop(kMipClockDiveEvaluateNode);
 
-    if (evaluate_node_result == HighsSearch::NodeResult::kSubOptimal) {
+    if (evaluate_node_result == BeersSearch::NodeResult::kSubOptimal) {
       return true;
     }
 
@@ -746,17 +746,17 @@ bool TreeSearchDriver::runHeuristics(HighsInt i) {
 
     return worker.getGlobalDomain().infeasible();
 }
-void TreeSearchDriver::processNodes(const std::vector<HighsInt>& indices,
+void TreeSearchDriver::processNodes(const std::vector<BeersInt>& indices,
                           std::vector<RestartVote>& restarts,
-                          const bool skip_separation, const HighsInt nodeLim,
-                          const HighsInt plungeLimit, double avgiter) {
-    auto processNode = [&](HighsInt i) {
+                          const bool skip_separation, const BeersInt nodeLim,
+                          const BeersInt plungeLimit, double avgiter) {
+    auto processNode = [&](BeersInt i) {
       // Accumulate this worker's busy time on scope exit (covers early returns).
       struct BusyTimer {
         std::vector<double>& acc;
-        HighsInt idx;
+        BeersInt idx;
         std::chrono::steady_clock::time_point t0;
-        BusyTimer(std::vector<double>& a, HighsInt i)
+        BusyTimer(std::vector<double>& a, BeersInt i)
             : acc(a), idx(i), t0(std::chrono::steady_clock::now()) {}
         ~BusyTimer() {
           acc[idx] += std::chrono::duration<double>(
@@ -764,7 +764,7 @@ void TreeSearchDriver::processNodes(const std::vector<HighsInt>& indices,
                           .count();
         }
       } busy_timer(mipdata_->worker_busy_time_, i);
-      HighsMipWorker& worker = mipdata_->workers[i];
+      BeersMipWorker& worker = mipdata_->workers[i];
       int64_t nodes_explored = 0;
       if (!skip_separation) {
         evaluateNode(i);
@@ -778,9 +778,9 @@ void TreeSearchDriver::processNodes(const std::vector<HighsInt>& indices,
         if (separateAndStoreBasis(i)) return;
       }
       worker.getConflictPool().performAging();
-      HighsInt iterlimit = 10 * std::max(avgiter, mipdata_->avgrootlpiters);
-      iterlimit = std::max({HighsInt{10000}, iterlimit,
-                            HighsInt((3 * mipdata_->firstrootlpiters) / 2)});
+      BeersInt iterlimit = 10 * std::max(avgiter, mipdata_->avgrootlpiters);
+      iterlimit = std::max({BeersInt{10000}, iterlimit,
+                            BeersInt((3 * mipdata_->firstrootlpiters) / 2)});
       worker.search_ptr_->relaxation().setIterationLimit(iterlimit);
       bool considerHeuristics = true;
       // The guessed-cutoff sub-MIP runs on its own work schedule, outside
@@ -788,7 +788,7 @@ void TreeSearchDriver::processNodes(const std::vector<HighsInt>& indices,
       if (worker.getAllowHeuristics())
         mipdata_->runGuessedCutoffSubMip(worker);
       while (true) {
-        if (considerHeuristics && (skip_separation || nodeLim == kHighsIInf) &&
+        if (considerHeuristics && (skip_separation || nodeLim == kBeersIInf) &&
             worker.getAllowHeuristics() && mipdata_->moreHeuristicsAllowed()) {
           if (runHeuristics(i)) break;
         }
@@ -811,13 +811,13 @@ void TreeSearchDriver::processNodes(const std::vector<HighsInt>& indices,
           mipdata_->printDisplayLine();
         }
       }
-      if (nodeLim == kHighsIInf) {
+      if (nodeLim == kBeersIInf) {
         restarts[i] = checkRestart(worker, 1);
       }
     };
     runTask(processNode, tg, true, false, indices);
 }
-void TreeSearchDriver::syncSepaStats(HighsMipWorker& worker,
+void TreeSearchDriver::syncSepaStats(BeersMipWorker& worker,
                                           int64_t* pending_queries) {
     (pending_queries ? *pending_queries
                      : mipdata_->cliquetable.getNumNeighbourhoodQueries()) +=
@@ -850,7 +850,7 @@ bool TreeSearchDriver::run() {
   const double pair_restart_ref_lb = mipdata_->lower_bound;
   // The incumbent of the last check whose cutoff decided too little to
   // restart (cutoffDecides below); the next check waits for a better one.
-  double undecided_ub = kHighsInf;
+  double undecided_ub = kBeersInf;
   // Report in the user's objective sense (the MIP core minimizes).
   const double log_sgn =
       mip_.orig_model_->sense_ == ObjSense::kMaximize ? -1.0 : 1.0;
@@ -920,7 +920,7 @@ bool TreeSearchDriver::run() {
                   (int)mip_.model_->num_col_);
     decided += buf;
     auto closeTree = [&]() {
-      highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+      beersLogUser(options_mip_->log_options, BeersLogType::kInfo,
                    "[pair-restart] %s check at node %lld%s: incumbent %.10g, "
                    "the probe proves no better solution; tree closed\n",
                    trigger, (long long)mipdata_->num_nodes, check_site,
@@ -935,7 +935,7 @@ bool TreeSearchDriver::run() {
       return false;
     }
     if (decides) return true;
-    highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+    beersLogUser(options_mip_->log_options, BeersLogType::kInfo,
                  "[pair-restart] %s check at node %lld%s: incumbent %.10g, "
                  "pruned tree weight %.3f%s; no restart\n",
                  trigger, (long long)mipdata_->num_nodes, check_site,
@@ -946,10 +946,10 @@ bool TreeSearchDriver::run() {
     // domain and the decisions before it), so the tree keeps them.  Its row
     // pins stay out: the global domain takes row bounds only at the root.
     // (measurements: restart_policy.md)
-    HighsDomain& gdom = mipdata_->getDomain();
-    for (const HighsDomainChange& d : mipdata_->cutoff_check_decisions_) {
+    BeersDomain& gdom = mipdata_->getDomain();
+    for (const BeersDomainChange& d : mipdata_->cutoff_check_decisions_) {
       if (gdom.infeasible()) break;
-      if (!d.isRow) gdom.changeBound(d, HighsDomain::Reason::unspecified());
+      if (!d.isRow) gdom.changeBound(d, BeersDomain::Reason::unspecified());
     }
     if (!gdom.infeasible()) gdom.propagate();
     // Decisions that propagate to an empty domain prove it as well.
@@ -972,7 +972,7 @@ bool TreeSearchDriver::run() {
   auto incumbentRestartDue = [&]() {
     if (mipdata_->consumeGuessedCutoffRestart()) {
       if (!cutoffDecides("guessed-cutoff")) return false;
-      highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+      beersLogUser(options_mip_->log_options, BeersLogType::kInfo,
                    "[pair-restart] guessed-cutoff trigger at node %lld: "
                    "incumbent %.10g, pruned tree weight %.3f%s\n",
                    (long long)mipdata_->num_nodes,
@@ -986,7 +986,7 @@ bool TreeSearchDriver::run() {
       return false;
     if (!cutoffDecides("incumbent")) return false;
     const double off = mip_.model_->offset_;
-    highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+    beersLogUser(options_mip_->log_options, BeersLogType::kInfo,
                  "[pair-restart] incumbent trigger at node %lld: %.10g -> "
                  "%.10g (%.1f%% of the tree-start gap to %.10g), pruned "
                  "tree weight %.3f%s\n",
@@ -1001,7 +1001,7 @@ bool TreeSearchDriver::run() {
     return true;
   };
   // Main solve loop
-  std::vector<HighsInt> search_indices(1, 0);
+  std::vector<BeersInt> search_indices(1, 0);
   search_indices.reserve(max_num_workers);
   std::vector<RestartVote> workerRestartVotes(mip_.getMaxNumWorkers(),
                                               RestartVote::kNoCheck);
@@ -1019,16 +1019,16 @@ bool TreeSearchDriver::run() {
   // 64 arms air04 later and cost it on one seed (1233 nodes, 17.9 s).  Wide
   // trees are untouched by any of these: kp500 (peak 81 open) arms at node
   // 223 of 9800 and enigma at node 307 of 35k at either 16 or 64.
-  constexpr HighsInt kAsyncMinOpenPerThread = 8;
+  constexpr BeersInt kAsyncMinOpenPerThread = 8;
   async_min_open = std::max(
-      HighsInt{2},
+      BeersInt{2},
       kAsyncMinOpenPerThread *
-          std::min(max_num_workers, (HighsInt)highs::parallel::num_threads()));
+          std::min(max_num_workers, (BeersInt)beers::parallel::num_threads()));
   async_armed_at_node = -1;
 
   // Serial until armed (nodeLim = inf); the parallel ramp (nodeLim 1->inf) begins
   // the first time we arm.
-  HighsInt nodeLim = kHighsIInf;
+  BeersInt nodeLim = kBeersIInf;
   while (!mipdata_->nodequeue.empty()) {
     // Possibly query existence of an external solution
     if (!submip) {
@@ -1070,7 +1070,7 @@ bool TreeSearchDriver::run() {
     // interval, 100 nodes.  (The async tree's serial pre-phase runs here with
     // one worker and must stay the -j 1 search; the barrier loop of a model
     // without pairs keeps upstream's length.)
-    const HighsInt plunge_limit = 100;
+    const BeersInt plunge_limit = 100;
     processNodes(search_indices, workerRestartVotes, root_node, nodeLim,
                  plunge_limit,
                  master_worker.search_ptr_->relaxation().averageSolveIterations());
@@ -1079,16 +1079,16 @@ bool TreeSearchDriver::run() {
 
     // Sync statistics, check infeasibility, and flush nodes from worker queues.
     // Pair models flush limit-aware: once a limit is hit the rest of a
-    // worker's node stack is abandoned (HighsSearch::abandonOpenNodes) and
+    // worker's node stack is abandoned (BeersSearch::abandonOpenNodes) and
     // only its bound kept -- and the loop then stops below.  Plain MIPs keep
     // upstream's flush.
     const bool pair_model = !model_->bilevel_.pairs.empty() ||
                             !model_->bilevel_.row_pairs.empty();
-    double abandoned_lb = kHighsInf;
+    double abandoned_lb = kBeersInf;
     int64_t abandoned_open = 0;
     bool infeasible = false;
-    for (HighsInt i : search_indices) {
-      HighsMipWorker& worker = mipdata_->workers[i];
+    for (BeersInt i : search_indices) {
+      BeersMipWorker& worker = mipdata_->workers[i];
       if (worker.getGlobalDomain().infeasible()) {
         infeasible = true;
       }
@@ -1103,7 +1103,7 @@ bool TreeSearchDriver::run() {
         worker.search_ptr_->openNodesToQueue(mipdata_->nodequeue);
       }
       while (worker.nodequeue.numNodes() > 0) {
-        HighsNodeQueue::OpenNode node =
+        BeersNodeQueue::OpenNode node =
             std::move(worker.nodequeue.popBestNode());
         mipdata_->nodequeue.emplaceNode(
             std::move(node.domchgstack), std::move(node.branchings),
@@ -1117,9 +1117,9 @@ bool TreeSearchDriver::run() {
 
     if (infeasible) {
       mipdata_->nodequeue.clear();
-      for (HighsMipWorker& w : mipdata_->workers) w.nodequeue.clear();
+      for (BeersMipWorker& w : mipdata_->workers) w.nodequeue.clear();
       mipdata_->pruned_treeweight = 1.0;
-      mipdata_->updateLowerBound(std::min(kHighsInf, mipdata_->upper_bound));
+      mipdata_->updateLowerBound(std::min(kBeersInf, mipdata_->upper_bound));
       break;
     }
 
@@ -1158,9 +1158,9 @@ bool TreeSearchDriver::run() {
 
     if (mipdata_->getDomain().infeasible()) {
       mipdata_->nodequeue.clear();
-      for (HighsMipWorker& w : mipdata_->workers) w.nodequeue.clear();
+      for (BeersMipWorker& w : mipdata_->workers) w.nodequeue.clear();
       mipdata_->pruned_treeweight = 1.0;
-      mipdata_->updateLowerBound(std::min(kHighsInf, mipdata_->upper_bound));
+      mipdata_->updateLowerBound(std::min(kBeersInf, mipdata_->upper_bound));
       mipdata_->printDisplayLine();
       break;
     }
@@ -1177,7 +1177,7 @@ bool TreeSearchDriver::run() {
     resetGlobalDomain(spawn_more_workers,
                       mipdata_->hasMultipleWorkers());
 
-    if (nodeLim == kHighsIInf && checkWorkerRestartVotes(workerRestartVotes))
+    if (nodeLim == kBeersIInf && checkWorkerRestartVotes(workerRestartVotes))
       return true;
 
     // Incumbent-triggered restart: the serial tree (pure-pair and mixed
@@ -1203,16 +1203,16 @@ bool TreeSearchDriver::run() {
     // the tree.
     if (check_closed_tree) {
       mipdata_->nodequeue.clear();
-      for (HighsMipWorker& w : mipdata_->workers) w.nodequeue.clear();
+      for (BeersMipWorker& w : mipdata_->workers) w.nodequeue.clear();
       mipdata_->pruned_treeweight = 1.0;
-      mipdata_->updateLowerBound(std::min(kHighsInf, mipdata_->upper_bound));
+      mipdata_->updateLowerBound(std::min(kBeersInf, mipdata_->upper_bound));
       mipdata_->printDisplayLine();
       break;
     }
 
     if (spawn_more_workers) {
-      HighsInt new_max_num_workers =
-          std::min(static_cast<HighsInt>(mipdata_->nodequeue.numNodes()),
+      BeersInt new_max_num_workers =
+          std::min(static_cast<BeersInt>(mipdata_->nodequeue.numNodes()),
                    max_num_workers);
       if (async_tree) {
         // One worker per scheduler thread (the main thread is worker 0);
@@ -1246,7 +1246,7 @@ bool TreeSearchDriver::run() {
   //
   // Design:
   //  * Every worker owns its subtree.  Its LIVE queue (worker.nodequeue) is
-  //    written by HighsSearch during a plunge and touched by nobody else; at
+  //    written by BeersSearch during a plunge and touched by nobody else; at
   //    every plunge end it drains into the worker's PUBLIC queue.  A worker
   //    refills from its own public queue (best-estimate, with the usual
   //    best-bound cadence); an idle worker steals the best-bound node from
@@ -1285,11 +1285,11 @@ bool TreeSearchDriver::run() {
   //    several seeds.
   // =========================================================================
   if (async_started) {
-    const HighsInt k = num_workers;
+    const BeersInt k = num_workers;
     auto& W = mipdata_->workers;
     struct AsyncState {
       std::mutex gmx;                          // public queues + idle count
-      std::vector<std::unique_ptr<HighsNodeQueue>> pub;
+      std::vector<std::unique_ptr<BeersNodeQueue>> pub;
       std::vector<int64_t> pubcount;           // active nodes per public queue
       std::vector<int64_t> sinceLb;            // best-bound cadence per worker
       std::mutex stats_mx;                     // flushStatistics into mipdata
@@ -1315,9 +1315,9 @@ bool TreeSearchDriver::run() {
       std::atomic<bool> infeasible{false};
       std::atomic<int64_t> steals{0};
       std::atomic<int64_t> pauses{0};
-      // Node stacks dropped on a limit stop (HighsSearch::abandonOpenNodes):
+      // Node stacks dropped on a limit stop (BeersSearch::abandonOpenNodes):
       // their bound and count, under gmx.
-      double abandoned_lb = kHighsInf;
+      double abandoned_lb = kBeersInf;
       int64_t abandoned_open = 0;
       // Tree restart (main thread only: worker 0 votes, the pause decides).
       // restart_due: worker 0's stock vote said restart, the next pause
@@ -1331,14 +1331,14 @@ bool TreeSearchDriver::run() {
       // node count of the last vote, due_weight the weight of the verdict
       // the pause re-casts.
       int64_t vote_nodes = 0;
-      HighsInt due_weight = 1;
+      BeersInt due_weight = 1;
       // percentageInactiveIntegers() as of the last pause: it reads the
       // master domain and the integer column set, which change only there.
       double fixing_rate = -1.0;
     } st;
     st.pub.reserve(k);
-    for (HighsInt i = 0; i < k; ++i) {
-      st.pub.emplace_back(new HighsNodeQueue());
+    for (BeersInt i = 0; i < k; ++i) {
+      st.pub.emplace_back(new BeersNodeQueue());
       st.pub.back()->setNumCol(mip_.numCol());
       st.pub.back()->setOptimalityLimit(mipdata_->optimality_limit);
     }
@@ -1358,19 +1358,19 @@ bool TreeSearchDriver::run() {
     st.pubcount[0] = st.pub[0]->numActiveNodes();
     // The tree memory accounting: every worker queue, live and public, adds
     // its storage to the shared tally after each change (lock-free), so the
-    // limit (HighsSearch::checkLocalLimits, memoryStop) and the report see
+    // limit (BeersSearch::checkLocalLimits, memoryStop) and the report see
     // the frontier the loop holds.  The LP solver state the limit adds is
     // recounted here and at every pause, with the workers parked.
-    HighsNodeQueue::SharedTally& tally = mipdata_->async_queue_tally_;
+    BeersNodeQueue::SharedTally& tally = mipdata_->async_queue_tally_;
     const double prephase_peak = st.pub[0]->peakFootprintBytes();
     auto recountRetained = [&]() {
       double retained = 0;
-      for (const HighsMipWorker& w : W)
+      for (const BeersMipWorker& w : W)
         retained += double(w.getLpRelaxation().retainedBytes());
       mipdata_->async_retained_bytes_.store(int64_t(retained),
                                             std::memory_order_relaxed);
     };
-    for (HighsInt i = 0; i < k; ++i) {
+    for (BeersInt i = 0; i < k; ++i) {
       st.pub[i]->setSharedTally(&tally);
       W[i].nodequeue.setSharedTally(&tally);
     }
@@ -1381,7 +1381,7 @@ bool TreeSearchDriver::run() {
           {mipdata_->async_peak_footprint_bytes_, prephase_peak,
            double(tally.peakFootprintBytes.load(std::memory_order_relaxed))});
       mipdata_->async_queue_tally_live_ = false;
-      for (HighsInt i = 0; i < k; ++i) {
+      for (BeersInt i = 0; i < k; ++i) {
         st.pub[i]->setSharedTally(nullptr);
         W[i].nodequeue.setSharedTally(nullptr);
       }
@@ -1393,27 +1393,27 @@ bool TreeSearchDriver::run() {
     if (stock_votes) st.fixing_rate = mipdata_->percentageInactiveIntegers();
     st.vote_nodes = mipdata_->num_nodes;
 
-    const HighsInt async_bb_interval =
+    const BeersInt async_bb_interval =
         options_mip_->bilevel_best_bound_node_interval > 0
             ? options_mip_->bilevel_best_bound_node_interval
             : 10;
     // Plunge length of an asynchronous worker's dive.
-    constexpr HighsInt async_plunge = 100;
+    constexpr BeersInt async_plunge = 100;
     // Interval of the unconditional pause.
     constexpr double heartbeat_secs = 5.0;
     double last_pause_time = timer_.read();
 
     auto setHeuristicWorkers = [&]() {
-      const HighsInt num_heur = mipdata_->upper_bound < kHighsInf
-                                    ? std::max(HighsInt{1}, (k + 3) / 4)
-                                    : std::max(HighsInt{1}, (k + 1) / 2);
-      for (HighsInt i = 0; i < k; ++i) W[i].setAllowHeuristics(i < num_heur);
+      const BeersInt num_heur = mipdata_->upper_bound < kBeersInf
+                                    ? std::max(BeersInt{1}, (k + 3) / 4)
+                                    : std::max(BeersInt{1}, (k + 1) / 2);
+      for (BeersInt i = 0; i < k; ++i) W[i].setAllowHeuristics(i < num_heur);
     };
     setHeuristicWorkers();
 
     // --- queue traffic (all under gmx) -----------------------------------
-    auto drainLiveToPublic = [&](HighsInt i) {
-      HighsNodeQueue& live = W[i].nodequeue;
+    auto drainLiveToPublic = [&](BeersInt i) {
+      BeersNodeQueue& live = W[i].nodequeue;
       if (live.numNodes() == 0) return;
       std::lock_guard<std::mutex> lk(st.gmx);
       // At a limit (the worker loop stops right after) keep only their
@@ -1434,7 +1434,7 @@ bool TreeSearchDriver::run() {
     // the public queue with the most open nodes.  Returns false with the
     // caller marked idle (under the same lock, so the termination test
     // below cannot see a worker that is about to pop).
-    auto takeNode = [&](HighsInt i, HighsNodeQueue::OpenNode& out,
+    auto takeNode = [&](BeersInt i, BeersNodeQueue::OpenNode& out,
                         bool& counted_idle) -> bool {
       std::lock_guard<std::mutex> lk(st.gmx);
       if (counted_idle) {
@@ -1449,9 +1449,9 @@ bool TreeSearchDriver::run() {
       // stalls (measured on OR30x250: 3.6x the nodes, a smaller bound move).
       if (++st.sinceLb[i] >= async_bb_interval) {
         st.sinceLb[i] = 0;
-        HighsInt jmin = -1;
-        double lbmin = kHighsInf;
-        for (HighsInt j = 0; j < k; ++j) {
+        BeersInt jmin = -1;
+        double lbmin = kBeersInf;
+        for (BeersInt j = 0; j < k; ++j) {
           if (st.pubcount[j] == 0) continue;
           const double lbj = st.pub[j]->getBestLowerBound();
           if (lbj < lbmin) {
@@ -1466,15 +1466,15 @@ bool TreeSearchDriver::run() {
           return true;
         }
       }
-      HighsNodeQueue& mine = *st.pub[i];
+      BeersNodeQueue& mine = *st.pub[i];
       if (!mine.empty()) {
         out = std::move(mine.popBestNode());
         st.pubcount[i] = mine.numActiveNodes();
         return true;
       }
-      HighsInt donor = -1;
+      BeersInt donor = -1;
       int64_t best = 0;
-      for (HighsInt j = 0; j < k; ++j)
+      for (BeersInt j = 0; j < k; ++j)
         if (j != i && st.pubcount[j] > best) {
           best = st.pubcount[j];
           donor = j;
@@ -1493,7 +1493,7 @@ bool TreeSearchDriver::run() {
         // exhausted.  A worker that has not entered holds no node; when it
         // does enter, it sees the stop and leaves.
         bool all_empty = true;
-        for (HighsInt j = 0; j < k; ++j) all_empty = all_empty && st.pubcount[j] == 0;
+        for (BeersInt j = 0; j < k; ++j) all_empty = all_empty && st.pubcount[j] == 0;
         if (all_empty) st.stop.store(true);
       }
       return false;
@@ -1501,12 +1501,12 @@ bool TreeSearchDriver::run() {
 
     // --- one plunge on the installed node (processNode without the barrier
     //     bookkeeping); ends with the search holding no node -------------
-    auto plunge = [&](HighsInt i) {
+    auto plunge = [&](BeersInt i) {
       struct BusyTimer {
         std::vector<double>& acc;
-        HighsInt idx;
+        BeersInt idx;
         std::chrono::steady_clock::time_point t0;
-        BusyTimer(std::vector<double>& a, HighsInt i)
+        BusyTimer(std::vector<double>& a, BeersInt i)
             : acc(a), idx(i), t0(std::chrono::steady_clock::now()) {}
         ~BusyTimer() {
           acc[idx] += std::chrono::duration<double>(
@@ -1514,17 +1514,17 @@ bool TreeSearchDriver::run() {
                           .count();
         }
       } busy_timer(mipdata_->worker_busy_time_, i);
-      HighsMipWorker& worker = W[i];
+      BeersMipWorker& worker = W[i];
       evaluateNode(i);
       if (!pruneNode(i) && !worker.search_ptr_->checkLocalLimits() &&
           !separateAndStoreBasis(i)) {
         worker.getConflictPool().performAging();
-        HighsInt iterlimit =
+        BeersInt iterlimit =
             10 * std::max(
                      worker.search_ptr_->relaxation().averageSolveIterations(),
                      mipdata_->avgrootlpiters);
-        iterlimit = std::max({HighsInt{10000}, iterlimit,
-                              HighsInt((3 * mipdata_->firstrootlpiters) / 2)});
+        iterlimit = std::max({BeersInt{10000}, iterlimit,
+                              BeersInt((3 * mipdata_->firstrootlpiters) / 2)});
         worker.search_ptr_->relaxation().setIterationLimit(iterlimit);
         bool considerHeuristics = true;
         // moreHeuristicsAllowed reads pruned_treeweight, which the other
@@ -1545,7 +1545,7 @@ bool TreeSearchDriver::run() {
           }
           considerHeuristics = false;
           if (worker.getGlobalDomain().infeasible()) break;
-          if (diveWorker(i, kHighsIInf)) break;
+          if (diveWorker(i, kBeersIInf)) break;
           if (worker.search_ptr_->checkLimits(
                   worker.search_ptr_->getLocalNodes()))
             break;
@@ -1586,7 +1586,7 @@ bool TreeSearchDriver::run() {
     // `pausing` must not park against an epoch the coordinator has already
     // advanced (it would wait for the NEXT pause while the coordinator waits
     // for parked == 0 -- a deadlock).
-    auto park = [&](HighsInt i) {
+    auto park = [&](BeersInt i) {
       (void)i;
       std::unique_lock<std::mutex> lk(st.park_mx);
       if (!st.pausing.load() || st.stop.load()) return;
@@ -1624,7 +1624,7 @@ bool TreeSearchDriver::run() {
       if (!submip) mipdata_->runDeferredNodeQueries();
       rebaseWorkerLimits();
       recountRetained();
-      std::vector<HighsInt> all(k);
+      std::vector<BeersInt> all(k);
       std::iota(all.begin(), all.end(), 0);
       syncPools(all);
       syncGlobalDomain(all);
@@ -1636,7 +1636,7 @@ bool TreeSearchDriver::run() {
       if (!infeasible) {
         {
           std::lock_guard<std::mutex> lk(st.gmx);
-          for (HighsInt i = 0; i < k; ++i) {
+          for (BeersInt i = 0; i < k; ++i) {
             st.pub[i]->setOptimalityLimit(mipdata_->optimality_limit);
             mipdata_->pruned_treeweight +=
                 st.pub[i]->performBounding(mipdata_->upper_limit);
@@ -1645,7 +1645,7 @@ bool TreeSearchDriver::run() {
         }
         bounded_ub = mipdata_->upper_bound;
         syncGlobalPseudoCost();
-        for (HighsInt i = 0; i < k; ++i)
+        for (BeersInt i = 0; i < k; ++i)
           mipdata_->getPseudoCost().syncPseudoCost(W[i].getPseudocost());
         // Every worker copy of the global domain back to the master's
         // (serial; workers hold no node here).
@@ -1665,12 +1665,12 @@ bool TreeSearchDriver::run() {
         lb = std::min(lb, st.abandoned_lb);
         open += st.abandoned_open;
         abandoned = st.abandoned_open > 0;
-        for (HighsInt i = 0; i < k; ++i) {
+        for (BeersInt i = 0; i < k; ++i) {
           lb = std::min(lb, st.pub[i]->getBestLowerBound());
           open += st.pubcount[i];
         }
         if (infeasible) {
-          for (HighsInt i = 0; i < k; ++i) st.pub[i]->clear();
+          for (BeersInt i = 0; i < k; ++i) st.pub[i]->clear();
           std::fill(st.pubcount.begin(), st.pubcount.end(), 0);
           open = 0;
           mipdata_->nodequeue.clear();
@@ -1733,7 +1733,7 @@ bool TreeSearchDriver::run() {
       // closes the tree.
       if (!st.restart && check_closed_tree) {
         std::lock_guard<std::mutex> lk(st.gmx);
-        for (HighsInt i = 0; i < k; ++i) st.pub[i]->clear();
+        for (BeersInt i = 0; i < k; ++i) st.pub[i]->clear();
         std::fill(st.pubcount.begin(), st.pubcount.end(), 0);
         mipdata_->nodequeue.clear();
         mipdata_->pruned_treeweight = 1.0;
@@ -1783,14 +1783,14 @@ bool TreeSearchDriver::run() {
     // joins it at once.  The empty task is the newest, so a sleeper gets a
     // worker task first (parallel_tree_search.md, "Worker start").
     auto wakeQueuedWorkers = [&]() {
-      highs::parallel::TaskGroup wake;
+      beers::parallel::TaskGroup wake;
       wake.spawn([] {});
       wake.taskWait();
     };
-    auto workerLoop = [&](HighsInt i) {
+    auto workerLoop = [&](BeersInt i) {
       assert(!in_worker_loop);
       in_worker_loop = true;
-      HighsNodeQueue::OpenNode node;
+      BeersNodeQueue::OpenNode node;
       bool counted_idle = false;
       {
         std::lock_guard<std::mutex> lk(st.gmx);
@@ -1830,7 +1830,7 @@ bool TreeSearchDriver::run() {
             // the last pause.  A restart verdict asks for a pause, which
             // confirms it.
             std::lock_guard<std::mutex> lk(st.stats_mx);
-            const HighsInt weight = static_cast<HighsInt>(std::max<int64_t>(
+            const BeersInt weight = static_cast<BeersInt>(std::max<int64_t>(
                 1, (mipdata_->num_nodes - st.vote_nodes) / 100));
             const RestartVote vote =
                 checkRestart(W[0], weight, st.fixing_rate);
@@ -1863,7 +1863,7 @@ bool TreeSearchDriver::run() {
     // that ends first, only at the taskWait below (then after the stop, and
     // it leaves at once): the termination test counts the workers that
     // entered (st.active), never k.
-    for (HighsInt i = 1; i < k; ++i) tg.spawn([&workerLoop, i] { workerLoop(i); });
+    for (BeersInt i = 1; i < k; ++i) tg.spawn([&workerLoop, i] { workerLoop(i); });
     workerLoop(0);
     st.stop.store(true);
     {
@@ -1881,7 +1881,7 @@ bool TreeSearchDriver::run() {
     auto reportAsyncTree = [&](const char* tail) {
       if (!submip && beers::util::beers_env_on("BEERS_VERBOSE", false)) {
         double live_peak = 0;
-        for (HighsInt i = 0; i < k; ++i)
+        for (BeersInt i = 0; i < k; ++i)
           live_peak = std::max(live_peak, W[i].nodequeue.peakFootprintBytes());
         char mem[96];
         std::snprintf(
@@ -1909,9 +1909,9 @@ bool TreeSearchDriver::run() {
       // to the old presolved space), the frontier is discarded as the serial
       // restart discards the global queue, and the worker objects go in the
       // next driver's constructor (destroyOldWorkers).
-      for (HighsInt i = 0; i < k; ++i) st.pub[i]->clear();
+      for (BeersInt i = 0; i < k; ++i) st.pub[i]->clear();
       mipdata_->display_open_nodes_override_ = -1;
-      mipdata_->async_frontier_ = HighsNodeQueue::Footprint();
+      mipdata_->async_frontier_ = BeersNodeQueue::Footprint();
       detachTally();
       reportAsyncTree(" restart");
       performRestart();
@@ -1925,7 +1925,7 @@ bool TreeSearchDriver::run() {
     // where the true residual is the gap tolerance (review 2026-09-22, S2).
     double lb_pub = st.abandoned_lb;
     int64_t open_pub = st.abandoned_open;
-    for (HighsInt i = 0; i < k; ++i) {
+    for (BeersInt i = 0; i < k; ++i) {
       lb_pub = std::min(lb_pub, st.pub[i]->getBestLowerBound());
       open_pub += st.pub[i]->numActiveNodes();
     }
@@ -1953,12 +1953,12 @@ bool TreeSearchDriver::run() {
     // solve cannot end "Optimal" with unexplored nodes dropped.
     assert(limit_stop || tree_infeasible || st.abandoned_open == 0);
     if (tree_infeasible) {
-      for (HighsInt i = 0; i < k; ++i) st.pub[i]->clear();
+      for (BeersInt i = 0; i < k; ++i) st.pub[i]->clear();
       mipdata_->display_open_nodes_override_ = -1;
     } else if (!limit_stop) {
-      for (HighsInt i = 0; i < k; ++i) {
+      for (BeersInt i = 0; i < k; ++i) {
         while (!st.pub[i]->empty()) {
-          HighsNodeQueue::OpenNode n(st.pub[i]->popBestNode());
+          BeersNodeQueue::OpenNode n(st.pub[i]->popBestNode());
           mipdata_->nodequeue.emplaceNode(std::move(n.domchgstack),
                                           std::move(n.branchings), n.lower_bound,
                                           n.estimate, n.depth, std::move(n.start));
@@ -1972,17 +1972,17 @@ bool TreeSearchDriver::run() {
     if (tree_infeasible) {
       mipdata_->nodequeue.clear();
       mipdata_->pruned_treeweight = 1.0;
-      lb_pub = kHighsInf;
+      lb_pub = kBeersInf;
     }
     // What the worker queues still hold (only after a limit stop; the other
     // branches emptied them), for the report's "Open nodes" line, plus the
     // stacks dropped at the stop, counted as nodes without storage.
     {
-      HighsNodeQueue::Footprint& f = mipdata_->async_frontier_;
-      f = HighsNodeQueue::Footprint();
-      for (HighsInt i = 0; i < k; ++i) {
-        for (const HighsNodeQueue* q : {st.pub[i].get(), &W[i].nodequeue}) {
-          const HighsNodeQueue::Footprint g = q->footprint();
+      BeersNodeQueue::Footprint& f = mipdata_->async_frontier_;
+      f = BeersNodeQueue::Footprint();
+      for (BeersInt i = 0; i < k; ++i) {
+        for (const BeersNodeQueue* q : {st.pub[i].get(), &W[i].nodequeue}) {
+          const BeersNodeQueue::Footprint g = q->footprint();
           f.nodes += g.nodes;
           f.domchgs += g.domchgs;
           f.branchings += g.branchings;

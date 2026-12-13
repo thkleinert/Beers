@@ -45,7 +45,7 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/lp/DualSimplex.h"
 #include "beers/lp/Env.h"
 #include "beers/lp/Timers.h"
@@ -286,7 +286,7 @@ bool roundtrip(const std::string& path, const LpRequestDumpFile& d) {
     LpModel back;
     std::string nwhy;
     native = lp->loadModel(d.model) != LpReturn::kError &&
-             BeersObjectLp::fromHighsLp(lp->highs().getLp(), back) != LpReturn::kError &&
+             BeersObjectLp::fromBeersLp(lp->beers().getLp(), back) != LpReturn::kError &&
              sameModel(d.model, back, nwhy);
     if (!native && why.empty()) why = "native reload: " + nwhy;
   }
@@ -315,17 +315,17 @@ bool skippedNativeOption(const std::string& name) {
   return false;
 }
 
-void applyNativeOptions(Highs& h, const LpRequestDumpFile& d) {
+void applyNativeOptions(Beers& h, const LpRequestDumpFile& d) {
   for (const LpRequestDumpOption& x : d.native_options) {
     if (skippedNativeOption(x.name)) continue;
-    HighsStatus st = HighsStatus::kOk;
+    BeersStatus st = BeersStatus::kOk;
     switch (x.type) {
       case 0: st = h.setOptionValue(x.name, x.i != 0); break;
-      case 1: st = h.setOptionValue(x.name, HighsInt(x.i)); break;
+      case 1: st = h.setOptionValue(x.name, BeersInt(x.i)); break;
       case 2: st = h.setOptionValue(x.name, x.d); break;
       default: st = h.setOptionValue(x.name, x.s); break;
     }
-    if (st == HighsStatus::kError)
+    if (st == BeersStatus::kError)
       std::fprintf(stderr, "beers-lp-replay: option %s not applied\n", x.name.c_str());
   }
 }
@@ -364,7 +364,7 @@ Outcome runNative(const LpRequestDumpFile& d, const Options& o, bool presolve) {
   Outcome out;
   out.arm = presolve ? "native-presolve" : "native";
   std::unique_ptr<BeersTestLp> lp = makeTestLp(false);
-  applyNativeOptions(lp->highs(), d);
+  applyNativeOptions(lp->beers(), d);
   LpSettings s;
   s.output = LpToggle::kOff;
   s.threads = LpThreads::kSerial;
@@ -721,8 +721,8 @@ Outcome runBeers(const LpRequestDumpFile& d, const Options& o, Sequence* seq) {
   return out;
 }
 
-HighsLp toHighsLp(const LpModel& m) {
-  HighsLp lp;
+BeersLp toBeersLp(const LpModel& m) {
+  BeersLp lp;
   lp.num_col_ = m.num_col;
   lp.num_row_ = m.num_row;
   lp.sense_ = m.sense == LpSense::kMaximize ? ObjSense::kMaximize : ObjSense::kMinimize;
@@ -741,8 +741,8 @@ HighsLp toHighsLp(const LpModel& m) {
   return lp;
 }
 
-LpModel fromHighsLp(const HighsLp& in) {
-  HighsLp lp = in;
+LpModel fromBeersLp(const BeersLp& in) {
+  BeersLp lp = in;
   lp.a_matrix_.ensureColwise();
   LpModel m;
   m.num_col = LpIndex(lp.num_col_);
@@ -761,16 +761,16 @@ LpModel fromHighsLp(const HighsLp& in) {
   return m;
 }
 
-const char* modelStatusKey(HighsModelStatus s) {
+const char* modelStatusKey(BeersModelStatus s) {
   switch (s) {
-    case HighsModelStatus::kOptimal: return "Optimal";
-    case HighsModelStatus::kInfeasible: return "Infeasible";
-    case HighsModelStatus::kUnbounded: return "Unbounded";
-    case HighsModelStatus::kUnboundedOrInfeasible: return "UnboundedOrInfeasible";
-    case HighsModelStatus::kObjectiveBound: return "Cutoff";
-    case HighsModelStatus::kIterationLimit: return "IterationLimit";
-    case HighsModelStatus::kTimeLimit: return "TimeLimit";
-    case HighsModelStatus::kNotset: return "NotSet";
+    case BeersModelStatus::kOptimal: return "Optimal";
+    case BeersModelStatus::kInfeasible: return "Infeasible";
+    case BeersModelStatus::kUnbounded: return "Unbounded";
+    case BeersModelStatus::kUnboundedOrInfeasible: return "UnboundedOrInfeasible";
+    case BeersModelStatus::kObjectiveBound: return "Cutoff";
+    case BeersModelStatus::kIterationLimit: return "IterationLimit";
+    case BeersModelStatus::kTimeLimit: return "TimeLimit";
+    case BeersModelStatus::kNotset: return "NotSet";
     default: return "Other";
   }
 }
@@ -779,17 +779,17 @@ Outcome runPresolveBeers(const LpRequestDumpFile& d, const Options& o) {
   Outcome out;
   out.arm = "presolve-beers-lp";
   out.start = "slack";
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", false);
   applyNativeOptions(h, d);
-  h.setOptionValue("threads", HighsInt(1));
+  h.setOptionValue("threads", BeersInt(1));
   h.setOptionValue("presolve", std::string("on"));
   h.setOptionValue("time_limit", o.time_limit);
   if (d.defaults.primal_feasibility_tolerance > 0)
     h.setOptionValue("primal_feasibility_tolerance", d.defaults.primal_feasibility_tolerance);
   if (d.defaults.dual_feasibility_tolerance > 0)
     h.setOptionValue("dual_feasibility_tolerance", d.defaults.dual_feasibility_tolerance);
-  if (h.passModel(toHighsLp(d.model)) == HighsStatus::kError) {
+  if (h.passModel(toBeersLp(d.model)) == BeersStatus::kError) {
     out.status = "Error";
     out.refused = "load";
     return out;
@@ -797,26 +797,26 @@ Outcome runPresolveBeers(const LpRequestDumpFile& d, const Options& o) {
   const auto t0 = Clock::now();
   h.presolve();
   out.presolve_s = since(t0);
-  const HighsPresolveStatus ps = h.getModelPresolveStatus();
-  if (ps == HighsPresolveStatus::kInfeasible || ps == HighsPresolveStatus::kUnboundedOrInfeasible) {
+  const BeersPresolveStatus ps = h.getModelPresolveStatus();
+  if (ps == BeersPresolveStatus::kInfeasible || ps == BeersPresolveStatus::kUnboundedOrInfeasible) {
     out.wall = since(t0);
-    out.status = ps == HighsPresolveStatus::kInfeasible ? "Infeasible" : "UnboundedOrInfeasible";
+    out.status = ps == BeersPresolveStatus::kInfeasible ? "Infeasible" : "UnboundedOrInfeasible";
     out.refused = "presolve-decided";
-    out.definitive = ps == HighsPresolveStatus::kInfeasible;
+    out.definitive = ps == BeersPresolveStatus::kInfeasible;
     return out;
   }
-  if (ps != HighsPresolveStatus::kReduced && ps != HighsPresolveStatus::kReducedToEmpty &&
-      ps != HighsPresolveStatus::kNotReduced) {
+  if (ps != BeersPresolveStatus::kReduced && ps != BeersPresolveStatus::kReducedToEmpty &&
+      ps != BeersPresolveStatus::kNotReduced) {
     out.wall = since(t0);
     out.status = "Error";
     out.refused = "presolve-status-" + std::to_string(int(ps));
     return out;
   }
-  const LpModel reduced = fromHighsLp(h.getPresolvedLp());
+  const LpModel reduced = fromBeersLp(h.getPresolvedLp());
   out.reduced_rows = reduced.num_row;
   out.reduced_cols = reduced.num_col;
-  HighsSolution sol;
-  HighsBasis basis;
+  BeersSolution sol;
+  BeersBasis basis;
   beers::lp::DualSimplex ds;
   if (reduced.num_col > 0 && reduced.num_row > 0) {
     Outcome eng;
@@ -851,9 +851,9 @@ Outcome runPresolveBeers(const LpRequestDumpFile& d, const Options& o) {
     basis.col_status.resize(b.col_status.size());
     basis.row_status.resize(b.row_status.size());
     for (size_t j = 0; j < b.col_status.size(); ++j)
-      basis.col_status[j] = HighsBasisStatus(uint8_t(b.col_status[j]));
+      basis.col_status[j] = BeersBasisStatus(uint8_t(b.col_status[j]));
     for (size_t i = 0; i < b.row_status.size(); ++i)
-      basis.row_status[i] = HighsBasisStatus(uint8_t(b.row_status[i]));
+      basis.row_status[i] = BeersBasisStatus(uint8_t(b.row_status[i]));
   } else {
     // Presolve left an LP the engine does not load (no rows or no columns):
     // postsolve from the empty solution.
@@ -862,9 +862,9 @@ Outcome runPresolveBeers(const LpRequestDumpFile& d, const Options& o) {
     sol.col_dual.assign(size_t(reduced.num_col), 0.0);
     sol.row_value.assign(size_t(reduced.num_row), 0.0);
     sol.row_dual.assign(size_t(reduced.num_row), 0.0);
-    basis.col_status.assign(size_t(reduced.num_col), HighsBasisStatus::kLower);
-    basis.row_status.assign(size_t(reduced.num_row), HighsBasisStatus::kBasic);
-    if (ps == HighsPresolveStatus::kReducedToEmpty) out.refused = "reduced-to-empty";
+    basis.col_status.assign(size_t(reduced.num_col), BeersBasisStatus::kLower);
+    basis.row_status.assign(size_t(reduced.num_row), BeersBasisStatus::kBasic);
+    if (ps == BeersPresolveStatus::kReducedToEmpty) out.refused = "reduced-to-empty";
   }
   sol.value_valid = true;
   sol.dual_valid = true;
@@ -876,16 +876,16 @@ Outcome runPresolveBeers(const LpRequestDumpFile& d, const Options& o) {
   // The clean-up simplex continues the info's count (invalid after
   // presolve, -1): its iterations are the difference.
   const int64_t count0 = h.getInfo().simplex_iteration_count;
-  const HighsStatus st = h.postsolve(sol, basis);
+  const BeersStatus st = h.postsolve(sol, basis);
   out.wall = since(t0);
-  const HighsModelStatus ms = h.getModelStatus();
-  out.status = st == HighsStatus::kError ? "Error" : modelStatusKey(ms);
+  const BeersModelStatus ms = h.getModelStatus();
+  out.status = st == BeersStatus::kError ? "Error" : modelStatusKey(ms);
   out.objective = h.getInfo().objective_function_value;
   out.cleanup_iterations = h.getInfo().simplex_iteration_count - count0;
   out.iterations = out.engine_iterations +
                    std::max<int64_t>(0, out.cleanup_iterations);
-  out.definitive = ms == HighsModelStatus::kOptimal || ms == HighsModelStatus::kInfeasible ||
-                   ms == HighsModelStatus::kUnbounded;
+  out.definitive = ms == BeersModelStatus::kOptimal || ms == BeersModelStatus::kInfeasible ||
+                   ms == BeersModelStatus::kUnbounded;
   return out;
 }
 

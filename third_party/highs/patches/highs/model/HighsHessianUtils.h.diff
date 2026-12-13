@@ -1,12 +1,12 @@
 --- a/highs/model/HighsHessianUtils.h
 +++ b/highs/model/HighsHessianUtils.h
 @@ -33,9 +33,6 @@
-                              HighsHessian& hessian);
- HighsStatus extractTriangularHessian(const HighsOptions& options,
-                                      HighsHessian& hessian);
--void triangularToSquareHessian(const HighsHessian& hessian,
--                               vector<HighsInt>& start, vector<HighsInt>& index,
+                              BeersHessian& hessian);
+ BeersStatus extractTriangularHessian(const BeersOptions& options,
+                                      BeersHessian& hessian);
+-void triangularToSquareHessian(const BeersHessian& hessian,
+-                               vector<BeersInt>& start, vector<BeersInt>& index,
 -                               vector<double>& value);
- void completeHessian(const HighsInt full_dim, HighsHessian& hessian);
+ void completeHessian(const BeersInt full_dim, BeersHessian& hessian);
  
- void reportHessian(const HighsLogOptions& log_options, const HighsInt dim,
+ void reportHessian(const BeersLogOptions& log_options, const BeersInt dim,

@@ -27,9 +27,9 @@
 ///
 /// The single-facet projection's coefficient sums and the closed-form dual
 /// bound dl/a are checked against their exact values, and
-/// highsRoundCoefficientOverBox on a <= row for both of its branches.
+/// beersRoundCoefficientOverBox on a <= row for both of its branches.
 ///
-/// A last case checks highsRoundCutRhs's direction for both senses, also on
+/// A last case checks beersRoundCutRhs's direction for both senses, also on
 /// a double-double whose low part exceeds half an ulp of its high part.
 ///
 /// @author  Thomas Kleinert
@@ -39,10 +39,10 @@
 #include <vector>
 
 #include "beers/core/lambda_bound_derivation.h"
-#include "lp_data/HighsOptions.h"
-#include "mip/HighsCutSafety.h"
+#include "lp_data/BeersOptions.h"
+#include "mip/BeersCutSafety.h"
 #include "beers/mip/SdRootAggregate.h"
-#include "util/HighsCDouble.h"
+#include "util/BeersCDouble.h"
 
 using namespace beers::mip;
 
@@ -56,13 +56,13 @@ void check(bool ok, const char* what) {
 }
 
 // rhs <= ref and nextafter(rhs, +inf) > ref, both decided exactly.
-void checkGeSide(double rhs, const HighsCDouble& ref, double plain,
+void checkGeSide(double rhs, const BeersCDouble& ref, double plain,
                  const char* name) {
   char what[200];
   std::snprintf(what, sizeof(what),
                 "%s: plain double sum %.17g overshoots the reference by %.3g",
-                name, plain, double(HighsCDouble(plain) - ref));
-  check(double(HighsCDouble(plain) - ref) > 0.0, what);
+                name, plain, double(BeersCDouble(plain) - ref));
+  check(double(BeersCDouble(plain) - ref) > 0.0, what);
   std::snprintf(what, sizeof(what),
                 "%s: delivered side %.17g is at or below the reference "
                 "(margin %.3g)",
@@ -70,7 +70,7 @@ void checkGeSide(double rhs, const HighsCDouble& ref, double plain,
   check(double(ref - rhs) >= 0.0, what);
   std::snprintf(what, sizeof(what),
                 "%s: delivered side is the largest such double", name);
-  check(double(ref - std::nextafter(rhs, kHighsInf)) < 0.0, what);
+  check(double(ref - std::nextafter(rhs, kBeersInf)) < 0.0, what);
 }
 
 // Strong-duality aggregation over one-column rows  x_r >= lo_r  (dual y > 0)
@@ -82,38 +82,38 @@ void aggregationCase() {
   const std::vector<double> sides = {2.7e12 + 3.0, 10602000252.0,
                                      -(1e10 + 1.0)};
   const std::vector<double> duals = {0.3, 0.7, -0.7};
-  const HighsInt n = (HighsInt)sides.size();
-  std::vector<std::vector<HighsInt>> idx(n);
+  const BeersInt n = (BeersInt)sides.size();
+  std::vector<std::vector<BeersInt>> idx(n);
   std::vector<std::vector<double>> val(n);
   std::vector<double> lo(n), up(n);
-  HighsCDouble ref = 0.0;
+  BeersCDouble ref = 0.0;
   double plain = 0.0;
-  for (HighsInt r = 0; r < n; ++r) {
+  for (BeersInt r = 0; r < n; ++r) {
     idx[r] = {r};
     val[r] = {1.0};
-    lo[r] = duals[r] > 0 ? sides[r] : -kHighsInf;
-    up[r] = duals[r] > 0 ? kHighsInf : sides[r];
-    ref += HighsCDouble(duals[r]) * sides[r];
+    lo[r] = duals[r] > 0 ? sides[r] : -kBeersInf;
+    up[r] = duals[r] > 0 ? kBeersInf : sides[r];
+    ref += BeersCDouble(duals[r]) * sides[r];
     plain += duals[r] * sides[r];
   }
   const std::vector<double> box_lower(n, -1e13), box_upper(n, 1e13);
-  HighsLogOptions log_options;
-  std::vector<HighsInt> inds;
+  BeersLogOptions log_options;
+  std::vector<BeersInt> inds;
   std::vector<double> vals;
   double rhs = 0.0;
   const bool ok = sdAggregateExtendedFormulationRow(
       log_options, idx, val, lo, up, n, /*nl=*/0, /*nrow_base=*/0, duals,
-      box_lower, box_upper, HighsOptions().mip_feasibility_tolerance, inds,
+      box_lower, box_upper, BeersOptions().mip_feasibility_tolerance, inds,
       vals, rhs);
-  bool coef_ok = ok && (HighsInt)inds.size() == n;
-  for (HighsInt r = 0; coef_ok && r < n; ++r)
+  bool coef_ok = ok && (BeersInt)inds.size() == n;
+  for (BeersInt r = 0; coef_ok && r < n; ++r)
     coef_ok = inds[r] == r && vals[r] == duals[r];
   check(coef_ok, "aggregation: row is sum_r y_r x_r");
   checkGeSide(rhs, ref, plain, "aggregation");
   // At this point the plain sum would cut the tight point off by more than
   // the feasibility tolerance.
-  check(double(HighsCDouble(plain) - ref) >
-            HighsOptions().mip_feasibility_tolerance,
+  check(double(BeersCDouble(plain) - ref) >
+            BeersOptions().mip_feasibility_tolerance,
         "aggregation: the plain sum's violation exceeds the feasibility "
         "tolerance");
 }
@@ -127,51 +127,51 @@ void aggregationCase() {
 // pay for the coefficients' rounding over the box [-2^34, 2^34].
 void aggregationCoefficientCase() {
   const double t = std::ldexp(1.0, 33);
-  const std::vector<HighsInt> col = {0, 0, 0, 1, 1, 1};
+  const std::vector<BeersInt> col = {0, 0, 0, 1, 1, 1};
   const std::vector<double> tight = {t, -t};
   const std::vector<double> coefs = {2.3934, 2.2177, 2.9089,
                                      2.4388, 2.7707, 2.8869};
   const std::vector<double> duals = {0.771, 0.63, 0.376, 0.311, 0.79, 0.48};
-  const HighsInt n = (HighsInt)coefs.size();
-  std::vector<std::vector<HighsInt>> idx(n);
+  const BeersInt n = (BeersInt)coefs.size();
+  std::vector<std::vector<BeersInt>> idx(n);
   std::vector<std::vector<double>> val(n);
-  std::vector<double> lo(n), up(n, kHighsInf);
-  HighsCDouble exact_coef[2] = {0.0, 0.0};
-  HighsCDouble side = 0.0;
-  for (HighsInt r = 0; r < n; ++r) {
+  std::vector<double> lo(n), up(n, kBeersInf);
+  BeersCDouble exact_coef[2] = {0.0, 0.0};
+  BeersCDouble side = 0.0;
+  for (BeersInt r = 0; r < n; ++r) {
     idx[r] = {col[r]};
     val[r] = {coefs[r]};
     lo[r] = coefs[r] * tight[col[r]];  // exact: t is a power of two
-    exact_coef[col[r]] += HighsCDouble(duals[r]) * coefs[r];
-    side += HighsCDouble(duals[r]) * lo[r];
+    exact_coef[col[r]] += BeersCDouble(duals[r]) * coefs[r];
+    side += BeersCDouble(duals[r]) * lo[r];
   }
-  const double side_down = highsRoundCutRhs(side, HighsCutSense::kGe);
-  HighsCDouble nearest_act = 0.0;
+  const double side_down = beersRoundCutRhs(side, BeersCutSense::kGe);
+  BeersCDouble nearest_act = 0.0;
   for (int c = 0; c < 2; ++c)
-    nearest_act += HighsCDouble(double(exact_coef[c])) * tight[c];
+    nearest_act += BeersCDouble(double(exact_coef[c])) * tight[c];
   char what[200];
   std::snprintf(what, sizeof(what),
                 "aggregated coefficients: nearest doubles and the block "
                 "sides cut the tight point off by %.3g",
                 double(side_down - nearest_act));
   check(double(side_down - nearest_act) >
-            HighsOptions().mip_feasibility_tolerance,
+            BeersOptions().mip_feasibility_tolerance,
         what);
   const std::vector<double> box_lower(2, -std::ldexp(1.0, 34)),
       box_upper(2, std::ldexp(1.0, 34));
-  HighsLogOptions log_options;
-  std::vector<HighsInt> inds;
+  BeersLogOptions log_options;
+  std::vector<BeersInt> inds;
   std::vector<double> vals;
   double rhs = 0.0;
   const bool ok = sdAggregateExtendedFormulationRow(
       log_options, idx, val, lo, up, /*ncol0=*/2, /*nl=*/0, /*nrow_base=*/0,
-      duals, box_lower, box_upper, HighsOptions().mip_feasibility_tolerance,
+      duals, box_lower, box_upper, BeersOptions().mip_feasibility_tolerance,
       inds, vals, rhs);
   check(ok && inds.size() == 2, "aggregated coefficients: row over x_0, x_1");
   if (!ok || inds.size() != 2) return;
-  HighsCDouble act = 0.0;
+  BeersCDouble act = 0.0;
   for (size_t k = 0; k < inds.size(); ++k)
-    act += HighsCDouble(vals[k]) * tight[inds[k]];
+    act += BeersCDouble(vals[k]) * tight[inds[k]];
   const double margin = double(act - rhs);
   std::snprintf(what, sizeof(what),
                 "aggregated coefficients: the delivered row holds at the "
@@ -189,46 +189,46 @@ struct TwoColumnRow {
   double margin = 0.0;
   std::vector<double> vals;
   double nearest[2] = {0.0, 0.0};
-  HighsCDouble exact[2] = {0.0, 0.0};
+  BeersCDouble exact[2] = {0.0, 0.0};
 };
 TwoColumnRow aggregateTwoColumns(const std::vector<double>& box_lower,
                                  const std::vector<double>& box_upper) {
   const double t = std::ldexp(1.0, 33);
-  const std::vector<HighsInt> col = {0, 0, 0, 1, 1, 1};
+  const std::vector<BeersInt> col = {0, 0, 0, 1, 1, 1};
   const std::vector<double> tight = {t, -t};
   const std::vector<double> coefs = {2.3934, 2.2177, 2.9089,
                                      2.4388, 2.7707, 2.8869};
   const std::vector<double> duals = {0.771, 0.63, 0.376, 0.311, 0.79, 0.48};
-  const HighsInt n = (HighsInt)coefs.size();
-  std::vector<std::vector<HighsInt>> idx(n);
+  const BeersInt n = (BeersInt)coefs.size();
+  std::vector<std::vector<BeersInt>> idx(n);
   std::vector<std::vector<double>> val(n);
-  std::vector<double> lo(n), up(n, kHighsInf);
+  std::vector<double> lo(n), up(n, kBeersInf);
   TwoColumnRow out;
-  for (HighsInt r = 0; r < n; ++r) {
+  for (BeersInt r = 0; r < n; ++r) {
     idx[r] = {col[r]};
     val[r] = {coefs[r]};
     lo[r] = coefs[r] * tight[col[r]];  // exact: t is a power of two
-    out.exact[col[r]] += HighsCDouble(duals[r]) * coefs[r];
+    out.exact[col[r]] += BeersCDouble(duals[r]) * coefs[r];
   }
   for (int c = 0; c < 2; ++c) {
-    HighsCDouble e = out.exact[c];
+    BeersCDouble e = out.exact[c];
     e.renormalize();
     out.nearest[c] = double(e);
   }
-  HighsLogOptions log_options;
-  std::vector<HighsInt> inds;
+  BeersLogOptions log_options;
+  std::vector<BeersInt> inds;
   double rhs = 0.0;
   out.built = sdAggregateExtendedFormulationRow(
       log_options, idx, val, lo, up, /*ncol0=*/2, /*nl=*/0, /*nrow_base=*/0,
-      duals, box_lower, box_upper, HighsOptions().mip_feasibility_tolerance,
+      duals, box_lower, box_upper, BeersOptions().mip_feasibility_tolerance,
       inds, out.vals, rhs);
   if (!out.built || inds.size() != 2 || inds[0] != 0 || inds[1] != 1) {
     out.built = false;
     return out;
   }
-  HighsCDouble act = 0.0;
+  BeersCDouble act = 0.0;
   for (size_t k = 0; k < inds.size(); ++k)
-    act += HighsCDouble(out.vals[k]) * tight[inds[k]];
+    act += BeersCDouble(out.vals[k]) * tight[inds[k]];
   out.margin = double(act - rhs);
   return out;
 }
@@ -241,15 +241,15 @@ TwoColumnRow aggregateTwoColumns(const std::vector<double>& box_lower,
 void aggregationHalfBoundedCase() {
   const double b = std::ldexp(1.0, 34);
   const TwoColumnRow row =
-      aggregateTwoColumns({-b, -kHighsInf}, {kHighsInf, b});
+      aggregateTwoColumns({-b, -kBeersInf}, {kBeersInf, b});
   check(row.built, "half-bounded columns: row built");
   if (!row.built) return;
   check(double(row.exact[0] - row.nearest[0]) > 0.0 &&
             double(row.exact[1] - row.nearest[1]) < 0.0,
         "half-bounded columns: x_0's nearest double is below its exact "
         "coefficient, x_1's above");
-  check(row.vals[0] == std::nextafter(row.nearest[0], kHighsInf) &&
-            row.vals[1] == std::nextafter(row.nearest[1], -kHighsInf),
+  check(row.vals[0] == std::nextafter(row.nearest[0], kBeersInf) &&
+            row.vals[1] == std::nextafter(row.nearest[1], -kBeersInf),
         "half-bounded columns: x_0 rounded up, x_1 rounded down");
   char what[200];
   std::snprintf(what, sizeof(what),
@@ -264,8 +264,8 @@ void aggregationHalfBoundedCase() {
 // exists and none is built.  (A row with the nearest coefficients would
 // cut off the tight point by about 7.6e-6.)
 void aggregationFreeColumnCase() {
-  const TwoColumnRow row = aggregateTwoColumns({-kHighsInf, -kHighsInf},
-                                               {kHighsInf, kHighsInf});
+  const TwoColumnRow row = aggregateTwoColumns({-kBeersInf, -kBeersInf},
+                                               {kBeersInf, kBeersInf});
   char what[200];
   std::snprintf(what, sizeof(what),
                 "free columns: no row, or one that holds at the tight point "
@@ -283,13 +283,13 @@ void aggregationFreeColumnCase() {
 // row holds there.
 void projectionCoefficientCase() {
   const double R = std::ldexp(1.0, 80);
-  const std::vector<HighsInt> base_index = {0};
+  const std::vector<BeersInt> base_index = {0};
   const std::vector<double> base_value = {1.0};
-  const std::vector<std::vector<HighsInt>> fi = {{0}};
+  const std::vector<std::vector<BeersInt>> fi = {{0}};
   const std::vector<std::vector<double>> fv = {{-std::ldexp(1.0, -60)}};
   const std::vector<double> facet_up = {0.0};
   const std::vector<double> lo = {0.0}, up = {std::ldexp(1.0, 81)};
-  std::vector<HighsInt> inds;
+  std::vector<BeersInt> inds;
   std::vector<double> vals;
   double rhs = 0.0;
   const bool built = sdSingleFacetProjection(base_index, base_value, -R, fi,
@@ -298,9 +298,9 @@ void projectionCoefficientCase() {
   check(built && inds.size() == 1 && inds[0] == 0,
         "projection coefficient: row over x_0");
   if (!built || inds.size() != 1) return;
-  const HighsCDouble exact_coef =
-      HighsCDouble(1.0) + std::ldexp(1.0, -60);
-  const HighsCDouble x = HighsCDouble(R) / exact_coef;
+  const BeersCDouble exact_coef =
+      BeersCDouble(1.0) + std::ldexp(1.0, -60);
+  const BeersCDouble x = BeersCDouble(R) / exact_coef;
   const double margin = double(x * vals[0] - rhs);
   char what[200];
   std::snprintf(what, sizeof(what),
@@ -308,7 +308,7 @@ void projectionCoefficientCase() {
                 "tight (margin %.3g)",
                 margin);
   check(margin >= 0.0, what);
-  const std::vector<double> free_lo = {-kHighsInf}, free_up = {kHighsInf};
+  const std::vector<double> free_lo = {-kBeersInf}, free_up = {kBeersInf};
   check(!sdSingleFacetProjection(base_index, base_value, -R, fi, fv,
                                  facet_up, free_lo, free_up, inds, vals, rhs),
         "projection coefficient: on a free column no row is built");
@@ -325,7 +325,7 @@ void closedFormBoundCase() {
   data.ll_num_primal_vars = 1;
   data.primal_vars.resize(2);
   data.primal_vars.add_entry(0, 0.0, 1.0, 'C');
-  data.primal_vars.add_entry(1, 0.0, kHighsInf, 'C');
+  data.primal_vars.add_entry(1, 0.0, kBeersInf, 'C');
   data.num_primal_constraints = 1;
   data.ul_num_primal_constraints = 0;
   data.ll_num_primal_constraints = 1;
@@ -340,7 +340,7 @@ void closedFormBoundCase() {
   check(res.derived == 1 && res.bound.size() == 1,
         "closed-form bound: derived on the singleton row");
   if (res.derived != 1 || res.bound.size() != 1) return;
-  const double margin = double(HighsCDouble(res.bound[0]) * 3.0 - 1.0);
+  const double margin = double(BeersCDouble(res.bound[0]) * 3.0 - 1.0);
   char what[200];
   std::snprintf(what, sizeof(what),
                 "closed-form bound %.17g is at or above 1/3 (3 * bound - 1 = "
@@ -349,28 +349,28 @@ void closedFormBoundCase() {
   check(margin >= 0.0, what);
 }
 
-// highsRoundCoefficientOverBox on a <= row: 1/3 as a coefficient of x in
+// beersRoundCoefficientOverBox on a <= row: 1/3 as a coefficient of x in
 // [-2, 4].  Its nearest double r lies below 1/3 (residual d > 0), which the
 // minimum of d x pays, at x = -2: side += 2d.  With x unbounded below the
 // coefficient is rounded up instead and its residual, below 0, is paid at
 // x = 4.  With x free it fails.  In each case the row holds wherever the
 // exact row does: checked at both box ends against the exact term.
 void coefficientOverBoxCase() {
-  const HighsCDouble third = HighsCDouble(1.0) / 3.0;
+  const BeersCDouble third = BeersCDouble(1.0) / 3.0;
   struct Box {
     double lo, up;
   };
-  const Box boxes[2] = {{-2.0, 4.0}, {-kHighsInf, 4.0}};
+  const Box boxes[2] = {{-2.0, 4.0}, {-kBeersInf, 4.0}};
   for (int b = 0; b < 2; ++b) {
     double coef = 0.0;
-    HighsCDouble side = 1.0;
-    const bool ok = highsRoundCoefficientOverBox(
-        third, boxes[b].lo, boxes[b].up, HighsCutSense::kLe, coef, side);
+    BeersCDouble side = 1.0;
+    const bool ok = beersRoundCoefficientOverBox(
+        third, boxes[b].lo, boxes[b].up, BeersCutSense::kLe, coef, side);
     bool holds = ok;
     for (double x : {boxes[b].lo, boxes[b].up}) {
-      if (std::abs(x) >= kHighsInf) continue;
+      if (std::abs(x) >= kBeersInf) continue;
       // coef * x - exact * x <= side - 1 : the rounding is paid.
-      holds = holds && double(HighsCDouble(coef) * x - third * x -
+      holds = holds && double(BeersCDouble(coef) * x - third * x -
                               (side - 1.0)) <= 0.0;
     }
     const bool direction =
@@ -382,31 +382,31 @@ void coefficientOverBoxCase() {
                    "and paid at the upper bound");
   }
   double coef = 7.0;
-  HighsCDouble side = 1.0;
-  check(!highsRoundCoefficientOverBox(third, -kHighsInf, kHighsInf,
-                                      HighsCutSense::kLe, coef, side) &&
+  BeersCDouble side = 1.0;
+  check(!beersRoundCoefficientOverBox(third, -kBeersInf, kBeersInf,
+                                      BeersCutSense::kLe, coef, side) &&
             coef == 7.0 && double(side) == 1.0,
         "coefficient over box: a free column fails and changes nothing");
 }
 
 // Single-facet projection: the side is -base_const - sum_p up_p.
 void projectionCase() {
-  const std::vector<HighsInt> base_index = {0};
+  const std::vector<BeersInt> base_index = {0};
   const std::vector<double> base_value = {1.0};
   const double base_const = -0.1;
-  const std::vector<std::vector<HighsInt>> fi = {{1}, {2}};
+  const std::vector<std::vector<BeersInt>> fi = {{1}, {2}};
   const std::vector<std::vector<double>> fv = {{1.0}, {1.0}};
   const std::vector<double> facet_up = {0.7, 1e16 + 2.0};
-  HighsCDouble ref = -base_const;
+  BeersCDouble ref = -base_const;
   double plain = -base_const;
   for (double u : facet_up) {
     ref -= u;
     plain -= u;
   }
-  std::vector<HighsInt> inds;
+  std::vector<BeersInt> inds;
   std::vector<double> vals;
   double rhs = 0.0;
-  const std::vector<double> lo(3, -kHighsInf), up(3, kHighsInf);
+  const std::vector<double> lo(3, -kBeersInf), up(3, kBeersInf);
   const bool built = sdSingleFacetProjection(base_index, base_value,
                                              base_const, fi, fv, facet_up, lo,
                                              up, inds, vals, rhs);
@@ -415,25 +415,25 @@ void projectionCase() {
 }
 
 void directionCase() {
-  const HighsCDouble third = HighsCDouble(1.0) / 3.0;
-  const double ge = highsRoundCutRhs(third, HighsCutSense::kGe);
-  const double le = highsRoundCutRhs(third, HighsCutSense::kLe);
+  const BeersCDouble third = BeersCDouble(1.0) / 3.0;
+  const double ge = beersRoundCutRhs(third, BeersCutSense::kGe);
+  const double le = beersRoundCutRhs(third, BeersCutSense::kLe);
   check(double(third - ge) >= 0.0 && double(third - le) <= 0.0 &&
-            std::nextafter(ge, kHighsInf) == le,
+            std::nextafter(ge, kBeersInf) == le,
         "highsRoundCutRhs: kGe rounds down, kLe rounds up, one ulp apart");
-  const HighsCDouble exact = 2.5;
-  check(highsRoundCutRhs(exact, HighsCutSense::kGe) == 2.5 &&
-            highsRoundCutRhs(exact, HighsCutSense::kLe) == 2.5,
+  const BeersCDouble exact = 2.5;
+  check(beersRoundCutRhs(exact, BeersCutSense::kGe) == 2.5 &&
+            beersRoundCutRhs(exact, BeersCutSense::kLe) == 2.5,
         "highsRoundCutRhs: a double side is returned unchanged");
   // A value whose low part is not below half an ulp of its high part:
   // (2^60 + 1) - 2^60 leaves high 0 and low 1, and adding 1e-20 gives high
   // 1e-20 and low 1, i.e. 1 + 1e-20.  Rounded up it must exceed 1.
-  const HighsCDouble unnormalized =
-      (HighsCDouble(std::ldexp(1.0, 60)) + 1.0) - std::ldexp(1.0, 60) +
+  const BeersCDouble unnormalized =
+      (BeersCDouble(std::ldexp(1.0, 60)) + 1.0) - std::ldexp(1.0, 60) +
       1e-20;
-  check(highsRoundCutRhs(unnormalized, HighsCutSense::kLe) ==
-                std::nextafter(1.0, kHighsInf) &&
-            highsRoundCutRhs(unnormalized, HighsCutSense::kGe) == 1.0,
+  check(beersRoundCutRhs(unnormalized, BeersCutSense::kLe) ==
+                std::nextafter(1.0, kBeersInf) &&
+            beersRoundCutRhs(unnormalized, BeersCutSense::kGe) == 1.0,
         "highsRoundCutRhs: an unnormalized 1 + 1e-20 rounds up past 1 and "
         "down to 1");
 }

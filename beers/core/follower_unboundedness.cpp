@@ -9,7 +9,7 @@
 #include <numeric>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/data/aux_lp.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 
@@ -66,7 +66,7 @@ class ExactSum {
   std::vector<long double> terms_, scratch_;
 };
 
-bool certificate(const HighsLp& lp, const std::vector<double>& direction,
+bool certificate(const BeersLp& lp, const std::vector<double>& direction,
                  Clock::time_point deadline, double& improvement) {
 #if defined(__FAST_MATH__) || \
     (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__ > 0)
@@ -78,7 +78,7 @@ bool certificate(const HighsLp& lp, const std::vector<double>& direction,
       direction.size() != size_t(lp.num_col_)) return false;
   ExactSum exact_objective;
   long double value = 0, scale = 0;
-  for (HighsInt j = 0; j < lp.num_col_; ++j) {
+  for (BeersInt j = 0; j < lp.num_col_; ++j) {
     if ((j & 4095) == 0 && Clock::now() >= deadline) return false;
     const double r = direction[j];
     // No feasibility tolerance around zero: a boxed coordinate MUST be
@@ -94,10 +94,10 @@ bool certificate(const HighsLp& lp, const std::vector<double>& direction,
   if (exact_objective.sign() <= 0 ||
       !std::isfinite(value) || !std::isfinite(scale) ||
       !(value > 1e-9L * std::max(1.0L, scale))) return false;
-  for (HighsInt i = 0; i < lp.num_row_; ++i) {
+  for (BeersInt i = 0; i < lp.num_row_; ++i) {
     if ((i & 4095) == 0 && Clock::now() >= deadline) return false;
     ExactSum residual;
-    for (HighsInt k = lp.a_matrix_.start_[i];
+    for (BeersInt k = lp.a_matrix_.start_[i];
          k < lp.a_matrix_.start_[i + 1]; ++k) {
       if ((k & 4095) == 0 && Clock::now() >= deadline) return false;
       if (!residual.add_product(lp.a_matrix_.value_[k],
@@ -188,7 +188,7 @@ FollowerUnboundednessResult check_follower_unboundedness(
     return result;
   }
   result.work = structural_work;
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = data.ll_num_primal_vars;
   lp.num_row_ = data.ll_num_primal_constraints;
   const int col_offset = data.ul_num_primal_vars;
@@ -203,7 +203,7 @@ FollowerUnboundednessResult check_follower_unboundedness(
   lp.col_lower_.resize(lp.num_col_);
   lp.col_upper_.resize(lp.num_col_);
   bool boxed = true;
-  for (HighsInt j = 0; j < lp.num_col_; ++j) {
+  for (BeersInt j = 0; j < lp.num_col_; ++j) {
     if ((j & 4095) == 0 && expired()) return result;
     const double lb = data.primal_vars.lb(col_offset + j);
     const double ub = data.primal_vars.ub(col_offset + j);
@@ -211,8 +211,8 @@ FollowerUnboundednessResult check_follower_unboundedness(
       result.reason = "inconclusive: invalid original follower bounds";
       return result;
     }
-    const bool lower = lb > -kHighsInf;
-    const bool upper = ub < kHighsInf;
+    const bool lower = lb > -kBeersInf;
+    const bool upper = ub < kBeersInf;
     lp.col_lower_[j] = lower ? 0 : -1;
     lp.col_upper_[j] = upper ? 0 : 1;
     boxed &= lower && upper;
@@ -237,7 +237,7 @@ FollowerUnboundednessResult check_follower_unboundedness(
   // into a double (which could overflow or underflow). This is EXACTLY the
   // test max_{r in box} dl'r == 0, with no objective tolerance.
   bool zero_box_objective = true;
-  for (HighsInt j = 0; j < lp.num_col_; ++j) {
+  for (BeersInt j = 0; j < lp.num_col_; ++j) {
     if ((j & 4095) == 0 && expired()) return result;
     zero_box_objective &= !((lp.col_cost_[j] > 0 && lp.col_upper_[j] > 0) ||
                             (lp.col_cost_[j] < 0 && lp.col_lower_[j] < 0));
@@ -247,9 +247,9 @@ FollowerUnboundednessResult check_follower_unboundedness(
     result.reason = "bypassed: direction box objective is exactly zero";
     return result;
   }
-  lp.row_lower_.assign(lp.num_row_, -kHighsInf);
+  lp.row_lower_.assign(lp.num_row_, -kBeersInf);
   lp.row_upper_.assign(lp.num_row_, 0);
-  for (HighsInt i = 0; i < lp.num_row_; ++i) {
+  for (BeersInt i = 0; i < lp.num_row_; ++i) {
     if ((i & 4095) == 0 && expired()) return result;
     const char sense = data.constraint_sense[row_offset + i];
     if (sense == '=') lp.row_lower_[i] = 0;
@@ -271,7 +271,7 @@ FollowerUnboundednessResult check_follower_unboundedness(
     }
     ++lp.a_matrix_.start_[i + 1];
   }
-  for (HighsInt i = 0; i < lp.num_row_; ++i) {
+  for (BeersInt i = 0; i < lp.num_row_; ++i) {
     if ((i & 4095) == 0 && expired()) return result;
     lp.a_matrix_.start_[i + 1] += lp.a_matrix_.start_[i];
   }
@@ -319,7 +319,7 @@ FollowerUnboundednessResult check_follower_unboundedness(
   const LpReturn rc = aux->solve(request, solved);
   result.work += solved.work;
   bool certified = false;
-  if (rc != LpReturn::kError && aux->highs().primalValuesValid()) {
+  if (rc != LpReturn::kError && aux->beers().primalValuesValid()) {
     const auto& direction = aux->colValues();
     certified = certificate(lp, direction, deadline, result.improvement);
     if (!certified && !expired() && aux->objectiveValue() > 0) {

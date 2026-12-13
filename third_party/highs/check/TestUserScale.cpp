@@ -1,11 +1,11 @@
 #include <cmath>
 
 #include "HCheckConfig.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "catch.hpp"
 
 const bool dev_run = false;
-const double inf = kHighsInf;
+const double inf = kBeersInf;
 
 bool doubleEqual0(const double v0, const double v1) {
   double rel_difference = std::fabs(v0 - v1) / std::max(1.0, std::fabs(v0));
@@ -21,50 +21,50 @@ bool doubleEqual0(const double v0, const double v1) {
 TEST_CASE("user-scale-after-run", "[highs_user_scale]") {
   const std::string mip_model = "flugpl";  //"rgn";//
   std::string model = "avgas";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  //    REQUIRE(highs.setOptionValue("presolve", kHighsOffString) ==
-  //    HighsStatus::kOk);
-  HighsInt num_k = 2;
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  //    REQUIRE(highs.setOptionValue("presolve", kBeersOffString) ==
+  //    BeersStatus::kOk);
+  BeersInt num_k = 2;
   if (num_k == 1) model = mip_model;
-  for (HighsInt k = 0; k < num_k; k++) {
+  for (BeersInt k = 0; k < num_k; k++) {
     std::string filename =
-        std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-    highs.readModel(filename);
-    HighsLp unscaled_lp = highs.getLp();
+        std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
+    beers.readModel(filename);
+    BeersLp unscaled_lp = beers.getLp();
 
-    highs.run();
-    double unscaled_objective = highs.getInfo().objective_function_value;
+    beers.run();
+    double unscaled_objective = beers.getInfo().objective_function_value;
 
-    HighsInt user_bound_scale = 1;
-    REQUIRE(highs.setOptionValue("user_bound_scale", user_bound_scale) ==
-            HighsStatus::kOk);
+    BeersInt user_bound_scale = 1;
+    REQUIRE(beers.setOptionValue("user_bound_scale", user_bound_scale) ==
+            BeersStatus::kOk);
 
-    HighsInt user_objective_scale = 4;
-    REQUIRE(highs.setOptionValue("user_objective_scale",
-                                 user_objective_scale) == HighsStatus::kOk);
+    BeersInt user_objective_scale = 4;
+    REQUIRE(beers.setOptionValue("user_objective_scale",
+                                 user_objective_scale) == BeersStatus::kOk);
 
-    highs.run();
+    beers.run();
 
-    REQUIRE(highs.getModelStatus() == HighsModelStatus::kOptimal);
-    REQUIRE(doubleEqual0(highs.getInfo().objective_function_value,
+    REQUIRE(beers.getModelStatus() == BeersModelStatus::kOptimal);
+    REQUIRE(doubleEqual0(beers.getInfo().objective_function_value,
                          unscaled_objective));
 
     model = mip_model;
-    REQUIRE(highs.setOptionValue("user_bound_scale", 0) == HighsStatus::kOk);
-    REQUIRE(highs.setOptionValue("user_objective_scale", 0) ==
-            HighsStatus::kOk);
+    REQUIRE(beers.setOptionValue("user_bound_scale", 0) == BeersStatus::kOk);
+    REQUIRE(beers.setOptionValue("user_objective_scale", 0) ==
+            BeersStatus::kOk);
   }
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("chip-user-bound-scale", "[highs_user_scale]") {
-  Highs highs;
-  const HighsSolution& solution = highs.getSolution();
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("presolve", kHighsOffString);
-  HighsLp lp;
+  Beers beers;
+  const BeersSolution& solution = beers.getSolution();
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setOptionValue("presolve", kBeersOffString);
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 2;
   lp.col_cost_ = {10, 25};
@@ -81,41 +81,41 @@ TEST_CASE("chip-user-bound-scale", "[highs_user_scale]") {
 
   // Pass twice: once for LP; once for MIP
   for (int k = 0; k < 2; k++) {
-    highs.passModel(lp);
+    beers.passModel(lp);
 
-    highs.run();
+    beers.run();
 
     REQUIRE(solution.col_value[0] == chip_solution0);
     REQUIRE(solution.col_value[1] == chip_solution1);
 
-    REQUIRE(highs.setOptionValue("user_bound_scale", 3) == HighsStatus::kOk);
+    REQUIRE(beers.setOptionValue("user_bound_scale", 3) == BeersStatus::kOk);
 
-    highs.clearSolver();
-    highs.run();
+    beers.clearSolver();
+    beers.run();
     REQUIRE(solution.col_value[0] == chip_solution0);
     REQUIRE(solution.col_value[1] == chip_solution1);
 
-    REQUIRE(highs.setOptionValue("user_bound_scale", -3) == HighsStatus::kOk);
+    REQUIRE(beers.setOptionValue("user_bound_scale", -3) == BeersStatus::kOk);
 
-    highs.clearSolver();
-    highs.run();
+    beers.clearSolver();
+    beers.run();
     REQUIRE(solution.col_value[0] == chip_solution0);
     REQUIRE(solution.col_value[1] == chip_solution1);
 
     // Add integrality, and change the solution
-    lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kInteger};
+    lp.integrality_ = {BeersVarType::kInteger, BeersVarType::kInteger};
     chip_solution0 = 40;
     chip_solution1 = 21;
   }
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("user-small-cost-scale", "[highs_user_scale]") {
-  Highs highs;
-  const HighsSolution& solution = highs.getSolution();
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("presolve", kHighsOffString);
-  HighsLp lp;
+  Beers beers;
+  const BeersSolution& solution = beers.getSolution();
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setOptionValue("presolve", kBeersOffString);
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 2;
   lp.col_cost_ = {10, 25};
@@ -128,71 +128,71 @@ TEST_CASE("user-small-cost-scale", "[highs_user_scale]") {
   lp.a_matrix_.index_ = {0, 1, 0, 1};
   lp.a_matrix_.value_ = {1, 1, 2, 4};
 
-  HighsInt suggested_objective_scale;
-  HighsInt suggested_bound_scale;
-  highs.getObjectiveBoundScaling(suggested_objective_scale,
+  BeersInt suggested_objective_scale;
+  BeersInt suggested_bound_scale;
+  beers.getObjectiveBoundScaling(suggested_objective_scale,
                                  suggested_bound_scale);
 
-  highs.passModel(lp);
+  beers.passModel(lp);
 
-  highs.getObjectiveBoundScaling(suggested_objective_scale,
+  beers.getObjectiveBoundScaling(suggested_objective_scale,
                                  suggested_bound_scale);
 
-  highs.run();
+  beers.run();
   REQUIRE(solution.col_value[0] == 40);
   REQUIRE(solution.col_value[1] == 20);
 
-  REQUIRE(highs.setOptionValue("user_objective_scale", -30) ==
-          HighsStatus::kOk);
-  highs.clearSolver();
-  highs.run();
-  if (dev_run) highs.writeSolution("", 1);
+  REQUIRE(beers.setOptionValue("user_objective_scale", -30) ==
+          BeersStatus::kOk);
+  beers.clearSolver();
+  beers.run();
+  if (dev_run) beers.writeSolution("", 1);
   REQUIRE(solution.col_value[0] == 0);
   REQUIRE(solution.col_value[1] == 0);
 
-  REQUIRE(highs.setOptionValue("user_objective_scale", 0) == HighsStatus::kOk);
+  REQUIRE(beers.setOptionValue("user_objective_scale", 0) == BeersStatus::kOk);
 
-  highs.run();
+  beers.run();
   REQUIRE(solution.col_value[0] == 40);
   REQUIRE(solution.col_value[1] == 20);
 
   std::string model = "flugpl";
   std::string filename =
-      std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-  highs.readModel(filename);
+      std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
+  beers.readModel(filename);
 
-  REQUIRE(highs.setOptionValue("user_objective_scale", -30) ==
-          HighsStatus::kOk);
+  REQUIRE(beers.setOptionValue("user_objective_scale", -30) ==
+          BeersStatus::kOk);
 
-  highs.run();
+  beers.run();
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
-HighsLp lp0(const double cost, const double bound) {
+BeersLp lp0(const double cost, const double bound) {
   // This LP is unbounded and causes assert in presolve!
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 2;
   lp.col_cost_ = {cost, -2 * cost};
   lp.col_lower_ = {0, 1e-8};
   lp.col_upper_ = {bound, bound};
-  lp.row_lower_ = {-kHighsInf, bound};
-  lp.row_upper_ = {bound, kHighsInf};
+  lp.row_lower_ = {-kBeersInf, bound};
+  lp.row_upper_ = {bound, kBeersInf};
   lp.a_matrix_.start_ = {0, 2, 4};
   lp.a_matrix_.index_ = {0, 1, 0, 1};
   lp.a_matrix_.value_ = {1, 1, 1, -1};
   return lp;
 }
 
-HighsLp mip0(const double cost, const double bound) {
-  HighsLp lp = lp0(cost, bound);
-  lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kContinuous};
+BeersLp mip0(const double cost, const double bound) {
+  BeersLp lp = lp0(cost, bound);
+  lp.integrality_ = {BeersVarType::kInteger, BeersVarType::kContinuous};
   return lp;
 }
 
-HighsLp lp1(const double cost, const double col_lower, const double bound) {
-  HighsLp lp;
+BeersLp lp1(const double cost, const double col_lower, const double bound) {
+  BeersLp lp;
   // Set up the LP
   //
   // min -4C x -7C y
@@ -213,22 +213,22 @@ HighsLp lp1(const double cost, const double col_lower, const double bound) {
   lp.col_cost_ = {-4 * cost, -7 * cost};
   lp.col_lower_ = {col_lower, col_lower};
   lp.col_upper_ = {10 * bound, 10 * bound};
-  lp.row_lower_ = {-kHighsInf, -2 * bound};
-  lp.row_upper_ = {6 * bound, kHighsInf};
+  lp.row_lower_ = {-kBeersInf, -2 * bound};
+  lp.row_upper_ = {6 * bound, kBeersInf};
   lp.a_matrix_.start_ = {0, 2, 4};
   lp.a_matrix_.index_ = {0, 1, 0, 1};
   lp.a_matrix_.value_ = {1, 1, 1, -1};
   return lp;
 }
 
-HighsLp mip1(const double cost, const double col_lower, const double bound) {
-  HighsLp lp = lp1(cost, col_lower, bound);
-  lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kContinuous};
+BeersLp mip1(const double cost, const double col_lower, const double bound) {
+  BeersLp lp = lp1(cost, col_lower, bound);
+  lp.integrality_ = {BeersVarType::kInteger, BeersVarType::kContinuous};
   lp.col_lower_[0] = 0;
   return lp;
 }
 
-void testUserScale(Highs& h) {
+void testUserScale(Beers& h) {
   h.setOptionValue("user_objective_scale", 0);
   h.setOptionValue("user_bound_scale", 0);
   if (dev_run)
@@ -239,8 +239,8 @@ void testUserScale(Highs& h) {
   double unscaled_objective_value = h.getInfo().objective_function_value;
   if (dev_run)
     printf("\n---------------\nWith user scaling\n---------------\n");
-  HighsInt suggested_objective_scale;
-  HighsInt suggested_bound_scale;
+  BeersInt suggested_objective_scale;
+  BeersInt suggested_bound_scale;
   h.getObjectiveBoundScaling(suggested_objective_scale, suggested_bound_scale);
   if (dev_run)
     printf(
@@ -264,9 +264,9 @@ void testUserScale(Highs& h) {
                        h.getInfo().objective_function_value));
 }
 
-void testLp(Highs& h, const double cost, const double col_lower,
+void testLp(Beers& h, const double cost, const double col_lower,
             const double bound) {
-  HighsLp lp = lp1(cost, col_lower, bound);
+  BeersLp lp = lp1(cost, col_lower, bound);
   h.passModel(lp);
   testUserScale(h);
   lp.sense_ = ObjSense::kMaximize;
@@ -274,9 +274,9 @@ void testLp(Highs& h, const double cost, const double col_lower,
   testUserScale(h);
 }
 
-void testMip(Highs& h, const double cost, const double col_lower,
+void testMip(Beers& h, const double cost, const double col_lower,
              const double bound) {
-  HighsLp mip = mip1(cost, col_lower, bound);
+  BeersLp mip = mip1(cost, col_lower, bound);
   h.passModel(mip);
   testUserScale(h);
   mip.sense_ = ObjSense::kMaximize;
@@ -285,15 +285,15 @@ void testMip(Highs& h, const double cost, const double col_lower,
 }
 
 TEST_CASE("ill-scaled-model", "[highs_user_scale]") {
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  h.setOptionValue("presolve", kHighsOffString);
+  h.setOptionValue("presolve", kBeersOffString);
   // Preolve on triggers assert
   const bool expose_presolve_bug = false;
   if (expose_presolve_bug) {
-    h.setOptionValue("presolve", kHighsOffString);
+    h.setOptionValue("presolve", kBeersOffString);
     h.setOptionValue("presolve_reductions", 0);
-    HighsLp lp = mip0(1.0, kHighsInf);
+    BeersLp lp = mip0(1.0, kBeersInf);
     h.passModel(lp);
     h.run();
   }

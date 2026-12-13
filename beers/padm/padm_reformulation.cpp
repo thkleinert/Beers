@@ -485,7 +485,7 @@ PadmReformulation::build_1st()
 	// primal columns in data_.primal_vars order, exactly as it does for the
 	// KKT model, so block_1st_ column k IS KKT column k for every
 	// k < num_primal_vars (restrict_primal_columns relies on it).
-	Highs& model = block_1st_.model();
+	Beers& model = block_1st_.model();
 	ModelBuilder::hpr(model, data_);
 	/// relax every primal column to continuous (impose_integrality
 	/// restores the certified set)
@@ -513,7 +513,7 @@ PadmReformulation::relax_integer_vars()
 void
 PadmReformulation::build_2nd()
       {
-	Highs& model = block_2nd_.model();
+	Beers& model = block_2nd_.model();
 	ModelBuilder::dual_lower_level_native(model, data_, Index(0));
 	/// delete objective of the 2nd padm problem
 	RealVector coeffs(block_2nd_.num_vars(), 0);

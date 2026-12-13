@@ -2,8 +2,8 @@
 /// @file
 /// @brief  Original-space check consistency at large row magnitudes (#38).
 ///
-///         HighsMipSolver::solutionFeasible (the incumbent gate) and
-///         HighsMipSolver::verifyComplementarityInOriginalSpace (the final
+///         BeersMipSolver::solutionFeasible (the incumbent gate) and
+///         BeersMipSolver::verifyComplementarityInOriginalSpace (the final
 ///         check, whose failure turns the status into kSolveError) must give
 ///         the SAME verdict on every point, and inside solutionFeasible the
 ///         row-bound test and the row-pair test must round alike.
@@ -28,7 +28,7 @@
 ///                               == verifyComplementarityInOriginalSpace
 ///                               == (|k| <= 1).
 ///         The same is asserted for a column pair whose reference bound is
-///         1e10, and (release builds) for the MIP-start path: HighsMipSolver's
+///         1e10, and (release builds) for the MIP-start path: BeersMipSolver's
 ///         constructor handed plain-double row values.  The repair-LP
 ///         recompute in transformNewIntegerFeasibleSolution is not reached
 ///         here.  On the pre-fix code the |k| = 1 rows fail the first
@@ -43,8 +43,8 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
-#include "mip/HighsMipSolver.h"
+#include "Beers.h"
+#include "mip/BeersMipSolver.h"
 
 namespace {
 
@@ -65,8 +65,8 @@ void expect(bool cond, const std::string& what) {
 // column `lam` that is not in the row.  Without a pair the row is the
 // equality [b, b]; with one it is (-inf, b] with an at_upper pair, or
 // [b, inf) with a lower-side pair when `lower_side`.
-HighsLp makeRowModel(bool with_pair, bool lower_side) {
-  HighsLp lp;
+BeersLp makeRowModel(bool with_pair, bool lower_side) {
+  BeersLp lp;
   const int n = kNumBig + kNumTail + 1;
   const int lam = n - 1;
   lp.num_col_ = n;
@@ -75,29 +75,29 @@ HighsLp makeRowModel(bool with_pair, bool lower_side) {
   lp.col_lower_.assign(n, 0.0);
   lp.col_upper_.assign(n, 1.0);
   for (int j = kNumBig; j < kNumBig + kNumTail; ++j) lp.col_lower_[j] = -1.0;
-  lp.col_upper_[lam] = kHighsInf;
+  lp.col_upper_[lam] = kBeersInf;
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.num_col_ = n;
   lp.a_matrix_.num_row_ = 1;
-  lp.a_matrix_.start_.assign(1, 0);  // HighsSparseMatrix starts as {0}
+  lp.a_matrix_.start_.assign(1, 0);  // BeersSparseMatrix starts as {0}
   for (int j = 0; j < n; ++j) {
     if (j != lam) {
       lp.a_matrix_.index_.push_back(0);
       lp.a_matrix_.value_.push_back(j < kNumBig ? 1e7 : kHalfUlp);
     }
-    lp.a_matrix_.start_.push_back((HighsInt)lp.a_matrix_.index_.size());
+    lp.a_matrix_.start_.push_back((BeersInt)lp.a_matrix_.index_.size());
   }
   if (!with_pair) {
     lp.row_lower_ = {kBound};
     lp.row_upper_ = {kBound};
   } else if (!lower_side) {
-    lp.row_lower_ = {-kHighsInf};
+    lp.row_lower_ = {-kBeersInf};
     lp.row_upper_ = {kBound};
     lp.bilevel_.row_pairs.push_back(
         {0, lam, /*at_upper=*/true, kBound});
   } else {
     lp.row_lower_ = {kBound};
-    lp.row_upper_ = {kHighsInf};
+    lp.row_upper_ = {kBeersInf};
     lp.bilevel_.row_pairs.push_back(
         {0, lam, /*at_upper=*/false, kBound});
   }
@@ -121,14 +121,14 @@ struct Verdicts {
   double compl_violation;
 };
 
-Verdicts judge(const HighsOptions& options, const HighsLp& lp,
+Verdicts judge(const BeersOptions& options, const BeersLp& lp,
                const std::vector<double>& x) {
-  HighsCallback callback(nullptr);
-  HighsSolution no_solution;
-  HighsMipSolver mip(callback, options, lp, no_solution);
+  BeersCallback callback(nullptr);
+  BeersSolution no_solution;
+  BeersMipSolver mip(callback, options, lp, no_solution);
   Verdicts v;
   double bound_viol = 0, int_viol = 0;
-  HighsCDouble obj = 0;
+  BeersCDouble obj = 0;
   v.gate = mip.solutionFeasible(&lp, x, nullptr, bound_viol, v.row_violation,
                                 int_viol, v.compl_violation, obj);
   mip.solution_ = x;
@@ -144,14 +144,14 @@ std::string label(const char* what, int k) {
          std::to_string(std::abs(k)) + " ulp";
 }
 
-void rowPairCase(const HighsOptions& options, int k) {
+void rowPairCase(const BeersOptions& options, int k) {
   const std::vector<double> x = rowPoint(k);
   const bool expected = std::abs(k) <= 1;
 
   // The instrument is live: the compensated activity is b + k ulp exactly,
   // and a plain-double accumulation of the same row lands on b.
   {
-    const HighsLp eq = makeRowModel(false, false);
+    const BeersLp eq = makeRowModel(false, false);
     std::vector<double> quad;
     calculateRowValuesQuad(eq, x, quad);
     const double target = kBound + k * 2 * kHalfUlp;
@@ -190,13 +190,13 @@ void rowPairCase(const HighsOptions& options, int k) {
     // the column values, and this case passes inconsistent ones on purpose.
 #ifdef NDEBUG
     {
-      const HighsLp lp = makeRowModel(true, lower_side);
-      HighsSolution start;
+      const BeersLp lp = makeRowModel(true, lower_side);
+      BeersSolution start;
       start.col_value = x;
       start.row_value = {kBound};
       start.value_valid = true;
-      HighsCallback callback(nullptr);
-      HighsMipSolver mip(callback, options, lp, start);
+      BeersCallback callback(nullptr);
+      BeersMipSolver mip(callback, options, lp, start);
       const double tol = options.mip_feasibility_tolerance;
       const bool start_ok = mip.row_violation_ <= tol &&
                             mip.complementarity_violation_ <= tol;
@@ -213,16 +213,16 @@ void rowPairCase(const HighsOptions& options, int k) {
 // Column pair at reference bound 1e10: s in [0, 1e10 + 1] with an at_upper
 // pair (the +1 keeps the column-bound test out of the k = +2 verdict) against
 // its column-bound twin s in [1e10, 1e10] with no pair.
-void colPairCase(const HighsOptions& options, int k) {
+void colPairCase(const BeersOptions& options, int k) {
   const bool expected = std::abs(k) <= 1;
   const double s = kBound + k * 2 * kHalfUlp;
   auto model = [](bool with_pair) {
-    HighsLp lp;
+    BeersLp lp;
     lp.num_col_ = 2;
     lp.num_row_ = 0;
     lp.col_cost_ = {0.0, 0.0};
     lp.col_lower_ = {with_pair ? 0.0 : kBound, 0.0};
-    lp.col_upper_ = {kBound + 1.0, kHighsInf};
+    lp.col_upper_ = {kBound + 1.0, kBeersInf};
     if (!with_pair) lp.col_upper_[0] = kBound;
     lp.a_matrix_.format_ = MatrixFormat::kColwise;
     lp.a_matrix_.num_col_ = 2;
@@ -243,7 +243,7 @@ void colPairCase(const HighsOptions& options, int k) {
 }  // namespace
 
 int main() {
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   if (options.mip_feasibility_tolerance != 1e-6) {
     std::printf("FAIL: expected the default 1e-6 mip_feasibility_tolerance\n");

@@ -5,20 +5,20 @@
  const std::string kLegalLpFileColRowNameChar = kLegalLpFileColRowNameFirstChar;
  
 -// Analyse lower and upper bounds of a model
--void analyseModelBounds(const HighsLogOptions& log_options, const char* message,
--                        HighsInt numBd, const std::vector<double>& lower,
+-void analyseModelBounds(const BeersLogOptions& log_options, const char* message,
+-                        BeersInt numBd, const std::vector<double>& lower,
 -                        const std::vector<double>& upper);
- bool hasNamesWithSpaces(const HighsLogOptions& log_options, const HighsLp& lp);
- bool hasNamesWithSpaces(const HighsLogOptions& log_options, const bool col,
+ bool hasNamesWithSpaces(const BeersLogOptions& log_options, const BeersLp& lp);
+ bool hasNamesWithSpaces(const BeersLogOptions& log_options, const bool col,
                          const std::vector<std::string>& names);
 @@ -101,10 +97,6 @@
-                          const HighsLp& lp, const HighsBasis& basis,
-                          const HighsSolution& solution);
+                          const BeersLp& lp, const BeersBasis& basis,
+                          const BeersSolution& solution);
  
--HighsBasisStatus checkedVarHighsNonbasicStatus(
--    const HighsBasisStatus ideal_status, const double lower,
+-BeersBasisStatus checkedVarBeersNonbasicStatus(
+-    const BeersBasisStatus ideal_status, const double lower,
 -    const double upper);
 -
- std::string utilModelStatusToString(const HighsModelStatus model_status);
+ std::string utilModelStatusToString(const BeersModelStatus model_status);
  
- std::string utilSolutionStatusToString(const HighsInt solution_status);
+ std::string utilSolutionStatusToString(const BeersInt solution_status);

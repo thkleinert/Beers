@@ -5,9 +5,9 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of HighsDomain written for Beers: complementarity propagation and
+// Members of BeersDomain written for Beers: complementarity propagation and
 // its pair adjacency, row-bound changes, and the clearing of the propagation
-// queues.  The forked beers/forked/mip/HighsDomain.cpp keeps the upstream
+// queues.  The forked beers/forked/mip/BeersDomain.cpp keeps the upstream
 // members and the Beers members that use its file-local activity helpers.
 #include <algorithm>
 #include <atomic>
@@ -21,36 +21,36 @@
 
 #include "../extern/pdqsort/pdqsort.h"
 #include "beers/data/env_flag.hpp"
-#include "mip/HighsConflictPool.h"
-#include "mip/HighsCutPool.h"
-#include "mip/HighsCutSafety.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsMipSolverData.h"
+#include "mip/BeersConflictPool.h"
+#include "mip/BeersCutPool.h"
+#include "mip/BeersCutSafety.h"
+#include "mip/BeersDomain.h"
+#include "mip/BeersMipSolverData.h"
 
-void HighsDomain::clearPropagationQueues() {
-  for (HighsInt row : propagateinds_) propagateflags_[row] = 0;
+void BeersDomain::clearPropagationQueues() {
+  for (BeersInt row : propagateinds_) propagateflags_[row] = 0;
   propagateinds_.clear();
   for (auto& cutpoolprop : cutpoolpropagation) {
-    for (HighsInt cut : cutpoolprop.propagatecutinds_)
+    for (BeersInt cut : cutpoolprop.propagatecutinds_)
       cutpoolprop.propagatecutflags_[cut] &= 2;
     cutpoolprop.propagatecutinds_.clear();
   }
   for (auto& conflictprop : conflictPoolPropagation) {
-    for (HighsInt conflict : conflictprop.propagateConflictInds_)
+    for (BeersInt conflict : conflictprop.propagateConflictInds_)
       conflictprop.conflictFlag_[conflict] &= (3 | 8);
     conflictprop.propagateConflictInds_.clear();
   }
 }
 
-double HighsDomain::doChangeRowBound(const HighsDomainChange& boundchg,
+double BeersDomain::doChangeRowBound(const BeersDomainChange& boundchg,
                                      bool complmarks) {
   // boundchg.column is a row index here.  Row-bound tightenings do not alter
   // column activities; they constrain the row and are flushed to the LP (and,
   // once wired, drive row -> column propagation).  We only record the change
   // and mark the row for flushing.
-  const HighsInt row = boundchg.column;
+  const BeersInt row = boundchg.column;
   double oldbound;
-  if (boundchg.boundtype == HighsBoundType::kLower) {
+  if (boundchg.boundtype == BeersBoundType::kLower) {
     oldbound = row_lower_[row];
     row_lower_[row] = boundchg.boundval;
   } else {
@@ -74,11 +74,11 @@ double HighsDomain::doChangeRowBound(const HighsDomainChange& boundchg,
   return oldbound;
 }
 
-void HighsDomain::complEnsureAdjacency() {
+void BeersDomain::complEnsureAdjacency() {
   const auto& pairs = mipsolver->model_->bilevel_.pairs;
   const auto& row_pairs = mipsolver->model_->bilevel_.row_pairs;
-  const HighsInt numCol = mipsolver->numCol();
-  const HighsInt numRow = mipsolver->numRow();
+  const BeersInt numCol = mipsolver->numCol();
+  const BeersInt numRow = mipsolver->numRow();
   if (complAdj_ && complAdj_->pairs_data == (const void*)pairs.data() &&
       complAdj_->num_pairs == pairs.size() && complAdj_->num_col == numCol &&
       complAdj_->rp_data == (const void*)row_pairs.data() &&
@@ -94,20 +94,20 @@ void HighsDomain::complEnsureAdjacency() {
   adj->num_pairs = pairs.size();
   adj->num_col = numCol;
   adj->colStart.assign(numCol + 1, 0);
-  auto validCol = [&](HighsInt c) { return c >= 0 && c < numCol; };
+  auto validCol = [&](BeersInt c) { return c >= 0 && c < numCol; };
   for (const auto& pair : pairs) {
     if (validCol(pair.first)) ++adj->colStart[pair.first + 1];
     if (validCol(pair.second)) ++adj->colStart[pair.second + 1];
   }
-  for (HighsInt c = 0; c < numCol; ++c)
+  for (BeersInt c = 0; c < numCol; ++c)
     adj->colStart[c + 1] += adj->colStart[c];
   adj->colEntry.resize(adj->colStart[numCol]);
-  std::vector<HighsInt> fill(adj->colStart.begin(), adj->colStart.end() - 1);
+  std::vector<BeersInt> fill(adj->colStart.begin(), adj->colStart.end() - 1);
   for (size_t k = 0; k < pairs.size(); ++k) {
     if (validCol(pairs[k].first))
-      adj->colEntry[fill[pairs[k].first]++] = (HighsInt)k;
+      adj->colEntry[fill[pairs[k].first]++] = (BeersInt)k;
     if (validCol(pairs[k].second))
-      adj->colEntry[fill[pairs[k].second]++] = (HighsInt)k;
+      adj->colEntry[fill[pairs[k].second]++] = (BeersInt)k;
   }
   // Row pairs: row -> pairs, lam -> pairs, and which columns touch a row
   // that has a pair (so complMarkRowPairsForCol can skip the column walk for
@@ -118,32 +118,32 @@ void HighsDomain::complEnsureAdjacency() {
   adj->rowStart.assign(numRow + 1, 0);
   adj->lamStart.assign(numCol + 1, 0);
   adj->colTouchesRowPair.assign(numCol, 0);
-  auto validRow = [&](HighsInt r) { return r >= 0 && r < numRow; };
+  auto validRow = [&](BeersInt r) { return r >= 0 && r < numRow; };
   for (const auto& rp : row_pairs) {
     if (validRow(rp.first)) ++adj->rowStart[rp.first + 1];
     if (validCol(rp.second)) ++adj->lamStart[rp.second + 1];
   }
-  for (HighsInt r = 0; r < numRow; ++r) adj->rowStart[r + 1] += adj->rowStart[r];
-  for (HighsInt c = 0; c < numCol; ++c) adj->lamStart[c + 1] += adj->lamStart[c];
+  for (BeersInt r = 0; r < numRow; ++r) adj->rowStart[r + 1] += adj->rowStart[r];
+  for (BeersInt c = 0; c < numCol; ++c) adj->lamStart[c + 1] += adj->lamStart[c];
   adj->rowEntry.resize(adj->rowStart[numRow]);
   adj->lamEntry.resize(adj->lamStart[numCol]);
   {
-    std::vector<HighsInt> rfill(adj->rowStart.begin(), adj->rowStart.end() - 1);
-    std::vector<HighsInt> lfill(adj->lamStart.begin(), adj->lamStart.end() - 1);
+    std::vector<BeersInt> rfill(adj->rowStart.begin(), adj->rowStart.end() - 1);
+    std::vector<BeersInt> lfill(adj->lamStart.begin(), adj->lamStart.end() - 1);
     for (size_t k = 0; k < row_pairs.size(); ++k) {
       if (validRow(row_pairs[k].first))
-        adj->rowEntry[rfill[row_pairs[k].first]++] = (HighsInt)k;
+        adj->rowEntry[rfill[row_pairs[k].first]++] = (BeersInt)k;
       if (validCol(row_pairs[k].second))
-        adj->lamEntry[lfill[row_pairs[k].second]++] = (HighsInt)k;
+        adj->lamEntry[lfill[row_pairs[k].second]++] = (BeersInt)k;
     }
   }
   if (!row_pairs.empty()) {
     const auto& ARstart = mipsolver->mipdata_->ARstart_;
     const auto& ARindex = mipsolver->mipdata_->ARindex_;
-    if ((HighsInt)ARstart.size() >= numRow + 1) {
-      for (HighsInt r = 0; r < numRow; ++r) {
+    if ((BeersInt)ARstart.size() >= numRow + 1) {
+      for (BeersInt r = 0; r < numRow; ++r) {
         if (adj->rowStart[r] == adj->rowStart[r + 1]) continue;
-        for (HighsInt k = ARstart[r]; k < ARstart[r + 1]; ++k)
+        for (BeersInt k = ARstart[r]; k < ARstart[r + 1]; ++k)
           if (validCol(ARindex[k])) adj->colTouchesRowPair[ARindex[k]] = 1;
       }
     } else {
@@ -153,30 +153,30 @@ void HighsDomain::complEnsureAdjacency() {
     }
   }
   if (!row_pairs.empty()) {
-    const HighsLp* mip = mipsolver->model_;
+    const BeersLp* mip = mipsolver->model_;
     const auto& Astart = mip->a_matrix_.start_;
     const auto& Aindex = mip->a_matrix_.index_;
     adj->markStart.assign(numCol + 1, 0);
-    auto rowPairs = [&](HighsInt row) {
+    auto rowPairs = [&](BeersInt row) {
       return validRow(row) ? adj->rowStart[row + 1] - adj->rowStart[row] : 0;
     };
-    for (HighsInt c = 0; c < numCol; ++c) {
-      HighsInt n = adj->lamStart[c + 1] - adj->lamStart[c];
+    for (BeersInt c = 0; c < numCol; ++c) {
+      BeersInt n = adj->lamStart[c + 1] - adj->lamStart[c];
       if (adj->colTouchesRowPair[c])
-        for (HighsInt k = Astart[c]; k < Astart[c + 1]; ++k)
+        for (BeersInt k = Astart[c]; k < Astart[c + 1]; ++k)
           n += rowPairs(Aindex[k]);
       adj->markStart[c + 1] = adj->markStart[c] + n;
     }
     adj->markEntry.resize(adj->markStart[numCol]);
-    for (HighsInt c = 0; c < numCol; ++c) {
-      HighsInt pos = adj->markStart[c];
-      for (HighsInt i = adj->lamStart[c]; i < adj->lamStart[c + 1]; ++i)
+    for (BeersInt c = 0; c < numCol; ++c) {
+      BeersInt pos = adj->markStart[c];
+      for (BeersInt i = adj->lamStart[c]; i < adj->lamStart[c + 1]; ++i)
         adj->markEntry[pos++] = adj->lamEntry[i];
       if (!adj->colTouchesRowPair[c]) continue;
-      for (HighsInt k = Astart[c]; k < Astart[c + 1]; ++k) {
-        const HighsInt row = Aindex[k];
+      for (BeersInt k = Astart[c]; k < Astart[c + 1]; ++k) {
+        const BeersInt row = Aindex[k];
         if (!validRow(row)) continue;
-        for (HighsInt i = adj->rowStart[row]; i < adj->rowStart[row + 1]; ++i)
+        for (BeersInt i = adj->rowStart[row]; i < adj->rowStart[row + 1]; ++i)
           adj->markEntry[pos++] = adj->rowEntry[i];
       }
     }
@@ -192,27 +192,27 @@ void HighsDomain::complEnsureAdjacency() {
   complRowInpassHeap_.clear();
   complRowCursor_ = -1;
   complRowFullScan_ = true;
-  complMarksLivePos_ = (HighsInt)domchgstack_.size();
+  complMarksLivePos_ = (BeersInt)domchgstack_.size();
 }
 
-void HighsDomain::complMarkRowPairsForCol(HighsInt col) {
+void BeersDomain::complMarkRowPairsForCol(BeersInt col) {
   if (!complAdj_ || complAdj_->num_row_pairs == 0) return;
   const ComplPairAdjacency& adj = *complAdj_;
   if (col < 0 || col >= adj.num_col) return;
   // the lam pairs of col, then the pairs of every row of col (markEntry)
-  for (HighsInt i = adj.markStart[col]; i < adj.markStart[col + 1]; ++i)
+  for (BeersInt i = adj.markStart[col]; i < adj.markStart[col + 1]; ++i)
     complMarkRowPair(adj.markEntry[i]);
 }
 
-void HighsDomain::complMarkRowPairsForRow(HighsInt row) {
+void BeersDomain::complMarkRowPairsForRow(BeersInt row) {
   if (!complAdj_ || complAdj_->num_row_pairs == 0) return;
   const ComplPairAdjacency& adj = *complAdj_;
   if (row < 0 || row >= adj.num_row) return;
-  for (HighsInt i = adj.rowStart[row]; i < adj.rowStart[row + 1]; ++i)
+  for (BeersInt i = adj.rowStart[row]; i < adj.rowStart[row + 1]; ++i)
     complMarkRowPair(adj.rowEntry[i]);
 }
 
-bool HighsDomain::propagateComplementarity() {
+bool BeersDomain::propagateComplementarity() {
   const auto& pairs = mipsolver->model_->bilevel_.pairs;
   const auto& row_pairs = mipsolver->model_->bilevel_.row_pairs;
   if (pairs.empty() && row_pairs.empty()) return false;
@@ -221,9 +221,9 @@ bool HighsDomain::propagateComplementarity() {
   // its sweep, which it may consume again): from here on only entries pushed
   // after it returns are known to have their marks set.
   struct MarksLiveOnExit {
-    HighsDomain& d;
+    BeersDomain& d;
     ~MarksLiveOnExit() {
-      d.complMarksLivePos_ = (HighsInt)d.domchgstack_.size();
+      d.complMarksLivePos_ = (BeersInt)d.domchgstack_.size();
     }
   } marks_live_on_exit{*this};
 
@@ -257,7 +257,7 @@ bool HighsDomain::propagateComplementarity() {
             domchgstack_.size(), (int)infeasible_);
 
   const double feastol = mipsolver->mipdata_->feastol;
-  const HighsInt numCol = mipsolver->numCol();
+  const BeersInt numCol = mipsolver->numCol();
   bool changed = false;
 
   if (prop_mask & 1) {
@@ -270,10 +270,10 @@ bool HighsDomain::propagateComplementarity() {
     // sweep below), keeping domchgstack_ bit-identical.
     complEnsureAdjacency();
 
-    auto processPair = [&](HighsInt pairIdx) {
+    auto processPair = [&](BeersInt pairIdx) {
       const auto& pair = pairs[pairIdx];
-      const HighsInt s = pair.first;
-      const HighsInt lam = pair.second;
+      const BeersInt s = pair.first;
+      const BeersInt lam = pair.second;
       if (s < 0 || s >= numCol || lam < 0 || lam >= numCol) return;
       // The s side is measured as its residual from the pair's reference
       // bound (see ComplementarityPair): residual provably positive
@@ -294,7 +294,7 @@ bool HighsDomain::propagateComplementarity() {
                   "[prop-r1] s=%d [%g,%g] bv=%g up=%d -> lam=%d [%g,%g] := 0\n",
                   (int)s, col_lower_[s], col_upper_[s], bv, (int)pair.at_upper,
                   (int)lam, col_lower_[lam], col_upper_[lam]);
-        changeBound({0.0, lam, HighsBoundType::kUpper}, Reason::unspecified());
+        changeBound({0.0, lam, BeersBoundType::kUpper}, Reason::unspecified());
         changed = true;
         prop_changes.fetch_add(1, std::memory_order_relaxed);
       } else if (col_lower_[lam] > feastol && s_unpinned) {
@@ -306,8 +306,8 @@ bool HighsDomain::propagateComplementarity() {
                   col_lower_[s], col_upper_[s],
                   pair.at_upper ? "lb" : "ub", bv, (int)pair.at_upper);
         changeBound({bv, s,
-                     pair.at_upper ? HighsBoundType::kLower
-                                   : HighsBoundType::kUpper},
+                     pair.at_upper ? BeersBoundType::kLower
+                                   : BeersBoundType::kUpper},
                     Reason::unspecified());
         changed = true;
         prop_changes.fetch_add(1, std::memory_order_relaxed);
@@ -320,12 +320,12 @@ bool HighsDomain::propagateComplementarity() {
       // they land on complDirtyPairs_) are consumed as the pass reaches them
       // -- a mark behind the pass position survives for the next call, just
       // as the historic code caught it on its next pass.
-      for (HighsInt p : complDirtyPairs_) complPairDirty_[p] = 0;
+      for (BeersInt p : complDirtyPairs_) complPairDirty_[p] = 0;
       complDirtyPairs_.clear();
-      const HighsInt numPairs = (HighsInt)pairs.size();
+      const BeersInt numPairs = (BeersInt)pairs.size();
       prop_work_ += numPairs;  // full scan: every pair examined
       prop_pair_work_ += numPairs;
-      for (HighsInt k = 0; k < numPairs; ++k) {
+      for (BeersInt k = 0; k < numPairs; ++k) {
         if (infeasible_) return changed;  // keep complFullScan_: rescan later
         complPairDirty_[k] = 0;
         processPair(k);
@@ -341,10 +341,10 @@ bool HighsDomain::propagateComplementarity() {
       // index still ahead keeps its flag until this sweep reaches it (its
       // list entry goes stale), one at or behind the position stays flagged
       // for the next call, exactly like the full scan handles its marks.
-      const HighsInt numPairs = (HighsInt)pairs.size();
+      const BeersInt numPairs = (BeersInt)pairs.size();
       prop_work_ += numPairs;  // flag sweep: every pair's flag examined
       prop_pair_work_ += numPairs;
-      for (HighsInt k = 0; k < numPairs; ++k) {
+      for (BeersInt k = 0; k < numPairs; ++k) {
         if (!complPairDirty_[k]) continue;
         // On infeasibility everything still flagged is already on the list
         // (pre-sweep entries and in-sweep marks alike), so just stop.
@@ -355,7 +355,7 @@ bool HighsDomain::propagateComplementarity() {
       // Compact: drop entries whose flag was consumed by this sweep.
       complDirtyPairs_.erase(
           std::remove_if(complDirtyPairs_.begin(), complDirtyPairs_.end(),
-                         [&](HighsInt p) { return !complPairDirty_[p]; }),
+                         [&](BeersInt p) { return !complPairDirty_[p]; }),
           complDirtyPairs_.end());
     } else {
       // Incremental sweep in ascending pair index.  Marks made during the
@@ -363,12 +363,12 @@ bool HighsDomain::propagateComplementarity() {
       // pass would still reach them); marks at or behind the cursor wait on
       // complDirtyPairs_ for the next call (the historic pass had already
       // passed them, catching them one propagate round later).
-      std::vector<HighsInt>& work = complInpassHeap_;  // empty between calls
+      std::vector<BeersInt>& work = complInpassHeap_;  // empty between calls
       assert(work.empty());
       work.swap(complDirtyPairs_);
       prop_work_ += (int64_t)work.size();  // dirty pass: listed pairs only
       prop_pair_work_ += (int64_t)work.size();
-      std::make_heap(work.begin(), work.end(), std::greater<HighsInt>());
+      std::make_heap(work.begin(), work.end(), std::greater<BeersInt>());
       while (!work.empty()) {
         if (infeasible_) {
           // Salvage: everything still flagged stays queued for later calls.
@@ -378,8 +378,8 @@ bool HighsDomain::propagateComplementarity() {
           complCursor_ = -1;
           return changed;
         }
-        std::pop_heap(work.begin(), work.end(), std::greater<HighsInt>());
-        const HighsInt k = work.back();
+        std::pop_heap(work.begin(), work.end(), std::greater<BeersInt>());
+        const BeersInt k = work.back();
         work.pop_back();
         if (!complPairDirty_[k]) continue;  // duplicate entry
         complPairDirty_[k] = 0;
@@ -403,13 +403,13 @@ bool HighsDomain::propagateComplementarity() {
         std::getenv("BEERS_COMPL_ROWDIRTY_CHECK") != nullptr;
     complEnsureAdjacency();
     size_t row_fires = 0;
-    auto processRowPair = [&](HighsInt k) {
+    auto processRowPair = [&](BeersInt k) {
       const auto& pair = row_pairs[k];
 
     if (infeasible_) return;
-    const HighsInt row = pair.first;
-    const HighsInt lam = pair.second;
-    if (row < 0 || row >= (HighsInt)row_upper_.size() || lam < 0 ||
+    const BeersInt row = pair.first;
+    const BeersInt lam = pair.second;
+    if (row < 0 || row >= (BeersInt)row_upper_.size() || lam < 0 ||
         lam >= numCol)
       return;
     // The pair's stored side replaces the bound-structure reading (<= ->
@@ -427,7 +427,7 @@ bool HighsDomain::propagateComplementarity() {
     // after that pin; its pair would then look resolved and lose a
     // deduction, which weakens propagation but is not unsound.
     const double bv = pair.at_upper ? row_upper_[row] : row_lower_[row];
-    if (bv == kHighsInf || bv == -kHighsInf) return;
+    if (bv == kBeersInf || bv == -kBeersInf) return;
     // Resolved when the node has pinned the row active AT this pair's
     // reference bound (the opposite-side bound moved to bv) -- the per-pair
     // form of the "node interval collapsed" test, which they coincide with
@@ -447,7 +447,7 @@ bool HighsDomain::propagateComplementarity() {
     // value by construction; no per-call row rescan), keeping the
     // max(1.0, .) floor. (incident + measurements: docs/propagation_hardening.md)
     const auto& maxAbsRowCoef = mipsolver->mipdata_->maxAbsRowCoef;
-    const double row_scale = row < (HighsInt)maxAbsRowCoef.size()
+    const double row_scale = row < (BeersInt)maxAbsRowCoef.size()
                                  ? std::max(1.0, maxAbsRowCoef[row])
                                  : 1.0;
 
@@ -459,7 +459,7 @@ bool HighsDomain::propagateComplementarity() {
     // it. Uses the precomputed min/max (no row rescan).
     constexpr double max_dynamism = 1e8;
     const auto& minAbsRowCoef = mipsolver->mipdata_->minAbsRowCoef;
-    if (row < (HighsInt)minAbsRowCoef.size() && minAbsRowCoef[row] > 0.0 &&
+    if (row < (BeersInt)minAbsRowCoef.size() && minAbsRowCoef[row] > 0.0 &&
         maxAbsRowCoef[row] > minAbsRowCoef[row] * max_dynamism)
       return;
 
@@ -469,7 +469,7 @@ bool HighsDomain::propagateComplementarity() {
                                 : getMinActivity(row) > bv + margin;
     if (nonbinding) {
       if ((prop_mask & 2) && col_upper_[lam] > 0.0) {
-        changeBound({0.0, lam, HighsBoundType::kUpper}, Reason::unspecified());
+        changeBound({0.0, lam, BeersBoundType::kUpper}, Reason::unspecified());
         changed = true;
         ++row_fires;
       }
@@ -486,22 +486,22 @@ bool HighsDomain::propagateComplementarity() {
     const double lam_scale = row_scale;
     if ((prop_mask & 4) &&
         col_lower_[lam] > feastol * std::max(1.0, 10.0 * lam_scale)) {
-      const HighsDomainChange rowChg =
+      const BeersDomainChange rowChg =
           s_sign > 0
-              ? HighsDomainChange{bv, row, HighsBoundType::kLower, true}
-              : HighsDomainChange{bv, row, HighsBoundType::kUpper, true};
+              ? BeersDomainChange{bv, row, BeersBoundType::kLower, true}
+              : BeersDomainChange{bv, row, BeersBoundType::kUpper, true};
       changeBound(rowChg, Reason::unspecified());
       changed = true;
         ++row_fires;
     }
       };
-    const HighsInt numRowPairs = (HighsInt)row_pairs.size();
+    const BeersInt numRowPairs = (BeersInt)row_pairs.size();
     if (complRowFullScan_) {
-      for (HighsInt p : complDirtyRowPairs_) complRowPairDirty_[p] = 0;
+      for (BeersInt p : complDirtyRowPairs_) complRowPairDirty_[p] = 0;
       complDirtyRowPairs_.clear();
       prop_work_ += numRowPairs;
       prop_pair_work_ += numRowPairs;
-      for (HighsInt k = 0; k < numRowPairs; ++k) {
+      for (BeersInt k = 0; k < numRowPairs; ++k) {
         if (infeasible_) return changed;  // keep complRowFullScan_
         complRowPairDirty_[k] = 0;
         processRowPair(k);
@@ -510,7 +510,7 @@ bool HighsDomain::propagateComplementarity() {
     } else if (complDirtyRowPairs_.size() >= (size_t)numRowPairs / 8) {
       prop_work_ += numRowPairs;
       prop_pair_work_ += numRowPairs;
-      for (HighsInt k = 0; k < numRowPairs; ++k) {
+      for (BeersInt k = 0; k < numRowPairs; ++k) {
         if (!complRowPairDirty_[k]) continue;
         if (infeasible_) return changed;
         complRowPairDirty_[k] = 0;
@@ -518,15 +518,15 @@ bool HighsDomain::propagateComplementarity() {
       }
       complDirtyRowPairs_.erase(
           std::remove_if(complDirtyRowPairs_.begin(), complDirtyRowPairs_.end(),
-                         [&](HighsInt p) { return !complRowPairDirty_[p]; }),
+                         [&](BeersInt p) { return !complRowPairDirty_[p]; }),
           complDirtyRowPairs_.end());
     } else {
-      std::vector<HighsInt>& work = complRowInpassHeap_;
+      std::vector<BeersInt>& work = complRowInpassHeap_;
       assert(work.empty());
       work.swap(complDirtyRowPairs_);
       prop_work_ += (int64_t)work.size();
       prop_pair_work_ += (int64_t)work.size();
-      std::make_heap(work.begin(), work.end(), std::greater<HighsInt>());
+      std::make_heap(work.begin(), work.end(), std::greater<BeersInt>());
       while (!work.empty()) {
         if (infeasible_) {
           complDirtyRowPairs_.insert(complDirtyRowPairs_.end(), work.begin(),
@@ -535,8 +535,8 @@ bool HighsDomain::propagateComplementarity() {
           complRowCursor_ = -1;
           return changed;
         }
-        std::pop_heap(work.begin(), work.end(), std::greater<HighsInt>());
-        const HighsInt k = work.back();
+        std::pop_heap(work.begin(), work.end(), std::greater<BeersInt>());
+        const BeersInt k = work.back();
         work.pop_back();
         if (!complRowPairDirty_[k]) continue;
         complRowPairDirty_[k] = 0;
@@ -549,7 +549,7 @@ bool HighsDomain::propagateComplementarity() {
       // Verification: the filter claims every pair with a true trigger was
       // visited.  Re-run the unfiltered scan; any firing now is a miss.
       const size_t fires_before = row_fires;
-      for (HighsInt k = 0; k < numRowPairs && !infeasible_; ++k)
+      for (BeersInt k = 0; k < numRowPairs && !infeasible_; ++k)
         processRowPair(k);
       static std::atomic<size_t> missed{0}, checks{0};
       checks.fetch_add(1, std::memory_order_relaxed);
@@ -569,9 +569,9 @@ bool HighsDomain::propagateComplementarity() {
   return changed;
 }
 
-void HighsDomain::debugCheckStoredConflict(
-    const HighsDomainChange* entries, HighsInt len,
-    HighsInt numUnweakenedLeading) const {
+void BeersDomain::debugCheckStoredConflict(
+    const BeersDomainChange* entries, BeersInt len,
+    BeersInt numUnweakenedLeading) const {
   mipsolver->mipdata_->debugSolution.checkStoredConflict(entries, len,
                                                         numUnweakenedLeading);
 }

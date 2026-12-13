@@ -9,7 +9,7 @@
 ///            (strict >, first wins), the tiny-product case, the pseudocost
 ///            fallback, the lambda-cleanup re-rank and the leverage promotion.
 ///          - END-TO-END solves of small complementarity models through the
-///            public Highs API with policies registered by name, exactly as an
+///            public Beers API with policies registered by name, exactly as an
 ///            application would: an example rule, a RECORDING rule that checks
 ///            the engine's candidate contract at every call (violated, child
 ///            strictly tightens, side-aware pin incl. the flip, row pairs,
@@ -21,7 +21,7 @@
 ///         The example policy (`ExampleLargestDualPolicy`) is the template a
 ///         new rule follows: implement select(), register a factory, select
 ///         it with bilevel_complementarity_branching_policy.  Nothing in
-///         HighsSearch is touched.
+///         BeersSearch is touched.
 // -----------------------------------------------------------------------------
 
 #define CATCH_CONFIG_MAIN
@@ -34,20 +34,20 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "catch.hpp"
 #include "beers/lp_iface/LpSolverTypes.h"
 #include "ComplTestModels.hpp"
 #include "beers/mip/ComplementarityBranching.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsPseudocost.h"
+#include "mip/BeersMipSolver.h"
+#include "mip/BeersPseudocost.h"
 
 using namespace beers::mip;
 
 namespace {
 
 using Source = ComplBranchSelection::Source;
-using PairValue = HighsMipSolverData::ComplementarityPairValue;
+using PairValue = BeersMipSolverData::ComplementarityPairValue;
 
 // ---------------------------------------------------------------------------
 // The example rule: branch on the violated candidate with the largest dual
@@ -64,7 +64,7 @@ class ExampleLargestDualPolicy : public ComplementarityBranchingPolicy {
       const double d = std::fabs(ctx.candidates[k].value.dual);
       if (sel.empty() || d > sel.score) {
         sel.source = Source::kViolated;
-        sel.index = (HighsInt)k;
+        sel.index = (BeersInt)k;
         sel.score = d;
       }
     }
@@ -96,10 +96,10 @@ class SmallestIndexPolicy : public ComplementarityBranchingPolicy {
       const ComplBranchContext& ctx) override {
     ComplBranchSelection sel;  // empty = abstain
     for (size_t k = 0; k < ctx.candidates.size(); ++k) {
-      const HighsInt pair = ctx.candidates[k].pair_index;
+      const BeersInt pair = ctx.candidates[k].pair_index;
       if (sel.empty() || pair < ctx.candidates[(size_t)sel.index].pair_index) {
         sel.source = ComplBranchSelection::Source::kViolated;
-        sel.index = (HighsInt)k;
+        sel.index = (BeersInt)k;
         sel.score = -(double)pair;  // diagnostic only (BEERS_BRANCH_TRACE)
       }
     }
@@ -148,15 +148,15 @@ class RecordingPolicy : public ComplementarityBranchingPolicy {
       if (pv.is_row) {
         ++st.row_candidates;
         // the row-active child strictly tightens the local row bounds
-        const bool tightens = pv.row_boundtype == HighsBoundType::kLower
+        const bool tightens = pv.row_boundtype == BeersBoundType::kLower
                                   ? pv.row_boundval > c.primal_lower
                                   : pv.row_boundval < c.primal_upper;
         if (!tightens) ++st.contract_violations;
       } else {
-        if (pv.col_boundtype == HighsBoundType::kLower)
+        if (pv.col_boundtype == BeersBoundType::kLower)
           ++st.upper_side_candidates;
         if (c.pin_flipped) ++st.flipped;
-        const bool tightens = pv.col_boundtype == HighsBoundType::kUpper
+        const bool tightens = pv.col_boundtype == BeersBoundType::kUpper
                                   ? pv.col_boundval < c.primal_upper
                                   : pv.col_boundval > c.primal_lower;
         if (!tightens) ++st.contract_violations;
@@ -190,7 +190,7 @@ class GarbagePolicy : public ComplementarityBranchingPolicy {
       const ComplBranchContext& ctx) override {
     ComplBranchSelection sel;
     sel.source = Source::kPromoted;
-    sel.index = (HighsInt)ctx.promoted.size() + 7;  // out of range
+    sel.index = (BeersInt)ctx.promoted.size() + 7;  // out of range
     return sel;
   }
 };
@@ -216,7 +216,7 @@ void registerTestPolicies() {
 // ---------------------------------------------------------------------------
 // Candidate builders for the controlled tests.
 // ---------------------------------------------------------------------------
-ComplBranchCandidate colCand(HighsInt pair, HighsInt s, HighsInt lam,
+ComplBranchCandidate colCand(BeersInt pair, BeersInt s, BeersInt lam,
                                   double primal, double dual,
                                   bool upper_side = false) {
   ComplBranchCandidate c;
@@ -230,7 +230,7 @@ ComplBranchCandidate colCand(HighsInt pair, HighsInt s, HighsInt lam,
   v.dual = dual;
   v.violation = std::min(std::fabs(primal), std::fabs(dual));
   v.col_boundtype =
-      upper_side ? HighsBoundType::kLower : HighsBoundType::kUpper;
+      upper_side ? BeersBoundType::kLower : BeersBoundType::kUpper;
   v.col_boundval = upper_side ? 10.0 : 0.0;
   v.col_value = upper_side ? 10.0 - primal : primal;
   c.primal_lower = 0.0;
@@ -240,7 +240,7 @@ ComplBranchCandidate colCand(HighsInt pair, HighsInt s, HighsInt lam,
   return c;
 }
 
-ComplBranchCandidate rowCand(HighsInt pair, HighsInt row, HighsInt lam,
+ComplBranchCandidate rowCand(BeersInt pair, BeersInt row, BeersInt lam,
                                   double primal, double dual) {
   ComplBranchCandidate c;
   c.pair_index = pair;
@@ -252,10 +252,10 @@ ComplBranchCandidate rowCand(HighsInt pair, HighsInt row, HighsInt lam,
   v.primal = primal;
   v.dual = dual;
   v.violation = std::min(std::fabs(primal), std::fabs(dual));
-  v.row_boundtype = HighsBoundType::kLower;
+  v.row_boundtype = BeersBoundType::kLower;
   v.row_boundval = 5.0;
   v.row_activity = 5.0 - primal;
-  c.primal_lower = -kHighsInf;
+  c.primal_lower = -kBeersInf;
   c.primal_upper = 5.0;
   c.dual_lower = 0.0;
   c.dual_upper = 10.0;
@@ -311,7 +311,7 @@ TEST_CASE("compl-branching-registry", "[compl_branching]") {
 }
 
 TEST_CASE("compl-branching-option-resolution", "[compl_branching]") {
-  HighsOptions options;
+  BeersOptions options;
   REQUIRE(options.bilevel_complementarity_branching_policy.empty());
   // empty selects max-product
   REQUIRE(complementarityBranchingPolicyName(options) == "max-product");
@@ -338,14 +338,14 @@ TEST_CASE("compl-branching-option-resolution", "[compl_branching]") {
   REQUIRE(complementarityBranchingPolicyName(options, &unknown) ==
           "max-product");
   REQUIRE(unknown);
-  // and the option is settable through Highs by name
-  Highs highs;
-  highs.setOptionValue("output_flag", false);
-  REQUIRE(highs.setOptionValue("bilevel_complementarity_branching_policy",
-                               "example-largest-dual") == HighsStatus::kOk);
+  // and the option is settable through Beers by name
+  Beers beers;
+  beers.setOptionValue("output_flag", false);
+  REQUIRE(beers.setOptionValue("bilevel_complementarity_branching_policy",
+                               "example-largest-dual") == BeersStatus::kOk);
   std::string value;
-  REQUIRE(highs.getOptionValue("bilevel_complementarity_branching_policy", value) ==
-          HighsStatus::kOk);
+  REQUIRE(beers.getOptionValue("bilevel_complementarity_branching_policy", value) ==
+          BeersStatus::kOk);
   REQUIRE(value == "example-largest-dual");
 }
 
@@ -401,7 +401,7 @@ TEST_CASE("compl-branching-row-and-upper-side-pairs", "[compl_branching]") {
   ComplBranchContext ctx(cands, promoted, kFeastol);
   ComplBranchSelection sel = runBuiltin("max-product", ctx);
   REQUIRE(sel.index == 2);  // 4.5 > 4 > 1
-  REQUIRE(cands[sel.index].value.col_boundtype == HighsBoundType::kLower);
+  REQUIRE(cands[sel.index].value.col_boundtype == BeersBoundType::kLower);
   cands[2].value.dual = 1.0;  // now the row pair wins (4 > 3)
   sel = runBuiltin("max-product", ctx);
   REQUIRE(sel.index == 1);
@@ -421,18 +421,18 @@ TEST_CASE("compl-branching-pseudocost-fallback", "[compl_branching]") {
   REQUIRE(runBuiltin("probe", ctx).index == product.index);
 
   // A real pseudocost store with zero average pseudocost: still the product.
-  HighsCallback callback(nullptr);
-  HighsOptions options;
-  HighsLp lp;
+  BeersCallback callback(nullptr);
+  BeersOptions options;
+  BeersLp lp;
   lp.num_col_ = 8;
   lp.num_row_ = 0;
   lp.col_cost_.assign(8, 0.0);
   lp.col_lower_.assign(8, 0.0);
   lp.col_upper_.assign(8, 10.0);
   lp.a_matrix_.start_.assign(9, 0);
-  HighsSolution solution;
-  HighsMipSolver mipsolver(callback, options, lp, solution);
-  HighsPseudocost pseudocost(mipsolver);
+  BeersSolution solution;
+  BeersMipSolver mipsolver(callback, options, lp, solution);
+  BeersPseudocost pseudocost(mipsolver);
   REQUIRE(pseudocost.getAvgPseudocost() == 0.0);
   ctx.pseudocost = &pseudocost;
   REQUIRE(runBuiltin("pseudocost", ctx).index == product.index);
@@ -513,28 +513,28 @@ using namespace compl_test_models;
 // only, no root cuts (the cut defaults of the pair API before the cut
 // options became the bilevel driver's, root on and node off, which close
 // these small models at the root).
-void branchWithNodeCuts(Highs& h) {
+void branchWithNodeCuts(Beers& h) {
   REQUIRE(h.setOptionValue("bilevel_compl_root_cuts", false) ==
-          HighsStatus::kOk);
+          BeersStatus::kOk);
   REQUIRE(h.setOptionValue("bilevel_compl_node_cuts", true) ==
-          HighsStatus::kOk);
+          BeersStatus::kOk);
 }
 
 double solveWithPolicy(const ComplModel& m, const std::string& policy) {
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", false);
   branchWithNodeCuts(h);
   h.setOptionValue("presolve", "off");
   REQUIRE(h.setOptionValue("bilevel_complementarity_branching_policy", policy) ==
-          HighsStatus::kOk);
-  REQUIRE(h.passModel(m.lp) == HighsStatus::kOk);
+          BeersStatus::kOk);
+  REQUIRE(h.passModel(m.lp) == BeersStatus::kOk);
   for (const PairSpec& p : m.pairs)
     REQUIRE(h.addComplementarityPair(p.s, p.lam, p.at_upper) ==
-            HighsStatus::kOk);
+            BeersStatus::kOk);
   for (const RowPairSpec& r : m.row_pairs)
-    REQUIRE(h.addComplementarityRowPair(r.row, r.lam, 1) == HighsStatus::kOk);
+    REQUIRE(h.addComplementarityRowPair(r.row, r.lam, 1) == BeersStatus::kOk);
   h.run();
-  REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+  REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
   return h.getInfo().objective_function_value;
 }
 
@@ -590,7 +590,7 @@ TEST_CASE("compl-branching-pin-flip-and-noop-guard", "[compl_branching]") {
   // pair (the all-fixed prune would lose the optimum).
   //   min s - 2 lam:  {s = 0, lam = 1} -> -2;  {lam = 0, s = -1} -> -1.
   registerTestPolicies();
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 0;
   lp.col_cost_ = {1.0, -2.0};
@@ -600,17 +600,17 @@ TEST_CASE("compl-branching-pin-flip-and-noop-guard", "[compl_branching]") {
   // register the pair with an explicit reference bound of 0 (the public
   // addComplementarityPair snapshots the column's own lower bound, -1)
   lp.bilevel_.pairs.push_back(
-      HighsLp::ComplementarityPair(0, 1, false, 0.0));
+      BeersLp::ComplementarityPair(0, 1, false, 0.0));
   for (const char* policy : {"max-product", "test-recording"}) {
     recordStats() = RecordStats();
-    Highs h;
+    Beers h;
     h.setOptionValue("output_flag", false);
     branchWithNodeCuts(h);
     h.setOptionValue("presolve", "off");
     h.setOptionValue("bilevel_complementarity_branching_policy", policy);
-    REQUIRE(h.passModel(lp) == HighsStatus::kOk);
+    REQUIRE(h.passModel(lp) == BeersStatus::kOk);
     h.run();
-    REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+    REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
     REQUIRE(std::fabs(h.getInfo().objective_function_value + 2.0) <= 1e-6);
     if (std::string(policy) == "test-recording") {
       REQUIRE(recordStats().calls > 0);
@@ -641,7 +641,7 @@ class MixedCasePolicy : public ComplementarityBranchingPolicy {
 }  // namespace
 
 TEST_CASE("compl-branching-name-case-insensitive", "[compl_branching]") {
-  // Highs::setOptionValue lowercases string options, so a name registered
+  // Beers::setOptionValue lowercases string options, so a name registered
   // with upper case must still be selectable through the option.
   registerTestPolicies();
   const auto factory = [] {
@@ -733,10 +733,10 @@ class PromoteRecordingPolicy : public ComplementarityBranchingPolicy {
       if (!(c.dual_upper > ctx.feastol)) ++st.contract_violations;
       // ... and the primal-tight child strictly tightens too
       const bool tightens = pv.is_row
-                                ? (pv.row_boundtype == HighsBoundType::kLower
+                                ? (pv.row_boundtype == BeersBoundType::kLower
                                        ? pv.row_boundval > c.primal_lower
                                        : pv.row_boundval < c.primal_upper)
-                                : (pv.col_boundtype == HighsBoundType::kUpper
+                                : (pv.col_boundtype == BeersBoundType::kUpper
                                        ? pv.col_boundval < c.primal_upper
                                        : pv.col_boundval > c.primal_lower);
       if (!tightens) ++st.contract_violations;
@@ -901,7 +901,7 @@ class PointRecordingPolicy : public ComplementarityBranchingPolicy {
       }
       for (const ComplBranchCandidate& c : ctx.candidates) {
         const PairValue& pv = c.value;
-        if (pv.dual_col < 0 || pv.dual_col >= (HighsInt)x.size() ||
+        if (pv.dual_col < 0 || pv.dual_col >= (BeersInt)x.size() ||
             std::fabs(pv.dual - x[pv.dual_col]) > 1e-7)
           ++st.mismatches;
         if (!pv.is_row && std::fabs(pv.col_value - x[pv.primal_col]) > 1e-7)
@@ -952,24 +952,24 @@ void registerTestStrategies() {
 // unpaired b_i and resolves those pairs.  Plus the coupled model of buildModel(4), so the
 // tree also branches where the face does not resolve, and a free-above
 // zero-cost column t with no row (the unbounded face objective).
-ComplModel buildFaceModel(HighsInt n) {
+ComplModel buildFaceModel(BeersInt n) {
   ComplModel m = buildModel(4);
-  HighsLp& lp = m.lp;
-  const HighsInt base = lp.num_col_;
-  const HighsInt row0 = lp.num_row_;
-  for (HighsInt i = 0; i < n; ++i) {
-    const HighsInt a = base + 3 * i, b = a + 1, c = a + 2;
+  BeersLp& lp = m.lp;
+  const BeersInt base = lp.num_col_;
+  const BeersInt row0 = lp.num_row_;
+  for (BeersInt i = 0; i < n; ++i) {
+    const BeersInt a = base + 3 * i, b = a + 1, c = a + 2;
     lp.col_cost_.insert(lp.col_cost_.end(), {-1.0 - 0.1 * i, 0.0, 0.0});
     lp.col_lower_.insert(lp.col_lower_.end(), {0.0, 0.0, 0.0});
     lp.col_upper_.insert(lp.col_upper_.end(), {1.0, 1.0, 1.0});
     // a: no rows; b, c: row row0 + i
-    lp.a_matrix_.start_.push_back((HighsInt)lp.a_matrix_.index_.size());
+    lp.a_matrix_.start_.push_back((BeersInt)lp.a_matrix_.index_.size());
     lp.a_matrix_.index_.push_back(row0 + i);
     lp.a_matrix_.value_.push_back(1.0);
-    lp.a_matrix_.start_.push_back((HighsInt)lp.a_matrix_.index_.size());
+    lp.a_matrix_.start_.push_back((BeersInt)lp.a_matrix_.index_.size());
     lp.a_matrix_.index_.push_back(row0 + i);
     lp.a_matrix_.value_.push_back(1.0);
-    lp.a_matrix_.start_.push_back((HighsInt)lp.a_matrix_.index_.size());
+    lp.a_matrix_.start_.push_back((BeersInt)lp.a_matrix_.index_.size());
     lp.row_lower_.push_back(1.0);
     lp.row_upper_.push_back(1.0);
     m.pairs.push_back({a, c, false});
@@ -980,8 +980,8 @@ ComplModel buildFaceModel(HighsInt n) {
   // t: zero cost, [0, inf), no rows
   lp.col_cost_.push_back(0.0);
   lp.col_lower_.push_back(0.0);
-  lp.col_upper_.push_back(kHighsInf);
-  lp.a_matrix_.start_.push_back((HighsInt)lp.a_matrix_.index_.size());
+  lp.col_upper_.push_back(kBeersInf);
+  lp.a_matrix_.start_.push_back((BeersInt)lp.a_matrix_.index_.size());
   lp.num_col_ += 1;
   return m;
 }
@@ -989,22 +989,22 @@ ComplModel buildFaceModel(HighsInt n) {
 double solveWithPoint(const ComplModel& m, const std::string& policy,
                       const std::string& point,
                       std::vector<double>* solution = nullptr) {
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", false);
   branchWithNodeCuts(h);
   h.setOptionValue("presolve", "off");
   REQUIRE(h.setOptionValue("bilevel_complementarity_branching_policy", policy) ==
-          HighsStatus::kOk);
+          BeersStatus::kOk);
   REQUIRE(h.setOptionValue("bilevel_complementarity_branching_point", point) ==
-          HighsStatus::kOk);
-  REQUIRE(h.passModel(m.lp) == HighsStatus::kOk);
+          BeersStatus::kOk);
+  REQUIRE(h.passModel(m.lp) == BeersStatus::kOk);
   for (const PairSpec& p : m.pairs)
     REQUIRE(h.addComplementarityPair(p.s, p.lam, p.at_upper) ==
-            HighsStatus::kOk);
+            BeersStatus::kOk);
   for (const RowPairSpec& r : m.row_pairs)
-    REQUIRE(h.addComplementarityRowPair(r.row, r.lam, 1) == HighsStatus::kOk);
+    REQUIRE(h.addComplementarityRowPair(r.row, r.lam, 1) == BeersStatus::kOk);
   h.run();
-  REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+  REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
   if (solution) *solution = h.getSolution().col_value;
   return h.getInfo().objective_function_value;
 }
@@ -1044,7 +1044,7 @@ TEST_CASE("compl-branching-point-registry", "[compl_branching]") {
   }
   // option resolution: empty is "auto"
   const std::string legacy = "auto";
-  HighsOptions options;
+  BeersOptions options;
   REQUIRE(options.bilevel_complementarity_branching_point.empty());
   bool unknown = true;
   REQUIRE(complementarityBranchingPointName(options, &unknown) == legacy);
@@ -1056,10 +1056,10 @@ TEST_CASE("compl-branching-point-registry", "[compl_branching]") {
   options.bilevel_complementarity_branching_point = "no-such";
   REQUIRE(complementarityBranchingPointName(options, &unknown) == legacy);
   REQUIRE(unknown);
-  Highs highs;
-  highs.setOptionValue("output_flag", false);
-  REQUIRE(highs.setOptionValue("bilevel_complementarity_branching_point", "face") ==
-          HighsStatus::kOk);
+  Beers beers;
+  beers.setOptionValue("output_flag", false);
+  REQUIRE(beers.setOptionValue("bilevel_complementarity_branching_point", "face") ==
+          BeersStatus::kOk);
 }
 
 TEST_CASE("compl-branching-point-end-to-end", "[compl_branching]") {
@@ -1216,11 +1216,11 @@ class CostFlipStrategy : public ComplementarityBranchingPointStrategy {
   const char* name() const override { return "test-point-cost-flip"; }
   ComplBranchPoint prepare(
       const ComplBranchPointContext& ctx) override {
-    const HighsInt ncol = (HighsInt)ctx.node_point.size();
-    const HighsInt n = 3, base = ncol - 1 - 3 * n;  // gadgets, then t
+    const BeersInt ncol = (BeersInt)ctx.node_point.size();
+    const BeersInt n = 3, base = ncol - 1 - 3 * n;  // gadgets, then t
     if (ctx.lp == nullptr || base < 0) return ComplBranchPoint();
     std::vector<double> c1(ncol, 0.0), c2(ncol, 0.0), p1, p2;
-    for (HighsInt i = 0; i < n; ++i) {
+    for (BeersInt i = 0; i < n; ++i) {
       c1[base + 3 * i + 2] = 1.0;
       c2[base + 3 * i + 2] = -1.0;
     }
@@ -1228,7 +1228,7 @@ class CostFlipStrategy : public ComplementarityBranchingPointStrategy {
       CostFlipStats& st = costFlipStats();
       ++st.pairs;
       double v1 = 0.0, v2 = 0.0;
-      for (HighsInt j = 0; j < ncol; ++j) {
+      for (BeersInt j = 0; j < ncol; ++j) {
         v1 += c2[j] * p1[j];
         v2 += c2[j] * p2[j];
       }

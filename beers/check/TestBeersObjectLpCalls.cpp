@@ -1,6 +1,6 @@
 // An LP on its own solver object (BeersObjectLp, through the test LP's call
 // forms, BeersTestLp): every edit, view and solve must agree bitwise with a
-// raw Highs, the per-solve overrides must be restored, the work clocks and
+// raw Beers, the per-solve overrides must be restored, the work clocks and
 // limits must act as specified, and requests it cannot honour are refused.
 // Design: beers/docs/simplex_interface.md.
 #include <algorithm>
@@ -14,14 +14,14 @@
 #include <vector>
 
 #include "check/Avgas.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "catch.hpp"
 #include "beers/lp_iface/LpRouteTally.h"
 #include "beers/check/BeersLpTestKernel.h"
 #include "beers/lp_iface/BeersSimplex.h"
-#include "lp_data/HighsSimplex.h"
+#include "lp_data/BuiltinSimplex.h"
 #include "beers/mip/AuxiliarySolve.h"
-#include "parallel/HighsParallel.h"
+#include "parallel/BeersParallel.h"
 
 namespace {
 
@@ -30,23 +30,23 @@ enum class BeersTestEntry { kRun = 0, kOptimizeLp };
 
 // The raw recipe LpThreads::kSerial stands for on the solver object (the
 // former runAuxiliary): `threads` fitted to the calling thread's scheduler,
-// no intra-solve parallelism, then Highs::run().
-HighsStatus rawSerialRun(Highs& h) {
+// no intra-solve parallelism, then Beers::run().
+BeersStatus rawSerialRun(Beers& h) {
   h.setOptionValue("threads", beers::mip::auxiliarySolveThreads());
-  h.setOptionValue("parallel", kHighsOffString);
+  h.setOptionValue("parallel", kBeersOffString);
   return h.run();
 }
 
 // min x + y  s.t.  x + y >= 1,  0 <= x, y <= 10:  optimum 1.
-HighsLp ifaceTinyLp() {
-  HighsLp lp;
+BeersLp ifaceTinyLp() {
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 1;
   lp.col_cost_ = {1.0, 1.0};
   lp.col_lower_ = {0.0, 0.0};
   lp.col_upper_ = {10.0, 10.0};
   lp.row_lower_ = {1.0};
-  lp.row_upper_ = {kHighsInf};
+  lp.row_upper_ = {kBeersInf};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_ = {0, 1, 2};
   lp.a_matrix_.index_ = {0, 0};
@@ -54,24 +54,24 @@ HighsLp ifaceTinyLp() {
   return lp;
 }
 
-HighsLp ifaceAvgasLp() {
+BeersLp ifaceAvgasLp() {
   Avgas avgas;
-  HighsInt num_row = 0;
-  HighsInt num_row_nz = 0;
+  BeersInt num_row = 0;
+  BeersInt num_row_nz = 0;
   std::vector<double> row_lower, row_upper, ar_value;
-  std::vector<HighsInt> ar_start, ar_index;
-  for (HighsInt row = 0; row < avgas_num_row; row++)
+  std::vector<BeersInt> ar_start, ar_index;
+  for (BeersInt row = 0; row < avgas_num_row; row++)
     avgas.addRow(row, num_row, num_row_nz, row_lower, row_upper, ar_start,
                  ar_index, ar_value);
-  HighsInt num_col = 0;
-  HighsInt num_col_nz = 0;
+  BeersInt num_col = 0;
+  BeersInt num_col_nz = 0;
   std::vector<double> cost, col_lower, col_upper, a_value;
-  std::vector<HighsInt> a_start, a_index;
-  for (HighsInt col = 0; col < avgas_num_col; col++)
+  std::vector<BeersInt> a_start, a_index;
+  for (BeersInt col = 0; col < avgas_num_col; col++)
     avgas.addCol(col, num_col, num_col_nz, cost, col_lower, col_upper, a_start,
                  a_index, a_value);
   a_start.push_back(num_col_nz);
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = num_col;
   lp.num_row_ = num_row;
   lp.col_cost_ = cost;
@@ -87,15 +87,15 @@ HighsLp ifaceAvgasLp() {
 }
 
 // x + y >= 3 and x + y <= 1 over 0 <= x, y <= 10.
-HighsLp ifaceInfeasibleLp() {
-  HighsLp lp;
+BeersLp ifaceInfeasibleLp() {
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 2;
   lp.col_cost_ = {1.0, 2.0};
   lp.col_lower_ = {0.0, 0.0};
   lp.col_upper_ = {10.0, 10.0};
-  lp.row_lower_ = {3.0, -kHighsInf};
-  lp.row_upper_ = {kHighsInf, 1.0};
+  lp.row_lower_ = {3.0, -kBeersInf};
+  lp.row_upper_ = {kBeersInf, 1.0};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_ = {0, 2, 4};
   lp.a_matrix_.index_ = {0, 1, 0, 1};
@@ -104,14 +104,14 @@ HighsLp ifaceInfeasibleLp() {
 }
 
 // min -x - y  s.t.  x - y <= 1,  x, y >= 0: unbounded along (1, 1).
-HighsLp ifaceUnboundedLp() {
-  HighsLp lp;
+BeersLp ifaceUnboundedLp() {
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 1;
   lp.col_cost_ = {-1.0, -1.0};
   lp.col_lower_ = {0.0, 0.0};
-  lp.col_upper_ = {kHighsInf, kHighsInf};
-  lp.row_lower_ = {-kHighsInf};
+  lp.col_upper_ = {kBeersInf, kBeersInf};
+  lp.row_lower_ = {-kBeersInf};
   lp.row_upper_ = {1.0};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_ = {0, 1, 2};
@@ -121,16 +121,16 @@ HighsLp ifaceUnboundedLp() {
 }
 
 // A ranged row, an equality row and a free row.
-HighsLp ifaceRowKindsLp() {
-  HighsLp lp;
+BeersLp ifaceRowKindsLp() {
+  BeersLp lp;
   lp.num_col_ = 3;
   lp.num_row_ = 3;
   lp.col_cost_ = {-1.0, -2.0, 1.0};
   lp.col_lower_ = {0.0, 0.0, 0.0};
   lp.col_upper_ = {3.0, 3.0, 3.0};
   // 1 <= x + y + z <= 4;  x - y = 0.5;  x + z free.
-  lp.row_lower_ = {1.0, 0.5, -kHighsInf};
-  lp.row_upper_ = {4.0, 0.5, kHighsInf};
+  lp.row_lower_ = {1.0, 0.5, -kBeersInf};
+  lp.row_upper_ = {4.0, 0.5, kBeersInf};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_ = {0, 3, 5, 7};
   lp.a_matrix_.index_ = {0, 1, 2, 0, 1, 0, 2};
@@ -138,38 +138,38 @@ HighsLp ifaceRowKindsLp() {
   return lp;
 }
 
-HighsLp ifaceMpsLp(const std::string& name) {
-  Highs reader;
+BeersLp ifaceMpsLp(const std::string& name) {
+  Beers reader;
   reader.setOptionValue("output_flag", false);
   const std::string file =
       std::string(BEERS_CHECK_LP_DIR) + "/" + name + ".mps";
-  REQUIRE(reader.readModel(file) == HighsStatus::kOk);
-  HighsLp lp = reader.getLp();
+  REQUIRE(reader.readModel(file) == BeersStatus::kOk);
+  BeersLp lp = reader.getLp();
   lp.integrality_.clear();
   return lp;
 }
 
-HighsLp ifaceAdlittle() { return ifaceMpsLp("adlittle"); }
+BeersLp ifaceAdlittle() { return ifaceMpsLp("adlittle"); }
 
-// Highs::optimizeLp needs two things run() would set up itself (the MIP
+// Beers::optimizeLp needs two things run() would set up itself (the MIP
 // has both when it calls optimizeLp): a profiling target, and a task
 // scheduler on the calling thread (HEkk::chooseSimplexStrategyThreads asks
 // it for its size).  The fixtures provide both.  initialize_scheduler() is a
 // no-op when the thread already has one, and uses the default size, as a
 // default run() would.
-void ensureScheduler() { highs::parallel::initialize_scheduler(); }
+void ensureScheduler() { beers::parallel::initialize_scheduler(); }
 
-// Base-from-member, so the profiling target outlives the Highs that points
+// Base-from-member, so the profiling target outlives the Beers that points
 // at it.
 struct ProfilingHolder {
-  HighsProfiling profiling_target;
+  BeersProfiling profiling_target;
 };
 
-// A raw Highs set up as the LP sets up its own (silent), with a
+// A raw Beers set up as the LP sets up its own (silent), with a
 // profiling target when it will be solved through optimizeLp.
-class RawHighs : private ProfilingHolder, public Highs {
+class RawBeers : private ProfilingHolder, public Beers {
  public:
-  explicit RawHighs(BeersTestEntry entry = BeersTestEntry::kRun) {
+  explicit RawBeers(BeersTestEntry entry = BeersTestEntry::kRun) {
     setOptionValue("output_flag", false);
     if (entry == BeersTestEntry::kOptimizeLp) {
       ensureScheduler();
@@ -186,33 +186,33 @@ class BeersProfiledTestLp : private ProfilingHolder, public BeersTestLp {
     setRunEntry(entry == BeersTestEntry::kRun);
     if (entry == BeersTestEntry::kOptimizeLp) {
       ensureScheduler();
-      highs().initializeSingleThreadedProfiling(&profiling_target);
+      beers().initializeSingleThreadedProfiling(&profiling_target);
     }
   }
 };
 
-LpReturn R(HighsStatus status) { return BeersObjectLp::lpReturn(status); }
+LpReturn R(BeersStatus status) { return BeersObjectLp::lpReturn(status); }
 
-// HighsLp -> LpModel through the LP's conversion.
-LpModel toModel(const HighsLp& lp) {
+// BeersLp -> LpModel through the LP's conversion.
+LpModel toModel(const BeersLp& lp) {
   LpModel model;
-  REQUIRE(BeersObjectLp::fromHighsLp(lp, model) == LpReturn::kOk);
+  REQUIRE(BeersObjectLp::fromBeersLp(lp, model) == LpReturn::kOk);
   REQUIRE(model.consistent());
   return model;
 }
 
-// The LP the object holds agrees exactly with a raw Highs's model (both
+// The LP the object holds agrees exactly with a raw Beers's model (both
 // compared column-wise; fixtures built by hand leave the matrix dimensions
 // unset).
-HighsSparseMatrix colwiseOf(const HighsLp& lp) {
-  HighsSparseMatrix colwise = lp.a_matrix_;
+BeersSparseMatrix colwiseOf(const BeersLp& lp) {
+  BeersSparseMatrix colwise = lp.a_matrix_;
   colwise.num_col_ = lp.num_col_;
   colwise.num_row_ = lp.num_row_;
   colwise.ensureColwise();
   return colwise;
 }
-void requireSameModel(const HighsLp& lp, const BeersTestLp& be) {
-  const HighsLp& held = be.highs().getLp();
+void requireSameModel(const BeersLp& lp, const BeersTestLp& be) {
+  const BeersLp& held = be.beers().getLp();
   REQUIRE(held.num_col_ == lp.num_col_);
   REQUIRE(held.num_row_ == lp.num_row_);
   REQUIRE(held.sense_ == lp.sense_);
@@ -222,12 +222,12 @@ void requireSameModel(const HighsLp& lp, const BeersTestLp& be) {
   REQUIRE(held.col_upper_ == lp.col_upper_);
   REQUIRE(held.row_lower_ == lp.row_lower_);
   REQUIRE(held.row_upper_ == lp.row_upper_);
-  const HighsSparseMatrix a = colwiseOf(held), b = colwiseOf(lp);
-  const HighsInt nnz = b.numNz();
+  const BeersSparseMatrix a = colwiseOf(held), b = colwiseOf(lp);
+  const BeersInt nnz = b.numNz();
   REQUIRE(a.numNz() == nnz);
   REQUIRE(a.start_ == b.start_);
-  REQUIRE(std::vector<HighsInt>(a.index_.begin(), a.index_.begin() + nnz) ==
-          std::vector<HighsInt>(b.index_.begin(), b.index_.begin() + nnz));
+  REQUIRE(std::vector<BeersInt>(a.index_.begin(), a.index_.begin() + nnz) ==
+          std::vector<BeersInt>(b.index_.begin(), b.index_.begin() + nnz));
   REQUIRE(std::vector<double>(a.value_.begin(), a.value_.begin() + nnz) ==
           std::vector<double>(b.value_.begin(), b.value_.begin() + nnz));
 }
@@ -239,7 +239,7 @@ LpIndex basicColumnAboveLower(const BeersTestLp& be) {
   LpBasis basis;
   be.getBasis(basis);
   const LpIndex n = be.numCols();
-  const std::vector<double>& lower = be.highs().getLp().col_lower_;
+  const std::vector<double>& lower = be.beers().getLp().col_lower_;
   for (LpIndex j = 0; j < n; j++)
     if (basis.col_status[j] == LpBasisStatus::kBasic &&
         be.colValues()[j] > lower[j] + 1e-6)
@@ -253,7 +253,7 @@ LpIndex nonbasicAtLowerPushed(const BeersTestLp& be, double min_dual) {
   LpBasis basis;
   be.getBasis(basis);
   const LpIndex n = be.numCols();
-  const std::vector<double>& lower = be.highs().getLp().col_lower_;
+  const std::vector<double>& lower = be.beers().getLp().col_lower_;
   for (LpIndex j = 0; j < n; j++)
     if (basis.col_status[j] == LpBasisStatus::kLower &&
         lower[j] > -kLpInf && be.colDuals()[j] > min_dual)
@@ -261,7 +261,7 @@ LpIndex nonbasicAtLowerPushed(const BeersTestLp& be, double min_dual) {
   return -1;
 }
 
-HighsStatus solveRaw(Highs& h, BeersTestEntry entry) {
+BeersStatus solveRaw(Beers& h, BeersTestEntry entry) {
   if (entry == BeersTestEntry::kRun) return h.run();
   return h.optimizeLp();
 }
@@ -270,17 +270,17 @@ std::unique_ptr<BeersTestLp> makeEntryLp(BeersTestEntry entry) {
   return std::unique_ptr<BeersTestLp>(new BeersProfiledTestLp(entry));
 }
 
-// Bitwise comparison of one solve on a raw Highs and on the LP.
+// Bitwise comparison of one solve on a raw Beers and on the LP.
 // work_stop: the raw run was stopped by a tick clamp, which the LP
 // reports as kWorkLimit rather than kInterrupted.
-void requireSameSolve(Highs& raw, HighsStatus raw_call, BeersTestLp& be,
+void requireSameSolve(Beers& raw, BeersStatus raw_call, BeersTestLp& be,
                       LpReturn be_call, const LpSolveResult& result,
                       bool work_stop = false) {
   REQUIRE(be_call == R(raw_call));
   REQUIRE(result.call_status == R(raw_call));
-  const HighsModelStatus raw_status = raw.getModelStatus();
+  const BeersModelStatus raw_status = raw.getModelStatus();
   REQUIRE(result.native_status == static_cast<int>(raw_status));
-  if (raw_call == HighsStatus::kError) {
+  if (raw_call == BeersStatus::kError) {
     // The LP reports nothing from a failed call.
     REQUIRE(result.status == LpStatus::kError);
     REQUIRE(result.simplex_iterations == -1);
@@ -288,12 +288,12 @@ void requireSameSolve(Highs& raw, HighsStatus raw_call, BeersTestLp& be,
     return;
   }
   if (work_stop) {
-    REQUIRE(raw_status == HighsModelStatus::kInterrupt);
+    REQUIRE(raw_status == BeersModelStatus::kInterrupt);
     REQUIRE(result.status == LpStatus::kWorkLimit);
   } else {
-    REQUIRE(result.status == BeersObjectLp::statusFromHighs(raw_status));
+    REQUIRE(result.status == BeersObjectLp::statusFromBeers(raw_status));
   }
-  const HighsInfo& info = raw.getInfo();
+  const BeersInfo& info = raw.getInfo();
   REQUIRE(result.objective == info.objective_function_value);
   REQUIRE(be.objectiveValue() == info.objective_function_value);
   REQUIRE(result.simplex_iterations == info.simplex_iteration_count);
@@ -303,7 +303,7 @@ void requireSameSolve(Highs& raw, HighsStatus raw_call, BeersTestLp& be,
           (info.basis_validity == kBasisValidityValid));
   REQUIRE(result.max_primal_infeasibility == info.max_primal_infeasibility);
   REQUIRE(result.max_dual_infeasibility == info.max_dual_infeasibility);
-  const HighsSolution& sol = raw.getSolution();
+  const BeersSolution& sol = raw.getSolution();
   REQUIRE(be.primalValuesValid() == sol.value_valid);
   REQUIRE(be.dualValuesValid() == sol.dual_valid);
   REQUIRE(be.colValues() == sol.col_value);
@@ -312,7 +312,7 @@ void requireSameSolve(Highs& raw, HighsStatus raw_call, BeersTestLp& be,
   REQUIRE(be.rowDuals() == sol.row_dual);
   LpBasis basis;
   be.getBasis(basis);
-  const HighsBasis& raw_basis = raw.getBasis();
+  const BeersBasis& raw_basis = raw.getBasis();
   REQUIRE(basis.valid == raw_basis.valid);
   REQUIRE(basis.exact == !raw_basis.alien);
   REQUIRE(basis.col_status.size() == raw_basis.col_status.size());
@@ -323,41 +323,41 @@ void requireSameSolve(Highs& raw, HighsStatus raw_call, BeersTestLp& be,
   for (size_t i = 0; i < basis.row_status.size(); i++)
     REQUIRE(static_cast<int>(basis.row_status[i]) ==
             static_cast<int>(raw_basis.row_status[i]));
-  // The untuned HighsBasis carries no payload.
+  // The untuned BeersBasis carries no payload.
   REQUIRE(basis.payload_source == BeersLpSource::kNone);
   REQUIRE(basis.payload_values.empty());
   REQUIRE(be.effort() == raw.cumulativeSyntheticTick());
 }
 
 // The scripted sequence of LpIfaceForwardingBitwise.  The raw side calls
-// Highs with HighsInt indices; the LP gets LpIndex indices (the same
-// type unless HIGHSINT64).
+// Beers with BeersInt indices; the LP gets LpIndex indices (the same
+// type unless BEERSINT64).
 // load_mode: 0 = LpModel rvalue (vectors moved), 1 = LpModel lvalue
-// (copied), 2 = HighsLp directly.
-void runForwardingScript(const HighsLp& lp, BeersTestEntry entry,
+// (copied), 2 = BeersLp directly.
+void runForwardingScript(const BeersLp& lp, BeersTestEntry entry,
                          int load_mode) {
-  RawHighs raw(entry);
+  RawBeers raw(entry);
   std::unique_ptr<BeersTestLp> be = makeEntryLp(entry);
   LpSolveResult result;
-  HighsStatus raw_call;
+  BeersStatus raw_call;
   LpReturn be_call;
 
   // Load and solve.
   const LpModel model = toModel(lp);
   const LpReturn be_load = load_mode == 0   ? be->loadModel(toModel(lp))
                            : load_mode == 1 ? be->loadModel(model)
-                                            : be->loadHighsLp(lp);
+                                            : be->loadBeersLp(lp);
   REQUIRE(R(raw.passModel(lp)) == be_load);
   requireSameModel(raw.getLp(), *be);
   raw_call = solveRaw(raw, entry);
   be_call = be->solve(LpSolveRequest(), result);
   requireSameSolve(raw, raw_call, *be, be_call, result);
 
-  const HighsInt n = lp.num_col_;
+  const BeersInt n = lp.num_col_;
   const LpIndex be_n = static_cast<LpIndex>(n);
   // Set and range bound edits.
   {
-    const HighsInt col = 0;
+    const BeersInt col = 0;
     const LpIndex be_col = 0;
     const double lower = lp.col_lower_[0];
     const double upper =
@@ -369,18 +369,18 @@ void runForwardingScript(const HighsLp& lp, BeersTestEntry entry,
     REQUIRE(R(raw.changeColsBounds(n - 1, n - 1, &last_lower, &last_upper)) ==
             be->changeColBoundsRange(be_n - 1, be_n - 1, &last_lower,
                                      &last_upper));
-    const HighsInt row = 0;
+    const BeersInt row = 0;
     const LpIndex be_row = 0;
     const double row_lower = lp.row_lower_[0];
     const double row_upper = lp.row_upper_[0];
     REQUIRE(R(raw.changeRowsBounds(1, &row, &row_lower, &row_upper)) ==
             be->changeRowBounds(1, &be_row, &row_lower, &row_upper));
-    REQUIRE(R(raw.changeRowsBounds(HighsInt{0}, HighsInt{0}, &row_lower, &row_upper)) ==
+    REQUIRE(R(raw.changeRowsBounds(BeersInt{0}, BeersInt{0}, &row_lower, &row_upper)) ==
             be->changeRowBoundsRange(0, 0, &row_lower, &row_upper));
   }
   // Cost edits.
   {
-    const HighsInt col = 0;
+    const BeersInt col = 0;
     const LpIndex be_col = 0;
     const double cost0 = lp.col_cost_[0] + 0.5;
     REQUIRE(R(raw.changeColsCost(1, &col, &cost0)) ==
@@ -396,10 +396,10 @@ void runForwardingScript(const HighsLp& lp, BeersTestEntry entry,
 
   // addRows: a nonbinding row on column 0.
   {
-    const double lower = -kHighsInf;
+    const double lower = -kBeersInf;
     const double upper = 1e6;
-    const HighsInt start = 0;
-    const HighsInt index = 0;
+    const BeersInt start = 0;
+    const BeersInt index = 0;
     const LpIndex be_start = 0;
     const LpIndex be_index = 0;
     const double value = 1.0;
@@ -413,15 +413,15 @@ void runForwardingScript(const HighsLp& lp, BeersTestEntry entry,
 
   // deleteRowsMask: drop the added row; the masks come back identical.
   {
-    const HighsInt m = raw.getLp().num_row_;
+    const BeersInt m = raw.getLp().num_row_;
     REQUIRE(be->numRows() == m);
-    std::vector<HighsInt> raw_mask(m, 0);
+    std::vector<BeersInt> raw_mask(m, 0);
     std::vector<LpIndex> be_mask(m, 0);
     raw_mask[m - 1] = 1;
     be_mask[m - 1] = 1;
     REQUIRE(R(raw.deleteRows(raw_mask.data())) ==
             be->deleteRowsMask(be_mask.data()));
-    for (HighsInt i = 0; i < m; i++) REQUIRE(raw_mask[i] == be_mask[i]);
+    for (BeersInt i = 0; i < m; i++) REQUIRE(raw_mask[i] == be_mask[i]);
   }
   // Warm re-solve after the deletion.
   raw_call = solveRaw(raw, entry);
@@ -438,8 +438,8 @@ void runForwardingScript(const HighsLp& lp, BeersTestEntry entry,
   }
   // Basis round trip, then a warm solve.
   {
-    HighsBasis raw_basis = raw.getBasis();
-    REQUIRE(raw.setBasis(raw_basis) == HighsStatus::kOk);
+    BeersBasis raw_basis = raw.getBasis();
+    REQUIRE(raw.setBasis(raw_basis) == BeersStatus::kOk);
     LpBasis basis;
     be->getBasis(basis);
     REQUIRE(be->setBasis(basis) == LpReturn::kOk);
@@ -459,7 +459,7 @@ void runForwardingScript(const HighsLp& lp, BeersTestEntry entry,
     requireSameSolve(raw, raw_call, *be, be_call, result);
 
     const double cost = 1.0, lower = 0.0, upper = 1.0, coef = 1.0;
-    const HighsInt start = 0, index = 0;
+    const BeersInt start = 0, index = 0;
     const LpIndex be_start = 0, be_index = 0;
     REQUIRE(R(raw.addCols(1, &cost, &lower, &upper, 1, &start, &index,
                           &coef)) ==
@@ -470,22 +470,22 @@ void runForwardingScript(const HighsLp& lp, BeersTestEntry entry,
     be_call = be->solve(LpSolveRequest(), result);
     requireSameSolve(raw, raw_call, *be, be_call, result);
 
-    const HighsInt nc = raw.getLp().num_col_;
-    std::vector<HighsInt> raw_mask(nc, 0);
+    const BeersInt nc = raw.getLp().num_col_;
+    std::vector<BeersInt> raw_mask(nc, 0);
     std::vector<LpIndex> be_mask(nc, 0);
     raw_mask[nc - 1] = 1;
     be_mask[nc - 1] = 1;
     REQUIRE(R(raw.deleteCols(raw_mask.data())) ==
             be->deleteColsMask(be_mask.data()));
-    for (HighsInt j = 0; j < nc; j++) REQUIRE(raw_mask[j] == be_mask[j]);
+    for (BeersInt j = 0; j < nc; j++) REQUIRE(raw_mask[j] == be_mask[j]);
     requireSameModel(raw.getLp(), *be);
 
-    const double row_lower = -kHighsInf, row_upper = 1e6;
+    const double row_lower = -kBeersInf, row_upper = 1e6;
     REQUIRE(R(raw.addRows(1, &row_lower, &row_upper, 1, &start, &index,
                           &coef)) ==
             be->addRows(1, &row_lower, &row_upper, 1, &be_start, &be_index,
                         &coef));
-    const HighsInt last_row = raw.getLp().num_row_ - 1;
+    const BeersInt last_row = raw.getLp().num_row_ - 1;
     REQUIRE(R(raw.deleteRows(last_row, last_row)) ==
             be->deleteRowsRange(static_cast<LpIndex>(last_row),
                                 static_cast<LpIndex>(last_row)));
@@ -493,7 +493,7 @@ void runForwardingScript(const HighsLp& lp, BeersTestEntry entry,
                           &coef)) ==
             be->addCols(1, &cost, &lower, &upper, 1, &be_start, &be_index,
                         &coef));
-    const HighsInt last_col = raw.getLp().num_col_ - 1;
+    const BeersInt last_col = raw.getLp().num_col_ - 1;
     REQUIRE(R(raw.deleteCols(last_col, last_col)) ==
             be->deleteColsRange(static_cast<LpIndex>(last_col),
                                 static_cast<LpIndex>(last_col)));
@@ -508,51 +508,51 @@ void runForwardingScript(const HighsLp& lp, BeersTestEntry entry,
 }  // namespace
 
 TEST_CASE("LpIfaceStatusMap", "[lp_iface]") {
-  for (int s = static_cast<int>(HighsModelStatus::kMin);
-       s <= static_cast<int>(HighsModelStatus::kMax); s++) {
-    const HighsModelStatus ms = static_cast<HighsModelStatus>(s);
+  for (int s = static_cast<int>(BeersModelStatus::kMin);
+       s <= static_cast<int>(BeersModelStatus::kMax); s++) {
+    const BeersModelStatus ms = static_cast<BeersModelStatus>(s);
     LpStatus expected = LpStatus::kError;
     switch (ms) {
-      case HighsModelStatus::kNotset:
+      case BeersModelStatus::kNotset:
         expected = LpStatus::kNotSolved;
         break;
-      case HighsModelStatus::kOptimal:
+      case BeersModelStatus::kOptimal:
         expected = LpStatus::kOptimal;
         break;
-      case HighsModelStatus::kModelEmpty:
+      case BeersModelStatus::kModelEmpty:
         expected = LpStatus::kUnknown;  // a solve refines it (row bounds)
         break;
-      case HighsModelStatus::kInfeasible:
+      case BeersModelStatus::kInfeasible:
         expected = LpStatus::kInfeasible;
         break;
-      case HighsModelStatus::kUnbounded:
+      case BeersModelStatus::kUnbounded:
         expected = LpStatus::kUnbounded;
         break;
-      case HighsModelStatus::kUnboundedOrInfeasible:
+      case BeersModelStatus::kUnboundedOrInfeasible:
         expected = LpStatus::kUnboundedOrInfeasible;
         break;
-      case HighsModelStatus::kObjectiveBound:
+      case BeersModelStatus::kObjectiveBound:
         expected = LpStatus::kObjectiveCutoff;
         break;
-      case HighsModelStatus::kIterationLimit:
+      case BeersModelStatus::kIterationLimit:
         expected = LpStatus::kIterationLimit;
         break;
-      case HighsModelStatus::kTimeLimit:
+      case BeersModelStatus::kTimeLimit:
         expected = LpStatus::kTimeLimit;
         break;
-      case HighsModelStatus::kInterrupt:
-      case HighsModelStatus::kHighsInterrupt:
+      case BeersModelStatus::kInterrupt:
+      case BeersModelStatus::kBeersInterrupt:
         expected = LpStatus::kInterrupted;
         break;
-      case HighsModelStatus::kUnknown:
-      case HighsModelStatus::kObjectiveTarget:
+      case BeersModelStatus::kUnknown:
+      case BeersModelStatus::kObjectiveTarget:
         expected = LpStatus::kUnknown;
         break;
       default:
         expected = LpStatus::kError;
         break;
     }
-    REQUIRE(BeersObjectLp::statusFromHighs(ms) == expected);
+    REQUIRE(BeersObjectLp::statusFromBeers(ms) == expected);
   }
   std::set<std::string> names;
   for (int s = static_cast<int>(LpStatus::kNotSolved);
@@ -581,22 +581,22 @@ TEST_CASE("LpIfaceSelection", "[lp_iface]") {
   REQUIRE(plain->routeClass().lanes ==
           kBeersSimplexLaneNone);
 
-  std::unique_ptr<BeersTestLp> highs =
+  std::unique_ptr<BeersTestLp> beers =
       makeTestLp(true);
-  REQUIRE(highs != nullptr);
-  REQUIRE(highs->numCols() == 0);
+  REQUIRE(beers != nullptr);
+  REQUIRE(beers->numCols() == 0);
 }
 
 // The solver option bilevel_simplex_solver selects the simplex solver of the
 // LPs that carry routed hints (with the engine's cleanup lane); it is read
-// per Highs instance.  There is no
+// per Beers instance.  There is no
 // LP-LP option, and the simplex solver takes no value but its two.
 TEST_CASE("LpIfaceSimplexSolverOption", "[lp_iface]") {
-  Highs highs;
-  highs.setOptionValue("output_flag", false);
-  REQUIRE(highs.setOptionValue("lp_backend", "highs") == HighsStatus::kError);
-  REQUIRE(highs.setOptionValue("bilevel_simplex_solver", "none") ==
-          HighsStatus::kError);
+  Beers beers;
+  beers.setOptionValue("output_flag", false);
+  REQUIRE(beers.setOptionValue("lp_backend", "highs") == BeersStatus::kError);
+  REQUIRE(beers.setOptionValue("bilevel_simplex_solver", "none") ==
+          BeersStatus::kError);
   // The documented default is the Beers LP engine. This test process pins
   // the option sets it creates to "highs" (BeersTestMain.cpp), unless it
   // runs against the engine, so the engine is selected explicitly here.
@@ -604,24 +604,24 @@ TEST_CASE("LpIfaceSimplexSolverOption", "[lp_iface]") {
       beers::core::find_feature_control("bilevel_simplex_solver");
   REQUIRE(solver_control != nullptr);
   REQUIRE(beers::core::feature_control_default(*solver_control) == "beers-lp");
-  REQUIRE(highs.setOptionValue("bilevel_simplex_solver", "beers-lp") ==
-          HighsStatus::kOk);
-  REQUIRE(highs.getOptions().bilevel_simplex_solver == "beers-lp");
+  REQUIRE(beers.setOptionValue("bilevel_simplex_solver", "beers-lp") ==
+          BeersStatus::kOk);
+  REQUIRE(beers.getOptions().bilevel_simplex_solver == "beers-lp");
   // The object's own simplex solver follows the option
-  REQUIRE(dynamic_cast<const BeersSimplex*>(&highs.simplexSolver()) !=
+  REQUIRE(dynamic_cast<const BeersSimplex*>(&beers.simplexSolver()) !=
           nullptr);
-  REQUIRE(beers::core::beers_lp_selected(highs.getOptions()));
+  REQUIRE(beers::core::beers_lp_selected(beers.getOptions()));
   {
     std::unique_ptr<BeersTestLp> lp =
-        makeRoutedTestLp(highs.getOptions());
+        makeRoutedTestLp(beers.getOptions());
     REQUIRE(routesOf(lp.get())->cleanupEnabled());
   }
-  REQUIRE(highs.setOptionValue("bilevel_simplex_solver", "highs") ==
-          HighsStatus::kOk);
-  REQUIRE(dynamic_cast<const HighsSimplex*>(&highs.simplexSolver()) !=
+  REQUIRE(beers.setOptionValue("bilevel_simplex_solver", "highs") ==
+          BeersStatus::kOk);
+  REQUIRE(dynamic_cast<const BuiltinSimplex*>(&beers.simplexSolver()) !=
           nullptr);
-  REQUIRE(!beers::core::beers_lp_selected(highs.getOptions()));
-  REQUIRE(makeRoutedTestLp(highs.getOptions())->routeClass().lanes ==
+  REQUIRE(!beers::core::beers_lp_selected(beers.getOptions()));
+  REQUIRE(makeRoutedTestLp(beers.getOptions())->routeClass().lanes ==
           kBeersSimplexLaneNone);
 }
 
@@ -634,14 +634,14 @@ TEST_CASE("LpIfaceRoutedSolveCounts", "[lp_iface]") {
   for (const char* selector : {"beers-lp", "highs"}) {
     INFO("selector " << selector);
     const bool engine = std::string(selector) == "beers-lp";
-    Highs host;
+    Beers host;
     host.setOptionValue("output_flag", false);
     REQUIRE(host.setOptionValue("bilevel_simplex_solver", selector) ==
-            HighsStatus::kOk);
+            BeersStatus::kOk);
     std::unique_ptr<BeersTestLp> lp =
         makeRoutedTestLp(host.getOptions());
     REQUIRE(lp->loadModel(toModel(ifaceAdlittle())) == LpReturn::kOk);
-    const HighsOptions before = lp->highs().getOptions();
+    const BeersOptions before = lp->beers().getOptions();
     LpRouteCounts c0, c1;
     lpRouteTallyRead(c0);
     LpSolveResult result;
@@ -657,7 +657,7 @@ TEST_CASE("LpIfaceRoutedSolveCounts", "[lp_iface]") {
     for (LpIndex j = 0; j < 8; ++j) {
       // a node's bound change and its re-solve, then the parent's bounds
       LpModel model;
-      REQUIRE(BeersObjectLp::fromHighsLp(lp->highs().getLp(), model) == LpReturn::kOk);
+      REQUIRE(BeersObjectLp::fromBeersLp(lp->beers().getLp(), model) == LpReturn::kOk);
       const double lower = model.col_lower[j], upper = model.col_upper[j];
       const double mid = std::isfinite(upper) ? 0.5 * (lower + upper)
                                               : lower + 1.0;
@@ -702,7 +702,7 @@ TEST_CASE("LpIfaceRoutedSolveCounts", "[lp_iface]") {
       REQUIRE(loads == 0);
     }
     // The request's limits, method and cutoff never reached the options
-    const HighsOptions& after = lp->highs().getOptions();
+    const BeersOptions& after = lp->beers().getOptions();
     REQUIRE(after.time_limit == before.time_limit);
     REQUIRE(after.objective_bound == before.objective_bound);
     REQUIRE(after.simplex_iteration_limit == before.simplex_iteration_limit);
@@ -724,10 +724,10 @@ TEST_CASE("LpIfaceRoutedAnswerSurvivesDrop", "[lp_iface]") {
     std::vector<double> x, y, x_solved;
   };
   auto run = [](const char* selector, int how) {
-    Highs host;
+    Beers host;
     host.setOptionValue("output_flag", false);
     REQUIRE(host.setOptionValue("bilevel_simplex_solver", selector) ==
-            HighsStatus::kOk);
+            BeersStatus::kOk);
     std::unique_ptr<BeersTestLp> lp =
         makeRoutedTestLp(host.getOptions());
     REQUIRE(lp->loadModel(toModel(ifaceAdlittle())) == LpReturn::kOk);
@@ -738,7 +738,7 @@ TEST_CASE("LpIfaceRoutedAnswerSurvivesDrop", "[lp_iface]") {
     REQUIRE(lp->solve(request, result) == LpReturn::kOk);
     // a node: one bound moved, re-solved warm (the routes answer it)
     LpModel model;
-    REQUIRE(BeersObjectLp::fromHighsLp(lp->highs().getLp(), model) == LpReturn::kOk);
+    REQUIRE(BeersObjectLp::fromBeersLp(lp->beers().getLp(), model) == LpReturn::kOk);
     const LpIndex j = 0;
     const double lower = model.col_lower[j];
     const double upper = lower + 1.0;
@@ -749,13 +749,13 @@ TEST_CASE("LpIfaceRoutedAnswerSurvivesDrop", "[lp_iface]") {
     BeersTestLp* hb = lp.get();
     if (how == 0) {
       // an in-place rewrite of the objective offset, reported
-      hb->highs().changeObjectiveOffset(hb->highs().getLp().offset_);
-      lp->highs().dropSimplexRetainedStates();
+      hb->beers().changeObjectiveOffset(hb->beers().getLp().offset_);
+      lp->beers().dropSimplexRetainedStates();
     } else if (how == 1) {
-      REQUIRE(hb->setHighsOptionValue("random_seed", HighsInt{7}) ==
-              HighsStatus::kOk);
+      REQUIRE(hb->setBeersOptionValue("random_seed", BeersInt{7}) ==
+              BeersStatus::kOk);
     } else {
-      lp->highs().dropSimplexRetainedStates();
+      lp->beers().dropSimplexRetainedStates();
     }
     Seen seen;
     seen.primal = lp->primalValuesValid();
@@ -796,16 +796,16 @@ TEST_CASE("LpIfaceRoutesAnswerWithoutTheDirectPath", "[lp_iface]") {
   // The third variant needs a scheduler of more than one thread, the
   // default size; a case before may have left a one-thread scheduler
   // behind, which ensureScheduler() would keep.
-  Highs::resetGlobalScheduler(true);
+  Beers::resetGlobalScheduler(true);
   ensureScheduler();
-  const int attached = highs::parallel::attached_num_threads();
+  const int attached = beers::parallel::attached_num_threads();
   for (int variant = 0; variant < 3; ++variant) {
     if (variant == 2 && attached <= 1) continue;
     INFO("variant " << variant);
-    Highs host;
+    Beers host;
     host.setOptionValue("output_flag", false);
     REQUIRE(host.setOptionValue("bilevel_simplex_solver", "beers-lp") ==
-            HighsStatus::kOk);
+            BeersStatus::kOk);
     std::unique_ptr<BeersTestLp> lp =
         makeRoutedTestLp(host.getOptions());
     BeersTestLp* hb = lp.get();
@@ -814,10 +814,10 @@ TEST_CASE("LpIfaceRoutesAnswerWithoutTheDirectPath", "[lp_iface]") {
       LpSettings settings;
       settings.output = LpToggle::kOn;
       REQUIRE(lp->configure(settings) == LpReturn::kOk);
-      hb->setHighsOptionValue("log_to_console", false);
+      hb->setBeersOptionValue("log_to_console", false);
     } else if (variant == 1) {
-      REQUIRE(hb->setHighsOptionValue("use_warm_start", false) ==
-              HighsStatus::kOk);
+      REQUIRE(hb->setBeersOptionValue("use_warm_start", false) ==
+              BeersStatus::kOk);
     } else {
       LpSettings settings;
       settings.threads = LpThreads::kFixed;
@@ -836,7 +836,7 @@ TEST_CASE("LpIfaceRoutesAnswerWithoutTheDirectPath", "[lp_iface]") {
     REQUIRE(lp->solve(request, result) != LpReturn::kError);
     for (LpIndex j = 0; j < 3; ++j) {
       LpModel model;
-      REQUIRE(BeersObjectLp::fromHighsLp(lp->highs().getLp(), model) == LpReturn::kOk);
+      REQUIRE(BeersObjectLp::fromBeersLp(lp->beers().getLp(), model) == LpReturn::kOk);
       const double lower = model.col_lower[j];
       const double upper = lower + 2.0;
       REQUIRE(lp->changeColBounds(1, &j, &lower, &upper) == LpReturn::kOk);
@@ -852,10 +852,10 @@ TEST_CASE("LpIfaceRoutesAnswerWithoutTheDirectPath", "[lp_iface]") {
 // bound edit, not a new LP: the engine's routes keep their workspace (no
 // reload at the next routed solve).
 TEST_CASE("LpIfaceBoundRepairKeepsRouteState", "[lp_iface]") {
-  Highs host;
+  Beers host;
   host.setOptionValue("output_flag", false);
   REQUIRE(host.setOptionValue("bilevel_simplex_solver", "beers-lp") ==
-          HighsStatus::kOk);
+          BeersStatus::kOk);
   std::unique_ptr<BeersTestLp> lp =
       makeRoutedTestLp(host.getOptions());
   REQUIRE(lp->loadModel(toModel(ifaceAdlittle())) == LpReturn::kOk);
@@ -865,7 +865,7 @@ TEST_CASE("LpIfaceBoundRepairKeepsRouteState", "[lp_iface]") {
   LpSolveResult result;
   REQUIRE(lp->solve(request, result) == LpReturn::kOk);
   LpModel model;
-  REQUIRE(BeersObjectLp::fromHighsLp(lp->highs().getLp(), model) == LpReturn::kOk);
+  REQUIRE(BeersObjectLp::fromBeersLp(lp->beers().getLp(), model) == LpReturn::kOk);
   LpIndex j = 0;
   while (j < model.num_col && !(std::isfinite(model.col_lower[j]))) ++j;
   REQUIRE(j < model.num_col);
@@ -895,29 +895,29 @@ TEST_CASE("LpIfaceBoundRepairKeepsRouteState", "[lp_iface]") {
 TEST_CASE("LpIfaceWorkCountersAcrossRebuild", "[lp_iface]") {
   ensureScheduler();
   ProfilingHolder holder;
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", false);
   REQUIRE(h.setOptionValue("bilevel_simplex_solver", "beers-lp") ==
-          HighsStatus::kOk);
-  REQUIRE(h.passModel(ifaceAdlittle()) != HighsStatus::kError);
-  REQUIRE(h.run() == HighsStatus::kOk);
+          BeersStatus::kOk);
+  REQUIRE(h.passModel(ifaceAdlittle()) != BeersStatus::kError);
+  REQUIRE(h.run() == BeersStatus::kOk);
   const double t1 = h.cumulativeSyntheticTick();
   REQUIRE(t1 > 0);
   REQUIRE(h.setOptionValue("bilevel_simplex_solver", "highs") ==
-          HighsStatus::kOk);
+          BeersStatus::kOk);
   REQUIRE(h.cumulativeSyntheticTick() >= t1);
   h.clearSolver();
-  REQUIRE(h.run() == HighsStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
   const double t2 = h.cumulativeSyntheticTick();
   REQUIRE(t2 >= t1);
   REQUIRE(h.setOptionValue("bilevel_simplex_solver", "beers-lp") ==
-          HighsStatus::kOk);
+          BeersStatus::kOk);
   REQUIRE(h.cumulativeSyntheticTick() >= t2);
   (void)holder;
 }
 
 TEST_CASE("LpIfaceForwardingBitwise", "[lp_iface]") {
-  std::vector<HighsLp> fixtures;
+  std::vector<BeersLp> fixtures;
   fixtures.push_back(ifaceTinyLp());
   fixtures.push_back(ifaceAvgasLp());
   fixtures.push_back(ifaceInfeasibleLp());
@@ -940,18 +940,18 @@ TEST_CASE("LpIfaceRequestRestores", "[lp_iface]") {
                               LpMethod::kBarrier};
   for (LpMethod method : methods) {
     BeersTestLp be;
-    Highs& h = be.highs();
+    Beers& h = be.beers();
     REQUIRE(be.loadModel(toModel(ifaceAvgasLp())) == LpReturn::kOk);
     // Distinctive pre-solve values.
     h.setOptionValue("time_limit", 1234.5);
     h.setOptionValue("objective_bound", 9.75e7);
-    h.setOptionValue("simplex_iteration_limit", HighsInt{77777});
-    h.setOptionValue("ipm_iteration_limit", HighsInt{555});
-    h.setOptionValue("presolve", kHighsChooseString);
-    h.setOptionValue("run_crossover", kHighsChooseString);
-    h.setOptionValue("simplex_strategy", HighsInt{kSimplexStrategyChoose});
-    h.setOptionValue("solver", kHighsChooseString);
-    const HighsOptions before = h.getOptions();
+    h.setOptionValue("simplex_iteration_limit", BeersInt{77777});
+    h.setOptionValue("ipm_iteration_limit", BeersInt{555});
+    h.setOptionValue("presolve", kBeersChooseString);
+    h.setOptionValue("run_crossover", kBeersChooseString);
+    h.setOptionValue("simplex_strategy", BeersInt{kSimplexStrategyChoose});
+    h.setOptionValue("solver", kBeersChooseString);
+    const BeersOptions before = h.getOptions();
 
     std::atomic<bool> flag(false);
     LpSolveRequest request;
@@ -972,7 +972,7 @@ TEST_CASE("LpIfaceRequestRestores", "[lp_iface]") {
     be.solve(request, result);
     REQUIRE(result.status == LpStatus::kOptimal);
 
-    const HighsOptions& after = h.getOptions();
+    const BeersOptions& after = h.getOptions();
     REQUIRE(after.time_limit == before.time_limit);
     REQUIRE(after.objective_bound == before.objective_bound);
     REQUIRE(after.simplex_iteration_limit == before.simplex_iteration_limit);
@@ -1088,7 +1088,7 @@ TEST_CASE("LpIfaceRequestFailureHygiene", "[lp_iface]") {
   // An option that cannot be applied (threads = -5) fails the next request
   // after other overrides went in: they are restored, the kCold clear does
   // not happen, and nothing was solved.
-  const HighsOptions before = be.highs().getOptions();
+  const BeersOptions before = be.beers().getOptions();
   LpSettings bad;
   bad.threads = LpThreads::kFixed;
   bad.num_threads = -5;
@@ -1104,7 +1104,7 @@ TEST_CASE("LpIfaceRequestFailureHygiene", "[lp_iface]") {
   REQUIRE(result.native_status == -1);
   REQUIRE(be.basisValid());
   REQUIRE(be.effort() == effort_before);
-  const HighsOptions& after = be.highs().getOptions();
+  const BeersOptions& after = be.beers().getOptions();
   REQUIRE(after.time_limit == before.time_limit);
   REQUIRE(after.presolve == before.presolve);
   REQUIRE(after.simplex_iteration_limit == before.simplex_iteration_limit);
@@ -1113,12 +1113,12 @@ TEST_CASE("LpIfaceRequestFailureHygiene", "[lp_iface]") {
   // raw run through the adapter pivots and finishes Optimal (an armed
   // callback would interrupt it at its first check).
   flag.store(true);
-  REQUIRE(be.highs().setOptionValue("threads", HighsInt{0}) ==
-          HighsStatus::kOk);
-  REQUIRE(be.highs().clearSolver() == HighsStatus::kOk);
-  REQUIRE(be.highs().run() == HighsStatus::kOk);
-  REQUIRE(be.highs().getModelStatus() == HighsModelStatus::kOptimal);
-  REQUIRE(be.highs().getInfo().simplex_iteration_count > 0);
+  REQUIRE(be.beers().setOptionValue("threads", BeersInt{0}) ==
+          BeersStatus::kOk);
+  REQUIRE(be.beers().clearSolver() == BeersStatus::kOk);
+  REQUIRE(be.beers().run() == BeersStatus::kOk);
+  REQUIRE(be.beers().getModelStatus() == BeersModelStatus::kOptimal);
+  REQUIRE(be.beers().getInfo().simplex_iteration_count > 0);
   // Control: the same flag through the interface does interrupt.
   REQUIRE(be.configure(LpSettings()) == LpReturn::kOk);
   LpSolveRequest cold = armed;
@@ -1139,11 +1139,11 @@ TEST_CASE("LpIfaceLimits", "[lp_iface]") {
     be.solve(request, result);
     REQUIRE(result.status == LpStatus::kIterationLimit);
     REQUIRE(result.native_status ==
-            static_cast<HighsInt>(HighsModelStatus::kIterationLimit));
+            static_cast<BeersInt>(BeersModelStatus::kIterationLimit));
   }
   // Cutoff below the optimum, cold.  The cutoff is advisory: HiGHS applies
   // it in dual simplex phase 2 of the LP it solves, and clears it while
-  // solving a presolved LP (Highs.cpp, "Don't try dual cut-off when solving
+  // solving a presolved LP (Beers.cpp, "Don't try dual cut-off when solving
   // the presolved LP"), so with presolve on the built-in runs to Optimal;
   // the engine (bilevel_simplex_solver = beers-lp) may apply it in the
   // clean-up solve of the original LP after postsolve and answer Cutoff,
@@ -1168,7 +1168,7 @@ TEST_CASE("LpIfaceLimits", "[lp_iface]") {
       LpSolveResult result;
       be.solve(request, result);
       const bool builtin =
-          be.highs().getOptions().bilevel_simplex_solver == "highs";
+          be.beers().getOptions().bilevel_simplex_solver == "highs";
       if (presolve == LpToggle::kOff || builtin) {
         REQUIRE(result.status == (presolve == LpToggle::kOff
                                       ? LpStatus::kObjectiveCutoff
@@ -1180,7 +1180,7 @@ TEST_CASE("LpIfaceLimits", "[lp_iface]") {
           REQUIRE(std::fabs(result.objective - optimum) <=
                   1e-9 * (1 + std::fabs(optimum)));
       }
-      REQUIRE(be.highs().getOptions().objective_bound == kHighsInf);
+      REQUIRE(be.beers().getOptions().objective_bound == kBeersInf);
     }
   }
   // A finite cutoff on a maximisation model is refused before any work.
@@ -1197,18 +1197,18 @@ TEST_CASE("LpIfaceLimits", "[lp_iface]") {
     REQUIRE(result.native_status == -1);
     REQUIRE(be.effort() == effort_before);
     REQUIRE(result.work == 0.0);
-    REQUIRE(be.highs().getModelStatus() == HighsModelStatus::kNotset);
+    REQUIRE(be.beers().getModelStatus() == BeersModelStatus::kNotset);
   }
 }
 
 TEST_CASE("LpIfaceWorkClamp", "[lp_iface]") {
-  const HighsLp lp = ifaceAdlittle();
+  const BeersLp lp = ifaceAdlittle();
   // Full solve's ticks, to pick a limit that stops mid-solve.
   double full_ticks = 0;
   {
-    RawHighs h;
-    REQUIRE(h.passModel(lp) == HighsStatus::kOk);
-    REQUIRE(h.run() == HighsStatus::kOk);
+    RawBeers h;
+    REQUIRE(h.passModel(lp) == BeersStatus::kOk);
+    REQUIRE(h.run() == BeersStatus::kOk);
     full_ticks = h.cumulativeSyntheticTick();
   }
   REQUIRE(full_ticks > 0);
@@ -1220,21 +1220,21 @@ TEST_CASE("LpIfaceWorkClamp", "[lp_iface]") {
     for (int use_deadline = 0; use_deadline < 2; use_deadline++) {
       INFO("entry " << static_cast<int>(entry) << " deadline "
                     << use_deadline);
-      // Raw Highs with today's clamp lambda.
-      RawHighs raw(entry);
-      REQUIRE(raw.passModel(lp) == HighsStatus::kOk);
+      // Raw Beers with today's clamp lambda.
+      RawBeers raw(entry);
+      REQUIRE(raw.passModel(lp) == BeersStatus::kOk);
       const double stop = raw.cumulativeSyntheticTick() + limit;
-      Highs* rp = &raw;
+      Beers* rp = &raw;
       raw.setCallback(
-          [rp, stop](int, const std::string&, const HighsCallbackOutput*,
-                     HighsCallbackInput* data_in, void*) {
+          [rp, stop](int, const std::string&, const BeersCallbackOutput*,
+                     BeersCallbackInput* data_in, void*) {
             if (rp->cumulativeSyntheticTick() > stop)
               data_in->user_interrupt = true;
           },
           nullptr);
       raw.startCallback(kCallbackSimplexInterrupt);
-      const HighsStatus raw_call = solveRaw(raw, entry);
-      REQUIRE(raw.getModelStatus() == HighsModelStatus::kInterrupt);
+      const BeersStatus raw_call = solveRaw(raw, entry);
+      REQUIRE(raw.getModelStatus() == BeersModelStatus::kInterrupt);
 
       std::unique_ptr<BeersTestLp> be = makeEntryLp(entry);
       REQUIRE(be->loadModel(toModel(lp)) == LpReturn::kOk);
@@ -1252,7 +1252,7 @@ TEST_CASE("LpIfaceWorkClamp", "[lp_iface]") {
       // The clamp is disarmed: the next solve without a limit completes,
       // warm, as the raw instance does once its callback is stopped.
       raw.stopCallback(kCallbackSimplexInterrupt);
-      const HighsStatus raw_call2 = solveRaw(raw, entry);
+      const BeersStatus raw_call2 = solveRaw(raw, entry);
       const LpReturn be_call2 = be->solve(LpSolveRequest(), result);
       requireSameSolve(raw, raw_call2, *be, be_call2, result);
       REQUIRE(result.status == LpStatus::kOptimal);
@@ -1265,23 +1265,23 @@ TEST_CASE("LpIfaceTimeLimit", "[lp_iface]") {
   // limit is restored.
   BeersTestLp be;
   REQUIRE(be.loadModel(toModel(ifaceAdlittle())) == LpReturn::kOk);
-  const double configured = be.highs().getOptions().time_limit;
+  const double configured = be.beers().getOptions().time_limit;
   LpSolveRequest request;
   request.time_limit = 0.0;
   request.presolve = LpToggle::kOff;
   LpSolveResult result;
   be.solve(request, result);
   REQUIRE(result.status == LpStatus::kTimeLimit);
-  REQUIRE(be.highs().getOptions().time_limit == configured);
+  REQUIRE(be.beers().getOptions().time_limit == configured);
   be.solve(LpSolveRequest(), result);
   REQUIRE(result.status == LpStatus::kOptimal);
   // A negative limit also stops at once; the solver never sees a negative
   // absolute limit (a chained callback reads it during the solve).
   double seen = -1.0;
   be.setCallbackChain(
-      [&](int, const std::string&, const HighsCallbackOutput*,
-          HighsCallbackInput*, void*) {
-        seen = be.highs().getOptions().time_limit;
+      [&](int, const std::string&, const BeersCallbackOutput*,
+          BeersCallbackInput*, void*) {
+        seen = be.beers().getOptions().time_limit;
       },
       nullptr);
   request.time_limit = -5.0;
@@ -1289,11 +1289,11 @@ TEST_CASE("LpIfaceTimeLimit", "[lp_iface]") {
   be.solve(request, result);
   REQUIRE(result.status == LpStatus::kTimeLimit);
   if (seen != -1.0) REQUIRE(seen >= 0.0);
-  REQUIRE(be.highs().getOptions().time_limit == configured);
+  REQUIRE(be.beers().getOptions().time_limit == configured);
 }
 
 TEST_CASE("LpIfaceInterrupt", "[lp_iface]") {
-  const HighsLp lp = ifaceAdlittle();
+  const BeersLp lp = ifaceAdlittle();
   // A preset flag, even together with an exhausted work limit.
   for (int with_work = 0; with_work < 2; with_work++) {
     BeersTestLp be;
@@ -1306,7 +1306,7 @@ TEST_CASE("LpIfaceInterrupt", "[lp_iface]") {
     be.solve(request, result);
     REQUIRE(result.status == LpStatus::kInterrupted);
     REQUIRE(result.native_status ==
-            static_cast<HighsInt>(HighsModelStatus::kInterrupt));
+            static_cast<BeersInt>(BeersModelStatus::kInterrupt));
   }
   // A chained callback is invoked; it does not interrupt here.
   {
@@ -1315,7 +1315,7 @@ TEST_CASE("LpIfaceInterrupt", "[lp_iface]") {
     int calls = 0;
     be.setCallbackChain(
         [&calls](int callback_type, const std::string&,
-                 const HighsCallbackOutput*, HighsCallbackInput*, void*) {
+                 const BeersCallbackOutput*, BeersCallbackInput*, void*) {
           if (callback_type == kCallbackSimplexInterrupt) calls++;
         },
         nullptr);
@@ -1330,8 +1330,8 @@ TEST_CASE("LpIfaceInterrupt", "[lp_iface]") {
     REQUIRE(be.loadModel(toModel(lp)) == LpReturn::kOk);
     int calls = 0;
     be.setCallbackChain(
-        [&calls](int, const std::string&, const HighsCallbackOutput*,
-                 HighsCallbackInput* data_in, void*) {
+        [&calls](int, const std::string&, const BeersCallbackOutput*,
+                 BeersCallbackInput* data_in, void*) {
           if (++calls >= 3) data_in->user_interrupt = true;
         },
         nullptr);
@@ -1345,7 +1345,7 @@ TEST_CASE("LpIfaceInterrupt", "[lp_iface]") {
 }
 
 TEST_CASE("LpIfaceChainAndFlagPatterns", "[lp_iface]") {
-  const HighsLp lp = ifaceAdlittle();
+  const BeersLp lp = ifaceAdlittle();
   // The chain also sees the IPM interrupt point, and its interrupt stops a
   // barrier solve.
   {
@@ -1354,7 +1354,7 @@ TEST_CASE("LpIfaceChainAndFlagPatterns", "[lp_iface]") {
     int ipm_calls = 0;
     be.setCallbackChain(
         [&ipm_calls](int callback_type, const std::string&,
-                     const HighsCallbackOutput*, HighsCallbackInput* data_in,
+                     const BeersCallbackOutput*, BeersCallbackInput* data_in,
                      void*) {
           if (callback_type == kCallbackIpmInterrupt &&
               ++ipm_calls >= 2)
@@ -1374,28 +1374,28 @@ TEST_CASE("LpIfaceChainAndFlagPatterns", "[lp_iface]") {
     std::atomic<bool> flag(false);
     double full_ticks = 0;
     {
-      RawHighs h;
-      REQUIRE(h.passModel(lp) == HighsStatus::kOk);
+      RawBeers h;
+      REQUIRE(h.passModel(lp) == BeersStatus::kOk);
       h.run();
       full_ticks = h.cumulativeSyntheticTick();
     }
     const double clamp = 0.3 * full_ticks;
-    RawHighs raw;
-    REQUIRE(raw.passModel(lp) == HighsStatus::kOk);
+    RawBeers raw;
+    REQUIRE(raw.passModel(lp) == BeersStatus::kOk);
     const double stop_tick = raw.cumulativeSyntheticTick() + clamp;
-    Highs* mp = &raw;
+    Beers* mp = &raw;
     const std::atomic<bool>* fp = &flag;
     raw.setCallback(
         [mp, stop_tick, fp](int, const std::string&,
-                            const HighsCallbackOutput*,
-                            HighsCallbackInput* data_in, void*) {
+                            const BeersCallbackOutput*,
+                            BeersCallbackInput* data_in, void*) {
           if (mp->cumulativeSyntheticTick() > stop_tick ||
               (fp && fp->load(std::memory_order_relaxed)))
             data_in->user_interrupt = true;
         },
         nullptr);
     raw.startCallback(kCallbackSimplexInterrupt);
-    const HighsStatus raw_call = raw.run();
+    const BeersStatus raw_call = raw.run();
 
     BeersTestLp be;
     REQUIRE(be.loadModel(toModel(lp)) == LpReturn::kOk);
@@ -1430,27 +1430,27 @@ TEST_CASE("LpIfaceEffort", "[lp_iface]") {
   REQUIRE(be.effort() >= previous);
   REQUIRE(result.work == be.effort() - previous);
   REQUIRE(be.lastResult().work == result.work);
-  REQUIRE(be.effort() == be.highs().cumulativeSyntheticTick());
+  REQUIRE(be.effort() == be.beers().cumulativeSyntheticTick());
 }
 
 TEST_CASE("LpIfaceFarkas", "[lp_iface]") {
   // x + y >= 3 and x + y <= 1 over [0, 10]^2, solved cold.
-  const HighsLp lp = ifaceInfeasibleLp();
+  const BeersLp lp = ifaceInfeasibleLp();
   const LpToggle presolves[] = {LpToggle::kOff, LpToggle::kOn};
   for (LpToggle presolve : presolves) {
     INFO("presolve " << static_cast<int>(presolve));
     const bool on = presolve == LpToggle::kOn;
-    RawHighs raw;
-    REQUIRE(raw.setOptionValue("presolve", on ? kHighsOnString
-                                              : kHighsOffString) ==
-            HighsStatus::kOk);
-    REQUIRE(raw.passModel(lp) == HighsStatus::kOk);
+    RawBeers raw;
+    REQUIRE(raw.setOptionValue("presolve", on ? kBeersOnString
+                                              : kBeersOffString) ==
+            BeersStatus::kOk);
+    REQUIRE(raw.passModel(lp) == BeersStatus::kOk);
     raw.run();
-    REQUIRE(raw.getModelStatus() == HighsModelStatus::kInfeasible);
+    REQUIRE(raw.getModelStatus() == BeersModelStatus::kInfeasible);
     bool raw_has = false;
     HVector raw_ray;
     raw_ray.setup(lp.num_row_);
-    REQUIRE(raw.getDualRaySparse(raw_has, raw_ray) == HighsStatus::kOk);
+    REQUIRE(raw.getDualRaySparse(raw_has, raw_ray) == BeersStatus::kOk);
 
     BeersTestLp be;
     REQUIRE(be.loadModel(toModel(lp)) == LpReturn::kOk);
@@ -1474,7 +1474,7 @@ TEST_CASE("LpIfaceFarkas", "[lp_iface]") {
     }
     REQUIRE(has_ray);
     REQUIRE(w.count == raw_ray.count);
-    for (HighsInt k = 0; k < w.count; k++) {
+    for (BeersInt k = 0; k < w.count; k++) {
       REQUIRE(w.index[k] == raw_ray.index[k]);
       REQUIRE(w.array[w.index[k]] == -raw_ray.array[raw_ray.index[k]]);
     }
@@ -1486,16 +1486,16 @@ TEST_CASE("LpIfaceFarkas", "[lp_iface]") {
       const double wi = w.array[i];
       if (wi == 0.0) continue;
       const double side = wi > 0 ? lp.row_upper_[i] : lp.row_lower_[i];
-      REQUIRE(std::fabs(side) < kHighsInf);
+      REQUIRE(std::fabs(side) < kBeersInf);
       rhs += wi * side;
     }
     std::vector<double> agg(lp.num_col_, 0.0);
-    for (HighsInt j = 0; j < lp.num_col_; j++)
-      for (HighsInt el = lp.a_matrix_.start_[j];
+    for (BeersInt j = 0; j < lp.num_col_; j++)
+      for (BeersInt el = lp.a_matrix_.start_[j];
            el < lp.a_matrix_.start_[j + 1]; el++)
         agg[j] += w.array[lp.a_matrix_.index_[el]] * lp.a_matrix_.value_[el];
     double min_lhs = 0.0;
-    for (HighsInt j = 0; j < lp.num_col_; j++)
+    for (BeersInt j = 0; j < lp.num_col_; j++)
       min_lhs +=
           std::min(agg[j] * lp.col_lower_[j], agg[j] * lp.col_upper_[j]);
     REQUIRE(min_lhs > rhs + 1e-9);
@@ -1511,15 +1511,15 @@ TEST_CASE("LpIfaceTableau", "[lp_iface]") {
   be->solve(LpSolveRequest(), result);
   REQUIRE(result.status == LpStatus::kOptimal);
   REQUIRE(be->hasFactorization());
-  Highs& h = be->highs();
+  Beers& h = be->beers();
   const LpIndex num_col = be->numCols();
   const LpIndex num_row = be->numRows();
   const LpIndex* header = be->basicHeader();
   REQUIRE(header != nullptr);
-  std::vector<HighsInt> raw_header(num_row);
-  REQUIRE(h.getBasicVariables(raw_header.data()) == HighsStatus::kOk);
-  for (HighsInt p = 0; p < num_row; p++) {
-    const HighsInt translated =
+  std::vector<BeersInt> raw_header(num_row);
+  REQUIRE(h.getBasicVariables(raw_header.data()) == BeersStatus::kOk);
+  for (BeersInt p = 0; p < num_row; p++) {
+    const BeersInt translated =
         raw_header[p] >= 0 ? raw_header[p] : num_col + (-raw_header[p] - 1);
     REQUIRE(header[p] == translated);
   }
@@ -1529,46 +1529,46 @@ TEST_CASE("LpIfaceTableau", "[lp_iface]") {
   HVector raw_binv;
   raw_binv.setup(num_row);
   std::vector<double> raw_row(num_col);
-  std::vector<HighsInt> raw_row_index(num_col);
-  HighsInt num_structural = 0;
-  for (HighsInt p = 0; p < num_row; p++) {
+  std::vector<BeersInt> raw_row_index(num_col);
+  BeersInt num_structural = 0;
+  for (BeersInt p = 0; p < num_row; p++) {
     const LpIndex var = header[p];
     if (var < num_col) {
       num_structural++;
       REQUIRE(be->tableauColumn(var, column) == LpReturn::kOk);
       REQUIRE(column.dim == num_row);
-      for (HighsInt i = 0; i < num_row; i++)
+      for (BeersInt i = 0; i < num_row; i++)
         REQUIRE(std::fabs(column.array[i] - (i == p ? 1.0 : 0.0)) < 1e-9);
       // Bitwise the raw indexed getReducedColumn, in its order (stage 4b).
       std::vector<double> raw_column(num_row);
-      std::vector<HighsInt> raw_column_index(num_row);
-      HighsInt raw_column_nz = -1;
+      std::vector<BeersInt> raw_column_index(num_row);
+      BeersInt raw_column_nz = -1;
       REQUIRE(h.getReducedColumn(var, raw_column.data(), &raw_column_nz,
-                                 raw_column_index.data()) == HighsStatus::kOk);
+                                 raw_column_index.data()) == BeersStatus::kOk);
       REQUIRE(column.count == raw_column_nz);
-      for (HighsInt k = 0; k < raw_column_nz; k++)
+      for (BeersInt k = 0; k < raw_column_nz; k++)
         REQUIRE(column.index[k] == raw_column_index[k]);
       REQUIRE(column.array == raw_column);
     }
     // basisInverseRow equals the raw sparse B^{-1} row, in order.
     REQUIRE(be->basisInverseRow(p, binv) == LpReturn::kOk);
-    REQUIRE(h.getBasisInverseRowSparse(p, raw_binv) == HighsStatus::kOk);
+    REQUIRE(h.getBasisInverseRowSparse(p, raw_binv) == BeersStatus::kOk);
     REQUIRE(binv.count == raw_binv.count);
-    for (HighsInt k = 0; k < binv.count; k++) {
+    for (BeersInt k = 0; k < binv.count; k++) {
       REQUIRE(binv.index[k] == raw_binv.index[k]);
       REQUIRE(binv.array[binv.index[k]] == raw_binv.array[raw_binv.index[k]]);
     }
     // tableauRow is bitwise raw getReducedRow, with and without B^{-1} row.
     for (int pass = 0; pass < 2; pass++) {
-      HighsInt raw_nz = 0;
+      BeersInt raw_nz = 0;
       LpSparseVector& out = pass == 0 ? row : row_binv;
       REQUIRE(be->tableauRow(p, out, pass == 0 ? nullptr : &binv) ==
               LpReturn::kOk);
       REQUIRE(h.getReducedRow(p, raw_row.data(), &raw_nz, raw_row_index.data(),
                               pass == 0 ? nullptr : binv.array.data()) ==
-              HighsStatus::kOk);
+              BeersStatus::kOk);
       REQUIRE(out.count == raw_nz);
-      for (HighsInt k = 0; k < raw_nz; k++)
+      for (BeersInt k = 0; k < raw_nz; k++)
         REQUIRE(out.index[k] == raw_row_index[k]);
       REQUIRE(out.array == raw_row);
     }
@@ -1621,7 +1621,7 @@ TEST_CASE("LpIfaceBasisRoundTrip", "[lp_iface]") {
   be->getBasis(first);
   REQUIRE(first.valid);
   REQUIRE(first.exact);
-  // The untuned HighsBasis carries no payload.
+  // The untuned BeersBasis carries no payload.
   REQUIRE(first.payload_source == BeersLpSource::kNone);
   REQUIRE(be->setBasis(first) == LpReturn::kOk);
   be->getBasis(second);
@@ -1636,8 +1636,8 @@ TEST_CASE("LpIfaceBasisRoundTrip", "[lp_iface]") {
   {
     LpBasis foreign = first;
     foreign.payload_source = BeersLpSource::kBeersLp;
-    HighsBasis hb;
-    BeersObjectLp::toHighsBasis(foreign, hb);
+    BeersBasis hb;
+    BeersObjectLp::toBeersBasis(foreign, hb);
     REQUIRE(hb.col_status.size() == foreign.col_status.size());
   }
   be->solve(LpSolveRequest(), result);
@@ -1646,7 +1646,7 @@ TEST_CASE("LpIfaceBasisRoundTrip", "[lp_iface]") {
   REQUIRE(result.objective == optimum);
 
   // An incomplete basis with exact = false is repaired like an alien basis.
-  const HighsLp lp = ifaceAvgasLp();
+  const BeersLp lp = ifaceAvgasLp();
   LpBasis partial;
   partial.valid = true;
   partial.exact = false;
@@ -1655,51 +1655,51 @@ TEST_CASE("LpIfaceBasisRoundTrip", "[lp_iface]") {
   partial.row_status[0] = LpBasisStatus::kLower;  // one basic short
   partial.col_status[0] = LpBasisStatus::kBasic;
   partial.col_status[1] = LpBasisStatus::kBasic;  // ...and two columns extra
-  HighsBasis alien;
-  BeersObjectLp::toHighsBasis(partial, alien);
+  BeersBasis alien;
+  BeersObjectLp::toBeersBasis(partial, alien);
   REQUIRE(alien.alien);
 
-  RawHighs raw(BeersTestEntry::kOptimizeLp);
-  REQUIRE(raw.passModel(lp) == HighsStatus::kOk);
+  RawBeers raw(BeersTestEntry::kOptimizeLp);
+  REQUIRE(raw.passModel(lp) == BeersStatus::kOk);
   std::unique_ptr<BeersTestLp> fresh =
       makeEntryLp(BeersTestEntry::kOptimizeLp);
   REQUIRE(fresh->loadModel(toModel(lp)) == LpReturn::kOk);
-  const HighsStatus raw_set = raw.setBasis(alien);
+  const BeersStatus raw_set = raw.setBasis(alien);
   REQUIRE(fresh->setBasis(partial) == R(raw_set));
-  REQUIRE(raw_set == HighsStatus::kOk);
+  REQUIRE(raw_set == BeersStatus::kOk);
   LpBasis repaired;
   fresh->getBasis(repaired);
   REQUIRE(repaired.exact);
-  for (HighsInt j = 0; j < lp.num_col_; j++)
+  for (BeersInt j = 0; j < lp.num_col_; j++)
     REQUIRE(static_cast<int>(repaired.col_status[j]) ==
             static_cast<int>(raw.getBasis().col_status[j]));
-  for (HighsInt i = 0; i < lp.num_row_; i++)
+  for (BeersInt i = 0; i < lp.num_row_; i++)
     REQUIRE(static_cast<int>(repaired.row_status[i]) ==
             static_cast<int>(raw.getBasis().row_status[i]));
-  const HighsStatus raw_call = raw.optimizeLp();
+  const BeersStatus raw_call = raw.optimizeLp();
   const LpReturn be_call = fresh->solve(LpSolveRequest(), result);
   requireSameSolve(raw, raw_call, *fresh, be_call, result);
   REQUIRE(result.status == LpStatus::kOptimal);
 }
 
 TEST_CASE("LpIfaceIterate", "[lp_iface]") {
-  const HighsLp lp = ifaceAvgasLp();
+  const BeersLp lp = ifaceAvgasLp();
   // Native snapshot: bitwise against raw putIterate / getIterate.
   {
-    RawHighs raw(BeersTestEntry::kOptimizeLp);
-    REQUIRE(raw.passModel(lp) == HighsStatus::kOk);
+    RawBeers raw(BeersTestEntry::kOptimizeLp);
+    REQUIRE(raw.passModel(lp) == BeersStatus::kOk);
     std::unique_ptr<BeersTestLp> be =
         makeEntryLp(BeersTestEntry::kOptimizeLp);
     REQUIRE(be->loadModel(toModel(lp)) == LpReturn::kOk);
     LpSolveResult result;
-    HighsStatus raw_call = raw.optimizeLp();
+    BeersStatus raw_call = raw.optimizeLp();
     LpReturn be_call = be->solve(LpSolveRequest(), result);
     requireSameSolve(raw, raw_call, *be, be_call, result);
 
     REQUIRE(R(raw.putIterate()) == be->saveIterate());
     const LpIndex col = basicColumnAboveLower(*be);
     REQUIRE(col >= 0);
-    const HighsInt raw_col = col;
+    const BeersInt raw_col = col;
     const double lower = lp.col_lower_[col];
     const double upper = 0.5 * (lower + be->colValues()[col]);
     REQUIRE(R(raw.changeColsBounds(1, &raw_col, &lower, &upper)) ==
@@ -1737,21 +1737,21 @@ TEST_CASE("LpIfaceClone", "[lp_iface]") {
     // The raw copy recipe the adapter's clone() follows (the LP
     // relaxation's own copy recipe is BeersObjectLp::copyFrom, tested in
     // TestBeersObjectLp.cpp).
-    const Highs& source = be->highs();
-    RawHighs raw(entry);
+    const Beers& source = be->beers();
+    RawBeers raw(entry);
     raw.setOptionValue("output_flag", false);
     raw.passOptions(source.getOptions());
     raw.passModel(source.getLp());
     raw.setBasis(source.getBasis());
 
-    HighsProfiling copy_profiling;  // optimizeLp needs a target (see above)
+    BeersProfiling copy_profiling;  // optimizeLp needs a target (see above)
     std::unique_ptr<BeersTestLp> copy = be->clone();
     if (entry == BeersTestEntry::kOptimizeLp)
-      copy->highs().initializeSingleThreadedProfiling(&copy_profiling);
+      copy->beers().initializeSingleThreadedProfiling(&copy_profiling);
     REQUIRE(copy->effort() == 0.0);
     REQUIRE(copy->runEntry() == (entry == BeersTestEntry::kRun));
-    REQUIRE(copy->highs().getOptions().random_seed == 7);
-    const HighsStatus raw_call = solveRaw(raw, entry);
+    REQUIRE(copy->beers().getOptions().random_seed == 7);
+    const BeersStatus raw_call = solveRaw(raw, entry);
     const LpReturn copy_call = copy->solve(LpSolveRequest(), result);
     requireSameSolve(raw, raw_call, *copy, copy_call, result);
   }
@@ -1777,18 +1777,18 @@ TEST_CASE("LpIfaceThreads", "[lp_iface]") {
   }
 
   const int kThreads = 2;
-  Highs outer;
+  Beers outer;
   outer.resetGlobalScheduler(true);
   outer.setOptionValue("output_flag", false);
   outer.setOptionValue("threads", kThreads);
-  REQUIRE(outer.passModel(ifaceTinyLp()) == HighsStatus::kOk);
-  REQUIRE(outer.run() == HighsStatus::kOk);
-  REQUIRE(highs::parallel::attached_num_threads() == kThreads);
+  REQUIRE(outer.passModel(ifaceTinyLp()) == BeersStatus::kOk);
+  REQUIRE(outer.run() == BeersStatus::kOk);
+  REQUIRE(beers::parallel::attached_num_threads() == kThreads);
 
   // Control: kInherit with a hard-coded threads=1 is refused at -j 2.
   {
     BeersTestLp be;
-    be.highs().setOptionValue("threads", HighsInt{1});
+    be.beers().setOptionValue("threads", BeersInt{1});
     REQUIRE(be.loadModel(toModel(ifaceTinyLp())) == LpReturn::kOk);
     LpSolveResult result;
     REQUIRE(be.solve(LpSolveRequest(), result) == LpReturn::kError);
@@ -1809,18 +1809,18 @@ TEST_CASE("LpIfaceThreads", "[lp_iface]") {
     LpSolveResult result;
     REQUIRE(be.solve(LpSolveRequest(), result) == LpReturn::kOk);
     REQUIRE(result.status == LpStatus::kOptimal);
-    REQUIRE(be.highs().getOptions().threads == kThreads);
+    REQUIRE(be.beers().getOptions().threads == kThreads);
     REQUIRE(result.simplex_iterations >= 0);
     fixed.num_threads = 1;
     REQUIRE(be.configure(fixed) == LpReturn::kOk);
     REQUIRE(be.solve(LpSolveRequest(), result) == LpReturn::kError);
-    REQUIRE(be.highs().getOptions().threads == 1);
+    REQUIRE(be.beers().getOptions().threads == 1);
     // run() refused before solving; the previous solve's status and
     // iteration counts are not reported as this one's.
-    REQUIRE(be.highs().getModelStatus() == HighsModelStatus::kOptimal);
+    REQUIRE(be.beers().getModelStatus() == BeersModelStatus::kOptimal);
     REQUIRE(result.status == LpStatus::kError);
     REQUIRE(result.native_status ==
-            static_cast<int>(HighsModelStatus::kOptimal));
+            static_cast<int>(BeersModelStatus::kOptimal));
     REQUIRE(result.simplex_iterations == -1);
     REQUIRE(result.ipm_iterations == -1);
     REQUIRE(result.crossover_iterations == -1);
@@ -1840,8 +1840,8 @@ TEST_CASE("LpIfaceThreads", "[lp_iface]") {
       LpSolveResult result;
       be.solve(LpSolveRequest(), result);
       status = result.status;
-      attached = highs::parallel::attached_num_threads();
-      Highs::resetGlobalScheduler(true);
+      attached = beers::parallel::attached_num_threads();
+      Beers::resetGlobalScheduler(true);
     });
     t.join();
     REQUIRE(status == LpStatus::kOptimal);
@@ -1853,10 +1853,10 @@ TEST_CASE("LpIfaceThreads", "[lp_iface]") {
     std::atomic<bool> ran(false);
     LpStatus status = LpStatus::kNotSolved;
     int attached = -1;
-    highs::parallel::spawn([&]() {
-      attached = highs::parallel::attached_num_threads();
+    beers::parallel::spawn([&]() {
+      attached = beers::parallel::attached_num_threads();
       BeersTestLp be;
-      be.highs().setOptionValue("threads", HighsInt{1});
+      be.beers().setOptionValue("threads", BeersInt{1});
       be.configure(serial);
       be.loadModel(toModel(ifaceTinyLp()));
       LpSolveResult result;
@@ -1869,7 +1869,7 @@ TEST_CASE("LpIfaceThreads", "[lp_iface]") {
     while (!ran.load(std::memory_order_acquire) &&
            std::chrono::steady_clock::now() < deadline)
       std::this_thread::yield();
-    highs::parallel::sync();
+    beers::parallel::sync();
     REQUIRE(attached == kThreads);
     REQUIRE(status == LpStatus::kOptimal);
   }
@@ -1880,15 +1880,15 @@ TEST_CASE("LpIfaceThreads", "[lp_iface]") {
 TEST_CASE("LpIfaceRefusals", "[lp_iface]") {
   BeersTestLp be;
   REQUIRE(be.loadModel(toModel(ifaceTinyLp())) == LpReturn::kOk);
-  // Integer column: refused by the HighsLp load and by the conversion,
+  // Integer column: refused by the BeersLp load and by the conversion,
   // model untouched.
-  HighsLp mip = ifaceAvgasLp();
-  mip.integrality_.assign(mip.num_col_, HighsVarType::kContinuous);
-  mip.integrality_[1] = HighsVarType::kInteger;
-  REQUIRE(be.loadHighsLp(mip) == LpReturn::kError);
-  REQUIRE(be.loadHighsLp(HighsLp(mip)) == LpReturn::kError);
+  BeersLp mip = ifaceAvgasLp();
+  mip.integrality_.assign(mip.num_col_, BeersVarType::kContinuous);
+  mip.integrality_[1] = BeersVarType::kInteger;
+  REQUIRE(be.loadBeersLp(mip) == LpReturn::kError);
+  REQUIRE(be.loadBeersLp(BeersLp(mip)) == LpReturn::kError);
   LpModel converted;
-  REQUIRE(BeersObjectLp::fromHighsLp(mip, converted) == LpReturn::kError);
+  REQUIRE(BeersObjectLp::fromBeersLp(mip, converted) == LpReturn::kError);
   // An inconsistent LpModel: refused, model untouched.
   LpModel broken = toModel(ifaceAvgasLp());
   broken.a_index[0] = broken.num_row;  // row index out of range
@@ -1899,8 +1899,8 @@ TEST_CASE("LpIfaceRefusals", "[lp_iface]") {
   REQUIRE(be.loadModel(std::move(broken)) == LpReturn::kError);
   requireSameModel(ifaceTinyLp(), be);
   // An all-continuous integrality_ is accepted.
-  mip.integrality_[1] = HighsVarType::kContinuous;
-  REQUIRE(be.loadHighsLp(mip) == LpReturn::kOk);
+  mip.integrality_[1] = BeersVarType::kContinuous;
+  REQUIRE(be.loadBeersLp(mip) == LpReturn::kOk);
   REQUIRE(be.numCols() == avgas_num_col);
 
   // The tableau queries answer after a solve.
@@ -1912,7 +1912,7 @@ TEST_CASE("LpIfaceRefusals", "[lp_iface]") {
 }
 
 TEST_CASE("LpIfaceMethodLimits", "[lp_iface]") {
-  const HighsLp lp = ifaceAdlittle();
+  const BeersLp lp = ifaceAdlittle();
   // What each method honours (BeersObjectLp.h documents the source).
   {
     BeersTestLp be;
@@ -1920,7 +1920,7 @@ TEST_CASE("LpIfaceMethodLimits", "[lp_iface]") {
     REQUIRE(be.honoursWorkLimit(LpMethod::kPrimalSimplex));
     // Barrier counts (and stops within) the simplex clean-up after
     // crossover only: it honours the limit whenever crossover can run.
-    REQUIRE(be.highs().getOptions().run_crossover == kHighsOnString);
+    REQUIRE(be.beers().getOptions().run_crossover == kBeersOnString);
     REQUIRE(be.honoursWorkLimit(LpMethod::kBarrier));
     REQUIRE(be.honoursWorkLimit(LpMethod::kBarrier, LpToggle::kOn));
     REQUIRE(!be.honoursWorkLimit(LpMethod::kBarrier, LpToggle::kOff));
@@ -1928,18 +1928,18 @@ TEST_CASE("LpIfaceMethodLimits", "[lp_iface]") {
     REQUIRE(be.honoursInterrupt(LpMethod::kDualSimplex));
     REQUIRE(be.honoursInterrupt(LpMethod::kBarrier));
     // kDefault follows the configured `solver`: "choose" is simplex.
-    REQUIRE(be.highs().getOptions().solver == kHighsChooseString);
+    REQUIRE(be.beers().getOptions().solver == kBeersChooseString);
     REQUIRE(be.honoursWorkLimit(LpMethod::kDefault));
     LpSettings settings;
     settings.method = LpMethod::kBarrier;
     REQUIRE(be.configure(settings) == LpReturn::kOk);
     REQUIRE(be.honoursWorkLimit(LpMethod::kDefault));
-    REQUIRE(be.highs().setOptionValue("run_crossover", kHighsOffString) ==
-            HighsStatus::kOk);
+    REQUIRE(be.beers().setOptionValue("run_crossover", kBeersOffString) ==
+            BeersStatus::kOk);
     REQUIRE(!be.honoursWorkLimit(LpMethod::kDefault));
     REQUIRE(be.honoursWorkLimit(LpMethod::kDefault, LpToggle::kOn));
-    REQUIRE(be.highs().setOptionValue("run_crossover", kHighsChooseString) ==
-            HighsStatus::kOk);
+    REQUIRE(be.beers().setOptionValue("run_crossover", kBeersChooseString) ==
+            BeersStatus::kOk);
     REQUIRE(be.honoursWorkLimit(LpMethod::kDefault));
     REQUIRE(be.honoursInterrupt(LpMethod::kDefault));
   }
@@ -1970,8 +1970,8 @@ TEST_CASE("LpIfaceMethodLimits", "[lp_iface]") {
     REQUIRE(result.ipm_iterations == -1);
     REQUIRE(result.crossover_iterations == -1);
     REQUIRE(be.effort() == 0.0);
-    REQUIRE(be.highs().getModelStatus() == HighsModelStatus::kNotset);
-    REQUIRE(be.highs().getOptions().solver == kHighsChooseString);
+    REQUIRE(be.beers().getModelStatus() == BeersModelStatus::kNotset);
+    REQUIRE(be.beers().getOptions().solver == kBeersChooseString);
   }
   // kDefault resolved through the configuration is refused the same way.
   {
@@ -1979,21 +1979,21 @@ TEST_CASE("LpIfaceMethodLimits", "[lp_iface]") {
     LpSettings settings;
     settings.method = LpMethod::kBarrier;
     REQUIRE(be.configure(settings) == LpReturn::kOk);
-    REQUIRE(be.highs().setOptionValue("run_crossover", kHighsOffString) ==
-            HighsStatus::kOk);
+    REQUIRE(be.beers().setOptionValue("run_crossover", kBeersOffString) ==
+            BeersStatus::kOk);
     REQUIRE(be.loadModel(toModel(lp)) == LpReturn::kOk);
     LpSolveRequest request;
     request.work_deadline = 1e9;
     LpSolveResult result;
     REQUIRE(be.solve(request, result) == LpReturn::kError);
-    REQUIRE(be.highs().getModelStatus() == HighsModelStatus::kNotset);
+    REQUIRE(be.beers().getModelStatus() == BeersModelStatus::kNotset);
   }
   // run_centring overrides even an explicit method.
   {
     BeersTestLp be;
     REQUIRE(be.loadModel(toModel(lp)) == LpReturn::kOk);
-    REQUIRE(be.highs().setOptionValue("run_centring", true) ==
-            HighsStatus::kOk);
+    REQUIRE(be.beers().setOptionValue("run_centring", true) ==
+            BeersStatus::kOk);
     REQUIRE(!be.honoursWorkLimit(LpMethod::kDualSimplex));
     REQUIRE(be.honoursInterrupt(LpMethod::kDualSimplex));
     LpSolveRequest request;
@@ -2002,7 +2002,7 @@ TEST_CASE("LpIfaceMethodLimits", "[lp_iface]") {
     LpSolveResult result;
     REQUIRE(be.solve(request, result) == LpReturn::kError);
     REQUIRE(result.native_status == -1);
-    REQUIRE(be.highs().getModelStatus() == HighsModelStatus::kNotset);
+    REQUIRE(be.beers().getModelStatus() == BeersModelStatus::kNotset);
   }
   // Barrier honours a preset interrupt flag.
   {
@@ -2024,36 +2024,36 @@ TEST_CASE("LpIfaceMethodLimits", "[lp_iface]") {
   int clamped = 0;
   for (int pass = 0; pass < 4; pass++) {
     const int presolve = pass % 2;
-    HighsLp ipm_lp = lp;
+    BeersLp ipm_lp = lp;
     if (pass >= 2) {
       // gas11 reads with a warning (ifaceMpsLp requires kOk)
-      Highs reader;
+      Beers reader;
       reader.setOptionValue("output_flag", false);
       REQUIRE(reader.readModel(std::string(BEERS_CHECK_LP_DIR) +
                                "/gas11.mps") !=
-              HighsStatus::kError);
+              BeersStatus::kError);
       ipm_lp = reader.getLp();
       ipm_lp.integrality_.clear();
     }
     INFO("presolve " << presolve << " fixture " << (pass < 2 ? "adlittle" : "gas11"));
-    RawHighs raw;
+    RawBeers raw;
     raw.setOptionValue("solver", kIpmString);
-    if (!presolve) raw.setOptionValue("presolve", kHighsOffString);
+    if (!presolve) raw.setOptionValue("presolve", kBeersOffString);
     double stop = 0;
     {
-      Highs* rp = &raw;
+      Beers* rp = &raw;
       const double* sp = &stop;
       raw.setCallback(
-          [rp, sp](int, const std::string&, const HighsCallbackOutput*,
-                   HighsCallbackInput* data_in, void*) {
+          [rp, sp](int, const std::string&, const BeersCallbackOutput*,
+                   BeersCallbackInput* data_in, void*) {
             data_in->user_interrupt = rp->cumulativeSyntheticTick() > *sp;
           },
           nullptr);
       raw.startCallback(kCallbackSimplexInterrupt);
     }
-    REQUIRE(raw.passModel(ipm_lp) == HighsStatus::kOk);
+    REQUIRE(raw.passModel(ipm_lp) == BeersStatus::kOk);
     stop = raw.cumulativeSyntheticTick() + 1.0;
-    const HighsStatus raw_call = raw.run();
+    const BeersStatus raw_call = raw.run();
     BeersTestLp be;
     REQUIRE(be.loadModel(toModel(ipm_lp)) == LpReturn::kOk);
     LpSolveRequest request;
@@ -2063,7 +2063,7 @@ TEST_CASE("LpIfaceMethodLimits", "[lp_iface]") {
     LpSolveResult result;
     const LpReturn be_call = be.solve(request, result);
     REQUIRE(result.native_status != -1);  // not refused
-    const bool stopped = raw.getModelStatus() == HighsModelStatus::kInterrupt;
+    const bool stopped = raw.getModelStatus() == BeersModelStatus::kInterrupt;
     requireSameSolve(raw, raw_call, be, be_call, result, stopped);
     // (presolve may solve gas11 without the interior point)
     if (!presolve) REQUIRE(result.ipm_iterations > 0);
@@ -2089,13 +2089,13 @@ TEST_CASE("LpIfaceMethodLimits", "[lp_iface]") {
 TEST_CASE("LpIfaceInfiniteBound", "[lp_iface]") {
   // |v| >= kLpInfiniteBound is infinite on input; reported as +-kLpInf.
   BeersTestLp be;
-  REQUIRE(be.highs().getOptions().infinite_bound == kLpInfiniteBound);
+  REQUIRE(be.beers().getOptions().infinite_bound == kLpInfiniteBound);
   LpModel model = toModel(ifaceTinyLp());
   model.col_upper = {kLpInfiniteBound, 5e20};
   model.col_lower = {-kLpInfiniteBound, 0.0};
   model.row_upper = {2e30};
   REQUIRE(be.loadModel(model) == LpReturn::kOk);
-  const HighsLp& held = be.highs().getLp();
+  const BeersLp& held = be.beers().getLp();
   REQUIRE(held.col_lower_[0] == -kLpInf);
   REQUIRE(held.col_lower_[1] == 0.0);
   REQUIRE(held.col_upper_[0] == kLpInf);
@@ -2105,36 +2105,36 @@ TEST_CASE("LpIfaceInfiniteBound", "[lp_iface]") {
   const LpIndex col = 1;
   const double lo = 0.0, up = 0.99e20;
   REQUIRE(be.changeColBounds(1, &col, &lo, &up) == LpReturn::kOk);
-  REQUIRE(be.highs().getLp().col_upper_[1] == up);
+  REQUIRE(be.beers().getLp().col_upper_[1] == up);
   // Edits apply the same threshold.
   const double huge = 1e21;
   REQUIRE(be.changeColBounds(1, &col, &lo, &huge) == LpReturn::kOk);
-  REQUIRE(be.highs().getLp().col_upper_[1] == kLpInf);
+  REQUIRE(be.beers().getLp().col_upper_[1] == kLpInf);
 }
 
 TEST_CASE("LpIfaceInfiniteBoundOption", "[lp_iface]") {
   // Options that change infinite_bound are corrected back to
   // kLpInfiniteBound, with a warning, at construction and on a later pass.
-  HighsOptions options;
+  BeersOptions options;
   options.infinite_bound = 1e15;
   options.output_flag = false;
   {
     BeersTestLp be;
-    REQUIRE(be.highs().getOptions().infinite_bound == kLpInfiniteBound);
-    REQUIRE(be.passOptions(options) == HighsStatus::kWarning);
-    REQUIRE(be.highs().getOptions().infinite_bound == kLpInfiniteBound);
+    REQUIRE(be.beers().getOptions().infinite_bound == kLpInfiniteBound);
+    REQUIRE(be.passOptions(options) == BeersStatus::kWarning);
+    REQUIRE(be.beers().getOptions().infinite_bound == kLpInfiniteBound);
     options.infinite_bound = kLpInfiniteBound;
-    REQUIRE(be.passOptions(options) == HighsStatus::kOk);
+    REQUIRE(be.passOptions(options) == BeersStatus::kOk);
   }
 }
 
-// ---- Stage 2 additions: the queries the node LP (HighsLpRelaxation) uses --
+// ---- Stage 2 additions: the queries the node LP (BeersLpRelaxation) uses --
 
 
 TEST_CASE("LpIfaceLiveSolveState", "[lp_iface]") {
   std::unique_ptr<BeersTestLp> be = makeEntryLp(BeersTestEntry::kOptimizeLp);
   LpSolveResult state;
-  // Nothing loaded (HiGHS's HighsInfo::valid is uninitialised until the
+  // Nothing loaded (HiGHS's BeersInfo::valid is uninitialised until the
   // first load; the LP must not read it), then loaded and unsolved:
   // no current information either way.
   REQUIRE(be->currentSolveState(state) == LpReturn::kWarning);
@@ -2165,7 +2165,7 @@ TEST_CASE("LpIfaceLiveSolveState", "[lp_iface]") {
     REQUIRE(be->rowBasisStatus(i) == basis.row_status[i]);
   // The duals' tolerance is the option.
   REQUIRE(be->dualFeasibilityTolerance() ==
-          be->highs().getOptions().dual_feasibility_tolerance);
+          be->beers().getOptions().dual_feasibility_tolerance);
   // An edit invalidates the live state (HiGHS: model status and info), not
   // the snapshot.
   const double lower = 0.0, upper = 1.0;
@@ -2188,7 +2188,7 @@ TEST_CASE("LpIfaceMutableSolution", "[lp_iface]") {
   be->mutableColDuals()[1] = 42.0;
   REQUIRE(be->colValues()[0] == x0 + 1.0);
   REQUIRE(be->colDuals()[1] == 42.0);
-  REQUIRE(be->highs().getSolution().col_value[0] == x0 + 1.0);
+  REQUIRE(be->beers().getSolution().col_value[0] == x0 + 1.0);
   // The next solve replaces the edited values.
   be->solve(LpSolveRequest(), result);
   REQUIRE(be->colValues()[0] == x0);
@@ -2202,7 +2202,7 @@ TEST_CASE("LpIfaceDenseTableau", "[lp_iface]") {
     LpSolveResult result;
     be->solve(LpSolveRequest(), result);
     REQUIRE(be->hasFactorization());
-    Highs& h = be->highs();
+    Beers& h = be->beers();
     const LpIndex num_col = be->numCols();
     const LpIndex num_row = be->numRows();
     std::vector<double> binv(num_row), raw_binv(num_row);
@@ -2211,14 +2211,14 @@ TEST_CASE("LpIfaceDenseTableau", "[lp_iface]") {
     LpSparseVector sparse_binv, sparse_row;
     for (LpIndex p = 0; p < num_row; p++) {
       REQUIRE(be->basisInverseRowDense(p, binv.data()) == LpReturn::kOk);
-      REQUIRE(h.getBasisInverseRow(p, raw_binv.data()) == HighsStatus::kOk);
+      REQUIRE(h.getBasisInverseRow(p, raw_binv.data()) == BeersStatus::kOk);
       REQUIRE(binv == raw_binv);
       for (int pass = 0; pass < 2; pass++) {
         const double* pass_binv = pass == 0 ? nullptr : binv.data();
         REQUIRE(be->tableauRowDense(p, row.data(), pass_binv) ==
                 LpReturn::kOk);
         REQUIRE(h.getReducedRow(p, raw_row.data(), nullptr, nullptr,
-                                pass_binv) == HighsStatus::kOk);
+                                pass_binv) == BeersStatus::kOk);
         REQUIRE(row == raw_row);
       }
       // The sparse forms hold the dense values.
@@ -2236,8 +2236,8 @@ TEST_CASE("LpIfaceDenseTableau", "[lp_iface]") {
 
 TEST_CASE("LpIfaceSettingsIterationLimit", "[lp_iface]") {
   BeersTestLp be;
-  const HighsOptions& options = be.highs().getOptions();
-  const HighsInt default_limit = options.simplex_iteration_limit;
+  const BeersOptions& options = be.beers().getOptions();
+  const BeersInt default_limit = options.simplex_iteration_limit;
   LpSettings settings;
   REQUIRE(be.configure(settings) == LpReturn::kOk);  // leave alone
   REQUIRE(options.simplex_iteration_limit == default_limit);
@@ -2246,11 +2246,11 @@ TEST_CASE("LpIfaceSettingsIterationLimit", "[lp_iface]") {
   REQUIRE(options.simplex_iteration_limit == 5);
   settings.iteration_limit = kLpCountInf;
   REQUIRE(be.configure(settings) == LpReturn::kOk);
-  REQUIRE(options.simplex_iteration_limit == kHighsIInf);
+  REQUIRE(options.simplex_iteration_limit == kBeersIInf);
   // A simplex request writes the strategy only when it differs, and
   // restores it either way.
   REQUIRE(be.loadModel(toModel(ifaceAdlittle())) == LpReturn::kOk);
-  const HighsInt strategy = options.simplex_strategy;
+  const BeersInt strategy = options.simplex_strategy;
   REQUIRE(strategy == kSimplexStrategyDual);
   LpSolveRequest request;
   LpSolveResult result;
@@ -2267,23 +2267,23 @@ TEST_CASE("LpIfaceSettingsIterationLimit", "[lp_iface]") {
 
 TEST_CASE("LpIfaceHighsSetup", "[lp_iface]") {
   BeersTestLp be;
-  const HighsOptions& options = be.highs().getOptions();
-  REQUIRE(be.setHighsOptionValue("simplex_update_limit", HighsInt{123}) ==
-          HighsStatus::kOk);
+  const BeersOptions& options = be.beers().getOptions();
+  REQUIRE(be.setBeersOptionValue("simplex_update_limit", BeersInt{123}) ==
+          BeersStatus::kOk);
   REQUIRE(options.simplex_update_limit == 123);
-  REQUIRE(be.setHighsOptionValue(
+  REQUIRE(be.setBeersOptionValue(
               "primal_simplex_bound_perturbation_multiplier", 0.0) ==
-          HighsStatus::kOk);
+          BeersStatus::kOk);
   REQUIRE(options.primal_simplex_bound_perturbation_multiplier == 0.0);
-  REQUIRE(be.setHighsOptionValue("parallel", kHighsOffString) ==
-          HighsStatus::kOk);
-  REQUIRE(options.parallel == kHighsOffString);
-  REQUIRE(be.setHighsOptionValue("parallel", std::string(kHighsOnString)) ==
-          HighsStatus::kOk);
-  REQUIRE(options.parallel == kHighsOnString);
+  REQUIRE(be.setBeersOptionValue("parallel", kBeersOffString) ==
+          BeersStatus::kOk);
+  REQUIRE(options.parallel == kBeersOffString);
+  REQUIRE(be.setBeersOptionValue("parallel", std::string(kBeersOnString)) ==
+          BeersStatus::kOk);
+  REQUIRE(options.parallel == kBeersOnString);
   // infinite_bound is the interface's threshold: refused, unchanged.
-  REQUIRE(be.setHighsOptionValue("infinite_bound", 1e10) ==
-          HighsStatus::kError);
+  REQUIRE(be.setBeersOptionValue("infinite_bound", 1e10) ==
+          BeersStatus::kError);
   REQUIRE(options.infinite_bound == kLpInfiniteBound);
   // The barrier solver kBarrier selects.
   be.setBarrierSolver(kIpxString);
@@ -2293,7 +2293,7 @@ TEST_CASE("LpIfaceHighsSetup", "[lp_iface]") {
   REQUIRE(options.solver == kIpxString);
   // A private profiling target makes the kOptimizeLp entry usable.
   ensureScheduler();
-  HighsProfiling profiling;
+  BeersProfiling profiling;
   BeersTestLp lp;
   lp.setRunEntry(false);
   lp.initializeSingleThreadedProfiling(&profiling);
@@ -2305,17 +2305,17 @@ TEST_CASE("LpIfaceHighsSetup", "[lp_iface]") {
 
 TEST_CASE("LpIfaceSettingsParallel", "[lp_iface]") {
   BeersTestLp be;
-  const HighsOptions& options = be.highs().getOptions();
+  const BeersOptions& options = be.beers().getOptions();
   const std::string initial = options.parallel;
   LpSettings settings;
   REQUIRE(be.configure(settings) == LpReturn::kOk);  // leave alone
   REQUIRE(options.parallel == initial);
   settings.parallel = LpToggle::kOff;
   REQUIRE(be.configure(settings) == LpReturn::kOk);
-  REQUIRE(options.parallel == kHighsOffString);
+  REQUIRE(options.parallel == kBeersOffString);
   settings.parallel = LpToggle::kOn;
   REQUIRE(be.configure(settings) == LpReturn::kOk);
-  REQUIRE(options.parallel == kHighsOnString);
+  REQUIRE(options.parallel == kBeersOnString);
 }
 
 TEST_CASE("LpIfaceEmptyModelStatus", "[lp_iface]") {
@@ -2331,7 +2331,7 @@ TEST_CASE("LpIfaceEmptyModelStatus", "[lp_iface]") {
     REQUIRE(be.loadModel(model) == LpReturn::kOk);
     LpSolveResult result;
     be.solve(LpSolveRequest(), result);
-    REQUIRE(be.highs().getModelStatus() == HighsModelStatus::kModelEmpty);
+    REQUIRE(be.beers().getModelStatus() == BeersModelStatus::kModelEmpty);
     REQUIRE(result.status ==
             (infeasible ? LpStatus::kInfeasible : LpStatus::kOptimal));
   }
@@ -2345,47 +2345,47 @@ TEST_CASE("LpIfaceEmptyModelStatus", "[lp_iface]") {
 // The lambda-cleanup LP's pattern (stage 3): one persistent LP configured
 // once (log off, presolve off, a sticky iteration limit), edited and re-solved warm, with a cumulative work
 // deadline on every solve and a cold retry.  Before stage 3 it was a raw
-// Highs solved through runAuxiliary() (rawSerialRun() here) with a
+// Beers solved through runAuxiliary() (rawSerialRun() here) with a
 // tick-clamp callback installed once; the factory instance with
 // LpThreads::kSerial and work_deadline must match it bitwise.  Run on a thread of a -j 2 scheduler, where a
 // hard-coded threads=1 would be refused.
 TEST_CASE("LpIfaceAuxiliaryPattern", "[lp_iface]") {
   const int kThreads = 2;
-  Highs outer;
+  Beers outer;
   outer.resetGlobalScheduler(true);
   outer.setOptionValue("output_flag", false);
   outer.setOptionValue("threads", kThreads);
-  REQUIRE(outer.passModel(ifaceTinyLp()) == HighsStatus::kOk);
-  REQUIRE(outer.run() == HighsStatus::kOk);
-  REQUIRE(highs::parallel::attached_num_threads() == kThreads);
+  REQUIRE(outer.passModel(ifaceTinyLp()) == BeersStatus::kOk);
+  REQUIRE(outer.run() == BeersStatus::kOk);
+  REQUIRE(beers::parallel::attached_num_threads() == kThreads);
 
-  const HighsLp lp = ifaceAdlittle();
+  const BeersLp lp = ifaceAdlittle();
   double full_ticks = 0;
   {
-    RawHighs h;
-    REQUIRE(h.passModel(lp) == HighsStatus::kOk);
-    REQUIRE(rawSerialRun(h) == HighsStatus::kOk);
+    RawBeers h;
+    REQUIRE(h.passModel(lp) == BeersStatus::kOk);
+    REQUIRE(rawSerialRun(h) == BeersStatus::kOk);
     full_ticks = h.cumulativeSyntheticTick();
   }
   REQUIRE(full_ticks > 0);
 
   // Before: the raw recipe.
-  RawHighs raw;
-  raw.setOptionValue("presolve", kHighsOffString);
-  raw.setOptionValue("simplex_iteration_limit", HighsInt{10000});
+  RawBeers raw;
+  raw.setOptionValue("presolve", kBeersOffString);
+  raw.setOptionValue("simplex_iteration_limit", BeersInt{10000});
   double stop = 1e300;
   {
-    Highs* rp = &raw;
+    Beers* rp = &raw;
     const double* sp = &stop;
     raw.setCallback(
-        [rp, sp](int, const std::string&, const HighsCallbackOutput*,
-                 HighsCallbackInput* data_in, void*) {
+        [rp, sp](int, const std::string&, const BeersCallbackOutput*,
+                 BeersCallbackInput* data_in, void*) {
           data_in->user_interrupt = rp->cumulativeSyntheticTick() > *sp;
         },
         nullptr);
     raw.startCallback(kCallbackSimplexInterrupt);
   }
-  REQUIRE(raw.passModel(lp) == HighsStatus::kOk);
+  REQUIRE(raw.passModel(lp) == BeersStatus::kOk);
 
   // After: the factory instance with neutral settings.
   std::unique_ptr<BeersTestLp> be = makeTestLp(true);
@@ -2410,22 +2410,22 @@ TEST_CASE("LpIfaceAuxiliaryPattern", "[lp_iface]") {
   LpSolveResult result;
   // 1. First solve (cold by construction).
   raw.setOptionValue("time_limit", raw.getRunTime() + 1e3);
-  HighsStatus raw_call = rawSerialRun(raw);
+  BeersStatus raw_call = rawSerialRun(raw);
   LpReturn be_call = be->solve(request(LpStart::kWarm), result);
   requireSameSolve(raw, raw_call, *be, be_call, result);
   REQUIRE(result.status == LpStatus::kOptimal);
   REQUIRE(raw.getOptions().threads == kThreads);
-  REQUIRE(hb->highs().getOptions().threads == kThreads);
-  REQUIRE(hb->highs().getOptions().parallel == kHighsOffString);
+  REQUIRE(hb->beers().getOptions().threads == kThreads);
+  REQUIRE(hb->beers().getOptions().parallel == kBeersOffString);
 
   // 2. Cost and row-bound edits, warm re-solve.
   std::vector<double> cost(lp.col_cost_.begin(), lp.col_cost_.begin() + 10);
   for (double& c : cost) c *= 1.5;
-  REQUIRE(raw.changeColsCost(0, 9, cost.data()) == HighsStatus::kOk);
+  REQUIRE(raw.changeColsCost(0, 9, cost.data()) == BeersStatus::kOk);
   REQUIRE(be->changeColCostsRange(0, 9, cost.data()) == LpReturn::kOk);
   const LpIndex row = 0;
   const double lo = lp.row_lower_[0] - 1, up = lp.row_upper_[0] + 1;
-  REQUIRE(raw.changeRowBounds(row, lo, up) == HighsStatus::kOk);
+  REQUIRE(raw.changeRowBounds(row, lo, up) == BeersStatus::kOk);
   REQUIRE(be->changeRowBounds(1, &row, &lo, &up) == LpReturn::kOk);
   raw_call = rawSerialRun(raw);
   be_call = be->solve(request(LpStart::kWarm), result);
@@ -2435,7 +2435,7 @@ TEST_CASE("LpIfaceAuxiliaryPattern", "[lp_iface]") {
   stop = raw.cumulativeSyntheticTick() + 0.1 * full_ticks;
   raw.clearSolver();
   raw_call = rawSerialRun(raw);
-  REQUIRE(raw.getModelStatus() == HighsModelStatus::kInterrupt);
+  REQUIRE(raw.getModelStatus() == BeersModelStatus::kInterrupt);
   be_call = be->solve(request(LpStart::kCold), result);
   requireSameSolve(raw, raw_call, *be, be_call, result, true);
 
@@ -2448,17 +2448,17 @@ TEST_CASE("LpIfaceAuxiliaryPattern", "[lp_iface]") {
   REQUIRE(result.status == LpStatus::kOptimal);
 
   // 5. The load (design note, stage 3 decision 4).  The cleanup assembles
-  // its closure row-wise and used to pass that HighsLp as is; now it
+  // its closure row-wise and used to pass that BeersLp as is; now it
   // transposes it into the column-wise LpModel, each column listing its
   // rows in increasing order.  That must be exactly the matrix HiGHS
-  // builds from the row-wise HighsLp, and solve the same.
+  // builds from the row-wise BeersLp, and solve the same.
   {
-    HighsLp rowwise = lp;
+    BeersLp rowwise = lp;
     rowwise.ensureRowwise();
     REQUIRE(rowwise.a_matrix_.isRowwise());
-    const HighsInt num_col = rowwise.num_col_, num_row = rowwise.num_row_;
-    const std::vector<HighsInt>& rs = rowwise.a_matrix_.start_;
-    const std::vector<HighsInt>& ri = rowwise.a_matrix_.index_;
+    const BeersInt num_col = rowwise.num_col_, num_row = rowwise.num_row_;
+    const std::vector<BeersInt>& rs = rowwise.a_matrix_.start_;
+    const std::vector<BeersInt>& ri = rowwise.a_matrix_.index_;
     const std::vector<double>& rv = rowwise.a_matrix_.value_;
     // The cleanup's transpose (buildWorkerLp).
     LpModel model;
@@ -2472,37 +2472,37 @@ TEST_CASE("LpIfaceAuxiliaryPattern", "[lp_iface]") {
     const LpIndex num_nz = rs[num_row];
     model.a_start.assign(num_col + 1, 0);
     for (LpIndex k = 0; k < num_nz; ++k) ++model.a_start[ri[k] + 1];
-    for (HighsInt c = 0; c < num_col; ++c)
+    for (BeersInt c = 0; c < num_col; ++c)
       model.a_start[c + 1] += model.a_start[c];
     model.a_index.resize(num_nz);
     model.a_value.resize(num_nz);
     std::vector<LpIndex> fill(model.a_start.begin(), model.a_start.end() - 1);
-    for (HighsInt r = 0; r < num_row; ++r)
+    for (BeersInt r = 0; r < num_row; ++r)
       for (LpIndex k = rs[r]; k < rs[r + 1]; ++k) {
         const LpIndex pos = fill[ri[k]]++;
         model.a_index[pos] = r;
         model.a_value[pos] = rv[k];
       }
 
-    RawHighs raw_rw;
-    raw_rw.setOptionValue("presolve", kHighsOffString);
-    REQUIRE(raw_rw.passModel(rowwise) == HighsStatus::kOk);
+    RawBeers raw_rw;
+    raw_rw.setOptionValue("presolve", kBeersOffString);
+    REQUIRE(raw_rw.passModel(rowwise) == BeersStatus::kOk);
     std::unique_ptr<BeersTestLp> be_rw =
         makeTestLp(true);
     REQUIRE(be_rw->configure(settings) == LpReturn::kOk);
     REQUIRE(be_rw->loadModel(std::move(model)) == LpReturn::kOk);
 
-    const HighsSparseMatrix& held = raw_rw.getLp().a_matrix_;
+    const BeersSparseMatrix& held = raw_rw.getLp().a_matrix_;
     REQUIRE(held.isColwise());
-    const HighsSparseMatrix& mine = be_rw->highs().getLp().a_matrix_;
+    const BeersSparseMatrix& mine = be_rw->beers().getLp().a_matrix_;
     REQUIRE(mine.isColwise());
     REQUIRE(mine.start_ == held.start_);
-    REQUIRE(std::vector<HighsInt>(mine.index_.begin(),
+    REQUIRE(std::vector<BeersInt>(mine.index_.begin(),
                                   mine.index_.begin() + num_nz) == held.index_);
     REQUIRE(std::vector<double>(mine.value_.begin(),
                                 mine.value_.begin() + num_nz) == held.value_);
 
-    const HighsStatus raw_rw_call = rawSerialRun(raw_rw);
+    const BeersStatus raw_rw_call = rawSerialRun(raw_rw);
     LpSolveRequest plain;
     const LpReturn be_rw_call = be_rw->solve(plain, result);
     requireSameSolve(raw_rw, raw_rw_call, *be_rw, be_rw_call, result);
@@ -2512,19 +2512,19 @@ TEST_CASE("LpIfaceAuxiliaryPattern", "[lp_iface]") {
   outer.resetGlobalScheduler(true);
 }
 
-// The two loads of an object LP: a HighsLp as is (loadLp) and the neutral
-// model of it (fromHighsLp + loadModel).  Both hold the same model and
+// The two loads of an object LP: a BeersLp as is (loadLp) and the neutral
+// model of it (fromBeersLp + loadModel).  Both hold the same model and
 // solve the same; a non-continuous integrality is refused by both, the LP
 // untouched.
 TEST_CASE("LpIfaceLoadHighsLpInto", "[lp_iface]") {
-  const HighsLp lp = ifaceAvgasLp();
+  const BeersLp lp = ifaceAvgasLp();
   std::unique_ptr<BeersTestLp> native = makeTestLp(true);
   BeersTestLp foreign;
   REQUIRE(native->loadLp(lp) == LpReturn::kOk);
   REQUIRE(foreign.loadModel(toModel(lp)) == LpReturn::kOk);
   LpModel a, b;
-  REQUIRE(BeersObjectLp::fromHighsLp(native->highs().getLp(), a) == LpReturn::kOk);
-  REQUIRE(BeersObjectLp::fromHighsLp(foreign.highs().getLp(), b) == LpReturn::kOk);
+  REQUIRE(BeersObjectLp::fromBeersLp(native->beers().getLp(), a) == LpReturn::kOk);
+  REQUIRE(BeersObjectLp::fromBeersLp(foreign.beers().getLp(), b) == LpReturn::kOk);
   REQUIRE(a.num_col == b.num_col);
   REQUIRE(a.num_row == b.num_row);
   REQUIRE(a.col_cost == b.col_cost);
@@ -2543,8 +2543,8 @@ TEST_CASE("LpIfaceLoadHighsLpInto", "[lp_iface]") {
   REQUIRE(ra.objective == rb.objective);
   REQUIRE(native->colValues() == foreign.colValues());
 
-  HighsLp integer = ifaceTinyLp();
-  integer.integrality_ = {HighsVarType::kInteger, HighsVarType::kContinuous};
+  BeersLp integer = ifaceTinyLp();
+  integer.integrality_ = {BeersVarType::kInteger, BeersVarType::kContinuous};
   REQUIRE(native->loadLp(integer) ==
           LpReturn::kError);
   REQUIRE(foreign.loadLp(std::move(integer)) ==
@@ -2552,16 +2552,16 @@ TEST_CASE("LpIfaceLoadHighsLpInto", "[lp_iface]") {
   REQUIRE(native->numCols() == a.num_col);
   REQUIRE(foreign.numCols() == b.num_col);
 
-  // The HiGHS path is loadHighsLp: annotation channels are forwarded (the
+  // The HiGHS path is loadBeersLp: annotation channels are forwarded (the
   // copy keeps the caller's model, the rvalue overload moves it).
-  HighsLp annotated = lp;
+  BeersLp annotated = lp;
   annotated.bilevel_.pairs.emplace_back(0, 1);
   std::unique_ptr<BeersTestLp> copied =
       makeTestLp(true);
   REQUIRE(copied->loadLp(annotated) ==
           LpReturn::kOk);
   REQUIRE(annotated.col_cost_.size() == (size_t)lp.num_col_);
-  const HighsLp& held = copied->highs().getLp();
+  const BeersLp& held = copied->beers().getLp();
   REQUIRE(held.bilevel_.pairs.size() == 1);
   REQUIRE(held.bilevel_.pairs[0].first == 0);
   REQUIRE(held.bilevel_.pairs[0].second == 1);
@@ -2571,7 +2571,7 @@ TEST_CASE("LpIfaceLoadHighsLpInto", "[lp_iface]") {
           LpReturn::kOk);
   REQUIRE(annotated.col_cost_.empty());
   REQUIRE(annotated.bilevel_.pairs.empty());
-  const HighsLp& held2 = moved_in->highs().getLp();
+  const BeersLp& held2 = moved_in->beers().getLp();
   REQUIRE(held2.bilevel_.pairs.size() == 1);
   REQUIRE(held2.col_cost_ == lp.col_cost_);
 }
@@ -2581,38 +2581,38 @@ TEST_CASE("LpIfaceLoadHighsLpInto", "[lp_iface]") {
 // feasibility tolerance, dual simplex, presolve left to the LP and the
 // serial thread policy as settings; every solve with the remaining wall time
 // and, when capped, a work limit relative to its own start.  Before: a raw
-// Highs with the same options but no thread policy, and a tick-clamp
+// Beers with the same options but no thread policy, and a tick-clamp
 // callback started only for a capped solve.  On the optimizeLp entry the
 // thread policy's two option writes change nothing (the simplex reads
 // neither), so the two must agree bitwise: cold, then warm after bound
 // edits under a binding cap, then warm again uncapped.
 TEST_CASE("LpIfaceRepairPattern", "[lp_iface]") {
-  const HighsLp lp = ifaceAdlittle();
+  const BeersLp lp = ifaceAdlittle();
   const double primal_tol = 1e-6;
 
-  RawHighs raw(BeersTestEntry::kOptimizeLp);
+  RawBeers raw(BeersTestEntry::kOptimizeLp);
   raw.setOptionValue("primal_feasibility_tolerance", primal_tol);
   raw.setOptionValue("solver", kSimplexString);
-  double stop = kHighsInf;
+  double stop = kBeersInf;
   {
-    Highs* rp = &raw;
+    Beers* rp = &raw;
     const double* sp = &stop;
     raw.setCallback(
-        [rp, sp](int, const std::string&, const HighsCallbackOutput*,
-                 HighsCallbackInput* data_in, void*) {
+        [rp, sp](int, const std::string&, const BeersCallbackOutput*,
+                 BeersCallbackInput* data_in, void*) {
           data_in->user_interrupt = rp->cumulativeSyntheticTick() > *sp;
         },
         nullptr);
   }
-  REQUIRE(raw.passModel(lp) == HighsStatus::kOk);
+  REQUIRE(raw.passModel(lp) == BeersStatus::kOk);
   // One raw solve as the site wrote it: time limit on the instance's clock,
   // the callback started only under a finite cap.
   auto raw_solve = [&](double cap) {
     raw.setOptionValue("time_limit", raw.getRunTime() + 1e3);
     stop = raw.cumulativeSyntheticTick() + cap;
-    if (cap < kHighsInf) raw.startCallback(kCallbackSimplexInterrupt);
-    const HighsStatus call = raw.optimizeLp();
-    if (cap < kHighsInf) raw.stopCallback(kCallbackSimplexInterrupt);
+    if (cap < kBeersInf) raw.startCallback(kCallbackSimplexInterrupt);
+    const BeersStatus call = raw.optimizeLp();
+    if (cap < kBeersInf) raw.stopCallback(kCallbackSimplexInterrupt);
     return call;
   };
 
@@ -2634,12 +2634,12 @@ TEST_CASE("LpIfaceRepairPattern", "[lp_iface]") {
   LpSolveResult result;
 
   // 1. Cold, presolved, uncapped.
-  HighsStatus raw_call = raw_solve(kHighsInf);
+  BeersStatus raw_call = raw_solve(kBeersInf);
   LpReturn be_call = be.solve(request(kLpInf), result);
   requireSameSolve(raw, raw_call, be, be_call, result);
   REQUIRE(result.status == LpStatus::kOptimal);
-  REQUIRE(backend.highs().getOptions().parallel == kHighsOffString);
-  REQUIRE(raw.getOptions().parallel == kHighsChooseString);
+  REQUIRE(backend.beers().getOptions().parallel == kBeersOffString);
+  REQUIRE(raw.getOptions().parallel == kBeersChooseString);
   const double cold_ticks = result.work;
   REQUIRE(cold_ticks > 0);
 
@@ -2648,13 +2648,13 @@ TEST_CASE("LpIfaceRepairPattern", "[lp_iface]") {
   // basis is primal infeasible.  Warm, under a cap that binds.
   std::vector<double> col_lower = lp.col_lower_, col_upper = lp.col_upper_;
   const std::vector<double> x = raw.getSolution().col_value;
-  for (HighsInt j = 0; j < lp.num_col_; j++)
+  for (BeersInt j = 0; j < lp.num_col_; j++)
     if (x[j] > 0) col_upper[j] = std::max(col_lower[j], 0.5 * x[j]);
-  const HighsInt n = lp.num_col_, m = lp.num_row_;
+  const BeersInt n = lp.num_col_, m = lp.num_row_;
   REQUIRE(raw.changeColsBounds(0, n - 1, col_lower.data(), col_upper.data()) ==
-          HighsStatus::kOk);
+          BeersStatus::kOk);
   REQUIRE(raw.changeRowsBounds(0, m - 1, lp.row_lower_.data(),
-                               lp.row_upper_.data()) == HighsStatus::kOk);
+                               lp.row_upper_.data()) == BeersStatus::kOk);
   REQUIRE(be.changeColBoundsRange(0, n - 1, col_lower.data(),
                                   col_upper.data()) == LpReturn::kOk);
   REQUIRE(be.changeRowBoundsRange(0, m - 1, lp.row_lower_.data(),
@@ -2662,12 +2662,12 @@ TEST_CASE("LpIfaceRepairPattern", "[lp_iface]") {
   REQUIRE(be.basisValid());
   const double cap = 1e-3 * cold_ticks;
   raw_call = raw_solve(cap);
-  REQUIRE(raw.getModelStatus() == HighsModelStatus::kInterrupt);
+  REQUIRE(raw.getModelStatus() == BeersModelStatus::kInterrupt);
   be_call = be.solve(request(cap), result);
   requireSameSolve(raw, raw_call, be, be_call, result, true);
 
   // 3. Warm again, uncapped.
-  raw_call = raw_solve(kHighsInf);
+  raw_call = raw_solve(kBeersInf);
   be_call = be.solve(request(kLpInf), result);
   requireSameSolve(raw, raw_call, be, be_call, result);
   REQUIRE(result.status != LpStatus::kWorkLimit);
@@ -2677,34 +2677,34 @@ TEST_CASE("LpIfaceRepairPattern", "[lp_iface]") {
 // instance with presolve on and the serial thread policy, a loaded base
 // model, zero-cost free columns appended without nonzeros, rows appended one
 // at a time over old and new columns, one cold solve, row duals read.
-// Before: a raw default Highs with presolve on, addCols with null index
+// Before: a raw default Beers with presolve on, addCols with null index
 // arrays, addRow per row and runAuxiliary.  Bitwise equal.
 TEST_CASE("LpIfaceExtendedFormulationPattern", "[lp_iface]") {
-  const HighsLp lp = ifaceAvgasLp();
-  const HighsInt n0 = lp.num_col_;
-  const HighsInt nz = 3;
+  const BeersLp lp = ifaceAvgasLp();
+  const BeersInt n0 = lp.num_col_;
+  const BeersInt nz = 3;
   // z_k <= x_k (k < nz) and sum_k z_k >= 1
   struct Row {
     double lo, up;
-    std::vector<HighsInt> index;
+    std::vector<BeersInt> index;
     std::vector<double> value;
   };
   std::vector<Row> rows;
-  for (HighsInt k = 0; k < nz; k++)
-    rows.push_back(Row{-kHighsInf, 0.0, {k, n0 + k}, {-1.0, 1.0}});
-  rows.push_back(Row{1.0, kHighsInf, {n0, n0 + 1, n0 + 2}, {1.0, 1.0, 1.0}});
+  for (BeersInt k = 0; k < nz; k++)
+    rows.push_back(Row{-kBeersInf, 0.0, {k, n0 + k}, {-1.0, 1.0}});
+  rows.push_back(Row{1.0, kBeersInf, {n0, n0 + 1, n0 + 2}, {1.0, 1.0, 1.0}});
   const std::vector<double> zeros(nz, 0.0);
-  const std::vector<double> lbs(nz, -kHighsInf), ubs(nz, kHighsInf);
+  const std::vector<double> lbs(nz, -kBeersInf), ubs(nz, kBeersInf);
 
-  RawHighs raw;
-  raw.setOptionValue("presolve", kHighsOnString);
-  REQUIRE(raw.passModel(lp) == HighsStatus::kOk);
+  RawBeers raw;
+  raw.setOptionValue("presolve", kBeersOnString);
+  REQUIRE(raw.passModel(lp) == BeersStatus::kOk);
   REQUIRE(raw.addCols(nz, zeros.data(), lbs.data(), ubs.data(), 0, nullptr,
-                      nullptr, nullptr) == HighsStatus::kOk);
+                      nullptr, nullptr) == BeersStatus::kOk);
   for (const Row& r : rows)
-    REQUIRE(raw.addRow(r.lo, r.up, (HighsInt)r.index.size(), r.index.data(),
-                       r.value.data()) == HighsStatus::kOk);
-  const HighsStatus raw_call = rawSerialRun(raw);
+    REQUIRE(raw.addRow(r.lo, r.up, (BeersInt)r.index.size(), r.index.data(),
+                       r.value.data()) == BeersStatus::kOk);
+  const BeersStatus raw_call = rawSerialRun(raw);
 
   std::unique_ptr<BeersTestLp> be = makeTestLp(true);
   LpSettings settings;
@@ -2721,7 +2721,7 @@ TEST_CASE("LpIfaceExtendedFormulationPattern", "[lp_iface]") {
     REQUIRE(be->addRows(1, &r.lo, &r.up, (LpIndex)r.index.size(), &row_start,
                         r.index.data(), r.value.data()) == LpReturn::kOk);
   REQUIRE(be->numCols() == n0 + nz);
-  REQUIRE(be->numRows() == lp.num_row_ + (HighsInt)rows.size());
+  REQUIRE(be->numRows() == lp.num_row_ + (BeersInt)rows.size());
   LpSolveResult result;
   const LpReturn be_call = be->solve(LpSolveRequest(), result);
   requireSameSolve(raw, raw_call, *be, be_call, result);
@@ -2733,7 +2733,7 @@ TEST_CASE("LpIfaceExtendedFormulationPattern", "[lp_iface]") {
 // LP (beers/core/dual_vertex_search.cpp).  The walk reads the basis
 // statuses and the basic header, takes tableau columns for its own ratio
 // test, installs the pivoted basis it builds (an alien basis: a fresh
-// HighsBasis before) and re-solves.  The interface sequence must be bitwise
+// BeersBasis before) and re-solves.  The interface sequence must be bitwise
 // the raw one: same solves, same header, same tableau columns in the same
 // order (the ratio test breaks near-ties in that order), same pivots.
 TEST_CASE("LpIfaceDualVertexPattern", "[lp_iface]") {
@@ -2744,14 +2744,14 @@ TEST_CASE("LpIfaceDualVertexPattern", "[lp_iface]") {
   bool builtin_order = true;
   for (const char* name : {"adlittle", "25fv47"}) {
     INFO("fixture " << name);
-    const HighsLp lp = ifaceMpsLp(name);
-    const HighsInt num_col = lp.num_col_, num_row = lp.num_row_;
+    const BeersLp lp = ifaceMpsLp(name);
+    const BeersInt num_col = lp.num_col_, num_row = lp.num_row_;
 
     // Before: hgs_aux_lp's preamble plus the walk's scale strategy.
-    RawHighs raw;
-    raw.setOptionValue("presolve", kHighsOffString);
-    raw.setOptionValue("simplex_scale_strategy", HighsInt{0});
-    REQUIRE(raw.passModel(lp) == HighsStatus::kOk);
+    RawBeers raw;
+    raw.setOptionValue("presolve", kBeersOffString);
+    raw.setOptionValue("simplex_scale_strategy", BeersInt{0});
+    REQUIRE(raw.passModel(lp) == BeersStatus::kOk);
 
     // After: the factory instance.
     std::unique_ptr<BeersTestLp> be = makeTestLp(true);
@@ -2762,72 +2762,72 @@ TEST_CASE("LpIfaceDualVertexPattern", "[lp_iface]") {
     REQUIRE(be->configure(settings) == LpReturn::kOk);
     BeersTestLp* hb = be.get();
     REQUIRE(hb != nullptr);
-    REQUIRE(hb->setHighsOptionValue("simplex_scale_strategy", HighsInt{0}) ==
-            HighsStatus::kOk);
+    REQUIRE(hb->setBeersOptionValue("simplex_scale_strategy", BeersInt{0}) ==
+            BeersStatus::kOk);
     REQUIRE(be->loadLp(lp) == LpReturn::kOk);
     builtin_order = raw.getOptions().bilevel_simplex_solver == "highs";
 
     // The start: costs replaced through the set form, then solved.
     std::vector<double> cost(lp.col_cost_);
-    std::vector<HighsInt> idx(num_col);
-    for (HighsInt j = 0; j < num_col; j++) {
+    std::vector<BeersInt> idx(num_col);
+    for (BeersInt j = 0; j < num_col; j++) {
       idx[j] = j;
       cost[j] = std::fabs(cost[j]) + 0.25 * (j % 3);
     }
     REQUIRE(raw.changeColsCost(num_col, idx.data(), cost.data()) ==
-            HighsStatus::kOk);
+            BeersStatus::kOk);
     REQUIRE(be->changeColCosts(num_col, idx.data(), cost.data()) ==
             LpReturn::kOk);
     LpSolveResult result;
-    HighsStatus raw_call = rawSerialRun(raw);
+    BeersStatus raw_call = rawSerialRun(raw);
     LpReturn be_call = be->solve(LpSolveRequest(), result);
     requireSameSolve(raw, raw_call, *be, be_call, result);
     REQUIRE(result.status == LpStatus::kOptimal);
 
     std::vector<double> w_raw(num_row), w_raw_again(num_row);
-    std::vector<HighsInt> w_raw_index(num_row);
+    std::vector<BeersInt> w_raw_index(num_row);
     LpSparseVector w;
     int pivots = 0;
     for (int move = 0; move < 6; move++) {
       // State, as read_dual_state reads it.
-      const HighsBasis raw_basis = raw.getBasis();
+      const BeersBasis raw_basis = raw.getBasis();
       REQUIRE(raw_basis.valid);
       REQUIRE(be->basisValid());
-      std::vector<HighsInt> raw_basic(num_row);
-      REQUIRE(raw.getBasicVariables(raw_basic.data()) == HighsStatus::kOk);
+      std::vector<BeersInt> raw_basic(num_row);
+      REQUIRE(raw.getBasicVariables(raw_basic.data()) == BeersStatus::kOk);
       const LpIndex* header = be->basicHeader();
       REQUIRE(header != nullptr);
-      std::vector<HighsInt> basic(num_row);
-      for (HighsInt p = 0; p < num_row; p++) {
+      std::vector<BeersInt> basic(num_row);
+      for (BeersInt p = 0; p < num_row; p++) {
         basic[p] = header[p] < num_col ? header[p]
                                        : -(1 + header[p] - num_col);
         REQUIRE(basic[p] == raw_basic[p]);
       }
       std::vector<LpBasisStatus> cstat(num_col);
       std::vector<LpBasisStatus> rstat(num_row);
-      for (HighsInt j = 0; j < num_col; j++) {
+      for (BeersInt j = 0; j < num_col; j++) {
         cstat[j] = be->colBasisStatus(j);
         REQUIRE(static_cast<int>(cstat[j]) ==
                 static_cast<int>(raw_basis.col_status[j]));
       }
-      for (HighsInt i = 0; i < num_row; i++)
+      for (BeersInt i = 0; i < num_row; i++)
         rstat[i] = be->rowBasisStatus(i);
       const std::vector<double>& lam = be->colValues();
       REQUIRE(lam == raw.getSolution().col_value);
 
       // Every nonbasic column's tableau column, raw (indexed) and through
       // the interface; the first one with a finite ratio is the move.
-      HighsInt enter = -1, leave_pos = -1;
+      BeersInt enter = -1, leave_pos = -1;
       bool leave_up = false;
-      for (HighsInt j = 0; j < num_col; j++) {
+      for (BeersInt j = 0; j < num_col; j++) {
         if (cstat[j] == LpBasisStatus::kBasic) continue;
-        HighsInt nnz = -1;
+        BeersInt nnz = -1;
         REQUIRE(raw.getReducedColumn(j, w_raw.data(), &nnz,
-                                     w_raw_index.data()) == HighsStatus::kOk);
+                                     w_raw_index.data()) == BeersStatus::kOk);
         REQUIRE(be->tableauColumn(j, w) == LpReturn::kOk);
         REQUIRE(w.count == nnz);
         bool sorted = true;
-        for (HighsInt k = 0; k < nnz; k++) {
+        for (BeersInt k = 0; k < nnz; k++) {
           REQUIRE(w.index[k] == w_raw_index[k]);
           if (k > 0 && w_raw_index[k] < w_raw_index[k - 1]) sorted = false;
         }
@@ -2836,14 +2836,14 @@ TEST_CASE("LpIfaceDualVertexPattern", "[lp_iface]") {
         if (enter >= 0) continue;
         // The walk's ratio test (towards the column's other bound).
         const double dir = cstat[j] == LpBasisStatus::kUpper ? -1.0 : 1.0;
-        double tbest = kHighsInf, lw = 0.0;
-        HighsInt lpos = -1;
+        double tbest = kBeersInf, lw = 0.0;
+        BeersInt lpos = -1;
         bool lup = false;
-        for (HighsInt k = 0; k < nnz; k++) {
-          const HighsInt i = w_raw_index[k];
+        for (BeersInt k = 0; k < nnz; k++) {
+          const BeersInt i = w_raw_index[k];
           const double wi = dir * w_raw[i];
           if (std::fabs(wi) < 1e-9) continue;
-          const HighsInt v = basic[i];
+          const BeersInt v = basic[i];
           if (v < 0) continue;
           double ratio;
           bool to_up = false;
@@ -2872,9 +2872,9 @@ TEST_CASE("LpIfaceDualVertexPattern", "[lp_iface]") {
       }
       if (enter < 0) break;
 
-      // The pivoted basis: a fresh (alien) HighsBasis before, an inexact
+      // The pivoted basis: a fresh (alien) BeersBasis before, an inexact
       // LpBasis now.
-      HighsBasis b;
+      BeersBasis b;
       b.valid = true;
       b.col_status = raw_basis.col_status;
       b.row_status = raw_basis.row_status;
@@ -2883,13 +2883,13 @@ TEST_CASE("LpIfaceDualVertexPattern", "[lp_iface]") {
       lb.exact = false;
       lb.col_status = cstat;
       lb.row_status = rstat;
-      b.col_status[enter] = HighsBasisStatus::kBasic;
+      b.col_status[enter] = BeersBasisStatus::kBasic;
       lb.col_status[enter] = LpBasisStatus::kBasic;
-      const HighsInt v = basic[leave_pos];
+      const BeersInt v = basic[leave_pos];
       b.col_status[v] =
-          leave_up ? HighsBasisStatus::kUpper : HighsBasisStatus::kLower;
+          leave_up ? BeersBasisStatus::kUpper : BeersBasisStatus::kLower;
       lb.col_status[v] = leave_up ? LpBasisStatus::kUpper : LpBasisStatus::kLower;
-      const HighsStatus raw_set = raw.setBasis(b);
+      const BeersStatus raw_set = raw.setBasis(b);
       REQUIRE(be->setBasis(lb) == R(raw_set));
       raw_call = rawSerialRun(raw);
       be_call = be->solve(LpSolveRequest(), result);
@@ -2905,7 +2905,7 @@ TEST_CASE("LpIfaceDualVertexPattern", "[lp_iface]") {
 }
 
 // Stage 4b review: the primal start (kLpCapabilityPrimalStart), greedy's
-// opt-in follower warm start.  On HiGHS it is exactly Highs::setSolution
+// opt-in follower warm start.  On HiGHS it is exactly Beers::setSolution
 // with the column values: a cold solve from the point is bitwise the raw
 // recipe, for a point off the optimum and at it, with presolve off (the
 // warm start's case) and on.  A wrong size or null pointer is refused with
@@ -2914,14 +2914,14 @@ TEST_CASE("LpIfacePrimalStart", "[lp_iface]") {
   ensureScheduler();
   for (const char* name : {"adlittle", "avgas"}) {
     INFO("fixture " << name);
-    const HighsLp lp =
+    const BeersLp lp =
         std::string(name) == "avgas" ? ifaceAvgasLp() : ifaceMpsLp(name);
     // The optimum, for a start at it and a perturbed one.
     std::vector<double> opt;
     {
-      RawHighs h;
-      REQUIRE(h.passModel(lp) == HighsStatus::kOk);
-      REQUIRE(h.run() == HighsStatus::kOk);
+      RawBeers h;
+      REQUIRE(h.passModel(lp) == BeersStatus::kOk);
+      REQUIRE(h.run() == BeersStatus::kOk);
       opt = h.getSolution().col_value;
     }
     for (int variant = 0; variant < 4; variant++) {
@@ -2932,13 +2932,13 @@ TEST_CASE("LpIfacePrimalStart", "[lp_iface]") {
       if (!at_opt)
         for (size_t j = 0; j < point.size(); j++)
           point[j] = 0.5 * point[j] + 0.25 * (j % 3);
-      RawHighs raw;
-      if (!presolve) raw.setOptionValue("presolve", kHighsOffString);
-      REQUIRE(raw.passModel(lp) == HighsStatus::kOk);
-      HighsSolution start;
+      RawBeers raw;
+      if (!presolve) raw.setOptionValue("presolve", kBeersOffString);
+      REQUIRE(raw.passModel(lp) == BeersStatus::kOk);
+      BeersSolution start;
       start.col_value = point;
-      const HighsStatus raw_set = raw.setSolution(start);
-      const HighsStatus raw_call = raw.run();
+      const BeersStatus raw_set = raw.setSolution(start);
+      const BeersStatus raw_call = raw.run();
 
       BeersTestLp be;
       LpSettings settings;
@@ -3023,15 +3023,15 @@ std::unique_ptr<BeersTestLp> conformanceSolver(BeersLpSource) {
 //   r3: x + y + z + w     (free, basic)
 //   r4: -10 <= x - y <= 10 (basic)
 // Unique primal (x, y, z, w) = (3, 1, 2, 0) and unique duals.
-HighsLp ifaceRangedLp() {
-  HighsLp lp;
+BeersLp ifaceRangedLp() {
+  BeersLp lp;
   lp.num_col_ = 4;
   lp.num_row_ = 5;
   lp.col_cost_ = {-2.0, -1.0, 1.0, 2.0};
   lp.col_lower_ = {0.0, 0.0, 0.0, 0.0};
   lp.col_upper_ = {3.0, 3.0, 3.0, 3.0};
-  lp.row_lower_ = {1.0, 2.0, -1.0, -kHighsInf, -10.0};
-  lp.row_upper_ = {4.0, 6.0, kHighsInf, kHighsInf, 10.0};
+  lp.row_lower_ = {1.0, 2.0, -1.0, -kBeersInf, -10.0};
+  lp.row_upper_ = {4.0, 6.0, kBeersInf, kBeersInf, 10.0};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   // x: r0 r2 r3 r4; y: r0 r3 r4; z: r1 r2 r3; w: r1 r3
   lp.a_matrix_.start_ = {0, 4, 7, 10, 12};
@@ -3042,8 +3042,8 @@ HighsLp ifaceRangedLp() {
 }
 
 // The same LP as a maximisation (costs negated): optimum 5.
-HighsLp ifaceRangedMaxLp() {
-  HighsLp lp = ifaceRangedLp();
+BeersLp ifaceRangedMaxLp() {
+  BeersLp lp = ifaceRangedLp();
   lp.sense_ = ObjSense::kMaximize;
   for (double& c : lp.col_cost_) c = -c;
   return lp;
@@ -3051,7 +3051,7 @@ HighsLp ifaceRangedMaxLp() {
 
 struct ConformanceFixture {
   std::string name;
-  HighsLp lp;
+  BeersLp lp;
   LpStatus status;
 };
 
@@ -3069,13 +3069,13 @@ std::vector<ConformanceFixture> conformanceFixtures() {
   return f;
 }
 
-// Reference optimum: a raw Highs run.
-double referenceObjective(const HighsLp& lp) {
-  Highs h;
+// Reference optimum: a raw Beers run.
+double referenceObjective(const BeersLp& lp) {
+  Beers h;
   h.setOptionValue("output_flag", false);
-  REQUIRE(h.passModel(lp) == HighsStatus::kOk);
-  REQUIRE(h.run() == HighsStatus::kOk);
-  REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+  REQUIRE(h.passModel(lp) == BeersStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
+  REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
   return h.getInfo().objective_function_value;
 }
 
@@ -3090,7 +3090,7 @@ bool closeRel(double a, double b, double tol) {
 // match the basis statuses in the model's sense.
 void requireOptimalSolution(const BeersTestLp& be, double tol) {
   LpModel model;
-  REQUIRE(BeersObjectLp::fromHighsLp(be.highs().getLp(), model) == LpReturn::kOk);
+  REQUIRE(BeersObjectLp::fromBeersLp(be.beers().getLp(), model) == LpReturn::kOk);
   const LpIndex n = model.num_col, m = model.num_row;
   REQUIRE(be.primalValuesValid());
   REQUIRE(be.dualValuesValid());
@@ -3212,13 +3212,13 @@ TEST_CASE("LpIfaceConformanceSolve", "[lp_iface]") {
 // The ranged fixture has unique primal and dual solutions: every LP
 // reports the same values, in both senses.
 TEST_CASE("LpIfaceConformanceDualSigns", "[lp_iface]") {
-  const HighsLp fixtures[] = {ifaceRangedLp(), ifaceRangedMaxLp()};
-  for (const HighsLp& lp : fixtures) {
-    Highs h;
+  const BeersLp fixtures[] = {ifaceRangedLp(), ifaceRangedMaxLp()};
+  for (const BeersLp& lp : fixtures) {
+    Beers h;
     h.setOptionValue("output_flag", false);
-    REQUIRE(h.passModel(lp) == HighsStatus::kOk);
-    REQUIRE(h.run() == HighsStatus::kOk);
-    const HighsSolution& ref = h.getSolution();
+    REQUIRE(h.passModel(lp) == BeersStatus::kOk);
+    REQUIRE(h.run() == BeersStatus::kOk);
+    const BeersSolution& ref = h.getSolution();
     for (BeersLpSource kind : conformanceBackends()) {
       INFO("backend " << beersLpSourceName(kind) << " sense " << int(lp.sense_));
       std::unique_ptr<BeersTestLp> be = conformanceSolver(kind);
@@ -3275,11 +3275,11 @@ void requireSameStatuses(const LpModel& model, const LpBasis& a,
 // every other LP (the basis-status mapping round-trips through each
 // LP's native form).
 TEST_CASE("LpIfaceConformanceBasisRoundTrip", "[lp_iface]") {
-  const HighsLp fixtures[] = {ifaceRangedLp(), ifaceRowKindsLp(),
+  const BeersLp fixtures[] = {ifaceRangedLp(), ifaceRowKindsLp(),
                               ifaceAvgasLp(), ifaceAdlittle(),
                               ifaceMpsLp("25fv47")};
   const std::vector<BeersLpSource> kinds = conformanceBackends();
-  for (const HighsLp& lp : fixtures) {
+  for (const BeersLp& lp : fixtures) {
     const LpModel model = toModel(lp);
     for (BeersLpSource kind : kinds) {
       INFO("backend " << beersLpSourceName(kind) << " rows " << lp.num_row_);
@@ -3421,7 +3421,7 @@ struct EditScript {
 // sense, offset; A as a set of entries per column).
 void requireHoldsModel(const BeersTestLp& be, const LpModel& model) {
   LpModel held;
-  REQUIRE(BeersObjectLp::fromHighsLp(be.highs().getLp(), held) == LpReturn::kOk);
+  REQUIRE(BeersObjectLp::fromBeersLp(be.beers().getLp(), held) == LpReturn::kOk);
   REQUIRE(held.num_col == model.num_col);
   REQUIRE(held.num_row == model.num_row);
   REQUIRE(held.sense == model.sense);
@@ -3750,27 +3750,27 @@ TEST_CASE("LpIfaceConformanceFarkas", "[lp_iface]") {
   // infeasible, re-solved warm by dual simplex without presolve.
   struct Case {
     std::string name;
-    HighsLp lp;
+    BeersLp lp;
     LpIndex row;
     double lower, upper;
   };
   std::vector<Case> cases;
   {
     // x + y >= 3 against x + y <= 10 -> <= 1 ('G' / 'L').
-    HighsLp lp = ifaceInfeasibleLp();
+    BeersLp lp = ifaceInfeasibleLp();
     lp.row_upper_[1] = 10.0;
-    cases.push_back({"G-L", lp, 1, -kHighsInf, 1.0});
+    cases.push_back({"G-L", lp, 1, -kBeersInf, 1.0});
   }
   {
     // A ranged row's upper end against a '>=' row.
-    HighsLp lp = ifaceInfeasibleLp();
+    BeersLp lp = ifaceInfeasibleLp();
     lp.row_lower_ = {0.0, 0.0};
-    lp.row_upper_ = {2.0, kHighsInf};  // r0: 0 <= x + y <= 2 (ranged)
-    cases.push_back({"R-G", lp, 1, 6.0, kHighsInf});
+    lp.row_upper_ = {2.0, kBeersInf};  // r0: 0 <= x + y <= 2 (ranged)
+    cases.push_back({"R-G", lp, 1, 6.0, kBeersInf});
   }
   {
     // A ranged row's lower end against an equality.
-    HighsLp lp = ifaceInfeasibleLp();
+    BeersLp lp = ifaceInfeasibleLp();
     lp.row_lower_ = {5.0, 0.0};
     lp.row_upper_ = {9.0, 7.0};  // r0: 5 <= x + y <= 9, r1 ranged
     cases.push_back({"R-E", lp, 1, 2.0, 2.0});
@@ -3800,7 +3800,7 @@ TEST_CASE("LpIfaceConformanceFarkas", "[lp_iface]") {
       REQUIRE(be->getFarkasRay(has_ray, w) == LpReturn::kOk);
       REQUIRE(has_ray);
       LpModel model;
-      REQUIRE(BeersObjectLp::fromHighsLp(be->highs().getLp(), model) == LpReturn::kOk);
+      REQUIRE(BeersObjectLp::fromBeersLp(be->beers().getLp(), model) == LpReturn::kOk);
       requireFarkasProof(model, w);
     }
     // Cold with presolve: a ray may be absent, never a wrong one.
@@ -3817,7 +3817,7 @@ TEST_CASE("LpIfaceConformanceFarkas", "[lp_iface]") {
     REQUIRE(w.dim == be->numRows());
     if (has_ray) {
       LpModel model;
-      REQUIRE(BeersObjectLp::fromHighsLp(be->highs().getLp(), model) == LpReturn::kOk);
+      REQUIRE(BeersObjectLp::fromBeersLp(be->beers().getLp(), model) == LpReturn::kOk);
       requireFarkasProof(model, w);
     } else {
       REQUIRE(w.count == 0);
@@ -3857,7 +3857,7 @@ bool requireFactorizationCurrent(BeersTestLp& be) {
       REQUIRE(be.rowBasisStatus(head[p] - n) == LpBasisStatus::kBasic);
   }
   LpModel model;
-  REQUIRE(BeersObjectLp::fromHighsLp(be.highs().getLp(), model) == LpReturn::kOk);
+  REQUIRE(BeersObjectLp::fromBeersLp(be.beers().getLp(), model) == LpReturn::kOk);
   LpSparseVector binv;
   for (LpIndex p = 0; p < m; p++) {
     REQUIRE(be.basisInverseRow(p, binv) == LpReturn::kOk);
@@ -3880,7 +3880,7 @@ bool requireFactorizationCurrent(BeersTestLp& be) {
 TEST_CASE("LpIfaceConformanceTableau", "[lp_iface]") {
   struct Fixture {
     std::string name;
-    HighsLp lp;
+    BeersLp lp;
   };
   const Fixture fixtures[] = {{"ranged", ifaceRangedLp()},
                               {"ranged-max", ifaceRangedMaxLp()},
@@ -3907,7 +3907,7 @@ TEST_CASE("LpIfaceConformanceTableau", "[lp_iface]") {
       REQUIRE(header != nullptr);
       const std::vector<LpIndex> head(header, header + m);
       LpModel model;
-      REQUIRE(BeersObjectLp::fromHighsLp(be->highs().getLp(), model) == LpReturn::kOk);
+      REQUIRE(BeersObjectLp::fromBeersLp(be->beers().getLp(), model) == LpReturn::kOk);
       // The header lists the basic variables, each once.
       std::vector<LpIndex> position(n + m, -1);
       for (LpIndex p = 0; p < m; p++) {
@@ -4178,7 +4178,7 @@ TEST_CASE("LpIfaceConformanceLimits", "[lp_iface]") {
 
 // Alternative methods reach the same optimum.
 TEST_CASE("LpIfaceConformanceMethods", "[lp_iface]") {
-  const HighsLp lp = ifaceAdlittle();
+  const BeersLp lp = ifaceAdlittle();
   const double reference = referenceObjective(lp);
   for (BeersLpSource kind : conformanceBackends()) {
     INFO("backend " << beersLpSourceName(kind));
@@ -4236,8 +4236,8 @@ TEST_CASE("LpIfaceConformanceClone", "[lp_iface]") {
     REQUIRE(copy->effort() == 0.0);
     REQUIRE(copy->dualFeasibilityTolerance() == 1e-8);
     LpModel a, b;
-    REQUIRE(BeersObjectLp::fromHighsLp(be->highs().getLp(), a) == LpReturn::kOk);
-    REQUIRE(BeersObjectLp::fromHighsLp(copy->highs().getLp(), b) == LpReturn::kOk);
+    REQUIRE(BeersObjectLp::fromBeersLp(be->beers().getLp(), a) == LpReturn::kOk);
+    REQUIRE(BeersObjectLp::fromBeersLp(copy->beers().getLp(), b) == LpReturn::kOk);
     requireHoldsModel(*copy, a);
     // Same basis: the clone's warm solve takes no iteration.
     REQUIRE(copy->basisValid());
@@ -4651,22 +4651,22 @@ TEST_CASE("LpIfaceConformanceCrossedBoundsWarm", "[lp_iface]") {
   }
 }
 
-// A row-wise HighsLp built by hand, with the matrix's own num_col_ /
+// A row-wise BeersLp built by hand, with the matrix's own num_col_ /
 // num_row_ left unset (as the follower recession check builds its direction
-// LP): Highs::passModel takes the dimensions from the LP, so every LP's
-// load must too.  Before stage 5b fromHighsLp transposed with the matrix's
+// LP): Beers::passModel takes the dimensions from the LP, so every LP's
+// load must too.  Before stage 5b fromBeersLp transposed with the matrix's
 // zero dimensions, dropped every entry, and CPLEX refused the load.
 TEST_CASE("LpIfaceConformanceRowwiseHighsLp", "[lp_iface]") {
   // max x0 + x1  s.t.  x0 + 2 x1 <= 4,  3 x0 + x1 <= 6,  x >= 0:
   // optimum at (8/5, 6/5), objective 14/5.
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 2;
   lp.sense_ = ObjSense::kMaximize;
   lp.col_cost_ = {1.0, 1.0};
   lp.col_lower_ = {0.0, 0.0};
-  lp.col_upper_ = {kHighsInf, kHighsInf};
-  lp.row_lower_ = {-kHighsInf, -kHighsInf};
+  lp.col_upper_ = {kBeersInf, kBeersInf};
+  lp.row_lower_ = {-kBeersInf, -kBeersInf};
   lp.row_upper_ = {4.0, 6.0};
   lp.a_matrix_.format_ = MatrixFormat::kRowwise;
   lp.a_matrix_.start_ = {0, 2, 4};
@@ -4676,7 +4676,7 @@ TEST_CASE("LpIfaceConformanceRowwiseHighsLp", "[lp_iface]") {
   REQUIRE(lp.a_matrix_.num_row_ == 0);
 
   LpModel model;
-  REQUIRE(BeersObjectLp::fromHighsLp(lp, model) == LpReturn::kOk);
+  REQUIRE(BeersObjectLp::fromBeersLp(lp, model) == LpReturn::kOk);
   REQUIRE(model.consistent());
   REQUIRE(model.a_value.size() == 4);
   for (BeersLpSource kind : conformanceBackends()) {
@@ -4690,7 +4690,7 @@ TEST_CASE("LpIfaceConformanceRowwiseHighsLp", "[lp_iface]") {
     REQUIRE(std::fabs(result.objective - 14.0 / 5.0) <= 1e-9);
     // The rvalue load takes the same path.
     std::unique_ptr<BeersTestLp> moved = conformanceSolver(kind);
-    HighsLp copy = lp;
+    BeersLp copy = lp;
     REQUIRE(moved->loadLp(std::move(copy)) !=
             LpReturn::kError);
     REQUIRE(moved->numNonzeros() == 4);

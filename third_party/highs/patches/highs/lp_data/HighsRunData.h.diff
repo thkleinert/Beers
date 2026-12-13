@@ -4,29 +4,29 @@
    std::vector<RunDataRecord*> records;
  };
  
--HighsStatus writeRunDataToFile(
--    FILE* file, const bool valid, const HighsRunData& run_data,
--    const HighsFileType file_type = HighsFileType::kFull);
+-BeersStatus writeRunDataToFile(
+-    FILE* file, const bool valid, const BeersRunData& run_data,
+-    const BeersFileType file_type = BeersFileType::kFull);
 -
  RunDataStatus getRunDataIndex(
-     const HighsLogOptions& report_log_options, const std::string& name,
-     const std::vector<RunDataRecord*>& run_data_records, HighsInt& index);
+     const BeersLogOptions& report_log_options, const std::string& name,
+     const std::vector<RunDataRecord*>& run_data_records, BeersInt& index);
 @@ -216,18 +212,4 @@
      const std::vector<RunDataRecord*>& run_data_records,
-     HighsRunDataType& type);
+     BeersRunDataType& type);
  
--HighsStatus writeRunDataToFile(
+-BeersStatus writeRunDataToFile(
 -    FILE* file, const bool valid,
 -    const std::vector<RunDataRecord*>& run_data_records,
--    const HighsFileType file_type = HighsFileType::kFull);
+-    const BeersFileType file_type = BeersFileType::kFull);
 -void reportRunData(FILE* file,
 -                   const std::vector<RunDataRecord*>& run_data_records,
--                   const HighsFileType file_type = HighsFileType::kFull);
+-                   const BeersFileType file_type = BeersFileType::kFull);
 -void reportRunData(FILE* file, const RunDataRecordInt64& run_data,
--                   const HighsFileType file_type = HighsFileType::kFull);
+-                   const BeersFileType file_type = BeersFileType::kFull);
 -void reportRunData(FILE* file, const RunDataRecordInt& run_data,
--                   const HighsFileType file_type = HighsFileType::kFull);
+-                   const BeersFileType file_type = BeersFileType::kFull);
 -void reportRunData(FILE* file, const RunDataRecordDouble& run_data,
--                   const HighsFileType file_type = HighsFileType::kFull);
+-                   const BeersFileType file_type = BeersFileType::kFull);
 -
  #endif

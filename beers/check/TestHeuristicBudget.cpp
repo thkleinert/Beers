@@ -4,7 +4,7 @@
 #include <stdexcept>
 
 #include "beers/core/feature_controls.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/core/heuristic_manager.h"
 using beers::core::HeuristicManager;
 int main() {
@@ -17,7 +17,7 @@ int main() {
     a.padm_opts_.bnb_time_limit = b.padm_opts_.bnb_time_limit = 30;
     a.set_budget_after_preparation(1);
     b.set_budget_after_preparation(20);
-    HighsCallbackOutput d;
+    BeersCallbackOutput d;
     d.running_time = .25;
     d.synthetic_ticks = 0;
     if (a.heur_budget(15, 0, &d) != b.heur_budget(15, 0, &d))
@@ -37,29 +37,29 @@ int main() {
 
     // INVERT work is counted apart from the update ticks (PADM adds it to
     // its work measure; docs/determinism.md, node-PADM work budget).
-    Highs h;
+    Beers h;
     h.setOptionValue("output_flag", false);
     h.setOptionValue("presolve", "off");
-    HighsLp lp;
+    BeersLp lp;
     lp.num_col_ = 2;
     lp.num_row_ = 2;
     lp.col_cost_ = {-1, -1};
     lp.col_lower_ = {0, 0};
-    lp.col_upper_ = {kHighsInf, kHighsInf};
-    lp.row_lower_ = {-kHighsInf, -kHighsInf};
+    lp.col_upper_ = {kBeersInf, kBeersInf};
+    lp.row_lower_ = {-kBeersInf, -kBeersInf};
     lp.row_upper_ = {4, 6};
     lp.a_matrix_.format_ = MatrixFormat::kColwise;
     lp.a_matrix_.start_ = {0, 2, 4};
     lp.a_matrix_.index_ = {0, 1, 0, 1};
     lp.a_matrix_.value_ = {1, 3, 2, 1};
-    if (h.passModel(lp) != HighsStatus::kOk || h.run() != HighsStatus::kOk ||
-        h.getModelStatus() != HighsModelStatus::kOptimal)
+    if (h.passModel(lp) != BeersStatus::kOk || h.run() != BeersStatus::kOk ||
+        h.getModelStatus() != BeersModelStatus::kOptimal)
       throw std::runtime_error("invert-work LP did not solve");
     const double build = h.cumulativeBuildSyntheticTick();
     if (!(build > 0))
       throw std::runtime_error("factorization work not counted");
     h.changeColBounds(0, 0, 1);
-    if (h.run() != HighsStatus::kOk ||
+    if (h.run() != BeersStatus::kOk ||
         h.cumulativeBuildSyntheticTick() < build)
       throw std::runtime_error("factorization work not cumulative");
     std::cout << "factorization work counted: " << build << " build ticks\n";

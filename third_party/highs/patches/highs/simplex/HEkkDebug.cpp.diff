@@ -1,7 +1,7 @@
 --- a/highs/simplex/HEkkDebug.cpp
 +++ b/highs/simplex/HEkkDebug.cpp
 @@ -17,7 +17,6 @@
- #include "lp_data/HighsModelUtils.h"
+ #include "lp_data/BeersModelUtils.h"
  #include "simplex/HEkk.h"
  #include "simplex/HSimplexReport.h"
 -#include "simplex/SimplexTimer.h"
@@ -12,11 +12,11 @@
  void HEkk::debugInitialise() {
    debug_solve_call_num_++;
    debug_initial_build_synthetic_tick_ = build_synthetic_tick_;
--  const HighsInt debug_from_solve_call_num = -12;
--  const HighsInt debug_num_solve = 3;
--  const HighsInt debug_to_solve_call_num =
+-  const BeersInt debug_from_solve_call_num = -12;
+-  const BeersInt debug_num_solve = 3;
+-  const BeersInt debug_to_solve_call_num =
 -      debug_from_solve_call_num + debug_num_solve - 1;
--  const HighsInt debug_build_synthetic_tick = 445560;
+-  const BeersInt debug_build_synthetic_tick = 445560;
 -  if (debug_solve_call_num_ < debug_from_solve_call_num) {
 -    debug_solve_report_ = false;
 -  } else if (debug_solve_call_num_ == debug_from_solve_call_num) {
@@ -24,16 +24,16 @@
 -  } else if (debug_solve_call_num_ > debug_to_solve_call_num) {
 -    debug_solve_report_ = false;
 -  }
--  const HighsInt time_from_solve_call_num = -1;
--  const HighsInt time_to_solve_call_num = time_from_solve_call_num;
+-  const BeersInt time_from_solve_call_num = -1;
+-  const BeersInt time_to_solve_call_num = time_from_solve_call_num;
 -  time_report_ = debug_solve_call_num_ >= time_from_solve_call_num &&
 -                 debug_solve_call_num_ <= time_to_solve_call_num;
--  const HighsInt debug_basis_id = -999;
+-  const BeersInt debug_basis_id = -999;
 -  debug_basis_report_ = basis_.debug_id == debug_basis_id;
 -  if (debug_solve_report_) {
 -    printf("HEkk::solve call %d\n", (int)debug_solve_call_num_);
 -    debugReporting(-1);
--    debugReporting(0, kHighsLogDevLevelVerbose);  // Detailed); //
+-    debugReporting(0, kBeersLogDevLevelVerbose);  // Detailed); //
 -  }
 -  if (time_report_) {
 -    timeReporting(-1);
@@ -45,22 +45,22 @@
 -}
 -
 -void HEkk::debugReportInitialBasis() {
--  HighsInt num_col_basic = 0;
--  HighsInt num_col_lower = 0;
--  HighsInt num_col_upper = 0;
--  HighsInt num_col_fixed = 0;
--  HighsInt num_col_free = 0;
--  HighsInt num_row_basic = 0;
--  HighsInt num_row_lower = 0;
--  HighsInt num_row_upper = 0;
--  HighsInt num_row_fixed = 0;
--  HighsInt num_row_free = 0;
+-  BeersInt num_col_basic = 0;
+-  BeersInt num_col_lower = 0;
+-  BeersInt num_col_upper = 0;
+-  BeersInt num_col_fixed = 0;
+-  BeersInt num_col_free = 0;
+-  BeersInt num_row_basic = 0;
+-  BeersInt num_row_lower = 0;
+-  BeersInt num_row_upper = 0;
+-  BeersInt num_row_fixed = 0;
+-  BeersInt num_row_free = 0;
 -  std::vector<double>& lower = info_.workLower_;
 -  std::vector<double>& upper = info_.workUpper_;
 -  std::vector<double>& value = info_.workValue_;
 -  const bool detail = lp_.num_col_ + lp_.num_row_ < 25;
--  for (HighsInt iCol = 0; iCol < lp_.num_col_; iCol++) {
--    HighsInt iVar = iCol;
+-  for (BeersInt iCol = 0; iCol < lp_.num_col_; iCol++) {
+-    BeersInt iVar = iCol;
 -    if (!basis_.nonbasicFlag_[iVar]) {
 -      num_col_basic++;
 -      continue;
@@ -75,13 +75,13 @@
 -      num_col_free++;
 -    }
 -    if (detail)
--      highsLogDev(options_->log_options, HighsLogType::kInfo,
+-      beersLogDev(options_->log_options, BeersLogType::kInfo,
 -                  "Col %3d [%11.4g, %11.4g, %11.4g] %3d %3d %3d %3d\n",
 -                  (int)iCol, lower[iCol], value[iVar], upper[iCol],
 -                  num_col_lower, num_col_upper, num_col_fixed, num_col_free);
 -  }
--  for (HighsInt iRow = 0; iRow < lp_.num_row_; iRow++) {
--    HighsInt iVar = lp_.num_col_ + iRow;
+-  for (BeersInt iRow = 0; iRow < lp_.num_row_; iRow++) {
+-    BeersInt iVar = lp_.num_col_ + iRow;
 -    if (!basis_.nonbasicFlag_[iVar]) {
 -      num_row_basic++;
 -      continue;
@@ -96,18 +96,18 @@
 -      num_row_free++;
 -    }
 -    if (detail)
--      highsLogDev(options_->log_options, HighsLogType::kInfo,
+-      beersLogDev(options_->log_options, BeersLogType::kInfo,
 -                  "Row %3d [%11.4g, %11.4g, %11.4g] %3d %3d %3d %3d\n",
 -                  (int)iRow, lower[iVar], value[iVar], upper[iVar],
 -                  num_row_lower, num_row_upper, num_row_fixed, num_row_free);
 -  }
--  HighsInt num_col_nonbasic =
+-  BeersInt num_col_nonbasic =
 -      num_col_lower + num_col_upper + num_col_fixed + num_col_free;
--  HighsInt num_row_nonbasic =
+-  BeersInt num_row_nonbasic =
 -      num_row_lower + num_row_upper + num_row_fixed + num_row_free;
 -  assert(num_col_basic + num_row_basic == lp_.num_row_);
 -  assert(num_col_nonbasic + num_row_nonbasic == lp_.num_col_);
--  highsLogDev(options_->log_options, HighsLogType::kInfo,
+-  beersLogDev(options_->log_options, BeersLogType::kInfo,
 -              "For %d columns and %d rows\n"
 -              "   NonBasic |  Lower  Upper  Fixed   Free |    Basic\n"
 -              "Col %7d |%7d%7d%7d%7d |  %7d\n"
@@ -127,26 +127,26 @@
 -              (int)num_col_basic + (int)num_row_basic);
 -}
 -
--void HEkk::timeReporting(const HighsInt save_mod_recover) {
--  static HighsInt highs_analysis_level;
+-void HEkk::timeReporting(const BeersInt save_mod_recover) {
+-  static BeersInt beers_analysis_level;
 -  if (save_mod_recover == -1) {
--    highs_analysis_level = options_->highs_analysis_level;
+-    beers_analysis_level = options_->beers_analysis_level;
 -  } else if (save_mod_recover == 0) {
--    // Ensure that kHighsAnalysisLevelSolverTime is set
--    if (!(kHighsAnalysisLevelSolverTime & highs_analysis_level))
--      this->options_->highs_analysis_level += kHighsAnalysisLevelSolverTime;
+-    // Ensure that kBeersAnalysisLevelSolverTime is set
+-    if (!(kBeersAnalysisLevelSolverTime & beers_analysis_level))
+-      this->options_->beers_analysis_level += kBeersAnalysisLevelSolverTime;
 -  } else {
--    options_->highs_analysis_level = highs_analysis_level;
+-    options_->beers_analysis_level = beers_analysis_level;
 -    SimplexTimer simplex_timer;
 -    const bool non_null_report = simplex_timer.reportSimplexInnerClock(
 -        this->analysis_.thread_simplex_clocks[0], 20);
 -    this->analysis_.analyse_simplex_time =
--        kHighsAnalysisLevelSolverTime & options_->highs_analysis_level;
+-        kBeersAnalysisLevelSolverTime & options_->beers_analysis_level;
 -    if (non_null_report) {
--      HighsLogOptions log_options;
+-      BeersLogOptions log_options;
 -      bool output_flag = true;
 -      bool log_to_console = false;
--      HighsInt log_dev_level = kHighsLogDevLevelVerbose;
+-      BeersInt log_dev_level = kBeersLogDevLevelVerbose;
 -      log_options.log_stream = stdout;
 -      log_options.output_flag = &output_flag;
 -      log_options.log_to_console = &log_to_console;
@@ -157,83 +157,83 @@
 -  }
 -}
 -
--void HEkk::debugReporting(const HighsInt save_mod_recover,
--                          const HighsInt log_dev_level_) {
+-void HEkk::debugReporting(const BeersInt save_mod_recover,
+-                          const BeersInt log_dev_level_) {
 -  static bool output_flag;
--  static HighsInt log_dev_level;
--  static HighsInt highs_analysis_level;
--  static HighsInt highs_debug_level;
+-  static BeersInt log_dev_level;
+-  static BeersInt beers_analysis_level;
+-  static BeersInt beers_debug_level;
 -  static bool analyse_simplex_runtime_data;
 -  if (save_mod_recover == -1) {
 -    output_flag = options_->output_flag;
 -    log_dev_level = options_->log_dev_level;
--    highs_analysis_level = options_->highs_analysis_level;
--    highs_debug_level = options_->highs_debug_level;
+-    beers_analysis_level = options_->beers_analysis_level;
+-    beers_debug_level = options_->beers_debug_level;
 -    analyse_simplex_runtime_data = analysis_.analyse_simplex_runtime_data;
 -  } else if (save_mod_recover == 0) {
 -    this->options_->output_flag = true;
 -    this->options_->log_dev_level = log_dev_level_;
--    this->options_->highs_analysis_level =
--        //        kHighsAnalysisLevelSolverSummaryData +
--        kHighsAnalysisLevelSolverRuntimeData;
--    this->options_->highs_debug_level = kHighsDebugLevelCostly;
--    if (log_dev_level_ == kHighsLogDevLevelVerbose)
+-    this->options_->beers_analysis_level =
+-        //        kBeersAnalysisLevelSolverSummaryData +
+-        kBeersAnalysisLevelSolverRuntimeData;
+-    this->options_->beers_debug_level = kBeersDebugLevelCostly;
+-    if (log_dev_level_ == kBeersLogDevLevelVerbose)
 -      this->analysis_.analyse_simplex_runtime_data = true;
 -  } else {
 -    options_->output_flag = output_flag;
 -    options_->log_dev_level = log_dev_level;
--    options_->highs_analysis_level = highs_analysis_level;
--    options_->highs_debug_level = highs_debug_level;
+-    options_->beers_analysis_level = beers_analysis_level;
+-    options_->beers_debug_level = beers_debug_level;
 -    analysis_.analyse_simplex_runtime_data = analyse_simplex_runtime_data;
 -  }
  }
  
- HighsDebugStatus HEkk::debugSimplex(const std::string message,
+ BeersDebugStatus HEkk::debugSimplex(const std::string message,
 @@ -1587,113 +1412,6 @@
-   return HighsDebugStatus::kOk;
+   return BeersDebugStatus::kOk;
  }
  
--HighsDebugStatus HEkk::debugRowMatrix() const {
+-BeersDebugStatus HEkk::debugRowMatrix() const {
 -  /*
 -  printf("Checking row-wise matrix\n");
--  for (HighsInt row = 0; row < numRow; row++) {
--    for (HighsInt el = ARstart[row]; el < AR_Nend[row]; el++) {
--      HighsInt col = ARindex[el];
+-  for (BeersInt row = 0; row < numRow; row++) {
+-    for (BeersInt el = ARstart[row]; el < AR_Nend[row]; el++) {
+-      BeersInt col = ARindex[el];
 -      if (!nonbasicFlag_[col]) {
--        printf("Row-wise matrix error: col %" HIGHSINT_FORMAT ", (el = %"
--  HIGHSINT_FORMAT " for row %" HIGHSINT_FORMAT ") is basic\n", col, el, row);
+-        printf("Row-wise matrix error: col %" BEERSINT_FORMAT ", (el = %"
+-  BEERSINT_FORMAT " for row %" BEERSINT_FORMAT ") is basic\n", col, el, row);
 -        return false;
 -      }
 -    }
--    for (HighsInt el = AR_Nend[row]; el < ARstart[row + 1]; el++) {
--      HighsInt col = ARindex[el];
+-    for (BeersInt el = AR_Nend[row]; el < ARstart[row + 1]; el++) {
+-      BeersInt col = ARindex[el];
 -      if (nonbasicFlag_[col]) {
 -        printf(
--            "Row-wise matrix error: col %" HIGHSINT_FORMAT ", (el = %"
--  HIGHSINT_FORMAT " for row %" HIGHSINT_FORMAT ") is nonbasic\n", col, el, row);
+-            "Row-wise matrix error: col %" BEERSINT_FORMAT ", (el = %"
+-  BEERSINT_FORMAT " for row %" BEERSINT_FORMAT ") is nonbasic\n", col, el, row);
 -        return false;
 -      }
 -    }
 -  }
 -  */
--  return HighsDebugStatus::kOk;
+-  return BeersDebugStatus::kOk;
 -}
 -
--HighsDebugStatus HEkk::debugComputeDual(const bool initialise) const {
+-BeersDebugStatus HEkk::debugComputeDual(const bool initialise) const {
 -  static vector<double> previous_dual;
--  const HighsSimplexInfo& info = this->info_;
+-  const BeersSimplexInfo& info = this->info_;
 -  if (initialise) {
 -    previous_dual = info.workDual_;
--    return HighsDebugStatus::kOk;
+-    return BeersDebugStatus::kOk;
 -  }
--  const HighsOptions& options = *(this->options_);
--  //  if (options.highs_debug_level < kHighsDebugLevelCheap) return
--  //  HighsDebugStatus::kNotChecked;
--  const HighsLp& lp = this->lp_;
+-  const BeersOptions& options = *(this->options_);
+-  //  if (options.beers_debug_level < kBeersDebugLevelCheap) return
+-  //  BeersDebugStatus::kNotChecked;
+-  const BeersLp& lp = this->lp_;
 -  const SimplexBasis& basis = this->basis_;
 -
 -  double norm_basic_costs = 0;
--  for (HighsInt iRow = 0; iRow < lp_.num_row_; iRow++) {
+-  for (BeersInt iRow = 0; iRow < lp_.num_row_; iRow++) {
 -    const double value = info.workCost_[basis.basicIndex_[iRow]] +
 -                         info.workShift_[basis.basicIndex_[iRow]];
 -    norm_basic_costs = max(fabs(value), norm_basic_costs);
@@ -241,12 +241,12 @@
 -
 -  vector<double> new_dual = info.workDual_;
 -  vector<double> delta_dual;
--  HighsInt num_tot = lp.num_col_ + lp.num_row_;
+-  BeersInt num_tot = lp.num_col_ + lp.num_row_;
 -  delta_dual.assign(num_tot, 0);
--  HighsInt num_dual_sign_change = 0;
--  HighsInt num_delta_dual_values = 0;
+-  BeersInt num_dual_sign_change = 0;
+-  BeersInt num_delta_dual_values = 0;
 -  double norm_nonbasic_costs = 0;
--  for (HighsInt iVar = 0; iVar < num_tot; iVar++) {
+-  for (BeersInt iVar = 0; iVar < num_tot; iVar++) {
 -    if (!basis.nonbasicFlag_[iVar]) continue;
 -    double value = info.workCost_[iVar] + info.workShift_[iVar];
 -    norm_nonbasic_costs = max(fabs(value), norm_nonbasic_costs);
@@ -254,7 +254,7 @@
 -
 -  const double zero_delta_dual =
 -      max(0.5 * (norm_basic_costs + norm_nonbasic_costs) * 1e-16, 1e-16);
--  for (HighsInt iVar = 0; iVar < num_tot; iVar++) {
+-  for (BeersInt iVar = 0; iVar < num_tot; iVar++) {
 -    if (!basis.nonbasicFlag_[iVar]) {
 -      previous_dual[iVar] = 0;
 -      new_dual[iVar] = 0;
@@ -283,12 +283,12 @@
 -    analyseVectorValues(&options.log_options, "Delta duals", num_tot,
 -                        delta_dual);
 -  }
--  return HighsDebugStatus::kOk;
+-  return BeersDebugStatus::kOk;
 -}
 -
--HighsDebugStatus HEkk::debugSimplexDualInfeasible(const std::string message,
+-BeersDebugStatus HEkk::debugSimplexDualInfeasible(const std::string message,
 -                                                  const bool force_report) {
--  const HighsSimplexInfo& info = this->info_;
+-  const BeersSimplexInfo& info = this->info_;
 -  computeSimplexDualInfeasible();
 -  if (info.num_dual_infeasibilities || force_report)
 -    printf(
@@ -297,9 +297,9 @@
 -        (int)iteration_count_, message.c_str(),
 -        (int)info.num_dual_infeasibilities, info.max_dual_infeasibility,
 -        info.sum_dual_infeasibilities);
--  return HighsDebugStatus::kOk;
+-  return BeersDebugStatus::kOk;
 -}
 -
  bool HEkk::debugNoShiftsOrPerturbations() const {
    switch (model_status_) {
-     case HighsModelStatus::kOptimal: {
+     case BeersModelStatus::kOptimal: {

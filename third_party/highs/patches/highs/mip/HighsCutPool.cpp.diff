@@ -12,7 +12,7 @@
 +// Delete a cut that is in the steady not-in-LP state (age >= 0, counted in
 +// ageDistribution, propRows carries (age, cut) if propagated).  Mirrors the
 +// aging-out path in performAging.
-+void HighsCutPool::deleteCutNow(HighsInt cut) {
++void BeersCutPool::deleteCutNow(BeersInt cut) {
 +  assert(ages_[cut] >= 0);
 +  noteCutDeleted(cut);
 +  const bool isPropagated = matrix_.columnsLinked(cut);
@@ -22,16 +22,16 @@
 +    numPropNzs -= getRowLength(cut);
 +  }
 +  ageDistribution[ages_[cut]] -= 1;
-+  for (HighsDomain::CutpoolPropagation* propagationdomain : propagationDomains)
++  for (BeersDomain::CutpoolPropagation* propagationdomain : propagationDomains)
 +    propagationdomain->cutDeleted(cut);
 +  matrix_.removeRow(cut);
 +  ages_[cut] = -1;
-+  rhs_[cut] = kHighsInf;
++  rhs_[cut] = kBeersInf;
 +  hasSynced_[cut] = false;
 +}
 +
-+void HighsCutPool::retractCut(HighsInt cut) {
-+  if (cut < 0 || cut >= (HighsInt)ages_.size()) return;
++void BeersCutPool::retractCut(BeersInt cut) {
++  if (cut < 0 || cut >= (BeersInt)ages_.size()) return;
 +  if (retracted_.size() < ages_.size()) retracted_.resize(ages_.size(), 0);
 +  if (retracted_[cut]) return;
 +  retracted_[cut] = 1;
@@ -41,7 +41,7 @@
 +  if (ages_[cut] >= 0) deleteCutNow(cut);
  }
  
- void HighsCutPool::performAging() {
+ void BeersCutPool::performAging() {
 @@ -198,12 +233,20 @@
      ageResetWhileLocked_[i].store(0, std::memory_order_relaxed);
      if (ages_[i] < 0) continue;
@@ -60,7 +60,7 @@
  
      if (ages_[i] > agelim) {
 +      noteCutDeleted(i);
-       for (HighsDomain::CutpoolPropagation* propagationdomain :
+       for (BeersDomain::CutpoolPropagation* propagationdomain :
             propagationDomains)
          propagationdomain->cutDeleted(i);
 @@ -277,6 +320,10 @@
@@ -76,17 +76,17 @@
  
 @@ -502,8 +549,16 @@
  
- HighsInt HighsCutPool::addCut(const HighsMipSolver& mipsolver, HighsInt* Rindex,
-                               double* Rvalue, HighsInt Rlen, double rhs,
+ BeersInt BeersCutPool::addCut(const BeersMipSolver& mipsolver, BeersInt* Rindex,
+                               double* Rvalue, BeersInt Rlen, double rhs,
 -                              bool integral, bool propagate,
 -                              bool extractCliques, bool isConflict) {
-+                              HighsCutSense sense, bool integral,
++                              BeersCutSense sense, bool integral,
 +                              bool propagate, bool extractCliques,
 +                              bool isConflict) {
 +  // Normalize to the pool's storage form a'x <= rhs.  a'x >= rhs is the same
 +  // inequality as (-a)'x <= -rhs, so negate coefficients and rhs together.
-+  if (sense == HighsCutSense::kGe) {
-+    for (HighsInt i = 0; i != Rlen; ++i) Rvalue[i] = -Rvalue[i];
++  if (sense == BeersCutSense::kGe) {
++    for (BeersInt i = 0; i != Rlen; ++i) Rvalue[i] = -Rvalue[i];
 +    rhs = -rhs;
 +  }
 +
@@ -97,7 +97,7 @@
      maxabscoef_.resize(rowindex + 1);
      rowintegral.resize(rowindex + 1);
    }
-+  if (rowindex >= (HighsInt)slot_generation_.size())
++  if (rowindex >= (BeersInt)slot_generation_.size())
 +    slot_generation_.resize(rowindex + 1, 0);
 +  ++slot_generation_[rowindex];
  
@@ -106,9 +106,9 @@
 +  // The matrix reuses freed row slots: a slot whose previous occupant was
 +  // retracted must not pass the mark on to the new cut (performAging would
 +  // silently delete every future occupant).
-+  if (rowindex < (HighsInt)retracted_.size()) retracted_[rowindex] = 0;
-+  if (rowindex < (HighsInt)family_.size()) family_[rowindex] = 0;
-   ages_[rowindex] = std::max(HighsInt{0}, agelim_ - 5);
++  if (rowindex < (BeersInt)retracted_.size()) retracted_[rowindex] = 0;
++  if (rowindex < (BeersInt)family_.size()) family_[rowindex] = 0;
+   ages_[rowindex] = std::max(BeersInt{0}, agelim_ - 5);
    ++ageDistribution[ages_[rowindex]];
    rowintegral[rowindex] = integral;
 @@ -655,8 +718,9 @@
@@ -118,7 +118,7 @@
 +      // Rows come straight out of this pool, so they are already <= form.
        syncpool.addCut(mipsolver, idxs.data(), vals.data(), Rlen, rhs_[i],
 -                      rowintegral[i]);
-+                      HighsCutSense::kLe, rowintegral[i]);
++                      BeersCutSense::kLe, rowintegral[i]);
        hasSynced_[i] = true;
      }
    }

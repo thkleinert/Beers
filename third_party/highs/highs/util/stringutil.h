@@ -38,11 +38,11 @@ std::string& trim(std::string& str,
 
 // simple class for rendering aligned text table
 template <size_t NumCols>
-class HighsTextTable {
+class BeersTextTable {
  public:
   typedef std::array<std::string, NumCols> Row;
 
-  explicit HighsTextTable(const Row& headers) : headers_(headers) {
+  explicit BeersTextTable(const Row& headers) : headers_(headers) {
     resetWidths();
   }
 

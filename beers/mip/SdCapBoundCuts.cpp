@@ -15,10 +15,10 @@
 #include <atomic>
 
 #include "beers/data/env_flag.hpp"
-#include "mip/HighsCutPool.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
+#include "mip/BeersCutPool.h"
+#include "mip/BeersLpRelaxation.h"
+#include "mip/BeersMipSolverData.h"
+#include "mip/BeersMipWorker.h"
 
 namespace beers {
 namespace mip {
@@ -28,7 +28,7 @@ namespace {
 // must never be silent (debugging history: docs/sd_capacity_bound.md).
 // Report once per process under the existing debug env -- atomic because
 // separation runs on several tree workers concurrently.
-void reportCapBoundRefusal(HighsInt model_num_col, HighsInt published_num_col) {
+void reportCapBoundRefusal(BeersInt model_num_col, BeersInt published_num_col) {
   // Env check FIRST: consuming the once-flag before knowing whether we are
   // allowed to print would burn the single report on a run that stays silent.
   if (!std::getenv("BEERS_SD_CAPBOUND_DEBUG")) return;
@@ -42,14 +42,14 @@ void reportCapBoundRefusal(HighsInt model_num_col, HighsInt published_num_col) {
 }
 }  // namespace
 
-void SdCapBoundCuts::separateLpSolution(HighsLpRelaxation& lpRelaxation,
-                                             HighsLpAggregator& lpAggregator,
-                                             HighsTransformedLp& transLp,
-                                             HighsCutPool& cutpool) {
+void SdCapBoundCuts::separateLpSolution(BeersLpRelaxation& lpRelaxation,
+                                             BeersLpAggregator& lpAggregator,
+                                             BeersTransformedLp& transLp,
+                                             BeersCutPool& cutpool) {
   (void)lpAggregator;
   (void)transLp;
 
-  const HighsMipSolver& mipsolver = lpRelaxation.getMipSolver();
+  const BeersMipSolver& mipsolver = lpRelaxation.getMipSolver();
   const auto& data = mipsolver.model_->bilevel_.sd_capbound;
   if (data.links.empty()) return;
   if (!mipsolver.mipdata_) return;
@@ -77,7 +77,7 @@ void SdCapBoundCuts::separateLpSolution(HighsLpRelaxation& lpRelaxation,
     return;
   }
 
-  HighsMipSolverData& mipdata = *mipsolver.mipdata_;
+  BeersMipSolverData& mipdata = *mipsolver.mipdata_;
 
   // Need a real incumbent: Z is what makes the tightened bound
   // optimality-valid, and without one there is nothing to substitute for
@@ -101,7 +101,7 @@ void SdCapBoundCuts::separateLpSolution(HighsLpRelaxation& lpRelaxation,
   const double lower_obj = mipdata.lower_bound + mipsolver.model_->offset_;
   const double ratio = (data.obj_ratio > 0.0) ? data.obj_ratio : 1.0;
   const double Z = leader_obj / ratio;
-  if (!(Z < kHighsInf) || Z < 0.0) return;
+  if (!(Z < kBeersInf) || Z < 0.0) return;
   // Z must be a GLOBAL upper bound on the optimum for the tightened bound to
   // retain an optimum. A Z that has slipped below the global lower bound is
   // not one, and would mean the bound removes the optimum.
@@ -112,21 +112,21 @@ void SdCapBoundCuts::separateLpSolution(HighsLpRelaxation& lpRelaxation,
   if (!(Z < last_Z_ - 1e-9 * std::max(1.0, std::fabs(Z)))) return;
 
   const double lambda = (data.lambda > 0.0) ? data.lambda : 1.0;
-  const HighsInt ncol = mipsolver.model_->num_col_;
+  const BeersInt ncol = mipsolver.model_->num_col_;
 
   // Key the cache on the mapping generation, not just the link count: after
   // a restart position i can denote a different node while the count
   // coincidentally matches.  (why + damage bound: docs/sd_capacity_bound.md)
   if (emitted_M_.size() != data.links.size() ||
       cached_generation_ != data.mapped_generation) {
-    emitted_M_.assign(data.links.size(), kHighsInf);
+    emitted_M_.assign(data.links.size(), kBeersInf);
     cached_generation_ = data.mapped_generation;
-    last_Z_ = kHighsInf;
+    last_Z_ = kBeersInf;
   }
 
   static const bool dbg = std::getenv("BEERS_SD_CAPBOUND_DEBUG") != nullptr;
 
-  HighsInt added = 0;
+  BeersInt added = 0;
   for (size_t i = 0; i < data.links.size(); ++i) {
     const auto& lk = data.links[i];
     if (lk.u_col < 0 || lk.u_col >= ncol) continue;
@@ -177,9 +177,9 @@ void SdCapBoundCuts::separateLpSolution(HighsLpRelaxation& lpRelaxation,
     }
 
     // u - h + m_new*y >= 0
-    HighsInt inds[3] = {lk.u_col, lk.h_col, lk.y_col};
+    BeersInt inds[3] = {lk.u_col, lk.h_col, lk.y_col};
     double vals[3] = {1.0, -1.0, m_new};
-    cutpool.addCut(mipsolver, inds, vals, 3, 0.0, HighsCutSense::kGe,
+    cutpool.addCut(mipsolver, inds, vals, 3, 0.0, BeersCutSense::kGe,
                    /*integral=*/false, /*propagate=*/false,
                    /*extractCliques=*/false);
     emitted_M_[i] = m_new;

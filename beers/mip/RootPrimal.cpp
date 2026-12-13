@@ -8,7 +8,7 @@
 // Root primal stack, MIP side (beers/core/root_primal.hpp,
 // beers/docs/heuristics.md "Root primal stack"): complementarity RINS
 // (bilevel_clns) and the lambda overlay on the root LP point (bilevel_root_dual_overlay).
-// Kept out of the stock HighsMipSolverData / HighsPrimalHeuristics
+// Kept out of the stock BeersMipSolverData / BeersPrimalHeuristics
 // translation units, which only carry the call sites.
 #include <algorithm>
 #include <cmath>
@@ -23,17 +23,17 @@
 #include "beers/data/log_layout.hpp"
 #include "beers/mip/LambdaCleanup.h"
 #include "beers/node/default_node_relaxation.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsPrimalHeuristics.h"
-#include "mip/HighsSearch.h"
+#include "mip/BeersLpRelaxation.h"
+#include "mip/BeersMipSolverData.h"
+#include "mip/BeersPrimalHeuristics.h"
+#include "mip/BeersSearch.h"
 
 using namespace beers::mip;
 
-bool HighsMipSolverData::runComplementarityLnsLadder(HighsMipWorker& worker) {
+bool BeersMipSolverData::runComplementarityLnsLadder(BeersMipWorker& worker) {
   // COMPLEMENTARITY RINS (bilevel_clns, default on): pin the pairs on which
   // the incumbent and the cut-free root LP agree and search the restricted
-  // pair tree (HighsPrimalHeuristics::complementarityLns).  Root only, before
+  // pair tree (BeersPrimalHeuristics::complementarityLns).  Root only, before
   // the first node.  Relaxation ladder (clns_ladder, unpin fractions): a
   // neighbourhood searched EXHAUSTIVELY is retried with the least confident
   // pins dropped; a run that hits its node/effort cap ends the ladder.  One
@@ -69,8 +69,8 @@ bool HighsMipSolverData::runComplementarityLnsLadder(HighsMipWorker& worker) {
   bool clns_ran = false;
   bool clns_limit = false;
   for (double f : rpc.clns_ladder) {
-    if (upper_limit == kHighsInf ||
-        (HighsInt)incumbent.size() != mipsolver.numCol())
+    if (upper_limit == kBeersInf ||
+        (BeersInt)incumbent.size() != mipsolver.numCol())
       break;
     const double left = rpc.clns_time - (clns_effort_ - effort0);
     if (left <= 0) break;
@@ -100,8 +100,8 @@ bool HighsMipSolverData::runComplementarityLnsLadder(HighsMipWorker& worker) {
   return clns_limit;
 }
 
-void HighsMipSolverData::runGuessedCutoffSubMip(
-    HighsMipWorker& worker, const std::atomic<bool>* tree_stop) {
+void BeersMipSolverData::runGuessedCutoffSubMip(
+    BeersMipWorker& worker, const std::atomic<bool>* tree_stop) {
   // GUESSED-CUTOFF SUB-MIP.  On a pair model with integer columns a good
   // enough cutoff makes the cutoff-driven reductions (presolve, the
   // complementarity probe) collapse the model: interKP-400-100-4-4 -r mip-lp
@@ -120,13 +120,13 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
   //
   // Soundness: the guess is not a valid cutoff.  Everything the sub-MIP
   // learns under it (bounds, cuts, conflicts, its infeasibility) stays in its
-  // own HighsMipSolverData; only a feasible point leaves it, through
+  // own BeersMipSolverData; only a feasible point leaves it, through
   // trySolution and the bilevel feasibility check every sub-MIP point passes
   // (solveSubMip).  An Infeasible sub-MIP only moves the next guess, which
   // steers the heuristic and bounds nothing.  It is not used as a dual
   // bound: on a pair model the status is not always a complete search (a
   // sub-MIP whose stored point fails the original-space check can end
-  // Infeasible, HighsMipSolver::run), and a guess stays more than the
+  // Infeasible, BeersMipSolver::run), and a guess stays more than the
   // optimality tolerance below the incumbent (kMinRelGap), so a bound at it
   // would not close a tree on its own.
   //
@@ -227,7 +227,7 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
   const double refuted_stored = guessed_cutoff_refuted_.load();
   const double refuted = refuted_stored - offset;
   const double lo = refuted > lb && refuted < limit ? refuted : lb;
-  if (limit == kHighsInf || lb == -kHighsInf || !(lb < limit) ||
+  if (limit == kBeersInf || lb == -kBeersInf || !(lb < limit) ||
       ub - lo < kMinRelGap * std::max(1.0, std::fabs(ub)))
     return;
   guessed_cutoff_next_work_.store(work * kGrowth, std::memory_order_relaxed);
@@ -237,7 +237,7 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
   {
     const double last_ub = guessed_cutoff_last_ub_.load() - offset;
     const double last_lb = guessed_cutoff_last_lb_.load() - offset;
-    if (last_ub == kHighsInf ||
+    if (last_ub == kBeersInf ||
         last_ub - ub >= kIncumbentRestartGapShare * (last_ub - last_lb))
       guessed_cutoff_misses_ = 0;
   }
@@ -265,10 +265,10 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
   }
   const double t0 = mipsolver.timer_.read();
   const int64_t iters0 = guessed_cutoff_lp_iterations_;
-  HighsDomain& dom = worker.getGlobalDomain();
+  BeersDomain& dom = worker.getGlobalDomain();
   heuristics.solveSubMip(worker, *mipsolver.model_, firstrootbasis, 0.0,
-                         dom.col_lower_, dom.col_upper_, kHighsIInf,
-                         kHighsIInf, kHighsIInf, guess, allowance - setup,
+                         dom.col_lower_, dom.col_upper_, kBeersIInf,
+                         kBeersIInf, kBeersIInf, guess, allowance - setup,
                          tree_stop);
 
   // The point, if any: at -j 1 it is the synced incumbent already, at
@@ -294,7 +294,7 @@ void HighsMipSolverData::runGuessedCutoffSubMip(
                                                             : "");
 }
 
-void HighsMipSolverData::setupCandidateOneOpt() {
+void BeersMipSolverData::setupCandidateOneOpt() {
   // CANDIDATE ONE-OPT (bilevel_candidate_one_opt).  Before a candidate point
   // is offered, every integer column with an objective cost that no
   // complementarity pair holds and that is in no row of a row pair moves
@@ -321,13 +321,13 @@ void HighsMipSolverData::setupCandidateOneOpt() {
   // list and is not touched.
   one_opt_cols_.clear();
   one_opt_pair_row_.clear();
-  const HighsLp& model = *mipsolver.model_;
+  const BeersLp& model = *mipsolver.model_;
   const auto& bl = model.bilevel_;
   if (!mipsolver.options_mip_->bilevel_candidate_one_opt || mipsolver.submip ||
       (bl.pairs.empty() && bl.row_pairs.empty()))
     return;
-  const HighsInt ncol = model.num_col_;
-  const HighsInt nrow = model.num_row_;
+  const BeersInt ncol = model.num_col_;
+  const BeersInt nrow = model.num_row_;
   std::vector<uint8_t> member(ncol, 0);
   for (const auto& p : bl.pairs) {
     if (p.first >= 0 && p.first < ncol) member[p.first] = 1;
@@ -340,12 +340,12 @@ void HighsMipSolverData::setupCandidateOneOpt() {
   }
   const auto& A = model.a_matrix_;
   if (!A.isColwise() || model.integrality_.empty()) return;
-  for (HighsInt j = 0; j < ncol; ++j) {
+  for (BeersInt j = 0; j < ncol; ++j) {
     if (member[j] || model.col_cost_[j] == 0.0 ||
-        model.integrality_[j] != HighsVarType::kInteger)
+        model.integrality_[j] != BeersVarType::kInteger)
       continue;
     bool free_of_pairs = true;
-    for (HighsInt k = A.start_[j]; k < A.start_[j + 1]; ++k)
+    for (BeersInt k = A.start_[j]; k < A.start_[j + 1]; ++k)
       if (one_opt_pair_row_[A.index_[k]]) {
         free_of_pairs = false;
         break;
@@ -355,15 +355,15 @@ void HighsMipSolverData::setupCandidateOneOpt() {
   if (one_opt_cols_.empty()) one_opt_pair_row_.clear();
 }
 
-bool HighsMipSolverData::candidateOneOpt(const std::vector<double>& sol,
+bool BeersMipSolverData::candidateOneOpt(const std::vector<double>& sol,
                                          double solobj, double upper,
                                          std::vector<double>& moved,
                                          double& moved_obj) const {
   if (one_opt_cols_.empty()) return false;
-  const HighsLp& model = *mipsolver.model_;
-  const HighsInt nrow = model.num_row_;
-  if ((HighsInt)sol.size() != model.num_col_ ||
-      (HighsInt)ARstart_.size() != nrow + 1)
+  const BeersLp& model = *mipsolver.model_;
+  const BeersInt nrow = model.num_row_;
+  if ((BeersInt)sol.size() != model.num_col_ ||
+      (BeersInt)ARstart_.size() != nrow + 1)
     return false;
   // Rows and bounds get only a rounding slack: a move that uses the
   // feasibility tolerance leaves the point on the tolerance in the presolved
@@ -371,18 +371,18 @@ bool HighsMipSolverData::candidateOneOpt(const std::vector<double>& sol,
   constexpr double kRoundingSlack = 1e-9;
   // A column's value within the feasibility tolerance of an integer counts
   // as that integer; how far its bound lets it move towards cheaper.
-  auto rounded = [&](HighsInt j, double& xr) {
+  auto rounded = [&](BeersInt j, double& xr) {
     xr = std::round(sol[j]);
     return std::fabs(sol[j] - xr) <= feastol;
   };
-  auto bound_room = [&](HighsInt j, double xr) {
+  auto bound_room = [&](BeersInt j, double xr) {
     return model.col_cost_[j] > 0 ? xr - model.col_lower_[j]
                                   : model.col_upper_[j] - xr;
   };
   // The bounds alone limit the gain: when even the full move cannot bring
   // the point below the caller's upper bound, there is nothing to offer.
   double reach = solobj;
-  for (HighsInt j : one_opt_cols_) {
+  for (BeersInt j : one_opt_cols_) {
     double xr;
     if (!rounded(j, xr)) continue;
     const double room = std::floor(bound_room(j, xr) + kRoundingSlack);
@@ -392,10 +392,10 @@ bool HighsMipSolverData::candidateOneOpt(const std::vector<double>& sol,
   const auto& A = model.a_matrix_;
   std::vector<double> act(nrow, 0.0);
   std::vector<uint8_t> have(nrow, 0);
-  auto activity = [&](HighsInt r) {
+  auto activity = [&](BeersInt r) {
     if (!have[r]) {
       double a = 0.0;
-      for (HighsInt k = ARstart_[r]; k < ARstart_[r + 1]; ++k)
+      for (BeersInt k = ARstart_[r]; k < ARstart_[r + 1]; ++k)
         a += ARvalue_[k] * sol[ARindex_[k]];
       act[r] = a;
       have[r] = 1;
@@ -404,21 +404,21 @@ bool HighsMipSolverData::candidateOneOpt(const std::vector<double>& sol,
   };
   moved = sol;
   double delta = 0.0;
-  for (HighsInt j : one_opt_cols_) {
+  for (BeersInt j : one_opt_cols_) {
     double xr;
     if (!rounded(j, xr)) continue;
     const double x0 = sol[j];
     const double dir = model.col_cost_[j] > 0 ? -1.0 : 1.0;
     double room = bound_room(j, xr) + kRoundingSlack;
     if (room < 1.0) continue;
-    for (HighsInt k = A.start_[j]; k < A.start_[j + 1] && room >= 1.0; ++k) {
-      const HighsInt r = A.index_[k];
+    for (BeersInt k = A.start_[j]; k < A.start_[j + 1] && room >= 1.0; ++k) {
+      const BeersInt r = A.index_[k];
       const double a = dir * A.value_[k];
       // The row's activity with this column at its rounded value.
       const double x = activity(r) + A.value_[k] * (xr - x0);
-      if (a > 0 && model.row_upper_[r] < kHighsInf)
+      if (a > 0 && model.row_upper_[r] < kBeersInf)
         room = std::min(room, (model.row_upper_[r] - x + kRoundingSlack) / a);
-      else if (a < 0 && model.row_lower_[r] > -kHighsInf)
+      else if (a < 0 && model.row_lower_[r] > -kBeersInf)
         room = std::min(room, (x - model.row_lower_[r] + kRoundingSlack) / -a);
     }
     // An infinite cheaper bound with no row to stop the move: no point.
@@ -426,7 +426,7 @@ bool HighsMipSolverData::candidateOneOpt(const std::vector<double>& sol,
     const double step = std::floor(room);
     if (step < 1.0) continue;
     moved[j] = xr + dir * step;
-    for (HighsInt k = A.start_[j]; k < A.start_[j + 1]; ++k)
+    for (BeersInt k = A.start_[j]; k < A.start_[j + 1]; ++k)
       act[A.index_[k]] = activity(A.index_[k]) + A.value_[k] * (moved[j] - x0);
     delta += model.col_cost_[j] * (moved[j] - x0);
   }
@@ -443,7 +443,7 @@ bool HighsMipSolverData::candidateOneOpt(const std::vector<double>& sol,
 // upper_bound rather than through the chain's candidate injection, so the
 // star means "this row moved the incumbent" -- which is the same thing the
 // chain's star reports.
-void HighsMipSolverData::printComplementarityLnsRow(double ub_before,
+void BeersMipSolverData::printComplementarityLnsRow(double ub_before,
                                                     double secs) const {
   if (!mipsolver.options_mip_->output_flag) return;
   namespace lg = ::beers::util;
@@ -463,11 +463,11 @@ void HighsMipSolverData::printComplementarityLnsRow(double ub_before,
   row << "  " << (improved ? lg::log_accent("*") : std::string(" ")) << " "
       << std::left << std::setw(17) << "CLNS" << std::right << std::setw(16)
       << obj.str() << std::setw(10) << t.str() << "\n";
-  highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo, "%s",
+  beersLogUser(mipsolver.options_mip_->log_options, BeersLogType::kInfo, "%s",
                row.str().c_str());
 }
 
-void HighsMipSolverData::rootLambdaOverlayAtHook(
+void BeersMipSolverData::rootLambdaOverlayAtHook(
     const ExternalMipSolutionQueryOrigin origin) {
   if (!mipsolver.options_mip_->bilevel_root_dual_overlay ||
       !mipsolver.options_mip_->bilevel_root_heuristics)
@@ -512,21 +512,21 @@ void HighsMipSolverData::rootLambdaOverlayAtHook(
       firstlp_ticks_ >= min_root * beers::core::det_ticks_per_sec())
     rootLambdaOverlay(firstlpsol, "first");
   else if (origin == kExternalMipSolutionQueryOriginEvaluateRootNode4 &&
-           upper_bound == kHighsInf && rootlpsol.size() == n &&
+           upper_bound == kBeersInf && rootlpsol.size() == n &&
            rootlp_solved_)
     rootLambdaOverlay(rootlpsol, "done");
 }
 
-void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
+void BeersMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
                                            const char* origin) {
   if (mipsolver.submip || !lambda_cleanup_.built)
     return;
   if (numComplementarityPairs() == 0 || getDomain().infeasible()) return;
   // Universal early exit: the incumbent already closes the root gap.
-  if (upper_bound < kHighsInf && lower_bound > optimality_limit) return;
+  if (upper_bound < kBeersInf && lower_bound > optimality_limit) return;
   const double t0 = mipsolver.timer_.read();
   const double feastol = mipsolver.options_mip_->mip_feasibility_tolerance;
-  for (HighsInt c : integer_cols)
+  for (BeersInt c : integer_cols)
     if (std::fabs(sol[c] - std::round(sol[c])) > feastol) return;
   const double ub0 = upper_bound;
   const char* res = "no-cleanup";
@@ -562,8 +562,8 @@ void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
     if (r == LambdaCleanup::Result::kCleaned) {
       const LambdaCleanup& lc = lambda_cleanup_;
       for (size_t c = 0; c < lc.float_cols.size(); ++c) {
-        const HighsInt mc = lc.float_cols[c];
-        if (mc >= 0 && mc < (HighsInt)overlay.size() && c < lc_float.size())
+        const BeersInt mc = lc.float_cols[c];
+        if (mc >= 0 && mc < (BeersInt)overlay.size() && c < lc_float.size())
           overlay[mc] = lc_float[c];
       }
       res = complementarityFeasible(overlay) ? "overlay" : "gap";
@@ -583,7 +583,7 @@ void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
     if (clamp_factor > 0.0)
       repair_tick_cap_ = std::max(2e6, 5.0 * clamp_factor * firstlp_ticks_);
     addIncumbent(overlay, obj, kSolutionSourceBilevelLambdaOverlay);
-    repair_tick_cap_ = kHighsInf;
+    repair_tick_cap_ = kBeersInf;
     if (upper_bound >= ub0) res = std::strcmp(res, "overlay") == 0
                                       ? "overlay-rejected"
                                       : "lp-point-rejected";
@@ -593,21 +593,21 @@ void HighsMipSolverData::rootLambdaOverlay(const std::vector<double>& sol,
          "ub_after=%.10g lb=%.10g closed=%d ticks=%.4g rticks=%.4g "
          "root_ticks=%.4g time=%.3f\n",
          origin, res, ub0, upper_bound, lower_bound,
-         int(upper_bound < kHighsInf && lower_bound > optimality_limit),
+         int(upper_bound < kBeersInf && lower_bound > optimality_limit),
          w.ticks() - ticks0, repair_ticks_ - rticks0, firstlp_ticks_,
          mipsolver.timer_.read() - t0);
 }
 
-int HighsPrimalHeuristics::complementarityLns(
-    HighsMipWorker& worker, const std::vector<double>& inc,
+int BeersPrimalHeuristics::complementarityLns(
+    BeersMipWorker& worker, const std::vector<double>& inc,
     const std::vector<double>& rootlp, int64_t node_limit, double time_budget,
     double unpin_frac) {
-  HighsMipSolverData& md = *mipsolver.mipdata_;
+  BeersMipSolverData& md = *mipsolver.mipdata_;
   if (worker.getGlobalDomain().infeasible()) return 0;
-  const HighsInt num_col = mipsolver.numCol();
-  if ((HighsInt)inc.size() != num_col || (HighsInt)rootlp.size() != num_col)
+  const BeersInt num_col = mipsolver.numCol();
+  if ((BeersInt)inc.size() != num_col || (BeersInt)rootlp.size() != num_col)
     return 0;
-  const HighsInt npairs = md.numComplementarityPairs();
+  const BeersInt npairs = md.numComplementarityPairs();
   if (npairs == 0) return 0;
   const double tol = 1e-6;
   // Pin only when BOTH points decide the pair the same way (exactly one
@@ -620,27 +620,27 @@ int HighsPrimalHeuristics::complementarityLns(
   const int64_t addinc_calls0 = md.addinc_calls_,
                 addinc_impr0 = md.addinc_improving_;
 
-  HighsPseudocost pscost(worker.getPseudocost());
-  HighsSearch heur(worker, pscost);
-  HighsDomain& localdom = heur.getLocalDomain();
+  BeersPseudocost pscost(worker.getPseudocost());
+  BeersSearch heur(worker, pscost);
+  BeersDomain& localdom = heur.getLocalDomain();
   heur.setHeuristic(true);
   // Publish under CLNS's own letter instead of the generic "H": this dive is
   // a named bilevel lane, and "H" is also every stock HiGHS heuristic.
   heur.setHeuristicSource(kSolutionSourceBilevelComplRins);
 
   // zero-side mask of a pair value: bit 0 = dual side zero, bit 1 = primal
-  auto zmask = [&](const HighsMipSolverData::ComplementarityPairValue& v) {
+  auto zmask = [&](const BeersMipSolverData::ComplementarityPairValue& v) {
     int m = 0;
     if (std::fabs(v.dual) <= tol) m |= 1;
     if (std::fabs(v.primal) <= tol) m |= 2;
     return m;
   };
-  auto tightens = [&](const HighsDomainChange& c) {
+  auto tightens = [&](const BeersDomainChange& c) {
     if (c.isRow)
-      return c.boundtype == HighsBoundType::kUpper
+      return c.boundtype == BeersBoundType::kUpper
                  ? localdom.row_upper_[c.column] > c.boundval + tol
                  : localdom.row_lower_[c.column] < c.boundval - tol;
-    return c.boundtype == HighsBoundType::kUpper
+    return c.boundtype == BeersBoundType::kUpper
                ? localdom.col_upper_[c.column] > c.boundval
                : localdom.col_lower_[c.column] < c.boundval;
   };
@@ -649,11 +649,11 @@ int HighsPrimalHeuristics::complementarityLns(
   // is barely off zero is the likeliest wrong pin.
   struct Pin {
     double score;
-    HighsDomainChange chg;
+    BeersDomainChange chg;
   };
   std::vector<Pin> cand;
   int n_free = 0;
-  for (HighsInt i = 0; i < npairs; ++i) {
+  for (BeersInt i = 0; i < npairs; ++i) {
     const auto va = md.complementarityPairValue(i, inc);
     const auto vb = md.complementarityPairValue(i, rootlp);
     if (!va.valid || !vb.valid) continue;
@@ -667,12 +667,12 @@ int HighsPrimalHeuristics::complementarityLns(
     }
     const double score = std::min(std::fabs(m == 1 ? vb.primal : vb.dual),
                                   std::fabs(m == 1 ? va.primal : va.dual));
-    const HighsDomainChange pin =
-        m == 1 ? HighsDomainChange{0.0, va.dual_col, HighsBoundType::kUpper}
+    const BeersDomainChange pin =
+        m == 1 ? BeersDomainChange{0.0, va.dual_col, BeersBoundType::kUpper}
         : va.is_row
-            ? HighsDomainChange{va.row_boundval, va.row, va.row_boundtype,
+            ? BeersDomainChange{va.row_boundval, va.row, va.row_boundtype,
                                 true}
-            : HighsDomainChange{va.col_boundval, va.primal_col,
+            : BeersDomainChange{va.col_boundval, va.primal_col,
                                 va.col_boundtype};
     cand.push_back({score, pin});
   }
@@ -690,7 +690,7 @@ int HighsPrimalHeuristics::complementarityLns(
       ++n_pinned;
       continue;
     }
-    localdom.changeBound(p.chg, HighsDomain::Reason::branching());
+    localdom.changeBound(p.chg, BeersDomain::Reason::branching());
     if (!localdom.infeasible()) localdom.propagate();
     if (localdom.infeasible()) {
       localdom.backtrack();
@@ -700,7 +700,7 @@ int HighsPrimalHeuristics::complementarityLns(
     ++n_pinned;
   }
 
-  HighsLpRelaxation heurlp(worker.getLpRelaxation());
+  BeersLpRelaxation heurlp(worker.getLpRelaxation());
   heurlp.setMipWorker(worker);
   heurlp.setProfiling(mipsolver.profiling_);
   heurlp.setObjectiveLimit(worker.upper_limit);
@@ -826,7 +826,7 @@ int HighsPrimalHeuristics::complementarityLns(
     // first dive, so each call processed a node or two and returned
     // kBranched: the rung's work was unchanged but it was split into ~n/2
     // dive() invocations, each repeating the per-dive setup.
-    const HighsSearch::NodeResult r = heur.dive(heur.getLocalNodes() + left);
+    const BeersSearch::NodeResult r = heur.dive(heur.getLocalNodes() + left);
     if (md.upper_bound < ub_seen) {
       ub_seen = md.upper_bound;
       max_dry_nodes = std::max(max_dry_nodes,
@@ -841,11 +841,11 @@ int HighsPrimalHeuristics::complementarityLns(
       death = "at-bound";
       break;
     }
-    if (r == HighsSearch::NodeResult::kOpen) {
+    if (r == BeersSearch::NodeResult::kOpen) {
       death = "limit";
       break;
     }
-    if (r == HighsSearch::NodeResult::kBranched) continue;  // node cap
+    if (r == BeersSearch::NodeResult::kBranched) continue;  // node cap
     if (worker.getGlobalDomain().infeasible()) {
       death = "global-infeasible";
       break;
@@ -867,7 +867,7 @@ int HighsPrimalHeuristics::complementarityLns(
   // The probe runs once per incumbent improvement while no node has been
   // processed; the nested pass was suppressed above, and the improvement
   // must not arm a fresh probe pass either -- consume the gate.
-  if (improved && ub_before < kHighsInf)
+  if (improved && ub_before < kBeersInf)
     md.complprobeupperlimit = md.upper_limit;
   // one line per call with the heuristic's own cost
   if (::beers::core::root_primal_config().log)

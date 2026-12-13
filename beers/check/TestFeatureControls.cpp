@@ -2,7 +2,7 @@
 //
 //   options  every control is an option record bound to its own object's
 //            field: setOptionValue reaches the field, a copy (the form the
-//            sub-MIP solver uses, HighsPrimalHeuristics) carries the value,
+//            sub-MIP solver uses, BeersPrimalHeuristics) carries the value,
 //            and a record of the copy writes the copy only; bad values are
 //            refused (any value outside the list of a closed string
 //            control too); every dependency names another control, and a
@@ -10,7 +10,7 @@
 //   retired  a retired environment variable produces the error that names
 //            its replacement option; a removed one says it was removed.
 //   highs    a model with complementarity pairs solved directly through
-//            Highs::run refuses a retired variable with an error status; a
+//            Beers::run refuses a retired variable with an error status; a
 //            plain LP and a plain MIP solve as before.
 //   docs     every control has one row, with its type, default and the
 //            names it replaces, in the feature-control table of
@@ -25,7 +25,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/core/feature_controls.h"
 
 namespace core = beers::core;
@@ -48,7 +48,7 @@ static std::string other_value(const core::FeatureControl& c) {
 
 static void test_options() {
   check(!core::feature_controls().empty(), "no feature control registered");
-  const HighsOptions defaults;
+  const BeersOptions defaults;
   for (const core::FeatureControl& c : core::feature_controls()) {
     const std::string name = c.name;
     check(core::find_feature_control(name) == &c, name + ": not found by name");
@@ -75,19 +75,19 @@ static void test_options() {
               core::feature_control_default(c),
           name + ": a fresh HighsOptions is not at the default");
 
-    Highs highs;
-    highs.setOptionValue("output_flag", false);
+    Beers beers;
+    beers.setOptionValue("output_flag", false);
     const std::string value = other_value(c);
-    check(highs.setOptionValue(name, value) == HighsStatus::kOk,
+    check(beers.setOptionValue(name, value) == BeersStatus::kOk,
           name + ": setOptionValue refused " + value);
-    check(core::feature_control_value(highs.getOptions(), c) == value,
+    check(core::feature_control_value(beers.getOptions(), c) == value,
           name + ": setOptionValue did not reach the field");
-    check(!core::feature_controls_equal(highs.getOptions(), defaults),
+    check(!core::feature_controls_equal(beers.getOptions(), defaults),
           name + ": feature_controls_equal missed the change");
 
     // Copy construction is the sub-MIP's form
-    // (HighsPrimalHeuristics: HighsOptions submipoptions = *options_mip_).
-    HighsOptions copy = highs.getOptions();
+    // (BeersPrimalHeuristics: BeersOptions submipoptions = *options_mip_).
+    BeersOptions copy = beers.getOptions();
     check(core::feature_control_value(copy, c) == value,
           name + ": the copy lost the value");
     // The copy's record writes the copy, not the original.
@@ -99,47 +99,47 @@ static void test_options() {
     check(core::feature_control_value(copy, c) ==
               core::feature_control_default(c),
           name + ": the copy's record did not write the copy");
-    check(core::feature_control_value(highs.getOptions(), c) == value,
+    check(core::feature_control_value(beers.getOptions(), c) == value,
           name + ": the copy's record wrote the original");
 
-    HighsOptions assigned;
-    assigned = highs.getOptions();
+    BeersOptions assigned;
+    assigned = beers.getOptions();
     check(core::feature_control_value(assigned, c) == value,
           name + ": copy assignment lost the value");
 
-    // Through the Highs option API, as a library user reads it.
+    // Through the Beers option API, as a library user reads it.
     if (c.type == core::FeatureControlType::kBool) {
       bool read = !(value == "on");
-      check(highs.getOptionValue(name, read) == HighsStatus::kOk &&
+      check(beers.getOptionValue(name, read) == BeersStatus::kOk &&
                 read == (value == "on"),
             name + ": getOptionValue disagrees");
-      check(highs.setOptionValue(name, "maybe") != HighsStatus::kOk,
+      check(beers.setOptionValue(name, "maybe") != BeersStatus::kOk,
             name + ": accepted the value 'maybe'");
     } else if (c.type == core::FeatureControlType::kString) {
       // Any name is accepted by an open control; an unregistered one falls
       // back to the built-in at the solve.  A closed one refuses a value
       // outside its list.
       std::string read;
-      check(highs.getOptionValue(name, read) == HighsStatus::kOk &&
+      check(beers.getOptionValue(name, read) == BeersStatus::kOk &&
                 read == value,
             name + ": getOptionValue disagrees");
       if (c.closed)
-        check(highs.setOptionValue(name, "maybe") != HighsStatus::kOk,
+        check(beers.setOptionValue(name, "maybe") != BeersStatus::kOk,
               name + ": accepted the value 'maybe'");
     } else {
-      check(highs.setOptionValue(name, HighsInt(-1)) != HighsStatus::kOk,
+      check(beers.setOptionValue(name, BeersInt(-1)) != BeersStatus::kOk,
             name + ": accepted -1");
-      check(highs.setOptionValue(name, c.mask_max + 1) != HighsStatus::kOk,
+      check(beers.setOptionValue(name, c.mask_max + 1) != BeersStatus::kOk,
             name + ": accepted a value above its largest bit");
     }
-    check(core::feature_control_value(highs.getOptions(), c) == value,
+    check(core::feature_control_value(beers.getOptions(), c) == value,
           name + ": a refused value changed the field");
 
     // Listed by the options API like every other user option.
     bool listed = false;
-    for (HighsInt i = 0; i < highs.getNumOptions(); ++i) {
+    for (BeersInt i = 0; i < beers.getNumOptions(); ++i) {
       std::string option;
-      highs.getOptionName(i, &option);
+      beers.getOptionName(i, &option);
       listed = listed || option == name;
     }
     check(listed, name + ": not listed by getOptionName");
@@ -228,54 +228,54 @@ static void test_retired() {
 // min -x - y over the box [0, 1]^2 with x + y <= 1.5: a pair (x, y) gives
 // -1, integrality on x gives -1.5, neither gives -1.5.
 enum class SmallModel { kLp, kMip, kPair };
-static HighsStatus solve_small(SmallModel kind, double& objective) {
-  Highs highs;
-  highs.setOptionValue("output_flag", false);
-  HighsLp lp;
+static BeersStatus solve_small(SmallModel kind, double& objective) {
+  Beers beers;
+  beers.setOptionValue("output_flag", false);
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 1;
   lp.col_cost_ = {-1, -1};
   lp.col_lower_ = {0, 0};
   lp.col_upper_ = {1, 1};
-  lp.row_lower_ = {-kHighsInf};
+  lp.row_lower_ = {-kBeersInf};
   lp.row_upper_ = {1.5};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_ = {0, 1, 2};
   lp.a_matrix_.index_ = {0, 0};
   lp.a_matrix_.value_ = {1, 1};
   if (kind == SmallModel::kMip)
-    lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kContinuous};
-  check(highs.passModel(lp) == HighsStatus::kOk, "passModel failed");
+    lp.integrality_ = {BeersVarType::kInteger, BeersVarType::kContinuous};
+  check(beers.passModel(lp) == BeersStatus::kOk, "passModel failed");
   if (kind == SmallModel::kPair)
-    check(highs.addComplementarityPair(0, 1) == HighsStatus::kOk,
+    check(beers.addComplementarityPair(0, 1) == BeersStatus::kOk,
           "addComplementarityPair failed");
-  const HighsStatus status = highs.run();
-  objective = highs.getInfo().objective_function_value;
+  const BeersStatus status = beers.run();
+  objective = beers.getInfo().objective_function_value;
   return status;
 }
 
-static void test_highs() {
+static void test_beers() {
   check(core::retired_environment_error().empty(),
         "a retired variable is set in the test environment");
   double objective = 0;
-  check(solve_small(SmallModel::kPair, objective) == HighsStatus::kOk &&
+  check(solve_small(SmallModel::kPair, objective) == BeersStatus::kOk &&
             objective == -1,
         "the pair model does not solve to -1 without a retired variable");
   for (const char* env : {"HIGHS_COMPL_PROP", "HBS_PLUNGE"}) {
     setenv(env, "0", 1);
-    const HighsStatus pair = solve_small(SmallModel::kPair, objective);
-    const HighsStatus lp = solve_small(SmallModel::kLp, objective);
+    const BeersStatus pair = solve_small(SmallModel::kPair, objective);
+    const BeersStatus lp = solve_small(SmallModel::kLp, objective);
     const double lp_objective = objective;
-    const HighsStatus mip = solve_small(SmallModel::kMip, objective);
+    const BeersStatus mip = solve_small(SmallModel::kMip, objective);
     unsetenv(env);
-    check(pair == HighsStatus::kError,
+    check(pair == BeersStatus::kError,
           std::string(env) + ": the pair model was solved");
-    check(lp == HighsStatus::kOk && lp_objective == -1.5,
+    check(lp == BeersStatus::kOk && lp_objective == -1.5,
           std::string(env) + ": the plain LP did not solve");
-    check(mip == HighsStatus::kOk && objective == -1.5,
+    check(mip == BeersStatus::kOk && objective == -1.5,
           std::string(env) + ": the plain MIP did not solve");
   }
-  check(solve_small(SmallModel::kPair, objective) == HighsStatus::kOk,
+  check(solve_small(SmallModel::kPair, objective) == BeersStatus::kOk,
         "the pair model fails after the variable was unset");
   std::cout << "highs: OK\n";
 }
@@ -385,7 +385,7 @@ int main(int argc, char** argv) {
     else if (mode == "retired")
       test_retired();
     else if (mode == "highs")
-      test_highs();
+      test_beers();
     else if (mode == "docs" && argc > 2)
       test_docs(argv[2]);
     else {

@@ -226,7 +226,7 @@ namespace
         if (r >= 0 && r < nr && j >= 0 && j < nf)
           cols[j].push_back({r, d.D.value(p)});
       }
-    HighsLp lp;
+    BeersLp lp;
     lp.num_col_ = nf;
     lp.num_row_ = nr;
     lp.col_cost_ = ctx.follower_objective_min();
@@ -252,21 +252,21 @@ namespace
     for (int r = 0; r < nr; ++r)
       {
         lp.row_upper_.push_back(bx[r]);
-        lp.row_lower_.push_back(ctx.follower_row_sense(r) == '=' ? bx[r] : -kHighsInf);
+        lp.row_lower_.push_back(ctx.follower_row_sense(r) == '=' ? bx[r] : -kBeersInf);
       }
     lp.a_matrix_.num_col_ = nf;
     lp.a_matrix_.num_row_ = nr;
     // On its own thread: an auxiliary solve must not run on the MIP engine
     // thread (its HiGHS scheduler is the solve's).
-    Highs h;
+    Beers h;
     bool solved = false;
     std::thread([&] {
       h.setOptionValue("output_flag", false);
       h.setOptionValue("threads", 1);
-      solved = h.passModel(lp) != HighsStatus::kError
-               && h.run() != HighsStatus::kError;
+      solved = h.passModel(lp) != BeersStatus::kError
+               && h.run() != BeersStatus::kError;
     }).join();
-    if (!solved || h.getModelStatus() != HighsModelStatus::kOptimal)
+    if (!solved || h.getModelStatus() != BeersModelStatus::kOptimal)
       return std::numeric_limits<double>::quiet_NaN();
     return h.getInfo().objective_function_value;
   }
@@ -301,7 +301,7 @@ namespace
                 *log += (log->empty() ? "" : ",") + name;
               }));
           }
-        options.add_highs_option("bilevel_padm_node", "off");
+        options.add_beers_option("bilevel_padm_node", "off");
         Problem problem(hb::util::FileHandling::get_mps_filename(path),
                         hb::util::FileHandling::get_aux_filename(path));
         Solver solver(problem);
@@ -589,7 +589,7 @@ namespace
         // the gate REJECTS -- the accepted one must still become the
         // incumbent (re-armed), shown by its letter 'V'
         options.builtin_root_heuristics(false);
-        options.add_highs_option("bilevel_padm_node", "off");
+        options.add_beers_option("bilevel_padm_node", "off");
         HeuristicSchedule s = sched(kNodeBit);
         s.node_start = 0.0;
         s.backoff = false;
@@ -925,10 +925,10 @@ namespace
         // the whole model before any heuristic call point.
         // ... and the SD root rows, which make the relaxation exact here:
         // the hook only fires on a root LP that is not bilevel feasible
-        options.add_highs_option("bilevel_presolve_lower_level", "off");
-        options.add_highs_option("bilevel_sd_root_block", "off");
+        options.add_beers_option("bilevel_presolve_lower_level", "off");
+        options.add_beers_option("bilevel_sd_root_block", "off");
         options.presolve("off");
-        options.add_highs_option("mip_heuristic_run_feasibility_jump", "false");
+        options.add_beers_option("mip_heuristic_run_feasibility_jump", "false");
         hs.push_back(std::make_shared<Lambda>(
           "uh-response", sched(kRootBit, RootSlot::kFirst),
           [&](const BilevelHeuristicContext& ctx, BilevelCandidateSink&) {
@@ -952,7 +952,7 @@ namespace
         // certified only until the account is spent; after that
         // submissions and services are refused.
         options.builtin_root_heuristics(false);
-        options.add_highs_option("bilevel_padm_node", "off");
+        options.add_beers_option("bilevel_padm_node", "off");
         HeuristicSchedule s = sched(kNodeBit, RootSlot::kLast, 0.0005);
         s.node_start = 0.0;
         s.backoff = false;
@@ -1072,7 +1072,7 @@ namespace
         // the built-in node engines publish nothing (bilevel_padm_node=off): the
         // user heuristics own the cadence -- every 3rd node (the smaller
         // node_freq), uh-pub3 firing at each, uh-pub6 at every second one
-        options.add_highs_option("bilevel_padm_node", "off");
+        options.add_beers_option("bilevel_padm_node", "off");
         for (int f : {3, 6})
           {
             HeuristicSchedule s = sched(kNodeBit);

@@ -1,5 +1,5 @@
 // Conflict propagation through the watched literals of
-// HighsDomain::ConflictPoolPropagation (upstream HiGHS #3571).  A stored
+// BeersDomain::ConflictPoolPropagation (upstream HiGHS #3571).  A stored
 // conflict {l1, ..., lk} forbids all of its literals at once; it watches two
 // literals that are not yet active, and a bound change that activates a
 // watched literal queues the conflict so that it fixes the last open
@@ -23,26 +23,26 @@
 // the global domain, raising x0 again must fix y <= 2.
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "TestUtil.hpp"
-#include "mip/HighsConflictPool.h"
-#include "mip/HighsDomain.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "mip/BeersConflictPool.h"
+#include "mip/BeersDomain.h"
+#include "mip/BeersMipSolver.h"
+#include "mip/BeersMipSolverData.h"
 
 namespace {
 // x0, x1, x2 in [0, 1] and y in [0, 5], all integer; one non-binding row
 // x0 + x1 + x2 + y <= 100.
-HighsLp model() {
-  HighsLp lp;
+BeersLp model() {
+  BeersLp lp;
   lp.num_col_ = 4;
   lp.num_row_ = 1;
   lp.col_cost_ = {0, 0, 0, 0};
   lp.col_lower_ = {0, 0, 0, 0};
   lp.col_upper_ = {1, 1, 1, 5};
-  lp.row_lower_ = {-kHighsInf};
+  lp.row_lower_ = {-kBeersInf};
   lp.row_upper_ = {100};
-  lp.integrality_.assign(4, HighsVarType::kInteger);
+  lp.integrality_.assign(4, BeersVarType::kInteger);
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.num_col_ = 4;
   lp.a_matrix_.num_row_ = 1;
@@ -52,46 +52,46 @@ HighsLp model() {
   return lp;
 }
 
-HighsDomainChange atLeast(HighsInt col, double val) {
-  return HighsDomainChange{val, col, HighsBoundType::kLower};
+BeersDomainChange atLeast(BeersInt col, double val) {
+  return BeersDomainChange{val, col, BeersBoundType::kLower};
 }
 }  // namespace
 
 int main() {
   using beers_test::check;
-  HighsCallback callback(nullptr);
-  HighsOptions options;
+  BeersCallback callback(nullptr);
+  BeersOptions options;
   options.output_flag = false;
-  HighsLp lp = model();
-  HighsSolution solution;
-  HighsMipSolver mip(callback, options, lp, solution);
-  mip.mipdata_.reset(new HighsMipSolverData(mip));
+  BeersLp lp = model();
+  BeersSolution solution;
+  BeersMipSolver mip(callback, options, lp, solution);
+  mip.mipdata_.reset(new BeersMipSolverData(mip));
   mip.mipdata_->feastol = options.mip_feasibility_tolerance;
   mip.mipdata_->epsilon = options.small_matrix_value;
   mip.mipdata_->setupDomainPropagation();
   // setupDomainPropagation rebuilds the global domain without the pools;
   // presolve registers them again, as here.
-  HighsConflictPool& pool = mip.mipdata_->getConflictPool();
+  BeersConflictPool& pool = mip.mipdata_->getConflictPool();
   mip.mipdata_->getDomain().addCutpool(mip.mipdata_->getCutPool());
   mip.mipdata_->getDomain().addConflictPool(pool);
-  HighsDomain local = mip.mipdata_->getDomain();
+  BeersDomain local = mip.mipdata_->getDomain();
 
   // Part 1
-  const std::vector<HighsDomainChange> later = {atLeast(0, 1), atLeast(1, 1)};
-  pool.addConflictFromOtherPool(later.data(), HighsInt(later.size()));
+  const std::vector<BeersDomainChange> later = {atLeast(0, 1), atLeast(1, 1)};
+  pool.addConflictFromOtherPool(later.data(), BeersInt(later.size()));
   local.propagate();
   check(!local.infeasible() && local.col_upper_[1] == 1,
         "a conflict with two open literals deduces nothing at addition");
 
-  local.changeBound(atLeast(0, 1), HighsDomain::Reason::branching());
+  local.changeBound(atLeast(0, 1), BeersDomain::Reason::branching());
   local.propagate();
   check(!local.infeasible(), "raising x0 stays feasible");
   std::printf("after x0 >= 1: x1 <= %g\n", local.col_upper_[1]);
   check(local.col_upper_[1] == 0,
         "the stored conflict {x0 >= 1, x1 >= 1} fixes x1 <= 0 once x0 >= 1");
 
-  const std::vector<HighsDomainChange> now = {atLeast(0, 1), atLeast(2, 1)};
-  pool.addConflictFromOtherPool(now.data(), HighsInt(now.size()));
+  const std::vector<BeersDomainChange> now = {atLeast(0, 1), atLeast(2, 1)};
+  pool.addConflictFromOtherPool(now.data(), BeersInt(now.size()));
   local.propagate();
   check(!local.infeasible() && local.col_upper_[2] == 0,
         "control: a conflict added with one open literal propagates at once");
@@ -102,13 +102,13 @@ int main() {
   check(local.col_lower_[0] == 0 && local.col_upper_[1] == 1 &&
             local.col_upper_[2] == 1,
         "the backtrack restores the global bounds");
-  local.changeBound(atLeast(0, 1), HighsDomain::Reason::branching());
-  local.changeBound(atLeast(3, 1), HighsDomain::Reason::branching());
-  local.changeBound(HighsDomainChange{2.0, 3, HighsBoundType::kUpper},
-                    HighsDomain::Reason::branching());
+  local.changeBound(atLeast(0, 1), BeersDomain::Reason::branching());
+  local.changeBound(atLeast(3, 1), BeersDomain::Reason::branching());
+  local.changeBound(BeersDomainChange{2.0, 3, BeersBoundType::kUpper},
+                    BeersDomain::Reason::branching());
   local.propagate();
-  const std::vector<HighsDomainChange> mixed = {atLeast(0, 1), atLeast(3, 3)};
-  pool.addConflictFromOtherPool(mixed.data(), HighsInt(mixed.size()));
+  const std::vector<BeersDomainChange> mixed = {atLeast(0, 1), atLeast(3, 3)};
+  pool.addConflictFromOtherPool(mixed.data(), BeersInt(mixed.size()));
   local.propagate();
   check(!local.infeasible() && local.col_upper_[3] == 2,
         "{x0 >= 1, y >= 3} added under y <= 2 stays feasible");
@@ -117,7 +117,7 @@ int main() {
   local.propagate();
   check(local.col_lower_[0] == 0 && local.col_upper_[3] == 5,
         "the backtrack restores y's bounds");
-  local.changeBound(atLeast(0, 1), HighsDomain::Reason::branching());
+  local.changeBound(atLeast(0, 1), BeersDomain::Reason::branching());
   local.propagate();
   std::printf("after x0 >= 1 again: x1 <= %g, x2 <= %g, y <= %g\n",
               local.col_upper_[1], local.col_upper_[2], local.col_upper_[3]);

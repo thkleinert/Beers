@@ -9,8 +9,8 @@
 /**@file presolve/HPresolve.h
  * @brief
  */
-#ifndef PRESOLVE_HIGHS_PRESOLVE_H_
-#define PRESOLVE_HIGHS_PRESOLVE_H_
+#ifndef PRESOLVE_BEERS_PRESOLVE_H_
+#define PRESOLVE_BEERS_PRESOLVE_H_
 #include <cassert>
 #include <cmath>
 #include <cstdint>
@@ -23,15 +23,15 @@
 
 #include "lp_data/HConst.h"
 #include "lp_data/HStruct.h"
-#include "lp_data/HighsLp.h"
-#include "lp_data/HighsOptions.h"
-#include "mip/HighsMipSolver.h"
+#include "lp_data/BeersLp.h"
+#include "lp_data/BeersOptions.h"
+#include "mip/BeersMipSolver.h"
 #include "presolve/HPresolveAnalysis.h"
-#include "util/HighsCDouble.h"
-#include "util/HighsHash.h"
-#include "util/HighsHashTree.h"
-#include "util/HighsLinearSumBounds.h"
-#include "util/HighsMatrixSlice.h"
+#include "util/BeersCDouble.h"
+#include "util/BeersHash.h"
+#include "util/BeersHashTree.h"
+#include "util/BeersLinearSumBounds.h"
+#include "util/BeersMatrixSlice.h"
 
 namespace presolve {
 
@@ -50,83 +50,83 @@ void complScratchFbbtCounts(int64_t& calls, int64_t& budget_skips,
 void complFreeDualCounts(int64_t& ub_commits, int64_t& budget_skips,
                          double& secs);
 
-class HighsPostsolveStack;
+class BeersPostsolveStack;
 
 class HPresolve {
   // pointer to model and options that where presolved
-  HighsLp* model;
-  const HighsOptions* options;
-  HighsTimer* timer;
-  HighsMipSolver* mipsolver = nullptr;
+  BeersLp* model;
+  const BeersOptions* options;
+  BeersTimer* timer;
+  BeersMipSolver* mipsolver = nullptr;
   // The postsolve stack of the running presolve (set in run()), used to map
   // a row to its ORIGINAL index when its scaling is recorded for the MIP
-  // (HighsMipSolverData::notePresolveRowScale).
-  const HighsPostsolveStack* runPostsolveStack = nullptr;
+  // (BeersMipSolverData::notePresolveRowScale).
+  const BeersPostsolveStack* runPostsolveStack = nullptr;
   double primal_feastol;
 
   // triplet storage
   std::vector<double> Avalue;
-  std::vector<HighsInt> Arow;
-  std::vector<HighsInt> Acol;
+  std::vector<BeersInt> Arow;
+  std::vector<BeersInt> Acol;
 
   // linked list links for column based links for each nonzero
-  std::vector<HighsInt> colhead;
-  std::vector<HighsInt> Anext;
-  std::vector<HighsInt> Aprev;
+  std::vector<BeersInt> colhead;
+  std::vector<BeersInt> Anext;
+  std::vector<BeersInt> Aprev;
 
   // splay tree links for row based iteration and nonzero lookup
-  std::vector<HighsInt> rowroot;
-  std::vector<HighsInt> ARleft;
-  std::vector<HighsInt> ARright;
+  std::vector<BeersInt> rowroot;
+  std::vector<BeersInt> ARleft;
+  std::vector<BeersInt> ARright;
 
   // length of rows and columns
-  std::vector<HighsInt> rowsize;
-  std::vector<HighsInt> rowsizeInteger;
-  std::vector<HighsInt> rowsizeImplInt;
-  std::vector<HighsInt> colsize;
+  std::vector<BeersInt> rowsize;
+  std::vector<BeersInt> rowsizeInteger;
+  std::vector<BeersInt> rowsizeImplInt;
+  std::vector<BeersInt> colsize;
 
   // vector to store the nonzero positions of a row
-  std::vector<HighsInt> rowpositions;
+  std::vector<BeersInt> rowpositions;
 
   // stack to reuse free slots
-  std::vector<HighsInt> freeslots;
+  std::vector<BeersInt> freeslots;
 
   // vectors holding implied bounds on primal and dual variables as well as
   // their origins
   std::vector<double> implColLower;
   std::vector<double> implColUpper;
-  std::vector<HighsInt> colLowerSource;
-  std::vector<HighsInt> colUpperSource;
+  std::vector<BeersInt> colLowerSource;
+  std::vector<BeersInt> colUpperSource;
   std::vector<double> rowDualLower;
   std::vector<double> rowDualUpper;
   std::vector<double> implRowDualLower;
   std::vector<double> implRowDualUpper;
-  std::vector<HighsInt> rowDualLowerSource;
-  std::vector<HighsInt> rowDualUpperSource;
-  std::vector<std::set<HighsInt>> colImplSourceByRow;
-  std::vector<std::set<HighsInt>> implRowDualSourceByCol;
+  std::vector<BeersInt> rowDualLowerSource;
+  std::vector<BeersInt> rowDualUpperSource;
+  std::vector<std::set<BeersInt>> colImplSourceByRow;
+  std::vector<std::set<BeersInt>> implRowDualSourceByCol;
 
   // implied bounds on values of primal and dual rows computed from the bounds
   // of primal and dual variables
-  HighsLinearSumBounds impliedRowBounds;
-  HighsLinearSumBounds impliedDualRowBounds;
+  BeersLinearSumBounds impliedRowBounds;
+  BeersLinearSumBounds impliedDualRowBounds;
 
-  std::vector<HighsInt> changedRowIndices;
+  std::vector<BeersInt> changedRowIndices;
   std::vector<uint8_t> changedRowFlag;
-  std::vector<HighsInt> changedColIndices;
+  std::vector<BeersInt> changedColIndices;
   std::vector<uint8_t> changedColFlag;
 
-  std::vector<std::pair<HighsInt, HighsInt>> substitutionOpportunities;
+  std::vector<std::pair<BeersInt, BeersInt>> substitutionOpportunities;
 
-  std::unordered_map<HighsInt,
-                     HighsHashTree<std::pair<HighsInt, HighsInt>, double>>
+  std::unordered_map<BeersInt,
+                     BeersHashTree<std::pair<BeersInt, BeersInt>, double>>
       liftingOpportunities;
 
   // set with the sizes and indices of equation rows sorted by the size and a
   // vector to access there iterator positions in the set by index for quick
   // removal
-  std::set<std::pair<HighsInt, HighsInt>> equations;
-  std::vector<std::set<std::pair<HighsInt, HighsInt>>::iterator> eqiters;
+  std::set<std::pair<BeersInt, BeersInt>> equations;
+  std::vector<std::set<std::pair<BeersInt, BeersInt>>::iterator> eqiters;
 
   // Deferred re-keying of `equations`.  Its key is (row size, row), so every
   // single nonzero removed from an equation row invalidates that row's key
@@ -153,15 +153,15 @@ class HPresolve {
   // deferred the old one) -- a differently ordered set, hence a different set
   // of reductions.  No current code path relaxes one side of an equation, but
   // capturing the key costs nothing and removes the dependency on that.
-  std::vector<HighsInt> pendingEqReinsert;
+  std::vector<BeersInt> pendingEqReinsert;
   std::vector<uint8_t> eqReinsertPending;
-  std::vector<HighsInt> pendingEqKey;
+  std::vector<BeersInt> pendingEqKey;
   bool eqDeferActive = true;
 
   bool shrinkProblemEnabled;
   size_t reductionLimit;
 
-  // Cache of HighsHashHelpers::sparse_index_pow(i) for i = 0, 1, ...: the
+  // Cache of BeersHashHelpers::sparse_index_pow(i) for i = 0, 1, ...: the
   // index factor the row/column hashing in detectParallelRowsAndCols would
   // otherwise re-derive with a modular exponentiation for every nonzero, twice.
   // The entries depend on nothing but the index (row and column indices share
@@ -170,8 +170,8 @@ class HPresolve {
   std::vector<std::uint64_t> sparseIndexPow;
 
   // vectors storing singleton rows and columns
-  std::vector<HighsInt> singletonRows;
-  std::vector<HighsInt> singletonColumns;
+  std::vector<BeersInt> singletonRows;
+  std::vector<BeersInt> singletonColumns;
 
   // flags to mark rows/columns as deleted
   std::vector<uint8_t> rowDeleted;
@@ -194,9 +194,9 @@ class HPresolve {
   // column.  Built on first use; okSetInput, shrinkProblem and
   // dropResolvedComplementarityPairs drop it, since they renumber, reorder
   // or shorten the pair lists.
-  std::vector<HighsInt> colPairStart;
-  std::vector<HighsInt> colPairIndex;
-  std::vector<HighsInt> colRowPairCount;
+  std::vector<BeersInt> colPairStart;
+  std::vector<BeersInt> colPairIndex;
+  std::vector<BeersInt> colRowPairCount;
   bool colPairIndexValid = false;
   void buildColPairIndex();
 
@@ -211,7 +211,7 @@ class HPresolve {
   // decides whether its pair is resolved (fixed at zero) or forces the
   // partner to zero (fixed strictly positive).  Cleared on shrinkProblem,
   // where all remaining entries refer to pairs that were dropped anyway.
-  std::unordered_map<HighsInt, double> complColFixValue;
+  std::unordered_map<BeersInt, double> complColFixValue;
   // Set in removeRow when a complementarity row is deleted in a state that
   // already satisfies its pair: dual pinned at zero, or residual identically
   // zero (equality).  dropResolvedComplementarityPairs consults this instead
@@ -222,7 +222,7 @@ class HPresolve {
 
   // For a complementarity row, its dual column (-1 otherwise).  A complementarity
   // row may be removed as redundant only once this dual is fixed to zero.
-  std::vector<HighsInt> rowComplDual;
+  std::vector<BeersInt> rowComplDual;
 
   // Template-aware DuplicateColumn merge veto (aggregate_root SD templates,
   // column-list mode).  remapSdTemplate can rescue a merged pair only when
@@ -237,26 +237,26 @@ class HPresolve {
   bool sdTplVetoActive = false;
   // original col -> aggregated per-form coefficients (form ids enumerate
   // base and every link's expr/expr2 in order)
-  std::unordered_map<HighsInt, std::map<HighsInt, double>> sdTplCoef;
+  std::unordered_map<BeersInt, std::map<BeersInt, double>> sdTplCoef;
   // original multiplier col -> row-link ordinal in the ORIGINAL link list
-  std::unordered_map<HighsInt, HighsInt> sdTplUcolLink;
+  std::unordered_map<BeersInt, BeersInt> sdTplUcolLink;
   // original cols that survived an allowed template-support merge; a second
   // merge on them would form an unrescuable chain
-  std::set<HighsInt> sdTplMergedSurvivor;
+  std::set<BeersInt> sdTplMergedSurvivor;
   // original template-support cols that a transformColumn (scale/shift)
   // touched: a LATER merge on them composes the transform under the pair
   // rewrite's original-space substitution, which no pairwise identity
   // rescues (review finding C1) -- veto, mirroring the map builder's
   // pre-merge-transform guard.
-  std::set<HighsInt> sdTplTransformedCol;
+  std::set<BeersInt> sdTplTransformedCol;
   // Build the veto index once (idempotent); shared by the merge veto and
   // the transformColumn tracking above.
   void ensureSdTplVetoIndex();
   // true iff the candidate pair must not merge (call only from the
   // kMergeParallelCols application site)
   bool sdTemplateVetoesMerge(
-      const presolve::HighsPostsolveStack& postsolve_stack, HighsInt col,
-      HighsInt duplicateCol, double colScale);
+      const presolve::BeersPostsolveStack& postsolve_stack, BeersInt col,
+      BeersInt duplicateCol, double colScale);
 
   // flags to skip repeated single-equation handling (dual fixing) on unchanged
   // rows
@@ -265,13 +265,13 @@ class HPresolve {
   std::vector<uint16_t> numProbes;
 
   int64_t probingContingent;
-  HighsInt probingNumDelCol;
+  BeersInt probingNumDelCol;
 
   // progress made by the last complementarityBoundTighten call (bound
   // commits + released pairs); keeps fastPresolveLoop iterating so the
   // generic reductions and the complementarity reductions feed each other
   // even when the per-round deletion percentage is small
-  HighsInt complTightenProgress = 0;
+  BeersInt complTightenProgress = 0;
 
   // Dry-out latch for the scratch FBBT pass of complementarityBoundTighten
   // (spec component C2): set once a scratch-equipped call fires no rule that
@@ -281,16 +281,16 @@ class HPresolve {
   // so a pass that contributed nothing rarely pays on a re-run; a fresh
   // HPresolve run (e.g. after a MIP restart) starts re-armed.
   bool complFbbtDried = false;
-  HighsInt numProbed;
+  BeersInt numProbed;
 
   // counters for number of deleted rows and columns
-  HighsInt numDeletedRows;
-  HighsInt numDeletedCols;
+  BeersInt numDeletedRows;
+  BeersInt numDeletedCols;
 
   // store old problem sizes to compute percentage reductions in
   // presolve loop
-  HighsInt oldNumCol;
-  HighsInt oldNumRow;
+  BeersInt oldNumCol;
+  BeersInt oldNumRow;
   bool probingEarlyAbort;
 
   enum class Result {
@@ -316,103 +316,103 @@ class HPresolve {
     explicit operator Result() const { return my_result; };
   };
 
-  HighsPresolveStatus presolve_status_;
+  BeersPresolveStatus presolve_status_;
   HPresolveAnalysis analysis_;
 
   // private functions for different shared functionality and matrix
   // modification
 
-  void link(HighsInt pos);
+  void link(BeersInt pos);
 
-  void unlink(HighsInt pos);
+  void unlink(BeersInt pos);
 
-  void markChangedRow(HighsInt row);
+  void markChangedRow(BeersInt row);
 
-  void markChangedCol(HighsInt col);
+  void markChangedCol(BeersInt col);
 
-  double getMaxAbsColVal(HighsInt col) const;
+  double getMaxAbsColVal(BeersInt col) const;
 
-  double getMaxAbsRowVal(HighsInt row) const;
+  double getMaxAbsRowVal(BeersInt row) const;
 
-  bool checkUpdateColImpliedBounds(HighsInt row, double* rowLower = nullptr,
+  bool checkUpdateColImpliedBounds(BeersInt row, double* rowLower = nullptr,
                                    double* rowUpper = nullptr) const;
 
-  Result updateColImpliedBounds(HighsInt row, HighsInt col, double val);
+  Result updateColImpliedBounds(BeersInt row, BeersInt col, double val);
 
-  Result updateColImpliedBounds(HighsInt row);
+  Result updateColImpliedBounds(BeersInt row);
 
-  bool checkUpdateRowDualImpliedBounds(HighsInt col,
+  bool checkUpdateRowDualImpliedBounds(BeersInt col,
                                        double* dualRowLower = nullptr,
                                        double* dualRowUpper = nullptr) const;
 
-  void updateRowDualImpliedBounds(HighsInt row, HighsInt col, double val);
+  void updateRowDualImpliedBounds(BeersInt row, BeersInt col, double val);
 
-  void updateRowDualImpliedBounds(HighsInt col);
+  void updateRowDualImpliedBounds(BeersInt col);
 
-  void resetColImpliedBounds(HighsInt col, HighsInt row = -1);
+  void resetColImpliedBounds(BeersInt col, BeersInt row = -1);
 
-  void resetRowDualImpliedBounds(HighsInt row, HighsInt col = -1);
+  void resetRowDualImpliedBounds(BeersInt row, BeersInt col = -1);
 
-  void resetColImpliedBoundsDerivedFromRow(HighsInt row);
+  void resetColImpliedBoundsDerivedFromRow(BeersInt row);
 
-  void resetRowDualImpliedBoundsDerivedFromCol(HighsInt col);
+  void resetRowDualImpliedBoundsDerivedFromCol(BeersInt col);
 
-  void resetRowDualImpliedBoundsIfDualSideLost(HighsInt col, bool isLowerBound);
+  void resetRowDualImpliedBoundsIfDualSideLost(BeersInt col, bool isLowerBound);
 
-  bool rowCoefficientsIntegral(HighsInt row, double scale) const;
+  bool rowCoefficientsIntegral(BeersInt row, double scale) const;
 
-  bool isImpliedFree(HighsInt col) const;
+  bool isImpliedFree(BeersInt col) const;
 
-  bool isDualImpliedFree(HighsInt row) const;
+  bool isDualImpliedFree(BeersInt row) const;
 
-  void dualImpliedFreeGetRhsAndRowType(HighsInt row, double& rhs,
-                                       HighsPostsolveStack::RowType& rowType,
+  void dualImpliedFreeGetRhsAndRowType(BeersInt row, double& rhs,
+                                       BeersPostsolveStack::RowType& rowType,
                                        bool relaxRowDualBounds = false);
 
-  bool isEquation(HighsInt row) const;
+  bool isEquation(BeersInt row) const;
 
-  bool isRanged(HighsInt row) const;
+  bool isRanged(BeersInt row) const;
 
-  bool isRedundant(HighsInt row) const;
+  bool isRedundant(BeersInt row) const;
 
-  bool yieldsImpliedLowerBound(HighsInt row, double val) const;
+  bool yieldsImpliedLowerBound(BeersInt row, double val) const;
 
-  bool yieldsImpliedUpperBound(HighsInt row, double val) const;
+  bool yieldsImpliedUpperBound(BeersInt row, double val) const;
 
-  bool isImpliedEquationAtLower(HighsInt row) const;
+  bool isImpliedEquationAtLower(BeersInt row) const;
 
-  bool isImpliedEquationAtUpper(HighsInt row) const;
+  bool isImpliedEquationAtUpper(BeersInt row) const;
 
-  void resetRowDualImpliedBoundsDerivedFromRowCols(HighsInt row);
+  void resetRowDualImpliedBoundsDerivedFromRowCols(BeersInt row);
 
-  StatusResult isImpliedIntegral(HighsInt col);
+  StatusResult isImpliedIntegral(BeersInt col);
 
-  StatusResult isImpliedInteger(HighsInt col) const;
+  StatusResult isImpliedInteger(BeersInt col) const;
 
-  StatusResult convertImpliedInteger(HighsInt col, HighsInt row = -1,
+  StatusResult convertImpliedInteger(BeersInt col, BeersInt row = -1,
                                      bool skipInputChecks = false);
 
-  bool isLowerImplied(HighsInt col) const;
+  bool isLowerImplied(BeersInt col) const;
 
-  bool isLowerStrictlyImplied(HighsInt col, double* tolerance = nullptr) const;
+  bool isLowerStrictlyImplied(BeersInt col, double* tolerance = nullptr) const;
 
-  bool isUpperImplied(HighsInt col) const;
+  bool isUpperImplied(BeersInt col) const;
 
-  bool isUpperStrictlyImplied(HighsInt col, double* tolerance = nullptr) const;
+  bool isUpperStrictlyImplied(BeersInt col, double* tolerance = nullptr) const;
 
-  bool isStrictlyImpliedForDual(HighsInt col, bool isLowerBound) const;
+  bool isStrictlyImpliedForDual(BeersInt col, bool isLowerBound) const;
 
   // Bound-redundancy answers for DUAL consumers (modifyImpliedRowDualBound):
   // identical to isLower/isUpperImplied except that a complementarity member
   // is never redundant on the strength of an implied bound.  Do not collapse
   // these back into the plain predicates -- see the comment in HPresolve.cpp.
-  bool isLowerImpliedForDual(HighsInt col) const;
+  bool isLowerImpliedForDual(BeersInt col) const;
 
-  bool isUpperImpliedForDual(HighsInt col) const;
+  bool isUpperImpliedForDual(BeersInt col) const;
 
-  HighsInt countFillin(HighsInt row);
+  BeersInt countFillin(BeersInt row);
 
-  void reinsertEquation(HighsInt row);
+  void reinsertEquation(BeersInt row);
 
   // Apply every queued re-key (see pendingEqReinsert).
   void flushEquationReinserts();
@@ -429,88 +429,88 @@ class HPresolve {
     ~EquationReadScope() { hp.eqDeferActive = prev; }
   };
 
-  void clearLiftingOpportunities(HighsInt row) {
+  void clearLiftingOpportunities(BeersInt row) {
     auto search = liftingOpportunities.find(row);
     if (search != liftingOpportunities.end()) search->second.clear();
   };
 
 #ifndef NDEBUG
-  void debugPrintRow(HighsPostsolveStack& postsolve_stack, HighsInt row);
+  void debugPrintRow(BeersPostsolveStack& postsolve_stack, BeersInt row);
 #endif
 
-  HighsInt findNonzero(HighsInt row, HighsInt col);
+  BeersInt findNonzero(BeersInt row, BeersInt col);
 
   bool okFromCSC(const std::vector<double>& Aval,
-                 const std::vector<HighsInt>& Aindex,
-                 const std::vector<HighsInt>& Astart);
+                 const std::vector<BeersInt>& Aindex,
+                 const std::vector<BeersInt>& Astart);
 
   bool okFromCSR(const std::vector<double>& ARval,
-                 const std::vector<HighsInt>& ARindex,
-                 const std::vector<HighsInt>& ARstart);
+                 const std::vector<BeersInt>& ARindex,
+                 const std::vector<BeersInt>& ARstart);
 
-  void toCSC(std::vector<double>& Aval, std::vector<HighsInt>& Aindex,
-             std::vector<HighsInt>& Astart);
+  void toCSC(std::vector<double>& Aval, std::vector<BeersInt>& Aindex,
+             std::vector<BeersInt>& Astart);
 
-  void getRowPositions(HighsInt row,
-                       std::vector<HighsInt>& myrowpositions) const;
+  void getRowPositions(BeersInt row,
+                       std::vector<BeersInt>& myrowpositions) const;
 
-  void storeRow(HighsInt row);
+  void storeRow(BeersInt row);
 
-  HighsTripletPositionSlice getStoredRow() const;
+  BeersTripletPositionSlice getStoredRow() const;
 
-  HighsTripletListSlice getColumnVector(HighsInt col) const;
+  BeersTripletListSlice getColumnVector(BeersInt col) const;
 
-  HighsTripletTreeSlicePreOrder getRowVector(HighsInt row) const;
+  BeersTripletTreeSlicePreOrder getRowVector(BeersInt row) const;
 
-  HighsTripletTreeSliceInOrder getSortedRowVector(HighsInt row) const;
+  BeersTripletTreeSliceInOrder getSortedRowVector(BeersInt row) const;
 
-  void markRowDeleted(HighsInt row);
+  void markRowDeleted(BeersInt row);
 
-  void markColDeleted(HighsInt col);
+  void markColDeleted(BeersInt col);
 
-  Result fixColToLower(HighsPostsolveStack& postsolve_stack, HighsInt col);
+  Result fixColToLower(BeersPostsolveStack& postsolve_stack, BeersInt col);
 
-  Result fixColToUpper(HighsPostsolveStack& postsolve_stack, HighsInt col);
+  Result fixColToUpper(BeersPostsolveStack& postsolve_stack, BeersInt col);
 
-  void fixColToZero(HighsPostsolveStack& postsolve_stack, HighsInt col);
+  void fixColToZero(BeersPostsolveStack& postsolve_stack, BeersInt col);
 
-  Result transformColumn(HighsPostsolveStack& postsolve_stack, HighsInt col,
+  Result transformColumn(BeersPostsolveStack& postsolve_stack, BeersInt col,
                          double scale, double constant);
 
-  void scaleRow(HighsInt row, double scale, bool integral = false);
+  void scaleRow(BeersInt row, double scale, bool integral = false);
 
-  void scaleStoredRow(HighsInt row, double scale, bool integral = false);
+  void scaleStoredRow(BeersInt row, double scale, bool integral = false);
 
-  void substitute(HighsInt row, HighsInt col, double rhs);
+  void substitute(BeersInt row, BeersInt col, double rhs);
 
-  Result changeColUpper(HighsInt col, double newUpper);
+  Result changeColUpper(BeersInt col, double newUpper);
 
-  Result changeColLower(HighsInt col, double newLower);
+  Result changeColLower(BeersInt col, double newLower);
 
-  Result changeColBounds(HighsInt col, double newLower, double newUpper);
+  Result changeColBounds(BeersInt col, double newLower, double newUpper);
 
-  Result checkColBounds(HighsInt col, bool* isFixed = nullptr);
+  Result checkColBounds(BeersInt col, bool* isFixed = nullptr);
 
-  void changeRowDualUpper(HighsInt row, double newUpper);
+  void changeRowDualUpper(BeersInt row, double newUpper);
 
-  void changeRowDualLower(HighsInt row, double newLower);
+  void changeRowDualLower(BeersInt row, double newLower);
 
-  void changeImplColUpper(HighsInt col, double newUpper, HighsInt originRow);
+  void changeImplColUpper(BeersInt col, double newUpper, BeersInt originRow);
 
-  void changeImplColLower(HighsInt col, double newLower, HighsInt originRow);
+  void changeImplColLower(BeersInt col, double newLower, BeersInt originRow);
 
-  void changeImplRowDualUpper(HighsInt row, double newUpper,
-                              HighsInt originCol);
+  void changeImplRowDualUpper(BeersInt row, double newUpper,
+                              BeersInt originCol);
 
-  void changeImplRowDualLower(HighsInt row, double newLower,
-                              HighsInt originCol);
+  void changeImplRowDualLower(BeersInt row, double newLower,
+                              BeersInt originCol);
 
-  Result scaleMIP(HighsPostsolveStack& postsolve_stack);
+  Result scaleMIP(BeersPostsolveStack& postsolve_stack);
 
-  Result applyConflictGraphSubstitutions(HighsPostsolveStack& postsolve_stack,
-                                         HighsInt& numDelCol);
+  Result applyConflictGraphSubstitutions(BeersPostsolveStack& postsolve_stack,
+                                         BeersInt& numDelCol);
 
-  Result fastPresolveLoop(HighsPostsolveStack& postsolve_stack);
+  Result fastPresolveLoop(BeersPostsolveStack& postsolve_stack);
 
   // Complementarity bound tightening: for each pair (s, λ), if lb(s) > 0
   // can be proved from row activity bounds, fix ub(λ) = 0.  Written via
@@ -519,10 +519,10 @@ class HPresolve {
   // The option bilevel_presolve_compl_tightening=off skips the tightening
   // (the C2 scratch pass, the C3 member upper bounds and the pair-rule
   // fixpoint) and runs only the tail below.
-  Result complementarityBoundTighten(HighsPostsolveStack& postsolve_stack);
+  Result complementarityBoundTighten(BeersPostsolveStack& postsolve_stack);
   // Its tail: the C5 redundancy release, then the release of the resolved
   // pairs (bookkeeping, always run; see releaseResolvedComplementarityPairs).
-  Result complementarityReleaseTail(HighsPostsolveStack& postsolve_stack);
+  Result complementarityReleaseTail(BeersPostsolveStack& postsolve_stack);
 
   // Up-front complementarity infeasibility prescan (bilevel_presolve_compl_prescan,
   // default ON).  Read-only: it commits nothing and returns either kOk or
@@ -543,7 +543,7 @@ class HPresolve {
     // contribution is the only infinite one still gets a finite residual
     // and a single infinite bound does not poison the whole row).
     std::vector<double> actLo, actHi;
-    std::vector<HighsInt> nInfLo, nInfHi;
+    std::vector<BeersInt> nInfLo, nInfHi;
   };
 
   // The C2 scratch fixpoint FBBT pass of complementarityBoundTighten (see
@@ -551,13 +551,13 @@ class HPresolve {
   void complScratchFbbt(ComplScratchBounds& scratch);
   // Its interval rounds over `rows` (nullptr = all rows); shared with
   // complFreeDualUbPass.
-  void complScratchFbbtRounds(ComplScratchBounds& scratch, HighsInt rounds,
-                              const std::vector<HighsInt>* rows);
+  void complScratchFbbtRounds(ComplScratchBounds& scratch, BeersInt rounds,
+                              const std::vector<BeersInt>* rows);
 
   // Early free-dual upper-bound pass, before initialRowAndColPresolve (see
   // the definition): commits finite scratch ubs on the follower's free
   // duals so complInfeasiblePrescan can read them.
-  Result complFreeDualUbPass(HighsPostsolveStack& postsolve_stack);
+  Result complFreeDualUbPass(BeersPostsolveStack& postsolve_stack);
   // ORIGINAL-space mask of BilevelAnnotations::follower_free_duals,
   // built in okSetInput(mipsolver) from orig_model_; empty = pass off.
   std::vector<uint8_t> complFreeDualOrig_;
@@ -566,7 +566,7 @@ class HPresolve {
   // at every call -- identical semantics to the former function-local
   // instances, promoted to members to avoid the per-call allocations).
   ComplScratchBounds complScratch_;
-  std::unordered_map<HighsInt, double> complRowScaleCache_;
+  std::unordered_map<BeersInt, double> complRowScaleCache_;
 
   // --- C5 (complRedundancyRelease) dirty-set memo -------------------------
   // The redundancy certificate of a pair reads ONLY: lambda's own column
@@ -589,17 +589,17 @@ class HPresolve {
   std::vector<int64_t> complC5Pass_;
   std::vector<int64_t> complC5RowTouch_;
   std::vector<uint8_t> complC5ColDirty_;
-  std::vector<HighsInt> complC5DirtyCols_;
+  std::vector<BeersInt> complC5DirtyCols_;
   int64_t complC5PassCounter_ = 0;
   // dense per-column pair-role counts (replace the per-call hash containers)
-  std::vector<HighsInt> complC5SecondCount_;
+  std::vector<BeersInt> complC5SecondCount_;
   std::vector<uint8_t> complC5IsFirst_;
 
-  void complC5TouchRow(HighsInt row) {
+  void complC5TouchRow(BeersInt row) {
     if (static_cast<size_t>(row) < complC5RowTouch_.size())
       complC5RowTouch_[row] = complC5PassCounter_;
   }
-  void complC5TouchCol(HighsInt col) {
+  void complC5TouchCol(BeersInt col) {
     if (static_cast<size_t>(col) < complC5ColDirty_.size() &&
         !complC5ColDirty_[col]) {
       complC5ColDirty_[col] = 1;
@@ -623,22 +623,22 @@ class HPresolve {
   // invalid when the pin comes from the complementarity certificate) and
   // enter the newly created equation into the equation set (reinsertEquation
   // only handles rows that are already in it).
-  void pinRowActive(HighsInt row, double bound_val, bool at_upper);
+  void pinRowActive(BeersInt row, double bound_val, bool at_upper);
 
   // Scale-aware certificate margin of a row for the complementarity
   // certificates, eps * max(1, 10 * live row scale); rowScaleCache is the
   // caller-owned per-tighten-call cache (see the definition for why per-call
   // caching is safe).
   double complCertMargin(
-      HighsInt row, std::unordered_map<HighsInt, double>& rowScaleCache) const;
+      BeersInt row, std::unordered_map<BeersInt, double>& rowScaleCache) const;
 
   // Fresh implied bounds of a column from the rows it appears in, for the
   // complementarity certificates (see the soundness contract at the
   // definition): lb/ub are additionally seeded from the scratch bounds when
   // the scratch pass ran; lbHard/ubHard carry the scratch-free (pre-C2)
   // certificate alongside.
-  void complFreshImpliedBounds(HighsInt col, const ComplScratchBounds& scratch,
-                               std::unordered_map<HighsInt, double>& rowScaleCache,
+  void complFreshImpliedBounds(BeersInt col, const ComplScratchBounds& scratch,
+                               std::unordered_map<BeersInt, double>& rowScaleCache,
                                double& lb, double& ub, double& lbHard,
                                double& ubHard);
 
@@ -653,7 +653,7 @@ class HPresolve {
   // fixpoint; fixes are committed through the standard changeColUpper path
   // so the release sweep drops the pairs.  numFixed is incremented per
   // released lambda.
-  Result complRedundancyRelease(HighsPostsolveStack& postsolve_stack,
+  Result complRedundancyRelease(BeersPostsolveStack& postsolve_stack,
                                 size_t& numFixed);
 
   // Release complementarity pairs that presolve has resolved: force the
@@ -673,23 +673,23 @@ class HPresolve {
   // Valid for the DUAL side of any pair; for the PRIMAL (s) side use the
   // pair-aware twins below, which measure against the pair's reference
   // bound instead of zero.
-  bool complSideFixedAtZero(HighsInt col) const;
+  bool complSideFixedAtZero(BeersInt col) const;
 
   // True if this side of a complementarity pair is bounded away from zero by
   // a committed hard bound (or was removed at a strictly positive fix value),
   // i.e. the partner side must be zero.  Implied/soft bounds do not count.
   // Dual-side only, as above.
-  bool complSidePositive(HighsInt col) const;
+  bool complSidePositive(BeersInt col) const;
 
   // Residual-based twins for the PRIMAL side of a (possibly bound-aware)
   // pair: the residual is `first`'s distance from the pair's reference
-  // bound (see HighsLp::ComplementarityPair), and these test that
+  // bound (see BeersLp::ComplementarityPair), and these test that
   // residual where the col-based twins test the value.  For a historic
   // lower-side pair with bound_val == 0 they reduce to the twins exactly.
   bool complPrimalSideResolved(
-      const HighsLp::ComplementarityPair& pair) const;
+      const BeersLp::ComplementarityPair& pair) const;
   bool complPrimalSidePositive(
-      const HighsLp::ComplementarityPair& pair) const;
+      const BeersLp::ComplementarityPair& pair) const;
 
   // Probing on complementarity pairs: tentatively impose each side of a
   // pair's disjunction (dual = 0 / slack = 0 or row active), propagate with a
@@ -698,23 +698,23 @@ class HPresolve {
   // BOTH assumptions are valid for the complementarity-feasible set and are
   // committed (this can derive finite bounds on otherwise unbounded duals).
   // numCommits reports how many bounds/fixings were committed.
-  Result complementarityProbing(HighsInt& numCommits);
+  Result complementarityProbing(BeersInt& numCommits);
 
   // True if column is a member of a complementarity pair and so must be kept
   // (not substituted out or fixed) by presolve.
-  bool isComplMember(HighsInt col) const {
+  bool isComplMember(BeersInt col) const {
     return !colComplMember.empty() && colComplMember[col];
   }
 
   // True if row is the primal side of a row-based complementarity pair and so
   // must be kept (not removed or used as a substitution row) by presolve.
-  bool isComplRow(HighsInt row) const {
+  bool isComplRow(BeersInt row) const {
     return !rowComplMember.empty() && rowComplMember[row];
   }
 
   // dualFixing may fix `col` by locks even under complementarity
   // (bilevel_presolve_compl_dual_fixing): no pair member, in no pair row.
-  bool complDualFixExempt(HighsInt col) const;
+  bool complDualFixExempt(BeersInt col) const;
 
   // True when DELETING `row` would relax the model: it is the primal side of
   // a row pair whose dual is not already pinned at zero.  Every row-deleting
@@ -732,7 +732,7 @@ class HPresolve {
   // remove 31 model relaxations under -r mip-lp once guarded.  Use this
   // predicate at any new site that removes a row, so "which deleting paths
   // are guarded?" is one grep rather than an audit.
-  bool complDeletionRelaxesModel(HighsInt row) const {
+  bool complDeletionRelaxesModel(BeersInt row) const {
     return isComplRow(row) &&
            !(rowComplDual[row] >= 0 &&
              model->col_upper_[rowComplDual[row]] <= primal_feastol);
@@ -776,19 +776,19 @@ class HPresolve {
   // Under the capacity guard: the objective-based fixing (lock-based dual
   // fixing, empty column) of `col`, a column of the current model, is
   // refused unless it is an untransformed primal column.
-  bool capacityGuardKeepsCol(const HighsPostsolveStack& postsolve_stack,
-                             HighsInt col) const;
+  bool capacityGuardKeepsCol(const BeersPostsolveStack& postsolve_stack,
+                             BeersInt col) const;
 
-  Result presolve(HighsPostsolveStack& postsolve_stack);
+  Result presolve(BeersPostsolveStack& postsolve_stack);
 
-  Result removeSlacks(HighsPostsolveStack& postsolve_stack);
+  Result removeSlacks(BeersPostsolveStack& postsolve_stack);
 
   // Stops at the time limit, and in a sub-MIP that the asynchronous tree
   // runs inline once the tree's stop flag is set (treeStopped).
   Result checkTimeLimit();
 
   // The presolve of a MIP that watches the tree's stop flag
-  // (HighsMipSolver::tree_stop, a guessed-cutoff sub-MIP call) and the flag
+  // (BeersMipSolver::tree_stop, a guessed-cutoff sub-MIP call) and the flag
   // is set.
   bool treeStopped() const;
 
@@ -811,22 +811,22 @@ class HPresolve {
   // this many matrix entries, which bounds the search to a few seconds.
   static constexpr double kDependentEquationsWorkLimit = 3.2e9;
 
-  Result checkLimits(HighsPostsolveStack& postsolve_stack);
+  Result checkLimits(BeersPostsolveStack& postsolve_stack);
 
   void storeCurrentProblemSize();
 
   double problemSizeReduction() const;
 
-  void computeColBounds(HighsInt col, HighsInt boundCol = -1,
-                        double boundColValue = -kHighsInf,
-                        HighsInt boundColCoeffPattern = 0,
+  void computeColBounds(BeersInt col, BeersInt boundCol = -1,
+                        double boundColValue = -kBeersInf,
+                        BeersInt boundColCoeffPattern = 0,
                         double* lowerBound = nullptr,
                         double* upperBound = nullptr,
                         double* worstCaseLowerBound = nullptr,
                         double* worstCaseUpperBound = nullptr);
 
   template <typename storageFormat>
-  HighsCDouble computeDynamism(const HighsMatrixSlice<storageFormat>& vector);
+  BeersCDouble computeDynamism(const BeersMatrixSlice<storageFormat>& vector);
 
   bool silentLog() const;
 
@@ -836,7 +836,7 @@ class HPresolve {
   // matrix_edit_limit_ stops the run (Result::kStopped, as the reduction
   // limit does) at the next limit check past it.
   double matrix_edits_ = 0.0;
-  double matrix_edit_limit_ = kHighsInf;
+  double matrix_edit_limit_ = kBeersInf;
   // Set when checkTimeLimit stopped the run (time limit or tree stop).
   bool time_limit_stopped_ = false;
   // Set while finaliseProbing applies what the enumeration found before a
@@ -851,154 +851,154 @@ class HPresolve {
   void setMatrixEditLimit(double limit) { matrix_edit_limit_ = limit; }
 
   // for LP presolve
-  bool okSetInput(HighsLp& model_, const HighsOptions& options_,
-                  const HighsInt presolve_reduction_limit,
-                  HighsTimer* timer = nullptr);
+  bool okSetInput(BeersLp& model_, const BeersOptions& options_,
+                  const BeersInt presolve_reduction_limit,
+                  BeersTimer* timer = nullptr);
 
   // for MIP presolve
-  bool okSetInput(HighsMipSolver& mipsolver,
-                  const HighsInt presolve_reduction_limit);
+  bool okSetInput(BeersMipSolver& mipsolver,
+                  const BeersInt presolve_reduction_limit);
 
-  HighsInt numNonzeros() const { return int(Avalue.size() - freeslots.size()); }
+  BeersInt numNonzeros() const { return int(Avalue.size() - freeslots.size()); }
 
   // The nonzeros of a row, for checks of a single rule from outside.
-  void getRowEntries(HighsInt row, std::vector<HighsInt>& index,
+  void getRowEntries(BeersInt row, std::vector<BeersInt>& index,
                      std::vector<double>& value) const {
     index.clear();
     value.clear();
-    for (const HighsSliceNonzero& nz : getRowVector(row)) {
+    for (const BeersSliceNonzero& nz : getRowVector(row)) {
       index.push_back(nz.index());
       value.push_back(nz.value());
     }
   }
 
-  Result shrinkProblem(HighsPostsolveStack& postsolve_stack);
+  Result shrinkProblem(BeersPostsolveStack& postsolve_stack);
 
-  void addToMatrix(const HighsInt row, const HighsInt col, const double val);
+  void addToMatrix(const BeersInt row, const BeersInt col, const double val);
 
-  Result prepareProbing(HighsPostsolveStack& postsolve_stack, bool& firstCall);
+  Result prepareProbing(BeersPostsolveStack& postsolve_stack, bool& firstCall);
 
-  Result finaliseProbing(HighsPostsolveStack& postsolve_stack, bool firstCall,
-                         HighsInt& numVarsFixed, HighsInt& numBndsTightened,
-                         HighsInt& numVarsSubstituted,
-                         HighsInt& liftedNonZeros);
+  Result finaliseProbing(BeersPostsolveStack& postsolve_stack, bool firstCall,
+                         BeersInt& numVarsFixed, BeersInt& numBndsTightened,
+                         BeersInt& numVarsSubstituted,
+                         BeersInt& liftedNonZeros);
 
-  std::pair<int64_t, HighsInt> computeProbingScore(HighsInt col) const;
+  std::pair<int64_t, BeersInt> computeProbingScore(BeersInt col) const;
 
-  Result runProbing(HighsPostsolveStack& postsolve_stack);
+  Result runProbing(BeersPostsolveStack& postsolve_stack);
 
-  Result liftingForProbing(HighsPostsolveStack& postsolve_stack);
+  Result liftingForProbing(BeersPostsolveStack& postsolve_stack);
 
-  Result dominatedColumns(HighsPostsolveStack& postsolve_stack);
+  Result dominatedColumns(BeersPostsolveStack& postsolve_stack);
 
-  Result doubletonEq(HighsPostsolveStack& postsolve_stack, HighsInt row,
-                     HighsPostsolveStack::RowType rowType);
+  Result doubletonEq(BeersPostsolveStack& postsolve_stack, BeersInt row,
+                     BeersPostsolveStack::RowType rowType);
 
-  Result singletonRow(HighsPostsolveStack& postsolve_stack, HighsInt row);
+  Result singletonRow(BeersPostsolveStack& postsolve_stack, BeersInt row);
 
-  Result emptyCol(HighsPostsolveStack& postsolve_stack, HighsInt col);
+  Result emptyCol(BeersPostsolveStack& postsolve_stack, BeersInt col);
 
-  Result singletonCol(HighsPostsolveStack& postsolve_stack, HighsInt col);
+  Result singletonCol(BeersPostsolveStack& postsolve_stack, BeersInt col);
 
-  void substituteFreeCol(HighsPostsolveStack& postsolve_stack, HighsInt row,
-                         HighsInt col, bool relaxRowDualBounds = false);
+  void substituteFreeCol(BeersPostsolveStack& postsolve_stack, BeersInt row,
+                         BeersInt col, bool relaxRowDualBounds = false);
 
-  Result rowPresolve(HighsPostsolveStack& postsolve_stack, HighsInt row);
+  Result rowPresolve(BeersPostsolveStack& postsolve_stack, BeersInt row);
 
-  Result colPresolve(HighsPostsolveStack& postsolve_stack, HighsInt col);
+  Result colPresolve(BeersPostsolveStack& postsolve_stack, BeersInt col);
 
-  Result detectDominatedCol(HighsPostsolveStack& postsolve_stack, HighsInt col,
+  Result detectDominatedCol(BeersPostsolveStack& postsolve_stack, BeersInt col,
                             bool handleSingletonRows = true);
 
   void computeLocks(
-      HighsInt col, bool considerObjective,
-      std::function<bool(HighsInt, bool, bool)> lockCallback) const;
+      BeersInt col, bool considerObjective,
+      std::function<bool(BeersInt, bool, bool)> lockCallback) const;
 
-  Result dualFixing(HighsPostsolveStack& postsolve_stack, HighsInt col);
+  Result dualFixing(BeersPostsolveStack& postsolve_stack, BeersInt col);
 
-  Result singletonColStuffing(HighsPostsolveStack& postsolve_stack,
-                              HighsInt col);
+  Result singletonColStuffing(BeersPostsolveStack& postsolve_stack,
+                              BeersInt col);
 
-  Result enumerateSolutions(HighsPostsolveStack& postsolve_stack);
+  Result enumerateSolutions(BeersPostsolveStack& postsolve_stack);
 
-  double computeImpliedLowerBound(HighsInt col, HighsInt boundCol = -1,
-                                  double boundColValue = kHighsInf,
-                                  HighsInt boundColCoeffPattern = 0);
+  double computeImpliedLowerBound(BeersInt col, BeersInt boundCol = -1,
+                                  double boundColValue = kBeersInf,
+                                  BeersInt boundColCoeffPattern = 0);
 
-  double computeImpliedUpperBound(HighsInt col, HighsInt boundCol = -1,
-                                  double boundColValue = kHighsInf,
-                                  HighsInt boundColCoeffPattern = 0);
+  double computeImpliedUpperBound(BeersInt col, BeersInt boundCol = -1,
+                                  double boundColValue = kBeersInf,
+                                  BeersInt boundColCoeffPattern = 0);
 
-  double computeWorstCaseLowerBound(HighsInt col, HighsInt boundCol = -1,
-                                    double boundColValue = kHighsInf,
-                                    HighsInt boundColCoeffPattern = 0);
+  double computeWorstCaseLowerBound(BeersInt col, BeersInt boundCol = -1,
+                                    double boundColValue = kBeersInf,
+                                    BeersInt boundColCoeffPattern = 0);
 
-  double computeWorstCaseUpperBound(HighsInt col, HighsInt boundCol = -1,
-                                    double boundColValue = kHighsInf,
-                                    HighsInt boundColCoeffPattern = 0);
+  double computeWorstCaseUpperBound(BeersInt col, BeersInt boundCol = -1,
+                                    double boundColValue = kBeersInf,
+                                    BeersInt boundColCoeffPattern = 0);
 
   Result checkOriginalModelBounds();
 
-  Result initialRowAndColPresolve(HighsPostsolveStack& postsolve_stack);
+  Result initialRowAndColPresolve(BeersPostsolveStack& postsolve_stack);
 
-  HighsModelStatus run(HighsPostsolveStack& postsolve_stack);
+  BeersModelStatus run(BeersPostsolveStack& postsolve_stack);
 
-  void substitute(HighsInt substcol, HighsInt staycol, double offset,
+  void substitute(BeersInt substcol, BeersInt staycol, double offset,
                   double scale);
 
-  void removeFixedCol(HighsInt col);
+  void removeFixedCol(BeersInt col);
 
-  void removeFixedCol(HighsInt col, double fixval);
+  void removeFixedCol(BeersInt col, double fixval);
 
-  void removeRow(HighsInt row);
+  void removeRow(BeersInt row);
 
-  Result removeDependentEquations(HighsPostsolveStack& postsolve_stack);
+  Result removeDependentEquations(BeersPostsolveStack& postsolve_stack);
 
-  Result removeDependentFreeCols(HighsPostsolveStack& postsolve_stack);
+  Result removeDependentFreeCols(BeersPostsolveStack& postsolve_stack);
 
-  Result aggregator(HighsPostsolveStack& postsolve_stack);
+  Result aggregator(BeersPostsolveStack& postsolve_stack);
 
-  Result removeRowSingletons(HighsPostsolveStack& postsolve_stack);
+  Result removeRowSingletons(BeersPostsolveStack& postsolve_stack);
 
-  Result presolveColSingletons(HighsPostsolveStack& postsolve_stack);
+  Result presolveColSingletons(BeersPostsolveStack& postsolve_stack);
 
-  Result presolveChangedRows(HighsPostsolveStack& postsolve_stack);
+  Result presolveChangedRows(BeersPostsolveStack& postsolve_stack);
 
-  Result presolveChangedCols(HighsPostsolveStack& postsolve_stack);
+  Result presolveChangedCols(BeersPostsolveStack& postsolve_stack);
 
-  Result removeDoubletonEquations(HighsPostsolveStack& postsolve_stack);
+  Result removeDoubletonEquations(BeersPostsolveStack& postsolve_stack);
 
-  Result strengthenInequalities(HighsPostsolveStack& postsolve_stack,
-                                HighsInt& num_strenghtened);
+  Result strengthenInequalities(BeersPostsolveStack& postsolve_stack,
+                                BeersInt& num_strenghtened);
 
   Result detectImpliedIntegers();
 
-  Result detectParallelRowsAndCols(HighsPostsolveStack& postsolve_stack);
+  Result detectParallelRowsAndCols(BeersPostsolveStack& postsolve_stack);
 
   template <typename RowStorageFormat>
-  Result equalityRowAddition(HighsPostsolveStack& postsolve_stack,
-                             HighsInt stayrow, HighsInt removerow, double scale,
-                             const HighsMatrixSlice<RowStorageFormat>& vector);
+  Result equalityRowAddition(BeersPostsolveStack& postsolve_stack,
+                             BeersInt stayrow, BeersInt removerow, double scale,
+                             const BeersMatrixSlice<RowStorageFormat>& vector);
 
-  void extractVarBounds(HighsInt row);
+  void extractVarBounds(BeersInt row);
 
-  Result sparsify(HighsPostsolveStack& postsolve_stack);
+  Result sparsify(BeersPostsolveStack& postsolve_stack);
 
   void setRelaxedImpliedBounds();
 
-  const HighsPresolveLog& getPresolveLog() const {
+  const BeersPresolveLog& getPresolveLog() const {
     return analysis_.presolve_log_;
   }
 
-  HighsPresolveStatus getPresolveStatus() const { return presolve_status_; }
+  BeersPresolveStatus getPresolveStatus() const { return presolve_status_; }
 
   bool zeroRowActivityFeasible() const;
 
-  HighsInt debugGetCheckCol() const;
-  HighsInt debugGetCheckRow() const;
+  BeersInt debugGetCheckCol() const;
+  BeersInt debugGetCheckRow() const;
 
-  Result presolveRuleTest(HighsPostsolveStack& postsolve_stack);
-  Result presolveRuleTestColStuffing(HighsPostsolveStack& postsolve_stack);
+  Result presolveRuleTest(BeersPostsolveStack& postsolve_stack);
+  Result presolveRuleTestColStuffing(BeersPostsolveStack& postsolve_stack);
 };
 
 }  // namespace presolve

@@ -15,11 +15,11 @@
 #include <vector>
 
 #include "beers/lp_iface/LpSolverTypes.h"
-#include "util/HighsInt.h"
+#include "util/BeersInt.h"
 
 class BeersObjectLp;
-class HighsDomain;
-struct HighsMipSolverData;
+class BeersDomain;
+struct BeersMipSolverData;
 
 namespace beers {
 namespace mip {
@@ -159,7 +159,7 @@ struct LambdaCleanupWorker {
   std::vector<double> applied_rl, applied_ru;
   // Per-call scratch buffers of LambdaCleanup::run, persisted here so
   // their heap capacity is reused across nodes.  Opaque: the pair-value
-  // element type lives in HighsMipSolverData.h, which includes this header.
+  // element type lives in BeersMipSolverData.h, which includes this header.
   struct Scratch;
   std::unique_ptr<Scratch> scratch;
   // BEERS_LAMBDA_CLEANUP_TRACE capture (see LambdaCleanup.cpp): this
@@ -187,7 +187,7 @@ struct LambdaCleanup {
   // (columns of the cleanup LP) and fixed entries (model columns held at the
   // node solution, folded into the RHS per call).
   struct Row {
-    HighsInt model_row = -1;
+    BeersInt model_row = -1;
     // Model row bounds (post runSetup's integral rounding).  For a row_pairs
     // row these are only a fallback: row-active branching tightens row bounds
     // node-locally, so the per-call bounds come from the local domain.
@@ -199,8 +199,8 @@ struct LambdaCleanup {
     // (issue #36: enigma's stationarity rows are scaled by up to 2^-20, and a
     // flat feastol widening came back as a 1.05 row violation).
     double widen = 1.0;
-    std::vector<std::pair<HighsInt, double>> float_entries;  // cleanup col idx
-    std::vector<std::pair<HighsInt, double>> fixed_entries;  // model col idx
+    std::vector<std::pair<BeersInt, double>> float_entries;  // cleanup col idx
+    std::vector<std::pair<BeersInt, double>> fixed_entries;  // model col idx
   };
 
   bool built = false;
@@ -252,12 +252,12 @@ struct LambdaCleanup {
   // LPs built against a pre-restart model invalidate themselves.
   int64_t generation = 0;
 
-  std::vector<HighsInt> float_cols;      // cleanup col -> model col
-  std::vector<HighsInt> cleanup_col_of;  // model col -> cleanup col, -1 fixed
+  std::vector<BeersInt> float_cols;      // cleanup col -> model col
+  std::vector<BeersInt> cleanup_col_of;  // model col -> cleanup col, -1 fixed
   // Flat pair index -> cleanup column of the pair's dual side; -1 when that
   // dual column did not qualify for the float set (its cleaned value is then
   // simply its raw value).
-  std::vector<HighsInt> pair_dual_col;
+  std::vector<BeersInt> pair_dual_col;
   std::vector<Row> rows;
 
   // Cumulative stats, reported once at end of solve.  Written from the
@@ -336,7 +336,7 @@ struct LambdaCleanup {
   // Precompute the float set F and row closure R for the current (presolved)
   // model.  Called from runSetup after the row-wise matrix and the integral
   // row-bound rounding exist; a restart lands there again and rebuilds.
-  void build(const HighsMipSolverData& mipdata);
+  void build(const BeersMipSolverData& mipdata);
 
   enum class Result {
     // Structure not built, no raw-violated pair, or the LP failed to reach a
@@ -361,7 +361,7 @@ struct LambdaCleanup {
 
   // cleaned_float may be nullptr: the values then stay readable through
   // cleanedFloat(worker) until the worker's next run().
-  Result run(const HighsMipSolverData& mipdata, const HighsDomain& localdom,
+  Result run(const BeersMipSolverData& mipdata, const BeersDomain& localdom,
              const std::vector<double>& sol, LambdaCleanupWorker& worker,
              std::vector<double>& cleaned_dual,
              std::vector<double>* cleaned_float);
@@ -415,14 +415,14 @@ struct LambdaCleanup {
   // miss instead of an arbitrary feasible-by-slack point.
   //
   // TOLERANCE CONTRACT: everything here is measured against the tolerance the
-  // CERTIFICATION GATE applies -- HighsMipSolver::solutionFeasible's
+  // CERTIFICATION GATE applies -- BeersMipSolver::solutionFeasible's
   // options_mip_->mip_feasibility_tolerance -- read from that one place and
   // used for both the complementarity fixings and the residual acceptance
   // test.  Nothing may be loosened to make a candidate pass: a point that
   // only survives a looser tolerance than the gate applies is a point the
   // gate is right to reject.
   //
-  // Column bounds come from the MODEL, never from a HighsDomain: worker
+  // Column bounds come from the MODEL, never from a BeersDomain: worker
   // domains carry cutoff-conditional redcost tightenings, and certifying a
   // candidate against those could exclude a valid optimum.
   //
@@ -433,15 +433,15 @@ struct LambdaCleanup {
   // float set keeps the candidate's own value (the caller re-certifies, so
   // that is a missed repair, never an unsound one).  On false `repaired` is
   // left exactly as passed in, and `residual` is the measured miss when the
-  // LP produced one and kHighsInf when it did not.
+  // LP produced one and kBeersInf when it did not.
   // ---------------------------------------------------------------------
-  bool repairAtFixedPrimal(const HighsMipSolverData& mipdata,
+  bool repairAtFixedPrimal(const BeersMipSolverData& mipdata,
                            const std::vector<double>& sol,
                            LambdaCleanupWorker& worker,
                            std::vector<double>& repaired, double& residual);
 
   // What the LAST repairAtFixedPrimal call concluded.  `residual` alone cannot
-  // carry this: kHighsInf means both "the LP hit its iteration limit" and "the
+  // carry this: kBeersInf means both "the LP hit its iteration limit" and "the
   // COLUMN bounds are infeasible, so this (x, y) admits no KKT completion",
   // and those are opposite statements about the candidate.
   enum class RepairVerdict {

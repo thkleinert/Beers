@@ -31,13 +31,13 @@ hgs_shell_quote(const std::string& s)
     }
 
 void
-hgs_read(Highs& m, std::string filename)
+hgs_read(Beers& m, std::string filename)
     {
       if (filename.size() >= 3 && filename.substr(filename.size() - 3) == ".gz")
         {
           // HiGHS reads .mps.gz natively when built with zlib; only fall
           // back to an external gunzip when that fails.
-          if (m.readModel(filename) == HighsStatus::kOk) return;
+          if (m.readModel(filename) == BeersStatus::kOk) return;
           char tmp_base[] = "/tmp/highs_mps_XXXXXX";
           int fd = mkstemp(tmp_base);
           if (fd == -1)
@@ -53,7 +53,7 @@ hgs_read(Highs& m, std::string filename)
               throw beers::util::DefaultException(
                 "HGS_MODEL_OPS::read", "gunzip failed for " + filename);
             }
-          HighsStatus status = m.readModel(tmp_file);
+          BeersStatus status = m.readModel(tmp_file);
           std::remove(tmp_base);
           std::remove(tmp_file.c_str());
           hgs_check(status, "read");

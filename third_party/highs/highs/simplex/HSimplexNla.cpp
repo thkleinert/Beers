@@ -15,15 +15,15 @@
 #include <stdio.h>
 
 #include "../extern/pdqsort/pdqsort.h"
-#include "parallel/HighsParallel.h"
+#include "parallel/BeersParallel.h"
 #include "simplex/HSimplex.h"
 
 using std::vector;
 
-void HSimplexNla::setup(const HighsLp* lp, HighsInt* basic_index,
-                        const HighsOptions* options, HighsTimer* timer,
-                        HighsSimplexAnalysis* analysis,
-                        const HighsSparseMatrix* factor_a_matrix,
+void HSimplexNla::setup(const BeersLp* lp, BeersInt* basic_index,
+                        const BeersOptions* options, BeersTimer* timer,
+                        BeersSimplexAnalysis* analysis,
+                        const BeersSparseMatrix* factor_a_matrix,
                         const double factor_pivot_threshold) {
   this->setLpAndScalePointers(lp);
   this->basic_index_ = basic_index;
@@ -36,22 +36,22 @@ void HSimplexNla::setup(const HighsLp* lp, HighsInt* basic_index,
       factor_a_matrix->start_.data(), factor_a_matrix->index_.data(),
       factor_a_matrix->value_.data(), this->basic_index_,
       factor_pivot_threshold, this->options_->factor_pivot_tolerance,
-      this->options_->highs_debug_level, &(this->options_->log_options));
-  assert(debugCheckData("After HSimplexNla::setup") == HighsDebugStatus::kOk);
+      this->options_->beers_debug_level, &(this->options_->log_options));
+  assert(debugCheckData("After HSimplexNla::setup") == BeersDebugStatus::kOk);
 }
 
-void HSimplexNla::setLpAndScalePointers(const HighsLp* for_lp) {
+void HSimplexNla::setLpAndScalePointers(const BeersLp* for_lp) {
   this->lp_ = for_lp;
   this->scale_ = NULL;
   if (for_lp->scale_.has_scaling && !for_lp->is_scaled_)
     this->scale_ = &(for_lp->scale_);
 }
 
-void HSimplexNla::setPointers(const HighsLp* for_lp,
-                              const HighsSparseMatrix* factor_a_matrix,
-                              HighsInt* basic_index,
-                              const HighsOptions* options, HighsTimer* timer,
-                              HighsSimplexAnalysis* analysis) {
+void HSimplexNla::setPointers(const BeersLp* for_lp,
+                              const BeersSparseMatrix* factor_a_matrix,
+                              BeersInt* basic_index,
+                              const BeersOptions* options, BeersTimer* timer,
+                              BeersSimplexAnalysis* analysis) {
   this->setLpAndScalePointers(for_lp);
   if (factor_a_matrix) factor_.setupMatrix(factor_a_matrix);
   if (basic_index) basic_index_ = basic_index;
@@ -71,8 +71,8 @@ void HSimplexNla::clear() {
   build_synthetic_tick_ = 0;
 }
 
-HighsInt HSimplexNla::invert() {
-  HighsInt rank_deficiency = factor_.build();
+BeersInt HSimplexNla::invert() {
+  BeersInt rank_deficiency = factor_.build();
   // Must not have timed out
   assert(rank_deficiency >= 0);
   build_synthetic_tick_ = factor_.build_synthetic_tick;
@@ -101,8 +101,8 @@ void HSimplexNla::ftranInScaledSpace(
   factor_.ftranCall(rhs, expected_density);
 }
 
-void HSimplexNla::update(HVector* aq, HVector* ep, HighsInt* iRow,
-                         HighsInt* hint) {
+void HSimplexNla::update(HVector* aq, HVector* ep, BeersInt* iRow,
+                         BeersInt* hint) {
   reportPackValue("  pack: aq Bf ", aq);
   reportPackValue("  pack: ep Bf ", ep);
   if (!update_.valid_) {
@@ -112,7 +112,7 @@ void HSimplexNla::update(HVector* aq, HVector* ep, HighsInt* iRow,
   }
 }
 
-double HSimplexNla::rowEp2NormInScaledSpace(const HighsInt iRow,
+double HSimplexNla::rowEp2NormInScaledSpace(const BeersInt iRow,
                                             const HVector& row_ep) const {
   if (scale_ == NULL) {
     return row_ep.norm2();
@@ -129,11 +129,11 @@ double HSimplexNla::rowEp2NormInScaledSpace(const HighsInt iRow,
   // Now compute the 2-norm of row_ep in the scaled space, unapplying
   // the scaling that was applied after BTRAN
   double row_ep_2norm = 0;
-  HighsInt to_entry;
+  BeersInt to_entry;
   const bool use_row_indices =
       sparseLoopStyle(row_ep.count, lp_->num_row_, to_entry);
-  for (HighsInt iEntry = 0; iEntry < to_entry; iEntry++) {
-    const HighsInt iRow = use_row_indices ? row_ep.index[iEntry] : iEntry;
+  for (BeersInt iEntry = 0; iEntry < to_entry; iEntry++) {
+    const BeersInt iRow = use_row_indices ? row_ep.index[iEntry] : iEntry;
     const double value_in_scaled_space =
         row_ep.array[iRow] / (row_scale[iRow] * col_scale_value);
     row_ep_2norm += value_in_scaled_space * value_in_scaled_space;
@@ -142,8 +142,8 @@ double HSimplexNla::rowEp2NormInScaledSpace(const HighsInt iRow,
 }
 
 void HSimplexNla::transformForUpdate(HVector* aq, HVector* ep,
-                                     const HighsInt variable_in,
-                                     const HighsInt row_out) {
+                                     const BeersInt variable_in,
+                                     const BeersInt row_out) {
   if (scale_ == NULL) return;
   // For (\hat)aq, UPDATE needs packValue and array[row_out] to
   // correspond to \bar{B}^{-1}(R.aq.cq), but CB.\bar{B}^{-1}(R.aq)
@@ -157,7 +157,7 @@ void HSimplexNla::transformForUpdate(HVector* aq, HVector* ep,
   reportPackValue("pack aq Bf ", aq);
   double cq_scale_factor = variableScaleFactor(variable_in);
 
-  for (HighsInt ix = 0; ix < aq->packCount; ix++)
+  for (BeersInt ix = 0; ix < aq->packCount; ix++)
     aq->packValue[ix] *= cq_scale_factor;
   reportPackValue("pack aq Af ", aq);
   //
@@ -174,24 +174,24 @@ void HSimplexNla::transformForUpdate(HVector* aq, HVector* ep,
   // \bar{B}^{-T}ep, but R.\bar{B}^{-T}(CB.ep) has been computed.
   //
   // Hence packValue needs to be unscaled by cp
-  for (HighsInt ix = 0; ix < ep->packCount; ix++)
+  for (BeersInt ix = 0; ix < ep->packCount; ix++)
     ep->packValue[ix] /= cp_scale_factor;
 }
 
-double HSimplexNla::variableScaleFactor(const HighsInt iVar) const {
+double HSimplexNla::variableScaleFactor(const BeersInt iVar) const {
   if (scale_ == NULL) return 1.0;
   return iVar < lp_->num_col_ ? scale_->col[iVar]
                               : 1.0 / scale_->row[iVar - lp_->num_col_];
 }
 
-double HSimplexNla::basicColScaleFactor(const HighsInt iCol) const {
+double HSimplexNla::basicColScaleFactor(const BeersInt iCol) const {
   if (scale_ == NULL) return 1.0;
   return variableScaleFactor(basic_index_[iCol]);
 }
 
 double HSimplexNla::pivotInScaledSpace(const HVector* aq,
-                                       const HighsInt variable_in,
-                                       const HighsInt row_out) const {
+                                       const BeersInt variable_in,
+                                       const BeersInt row_out) const {
   return aq->array[row_out] * variableScaleFactor(variable_in) /
          variableScaleFactor(basic_index_[row_out]);
 }
@@ -203,11 +203,11 @@ void HSimplexNla::setPivotThreshold(const double new_pivot_threshold) {
 void HSimplexNla::applyBasisMatrixRowScale(HVector& rhs) const {
   if (scale_ == NULL) return;
   const vector<double>& row_scale = scale_->row;
-  HighsInt to_entry;
+  BeersInt to_entry;
   const bool use_row_indices =
       sparseLoopStyle(rhs.count, lp_->num_row_, to_entry);
-  for (HighsInt iEntry = 0; iEntry < to_entry; iEntry++) {
-    const HighsInt iRow = use_row_indices ? rhs.index[iEntry] : iEntry;
+  for (BeersInt iEntry = 0; iEntry < to_entry; iEntry++) {
+    const BeersInt iRow = use_row_indices ? rhs.index[iEntry] : iEntry;
     rhs.array[iRow] *= row_scale[iRow];
   }
 }
@@ -216,12 +216,12 @@ void HSimplexNla::applyBasisMatrixColScale(HVector& rhs) const {
   if (scale_ == NULL) return;
   const vector<double>& col_scale = scale_->col;
   const vector<double>& row_scale = scale_->row;
-  HighsInt to_entry;
+  BeersInt to_entry;
   const bool use_row_indices =
       sparseLoopStyle(rhs.count, lp_->num_row_, to_entry);
-  for (HighsInt iEntry = 0; iEntry < to_entry; iEntry++) {
-    const HighsInt iCol = use_row_indices ? rhs.index[iEntry] : iEntry;
-    HighsInt iVar = basic_index_[iCol];
+  for (BeersInt iEntry = 0; iEntry < to_entry; iEntry++) {
+    const BeersInt iCol = use_row_indices ? rhs.index[iEntry] : iEntry;
+    BeersInt iVar = basic_index_[iCol];
     if (iVar < lp_->num_col_) {
       rhs.array[iCol] *= col_scale[iVar];
     } else {
@@ -233,16 +233,16 @@ void HSimplexNla::applyBasisMatrixColScale(HVector& rhs) const {
 void HSimplexNla::unapplyBasisMatrixRowScale(HVector& rhs) const {
   if (scale_ == NULL) return;
   const vector<double>& row_scale = scale_->row;
-  HighsInt to_entry;
+  BeersInt to_entry;
   const bool use_row_indices =
       sparseLoopStyle(rhs.count, lp_->num_row_, to_entry);
-  for (HighsInt iEntry = 0; iEntry < to_entry; iEntry++) {
-    const HighsInt iRow = use_row_indices ? rhs.index[iEntry] : iEntry;
+  for (BeersInt iEntry = 0; iEntry < to_entry; iEntry++) {
+    const BeersInt iRow = use_row_indices ? rhs.index[iEntry] : iEntry;
     rhs.array[iRow] /= row_scale[iRow];
   }
 }
 
-void HSimplexNla::addCols(const HighsLp* updated_lp) {
+void HSimplexNla::addCols(const BeersLp* updated_lp) {
   // Adding columns is easy, since they are nonbasic
   //
   // Set the pointers for the LP and scaling. The pointer to the
@@ -252,8 +252,8 @@ void HSimplexNla::addCols(const HighsLp* updated_lp) {
   setLpAndScalePointers(updated_lp);
 }
 
-bool HSimplexNla::sparseLoopStyle(const HighsInt count, const HighsInt dim,
-                                  HighsInt& to_entry) const {
+bool HSimplexNla::sparseLoopStyle(const BeersInt count, const BeersInt dim,
+                                  BeersInt& to_entry) const {
   // Parameter to decide whether to use just the values in a HVector, or
   // use the indices of their nonzeros
   const bool use_indices = count >= 0 && count < kDensityForIndexing * dim;
@@ -270,15 +270,15 @@ void HSimplexNla::reportArray(const std::string message, const HVector* vector,
   reportArray(message, 0, vector, force);
 }
 
-void HSimplexNla::reportArray(const std::string message, const HighsInt offset,
+void HSimplexNla::reportArray(const std::string message, const BeersInt offset,
                               const HVector* vector, const bool force) const {
   if (!report_ && !force) return;
-  const HighsInt num_row = lp_->num_row_;
+  const BeersInt num_row = lp_->num_row_;
   if (num_row > kReportItemLimit) {
     reportArraySparse(message, offset, vector, force);
   } else {
     printf("%s", message.c_str());
-    for (HighsInt iRow = 0; iRow < num_row; iRow++) {
+    for (BeersInt iRow = 0; iRow < num_row; iRow++) {
       if (iRow > 0 && iRow % 10 == 0)
         printf("\n                                 ");
       printf("%11.4g ", vector->array[iRow]);
@@ -294,19 +294,19 @@ void HSimplexNla::reportArraySparse(const std::string message,
 }
 
 void HSimplexNla::reportArraySparse(const std::string message,
-                                    const HighsInt offset,
+                                    const BeersInt offset,
                                     const HVector* vector,
                                     const bool force) const {
   if (!report_ && !force) return;
-  const HighsInt num_row = lp_->num_row_;
+  const BeersInt num_row = lp_->num_row_;
   if (vector->count > kReportItemLimit) {
     analyseVectorValues(nullptr, message, num_row, vector->array, true);
   } else if (vector->count < num_row) {
-    std::vector<HighsInt> sorted_index = vector->index;
+    std::vector<BeersInt> sorted_index = vector->index;
     pdqsort(sorted_index.begin(), sorted_index.begin() + vector->count);
     printf("%s", message.c_str());
-    for (HighsInt en = 0; en < vector->count; en++) {
-      HighsInt iRow = sorted_index[en];
+    for (BeersInt en = 0; en < vector->count; en++) {
+      BeersInt iRow = sorted_index[en];
       if (en % 5 == 0) printf("\n");
       printf("[%4d ", (int)(iRow));
       if (offset) printf("(%4d)", (int)(offset + iRow));
@@ -318,7 +318,7 @@ void HSimplexNla::reportArraySparse(const std::string message,
       return;
     }
     printf("%s", message.c_str());
-    for (HighsInt iRow = 0; iRow < num_row; iRow++) {
+    for (BeersInt iRow = 0; iRow < num_row; iRow++) {
       if (iRow % 5 == 0) printf("\n");
       printf("%11.4g ", vector->array[iRow]);
     }
@@ -336,17 +336,17 @@ void HSimplexNla::reportPackValue(const std::string message,
     return;
   }
   printf("%s", message.c_str());
-  std::vector<HighsInt> sorted_index = vector->packIndex;
+  std::vector<BeersInt> sorted_index = vector->packIndex;
   pdqsort(sorted_index.begin(), sorted_index.begin() + vector->packCount);
-  for (HighsInt en = 0; en < vector->packCount; en++) {
-    HighsInt iRow = sorted_index[en];
+  for (BeersInt en = 0; en < vector->packCount; en++) {
+    BeersInt iRow = sorted_index[en];
     if (en % 5 == 0) printf("\n");
     printf("[%4d %11.4g] ", (int)iRow, vector->packValue[en]);
   }
   printf("\n");
 }
 
-HighsDebugStatus HSimplexNla::debugCheckData(const std::string message) const {
+BeersDebugStatus HSimplexNla::debugCheckData(const std::string message) const {
   std::string scale_status;
   if (scale_ == NULL) {
     scale_status = "NULL";
@@ -358,15 +358,15 @@ HighsDebugStatus HSimplexNla::debugCheckData(const std::string message) const {
   // must not run in normal operation: it is called on every HEkk::solve(),
   // which for a MIP means every node LP re-solve.  Upstream left the debug
   // gate commented out.
-  if (options_->highs_debug_level < kHighsDebugLevelCheap)
-    return HighsDebugStatus::kOk;
-  HighsLp check_lp = *lp_;
+  if (options_->beers_debug_level < kBeersDebugLevelCheap)
+    return BeersDebugStatus::kOk;
+  BeersLp check_lp = *lp_;
   bool error0_found = false;
   bool error1_found = false;
   bool error2_found = false;
   bool error_found = false;
-  const HighsInt* factor_Astart = factor_.getAstart();
-  const HighsInt* factor_Aindex = factor_.getAindex();
+  const BeersInt* factor_Astart = factor_.getAstart();
+  const BeersInt* factor_Aindex = factor_.getAindex();
   const double* factor_Avalue = factor_.getAvalue();
 
   if (scale_ == NULL) {
@@ -375,7 +375,7 @@ HighsDebugStatus HSimplexNla::debugCheckData(const std::string message) const {
     if (factor_Avalue != lp_->a_matrix_.value_.data()) error2_found = true;
     error_found = error0_found || error1_found || error2_found;
     if (error_found) {
-      highsLogUser(options_->log_options, HighsLogType::kError,
+      beersLogUser(options_->log_options, BeersLogType::kError,
                    "CheckNlaData: (%s) scale_ is %s lp_ - factor_ matrix "
                    "pointer errors\n",
                    message.c_str(), scale_status.c_str());
@@ -385,13 +385,13 @@ HighsDebugStatus HSimplexNla::debugCheckData(const std::string message) const {
       if (error1_found) printf("a_matrix_.index pointer error\n");
       if (error2_found) printf("a_matrix_.value pointer error\n");
       assert(!error_found);
-      return HighsDebugStatus::kLogicalError;
+      return BeersDebugStatus::kLogicalError;
     }
   } else {
     check_lp.applyScale();
   }
-  HighsInt error_col = -1;
-  for (HighsInt iCol = 0; iCol < check_lp.num_col_ + 1; iCol++) {
+  BeersInt error_col = -1;
+  for (BeersInt iCol = 0; iCol < check_lp.num_col_ + 1; iCol++) {
     if (check_lp.a_matrix_.start_[iCol] != factor_Astart[iCol]) {
       error_col = iCol;
       break;
@@ -399,18 +399,18 @@ HighsDebugStatus HSimplexNla::debugCheckData(const std::string message) const {
   }
   error_found = error_col >= 0;
   if (error_found) {
-    highsLogUser(options_->log_options, HighsLogType::kError,
+    beersLogUser(options_->log_options, BeersLogType::kError,
                  "CheckNlaData: (%s) scale_ is %s check_lp.a_matrix_.start_ != "
                  "factor_Astart for col %d (%d != %d)\n",
                  message.c_str(), scale_status.c_str(), (int)error_col,
                  (int)check_lp.a_matrix_.start_[error_col],
                  (int)factor_Astart[error_col]);
     assert(!error_found);
-    return HighsDebugStatus::kLogicalError;
+    return BeersDebugStatus::kLogicalError;
   }
-  HighsInt nnz = check_lp.a_matrix_.numNz();
-  HighsInt error_el = -1;
-  for (HighsInt iEl = 0; iEl < nnz; iEl++) {
+  BeersInt nnz = check_lp.a_matrix_.numNz();
+  BeersInt error_el = -1;
+  for (BeersInt iEl = 0; iEl < nnz; iEl++) {
     if (check_lp.a_matrix_.index_[iEl] != factor_Aindex[iEl]) {
       error_el = iEl;
       break;
@@ -418,16 +418,16 @@ HighsDebugStatus HSimplexNla::debugCheckData(const std::string message) const {
   }
   error_found = error_el >= 0;
   if (error_found) {
-    highsLogUser(options_->log_options, HighsLogType::kError,
+    beersLogUser(options_->log_options, BeersLogType::kError,
                  "CheckNlaData: (%s) scale_ is %s check_lp.a_matrix_.index_ != "
                  "factor_Aindex for el %d (%d != %d)\n",
                  message.c_str(), scale_status.c_str(), (int)error_el,
                  (int)check_lp.a_matrix_.index_[error_el],
                  (int)factor_Aindex[error_el]);
     assert(!error_found);
-    return HighsDebugStatus::kLogicalError;
+    return BeersDebugStatus::kLogicalError;
   }
-  for (HighsInt iEl = 0; iEl < nnz; iEl++) {
+  for (BeersInt iEl = 0; iEl < nnz; iEl++) {
     if (check_lp.a_matrix_.value_[iEl] != factor_Avalue[iEl]) {
       error_el = iEl;
       break;
@@ -435,13 +435,13 @@ HighsDebugStatus HSimplexNla::debugCheckData(const std::string message) const {
   }
   error_found = error_el >= 0;
   if (error_found) {
-    highsLogUser(options_->log_options, HighsLogType::kError,
+    beersLogUser(options_->log_options, BeersLogType::kError,
                  "CheckNlaData: (%s) scale_ is %s check_lp.a_matrix_.value_ != "
                  "factor_Avalue for el %d (%g != %g)\n",
                  message.c_str(), scale_status.c_str(), (int)error_el,
                  check_lp.a_matrix_.value_[error_el], factor_Avalue[error_el]);
     assert(!error_found);
-    return HighsDebugStatus::kLogicalError;
+    return BeersDebugStatus::kLogicalError;
   }
-  return HighsDebugStatus::kOk;
+  return BeersDebugStatus::kOk;
 }

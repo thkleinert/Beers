@@ -1,0 +1,556 @@
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+/*                                                                       */
+/*    This file is part of the HiGHS linear optimization suite           */
+/*                                                                       */
+/*    Available as open-source under the MIT License                     */
+/*                                                                       */
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Forked from HiGHS 1.15.1 highs/mip/BeersDebugSol.cpp; modified for Beers.
+#include "mip/BeersDebugSol.h"
+
+#ifdef BEERS_DEBUGSOL
+
+#include <algorithm>
+#include <cstdlib>
+#include <fstream>
+
+#include "io/FilereaderMps.h"
+#include "lp_data/BeersLpUtils.h"
+#include "mip/BeersDomain.h"
+#include "mip/BeersLpRelaxation.h"
+#include "mip/BeersMipSolver.h"
+#include "mip/BeersMipSolverData.h"
+
+BeersDebugSol::BeersDebugSol(BeersMipSolver& mipsolver)
+    : debugSolActive(false) {
+  this->mipsolver = &mipsolver;
+  debugSolObjective = -kBeersInf;
+  debugSolActive = false;
+}
+
+void BeersDebugSol::activate() {
+  // `mip_debug_solution_file` is a HiGHS option, and the fork's own
+  // `beers` driver has no plumbing to set one, so the instrument was
+  // unreachable from the binary this fork is actually developed against.
+  // BEERS_DEBUGSOL_FILE is that plumbing; it exists only in BEERS_DEBUGSOL
+  // builds (this whole file is inside the #ifdef) and never overrides an
+  // explicitly set option.
+  std::string solution_file = mipsolver->options_mip_->mip_debug_solution_file;
+  if (solution_file.empty()) {
+    if (const char* env = std::getenv("BEERS_DEBUGSOL_FILE"))
+      solution_file = env;
+  }
+  if (!mipsolver->submip &&
+      debugSolObjective <= mipsolver->mipdata_->upper_limit &&
+      !solution_file.empty()) {
+    beersLogDev(mipsolver->options_mip_->log_options, BeersLogType::kInfo,
+                "reading debug solution file %s\n", solution_file.c_str());
+    std::ifstream file(solution_file);
+    if (file) {
+      std::string varname;
+      double varval;
+      std::string line;
+      bool incolsection = false;
+      std::map<std::string, int> nametoidx;
+      const BeersLp& orig = *mipsolver->orig_model_;
+
+      // Refusing to activate must leave NOTHING behind: `shrink()` remaps on
+      // a non-empty debugSolution whether or not the instrument is active,
+      // and debugSolObjective feeds newIncumbentFound.  A half-loaded
+      // solution is the state this whole function exists to avoid.
+      auto refuse = [&]() {
+        debugOrigSolution.clear();
+        debugSolution.clear();
+        debugSolRowActivity.clear();
+        debugSolObjective = -kBeersInf;
+        debugSolActive = false;
+      };
+
+      // The name table is the ONLY way this loader can line a file up with
+      // the model, and a model built through the API carries no names at all
+      // (`passModel` does not invent them).
+      // Indexing col_names_ by column then reads past the end -- measured
+      // reachable: a 3-column API-built MIP reports col_names_ = 0 here.
+      // Neither shipped binary hits it (the MPS reader names every column,
+      // and the bilevel model builder calls passColName), but the library
+      // API does, and the read is undefined behaviour rather than a miss.
+      if ((BeersInt)orig.col_names_.size() != orig.num_col_) {
+        beersLogUser(mipsolver->options_mip_->log_options,
+                     BeersLogType::kWarning,
+                     "debug solution: model has %d columns but %d column "
+                     "names, so '%s' cannot be matched by name; debug "
+                     "solution NOT activated\n",
+                     (int)orig.num_col_, (int)orig.col_names_.size(),
+                     solution_file.c_str());
+        refuse();
+        return;
+      }
+
+      for (BeersInt i = 0; i != orig.num_col_; ++i)
+        nametoidx[orig.col_names_[i]] = i;
+
+      // Header count: >= 0 is a dense file (every column listed), < 0 is the
+      // sparse style (`# Columns -k`, only k nonzeros, "name value index"),
+      // where columns absent from the file are legitimately zero.
+      BeersInt header_num_col = 0;
+      bool have_header_count = false;
+      BeersInt num_value_lines = 0;
+      BeersInt num_unmatched_names = 0;
+      std::vector<bool> assigned(orig.num_col_, false);
+      BeersInt num_assigned = 0;
+
+      debugOrigSolution.assign(orig.num_col_, 0.0);
+      while (std::getline(file, line)) {
+        // Check for start and stop markers
+        if (line.find("# Columns") != std::string::npos) {
+          incolsection = true;
+          std::istringstream header(line.substr(line.find("# Columns") + 9));
+          have_header_count = static_cast<bool>(header >> header_num_col);
+          continue;
+        }
+        if (line.find("# Rows") != std::string::npos) {
+          break;
+        }
+        if (!incolsection) continue;
+
+        std::istringstream linestream(line);
+        // Reset per line: a blank line leaves `varname` holding the PREVIOUS
+        // line's name, which would be counted (and matched) twice.
+        varname.clear();
+        if (!(linestream >> varname)) continue;
+        ++num_value_lines;
+        auto it = nametoidx.find(varname);
+        if (it == nametoidx.end()) {
+          ++num_unmatched_names;
+          continue;
+        }
+        linestream >> varval;
+        debugOrigSolution[it->second] = varval;
+        if (!assigned[it->second]) {
+          assigned[it->second] = true;
+          ++num_assigned;
+        }
+        beersLogDev(mipsolver->options_mip_->log_options, BeersLogType::kInfo,
+                    "%s = %g\n", varname.c_str(), varval);
+      }
+
+      // The failure this guards is not hypothetical: a file written for a
+      // different model (or for the same model before it was renamed) misses
+      // on every lookup, leaves debugOrigSolution ALL-ZERO, and the zero
+      // vector satisfies complementarity identically -- so it sails through
+      // the gate below and the whole facility then runs against a point that
+      // is not a solution.  Measured on 2AP05-13 (-r lp-lp): 0 of 145 names
+      // matched, "debug sol active" printed, and the first registerDomain
+      // row-bound assert fired -- a soundness abort with no soundness bug.
+      if (num_unmatched_names > 0) {
+        beersLogUser(mipsolver->options_mip_->log_options,
+                     BeersLogType::kWarning,
+                     "debug solution: %d of %d value lines in '%s' name no "
+                     "column of this model; debug solution NOT activated\n",
+                     (int)num_unmatched_names, (int)num_value_lines,
+                     solution_file.c_str());
+        refuse();
+        return;
+      }
+      // Dense files must cover every column; an unlisted column would be
+      // silently fabricated as 0.  Sparse files (negative header count) list
+      // only the nonzeros, so absence there IS the value.
+      const bool sparse_file = have_header_count && header_num_col < 0;
+      // Both branches count DISTINCT columns assigned, not lines: a sparse
+      // file naming the same column twice has the right line count while
+      // leaving another column fabricated as 0 -- the half-loaded state this
+      // gate exists to catch.
+      if (sparse_file ? num_assigned != -header_num_col
+                      : num_assigned != orig.num_col_) {
+        beersLogUser(mipsolver->options_mip_->log_options,
+                     BeersLogType::kWarning,
+                     "debug solution: '%s' assigns %d of %d columns (%d value "
+                     "lines, header count %d); debug solution NOT activated\n",
+                     solution_file.c_str(), (int)num_assigned,
+                     (int)orig.num_col_, (int)num_value_lines,
+                     have_header_count ? (int)header_num_col : 0);
+        refuse();
+        return;
+      }
+
+      debugSolution = debugOrigSolution;
+
+      BeersCDouble debugsolobj = 0.0;
+      for (BeersInt i = 0; i != mipsolver->orig_model_->num_col_; ++i)
+        debugsolobj += mipsolver->orig_model_->col_cost_[i] *
+                       BeersCDouble(debugOrigSolution[i]);
+
+      debugSolObjective = double(debugsolobj + mipsolver->orig_model_->offset_);
+
+      // A debug solution violating complementarity would make every check in
+      // this facility unreliable in both directions: cuts and prunings that
+      // legitimately exclude it would fire spurious asserts, and wrong ones
+      // would be indistinguishable.  Refuse activation loudly instead of
+      // degenerating silently.
+      double dbg_bound_violation, dbg_row_violation, dbg_integrality_violation,
+          dbg_complementarity_violation;
+      BeersCDouble dbg_obj;
+      mipsolver->solutionFeasible(
+          mipsolver->orig_model_, debugOrigSolution, nullptr,
+          dbg_bound_violation, dbg_row_violation, dbg_integrality_violation,
+          dbg_complementarity_violation, dbg_obj);
+      // All FOUR violations, not just complementarity.  solutionFeasible
+      // hands back bound/row/integrality as well, and accepting a point that
+      // violates any of them is precisely the failure this function exists to
+      // prevent: the facility would then run against something that is not a
+      // solution, and every exclusion of it -- by a correct cut or a correct
+      // prune -- would be reported as a soundness abort.  Checking only the
+      // complementarity term made the guard a PROXY for feasibility rather
+      // than a test of it; measured reachable with the repo's own
+      // check/instances/flugpl_integer.sol, which is infeasible for
+      // flugpl.mps (7 row violations) and used to activate.
+      const double dbg_tol = mipsolver->options_mip_->mip_feasibility_tolerance;
+      const char* dbg_worst = nullptr;
+      double dbg_worst_val = 0.0;
+      auto dbg_check = [&](const char* what, double v) {
+        if (v > dbg_tol && v > dbg_worst_val) { dbg_worst = what; dbg_worst_val = v; }
+      };
+      dbg_check("bound", dbg_bound_violation);
+      dbg_check("row", dbg_row_violation);
+      dbg_check("integrality", dbg_integrality_violation);
+      dbg_check("complementarity", dbg_complementarity_violation);
+      if (dbg_worst) {
+        beersLogUser(
+            mipsolver->options_mip_->log_options, BeersLogType::kWarning,
+            "debug solution: '%s' is not feasible for this model -- %s "
+            "violation %g exceeds tolerance %g (bound %g, row %g, "
+            "integrality %g, complementarity %g); debug solution NOT "
+            "activated\n",
+            solution_file.c_str(), dbg_worst, dbg_worst_val, dbg_tol,
+            dbg_bound_violation, dbg_row_violation, dbg_integrality_violation,
+            dbg_complementarity_violation);
+        refuse();
+        return;
+      }
+
+      debugSolActive = true;
+      printf("debug sol active\n");
+      registerDomain(mipsolver->mipdata_->getDomain());
+    } else {
+      beersLogUser(mipsolver->options_mip_->log_options, BeersLogType::kWarning,
+                   "debug solution: could not open file '%s'\n",
+                   solution_file.c_str());
+      BeersModel model;
+      model.lp_ = *mipsolver->model_;
+      model.lp_.col_names_.clear();
+      model.lp_.row_names_.clear();
+      model.lp_.col_lower_ = mipsolver->mipdata_->getDomain().col_lower_;
+      model.lp_.col_upper_ = mipsolver->mipdata_->getDomain().col_upper_;
+      FilereaderMps().writeModelToFile(*mipsolver->options_mip_,
+                                       "debug_mip.mps", model);
+    }
+  }
+}
+
+void BeersDebugSol::shrink(const std::vector<BeersInt>& newColIndex) {
+  // Remap whenever a debug solution has been LOADED, not merely while it is
+  // active: performRestart deactivates the instrument for the whole restart
+  // presolve, and a shrink inside that window (model column removed by the
+  // restart presolve round) must still keep debugSolution in the current
+  // column space -- otherwise every check after the restart reads the wrong
+  // entries and both directions of the instrument become unreliable.
+  if (debugSolution.empty()) return;
+
+  BeersInt oldNumCol = debugSolution.size();
+  for (BeersInt i = 0; i != oldNumCol; ++i)
+    if (newColIndex[i] != -1) debugSolution[newColIndex[i]] = debugSolution[i];
+
+  debugSolution.resize(mipsolver->model_->num_col_);
+  BeersCDouble debugsolobj = 0.0;
+  for (BeersInt i = 0; i != mipsolver->model_->num_col_; ++i)
+    debugsolobj += mipsolver->model_->col_cost_[i] * debugSolution[i];
+
+  debugSolObjective = double(debugsolobj);
+
+  conflictingBounds.clear();
+  // The column space just changed, so every cached row activity is stale even
+  // if the row count happens to match.  ensureRowActivities rebuilds on the
+  // next query.
+  debugSolRowActivity.clear();
+}
+
+void BeersDebugSol::registerDomain(const BeersDomain& domain) {
+  conflictingBounds.emplace(&domain, std::multiset<BeersDomainChange>());
+
+  if (!debugSolActive) return;
+
+  for (BeersInt i = 0; i != mipsolver->numCol(); ++i) {
+    assert(domain.col_lower_[i] <=
+           debugSolution[i] + mipsolver->mipdata_->feastol);
+    assert(domain.col_upper_[i] >=
+           debugSolution[i] - mipsolver->mipdata_->feastol);
+  }
+
+  // The fork's domains also carry ROW bounds, which a row-active
+  // complementarity pin tightens.  A domain registered with a row bound that
+  // already excludes the debug solution is exactly as wrong as one with a
+  // column bound that does, and used to go unchecked.
+  ensureRowActivities();
+  const BeersInt num_row =
+      std::min((BeersInt)debugSolRowActivity.size(),
+               (BeersInt)std::min(domain.row_lower_.size(),
+                                  domain.row_upper_.size()));
+  for (BeersInt i = 0; i != num_row; ++i) {
+    assert(domain.row_lower_[i] <=
+           debugSolRowActivity[i] + mipsolver->mipdata_->feastol);
+    assert(domain.row_upper_[i] >=
+           debugSolRowActivity[i] - mipsolver->mipdata_->feastol);
+  }
+}
+
+void BeersDebugSol::newIncumbentFound() {
+  if (debugSolActive && debugSolObjective > mipsolver->mipdata_->upper_limit) {
+    printf("debug sol inactive\n");
+    debugSolActive = false;
+  }
+}
+
+void BeersDebugSol::boundChangeAdded(const BeersDomain& domain,
+                                     const BeersDomainChange& domchg,
+                                     bool branching) {
+  if (!debugSolActive) return;
+
+  if (conflictingBounds.count(&domain) == 0) return;
+
+  // Row-bound changes (row-active complementarity branchings) carry a ROW
+  // index in domchg.column, so they are judged against the debug solution's
+  // ACTIVITY on that row rather than against a column value.  Tracking them
+  // here is what lets the hasRowChangeOnStack() amnesties below and in
+  // nodePruned go away: those turned "we cannot evaluate this change" into
+  // "no change anywhere in this subtree can be wrong", which switched the
+  // instrument off for most of the tree on any model with row pairs.
+  double refval;
+  if (domchg.isRow) {
+    // Genuinely inevaluable (dimensions out of step, or a row index past the
+    // current model): stay silent rather than assert on missing information.
+    if (!rowActivity(domchg.column, refval)) return;
+  } else {
+    refval = debugSolution[domchg.column];
+  }
+
+  if (domchg.boundtype == BeersBoundType::kLower) {
+    if (domchg.boundval <= refval + mipsolver->mipdata_->feastol) return;
+  } else {
+    if (domchg.boundval >= refval - mipsolver->mipdata_->feastol) return;
+  }
+
+  if (branching || !conflictingBounds[&domain].empty()) {
+    conflictingBounds[&domain].insert(domchg);
+    return;
+  }
+
+  // Say WHICH bound change excluded the debug solution before dying: the bare
+  // assert leaves no trace, and reconstructing the culprit column from a core
+  // dump is the slowest part of every soundness investigation in this fork.
+  if (domchg.isRow) {
+    const bool have_bounds =
+        domchg.column < (BeersInt)domain.row_lower_.size() &&
+        domchg.column < (BeersInt)domain.row_upper_.size();
+    fprintf(stderr,
+            "[debugsol] EXCLUDED by non-branching ROW bound change: row=%d %s "
+            ":= %g (debug sol activity %g, domain row bounds [%g, %g], stack "
+            "depth %zu)\n",
+            (int)domchg.column,
+            domchg.boundtype == BeersBoundType::kLower ? "lb" : "ub",
+            domchg.boundval, refval,
+            have_bounds ? domain.row_lower_[domchg.column] : -kBeersInf,
+            have_bounds ? domain.row_upper_[domchg.column] : kBeersInf,
+            domain.getDomainChangeStack().size());
+  } else {
+    fprintf(stderr,
+            "[debugsol] EXCLUDED by non-branching bound change: col=%d %s := "
+            "%g (debug sol value %g, domain bounds [%g, %g], stack depth %zu)\n",
+            (int)domchg.column,
+            domchg.boundtype == BeersBoundType::kLower ? "lb" : "ub",
+            domchg.boundval, refval, domain.col_lower_[domchg.column],
+            domain.col_upper_[domchg.column],
+            domain.getDomainChangeStack().size());
+  }
+  assert(false);
+}
+
+void BeersDebugSol::boundChangeRemoved(const BeersDomain& domain,
+                                       const BeersDomainChange& domchg) {
+  if (!debugSolActive) return;
+
+  if (conflictingBounds.count(&domain) == 0) return;
+
+  // Row changes are tracked now (see boundChangeAdded), so they must also be
+  // untracked on backtrack -- BeersDomainChange::operator< orders on isRow
+  // first, so a row entry can never be confused with a column entry that
+  // happens to share its index.
+  auto i = conflictingBounds[&domain].find(domchg);
+  if (i != conflictingBounds[&domain].end())
+    conflictingBounds[&domain].erase(i);
+}
+
+void BeersDebugSol::checkCut(const BeersInt* Rindex, const double* Rvalue,
+                             BeersInt Rlen, double rhs) {
+  if (!debugSolActive) return;
+
+  BeersCDouble violation = -rhs;
+
+  for (BeersInt i = 0; i != Rlen; ++i)
+    violation += debugSolution[Rindex[i]] * Rvalue[i];
+
+  assert(violation <= mipsolver->mipdata_->feastol);
+}
+
+void BeersDebugSol::checkRowAggregation(const BeersLpRelaxation& lprelax,
+                                        const BeersInt* Rindex,
+                                        const double* Rvalue, BeersInt Rlen) {
+  if (!debugSolActive) return;
+  BeersCDouble violation = 0.0;
+  // Row activities of the debug solution over the LP's rows (cuts
+  // included), from the zero-copy matrix view, column by column as
+  // calculateRowValuesQuad accumulates them.
+  const BeersInt num_col = lprelax.numCols();
+  const BeersLpRelaxation::MatrixView a = lprelax.getMatrixView();
+  std::vector<BeersCDouble> row_value(lprelax.numRows(), 0.0);
+  for (BeersInt col = 0; col < num_col; ++col)
+    for (BeersInt k = a.start[col]; k < a.start[col + 1]; ++k)
+      row_value[a.index[k]] += debugSolution[col] * a.value[k];
+  for (BeersInt i = 0; i < Rlen; ++i) {
+    if (Rindex[i] < num_col)
+      violation += debugSolution[Rindex[i]] * Rvalue[i];
+    else
+      violation += double(row_value[Rindex[i] - num_col]) * Rvalue[i];
+  }
+
+  double viol = fabs(double(violation));
+
+  assert(viol <= mipsolver->mipdata_->feastol);
+}
+
+void BeersDebugSol::checkRow(const BeersInt* Rindex, const double* Rvalue,
+                             BeersInt Rlen, double Rlower, double Rupper) {
+  if (!debugSolActive) return;
+
+  BeersCDouble activity = 0;
+
+  for (BeersInt i = 0; i != Rlen; ++i)
+    activity += debugSolution[Rindex[i]] * Rvalue[i];
+
+  assert(activity - mipsolver->mipdata_->feastol <= Rupper);
+  assert(activity + mipsolver->mipdata_->feastol >= Rlower);
+}
+
+void BeersDebugSol::resetDomain(const BeersDomain& domain) {
+  if (conflictingBounds.count(&domain) == 0) return;
+
+  conflictingBounds[&domain].clear();
+}
+
+void BeersDebugSol::nodePruned(const BeersDomain& localdomain) {
+  if (!debugSolActive) return;
+
+  if (conflictingBounds.count(&localdomain) == 0) return;
+
+  // Row-active complementarity branchings ARE registered in conflictingBounds
+  // now (see boundChangeAdded), so an empty set is once again real evidence
+  // that this node still contained the debug solution and was pruned anyway.
+  // The former hasRowChangeOnStack() early return made this check vacuous for
+  // every node below the first row branch.
+  assert(!conflictingBounds[&localdomain].empty());
+}
+
+void BeersDebugSol::checkClique(const BeersCliqueTable::CliqueVar* clq,
+                                BeersInt clqlen) {
+  if (!debugSolActive) return;
+
+  BeersInt violation = -1;
+
+  for (BeersInt i = 0; i != clqlen; ++i)
+    violation += (BeersInt)(clq[i].weight(debugSolution) + 0.5);
+
+  assert(violation <= 0);
+}
+
+void BeersDebugSol::checkVub(BeersInt col, BeersInt vubcol, double vubcoef,
+                             double vubconstant) const {
+  if (!debugSolActive || std::abs(vubcoef) == kBeersInf) return;
+
+  assert(debugSolution[col] <= debugSolution[vubcol] * vubcoef + vubconstant +
+                                   mipsolver->mipdata_->feastol);
+}
+
+void BeersDebugSol::checkVlb(BeersInt col, BeersInt vlbcol, double vlbcoef,
+                             double vlbconstant) const {
+  if (!debugSolActive || std::abs(vlbcoef) == kBeersInf) return;
+
+  assert(debugSolution[col] >= debugSolution[vlbcol] * vlbcoef + vlbconstant -
+                                   mipsolver->mipdata_->feastol);
+}
+
+void BeersDebugSol::checkConflictReasonFrontier(
+    const std::set<BeersDomain::ConflictSet::LocalDomChg>& reasonSideFrontier,
+    const std::vector<BeersDomainChange>& domchgstack) const {
+  if (!debugSolActive) return;
+
+  BeersInt numActiveBoundChgs = 0;
+  for (const BeersDomain::ConflictSet::LocalDomChg& domchg :
+       reasonSideFrontier) {
+    // defensive: a row-bound entry carries a row index in .column
+    if (domchg.domchg.isRow) continue;
+    BeersInt col = domchg.domchg.column;
+
+    if (domchg.domchg.boundtype == BeersBoundType::kLower) {
+      if (debugSolution[col] >=
+          domchg.domchg.boundval - mipsolver->mipdata_->feastol)
+        ++numActiveBoundChgs;
+    } else {
+      if (debugSolution[col] <=
+          domchg.domchg.boundval + mipsolver->mipdata_->feastol)
+        ++numActiveBoundChgs;
+    }
+  }
+
+  assert(numActiveBoundChgs < (BeersInt)reasonSideFrontier.size());
+}
+
+void BeersDebugSol::checkConflictReconvergenceFrontier(
+    const std::set<BeersDomain::ConflictSet::LocalDomChg>&
+        reconvergenceFrontier,
+    const BeersDomain::ConflictSet::LocalDomChg& reconvDomchg,
+    const std::vector<BeersDomainChange>& domchgstack) const {
+  if (!debugSolActive) return;
+
+  BeersInt numActiveBoundChgs = 0;
+  for (const BeersDomain::ConflictSet::LocalDomChg& domchg :
+       reconvergenceFrontier) {
+    // defensive: a row-bound entry carries a row index in .column
+    if (domchg.domchg.isRow) continue;
+    BeersInt col = domchg.domchg.column;
+
+    if (domchg.domchg.boundtype == BeersBoundType::kLower) {
+      if (debugSolution[col] >= domchg.domchg.boundval) ++numActiveBoundChgs;
+    } else {
+      if (debugSolution[col] <= domchg.domchg.boundval) ++numActiveBoundChgs;
+    }
+  }
+
+  // defensive: a row-bound entry carries a row index in .column (conflict
+  // analysis is skipped when row entries are present, but keep the same
+  // guard as the loop above)
+  if (!reconvDomchg.domchg.isRow) {
+    auto reconvChg =
+        mipsolver->mipdata_->getDomain().flip(reconvDomchg.domchg);
+
+    if (reconvChg.boundtype == BeersBoundType::kLower) {
+      if (debugSolution[reconvChg.column] >= reconvChg.boundval)
+        ++numActiveBoundChgs;
+    } else {
+      if (debugSolution[reconvChg.column] <= reconvChg.boundval)
+        ++numActiveBoundChgs;
+    }
+  }
+
+  assert(numActiveBoundChgs <= (BeersInt)reconvergenceFrontier.size());
+}
+
+#endif

@@ -1,8 +1,8 @@
 --- a/highs/simplex/HEkkDual.cpp
 +++ b/highs/simplex/HEkkDual.cpp
 @@ -21,7 +21,6 @@
- #include "lp_data/HighsLpUtils.h"
- #include "parallel/HighsParallel.h"
+ #include "lp_data/BeersLpUtils.h"
+ #include "parallel/BeersParallel.h"
  #include "simplex/HEkkPrimal.h"
 -#include "simplex/SimplexTimer.h"
  
@@ -20,20 +20,20 @@
 -  if (ekk_instance_.debug_dual_feasible &&
 -      !dual_feasible_with_unperturbed_costs) {
 -    SimplexBasis& basis = ekk_instance_.basis_;
--    highsLogDev(
--        options.log_options, HighsLogType::kWarning,
+-    beersLogDev(
+-        options.log_options, BeersLogType::kWarning,
 -        "Basis should be dual feasible, but duals without cost perturbation "
 -        "have num / max / sum = %4d / %g / %g infeasibilities",
 -        (int)info.num_dual_infeasibilities, info.max_dual_infeasibility,
 -        info.sum_dual_infeasibilities);
 -    if (!force_phase2) {
--      highsLogDev(options.log_options, HighsLogType::kWarning,
+-      beersLogDev(options.log_options, BeersLogType::kWarning,
 -                  " !!Not forcing phase 2!! basis Id = %d; update count = %d; "
 -                  "name = %s\n",
 -                  (int)basis.debug_id, (int)basis.debug_update_count,
 -                  basis.debug_origin_name.c_str());
 -    } else {
--      highsLogDev(options.log_options, HighsLogType::kWarning, "\n");
+-      beersLogDev(options.log_options, BeersLogType::kWarning, "\n");
 -    }
 -  }
    // Determine whether the solution is near-optimal. Values 1000 and
@@ -59,7 +59,7 @@
 @@ -351,7 +322,6 @@
                    info.num_dual_infeasibilities, info.max_dual_infeasibility,
                    info.sum_dual_infeasibilities);
-       HighsStatus return_status = HighsStatus::kOk;
+       BeersStatus return_status = BeersStatus::kOk;
 -      analysis->simplexTimerStart(SimplexPrimalPhase2Clock);
        // Switch off any bound perturbation
        double save_primal_simplex_bound_perturbation_multiplier =
@@ -91,7 +91,7 @@
      rebuild();
 -    analysis->simplexTimerStop(IterateDualRebuildClock);
      if (solve_phase == kSolvePhaseError) {
-       model_status = HighsModelStatus::kSolveError;
+       model_status = BeersModelStatus::kSolveError;
        return;
      }
      if (solve_phase == kSolvePhaseUnknown) {
@@ -120,7 +120,7 @@
      rebuild();
 -    analysis->simplexTimerStop(IterateDualRebuildClock);
      if (solve_phase == kSolvePhaseError) {
-       model_status = HighsModelStatus::kSolveError;
+       model_status = BeersModelStatus::kSolveError;
        return;
      }
      if (solve_phase == kSolvePhaseUnknown) {
@@ -140,9 +140,9 @@
 @@ -1040,8 +1002,6 @@
    }
  
-   HighsInt alt_debug_level = -1;
+   BeersInt alt_debug_level = -1;
 -  //  if (ekk_instance_.debug_solve_report_) alt_debug_level =
--  //  kHighsDebugLevelExpensive;
+-  //  kBeersDebugLevelExpensive;
    ekk_instance_.debugNlaCheckInvert("HEkkDual::rebuild", alt_debug_level);
  
    if (!ekk_instance_.status_.has_ar_matrix) {
@@ -169,8 +169,8 @@
    // Reporting:
    // Row-wise matrix after update in updateMatrix(variable_in, variable_out);
  
--  const HighsInt from_check_iter = 0;
--  const HighsInt to_check_iter = from_check_iter + 100;
+-  const BeersInt from_check_iter = 0;
+-  const BeersInt to_check_iter = from_check_iter + 100;
 -  if (ekk_instance_.debug_solve_report_) {
 -    ekk_instance_.debug_iteration_report_ =
 -        ekk_instance_.iteration_count_ >= from_check_iter &&
@@ -249,7 +249,7 @@
    {
 @@ -1301,7 +1229,6 @@
  
-     highs::parallel::sync();
+     beers::parallel::sync();
    }
 -  analysis->simplexTimerStop(Group1Clock);
  
@@ -262,7 +262,7 @@
 -  if (analysis->analyse_simplex_summary_data) analysis->iterationRecord();
  }
  
- void HEkkDual::reportRebuild(const HighsInt reason_for_rebuild) {
+ void HEkkDual::reportRebuild(const BeersInt reason_for_rebuild) {
 -  analysis->simplexTimerStart(ReportRebuildClock);
    iterationAnalysisData();
    analysis->rebuild_reason = reason_for_rebuild;
@@ -314,9 +314,9 @@
    analysis->dualSteepestEdgeWeightError(computed_edge_weight,
                                          updated_edge_weight);
 @@ -1553,77 +1470,47 @@
-   HighsLp& lp = ekk_instance_.lp_;
+   BeersLp& lp = ekk_instance_.lp_;
  
-   HighsInt debug_price_report = kDebugReportOff;
+   BeersInt debug_price_report = kDebugReportOff;
 -  const bool debug_price_report_on = false;
 -  const bool debug_small_pivot_issue_report_on = false;
 -  bool debug_small_pivot_issue_report = false;
@@ -367,7 +367,7 @@
    // Loop until an acceptable pivot is found. Each pass either finds a
    // pivot, identifies possible unboundedness, or reduced the number
    // of nonzeros in dualRow.pack_value
-   HighsInt chuzc_pass = 0;
+   BeersInt chuzc_pass = 0;
 +  // Set when the time limit stops a run of small-pivot passes (below).
 +  bool chuzc_time_limit = false;
    for (;;) {
@@ -426,7 +426,7 @@
          } else {
            // Remove the pivot
 -          ekk_instance_.analysis_.num_remove_pivot_from_pack++;
-           for (HighsInt i = 0; i < dualRow.packCount; i++) {
+           for (BeersInt i = 0; i < dualRow.packCount; i++) {
              if (dualRow.packIndex[i] == dualRow.workPivot) {
                dualRow.packIndex[i] = dualRow.packIndex[dualRow.packCount - 1];
                dualRow.packValue[i] = dualRow.packValue[dualRow.packCount - 1];
@@ -476,7 +476,7 @@
 +    // iteration ran 145 s against a 20 s limit (14526 pivots removed in
 +    // the solve).  Only the time is read here: an iteration that is not
 +    // stopped makes the same passes and choices as before.
-+    if (ekk_instance_.options_->time_limit < kHighsInf &&
++    if (ekk_instance_.options_->time_limit < kBeersInf &&
 +        ekk_instance_.timer_->read() > ekk_instance_.options_->time_limit) {
 +      chuzc_time_limit = true;
 +      break;
@@ -513,9 +513,9 @@
  }
  
  void HEkkDual::improveChooseColumnRow(HVector* row_ep) {
-   HighsLp& lp = ekk_instance_.lp_;
+   BeersLp& lp = ekk_instance_.lp_;
 -  const bool debug_price_report_on = false;
-   HighsInt debug_price_report = kDebugReportOff;
+   BeersInt debug_price_report = kDebugReportOff;
 -  bool debug_rows_report = false;
 -  if (ekk_instance_.debug_iteration_report_) {
 -    if (debug_price_report_on) debug_price_report = kDebugReportAll;
@@ -573,14 +573,14 @@
    dualRow.createFreemove(row_ep);
 -  analysis->simplexTimerStop(Chuzc0Clock);
  
-   //  const HighsInt solver_num_row = ekk_instance_.lp_.num_row_;
+   //  const BeersInt solver_num_row = ekk_instance_.lp_.num_row_;
    const double local_density = 1.0 * row_ep->count * inv_solver_num_row;
 @@ -1803,22 +1646,6 @@
    ekk_instance_.choosePriceTechnique(info.price_strategy, local_density,
                                       use_col_price, use_row_price_w_switch);
  
 -  if (analysis->analyse_simplex_summary_data) {
--    const HighsInt row_ep_count = row_ep->count;
+-    const BeersInt row_ep_count = row_ep->count;
 -    if (use_col_price) {
 -      analysis->operationRecordBefore(kSimplexNlaPriceAp, row_ep_count, 0.0);
 -      analysis->num_col_price++;
@@ -597,22 +597,22 @@
 -  analysis->simplexTimerStart(PriceChuzc1Clock);
    // Row_ep:         PACK + CC1
  
-   highs::parallel::spawn([&]() {
+   beers::parallel::spawn([&]() {
 @@ -1855,21 +1682,23 @@
    });
  
-   highs::parallel::sync();
+   beers::parallel::sync();
 -
 -  if (analysis->analyse_simplex_summary_data) {
 -    // Determine the nonzero count of the whole row
--    HighsInt row_ap_count = 0;
--    for (HighsInt i = 0; i < slice_num; i++)
+-    BeersInt row_ap_count = 0;
+-    for (BeersInt i = 0; i < slice_num; i++)
 -      row_ap_count += slice_row_ap[i].count;
 -    analysis->operationRecordAfter(kSimplexNlaPriceAp, row_ap_count);
 -  }
 +  // PRICE + PACK + CC1 work, summed serially after the join so that the
 +  // count is independent of the thread schedule
-+  for (HighsInt i = 0; i < slice_num; i++)
++  for (BeersInt i = 0; i < slice_num; i++)
 +    ekk_instance_.addScanWork(
 +        HEkk::priceScanWork(use_col_price,
 +                            use_col_price ? slice_a_matrix[i]
@@ -623,7 +623,7 @@
 +
  
    // Join CC1 results here
-   for (HighsInt i = 0; i < slice_num; i++) {
+   for (BeersInt i = 0; i < slice_num; i++) {
      dualRow.chooseJoinpack(&slice_dualRow[i]);
    }
  
@@ -634,13 +634,13 @@
 @@ -1880,6 +1709,7 @@
  
    // Choose column 2, This only happens if didn't go out
-   HighsInt return_code = dualRow.chooseFinal();
+   BeersInt return_code = dualRow.chooseFinal();
 +  ekk_instance_.addScanWork(double(dualRow.workCount));
    if (return_code) {
      // Only returns -1, if not zero
      assert(return_code == -1);
 @@ -1899,15 +1729,12 @@
-       highsLogDev(ekk_instance_.options_->log_options, HighsLogType::kError,
+       beersLogDev(ekk_instance_.options_->log_options, BeersLogType::kError,
                    "chooseFinal would create %d dual infeasibilities\n",
                    (int)num_infeasibility);
 -      analysis->simplexTimerStop(Chuzc4dClock);
@@ -664,7 +664,7 @@
      // First the partial sum for row_ep
      dualRow.computeDevexWeight();
 @@ -1935,7 +1761,6 @@
-     for (HighsInt i = 0; i < slice_num; i++)
+     for (BeersInt i = 0; i < slice_num; i++)
        computed_edge_weight += slice_dualRow[i].computed_edge_weight;
      computed_edge_weight = max(1.0, computed_edge_weight);
 -    analysis->simplexTimerStop(DevexWtClock);
@@ -756,8 +756,8 @@
      if (ekk_instance_.info_.simplex_strategy != kSimplexStrategyDualPlain &&
          slice_PRICE) {
        // Update the slice-by-slice copy of dual variables
--      for (HighsInt i = 0; i < slice_num; i++)
-+      for (HighsInt i = 0; i < slice_num; i++) {
+-      for (BeersInt i = 0; i < slice_num; i++)
++      for (BeersInt i = 0; i < slice_num; i++) {
          slice_dualRow[i].updateDual(theta_dual);
 +        ekk_instance_.addScanWork(double(slice_dualRow[i].packCount));
 +      }
@@ -807,7 +807,7 @@
  
  void HEkkDual::updatePivots() {
 @@ -2270,7 +2071,6 @@
-   HighsSimplexInfo& info = ekk_instance_.info_;
+   BeersSimplexInfo& info = ekk_instance_.info_;
    // Initialise the Devex framework: reference set is all basic
    // variables
 -  analysis->simplexTimerStart(DevexIzClock);
@@ -823,12 +823,12 @@
  
  void HEkkDual::interpretDualEdgeWeightStrategy(
 @@ -2393,7 +2192,6 @@
-   HighsLp& lp = ekk_instance_.lp_;
+   BeersLp& lp = ekk_instance_.lp_;
    SimplexBasis& basis = ekk_instance_.basis_;
-   HighsSimplexInfo& info = ekk_instance_.info_;
--  HighsSimplexAnalysis& analysis = ekk_instance_.analysis_;
-   HighsRandom& random = ekk_instance_.random_;
-   HighsOptions* options = ekk_instance_.options_;
+   BeersSimplexInfo& info = ekk_instance_.info_;
+-  BeersSimplexAnalysis& analysis = ekk_instance_.analysis_;
+   BeersRandom& random = ekk_instance_.random_;
+   BeersOptions* options = ekk_instance_.options_;
  
 @@ -2503,12 +2301,6 @@
                  "Move %s: cost shift = %g; objective change = %g\n",
@@ -841,8 +841,8 @@
 -      std::min(min_dual_infeasibility_for_flip,
 -               analysis.min_correct_dual_primal_flip_dual_infeasibility);
    if (num_flip && force_phase2) {
-     highsLogDev(
-         options->log_options, HighsLogType::kDetailed,
+     beersLogDev(
+         options->log_options, BeersLogType::kDetailed,
 @@ -2519,12 +2311,6 @@
          min_dual_infeasibility_for_flip, max_dual_infeasibility_for_flip,
          sum_dual_infeasibilities_for_flip, flip_dual_objective_value_change);
@@ -854,8 +854,8 @@
 -      max(max_dual_infeasibility_for_shift,
 -          analysis.max_correct_dual_cost_shift_dual_infeasibility);
    if (num_shift) {
-     highsLogDev(
-         options->log_options, HighsLogType::kDetailed,
+     beersLogDev(
+         options->log_options, BeersLogType::kDetailed,
 @@ -2875,6 +2661,8 @@
      const double expected_density = 1;
      simplex_nla->btran(dual_col, expected_density);

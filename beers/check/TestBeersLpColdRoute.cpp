@@ -14,12 +14,12 @@
 #include <vector>
 
 #include "beers/core/feature_controls.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/check/BeersLpTestKernel.h"
 #include "beers/lp_iface/BeersLpRoute.h"
 #include "beers/lp_iface/LpRouteTally.h"
 #include "beers/lp/Decline.h"
-#include "lp_data/HighsSimplex.h"
+#include "lp_data/BuiltinSimplex.h"
 
 namespace {
 using Composite = BeersLpKernel;
@@ -27,14 +27,14 @@ void check(bool condition, const std::string& message) {
   if (!condition) throw std::runtime_error(message);
 }
 bool readCheckLp(const std::string& name, LpModel& m) {
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", false);
   if (h.readModel(std::string(BEERS_CHECK_LP_DIR) + "/" + name + ".mps") ==
-      HighsStatus::kError)
+      BeersStatus::kError)
     return false;
-  HighsLp lp = h.getLp();
+  BeersLp lp = h.getLp();
   lp.integrality_.clear();
-  return BeersObjectLp::fromHighsLp(lp, m) == LpReturn::kOk;
+  return BeersObjectLp::fromBeersLp(lp, m) == LpReturn::kOk;
 }
 void setup(BeersTestLp& lp, const LpModel& model, bool presolve) {
   LpSettings settings;
@@ -85,8 +85,8 @@ void checkVertex(BeersLpKernel& b, const LpSolveResult& r,
         label + ": vector sizes");
   // Row activities and bounds.
   std::vector<double> lower(size_t(b.numRows())), upper(size_t(b.numRows()));
-  lower.assign(b.highs().getLp().row_lower_.begin(), b.highs().getLp().row_lower_.end());
-  upper.assign(b.highs().getLp().row_upper_.begin(), b.highs().getLp().row_upper_.end());
+  lower.assign(b.beers().getLp().row_lower_.begin(), b.beers().getLp().row_lower_.end());
+  upper.assign(b.beers().getLp().row_upper_.begin(), b.beers().getLp().row_upper_.end());
   for (LpIndex i = 0; i < b.numRows(); ++i) {
     const double v = b.rowValues()[size_t(i)];
     check(v >= lower[size_t(i)] - 1e-6 * (1 + std::fabs(lower[size_t(i)])) &&
@@ -193,10 +193,10 @@ void presolvedColdSolves() {
     // The reference is the built-in HiGHS simplex, explicitly
     Composite engine;
     BeersTestLp reference;
-    check(reference.setHighsOptionValue("bilevel_simplex_solver", "highs") ==
-                  HighsStatus::kOk &&
-              dynamic_cast<const HighsSimplex*>(
-                  &reference.highs().simplexSolver()) != nullptr,
+    check(reference.setBeersOptionValue("bilevel_simplex_solver", "highs") ==
+                  BeersStatus::kOk &&
+              dynamic_cast<const BuiltinSimplex*>(
+                  &reference.beers().simplexSolver()) != nullptr,
           std::string(name) + ": the reference is the built-in simplex");
     setup(engine, m, true);
     setup(reference, m, true);
@@ -251,8 +251,8 @@ void presolvedColdSolves() {
     // The LP continues warm on the engine: one column bound tightened.
     const double x0 = engine.colValues()[0];
     double lower = 0, upper = 0;
-    lower = engine.highs().getLp().col_lower_[0];
-    upper = engine.highs().getLp().col_upper_[0];
+    lower = engine.beers().getLp().col_lower_[0];
+    upper = engine.beers().getLp().col_upper_[0];
     if (x0 > lower + 1e-3) {
       const LpIndex col = 0;
       const double fixed = lower > -kLpInfiniteBound ? lower : x0 - 1.0;
@@ -306,8 +306,8 @@ void maximisation() {
     // Duals in the model's sense, as the native solver reports them.
     double la = max.offset, lb = max.offset;
     std::vector<double> lower(size_t(m.num_row)), upper(size_t(m.num_row));
-    lower.assign(engine.highs().getLp().row_lower_.begin(), engine.highs().getLp().row_lower_.end());
-    upper.assign(engine.highs().getLp().row_upper_.begin(), engine.highs().getLp().row_upper_.end());
+    lower.assign(engine.beers().getLp().row_lower_.begin(), engine.beers().getLp().row_lower_.end());
+    upper.assign(engine.beers().getLp().row_upper_.begin(), engine.beers().getLp().row_upper_.end());
     for (LpIndex i = 0; i < m.num_row; ++i) {
       const double ya = engine.rowDuals()[size_t(i)];
       const double yb = reference.rowDuals()[size_t(i)];
@@ -358,8 +358,8 @@ void infeasibleRoot() {
       // w^T A x <= sum_i w_i (w_i > 0 ? upper_i : lower_i) has no solution
       // in the column box.
       std::vector<double> lower(size_t(m.num_row)), upper(size_t(m.num_row));
-      lower.assign(engine.highs().getLp().row_lower_.begin(), engine.highs().getLp().row_lower_.end());
-    upper.assign(engine.highs().getLp().row_upper_.begin(), engine.highs().getLp().row_upper_.end());
+      lower.assign(engine.beers().getLp().row_lower_.begin(), engine.beers().getLp().row_lower_.end());
+    upper.assign(engine.beers().getLp().row_upper_.begin(), engine.beers().getLp().row_upper_.end());
       double rhs = 0;
       for (LpIndex i = 0; i < m.num_row; ++i) {
         const double w = ray.array[size_t(i)];

@@ -37,7 +37,7 @@
 #include <utility>
 #include <vector>
 
-#include <Highs.h>
+#include <Beers.h>
 
 #include <beers/data/env_flag.hpp>
 #include <beers/data/mip_solver_exit_codes.hpp>
@@ -69,7 +69,7 @@ namespace beers
         // residual is measured from: all (0, 0.0) under the historic slack
         // encoding.  The polish model is built lazily on the first run,
         // after src is final.
-        BilevelRounding(const Highs& src,
+        BilevelRounding(const Beers& src,
                          const std::vector<Pair>& col_pairs,
                          const std::vector<Pair>& row_pairs,
                          const std::vector<char>& col_at_upper,
@@ -187,7 +187,7 @@ namespace beers
         struct RowBounds { Index idx; Real lo, hi; };
         struct IntCol    { Index idx; Real lo, hi; };
 
-        const Highs& src_;
+        const Beers& src_;
         const std::vector<Pair>& col_pairs_;
         const std::vector<Pair>& row_pairs_;
         // lockstep with col_pairs_: pair side + reference bound (see ctor)

@@ -12,7 +12,7 @@
 
 #include "io/FilereaderLp.h"
 #include "io/FilereaderMps.h"
-#include "io/HighsIO.h"
+#include "io/BeersIO.h"
 
 // convert string to lower-case, modifies string
 static inline void tolower(std::string& s) {
@@ -20,7 +20,7 @@ static inline void tolower(std::string& s) {
                  [](unsigned char c) { return std::tolower(c); });
 }
 
-Filereader* Filereader::getFilereader(const HighsLogOptions& log_options,
+Filereader* Filereader::getFilereader(const BeersLogOptions& log_options,
                                       const std::string filename) {
   Filereader* reader;
   std::string extension = getFilenameExt(filename);
@@ -28,7 +28,7 @@ Filereader* Filereader::getFilereader(const HighsLogOptions& log_options,
 #ifdef ZLIB_FOUND
     extension = getFilenameExt(filename.substr(0, filename.size() - 3));
 #else
-    highsLogUser(log_options, HighsLogType::kError,
+    beersLogUser(log_options, BeersLogType::kError,
                  "HiGHS build without zlib support. Cannot read .gz file.\n",
                  filename.c_str());
     reader = NULL;
@@ -46,7 +46,7 @@ Filereader* Filereader::getFilereader(const HighsLogOptions& log_options,
   return reader;
 }
 
-void interpretFilereaderRetcode(const HighsLogOptions& log_options,
+void interpretFilereaderRetcode(const BeersLogOptions& log_options,
                                 const std::string& filename,
                                 const FilereaderRetcode code) {
   switch (code) {
@@ -54,19 +54,19 @@ void interpretFilereaderRetcode(const HighsLogOptions& log_options,
     case FilereaderRetcode::kWarning:
       break;
     case FilereaderRetcode::kFileNotFound:
-      highsLogUser(log_options, HighsLogType::kError, "File %s not found\n",
+      beersLogUser(log_options, BeersLogType::kError, "File %s not found\n",
                    filename.c_str());
       break;
     case FilereaderRetcode::kParserError:
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "Parser error reading %s\n", filename.c_str());
       break;
     case FilereaderRetcode::kNotImplemented:
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "Parser not implemented for %s", filename.c_str());
       break;
     case FilereaderRetcode::kTimeout:
-      highsLogUser(log_options, HighsLogType::kError,
+      beersLogUser(log_options, BeersLogType::kError,
                    "Parser reached timeout\n", filename.c_str());
       break;
   }

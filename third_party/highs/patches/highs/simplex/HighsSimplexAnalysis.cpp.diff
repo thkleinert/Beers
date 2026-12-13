@@ -2,15 +2,15 @@
 +++ b/highs/simplex/HighsSimplexAnalysis.cpp
 @@ -14,12 +14,9 @@
  
- #include "parallel/HighsParallel.h"
- #include "simplex/HighsSimplexAnalysis.h"
+ #include "parallel/BeersParallel.h"
+ #include "simplex/BeersSimplexAnalysis.h"
 -#include "simplex/SimplexTimer.h"
 -#include "util/FactorTimer.h"
  
- void HighsSimplexAnalysis::setup(const std::string lp_name, const HighsLp& lp,
--                                 const HighsOptions& options,
--                                 const HighsInt simplex_iteration_count_) {
-+                                 const HighsOptions& options) {
+ void BeersSimplexAnalysis::setup(const std::string lp_name, const BeersLp& lp,
+-                                 const BeersOptions& options,
+-                                 const BeersInt simplex_iteration_count_) {
++                                 const BeersOptions& options) {
    // Copy Problem size
    numRow = lp.num_row_;
    numCol = lp.num_col_;
@@ -18,17 +18,17 @@
    model_name_ = lp.model_name_;
    lp_name_ = lp_name;
    // Set up analysis logic short-cuts
--  analyse_lp_data = kHighsAnalysisLevelModelData & options.highs_analysis_level;
+-  analyse_lp_data = kBeersAnalysisLevelModelData & options.beers_analysis_level;
 -  analyse_simplex_summary_data =
--      kHighsAnalysisLevelSolverSummaryData & options.highs_analysis_level;
+-      kBeersAnalysisLevelSolverSummaryData & options.beers_analysis_level;
    analyse_simplex_runtime_data =
-       kHighsAnalysisLevelSolverRuntimeData & options.highs_analysis_level;
+       kBeersAnalysisLevelSolverRuntimeData & options.beers_analysis_level;
 -  analyse_factor_data =
--      kHighsAnalysisLevelNlaData & options.highs_analysis_level;
+-      kBeersAnalysisLevelNlaData & options.beers_analysis_level;
 -  analyse_simplex_data =
 -      analyse_simplex_summary_data || analyse_simplex_runtime_data;
-   highs_run_time = 0;
-   last_user_log_time = -kHighsInf;
+   beers_run_time = 0;
+   last_user_log_time = -kBeersInf;
    delta_user_log_time = 5e0;
 -
 -  setupSimplexTime(options);
@@ -58,7 +58,7 @@
 -  tran_stage[TRAN_STAGE_BTRAN_UPPER].name_ = "BTRAN upper";
 -  tran_stage[TRAN_STAGE_BTRAN_UPPER_FT].name_ = "BTRAN upper FT";
 -  tran_stage[TRAN_STAGE_BTRAN_LOWER].name_ = "BTRAN lower";
--  for (HighsInt tran_stage_type = 0; tran_stage_type < NUM_TRAN_STAGE_TYPE;
+-  for (BeersInt tran_stage_type = 0; tran_stage_type < NUM_TRAN_STAGE_TYPE;
 -       tran_stage_type++) {
 -    TranStageAnalysis& stage = tran_stage[tran_stage_type];
 -    initialiseScatterData(20, stage.rhs_density_);
@@ -73,7 +73,7 @@
 -  historical_density_tolerance.resize(NUM_TRAN_STAGE_TYPE);
 -  predicted_density_tolerance.resize(NUM_TRAN_STAGE_TYPE);
 -
--  for (HighsInt tran_stage_type = 0; tran_stage_type < NUM_TRAN_STAGE_TYPE;
+-  for (BeersInt tran_stage_type = 0; tran_stage_type < NUM_TRAN_STAGE_TYPE;
 -       tran_stage_type++) {
 -    original_start_density_tolerance[tran_stage_type] = 0.05;
 -    new_start_density_tolerance[tran_stage_type] = 0.05;
@@ -89,7 +89,7 @@
 -
    // Initialise the measures used to analyse accuracy of steepest edge weights
    //
-   const HighsInt dual_edge_weight_strategy =
+   const BeersInt dual_edge_weight_strategy =
 @@ -141,170 +88,6 @@
    // set equal to first value
    average_concurrency = -1;
@@ -121,7 +121,7 @@
 -    AnIter->AnIterOpName = "FTRAN DSE";
 -    AnIter = &AnIterOp[kSimplexNlaBtranPse];
 -    AnIter->AnIterOpName = "BTRAN PSE";
--    for (HighsInt k = 0; k < kNumSimplexNlaOperation; k++) {
+-    for (BeersInt k = 0; k < kNumSimplexNlaOperation; k++) {
 -      AnIter = &AnIterOp[k];
 -      if ((k == kSimplexNlaPriceAp) ||
 -          (k == kSimplexNlaPriceBasicFeasibilityChange) ||
@@ -148,8 +148,8 @@
 -      initialiseValueDistribution("", "density ", 1e-8, 1.0, 10.0,
 -                                  AnIter->AnIterOp_density);
 -    }
--    HighsInt last_rebuild_reason = kRebuildReasonCount - 1;
--    for (HighsInt k = 1; k <= last_rebuild_reason; k++) AnIterNumInvert[k] = 0;
+-    BeersInt last_rebuild_reason = kRebuildReasonCount - 1;
+-    for (BeersInt k = 1; k <= last_rebuild_reason; k++) AnIterNumInvert[k] = 0;
 -    num_col_price = 0;
 -    num_row_price = 0;
 -    num_row_price_with_switch = 0;
@@ -167,7 +167,7 @@
 -    num_remove_pivot_from_pack = 0;
 -
 -    num_correct_dual_primal_flip = 0;
--    min_correct_dual_primal_flip_dual_infeasibility = kHighsInf;
+-    min_correct_dual_primal_flip_dual_infeasibility = kBeersInf;
 -    max_correct_dual_primal_flip = 0;
 -    num_correct_dual_cost_shift = 0;
 -    max_correct_dual_cost_shift_dual_infeasibility = 0;
@@ -176,8 +176,8 @@
 -    num_single_cost_shift = 0;
 -    max_single_cost_shift = 0;
 -    sum_single_cost_shift = 0;
--    HighsInt last_edge_weight_mode = (HighsInt)EdgeWeightMode::kSteepestEdge;
--    for (HighsInt k = 0; k <= last_edge_weight_mode; k++)
+-    BeersInt last_edge_weight_mode = (BeersInt)EdgeWeightMode::kSteepestEdge;
+-    for (BeersInt k = 0; k <= last_edge_weight_mode; k++)
 -      AnIterNumEdWtIt[k] = 0;
 -    AnIterTraceNumRec = 0;
 -    AnIterTraceIterDl = 1;
@@ -221,59 +221,59 @@
 -  }
 -}
 -
--void HighsSimplexAnalysis::setupSimplexTime(const HighsOptions& options) {
+-void BeersSimplexAnalysis::setupSimplexTime(const BeersOptions& options) {
 -  analyse_simplex_time =
--      kHighsAnalysisLevelSolverTime & options.highs_analysis_level;
+-      kBeersAnalysisLevelSolverTime & options.beers_analysis_level;
 -  if (analyse_simplex_time) {
 -    // Set up the thread clocks
--    HighsInt max_threads = highs::parallel::num_threads();
+-    BeersInt max_threads = beers::parallel::num_threads();
 -    thread_simplex_clocks.clear();
--    for (HighsInt i = 0; i < max_threads; i++) {
--      HighsTimerClock clock;
+-    for (BeersInt i = 0; i < max_threads; i++) {
+-      BeersTimerClock clock;
 -      clock.timer_pointer_ = timer_;
 -      thread_simplex_clocks.push_back(clock);
 -    }
 -    SimplexTimer simplex_timer;
--    for (HighsTimerClock& clock : thread_simplex_clocks)
+-    for (BeersTimerClock& clock : thread_simplex_clocks)
 -      simplex_timer.initialiseSimplexClocks(clock);
 -  }
 -}
 -
--void HighsSimplexAnalysis::setupFactorTime(const HighsOptions& options) {
+-void BeersSimplexAnalysis::setupFactorTime(const BeersOptions& options) {
 -  analyse_factor_time =
--      kHighsAnalysisLevelNlaTime & options.highs_analysis_level;
+-      kBeersAnalysisLevelNlaTime & options.beers_analysis_level;
 -  if (analyse_factor_time) {
 -    // Set up the thread clocks
--    HighsInt max_threads = highs::parallel::num_threads();
+-    BeersInt max_threads = beers::parallel::num_threads();
 -    thread_factor_clocks.clear();
--    for (HighsInt i = 0; i < max_threads; i++) {
--      HighsTimerClock clock;
+-    for (BeersInt i = 0; i < max_threads; i++) {
+-      BeersTimerClock clock;
 -      clock.timer_pointer_ = timer_;
 -      thread_factor_clocks.push_back(clock);
 -    }
 -    pointer_serial_factor_clocks = thread_factor_clocks.data();
 -    FactorTimer factor_timer;
--    for (HighsTimerClock& clock : thread_factor_clocks)
+-    for (BeersTimerClock& clock : thread_factor_clocks)
 -      factor_timer.initialiseFactorClocks(clock);
 -  } else {
 -    pointer_serial_factor_clocks = NULL;
 -  }
  }
  
- void HighsSimplexAnalysis::messaging(const HighsLogOptions& log_options_) {
+ void BeersSimplexAnalysis::messaging(const BeersLogOptions& log_options_) {
 @@ -481,791 +264,6 @@
    }
  }
  
--bool HighsSimplexAnalysis::predictEndDensity(const HighsInt tran_stage_type,
+-bool BeersSimplexAnalysis::predictEndDensity(const BeersInt tran_stage_type,
 -                                             const double start_density,
 -                                             double& end_density) const {
 -  return predictFromScatterData(tran_stage[tran_stage_type].rhs_density_,
 -                                start_density, end_density);
 -}
 -
--void HighsSimplexAnalysis::afterTranStage(
--    const HighsInt tran_stage_type, const double start_density,
+-void BeersSimplexAnalysis::afterTranStage(
+-    const BeersInt tran_stage_type, const double start_density,
 -    const double end_density, const double historical_density,
 -    const double predicted_end_density,
 -    const bool use_solve_sparse_original_HFactor_logic,
@@ -374,32 +374,32 @@
 -  regressScatterData(stage.rhs_density_);
 -}
 -
--void HighsSimplexAnalysis::simplexTimerStart(const HighsInt simplex_clock,
--                                             const HighsInt thread_id) {
+-void BeersSimplexAnalysis::simplexTimerStart(const BeersInt simplex_clock,
+-                                             const BeersInt thread_id) {
 -  if (!analyse_simplex_time) return;
 -  // assert(analyse_simplex_time);
 -  thread_simplex_clocks[thread_id].timer_pointer_->start(
 -      thread_simplex_clocks[thread_id].clock_[simplex_clock]);
 -}
 -
--void HighsSimplexAnalysis::simplexTimerStop(const HighsInt simplex_clock,
--                                            const HighsInt thread_id) {
+-void BeersSimplexAnalysis::simplexTimerStop(const BeersInt simplex_clock,
+-                                            const BeersInt thread_id) {
 -  if (!analyse_simplex_time) return;
 -  // assert(analyse_simplex_time);
 -  thread_simplex_clocks[thread_id].timer_pointer_->stop(
 -      thread_simplex_clocks[thread_id].clock_[simplex_clock]);
 -}
 -
--bool HighsSimplexAnalysis::simplexTimerRunning(const HighsInt simplex_clock,
--                                               const HighsInt thread_id) const {
+-bool BeersSimplexAnalysis::simplexTimerRunning(const BeersInt simplex_clock,
+-                                               const BeersInt thread_id) const {
 -  if (!analyse_simplex_time) return false;
 -  // assert(analyse_simplex_time);
 -  return thread_simplex_clocks[thread_id].timer_pointer_->clock_start
 -             [thread_simplex_clocks[thread_id].clock_[simplex_clock]] < 0;
 -}
 -
--HighsInt HighsSimplexAnalysis::simplexTimerNumCall(
--    const HighsInt simplex_clock, const HighsInt thread_id) const {
+-BeersInt BeersSimplexAnalysis::simplexTimerNumCall(
+-    const BeersInt simplex_clock, const BeersInt thread_id) const {
 -  if (!analyse_simplex_time) return -1;
 -  // assert(analyse_simplex_time);
 -  return thread_simplex_clocks[thread_id]
@@ -407,36 +407,36 @@
 -      ->clock_num_call[thread_simplex_clocks[thread_id].clock_[simplex_clock]];
 -}
 -
--double HighsSimplexAnalysis::simplexTimerRead(const HighsInt simplex_clock,
--                                              const HighsInt thread_id) const {
+-double BeersSimplexAnalysis::simplexTimerRead(const BeersInt simplex_clock,
+-                                              const BeersInt thread_id) const {
 -  if (!analyse_simplex_time) return -1.0;
 -  // assert(analyse_simplex_time);
 -  return thread_simplex_clocks[thread_id].timer_pointer_->read(
 -      thread_simplex_clocks[thread_id].clock_[simplex_clock]);
 -}
 -
--HighsTimerClock* HighsSimplexAnalysis::getThreadFactorTimerClockPointer() {
--  HighsTimerClock* factor_timer_clock_pointer = NULL;
+-BeersTimerClock* BeersSimplexAnalysis::getThreadFactorTimerClockPointer() {
+-  BeersTimerClock* factor_timer_clock_pointer = NULL;
 -  if (analyse_factor_time) {
--    HighsInt thread_id = highs::parallel::thread_num();
+-    BeersInt thread_id = beers::parallel::thread_num();
 -    factor_timer_clock_pointer = &thread_factor_clocks[thread_id];
 -  }
 -  return factor_timer_clock_pointer;
 -}
 -
--void HighsSimplexAnalysis::iterationRecord() {
+-void BeersSimplexAnalysis::iterationRecord() {
 -  assert(analyse_simplex_summary_data);
--  HighsInt AnIterCuIt = simplex_iteration_count;
+-  BeersInt AnIterCuIt = simplex_iteration_count;
 -  if (rebuild_reason > 0) AnIterNumInvert[rebuild_reason]++;
 -  if (AnIterCuIt > AnIterPrevIt)
--    AnIterNumEdWtIt[(HighsInt)edge_weight_mode] += (AnIterCuIt - AnIterPrevIt);
+-    AnIterNumEdWtIt[(BeersInt)edge_weight_mode] += (AnIterCuIt - AnIterPrevIt);
 -
 -  AnIterTraceRec& lcAnIter = AnIterTrace[AnIterTraceNumRec];
 -  //  if (simplex_iteration_count ==
 -  //  AnIterTraceIterRec[AnIterTraceNumRec]+AnIterTraceIterDl) {
 -  if (simplex_iteration_count == lcAnIter.AnIterTraceIter + AnIterTraceIterDl) {
 -    if (AnIterTraceNumRec == kAnIterTraceMaxNumRec) {
--      for (HighsInt rec = 1; rec <= kAnIterTraceMaxNumRec / 2; rec++)
+-      for (BeersInt rec = 1; rec <= kAnIterTraceMaxNumRec / 2; rec++)
 -        AnIterTrace[rec] = AnIterTrace[2 * rec];
 -      AnIterTraceNumRec = AnIterTraceNumRec / 2;
 -      AnIterTraceIterDl = AnIterTraceIterDl * 2;
@@ -464,8 +464,8 @@
 -        lcAnIter.AnIterTraceDensity[kSimplexNlaFtranDse] = 0;
 -        lcAnIter.AnIterTraceCostlyDse = 0;
 -      }
--      lcAnIter.AnIterTrace_simplex_strategy = (HighsInt)simplex_strategy;
--      lcAnIter.AnIterTrace_edge_weight_mode = (HighsInt)edge_weight_mode;
+-      lcAnIter.AnIterTrace_simplex_strategy = (BeersInt)simplex_strategy;
+-      lcAnIter.AnIterTrace_edge_weight_mode = (BeersInt)edge_weight_mode;
 -    }
 -  }
 -  AnIterPrevIt = AnIterCuIt;
@@ -484,7 +484,7 @@
 -  updateValueDistribution(edge_weight_error, edge_weight_error_distribution);
 -}
 -
--void HighsSimplexAnalysis::iterationRecordMajor() {
+-void BeersSimplexAnalysis::iterationRecordMajor() {
 -  assert(analyse_simplex_summary_data);
 -  sum_multi_chosen += multi_chosen;
 -  sum_multi_finished += multi_finished;
@@ -509,15 +509,15 @@
 -  }
 -}
 -
--void HighsSimplexAnalysis::operationRecordBefore(
--    const HighsInt operation_type, const HVector& vector,
+-void BeersSimplexAnalysis::operationRecordBefore(
+-    const BeersInt operation_type, const HVector& vector,
 -    const double historical_density) {
 -  assert(analyse_simplex_summary_data);
 -  operationRecordBefore(operation_type, vector.count, historical_density);
 -}
 -
--void HighsSimplexAnalysis::operationRecordBefore(
--    const HighsInt operation_type, const HighsInt current_count,
+-void BeersSimplexAnalysis::operationRecordBefore(
+-    const BeersInt operation_type, const BeersInt current_count,
 -    const double historical_density) {
 -  double current_density = 1.0 * current_count / numRow;
 -  AnIterOpRec& AnIter = AnIterOp[operation_type];
@@ -527,14 +527,14 @@
 -    AnIter.AnIterOpNumHyperOp++;
 -}
 -
--void HighsSimplexAnalysis::operationRecordAfter(const HighsInt operation_type,
+-void BeersSimplexAnalysis::operationRecordAfter(const BeersInt operation_type,
 -                                                const HVector& vector) {
 -  assert(analyse_simplex_summary_data);
 -  operationRecordAfter(operation_type, vector.count);
 -}
 -
--void HighsSimplexAnalysis::operationRecordAfter(const HighsInt operation_type,
--                                                const HighsInt result_count) {
+-void BeersSimplexAnalysis::operationRecordAfter(const BeersInt operation_type,
+-                                                const BeersInt result_count) {
 -  AnIterOpRec& AnIter = AnIterOp[operation_type];
 -  const double result_density = 1.0 * result_count / AnIter.AnIterOpRsDim;
 -  if (result_density <= kHyperResult) AnIter.AnIterOpNumHyperRs++;
@@ -545,7 +545,7 @@
 -    // TODO Investigate these zero norms
 -    double vectorNorm = 0;
 -
--    for (HighsInt index = 0; index < AnIter.AnIterOpRsDim; index++) {
+-    for (BeersInt index = 0; index < AnIter.AnIterOpRsDim; index++) {
 -      double vectorValue = vector.array[index];
 -      vectorNorm += vectorValue * vectorValue;
 -    }
@@ -557,117 +557,117 @@
 -  updateValueDistribution(result_density, AnIter.AnIterOp_density);
 -}
 -
--void HighsSimplexAnalysis::summaryReport() {
+-void BeersSimplexAnalysis::summaryReport() {
 -  assert(analyse_simplex_summary_data);
--  HighsInt AnIterNumIter = simplex_iteration_count - AnIterIt0;
+-  BeersInt AnIterNumIter = simplex_iteration_count - AnIterIt0;
 -  if (AnIterNumIter <= 0) return;
--  printf("\nAnalysis of %" HIGHSINT_FORMAT " iterations (%" HIGHSINT_FORMAT
--         " to %" HIGHSINT_FORMAT ")\n",
+-  printf("\nAnalysis of %" BEERSINT_FORMAT " iterations (%" BEERSINT_FORMAT
+-         " to %" BEERSINT_FORMAT ")\n",
 -         AnIterNumIter, AnIterIt0 + 1, simplex_iteration_count);
 -  if (AnIterNumIter <= 0) return;
--  HighsInt lc_EdWtNumIter;
--  lc_EdWtNumIter = AnIterNumEdWtIt[(HighsInt)EdgeWeightMode::kSteepestEdge];
+-  BeersInt lc_EdWtNumIter;
+-  lc_EdWtNumIter = AnIterNumEdWtIt[(BeersInt)EdgeWeightMode::kSteepestEdge];
 -  if (lc_EdWtNumIter > 0)
--    printf("DSE for %12" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT
+-    printf("DSE for %12" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT
 -           "%%) iterations\n",
 -           lc_EdWtNumIter, (100 * lc_EdWtNumIter) / AnIterNumIter);
--  lc_EdWtNumIter = AnIterNumEdWtIt[(HighsInt)EdgeWeightMode::kDevex];
+-  lc_EdWtNumIter = AnIterNumEdWtIt[(BeersInt)EdgeWeightMode::kDevex];
 -  if (lc_EdWtNumIter > 0)
--    printf("Dvx for %12" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT
+-    printf("Dvx for %12" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT
 -           "%%) iterations\n",
 -           lc_EdWtNumIter, (100 * lc_EdWtNumIter) / AnIterNumIter);
--  lc_EdWtNumIter = AnIterNumEdWtIt[(HighsInt)EdgeWeightMode::kDantzig];
+-  lc_EdWtNumIter = AnIterNumEdWtIt[(BeersInt)EdgeWeightMode::kDantzig];
 -  if (lc_EdWtNumIter > 0)
--    printf("Dan for %12" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT
+-    printf("Dan for %12" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT
 -           "%%) iterations\n",
 -           lc_EdWtNumIter, (100 * lc_EdWtNumIter) / AnIterNumIter);
--  for (HighsInt k = 0; k < kNumSimplexNlaOperation; k++) {
+-  for (BeersInt k = 0; k < kNumSimplexNlaOperation; k++) {
 -    AnIterOpRec& AnIter = AnIterOp[k];
--    HighsInt lcNumCa = AnIter.AnIterOpNumCa;
--    printf("\n%-10s performed %" HIGHSINT_FORMAT " times\n",
+-    BeersInt lcNumCa = AnIter.AnIterOpNumCa;
+-    printf("\n%-10s performed %" BEERSINT_FORMAT " times\n",
 -           AnIter.AnIterOpName.c_str(), AnIter.AnIterOpNumCa);
 -    if (lcNumCa > 0) {
--      HighsInt lcHyperOp = AnIter.AnIterOpNumHyperOp;
--      HighsInt lcHyperRs = AnIter.AnIterOpNumHyperRs;
--      HighsInt pctHyperOp = (100 * lcHyperOp) / lcNumCa;
--      HighsInt pctHyperRs = (100 * lcHyperRs) / lcNumCa;
+-      BeersInt lcHyperOp = AnIter.AnIterOpNumHyperOp;
+-      BeersInt lcHyperRs = AnIter.AnIterOpNumHyperRs;
+-      BeersInt pctHyperOp = (100 * lcHyperOp) / lcNumCa;
+-      BeersInt pctHyperRs = (100 * lcHyperRs) / lcNumCa;
 -      double lcRsDensity =
 -          pow(10.0, AnIter.AnIterOpSumLog10RsDensity / lcNumCa);
--      HighsInt lcAnIterOpRsDim = AnIter.AnIterOpRsDim;
--      HighsInt lcNumNNz = lcRsDensity * lcAnIterOpRsDim;
--      printf("%12" HIGHSINT_FORMAT
--             " hyper-sparse operations (%3" HIGHSINT_FORMAT "%%)\n",
+-      BeersInt lcAnIterOpRsDim = AnIter.AnIterOpRsDim;
+-      BeersInt lcNumNNz = lcRsDensity * lcAnIterOpRsDim;
+-      printf("%12" BEERSINT_FORMAT
+-             " hyper-sparse operations (%3" BEERSINT_FORMAT "%%)\n",
 -             lcHyperOp, pctHyperOp);
--      printf("%12" HIGHSINT_FORMAT
--             " hyper-sparse results    (%3" HIGHSINT_FORMAT "%%)\n",
+-      printf("%12" BEERSINT_FORMAT
+-             " hyper-sparse results    (%3" BEERSINT_FORMAT "%%)\n",
 -             lcHyperRs, pctHyperRs);
--      printf("%12g density of result (%" HIGHSINT_FORMAT " / %" HIGHSINT_FORMAT
+-      printf("%12g density of result (%" BEERSINT_FORMAT " / %" BEERSINT_FORMAT
 -             " nonzeros)\n",
 -             lcRsDensity, lcNumNNz, lcAnIterOpRsDim);
 -      logValueDistribution(log_options, AnIter.AnIterOp_density,
 -                           AnIter.AnIterOpRsDim);
 -    }
 -  }
--  HighsInt NumInvert = 0;
+-  BeersInt NumInvert = 0;
 -
--  HighsInt last_rebuild_reason = kRebuildReasonCount - 1;
--  for (HighsInt k = 1; k <= last_rebuild_reason; k++)
+-  BeersInt last_rebuild_reason = kRebuildReasonCount - 1;
+-  for (BeersInt k = 1; k <= last_rebuild_reason; k++)
 -    NumInvert += AnIterNumInvert[k];
 -  if (NumInvert > 0) {
--    HighsInt lcNumInvert = 0;
--    printf("\nInvert    performed %" HIGHSINT_FORMAT
--           " times: average frequency = %" HIGHSINT_FORMAT "\n",
+-    BeersInt lcNumInvert = 0;
+-    printf("\nInvert    performed %" BEERSINT_FORMAT
+-           " times: average frequency = %" BEERSINT_FORMAT "\n",
 -           NumInvert, AnIterNumIter / NumInvert);
 -    lcNumInvert = AnIterNumInvert[kRebuildReasonUpdateLimitReached];
 -    if (lcNumInvert > 0)
--      printf("%12" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT
+-      printf("%12" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT
 -             "%%) Invert operations due to update limit reached\n",
 -             lcNumInvert, (100 * lcNumInvert) / NumInvert);
 -    lcNumInvert = AnIterNumInvert[kRebuildReasonSyntheticClockSaysInvert];
 -    if (lcNumInvert > 0)
--      printf("%12" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT
+-      printf("%12" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT
 -             "%%) Invert operations due to pseudo-clock\n",
 -             lcNumInvert, (100 * lcNumInvert) / NumInvert);
 -    lcNumInvert = AnIterNumInvert[kRebuildReasonPossiblyOptimal];
 -    if (lcNumInvert > 0)
--      printf("%12" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT
+-      printf("%12" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT
 -             "%%) Invert operations due to possibly optimal\n",
 -             lcNumInvert, (100 * lcNumInvert) / NumInvert);
 -    lcNumInvert = AnIterNumInvert[kRebuildReasonPossiblyPrimalUnbounded];
 -    if (lcNumInvert > 0)
--      printf("%12" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT
+-      printf("%12" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT
 -             "%%) Invert operations due to possibly primal unbounded\n",
 -             lcNumInvert, (100 * lcNumInvert) / NumInvert);
 -    lcNumInvert = AnIterNumInvert[kRebuildReasonPossiblyDualUnbounded];
 -    if (lcNumInvert > 0)
--      printf("%12" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT
+-      printf("%12" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT
 -             "%%) Invert operations due to possibly dual unbounded\n",
 -             lcNumInvert, (100 * lcNumInvert) / NumInvert);
 -    lcNumInvert = AnIterNumInvert[kRebuildReasonPossiblySingularBasis];
 -    if (lcNumInvert > 0)
--      printf("%12" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT
+-      printf("%12" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT
 -             "%%) Invert operations due to possibly singular basis\n",
 -             lcNumInvert, (100 * lcNumInvert) / NumInvert);
 -    lcNumInvert =
 -        AnIterNumInvert[kRebuildReasonPrimalInfeasibleInPrimalSimplex];
 -    if (lcNumInvert > 0)
--      printf("%12" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT
+-      printf("%12" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT
 -             "%%) Invert operations due to primal infeasible in primal "
 -             "simplex\n",
 -             lcNumInvert, (100 * lcNumInvert) / NumInvert);
 -  }
--  HighsInt suPrice = num_col_price + num_row_price + num_row_price_with_switch;
+-  BeersInt suPrice = num_col_price + num_row_price + num_row_price_with_switch;
 -  if (suPrice > 0) {
--    printf("\n%12" HIGHSINT_FORMAT " Price operations:\n", suPrice);
--    printf("%12" HIGHSINT_FORMAT " Col Price      (%3" HIGHSINT_FORMAT "%%)\n",
+-    printf("\n%12" BEERSINT_FORMAT " Price operations:\n", suPrice);
+-    printf("%12" BEERSINT_FORMAT " Col Price      (%3" BEERSINT_FORMAT "%%)\n",
 -           num_col_price, (100 * num_col_price) / suPrice);
--    printf("%12" HIGHSINT_FORMAT " Row Price      (%3" HIGHSINT_FORMAT "%%)\n",
+-    printf("%12" BEERSINT_FORMAT " Row Price      (%3" BEERSINT_FORMAT "%%)\n",
 -           num_row_price, (100 * num_row_price) / suPrice);
--    printf("%12" HIGHSINT_FORMAT " Row PriceWSw   (%3" HIGHSINT_FORMAT "%%)\n",
+-    printf("%12" BEERSINT_FORMAT " Row PriceWSw   (%3" BEERSINT_FORMAT "%%)\n",
 -           num_row_price_with_switch,
 -           (100 * num_row_price_with_switch / suPrice));
 -  }
--  printf("\n%12" HIGHSINT_FORMAT " (%3" HIGHSINT_FORMAT
+-  printf("\n%12" BEERSINT_FORMAT " (%3" BEERSINT_FORMAT
 -         "%%) costly DSE        iterations\n",
 -         num_costly_DSE_iteration,
 -         (100 * num_costly_DSE_iteration) / AnIterNumIter);
@@ -675,22 +675,22 @@
 -  // Look for any Devex data to summarise
 -  if (num_devex_framework) {
 -    printf("\nDevex summary\n");
--    printf("%12" HIGHSINT_FORMAT " Devex frameworks\n", num_devex_framework);
--    printf("%12" HIGHSINT_FORMAT " average number of iterations\n",
--           AnIterNumEdWtIt[(HighsInt)EdgeWeightMode::kDevex] /
+-    printf("%12" BEERSINT_FORMAT " Devex frameworks\n", num_devex_framework);
+-    printf("%12" BEERSINT_FORMAT " average number of iterations\n",
+-           AnIterNumEdWtIt[(BeersInt)EdgeWeightMode::kDevex] /
 -               num_devex_framework);
 -  }
 -
 -  if (num_primal_cycling_detections + num_dual_cycling_detections) {
--    printf("\nCycling detected %" HIGHSINT_FORMAT " times:",
+-    printf("\nCycling detected %" BEERSINT_FORMAT " times:",
 -           num_primal_cycling_detections + num_dual_cycling_detections);
 -    if (num_primal_cycling_detections) {
--      printf("%" HIGHSINT_FORMAT " in primal simplex",
+-      printf("%" BEERSINT_FORMAT " in primal simplex",
 -             num_primal_cycling_detections);
 -      if (num_dual_cycling_detections) printf("; ");
 -    }
 -    if (num_dual_cycling_detections)
--      printf("%" HIGHSINT_FORMAT " in dual simplex",
+-      printf("%" BEERSINT_FORMAT " in dual simplex",
 -             num_dual_cycling_detections);
 -    printf("\n");
 -  }
@@ -702,17 +702,17 @@
 -  if (num_quad_chuzc + num_heap_chuzc) {
 -    printf("\nQuad/heap CHUZC summary\n");
 -    if (num_quad_chuzc)
--      printf("%12" HIGHSINT_FORMAT
--             " quad CHUZC: average / max = %d / %" HIGHSINT_FORMAT "\n",
+-      printf("%12" BEERSINT_FORMAT
+-             " quad CHUZC: average / max = %d / %" BEERSINT_FORMAT "\n",
 -             num_quad_chuzc, (int)average_quad_chuzc_size, max_quad_chuzc_size);
 -    if (num_heap_chuzc)
--      printf("%12" HIGHSINT_FORMAT
--             " heap CHUZC: average / max = %d / %" HIGHSINT_FORMAT "\n",
+-      printf("%12" BEERSINT_FORMAT
+-             " heap CHUZC: average / max = %d / %" BEERSINT_FORMAT "\n",
 -             num_heap_chuzc, (int)average_heap_chuzc_size, max_heap_chuzc_size);
 -  }
--  printf("\ngrepQuadHeapChuzc,%s,%s, %" HIGHSINT_FORMAT
--         ", ,%d,%" HIGHSINT_FORMAT ", %" HIGHSINT_FORMAT
--         ", ,%d,%" HIGHSINT_FORMAT "\n",
+-  printf("\ngrepQuadHeapChuzc,%s,%s, %" BEERSINT_FORMAT
+-         ", ,%d,%" BEERSINT_FORMAT ", %" BEERSINT_FORMAT
+-         ", ,%d,%" BEERSINT_FORMAT "\n",
 -         model_name_.c_str(), lp_name_.c_str(), num_quad_chuzc,
 -         (int)average_quad_chuzc_size, max_quad_chuzc_size, num_heap_chuzc,
 -         (int)average_heap_chuzc_size, max_heap_chuzc_size);
@@ -731,7 +731,7 @@
 -    printf("\nFlip/shift summary\n");
 -    if (num_correct_dual_primal_flip) {
 -      printf(
--          "%12" HIGHSINT_FORMAT
+-          "%12" BEERSINT_FORMAT
 -          "   correct dual primal flips (max = %g) for min dual infeasibility "
 -          "= %g\n",
 -          num_correct_dual_primal_flip, max_correct_dual_primal_flip,
@@ -739,21 +739,21 @@
 -    }
 -    if (num_correct_dual_cost_shift) {
 -      printf(
--          "%12" HIGHSINT_FORMAT
+-          "%12" BEERSINT_FORMAT
 -          "   correct dual  cost shifts (max = %g) for max dual infeasibility "
 -          "= %g\n",
 -          num_correct_dual_cost_shift, max_correct_dual_cost_shift,
 -          max_correct_dual_cost_shift_dual_infeasibility);
 -    }
 -    if (num_single_cost_shift) {
--      printf("%12" HIGHSINT_FORMAT
+-      printf("%12" BEERSINT_FORMAT
 -             "   single        cost shifts (sum / max = %g / %g)\n",
 -             num_single_cost_shift, sum_single_cost_shift,
 -             max_single_cost_shift);
 -    }
 -  }
--  printf("\ngrepFlipShift,%s,%s,%" HIGHSINT_FORMAT ",%g,%g,%" HIGHSINT_FORMAT
--         ",%g,%g,%" HIGHSINT_FORMAT ",%g,%g\n",
+-  printf("\ngrepFlipShift,%s,%s,%" BEERSINT_FORMAT ",%g,%g,%" BEERSINT_FORMAT
+-         ",%g,%g,%" BEERSINT_FORMAT ",%g,%g\n",
 -         model_name_.c_str(), lp_name_.c_str(), num_correct_dual_primal_flip,
 -         max_correct_dual_primal_flip,
 -         min_correct_dual_primal_flip_dual_infeasibility,
@@ -763,20 +763,20 @@
 -
 -  // Look for any PAMI data to summarise
 -  if (sum_multi_chosen > 0) {
--    const HighsInt pct_minor_iterations_performed =
+-    const BeersInt pct_minor_iterations_performed =
 -        (100 * sum_multi_finished) / sum_multi_chosen;
 -    printf("\nPAMI summary: for average of %0.1g threads \n",
 -           average_concurrency);
--    printf("%12" HIGHSINT_FORMAT " Major iterations\n", multi_iteration_count);
--    printf("%12" HIGHSINT_FORMAT " Minor iterations\n", sum_multi_finished);
--    printf("%12" HIGHSINT_FORMAT
--           " Total rows chosen: performed %3" HIGHSINT_FORMAT
+-    printf("%12" BEERSINT_FORMAT " Major iterations\n", multi_iteration_count);
+-    printf("%12" BEERSINT_FORMAT " Minor iterations\n", sum_multi_finished);
+-    printf("%12" BEERSINT_FORMAT
+-           " Total rows chosen: performed %3" BEERSINT_FORMAT
 -           "%% of possible minor "
 -           "iterations\n\n",
 -           sum_multi_chosen, pct_minor_iterations_performed);
 -  }
 -
--  highsLogDev(log_options, HighsLogType::kInfo,
+-  beersLogDev(log_options, BeersLogType::kInfo,
 -              "\nCost perturbation summary\n");
 -  logValueDistribution(log_options, cost_perturbation1_distribution);
 -  logValueDistribution(log_options, cost_perturbation2_distribution);
@@ -829,14 +829,14 @@
 -        lcAnIter.AnIterTraceDensity[kSimplexNlaFtranDse] = 0;
 -        lcAnIter.AnIterTraceCostlyDse = 0;
 -      }
--      lcAnIter.AnIterTrace_simplex_strategy = (HighsInt)simplex_strategy;
--      lcAnIter.AnIterTrace_edge_weight_mode = (HighsInt)edge_weight_mode;
+-      lcAnIter.AnIterTrace_simplex_strategy = (BeersInt)simplex_strategy;
+-      lcAnIter.AnIterTrace_edge_weight_mode = (BeersInt)edge_weight_mode;
 -    }
 -    // Determine whether the Multi and steepest edge columns should be reported
 -    double su_multi_values = 0;
 -    double su_dse_values = 0;
 -    double su_pse_values = 0;
--    for (HighsInt rec = 1; rec <= AnIterTraceNumRec; rec++) {
+-    for (BeersInt rec = 1; rec <= AnIterTraceNumRec; rec++) {
 -      AnIterTraceRec& lcAnIter = AnIterTrace[rec];
 -      su_multi_values += fabs(lcAnIter.AnIterTraceMulti);
 -      su_dse_values += fabs(lcAnIter.AnIterTraceDensity[kSimplexNlaFtranDse]);
@@ -847,7 +847,7 @@
 -    const bool rp_primal_steepest_edge = su_pse_values > 0;
 -    printf("\n Iteration speed analysis\n");
 -    AnIterTraceRec& lcAnIter = AnIterTrace[0];
--    HighsInt fmIter = lcAnIter.AnIterTraceIter;
+-    BeersInt fmIter = lcAnIter.AnIterTraceIter;
 -    double fmTime = lcAnIter.AnIterTraceTime;
 -    printf("        Iter (      FmIter:      ToIter)      Time      Iter/sec ");
 -    if (report_multi) printf("| PAMI ");
@@ -861,34 +861,34 @@
 -      printf("\n");
 -    }
 -
--    for (HighsInt rec = 1; rec <= AnIterTraceNumRec; rec++) {
+-    for (BeersInt rec = 1; rec <= AnIterTraceNumRec; rec++) {
 -      AnIterTraceRec& lcAnIter = AnIterTrace[rec];
--      HighsInt toIter = lcAnIter.AnIterTraceIter;
+-      BeersInt toIter = lcAnIter.AnIterTraceIter;
 -      double toTime = lcAnIter.AnIterTraceTime;
--      HighsInt dlIter = toIter - fmIter;
+-      BeersInt dlIter = toIter - fmIter;
 -      if (rec < AnIterTraceNumRec && dlIter != AnIterTraceIterDl)
--        printf("STRANGE: %" HIGHSINT_FORMAT
--               " = dlIter != AnIterTraceIterDl = %" HIGHSINT_FORMAT "\n",
+-        printf("STRANGE: %" BEERSINT_FORMAT
+-               " = dlIter != AnIterTraceIterDl = %" BEERSINT_FORMAT "\n",
 -               dlIter, AnIterTraceIterDl);
 -      double dlTime = toTime - fmTime;
--      HighsInt iterSpeed = 0;
+-      BeersInt iterSpeed = 0;
 -      if (dlTime > 0) iterSpeed = dlIter / dlTime;
--      HighsInt lc_edge_weight_mode = lcAnIter.AnIterTrace_edge_weight_mode;
+-      BeersInt lc_edge_weight_mode = lcAnIter.AnIterTrace_edge_weight_mode;
 -      std::string str_edge_weight_mode;
--      if (lc_edge_weight_mode == (HighsInt)EdgeWeightMode::kSteepestEdge)
+-      if (lc_edge_weight_mode == (BeersInt)EdgeWeightMode::kSteepestEdge)
 -        str_edge_weight_mode = "DSE";
--      else if (lc_edge_weight_mode == (HighsInt)EdgeWeightMode::kDevex)
+-      else if (lc_edge_weight_mode == (BeersInt)EdgeWeightMode::kDevex)
 -        str_edge_weight_mode = "Dvx";
--      else if (lc_edge_weight_mode == (HighsInt)EdgeWeightMode::kDantzig)
+-      else if (lc_edge_weight_mode == (BeersInt)EdgeWeightMode::kDantzig)
 -        str_edge_weight_mode = "Dan";
 -      else
 -        str_edge_weight_mode = "XXX";
--      printf("%12" HIGHSINT_FORMAT " (%12" HIGHSINT_FORMAT
--             ":%12" HIGHSINT_FORMAT ") %9.4f  %12" HIGHSINT_FORMAT " ",
+-      printf("%12" BEERSINT_FORMAT " (%12" BEERSINT_FORMAT
+-             ":%12" BEERSINT_FORMAT ") %9.4f  %12" BEERSINT_FORMAT " ",
 -             dlIter, fmIter, toIter, dlTime, iterSpeed);
 -      if (report_multi) {
--        const HighsInt pct = (100 * lcAnIter.AnIterTraceMulti);
--        printf("|  %3" HIGHSINT_FORMAT " ", pct);
+-        const BeersInt pct = (100 * lcAnIter.AnIterTraceMulti);
+-        printf("|  %3" BEERSINT_FORMAT " ", pct);
 -      }
 -      printf("|");
 -      printOneDensity(lcAnIter.AnIterTraceDensity[kSimplexNlaFtran]);
@@ -896,7 +896,7 @@
 -      printOneDensity(lcAnIter.AnIterTraceDensity[kSimplexNlaPriceAp]);
 -      if (rp_dual_steepest_edge) {
 -        double use_DSE_density;
--        if (lc_edge_weight_mode == (HighsInt)EdgeWeightMode::kSteepestEdge) {
+-        if (lc_edge_weight_mode == (BeersInt)EdgeWeightMode::kSteepestEdge) {
 -          use_DSE_density = lcAnIter.AnIterTraceDensity[kSimplexNlaFtranDse];
 -        } else {
 -          use_DSE_density = 0;
@@ -907,7 +907,7 @@
 -      if (rp_dual_steepest_edge) {
 -        double use_costly_dse;
 -        printf("|     ");
--        if (lc_edge_weight_mode == (HighsInt)EdgeWeightMode::kSteepestEdge) {
+-        if (lc_edge_weight_mode == (BeersInt)EdgeWeightMode::kSteepestEdge) {
 -          use_costly_dse = lcAnIter.AnIterTraceCostlyDse;
 -        } else {
 -          use_costly_dse = 0;
@@ -924,22 +924,22 @@
 -  }
 -}
 -
--void HighsSimplexAnalysis::summaryReportFactor() const {
--  for (HighsInt tran_stage_type = 0; tran_stage_type < NUM_TRAN_STAGE_TYPE;
+-void BeersSimplexAnalysis::summaryReportFactor() const {
+-  for (BeersInt tran_stage_type = 0; tran_stage_type < NUM_TRAN_STAGE_TYPE;
 -       tran_stage_type++) {
 -    const TranStageAnalysis& stage = tran_stage[tran_stage_type];
 -    //    printScatterData(stage.name_, stage.rhs_density_);
 -    printScatterDataRegressionComparison(stage.name_, stage.rhs_density_);
 -    if (!stage.num_decision_) return;
--    printf("Of %10" HIGHSINT_FORMAT
+-    printf("Of %10" BEERSINT_FORMAT
 -           " Sps/Hyper decisions made using regression:\n",
 -           stage.num_decision_);
--    printf("   %10" HIGHSINT_FORMAT " wrong sparseTRAN; %10" HIGHSINT_FORMAT
+-    printf("   %10" BEERSINT_FORMAT " wrong sparseTRAN; %10" BEERSINT_FORMAT
 -           " wrong hyperTRAN: using original "
 -           "logic\n",
 -           stage.num_wrong_original_sparse_decision_,
 -           stage.num_wrong_original_hyper_decision_);
--    printf("   %10" HIGHSINT_FORMAT " wrong sparseTRAN; %10" HIGHSINT_FORMAT
+-    printf("   %10" BEERSINT_FORMAT " wrong sparseTRAN; %10" BEERSINT_FORMAT
 -           " wrong hyperTRAN: using new      "
 -           "logic\n",
 -           stage.num_wrong_new_sparse_decision_,
@@ -947,48 +947,48 @@
 -  }
 -}
 -
--void HighsSimplexAnalysis::reportSimplexTimer() const {
+-void BeersSimplexAnalysis::reportSimplexTimer() const {
 -  assert(analyse_simplex_time);
 -  SimplexTimer simplex_timer;
 -  simplex_timer.reportSimplexInnerClock(thread_simplex_clocks[0]);
 -}
 -
--void HighsSimplexAnalysis::reportFactorTimer() {
+-void BeersSimplexAnalysis::reportFactorTimer() {
 -  assert(analyse_factor_time);
 -  FactorTimer factor_timer;
--  HighsInt max_threads = highs::parallel::num_threads();
--  for (HighsInt i = 0; i < max_threads; i++) {
--    //  for (HighsTimerClock clock : thread_factor_clocks) {
--    printf("reportFactorTimer: HFactor clocks for thread %" HIGHSINT_FORMAT
--           " / %" HIGHSINT_FORMAT "\n",
+-  BeersInt max_threads = beers::parallel::num_threads();
+-  for (BeersInt i = 0; i < max_threads; i++) {
+-    //  for (BeersTimerClock clock : thread_factor_clocks) {
+-    printf("reportFactorTimer: HFactor clocks for thread %" BEERSINT_FORMAT
+-           " / %" BEERSINT_FORMAT "\n",
 -           i, max_threads - 1);
 -    factor_timer.reportFactorClock(thread_factor_clocks[i]);
 -  }
 -  if (max_threads > 1) {
--    HighsTimer* timer_pointer = thread_factor_clocks[0].timer_pointer_;
--    HighsTimerClock all_factor_clocks;
+-    BeersTimer* timer_pointer = thread_factor_clocks[0].timer_pointer_;
+-    BeersTimerClock all_factor_clocks;
 -    all_factor_clocks.timer_pointer_ = timer_pointer;
--    vector<HighsInt>& clock = all_factor_clocks.clock_;
+-    vector<BeersInt>& clock = all_factor_clocks.clock_;
 -    factor_timer.initialiseFactorClocks(all_factor_clocks);
--    for (HighsInt i = 0; i < max_threads; i++) {
--      vector<HighsInt>& thread_clock = thread_factor_clocks[i].clock_;
--      for (HighsInt clock_id = 0; clock_id < FactorNumClock; clock_id++) {
--        HighsInt all_factor_iClock = clock[clock_id];
--        HighsInt thread_factor_iClock = thread_clock[clock_id];
+-    for (BeersInt i = 0; i < max_threads; i++) {
+-      vector<BeersInt>& thread_clock = thread_factor_clocks[i].clock_;
+-      for (BeersInt clock_id = 0; clock_id < FactorNumClock; clock_id++) {
+-        BeersInt all_factor_iClock = clock[clock_id];
+-        BeersInt thread_factor_iClock = thread_clock[clock_id];
 -        timer_pointer->clock_num_call[all_factor_iClock] +=
 -            timer_pointer->clock_num_call[thread_factor_iClock];
 -        timer_pointer->clock_time[all_factor_iClock] +=
 -            timer_pointer->clock_time[thread_factor_iClock];
 -      }
 -    }
--    printf("reportFactorTimer: HFactor clocks for all %" HIGHSINT_FORMAT
+-    printf("reportFactorTimer: HFactor clocks for all %" BEERSINT_FORMAT
 -           " threads\n",
 -           max_threads);
 -    factor_timer.reportFactorClock(all_factor_clocks);
 -  }
 -}
 -
--void HighsSimplexAnalysis::updateInvertFormData(const HFactor& factor) {
+-void BeersSimplexAnalysis::updateInvertFormData(const HFactor& factor) {
 -  assert(analyse_factor_data);
 -  const bool report_kernel = false;
 -  num_invert++;
@@ -1009,7 +1009,7 @@
 -    running_average_kernel_dim =
 -        0.95 * running_average_kernel_dim + 0.05 * kernel_relative_dim;
 -
--    HighsInt kernel_invert_num_el =
+-    BeersInt kernel_invert_num_el =
 -        factor.invert_num_el -
 -        (factor.basis_matrix_num_el - factor.kernel_num_el);
 -    assert(factor.kernel_num_el);
@@ -1031,10 +1031,10 @@
 -  if (report_kernel) printf("\n");
 -}
 -
--void HighsSimplexAnalysis::reportInvertFormData() const {
+-void BeersSimplexAnalysis::reportInvertFormData() const {
 -  assert(analyse_factor_data);
--  printf("grep_kernel,%s,%s,%" HIGHSINT_FORMAT ",%" HIGHSINT_FORMAT
--         ",%" HIGHSINT_FORMAT ",",
+-  printf("grep_kernel,%s,%s,%" BEERSINT_FORMAT ",%" BEERSINT_FORMAT
+-         ",%" BEERSINT_FORMAT ",",
 -         model_name_.c_str(), lp_name_.c_str(), num_invert, num_kernel,
 -         num_major_kernel);
 -  if (num_kernel) printf("%g", sum_kernel_dim / num_kernel);
@@ -1050,31 +1050,31 @@
 -         running_average_major_kernel_fill_factor);
 -}
 -
- void HighsSimplexAnalysis::iterationReport(const bool header) {
+ void BeersSimplexAnalysis::iterationReport(const bool header) {
    analysis_log = std::unique_ptr<std::stringstream>(new std::stringstream());
    if (!header) {
 @@ -1366,25 +364,13 @@
  }
  
- void HighsSimplexAnalysis::reportOneDensity(const double density) {
+ void BeersSimplexAnalysis::reportOneDensity(const double density) {
 -  assert(
 -      // analyse_simplex_summary_data ||
 -      analyse_simplex_runtime_data);
 +  assert(analyse_simplex_runtime_data);
-   const HighsInt log_10_density = intLog10(density);
+   const BeersInt log_10_density = intLog10(density);
    if (log_10_density > -99) {
-     *analysis_log << highsFormatToString(" %4" HIGHSINT_FORMAT "",
+     *analysis_log << beersFormatToString(" %4" BEERSINT_FORMAT "",
                                           log_10_density);
    } else {
-     *analysis_log << highsFormatToString("     ");
+     *analysis_log << beersFormatToString("     ");
 -  }
 -}
 -
--void HighsSimplexAnalysis::printOneDensity(const double density) const {
+-void BeersSimplexAnalysis::printOneDensity(const double density) const {
 -  assert(analyse_simplex_summary_data || analyse_simplex_runtime_data);
--  const HighsInt log_10_density = intLog10(density);
+-  const BeersInt log_10_density = intLog10(density);
 -  if (log_10_density > -99) {
--    printf(" %4" HIGHSINT_FORMAT "", log_10_density);
+-    printf(" %4" BEERSINT_FORMAT "", log_10_density);
 -  } else {
 -    printf("     ");
    }

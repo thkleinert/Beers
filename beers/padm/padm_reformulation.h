@@ -73,7 +73,7 @@ namespace beers
       /// Smallest time limit worth handing a sub-solve.  At or below this the
       /// solve is skipped and reported as TIME_LIMIT: HiGHS aborts a ~0-second
       /// solve at iteration 0 with model status kNotset, which becomes
-      /// HighsStatus::kError and throws out of hgs_check.  See solve_1st.
+      /// BeersStatus::kError and throws out of hgs_check.  See solve_1st.
       static constexpr Real kMinSolveSecs = 1e-4;
 
       using SolverOptions = beers::util::HGSOptions;
@@ -209,7 +209,7 @@ namespace beers
        *  The host hands over the EFFECTIVE primal boxes -- the presolved
        *  model's bounds mapped back to original space -- which hold at every
        *  feasible point of the KKT model while its complementarity pairs are
-       *  alive (HighsMipSolverData::computeEffectiveOrigBounds).  Same
+       *  alive (BeersMipSolverData::computeEffectiveOrigBounds).  Same
        *  TIGHTEN-ONLY contract and the same "output is only a candidate"
        *  soundness scope as restrict_dual_columns.  Must be called after
        *  build_models(); returns the number of columns actually tightened.

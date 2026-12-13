@@ -1,38 +1,38 @@
 --- a/highs/mip/HighsPathSeparator.cpp
 +++ b/highs/mip/HighsPathSeparator.cpp
 @@ -28,13 +28,14 @@
-                                             HighsTransformedLp& transLp,
-                                             HighsCutPool& cutpool) {
-   const HighsMipSolver& mip = lpRelaxation.getMipSolver();
--  const HighsLp& lp = lpRelaxation.getLp();
--  const HighsSolution& lpSolution = lpRelaxation.getSolution();
-+  const HighsLpRelaxation::ModelView lp = lpRelaxation.getModelView();
-+  const HighsLpRelaxation::MatrixView a = lpRelaxation.getMatrixView();
-+  const HighsLpRelaxation::Solution lpSolution = lpRelaxation.getSolution();
+                                             BeersTransformedLp& transLp,
+                                             BeersCutPool& cutpool) {
+   const BeersMipSolver& mip = lpRelaxation.getMipSolver();
+-  const BeersLp& lp = lpRelaxation.getLp();
+-  const BeersSolution& lpSolution = lpRelaxation.getSolution();
++  const BeersLpRelaxation::ModelView lp = lpRelaxation.getModelView();
++  const BeersLpRelaxation::MatrixView a = lpRelaxation.getMatrixView();
++  const BeersLpRelaxation::Solution lpSolution = lpRelaxation.getSolution();
  
    std::vector<RowType> rowtype;
 -  rowtype.resize(lp.num_row_);
--  for (HighsInt i = 0; i != lp.num_row_; ++i) {
+-  for (BeersInt i = 0; i != lp.num_row_; ++i) {
 -    if (lp.row_lower_[i] == lp.row_upper_[i]) {
 +  rowtype.resize(lp.num_row);
-+  for (HighsInt i = 0; i != lp.num_row; ++i) {
++  for (BeersInt i = 0; i != lp.num_row; ++i) {
 +    if (lp.row_lower[i] == lp.row_upper[i]) {
        rowtype[i] = RowType::kEq;
        continue;
      }
 @@ -42,11 +43,11 @@
-     double lowerslack = kHighsInf;
-     double upperslack = kHighsInf;
+     double lowerslack = kBeersInf;
+     double upperslack = kBeersInf;
  
--    if (lp.row_lower_[i] != -kHighsInf)
+-    if (lp.row_lower_[i] != -kBeersInf)
 -      lowerslack = lpSolution.row_value[i] - lp.row_lower_[i];
 -
--    if (lp.row_upper_[i] != kHighsInf)
+-    if (lp.row_upper_[i] != kBeersInf)
 -      upperslack = lp.row_upper_[i] - lpSolution.row_value[i];
-+    if (lp.row_lower[i] != -kHighsInf)
++    if (lp.row_lower[i] != -kBeersInf)
 +      lowerslack = lpSolution.row_value[i] - lp.row_lower[i];
 +
-+    if (lp.row_upper[i] != kHighsInf)
++    if (lp.row_upper[i] != kBeersInf)
 +      upperslack = lp.row_upper[i] - lpSolution.row_value[i];
  
      if (lowerslack > mip.mipdata_->feastol &&
@@ -41,24 +41,24 @@
        rowtype[i] = RowType::kLeq;
    }
  
--  std::vector<HighsInt> numContinuous(lp.num_row_);
-+  std::vector<HighsInt> numContinuous(lp.num_row);
+-  std::vector<BeersInt> numContinuous(lp.num_row_);
++  std::vector<BeersInt> numContinuous(lp.num_row);
  
    size_t maxAggrRowSize = 0;
-   for (HighsInt col : mip.mipdata_->continuous_cols) {
+   for (BeersInt col : mip.mipdata_->continuous_cols) {
      if (transLp.boundDistance(col) == 0.0) continue;
  
 -    maxAggrRowSize += lp.a_matrix_.start_[col + 1] - lp.a_matrix_.start_[col];
--    for (HighsInt i = lp.a_matrix_.start_[col];
+-    for (BeersInt i = lp.a_matrix_.start_[col];
 -         i != lp.a_matrix_.start_[col + 1]; ++i)
 -      ++numContinuous[lp.a_matrix_.index_[i]];
 +    maxAggrRowSize += a.start[col + 1] - a.start[col];
-+    for (HighsInt i = a.start[col];
++    for (BeersInt i = a.start[col];
 +         i != a.start[col + 1]; ++i)
 +      ++numContinuous[a.index[i]];
    }
  
-   std::vector<std::pair<HighsInt, double>> colSubstitutions(
+   std::vector<std::pair<BeersInt, double>> colSubstitutions(
 -      lp.num_col_, std::make_pair(-1, 0.0));
 +      lp.num_col, std::make_pair(-1, 0.0));
  
@@ -66,33 +66,33 @@
    // transformed solution value is present. Mark those columns and remember the
    // rows so that we can always substitute such columns away using this equation
    // and block the equation from being used as a start row
--  for (HighsInt i = 0; i != lp.num_row_; ++i) {
-+  for (HighsInt i = 0; i != lp.num_row; ++i) {
+-  for (BeersInt i = 0; i != lp.num_row_; ++i) {
++  for (BeersInt i = 0; i != lp.num_row; ++i) {
      if (rowtype[i] != RowType::kEq || numContinuous[i] != 1) continue;
  
-     HighsInt len;
+     BeersInt len;
 @@ -119,11 +120,11 @@
  
-   std::vector<std::pair<HighsInt, double>> inArcRows;
+   std::vector<std::pair<BeersInt, double>> inArcRows;
    inArcRows.reserve(maxAggrRowSize);
--  std::vector<std::pair<HighsInt, HighsInt>> colInArcs(lp.num_col_);
-+  std::vector<std::pair<HighsInt, HighsInt>> colInArcs(lp.num_col);
+-  std::vector<std::pair<BeersInt, BeersInt>> colInArcs(lp.num_col_);
++  std::vector<std::pair<BeersInt, BeersInt>> colInArcs(lp.num_col);
  
-   std::vector<std::pair<HighsInt, double>> outArcRows;
+   std::vector<std::pair<BeersInt, double>> outArcRows;
    outArcRows.reserve(maxAggrRowSize);
--  std::vector<std::pair<HighsInt, HighsInt>> colOutArcs(lp.num_col_);
-+  std::vector<std::pair<HighsInt, HighsInt>> colOutArcs(lp.num_col);
+-  std::vector<std::pair<BeersInt, BeersInt>> colOutArcs(lp.num_col_);
++  std::vector<std::pair<BeersInt, BeersInt>> colOutArcs(lp.num_col);
  
-   for (HighsInt col : mip.mipdata_->continuous_cols) {
+   for (BeersInt col : mip.mipdata_->continuous_cols) {
      if (transLp.boundDistance(col) == 0.0) continue;
 @@ -131,32 +132,32 @@
  
      colInArcs[col].first = inArcRows.size();
      colOutArcs[col].first = outArcRows.size();
--    for (HighsInt i = lp.a_matrix_.start_[col];
+-    for (BeersInt i = lp.a_matrix_.start_[col];
 -         i != lp.a_matrix_.start_[col + 1]; ++i) {
 -      switch (rowtype[lp.a_matrix_.index_[i]]) {
-+    for (HighsInt i = a.start[col];
++    for (BeersInt i = a.start[col];
 +         i != a.start[col + 1]; ++i) {
 +      switch (rowtype[a.index[i]]) {
          case RowType::kUnusuable:
@@ -136,18 +136,18 @@
      }
  
 @@ -172,7 +173,7 @@
-   std::vector<std::pair<std::vector<HighsInt>, std::vector<double>>>
+   std::vector<std::pair<std::vector<BeersInt>, std::vector<double>>>
        aggregatedPath;
    std::array<double, 2> scales;
--  for (HighsInt i = 0; i != lp.num_row_; ++i) {
-+  for (HighsInt i = 0; i != lp.num_row; ++i) {
+-  for (BeersInt i = 0; i != lp.num_row_; ++i) {
++  for (BeersInt i = 0; i != lp.num_row; ++i) {
      switch (rowtype[i]) {
        case RowType::kUnusuable:
          continue;
 @@ -310,7 +311,7 @@
  
-         for (HighsInt j = 0; j != baseRowLen; ++j) {
-           HighsInt col = baseRowInds[j];
+         for (BeersInt j = 0; j != baseRowLen; ++j) {
+           BeersInt col = baseRowInds[j];
 -          if (col >= lp.num_col_ || transLp.boundDistance(col) == 0.0 ||
 +          if (col >= lp.num_col || transLp.boundDistance(col) == 0.0 ||
                lpRelaxation.isColIntegral(col))
@@ -169,8 +169,8 @@
 +        isIntegral.reserve(lp.num_col + lp.num_row);
 +
 +        // The transformed right-hand sides stay in double-double through the
-+        // mixing until the cut is untransformed (HighsTransformedLp).
-+        std::vector<HighsCDouble> rhs(pathLen);
++        // mixing until the cut is untransformed (BeersTransformedLp).
++        std::vector<BeersCDouble> rhs(pathLen);
          std::vector<double> tmpUpper;
          std::vector<double> tmpSolval;
  
@@ -178,7 +178,7 @@
  
 +        transLp.initMultiRowTransform();
 +
-         for (HighsInt k = 0; k < pathLen; ++k) {
+         for (BeersInt k = 0; k < pathLen; ++k) {
            bool integralPositive = false;
  
            if (!transLp.transform(aggregatedPath[k].second, tmpUpper, tmpSolval,
@@ -195,31 +195,31 @@
 -          delta = std::max(std::abs(rhs[k]), delta);
 +          delta = std::max(double(abs(rhs[k])), delta);
  
-           HighsInt len = aggregatedPath[k].first.size();
-           for (HighsInt j = 0; j < len; ++j) {
+           BeersInt len = aggregatedPath[k].first.size();
+           for (BeersInt j = 0; j < len; ++j) {
 @@ -468,12 +473,12 @@
-           std::vector<HighsCDouble> downSum(numInds);
-           std::vector<HighsCDouble> fSum(numInds);
+           std::vector<BeersCDouble> downSum(numInds);
+           std::vector<BeersCDouble> fSum(numInds);
  
 -          double fLast = 0;
-+          HighsCDouble fLast = 0.0;
++          BeersCDouble fLast = 0.0;
            double scale = -1.0 / delta;
  
-           for (HighsInt k = 0; k < pathLen; ++k) {
+           for (BeersInt k = 0; k < pathLen; ++k) {
 -            double f = rhs[k] * scale;
--            HighsCDouble fDiff = HighsCDouble(f) - fLast;
-+            HighsCDouble f = rhs[k] * scale;
-+            HighsCDouble fDiff = f - fLast;
-             HighsInt len = aggregatedPath[k].first.size();
+-            BeersCDouble fDiff = BeersCDouble(f) - fLast;
++            BeersCDouble f = rhs[k] * scale;
++            BeersCDouble fDiff = f - fLast;
+             BeersInt len = aggregatedPath[k].first.size();
              cutRhs += fDiff;
-             for (HighsInt j = 0; j < len; ++j) {
+             for (BeersInt j = 0; j < len; ++j) {
 @@ -513,7 +518,7 @@
  
                if (viol > 10 * mip.mipdata_->feastol) {
                  scale = -delta;
 -                double rhs = double(cutRhs) * scale;
-+                HighsCDouble rhs = cutRhs * scale;
-                 for (HighsInt j = 0; j < numInds; ++j) {
++                BeersCDouble rhs = cutRhs * scale;
+                 for (BeersInt j = 0; j < numInds; ++j) {
                    cutVals[j] *= scale;
                  }
 @@ -529,9 +534,12 @@

@@ -30,7 +30,7 @@
 #include <string>
 #include <vector>
 
-// Row/column index and count: the solver object's HighsInt (32-bit).
+// Row/column index and count: the solver object's BeersInt (32-bit).
 typedef int LpIndex;
 
 // Iteration counts and limits.

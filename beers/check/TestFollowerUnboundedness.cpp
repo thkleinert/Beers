@@ -2,7 +2,7 @@
 #include "beers/core/ll_presolve.h"
 #include "beers/core/ul_presolve.h"
 #include "beers/core/solver.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "TestUtil.hpp"
 #include "beers/lp_iface/LpSolverTypes.h"
 #include "beers/lp_iface/LpRouteTally.h"
@@ -103,7 +103,7 @@ void unlimited_api_budget() {
         beers::core::KktReformulation problem(stem.string() + ".mps", stem.string() + ".aux");
         beers::core::Solver solver(problem);
         beers::core::Options options;
-        check(HighsOptions().bilevel_follower_unboundedness_check &&
+        check(BeersOptions().bilevel_follower_unboundedness_check &&
               options.follower_unboundedness_time_limit() == 1.0,
               "API defaults enable the check with a one-second cap");
         options.time_limit(limit);
@@ -125,7 +125,7 @@ void unlimited_api_budget() {
 }  // namespace
 
 int main() {
-  const double inf = kHighsInf;
+  const double inf = kBeersInf;
   const LpRouteClassCounts routed_before = follower_row();
   expect(instance({-5}, {7}, {1}), Outcome::kBoxed, false,
          "two finite original bounds force a zero direction");

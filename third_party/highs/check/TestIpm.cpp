@@ -1,37 +1,37 @@
 #include <cmath>
 
 #include "HCheckConfig.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "catch.hpp"
 
 // I use dev_run to switch on/off printing and logging used for
 // development of the unit test
 const bool dev_run = false;
-const double inf = kHighsInf;
+const double inf = kBeersInf;
 
 TEST_CASE("test-analytic-centre", "[highs_ipm]") {
   //  std::string model = "greenbea.mps";
   //  std::string model = "adlittle.mps";
   std::string model = "afiro.mps";
-  std::string filename = std::string(HIGHS_DIR) + "/check/instances/" + model;
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.readModel(filename);
-  HighsLp lp = highs.getLp();
+  std::string filename = std::string(BEERS_DIR) + "/check/instances/" + model;
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.readModel(filename);
+  BeersLp lp = beers.getLp();
   lp.col_cost_.assign(lp.num_col_, 0);
-  highs.passModel(lp);
-  highs.setOptionValue("run_centring", true);
-  highs.setOptionValue("ipm_optimality_tolerance", 1e-2);
-  HighsStatus run_status = highs.run();
-  REQUIRE(run_status == HighsStatus::kOk);
+  beers.passModel(lp);
+  beers.setOptionValue("run_centring", true);
+  beers.setOptionValue("ipm_optimality_tolerance", 1e-2);
+  BeersStatus run_status = beers.run();
+  REQUIRE(run_status == BeersStatus::kOk);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("test-analytic-centre-infeasible", "[highs_ipm]") {
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  HighsLp lp;
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 1;
   lp.col_cost_.assign(lp.num_col_, 0);
@@ -42,42 +42,42 @@ TEST_CASE("test-analytic-centre-infeasible", "[highs_ipm]") {
   lp.a_matrix_.start_ = {0, 1, 2};
   lp.a_matrix_.index_ = {0, 0};
   lp.a_matrix_.value_ = {1, 1};
-  highs.passModel(lp);
-  highs.setOptionValue("presolve", kHighsOffString);
-  highs.setOptionValue("run_centring", true);
-  highs.setOptionValue("ipm_optimality_tolerance", 1e-2);
-  HighsStatus run_status = highs.run();
-  REQUIRE(run_status == HighsStatus::kOk);
-  REQUIRE(highs.getModelStatus() == HighsModelStatus::kInfeasible);
+  beers.passModel(lp);
+  beers.setOptionValue("presolve", kBeersOffString);
+  beers.setOptionValue("run_centring", true);
+  beers.setOptionValue("ipm_optimality_tolerance", 1e-2);
+  BeersStatus run_status = beers.run();
+  REQUIRE(run_status == BeersStatus::kOk);
+  REQUIRE(beers.getModelStatus() == BeersModelStatus::kInfeasible);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("test-analytic-centre-box", "[highs_ipm]") {
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  const HighsInt dim = 4;
-  HighsLp lp;
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  const BeersInt dim = 4;
+  BeersLp lp;
   lp.num_col_ = dim;
   lp.col_cost_.assign(dim, 0);
   lp.col_lower_.assign(dim, -1);
   lp.col_upper_.assign(dim, 1);
-  highs.passModel(lp);
+  beers.passModel(lp);
 
-  std::vector<HighsInt> index = {0, 1};
+  std::vector<BeersInt> index = {0, 1};
   std::vector<double> value = {1, 1};
 
   const double root2 = std::sqrt(2.0);
-  highs.addRow(-root2, root2, 2, index.data(), value.data());
+  beers.addRow(-root2, root2, 2, index.data(), value.data());
   value[1] = -1;
-  highs.addRow(-root2, root2, 2, index.data(), value.data());
-  highs.setOptionValue("run_centring", true);
-  highs.setOptionValue("presolve", kHighsOffString);
-  highs.setOptionValue("ipm_optimality_tolerance", 1e-2);
-  highs.run();
-  const HighsSolution& solution = highs.getSolution();
+  beers.addRow(-root2, root2, 2, index.data(), value.data());
+  beers.setOptionValue("run_centring", true);
+  beers.setOptionValue("presolve", kBeersOffString);
+  beers.setOptionValue("ipm_optimality_tolerance", 1e-2);
+  beers.run();
+  const BeersSolution& solution = beers.getSolution();
   double solution_norm = 0;
-  for (HighsInt ix = 0; ix < dim; ix++) {
+  for (BeersInt ix = 0; ix < dim; ix++) {
     if (dev_run)
       printf("Analytic centre solution %d is %g\n", int(ix),
              solution.col_value[ix]);
@@ -86,7 +86,7 @@ TEST_CASE("test-analytic-centre-box", "[highs_ipm]") {
   REQUIRE(solution_norm < 1e-6);
   if (dev_run) printf("Analytic centre solution norm is %g\n", solution_norm);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("test-1966", "[highs_ipm]") {
@@ -98,34 +98,34 @@ TEST_CASE("test-1966", "[highs_ipm]") {
   //
   // Takehome: make sure HiGHS unit tests include what failed in unit
   // tests elsewhere!
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  const HighsInfo& info = highs.getInfo();
-  HighsLp lp;
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  const BeersInfo& info = beers.getInfo();
+  BeersLp lp;
   lp.sense_ = ObjSense::kMaximize;
   lp.num_col_ = 2;
   lp.num_row_ = 2;
   lp.col_cost_ = {2, -1};
   lp.col_lower_ = {0, 0};
-  lp.col_upper_ = {kHighsInf, kHighsInf};
-  lp.row_lower_ = {-kHighsInf, 2};
-  lp.row_upper_ = {1, kHighsInf};
+  lp.col_upper_ = {kBeersInf, kBeersInf};
+  lp.row_lower_ = {-kBeersInf, 2};
+  lp.row_upper_ = {1, kBeersInf};
   lp.a_matrix_.start_ = {0, 2, 4};
   lp.a_matrix_.index_ = {0, 1, 0, 1};
   lp.a_matrix_.value_ = {1, -1, 1, -1};
   lp.a_matrix_.format_ = MatrixFormat::kRowwise;
-  highs.passModel(lp);
-  highs.setOptionValue("presolve", kHighsOffString);
+  beers.passModel(lp);
+  beers.setOptionValue("presolve", kBeersOffString);
   //  if (dev_run) highs.writeModel("");
-  HighsModelStatus require_model_status = HighsModelStatus::kNotset;
+  BeersModelStatus require_model_status = BeersModelStatus::kNotset;
   {
-    highs.setOptionValue("solver", kIpxString);
+    beers.setOptionValue("solver", kIpxString);
     if (dev_run) printf("Solving with IPX\n");
-    require_model_status = HighsModelStatus::kInfeasible;
-    highs.run();
+    require_model_status = BeersModelStatus::kInfeasible;
+    beers.run();
     REQUIRE(info.primal_solution_status != kSolutionStatusFeasible);
     REQUIRE(info.dual_solution_status != kSolutionStatusFeasible);
-    REQUIRE(highs.getModelStatus() == require_model_status);
+    REQUIRE(beers.getModelStatus() == require_model_status);
     if (dev_run) {
       // Nice illustration that IPX
       //
@@ -161,25 +161,25 @@ TEST_CASE("test-1966", "[highs_ipm]") {
       printf("Primal-dual objective error  = %g\n",
              info.primal_dual_objective_error);
     }
-    highs.clearSolver();
+    beers.clearSolver();
   }
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("test-2087", "[highs_ipm]") {
   // Make sure that presolve is performed when re-solving using IPM,
   // since optimal basis cannot be used, and ensure that the offset is
   // used in IPX
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
   // Use shell since it yields an offset after presolve
   std::string model = "shell.mps";
-  std::string filename = std::string(HIGHS_DIR) + "/check/instances/" + model;
+  std::string filename = std::string(BEERS_DIR) + "/check/instances/" + model;
   h.readModel(filename);
 
   h.setOptionValue("solver", kIpmString);
   h.run();
-  const HighsInt first_ipm_iteration_count = h.getInfo().ipm_iteration_count;
+  const BeersInt first_ipm_iteration_count = h.getInfo().ipm_iteration_count;
 
   h.run();
   REQUIRE(first_ipm_iteration_count == h.getInfo().ipm_iteration_count);
@@ -189,16 +189,16 @@ TEST_CASE("test-2087", "[highs_ipm]") {
 
 TEST_CASE("test-2527", "[highs_ipm]") {
   std::string filename =
-      std::string(HIGHS_DIR) + "/check/instances/primal1.mps";
-  Highs h;
+      std::string(BEERS_DIR) + "/check/instances/primal1.mps";
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  REQUIRE(h.readModel(filename) == HighsStatus::kOk);
-  HighsLp lp = h.getLp();
+  REQUIRE(h.readModel(filename) == BeersStatus::kOk);
+  BeersLp lp = h.getLp();
   lp.col_cost_.assign(lp.num_col_, 0);
-  REQUIRE(h.passModel(lp) == HighsStatus::kOk);
+  REQUIRE(h.passModel(lp) == BeersStatus::kOk);
   h.setOptionValue("solver", kIpmString);
-  h.setOptionValue("presolve", kHighsOffString);
-  REQUIRE(h.run() == HighsStatus::kOk);
+  h.setOptionValue("presolve", kBeersOffString);
+  REQUIRE(h.run() == BeersStatus::kOk);
 
   h.resetGlobalScheduler(true);
 }

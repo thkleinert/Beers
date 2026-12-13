@@ -4,18 +4,18 @@
  
  #include <cassert>
  
--#include "HighsExternalApi.h"
- #include "lp_data/HighsOptions.h"
- #include "lp_data/HighsSolution.h"
+-#include "BeersExternalApi.h"
+ #include "lp_data/BeersOptions.h"
+ #include "lp_data/BeersSolution.h"
  
 @@ -198,6 +197,13 @@
    if (report_solve_data) reportSolveData(options.log_options, ipx_info);
-   highs_info.ipm_iteration_count += (HighsInt)ipx_info.iter;
-   highs_info.crossover_iteration_count += (HighsInt)ipx_info.updates_crossover;
+   beers_info.ipm_iteration_count += (BeersInt)ipx_info.iter;
+   beers_info.crossover_iteration_count += (BeersInt)ipx_info.updates_crossover;
 +  // Record the outcome of any centring, since the model status only
 +  // indicates whether the LP is solved. Centring is not tried if the
 +  // IPM stops before reaching optimality
-+  highs_info.centring_status =
++  beers_info.centring_status =
 +      !ipx_info.centring_tried    ? kCentringStatusNone
 +      : ipx_info.centring_success ? kCentringStatusSuccess
 +                                  : kCentringStatusFailed;
@@ -26,21 +26,21 @@
    return return_status;
  }
  
--HighsStatus solveLpHipo(HighsLpSolverObject& solver_object) {
+-BeersStatus solveLpHipo(BeersLpSolverObject& solver_object) {
 -  return solveHipo(solver_object.options_, solver_object.timer_,
--                   solver_object.lp_, HighsHessian{}, solver_object.basis_,
+-                   solver_object.lp_, BeersHessian{}, solver_object.basis_,
 -                   solver_object.solution_, solver_object.model_status_,
--                   solver_object.highs_info_, solver_object.callback_);
+-                   solver_object.beers_info_, solver_object.callback_);
 -}
 -
--HighsStatus solveHipo(const HighsOptions& options, HighsTimer& timer,
--                      const HighsLp& lp, const HighsHessian& Q,
--                      HighsBasis& highs_basis, HighsSolution& highs_solution,
--                      HighsModelStatus& model_status, HighsInfo& highs_info,
--                      HighsCallback& callback) {
+-BeersStatus solveHipo(const BeersOptions& options, BeersTimer& timer,
+-                      const BeersLp& lp, const BeersHessian& Q,
+-                      BeersBasis& beers_basis, BeersSolution& beers_solution,
+-                      BeersModelStatus& model_status, BeersInfo& beers_info,
+-                      BeersCallback& callback) {
 -  // Use HiPO
 -  //
--  // Can return HighsModelStatus (HighsStatus) values:
+-  // Can return BeersModelStatus (BeersStatus) values:
 -  //
 -  // 1. kSolveError (kError) if various unlikely solution errors occur
 -  //
@@ -64,15 +64,15 @@
 -  //
 -  //
 -  // Indicate that there is no valid primal solution, dual solution or basis
--  highs_basis.valid = false;
--  highs_solution.value_valid = false;
--  highs_solution.dual_valid = false;
+-  beers_basis.valid = false;
+-  beers_solution.value_valid = false;
+-  beers_solution.dual_valid = false;
 -  // Indicate that no imprecise solution has (yet) been found
--  resetModelStatusAndHighsInfo(model_status, highs_info);
+-  resetModelStatusAndBeersInfo(model_status, beers_info);
 -
 -  // force openblas to run in serial, for determinism and better performance
 -  // no-op if openblas is not used
--  HighsExtras::blas::openblas_set_num_threads(1);
+-  BeersExtras::blas::openblas_set_num_threads(1);
 -
 -  // Create solver instance
 -  hipo::Solver hipo{};
@@ -82,7 +82,7 @@
 -  hipo.setIpxTimerOffset(timer.read());
 -
 -  if (options.kkt_tolerance != kDefaultKktTolerance) {
--    highsLogUser(options.log_options, HighsLogType::kInfo,
+-    beersLogUser(options.log_options, BeersLogType::kInfo,
 -                 "IpxWrapper: feasibility_tol = %g; optimality_tol = %g; "
 -                 "crossover_tol = %g\n",
 -                 options.kkt_tolerance, 1e-1 * options.kkt_tolerance,
@@ -96,12 +96,12 @@
 -  // Load the problem
 -  hipo::Int load_status = hipo.load(lp, Q);
 -  if (load_status) {
--    model_status = HighsModelStatus::kSolveError;
--    return HighsStatus::kError;
+-    model_status = BeersModelStatus::kSolveError;
+-    return BeersStatus::kError;
 -  }
 -
 -  // This information about the problem loaded into HiPO is needed for later
--  HighsInt num_row, num_col;
+-  BeersInt num_row, num_col;
 -  hipo.getOriginalDims(num_row, num_col);
 -  std::vector<double> rhs;
 -  std::vector<char> constraints;
@@ -110,7 +110,7 @@
 -  hipo.solve();
 -
 -  // const bool report_solve_data =
--  //    kHighsAnalysisLevelSolverSummaryData & options.highs_analysis_level;
+-  //    kBeersAnalysisLevelSolverSummaryData & options.beers_analysis_level;
 -
 -  // Differently from IPX, HiPO returns a single status. So, dealing with
 -  // statuses is a bit different.
@@ -125,61 +125,61 @@
 -  // Get solver and solution information.
 -  const hipo::Info hipo_info = hipo.getInfo();
 -  hipo::Status solve_status = hipo_info.status;
--  highs_info.ipm_iteration_count +=
+-  beers_info.ipm_iteration_count +=
 -      hipo_info.ipm_iter + hipo_info.ipx_info.iter;
--  highs_info.crossover_iteration_count += hipo_info.ipx_info.updates_crossover;
+-  beers_info.crossover_iteration_count += hipo_info.ipx_info.updates_crossover;
 -
 -  // Report hipo status
--  const HighsStatus solve_return_status =
+-  const BeersStatus solve_return_status =
 -      reportHipoStatus(options, solve_status, hipo);
--  if (solve_return_status == HighsStatus::kError) {
--    model_status = HighsModelStatus::kSolveError;
--    return HighsStatus::kError;
+-  if (solve_return_status == BeersStatus::kError) {
+-    model_status = BeersModelStatus::kSolveError;
+-    return BeersStatus::kError;
 -  }
 -
 -  // Report crossover status
--  const HighsStatus crossover_return_status = reportHipoCrossoverStatus(
+-  const BeersStatus crossover_return_status = reportHipoCrossoverStatus(
 -      options, hipo_info.ipx_info.status_crossover, !Q.empty());
--  if (crossover_return_status == HighsStatus::kError) {
--    model_status = HighsModelStatus::kSolveError;
--    return HighsStatus::kError;
+-  if (crossover_return_status == BeersStatus::kError) {
+-    model_status = BeersModelStatus::kSolveError;
+-    return BeersStatus::kError;
 -  }
 -
 -  // Failures should have been handled. Status should be stopped or solved.
 -  if (ipxStatusError(!hipo.solved() && !hipo.stopped(), options, "Hipo",
 -                     "status should be solved or stopped but value is",
 -                     solve_status))
--    return HighsStatus::kError;
+-    return BeersStatus::kError;
 -
 -  if (hipo.stopped()) {
--    const HighsModelStatus local_model_status = HighsModelStatus::kUnknown;
+-    const BeersModelStatus local_model_status = BeersModelStatus::kUnknown;
 -
 -    getHipoNonVertexSolution(options, lp, num_col, num_row, rhs, constraints,
--                             hipo, local_model_status, highs_solution);
+-                             hipo, local_model_status, beers_solution);
 -
 -    // For crossover
 -    if (illegalIpxStoppedCrossoverStatus(hipo_info.ipx_info, options))
--      return HighsStatus::kError;
+-      return BeersStatus::kError;
 -    // Can stop and reach time limit
 -    if (hipo_info.ipx_info.status_crossover == IPX_STATUS_time_limit) {
--      model_status = HighsModelStatus::kTimeLimit;
--      return HighsStatus::kWarning;
+-      model_status = BeersModelStatus::kTimeLimit;
+-      return BeersStatus::kWarning;
 -    }
 -
 -    // if crossover didn't time out, then solver can only stop as follows
 -    if (solve_status == hipo::kStatusUserInterrupt) {
--      model_status = HighsModelStatus::kInterrupt;
--      return HighsStatus::kWarning;
+-      model_status = BeersModelStatus::kInterrupt;
+-      return BeersStatus::kWarning;
 -    } else if (solve_status == hipo::kStatusTimeLimit) {
--      model_status = HighsModelStatus::kTimeLimit;
--      return HighsStatus::kWarning;
+-      model_status = BeersModelStatus::kTimeLimit;
+-      return BeersStatus::kWarning;
 -    } else if (solve_status == hipo::kStatusMaxIter) {
--      model_status = HighsModelStatus::kIterationLimit;
--      return HighsStatus::kWarning;
+-      model_status = BeersModelStatus::kIterationLimit;
+-      return BeersStatus::kWarning;
 -    } else if (solve_status == hipo::kStatusNoProgress) {
 -      reportHipoNoProgress(options, hipo_info);
--      model_status = HighsModelStatus::kUnknown;
--      return HighsStatus::kWarning;
+-      model_status = BeersModelStatus::kUnknown;
+-      return BeersStatus::kWarning;
 -    } else {
 -      assert(1 == 0);
 -    }
@@ -188,20 +188,20 @@
 -  // Stopped status should have been handled. Status should be solved.
 -  if (ipxStatusError(!hipo.solved(), options, "Hipo",
 -                     "status should be solved but value is", solve_status))
--    return HighsStatus::kError;
+-    return BeersStatus::kError;
 -
 -  // primal/dual infeasible
 -  if (solve_status == hipo::kStatusPrimalInfeasible ||
 -      solve_status == hipo::kStatusDualInfeasible) {
 -    if (solve_status == hipo::kStatusPrimalInfeasible)
--      model_status = HighsModelStatus::kInfeasible;
+-      model_status = BeersModelStatus::kInfeasible;
 -    else
--      model_status = HighsModelStatus::kUnboundedOrInfeasible;
+-      model_status = BeersModelStatus::kUnboundedOrInfeasible;
 -
 -    getHipoNonVertexSolution(options, lp, num_col, num_row, rhs, constraints,
--                             hipo, model_status, highs_solution);
+-                             hipo, model_status, beers_solution);
 -
--    return HighsStatus::kOk;
+-    return BeersStatus::kOk;
 -  }
 -
 -  // Status should be optimal or imprecise
@@ -211,7 +211,7 @@
 -                     options, "Hipo",
 -                     "status should be optimal or imprecise but value is",
 -                     solve_status))
--    return HighsStatus::kError;
+-    return BeersStatus::kError;
 -
 -  const bool have_basic_solution =
 -      hipo_info.ipx_used &&
@@ -239,53 +239,53 @@
 -        hipo_solution.ipx_col_status.data());
 -
 -    if (errflag) {
--      highsLogUser(options.log_options, HighsLogType::kError,
+-      beersLogUser(options.log_options, BeersLogType::kError,
 -                   "IPX crossover getting basic solution: flag = %d\n",
 -                   (int)errflag);
--      return HighsStatus::kError;
+-      return BeersStatus::kError;
 -    }
 -    // Convert the IPX basic solution to a HiGHS basic solution
--    HighsStatus status = ipxBasicSolutionToHighsBasicSolution(
--        options.log_options, lp, rhs, constraints, hipo_solution, highs_basis,
--        highs_solution);
--    if (status != HighsStatus::kOk) {
--      highsLogUser(
--          options.log_options, HighsLogType::kError,
+-    BeersStatus status = ipxBasicSolutionToBeersBasicSolution(
+-        options.log_options, lp, rhs, constraints, hipo_solution, beers_basis,
+-        beers_solution);
+-    if (status != BeersStatus::kOk) {
+-      beersLogUser(
+-          options.log_options, BeersLogType::kError,
 -          "Failed to convert IPX basic solution to Highs basic solution\n");
--      return HighsStatus::kError;
+-      return BeersStatus::kError;
 -    }
 -  } else {
--    const HighsModelStatus local_model_status =
--        imprecise_solution ? HighsModelStatus::kUnknown
--                           : HighsModelStatus::kOptimal;
+-    const BeersModelStatus local_model_status =
+-        imprecise_solution ? BeersModelStatus::kUnknown
+-                           : BeersModelStatus::kOptimal;
 -    getHipoNonVertexSolution(options, lp, num_col, num_row, rhs, constraints,
--                             hipo, local_model_status, highs_solution);
--    assert(!highs_basis.valid);
+-                             hipo, local_model_status, beers_solution);
+-    assert(!beers_basis.valid);
 -  }
 -
--  highs_info.basis_validity =
--      highs_basis.valid ? kBasisValidityValid : kBasisValidityInvalid;
+-  beers_info.basis_validity =
+-      beers_basis.valid ? kBasisValidityValid : kBasisValidityInvalid;
 -
--  HighsStatus return_status;
+-  BeersStatus return_status;
 -  if (imprecise_solution) {
--    model_status = HighsModelStatus::kUnknown;
--    return_status = HighsStatus::kWarning;
+-    model_status = BeersModelStatus::kUnknown;
+-    return_status = BeersStatus::kWarning;
 -  } else {
--    model_status = HighsModelStatus::kOptimal;
--    return_status = HighsStatus::kOk;
+-    model_status = BeersModelStatus::kOptimal;
+-    return_status = BeersStatus::kOk;
 -  }
 -  return return_status;
 -}
 -
- void fillInIpxData(const HighsLp& lp, ipx::Int& num_col, ipx::Int& num_row,
+ void fillInIpxData(const BeersLp& lp, ipx::Int& num_col, ipx::Int& num_row,
                     double& offset, std::vector<double>& obj,
                     std::vector<double>& col_lb, std::vector<double>& col_ub,
 @@ -694,8 +449,9 @@
    if (free_rows.size() > 0) {
-     HighsInt counter = 0;
-     HighsInt findex = 0;
-+    const HighsInt free_rows_size = static_cast<HighsInt>(free_rows.size());
-     for (HighsInt row = 0; row < lp.num_row_; row++) {
+     BeersInt counter = 0;
+     BeersInt findex = 0;
++    const BeersInt free_rows_size = static_cast<BeersInt>(free_rows.size());
+     for (BeersInt row = 0; row < lp.num_row_; row++) {
 -      if (free_rows[findex] == row) {
 +      if (findex < free_rows_size && free_rows[findex] == row) {
          findex++;
@@ -294,7 +294,7 @@
 @@ -741,7 +497,7 @@
    }
  
-   for (HighsInt k = 0; k < num_slack; k++) {
+   for (BeersInt k = 0; k < num_slack; k++) {
 -    Ai.push_back((ipx::Int)general_bounded_rows[k]);
 +    Ai.push_back((ipx::Int)reduced_rowmap[general_bounded_rows[k]]);
      Ax.push_back(-1);
@@ -304,33 +304,33 @@
                 ipx_info.abs_dresidual);
  }
  
--void reportHipoNoProgress(const HighsOptions& options,
+-void reportHipoNoProgress(const BeersOptions& options,
 -                          const hipo::Info& hipo_info) {
--  highsLogUser(options.log_options, HighsLogType::kWarning,
+-  beersLogUser(options.log_options, BeersLogType::kWarning,
 -               "No progress: primal objective value       = %11.4g\n",
 -               hipo_info.p_obj);
--  highsLogUser(options.log_options, HighsLogType::kWarning,
+-  beersLogUser(options.log_options, BeersLogType::kWarning,
 -               "No progress: max absolute primal residual = %11.4g\n",
 -               hipo_info.p_res_abs);
--  highsLogUser(options.log_options, HighsLogType::kWarning,
+-  beersLogUser(options.log_options, BeersLogType::kWarning,
 -               "No progress: max absolute   dual residual = %11.4g\n",
 -               hipo_info.d_res_abs);
 -}
 -
- void getHighsNonVertexSolution(const HighsOptions& options, const HighsLp& lp,
+ void getBeersNonVertexSolution(const BeersOptions& options, const BeersLp& lp,
                                 const ipx::Int num_col, const ipx::Int num_row,
                                 const std::vector<double>& rhs,
 @@ -1167,26 +910,6 @@
-                              num_row, x, slack, y, zl, zu, highs_solution);
+                              num_row, x, slack, y, zl, zu, beers_solution);
  }
  
--void getHipoNonVertexSolution(const HighsOptions& options, const HighsLp& lp,
+-void getHipoNonVertexSolution(const BeersOptions& options, const BeersLp& lp,
 -                              const hipo::Int num_col, const hipo::Int num_row,
 -                              const std::vector<double>& rhs,
 -                              const std::vector<char>& constraint_type,
 -                              const hipo::Solver& hipo,
--                              const HighsModelStatus model_status,
--                              HighsSolution& highs_solution) {
+-                              const BeersModelStatus model_status,
+-                              BeersSolution& beers_solution) {
 -  std::vector<double> x(num_col);
 -  std::vector<double> xl(num_col);
 -  std::vector<double> xu(num_col);
@@ -340,133 +340,133 @@
 -  std::vector<double> y(num_row);
 -
 -  hipo.getInteriorSolution(x, xl, xu, slack, y, zl, zu);
--  ipxSolutionToHighsSolution(options, lp, rhs, constraint_type, num_col,
--                             num_row, x, slack, y, zl, zu, highs_solution);
+-  ipxSolutionToBeersSolution(options, lp, rhs, constraint_type, num_col,
+-                             num_row, x, slack, y, zl, zu, beers_solution);
 -}
 -
- void reportSolveData(const HighsLogOptions& log_options,
+ void reportSolveData(const BeersLogOptions& log_options,
                       const ipx::Info& ipx_info) {
-   highsLogDev(log_options, HighsLogType::kInfo, "\nIPX Solve data\n");
+   beersLogDev(log_options, BeersLogType::kInfo, "\nIPX Solve data\n");
 @@ -1390,122 +1113,3 @@
                ipx_info.volume_increase);
  }
  
--HighsStatus reportHipoStatus(const HighsOptions& options,
+-BeersStatus reportHipoStatus(const BeersOptions& options,
 -                             const hipo::Int status, const hipo::Solver& hipo) {
 -  if (hipo.solved()) {
--    highsLogUser(options.log_options, HighsLogType::kInfo, "Hipo: Solved\n");
--    return HighsStatus::kOk;
+-    beersLogUser(options.log_options, BeersLogType::kInfo, "Hipo: Solved\n");
+-    return BeersStatus::kOk;
 -  }
 -
 -  // these are warnings
 -  else if (status == hipo::kStatusTimeLimit) {
--    highsLogUser(options.log_options, HighsLogType::kWarning,
+-    beersLogUser(options.log_options, BeersLogType::kWarning,
 -                 "Hipo: Time limit\n");
--    return HighsStatus::kWarning;
+-    return BeersStatus::kWarning;
 -  } else if (status == hipo::kStatusUserInterrupt) {
--    highsLogUser(options.log_options, HighsLogType::kWarning,
+-    beersLogUser(options.log_options, BeersLogType::kWarning,
 -                 "Hipo: User interrupt\n");
--    return HighsStatus::kWarning;
+-    return BeersStatus::kWarning;
 -  } else if (status == hipo::kStatusMaxIter) {
--    highsLogUser(options.log_options, HighsLogType::kWarning,
+-    beersLogUser(options.log_options, BeersLogType::kWarning,
 -                 "Hipo: Reached maximum iterations\n");
--    return HighsStatus::kWarning;
+-    return BeersStatus::kWarning;
 -  } else if (status == hipo::kStatusNoProgress) {
--    highsLogUser(options.log_options, HighsLogType::kWarning,
+-    beersLogUser(options.log_options, BeersLogType::kWarning,
 -                 "Hipo: No progress\n");
--    return HighsStatus::kWarning;
+-    return BeersStatus::kWarning;
 -  } else if (status == hipo::kStatusImprecise) {
--    highsLogUser(options.log_options, HighsLogType::kWarning,
+-    beersLogUser(options.log_options, BeersLogType::kWarning,
 -                 "Hipo: Imprecise solution\n");
--    return HighsStatus::kWarning;
+-    return BeersStatus::kWarning;
 -  }
 -
 -  // these are errors
 -  else if (status == hipo::kStatusError) {
--    highsLogUser(options.log_options, HighsLogType::kError,
+-    beersLogUser(options.log_options, BeersLogType::kError,
 -                 "Hipo: Internal error\n");
 -  } else if (status == hipo::kStatusOverflow) {
--    highsLogUser(options.log_options, HighsLogType::kError,
+-    beersLogUser(options.log_options, BeersLogType::kError,
 -                 "Hipo: Integer overflow\n");
 -  } else if (status == hipo::kStatusErrorAnalyse) {
--    highsLogUser(options.log_options, HighsLogType::kError,
+-    beersLogUser(options.log_options, BeersLogType::kError,
 -                 "Hipo: Error in analyse phase\n");
 -  } else if (status == hipo::kStatusErrorFactorise) {
--    highsLogUser(options.log_options, HighsLogType::kError,
+-    beersLogUser(options.log_options, BeersLogType::kError,
 -                 "Hipo: Error in factorise phase\n");
 -  } else if (status == hipo::kStatusErrorSolve) {
--    highsLogUser(options.log_options, HighsLogType::kError,
+-    beersLogUser(options.log_options, BeersLogType::kError,
 -                 "Hipo: Error in solve phase\n");
 -  } else if (status == hipo::kStatusBadModel) {
--    highsLogUser(options.log_options, HighsLogType::kError,
+-    beersLogUser(options.log_options, BeersLogType::kError,
 -                 "Hipo: Invalid model\n");
 -  } else {
--    highsLogUser(options.log_options, HighsLogType::kError,
+-    beersLogUser(options.log_options, BeersLogType::kError,
 -                 "Hipo: Unrecognized status\n");
 -  }
--  return HighsStatus::kError;
+-  return BeersStatus::kError;
 -}
 -
--HighsStatus reportHipoCrossoverStatus(const HighsOptions& options,
+-BeersStatus reportHipoCrossoverStatus(const BeersOptions& options,
 -                                      const ipx::Int status, bool is_qp) {
--  if (is_qp && options.run_crossover == kHighsOnString) {
--    highsLogUser(options.log_options, HighsLogType::kWarning,
+-  if (is_qp && options.run_crossover == kBeersOnString) {
+-    beersLogUser(options.log_options, BeersLogType::kWarning,
 -                 "Hipo: Crossover not available for QP\n");
--    return HighsStatus::kWarning;
+-    return BeersStatus::kWarning;
 -  }
 -
 -  if (status == IPX_STATUS_not_run) {
--    if (options.run_crossover == kHighsOnString) {
+-    if (options.run_crossover == kBeersOnString) {
 -      // Warn if crossover not run and run_crossover option is "on"
--      highsLogUser(options.log_options, HighsLogType::kWarning,
+-      beersLogUser(options.log_options, BeersLogType::kWarning,
 -                   "Hipo: Crossover not run\n");
--      return HighsStatus::kWarning;
+-      return BeersStatus::kWarning;
 -    }
--    return HighsStatus::kOk;
+-    return BeersStatus::kOk;
 -  } else if (status == IPX_STATUS_optimal) {
--    highsLogUser(options.log_options, HighsLogType::kInfo,
+-    beersLogUser(options.log_options, BeersLogType::kInfo,
 -                 "Hipo: Crossover optimal\n");
--    return HighsStatus::kOk;
+-    return BeersStatus::kOk;
 -  } else if (status == IPX_STATUS_imprecise) {
--    highsLogUser(options.log_options, HighsLogType::kWarning,
+-    beersLogUser(options.log_options, BeersLogType::kWarning,
 -                 "Hipo: Crossover imprecise\n");
--    return HighsStatus::kWarning;
+-    return BeersStatus::kWarning;
 -  } else if (status == IPX_STATUS_primal_infeas) {
--    highsLogUser(options.log_options, HighsLogType::kWarning,
+-    beersLogUser(options.log_options, BeersLogType::kWarning,
 -                 "Hipo: Crossover primal infeasible\n");
--    return HighsStatus::kWarning;
+-    return BeersStatus::kWarning;
 -  } else if (status == IPX_STATUS_dual_infeas) {
--    highsLogUser(options.log_options, HighsLogType::kWarning,
+-    beersLogUser(options.log_options, BeersLogType::kWarning,
 -                 "Hipo: Crossover dual infeasible\n");
--    return HighsStatus::kWarning;
+-    return BeersStatus::kWarning;
 -  } else if (status == IPX_STATUS_user_interrupt) {
--    highsLogUser(options.log_options, HighsLogType::kWarning,
+-    beersLogUser(options.log_options, BeersLogType::kWarning,
 -                 "Hipo: Crossover user interrupt\n");
--    return HighsStatus::kOk;
+-    return BeersStatus::kOk;
 -  } else if (status == IPX_STATUS_time_limit) {
--    highsLogUser(options.log_options, HighsLogType::kWarning,
+-    beersLogUser(options.log_options, BeersLogType::kWarning,
 -                 "Hipo: Crossover reached time limit\n");
--    return HighsStatus::kWarning;
+-    return BeersStatus::kWarning;
 -  } else if (status == IPX_STATUS_iter_limit) {
--    highsLogUser(options.log_options, HighsLogType::kWarning,
+-    beersLogUser(options.log_options, BeersLogType::kWarning,
 -                 "Hipo: Crossover reached iteration limit\n");
--    return HighsStatus::kWarning;
+-    return BeersStatus::kWarning;
 -  } else if (status == IPX_STATUS_no_progress) {
--    highsLogUser(options.log_options, HighsLogType::kWarning,
+-    beersLogUser(options.log_options, BeersLogType::kWarning,
 -                 "Hipo: Crossover no progress\n");
--    return HighsStatus::kWarning;
+-    return BeersStatus::kWarning;
 -  } else if (status == IPX_STATUS_failed) {
--    highsLogUser(options.log_options, HighsLogType::kError,
+-    beersLogUser(options.log_options, BeersLogType::kError,
 -                 "Hipo: Crossover failed\n");
--    return HighsStatus::kError;
+-    return BeersStatus::kError;
 -  } else if (status == IPX_STATUS_debug) {
--    highsLogUser(options.log_options, HighsLogType::kError,
+-    beersLogUser(options.log_options, BeersLogType::kError,
 -                 "Hipo: Crossover debug\n");
--    return HighsStatus::kError;
+-    return BeersStatus::kError;
 -  } else {
--    highsLogUser(options.log_options, HighsLogType::kError,
+-    beersLogUser(options.log_options, BeersLogType::kError,
 -                 "Hipo: Crossover unrecognised status\n");
--    return HighsStatus::kError;
+-    return BeersStatus::kError;
 -  }
--  return HighsStatus::kError;
+-  return BeersStatus::kError;
 -}

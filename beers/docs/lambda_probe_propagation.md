@@ -3,7 +3,7 @@
 The lambda-side node probe (`bilevel_lambda_probing`, `beers/mip/LambdaProbe.cpp`)
 tentatively sets `lambda_i <= 0` for each candidate pair, propagates, and
 backtracks. Its gates (deep gate, yield gate, exploration backoff) count
-deterministic work: `HighsDomain::getScanWork` (the matrix entries of
+deterministic work: `BeersDomain::getScanWork` (the matrix entries of
 activity updates plus the entries of every row and cut `propagate()`
 scans, each complementarity pair examined weighted as 7 entries;
 `getPropWork`, which counts a scanned row and a pair as one unit each,
@@ -52,11 +52,11 @@ Findings:
   once the pre-test removed the arithmetic).
 - On xuLarge1000-1 the scan computed the row activity of every row pair
   before testing the dual value, which rules most pairs out.
-- One-off: the first `propagate()` of a fresh `HighsSearch` domain
+- One-off: the first `propagate()` of a fresh `BeersSearch` domain
   value-initializes the `2 * nnz` deduction buffer (7 % of xuLarge1000-1's
   probe samples). It is paid once per domain and was left alone.
 - Backtrack is the reverse activity update of every deduction. Restoring
-  saved activities instead would not be bitwise identical (HighsCDouble
+  saved activities instead would not be bitwise identical (BeersCDouble
   `a + d - d` need not return `a`, and the reverse update raises capacity
   thresholds that a restore would not), so it was not pursued.
 
@@ -75,7 +75,7 @@ continuous move must also exceed `epsilon`, so the snap to the old bound
 cannot turn it into an accepted change. The test runs in double with a
 margin of `1e-12` times the magnitudes involved (rhs, activity,
 `|a_j| (|lb| + |ub| + 1)`), three orders of magnitude above the rounding of
-any step of the double and HighsCDouble paths, and rejects NaN and inverted
+any step of the double and BeersCDouble paths, and rejects NaN and inverted
 bounds. A skipped entry is one the full loop would not have emitted, so the
 output array is identical in content and order. `prop_work_` counts rows,
 not entries, and is unchanged. The function is shared by model rows and cut
@@ -98,7 +98,7 @@ relative improvement is then below `0.3 - 7e-10`, far outside the rounding
 of the double quotient that `adjustedUb/Lb` compare against 0.3.  Integral
 columns and columns with an infinite bound keep the range test only.  On
 OR10x250-0.50_2.dat-50 (seed 0) it cut the probe's entries that reach the
-HighsCDouble path from 17.4M to 12.5M; the shadow (which evaluates the whole
+BeersCDouble path from 17.4M to 12.5M; the shadow (which evaluates the whole
 test) found 0 mismatches in 1.12G tests over the ten instances of that
 measurement.
 
@@ -115,7 +115,7 @@ which `c >= ceil(ub) - feastol` guarantees; a lower-bound candidate
 symmetrically. `c` is evaluated in double from the renormalized activity, and
 the margin of `1e-12` times `(|side| + |activity|) / |a_j|`, `|c|`, the bound
 and 1 is orders of magnitude above the rounding of that evaluation, of the
-HighsCDouble candidate and of the comparisons in `adjustedUb/Lb`. The sole
+BeersCDouble candidate and of the comparisons in `adjustedUb/Lb`. The sole
 deduction such a side can make is therefore emitted exactly when it was
 before. `BEERS_PROP_ROW_SKIP_SHADOW` shadows it with the range pre-test
 (`[prop-row-inf-skip-shadow]`; skips 89-100 % of tested candidates, 0
@@ -132,7 +132,7 @@ infinite, and the candidate `c = (side - finite activity) / a_j` tightens the
 opposite bound.  On the stationarity rows of the pair model this is the
 dominant case (OR30x100-0.50_10.dat-50, seed 0: 72M one-infinity sides per
 solve, almost all on the lower side, against 67.6k accepted deductions), and
-each candidate paid the full HighsCDouble quotient plus `adjustedLb/Ub`.
+each candidate paid the full BeersCDouble quotient plus `adjustedLb/Ub`.
 The pre-test skips the candidate when an upper-bound candidate satisfies
 `c >= ub - 1000 feastol` (continuous; the column's lower bound is `-inf`, so
 neither the snap nor the relative rule applies first and `adjustedUb` rejects
@@ -141,7 +141,7 @@ neither the snap nor the relative rule applies first and `adjustedUb` rejects
 `c <= lb + 1000 feastol` or `c <= floor(lb) + feastol`.  `c` is evaluated in
 double from the renormalized activity; the margin is `1e-12` times
 `(|side| + |activity|) / |a_j| + |c| + |bound| + 1`, orders above the
-rounding of that evaluation, of the HighsCDouble quotient and of the
+rounding of that evaluation, of the BeersCDouble quotient and of the
 comparisons in `adjustedUb/Lb`.  A side's single deduction is therefore
 emitted exactly when it was before.  The test runs with the range pre-test
 and is shadowed with it:
@@ -157,7 +157,7 @@ seed pairs, all trees identical): probe time OR 0.91-0.96, B&B sgm 0.989.
 `updateActivityLbChange` / `updateActivityUbChange` evaluated
 `computeDelta` and `updateThreshold*Change` per matrix entry, although only
 the entry's coefficient varies: the case split on infinite bounds, the
-HighsCDouble difference `newbound - oldbound` and `boundRange` of the
+BeersCDouble difference `newbound - oldbound` and `boundRange` of the
 column's new range are now evaluated once per call (`BoundMoveDelta`,
 `movethreshold`).  Per entry the same counter step, the same product
 `base * val` and the same `max(threshold, |val| * range, feastol)` are
@@ -207,7 +207,7 @@ sp98ic_0_100 one 11405-entry row took 96 % of the probe's scanned entries
 and never deduced anything). For such a row the domain keeps, per anchor
 state (stack size `q`, taken just below the last branching), the row's
 capacity threshold, a witness column (an unfixed entry attaining it) and its
-infinite contributions per side (`HighsDomain::AnchoredRow`). **Contract:** a
+infinite contributions per side (`BeersDomain::AnchoredRow`). **Contract:** a
 later scan at stack size `T`, with the stack never below `q` in between,
 differs from the anchor state only in the columns of `stack[q, T)`. The
 threshold is the anchor's maximum extended by those entries (a maximum, so
@@ -229,7 +229,7 @@ check); ctest `beers_policy_gate_anchor` runs it on nexp-150-20-8-5_0_100
 ### Reuse of the last candidate scan (2026-10)
 
 With the dual-side pre-filter (below), the probe records the pairs a candidate
-scan left open and watches the domain-change stack (`HighsDomain::
+scan left open and watches the domain-change stack (`BeersDomain::
 watchStack`). **Contract:** while `stackWatchIntact()` holds, the domain is the
 scanned one plus later stack entries, each of which only tightens a bound, so
 a pair the scan ruled out by a tightness rule (dual at zero, primal side
@@ -287,7 +287,7 @@ on length-1 columns and 0.84M on the dual columns of the follower rows
 that cannot propagate.  47 % (OR10x500) and 29 % (OR30x100) of the forward
 entries are undone before any scan of their row reads them.  By profile
 (samples split by anatomy bucket), applying is 63 % activity updates (of
-which the HighsCDouble arithmetic is about a sixth), 12 % `markPropagate`,
+which the BeersCDouble arithmetic is about a sixth), 12 % `markPropagate`,
 8 % `changeBound`, 6 % the apply loop, 4 % `doChangeBound`, 2 %
 complementarity marks, 1 % objective propagation; undoing is 68 % activity
 updates, 14 % `doChangeBound`, 7 % `backtrack`, 5 % complementarity marks.
@@ -300,7 +300,7 @@ cheaper arithmetic can save at 1.2-1.8 % of B&B; see
 
 The probe apply/undo and node-queue round attributed the remaining apply /
 undo cost to the row state of the long
-dual columns being spread over eight arrays (two HighsCDouble activities, two
+dual columns being spread over eight arrays (two BeersCDouble activities, two
 infinity counts, the capacity threshold, the queue flag, model and node row
 bounds).  The probe row-layout study measured this before building anything:
 a throw-away recorder
@@ -325,7 +325,7 @@ Evicting the caches before each pass changes nothing (the touched rows fit
 in L1 / L2), and the ranges are build-to-build differences in inlining, not
 in layout.  The decision threshold was 25 % of apply + undo; the layout was
 not built.  What the entry loop spends its 15-33 cycles on is its own
-dependent HighsCDouble update, the side and infeasibility checks and the
+dependent BeersCDouble update, the side and infeasibility checks and the
 `markPropagate` call.
 
 ### Per-call bookkeeping of apply / undo (2026-10-31, bitwise, no knob)
@@ -466,7 +466,7 @@ fingerprints and cleanup iterations identical):
   (`setDomainChangeStack`, `backtrackToGlobal`), or the domain is assigned.
 - **Open-pair candidate scan.**  The probe worker keeps the pairs, in index
   order, that its last scan did not rule out by a tightness rule, and
-  `HighsDomain::watchStack` marks that scan's stack size (void once the
+  `BeersDomain::watchStack` marks that scan's stack size (void once the
   stack shrinks below it or is rewritten).  While the watch holds, the
   domain is the scanned one plus tightening stack entries, so the skipped
   pairs are ruled out again: the scan visits the kept list only, with the
@@ -519,7 +519,7 @@ counters in the row scans (`mkcnt74.py`):
 | seconds (share of B&B) | sp98ic (B&B 121.7 s) | sp97ar (B&B 145.5 s) |
 |---|---|---|
 | row scans (`propagateRow*`, pre-tests, `adjustedUb/Lb`) | 3.34 (2.7 %) | 2.35 (1.6 %) |
-| of which HighsCDouble arithmetic | 1.15 | 0.48 |
+| of which BeersCDouble arithmetic | 1.15 | 0.48 |
 | anchored long-row lookup + re-anchors (row-scan round) | 1.06 (0.9 %) | - |
 | candidate scan (open pairs, `complementarityPairValue`) | 1.88 (1.5 %) | 2.82 (1.9 %) |
 | complementarity propagation incl. its heap | 0.71 (0.6 %) | 1.09 (0.7 %) |
@@ -528,7 +528,7 @@ counters in the row scans (`mkcnt74.py`):
 | queue predicate `markPropagate` (the call-bookkeeping round's open item) | 0.08 (0.1 %) | 0.14 (0.1 %) |
 
 None of the models' scanned columns is integral.  Of the entries the
-range pre-test passed to the HighsCDouble evaluation in probe passes,
+range pre-test passed to the BeersCDouble evaluation in probe passes,
 **93 % (sp98ic, 70.2M of 75.5M) and 78 % (sp97ar, 19.7M of 25.2M) were
 then rejected by `adjustedUb` / `adjustedLb`'s 1000-feastol window** (the
 candidate does not move the bound by more than 1000 feastol), another
@@ -563,7 +563,7 @@ work counter are unchanged.  Integral columns keep the range test.
 lp-lp with probe fingerprints 75/75 identical (15 instances x seeds 0-4),
 `-r mip-lp` 14/14, plain HiGHS check models 16/16, plain HiGHS on six HPR
 models 6/6.  Same-conditions census (seed 0, both on one CCD): sp98ic row
-scans 3.34 -> 2.07 s (HighsCDouble, `adjustedUb/Lb` and contributions
+scans 3.34 -> 2.07 s (BeersCDouble, `adjustedUb/Lb` and contributions
 1.42 -> 0.32 s, pre-tests 0.27 -> 0.50 s), i.e. 1.0 % of B&B; sp97ar 2.35
 -> 1.92 s (0.3 %).  Panel on same-L3 CPU pairs, every
 (instance, seed) in both launch orders, 60/60 trees identical: B&B

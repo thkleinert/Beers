@@ -1,7 +1,7 @@
 # In-tree LP side
 
 The in-tree HiGHS LP solver (`simplex/`, `lp_data/` and `util/` of `third_party/highs/highs/`,
-with the forked `beers/forked/Highs.h` and `beers/forked/lp_data/`) is pristine HiGHS 1.15.1 (`04024d701f`) plus exactly the
+with the forked `beers/forked/Beers.h` and `beers/forked/lp_data/`) is pristine HiGHS 1.15.1 (`04024d701f`) plus exactly the
 fork code below. It carries none of the fork's former simplex tuning. Every
 LP of the solver is a solver object of its own, solved through the
 per-solve recipe `BeersObjectLp`; the
@@ -14,11 +14,11 @@ solver alone.
 
 | group | kept | where |
 |---|---|---|
-| (i) work counters the solver reads | `HEkk::cumulative_synthetic_tick_` (pristine's per-INVERT tick accounting summed without the reset), `cumulative_build_synthetic_tick_`, `cumulative_scan_work_` with `addScanWork` / `priceScanWork` at the pristine kernels' PRICE / CHUZC / CHUZR / update sites; the presolve / postsolve work counters and `setPresolveWorkLimit`; `HighsCallbackOutput::synthetic_ticks` | `HEkk.{h,cpp}`, `HEkkDual.cpp`, `HEkkPrimal.cpp`, `HEkkDualMulti.cpp`, `Highs.{h,cpp}`, `HighsCallback.h` |
-| (ii) correctness fixes | `callSolveMip` row activities by `calculateRowValuesQuad`; `HEkk::setBasis` asserts accepting `kNonbasic` (debug builds); the time limit inside `HEkkDual::chooseColumn`'s small-pivot retry loop (read only on a retry pass after a rejected pivot: pristine 1.15.1 runs one iteration of about 145 s against a 20 s limit on the presolved root LP of `core2536-691_0_100`, 14526 pivots removed from the pack; an iteration that is not stopped is unchanged) | `Highs.cpp`, `HEkk.cpp`, `HEkkDual.cpp` |
-| debug-level gate | `HSimplexNla::debugCheckData` runs only at `highs_debug_level >= cheap`. Pristine 1.15.1 runs it on every `HEkk::solve`: it deep-copies the LP, compares it with the factor's copy, and when the comparison fails `HEkk::solve` logs "Error in simplex NLA data" and returns an error. With the gate, a solve at `highs_debug_level` 0 (`kHighsDebugLevelNone`, the default in every build type) skips the check and therefore also that error exit; a solve whose check would pass is unchanged | `HSimplexNla.cpp` |
-| scheduler default | `initialize_scheduler` computes its default thread count `(hardware_concurrency() + 1) / 2` once per process and reuses it (pristine calls `hardware_concurrency()` on every call); the header also adds `attached_num_threads()`, which `beers/mip/AuxiliarySolve.h` reads | `parallel/HighsParallel.h` |
-| (iii) bilevel / MIP functionality | `HighsLp::bilevel_` and its remap, the pair / SD / driver setters, `kMemoryStop`, `MemoryProbe`, the callback additions, the fork options, log shaping for the bilevel driver, the withheld-candidate branch, the MPS reader speed-up, `BeersLayoutPad`, the `HighsHash` helper `HPresolve` needs | `lp_data/`, `util/`, `Highs.h` |
+| (i) work counters the solver reads | `HEkk::cumulative_synthetic_tick_` (pristine's per-INVERT tick accounting summed without the reset), `cumulative_build_synthetic_tick_`, `cumulative_scan_work_` with `addScanWork` / `priceScanWork` at the pristine kernels' PRICE / CHUZC / CHUZR / update sites; the presolve / postsolve work counters and `setPresolveWorkLimit`; `BeersCallbackOutput::synthetic_ticks` | `HEkk.{h,cpp}`, `HEkkDual.cpp`, `HEkkPrimal.cpp`, `HEkkDualMulti.cpp`, `Beers.{h,cpp}`, `BeersCallback.h` |
+| (ii) correctness fixes | `callSolveMip` row activities by `calculateRowValuesQuad`; `HEkk::setBasis` asserts accepting `kNonbasic` (debug builds); the time limit inside `HEkkDual::chooseColumn`'s small-pivot retry loop (read only on a retry pass after a rejected pivot: pristine 1.15.1 runs one iteration of about 145 s against a 20 s limit on the presolved root LP of `core2536-691_0_100`, 14526 pivots removed from the pack; an iteration that is not stopped is unchanged) | `Beers.cpp`, `HEkk.cpp`, `HEkkDual.cpp` |
+| debug-level gate | `HSimplexNla::debugCheckData` runs only at `beers_debug_level >= cheap`. Pristine 1.15.1 runs it on every `HEkk::solve`: it deep-copies the LP, compares it with the factor's copy, and when the comparison fails `HEkk::solve` logs "Error in simplex NLA data" and returns an error. With the gate, a solve at `beers_debug_level` 0 (`kBeersDebugLevelNone`, the default in every build type) skips the check and therefore also that error exit; a solve whose check would pass is unchanged | `HSimplexNla.cpp` |
+| scheduler default | `initialize_scheduler` computes its default thread count `(hardware_concurrency() + 1) / 2` once per process and reuses it (pristine calls `hardware_concurrency()` on every call); the header also adds `attached_num_threads()`, which `beers/mip/AuxiliarySolve.h` reads | `parallel/BeersParallel.h` |
+| (iii) bilevel / MIP functionality | `BeersLp::bilevel_` and its remap, the pair / SD / driver setters, `kMemoryStop`, `MemoryProbe`, the callback additions, the fork options, log shaping for the bilevel driver, the withheld-candidate branch, the MPS reader speed-up, `BeersLayoutPad`, the `BeersHash` helper `HPresolve` needs | `lp_data/`, `util/`, `Beers.h` |
 
 **Agreement check.** `beers_untuned_lp_agreement_{run,optimizelp}`
 compiles one LP solve sequence (`beers/check/LpSequenceDriver.cpp`: cold solve,
@@ -40,12 +40,12 @@ option the two tests are not registered.
 ## What this means outside the LP side
 
 - `BeersObjectLp` uses `optimizeLp()` for an LP with that entry and
-  `setOptionValue` for options; `HighsBasis` carries no payload, so
-  `fromHighsBasis` returns none and `toHighsBasis` drops any.
+  `setOptionValue` for options; `BeersBasis` carries no payload, so
+  `fromBeersBasis` returns none and `toBeersBasis` drops any.
 - There are no simplex tuning options or environment knobs: `simplex/`, `lp_data/` and `util/` of
   `third_party/highs/highs/`, `beers/forked/lp_data/` and `beers/lp_iface` read no environment
   variable, and the node LP's HiGHS-only set-up writes only pristine HiGHS
-  options (`HighsLpRelaxation::applyRelaxationTuning` forwards five of the
+  options (`BeersLpRelaxation::applyRelaxationTuning` forwards five of the
   MIP's; the feasibility pump zeroes
   `primal_simplex_bound_perturbation_multiplier`). The removed
   ones with a measured verdict are listed in
@@ -58,7 +58,7 @@ option the two tests are not registered.
   file. Building without it costs 2.0 % of total time at default settings
   and 2.5 % under the literature preset (434 instances, 300 s, one thread,
   2026-11-19; identical trees). The loop alignment the fork once set on
-  `util/HighsSparseMatrix.cpp` (`-falign-loops=32`) is removed: it tuned
+  `util/BeersSparseMatrix.cpp` (`-falign-loops=32`) is removed: it tuned
   the code layout of one HiGHS source file. Its removal changed total time
   by 0.5 % and 0.3 % on the same set, inside the run-to-run noise, and no
   tree. With the node-LP engine the library link also carries
@@ -76,19 +76,19 @@ option the two tests are not registered.
   The auto face selector does not turn on on any shipped instance here, so
   there is no policy-gate case for it.
 
-## Start tags without a HighsBasis payload
+## Start tags without a BeersBasis payload
 
-The tuned `HighsBasis` carried the engine's checkpoint tags in its DSE
-slots, both in the MIP's `HighsBasis` store and across the standard
+The tuned `BeersBasis` carried the engine's checkpoint tags in its DSE
+slots, both in the MIP's `BeersBasis` store and across the standard
 backend's own basis (abandon hands the engine basis to the standard
-backend; a later `getBasis` returns it). Here `HighsBasis` has no payload,
+backend; a later `getBasis` returns it). Here `BeersBasis` has no payload,
 so the engine's routes (then the composite `BeersLpBackend`, now
 `BeersLpRoutes`) keep the tag themselves (`rememberHanded` /
 `restampHanded`): it remembers the statuses and tag of the last tagged basis
 it handed to the standard backend and stamps the tag back on what
 `getBasis` returns while the standard basis still has exactly those
-statuses. No field is added to `HighsBasis`; the tag of a basis stored in the
-MIP's `HighsBasis` store (`firstrootbasis` and the other `HighsBasis`
+statuses. No field is added to `BeersBasis`; the tag of a basis stored in the
+MIP's `BeersBasis` store (`firstrootbasis` and the other `BeersBasis`
 copies) is still lost there, and those restores go by status hash. A
 standard backend that keeps payloads returns its own and is left alone.
 

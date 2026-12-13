@@ -43,7 +43,7 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/check/BeersLpTestKernel.h"
 #include "beers/lp_iface/BeersLpCleanupLane.h"
 #include "beers/check/BeersTestLp.h"

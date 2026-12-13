@@ -18,11 +18,11 @@
 // #include <set>
 // #include <vector>
 
-#include "lp_data/HighsLpSolverObject.h"
-#include "lp_data/HighsLpUtils.h"
-#include "lp_data/HighsSolution.h"
-#include "lp_data/HighsSolve.h"
-#include "parallel/HighsParallel.h"
+#include "lp_data/BeersLpSolverObject.h"
+#include "lp_data/BeersLpUtils.h"
+#include "lp_data/BeersSolution.h"
+#include "lp_data/BeersSolve.h"
+#include "parallel/BeersParallel.h"
 #include "simplex/HEkk.h"
 #include "simplex/HSimplex.h"
 
@@ -34,19 +34,19 @@
 //
 // If possible, it sets the HiGHS basis and solution
 
-inline HighsStatus returnFromSolveLpSimplex(HighsLpSolverObject& solver_object,
-                                            HighsStatus return_status) {
-  HighsOptions& options = solver_object.options_;
+inline BeersStatus returnFromSolveLpSimplex(BeersLpSolverObject& solver_object,
+                                            BeersStatus return_status) {
+  BeersOptions& options = solver_object.options_;
   HEkk& ekk_instance = solver_object.ekk_instance_;
-  HighsLp& incumbent_lp = solver_object.lp_;
-  // Copy the simplex iteration count to highs_info_ from ekk_instance
-  solver_object.highs_info_.simplex_iteration_count =
+  BeersLp& incumbent_lp = solver_object.lp_;
+  // Copy the simplex iteration count to beers_info_ from ekk_instance
+  solver_object.beers_info_.simplex_iteration_count =
       ekk_instance.iteration_count_;
   // Stop whichever clock was running
   if (solver_object.profiling_->sub_solver_) {
-    HighsInt profiling_clock = -1;
-    HighsProfilingRecord* thread_record =
-        solver_object.profiling_->getHighsProfilingRecord();
+    BeersInt profiling_clock = -1;
+    BeersProfilingRecord* thread_record =
+        solver_object.profiling_->getBeersProfilingRecord();
     if (std::signbit(thread_record->start_time[kSubSolverDuSimplexBasis]))
       profiling_clock = kSubSolverDuSimplexBasis;
     if (std::signbit(thread_record->start_time[kSubSolverDuSimplexNoBasis]))
@@ -62,7 +62,7 @@ inline HighsStatus returnFromSolveLpSimplex(HighsLpSolverObject& solver_object,
   assert(!incumbent_lp.is_scaled_);
   // Cannot expect any more with an error return, and safer to clear
   // HEkk than try to retain any data
-  if (return_status == HighsStatus::kError) {
+  if (return_status == BeersStatus::kError) {
     ekk_instance.clear();
     return return_status;
   }
@@ -74,51 +74,51 @@ inline HighsStatus returnFromSolveLpSimplex(HighsLpSolverObject& solver_object,
   // Set the simplex NLA scaling
   ekk_instance.setNlaPointersForLpAndScale(incumbent_lp);
   assert(ekk_instance.debugNlaScalingOk(incumbent_lp));
-  HighsInt alt_debug_level = -1;
+  BeersInt alt_debug_level = -1;
   // Forced expensive debug for development work
-  //  alt_debug_level = kHighsDebugLevelExpensive;
+  //  alt_debug_level = kBeersDebugLevelExpensive;
   if (ekk_instance.debugNlaCheckInvert("HApp: returnFromSolveLpSimplex",
                                        alt_debug_level) ==
-      HighsDebugStatus::kError) {
-    highsLogUser(options.log_options, HighsLogType::kError,
+      BeersDebugStatus::kError) {
+    beersLogUser(options.log_options, BeersLogType::kError,
                  "Error in basis matrix inverse after solving the LP\n");
-    return_status = HighsStatus::kError;
+    return_status = BeersStatus::kError;
   }
-  if (solver_object.model_status_ == HighsModelStatus::kOptimal) {
-    solver_object.highs_info_.num_complementarity_violations = 0;
-    solver_object.highs_info_.max_complementarity_violation = 0;
+  if (solver_object.model_status_ == BeersModelStatus::kOptimal) {
+    solver_object.beers_info_.num_complementarity_violations = 0;
+    solver_object.beers_info_.max_complementarity_violation = 0;
   }
   return return_status;
 }
 
-inline HighsStatus solveLpSimplex(HighsLpSolverObject& solver_object) {
-  HighsStatus return_status = HighsStatus::kOk;
-  HighsStatus call_status;
-  HighsOptions& options = solver_object.options_;
-  HighsLp& incumbent_lp = solver_object.lp_;
-  HighsSolution& solution = solver_object.solution_;
-  HighsModelStatus& model_status = solver_object.model_status_;
-  HighsModelStatus scaled_model_status = HighsModelStatus::kUnknown;
-  HighsInfo& highs_info = solver_object.highs_info_;
-  HighsBasis& basis = solver_object.basis_;
+inline BeersStatus solveLpSimplex(BeersLpSolverObject& solver_object) {
+  BeersStatus return_status = BeersStatus::kOk;
+  BeersStatus call_status;
+  BeersOptions& options = solver_object.options_;
+  BeersLp& incumbent_lp = solver_object.lp_;
+  BeersSolution& solution = solver_object.solution_;
+  BeersModelStatus& model_status = solver_object.model_status_;
+  BeersModelStatus scaled_model_status = BeersModelStatus::kUnknown;
+  BeersInfo& beers_info = solver_object.beers_info_;
+  BeersBasis& basis = solver_object.basis_;
 
   HEkk& ekk_instance = solver_object.ekk_instance_;
-  HighsLp& ekk_lp = ekk_instance.lp_;
-  HighsSimplexInfo& ekk_info = ekk_instance.info_;
+  BeersLp& ekk_lp = ekk_instance.lp_;
+  BeersSimplexInfo& ekk_info = ekk_instance.info_;
   SimplexBasis& ekk_basis = ekk_instance.basis_;
-  HighsSimplexStatus& status = ekk_instance.status_;
+  BeersSimplexStatus& status = ekk_instance.status_;
 
   // Check that any retained Ekk data - basis and NLA - are OK on entry
   bool retained_ekk_data_ok = ekk_instance.debugRetainedDataOk(incumbent_lp) !=
-                              HighsDebugStatus::kLogicalError;
+                              BeersDebugStatus::kLogicalError;
   if (!retained_ekk_data_ok) {
-    highsLogUser(options.log_options, HighsLogType::kError,
+    beersLogUser(options.log_options, BeersLogType::kError,
                  "solveLpSimplex: Retained Ekk data not OK on entry\n");
     assert(retained_ekk_data_ok);
-    return_status = HighsStatus::kError;
+    return_status = BeersStatus::kError;
   }
   if (solver_object.profiling_) {
-    HighsInt profiling_clock = -1;
+    BeersInt profiling_clock = -1;
     if (options.simplex_strategy == kSimplexStrategyPrimal) {
       if (basis.valid) {
         profiling_clock = kSubSolverPrSimplexBasis;
@@ -137,13 +137,13 @@ inline HighsStatus solveLpSimplex(HighsLpSolverObject& solver_object) {
     //    sub-MIP on thread %d\n", int(solver_object.profiling_->myThread())); }
     solver_object.profiling_->start(profiling_clock);
   }
-  // Copy the simplex iteration count from highs_info_ to ekk_instance, just for
+  // Copy the simplex iteration count from beers_info_ to ekk_instance, just for
   // convenience
-  ekk_instance.iteration_count_ = highs_info.simplex_iteration_count;
+  ekk_instance.iteration_count_ = beers_info.simplex_iteration_count;
 
-  // Reset the model status and HighsInfo values in case of premature
+  // Reset the model status and BeersInfo values in case of premature
   // return
-  resetModelStatusAndHighsInfo(solver_object);
+  resetModelStatusAndBeersInfo(solver_object);
 
   // Initialise the simplex stats
   ekk_instance.initialiseSimplexStats();
@@ -153,13 +153,13 @@ inline HighsStatus solveLpSimplex(HighsLpSolverObject& solver_object) {
   bool positive_num_row = solver_object.lp_.num_row_ > 0;
   assert(positive_num_row);
   if (!positive_num_row) {
-    highsLogUser(
-        options.log_options, HighsLogType::kError,
-        "solveLpSimplex called for LP with non-positive (%" HIGHSINT_FORMAT
+    beersLogUser(
+        options.log_options, BeersLogType::kError,
+        "solveLpSimplex called for LP with non-positive (%" BEERSINT_FORMAT
         ") "
         "number of constraints\n",
         incumbent_lp.num_row_);
-    return returnFromSolveLpSimplex(solver_object, HighsStatus::kError);
+    return returnFromSolveLpSimplex(solver_object, BeersStatus::kError);
   }
   // On entry to solveLpSimplex, the incumbent LP is assumed to be
   // unscaled and not moved
@@ -178,11 +178,11 @@ inline HighsStatus solveLpSimplex(HighsLpSolverObject& solver_object) {
            static_cast<size_t>(incumbent_lp.num_col_));
     assert(basis.row_status.size() ==
            static_cast<size_t>(incumbent_lp.num_row_));
-    HighsStatus return_status = formSimplexLpBasisAndFactor(solver_object);
-    if (return_status != HighsStatus::kOk)
-      return returnFromSolveLpSimplex(solver_object, HighsStatus::kError);
+    BeersStatus return_status = formSimplexLpBasisAndFactor(solver_object);
+    if (return_status != BeersStatus::kOk)
+      return returnFromSolveLpSimplex(solver_object, BeersStatus::kError);
     // formSimplexLpBasisAndFactor may introduce variables with
-    // HighsBasisStatus::kNonbasic, so refine it
+    // BeersBasisStatus::kNonbasic, so refine it
     refineBasis(incumbent_lp, solution, basis);
     basis.valid = true;
   }
@@ -196,25 +196,25 @@ inline HighsStatus solveLpSimplex(HighsLpSolverObject& solver_object) {
     // There is no simplex basis, so use any HiGHS basis
     if (basis.valid) {
       call_status = ekk_instance.setBasis(basis);
-      if (call_status == HighsStatus::kError) {
+      if (call_status == BeersStatus::kError) {
         incumbent_lp.moveBackLpAndUnapplyScaling(ekk_lp);
         return returnFromSolveLpSimplex(solver_object, call_status);
       }
     } else {
       // Starting from a logical basis, so consider dualizing and/or
       // permuting the LP
-      if (options.simplex_dualize_strategy == kHighsOptionChoose ||
-          options.simplex_dualize_strategy == kHighsOptionOn) {
+      if (options.simplex_dualize_strategy == kBeersOptionChoose ||
+          options.simplex_dualize_strategy == kBeersOptionOn) {
         // Dualize unless we choose not to
         bool dualize_lp = true;
-        if (options.simplex_dualize_strategy == kHighsOptionChoose) {
+        if (options.simplex_dualize_strategy == kBeersOptionChoose) {
           if (incumbent_lp.num_row_ < 10 * incumbent_lp.num_col_)
             dualize_lp = false;
         }
         if (dualize_lp) ekk_instance.dualize();
       }
-      if (options.simplex_permute_strategy == kHighsOptionChoose ||
-          options.simplex_permute_strategy == kHighsOptionOn) {
+      if (options.simplex_permute_strategy == kBeersOptionChoose ||
+          options.simplex_permute_strategy == kBeersOptionOn) {
         // Permute the LP
         ekk_instance.permute();
       }
@@ -223,9 +223,9 @@ inline HighsStatus solveLpSimplex(HighsLpSolverObject& solver_object) {
   // These local illegal values are over-written with correct values
   // if the scaled LP is solved in order to take correct algorithmic
   // decisions if the unscaled LP is solved later
-  HighsInt num_unscaled_primal_infeasibilities =
-      kHighsIllegalInfeasibilityCount;
-  HighsInt num_unscaled_dual_infeasibilities = kHighsIllegalInfeasibilityCount;
+  BeersInt num_unscaled_primal_infeasibilities =
+      kBeersIllegalInfeasibilityCount;
+  BeersInt num_unscaled_dual_infeasibilities = kBeersIllegalInfeasibilityCount;
   // Record whether the unscaled LP is to be solved, and has been
   // solved. It's not solved if it's proved to be infeasible using the
   // ray from the scaled LP, in which case the solution (FWIW) and
@@ -245,11 +245,11 @@ inline HighsStatus solveLpSimplex(HighsLpSolverObject& solver_object) {
            !ekk_instance.status_.is_dualized);
     if (options.cost_scale_factor) {
       double cost_scale_factor = pow(2.0, -options.cost_scale_factor);
-      highsLogDev(options.log_options, HighsLogType::kInfo,
+      beersLogDev(options.log_options, BeersLogType::kInfo,
                   "Objective = %11.4g\n",
                   cost_scale_factor * ekk_instance.info_.dual_objective_value);
-      ekk_instance.model_status_ = HighsModelStatus::kNotset;
-      return_status = HighsStatus::kError;
+      ekk_instance.model_status_ = BeersModelStatus::kNotset;
+      return_status = BeersStatus::kError;
     }
     //
   } else {
@@ -274,24 +274,24 @@ inline HighsStatus solveLpSimplex(HighsLpSolverObject& solver_object) {
       //
       if (options.cost_scale_factor) {
         double cost_scale_factor = pow(2.0, -options.cost_scale_factor);
-        highsLogDev(
-            options.log_options, HighsLogType::kInfo, "Objective = %11.4g\n",
+        beersLogDev(
+            options.log_options, BeersLogType::kInfo, "Objective = %11.4g\n",
             cost_scale_factor * ekk_instance.info_.dual_objective_value);
-        ekk_instance.model_status_ = HighsModelStatus::kNotset;
-        return_status = HighsStatus::kError;
+        ekk_instance.model_status_ = BeersModelStatus::kNotset;
+        return_status = BeersStatus::kError;
       }
-      if (return_status == HighsStatus::kError) {
+      if (return_status == BeersStatus::kError) {
         incumbent_lp.moveBackLpAndUnapplyScaling(ekk_lp);
         return returnFromSolveLpSimplex(solver_object, return_status);
       }
       // Copy solution data from the EKK instance
       scaled_model_status = ekk_instance.model_status_;
-      highs_info.objective_function_value = ekk_info.primal_objective_value;
-      highs_info.simplex_iteration_count = ekk_instance.iteration_count_;
+      beers_info.objective_function_value = ekk_info.primal_objective_value;
+      beers_info.simplex_iteration_count = ekk_instance.iteration_count_;
       solution = ekk_instance.getSolution();
-      basis = ekk_instance.getHighsBasis(ekk_lp);
+      basis = ekk_instance.getBeersBasis(ekk_lp);
       assert(basis.valid);
-      highs_info.basis_validity = kBasisValidityValid;
+      beers_info.basis_validity = kBasisValidityValid;
       incumbent_lp.moveBackLpAndUnapplyScaling(ekk_lp);
       // Now that the incumbent LP is unscaled, to use the simplex NLA
       // requires scaling to be applied
@@ -299,58 +299,58 @@ inline HighsStatus solveLpSimplex(HighsLpSolverObject& solver_object) {
       unscaleSolution(solution, incumbent_lp.scale_);
       // Determine whether the unscaled LP has been solved
       getUnscaledInfeasibilities(options, incumbent_lp.scale_, ekk_basis,
-                                 ekk_info, highs_info);
+                                 ekk_info, beers_info);
       num_unscaled_primal_infeasibilities =
-          highs_info.num_primal_infeasibilities;
-      num_unscaled_dual_infeasibilities = highs_info.num_dual_infeasibilities;
+          beers_info.num_primal_infeasibilities;
+      num_unscaled_dual_infeasibilities = beers_info.num_dual_infeasibilities;
       // Determine whether the unscaled solution has infeasibilities
       // after the scaled LP has been solved to optimality
       const bool scaled_optimality_but_unscaled_infeasibilities =
-          scaled_model_status == HighsModelStatus::kOptimal &&
+          scaled_model_status == BeersModelStatus::kOptimal &&
           (num_unscaled_primal_infeasibilities ||
            num_unscaled_dual_infeasibilities);
       // Determine whether the unscaled solution has primal
       // infeasibilities after the scaled LP has been solved to the
       // objective target
       const bool scaled_objective_target_but_unscaled_primal_infeasibilities =
-          scaled_model_status == HighsModelStatus::kObjectiveTarget &&
-          highs_info.num_primal_infeasibilities > 0;
+          scaled_model_status == BeersModelStatus::kObjectiveTarget &&
+          beers_info.num_primal_infeasibilities > 0;
       // Determine whether the unscaled solution has dual
       // infeasibilities after the scaled LP has been solved to the
       // objective bound
       const bool scaled_objective_bound_but_unscaled_dual_infeasibilities =
-          scaled_model_status == HighsModelStatus::kObjectiveBound &&
-          highs_info.num_dual_infeasibilities > 0;
+          scaled_model_status == BeersModelStatus::kObjectiveBound &&
+          beers_info.num_dual_infeasibilities > 0;
       if (scaled_optimality_but_unscaled_infeasibilities ||
           scaled_objective_target_but_unscaled_primal_infeasibilities ||
           scaled_objective_bound_but_unscaled_dual_infeasibilities)
-        highsLogDev(options.log_options, HighsLogType::kInfo,
+        beersLogDev(options.log_options, BeersLogType::kInfo,
                     "After unscaling with status %s, have num/max/sum primal "
-                    "(%" HIGHSINT_FORMAT "/%g/%g) and dual (%" HIGHSINT_FORMAT
+                    "(%" BEERSINT_FORMAT "/%g/%g) and dual (%" BEERSINT_FORMAT
                     "/%g/%g) "
                     "unscaled infeasibilities\n",
                     utilModelStatusToString(scaled_model_status).c_str(),
-                    highs_info.num_primal_infeasibilities,
-                    highs_info.max_primal_infeasibility,
-                    highs_info.sum_primal_infeasibilities,
-                    highs_info.num_dual_infeasibilities,
-                    highs_info.max_dual_infeasibility,
-                    highs_info.sum_dual_infeasibilities);
+                    beers_info.num_primal_infeasibilities,
+                    beers_info.max_primal_infeasibility,
+                    beers_info.sum_primal_infeasibilities,
+                    beers_info.num_dual_infeasibilities,
+                    beers_info.max_dual_infeasibility,
+                    beers_info.sum_dual_infeasibilities);
       // Determine whether refinement will take place
       refine_solution =
           options.simplex_unscaled_solution_strategy ==
               kSimplexUnscaledSolutionStrategyRefine &&
           (scaled_optimality_but_unscaled_infeasibilities ||
-           scaled_model_status == HighsModelStatus::kInfeasible ||
-           scaled_model_status == HighsModelStatus::kUnboundedOrInfeasible ||
-           scaled_model_status == HighsModelStatus::kUnbounded ||
+           scaled_model_status == BeersModelStatus::kInfeasible ||
+           scaled_model_status == BeersModelStatus::kUnboundedOrInfeasible ||
+           scaled_model_status == BeersModelStatus::kUnbounded ||
            scaled_objective_bound_but_unscaled_dual_infeasibilities ||
            scaled_objective_target_but_unscaled_primal_infeasibilities ||
-           scaled_model_status == HighsModelStatus::kUnknown);
+           scaled_model_status == BeersModelStatus::kUnknown);
       // Handle the case when refinement will not take place
       if (!refine_solution) {
         model_status = scaled_model_status;
-        return_status = highsStatusFromHighsModelStatus(model_status);
+        return_status = beersStatusFromBeersModelStatus(model_status);
         return returnFromSolveLpSimplex(solver_object, return_status);
       }
     } else {
@@ -379,27 +379,27 @@ inline HighsStatus solveLpSimplex(HighsLpSolverObject& solver_object) {
     solve_unscaled_lp = true;
     // ToDo: ekk_instance.dual_ray_record_.index != kNoRayIndex should
     // now be true if scaled_model_status ==
-    // HighsModelStatus::kInfeasible and dual simplex was the exit
+    // BeersModelStatus::kInfeasible and dual simplex was the exit
     // algorithm since this model status depends on the infeasibility
     // proof being true
-    if (scaled_model_status == HighsModelStatus::kInfeasible &&
+    if (scaled_model_status == BeersModelStatus::kInfeasible &&
         ekk_instance.exit_algorithm_ == SimplexAlgorithm::kDual)
       assert(ekk_instance.dual_ray_record_.index != kNoRayIndex);
-    if (scaled_model_status == HighsModelStatus::kInfeasible &&
+    if (scaled_model_status == BeersModelStatus::kInfeasible &&
         ekk_instance.dual_ray_record_.index != kNoRayIndex) {
       ekk_instance.setNlaPointersForLpAndScale(ekk_lp);
       if (ekk_instance.proofOfPrimalInfeasibility()) solve_unscaled_lp = false;
     }
     if (solve_unscaled_lp) {
       // Save options/strategies that may be changed
-      HighsInt simplex_strategy = options.simplex_strategy;
+      BeersInt simplex_strategy = options.simplex_strategy;
       double dual_simplex_cost_perturbation_multiplier =
           options.dual_simplex_cost_perturbation_multiplier;
-      HighsInt simplex_dual_edge_weight_strategy =
+      BeersInt simplex_dual_edge_weight_strategy =
           ekk_info.dual_edge_weight_strategy;
       // #1865 exposed that this should not be
-      // HighsModelStatus::kObjectiveBound, but
-      // HighsModelStatus::kObjectiveTarget, since if the latter is
+      // BeersModelStatus::kObjectiveBound, but
+      // BeersModelStatus::kObjectiveTarget, since if the latter is
       // the model status for the scaled LP, any primal
       // infeasibilities should be small, but must be cleaned up
       // before (hopefully) a few phase 2 primal simplex iterations
@@ -408,13 +408,13 @@ inline HighsStatus solveLpSimplex(HighsLpSolverObject& solver_object) {
       // In #1865, phase 2 primal simplex was forced with large primal
       // infeasibilities
       if (num_unscaled_primal_infeasibilities == 0 ||
-          scaled_model_status == HighsModelStatus::kObjectiveTarget) {
+          scaled_model_status == BeersModelStatus::kObjectiveTarget) {
         // Only dual infeasibilities, or objective target reached (in
         // primal phase 2) - so primal infeasibilities should be small
         // - so use primal simplex phase 2
         options.simplex_strategy = kSimplexStrategyPrimal;
-        if (scaled_model_status == HighsModelStatus::kObjectiveTarget) {
-          highsLogDev(options.log_options, HighsLogType::kInfo,
+        if (scaled_model_status == BeersModelStatus::kObjectiveTarget) {
+          beersLogDev(options.log_options, BeersLogType::kInfo,
                       "solveLpSimplex: Calling primal simplex after "
                       "scaled_model_status == "
                       "HighsModelStatus::kObjectiveTarget: solve "
@@ -428,8 +428,8 @@ inline HighsStatus solveLpSimplex(HighsLpSolverObject& solver_object) {
         // simplex
         assert(num_unscaled_primal_infeasibilities > 0);
         if (options.simplex_strategy != kSimplexStrategyDual)
-          highsLogDev(
-              options.log_options, HighsLogType::kInfo,
+          beersLogDev(
+              options.log_options, BeersLogType::kInfo,
               "Forcing change from %s to %s\n",
               ekk_instance.simplexStrategyToString(options.simplex_strategy)
                   .c_str(),
@@ -450,22 +450,22 @@ inline HighsStatus solveLpSimplex(HighsLpSolverObject& solver_object) {
       // Force the simplex solver to start in phase 1 if solving the
       // LP directly as unscaled, or using primal simplex to clean up
       // small dual infeasibilities after the scaled LP yielded model
-      // status HighsModelStatus::kObjectiveTarget. Otherwise force
+      // status BeersModelStatus::kObjectiveTarget. Otherwise force
       // the simplex solver to start in phase 2
       //
       const bool force_phase1 =
           (options.simplex_unscaled_solution_strategy ==
            kSimplexUnscaledSolutionStrategyDirect) ||
-          (scaled_model_status == HighsModelStatus::kObjectiveTarget);
+          (scaled_model_status == BeersModelStatus::kObjectiveTarget);
       const bool force_phase2 =
           (options.simplex_unscaled_solution_strategy !=
            kSimplexUnscaledSolutionStrategyDirect) &&
-          (scaled_model_status != HighsModelStatus::kObjectiveTarget);
+          (scaled_model_status != BeersModelStatus::kObjectiveTarget);
       assert(force_phase2 == !force_phase1);
       return_status = ekk_instance.solve(force_phase2);
       solved_unscaled_lp = true;
-      if (scaled_model_status != HighsModelStatus::kObjectiveBound &&
-          ekk_instance.model_status_ == HighsModelStatus::kObjectiveBound) {
+      if (scaled_model_status != BeersModelStatus::kObjectiveBound &&
+          ekk_instance.model_status_ == BeersModelStatus::kObjectiveBound) {
         // it may happen that the unscaled LP detected status kObjectiveBound
         // for the first time in which case we again call solve with primal
         // simplex if not dual feasible
@@ -486,48 +486,48 @@ inline HighsStatus solveLpSimplex(HighsLpSolverObject& solver_object) {
   if (solved_unscaled_lp) {
     // Copy solution data from the EKK istance
     scaled_model_status = ekk_instance.model_status_;
-    highs_info.objective_function_value = ekk_info.primal_objective_value;
-    highs_info.simplex_iteration_count = ekk_instance.iteration_count_;
+    beers_info.objective_function_value = ekk_info.primal_objective_value;
+    beers_info.simplex_iteration_count = ekk_instance.iteration_count_;
     solution = ekk_instance.getSolution();
-    basis = ekk_instance.getHighsBasis(ekk_lp);
+    basis = ekk_instance.getBeersBasis(ekk_lp);
     assert(basis.valid);
-    highs_info.basis_validity = kBasisValidityValid;
+    beers_info.basis_validity = kBasisValidityValid;
   }
   // Move the incumbent LP back from Ekk
   incumbent_lp = std::move(ekk_lp);
   incumbent_lp.is_moved_ = false;
   ekk_instance.setNlaPointersForLpAndScale(incumbent_lp);
-  if (return_status == HighsStatus::kError) {
+  if (return_status == BeersStatus::kError) {
     // Error return, so make sure that the unscaled and scaled model
     // status values are the same, and that they correspond to an
     // error return
     model_status = scaled_model_status;
-    return_status = highsStatusFromHighsModelStatus(model_status);
-    assert(return_status == HighsStatus::kError);
-    return returnFromSolveLpSimplex(solver_object, HighsStatus::kError);
+    return_status = beersStatusFromBeersModelStatus(model_status);
+    assert(return_status == BeersStatus::kError);
+    return returnFromSolveLpSimplex(solver_object, BeersStatus::kError);
   }
   if (solved_unscaled_lp) {
     // The unscaled LP has been solved - either directly, or because
-    // there was no scaling. Copy values into HighsInfo from solving
+    // there was no scaling. Copy values into BeersInfo from solving
     // the scaled LP.
     assert(solve_unscaled_lp);
-    highs_info.num_primal_infeasibilities = ekk_info.num_primal_infeasibilities;
-    highs_info.max_primal_infeasibility = ekk_info.max_primal_infeasibility;
-    highs_info.sum_primal_infeasibilities = ekk_info.sum_primal_infeasibilities;
-    highs_info.num_dual_infeasibilities = ekk_info.num_dual_infeasibilities;
-    highs_info.max_dual_infeasibility = ekk_info.max_dual_infeasibility;
-    highs_info.sum_dual_infeasibilities = ekk_info.sum_dual_infeasibilities;
+    beers_info.num_primal_infeasibilities = ekk_info.num_primal_infeasibilities;
+    beers_info.max_primal_infeasibility = ekk_info.max_primal_infeasibility;
+    beers_info.sum_primal_infeasibilities = ekk_info.sum_primal_infeasibilities;
+    beers_info.num_dual_infeasibilities = ekk_info.num_dual_infeasibilities;
+    beers_info.max_dual_infeasibility = ekk_info.max_dual_infeasibility;
+    beers_info.sum_dual_infeasibilities = ekk_info.sum_dual_infeasibilities;
   } else {
     // The unscaled LP has not been solved because the scaled LP was
     // infeasible and the proof of infeasibility held for the unscaled
-    // LP. Hence the values in HighsInfo that are set (above) by the
+    // LP. Hence the values in BeersInfo that are set (above) by the
     // call to getUnscaledInfeasibilities are correct
     assert(!solve_unscaled_lp);
-    assert(scaled_model_status == HighsModelStatus::kInfeasible);
+    assert(scaled_model_status == BeersModelStatus::kInfeasible);
   }
-  setSolutionStatus(highs_info);
+  setSolutionStatus(beers_info);
   model_status = scaled_model_status;
-  return_status = highsStatusFromHighsModelStatus(model_status);
+  return_status = beersStatusFromBeersModelStatus(model_status);
   return returnFromSolveLpSimplex(solver_object, return_status);
 }
 #endif

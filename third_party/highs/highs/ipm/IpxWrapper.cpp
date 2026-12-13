@@ -13,26 +13,26 @@
 
 #include <cassert>
 
-#include "lp_data/HighsOptions.h"
-#include "lp_data/HighsSolution.h"
+#include "lp_data/BeersOptions.h"
+#include "lp_data/BeersSolution.h"
 
 using std::min;
 
-HighsStatus solveLpIpx(HighsLpSolverObject& solver_object) {
+BeersStatus solveLpIpx(BeersLpSolverObject& solver_object) {
   return solveLpIpx(solver_object.options_, solver_object.timer_,
                     solver_object.lp_, solver_object.basis_,
                     solver_object.solution_, solver_object.model_status_,
-                    solver_object.highs_info_, solver_object.callback_);
+                    solver_object.beers_info_, solver_object.callback_);
 }
 
-HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
-                       const HighsLp& lp, HighsBasis& highs_basis,
-                       HighsSolution& highs_solution,
-                       HighsModelStatus& model_status, HighsInfo& highs_info,
-                       HighsCallback& callback) {
+BeersStatus solveLpIpx(const BeersOptions& options, BeersTimer& timer,
+                       const BeersLp& lp, BeersBasis& beers_basis,
+                       BeersSolution& beers_solution,
+                       BeersModelStatus& model_status, BeersInfo& beers_info,
+                       BeersCallback& callback) {
   // Use IPX to try to solve the LP
   //
-  // Can return HighsModelStatus (HighsStatus) values:
+  // Can return BeersModelStatus (BeersStatus) values:
   //
   // 1. kSolveError (kError) if various unlikely solution errors occur
   //
@@ -56,11 +56,11 @@ HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
   //
   //
   // Indicate that there is no valid primal solution, dual solution or basis
-  highs_basis.valid = false;
-  highs_solution.value_valid = false;
-  highs_solution.dual_valid = false;
+  beers_basis.valid = false;
+  beers_solution.value_valid = false;
+  beers_solution.dual_valid = false;
   // Indicate that no imprecise solution has (yet) been found
-  resetModelStatusAndHighsInfo(model_status, highs_info);
+  resetModelStatusAndBeersInfo(model_status, beers_info);
   // Create the LpSolver instance
   ipx::LpSolver lps;
   // Use the current HiGHS time as an offset for the lps.control_
@@ -79,16 +79,16 @@ HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
   if (!options.output_flag | !options.log_to_console) parameters.display = 0;
   // Modify parameters.debug according to log_dev_level
   parameters.debug = 0;
-  if (options.log_dev_level == kHighsLogDevLevelDetailed) {
-    // Default options.log_dev_level setting is kHighsLogDevLevelNone, yielding
+  if (options.log_dev_level == kBeersLogDevLevelDetailed) {
+    // Default options.log_dev_level setting is kBeersLogDevLevelNone, yielding
     // default setting debug = 0
     parameters.debug = 0;
-  } else if (options.log_dev_level == kHighsLogDevLevelInfo) {
+  } else if (options.log_dev_level == kBeersLogDevLevelInfo) {
     parameters.debug = 2;
-  } else if (options.log_dev_level == kHighsLogDevLevelVerbose) {
+  } else if (options.log_dev_level == kBeersLogDevLevelVerbose) {
     parameters.debug = 4;
   }
-  parameters.highs_logging = true;
+  parameters.beers_logging = true;
   parameters.timeless_log = options.timeless_log;
   // Use this to change print_interval from default value (5s) to
   // other value for debugging
@@ -128,24 +128,24 @@ HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
   }
 
   parameters.analyse_basis_data =
-      kHighsAnalysisLevelNlaData & options.highs_analysis_level;
+      kBeersAnalysisLevelNlaData & options.beers_analysis_level;
   // Now that the lps.control_ elapsed time includes the HiGHS time,
   // can use the HiGHS time limit
   parameters.time_limit = options.time_limit;
   parameters.ipm_maxiter =
-      options.ipm_iteration_limit - highs_info.ipm_iteration_count;
+      options.ipm_iteration_limit - beers_info.ipm_iteration_count;
   // Determine if crossover is to be run or not
   //
   // When doing analytic centring calculations, crossover must not be
   // run
   if (options.run_centring) {
     parameters.run_crossover = 0;
-  } else if (options.run_crossover == kHighsOnString) {
+  } else if (options.run_crossover == kBeersOnString) {
     parameters.run_crossover = 1;
-  } else if (options.run_crossover == kHighsOffString) {
+  } else if (options.run_crossover == kBeersOffString) {
     parameters.run_crossover = 0;
   } else {
-    assert(options.run_crossover == kHighsChooseString);
+    assert(options.run_crossover == kBeersChooseString);
     parameters.run_crossover = -1;
   }
   if (!parameters.run_crossover) {
@@ -172,9 +172,9 @@ HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
   std::vector<char> constraint_type;
   fillInIpxData(lp, num_col, num_row, offset, objective, col_lb, col_ub, Ap, Ai,
                 Av, rhs, constraint_type);
-  highsLogUser(options.log_options, HighsLogType::kInfo,
-               "IPX model has %" HIGHSINT_FORMAT " rows, %" HIGHSINT_FORMAT
-               " columns and %" HIGHSINT_FORMAT " nonzeros\n",
+  beersLogUser(options.log_options, BeersLogType::kInfo,
+               "IPX model has %" BEERSINT_FORMAT " rows, %" BEERSINT_FORMAT
+               " columns and %" BEERSINT_FORMAT " nonzeros\n",
                num_row, num_col, Ap[num_col]);
 
   ipx::Int load_status = lps.LoadModel(
@@ -182,50 +182,50 @@ HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
       Ap.data(), Ai.data(), Av.data(), rhs.data(), constraint_type.data());
 
   if (load_status) {
-    model_status = HighsModelStatus::kSolveError;
-    return HighsStatus::kError;
+    model_status = BeersModelStatus::kSolveError;
+    return BeersStatus::kError;
   }
 
   // Use IPX to solve the LP!
   ipx::Int solve_status = lps.Solve();
 
   const bool report_solve_data =
-      kHighsAnalysisLevelSolverSummaryData & options.highs_analysis_level;
+      kBeersAnalysisLevelSolverSummaryData & options.beers_analysis_level;
   // Get solver and solution information.
   // Struct ipx_info defined in ipx/ipx_info.h
   const ipx::Info ipx_info = lps.GetInfo();
   if (report_solve_data) reportSolveData(options.log_options, ipx_info);
-  highs_info.ipm_iteration_count += (HighsInt)ipx_info.iter;
-  highs_info.crossover_iteration_count += (HighsInt)ipx_info.updates_crossover;
+  beers_info.ipm_iteration_count += (BeersInt)ipx_info.iter;
+  beers_info.crossover_iteration_count += (BeersInt)ipx_info.updates_crossover;
   // Record the outcome of any centring, since the model status only
   // indicates whether the LP is solved. Centring is not tried if the
   // IPM stops before reaching optimality
-  highs_info.centring_status =
+  beers_info.centring_status =
       !ipx_info.centring_tried    ? kCentringStatusNone
       : ipx_info.centring_success ? kCentringStatusSuccess
                                   : kCentringStatusFailed;
 
   // If not solved...
   if (solve_status != IPX_STATUS_solved) {
-    const HighsStatus solve_return_status =
+    const BeersStatus solve_return_status =
         reportIpxSolveStatus(options, solve_status, ipx_info.errflag);
     // Return error if IPX solve error has occurred
-    if (solve_return_status == HighsStatus::kError) {
-      model_status = HighsModelStatus::kSolveError;
-      return HighsStatus::kError;
+    if (solve_return_status == BeersStatus::kError) {
+      model_status = BeersModelStatus::kSolveError;
+      return BeersStatus::kError;
     }
   }
   bool ipm_status = true;
-  const HighsStatus ipm_return_status =
+  const BeersStatus ipm_return_status =
       reportIpxIpmCrossoverStatus(options, ipx_info.status_ipm, ipm_status);
   ipm_status = false;
-  const HighsStatus crossover_return_status = reportIpxIpmCrossoverStatus(
+  const BeersStatus crossover_return_status = reportIpxIpmCrossoverStatus(
       options, ipx_info.status_crossover, ipm_status);
   // Return error if IPX IPM or crossover error has occurred
-  if (ipm_return_status == HighsStatus::kError ||
-      crossover_return_status == HighsStatus::kError) {
-    model_status = HighsModelStatus::kSolveError;
-    return HighsStatus::kError;
+  if (ipm_return_status == BeersStatus::kError ||
+      crossover_return_status == BeersStatus::kError) {
+    model_status = BeersModelStatus::kSolveError;
+    return BeersStatus::kError;
   }
   // Should only reach here if Solve() returned IPX_STATUS_solved or
   // IPX_STATUS_stopped
@@ -235,7 +235,7 @@ HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
           options, "Ipx",
           "solve_status should be solved or stopped here but value is",
           (int)solve_status))
-    return HighsStatus::kError;
+    return BeersStatus::kError;
 
   // Only error returns so far
   //
@@ -244,10 +244,10 @@ HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
     // IPX stopped, so there's certainly no basic solution. Get the
     // non-vertex solution, though. This needs the model status to
     // know whether to worry about dual infeasibilities.
-    const HighsModelStatus local_model_status = HighsModelStatus::kUnknown;
-    getHighsNonVertexSolution(options, lp, num_col, num_row, rhs,
+    const BeersModelStatus local_model_status = BeersModelStatus::kUnknown;
+    getBeersNonVertexSolution(options, lp, num_col, num_row, rhs,
                               constraint_type, lps, local_model_status,
-                              highs_solution);
+                              beers_solution);
     //
     // Look at the reason why IPX stopped
     //
@@ -258,11 +258,11 @@ HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
     // For crossover
     //==============
     if (illegalIpxStoppedCrossoverStatus(ipx_info, options))
-      return HighsStatus::kError;
+      return BeersStatus::kError;
     // Can stop and reach time limit
     if (ipx_info.status_crossover == IPX_STATUS_time_limit) {
-      model_status = HighsModelStatus::kTimeLimit;
-      return HighsStatus::kWarning;
+      model_status = BeersModelStatus::kTimeLimit;
+      return BeersStatus::kWarning;
     }
     //========
     // For IPM
@@ -272,35 +272,35 @@ HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
     // primal_infeas or dual_infeas, due to crossover stopping with
     // time limit, and this is why crossover returns are tested first
     if (illegalIpxStoppedIpmStatus(ipx_info, options))
-      return HighsStatus::kError;
+      return BeersStatus::kError;
     // Can stop with user interrupt
     // Can stop with time limit
     // Can stop with iter limit
     // Can stop with no progress
     if (ipx_info.status_ipm == IPX_STATUS_user_interrupt) {
-      model_status = HighsModelStatus::kInterrupt;
-      return HighsStatus::kWarning;
+      model_status = BeersModelStatus::kInterrupt;
+      return BeersStatus::kWarning;
     } else if (ipx_info.status_ipm == IPX_STATUS_time_limit) {
-      model_status = HighsModelStatus::kTimeLimit;
-      return HighsStatus::kWarning;
+      model_status = BeersModelStatus::kTimeLimit;
+      return BeersStatus::kWarning;
     } else if (ipx_info.status_ipm == IPX_STATUS_iter_limit) {
-      model_status = HighsModelStatus::kIterationLimit;
-      return HighsStatus::kWarning;
+      model_status = BeersModelStatus::kIterationLimit;
+      return BeersStatus::kWarning;
     } else {
       assert(ipx_info.status_ipm == IPX_STATUS_no_progress);
       reportIpmNoProgress(options, ipx_info);
-      model_status = HighsModelStatus::kUnknown;
-      return HighsStatus::kWarning;
+      model_status = BeersModelStatus::kUnknown;
+      return BeersStatus::kWarning;
     }
   }
   // Should only reach here if Solve() returned IPX_STATUS_solved
   if (ipxStatusError(solve_status != IPX_STATUS_solved, options, "Ipx",
                      "solve_status should be solved here but value is",
                      (int)solve_status))
-    return HighsStatus::kError;
+    return BeersStatus::kError;
   // Return error if solved status settings occur that JAJH doesn't
   // think should happen
-  if (illegalIpxSolvedStatus(ipx_info, options)) return HighsStatus::kError;
+  if (illegalIpxSolvedStatus(ipx_info, options)) return BeersStatus::kError;
   //==============
   // For crossover
   //==============
@@ -319,14 +319,14 @@ HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
     // IPM identified primal or dual infeasibility: crossover will not
     // have run, so get the non-vertex solution and return
     if (ipx_info.status_ipm == IPX_STATUS_primal_infeas) {
-      model_status = HighsModelStatus::kInfeasible;
+      model_status = BeersModelStatus::kInfeasible;
     } else if (ipx_info.status_ipm == IPX_STATUS_dual_infeas) {
-      model_status = HighsModelStatus::kUnboundedOrInfeasible;
+      model_status = BeersModelStatus::kUnboundedOrInfeasible;
     }
-    getHighsNonVertexSolution(options, lp, num_col, num_row, rhs,
+    getBeersNonVertexSolution(options, lp, num_col, num_row, rhs,
                               constraint_type, lps, model_status,
-                              highs_solution);
-    return HighsStatus::kOk;
+                              beers_solution);
+    return BeersStatus::kOk;
   }
 
   // Should only reach here if IPM is optimal or imprecise
@@ -336,7 +336,7 @@ HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
                      "ipm status should be not run, optimal or imprecise "
                      "but value is",
                      (int)ipx_info.status_ipm))
-    return HighsStatus::kError;
+    return BeersStatus::kError;
 
   // Should only reach here if crossover is not run, optimal or imprecise
   if (ipxStatusError(ipx_info.status_crossover != IPX_STATUS_not_run &&
@@ -346,7 +346,7 @@ HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
                      "crossover status should be not run, optimal or imprecise "
                      "but value is",
                      (int)ipx_info.status_crossover))
-    return HighsStatus::kError;
+    return BeersStatus::kError;
 
   // Basic solution depends on crossover being run
   const bool have_basic_solution =
@@ -370,48 +370,48 @@ HighsStatus solveLpIpx(const HighsOptions& options, HighsTimer& timer,
         ipx_solution.ipx_row_dual.data(), ipx_solution.ipx_col_dual.data(),
         ipx_solution.ipx_row_status.data(), ipx_solution.ipx_col_status.data());
     if (errflag != 0) {
-      highsLogUser(options.log_options, HighsLogType::kError,
+      beersLogUser(options.log_options, BeersLogType::kError,
                    "IPX crossover getting basic solution: flag = %d\n",
                    (int)errflag);
-      return HighsStatus::kError;
+      return BeersStatus::kError;
     }
     // Convert the IPX basic solution to a HiGHS basic solution
-    HighsStatus status = ipxBasicSolutionToHighsBasicSolution(
+    BeersStatus status = ipxBasicSolutionToBeersBasicSolution(
         options.log_options, lp, rhs, constraint_type, ipx_solution,
-        highs_basis, highs_solution);
-    if (status != HighsStatus::kOk) {
-      highsLogUser(
-          options.log_options, HighsLogType::kError,
+        beers_basis, beers_solution);
+    if (status != BeersStatus::kOk) {
+      beersLogUser(
+          options.log_options, BeersLogType::kError,
           "Failed to convert IPX basic solution to Highs basic solution\n");
-      return HighsStatus::kError;
+      return BeersStatus::kError;
     }
 
   } else {
     // No basic solution, so get a non-vertex HiGHS solution. This
     // needs the model status to know whether to worry about dual
     // infeasibilities.
-    const HighsModelStatus local_model_status =
-        imprecise_solution ? HighsModelStatus::kUnknown
-                           : HighsModelStatus::kOptimal;
-    getHighsNonVertexSolution(options, lp, num_col, num_row, rhs,
+    const BeersModelStatus local_model_status =
+        imprecise_solution ? BeersModelStatus::kUnknown
+                           : BeersModelStatus::kOptimal;
+    getBeersNonVertexSolution(options, lp, num_col, num_row, rhs,
                               constraint_type, lps, local_model_status,
-                              highs_solution);
-    assert(!highs_basis.valid);
+                              beers_solution);
+    assert(!beers_basis.valid);
   }
-  highs_info.basis_validity =
-      highs_basis.valid ? kBasisValidityValid : kBasisValidityInvalid;
-  HighsStatus return_status;
+  beers_info.basis_validity =
+      beers_basis.valid ? kBasisValidityValid : kBasisValidityInvalid;
+  BeersStatus return_status;
   if (imprecise_solution) {
-    model_status = HighsModelStatus::kUnknown;
-    return_status = HighsStatus::kWarning;
+    model_status = BeersModelStatus::kUnknown;
+    return_status = BeersStatus::kWarning;
   } else {
-    model_status = HighsModelStatus::kOptimal;
-    return_status = HighsStatus::kOk;
+    model_status = BeersModelStatus::kOptimal;
+    return_status = BeersStatus::kOk;
   }
   return return_status;
 }
 
-void fillInIpxData(const HighsLp& lp, ipx::Int& num_col, ipx::Int& num_row,
+void fillInIpxData(const BeersLp& lp, ipx::Int& num_col, ipx::Int& num_row,
                    double& offset, std::vector<double>& obj,
                    std::vector<double>& col_lb, std::vector<double>& col_ub,
                    std::vector<ipx::Int>& Ap, std::vector<ipx::Int>& Ai,
@@ -427,30 +427,30 @@ void fillInIpxData(const HighsLp& lp, ipx::Int& num_col, ipx::Int& num_row,
 
   // For each row with bounds on both sides introduce explicit slack and
   // transfer bounds.
-  assert((HighsInt)lp.row_lower_.size() == num_row);
-  assert((HighsInt)lp.row_upper_.size() == num_row);
+  assert((BeersInt)lp.row_lower_.size() == num_row);
+  assert((BeersInt)lp.row_upper_.size() == num_row);
 
-  std::vector<HighsInt> general_bounded_rows;
-  std::vector<HighsInt> free_rows;
+  std::vector<BeersInt> general_bounded_rows;
+  std::vector<BeersInt> free_rows;
 
-  for (HighsInt row = 0; row < num_row; row++)
+  for (BeersInt row = 0; row < num_row; row++)
     if (lp.row_lower_[row] < lp.row_upper_[row] &&
-        lp.row_lower_[row] > -kHighsInf && lp.row_upper_[row] < kHighsInf)
+        lp.row_lower_[row] > -kBeersInf && lp.row_upper_[row] < kBeersInf)
       general_bounded_rows.push_back(row);
-    else if (lp.row_lower_[row] <= -kHighsInf &&
-             lp.row_upper_[row] >= kHighsInf)
+    else if (lp.row_lower_[row] <= -kBeersInf &&
+             lp.row_upper_[row] >= kBeersInf)
       free_rows.push_back(row);
 
-  const HighsInt num_slack = general_bounded_rows.size();
+  const BeersInt num_slack = general_bounded_rows.size();
 
   fillInRhsAndConstraints(lp, rhs, constraint_type);
 
-  std::vector<HighsInt> reduced_rowmap(lp.num_row_, -1);
+  std::vector<BeersInt> reduced_rowmap(lp.num_row_, -1);
   if (free_rows.size() > 0) {
-    HighsInt counter = 0;
-    HighsInt findex = 0;
-    const HighsInt free_rows_size = static_cast<HighsInt>(free_rows.size());
-    for (HighsInt row = 0; row < lp.num_row_; row++) {
+    BeersInt counter = 0;
+    BeersInt findex = 0;
+    const BeersInt free_rows_size = static_cast<BeersInt>(free_rows.size());
+    for (BeersInt row = 0; row < lp.num_row_; row++) {
       if (findex < free_rows_size && free_rows[findex] == row) {
         findex++;
         continue;
@@ -460,43 +460,43 @@ void fillInIpxData(const HighsLp& lp, ipx::Int& num_col, ipx::Int& num_row,
       }
     }
   } else {
-    for (HighsInt k = 0; k < lp.num_row_; k++) reduced_rowmap[k] = k;
+    for (BeersInt k = 0; k < lp.num_row_; k++) reduced_rowmap[k] = k;
   }
   num_row -= free_rows.size();
   num_col += num_slack;
 
-  std::vector<HighsInt> sizes(num_col, 0);
+  std::vector<BeersInt> sizes(num_col, 0);
 
-  for (HighsInt col = 0; col < lp.num_col_; col++)
-    for (HighsInt k = lp.a_matrix_.start_[col];
+  for (BeersInt col = 0; col < lp.num_col_; col++)
+    for (BeersInt k = lp.a_matrix_.start_[col];
          k < lp.a_matrix_.start_[col + 1]; k++) {
-      HighsInt row = lp.a_matrix_.index_[k];
-      if (lp.row_lower_[row] > -kHighsInf || lp.row_upper_[row] < kHighsInf)
+      BeersInt row = lp.a_matrix_.index_[k];
+      if (lp.row_lower_[row] > -kBeersInf || lp.row_upper_[row] < kBeersInf)
         sizes[col]++;
     }
   // Copy Astart and Aindex to ipx::Int array.
-  HighsInt nnz = lp.a_matrix_.index_.size();
+  BeersInt nnz = lp.a_matrix_.index_.size();
   Ap.resize(num_col + 1);
   Ai.reserve(nnz + num_slack);
   Ax.reserve(nnz + num_slack);
 
   // Set starting points of original and newly introduced columns.
   Ap[0] = 0;
-  for (HighsInt col = 0; col < lp.num_col_; col++) {
+  for (BeersInt col = 0; col < lp.num_col_; col++) {
     Ap[col + 1] = Ap[col] + sizes[col];
   }
-  for (HighsInt col = lp.num_col_; col < (HighsInt)num_col; col++) {
+  for (BeersInt col = lp.num_col_; col < (BeersInt)num_col; col++) {
     Ap[col + 1] = Ap[col] + 1;
   }
-  for (HighsInt k = 0; k < nnz; k++) {
-    HighsInt row = lp.a_matrix_.index_[k];
-    if (lp.row_lower_[row] > -kHighsInf || lp.row_upper_[row] < kHighsInf) {
+  for (BeersInt k = 0; k < nnz; k++) {
+    BeersInt row = lp.a_matrix_.index_[k];
+    if (lp.row_lower_[row] > -kBeersInf || lp.row_upper_[row] < kBeersInf) {
       Ai.push_back(reduced_rowmap[lp.a_matrix_.index_[k]]);
       Ax.push_back(lp.a_matrix_.value_[k]);
     }
   }
 
-  for (HighsInt k = 0; k < num_slack; k++) {
+  for (BeersInt k = 0; k < num_slack; k++) {
     Ai.push_back((ipx::Int)reduced_rowmap[general_bounded_rows[k]]);
     Ax.push_back(-1);
   }
@@ -504,53 +504,53 @@ void fillInIpxData(const HighsLp& lp, ipx::Int& num_col, ipx::Int& num_row,
   // Column bound vectors.
   col_lb.resize(num_col);
   col_ub.resize(num_col);
-  for (HighsInt col = 0; col < lp.num_col_; col++) {
-    if (lp.col_lower_[col] <= -kHighsInf)
+  for (BeersInt col = 0; col < lp.num_col_; col++) {
+    if (lp.col_lower_[col] <= -kBeersInf)
       col_lb[col] = -INFINITY;
     else
       col_lb[col] = lp.col_lower_[col];
 
-    if (lp.col_upper_[col] >= kHighsInf)
+    if (lp.col_upper_[col] >= kBeersInf)
       col_ub[col] = INFINITY;
     else
       col_ub[col] = lp.col_upper_[col];
   }
-  for (HighsInt slack = 0; slack < num_slack; slack++) {
+  for (BeersInt slack = 0; slack < num_slack; slack++) {
     const int row = general_bounded_rows[slack];
     col_lb[lp.num_col_ + slack] = lp.row_lower_[row];
     col_ub[lp.num_col_ + slack] = lp.row_upper_[row];
   }
 
-  offset = HighsInt(lp.sense_) * lp.offset_;
+  offset = BeersInt(lp.sense_) * lp.offset_;
   obj.resize(num_col);
-  for (HighsInt col = 0; col < lp.num_col_; col++) {
-    obj[col] = (HighsInt)lp.sense_ * lp.col_cost_[col];
+  for (BeersInt col = 0; col < lp.num_col_; col++) {
+    obj[col] = (BeersInt)lp.sense_ * lp.col_cost_[col];
   }
 }
 
-void fillInRhsAndConstraints(const HighsLp& lp, std::vector<double>& rhs,
+void fillInRhsAndConstraints(const BeersLp& lp, std::vector<double>& rhs,
                              std::vector<char>& constraint_type) {
   // For each row except free rows add entry to char array and set up rhs
   // vector
 
-  const HighsInt num_row = lp.num_row_;
+  const BeersInt num_row = lp.num_row_;
 
   rhs.reserve(num_row);
   constraint_type.reserve(num_row);
 
   for (int row = 0; row < num_row; row++) {
-    if (lp.row_lower_[row] > -kHighsInf && lp.row_upper_[row] >= kHighsInf) {
+    if (lp.row_lower_[row] > -kBeersInf && lp.row_upper_[row] >= kBeersInf) {
       rhs.push_back(lp.row_lower_[row]);
       constraint_type.push_back('>');
-    } else if (lp.row_lower_[row] <= -kHighsInf &&
-               lp.row_upper_[row] < kHighsInf) {
+    } else if (lp.row_lower_[row] <= -kBeersInf &&
+               lp.row_upper_[row] < kBeersInf) {
       rhs.push_back(lp.row_upper_[row]);
       constraint_type.push_back('<');
     } else if (lp.row_lower_[row] == lp.row_upper_[row]) {
       rhs.push_back(lp.row_upper_[row]);
       constraint_type.push_back('=');
-    } else if (lp.row_lower_[row] > -kHighsInf &&
-               lp.row_upper_[row] < kHighsInf) {
+    } else if (lp.row_lower_[row] > -kBeersInf &&
+               lp.row_upper_[row] < kBeersInf) {
       // general bounded
       rhs.push_back(0);
       constraint_type.push_back('=');
@@ -558,51 +558,51 @@ void fillInRhsAndConstraints(const HighsLp& lp, std::vector<double>& rhs,
   }
 }
 
-HighsStatus reportIpxSolveStatus(const HighsOptions& options,
+BeersStatus reportIpxSolveStatus(const BeersOptions& options,
                                  const ipx::Int solve_status,
                                  const ipx::Int error_flag) {
   if (solve_status == IPX_STATUS_solved) {
-    highsLogUser(options.log_options, HighsLogType::kInfo, "Ipx: Solved\n");
-    return HighsStatus::kOk;
+    beersLogUser(options.log_options, BeersLogType::kInfo, "Ipx: Solved\n");
+    return BeersStatus::kOk;
   } else if (solve_status == IPX_STATUS_stopped) {
-    highsLogUser(options.log_options, HighsLogType::kWarning, "Ipx: Stopped\n");
-    return HighsStatus::kWarning;
-    // Remaining cases are errors so drop through to return HighsStatus::kError;
+    beersLogUser(options.log_options, BeersLogType::kWarning, "Ipx: Stopped\n");
+    return BeersStatus::kWarning;
+    // Remaining cases are errors so drop through to return BeersStatus::kError;
   } else if (solve_status == IPX_STATUS_no_model) {
     if (error_flag == IPX_ERROR_argument_null) {
-      highsLogUser(options.log_options, HighsLogType::kError,
+      beersLogUser(options.log_options, BeersLogType::kError,
                    "Ipx: Invalid input - argument_null\n");
     } else if (error_flag == IPX_ERROR_invalid_dimension) {
-      highsLogUser(options.log_options, HighsLogType::kError,
+      beersLogUser(options.log_options, BeersLogType::kError,
                    "Ipx: Invalid input - invalid dimension\n");
     } else if (error_flag == IPX_ERROR_invalid_matrix) {
-      highsLogUser(options.log_options, HighsLogType::kError,
+      beersLogUser(options.log_options, BeersLogType::kError,
                    "Ipx: Invalid input - invalid matrix\n");
     } else if (error_flag == IPX_ERROR_invalid_vector) {
-      highsLogUser(options.log_options, HighsLogType::kError,
+      beersLogUser(options.log_options, BeersLogType::kError,
                    "Ipx: Invalid input - invalid vector\n");
     } else if (error_flag == IPX_ERROR_invalid_basis) {
-      highsLogUser(options.log_options, HighsLogType::kError,
+      beersLogUser(options.log_options, BeersLogType::kError,
                    "Ipx: Invalid input - invalid basis\n");
     } else {
-      highsLogUser(options.log_options, HighsLogType::kError,
+      beersLogUser(options.log_options, BeersLogType::kError,
                    "Ipx: Invalid input - unrecognised error\n");
     }
   } else if (solve_status == IPX_STATUS_out_of_memory) {
-    highsLogUser(options.log_options, HighsLogType::kError,
+    beersLogUser(options.log_options, BeersLogType::kError,
                  "Ipx: Out of memory\n");
   } else if (solve_status == IPX_STATUS_internal_error) {
-    highsLogUser(options.log_options, HighsLogType::kError,
-                 "Ipx: Internal error %" HIGHSINT_FORMAT "\n", (int)error_flag);
+    beersLogUser(options.log_options, BeersLogType::kError,
+                 "Ipx: Internal error %" BEERSINT_FORMAT "\n", (int)error_flag);
   } else {
-    highsLogUser(options.log_options, HighsLogType::kError,
-                 "Ipx: unrecognised solve status = %" HIGHSINT_FORMAT "\n",
+    beersLogUser(options.log_options, BeersLogType::kError,
+                 "Ipx: unrecognised solve status = %" BEERSINT_FORMAT "\n",
                  (int)solve_status);
   }
-  return HighsStatus::kError;
+  return BeersStatus::kError;
 }
 
-HighsStatus reportIpxIpmCrossoverStatus(const HighsOptions& options,
+BeersStatus reportIpxIpmCrossoverStatus(const BeersOptions& options,
                                         const ipx::Int status,
                                         const bool ipm_status) {
   std::string method_name;
@@ -611,73 +611,73 @@ HighsStatus reportIpxIpmCrossoverStatus(const HighsOptions& options,
   else
     method_name = "Crossover";
   if (status == IPX_STATUS_not_run) {
-    if (ipm_status || options.run_crossover == kHighsOnString) {
+    if (ipm_status || options.run_crossover == kBeersOnString) {
       // Warn if method not run is IPM or method not run is crossover
       // and run_crossover option is "on"
-      highsLogUser(options.log_options, HighsLogType::kWarning,
+      beersLogUser(options.log_options, BeersLogType::kWarning,
                    "Ipx: %s not run\n", method_name.c_str());
-      return HighsStatus::kWarning;
+      return BeersStatus::kWarning;
     }
     // OK if method not run is crossover and run_crossover option is
     // not "on"
-    return HighsStatus::kOk;
+    return BeersStatus::kOk;
   } else if (status == IPX_STATUS_optimal) {
-    highsLogUser(options.log_options, HighsLogType::kInfo, "Ipx: %s optimal\n",
+    beersLogUser(options.log_options, BeersLogType::kInfo, "Ipx: %s optimal\n",
                  method_name.c_str());
-    return HighsStatus::kOk;
+    return BeersStatus::kOk;
   } else if (status == IPX_STATUS_imprecise) {
-    highsLogUser(options.log_options, HighsLogType::kWarning,
+    beersLogUser(options.log_options, BeersLogType::kWarning,
                  "Ipx: %s imprecise\n", method_name.c_str());
-    return HighsStatus::kWarning;
+    return BeersStatus::kWarning;
   } else if (status == IPX_STATUS_primal_infeas) {
-    highsLogUser(options.log_options, HighsLogType::kWarning,
+    beersLogUser(options.log_options, BeersLogType::kWarning,
                  "Ipx: %s primal infeasible\n", method_name.c_str());
-    return HighsStatus::kWarning;
+    return BeersStatus::kWarning;
   } else if (status == IPX_STATUS_dual_infeas) {
-    highsLogUser(options.log_options, HighsLogType::kWarning,
+    beersLogUser(options.log_options, BeersLogType::kWarning,
                  "Ipx: %s dual infeasible\n", method_name.c_str());
-    return HighsStatus::kWarning;
+    return BeersStatus::kWarning;
   } else if (status == IPX_STATUS_user_interrupt) {
-    highsLogUser(options.log_options, HighsLogType::kWarning,
+    beersLogUser(options.log_options, BeersLogType::kWarning,
                  "Ipx: %s user interrupt\n", method_name.c_str());
-    return HighsStatus::kOk;
+    return BeersStatus::kOk;
   } else if (status == IPX_STATUS_time_limit) {
-    highsLogUser(options.log_options, HighsLogType::kWarning,
+    beersLogUser(options.log_options, BeersLogType::kWarning,
                  "Ipx: %s reached time limit\n", method_name.c_str());
-    return HighsStatus::kWarning;
+    return BeersStatus::kWarning;
   } else if (status == IPX_STATUS_iter_limit) {
-    highsLogUser(options.log_options, HighsLogType::kWarning,
+    beersLogUser(options.log_options, BeersLogType::kWarning,
                  "Ipx: %s reached iteration limit\n", method_name.c_str());
-    return HighsStatus::kWarning;
+    return BeersStatus::kWarning;
   } else if (status == IPX_STATUS_no_progress) {
-    highsLogUser(options.log_options, HighsLogType::kWarning,
+    beersLogUser(options.log_options, BeersLogType::kWarning,
                  "Ipx: %s no progress\n", method_name.c_str());
-    return HighsStatus::kWarning;
+    return BeersStatus::kWarning;
   } else if (status == IPX_STATUS_failed) {
-    highsLogUser(options.log_options, HighsLogType::kError, "Ipx: %s failed\n",
+    beersLogUser(options.log_options, BeersLogType::kError, "Ipx: %s failed\n",
                  method_name.c_str());
-    return HighsStatus::kError;
+    return BeersStatus::kError;
   } else if (status == IPX_STATUS_debug) {
-    highsLogUser(options.log_options, HighsLogType::kError, "Ipx: %s debug\n",
+    beersLogUser(options.log_options, BeersLogType::kError, "Ipx: %s debug\n",
                  method_name.c_str());
-    return HighsStatus::kError;
+    return BeersStatus::kError;
   } else {
-    highsLogUser(options.log_options, HighsLogType::kError,
+    beersLogUser(options.log_options, BeersLogType::kError,
                  "Ipx: %s unrecognised status\n", method_name.c_str());
-    return HighsStatus::kError;
+    return BeersStatus::kError;
   }
-  return HighsStatus::kError;
+  return BeersStatus::kError;
 }
 
-bool ipxStatusError(const bool status_error, const HighsOptions& options,
+bool ipxStatusError(const bool status_error, const BeersOptions& options,
                     const std::string& solver, const std::string& message,
                     const int value) {
   if (status_error) {
     if (value < 0) {
-      highsLogUser(options.log_options, HighsLogType::kError, "%s: %s\n",
+      beersLogUser(options.log_options, BeersLogType::kError, "%s: %s\n",
                    solver.c_str(), message.c_str());
     } else {
-      highsLogUser(options.log_options, HighsLogType::kError, "%s: %s %d\n",
+      beersLogUser(options.log_options, BeersLogType::kError, "%s: %s %d\n",
                    solver.c_str(), message.c_str(), value);
     }
     fflush(NULL);
@@ -687,7 +687,7 @@ bool ipxStatusError(const bool status_error, const HighsOptions& options,
 }
 
 bool illegalIpxSolvedStatus(const ipx::Info& ipx_info,
-                            const HighsOptions& options) {
+                            const BeersOptions& options) {
   bool found_illegal_status = false;
   //========
   // For IPX
@@ -775,7 +775,7 @@ bool illegalIpxSolvedStatus(const ipx::Info& ipx_info,
 }
 
 bool illegalIpxStoppedIpmStatus(const ipx::Info& ipx_info,
-                                const HighsOptions& options) {
+                                const BeersOptions& options) {
   bool found_illegal_status = false;
   // Cannot stop and be optimal
   found_illegal_status =
@@ -817,7 +817,7 @@ bool illegalIpxStoppedIpmStatus(const ipx::Info& ipx_info,
 }
 
 bool illegalIpxStoppedCrossoverStatus(const ipx::Info& ipx_info,
-                                      const HighsOptions& options) {
+                                      const BeersOptions& options) {
   bool found_illegal_status = false;
   // Cannot stop and be optimal
   found_illegal_status =
@@ -871,26 +871,26 @@ bool illegalIpxStoppedCrossoverStatus(const ipx::Info& ipx_info,
   return found_illegal_status;
 }
 
-void reportIpmNoProgress(const HighsOptions& options,
+void reportIpmNoProgress(const BeersOptions& options,
                          const ipx::Info& ipx_info) {
-  highsLogUser(options.log_options, HighsLogType::kWarning,
+  beersLogUser(options.log_options, BeersLogType::kWarning,
                "No progress: primal objective value       = %11.4g\n",
                ipx_info.pobjval);
-  highsLogUser(options.log_options, HighsLogType::kWarning,
+  beersLogUser(options.log_options, BeersLogType::kWarning,
                "No progress: max absolute primal residual = %11.4g\n",
                ipx_info.abs_presidual);
-  highsLogUser(options.log_options, HighsLogType::kWarning,
+  beersLogUser(options.log_options, BeersLogType::kWarning,
                "No progress: max absolute   dual residual = %11.4g\n",
                ipx_info.abs_dresidual);
 }
 
-void getHighsNonVertexSolution(const HighsOptions& options, const HighsLp& lp,
+void getBeersNonVertexSolution(const BeersOptions& options, const BeersLp& lp,
                                const ipx::Int num_col, const ipx::Int num_row,
                                const std::vector<double>& rhs,
                                const std::vector<char>& constraint_type,
                                const ipx::LpSolver& lps,
-                               const HighsModelStatus model_status,
-                               HighsSolution& highs_solution) {
+                               const BeersModelStatus model_status,
+                               BeersSolution& beers_solution) {
   // Get the interior solution (available if IPM was started).
   // GetInteriorSolution() returns the final IPM iterate, regardless if the
   // IPM terminated successfully or not. (Only in case of out-of-memory no
@@ -906,209 +906,209 @@ void getHighsNonVertexSolution(const HighsOptions& options, const HighsLp& lp,
   lps.GetInteriorSolution(x.data(), xl.data(), xu.data(), slack.data(),
                           y.data(), zl.data(), zu.data());
 
-  ipxSolutionToHighsSolution(options, lp, rhs, constraint_type, num_col,
-                             num_row, x, slack, y, zl, zu, highs_solution);
+  ipxSolutionToBeersSolution(options, lp, rhs, constraint_type, num_col,
+                             num_row, x, slack, y, zl, zu, beers_solution);
 }
 
-void reportSolveData(const HighsLogOptions& log_options,
+void reportSolveData(const BeersLogOptions& log_options,
                      const ipx::Info& ipx_info) {
-  highsLogDev(log_options, HighsLogType::kInfo, "\nIPX Solve data\n");
-  highsLogDev(log_options, HighsLogType::kInfo, "    IPX       status = %4d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "\nIPX Solve data\n");
+  beersLogDev(log_options, BeersLogType::kInfo, "    IPX       status = %4d\n",
               (int)ipx_info.status);
-  highsLogDev(log_options, HighsLogType::kInfo, "    IPM       status = %4d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    IPM       status = %4d\n",
               (int)ipx_info.status_ipm);
-  highsLogDev(log_options, HighsLogType::kInfo, "    Crossover status = %4d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    Crossover status = %4d\n",
               (int)ipx_info.status_crossover);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    IPX errflag      = %4d\n\n", (int)ipx_info.errflag);
 
-  highsLogDev(log_options, HighsLogType::kInfo, "    LP variables   = %8d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    LP variables   = %8d\n",
               (int)ipx_info.num_var);
-  highsLogDev(log_options, HighsLogType::kInfo, "    LP constraints = %8d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    LP constraints = %8d\n",
               (int)ipx_info.num_constr);
-  highsLogDev(log_options, HighsLogType::kInfo, "    LP entries     = %8d\n\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    LP entries     = %8d\n\n",
               (int)ipx_info.num_entries);
 
-  highsLogDev(log_options, HighsLogType::kInfo, "    Solver columns = %8d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    Solver columns = %8d\n",
               (int)ipx_info.num_cols_solver);
-  highsLogDev(log_options, HighsLogType::kInfo, "    Solver rows    = %8d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    Solver rows    = %8d\n",
               (int)ipx_info.num_rows_solver);
-  highsLogDev(log_options, HighsLogType::kInfo, "    Solver entries = %8d\n\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    Solver entries = %8d\n\n",
               (int)ipx_info.num_entries_solver);
 
-  highsLogDev(log_options, HighsLogType::kInfo, "    Dualized = %d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    Dualized = %d\n",
               (int)ipx_info.dualized);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Number of dense columns detected = %d\n\n",
               (int)ipx_info.dense_cols);
 
-  highsLogDev(log_options, HighsLogType::kInfo, "    Dependent rows    = %d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    Dependent rows    = %d\n",
               (int)ipx_info.dependent_rows);
-  highsLogDev(log_options, HighsLogType::kInfo, "    Dependent cols    = %d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    Dependent cols    = %d\n",
               (int)ipx_info.dependent_cols);
-  highsLogDev(log_options, HighsLogType::kInfo, "    Inconsistent rows = %d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    Inconsistent rows = %d\n",
               (int)ipx_info.rows_inconsistent);
-  highsLogDev(log_options, HighsLogType::kInfo, "    Inconsistent cols = %d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    Inconsistent cols = %d\n",
               (int)ipx_info.cols_inconsistent);
-  highsLogDev(log_options, HighsLogType::kInfo, "    Primal dropped    = %d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    Primal dropped    = %d\n",
               (int)ipx_info.primal_dropped);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Dual   dropped    = %d\n\n", (int)ipx_info.dual_dropped);
 
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    |Absolute primal residual| = %11.4g\n",
               ipx_info.abs_presidual);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    |Absolute   dual residual| = %11.4g\n",
               ipx_info.abs_dresidual);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    |Relative primal residual| = %11.4g\n",
               ipx_info.rel_presidual);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    |Relative   dual residual| = %11.4g\n\n",
               ipx_info.rel_dresidual);
 
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Primal objective value     = %11.4g\n", ipx_info.pobjval);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Dual   objective value     = %11.4g\n", ipx_info.dobjval);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Relative objective gap     = %11.4g\n", ipx_info.rel_objgap);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Complementarity            = %11.4g\n\n",
               ipx_info.complementarity);
 
-  highsLogDev(log_options, HighsLogType::kInfo, "    |x| = %11.4g\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    |x| = %11.4g\n",
               ipx_info.normx);
-  highsLogDev(log_options, HighsLogType::kInfo, "    |y| = %11.4g\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    |y| = %11.4g\n",
               ipx_info.normy);
-  highsLogDev(log_options, HighsLogType::kInfo, "    |z| = %11.4g\n\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    |z| = %11.4g\n\n",
               ipx_info.normz);
 
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Objective value       = %11.4g\n", ipx_info.objval);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Primal infeasibility = %11.4g\n", ipx_info.primal_infeas);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Dual infeasibility   = %11.4g\n\n", ipx_info.dual_infeas);
 
-  highsLogDev(log_options, HighsLogType::kInfo, "    IPM iter   = %d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    IPM iter   = %d\n",
               (int)ipx_info.iter);
-  highsLogDev(log_options, HighsLogType::kInfo, "    KKT iter 1 = %d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    KKT iter 1 = %d\n",
               (int)ipx_info.kktiter1);
-  highsLogDev(log_options, HighsLogType::kInfo, "    KKT iter 2 = %d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    KKT iter 2 = %d\n",
               (int)ipx_info.kktiter2);
-  highsLogDev(log_options, HighsLogType::kInfo, "    Basis repairs = %d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    Basis repairs = %d\n",
               (int)ipx_info.basis_repairs);
-  highsLogDev(log_options, HighsLogType::kInfo, "    Updates start     = %d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    Updates start     = %d\n",
               (int)ipx_info.updates_start);
-  highsLogDev(log_options, HighsLogType::kInfo, "    Updates ipm       = %d\n",
+  beersLogDev(log_options, BeersLogType::kInfo, "    Updates ipm       = %d\n",
               (int)ipx_info.updates_ipm);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Updates crossover = %d\n\n",
               (int)ipx_info.updates_crossover);
 
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time total          = %8.2f\n\n", ipx_info.time_total);
   double sum_time = 0;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time IPM 1          = %8.2f\n", ipx_info.time_ipm1);
   sum_time += ipx_info.time_ipm1;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time IPM 2          = %8.2f\n", ipx_info.time_ipm2);
   sum_time += ipx_info.time_ipm2;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time starting basis = %8.2f\n",
               ipx_info.time_starting_basis);
   sum_time += ipx_info.time_starting_basis;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time crossover      = %8.2f\n", ipx_info.time_crossover);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Sum                 = %8.2f\n\n", sum_time);
 
   sum_time = 0;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time kkt_factorize  = %8.2f\n", ipx_info.time_kkt_factorize);
   sum_time += ipx_info.time_kkt_factorize;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time kkt_solve      = %8.2f\n", ipx_info.time_kkt_solve);
   sum_time += ipx_info.time_kkt_solve;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Sum                 = %8.2f\n\n", sum_time);
 
   sum_time = 0;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time maxvol         = %8.2f\n", ipx_info.time_maxvol);
   sum_time += ipx_info.time_maxvol;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time cr1            = %8.2f\n", ipx_info.time_cr1);
   sum_time += ipx_info.time_cr1;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time cr2            = %8.2f\n", ipx_info.time_cr2);
   sum_time += ipx_info.time_cr2;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Sum                 = %8.2f\n\n", sum_time);
 
   sum_time = 0;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time cr1_AAt        = %8.2f\n", ipx_info.time_cr1_AAt);
   sum_time += ipx_info.time_cr1_AAt;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time cr1_pre        = %8.2f\n", ipx_info.time_cr1_pre);
   sum_time += ipx_info.time_cr1_pre;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Sum  cr1            = %8.2f\n\n", sum_time);
 
   sum_time = 0;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time cr2_NNt        = %8.2f\n", ipx_info.time_cr2_NNt);
   sum_time += ipx_info.time_cr2_NNt;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time cr2_B          = %8.2f\n", ipx_info.time_cr2_B);
   sum_time += ipx_info.time_cr2_B;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time cr2_Bt         = %8.2f\n", ipx_info.time_cr2_Bt);
   sum_time += ipx_info.time_cr2_Bt;
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Sum  cr2            = %8.2f\n\n", sum_time);
 
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Proportion of sparse FTRAN = %11.4g\n",
               ipx_info.ftran_sparse);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Proportion of sparse BTRAN = %11.4g\n\n",
               ipx_info.btran_sparse);
 
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time FTRAN       = %8.2f\n", ipx_info.time_ftran);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time BTRAN       = %8.2f\n", ipx_info.time_btran);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time LU INVERT   = %8.2f\n", ipx_info.time_lu_invert);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time LU UPDATE   = %8.2f\n", ipx_info.time_lu_update);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Mean fill-in     = %11.4g\n", ipx_info.mean_fill);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Max fill-in      = %11.4g\n", ipx_info.max_fill);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Time symb INVERT = %11.4g\n\n", ipx_info.time_symb_invert);
 
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Maxvol updates       = %d\n", (int)ipx_info.maxvol_updates);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Maxvol skipped       = %d\n", (int)ipx_info.maxvol_skipped);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Maxvol passes        = %d\n", (int)ipx_info.maxvol_passes);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Tableau num nonzeros = %d\n", (int)ipx_info.tbl_nnz);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Tbl max?             = %11.4g\n", ipx_info.tbl_max);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Frobnorm squared     = %11.4g\n", ipx_info.frobnorm_squared);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Lambda max           = %11.4g\n", ipx_info.lambdamax);
-  highsLogDev(log_options, HighsLogType::kInfo,
+  beersLogDev(log_options, BeersLogType::kInfo,
               "    Volume increase      = %11.4g\n\n",
               ipx_info.volume_increase);
 }

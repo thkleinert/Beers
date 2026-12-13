@@ -137,7 +137,7 @@ InstanceLoader::get_mps_data()
 	/// get map to convert original variable indicies to ordered variable indices
 	orig_var_idx_to_ordered_var_idx_ = get_variable_index_conversion_map();
 	/// Fetch every row's sparsity pattern in one bulk call (not one
-	/// Highs::getRows call per row -- see hgs_all_constrs_lhs). mps_model_
+	/// Beers::getRows call per row -- see hgs_all_constrs_lhs). mps_model_
 	/// is never mutated after this point (get_constraint_index_conversion_map
 	/// no longer removes rows), so a single fetch here is valid for both
 	/// that function and constraints() below.
@@ -353,7 +353,7 @@ InstanceLoader::constraints(const ::beers::util::HgsAllConstrsLhs& all_constrs_l
 	// -- mps_model_ is never physically shrunk, so its rows are still at
 	// their original indices; see get_constraint_index_conversion_map().
 	// Row data comes from the single bulk fetch in get_mps_data() rather
-	// than a per-row Highs::getRows call (see hgs_all_constrs_lhs).
+	// than a per-row Beers::getRows call (see hgs_all_constrs_lhs).
 	// RANGED rows (both bounds finite, lb != ub) cannot be represented in
 	// the single-sense normalization below: hgs_constr_sense/hgs_rhs map
 	// them to '<' with rhs = row_upper, dropping the LOWER side of the

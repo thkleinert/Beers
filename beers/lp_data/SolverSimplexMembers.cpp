@@ -5,14 +5,14 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// Members of Highs written for Beers: the simplex solver's class and shared
+// Members of Beers written for Beers: the simplex solver's class and shared
 // data, its solution vectors, basis tags and kept starts, the crossed bounds
 // of its last solve, and the re-solve path with its request and answer.  The
-// forked beers/forked/lp_data/Highs.cpp keeps the upstream members and
+// forked beers/forked/lp_data/Beers.cpp keeps the upstream members and
 // selectSimplexSolver, the one place outside the simplex interface that
 // constructs a simplex solver on ekk_instance_ (test
 // beers_simplex_interface_access).
-#include "Highs.h"
+#include "Beers.h"
 
 #include <algorithm>
 #include <cassert>
@@ -25,32 +25,32 @@
 #include "beers/data/env_flag.hpp"
 #include "io/Filereader.h"
 #include "ipm/IpxWrapper.h"
-#include "lp_data/HighsCallbackStruct.h"
-#include "lp_data/HighsInfoDebug.h"
-#include "lp_data/HighsLpSolverObject.h"
-#include "lp_data/HighsSimplex.h"
-#include "lp_data/HighsSolve.h"
-#include "mip/HighsMipSolver.h"
-#include "model/HighsHessianUtils.h"
-#include "parallel/HighsParallel.h"
+#include "lp_data/BeersCallbackStruct.h"
+#include "lp_data/BeersInfoDebug.h"
+#include "lp_data/BeersLpSolverObject.h"
+#include "lp_data/BuiltinSimplex.h"
+#include "lp_data/BeersSolve.h"
+#include "mip/BeersMipSolver.h"
+#include "model/BeersHessianUtils.h"
+#include "parallel/BeersParallel.h"
 #include "simplex/HSimplex.h"
 #include "simplex/HSimplexDebug.h"
-#include "util/HighsSort.h"
+#include "util/BeersSort.h"
 
-void Highs::setSimplexClass(const BeersSimplexClass& cls) {
+void Beers::setSimplexClass(const BeersSimplexClass& cls) {
   if (cls == simplex_class_) return;
   simplex_class_ = cls;
   simplex_->setClass(simplex_class_);
 }
 
-void Highs::shareSimplexDataFrom(Highs& source) {
+void Beers::shareSimplexDataFrom(Beers& source) {
   selectSimplexSolver();
   source.selectSimplexSolver();
   setSimplexClass(source.simplex_class_);
   simplex_->shareFrom(*source.simplex_);
 }
 
-const std::vector<double>& Highs::getSolutionVector(
+const std::vector<double>& Beers::getSolutionVector(
     const BeersSimplexVector which) const {
   const uint8_t part = which == BeersSimplexVector::kColValue ||
                                which == BeersSimplexVector::kRowValue
@@ -73,7 +73,7 @@ const std::vector<double>& Highs::getSolutionVector(
   }
 }
 
-std::vector<double>& Highs::mutableSolutionVector(
+std::vector<double>& Beers::mutableSolutionVector(
     const BeersSimplexVector which) {
   const uint8_t part = which == BeersSimplexVector::kColValue ||
                                which == BeersSimplexVector::kRowValue
@@ -96,77 +96,77 @@ std::vector<double>& Highs::mutableSolutionVector(
   }
 }
 
-bool Highs::getBasisTag(BeersSimplexStartTag& tag, bool& held) {
+bool Beers::getBasisTag(BeersSimplexStartTag& tag, bool& held) {
   tag = BeersSimplexStartTag();
   held = false;
   return simplex_->basisTag(tag, held);
 }
 
-HighsStatus Highs::setBasis(const HighsBasis& basis,
+BeersStatus Beers::setBasis(const BeersBasis& basis,
                             const BeersSimplexStartTag& tag) {
   selectSimplexSolver();
   simplex_->beginBasisOffer(tag, basis);
-  const HighsStatus status = setBasis(basis);
+  const BeersStatus status = setBasis(basis);
   // An unconsumed tag (a refused basis) is not carried to a later one
   simplex_->endBasisOffer();
   return status;
 }
 
-void Highs::keepSimplexStart(BeersSimplexStartTag& tag) {
+void Beers::keepSimplexStart(BeersSimplexStartTag& tag) {
   simplex_->keepStart(tag);
 }
 
-void Highs::releaseSimplexStart(const BeersSimplexStartTag& tag) {
+void Beers::releaseSimplexStart(const BeersSimplexStartTag& tag) {
   simplex_->releaseStart(tag);
 }
 
-void Highs::preferSimplexStart(const BeersSimplexStartTag& tag) {
+void Beers::preferSimplexStart(const BeersSimplexStartTag& tag) {
   simplex_->preferStart(tag);
 }
 
-HighsStatus Highs::putRetainedIterate(const uint32_t hints) {
+BeersStatus Beers::putRetainedIterate(const uint32_t hints) {
   return simplex_->putRetainedIterate(hints);
 }
 
-HighsInt Highs::simplexCrossedAmong(
-    const HighsIndexCollection& index_collection, const bool cols) const {
-  const HighsLp& lp = model_.lp_;
+BeersInt Beers::simplexCrossedAmong(
+    const BeersIndexCollection& index_collection, const bool cols) const {
+  const BeersLp& lp = model_.lp_;
   const std::vector<double>& lower = cols ? lp.col_lower_ : lp.row_lower_;
   const std::vector<double>& upper = cols ? lp.col_upper_ : lp.row_upper_;
-  const HighsInt dim = HighsInt(lower.size());
-  HighsInt count = 0;
-  const auto test = [&](HighsInt i) {
+  const BeersInt dim = BeersInt(lower.size());
+  BeersInt count = 0;
+  const auto test = [&](BeersInt i) {
     if (i >= 0 && i < dim && lower[i] > upper[i]) ++count;
   };
   if (index_collection.is_interval_) {
-    for (HighsInt i = index_collection.from_; i <= index_collection.to_; ++i)
+    for (BeersInt i = index_collection.from_; i <= index_collection.to_; ++i)
       test(i);
   } else if (index_collection.is_set_) {
-    for (HighsInt k = 0; k < index_collection.set_num_entries_; ++k)
+    for (BeersInt k = 0; k < index_collection.set_num_entries_; ++k)
       test(index_collection.set_[k]);
   } else if (index_collection.is_mask_) {
-    for (HighsInt i = 0; i < HighsInt(index_collection.mask_.size()); ++i)
+    for (BeersInt i = 0; i < BeersInt(index_collection.mask_.size()); ++i)
       if (index_collection.mask_[i]) test(i);
   } else {
-    for (HighsInt i = 0; i < dim; ++i) test(i);
+    for (BeersInt i = 0; i < dim; ++i) test(i);
   }
   return count;
 }
 
-bool Highs::simplexCrossedBounds() const {
+bool Beers::simplexCrossedBounds() const {
   if (simplex_crossed_ < 0) {
-    const HighsLp& lp = model_.lp_;
-    HighsInt count = 0;
-    for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++)
+    const BeersLp& lp = model_.lp_;
+    BeersInt count = 0;
+    for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++)
       if (lp.col_lower_[iCol] > lp.col_upper_[iCol]) ++count;
-    for (HighsInt iRow = 0; iRow < lp.num_row_; iRow++)
+    for (BeersInt iRow = 0; iRow < lp.num_row_; iRow++)
       if (lp.row_lower_[iRow] > lp.row_upper_[iRow]) ++count;
     simplex_crossed_ = count;
   }
   return simplex_crossed_ > 0;
 }
 
-HighsStatus Highs::resolve(const BeersSimplexRequest& request) {
+BeersStatus Beers::resolve(const BeersSimplexRequest& request) {
   // A rebuild that waited (option changed during a solve, or an engine
   // registered after this object was built)
   selectSimplexSolver();
@@ -186,7 +186,7 @@ HighsStatus Highs::resolve(const BeersSimplexRequest& request) {
     }
   } set_up(request);
   if (request.set_up && !hinted) {
-    if (!request.set_up(request.set_up_data, true)) return HighsStatus::kError;
+    if (!request.set_up(request.set_up_data, true)) return BeersStatus::kError;
     set_up.begun = true;
   }
   const BeersSimplexRequest effective = effectiveSimplexRequest(request);
@@ -208,7 +208,7 @@ HighsStatus Highs::resolve(const BeersSimplexRequest& request) {
       request,
       request.set_up == nullptr || set_up.begun,
       false};
-  HighsStatus status;
+  BeersStatus status;
   {
     SimplexBusy busy(*this);
     status = simplex_->resolve(state, effective);
@@ -222,18 +222,18 @@ HighsStatus Highs::resolve(const BeersSimplexRequest& request) {
     if (effective.entry == BeersSimplexEntry::kRun) run_data_.valid = true;
     called_return_from_optimize_model = true;
     if (simplex_->answerNote().path == BeersSimplexAnswerNote::kGeneric) {
-      status = returnFromHighs(status);
+      status = returnFromBeers(status);
     } else {
       // An answer from the implementation's retained states touches
       // neither the incumbent LP nor the object's basis statuses (they stay
-      // pending with that state), so returnFromHighs' debug basis check and
+      // pending with that state), so returnFromBeers' debug basis check and
       // retained-data check do not apply; the sizes, the run clock, the
       // LP's dimensions and the factor's row count are checked as there.
-      forceHighsSolutionBasisSize();
+      forceBeersSolutionBasisSize();
       if (timer_.running()) timer_.stop();
-      static const std::string kReturnFromHighs = "returnFromHighs";
-      if (!lpDimensionsOk(kReturnFromHighs, model_.lp_, options_.log_options))
-        status = HighsStatus::kError;
+      static const std::string kReturnFromBeers = "returnFromHighs";
+      if (!lpDimensionsOk(kReturnFromBeers, model_.lp_, options_.log_options))
+        status = BeersStatus::kError;
       if (!simplex_->factorRowCompatible(model_.lp_.num_row_)) {
         materialiseSimplexAnswer(kBeersSimplexPartAll);
         simplex_->clear();
@@ -243,22 +243,22 @@ HighsStatus Highs::resolve(const BeersSimplexRequest& request) {
   return status;
 }
 
-BeersSimplexRequest Highs::effectiveSimplexRequest(
+BeersSimplexRequest Beers::effectiveSimplexRequest(
     const BeersSimplexRequest& request) const {
   BeersSimplexRequest effective = request;
   // time_limit is on the object's run time (the built-in's bailout test)
-  if (options_.time_limit < kHighsInf)
+  if (options_.time_limit < kBeersInf)
     effective.time_limit = std::min(
         effective.time_limit, std::max(0.0, options_.time_limit - timer_.read()));
-  if (options_.simplex_iteration_limit < kHighsIInf)
+  if (options_.simplex_iteration_limit < kBeersIInf)
     effective.iteration_limit =
         std::min(effective.iteration_limit,
                  int64_t{options_.simplex_iteration_limit});
   // The tighter cutoff in the model's sense: the smaller one when
   // minimising, the larger one when maximising
   const double bound = options_.objective_bound;
-  if (bound < kHighsInf) {
-    if (effective.objective_cutoff >= kHighsInf)
+  if (bound < kBeersInf) {
+    if (effective.objective_cutoff >= kBeersInf)
       effective.objective_cutoff = bound;
     else
       effective.objective_cutoff =
@@ -273,8 +273,8 @@ BeersSimplexRequest Highs::effectiveSimplexRequest(
 // optimizeLp() reaching calledOptimizeModel) would do nothing on this
 // call but solve the incumbent LP from its useful basis by simplex and
 // check the answer. Each condition names a skeleton duty it excludes:
-bool Highs::ownSimplexPathAdmissible(const BeersSimplexEntry entry) const {
-  const HighsLp& lp = model_.lp_;
+bool Beers::ownSimplexPathAdmissible(const BeersSimplexEntry entry) const {
+  const BeersLp& lp = model_.lp_;
   // Log lines: model statistics, solve reports and every skeleton
   // message are written only with output on
   if (options_.output_flag) return false;
@@ -287,13 +287,13 @@ bool Highs::ownSimplexPathAdmissible(const BeersSimplexEntry entry) const {
   // run() alone: a thread count the scheduler this thread is attached to
   // cannot serve is the skeleton's error (initializeMultiThreading)
   if (entry == BeersSimplexEntry::kRun && options_.threads != 0) {
-    const int attached = highs::parallel::attached_num_threads();
+    const int attached = beers::parallel::attached_num_threads();
     if (attached != 0 && attached != options_.threads) return false;
   }
   // The solver would be cleared first
   if (!options_.use_warm_start) return false;
   // Debug-level assessment of the LP and the options
-  if (options_.highs_debug_level > kHighsDebugLevelMin) return false;
+  if (options_.beers_debug_level > kBeersDebugLevelMin) return false;
   // Infinite costs are removed and restored around the solve
   if (lp.has_infinite_cost_) return false;
   // QP, MIP and semi-variables take another route
@@ -307,12 +307,12 @@ bool Highs::ownSimplexPathAdmissible(const BeersSimplexEntry entry) const {
 // The direct path is admissible when, in addition, the skeleton would
 // solve the incumbent LP by simplex from its useful basis (no presolve,
 // no basis built from a solution) and has nothing to repair or refuse.
-bool Highs::directSimplexPathAdmissible(const BeersSimplexEntry entry) {
+bool Beers::directSimplexPathAdmissible(const BeersSimplexEntry entry) {
   if (!ownSimplexPathAdmissible(entry)) return false;
-  const HighsLp& lp = model_.lp_;
+  const BeersLp& lp = model_.lp_;
   // Another method: interior point, centring
   if (options_.solver != kSimplexString &&
-      options_.solver != kHighsChooseString)
+      options_.solver != kBeersChooseString)
     return false;
   if (options_.run_centring) return false;
   // An empty model is answered without a solve
@@ -342,10 +342,10 @@ bool Highs::directSimplexPathAdmissible(const BeersSimplexEntry entry) {
   return true;
 }
 
-void Highs::exportSimplexAnswer(const uint8_t parts) const {
+void Beers::exportSimplexAnswer(const uint8_t parts) const {
   // The parts are the object's own state, held back by its simplex
   // solver: a const reader still sees them written
-  Highs& self = const_cast<Highs&>(*this);
+  Beers& self = const_cast<Beers&>(*this);
   const uint8_t pending = simplex_pending_ & parts;
   simplex_->exportParts(pending, self.solution_, self.basis_);
   simplex_pending_ &= static_cast<uint8_t>(~pending);

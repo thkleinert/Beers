@@ -120,7 +120,7 @@ wherever that calibration is optimistic). Two failures came from that:
 - neos-3754480-nidda_0_100 threw out of the node heuristic -- ticks remained
   while the wall budget was spent, so the loop ran on and handed solve_1st a
   ~0 time limit, which HiGHS aborts at iteration 0 with model status kNotset
-  => HighsStatus::kError.
+  => BeersStatus::kError.
 
 The fix is the truncate-only wall cap det_effort.hpp names as the intended
 follow-up: it may only SHORTEN a budget, so runs stay reproducible wherever
@@ -136,13 +136,13 @@ max_iteration(20) bounds the alternations, but the time limit is frequently the 
 
 Native ticks count factor solves only; PRICE and CHUZC are free, so a wide PADM block was almost uncharged: nw04-0.100000's 1st block (37 rows, 87482 columns, 724k nonzeros) charged 2950 ticks per primal iteration against 1.65 ms of wall (Mac), and with the node-LP engine of PR #49 (switched on, PR #49 only) one node-PADM run let a block LP run 109618 iterations (165 s wall, charged 0.33 s).
 
-**Measure.** HEkk keeps a third monotone counter, `cumulative_scan_work_` (`Highs::cumulativeScanWork()`), of the matrix and vector entries the simplex kernels visit, charged once per kernel call from counts the call already holds (no timer, no per-entry increment):
+**Measure.** HEkk keeps a third monotone counter, `cumulative_scan_work_` (`Beers::cumulativeScanWork()`), of the matrix and vector entries the simplex kernels visit, charged once per kernel call from counts the call already holds (no timer, no per-entry increment):
 
 - PRICE (`tableauRowPrice`, `fullPrice`, the PRICE in `computeDual`, the phase-1 feasibility-change PRICE, the dual exact-bound checks and the sliced PRICE, summed after the join): column-wise every matrix entry plus two passes over the columns; row-wise the support rows' entries (partition prefix) plus support and result counts (`HEkk::priceScanWork`).
 - Dual simplex: CHUZR (the infeasibility list, or every row), CHUZC pack/possible/final (pack and work counts), the dual update (pack count), the primal and edge-weight update (2 x column count).
 - Primal simplex: the full CHUZC scan (nonbasic free set plus every variable; it also runs as the check of hyper-sparse CHUZC), CHUZR (2 x column count), the update (column count + 3 x (row_ap + row_ep counts)), computePrimal (one pass over the variables).
 
-The counter feeds no reinversion decision and no existing budget: `cumulativeSyntheticTick()` and the build ticks are unchanged, so plain HiGHS and every other tick consumer (MIP effort measures, LP backend work stops, lambda probe, DVS, polish, greedy, cleanup, the CPLEX conversion) behave bitwise as before (9 MIPLIB/netlib models, `threads=1`: identical status, objective, nodes, LP iterations and synthetic ticks). Only PADM reads it: the block work (`HighsLpBackend::blockWorkOf`, the `HighsLpWork::kBlock` accounting of a block on the LP interface) = update + build / 64 + 0.25 x scan (since 2026-11-16 plus 26 x presolve units + 0.73 x postsolve units, "PADM block presolve and postsolve" below), in `PadmReformulation::synthetic_ticks()` and in the per-solve clamp alike.
+The counter feeds no reinversion decision and no existing budget: `cumulativeSyntheticTick()` and the build ticks are unchanged, so plain HiGHS and every other tick consumer (MIP effort measures, LP backend work stops, lambda probe, DVS, polish, greedy, cleanup, the CPLEX conversion) behave bitwise as before (9 MIPLIB/netlib models, `threads=1`: identical status, objective, nodes, LP iterations and synthetic ticks). Only PADM reads it: the block work (`HighsLpBackend::blockWorkOf`, the `BeersLpWork::kBlock` accounting of a block on the LP interface) = update + build / 64 + 0.25 x scan (since 2026-11-16 plus 26 x presolve units + 0.73 x postsolve units, "PADM block presolve and postsolve" below), in `PadmReformulation::synthetic_ticks()` and in the per-solve clamp alike.
 
 **Calibration (0.25 policy ticks per entry).** Every PADM block solve of seven instances (nw04-0.1, nursesched-sprint02, mod010-0.5, cap6000-0.9, OR10x500-0.50_2-50, interKP-300-100-2-2, neos-1337307; a 48-core machine, `-t 120`, `BEERS_PADM_SUBSOLVE_TRACE`):
 
@@ -168,7 +168,7 @@ A flat nominal charge per node-PADM run was tried first and was badly wrong: rea
 
 Node-heuristic admission is normally driven by the wall clock, which makes the whole solve irreproducible: how often a heuristic gets to run depends on machine speed, each run can change the incumbent, and the tree diverges from there. Measured: with ASLR disabled, a pinned CPU and an idle machine, 2AP05-1 still explored 2-3 distinct trees; disabling the node PADM heuristic made it bit-reproducible.
 
-In deterministic mode the same budgets are driven by cumulative simplex WORK -- HighsCallbackOutput::synthetic_ticks, i.e. HFactor's count_pivot*20 + count_entry*10 -- converted to second-equivalents so every existing constant keeps its meaning. Work, not iteration count, because per-iteration cost varies hugely with model size. Measured over 8 instances spanning 100..1800 rows:
+In deterministic mode the same budgets are driven by cumulative simplex WORK -- BeersCallbackOutput::synthetic_ticks, i.e. HFactor's count_pivot*20 + count_entry*10 -- converted to second-equivalents so every existing constant keeps its meaning. Work, not iteration count, because per-iteration cost varies hugely with model size. Measured over 8 instances spanning 100..1800 rows:
 
     LP iterations/s   max/min 39.5x   (CV 0.65)
     synthetic ticks/s max/min  3.0x   (CV 0.40)
@@ -186,7 +186,7 @@ A wall-calibrated engine model (the tick calibration) and a separate gate clock 
 # Auxiliary-LP stops and budget sizing (issue #27, 2026-10-17)
 
 **Merged into the LP-interface tree (#25, 2026-10-18).**  #27's fixes were
-written against the raw `Highs` polish of the bilevel branch (PR #31).  In
+written against the raw `Beers` polish of the bilevel branch (PR #31).  In
 this tree the polish is an auxiliary LP behind the solver-neutral
 LP interface of that time (since 2026-11-26 an LP on its own solver
 object), so they apply to it on every simplex solver:
@@ -197,7 +197,7 @@ object), so they apply to it on every simplex solver:
 - under `BEERS_DETERMINISTIC` each polish solve stops on the backend's work
   units (`work_deadline` = the polish LP's current `effort()` + max(1, the
   fire's remaining effort x `BEERS_TICKS_PER_SEC`)), not on a callback on a
-  concrete `Highs`;
+  concrete `Beers`;
 - one wall deadline per FIRE (`BilevelRounding::run`'s `wall_left`, from
   `HeuristicManager::wall_left`) is shared by all its solves; in deterministic
   mode it is the `-t` wall left only, because the current contract above
@@ -209,12 +209,12 @@ object), so they apply to it on every simplex solver:
   keeps `bnb_time_limit` nominal (`set_budget_after_preparation`), so the
   change only matters in wall mode there.
 
-The subsections below are #31's record as written for the raw-`Highs`
+The subsections below are #31's record as written for the raw-`Beers`
 branch.  Where they describe a deterministic-mode wall net or a budget sized
 from the wall-reduced `bnb_time_limit`, they hold in this tree only for wall
 mode (`BEERS_DETERMINISTIC=0`).
 
-## Contract (as of #31, raw-`Highs` polish)
+## Contract (as of #31, raw-`Beers` polish)
 
 Under `BEERS_DETERMINISTIC` an auxiliary LP that can run into its budget stops
 on WORK: a `kCallbackSimplexInterrupt` callback compares the model's
@@ -233,7 +233,7 @@ the relative parts apply in wall mode only, see above):
 | PADM lane (`padm_run_lane`; default on at `-j` >= 2, `bilevel_padm_lanes=on`) | min(max(1, `-t` left), max(1, kLaneWallFactor x time_cap) - time spent since the lane's t0); kLaneWallFactor = 2 (`kkt_heuristics.h`) |
 | greedy follower LP (`BilevelGreedy::solve_time_limit`) | the `-t` deadline only (no factor x cap) |
 | rounding polish (`BilevelRounding::run`, #27) | per FIRE: min(`-t` left, max(1, kHeurWallFactor x cap) + 0.05 s), shared by its solves |
-| LP presolve of an auxiliary LP (HiGHS backend, since 2026-11-16) | none needed: the presolve's work is counted and stops on the request's work stop (`Highs::setPresolveWorkLimit`); the site's net above still applies |
+| LP presolve of an auxiliary LP (HiGHS backend, since 2026-11-16) | none needed: the presolve's work is counted and stops on the request's work stop (`Beers::setPresolveWorkLimit`); the site's net above still applies |
 
 `kHeurWallFactor` is 5 (`root_primal.hpp`).  The polish only joined this
 contract with #27: before, its LP stopped on a wall limit, and
@@ -241,7 +241,7 @@ neos-933966_0_100's first polish ended at 8,282 or 8,368 iterations
 depending on the run; its first version of the net (commit 3e3a5913d3) was
 per solve and ignored the `-t` wall left, which b15881cfed corrected.
 
-`Highs::time_limit` is read against the instance's CUMULATIVE run clock.
+`Beers::time_limit` is read against the instance's CUMULATIVE run clock.
 Every model that persists across solves must offset it by `getRunTime()`;
 the polish wrote an absolute cap, which made one fire's cap a budget over
 all fires together (#27).  Behind the LP interface the HiGHS backends do this
@@ -419,7 +419,7 @@ Three things together:
     #428): a MIP block solve reaches any budget it is given, so a safety
     margin there is five budgets per run, not a runaway stop
     ([heuristics.md](heuristics.md), "PADM with MIP blocks").
-- PADM's two block models are raw `Highs` instances (not behind the LP
+- PADM's two block models are raw `Beers` instances (not behind the LP
   interface) that persist across solves and node-PADM runs, so their
   per-solve `time_limit` is offset by `getRunTime()` ("Auxiliary-LP stops"
   above; ported from #34). Without it, once a model's block solves added up
@@ -630,7 +630,7 @@ one L3 group; pin-node-lp report on the auxiliary-LP clock):
 
 ## Fix
 
-- HiGHS counts presolve work (`Highs::cumulativePresolveWork`): per LP
+- HiGHS counts presolve work (`Beers::cumulativePresolveWork`): per LP
   presolve run the matrix edits (every link / unlink of an entry into
   presolve's row and column structures, the loading included), the incoming
   nonzeros and 4 per row and column. Postsolve
@@ -638,11 +638,11 @@ one L3 group; pin-node-lp report on the auxiliary-LP clock):
   reduction data read back and the nonzeros of the row-activity recompute.
   Counted, never timed; no HiGHS decision reads them.
 - `BeersLpWorkClock::kAuxiliary` (`BeersObjectLp::setWorkClock`, set by `make_aux_lp`): `effort()` adds
-  0.36 ticks per scan entry (`Highs::cumulativeScanWork`, the PADM scan-work counter of 2026-11-10),
+  0.36 ticks per scan entry (`Beers::cumulativeScanWork`, the PADM scan-work counter of 2026-11-10),
   39 per presolve unit and 0.85 per postsolve unit
   (`kAuxTicksPerScanEntry`, `kAuxTicksPerPresolveWork`,
   `kAuxTicksPerPostsolveWork`). A request with a work stop hands the
-  presolve what is left of it (`Highs::setPresolveWorkLimit`); the
+  presolve what is left of it (`Beers::setPresolveWorkLimit`); the
   presolve stops at its next limit check past it, as the reduction limit
   stops it, and the partially reduced LP then stops on work in the simplex.
 - Unmarked instances (the MIP's node-LP route, the λ-cleanup lane, the setup
@@ -749,7 +749,7 @@ seed).
 ## PADM block presolve and postsolve (2026-11-16)
 
 PADM's blocks are outside `make_aux_lp` (a continuous linear block is an
-LP on its own solver object from `make_lp_from` with `BeersLpWorkClock::kBlock`, a MIP block a raw `Highs`
+LP on its own solver object from `make_lp_from` with `BeersLpWorkClock::kBlock`, a MIP block a raw `Beers`
 model); their measure
 is the block work (`BeersObjectLp::blockWorkOf`, formerly `padm_work`; since
 2026-11-10: update + build / 64 + 0.25 x scan entries, priced at
@@ -761,7 +761,7 @@ supportcase12 / square41 spend 3.3 / 1.7 / 2.5 / 1.5 s there. The block work
 now adds 26 policy ticks per presolve unit and 0.73 per postsolve unit
 (`kPolicyTicksPerPresolveWork`, `kPolicyTicksPerPostsolveWork`; the auxiliary-LP
 clock's units), and a clamped block hands its presolve the clamp as a presolve
-work limit (`Highs::setPresolveWorkLimit`, reset on disarm). Census: the
+work limit (`Beers::setPresolveWorkLimit`, reset on disarm). Census: the
 68 presolving PADM block solves (all cold first solves) cost 126 ns per
 presolve unit (p10 85, p90 226) and 3.5 ns per postsolve unit (48 solves;
 p10 2.6, p90 5.4), i.e. 26 and 0.73 at 2.1e8 (`r139/tables/census-padm.md`).
@@ -848,7 +848,7 @@ bmilplib_110 have 7-9 pricing-bound solves each).
 
 Iteration scope: the callback reads `simplex_iteration_count` from
 `HEkk::bailout`, and `charge_solve` reads `getInfo().simplex_iteration_count`
-after the run. Both are the per-run counter (`Highs::run` zeroes it at entry),
+after the run. Both are the per-run counter (`Beers::run` zeroes it at entry),
 on the persistent block models too, so the floor never accumulates over
 earlier solves. The clamp stops within one iteration (or one refactorization)
 of its cap, and the callback's last reading equals the booked charge when

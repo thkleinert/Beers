@@ -1,53 +1,53 @@
 #include <fstream>
 
 #include "HCheckConfig.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "catch.hpp"
 
 const bool dev_run = false;
 
 void testDualObjective(const std::string model) {
-  HighsStatus return_status;
+  BeersStatus return_status;
 
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-  highs.readModel(model_file);
-  return_status = highs.run();
-  REQUIRE(return_status == HighsStatus::kOk);
+      std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
+  beers.readModel(model_file);
+  return_status = beers.run();
+  REQUIRE(return_status == BeersStatus::kOk);
   double dual_objective;
-  return_status = highs.getDualObjectiveValue(dual_objective);
-  REQUIRE(return_status == HighsStatus::kOk);
-  double primal_objective = highs.getInfo().objective_function_value;
+  return_status = beers.getDualObjectiveValue(dual_objective);
+  REQUIRE(return_status == BeersStatus::kOk);
+  double primal_objective = beers.getInfo().objective_function_value;
   double relative_primal_dual_gap =
       std::fabs(primal_objective - dual_objective) /
       std::max(1.0, std::fabs(primal_objective));
   REQUIRE(relative_primal_dual_gap < 1e-12);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("mip-with-lp-solver", "[highs_lp_solver]") {
   // When solving the relaxation of a MIP. Exposed #1406
-  HighsStatus status;
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
+  BeersStatus status;
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
   std::string filename =
-      std::string(HIGHS_DIR) + "/check/instances/small_mip.mps";
-  status = highs.readModel(filename);
-  REQUIRE(status == HighsStatus::kOk);
-  highs.setOptionValue("solver", kIpmString);
-  status = highs.run();
-  REQUIRE(status == HighsStatus::kOk);
+      std::string(BEERS_DIR) + "/check/instances/small_mip.mps";
+  status = beers.readModel(filename);
+  REQUIRE(status == BeersStatus::kOk);
+  beers.setOptionValue("solver", kIpmString);
+  status = beers.run();
+  REQUIRE(status == BeersStatus::kOk);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("dual-objective-upper-bound", "[highs_lp_solver]") {
   std::string filename;
-  HighsStatus status;
-  HighsModelStatus model_status;
+  BeersStatus status;
+  BeersModelStatus model_status;
   bool bool_status;
   const double min_objective_function_value = -11.6389290663705;
   const double max_objective_function_value = 111.650960689315;
@@ -55,25 +55,25 @@ TEST_CASE("dual-objective-upper-bound", "[highs_lp_solver]") {
   const double larger_min_objective_bound = -45.876;
   const double use_max_objective_bound = 150.0;
   double save_objective_bound;
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  const HighsInfo& info = highs.getInfo();
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  const BeersInfo& info = beers.getInfo();
 
   //  status = highs.setOptionValue("log_dev_level",
-  //  kHighsLogDevLevelVerbose);
+  //  kBeersLogDevLevelVerbose);
 
   double error;
-  filename = std::string(HIGHS_DIR) + "/check/instances/e226.mps";
-  status = highs.readModel(filename);
-  REQUIRE(status == HighsStatus::kOk);
+  filename = std::string(BEERS_DIR) + "/check/instances/e226.mps";
+  status = beers.readModel(filename);
+  REQUIRE(status == BeersStatus::kOk);
 
   // Solve vanilla
   if (dev_run) printf("\nSolving vanilla LP\n");
-  status = highs.run();
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.run();
+  REQUIRE(status == BeersStatus::kOk);
 
-  model_status = highs.getModelStatus();
-  REQUIRE(model_status == HighsModelStatus::kOptimal);
+  model_status = beers.getModelStatus();
+  REQUIRE(model_status == BeersModelStatus::kOptimal);
 
   error = fabs((info.objective_function_value - min_objective_function_value) /
                min_objective_function_value);
@@ -81,11 +81,11 @@ TEST_CASE("dual-objective-upper-bound", "[highs_lp_solver]") {
   REQUIRE(error < 1e-14);
 
   // Set dual objective value upper bound after saving the default value
-  status = highs.getOptionValue("objective_bound", save_objective_bound);
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.getOptionValue("objective_bound", save_objective_bound);
+  REQUIRE(status == BeersStatus::kOk);
 
-  status = highs.setOptionValue("objective_bound", larger_min_objective_bound);
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.setOptionValue("objective_bound", larger_min_objective_bound);
+  REQUIRE(status == BeersStatus::kOk);
 
   // Solve again
   if (dev_run)
@@ -93,15 +93,15 @@ TEST_CASE("dual-objective-upper-bound", "[highs_lp_solver]") {
         "\nSolving LP with presolve and dual objective value upper bound of "
         "%g\n",
         larger_min_objective_bound);
-  status = highs.setBasis();
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.setBasis();
+  REQUIRE(status == BeersStatus::kOk);
 
-  status = highs.run();
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.run();
+  REQUIRE(status == BeersStatus::kOk);
 
   // Switch off presolve
-  status = highs.setOptionValue("presolve", "off");
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.setOptionValue("presolve", "off");
+  REQUIRE(status == BeersStatus::kOk);
 
   // Solve again
   // This larger dual objective value upper bound is satisfied during phase 2
@@ -110,14 +110,14 @@ TEST_CASE("dual-objective-upper-bound", "[highs_lp_solver]") {
         "\nSolving LP without presolve and larger dual objective value upper "
         "bound of %g\n",
         larger_min_objective_bound);
-  status = highs.clearSolver();
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.clearSolver();
+  REQUIRE(status == BeersStatus::kOk);
 
-  status = highs.run();
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.run();
+  REQUIRE(status == BeersStatus::kOk);
 
-  model_status = highs.getModelStatus();
-  REQUIRE(model_status == HighsModelStatus::kObjectiveBound);
+  model_status = beers.getModelStatus();
+  REQUIRE(model_status == BeersModelStatus::kObjectiveBound);
 
   // Solve again
   // This smaller dual objective value upper bound is satisfied at the start of
@@ -127,26 +127,26 @@ TEST_CASE("dual-objective-upper-bound", "[highs_lp_solver]") {
         "\nSolving LP without presolve and smaller dual objective value upper "
         "bound of %g\n",
         smaller_min_objective_bound);
-  status = highs.setOptionValue("objective_bound", smaller_min_objective_bound);
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.setOptionValue("objective_bound", smaller_min_objective_bound);
+  REQUIRE(status == BeersStatus::kOk);
 
-  status = highs.setBasis();
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.setBasis();
+  REQUIRE(status == BeersStatus::kOk);
 
-  status = highs.run();
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.run();
+  REQUIRE(status == BeersStatus::kOk);
 
-  model_status = highs.getModelStatus();
-  REQUIRE(model_status == HighsModelStatus::kObjectiveBound);
+  model_status = beers.getModelStatus();
+  REQUIRE(model_status == BeersModelStatus::kObjectiveBound);
 
   // Solve as maximization and ensure that the dual objective value upper bound
   // isn't used
   bool_status =
-      highs.changeObjectiveSense(ObjSense::kMaximize) == HighsStatus::kOk;
+      beers.changeObjectiveSense(ObjSense::kMaximize) == BeersStatus::kOk;
   REQUIRE(bool_status);
 
-  status = highs.setOptionValue("objective_bound", use_max_objective_bound);
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.setOptionValue("objective_bound", use_max_objective_bound);
+  REQUIRE(status == BeersStatus::kOk);
 
   // Solve again
   if (dev_run)
@@ -155,42 +155,42 @@ TEST_CASE("dual-objective-upper-bound", "[highs_lp_solver]") {
         "value "
         "upper bound of %g\n",
         use_max_objective_bound);
-  status = highs.setBasis();
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.setBasis();
+  REQUIRE(status == BeersStatus::kOk);
 
-  status = highs.run();
-  REQUIRE(status == HighsStatus::kOk);
+  status = beers.run();
+  REQUIRE(status == BeersStatus::kOk);
 
-  model_status = highs.getModelStatus();
-  REQUIRE(model_status == HighsModelStatus::kOptimal);
+  model_status = beers.getModelStatus();
+  REQUIRE(model_status == BeersModelStatus::kOptimal);
 
   error = fabs((info.objective_function_value - max_objective_function_value) /
                max_objective_function_value);
   if (dev_run) printf("\nOptimal objective value error = %g\n", error);
   REQUIRE(error < 1e-10);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("blending-lp-ipm", "[highs_lp_solver]") {
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  HighsLp lp;
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 2;
   lp.col_cost_ = {-8, -10};
   lp.col_lower_ = {0, 0};
-  lp.col_upper_ = {kHighsInf, kHighsInf};
-  lp.row_lower_ = {-kHighsInf, -kHighsInf};
+  lp.col_upper_ = {kBeersInf, kBeersInf};
+  lp.row_lower_ = {-kBeersInf, -kBeersInf};
   lp.row_upper_ = {80, 120};
   lp.a_matrix_.start_ = {0, 2, 4};
   lp.a_matrix_.index_ = {0, 1, 0, 1};
   lp.a_matrix_.value_ = {1, 1, 2, 4};
-  highs.passModel(lp);
-  highs.setOptionValue("solver", kIpmString);
-  highs.setOptionValue("presolve", kHighsOffString);
-  highs.run();
-  HighsInfo info = highs.getInfo();
+  beers.passModel(lp);
+  beers.setOptionValue("solver", kIpmString);
+  beers.setOptionValue("presolve", kBeersOffString);
+  beers.run();
+  BeersInfo info = beers.getInfo();
   if (dev_run) {
     printf("Num primal infeasibilities = %d\n",
            int(info.num_primal_infeasibilities));
@@ -202,39 +202,39 @@ TEST_CASE("blending-lp-ipm", "[highs_lp_solver]") {
     printf("Max   dual infeasibility   = %g\n", info.max_dual_infeasibility);
     printf("Sum   dual infeasibilities = %g\n", info.sum_dual_infeasibilities);
   }
-  REQUIRE(highs.getModelStatus() == HighsModelStatus::kOptimal);
+  REQUIRE(beers.getModelStatus() == BeersModelStatus::kOptimal);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("dual-objective-max", "[highs_lp_solver]") {
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  HighsLp lp;
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 2;
   lp.sense_ = ObjSense::kMaximize;
   lp.offset_ = 10;
   lp.col_cost_ = {8, 10};
   lp.col_lower_ = {0, 0};
-  lp.col_upper_ = {kHighsInf, kHighsInf};
-  lp.row_lower_ = {-kHighsInf, -kHighsInf};
+  lp.col_upper_ = {kBeersInf, kBeersInf};
+  lp.row_lower_ = {-kBeersInf, -kBeersInf};
   lp.row_upper_ = {80, 120};
   lp.a_matrix_.start_ = {0, 2, 4};
   lp.a_matrix_.index_ = {0, 1, 0, 1};
   lp.a_matrix_.value_ = {1, 1, 2, 4};
-  highs.passModel(lp);
-  highs.run();
+  beers.passModel(lp);
+  beers.run();
   double dual_objective;
-  HighsStatus return_status = highs.getDualObjectiveValue(dual_objective);
-  REQUIRE(return_status == HighsStatus::kOk);
-  double primal_objective = highs.getInfo().objective_function_value;
+  BeersStatus return_status = beers.getDualObjectiveValue(dual_objective);
+  REQUIRE(return_status == BeersStatus::kOk);
+  double primal_objective = beers.getInfo().objective_function_value;
   double relative_primal_dual_gap =
       std::fabs(primal_objective - dual_objective) /
       std::max(1.0, std::fabs(primal_objective));
   REQUIRE(relative_primal_dual_gap < 1e-12);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("dual-objective", "[highs_lp_solver]") {
@@ -245,14 +245,14 @@ TEST_CASE("dual-objective", "[highs_lp_solver]") {
 }
 
 TEST_CASE("simplex-stats", "[highs_lp_solver]") {
-  Highs h;
-  const HighsSimplexStats& simplex_stats = h.getSimplexStats();
+  Beers h;
+  const BeersSimplexStats& simplex_stats = h.getSimplexStats();
   h.setOptionValue("output_flag", dev_run);
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/adlittle.mps";
-  REQUIRE(h.readModel(model_file) == HighsStatus::kOk);
+      std::string(BEERS_DIR) + "/check/instances/adlittle.mps";
+  REQUIRE(h.readModel(model_file) == BeersStatus::kOk);
 
-  REQUIRE(h.run() == HighsStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
   REQUIRE(simplex_stats.valid);
   REQUIRE(simplex_stats.iteration_count == 0);
   REQUIRE(simplex_stats.num_invert == 1);
@@ -265,8 +265,8 @@ TEST_CASE("simplex-stats", "[highs_lp_solver]") {
   if (dev_run) h.reportSimplexStats(stdout);
 
   h.clearSolver();
-  h.setOptionValue("presolve", kHighsOffString);
-  REQUIRE(h.run() == HighsStatus::kOk);
+  h.setOptionValue("presolve", kBeersOffString);
+  REQUIRE(h.run() == BeersStatus::kOk);
   REQUIRE(simplex_stats.valid);
   REQUIRE(simplex_stats.iteration_count > 0);
   REQUIRE(simplex_stats.num_invert > 0);
@@ -282,17 +282,17 @@ TEST_CASE("simplex-stats", "[highs_lp_solver]") {
 }
 
 TEST_CASE("use_warm_start", "[highs_lp_solver]") {
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/avgas.mps";
-  REQUIRE(h.readModel(model_file) == HighsStatus::kOk);
+      std::string(BEERS_DIR) + "/check/instances/avgas.mps";
+  REQUIRE(h.readModel(model_file) == BeersStatus::kOk);
 
   h.run();
-  HighsInt required_iteration_count = h.getInfo().simplex_iteration_count;
+  BeersInt required_iteration_count = h.getInfo().simplex_iteration_count;
   h.setOptionValue("use_warm_start", false);
   h.run();
-  HighsInt iteration_count = h.getInfo().simplex_iteration_count;
+  BeersInt iteration_count = h.getInfo().simplex_iteration_count;
   REQUIRE(iteration_count == required_iteration_count);
 
   h.resetGlobalScheduler(true);
@@ -307,11 +307,11 @@ TEST_CASE("highs-files-lp", "[highs_lp_solver]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string write_solution_file = test_name + ".sol";
   const std::string write_model_file = test_name + ".mps";
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/avgas.mps";
-  REQUIRE(h.readModel(model_file) == HighsStatus::kOk);
+      std::string(BEERS_DIR) + "/check/instances/avgas.mps";
+  REQUIRE(h.readModel(model_file) == BeersStatus::kOk);
 
   h.setOptionValue("solution_file", write_solution_file);
   h.setOptionValue("write_model_file", write_model_file);
@@ -324,7 +324,7 @@ TEST_CASE("highs-files-lp", "[highs_lp_solver]") {
   h.setOptionValue("solution_file", "");
   h.setOptionValue("write_model_file", "");
 
-  REQUIRE(h.readModel(write_model_file) == HighsStatus::kOk);
+  REQUIRE(h.readModel(write_model_file) == BeersStatus::kOk);
 
   h.run();
 
@@ -338,11 +338,11 @@ TEST_CASE("highs-files-mip", "[highs_lp_solver]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string write_solution_file = test_name + ".sol";
   const std::string write_model_file = test_name + ".mps";
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/flugpl.mps";
-  REQUIRE(h.readModel(model_file) == HighsStatus::kOk);
+      std::string(BEERS_DIR) + "/check/instances/flugpl.mps";
+  REQUIRE(h.readModel(model_file) == BeersStatus::kOk);
 
   h.setOptionValue("solution_file", write_solution_file);
   h.setOptionValue("write_model_file", write_model_file);
@@ -355,11 +355,11 @@ TEST_CASE("highs-files-mip", "[highs_lp_solver]") {
   h.setOptionValue("solution_file", "");
   h.setOptionValue("write_model_file", "");
 
-  REQUIRE(h.readModel(write_model_file) == HighsStatus::kOk);
+  REQUIRE(h.readModel(write_model_file) == BeersStatus::kOk);
   h.setOptionValue("read_solution_file", write_solution_file);
-  HighsStatus run_status = h.run();
+  BeersStatus run_status = h.run();
 
-  REQUIRE(run_status == HighsStatus::kOk);
+  REQUIRE(run_status == BeersStatus::kOk);
 
   std::remove(write_model_file.c_str());
   std::remove(write_solution_file.c_str());
@@ -368,45 +368,45 @@ TEST_CASE("highs-files-mip", "[highs_lp_solver]") {
 }
 
 /*
-TEST_CASE("highs-debug-level", "[highs_lp_solver]") {
-  Highs h;
+TEST_CASE("highs-debug-level", "[beers_lp_solver]") {
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/avgas.mps";
+      std::string(BEERS_DIR) + "/check/instances/avgas.mps";
 
   h.readModel(model_file);
   h.setOptionValue("solver", kIpmString);
-  h.setOptionValue("highs_debug_level",  1);
+  h.setOptionValue("beers_debug_level",  1);
   h.run();
-  h.setOptionValue("highs_debug_level",  2);
+  h.setOptionValue("beers_debug_level",  2);
   h.run();
-  h.setOptionValue("highs_debug_level",  3);
+  h.setOptionValue("beers_debug_level",  3);
   h.run();
   h.resetGlobalScheduler(true);
 }
 */
 TEST_CASE("solver-string", "[highs_lp_solver]") {
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  REQUIRE(h.setOptionValue(kSolverString, "fred") == HighsStatus::kError);
-  REQUIRE(h.setOptionValue(kSolverString, kHighsChooseString) ==
-          HighsStatus::kOk);
-  REQUIRE(h.setOptionValue(kSolverString, kSimplexString) == HighsStatus::kOk);
-  REQUIRE(h.setOptionValue(kSolverString, kIpmString) == HighsStatus::kOk);
+  REQUIRE(h.setOptionValue(kSolverString, "fred") == BeersStatus::kError);
+  REQUIRE(h.setOptionValue(kSolverString, kBeersChooseString) ==
+          BeersStatus::kOk);
+  REQUIRE(h.setOptionValue(kSolverString, kSimplexString) == BeersStatus::kOk);
+  REQUIRE(h.setOptionValue(kSolverString, kIpmString) == BeersStatus::kOk);
 
-  REQUIRE(h.setOptionValue(kSolverString, "hipo") == HighsStatus::kError);
-  REQUIRE(h.setOptionValue(kSolverString, kIpxString) == HighsStatus::kOk);
-  REQUIRE(h.setOptionValue(kSolverString, "pdlp") == HighsStatus::kError);
+  REQUIRE(h.setOptionValue(kSolverString, "hipo") == BeersStatus::kError);
+  REQUIRE(h.setOptionValue(kSolverString, kIpxString) == BeersStatus::kOk);
+  REQUIRE(h.setOptionValue(kSolverString, "pdlp") == BeersStatus::kError);
 }
 
 TEST_CASE("choose-lp-solver", "[highs_lp_solver]") {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/avgas.mps";
-  Highs h;
+      std::string(BEERS_DIR) + "/check/instances/avgas.mps";
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  REQUIRE(h.readModel(model_file) == HighsStatus::kOk);
+  REQUIRE(h.readModel(model_file) == BeersStatus::kOk);
 
-  REQUIRE(h.setOptionValue(kSolverString, kIpmString) == HighsStatus::kOk);
+  REQUIRE(h.setOptionValue(kSolverString, kIpmString) == BeersStatus::kOk);
   // h.setOptionValue("output_flag", true);
   h.run();
   REQUIRE(h.getInfo().ipm_iteration_count > 0);
@@ -416,25 +416,25 @@ TEST_CASE("choose-lp-solver", "[highs_lp_solver]") {
 
 TEST_CASE("releaseMemory", "[highs_lp_solver]") {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/avgas.mps";
-  Highs h;
+      std::string(BEERS_DIR) + "/check/instances/avgas.mps";
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
 
   // First solve
-  REQUIRE(h.readModel(model_file) == HighsStatus::kOk);
-  REQUIRE(h.run() == HighsStatus::kOk);
-  REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+  REQUIRE(h.readModel(model_file) == BeersStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
+  REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
   double first_objective = h.getInfo().objective_function_value;
 
   // Release memory and verify we can solve again
-  REQUIRE(h.releaseMemory() == HighsStatus::kOk);
+  REQUIRE(h.releaseMemory() == BeersStatus::kOk);
 
   // Second solve on a different model
   std::string model_file2 =
-      std::string(HIGHS_DIR) + "/check/instances/adlittle.mps";
-  REQUIRE(h.readModel(model_file2) == HighsStatus::kOk);
-  REQUIRE(h.run() == HighsStatus::kOk);
-  REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+      std::string(BEERS_DIR) + "/check/instances/adlittle.mps";
+  REQUIRE(h.readModel(model_file2) == BeersStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
+  REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
   double second_objective = h.getInfo().objective_function_value;
 
   // Verify objectives are different (different problems)

@@ -1,7 +1,7 @@
 --- a/highs/lp_data/HighsCallback.cpp
 +++ b/highs/lp_data/HighsCallback.cpp
 @@ -30,6 +30,7 @@
-   this->data_out.mip_dual_bound = -kHighsInf;
+   this->data_out.mip_dual_bound = -kBeersInf;
    this->data_out.mip_gap = -1;
    this->data_out.mip_solution.clear();
 +  this->data_out.mip_solution_alt.clear();
@@ -24,16 +24,16 @@
 +  this->data_in.user_solution_certifier_data = nullptr;
  }
  
- void HighsCallback::clear() {
+ void BeersCallback::clear() {
 @@ -177,6 +188,29 @@
  
-     return HighsStatus::kError;
+     return BeersStatus::kError;
    }
 +}
 +
-+bool HighsCallbackInput::trySolution(const HighsInt num_entries,
++bool BeersCallbackInput::trySolution(const BeersInt num_entries,
 +                                     const double* value) {
-+  if (setSolution(num_entries, value) != HighsStatus::kOk) return false;
++  if (setSolution(num_entries, value) != BeersStatus::kOk) return false;
 +  // No certifier: the caller gets setSolution's "recorded" answer, which is
 +  // what it had before this entry point existed.
 +  if (!user_solution_certifier) return true;
@@ -50,18 +50,18 @@
 +  // should offer its best candidate last.  inject_best does not hit this: it
 +  // returns on the first acceptance.
 +  user_has_solution = false;
-+  user_solution.assign(user_solution.size(), kHighsUndefined);
++  user_solution.assign(user_solution.size(), kBeersUndefined);
 +  return false;
  }
  
  // User provides a partial solution
 @@ -253,6 +287,9 @@
      // solve another MIP after fixing variables
-     Highs clone;
+     Beers clone;
      clone.setOptionValue("output_flag", false);
 +    // The host's simplex solver
 +    clone.setOptionValue("bilevel_simplex_solver",
-+                         highs->getOptions().bilevel_simplex_solver);
-     clone.passModel(highs->getModel());
++                         beers->getOptions().bilevel_simplex_solver);
+     clone.passModel(beers->getModel());
  
-     HighsVarType vtype = HighsVarType::kContinuous;
+     BeersVarType vtype = BeersVarType::kContinuous;

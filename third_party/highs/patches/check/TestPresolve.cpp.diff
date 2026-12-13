@@ -2,9 +2,9 @@
 +++ b/check/TestPresolve.cpp
 @@ -63,8 +63,6 @@
      // Compare the primal solution for the reduced and original problem
-     HighsSolution postsolve_solution = highs.getSolution();
-     const HighsInt* original_col_indices = highs.getPresolveOrigColsIndex();
--    //    const HighsInt* original_row_indices =
+     BeersSolution postsolve_solution = beers.getSolution();
+     const BeersInt* original_col_indices = beers.getPresolveOrigColsIndex();
+-    //    const BeersInt* original_row_indices =
 -    //    highs.getPresolveOrigRowsIndex();
      if (dev_run)
        printf(
@@ -16,26 +16,26 @@
 -  const std::string test_name = Catch::getResultCapture().getCurrentTestName();
 -  const std::string presolved_model_file = test_name + ".mps";
    std::string model_file =
-       std::string(HIGHS_DIR) + "/check/instances/afiro.mps";
-   Highs highs;
-   highs.setOptionValue("output_flag", dev_run);
-   REQUIRE(highs.readModel(model_file) == HighsStatus::kOk);
-   highs.presolve();
--  highs.writePresolvedModel(presolved_model_file);
--  // Read and solve the presolved model using a new Highs instance
-+  // Solve the presolved model using a new Highs instance
-   Highs highs1;
-   highs1.setOptionValue("output_flag", dev_run);
--  highs1.readModel(presolved_model_file);
-+  highs1.passModel(highs.getPresolvedModel());
-   highs1.run();
+       std::string(BEERS_DIR) + "/check/instances/afiro.mps";
+   Beers beers;
+   beers.setOptionValue("output_flag", dev_run);
+   REQUIRE(beers.readModel(model_file) == BeersStatus::kOk);
+   beers.presolve();
+-  beers.writePresolvedModel(presolved_model_file);
+-  // Read and solve the presolved model using a new Beers instance
++  // Solve the presolved model using a new Beers instance
+   Beers beers1;
+   beers1.setOptionValue("output_flag", dev_run);
+-  beers1.readModel(presolved_model_file);
++  beers1.passModel(beers.getPresolvedModel());
+   beers1.run();
    // Extract the optimal solution and basis
-   HighsSolution solution = highs1.getSolution();
+   BeersSolution solution = beers1.getSolution();
 @@ -625,7 +620,6 @@
    // The solution should be optimal, so no solver is run, and
    // simplex_iteration_count is -1
-   REQUIRE(highs.getInfo().simplex_iteration_count == -1);
+   REQUIRE(beers.getInfo().simplex_iteration_count == -1);
 -  std::remove(presolved_model_file.c_str());
  
-   highs1.resetGlobalScheduler(true);
+   beers1.resetGlobalScheduler(true);
  }

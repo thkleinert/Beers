@@ -106,12 +106,12 @@ Int Basis::Factorize(const bool allow_timeout) {
 
     Int err = 0;                // return code
     while (true) {
-	double highs_time_limit = control_.timeLimit();
-	assert(highs_time_limit >= 0);
+	double beers_time_limit = control_.timeLimit();
+	assert(beers_time_limit >= 0);
 	lu_->timeStart(luTime());
         double basiclu_time_limit = INFINITY;
-	if (allow_timeout && highs_time_limit < INFINITY) {
-	  basiclu_time_limit = highs_time_limit - control_.Elapsed();
+	if (allow_timeout && beers_time_limit < INFINITY) {
+	  basiclu_time_limit = beers_time_limit - control_.Elapsed();
 	  if (basiclu_time_limit <= 0) return IPX_ERROR_time_interrupt;
 	}
 	lu_->timeLimit(basiclu_time_limit);
@@ -636,12 +636,12 @@ void Basis::CrashFactorize(Int* num_dropped, bool& interrupt) {
             end[i] = 0;
         }
     }
-    double highs_time_limit = control_.timeLimit();
-    assert(highs_time_limit >= 0);
+    double beers_time_limit = control_.timeLimit();
+    assert(beers_time_limit >= 0);
     lu_->timeStart(luTime());
     double basiclu_time_limit = INFINITY;
-    if (highs_time_limit < INFINITY) {
-      basiclu_time_limit = highs_time_limit - control_.Elapsed();
+    if (beers_time_limit < INFINITY) {
+      basiclu_time_limit = beers_time_limit - control_.Elapsed();
       if (basiclu_time_limit <= 0) {
 	interrupt = true;
 	return;

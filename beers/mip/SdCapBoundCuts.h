@@ -41,21 +41,21 @@
 #include <limits>
 #include <vector>
 
-#include "mip/HighsSeparator.h"
+#include "mip/BeersSeparator.h"
 
-class HighsMipWorker;
+class BeersMipWorker;
 
 namespace beers {
 namespace mip {
 
 const std::string kSdCapBoundSepaString = "Separation: SD capacity bound";
 
-class SdCapBoundCuts : public HighsSeparator {
+class SdCapBoundCuts : public BeersSeparator {
  public:
-  void separateLpSolution(HighsLpRelaxation& lpRelaxation,
-                          HighsLpAggregator& lpAggregator,
-                          HighsTransformedLp& transLp,
-                          HighsCutPool& cutpool) override;
+  void separateLpSolution(BeersLpRelaxation& lpRelaxation,
+                          BeersLpAggregator& lpAggregator,
+                          BeersTransformedLp& transLp,
+                          BeersCutPool& cutpool) override;
 
   // Takes the WORKER as well as the solver: Z is read from the worker's
   // own upper_bound snapshot rather than from the shared
@@ -64,9 +64,9 @@ class SdCapBoundCuts : public HighsSeparator {
   // whereas the shared field is written concurrently while separation runs.
   // A TORN read there would yield an invalid Z, and an invalid Z is a
   // wrong-answer path, not a statistics glitch.
-  SdCapBoundCuts(const HighsMipSolver& mipsolver,
-                      const HighsMipWorker& mipworker)
-      : HighsSeparator(mipsolver, kSdCapBoundSepaString),
+  SdCapBoundCuts(const BeersMipSolver& mipsolver,
+                      const BeersMipWorker& mipworker)
+      : BeersSeparator(mipsolver, kSdCapBoundSepaString),
         mipworker_(&mipworker) {}
 
  private:
@@ -79,8 +79,8 @@ class SdCapBoundCuts : public HighsSeparator {
   std::vector<double> emitted_M_;
   // Mapping generation emitted_M_ was sized against; a restart re-derives
   // the link set and invalidates the positional keying.
-  HighsInt cached_generation_ = -2;
-  const HighsMipWorker* mipworker_ = nullptr;
+  BeersInt cached_generation_ = -2;
+  const BeersMipWorker* mipworker_ = nullptr;
 };
 
 }  // namespace mip

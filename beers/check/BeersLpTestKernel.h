@@ -18,7 +18,7 @@
 inline const BeersLpRoutes* routesOf(const BeersObjectLp* lp) {
   if (lp == nullptr) return nullptr;
   const BeersSimplex* engine =
-      dynamic_cast<const BeersSimplex*>(&lp->highs().simplexSolver());
+      dynamic_cast<const BeersSimplex*>(&lp->beers().simplexSolver());
   return engine ? engine->routes() : nullptr;
 }
 inline BeersLpRoutes* routesOf(BeersObjectLp* lp) {
@@ -35,10 +35,10 @@ inline const BeersLpNodeStats& nodeStatsOf(const BeersTestLp& lp) {
 }
 // The node route (with the cleanup lane) on or off: the LP's class.
 inline void enableNodeLp(BeersTestLp& lp, bool on) {
-  BeersSimplexClass cls = lp.highs().simplexClass();
+  BeersSimplexClass cls = lp.beers().simplexClass();
   cls.lanes = on ? (kBeersSimplexLaneStates | kBeersSimplexLaneCleanup)
                  : kBeersSimplexLaneNone;
-  lp.highs().setSimplexClass(cls);
+  lp.beers().setSimplexClass(cls);
 }
 
 class BeersLpKernel : public BeersTestLp {

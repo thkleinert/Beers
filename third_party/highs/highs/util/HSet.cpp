@@ -12,7 +12,7 @@
 
 #include <cassert>
 
-bool HSet::setup(const HighsInt size, const HighsInt max_entry,
+bool HSet::setup(const BeersInt size, const BeersInt max_entry,
                  const bool output_flag, FILE* log_file, const bool debug,
                  const bool allow_assert) {
   setup_ = false;
@@ -37,13 +37,13 @@ void HSet::clear() {
   if (debug_) debug();
 }
 
-bool HSet::add(const HighsInt entry) {
+bool HSet::add(const BeersInt entry) {
   if (entry < min_entry) return false;
   if (!setup_) setup(1, entry);
   if (entry > max_entry_) {
     // Entry exceeds what's allowable so far so can't be in the list
     pointer_.resize(entry + 1);
-    for (HighsInt ix = max_entry_ + 1; ix < entry; ix++)
+    for (BeersInt ix = max_entry_ + 1; ix < entry; ix++)
       pointer_[ix] = no_pointer;
     max_entry_ = entry;
   } else if (pointer_[entry] > no_pointer) {
@@ -52,7 +52,7 @@ bool HSet::add(const HighsInt entry) {
     return false;
   }
   // New entry
-  HighsInt size = entry_.size();
+  BeersInt size = entry_.size();
   if (count_ == size) {
     size++;
     entry_.resize(size);
@@ -63,7 +63,7 @@ bool HSet::add(const HighsInt entry) {
   return true;
 }
 
-bool HSet::remove(const HighsInt entry) {
+bool HSet::remove(const BeersInt entry) {
   if (!setup_) {
     setup(1, 0);
     if (debug_) debug();
@@ -71,11 +71,11 @@ bool HSet::remove(const HighsInt entry) {
   }
   if (entry < min_entry) return false;
   if (entry > max_entry_) return false;
-  HighsInt pointer = pointer_[entry];
+  BeersInt pointer = pointer_[entry];
   if (pointer == no_pointer) return false;
   pointer_[entry] = no_pointer;
   if (pointer < count_ - 1) {
-    HighsInt last_entry = entry_[count_ - 1];
+    BeersInt last_entry = entry_[count_ - 1];
     entry_[pointer] = last_entry;
     pointer_[last_entry] = pointer;
   }
@@ -84,7 +84,7 @@ bool HSet::remove(const HighsInt entry) {
   return true;
 }
 
-bool HSet::in(const HighsInt entry) const {
+bool HSet::in(const BeersInt entry) const {
   if (entry < min_entry) return false;
   if (entry > max_entry_) return false;
   return pointer_[entry] != no_pointer;
@@ -100,21 +100,21 @@ bool HSet::debug() const {
   if (!max_entry_ok) {
     if (output_flag_) {
       fprintf(log_file_,
-              "HSet: ERROR max_entry_ = %" HIGHSINT_FORMAT
-              " < %" HIGHSINT_FORMAT "\n",
+              "HSet: ERROR max_entry_ = %" BEERSINT_FORMAT
+              " < %" BEERSINT_FORMAT "\n",
               max_entry_, min_entry);
       print();
     }
     if (allow_assert_) assert(max_entry_ok);
     return false;
   }
-  HighsInt size = entry_.size();
+  BeersInt size = entry_.size();
   bool size_count_ok = size >= count_;
   if (!size_count_ok) {
     if (output_flag_) {
       fprintf(log_file_,
-              "HSet: ERROR entry_.size() = %" HIGHSINT_FORMAT
-              " is less than count_ = %" HIGHSINT_FORMAT "\n",
+              "HSet: ERROR entry_.size() = %" BEERSINT_FORMAT
+              " is less than count_ = %" BEERSINT_FORMAT "\n",
               size, count_);
       print();
     }
@@ -122,16 +122,16 @@ bool HSet::debug() const {
     return false;
   }
   // Check pointer_ is consistent with count_ and entry_
-  HighsInt count = 0;
-  for (HighsInt ix = 0; ix <= max_entry_; ix++) {
-    HighsInt pointer = pointer_[ix];
+  BeersInt count = 0;
+  for (BeersInt ix = 0; ix <= max_entry_; ix++) {
+    BeersInt pointer = pointer_[ix];
     if (pointer == no_pointer) continue;
     bool pointer_ok = pointer >= 0 && pointer < count_;
     if (!pointer_ok) {
       if (output_flag_) {
         fprintf(log_file_,
-                "HSet: ERROR pointer_[%" HIGHSINT_FORMAT "] = %" HIGHSINT_FORMAT
-                " is not in [0, %" HIGHSINT_FORMAT "]\n",
+                "HSet: ERROR pointer_[%" BEERSINT_FORMAT "] = %" BEERSINT_FORMAT
+                " is not in [0, %" BEERSINT_FORMAT "]\n",
                 ix, pointer, count_);
         print();
       }
@@ -139,13 +139,13 @@ bool HSet::debug() const {
       return false;
     }
     count++;
-    HighsInt entry = entry_[pointer];
+    BeersInt entry = entry_[pointer];
     bool entry_ok = entry == ix;
     if (!entry_ok) {
       if (output_flag_) {
         fprintf(log_file_,
-                "HSet: ERROR entry_[%" HIGHSINT_FORMAT "] is %" HIGHSINT_FORMAT
-                ", not %" HIGHSINT_FORMAT "\n",
+                "HSet: ERROR entry_[%" BEERSINT_FORMAT "] is %" BEERSINT_FORMAT
+                ", not %" BEERSINT_FORMAT "\n",
                 pointer, entry, ix);
         print();
       }
@@ -157,8 +157,8 @@ bool HSet::debug() const {
   if (!count_ok) {
     if (output_flag_) {
       fprintf(log_file_,
-              "HSet: ERROR pointer_ has %" HIGHSINT_FORMAT
-              " pointers, not %" HIGHSINT_FORMAT "\n",
+              "HSet: ERROR pointer_ has %" BEERSINT_FORMAT
+              " pointers, not %" BEERSINT_FORMAT "\n",
               count, count_);
       print();
     }
@@ -171,27 +171,27 @@ bool HSet::debug() const {
 void HSet::print() const {
   if (!setup_) return;
   if (log_file_ == NULL) return;
-  HighsInt size = entry_.size();
-  fprintf(log_file_, "\nSet(%" HIGHSINT_FORMAT ", %" HIGHSINT_FORMAT "):\n",
+  BeersInt size = entry_.size();
+  fprintf(log_file_, "\nSet(%" BEERSINT_FORMAT ", %" BEERSINT_FORMAT "):\n",
           size, max_entry_);
   fprintf(log_file_, "Pointers: Pointers|");
-  for (HighsInt ix = 0; ix <= max_entry_; ix++) {
+  for (BeersInt ix = 0; ix <= max_entry_; ix++) {
     if (pointer_[ix] != no_pointer)
-      fprintf(log_file_, " %4" HIGHSINT_FORMAT "", pointer_[ix]);
+      fprintf(log_file_, " %4" BEERSINT_FORMAT "", pointer_[ix]);
   }
   fprintf(log_file_, "\n");
   fprintf(log_file_, "          Entries |");
-  for (HighsInt ix = 0; ix <= max_entry_; ix++) {
+  for (BeersInt ix = 0; ix <= max_entry_; ix++) {
     if (pointer_[ix] != no_pointer)
-      fprintf(log_file_, " %4" HIGHSINT_FORMAT "", ix);
+      fprintf(log_file_, " %4" BEERSINT_FORMAT "", ix);
   }
   fprintf(log_file_, "\n");
   fprintf(log_file_, "Entries:  Indices |");
-  for (HighsInt ix = 0; ix < count_; ix++)
-    fprintf(log_file_, " %4" HIGHSINT_FORMAT "", ix);
+  for (BeersInt ix = 0; ix < count_; ix++)
+    fprintf(log_file_, " %4" BEERSINT_FORMAT "", ix);
   fprintf(log_file_, "\n");
   fprintf(log_file_, "          Entries |");
-  for (HighsInt ix = 0; ix < count_; ix++)
-    fprintf(log_file_, " %4" HIGHSINT_FORMAT "", entry_[ix]);
+  for (BeersInt ix = 0; ix < count_; ix++)
+    fprintf(log_file_, " %4" BEERSINT_FORMAT "", entry_[ix]);
   fprintf(log_file_, "\n");
 }

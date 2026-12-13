@@ -14,7 +14,7 @@
 #include <thread>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/check/BeersLpTestKernel.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "catch.hpp"
@@ -28,33 +28,33 @@ std::string instance(const std::string& model) {
 // A solver object holding adlittle, with `selector` as its simplex solver
 // and, for beers-lp, the class of an LP with the engine's routes.
 struct Fixture {
-  Highs highs;
+  Beers beers;
   BeersObjectLp lp;
   explicit Fixture(const std::string& selector, const std::string& model = "adlittle")
-      : lp(highs) {
+      : lp(beers) {
     // run() as the entry, one thread: run() refuses threads = 1 on a task
-    // scheduler of another width (Highs::initializeMultiThreading), and the
+    // scheduler of another width (Beers::initializeMultiThreading), and the
     // scheduler is the process's, so one a case before left behind is shut
     // down first
-    Highs::resetGlobalScheduler(true);
-    highs.setOptionValue("output_flag", false);
-    highs.setOptionValue("threads", 1);
-    highs.setOptionValue("bilevel_simplex_solver", selector);
+    Beers::resetGlobalScheduler(true);
+    beers.setOptionValue("output_flag", false);
+    beers.setOptionValue("threads", 1);
+    beers.setOptionValue("bilevel_simplex_solver", selector);
     lp.setRunEntry(true);
-    HighsOptions host;
+    BeersOptions host;
     host.bilevel_simplex_solver = selector;
     lp.setUpRouted(host);
-    REQUIRE(highs.readModel(instance(model)) != HighsStatus::kError);
-    highs.setOptionValue("output_flag", false);
+    REQUIRE(beers.readModel(instance(model)) != BeersStatus::kError);
+    beers.setOptionValue("output_flag", false);
   }
 };
 
 struct OptionSnapshot {
   double time_limit, objective_bound;
-  HighsInt simplex_iteration_limit, ipm_iteration_limit, simplex_strategy;
+  BeersInt simplex_iteration_limit, ipm_iteration_limit, simplex_strategy;
   std::string solver, presolve, run_crossover;
-  explicit OptionSnapshot(const Highs& h) {
-    const HighsOptions& o = h.getOptions();
+  explicit OptionSnapshot(const Beers& h) {
+    const BeersOptions& o = h.getOptions();
     time_limit = o.time_limit;
     objective_bound = o.objective_bound;
     simplex_iteration_limit = o.simplex_iteration_limit;
@@ -79,7 +79,7 @@ TEST_CASE("BeersObjectLp-request-set-up-and-restore", "[beers_object_lp]") {
   for (const std::string selector : {"highs", "beers-lp"}) {
     INFO("selector " << selector);
     Fixture f(selector);
-    const OptionSnapshot before(f.highs);
+    const OptionSnapshot before(f.beers);
     // Every field the options carry, then the plain request: the options
     // after each solve are the ones before it.
     LpSolveRequest request;
@@ -91,22 +91,22 @@ TEST_CASE("BeersObjectLp-request-set-up-and-restore", "[beers_object_lp]") {
     LpSolveResult result;
     REQUIRE(f.lp.solve(request, result) == LpReturn::kOk);
     REQUIRE(result.status == LpStatus::kOptimal);
-    REQUIRE(OptionSnapshot(f.highs) == before);
+    REQUIRE(OptionSnapshot(f.beers) == before);
     // The routed form of the same request (hints the routes take) sets
     // the options up only for a solve that reads them, and restores them.
     request.hints = kLpHintBilevelPairTree;
     REQUIRE(f.lp.solve(request, result) == LpReturn::kOk);
     REQUIRE(result.status == LpStatus::kOptimal);
-    REQUIRE(OptionSnapshot(f.highs) == before);
+    REQUIRE(OptionSnapshot(f.beers) == before);
     // The request's iteration limit is honoured (cold, one iteration).
     LpSolveRequest limited;
     limited.method = LpMethod::kDualSimplex;
     limited.start = LpStart::kCold;
     limited.iteration_limit = 1;
-    f.highs.clearSolver();
+    f.beers.clearSolver();
     REQUIRE(f.lp.solve(limited, result) != LpReturn::kError);
     REQUIRE(result.status == LpStatus::kIterationLimit);
-    REQUIRE(OptionSnapshot(f.highs) == before);
+    REQUIRE(OptionSnapshot(f.beers) == before);
   }
 }
 
@@ -121,7 +121,7 @@ TEST_CASE("BeersObjectLp-refusals", "[beers_object_lp]") {
   REQUIRE(f.lp.solve(barrier, result) == LpReturn::kError);
   REQUIRE(result.native_status == -1);
   // A cutoff when maximising.
-  f.highs.changeObjectiveSense(ObjSense::kMaximize);
+  f.beers.changeObjectiveSense(ObjSense::kMaximize);
   LpSolveRequest cutoff;
   cutoff.objective_cutoff = 0;
   REQUIRE(f.lp.solve(cutoff, result) == LpReturn::kError);
@@ -129,12 +129,12 @@ TEST_CASE("BeersObjectLp-refusals", "[beers_object_lp]") {
 }
 
 TEST_CASE("BeersObjectLp-status-mapping", "[beers_object_lp]") {
-  HighsLp lp;
+  BeersLp lp;
   lp.num_row_ = 1;
   lp.row_lower_ = {-1};
   lp.row_upper_ = {1};
   lp.offset_ = 3;
-  HighsInfo info;
+  BeersInfo info;
   info.invalidate();
   info.simplex_iteration_count = 7;
   BeersObjectLp::ResultInputs in;
@@ -144,7 +144,7 @@ TEST_CASE("BeersObjectLp-status-mapping", "[beers_object_lp]") {
   LpSolveResult r;
   // An LP without columns: optimal or infeasible by its row bounds, with
   // the offset as the objective.
-  in.model_status = HighsModelStatus::kModelEmpty;
+  in.model_status = BeersModelStatus::kModelEmpty;
   BeersObjectLp::mapResult(in, r);
   REQUIRE(r.status == LpStatus::kOptimal);
   REQUIRE(r.objective == 3);
@@ -153,7 +153,7 @@ TEST_CASE("BeersObjectLp-status-mapping", "[beers_object_lp]") {
   REQUIRE(r.status == LpStatus::kInfeasible);
   // A stop by the request's work stop is the work limit, unless the
   // interrupt flag was raised too.
-  in.model_status = HighsModelStatus::kInterrupt;
+  in.model_status = BeersModelStatus::kInterrupt;
   in.work_stop_fired = true;
   BeersObjectLp::mapResult(in, r);
   REQUIRE(r.status == LpStatus::kWorkLimit);
@@ -179,8 +179,8 @@ TEST_CASE("BeersObjectLp-status-mapping", "[beers_object_lp]") {
   REQUIRE(r.route == LpSolveRoute::kUnanswered);
   // A failed call reports none of the previous solve.
   in.note = BeersSimplexAnswerNote();
-  in.model_status = HighsModelStatus::kOptimal;
-  in.call_status = HighsStatus::kError;
+  in.model_status = BeersModelStatus::kOptimal;
+  in.call_status = BeersStatus::kError;
   BeersObjectLp::mapResult(in, r);
   REQUIRE(r.status == LpStatus::kError);
   REQUIRE(r.simplex_iterations == -1);
@@ -194,22 +194,22 @@ TEST_CASE("BeersObjectLp-status-mapping", "[beers_object_lp]") {
     stop.method = LpMethod::kDualSimplex;
     stop.start = LpStart::kCold;
     stop.work_deadline = f.lp.effort() + 1;
-    f.highs.clearSolver();
+    f.beers.clearSolver();
     f.lp.solve(stop, result);
     REQUIRE(result.status == LpStatus::kWorkLimit);
     REQUIRE(f.lp.currentStatus() == LpStatus::kWorkLimit);
-    Highs empty;
+    Beers empty;
     empty.setOptionValue("output_flag", false);
     empty.setOptionValue("threads", 1);
     empty.setOptionValue("bilevel_simplex_solver", selector);
     BeersObjectLp elp(empty);
-    HighsLp model;
+    BeersLp model;
     model.num_row_ = 1;
     model.row_lower_ = {1};
     model.row_upper_ = {2};
     model.a_matrix_.format_ = MatrixFormat::kColwise;
     model.a_matrix_.start_ = {0};
-    REQUIRE(empty.passModel(model) != HighsStatus::kError);
+    REQUIRE(empty.passModel(model) != BeersStatus::kError);
     elp.setRunEntry(true);
     elp.solve(LpSolveRequest(), result);
     REQUIRE(result.status == LpStatus::kInfeasible);
@@ -227,22 +227,22 @@ TEST_CASE("BeersObjectLp-own-basis", "[beers_object_lp]") {
   REQUIRE(result.route == LpSolveRoute::kSpecialised);
   // Held by the routes: read in the tree's form, with its tag.
   LpBasis held;
-  REQUIRE(f.highs.getSimplexOwnBasis(kBeersSimplexOwnBasisNeutralLp, &held));
+  REQUIRE(f.beers.getSimplexOwnBasis(kBeersSimplexOwnBasisNeutralLp, &held));
   REQUIRE(held.valid);
   REQUIRE(held.exact);
   REQUIRE(held.payload_source != BeersLpSource::kNone);
   // A form id the simplex solver does not have is never handed on.
   LpBasis other;
-  REQUIRE(!f.highs.getSimplexOwnBasis(kBeersSimplexOwnBasisNone, &other));
-  REQUIRE(!f.highs.getSimplexOwnBasis(kBeersSimplexOwnBasisNeutralLp + 1, &other));
+  REQUIRE(!f.beers.getSimplexOwnBasis(kBeersSimplexOwnBasisNone, &other));
+  REQUIRE(!f.beers.getSimplexOwnBasis(kBeersSimplexOwnBasisNeutralLp + 1, &other));
   bool done = true;
-  f.highs.setSimplexOwnBasis(kBeersSimplexOwnBasisNeutralLp + 1, &held, done);
+  f.beers.setSimplexOwnBasis(kBeersSimplexOwnBasisNeutralLp + 1, &held, done);
   REQUIRE(!done);
   // Taken: the state that holds it takes it back, the statuses stay
   // pending with it.
   REQUIRE(f.lp.setBasis(held) == LpReturn::kOk);
   LpBasis again;
-  REQUIRE(f.highs.getSimplexOwnBasis(kBeersSimplexOwnBasisNeutralLp, &again));
+  REQUIRE(f.beers.getSimplexOwnBasis(kBeersSimplexOwnBasisNeutralLp, &again));
   REQUIRE(again.col_status == held.col_status);
   REQUIRE(again.row_status == held.row_status);
   // The plain read agrees with the own-form read.
@@ -258,14 +258,14 @@ TEST_CASE("BeersObjectLp-own-basis", "[beers_object_lp]") {
       break;
     }
   REQUIRE(f.lp.setBasis(broken) == LpReturn::kError);
-  // Alien (not exact, no tag): installed through the object's HighsBasis,
+  // Alien (not exact, no tag): installed through the object's BeersBasis,
   // repaired, valid.
   LpBasis alien = held;
   alien.exact = false;
   alien.payload_source = BeersLpSource::kNone;
   alien.payload_tags[0] = alien.payload_tags[1] = -1;
   REQUIRE(f.lp.setBasis(alien) != LpReturn::kError);
-  REQUIRE(f.highs.basisValid());
+  REQUIRE(f.beers.basisValid());
   REQUIRE(f.lp.solve(node, result) == LpReturn::kOk);
   REQUIRE(result.status == LpStatus::kOptimal);
 }
@@ -281,10 +281,10 @@ TEST_CASE("BeersObjectLp-cleanup-lane-basis", "[beers_object_lp]") {
   // The lane holds the basis: the own-form read gives the statuses the
   // export gives, without exporting.
   LpBasis own;
-  REQUIRE(f.highs.getSimplexOwnBasis(kBeersSimplexOwnBasisNeutralLp, &own, false));
+  REQUIRE(f.beers.getSimplexOwnBasis(kBeersSimplexOwnBasisNeutralLp, &own, false));
   REQUIRE(own.valid);
   REQUIRE(own.exact);
-  const HighsBasis& exported = f.highs.getBasis();
+  const BeersBasis& exported = f.beers.getBasis();
   REQUIRE(exported.col_status.size() == own.col_status.size());
   for (size_t j = 0; j < own.col_status.size(); ++j)
     REQUIRE(static_cast<int>(exported.col_status[j]) ==
@@ -296,26 +296,26 @@ TEST_CASE("BeersObjectLp-cleanup-lane-basis", "[beers_object_lp]") {
 
 TEST_CASE("BeersObjectLp-checked-row-add", "[beers_object_lp]") {
   Fixture f("highs");
-  const HighsInt rows = f.highs.getNumRow();
+  const BeersInt rows = f.beers.getNumRow();
   const double lower = -1, upper = 1;
-  const HighsInt start = 0;
+  const BeersInt start = 0;
   // A repeated index, an index out of range, a value too large: refused,
   // nothing added.
-  const HighsInt repeated[2] = {0, 0};
+  const BeersInt repeated[2] = {0, 0};
   const double values[2] = {1, 2};
   REQUIRE(f.lp.addRows(1, &lower, &upper, 2, &start, repeated, values) ==
           LpReturn::kError);
-  const HighsInt out_of_range = f.highs.getNumCol();
+  const BeersInt out_of_range = f.beers.getNumCol();
   REQUIRE(f.lp.addRows(1, &lower, &upper, 1, &start, &out_of_range, values) ==
           LpReturn::kError);
-  const HighsInt col = 0;
+  const BeersInt col = 0;
   const double huge = kLpLargeMatrixValue;
   REQUIRE(f.lp.addRows(1, &lower, &upper, 1, &start, &col, &huge) ==
           LpReturn::kError);
-  REQUIRE(f.highs.getNumRow() == rows);
+  REQUIRE(f.beers.getNumRow() == rows);
   REQUIRE(f.lp.addRows(1, &lower, &upper, 1, &start, &col, values) ==
           LpReturn::kOk);
-  REQUIRE(f.highs.getNumRow() == rows + 1);
+  REQUIRE(f.beers.getNumRow() == rows + 1);
 }
 
 TEST_CASE("BeersObjectLp-copy-recipe", "[beers_object_lp]") {
@@ -335,14 +335,14 @@ TEST_CASE("BeersObjectLp-copy-recipe", "[beers_object_lp]") {
     f.lp.getBasis(source_basis);
     // The copy: same options, model, class and basis; it solves to the
     // same optimum from that basis without an iteration.
-    Highs copy_highs;
-    BeersObjectLp copy(copy_highs);
+    Beers copy_beers;
+    BeersObjectLp copy(copy_beers);
     copy.copyFrom(f.lp);
-    REQUIRE(copy_highs.getOptions().primal_feasibility_tolerance == 1e-8);
-    REQUIRE(copy_highs.getOptions().bilevel_simplex_solver == selector);
-    REQUIRE(copy_highs.getLp().num_col_ == f.highs.getLp().num_col_);
-    REQUIRE(copy_highs.getLp().a_matrix_.numNz() == f.highs.getLp().a_matrix_.numNz());
-    REQUIRE(copy_highs.simplexClass() == f.highs.simplexClass());
+    REQUIRE(copy_beers.getOptions().primal_feasibility_tolerance == 1e-8);
+    REQUIRE(copy_beers.getOptions().bilevel_simplex_solver == selector);
+    REQUIRE(copy_beers.getLp().num_col_ == f.beers.getLp().num_col_);
+    REQUIRE(copy_beers.getLp().a_matrix_.numNz() == f.beers.getLp().a_matrix_.numNz());
+    REQUIRE(copy_beers.simplexClass() == f.beers.simplexClass());
     REQUIRE(copy.barrierSolver() == kIpxString);
     std::vector<LpBasisStatus> cs, rs;
     copy.getBasisStatuses(cs, rs);
@@ -357,13 +357,13 @@ TEST_CASE("BeersObjectLp-copy-recipe", "[beers_object_lp]") {
   }
 }
 
-// The column-wise view of a row-wise HighsLp whose matrix leaves its own
+// The column-wise view of a row-wise BeersLp whose matrix leaves its own
 // dimensions unset (the follower recession check builds such an LP): the
 // transpose takes the LP's dimensions and keeps every entry; a column-wise
 // matrix is returned as it is.
 TEST_CASE("BeersObjectLp-colwise-matrix", "[beers_object_lp]") {
   // rows: x0 + 2 x2 ; 3 x1 ; 4 x0 + 5 x1 + 6 x2
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 3;
   lp.num_row_ = 3;
   lp.a_matrix_.format_ = MatrixFormat::kRowwise;
@@ -371,18 +371,18 @@ TEST_CASE("BeersObjectLp-colwise-matrix", "[beers_object_lp]") {
   lp.a_matrix_.index_ = {0, 2, 1, 0, 1, 2};
   lp.a_matrix_.value_ = {1, 2, 3, 4, 5, 6};
   REQUIRE(lp.a_matrix_.num_col_ == 0);
-  HighsSparseMatrix scratch;
-  const HighsSparseMatrix& a = BeersObjectLp::colwiseMatrix(lp, scratch);
+  BeersSparseMatrix scratch;
+  const BeersSparseMatrix& a = BeersObjectLp::colwiseMatrix(lp, scratch);
   REQUIRE(&a == &scratch);
   REQUIRE(a.isColwise());
   REQUIRE(a.num_col_ == 3);
   REQUIRE(a.num_row_ == 3);
-  REQUIRE(a.start_ == std::vector<HighsInt>({0, 2, 4, 6}));
-  REQUIRE(a.index_ == std::vector<HighsInt>({0, 2, 1, 2, 0, 2}));
+  REQUIRE(a.start_ == std::vector<BeersInt>({0, 2, 4, 6}));
+  REQUIRE(a.index_ == std::vector<BeersInt>({0, 2, 1, 2, 0, 2}));
   REQUIRE(a.value_ == std::vector<double>({1, 4, 3, 5, 2, 6}));
-  HighsLp colwise = lp;
+  BeersLp colwise = lp;
   colwise.a_matrix_ = scratch;
-  HighsSparseMatrix unused;
+  BeersSparseMatrix unused;
   REQUIRE(&BeersObjectLp::colwiseMatrix(colwise, unused) ==
           &colwise.a_matrix_);
 }
@@ -393,14 +393,14 @@ TEST_CASE("BeersObjectLp-colwise-matrix", "[beers_object_lp]") {
 TEST_CASE("BeersObjectLp-copy-clock", "[beers_object_lp]") {
   BeersObjectLp source;
   source.setWorkClock(BeersLpWorkClock::kAuxiliary);
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 1;
   lp.col_cost_ = {1, 1};
   lp.col_lower_ = {0, 0};
   lp.col_upper_ = {10, 10};
   lp.row_lower_ = {1};
-  lp.row_upper_ = {kHighsInf};
+  lp.row_upper_ = {kBeersInf};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_ = {0, 1, 2};
   lp.a_matrix_.index_ = {0, 0};
@@ -423,7 +423,7 @@ TEST_CASE("BeersObjectLp-copy-clock", "[beers_object_lp]") {
   ticks.setWorkClock(BeersLpWorkClock::kTicks);
   REQUIRE(ticks.effort() == 0.0);
   // Refused (cutoff when maximising): no time, no work.
-  copy.highs().changeObjectiveSense(ObjSense::kMaximize);
+  copy.beers().changeObjectiveSense(ObjSense::kMaximize);
   LpSolveRequest refused;
   refused.objective_cutoff = 1.0;
   LpSolveResult r;
@@ -459,7 +459,7 @@ LpSolveResult leftColdSolve(Fixture& f, SetUp set_up) {
     request.hints = kLpHintBilevelPairTree;
     request.presolve = LpToggle::kOn;
   }
-  f.highs.clearSolver();
+  f.beers.clearSolver();
   LpSolveResult result;
   f.lp.solve(request, result);
   return result;
@@ -482,13 +482,13 @@ TEST_CASE("BeersObjectLp-routes-wall-on-time-limit", "[beers_object_lp]") {
     BeersLpRoutes* routes = routesOf(&f.lp);
     REQUIRE(routes != nullptr);
     routes->beforeRoutesForTesting(&routesSpendWall);
-    const double run_time_before = f.highs.getRunTime();
+    const double run_time_before = f.beers.getRunTime();
     LpSolveResult result = leftColdSolve(f, set_up);
     REQUIRE(result.route != LpSolveRoute::kSpecialised);
     CHECK(result.status == LpStatus::kTimeLimit);
     // Set up before the call: the time limit is on the object's run clock,
     // which ran while the routes worked
     if (set_up != SetUp::kDeferred)
-      CHECK(f.highs.getRunTime() - run_time_before >= kRoutesWall);
+      CHECK(f.beers.getRunTime() - run_time_before >= kRoutesWall);
   }
 }

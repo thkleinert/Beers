@@ -487,7 +487,7 @@ static void decodeOutcome(In& in, LpRequestDumpOutcome& r) {
 }
 
 
-static void captureOptions(const HighsOptions& options, const bool optimize_lp,
+static void captureOptions(const BeersOptions& options, const bool optimize_lp,
                            LpRequestDumpFile& d) {
   d.has_native_options = true;
   d.native_entry = optimize_lp ? 1 : 0;
@@ -495,21 +495,21 @@ static void captureOptions(const HighsOptions& options, const bool optimize_lp,
     LpRequestDumpOption x;
     x.name = rec->name;
     switch (rec->type) {
-      case HighsOptionType::kBool: {
+      case BeersOptionType::kBool: {
         const auto* b = static_cast<const OptionRecordBool*>(rec);
         if (*b->value == b->default_value) continue;
         x.type = 0;
         x.i = *b->value ? 1 : 0;
         break;
       }
-      case HighsOptionType::kInt: {
+      case BeersOptionType::kInt: {
         const auto* b = static_cast<const OptionRecordInt*>(rec);
         if (*b->value == b->default_value) continue;
         x.type = 1;
         x.i = int64_t(*b->value);
         break;
       }
-      case HighsOptionType::kDouble: {
+      case BeersOptionType::kDouble: {
         const auto* b = static_cast<const OptionRecordDouble*>(rec);
         if (std::memcmp(b->value, &b->default_value, sizeof(double)) == 0)
           continue;
@@ -517,7 +517,7 @@ static void captureOptions(const HighsOptions& options, const bool optimize_lp,
         x.d = *b->value;
         break;
       }
-      case HighsOptionType::kString: {
+      case BeersOptionType::kString: {
         const auto* b = static_cast<const OptionRecordString*>(rec);
         if (*b->value == b->default_value) continue;
         x.type = 3;
@@ -591,7 +591,7 @@ struct BeersDumpSource {
   const BeersObjectLp* lp = nullptr;
   const BeersLpRoutes* routes() const {
     const BeersSimplex* engine =
-        dynamic_cast<const BeersSimplex*>(&lp->highs().simplexSolver());
+        dynamic_cast<const BeersSimplex*>(&lp->beers().simplexSolver());
     return engine ? engine->routes() : nullptr;
   }
 };
@@ -623,14 +623,14 @@ static void dumpBefore(const BeersDumpSource& src, const LpSolveRequest& request
   d.request.interrupt = nullptr;
   d.interrupt_set = request.interrupt != nullptr;
   {
-    const Highs& h = src.lp->highs();
+    const Beers& h = src.lp->beers();
     d.source = BeersLpSource::kDefault;
     d.resolved_method =
         BeersObjectLp::effectiveMethodOf(h.getOptions(), request.method);
     d.effort_at_start = src.lp->effort();
     d.defaults = BeersObjectLp::solveDefaultsOf(h.getOptions());
     d.capabilities = BeersObjectLp::kCapabilities;
-    BeersObjectLp::fromHighsLp(h.getLp(), d.model);
+    BeersObjectLp::fromBeersLp(h.getLp(), d.model);
     // The basis as the object holds it, read without changing what the
     // object or its simplex solver keep: a basis the simplex solver holds
     // back is read in its own form (statuses and tag, nothing exported,
@@ -639,16 +639,16 @@ static void dumpBefore(const BeersDumpSource& src, const LpSolveRequest& request
     // as handed out).
     if (h.basisValid() &&
         !h.getSimplexOwnBasis(kBeersSimplexOwnBasisNeutralLp, &d.basis, false)) {
-      const HighsInt num_col = h.getNumCol(), num_row = h.getNumRow();
+      const BeersInt num_col = h.getNumCol(), num_row = h.getNumRow();
       d.basis.clear();
       d.basis.valid = true;
       d.basis.exact = !h.basisAlien();  // a flag read, no export
       d.basis.col_status.resize(size_t(num_col));
       d.basis.row_status.resize(size_t(num_row));
-      for (HighsInt j = 0; j < num_col; ++j)
+      for (BeersInt j = 0; j < num_col; ++j)
         d.basis.col_status[size_t(j)] =
             static_cast<LpBasisStatus>(h.getBasisStatus(j));
-      for (HighsInt i = 0; i < num_row; ++i)
+      for (BeersInt i = 0; i < num_row; ++i)
         d.basis.row_status[size_t(i)] =
             static_cast<LpBasisStatus>(h.getBasisStatus(num_col + i));
     }

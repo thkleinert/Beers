@@ -12,22 +12,22 @@
 
 #include "io/HMPSIO.h"
 #include "io/HMpsFF.h"
-#include "lp_data/HighsLp.h"
-#include "lp_data/HighsLpUtils.h"
-#include "lp_data/HighsModelUtils.h"
+#include "lp_data/BeersLp.h"
+#include "lp_data/BeersLpUtils.h"
+#include "lp_data/BeersModelUtils.h"
 
 using free_format_parser::HMpsFF;
 
-FilereaderRetcode FilereaderMps::readModelFromFile(const HighsOptions& options,
+FilereaderRetcode FilereaderMps::readModelFromFile(const BeersOptions& options,
                                                    const std::string filename,
-                                                   HighsModel& model) {
-  HighsLp& lp = model.lp_;
-  HighsHessian& hessian = model.hessian_;
+                                                   BeersModel& model) {
+  BeersLp& lp = model.lp_;
+  BeersHessian& hessian = model.hessian_;
   // if free format parser
   // Parse file and return status.
   if (options.mps_parser_type_free) {
     HMpsFF parser{};
-    if (options.time_limit < kHighsInf && options.time_limit > 0)
+    if (options.time_limit < kBeersInf && options.time_limit > 0)
       parser.time_limit_ = options.time_limit;
 
     FreeFormatParserReturnCode result =
@@ -43,12 +43,12 @@ FilereaderRetcode FilereaderMps::readModelFromFile(const HighsOptions& options,
       case FreeFormatParserReturnCode::kFileNotFound:
         return FilereaderRetcode::kFileNotFound;
       case FreeFormatParserReturnCode::kFixedFormat:
-        highsLogUser(options.log_options, HighsLogType::kWarning,
+        beersLogUser(options.log_options, BeersLogType::kWarning,
                      "Free format reader has detected row/col names with "
                      "spaces: switching to fixed format parser\n");
         break;
       case FreeFormatParserReturnCode::kTimeout:
-        highsLogUser(options.log_options, HighsLogType::kWarning,
+        beersLogUser(options.log_options, BeersLogType::kWarning,
                      "Free format reader reached time_limit while parsing "
                      "the input file\n");
         return FilereaderRetcode::kTimeout;
@@ -77,9 +77,9 @@ FilereaderRetcode FilereaderMps::readModelFromFile(const HighsOptions& options,
   return return_code;
 }
 
-HighsStatus FilereaderMps::writeModelToFile(const HighsOptions& options,
+BeersStatus FilereaderMps::writeModelToFile(const BeersOptions& options,
                                             const std::string filename,
-                                            const HighsModel& model) {
+                                            const BeersModel& model) {
   assert(model.lp_.a_matrix_.isColwise());
   return writeModelAsMps(options, filename, model,
                          options.mps_parser_type_free);

@@ -248,12 +248,12 @@ cov.info
 #Unit test fallout
 
 #SCIP interface
-lpi_highs.cpp
+lpi_beers.cpp
 
-highs/highspy/highs_bindings.*.so
+highs/highspy/beers_bindings.*.so
 
 # Model written with HiGHSDEV=on
-HighsRunModel.mps
+BeersRunModel.mps
 
 # Website
 htdocs/

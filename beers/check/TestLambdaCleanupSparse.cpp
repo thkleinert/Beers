@@ -3,21 +3,21 @@
 #include <cmath>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "TestUtil.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
-#include "mip/HighsDomain.h"
+#include "mip/BeersDomain.h"
 #include "beers/mip/LambdaCleanup.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "mip/BeersMipSolver.h"
+#include "mip/BeersMipSolverData.h"
 
 using namespace beers::mip;
 
 namespace {
-HighsLp model() {
+BeersLp model() {
   // p is fixed at the supplied node point; d0,d1 float in the cleanup:
   // d0 + d1 = 1, d0 + p = 1, complementarity p*d1 = 0.
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 3;
   lp.num_row_ = 2;
   lp.col_cost_ = {1, 0, 0};
@@ -39,37 +39,37 @@ HighsLp model() {
 int main() {
   using beers_test::check;
   using Result = LambdaCleanup::Result;
-  HighsProfiling profiling;
-  Highs owner;
+  BeersProfiling profiling;
+  Beers owner;
   owner.setOptionValue("output_flag", false);
   owner.setOptionValue("threads", 1);
-  check(owner.initializeMultiThreading() == HighsStatus::kOk,
+  check(owner.initializeMultiThreading() == BeersStatus::kOk,
         "initialize the auxiliary scheduler");
   owner.initializeSingleThreadedProfiling(&profiling);
-  HighsCallback callback(nullptr);
-  HighsOptions options;
+  BeersCallback callback(nullptr);
+  BeersOptions options;
   options.output_flag = false;
   options.threads = 1;
-  HighsLp lp = model();
-  HighsSolution solution;
-  HighsMipSolver solver(callback, options, lp, solution);
+  BeersLp lp = model();
+  BeersSolution solution;
+  BeersMipSolver solver(callback, options, lp, solution);
   solver.setProfiling(&profiling);
-  HighsMipSolverData data(solver);
+  BeersMipSolverData data(solver);
   data.feastol = options.mip_feasibility_tolerance;
   // build() reads the MIP's original row matrix; no presolve/tree needed.
   data.ARstart_ = {0, 2, 4};
   data.ARindex_ = {1, 2, 0, 1};
   data.ARvalue_ = {1, 1, 1, 1};
-  HighsDomain domain(solver);
+  BeersDomain domain(solver);
   LambdaCleanup cleanup;
   cleanup.build(data);
   check(cleanup.built && !cleanup.rows_self_contained,
         "fixture has a mixed cleanup row and a pure dual row");
   if (!cleanup.built || cleanup.float_cols.size() != 2) return 1;
-  const HighsInt d0 = cleanup.cleanup_col_of[1];
-  const HighsInt d1 = cleanup.cleanup_col_of[2];
-  HighsInt mixed = -1;
-  for (HighsInt r = 0; r < (HighsInt)cleanup.rows.size(); ++r)
+  const BeersInt d0 = cleanup.cleanup_col_of[1];
+  const BeersInt d1 = cleanup.cleanup_col_of[2];
+  BeersInt mixed = -1;
+  for (BeersInt r = 0; r < (BeersInt)cleanup.rows.size(); ++r)
     if (!cleanup.rows[r].fixed_entries.empty()) mixed = r;
   check(mixed >= 0, "mixed row is present");
   if (mixed < 0) return 1;
@@ -112,33 +112,33 @@ int main() {
         "mixed-row infeasibility is not a subtree certificate");
   check(cleanup.retries_cold_ > 0 && cleanup.infeas_prunes_ == 0,
         "cold retry and feasible pure-row probe both ran");
-  check(worker.lp->highs().getLp().row_lower_[mixed] == -kHighsInf &&
-            worker.lp->highs().getLp().row_upper_[mixed] == kHighsInf &&
-            worker.applied_rl[mixed] == -kHighsInf &&
-            worker.applied_ru[mixed] == kHighsInf,
+  check(worker.lp->beers().getLp().row_lower_[mixed] == -kBeersInf &&
+            worker.lp->beers().getLp().row_upper_[mixed] == kBeersInf &&
+            worker.applied_rl[mixed] == -kBeersInf &&
+            worker.applied_ru[mixed] == kBeersInf,
         "probe-free row bounds and sparse mirrors agree");
   expectPoint(0.5, 0.5);
-  check(std::isfinite(worker.lp->highs().getLp().row_lower_[mixed]) &&
-            worker.applied_rl[mixed] == worker.lp->highs().getLp().row_lower_[mixed],
+  check(std::isfinite(worker.lp->beers().getLp().row_lower_[mixed]) &&
+            worker.applied_rl[mixed] == worker.lp->beers().getLp().row_lower_[mixed],
         "next call restores the mixed row after the probe");
 
   // A bound change followed by release must update the actual retained LP,
   // even when it leaves the optimum unchanged.
   domain.col_upper_[1] = 0.75;
   expectPoint(0.5, 0.5);
-  check(worker.lp->highs().getLp().col_upper_[d0] == 0.75,
+  check(worker.lp->beers().getLp().col_upper_[d0] == 0.75,
         "tightened column bound reached the persistent LP");
   domain.col_upper_[1] = 3;
-  worker.lp->highs().clearSolver();
+  worker.lp->beers().clearSolver();
   expectPoint(0.5, 0.5);
-  check(worker.lp->highs().getLp().col_upper_[d0] == 3,
+  check(worker.lp->beers().getLp().col_upper_[d0] == 3,
         "bound release survives a cold solver rebuild");
 
   cleanup.rows[mixed].lower = cleanup.rows[mixed].upper = 1.25;
   ++cleanup.generation;
   expectPoint(0.5, 0.75);
   check(worker.generation == cleanup.generation &&
-            worker.applied_rl[mixed] == worker.lp->highs().getLp().row_lower_[mixed],
+            worker.applied_rl[mixed] == worker.lp->beers().getLp().row_lower_[mixed],
         "generation rebuild resets the description and mirrors together");
   check(cleanup.fallback_error_ == 0, "no auxiliary API or scheduler errors");
   return beers_test::failures ? 1 : 0;

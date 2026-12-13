@@ -20,7 +20,7 @@
 //   restart presolve: 132 binaries and 78 continuous columns in [0, 1],
 //   coefficients in multiples of 1/51, right-hand side 6/51.  At the 110th
 //   cover, lambda holds a low part about as large as its high part, and an
-//   unnormalized HighsCDouble division gives lambda / al = -0.61 instead of
+//   unnormalized BeersCDouble division gives lambda / al = -0.61 instead of
 //   0.99, so both cover members get the coefficient zero.
 // - 1e6 x1 + 1.5e6 x2 + y <= 2.5e6 + 1e-4 - g, x binary, y in [0, 1e-4],
 //   for g = 5e-4 and 3e-4: lambda is about 1e-9 times the smallest cover
@@ -76,8 +76,8 @@
 #include <vector>
 
 #include "presolve/HPresolve.h"
-#include "presolve/HighsPostsolveStack.h"
-#include "lp_data/HighsOptions.h"
+#include "presolve/BeersPostsolveStack.h"
+#include "lp_data/BeersOptions.h"
 #include "TestUtil.hpp"
 
 using beers_test::check;
@@ -89,10 +89,10 @@ namespace
   // loop's covers depend on that order.  Built column by column, the tree is
   // a path from the largest index down, so the columns are numbered in the
   // reverse of the order in which the restarted solve walked the row.
-  const HighsInt kNumCol = 210;
+  const BeersInt kNumCol = 210;
   struct Entry
   {
-    HighsInt col;
+    BeersInt col;
     double val;
     int integer;
   };
@@ -358,17 +358,17 @@ namespace
   struct Validity
   {
     long long points = 0;
-    double excess = -kHighsInf;
+    double excess = -kBeersInf;
   };
 
   Validity checkRow(const Case& c, const std::vector<double>& val,
                     double rhs, double tmin, double tmax)
   {
-    const HighsInt n = (HighsInt)c.cols.size();
+    const BeersInt n = (BeersInt)c.cols.size();
     // original activity -> largest returned activity; keyed by lattice
     // value, or by point number when enumerating
     std::map<long long, std::pair<double, double>> best = {{0, {0.0, 0.0}}};
-    for (HighsInt j = 0; j < n; ++j)
+    for (BeersInt j = 0; j < n; ++j)
       {
         const Column& col = c.cols[j];
         if (!col.integer) continue;
@@ -402,7 +402,7 @@ namespace
   struct Outcome
   {
     bool ok = false;
-    HighsInt num_strengthened = -1;
+    BeersInt num_strengthened = -1;
     bool same = false;
     bool lessEqual = false;
     Validity validity;
@@ -412,61 +412,61 @@ namespace
   // Runs the rule on the row and checks the returned row against it.
   Outcome strengthen(const Case& c)
   {
-    const HighsInt n = (HighsInt)c.cols.size();
-    HighsLp lp;
+    const BeersInt n = (BeersInt)c.cols.size();
+    BeersLp lp;
     lp.num_col_ = n;
     lp.num_row_ = 1;
     lp.col_cost_.assign(n, 0.0);
-    lp.row_lower_ = {-kHighsInf};
+    lp.row_lower_ = {-kBeersInf};
     lp.row_upper_ = {c.rhs};
     lp.a_matrix_.format_ = MatrixFormat::kColwise;
     lp.a_matrix_.num_col_ = n;
     lp.a_matrix_.num_row_ = 1;
     lp.a_matrix_.start_.assign(n + 1, 0);
-    for (HighsInt j = 0; j < n; ++j)
+    for (BeersInt j = 0; j < n; ++j)
       {
         const Column& col = c.cols[j];
         lp.col_lower_.push_back(col.lower);
         lp.col_upper_.push_back(col.upper);
-        lp.integrality_.push_back(col.integer ? HighsVarType::kInteger
-                                              : HighsVarType::kContinuous);
-        lp.a_matrix_.start_[j] = (HighsInt)lp.a_matrix_.index_.size();
+        lp.integrality_.push_back(col.integer ? BeersVarType::kInteger
+                                              : BeersVarType::kContinuous);
+        lp.a_matrix_.start_[j] = (BeersInt)lp.a_matrix_.index_.size();
         if (col.val != 0.0)
           {
             lp.a_matrix_.index_.push_back(0);
             lp.a_matrix_.value_.push_back(col.val);
           }
       }
-    lp.a_matrix_.start_[n] = (HighsInt)lp.a_matrix_.index_.size();
+    lp.a_matrix_.start_[n] = (BeersInt)lp.a_matrix_.index_.size();
 
     Outcome out;
-    HighsOptions options;
+    BeersOptions options;
     options.output_flag = false;
     presolve::HPresolve presolve;
-    const std::vector<HighsVarType> integrality = lp.integrality_;
+    const std::vector<BeersVarType> integrality = lp.integrality_;
     if (!presolve.okSetInput(lp, options, -1)) return out;
     // The LP entry point declares every column continuous; the rule reads
     // the integrality from the model, so the MIP's is put back.
     lp.integrality_ = integrality;
-    presolve::HighsPostsolveStack stack;
+    presolve::BeersPostsolveStack stack;
     stack.initializeIndexMaps(1, n);
     const auto result =
         presolve.strengthenInequalities(stack, out.num_strengthened);
     out.ok = result == std::decay<decltype(result)>::type::kOk;
 
     // The returned row and bounds.
-    std::vector<HighsInt> index;
+    std::vector<BeersInt> index;
     std::vector<double> value;
     presolve.getRowEntries(0, index, value);
     std::vector<double> val(n, 0.0);
     for (size_t k = 0; k < index.size(); ++k) val[index[k]] = value[k];
     const double rhs = lp.row_upper_[0];
-    out.lessEqual = lp.row_lower_[0] == -kHighsInf && std::isfinite(rhs);
+    out.lessEqual = lp.row_lower_[0] == -kBeersInf && std::isfinite(rhs);
     out.same = true;
     double tmin = 0.0;
     double tmax = 0.0;
     double scale = std::fabs(c.rhs) + std::fabs(rhs);
-    for (HighsInt j = 0; j < n; ++j)
+    for (BeersInt j = 0; j < n; ++j)
       {
         const Column& col = c.cols[j];
         out.same = out.same && lp.col_lower_[j] == col.lower &&
@@ -507,7 +507,7 @@ int main()
 {
   {
     const Case c = restartCut();
-    HighsInt nnz = 0;
+    BeersInt nnz = 0;
     for (const Column& col : c.cols) nnz += col.val != 0.0;
     check(nnz == 210, "the restart cut has its 210 columns");
   }

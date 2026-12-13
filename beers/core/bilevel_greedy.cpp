@@ -21,7 +21,7 @@ namespace beers
   {
     namespace greedy
     {
-BilevelGreedy::BilevelGreedy(const Highs& src,
+BilevelGreedy::BilevelGreedy(const Beers& src,
                        const beers::util::InstanceData& data,
                        const std::vector<DomShift>& dom_shift)
           : data_(data)
@@ -68,13 +68,13 @@ BilevelGreedy::apply_column_bounds(const std::vector<Real>& lb,
           if (foll_)
             for (Index v = 0; v < n_cols; ++v)
               {
-                const Real cl = foll_->highs().getLp().col_lower_[v];
-                const Real cu = foll_->highs().getLp().col_upper_[v];
+                const Real cl = foll_->beers().getLp().col_lower_[v];
+                const Real cu = foll_->beers().getLp().col_upper_[v];
                 if (lb[v] == cl && ub[v] == cu) continue;
                 // leader columns are re-pinned per solve; their effective box
                 // is enforced through lb_/ub_ (solve_follower_on)
                 if (v >= n_ul) ++n_follower;
-                foll_->highs().changeColsBounds(1, &v, &lb[v], &ub[v]);
+                foll_->beers().changeColsBounds(1, &v, &lb[v], &ub[v]);
               }
           if (Index(src_lb_.size()) == n_prim)
             for (Index v = 0; v < n_cols; ++v)
@@ -82,7 +82,7 @@ BilevelGreedy::apply_column_bounds(const std::vector<Real>& lb,
                 src_lb_[v] = lb[v];
                 src_ub_[v] = ub[v];
                 if (fc_hpr_)
-                  fc_hpr_->highs().changeColsBounds(1, &v, &lb[v], &ub[v]);
+                  fc_hpr_->beers().changeColsBounds(1, &v, &lb[v], &ub[v]);
               }
           const Index n_duals = data_.num_ll_duals();
           if (first_dual >= 0 && first_dual + n_duals <= Index(lb.size()) &&
@@ -355,7 +355,7 @@ BilevelGreedy::leader_seed(const std::vector<Real>& point) const
         }
 
 bool
-BilevelGreedy::detect(const Highs& src)
+BilevelGreedy::detect(const Beers& src)
         {
           if (data_.ll_num_primal_constraints == 0) return false;
           if (data_.dl.num_nonzeros() == 0) return false;
@@ -431,7 +431,7 @@ BilevelGreedy::search_from(const std::vector<Real>& seed, std::vector<Real>& out
         }
 
 void
-BilevelGreedy::build_follower(const Highs& src)
+BilevelGreedy::build_follower(const Beers& src)
         {
           // Auxiliary LP (aux_lp): silent, single-threaded (greedy runs on
           // its own async thread, so keep its LP off the shared
@@ -781,7 +781,7 @@ BilevelGreedy::solve_follower_on(BeersObjectLp& m, const std::vector<Real>& lead
             }
           // THE TIME LIMIT ON A PERSISTENT MODEL IS CUMULATIVE, NOT PER-SOLVE.
           // HiGHS compares options_.time_limit against timer_.read() -- the
-          // object's run clock -- and HighsTimer::start() ACCUMULATES into
+          // object's run clock -- and BeersTimer::start() ACCUMULATES into
           // clock_time[] rather than zeroing it; only the constructor zeroes.
           // So on a model that is solved over and over (which is the entire
           // design of this one) "time_limit = my remaining budget" means "stop
@@ -1020,30 +1020,30 @@ BilevelGreedy::select_duals(const std::vector<Real>& leader, Real lp1_obj,
           if (!dual_lp_)
             {
               sel_cost_.assign(n_duals, Real(0));
-              HighsLp lp;
+              BeersLp lp;
               lp.num_col_ = n_duals;
               lp.num_row_ = n_ll_vars;
               lp.col_cost_.assign(n_duals, 0.0);
               lp.col_lower_ = eff_dlo_;
               lp.col_upper_ = eff_dhi_;
               // stationarity rows, one per follower column (local index)
-              std::vector<std::vector<std::pair<HighsInt, double>>> col(n_duals);
+              std::vector<std::vector<std::pair<BeersInt, double>>> col(n_duals);
               for (Index r = 0; r < n_ll; ++r)
                 for (const auto& e : view.D[r])
                   if (e.first >= ul && e.first < ul + n_ll_vars)
-                    col[r].push_back({HighsInt(e.first - ul), e.second});
+                    col[r].push_back({BeersInt(e.first - ul), e.second});
               for (Index p = 0; p < n_lb; ++p)
                 {
                   const Index v = data_.ll_var_with_lb_idxs[p];
                   if (v >= ul && v < ul + n_ll_vars)
-                    col[n_ll + p].push_back({HighsInt(v - ul), -1.0});
+                    col[n_ll + p].push_back({BeersInt(v - ul), -1.0});
                   sel_cost_[n_ll + p] = -data_.primal_vars.lb(v);
                 }
               for (Index p = 0; p < n_ub; ++p)
                 {
                   const Index v = data_.ll_var_with_ub_idxs[p];
                   if (v >= ul && v < ul + n_ll_vars)
-                    col[n_ll + n_lb + p].push_back({HighsInt(v - ul), 1.0});
+                    col[n_ll + n_lb + p].push_back({BeersInt(v - ul), 1.0});
                   sel_cost_[n_ll + n_lb + p] = data_.primal_vars.ub(v);
                 }
               std::vector<double> rhs(n_ll_vars, 0.0);
@@ -1067,7 +1067,7 @@ BilevelGreedy::select_duals(const std::vector<Real>& leader, Real lp1_obj,
                       lp.a_matrix_.value_.push_back(e.second);
                     }
                   lp.a_matrix_.start_.push_back(
-                    HighsInt(lp.a_matrix_.index_.size()));
+                    BeersInt(lp.a_matrix_.index_.size()));
                 }
               // silent, one thread, presolve at the solver object's default
               dual_lp_ = ::beers::util::make_aux_lp(
@@ -1114,13 +1114,13 @@ BilevelGreedy::select_duals(const std::vector<Real>& leader, Real lp1_obj,
               lo[k] = std::max(lo[k], 0.0);
               hi[k] = std::min(hi[k], 0.0);
             };
-            const double* row_up = foll_->highs().getLp().row_upper_.data();
-            const double* row_dn = foll_->highs().getLp().row_lower_.data();
+            const double* row_up = foll_->beers().getLp().row_upper_.data();
+            const double* row_dn = foll_->beers().getLp().row_lower_.data();
             for (Index r = 0; r < n_ll && r < Index(rv.size()); ++r)
               {
                 const double up = row_up[r], dn = row_dn[r];
-                if (up < kHighsInf && dn > -kHighsInf) continue;  // '='
-                const double b = up < kHighsInf ? up : dn;
+                if (up < kBeersInf && dn > -kBeersInf) continue;  // '='
+                const double b = up < kBeersInf ? up : dn;
                 if (slack(rv[r], b)) fix0(r);
               }
             for (Index p = 0; p < n_lb; ++p)
@@ -1145,7 +1145,7 @@ BilevelGreedy::select_duals(const std::vector<Real>& leader, Real lp1_obj,
                                  "box excludes 0; unselected duals ship\n";
                   return false;
                 }
-            dual_lp_->highs().changeColsBounds(0, n_duals - 1, lo.data(),
+            dual_lp_->beers().changeColsBounds(0, n_duals - 1, lo.data(),
                                                hi.data());
           }
           const auto t_sel = std::chrono::steady_clock::now();

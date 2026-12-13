@@ -187,7 +187,7 @@ namespace beers
 
       std::string mps_filename_;
       std::string aux_filename_;
-      Highs mps_model_;
+      Beers mps_model_;
 
       // some general model sizes
       Dimension num_vars_;

@@ -43,7 +43,7 @@ class HEkkDualRow {
    * Done either for the whole pivotal row (see HEkkDualRow::setup), or
    * just for a slice (see HEkkDual::initSlice)
    */
-  void setupSlice(HighsInt size  //!< Dimension of slice
+  void setupSlice(BeersInt size  //!< Dimension of slice
   );
   /**
    * @brief Clear the packed data by zeroing packCount and workCount
@@ -56,7 +56,7 @@ class HEkkDualRow {
    * Offset of numCol is used when packing row_ep
    */
   void chooseMakepack(const HVector* row,    //!< Row to be packed
-                      const HighsInt offset  //!< Offset for indices
+                      const BeersInt offset  //!< Offset for indices
   );
   /**
    * @brief Determine the possible variables - candidates for CHUZC
@@ -79,7 +79,7 @@ class HEkkDualRow {
    * perturbation not being relatively too small, returns positive if
    * dual unboundedness is suspected
    */
-  HighsInt chooseFinal();
+  BeersInt chooseFinal();
 
   /**
    * @brief Identifies the groups of degenerate nodes in BFRT after a
@@ -90,9 +90,9 @@ class HEkkDualRow {
   bool chooseFinalWorkGroupHeap();
 
   void chooseFinalLargeAlpha(
-      HighsInt& breakIndex, HighsInt& breakGroup, HighsInt pass_workCount,
-      const std::vector<std::pair<HighsInt, double>>& pass_workData,
-      const std::vector<HighsInt>& pass_workGroup);
+      BeersInt& breakIndex, BeersInt& breakGroup, BeersInt pass_workCount,
+      const std::vector<std::pair<BeersInt, double>>& pass_workData,
+      const std::vector<BeersInt>& pass_workGroup);
 
   /**
    * @brief Update bounds when flips have occurred, and accumulate the
@@ -104,8 +104,8 @@ class HEkkDualRow {
    * @brief Update the dual values
    */
   void updateDual(
-      double theta  //!< Multiple of pivotal row to add HighsInt to duals
-                    //      HighsInt variable_out  //!< Index of leaving column
+      double theta  //!< Multiple of pivotal row to add BeersInt to duals
+                    //      BeersInt variable_out  //!< Index of leaving column
   );
   /**
    * @brief Create a list of nonbasic free columns
@@ -128,24 +128,24 @@ class HEkkDualRow {
    * @brief Delete the list of nonbasic free columns
    */
   void deleteFreelist(
-      HighsInt iColumn  //!< Index of column to remove from Freelist
+      BeersInt iColumn  //!< Index of column to remove from Freelist
   );
 
   /**
    * @brief Compute (contribution to) the Devex weight
    */
-  void computeDevexWeight(const HighsInt slice = -1);
+  void computeDevexWeight(const BeersInt slice = -1);
 
-  HighsInt debugChooseColumnInfeasibilities() const;
+  BeersInt debugChooseColumnInfeasibilities() const;
   void debugReportBfrtVar(
-      const HighsInt ix,
-      const std::vector<std::pair<HighsInt, double>>& pass_workData) const;
+      const BeersInt ix,
+      const std::vector<std::pair<BeersInt, double>>& pass_workData) const;
   // References:
   HEkk& ekk_instance_;
 
-  HighsInt workSize = -1;  //!< Size of the HEkkDualRow slice: Initialise it
+  BeersInt workSize = -1;  //!< Size of the HEkkDualRow slice: Initialise it
                            //!< here to avoid compiler warning
-  const HighsInt* workNumTotPermutation =
+  const BeersInt* workNumTotPermutation =
       nullptr;  //!< Pointer to ekk_instance_.numTotPermutation();
   const int8_t* workMove =
       nullptr;  //!< Pointer to ekk_instance_.basis_.nonbasicMove_;
@@ -153,16 +153,16 @@ class HEkkDualRow {
       nullptr;  //!< Pointer to ekk_instance_.info_.workDual_;
   const double* workRange =
       nullptr;  //!< Pointer to ekk_instance_.info_.workRange_;
-  const HighsInt* work_devex_index =
+  const BeersInt* work_devex_index =
       nullptr;  //!< Pointer to
                 //!< ekk_instance_.info_.devex_index_;
 
   // Freelist:
-  std::set<HighsInt> freeList;  //!< Freelist itself
+  std::set<BeersInt> freeList;  //!< Freelist itself
 
   // packed data:
-  HighsInt packCount = 0;           //!< number of packed indices/values
-  std::vector<HighsInt> packIndex;  //!< Packed indices
+  BeersInt packCount = 0;           //!< number of packed indices/values
+  std::vector<BeersInt> packIndex;  //!< Packed indices
   std::vector<double> packValue;    //!< Packed values
 
   // (Local) value of computed weight
@@ -172,21 +172,21 @@ class HEkkDualRow {
   double workAlpha = 0.;   //!< Original copy of pivotal computed row-wise
   double workTheta = 0.;   //!< Original copy of dual step workDual[workPivot] /
                            //!< workAlpha;
-  HighsInt workPivot = 0;  //!< Index of the column entering the basis
-  HighsInt workCount = 0;  //!< Number of BFRT flips
+  BeersInt workPivot = 0;  //!< Index of the column entering the basis
+  BeersInt workCount = 0;  //!< Number of BFRT flips
 
-  std::vector<std::pair<HighsInt, double>>
+  std::vector<std::pair<BeersInt, double>>
       workData;  //!< Index-Value pairs for ratio test
-  std::vector<HighsInt>
+  std::vector<BeersInt>
       workGroup;  //!< Pointers into workData for degenerate nodes in BFRT
 
   // Independent identifiers for heap-based sort in BFRT
-  HighsInt alt_workCount = 0;
-  std::vector<std::pair<HighsInt, double>> original_workData;
-  std::vector<std::pair<HighsInt, double>> sorted_workData;
-  std::vector<HighsInt> alt_workGroup;
+  BeersInt alt_workCount = 0;
+  std::vector<std::pair<BeersInt, double>> original_workData;
+  std::vector<std::pair<BeersInt, double>> sorted_workData;
+  std::vector<BeersInt> alt_workGroup;
 
-  HighsSimplexAnalysis* analysis = nullptr;
+  BeersSimplexAnalysis* analysis = nullptr;
 };
 
 #endif /* SIMPLEX_HEKKDUALROW_H_ */

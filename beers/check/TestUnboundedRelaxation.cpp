@@ -183,7 +183,7 @@ void apiCase(const std::string& stem, const std::string& presolve,
   beers::core::Options options;
   options.time_limit(60);
   options.threads(1);
-  options.add_highs_option("presolve", presolve);
+  options.add_beers_option("presolve", presolve);
   solver.solve(options);
   const StatusCode want = expect == Expect::kUnboundedRelaxation
                               ? StatusCode::UNBOUNDED_RELAXATION

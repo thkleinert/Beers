@@ -25,14 +25,14 @@
 #include <utility>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "beers/data/model_ops.h"
 #include "beers/data/instance_loader.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "beers/lp_iface/LpRouteTally.h"
 #include "beers/padm/padm_block.h"
 #include "beers/padm/padm_reformulation.h"
-#include "parallel/HighsParallel.h"
+#include "parallel/BeersParallel.h"
 
 namespace util = beers::util;
 using beers::padm_heuristic::PadmBlock;
@@ -73,7 +73,7 @@ static Model model(int n, int m, unsigned seed) {
   return d;
 }
 
-static void build(Highs& h, const Model& d) {
+static void build(Beers& h, const Model& d) {
   const std::vector<double> lb(d.n, 0.0), ub(d.n, 10.0);
   const std::vector<char> types(d.n, 'C');
   util::hgs_add_vars(h, d.n, lb, ub, types);
@@ -85,18 +85,18 @@ static void build(Highs& h, const Model& d) {
 
 // The solve of a solver-object block: the time limit against the run
 // clock, the tick clamp as a callback on the block work.
-static beers::MIPSolverExitCode solveReference(Highs& h, double tick_clamp,
+static beers::MIPSolverExitCode solveReference(Beers& h, double tick_clamp,
                                                double time_limit = 1e6) {
   util::hgs_param(h, util::SolverRealParam::TIME_LIMIT,
                   h.getRunTime() + time_limit, false);
   if (tick_clamp > 0) {
     const double stop = BeersObjectLp::blockWorkOf(h) + tick_clamp;
-    Highs* hp = &h;
+    Beers* hp = &h;
     h.setPresolveWorkLimit(tick_clamp /
                            BeersObjectLp::kPolicyTicksPerPresolveWork);
     h.setCallback(
-        [hp, stop](int, const std::string&, const HighsCallbackOutput*,
-                   HighsCallbackInput* in, void*) {
+        [hp, stop](int, const std::string&, const BeersCallbackOutput*,
+                   BeersCallbackInput* in, void*) {
           if (BeersObjectLp::blockWorkOf(*hp) > stop)
             in->user_interrupt = true;
         },
@@ -106,12 +106,12 @@ static beers::MIPSolverExitCode solveReference(Highs& h, double tick_clamp,
   util::hgs_optimize(h);
   if (tick_clamp > 0) {
     h.stopCallback(kCallbackSimplexInterrupt);
-    h.setPresolveWorkLimit(kHighsInf);
+    h.setPresolveWorkLimit(kBeersInf);
   }
   return util::hgs_status_or(h, beers::MIPSolverExitCode::NUMERIC);
 }
 
-static void same(const PadmBlock& block, const Highs& ref,
+static void same(const PadmBlock& block, const Beers& ref,
                  beers::MIPSolverExitCode block_code,
                  beers::MIPSolverExitCode ref_code, const std::string& step) {
   check(block_code == ref_code, step + ": exit code");
@@ -140,9 +140,9 @@ static void continuousBlock(unsigned seed) {
   const Model d = model(60, 40, seed);
   PadmBlock::TraceTag tag;
   PadmBlock block;
-  Highs ref;
+  Beers ref;
   util::hgs_init(ref);
-  for (Highs* h : {&block.model(), &ref}) build(*h, d);
+  for (Beers* h : {&block.model(), &ref}) build(*h, d);
   block.set_threads(1);
   util::hgs_param(ref, util::SolverIntParam::NUM_THREADS, 1, false);
   check(!block.on_block_lp(), "on its LP before its first solve");
@@ -176,9 +176,9 @@ static void continuousBlock(unsigned seed) {
     same(block, ref, code, ref_code, "cost round " + std::to_string(round));
     if (round == 1) block.get_basis(recorded);
   }
-  const HighsBasis ref_recorded = [&]() {
-    HighsBasis b;
-    BeersObjectLp::toHighsBasis(recorded, b);
+  const BeersBasis ref_recorded = [&]() {
+    BeersBasis b;
+    BeersObjectLp::toBeersBasis(recorded, b);
     return b;
   }();
 
@@ -238,9 +238,9 @@ static void continuousBlock(unsigned seed) {
   // a recorded basis, one row short: the cut row enters basic
   check(block.set_basis(recorded), "recorded basis refused");
   {
-    HighsBasis b = ref_recorded;
-    b.row_status.resize(ref.getNumRow(), HighsBasisStatus::kBasic);
-    check(ref.setBasis(b) == HighsStatus::kOk, "reference basis refused");
+    BeersBasis b = ref_recorded;
+    b.row_status.resize(ref.getNumRow(), BeersBasisStatus::kBasic);
+    check(ref.setBasis(b) == BeersStatus::kOk, "reference basis refused");
   }
   code = block.solve(1e6, 0.0, nullptr, tag);
   ref_code = solveReference(ref, 0.0);
@@ -254,7 +254,7 @@ static void continuousBlock(unsigned seed) {
   for (int j = 0; j < d.n; ++j) cost[j] = -1.0 - (7 * j) % 11;
   double full = 0;
   {
-    Highs probe;
+    Beers probe;
     util::hgs_init(probe);
     probe.passOptions(ref.getOptions());
     probe.passModel(ref.getLp());
@@ -304,7 +304,7 @@ static void continuousBlock(unsigned seed) {
 // A larger packing LP, built in a solver object, with every other column
 // fixed at 0: presolve removes those columns entry by entry, so its work
 // goes well past loading the matrix.
-static void buildLarge(Highs& h) {
+static void buildLarge(Beers& h) {
   const Model d = model(1500, 600, 29u);
   build(h, d);
   for (int j = 0; j < d.n; j += 2) h.changeColBounds(j, 0.0, 0.0);
@@ -317,7 +317,7 @@ static void buildLarge(Highs& h) {
 static void clampedFirstSolve() {
   double presolve_work = 0;
   {
-    Highs probe;
+    Beers probe;
     util::hgs_init(probe);
     buildLarge(probe);
     util::hgs_param(probe, util::SolverIntParam::NUM_THREADS, 1, false);
@@ -329,9 +329,9 @@ static void clampedFirstSolve() {
   }
   const double clamp = presolve_work / 4;
   PadmBlock block;
-  Highs ref;
+  Beers ref;
   util::hgs_init(ref);
-  for (Highs* h : {&block.model(), &ref}) buildLarge(*h);
+  for (Beers* h : {&block.model(), &ref}) buildLarge(*h);
   block.set_threads(1);
   standardBackend(block);
   util::hgs_param(ref, util::SolverIntParam::NUM_THREADS, 1, false);
@@ -395,9 +395,9 @@ static void routedBlock(unsigned seed, bool primal) {
   const Model d = model(60, 40, seed);
   PadmBlock::TraceTag tag;
   PadmBlock block;
-  Highs ref;
+  Beers ref;
   util::hgs_init(ref);
-  for (Highs* h : {&block.model(), &ref}) build(*h, d);
+  for (Beers* h : {&block.model(), &ref}) build(*h, d);
   block.set_threads(1);
   util::hgs_param(ref, util::SolverIntParam::NUM_THREADS, 1, false);
   lpRouteTallyReset();
@@ -415,7 +415,7 @@ static void routedBlock(unsigned seed, bool primal) {
               std::to_string(ref.getInfo().objective_function_value));
     // the point is primal feasible for the reference model
     const std::vector<double>& x = block.solution();
-    const HighsLp& lp = ref.getLp();
+    const BeersLp& lp = ref.getLp();
     check(int(x.size()) == lp.num_col_, name + ": point size");
     for (int j = 0; j < lp.num_col_; ++j)
       check(x[j] >= lp.col_lower_[j] - 1e-6 && x[j] <= lp.col_upper_[j] + 1e-6,
@@ -497,12 +497,12 @@ static void serialOnSchedulerThread() {
   std::thread t([&failure]() {
     try {
       const Model d = model(40, 30, 5u);
-      Highs outer;
+      Beers outer;
       util::hgs_init(outer);
       build(outer, d);
-      outer.setOptionValue("threads", HighsInt{2});
-      check(outer.run() == HighsStatus::kOk, "outer solve");
-      check(highs::parallel::attached_num_threads() == 2,
+      outer.setOptionValue("threads", BeersInt{2});
+      check(outer.run() == BeersStatus::kOk, "outer solve");
+      check(beers::parallel::attached_num_threads() == 2,
             "no 2-thread scheduler on this thread");
       PadmBlock block;
       build(block.model(), d);
@@ -517,7 +517,7 @@ static void serialOnSchedulerThread() {
     } catch (const std::exception& e) {
       failure = e.what();
     }
-    Highs::resetGlobalScheduler(true);
+    Beers::resetGlobalScheduler(true);
   });
   t.join();
   check(failure.empty(), failure);
@@ -529,9 +529,9 @@ static void infeasibleAndUnbounded() {
   const Model d = model(30, 20, 13u);
   {
     PadmBlock block;
-    Highs ref;
+    Beers ref;
     util::hgs_init(ref);
-    for (Highs* h : {&block.model(), &ref}) build(*h, d);
+    for (Beers* h : {&block.model(), &ref}) build(*h, d);
     block.set_threads(1);
     util::hgs_param(ref, util::SolverIntParam::NUM_THREADS, 1, false);
     standardBackend(block);
@@ -550,10 +550,10 @@ static void infeasibleAndUnbounded() {
   {
     // min -x0 - x1 over x >= 0, one row x0 - x1 <= 1: unbounded along x1
     PadmBlock block;
-    Highs ref;
+    Beers ref;
     util::hgs_init(ref);
-    for (Highs* h : {&block.model(), &ref}) {
-      const std::vector<double> lb(2, 0.0), ub(2, kHighsInf);
+    for (Beers* h : {&block.model(), &ref}) {
+      const std::vector<double> lb(2, 0.0), ub(2, kBeersInf);
       util::hgs_add_vars(*h, 2, lb, ub, std::vector<char>(2, 'C'));
       util::hgs_add_constr(*h, 2, {0, 1}, {1.0, -1.0}, '<', 1.0);
       util::hgs_obj_coeffs(*h, {-1.0, -1.0});
@@ -717,7 +717,7 @@ static void mipClampInsideLp() {
   check(free_block.solve(1e6, 0.0, nullptr, tag) ==
             beers::MIPSolverExitCode::OPTIMAL,
         "MIP clamp: unclamped solve");
-  const HighsInt free_iters =
+  const BeersInt free_iters =
       free_block.model().getInfo().simplex_iteration_count;
   // the block's charge per LP iteration at this size: the 42 000 floor
   const int64_t limit = 10;
@@ -726,7 +726,7 @@ static void mipClampInsideLp() {
             std::to_string(free_iters) + " LP iterations");
   const beers::MIPSolverExitCode code =
       block.solve(1e6, double(limit) * 42000.0, nullptr, tag);
-  const HighsInt iters = block.model().getInfo().simplex_iteration_count;
+  const BeersInt iters = block.model().getInfo().simplex_iteration_count;
   check(code != beers::MIPSolverExitCode::OPTIMAL && block.clamp_hit(),
         "MIP clamp: the clamped solve was not stopped at its clamp");
   check(iters <= limit,
@@ -763,16 +763,16 @@ static void quadraticRefusal(const std::string& quadratic_stem) {
   const Model d = model(20, 12, 11u);
   PadmBlock block;
   build(block.model(), d);
-  std::vector<HighsInt> start(d.n + 1), index(d.n);
+  std::vector<BeersInt> start(d.n + 1), index(d.n);
   std::vector<double> value(d.n, 1.0);
   for (int j = 0; j < d.n; ++j) {
     start[j] = j;
     index[j] = j;
   }
   start[d.n] = d.n;
-  check(block.model().passHessian(d.n, d.n, (HighsInt)HessianFormat::kTriangular,
+  check(block.model().passHessian(d.n, d.n, (BeersInt)HessianFormat::kTriangular,
                                   start.data(), index.data(),
-                                  value.data()) == HighsStatus::kOk,
+                                  value.data()) == BeersStatus::kOk,
         "pass a Hessian to the block's solver object");
   check(refusesQuadratic([&] {
           block.solve(1e6, 0.0, nullptr, PadmBlock::TraceTag());

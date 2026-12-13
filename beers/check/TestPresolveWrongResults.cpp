@@ -12,12 +12,12 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "TestUtil.hpp"
 
 namespace {
 
-const double kInf = kHighsInf;
+const double kInf = kBeersInf;
 
 bool objectiveOk(double obj, double optimum) {
   return std::fabs(obj - optimum) <= 1e-6 * std::max(1.0, std::fabs(optimum));
@@ -25,45 +25,45 @@ bool objectiveOk(double obj, double optimum) {
 
 struct MipCase {
   std::string name;
-  std::function<void(Highs&)> load;
-  HighsModelStatus status;
+  std::function<void(Beers&)> load;
+  BeersModelStatus status;
   double optimum;
   std::vector<std::string> presolve;
-  std::function<void(Highs&)> options;
+  std::function<void(Beers&)> options;
 };
 
 void runMip(const MipCase& c) {
   for (const char* simplex : {"highs", "beers-lp"}) {
     for (const std::string& presolve : c.presolve) {
-      Highs highs;
-      highs.setOptionValue("output_flag", false);
-      highs.setOptionValue("bilevel_simplex_solver", std::string(simplex));
-      if (c.options) c.options(highs);
-      c.load(highs);
-      highs.setOptionValue("presolve", presolve);
-      highs.run();
-      const HighsModelStatus status = highs.getModelStatus();
-      const double obj = highs.getInfo().objective_function_value;
+      Beers beers;
+      beers.setOptionValue("output_flag", false);
+      beers.setOptionValue("bilevel_simplex_solver", std::string(simplex));
+      if (c.options) c.options(beers);
+      c.load(beers);
+      beers.setOptionValue("presolve", presolve);
+      beers.run();
+      const BeersModelStatus status = beers.getModelStatus();
+      const double obj = beers.getInfo().objective_function_value;
       std::printf("%s %s presolve %s: %s, objective %.9g\n", c.name.c_str(),
                   simplex, presolve.c_str(),
-                  highs.modelStatusToString(status).c_str(), obj);
+                  beers.modelStatusToString(status).c_str(), obj);
       bool ok = status == c.status;
-      if (ok && c.status == HighsModelStatus::kOptimal)
+      if (ok && c.status == BeersModelStatus::kOptimal)
         ok = objectiveOk(obj, c.optimum);
       beers_test::check(ok, c.name + " with " + simplex + ", presolve " +
                                 presolve);
-      highs.resetGlobalScheduler(true);
+      beers.resetGlobalScheduler(true);
     }
   }
 }
 
-void passLp(Highs& highs, const HighsLp& lp) {
-  if (highs.passModel(lp) != HighsStatus::kOk)
+void passLp(Beers& beers, const BeersLp& lp) {
+  if (beers.passModel(lp) != BeersStatus::kOk)
     beers_test::check(false, "pass model " + lp.model_name_);
 }
 
-void readFile(Highs& highs, const char* file) {
-  if (highs.readModel(file) != HighsStatus::kOk)
+void readFile(Beers& beers, const char* file) {
+  if (beers.readModel(file) != BeersStatus::kOk)
     beers_test::check(false, std::string("read ") + file);
 }
 
@@ -74,8 +74,8 @@ int main() {
 
   // #3234: inequality strengthening in double precision gave a wrong optimum.
   cases.push_back({"issue-2900",
-                   [](Highs& h) { readFile(h, BEERS_ISSUE2900_MPS); },
-                   HighsModelStatus::kOptimal,
+                   [](Beers& h) { readFile(h, BEERS_ISSUE2900_MPS); },
+                   BeersModelStatus::kOptimal,
                    294856559.369,
                    {"off", "on"},
                    nullptr});
@@ -83,8 +83,8 @@ int main() {
   // #3260: simple probing substituted with implied bounds that an earlier
   // substitution of the same row had changed.
   cases.push_back({"pr-3260",
-                   [](Highs& h) {
-                     HighsLp lp;
+                   [](Beers& h) {
+                     BeersLp lp;
                      lp.model_name_ = "pr-3260";
                      lp.num_col_ = 3;
                      lp.num_row_ = 2;
@@ -96,12 +96,12 @@ int main() {
                      lp.a_matrix_.start_ = {0, 2, 4, 6};
                      lp.a_matrix_.index_ = {0, 1, 0, 1, 0, 1};
                      lp.a_matrix_.value_ = {1, 1, 1, 1, 1, 1};
-                     lp.integrality_ = {HighsVarType::kInteger,
-                                        HighsVarType::kInteger,
-                                        HighsVarType::kContinuous};
+                     lp.integrality_ = {BeersVarType::kInteger,
+                                        BeersVarType::kInteger,
+                                        BeersVarType::kContinuous};
                      passLp(h, lp);
                    },
-                   HighsModelStatus::kOptimal,
+                   BeersModelStatus::kOptimal,
                    0.0,
                    {"on"},
                    nullptr});
@@ -114,8 +114,8 @@ int main() {
   // y = 4 b, so b = 1 looks infeasible and the optimum b = 1, y = 3
   // (objective -1) is cut off.
   cases.push_back({"simple-probing-implied-bounds",
-                   [](Highs& h) {
-                     HighsLp lp;
+                   [](Beers& h) {
+                     BeersLp lp;
                      lp.model_name_ = "simple-probing-implied-bounds";
                      lp.num_col_ = 3;  // b, z, y
                      lp.num_row_ = 2;
@@ -128,12 +128,12 @@ int main() {
                      lp.a_matrix_.start_ = {0, 1, 3, 5};
                      lp.a_matrix_.index_ = {1, 0, 1, 0, 1};
                      lp.a_matrix_.value_ = {-3, 1, 4, 1, 1};
-                     lp.integrality_ = {HighsVarType::kInteger,
-                                        HighsVarType::kInteger,
-                                        HighsVarType::kContinuous};
+                     lp.integrality_ = {BeersVarType::kInteger,
+                                        BeersVarType::kInteger,
+                                        BeersVarType::kContinuous};
                      passLp(h, lp);
                    },
-                   HighsModelStatus::kOptimal,
+                   BeersModelStatus::kOptimal,
                    -1.0,
                    {"off", "on"},
                    nullptr});
@@ -141,8 +141,8 @@ int main() {
   // #3268: substituting an integer column by an implied-integer one lost
   // the integrality.
   cases.push_back({"pr-3268",
-                   [](Highs& h) {
-                     HighsLp lp;
+                   [](Beers& h) {
+                     BeersLp lp;
                      lp.model_name_ = "pr-3268";
                      lp.num_col_ = 5;
                      lp.num_row_ = 3;
@@ -156,12 +156,12 @@ int main() {
                      lp.a_matrix_.index_ = {1, 2, 0, 1, 0, 1, 0, 2, 1, 2};
                      lp.a_matrix_.value_ = {2, -2, 1, -6, 3, 2, -1, 1, -2, 1};
                      lp.integrality_ = {
-                         HighsVarType::kContinuous, HighsVarType::kInteger,
-                         HighsVarType::kInteger, HighsVarType::kInteger,
-                         HighsVarType::kSemiInteger};
+                         BeersVarType::kContinuous, BeersVarType::kInteger,
+                         BeersVarType::kInteger, BeersVarType::kInteger,
+                         BeersVarType::kSemiInteger};
                      passLp(h, lp);
                    },
-                   HighsModelStatus::kInfeasible,
+                   BeersModelStatus::kInfeasible,
                    0.0,
                    {"on"},
                    nullptr});
@@ -169,8 +169,8 @@ int main() {
   // #3276: a new implied-integer column kept a weaker bound than its
   // fractional implied bound (upstream issue 3274).
   cases.push_back({"issue-3274-1",
-                   [](Highs& h) {
-                     HighsLp lp;
+                   [](Beers& h) {
+                     BeersLp lp;
                      lp.model_name_ = "issue-3274-1";
                      lp.num_col_ = 4;
                      lp.num_row_ = 3;
@@ -183,17 +183,17 @@ int main() {
                      lp.a_matrix_.index_ = {1, 0, 0, 1, 2, 1, 2};
                      lp.a_matrix_.value_ = {1, 1, -1, 1, -68, -1, -1};
                      lp.integrality_ = {
-                         HighsVarType::kInteger, HighsVarType::kInteger,
-                         HighsVarType::kContinuous, HighsVarType::kInteger};
+                         BeersVarType::kInteger, BeersVarType::kInteger,
+                         BeersVarType::kContinuous, BeersVarType::kInteger};
                      passLp(h, lp);
                    },
-                   HighsModelStatus::kOptimal,
+                   BeersModelStatus::kOptimal,
                    0.0,
                    {"on", "off"},
                    nullptr});
   cases.push_back({"issue-3274-2",
-                   [](Highs& h) {
-                     HighsLp lp;
+                   [](Beers& h) {
+                     BeersLp lp;
                      lp.model_name_ = "issue-3274-2";
                      lp.num_col_ = 3;
                      lp.num_row_ = 2;
@@ -205,20 +205,20 @@ int main() {
                      lp.a_matrix_.start_ = {0, 2, 4, 5};
                      lp.a_matrix_.index_ = {0, 1, 0, 1, 1};
                      lp.a_matrix_.value_ = {9, 1, 7, -1, -1};
-                     lp.integrality_ = {HighsVarType::kSemiContinuous,
-                                        HighsVarType::kInteger,
-                                        HighsVarType::kInteger};
+                     lp.integrality_ = {BeersVarType::kSemiContinuous,
+                                        BeersVarType::kInteger,
+                                        BeersVarType::kInteger};
                      passLp(h, lp);
                    },
-                   HighsModelStatus::kOptimal,
+                   BeersModelStatus::kOptimal,
                    1.0,
                    {"on", "off"},
                    nullptr});
 
   // #3285: dominated-column analysis applied an infinite bound prediction.
   cases.push_back({"presolve-free-integer-column",
-                   [](Highs& h) {
-                     HighsLp lp;
+                   [](Beers& h) {
+                     BeersLp lp;
                      lp.model_name_ = "presolve-free-integer-column";
                      lp.num_col_ = 6;
                      lp.num_row_ = 2;
@@ -232,12 +232,12 @@ int main() {
                      lp.a_matrix_.index_ = {1, 0, 1, 1, 1, 1, 0};
                      lp.a_matrix_.value_ = {-1, -1, -1, -3, 1, 4, -1};
                      lp.integrality_ = {
-                         HighsVarType::kContinuous, HighsVarType::kContinuous,
-                         HighsVarType::kInteger,    HighsVarType::kInteger,
-                         HighsVarType::kInteger,    HighsVarType::kInteger};
+                         BeersVarType::kContinuous, BeersVarType::kContinuous,
+                         BeersVarType::kInteger,    BeersVarType::kInteger,
+                         BeersVarType::kInteger,    BeersVarType::kInteger};
                      passLp(h, lp);
                    },
-                   HighsModelStatus::kOptimal,
+                   BeersModelStatus::kOptimal,
                    -468.0,
                    {"on"},
                    nullptr});
@@ -247,15 +247,15 @@ int main() {
   // fix too, so it only guards against a regression here.
   cases.push_back(
       {"dominated-column-double-fixing",
-       [](Highs& h) {
-         HighsLp lp;
+       [](Beers& h) {
+         BeersLp lp;
          lp.model_name_ = "dominated-column-double-fixing";
          lp.num_col_ = 12;
          lp.num_row_ = 10;
          lp.col_cost_ = {-6, -4, 4, 8, 1, 5, -3, -3, -10, 4, 0, 0};
          lp.col_lower_.assign(lp.num_col_, 0);
          lp.col_upper_.assign(lp.num_col_, 1);
-         lp.integrality_.assign(lp.num_col_, HighsVarType::kInteger);
+         lp.integrality_.assign(lp.num_col_, BeersVarType::kInteger);
          lp.row_lower_ = {-kInf, -kInf, -kInf, -kInf, -kInf,
                           -2,    -kInf, -kInf, -1,    -kInf};
          lp.row_upper_ = {3, -2, 3, 1, 4, -2, -1, 4, -1, 1};
@@ -270,7 +270,7 @@ int main() {
                                 1,  4,  -1, -2, -1, 1,  3,  1};
          passLp(h, lp);
        },
-       HighsModelStatus::kInfeasible,
+       BeersModelStatus::kInfeasible,
        0.0,
        {"off", "on"},
        nullptr});
@@ -278,8 +278,8 @@ int main() {
   // #3332: implied row-dual bounds survived the loss of the dual side they
   // were derived from.
   cases.push_back({"implied-row-dual-bound-invalidation",
-                   [](Highs& h) {
-                     HighsLp lp;
+                   [](Beers& h) {
+                     BeersLp lp;
                      lp.model_name_ = "implied-row-dual-bound-invalidation";
                      lp.num_col_ = 6;
                      lp.num_row_ = 2;
@@ -289,16 +289,16 @@ int main() {
                      lp.row_lower_ = {-13, 11};
                      lp.row_upper_ = {kInf, 11};
                      lp.integrality_ = {
-                         HighsVarType::kInteger,    HighsVarType::kInteger,
-                         HighsVarType::kInteger,    HighsVarType::kContinuous,
-                         HighsVarType::kInteger,    HighsVarType::kInteger};
+                         BeersVarType::kInteger,    BeersVarType::kInteger,
+                         BeersVarType::kInteger,    BeersVarType::kContinuous,
+                         BeersVarType::kInteger,    BeersVarType::kInteger};
                      lp.a_matrix_.format_ = MatrixFormat::kColwise;
                      lp.a_matrix_.start_ = {0, 2, 4, 5, 6, 8, 10};
                      lp.a_matrix_.index_ = {0, 1, 0, 1, 1, 1, 0, 1, 0, 1};
                      lp.a_matrix_.value_ = {-3, 1, -1, -1, -2, -1, -8, 1, -1, 10};
                      passLp(h, lp);
                    },
-                   HighsModelStatus::kOptimal,
+                   BeersModelStatus::kOptimal,
                    -4.0,
                    {"on", "off"},
                    nullptr});
@@ -306,11 +306,11 @@ int main() {
   // #3468: inequality strengthening dropped small terms and derived an
   // invalid coefficient (optimum 21166, wrong answer 23138).
   cases.push_back({"issue-3461",
-                   [](Highs& h) { readFile(h, BEERS_ISSUE3461_MPS); },
-                   HighsModelStatus::kOptimal,
+                   [](Beers& h) { readFile(h, BEERS_ISSUE3461_MPS); },
+                   BeersModelStatus::kOptimal,
                    21166.0,
                    {"on"},
-                   [](Highs& h) {
+                   [](Beers& h) {
                      h.setOptionValue("mip_rel_gap", 0.0);
                      h.setOptionValue("mip_abs_gap", 0.0);
                    }});
@@ -324,14 +324,14 @@ int main() {
     const double tol = 1.0 / (1 << 20);
     const double coeff = 2 / tol;
     for (int variant = 0; variant < 2; ++variant) {
-      HighsLp lp;
+      BeersLp lp;
       lp.num_col_ = 2;
       lp.num_row_ = 4;
       lp.sense_ = ObjSense::kMaximize;
       lp.col_cost_ = {1, 0};
       lp.col_lower_ = {0, 0};
       lp.col_upper_ = {3, 3};
-      lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kInteger};
+      lp.integrality_ = {BeersVarType::kInteger, BeersVarType::kInteger};
       lp.a_matrix_.format_ = MatrixFormat::kColwise;
       lp.a_matrix_.start_ = {0, 2, 6};
       lp.a_matrix_.index_ = {0, 1, 0, 1, 2, 3};
@@ -350,24 +350,24 @@ int main() {
           variant == 0 ? "issue-3389" : "issue-3389-binding-row";
       for (const char* simplex : {"highs", "beers-lp"}) {
         for (const char* presolve : {"off", "on"}) {
-          Highs highs;
-          highs.setOptionValue("output_flag", false);
-          highs.setOptionValue("bilevel_simplex_solver", std::string(simplex));
-          highs.setOptionValue("mip_feasibility_tolerance", tol);
-          highs.setOptionValue("presolve", std::string(presolve));
-          passLp(highs, lp);
-          highs.run();
-          const double obj = highs.getInfo().objective_function_value;
+          Beers beers;
+          beers.setOptionValue("output_flag", false);
+          beers.setOptionValue("bilevel_simplex_solver", std::string(simplex));
+          beers.setOptionValue("mip_feasibility_tolerance", tol);
+          beers.setOptionValue("presolve", std::string(presolve));
+          passLp(beers, lp);
+          beers.run();
+          const double obj = beers.getInfo().objective_function_value;
           std::printf("%s %s presolve %s: %s, objective %.12g\n", name.c_str(),
                       simplex, presolve,
-                      highs.modelStatusToString(highs.getModelStatus()).c_str(),
+                      beers.modelStatusToString(beers.getModelStatus()).c_str(),
                       obj);
           beers_test::check(
-              highs.getModelStatus() == HighsModelStatus::kOptimal &&
+              beers.getModelStatus() == BeersModelStatus::kOptimal &&
                   (std::fabs(obj - 1) < 1e-8 ||
                    std::fabs(obj - (2 - 0.5 * tol)) < 1e-8),
               name + " with " + simplex + ", presolve " + presolve);
-          highs.resetGlobalScheduler(true);
+          beers.resetGlobalScheduler(true);
         }
       }
     }
@@ -377,7 +377,7 @@ int main() {
   // minimisation sign. A redundant row forces postsolve; the duals of the
   // original rows must not change.
   {
-    HighsLp lp;
+    BeersLp lp;
     lp.model_name_ = "blending";
     lp.num_col_ = 2;
     lp.num_row_ = 2;
@@ -391,28 +391,28 @@ int main() {
     lp.a_matrix_.index_ = {0, 1, 0, 1};
     lp.a_matrix_.value_ = {0.3, 0.7, 0.5, 0.5};
     lp.sense_ = ObjSense::kMaximize;
-    Highs h;
+    Beers h;
     h.setOptionValue("output_flag", false);
     passLp(h, lp);
     h.setOptionValue("solver", "ipm");
     h.setOptionValue("run_crossover", "off");
     h.run();
     const double objective = h.getObjectiveValue();
-    const HighsSolution solution = h.getSolution();
-    std::vector<HighsInt> index = {0, 1};
+    const BeersSolution solution = h.getSolution();
+    std::vector<BeersInt> index = {0, 1};
     std::vector<double> value = {1, 1};
     h.addRow(-kInf, 1000, 2, index.data(), value.data());
     h.clearSolver();
     h.run();
-    bool ok = h.getModelStatus() == HighsModelStatus::kOptimal &&
+    bool ok = h.getModelStatus() == BeersModelStatus::kOptimal &&
               beers_test::near(objective, h.getObjectiveValue(), 1e-6);
-    for (HighsInt i = 0; i < lp.num_col_; i++) {
+    for (BeersInt i = 0; i < lp.num_col_; i++) {
       std::printf("max-lp-dual-postsolve col %d dual %g -> %g\n", int(i),
                   solution.col_dual[i], h.getSolution().col_dual[i]);
       ok = ok && beers_test::near(solution.col_dual[i],
                                   h.getSolution().col_dual[i], 1e-6);
     }
-    for (HighsInt i = 0; i < lp.num_row_; i++) {
+    for (BeersInt i = 0; i < lp.num_row_; i++) {
       std::printf("max-lp-dual-postsolve row %d dual %g -> %g\n", int(i),
                   solution.row_dual[i], h.getSolution().row_dual[i]);
       ok = ok && beers_test::near(solution.row_dual[i],
@@ -426,7 +426,7 @@ int main() {
   // scale and could put the row at the wrong bound; with IPM and crossover
   // and then without, all four bound and sign variants must solve.
   {
-    HighsLp lp;
+    BeersLp lp;
     lp.num_col_ = 3;
     lp.num_row_ = 2;
     lp.col_cost_ = {2, -1, 1};
@@ -440,18 +440,18 @@ int main() {
       lp.a_matrix_.value_ = {1, -4, -1, 4, 3, -12};
       for (int lhs_flip = 0; lhs_flip < 2; lhs_flip++) {
         for (const char* crossover : {"on", "off"}) {
-          Highs h;
+          Beers h;
           h.setOptionValue("output_flag", false);
           h.setOptionValue("solver", "ipm");
           h.setOptionValue("run_crossover", std::string(crossover));
           passLp(h, lp);
-          const HighsStatus run_status = h.run();
+          const BeersStatus run_status = h.run();
           std::printf("test-duplicate-row flip %d %d crossover %s: %s\n",
                       bound_flip, lhs_flip, crossover,
                       h.modelStatusToString(h.getModelStatus()).c_str());
           beers_test::check(
-              run_status == HighsStatus::kOk &&
-                  h.getModelStatus() == HighsModelStatus::kOptimal,
+              run_status == BeersStatus::kOk &&
+                  h.getModelStatus() == BeersModelStatus::kOptimal,
               "test-duplicate-row variant " + std::to_string(bound_flip) +
                   std::to_string(lhs_flip) + " crossover " + crossover);
           h.resetGlobalScheduler(true);

@@ -13,26 +13,26 @@
 #ifndef HSIMPLEXNLA_H_
 #define HSIMPLEXNLA_H_
 
-#include "lp_data/HighsDebug.h"
-#include "simplex/HighsSimplexAnalysis.h"
+#include "lp_data/BeersDebug.h"
+#include "simplex/BeersSimplexAnalysis.h"
 #include "simplex/SimplexStruct.h"
 #include "util/HFactor.h"
 
-const HighsInt kReportItemLimit = 25;
+const BeersInt kReportItemLimit = 25;
 const double kDensityForIndexing = 0.4;
 
 struct ProductFormUpdate {
   bool valid_ = false;
-  HighsInt num_row_;
-  HighsInt update_count_;
-  vector<HighsInt> pivot_index_;
+  BeersInt num_row_;
+  BeersInt update_count_;
+  vector<BeersInt> pivot_index_;
   vector<double> pivot_value_;
-  vector<HighsInt> start_;
-  vector<HighsInt> index_;
+  vector<BeersInt> start_;
+  vector<BeersInt> index_;
   vector<double> value_;
   void clear();
-  void setup(const HighsInt num_row, const double expected_density);
-  HighsInt update(HVector* aq, HighsInt* iRow);
+  void setup(const BeersInt num_row, const double expected_density);
+  BeersInt update(HVector* aq, BeersInt* iRow);
   void btran(HVector& rhs) const;
   void ftran(HVector& rhs) const;
 };
@@ -47,70 +47,70 @@ struct SimplexIterate {
 
 class HSimplexNla {
  private:
-  void setup(const HighsLp* lp, HighsInt* basic_index,
-             const HighsOptions* options, HighsTimer* timer,
-             HighsSimplexAnalysis* analysis,
-             const HighsSparseMatrix* factor_a_matrix,
+  void setup(const BeersLp* lp, BeersInt* basic_index,
+             const BeersOptions* options, BeersTimer* timer,
+             BeersSimplexAnalysis* analysis,
+             const BeersSparseMatrix* factor_a_matrix,
              const double factor_pivot_threshold);
 
-  void setLpAndScalePointers(const HighsLp* lp);
-  void setPointers(const HighsLp* for_lp,
-                   const HighsSparseMatrix* factor_a_matrix = NULL,
-                   HighsInt* basic_index = NULL,
-                   const HighsOptions* options = NULL, HighsTimer* timer = NULL,
-                   HighsSimplexAnalysis* analysis = NULL);
+  void setLpAndScalePointers(const BeersLp* lp);
+  void setPointers(const BeersLp* for_lp,
+                   const BeersSparseMatrix* factor_a_matrix = NULL,
+                   BeersInt* basic_index = NULL,
+                   const BeersOptions* options = NULL, BeersTimer* timer = NULL,
+                   BeersSimplexAnalysis* analysis = NULL);
   void clear();
-  HighsInt invert();
+  BeersInt invert();
   void btran(HVector& rhs, const double expected_density) const;
   void ftran(HVector& rhs, const double expected_density) const;
   void btranInScaledSpace(
       HVector& rhs, const double expected_density) const;
   void ftranInScaledSpace(
       HVector& rhs, const double expected_density) const;
-  void update(HVector* aq, HVector* ep, HighsInt* iRow, HighsInt* hint);
+  void update(HVector* aq, HVector* ep, BeersInt* iRow, BeersInt* hint);
 
   void putInvert();
   void getInvert();
 
   void transformForUpdate(HVector* column, HVector* row_ep,
-                          const HighsInt variable_in, const HighsInt row_out);
-  double variableScaleFactor(const HighsInt iVar) const;
-  double basicColScaleFactor(const HighsInt iCol) const;
-  double pivotInScaledSpace(const HVector* aq, const HighsInt variable_in,
-                            const HighsInt row_out) const;
+                          const BeersInt variable_in, const BeersInt row_out);
+  double variableScaleFactor(const BeersInt iVar) const;
+  double basicColScaleFactor(const BeersInt iCol) const;
+  double pivotInScaledSpace(const HVector* aq, const BeersInt variable_in,
+                            const BeersInt row_out) const;
   void setPivotThreshold(const double new_pivot_threshold);
 
   void applyBasisMatrixColScale(HVector& rhs) const;
   void applyBasisMatrixRowScale(HVector& rhs) const;
   void unapplyBasisMatrixRowScale(HVector& rhs) const;
-  double rowEp2NormInScaledSpace(const HighsInt iRow,
+  double rowEp2NormInScaledSpace(const BeersInt iRow,
                                  const HVector& row_ep) const;
-  void addCols(const HighsLp* updated_lp);
-  bool sparseLoopStyle(const HighsInt count, const HighsInt dim,
-                       HighsInt& to_entry) const;
+  void addCols(const BeersLp* updated_lp);
+  bool sparseLoopStyle(const BeersInt count, const BeersInt dim,
+                       BeersInt& to_entry) const;
   void reportArray(const std::string message, const HVector* vector,
                    const bool force = false) const;
-  void reportArray(const std::string message, const HighsInt offset,
+  void reportArray(const std::string message, const BeersInt offset,
                    const HVector* vector, const bool force = false) const;
   void reportArraySparse(const std::string message, const HVector* vector,
                          const bool force = false) const;
-  void reportArraySparse(const std::string message, const HighsInt offset,
+  void reportArraySparse(const std::string message, const BeersInt offset,
                          const HVector* vector, const bool force = false) const;
   void reportPackValue(const std::string message, const HVector* vector,
                        const bool force = false) const;
   // Debug methods
-  HighsDebugStatus debugCheckData(const std::string message = "") const;
-  HighsDebugStatus debugCheckInvert(const std::string message,
-                                    const HighsInt alt_debug_level = -1) const;
+  BeersDebugStatus debugCheckData(const std::string message = "") const;
+  BeersDebugStatus debugCheckInvert(const std::string message,
+                                    const BeersInt alt_debug_level = -1) const;
   double debugInvertResidualError(const bool transposed,
                                   const HVector& solution,
                                   HVector& residual) const;
-  HighsDebugStatus debugReportInvertSolutionError(const bool transposed,
+  BeersDebugStatus debugReportInvertSolutionError(const bool transposed,
                                                   const HVector& true_solution,
                                                   const HVector& solution,
                                                   HVector& residual,
                                                   const bool force) const;
-  HighsDebugStatus debugReportInvertSolutionError(
+  BeersDebugStatus debugReportInvertSolutionError(
       const std::string source, const bool transposed,
       const double solve_error_norm, const double residual_error_norm,
       const bool force) const;
@@ -120,12 +120,12 @@ class HSimplexNla {
   // Pointers:
 
   // Class data members
-  const HighsLp* lp_;
-  const HighsScale* scale_;
-  HighsInt* basic_index_;
-  const HighsOptions* options_;
-  HighsTimer* timer_;
-  HighsSimplexAnalysis* analysis_;
+  const BeersLp* lp_;
+  const BeersScale* scale_;
+  BeersInt* basic_index_;
+  const BeersOptions* options_;
+  BeersTimer* timer_;
+  BeersSimplexAnalysis* analysis_;
 
   HFactor factor_;
 

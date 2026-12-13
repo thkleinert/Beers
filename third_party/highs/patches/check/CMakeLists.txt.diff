@@ -4,12 +4,12 @@
  include(CTest)
  
 -if (FORTRAN AND NOT BUILD_EXTRA_UNIT_ONLY)
--    set(CMAKE_Fortran_MODULE_DIRECTORY ${HIGHS_BINARY_DIR}/modules)
+-    set(CMAKE_Fortran_MODULE_DIRECTORY ${BEERS_BINARY_DIR}/modules)
 -    add_executable(fortrantest TestFortranAPI.f90)
 -    if (NOT FAST_BUILD)
--        target_link_libraries(fortrantest libhighs FortranHighs)
+-        target_link_libraries(fortrantest libhighs FortranBeers)
 -    else()
--        target_link_libraries(fortrantest highs FortranHighs)
+-        target_link_libraries(fortrantest highs FortranBeers)
 -    endif()
 -    target_include_directories(fortrantest PUBLIC 
 -        ${PROJECT_SOURCE_DIR}/highs/interfaces
@@ -18,13 +18,13 @@
 -
 -
 -if ((NOT FAST_BUILD OR ALL_TESTS) AND NOT (BUILD_EXTRA_UNIT_ONLY))
-+# HIGHS_DIR in HCheckConfig.h is the root of the vendored HiGHS tree,
++# BEERS_DIR in HCheckConfig.h is the root of the vendored HiGHS tree,
 +# where the upstream tests find check/instances.  HCheckConfig.h.in
 +# spells it @CMAKE_SOURCE_DIR@, so the variable is set for this call.
 +function(beers_configure_check_config)
 +  set(CMAKE_SOURCE_DIR "${PROJECT_SOURCE_DIR}/third_party/highs")
 +  configure_file(${CMAKE_CURRENT_SOURCE_DIR}/HCheckConfig.h.in
-+    ${HIGHS_BINARY_DIR}/HCheckConfig.h)
++    ${BEERS_BINARY_DIR}/HCheckConfig.h)
 +endfunction()
 +
 +
@@ -35,7 +35,7 @@
    add_library(Catch INTERFACE)
    target_include_directories(Catch INTERFACE ${CATCH_INCLUDE_DIR})
  
--  configure_file(${PROJECT_SOURCE_DIR}/check/HCheckConfig.h.in ${HIGHS_BINARY_DIR}/HCheckConfig.h)
+-  configure_file(${PROJECT_SOURCE_DIR}/check/HCheckConfig.h.in ${BEERS_BINARY_DIR}/HCheckConfig.h)
 -
 -  FILE(WRITE ${CMAKE_BINARY_DIR}/testoptions.txt
 -  "mip_rel_gap=0.0
@@ -53,14 +53,14 @@
        TestEkk.cpp
        TestFactor.cpp
        TestFilereader.cpp
-       TestHighsCDouble.cpp
--      TestHighsExternalDeps.cpp
-       TestHighsGFkSolve.cpp
-       TestHighsHash.cpp
-       TestHighsHessian.cpp
+       TestBeersCDouble.cpp
+-      TestBeersExternalDeps.cpp
+       TestBeersGFkSolve.cpp
+       TestBeersHash.cpp
+       TestBeersHessian.cpp
 @@ -50,8 +40,6 @@
-       TestHighsSparseMatrix.cpp
-       TestHighsVersion.cpp
+       TestBeersSparseMatrix.cpp
+       TestBeersVersion.cpp
        TestHSet.cpp
 -      TestICrash.cpp
 -      TestIis.cpp
@@ -104,7 +104,7 @@
 -      message(STATUS "${PROJECT_SOURCE_DIR}/check/highs-unit-tests")
 -      include(highs-unit-tests)
 -
--      set(TEST_SOURCES ${TEST_SOURCES} ${HIGHS_EXTRA_UNIT_TESTS})
+-      set(TEST_SOURCES ${TEST_SOURCES} ${BEERS_EXTRA_UNIT_TESTS})
 -      message(STATUS ${TEST_SOURCES})
 -  endif()
 -
@@ -113,19 +113,20 @@
    set_target_properties(unit_tests PROPERTIES UNITY_BUILD OFF)
 +
 +  # After LTO inlining, unit_tests references pthread_create directly (the
-+  # task scheduler's worker threads).  highs links Threads::Threads PRIVATE;
++  # task scheduler's worker threads).  libbeers links Threads::Threads PRIVATE;
 +  # before glibc 2.34 pthread_create lives in libpthread, and GNU ld will
-+  # not resolve it through libhighs's DT_NEEDED entry ("DSO missing from
++  # not resolve it through libbeers's DT_NEEDED entry ("DSO missing from
 +  # command line").
 +  find_package(Threads REQUIRED)
 +  target_link_libraries(unit_tests Threads::Threads)
  
  
    if (UNIX)
-@@ -118,22 +88,6 @@
+@@ -117,23 +87,7 @@
+   endif()
  
    if (FAST_BUILD)
-     target_link_libraries(unit_tests highs Catch)
+-    target_link_libraries(unit_tests highs Catch)
 -
 -    if (CUPDLP_GPU)
 -        # Link unit tests to cuda too!
@@ -138,10 +139,11 @@
 -        endif()
 -
 -        # If cudalin is used, link to cudalin too.
--        if (NOT HIGHS_GPU_LIB)
+-        if (NOT BEERS_GPU_LIB)
 -            target_link_libraries(unit_tests cudalin)
 -        endif()
 -    endif()
++    target_link_libraries(unit_tests libbeers Catch)
    else()
      target_link_libraries(unit_tests libhighs Catch)
    endif()
@@ -161,13 +163,13 @@
 -  add_test(NAME capi_unit_tests COMMAND capi_unit_tests)
 -
    # Check whether test executable builds OK.
--  if ((NOT HIGHS_COVERAGE) AND
+-  if ((NOT BEERS_COVERAGE) AND
 -        (NOT BUILD_OPENBLAS OR
 -        (LINUX AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|amd64")))
-+  if (NOT HIGHS_COVERAGE)
++  if (NOT BEERS_COVERAGE)
      add_test(NAME unit-test-build
              COMMAND ${CMAKE_COMMAND}
-                     --build ${HIGHS_BINARY_DIR}
+                     --build ${BEERS_BINARY_DIR}
 @@ -188,6 +129,37 @@
      add_test(NAME unit_tests_all COMMAND unit_tests --success)
      set_tests_properties(unit_tests_all PROPERTIES TIMEOUT 10000) 
@@ -532,11 +534,11 @@
 +add_subdirectory(${PROJECT_SOURCE_DIR}/beers/check ${PROJECT_BINARY_DIR}/beers/check)
 +
 +if(BEERS_PRISTINE_LP_REFERENCE)
-+ # One LP solve sequence on a raw Highs, compiled against the in-tree HiGHS
++ # One LP solve sequence on a raw Beers, compiled against the in-tree HiGHS
 + # here and against pristine 1.15.1 in the reference sub-build
 + # (beers/cmake/pristine-lp-reference.cmake): the outputs must be identical.
 + add_executable(beers-lp-sequence-driver ../../../beers/check/LpSequenceDriver.cpp)
-+ target_link_libraries(beers-lp-sequence-driver PRIVATE highs)
++ target_link_libraries(beers-lp-sequence-driver PRIVATE libbeers)
 + # Selects the built-in simplex, the solver the reference checks.
 + target_compile_definitions(beers-lp-sequence-driver PRIVATE
 +  BEERS_LP_SEQUENCE_IN_TREE)
@@ -567,20 +569,20 @@
 -    message(STATUS "${PROJECT_SOURCE_DIR}/check/highs-unit-tests")
 -    include(highs-unit-tests)
 -
--    set(TEST_SOURCES TestMain.cpp ${HIGHS_EXTRA_UNIT_TESTS})
+-    set(TEST_SOURCES TestMain.cpp ${BEERS_EXTRA_UNIT_TESTS})
 -    message(STATUS ${TEST_SOURCES})
 -
 -    add_executable(unit_tests_extra ${TEST_SOURCES})
 -    target_link_libraries(unit_tests_extra Catch)
 -
 -    if (BUILD_CXX)
--        configure_file(${PROJECT_SOURCE_DIR}/check/HCheckConfig.h.in ${HIGHS_BINARY_DIR}/HCheckConfig.h)
+-        configure_file(${PROJECT_SOURCE_DIR}/check/HCheckConfig.h.in ${BEERS_BINARY_DIR}/HCheckConfig.h)
 -        target_link_libraries(unit_tests_extra highs)
 -    endif()
 -
 -    add_test(NAME unit-test-extra-build
 -          COMMAND ${CMAKE_COMMAND}
--                  --build ${HIGHS_BINARY_DIR}
+-                  --build ${BEERS_BINARY_DIR}
 -                  --target unit_tests_extra
 -                  #  --config ${CMAKE_BUILD_TYPE}
 -          )

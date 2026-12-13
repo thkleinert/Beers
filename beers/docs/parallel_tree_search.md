@@ -20,16 +20,16 @@ cuts); that role is removed, and the option keeps only its upstream meaning
 for models without pairs.  Code: `TreeSearchDriver::run` (`beers/mip/TreeSearchDriver.cpp`;
 since 2026-09-22 the whole tree search -- workers, per-node steps, sync
 primitives, restart vote, barrier loop and async loop -- lives there and
-`HighsMipSolver::run` only constructs the driver), plus `async_upper_limit_` / `publishAsyncLimits` in
-`HighsMipSolverData`, the publish in `HighsMipWorker::addIncumbent`, and the
-`min` in `HighsSearch::getUpperLimit` / `getOptimalityLimit`.
+`BeersMipSolver::run` only constructs the driver), plus `async_upper_limit_` / `publishAsyncLimits` in
+`BeersMipSolverData`, the publish in `BeersMipWorker::addIncumbent`, and the
+`min` in `BeersSearch::getUpperLimit` / `getOptimalityLimit`.
 
 **What is shared, and how often.**
 
 | tier | what | mechanism |
 |---|---|---|
-| every node, lock-free | the incumbent OBJECTIVE (upper limit, optimality limit) | the accepting worker CAS-mins two atomics the moment its `addIncumbent` accepts a point that `complementarityFeasible` (the serial acceptance's test) also passes; every worker's `getUpperLimit()` returns the min of its own copy and the atomic. Inside one `HighsSearch::evaluateNode` the atomics are read once, at its start (issue #155): the node's solve cutoff, prunes, reduced-cost step and conflicts see one limit, and a publication during the evaluation reaches the worker's next node; the worker's own copy stays live, so its own incumbent tightens the rest of the evaluation at once. At every sync the atomics and all worker copies are re-based from mipdata's accepted limits (`rebaseWorkerLimits`), which also covers the restart offset re-basing |
-| on demand | open nodes | each worker has a LIVE queue (`worker.nodequeue`, written by `HighsSearch` during a plunge, owner-only) and a PUBLIC queue it drains into at every plunge end; refill from the own public queue by estimate, every `bilevel_best_bound_node_interval` refills the node with the smallest lower bound over ALL public queues, idle workers steal the best-bound node of the fullest public queue.  ONE mutex for all public-queue traffic and the idle count -- a few operations per 100-node plunge |
+| every node, lock-free | the incumbent OBJECTIVE (upper limit, optimality limit) | the accepting worker CAS-mins two atomics the moment its `addIncumbent` accepts a point that `complementarityFeasible` (the serial acceptance's test) also passes; every worker's `getUpperLimit()` returns the min of its own copy and the atomic. Inside one `BeersSearch::evaluateNode` the atomics are read once, at its start (issue #155): the node's solve cutoff, prunes, reduced-cost step and conflicts see one limit, and a publication during the evaluation reaches the worker's next node; the worker's own copy stays live, so its own incumbent tightens the rest of the evaluation at once. At every sync the atomics and all worker copies are re-based from mipdata's accepted limits (`rebaseWorkerLimits`), which also covers the restart offset re-basing |
+| on demand | open nodes | each worker has a LIVE queue (`worker.nodequeue`, written by `BeersSearch` during a plunge, owner-only) and a PUBLIC queue it drains into at every plunge end; refill from the own public queue by estimate, every `bilevel_best_bound_node_interval` refills the node with the smallest lower bound over ALL public queues, idle workers steal the best-bound node of the fullest public queue.  ONE mutex for all public-queue traffic and the idle count -- a few operations per 100-node plunge |
 | at a pause (rare) | the solutions themselves (serial `addIncumbent`: broadcast, root reduced-cost tightenings), cut pools, pseudocosts, worker global-domain copies (`syncGlobalDomain` up, `resetGlobalDomain` down), bounding of every public queue against the new cutoff, display, limits, the bilevel node-heuristic hook on the node points deferred since the last pause | triggered by a buffered solution or a 5 s heartbeat; workers park at their next plunge end, the main thread (worker 0) does the serial work with the parallel lock off, then releases them |
 | never | conflict clauses (analysis is disabled on pair models, the pool is empty), λ-cleanup state, node estimates, reliability counters, subroot solution, dual proofs under row-active pins (subtree-valid), any private tightening of a worker's global-domain copy | -- |
 
@@ -65,27 +65,27 @@ xu1000 4.62 / 4.32 / 4.41 (1.05x); or30x250 at 120 s 3.2x the nodes, dual
 61747 -> 64202.
 
 **Frontier-dependent operations are forbidden on the global queue.**
-`HighsNodeQueue::pruneInfeasibleNodes` lifts a column bound into the
+`BeersNodeQueue::pruneInfeasibleNodes` lifts a column bound into the
 global domain when every queued node shares it -- valid only over the
 complete frontier, which in this mode lives in the per-worker public
 queues.  The pause once called it (through `applyBackgroundProbeResults`)
 on the leftover global queue and lifted `col 261 ub := 0.044` against an
 optimal value of 1 on OR10x250-0.50_1.dat-50 with background-only probing:
 wrong optima on three instances (2026-09-22, fixed the same day; caught by
-the HighsDebugSol assert build with the serial optimum as debug solution).
+the BeersDebugSol assert build with the serial optimum as debug solution).
 Anything that reasons over "all open nodes" must aggregate over the public
 queues or not run at all in this mode.
 
 **Memory accounting of the frontier** (issue #188).  The open nodes of
 this loop live in the workers' live and public queues, which the main queue's
 accounting does not see.  For the loop's duration every worker queue is
-attached to one shared tally in `HighsMipSolverData`
-(`HighsNodeQueue::SharedTally`): after each change a queue adds the change of
+attached to one shared tally in `BeersMipSolverData`
+(`BeersNodeQueue::SharedTally`): after each change a queue adds the change of
 its storage estimate and of its footprint to the tally, one relaxed atomic add
 each, by the thread that owns the queue at that moment (the worker for its
 live queue, the holder of the public-queue mutex for a public queue).  The
 tree memory limit (`bilevel_max_tree_memory`) adds the tally to the main queue's
-estimate: `HighsSearch::checkLocalLimits` compares the tally plus the LP
+estimate: `BeersSearch::checkLocalLimits` compares the tally plus the LP
 solver state recounted at the last pause with the limit, a worker that sees
 it reached latches the stop and leaves at its next limit check, and
 `memoryStop` on the main thread then sets `Memory limit reached` and prints
@@ -93,7 +93,7 @@ the one-thread warning, also when the stacks the workers dropped at the stop
 brought the estimate back below the limit.  The free-memory floor
 (`bilevel_min_free_memory`) is tested by every worker at each pass of its loop,
 after each plunge and at each idle poll
-(`HighsMipSolverData::freeMemoryFloorReached`): worker 0 runs the pauses,
+(`BeersMipSolverData::freeMemoryFloorReached`): worker 0 runs the pauses,
 where `memoryStop` tests it, but does not pause while it runs a
 guessed-cutoff sub-MIP call, and sub-MIPs do not test it.  A worker that
 sees available memory below the floor latches the reading and stops the
@@ -105,7 +105,7 @@ stop the frontier
 stays in the public queues; the solving report's `Open nodes` line adds their
 footprint (and the dropped stacks as nodes without storage) to the main
 queue's, and its peak is the largest tally seen.  The handed-over nodes are
-stored unshared (`HighsNodeQueue::emplaceNode` gives each public node a
+stored unshared (`BeersNodeQueue::emplaceNode` gives each public node a
 parentless chain of its whole reduced stack), so per open node they hold
 several times what the one-thread queue holds on a deep pair tree.
 
@@ -172,7 +172,7 @@ counts the open nodes of ALL workers, as one tree.  A worker that hits it
 under the lock copies its own node LP point and depth (a heuristic dive: its
 own LP's column values; the serial search publishes the master LP's point
 there, which differs only for a RENS/RINS dive on a copy of the LP)
-into a queue in `HighsMipSolverData` (one mutex, taken once per K nodes,
+into a queue in `BeersMipSolverData` (one mutex, taken once per K nodes,
 after the copy), and the main thread replays the queue, newest first,
 through the ordinary `Dive` origin (`runDeferredNodeQueries`): at every
 pause of this loop, right after the buffered solutions (the hook's
@@ -322,7 +322,7 @@ later -- so on a pure-pair model the loop is unchanged):
    is kept in the original space), the public queues are cleared (the
    serial restart discards the global queue the same way), the open-node
    display override is reset, and `performRestart()` runs.
-4. *Restart.*  `run()` returns true and `HighsMipSolver::run` takes the
+4. *Restart.*  `run()` returns true and `BeersMipSolver::run` takes the
    existing path: root evaluation (root restarts included), a new driver,
    whose constructor destroys the old workers (`destroyOldWorkers`, as after
    a barrier-loop restart) and re-bases the lock-free incumbent limits, the
@@ -452,7 +452,7 @@ practice `-r mip-lp`) kept one worker at any `-j` by default
 (`TreeSearchDriver::serialTreeReason`, latched in `runSetup`), and only
 a run that named the parallel tree (`--parallel-tree`, `-o
 bilevel_parallel_tree=on`, a raw `parallel=on`, passed to the MIP solver by
-`Highs::setBilevelParallelTreeRequest`) got the asynchronous tree there.  The
+`Beers::setBilevelParallelTreeRequest`) got the asynchronous tree there.  The
 banner printed `parallel; serial with pairs and integer columns (the
 parallel tree has no restarts yet)` and the Branch-and-bound block `Tree
 search  serial: pairs and integer columns`.  With the restarts above, the
@@ -547,7 +547,7 @@ stand-in commands with canned logs (exit 66, SIGABRT, SIGSEGV, a report
 on either stream, a missing status line).
 
 Timed condition-variable waits go through `highs::condVarWaitFor`
-(`third_party/highs/highs/util/HighsCondVarWait.h`), never `wait_for` directly: libstdc++
+(`third_party/highs/highs/util/BeersCondVarWait.h`), never `wait_for` directly: libstdc++
 waits on `steady_clock` with `pthread_cond_clockwait`, which gcc 11's
 libtsan does not intercept, so every such wait shows up as a "double lock"
 of its mutex and a race on its predicate.  The helper waits on
@@ -557,7 +557,7 @@ builds only; release builds call `wait_for` unchanged.
 ## Status 2026-09-21: reachable again, and two corrections
 
 * **Reachability.** Every mode below needs the HiGHS option `parallel=on`
-  (`HighsMipSolver::getMaxNumWorkers()`), which nothing in the bilevel
+  (`BeersMipSolver::getMaxNumWorkers()`), which nothing in the bilevel
   driver set after the environment passthrough for raw HiGHS options was
   culled on 2026-09-11 (`af3c2e732`).  `-j N` alone sets `threads` only.  From
   2026-09-21 a driver flag set it at `-j N` (since 2026-11-19 the option
@@ -575,14 +575,14 @@ builds only; release builds call `wait_for` unchanged.
   `resetGlobalDomain` first makes every worker's global-domain copy
   identical.  The real hazard of a mid-plunge move is that those copies
   DIVERGE between barriers while a queued node's reduced change stack is
-  differential against the donor's copy (`HighsMipSolver.cpp`, the
+  differential against the donor's copy (`BeersMipSolver.cpp`, the
   `resetGlobalDomain` comment, now removed with the mode).  That is a synchronisation
   gap -- publish the donor's global-domain delta with the node, or keep one
   shared monotone global domain -- not a property of node transfer.
 * **`-j >= 2` measurements before 2026-09-21 are confounded** by two
   defects fixed that day (see `solver_options.md`, `-j` row): the SD root
   aggregate's EF row was silently dropped and λ-cleanup silently failed on
-  every `-j >= 2` run (aux `Highs` instances pinned `threads=1`), and the
+  every `-j >= 2` run (aux `Beers` instances pinned `threads=1`), and the
   root PADM portfolio ran to the wall limit whenever greedy had not yet
   produced a point.
 
@@ -626,7 +626,7 @@ globally cutoff-valid; then two copies that differ decode a moved node into
 a subproblem that is larger or smaller by a region containing no improving
 solution -- wasted work at worst, never a lost optimum.
 
-## Deferred parallelization (from HighsMipSolver.cpp, run)
+## Deferred parallelization (from BeersMipSolver.cpp, run)
 
 Stay serial (one worker, full plunges) until the instance proves it is long
 enough to be worth parallelizing -- parallel tree search loses on instances
@@ -637,7 +637,7 @@ instances lose on worker setup); plain MIPs keep the upstream behaviour of
 ramping immediately.
 
 
-## Plunge length / barrier interval adaptivity (from HighsMipSolver.cpp, run)
+## Plunge length / barrier interval adaptivity (from BeersMipSolver.cpp, run)
 
 The barrier interval (= plunge length) governs how often worker cuts publish
 to the global pool. Short plunge = fresher shared cuts, a big win ONLY when

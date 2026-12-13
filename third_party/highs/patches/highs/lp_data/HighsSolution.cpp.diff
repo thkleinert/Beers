@@ -1,14 +1,14 @@
 --- a/highs/lp_data/HighsSolution.cpp
 +++ b/highs/lp_data/HighsSolution.cpp
 @@ -24,8 +24,6 @@
- const uint8_t kHighsSolutionLo = -1;
- const uint8_t kHighsSolutionNo = 0;
- const uint8_t kHighsSolutionUp = 1;
+ const uint8_t kBeersSolutionLo = -1;
+ const uint8_t kBeersSolutionNo = 0;
+ const uint8_t kBeersSolutionUp = 1;
 -
 -const bool printf_kkt = false;  // true;  //
  
- void getKktFailures(const HighsOptions& options, const HighsModel& model,
-                     const HighsSolution& solution, const HighsBasis& basis,
+ void getKktFailures(const BeersOptions& options, const BeersModel& model,
+                     const BeersSolution& solution, const BeersBasis& basis,
 @@ -227,9 +225,6 @@
    // to their bounds are marginal in driving the algorithm so, by
    // computing the norm as we do, we capture the active bounds of all
@@ -38,9 +38,9 @@
  
 -  if (printf_kkt || options.log_dev_level > 0) {
 +  if (options.log_dev_level > 0) {
-     highsLogDev(options.log_options, HighsLogType::kInfo,
+     beersLogDev(options.log_options, BeersLogType::kInfo,
                  "getKktFailures:: cost norm = %8.3g; bound norm = %8.3g\n",
-                 highs_norm_costs, highs_norm_bounds);
+                 beers_norm_costs, beers_norm_bounds);
 @@ -539,8 +532,8 @@
    // existence of primal and dual feasibilities
    //
@@ -50,48 +50,48 @@
 +  // is claimed when there are residual errors, or denied when IPX
 +  // without crossover is used, since its solutions are deemed feasible
    // according to relative tolerances. This will be cleaned up in
-   // Highs::callLpKktCheck, when the existence of a basis determines
+   // Beers::callLpKktCheck, when the existence of a basis determines
    // whether absolute or relative measures are used.
 @@ -1032,14 +1025,6 @@
    return true;
  }
  
--void lpNoBasisKktCheck(HighsModelStatus& model_status, HighsInfo& info,
--                       const HighsLp& lp, const HighsSolution& solution,
--                       const HighsOptions& options,
+-void lpNoBasisKktCheck(BeersModelStatus& model_status, BeersInfo& info,
+-                       const BeersLp& lp, const BeersSolution& solution,
+-                       const BeersOptions& options,
 -                       const std::string& message) {
--  HighsBasis basis;
+-  BeersBasis basis;
 -  lpKktCheck(model_status, info, lp, solution, basis, options, message);
 -}
 -
- void lpKktCheck(HighsModelStatus& model_status, HighsInfo& info,
-                 const HighsLp& lp, const HighsSolution& solution,
-                 const HighsBasis& basis, const HighsOptions& options,
+ void lpKktCheck(BeersModelStatus& model_status, BeersInfo& info,
+                 const BeersLp& lp, const BeersSolution& solution,
+                 const BeersBasis& basis, const BeersOptions& options,
 @@ -1519,7 +1504,7 @@
    const bool get_row_activities = ipx_num_row < lp.num_row_;
    if (get_row_activities) row_activity.assign(lp.num_row_, 0);
-   HighsInt ipx_slack = lp.num_col_;
+   BeersInt ipx_slack = lp.num_col_;
 -  assert(ipx_num_row == lp.num_row_);
 +  assert(ipx_num_row <= lp.num_row_);
-   HighsInt dual_infeasibility_count = 0;
+   BeersInt dual_infeasibility_count = 0;
    double primal_infeasibility;
    double relative_primal_infeasibility;
 @@ -1839,78 +1824,6 @@
-   return HighsStatus::kOk;
+   return BeersStatus::kOk;
  }
  
--HighsStatus formSimplexLpBasisAndFactorReturn(
--    const HighsStatus return_status, HighsLpSolverObject& solver_object) {
--  HighsLp& lp = solver_object.lp_;
--  HighsLp& ekk_lp = solver_object.ekk_instance_.lp_;
+-BeersStatus formSimplexLpBasisAndFactorReturn(
+-    const BeersStatus return_status, BeersLpSolverObject& solver_object) {
+-  BeersLp& lp = solver_object.lp_;
+-  BeersLp& ekk_lp = solver_object.ekk_instance_.lp_;
 -  if (lp.is_moved_) lp.moveBackLpAndUnapplyScaling(ekk_lp);
 -  return return_status;
 -}
 -
--HighsStatus formSimplexLpBasisAndFactor(HighsLpSolverObject& solver_object,
+-BeersStatus formSimplexLpBasisAndFactor(BeersLpSolverObject& solver_object,
 -                                        const bool only_from_known_basis) {
--  // Ideally, forms a SimplexBasis from the HighsBasis in the
--  // HighsLpSolverObject
+-  // Ideally, forms a SimplexBasis from the BeersBasis in the
+-  // BeersLpSolverObject
 -  //
 -  // If only_from_known_basis is true and
 -  // initialiseSimplexLpBasisAndFactor finds that there is no simplex
@@ -101,13 +101,13 @@
 -  // with logicals if it is rank deficient (from singularity or being
 -  // incomplete)
 -  //
--  HighsStatus return_status = HighsStatus::kOk;
--  HighsStatus call_status;
--  HighsLp& lp = solver_object.lp_;
--  HighsBasis& basis = solver_object.basis_;
--  HighsOptions& options = solver_object.options_;
+-  BeersStatus return_status = BeersStatus::kOk;
+-  BeersStatus call_status;
+-  BeersLp& lp = solver_object.lp_;
+-  BeersBasis& basis = solver_object.basis_;
+-  BeersOptions& options = solver_object.options_;
 -  HEkk& ekk_instance = solver_object.ekk_instance_;
--  HighsSimplexStatus& ekk_status = ekk_instance.status_;
+-  BeersSimplexStatus& ekk_status = ekk_instance.status_;
 -  lp.ensureColwise();
 -  const bool passed_scaled = lp.is_scaled_;
 -  // Consider scaling the LP
@@ -128,16 +128,16 @@
 -    if (!passed_scaled) lp.unapplyScale();
 -    // Check that any scaling the LP arrived with has not been removed
 -    assert(lp.is_scaled_ == passed_scaled);
--    return HighsStatus::kOk;
+-    return BeersStatus::kOk;
 -  }
--  // Move the HighsLpSolverObject's LP to EKK
+-  // Move the BeersLpSolverObject's LP to EKK
 -  ekk_instance.moveLp(solver_object);
 -  if (!ekk_status.has_basis) {
 -    // The Ekk instance has no simplex basis, so pass the HiGHS basis
--    HighsStatus call_status = ekk_instance.setBasis(basis);
+-    BeersStatus call_status = ekk_instance.setBasis(basis);
 -    return_status = interpretCallStatus(options.log_options, call_status,
 -                                        return_status, "setBasis");
--    if (return_status == HighsStatus::kError)
+-    if (return_status == BeersStatus::kError)
 -      return formSimplexLpBasisAndFactorReturn(return_status, solver_object);
 -  }
 -  // Now form the invert
@@ -145,16 +145,16 @@
 -  call_status =
 -      ekk_instance.initialiseSimplexLpBasisAndFactor(only_from_known_basis);
 -  // If the current basis cannot be inverted, return an error
--  if (call_status != HighsStatus::kOk)
--    return formSimplexLpBasisAndFactorReturn(HighsStatus::kError,
+-  if (call_status != BeersStatus::kOk)
+-    return formSimplexLpBasisAndFactorReturn(BeersStatus::kError,
 -                                             solver_object);
 -  // Once the invert is formed, move back the LP and remove any scaling.
--  return formSimplexLpBasisAndFactorReturn(HighsStatus::kOk, solver_object);
+-  return formSimplexLpBasisAndFactorReturn(BeersStatus::kOk, solver_object);
 -}
 -
- void accommodateAlienBasis(HighsLpSolverObject& solver_object) {
-   HighsLp& lp = solver_object.lp_;
-   HighsBasis& basis = solver_object.basis_;
+ void accommodateAlienBasis(BeersLpSolverObject& solver_object) {
+   BeersLp& lp = solver_object.lp_;
+   BeersBasis& basis = solver_object.basis_;
 @@ -2128,20 +2041,6 @@
          info.primal_dual_objective_error > optimality_tolerance ? 1 : 0,
          info.primal_dual_objective_error, optimality_tolerance);

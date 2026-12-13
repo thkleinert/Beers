@@ -3,32 +3,32 @@
 // and the resident LP status proves that no subsequent solve overwrote it.
 #include <cmath>
 
-#include "Highs.h"
+#include "Beers.h"
 #include "TestUtil.hpp"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "mip/BeersLpRelaxation.h"
+#include "mip/BeersMipSolver.h"
+#include "mip/BeersMipSolverData.h"
 
 namespace {
 void recovery(bool expire) {
   using beers_test::check;
-  Highs owner;
+  Beers owner;
   owner.setOptionValue("output_flag", false);
   owner.setOptionValue("threads", 1);
-  check(owner.initializeMultiThreading() == HighsStatus::kOk, "scheduler");
-  check(owner.readModel(BEERS_E226_MPS) == HighsStatus::kOk, "read e226");
-  HighsOptions options = owner.getOptions();
+  check(owner.initializeMultiThreading() == BeersStatus::kOk, "scheduler");
+  check(owner.readModel(BEERS_E226_MPS) == BeersStatus::kOk, "read e226");
+  BeersOptions options = owner.getOptions();
   options.presolve = "off";
   options.mip_root_presolve_only = true;
   options.time_limit = 30;
-  HighsCallback callback(nullptr);
-  HighsSolution solution;
-  HighsMipSolver mip(callback, options, owner.getLp(), solution);
-  HighsProfiling profiling;
+  BeersCallback callback(nullptr);
+  BeersSolution solution;
+  BeersMipSolver mip(callback, options, owner.getLp(), solution);
+  BeersProfiling profiling;
   profiling.multi_threaded = false;
   profiling.initialize(mip.timer_, false);
   mip.setProfiling(&profiling);
-  mip.mipdata_.reset(new HighsMipSolverData(mip));
+  mip.mipdata_.reset(new BeersMipSolverData(mip));
   mip.mipdata_->feastol = options.mip_feasibility_tolerance;
   auto& lp = mip.mipdata_->getLp();
   lp.setProfiling(&profiling);
@@ -40,7 +40,7 @@ void recovery(bool expire) {
     hook = true;
     check(lp.currentLpStatus() == LpStatus::kIterationLimit,
           "real simplex iteration limit triggers recovery");
-    // HighsMipSolver keeps a pointer to `options` (options_mip_), so this
+    // BeersMipSolver keeps a pointer to `options` (options_mip_), so this
     // expires the budget of the running solve; a refactor that copies the
     // options would turn this case vacuous (the expire check below fails).
     if (expire) options.time_limit = 0;
@@ -50,15 +50,15 @@ void recovery(bool expire) {
   std::printf("recovery expire=%d status=%d resident=%d\n",
               int(expire), int(status), int(lp.currentLpStatus()));
   if (expire) {
-    check(status == HighsLpRelaxation::Status::kError,
+    check(status == BeersLpRelaxation::Status::kError,
           "expired recovery cannot publish a bound");
     check(lp.currentLpStatus() == LpStatus::kIterationLimit,
           "expired recovery preserves the limited simplex state");
   } else {
-    check(status == HighsLpRelaxation::Status::kOptimal,
+    check(status == BeersLpRelaxation::Status::kOptimal,
           "positive-budget recovery reaches the known LP optimum");
     double objective = owner.getLp().offset_;
-    for (HighsInt j = 0; j < owner.getLp().num_col_; ++j)
+    for (BeersInt j = 0; j < owner.getLp().num_col_; ++j)
       objective += owner.getLp().col_cost_[j] * lp.colValues()[j];
     // The independent reference also pinned by check/TestLpSolvers.cpp.
     check(std::fabs(objective - (-11.638929066)) < 1e-6,

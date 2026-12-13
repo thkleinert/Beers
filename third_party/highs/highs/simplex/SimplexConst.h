@@ -11,7 +11,7 @@
 #ifndef SIMPLEX_SIMPLEXCONST_H_
 #define SIMPLEX_SIMPLEXCONST_H_
 
-#include "util/HighsInt.h"
+#include "util/BeersInt.h"
 
 enum class SimplexAlgorithm { kNone = 0, kPrimal, kDual };
 
@@ -106,11 +106,11 @@ enum RebuildReason {
 
 enum class EdgeWeightMode { kDantzig = 0, kDevex, kSteepestEdge, kCount };
 
-const HighsInt kDualTasksMinConcurrency = 3;
-const HighsInt kDualMultiMinConcurrency = 1;  // 2;
+const BeersInt kDualTasksMinConcurrency = 3;
+const BeersInt kDualMultiMinConcurrency = 1;  // 2;
 
 // Simplex nonbasicFlag status for columns and rows. Don't use enum
-// class since they are used as HighsInt to replace conditional
+// class since they are used as BeersInt to replace conditional
 // statements by multiplication
 const int8_t kNonbasicFlagTrue = 1;   // Nonbasic
 const int8_t kNonbasicFlagFalse = 0;  // Basic
@@ -130,11 +130,11 @@ const double kAcceptDseWeightThreshold = 0.25;
 
 const double kMinDualSteepestEdgeWeight = 1e-4;
 
-const HighsInt kNoRowSought = -2;
-const HighsInt kNoRowChosen = -1;
+const BeersInt kNoRowSought = -2;
+const BeersInt kNoRowChosen = -1;
 
-const HighsInt kNoRayIndex = -1;
-const HighsInt kNoRaySign = 0;
+const BeersInt kNoRayIndex = -1;
+const BeersInt kNoRaySign = 0;
 
 enum class LpAction {
   kScale = 0,
@@ -159,7 +159,7 @@ enum class BadBasisChangeReason {
   kFailedInfeasibilityProof
 };
 
-const HighsInt kAllowedNumBadDevexWeight = 3;
+const BeersInt kAllowedNumBadDevexWeight = 3;
 const double kBadDevexWeightFactor = 3;
 
 //
@@ -185,7 +185,7 @@ const double kBadDevexWeightFactor = 3;
 // Basic variables
 // ===============
 //
-// Highs: *_status value of BASIC
+// Beers: *_status value of BASIC
 //
 // <=>
 //
@@ -202,17 +202,17 @@ const double kBadDevexWeightFactor = 3;
 // Nonbasic columns
 // ================
 //
-// Highs: col_status value of LOWER - at lower bound
+// Beers: col_status value of LOWER - at lower bound
 // <=>
 // Simplex: nonbasicMove value of kNonbasicMoveUp - [l, Inf] column free to
 // move up and negative dual
 //
-// Highs: col_status value of ZERO - at zero
+// Beers: col_status value of ZERO - at zero
 // =>
 // Simplex: nonbasicMove value of kNonbasicMoveZe - free variable treated
 // specially in simplex
 //
-// Highs: col_status value of UPPER - at upper bound
+// Beers: col_status value of UPPER - at upper bound
 // =>
 // Simplex: Either
 // * nonbasicMove value of kNonbasicMoveDn - [-Inf, u] column free to move down
@@ -222,12 +222,12 @@ const double kBadDevexWeightFactor = 3;
 // Simplex: nonbasicMove value of kNonbasicMoveDn - [-Inf, u] column free to
 // move down and positive dual
 // =>
-// Highs: col_status value of UPPER - at upper bound
+// Beers: col_status value of UPPER - at upper bound
 //
 // Simplex: nonbasicMove value of kNonbasicMoveZe - [l, u] column ?? and free
 // dual
 // =>
-// Highs: Either
+// Beers: Either
 // * col_status value of UPPER - at upper bound
 // * col_status value of ZERO - at zero
 //

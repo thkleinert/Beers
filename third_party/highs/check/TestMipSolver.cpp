@@ -1,5 +1,5 @@
 #include "HCheckConfig.h"
-#include "Highs.h"
+#include "Beers.h"
 #include "SpecialLps.h"
 #include "catch.hpp"
 
@@ -10,197 +10,197 @@ bool objectiveOk(const double optimal_objective,
                  const double require_optimal_objective,
                  const bool dev_run = false);
 
-void solve(Highs& highs, std::string presolve,
-           const HighsModelStatus require_model_status,
+void solve(Beers& beers, std::string presolve,
+           const BeersModelStatus require_model_status,
            const double require_optimal_objective = 0,
            const double require_iteration_count = -1);
-void distillationMIP(Highs& highs);
-void rowlessMIP(Highs& highs);
-void rowlessMIP1(Highs& highs);
-void rowlessMIP2(Highs& highs);
+void distillationMIP(Beers& beers);
+void rowlessMIP(Beers& beers);
+void rowlessMIP1(Beers& beers);
+void rowlessMIP2(Beers& beers);
 
 TEST_CASE("MIP-distillation", "[highs_test_mip_solver]") {
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  distillationMIP(highs);
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  distillationMIP(beers);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 // Fails but the cases work separately in
 // MIP-rowless-1 and
 // MIP-rowless-2 below
-// TEST_CASE("MIP-rowless", "[highs_test_mip_solver]") {
-//   Highs highs;
+// TEST_CASE("MIP-rowless", "[beers_test_mip_solver]") {
+//   Beers highs;
 //   if (!dev_run) highs.setOptionValue("output_flag", false);
 //   rowlessMIP(highs);
 // }
 
 TEST_CASE("MIP-rowless-1", "[highs_test_mip_solver]") {
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  rowlessMIP1(highs);
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  rowlessMIP1(beers);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("MIP-rowless-2", "[highs_test_mip_solver]") {
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  rowlessMIP2(highs);
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  rowlessMIP2(beers);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("MIP-solution-limit", "[highs_test_mip_solver]") {
   std::string filename;
-  filename = std::string(HIGHS_DIR) + "/check/instances/rgn.mps";
+  filename = std::string(BEERS_DIR) + "/check/instances/rgn.mps";
 
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  highs.readModel(filename);
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  beers.readModel(filename);
 
-  highs.setOptionValue("presolve", kHighsOffString);
-  if (dev_run) highs.setOptionValue("log_dev_level", 1);
+  beers.setOptionValue("presolve", kBeersOffString);
+  if (dev_run) beers.setOptionValue("log_dev_level", 1);
 
   // Test for kSolutionLimit with mip_max_nodes
-  highs.setOptionValue("mip_max_nodes", 0);
-  highs.run();
-  REQUIRE(highs.getModelStatus() == HighsModelStatus::kSolutionLimit);
-  highs.setOptionValue("mip_max_nodes", kHighsIInf);
-  highs.clearSolver();
+  beers.setOptionValue("mip_max_nodes", 0);
+  beers.run();
+  REQUIRE(beers.getModelStatus() == BeersModelStatus::kSolutionLimit);
+  beers.setOptionValue("mip_max_nodes", kBeersIInf);
+  beers.clearSolver();
 
   // Test for kSolutionLimit with mip_max_leaves
-  highs.setOptionValue("mip_max_leaves", 0);
-  highs.run();
-  REQUIRE(highs.getModelStatus() == HighsModelStatus::kSolutionLimit);
-  highs.setOptionValue("mip_max_leaves", kHighsIInf);
-  highs.clearSolver();
+  beers.setOptionValue("mip_max_leaves", 0);
+  beers.run();
+  REQUIRE(beers.getModelStatus() == BeersModelStatus::kSolutionLimit);
+  beers.setOptionValue("mip_max_leaves", kBeersIInf);
+  beers.clearSolver();
 
   // Test for kSolutionLimit with mip_max_improving_sols
-  highs.setOptionValue("mip_max_improving_sols", 1);
-  highs.run();
-  REQUIRE(highs.getModelStatus() == HighsModelStatus::kSolutionLimit);
-  highs.setOptionValue("mip_max_improving_sols", kHighsIInf);
-  highs.clearSolver();
+  beers.setOptionValue("mip_max_improving_sols", 1);
+  beers.run();
+  REQUIRE(beers.getModelStatus() == BeersModelStatus::kSolutionLimit);
+  beers.setOptionValue("mip_max_improving_sols", kBeersIInf);
+  beers.clearSolver();
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("MIP-integrality", "[highs_test_mip_solver]") {
   std::string filename;
-  filename = std::string(HIGHS_DIR) + "/check/instances/avgas.mps";
+  filename = std::string(BEERS_DIR) + "/check/instances/avgas.mps";
 
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  highs.readModel(filename);
-  highs.run();
-  highs.readModel(filename);
-  const HighsLp& lp = highs.getLp();
-  const HighsInfo& info = highs.getInfo();
-  vector<HighsVarType> integrality;
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  beers.readModel(filename);
+  beers.run();
+  beers.readModel(filename);
+  const BeersLp& lp = beers.getLp();
+  const BeersInfo& info = beers.getInfo();
+  vector<BeersVarType> integrality;
   integrality.resize(lp.num_col_);
-  HighsInt from_col0 = 0;
-  HighsInt to_col0 = 2;
-  HighsInt from_col1 = 5;
-  HighsInt to_col1 = 7;
-  HighsInt num_set_entries = 6;
-  vector<HighsInt> set;
+  BeersInt from_col0 = 0;
+  BeersInt to_col0 = 2;
+  BeersInt from_col1 = 5;
+  BeersInt to_col1 = 7;
+  BeersInt num_set_entries = 6;
+  vector<BeersInt> set;
   set.push_back(0);
   set.push_back(7);
   set.push_back(1);
   set.push_back(5);
   set.push_back(2);
   set.push_back(6);
-  vector<HighsInt> mask;
+  vector<BeersInt> mask;
   mask.assign(lp.num_col_, 0);
-  for (HighsInt ix = 0; ix < num_set_entries; ix++) {
-    HighsInt iCol = set[ix];
+  for (BeersInt ix = 0; ix < num_set_entries; ix++) {
+    BeersInt iCol = set[ix];
     mask[iCol] = 1;
-    integrality[ix] = HighsVarType::kInteger;
+    integrality[ix] = BeersVarType::kInteger;
   }
-  REQUIRE(highs.changeColsIntegrality(from_col0, to_col0, integrality.data()) ==
-          HighsStatus::kOk);
-  REQUIRE(highs.changeColsIntegrality(from_col1, to_col1, integrality.data()) ==
-          HighsStatus::kOk);
+  REQUIRE(beers.changeColsIntegrality(from_col0, to_col0, integrality.data()) ==
+          BeersStatus::kOk);
+  REQUIRE(beers.changeColsIntegrality(from_col1, to_col1, integrality.data()) ==
+          BeersStatus::kOk);
   if (dev_run) {
-    highs.setOptionValue("log_dev_level", 3);
+    beers.setOptionValue("log_dev_level", 3);
   } else {
-    highs.setOptionValue("output_flag", false);
+    beers.setOptionValue("output_flag", false);
   }
-  if (dev_run) highs.writeModel("");
-  highs.run();
-  if (dev_run) highs.writeSolution("", kSolutionStylePretty);
+  if (dev_run) beers.writeModel("");
+  beers.run();
+  if (dev_run) beers.writeSolution("", kSolutionStylePretty);
   double optimal_objective = info.objective_function_value;
   if (dev_run) printf("Objective = %g\n", optimal_objective);
 
   // mip_node_count is always int64_t, so the following should be an
-  // error depending on whether HIGHSINT64 is set
-  HighsInt mip_node_count_int;
-  HighsStatus required_return_status = HighsStatus::kError;
-#ifdef HIGHSINT64
-  required_return_status = HighsStatus::kOk;
+  // error depending on whether BEERSINT64 is set
+  BeersInt mip_node_count_int;
+  BeersStatus required_return_status = BeersStatus::kError;
+#ifdef BEERSINT64
+  required_return_status = BeersStatus::kOk;
 #endif
-  REQUIRE(highs.getInfoValue("mip_node_count", mip_node_count_int) ==
+  REQUIRE(beers.getInfoValue("mip_node_count", mip_node_count_int) ==
           required_return_status);
   int64_t mip_node_count;
-  REQUIRE(highs.getInfoValue("mip_gap", mip_node_count) == HighsStatus::kError);
-  REQUIRE(highs.getInfoValue("mip_node_count", mip_node_count) ==
-          HighsStatus::kOk);
+  REQUIRE(beers.getInfoValue("mip_gap", mip_node_count) == BeersStatus::kError);
+  REQUIRE(beers.getInfoValue("mip_node_count", mip_node_count) ==
+          BeersStatus::kOk);
   REQUIRE(mip_node_count == 1);
 
-  highs.clearModel();
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  highs.readModel(filename);
-  REQUIRE(highs.changeColsIntegrality(num_set_entries, set.data(),
-                                      integrality.data()) == HighsStatus::kOk);
-  if (dev_run) highs.writeModel("");
-  highs.run();
-  if (dev_run) highs.writeSolution("", kSolutionStylePretty);
+  beers.clearModel();
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  beers.readModel(filename);
+  REQUIRE(beers.changeColsIntegrality(num_set_entries, set.data(),
+                                      integrality.data()) == BeersStatus::kOk);
+  if (dev_run) beers.writeModel("");
+  beers.run();
+  if (dev_run) beers.writeSolution("", kSolutionStylePretty);
   REQUIRE(info.objective_function_value == optimal_objective);
 
-  integrality.assign(lp.num_col_, HighsVarType::kContinuous);
-  for (HighsInt ix = 0; ix < num_set_entries; ix++) {
-    HighsInt iCol = set[ix];
-    integrality[iCol] = HighsVarType::kInteger;
+  integrality.assign(lp.num_col_, BeersVarType::kContinuous);
+  for (BeersInt ix = 0; ix < num_set_entries; ix++) {
+    BeersInt iCol = set[ix];
+    integrality[iCol] = BeersVarType::kInteger;
   }
 
-  highs.clearModel();
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  highs.readModel(filename);
-  REQUIRE(highs.changeColsIntegrality(mask.data(), integrality.data()) ==
-          HighsStatus::kOk);
-  if (dev_run) highs.writeModel("");
-  highs.run();
-  if (dev_run) highs.writeSolution("", kSolutionStylePretty);
-  if (dev_run) highs.writeSolution("", kSolutionStyleRaw);
+  beers.clearModel();
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  beers.readModel(filename);
+  REQUIRE(beers.changeColsIntegrality(mask.data(), integrality.data()) ==
+          BeersStatus::kOk);
+  if (dev_run) beers.writeModel("");
+  beers.run();
+  if (dev_run) beers.writeSolution("", kSolutionStylePretty);
+  if (dev_run) beers.writeSolution("", kSolutionStyleRaw);
   REQUIRE(info.objective_function_value == optimal_objective);
 
   REQUIRE(info.mip_node_count == 1);
   REQUIRE(fabs(info.mip_dual_bound + 6) < double_equal_tolerance);
   REQUIRE(std::fabs(info.mip_gap) < 1e-12);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("MIP-clear-integrality", "[highs_test_mip_solver]") {
   SpecialLps special_lps;
-  HighsLp lp;
-  HighsModelStatus require_model_status;
+  BeersLp lp;
+  BeersModelStatus require_model_status;
   double optimal_objective;
   special_lps.distillationMip(lp, require_model_status, optimal_objective);
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.passModel(lp);
-  REQUIRE(highs.getLp().integrality_.size() > 0);
-  highs.clearIntegrality();
-  REQUIRE(highs.getLp().integrality_.size() == 0);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.passModel(lp);
+  REQUIRE(beers.getLp().integrality_.size() > 0);
+  beers.clearIntegrality();
+  REQUIRE(beers.getLp().integrality_.size() == 0);
 }
 
 TEST_CASE("MIP-nmck", "[highs_test_mip_solver]") {
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  HighsLp lp;
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  BeersLp lp;
   lp.num_col_ = 3;
   lp.num_row_ = 2;
   lp.col_cost_ = {-3, -2, -1};
@@ -211,37 +211,37 @@ TEST_CASE("MIP-nmck", "[highs_test_mip_solver]") {
   lp.a_matrix_.start_ = {0, 2, 4, 6};
   lp.a_matrix_.index_ = {0, 1, 0, 1, 0, 1};
   lp.a_matrix_.value_ = {1, 4, 1, 2, 1, 1};
-  lp.integrality_ = {HighsVarType::kContinuous, HighsVarType::kContinuous,
-                     HighsVarType::kInteger};
-  REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
-  highs.setOptionValue("highs_debug_level", kHighsDebugLevelCheap);
-  if (dev_run) highs.setOptionValue("log_dev_level", 2);
-  HighsStatus return_status = highs.run();
-  REQUIRE(return_status == HighsStatus::kOk);
-  const HighsInfo& info = highs.getInfo();
+  lp.integrality_ = {BeersVarType::kContinuous, BeersVarType::kContinuous,
+                     BeersVarType::kInteger};
+  REQUIRE(beers.passModel(lp) == BeersStatus::kOk);
+  beers.setOptionValue("beers_debug_level", kBeersDebugLevelCheap);
+  if (dev_run) beers.setOptionValue("log_dev_level", 2);
+  BeersStatus return_status = beers.run();
+  REQUIRE(return_status == BeersStatus::kOk);
+  const BeersInfo& info = beers.getInfo();
   REQUIRE(info.num_primal_infeasibilities == 0);
   REQUIRE(info.max_primal_infeasibility == 0);
   REQUIRE(info.sum_primal_infeasibilities == 0);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("MIP-maximize", "[highs_test_mip_solver]") {
   SpecialLps special_lps;
-  HighsLp lp;
-  HighsModelStatus require_model_status;
+  BeersLp lp;
+  BeersModelStatus require_model_status;
   double optimal_objective;
   special_lps.distillationMip(lp, require_model_status, optimal_objective);
   // Add an offset to make sure this is handled correctly
   double offset = -20;
   lp.offset_ = offset;
   optimal_objective += offset;
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  const HighsInfo& info = highs.getInfo();
-  const HighsOptions& options = highs.getOptions();
-  REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
-  REQUIRE(highs.run() == HighsStatus::kOk);
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  const BeersInfo& info = beers.getInfo();
+  const BeersOptions& options = beers.getOptions();
+  REQUIRE(beers.passModel(lp) == BeersStatus::kOk);
+  REQUIRE(beers.run() == BeersStatus::kOk);
   REQUIRE(std::abs(info.objective_function_value - optimal_objective) <
           double_equal_tolerance);
   REQUIRE(std::abs(info.objective_function_value - info.mip_dual_bound) <=
@@ -249,49 +249,49 @@ TEST_CASE("MIP-maximize", "[highs_test_mip_solver]") {
   REQUIRE(std::abs(info.mip_gap) <= options.mip_rel_gap);
 
   // Turn the problem into a maximization
-  for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) lp.col_cost_[iCol] *= -1;
+  for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++) lp.col_cost_[iCol] *= -1;
   lp.offset_ *= -1;
   optimal_objective *= -1;
   lp.sense_ = ObjSense::kMaximize;
-  REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
-  REQUIRE(highs.run() == HighsStatus::kOk);
+  REQUIRE(beers.passModel(lp) == BeersStatus::kOk);
+  REQUIRE(beers.run() == BeersStatus::kOk);
   REQUIRE(std::abs(info.objective_function_value - optimal_objective) <
           double_equal_tolerance);
   REQUIRE(std::abs(info.objective_function_value - info.mip_dual_bound) <=
           options.mip_abs_gap);
   REQUIRE(std::abs(info.mip_gap) <= options.mip_rel_gap);
 
-  highs.setOptionValue("solve_relaxation", true);
+  beers.setOptionValue("solve_relaxation", true);
   optimal_objective = -11.2;
-  REQUIRE(highs.run() == HighsStatus::kOk);
+  REQUIRE(beers.run() == BeersStatus::kOk);
   REQUIRE(std::abs(info.objective_function_value - optimal_objective) <
           double_equal_tolerance);
-  highs.setOptionValue("solve_relaxation", false);
+  beers.setOptionValue("solve_relaxation", false);
 
   // Now test with a larger problem
   const bool use_avgas = true;
   const std::string model = use_avgas ? "avgas" : "dcmulti";
   const std::string filename =
-      std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-  highs.readModel(filename);
+      std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
+  beers.readModel(filename);
   optimal_objective = use_avgas ? -6.0 : 188182;
   offset = 0;  // 5;
   optimal_objective += offset;
-  lp = highs.getLp();
+  lp = beers.getLp();
   lp.offset_ = offset;
   // Turn the model into a maximization MIP
-  for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
+  for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++) {
     lp.col_cost_[iCol] *= -1;
-    if (use_avgas) lp.integrality_.push_back(HighsVarType::kInteger);
+    if (use_avgas) lp.integrality_.push_back(BeersVarType::kInteger);
   }
   lp.offset_ *= -1;
   optimal_objective *= -1;
   lp.sense_ = ObjSense::kMaximize;
-  REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
-  highs.setOptionValue("presolve", kHighsOffString);
-  highs.setOptionValue("mip_rel_gap", 0.0);
+  REQUIRE(beers.passModel(lp) == BeersStatus::kOk);
+  beers.setOptionValue("presolve", kBeersOffString);
+  beers.setOptionValue("mip_rel_gap", 0.0);
 
-  REQUIRE(highs.run() == HighsStatus::kOk);
+  REQUIRE(beers.run() == BeersStatus::kOk);
   if (dev_run) {
     printf("optimal_objective =             %11.4g\n", optimal_objective);
     printf("info.objective_function_value = %11.4g\n",
@@ -305,48 +305,48 @@ TEST_CASE("MIP-maximize", "[highs_test_mip_solver]") {
           options.mip_abs_gap);
   REQUIRE(std::abs(info.mip_gap) <= options.mip_rel_gap);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("MIP-unbounded", "[highs_test_mip_solver]") {
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  HighsLp lp;
-  HighsStatus return_status;
-  HighsModelStatus model_status;
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  BeersLp lp;
+  BeersStatus return_status;
+  BeersModelStatus model_status;
   // One-variable unbounded MIP from SciPy HiGHS MIP wrapper #28
   lp.num_col_ = 1;
   lp.num_row_ = 0;
   lp.col_cost_ = {-1};
   lp.col_lower_ = {0};
   lp.col_upper_ = {inf};
-  lp.integrality_ = {HighsVarType::kInteger};
+  lp.integrality_ = {BeersVarType::kInteger};
 
   bool use_presolve = false;
-  HighsModelStatus require_model_status;
-  for (HighsInt k = 0; k < 2; k++) {
+  BeersModelStatus require_model_status;
+  for (BeersInt k = 0; k < 2; k++) {
     if (use_presolve) {
       // With use_presolve = true, MIP solver returns
-      // HighsModelStatus::kUnboundedOrInfeasible from presolve
-      highs.setOptionValue("presolve", kHighsOnString);
-      require_model_status = HighsModelStatus::kUnboundedOrInfeasible;
+      // BeersModelStatus::kUnboundedOrInfeasible from presolve
+      beers.setOptionValue("presolve", kBeersOnString);
+      require_model_status = BeersModelStatus::kUnboundedOrInfeasible;
     } else {
       // With use_presolve = false, MIP solver returns
-      // HighsModelStatus::kUnbounded, because the all-zeros trivial
+      // BeersModelStatus::kUnbounded, because the all-zeros trivial
       // heuristic finds a feasible point
       //
       // Feasibility jump appears to find one before the all-zeros
       // trivial heuristic
-      highs.setOptionValue("presolve", kHighsOffString);
-      require_model_status = HighsModelStatus::kUnbounded;
+      beers.setOptionValue("presolve", kBeersOffString);
+      require_model_status = BeersModelStatus::kUnbounded;
     }
-    return_status = highs.passModel(lp);
-    REQUIRE(return_status == HighsStatus::kOk);
+    return_status = beers.passModel(lp);
+    REQUIRE(return_status == BeersStatus::kOk);
 
-    return_status = highs.run();
-    REQUIRE(return_status == HighsStatus::kOk);
+    return_status = beers.run();
+    REQUIRE(return_status == BeersStatus::kOk);
 
-    model_status = highs.getModelStatus();
+    model_status = beers.getModelStatus();
     REQUIRE(model_status == require_model_status);
 
     // Second time through loop is with presolve
@@ -372,27 +372,27 @@ TEST_CASE("MIP-unbounded", "[highs_test_mip_solver]") {
   lp.a_matrix_.format_ = MatrixFormat::kRowwise;
 
   use_presolve = false;
-  for (HighsInt k = 0; k < 2; k++) {
+  for (BeersInt k = 0; k < 2; k++) {
     if (use_presolve) {
       // With use_presolve = true, LP solver returns
-      // HighsModelStatus::kUnbounded because it solves the LP after
+      // BeersModelStatus::kUnbounded because it solves the LP after
       // presolve has returned
-      highs.setOptionValue("presolve", kHighsOnString);
-      require_model_status = HighsModelStatus::kUnbounded;
+      beers.setOptionValue("presolve", kBeersOnString);
+      require_model_status = BeersModelStatus::kUnbounded;
     } else {
       // With use_presolve = false, LP solver returns
-      // HighsModelStatus::kUnbounded
-      highs.setOptionValue("presolve", kHighsOffString);
-      require_model_status = HighsModelStatus::kUnbounded;
+      // BeersModelStatus::kUnbounded
+      beers.setOptionValue("presolve", kBeersOffString);
+      require_model_status = BeersModelStatus::kUnbounded;
     }
 
-    return_status = highs.passModel(lp);
-    REQUIRE(return_status == HighsStatus::kOk);
+    return_status = beers.passModel(lp);
+    REQUIRE(return_status == BeersStatus::kOk);
 
-    return_status = highs.run();
-    REQUIRE(return_status == HighsStatus::kOk);
+    return_status = beers.run();
+    REQUIRE(return_status == BeersStatus::kOk);
 
-    model_status = highs.getModelStatus();
+    model_status = beers.getModelStatus();
     REQUIRE(model_status == require_model_status);
 
     // Second time through loop is with presolve
@@ -400,105 +400,105 @@ TEST_CASE("MIP-unbounded", "[highs_test_mip_solver]") {
   }
 
   // Now as a MIP - infeasible
-  lp.integrality_ = {HighsVarType::kContinuous, HighsVarType::kInteger};
-  // With(out) presolve, Highs::infeasibleBoundsOk() performs inward
+  lp.integrality_ = {BeersVarType::kContinuous, BeersVarType::kInteger};
+  // With(out) presolve, Beers::infeasibleBoundsOk() performs inward
   // integer rounding of [0.25, 0.75] to [1, 0] so identifes
   // infeasiblility. Hence MIP solver returns
-  // HighsModelStatus::kInfeasible
+  // BeersModelStatus::kInfeasible
 
-  return_status = highs.passModel(lp);
-  REQUIRE(return_status == HighsStatus::kOk);
+  return_status = beers.passModel(lp);
+  REQUIRE(return_status == BeersStatus::kOk);
 
-  return_status = highs.run();
-  REQUIRE(return_status == HighsStatus::kOk);
+  return_status = beers.run();
+  REQUIRE(return_status == BeersStatus::kOk);
 
-  model_status = highs.getModelStatus();
-  REQUIRE(model_status == HighsModelStatus::kInfeasible);
+  model_status = beers.getModelStatus();
+  REQUIRE(model_status == BeersModelStatus::kInfeasible);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("MIP-od", "[highs_test_mip_solver]") {
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  HighsLp lp;
+  Beers beers;
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  BeersLp lp;
   lp.num_col_ = 1;
   lp.num_row_ = 0;
   lp.col_cost_ = {-2};
   lp.col_lower_ = {-inf};
   lp.col_upper_ = {1.5};
-  lp.integrality_ = {HighsVarType::kInteger};
+  lp.integrality_ = {BeersVarType::kInteger};
   double required_objective_value = -2;
   double required_x0_value = 1;
 
-  const HighsInfo& info = highs.getInfo();
-  const HighsSolution& solution = highs.getSolution();
+  const BeersInfo& info = beers.getInfo();
+  const BeersSolution& solution = beers.getSolution();
 
-  HighsStatus return_status = highs.passModel(lp);
-  REQUIRE(return_status == HighsStatus::kOk);
+  BeersStatus return_status = beers.passModel(lp);
+  REQUIRE(return_status == BeersStatus::kOk);
 
   if (dev_run) {
     printf("One variable unconstrained MIP: model\n");
-    highs.writeModel("");
+    beers.writeModel("");
   }
 
-  return_status = highs.run();
-  REQUIRE(return_status == HighsStatus::kOk);
+  return_status = beers.run();
+  REQUIRE(return_status == BeersStatus::kOk);
 
-  const HighsInt style = kSolutionStylePretty;
+  const BeersInt style = kSolutionStylePretty;
   if (dev_run) {
     printf("One variable unconstrained MIP: solution\n");
-    highs.writeSolution("", style);
+    beers.writeSolution("", style);
   }
 
-  HighsModelStatus model_status = highs.getModelStatus();
+  BeersModelStatus model_status = beers.getModelStatus();
 
-  REQUIRE(model_status == HighsModelStatus::kOptimal);
+  REQUIRE(model_status == BeersModelStatus::kOptimal);
   REQUIRE(fabs(info.objective_function_value - required_objective_value) <
           double_equal_tolerance);
   REQUIRE(fabs(solution.col_value[0] - required_x0_value) <
           double_equal_tolerance);
 
-  highs.changeColBounds(0, -2, 2);
+  beers.changeColBounds(0, -2, 2);
 
   if (dev_run) {
     printf("After changing bounds: model\n");
-    highs.writeModel("");
+    beers.writeModel("");
   }
 
-  return_status = highs.run();
-  REQUIRE(return_status == HighsStatus::kOk);
+  return_status = beers.run();
+  REQUIRE(return_status == BeersStatus::kOk);
 
-  model_status = highs.getModelStatus();
+  model_status = beers.getModelStatus();
 
   if (dev_run) {
     printf("After changing bounds: solution\n");
-    highs.writeSolution("", style);
+    beers.writeSolution("", style);
   }
 
   required_objective_value = -4;
   required_x0_value = 2;
-  REQUIRE(model_status == HighsModelStatus::kOptimal);
+  REQUIRE(model_status == BeersModelStatus::kOptimal);
   REQUIRE(fabs(info.objective_function_value - required_objective_value) <
           double_equal_tolerance);
   REQUIRE(fabs(solution.col_value[0] - required_x0_value) <
           double_equal_tolerance);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("MIP-infeasible-start", "[highs_test_mip_solver]") {
-  HighsSolution sol;
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  const HighsModelStatus& model_status = highs.getModelStatus();
-  HighsLp lp;
+  BeersSolution sol;
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  const BeersModelStatus& model_status = beers.getModelStatus();
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 2;
   lp.col_cost_ = {0, 0};
   lp.col_lower_ = {0, 0};
   lp.col_upper_ = {1.5, 1.5};
-  lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kInteger};
+  lp.integrality_ = {BeersVarType::kInteger, BeersVarType::kInteger};
   const double rhs = 4.0;
   const double delta = 0.99;
   lp.row_lower_ = {rhs - delta, rhs + delta};
@@ -507,29 +507,29 @@ TEST_CASE("MIP-infeasible-start", "[highs_test_mip_solver]") {
   lp.a_matrix_.index_ = {0, 1, 0, 1};
   lp.a_matrix_.value_ = {1, 2, 2, 1};
 
-  highs.passModel(lp);
+  beers.passModel(lp);
 
   sol.col_value = {1, 1};
-  highs.setSolution(sol);
-  //  REQUIRE(highs.setOptionValue("presolve", kHighsOffString) ==
-  //  HighsStatus::kOk);
-  highs.run();
-  REQUIRE(model_status == HighsModelStatus::kInfeasible);
+  beers.setSolution(sol);
+  //  REQUIRE(highs.setOptionValue("presolve", kBeersOffString) ==
+  //  BeersStatus::kOk);
+  beers.run();
+  REQUIRE(model_status == BeersModelStatus::kInfeasible);
 
   // Stefan's example
   std::string filename;
-  filename = std::string(HIGHS_DIR) + "/check/instances/infeasible-mip1.mps";
+  filename = std::string(BEERS_DIR) + "/check/instances/infeasible-mip1.mps";
 
-  highs.readModel(filename);
+  beers.readModel(filename);
   sol.col_value = {75, 0, 275, 300, 300, 0, 0, 0, 50, 0, 0,
                    1,  0, 1,   1,   1,   0, 0, 0, 1,  0, 0};
-  highs.setSolution(sol);
-  REQUIRE(highs.setOptionValue("presolve", kHighsOffString) ==
-          HighsStatus::kOk);
-  highs.run();
-  REQUIRE(model_status == HighsModelStatus::kInfeasible);
+  beers.setSolution(sol);
+  REQUIRE(beers.setOptionValue("presolve", kBeersOffString) ==
+          BeersStatus::kOk);
+  beers.run();
+  REQUIRE(model_status == BeersModelStatus::kInfeasible);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("get-integrality", "[highs_test_mip_solver]") {}
@@ -538,43 +538,43 @@ TEST_CASE("MIP-bounds", "[highs_test_mip_solver]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string test_mps = test_name + ".mps";
   // Introduced due to #1325 observing that LI and UI are needed
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 6;
   lp.num_row_ = 3;
   lp.col_cost_ = {1, 1, 1, 2, 2, 2};
   lp.col_lower_ = {0, 0, 0, 0, 0, 0};
-  lp.col_upper_ = {kHighsInf, kHighsInf, kHighsInf,
-                   kHighsInf, kHighsInf, kHighsInf};
-  lp.integrality_ = {HighsVarType::kInteger,    HighsVarType::kInteger,
-                     HighsVarType::kInteger,    HighsVarType::kContinuous,
-                     HighsVarType::kContinuous, HighsVarType::kContinuous};
+  lp.col_upper_ = {kBeersInf, kBeersInf, kBeersInf,
+                   kBeersInf, kBeersInf, kBeersInf};
+  lp.integrality_ = {BeersVarType::kInteger,    BeersVarType::kInteger,
+                     BeersVarType::kInteger,    BeersVarType::kContinuous,
+                     BeersVarType::kContinuous, BeersVarType::kContinuous};
   const double rhs = 10.99;
   lp.row_lower_ = {rhs, rhs, rhs};
-  lp.row_upper_ = {kHighsInf, kHighsInf, kHighsInf};
+  lp.row_upper_ = {kBeersInf, kBeersInf, kBeersInf};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.num_col_ = lp.num_col_;
   lp.a_matrix_.num_row_ = lp.num_row_;
   lp.a_matrix_.start_ = {0, 1, 2, 3, 4, 5, 6};
   lp.a_matrix_.index_ = {0, 1, 2, 0, 1, 2};
   lp.a_matrix_.value_ = {1, 1, 1, 1, 1, 1};
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.passModel(lp);
-  highs.run();
-  const double obj0 = highs.getObjectiveValue();
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.passModel(lp);
+  beers.run();
+  const double obj0 = beers.getObjectiveValue();
   if (dev_run) printf("Optimum at first run: %g\n", obj0);
   // now write out to MPS and load again
-  highs.writeModel(test_mps);
-  highs.readModel(test_mps);
-  highs.run();
-  const double obj1 = highs.getObjectiveValue();
+  beers.writeModel(test_mps);
+  beers.readModel(test_mps);
+  beers.run();
+  const double obj1 = beers.getObjectiveValue();
   if (dev_run)
     printf("Optimum at second run (after writing and loading again): %g\n",
            obj1);
   REQUIRE(obj0 == obj1);
   std::remove(test_mps.c_str());
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("MIP-get-saved-solutions", "[highs_test_mip_solver]") {
@@ -582,158 +582,158 @@ TEST_CASE("MIP-get-saved-solutions", "[highs_test_mip_solver]") {
   const std::string solution_file = test_name + ".sol";
   const std::string model = "flugpl";
   const std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("presolve", kHighsOffString);
-  highs.setOptionValue("mip_improving_solution_save", true);
-  highs.setOptionValue("mip_improving_solution_report_sparse", true);
-  highs.setOptionValue("mip_improving_solution_file", solution_file);
-  highs.readModel(model_file);
-  highs.run();
-  const std::vector<HighsObjectiveSolution> saved_objective_and_solution =
-      highs.getSavedMipSolutions();
-  const HighsInt num_saved_solution = saved_objective_and_solution.size();
+      std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setOptionValue("presolve", kBeersOffString);
+  beers.setOptionValue("mip_improving_solution_save", true);
+  beers.setOptionValue("mip_improving_solution_report_sparse", true);
+  beers.setOptionValue("mip_improving_solution_file", solution_file);
+  beers.readModel(model_file);
+  beers.run();
+  const std::vector<BeersObjectiveSolution> saved_objective_and_solution =
+      beers.getSavedMipSolutions();
+  const BeersInt num_saved_solution = saved_objective_and_solution.size();
   REQUIRE(num_saved_solution > 0);
-  const HighsInt last_saved_solution = num_saved_solution - 1;
+  const BeersInt last_saved_solution = num_saved_solution - 1;
   REQUIRE(saved_objective_and_solution[last_saved_solution].objective ==
-          highs.getInfo().objective_function_value);
-  for (HighsInt iCol = 0; iCol < highs.getLp().num_col_; iCol++)
+          beers.getInfo().objective_function_value);
+  for (BeersInt iCol = 0; iCol < beers.getLp().num_col_; iCol++)
     REQUIRE(saved_objective_and_solution[last_saved_solution].col_value[iCol] ==
-            highs.getSolution().col_value[iCol]);
+            beers.getSolution().col_value[iCol]);
   std::remove(solution_file.c_str());
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("MIP-objective-target", "[highs_test_mip_solver]") {
   const double egout_optimal_objective = 568.1007;
   const double egout_objective_target = 610;
-  std::string filename = std::string(HIGHS_DIR) + "/check/instances/egout.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("presolve", kHighsOffString);
-  highs.setOptionValue("objective_target", egout_objective_target);
-  highs.readModel(filename);
-  highs.run();
-  REQUIRE(highs.getModelStatus() == HighsModelStatus::kObjectiveTarget);
-  REQUIRE(highs.getInfo().objective_function_value > egout_optimal_objective);
+  std::string filename = std::string(BEERS_DIR) + "/check/instances/egout.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setOptionValue("presolve", kBeersOffString);
+  beers.setOptionValue("objective_target", egout_objective_target);
+  beers.readModel(filename);
+  beers.run();
+  REQUIRE(beers.getModelStatus() == BeersModelStatus::kObjectiveTarget);
+  REQUIRE(beers.getInfo().objective_function_value > egout_optimal_objective);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("MIP-max-offset-test", "[highs_test_mip_solver]") {
-  std::string filename = std::string(HIGHS_DIR) + "/check/instances/egout.mps";
+  std::string filename = std::string(BEERS_DIR) + "/check/instances/egout.mps";
   const double offset = 100;
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.readModel(filename);
-  highs.run();
-  const double og_optimal_objective = highs.getInfo().objective_function_value;
-  HighsLp lp = highs.getLp();
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.readModel(filename);
+  beers.run();
+  const double og_optimal_objective = beers.getInfo().objective_function_value;
+  BeersLp lp = beers.getLp();
   lp.offset_ = offset;
-  highs.passModel(lp);
-  highs.run();
+  beers.passModel(lp);
+  beers.run();
   const double offset_optimal_objective =
-      highs.getInfo().objective_function_value;
+      beers.getInfo().objective_function_value;
   REQUIRE(objectiveOk(offset + og_optimal_objective, offset_optimal_objective,
                       dev_run));
 
-  for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) lp.col_cost_[iCol] *= -1;
+  for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++) lp.col_cost_[iCol] *= -1;
   lp.offset_ *= -1;
   lp.sense_ = ObjSense::kMaximize;
-  highs.passModel(lp);
-  highs.run();
+  beers.passModel(lp);
+  beers.run();
   const double max_offset_optimal_objective =
-      highs.getInfo().objective_function_value;
+      beers.getInfo().objective_function_value;
   REQUIRE(objectiveOk(max_offset_optimal_objective, -offset_optimal_objective,
                       dev_run));
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("MIP-get-saved-solutions-presolve", "[highs_test_mip_solver]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string solution_file = test_name + ".sol";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("mip_improving_solution_save", true);
-  highs.setOptionValue("mip_improving_solution_report_sparse", true);
-  highs.setOptionValue("mip_improving_solution_file", solution_file);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setOptionValue("mip_improving_solution_save", true);
+  beers.setOptionValue("mip_improving_solution_report_sparse", true);
+  beers.setOptionValue("mip_improving_solution_file", solution_file);
   // #1724: Add row to the example so that solution is non-zero
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 1;
   lp.col_cost_ = {1, 1};
   lp.col_lower_ = {0, 0};
   lp.col_upper_ = {1, 1};
-  lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kInteger};
+  lp.integrality_ = {BeersVarType::kInteger, BeersVarType::kInteger};
   lp.row_lower_ = {1};
-  lp.row_upper_ = {kHighsInf};
+  lp.row_upper_ = {kBeersInf};
   lp.a_matrix_.num_col_ = 2;
   lp.a_matrix_.num_row_ = 1;
   lp.a_matrix_.start_ = {0, 1, 1};
   lp.a_matrix_.index_ = {0};
   lp.a_matrix_.value_ = {1};
-  highs.passModel(lp);
-  highs.run();
-  const std::vector<HighsObjectiveSolution> saved_objective_and_solution =
-      highs.getSavedMipSolutions();
-  const HighsInt num_saved_solution = saved_objective_and_solution.size();
+  beers.passModel(lp);
+  beers.run();
+  const std::vector<BeersObjectiveSolution> saved_objective_and_solution =
+      beers.getSavedMipSolutions();
+  const BeersInt num_saved_solution = saved_objective_and_solution.size();
   REQUIRE(num_saved_solution == 1);
-  const HighsInt last_saved_solution = num_saved_solution - 1;
+  const BeersInt last_saved_solution = num_saved_solution - 1;
   REQUIRE(saved_objective_and_solution[last_saved_solution].objective ==
-          highs.getInfo().objective_function_value);
-  for (HighsInt iCol = 0; iCol < highs.getLp().num_col_; iCol++)
+          beers.getInfo().objective_function_value);
+  for (BeersInt iCol = 0; iCol < beers.getLp().num_col_; iCol++)
     REQUIRE(saved_objective_and_solution[last_saved_solution].col_value[iCol] ==
-            highs.getSolution().col_value[iCol]);
+            beers.getSolution().col_value[iCol]);
   std::remove(solution_file.c_str());
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("IP-infeasible-unbounded", "[highs_test_mip_solver]") {
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
   double delta = 0.2;
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 0;
   lp.col_cost_ = {-1, 0};
-  lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kInteger};
-  highs.setOptionValue("presolve", kHighsOffString);
-  for (HighsInt k = 0; k < 2; k++) {
-    for (HighsInt l = 0; l < 2; l++) {
+  lp.integrality_ = {BeersVarType::kInteger, BeersVarType::kInteger};
+  beers.setOptionValue("presolve", kBeersOffString);
+  for (BeersInt k = 0; k < 2; k++) {
+    for (BeersInt l = 0; l < 2; l++) {
       if (l == 0) {
         // Infeasible
         lp.col_lower_ = {0, delta};
-        lp.col_upper_ = {kHighsInf, 1 - delta};
+        lp.col_upper_ = {kBeersInf, 1 - delta};
       } else {
         // Unbounded
         lp.col_lower_ = {0, -delta};
-        lp.col_upper_ = {kHighsInf, 1 + delta};
+        lp.col_upper_ = {kBeersInf, 1 + delta};
       }
       // Solve
-      highs.passModel(lp);
-      highs.run();
-      HighsModelStatus required_model_status;
+      beers.passModel(lp);
+      beers.run();
+      BeersModelStatus required_model_status;
       if (k == 0) {
         // Presolve off
         if (l == 0) {
           // MIP solver proves infeasiblilty
-          required_model_status = HighsModelStatus::kInfeasible;
+          required_model_status = BeersModelStatus::kInfeasible;
         } else {
           // Relaxation is unbounded, but origin is feasible
-          required_model_status = HighsModelStatus::kUnbounded;
+          required_model_status = BeersModelStatus::kUnbounded;
         }
       } else {
         // Presolve on
         if (l == 0) {
           // Inward integer rounding proves infeasiblilty
-          required_model_status = HighsModelStatus::kInfeasible;
+          required_model_status = BeersModelStatus::kInfeasible;
         } else {
           // Presolve identifies primal infeasible or unbounded
-          required_model_status = HighsModelStatus::kUnboundedOrInfeasible;
+          required_model_status = BeersModelStatus::kUnboundedOrInfeasible;
         }
       }
       if (dev_run)
@@ -741,57 +741,57 @@ TEST_CASE("IP-infeasible-unbounded", "[highs_test_mip_solver]") {
             "For k = %d and l = %d, original bounds on col 1 are [%g, %g]: "
             "model status is \"%s\" and required status is \"%s\"\n",
             int(k), int(l), lp.col_lower_[1], lp.col_upper_[1],
-            highs.modelStatusToString(highs.getModelStatus()).c_str(),
-            highs.modelStatusToString(required_model_status).c_str());
-      REQUIRE(highs.getModelStatus() == required_model_status);
+            beers.modelStatusToString(beers.getModelStatus()).c_str(),
+            beers.modelStatusToString(required_model_status).c_str());
+      REQUIRE(beers.getModelStatus() == required_model_status);
     }
-    highs.setOptionValue("presolve", kHighsOnString);
+    beers.setOptionValue("presolve", kBeersOnString);
   }
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 TEST_CASE("IP-with-fract-bounds-no-presolve", "[highs_test_mip_solver]") {
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
   // No presolve
-  highs.setOptionValue("presolve", kHighsOffString);
+  beers.setOptionValue("presolve", kBeersOffString);
 
   // IP without constraints and fractional bounds on variables
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 3;
   lp.num_row_ = 0;
   lp.col_cost_ = {1, -2, 3};
   lp.col_lower_ = {2.5, 2.5, 2.5};
   lp.col_upper_ = {6.5, 5.5, 7.5};
-  lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kInteger,
-                     HighsVarType::kInteger};
+  lp.integrality_ = {BeersVarType::kInteger, BeersVarType::kInteger,
+                     BeersVarType::kInteger};
 
   // Solve
-  highs.passModel(lp);
-  highs.run();
+  beers.passModel(lp);
+  beers.run();
 
   // Check status and optimal objective value
-  REQUIRE(highs.getModelStatus() == HighsModelStatus::kOptimal);
-  REQUIRE(objectiveOk(highs.getInfo().objective_function_value, 2.0, dev_run));
+  REQUIRE(beers.getModelStatus() == BeersModelStatus::kOptimal);
+  REQUIRE(objectiveOk(beers.getInfo().objective_function_value, 2.0, dev_run));
 
   // Fix an integer variable to a fractional value
   lp.col_upper_[0] = 2.5;
 
   // Solve again
-  highs.passModel(lp);
-  highs.run();
+  beers.passModel(lp);
+  beers.run();
 
   // Infeasible
-  REQUIRE(highs.getModelStatus() == HighsModelStatus::kInfeasible);
+  REQUIRE(beers.getModelStatus() == BeersModelStatus::kInfeasible);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
 /*
-TEST_CASE("MIP-2084", "[highs_test_mip_solver]") {
+TEST_CASE("MIP-2084", "[beers_test_mip_solver]") {
 // To be used to debug #2084
-  Highs h;
+  Beers h;
   // No presolve
   h.setOptionValue("output_flag", dev_run);
 
@@ -804,13 +804,13 @@ TEST_CASE("MIP-2084", "[highs_test_mip_solver]") {
   //   x y
   // End
 
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 2;
   lp.col_cost_ = {3, 1};
   lp.col_lower_ = {0, 0};
-  lp.col_upper_ = {kHighsInf, kHighsInf};
-  lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kInteger};
+  lp.col_upper_ = {kBeersInf, kBeersInf};
+  lp.integrality_ = {BeersVarType::kInteger, BeersVarType::kInteger};
   lp.row_lower_ = {10000000002226, 10000000013254};
   lp.row_upper_ = {10000000002226, 10000000013254};
   lp.a_matrix_.start_ = {0, 2, 4};
@@ -821,7 +821,7 @@ TEST_CASE("MIP-2084", "[highs_test_mip_solver]") {
   h.passModel(lp);
   h.setOptionValue("presolve", "off");
   h.run();
-  HighsModelStatus require_model_status = h.getModelStatus();
+  BeersModelStatus require_model_status = h.getModelStatus();
   if (dev_run)
     printf("Solution is [%24.18g, %24.18g] with status %s\n",
            h.getSolution().col_value[0], h.getSolution().col_value[1],
@@ -831,7 +831,7 @@ TEST_CASE("MIP-2084", "[highs_test_mip_solver]") {
 
   h.setOptionValue("presolve", "on");
   h.run();
-  HighsModelStatus model_status = h.getModelStatus();
+  BeersModelStatus model_status = h.getModelStatus();
   if (dev_run)
     printf("Solution is [%24.18g, %24.18g] with status %s\n",
            h.getSolution().col_value[0], h.getSolution().col_value[1],
@@ -851,43 +851,43 @@ bool objectiveOk(const double optimal_objective,
   return error_ok;
 }
 
-void solve(Highs& highs, std::string presolve,
-           const HighsModelStatus require_model_status,
+void solve(Beers& beers, std::string presolve,
+           const BeersModelStatus require_model_status,
            const double require_optimal_objective,
            const double require_iteration_count) {
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  const HighsInfo& info = highs.getInfo();
-  REQUIRE(highs.setOptionValue("presolve", presolve) == HighsStatus::kOk);
+  if (!dev_run) beers.setOptionValue("output_flag", false);
+  const BeersInfo& info = beers.getInfo();
+  REQUIRE(beers.setOptionValue("presolve", presolve) == BeersStatus::kOk);
 
-  REQUIRE(highs.setBasis() == HighsStatus::kOk);
+  REQUIRE(beers.setBasis() == BeersStatus::kOk);
 
-  REQUIRE(highs.run() == HighsStatus::kOk);
+  REQUIRE(beers.run() == BeersStatus::kOk);
 
-  REQUIRE(highs.getModelStatus() == require_model_status);
+  REQUIRE(beers.getModelStatus() == require_model_status);
 
-  if (require_model_status == HighsModelStatus::kOptimal) {
+  if (require_model_status == BeersModelStatus::kOptimal) {
     REQUIRE(objectiveOk(info.objective_function_value,
                         require_optimal_objective, dev_run));
   }
-  REQUIRE(highs.resetOptions() == HighsStatus::kOk);
+  REQUIRE(beers.resetOptions() == BeersStatus::kOk);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
 
-void distillationMIP(Highs& highs) {
+void distillationMIP(Beers& beers) {
   SpecialLps special_lps;
-  HighsLp lp;
-  HighsModelStatus require_model_status;
+  BeersLp lp;
+  BeersModelStatus require_model_status;
   double optimal_objective;
   special_lps.distillationMip(lp, require_model_status, optimal_objective);
-  REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
+  REQUIRE(beers.passModel(lp) == BeersStatus::kOk);
   // Presolve doesn't reduce the LP
-  solve(highs, kHighsOnString, require_model_status, optimal_objective);
+  solve(beers, kBeersOnString, require_model_status, optimal_objective);
 }
 
-void rowlessMIP(Highs& highs) {
-  HighsLp lp;
-  HighsModelStatus require_model_status;
+void rowlessMIP(Beers& beers) {
+  BeersLp lp;
+  BeersModelStatus require_model_status;
   double optimal_objective;
   lp.num_col_ = 2;
   lp.num_row_ = 0;
@@ -898,18 +898,18 @@ void rowlessMIP(Highs& highs) {
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.sense_ = ObjSense::kMinimize;
   lp.offset_ = 0;
-  lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kInteger};
-  require_model_status = HighsModelStatus::kOptimal;
+  lp.integrality_ = {BeersVarType::kInteger, BeersVarType::kInteger};
+  require_model_status = BeersModelStatus::kOptimal;
   optimal_objective = -1.0;
-  REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
+  REQUIRE(beers.passModel(lp) == BeersStatus::kOk);
   // Presolve reduces the LP to empty
-  solve(highs, kHighsOnString, require_model_status, optimal_objective);
-  solve(highs, kHighsOffString, require_model_status, optimal_objective);
+  solve(beers, kBeersOnString, require_model_status, optimal_objective);
+  solve(beers, kBeersOffString, require_model_status, optimal_objective);
 }
 
-void rowlessMIP1(Highs& highs) {
-  HighsLp lp;
-  HighsModelStatus require_model_status;
+void rowlessMIP1(Beers& beers) {
+  BeersLp lp;
+  BeersModelStatus require_model_status;
   double optimal_objective;
   lp.num_col_ = 2;
   lp.num_row_ = 0;
@@ -920,18 +920,18 @@ void rowlessMIP1(Highs& highs) {
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.sense_ = ObjSense::kMinimize;
   lp.offset_ = 0;
-  lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kInteger};
-  require_model_status = HighsModelStatus::kOptimal;
+  lp.integrality_ = {BeersVarType::kInteger, BeersVarType::kInteger};
+  require_model_status = BeersModelStatus::kOptimal;
   optimal_objective = -1.0;
-  REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
+  REQUIRE(beers.passModel(lp) == BeersStatus::kOk);
   // Presolve reduces the LP to empty
-  solve(highs, kHighsOnString, require_model_status, optimal_objective);
-  // solve(highs, kHighsOffString, require_model_status, optimal_objective);
+  solve(beers, kBeersOnString, require_model_status, optimal_objective);
+  // solve(highs, kBeersOffString, require_model_status, optimal_objective);
 }
 
-void rowlessMIP2(Highs& highs) {
-  HighsLp lp;
-  HighsModelStatus require_model_status;
+void rowlessMIP2(Beers& beers) {
+  BeersLp lp;
+  BeersModelStatus require_model_status;
   double optimal_objective;
   lp.num_col_ = 2;
   lp.num_row_ = 0;
@@ -942,235 +942,235 @@ void rowlessMIP2(Highs& highs) {
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.sense_ = ObjSense::kMinimize;
   lp.offset_ = 0;
-  lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kInteger};
-  require_model_status = HighsModelStatus::kOptimal;
+  lp.integrality_ = {BeersVarType::kInteger, BeersVarType::kInteger};
+  require_model_status = BeersModelStatus::kOptimal;
   optimal_objective = -1.0;
-  REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
+  REQUIRE(beers.passModel(lp) == BeersStatus::kOk);
   // Presolve reduces the LP to empty
-  // solve(highs, kHighsOnString, require_model_status, optimal_objective);
-  solve(highs, kHighsOffString, require_model_status, optimal_objective);
+  // solve(highs, kBeersOnString, require_model_status, optimal_objective);
+  solve(beers, kBeersOffString, require_model_status, optimal_objective);
 }
 
 TEST_CASE("issue-2122", "[highs_test_mip_solver]") {
-  std::string filename = std::string(HIGHS_DIR) + "/check/instances/2122.lp";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("mip_rel_gap", 0);
-  highs.setOptionValue("mip_abs_gap", 0);
-  highs.readModel(filename);
-  const HighsModelStatus require_model_status = HighsModelStatus::kOptimal;
+  std::string filename = std::string(BEERS_DIR) + "/check/instances/2122.lp";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setOptionValue("mip_rel_gap", 0);
+  beers.setOptionValue("mip_abs_gap", 0);
+  beers.readModel(filename);
+  const BeersModelStatus require_model_status = BeersModelStatus::kOptimal;
   const double optimal_objective = -187612.944194;
-  solve(highs, kHighsOnString, require_model_status, optimal_objective);
+  solve(beers, kBeersOnString, require_model_status, optimal_objective);
 }
 
 TEST_CASE("issue-2171", "[highs_test_mip_solver]") {
-  std::string filename = std::string(HIGHS_DIR) + "/check/instances/2171.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("mip_rel_gap", 0);
-  highs.setOptionValue("mip_abs_gap", 0);
-  highs.readModel(filename);
-  const HighsModelStatus require_model_status = HighsModelStatus::kOptimal;
+  std::string filename = std::string(BEERS_DIR) + "/check/instances/2171.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setOptionValue("mip_rel_gap", 0);
+  beers.setOptionValue("mip_abs_gap", 0);
+  beers.readModel(filename);
+  const BeersModelStatus require_model_status = BeersModelStatus::kOptimal;
   const double optimal_objective = -22375.7585461;
-  solve(highs, kHighsOnString, require_model_status, optimal_objective);
+  solve(beers, kBeersOnString, require_model_status, optimal_objective);
 }
 
 TEST_CASE("issue-2204", "[highs_test_mip_solver]") {
   std::string filename =
-      std::string(HIGHS_DIR) + "/check/instances/issue-2204.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("mip_rel_gap", 0);
-  highs.setOptionValue("mip_abs_gap", 0);
-  highs.readModel(filename);
-  const HighsModelStatus require_model_status = HighsModelStatus::kOptimal;
+      std::string(BEERS_DIR) + "/check/instances/issue-2204.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setOptionValue("mip_rel_gap", 0);
+  beers.setOptionValue("mip_abs_gap", 0);
+  beers.readModel(filename);
+  const BeersModelStatus require_model_status = BeersModelStatus::kOptimal;
   const double optimal_objective = 6.0;
-  solve(highs, kHighsOnString, require_model_status, optimal_objective);
+  solve(beers, kBeersOnString, require_model_status, optimal_objective);
 }
 
 TEST_CASE("ZI Round and Shifting Heuristics", "[highs_test_mip_solver]") {
-  std::string model_file = std::string(HIGHS_DIR) + "/check/instances/rgn.mps";
+  std::string model_file = std::string(BEERS_DIR) + "/check/instances/rgn.mps";
 
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
   // Enable both heuristics
-  highs.setOptionValue("mip_heuristic_run_zi_round", true);
-  highs.setOptionValue("mip_heuristic_run_shifting", true);
-  highs.readModel(model_file);
-  const HighsModelStatus require_model_status = HighsModelStatus::kOptimal;
+  beers.setOptionValue("mip_heuristic_run_zi_round", true);
+  beers.setOptionValue("mip_heuristic_run_shifting", true);
+  beers.readModel(model_file);
+  const BeersModelStatus require_model_status = BeersModelStatus::kOptimal;
   const double optimal_objective = 82.19999924;
-  solve(highs, kHighsOnString, require_model_status, optimal_objective);
+  solve(beers, kBeersOnString, require_model_status, optimal_objective);
 }
 
 TEST_CASE("issue-2290", "[highs_test_mip_solver]") {
   std::string filename =
-      std::string(HIGHS_DIR) + "/check/instances/issue-2290.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("mip_rel_gap", 0);
-  highs.setOptionValue("mip_abs_gap", 0);
-  highs.readModel(filename);
-  const HighsModelStatus require_model_status = HighsModelStatus::kOptimal;
+      std::string(BEERS_DIR) + "/check/instances/issue-2290.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setOptionValue("mip_rel_gap", 0);
+  beers.setOptionValue("mip_abs_gap", 0);
+  beers.readModel(filename);
+  const BeersModelStatus require_model_status = BeersModelStatus::kOptimal;
   const double optimal_objective = -1.6666666666;
-  solve(highs, kHighsOnString, require_model_status, optimal_objective);
+  solve(beers, kBeersOnString, require_model_status, optimal_objective);
 }
 
 TEST_CASE("issue-2409", "[highs_test_mip_solver]") {
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 2;
   lp.col_cost_ = {-1, 1};
-  lp.col_lower_ = {-kHighsInf, -kHighsInf};
-  lp.col_upper_ = {kHighsInf, kHighsInf};
+  lp.col_lower_ = {-kBeersInf, -kBeersInf};
+  lp.col_upper_ = {kBeersInf, kBeersInf};
   lp.row_lower_ = {0.1, 0.1};
-  lp.row_upper_ = {kHighsInf, kHighsInf};
+  lp.row_upper_ = {kBeersInf, kBeersInf};
   lp.a_matrix_.start_ = {0, 2, 4};
   lp.a_matrix_.index_ = {0, 1, 0, 1};
   lp.a_matrix_.value_ = {-1, 1, 1, 1};
-  lp.integrality_ = {HighsVarType::kContinuous, HighsVarType::kInteger};
-  const HighsModelStatus require_model_status = HighsModelStatus::kOptimal;
+  lp.integrality_ = {BeersVarType::kContinuous, BeersVarType::kInteger};
+  const BeersModelStatus require_model_status = BeersModelStatus::kOptimal;
   const double optimal_objective = 0.1;
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  REQUIRE(beers.passModel(lp) == BeersStatus::kOk);
   if (dev_run) printf("Testing that presolve reduces the problem to empty\n");
-  REQUIRE(highs.presolve() == HighsStatus::kOk);
-  REQUIRE(highs.getModelPresolveStatus() ==
-          HighsPresolveStatus::kReducedToEmpty);
+  REQUIRE(beers.presolve() == BeersStatus::kOk);
+  REQUIRE(beers.getModelPresolveStatus() ==
+          BeersPresolveStatus::kReducedToEmpty);
 
   if (dev_run)
     printf(
         "\nTesting that with presolve the correct optimal objective is "
         "found\n");
-  solve(highs, kHighsOnString, require_model_status, optimal_objective);
-  highs.clearSolver();
+  solve(beers, kBeersOnString, require_model_status, optimal_objective);
+  beers.clearSolver();
   if (dev_run)
     printf(
         "\nTesting that without presolve the correct optimal objective is "
         "found\n");
-  solve(highs, kHighsOffString, require_model_status, optimal_objective);
+  solve(beers, kBeersOffString, require_model_status, optimal_objective);
 }
 
 TEST_CASE("issue-2432", "[highs_test_mip_solver]") {
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 3;
   lp.num_row_ = 3;
   lp.col_cost_ = {-93, 25, 17};
   lp.col_lower_ = {-100, -100, -100};
   lp.col_upper_ = {120, 10, 0};
   lp.row_lower_ = {3994.5, -4878.3, -4930};
-  lp.row_upper_ = {kHighsInf, kHighsInf, kHighsInf};
+  lp.row_upper_ = {kBeersInf, kBeersInf, kBeersInf};
   lp.a_matrix_.start_ = {0, 3, 6, 9};
   lp.a_matrix_.index_ = {0, 1, 2, 0, 1, 2, 0, 1, 2};
   lp.a_matrix_.value_ = {-89, -0.1, -8.6, -40.7, 77.2, -6.5, -12, -23.7, 72.78};
-  lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kContinuous,
-                     HighsVarType::kInteger};
-  const HighsModelStatus require_model_status = HighsModelStatus::kOptimal;
+  lp.integrality_ = {BeersVarType::kInteger, BeersVarType::kContinuous,
+                     BeersVarType::kInteger};
+  const BeersModelStatus require_model_status = BeersModelStatus::kOptimal;
   const double optimal_objective = -3777.57124352;
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  REQUIRE(beers.passModel(lp) == BeersStatus::kOk);
   if (dev_run) printf("Testing that presolve reduces the problem\n");
-  REQUIRE(highs.presolve() == HighsStatus::kOk);
-  REQUIRE(highs.getModelPresolveStatus() == HighsPresolveStatus::kReduced);
+  REQUIRE(beers.presolve() == BeersStatus::kOk);
+  REQUIRE(beers.getModelPresolveStatus() == BeersPresolveStatus::kReduced);
 
   if (dev_run)
     printf(
         "\nTesting that with presolve the correct optimal objective is "
         "found\n");
-  solve(highs, kHighsOnString, require_model_status, optimal_objective);
-  highs.clearSolver();
+  solve(beers, kBeersOnString, require_model_status, optimal_objective);
+  beers.clearSolver();
   if (dev_run)
     printf(
         "\nTesting that without presolve the correct optimal objective is "
         "found\n");
-  solve(highs, kHighsOffString, require_model_status, optimal_objective);
+  solve(beers, kBeersOffString, require_model_status, optimal_objective);
 }
 
 TEST_CASE("mip-lp-solver-string", "[highs_test_mip_solver]") {
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  REQUIRE(h.setOptionValue(kMipLpSolverString, "fred") == HighsStatus::kError);
-  REQUIRE(h.setOptionValue(kMipLpSolverString, kHighsChooseString) ==
-          HighsStatus::kOk);
+  REQUIRE(h.setOptionValue(kMipLpSolverString, "fred") == BeersStatus::kError);
+  REQUIRE(h.setOptionValue(kMipLpSolverString, kBeersChooseString) ==
+          BeersStatus::kOk);
   REQUIRE(h.setOptionValue(kMipLpSolverString, kSimplexString) ==
-          HighsStatus::kOk);
-  REQUIRE(h.setOptionValue(kMipLpSolverString, kIpmString) == HighsStatus::kOk);
+          BeersStatus::kOk);
+  REQUIRE(h.setOptionValue(kMipLpSolverString, kIpmString) == BeersStatus::kOk);
 
   REQUIRE(h.setOptionValue(kMipLpSolverString, "hipo") ==
-          HighsStatus::kError);
+          BeersStatus::kError);
 
-  REQUIRE(h.setOptionValue(kMipLpSolverString, kIpxString) == HighsStatus::kOk);
+  REQUIRE(h.setOptionValue(kMipLpSolverString, kIpxString) == BeersStatus::kOk);
   REQUIRE(h.setOptionValue(kMipLpSolverString, "pdlp") ==
-          HighsStatus::kError);
+          BeersStatus::kError);
 }
 
 TEST_CASE("mip-lp-solver", "[highs_test_mip_solver]") {
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/flugpl.mps";
-  Highs h;
+      std::string(BEERS_DIR) + "/check/instances/flugpl.mps";
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  REQUIRE(h.readModel(model_file) == HighsStatus::kOk);
-  REQUIRE(h.run() == HighsStatus::kOk);
-  REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+  REQUIRE(h.readModel(model_file) == BeersStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
+  REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
 
-  REQUIRE(h.readModel(model_file) == HighsStatus::kOk);
+  REQUIRE(h.readModel(model_file) == BeersStatus::kOk);
   REQUIRE(h.setOptionValue(kMipLpSolverString, kIpxString) ==
-          HighsStatus::kOk);
-  REQUIRE(h.run() == HighsStatus::kOk);
-  REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+          BeersStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
+  REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
 }
 
 /*
-TEST_CASE("mip-sub-solver-time", "[highs_test_mip_solver]") {
+TEST_CASE("mip-sub-solver-time", "[beers_test_mip_solver]") {
   const std::string model = "flugpl";  //"rgn"; //
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-  Highs h;
+      std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  h.setOptionValue("highs_analysis_level", kHighsAnalysisLevelMipTime);
-  REQUIRE(h.readModel(model_file) == HighsStatus::kOk);
+  h.setOptionValue("beers_analysis_level", kBeersAnalysisLevelMipTime);
+  REQUIRE(h.readModel(model_file) == BeersStatus::kOk);
 
-  REQUIRE(h.run() == HighsStatus::kOk);
-  REQUIRE(h.getModelStatus() == HighsModelStatus::kOptimal);
+  REQUIRE(h.run() == BeersStatus::kOk);
+  REQUIRE(h.getModelStatus() == BeersModelStatus::kOptimal);
 }
 */
 
 TEST_CASE("get-fixed-lp", "[highs_test_mip_solver]") {
   std::string model = "avgas";
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-  HighsLp fixed_lp;
-  Highs h;
+      std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
+  BeersLp fixed_lp;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  REQUIRE(h.readModel(model_file) == HighsStatus::kOk);
-  REQUIRE(h.getFixedLp(fixed_lp) == HighsStatus::kError);
+  REQUIRE(h.readModel(model_file) == BeersStatus::kOk);
+  REQUIRE(h.getFixedLp(fixed_lp) == BeersStatus::kError);
 
   model = "flugpl";
-  model_file = std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-  REQUIRE(h.readModel(model_file) == HighsStatus::kOk);
-  REQUIRE(h.getFixedLp(fixed_lp) == HighsStatus::kError);
+  model_file = std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
+  REQUIRE(h.readModel(model_file) == BeersStatus::kOk);
+  REQUIRE(h.getFixedLp(fixed_lp) == BeersStatus::kError);
 
-  REQUIRE(h.run() == HighsStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
   double mip_optimal_objective = h.getInfo().objective_function_value;
-  HighsSolution solution = h.getSolution();
+  BeersSolution solution = h.getSolution();
 
   // Transform the incumbent MIP into the fixed LP
-  HighsLp mip = h.getLp();
-  std::vector<HighsInt> col_set;
+  BeersLp mip = h.getLp();
+  std::vector<BeersInt> col_set;
   std::vector<double> fixed_value;
-  for (HighsInt iCol = 0; iCol < mip.num_col_; iCol++) {
-    if (mip.integrality_[iCol] == HighsVarType::kInteger) {
+  for (BeersInt iCol = 0; iCol < mip.num_col_; iCol++) {
+    if (mip.integrality_[iCol] == BeersVarType::kInteger) {
       col_set.push_back(iCol);
       fixed_value.push_back(solution.col_value[iCol]);
     }
   }
   h.clearIntegrality();
-  HighsInt num_set_entries = col_set.size();
+  BeersInt num_set_entries = col_set.size();
   h.changeColsBounds(num_set_entries, col_set.data(), fixed_value.data(),
                      fixed_value.data());
-  h.setOptionValue("presolve", kHighsOffString);
-  REQUIRE(h.run() == HighsStatus::kOk);
+  h.setOptionValue("presolve", kBeersOffString);
+  REQUIRE(h.run() == BeersStatus::kOk);
 
   REQUIRE(std::abs(h.getInfo().objective_function_value -
                    mip_optimal_objective) < double_equal_tolerance);
@@ -1190,24 +1190,24 @@ TEST_CASE("get-fixed-lp", "[highs_test_mip_solver]") {
   // optimal, so no simplex iterations are required
   h.clearSolver();
   h.setSolution(solution);
-  REQUIRE(h.run() == HighsStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
 
   REQUIRE(std::abs(h.getInfo().objective_function_value -
                    mip_optimal_objective) < double_equal_tolerance);
   REQUIRE(h.getInfo().simplex_iteration_count == 0);
 
   // Now re-load the MIP, re-solve, and get the fixed LP
-  REQUIRE(h.passModel(mip) == HighsStatus::kOk);
-  REQUIRE(h.run() == HighsStatus::kOk);
+  REQUIRE(h.passModel(mip) == BeersStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
 
   // REQUIRE(h.getInfo().objective_function_value == mip_optimal_objective);
   REQUIRE(objectiveOk(mip_optimal_objective,
                       h.getInfo().objective_function_value, dev_run));
 
-  REQUIRE(h.getFixedLp(fixed_lp) == HighsStatus::kOk);
+  REQUIRE(h.getFixedLp(fixed_lp) == BeersStatus::kOk);
 
-  REQUIRE(h.passModel(fixed_lp) == HighsStatus::kOk);
-  REQUIRE(h.run() == HighsStatus::kOk);
+  REQUIRE(h.passModel(fixed_lp) == BeersStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
 
   REQUIRE(std::abs(h.getInfo().objective_function_value -
                    mip_optimal_objective) < double_equal_tolerance);
@@ -1215,63 +1215,63 @@ TEST_CASE("get-fixed-lp", "[highs_test_mip_solver]") {
   // Now run from saved solution (without presolve)
   h.clearSolver();
   h.setSolution(solution);
-  REQUIRE(h.run() == HighsStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
 
   REQUIRE(std::abs(h.getInfo().objective_function_value -
                    mip_optimal_objective) < double_equal_tolerance);
   REQUIRE(h.getInfo().simplex_iteration_count == 0);
 
-  REQUIRE(h.readModel(model_file) == HighsStatus::kOk);
+  REQUIRE(h.readModel(model_file) == BeersStatus::kOk);
   // Perturb one of the integer variables for code coverage of
   // warning: makes fixed LP of flugpl infeasible
-  std::vector<HighsVarType> integrality = h.getLp().integrality_;
-  for (HighsInt iCol = 0; iCol < fixed_lp.num_col_; iCol++) {
-    if (integrality[iCol] != HighsVarType::kContinuous) {
+  std::vector<BeersVarType> integrality = h.getLp().integrality_;
+  for (BeersInt iCol = 0; iCol < fixed_lp.num_col_; iCol++) {
+    if (integrality[iCol] != BeersVarType::kContinuous) {
       solution.col_value[iCol] -= 0.01;
       break;
     }
   }
 
-  REQUIRE(h.run() == HighsStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
   h.setSolution(solution);
 
-  REQUIRE(h.getFixedLp(fixed_lp) == HighsStatus::kWarning);
+  REQUIRE(h.getFixedLp(fixed_lp) == BeersStatus::kWarning);
 
-  REQUIRE(h.passModel(fixed_lp) == HighsStatus::kOk);
-  REQUIRE(h.run() == HighsStatus::kOk);
+  REQUIRE(h.passModel(fixed_lp) == BeersStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
 
-  REQUIRE(h.getModelStatus() == HighsModelStatus::kInfeasible);
+  REQUIRE(h.getModelStatus() == BeersModelStatus::kInfeasible);
 
   h.resetGlobalScheduler(true);
 }
 
 TEST_CASE("get-presolved-mip", "[highs_test_mip_solver]") {
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 3;
   lp.num_row_ = 3;
   lp.col_cost_ = {1, 1, 1};
-  lp.col_lower_ = {0, -kHighsInf, -kHighsInf};
-  lp.col_upper_ = {kHighsInf, kHighsInf, kHighsInf};
-  lp.integrality_ = {HighsVarType::kContinuous, HighsVarType::kInteger,
-                     HighsVarType::kInteger};
+  lp.col_lower_ = {0, -kBeersInf, -kBeersInf};
+  lp.col_upper_ = {kBeersInf, kBeersInf, kBeersInf};
+  lp.integrality_ = {BeersVarType::kContinuous, BeersVarType::kInteger,
+                     BeersVarType::kInteger};
   lp.row_lower_ = {2, 6, 8};
-  lp.row_upper_ = {2, kHighsInf, kHighsInf};
+  lp.row_upper_ = {2, kBeersInf, kBeersInf};
   lp.a_matrix_.format_ = MatrixFormat::kRowwise;
   lp.a_matrix_.start_ = {0, 3, 6, 9};
   lp.a_matrix_.index_ = {0, 1, 2, 0, 1, 2, 0, 1, 2};
   lp.a_matrix_.value_ = {1, 1, 1, 1, -1, 2, 1, 3, -1};
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  // Code coverage of highsVarTypeToString for all cases
-  HighsLogOptions log_options = h.getOptions().log_options;
-  for (HighsInt iVarType = -1;
-       iVarType < HighsInt(HighsVarType::kImplicitInteger) + 2; iVarType++)
-    highsLogUser(log_options, HighsLogType::kInfo, "Variable type %2d is %s\n",
-                 int(iVarType), highsVarTypeToString(iVarType).c_str());
+  // Code coverage of beersVarTypeToString for all cases
+  BeersLogOptions log_options = h.getOptions().log_options;
+  for (BeersInt iVarType = -1;
+       iVarType < BeersInt(BeersVarType::kImplicitInteger) + 2; iVarType++)
+    beersLogUser(log_options, BeersLogType::kInfo, "Variable type %2d is %s\n",
+                 int(iVarType), beersVarTypeToString(iVarType).c_str());
   h.passModel(lp);
   h.presolve();
   // Presolved MIP has an implied integer, so this tests passing such
-  HighsLp presolved_lp = h.getPresolvedModel().lp_;
+  BeersLp presolved_lp = h.getPresolvedModel().lp_;
   h.run();
   const double lp_objective_value = h.getObjectiveValue();
   h.passModel(presolved_lp);
@@ -1282,36 +1282,36 @@ TEST_CASE("get-presolved-mip", "[highs_test_mip_solver]") {
 }
 
 TEST_CASE("get-fixed-lp-semi", "[highs_test_mip_solver]") {
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 4;
   lp.num_row_ = 2;
   lp.col_cost_ = {1, 3, 1, 2};
   lp.col_lower_ = {0, 0, 1, 1};
   lp.col_upper_ = {1, 1, 3, 5};
-  lp.integrality_ = {HighsVarType::kContinuous, HighsVarType::kInteger,
-                     HighsVarType::kSemiContinuous, HighsVarType::kSemiInteger};
+  lp.integrality_ = {BeersVarType::kContinuous, BeersVarType::kInteger,
+                     BeersVarType::kSemiContinuous, BeersVarType::kSemiInteger};
   lp.row_lower_ = {4, 10};
-  lp.row_upper_ = {kHighsInf, kHighsInf};
+  lp.row_upper_ = {kBeersInf, kBeersInf};
   lp.a_matrix_.start_ = {0, 2, 4, 6, 8};
   lp.a_matrix_.index_ = {0, 1, 0, 1, 0, 1, 0, 1, 0, 1};
   lp.a_matrix_.value_ = {1, 1, 1, 2, 1, 3, 1, 4, 5, 1};
-  Highs h;
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  h.setOptionValue("presolve", kHighsOffString);
-  // Code coverage of highsVarTypeToString for four main types
-  for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++)
-    highsLogUser(h.getOptions().log_options, HighsLogType::kInfo,
+  h.setOptionValue("presolve", kBeersOffString);
+  // Code coverage of beersVarTypeToString for four main types
+  for (BeersInt iCol = 0; iCol < lp.num_col_; iCol++)
+    beersLogUser(h.getOptions().log_options, BeersLogType::kInfo,
                  "Column %d is of type %s\n", int(iCol),
-                 highsVarTypeToString(lp.integrality_[iCol]).c_str());
+                 beersVarTypeToString(lp.integrality_[iCol]).c_str());
   h.passModel(lp);
   h.run();
   double mip_optimal_objective = h.getInfo().objective_function_value;
-  HighsSolution solution = h.getSolution();
-  HighsLp fixed_lp;
-  REQUIRE(h.getFixedLp(fixed_lp) == HighsStatus::kOk);
+  BeersSolution solution = h.getSolution();
+  BeersLp fixed_lp;
+  REQUIRE(h.getFixedLp(fixed_lp) == BeersStatus::kOk);
 
-  REQUIRE(h.passModel(fixed_lp) == HighsStatus::kOk);
-  REQUIRE(h.run() == HighsStatus::kOk);
+  REQUIRE(h.passModel(fixed_lp) == BeersStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
 
   REQUIRE(h.getInfo().objective_function_value == mip_optimal_objective);
   h.resetGlobalScheduler(true);
@@ -1320,20 +1320,20 @@ TEST_CASE("get-fixed-lp-semi", "[highs_test_mip_solver]") {
 TEST_CASE("row-fixed-lp", "[highs_test_mip_solver]") {
   std::string model = "flugpl";
   std::string model_file =
-      std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
-  Highs h;
+      std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
+  Beers h;
   h.setOptionValue("output_flag", dev_run);
-  REQUIRE(h.readModel(model_file) == HighsStatus::kOk);
-  REQUIRE(h.run() == HighsStatus::kOk);
+  REQUIRE(h.readModel(model_file) == BeersStatus::kOk);
+  REQUIRE(h.run() == BeersStatus::kOk);
   double mip_optimal_objective = h.getInfo().objective_function_value;
-  HighsSolution solution = h.getSolution();
+  BeersSolution solution = h.getSolution();
 
-  HighsLp lp = h.getLp();
+  BeersLp lp = h.getLp();
   h.clearIntegrality();
   h.changeRowsBounds(0, lp.num_row_ - 1, solution.row_value.data(),
                      solution.row_value.data());
-  h.setOptionValue("presolve", kHighsOffString);
-  REQUIRE(h.run() == HighsStatus::kOk);
+  h.setOptionValue("presolve", kBeersOffString);
+  REQUIRE(h.run() == BeersStatus::kOk);
   REQUIRE(h.getInfo().objective_function_value <=
           mip_optimal_objective + double_equal_tolerance);
 
@@ -1342,46 +1342,46 @@ TEST_CASE("row-fixed-lp", "[highs_test_mip_solver]") {
 
 TEST_CASE("issue-2585", "[highs_test_mip_solver]") {
   std::string filename =
-      std::string(HIGHS_DIR) + "/check/instances/issue-2585.lp";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("mip_rel_gap", 0);
-  highs.setOptionValue("mip_abs_gap", 0);
-  highs.readModel(filename);
-  const HighsModelStatus require_model_status = HighsModelStatus::kOptimal;
+      std::string(BEERS_DIR) + "/check/instances/issue-2585.lp";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setOptionValue("mip_rel_gap", 0);
+  beers.setOptionValue("mip_abs_gap", 0);
+  beers.readModel(filename);
+  const BeersModelStatus require_model_status = BeersModelStatus::kOptimal;
   const double optimal_objective = -175.91;
-  solve(highs, kHighsOnString, require_model_status, optimal_objective);
+  solve(beers, kBeersOnString, require_model_status, optimal_objective);
 }
 
 TEST_CASE("issue-2173", "[highs_test_mip_solver]") {
   std::string filename =
-      std::string(HIGHS_DIR) + "/check/instances/issue-2173.mps";
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("mip_rel_gap", 0);
-  highs.setOptionValue("mip_abs_gap", 0);
-  highs.readModel(filename);
-  const HighsModelStatus require_model_status = HighsModelStatus::kOptimal;
+      std::string(BEERS_DIR) + "/check/instances/issue-2173.mps";
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setOptionValue("mip_rel_gap", 0);
+  beers.setOptionValue("mip_abs_gap", 0);
+  beers.readModel(filename);
+  const BeersModelStatus require_model_status = BeersModelStatus::kOptimal;
   const double optimal_objective = -26770.8075489;
-  solve(highs, kHighsOnString, require_model_status, optimal_objective);
+  solve(beers, kBeersOnString, require_model_status, optimal_objective);
 }
 
 TEST_CASE("parallel-mip-determinism", "[highs_test_mip_solver]") {
-  std::string filename = std::string(HIGHS_DIR) + "/check/instances/bell5.mps";
-  HighsInt num_runs = 6;
-  std::vector<HighsInt> lp_iters(num_runs);
-  for (HighsInt i = 0; i < num_runs; i++) {
-    Highs highs;
-    highs.setOptionValue("output_flag", dev_run);
-    highs.setOptionValue("mip_rel_gap", 0);
-    highs.setOptionValue("threads", 2);
-    highs.setOptionValue("parallel", kHighsOnString);
-    if (i % 2 == 0) highs.setOptionValue("mip_search_simulate_concurrency", 1);
-    highs.readModel(filename);
-    const HighsModelStatus require_model_status = HighsModelStatus::kOptimal;
+  std::string filename = std::string(BEERS_DIR) + "/check/instances/bell5.mps";
+  BeersInt num_runs = 6;
+  std::vector<BeersInt> lp_iters(num_runs);
+  for (BeersInt i = 0; i < num_runs; i++) {
+    Beers beers;
+    beers.setOptionValue("output_flag", dev_run);
+    beers.setOptionValue("mip_rel_gap", 0);
+    beers.setOptionValue("threads", 2);
+    beers.setOptionValue("parallel", kBeersOnString);
+    if (i % 2 == 0) beers.setOptionValue("mip_search_simulate_concurrency", 1);
+    beers.readModel(filename);
+    const BeersModelStatus require_model_status = BeersModelStatus::kOptimal;
     const double optimal_objective = 8966406.491519;
-    solve(highs, kHighsOffString, require_model_status, optimal_objective);
-    lp_iters[i] = highs.getInfo().simplex_iteration_count;
+    solve(beers, kBeersOffString, require_model_status, optimal_objective);
+    lp_iters[i] = beers.getInfo().simplex_iteration_count;
     if (i > 0) {
       REQUIRE(lp_iters[i] == lp_iters[0]);
     }
@@ -1389,26 +1389,26 @@ TEST_CASE("parallel-mip-determinism", "[highs_test_mip_solver]") {
 }
 
 TEST_CASE("issue-2957", "[highs_test_mip_solver]") {
-  HighsLp lp;
+  BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 1;
   lp.col_cost_ = {1, 2};
   lp.col_lower_ = {0, 8};
   lp.col_upper_ = {20, 20};
-  lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kContinuous};
+  lp.integrality_ = {BeersVarType::kInteger, BeersVarType::kContinuous};
   lp.row_lower_ = {20.1};
-  lp.row_upper_ = {kHighsInf};
+  lp.row_upper_ = {kBeersInf};
   lp.a_matrix_.start_ = {0, 1, 2};
   lp.a_matrix_.index_ = {0, 0};
   lp.a_matrix_.value_ = {1, 1};
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  highs.setOptionValue("mip_rel_gap", 0);
-  highs.setOptionValue("mip_abs_gap", 0);
-  highs.passModel(lp);
-  const HighsModelStatus require_model_status = HighsModelStatus::kOptimal;
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  beers.setOptionValue("mip_rel_gap", 0);
+  beers.setOptionValue("mip_abs_gap", 0);
+  beers.passModel(lp);
+  const BeersModelStatus require_model_status = BeersModelStatus::kOptimal;
   const double optimal_objective = 28.2;
-  solve(highs, kHighsOnString, require_model_status, optimal_objective);
+  solve(beers, kBeersOnString, require_model_status, optimal_objective);
 }
 
 TEST_CASE("issue-2975", "[highs_test_mip_solver]") {
@@ -1416,29 +1416,29 @@ TEST_CASE("issue-2975", "[highs_test_mip_solver]") {
   //   s.t. a + b = 10
   //        a - 100*y <= 0
   //        a, b >= 0;  y binary
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  HighsInt a = 0;
-  HighsInt b = 1;
-  HighsInt y = 2;
-  HighsLp lp;
+  Beers beers;
+  beers.setOptionValue("output_flag", dev_run);
+  BeersInt a = 0;
+  BeersInt b = 1;
+  BeersInt y = 2;
+  BeersLp lp;
   lp.num_col_ = 3;
   lp.num_row_ = 2;
   lp.col_lower_ = {0, 0, 0};
-  lp.col_upper_ = {kHighsInf, kHighsInf, 1};
+  lp.col_upper_ = {kBeersInf, kBeersInf, 1};
   lp.col_cost_ = {0, 2, 99999};
-  lp.integrality_ = {HighsVarType::kContinuous, HighsVarType::kContinuous,
-                     HighsVarType::kInteger};
-  lp.row_lower_ = {10, -kHighsInf};
+  lp.integrality_ = {BeersVarType::kContinuous, BeersVarType::kContinuous,
+                     BeersVarType::kInteger};
+  lp.row_lower_ = {10, -kBeersInf};
   lp.row_upper_ = {10, 0};
   lp.a_matrix_.format_ = MatrixFormat::kRowwise;
   lp.a_matrix_.start_ = {0, 2, 4};
   lp.a_matrix_.index_ = {a, b, a, y};
   lp.a_matrix_.value_ = {1, 1, 1, -100};
-  highs.passModel(lp);
-  highs.run();
-  REQUIRE(highs.getInfo().objective_function_value == 20);
-  REQUIRE(highs.getSolution().col_value[y] == 0.0);
+  beers.passModel(lp);
+  beers.run();
+  REQUIRE(beers.getInfo().objective_function_value == 20);
+  REQUIRE(beers.getSolution().col_value[y] == 0.0);
 
-  highs.resetGlobalScheduler(true);
+  beers.resetGlobalScheduler(true);
 }
