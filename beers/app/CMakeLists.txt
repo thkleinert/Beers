@@ -35,11 +35,14 @@ if (BUILD_CXX_EXE)
       endif()
     endif()
 
-    if (APPLE OR UNIX)
-      if(BUILD_SHARED_LIBS)
-        set_target_properties(beers PROPERTIES
-          BUILD_RPATH "$<TARGET_FILE_DIR:libbeers>")
-      endif()
+    # The build tree has the install layout (bin/ and lib/ side by side,
+    # CMAKE_RUNTIME_OUTPUT_DIRECTORY and CMAKE_LIBRARY_OUTPUT_DIRECTORY), so
+    # the binary there carries the install RUNPATH.  A separate build RUNPATH
+    # would be rewritten in place at install time, and CMake reserves the
+    # room for that with empty RUNPATH elements, which the loader reads as
+    # the current directory.
+    if (UNIX AND NOT APPLE)
+      set_target_properties(beers PROPERTIES BUILD_WITH_INSTALL_RPATH ON)
     endif()
 
     install(TARGETS beers

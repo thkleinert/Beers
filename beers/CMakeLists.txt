@@ -73,7 +73,11 @@ set_target_properties(libbeers PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(APPLE)
     set_target_properties(libbeers PROPERTIES INSTALL_RPATH "@loader_path")
 elseif (UNIX)
-    set_target_properties(libbeers PROPERTIES INSTALL_RPATH "$ORIGIN")
+    # The build tree carries the install RUNPATH as well (see the beers
+    # executable in beers/app/CMakeLists.txt): a build RUNPATH rewritten at
+    # install time comes with empty RUNPATH elements reserved for the rewrite.
+    set_target_properties(libbeers PROPERTIES INSTALL_RPATH "$ORIGIN"
+      BUILD_WITH_INSTALL_RPATH ON)
 endif()
 
 # Layout-perturbation pad for debugging binary-layout nondeterminism.
