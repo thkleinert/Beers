@@ -423,6 +423,11 @@ set(highs_headers
     ../beers/mip/LambdaProbe.h
     ../beers/mip/SdRootAggregate.h
     ../beers/mip/MipHeuristicHook.h
+    ../beers/mip/ComplementarityPairCheck.h
+    ../beers/mip/DeferredSolution.h
+    ../beers/mip/Forward.h
+    ../beers/mip/MipSolverDataTypes.h
+    ../beers/mip/ProbeSideThread.h
     ../beers/node/cut_handover.h
     ../beers/node/default_node_relaxation.h
     ../beers/node/node_relaxation.h
