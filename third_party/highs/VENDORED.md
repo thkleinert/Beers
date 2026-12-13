@@ -228,8 +228,8 @@ path.  The exceptions, kept by the check:
 | `highs/lp_data/HStruct.h` | 0 | 38 | removed RefactorInfo, HotStart and HighsLinearObjective (refactor reuse, hot start, multiple objectives); removed HighsLpMods::isClear (no caller); removed HighsIllConditioning and its record |
 | `highs/lp_data/HighsCallback.cpp` | 37 | 0 | resets the Beers callback fields; trySolution through the user-solution certifier; a cloned solver keeps the host's simplex solver |
 | `highs/lp_data/HighsCallback.h` | 96 | 1 | Beers callback fields: MIP solution query origins for dives and root rounds, the heuristic hook, synthetic ticks, the alternative root point, effective bounds, node depth, user-solution certification |
-| `highs/lp_data/HighsInfo.cpp` | 2 | 72 | IPM centring status info field; removed writeInfoToFile and reportInfo (the info file writer) |
-| `highs/lp_data/HighsInfo.h` | 8 | 17 | IPM centring status info record; initialises valid flag; removed writeInfoToFile and reportInfo (the info file writer) |
+| `highs/lp_data/HighsInfo.cpp` | 2 | 76 | IPM centring status info field; removed writeInfoToFile and reportInfo (the info file writer); removed the PDLP and QP iteration counts, which no solver of the tree sets |
+| `highs/lp_data/HighsInfo.h` | 8 | 29 | IPM centring status info record; initialises valid flag; removed writeInfoToFile and reportInfo (the info file writer); removed the PDLP and QP iteration count records, which no solver of the tree sets |
 | `highs/lp_data/HighsInfoDebug.cpp` | 1 | 0 | handles the memory-stop model status |
 | `highs/lp_data/HighsLp.cpp` | 3 | 15 | bilevel pair data counted in emptiness and cleared with the LP; removed HighsLpMods::isClear (no caller) |
 | `highs/lp_data/HighsLpSolverObject.h` | 13 | 2 | solver object carries the Beers simplex solver, the solve kind and the IPM basis clean-up flag |
