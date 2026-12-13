@@ -44,6 +44,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - Website: the home page and How it's brewed say that Beers is a hard fork of
   HiGHS 1.15.1, what it keeps of HiGHS and what Beers added, with the request
   to cite HiGHS; `AUTHORS` and `beers/README.md` point to HiGHS as well.
+- On the upstream ports branch, names Beers wrote lose the HiGHS prefix: the cut
+  helpers (`CutSafety.h`, `CutSense.h`, `CutSense`, `BoxInterval`,
+  `roundCutRhs` and the other rounding and dropping functions), the heuristic
+  hook (`MipHeuristicHook`, `MipHeuristicCallPoint`), the condition-variable
+  wait (`beers/util/CondVarWait.h`), `BEERS_FORCE_INLINE` and the temporary
+  MPS file `beers_mps_XXXXXX`; names from HiGHS code keep their names. The
+  install tree has no `highs_export.h`, which nothing used (#415).
 - Website: How it's brewed and the tap notes describe the exact
   strong-duality rows next to the pairs, and the restarts and sub-MIP that
   they bring to `-r lp-lp` models; `beers_lp.md`, `AGENTS.md` and the
