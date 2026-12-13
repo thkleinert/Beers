@@ -2079,6 +2079,11 @@ void HighsMipSolverData::performRestart() {
   // remove the current incumbent. Any incumbent is already transformed into the
   // original space and kept there
   incumbent.clear();
+  // The plain LP optimum is a point of the presolved space before this
+  // restart.  The restart's presolve can shift or scale a column it keeps
+  // (an integer column's lower bound moved to zero, for one), so a point
+  // of the same length can still mean other values: drop it.
+  sd_plain_lp_sol.clear();
   pruned_treeweight = 0;
   nodequeue.clear();
   globalOrbits.reset();
