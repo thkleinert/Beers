@@ -469,6 +469,17 @@ void HighsMipSolverData::startAnalyticCenterComputation(
     ipm.setOptionValue("ipm_iteration_limit", 200);
     ipm.setOptionValue("run_crossover", kHighsOffString);
     ipm.setOptionValue("run_centring", true);
+    // The solve's remaining time, read when the task starts: the task may
+    // wait in the queue, and the root waits for it (taskGroup.sync, or the
+    // task group's destructor on an early return), so a solve without a
+    // limit would run past the solve's own.  A solve stopped by it ends with
+    // kTimeLimit and leaves analyticCenter empty, so no stopped iterate is
+    // used.
+    const double time_left =
+        mipsolver.options_mip_->time_limit - mipsolver.timer_.read();
+    if (time_left <= 0) return;
+    if (time_left < kHighsInf)
+      ipm.setOptionValue("time_limit", time_left);
     HighsLp lpmodel(*mipsolver.model_);
     lpmodel.col_cost_.assign(lpmodel.num_col_, 0.0);
     lpmodel.integrality_.clear();
@@ -479,6 +490,10 @@ void HighsMipSolverData::startAnalyticCenterComputation(
     if (mipsolver.profiling_) mipsolver.profiling_->start(profiling_clock);
     ipm.optimizeLp();
     if (mipsolver.profiling_) mipsolver.profiling_->stop(profiling_clock);
+    if (ipm.getModelStatus() == HighsModelStatus::kTimeLimit) {
+      analyticCenterStatus = HighsModelStatus::kTimeLimit;
+      return;
+    }
     if (HighsInt(sol.size()) != mipsolver.numCol()) return;
     analyticCenterStatus = ipm.getModelStatus();
     // The model status only indicates that the LP is solved, which is
