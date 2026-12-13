@@ -1,6 +1,6 @@
 # Renames of Beers-owned names, applied by
 #   python3 beers/tools/standalone_split.py names
-# to every tracked text file outside third_party/highs/ (see the names
+# to every tracked text file outside the skip rows (see the names
 # command of standalone_split.py for the row kinds).  A branch that still
 # has the old names runs the command, commits, and then merges the renamed
 # base.
@@ -90,3 +90,91 @@ token	mip_complementarity_cut_frequency	bilevel_complementarity_cut_frequency	st
 token	mip_best_bound_node_interval	bilevel_best_bound_node_interval	strings
 token	mip_max_tree_memory	bilevel_max_tree_memory	strings
 token	mip_min_free_memory	bilevel_min_free_memory	strings
+#
+# The standalone rename: every name of the built-in solver becomes a Beers
+# name, apart from the provenance records, the licence notices and the code
+# that is not Beers'.
+#
+# Provenance records and licence notices of the vendored block.
+skip	third_party/highs/VENDORED.md
+skip	third_party/highs/PORTS.md
+skip	third_party/highs/patches/
+skip	third_party/highs/LICENSE.txt
+skip	third_party/highs/AUTHORS
+skip	third_party/highs/THIRD_PARTY_NOTICES.md
+skip	third_party/highs/README.md
+skip	third_party/highs/Version.txt
+skip	LICENSE.txt
+skip	AUTHORS
+skip	CITATION.cff
+# Third-party code (Catch, pdqsort, zstr) keeps its own names.
+skip	third_party/highs/extern/
+# Built against pristine HiGHS 1.15.1, whose names it must use.
+skip	beers/check/LpSequenceDriver.cpp
+skip	beers/cmake/pristine-lp-reference/
+skip	beers/cmake/pristine-lp-reference.cmake
+# Records of past measurements keep the names they ran with.
+skip	beers/docs/internal/
+skip	beers/docs/measured_negatives.md
+# The adapter of the built-in simplex: BeersSimplex is the Beers LP class.
+file	beers/forked/lp_data/HighsSimplex.h	beers/forked/lp_data/BuiltinSimplex.h
+file	beers/forked/lp_data/HighsSimplex.cpp	beers/forked/lp_data/BuiltinSimplex.cpp
+token	HighsSimplex	BuiltinSimplex
+# Options named after the built-in solver (option names are strings).
+token	highs_debug_level	beers_debug_level	strings
+token	highs_analysis_level	beers_analysis_level	strings
+# Names the rules leave alone.
+# Retired environment variables: their old names stay, a start-up error.
+keep	HIGHS_
+keep	HIGHS_COMPL_*
+keep	HIGHS_USERSOL_NODE_FREQ
+# The version of HiGHS that Beers is based on (the banner's "based on HiGHS
+# 1.15.1").
+keep	HIGHS_VERSION*
+keep	_highs_version_parts
+# The keys of third_party/highs/Version.txt (a provenance record) and the
+# environment variables set-version.cmake reads in their place.
+keep	HIGHS_MAJOR
+keep	HIGHS_MINOR
+keep	HIGHS_PATCH
+keep	highsVersion*
+# Beers names where highs is the value of bilevel_simplex_solver (ctest
+# names, the matched-arms check) or the pristine upstream build.
+keep	beers*highs*
+keep	*simplex_highs*
+# A removed class, named in records of past measurements.
+keep	HighsLpBackend
+# Names the rules produce that the tree already has, each checked: in
+# prose (Beers, BEERS, the document beers_lp.md, the Catch tag
+# highs_version in a string), or the namespace beers, which the namespace
+# highs joins.
+accept	Beers
+accept	BEERS
+accept	beers
+accept	beers_
+accept	beers_lp
+accept	beers_version
+# The rules.  Highs -> Beers (Highs, HighsInt, kHighsInf, TestHighsHash),
+# HIGHS -> BEERS (macros, include guards, CMake variables), highs -> beers
+# (functions, namespace, variables; the bare word only in code, where it is
+# an identifier; in text it is mostly the option value of
+# bilevel_simplex_solver).
+subword	Highs	Beers	bare
+subword	HIGHS	BEERS	bare-code
+subword	highs	beers	bare-code
+# Edits no rule can say: the CMake targets, the export header and the
+# build directory named after the library.
+edit	CMakeLists.txt	set(PROJECT_NAMESPACE highs)	set(PROJECT_NAMESPACE beers)
+edit	CMakeLists.txt	include(cpp-highs)	include(cpp-beers)
+edit	CMakeLists.txt	add_definitions("-DHIGHS_DEBUGSOL")	add_definitions("-DBEERS_DEBUGSOL")
+edit	cmake/cpp-beers.cmake	add_subdirectory(beers highs)	add_subdirectory(beers beers)
+edit	cmake/cpp-beers.cmake	GENERATE_EXPORT_HEADER(libbeers BASE_NAME highs)	GENERATE_EXPORT_HEADER(libbeers BASE_NAME beers)
+edit	beers/CMakeLists.txt	add_library(beers::beers ALIAS libbeers)\n# The vendored tests and example link the library by its upstream names.\nadd_library(highs ALIAS libbeers)\nadd_library(${PROJECT_NAMESPACE}::highs ALIAS libbeers)\n	add_library(beers::beers ALIAS libbeers)\n
+edit	third_party/highs/check/CMakeLists.txt	target_link_libraries(unit_tests highs Catch)	target_link_libraries(unit_tests libbeers Catch)
+edit	third_party/highs/check/CMakeLists.txt	target_link_libraries(unit_tests libhighs Catch)	target_link_libraries(unit_tests libbeers Catch)
+edit	third_party/highs/check/CMakeLists.txt	target_link_libraries(beers-lp-sequence-driver PRIVATE highs)	target_link_libraries(beers-lp-sequence-driver PRIVATE libbeers)
+edit	third_party/highs/check/CMakeLists.txt	task scheduler's worker threads).  highs links	task scheduler's worker threads).  libbeers links
+edit	third_party/highs/check/CMakeLists.txt	through libhighs's DT_NEEDED	through libbeers's DT_NEEDED
+edit	third_party/highs/examples/CMakeLists.txt	PRIVATE ${PROJECT_NAMESPACE}::highs)	PRIVATE beers::beers)
+# The sequence driver is built against pristine HiGHS as well (skip row).
+edit	beers/check/LpSequenceDriver.cpp	#include "Highs.h"\n#include "parallel/HighsParallel.h"\n	#ifdef BEERS_LP_SEQUENCE_IN_TREE\n// The in-tree library under the names of pristine HiGHS, which this source\n// keeps so that both builds compile it.\n#include "Beers.h"\n#include "parallel/BeersParallel.h"\nusing Highs = Beers;\nusing HighsBasis = BeersBasis;\nusing HighsBasisStatus = BeersBasisStatus;\nusing HighsInfo = BeersInfo;\nusing HighsInt = BeersInt;\nusing HighsLp = BeersLp;\nusing HighsProfiling = BeersProfiling;\nusing HighsSolution = BeersSolution;\nusing HighsStatus = BeersStatus;\nstatic const double kHighsInf = kBeersInf;\nnamespace highs = beers;\n#else\n#include "Highs.h"\n#include "parallel/HighsParallel.h"\n#endif\n
