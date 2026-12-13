@@ -9,7 +9,7 @@
 const bool dev_run = false;
 
 // No commas in test case name.
-TEST_CASE("highs-model", "[highs_model]") {
+TEST_CASE("highs-model", "[beers_model]") {
   std::string filename;
   filename = std::string(BEERS_DIR) + "/check/instances/adlittle.mps";
   BeersStatus status;
@@ -81,7 +81,7 @@ TEST_CASE("highs-model", "[highs_model]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("highs-integrality", "[highs_model]") {
+TEST_CASE("highs-integrality", "[beers_model]") {
   BeersLp lp;
   BeersModelStatus require_model_status;
   double optimal_objective;

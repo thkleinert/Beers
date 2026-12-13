@@ -20,7 +20,7 @@ bool iterate(const BeersInt variable_out, const BeersInt variable_in);
 bool testSolve();
 bool testSolveDense();
 
-TEST_CASE("Factor-dense-tran", "[highs_test_factor]") {
+TEST_CASE("Factor-dense-tran", "[beers_test_factor]") {
   std::string filename;
   const bool avgas = false;  // true;//
   std::string model = avgas ? "avgas" : "adlittle";
@@ -49,7 +49,7 @@ TEST_CASE("Factor-dense-tran", "[highs_test_factor]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("Factor-put-get-iterate", "[highs_test_factor]") {
+TEST_CASE("Factor-put-get-iterate", "[beers_test_factor]") {
   std::string filename;
   const bool avgas = false;  // true;//
   std::string model = avgas ? "avgas" : "adlittle";
@@ -112,7 +112,7 @@ TEST_CASE("Factor-put-get-iterate", "[highs_test_factor]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("Factor-get-set-invert", "[highs_test_factor]") {
+TEST_CASE("Factor-get-set-invert", "[beers_test_factor]") {
   std::string filename;
   const bool avgas = false;  // true;//
   std::string model = avgas ? "avgas" : "adlittle";

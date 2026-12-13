@@ -12,7 +12,7 @@
 const bool dev_run = false;
 const double inf = kBeersInf;
 
-TEST_CASE("filereader-edge-cases", "[highs_filereader]") {
+TEST_CASE("filereader-edge-cases", "[beers_filereader]") {
   std::string model = "";
   std::string model_file;
   BeersStatus run_status;
@@ -168,7 +168,7 @@ void freeFixedModelTest(const std::string model_name) {
   REQUIRE(are_the_same);
 }
 
-TEST_CASE("filereader-free-format-parser-qp", "[highs_filereader]") {
+TEST_CASE("filereader-free-format-parser-qp", "[beers_filereader]") {
   freeFixedModelTest("qjh");
   freeFixedModelTest("qjh_quadobj");
   // This test can't be used since fixed format reader can't handle
@@ -177,7 +177,7 @@ TEST_CASE("filereader-free-format-parser-qp", "[highs_filereader]") {
   //  freeFixedModelTest("qjh_qmatrix");
 }
 
-TEST_CASE("filereader-free-format-parser-lp", "[highs_filereader]") {
+TEST_CASE("filereader-free-format-parser-lp", "[beers_filereader]") {
   std::string filename;
   filename = std::string(BEERS_DIR) + "/check/instances/adlittle.mps";
   BeersStatus status;
@@ -202,7 +202,7 @@ TEST_CASE("filereader-free-format-parser-lp", "[highs_filereader]") {
 }
 
 // No commas in test case name.
-TEST_CASE("filereader-read-mps-lp", "[highs_filereader]") {
+TEST_CASE("filereader-read-mps-lp", "[beers_filereader]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   std::string filename;
   filename = std::string(BEERS_DIR) + "/check/instances/adlittle.mps";
@@ -246,7 +246,7 @@ TEST_CASE("filereader-read-mps-lp", "[highs_filereader]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("filereader-integrality-constraints", "[highs_filereader]") {
+TEST_CASE("filereader-integrality-constraints", "[beers_filereader]") {
   std::string filename;
   filename = std::string(BEERS_DIR) + "/check/instances/small_mip.mps";
 
@@ -300,7 +300,7 @@ TEST_CASE("filereader-nan", "[beers_filereader]") {
 }
 */
 
-TEST_CASE("filereader-fixed-integer", "[highs_filereader]") {
+TEST_CASE("filereader-fixed-integer", "[beers_filereader]") {
   double objective_value;
   const double optimal_objective_value = 0;
   std::string model_file =
@@ -316,7 +316,7 @@ TEST_CASE("filereader-fixed-integer", "[highs_filereader]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("filereader-dD2e", "[highs_filereader]") {
+TEST_CASE("filereader-dD2e", "[beers_filereader]") {
   // dD2e.mps is min -x1 - 2x2 with upper bounds 1.0D3 and 1.0d3
   //
   // If read correctly, the optimal objective value is -3000
@@ -348,7 +348,7 @@ TEST_CASE("filereader-dD2e", "[highs_filereader]") {
 //   REQUIRE(objective_value == optimal_objective_value);
 // }
 
-TEST_CASE("writeLocalModel", "[highs_filereader]") {
+TEST_CASE("writeLocalModel", "[beers_filereader]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   std::string write_model_file = test_name + ".mps";
   Beers h;
@@ -407,7 +407,7 @@ TEST_CASE("writeLocalModel", "[highs_filereader]") {
   std::remove(write_model_file.c_str());
 }
 
-TEST_CASE("write-MI-bound-model", "[highs_filereader]") {
+TEST_CASE("write-MI-bound-model", "[beers_filereader]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   std::string write_model_file = test_name + ".mps";
   Beers h;
@@ -433,7 +433,7 @@ TEST_CASE("write-MI-bound-model", "[highs_filereader]") {
   h.resetGlobalScheduler(true);
 }
 
-TEST_CASE("mps-warnings", "[highs_filereader]") {
+TEST_CASE("mps-warnings", "[beers_filereader]") {
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/warnings.mps";
   Beers h;
@@ -442,7 +442,7 @@ TEST_CASE("mps-warnings", "[highs_filereader]") {
   REQUIRE(return_status == BeersStatus::kWarning);
 }
 
-TEST_CASE("mps-silly-names", "[highs_filereader]") {
+TEST_CASE("mps-silly-names", "[beers_filereader]") {
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/silly-names.mps";
   Beers h;
@@ -451,7 +451,7 @@ TEST_CASE("mps-silly-names", "[highs_filereader]") {
   REQUIRE(return_status == BeersStatus::kOk);
 }
 
-TEST_CASE("handle-blank-space-names", "[highs_filereader]") {
+TEST_CASE("handle-blank-space-names", "[beers_filereader]") {
   BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 2;
@@ -499,7 +499,7 @@ TEST_CASE("handle-blank-space-names", "[highs_filereader]") {
   h.resetGlobalScheduler(true);
 }
 
-TEST_CASE("read-highs-lp-file0", "[highs_filereader]") {
+TEST_CASE("read-highs-lp-file0", "[beers_filereader]") {
   // Identified when fixing #2463 that LP file reader cannot handle
   // case where row names are numeric constants
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
@@ -534,7 +534,7 @@ TEST_CASE("read-highs-lp-file0", "[highs_filereader]") {
   h.resetGlobalScheduler(true);
 }
 
-TEST_CASE("read-highs-lp-file1", "[highs_filereader]") {
+TEST_CASE("read-highs-lp-file1", "[beers_filereader]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   std::string filename;
   filename = std::string(BEERS_DIR) + "/check/instances/rgn.mps";
@@ -550,7 +550,7 @@ TEST_CASE("read-highs-lp-file1", "[highs_filereader]") {
   h.resetGlobalScheduler(true);
 }
 
-TEST_CASE("lp-duplicate-variable", "[highs_filereader]") {
+TEST_CASE("lp-duplicate-variable", "[beers_filereader]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   std::string lp_file = test_name + ".lp";
   FILE* file = fopen(lp_file.c_str(), "w");
@@ -574,7 +574,7 @@ inline double getWallTime() {
       .count();
 }
 
-TEST_CASE("efficient-add-row", "[highs_filereader]") {
+TEST_CASE("efficient-add-row", "[beers_filereader]") {
   std::string filename;
   filename = std::string(BEERS_DIR) + "/check/instances/adlittle.mps";
   //    "/srv/mps_da/neos.mps.gz";

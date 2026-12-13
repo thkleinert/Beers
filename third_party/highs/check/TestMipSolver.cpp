@@ -19,7 +19,7 @@ void rowlessMIP(Beers& beers);
 void rowlessMIP1(Beers& beers);
 void rowlessMIP2(Beers& beers);
 
-TEST_CASE("MIP-distillation", "[highs_test_mip_solver]") {
+TEST_CASE("MIP-distillation", "[beers_test_mip_solver]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   distillationMIP(beers);
@@ -36,7 +36,7 @@ TEST_CASE("MIP-distillation", "[highs_test_mip_solver]") {
 //   rowlessMIP(highs);
 // }
 
-TEST_CASE("MIP-rowless-1", "[highs_test_mip_solver]") {
+TEST_CASE("MIP-rowless-1", "[beers_test_mip_solver]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   rowlessMIP1(beers);
@@ -44,7 +44,7 @@ TEST_CASE("MIP-rowless-1", "[highs_test_mip_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("MIP-rowless-2", "[highs_test_mip_solver]") {
+TEST_CASE("MIP-rowless-2", "[beers_test_mip_solver]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   rowlessMIP2(beers);
@@ -52,7 +52,7 @@ TEST_CASE("MIP-rowless-2", "[highs_test_mip_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("MIP-solution-limit", "[highs_test_mip_solver]") {
+TEST_CASE("MIP-solution-limit", "[beers_test_mip_solver]") {
   std::string filename;
   filename = std::string(BEERS_DIR) + "/check/instances/rgn.mps";
 
@@ -87,7 +87,7 @@ TEST_CASE("MIP-solution-limit", "[highs_test_mip_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("MIP-integrality", "[highs_test_mip_solver]") {
+TEST_CASE("MIP-integrality", "[beers_test_mip_solver]") {
   std::string filename;
   filename = std::string(BEERS_DIR) + "/check/instances/avgas.mps";
 
@@ -183,7 +183,7 @@ TEST_CASE("MIP-integrality", "[highs_test_mip_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("MIP-clear-integrality", "[highs_test_mip_solver]") {
+TEST_CASE("MIP-clear-integrality", "[beers_test_mip_solver]") {
   SpecialLps special_lps;
   BeersLp lp;
   BeersModelStatus require_model_status;
@@ -197,7 +197,7 @@ TEST_CASE("MIP-clear-integrality", "[highs_test_mip_solver]") {
   REQUIRE(beers.getLp().integrality_.size() == 0);
 }
 
-TEST_CASE("MIP-nmck", "[highs_test_mip_solver]") {
+TEST_CASE("MIP-nmck", "[beers_test_mip_solver]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   BeersLp lp;
@@ -226,7 +226,7 @@ TEST_CASE("MIP-nmck", "[highs_test_mip_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("MIP-maximize", "[highs_test_mip_solver]") {
+TEST_CASE("MIP-maximize", "[beers_test_mip_solver]") {
   SpecialLps special_lps;
   BeersLp lp;
   BeersModelStatus require_model_status;
@@ -308,7 +308,7 @@ TEST_CASE("MIP-maximize", "[highs_test_mip_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("MIP-unbounded", "[highs_test_mip_solver]") {
+TEST_CASE("MIP-unbounded", "[beers_test_mip_solver]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   BeersLp lp;
@@ -418,7 +418,7 @@ TEST_CASE("MIP-unbounded", "[highs_test_mip_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("MIP-od", "[highs_test_mip_solver]") {
+TEST_CASE("MIP-od", "[beers_test_mip_solver]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   BeersLp lp;
@@ -487,7 +487,7 @@ TEST_CASE("MIP-od", "[highs_test_mip_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("MIP-infeasible-start", "[highs_test_mip_solver]") {
+TEST_CASE("MIP-infeasible-start", "[beers_test_mip_solver]") {
   BeersSolution sol;
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
@@ -532,9 +532,9 @@ TEST_CASE("MIP-infeasible-start", "[highs_test_mip_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("get-integrality", "[highs_test_mip_solver]") {}
+TEST_CASE("get-integrality", "[beers_test_mip_solver]") {}
 
-TEST_CASE("MIP-bounds", "[highs_test_mip_solver]") {
+TEST_CASE("MIP-bounds", "[beers_test_mip_solver]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string test_mps = test_name + ".mps";
   // Introduced due to #1325 observing that LI and UI are needed
@@ -577,7 +577,7 @@ TEST_CASE("MIP-bounds", "[highs_test_mip_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("MIP-get-saved-solutions", "[highs_test_mip_solver]") {
+TEST_CASE("MIP-get-saved-solutions", "[beers_test_mip_solver]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string solution_file = test_name + ".sol";
   const std::string model = "flugpl";
@@ -606,7 +606,7 @@ TEST_CASE("MIP-get-saved-solutions", "[highs_test_mip_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("MIP-objective-target", "[highs_test_mip_solver]") {
+TEST_CASE("MIP-objective-target", "[beers_test_mip_solver]") {
   const double egout_optimal_objective = 568.1007;
   const double egout_objective_target = 610;
   std::string filename = std::string(BEERS_DIR) + "/check/instances/egout.mps";
@@ -622,7 +622,7 @@ TEST_CASE("MIP-objective-target", "[highs_test_mip_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("MIP-max-offset-test", "[highs_test_mip_solver]") {
+TEST_CASE("MIP-max-offset-test", "[beers_test_mip_solver]") {
   std::string filename = std::string(BEERS_DIR) + "/check/instances/egout.mps";
   const double offset = 100;
   Beers beers;
@@ -652,7 +652,7 @@ TEST_CASE("MIP-max-offset-test", "[highs_test_mip_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("MIP-get-saved-solutions-presolve", "[highs_test_mip_solver]") {
+TEST_CASE("MIP-get-saved-solutions-presolve", "[beers_test_mip_solver]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string solution_file = test_name + ".sol";
   Beers beers;
@@ -692,7 +692,7 @@ TEST_CASE("MIP-get-saved-solutions-presolve", "[highs_test_mip_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("IP-infeasible-unbounded", "[highs_test_mip_solver]") {
+TEST_CASE("IP-infeasible-unbounded", "[beers_test_mip_solver]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   double delta = 0.2;
@@ -751,7 +751,7 @@ TEST_CASE("IP-infeasible-unbounded", "[highs_test_mip_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("IP-with-fract-bounds-no-presolve", "[highs_test_mip_solver]") {
+TEST_CASE("IP-with-fract-bounds-no-presolve", "[beers_test_mip_solver]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   // No presolve
@@ -951,7 +951,7 @@ void rowlessMIP2(Beers& beers) {
   solve(beers, kBeersOffString, require_model_status, optimal_objective);
 }
 
-TEST_CASE("issue-2122", "[highs_test_mip_solver]") {
+TEST_CASE("issue-2122", "[beers_test_mip_solver]") {
   std::string filename = std::string(BEERS_DIR) + "/check/instances/2122.lp";
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
@@ -963,7 +963,7 @@ TEST_CASE("issue-2122", "[highs_test_mip_solver]") {
   solve(beers, kBeersOnString, require_model_status, optimal_objective);
 }
 
-TEST_CASE("issue-2171", "[highs_test_mip_solver]") {
+TEST_CASE("issue-2171", "[beers_test_mip_solver]") {
   std::string filename = std::string(BEERS_DIR) + "/check/instances/2171.mps";
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
@@ -975,7 +975,7 @@ TEST_CASE("issue-2171", "[highs_test_mip_solver]") {
   solve(beers, kBeersOnString, require_model_status, optimal_objective);
 }
 
-TEST_CASE("issue-2204", "[highs_test_mip_solver]") {
+TEST_CASE("issue-2204", "[beers_test_mip_solver]") {
   std::string filename =
       std::string(BEERS_DIR) + "/check/instances/issue-2204.mps";
   Beers beers;
@@ -988,7 +988,7 @@ TEST_CASE("issue-2204", "[highs_test_mip_solver]") {
   solve(beers, kBeersOnString, require_model_status, optimal_objective);
 }
 
-TEST_CASE("ZI Round and Shifting Heuristics", "[highs_test_mip_solver]") {
+TEST_CASE("ZI Round and Shifting Heuristics", "[beers_test_mip_solver]") {
   std::string model_file = std::string(BEERS_DIR) + "/check/instances/rgn.mps";
 
   Beers beers;
@@ -1002,7 +1002,7 @@ TEST_CASE("ZI Round and Shifting Heuristics", "[highs_test_mip_solver]") {
   solve(beers, kBeersOnString, require_model_status, optimal_objective);
 }
 
-TEST_CASE("issue-2290", "[highs_test_mip_solver]") {
+TEST_CASE("issue-2290", "[beers_test_mip_solver]") {
   std::string filename =
       std::string(BEERS_DIR) + "/check/instances/issue-2290.mps";
   Beers beers;
@@ -1015,7 +1015,7 @@ TEST_CASE("issue-2290", "[highs_test_mip_solver]") {
   solve(beers, kBeersOnString, require_model_status, optimal_objective);
 }
 
-TEST_CASE("issue-2409", "[highs_test_mip_solver]") {
+TEST_CASE("issue-2409", "[beers_test_mip_solver]") {
   BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 2;
@@ -1051,7 +1051,7 @@ TEST_CASE("issue-2409", "[highs_test_mip_solver]") {
   solve(beers, kBeersOffString, require_model_status, optimal_objective);
 }
 
-TEST_CASE("issue-2432", "[highs_test_mip_solver]") {
+TEST_CASE("issue-2432", "[beers_test_mip_solver]") {
   BeersLp lp;
   lp.num_col_ = 3;
   lp.num_row_ = 3;
@@ -1087,7 +1087,7 @@ TEST_CASE("issue-2432", "[highs_test_mip_solver]") {
   solve(beers, kBeersOffString, require_model_status, optimal_objective);
 }
 
-TEST_CASE("mip-lp-solver-string", "[highs_test_mip_solver]") {
+TEST_CASE("mip-lp-solver-string", "[beers_test_mip_solver]") {
   Beers h;
   h.setOptionValue("output_flag", dev_run);
   REQUIRE(h.setOptionValue(kMipLpSolverString, "fred") == BeersStatus::kError);
@@ -1105,7 +1105,7 @@ TEST_CASE("mip-lp-solver-string", "[highs_test_mip_solver]") {
           BeersStatus::kError);
 }
 
-TEST_CASE("mip-lp-solver", "[highs_test_mip_solver]") {
+TEST_CASE("mip-lp-solver", "[beers_test_mip_solver]") {
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/flugpl.mps";
   Beers h;
@@ -1136,7 +1136,7 @@ TEST_CASE("mip-sub-solver-time", "[beers_test_mip_solver]") {
 }
 */
 
-TEST_CASE("get-fixed-lp", "[highs_test_mip_solver]") {
+TEST_CASE("get-fixed-lp", "[beers_test_mip_solver]") {
   std::string model = "avgas";
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
@@ -1245,7 +1245,7 @@ TEST_CASE("get-fixed-lp", "[highs_test_mip_solver]") {
   h.resetGlobalScheduler(true);
 }
 
-TEST_CASE("get-presolved-mip", "[highs_test_mip_solver]") {
+TEST_CASE("get-presolved-mip", "[beers_test_mip_solver]") {
   BeersLp lp;
   lp.num_col_ = 3;
   lp.num_row_ = 3;
@@ -1281,7 +1281,7 @@ TEST_CASE("get-presolved-mip", "[highs_test_mip_solver]") {
   h.resetGlobalScheduler(true);
 }
 
-TEST_CASE("get-fixed-lp-semi", "[highs_test_mip_solver]") {
+TEST_CASE("get-fixed-lp-semi", "[beers_test_mip_solver]") {
   BeersLp lp;
   lp.num_col_ = 4;
   lp.num_row_ = 2;
@@ -1317,7 +1317,7 @@ TEST_CASE("get-fixed-lp-semi", "[highs_test_mip_solver]") {
   h.resetGlobalScheduler(true);
 }
 
-TEST_CASE("row-fixed-lp", "[highs_test_mip_solver]") {
+TEST_CASE("row-fixed-lp", "[beers_test_mip_solver]") {
   std::string model = "flugpl";
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
@@ -1340,7 +1340,7 @@ TEST_CASE("row-fixed-lp", "[highs_test_mip_solver]") {
   h.resetGlobalScheduler(true);
 }
 
-TEST_CASE("issue-2585", "[highs_test_mip_solver]") {
+TEST_CASE("issue-2585", "[beers_test_mip_solver]") {
   std::string filename =
       std::string(BEERS_DIR) + "/check/instances/issue-2585.lp";
   Beers beers;
@@ -1353,7 +1353,7 @@ TEST_CASE("issue-2585", "[highs_test_mip_solver]") {
   solve(beers, kBeersOnString, require_model_status, optimal_objective);
 }
 
-TEST_CASE("issue-2173", "[highs_test_mip_solver]") {
+TEST_CASE("issue-2173", "[beers_test_mip_solver]") {
   std::string filename =
       std::string(BEERS_DIR) + "/check/instances/issue-2173.mps";
   Beers beers;
@@ -1366,7 +1366,7 @@ TEST_CASE("issue-2173", "[highs_test_mip_solver]") {
   solve(beers, kBeersOnString, require_model_status, optimal_objective);
 }
 
-TEST_CASE("parallel-mip-determinism", "[highs_test_mip_solver]") {
+TEST_CASE("parallel-mip-determinism", "[beers_test_mip_solver]") {
   std::string filename = std::string(BEERS_DIR) + "/check/instances/bell5.mps";
   BeersInt num_runs = 6;
   std::vector<BeersInt> lp_iters(num_runs);
@@ -1388,7 +1388,7 @@ TEST_CASE("parallel-mip-determinism", "[highs_test_mip_solver]") {
   }
 }
 
-TEST_CASE("issue-2957", "[highs_test_mip_solver]") {
+TEST_CASE("issue-2957", "[beers_test_mip_solver]") {
   BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 1;
@@ -1411,7 +1411,7 @@ TEST_CASE("issue-2957", "[highs_test_mip_solver]") {
   solve(beers, kBeersOnString, require_model_status, optimal_objective);
 }
 
-TEST_CASE("issue-2975", "[highs_test_mip_solver]") {
+TEST_CASE("issue-2975", "[beers_test_mip_solver]") {
   //   min  2*b + 99999*y
   //   s.t. a + b = 10
   //        a - 100*y <= 0

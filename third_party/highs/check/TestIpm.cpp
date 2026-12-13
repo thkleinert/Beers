@@ -9,7 +9,7 @@
 const bool dev_run = false;
 const double inf = kBeersInf;
 
-TEST_CASE("test-analytic-centre", "[highs_ipm]") {
+TEST_CASE("test-analytic-centre", "[beers_ipm]") {
   //  std::string model = "greenbea.mps";
   //  std::string model = "adlittle.mps";
   std::string model = "afiro.mps";
@@ -28,7 +28,7 @@ TEST_CASE("test-analytic-centre", "[highs_ipm]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("test-analytic-centre-infeasible", "[highs_ipm]") {
+TEST_CASE("test-analytic-centre-infeasible", "[beers_ipm]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   BeersLp lp;
@@ -53,7 +53,7 @@ TEST_CASE("test-analytic-centre-infeasible", "[highs_ipm]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("test-analytic-centre-box", "[highs_ipm]") {
+TEST_CASE("test-analytic-centre-box", "[beers_ipm]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   const BeersInt dim = 4;
@@ -89,7 +89,7 @@ TEST_CASE("test-analytic-centre-box", "[highs_ipm]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("test-1966", "[highs_ipm]") {
+TEST_CASE("test-1966", "[beers_ipm]") {
   // This is the primal-dual infeasible instance
   // ("PrimalAndDualInfeasible") from OR-Tools that exposed the need
   // for primal_solution_status and dual_solution_status not to be set
@@ -166,7 +166,7 @@ TEST_CASE("test-1966", "[highs_ipm]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("test-2087", "[highs_ipm]") {
+TEST_CASE("test-2087", "[beers_ipm]") {
   // Make sure that presolve is performed when re-solving using IPM,
   // since optimal basis cannot be used, and ensure that the offset is
   // used in IPX
@@ -187,7 +187,7 @@ TEST_CASE("test-2087", "[highs_ipm]") {
   h.resetGlobalScheduler(true);
 }
 
-TEST_CASE("test-2527", "[highs_ipm]") {
+TEST_CASE("test-2527", "[beers_ipm]") {
   std::string filename =
       std::string(BEERS_DIR) + "/check/instances/primal1.mps";
   Beers h;

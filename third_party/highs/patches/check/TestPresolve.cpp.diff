@@ -12,7 +12,7 @@
 @@ -602,19 +600,16 @@
  }
  
- TEST_CASE("write-presolved-model", "[highs_test_presolve]") {
+ TEST_CASE("write-presolved-model", "[beers_test_presolve]") {
 -  const std::string test_name = Catch::getResultCapture().getCurrentTestName();
 -  const std::string presolved_model_file = test_name + ".mps";
    std::string model_file =

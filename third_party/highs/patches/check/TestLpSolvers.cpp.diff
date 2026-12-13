@@ -81,12 +81,12 @@
 -  beers.resetGlobalScheduler(true);
 -}
 -
--TEST_CASE("standard-form-mps", "[highs_lp_solver]") {
+-TEST_CASE("standard-form-mps", "[beers_lp_solver]") {
 -  testStandardFormModel("avgas");
 -  testStandardFormModel("afiro");
 -}
 -
--TEST_CASE("standard-form-lp", "[highs_lp_solver]") {
+-TEST_CASE("standard-form-lp", "[beers_lp_solver]") {
 -  BeersLp lp;
 -  lp.offset_ = -0.5;
 -  lp.num_col_ = 4;
@@ -126,11 +126,11 @@
 -  beers.resetGlobalScheduler(true);
 -}
 -
- TEST_CASE("simplex-stats", "[highs_lp_solver]") {
+ TEST_CASE("simplex-stats", "[beers_lp_solver]") {
    Beers h;
    const BeersSimplexStats& simplex_stats = h.getSimplexStats();
 @@ -428,7 +306,6 @@
- TEST_CASE("highs-files-lp", "[highs_lp_solver]") {
+ TEST_CASE("highs-files-lp", "[beers_lp_solver]") {
    const std::string test_name = Catch::getResultCapture().getCurrentTestName();
    const std::string write_solution_file = test_name + ".sol";
 -  const std::string write_basis_file = test_name + ".bas";
@@ -169,7 +169,7 @@
    h.resetGlobalScheduler(true);
  }
 @@ -468,7 +337,6 @@
- TEST_CASE("highs-files-mip", "[highs_lp_solver]") {
+ TEST_CASE("highs-files-mip", "[beers_lp_solver]") {
    const std::string test_name = Catch::getResultCapture().getCurrentTestName();
    const std::string write_solution_file = test_name + ".sol";
 -  const std::string write_basis_file = test_name + ".bas";
@@ -191,7 +191,7 @@
 +  REQUIRE(h.setOptionValue(kSolverString, "pdlp") == BeersStatus::kError);
  }
  
- TEST_CASE("choose-lp-solver", "[highs_lp_solver]") {
+ TEST_CASE("choose-lp-solver", "[beers_lp_solver]") {
 @@ -541,10 +405,6 @@
    Beers h;
    h.setOptionValue("output_flag", dev_run);

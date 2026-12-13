@@ -4,7 +4,7 @@
 
 const bool dev_run = false;
 
-TEST_CASE("HSet", "[highs_test_hset]") {
+TEST_CASE("HSet", "[beers_test_hset]") {
   const BeersInt size = 5;
   const BeersInt max_entry = 10;
   HSet set;

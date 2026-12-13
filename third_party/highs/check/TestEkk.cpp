@@ -67,7 +67,7 @@ void ekk_scipLpi3(Beers& beers) {
   ekk_solve(beers, "off", require_model_status);
 }
 
-TEST_CASE("Ekk", "[highs_test_ekk]") {
+TEST_CASE("Ekk", "[beers_test_ekk]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   BeersLp lp;
@@ -92,7 +92,7 @@ TEST_CASE("Ekk", "[highs_test_ekk]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("EkkPrimal-all", "[highs_test_ekk]") {
+TEST_CASE("EkkPrimal-all", "[beers_test_ekk]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   ekk_distillation(beers);

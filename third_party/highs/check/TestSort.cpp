@@ -111,7 +111,7 @@ void checkDecreasingSort(const BeersInt num_sorted,
   REQUIRE(error1 == false);
 }
 
-TEST_CASE("HiGHS_sort", "[highs_data]") {
+TEST_CASE("HiGHS_sort", "[beers_data]") {
   BeersInt num_values = 10;
   vector<BeersInt> indices;
   vector<BeersInt> int_values;

@@ -11,7 +11,7 @@ void presolveOffOn(const std::string& message, const BeersLp& lp, Beers& h,
                    const BeersInt require_presolved_model_num_row = 0,
                    const BeersInt require_presolved_model_num_nz = 0);
 
-TEST_CASE("test-col-stuffing", "[highs_test_presolve_rules]") {
+TEST_CASE("test-col-stuffing", "[beers_test_presolve_rules]") {
   BeersLp lp;
 
   Beers h;

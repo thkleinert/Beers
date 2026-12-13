@@ -441,7 +441,7 @@ void testBasisSolve(Beers& beers) {
 }
 
 // No commas in test case name.
-TEST_CASE("Basis-solves", "[highs_basis_solves]") {
+TEST_CASE("Basis-solves", "[beers_basis_solves]") {
   std::string filename;
   filename = std::string(BEERS_DIR) + "/check/instances/chip.mps";
   filename = std::string(BEERS_DIR) + "/check/instances/avgas.mps";
@@ -567,7 +567,7 @@ TEST_CASE("Basis-solves", "[highs_basis_solves]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("Kappa", "[highs_basis_solves]") {
+TEST_CASE("Kappa", "[beers_basis_solves]") {
   // chip optimal basis matrix is B=[1, 2; 1, 4] with
   //
   // ||B||_1=6; ||B^{-1}||_1=5/2 so kappa_1 = 15
@@ -616,7 +616,7 @@ TEST_CASE("Kappa", "[highs_basis_solves]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("2913", "[highs_basis_solves]") {
+TEST_CASE("2913", "[beers_basis_solves]") {
   BeersStatus return_status;
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/adlittle.mps";

@@ -41,7 +41,7 @@ const double Ax[] = {-1.0,      0.301,   1.0,   -1.0, 0.301, 1.06,    1.0,
 const double rhs[] = {0.0, 80.0, 0.0, 0.0, 0.0, 0.0, 0.0, 44.0, 300.0};
 const char constr_type[] = {'<', '<', '=', '<', '<', '=', '<', '<', '<'};
 
-TEST_CASE("test-ipx", "[highs_ipx]") {
+TEST_CASE("test-ipx", "[beers_ipx]") {
   ipx::LpSolver lps;
   ipx::Parameters parameters;
   if (!dev_run) parameters.display = 0;

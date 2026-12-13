@@ -15,7 +15,7 @@ void runWriteReadCheckSolution(Beers& beers, const std::string& test_name,
 
 void runSetLpSolution(const std::string model);
 
-TEST_CASE("check-solution", "[highs_check_solution]") {
+TEST_CASE("check-solution", "[beers_check_solution]") {
   std::string test_name = Catch::getResultCapture().getCurrentTestName();
   std::string model = "";
   std::string model_file;
@@ -70,7 +70,7 @@ TEST_CASE("check-solution", "[highs_check_solution]") {
   }
 }
 
-TEST_CASE("check-set-mip-solution", "[highs_check_solution]") {
+TEST_CASE("check-set-mip-solution", "[beers_check_solution]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   BeersStatus return_status;
   const std::string model = "flugpl";
@@ -311,7 +311,7 @@ TEST_CASE("check-set-mip-solution", "[highs_check_solution]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("set-pathological-solution", "[highs_check_solution]") {
+TEST_CASE("set-pathological-solution", "[beers_check_solution]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   BeersSolution solution;
@@ -339,14 +339,14 @@ TEST_CASE("set-pathological-solution", "[highs_check_solution]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("check-set-lp-solution", "[highs_check_solution]") {
+TEST_CASE("check-set-lp-solution", "[beers_check_solution]") {
   //  runSetLpSolution("avgas");
   runSetLpSolution("adlittle");
   runSetLpSolution("shell");
   runSetLpSolution("stair");
 }
 
-TEST_CASE("check-set-rowwise-lp-solution", "[highs_check_solution]") {
+TEST_CASE("check-set-rowwise-lp-solution", "[beers_check_solution]") {
   const BeersInt num_col = 100;
   std::vector<BeersInt> indices;
   std::vector<double> values;
@@ -384,7 +384,7 @@ TEST_CASE("check-set-rowwise-lp-solution", "[highs_check_solution]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("check-set-mip-solution-extra-row", "[highs_check_solution]") {
+TEST_CASE("check-set-mip-solution-extra-row", "[beers_check_solution]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string solution_file_name = test_name + ".sol";
   Beers beers;
@@ -416,7 +416,7 @@ TEST_CASE("check-set-mip-solution-extra-row", "[highs_check_solution]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("check-set-illegal-solution", "[highs_check_solution]") {
+TEST_CASE("check-set-illegal-solution", "[beers_check_solution]") {
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/avgas.mps";
   Beers beers;
@@ -429,7 +429,7 @@ TEST_CASE("check-set-illegal-solution", "[highs_check_solution]") {
   REQUIRE(beers.setSolution(solution) == BeersStatus::kOk);
 }
 
-TEST_CASE("read-miplib-solution", "[highs_check_solution]") {
+TEST_CASE("read-miplib-solution", "[beers_check_solution]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   BeersLp lp;
   lp.num_col_ = 5;
@@ -478,7 +478,7 @@ TEST_CASE("read-miplib-solution", "[highs_check_solution]") {
   h.resetGlobalScheduler(true);
 }
 
-TEST_CASE("read-lp-file-solution", "[highs_check_solution]") {
+TEST_CASE("read-lp-file-solution", "[beers_check_solution]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string model_file_name = test_name + ".lp";
   const std::string solution_file_name = test_name + ".sol";
@@ -516,7 +516,7 @@ TEST_CASE("read-lp-file-solution", "[highs_check_solution]") {
   h.resetGlobalScheduler(true);
 }
 
-TEST_CASE("read-lp-file-rgn", "[highs_check_solution]") {
+TEST_CASE("read-lp-file-rgn", "[beers_check_solution]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string filename =
       std::string(BEERS_DIR) + "/check/instances/rgn.mps";
@@ -675,7 +675,7 @@ void runSetLpSolution(const std::string model) {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("miplib-sol-file", "[highs_filereader]") {
+TEST_CASE("miplib-sol-file", "[beers_filereader]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   std::string sol_file = test_name + ".sol";
   std::string lp_file = test_name + ".lp";

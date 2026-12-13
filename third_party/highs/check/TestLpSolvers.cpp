@@ -28,7 +28,7 @@ void testDualObjective(const std::string model) {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("mip-with-lp-solver", "[highs_lp_solver]") {
+TEST_CASE("mip-with-lp-solver", "[beers_lp_solver]") {
   // When solving the relaxation of a MIP. Exposed #1406
   BeersStatus status;
   Beers beers;
@@ -44,7 +44,7 @@ TEST_CASE("mip-with-lp-solver", "[highs_lp_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("dual-objective-upper-bound", "[highs_lp_solver]") {
+TEST_CASE("dual-objective-upper-bound", "[beers_lp_solver]") {
   std::string filename;
   BeersStatus status;
   BeersModelStatus model_status;
@@ -172,7 +172,7 @@ TEST_CASE("dual-objective-upper-bound", "[highs_lp_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("blending-lp-ipm", "[highs_lp_solver]") {
+TEST_CASE("blending-lp-ipm", "[beers_lp_solver]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   BeersLp lp;
@@ -207,7 +207,7 @@ TEST_CASE("blending-lp-ipm", "[highs_lp_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("dual-objective-max", "[highs_lp_solver]") {
+TEST_CASE("dual-objective-max", "[beers_lp_solver]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   BeersLp lp;
@@ -237,14 +237,14 @@ TEST_CASE("dual-objective-max", "[highs_lp_solver]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("dual-objective", "[highs_lp_solver]") {
+TEST_CASE("dual-objective", "[beers_lp_solver]") {
   testDualObjective("avgas");
   testDualObjective("adlittle");
   testDualObjective("etamacro");
   testDualObjective("stair");
 }
 
-TEST_CASE("simplex-stats", "[highs_lp_solver]") {
+TEST_CASE("simplex-stats", "[beers_lp_solver]") {
   Beers h;
   const BeersSimplexStats& simplex_stats = h.getSimplexStats();
   h.setOptionValue("output_flag", dev_run);
@@ -281,7 +281,7 @@ TEST_CASE("simplex-stats", "[highs_lp_solver]") {
   h.resetGlobalScheduler(true);
 }
 
-TEST_CASE("use_warm_start", "[highs_lp_solver]") {
+TEST_CASE("use_warm_start", "[beers_lp_solver]") {
   Beers h;
   h.setOptionValue("output_flag", dev_run);
   std::string model_file =
@@ -303,7 +303,7 @@ bool fileExists(const std::string& file_name) {
   return static_cast<bool>(infile.good());
 }
 
-TEST_CASE("highs-files-lp", "[highs_lp_solver]") {
+TEST_CASE("highs-files-lp", "[beers_lp_solver]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string write_solution_file = test_name + ".sol";
   const std::string write_model_file = test_name + ".mps";
@@ -334,7 +334,7 @@ TEST_CASE("highs-files-lp", "[highs_lp_solver]") {
   h.resetGlobalScheduler(true);
 }
 
-TEST_CASE("highs-files-mip", "[highs_lp_solver]") {
+TEST_CASE("highs-files-mip", "[beers_lp_solver]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string write_solution_file = test_name + ".sol";
   const std::string write_model_file = test_name + ".mps";
@@ -385,7 +385,7 @@ TEST_CASE("highs-debug-level", "[beers_lp_solver]") {
   h.resetGlobalScheduler(true);
 }
 */
-TEST_CASE("solver-string", "[highs_lp_solver]") {
+TEST_CASE("solver-string", "[beers_lp_solver]") {
   Beers h;
   h.setOptionValue("output_flag", dev_run);
   REQUIRE(h.setOptionValue(kSolverString, "fred") == BeersStatus::kError);
@@ -399,7 +399,7 @@ TEST_CASE("solver-string", "[highs_lp_solver]") {
   REQUIRE(h.setOptionValue(kSolverString, "pdlp") == BeersStatus::kError);
 }
 
-TEST_CASE("choose-lp-solver", "[highs_lp_solver]") {
+TEST_CASE("choose-lp-solver", "[beers_lp_solver]") {
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/avgas.mps";
   Beers h;
@@ -414,7 +414,7 @@ TEST_CASE("choose-lp-solver", "[highs_lp_solver]") {
   h.resetGlobalScheduler(true);
 }
 
-TEST_CASE("releaseMemory", "[highs_lp_solver]") {
+TEST_CASE("releaseMemory", "[beers_lp_solver]") {
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/avgas.mps";
   Beers h;

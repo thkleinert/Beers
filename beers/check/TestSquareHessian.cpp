@@ -12,7 +12,7 @@ const bool dev_run = false;
 // A square Hessian is stored in triangular form: passHessian and
 // passModel with the square form of a triangular Hessian give the same
 // model, and run() refuses the model, since there is no QP solver.
-TEST_CASE("pass-square-hessian", "[highs_hessian]") {
+TEST_CASE("pass-square-hessian", "[beers_hessian]") {
   Beers h;
   h.setOptionValue("output_flag", dev_run);
   BeersModel model;

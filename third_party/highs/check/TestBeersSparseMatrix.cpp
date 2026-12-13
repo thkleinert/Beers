@@ -15,7 +15,7 @@ bool infNormDiffOk(const std::vector<double> x0, const std::vector<double> x1) {
 }
 
 // No commas in test case name.
-TEST_CASE("Sparse-matrix-products", "[highs_sparse_matrix]") {
+TEST_CASE("Sparse-matrix-products", "[beers_sparse_matrix]") {
   Beers beers;
   BeersRandom random;
   for (int k = 0; k < 2; k++) {

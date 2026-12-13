@@ -303,13 +303,13 @@ void runSequence(const std::string& model, const BeersSimplexEntry entry,
 
 }  // namespace
 
-TEST_CASE("simplex-resolve-matches-run", "[highs_simplex_resolve]") {
+TEST_CASE("simplex-resolve-matches-run", "[beers_simplex_resolve]") {
   for (const char* model : {"adlittle", "etamacro", "shell"})
     for (const bool limits : {false, true})
       runSequence(model, BeersSimplexEntry::kRun, limits);
 }
 
-TEST_CASE("simplex-resolve-matches-optimizelp", "[highs_simplex_resolve]") {
+TEST_CASE("simplex-resolve-matches-optimizelp", "[beers_simplex_resolve]") {
   for (const char* model : {"adlittle", "etamacro", "shell"})
     for (const bool limits : {false, true})
       runSequence(model, BeersSimplexEntry::kOptimizeLp, limits);

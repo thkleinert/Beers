@@ -27,7 +27,7 @@ static void myLogCallback(BeersLogType type, const char* message,
   strcpy(alt_printed_log, message);
 }
 
-TEST_CASE("run-callback", "[highs_io]") {
+TEST_CASE("run-callback", "[beers_io]") {
   std::string filename = std::string(BEERS_DIR) + "/check/instances/avgas.mps";
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
@@ -37,7 +37,7 @@ TEST_CASE("run-callback", "[highs_io]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("log-callback", "[highs_io]") {
+TEST_CASE("log-callback", "[beers_io]") {
   bool output_flag = true;
   bool log_to_console = false;
   BeersInt log_dev_level = kBeersLogDevLevelInfo;
@@ -92,7 +92,7 @@ BeersCallbackFunctionType userLoggingCallback =
       fprintf(static_cast<FILE*>(user_callback_data), "%s", message.c_str());
     };
 
-TEST_CASE("console-file-callback-log", "[highs_io]") {
+TEST_CASE("console-file-callback-log", "[beers_io]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string test_beers_log = test_name + ".log";
   const std::string test_user_log = test_name + "user.log";

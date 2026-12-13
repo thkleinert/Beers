@@ -54,7 +54,7 @@ void messageReportMatrix(const char* message, const BeersInt num_col,
                          const BeersInt num_nz, const BeersInt* start,
                          const BeersInt* index, const double* value);
 
-TEST_CASE("LP-717-od", "[highs_data]") {
+TEST_CASE("LP-717-od", "[beers_data]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   REQUIRE(beers.addCol(0.0, -inf, inf, 0, nullptr, nullptr) ==
@@ -70,7 +70,7 @@ TEST_CASE("LP-717-od", "[highs_data]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("LP-717-full0", "[highs_data]") {
+TEST_CASE("LP-717-full0", "[beers_data]") {
   // Add columns to an LP with a small matrix held row-wise so that
   // the orientation is flipped
   BeersInt row_block_num_col = 2;
@@ -181,7 +181,7 @@ TEST_CASE("LP-717-full0", "[highs_data]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("LP-717-full1", "[highs_data]") {
+TEST_CASE("LP-717-full1", "[beers_data]") {
   // Add columns to an LP with a larger matrix held row-wise so that
   // the orientation is not flipped
   BeersInt row_block_num_col = 5;
@@ -294,7 +294,7 @@ TEST_CASE("LP-717-full1", "[highs_data]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("LP-717-full2", "[highs_data]") {
+TEST_CASE("LP-717-full2", "[beers_data]") {
   // Add columns and then rows to an LP with a larger matrix held
   // row-wise so that the orientation is not flipped
   BeersInt row_block_num_col = 5;
@@ -422,7 +422,7 @@ TEST_CASE("LP-717-full2", "[highs_data]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("LP-modification", "[highs_data]") {
+TEST_CASE("LP-modification", "[beers_data]") {
   if (dev_run) printf("testAllDeleteKeep\n");
   testAllDeleteKeep(10);
 
@@ -1079,7 +1079,7 @@ TEST_CASE("LP-modification", "[highs_data]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("LP-getcols", "[highs_data]") {
+TEST_CASE("LP-getcols", "[beers_data]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   beers.addCol(-1.0, 0.0, 1.0, 0, NULL, NULL);
@@ -1108,7 +1108,7 @@ TEST_CASE("LP-getcols", "[highs_data]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("LP-getrows", "[highs_data]") {
+TEST_CASE("LP-getrows", "[beers_data]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   beers.addCol(-1.0, 0.0, 1.0, 0, NULL, NULL);
@@ -1139,7 +1139,7 @@ TEST_CASE("LP-getrows", "[highs_data]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("LP-interval-changes", "[highs_data]") {
+TEST_CASE("LP-interval-changes", "[beers_data]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   const BeersOptions& options = beers.getOptions();
@@ -1280,7 +1280,7 @@ TEST_CASE("LP-interval-changes", "[highs_data]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("LP-delete", "[highs_data]") {
+TEST_CASE("LP-delete", "[beers_data]") {
   // Rather better testing of deleteCols() and deleteRows()
   Beers beers;
   BeersOptions options;
@@ -1439,7 +1439,7 @@ TEST_CASE("LP-delete", "[highs_data]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("LP-free-row", "[highs_data]") {
+TEST_CASE("LP-free-row", "[beers_data]") {
   BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 1;
@@ -1472,7 +1472,7 @@ TEST_CASE("LP-free-row", "[highs_data]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("LP-delete-ip-var", "[highs_data]") {
+TEST_CASE("LP-delete-ip-var", "[beers_data]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   BeersInt num_var = 5;
@@ -1864,7 +1864,7 @@ void messageReportMatrix(const char* message, const BeersInt num_col,
   reportMatrix(log_options, message, num_col, num_nz, start, index, value);
 }
 
-TEST_CASE("mod-duplicate-indices", "[highs_data]") {
+TEST_CASE("mod-duplicate-indices", "[beers_data]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   const std::string filename =
@@ -1931,7 +1931,7 @@ bool equalSparseVectors(const BeersInt dim, const BeersInt num_nz0,
   return true;
 }
 
-TEST_CASE("resize-integrality", "[highs_data]") {
+TEST_CASE("resize-integrality", "[beers_data]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   SpecialLps special_lps;
@@ -1984,7 +1984,7 @@ TEST_CASE("resize-integrality", "[highs_data]") {
   }
 }
 
-TEST_CASE("modify-empty-model", "[highs_data]") {
+TEST_CASE("modify-empty-model", "[beers_data]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   REQUIRE(beers.changeColIntegrality(0, BeersVarType::kInteger) ==
@@ -1994,7 +1994,7 @@ TEST_CASE("modify-empty-model", "[highs_data]") {
   REQUIRE(beers.changeRowBounds(0, 1, 1) == BeersStatus::kError);
 }
 
-TEST_CASE("zero-matrix-entries", "[highs_data]") {
+TEST_CASE("zero-matrix-entries", "[beers_data]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   BeersLp lp;
@@ -2257,7 +2257,7 @@ void testAvgasGetCol(Beers& h) {
   }
 }
 
-TEST_CASE("row-wise-get-row-avgas", "[highs_data]") {
+TEST_CASE("row-wise-get-row-avgas", "[beers_data]") {
   Avgas avgas;
   const BeersInt avgas_num_col = 8;
   const BeersInt avgas_num_row = 10;
@@ -2293,7 +2293,7 @@ TEST_CASE("row-wise-get-row-avgas", "[highs_data]") {
   testAvgasGetCol(h);
 }
 
-TEST_CASE("hot-start-after-delete", "[highs_data]") {
+TEST_CASE("hot-start-after-delete", "[beers_data]") {
   Beers h;
   h.setOptionValue("output_flag", dev_run);
   const BeersLp& lp = h.getLp();

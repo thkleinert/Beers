@@ -12,7 +12,7 @@ const BeersVarType semi_integer = BeersVarType::kSemiInteger;
 
 void semiModel0(BeersLp& lp);
 
-TEST_CASE("semi-variable-model", "[highs_test_semi_variables]") {
+TEST_CASE("semi-variable-model", "[beers_test_semi_variables]") {
   Beers beers;
   const BeersInfo& info = beers.getInfo();
   BeersStatus return_status;
@@ -90,7 +90,7 @@ TEST_CASE("semi-variable-model", "[highs_test_semi_variables]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("semi-variable-lower-bound", "[highs_test_semi_variables]") {
+TEST_CASE("semi-variable-lower-bound", "[beers_test_semi_variables]") {
   const double optimal_relaxation_objective_function_value = 7.83333;
   const double optimal_semi_continuous_objective_function_value = 7.23333;
   double optimal_objective_function_value;
@@ -142,7 +142,7 @@ TEST_CASE("semi-variable-lower-bound", "[highs_test_semi_variables]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("semi-variable-upper-bound", "[highs_test_semi_variables]") {
+TEST_CASE("semi-variable-upper-bound", "[beers_test_semi_variables]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   BeersLp lp;
@@ -209,7 +209,7 @@ TEST_CASE("semi-variable-upper-bound", "[highs_test_semi_variables]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("semi-variable-file", "[highs_test_semi_variables]") {
+TEST_CASE("semi-variable-file", "[beers_test_semi_variables]") {
   Beers beers;
   const BeersInfo& info = beers.getInfo();
   double optimal_objective_function_value;
@@ -250,7 +250,7 @@ TEST_CASE("semi-variable-file", "[highs_test_semi_variables]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("semi-variable-inconsistent-bounds", "[highs_test_semi_variables]") {
+TEST_CASE("semi-variable-inconsistent-bounds", "[beers_test_semi_variables]") {
   BeersLp lp;
   lp.num_col_ = 1;
   lp.num_row_ = 0;
@@ -283,7 +283,7 @@ TEST_CASE("semi-variable-inconsistent-bounds", "[highs_test_semi_variables]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("semi-variable-inf-upper", "[highs_test_semi_variables]") {
+TEST_CASE("semi-variable-inf-upper", "[beers_test_semi_variables]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string test_mps = test_name + ".mps";
   // Introduced due to a semi-variable possibly having an infinite
@@ -329,7 +329,7 @@ void semiModel0(BeersLp& lp) {
   lp.integrality_ = {continuous, continuous, semi_continuous, continuous};
 }
 
-TEST_CASE("3015", "[highs_test_semi_variables]") {
+TEST_CASE("3015", "[beers_test_semi_variables]") {
   std::string filename;
   filename = std::string(BEERS_DIR) + "/check/instances/3015.mps";
   double optimal_objective_value = -1407973.679417;

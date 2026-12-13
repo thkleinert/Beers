@@ -289,7 +289,7 @@ std::function<void(int, const std::string&, const BeersCallbackOutput*,
             data_out->objective_function_value, message.c_str());
     };
 
-TEST_CASE("my-callback-logging", "[highs_callback]") {
+TEST_CASE("my-callback-logging", "[beers_callback]") {
   bool output_flag = true;  // Still runs quietly
   bool log_to_console = false;
   BeersInt log_dev_level = kBeersLogDevLevelInfo;
@@ -339,7 +339,7 @@ TEST_CASE("my-callback-logging", "[highs_callback]") {
   }
 }
 
-TEST_CASE("highs-callback-logging", "[highs_callback]") {
+TEST_CASE("highs-callback-logging", "[beers_callback]") {
   // Uses userInterruptCallback to start logging lines with
   // "userInterruptCallback(kUserCallbackData): " since
   // Beers::setCallback has second argument p_user_callback_data
@@ -357,7 +357,7 @@ TEST_CASE("highs-callback-logging", "[highs_callback]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("highs-callback-solution-basis-logging", "[highs_callback]") {
+TEST_CASE("highs-callback-solution-basis-logging", "[beers_callback]") {
   std::string filename = std::string(BEERS_DIR) + "/check/instances/avgas.mps";
   int user_callback_data = kUserCallbackData;
   void* p_user_callback_data =
@@ -373,7 +373,7 @@ TEST_CASE("highs-callback-solution-basis-logging", "[highs_callback]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("highs-callback-simplex-interrupt", "[highs_callback]") {
+TEST_CASE("highs-callback-simplex-interrupt", "[beers_callback]") {
   std::string filename =
       std::string(BEERS_DIR) + "/check/instances/adlittle.mps";
   Beers beers;
@@ -390,7 +390,7 @@ TEST_CASE("highs-callback-simplex-interrupt", "[highs_callback]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("highs-callback-ipm-interrupt", "[highs_callback]") {
+TEST_CASE("highs-callback-ipm-interrupt", "[beers_callback]") {
   std::string filename =
       std::string(BEERS_DIR) + "/check/instances/adlittle.mps";
   Beers beers;
@@ -407,7 +407,7 @@ TEST_CASE("highs-callback-ipm-interrupt", "[highs_callback]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("highs-callback-mip-interrupt", "[highs_callback]") {
+TEST_CASE("highs-callback-mip-interrupt", "[beers_callback]") {
   std::string filename = std::string(BEERS_DIR) + "/check/instances/egout.mps";
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
@@ -423,7 +423,7 @@ TEST_CASE("highs-callback-mip-interrupt", "[highs_callback]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("highs-callback-mip-improving", "[highs_callback]") {
+TEST_CASE("highs-callback-mip-improving", "[beers_callback]") {
   std::string filename = std::string(BEERS_DIR) + "/check/instances/egout.mps";
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
@@ -438,7 +438,7 @@ TEST_CASE("highs-callback-mip-improving", "[highs_callback]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("highs-callback-mip-data", "[highs_callback]") {
+TEST_CASE("highs-callback-mip-data", "[beers_callback]") {
   std::string filename = std::string(BEERS_DIR) + "/check/instances/egout.mps";
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
@@ -452,7 +452,7 @@ TEST_CASE("highs-callback-mip-data", "[highs_callback]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("highs-callback-mip-solution", "[highs_callback]") {
+TEST_CASE("highs-callback-mip-solution", "[beers_callback]") {
   std::string filename = std::string(BEERS_DIR) + "/check/instances/egout.mps";
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
@@ -474,7 +474,7 @@ TEST_CASE("highs-callback-mip-solution", "[highs_callback]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("highs-callback-mip-cut-pool", "[highs_callback]") {
+TEST_CASE("highs-callback-mip-cut-pool", "[beers_callback]") {
   std::string filename = std::string(BEERS_DIR) + "/check/instances/flugpl.mps";
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);

@@ -17,7 +17,7 @@ void distillationTest(Beers& beers);
 BeersLp distillationLp();
 void instanceTest(Beers& beers, const std::string model_name);
 
-TEST_CASE("Dualize", "[highs_test_dualize]") {
+TEST_CASE("Dualize", "[beers_test_dualize]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   // simpleTest(highs);

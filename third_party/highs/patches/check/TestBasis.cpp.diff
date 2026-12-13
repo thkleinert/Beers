@@ -16,7 +16,7 @@
 -                      const bool from_file);
 -
 -// No commas in test case name.
--TEST_CASE("Basis-file", "[highs_basis_file]") {
+-TEST_CASE("Basis-file", "[beers_basis_file]") {
 -  const std::string test_name = Catch::getResultCapture().getCurrentTestName();
 -  const std::string basis_file = test_name + ".bas";
 -  const std::string invalid_basis_file = test_name + "-Invalid.bas";
@@ -24,7 +24,7 @@
 +void testBasisReloadModel(Beers& beers);
 +void testBasisRestart(Beers& beers);
 +
-+TEST_CASE("Basis-data", "[highs_basis_data]") {
++TEST_CASE("Basis-data", "[beers_basis_data]") {
    BeersStatus return_status;
    std::string model0_file =
        std::string(BEERS_DIR) + "/check/instances/adlittle.mps";
@@ -81,7 +81,7 @@
 -  beers.resetGlobalScheduler(true);
 -}
 -
--TEST_CASE("Basis-data", "[highs_basis_data]") {
+-TEST_CASE("Basis-data", "[beers_basis_data]") {
 -  const std::string test_name = Catch::getResultCapture().getCurrentTestName();
 -  const std::string basis_file = test_name + "adlittle.bas";
 -  BeersStatus return_status;
@@ -186,7 +186,7 @@
    REQUIRE(info.simplex_iteration_count == 0);
  }
  
--TEST_CASE("Basis-read", "[highs_basis_data]") {
+-TEST_CASE("Basis-read", "[beers_basis_data]") {
 -  // Duplicates test_read_basis in test_highspy.py
 -  const std::string test_name = Catch::getResultCapture().getCurrentTestName();
 -

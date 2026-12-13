@@ -57,7 +57,7 @@ void reportDependentCols(const std::vector<BeersInt>& dependent_col_set);
 //                    BeersInt* basic_index);
 //
 
-TEST_CASE("Hessian-rank-detection", "[highs_test_alien_basis]") {
+TEST_CASE("Hessian-rank-detection", "[beers_test_alien_basis]") {
   // To find the rank and corresponding rows/columns in a square
   // symmetric matrix
   //
@@ -91,7 +91,7 @@ TEST_CASE("Hessian-rank-detection", "[highs_test_alien_basis]") {
   if (dev_run) reportDependentCols(dependent_col_set);
 }
 
-TEST_CASE("AlienBasis-rank-detection", "[highs_test_alien_basis]") {
+TEST_CASE("AlienBasis-rank-detection", "[beers_test_alien_basis]") {
   // To find the dependent rows in
   //
   // [1 1  ]
@@ -203,7 +203,7 @@ TEST_CASE("AlienBasis-rank-detection", "[highs_test_alien_basis]") {
   //
 }
 
-TEST_CASE("AlienBasis-rectangular-completion", "[highs_test_alien_basis]") {
+TEST_CASE("AlienBasis-rectangular-completion", "[beers_test_alien_basis]") {
   // Test the use of HFactor to complete a rectangular matrix in order
   // to form a nonsingular square matrix
   //
@@ -287,7 +287,7 @@ TEST_CASE("AlienBasis-rectangular-completion", "[highs_test_alien_basis]") {
   REQUIRE(solution_error < 1e-8);
 }
 
-TEST_CASE("AlienBasis-delay-singularity0", "[highs_test_alien_basis]") {
+TEST_CASE("AlienBasis-delay-singularity0", "[beers_test_alien_basis]") {
   // Test the use of HFactor to complete a rectangular matrix when
   // (near) cancellation yields a (near-)zero row or column, to form a
   // nonsingular square matrix.
@@ -318,7 +318,7 @@ TEST_CASE("AlienBasis-delay-singularity0", "[highs_test_alien_basis]") {
   REQUIRE(rank_deficiency == required_rank_deficiency);
 }
 
-TEST_CASE("AlienBasis-delay-singularity1", "[highs_test_alien_basis]") {
+TEST_CASE("AlienBasis-delay-singularity1", "[beers_test_alien_basis]") {
   // Test the use of HFactor to complete a rectangular matrix when
   // (near) cancellation yields a (near-)zero row or column, to form a
   // nonsingular square matrix
@@ -349,7 +349,7 @@ TEST_CASE("AlienBasis-delay-singularity1", "[highs_test_alien_basis]") {
   REQUIRE(rank_deficiency == required_rank_deficiency);
 }
 
-TEST_CASE("AlienBasis-qap10", "[highs_test_alien_basis]") {
+TEST_CASE("AlienBasis-qap10", "[beers_test_alien_basis]") {
   // Alien basis example derived from sub-MIP when solving qap10
   //
   // Has logical in col_set that duplicates structural column
@@ -373,7 +373,7 @@ TEST_CASE("AlienBasis-qap10", "[highs_test_alien_basis]") {
   REQUIRE(rank_deficiency == required_rank_deficiency);
 }
 
-TEST_CASE("AlienBasis-LP", "[highs_test_alien_basis]") {
+TEST_CASE("AlienBasis-LP", "[beers_test_alien_basis]") {
   const BeersInt num_seed = 10;
   bool avgas = true;
   for (BeersInt seed = 0; seed < num_seed; seed++) testAlienBasis(avgas, seed);
@@ -613,7 +613,7 @@ void testAlienBasis(const bool avgas, const BeersInt seed) {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("AlienBasis-reuse-basis", "[highs_test_alien_basis]") {
+TEST_CASE("AlienBasis-reuse-basis", "[beers_test_alien_basis]") {
   BeersLp lp;
   lp.num_col_ = 2;
   lp.num_row_ = 3;
@@ -680,7 +680,7 @@ TEST_CASE("AlienBasis-reuse-basis", "[highs_test_alien_basis]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("AlienBasis-singular-basis", "[highs_test_alien_basis]") {
+TEST_CASE("AlienBasis-singular-basis", "[beers_test_alien_basis]") {
   BeersStatus return_status;
   BeersLp lp;
   lp.num_col_ = 2;

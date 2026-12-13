@@ -3,7 +3,7 @@
 @@ -28,14 +28,9 @@
  }
  
- TEST_CASE("run-callback", "[highs_io]") {
+ TEST_CASE("run-callback", "[beers_io]") {
 -  // Uses userLogCallback to start logging lines with
 -  // "userLogCallback(kLogUserCallbackNoData): " since
 -  // Beers::setLogCallback has no second argument so

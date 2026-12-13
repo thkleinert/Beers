@@ -7,7 +7,7 @@
 
 const bool dev_run = false;
 
-TEST_CASE("external-options", "[highs_options]") {
+TEST_CASE("external-options", "[beers_options]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   BeersInt num_options = beers.getNumOptions();
@@ -77,7 +77,7 @@ TEST_CASE("external-options", "[highs_options]") {
   }
 }
 
-TEST_CASE("internal-options", "[highs_options]") {
+TEST_CASE("internal-options", "[beers_options]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string model_file = test_name + ".mps";
   BeersOptions options;
@@ -233,7 +233,7 @@ TEST_CASE("internal-options", "[highs_options]") {
   std::remove(model_file.c_str());
 }
 
-TEST_CASE("highs-options", "[highs_options]") {
+TEST_CASE("highs-options", "[beers_options]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
 
@@ -458,7 +458,7 @@ TEST_CASE("highs-options", "[highs_options]") {
   REQUIRE(return_status == BeersStatus::kOk);
 }
 
-TEST_CASE("default-options", "[highs_options]") {
+TEST_CASE("default-options", "[beers_options]") {
   // Makes sure that the default values of options are legal!
   Beers h;
   h.setOptionValue("output_flag", dev_run);
@@ -474,7 +474,7 @@ TEST_CASE("default-options", "[highs_options]") {
   REQUIRE(h.passOptions(options) == BeersStatus::kOk);
 }
 
-TEST_CASE("string-option-case-insensitivity", "[highs_options]") {
+TEST_CASE("string-option-case-insensitivity", "[beers_options]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   REQUIRE(beers.setOptionValue("output_flag", "True") == BeersStatus::kOk);

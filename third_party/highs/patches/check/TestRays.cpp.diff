@@ -4,7 +4,7 @@
    beers.resetGlobalScheduler(true);
  }
  
--TEST_CASE("Rays-infeasible-qp", "[highs_test_rays]") {
+-TEST_CASE("Rays-infeasible-qp", "[beers_test_rays]") {
 -  BeersModel model;
 -  BeersLp& lp = model.lp_;
 -  BeersHessian& hessian = model.hessian_;
@@ -54,6 +54,6 @@
 -  beers.resetGlobalScheduler(true);
 -}
 -
- TEST_CASE("Rays-2415", "[highs_test_rays]") {
+ TEST_CASE("Rays-2415", "[beers_test_rays]") {
    BeersLp lp;
    lp.num_col_ = 1;

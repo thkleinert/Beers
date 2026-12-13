@@ -429,7 +429,7 @@ void testUnboundedMpsLp(const std::string model,
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("Rays", "[highs_test_rays]") {
+TEST_CASE("Rays", "[beers_test_rays]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   std::string model_file;
@@ -659,37 +659,37 @@ TEST_CASE("Rays", "[highs_test_rays]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("Rays-gas11", "[highs_test_rays]") { testUnboundedMpsLp("gas11"); }
-TEST_CASE("Rays-adlittlemax", "[highs_test_rays]") {
+TEST_CASE("Rays-gas11", "[beers_test_rays]") { testUnboundedMpsLp("gas11"); }
+TEST_CASE("Rays-adlittlemax", "[beers_test_rays]") {
   testUnboundedMpsLp("adlittle", ObjSense::kMaximize);
 }
 
-TEST_CASE("Rays-galenet", "[highs_test_rays]") {
+TEST_CASE("Rays-galenet", "[beers_test_rays]") {
   testInfeasibleMpsLp("galenet");
 }
 
-TEST_CASE("Rays-woodinfe", "[highs_test_rays]") {
+TEST_CASE("Rays-woodinfe", "[beers_test_rays]") {
   testInfeasibleMpsLp("woodinfe");
 }
 
-TEST_CASE("Rays-klein1", "[highs_test_rays]") { testInfeasibleMpsLp("klein1"); }
+TEST_CASE("Rays-klein1", "[beers_test_rays]") { testInfeasibleMpsLp("klein1"); }
 
-TEST_CASE("Rays-gams10am", "[highs_test_rays]") {
+TEST_CASE("Rays-gams10am", "[beers_test_rays]") {
   testInfeasibleMpsLp("gams10am");
   testInfeasibleMpsMip("gams10am");
 }
 
-TEST_CASE("Rays-ex72a", "[highs_test_rays]") { testInfeasibleMpsLp("ex72a"); }
+TEST_CASE("Rays-ex72a", "[beers_test_rays]") { testInfeasibleMpsLp("ex72a"); }
 
-TEST_CASE("Rays-forest6", "[highs_test_rays]") {
+TEST_CASE("Rays-forest6", "[beers_test_rays]") {
   testInfeasibleMpsLp("forest6");
 }
 
-TEST_CASE("Rays-box1", "[highs_test_rays]") { testInfeasibleMpsLp("box1"); }
+TEST_CASE("Rays-box1", "[beers_test_rays]") { testInfeasibleMpsLp("box1"); }
 
-TEST_CASE("Rays-bgetam", "[highs_test_rays]") { testInfeasibleMpsLp("bgetam"); }
+TEST_CASE("Rays-bgetam", "[beers_test_rays]") { testInfeasibleMpsLp("bgetam"); }
 
-TEST_CASE("Rays-464a", "[highs_test_rays]") {
+TEST_CASE("Rays-464a", "[beers_test_rays]") {
   // The model is:
   //    min -x - y
   //         x - y == 0
@@ -786,7 +786,7 @@ TEST_CASE("Rays-464a", "[highs_test_rays]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("Rays-464b", "[highs_test_rays]") {
+TEST_CASE("Rays-464b", "[beers_test_rays]") {
   // The model is:
   //    min -x - y
   //         x - y == 0
@@ -883,7 +883,7 @@ TEST_CASE("Rays-464b", "[highs_test_rays]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("Rays-2415", "[highs_test_rays]") {
+TEST_CASE("Rays-2415", "[beers_test_rays]") {
   BeersLp lp;
   lp.num_col_ = 1;
   lp.num_row_ = 1;
@@ -914,7 +914,7 @@ TEST_CASE("Rays-2415", "[highs_test_rays]") {
   REQUIRE(h.getInfo().primal_solution_status == kSolutionStatusNone);
 }
 
-TEST_CASE("Rays-2415-primal", "[highs_test_rays]") {
+TEST_CASE("Rays-2415-primal", "[beers_test_rays]") {
   BeersLp lp;
   lp.num_col_ = 1;
   lp.num_row_ = 1;

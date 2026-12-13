@@ -7,7 +7,7 @@
 
 const bool dev_run = false;
 
-TEST_CASE("highs-run-data", "[highs_run_data]") {
+TEST_CASE("highs-run-data", "[beers_run_data]") {
   Beers h;
   if (!dev_run) h.setOptionValue("output_flag", false);
   const BeersRunData& beers_run_data = h.getRunData();

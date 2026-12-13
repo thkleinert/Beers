@@ -8,7 +8,7 @@ const bool dev_run = false;
 const double inf = kBeersInf;
 
 // No commas in test case name.
-TEST_CASE("LP-dimension-validation", "[highs_data]") {
+TEST_CASE("LP-dimension-validation", "[beers_data]") {
   // Create an LP with lots of illegal values
   const BeersInt true_num_col = 2;
   const BeersInt true_num_row = 3;
@@ -150,7 +150,7 @@ TEST_CASE("LP-dimension-validation", "[highs_data]") {
   */
 }
 
-TEST_CASE("LP-validation", "[highs_data]") {
+TEST_CASE("LP-validation", "[beers_data]") {
   // Create an empty LP
   BeersLp lp;
   BeersOptions options;
@@ -394,7 +394,7 @@ TEST_CASE("LP-validation", "[highs_data]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("LP-row-index-duplication", "[highs_data]") {
+TEST_CASE("LP-row-index-duplication", "[beers_data]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   BeersInt num_col = 10;
@@ -409,7 +409,7 @@ TEST_CASE("LP-row-index-duplication", "[highs_data]") {
                         index.data(), value.data()) == BeersStatus::kError);
 }
 
-TEST_CASE("LP-extreme-coefficient", "[highs_data]") {
+TEST_CASE("LP-extreme-coefficient", "[beers_data]") {
   BeersStatus return_status;
   std::string filename;
   Beers beers;
@@ -451,7 +451,7 @@ TEST_CASE("LP-extreme-coefficient", "[highs_data]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("LP-inf-cost", "[highs_data]") {
+TEST_CASE("LP-inf-cost", "[beers_data]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   BeersLp lp;
@@ -577,7 +577,7 @@ TEST_CASE("LP-inf-cost", "[highs_data]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("LP-change-coefficient", "[highs_data]") {
+TEST_CASE("LP-change-coefficient", "[beers_data]") {
   std::string filename;
   filename = std::string(BEERS_DIR) + "/check/instances/avgas.mps";
   Beers beers;
@@ -624,7 +624,7 @@ TEST_CASE("LP-change-coefficient", "[highs_data]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("LP-illegal-empty-start-ok", "[highs_data]") {
+TEST_CASE("LP-illegal-empty-start-ok", "[beers_data]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   BeersLp lp;
@@ -637,7 +637,7 @@ TEST_CASE("LP-illegal-empty-start-ok", "[highs_data]") {
   REQUIRE(beers.getLp().a_matrix_.start_[0] == 0);
 }
 
-TEST_CASE("LP-row-wise", "[highs_data]") {
+TEST_CASE("LP-row-wise", "[beers_data]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   BeersLp lp;
@@ -659,7 +659,7 @@ TEST_CASE("LP-row-wise", "[highs_data]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("LP-infeasible-bounds", "[highs_data]") {
+TEST_CASE("LP-infeasible-bounds", "[beers_data]") {
   Beers beers;
   double epsilon = 1e-10;
   beers.setOptionValue("output_flag", dev_run);

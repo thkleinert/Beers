@@ -22,7 +22,7 @@ void badAlloc() {
   throw std::bad_alloc();
 }
 
-TEST_CASE("ThrowCatch", "[highs_test_throw]") {
+TEST_CASE("ThrowCatch", "[beers_test_throw]") {
   bool ok;
   // Check that all exceptions usind in HiGHS are caught
   //

@@ -4,7 +4,7 @@
  
  const bool dev_run = false;
  
--TEST_CASE("run-data-md", "[highs_run_data]") {
+-TEST_CASE("run-data-md", "[beers_run_data]") {
 -  Beers h;
 -  h.setOptionValue("output_flag", dev_run);
 -  // Use this name so that it can be copied to docs and provides code
@@ -14,7 +14,7 @@
 -  if (!dev_run) std::remove(run_data_file.c_str());
 -}
 -
- TEST_CASE("highs-run-data", "[highs_run_data]") {
+ TEST_CASE("highs-run-data", "[beers_run_data]") {
 -  const std::string test_name = Catch::getResultCapture().getCurrentTestName();
 -  const std::string beers_run_data_file = test_name + ".run_data";
 -

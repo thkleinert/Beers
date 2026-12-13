@@ -5,7 +5,7 @@
 #include "catch.hpp"
 
 const bool dev_run = false;
-TEST_CASE("highs-names", "[highs_names]") {
+TEST_CASE("highs-names", "[beers_names]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string solution_file = test_name + ".sol";
   std::string name;

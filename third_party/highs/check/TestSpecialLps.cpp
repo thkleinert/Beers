@@ -647,109 +647,109 @@ void smallValue(Beers& beers) {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("LP-distillation", "[highs_test_special_lps]") {
+TEST_CASE("LP-distillation", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   distillation(beers);
 }
 
-TEST_CASE("LP-272", "[highs_test_special_lps]") {
+TEST_CASE("LP-272", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   issue272(beers);
 }
-TEST_CASE("LP-280", "[highs_test_special_lps]") {
+TEST_CASE("LP-280", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   issue280(beers);
 }
-TEST_CASE("LP-282", "[highs_test_special_lps]") {
+TEST_CASE("LP-282", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   issue282(beers);
 }
-TEST_CASE("LP-285", "[highs_test_special_lps]") {
+TEST_CASE("LP-285", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   issue285(beers);
 }
 
-TEST_CASE("LP-295", "[highs_test_special_lps]") {
+TEST_CASE("LP-295", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   issue295(beers);
 }
 
-TEST_CASE("LP-306", "[highs_test_special_lps]") {
+TEST_CASE("LP-306", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   issue306(beers);
 }
-TEST_CASE("LP-316", "[highs_test_special_lps]") {
+TEST_CASE("LP-316", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   issue316(beers);
 }
-TEST_CASE("LP-425", "[highs_test_special_lps]") {
+TEST_CASE("LP-425", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   issue425(beers);
 }
-TEST_CASE("LP-669", "[highs_test_special_lps]") {
+TEST_CASE("LP-669", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   issue669(beers);
 }
-TEST_CASE("LP-galenet", "[highs_test_special_lps]") {
+TEST_CASE("LP-galenet", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   mpsGalenet(beers);
 }
-TEST_CASE("LP-primal-dual-infeasible1", "[highs_test_special_lps]") {
+TEST_CASE("LP-primal-dual-infeasible1", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   primalDualInfeasible1(beers);
 }
-TEST_CASE("LP-primal-dual-infeasible2", "[highs_test_special_lps]") {
+TEST_CASE("LP-primal-dual-infeasible2", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   primalDualInfeasible2(beers);
 }
-TEST_CASE("LP-primal-dual-infeasible3", "[highs_test_special_lps]") {
+TEST_CASE("LP-primal-dual-infeasible3", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   primalDualInfeasible3(beers);
 }
-TEST_CASE("LP-unbounded", "[highs_test_special_lps]") {
+TEST_CASE("LP-unbounded", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   mpsUnbounded(beers);
 }
 
 // for some reason hangs on IPX with presolve off: add to doctest
-TEST_CASE("LP-gas11", "[highs_test_special_lps]") {
+TEST_CASE("LP-gas11", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   mpsGas11(beers);
 }
 
-TEST_CASE("LP-almost-not-unbounded", "[highs_test_special_lps]") {
+TEST_CASE("LP-almost-not-unbounded", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   almostNotUnbounded(beers);
 }
-TEST_CASE("LP-singular-starting-basis", "[highs_test_special_lps]") {
+TEST_CASE("LP-singular-starting-basis", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   singularStartingBasis(beers);
 }
-TEST_CASE("LP-unconstrained", "[highs_test_special_lps]") {
+TEST_CASE("LP-unconstrained", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   unconstrained(beers);
 }
 
-TEST_CASE("LP-small-value", "[highs_test_special_lps]") {
+TEST_CASE("LP-small-value", "[beers_test_special_lps]") {
   Beers beers;
   if (!dev_run) beers.setOptionValue("output_flag", false);
   smallValue(beers);

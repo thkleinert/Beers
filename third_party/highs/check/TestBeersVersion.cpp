@@ -8,7 +8,7 @@
 const bool dev_run = false;
 
 // No commas in test case name.
-TEST_CASE("HighsVersion", "[highs_version]") {
+TEST_CASE("HighsVersion", "[beers_version]") {
   std::string version = std::string(highsVersion());
   const BeersInt major = highsVersionMajor();
   const BeersInt minor = highsVersionMinor();
@@ -44,7 +44,7 @@ TEST_CASE("HighsVersion", "[highs_version]") {
   REQUIRE(githash0 == githash);
 }
 
-TEST_CASE("sizeof-highs-int", "[highs_version]") {
+TEST_CASE("sizeof-highs-int", "[beers_version]") {
   Beers beers;
   BeersInt sizeof_beers_int = beers.getSizeofBeersInt();
 #ifdef BEERSINT64

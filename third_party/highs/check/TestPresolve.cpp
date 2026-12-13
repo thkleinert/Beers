@@ -12,13 +12,13 @@ bool doubleEqual(const double v0, const double v1) {
 void presolveSolvePostsolve(const std::string& model_file,
                             const bool solve_relaxation = false);
 
-TEST_CASE("presolve-solve-postsolve-lp", "[highs_test_presolve]") {
+TEST_CASE("presolve-solve-postsolve-lp", "[beers_test_presolve]") {
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/25fv47.mps";
   presolveSolvePostsolve(model_file);
 }
 
-TEST_CASE("postsolve-no-basis", "[highs_test_presolve]") {
+TEST_CASE("postsolve-no-basis", "[beers_test_presolve]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   std::string model_file =
@@ -83,19 +83,19 @@ TEST_CASE("postsolve-no-basis", "[highs_test_presolve]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("presolve-solve-postsolve-mip", "[highs_test_presolve]") {
+TEST_CASE("presolve-solve-postsolve-mip", "[beers_test_presolve]") {
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/flugpl.mps";
   presolveSolvePostsolve(model_file);
 }
 
-TEST_CASE("presolve-solve-postsolve-relaxation", "[highs_test_presolve]") {
+TEST_CASE("presolve-solve-postsolve-relaxation", "[beers_test_presolve]") {
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/flugpl.mps";
   presolveSolvePostsolve(model_file, true);
 }
 
-TEST_CASE("presolve", "[highs_test_presolve]") {
+TEST_CASE("presolve", "[beers_test_presolve]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
 
@@ -148,7 +148,7 @@ TEST_CASE("presolve", "[highs_test_presolve]") {
   REQUIRE(presolved_model.isEmpty());
 }
 
-TEST_CASE("empty-row", "[highs_test_presolve]") {
+TEST_CASE("empty-row", "[beers_test_presolve]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   BeersLp lp;
@@ -553,7 +553,7 @@ BeersStatus issue425() {
   return status;
 }
 
-TEST_CASE("presolve-issue-425", "[highs_test_presolve]") {
+TEST_CASE("presolve-issue-425", "[beers_test_presolve]") {
   if (dev_run) {
     std::cout << std::endl;
     std::cout << "Presolve issue 425." << std::endl;
@@ -562,7 +562,7 @@ TEST_CASE("presolve-issue-425", "[highs_test_presolve]") {
   REQUIRE(status == BeersStatus::kOk);
 }
 
-TEST_CASE("postsolve-reduced-to-empty", "[highs_test_presolve]") {
+TEST_CASE("postsolve-reduced-to-empty", "[beers_test_presolve]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   // Read MIP model "egout"
@@ -599,7 +599,7 @@ TEST_CASE("postsolve-reduced-to-empty", "[highs_test_presolve]") {
   REQUIRE(beers.getInfo().num_dual_infeasibilities == 0);
 }
 
-TEST_CASE("write-presolved-model", "[highs_test_presolve]") {
+TEST_CASE("write-presolved-model", "[beers_test_presolve]") {
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/afiro.mps";
   Beers beers;
@@ -624,7 +624,7 @@ TEST_CASE("write-presolved-model", "[highs_test_presolve]") {
   beers1.resetGlobalScheduler(true);
 }
 
-TEST_CASE("presolve-slacks", "[highs_test_presolve]") {
+TEST_CASE("presolve-slacks", "[beers_test_presolve]") {
   // This LP reduces to empty, because the equation is a doubleton
   BeersLp lp;
   lp.num_col_ = 2;
@@ -664,7 +664,7 @@ TEST_CASE("presolve-slacks", "[highs_test_presolve]") {
   h.resetGlobalScheduler(true);
 }
 
-TEST_CASE("presolve-issue-2095", "[highs_test_presolve]") {
+TEST_CASE("presolve-issue-2095", "[beers_test_presolve]") {
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/issue-2095.mps";
   Beers beers;
@@ -674,7 +674,7 @@ TEST_CASE("presolve-issue-2095", "[highs_test_presolve]") {
   REQUIRE(beers.getModelPresolveStatus() == BeersPresolveStatus::kReduced);
 }
 
-TEST_CASE("presolve-only-at-root", "[highs_test_presolve]") {
+TEST_CASE("presolve-only-at-root", "[beers_test_presolve]") {
   std::string model_file = std::string(BEERS_DIR) + "/check/instances/rgn.mps";
 
   Beers beers;
@@ -687,7 +687,7 @@ TEST_CASE("presolve-only-at-root", "[highs_test_presolve]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("lifting-for-probing", "[highs_test_presolve]") {
+TEST_CASE("lifting-for-probing", "[beers_test_presolve]") {
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/gesa2.mps";
 
@@ -699,7 +699,7 @@ TEST_CASE("lifting-for-probing", "[highs_test_presolve]") {
   REQUIRE(beers.presolve() == BeersStatus::kOk);
 }
 
-TEST_CASE("presolve-issue-2388", "[highs_test_presolve]") {
+TEST_CASE("presolve-issue-2388", "[beers_test_presolve]") {
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/issue-2388.lp";
   Beers beers;
@@ -710,7 +710,7 @@ TEST_CASE("presolve-issue-2388", "[highs_test_presolve]") {
           BeersPresolveStatus::kReducedToEmpty);
 }
 
-TEST_CASE("presolve-issue-2402", "[highs_test_presolve]") {
+TEST_CASE("presolve-issue-2402", "[beers_test_presolve]") {
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/issue-2402.mps";
   Beers beers;
@@ -720,7 +720,7 @@ TEST_CASE("presolve-issue-2402", "[highs_test_presolve]") {
   REQUIRE(beers.getModelPresolveStatus() == BeersPresolveStatus::kInfeasible);
 }
 
-TEST_CASE("presolve-issue-2446", "[highs_test_presolve]") {
+TEST_CASE("presolve-issue-2446", "[beers_test_presolve]") {
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/issue-2446.mps";
   Beers beers;
@@ -730,7 +730,7 @@ TEST_CASE("presolve-issue-2446", "[highs_test_presolve]") {
   REQUIRE(beers.getModelPresolveStatus() == BeersPresolveStatus::kReduced);
 }
 
-TEST_CASE("presolve-solve-postsolve-no-col-dual", "[highs_test_presolve]") {
+TEST_CASE("presolve-solve-postsolve-no-col-dual", "[beers_test_presolve]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   std::string model_file =
@@ -756,7 +756,7 @@ TEST_CASE("presolve-solve-postsolve-no-col-dual", "[highs_test_presolve]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("presolve-egout-ac", "[highs_test_presolve]") {
+TEST_CASE("presolve-egout-ac", "[beers_test_presolve]") {
   // Tests the case where, for this model when run_crossover is off,
   // sparsify is used to reduce the LP to empty. However, when
   // starting from an empty LP, basis postsolve is always used
@@ -834,7 +834,7 @@ TEST_CASE("presolve-egout-ac", "[highs_test_presolve]") {
   h.resetGlobalScheduler(true);
 }
 
-TEST_CASE("dual-bound-tightening", "[highs_test_presolve]") {
+TEST_CASE("dual-bound-tightening", "[beers_test_presolve]") {
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/gesa2.mps";
 
@@ -858,7 +858,7 @@ TEST_CASE("dual-bound-tightening", "[highs_test_presolve]") {
   REQUIRE(beers.presolve() == BeersStatus::kOk);
 }
 
-TEST_CASE("presolve-rule-off", "[highs_test_presolve]") {
+TEST_CASE("presolve-rule-off", "[beers_test_presolve]") {
   std::string model = "afiro";
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/" + model + ".mps";
@@ -895,7 +895,7 @@ TEST_CASE("presolve-rule-off", "[highs_test_presolve]") {
   h.resetGlobalScheduler(true);
 }
 
-TEST_CASE("presolve-issue-2874", "[highs_test_presolve]") {
+TEST_CASE("presolve-issue-2874", "[beers_test_presolve]") {
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/issue-2874-3.mps";
   Beers beers;
@@ -905,7 +905,7 @@ TEST_CASE("presolve-issue-2874", "[highs_test_presolve]") {
   REQUIRE(beers.getModelPresolveStatus() == BeersPresolveStatus::kInfeasible);
 }
 
-TEST_CASE("bound_implied", "[highs_test_presolve]") {
+TEST_CASE("bound_implied", "[beers_test_presolve]") {
   std::string model_file =
       std::string(BEERS_DIR) + "/check/instances/bound_implied.mps";
   Beers beers;

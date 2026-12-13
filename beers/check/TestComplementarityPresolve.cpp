@@ -14,7 +14,7 @@
 
 const bool dev_run = false;
 
-TEST_CASE("compl-scratch-fbbt", "[highs_test_presolve]") {
+TEST_CASE("compl-scratch-fbbt", "[beers_test_presolve]") {
   // Component C2 of the lower-level presolve spec: the certificates of
   // complementarityBoundTighten are strengthened from one-level residuals
   // over committed hard bounds to a bounded scratch fixpoint FBBT
@@ -66,7 +66,7 @@ TEST_CASE("compl-scratch-fbbt", "[highs_test_presolve]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("compl-row-pair-registration", "[highs_test_presolve]") {
+TEST_CASE("compl-row-pair-registration", "[beers_test_presolve]") {
   // Row pairs carry explicit {at_upper, bound_val} metadata, mirroring the
   // column pairs: the residual side is stated once at registration instead
   // of being re-derived from the row's bound structure by every consumer.
@@ -118,7 +118,7 @@ TEST_CASE("compl-row-pair-registration", "[highs_test_presolve]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("compl-pair-delete-remap", "[highs_test_presolve]") {
+TEST_CASE("compl-pair-delete-remap", "[beers_test_presolve]") {
   // deleteCols/deleteRows compact the LP's index spaces, and every index in
   // bilevel_ addresses THAT space.  Without a remap the registered pairs
   // silently come to address unrelated columns/rows -- an in-range, plausible
@@ -201,7 +201,7 @@ TEST_CASE("compl-pair-delete-remap", "[highs_test_presolve]") {
 }
 
 TEST_CASE("complementarity-doubleton-retains-integer",
-          "[highs_test_presolve_rules]") {
+          "[beers_test_presolve_rules]") {
   // Three binary leader choices, with continuous complements y = 1 - x.
   // The best feasible choice is x = {1, 0, 1}: weight 6, objective 2.9.
   // Protecting y from substitution must not instead eliminate its integer x.

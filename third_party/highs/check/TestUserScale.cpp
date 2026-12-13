@@ -18,7 +18,7 @@ bool doubleEqual0(const double v0, const double v1) {
   return ok;
 }
 
-TEST_CASE("user-scale-after-run", "[highs_user_scale]") {
+TEST_CASE("user-scale-after-run", "[beers_user_scale]") {
   const std::string mip_model = "flugpl";  //"rgn";//
   std::string model = "avgas";
   Beers beers;
@@ -59,7 +59,7 @@ TEST_CASE("user-scale-after-run", "[highs_user_scale]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("chip-user-bound-scale", "[highs_user_scale]") {
+TEST_CASE("chip-user-bound-scale", "[beers_user_scale]") {
   Beers beers;
   const BeersSolution& solution = beers.getSolution();
   beers.setOptionValue("output_flag", dev_run);
@@ -110,7 +110,7 @@ TEST_CASE("chip-user-bound-scale", "[highs_user_scale]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("user-small-cost-scale", "[highs_user_scale]") {
+TEST_CASE("user-small-cost-scale", "[beers_user_scale]") {
   Beers beers;
   const BeersSolution& solution = beers.getSolution();
   beers.setOptionValue("output_flag", dev_run);
@@ -284,7 +284,7 @@ void testMip(Beers& h, const double cost, const double col_lower,
   testUserScale(h);
 }
 
-TEST_CASE("ill-scaled-model", "[highs_user_scale]") {
+TEST_CASE("ill-scaled-model", "[beers_user_scale]") {
   Beers h;
   h.setOptionValue("output_flag", dev_run);
   h.setOptionValue("presolve", kBeersOffString);

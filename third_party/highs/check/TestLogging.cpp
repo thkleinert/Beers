@@ -6,7 +6,7 @@
 
 const bool dev_run = false;
 
-TEST_CASE("logging", "[highs_logging]") {
+TEST_CASE("logging", "[beers_logging]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string log_file = test_name + ".log";
   std::string model;
@@ -48,7 +48,7 @@ TEST_CASE("logging", "[highs_logging]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("no-logging", "[highs_logging]") {
+TEST_CASE("no-logging", "[beers_logging]") {
   std::string model;
   std::string model_file;
   std::string log_file;

@@ -42,7 +42,7 @@
 -  testUserScale(h);
 -}
 -
- TEST_CASE("ill-scaled-model", "[highs_user_scale]") {
+ TEST_CASE("ill-scaled-model", "[beers_user_scale]") {
    Beers h;
    h.setOptionValue("output_flag", dev_run);
 -  h.setOptionValue("qp_regularization_value", 0);

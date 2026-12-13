@@ -12,7 +12,7 @@
  
  const bool dev_run = false;
 -
--TEST_CASE("definitions-md", "[highs_options]") {
+-TEST_CASE("definitions-md", "[beers_options]") {
 -  Beers h;
 -  h.setOptionValue("output_flag", dev_run);
 -  // Use this name so that it can be copied to docs and provides code
@@ -22,7 +22,7 @@
 -  std::remove(definitions_file.c_str());
 -}
  
- TEST_CASE("external-options", "[highs_options]") {
+ TEST_CASE("external-options", "[beers_options]") {
    Beers beers;
 @@ -99,20 +87,6 @@
        checkOptions(report_log_options, options.records);
@@ -81,7 +81,7 @@
 @@ -272,13 +234,10 @@
  }
  
- TEST_CASE("highs-options", "[highs_options]") {
+ TEST_CASE("highs-options", "[beers_options]") {
 -  const std::string test_name = Catch::getResultCapture().getCurrentTestName();
 -  const std::string options_file = test_name + ".set";
    Beers beers;
@@ -136,7 +136,7 @@
    REQUIRE(return_status == BeersStatus::kOk);
 -}
 -
--TEST_CASE("inf-value-options", "[highs_options]") {
+-TEST_CASE("inf-value-options", "[beers_options]") {
 -  Beers beers;
 -  beers.setOptionValue("output_flag", dev_run);
 -  std::string options_file =
@@ -151,12 +151,12 @@
 -  REQUIRE(value == kBeersInf);
  }
  
- TEST_CASE("default-options", "[highs_options]") {
+ TEST_CASE("default-options", "[beers_options]") {
 @@ -544,23 +474,6 @@
    REQUIRE(h.passOptions(options) == BeersStatus::kOk);
  }
  
--TEST_CASE("incomplete-options-file-line", "[highs_options]") {
+-TEST_CASE("incomplete-options-file-line", "[beers_options]") {
 -  const std::string test_name = Catch::getResultCapture().getCurrentTestName();
 -  const std::string incomplete_options_file = test_name + ".set";
 -  std::ofstream f;
@@ -173,7 +173,7 @@
 -  std::remove(incomplete_options_file.c_str());
 -}
 -
- TEST_CASE("string-option-case-insensitivity", "[highs_options]") {
+ TEST_CASE("string-option-case-insensitivity", "[beers_options]") {
    Beers beers;
    beers.setOptionValue("output_flag", dev_run);
 @@ -573,11 +486,5 @@

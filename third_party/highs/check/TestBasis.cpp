@@ -8,7 +8,7 @@ BeersBasis basis_data;
 void testBasisReloadModel(Beers& beers);
 void testBasisRestart(Beers& beers);
 
-TEST_CASE("Basis-data", "[highs_basis_data]") {
+TEST_CASE("Basis-data", "[beers_basis_data]") {
   BeersStatus return_status;
   std::string model0_file =
       std::string(BEERS_DIR) + "/check/instances/adlittle.mps";
@@ -36,7 +36,7 @@ TEST_CASE("Basis-data", "[highs_basis_data]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("set-pathological-basis", "[highs_basis_data]") {
+TEST_CASE("set-pathological-basis", "[beers_basis_data]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   BeersBasis basis;
@@ -73,7 +73,7 @@ TEST_CASE("set-pathological-basis", "[highs_basis_data]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("Basis-no-basic", "[highs_basis_data]") {
+TEST_CASE("Basis-no-basic", "[beers_basis_data]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   beers.addCol(1.0, 0, 1, 0, nullptr, nullptr);
@@ -99,7 +99,7 @@ TEST_CASE("Basis-no-basic", "[highs_basis_data]") {
   beers.resetGlobalScheduler(true);
 }
 
-TEST_CASE("Basis-singular", "[highs_basis_data]") {
+TEST_CASE("Basis-singular", "[beers_basis_data]") {
   Beers beers;
   beers.setOptionValue("output_flag", dev_run);
   BeersLp lp;

@@ -7,7 +7,7 @@
 
 const bool dev_run = false;
 
-TEST_CASE("highs-info", "[highs_info]") {
+TEST_CASE("highs-info", "[beers_info]") {
   std::string filename;
   filename = std::string(BEERS_DIR) + "/check/instances/avgas.mps";
   filename = std::string(BEERS_DIR) + "/check/instances/adlittle.mps";
