@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """
-CTest helper: outside third_party/highs/highs/simplex/, the Highs object reaches its simplex
+CTest helper: outside third_party/highs/highs/simplex/, the Beers object reaches its simplex
 only through the simplex interface (BeersSimplexSolver,
 beers/docs/simplex_interface.md). The built-in simplex instance
 `ekk_instance_` may be named only in these constructs:
 
   - beers/forked/Beers.h: the member declaration `HEkk ekk_instance_;`
   - beers/forked/lp_data/Beers.cpp: the built-in's construction
-    `new HighsSimplex(ekk_instance_)`, and that of its failing placeholder
+    `new BuiltinSimplex(ekk_instance_)`, and that of its failing placeholder
     for an unregistered engine, `new BeersSimplexUnregistered(ekk_instance_)`
-    (a subclass of the built-in in HighsSimplex.{h,cpp})
-  - beers/forked/lp_data/HighsSimplex.{h,cpp}: the built-in itself (any use)
+    (a subclass of the built-in in BuiltinSimplex.{h,cpp})
+  - beers/forked/lp_data/BuiltinSimplex.{h,cpp}: the built-in itself (any use)
   - third_party/highs/highs/lp_data/BeersLpSolverObject.h: the field `HEkk& ekk_instance_;`
     and its binding `ekk_instance_(ekk_instance)`
-  - the object's constructions `HighsLpSolverObject name(..., ekk_instance_,
+  - the object's constructions `BeersLpSolverObject name(..., ekk_instance_,
     ...)` with ekk_instance_ as a whole argument: two in Beers.cpp, one in
     BeersInterface.cpp (solveLpSimplex in third_party/highs/highs/simplex/HApp.h reads the
     instance from that field).
@@ -86,9 +86,9 @@ def strip(text):
 
 def solver_object_args(code):
     """Offsets of NAME used as a whole top-level argument of a
-    `HighsLpSolverObject <var>(...)` construction."""
+    `BeersLpSolverObject <var>(...)` construction."""
     found = set()
-    for m in re.finditer(r"\bHighsLpSolverObject\s+\w+\s*\(", code):
+    for m in re.finditer(r"\bBeersLpSolverObject\s+\w+\s*\(", code):
         depth, j, start = 1, m.end(), m.end()
         args = []
         while j < len(code) and depth:
@@ -113,7 +113,7 @@ def classify(rel, code, offset):
     line = code[line_start:line_end if line_end >= 0 else len(code)]
     if rel == "beers/forked/Beers.h" and re.fullmatch(r"\s*HEkk\s+ekk_instance_\s*;\s*", line):
         return "member"
-    if rel == "beers/forked/lp_data/Beers.cpp" and re.search(r"\bnew\s+(HighsSimplex|BeersSimplexUnregistered)\s*\(\s*ekk_instance_\s*\)", line):
+    if rel == "beers/forked/lp_data/Beers.cpp" and re.search(r"\bnew\s+(BuiltinSimplex|BeersSimplexUnregistered)\s*\(\s*ekk_instance_\s*\)", line):
         return "construction"
     if rel == "third_party/highs/highs/lp_data/BeersLpSolverObject.h":
         if re.fullmatch(r"\s*HEkk\s*&\s*ekk_instance_\s*;\s*", line):
@@ -168,7 +168,7 @@ def self_test(files):
     """Each mutation of the real sources must make the check fail."""
     cpp = "beers/forked/lp_data/Beers.cpp"
     text = files[cpp]
-    m = re.search(r"(\bHighsLpSolverObject\s+\w+\s*\([^;]*?)\bekk_instance_\s*,", text)
+    m = re.search(r"(\bBeersLpSolverObject\s+\w+\s*\([^;]*?)\bekk_instance_\s*,", text)
     removed = text[:m.start(1)] + m.group(1) + text[m.end():] if m else None
     mutations = {
         "an allowed construction replaced by a direct use":

@@ -21,7 +21,7 @@ there is no LP interface above the object any more.
 |---|---|---|
 | `BeersSimplexSolver` | `beers/forked/lp_data/BeersSimplexSolver.h` | abstract interface, non-copyable |
 | `BeersSimplexSolveKind` | same | what a solve is for, as the object knows it at the call site |
-| `BuiltinSimplex` | `beers/forked/lp_data/BeersSimplex.{h,cpp}` | the built-in simplex (`HEkk`, `solveLpSimplex`) behind the interface |
+| `BuiltinSimplex` | `beers/forked/lp_data/BuiltinSimplex.{h,cpp}` | the built-in simplex (`HEkk`, `solveLpSimplex`) behind the interface |
 | `BeersSimplex` | `beers/lp_iface/BeersSimplex.{h,cpp}` | the Beers LP engine (`beers/lp`) behind the interface: the translating adapter between the object's types and the engine's neutral ones |
 | `BeersSimplexFactory` | `beers/forked/lp_data/BeersSimplexSolver.{h,cpp}` | the registration hook through which the object builds a `BeersSimplex` without naming an engine header |
 
@@ -792,7 +792,7 @@ Unavailable, answered as such:
 
 Outside `third_party/highs/highs/simplex/`, `ekk_instance_` is now named only where the
 built-in needs it: the member of `Beers`, the built-in's construction and
-the built-in itself (`BeersSimplex.{h,cpp}`), and the
+the built-in itself (`BuiltinSimplex.{h,cpp}`), and the
 `BeersLpSolverObject` field with the object's four constructions of the
 solver object, because `solveLpSimplex` (`third_party/highs/highs/simplex/HApp.h`) and
 `formSimplexLpBasisAndFactor` read the instance from it. The ctest

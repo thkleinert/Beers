@@ -48,7 +48,7 @@ the one library together with `beers/`.
 
 The upstream files the fork changed most are Beers code under `beers/forked/`,
 next to the simplex interface of the solver object
-(`beers/forked/lp_data/BeersSimplex.{h,cpp}` and `BeersSimplexSolver.{h,cpp}`)
+(`beers/forked/lp_data/BuiltinSimplex.{h,cpp}` and `BeersSimplexSolver.{h,cpp}`)
 and the cut helpers that vendored, forked and Beers files include
 (`beers/forked/mip/BeersCutSafety.{h,cpp}` and `BeersCutSense.h`).
 
