@@ -272,6 +272,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- On the upstream ports branch, two root solves keep to the solve's limits:
+  the plain LP behind the second root-heuristic seed is skipped once a limit
+  (time, user interrupt, memory) is reached, and its point is dropped at a
+  restart, whose presolve can shift or scale the columns it keeps; the
+  analytic-centre interior point solve gets the solve's remaining time, and
+  a centre it stopped at the limit is not used (#442).
 - On the upstream ports branch, presolve ends at the time limit in two
   phases that ran past it: inequality strengthening renormalizes a cover's
   remaining violation before dividing by it, so the quotient is exact and
