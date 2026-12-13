@@ -492,6 +492,16 @@ if (NOT CMAKE_INSTALL_DOCDIR STREQUAL "" AND BUILD_CXX)
       DESTINATION ${CMAKE_INSTALL_DOCDIR})
   install(FILES third_party/highs/README.md
       DESTINATION ${CMAKE_INSTALL_DOCDIR} RENAME README_HiGHS.md)
+  # The licences of the vendored HiGHS code and of the third-party code it
+  # carries (pdqsort, zstr), which libbeers and its headers contain.
+  install(FILES third_party/highs/LICENSE.txt
+      DESTINATION ${CMAKE_INSTALL_DOCDIR} RENAME LICENSE_HiGHS.txt)
+  install(FILES third_party/highs/THIRD_PARTY_NOTICES.md
+      DESTINATION ${CMAKE_INSTALL_DOCDIR} RENAME THIRD_PARTY_NOTICES_HiGHS.md)
+  install(FILES third_party/highs/extern/pdqsort/license.txt
+      DESTINATION ${CMAKE_INSTALL_DOCDIR} RENAME LICENSE_pdqsort.txt)
+  install(FILES third_party/highs/extern/zstr/LICENSE
+      DESTINATION ${CMAKE_INSTALL_DOCDIR} RENAME LICENSE_zstr.txt)
 endif()
 
 # Set default generator based on platform
@@ -735,9 +745,9 @@ set(CPACK_PACKAGE_VENDOR "Thomas Kleinert, Henri Lefebvre, Martin Schmidt")
 set(CPACK_PACKAGE_CONTACT "The Beers authors <cheers@beers-solver.com>")
 set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/thkleinert/Beers")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "\
-Beers, a solver for linear bilevel optimization problems, and the \
-HiGHS library for linear programming (LP) and mixed-integer \
-programming (MIP) it builds on")
+Beers, a solver for linear bilevel optimization problems: the beers \
+executable and the libbeers library with its headers; libbeers contains \
+a fork of HiGHS 1.15.1")
 
 set(CPACK_COMPONENTS_ALL cli libs)
 set(CPACK_COMPONENT_CLI_DISPLAY_NAME "Beers executable")
