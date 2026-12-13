@@ -58,7 +58,7 @@ export const phases = [
       },
       {
         name: "Find a first solution",
-        gist: "On a pair model the stock MIP heuristics cannot satisfy complementarity, so bilevel ones take over: greedy follower response, PADM and dual-vertex search. With the exact strong-duality rows, an integral point that satisfies the rows satisfies complementarity, so the stock heuristics run as well. Every candidate is re-certified.",
+        gist: "On a pair model the stock MIP heuristics cannot satisfy complementarity, so bilevel ones take over: greedy follower response, PADM and dual-vertex search. With the exact strong-duality rows, a point with an integral leader that satisfies the rows satisfies complementarity, so the stock heuristics run as well. Every candidate is re-certified.",
       },
       {
         name: "Tighten the root",
