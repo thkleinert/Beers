@@ -137,15 +137,6 @@ include(CMakeDependentOption)
 CMAKE_DEPENDENT_OPTION(ALL_TESTS "Build all tests" OFF "BUILD_TESTING;BUILD_CXX" OFF)
 message(STATUS "Build all tests: ${ALL_TESTS}")
 
-option(BUILD_EXTRA_UNIT_TESTS "Build extra unit tests" OFF)
-if (BUILD_EXTRA_UNIT_TESTS)
-  message(STATUS "Build extra unit tests: ON")
-endif()
-
-CMAKE_DEPENDENT_OPTION(BUILD_EXTRA_UNIT_ONLY "Build extra unit tests ONLY" OFF "BUILD_EXTRA_UNIT_TESTS" OFF)
-if (BUILD_EXTRA_UNIT_ONLY)
-  message(STATUS "Build only extra unit tests: ON")
-endif()
 
 option(ZLIB "ZLIB" ON)
 message(STATUS "ZLIB: ${ZLIB}")

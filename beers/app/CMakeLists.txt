@@ -46,7 +46,6 @@ if (BUILD_CXX_EXE)
     endif()
 
     install(TARGETS beers
-      EXPORT beers-target
       RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
       COMPONENT cli)
   endif()

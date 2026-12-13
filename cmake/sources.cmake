@@ -6,7 +6,6 @@ set(include_dirs
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/beers/forked>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/io>
-  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/highs/io/filereader>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/ipm>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/ipm/ipx>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/highs/ipm/basiclu>
