@@ -8240,15 +8240,19 @@ HPresolve::Result HPresolve::strengthenInequalities(
     // Each pass lowers maxviolation by step * coverrhs > 0 and removes at
     // least one cover member, or brings maxviolation to zero, but it can add
     // a slack term, so the number of passes has no bound in terms of the row
-    // alone; it is capped.
-    const size_t maxPasses = 10 * indices.size() + 10;
+    // alone. A slack term's range is at most 1000 plus the members' ranges,
+    // and a chain of slack terms that each take the step of a member with a
+    // small reduced cost runs about one pass per unit of that range; the
+    // passes are capped at 1000 per eligible entry, and the time limit is
+    // checked every 1000 passes.
+    const size_t maxPasses = 1000 * (indices.size() + 1);
     size_t numPasses = 0;
     while (true) {
       if (maxviolation - continuouscontribution - smallcontribution <=
               smallVal ||
           indices.empty() || numPasses == maxPasses)
         break;
-      ++numPasses;
+      if (++numPasses % 1000 == 0) HPRESOLVE_CHECKED_CALL(checkTimeLimit());
 
       pdqsort(indices.begin(), indices.end(), [&](HighsInt i1, HighsInt i2) {
         return std::make_pair(reducedcost[i1], i1) >

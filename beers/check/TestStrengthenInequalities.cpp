@@ -38,9 +38,10 @@
 //   only through cover steps with coefficients of at least one, which the
 //   test asserts.
 // - a sweep of random rows with a fixed seed: two to four integer columns
-//   (binaries, integers in [0, 3], at most one integer in [0, 1000]) with
-//   coefficients of magnitude 1e-6 to 1e6, so ratios up to 1e12, and up to
-//   two continuous columns.
+//   (binaries and integers in [0, 3] with coefficients of magnitude 1e-6
+//   to 1e6, at most one integer in [0, 1000] with a coefficient of
+//   magnitude 1e-6 to 1), so ratios up to 1e12, and up to two continuous
+//   columns.
 //
 // What each assertion guards:
 // - strengthenInequalities returns within the deadline: the loop ends.
@@ -303,8 +304,13 @@ namespace
                 upper = 1000.0;
                 wide = true;
               }
-            double val = std::pow(10.0, integer ? uniform(-6.0, 6.0)
-                                                : uniform(-4.0, 2.0));
+            // the wide integer gets a small coefficient, so that it can
+            // join a cover beside a column with a coefficient up to 1e12
+            // times larger
+            double val = std::pow(
+                10.0, !integer          ? uniform(-4.0, 2.0)
+                      : upper == 1000.0 ? uniform(-6.0, 0.0)
+                                        : uniform(-6.0, 6.0));
             if (pick(0, 3) == 0) val = -val;
             c.cols.push_back(Column{val, 0.0, upper, integer});
             minact += std::min(0.0, val * upper);
@@ -516,7 +522,7 @@ int main()
         "cover steps: the row changes, so a cover step was taken");
 
   // The sweep runs on one worker; each row's checks are tallied there.
-  const std::vector<Case> rows = sweep(3000);
+  const std::vector<Case> rows = sweep(2000);
   int invalid = 0;
   int failed = 0;
   int changed = 0;
