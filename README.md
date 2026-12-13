@@ -167,8 +167,7 @@ branches, commits and pull requests.
 
 MIT, as upstream HiGHS — see [`LICENSE.txt`](LICENSE.txt). Beers is by Thomas Kleinert,
 Henri Lefebvre and Martin Schmidt ([`AUTHORS`](AUTHORS)). HiGHS is by Julian Hall,
-Ivet Galabova, Qi Huangfu, Leona Gottwald, Michael Feldmeier and contributors, its IPX
-interior point solver by Lukas Schork — see
+Ivet Galabova, Qi Huangfu, Leona Gottwald, Michael Feldmeier and contributors — see
 [`third_party/highs/AUTHORS`](third_party/highs/AUTHORS) and
 [`third_party/highs/README.md`](third_party/highs/README.md). Parts of the bilevel solver, notably the PADM heuristic
 and several instance and container types, carry Martin Schmidt as co-author in their file
