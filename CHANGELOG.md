@@ -41,6 +41,38 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The public headers include what their declarations need: `beers/core/solver.h`
+  forward-declares `KktReformulation` and `BilevelHeuristic` and no longer pulls
+  in `kkt_reformulation.h`, `bilevel_heuristic.h`, `env_flag.hpp`, `pbc.hpp`,
+  `mip_solver_exit_codes.hpp` or `<unistd.h>` (a translation unit that includes
+  only `solver.h` reads 3 project headers instead of 100, 1.3 MB preprocessed
+  instead of 4.3 MB); code that constructs a `KktReformulation` or derives a
+  heuristic includes `kkt_reformulation.h` or `bilevel_heuristic.h` itself, as
+  the example does. `kkt_reformulation.h`, `instance_data.h` and `options.hpp`
+  drop the headers and standard headers their declarations do not use. The
+  install step installs the HiGHS-side headers as before and only a named list
+  of Beers headers (`beers_public_headers`, `beers_support_headers` in
+  `cmake/sources.cmake`): 55 instead of 114; these internal headers are no
+  longer installed: core/bilevel_rounding.h, core/dual_vertex_search.h,
+  core/heuristic_budget.h, core/heuristic_engine_state.h,
+  core/heuristic_latches.h, core/heuristic_manager.h, core/heuristic_options.h,
+  core/heuristic_results.h, core/kkt_heuristics.h, core/solver_heuristics.h,
+  core/strategy_cuts.h, data/aux_file_parser.h, data/aux_lp.h,
+  data/instance_loader.h, lp/BasisFactor.h, lp/BasisFactorImpl.h, lp/Bits.h,
+  lp/Config.h, lp/Decline.h, lp/DualSimplex.h, lp/DualState.h, lp/Engine.h,
+  lp/Env.h, lp/EtaFile.h, lp/ExactSign.h, lp/IndexedVector.h, lp/LpData.h,
+  lp/MinorFactor.h, lp/MinorUpdate.h, lp/RatioTest.h, lp/SolvePathModel.h,
+  lp/Timers.h, lp/Tolerances.h, lp_iface/BeersLpCleanupLane.h,
+  lp_iface/BeersLpEditLog.h, lp_iface/BeersLpNodeState.h,
+  lp_iface/BeersLpRoute.h, lp_iface/BeersLpRoutes.h,
+  lp_iface/BeersLpStartStore.h, lp_iface/BeersSimplex.h,
+  lp_iface/LpEnginePresets.h, lp_iface/LpRequestDump.h,
+  mip/ComplProbeSettings.h, mip/ComplementarityCuts.h, mip/LambdaCleanupTrace.h,
+  mip/MipHeuristicHook.h, mip/ProbePass.h, mip/SdRootAggregate.h,
+  mip/TreeSearchDriver.h, mip/root_primal.hpp, node/cut_handover.h,
+  padm/default_terminator.hpp, padm/options.hpp, padm/padm_heuristic.h,
+  padm/status_codes.hpp, padm/time_traits.hpp, util/CondVarWait.h,
+  util/MemoryProbe.h, util/det_effort.hpp (#490).
 - The complementarity probe pass is the class `beers::mip::ProbePass`
   (`beers/mip/ProbePass.{h,cpp}`): the state its lambdas shared is data
   members, the lambdas are member functions, and `run()` is the sequence of
