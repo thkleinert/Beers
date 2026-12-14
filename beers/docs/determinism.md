@@ -888,3 +888,20 @@ factor work and the full work stops the root 1st block) and `beers_padm_work_wal
 without an incumbent: no clamp, same measure, no block solve stops on its
 time limit before that limit elapsed in its own wall time);
 `beers_node_padm_work_budget` checks the same measure in its two clamped runs.
+
+# MIP-block PADM: repeated solves and paced root runs (issue #448, 2026-12-14)
+
+Two rules of PR #450 change what PADM's MIP blocks charge, both from deterministic
+quantities only ([heuristics](heuristics.md), "Repeated block solves" and "Paced root runs").
+
+- A MIP block solve whose model is unchanged since the block's last optimal solve returns that
+  solution and charges no work: nothing was solved. The run's alternations are the same as
+  before, so every budget it reads (the no-point allowance, the pool, the clamp per block
+  solve, the node pool) is reached later or not at all.
+- In deterministic mode the root PADM runs on a MIP 1st block may together have spent at most
+  the solve's own work so far (`heur_clock`, synthetic ticks at the calibrated rate). The
+  pause test reads PADM's work and that mark, both counted, between two alternations; a paused
+  run is continued at the next callback whose `heur_clock` is past what root PADM has spent.
+  Where a run pauses and where it continues are so functions of counted work, and a seed's
+  tree is the same on every rerun. Wall-clock mode keeps the unpaced run: its mark would be
+  the wall clock.

@@ -41,6 +41,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- PADM with MIP blocks costs less under `-r mip-lp`: a MIP block solve whose model is
+  unchanged since its last optimal solve returns that solution instead of solving again, and
+  in deterministic mode root PADM runs on a MIP 1st block may spend at most the work the solve
+  has done so far, pausing between alternations and continuing at later callbacks (89-instance
+  panel: same 59 solved, wall time 0.86 on the 59, bmilplib 0.45, xuLarge 0.85; #448, #450).
 - Website: the home page and How it's brewed say that Beers is a hard fork of
   HiGHS 1.15.1, what it keeps of HiGHS and what Beers added, with the request
   to cite HiGHS; `AUTHORS` and `beers/README.md` point to HiGHS as well.

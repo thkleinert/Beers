@@ -546,6 +546,84 @@ separator's GF(k) solve, which counts no ticks). Candidates that also cut the or
 budgets were measured and not shipped ([measured_negatives.md](measured_negatives.md),
 "PADM budgets for MIP blocks").
 
+### Repeated block solves (issue #448)
+
+Between two solves of a PADM block only its costs change (and, in an improvement round, the
+objective cut's right-hand side). The 1st block's costs are the leader's objective minus the
+penalty times the 2nd block's duals, so at one penalty they change only when the duals do: a
+1st-block solution that leaves the 2nd block's duals where they were makes the next 1st-block
+solve the same MIP as the last one. The penalty update needs exactly that: an iterate counts as
+a partial minimum (and the penalty doubles) only when two alternations at one penalty end at the
+same point, so every penalty level whose first alternation lands on a stable point repeats one
+MIP block solve. On a census of 14 instances (`-r mip-lp`, seed 0) 4 to 14 of the 11 to 30 MIP
+block solves of a root run were such repeats.
+
+A MIP block now remembers that its model has not changed since a solve that ended optimal
+(`PadmBlock::mip_unchanged_`): an edit that changes nothing (the same costs, bound or
+right-hand side) is not passed to the solver object, which so keeps that solve's solution, and
+the next solve returns it without solving (`[padm-subsolve] block=1st mip repeat` under
+`BEERS_PADM_SUBSOLVE_TRACE`). An edit that changes the model, a direct access to the solver
+object and a basis install end the memory. The returned solution is the one the repeated solve
+returns as well, except where the MIP has several optima and the repeated solve, seeded with a
+different MIP start, would pick another; the run's alternations, penalties and points are
+otherwise the same, and a returned solve charges no work. LP blocks are untouched.
+
+### Paced root runs (issue #448)
+
+What a MIP block solve costs does not depend on the tree after it: the run needs 9 to 11
+alternations for its first point (the penalty opens at 1 and doubles every two alternations
+until the strong-duality term binds, at 16 or 32), and each alternation is a MIP solve whose
+time goes to presolve (23-58 % of a block solve, repeated at each of its 2 to 15 root
+restarts), separation (23-44 %) and the root LP. bmilplib_310_10 spent 18.9 s in root PADM
+before a tree of 2 s. In deterministic mode the root PADM runs on a MIP 1st block (the run
+from the root point, and with it the lifted and alternate-seed runs) are now paced by the
+solve around them: together they may have spent at most the work the solve has done so far
+(`heur_clock`, the presolve, the root LP and everything after; at the first root LP that is
+presolve plus root LP). A run that reaches that mark pauses between two alternations
+(`Options::pause_tick_limit`, `StopLimit::PAUSE`, never inside a block solve, so a part of a
+run ends at most one alternation past the mark) and waits in the heuristic manager
+(`HeuristicManager::paced_padm_`). Every later callback (root separation rounds, the end of
+the root, dives) continues it up to the new mark (`KktHeuristics::continue_paced_padm`,
+`PadmHeuristic::continue_run`: the ADM loop goes on from its last iterate and penalty, its
+budgets less what it has spent) and offers its newest point when the callback's single
+injection is still free; otherwise the point waits for the next callback. A cheap tree so
+ends before PADM costs much, and a hard one gives PADM its budget a little later. The run
+keeps its budgets (the no-point allowance, the pool, the clamp per block solve); only when it
+spends them moves. While a run waits, the lifted and alternate-seed runs are not made (they
+are second attempts at its job) and node PADM, which works on the same instance, waits too.
+`-V` with `BEERS_PADM_DEBUG` logs each continuation (`[padm-root-dbg] continued at work ...`).
+Wall-clock mode is unchanged.
+
+**Measured** (`-r mip-lp -t 300 -j 1`, seed 0, the 89-instance panel of #428 and #447; base
+fd1a5f1736, then the repeat removal, then pacing on top). Deterministic runs on one machine;
+wall times from paired runs (both arms of an instance at the same time, one core each) on an
+otherwise idle machine, on the 59 instances solved in all arms:
+
+| arm | solved | trees as before | wall, shift 10 | bmilplib | xuLarge | root PADM charged | node PADM charged |
+|---|---|---|---|---|---|---|---|
+| base | 59 of 89 | | 1.000 | 1.000 | 1.000 | 1126 | 718 |
+| repeat removal | 59 | 57 of 59 | 0.941 | 0.770 | 0.954 | 965 | 677 |
+| + pacing (shipped) | 59 | 37 of 59 | 0.918 of the line above | 0.581 | 0.895 | 939 | 610 |
+
+The repeat removal changes two trees: bmilplib_460_1's root run, which ran into its tick
+budget before, now reaches a point inside it, and general30-20-20-20-20-3's node PADM runs
+fall differently (388 715 -> 292 769 nodes). bmilplib over its nine instances goes from 170 s
+to 136 s and 86 s, xuLarge500-4 from 74 s to 35 s, xuLarge500-6 from 100 s to 44 s,
+comp21-2idx_0_100 from 12.7 s to 1.4 s. The root PADM charge falls less than its wall time,
+because on hard trees a paced run spends its budget later rather than not at all. The ten
+instances #420 newly solves stay solved; under pacing eight keep their trees, and
+general20-30-20-20-20-8 (99.7 -> 106.4 s) and general30-30-30-20-20-4 (156.0 -> 176.3 s) get
+PADM's second point in the first root separation rounds instead of with the root heuristics,
+which moves their incumbent-triggered restarts. On seeds 1-4 the two take more nodes on 3 of 4
+seeds each (general30-30-30-20-20-4 fewer on the fourth) and stay solved. Of the 30 runs
+unsolved in all arms, four end at another primal bound under pacing: pg5_34_0_100 -11 527 ->
+-11 994 (the point #433 had lost), nw04-0.100000 17 352 -> 18 934, exp-1-500-5-5_0_100
+722 564 -> 759 126, OR5x500-0.25_2.dat-100 115 127 -> 115 227; on seeds 1-4 these move both
+ways (nw04 and OR5x500 better on 2 of 4 seeds, exp-1-500 better on 2, worse on 1).
+plusBCPIns_15_9_4 is a lottery under every change (seed 0 3.3 -> 17.3 s, seeds 1-4 fewer nodes
+on 3 of 4). Under `-r lp-lp` LP blocks are untouched; the exact-row networks (`rndgraph-*`,
+`tree-*`), whose 1st block is a MIP, are paced too (see the PR for that check).
+
 ## Zero registrations change nothing
 
 Every new path is guarded on a registration (or on the option being off). Checked when this
