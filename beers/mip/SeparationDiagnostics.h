@@ -6,11 +6,11 @@
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
 /**@file beers/mip/SeparationDiagnostics.h
- * @brief The env-gated statistics of the complementarity cut separator and
- * of the node separation rounds, held once per MIP solve.
+ * @brief The env-gated statistics of the complementarity cut separator,
+ * held once per MIP solve.
  *
- * The separator and the separation loop increment the members; the solve's
- * report (HighsMipSolver::reportSolveDiagnostics) prints them to stderr.  No
+ * The separator increments the members; the solve's report
+ * (HighsMipSolver::reportSolveDiagnostics) prints them to stderr.  No
  * decision reads them.  A solve's sub-MIPs count into the object of the
  * solve that started them (HighsMipSolver::separation_diagnostics_), so one
  * solve prints one block.
@@ -124,36 +124,14 @@ struct GlobalizeStats {
   void report() const;
 };
 
-// TEMPORARY INSTRUMENTATION (BEERS_DEPTHSTAT=1): where in the tree do node
-// separation rounds happen, and where do they actually lift the node LP
-// bound?  Bucketed by log2(depth).  Counts main-solve node rounds only.
-struct DepthStat {
-  const bool enabled = std::getenv("BEERS_DEPTHSTAT") != nullptr;
-  std::atomic<long> rounds[13];
-  std::atomic<long> improving[13];
-  std::atomic<long> maxdepth{0};
-  // Round-loop shape: how many separate() calls and how many of them ran
-  // more than one separationRound.
-  std::atomic<long> calls{0}, multi{0}, looprounds{0};
-  DepthStat() {
-    for (int i = 0; i < 13; ++i) {
-      rounds[i].store(0);
-      improving[i].store(0);
-    }
-  }
-  void report() const;
-};
-
 struct SeparationDiagnostics {
   CutDiag cut;              // ComplementarityCuts
   CandStat candidates;      // ComplementarityCuts
   CutDepthStat cut_depth;   // ComplementarityCuts
   FloorStat floor;          // ComplementarityCuts
   GlobalizeStats globalize; // ComplementarityCuts
-  DepthStat round_depth;    // HighsSeparation::separate / separationRound
-  // Prints every enabled member to stderr: the separation-round depth
-  // statistics first, then globalization, floor, cut depth, candidates and
-  // the cut diagnostics.
+  // Prints every enabled member to stderr: globalization, floor, cut depth,
+  // candidates and the cut diagnostics.
   void report() const;
 };
 

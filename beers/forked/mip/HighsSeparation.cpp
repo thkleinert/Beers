@@ -27,7 +27,6 @@
 #include "mip/HighsTransformedLp.h"
 #include "beers/mip/ComplementarityCuts.h"
 #include "beers/mip/SdCapBoundCuts.h"
-#include "beers/mip/SeparationDiagnostics.h"
 #include "beers/mip/SeparationHelpers.h"
 
 using namespace beers::mip;
@@ -87,7 +86,6 @@ HighsInt HighsSeparation::separationRound(HighsDomain& propdomain,
                                           HighsLpRelaxation::Status& status) {
 
   HighsMipSolverData& mipdata = *lp->getMipSolver().mipdata_;
-  DepthStat& dstat = lp->getMipSolver().separation_diagnostics_->round_depth;
 
   auto propagateAndResolve = [&]() {
     if (propdomain.infeasible() || mipworker_.getGlobalDomain().infeasible()) {
@@ -295,7 +293,6 @@ HighsInt HighsSeparation::separationRound(HighsDomain& propdomain,
 void HighsSeparation::separate(HighsDomain& propdomain) {
   HighsLpRelaxation::Status status = lp->getStatus();
   const HighsMipSolver& mipsolver = lp->getMipSolver();
-  DepthStat& dstat = mipsolver.separation_diagnostics_->round_depth;
 
   // Refresh the depth slot the separators read (HighsSeparator::nodeDepth).
   // getCurrentDepth() = nodestack.size() + depthoffset, i.e. the depth of

@@ -5,7 +5,7 @@
 /*    Available as open-source under the MIT License                     */
 /*                                                                       */
 /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-// The stderr report of the separation statistics (SeparationDiagnostics.h).
+// The stderr report of the separator statistics (SeparationDiagnostics.h).
 #include "beers/mip/SeparationDiagnostics.h"
 
 #include <algorithm>
@@ -16,7 +16,7 @@ namespace mip {
 
 namespace {
 // Names of the log2 depth buckets of depthBucket (SeparationHelpers.h).
-const char* const kDepthBucketName[13] = {
+const char* const kCutDepthName[13] = {
     "0",      "1",       "2-3",     "4-7",     "8-15",    "16-31", "32-63",
     "64-127", "128-255", "256-511", "512-1k",  "1k-2k",   "2k+"};
 }  // namespace
@@ -87,7 +87,7 @@ void CutDepthStat::report() const {
     std::fprintf(stderr,
                  "[depthstat-cut]   d=%-8s calls %8ld (%5.1f%%) cuts %8ld "
                  "(%5.1f%%, %.2f/call)\n",
-                 kDepthBucketName[i], c, 100.0 * c / std::max(1L, tc),
+                 kCutDepthName[i], c, 100.0 * c / std::max(1L, tc),
                  cuts[i].load(), 100.0 * cuts[i].load() / std::max(1L, tk),
                  (double)cuts[i].load() / c);
   }
@@ -120,36 +120,7 @@ void GlobalizeStats::report() const {
                  bpc_dynamism.load(), bpc_unpayable.load(), bpc.load());
 }
 
-void DepthStat::report() const {
-  if (!enabled) return;
-  long tr = 0, ti = 0;
-  for (int i = 0; i < 13; ++i) {
-    tr += rounds[i].load();
-    ti += improving[i].load();
-  }
-  std::fprintf(stderr,
-               "[depthstat-round] node sepa rounds %ld, bound-improving %ld "
-               "(%.1f%%), maxdepth %ld\n",
-               tr, ti, tr ? 100.0 * ti / tr : 0.0, maxdepth.load());
-  const long c = calls.load();
-  std::fprintf(stderr,
-               "[depthstat-loop] separate() calls %ld, loop rounds %ld "
-               "(%.3f/call), multi-round calls %ld (%.1f%%)\n",
-               c, looprounds.load(), c ? double(looprounds.load()) / c : 0.0,
-               multi.load(), c ? 100.0 * multi.load() / c : 0.0);
-  for (int i = 0; i < 13; ++i) {
-    const long r = rounds[i].load();
-    if (!r) continue;
-    std::fprintf(stderr,
-                 "[depthstat-round]   d=%-8s rounds %8ld (%5.1f%%) improving "
-                 "%8ld (%5.1f%%)\n",
-                 kDepthBucketName[i], r, 100.0 * r / std::max(1L, tr),
-                 improving[i].load(), 100.0 * improving[i].load() / r);
-  }
-}
-
 void SeparationDiagnostics::report() const {
-  round_depth.report();
   globalize.report();
   floor.report();
   cut_depth.report();

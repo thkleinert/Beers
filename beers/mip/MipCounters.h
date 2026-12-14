@@ -10,7 +10,7 @@
  * incremented and reported: separator cut totals, worker busy time, root
  * timing, repair-LP counters, the asynchronous tree's frontier report, the
  * BEERS_NODE_PROFILE node profile, the leaf and node-rule counters and the
- * separation statistics.
+ * complementarity separator statistics.
  */
 #ifndef BEERS_MIP_MIP_COUNTERS_H_
 #define BEERS_MIP_MIP_COUNTERS_H_
@@ -185,8 +185,8 @@ struct MipCounters {
   // separated a capacity cut with its own incumbent bound.
   std::atomic<int64_t> sdcap_cuts_parallel_{0};
   std::atomic<int64_t> sdcap_cuts_side_workers_{0};
-  // The env-gated separator and separation-round statistics of this solve
-  // and of its sub-MIPs (HighsMipSolver::separation_diagnostics_), printed
+  // The env-gated complementarity separator statistics of this solve and
+  // of its sub-MIPs (HighsMipSolver::separation_diagnostics_), printed
   // by HighsMipSolver::reportSolveDiagnostics.
   SeparationDiagnostics separation_diagnostics;
 };
