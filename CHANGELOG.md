@@ -44,8 +44,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - The heuristic driver `beers/core/kkt_heuristics.cpp` is split into one source
   file per concern (dispatch, bounds, root pass, DVS, node schedule, candidates,
   PADM, greedy, report, user heuristics) with unchanged function bodies; the
-  unused `HGSOptions`, `SolutionHandler`, `PadmNodeSolver` alias and the empty
-  `public:` block of `KktReformulation` are deleted; trees are unchanged (#466).
+  unused `HGSOptions`, `SolutionHandler` and the empty `public:` block of
+  `KktReformulation` are deleted; trees are unchanged (#466).
 - The members of `HighsMipSolverData` written for Beers are in files named
   after their concern: `MipSolverDataPairs.cpp`, `MipSolverDataRestart.cpp`,
   `MipSolverDataRoot.cpp`, `MipSolverDataMemory.cpp`, `MipSolverDataExternal.cpp`,
