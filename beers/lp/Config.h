@@ -19,10 +19,6 @@ namespace beers { namespace lp {
 
 // The engine's constants.
 
-// kExactIfSmall seeds exact DSE weights at every size (exact seeds paid at
-// every measured size).
-constexpr int kApproxWeightRows = 2000;
-
 // Config::exchangeRestore: the most exchanges an eta restore carries.
 constexpr int kExchangeMax = 16;
 
@@ -72,20 +68,10 @@ constexpr double kShiftMarginScale = 0.1;
 constexpr double kPerturbScale = 100.0;
 
 // Tie-ladder scale on the LPs the size gate leaves without entry
-// perturbation (m >= Config::perturbMaxRows; <= 0 = kPerturbScale).  There
+// perturbation (m >= Config::perturbMaxRows).  There
 // the ladder is the only perturbation and 100 tolD shifts reorder real
 // reduced costs.
 constexpr double kPerturbScaleLarge = 30;
-
-// kTieBreakLarge: ratio-test tie-break on LPs with at least
-// Config::tiePinnedMinRows rows (0 = every LP):
-// -1 as on smaller LPs (tieBreak), 0 the largest |ahat| (lowest index on
-// equal values), 1 the
-// seeded hash within 10% (the small-LP default), 2 the fewest
-// column entries within 10% of the largest |ahat|, hash on equal counts
-// (a column with few entries tends to give a sparse alpha column).
-// Default 2, with the pinned gate.
-constexpr int kTieBreakLarge = 2;
 
 // Shift removal updates d (nonbasic: own d_j; basic: BTRAN of dc_B +
 // PRICE) instead of recomputing the duals.
@@ -106,7 +92,7 @@ constexpr double kCleanupImpact = 1e-9;
 constexpr double kUnboxedCleanupTol = 0.01;
 
 // kUnboxedCleanupTolLarge: the same fraction on LPs with at least
-// Config::phase1LargeRows rows (0 = kUnboxedCleanupTol).  The phase-1 paths
+// Config::phase1LargeRows rows.  The phase-1 paths
 // there (auxiliary phase 1 with the free box) can reach a vertex whose only
 // defect is an unboxed row logical wrong-signed inside 0.01 tolD, yet
 // above the optimum; 0.001 sends it to the primal cleanup.
@@ -119,10 +105,6 @@ constexpr double kUnboxedCleanupTolLarge = 0.001;
 constexpr int kFarkasRefineSteps = 1;
 constexpr int kBoundRefineSteps = 1;  // same for y of the Lagrangian bound
 
-// Cutoff claims and limit bounds use L(y) of the LP with every bound
-// relaxed by tolP (see lagrangianBound); false = the exact-LP bound.
-constexpr bool kRelaxedBound = true;
-
 // Cutoff trigger: every full check is gated by cutoffScreen() >
 // cutoff + margin; the screen runs every iteration, failed full checks
 // back off geometrically up to kCutoffBackoffCap.
@@ -131,7 +113,7 @@ constexpr int kCutoffBackoffCap = 32;          // failed full checks
 
 // Install moves only the columns whose eligibility changed when
 // their entries times this cost stay below nnz(A) (else full partition
-// build); <= 0 always builds.
+// build).
 constexpr double kEligDiffCost = 3.0;
 
 // L(y) tries y from the original basic costs first, then the shifted-cost
@@ -143,7 +125,7 @@ constexpr double kFarkasDropRel = 1e-12;
 
 // Primal polish before Optimal: basics violating a bound by more
 // than kPolishFraction * tolP are pivoted out (at most 2 rounds per
-// solve); 1 disables it.
+// solve).
 constexpr double kPolishFraction = 0.01;
 
 // Fresh x_B and duals before Optimal: when the last
@@ -156,7 +138,7 @@ constexpr double kFreshPrimalDrift = 1e-5;
 
 // Verification-measured objective error sum_i |y_i| |(A x)_i - s_i|
 // over rows at a bound, relative to max(1, |objective|), above which the
-// Optimal exit takes fresh values (<= 0 off).
+// Optimal exit takes fresh values.
 constexpr double kFreshObjError = 1e-8;
 
 // Full reduced-cost passes (d recompute, L(y), verification) run
@@ -193,8 +175,7 @@ struct Config {
   // Dual edge weights: exact DSE update (tau FTRAN per iteration) or the
   // Devex-style max rule w_i = max(w_i, (alpha_i / alpha_r)^2 w_r) without
   // the tau FTRAN (the chosen row's weight is recomputed exactly as
-  // ||rho||^2 either way).  0 auto: approximate when m > kApproxWeightRows
-  // (where weights are seeded as unit), 1 exact, 2 approximate.
+  // ||rho||^2 either way).  1 exact, 2 approximate.
   int weightUpdate = 1;
   // PRICE: at rho density >= 10% (the column-wise regime) take the
   // ascending row-wise pass when its work (eligible lengths of the rho rows
@@ -460,9 +441,9 @@ struct Config {
   // DSE weight update in primal iterations: exact (one tau FTRAN each, so
   // a following dual solve starts from exact weights) or the max rule (no
   // tau FTRAN, as weightUpdate = 2).  -1 (default) follows the dual
-  // loop's update (exact iff weightUpdate == 1, or 0 with m <=
-  // kApproxWeightRows): the lambda-cleanup lane runs approximate weights, so
-  // its primal iterations skip the tau FTRAN too; 1 exact, 0 approximate
+  // loop's update (exact iff weightUpdate == 1): the lambda-cleanup lane
+  // runs approximate weights, so its primal iterations skip the tau FTRAN
+  // too; 1 exact, 0 approximate
   // (forced: test setters, as primalPricing).
   int primalExactWeights = -1;
   // Lazy bound perturbation against primal degeneracy: after

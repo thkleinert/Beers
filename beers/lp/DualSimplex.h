@@ -1556,7 +1556,7 @@ class DualSimplex {
   bool basisRepaired_ = false;
   // Effective kUnboxedCleanupTol of the loaded LP.
   double unboxedTol() const {
-    return cfg_.phase1LargeRows > 0 && m_ >= cfg_.phase1LargeRows && kUnboxedCleanupTolLarge > 0
+    return cfg_.phase1LargeRows > 0 && m_ >= cfg_.phase1LargeRows
                ? kUnboxedCleanupTolLarge
                : kUnboxedCleanupTol;
   }

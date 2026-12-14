@@ -279,7 +279,7 @@ this section gives the choice behind each and the number that decided it.
   (`Config::tieBreak`).
 - On LPs with at least 20000 rows (`Config::tiePinnedMinRows`) the tie-break
   takes the fewest column entries within 10 % of the largest |alpha|
-  (`kTieBreakLarge` 2), and the tie ladder is skipped in an
+  (`DualSimplex::chooseColumn`), and the tie ladder is skipped in an
   iteration whose step is pinned at zero by at most 32 free columns
   (`tiePinnedGate`, `tiePinnedMaxFree`; 2026-10-21); smaller LPs whose warm
   solves need the ladder lose with the gate.

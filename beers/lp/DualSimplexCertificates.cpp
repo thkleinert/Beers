@@ -35,13 +35,11 @@ DualSimplex::Farkas DualSimplex::farkasTest(int r, double sign) {
   for (int i = 0; i < m_; ++i) yb[size_t(i)] = sign * y[i];
   rho_.clear();
 
-  if (kFarkasRefineSteps > 0) {
-    // Refinement towards ybar^T B = sign e_r^T reduces BTRAN noise on
-    // basic columns with an infinite side to rounding level.
-    double* const target = yScratch_.data();
-    for (int q = 0; q < m_; ++q) target[q] = q == r ? sign : 0.0;
-    refineRowSolution(yb.data(), target, kFarkasRefineSteps);
-  }
+  // Refinement towards ybar^T B = sign e_r^T reduces BTRAN noise on
+  // basic columns with an infinite side to rounding level.
+  double* const target = yScratch_.data();
+  for (int q = 0; q < m_; ++q) target[q] = q == r ? sign : 0.0;
+  refineRowSolution(yb.data(), target, kFarkasRefineSteps);
   // The standalone step keeps the fixed vector for the tolerance test
   // (toleranceCandidate), which checks it again after the exact rules.
   if (lastResort_ && cfg_.toleranceClaim) tolRayY_.assign(yb.begin(), yb.end());
@@ -797,7 +795,7 @@ int DualSimplex::noiseRay(int q, double dir) {
   if (!cfg_.rayExemptOn || rayCertificate(q, dir) != 2) return 0;
   const bool within = std::fabs(state_.d[size_t(q)]) <= tolD_[size_t(q)];
   if (noiseRefines_ >= kMaxNoiseRefines && within) return exemptRay(q, dir) ? 2 : 0;
-  if (noiseRefines_ >= 4 * std::max(1, kMaxNoiseRefines)) return 0;
+  if (noiseRefines_ >= 4 * kMaxNoiseRefines) return 0;
   refineDuals();
   return 1;
 }

@@ -3180,7 +3180,7 @@ void testTieLadderGate() {
 }
 
 // The pinned-step ladder gate (tiePinnedGate) with the sparse-column
-// tie-break (kTieBreakLarge 2 on every LP: tiePinnedMinRows 0).  Engine a
+// tie-break (the large-LP rule on every LP: tiePinnedMinRows 0).  Engine a
 // runs both, engine b neither; same LPs
 // (cost-free columns and free columns, so the ratio test meets zero-ratio
 // free candidates), same edits.  The gate must fire on a and never on b,

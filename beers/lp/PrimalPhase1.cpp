@@ -258,11 +258,9 @@ bool DualSimplex::phase1Certify() {
   const double* const y = rho_.values();
   for (int i = 0; i < m_; ++i) yb[size_t(i)] = y[i];
   rho_.clear();
-  if (kFarkasRefineSteps > 0) {
-    p1Target_.resize(size_t(m_));
-    for (int r = 0; r < m_; ++r) p1Target_[size_t(r)] = double(p1Sign_[size_t(r)]);
-    refineRowSolution(yb.data(), p1Target_.data(), kFarkasRefineSteps);
-  }
+  p1Target_.resize(size_t(m_));
+  for (int r = 0; r < m_; ++r) p1Target_[size_t(r)] = double(p1Sign_[size_t(r)]);
+  refineRowSolution(yb.data(), p1Target_.data(), kFarkasRefineSteps);
   if (farkasCheck(-1, 1.0, p1Sign_.data()) == Farkas::kProven) {
     ++counters_.primalPhase1Infeasible;
     return true;
@@ -329,7 +327,7 @@ int DualSimplex::primalPhase1(const Request& req) {
   const double* const colNorm2 = lp_.colNorm2();
   const bool exactWeights = cfg_.primalExactWeights > 0 ||
                             (cfg_.primalExactWeights < 0 &&
-                             (cfg_.weightUpdate == 1 || (cfg_.weightUpdate == 0 && m_ <= kApproxWeightRows)) &&
+                             cfg_.weightUpdate == 1 &&
                              !tauOff_);
   clearRejected();
   if (++pwRun_ == 0) {

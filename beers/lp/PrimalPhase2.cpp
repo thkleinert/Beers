@@ -1236,7 +1236,7 @@ int DualSimplex::primalPhase2(const Request& req) {
   L.colNorm2 = lp_.colNorm2();
   L.exactWeights = cfg_.primalExactWeights > 0 ||
                    (cfg_.primalExactWeights < 0 &&
-                    (cfg_.weightUpdate == 1 || (cfg_.weightUpdate == 0 && m_ <= kApproxWeightRows)) && !tauOff_);
+                    cfg_.weightUpdate == 1 && !tauOff_);
   if (!pCandComplete_) primalRebuild();
   pCandComplete_ = false;  // maintained only inside this run
   primalClearRejected();

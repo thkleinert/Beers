@@ -520,7 +520,7 @@ void DualSimplex::rebuildEligible() {
   std::vector<uint8_t>& flags = eligFlags_;  // no per-call allocation
   flags.resize(size_t(n_));
   for (int j = 0; j < n_; ++j) flags[size_t(j)] = varEligible(state_.status[size_t(j)]) ? 1 : 0;
-  if (kEligDiffCost > 0 && denseA_) {
+  if (denseA_) {
     // An install changes few columns' eligibility (a cold restore's
     // basis differs from the current one in a few positions), while the
     // full build rewrites the whole row-wise copy.  Move only the changed

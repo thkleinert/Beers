@@ -77,7 +77,7 @@ bool DualSimplex::lagrangianBoundFrom(bool baseCosts, double& bound) {
   // only tolerance is that an infinite-side d~_j indistinguishable from
   // zero, |d~_j| <= tau_j = 2 (nnz_j + 2) 2^-53 (|c_j| + sum |y_i a_ij|),
   // is ignored.  The rounding of the sum is subtracted from L.
-  // kRelaxedBound (default): L is the bound of the LP with every bound
+  // L is the bound of the LP with every bound
   // relaxed by tolP, L - tolP (sum |d~_j| + sum |y_i|): never above the
   // optimum of a tolerance-feasible LP (an LP infeasible only within tolP
   // would otherwise get an arbitrarily large L through huge y_i).
@@ -97,7 +97,7 @@ bool DualSimplex::lagrangianBoundFrom(bool baseCosts, double& bound) {
     for (int i = 0; i < m_; ++i) y[i] = yv[i];
   }
   rho_.clear();
-  if (kBoundRefineSteps > 0 && lagrangianTarget_ < kLpInf) {
+  if (lagrangianTarget_ < kLpInf) {
     // a cutoff check first takes L(y) of the unrefined y (any y is a
     // valid multiplier vector).  Refinement only decided the outcome where
     // that y has no finite bound (an infinite-side d~_j above its rounding
@@ -108,11 +108,9 @@ bool DualSimplex::lagrangianBoundFrom(bool baseCosts, double& bound) {
     ++counters_.cutoffRefines;
     std::copy(boundYRaw_.begin(), boundYRaw_.end(), y);
   }
-  if (kBoundRefineSteps > 0) {
-    double* const target = yScratch_.data();
-    for (int q = 0; q < m_; ++q) target[q] = yc[size_t(s.head[size_t(q)])];
-    refineRowSolution(y, target, kBoundRefineSteps);
-  }
+  double* const target = yScratch_.data();
+  for (int q = 0; q < m_; ++q) target[q] = yc[size_t(s.head[size_t(q)])];
+  refineRowSolution(y, target, kBoundRefineSteps);
   return lagrangianBoundOfY(yc, false, bound);
 }
 
@@ -180,7 +178,7 @@ bool DualSimplex::lagrangianBoundOfY(const double* yc, bool stopAtNoClaim, doubl
     }
     L.add(dj * b);
     err += (tau + 2 * kU * std::fabs(dj)) * std::fabs(b);
-    if (kRelaxedBound) err += std::fabs(dj) * tolP_[size_t(j)];
+    err += std::fabs(dj) * tolP_[size_t(j)];
   }
   for (int i = 0; i < m_ && claim; ++i) {
     const double yi = y[i];
@@ -192,7 +190,7 @@ bool DualSimplex::lagrangianBoundOfY(const double* yc, bool stopAtNoClaim, doubl
     }
     L.add(yi * b);
     err += 2 * kU * std::fabs(yi * b);
-    if (kRelaxedBound) err += std::fabs(yi) * tolP_[size_t(n_ + i)];
+    err += std::fabs(yi) * tolP_[size_t(n_ + i)];
   }
   // The rounding of the compensated sum's value itself
   // (at most u |L|) and of the subtraction below are charged too.

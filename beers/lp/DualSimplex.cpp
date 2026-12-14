@@ -859,7 +859,7 @@ DualSimplex::LoopStep DualSimplex::passChecks(IterLoop& L) {
   // here on (Request::exactWeightsAfter).
   if (!exactWeightsSolve_ && solveIterations_ >= req.exactWeightsAfter) {
     exactWeightsSolve_ = true;
-    if (!(cfg_.weightUpdate == 1 || (cfg_.weightUpdate == 0 && m_ <= kApproxWeightRows))) {
+    if (cfg_.weightUpdate != 1) {
       ++counters_.exactWeightSwitches;
       if (solveIterations_ > 0) computeExactWeights();
     }
@@ -1102,7 +1102,7 @@ DualSimplex::LoopStep DualSimplex::optimalityExit(IterLoop& L) {
   // cannot be pivoted (no ratio-test candidate, rejected pivot) ends
   // the polish; it never yields an infeasibility claim.
   bool polishCheckClean = false;
-  if (kPolishFraction < 1 && polishRounds_ < 2 && s.shifted.empty()) {
+  if (polishRounds_ < 2 && s.shifted.empty()) {
     bool any = false;
     // After a clean check and a successful verification, only
     // basics changed since (the verification's dirty variables) can be
@@ -1184,7 +1184,7 @@ DualSimplex::LoopStep DualSimplex::optimalityExit(IterLoop& L) {
   // the verification
   // (no extra pass): above kFreshObjError relative, the LP is marked as
   // primal-drifting and the Optimal exit takes fresh values (above).
-  if (verified && kFreshObjError > 0 && freshRounds_ < 2 && itersSinceFresh_ > 0 &&
+  if (verified && freshRounds_ < 2 && itersSinceFresh_ > 0 &&
       verifyObjErr_ > kFreshObjError * std::max(1.0, std::fabs(lp_.offset() + s.objective))) {
     primalDrifted_ = true;
     invalidateVerifyBase();
@@ -1338,7 +1338,7 @@ void DualSimplex::tieLadder(Pivot& P) {
     // candidate the ladder does not shift that pins the dual step at zero
     // (tieStepPinned); the shifts are applied only when nothing pins it.
     CycleScope ts_(counters_.extraCycles[kXTiePerturb]);
-    const double tieScale = kPerturbScaleLarge > 0 && cfg_.perturbMaxRows > 0 && m_ >= cfg_.perturbMaxRows
+    const double tieScale = cfg_.perturbMaxRows > 0 && m_ >= cfg_.perturbMaxRows
                                 ? kPerturbScaleLarge
                                 : kPerturbScale;
     const double* const av = alphaRow_.values();
@@ -1424,7 +1424,7 @@ void DualSimplex::tieLadder(Pivot& P) {
   }
   if (ties && !ladderDone) {
     CycleScope ts_(counters_.extraCycles[kXTiePerturb]);
-    const double tieScale = kPerturbScaleLarge > 0 && cfg_.perturbMaxRows > 0 && m_ >= cfg_.perturbMaxRows
+    const double tieScale = cfg_.perturbMaxRows > 0 && m_ >= cfg_.perturbMaxRows
                                 ? kPerturbScaleLarge
                                 : kPerturbScale;
     const double* const av = alphaRow_.values();
@@ -1475,10 +1475,13 @@ DualSimplex::LoopStep DualSimplex::chooseColumn(IterLoop& L, Pivot& P) {
   in.candidateTol = candTol;
   in.seed = (uint64_t(counters_.iterations) * 0x9e3779b97f4a7c15ull + uint64_t(r)) ^ seedSalt(cfg_.seed);
   in.passSmall = cfg_.standalone;
+  // On LPs with at least tiePinnedMinRows rows (0 = every LP) the fewest
+  // column entries within 10% of the largest |ahat|, hash on equal counts
+  // (a column with few entries tends to give a sparse alpha column);
+  // elsewhere the seeded hash, or the largest |ahat| without tieBreak.
   const bool largeLp = cfg_.tiePinnedMinRows <= 0 || m_ >= cfg_.tiePinnedMinRows;
-  const int tbMode = largeLp && kTieBreakLarge >= 0 ? kTieBreakLarge : !cfg_.tieBreak ? 0 : 1;
-  in.tieBreak = tbMode != 0;
-  if (tbMode == 2) {
+  in.tieBreak = largeLp || cfg_.tieBreak;
+  if (largeLp) {
     if (colNnz_.size() != size_t(nm) || colNnzEntries_ != lp_.numNz()) {
       colNnz_.assign(size_t(nm), 1);
       const int32_t* const cs = lp_.colStart();
@@ -1755,7 +1758,7 @@ void DualSimplex::prepareUpdate(Pivot& P) {
   // exact update only.
   const bool exactUpdate =
       exactWeightsSolve_ ||
-      ((cfg_.weightUpdate == 1 || (cfg_.weightUpdate == 0 && m_ <= kApproxWeightRows)) && !tauOff_);
+      (cfg_.weightUpdate == 1 && !tauOff_);
   if (exactUpdate) {
     CycleScope cs_(counters_.cycles[kCycTau]);
     factor_.solveColumn(rho_, tau_, SolveClass::kTau);
