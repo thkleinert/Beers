@@ -312,6 +312,9 @@ class ProbePass {
   double futilityElapsed();
   double gateElapsed();
   bool lpGenuineOptimal(HighsLpRelaxation::Status st);
+  double evalSide(const HighsDomainChange& force, bool lp_allowed = true);
+  void applyDecision(const HighsDomainChange& side);
+  void drainPeerDecisions();
 };
 
 }  // namespace mip
