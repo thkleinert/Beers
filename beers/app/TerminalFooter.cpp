@@ -120,12 +120,16 @@ namespace beers::app
 
       void stop(int& rows, int& cols) override
       {
+        // The thread object leaves m_ before the join: the loop holds m_
+        // between frames.
+        std::thread thread;
         {
           std::lock_guard<std::mutex> lk(m_);
           stop_ = true;
+          thread = std::move(thread_);
         }
         cv_.notify_all();
-        if (thread_.joinable()) thread_.join();
+        if (thread.joinable()) thread.join();
         std::lock_guard<std::mutex> lk(m_);
         restore_terminal();
         rows = rows_;
@@ -182,7 +186,7 @@ namespace beers::app
             for (const std::string& l : view.pinned)
               w += "\033[" + std::to_string(r++) + ";1H\033[2K" + l;
             std::string rule;
-            for (int c = 0; c < cols_ - 1; ++c) rule += "─";
+            for (int c = 0; c < cols_ - 1; ++c) rule += "\u2500";
             w += "\033[" + std::to_string(r++) + ";1H\033[2K" + lg::log_dim(rule);
             w += "\033[" + std::to_string(rows_) + ";1H\033[2K" + view.footer +
                  "\0338";

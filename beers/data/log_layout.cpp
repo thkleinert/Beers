@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <condition_variable>
 #include <mutex>
 #include <vector>
 
@@ -152,7 +153,12 @@ namespace beers::util
     struct Footer
     {
       std::mutex m;
-      bool running = false;             // the host's display is live
+      // The display protocol (log_footer_stage, log_footer_stop): `starting`
+      // while a display's start() runs, which a stop waits for (`cv`);
+      // `started` is the display that is live, the one a stop stops.
+      std::condition_variable cv;
+      bool starting = false;
+      LiveDisplay* started = nullptr;
       bool stop = false;
       std::string stage;
       double stage_t0 = 0.0;
@@ -161,7 +167,6 @@ namespace beers::util
       std::string live_label;           // LiveRow: its row label ...
       std::function<std::string()> live_status;  // ... and status
       double live_t0 = 0.0;             // ... and when it started
-      int reserved = 0;                 // pinned rows: footer (+ chart)
       // The BEERS_BNB_PLOT chart: pinned above the footer once the tree
       // starts, fed by log_plot_point().
       bool plot = false;                // the tree view's table is on
@@ -653,18 +658,20 @@ namespace beers::util
       f.stage = stage;
       f.stage_t0 = log_now();
       f.detail.clear();
-      if (f.running) return;
+      if (f.started || f.starting) return;
       display = live_display().load();
       if (!display) return;
-      f.running = true;
+      f.starting = true;
     }
     // Outside the lock: the display reads the state (live_reserved_rows).
-    // Titles print on one thread, so no other start can begin meanwhile.
-    if (!display->start())
-      {
-        std::lock_guard<std::mutex> lk(f.m);
-        f.running = false;
-      }
+    // A stop meanwhile waits for `starting` to clear.
+    const bool ok = display->start();
+    {
+      std::lock_guard<std::mutex> lk(f.m);
+      f.starting = false;
+      if (ok) f.started = display;
+    }
+    f.cv.notify_all();
   }
 
   // The tree view replaces the tree table everywhere but under -V (which
@@ -675,9 +682,11 @@ namespace beers::util
     return !beers_verbose();
   }
 
+  // The chart only with a display installed: without one there is no
+  // terminal size to fit it to, and the solve logs what a piped log gets.
   bool log_tree_chart()
   {
-    if (!live_rows_enabled()) return false;
+    if (!live_rows_enabled() || !live_display().load()) return false;
     static const bool plot = beers_env_on("BEERS_BNB_PLOT", false);
     return plot;
   }
@@ -753,18 +762,18 @@ namespace beers::util
   std::string log_footer_stop()
   {
     Footer& f = footer();
-    bool running = false;
+    LiveDisplay* display = nullptr;
     {
-      std::lock_guard<std::mutex> lk(f.m);
+      std::unique_lock<std::mutex> lk(f.m);
       if (f.stop) return std::string();
-      f.stop = true;
-      running = f.running;
+      f.stop = true;   // no start begins from here on
+      f.cv.wait(lk, [&f] { return !f.starting; });
+      display = f.started;
     }
     // The display's last frame is drawn and the terminal given back before
     // the table is composed; `rows` x `cols` is the size it drew for.
     int rows = 0, cols = 0;
-    LiveDisplay* display = live_display().load();
-    if (running && display) display->stop(rows, cols);
+    if (display) display->stop(rows, cols);
     std::lock_guard<std::mutex> lk(f.m);
     // The final table (and chart), for the caller to log: it stays in the
     // scrollback -- or, piped, is the tree's whole record in the log.  No
@@ -779,7 +788,7 @@ namespace beers::util
     // Back to the state before the first title, so a later solve in the
     // same process (a test binary, another library caller) gets its own footer
     // and tree view.
-    f.running = false;
+    f.started = nullptr;
     f.stop = false;
     f.plot = f.chart = false;
     f.points.clear();

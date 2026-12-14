@@ -289,9 +289,14 @@ namespace beers { namespace util {
   void log_footer_stage(const std::string& stage);
 
   /// A host program's live display.  The library calls start() at a block
-  /// title while live_rows_enabled() and no display is live, and stop() from
-  /// log_footer_stop(); both on the thread that calls those functions, never
-  /// with the progress state locked, so the display may read it meanwhile.
+  /// title while live_rows_enabled() and no display is live or starting, and
+  /// stop() from log_footer_stop() on the display that started; each on the
+  /// thread that calls those functions, never with the progress state
+  /// locked, so the display may read it meanwhile (live_frame,
+  /// live_reserved_rows).  The two never overlap: a stop marks the state
+  /// stopping (no start begins), waits for a start() in progress to return,
+  /// and then stops the display that start() reported live; a start that
+  /// returned false leaves none live.
   class LiveDisplay
   {
   public:
@@ -324,26 +329,30 @@ namespace beers { namespace util {
   /// Runs the live row's status(), so the caller's thread is the one that
   /// status() runs on.
   LiveFrame live_frame(int rows, int cols, int frame);
-  /// LiveFrame::reserved_rows alone, without composing the frame.
+  /// LiveFrame::reserved_rows alone, without composing the frame (and
+  /// without running status()); callable from any thread, also from
+  /// LiveDisplay::start().
   int live_reserved_rows(int rows);
 
   /// What the stage is doing, when no LiveRow says it (the tree's snapshot).
   void log_footer_detail(const std::string& text);
   void log_footer_time_limit(double secs);
-  /// Gives the terminal back and returns the tree view's final table (and
-  /// chart), for the caller to log through its own channel; empty when
-  /// nothing was recorded.  Resets the footer for a later solve.
+  /// Stops the live display, if one started (LiveDisplay::stop gives the
+  /// terminal back), and returns the tree view's final table (and chart),
+  /// for the caller to log through its own channel; empty when nothing was
+  /// recorded.  Resets the progress state for a later solve.
   std::string log_footer_stop();
   /// Whether the tree view is recording (log_plot_begin ran): only then
   /// does it replace the tree table.
   bool log_tree_recording();
   /// The tree view replaces HiGHS's tree table in every log but -V's (which
   /// keeps it as the diagnostic view): a table with a row for the root, one
-  /// per strict improvement and one for the final state.  On a terminal it
-  /// is pinned above the footer and live while the tree runs; piped, it is
-  /// printed once, final, at the end of the Branch-and-bound block (the
-  /// dashboard's log_stats.py reads it there).  BEERS_BNB_PLOT=1 adds a chart
-  /// under it on a terminal: incumbent and bound against time.
+  /// per strict improvement and one for the final state.  With a live
+  /// display it is pinned above the footer and live while the tree runs; it
+  /// is printed once, final, at the end of the Branch-and-bound block (the
+  /// dashboard's log_stats.py reads it there in a piped log).
+  /// BEERS_BNB_PLOT=1 adds a chart under it on a terminal with a display
+  /// installed (log_tree_chart): incumbent and bound against time.
   /// log_plot_begin() when the tree starts (or the root ends the solve);
   /// log_plot_point() with the current bounds (original sense) as often as
   /// they are read.
