@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include "Highs.h"
 #include "beers/core/kkt_reformulation.h"
@@ -160,4 +161,63 @@ TEST_CASE("node-query-frequency-reset", "[heuristic_hook]") {
   REQUIRE(rerunNodeCalls(problem, 0) == 0);
   REQUIRE(rerunNodeCalls(problem, 1) > 0);
   REQUIRE(rerunNodeCalls(problem, 0) == 0);
+}
+
+namespace {
+// Counts the solve starts and root runs it sees; offers nothing.
+class CountingHeuristic final : public beers::BilevelHeuristic {
+ public:
+  explicit CountingHeuristic(std::string name) : name_(std::move(name)) {}
+  std::string name() const override { return name_; }
+  void on_solve_start(const beers::BilevelHeuristicContext&) override {
+    ++starts;
+  }
+  void run(const beers::BilevelHeuristicContext&,
+           beers::BilevelCandidateSink&) override {
+    ++runs;
+  }
+  int starts = 0;
+  int runs = 0;
+
+ private:
+  std::string name_;
+};
+}  // namespace
+
+// The heuristic state belongs to the heuristics object of one solve, not to
+// the reformulation: a second one on the same reformulation starts without
+// the first one's registrations and latches.
+TEST_CASE("heuristic-state-per-solver", "[heuristic_hook]") {
+  const std::string instance =
+      std::string(BEERS_INSTANCE_ROOT) +
+      "/benchmark-interdiction/general20-20-10-20-20-4";
+  beers::core::KktReformulation problem(
+      beers::util::FileHandling::get_mps_filename(instance),
+      beers::util::FileHandling::get_aux_filename(instance),
+      beers::core::RelaxationMode::LP_LP);
+  auto first = std::make_shared<CountingHeuristic>("first");
+  {
+    beers::core::Solver solver(problem);
+    solver.add_heuristic(first);
+    solver.solve(cadenceOptions(0));
+    REQUIRE(solver.status() == beers::core::StatusCode::OPTIMAL);
+  }
+  REQUIRE(first->starts == 1);
+  REQUIRE(first->runs > 0);
+  const int first_runs = first->runs;
+
+  auto second = std::make_shared<CountingHeuristic>("second");
+  beers::core::SolverHeuristics heuristics(problem);
+  REQUIRE(heuristics.num_user_heuristics() == 0);
+  heuristics.add_user_heuristic(second);
+  beers::core::SolverHeuristics::PadmRootOptions opts;
+  opts.root = false;
+  opts.node_freq = 0;
+  heuristics.setup_root_heuristics(opts);
+  problem.run_mip(60.0);
+  // the second registration starts and runs; the first one is not called
+  REQUIRE(second->starts == 1);
+  REQUIRE(second->runs > 0);
+  REQUIRE(first->starts == 1);
+  REQUIRE(first->runs == first_runs);
 }
