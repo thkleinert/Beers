@@ -271,6 +271,8 @@ void HighsMipSolver::run() {
         fopen(options_mip_->mip_improving_solution_file.c_str(), "w");
 
   mipdata_ = decltype(mipdata_)(new HighsMipSolverData(*this));
+  if (!submip || separation_diagnostics_ == nullptr)
+    separation_diagnostics_ = &mipdata_->counters_.separation_diagnostics;
   for (HighsInt iLp = 0; iLp < static_cast<HighsInt>(mipdata_->lps.size());
        iLp++)
     mipdata_->lps[iLp].setProfiling(this->profiling_);

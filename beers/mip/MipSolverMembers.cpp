@@ -102,8 +102,8 @@ void HighsMipSolver::reportRunBanner() {
 
 // Diagnostic and instrumentation reporting at the end of a solve: the
 // per-worker busy/idle profile, the final
-// per-separator cut totals flush, the BEERS_NODE_PROFILE breakdown and the
-// BEERS_LAMBDA_CLEANUP_STATS line.  Everything here is either env-gated or
+// per-separator cut totals flush, the BEERS_NODE_PROFILE breakdown, the
+// BEERS_LAMBDA_CLEANUP_STATS line and the separation statistics.  Everything here is either env-gated or
 // output_flag-gated; none of it affects the solution or the model status.
 void HighsMipSolver::reportSolveDiagnostics() {
 // Per-worker busy time / idleness (only meaningful when >1 worker ran).
@@ -337,6 +337,13 @@ if (!submip && options_mip_->output_flag &&
               << " time=" << lc.repair_time_ << "s"
               << " max-residual=" << lc.repair_max_residual_ << ")\n";
 }
+// The separator and separation-round statistics of this solve and its
+// sub-MIPs (BEERS_CUT_DIAG, BEERS_CANDSTAT, BEERS_DEPTHSTAT,
+// BEERS_FLOORSTAT, BEERS_COMPL_GLOBAL_STATS), to stderr whatever
+// output_flag says, by every top-level solve of a model with pairs.
+if (!submip && (!orig_model_->bilevel_.pairs.empty() ||
+                !orig_model_->bilevel_.row_pairs.empty()))
+  mipdata_->counters_.separation_diagnostics.report();
 }
 
 // Verify the reported original-space solution against the ORIGINAL model's
