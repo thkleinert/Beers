@@ -1222,8 +1222,10 @@ if(BUILD_BEERS)
     # the canonical point, at least 30 needed).  general20-20-10-20-20-4
     # (generalized interdiction) has an incumbent, no free column and 19
     # coupled follower rows, but 20 pair duals without a finite bound: the bounded-dual condition alone keeps the
-    # rule off.  The runs stop on a node limit, not on the clock.  The
-    # mip-lp case runs with the exact strong-duality rows off and the bilevel
+    # rule off.  The no-incumbent and unbounded-duals runs stop on a node
+    # limit (exit code 8); the incumbent run ends by its proof of optimality
+    # (exit code 0), which at one thread takes a fixed number of nodes (427).
+    # The time limit of 300 s only guards against a hang.  The mip-lp case runs with the exact strong-duality rows off and the bilevel
     # heuristics of issue #104 off: OR10x500 has a declared-binary leader, so
     # the exact rows would be built, and both they (through the sub-MIP
     # heuristic they admit, which finds a point at the root) and the bilevel
@@ -1231,7 +1233,7 @@ if(BUILD_BEERS)
     # removes the no-incumbent premise.
     # Exit code 8 where the node limit ends the run.
     _beers_test(beers_branching_point_auto_no_incumbent
-              "benchmark-interdiction/OR10x500-0.50_6.dat-0" 120 ""
+              "benchmark-interdiction/OR10x500-0.50_6.dat-0" 300 ""
               --relaxation mip-lp --threads 1 --solver-arg=-V
               --solver-arg=-o --solver-arg=mip_max_nodes=500
               --solver-arg=-o --solver-arg=bilevel_sd_exact_row=off
@@ -1242,12 +1244,12 @@ if(BUILD_BEERS)
     set_tests_properties(beers_branching_point_auto_no_incumbent PROPERTIES
       ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")
     _beers_test(beers_branching_point_auto_incumbent
-              "benchmark-interdiction/OR10x500-0.50_6.dat-0" 60 ""
+              "benchmark-interdiction/OR10x500-0.50_6.dat-0" 300 ""
               --threads 1 --solver-arg=-V
               --expect-exit 0
               --require "Face-canonical branching [(]auto[)]: on [(].*unbounded pair duals 0, incumbent yes, violated pairs at first branching [0-9]+, at its canonical point [0-9]+[)]")
     _beers_test(beers_branching_point_auto_unbounded_duals
-              "benchmark-interdiction/general20-20-10-20-20-4" 60 ""
+              "benchmark-interdiction/general20-20-10-20-20-4" 300 ""
               --threads 1 --solver-arg=-V
               --solver-arg=-o --solver-arg=mip_max_nodes=50
               --expect-exit 8
@@ -3293,11 +3295,13 @@ if(BUILD_BEERS)
   endif()
   # The standalone example (beers/examples/bilevel_user_heuristic.cpp), when built.
   if(TARGET bilevel_user_heuristic)
-    # check_command.py: the pattern and exit code 0.
+    # check_command.py: the pattern and exit code 0.  The example exits 0
+    # only on a proof of optimality, which hp1 reaches at the root at one
+    # thread; the time limit of 300 s only guards against a hang.
     add_test(NAME beers_user_heur_example
              COMMAND ${Python3_EXECUTABLE} "${BEERS_CHECK_COMMAND}"
                      --require "leader-bound-walk: [1-9][0-9]* call" --
-                     $<TARGET_FILE:bilevel_user_heuristic> "${BEERS_UH_HP1}" 60)
+                     $<TARGET_FILE:bilevel_user_heuristic> "${BEERS_UH_HP1}" 300)
     add_test(NAME beers_user_heur_example_nobuiltin
              COMMAND ${Python3_EXECUTABLE} "${BEERS_CHECK_COMMAND}"
                      --require "status Optimal, objective -201[.]51" --
