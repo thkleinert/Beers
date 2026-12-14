@@ -324,6 +324,10 @@ class ProbePass {
   double gateElapsed();
   bool lpGenuineOptimal(HighsLpRelaxation::Status st);
   double evalSide(const HighsDomainChange& force, bool lp_allowed = true);
+  void resolveBaseIfDue(bool lp_allowed);
+  double solveForcedSide(const HighsDomainChange& force);
+  void updateCapoutPause(HighsLpRelaxation::Status st, double capout_e0);
+  void backtrackForce(bool lp_allowed);
   void applyDecision(const HighsDomainChange& side);
   void drainPeerDecisions();
   void updateSideStall(bool refuted, bool did_lp, size_t& miss, bool& aborted,
