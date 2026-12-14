@@ -203,10 +203,7 @@ void ProbePass::openCensus() {
   static std::atomic<int> census_pass_seq{0};
   census_pass = census ? ++census_pass_seq : 0;
   census_pass_t0 = census ? mipsolver.timer_.read() : 0.0;
-  // Position of the solve in the pass (eval count, scan phase, loop
-  // 0 column / 1 row, side 'A' / 'B') and the pass's LP effort so far.
   census_pass_e0 = (census && lp) ? lp->effort() : 0.0;
-  // Sides continued from the previous capped state (beersLpProbeRestore).
 }
 
 void ProbePass::warmBaseLp() {
@@ -236,155 +233,32 @@ void ProbePass::warmBaseLp() {
 }
 
 void ProbePass::initPassState() {
-  // Futility-gate effort meter (used by futileAbort below). Deterministic by
-  // default: elapsed effort is denominated in the probe LP's synthetic ticks
-  // converted at det_ticks_per_sec(), so the abort point is a fixed amount of
-  // WORK (BEERS_DETERMINISTIC=0 restores wall clock).  Default 30
-  // effort-seconds, set by calibration 2026-08-06.
-  // (calibration + neos futility analysis: docs/compl_probe.md)
   futility_det = ::beers::core::det_effort();
   futility_effort0 =
       !use_lp ? 0.0
       : futility_det ? lp->effort()
                      : mipsolver.timer_.read();
-  // Pass-level wall split (BEERS_PROBE_TRACE): where the probe time actually
-  // goes -- forced-domain propagation vs LP solves vs everything else.
   trace_time = probeEnv().trace;
-  // Decomposition of the non-LP pass wall (measured 53% on xu800/xu1000):
-  // force changeBound, backtrack+flushDomain, decision cascades.
   dbg_pass_t0 = trace_time ? mipsolver.timer_.read() : 0.0;
-  // Per-solve iteration counts, split by outcome, for the cap analysis; and
-  // the pass position (evals, LP wall) of the last decision for the
-  // dead-tail analysis.
-  // Totals: iterations on the first solve after a drain that applied a peer
-  // decision vs all others, and solves that hit the iteration cap.
-  // Yield curve: one point per own decision -- (evals so far, effort so far,
-  // LP wall so far).  Printed downsampled at pass end ([probe-yield]); the
-  // slope is fixings per effort-second, its flattening is where a pass
-  // stops paying for itself, and two orderings on the same instance compare
-  // as two curves over the same pairs.
-  // Base objective bookkeeping and the per-eval LP-result scratch.
   base_lb = (use_lp && lp->unscaledDualFeasible(warm_status))
-                       ? lp->getObjective()
-                       : -kHighsInf;
+                ? lp->getObjective()
+                : -kHighsInf;
   cur_base_obj = base_lb > -kHighsInf ? base_lb : mipdata.complrootlpobj;
-  // The probe's own reduced-cost fixing belongs to the root part (bit 1) of
-  // bilevel_reduced_cost_tightening: with 0 or 2 neither the root replay
-  // nor this fixing runs.
   redcost_on =
       use_lp && (mipsolver.options_mip_->bilevel_reduced_cost_tightening & 1);
   const bool warm_genuine = use_lp && lpGenuineOptimal(warm_status);
-  // --- Effort-aware dead-tail abort (kProbeTailMin / kProbeTailFrac, experiment
-  // 2026-09-11).  The yield-stall counts MISSES and is blind to what a miss
-  // costs: on nw04-0.100000 the 4 fixings land in the first ~20 evals and
-  // the 320-miss floor then burns 29 s of 90 ms solves.  This bounds the
-  // effort since the last decision (own or peer) by
-  // max(_MIN, _FRAC x effort spent up to that decision) in the same
-  // deterministic effort units as the futility gate.
   tail_on = tail_min > 0.0 && use_lp && config.effort_gates;
-  // Per-loop datum: the allowance is _FRAC x the effort THIS loop spent up
-  // to its last decision (the row loop starts a fresh window at its entry
-  // rather than inheriting the column loop's total, dead tail included).
-  // --- Cap-out fallback (kProbeCapout, experiment 2026-09-11).  On
-  // co-100_0_100 (26k rows, 3.0M nz) EVERY forced solve ground to the
-  // 1000-iteration cap: 51 solves, ~2 s each, 100 s of a 120 s run, z=-inf
-  // throughout, while all 50 decisions came from propagation.  A limited-out
-  // solve carries no information, so once k consecutive solves cap out the
-  // LP is switched off and the pass continues propagation-only.  (A first
-  // cut additionally required that no solve in the pass had returned a
-  // bound; co-100's no-op sides return the base objective in 0 iterations,
-  // which disarmed it.)  Sound: the LP is an information source
-  // only; dropping it forgoes bounds, never emits a wrong one.
-  // Permanent switch-off was measured too blunt: nw04-0.100000 caps out on
-  // its first (largest-value) pairs and then loses its 4 LP refutations, so
-  // the LP is PAUSED instead -- k consecutive cap-outs skip the LP for the
-  // next `capout_pause` evals, a capping retry doubles the pause, a
-  // converging solve resets it.  co-100 keeps ~all of the gain (retries are
-  // exponentially sparse).  nw04 still loses its 4 fixings under every
-  // variant tried (its refuting pairs sit right behind the capping ones and
-  // every retry lands on another capping pair); see the doc.
-  // The LP holds un-flushed state (the last eval's force, or a decision's
-  // bound change) that must reach it before its next solve; only while this
-  // is false may a paused eval drop its change lists instead of flushing.
-  // Rebase (the route's restore policy): decided sides since
-  // the engine checkpoint of the pass base; the next LP-backed eval first
-  // re-solves the base (from the checkpoint) and checkpoints it again, so
-  // forced sides do not replay a growing list of decisions.  The re-solve's effort is kept off the gate
-  // clock (it is checkpoint upkeep, not a probe).
   rebase_mode = use_lp && lp->beersLpProbeEnabled();
-  // Cap-out miss run (rebase mode only,
-  // native passes unchanged): the cap-out run is a run of MISSES, not of
-  // consecutive cap-outs.  A forced side that converges without refuting
-  // neither ends the run nor (as a retry) lifts the pause -- it re-pauses at
-  // the same length; only an LP refutation resets both.  Native's chained
-  // sides start from the previous capped state, so after the first cap-out
-  // its retries cap again and the pause doubles to the end of the loop; the
-  // engine restores every side from the base checkpoint, its sides
-  // alternate converged misses and cap-outs, and the consecutive-cap-out
-  // run never reached the effort floor, so the pass ran long without a
-  // decision.
   capout_missrun = rebase_mode;
-  // a base re-solve that hit its cap; its end state is the checkpoint
-  // and the next LP-backed eval continues it (see ProbeEnvConfig::rebase_cap).
   rebase_cap = probeEnv().rebase_cap;
-  // Consecutive base re-solves that hit rebase_cap.  At
-  // kRebaseCapoutStop the base of this pass is out of the re-solve's reach
-  // (native solves no base at all): the re-solves stop for the rest of
-  // the pass and the sides restore the last (carried) checkpoint.  A
-  // continuation that converges resets the count.
-  // Decision-value gate (kProbeValueGate): verdict of the
-  // base re-solves since the loops last consumed one (-1 none, 0 idle, 1
-  // moved the base), and the tail clock's last decision that moved it.
   value_gate = rebase_mode ? kProbeValueGate : 0;
-  // Informative-batch rule (value_gate bit 4): a batch is idle only if, besides leaving the
-  // base LP where it was, its decisions added no bound change through
-  // propagation (batch_cascade) and every one of them was an LP refutation
-  // (batch_nonlp: a propagation refutation is information by itself).
-  // The decision cascade propagates every kProbeDecPropBatch decisions, so
-  // the cascade of a decision is known only once that group of decisions
-  // has been propagated: the verdict is withheld (its refutations stay
-  // pending) until the first base re-solve after the group closes, and
-  // judges the whole group (group_lp_idle: every re-solve in it was idle).
-  // dec_cascade: the pass total (census).
-  // Trace: sides the gate aborted at a verdict, and the largest miss count
-  // a side reached only because idle refutations counted as misses (its
-  // margin to stall_limit; 0 = the gate never held a count up).
-  // Objective of the base the checkpoint holds (warm solve, base re-solve,
-  // last Optimal re-solve): an idle re-solve must also leave it unchanged.
   value_base_z = base_lb;
-  // Per-side explore-then-commit (always on): each
-  // forced side -- A (dual lambda=0) and B (primal s=0/row active) -- runs an
-  // INDEPENDENT yield-stall armed from the FIRST probe; stall_limit
-  // consecutive misses aborts that side (fall back to propagation-only), a
-  // refutation revives it, both sides aborted breaks the loop.  Skipping only
-  // ever forgoes a valid fixing (larger tree), never emits a wrong one, so
-  // correctness holds regardless of stall_limit.
-  // Stall rule (value_gate bit 1): `shadow` counts the side's misses as if its
-  // refutations still awaiting a re-solve verdict were misses; an idle
-  // verdict makes it the side's miss count, a moving one resets it.
   stash_on = redcost_on;
   allow_row_pins_rc =
       do_row_pairs &&
       (mipdata.num_nodes == mipdata.num_nodes_before_run || config.count_only);
-  // Ascending scan with a descending fallback and a pre-sniff (the former
-  // scan mode 12).  Its one failure mode (eil33, nursesched: the refuting
-  // pairs are the large-value ones and the ascending scan stalls with
-  // nothing) is detected AT the stall: if the ascending phase decided fewer
-  // than kFallbackFrac (0.02) of the pairs it
-  // scanned, the unscanned remainder is rescanned from the large end with
-  // fresh counters.
-  // The top pairs (LAST in the ascending `order`) the scan never reached.
   scanned.assign(order.size(), 0);
   epilogue_pos = order.size();
-  // The descending fallback fires when the ascending phase decided fewer
-  // than kFallbackFrac of the pairs it evaluated.  Its effort budget is
-  // max(kFallbackMinSecs, kFallbackEffortFrac x the effort spent before it):
-  // unbounded, the rescan on nursesched kept finding fixings (1943 vs the
-  // default's 933) at 3x the pivots (+20 % total wall); bounded, eil33 (whose
-  // ascending phase is ~free) keeps the floor.  A fallback that has decided
-  // NOTHING after kFallbackFutileSecs stops early: eil33's and nursesched's
-  // fallbacks decide within their first pairs, neos-950242's (nothing
-  // refutes anywhere) ran its whole floor for zero decisions (+8 % total).
   phase2_pos = order.size();
 }
 
