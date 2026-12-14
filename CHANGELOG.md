@@ -350,6 +350,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `write_basis_file` and the upstream tests of only these; trees are
   unchanged (#416).
 
+- The `EXP` CMake block, the `BEERS_PAD` and `BEERS_LINK_REVERSE` build switches, and the Beers LP
+  unit-test parts that need a trace or workload fixture nothing produces (the
+  `BEERS_LP_FIXTURE_SOURCE` tests, `workload`, `costwl`, the real-trace factor cases);
+  `BeersLpCleanupReplay.cpp` and `ab_compare.py` live in `beers/tools/`; ctest runs no test
+  while `unit-test-build` relinks the library (#469).
+
 ### Fixed
 
 - A MIP solve with `output_flag=false` no longer prints the `-V`
