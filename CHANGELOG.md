@@ -41,6 +41,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- No environment variable carries data between layers of the solver: the
+  heuristic hook's node cadence is a query on `MipHeuristicHook` instead of
+  `BEERS_USERSOL_NODE_FREQ`, and the verbosity is set once per solve from
+  `Options::verbose` (or `BEERS_VERBOSE` for a library caller) and read through
+  `beers_verbose()`, so two solves of one process each keep their own (#470).
 - The heuristic driver `beers/core/kkt_heuristics.cpp` is split into one source
   file per concern (dispatch, bounds, root pass, DVS, node schedule, candidates,
   PADM, greedy, report, user heuristics) with unchanged function bodies; the
