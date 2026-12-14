@@ -50,7 +50,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   by concern (model, basis, shifts, verification, recovery, checkpoints, bound, certificates,
   exports, `PrimalPhase2.cpp`); the dual loop and its inlined steps stay in `DualSimplex.cpp`,
   function bodies are unchanged and trees identical (#464).
-||||||| c15b2e2fb8
+- The Beers LP engine's settings that no caller changes are constants in `beers/lp/Config.h`, the
+  modes no caller selects are gone, the recovery's standalone attempts restore the settings by a
+  scope guard, `beers/lp_iface/LpEnginePresets.h` names the engine configurations of the adapter, and
+  the weight-update rule, the iteration cap and the Devex restamp are written once; trees identical (#471).
 - The heuristic driver `beers/core/kkt_heuristics.cpp` is split into one source
   file per concern (dispatch, bounds, root pass, DVS, node schedule, candidates,
   PADM, greedy, report, user heuristics) with unchanged function bodies; the
