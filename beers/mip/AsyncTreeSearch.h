@@ -46,6 +46,9 @@ class AsyncTreeSearch {
   bool run();
 
  private:
+  void wakeQueuedWorkers();
+  void workerLoop(HighsInt i);
+  void reportAsyncTree(const char* tail);
   bool incumbentRestartDueAtPause();
   void pauseAndSync();
   bool heuristicsAllowed();

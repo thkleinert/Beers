@@ -438,6 +438,138 @@ void AsyncTreeSearch::pauseAndSync() {
     std::this_thread::sleep_for(std::chrono::microseconds(20));
 }
 
+// A worker task the scheduler did not hand over at its spawn (the push
+// found no thread on the sleeper stack: the thread had just started or
+// was between its last failed steal and going to sleep) stays queued in
+// the main thread's deque, and worker 0 would run the whole tree alone.
+// A later push from the same deque hands its oldest queued task to every
+// thread on the sleeper stack by then, so until every worker has entered,
+// worker 0 pushes an empty task at the top of each pass of its loop and
+// joins it at once.  The empty task is the newest, so a sleeper gets a
+// worker task first (parallel_tree_search.md, "Worker start").
+void AsyncTreeSearch::wakeQueuedWorkers() {
+  highs::parallel::TaskGroup wake;
+  wake.spawn([] {});
+  wake.taskWait();
+}
+
+// --- the worker loop ---------------------------------------------------
+// A worker loop runs for the whole tree.  It is spawned as a scheduler
+// task, and HiGHS's deque runs stolen tasks INLINE while a thread waits
+// on a nested TaskGroup -- so any code inside a plunge that spawned tasks
+// (parallel simplex, the clique table's for_each) could start a second
+// worker loop on a thread already running one, double-counting `running`
+// and deadlocking the pause.  Today nothing under the parallel lock
+// spawns (parallel simplex is disabled upstream, the clique for_each is
+// lock-gated, sub-MIPs run one worker); this guard turns a future
+// violation into an assert instead of a hang.  The pause itself runs
+// with the lock off and may spawn nested tasks (the clique table's
+// for_each, for one).  That is fine: the main thread's taskWait on such
+// a nested group pops only tasks above the group's deque head, never an
+// older, still queued worker-loop task; an idle thread may steal such a
+// task during the pause, and that worker increments `running`, sees
+// `pausing` and parks before it touches shared state.
+static thread_local bool in_worker_loop = false;
+void AsyncTreeSearch::workerLoop(HighsInt i) {
+  assert(!in_worker_loop);
+  in_worker_loop = true;
+  HighsNodeQueue::OpenNode node;
+  bool counted_idle = false;
+  {
+    std::lock_guard<std::mutex> lk(st.gmx);
+    ++st.active;
+  }
+  if (i > 0) st.running.fetch_add(1);
+  while (!st.stop.load()) {
+    // The free-memory floor, after each plunge and at each idle poll.
+    // memoryStop tests it at the pauses, which worker 0 runs, but worker
+    // 0 does not pause while it runs a guessed-cutoff sub-MIP call and
+    // sub-MIPs do not test it, so the other workers do; their stop ends
+    // the call (tree_stop).  Between the readings (one per 0.25 s of
+    // solve time over all callers) a test is one clock read.
+    if (!submip && mipdata_->freeMemoryFloorReached()) {
+      st.stop.store(true);
+      break;
+    }
+    if (i == 0) {
+      if (st.running.load() < k - 1) wakeQueuedWorkers();
+      if (st.pause_req.load() > 0 ||
+          timer_.read() - last_pause_time >= heartbeat_secs) {
+        pauseAndSync();
+        if (st.stop.load()) break;
+      }
+    } else if (st.pausing.load()) {
+      park(i);
+      continue;
+    }
+    if (takeNode(i, node, counted_idle)) {
+      W[i].search_ptr_->installNode(std::move(node));
+      plunge(i);
+      if (W[i].search_ptr_->checkLocalLimits()) st.stop.store(true);
+      if (i == 0 && stock_votes && !st.restart_due) {
+        // The stock restart vote at worker 0's dive ends, on the
+        // statistics every worker flushed into mipdata so far (read
+        // under the same lock the flushes take) and the fixing rate of
+        // the last pause.  A restart verdict asks for a pause, which
+        // confirms it.
+        std::lock_guard<std::mutex> lk(st.stats_mx);
+        const HighsInt weight = static_cast<HighsInt>(std::max<int64_t>(
+            1, (mipdata_->num_nodes - st.vote_nodes) / 100));
+        const RestartVote vote =
+            driver_.checkRestart(W[0], weight, st.fixing_rate);
+        if (vote != RestartVote::kNoCheck)
+          st.vote_nodes = mipdata_->num_nodes;
+        if (vote == RestartVote::kWouldRestart) {
+          st.restart_due = true;
+          st.due_weight = weight;
+          st.pause_req.fetch_add(1);
+        } else {
+          driver_.recordRestartVote(vote, weight);
+        }
+      }
+      continue;
+    }
+    if (st.stop.load()) break;
+    std::this_thread::sleep_for(std::chrono::microseconds(200));
+  }
+  {
+    std::lock_guard<std::mutex> lk(st.gmx);
+    if (counted_idle) --st.idle;
+    --st.active;
+  }
+  if (i > 0) st.running.fetch_sub(1);
+  in_worker_loop = false;
+}
+
+// -V: one line per asynchronous tree; a tree that ends in a restart
+// says so.  queues-peak: the largest footprint of all worker queues
+// together; live-peak: the largest footprint of one live queue.
+void AsyncTreeSearch::reportAsyncTree(const char* tail) {
+  // A silenced solve (output_flag=false) writes nothing to std::cout
+  // (issue #445).
+  if (!submip && options_mip_->output_flag &&
+      beers::util::beers_verbose()) {
+    double live_peak = 0;
+    for (HighsInt i = 0; i < k; ++i)
+      live_peak = std::max(live_peak, W[i].nodequeue.peakFootprintBytes());
+    char mem[96];
+    std::snprintf(
+        mem, sizeof(mem), " queues-peak=%.1fMB live-peak=%.1fMB",
+        double(tally.peakFootprintBytes.load(std::memory_order_relaxed)) /
+            1048576.0,
+        live_peak / 1048576.0);
+    std::cout << "[async-tree] workers=" << k
+              << " steals=" << st.steals.load()
+              << " pauses=" << st.pauses.load() << mem
+              << " capcuts-parallel="
+              << mipdata_->counters_.sdcap_cuts_parallel_.load()
+              << " capcuts-side-workers="
+              << mipdata_->counters_.sdcap_cuts_side_workers_.load()
+              << " armed-at-node=" << driver_.async_armed_at_node
+              << " (min-open " << driver_.async_min_open << ")" << tail << "\n";
+  }
+}
+
 // =========================================================================
 // Asynchronous tree search (pair models, bilevel_parallel_tree).
 // Rationale and measurements:
@@ -538,116 +670,12 @@ bool AsyncTreeSearch::run() {
 
   setHeuristicWorkers();
 
-
-
-  // --- the worker loop ---------------------------------------------------
-  // A worker loop runs for the whole tree.  It is spawned as a scheduler
-  // task, and HiGHS's deque runs stolen tasks INLINE while a thread waits
-  // on a nested TaskGroup -- so any code inside a plunge that spawned tasks
-  // (parallel simplex, the clique table's for_each) could start a second
-  // worker loop on a thread already running one, double-counting `running`
-  // and deadlocking the pause.  Today nothing under the parallel lock
-  // spawns (parallel simplex is disabled upstream, the clique for_each is
-  // lock-gated, sub-MIPs run one worker); this guard turns a future
-  // violation into an assert instead of a hang.  The pause itself runs
-  // with the lock off and may spawn nested tasks (the clique table's
-  // for_each, for one).  That is fine: the main thread's taskWait on such
-  // a nested group pops only tasks above the group's deque head, never an
-  // older, still queued worker-loop task; an idle thread may steal such a
-  // task during the pause, and that worker increments `running`, sees
-  // `pausing` and parks before it touches shared state.
-  static thread_local bool in_worker_loop = false;
-  // A worker task the scheduler did not hand over at its spawn (the push
-  // found no thread on the sleeper stack: the thread had just started or
-  // was between its last failed steal and going to sleep) stays queued in
-  // the main thread's deque, and worker 0 would run the whole tree alone.
-  // A later push from the same deque hands its oldest queued task to every
-  // thread on the sleeper stack by then, so until every worker has entered,
-  // worker 0 pushes an empty task at the top of each pass of its loop and
-  // joins it at once.  The empty task is the newest, so a sleeper gets a
-  // worker task first (parallel_tree_search.md, "Worker start").
-  auto wakeQueuedWorkers = [&]() {
-    highs::parallel::TaskGroup wake;
-    wake.spawn([] {});
-    wake.taskWait();
-  };
-  auto workerLoop = [&](HighsInt i) {
-    assert(!in_worker_loop);
-    in_worker_loop = true;
-    HighsNodeQueue::OpenNode node;
-    bool counted_idle = false;
-    {
-      std::lock_guard<std::mutex> lk(st.gmx);
-      ++st.active;
-    }
-    if (i > 0) st.running.fetch_add(1);
-    while (!st.stop.load()) {
-      // The free-memory floor, after each plunge and at each idle poll.
-      // memoryStop tests it at the pauses, which worker 0 runs, but worker
-      // 0 does not pause while it runs a guessed-cutoff sub-MIP call and
-      // sub-MIPs do not test it, so the other workers do; their stop ends
-      // the call (tree_stop).  Between the readings (one per 0.25 s of
-      // solve time over all callers) a test is one clock read.
-      if (!submip && mipdata_->freeMemoryFloorReached()) {
-        st.stop.store(true);
-        break;
-      }
-      if (i == 0) {
-        if (st.running.load() < k - 1) wakeQueuedWorkers();
-        if (st.pause_req.load() > 0 ||
-            timer_.read() - last_pause_time >= heartbeat_secs) {
-          pauseAndSync();
-          if (st.stop.load()) break;
-        }
-      } else if (st.pausing.load()) {
-        park(i);
-        continue;
-      }
-      if (takeNode(i, node, counted_idle)) {
-        W[i].search_ptr_->installNode(std::move(node));
-        plunge(i);
-        if (W[i].search_ptr_->checkLocalLimits()) st.stop.store(true);
-        if (i == 0 && stock_votes && !st.restart_due) {
-          // The stock restart vote at worker 0's dive ends, on the
-          // statistics every worker flushed into mipdata so far (read
-          // under the same lock the flushes take) and the fixing rate of
-          // the last pause.  A restart verdict asks for a pause, which
-          // confirms it.
-          std::lock_guard<std::mutex> lk(st.stats_mx);
-          const HighsInt weight = static_cast<HighsInt>(std::max<int64_t>(
-              1, (mipdata_->num_nodes - st.vote_nodes) / 100));
-          const RestartVote vote =
-              driver_.checkRestart(W[0], weight, st.fixing_rate);
-          if (vote != RestartVote::kNoCheck)
-            st.vote_nodes = mipdata_->num_nodes;
-          if (vote == RestartVote::kWouldRestart) {
-            st.restart_due = true;
-            st.due_weight = weight;
-            st.pause_req.fetch_add(1);
-          } else {
-            driver_.recordRestartVote(vote, weight);
-          }
-        }
-        continue;
-      }
-      if (st.stop.load()) break;
-      std::this_thread::sleep_for(std::chrono::microseconds(200));
-    }
-    {
-      std::lock_guard<std::mutex> lk(st.gmx);
-      if (counted_idle) --st.idle;
-      --st.active;
-    }
-    if (i > 0) st.running.fetch_sub(1);
-    in_worker_loop = false;
-  };
-
   mip_.setParallelLock(true);
   // A spawned worker may start late (wakeQueuedWorkers), or, on a tree
   // that ends first, only at the taskWait below (then after the stop, and
   // it leaves at once): the termination test counts the workers that
   // entered (st.active), never k.
-  for (HighsInt i = 1; i < k; ++i) tg.spawn([&workerLoop, i] { workerLoop(i); });
+  for (HighsInt i = 1; i < k; ++i) tg.spawn([this, i] { workerLoop(i); });
   workerLoop(0);
   st.stop.store(true);
   {
@@ -659,34 +687,6 @@ bool AsyncTreeSearch::run() {
   mip_.setParallelLock(false);
   flushPendingQueries();
 
-  // -V: one line per asynchronous tree; a tree that ends in a restart
-  // says so.  queues-peak: the largest footprint of all worker queues
-  // together; live-peak: the largest footprint of one live queue.
-  auto reportAsyncTree = [&](const char* tail) {
-    // A silenced solve (output_flag=false) writes nothing to std::cout
-    // (issue #445).
-    if (!submip && options_mip_->output_flag &&
-        beers::util::beers_verbose()) {
-      double live_peak = 0;
-      for (HighsInt i = 0; i < k; ++i)
-        live_peak = std::max(live_peak, W[i].nodequeue.peakFootprintBytes());
-      char mem[96];
-      std::snprintf(
-          mem, sizeof(mem), " queues-peak=%.1fMB live-peak=%.1fMB",
-          double(tally.peakFootprintBytes.load(std::memory_order_relaxed)) /
-              1048576.0,
-          live_peak / 1048576.0);
-      std::cout << "[async-tree] workers=" << k
-                << " steals=" << st.steals.load()
-                << " pauses=" << st.pauses.load() << mem
-                << " capcuts-parallel="
-                << mipdata_->counters_.sdcap_cuts_parallel_.load()
-                << " capcuts-side-workers="
-                << mipdata_->counters_.sdcap_cuts_side_workers_.load()
-                << " armed-at-node=" << driver_.async_armed_at_node
-                << " (min-open " << driver_.async_min_open << ")" << tail << "\n";
-    }
-  };
   // Final bookkeeping: buffered solutions, leftover nodes back into the
   // global queue (a time limit leaves some), bound and display.
   driver_.syncSolutions();
