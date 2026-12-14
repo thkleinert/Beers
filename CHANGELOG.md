@@ -41,6 +41,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The separation statistics (`BEERS_CUT_DIAG`, `BEERS_CANDSTAT`,
+  `BEERS_DEPTHSTAT`, `BEERS_FLOORSTAT`, `BEERS_COMPL_GLOBAL_STATS`) belong
+  to the MIP solve, its sub-MIPs included, and print at the end of each
+  top-level solve of a model with pairs instead of once at process exit: two
+  such solves in one process print one block each, not one accumulated
+  block, and a process that solves none prints none;
+  `BEERS_NODE_PROFILE` is read once, through `beers_node_profile()` (#485).
 - The Beers memory limits, reported tallies and log display state of
   `HighsMipSolverData` are held in three Beers structs, `MipLimits`,
   `MipCounters` and `MipDisplay` under `beers/mip` (#478).
