@@ -178,6 +178,7 @@ set(highs_sources
     ../beers/lp/EtaFile.cpp
     ../beers/lp/IndexedVector.cpp
     ../beers/lp/LpData.cpp
+    ../beers/lp/LpTypes.cpp
     ../beers/lp/MinorFactor.cpp
     ../beers/lp/MinorUpdate.cpp
     ../beers/lp/PrimalPhase1.cpp
@@ -371,6 +372,7 @@ set(highs_headers
     ../beers/lp/ExactSign.h
     ../beers/lp/IndexedVector.h
     ../beers/lp/LpData.h
+    ../beers/lp/LpTypes.h
     ../beers/lp/MinorFactor.h
     ../beers/lp/MinorUpdate.h
     ../beers/lp/Config.h
