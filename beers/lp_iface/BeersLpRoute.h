@@ -344,9 +344,9 @@ class BeersLpRoutes::BeersLpRoute {
   // when the dual one declines.  true: the engine answered `result` (the
   // live state holds the answer; a limit that ended the reduced solve is
   // answered without a basis, see cold_current).  false: not the route's
-  // shape, or declined (`attempt`); the object's own solve then answers the
-  // request from the postsolved basis, when the clean-up declined, or as
-  // it stands.
+  // shape (the object's own solve then answers the request as it stands),
+  // or declined (`attempt.declined`: the request comes back unanswered,
+  // and the object keeps the postsolved basis when the clean-up declined).
   // The first solve of a heuristic's auxiliary LP (kLpHintAuxiliary on an
   // LP without a basis) takes the same path under its owner's tally class,
   // also with a work limit or deadline (`work_stop`, as for trySolve): the

@@ -39,9 +39,9 @@ inline void applyStandalonePreset(beers::lp::DualSimplex& ds, double primal_tole
 // trees' vertex choice; on integer-branching trees it moves the trees off
 // the reference solver's.  The users of these settings are the probe
 // re-solves of such models.  Pair-tree node LPs take the artificial box as
-// mode 3's phase-1 side (Config::phase1ArtificialBox).  A decline costs a
-// native re-solve and the engine's next start: the engine restarts by
-// itself first (DualSimplex::recover).
+// mode 3's phase-1 side (Config::phase1ArtificialBox).  A decline leaves
+// the request unanswered (its caller handles it) and costs the engine's
+// next start: the engine restarts by itself first (DualSimplex::recover).
 inline void applyNodeWorkspacePreset(beers::lp::Config& cfg, bool mip_lp) {
   if (mip_lp)
     cfg.entryPerturb = false;

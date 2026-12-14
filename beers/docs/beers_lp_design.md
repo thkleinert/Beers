@@ -15,9 +15,13 @@ code as "beers_lp_design.md section N".
 The engine has no dependency on any other LP solver: it reads and writes
 only the neutral types of `beers/lp/LpTypes.h` (`LpModel`, `LpBasis`). The
 adapter that owns it decides which solves reach it. A solve no route takes
-goes to the solver object's own solve, whose simplex is this engine; a
-solve the engine declines comes back unanswered (status unknown, no
-solution), never from another solver.
+goes to the solver object's own solve, whose simplex is this engine under
+the default `bilevel_simplex_solver=beers-lp` and the built-in simplex
+under `bilevel_simplex_solver=highs` (which builds no routes, so no solve
+reaches the engine). A solve that a route declines comes back unanswered
+(status unknown, no solution: `BeersLpRoutes::answerDeclined`), and so does
+a solve that the engine declines inside the object's own solve
+(`BeersSimplex`); no other solver re-solves either.
 
 > **Internal relaxation.** `mip-lp` (`-r mip-lp`) here is internal and experimental: since
 > 2026-11-26 (issue #105) it runs only with `BEERS_ALLOW_MIP_LP=1`
