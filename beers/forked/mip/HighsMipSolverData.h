@@ -119,7 +119,7 @@ enum MipSolutionSource : int {
 };
 
 // A node count as the MIP log prints it (defined in HighsMipSolverData.cpp,
-// used by the tree snapshot of beers/mip/MipSolverDataMembers.cpp).
+// used by the tree snapshot of beers/mip/MipSolverDataTreeSnapshot.cpp).
 std::array<char, 22> convertToPrintString(int64_t val);
 
 #include "beers/mip/MipSolverDataTypes.h"
