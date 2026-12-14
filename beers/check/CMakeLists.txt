@@ -192,6 +192,8 @@ if(BUILD_BEERS)
     add_test(NAME "beers_deterministic_backend"
       COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_deterministic_backend.py"
         "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}")
+    # its solves run at up to four threads
+    set_tests_properties("beers_deterministic_backend" PROPERTIES PROCESSORS 4)
   endif()
   foreach(_case effort retry-budget zero deadline integer invalid-rate
                 invalid-rate-inf persistent-wall)
@@ -271,6 +273,34 @@ if(BUILD_BEERS)
     endforeach()
   endif()
 
+  # A test whose solver runs at two threads or more declares its threads to
+  # ctest (PROCESSORS), so that ctest -j does not run more busy threads than
+  # it has slots.  The count is the value after the test's thread argument
+  # (--threads N or -j N) among the arguments after TEST_NAME.
+  function(_beers_processors TEST_NAME)
+    set(_threads 1)
+    set(_take_next FALSE)
+    foreach(_arg IN LISTS ARGN)
+      if(_take_next)
+        set(_threads "${_arg}")
+        set(_take_next FALSE)
+      elseif(_arg STREQUAL "--threads" OR _arg STREQUAL "-j")
+        set(_take_next TRUE)
+      endif()
+    endforeach()
+    if(_threads GREATER 1)
+      set_tests_properties("${TEST_NAME}" PROPERTIES PROCESSORS ${_threads})
+    endif()
+  endfunction()
+
+  # add_test(NAME <name> COMMAND <command...>) with the PROCESSORS of the
+  # command's thread argument.
+  function(_beers_add_test)
+    cmake_parse_arguments(PARSE_ARGV 0 _bat "" "NAME" "COMMAND")
+    add_test(NAME "${_bat_NAME}" COMMAND ${_bat_COMMAND})
+    _beers_processors("${_bat_NAME}" ${_bat_COMMAND})
+  endfunction()
+
   macro(_beers_test TEST_NAME INSTANCE_RELPATH TIME_LIMIT SUFFIX)
     add_test(
       NAME "${TEST_NAME}${SUFFIX}"
@@ -282,6 +312,7 @@ if(BUILD_BEERS)
               --relaxation     lp-lp
               ${ARGN}
     )
+    _beers_processors("${TEST_NAME}${SUFFIX}" ${ARGN})
   endmacro()
 
   macro(add_beers_test TEST_NAME INSTANCE_RELPATH TIME_LIMIT)
@@ -1297,6 +1328,8 @@ if(BUILD_BEERS)
                      "$<TARGET_FILE:beers>"
                      "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-20-20-20-2"
                      "${CMAKE_CURRENT_BINARY_DIR}/feature_controls")
+    # its solves run at up to two threads
+    set_tests_properties(beers_feature_controls_cli PROPERTIES PROCESSORS 2)
   endif()
 
   # Outside third_party/highs/highs/simplex/ the Highs object reaches its simplex only
@@ -1604,6 +1637,7 @@ if(BUILD_BEERS)
     add_test(NAME beers_parallel_tree_rule
              COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_parallel_tree_rule.py"
                      "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}")
+    set_tests_properties(beers_parallel_tree_rule PROPERTIES PROCESSORS 2)
 
     # Tree restarts in the asynchronous tree (issue #82;
     # parallel_tree_search.md, "Tree restarts in the asynchronous tree"):
@@ -1612,6 +1646,7 @@ if(BUILD_BEERS)
     add_test(NAME beers_async_tree_restart_stock
              COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_async_tree_restart.py"
                      stock "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}")
+    set_tests_properties(beers_async_tree_restart_stock PROPERTIES PROCESSORS 2)
 
     # The asynchronous tree's worker queues in the tree memory accounting
     # (issue #188): at -j 2 the report's "Open nodes" line shows the frontier
@@ -1732,12 +1767,10 @@ if(BUILD_BEERS)
               --solver-arg=--serial-tree
               --solver-arg=-o --solver-arg=mip_max_nodes=1000)
     set_tests_properties(beers_bmilplib_410_8_lplp_j4_probe_side_threads
-      PROPERTIES ENVIRONMENT "BEERS_DETERMINISTIC=0;BEERS_PROBE_TRACE=1"
-        PROCESSORS 4)
+      PROPERTIES ENVIRONMENT "BEERS_DETERMINISTIC=0;BEERS_PROBE_TRACE=1")
     set_tests_properties(beers_bmilplib_410_8_miplp_j4_probe_side_threads
       PROPERTIES ENVIRONMENT
-        "BEERS_ALLOW_MIP_LP=1;BEERS_DETERMINISTIC=0;BEERS_PROBE_TRACE=1"
-        PROCESSORS 4)
+        "BEERS_ALLOW_MIP_LP=1;BEERS_DETERMINISTIC=0;BEERS_PROBE_TRACE=1")
     _beers_test(beers_general20-20-10-20-20-4 "benchmark-interdiction/general20-20-10-20-20-4" 60
               "_cut_use_detector_off"
               --solver-arg=-C --solver-arg=both
@@ -2121,9 +2154,6 @@ if(BUILD_BEERS)
               --require "^.pair-restart. #1 "
               --require "^ +[1-9][0-9]* SD capacity bound [(]"
               --require "^[[]sd-capbound-remap[]] [1-9][0-9]*/[0-9]+ links survive presolve .*, gen 2,.*$(?s:.)(?:(?![[]sd-capbound-remap[]]).*$(?s:.))*?[[]sd-capbound-lazy[]] Z=.* -> [1-9][0-9]* tightened")
-    set_tests_properties(
-      beers_rndgraph50_lplp_sd_exact_implied_binary_j2
-      PROPERTIES PROCESSORS 2)
     set_tests_properties(
       beers_rndgraph50_lplp_sd_exact_implied_binary_restart
       PROPERTIES ENVIRONMENT "BEERS_SD_CAPBOUND_DEBUG=1")
@@ -2583,7 +2613,7 @@ if(BUILD_BEERS)
               --solver "$<TARGET_FILE:beers>"
               --instance "${BEERS_INSTANCE_ROOT}/benchmark-network-interdiction/tree-25_1-3-3_001"
               --time-limit 60 --submip --trials)
-    add_test(NAME beers_lp_mip_trees_j3_rndgraph-25_1-3-3_002
+    _beers_add_test(NAME beers_lp_mip_trees_j3_rndgraph-25_1-3-3_002
       COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_mip_trees.py"
               --solver "$<TARGET_FILE:beers>"
               --instance "${BEERS_INSTANCE_ROOT}/benchmark-network-interdiction/rndgraph-25_1-3-3_002"
@@ -2617,7 +2647,7 @@ if(BUILD_BEERS)
               --solver "$<TARGET_FILE:beers>"
               --instance "${BEERS_INSTANCE_ROOT}/benchmark-mixed-integer/bmilplib_110_10"
               -r mip-lp --time-limit 60 --work-limited)
-    add_test(NAME beers_lp_dives_j3_rndgraph-25_1-3-3_002
+    _beers_add_test(NAME beers_lp_dives_j3_rndgraph-25_1-3-3_002
       COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_dives.py"
               --solver "$<TARGET_FILE:beers>"
               --instance "${BEERS_INSTANCE_ROOT}/benchmark-network-interdiction/rndgraph-25_1-3-3_002"
@@ -3533,6 +3563,7 @@ if(BUILD_BEERS)
         "${BEERS_INSTANCE_ROOT}/benchmark-mixed-integer/bmilplib_110_10" --parallel)
     set_tests_properties(beers_lambda_sparse_identity beers_lambda_sparse_parallel
       PROPERTIES TIMEOUT 240)
+    set_tests_properties(beers_lambda_sparse_parallel PROPERTIES PROCESSORS 2)
     # The probe-propagation speedups (row range pre-test and its relative
     # clause, two-sided row scan, fused capacity threshold, lambda-probe
     # dual-first scan) keep full solves bit-identical,
@@ -3609,7 +3640,7 @@ if(BUILD_BEERS)
       COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_builtin_simplex_zero.py"
               --solver "$<TARGET_FILE:beers>" --relaxation mip-lp
               --instance "${BEERS_INSTANCE_ROOT}/benchmark-mixed-integer/bmilplib_110_10")
-    add_test(NAME beers_simplex_never_builtin_j2
+    _beers_add_test(NAME beers_simplex_never_builtin_j2
       COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_builtin_simplex_zero.py"
               --solver "$<TARGET_FILE:beers>" --threads 2
               --instance "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/interKP-400-100-4-3")
@@ -3621,13 +3652,13 @@ if(BUILD_BEERS)
               --solver "$<TARGET_FILE:beers>" --relaxation mip-lp
               --simplex-solver highs
               --instance "${BEERS_INSTANCE_ROOT}/benchmark-mixed-integer/bmilplib_110_10")
-    add_test(NAME beers_simplex_never_engine_highs_j2
+    _beers_add_test(NAME beers_simplex_never_engine_highs_j2
       COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_builtin_simplex_zero.py"
               --solver "$<TARGET_FILE:beers>" --threads 2 --simplex-solver highs
               --instance "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/interKP-400-100-4-3")
     # A fixed-thread auxiliary LP (the follower check's direction LP, built
     # with the run's thread count) at two threads is answered by the route.
-    add_test(NAME beers_simplex_fixed_thread_aux_j2
+    _beers_add_test(NAME beers_simplex_fixed_thread_aux_j2
       COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_builtin_simplex_zero.py"
               --solver "$<TARGET_FILE:beers>" --relaxation mip-lp --threads 2
               --time-limit 60 --answered-class "follower check"
