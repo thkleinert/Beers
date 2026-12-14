@@ -10,6 +10,11 @@
 #
 # Every test property is a keyword of the call that registers the test, so a
 # test's command line and its properties stay in one place.
+#
+# An argument with an unmatched "[" (a regular expression such as
+# "[[](a|b)") joins the list elements after it when a helper passes it on,
+# so it must be the last argument of the command, and no property keyword
+# may follow it except in a direct beers_instance_test call.
 # ---------------------------------------------------------------------------
 
 # pthread_create is referenced from the test programs after LTO inlining; see
@@ -102,12 +107,16 @@ endfunction()
 # Every test gets the label of its kind after its own LABELS (ctest -L and
 # -LE select by them):
 #   beers_instance  the command runs the beers executable (directly, through
-#                   a checker script or through a test program)
-#   beers_unit      any other test: a test program on its own models, a
-#                   checker's self-test, a repository check
-#   beers_timing    with TIMING: the verdict depends on the wall clock, or
-#                   the test loads the machine's CPUs; such a test fails
-#                   when its cores are shared
+#                   a checker script, or as an argument of a test program)
+#   beers_unit      the command does not run the beers executable: a test
+#                   program (some of them solve whole instances through the
+#                   library), a checker's self-test, a repository check
+#   beers_timing    with TIMING: the tests that run alone (RUN_SERIAL), the
+#                   user-heuristic cases under the wall-clock lock, and the
+#                   named checks of a wall-clock limit (the overrun units,
+#                   PADM's wall mode, the rounding's persistent wall
+#                   allowance, the user heuristic's deadline).  Other tests
+#                   that read the clock do not carry it.
 # The upstream suite in third_party/highs/check carries the label upstream.
 function(beers_test)
   cmake_parse_arguments(PARSE_ARGV 0 _bt "${_BEERS_TEST_FLAGS}"
@@ -177,8 +186,11 @@ endfunction()
 #
 # The property keywords come after the arguments.
 function(beers_instance_test NAME INSTANCE TIME_LIMIT)
-  # The arguments one by one (ARGV<i>, not ARGN): a pattern with an
-  # unmatched "[" would join the list elements after it.
+  # The arguments one by one (ARGV<i>, not ARGN), so that the property
+  # keywords after a pattern with an unmatched "[" are still found.  In the
+  # command itself such a pattern joins the arguments after it into one
+  # (CMake lists), so it must be the last argument, as in
+  # beers_rootprimal_off.
   set(_args)
   set(_props)
   set(_in_props FALSE)

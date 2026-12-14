@@ -36,8 +36,11 @@ foreach(_case effort retry-budget zero deadline integer invalid-rate
   if(_case STREQUAL "invalid-rate-inf")
     set(_mode "invalid-rate")
   endif()
+  set(_timing)
   if(_case STREQUAL "persistent-wall")
+    # every call must finish within its 0.1 s wall allowance
     set(_env "BEERS_DETERMINISTIC=0")
+    set(_timing TIMING)
   elseif(_case STREQUAL "invalid-rate")
     set(_env "BEERS_DETERMINISTIC=1;BEERS_TICKS_PER_SEC=nan")
   elseif(_case STREQUAL "invalid-rate-inf")
@@ -48,7 +51,7 @@ foreach(_case effort retry-budget zero deadline integer invalid-rate
     set(_env "BEERS_DETERMINISTIC=1;BEERS_TICKS_PER_SEC=1")
   endif()
   beers_test(NAME "${_test}" COMMAND beers-test-rounding-budget "${_mode}"
-    ENVIRONMENT ${_env})
+    ENVIRONMENT ${_env} ${_timing})
 endforeach()
 
 # ---------------------------------------------------------------------------
@@ -263,7 +266,8 @@ add_beers_user_heur(bogus   "${BEERS_UH_GEN}")   # rejected point moves nothing
 add_beers_user_heur(det     "${BEERS_UH_MIBLP}" RUN_SERIAL TIMING) # tick-budgeted services: load-independent
 add_beers_user_heur(flooddet "${BEERS_UH_HP1}" ${_wall_lock}) # det mode: per-call certification limit
 add_beers_user_heur(primal  "${BEERS_INSTANCE_ROOT}/benchmark-network-interdiction/tree-25_1-3-3_001") # dual completion on an SD-exact model
-add_beers_user_heur(primaldeadline "${BEERS_INSTANCE_ROOT}/benchmark-network-interdiction/tree-25_1-3-3_001") # completion refused past -t
+add_beers_user_heur(primaldeadline "${BEERS_INSTANCE_ROOT}/benchmark-network-interdiction/tree-25_1-3-3_001"
+  TIMING)                                          # completion refused past -t
 add_beers_user_heur(respopt "${BEERS_UH_GEN}")  # kOk responses = follower optimum (independent LP)
 beers_test(NAME beers_user_heur_respopt_hp1
   COMMAND beers-test-user-heur respopt "${BEERS_UH_HP1}"

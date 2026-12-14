@@ -283,10 +283,12 @@ ctest --test-dir build -R beers        # the bilevel test cases
 
 Tests live in [`check`](check), every case named `beers_*`. They are registered in
 [`check/registration`](check/registration), one file per subject, through the helpers in
-`helpers.cmake`. Each case carries the label of its kind: `beers_unit` (a test program on its
-own models, a checker's self-test, a repository check), `beers_instance` (a run of the `beers`
-executable), and also `beers_timing` where its verdict depends on the wall clock or it loads
-the CPUs; upstream's suite carries `upstream`. `ctest -L beers_unit`, `ctest -LE upstream`
+`helpers.cmake`. Each case carries the label of its kind: `beers_instance` (its command runs the `beers`
+executable) or `beers_unit` (it does not: a test program, some of which solve whole instances
+through the library, a checker's self-test, a repository check). `beers_timing` marks the
+cases that run alone, the user-heuristic cases under the wall-clock lock and the named checks
+of a wall-clock limit; other cases that read the clock do not carry it. Upstream's suite
+carries `upstream`. `ctest -L beers_unit`, `ctest -LE upstream`
 and `ctest -L beers_timing` select by them.
 
 - **Unit-test binaries** (`beers_test_executable` in `check/registration/`), among them `TestUserHeuristics`
