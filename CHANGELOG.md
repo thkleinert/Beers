@@ -41,6 +41,24 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- Website: the home page and How it's brewed say that Beers is a hard fork of
+  HiGHS 1.15.1, what it keeps of HiGHS and what Beers added, with the request
+  to cite HiGHS; `AUTHORS` and `beers/README.md` point to HiGHS as well.
+- `LICENSE.txt` states that Beers contains code derived from HiGHS and points
+  to the HiGHS licence notice in `third_party/highs/LICENSE.txt`.
+- On the upstream ports branch, names Beers wrote lose the HiGHS prefix: the cut
+  helpers (`CutSafety.h`, `CutSense.h`, `CutSense`, `BoxInterval`,
+  `roundCutRhs` and the other rounding and dropping functions), the heuristic
+  hook (`MipHeuristicHook`, `MipHeuristicCallPoint`), the condition-variable
+  wait (`beers/util/CondVarWait.h`), `BEERS_FORCE_INLINE` and the temporary
+  MPS file `beers_mps_XXXXXX`; names from HiGHS code keep their names. The
+  install tree has no `highs_export.h`, which nothing used (#415).
+- Website: How it's brewed and the tap notes describe the exact
+  strong-duality rows next to the pairs, and the restarts and sub-MIP that
+  they bring to `-r lp-lp` models; `beers_lp.md`, `AGENTS.md` and the
+  development skill match the solver as well, and `solver_flow.md` and
+  `solver_options.md` say that the dual vertex search, the stock primal
+  heuristics and the generic separators run on exact-row models (#455).
 - Under the internal `-r mip-lp` the bilevel primal heuristics (completion,
   rounding, dual vertex search, root and node PADM, user heuristics) run
   also when the leader has integer columns, each keeping those columns
@@ -103,6 +121,18 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `beers/lp_data/SolverSimplexMembers.cpp` and `SolverBilevelMembers.cpp`,
   with the annotation remap of a deletion from the forked
   `HighsInterface.cpp`; every solve is unchanged (#411).
+- On the upstream ports branch, the Beers declarations outside the classes
+  of the forked MIP and presolve headers move to Beers headers that those
+  headers include, and `HighsMipWorker::resetSearch`, the separation
+  destructor and the domain's two-sided row scan, anchored long-row scans
+  and upper-bound infeasibility test move to Beers files; every solve is
+  unchanged (#454).
+- On the upstream ports branch, the free Beers helpers of the forked
+  separation, MIP solver and MIP solver data (the generic-separator gate,
+  the depth statistics, the status names, the root-timing block, the repair
+  LP set-up) and `HighsMipSolverData::publishTreeSnapshot` move to Beers
+  files, with their declarations in `beers/mip/SeparationHelpers.h`,
+  `MipSolverHelpers.h` and `RepairLp.h`; every solve is unchanged (#451).
 - On the upstream ports branch, presolve finds the complementarity pairs of
   an empty member column through a column index instead of scanning every
   pair, with identical reductions: presolve of `neos-873061_0_100` takes

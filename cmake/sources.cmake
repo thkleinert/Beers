@@ -200,7 +200,7 @@ set(highs_sources
     ../third_party/highs/highs/mip/HighsConflictPool.cpp
     ../third_party/highs/highs/mip/HighsCutGeneration.cpp
     ../third_party/highs/highs/mip/HighsCutPool.cpp
-    ../beers/forked/mip/HighsCutSafety.cpp
+    ../beers/forked/mip/CutSafety.cpp
     ../beers/forked/mip/HighsDebugSol.cpp
     ../beers/mip/DebugSolMembers.cpp
     ../beers/forked/mip/HighsDomain.cpp
@@ -221,6 +221,7 @@ set(highs_sources
     ../beers/mip/MipSolverDataProbe.cpp
     ../beers/mip/MipSolverDataRemap.cpp
     ../beers/forked/mip/HighsMipWorker.cpp
+    ../beers/mip/MipWorkerMembers.cpp
     ../beers/mip/TreeSearchDriver.cpp
     ../third_party/highs/highs/mip/HighsModkSeparator.cpp
     ../beers/forked/mip/HighsNodeQueue.cpp
@@ -390,8 +391,8 @@ set(highs_headers
     ../third_party/highs/highs/mip/HighsConflictPool.h
     ../third_party/highs/highs/mip/HighsCutGeneration.h
     ../third_party/highs/highs/mip/HighsCutPool.h
-    ../beers/forked/mip/HighsCutSafety.h
-    ../beers/forked/mip/HighsCutSense.h
+    ../beers/forked/mip/CutSafety.h
+    ../beers/forked/mip/CutSense.h
     ../beers/forked/mip/HighsDebugSol.h
     ../beers/forked/mip/HighsDomain.h
     ../third_party/highs/highs/mip/HighsDomainChange.h
@@ -423,6 +424,11 @@ set(highs_headers
     ../beers/mip/LambdaProbe.h
     ../beers/mip/SdRootAggregate.h
     ../beers/mip/MipHeuristicHook.h
+    ../beers/mip/ComplementarityPairCheck.h
+    ../beers/mip/DeferredSolution.h
+    ../beers/mip/Forward.h
+    ../beers/mip/MipSolverDataTypes.h
+    ../beers/mip/ProbeSideThread.h
     ../beers/node/cut_handover.h
     ../beers/node/default_node_relaxation.h
     ../beers/node/node_relaxation.h
@@ -494,6 +500,7 @@ set(highs_headers
     ../beers/forked/presolve/HighsPostsolveStack.h
     ../third_party/highs/highs/presolve/HighsSymmetry.h
     ../beers/forked/presolve/HPresolve.h
+    ../beers/presolve/ComplementarityPresolveCounts.h
     ../third_party/highs/highs/presolve/HPresolveAnalysis.h
     ../third_party/highs/highs/presolve/PresolveComponent.h
     ../third_party/highs/highs/simplex/HApp.h
@@ -514,7 +521,6 @@ set(highs_headers
     ../third_party/highs/highs/util/HFactorDebug.h
     ../third_party/highs/highs/util/HighsCDouble.h
     ../third_party/highs/highs/util/HighsComponent.h
-    ../third_party/highs/highs/util/HighsCondVarWait.h
     ../third_party/highs/highs/util/HighsDataStack.h
     ../third_party/highs/highs/util/HighsDisjointSets.h
     ../third_party/highs/highs/util/HighsHash.h
@@ -531,6 +537,7 @@ set(highs_headers
     ../third_party/highs/highs/util/HighsSparseMatrix.h
     ../third_party/highs/highs/util/HighsSparseVectorSum.h
     ../third_party/highs/highs/util/HighsSplay.h
+    ../beers/util/CondVarWait.h
     ../beers/util/MemoryProbe.h
     ../third_party/highs/highs/util/HighsTimer.h
     ../third_party/highs/highs/util/HighsUtils.h

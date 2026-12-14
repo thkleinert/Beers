@@ -1,5 +1,10 @@
 # `beers` — Beers, the bilevel solver
 
+Beers is a hard fork of [HiGHS](https://github.com/ERGO-Code/HiGHS) 1.15.1: HiGHS's presolve,
+MIP framework, built-in simplex and IPX interior point solver run underneath, extended for
+complementarity. This directory holds what Beers added, and in `forked/` the HiGHS files Beers
+changed most.
+
 This directory is Beers, the LP-LP bilevel solver. Its bodies compile into `libbeers`
 together with the HiGHS code in `../third_party/highs/` (so a change here can break the build
 of every program that links the library, upstream's unit tests included), and the driver is
@@ -138,17 +143,20 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 
 The complementarity machinery sits in the fork's own MIP-layer units under `mip/` and
 `lp_iface/` here, and in the upstream files Beers owns under `forked/`. The member
-functions written for Beers of the forked node queue, search, separation, debug solution, MIP
+functions written for Beers of the forked node queue, search, separation, worker, debug solution, MIP
 solver, MIP solver data, domain and LP relaxation are defined in Beers files under `mip/`
-(`NodeQueueMembers.cpp`, `SearchMembers.cpp`, `SeparationMembers.cpp`, `DebugSolMembers.cpp`,
+(`NodeQueueMembers.cpp`, `SearchMembers.cpp`, `SeparationMembers.cpp`, `MipWorkerMembers.cpp`, `DebugSolMembers.cpp`,
 `MipSolverMembers.cpp`, `MipSolverDataMembers.cpp`, `MipSolverDataProbe.cpp`,
 `MipSolverDataRemap.cpp`, `RootPrimal.cpp`, `DomainMembers.cpp`, `LpRelaxationMembers.cpp`,
 `LpRelaxationFace.cpp`, `LpRelaxationRootRace.cpp`), and those of the forked presolve and
 postsolve stack under `presolve/` (`ComplementarityPresolve.cpp`, `PostsolveAffineMap.cpp`), and
 those of the forked solver object under `lp_data/` (`SolverSimplexMembers.cpp`,
 `SolverBilevelMembers.cpp`); those forked files keep the
-upstream members, the calls, and the Beers members that need a file-local helper of the forked
-file. The smaller changes to
+upstream members and the calls. The free Beers helpers that the forked MIP files call are declared in `mip/SeparationHelpers.h`,
+`mip/MipSolverHelpers.h`, `mip/RepairLp.h` and `mip/PropagationPreTests.h`. The Beers types and
+declarations that the forked headers need outside their classes are in `mip/ComplementarityPairCheck.h`,
+`mip/DeferredSolution.h`, `mip/MipSolverDataTypes.h`, `mip/ProbeSideThread.h`, `mip/Forward.h` and
+`presolve/ComplementarityPresolveCounts.h`, which those headers include. The smaller changes to
 upstream files are patches recorded in `../third_party/highs/VENDORED.md`. If you are looking
 for it, it is here:
 
@@ -158,7 +166,7 @@ for it, it is here:
 | **Complementarity presolve** | `beers/presolve/ComplementarityPresolve.cpp` — the `HPresolve::compl*` routines, called from `beers/forked/presolve/HPresolve.cpp`; the shared presolve timing in `beers/presolve/PresolveTiming.h` |
 | **Propagation and row-active branching** | `beers/forked/mip/HighsDomain.{h,cpp}`, `HighsDomainChange.h`; complementarity propagation and row-bound changes in `beers/mip/DomainMembers.cpp` |
 | **Pair branching** | `beers/mip/ComplementarityBranching.{h,cpp}` — the engine step, the `ComplementarityBranchingPolicy` registry and the `ComplementarityBranchingPointStrategy` registry (`node` / `face` / `auto`, option `bilevel_complementarity_branching_point`; how to add either: [`docs/branching_policies.md`](docs/branching_policies.md)); `HighsSearch.cpp` only calls it; the face LP is `HighsLpRelaxation::faceCanonicalPoint` |
-| **Cuts** | `beers/mip/ComplementarityCuts`, `SdCapBoundCuts`, `SdRootAggregate`; the cut helpers `beers/forked/mip/HighsCutSafety.{h,cpp}` and `HighsCutSense.h` |
+| **Cuts** | `beers/mip/ComplementarityCuts`, `SdCapBoundCuts`, `SdRootAggregate`; the cut helpers `beers/forked/mip/CutSafety.{h,cpp}` and `CutSense.h` |
 | **Node relaxation** of the tree search (what solves a node; how to plug in your own) | `beers/node/` — see [`docs/node_relaxation.md`](docs/node_relaxation.md) |
 | **Dual degeneracy** | `beers/mip/LambdaCleanup.{h,cpp}` |
 | **MIP-layer primal heuristics** (complementarity RINS, the guessed-cutoff sub-MIP, the candidate one-opt) | `beers/mip/RootPrimal.cpp` — see [`docs/heuristics.md`](docs/heuristics.md) |
