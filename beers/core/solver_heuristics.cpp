@@ -150,14 +150,12 @@ SolverHeuristics::setup_root_heuristics(const PadmRootOptions& opts)
             heur_.user_node_pub_freq_ = std::max(1LL, k);
             problem_.set_mip_node_query_frequency(heur_.user_node_pub_freq_);
           }
-        // First-class invocation: the MIP core drives the heuristics
-        // through the MipHeuristicHook at its native call points
-        // (first root LP before separation, per incumbent-less separation
-        // round, end of root, node cadence) -- see run_heuristics in
-        // kkt_heuristics.hpp.  This replaces the kCallbackMipUserSolution
-        // route, whose only seeded root call point was END of root: a
-        // separation loop that ate the whole budget starved the heuristics
-        // outright (neos-934278_0_100 with root cuts).
+        // The MIP core drives the heuristics through the MipHeuristicHook
+        // at its native call points (first root LP before separation, per
+        // incumbent-less separation round, end of root, node cadence) -- see
+        // KktHeuristics::run_heuristics in kkt_heuristics.h.  The first root
+        // LP call point gives them a seed before the separation loop, so a
+        // loop that spends the whole budget cannot starve them.
         hook_.owner = this;
         problem_.set_mip_heuristic_hook(&hook_);
         hook_installed_ = true;

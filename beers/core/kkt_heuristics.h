@@ -111,14 +111,10 @@ namespace beers
         /// WHO produced this point.  Set where the candidate is built, never
         /// inferred from `tag`.
         ///
-        /// The polish lane's eligibility used to be recovered from the
-        /// display string (`tag.rfind("[greedy", 0) == 0`), which was correct
-        /// but silent: a new or renamed tag changed which candidates get
-        /// polished with no compile-time signal, and the failure mode is a
-        /// lane quietly losing its polish.  That happened twice -- the
-        /// since-removed parallel greedy lanes, and the off arm of
-        /// the former greedy-only rounding-candidate switch.  A typed field
-        /// makes the next one a compile error.
+        /// The polish lane's eligibility reads this field, not the display
+        /// string: a new or renamed tag cannot silently change which
+        /// candidates get polished, and a new producer is a compile-time
+        /// decision.
         /// kUser: a user-registered heuristic (bilevel_heuristic.h).  Its
         /// points take part in the stop rules and the injection but NEVER
         /// seed a built-in engine (seed_improves, the polish bar and the DVS
