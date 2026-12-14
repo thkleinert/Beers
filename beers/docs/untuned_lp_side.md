@@ -65,9 +65,6 @@ option the two tests are not registered.
   `-Bsymbolic-functions` (Linux, GCC or Clang): it binds the library's own
   function calls locally for the engine's cross-unit calls and changes no
   arithmetic ([beers_lp_design.md](beers_lp_design.md)).
-- The engine-only Beers LP fixture cases read a pre-captured fixture directory
-  (CMake `BEERS_LP_FIXTURE_SOURCE`; not registered without it): the node-LP
-  trace that captured them was a tuned-simplex instrument.
 - Tests that store a trajectory store this side's: `beers_user_heur_primal{,deadline}`
   query the follower at the all-zero leader (the rounded root-LP leader
   breaks the interdiction budget row on this side's root vertex); the PADM

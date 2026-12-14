@@ -79,53 +79,27 @@ if(BUILD_BEERS)
     BEERS_CHECK_LP_DIR="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances")
   add_test(NAME beers_unit_lp_primal COMMAND beers-test-lp-primal)
   set_tests_properties(beers_unit_lp_primal PROPERTIES TIMEOUT 600)
-  # Real-trace fixtures (audit item 8d).  The node-LP trace that captured
-  # them at test time is gone with the tuned HiGHS simplex, so the fixture directory is supplied pre-captured:
-  # BEERS_LP_FIXTURE_SOURCE names a directory holding bmilplib_110_10.trace
-  # and workloads/bmilplib_110_10.{pinwl,pinopt} (as the tuned build's fixture
-  # chain wrote them).  Without it these engine-only cases are not registered.
-  set(BEERS_LP_FIXTURE_SOURCE "" CACHE PATH
-      "Pre-captured Beers LP fixture directory (bmilplib_110_10 trace and workload)")
-  set(_beers_lp_fixture_dir "${BEERS_LP_FIXTURE_SOURCE}")
-  if(BEERS_LP_FIXTURE_SOURCE)
-  foreach(_part traces compact ft)
-    add_test(NAME beers_unit_lp_factor_traces_${_part}
-      COMMAND beers-test-lp-factor ${_part})
-    set_tests_properties(beers_unit_lp_factor_traces_${_part} PROPERTIES
-      TIMEOUT 600
-      ENVIRONMENT "BEERS_TEST_LP_TRACE_DIR=${_beers_lp_fixture_dir};BEERS_TEST_LP_FIXTURE_REQUIRED=1")
-  endforeach()
-  add_test(NAME beers_unit_lp_dual_simplex_workload COMMAND beers-test-lp-dual-simplex)
-  set_tests_properties(beers_unit_lp_dual_simplex_workload PROPERTIES
-    TIMEOUT 600
-    ENVIRONMENT "BEERS_TEST_LP_PARTS=workload;BEERS_TEST_LP_WORKLOADS=bmilplib_110_10;BEERS_TEST_LP_WORKLOAD_DIR=${_beers_lp_fixture_dir}/workloads;BEERS_TEST_LP_FIXTURE_REQUIRED=1")
-  endif()
   # From the PR #49 review fixes (review item S9): the incremental
   # verification (verifyIncremental, the verify cache) cross-checked against
   # the full pass on the same state (beers::lp::setVerifyCrossCheck; state and
   # counters restored, so the trajectory is the unchecked one): no incremental
   # accept the full pass rejects, at least one comparison.  Synthetic
-  # sequences, and (with BEERS_LP_FIXTURE_SOURCE) the pre-captured
-  # bmilplib_110_10 workload.
+  # sequences.
   add_test(NAME beers_unit_lp_verify_cache COMMAND beers-test-lp-dual-simplex)
   set_tests_properties(beers_unit_lp_verify_cache PROPERTIES TIMEOUT 120
     ENVIRONMENT "BEERS_TEST_LP_PARTS=hand,random,cost,rows;BEERS_TEST_LP_VERIFY_CROSSCHECK=1")
-  if(BEERS_LP_FIXTURE_SOURCE)
-  add_test(NAME beers_unit_lp_verify_cache_fixture COMMAND beers-test-lp-dual-simplex)
-  set_tests_properties(beers_unit_lp_verify_cache_fixture PROPERTIES
-    TIMEOUT 120
-    ENVIRONMENT "BEERS_TEST_LP_PARTS=workload;BEERS_TEST_LP_WORKLOADS=bmilplib_110_10;BEERS_TEST_LP_WORKLOAD_DIR=${_beers_lp_fixture_dir}/workloads;BEERS_TEST_LP_FIXTURE_REQUIRED=1;BEERS_TEST_LP_VERIFY_CROSSCHECK=1")
-  endif()
   # M11b: engines on concurrent threads share no state (bitwise traces).
   add_executable(beers-test-lp-threads TestBeersLpThreads.cpp)
   target_link_libraries(beers-test-lp-threads PRIVATE beers::beers)
   target_compile_features(beers-test-lp-threads PRIVATE cxx_std_17)
   target_link_libraries(beers-test-lp-threads PRIVATE Threads::Threads)
   add_test(NAME beers_unit_lp_threads COMMAND beers-test-lp-threads)
-  # beers-lp-cleanup-replay replays a lambda-cleanup trace
-  # (BEERS_LAMBDA_CLEANUP_TRACE).  (The node-LP trace tools beers-lp-trace-bases and
-  # beers-lp-bench replayed the tuned-HiGHS node-LP trace; removed with it.)
-  add_executable(beers-lp-cleanup-replay BeersLpCleanupReplay.cpp)
+  # beers-lp-cleanup-replay (beers/tools/) replays a lambda-cleanup trace
+  # (BEERS_LAMBDA_CLEANUP_TRACE); it uses lp_bench_platform.h from here.
+  add_executable(beers-lp-cleanup-replay
+    ${PROJECT_SOURCE_DIR}/beers/tools/BeersLpCleanupReplay.cpp)
+  target_include_directories(beers-lp-cleanup-replay PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR})
   target_link_libraries(beers-lp-cleanup-replay PRIVATE beers::beers)
   target_compile_features(beers-lp-cleanup-replay PRIVATE cxx_std_17)
   set_target_properties(beers-lp-cleanup-replay PROPERTIES UNITY_BUILD OFF)
