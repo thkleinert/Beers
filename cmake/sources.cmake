@@ -174,6 +174,15 @@ set(highs_sources
     ../beers/lp/BasisFactorFt.cpp
     ../beers/lp/BasisFactorLayout.cpp
     ../beers/lp/DualSimplex.cpp
+    ../beers/lp/DualSimplexBasis.cpp
+    ../beers/lp/DualSimplexBound.cpp
+    ../beers/lp/DualSimplexCertificates.cpp
+    ../beers/lp/DualSimplexCheckpoint.cpp
+    ../beers/lp/DualSimplexExports.cpp
+    ../beers/lp/DualSimplexModel.cpp
+    ../beers/lp/DualSimplexRecovery.cpp
+    ../beers/lp/DualSimplexShifts.cpp
+    ../beers/lp/DualSimplexVerify.cpp
     ../beers/lp/DualState.cpp
     ../beers/lp/EtaFile.cpp
     ../beers/lp/IndexedVector.cpp
@@ -182,6 +191,7 @@ set(highs_sources
     ../beers/lp/MinorFactor.cpp
     ../beers/lp/MinorUpdate.cpp
     ../beers/lp/PrimalPhase1.cpp
+    ../beers/lp/PrimalPhase2.cpp
     ../beers/lp/Config.cpp
     ../beers/lp/Engine.cpp
     ../beers/lp/Env.cpp
@@ -265,6 +275,15 @@ set(highs_sources
     ../beers/core/gated_network_structure.cpp
     ../beers/core/heuristic_manager.cpp
     ../beers/core/kkt_heuristics.cpp
+    ../beers/core/kkt_heuristics_bounds.cpp
+    ../beers/core/kkt_heuristics_candidates.cpp
+    ../beers/core/kkt_heuristics_dvs.cpp
+    ../beers/core/kkt_heuristics_greedy.cpp
+    ../beers/core/kkt_heuristics_node.cpp
+    ../beers/core/kkt_heuristics_padm.cpp
+    ../beers/core/kkt_heuristics_report.cpp
+    ../beers/core/kkt_heuristics_root_pass.cpp
+    ../beers/core/kkt_heuristics_user.cpp
     ../beers/core/sd_exact_row.cpp
     ../beers/core/kkt_reformulation.cpp
     ../beers/core/lambda_bound_derivation.cpp
@@ -281,7 +300,6 @@ set(highs_sources
     ../beers/data/instance_loader.cpp
     ../beers/data/log_layout.cpp
     ../beers/data/model_builder.cpp
-    ../beers/data/solution_handler.cpp
     ../beers/padm/padm_heuristic.cpp
     ../beers/padm/padm_block.cpp
     ../beers/padm/padm_reformulation.cpp
@@ -469,11 +487,9 @@ set(highs_headers
     ../beers/data/instance_data.h
     ../beers/data/instance_loader.h
     ../beers/data/model_builder.h
-    ../beers/data/solution_handler.h
     ../beers/data/default_exception.hpp
     ../beers/data/dual_column_facts.hpp
     ../beers/data/file_handling.hpp
-    ../beers/data/hgs_options.hpp
     ../beers/data/ll_row_view.hpp
     ../beers/data/mip_solver_exit_codes.hpp
     ../beers/data/model_sanity_checker.hpp

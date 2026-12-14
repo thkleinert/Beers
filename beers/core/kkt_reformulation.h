@@ -48,11 +48,9 @@
 #include <beers/data/ll_row_view.hpp>
 #include <beers/data/model_builder.h>
 #include <beers/data/model_sanity_checker.hpp>
-#include <beers/data/solution_handler.h>
 #include <beers/data/solver_parameters.hpp>
 #include <beers/data/default_exception.hpp>
 #include <beers/data/model_ops.h>
-#include <beers/data/hgs_options.hpp>
 #include <beers/data/sparse_matrix.hpp>
 #include <beers/data/sparse_vector.hpp>
 #include <beers/data/variable_vector.hpp>
@@ -410,11 +408,6 @@ namespace beers
         for (const auto& u : heur_.user_heuristics_) n.push_back(u.name);
         return n;
       }
-      // Undo the BEERS_USERSOL_NODE_FREQ the user-owned node cadence set
-      // (no-op otherwise).  Called by the solver once run_mip returns.
-      void
-      restore_user_node_env();
-
       // Root-heuristic manager setup: registers the single user-solution
       // callback under which every root heuristic (PADM, greedy
       // follower-response, LP-point rounding) runs as an isolated peer; the
@@ -522,8 +515,6 @@ namespace beers
       // detection classified that as "plain LP" and appended a second,
       // contradictory synthesized report after the real one.
       bool model_is_mip() const;
-
-    public:
 
     private:
 
@@ -708,6 +699,12 @@ namespace beers
         runHeuristics(MipHeuristicCallPoint call_point,
                       const HighsCallbackOutput& data_out,
                       HighsCallbackInput& data_in) override;
+        // The kNode cadence in evaluated open nodes (0: no node calls), set
+        // by setup_root_heuristics: node PADM's frequency, else the
+        // user-owned cadence (HeuristicManager::user_node_pub_freq_).
+        int64_t node_call_frequency = 0;
+        int64_t
+        nodeCallFrequency() const override { return node_call_frequency; }
       };
       HeurHookAdapter heur_hook_;
 
