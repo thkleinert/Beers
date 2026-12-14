@@ -322,137 +322,10 @@ bool ProbePass::run() {
   // refutations still awaiting a re-solve verdict were misses; an idle
   // verdict makes it the side's miss count, a moving one resets it.
   GatePassScope gate_pass_scope{share, gate_inv};
-  // Witness bookkeeping shared by the column and row loops.  Side A's
-  // optimal solution is stashed only when side B will actually solve the LP
-  // (otherwise the LP still holds A's solution when the pair is decided).
   stash_on = redcost_on;
-  auto afterSideA = [&](double zA, bool doB) {
-    ranA = last_ran_lp;
-    itersA = last_lp_iters;
-    exactA = !last_eval_extra_changes;
-    stashA_genuine = false;
-    if (!stash_on || !ranA || !(zA < cutoff) || !doB) return;
-    stashA_genuine = last_lp_genuine;
-    if (!stashA_genuine) return;
-    stashA_obj = lp->getObjective();
-    stashA_col = lp->getSolution().col_value;
-    stashA_row = lp->getSolution().row_value;
-    if (redcost_on) {
-      stashA_cdual = lp->getSolution().col_dual;
-      stashA_rdual = lp->getSolution().row_dual;
-      lp->getBasisStatuses(stashA_cstat, stashA_rstat);
-    }
-  };
-  auto afterSideB = [&]() {
-    ranB = last_ran_lp;
-    itersB = last_lp_iters;
-    exactB = !last_eval_extra_changes;
-  };
-  // --- Option 1: reduced-cost fixing from a genuine optimum of the current
-  // base (duals + basis statuses + objective z*).  For an open pair, forcing
-  // a nonbasic column away from its bound by distance t costs at least
-  // |d| x t, so z* + |d| x t >= cutoff refutes that side without an LP.
-  // Valid for any restriction of the LP the duals came from -- the forced
-  // LPs are restrictions of it.
   allow_row_pins_rc =
       do_row_pairs &&
       (mipdata.num_nodes == mipdata.num_nodes_before_run || config.count_only);
-  auto redcostFix = [&](const std::vector<LpBasisStatus>& cst,
-                        const std::vector<double>& cval,
-                        const std::vector<double>& cdual,
-                        const std::vector<LpBasisStatus>& rst,
-                        const std::vector<double>& rval,
-                        const std::vector<double>& rdual, double zstar) {
-    if (!redcost_on || proved || dom.infeasible()) return;
-    if (!(zstar > -kHighsInf) || (HighsInt)cst.size() < num_col ||
-        (HighsInt)cval.size() < num_col || (HighsInt)cdual.size() < num_col)
-      return;
-    const double need = cutoff - zstar;
-    if (!(need > 0)) return;
-    const double margin = 1e-9 * std::max(1.0, std::fabs(cutoff));
-    auto sideCost = [&](HighsInt j, bool move_up, double target) -> double {
-      // cost of moving nonbasic column j from its bound to `target`
-      if (move_up && cst[j] == LpBasisStatus::kLower)
-        return std::fabs(cdual[j]) * std::max(0.0, target - cval[j]);
-      if (!move_up && cst[j] == LpBasisStatus::kUpper)
-        return std::fabs(cdual[j]) * std::max(0.0, cval[j] - target);
-      return 0.0;
-    };
-    for (size_t i = 0; i < pairs.size() && !proved && !dom.infeasible(); ++i) {
-      const HighsInt sc = pairs[i].first, lam = pairs[i].second;
-      if (sc < 0 || sc >= num_col || lam < 0 || lam >= num_col) continue;
-      const double bv = pairs[i].bound_val;
-      const bool s_pinned = pairs[i].at_upper ? dom.col_lower_[sc] >= bv - mipdata.feastol
-                                              : dom.col_upper_[sc] <= bv + mipdata.feastol;
-      if (s_pinned || dom.col_upper_[lam] <= mipdata.feastol) continue;
-      const double cA = sideCost(lam, /*move_up=*/false, 0.0);       // lambda -> 0
-      const double cB = sideCost(sc, pairs[i].at_upper, bv);          // s -> bound
-      const bool rA = cA >= need + margin, rB = cB >= need + margin;
-      if (rA && rB) { proved = true; break; }
-      const HighsDomainChange s_pin{bv, sc, pairs[i].at_upper ? HighsBoundType::kLower
-                                                              : HighsBoundType::kUpper};
-      if (rA) { applyDecision(s_pin); ++redcost_fixes; }
-      else if (rB) { applyDecision({0.0, lam, HighsBoundType::kUpper}); ++redcost_fixes; }
-    }
-    if (!allow_row_pins_rc) return;
-    const HighsInt nrow = (HighsInt)dom.row_upper_.size();
-    if ((HighsInt)rst.size() < nrow || (HighsInt)rval.size() < nrow ||
-        (HighsInt)rdual.size() < nrow)
-      return;
-    for (size_t i = 0; i < row_pairs.size() && !proved && !dom.infeasible(); ++i) {
-      const HighsInt row = row_pairs[i].first, lam = row_pairs[i].second;
-      if (lam < 0 || lam >= num_col || row < 0 || row >= nrow) continue;
-      if (dom.col_upper_[lam] <= mipdata.feastol) continue;
-      const double bv = row_pairs[i].bound_val;
-      if (row_pairs[i].at_upper ? dom.row_lower_[row] >= bv - mipdata.feastol
-                                : dom.row_upper_[row] <= bv + mipdata.feastol)
-        continue;
-      const double cA = sideCost(lam, false, 0.0);
-      double cB = 0.0;
-      if (row_pairs[i].at_upper && rst[row] == LpBasisStatus::kLower)
-        cB = std::fabs(rdual[row]) * std::max(0.0, bv - rval[row]);
-      else if (!row_pairs[i].at_upper && rst[row] == LpBasisStatus::kUpper)
-        cB = std::fabs(rdual[row]) * std::max(0.0, rval[row] - bv);
-      const bool rA = cA >= need + margin, rB = cB >= need + margin;
-      if (rA && rB) { proved = true; break; }
-      const HighsDomainChange pin =
-          row_pairs[i].at_upper ? HighsDomainChange{bv, row, HighsBoundType::kLower, true}
-                                : HighsDomainChange{bv, row, HighsBoundType::kUpper, true};
-      if (rA) { applyDecision(pin); ++redcost_fixes; }
-      else if (rB) { applyDecision({0.0, lam, HighsBoundType::kUpper}); ++redcost_fixes; }
-    }
-  };
-  auto redcostFixFromLp = [&]() {
-    if (!redcost_on || !last_lp_genuine) return;
-    const auto sol = lp->getSolution();
-    lp->getBasisStatuses(live_cstat, live_rstat);
-    redcostFix(live_cstat, sol.col_value, sol.col_dual, live_rstat,
-               sol.row_value, sol.row_dual, lp->getObjective());
-  };
-  // After the pair's decision was applied: dom ∩ decided-side is the new
-  // base, and the decided side's own optimal solution is its optimum.  `v0`
-  // is the change-stack size before the decision.  A witnessed (skipped)
-  // decided side leaves the existing witness in place -- it satisfies the
-  // decision already and verifyWitness re-checks the cascade.
-  auto harvestPairDecision = [&](bool rA, bool rB, size_t v0) {
-    // New base objective from the decided side's genuine optimum.
-    if (rA && ranB && last_lp_genuine)
-      cur_base_obj = std::max(cur_base_obj, lp->getObjective());
-    else if (rB && ranA && stashA_genuine)
-      cur_base_obj = std::max(cur_base_obj, stashA_obj);
-    // Reduced-cost fixing (option 1) from the decided side's own optimum:
-    // B's is the LP's current solution when B ran; A's is the stash.
-    if (redcost_on) {
-      if (rA && ranB) redcostFixFromLp();
-      else if (rB && ranA && stashA_genuine) {
-        if (ranB)
-          redcostFix(stashA_cstat, stashA_col, stashA_cdual, stashA_rstat,
-                     stashA_row, stashA_rdual, stashA_obj);
-        else
-          redcostFixFromLp();
-      }
-    }
-  };
   // Ascending scan with a descending fallback and a pre-sniff (the former
   // scan mode 12).  Its one failure mode (eil33, nursesched: the refuting
   // pairs are the large-value ones and the ascending scan stalls with
@@ -585,7 +458,7 @@ bool ProbePass::run() {
     census_ph = scan_phase;
     census_loop = gate_kind;
     const double zA = evalSide({0.0, lam, HighsBoundType::kUpper}, doA);
-    afterSideA(zA, doB);
+    recordSideA(zA, doB);
     if (cancel.load(std::memory_order_relaxed) || pastDeadline()) break;
     // Option 5: A refuted -> B is the decision; skip its LP (propagation
     // only, so a propagation closure is still caught).  Not in the sniff.
@@ -593,7 +466,7 @@ bool ProbePass::run() {
     census_ph = scan_phase;
     census_loop = gate_kind;
     const double zB = evalSide(s_pin, doB);
-    afterSideB();
+    recordSideB();
     if (scan_phase == 1) ++phase1_pairs;
     const bool rA = zA >= cutoff, rB = zB >= cutoff;
     if ((rA && !ranA) || (rB && !ranB)) batch_nonlp = true;
@@ -696,13 +569,13 @@ bool ProbePass::run() {
     census_ph = scan_phase;
     census_loop = gate_kind;
     const double zA = evalSide({0.0, lam, HighsBoundType::kUpper}, doA);
-    afterSideA(zA, doB);
+    recordSideA(zA, doB);
     if (cancel.load(std::memory_order_relaxed) || pastDeadline()) break;
     census_side = 'B';
     census_ph = scan_phase;
     census_loop = gate_kind;
     const double zB = evalSide(pin, doB);
-    afterSideB();
+    recordSideB();
     const bool rA = zA >= cutoff, rB = zB >= cutoff;
     if ((rA && !ranA) || (rB && !ranB)) batch_nonlp = true;
     // Same improving-bound harvest as the column loop: residual-0 OR
@@ -1607,6 +1480,145 @@ void ProbePass::openTailWindow() {
   if (!tail_on) return;
   tail_loop_start = gateElapsed();
   tail_last_dec = std::max(tail_last_dec, tail_loop_start);
+}
+
+// Witness bookkeeping shared by the column and row loops.  Side A's
+// optimal solution is stashed only when side B will actually solve the LP
+// (otherwise the LP still holds A's solution when the pair is decided).
+void ProbePass::recordSideA(double zA, bool doB) {
+  ranA = last_ran_lp;
+  itersA = last_lp_iters;
+  exactA = !last_eval_extra_changes;
+  stashA_genuine = false;
+  if (!stash_on || !ranA || !(zA < cutoff) || !doB) return;
+  stashA_genuine = last_lp_genuine;
+  if (!stashA_genuine) return;
+  stashA_obj = lp->getObjective();
+  stashA_col = lp->getSolution().col_value;
+  stashA_row = lp->getSolution().row_value;
+  if (redcost_on) {
+    stashA_cdual = lp->getSolution().col_dual;
+    stashA_rdual = lp->getSolution().row_dual;
+    lp->getBasisStatuses(stashA_cstat, stashA_rstat);
+  }
+}
+
+void ProbePass::recordSideB() {
+  ranB = last_ran_lp;
+  itersB = last_lp_iters;
+  exactB = !last_eval_extra_changes;
+}
+
+// --- Option 1: reduced-cost fixing from a genuine optimum of the current
+// base (duals + basis statuses + objective z*).  For an open pair, forcing
+// a nonbasic column away from its bound by distance t costs at least
+// |d| x t, so z* + |d| x t >= cutoff refutes that side without an LP.
+// Valid for any restriction of the LP the duals came from -- the forced
+// LPs are restrictions of it.
+void ProbePass::redcostFix(const std::vector<LpBasisStatus>& cst,
+                           const std::vector<double>& cval,
+                           const std::vector<double>& cdual,
+                           const std::vector<LpBasisStatus>& rst,
+                           const std::vector<double>& rval,
+                           const std::vector<double>& rdual, double zstar) {
+  if (!redcost_on || proved || dom.infeasible()) return;
+  if (!(zstar > -kHighsInf) || (HighsInt)cst.size() < num_col ||
+      (HighsInt)cval.size() < num_col || (HighsInt)cdual.size() < num_col)
+    return;
+  const double need = cutoff - zstar;
+  if (!(need > 0)) return;
+  const double margin = 1e-9 * std::max(1.0, std::fabs(cutoff));
+  for (size_t i = 0; i < pairs.size() && !proved && !dom.infeasible(); ++i) {
+    const HighsInt sc = pairs[i].first, lam = pairs[i].second;
+    if (sc < 0 || sc >= num_col || lam < 0 || lam >= num_col) continue;
+    const double bv = pairs[i].bound_val;
+    const bool s_pinned = pairs[i].at_upper ? dom.col_lower_[sc] >= bv - mipdata.feastol
+                                            : dom.col_upper_[sc] <= bv + mipdata.feastol;
+    if (s_pinned || dom.col_upper_[lam] <= mipdata.feastol) continue;
+    const double cA = nonbasicMoveCost(cst, cval, cdual, lam,
+                                       /*move_up=*/false, 0.0);  // lambda -> 0
+    const double cB = nonbasicMoveCost(cst, cval, cdual, sc,
+                                       pairs[i].at_upper, bv);  // s -> bound
+    const bool rA = cA >= need + margin, rB = cB >= need + margin;
+    if (rA && rB) { proved = true; break; }
+    const HighsDomainChange s_pin{bv, sc, pairs[i].at_upper ? HighsBoundType::kLower
+                                                            : HighsBoundType::kUpper};
+    if (rA) { applyDecision(s_pin); ++redcost_fixes; }
+    else if (rB) { applyDecision({0.0, lam, HighsBoundType::kUpper}); ++redcost_fixes; }
+  }
+  if (!allow_row_pins_rc) return;
+  const HighsInt nrow = (HighsInt)dom.row_upper_.size();
+  if ((HighsInt)rst.size() < nrow || (HighsInt)rval.size() < nrow ||
+      (HighsInt)rdual.size() < nrow)
+    return;
+  for (size_t i = 0; i < row_pairs.size() && !proved && !dom.infeasible(); ++i) {
+    const HighsInt row = row_pairs[i].first, lam = row_pairs[i].second;
+    if (lam < 0 || lam >= num_col || row < 0 || row >= nrow) continue;
+    if (dom.col_upper_[lam] <= mipdata.feastol) continue;
+    const double bv = row_pairs[i].bound_val;
+    if (row_pairs[i].at_upper ? dom.row_lower_[row] >= bv - mipdata.feastol
+                              : dom.row_upper_[row] <= bv + mipdata.feastol)
+      continue;
+    const double cA = nonbasicMoveCost(cst, cval, cdual, lam, false, 0.0);
+    double cB = 0.0;
+    if (row_pairs[i].at_upper && rst[row] == LpBasisStatus::kLower)
+      cB = std::fabs(rdual[row]) * std::max(0.0, bv - rval[row]);
+    else if (!row_pairs[i].at_upper && rst[row] == LpBasisStatus::kUpper)
+      cB = std::fabs(rdual[row]) * std::max(0.0, rval[row] - bv);
+    const bool rA = cA >= need + margin, rB = cB >= need + margin;
+    if (rA && rB) { proved = true; break; }
+    const HighsDomainChange pin =
+        row_pairs[i].at_upper ? HighsDomainChange{bv, row, HighsBoundType::kLower, true}
+                              : HighsDomainChange{bv, row, HighsBoundType::kUpper, true};
+    if (rA) { applyDecision(pin); ++redcost_fixes; }
+    else if (rB) { applyDecision({0.0, lam, HighsBoundType::kUpper}); ++redcost_fixes; }
+  }
+}
+
+double ProbePass::nonbasicMoveCost(const std::vector<LpBasisStatus>& cst,
+                                   const std::vector<double>& cval,
+                                   const std::vector<double>& cdual,
+                                   HighsInt j, bool move_up,
+                                   double target) {
+  // cost of moving nonbasic column j from its bound to `target`
+  if (move_up && cst[j] == LpBasisStatus::kLower)
+    return std::fabs(cdual[j]) * std::max(0.0, target - cval[j]);
+  if (!move_up && cst[j] == LpBasisStatus::kUpper)
+    return std::fabs(cdual[j]) * std::max(0.0, cval[j] - target);
+  return 0.0;
+}
+
+void ProbePass::redcostFixFromLp() {
+  if (!redcost_on || !last_lp_genuine) return;
+  const auto sol = lp->getSolution();
+  lp->getBasisStatuses(live_cstat, live_rstat);
+  redcostFix(live_cstat, sol.col_value, sol.col_dual, live_rstat,
+             sol.row_value, sol.row_dual, lp->getObjective());
+}
+
+// After the pair's decision was applied: dom ∩ decided-side is the new
+// base, and the decided side's own optimal solution is its optimum.  `v0`
+// is the change-stack size before the decision.  A witnessed (skipped)
+// decided side leaves the existing witness in place -- it satisfies the
+// decision already and verifyWitness re-checks the cascade.
+void ProbePass::harvestPairDecision(bool rA, bool rB, size_t v0) {
+  // New base objective from the decided side's genuine optimum.
+  if (rA && ranB && last_lp_genuine)
+    cur_base_obj = std::max(cur_base_obj, lp->getObjective());
+  else if (rB && ranA && stashA_genuine)
+    cur_base_obj = std::max(cur_base_obj, stashA_obj);
+  // Reduced-cost fixing (option 1) from the decided side's own optimum:
+  // B's is the LP's current solution when B ran; A's is the stash.
+  if (redcost_on) {
+    if (rA && ranB) redcostFixFromLp();
+    else if (rB && ranA && stashA_genuine) {
+      if (ranB)
+        redcostFix(stashA_cstat, stashA_col, stashA_cdual, stashA_rstat,
+                   stashA_row, stashA_rdual, stashA_obj);
+      else
+        redcostFixFromLp();
+    }
+  }
 }
 
 }  // namespace mip

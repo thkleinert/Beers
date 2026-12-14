@@ -326,6 +326,20 @@ class ProbePass {
   void gateEnterLoop(int kind);
   void gateLeaveLoop();
   void openTailWindow();
+  void recordSideA(double zA, bool doB);
+  void recordSideB();
+  void redcostFix(const std::vector<LpBasisStatus>& cst,
+                  const std::vector<double>& cval,
+                  const std::vector<double>& cdual,
+                  const std::vector<LpBasisStatus>& rst,
+                  const std::vector<double>& rval,
+                  const std::vector<double>& rdual, double zstar);
+  static double nonbasicMoveCost(const std::vector<LpBasisStatus>& cst,
+                                 const std::vector<double>& cval,
+                                 const std::vector<double>& cdual, HighsInt j,
+                                 bool move_up, double target);
+  void redcostFixFromLp();
+  void harvestPairDecision(bool rA, bool rB, size_t v0);
   // Leaves the loop's gate (gateLeaveLoop) when the loop returns.
   struct GateLoopScope {
     ProbePass& pass;
