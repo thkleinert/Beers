@@ -290,6 +290,7 @@ set(highs_sources
     ../beers/core/ll_presolve.cpp
     ../beers/core/follower_unboundedness.cpp
     ../beers/core/solver.cpp
+    ../beers/core/solver_heuristics.cpp
     ../beers/core/strategy_cuts.cpp
     ../beers/core/ul_presolve.cpp
     ../beers/core/version.cpp
@@ -477,6 +478,7 @@ set(highs_headers
     ../beers/core/ll_presolve.h
     ../beers/core/follower_unboundedness.h
     ../beers/core/solver.h
+    ../beers/core/solver_heuristics.h
     ../beers/core/strategy_cuts.h
     ../beers/core/ul_presolve.h
     ../beers/core/lambda_bound_oracle.hpp

@@ -55,7 +55,7 @@ namespace beers
       //
       // The context and the sink are plain objects built per CALL by
       // run_user_heuristic (which, as a KktHeuristics member, reads the
-      // reformulation through the friendship and hands them pointers): they
+      // reformulation through its view and hands them pointers): they
       // die with the call, which is the "do not retain" contract of the
       // public header.
 
@@ -414,7 +414,7 @@ namespace beers
       double
       KktHeuristics::user_cert_floor() const
       {
-        const HighsLp& klp = r_.model_.getLp();
+        const HighsLp& klp = v_.model.getLp();
         return kUserCertFixedTicks
           + double(klp.a_matrix_.numNz() + klp.num_col_ + klp.num_row_);
       }
@@ -423,7 +423,7 @@ namespace beers
       KktHeuristics::user_value_limit() const
       {
         double inf = kHighsInf;
-        if (r_.model_.getOptionValue("infinite_bound", inf)
+        if (v_.model.getOptionValue("infinite_bound", inf)
             != HighsStatus::kOk || !(inf > 0.0))
           inf = kHighsInf;
         return inf;
@@ -439,14 +439,14 @@ namespace beers
         // never start at or past the -t deadline
         if (!(wall_limit > Real(0)))
           return false;
-        HeuristicManager& m = r_.heur_;
-        const InstanceData& d = r_.data_;
+        HeuristicManager& m = heur_;
+        const InstanceData& d = v_.data;
         const Index n_primal = d.num_primal_vars;
         if (Index(xy.size()) != n_primal || !(budget > Real(0)))
           return false;
         if (!m.user_dual_lp_)
           {
-            HighsLp lp = r_.model_.getLp();
+            HighsLp lp = v_.model.getLp();
             lp.integrality_.clear();
             lp.bilevel_.pairs.clear();
             lp.bilevel_.row_pairs.clear();
@@ -461,7 +461,7 @@ namespace beers
             // the model's options, the engine answers it
             m.user_dual_lp_ = ::beers::util::make_aux_lp(
                 ::beers::util::aux_lp_settings(1, /*presolve_off=*/true),
-                r_.model_, ::beers::util::AuxLpOwner::kUserDuals);
+                v_.model, ::beers::util::AuxLpOwner::kUserDuals);
             if (!m.user_dual_lp_ ||
                 ::beers::util::aux_lp_load(*m.user_dual_lp_,
                                                     std::move(lp))
@@ -478,7 +478,7 @@ namespace beers
         // Complementarity: a dual whose primal side is slack must be 0.
         // Slacks off the instance AS STORED (follower rows <=, its boxes).
         const double tol = 1e-6;
-        const Index d0 = r_.first_dual_var_idx_;
+        const Index d0 = v_.first_dual_var_idx;
         const Index ul_rows = d.ul_num_primal_constraints;
         std::vector<double> act(d.ll_num_primal_constraints, 0.0),
           rhs(d.ll_num_primal_constraints, 0.0);
@@ -555,13 +555,13 @@ namespace beers
       KktHeuristics::Index
       KktHeuristics::num_kkt_cols() const
       {
-        return ::beers::util::hgs_num_vars(r_.model_);
+        return ::beers::util::hgs_num_vars(v_.model);
       }
 
       KktHeuristics::Real
       KktHeuristics::kkt_objective(const RealVector& full) const
       {
-        const HighsLp& lp = r_.model_.getLp();
+        const HighsLp& lp = v_.model.getLp();
         Real v = Real(lp.offset_);
         const Index n = std::min(Index(full.size()), Index(lp.col_cost_.size()));
         for (Index j = 0; j < n; ++j)
@@ -578,7 +578,7 @@ namespace beers
         if (effort_used) *effort_used = tick_mode
           ? Real(kUserCertFixedTicks / det_ticks_per_sec()) : Real(0);
         FollowerResponse fr;
-        if (Index(x.size()) != r_.data_.ul_num_primal_vars)
+        if (Index(x.size()) != v_.data.ul_num_primal_vars)
           return fr;
         for (const Real v : x)
           if (!std::isfinite(v)) return fr;
@@ -588,13 +588,13 @@ namespace beers
             fr.status = FollowerResponse::Status::kFailed;
             return fr;
           }
-        HeuristicManager& m = r_.heur_;
+        HeuristicManager& m = heur_;
         if (!m.user_greedy_)
           {
             // Built on the first request only: a solve whose heuristics
             // never ask pays nothing.
             m.user_greedy_.reset(
-              new GreedyHeuristic(r_.model_, r_.data_, r_.greedy_dom_shift()));
+              new GreedyHeuristic(v_.model, v_.data, v_.greedy_dom_shift()));
             m.user_greedy_->set_hpr_fallback(false);
             // and never the EFFECTIVE bounds (adopt_effective_bounds): they
             // are consequences of the whole KKT model, leader rows included,
@@ -606,7 +606,7 @@ namespace beers
             // bounds stay: bilevel presolve pins follow the regime rule
             // (follower rows and boxes only).
             double gate_tol = 1e-6;
-            r_.model_.getOptionValue("mip_feasibility_tolerance", gate_tol);
+            v_.model.getOptionValue("mip_feasibility_tolerance", gate_tol);
             m.user_greedy_->set_gate_tolerance(Real(gate_tol));
           }
         if (!m.user_greedy_->ok())
@@ -656,8 +656,8 @@ namespace beers
         if (!ok)
           return fr;
         const RealVector& xy = g->best_primal();
-        const Index ul = r_.data_.ul_num_primal_vars;
-        const Index n = r_.data_.num_primal_vars;
+        const Index ul = v_.data.ul_num_primal_vars;
+        const Index n = v_.data.num_primal_vars;
         if (Index(xy.size()) < n)
           return fr;
         fr.status = FollowerResponse::Status::kOk;
@@ -667,29 +667,29 @@ namespace beers
         // greedy's objective is the linear part only: add the leader
         // objective CONSTANT, as leader_objective_value, the KKT objective
         // and the incumbent do
-        fr.leader_objective = double(g->best_obj()) + double(r_.data_.ul_obj_const);
+        fr.leader_objective = double(g->best_obj()) + double(v_.data.ul_obj_const);
         return fr;
       }
 
       void
       KktHeuristics::user_solve_start(const HighsCallbackOutput* data_out)
       {
-        r_.heur_.user_solve_started_ = true;
-        for (UserHeuristic& u : r_.heur_.user_heuristics_)
+        heur_.user_solve_started_ = true;
+        for (UserHeuristic& u : heur_.user_heuristics_)
           {
             if (u.disabled)
               continue;
             UserHeurContext ctx;
-            ctx.data = &r_.data_;
-            ctx.model = &r_.model_;
+            ctx.data = &v_.data;
+            ctx.model = &v_.model;
             ctx.n_kkt = num_kkt_cols();
-            ctx.first_dual = r_.first_dual_var_idx_;
-            ctx.col_pairs = &r_.compl_pairs_;
-            ctx.row_pairs_v = &r_.compl_row_pairs_;
-            if (!r_.heur_.eff_lb_.empty())
+            ctx.first_dual = v_.first_dual_var_idx;
+            ctx.col_pairs = &v_.compl_pairs;
+            ctx.row_pairs_v = &v_.compl_row_pairs;
+            if (!heur_.eff_lb_.empty())
               {
-                ctx.eff_lb = &r_.heur_.eff_lb_;
-                ctx.eff_ub = &r_.heur_.eff_ub_;
+                ctx.eff_lb = &heur_.eff_lb_;
+                ctx.eff_ub = &heur_.eff_ub_;
               }
             ctx.d = data_out;
             ctx.cp = HeuristicCallPoint::kRoot;
@@ -721,7 +721,7 @@ namespace beers
       {
         return u.sched.time_cap > 0.0
           ? Real(u.sched.time_cap)
-          : Real(0.05) * r_.heur_.padm_opts_.bnb_time_limit;
+          : Real(0.05) * heur_.padm_opts_.bnb_time_limit;
       }
 
       KktHeuristics::UserRunResult
@@ -733,7 +733,7 @@ namespace beers
                                         Real cap_limit)
       {
         UserRunResult res;
-        HeuristicManager& m = r_.heur_;
+        HeuristicManager& m = heur_;
         // OWN cap only: schedule time_cap, default 5 % of the B&B budget
         // (the -t limit less preparation), clamped to the wall deadline.
         const Real cap = std::min(user_call_cap(u), cap_limit);
@@ -741,12 +741,12 @@ namespace beers
         const Real wall = std::max(Real(0), m.wall_left(data_out));
 
         UserHeurContext ctx;
-        ctx.data = &r_.data_;
-        ctx.model = &r_.model_;
+        ctx.data = &v_.data;
+        ctx.model = &v_.model;
         ctx.n_kkt = num_kkt_cols();
-        ctx.first_dual = r_.first_dual_var_idx_;
-        ctx.col_pairs = &r_.compl_pairs_;
-        ctx.row_pairs_v = &r_.compl_row_pairs_;
+        ctx.first_dual = v_.first_dual_var_idx;
+        ctx.col_pairs = &v_.compl_pairs;
+        ctx.row_pairs_v = &v_.compl_row_pairs;
         if (!m.eff_lb_.empty())
           {
             ctx.eff_lb = &m.eff_lb_;
@@ -921,7 +921,7 @@ namespace beers
                                      HighsCallbackInput* data_in,
                                      std::vector<HeurCandidate>& cands)
       {
-        HeuristicManager& m = r_.heur_;
+        HeuristicManager& m = heur_;
         if (!m.has_user(unsigned(HeuristicCallPoint::kRootSepaRound)))
           return false;
         if (Dimension(data_out->mip_solution.size()) != num_kkt_cols())
@@ -964,7 +964,7 @@ namespace beers
         // cumulative per-heuristic pool (5 % of the B&B budget, as padm
         // node), skip cadence with exponential backoff, one log line per
         // improvement.
-        HeuristicManager& m = r_.heur_;
+        HeuristicManager& m = heur_;
         if (Dimension(data_out->mip_solution.size()) != num_kkt_cols())
           return;   // no point published
         const Real builtin_start =

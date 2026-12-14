@@ -10,6 +10,7 @@
 #include "Highs.h"
 #include "beers/core/kkt_reformulation.h"
 #include "beers/core/solver.h"
+#include "beers/core/solver_heuristics.h"
 #include "beers/data/file_handling.hpp"
 #include "beers/mip/MipHeuristicHook.h"
 #include "beers/util/det_effort.hpp"
@@ -130,10 +131,11 @@ TEST_CASE("replacement-hook-node-cadence", "[heuristic_hook]") {
 // replacement hook neither knows nor sets.
 long long rerunNodeCalls(beers::core::KktReformulation& problem,
                          int node_freq) {
-  beers::core::KktReformulation::PadmRootOptions opts;
+  beers::core::SolverHeuristics heuristics(problem);
+  beers::core::SolverHeuristics::PadmRootOptions opts;
   opts.root = false;
   opts.node_freq = node_freq;
-  problem.setup_root_heuristics(opts);
+  heuristics.setup_root_heuristics(opts);
   NodeCallCounter hook;
   const_cast<Highs&>(problem.kkt_model()).setMipHeuristicHook(&hook);
   problem.run_mip(60.0);

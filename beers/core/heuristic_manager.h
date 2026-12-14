@@ -1,11 +1,8 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  HeuristicManager: every piece of ROOT/NODE heuristic state the KKT
-///         solve carries, extracted out of KktReformulation.  Motivation
-///         (owner question that triggered this): the reformulation had no
-///         business owning heuristic state -- KktHeuristics is a
-///         stateless behaviour view, so ALL heuristic state had accreted on
-///         the reformulation.  This struct now owns it: engine instances
+///         solve carries.  KktHeuristics is a stateless behaviour view, so
+///         this struct owns all of it: engine instances
 ///         (PADM problem, greedy, rounding, DVS), engine flags,
 ///         seeds, the root latches, the wall/pool budget state and its
 ///         methods, node-level backoff counters, and the results table.
@@ -17,9 +14,9 @@
 ///         the model's C1.d representatives.  Generic MIP heuristics live
 ///         inside HiGHS itself.
 ///
-///         KktReformulation embeds one HeuristicManager (`heur_`) and re-exports
-///         the nested types (PadmRootOptions, HeurResult) so
-///         solver.hpp and the KktHeuristics view keep their spellings.
+///         SolverHeuristics (solver_heuristics.h) owns one HeuristicManager
+///         (`heur_`) and re-exports the nested types (PadmRootOptions,
+///         HeurResult).
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
