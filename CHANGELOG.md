@@ -41,6 +41,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The heuristics read the KKT reformulation through a const view
+  (`KktView`) instead of a friend declaration, and their state, hook and
+  setup live on `SolverHeuristics`, which the `Solver` owns (part of #463).
 - No environment variable carries data between layers of the solver: the
   node cadence of the heuristic hook is a setting of the solver object,
   `Highs::setMipNodeQueryFrequency`, instead of `BEERS_USERSOL_NODE_FREQ`
