@@ -41,6 +41,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The Beers test registration is split into one file per subject under
+  `beers/check/registration/`, every test registered through helpers that
+  take its command and properties in one call; tests carry the labels
+  `beers_unit`, `beers_instance`, `beers_timing` or `upstream`. The test list
+  is unchanged (#480).
 - No environment variable carries data between layers of the solver: the
   node cadence of the heuristic hook is a setting of the solver object,
   `Highs::setMipNodeQueryFrequency`, instead of `BEERS_USERSOL_NODE_FREQ`

@@ -69,3 +69,12 @@ if(_beers_tests)
   set_property(TEST ${_beers_tests} APPEND PROPERTY
                FIXTURES_REQUIRED unit_test_build)
 endif()
+# Every test is registered through the helpers, which label its kind.
+foreach(_test IN LISTS _beers_tests)
+  get_test_property(${_test} LABELS _labels)
+  if(NOT "beers_unit" IN_LIST _labels AND NOT "beers_instance" IN_LIST _labels)
+    message(FATAL_ERROR "beers/check: test ${_test} has no kind label; "
+      "register it with beers_test or beers_instance_test "
+      "(registration/helpers.cmake)")
+  endif()
+endforeach()

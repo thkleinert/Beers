@@ -63,7 +63,7 @@ endfunction()
 
 # The property keywords of beers_test, which the other registration helpers
 # pass on.
-set(_BEERS_TEST_FLAGS RUN_SERIAL THREADS_FROM_COMMAND)
+set(_BEERS_TEST_FLAGS RUN_SERIAL THREADS_FROM_COMMAND TIMING)
 set(_BEERS_TEST_VALUES WORKING_DIRECTORY TIMEOUT PROCESSORS SKIP_RETURN_CODE)
 set(_BEERS_TEST_LISTS ENVIRONMENT RESOURCE_LOCK LABELS)
 
@@ -91,13 +91,24 @@ endfunction()
 #            [PROCESSORS <n> | THREADS_FROM_COMMAND]
 #            [RESOURCE_LOCK <lock>...] [RUN_SERIAL]
 #            [SKIP_RETURN_CODE <code>]
-#            [LABELS <label>...])
+#            [LABELS <label>...] [TIMING])
 #
 # add_test plus the listed test properties.  THREADS_FROM_COMMAND declares
 # the command's thread argument (--threads N or -j N) as PROCESSORS when it
 # is 2 or more, so that ctest -j does not run more busy threads than it has
 # slots.  A test whose command runs the beers executable is registered only
 # where that executable is built.
+#
+# Every test gets the label of its kind after its own LABELS (ctest -L and
+# -LE select by them):
+#   beers_instance  the command runs the beers executable (directly, through
+#                   a checker script or through a test program)
+#   beers_unit      any other test: a test program on its own models, a
+#                   checker's self-test, a repository check
+#   beers_timing    with TIMING: the verdict depends on the wall clock, or
+#                   the test loads the machine's CPUs; such a test fails
+#                   when its cores are shared
+# The upstream suite in third_party/highs/check carries the label upstream.
 function(beers_test)
   cmake_parse_arguments(PARSE_ARGV 0 _bt "${_BEERS_TEST_FLAGS}"
     "NAME;${_BEERS_TEST_VALUES}" "COMMAND;${_BEERS_TEST_LISTS}")
@@ -126,6 +137,14 @@ function(beers_test)
     if(_threads GREATER 1)
       set(_bt_PROCESSORS ${_threads})
     endif()
+  endif()
+  if(_runs_beers EQUAL -1)
+    list(APPEND _bt_LABELS beers_unit)
+  else()
+    list(APPEND _bt_LABELS beers_instance)
+  endif()
+  if(_bt_TIMING)
+    list(APPEND _bt_LABELS beers_timing)
   endif()
   foreach(_kw TIMEOUT PROCESSORS SKIP_RETURN_CODE ENVIRONMENT RESOURCE_LOCK
                 LABELS)

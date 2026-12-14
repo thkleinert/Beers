@@ -122,7 +122,7 @@ beers_test_executable(beers-test-symmetry-time-limit TestSymmetryTimeLimit.cpp
   THREADS)
 beers_test(NAME beers_unit_symmetry_time_limit
            COMMAND beers-test-symmetry-time-limit
-  TIMEOUT 60)
+  TIMEOUT 60 TIMING)
 # Presolve's dependent-equations search (issue #229), one test per part:
 # "agree" presolves 1800 random equations, 20 of them sums of two others,
 # at time limits of 60 s and 1e6 s and asserts both remove the 20 rows
@@ -142,7 +142,7 @@ beers_test(NAME beers_unit_dependent_equations_work_limit
   TIMEOUT 120)
 beers_test(NAME beers_unit_dependent_equations_deadline
            COMMAND beers-test-dependent-equations-work deadline
-  TIMEOUT 120)
+  TIMEOUT 120 TIMING)
 # Two presolve loops stop at the time limit (issue #131), one test each:
 # the column loops that call colPresolve (singletonCol) on binaries in
 # pair cliques plus one dense knapsack row, 3 s limit, and
@@ -162,10 +162,10 @@ beers_test(NAME beers_unit_dependent_equations_deadline
 beers_test_executable(beers-test-presolve-time-limit TestPresolveTimeLimit.cpp)
 beers_test(NAME beers_unit_presolve_time_limit_columns
            COMMAND beers-test-presolve-time-limit columns
-  TIMEOUT 60)
+  TIMEOUT 60 TIMING)
 beers_test(NAME beers_unit_presolve_time_limit_enumeration
            COMMAND beers-test-presolve-time-limit enumeration
-  TIMEOUT 60)
+  TIMEOUT 60 TIMING)
 beers_test_executable(beers-test-strengthen-inequalities
   TestStrengthenInequalities.cpp THREADS)
 beers_test(NAME beers_unit_strengthen_inequalities

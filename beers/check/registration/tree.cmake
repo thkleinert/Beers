@@ -18,7 +18,7 @@ beers_test(NAME beers_unit_sd_root_restart COMMAND beers-test-sd-root-restart)
 # drops that LP's optimum.  About 3 s and 1 GB.
 beers_test_executable(beers-test-root-solve-limits TestRootSolveLimits.cpp)
 beers_test(NAME beers_unit_root_solve_limits COMMAND beers-test-root-solve-limits
-  TIMEOUT 120)
+  TIMEOUT 120 TIMING)
 
 # A MIP solve with output_flag=false writes nothing to std::cout, also
 # under BEERS_VERBOSE: the PADM lanes solve their MIP blocks silenced on
@@ -560,7 +560,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
                      "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
                      "$<TARGET_FILE:beers_rss_ballast>" 1.0
     # It bounds a wall-clock delay, so it runs alone (RUN_SERIAL).
-    TIMEOUT 600 PROCESSORS 4 RUN_SERIAL)
+    TIMEOUT 600 PROCESSORS 4 RUN_SERIAL TIMING)
 endif()
 
 # The heuristic hook's node call point under the parallel tree (issue

@@ -120,7 +120,7 @@ beers_test(
   ENVIRONMENT "BEERS_ROOT_PRIMAL_LOG=1;BEERS_DVS_TIME=0.005"
   # The root must prove infeasibility inside the 12 s wall limit, and its
   # cap is sized from that limit, so the test runs alone.
-  RUN_SERIAL
+  RUN_SERIAL TIMING
 )
 # Leader-lifted second seed (docs/heuristics.md): satellites1-25_0_100 has
 # 200 leader/follower twin pairs (identical KKT columns, leader cost 0,
@@ -182,7 +182,7 @@ beers_test(NAME beers_node_padm_load_independent
     load "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
   # It loads every CPU the process may use with busy threads; ctest runs
   # it alone, so no test that asserts a wall-clock budget runs beside it.
-  RUN_SERIAL)
+  RUN_SERIAL TIMING)
 # PADM's one work measure, update + build/64 + 0.25 x scan entries
 # (PRICE/CHUZC/CHUZR), read by the clamp callback and charged by
 # synthetic_ticks() alike (docs/determinism.md, "PADM work measure"):
@@ -202,7 +202,8 @@ beers_test(NAME beers_padm_scan_work
     scan "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}")
 beers_test(NAME beers_padm_work_wall
   COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_padm_budget.py"
-    wall "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}")
+    wall "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
+  TIMING)
 # The serial root PADM tick-clamps every block solve at 1x the remaining
 # budget under BEERS_DETERMINISTIC (docs/determinism.md, "Root-PADM work
 # budget"), and a stalled run stops at the penalty stall
@@ -249,7 +250,7 @@ endfunction()
 # (RESOURCE_LOCK).  The det case loads every CPU the process may use with
 # busy threads; RUN_SERIAL: ctest runs it alone, so no test that asserts a
 # wall-clock budget runs beside the load.
-set(_wall_lock RESOURCE_LOCK beers_user_heur_cpu)
+set(_wall_lock TIMING RESOURCE_LOCK beers_user_heur_cpu)
 # (hp1.dat-100: the alternate-seed pass needs an appended aggregated SD
 # row, which general20-20-10-20-20-4, a single surviving facet type, no
 # longer gets)
@@ -259,7 +260,7 @@ add_beers_user_heur(sepa    "${BEERS_UH_GEN}" ${_wall_lock}) # kRootSepaRound + 
 add_beers_user_heur(rootdone "${BEERS_UH_GEN}")  # kRootDone second pass
 add_beers_user_heur(nodeaccept "${BEERS_UH_MIBLP}") # node kAccepted + re-arm
 add_beers_user_heur(bogus   "${BEERS_UH_GEN}")   # rejected point moves nothing
-add_beers_user_heur(det     "${BEERS_UH_MIBLP}" RUN_SERIAL) # tick-budgeted services: load-independent
+add_beers_user_heur(det     "${BEERS_UH_MIBLP}" RUN_SERIAL TIMING) # tick-budgeted services: load-independent
 add_beers_user_heur(flooddet "${BEERS_UH_HP1}" ${_wall_lock}) # det mode: per-call certification limit
 add_beers_user_heur(primal  "${BEERS_INSTANCE_ROOT}/benchmark-network-interdiction/tree-25_1-3-3_001") # dual completion on an SD-exact model
 add_beers_user_heur(primaldeadline "${BEERS_INSTANCE_ROOT}/benchmark-network-interdiction/tree-25_1-3-3_001") # completion refused past -t
