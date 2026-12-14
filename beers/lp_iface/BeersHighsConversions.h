@@ -1,9 +1,11 @@
 // Available under the MIT License; see LICENSE.
 // The conversions between the solver object's LP types (HighsLp,
 // HighsBasis, HighsBasisStatus, ObjSense) and the engine's neutral ones
-// (beers/lp/LpTypes.h: LpModel, LpBasis, LpBasisStatus, LpSense).  Every
-// unit that translates between the two sides uses these; the engine and
-// the neutral lp_iface units name neither them nor the object's types.
+// (beers/lp/LpTypes.h: LpModel, LpBasis, LpBasisStatus, LpSense), used by
+// the lp_iface units that translate between the two sides (BeersSimplex,
+// BeersObjectLp, the request dump) and by the replay tool.  The engine and
+// the neutral lp_iface units name neither them nor the object's types; the
+// test programs build their models by hand.
 //
 // The two basis-status enums have the same values, so a status converts
 // by a cast; the static_asserts below state the correspondence.

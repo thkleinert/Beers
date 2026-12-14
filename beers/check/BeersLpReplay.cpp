@@ -711,24 +711,12 @@ Outcome runBeers(const LpRequestDumpFile& d, const Options& o, Sequence* seq) {
 
 HighsLp toHighsLp(const LpModel& m) {
   HighsLp lp;
-  lp.num_col_ = m.num_col;
-  lp.num_row_ = m.num_row;
-  lp.sense_ = lp_iface_conversions::objSense(m.sense);
-  lp.offset_ = m.offset;
-  lp.col_cost_ = m.col_cost;
-  lp.col_lower_ = m.col_lower;
-  lp.col_upper_ = m.col_upper;
-  lp.row_lower_ = m.row_lower;
-  lp.row_upper_ = m.row_upper;
-  lp.a_matrix_.format_ = MatrixFormat::kColwise;
-  lp.a_matrix_.num_col_ = m.num_col;
-  lp.a_matrix_.num_row_ = m.num_row;
-  lp.a_matrix_.start_.assign(m.a_start.begin(), m.a_start.end());
-  lp.a_matrix_.index_.assign(m.a_index.begin(), m.a_index.end());
-  lp.a_matrix_.value_ = m.a_value;
+  lp_iface_conversions::highsLpOf(m, lp);
   return lp;
 }
 
+// Unlike lp_iface_conversions::lpModelOf: an empty start array becomes
+// num_col + 1 zeros, and the matrix arrays are copied without truncation.
 LpModel fromHighsLp(const HighsLp& in) {
   HighsLp lp = in;
   lp.a_matrix_.ensureColwise();
