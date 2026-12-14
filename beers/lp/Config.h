@@ -143,12 +143,12 @@ constexpr double kFreshObjError = 1e-8;
 
 // Full reduced-cost passes (d recompute, L(y), verification) run
 // row-wise over the rows with y_i != 0 when those hold at most this
-// fraction of nnz(A) (<= 0 always column-wise).
+// fraction of nnz(A), on dense-A LPs only (kDenseRatio).
 constexpr double kRowwiseDualFraction = 0.3;
 
 // The dense-A passes (row-wise reduced costs, PRICE and Farkas sums,
 // the eligible-partition diff at install, the verification estimate) are
-// used only when nnz(A) >= kDenseRatio (n + m) (0 = always): on sparse LPs
+// used only when nnz(A) >= kDenseRatio (n + m): on sparse LPs
 // their gain is small and their different rounding and partition order
 // only move the pivot path.
 constexpr double kDenseRatio = 32.0;
