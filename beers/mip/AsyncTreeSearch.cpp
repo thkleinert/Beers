@@ -622,7 +622,11 @@ void AsyncTreeSearch::reportAsyncTree(const char* tail) {
 //  * Not deterministic: who steals what depends on timing.  Measure with
 //    several seeds.
 // =========================================================================
-bool AsyncTreeSearch::run() {
+// The hand-over: the global queue becomes worker 0's public queue, the
+// queues join the shared tally, and the vote state, the best-bound
+// interval, the pause clock and the heuristic workers take their start
+// values.
+void AsyncTreeSearch::handOver() {
   st.pub.reserve(k);
   for (HighsInt i = 0; i < k; ++i) {
     st.pub.emplace_back(new HighsNodeQueue());
@@ -669,7 +673,11 @@ bool AsyncTreeSearch::run() {
   last_pause_time = timer_.read();
 
   setHeuristicWorkers();
+}
 
+// The workers: worker 0 on this thread, the others as tasks of the
+// driver's task group; returns once every worker has left its loop.
+void AsyncTreeSearch::runWorkers() {
   mip_.setParallelLock(true);
   // A spawned worker may start late (wakeQueuedWorkers), or, on a tree
   // that ends first, only at the taskWait below (then after the stop, and
@@ -686,7 +694,9 @@ bool AsyncTreeSearch::run() {
   tg.taskWait();
   mip_.setParallelLock(false);
   flushPendingQueries();
+}
 
+bool AsyncTreeSearch::finish() {
   // Final bookkeeping: buffered solutions, leftover nodes back into the
   // global queue (a time limit leaves some), bound and display.
   driver_.syncSolutions();
@@ -786,6 +796,12 @@ bool AsyncTreeSearch::run() {
   mipdata_->printDisplayLine();
   reportAsyncTree("");
   return false;
+}
+
+bool AsyncTreeSearch::run() {
+  handOver();
+  runWorkers();
+  return finish();
 }
 
 }  // namespace mip

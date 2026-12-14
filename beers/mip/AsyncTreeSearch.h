@@ -46,6 +46,9 @@ class AsyncTreeSearch {
   bool run();
 
  private:
+  void handOver();
+  void runWorkers();
+  bool finish();
   void wakeQueuedWorkers();
   void workerLoop(HighsInt i);
   void reportAsyncTree(const char* tail);
