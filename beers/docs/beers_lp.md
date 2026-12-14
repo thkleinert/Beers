@@ -2552,8 +2552,8 @@ Platform notes:
 - Probe decisions follow the LP pivot path, which moves with last-bit
   differences (an x86-64 build with FMA contraction reproduces the macOS
   ARM64 counts), so the probe tests compare against the same binary.
-- The bench tools (`beers-lp-bench`, `beers-lp-cleanup-replay`) pin CPUs only on
-  Linux and use `beers/check/lp_bench_platform.h` for the cycle counter.
+- The bench tool `beers-lp-cleanup-replay` pins CPUs only on
+  Linux and uses `beers/check/lp_bench_platform.h` for the cycle counter.
 - The library's forced Apple unity build (batch 8) is exercised on Linux
   with `-DCMAKE_UNITY_BUILD=ON -DCMAKE_UNITY_BUILD_BATCH_SIZE=8`.
 - `beers/CMakeLists.txt` links the shared `highs` target with
