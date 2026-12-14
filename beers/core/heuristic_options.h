@@ -4,8 +4,8 @@
 ///         resolved once, when SolverHeuristics::setup_root_heuristics sets
 ///         the heuristic state up: the PADM options the solver passes in,
 ///         the run's feature controls, and the KKT model's tolerances and
-///         value limit.  Every heuristic reads them here instead of from the
-///         model.  One member of HeuristicManager (`options`).
+///         value limit.  The heuristics read these settings here only.  One
+///         member of HeuristicManager (`options`).
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
