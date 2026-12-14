@@ -46,7 +46,6 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `BEERS_USERSOL_NODE_FREQ`, and the verbosity is set once per solve from
   `Options::verbose` (or `BEERS_VERBOSE` for a library caller) and read through
   `beers_verbose()`, so two solves of one process each keep their own (#470).
-||||||| 47231363d7
 - The Beers LP dual simplex unit `beers/lp/DualSimplex.cpp` is split into files of the same class
   by concern (model, basis, shifts, verification, recovery, checkpoints, bound, certificates,
   exports, `PrimalPhase2.cpp`); the dual loop and its inlined steps stay in `DualSimplex.cpp`,
@@ -368,6 +367,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- `MipHeuristicHook` has `runHeuristics` as its only member again, and a hook
+  installed in place of the bilevel adapter receives node calls at the cadence
+  the solve sets: the node query frequency is a setting of the solver object
+  (`Highs::setMipNodeQueryFrequency`); `BEERS_USERSOL_NODE_FREQ` and
+  `HIGHS_USERSOL_NODE_FREQ` stop the run as names that are not a setting (#472).
 - A MIP solve with `output_flag=false` no longer prints the `-V`
   `[root-timing]` block or `[async-tree]` line, the `BEERS_NODE_PROFILE`
   summary or the `[lambda-cleanup]` diagnostics to `std::cout`. At
