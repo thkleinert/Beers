@@ -1,11 +1,13 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  HeuristicLatches: the one-shot state that decides whether a KKT
-///         heuristic runs -- which engines are switched on, which root
-///         pass has had its shot and from which point, which once-per-solve
-///         lanes have fired, and the node kill switch that latches the
-///         built-in node heuristics off.  One member of HeuristicManager
-///         (`latches`).
+///         heuristic runs, where it concerns the root pass as a whole or
+///         switches an engine on or off: which engines are switched on,
+///         whether the root pass has had its shot and from which point, and
+///         the node kill switch that latches the built-in node heuristics
+///         off.  A latch that concerns one engine only is held by that
+///         engine's state (heuristic_engine_state.h).  One member of
+///         HeuristicManager (`latches`).
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -54,14 +56,10 @@ namespace beers { namespace core {
       // LP-point rounding heuristic (side-fix + polish), peer of PADM and
       // greedy.
       bool rounding_enabled_ = false;
-      // bilevel_dvs_no_point: once per solve; did the last root heuristic pass
-      // produce a point (data_out at the end-of-root call is the ENTRY
-      // snapshot and does not show a point that pass injected)?
-      bool dvs_nopoint_done_ = false;
+      // Did the last root heuristic pass produce a point (data_out at the
+      // end-of-root call is the ENTRY snapshot and does not show a point
+      // that pass injected)?  Read by the bilevel_dvs_no_point lane.
       bool last_pass_found_ = false;
-      // A lazy node-PADM build (built-ins off) that failed: not retried.
-      bool padm_lazy_failed_ = false;
-      bool user_solve_started_ = false;   // on_solve_start fired
 
       // Shared hard-stop for ALL node heuristics (padm/round-node): after
       // node_heur_dry_max_ CONSECUTIVE Dive callbacks in which at least one

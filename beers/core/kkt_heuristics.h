@@ -360,7 +360,7 @@ namespace beers
       // ---- user-defined heuristics (bilevel_heuristic.h) -----------------
       //
       // Everything below runs only when the caller registered a heuristic
-      // (UserHeuristicState::user_heuristics_ non-empty); every dispatch site
+      // (UserHeuristicState::heuristics non-empty); every dispatch site
       // is guarded on that, which is what keeps a solve without
       // registrations byte-identical.
       using UserHeuristic = UserHeuristicState::UserHeuristic;
@@ -795,7 +795,7 @@ namespace beers
       // during the pass) and the spec, builds and destroys its own
       // instance on the calling thread (threads = 1: run it on a fresh
       // thread, whose HiGHS scheduler is its own), prints nothing to
-      // std::cout, and touches no manager state -- no padm_problem_, no
+      // std::cout, and touches no manager state -- no PadmState::problem, no
       // heur_spent_, no heuristics-table row, no injection.  Every failure,
       // bad_alloc included, returns an empty candidate.
       HeurCandidate
@@ -813,8 +813,8 @@ namespace beers
                      const PadmBuildInputs& build) const;
 
       // Greedy compute step (thread-safe: reads data_out and data_, solves
-      // its own follower LP, writes only into greedy_; never touches data_in
-      // or model_), so it runs on its own async thread.
+      // its own follower LP, writes only into GreedyState::engine; never
+      // touches data_in or model_), so it runs on its own async thread.
       // Threshold is the host primal bound only; the final best-of decision
       // against PADM's injected objective happens in the inject step.
       bool

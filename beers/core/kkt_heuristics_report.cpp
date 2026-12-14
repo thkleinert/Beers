@@ -264,7 +264,7 @@ namespace beers
         if (heur_.padm.padm_node_.runs)
           rows.push_back({"padm-node", (long long)heur_.padm.padm_node_.runs});
         for (const UserHeuristicState::UserHeuristic& u :
-               heur_.user.user_heuristics_)
+               heur_.user.heuristics)
           if (u.node.runs)
             rows.push_back({u.name + " (nodes)", (long long)u.node.runs});
         if (rows.empty()) return;

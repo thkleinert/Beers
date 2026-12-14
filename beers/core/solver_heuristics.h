@@ -52,11 +52,11 @@ namespace beers
       void
       add_user_heuristic(std::shared_ptr<BilevelHeuristic> h);
       std::size_t num_user_heuristics() const
-      { return heur_.user.user_heuristics_.size(); }
+      { return heur_.user.heuristics.size(); }
       std::vector<std::string> user_heuristic_names() const
       {
         std::vector<std::string> n;
-        for (const auto& u : heur_.user.user_heuristics_) n.push_back(u.name);
+        for (const auto& u : heur_.user.heuristics) n.push_back(u.name);
         return n;
       }
 

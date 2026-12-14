@@ -209,10 +209,10 @@ namespace beers
       bool
       RootHeuristicPass::run_user_slot(RootSlot slot)
       {
-        if (m_.user.user_heuristics_.empty())
+        if (m_.user.heuristics.empty())
           return false;
         bool ran = false;
-        for (UserHeuristicState::UserHeuristic& u : m_.user.user_heuristics_)
+        for (UserHeuristicState::UserHeuristic& u : m_.user.heuristics)
           {
             if (u.disabled || (u.sched.call_points & user_bits_) == 0
                 || u.sched.root_slot != slot)
@@ -494,7 +494,7 @@ namespace beers
         const bool lanes_on = m_.options.features.bilevel_padm_lanes;
         lanes_seq_ = lanes_on && ::beers::util::beers_env_on(
                                      "BEERS_TEST_PADM_LANES_SEQUENTIAL", false);
-        const int host_threads = int(m_.options.padm.threads);
+        const int host_threads = int(m_.options.padm_root.threads);
         n_lanes_ = 0;
         if (lanes_seq_)
           n_lanes_ = 2;
@@ -507,7 +507,7 @@ namespace beers
             constexpr double max_nnz = 5e6;
             const double nnz = double(model_.getLp().a_matrix_.numNz());
             std::string skip;
-            if (!m_.options.padm.root)
+            if (!m_.options.padm_root.root)
               skip = "PADM off";
             else if (stopped_at_bound_)
               skip = "incumbent at the root bound";
@@ -811,7 +811,7 @@ namespace beers
         // guard is re-taken on BOTH seeds.  It used to be duplicated into
         // two twins, and the second one had to be told about the first's
         // guard by hand.
-        if (!m_.options.padm.root || stopped_at_bound_ || stop_)
+        if (!m_.options.padm_root.root || stopped_at_bound_ || stop_)
           return;
         // PADM runs UNCONDITIONALLY when the chain reaches it.  With no
         // point in hand it is also handed the whole remaining effort
@@ -847,7 +847,8 @@ namespace beers
       void
       RootHeuristicPass::run_padm_lifted()
       {
-        if (!lifted_ || m_.greedy.have_greedy_seed_ || !m_.options.padm.root)
+        if (!lifted_ || m_.greedy.have_greedy_seed_
+            || !m_.options.padm_root.root)
           return;
         stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
         if (stopped_at_bound_ || stop_ || wall_left_now() <= Real(0))
@@ -951,7 +952,7 @@ namespace beers
         // DVS instance: the no-point run below depends on it.
         const std::string rootlp_result =
           skip_root_cost ? std::string("skip-root-cost")
-          : m_.dvs.dvs_ ? std::string(m_.dvs.dvs_->stats().result)
+          : m_.dvs.engine ? std::string(m_.dvs.engine->stats().result)
                         : std::string();
         // The root-LP run again from the leader-lifted root point, when the
         // run from the root point missed the root bound, and before the run
@@ -978,8 +979,8 @@ namespace beers
               return;
           }
         if (early_fb && (cands_.size() == n0 || !cands_.back().found)
-            && !have_point() && !m_.latches.dvs_nopoint_done_
-            && (skip_root_cost || m_.dvs.dvs_))
+            && !have_point() && !m_.dvs.dvs_nopoint_done_
+            && (skip_root_cost || m_.dvs.engine))
           {
             const char* res = rootlp_result.c_str();
             // the COLD START ran out (a start or gap LP hit the cap);
@@ -989,7 +990,7 @@ namespace beers
             if (skip_root_cost || std::strcmp(res, "gap-lp-fail") == 0
                 || std::strcmp(res, "dual-start-fail") == 0)
               {
-                m_.latches.dvs_nopoint_done_ = true;
+                m_.dvs.dvs_nopoint_done_ = true;
                 // This fallback is the lane's biggest single spend
                 // (dvs_nopoint_cap, up to 30 s), so the lane counts as
                 // having run and run()'s wall re-take charges it.  The flag

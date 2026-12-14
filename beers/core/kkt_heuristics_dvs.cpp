@@ -161,14 +161,14 @@ namespace beers
         const bool seeded = z_obj < 1e300;
         bool ok = false;
         auto fut = std::async(std::launch::async, [&] {
-          if (!heur_.dvs.dvs_)
-            heur_.dvs.dvs_.reset(new DualVertexSearch(
+          if (!heur_.dvs.engine)
+            heur_.dvs.engine.reset(new DualVertexSearch(
               v_.model, int(v_.first_dual_var_idx),
               int(v_.data.num_ll_duals()),
               heur_.eff_lb_.empty() ? nullptr : &heur_.eff_lb_,
               heur_.eff_ub_.empty() ? nullptr : &heur_.eff_ub_));
-          return seeded ? heur_.dvs.dvs_->run(z, z_obj, P)
-                        : heur_.dvs.dvs_->run_relax(z, P);
+          return seeded ? heur_.dvs.engine->run(z, z_obj, P)
+                        : heur_.dvs.engine->run_relax(z, P);
         });
         try { ok = fut.get(); }
         catch (const std::exception&) { ok = false; }
@@ -177,16 +177,16 @@ namespace beers
         if (ok)
           {
             dc.found = true;
-            dc.obj = Real(heur_.dvs.dvs_->best_obj());
-            dc.full = heur_.dvs.dvs_->best_full();
+            dc.obj = Real(heur_.dvs.engine->best_obj());
+            dc.full = heur_.dvs.engine->best_full();
             split_kkt_solution(dc.full, dc.xy, dc.duals);
           }
         dc.secs = std::chrono::duration<Real>(
           std::chrono::steady_clock::now() - t0).count();
-        if (heur_.dvs.dvs_ && root_primal_log())
+        if (heur_.dvs.engine && root_primal_log())
           {
             // one line per call with the heuristic's own cost
-            const auto& st = heur_.dvs.dvs_->stats();
+            const auto& st = heur_.dvs.engine->stats();
             char src[160] = "";
             if (src_tag)
               std::snprintf(src, sizeof(src), " src=%s src_obj=%.10g",
@@ -331,13 +331,13 @@ namespace beers
         // A lifted run replaces the primary run's record only when it found
         // a strictly better point: the seeded walk starts from the best
         // point, so the record has to describe the run that produced it.
-        if (rootlp && heur_.dvs.dvs_
+        if (rootlp && heur_.dvs.engine
             && (!lifted
                 || (cands.back().found
                     && double(cands.back().obj) < heur_.dvs.dvs_rootlp_best_)))
           {
             const HeurCandidate& dc = cands.back();
-            const char* res = heur_.dvs.dvs_->stats().result;
+            const char* res = heur_.dvs.engine->stats().result;
             heur_.dvs.dvs_rootlp_walked_out_ = dc.found
               && (std::strcmp(res, "dry") == 0 || std::strcmp(res, "stuck") == 0
                   || std::strcmp(res, "patience") == 0);

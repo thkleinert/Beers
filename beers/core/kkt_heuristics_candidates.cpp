@@ -258,7 +258,7 @@ namespace beers
             const Real wall_left = heur_.budget.wall_left(data_out);
             auto fut = std::async(std::launch::async,
               [&] {
-                return heur_.rounding.rounding_->run(vec, cap, wall_left);
+                return heur_.rounding.engine->run(vec, cap, wall_left);
               });
             bool ok = false;
             try { ok = fut.get(); }
@@ -268,11 +268,11 @@ namespace beers
                         << " in=" << vec_fingerprint(vec)
                         << " found=" << (ok ? 1 : 0)
                         << " obj=" << std::setprecision(17)
-                        << double(ok ? heur_.rounding.rounding_->best_obj()
+                        << double(ok ? heur_.rounding.engine->best_obj()
                                      : Real(1e300))
                         << " out="
                         << (ok ? vec_fingerprint(
-                                   heur_.rounding.rounding_->best_full())
+                                   heur_.rounding.engine->best_full())
                                : 0ULL)
                         << " src_obj=" << double(c.obj) << "\n";
             if (!ok)
@@ -284,7 +284,7 @@ namespace beers
                 // vanished from both channels.  Measured on co-100_0_100: a
                 // greedy candidate produced, the polish run, and no
                 // round-cand line in the table or the attribution.
-                pc.effort = Real(heur_.rounding.rounding_->effort_used()
+                pc.effort = Real(heur_.rounding.engine->effort_used()
                                  / det_ticks_per_sec());
                 pc.secs = std::chrono::duration<Real>(
                   std::chrono::steady_clock::now() - t0).count();
@@ -293,7 +293,7 @@ namespace beers
                    false, Real(0), pc.secs});
                 return pc;
               }
-            const Real obj = heur_.rounding.rounding_->best_obj();
+            const Real obj = heur_.rounding.engine->best_obj();
             const Real tol =
               Real(1e-6) * std::max(Real(1), std::fabs(best_obj));
             // only worth keeping when it strictly improves on everything
@@ -302,13 +302,13 @@ namespace beers
               {
                 pc.found = true;
                 pc.obj = obj;
-                pc.full = heur_.rounding.rounding_->best_full();
+                pc.full = heur_.rounding.engine->best_full();
                 // Also keep the split halves: PADM's seed consumer
                 // (warmstart_1st) takes xy/duals, not `full`.
                 split_kkt_solution(pc.full, pc.xy, pc.duals);
               }
           }
-        pc.effort = Real(heur_.rounding.rounding_->effort_used()
+        pc.effort = Real(heur_.rounding.engine->effort_used()
                          / det_ticks_per_sec());
         pc.secs = std::chrono::duration<Real>(
           std::chrono::steady_clock::now() - t0).count();

@@ -109,20 +109,20 @@ namespace beers
         // bookkeeping and kill switch -- they have their own budget, their
         // own warm-up (HeuristicSchedule::node_start) and keep running after
         // the built-in node heuristics latch off.
-        if (!heur_.user.user_heuristics_.empty())
+        if (!heur_.user.heuristics.empty())
           user_run_node(data_out, data_in);
       }
 
       void
       KktHeuristics::ensure_rounding()
       {
-        if (!heur_.rounding.rounding_)
+        if (!heur_.rounding.engine)
           {
-            heur_.rounding.rounding_.reset(new rounding::BilevelRounding(
+            heur_.rounding.engine.reset(new rounding::BilevelRounding(
               v_.model, v_.compl_pairs, v_.compl_row_pairs,
               v_.compl_at_upper, v_.compl_bound_val));
             if (!heur_.eff_lb_.empty())
-              heur_.rounding.rounding_->set_column_bounds(&heur_.eff_lb_,
+              heur_.rounding.engine->set_column_bounds(&heur_.eff_lb_,
                                                     &heur_.eff_ub_);
           }
       }

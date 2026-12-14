@@ -72,7 +72,7 @@ UserHeuristicState::add_user_heuristic(std::shared_ptr<BilevelHeuristic> h)
           const std::string base = u.name;
           int k = 2;
           auto taken = [&](const std::string& n) {
-            for (const UserHeuristic& o : user_heuristics_)
+            for (const UserHeuristic& o : heuristics)
               if (o.name == n) return true;
             return false;
           };
@@ -82,14 +82,14 @@ UserHeuristicState::add_user_heuristic(std::shared_ptr<BilevelHeuristic> h)
         u.tag = "[" + u.name + "]";
         u.sched = u.h->schedule();
         u.letter = validate_source_letter(u.sched.source_letter, u.name);
-        user_heuristics_.push_back(std::move(u));
-        return user_heuristics_.back();
+        heuristics.push_back(std::move(u));
+        return heuristics.back();
       }
 
 bool
 UserHeuristicState::has_user(unsigned call_point_bits) const
       {
-        for (const UserHeuristic& u : user_heuristics_)
+        for (const UserHeuristic& u : heuristics)
           if (!u.disabled && (u.sched.call_points & call_point_bits) != 0)
             return true;
         return false;

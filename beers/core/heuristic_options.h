@@ -29,7 +29,8 @@ namespace beers { namespace core {
   // 2nd model is exactly the dual block (row duals, lb duals, ub duals),
   // so both directions of the mapping are direct copies.
   // ---------------------------------------------------------------------
-  struct PadmRootOptions
+  // The PADM options the heuristics keep for the solve.
+  struct PadmOptions
   {
     using Real  = double;
     using Count = int;
@@ -39,20 +40,26 @@ namespace beers { namespace core {
     Real  initial_penalty = Real(0);  //< 0 => scale-aware default
     Real  time_limit      = Real(0);  //< seconds; 0 => 10% of the B&B time limit
     Count max_iteration   = Count(200);
-    //< -t as given: SolverHeuristics::setup_root_heuristics copies the
-    //< two into HeuristicBudget, which owns and re-bases them; every
-    //< reader reads them there.
-    Real  bnb_time_limit  = Real(3600);
-    Real  nominal_time_limit = Real(3600);
     Count threads         = Count(1);
     int   node_freq       = 0;        //< re-run PADM every K-th open node (0 = no node PADM)
+  };
+
+  // What the solver passes to SolverHeuristics::setup_root_heuristics: the
+  // PADM options and the time limit the heuristic budget is sized from.
+  // The two time limits are inputs of the setup only: it copies them into
+  // HeuristicBudget, which holds and re-bases them; the options keep the
+  // PadmOptions part.
+  struct PadmRootOptions : PadmOptions
+  {
+    Real  bnb_time_limit     = Real(3600);   //< -t as given
+    Real  nominal_time_limit = Real(3600);   //< -t as given
   };
 
   struct HeuristicOptions
   {
     using Real = double;
 
-    PadmRootOptions      padm;      // as SolverHeuristics was given them
+    PadmOptions          padm_root; // as SolverHeuristics was given them
     FeatureControlFields features;  // the run's feature controls
     // The KKT model's options (fixed by configure() before the setup; the
     // MIP run changes only the time limit).

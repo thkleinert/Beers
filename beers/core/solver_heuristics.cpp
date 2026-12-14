@@ -50,20 +50,20 @@ SolverHeuristics::install_greedy(const PadmRootOptions& opts)
         if (heur_.latches.greedy_enabled_)
           {
             const KktView v = problem_.heuristic_view();
-            heur_.greedy.greedy_.reset(
+            heur_.greedy.engine.reset(
               new greedy::BilevelGreedy(v.model, v.data, v.greedy_dom_shift()));
-            if (!heur_.greedy.greedy_->ok())
+            if (!heur_.greedy.engine->ok())
               {
                 if (::beers::util::beers_verbose())
                   std::cout << "[greedy-root] no lower level detected; "
                                "disabled\n";
-                heur_.greedy.greedy_.reset();
+                heur_.greedy.engine.reset();
                 heur_.latches.greedy_enabled_ = false;
               }
-            else if (opts.root && heur_.greedy.greedy_->fc_num_elastic() > 0 &&
+            else if (opts.root && heur_.greedy.engine->fc_num_elastic() > 0 &&
                      ::beers::util::beers_verbose())
               std::cout << "[greedy-root] completion tie-break armed ("
-                        << heur_.greedy.greedy_->fc_num_elastic()
+                        << heur_.greedy.engine->fc_num_elastic()
                         << " coupling upper-level rows)\n";
           }
 
@@ -94,7 +94,7 @@ SolverHeuristics::setup_root_heuristics(const PadmRootOptions& opts)
         // persistent instance at the first node run instead (padm_run_node).
         if (!heur_.latches.builtin_root_)
           heur_.latches.greedy_enabled_ = false;
-        const bool user_heurs = !heur_.user.user_heuristics_.empty();
+        const bool user_heurs = !heur_.user.heuristics.empty();
 
         if (!opts.root && opts.node_freq == 0 &&
             !heur_.latches.greedy_enabled_ &&
@@ -144,7 +144,7 @@ SolverHeuristics::setup_root_heuristics(const PadmRootOptions& opts)
             // heuristics own the cadence -- the smallest node_freq among
             // them, in evaluated open nodes (HeuristicSchedule::node_freq).
             long long k = 0;
-            for (const auto& u : heur_.user.user_heuristics_)
+            for (const auto& u : heur_.user.heuristics)
               if (!u.disabled && (u.sched.call_points
                                   & unsigned(HeuristicCallPoint::kNode)))
                 {

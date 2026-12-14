@@ -671,8 +671,8 @@ namespace beers
       void
       KktHeuristics::user_solve_start(const HighsCallbackOutput* data_out)
       {
-        heur_.latches.user_solve_started_ = true;
-        for (UserHeuristic& u : heur_.user.user_heuristics_)
+        heur_.user.user_solve_started_ = true;
+        for (UserHeuristic& u : heur_.user.heuristics)
           {
             if (u.disabled)
               continue;
@@ -930,7 +930,7 @@ namespace beers
             && m.budget.heur_pool_left() <= Real(0))
           return false;
         bool ran = false;
-        for (UserHeuristic& u : m.user.user_heuristics_)
+        for (UserHeuristic& u : m.user.heuristics)
           {
             if (u.disabled
                 || (u.sched.call_points
@@ -970,7 +970,7 @@ namespace beers
           Real(::beers::util::beers_env_number("BEERS_NODE_HEUR_START", 5));
         const Real clock = m.budget.heur_clock(data_out);
         const Real pool = m.budget.node_pool();
-        for (UserHeuristic& u : m.user.user_heuristics_)
+        for (UserHeuristic& u : m.user.heuristics)
           {
             if (u.disabled
                 || (u.sched.call_points & unsigned(HeuristicCallPoint::kNode))

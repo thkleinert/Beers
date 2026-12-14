@@ -66,8 +66,8 @@ namespace beers
         adopt_effective_bounds(data_out);
         // User heuristics' reset hook, once per solve, before their first
         // run() (none registered: never entered).
-        if (!heur_.user.user_heuristics_.empty()
-            && !heur_.latches.user_solve_started_)
+        if (!heur_.user.heuristics.empty()
+            && !heur_.user.user_solve_started_)
           user_solve_start(data_out);
         switch (call_point)
           {
@@ -216,9 +216,9 @@ namespace beers
                                   bool after_pass)
       {
         if (!heur_.options.features.bilevel_dvs_no_point
-            || heur_.latches.dvs_nopoint_done_)
+            || heur_.dvs.dvs_nopoint_done_)
           return;
-        heur_.latches.dvs_nopoint_done_ = true;
+        heur_.dvs.dvs_nopoint_done_ = true;
         // data_out is the ENTRY snapshot: a portfolio pass run in this same
         // callback may have injected a point it does not show yet.
         if (std::fabs(data_out->mip_primal_bound) < Real(1e30)
@@ -288,7 +288,7 @@ namespace beers
         bool ran = false;
         if (heur_.latches.builtin_root_)
           ran = sepa_round_builtin(data_out, cands);
-        if (!heur_.user.user_heuristics_.empty())
+        if (!heur_.user.heuristics.empty())
           ran = sepa_round_user(data_out, data_in, cands) || ran;
         if (!ran)
           return;
@@ -332,7 +332,7 @@ namespace beers
           return false;
         ensure_rounding();
         const std::string key =
-          heur_.rounding.rounding_->decode_key(data_out->mip_solution);
+          heur_.rounding.engine->decode_key(data_out->mip_solution);
         if (!heur_.latches.sepa_round_sigmas_.insert(key).second)
           return false;   // face already tried at an earlier round
         heur_.root_dual_bound_ = data_out->mip_dual_bound;

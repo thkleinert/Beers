@@ -5,7 +5,10 @@
 ///         user heuristics), each one member of HeuristicManager (`padm`,
 ///         `greedy`, `rounding`, `dvs`, `user`), plus the two pieces two of
 ///         them share in shape: the node skip cadence (NodeCadence) and the
-///         user services' thread (ServiceThread).
+///         user services' thread (ServiceThread).  Each struct also holds its
+///         engine's own one-shot latches; the latches that concern the root
+///         pass as a whole and the on/off switches are in
+///         HeuristicLatches (heuristic_latches.h).
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -102,16 +105,19 @@ namespace beers { namespace core {
   };
 
   // PADM: the persistent instance root, lane and node runs share, its
-  // scale-aware penalty, and node PADM's cadence.
+  // scale-aware penalty, node PADM's cadence, and the latch on a failed
+  // lazy build.
   struct PadmState
   {
       using Real        = double;
       using PadmProblem =
         beers::padm_heuristic::PadmReformulation;
 
-      std::unique_ptr<PadmProblem> padm_problem_;  // persistent across invocations
+      std::unique_ptr<PadmProblem> problem;  // persistent across invocations
       Real  padm_penalty0_ = Real(64);  // scale-aware penalty; node re-seeds use it
       NodeCadence padm_node_;  // node PADM's cadence (node_heur_scaffold)
+      // A lazy node-PADM build (built-ins off) that failed: not retried.
+      bool padm_lazy_failed_ = false;
   };
 
   // Greedy follower-response heuristic (root, peer of PADM): the engine,
@@ -123,7 +129,7 @@ namespace beers { namespace core {
       using GreedyHeuristic = greedy::BilevelGreedy;
 
       Real greedy_secs_ = Real(0);         // wall time of the last greedy run
-      std::unique_ptr<GreedyHeuristic> greedy_;
+      std::unique_ptr<GreedyHeuristic> engine;
 
       // Greedy runs ahead of PADM and its point becomes PADM's warm start +
       // objective cut (see configure_root_heuristic_engines).
@@ -141,18 +147,21 @@ namespace beers { namespace core {
   // there).  Reuses compl_pairs_/compl_row_pairs_ directly.
   struct RoundingState
   {
-      std::unique_ptr<rounding::BilevelRounding> rounding_;
+      std::unique_ptr<rounding::BilevelRounding> engine;
   };
 
-  // Dual-vertex search (bilevel_dvs_seeded, default on): built lazily.
+  // Dual-vertex search (bilevel_dvs_seeded, default on): built lazily; its
+  // lanes' one-shot latches.
   struct DvsState
   {
-      std::unique_ptr<DualVertexSearch> dvs_;
+      std::unique_ptr<DualVertexSearch> engine;
       // bilevel_dvs_root_lp: the last lane run walked out its neighbourhood (dry /
       // stuck / patience) from the point it reported, so a seeded DVS from
       // that very point would repeat the same walk.
       bool dvs_rootlp_walked_out_ = false;
       double dvs_rootlp_best_ = 1e300;
+      // bilevel_dvs_no_point: once per solve.
+      bool dvs_nopoint_done_ = false;
   };
 
   // The registered user heuristics and the services they call.
@@ -195,7 +204,8 @@ namespace beers { namespace core {
       static constexpr Count kUserMaxThrows = 3;
       // deque: entries never move once registered, so `tag` stays put for
       // the HeurCandidate::tag pointers into it.
-      std::deque<UserHeuristic> user_heuristics_;
+      std::deque<UserHeuristic> heuristics;
+      bool user_solve_started_ = false;   // on_solve_start fired
       // follower_response service: a private BilevelGreedy with the HPR
       // fallback off, built on the first request only.
       std::unique_ptr<GreedyHeuristic> user_greedy_;

@@ -15,7 +15,7 @@ HeuristicOptions::resolve(const PadmRootOptions& padm,
                           const Highs& model)
       {
         HeuristicOptions o;
-        o.padm = padm;
+        o.padm_root = padm;
         o.features = features;
         model.getOptionValue("mip_feasibility_tolerance", o.feasibility_tol);
         model.getOptionValue("mip_rel_gap", o.rel_gap);
