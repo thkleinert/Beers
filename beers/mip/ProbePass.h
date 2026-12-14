@@ -315,6 +315,33 @@ class ProbePass {
   double evalSide(const HighsDomainChange& force, bool lp_allowed = true);
   void applyDecision(const HighsDomainChange& side);
   void drainPeerDecisions();
+  void updateSideStall(bool refuted, bool did_lp, size_t& miss, bool& aborted,
+                       IdleShadow& sh);
+  void consumeRebaseVerdict(size_t& missA, bool& abortA, IdleShadow& shA,
+                            size_t& missB, bool& abortB, IdleShadow& shB);
+  bool futileAbort(bool report);
+  bool tailAbort(bool report);
+  int gateSlot();
+  bool gatesStopLoop();
+  void gateEnterLoop(int kind);
+  void gateLeaveLoop();
+  void openTailWindow();
+  // Leaves the loop's gate (gateLeaveLoop) when the loop returns.
+  struct GateLoopScope {
+    ProbePass& pass;
+    ~GateLoopScope() { pass.gateLeaveLoop(); }
+  };
+  // A worker that leaves the pass is idle in every loop it has not reached.
+  struct GatePassScope {
+    ProbeShare* share;
+    const int* inv;
+    ~GatePassScope() {
+      if (!share) return;
+      for (int k = 0; k < 2; ++k)
+        for (int sl = inv[k] + 1; sl < ProbeShare::kGateSlots; ++sl)
+          share->gate_idle[k][sl].fetch_add(1, std::memory_order_acq_rel);
+    }
+  };
 };
 
 }  // namespace mip

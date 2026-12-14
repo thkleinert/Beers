@@ -321,138 +321,7 @@ bool ProbePass::run() {
   // Stall rule (value_gate bit 1): `shadow` counts the side's misses as if its
   // refutations still awaiting a re-solve verdict were misses; an idle
   // verdict makes it the side's miss count, a moving one resets it.
-  auto updateSide = [&](bool refuted, bool did_lp, size_t& miss, bool& aborted,
-                        IdleShadow& sh) {
-    if (refuted) {
-      miss = 0;
-      aborted = false;
-      sh.raw = 0;
-      if (value_gate & 1) {
-        if (did_lp) ++sh.shadow;
-        sh.pend = true;
-      }
-    } else if (did_lp) {
-      ++sh.shadow;
-      ++sh.raw;
-      if (++miss >= stall_limit) aborted = true;
-      if (miss > sh.raw) value_max_run = std::max(value_max_run, miss);
-    }
-  };
-  auto consumeVerdict = [&](size_t& missA, bool& abortA, IdleShadow& shA,
-                            size_t& missB, bool& abortB, IdleShadow& shB) {
-    if (!(value_gate & 1) || rebase_verdict < 0) return;
-    for (int k = 0; k < 2; ++k) {
-      size_t& miss = k ? missB : missA;
-      bool& aborted = k ? abortB : abortA;
-      IdleShadow& sh = k ? shB : shA;
-      if (!sh.pend) continue;
-      sh.pend = false;
-      if (rebase_verdict == 0) {
-        miss = sh.shadow;
-        if (miss > sh.raw) value_max_run = std::max(value_max_run, miss);
-        if (miss >= stall_limit && !aborted) {
-          aborted = true;
-          ++value_aborts;
-        }
-      } else {
-        sh.shadow = miss;
-      }
-    }
-    rebase_verdict = -1;
-  };
-  // Futility gate (kProbeFutilitySecs = 30 effort-seconds): abort a pass
-  // that has produced NO decision anywhere -- own, peer, or closure -- after
-  // this much effort; once a pass finds any fixing the gate is off (dry-up
-  // after productivity is the per-side stall's job).  Like the per-side
-  // stall aborts above, stopping only ever forgoes potential fixings, never
-  // emits a wrong one.  WALL-based on purpose: objective-quality signals are
-  // family-dependent dead ends.
-  // (dead-end catalog + measurements: docs/compl_probe.md)
-  auto futileAbort = [&](bool report) -> bool {
-    if (futility_secs <= 0.0 || !use_lp || !config.effort_gates) return false;
-    if (!out.empty() || seen_peer_decision || proved) return false;
-    if (gateElapsed() < futility_secs) return false;
-    if (report && probeEnv().trace)
-      fprintf(stderr,
-              "[probe-futility] abort: no decisions after %zu evals / %.1f "
-              "effort-secs (%s; max forced obj %.6g, cutoff %.6g)\n",
-              dbg_scanned, gateElapsed(),
-              futility_det ? "ticks" : "wall", dbg_maxobj, cutoff);
-    return true;
-  };
-  auto tailAbort = [&](bool report) -> bool {
-    if (!tail_on || !tail_seen) return false;
-    const double e = gateElapsed();
-    const double allow =
-        std::max(tail_min, tail_frac * (tail_last_dec - tail_loop_start));
-    if (e - tail_last_dec < allow) return false;
-    if (report && probeEnv().trace)
-      fprintf(stderr,
-              "[probe-tail] abort: %.2f effort-secs since the last decision "
-              "(at %.2f, loop start %.2f), allowance %.2f, %zu evals, "
-              "%zu decisions\n",
-              e - tail_last_dec, tail_last_dec, tail_loop_start, allow,
-              dbg_scanned, out.size());
-    return true;
-  };
-  // The gates as the loops apply them.  Serial pass: stop when this pass's
-  // gate trips.  Parallel worker: stop once every worker is idle in this loop
-  // (ProbeShare::gate_idle), latched so a worker moving on to its next loop
-  // cannot un-trip the count under the others.
-  auto gateSlot = [&]() {
-    return std::min(gate_inv[gate_kind], ProbeShare::kGateSlots - 1);
-  };
-  auto gatesStop = [&]() -> bool {
-    const bool fut = futileAbort(false);
-    const bool tripped = fut || tailAbort(false);
-    if (!share || gate_kind < 0) {
-      if (tripped) fut ? futileAbort(true) : tailAbort(true);
-      return tripped;
-    }
-    std::atomic<int>& idle = share->gate_idle[gate_kind][gateSlot()];
-    std::atomic<bool>& stop = share->gate_stop[gate_kind][gateSlot()];
-    if (tripped != gate_idle_self) {
-      idle.fetch_add(tripped ? 1 : -1, std::memory_order_acq_rel);
-      gate_idle_self = tripped;
-    }
-    if (tripped && idle.load(std::memory_order_acquire) >= share->num_workers)
-      stop.store(true, std::memory_order_release);
-    if (!stop.load(std::memory_order_acquire)) return false;
-    if (tripped)
-      fut ? futileAbort(true) : tailAbort(true);
-    else if (probeEnv().trace)
-      fprintf(stderr, "[probe-gates] %s loop stopped: every worker idle\n",
-              gate_kind == 0 ? "column" : "row");
-    return true;
-  };
-  // Entry / exit of one loop; a worker past a loop stays idle in it for good.
-  auto gateEnter = [&](int kind) {
-    gate_kind = kind;
-    ++gate_inv[kind];
-    gate_idle_self = false;
-  };
-  auto gateLeave = [&]() {
-    if (gate_kind < 0) return;
-    if (share && !gate_idle_self)
-      share->gate_idle[gate_kind][gateSlot()].fetch_add(
-          1, std::memory_order_acq_rel);
-    gate_kind = -1;
-  };
-  struct GateLoopScope {
-    std::function<void()> leave;
-    ~GateLoopScope() { leave(); }
-  };
-  // A worker that leaves the pass is idle in every loop it has not reached.
-  struct GatePassScope {
-    ProbeShare* share;
-    const int* inv;
-    ~GatePassScope() {
-      if (!share) return;
-      for (int k = 0; k < 2; ++k)
-        for (int sl = inv[k] + 1; sl < ProbeShare::kGateSlots; ++sl)
-          share->gate_idle[k][sl].fetch_add(1, std::memory_order_acq_rel);
-    }
-  } gate_pass_scope{share, gate_inv};
+  GatePassScope gate_pass_scope{share, gate_inv};
   // Witness bookkeeping shared by the column and row loops.  Side A's
   // optimal solution is stashed only when side B will actually solve the LP
   // (otherwise the LP still holds A's solution when the pair is decided).
@@ -640,17 +509,9 @@ bool ProbePass::run() {
       return true;
     }
   };
-  // Each loop owns its tail window (datum = effort at its entry) so a tail
-  // abort in one loop cannot pre-empt the other -- on xu / bmilplib_460_5 the
-  // row pins are the only refutation source.
-  auto openTailWindow = [&]() {
-    if (!tail_on) return;
-    tail_loop_start = gateElapsed();
-    tail_last_dec = std::max(tail_last_dec, tail_loop_start);
-  };
   auto columnLoop = [&]() {
-  gateEnter(0);
-  GateLoopScope gate_scope{gateLeave};
+  gateEnterLoop(0);
+  GateLoopScope gate_scope{*this};
   openTailWindow();
   while (!proved) {
     if (cancel.load(std::memory_order_relaxed) || pastDeadline()) break;
@@ -660,7 +521,7 @@ bool ProbePass::run() {
     // disarms the gate before it can fire.
     // The mode-10 epilogue is at most a handful of pairs: exempt from the
     // futility and tail gates (the tail has typically fired already).
-    if (scan_phase < 3 && gatesStop()) break;
+    if (scan_phase < 3 && gatesStopLoop()) break;
     if (scan_phase == 5) {
       if (dbg_scanned - sweep_evals >= (size_t)kPropsweepEvals)
         break;
@@ -769,15 +630,15 @@ bool ProbePass::run() {
     if (rA || rB) harvestPairDecision(rA, rB, v0);
     if (proved) break;
     // A side's miss counts whenever its LP was asked (doA / doB).
-    consumeVerdict(missA_c, abortA_c, shA_c, missB_c, abortB_c, shB_c);
-    updateSide(rA, doA, missA_c, abortA_c, shA_c);
-    updateSide(rB, doB, missB_c, abortB_c, shB_c);
+    consumeRebaseVerdict(missA_c, abortA_c, shA_c, missB_c, abortB_c, shB_c);
+    updateSideStall(rA, doA, missA_c, abortA_c, shA_c);
+    updateSideStall(rB, doB, missB_c, abortB_c, shB_c);
     if (abortA_c && abortB_c) break;   // both column-loop sides unproductive
   }
   };  // columnLoop
   auto rowLoop = [&]() {
-  gateEnter(1);
-  GateLoopScope gate_scope{gateLeave};
+  gateEnterLoop(1);
+  GateLoopScope gate_scope{*this};
   openTailWindow();
   // Row-pin decisions change global ROW bounds and are applied directly to
   // the live domain, so they are only made while the tree is empty (every
@@ -796,7 +657,7 @@ bool ProbePass::run() {
     if (cancel.load(std::memory_order_relaxed) || pastDeadline()) break;
     drainPeerDecisions();
     if (proved) break;
-    if (scan_phase < 3 && gatesStop()) break;
+    if (scan_phase < 3 && gatesStopLoop()) break;
     if (scan_phase == 5) {
       // The sweep's caps apply to the row loop too (widden: 107k row pairs,
       // 105 s of an otherwise 5e8-bounded sweep were spent here).
@@ -861,9 +722,9 @@ bool ProbePass::run() {
       applyDecision({0.0, lam, HighsBoundType::kUpper});
     if (rA || rB) harvestPairDecision(rA, rB, v0);
     if (proved) break;
-    consumeVerdict(missA_r, abortA_r, shA_r, missB_r, abortB_r, shB_r);
-    updateSide(rA, doA, missA_r, abortA_r, shA_r);
-    updateSide(rB, doB, missB_r, abortB_r, shB_r);
+    consumeRebaseVerdict(missA_r, abortA_r, shA_r, missB_r, abortB_r, shB_r);
+    updateSideStall(rA, doA, missA_r, abortA_r, shA_r);
+    updateSideStall(rB, doB, missB_r, abortB_r, shB_r);
     if (abortA_r && abortB_r) break;   // both row-loop sides unproductive
   }
   };  // rowLoop
@@ -1611,6 +1472,141 @@ void ProbePass::drainPeerDecisions() {
     proved = true;
     share->proved.store(true, std::memory_order_relaxed);
   }
+}
+
+void ProbePass::updateSideStall(bool refuted, bool did_lp, size_t& miss,
+                                bool& aborted, IdleShadow& sh) {
+  if (refuted) {
+    miss = 0;
+    aborted = false;
+    sh.raw = 0;
+    if (value_gate & 1) {
+      if (did_lp) ++sh.shadow;
+      sh.pend = true;
+    }
+  } else if (did_lp) {
+    ++sh.shadow;
+    ++sh.raw;
+    if (++miss >= stall_limit) aborted = true;
+    if (miss > sh.raw) value_max_run = std::max(value_max_run, miss);
+  }
+}
+
+void ProbePass::consumeRebaseVerdict(size_t& missA, bool& abortA,
+                                     IdleShadow& shA, size_t& missB,
+                                     bool& abortB, IdleShadow& shB) {
+  if (!(value_gate & 1) || rebase_verdict < 0) return;
+  for (int k = 0; k < 2; ++k) {
+    size_t& miss = k ? missB : missA;
+    bool& aborted = k ? abortB : abortA;
+    IdleShadow& sh = k ? shB : shA;
+    if (!sh.pend) continue;
+    sh.pend = false;
+    if (rebase_verdict == 0) {
+      miss = sh.shadow;
+      if (miss > sh.raw) value_max_run = std::max(value_max_run, miss);
+      if (miss >= stall_limit && !aborted) {
+        aborted = true;
+        ++value_aborts;
+      }
+    } else {
+      sh.shadow = miss;
+    }
+  }
+  rebase_verdict = -1;
+}
+
+// Futility gate (kProbeFutilitySecs = 30 effort-seconds): abort a pass
+// that has produced NO decision anywhere -- own, peer, or closure -- after
+// this much effort; once a pass finds any fixing the gate is off (dry-up
+// after productivity is the per-side stall's job).  Like the per-side
+// stall aborts above, stopping only ever forgoes potential fixings, never
+// emits a wrong one.  WALL-based on purpose: objective-quality signals are
+// family-dependent dead ends.
+// (dead-end catalog + measurements: docs/compl_probe.md)
+bool ProbePass::futileAbort(bool report) {
+  if (futility_secs <= 0.0 || !use_lp || !config.effort_gates) return false;
+  if (!out.empty() || seen_peer_decision || proved) return false;
+  if (gateElapsed() < futility_secs) return false;
+  if (report && probeEnv().trace)
+    fprintf(stderr,
+            "[probe-futility] abort: no decisions after %zu evals / %.1f "
+            "effort-secs (%s; max forced obj %.6g, cutoff %.6g)\n",
+            dbg_scanned, gateElapsed(),
+            futility_det ? "ticks" : "wall", dbg_maxobj, cutoff);
+  return true;
+}
+
+bool ProbePass::tailAbort(bool report) {
+  if (!tail_on || !tail_seen) return false;
+  const double e = gateElapsed();
+  const double allow =
+      std::max(tail_min, tail_frac * (tail_last_dec - tail_loop_start));
+  if (e - tail_last_dec < allow) return false;
+  if (report && probeEnv().trace)
+    fprintf(stderr,
+            "[probe-tail] abort: %.2f effort-secs since the last decision "
+            "(at %.2f, loop start %.2f), allowance %.2f, %zu evals, "
+            "%zu decisions\n",
+            e - tail_last_dec, tail_last_dec, tail_loop_start, allow,
+            dbg_scanned, out.size());
+  return true;
+}
+
+int ProbePass::gateSlot() {
+  return std::min(gate_inv[gate_kind], ProbeShare::kGateSlots - 1);
+}
+
+// The gates as the loops apply them.  Serial pass: stop when this pass's
+// gate trips.  Parallel worker: stop once every worker is idle in this loop
+// (ProbeShare::gate_idle), latched so a worker moving on to its next loop
+// cannot un-trip the count under the others.
+bool ProbePass::gatesStopLoop() {
+  const bool fut = futileAbort(false);
+  const bool tripped = fut || tailAbort(false);
+  if (!share || gate_kind < 0) {
+    if (tripped) fut ? futileAbort(true) : tailAbort(true);
+    return tripped;
+  }
+  std::atomic<int>& idle = share->gate_idle[gate_kind][gateSlot()];
+  std::atomic<bool>& stop = share->gate_stop[gate_kind][gateSlot()];
+  if (tripped != gate_idle_self) {
+    idle.fetch_add(tripped ? 1 : -1, std::memory_order_acq_rel);
+    gate_idle_self = tripped;
+  }
+  if (tripped && idle.load(std::memory_order_acquire) >= share->num_workers)
+    stop.store(true, std::memory_order_release);
+  if (!stop.load(std::memory_order_acquire)) return false;
+  if (tripped)
+    fut ? futileAbort(true) : tailAbort(true);
+  else if (probeEnv().trace)
+    fprintf(stderr, "[probe-gates] %s loop stopped: every worker idle\n",
+            gate_kind == 0 ? "column" : "row");
+  return true;
+}
+
+// Entry / exit of one loop; a worker past a loop stays idle in it for good.
+void ProbePass::gateEnterLoop(int kind) {
+  gate_kind = kind;
+  ++gate_inv[kind];
+  gate_idle_self = false;
+}
+
+void ProbePass::gateLeaveLoop() {
+  if (gate_kind < 0) return;
+  if (share && !gate_idle_self)
+    share->gate_idle[gate_kind][gateSlot()].fetch_add(
+        1, std::memory_order_acq_rel);
+  gate_kind = -1;
+}
+
+// Each loop owns its tail window (datum = effort at its entry) so a tail
+// abort in one loop cannot pre-empt the other -- on xu / bmilplib_460_5 the
+// row pins are the only refutation source.
+void ProbePass::openTailWindow() {
+  if (!tail_on) return;
+  tail_loop_start = gateElapsed();
+  tail_last_dec = std::max(tail_last_dec, tail_loop_start);
 }
 
 }  // namespace mip
