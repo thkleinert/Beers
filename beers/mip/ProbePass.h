@@ -16,16 +16,19 @@
 
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
+#include <cstdio>
 #include <mutex>
 #include <vector>
 
 #include "beers/mip/DeferredSolution.h"
 #include "lp_data/HConst.h"
+#include "lp_data/HighsLp.h"
+#include "mip/HighsLpRelaxation.h"
 #include "mip/HighsDomainChange.h"
 #include "util/HighsInt.h"
 
 class HighsDomain;
-class HighsLpRelaxation;
 class HighsMipSolver;
 struct HighsMipSolverData;
 
@@ -166,6 +169,141 @@ class ProbePass {
   std::vector<HighsDomainChange>& out;
   const ProbePassConfig& config;
   const ProbePassOutputs& outputs;
+
+  // The knob/sink blocks unpacked (names preserved from the historical flat
+  // parameter list; per-field semantics documented on the structs above).
+  const bool seed_pseudocost;
+  const bool do_row_pairs;
+  const std::vector<size_t>* const row_order;
+  const double deadline;
+  double* const improving_lb;
+  std::vector<ProbeProof>* const proofs;
+  std::vector<double>* const pair_minz;
+  ProbeShare* const share;
+  const HighsLp* model;
+  const std::vector<HighsLp::ComplementarityPair>& pairs;
+  const std::vector<HighsLp::ComplementarityRowPair>& row_pairs;
+  const HighsInt num_col;
+  const bool use_lp;
+  HighsLpRelaxation::Status warm_status = HighsLpRelaxation::Status::kNotSet;
+  FILE* census = nullptr;
+  int census_pass = 0;
+  double census_pass_t0 = 0.0;
+  size_t census_solves = 0;
+  int64_t census_iters = 0;
+  double census_lp_s = 0.0;
+  double census_e0 = 0.0;  // effort() at the start of the solve being logged
+  size_t census_ev = 0;
+  int census_ph = 0, census_loop = -1;
+  char census_side = '-';
+  double census_pass_e0 = 0.0;
+  size_t chained_sides = 0;
+  bool proved = false;
+  size_t dbg_scanned = 0, dbg_prop = 0, dbg_lpref = 0;
+  double dbg_minobj = kHighsInf, dbg_maxobj = -kHighsInf;
+  const double futility_secs;
+  bool futility_det = false;
+  double futility_effort0 = 0.0;
+  double gate_excluded_effort = 0.0;
+  bool gate_drain_pending = false;
+  bool trace_time = false;
+  double dbg_t_prop = 0.0, dbg_t_lp = 0.0;
+  double dbg_t_chg = 0.0, dbg_t_back = 0.0, dbg_t_dec = 0.0;
+  double dbg_pass_t0 = 0.0;
+  size_t dbg_lp_solves = 0;
+  int64_t dbg_it_total = 0, dbg_it_ref = 0;
+  std::vector<int64_t> dbg_it_refuted, dbg_it_open;
+  int64_t dbg_it_after_drain = 0, dbg_it_other = 0, dbg_n_after_drain = 0,
+          dbg_n_capped = 0;
+  bool dbg_drain_pending = false;
+  size_t dbg_last_dec_eval = 0;
+  double dbg_last_dec_lpwall = 0.0;
+  struct YieldPt {
+    size_t eval;
+    double effort, lpwall;
+  };
+  std::vector<YieldPt> dbg_yield;
+  double base_lb = 0.0;
+  bool last_eval_extra_changes = false;  // propagation tightened beyond the force
+  double cur_base_obj = 0.0;
+  bool last_ran_lp = false;              // the last evalSide actually solved the LP
+  bool force_eval_prop = false;          // pre-sniff / prop sweep: propagate every eval
+  bool in_presniff = false;              // pre-sniff in progress
+  bool redcost_on = false;
+  size_t redcost_fixes = 0, sweep_decisions = 0, sweep_evals = 0;
+  int64_t last_lp_iters = 0;             // simplex iterations of that solve (0 if none)
+  bool last_lp_genuine = false;          // see lpGenuineOptimal
+  HighsLpRelaxation::Status last_lp_status = HighsLpRelaxation::Status::kNotSet;
+  const double tail_min;
+  const double tail_frac;
+  bool tail_on = false;
+  bool tail_seen = false;
+  double tail_last_dec = 0.0;
+  double tail_loop_start = 0.0;
+  const int capout_k;
+  int capout_run = 0;
+  bool lp_off = false;
+  size_t capout_pause = 8, capout_resume_at = 0;
+  size_t capout_pauses = 0, capout_miss_repauses = 0;
+  const double capout_secs;
+  double capout_run_effort0 = 0.0;  // effort at the start of the current run
+  bool lp_dirty = false;
+  bool rebase_mode = false;
+  bool capout_missrun = false;
+  size_t dec_since_ckpt = 0;
+  bool rebase_open = false;
+  int rebase_cap = 0;
+  int rebase_capouts = 0;
+  int value_gate = 0;
+  int rebase_verdict = -1;
+  const int dec_prop;  // see applyDecision
+  int dec_since_prop = 0;
+  size_t dec_cascade = 0, batch_cascade = 0, value_cascade_batches = 0;
+  size_t value_disarmed = 0;  // idle groups judged moving after a moving one
+  bool batch_nonlp = false, group_lp_idle = true;
+  size_t value_idle_batches = 0, value_eff_batches = 0;
+  size_t value_aborts = 0, value_max_run = 0;
+  double value_base_z = 0.0;
+  size_t share_cursor = 0;
+  std::vector<HighsDomainChange> share_fresh;
+  bool seen_peer_decision = false;  // a parallel peer found a fixing
+  size_t missA_c = 0, missB_c = 0;      // column-loop per-side consecutive misses
+  bool abortA_c = false, abortB_c = false;
+  struct IdleShadow {
+    size_t shadow = 0;
+    bool pend = false;
+    size_t raw = 0;  // trace: the miss count without the gate
+  };
+  IdleShadow shA_c, shB_c;
+  int gate_inv[2] = {-1, -1};  // invocation number of each loop kind
+  int gate_kind = -1;          // loop kind this worker is in, -1 = none
+  bool gate_idle_self = false;
+  std::vector<double> stashA_col, stashA_row, stashA_cdual, stashA_rdual;
+  std::vector<LpBasisStatus> stashA_cstat, stashA_rstat;
+  double stashA_obj = -kHighsInf;
+  bool stashA_genuine = false;
+  bool ranA = false, ranB = false, exactA = false, exactB = false;
+  int64_t itersA = 0, itersB = 0;
+  bool stash_on = false;
+  bool allow_row_pins_rc = false;
+  std::vector<LpBasisStatus> live_cstat, live_rstat;
+  size_t presniff_decisions = 0;
+  std::vector<char> scanned;
+  size_t epilogue_pos = 0;
+  size_t sweep_pos = 0;
+  size_t sweep_last_dec_out = 0, sweep_last_dec_eval = 0;
+  double sweep_t0 = 0.0;
+  int64_t sweep_work0 = 0;
+  const double fallback_frac;
+  size_t phase1_pairs = 0;  // pairs actually evaluated in the ascending phase
+  const double fallback_min_secs;
+  const double fallback_effort_frac;
+  const double fallback_futile_secs;
+  size_t fallback_dec0 = 0;
+  double fallback_start = 0.0, fallback_budget = kHighsInf;
+  int scan_phase = 1;
+  size_t phase2_pos = 0;  // walks down to seq_ii in phase 2
+  size_t seq_ii = 0;                 // sequential modes
 };
 
 }  // namespace mip

@@ -95,6 +95,12 @@ constexpr int kProbeCapout = 3;
 // bounded by kPropsweepEvals (never binds) and the kPropsweepStall yield
 // stall.
 constexpr double kPropsweepWork = 5e8;
+// Cap on harvested dual proofs per pass (memory bound for the bg queue;
+// each proof is one FBBT row on the main thread, so the cap is generous).
+constexpr size_t kProbeProofCap = 256;
+// Consecutive base re-solves that hit rebase_cap after which a pass stops
+// re-solving its base (see ProbePass::rebase_capouts).
+constexpr int kRebaseCapoutStop = 2;
 // Every pass sweeps (formerly switchable) and runs reduced-cost fixing
 // from the duals of every new base optimum (the decided side's own solve),
 // not only the root's; both are part of the measured probe configuration.
@@ -117,20 +123,32 @@ ProbePass::ProbePass(HighsMipSolverData& mipdata, HighsDomain& dom,
       cancel(cancel),
       out(out),
       config(config),
-      outputs(outputs) {}
+      outputs(outputs),
+      seed_pseudocost(config.seed_pseudocost),
+      do_row_pairs(config.do_row_pairs),
+      row_order(config.row_order),
+      deadline(config.deadline),
+      improving_lb(outputs.improving_lb),
+      proofs(outputs.proofs),
+      pair_minz(outputs.pair_minz),
+      share(outputs.share),
+      model(mipsolver.model_),
+      pairs(model->bilevel_.pairs),
+      row_pairs(model->bilevel_.row_pairs),
+      num_col(mipsolver.numCol()),
+      use_lp(lp != nullptr),
+      futility_secs(kProbeFutilitySecs),
+      tail_min(kProbeTailMin),
+      tail_frac(kProbeTailFrac),
+      capout_k(kProbeCapout),
+      capout_secs(kProbeCapoutSecs),
+      dec_prop(kProbeDecPropBatch),
+      fallback_frac(kFallbackFrac),
+      fallback_min_secs(kFallbackMinSecs),
+      fallback_effort_frac(kFallbackEffortFrac),
+      fallback_futile_secs(kFallbackFutileSecs) {}
 
 bool ProbePass::run() {
-  // Unpack the knob/sink blocks (names preserved from the historical flat
-  // parameter list; per-field semantics documented on the structs in the
-  // header).
-  const bool seed_pseudocost = config.seed_pseudocost;
-  const bool do_row_pairs = config.do_row_pairs;
-  const std::vector<size_t>* const row_order = config.row_order;
-  const double deadline = config.deadline;
-  double* const improving_lb = outputs.improving_lb;
-  std::vector<ProbeProof>* const proofs = outputs.proofs;
-  std::vector<double>* const pair_minz = outputs.pair_minz;
-  ProbeShare* const share = outputs.share;
   if (probeEnv().trace)
     fprintf(stderr,
             "[probe-enter] %zu of %zu column pairs, %zu of %zu row pairs%s\n",
@@ -150,39 +168,22 @@ bool ProbePass::run() {
            (mipsolver.tree_stop &&
             mipsolver.tree_stop->load(std::memory_order_relaxed));
   };
-  // Cap on harvested dual proofs per pass (memory bound for the bg queue;
-  // each proof is one FBBT row on the main thread, so the cap is generous).
-  constexpr size_t kProbeProofCap = 256;
-  const HighsLp* model = mipsolver.model_;
-  const auto& pairs = model->bilevel_.pairs;
-  const auto& row_pairs = model->bilevel_.row_pairs;
-  const HighsInt num_col = mipsolver.numCol();
   if ((pairs.empty() && row_pairs.empty()) || cutoff == kHighsInf) return false;
   dom.propagate();
   if (dom.infeasible()) return true;
   mipdata.applyRootRedcostCaps(dom, cutoff);
   if (dom.infeasible()) return true;
-  const bool use_lp = lp != nullptr;
-  HighsLpRelaxation::Status warm_status = HighsLpRelaxation::Status::kNotSet;
-  FILE* const census = probeCensusFile();
+  census = probeCensusFile();
   static std::atomic<int> census_pass_seq{0};
-  const int census_pass = census ? ++census_pass_seq : 0;
-  const double census_pass_t0 = census ? mipsolver.timer_.read() : 0.0;
-  size_t census_solves = 0;
-  int64_t census_iters = 0;
-  double census_lp_s = 0.0;
-  double census_e0 = 0.0;  // effort() at the start of the solve being logged
+  census_pass = census ? ++census_pass_seq : 0;
+  census_pass_t0 = census ? mipsolver.timer_.read() : 0.0;
   // Position of the solve in the pass (eval count, scan phase, loop
   // 0 column / 1 row, side 'A' / 'B') and the pass's LP effort so far.
-  size_t census_ev = 0;
-  int census_ph = 0, census_loop = -1;
-  char census_side = '-';
-  double census_pass_e0 = (census && lp) ? lp->effort() : 0.0;
+  census_pass_e0 = (census && lp) ? lp->effort() : 0.0;
   // One PROBELP line: kind, HighsLpRelaxation status, LP status, iterations,
   // wall, the bound it gave (z), refuted, dual proof harvested, engine
   // outcome (0 native, 1 engine, -1 declined, 2 routed but not shaped).
   // Sides continued from the previous capped state (beersLpProbeRestore).
-  size_t chained_sides = 0;
   auto censusSolve = [&](HighsLpRelaxation* l, const char* kind,
                          HighsLpRelaxation::Status st, int64_t iters,
                          double secs, double z, bool proof) {
@@ -226,18 +227,14 @@ bool ProbePass::run() {
               (int)lp->numRows(), (int)wst,
               (int)lp->unscaledDualFeasible(wst), lp->getObjective(), cutoff);
   }
-  bool proved = false;
-  size_t dbg_scanned = 0, dbg_prop = 0, dbg_lpref = 0;
-  double dbg_minobj = kHighsInf, dbg_maxobj = -kHighsInf;
   // Futility-gate effort meter (used by futileAbort below). Deterministic by
   // default: elapsed effort is denominated in the probe LP's synthetic ticks
   // converted at det_ticks_per_sec(), so the abort point is a fixed amount of
   // WORK (BEERS_DETERMINISTIC=0 restores wall clock).  Default 30
   // effort-seconds, set by calibration 2026-08-06.
   // (calibration + neos futility analysis: docs/compl_probe.md)
-  const double futility_secs = kProbeFutilitySecs;
-  const bool futility_det = ::beers::core::det_effort();
-  const double futility_effort0 =
+  futility_det = ::beers::core::det_effort();
+  futility_effort0 =
       !use_lp ? 0.0
       : futility_det ? lp->effort()
                      : mipsolver.timer_.read();
@@ -257,59 +254,35 @@ bool ProbePass::run() {
   // workers stopped after one decision each).  The first LP solve after a
   // drain that applied a peer decision is charged to the drain, not to the
   // gates.  A serial pass never drains, so there this is the meter itself.
-  double gate_excluded_effort = 0.0;
-  bool gate_drain_pending = false;
   auto gateElapsed = [&]() -> double {
     return futilityElapsed() - gate_excluded_effort;
   };
   // Pass-level wall split (BEERS_PROBE_TRACE): where the probe time actually
   // goes -- forced-domain propagation vs LP solves vs everything else.
-  const bool trace_time = probeEnv().trace;
-  double dbg_t_prop = 0.0, dbg_t_lp = 0.0;
+  trace_time = probeEnv().trace;
   // Decomposition of the non-LP pass wall (measured 53% on xu800/xu1000):
   // force changeBound, backtrack+flushDomain, decision cascades.
-  double dbg_t_chg = 0.0, dbg_t_back = 0.0, dbg_t_dec = 0.0;
-  const double dbg_pass_t0 = trace_time ? mipsolver.timer_.read() : 0.0;
-  size_t dbg_lp_solves = 0;
-  int64_t dbg_it_total = 0, dbg_it_ref = 0;
+  dbg_pass_t0 = trace_time ? mipsolver.timer_.read() : 0.0;
   // Per-solve iteration counts, split by outcome, for the cap analysis; and
   // the pass position (evals, LP wall) of the last decision for the
   // dead-tail analysis.
-  std::vector<int64_t> dbg_it_refuted, dbg_it_open;
   // Totals: iterations on the first solve after a drain that applied a peer
   // decision vs all others, and solves that hit the iteration cap.
-  int64_t dbg_it_after_drain = 0, dbg_it_other = 0, dbg_n_after_drain = 0,
-          dbg_n_capped = 0;
-  bool dbg_drain_pending = false;
-  size_t dbg_last_dec_eval = 0;
-  double dbg_last_dec_lpwall = 0.0;
   // Yield curve: one point per own decision -- (evals so far, effort so far,
   // LP wall so far).  Printed downsampled at pass end ([probe-yield]); the
   // slope is fixings per effort-second, its flattening is where a pass
   // stops paying for itself, and two orderings on the same instance compare
   // as two curves over the same pairs.
-  struct YieldPt {
-    size_t eval;
-    double effort, lpwall;
-  };
-  std::vector<YieldPt> dbg_yield;
   // Base objective bookkeeping and the per-eval LP-result scratch.
-  double base_lb = (use_lp && lp->unscaledDualFeasible(warm_status))
+  base_lb = (use_lp && lp->unscaledDualFeasible(warm_status))
                        ? lp->getObjective()
                        : -kHighsInf;
-  bool last_eval_extra_changes = false;  // propagation tightened beyond the force
-  double cur_base_obj = base_lb > -kHighsInf ? base_lb : mipdata.complrootlpobj;
-  bool last_ran_lp = false;              // the last evalSide actually solved the LP
-  bool force_eval_prop = false;          // pre-sniff / prop sweep: propagate every eval
-  bool in_presniff = false;              // pre-sniff in progress
+  cur_base_obj = base_lb > -kHighsInf ? base_lb : mipdata.complrootlpobj;
   // The probe's own reduced-cost fixing belongs to the root part (bit 1) of
   // bilevel_reduced_cost_tightening: with 0 or 2 neither the root replay
   // nor this fixing runs.
-  const bool redcost_on =
+  redcost_on =
       use_lp && (mipsolver.options_mip_->bilevel_reduced_cost_tightening & 1);
-  size_t redcost_fixes = 0, sweep_decisions = 0, sweep_evals = 0;
-  int64_t last_lp_iters = 0;             // simplex iterations of that solve (0 if none)
-  bool last_lp_genuine = false;          // see lpGenuineOptimal
   auto lpGenuineOptimal = [&](HighsLpRelaxation::Status st) -> bool {
     if (st != HighsLpRelaxation::Status::kOptimal) return false;
     LpSolveResult info;
@@ -318,7 +291,6 @@ bool ProbePass::run() {
            info.max_dual_infeasibility <= mipdata.feastol;
   };
   const bool warm_genuine = use_lp && lpGenuineOptimal(warm_status);
-  HighsLpRelaxation::Status last_lp_status = HighsLpRelaxation::Status::kNotSet;
   // --- Effort-aware dead-tail abort (kProbeTailMin / kProbeTailFrac, experiment
   // 2026-09-11).  The yield-stall counts MISSES and is blind to what a miss
   // costs: on nw04-0.100000 the 4 fixings land in the first ~20 evals and
@@ -326,15 +298,10 @@ bool ProbePass::run() {
   // effort since the last decision (own or peer) by
   // max(_MIN, _FRAC x effort spent up to that decision) in the same
   // deterministic effort units as the futility gate.
-  const double tail_min = kProbeTailMin;
-  const double tail_frac = kProbeTailFrac;
-  const bool tail_on = tail_min > 0.0 && use_lp && config.effort_gates;
-  bool tail_seen = false;
-  double tail_last_dec = 0.0;
+  tail_on = tail_min > 0.0 && use_lp && config.effort_gates;
   // Per-loop datum: the allowance is _FRAC x the effort THIS loop spent up
   // to its last decision (the row loop starts a fresh window at its entry
   // rather than inheriting the column loop's total, dead tail included).
-  double tail_loop_start = 0.0;
   // --- Cap-out fallback (kProbeCapout, experiment 2026-09-11).  On
   // co-100_0_100 (26k rows, 3.0M nz) EVERY forced solve ground to the
   // 1000-iteration cap: 51 solves, ~2 s each, 100 s of a 120 s run, z=-inf
@@ -353,17 +320,9 @@ bool ProbePass::run() {
   // exponentially sparse).  nw04 still loses its 4 fixings under every
   // variant tried (its refuting pairs sit right behind the capping ones and
   // every retry lands on another capping pair); see the doc.
-  const int capout_k = kProbeCapout;
-  int capout_run = 0;
-  bool lp_off = false;
-  size_t capout_pause = 8, capout_resume_at = 0;
-  size_t capout_pauses = 0, capout_miss_repauses = 0;
-  const double capout_secs = kProbeCapoutSecs;
-  double capout_run_effort0 = 0.0;  // effort at the start of the current run
   // The LP holds un-flushed state (the last eval's force, or a decision's
   // bound change) that must reach it before its next solve; only while this
   // is false may a paused eval drop its change lists instead of flushing.
-  bool lp_dirty = false;
   // Evaluate one forced side on the base domain and return a VALID lower bound
   // on the objective over {improving solutions with this side forced}: +inf if
   // the side is refuted (propagation-infeasible, LP-infeasible, or a
@@ -376,7 +335,7 @@ bool ProbePass::run() {
   // re-solves the base (from the checkpoint) and checkpoints it again, so
   // forced sides do not replay a growing list of decisions.  The re-solve's effort is kept off the gate
   // clock (it is checkpoint upkeep, not a probe).
-  const bool rebase_mode = use_lp && lp->beersLpProbeEnabled();
+  rebase_mode = use_lp && lp->beersLpProbeEnabled();
   // Cap-out miss run (rebase mode only,
   // native passes unchanged): the cap-out run is a run of MISSES, not of
   // consecutive cap-outs.  A forced side that converges without refuting
@@ -388,24 +347,19 @@ bool ProbePass::run() {
   // alternate converged misses and cap-outs, and the consecutive-cap-out
   // run never reached the effort floor, so the pass ran long without a
   // decision.
-  const bool capout_missrun = rebase_mode;
-  size_t dec_since_ckpt = 0;
+  capout_missrun = rebase_mode;
   // a base re-solve that hit its cap; its end state is the checkpoint
   // and the next LP-backed eval continues it (see ProbeEnvConfig::rebase_cap).
-  bool rebase_open = false;
-  const int rebase_cap = probeEnv().rebase_cap;
+  rebase_cap = probeEnv().rebase_cap;
   // Consecutive base re-solves that hit rebase_cap.  At
   // kRebaseCapoutStop the base of this pass is out of the re-solve's reach
   // (native solves no base at all): the re-solves stop for the rest of
   // the pass and the sides restore the last (carried) checkpoint.  A
   // continuation that converges resets the count.
-  int rebase_capouts = 0;
-  constexpr int kRebaseCapoutStop = 2;
   // Decision-value gate (kProbeValueGate): verdict of the
   // base re-solves since the loops last consumed one (-1 none, 0 idle, 1
   // moved the base), and the tail clock's last decision that moved it.
-  const int value_gate = rebase_mode ? kProbeValueGate : 0;
-  int rebase_verdict = -1;
+  value_gate = rebase_mode ? kProbeValueGate : 0;
   // Informative-batch rule (value_gate bit 4): a batch is idle only if, besides leaving the
   // base LP where it was, its decisions added no bound change through
   // propagation (batch_cascade) and every one of them was an LP refutation
@@ -416,19 +370,12 @@ bool ProbePass::run() {
   // pending) until the first base re-solve after the group closes, and
   // judges the whole group (group_lp_idle: every re-solve in it was idle).
   // dec_cascade: the pass total (census).
-  const int dec_prop = kProbeDecPropBatch;  // see applyDecision
-  int dec_since_prop = 0;
-  size_t dec_cascade = 0, batch_cascade = 0, value_cascade_batches = 0;
-  size_t value_disarmed = 0;  // idle groups judged moving after a moving one
-  bool batch_nonlp = false, group_lp_idle = true;
-  size_t value_idle_batches = 0, value_eff_batches = 0;
   // Trace: sides the gate aborted at a verdict, and the largest miss count
   // a side reached only because idle refutations counted as misses (its
   // margin to stall_limit; 0 = the gate never held a count up).
-  size_t value_aborts = 0, value_max_run = 0;
   // Objective of the base the checkpoint holds (warm solve, base re-solve,
   // last Optimal re-solve): an idle re-solve must also leave it unchanged.
-  double value_base_z = base_lb;
+  value_base_z = base_lb;
   auto evalSide = [&](const HighsDomainChange& force,
                       bool lp_allowed = true) -> double {
     ++dbg_scanned;
@@ -774,9 +721,6 @@ bool ProbePass::run() {
   // the cascade coupling across slices. Skips bounds already at least as
   // tight (own pushes come back through the bus). An infeasibility here is
   // a genuine closure proof: the domain holds only cutoff-valid decisions.
-  size_t share_cursor = 0;
-  std::vector<HighsDomainChange> share_fresh;
-  bool seen_peer_decision = false;  // a parallel peer found a fixing
   auto drainShare = [&]() {
     if (!share || dom.infeasible()) return;
     share_fresh.clear();
@@ -836,17 +780,9 @@ bool ProbePass::run() {
   // refutation revives it, both sides aborted breaks the loop.  Skipping only
   // ever forgoes a valid fixing (larger tree), never emits a wrong one, so
   // correctness holds regardless of stall_limit.
-  size_t missA_c = 0, missB_c = 0;      // column-loop per-side consecutive misses
-  bool abortA_c = false, abortB_c = false;
   // Stall rule (value_gate bit 1): `shadow` counts the side's misses as if its
   // refutations still awaiting a re-solve verdict were misses; an idle
   // verdict makes it the side's miss count, a moving one resets it.
-  struct IdleShadow {
-    size_t shadow = 0;
-    bool pend = false;
-    size_t raw = 0;  // trace: the miss count without the gate
-  };
-  IdleShadow shA_c, shB_c;
   auto updateSide = [&](bool refuted, bool did_lp, size_t& miss, bool& aborted,
                         IdleShadow& sh) {
     if (refuted) {
@@ -925,9 +861,6 @@ bool ProbePass::run() {
   // gate trips.  Parallel worker: stop once every worker is idle in this loop
   // (ProbeShare::gate_idle), latched so a worker moving on to its next loop
   // cannot un-trip the count under the others.
-  int gate_inv[2] = {-1, -1};  // invocation number of each loop kind
-  int gate_kind = -1;          // loop kind this worker is in, -1 = none
-  bool gate_idle_self = false;
   auto gateSlot = [&]() {
     return std::min(gate_inv[gate_kind], ProbeShare::kGateSlots - 1);
   };
@@ -985,13 +918,7 @@ bool ProbePass::run() {
   // Witness bookkeeping shared by the column and row loops.  Side A's
   // optimal solution is stashed only when side B will actually solve the LP
   // (otherwise the LP still holds A's solution when the pair is decided).
-  std::vector<double> stashA_col, stashA_row, stashA_cdual, stashA_rdual;
-  std::vector<LpBasisStatus> stashA_cstat, stashA_rstat;
-  double stashA_obj = -kHighsInf;
-  bool stashA_genuine = false;
-  bool ranA = false, ranB = false, exactA = false, exactB = false;
-  int64_t itersA = 0, itersB = 0;
-  const bool stash_on = redcost_on;
+  stash_on = redcost_on;
   auto afterSideA = [&](double zA, bool doB) {
     ranA = last_ran_lp;
     itersA = last_lp_iters;
@@ -1020,7 +947,7 @@ bool ProbePass::run() {
   // |d| x t, so z* + |d| x t >= cutoff refutes that side without an LP.
   // Valid for any restriction of the LP the duals came from -- the forced
   // LPs are restrictions of it.
-  const bool allow_row_pins_rc =
+  allow_row_pins_rc =
       do_row_pairs &&
       (mipdata.num_nodes == mipdata.num_nodes_before_run || config.count_only);
   auto redcostFix = [&](const std::vector<LpBasisStatus>& cst,
@@ -1088,7 +1015,6 @@ bool ProbePass::run() {
       else if (rB) { applyDecision({0.0, lam, HighsBoundType::kUpper}); ++redcost_fixes; }
     }
   };
-  std::vector<LpBasisStatus> live_cstat, live_rstat;
   auto redcostFixFromLp = [&]() {
     if (!redcost_on || !last_lp_genuine) return;
     const auto sol = lp->getSolution();
@@ -1127,14 +1053,9 @@ bool ProbePass::run() {
   // than kFallbackFrac (0.02) of the pairs it
   // scanned, the unscanned remainder is rescanned from the large end with
   // fresh counters.
-  size_t presniff_decisions = 0;
   // The top pairs (LAST in the ascending `order`) the scan never reached.
-  std::vector<char> scanned(order.size(), 0);
-  size_t epilogue_pos = order.size();
-  size_t sweep_pos = 0;
-  size_t sweep_last_dec_out = 0, sweep_last_dec_eval = 0;
-  double sweep_t0 = 0.0;
-  int64_t sweep_work0 = 0;
+  scanned.assign(order.size(), 0);
+  epilogue_pos = order.size();
   // The descending fallback fires when the ascending phase decided fewer
   // than kFallbackFrac of the pairs it evaluated.  Its effort budget is
   // max(kFallbackMinSecs, kFallbackEffortFrac x the effort spent before it):
@@ -1144,16 +1065,7 @@ bool ProbePass::run() {
   // NOTHING after kFallbackFutileSecs stops early: eil33's and nursesched's
   // fallbacks decide within their first pairs, neos-950242's (nothing
   // refutes anywhere) ran its whole floor for zero decisions (+8 % total).
-  const double fallback_frac = kFallbackFrac;
-  size_t phase1_pairs = 0;  // pairs actually evaluated in the ascending phase
-  const double fallback_min_secs = kFallbackMinSecs;
-  const double fallback_effort_frac = kFallbackEffortFrac;
-  const double fallback_futile_secs = kFallbackFutileSecs;
-  size_t fallback_dec0 = 0;
-  double fallback_start = 0.0, fallback_budget = kHighsInf;
-  int scan_phase = 1;
-  size_t phase2_pos = order.size();  // walks down to seq_ii in phase 2
-  size_t seq_ii = 0;                 // sequential modes
+  phase2_pos = order.size();
   auto pickNext = [&](size_t& i) -> bool {
     {
       if (scan_phase == 5) {  // propagation-only sweep over every pair
