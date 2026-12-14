@@ -279,6 +279,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   whose strong-duality block is refused for a free link dual: bounds from the
   relaxation, a level-1 RLT lift of the dual system, and a sign split of the
   free duals.
+- The test suite holds under machine load: the two load tests run alone and
+  load only the CPUs the process may use, multi-thread solver tests declare
+  their threads to ctest, clock-bound instance tests end on node limits with
+  the time limit as a hang guard, and tests judged by an output pattern also
+  check the exit code (#468).
 - `BeersLpCleanupReplay.cpp` and `ab_compare.py` live in `beers/tools/` (#469).
 
 ### Removed
@@ -918,11 +923,6 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   C1.d pins) hold at one optimal dual together; the capacity cut after
   presolve dual reductions, symmetry handling and restarts stays an
   unproven sketch. No change in behaviour (#184).
-- The test suite holds under machine load: the two load tests run alone and
-  load only the CPUs the process may use, multi-thread solver tests declare
-  their threads to ctest, clock-bound instance tests end on node limits with
-  the time limit as a hang guard, and tests judged by an output pattern also
-  check the exit code (#468).
 
 ### Fixed
 
