@@ -157,17 +157,6 @@ bool ProbePass::run() {
                       : mipsolver.model_->bilevel_.row_pairs.size(),
             mipsolver.model_->bilevel_.row_pairs.size(),
             share ? " (parallel worker)" : "");
-  // Wall-clock stop for the pass (see the header comment): checked at the
-  // same granularity as `cancel`, i.e. between forced-LP evaluations.  In a
-  // sub-MIP that the asynchronous tree runs inline (a guessed-cutoff call),
-  // the tree's stop flag ends the pass as well: the pass is where such a
-  // call spends its root (on mod010 about 1.8 s of a call), and no limit
-  // check of the sub-MIP runs inside it.  The main MIP has no stop flag.
-  auto pastDeadline = [&]() {
-    return (deadline < kHighsInf && mipsolver.timer_.read() >= deadline) ||
-           (mipsolver.tree_stop &&
-            mipsolver.tree_stop->load(std::memory_order_relaxed));
-  };
   if ((pairs.empty() && row_pairs.empty()) || cutoff == kHighsInf) return false;
   dom.propagate();
   if (dom.infeasible()) return true;
@@ -180,28 +169,7 @@ bool ProbePass::run() {
   // Position of the solve in the pass (eval count, scan phase, loop
   // 0 column / 1 row, side 'A' / 'B') and the pass's LP effort so far.
   census_pass_e0 = (census && lp) ? lp->effort() : 0.0;
-  // One PROBELP line: kind, HighsLpRelaxation status, LP status, iterations,
-  // wall, the bound it gave (z), refuted, dual proof harvested, engine
-  // outcome (0 native, 1 engine, -1 declined, 2 routed but not shaped).
   // Sides continued from the previous capped state (beersLpProbeRestore).
-  auto censusSolve = [&](HighsLpRelaxation* l, const char* kind,
-                         HighsLpRelaxation::Status st, int64_t iters,
-                         double secs, double z, bool proof) {
-    if (!census) return;
-    ++census_solves;
-    census_iters += iters;
-    census_lp_s += secs;
-    std::fprintf(census,
-                 "PROBELP pass=%d par=%d kind=%s st=%d lpst=%d it=%lld "
-                 "ms=%.3f z=%.10g ref=%d proof=%d eng=%d dfeas=%d tk=%.0f "
-                 "ev=%zu ph=%d loop=%d side=%c etot=%.0f chain=%d\n",
-                 census_pass, share ? 1 : 0, kind, int(st),
-                 int(l->currentLpStatus()), (long long)iters, 1e3 * secs, z,
-                 int(z >= cutoff), int(proof), l->lastProbeEngineOutcome(),
-                 int(l->unscaledDualFeasible(st)), l->effort() - census_e0,
-                 census_ev, census_ph, census_loop, census_side,
-                 l->effort() - census_pass_e0, int(l->lastProbeChained()));
-  };
   if (use_lp) {
     lp->setObjectiveLimit(cutoff);
     const int64_t census_it0 = lp->getNumLpIterations();
@@ -211,12 +179,12 @@ bool ProbePass::run() {
         lp->resolveLp(&dom);  // warm the LP against the capped base domain
     warm_status = wst;
     if (census)
-      censusSolve(lp, "warm", wst, lp->getNumLpIterations() - census_it0,
-                  std::chrono::duration<double>(
-                      std::chrono::steady_clock::now() - census_t0)
-                      .count(),
-                  lp->unscaledDualFeasible(wst) ? lp->getObjective() : -kHighsInf,
-                  false);
+      logCensusSolve(lp, "warm", wst, lp->getNumLpIterations() - census_it0,
+                     std::chrono::duration<double>(
+                         std::chrono::steady_clock::now() - census_t0)
+                         .count(),
+                     lp->unscaledDualFeasible(wst) ? lp->getObjective() : -kHighsInf,
+                     false);
     // The probe route: the pass base becomes the engine checkpoint
     // every forced side starts from.
     lp->beersLpProbeResetCheckpoint();
@@ -238,25 +206,6 @@ bool ProbePass::run() {
       !use_lp ? 0.0
       : futility_det ? lp->effort()
                      : mipsolver.timer_.read();
-  auto futilityElapsed = [&]() -> double {
-    if (!use_lp) return 0.0;
-    return futility_det ? (lp->effort() -
-                           futility_effort0) /
-                              ::beers::core::det_ticks_per_sec()
-                        : mipsolver.timer_.read() - futility_effort0;
-  };
-  // Clock of the two effort gates (futility, dead tail): the meter above
-  // minus the re-optimisation that applying PEER decisions forces on this
-  // worker's LP.  The gates' thresholds were tuned on the serial pass, which
-  // re-optimises only after its own decisions; a parallel worker also absorbs
-  // every peer's, so on the raw meter its futile stretches cost several times
-  // the serial effort and the gates fired mid-slice (xu1000, 4 workers: three
-  // workers stopped after one decision each).  The first LP solve after a
-  // drain that applied a peer decision is charged to the drain, not to the
-  // gates.  A serial pass never drains, so there this is the meter itself.
-  auto gateElapsed = [&]() -> double {
-    return futilityElapsed() - gate_excluded_effort;
-  };
   // Pass-level wall split (BEERS_PROBE_TRACE): where the probe time actually
   // goes -- forced-domain propagation vs LP solves vs everything else.
   trace_time = probeEnv().trace;
@@ -283,13 +232,6 @@ bool ProbePass::run() {
   // nor this fixing runs.
   redcost_on =
       use_lp && (mipsolver.options_mip_->bilevel_reduced_cost_tightening & 1);
-  auto lpGenuineOptimal = [&](HighsLpRelaxation::Status st) -> bool {
-    if (st != HighsLpRelaxation::Status::kOptimal) return false;
-    LpSolveResult info;
-    return lp->currentSolveState(info) &&
-           info.max_primal_infeasibility <= mipdata.feastol &&
-           info.max_dual_infeasibility <= mipdata.feastol;
-  };
   const bool warm_genuine = use_lp && lpGenuineOptimal(warm_status);
   // --- Effort-aware dead-tail abort (kProbeTailMin / kProbeTailFrac, experiment
   // 2026-09-11).  The yield-stall counts MISSES and is blind to what a miss
@@ -399,13 +341,13 @@ bool ProbePass::run() {
       lp->setIterationLimit(pass_cap);
       lp_dirty = false;
       if (census)
-        censusSolve(lp, "rebase", st, lp->getNumLpIterations() - census_it0,
-                    std::chrono::duration<double>(
-                        std::chrono::steady_clock::now() - census_t0)
-                        .count(),
-                    lp->unscaledDualFeasible(st) ? lp->getObjective()
-                                                 : -kHighsInf,
-                    false);
+        logCensusSolve(lp, "rebase", st, lp->getNumLpIterations() - census_it0,
+                       std::chrono::duration<double>(
+                           std::chrono::steady_clock::now() - census_t0)
+                           .count(),
+                       lp->unscaledDualFeasible(st) ? lp->getObjective()
+                                                    : -kHighsInf,
+                       false);
       gate_excluded_effort += futilityElapsed() - e0;
       rebase_open = false;
       if (value_gate) {
@@ -625,15 +567,15 @@ bool ProbePass::run() {
         z = -kHighsInf;  // no valid bound
       }
       if (census)
-        censusSolve(lp,
-                    in_presniff ? "sniff"
-                    : force.isRow
-                        ? (force.boundtype == HighsBoundType::kUpper ? "rowU"
-                                                                      : "rowL")
-                        : (force.boundtype == HighsBoundType::kUpper ? "colU"
-                                                                      : "colL"),
-                    st, last_lp_iters, census_secs, z,
-                    proofs && proofs->size() > census_proofs0);
+        logCensusSolve(lp,
+                       in_presniff ? "sniff"
+                       : force.isRow
+                           ? (force.boundtype == HighsBoundType::kUpper ? "rowU"
+                                                                         : "rowL")
+                           : (force.boundtype == HighsBoundType::kUpper ? "colU"
+                                                                         : "colL"),
+                       st, last_lp_iters, census_secs, z,
+                       proofs && proofs->size() > census_proofs0);
     } else {
       // LP skipped: aborted direction, or unavailable.  No valid lower bound
       // either way.
@@ -1377,13 +1319,13 @@ bool ProbePass::run() {
         census_e0 = lp->effort();
         HighsLpRelaxation::Status st = lp->resolveLp(&dom);
         if (census)
-          censusSolve(lp, "base", st, lp->getNumLpIterations() - census_it0,
-                      std::chrono::duration<double>(
-                          std::chrono::steady_clock::now() - census_t0)
-                          .count(),
-                      lp->unscaledDualFeasible(st) ? lp->getObjective()
-                                                   : -kHighsInf,
-                      false);
+          logCensusSolve(lp, "base", st, lp->getNumLpIterations() - census_it0,
+                         std::chrono::duration<double>(
+                             std::chrono::steady_clock::now() - census_t0)
+                             .count(),
+                         lp->unscaledDualFeasible(st) ? lp->getObjective()
+                                                      : -kHighsInf,
+                         false);
         if (st == HighsLpRelaxation::Status::kOptimal) {
           lp->beersLpProbeCheckpoint();
           value_base_z = lp->getObjective();
@@ -1444,14 +1386,14 @@ bool ProbePass::run() {
           lp->setBeersLpProbeContext(true);
           const HighsLpRelaxation::Status st = lp->resolveLp(&dom);
           if (census)
-            censusSolve(lp, "sniffwarm", st,
-                        lp->getNumLpIterations() - census_it0,
-                        std::chrono::duration<double>(
-                            std::chrono::steady_clock::now() - census_t0)
-                            .count(),
-                        lp->unscaledDualFeasible(st) ? lp->getObjective()
-                                                     : -kHighsInf,
-                        false);
+            logCensusSolve(lp, "sniffwarm", st,
+                           lp->getNumLpIterations() - census_it0,
+                           std::chrono::duration<double>(
+                               std::chrono::steady_clock::now() - census_t0)
+                               .count(),
+                           lp->unscaledDualFeasible(st) ? lp->getObjective()
+                                                        : -kHighsInf,
+                           false);
           lp->beersLpProbeResetCheckpoint();
           if (st == HighsLpRelaxation::Status::kOptimal)
             lp->beersLpProbeCheckpoint();
@@ -1604,6 +1546,69 @@ bool ProbePass::run() {
   // the shared cancel pick it up).
   if (share && proved) share->proved.store(true, std::memory_order_relaxed);
   return proved;
+}
+
+// Wall-clock stop for the pass (see the header comment): checked at the
+// same granularity as `cancel`, i.e. between forced-LP evaluations.  In a
+// sub-MIP that the asynchronous tree runs inline (a guessed-cutoff call),
+// the tree's stop flag ends the pass as well: the pass is where such a
+// call spends its root (on mod010 about 1.8 s of a call), and no limit
+// check of the sub-MIP runs inside it.  The main MIP has no stop flag.
+bool ProbePass::pastDeadline() {
+  return (deadline < kHighsInf && mipsolver.timer_.read() >= deadline) ||
+         (mipsolver.tree_stop &&
+          mipsolver.tree_stop->load(std::memory_order_relaxed));
+}
+
+// One PROBELP line: kind, HighsLpRelaxation status, LP status, iterations,
+// wall, the bound it gave (z), refuted, dual proof harvested, engine
+// outcome (0 native, 1 engine, -1 declined, 2 routed but not shaped).
+void ProbePass::logCensusSolve(HighsLpRelaxation* l, const char* kind,
+                               HighsLpRelaxation::Status st, int64_t iters,
+                               double secs, double z, bool proof) {
+  if (!census) return;
+  ++census_solves;
+  census_iters += iters;
+  census_lp_s += secs;
+  std::fprintf(census,
+               "PROBELP pass=%d par=%d kind=%s st=%d lpst=%d it=%lld "
+               "ms=%.3f z=%.10g ref=%d proof=%d eng=%d dfeas=%d tk=%.0f "
+               "ev=%zu ph=%d loop=%d side=%c etot=%.0f chain=%d\n",
+               census_pass, share ? 1 : 0, kind, int(st),
+               int(l->currentLpStatus()), (long long)iters, 1e3 * secs, z,
+               int(z >= cutoff), int(proof), l->lastProbeEngineOutcome(),
+               int(l->unscaledDualFeasible(st)), l->effort() - census_e0,
+               census_ev, census_ph, census_loop, census_side,
+               l->effort() - census_pass_e0, int(l->lastProbeChained()));
+}
+
+double ProbePass::futilityElapsed() {
+  if (!use_lp) return 0.0;
+  return futility_det ? (lp->effort() -
+                         futility_effort0) /
+                            ::beers::core::det_ticks_per_sec()
+                      : mipsolver.timer_.read() - futility_effort0;
+}
+
+// Clock of the two effort gates (futility, dead tail): the meter above
+// minus the re-optimisation that applying PEER decisions forces on this
+// worker's LP.  The gates' thresholds were tuned on the serial pass, which
+// re-optimises only after its own decisions; a parallel worker also absorbs
+// every peer's, so on the raw meter its futile stretches cost several times
+// the serial effort and the gates fired mid-slice (xu1000, 4 workers: three
+// workers stopped after one decision each).  The first LP solve after a
+// drain that applied a peer decision is charged to the drain, not to the
+// gates.  A serial pass never drains, so there this is the meter itself.
+double ProbePass::gateElapsed() {
+  return futilityElapsed() - gate_excluded_effort;
+}
+
+bool ProbePass::lpGenuineOptimal(HighsLpRelaxation::Status st) {
+  if (st != HighsLpRelaxation::Status::kOptimal) return false;
+  LpSolveResult info;
+  return lp->currentSolveState(info) &&
+         info.max_primal_infeasibility <= mipdata.feastol &&
+         info.max_dual_infeasibility <= mipdata.feastol;
 }
 
 }  // namespace mip

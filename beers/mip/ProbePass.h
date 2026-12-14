@@ -304,6 +304,14 @@ class ProbePass {
   int scan_phase = 1;
   size_t phase2_pos = 0;  // walks down to seq_ii in phase 2
   size_t seq_ii = 0;                 // sequential modes
+
+  bool pastDeadline();
+  void logCensusSolve(HighsLpRelaxation* l, const char* kind,
+                      HighsLpRelaxation::Status st, int64_t iters, double secs,
+                      double z, bool proof);
+  double futilityElapsed();
+  double gateElapsed();
+  bool lpGenuineOptimal(HighsLpRelaxation::Status st);
 };
 
 }  // namespace mip
