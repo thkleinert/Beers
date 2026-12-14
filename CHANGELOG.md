@@ -45,6 +45,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   by concern (model, basis, shifts, verification, recovery, checkpoints, bound, certificates,
   exports, `PrimalPhase2.cpp`); the dual loop and its inlined steps stay in `DualSimplex.cpp`,
   function bodies are unchanged and trees identical (#464).
+- The members of `HighsMipSolverData` written for Beers are in files named
+  after their concern: `MipSolverDataPairs.cpp`, `MipSolverDataRestart.cpp`,
+  `MipSolverDataRoot.cpp`, `MipSolverDataMemory.cpp`, `MipSolverDataExternal.cpp`,
+  `MipSolverDataCertify.cpp` and `MipSolverDataTreeSnapshot.cpp` next to
+  `MipSolverDataProbe.cpp` and `MipSolverDataRemap.cpp`; two write-only
+  CLNS ladder fields are gone, and the node-cut and separation-round depth
+  statistics share one depth-bucket helper (#467).
 - PADM declares a partial minimum without the confirming alternation once the 1st block's
   next costs equal its last ones, one rule for LP and MIP blocks: under `-r mip-lp` 4 to 14 of a root
   run's 11 to 30 MIP block solves were such confirmations (89-instance panel: same 59 solved,
@@ -884,6 +891,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   C1.d pins) hold at one optimal dual together; the capacity cut after
   presolve dual reductions, symmetry handling and restarts stays an
   unproven sketch. No change in behaviour (#184).
+- The test suite holds under machine load: the two load tests run alone and
+  load only the CPUs the process may use, multi-thread solver tests declare
+  their threads to ctest, clock-bound instance tests end on node limits with
+  the time limit as a hang guard, and tests judged by an output pattern also
+  check the exit code (#468).
 
 ### Fixed
 
