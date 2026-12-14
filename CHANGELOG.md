@@ -279,6 +279,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   whose strong-duality block is refused for a free link dual: bounds from the
   relaxation, a level-1 RLT lift of the dual system, and a sign split of the
   free duals.
+- `BeersLpCleanupReplay.cpp` and `ab_compare.py` live in `beers/tools/` (#469).
 
 ### Removed
 
@@ -368,9 +369,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 - The `EXP` CMake block, the `BEERS_PAD` and `BEERS_LINK_REVERSE` build switches, and the Beers LP
   unit-test parts that need a trace or workload fixture nothing produces (the
-  `BEERS_LP_FIXTURE_SOURCE` tests, `workload`, `costwl`, the real-trace factor cases);
-  `BeersLpCleanupReplay.cpp` and `ab_compare.py` live in `beers/tools/`; ctest runs no test
-  while `unit-test-build` relinks the library (#469).
+  `BEERS_LP_FIXTURE_SOURCE` tests, `workload`, `costwl`, the real-trace factor cases) (#469).
 
 ### Fixed
 
@@ -518,6 +517,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   iterators, finite sides for implied equations, and dual infeasibility
   detection in row presolve (off on models with complementarity pairs); no
   measured tree changes (#227).
+- A full `ctest -jN` after a change to the library no longer fails the tests that
+  start while `unit-test-build` relinks it: every test requires that build as a
+  fixture (#469).
 
 ## beers-v0.5.3 - 2026-12-11
 
