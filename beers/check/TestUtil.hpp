@@ -1,9 +1,9 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Shared micro-harness for the beers-test-* binaries: the pass/fail
-///         counter, the tolerance compare and the popen capture.  Every test
-///         binary used to carry byte-identical private copies of these.
-///         Test-side only -- never include from the library.
+///         counter with its three check styles, the tolerance compares and
+///         the popen capture.  Test-side only -- never include from the
+///         library.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -13,6 +13,8 @@
 
 #include <cmath>
 #include <cstdio>
+#include <algorithm>
+#include <stdexcept>
 #include <string>
 
 namespace beers_test
@@ -48,6 +50,36 @@ namespace beers_test
   {
     return std::fabs(a - b) <= tol;
   }
+
+  // |a - b| within `tol` relative to max(1, |b|).
+  inline bool near_relative(double a, double b, double tol)
+  {
+    return std::fabs(a - b) <= tol * std::max(1.0, std::fabs(b));
+  }
+
+  // The check of a program that prints every verdict on stdout as one
+  // "ok: ..." or "FAIL: ..." line and counts the failures in `failures`.
+  // A program takes it with `using beers_test::verdict_line::check;`.
+  namespace verdict_line
+  {
+    inline void check(bool ok, const std::string& what)
+    {
+      std::printf("%s: %s\n", ok ? "ok" : "FAIL", what.c_str());
+      if (!ok) ++failures;
+    }
+  }  // namespace verdict_line
+
+  // The check of a program that stops at the first failure: it throws
+  // std::runtime_error with the message, and the program's main (or the
+  // runtime) turns that into its failing exit.  A program takes it with
+  // `using beers_test::throwing::check;`.
+  namespace throwing
+  {
+    inline void check(bool ok, const std::string& message)
+    {
+      if (!ok) throw std::runtime_error(message);
+    }
+  }  // namespace throwing
 
   // Does the report carry `label` with `value`?  Whitespace-insensitive by
   // construction: the label column's width is a layout decision
