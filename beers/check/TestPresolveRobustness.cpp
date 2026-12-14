@@ -15,16 +15,14 @@
 #include <vector>
 
 #include "Highs.h"
+#include "SolveTestSupport.hpp"
 #include "TestUtil.hpp"
 
 namespace {
 
 const double kInf = kHighsInf;
 
-void passLp(Highs& highs, const HighsLp& lp) {
-  if (highs.passModel(lp) != HighsStatus::kOk)
-    beers_test::check(false, "pass model " + lp.model_name_);
-}
+using beers_test::pass_lp;
 
 using Setup = std::function<void(Highs&)>;
 using Verdict = std::function<bool(Highs&)>;
@@ -80,7 +78,7 @@ int main() {
     lp.a_matrix_.value_ = {-3, -2, 1, 2, 1, -3, 2, 1, -3, -1, 1, 1, 3, -3, -2};
     Highs h;
     h.setOptionValue("output_flag", false);
-    passLp(h, lp);
+    pass_lp(h, lp);
     h.presolve();
     std::printf("issue-3140 presolve status: %s\n",
                 h.presolveStatusToString(h.getModelPresolveStatus()).c_str());
@@ -110,7 +108,7 @@ int main() {
         lp.a_matrix_.value_ = {2, 2};
         lp.integrality_ = {HighsVarType::kInteger,
                            HighsVarType::kSemiContinuous};
-        passLp(h, lp);
+        pass_lp(h, lp);
       },
       {"on"}, optimal(7.0));
 
@@ -132,7 +130,7 @@ int main() {
         lp.a_matrix_.start_ = {0, 2, 4, 6};
         lp.a_matrix_.index_ = {0, 1, 0, 1, 0, 1};
         lp.a_matrix_.value_ = {1, -1, -1, 1, -1, 1};
-        passLp(h, lp);
+        pass_lp(h, lp);
       },
       {"on"},
       [](Highs& h) {
@@ -163,7 +161,7 @@ int main() {
         lp.a_matrix_.start_ = {0, 1, 2, 3, 4, 6, 8, 9, 11};
         lp.a_matrix_.index_ = {0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 1};
         lp.a_matrix_.value_ = {7, -9, -1, -3, -1, -3, -3, 1, 1, 2, -8};
-        passLp(h, lp);
+        pass_lp(h, lp);
       },
       {"off", "on"},
       [](Highs& h) {
@@ -191,7 +189,7 @@ int main() {
     h.setOptionValue("output_flag", false);
     h.setOptionValue("solver", "ipm");
     h.setOptionValue("run_crossover", "off");
-    passLp(h, lp);
+    pass_lp(h, lp);
     h.run();
     std::printf("issue-3391: %s\n",
                 h.modelStatusToString(h.getModelStatus()).c_str());
@@ -236,7 +234,7 @@ int main() {
         h.setOptionValue("presolve_rule_off",
                          HighsInt{(1 << kPresolveRuleForcingRow) |
                                   (1 << kPresolveRuleDoubletonEquation)});
-        passLp(h, lp);
+        pass_lp(h, lp);
       },
       {"on"}, optimal(-34.0));
 
@@ -259,7 +257,7 @@ int main() {
         lp.a_matrix_.start_ = {0, 1, 2, 3};
         lp.a_matrix_.index_ = {0, 0, 0};
         lp.a_matrix_.value_ = {1, 1, 0.1};
-        passLp(h, lp);
+        pass_lp(h, lp);
       },
       {"on"},
       [](Highs& h) {
