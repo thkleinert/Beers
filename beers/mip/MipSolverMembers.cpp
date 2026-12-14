@@ -342,9 +342,10 @@ if (!submip && options_mip_->output_flag &&
 // sub-MIPs (BEERS_CUT_DIAG, BEERS_CANDSTAT, BEERS_DEPTHSTAT,
 // BEERS_FLOORSTAT, BEERS_COMPL_GLOBAL_STATS), to stderr whatever
 // output_flag says, by every top-level solve of a model with pairs.
-if (!submip && (!orig_model_->bilevel_.pairs.empty() ||
-                !orig_model_->bilevel_.row_pairs.empty()))
-  mipdata_->counters_.separation_diagnostics.report();
+if (!submip && mipdata_->counters_.separation_diagnostics &&
+    (!orig_model_->bilevel_.pairs.empty() ||
+     !orig_model_->bilevel_.row_pairs.empty()))
+  mipdata_->counters_.separation_diagnostics->report();
 }
 
 // Verify the reported original-space solution against the ORIGINAL model's

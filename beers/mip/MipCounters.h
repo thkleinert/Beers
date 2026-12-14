@@ -18,6 +18,7 @@
 #include <atomic>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -187,8 +188,10 @@ struct MipCounters {
   std::atomic<int64_t> sdcap_cuts_side_workers_{0};
   // The env-gated complementarity separator statistics of this solve and
   // of its sub-MIPs (HighsMipSolver::separation_diagnostics_), printed
-  // by HighsMipSolver::reportSolveDiagnostics.
-  SeparationDiagnostics separation_diagnostics;
+  // by HighsMipSolver::reportSolveDiagnostics.  Created by HighsMipSolver::
+  // run for a top-level solve only; a sub-MIP counts into its starting
+  // solve's object and leaves this empty.
+  std::unique_ptr<SeparationDiagnostics> separation_diagnostics;
 };
 
 }  // namespace mip

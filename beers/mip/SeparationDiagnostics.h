@@ -30,9 +30,33 @@
 namespace beers {
 namespace mip {
 
+// The switches of the statistics below.  Each variable counts when it is
+// set, whatever its value, and is read on the first call and kept for the
+// rest of the process, so every solve and sub-MIP sees the same answer.
+inline bool cutDiagOn() {
+  static const bool on = std::getenv("BEERS_CUT_DIAG") != nullptr;
+  return on;
+}
+inline bool candStatOn() {
+  static const bool on = std::getenv("BEERS_CANDSTAT") != nullptr;
+  return on;
+}
+inline bool depthStatOn() {
+  static const bool on = std::getenv("BEERS_DEPTHSTAT") != nullptr;
+  return on;
+}
+inline bool floorStatOn() {
+  static const bool on = std::getenv("BEERS_FLOORSTAT") != nullptr;
+  return on;
+}
+inline bool globalizeStatsOn() {
+  static const bool on = std::getenv("BEERS_COMPL_GLOBAL_STATS") != nullptr;
+  return on;
+}
+
 // BEERS_CUT_DIAG=1: where the cut depth goes.
 struct CutDiag {
-  const bool enabled = std::getenv("BEERS_CUT_DIAG") != nullptr;
+  const bool enabled = cutDiagOn();
   // apex-shift composition
   long shift_cols = 0, shift_rows = 0;
   double shift_col_abs = 0.0, shift_row_abs = 0.0;
@@ -56,20 +80,19 @@ struct CutDiag {
   // Abandoned because an entity's rate could not be certified negligible
   // over its full reachable range (see rayStep).
   long f_widerisk = 0;
-  // Rays whose rate the margin-scaled eps floor would have written off but
-  // the range-aware rule binds -- each of these is a cut the pre-fix code
-  // would have published unsoundly.
+  // Rays whose rate a margin-scaled eps floor would write off but the
+  // range-aware rule binds: rays on which a cut without the range-aware
+  // rule would be unsound.
   long g_eps_rescued = 0;
   void report() const;
 };
 
-// TEMPORARY INSTRUMENTATION (BEERS_CANDSTAT=1): node-cut candidate accounting.
-// Counts, per non-root separation call in the MAIN solve only (sub-MIPs are
-// excluded), how many violated pairs existed, how many candidates were
-// actually built, how many the greedy selection accepted, and why the rest
-// were dropped.
+// BEERS_CANDSTAT=1: node-cut candidate accounting.  Counts, per non-root
+// separation call in the MAIN solve (the sub-MIPs' calls apart), how many
+// violated pairs existed, how many candidates were actually built, how many
+// the greedy selection accepted, and why the rest were dropped.
 struct CandStat {
-  const bool enabled = std::getenv("BEERS_CANDSTAT") != nullptr;
+  const bool enabled = candStatOn();
   std::atomic<long> calls{0}, viol{0}, cand_limit{0}, built{0}, accepted{0},
       rej_par{0}, hit_limit{0}, viol_gt_limit{0}, sub_calls{0}, sub_built{0},
       sub_accepted{0};
@@ -82,7 +105,7 @@ struct CandStat {
 // SeparationHelpers.h), how many node separation calls happened and how
 // many cuts they accepted.
 struct CutDepthStat {
-  const bool enabled = std::getenv("BEERS_DEPTHSTAT") != nullptr;
+  const bool enabled = depthStatOn();
   std::atomic<long> calls[13];
   std::atomic<long> cuts[13];
   CutDepthStat() {
@@ -97,7 +120,7 @@ struct CutDepthStat {
 // BEERS_FLOORSTAT=1: the add-time efficacy floor on the node cut path
 // (kNodeCutMinScoreFactor in ComplementarityCuts.cpp).
 struct FloorStat {
-  const bool enabled = std::getenv("BEERS_FLOORSTAT") != nullptr;
+  const bool enabled = floorStatOn();
   std::atomic<long> rounds{0}, cand{0}, passed{0}, tightened{0};
   void report() const;
 };
@@ -120,7 +143,7 @@ struct GlobalizeStats {
       bpc_throttled{0},                   // same bound level as last emission
       bpc_dynamism{0},                    // rejected by the dynamism screen
       bpc_unpayable{0};  // a coefficient on a free column is not a double
-  const bool enabled = std::getenv("BEERS_COMPL_GLOBAL_STATS") != nullptr;
+  const bool enabled = globalizeStatsOn();
   void report() const;
 };
 
