@@ -172,7 +172,8 @@ declarations that the forked headers need outside their classes are in `mip/Comp
 `mip/DeferredSolution.h`, `mip/MipSolverDataTypes.h`, `mip/ProbeSideThread.h`, `mip/Forward.h`,
 `mip/ComplProbeState.h` (the state of the complementarity probe), `mip/MipLimits.h` (the
 memory limits and their latches), `mip/MipCounters.h` (the reported tallies), `mip/MipDisplay.h`
-(the state of the log display) and
+(the state of the log display), `mip/PairRestartState.h` (the state of the restart policy of
+pair models) and
 `presolve/ComplementarityPresolveCounts.h`, which those headers include. The smaller changes to
 upstream files are patches recorded in `../third_party/highs/VENDORED.md`. If you are looking
 for it, it is here:
@@ -185,6 +186,7 @@ for it, it is here:
 | **Pair branching** | `beers/mip/ComplementarityBranching.{h,cpp}` — the engine step, the `ComplementarityBranchingPolicy` registry and the `ComplementarityBranchingPointStrategy` registry (`node` / `face` / `auto`, option `bilevel_complementarity_branching_point`; how to add either: [`docs/branching_policies.md`](docs/branching_policies.md)); `HighsSearch.cpp` only calls it; the face LP is `HighsLpRelaxation::faceCanonicalPoint` |
 | **Cuts** | `beers/mip/ComplementarityCuts`, `SdCapBoundCuts`, `SdRootAggregate`; the cut helpers `beers/forked/mip/CutSafety.{h,cpp}` and `CutSense.h` |
 | **Node relaxation** of the tree search (what solves a node; how to plug in your own) | `beers/node/` — see [`docs/node_relaxation.md`](docs/node_relaxation.md) |
+| **Complementarity root probe** | `beers/mip/MipSolverDataProbe.cpp` — `HighsMipSolverData::complementarityRootProbe` (budgets, order, the parallel pass and what it leaves for the bound and branching); `beers/mip/ProbePass.{h,cpp}` — `ProbePass`, one probe pass, with its settings, sinks, dual proofs and the decision bus of the parallel pass; `beers/mip/ComplProbeSettings.h` — the iteration cap, environment snapshot and census file the two share; `beers/mip/ComplProbeState.h` — the probe state kept across passes — see [`docs/compl_probe.md`](docs/compl_probe.md) |
 | **Dual degeneracy** | `beers/mip/LambdaCleanup.{h,cpp}` |
 | **MIP-layer primal heuristics** (complementarity RINS, the guessed-cutoff sub-MIP, the candidate one-opt) | `beers/mip/RootPrimal.cpp`, configured in `beers/mip/root_primal.hpp` — see [`docs/heuristics.md`](docs/heuristics.md) |
 | **Pair remapping across presolve** | `beers/mip/MipSolverDataRemap.cpp` — `HighsMipSolverData::remap*` |

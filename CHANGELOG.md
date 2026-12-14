@@ -41,6 +41,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The complementarity probe pass is the class `beers::mip::ProbePass`
+  (`beers/mip/ProbePass.{h,cpp}`): the state its lambdas shared is data
+  members, the lambdas are member functions, and `run()` is the sequence of
+  the pass's phases; `ProbeProof`, `ProbeShare`, `ProbePassConfig` and
+  `ProbePassOutputs` live in its header; trees and probe outcomes identical
+  (#484).
 - The heuristics read the KKT reformulation through a const view
   (`KktView`) instead of a friend declaration, and their state, hook and
   setup live on `SolverHeuristics`, which the `Solver` owns; node PADM and the
@@ -83,6 +89,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   improving-solution bound, pseudocost harvest, leverage pairs) is one
   `beers::mip::ComplProbeState` member in `beers/mip/ComplProbeState.h`;
   trees identical (#477).
+- The state of the restart policy of pair models that `HighsMipSolverData`
+  keeps across tree searches (stall flag, incumbent-restart count,
+  guessed-cutoff restart request, incumbent cutoff check results) is one
+  `beers::mip::PairRestartState` member in `beers/mip/PairRestartState.h`,
+  which also holds the test whether the incumbent cutoff check applies;
+  trees identical (#482).
 - No environment variable carries data between layers of the solver: the
   node cadence of the heuristic hook is a setting of the solver object,
   `Highs::setMipNodeQueryFrequency`, instead of `BEERS_USERSOL_NODE_FREQ`

@@ -234,6 +234,7 @@ set(highs_sources
     ../beers/mip/MipSolverDataMemory.cpp
     ../beers/mip/MipSolverDataPairs.cpp
     ../beers/mip/MipSolverDataProbe.cpp
+    ../beers/mip/ProbePass.cpp
     ../beers/mip/MipSolverDataRemap.cpp
     ../beers/mip/MipSolverDataRestart.cpp
     ../beers/mip/MipSolverDataRoot.cpp
@@ -261,6 +262,7 @@ set(highs_sources
     ../beers/mip/LambdaCleanup.cpp
     ../beers/mip/LambdaCleanupTrace.cpp
     ../beers/mip/LambdaProbe.cpp
+    ../beers/mip/PairRestartState.cpp
     ../beers/mip/SdRootAggregate.cpp
     ../beers/mip/SdCapBoundCuts.cpp
     ../beers/node/cut_handover.cpp
@@ -452,10 +454,12 @@ set(highs_headers
     ../third_party/highs/highs/mip/HighsTableauSeparator.h
     ../beers/mip/ComplementarityBranching.h
     ../beers/mip/ComplementarityCuts.h
+    ../beers/mip/ComplProbeSettings.h
     ../beers/mip/ComplProbeState.h
     ../beers/mip/LambdaCleanup.h
     ../beers/mip/LambdaCleanupTrace.h
     ../beers/mip/LambdaProbe.h
+    ../beers/mip/PairRestartState.h
     ../beers/mip/SdRootAggregate.h
     ../beers/mip/MipHeuristicHook.h
     ../beers/mip/ComplementarityPairCheck.h
@@ -465,6 +469,7 @@ set(highs_headers
     ../beers/mip/MipDisplay.h
     ../beers/mip/MipLimits.h
     ../beers/mip/MipSolverDataTypes.h
+    ../beers/mip/ProbePass.h
     ../beers/mip/ProbeSideThread.h
     ../beers/mip/root_primal.hpp
     ../beers/node/cut_handover.h

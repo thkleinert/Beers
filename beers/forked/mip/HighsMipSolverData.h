@@ -29,6 +29,8 @@
 #include "beers/mip/ComplProbeState.h"
 #include "beers/mip/LambdaCleanup.h"
 #include "beers/mip/LambdaProbe.h"
+#include "beers/mip/Forward.h"
+#include "beers/mip/PairRestartState.h"
 #include "mip/HighsLpRelaxation.h"
 #include "mip/HighsMipWorker.h"
 #include "mip/HighsNodeQueue.h"
@@ -313,20 +315,6 @@ struct HighsMipSolverData {
   std::vector<double> complrootvalue;
   std::vector<double> complrootlower;
   double complrootlpobj;
-  // Restart-churn guard, scoped to models WITH complementarity pairs: set by
-  // performRestart when the rebuilt presolved model came back byte-identical
-  // to the one it replaced.  Once set, restartAllowed() returns false --
-  // further level-triggered rebuilds from this state are dry.  The incumbent
-  // trigger and the guessed-cutoff restart of pair models with integer
-  // columns restart past it when the better incumbent's cutoff decides
-  // something (incumbentCutoffDecides, bilevel_mixed_pair_restarts).
-  // Pair-free models keep stock behavior. (rationale + measurements:
-  // docs/restart_policy.md)
-  bool restart_sig_stalled_ = false;
-  // Incumbent-triggered restarts this solve, pure-pair and (under
-  // bilevel_mixed_pair_restarts) mixed models alike (pairIncumbentRestartDue
-  // caps them at 2); reset in init(), not per restart.
-  HighsInt pair_inc_restarts_ = 0;
   // True while evaluateRootLp's clock is running (nesting counter: the root
   // LP loop re-enters through resolveLp).
   int in_root_lp_eval_ = 0;
@@ -444,12 +432,9 @@ struct HighsMipSolverData {
   // budget (moreHeuristicsAllowed) and every other reader of those counters
   // see the solve they would see without the calls.
   std::atomic<int64_t> guessed_cutoff_lp_iterations_{0};
-  // A guessed-cutoff point that closes kIncumbentRestartGapShare of the gap
-  // at its call asks for one restart: the objective it reached, kHighsInf
-  // when there is no request.  consumeGuessedCutoffRestart serves it where
-  // the incumbent trigger is checked, once the synced incumbent has reached
-  // that objective; any restart drops it (performRestart).
-  std::atomic<double> guessed_cutoff_restart_ub_{kHighsInf};
+  // Serves the guessed-cutoff restart request
+  // (pair_restart_.guessed_cutoff_ub) where the incumbent trigger is
+  // checked; true when it is served, which drops the request.
   bool consumeGuessedCutoffRestart();
   // The guessed-cutoff sub-MIP applies: bilevel_guessed_cutoff_submip on, a
   // main MIP with integer columns and pairs.
@@ -552,49 +537,6 @@ struct HighsMipSolverData {
                                                           optimality_limit)) {
     }
   }
-  // --- Probe by-products beyond fixings (root bound, dual proofs) ---
-  // A dual proof harvested from a refuted probe LP: sum vals*x <= rhs, valid
-  // for every improving solution (cutoff-conditional, the same class as the
-  // probe fixings). Globalized by computeDualProof against a PRISTINE
-  // baseline domain (the live global domain on the serial path; a pass-start
-  // snapshot for the parallel pass's workers), so the forced side and
-  // pass-local decisions are folded into the rhs.
-  struct ProbeProof {
-    std::vector<HighsInt> inds;
-    std::vector<double> vals;
-    double rhs;
-  };
-  // Cross-worker decision bus for the parallel root probe pass: each worker
-  // pushes the decisions it finds and drains the others' at pair boundaries,
-  // so the refutation cascade couples across slices. All decisions are globally cutoff-valid
-  // regardless of discovery order (the preserved slice-fan-out validity
-  // argument), so the bus is the only synchronization. `proved` is set on
-  // root closure and doubles as the workers' cancel flag.
-  struct ProbeShare {
-    std::mutex m;
-    std::vector<HighsDomainChange> decisions;
-    std::atomic<bool> proved{false};
-    // Pass-level effort gates.  A parallel pass lasts as long as its slowest
-    // worker, so one worker stopping alone saves no wall time and only drops
-    // the fixings the rest of its slice would find (nw04-0.100000, 4
-    // workers, per-worker gates: same probe time, 1788 instead of 2018
-    // decisions).  A loop therefore stops only once EVERY worker is idle in
-    // it -- its gate tripped, or past the loop -- like the serial pass,
-    // whose gates stop the whole pass.  Indexed by loop kind (0 = column,
-    // 1 = row pairs) and the loop's invocation number within the pass
-    // (every worker runs the same sequence); the stop latches.
-    static constexpr int kGateSlots = 8;
-    int num_workers = 1;
-    std::atomic<int> gate_idle[2][kGateSlots];
-    std::atomic<bool> gate_stop[2][kGateSlots];
-    ProbeShare() {
-      for (int k = 0; k < 2; ++k)
-        for (int s = 0; s < kGateSlots; ++s) {
-          gate_idle[k][s].store(0, std::memory_order_relaxed);
-          gate_stop[k][s].store(false, std::memory_order_relaxed);
-        }
-    }
-  };
   // The smallest lower bound of a node the tree closed without an LP answer
   // (a fully fixed node that no LP solve answered, bilevel_simplex_solver
   // =beers-lp: HighsSearch::branch); the global lower bound never exceeds
@@ -733,71 +675,20 @@ struct HighsMipSolverData {
   // snapshots -> safe off-thread. Shared by the serial root probe and the
   // parallel pass's workers (so they are not weaker copies).
   void applyRootRedcostCaps(HighsDomain& dom, double cutoff);
-  // Knob block for one probePass call (the former flat bool/double tail).
-  // Defaults reproduce the historical parameter defaults.
-  struct ProbePassConfig {
-    // Harvest one-sided bounds into compl_probe_.force0_degradation/_target
-    // (serial only -- member write, not thread-safe).
-    bool seed_pseudocost = false;
-    // Scan the row-pair loop at all.
-    bool do_row_pairs = true;
-    // A pass on a copy of the global domain while the tree is open
-    // (incumbentCutoffDecides): it makes row pins too, which stay in that
-    // copy; the caller applies only the column decisions.
-    bool count_only = false;
-    // Row-pair indices this pass scans, in this order (nullptr = every row
-    // pair in index order).  The parallel root probe hands each worker a
-    // round-robin slice: on the xu / interKP / bmilplib families the row
-    // pins are the only refutation source, so slicing only the column
-    // pairs (the pre-2026-09-22 fan-out) left the whole productive loop on
-    // worker 0 and the pass structurally serial.
-    const std::vector<size_t>* row_order = nullptr;
-    // Effort-clock gates (tail abort, futility abort), on for every pass.  A
-    // parallel worker runs them on a clock that leaves out the
-    // re-optimisation forced by applying peer decisions (gateElapsed in
-    // probePass): on the raw meter its futile stretches accrued that effort
-    // and the gates fired mid-slice (xu1000, 4 workers: three workers stopped
-    // after one decision each, 80 fixings lost, tree 4x), which is why they
-    // were once switched off for parallel passes altogether.
-    bool effort_gates = true;
-    // Absolute mipsolver.timer_ deadline: stops the pass once timer_.read()
-    // reaches it -- the serial root probe passes the global time limit so a
-    // single blocking pass cannot overrun -t.
-    double deadline = kHighsInf;
-  };
-  // Optional by-product sinks of one probePass call (the former out-pointer
-  // tail); nullptr = do not collect.
-  struct ProbePassOutputs {
-    // Max-over-pairs min(zA, zB): a valid improving-solution lower bound.
-    double* improving_lb = nullptr;
-    // Globalized dual proofs of refuted evals (built by the LP's run();
-    // see ProbeProof).
-    std::vector<ProbeProof>* proofs = nullptr;
-    // Sized to the column-pair count, caller-initialized to -inf: each pair's
-    // TWO-SIDED value min(zA, zB) -- what branching on that pair is actually
-    // worth, as opposed to either side's one-sided bound.  Feeds the leverage
-    // promotion (compl_probe_.leverage_pairs).
-    std::vector<double>* pair_minz = nullptr;
-    // Cross-worker decision bus of the parallel root pass (in/out).
-    ProbeShare* share = nullptr;
-    // Parallel pass only: incumbent candidates the pass's LP copies found
-    // (pre-sniff rounding).  Buffered, because no worker may write the
-    // incumbent during the pass; the main thread adds them after the join.
-    std::vector<DeferredSolution>* solutions = nullptr;
-  };
   // THE one complementarity probe pass -- shared by the serial root probe and
   // the parallel pass's workers (caps + LP warm-up + column/row probing +
-  // yield-stall). Knobs and by-product sinks in the structs above. Returns
-  // true iff root closure was proved. See the .cpp.
+  // yield-stall): constructs a beers::mip::ProbePass and runs it.  Knobs and
+  // by-product sinks in the structs of ProbePass.h. Returns true iff root
+  // closure was proved.
   bool probePass(HighsDomain& dom, HighsLpRelaxation* lp, double cutoff,
                  const std::vector<size_t>& order, size_t stall_limit,
                  std::atomic<bool>& cancel, std::vector<HighsDomainChange>& out,
-                 const ProbePassConfig& config,
-                 const ProbePassOutputs& outputs);
+                 const beers::mip::ProbePassConfig& config,
+                 const beers::mip::ProbePassOutputs& outputs);
   // One-shot FBBT of a harvested probe proof against the global domain
   // (main thread only): derives bound tightenings from sum vals*x <= rhs
   // over the current global bounds. Returns the number of changes.
-  HighsInt applyProbeProofFBBT(const ProbeProof& proof);
+  HighsInt applyProbeProofFBBT(const beers::mip::ProbeProof& proof);
   // Column-pair scan order for a probe pass: pairs sorted by largest
   // |root-LP value| first (falls back to index order before the root snapshot
   // exists). Value-ordered scans find more total decisions on some instances
@@ -912,55 +803,35 @@ struct HighsMipSolverData {
   // new cutoff.  Checked in the serial tree and in the asynchronous tree
   // (its single-worker pre-phase and each pause).
   // (measurements: docs/restart_policy.md, issue #87)
-  bool mixedPairRestartPolicy() const;
+  bool mixedPairRestartState() const;
   // Restart a pure-pair model once the tree has improved the incumbent by a
   // large share of the gap since this tree started, so presolve and the
   // cutoff-driven root probe re-run under the new cutoff (bilevel_pair_restarts,
   // default on; serial tree only for pure-pair models).  A pair model with
-  // integer columns takes the same trigger under mixedPairRestartPolicy(), in
+  // integer columns takes the same trigger under mixedPairRestartState(), in
   // the serial and the asynchronous tree.
   // `ref_ub` / `ref_lb` = upper_bound / lower_bound when this tree started
   // (both frozen, so the yardstick does not shrink as the dual bound rises).
   bool pairIncumbentRestartDue(double ref_ub, double ref_lb) const;
   // Whether the incumbent's cutoff decides something on a pair model with
   // integer columns, checked before its incumbent or guessed-cutoff restart
-  // when cutoffCheckApplies: the pairs the model's bounds leave open that
+  // when pair_restart_.cutoffCheckApplies: the pairs the model's bounds leave open that
   // are resolved -- in the global domain, or by one complementarity probe
-  // pass under the cutoff on a copy of it -- make up kRestartDecidedPercent
-  // of them, or the global domain has fixed that share of the integer
-  // columns (percentageInactiveIntegers).  Sets cutoff_decided_pairs_,
-  // cutoff_open_pairs_, cutoff_check_proved_ and cutoff_check_decisions_.
+  // pass under the cutoff on a copy of it -- make up
+  // PairRestartState::kDecidedPercent of them, or the global domain has
+  // fixed that share of the integer columns (percentageInactiveIntegers).
+  // Sets the check results of pair_restart_.
   // (measurements: docs/restart_policy.md, issue #271)
   bool incumbentCutoffDecides();
-  // Whether the check applies: the stall flag is set, and the global domain
-  // has tightened the bounds of fewer than kRestartDecidedPercent of the
-  // columns past the model's (a rebuild with more of them is not
-  // byte-identical).  Sets cutoff_tightened_cols_ (those columns).
-  bool cutoffCheckApplies();
-  HighsInt cutoff_tightened_cols_ = 0;
-  // The stock root restart's fixing rate, in percent
-  // (percentageInactiveIntegers), applied to the pairs as well.
-  static constexpr double kRestartDecidedPercent = 10.0;
   // Cumulative admission budget of the complementarity probe passes
   // (complementarityRootProbe) and of the check passes of
   // incumbentCutoffDecides: deterministic LP and propagation work units when
   // the deterministic effort clock runs a bilevel model, wall seconds
   // otherwise.
   static constexpr double kComplProbeBudget = 5.0;
-  // What the last incumbentCutoffDecides found: the open pairs it counted
-  // resolved (in the global domain or by its probe pass), the open pairs
-  // (-1: not counted, the integer columns decided),
-  // those of the resolved ones that only the pass resolved, whether the pass
-  // proved that no improving solution exists, and the pass's decisions.
-  HighsInt cutoff_decided_pairs_ = 0;
-  HighsInt cutoff_open_pairs_ = 0;
-  HighsInt cutoff_probe_pairs_ = 0;  // of cutoff_decided_pairs_, by the pass
-  bool cutoff_check_proved_ = false;
-  double cutoff_check_time_ = -1.0;  // the pass's seconds, -1: no pass
-  // Wall seconds of all check passes; charged to the wall budget beside
-  // compl_probe_.total_time, and reported in the tree's time.
-  double cutoff_check_wall_ = 0.0;
-  std::vector<HighsDomainChange> cutoff_check_decisions_;
+  // The state of the restart policy of pair models (stall flag, incumbent
+  // restart count, guessed-cutoff request, incumbent cutoff check results).
+  beers::mip::PairRestartState pair_restart_;
   void performRestart();
   bool checkSolution(const std::vector<double>& solution) const;
   // One complementarity pair evaluated at a column solution (see
