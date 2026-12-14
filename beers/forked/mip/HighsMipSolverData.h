@@ -29,7 +29,7 @@
 #include "beers/mip/ComplProbeState.h"
 #include "beers/mip/LambdaCleanup.h"
 #include "beers/mip/LambdaProbe.h"
-#include "beers/mip/ProbePass.h"
+#include "beers/mip/Forward.h"
 #include "mip/HighsLpRelaxation.h"
 #include "mip/HighsMipWorker.h"
 #include "mip/HighsNodeQueue.h"

@@ -15,6 +15,7 @@
 #include <cmath>
 #include <vector>
 
+#include "beers/mip/ProbePass.h"
 #include "beers/util/det_effort.hpp"
 #include "mip/HighsMipSolverData.h"
 
