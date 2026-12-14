@@ -41,6 +41,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- Eight leaf headers sit in the directory of their users: `env_flag.hpp`,
+  `log_layout.hpp`, `det_effort.hpp` and `feature_controls.h` in `beers/util`,
+  `root_primal.hpp` in `beers/mip`, `time_traits.hpp` in `beers/padm`,
+  `AuxiliarySolve.h` in `beers/lp_iface`, and the engine's model, basis and
+  sparse-vector types in `beers/lp/LpTypes.h`, which `LpSolverTypes.h`
+  includes; `beers/core`, `beers/padm`, `beers/lp` and `beers/app` leave the
+  directory include cycle and `beers/lp` includes nothing outside itself (#465).
 - PADM declares a partial minimum without the confirming alternation once the 1st block's
   next costs equal its last ones, one rule for LP and MIP blocks: under `-r mip-lp` 4 to 14 of a root
   run's 11 to 30 MIP block solves were such confirmations (89-instance panel: same 59 solved,
