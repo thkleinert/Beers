@@ -1137,10 +1137,10 @@ into a static, it used to pay a `getenv` per node).
 
 **Knobs read by two incompatible parsers:**
 
-* `BEERS_VERBOSE` -- FIXED 2026-09-20: all three MIP-side presence tests now go
-  through `beers_env_on("BEERS_VERBOSE", false)`, matching `instance_data.h`.
-  (Was latent only because the app writes `"1"` under `-V` and `unsetenv`s
-  otherwise.)
+* `BEERS_VERBOSE` -- FIXED 2026-09-20: every read goes through
+  `beers::util::beers_verbose()`, which parses the variable with the shared
+  word parser where it reads it (outside a solve's `VerboseScope`, and once
+  at `Solver::solve` for a library caller); the executable does not read it.
 * `BEERS_SD_ROOT_AGG_DEBUG` -- FIXED 2026-09-20: one `envFrac` read decides
   (`=0`/off silent, `>=2` full row dump), and the two presence tests in
   `HighsMipSolverData.cpp` are `beers_env_on`.
