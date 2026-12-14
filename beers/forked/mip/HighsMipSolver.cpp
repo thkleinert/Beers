@@ -337,7 +337,7 @@ void HighsMipSolver::run() {
                                     beers::util::log_secs(
                                         root_timing_presolve)))
             .c_str());
-    if (mipdata_->compl_col_total_ || mipdata_->compl_row_total_) {
+    if (mipdata_->display_.compl_col_total_ || mipdata_->display_.compl_row_total_) {
       // The scratch FBBT pass of the complementarity tighten is skipped on
       // models over its work budget; say so, because every certificate it
       // would have supplied is then missing.  Silent when nothing skipped.
@@ -381,10 +381,10 @@ void HighsMipSolver::run() {
                 std::to_string((long long)fbbt_budget) + " of " +
                 std::to_string((long long)fbbt_calls) + " tighten calls";
       const std::string census =
-          std::to_string(mipdata_->compl_col_total_) + " column (" +
-          std::to_string(mipdata_->compl_col_kept_) + " kept), " +
-          std::to_string(mipdata_->compl_row_total_) + " row (" +
-          std::to_string(mipdata_->compl_row_kept_) + " kept)" + skips +
+          std::to_string(mipdata_->display_.compl_col_total_) + " column (" +
+          std::to_string(mipdata_->display_.compl_col_kept_) + " kept), " +
+          std::to_string(mipdata_->display_.compl_row_total_) + " row (" +
+          std::to_string(mipdata_->display_.compl_row_kept_) + " kept)" + skips +
           beers::util::log_paren(
               beers::util::log_secs(compl_presolve_time));
       highsLogUser(
@@ -512,7 +512,7 @@ restart:
   // its own line as it fires, so the letter is already in the table and
   // repeating it here would restate a solution that is not new.
   mipdata_->printDisplayLine(model_->bilevel_.from_bilevel_driver()
-                                 ? mipdata_->incumbent_source_
+                                 ? mipdata_->display_.incumbent_source_
                                  : kSolutionSourceNone);
 
   // The tree search itself (workers, per-node steps, sync, restarts, both
@@ -661,7 +661,7 @@ void HighsMipSolver::cleanupSolve() {
   const bool root_closed_bilevel_solve =
       mipdata_->num_disp_lines == 0 && model_->bilevel_.from_bilevel_driver();
   mipdata_->printDisplayLine(root_closed_bilevel_solve
-                                 ? mipdata_->incumbent_source_
+                                 ? mipdata_->display_.incumbent_source_
                                  : kSolutionSourceCleanup);
   // Stop the solve clock - which won't be running if presolve
   // determines the model status

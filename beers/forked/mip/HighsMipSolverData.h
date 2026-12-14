@@ -111,7 +111,7 @@ enum MipSolutionSource : int {
   // bilevel_heuristic.h).  Its letter is chosen per heuristic
   // (HeuristicSchedule::source_letter, default "E" for external) and travels with the
   // armed point (HighsCallbackInput::user_solution_letter), so the code is
-  // not a constant: see user_source_letter_.  Placed AFTER kSolutionSourceCleanup
+  // not a constant: see MipDisplay::user_source_letter_.  Placed AFTER kSolutionSourceCleanup
   // so the -V "Src:" key, which lists [0, kSolutionSourceCleanup), is
   // unchanged -- the user letters are not built-in sources.
   kSolutionSourceBilevelUser,
@@ -123,6 +123,7 @@ enum MipSolutionSource : int {
 std::array<char, 22> convertToPrintString(int64_t val);
 
 #include "beers/mip/MipCounters.h"
+#include "beers/mip/MipDisplay.h"
 #include "beers/mip/MipLimits.h"
 #include "beers/mip/MipSolverDataTypes.h"
 
@@ -172,35 +173,9 @@ struct HighsMipSolverData {
   // after a plunge completes and reads 0 for the entire first plunge.
   // Written serially before workers start; workers only read.
   bool root_eval_active_ = false;
-  // The search block's title is printed once per solve, ahead of the first
-  // root row; a restart re-enters the root but does not re-open the block.
-  bool bnb_block_open_ = false;
-  // Last refresh of the terminal footer's tree snapshot (printDisplayLine).
-  double last_footer_time_ = -1e9;
-  // Incumbent (internal space) of the last row of the tree chart's table.
-  double last_plot_ub_ = kHighsInf;
+  // State of the Beers log table and progress display (see MipDisplay).
+  beers::mip::MipDisplay display_;
   void publishTreeSnapshot(int solution_source, int64_t unflushed_nodes);
-  // Follower objective at the current incumbent (bilevel, for the log).
-  double follower_obj_ = 0.0;
-  bool has_follower_obj_ = false;
-  // Source of the incumbent in hand, kept because a bilevel root suppresses
-  // every display line the lanes would have printed: the node-0 row is the
-  // first row that prints, and without this it would carry a blank Src even
-  // though a named lane owns the value it reports.  Last write wins, which
-  // is the winning lane -- addIncumbent only reaches here on ACCEPTANCE, so
-  // the final write is the one that produced the incumbent being displayed.
-  // DELIBERATELY survives a restart, which resets num_disp_lines next to it:
-  // performRestart clears only the reduced-space `incumbent` vector, and the
-  // solution is re-installed from the postsolve stack by assignment rather
-  // than through addIncumbent.  The lane that produced the value still on
-  // display is the one named here; clearing it would blank the letter on
-  // every root point that survives a restart.
-  int incumbent_source_ = kSolutionSourceNone;
-  // Complementarity-presolve census, kept for the KKT model block's row.  It
-  // is computed inside presolve but printed after it, so the block reads
-  // Presolve -> Compl. presolve rather than the order the code runs in.
-  int compl_col_total_ = 0, compl_col_kept_ = 0;
-  int compl_row_total_ = 0, compl_row_kept_ = 0;
 
   HighsPrimalHeuristics heuristics;
   HighsCliqueTable cliquetable;
@@ -258,9 +233,6 @@ struct HighsMipSolverData {
   // node relaxation point (possiblyQueryExternalSolutionAtNode), nullptr at
   // every other origin and for heuristic dives, which publish getLp()'s.
   const std::vector<double>* usersol_node_point_ = nullptr;
-  // Tree-table letter of the last kSolutionSourceBilevelUser incumbent (a
-  // user bilevel heuristic's own HeuristicSchedule::source_letter).
-  char user_source_letter_ = 'E';
   std::atomic<int64_t> usersol_node_count_{0};
   // Node points the cadence picked while the parallel lock was on.  The
   // heuristic hook is main-thread-only (it reads and writes the shared
@@ -608,10 +580,6 @@ struct HighsMipSolverData {
                                                           optimality_limit)) {
     }
   }
-  // Open-node count shown by printDisplayLine while the asynchronous search
-  // owns the nodes (they live in per-worker queues, not in `nodequeue`);
-  // -1 = show nodequeue.numActiveNodes() as usual.
-  int64_t display_open_nodes_override_ = -1;
   // --- Probe by-products beyond fixings (root bound, dual proofs) ---
   // A dual proof harvested from a refuted probe LP: sum vals*x <= rhs, valid
   // for every improving solution (cutoff-conditional, the same class as the
@@ -954,10 +922,6 @@ struct HighsMipSolverData {
   // Remap bilevel_.pairs indices from original to presolved column
   // space after presolve.  Pairs where either side was eliminated are dropped.
   void remapComplementarityPairs();
-  // LP columns whose bounds the LP relaxation leaves looser than the
-  // global domain's at the first model load (HighsLpRelaxation::
-  // keepModelFreeSides), for the restart log line.
-  HighsInt lpFreeSideColsFirstRound_ = 0;
 
   // Map the SD projected-cut template into the presolved column space so the
   // separator can run with presolve on; drops the template if presolve broke

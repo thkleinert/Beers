@@ -1127,7 +1127,7 @@ bool TreeSearchDriver::run() {
         std::min({mipdata_->upper_bound,
                   mipdata_->nodequeue.getBestLowerBound(), abandoned_lb}));
     if (abandoned_open > 0)
-      mipdata_->display_open_nodes_override_ =
+      mipdata_->display_.display_open_nodes_override_ =
           mipdata_->nodequeue.numActiveNodes() + abandoned_open;
 
     syncSolutions();
@@ -1680,7 +1680,7 @@ bool TreeSearchDriver::run() {
         }
       }
       mipdata_->updateLowerBound(std::min(mipdata_->upper_bound, lb));
-      mipdata_->display_open_nodes_override_ = open;
+      mipdata_->display_.display_open_nodes_override_ = open;
       mipdata_->printDisplayLine();
       if (mipdata_->checkLimits()) st.stop.store(true);
       // Tree restart, decided on the synced state (incumbents, bounding,
@@ -1738,7 +1738,7 @@ bool TreeSearchDriver::run() {
         mipdata_->nodequeue.clear();
         mipdata_->pruned_treeweight = 1.0;
         mipdata_->updateLowerBound(mipdata_->upper_bound);
-        mipdata_->display_open_nodes_override_ = 0;
+        mipdata_->display_.display_open_nodes_override_ = 0;
         st.infeasible.store(true);
         st.stop.store(true);
       }
@@ -1913,7 +1913,7 @@ bool TreeSearchDriver::run() {
       // restart discards the global queue, and the worker objects go in the
       // next driver's constructor (destroyOldWorkers).
       for (HighsInt i = 0; i < k; ++i) st.pub[i]->clear();
-      mipdata_->display_open_nodes_override_ = -1;
+      mipdata_->display_.display_open_nodes_override_ = -1;
       mipdata_->counters_.async_frontier_ = HighsNodeQueue::Footprint();
       detachTally();
       reportAsyncTree(" restart");
@@ -1957,7 +1957,7 @@ bool TreeSearchDriver::run() {
     assert(limit_stop || tree_infeasible || st.abandoned_open == 0);
     if (tree_infeasible) {
       for (HighsInt i = 0; i < k; ++i) st.pub[i]->clear();
-      mipdata_->display_open_nodes_override_ = -1;
+      mipdata_->display_.display_open_nodes_override_ = -1;
     } else if (!limit_stop) {
       for (HighsInt i = 0; i < k; ++i) {
         while (!st.pub[i]->empty()) {
@@ -1967,9 +1967,9 @@ bool TreeSearchDriver::run() {
                                           n.estimate, n.depth, std::move(n.start));
         }
       }
-      mipdata_->display_open_nodes_override_ = -1;
+      mipdata_->display_.display_open_nodes_override_ = -1;
     } else {
-      mipdata_->display_open_nodes_override_ =
+      mipdata_->display_.display_open_nodes_override_ =
           mipdata_->nodequeue.numActiveNodes() + open_pub;
     }
     if (tree_infeasible) {

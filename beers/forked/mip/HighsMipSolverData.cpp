@@ -198,7 +198,7 @@ std::string HighsMipSolverData::solutionSourceToString(
     if (code) return " ";
     return "";
   } else if (solution_source == kSolutionSourceBilevelUser) {
-    if (code) return std::string(1, user_source_letter_);
+    if (code) return std::string(1, display_.user_source_letter_);
     return "User heuristic";
   } else {
     printf("HighsMipSolverData::solutionSourceToString: Unknown source = %d\n",
@@ -1799,9 +1799,9 @@ try_again:
       // original columns, solution_'s space.
       const auto& fo = mipsolver.orig_model_->bilevel_.follower_obj;
       if (!mipsolver.submip && !fo.empty()) {
-        follower_obj_ = fo.value(mipsolver.solution_);
-        has_follower_obj_ = true;
-        beers::util::log_follower_value(follower_obj_,
+        display_.follower_obj_ = fo.value(mipsolver.solution_);
+        display_.has_follower_obj_ = true;
+        beers::util::log_follower_value(display_.follower_obj_,
                                                  !fo.mirrors_leader);
       }
     } else {
@@ -1958,7 +1958,7 @@ void HighsMipSolverData::performRestart() {
   presolvedModel.bilevel_.from_driver = from_driver;
   // A restart re-evaluates the root, so the Root block opens again: its rows
   // would otherwise arrive under the title of the pass before the rebuild.
-  bnb_block_open_ = false;
+  display_.bnb_block_open_ = false;
 #ifdef HIGHS_DEBUGSOL
   bool debugSolActive = false;
   std::swap(debugSolution.debugSolActive, debugSolActive);
@@ -2263,7 +2263,7 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
 
     // Assigning new incumbent
     incumbent = sol;
-    incumbent_source_ = solution_source;
+    display_.incumbent_source_ = solution_source;
     double new_upper_limit = computeNewUpperLimit(solobj, 0.0, 0.0);
 
     if (!is_user_solution && !mipsolver.submip)
@@ -2323,7 +2323,7 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
   } else if (incumbent.empty()) {
     // Assigning new incumbent
     incumbent = sol;
-    incumbent_source_ = solution_source;
+    display_.incumbent_source_ = solution_source;
   }
 
   return true;
@@ -2573,7 +2573,7 @@ void HighsMipSolverData::printDisplayLine(const int solution_source) {
 
   auto print_nodes = convertToPrintString(num_nodes);
   auto queue_nodes = convertToPrintString(
-      display_open_nodes_override_ >= 0 ? display_open_nodes_override_
+      display_.display_open_nodes_override_ >= 0 ? display_.display_open_nodes_override_
                                         : nodequeue.numActiveNodes());
   auto print_leaves = convertToPrintString(num_leaves - num_leaves_before_run);
 
@@ -3292,14 +3292,14 @@ restart:
   // (HighsLpRelaxation::keepModelFreeSides); a restart says how many
   // columns had them and how many have them now (none).
   if (numRestarts == 0) {
-    lpFreeSideColsFirstRound_ = getLp().numFreeSideCols();
+    display_.lpFreeSideColsFirstRound_ = getLp().numFreeSideCols();
   } else if (!mipsolver.submip && (!mipsolver.model_->bilevel_.pairs.empty() ||
                                    !mipsolver.model_->bilevel_.row_pairs.empty())) {
     highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
                  "[lp-free-sides] restart #%d: LP columns with a free side "
                  "kept: %d (first round: %d)\n",
                  (int)numRestarts, (int)getLp().numFreeSideCols(),
-                 (int)lpFreeSideColsFirstRound_);
+                 (int)display_.lpFreeSideColsFirstRound_);
   }
   getDomain().clearChangedCols();
   getLp().setObjectiveLimit(upper_limit);
@@ -3330,7 +3330,7 @@ restart:
 
   getLp().resetRootLpMethod();
   std::unique_ptr<beers::util::LiveRow> root_lp_live;
-  if (sentence_root_log && !bnb_block_open_) {
+  if (sentence_root_log && !display_.bnb_block_open_) {
     // Opens the Root block ahead of the root LP, so a long root solve shows
     // where the run is while it runs and is charged to the Root block, not
     // to the Single-level Reformulation block above it (which closes here:
@@ -3339,7 +3339,7 @@ restart:
                  "%s\n%s", beers::util::log_phase_close().c_str(),
                  beers::util::log_title("Root").c_str());
     beers::util::log_phase_begin();
-    bnb_block_open_ = true;
+    display_.bnb_block_open_ = true;
     const HighsOptions& mo = *mipsolver.options_mip_;
     if (beers::util::live_rows_enabled() && mo.output_flag &&
         mo.log_to_console) {
@@ -4287,7 +4287,7 @@ void HighsMipSolverData::queryExternalSolution(
               : int(kSolutionSourceUserSolution);
       // A user bilevel heuristic names its own tree-table letter.
       if (solution_source == kSolutionSourceBilevelUser)
-        user_source_letter_ = callback->data_in.user_solution_letter
+        display_.user_source_letter_ = callback->data_in.user_solution_letter
                                   ? callback->data_in.user_solution_letter
                                   : 'E';
       const bool added = addIncumbent(
