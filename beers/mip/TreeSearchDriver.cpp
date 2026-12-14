@@ -145,7 +145,7 @@ TreeSearchDriver::TreeSearchDriver(HighsMipSolver& mipsolver,
   async_started = false;
   // Per-worker busy-time accounting (idleness diagnostic). resize preserves any
   // accumulation across restarts (max_num_workers is stable).
-  mipdata_->worker_busy_time_.resize(std::max(max_num_workers, HighsInt{1}), 0.0);
+  mipdata_->counters_.worker_busy_time_.resize(std::max(max_num_workers, HighsInt{1}), 0.0);
 
   master_worker.resetSearch(HighsMipWorker::SearchOrigin::kNewRoot);
   master_worker.resetSepa();
@@ -541,7 +541,7 @@ void TreeSearchDriver::getSearchIndicesWithNoNodes(std::vector<HighsInt>& indice
 }
 void TreeSearchDriver::installNodes(std::vector<HighsInt>& indices,
                           bool& limit_reached) {
-    DrvTimer _dt(_drv_prof, timer_, mipdata_->drv_queue_time_);
+    DrvTimer _dt(_drv_prof, timer_, mipdata_->counters_.drv_queue_time_);
     const HighsInt bb_interval =
         options_mip_->bilevel_best_bound_node_interval > 0
             ? options_mip_->bilevel_best_bound_node_interval
@@ -597,7 +597,7 @@ bool TreeSearchDriver::evaluateNode(HighsInt i) {
     return false;
 }
 bool TreeSearchDriver::pruneNode(HighsInt i) {
-    DrvTimer _dt(_drv_prof, timer_, mipdata_->drv_prune_time_);
+    DrvTimer _dt(_drv_prof, timer_, mipdata_->counters_.drv_prune_time_);
     if (!mipdata_->parallelLockActive())
       profiling_->start(kMipClockNodePrunedLoop);
     bool pruned = false;
@@ -621,10 +621,10 @@ static bool solvesWorkerLp(HighsMipWorker& worker) {
          &worker.getLpRelaxation();
 }
 bool TreeSearchDriver::separateAndStoreBasis(HighsInt i) {
-    DrvTimer _dt(_drv_prof, timer_, mipdata_->drv_sepa_time_);
+    DrvTimer _dt(_drv_prof, timer_, mipdata_->counters_.drv_sepa_time_);
     HighsMipWorker& worker = mipdata_->workers[i];
     if (options_mip_->mip_allow_cut_separation_at_nodes) {
-      DrvTimer _dts(_drv_prof, timer_, mipdata_->drv_sepa_separate_time_);
+      DrvTimer _dts(_drv_prof, timer_, mipdata_->counters_.drv_sepa_separate_time_);
       if (!mipdata_->parallelLockActive())
         profiling_->start(kMipClockNodeSearchSeparation);
       // Without a joint LP the worker's LP is not the node's relaxation:
@@ -661,11 +661,11 @@ bool TreeSearchDriver::separateAndStoreBasis(HighsInt i) {
     worker.search_ptr_->relaxation().refreshStartAfterSeparation();
 
     if (_drv_prof)
-      mipdata_->drv_sepa_basis_time_ += timer_.read() - _basis_t0;
+      mipdata_->counters_.drv_sepa_basis_time_ += timer_.read() - _basis_t0;
     return false;
 }
 bool TreeSearchDriver::backtrackPlunge(HighsInt i) {
-    DrvTimer _dt(_drv_prof, timer_, mipdata_->drv_plunge_time_);
+    DrvTimer _dt(_drv_prof, timer_, mipdata_->counters_.drv_plunge_time_);
     if (!mipdata_->parallelLockActive())
       profiling_->start(kMipClockBacktrackPlunge);
     const bool backtrack_plunge =
@@ -763,7 +763,7 @@ void TreeSearchDriver::processNodes(const std::vector<HighsInt>& indices,
                           std::chrono::steady_clock::now() - t0)
                           .count();
         }
-      } busy_timer(mipdata_->worker_busy_time_, i);
+      } busy_timer(mipdata_->counters_.worker_busy_time_, i);
       HighsMipWorker& worker = mipdata_->workers[i];
       int64_t nodes_explored = 0;
       if (!skip_separation) {
@@ -1345,7 +1345,7 @@ bool TreeSearchDriver::run() {
     st.pubcount.assign(k, 0);
     st.sinceLb.assign(k, 0);
     // The busy-time profile covers exactly the workers that exist here.
-    mipdata_->worker_busy_time_.resize(k);
+    mipdata_->counters_.worker_busy_time_.resize(k);
     // The open nodes so far are in the global queue; they become worker 0's
     // subtree and the others steal from it.  The queue is handed over whole:
     // moving the nodes one by one re-links every domain change of every node
@@ -1377,8 +1377,8 @@ bool TreeSearchDriver::run() {
     recountRetained();
     mipdata_->limits_.async_queue_tally_live_ = true;
     auto detachTally = [&]() {
-      mipdata_->async_peak_footprint_bytes_ = std::max(
-          {mipdata_->async_peak_footprint_bytes_, prephase_peak,
+      mipdata_->counters_.async_peak_footprint_bytes_ = std::max(
+          {mipdata_->counters_.async_peak_footprint_bytes_, prephase_peak,
            double(tally.peakFootprintBytes.load(std::memory_order_relaxed))});
       mipdata_->limits_.async_queue_tally_live_ = false;
       for (HighsInt i = 0; i < k; ++i) {
@@ -1513,7 +1513,7 @@ bool TreeSearchDriver::run() {
                           std::chrono::steady_clock::now() - t0)
                           .count();
         }
-      } busy_timer(mipdata_->worker_busy_time_, i);
+      } busy_timer(mipdata_->counters_.worker_busy_time_, i);
       HighsMipWorker& worker = W[i];
       evaluateNode(i);
       if (!pruneNode(i) && !worker.search_ptr_->checkLocalLimits() &&
@@ -1896,9 +1896,9 @@ bool TreeSearchDriver::run() {
                   << " steals=" << st.steals.load()
                   << " pauses=" << st.pauses.load() << mem
                   << " capcuts-parallel="
-                  << mipdata_->sdcap_cuts_parallel_.load()
+                  << mipdata_->counters_.sdcap_cuts_parallel_.load()
                   << " capcuts-side-workers="
-                  << mipdata_->sdcap_cuts_side_workers_.load()
+                  << mipdata_->counters_.sdcap_cuts_side_workers_.load()
                   << " armed-at-node=" << async_armed_at_node
                   << " (min-open " << async_min_open << ")" << tail << "\n";
       }
@@ -1914,7 +1914,7 @@ bool TreeSearchDriver::run() {
       // next driver's constructor (destroyOldWorkers).
       for (HighsInt i = 0; i < k; ++i) st.pub[i]->clear();
       mipdata_->display_open_nodes_override_ = -1;
-      mipdata_->async_frontier_ = HighsNodeQueue::Footprint();
+      mipdata_->counters_.async_frontier_ = HighsNodeQueue::Footprint();
       detachTally();
       reportAsyncTree(" restart");
       performRestart();
@@ -1981,7 +1981,7 @@ bool TreeSearchDriver::run() {
     // branches emptied them), for the report's "Open nodes" line, plus the
     // stacks dropped at the stop, counted as nodes without storage.
     {
-      HighsNodeQueue::Footprint& f = mipdata_->async_frontier_;
+      HighsNodeQueue::Footprint& f = mipdata_->counters_.async_frontier_;
       f = HighsNodeQueue::Footprint();
       for (HighsInt i = 0; i < k; ++i) {
         for (const HighsNodeQueue* q : {st.pub[i].get(), &W[i].nodequeue}) {

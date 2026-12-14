@@ -839,19 +839,19 @@ void HighsMipSolverData::init() {
   total_repair_lp = 0;
   total_repair_lp_feasible = 0;
   total_repair_lp_iterations = 0;
-  num_rejected_points_ = 0;
-  max_rejected_violation_ = 0.0;
-  rejected_leaves_retried_ = 0;
-  rejected_leaves_rescued_ = 0;
-  rejected_leaves_branched_ = 0;
-  rejected_leaves_pruned_ = 0;
-  node_lambda_completions_ = 0;
-  node_lambda_completion_failures_ = 0;
-  node_recoveries_ = 0;
-  node_pool_separations_ = 0;
-  node_refused_cut_rows_ = 0;
-  sdcap_cuts_parallel_ = 0;
-  sdcap_cuts_side_workers_ = 0;
+  counters_.num_rejected_points_ = 0;
+  counters_.max_rejected_violation_ = 0.0;
+  counters_.rejected_leaves_retried_ = 0;
+  counters_.rejected_leaves_rescued_ = 0;
+  counters_.rejected_leaves_branched_ = 0;
+  counters_.rejected_leaves_pruned_ = 0;
+  counters_.node_lambda_completions_ = 0;
+  counters_.node_lambda_completion_failures_ = 0;
+  counters_.node_recoveries_ = 0;
+  counters_.node_pool_separations_ = 0;
+  counters_.node_refused_cut_rows_ = 0;
+  counters_.sdcap_cuts_parallel_ = 0;
+  counters_.sdcap_cuts_side_workers_ = 0;
   total_lp_iterations = 0;
   heuristic_lp_iterations = 0;
   sepa_lp_iterations = 0;
@@ -1650,7 +1650,7 @@ try_again:
     // again under the warm cap: rebuild it for a cold solve.
     if (repair_lp_ && !repair_lp_->highs().basisValid()) {
       repair_lp_.reset();
-      ++repair_no_basis_;
+      ++counters_.repair_no_basis_;
     }
     if (repair_lp_) {
       assert(repair_lp_->highs().getNumCol() == orig_lp.num_col_ &&
@@ -1695,7 +1695,7 @@ try_again:
                             st != LpStatus::kTimeLimit;
       if (warm_lost && repair_tick_cap - result.work > 0.0) {
         repair_lp_.reset();
-        ++repair_cold_redo_;
+        ++counters_.repair_cold_redo_;
         cold_tick_cap = repair_tick_cap - result.work;
       }
     }
@@ -1716,7 +1716,7 @@ try_again:
                "[repair] n=%d warm_lost=%d no_basis=%lld "
                "cold_redo=%lld status=%s iters=%d ticks=%.4g time=%.3f",
                int(total_repair_lp), int(warm_lost),
-               (long long)repair_no_basis_, (long long)repair_cold_redo_,
+               (long long)counters_.repair_no_basis_, (long long)counters_.repair_cold_redo_,
                repair ? lpStatusToString(repair->lastResult().status)
                       : "no-lp",
                int(repair_iters), repair_ticks,
@@ -1815,9 +1815,9 @@ try_again:
               mipsolver.options_mip_->mip_feasibility_tolerance &&
           mipsolver.complementarity_violation_ <=
               mipsolver.options_mip_->mip_feasibility_tolerance;
-      ++num_rejected_points_;
-      max_rejected_violation_ = std::max(
-          {max_rejected_violation_, bound_violation_, integrality_violation_,
+      ++counters_.num_rejected_points_;
+      counters_.max_rejected_violation_ = std::max(
+          {counters_.max_rejected_violation_, bound_violation_, integrality_violation_,
            row_violation_, complementarity_violation_});
       highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kWarning,
                    "Solution with objective %g has untransformed violations: "
@@ -2287,9 +2287,9 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
       if (!getDomain().infeasible()) {
         const double _rc_t0 = mipsolver.timer_.read();
         complementarityPropagateRootRedcost();
-        compl_redcost_time_ += mipsolver.timer_.read() - _rc_t0;
+        counters_.compl_redcost_time_ += mipsolver.timer_.read() - _rc_t0;
         if (in_root_lp_eval_ > 0)
-          compl_redcost_time_in_lp_ += mipsolver.timer_.read() - _rc_t0;
+          counters_.compl_redcost_time_in_lp_ += mipsolver.timer_.read() - _rc_t0;
       }
       // The probe's only product is complementarity pair fixings, which serve
       // the tree.  Once `lower_bound > optimality_limit` the bound certifies
@@ -2698,7 +2698,7 @@ bool HighsMipSolverData::rootSeparationRound(
   int64_t tmpLpIters = -getLp().getNumLpIterations();
   const double _sep_t0 = mipsolver.timer_.read();
   ncuts = sepa.separationRound(getDomain(), status);
-  root_sep_time_ += mipsolver.timer_.read() - _sep_t0;
+  counters_.root_sep_time_ += mipsolver.timer_.read() - _sep_t0;
   tmpLpIters += getLp().getNumLpIterations();
   avgrootlpiters = getLp().getAvgSolveIters();
   total_lp_iterations += tmpLpIters;
@@ -2738,7 +2738,7 @@ HighsLpRelaxation::Status HighsMipSolverData::evaluateRootLp(
     double& acc;
     double t0;
     ~LpTimeAccum() { acc += t.read() - t0; }
-  } _lp_accum{mipsolver.timer_, root_lp_time_, mipsolver.timer_.read()};
+  } _lp_accum{mipsolver.timer_, counters_.root_lp_time_, mipsolver.timer_.read()};
   // Mark the region root_lp_time_ covers, so the probe / redcost passes that
   // run from inside it can be told from the ones that do not (see the
   // *_in_lp_ members).
@@ -2848,9 +2848,9 @@ HighsLpRelaxation::Status HighsMipSolverData::evaluateRootLp(
         {
           const double _rc_t0 = mipsolver.timer_.read();
           complementarityAddRootRedcost(getLp());
-          compl_redcost_time_ += mipsolver.timer_.read() - _rc_t0;
+          counters_.compl_redcost_time_ += mipsolver.timer_.read() - _rc_t0;
           if (in_root_lp_eval_ > 0)
-            compl_redcost_time_in_lp_ += mipsolver.timer_.read() - _rc_t0;
+            counters_.compl_redcost_time_in_lp_ += mipsolver.timer_.read() - _rc_t0;
         }
         complementarityProbeSeedLp(getLp());
         if (upper_limit != kHighsInf) {
@@ -2858,9 +2858,9 @@ HighsLpRelaxation::Status HighsMipSolverData::evaluateRootLp(
           {
             const double _rc_t0 = mipsolver.timer_.read();
             complementarityPropagateRootRedcost();
-            compl_redcost_time_ += mipsolver.timer_.read() - _rc_t0;
+            counters_.compl_redcost_time_ += mipsolver.timer_.read() - _rc_t0;
             if (in_root_lp_eval_ > 0)
-              compl_redcost_time_in_lp_ += mipsolver.timer_.read() - _rc_t0;
+              counters_.compl_redcost_time_in_lp_ += mipsolver.timer_.read() - _rc_t0;
           }
           // Same root-closed guard as in addIncumbent: the `lower_bound >
           // optimality_limit` prune below is the very next statement, so
@@ -3267,7 +3267,7 @@ restart:
   // and re-takes them.
   const bool sentence_root_log =
       !mipsolver.submip && mipsolver.model_->bilevel_.from_bilevel_driver();
-  const double sentence_sep_time0 = root_sep_time_;
+  const double sentence_sep_time0 = counters_.root_sep_time_;
 
   if (detectSymmetries) {
     profiling->start(kMipClockStartSymmetryDetection);
@@ -3718,7 +3718,7 @@ restart:
                   "%d round%s, %d cuts in LP model, objective %.6g (%.2fs)",
                   (int)nseparounds, nseparounds == 1 ? "" : "s",
                   (int)cuts_in_lp, (int)mipsolver.orig_model_->sense_ * lb,
-                  root_sep_time_ - sentence_sep_time0);
+                  counters_.root_sep_time_ - sentence_sep_time0);
     highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
                  "%s",
                  beers::util::log_row("Separation", v).c_str());
@@ -4210,9 +4210,9 @@ void HighsMipSolverData::queryExternalSolution(
         const double dt = data.mipsolver.timer_.read() - t0;
         cb->data_in.user_solution_certifier = nullptr;
         cb->data_in.user_solution_certifier_data = nullptr;
-        data.user_solution_cb_time_ += dt;
+        data.counters_.user_solution_cb_time_ += dt;
         if (origin == kExternalMipSolutionQueryOriginDive)
-          data.user_solution_cb_node_time_ += dt;
+          data.counters_.user_solution_cb_node_time_ += dt;
       }
     };
     bool interrupt = false;

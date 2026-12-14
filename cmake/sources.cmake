@@ -454,6 +454,7 @@ set(highs_headers
     ../beers/mip/ComplementarityPairCheck.h
     ../beers/mip/DeferredSolution.h
     ../beers/mip/Forward.h
+    ../beers/mip/MipCounters.h
     ../beers/mip/MipLimits.h
     ../beers/mip/MipSolverDataTypes.h
     ../beers/mip/ProbeSideThread.h
