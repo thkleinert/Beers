@@ -60,6 +60,121 @@ AsyncTreeSearch::AsyncTreeSearch(TreeSearchDriver& driver,
       W(mipdata_->workers),
       tally(mipdata_->limits_.async_queue_tally_) {}
 
+void AsyncTreeSearch::recountRetained() {
+  double retained = 0;
+  for (const HighsMipWorker& w : W)
+    retained += double(w.getLpRelaxation().retainedBytes());
+  mipdata_->limits_.async_retained_bytes_.store(int64_t(retained),
+                                                std::memory_order_relaxed);
+}
+
+void AsyncTreeSearch::detachTally() {
+  mipdata_->counters_.async_peak_footprint_bytes_ = std::max(
+      {mipdata_->counters_.async_peak_footprint_bytes_, prephase_peak,
+       double(tally.peakFootprintBytes.load(std::memory_order_relaxed))});
+  mipdata_->limits_.async_queue_tally_live_ = false;
+  for (HighsInt i = 0; i < k; ++i) {
+    st.pub[i]->setSharedTally(nullptr);
+    W[i].nodequeue.setSharedTally(nullptr);
+  }
+}
+
+void AsyncTreeSearch::setHeuristicWorkers() {
+  const HighsInt num_heur = mipdata_->upper_bound < kHighsInf
+                                ? std::max(HighsInt{1}, (k + 3) / 4)
+                                : std::max(HighsInt{1}, (k + 1) / 2);
+  for (HighsInt i = 0; i < k; ++i) W[i].setAllowHeuristics(i < num_heur);
+}
+
+// --- queue traffic (all under gmx) -----------------------------------
+void AsyncTreeSearch::drainLiveToPublic(HighsInt i) {
+  HighsNodeQueue& live = W[i].nodequeue;
+  if (live.numNodes() == 0) return;
+  std::lock_guard<std::mutex> lk(st.gmx);
+  // At a limit (the worker loop stops right after) keep only their
+  // bound, as the flush does.  Otherwise the live queue's path tree is
+  // copied into the public queue whole, each segment once, so the nodes
+  // keep the prefixes they share (one by one, every node would get a
+  // copy of its whole stack).
+  if (W[i].search_ptr_->checkLocalLimits()) {
+    st.abandoned_lb = std::min(st.abandoned_lb, live.getBestLowerBound());
+    st.abandoned_open += live.numActiveNodes();
+    live.clear();
+  } else {
+    st.pub[i]->absorb(live);
+  }
+  st.pubcount[i] = st.pub[i]->numActiveNodes();
+}
+
+// Refill from my own public queue, else steal the best-bound node from
+// the public queue with the most open nodes.  Returns false with the
+// caller marked idle (under the same lock, so the termination test
+// below cannot see a worker that is about to pop).
+bool AsyncTreeSearch::takeNode(HighsInt i, HighsNodeQueue::OpenNode& out,
+                               bool& counted_idle) {
+  std::lock_guard<std::mutex> lk(st.gmx);
+  if (counted_idle) {
+    --st.idle;
+    counted_idle = false;
+  }
+  // Best-bound cadence: every async_bb_interval refills, take the node
+  // with the smallest lower bound over ALL public queues, not just my
+  // own.  Under the barrier loop worker 0 always took the global
+  // best-bound node; per-queue cadences let the global minimum sit
+  // unprocessed in one worker's queue and the reported dual bound
+  // stalls (measured on OR30x250: 3.6x the nodes, a smaller bound move).
+  if (++st.sinceLb[i] >= async_bb_interval) {
+    st.sinceLb[i] = 0;
+    HighsInt jmin = -1;
+    double lbmin = kHighsInf;
+    for (HighsInt j = 0; j < k; ++j) {
+      if (st.pubcount[j] == 0) continue;
+      const double lbj = st.pub[j]->getBestLowerBound();
+      if (lbj < lbmin) {
+        lbmin = lbj;
+        jmin = j;
+      }
+    }
+    if (jmin >= 0) {
+      out = std::move(st.pub[jmin]->popBestBoundNode());
+      st.pubcount[jmin] = st.pub[jmin]->numActiveNodes();
+      if (jmin != i) st.steals.fetch_add(1, std::memory_order_relaxed);
+      return true;
+    }
+  }
+  HighsNodeQueue& mine = *st.pub[i];
+  if (!mine.empty()) {
+    out = std::move(mine.popBestNode());
+    st.pubcount[i] = mine.numActiveNodes();
+    return true;
+  }
+  HighsInt donor = -1;
+  int64_t best = 0;
+  for (HighsInt j = 0; j < k; ++j)
+    if (j != i && st.pubcount[j] > best) {
+      best = st.pubcount[j];
+      donor = j;
+    }
+  if (donor >= 0) {
+    out = std::move(st.pub[donor]->popBestBoundNode());
+    st.pubcount[donor] = st.pub[donor]->numActiveNodes();
+    st.steals.fetch_add(1, std::memory_order_relaxed);
+    return true;
+  }
+  ++st.idle;
+  counted_idle = true;
+  if (st.idle == st.active) {
+    // Every worker inside the loop is idle and no public queue holds an
+    // active node, so nothing can appear any more: the tree is
+    // exhausted.  A worker that has not entered holds no node; when it
+    // does enter, it sees the stop and leaves.
+    bool all_empty = true;
+    for (HighsInt j = 0; j < k; ++j) all_empty = all_empty && st.pubcount[j] == 0;
+    if (all_empty) st.stop.store(true);
+  }
+  return false;
+}
+
 // =========================================================================
 // Asynchronous tree search (pair models, bilevel_parallel_tree).
 // Rationale and measurements:
@@ -139,29 +254,12 @@ bool AsyncTreeSearch::run() {
   // the frontier the loop holds.  The LP solver state the limit adds is
   // recounted here and at every pause, with the workers parked.
   prephase_peak = st.pub[0]->peakFootprintBytes();
-  auto recountRetained = [&]() {
-    double retained = 0;
-    for (const HighsMipWorker& w : W)
-      retained += double(w.getLpRelaxation().retainedBytes());
-    mipdata_->limits_.async_retained_bytes_.store(int64_t(retained),
-                                          std::memory_order_relaxed);
-  };
   for (HighsInt i = 0; i < k; ++i) {
     st.pub[i]->setSharedTally(&tally);
     W[i].nodequeue.setSharedTally(&tally);
   }
   recountRetained();
   mipdata_->limits_.async_queue_tally_live_ = true;
-  auto detachTally = [&]() {
-    mipdata_->counters_.async_peak_footprint_bytes_ = std::max(
-        {mipdata_->counters_.async_peak_footprint_bytes_, prephase_peak,
-         double(tally.peakFootprintBytes.load(std::memory_order_relaxed))});
-    mipdata_->limits_.async_queue_tally_live_ = false;
-    for (HighsInt i = 0; i < k; ++i) {
-      st.pub[i]->setSharedTally(nullptr);
-      W[i].nodequeue.setSharedTally(nullptr);
-    }
-  };
   // The stock vote runs only where the serial tree's does: restartAllowed()
   // is false on a pure-pair model (and only a restart can make it false
   // later), so on those the loop below is the one without restarts.
@@ -175,101 +273,7 @@ bool AsyncTreeSearch::run() {
           : 10;
   last_pause_time = timer_.read();
 
-  auto setHeuristicWorkers = [&]() {
-    const HighsInt num_heur = mipdata_->upper_bound < kHighsInf
-                                  ? std::max(HighsInt{1}, (k + 3) / 4)
-                                  : std::max(HighsInt{1}, (k + 1) / 2);
-    for (HighsInt i = 0; i < k; ++i) W[i].setAllowHeuristics(i < num_heur);
-  };
   setHeuristicWorkers();
-
-  // --- queue traffic (all under gmx) -----------------------------------
-  auto drainLiveToPublic = [&](HighsInt i) {
-    HighsNodeQueue& live = W[i].nodequeue;
-    if (live.numNodes() == 0) return;
-    std::lock_guard<std::mutex> lk(st.gmx);
-    // At a limit (the worker loop stops right after) keep only their
-    // bound, as the flush does.  Otherwise the live queue's path tree is
-    // copied into the public queue whole, each segment once, so the nodes
-    // keep the prefixes they share (one by one, every node would get a
-    // copy of its whole stack).
-    if (W[i].search_ptr_->checkLocalLimits()) {
-      st.abandoned_lb = std::min(st.abandoned_lb, live.getBestLowerBound());
-      st.abandoned_open += live.numActiveNodes();
-      live.clear();
-    } else {
-      st.pub[i]->absorb(live);
-    }
-    st.pubcount[i] = st.pub[i]->numActiveNodes();
-  };
-  // Refill from my own public queue, else steal the best-bound node from
-  // the public queue with the most open nodes.  Returns false with the
-  // caller marked idle (under the same lock, so the termination test
-  // below cannot see a worker that is about to pop).
-  auto takeNode = [&](HighsInt i, HighsNodeQueue::OpenNode& out,
-                      bool& counted_idle) -> bool {
-    std::lock_guard<std::mutex> lk(st.gmx);
-    if (counted_idle) {
-      --st.idle;
-      counted_idle = false;
-    }
-    // Best-bound cadence: every async_bb_interval refills, take the node
-    // with the smallest lower bound over ALL public queues, not just my
-    // own.  Under the barrier loop worker 0 always took the global
-    // best-bound node; per-queue cadences let the global minimum sit
-    // unprocessed in one worker's queue and the reported dual bound
-    // stalls (measured on OR30x250: 3.6x the nodes, a smaller bound move).
-    if (++st.sinceLb[i] >= async_bb_interval) {
-      st.sinceLb[i] = 0;
-      HighsInt jmin = -1;
-      double lbmin = kHighsInf;
-      for (HighsInt j = 0; j < k; ++j) {
-        if (st.pubcount[j] == 0) continue;
-        const double lbj = st.pub[j]->getBestLowerBound();
-        if (lbj < lbmin) {
-          lbmin = lbj;
-          jmin = j;
-        }
-      }
-      if (jmin >= 0) {
-        out = std::move(st.pub[jmin]->popBestBoundNode());
-        st.pubcount[jmin] = st.pub[jmin]->numActiveNodes();
-        if (jmin != i) st.steals.fetch_add(1, std::memory_order_relaxed);
-        return true;
-      }
-    }
-    HighsNodeQueue& mine = *st.pub[i];
-    if (!mine.empty()) {
-      out = std::move(mine.popBestNode());
-      st.pubcount[i] = mine.numActiveNodes();
-      return true;
-    }
-    HighsInt donor = -1;
-    int64_t best = 0;
-    for (HighsInt j = 0; j < k; ++j)
-      if (j != i && st.pubcount[j] > best) {
-        best = st.pubcount[j];
-        donor = j;
-      }
-    if (donor >= 0) {
-      out = std::move(st.pub[donor]->popBestBoundNode());
-      st.pubcount[donor] = st.pub[donor]->numActiveNodes();
-      st.steals.fetch_add(1, std::memory_order_relaxed);
-      return true;
-    }
-    ++st.idle;
-    counted_idle = true;
-    if (st.idle == st.active) {
-      // Every worker inside the loop is idle and no public queue holds an
-      // active node, so nothing can appear any more: the tree is
-      // exhausted.  A worker that has not entered holds no node; when it
-      // does enter, it sees the stop and leaves.
-      bool all_empty = true;
-      for (HighsInt j = 0; j < k; ++j) all_empty = all_empty && st.pubcount[j] == 0;
-      if (all_empty) st.stop.store(true);
-    }
-    return false;
-  };
 
   // --- one plunge on the installed node (processNode without the barrier
   //     bookkeeping); ends with the search holding no node -------------

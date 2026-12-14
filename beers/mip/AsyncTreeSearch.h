@@ -46,6 +46,12 @@ class AsyncTreeSearch {
   bool run();
 
  private:
+  void recountRetained();
+  void detachTally();
+  void setHeuristicWorkers();
+  void drainLiveToPublic(HighsInt i);
+  bool takeNode(HighsInt i, HighsNodeQueue::OpenNode& out,
+                bool& counted_idle);
   using RestartVote = TreeSearchDriver::RestartVote;
 
   TreeSearchDriver& driver_;
