@@ -346,261 +346,6 @@ bool ProbePass::run() {
   // fallbacks decide within their first pairs, neos-950242's (nothing
   // refutes anywhere) ran its whole floor for zero decisions (+8 % total).
   phase2_pos = order.size();
-  auto pickNext = [&](size_t& i) -> bool {
-    {
-      if (scan_phase == 5) {  // propagation-only sweep over every pair
-        if (sweep_pos >= order.size()) return false;
-        // Largest values first: warm-start locality is irrelevant without
-        // an LP, and the propagation refutations sit at the large end
-        // (co-100 in ascending order: 1 decision in 53k evals; in default
-        // order 17959).  `order` is ascending in the mode-7 family.
-        i = order[order.size() - 1 - sweep_pos];
-        ++sweep_pos;
-        return true;
-      }
-      if (scan_phase == 4) {  // top pairs: the pre-sniff
-        while (epilogue_pos > 0 && order.size() - epilogue_pos < kPresniffLen) {
-          --epilogue_pos;
-          if (!scanned[epilogue_pos]) {
-            scanned[epilogue_pos] = 1;
-            i = order[epilogue_pos];
-            return true;
-          }
-        }
-        return false;
-      }
-      if (scan_phase == 2) {
-        if (phase2_pos <= seq_ii) return false;
-        scanned[--phase2_pos] = 1;
-        i = order[phase2_pos];
-        return true;
-      }
-      while (seq_ii < order.size() && scanned[seq_ii]) ++seq_ii;
-      if (seq_ii >= order.size()) return false;
-      scanned[seq_ii] = 1;
-      i = order[seq_ii++];
-      return true;
-    }
-  };
-  auto columnLoop = [&]() {
-  gateEnterLoop(0);
-  GateLoopScope gate_scope{*this};
-  openTailWindow();
-  while (!proved) {
-    if (cancel.load(std::memory_order_relaxed) || pastDeadline()) break;
-    drainPeerDecisions();
-    if (proved) break;
-    // After the drain, so a peer decision published since the last pair
-    // disarms the gate before it can fire.
-    // The mode-10 epilogue is at most a handful of pairs: exempt from the
-    // futility and tail gates (the tail has typically fired already).
-    if (scan_phase < 3 && gatesStopLoop()) break;
-    if (scan_phase == 5) {
-      if (dbg_scanned - sweep_evals >= (size_t)kPropsweepEvals)
-        break;
-      if ((double)(dom.getPropWork() - sweep_work0) >= kPropsweepWork)
-        break;
-      // Yield stall of the sweep: evals since its last decision.
-      if (out.size() > sweep_last_dec_out) {
-        sweep_last_dec_out = out.size();
-        sweep_last_dec_eval = dbg_scanned;
-      } else if (dbg_scanned - sweep_last_dec_eval >= (size_t)kPropsweepStall) {
-        break;
-      }
-    }
-    if (scan_phase == 2) {
-      const double spent = futilityElapsed() - fallback_start;
-      if (spent >= fallback_budget) {
-        if (probeEnv().trace)
-          fprintf(stderr,
-                  "[probe-order] fallback budget %.2f effort-secs exhausted "
-                  "(%zu decisions)\n",
-                  fallback_budget, out.size());
-        break;
-      }
-      if (fallback_futile_secs > 0.0 && spent >= fallback_futile_secs &&
-          out.size() == fallback_dec0 && !seen_peer_decision) {
-        if (probeEnv().trace)
-          fprintf(stderr,
-                  "[probe-order] fallback futile: no decision after %.2f "
-                  "effort-secs\n",
-                  spent);
-        break;
-      }
-    }
-    size_t i;
-    if (!pickNext(i)) break;
-    if (i >= pairs.size()) continue;
-    const HighsInt s = pairs[i].first, lam = pairs[i].second;
-    if (s < 0 || s >= num_col || lam < 0 || lam >= num_col) continue;
-    // The s-side pin moves the column ONTO the pair's reference bound (see
-    // ComplementarityPair); skip when the s side is already pinned
-    // there or the dual is already zero.  bound_val == 0 with lower side
-    // reproduces the historic "col_upper <= feastol" skip exactly.
-    const double bv_i = pairs[i].bound_val;
-    const HighsDomainChange s_pin{bv_i, s,
-                                  pairs[i].at_upper ? HighsBoundType::kLower
-                                                    : HighsBoundType::kUpper};
-    const bool s_pinned = pairs[i].at_upper
-                              ? dom.col_lower_[s] >= bv_i - mipdata.feastol
-                              : dom.col_upper_[s] <= bv_i + mipdata.feastol;
-    if (s_pinned || dom.col_upper_[lam] <= mipdata.feastol) continue;
-    // Evaluate BOTH sides on the base domain: side A forces lambda=0
-    // (opposite: s pinned at its reference bound), side B pins s (opposite
-    // lambda=0). Every solution takes one side, so opt >= min(zA, zB); both
-    // >= cutoff proves no improving solution (root closure) even when
-    // neither fixing propagates to infeasibility -- the case single-sided
-    // probing misses. Exactly one side >= cutoff refutes it, so its
-    // opposite is decided.
-    const bool doA = scan_phase != 5 && !abortA_c;  // LP-probe A unless aborted / sweep
-    const bool doB = scan_phase != 5 && !abortB_c;
-    census_side = 'A';
-    census_ph = scan_phase;
-    census_loop = gate_kind;
-    const double zA = evalSide({0.0, lam, HighsBoundType::kUpper}, doA);
-    recordSideA(zA, doB);
-    if (cancel.load(std::memory_order_relaxed) || pastDeadline()) break;
-    // Option 5: A refuted -> B is the decision; skip its LP (propagation
-    // only, so a propagation closure is still caught).  Not in the sniff.
-    census_side = 'B';
-    census_ph = scan_phase;
-    census_loop = gate_kind;
-    const double zB = evalSide(s_pin, doB);
-    recordSideB();
-    if (scan_phase == 1) ++phase1_pairs;
-    const bool rA = zA >= cutoff, rB = zB >= cutoff;
-    if ((rA && !ranA) || (rB && !ranB)) batch_nonlp = true;
-    // Every improving solution takes one side of this pair, so its
-    // objective is >= min(zA, zB); the pass-wide max over pairs is a valid
-    // improving-solution lower bound. -inf sides (aborted / no LP bound)
-    // contribute nothing; min >= cutoff is the closure case below.
-    if (improving_lb) {
-      const double pairV = std::min(zA, zB);
-      if (pairV > *improving_lb && pairV < cutoff) *improving_lb = pairV;
-    }
-    // Two-sided branching value of this pair.  Only meaningful when BOTH
-    // sides produced a finite bound (an aborted / witness-skipped side is
-    // -inf and says nothing); a refuted side (+inf) means the pair is being
-    // DECIDED right below, not branched on, so it is excluded too.
-    if (pair_minz && i < pair_minz->size() && zA > -kHighsInf &&
-        zB > -kHighsInf && zA < kHighsInf && zB < kHighsInf) {
-      // Expressed in the root frame: the pair's gain over the CURRENT base,
-      // added to the root objective, so the root-relative threshold in
-      // complementarityRootProbe measures leverage, not base drift.
-      const double pairV =
-          std::min(zA, zB) - (cur_base_obj - mipdata.complrootlpobj);
-      if (pairV > (*pair_minz)[i]) (*pair_minz)[i] = pairV;
-    }
-    if (rA && rB) {
-      proved = true;
-      break;
-    }
-    const size_t v0 = dom.getDomainChangeStack().size();
-    if (rA)
-      applyDecision(s_pin);
-    else if (rB)
-      applyDecision({0.0, lam, HighsBoundType::kUpper});
-    if (rA || rB) harvestPairDecision(rA, rB, v0);
-    if (proved) break;
-    // A side's miss counts whenever its LP was asked (doA / doB).
-    consumeRebaseVerdict(missA_c, abortA_c, shA_c, missB_c, abortB_c, shB_c);
-    updateSideStall(rA, doA, missA_c, abortA_c, shA_c);
-    updateSideStall(rB, doB, missB_c, abortB_c, shB_c);
-    if (abortA_c && abortB_c) break;   // both column-loop sides unproductive
-  }
-  };  // columnLoop
-  auto rowLoop = [&]() {
-  gateEnterLoop(1);
-  GateLoopScope gate_scope{*this};
-  openTailWindow();
-  // Row-pin decisions change global ROW bounds and are applied directly to
-  // the live domain, so they are only made while the tree is empty (every
-  // probe pass runs then; the guard states the invariant), or in a
-  // count_only pass, whose row pins stay in the caller's copy of the domain.
-  const bool allow_row_pins =
-      do_row_pairs &&
-      (mipdata.num_nodes == mipdata.num_nodes_before_run || config.count_only);
-  size_t missA_r = 0, missB_r = 0;      // row-loop per-side consecutive misses
-  bool abortA_r = false, abortB_r = false;
-  IdleShadow shA_r, shB_r;
-  const size_t num_row_iter = row_order ? row_order->size() : row_pairs.size();
-  for (size_t k = 0; k < num_row_iter && allow_row_pins && !proved; ++k) {
-    const size_t i = row_order ? (*row_order)[k] : k;
-    if (i >= row_pairs.size()) continue;
-    if (cancel.load(std::memory_order_relaxed) || pastDeadline()) break;
-    drainPeerDecisions();
-    if (proved) break;
-    if (scan_phase < 3 && gatesStopLoop()) break;
-    if (scan_phase == 5) {
-      // The sweep's caps apply to the row loop too (widden: 107k row pairs,
-      // 105 s of an otherwise 5e8-bounded sweep were spent here).
-      if (dbg_scanned - sweep_evals >= (size_t)kPropsweepEvals)
-        break;
-      if ((double)(dom.getPropWork() - sweep_work0) >= kPropsweepWork)
-        break;
-      if (out.size() > sweep_last_dec_out) {
-        sweep_last_dec_out = out.size();
-        sweep_last_dec_eval = dbg_scanned;
-      } else if (dbg_scanned - sweep_last_dec_eval >= (size_t)kPropsweepStall) {
-        break;
-      }
-    }
-    const HighsInt row = row_pairs[i].first;
-    const HighsInt lam = row_pairs[i].second;
-    if (lam < 0 || lam >= num_col) continue;
-    if (row < 0 || row >= (HighsInt)dom.row_upper_.size()) continue;
-    if (dom.col_upper_[lam] <= mipdata.feastol) continue;
-    // The pin is the pair's stored side/reference bound; resolved when the
-    // domain has already pinned the row active there (opposite-side bound at
-    // bound_val) -- the per-pair form of the old collapsed-interval test.
-    const double bv = row_pairs[i].bound_val;
-    if (row_pairs[i].at_upper ? dom.row_lower_[row] >= bv - mipdata.feastol
-                              : dom.row_upper_[row] <= bv + mipdata.feastol)
-      continue;
-    const HighsDomainChange pin =
-        row_pairs[i].at_upper
-            ? HighsDomainChange{bv, row, HighsBoundType::kLower, true}
-            : HighsDomainChange{bv, row, HighsBoundType::kUpper, true};
-    // side A forces lambda=0 (opposite = the row pin), side B forces the pin
-    // (opposite lambda=0); closure/decision logic mirrors the column pairs.
-    const bool doA = scan_phase != 5 && !abortA_r;
-    const bool doB = scan_phase != 5 && !abortB_r;
-    census_side = 'A';
-    census_ph = scan_phase;
-    census_loop = gate_kind;
-    const double zA = evalSide({0.0, lam, HighsBoundType::kUpper}, doA);
-    recordSideA(zA, doB);
-    if (cancel.load(std::memory_order_relaxed) || pastDeadline()) break;
-    census_side = 'B';
-    census_ph = scan_phase;
-    census_loop = gate_kind;
-    const double zB = evalSide(pin, doB);
-    recordSideB();
-    const bool rA = zA >= cutoff, rB = zB >= cutoff;
-    if ((rA && !ranA) || (rB && !ranB)) batch_nonlp = true;
-    // Same improving-bound harvest as the column loop: residual-0 OR
-    // lambda=0 covers every solution of a row pair.
-    if (improving_lb) {
-      const double pairV = std::min(zA, zB);
-      if (pairV > *improving_lb && pairV < cutoff) *improving_lb = pairV;
-    }
-    if (rA && rB) {
-      proved = true;
-      break;
-    }
-    const size_t v0 = dom.getDomainChangeStack().size();
-    if (rA)
-      applyDecision(pin);
-    else if (rB)
-      applyDecision({0.0, lam, HighsBoundType::kUpper});
-    if (rA || rB) harvestPairDecision(rA, rB, v0);
-    if (proved) break;
-    consumeRebaseVerdict(missA_r, abortA_r, shA_r, missB_r, abortB_r, shB_r);
-    updateSideStall(rA, doA, missA_r, abortA_r, shA_r);
-    updateSideStall(rB, doB, missB_r, abortB_r, shB_r);
-    if (abortA_r && abortB_r) break;   // both row-loop sides unproductive
-  }
-  };  // rowLoop
   // Loop sequencing per scan mode (docs/compl_probe.md, "Yield curves and
   // scan order").  Default and modes 1-6: columns then rows.  Mode 8: rows
   // first (on the xu family the column loop is a futile stall run in both
@@ -622,8 +367,8 @@ bool ProbePass::run() {
       sweep_t0 = mipsolver.timer_.read();
       sweep_work0 = dom.getPropWork();
       const size_t dec0 = out.size();
-      columnLoop();
-      if (!proved) rowLoop();
+      scanColumnPairs();
+      if (!proved) scanRowPairs();
       force_eval_prop = false;
       sweep_decisions = out.size() - dec0;
       sweep_evals = dbg_scanned - sweep_evals;
@@ -732,7 +477,7 @@ bool ProbePass::run() {
       scan_phase = 4;
       force_eval_prop = true;
       in_presniff = true;
-      columnLoop();
+      scanColumnPairs();
       in_presniff = false;
       force_eval_prop = false;
       presniff_decisions = out.size();
@@ -754,8 +499,8 @@ bool ProbePass::run() {
         fprintf(stderr, "[probe-order] pre-sniff of the top %zu pairs decided %zu\n",
                 kPresniffLen, presniff_decisions);
     }
-    columnLoop();
-    rowLoop();
+    scanColumnPairs();
+    scanRowPairs();
     // Gated on THIS pass's own yield, not on peer decisions: the fallback
     // answers an instance-level scan-order failure (the refuting pairs sit
     // at the large end), and every slice of a parallel pass inherits it.
@@ -778,7 +523,7 @@ bool ProbePass::run() {
                 "[probe-order] ascending columns + rows decided %zu in %zu "
                 "column pairs; descending fallback over %zu pairs\n",
                 out.size(), phase1_pairs, order.size() - seq_ii);
-      columnLoop();
+      scanColumnPairs();
     }
   }
   if (probeEnv().trace)
@@ -1618,6 +1363,264 @@ void ProbePass::harvestPairDecision(bool rA, bool rB, size_t v0) {
       else
         redcostFixFromLp();
     }
+  }
+}
+
+bool ProbePass::pickNextColumnPair(size_t& i) {
+  {
+    if (scan_phase == 5) {  // propagation-only sweep over every pair
+      if (sweep_pos >= order.size()) return false;
+      // Largest values first: warm-start locality is irrelevant without
+      // an LP, and the propagation refutations sit at the large end
+      // (co-100 in ascending order: 1 decision in 53k evals; in default
+      // order 17959).  `order` is ascending in the mode-7 family.
+      i = order[order.size() - 1 - sweep_pos];
+      ++sweep_pos;
+      return true;
+    }
+    if (scan_phase == 4) {  // top pairs: the pre-sniff
+      while (epilogue_pos > 0 && order.size() - epilogue_pos < kPresniffLen) {
+        --epilogue_pos;
+        if (!scanned[epilogue_pos]) {
+          scanned[epilogue_pos] = 1;
+          i = order[epilogue_pos];
+          return true;
+        }
+      }
+      return false;
+    }
+    if (scan_phase == 2) {
+      if (phase2_pos <= seq_ii) return false;
+      scanned[--phase2_pos] = 1;
+      i = order[phase2_pos];
+      return true;
+    }
+    while (seq_ii < order.size() && scanned[seq_ii]) ++seq_ii;
+    if (seq_ii >= order.size()) return false;
+    scanned[seq_ii] = 1;
+    i = order[seq_ii++];
+    return true;
+  }
+}
+
+void ProbePass::scanColumnPairs() {
+  gateEnterLoop(0);
+  GateLoopScope gate_scope{*this};
+  openTailWindow();
+  while (!proved) {
+    if (cancel.load(std::memory_order_relaxed) || pastDeadline()) break;
+    drainPeerDecisions();
+    if (proved) break;
+    // After the drain, so a peer decision published since the last pair
+    // disarms the gate before it can fire.
+    // The mode-10 epilogue is at most a handful of pairs: exempt from the
+    // futility and tail gates (the tail has typically fired already).
+    if (scan_phase < 3 && gatesStopLoop()) break;
+    if (scan_phase == 5) {
+      if (dbg_scanned - sweep_evals >= (size_t)kPropsweepEvals)
+        break;
+      if ((double)(dom.getPropWork() - sweep_work0) >= kPropsweepWork)
+        break;
+      // Yield stall of the sweep: evals since its last decision.
+      if (out.size() > sweep_last_dec_out) {
+        sweep_last_dec_out = out.size();
+        sweep_last_dec_eval = dbg_scanned;
+      } else if (dbg_scanned - sweep_last_dec_eval >= (size_t)kPropsweepStall) {
+        break;
+      }
+    }
+    if (scan_phase == 2) {
+      const double spent = futilityElapsed() - fallback_start;
+      if (spent >= fallback_budget) {
+        if (probeEnv().trace)
+          fprintf(stderr,
+                  "[probe-order] fallback budget %.2f effort-secs exhausted "
+                  "(%zu decisions)\n",
+                  fallback_budget, out.size());
+        break;
+      }
+      if (fallback_futile_secs > 0.0 && spent >= fallback_futile_secs &&
+          out.size() == fallback_dec0 && !seen_peer_decision) {
+        if (probeEnv().trace)
+          fprintf(stderr,
+                  "[probe-order] fallback futile: no decision after %.2f "
+                  "effort-secs\n",
+                  spent);
+        break;
+      }
+    }
+    size_t i;
+    if (!pickNextColumnPair(i)) break;
+    if (i >= pairs.size()) continue;
+    const HighsInt s = pairs[i].first, lam = pairs[i].second;
+    if (s < 0 || s >= num_col || lam < 0 || lam >= num_col) continue;
+    // The s-side pin moves the column ONTO the pair's reference bound (see
+    // ComplementarityPair); skip when the s side is already pinned
+    // there or the dual is already zero.  bound_val == 0 with lower side
+    // reproduces the historic "col_upper <= feastol" skip exactly.
+    const double bv_i = pairs[i].bound_val;
+    const HighsDomainChange s_pin{bv_i, s,
+                                  pairs[i].at_upper ? HighsBoundType::kLower
+                                                    : HighsBoundType::kUpper};
+    const bool s_pinned = pairs[i].at_upper
+                              ? dom.col_lower_[s] >= bv_i - mipdata.feastol
+                              : dom.col_upper_[s] <= bv_i + mipdata.feastol;
+    if (s_pinned || dom.col_upper_[lam] <= mipdata.feastol) continue;
+    // Evaluate BOTH sides on the base domain: side A forces lambda=0
+    // (opposite: s pinned at its reference bound), side B pins s (opposite
+    // lambda=0). Every solution takes one side, so opt >= min(zA, zB); both
+    // >= cutoff proves no improving solution (root closure) even when
+    // neither fixing propagates to infeasibility -- the case single-sided
+    // probing misses. Exactly one side >= cutoff refutes it, so its
+    // opposite is decided.
+    const bool doA = scan_phase != 5 && !abortA_c;  // LP-probe A unless aborted / sweep
+    const bool doB = scan_phase != 5 && !abortB_c;
+    census_side = 'A';
+    census_ph = scan_phase;
+    census_loop = gate_kind;
+    const double zA = evalSide({0.0, lam, HighsBoundType::kUpper}, doA);
+    recordSideA(zA, doB);
+    if (cancel.load(std::memory_order_relaxed) || pastDeadline()) break;
+    // Option 5: A refuted -> B is the decision; skip its LP (propagation
+    // only, so a propagation closure is still caught).  Not in the sniff.
+    census_side = 'B';
+    census_ph = scan_phase;
+    census_loop = gate_kind;
+    const double zB = evalSide(s_pin, doB);
+    recordSideB();
+    if (scan_phase == 1) ++phase1_pairs;
+    const bool rA = zA >= cutoff, rB = zB >= cutoff;
+    if ((rA && !ranA) || (rB && !ranB)) batch_nonlp = true;
+    // Every improving solution takes one side of this pair, so its
+    // objective is >= min(zA, zB); the pass-wide max over pairs is a valid
+    // improving-solution lower bound. -inf sides (aborted / no LP bound)
+    // contribute nothing; min >= cutoff is the closure case below.
+    if (improving_lb) {
+      const double pairV = std::min(zA, zB);
+      if (pairV > *improving_lb && pairV < cutoff) *improving_lb = pairV;
+    }
+    // Two-sided branching value of this pair.  Only meaningful when BOTH
+    // sides produced a finite bound (an aborted / witness-skipped side is
+    // -inf and says nothing); a refuted side (+inf) means the pair is being
+    // DECIDED right below, not branched on, so it is excluded too.
+    if (pair_minz && i < pair_minz->size() && zA > -kHighsInf &&
+        zB > -kHighsInf && zA < kHighsInf && zB < kHighsInf) {
+      // Expressed in the root frame: the pair's gain over the CURRENT base,
+      // added to the root objective, so the root-relative threshold in
+      // complementarityRootProbe measures leverage, not base drift.
+      const double pairV =
+          std::min(zA, zB) - (cur_base_obj - mipdata.complrootlpobj);
+      if (pairV > (*pair_minz)[i]) (*pair_minz)[i] = pairV;
+    }
+    if (rA && rB) {
+      proved = true;
+      break;
+    }
+    const size_t v0 = dom.getDomainChangeStack().size();
+    if (rA)
+      applyDecision(s_pin);
+    else if (rB)
+      applyDecision({0.0, lam, HighsBoundType::kUpper});
+    if (rA || rB) harvestPairDecision(rA, rB, v0);
+    if (proved) break;
+    // A side's miss counts whenever its LP was asked (doA / doB).
+    consumeRebaseVerdict(missA_c, abortA_c, shA_c, missB_c, abortB_c, shB_c);
+    updateSideStall(rA, doA, missA_c, abortA_c, shA_c);
+    updateSideStall(rB, doB, missB_c, abortB_c, shB_c);
+    if (abortA_c && abortB_c) break;   // both column-loop sides unproductive
+  }
+}
+
+void ProbePass::scanRowPairs() {
+  gateEnterLoop(1);
+  GateLoopScope gate_scope{*this};
+  openTailWindow();
+  // Row-pin decisions change global ROW bounds and are applied directly to
+  // the live domain, so they are only made while the tree is empty (every
+  // probe pass runs then; the guard states the invariant), or in a
+  // count_only pass, whose row pins stay in the caller's copy of the domain.
+  const bool allow_row_pins =
+      do_row_pairs &&
+      (mipdata.num_nodes == mipdata.num_nodes_before_run || config.count_only);
+  size_t missA_r = 0, missB_r = 0;      // row-loop per-side consecutive misses
+  bool abortA_r = false, abortB_r = false;
+  IdleShadow shA_r, shB_r;
+  const size_t num_row_iter = row_order ? row_order->size() : row_pairs.size();
+  for (size_t k = 0; k < num_row_iter && allow_row_pins && !proved; ++k) {
+    const size_t i = row_order ? (*row_order)[k] : k;
+    if (i >= row_pairs.size()) continue;
+    if (cancel.load(std::memory_order_relaxed) || pastDeadline()) break;
+    drainPeerDecisions();
+    if (proved) break;
+    if (scan_phase < 3 && gatesStopLoop()) break;
+    if (scan_phase == 5) {
+      // The sweep's caps apply to the row loop too (widden: 107k row pairs,
+      // 105 s of an otherwise 5e8-bounded sweep were spent here).
+      if (dbg_scanned - sweep_evals >= (size_t)kPropsweepEvals)
+        break;
+      if ((double)(dom.getPropWork() - sweep_work0) >= kPropsweepWork)
+        break;
+      if (out.size() > sweep_last_dec_out) {
+        sweep_last_dec_out = out.size();
+        sweep_last_dec_eval = dbg_scanned;
+      } else if (dbg_scanned - sweep_last_dec_eval >= (size_t)kPropsweepStall) {
+        break;
+      }
+    }
+    const HighsInt row = row_pairs[i].first;
+    const HighsInt lam = row_pairs[i].second;
+    if (lam < 0 || lam >= num_col) continue;
+    if (row < 0 || row >= (HighsInt)dom.row_upper_.size()) continue;
+    if (dom.col_upper_[lam] <= mipdata.feastol) continue;
+    // The pin is the pair's stored side/reference bound; resolved when the
+    // domain has already pinned the row active there (opposite-side bound at
+    // bound_val) -- the per-pair form of the old collapsed-interval test.
+    const double bv = row_pairs[i].bound_val;
+    if (row_pairs[i].at_upper ? dom.row_lower_[row] >= bv - mipdata.feastol
+                              : dom.row_upper_[row] <= bv + mipdata.feastol)
+      continue;
+    const HighsDomainChange pin =
+        row_pairs[i].at_upper
+            ? HighsDomainChange{bv, row, HighsBoundType::kLower, true}
+            : HighsDomainChange{bv, row, HighsBoundType::kUpper, true};
+    // side A forces lambda=0 (opposite = the row pin), side B forces the pin
+    // (opposite lambda=0); closure/decision logic mirrors the column pairs.
+    const bool doA = scan_phase != 5 && !abortA_r;
+    const bool doB = scan_phase != 5 && !abortB_r;
+    census_side = 'A';
+    census_ph = scan_phase;
+    census_loop = gate_kind;
+    const double zA = evalSide({0.0, lam, HighsBoundType::kUpper}, doA);
+    recordSideA(zA, doB);
+    if (cancel.load(std::memory_order_relaxed) || pastDeadline()) break;
+    census_side = 'B';
+    census_ph = scan_phase;
+    census_loop = gate_kind;
+    const double zB = evalSide(pin, doB);
+    recordSideB();
+    const bool rA = zA >= cutoff, rB = zB >= cutoff;
+    if ((rA && !ranA) || (rB && !ranB)) batch_nonlp = true;
+    // Same improving-bound harvest as the column loop: residual-0 OR
+    // lambda=0 covers every solution of a row pair.
+    if (improving_lb) {
+      const double pairV = std::min(zA, zB);
+      if (pairV > *improving_lb && pairV < cutoff) *improving_lb = pairV;
+    }
+    if (rA && rB) {
+      proved = true;
+      break;
+    }
+    const size_t v0 = dom.getDomainChangeStack().size();
+    if (rA)
+      applyDecision(pin);
+    else if (rB)
+      applyDecision({0.0, lam, HighsBoundType::kUpper});
+    if (rA || rB) harvestPairDecision(rA, rB, v0);
+    if (proved) break;
+    consumeRebaseVerdict(missA_r, abortA_r, shA_r, missB_r, abortB_r, shB_r);
+    updateSideStall(rA, doA, missA_r, abortA_r, shA_r);
+    updateSideStall(rB, doB, missB_r, abortB_r, shB_r);
+    if (abortA_r && abortB_r) break;   // both row-loop sides unproductive
   }
 }
 

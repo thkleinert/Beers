@@ -340,6 +340,9 @@ class ProbePass {
                                  bool move_up, double target);
   void redcostFixFromLp();
   void harvestPairDecision(bool rA, bool rB, size_t v0);
+  bool pickNextColumnPair(size_t& i);
+  void scanColumnPairs();
+  void scanRowPairs();
   // Leaves the loop's gate (gateLeaveLoop) when the loop returns.
   struct GateLoopScope {
     ProbePass& pass;
