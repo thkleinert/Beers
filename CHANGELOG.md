@@ -41,6 +41,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The Beers memory limits, reported tallies and log display state of
+  `HighsMipSolverData` are held in three Beers structs, `MipLimits`,
+  `MipCounters` and `MipDisplay` under `beers/mip` (#478).
 - No environment variable carries data between layers of the solver: the
   node cadence of the heuristic hook is a setting of the solver object,
   `Highs::setMipNodeQueryFrequency`, instead of `BEERS_USERSOL_NODE_FREQ`
