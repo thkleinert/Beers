@@ -183,7 +183,7 @@ for it, it is here:
 | **MIP-layer primal heuristics** (complementarity RINS, the guessed-cutoff sub-MIP, the candidate one-opt) | `beers/mip/RootPrimal.cpp`, configured in `beers/mip/root_primal.hpp` — see [`docs/heuristics.md`](docs/heuristics.md) |
 | **Pair remapping across presolve** | `beers/mip/MipSolverDataRemap.cpp` — `HighsMipSolverData::remap*` |
 | **LP / simplex groundwork** | see [`docs/lp_groundwork.md`](docs/lp_groundwork.md) |
-| **LPs on their solver objects** (every LP of the MIP and bilevel layers) | `beers/lp_iface/` — `BeersObjectLp` (the per-solve recipe: set-up and restore, refusals, status mapping, work clocks, checked loads and adds, basis in the tree's form, the engine's factory registration), `LpSolverTypes.h` (the neutral request and result types, request hints; it includes the engine's `beers/lp/LpTypes.h`), `AuxiliarySolve.h` (the `threads` value of a serial auxiliary solve), `LpRequestDump` (the `BEERS_LP_DUMP` request dumps, replayed by `beers/check/BeersLpReplay.cpp`, [`docs/lp_request_dump.md`](docs/lp_request_dump.md)); see [`docs/simplex_interface.md`](docs/simplex_interface.md#lps-on-their-solver-objects) |
+| **LPs on their solver objects** (every LP of the MIP and bilevel layers) | `beers/lp_iface/` — `BeersObjectLp` (the per-solve recipe: set-up and restore, refusals, status mapping, work clocks, checked loads and adds, basis in the tree's form, the engine's factory registration), `LpSolverTypes.h` (the neutral request and result types, request hints; it includes the engine's `beers/lp/LpTypes.h`), `BeersHighsConversions` (the conversions between the object's model, basis, basis-status and sense types and the neutral ones, with the compile-time check of the basis-status values; also used by the replay tool), `AuxiliarySolve.h` (the `threads` value of a serial auxiliary solve), `LpRequestDump` (the `BEERS_LP_DUMP` request dumps, replayed by `beers/check/BeersLpReplay.cpp`, [`docs/lp_request_dump.md`](docs/lp_request_dump.md)); see [`docs/simplex_interface.md`](docs/simplex_interface.md#lps-on-their-solver-objects) |
 | **Independent node-LP engine** (the simplex solver of the solver objects) | `beers/lp_iface/BeersSimplex.{h,cpp}` (the engine implementation of the solver object's simplex solver) and `beers/lp_iface/BeersLpRoutes.{h,cpp}` (the engine's routes over the object: routing, the unanswered contract, edit forwarding) with their private units `BeersLpRoute` (node route, bootstrap, accounting), `BeersLpRoutesReport.cpp` (report lines), `LpRouteTally` (solving-report tally), `BeersLpNodeState.h` (one engine state), `BeersLpStartStore` (checkpoint cache, kept starts), `BeersLpCleanupLane` (cleanup lane), `BeersLpEditLog.h`, and `beers/lp/` for the engine: `Config` (settings), `Engine` (workspace, checkpoints), `DualSimplex` (dual / primal simplex, certificates), `BasisFactor` (+ `Compact`, `Ft`, `Layout` units) + `MinorFactor` + `MinorUpdate` + `EtaFile` (LU, PFI and Forrest-Tomlin updates), `SolvePathModel.h` (the triangular-solve path model both factor files share), `RatioTest`, `LpTypes.h` (the neutral model, basis and sparse vector), `LpData` (scaled model), `DualState`, `IndexedVector`, `Tolerances.h`, `ExactSign.h`, `Decline.h`, `Timers.h`; see [`docs/beers_lp.md`](docs/beers_lp.md) and the engine design [`docs/beers_lp_design.md`](docs/beers_lp_design.md) |
 | **Driver presets** | `beers/app/presets.{h,cpp}` (`--preset literature`; documented in [`docs/solver_options.md`](docs/solver_options.md)) |
 
@@ -284,9 +284,17 @@ CMake is the only build system; there is no Bazel or Meson build.
 ctest --test-dir build -R beers        # the bilevel test cases
 ```
 
-Tests live in [`check`](check), every case named `beers_*`:
+Tests live in [`check`](check), every case named `beers_*`. They are registered in
+[`check/registration`](check/registration), one file per subject, through the helpers in
+`helpers.cmake`. Each case carries the label of its kind: `beers_instance` (its command runs the `beers`
+executable) or `beers_unit` (it does not: a test program, some of which solve whole instances
+through the library, a checker's self-test, a repository check). `beers_timing` marks the
+cases that run alone, the user-heuristic cases under the wall-clock lock and the named checks
+of a wall-clock limit; other cases that read the clock do not carry it. Upstream's suite
+carries `upstream`. `ctest -L beers_unit`, `ctest -LE upstream`
+and `ctest -L beers_timing` select by them.
 
-- **Unit-test binaries** (`add_executable` in `check/CMakeLists.txt`), among them `TestUserHeuristics`
+- **Unit-test binaries** (`beers_test_executable` in `check/registration/`), among them `TestUserHeuristics`
   (user-defined heuristics: registration order and slots, node dispatch, the per-call cap,
   exception isolation, accepted / rejected / invalid candidates, an unchanged built-in log
   with no-op registrations; `beers_user_heur_*`),

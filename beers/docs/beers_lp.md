@@ -99,8 +99,10 @@ Rules of the layering:
   add-time drop threshold through `solveDefaults()`, and book the engine's
   charge on the caller's clock through the host (`chargeEngine`: the
   object LP's `effort()` is the object's work counters, the engine's answers
-  included). The host (`BeersSimplex::Host`) is the only place that
-  translates. The object LP's set-up sets their class where the option
+  included). Between the routes and the object only the host
+  (`BeersSimplex::Host`) translates; the type conversions it and the
+  other non-neutral `lp_iface` units use are those of
+  `lp_iface/BeersHighsConversions.h`. The object LP's set-up sets their class where the option
   `bilevel_simplex_solver` is `beers-lp` (the default; `--simplex highs`
   selects the built-in HiGHS simplex instead).
 - The routes do not have the object repair a basis their
@@ -2417,7 +2419,7 @@ solve without a
 simplex clean-up (the analytic centre) and the LP presolve in front of the
 cold route are not simplex solves and are not counted. The ctests
 `beers_lp_builtin_simplex_*` require the count recorded in
-`beers/check/CMakeLists.txt` (0 on every case) with `beers-lp`, and no
+`beers/check/registration/lp_engine.cmake` (0 on every case) with `beers-lp`, and no
 `LP routes` block with `bilevel_simplex_solver=highs`. Counts and iterations
 are deterministic in serial runs; seconds are wall time. The tally is
 diagnostics only: nothing reads it to decide.
