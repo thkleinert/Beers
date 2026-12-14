@@ -30,7 +30,12 @@ test programs 36 more; each has a row in this file.
 
 **Retired names.** 188 names stop the run at startup (exit 1): the 42 in the
 Replaces column of the feature-control table and the 146 listed after it, 10
-of them `BEERS_*`.  Any other name under an old prefix stops it too
+of them `BEERS_*`.  The check runs in three places: at the start of the
+`beers` executable, in `Solver::solve` (which throws), and in a `Highs` MIP
+solve of a model with complementarity pairs (a solve error).  A library
+caller's environment is checked only there: a `Highs` object solving a
+model without pairs, a sub-MIP and anything outside a solve are not
+checked, as for every other retired name.  Any other name under an old prefix stops it too
 ([Feature controls](#feature-controls)).
 
 ## How to read this file (2026-09-10 rewrite)
@@ -481,7 +486,8 @@ the presets' settings against it; `beers_unit_feature_controls_options`,
 **Removed, no replacement.** These 146 variables stop the run (exit 1);
 their value is fixed in the code or their code is deleted (the two
 `*_USERSOL_NODE_FREQ` names are not a setting: the solver sets the node
-cadence on the KKT model itself, and their error says so), and
+cadence on the KKT model itself, code that drives a solver object sets it
+with `Highs::setMipNodeQueryFrequency`, and their error says so), and
 `git log -S<name>` finds the commit that removed each, with the reason:
 `BEERS_CUTUSE_MINFRAC`, `BEERS_CUTUSE_WINDOW`,
 `BEERS_HEUR_COMPLETION_UNCAPPED`, `BEERS_HEUR_ROUND_BUDGETED`,

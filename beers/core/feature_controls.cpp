@@ -157,7 +157,8 @@ namespace beers::core
       "BEERS_HEUR_COMPLETION_UNCAPPED",
       // The node query frequency under its environment names: the solver
       // sets it on the KKT model (node PADM, the registered node
-      // heuristics); it never was a setting.
+      // heuristics), and code that drives a solver object sets it through
+      // Highs::setMipNodeQueryFrequency; it is not an environment setting.
       "BEERS_USERSOL_NODE_FREQ", "HIGHS_USERSOL_NODE_FREQ",
     };
 
@@ -727,7 +728,8 @@ namespace beers::core
             msg += "Error: the environment variable " + name +
                    " is not a setting: the solver sets the node cadence of "
                    "its heuristics itself (node PADM, the registered node "
-                   "heuristics); unset it.\n";
+                   "heuristics), and code that drives a solver object sets "
+                   "it with Highs::setMipNodeQueryFrequency; unset it.\n";
           else
             msg += "Error: the environment variable " + name +
                    " was removed and its value is fixed in the code; unset "
