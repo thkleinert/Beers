@@ -41,6 +41,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The heuristic driver `beers/core/kkt_heuristics.cpp` is split into one source
+  file per concern (dispatch, bounds, root pass, DVS, node schedule, candidates,
+  PADM, greedy, report, user heuristics) with unchanged function bodies; the
+  unused `HGSOptions`, `SolutionHandler` and the empty `public:` block of
+  `KktReformulation` are deleted; trees are unchanged (#466).
+
 - PADM declares a partial minimum without the confirming alternation once the 1st block's
   next costs equal its last ones, one rule for LP and MIP blocks: under `-r mip-lp` 4 to 14 of a root
   run's 11 to 30 MIP block solves were such confirmations (89-instance panel: same 59 solved,
