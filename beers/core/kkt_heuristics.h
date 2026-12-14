@@ -62,8 +62,8 @@ namespace beers
     using RelaxationMode = beers::padm_heuristic::RelaxationMode;
 
     // The component reads the reformulation through its const view (v_)
-    // and keeps all heuristic state (padm_opts_, heur_results_, the node
-    // budgets and backoffs, the cached PADM problem, greedy/rounding
+    // and keeps all heuristic state (options, budget, latches, results
+    // table, the node cadences, the cached PADM problem, greedy/rounding
     // engines) on the HeuristicManager (heur_) that SolverHeuristics owns.
     //
     // LIFETIME RULE: instances are EPHEMERAL temporaries built by
@@ -791,7 +791,7 @@ namespace beers
         const PadmBuildInputs* build = nullptr;
         const std::atomic<bool>* stop = nullptr;
       };
-      // Thread-safe by construction: reads data_ and padm_opts_ (both fixed
+      // Thread-safe by construction: reads data_ and the options (both fixed
       // during the pass) and the spec, builds and destroys its own
       // instance on the calling thread (threads = 1: run it on a fresh
       // thread, whose HiGHS scheduler is its own), prints nothing to

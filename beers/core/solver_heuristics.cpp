@@ -124,7 +124,8 @@ SolverHeuristics::setup_root_heuristics(const PadmRootOptions& opts)
                       << " integer leader column" << (n_int == 1 ? "" : "s")
                       << "\n";
           }
-        heur_.padm_opts_ = opts;
+        heur_.options = HeuristicOptions::resolve(
+          opts, problem_.feature_controls(), problem_.kkt_model());
         heur_.budget.bnb_time_limit     = opts.bnb_time_limit;
         heur_.budget.nominal_time_limit = opts.nominal_time_limit;
 

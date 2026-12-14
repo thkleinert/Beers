@@ -91,8 +91,7 @@ namespace beers
       {
         if (a.size() != b.size())
           return true;
-        Real tol = Real(1e-6);
-        v_.model.getOptionValue("mip_feasibility_tolerance", tol);
+        const Real tol = heur_.options.feasibility_tol;
         for (size_t i = 0; i < a.size(); ++i)
           if (std::fabs(a[i] - b[i]) > tol)
             return true;
@@ -216,7 +215,7 @@ namespace beers
                                   HighsCallbackInput* data_in,
                                   bool after_pass)
       {
-        if (!heur_.features_.bilevel_dvs_no_point
+        if (!heur_.options.features.bilevel_dvs_no_point
             || heur_.latches.dvs_nopoint_done_)
           return;
         heur_.latches.dvs_nopoint_done_ = true;

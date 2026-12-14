@@ -22,7 +22,6 @@ HeuristicManager::configure_root_engines(const InstanceData& data,
                                          const PadmRootOptions& opts,
                                          const FeatureControlFields& features)
       {
-        features_ = features;
         // Greedy follower-response heuristic, peer of PADM, at every thread
         // count.  It runs FIRST, ahead of PADM: it targets large
         // pure-continuous LP-LP models where PADM does not complete a single

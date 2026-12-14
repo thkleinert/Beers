@@ -83,17 +83,13 @@ namespace beers
       double
       KktHeuristics::opt_gap_tol() const
       {
-        Real tol = Real(1e-4);
-        v_.model.getOptionValue("mip_rel_gap", tol);
-        return double(tol);
+        return double(heur_.options.rel_gap);
       }
 
       double
       KktHeuristics::abs_gap_tol() const
       {
-        Real tol = Real(1e-6);
-        v_.model.getOptionValue("mip_abs_gap", tol);
-        return double(tol);
+        return double(heur_.options.abs_gap);
       }
 
       bool
@@ -228,7 +224,7 @@ namespace beers
                               const char* tag, const char* row)
       {
         const RootPrimalConfig& rpc = root_primal_config();
-        if (!heur_.features_.bilevel_dvs_seeded)
+        if (!heur_.options.features.bilevel_dvs_seeded)
           return;
         // dvs_max_nnz: the seeded walk is DEAD on big models, so do not
         // pay its start LP there.  Measured over rpb-lean-434 and

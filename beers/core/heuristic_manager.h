@@ -10,8 +10,9 @@
 ///           padm, greedy, rounding, dvs, user
 ///                     the state of one engine each
 ///                     (heuristic_engine_state.h)
-///         and next to them the run's options and the instance facts every
-///         engine reads (effective bounds, leader twins, root dual bound).
+///         and next to them the run's heuristic options, resolved once
+///         (heuristic_options.h), and the instance facts every engine reads
+///         (effective bounds, leader twins, root dual bound).
 ///
 ///         The heuristics remain KKT-SPECIFIC by nature, not by accident:
 ///         every candidate is a KKT-space vector [x, y | lambda, mu] in the
@@ -57,6 +58,7 @@
 #include <beers/core/heuristic_budget.h>
 #include <beers/core/heuristic_engine_state.h>
 #include <beers/core/heuristic_latches.h>
+#include <beers/core/heuristic_options.h>
 #include <beers/core/heuristic_results.h>
 #include <beers/util/det_effort.hpp>
 #include <beers/util/env_flag.hpp>
@@ -78,36 +80,10 @@ namespace beers { namespace core {
       beers::padm_heuristic::PadmReformulation;
     using GreedyHeuristic = greedy::BilevelGreedy;
 
-      // ---------------------------------------------------------------------
-      // PADM root heuristic
-      //
-      // Registered as a HiGHS user-solution callback: at the end of root-node
-      // evaluation the fork publishes the root LP point (postsolved to the
-      // original KKT space), PADM is warm-started from its dual block, and a
-      // bilevel feasible PADM point is handed back as the first incumbent.
-      // The PADM 1st model is exactly the KKT primal block (x, y) and its
-      // 2nd model is exactly the dual block (row duals, lb duals, ub duals),
-      // so both directions of the mapping are direct copies.
-      // ---------------------------------------------------------------------
-
-
-      struct PadmRootOptions
-      {
-        bool  root            = true;     //< root PADM runs (bilevel_padm_root)
-        int   mode            = 1;        //< stopping mode: 1=first feasible, 2=partial minimum, 3=objective-cut rounds
-        Real  initial_penalty = Real(0);  //< 0 => scale-aware default
-        Real  time_limit      = Real(0);  //< seconds; 0 => 10% of the B&B time limit
-        Count max_iteration   = Count(200);
-        //< -t as given: SolverHeuristics::setup_root_heuristics copies the
-        //< two into HeuristicBudget, which owns and re-bases them; every
-        //< reader reads them there.
-        Real  bnb_time_limit  = Real(3600);
-        Real  nominal_time_limit = Real(3600);
-        Count threads         = Count(1);
-        int   node_freq       = 0;        //< re-run PADM every K-th open node (0 = no node PADM)
-      };
-
-      PadmRootOptions padm_opts_;
+      // The run's heuristic options, resolved once by
+      // SolverHeuristics::setup_root_heuristics (heuristic_options.h).
+      HeuristicOptions options;
+      using PadmRootOptions = ::beers::core::PadmRootOptions;
 
       // Decide which root engines run and under what gates, from the
       // instance's coupling shape and the PADM options.  Call once, before
@@ -117,8 +93,6 @@ namespace beers { namespace core {
       configure_root_engines(const InstanceData& data,
                              const PadmRootOptions& opts,
                              const FeatureControlFields& features);
-      // The run's feature controls, as configure_root_engines received them.
-      FeatureControlFields features_;
       // EFFECTIVE KKT bounds: model_'s column bounds intersected with the
       // presolved boxes the MIP core publishes through the hook
       // (HighsCallbackOutput::effective_col_lower/upper), adopted once, at

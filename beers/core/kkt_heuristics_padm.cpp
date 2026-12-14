@@ -107,7 +107,7 @@ namespace beers
         // same thread count as the host solve: HiGHS has one global thread
         // scheduler and a mismatching LP solve breaks later ones
         heur_.padm.padm_problem_ = build_padm_instance(
-          IntValue(heur_.padm_opts_.threads), nullptr);
+          IntValue(heur_.options.padm.threads), nullptr);
       }
 
       KktHeuristics::Real
@@ -189,10 +189,10 @@ namespace beers
         padm_options
           .time_limit(wall_cap)
           .tick_limit(budget_ticks)
-          .max_iteration(IntValue(heur_.padm_opts_.max_iteration))
+          .max_iteration(IntValue(heur_.options.padm.max_iteration))
           .initial_penalty_param(penalty0)
-          .terminate_first_feasible(heur_.padm_opts_.mode == 1)
-          .objective_cut(heur_.padm_opts_.mode == 3)
+          .terminate_first_feasible(heur_.options.padm.mode == 1)
+          .objective_cut(heur_.options.padm.mode == 3)
           // bounding is the B&B host's job
           .compute_hpr_bound(false)
           .probe_tick_limit(probe_ticks)
@@ -225,15 +225,16 @@ namespace beers
         // user -Q value pins both.  The scale-aware value buys fast
         // feasibility at the cost of freezing the first basin.
         // (2026-08-09 measurements: docs/heuristics.md)
-        const bool user_penalty = heur_.padm_opts_.initial_penalty > Real(0);
+        const bool user_penalty = heur_.options.padm.initial_penalty > Real(0);
         const Real penalty_auto = user_penalty ? Real(0) : padm_penalty_auto();
-        const Real penalty0 = user_penalty ? heur_.padm_opts_.initial_penalty : Real(1);
+        const Real penalty0 =
+          user_penalty ? heur_.options.padm.initial_penalty : Real(1);
         // Node runs keep the scale-aware start: node LP re-seeds are
         // genuinely near-complementary, where the low-penalty ramp would
         // only stall.
         heur_.padm.padm_penalty0_ = user_penalty ? penalty0 : penalty_auto;
 
-        Real time_cap = heur_.padm_opts_.time_limit;
+        Real time_cap = heur_.options.padm.time_limit;
         // the budget of this run without the no-point override (below)
         Real point_cap = Real(-1);
         if (time_cap <= Real(0))
@@ -265,7 +266,7 @@ namespace beers
         spec.penalty0 = penalty0;
         spec.penalty_auto = penalty_auto;
         spec.rescue = !user_penalty;
-        spec.threads = IntValue(heur_.padm_opts_.threads);
+        spec.threads = IntValue(heur_.options.padm.threads);
         // Deterministic mode: the budget binds INSIDE a block solve, as on
         // the lanes and node PADM.  The terminator judges the tick budget
         // only between solves, and the wall limit here is the -t deadline,
@@ -544,7 +545,7 @@ namespace beers
         L.root_point = &root_point;
         // The pass-entry soft pool -- not its leftovers, and never charged
         // back -- clamped like every engine to the effort and wall left.
-        Real cap = heur_.padm_opts_.time_limit;
+        Real cap = heur_.options.padm.time_limit;
         if (cap <= Real(0))
           cap = heur_.budget.heur_pool_ > Real(0)
             ? heur_.budget.heur_pool_
@@ -593,7 +594,7 @@ namespace beers
                               root.begin() + v_.first_dual_var_idx + n_duals);
 
                 const bool user_penalty =
-                  heur_.padm_opts_.initial_penalty > Real(0);
+                  heur_.options.padm.initial_penalty > Real(0);
                 const bool scale_aware = L.scale_aware;
                 PadmRunSpec spec;
                 spec.seed = &seed;
@@ -601,7 +602,7 @@ namespace beers
                 spec.penalty_auto =
                   user_penalty ? Real(0) : padm_penalty_auto();
                 spec.penalty0 = user_penalty
-                  ? heur_.padm_opts_.initial_penalty
+                  ? heur_.options.padm.initial_penalty
                   : (scale_aware ? spec.penalty_auto : Real(1));
                 // A rescue shares this run's work account and global
                 // deadline, including replacement model construction.
@@ -673,11 +674,11 @@ namespace beers
         // built the persistent instance; node PADM is not a root heuristic,
         // so it builds the instance at its first run instead (prepare below).
         const bool lazy_build =
-          (!heur_.latches.builtin_root_ || !heur_.padm_opts_.root)
+          (!heur_.latches.builtin_root_ || !heur_.options.padm.root)
           && !heur_.padm.padm_problem_
           && !heur_.latches.padm_lazy_failed_;
         node_heur_scaffold(
-          heur_.padm_opts_.node_freq > 0
+          heur_.options.padm.node_freq > 0
             && (bool(heur_.padm.padm_problem_) || lazy_build), data_out,
           "[padm-node]", heur_.padm.padm_node_,
           [&] {
@@ -694,9 +695,9 @@ namespace beers
                   }
                 // the opening penalty padm_run_root would have left behind
                 const bool user_penalty =
-                  heur_.padm_opts_.initial_penalty > Real(0);
+                  heur_.options.padm.initial_penalty > Real(0);
                 heur_.padm.padm_penalty0_ = user_penalty
-                  ? heur_.padm_opts_.initial_penalty
+                  ? heur_.options.padm.initial_penalty
                   : padm_penalty_auto();
               }
             return bool(heur_.padm.padm_problem_);

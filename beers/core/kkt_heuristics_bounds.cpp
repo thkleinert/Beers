@@ -296,8 +296,7 @@ namespace beers
         if (m.twin_leaders_.empty()
             || Dimension(point.size()) != ::beers::util::hgs_num_vars(v_.model))
           return false;
-        double tol = 1e-6;
-        v_.model.getOptionValue("mip_feasibility_tolerance", tol);
+        const double tol = heur_.options.feasibility_tol;
         RealVector out(point);
         int moved = 0;
         for (std::size_t k = 0; k < m.twin_leaders_.size(); ++k)
@@ -381,8 +380,7 @@ namespace beers
                                                   heur_.eff_ub_,
                                                   v_.first_dual_var_idx,
                                                   nl, nf);
-            double gate_tol = 1e-6;
-            v_.model.getOptionValue("mip_feasibility_tolerance", gate_tol);
+            const double gate_tol = heur_.options.feasibility_tol;
             heur_.greedy.greedy_->set_gate_tolerance(Real(gate_tol));
             if (log)
               std::cerr << "[eff-bounds] greedy: " << nl << " leader + " << nf

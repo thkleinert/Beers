@@ -423,11 +423,7 @@ namespace beers
       double
       KktHeuristics::user_value_limit() const
       {
-        double inf = kHighsInf;
-        if (v_.model.getOptionValue("infinite_bound", inf)
-            != HighsStatus::kOk || !(inf > 0.0))
-          inf = kHighsInf;
-        return inf;
+        return double(heur_.options.value_limit);
       }
 
       bool
@@ -607,8 +603,7 @@ namespace beers
             // a response is handed straight to user code.  The model's own
             // bounds stay: bilevel presolve pins follow the regime rule
             // (follower rows and boxes only).
-            double gate_tol = 1e-6;
-            v_.model.getOptionValue("mip_feasibility_tolerance", gate_tol);
+            const double gate_tol = m.options.feasibility_tol;
             m.user.user_greedy_->set_gate_tolerance(Real(gate_tol));
           }
         if (!m.user.user_greedy_->ok())

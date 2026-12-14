@@ -272,7 +272,7 @@ namespace beers
         // overlay on the root LP point before this callback, and the tree
         // may already hold an incumbent at the root bound -- then the whole
         // portfolio is pure cost (the tree closes at the root).
-        stopped_at_bound_ = m_.features_.bilevel_root_dual_overlay
+        stopped_at_bound_ = m_.options.features.bilevel_root_dual_overlay
           && h_.at_root_bound(double(data_out_->mip_primal_bound));
         if (stopped_at_bound_ && ::beers::core::root_primal_log())
           std::fprintf(stderr, "[root-stack] skip-at-bound incumbent=%.10g "
@@ -491,10 +491,10 @@ namespace beers
       void
       RootHeuristicPass::start_padm_lanes()
       {
-        const bool lanes_on = m_.features_.bilevel_padm_lanes;
+        const bool lanes_on = m_.options.features.bilevel_padm_lanes;
         lanes_seq_ = lanes_on && ::beers::util::beers_env_on(
                                      "BEERS_TEST_PADM_LANES_SEQUENTIAL", false);
-        const int host_threads = int(m_.padm_opts_.threads);
+        const int host_threads = int(m_.options.padm.threads);
         n_lanes_ = 0;
         if (lanes_seq_)
           n_lanes_ = 2;
@@ -507,7 +507,7 @@ namespace beers
             constexpr double max_nnz = 5e6;
             const double nnz = double(model_.getLp().a_matrix_.numNz());
             std::string skip;
-            if (!m_.padm_opts_.root)
+            if (!m_.options.padm.root)
               skip = "PADM off";
             else if (stopped_at_bound_)
               skip = "incumbent at the root bound";
@@ -811,7 +811,7 @@ namespace beers
         // guard is re-taken on BOTH seeds.  It used to be duplicated into
         // two twins, and the second one had to be told about the first's
         // guard by hand.
-        if (!m_.padm_opts_.root || stopped_at_bound_ || stop_)
+        if (!m_.options.padm.root || stopped_at_bound_ || stop_)
           return;
         // PADM runs UNCONDITIONALLY when the chain reaches it.  With no
         // point in hand it is also handed the whole remaining effort
@@ -847,7 +847,7 @@ namespace beers
       void
       RootHeuristicPass::run_padm_lifted()
       {
-        if (!lifted_ || m_.greedy.have_greedy_seed_ || !m_.padm_opts_.root)
+        if (!lifted_ || m_.greedy.have_greedy_seed_ || !m_.options.padm.root)
           return;
         stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
         if (stopped_at_bound_ || stop_ || wall_left_now() <= Real(0))
@@ -888,7 +888,7 @@ namespace beers
       void
       RootHeuristicPass::run_dvs_lane()
       {
-        const bool dvs_rootlp = m_.features_.bilevel_dvs_root_lp;
+        const bool dvs_rootlp = m_.options.features.bilevel_dvs_root_lp;
         const double dvs_rootlp_time = rpc_.dvs_time;
         const bool completion_opens = m_.latches.greedy_enabled_;
         // Skip the lane when the root LP itself was expensive: the lane's
@@ -922,7 +922,7 @@ namespace beers
         // configuration NOW, ahead of PADM's no-point override, instead
         // of at the end of root.
         // The early no-point fallback is the no-point search, run early.
-        const bool early_fb = m_.features_.bilevel_dvs_no_point;
+        const bool early_fb = m_.options.features.bilevel_dvs_no_point;
         const double root_eff =
           double(data_out_->synthetic_ticks) / double(det_ticks_per_sec());
         const bool skip_root_cost = root_eff > rootlp_cost_max * dvs_rootlp_time;

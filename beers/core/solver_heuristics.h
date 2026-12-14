@@ -35,7 +35,7 @@ namespace beers
     public:
       using Real            = KktReformulation::Real;
       using Index           = KktReformulation::Index;
-      using PadmRootOptions = HeuristicManager::PadmRootOptions;
+      using PadmRootOptions = ::beers::core::PadmRootOptions;
       using HeurResult      = HeuristicResults::HeurResult;
 
       // `problem` must outlive this object.
