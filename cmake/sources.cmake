@@ -203,6 +203,7 @@ set(highs_sources
     ../beers/lp_iface/BeersLpStartStore.cpp
     ../beers/lp_iface/BeersSimplex.cpp
     ../beers/lp_iface/BeersSimplexServices.cpp
+    ../beers/lp_iface/BeersHighsConversions.cpp
     ../beers/lp_iface/BeersObjectLp.cpp
     ../beers/lp_iface/LpRequestDump.cpp
     ../beers/lp_iface/LpSolverTypes.cpp
@@ -413,6 +414,7 @@ set(highs_headers
     ../beers/lp_iface/LpRequestDump.h
     ../beers/lp_iface/LpSolverTypes.h
     ../beers/lp_iface/LpEnginePresets.h
+    ../beers/lp_iface/BeersHighsConversions.h
     ../beers/lp_iface/LpRouteTally.h
     ../beers/lp_iface/AuxiliarySolve.h
     ../third_party/highs/highs/mip/feasibilityjump.hh
@@ -447,6 +449,7 @@ set(highs_headers
     ../third_party/highs/highs/mip/HighsTableauSeparator.h
     ../beers/mip/ComplementarityBranching.h
     ../beers/mip/ComplementarityCuts.h
+    ../beers/mip/ComplProbeState.h
     ../beers/mip/LambdaCleanup.h
     ../beers/mip/LambdaCleanupTrace.h
     ../beers/mip/LambdaProbe.h
