@@ -403,7 +403,7 @@ class BeersLpRoutes::BeersLpRoute {
   // the workspace's edit history; otherwise the history restarts.
   void clearEditLog(bool keepHistory = false);
 
-  // ---- Starts (Highs::keepSimplexStart and friends) ----
+  // ---- Starts (the host's kept starts: keep, release, prefer) ----
   // The serial a start tag names, when it is this workspace generation's
   // (the store's kept states follow the generation).
   bool startSerial(const LpStartTag& tag, uint64_t& serial);

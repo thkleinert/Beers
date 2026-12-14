@@ -14,8 +14,10 @@ code as "beers_lp_design.md section N".
 
 The engine has no dependency on any other LP solver: it reads and writes
 only the neutral types of `beers/lp/LpTypes.h` (`LpModel`, `LpBasis`). The
-adapter that owns it decides which solves reach it and answers every other
-solve, and every declined one, with its own solver.
+adapter that owns it decides which solves reach it. A solve no route takes
+goes to the solver object's own solve, whose simplex is this engine; a
+solve the engine declines comes back unanswered (status unknown, no
+solution), never from another solver.
 
 > **Internal relaxation.** `mip-lp` (`-r mip-lp`) here is internal and experimental: since
 > 2026-11-26 (issue #105) it runs only with `BEERS_ALLOW_MIP_LP=1`
