@@ -3947,3 +3947,12 @@ if(BUILD_BEERS)
   endif()
 
 endif()
+
+# Every test here runs a program linked against the library, which the test
+# unit-test-build may relink (third_party/highs/check/CMakeLists.txt): none
+# starts before that build has finished.
+get_property(_beers_tests DIRECTORY PROPERTY TESTS)
+if(_beers_tests)
+  set_property(TEST ${_beers_tests} APPEND PROPERTY
+               FIXTURES_REQUIRED unit_test_build)
+endif()
