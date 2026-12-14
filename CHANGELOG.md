@@ -378,6 +378,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - The `EXP` CMake block, the `BEERS_PAD` and `BEERS_LINK_REVERSE` build switches, and the Beers LP
   unit-test parts that need a trace or workload fixture nothing produces (the
   `BEERS_LP_FIXTURE_SOURCE` tests, `workload`, `costwl`, the real-trace factor cases) (#469).
+- `CoutSilencer`, which pointed the process-wide `std::cout` at a private
+  buffer while the root heuristics, node PADM and the user heuristics'
+  separation-round lane ran; every solver called there is silent by its own
+  setting, PADM runs set `quiet`, and a user heuristic's own `std::cout`
+  output now reaches the log; default-mode stdout and trees are unchanged
+  (#476).
 
 ### Fixed
 

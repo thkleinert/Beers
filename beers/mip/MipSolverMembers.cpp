@@ -573,10 +573,8 @@ void reportRootTimingBlock(const HighsMipSolver& solver,
                            const RootTimingBaseline& base) {
   // Honor output_flag, as reportRunBanner does: the block goes to raw
   // std::cout, and a silenced solve can run off the main thread.  The PADM
-  // lanes solve their MIP blocks (output_flag=false) on their own threads
-  // while the root pass holds CoutSilencer, which points std::cout at an
-  // ostringstream: two blocks written at once grew that buffer from two
-  // threads and corrupted the heap (issue #445).
+  // lanes solve their MIP blocks (output_flag=false) on their own threads,
+  // and a silenced solve must not write std::cout at all (issue #445).
   if (solver.submip || !solver.options_mip_->output_flag ||
       !beers::util::beers_verbose())
     return;

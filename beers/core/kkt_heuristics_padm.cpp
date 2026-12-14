@@ -799,7 +799,6 @@ namespace beers
             padm.warmstart_1st(node_primals);
             try
               {
-                CoutSilencer silence;   // hide native PADM solver output
                 padm.solve(padm_options);
               }
             catch (const std::exception&)
