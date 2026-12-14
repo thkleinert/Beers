@@ -2369,7 +2369,7 @@ void BeersSimplex::deferDualExport() {
   if (routes_) routes_->deferDualExport();
 }
 
-void BeersSimplex::shareFrom(BeersSimplexSolver& source) {
+void BeersSimplex::shareFrom(BeersSimplexRetainedState& source) {
   BeersSimplex* other = dynamic_cast<BeersSimplex*>(&source);
   if (!other || !other->routes_ || !routes_) return;
   other->routes_->copySwitchesTo(*routes_);

@@ -304,7 +304,6 @@ enum : int {
 // the calls that read or change it. The solve interface
 // (BeersSimplexSolver) extends it; the object holds its simplex solver
 // through that one.
-class BeersSimplexSolver;
 class BeersSimplexRetainedState {
  public:
   BeersSimplexRetainedState() = default;
@@ -520,7 +519,7 @@ class BeersSimplexRetainedState {
   virtual bool retainedIterateSaved() const { return false; }
   // A clone of source's object takes this one's immutable LP data where
   // it is still the same LP
-  virtual void shareFrom(BeersSimplexSolver& /*source*/) {}
+  virtual void shareFrom(BeersSimplexRetainedState& /*source*/) {}
   // Every retained state goes (the object's owner cleared the solver, set
   // options from outside); the current answer stays readable
   virtual void dropRetainedStates() {}
@@ -745,8 +744,11 @@ class BeersSimplexSolver : public BeersSimplexRetainedState {
   //
   // The object's members, handed once right after construction. An
   // implementation may read them at any time; it writes them only inside
-  // its own calls (resolve, exportParts, the edit hooks, onNewBasis,
-  // formBasisAndFactor, getIterate and the calls below) and only to put
+  // its own calls (resolve, exportParts, the calls below, and those of
+  // BeersSimplexRetainedState: the edit hooks, onNewBasis,
+  // formBasisAndFactor, getIterate, the basis tag and offer calls,
+  // readOwnBasis, putRetainedIterate, shareFrom and dropRetainedStates) and
+  // only to put
   // its own state in place of the object's: the basis (statuses with
   // valid, useful, alien = false) or a solution part (its vectors and
   // validity flags), clearing the part's pending bit, or the pending bit
