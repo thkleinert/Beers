@@ -27,6 +27,7 @@
 #include "mip/HighsDomain.h"
 #include "mip/HighsImplications.h"
 #include "beers/mip/ComplProbeState.h"
+#include "beers/mip/CutGlobalizeState.h"
 #include "beers/mip/LambdaCleanup.h"
 #include "beers/mip/LambdaProbe.h"
 #include "beers/mip/PairRestartState.h"
@@ -149,31 +150,9 @@ struct HighsMipSolverData {
   std::deque<HighsMipWorker> workers;
   bool parallel_lock;
 
-  // Shared complementarity node-cut globalization kill-switch state. The phase
-  // decision (probing -> active/disabled once kGlobalizeMinAttempts shifted-apex
-  // attempts have accrued and the margin-death rate is known) must be made on
-  // the AGGREGATE cross-worker sample. Kept per-separator, each parallel worker
-  // sees only its fragment of attempts, so some wrongly re-enable the general*-
-  // family pathology that the single serial sample correctly disables -- which
-  // freezes the bound. Aggregating here makes every worker decide as serial does.
-  // phase: 0 = probing, 1 = active, 2 = disabled. Reset per search phase in
-  // runSetup(). See ComplementarityCuts.
-  std::atomic<HighsInt> globalize_attempts_{0};
-  std::atomic<HighsInt> globalize_margin_dead_{0};
-  std::atomic<int> globalize_phase_{0};
-
-  // Cut-usefulness detector (extends the globalization kill-switch to ALL
-  // complementarity cuts). On the general* family the cuts are "bound-neutral
-  // churn": they add rows that shift the LP vertex without lifting the bound, so
-  // they inflate the tree ~3x (measured, serial too). We measure per cut-round
-  // LP-bound improvement (obj can only rise for a min LP when cuts are added);
-  // if, over a probing window, too few rounds actually improve the bound, we
-  // disable complementarity cut generation for the rest of the search. Aggregated
-  // across workers (same rationale as globalize_*). Reset per phase in runSetup.
-  // phase: 0 = probing, 1 = keep, 2 = disabled.
-  std::atomic<HighsInt> cutuse_rounds_{0};
-  std::atomic<HighsInt> cutuse_improving_{0};
-  std::atomic<int> cutuse_phase_{0};
+  // The shared regime of the complementarity node cuts: the globalization
+  // kill-switch and the cut-usefulness detector (see CutGlobalizeState).
+  beers::mip::CutGlobalizeState cut_globalize_;
   // True exactly while evaluateRootNode runs (set around the single call in
   // HighsMipSolver::run, so mid-eval restarts stay inside the window).  The
   // reliable root-vs-node signal for separators: num_nodes is only flushed

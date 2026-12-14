@@ -1076,15 +1076,9 @@ void HighsMipSolverData::runSetup() {
     addIncumbent(std::vector<double>(), 0, kSolutionSourceEmptyMip);
 
   redcostfixing = HighsRedcostFixing();
-  // Fresh globalization kill-switch regime for this search phase (see
-  // HighsMipSolverData.h / ComplementarityCuts). Matches the old
-  // per-separator lifetime, which reset on each restart.
-  globalize_attempts_.store(0);
-  globalize_margin_dead_.store(0);
-  globalize_phase_.store(0);
-  cutuse_rounds_.store(0);
-  cutuse_improving_.store(0);
-  cutuse_phase_.store(0);
+  // Fresh regime of the complementarity node cuts for this search phase
+  // (see CutGlobalizeState): reset on each restart, as a separator is.
+  cut_globalize_.reset();
   complrootredcost.clear();
   complrootvalue.clear();
   complrootlower.clear();

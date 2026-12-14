@@ -451,6 +451,7 @@ set(highs_headers
     ../beers/mip/ComplementarityBranching.h
     ../beers/mip/ComplementarityCuts.h
     ../beers/mip/ComplProbeState.h
+    ../beers/mip/CutGlobalizeState.h
     ../beers/mip/LambdaCleanup.h
     ../beers/mip/LambdaCleanupTrace.h
     ../beers/mip/LambdaProbe.h
