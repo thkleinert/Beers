@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <functional>
 #include <cmath>
-#include <cstdio>
 
 #include "beers/lp/Bits.h"
 #include "beers/lp/DualSimplexInternal.h"
@@ -253,51 +252,6 @@ bool DualSimplex::cutoffTrigger(double cutoff, bool atShiftRemoval) {
   nextCutoffAt_ = solveIterations_ + cutoffBackoff_;
   cutoffBackoff_ = std::min(2 * cutoffBackoff_, cfg_.cutoffBackoffCap);
   return false;
-}
-
-void DualSimplex::debugGap(FILE* out) {
-  const DualState& s = state_;
-  double L = -kLpInf, Lx = -kLpInf;
-  const bool keepRelaxed = cfg_.relaxedBound;
-  cfg_.relaxedBound = false;
-  lagrangianBoundFrom(true, Lx);
-  cfg_.relaxedBound = keepRelaxed;
-  std::fprintf(out, "gap: unrelaxed L0=%.12g\n", Lx);
-  const bool ok = lagrangianBoundFrom(true, L);
-  double ctx = lp_.offset();
-  for (int v = 0; v < n_ + m_; ++v) ctx += baseCost_[size_t(v)] * s.x[size_t(v)];
-  std::fprintf(out, "gap: ctx=%.12g L0=%.12g ok=%d obj=%.12g shifted=%zu valid=%d\n", ctx, L, int(ok),
-               lp_.offset() + s.objective, s.shifted.size(), int(s.valid));
-  std::vector<std::pair<double, int>> top;
-  for (int v = 0; v < n_ + m_; ++v) {
-    const uint8_t st = s.status[size_t(v)];
-    const double dt = v < n_ ? boundD_[size_t(v)] : boundY_[size_t(v - n_)];
-    const double lo = s.lower[size_t(v)], up = s.upper[size_t(v)], x = s.x[size_t(v)];
-    double charge = 0;
-    if (st == kVarBasic) {
-      charge = std::fabs(dt) * std::max(std::fabs(x - lo), std::fabs(up - x));
-      if (std::isinf(charge)) charge = std::fabs(dt) * 1e30;
-    } else if (dt != 0) {
-      const double b = dt > 0 ? lo : up;
-      charge = std::isinf(b) ? 1e30 * std::fabs(dt) : dt * (x - b);
-    }
-    double pinf = 0;
-    if (x < lo) pinf = lo - x;
-    if (x > up) pinf = x - up;
-    if (charge > 1e-6 || pinf > 0) top.push_back({std::max(charge, pinf), v});
-  }
-  std::sort(top.begin(), top.end(),
-            [](const std::pair<double, int>& a, const std::pair<double, int>& b) { return a.first > b.first; });
-  for (size_t k = 0; k < top.size() && k < 15; ++k) {
-    const int v = top[k].second;
-    const double dt = v < n_ ? boundD_[size_t(v)] : boundY_[size_t(v - n_)];
-    std::fprintf(out,
-                 "  v=%d%s st=%d x=%.9g lo=%.9g up=%.9g d~=%.3e dmaint=%.3e tolD=%.2e tolP=%.2e cost=%.4g base=%.4g "
-                 "scale=%.3g score=%.3e\n",
-                 v, v < n_ ? "" : "(row)", int(s.status[size_t(v)]), s.x[size_t(v)], s.lower[size_t(v)],
-                 s.upper[size_t(v)], dt, s.d[size_t(v)], tolD_[size_t(v)], tolP_[size_t(v)], s.cost[size_t(v)],
-                 baseCost_[size_t(v)], scale_[size_t(v)], top[k].first);
-  }
 }
 
 bool DualSimplex::cutoffPredictedBelow(double screen, double cutoff) {

@@ -20,8 +20,8 @@
 // Result).  Values, the basis, the Farkas ray (a property of the rows and
 // bounds only), the primal ray (a direction, improving in either sense),
 // infeasibility magnitudes and the tableau queries carry no sign of the
-// sense.  The internal state (state(), checkpoints, freshReducedCostRatio,
-// debugGap) stays in the minimisation sense.
+// sense.  The internal state (state(), checkpoints and
+// freshReducedCostRatio) stays in the minimisation sense.
 //
 // Entry points:
 //  - load(model): immutable data, eligible partition, factor workspace.
@@ -65,7 +65,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <string>
 #include <functional>
 #include <vector>
@@ -667,10 +666,6 @@ class DualSimplex {
   // kExact) or up to residues within the rounding bound of their rows
   // (kTolerance; certifyRay).
   bool primalRay(std::vector<double>& ray) const;
-  // Diagnostic: the gap c^T x - L(y0) of the current state with its largest
-  // charges (wrong-sign duals times range, primal violations), in the
-  // minimisation sense.
-  void debugGap(FILE* out);
   // Exports of ANY state of this LP (the live one or a checkpoint's), in
   // original units and the model's sense.  Reduced costs of fixed
   // structurals are computed fresh.

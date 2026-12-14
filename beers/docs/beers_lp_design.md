@@ -82,8 +82,8 @@ negated (`LpData`) and solved as that minimisation; the public boundary of
 | row duals, reduced costs (live, bound duals, any state) | out | `colDual`, `rowDual`, `exportColDual(s)`, `exportRowDual(s)` |
 | values, basis, Farkas ray, primal ray, infeasibility measures, tableau queries | out | none: they carry no sign of the sense |
 
-The internal state, checkpoints, `freshReducedCostRatio` and `debugGap`
-stay in the minimisation sense.
+The internal state, checkpoints and `freshReducedCostRatio` stay in the
+minimisation sense.
 
 `LpData` holds the immutable column- and row-wise copies of A, costs and
 bounds, scaled by powers of two (exact): two to four equilibration passes
