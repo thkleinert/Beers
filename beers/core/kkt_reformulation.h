@@ -627,8 +627,8 @@ namespace beers
       // body reached from the const forwarder compiles silently.  Keep the
       // const entry point's body read-only.
 
-      // node runs re-fire on the tree cadence but are the same concrete,
-      // always-quiet heuristic as the root run.
+      // node runs re-fire on the tree cadence but are the same concrete
+      // heuristic as the root run.
       using PadmNodeSolver = PadmSolver;
 
       // A root-heuristic candidate as the manager sees it: each heuristic
