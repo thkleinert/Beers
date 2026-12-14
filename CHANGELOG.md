@@ -41,6 +41,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The Beers LP dual simplex unit `beers/lp/DualSimplex.cpp` is split into files of the same class
+  by concern (model, basis, shifts, verification, recovery, checkpoints, bound, certificates,
+  exports, `PrimalPhase2.cpp`); the dual loop and its inlined steps stay in `DualSimplex.cpp`,
+  function bodies are unchanged and trees identical (#464).
 - PADM declares a partial minimum without the confirming alternation once the 1st block's
   next costs equal its last ones, one rule for LP and MIP blocks: under `-r mip-lp` 4 to 14 of a root
   run's 11 to 30 MIP block solves were such confirmations (89-instance panel: same 59 solved,
