@@ -1,11 +1,11 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Shared support of the test programs that drive HiGHS models or
-///         the bilevel solver in-process: a model handed to HiGHS under a
-///         check, the global scheduler attached with a thread count, the
-///         solver options of a pair-tree test under -r mip-lp, and the
-///         solve's output captured with -V in a temporary file.  Test-side
-///         only -- never include from the library.
+///         the bilevel solver in-process: the global scheduler attached
+///         with a thread count, the solver options of a pair-tree test
+///         under -r mip-lp, and the solve's output captured with -V in a
+///         temporary file.  Test-side only -- never include from the
+///         library.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -27,13 +27,6 @@
 
 namespace beers_test
 {
-  // Hands `lp` to `highs`; a refused model is a failed check.
-  inline void pass_lp(Highs& highs, const HighsLp& lp)
-  {
-    if (highs.passModel(lp) != HighsStatus::kOk)
-      check(false, "pass model " + lp.model_name_);
-  }
-
   // min x + y  s.t.  x + y >= 1: attaches the scheduler with `threads`
   // threads.
   inline void attach_scheduler(int threads)

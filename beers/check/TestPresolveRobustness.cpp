@@ -15,7 +15,6 @@
 #include <vector>
 
 #include "Highs.h"
-#include "SolveTestSupport.hpp"
 #include "TestUtil.hpp"
 
 namespace {

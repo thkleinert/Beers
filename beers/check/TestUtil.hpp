@@ -1,9 +1,9 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Shared micro-harness for the beers-test-* binaries: the pass/fail
-///         counter with its three check styles, the tolerance compares and
-///         the popen capture.  Test-side only -- never include from the
-///         library.
+///         counter with its three check styles, the tolerance compares, the
+///         checked model hand-over and the popen capture.  Test-side
+///         only -- never include from the library.
 ///
 /// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
@@ -80,6 +80,16 @@ namespace beers_test
       if (!ok) throw std::runtime_error(message);
     }
   }  // namespace throwing
+
+  // Hands `lp` to `highs` (a Highs and a HighsLp); a refused model is a
+  // failed check.  A template, so that this header needs no solver header:
+  // programs built without the library include it too.
+  template <class Solver, class Model>
+  inline void pass_lp(Solver& highs, const Model& lp)
+  {
+    if (highs.passModel(lp) != decltype(highs.passModel(lp))::kOk)
+      check(false, "pass model " + lp.model_name_);
+  }
 
   // Does the report carry `label` with `value`?  Whitespace-insensitive by
   // construction: the label column's width is a layout decision
