@@ -469,12 +469,14 @@ if(BUILD_BEERS)
     # columns.  h80x6320d has a continuous leader (the mip-lp model is the
     # lp-lp model); the cases below it each prove one engine's incumbent on
     # a leader with integer columns, under -V, whose line names the count.
-    # Every line it requires comes from the root: the node limit ends the
-    # run there, and -t 300 only guards against a hang.
+    # Every line it requires comes from the root; the run goes on to the
+    # node limit, about the tree a 20 s run explores on an idle core (1795
+    # nodes), so the driver's bound checks cover that tree.  -t 300 only
+    # guards against a hang.
     _beers_test(beers_h80x6320d_0_100 "benchmark-mixed-integer/h80x6320d_0_100" 300
               "_miplp_heuristics_on"
               --relaxation mip-lp --threads 1 --solver-arg=-V
-              --solver-arg=-o --solver-arg=mip_max_nodes=1
+              --solver-arg=-o --solver-arg=mip_max_nodes=1700
               --require "^  Relaxation +mip-lp$"
               --require "^[[]heuristics[]] enabled under mip-lp: 0 integer leader columns$"
               --require "^  Heuristics +objective"
@@ -1928,13 +1930,15 @@ if(BUILD_BEERS)
               --require "^Detected declared-binary leader with bounded follower duals: adding the exact strong-duality rows [(]24 linking vars, 24 products, complementarity kept[)]$"
               --require "^  Model +[0-9]+ rows, [0-9]+ cols, [0-9]+ nonzeros, [1-9][0-9]* compl. pairs "
               --forbid "^  SD root block ")
-    # The _off control asserts root lines only: the node limit ends it at
-    # the root, and -t 300 only guards against a hang.
+    # The _off control asserts root lines; the run goes on to the node
+    # limit, about the tree a 30 s run explores on an idle core (212412
+    # nodes), so the driver's bound checks cover that tree.  -t 300 only
+    # guards against a hang.
     _beers_test(beers_tree25 "benchmark-network-interdiction/tree-25_1-3-3_001" 300
               "_lplp_sd_exact_off"
               --threads 1 --reference-optimum 13
               --solver-arg=-o --solver-arg=bilevel_sd_exact_row=off
-              --solver-arg=-o --solver-arg=mip_max_nodes=1
+              --solver-arg=-o --solver-arg=mip_max_nodes=210000
               --forbid "^Detected (implied|declared)-binary leader"
               --require "^  SD root block ")
     set_tests_properties(
@@ -2182,13 +2186,15 @@ if(BUILD_BEERS)
     set_tests_properties(
       beers_K5050W12.KNP_miplp_sd_exact_declared_binary_no_closed_form
       PROPERTIES ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")  # internal relaxation
-    # The refusal asserts root lines only: the node limit ends the run at
-    # the root, and -t 300 only guards against a hang.
+    # The refusal asserts root lines; the run goes on to the node limit,
+    # about the tree a 30 s run explores on an idle core (179225 nodes), so
+    # the driver's bound checks cover that tree.  -t 300 only guards against
+    # a hang.
     _beers_test(beers_general20-20-10-20-20-4
               "benchmark-interdiction/general20-20-10-20-20-4" 300
               "_miplp_sd_exact_declared_binary_refused"
               --relaxation mip-lp --threads 1
-              --solver-arg=-o --solver-arg=mip_max_nodes=1
+              --solver-arg=-o --solver-arg=mip_max_nodes=170000
               --forbid "^Detected declared-binary leader"
               --require "^  SD root block ")
     set_tests_properties(
@@ -2673,13 +2679,14 @@ if(BUILD_BEERS)
     # The probe route keeps the fixings of informative idle batches: the
     # value gate counts propagation refutations and decision cascades as
     # information (without that rule h80x6320d's decided sides fell from 4294
-    # to 867, 4292 of them propagation refutations).  Root-only run: the
-    # node limit ends it at the root (the probe's budget does not depend on
-    # -t, which only guards against a hang); the probe must decide a
-    # four-digit number of sides.
+    # to 867, 4292 of them propagation refutations).  The probe must decide
+    # a four-digit number of sides at the root (its budget does not depend
+    # on -t); the run goes on to the node limit, about the tree a 12 s run
+    # explores on an idle core (990 nodes), so the driver's bound checks
+    # cover that tree.  -t 300 only guards against a hang.
     _beers_test(beers_lp_probe_keeps_idle_fixings_h80x6320d
               "benchmark-mixed-integer/h80x6320d_0_100" 300 ""
-              --solver-arg=-o --solver-arg=mip_max_nodes=1
+              --solver-arg=-o --solver-arg=mip_max_nodes=900
               --require "Compl. probe +[1-9][0-9][0-9][0-9]+ sides decided")
 
     # The probe route's decision-value gate.  The base re-solves after
