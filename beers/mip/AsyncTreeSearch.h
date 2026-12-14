@@ -27,16 +27,71 @@
 namespace beers {
 namespace mip {
 
-// The asynchronous tree search: the second tree of TreeSearchDriver::run,
-// which hands a pair model's tree over to it once the serial search has
-// opened enough nodes and the workers exist.  One object serves one hand-off;
-// run() returns true when the tree ends in a restart (the driver's
-// performRestart has run) and the caller must re-evaluate the root.
+// The asynchronous tree search of a model with complementarity pairs at two
+// or more threads (bilevel_parallel_tree; docs/parallel_tree_search.md).
+// TreeSearchDriver::run runs the serial tree first and hands the tree over
+// once the frontier gate has armed and the workers exist; one object serves
+// one hand-over.  run() returns true when the tree ends in a restart (the
+// driver's performRestart has run) and the caller must re-evaluate the root.
 //
-// The driver's incumbent restart check (TreeSearchDriver::run, which the
-// serial loop runs too) comes in as its call and the three locals it shares
-// with its caller: the log text of the check site, and whether the check
-// touched the global domain or closed the tree.
+// The tree uses the driver's per-node steps (evaluateNode, pruneNode,
+// separateAndStoreBasis, runHeuristics, diveWorker, backtrackPlunge), its
+// synchronisation steps (syncSolutions, rebaseWorkerLimits, syncPools,
+// syncGlobalDomain, syncGlobalPseudoCost, resetGlobalDomain, syncSepaStats)
+// and its restart vote (checkRestart, recordRestartVote, performRestart),
+// as a friend of TreeSearchDriver.  The incumbent restart check of the
+// serial loop (incumbentRestartDue in TreeSearchDriver::run) comes in as its
+// call and the three locals the check shares with its caller.
+//
+// Threads.  Worker 0 runs on the thread that calls run(); workers 1..k-1
+// are tasks of the driver's task group (tg).  handOver() runs before the
+// first task is spawned and finish() after tg.taskWait(), with no other
+// worker alive; the spawn and the wait order their writes and reads against
+// the workers'.  Between them, each member is used as follows:
+//   * driver_, mip_, mipdata_, options_mip_, timer_, solution_objective_,
+//     submip, tg, k, W (the reference), tally (the reference): set by the
+//     constructor, never reassigned.  timer_, solution_objective_ and tg are
+//     used by worker 0 only.
+//   * W[i] (the worker objects): worker i during its plunges and node
+//     refills; worker 0 reads and writes every W[i] at a pause, while every
+//     other worker that has entered its loop is parked (a worker that enters
+//     during a pause parks before it touches W), and votes on W[0].
+//   * incumbentRestartDue, check_site, check_touched_domain,
+//     check_closed_tree: worker 0 only, at a pause.
+//   * prephase_peak, stock_votes, async_bb_interval: written by handOver(),
+//     read-only while the workers run (async_bb_interval by every worker
+//     under st.gmx, stock_votes by worker 0, prephase_peak by finish()).
+//   * last_pause_time: worker 0 only (handOver(), its loop, the pause).
+//   * st.gmx guards st.pub (the public queues' contents), st.pubcount,
+//     st.sinceLb, st.idle, st.active, st.abandoned_lb and st.abandoned_open;
+//     every worker takes it, and so does worker 0 for the bounding, the
+//     bound and the clearing at a pause.  st.steals is a relaxed atomic,
+//     incremented under st.gmx.
+//   * st.stats_mx guards st.pending_nbh_queries and the statistics each
+//     plunge flushes into mipdata_ (with mipdata_'s pruned_treeweight, which
+//     heuristicsAllowed reads under it); worker 0 casts its stock vote under
+//     it.
+//   * st.park_mx with st.park_cv: a worker parks under st.park_mx until
+//     st.epoch moves or st.stop is set; worker 0 clears st.pausing and
+//     advances st.epoch under st.park_mx at the end of a pause and notifies,
+//     and runWorkers() advances st.epoch under it once worker 0 has left its
+//     loop.  st.pausing is set by worker 0 without the lock and read by the
+//     workers both without it (to decide to park) and under it (in park).
+//   * st.pause_req, st.parked, st.running, st.stop, st.infeasible: atomics
+//     with sequentially consistent operations.  pause_req: every worker adds
+//     (a buffered solution), worker 0 adds (a restart verdict), reads and
+//     resets it.  parked: the parked workers count themselves in and out;
+//     worker 0 waits on it.  running: workers 1..k-1 count themselves in and
+//     out of their loop; worker 0 waits on it.  stop: any worker sets it,
+//     every worker reads it.  infeasible: set by a worker whose global
+//     domain is infeasible and by worker 0 at a pause; read by worker 0 and
+//     finish().  st.pauses is a relaxed atomic, written by worker 0.
+//   * st.restart_due, st.restart, st.vote_nodes, st.due_weight,
+//     st.fixing_rate: worker 0 only (its loop and the pause), read by
+//     finish().
+//   * tally: the shared tally of all worker queues, updated lock-free by
+//     the queues themselves (HighsNodeQueue::SharedTally).
+//   * in_worker_loop (AsyncTreeSearch.cpp): thread-local.
 class AsyncTreeSearch {
  public:
   AsyncTreeSearch(TreeSearchDriver& driver,
@@ -46,28 +101,38 @@ class AsyncTreeSearch {
   bool run();
 
  private:
+  using RestartVote = TreeSearchDriver::RestartVote;
+
+  // --- phases of run() ---
   void handOver();
   void runWorkers();
+  // The bookkeeping after every worker has left its loop; true = restart.
   bool finish();
+
+  // --- the workers ---
   void wakeQueuedWorkers();
   void workerLoop(HighsInt i);
-  void reportAsyncTree(const char* tail);
-  bool incumbentRestartDueAtPause();
-  void pauseAndSync();
   bool heuristicsAllowed();
   void plunge(HighsInt i);
-  void park(HighsInt i);
-  void flushPendingQueries();
-  void recountRetained();
-  void detachTally();
-  void setHeuristicWorkers();
   void drainLiveToPublic(HighsInt i);
   bool takeNode(HighsInt i, HighsNodeQueue::OpenNode& out,
                 bool& counted_idle);
-  using RestartVote = TreeSearchDriver::RestartVote;
+  void park(HighsInt i);
+
+  // --- the pause (worker 0) ---
+  void flushPendingQueries();
+  bool incumbentRestartDueAtPause();
+  void pauseAndSync();
+  void recountRetained();
+  void setHeuristicWorkers();
+
+  // --- the tree's end ---
+  void detachTally();
+  // -V: one line per asynchronous tree; tail ends it (" restart").
+  void reportAsyncTree(const char* tail);
 
   TreeSearchDriver& driver_;
-  // Same names as the driver members the tree reads.
+  // The driver members the tree reads, under the driver's names.
   HighsMipSolver& mip_;
   HighsMipSolverData* mipdata_;
   const HighsOptions* options_mip_;
@@ -75,14 +140,18 @@ class AsyncTreeSearch {
   double& solution_objective_;
   const bool submip;
   highs::parallel::TaskGroup& tg;
-  // The driver's incumbent restart check and its shared locals.
+  // The driver's incumbent restart check and the locals it shares with its
+  // caller: the log text of the check site, whether the check touched the
+  // global domain, whether it closed the tree.
   std::function<bool()> incumbentRestartDue;
   const char*& check_site;
   bool& check_touched_domain;
   bool& check_closed_tree;
 
+  // The number of workers and the workers (mipdata_->workers).
   const HighsInt k;
   std::deque<HighsMipWorker>& W;
+  // The state the workers share (see the threads statement above).
   struct AsyncState {
     std::mutex gmx;                          // public queues + idle count
     std::vector<std::unique_ptr<HighsNodeQueue>> pub;
@@ -133,10 +202,15 @@ class AsyncTreeSearch {
     double fixing_rate = -1.0;
   };
   AsyncState st;
+  // mipdata_'s tally of the tree's node queues (MipLimits).
   HighsNodeQueue::SharedTally& tally;
+  // Footprint of the serial tree's queue at the hand-over.
   double prephase_peak = 0.0;
+  // Whether worker 0 casts the stock restart vote (handOver).
   bool stock_votes = false;
+  // Best-bound cadence of the node refills (bilevel_best_bound_node_interval).
   HighsInt async_bb_interval = 0;
+  // Solve time of the last pause; the heartbeat counts from it.
   double last_pause_time = 0.0;
 };
 
