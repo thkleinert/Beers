@@ -921,7 +921,7 @@ void HighsMipSolverData::runMipPresolve(
         orig_sd_template.aggregate_root) {
       const double t_remap = mipsolver.timer_.read();
       remapSdTemplate();
-      sd_remap_secs = mipsolver.timer_.read() - t_remap;
+      sd_root_.sd_remap_secs = mipsolver.timer_.read() - t_remap;
     }
     // Same treatment for the capacity-bound links, so SdCapBoundCuts
     // runs with presolve and restarts ON. This single hook covers the root
@@ -1999,7 +1999,7 @@ void HighsMipSolverData::performRestart() {
   // restart.  The restart's presolve can shift or scale a column it keeps
   // (an integer column's lower bound moved to zero, for one), so a point
   // of the same length can still mean other values: drop it.
-  sd_plain_lp_sol.clear();
+  sd_root_.sd_plain_lp_sol.clear();
   pruned_treeweight = 0;
   nodequeue.clear();
   globalOrbits.reset();
@@ -3388,7 +3388,7 @@ restart:
   // the restarted root LP starts from firstrootbasis (no cold solve), so
   // its own ticks would not measure the instance's root LP cost either.
   if (numRestarts == 0)
-    firstlp_ticks_ = getLp().effort() + root_seed_ticks_;
+    firstlp_ticks_ = getLp().effort() + sd_root_.root_seed_ticks_;
   firstlpsolobj = getLp().getObjective();
   rootlpsolobj = firstlpsolobj;
 
@@ -4137,8 +4137,8 @@ void HighsMipSolverData::queryExternalSolution(
       // primary root point; the bilevel side runs its seed-dependent
       // producers from both and keeps the better OBJECTIVE.
       publish_alt_src =
-          sd_plain_lp_sol.size() == static_cast<size_t>(mipsolver.numCol())
-              ? &sd_plain_lp_sol
+          sd_root_.sd_plain_lp_sol.size() == static_cast<size_t>(mipsolver.numCol())
+              ? &sd_root_.sd_plain_lp_sol
               : nullptr;
     }
     if (publish_src) {

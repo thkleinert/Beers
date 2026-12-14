@@ -457,6 +457,7 @@ set(highs_headers
     ../beers/mip/LambdaProbe.h
     ../beers/mip/PairRestartState.h
     ../beers/mip/RootPrimalState.h
+    ../beers/mip/SdRootState.h
     ../beers/mip/UserSolutionState.h
     ../beers/mip/SdRootAggregate.h
     ../beers/mip/MipHeuristicHook.h

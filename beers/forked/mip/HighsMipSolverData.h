@@ -32,6 +32,7 @@
 #include "beers/mip/LambdaProbe.h"
 #include "beers/mip/PairRestartState.h"
 #include "beers/mip/RootPrimalState.h"
+#include "beers/mip/SdRootState.h"
 #include "beers/mip/UserSolutionState.h"
 #include "mip/HighsLpRelaxation.h"
 #include "mip/HighsMipWorker.h"
@@ -218,43 +219,10 @@ struct HighsMipSolverData {
   double firstlpsolobj;
   HighsBasis firstrootbasis;
   double rootlpsolobj;
-  // Root SD aggregation delivered as permanent model rows at the end of
-  // presolve (addSdRootAggregateModelRows).  Never reset: one derivation
-  // per solve, restart presolve reduces the rows with the rest of the model.
-  bool sd_root_agg_rows_done = false;
-  // The optimal point of the plain LP (the presolved model without the SD
-  // corner rows and the aggregated row), solved by the SD root block where
-  // it appends an aggregated row, in presolved-model column space.
-  // Published at the first-root-LP and end-of-root origins ALONGSIDE the
-  // root point (as `mip_solution_alt`) where it differs from it, so the
-  // root heuristics also run from a point that does not depend on which
-  // optimal vertex the root LP returned, and keep whichever incumbent is
-  // better.  Empty without an aggregated row, when the plain LP did not
-  // solve to optimality, or with the option off.  Sized in the PRESOLVED
-  // column space of the moment it was captured; a restart drops it (its
-  // presolve can shift or scale the columns it keeps), and the publish site
-  // re-checks its size against mipsolver.numCol().
-  std::vector<double> sd_plain_lp_sol;
-  // The first root LP's optimal basis (docs/sd_architecture.md).  The root
-  // LP is the first LP, plus the aggregated row when one was appended, so it
-  // is seeded with this basis (that row basic) and re-solved warm.
-  // Consumed once by seedRootLpFromFirstLp.
-  HighsBasis sd_first_lp_basis;
-  // The first LP's simplex iterations behind sd_first_lp_basis: credited
-  // to the seeded root solve (HighsLpRelaxation::creditRootWork).
-  HighsInt sd_first_lp_iters = 0;
-  // ... and its simplex ticks (the first LP solves on its own LP object, so
-  // the main LP's tick counter never sees them); moved into
-  // root_seed_ticks_ by seedRootLpFromFirstLp.
-  double sd_first_lp_ticks = 0.0;
-  // Ticks of a cold root solve done elsewhere for the seeded first root LP
-  // (the SD root block's first LP), added to firstlp_ticks_ (issue #46).
-  double root_seed_ticks_ = 0.0;
-  // Set by the SD root block when sd_first_lp_basis is to seed the root LP.
-  bool sd_seed_root_lp = false;
-  // Wall seconds of the latest remapSdTemplate, for the SD root block's
-  // verdict row only (reporting; no decision reads it).
-  double sd_remap_secs = 0.0;
+  // The state of the strong-duality root rows between presolve and the
+  // root: rows delivered, the plain LP's point, the first LP's basis and
+  // cost that seed the root LP (see SdRootState).
+  beers::mip::SdRootState sd_root_;
   // Root LP snapshot for complementarityPropagateRootRedcost: reduced
   // costs, values, the lower bounds the LP was solved over, and its
   // objective
@@ -289,8 +257,8 @@ struct HighsMipSolverData {
   // (persistent LP, warm across the two calls).
   beers::mip::LambdaCleanupWorker root_overlay_worker_;
   // cost of the instance's root LP: the main LP's cumulative simplex ticks
-  // at the end of the first round's root LP plus root_seed_ticks_ (a cold
-  // solve done elsewhere for a seeded root); kept across restarts
+  // at the end of the first round's root LP plus sd_root_.root_seed_ticks_
+  // (a cold solve done elsewhere for a seeded root); kept across restarts
   double firstlp_ticks_ = 0.0;
   // The LP that produced firstlpsol / rootlpsol finished (scaledOptimal):
   // false when it stopped early (time limit, iteration limit, error) and
@@ -879,9 +847,9 @@ struct HighsMipSolverData {
   HighsLpRelaxation::Status evaluateRootLp(HighsMipWorker& worker);
 
   void evaluateRootNode(HighsMipWorker& worker);
-  // Install sd_first_lp_basis (extended by any later rows as basic) on the
-  // root LP before its first solve when the SD root block asked for it; returns
-  // true iff a basis was installed.
+  // Install sd_root_.sd_first_lp_basis (extended by any later rows as
+  // basic) on the root LP before its first solve when the SD root block
+  // asked for it; returns true iff a basis was installed.
   bool seedRootLpFromFirstLp();
 
   // The root heuristics pass of evaluateRootNode (reduced-cost fixing, RENS,
