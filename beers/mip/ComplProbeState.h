@@ -29,8 +29,14 @@ namespace mip {
 // Written by complementarityRootProbe and the passes it runs (serial root
 // probe, parallel root pass on the main thread's side); read by the
 // incumbent cutoff check, the lower-bound update, the root report and
-// complementarity branching.  Main thread only: the parallel pass's side
-// workers never touch it.
+// complementarity branching.  Every write happens on the main thread while
+// no tree task runs: the probe runs only while the tree is empty, runSetup
+// at a (re)start, the incumbent cutoff check at a serial-tree check or at a
+// pause of the asynchronous tree with the workers parked, and the serial
+// incumbent acceptance that triggers a probe takes the tree workers'
+// buffered solutions at a sync.  Tree workers only read it (`leverage_pairs`
+// in complementarity branching, inside dives that run as parallel tasks).
+// The parallel root pass's side workers do not touch it.
 struct ComplProbeState {
   // upper_limit at the last complementarityRootProbe run (probe only on
   // improvement).  runSetup resets it to kHighsInf when `rearm` is set.

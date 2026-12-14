@@ -160,8 +160,8 @@ void complBranchPromote(const ComplBranchContext& ctx,
   // stationarity FBBT cascade that pins thousands of primal members at once.
   // complementarityRootProbe measured each pair's TWO-SIDED value min(zA, zB)
   // and published the winners in compl_probe_.leverage_pairs (best first,
-  // capped, gated on a large fraction of the root gap).  Branch on the first one
-  // still open here (the engine already dropped the closed ones).
+  // capped, gated on a large fraction of the root gap).  Branch on the first
+  // one still open here (the engine already dropped the closed ones).
   // Priority only; never correctness.
   // (mushroom-best_50_50: 2231 -> 5 nodes.  docs: compl_probe.md)
   //

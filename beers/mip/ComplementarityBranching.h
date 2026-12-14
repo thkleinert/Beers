@@ -33,9 +33,10 @@
  *      would not tighten the domain is never offered (infinite no-op dive:
  *      docs/propagation_hardening.md).
  *   3. Probe-promoted open pairs (compl_probe_.leverage_pairs): valid
- *      dichotomies the LP may SATISFY, offered as a separate list, and only when at least
- *      one violated candidate exists (a promotion may reorder a branching
- *      decision, never turn a non-branching node into a branching one).
+ *      dichotomies the LP may SATISFY, offered as a separate list, and only
+ *      when at least one violated candidate exists (a promotion may reorder a
+ *      branching decision, never turn a non-branching node into a branching
+ *      one).
  *   4. Executing the pick: the node's branching decision (row-active or
  *      column pin), the sibling child (compl_sibling_col / _branching_point,
  *      opened by HighsSearch::openComplementaritySibling), branching points
@@ -172,8 +173,7 @@ struct ComplBranchContext {
   const std::vector<ComplBranchCandidate>& candidates;
   // Probe-promoted open pairs (compl_probe_.leverage_pairs order, best
   // first): both children strictly tighten, but the node LP may satisfy the
-  // pair.  Empty
-  // when the root probe published no leverage pairs.
+  // pair.  Empty when the root probe published no leverage pairs.
   const std::vector<ComplBranchCandidate>& promoted;
   // lambda-cleanup's canonical duals, indexed by flat pair index; nullptr
   // unless the cleanup ran and produced them at this node.
