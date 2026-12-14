@@ -3236,6 +3236,11 @@ if(BUILD_BEERS)
     # alone, so no test that asserts a wall-clock budget runs beside the load.
     set_tests_properties(beers_user_heur_det beers_node_padm_load_independent
       PROPERTIES RUN_SERIAL TRUE)
+    # The cases that assert wall-clock budgets also keep off each other.
+    set_tests_properties(beers_user_heur_cap beers_user_heur_flood
+      beers_user_heur_flooddet beers_user_heur_nodepub beers_user_heur_sepa
+      beers_user_heur_throw
+      PROPERTIES RESOURCE_LOCK beers_user_heur_cpu)
     # beers_dvs_nopoint_repro expects the root to prove infeasibility inside
     # its 12 s wall limit, and its cap is sized from that limit, so it runs
     # alone as well.
