@@ -220,7 +220,7 @@ Lazy PADM/greedy/rounding instances are never built when off. Banner row shows i
 | Piece | Code |
 |---|---|
 | Interface, context/sink base classes, minimize-convention helpers | `core/bilevel_heuristic.{h,cpp}` |
-| Registry (`UserHeuristic`: snapshot of `name()` / `schedule()`, validated letter, node scaffold counters, throw counter), `builtin_root_` | `core/heuristic_manager.{h,cpp}` |
+| Registry (`UserHeuristic`: snapshot of `name()` / `schedule()`, validated letter, node scaffold counters, throw counter), `builtin_root_` | `core/heuristic_engine_state.{h,cpp}`, `core/heuristic_latches.h` |
 | Context / sink implementations, `run_user_heuristic`, root slots (`RootHeuristicPass::run_user_slot`), `sepa_round_user`, `user_run_node`, `user_follower_response` | `core/kkt_heuristics.{h,cpp}` |
 | `add_user_heuristic`, `set_builtin_root_heuristics`, node publication for kNode entries | `core/kkt_reformulation.{h,cpp}` |
 | `Solver::add_heuristic`, `Options::builtin_root_heuristics`, banner row, `User heuristics` row | `core/solver.{h,cpp}`, `core/options.hpp` |
