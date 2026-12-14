@@ -1275,7 +1275,7 @@ if(BUILD_BEERS)
       PROCESSORS 2)
   endif()
 
-  # The feature controls (beers/core/feature_controls.h): option records
+  # The feature controls (beers/util/feature_controls.h): option records
   # bound to their own object's fields, the retired-environment errors, the
   # documentation table checked against the registry, and the command line
   # (sources in the banner, preset order, options files, usage errors).
@@ -1564,7 +1564,7 @@ if(BUILD_BEERS)
                 --forbid "[[]strat-cuts[]] consensus structure")
     endforeach()
 
-    # Auxiliary solves at -j >= 2 (beers/mip/AuxiliarySolve.h).  Every case
+    # Auxiliary solves at -j >= 2 (beers/lp_iface/AuxiliarySolve.h).  Every case
     # above runs at -j 1, where a private Highs with threads=1 matches the
     # scheduler; at -j >= 2 run() refuses it, and the SD probe (so the EF row)
     # and every lambda-cleanup LP ran dead -- no objective changes, only the
