@@ -146,11 +146,11 @@ void DualSimplex::phase1Ratio(int q, double dir, double slope0, bool perturb, in
     if (lowerSide) {
       pbSide_.push_back(1);
       pbBound_.push_back(s.lower[size_t(v)]);
-      s.lower[size_t(v)] -= (1 + u) * cfg_.primalPerturbScale * tol;
+      s.lower[size_t(v)] -= (1 + u) * kPrimalPerturbScale * tol;
     } else {
       pbSide_.push_back(2);
       pbBound_.push_back(s.upper[size_t(v)]);
-      s.upper[size_t(v)] += (1 + u) * cfg_.primalPerturbScale * tol;
+      s.upper[size_t(v)] += (1 + u) * kPrimalPerturbScale * tol;
     }
     touchVar(v);
     ++counters_.boundPerturbations;
@@ -258,10 +258,10 @@ bool DualSimplex::phase1Certify() {
   const double* const y = rho_.values();
   for (int i = 0; i < m_; ++i) yb[size_t(i)] = y[i];
   rho_.clear();
-  if (cfg_.farkasRefineSteps > 0) {
+  if (kFarkasRefineSteps > 0) {
     p1Target_.resize(size_t(m_));
     for (int r = 0; r < m_; ++r) p1Target_[size_t(r)] = double(p1Sign_[size_t(r)]);
-    refineRowSolution(yb.data(), p1Target_.data(), cfg_.farkasRefineSteps);
+    refineRowSolution(yb.data(), p1Target_.data(), kFarkasRefineSteps);
   }
   if (farkasCheck(-1, 1.0, p1Sign_.data()) == Farkas::kProven) {
     ++counters_.primalPhase1Infeasible;
@@ -329,7 +329,7 @@ int DualSimplex::primalPhase1(const Request& req) {
   const double* const colNorm2 = lp_.colNorm2();
   const bool exactWeights = cfg_.primalExactWeights > 0 ||
                             (cfg_.primalExactWeights < 0 &&
-                             (cfg_.weightUpdate == 1 || (cfg_.weightUpdate == 0 && m_ <= cfg_.approxWeightRows)) &&
+                             (cfg_.weightUpdate == 1 || (cfg_.weightUpdate == 0 && m_ <= kApproxWeightRows)) &&
                              !tauOff_);
   clearRejected();
   if (++pwRun_ == 0) {

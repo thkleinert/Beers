@@ -627,7 +627,7 @@ Left out, by measurement:
 
 ## 8. Dual phase 1
 
-Wrong-signed reduced costs of unboxed nonbasics beyond phase1ShiftLimit
+Wrong-signed reduced costs of unboxed nonbasics beyond kPhase1ShiftLimit
 tolD are not shifted. The engine runs one of: shifts only (a test setting),
 artificial bounds on the original LP, or the auxiliary problem (boxed and
 fixed variables to [0, 0], free ones boxed); the adaptive mode learns from
@@ -638,7 +638,7 @@ slack basis takes phase 1 at every size: it has no history, its large
 wrong signs are the LP's own costs, and shifting them away runs the dual
 loop on another LP whose shift removal leaves the LP to the primal
 cleanup. For the same reason a solve that meets more than
-phase1SwitchIters large wrong signs at once takes phase 1 whatever the
+kPhase1SwitchIters large wrong signs at once takes phase 1 whatever the
 LP's history: each shifted column that stays nonbasic is dual infeasible
 after the shift removal and costs the cleanup at least one pivot, so the
 count alone predicts a cleanup above the switch level (a warm re-solve

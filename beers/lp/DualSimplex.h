@@ -849,7 +849,7 @@ class DualSimplex {
   void buildEligibleFull();
   void setStatusFromBasis(const LpBasis& basis);
   // Exchange path: true when the live basis was turned into the basic
-  // set of basis by at most exchangeMax eta exchanges (head, pos and DSE
+  // set of basis by at most kExchangeMax eta exchanges (head, pos and DSE
   // weights updated; statuses of the leaving variables not yet placed).
   // false: nothing usable (the caller installs by refactor; head may be
   // partially exchanged and is overwritten then).
@@ -895,7 +895,7 @@ class DualSimplex {
   // artificial bound with the primal move added to g.
   void repairUnboxed(int v, double dj, int64_t* shiftSource, IndexedVector& g);
   // Mode 3: decides the solve's phase-1 choice for phase 1 when more than
-  // phase1SwitchIters large wrong signs on infinite sides wait for a repair
+  // kPhase1SwitchIters large wrong signs on infinite sides wait for a repair
   // (all nonbasics, or the candidates cand).
   void choosePhase1ByCount(const std::vector<int32_t>* cand);
   double shiftTarget(int v, uint8_t status);
@@ -923,7 +923,7 @@ class DualSimplex {
   }
   bool cleanupWrongSign();
   // Collects every boxed nonbasic whose reduced cost is wrong-signed with
-  // objective impact above cleanupImpact into wrongSign (O(n + m)).
+  // objective impact above kCleanupImpact into wrongSign (O(n + m)).
   bool collectBoxedWrongSign();
   // One pass over the nonbasic variables evaluating, on the same
   // state, collectBoxedWrongSign's block filter (boxed), unboxedWrongSign's
@@ -1021,7 +1021,7 @@ class DualSimplex {
   bool removeShifts();
   // Nonbasic reduced costs have the sign their status demands (tolD).
   bool dualFeasible() const;
-  // An unboxed nonbasic wrong-signed beyond unboxedCleanupTol * tolD.
+  // An unboxed nonbasic wrong-signed beyond kUnboxedCleanupTol * tolD.
   bool unboxedWrongSign() const;
   // Optimality verification from fresh values: structural
   // values within bounds, row activities A x (recomputed from x) within the
@@ -1212,7 +1212,7 @@ class DualSimplex {
   int selectLeavingRow();
   void price(const IndexedVector& rho);
   // Row-wise PRICE of a per-solve rho weighted by row lengths; false
-  // (nothing done) when its rows hold more than rowwiseDualFraction of A.
+  // (nothing done) when its rows hold more than kRowwiseDualFraction of A.
   bool priceRows(const IndexedVector& rho);
   std::vector<int32_t> rowList_;  // priceRows scratch
   bool priceRowsCheaper(const IndexedVector& rho) const;
@@ -1264,7 +1264,7 @@ class DualSimplex {
   // basic logicals, whose multipliers are their phase-1 costs).  A
   // column that voids the vector by a residue is first cancelled through
   // one of its rows (farkasRepairColumn), and the repaired vector checked.
-  // relativeDrop false: the nonbasic logical entries below farkasDropRel *
+  // relativeDrop false: the nonbasic logical entries below kFarkasDropRel *
   // max|ybar| that pair with a finite bound are kept (the vector as given,
   // up to the entries the check must drop); farkasRelativeDrops_ tells
   // whether the last check dropped any such entry.
@@ -1554,11 +1554,11 @@ class DualSimplex {
   // follows it shifts every wrong sign (repairUnboxed).  Cleared at the
   // start of every solve.
   bool basisRepaired_ = false;
-  // Effective unboxedCleanupTol of the loaded LP.
+  // Effective kUnboxedCleanupTol of the loaded LP.
   double unboxedTol() const {
-    return cfg_.phase1LargeRows > 0 && m_ >= cfg_.phase1LargeRows && cfg_.unboxedCleanupTolLarge > 0
-               ? cfg_.unboxedCleanupTolLarge
-               : cfg_.unboxedCleanupTol;
+    return cfg_.phase1LargeRows > 0 && m_ >= cfg_.phase1LargeRows && kUnboxedCleanupTolLarge > 0
+               ? kUnboxedCleanupTolLarge
+               : kUnboxedCleanupTol;
   }
   std::vector<double> p1Lower_, p1Upper_;  // n + m: true bounds during it
   // Per solve.
@@ -1602,7 +1602,7 @@ class DualSimplex {
   static constexpr double kHarrisStandalone = 0.5;
   // Zero-cost ray exemptions.  A nonbasic q whose primal direction
   // (alphaCol_ = B^{-1} a_q) is unblocked, a recession direction (residual
-  // checked) and costs nothing up to 1e-9 relative / rayZeroFraction tolD_q
+  // checked) and costs nothing up to 1e-9 relative / kRayZeroFraction tolD_q
   // has its wrong-signed d_q certified as noise: for the rest of the solve
   // |d_q| <= rayExemptTol_[q] = tolD_q counts as dual
   // feasible in every predicate (dualFeasible, unboxedWrongSign, shift
@@ -1670,7 +1670,7 @@ class DualSimplex {
   std::vector<int32_t> perturbCand_;
   bool perturbCandValid_ = false;
   // Polish check: the last successful verification followed a polish
-  // check that found no basic beyond polishFraction * tolP (polishClean_),
+  // check that found no basic beyond kPolishFraction * tolP (polishClean_),
   // so the next check needs only the basics changed since (vDirtyVars_).
   // polishCheckClean_ hands the result of this pass's check to the
   // verification right after it (consumed there).
@@ -1736,8 +1736,8 @@ class DualSimplex {
   std::vector<double> dRowScratch_, magRowScratch_;  // n: row-wise reduced costs
   std::vector<long double> dlRowScratch_;            // n: row-wise L(y) sums
   std::vector<double> zeroCost_;                     // n zeros (row-wise Farkas sums)
-  bool denseA_ = false;                              // nnz(A) >= denseRatio (n + m)
-  double rowwiseFraction() const { return denseA_ ? cfg_.rowwiseDualFraction : 0.0; }
+  bool denseA_ = false;                              // nnz(A) >= kDenseRatio (n + m)
+  double rowwiseFraction() const { return denseA_ ? kRowwiseDualFraction : 0.0; }
   std::vector<int32_t> rayIndex_;
   std::vector<double> rayValue_;
   bool hasRay_ = false;
