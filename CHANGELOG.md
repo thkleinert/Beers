@@ -46,6 +46,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   take its command and properties in one call; tests carry the labels
   `beers_unit`, `beers_instance`, `beers_timing` or `upstream`. The test list
   is unchanged (#480).
+- The state of the complementarity pair probe that `HighsMipSolverData` keeps
+  across probe passes (pass gate, budget trackers, report tallies, probe LP,
+  improving-solution bound, pseudocost harvest, leverage pairs) is one
+  `beers::mip::ComplProbeState` member in `beers/mip/ComplProbeState.h`;
+  trees identical (#477).
 - No environment variable carries data between layers of the solver: the
   node cadence of the heuristic hook is a setting of the solver object,
   `Highs::setMipNodeQueryFrequency`, instead of `BEERS_USERSOL_NODE_FREQ`
