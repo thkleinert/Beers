@@ -26,6 +26,8 @@ namespace {
 using Composite = BeersLpKernel;
 using beers_test::throwing::check;
 using beers_test::near_relative;
+using beers_test::readCheckLp;
+using beers_test::setup;
 LpSolveResult coldSolve(BeersTestLp& lp,
                         uint32_t hints = kLpHintColdStart | kLpHintMipTree,
                         LpMethod method = LpMethod::kDualSimplex,

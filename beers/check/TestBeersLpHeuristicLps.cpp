@@ -30,6 +30,11 @@ class Composite : public BeersLpKernel {
 };
 using beers_test::throwing::check;
 using beers_test::near_relative;
+using beers_test::readCheckLp;
+using beers_test::setup;
+using beers_test::row;
+using beers_test::Delta;
+using beers_test::delta;
 LpSolveResult solve(BeersTestLp& lp, LpSolveRequest r = LpSolveRequest()) {
   r.hints = kLpHintAuxiliary;
   LpSolveResult result;

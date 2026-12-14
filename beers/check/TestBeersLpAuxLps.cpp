@@ -25,6 +25,10 @@
 namespace {
 using beers_test::throwing::check;
 using beers_test::near_relative;
+using beers_test::readCheckLp;
+using beers_test::row;
+using beers_test::Delta;
+using beers_test::delta;
 LpSolveResult solve(BeersObjectLp& lp, LpSolveRequest r) {
   r.hints = beers::util::aux_lp_hints(lp);
   LpSolveResult result;

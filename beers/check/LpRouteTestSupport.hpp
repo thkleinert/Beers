@@ -21,6 +21,9 @@
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "beers/lp_iface/LpRouteTally.h"
 
+namespace beers_test
+{
+
 // The check LP `name` (BEERS_CHECK_LP_DIR/<name>.mps) as a continuous
 // LpModel; false when it cannot be read or converted.
 inline bool readCheckLp(const std::string& name, LpModel& m) {
@@ -41,10 +44,8 @@ inline void setup(BeersTestLp& lp, const LpModel& model, bool presolve) {
   settings.method = LpMethod::kDualSimplex;
   settings.presolve = presolve ? LpToggle::kOn : LpToggle::kOff;
   settings.threads = LpThreads::kSerial;
-  beers_test::throwing::check(lp.configure(settings) != LpReturn::kError,
-                              "configure");
-  beers_test::throwing::check(lp.loadModel(model) != LpReturn::kError,
-                              "load");
+  throwing::check(lp.configure(settings) != LpReturn::kError, "configure");
+  throwing::check(lp.loadModel(model) != LpReturn::kError, "load");
 }
 
 // The tally row of a route class.
@@ -61,5 +62,7 @@ inline Delta delta(const LpRouteClassCounts& a, const LpRouteClassCounts& b) {
   return {b.offered - a.offered, b.answered - a.answered,
           b.declined - a.declined, b.unshaped - a.unshaped};
 }
+
+}  // namespace beers_test
 
 #endif  // BEERS_CHECK_LP_ROUTE_TEST_SUPPORT_HPP
