@@ -1229,14 +1229,11 @@ if(BUILD_BEERS)
     # the solve at the first node with the dedicated status, reporting bounds
     # instead of being killed.  The live available-memory check is not exercised
     # here: it only fires for a process holding >= 1 GB.
-    add_test(
-      NAME beers_memory_limit_stop
-      COMMAND $<TARGET_FILE:beers>
-              -i "${BEERS_INSTANCE_ROOT}/benchmark-mixed-integer/bmilplib_410_8"
-              -t 30 --memory-limit 1e-9
-    )
-    set_tests_properties(beers_memory_limit_stop PROPERTIES
-      PASS_REGULAR_EXPRESSION "Status +Memory limit reached")
+    # Exit code 7: memory limit reached.
+    _beers_test(beers_memory_limit_stop "benchmark-mixed-integer/bmilplib_410_8" 30 ""
+              --solver-arg=--memory-limit --solver-arg=1e-9
+              --expect-exit 7
+              --require "Status +Memory limit reached")
 
     # The automatic branching-point rule (branching_policies.md, section 7)
     # needs boxed pair duals and an incumbent at the first tree branching
@@ -1256,64 +1253,56 @@ if(BUILD_BEERS)
     # heuristic they admit, which finds a point at the root) and the bilevel
     # heuristics give an incumbent before the first pair branching, which
     # removes the no-incumbent premise.
-    add_test(
-      NAME beers_branching_point_auto_no_incumbent
-      COMMAND $<TARGET_FILE:beers>
-              -i "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/OR10x500-0.50_6.dat-0"
-              -r mip-lp -t 120 -j 1 -V -o mip_max_nodes=500
-              -o bilevel_sd_exact_row=off ${BEERS_MIPLP_TREE_HEUR_OFF_O}
-    )
+    # Exit code 8 where the node limit ends the run.
+    _beers_test(beers_branching_point_auto_no_incumbent
+              "benchmark-interdiction/OR10x500-0.50_6.dat-0" 120 ""
+              --relaxation mip-lp --threads 1 --solver-arg=-V
+              --solver-arg=-o --solver-arg=mip_max_nodes=500
+              --solver-arg=-o --solver-arg=bilevel_sd_exact_row=off
+              ${BEERS_MIPLP_TREE_HEUR_OFF_SA}
+              --expect-exit 8
+              --require "Face-canonical branching [(]auto[)]: off [(].*free columns 0, coupled follower rows [1-9][0-9]*, unbounded pair duals 0, incumbent no, violated pairs at first branching [0-9]+, at its canonical point -1[)]"
+              --forbid  "Face-canonical branching [(]auto[)]: on")
     set_tests_properties(beers_branching_point_auto_no_incumbent PROPERTIES
-      ENVIRONMENT "BEERS_ALLOW_MIP_LP=1"
-      PASS_REGULAR_EXPRESSION "Face-canonical branching \\(auto\\): off \\([^\n]*free columns 0, coupled follower rows [1-9][0-9]*, unbounded pair duals 0, incumbent no, violated pairs at first branching [0-9]+, at its canonical point -1\\)"
-      FAIL_REGULAR_EXPRESSION "Face-canonical branching \\(auto\\): on")
-    add_test(
-      NAME beers_branching_point_auto_incumbent
-      COMMAND $<TARGET_FILE:beers>
-              -i "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/OR10x500-0.50_6.dat-0"
-              -r lp-lp -t 60 -j 1 -V
-    )
-    set_tests_properties(beers_branching_point_auto_incumbent PROPERTIES
-      PASS_REGULAR_EXPRESSION "Face-canonical branching \\(auto\\): on \\([^\n]*unbounded pair duals 0, incumbent yes, violated pairs at first branching [0-9]+, at its canonical point [0-9]+\\)")
-    add_test(
-      NAME beers_branching_point_auto_unbounded_duals
-      COMMAND $<TARGET_FILE:beers>
-              -i "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-10-20-20-4"
-              -r lp-lp -t 60 -j 1 -V -o mip_max_nodes=50
-    )
-    set_tests_properties(beers_branching_point_auto_unbounded_duals PROPERTIES
-      PASS_REGULAR_EXPRESSION "Face-canonical branching \\(auto\\): off \\([^\n]*free columns 0, coupled follower rows [1-9][0-9]*, unbounded pair duals [1-9][0-9]*, incumbent yes, violated pairs at first branching [0-9]+, at its canonical point -1\\)"
-      FAIL_REGULAR_EXPRESSION "Face-canonical branching \\(auto\\): on")
+      ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")
+    _beers_test(beers_branching_point_auto_incumbent
+              "benchmark-interdiction/OR10x500-0.50_6.dat-0" 60 ""
+              --threads 1 --solver-arg=-V
+              --expect-exit 0
+              --require "Face-canonical branching [(]auto[)]: on [(].*unbounded pair duals 0, incumbent yes, violated pairs at first branching [0-9]+, at its canonical point [0-9]+[)]")
+    _beers_test(beers_branching_point_auto_unbounded_duals
+              "benchmark-interdiction/general20-20-10-20-20-4" 60 ""
+              --threads 1 --solver-arg=-V
+              --solver-arg=-o --solver-arg=mip_max_nodes=50
+              --expect-exit 8
+              --require "Face-canonical branching [(]auto[)]: off [(].*free columns 0, coupled follower rows [1-9][0-9]*, unbounded pair duals [1-9][0-9]*, incumbent yes, violated pairs at first branching [0-9]+, at its canonical point -1[)]"
+              --forbid  "Face-canonical branching [(]auto[)]: on")
 
     # The node queue's self-check on a 1,400-node tree: every queued stack
     # against the domain's reduction, every pop against the stack queued, and
     # the per-column index against the open nodes' stacks (it aborts with an
     # "BEERS_NODE_STACK_CHECK:" message on a mismatch).
-    add_test(
-      NAME beers_node_queue_self_check
-      COMMAND $<TARGET_FILE:beers>
-              -i "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/OR10x100-0.50_10.dat-50"
-              -r lp-lp -t 60 -j 1
-    )
+    _beers_test(beers_node_queue_self_check
+              "benchmark-interdiction/OR10x100-0.50_10.dat-50" 60 ""
+              --threads 1
+              --expect-exit 0
+              --require "Status +Optimal"
+              --forbid  "BEERS_NODE_STACK_CHECK:")
     set_tests_properties(beers_node_queue_self_check PROPERTIES
-      ENVIRONMENT "BEERS_NODE_STACK_CHECK=1"
-      PASS_REGULAR_EXPRESSION "Status +Optimal"
-      FAIL_REGULAR_EXPRESSION "BEERS_NODE_STACK_CHECK:")
+      ENVIRONMENT "BEERS_NODE_STACK_CHECK=1")
     # The same check on the asynchronous tree's public queues, which take the
     # live queues' nodes with their path tree (HighsNodeQueue::absorb): a
     # -j 2 tree with a frontier of about 2,000 nodes at the node limit.
-    add_test(
-      NAME beers_node_queue_self_check_async
-      COMMAND $<TARGET_FILE:beers>
-              -i "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/OR10x500-0.50_6.dat-0"
-              -r mip-lp -t 120 -j 2 -o mip_max_nodes=5000
-              -o bilevel_sd_exact_row=off
-    )
+    _beers_test(beers_node_queue_self_check_async
+              "benchmark-interdiction/OR10x500-0.50_6.dat-0" 120 ""
+              --relaxation mip-lp --threads 2
+              --solver-arg=-o --solver-arg=mip_max_nodes=5000
+              --solver-arg=-o --solver-arg=bilevel_sd_exact_row=off
+              --expect-exit 8
+              --require "Status +Solution limit reached"
+              --forbid  "BEERS_NODE_STACK_CHECK:")
     set_tests_properties(beers_node_queue_self_check_async PROPERTIES
-      ENVIRONMENT "BEERS_NODE_STACK_CHECK=1;BEERS_ALLOW_MIP_LP=1"
-      PASS_REGULAR_EXPRESSION "Status +Solution limit reached"
-      FAIL_REGULAR_EXPRESSION "BEERS_NODE_STACK_CHECK:"
-      PROCESSORS 2)
+      ENVIRONMENT "BEERS_NODE_STACK_CHECK=1;BEERS_ALLOW_MIP_LP=1")
   endif()
 
   # The feature controls (beers/core/feature_controls.h): option records
@@ -1415,16 +1404,17 @@ if(BUILD_BEERS)
   # the dangerous one: nothing downstream cross-checks it (the counts at least
   # get compared against the actual name counts).
   #
-  # PASS_REGULAR_EXPRESSION, so the test asserts the diagnostic itself rather
-  # than merely a non-zero exit.
+  # The test asserts the diagnostic itself and exit code 1 (the run produced
+  # no result), not merely a non-zero exit (check_command.py).
+  set(BEERS_CHECK_COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/check_command.py")
   macro(add_beers_aux_reject NAME PATTERN)
     add_test(
       NAME beers_aux_reject_${NAME}
-      COMMAND $<TARGET_FILE:beers>
+      COMMAND ${Python3_EXECUTABLE} "${BEERS_CHECK_COMMAND}"
+              --expect-exit 1 --require "${PATTERN}" --
+              $<TARGET_FILE:beers>
               -i "${BEERS_INSTANCE_ROOT}/malformed/${NAME}" -t 5
     )
-    set_tests_properties(beers_aux_reject_${NAME} PROPERTIES
-      PASS_REGULAR_EXPRESSION "${PATTERN}")
   endmacro()
   if(TARGET beers)
     add_beers_aux_reject(aux_bad_count
@@ -2302,25 +2292,19 @@ if(BUILD_BEERS)
     # and symmetry detection off, so both runs presolve to 152 rows / 222
     # cols and neither finds generators; the guard line is what is left to
     # tell them apart.)
-    add_test(
-      NAME beers_sd_capacity_guard_tree25
-      COMMAND $<TARGET_FILE:beers>
-              -i "${BEERS_INSTANCE_ROOT}/benchmark-network-interdiction/tree-25_1-3-3_001"
-              -r lp-lp -t 60 -j 1 -V
-    )
-    set_tests_properties(beers_sd_capacity_guard_tree25 PROPERTIES
-      PASS_REGULAR_EXPRESSION "\\[sd-capbound-guard\\] on.*Status +Optimal\n +Primal bound +13\n"
-      FAIL_REGULAR_EXPRESSION "Found [0-9]+ generator")
-    add_test(
-      NAME beers_sd_capacity_guard_tree25_nolinks
-      COMMAND $<TARGET_FILE:beers>
-              -i "${BEERS_INSTANCE_ROOT}/benchmark-network-interdiction/tree-25_1-3-3_001"
-              -r lp-lp -t 60 -j 1 -V
-              -o bilevel_sd_capacity_bounds=off
-    )
-    set_tests_properties(beers_sd_capacity_guard_tree25_nolinks PROPERTIES
-      PASS_REGULAR_EXPRESSION "Status +Optimal\n +Primal bound +13\n"
-      FAIL_REGULAR_EXPRESSION "sd-capbound-guard")
+    _beers_test(beers_sd_capacity_guard_tree25
+              "benchmark-network-interdiction/tree-25_1-3-3_001" 60 ""
+              --threads 1 --solver-arg=-V
+              --expect-exit 0
+              --require "(?s)[[]sd-capbound-guard[]] on.*Status +Optimal$. +Primal bound +13$."
+              --forbid  "Found [0-9]+ generator")
+    _beers_test(beers_sd_capacity_guard_tree25_nolinks
+              "benchmark-network-interdiction/tree-25_1-3-3_001" 60 ""
+              --threads 1 --solver-arg=-V
+              --solver-arg=-o --solver-arg=bilevel_sd_capacity_bounds=off
+              --expect-exit 0
+              --require "(?s)Status +Optimal$. +Primal bound +13$."
+              --forbid  "sd-capbound-guard")
     # An effect of the guard on the presolved size: synth_sd_capguard (gated
     # network g0023 of the PR #370 brute-force panel, generator gen2.py seed
     # 23; brute-force optimum 1 over the binary leader points) presolves to
@@ -3062,19 +3046,19 @@ if(BUILD_BEERS)
     )
     set_tests_properties(beers_rootprimal_alive
       PROPERTIES ENVIRONMENT "BEERS_ROOT_PRIMAL_LOG=1")
-    add_test(
-      NAME beers_rootprimal_off
-      COMMAND $<TARGET_FILE:beers>
-              -i "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-10-20-20-4"
-              -r lp-lp -j 1 -t 30
-              -o bilevel_dvs_seeded=off -o bilevel_dvs_root_lp=off
-              -o bilevel_dvs_no_point=off -o bilevel_clns=off
-              -o bilevel_root_dual_overlay=off
-    )
+    _beers_test(beers_rootprimal_off
+              "benchmark-interdiction/general20-20-10-20-20-4" 30 ""
+              --threads 1
+              --solver-arg=-o --solver-arg=bilevel_dvs_seeded=off
+              --solver-arg=-o --solver-arg=bilevel_dvs_root_lp=off
+              --solver-arg=-o --solver-arg=bilevel_dvs_no_point=off
+              --solver-arg=-o --solver-arg=bilevel_clns=off
+              --solver-arg=-o --solver-arg=bilevel_root_dual_overlay=off
+              --expect-exit 0
+              --require "Status +Optimal"
+              --forbid  "[[](dvs|clns|root-overlay|root-stack)")
     set_tests_properties(beers_rootprimal_off PROPERTIES
-      ENVIRONMENT "BEERS_ROOT_PRIMAL_LOG=1"
-      FAIL_REGULAR_EXPRESSION "\\[(dvs|clns|root-overlay|root-stack)"
-      PASS_REGULAR_EXPRESSION "Status +Optimal")
+      ENVIRONMENT "BEERS_ROOT_PRIMAL_LOG=1")
     #  * dvs_nopoint_repro: mine-90-10_50_50 is bilevel infeasible (exit 2), so
     #    no point exists and the no-point DVS fallback runs its feasibility
     #    phase to its cap (result=time-nofeas), stopping its last elastic LP on
@@ -3323,14 +3307,16 @@ if(BUILD_BEERS)
   endif()
   # The standalone example (beers/examples/bilevel_user_heuristic.cpp), when built.
   if(TARGET bilevel_user_heuristic)
+    # check_command.py: the pattern and exit code 0.
     add_test(NAME beers_user_heur_example
-             COMMAND bilevel_user_heuristic "${BEERS_UH_HP1}" 60)
-    set_tests_properties(beers_user_heur_example PROPERTIES
-      PASS_REGULAR_EXPRESSION "leader-bound-walk: [1-9][0-9]* call")
+             COMMAND ${Python3_EXECUTABLE} "${BEERS_CHECK_COMMAND}"
+                     --require "leader-bound-walk: [1-9][0-9]* call" --
+                     $<TARGET_FILE:bilevel_user_heuristic> "${BEERS_UH_HP1}" 60)
     add_test(NAME beers_user_heur_example_nobuiltin
-             COMMAND bilevel_user_heuristic "${BEERS_UH_GEN}" 60 --no-builtin)
-    set_tests_properties(beers_user_heur_example_nobuiltin PROPERTIES
-      PASS_REGULAR_EXPRESSION "status Optimal, objective -201[.]51")
+             COMMAND ${Python3_EXECUTABLE} "${BEERS_CHECK_COMMAND}"
+                     --require "status Optimal, objective -201[.]51" --
+                     $<TARGET_FILE:bilevel_user_heuristic> "${BEERS_UH_GEN}" 60
+                     --no-builtin)
   endif()
   # The installed package: install this build into a fresh prefix, check
   # that every include of an installed header resolves in the install tree,
