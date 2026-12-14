@@ -112,8 +112,9 @@ enum MipSolutionSource : int {
   // bilevel_heuristic.h).  Its letter is chosen per heuristic
   // (HeuristicSchedule::source_letter, default "E" for external) and travels with the
   // armed point (HighsCallbackInput::user_solution_letter), so the code is
-  // not a constant: see MipDisplay::user_source_letter_.  Placed AFTER kSolutionSourceCleanup
-  // so the -V "Src:" key, which lists [0, kSolutionSourceCleanup), is
+  // not a constant: see MipDisplay::user_source_letter_.  Placed AFTER
+  // kSolutionSourceCleanup so the -V "Src:" key, which lists
+  // [0, kSolutionSourceCleanup), is
   // unchanged -- the user letters are not built-in sources.
   kSolutionSourceBilevelUser,
   kSolutionSourceCount
@@ -127,6 +128,10 @@ std::array<char, 22> convertToPrintString(int64_t val);
 #include "beers/mip/MipDisplay.h"
 #include "beers/mip/MipLimits.h"
 #include "beers/mip/MipSolverDataTypes.h"
+
+static_assert(beers::mip::MipDisplay::kNoIncumbentSource ==
+                  kSolutionSourceNone,
+              "MipDisplay starts incumbent_source_ at kSolutionSourceNone");
 
 struct HighsMipSolverData {
   HighsMipSolver& mipsolver;

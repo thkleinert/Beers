@@ -29,9 +29,10 @@ namespace mip {
 
 // Held once per HighsMipSolverData (its counters_).  No decision reads these
 // members; the solving report and the -V lines do.  The atomic members are
-// written by the workers of the asynchronous tree.  HighsMipSolverData::init resets the
-// rejected-point, leaf, node-rule and capacity-cut counters; everything else
-// is cumulative over the solve.
+// written by the workers of the asynchronous tree.  HighsMipSolverData::init
+// resets the rejected-point, leaf, node-rule and capacity-cut counters; the
+// tree driver sizes worker_busy_time_ and clears async_frontier_ before it
+// records a stop; the other members are cumulative over the solve.
 struct MipCounters {
   // Aggregate per-separator cut totals: name -> (cuts added, calls).
   // Filled by HighsSeparation::flushCutStats (root object + per-worker),
@@ -45,23 +46,29 @@ struct MipCounters {
   // delivery stages (emitted vs pooled) of the families a separator mixes.
   std::map<std::string, std::map<std::string, int64_t>> sepa_cut_breakdown;
   // Per-worker cumulative time (seconds) spent inside processNode, to surface
-  // worker idleness/imbalance in the [worker-profile] summary. Index = worker id;
-  // each worker only writes its own slot (no race). Sized to max workers in run.
+  // worker idleness/imbalance in the [worker-profile] summary. Index =
+  // worker id; each worker only writes its own slot (no race). Sized to max
+  // workers in run.
   std::vector<double> worker_busy_time_;
   // Cumulative wall time spent in root reduced-cost tightening
   // (complementarityAddRootRedcost + complementarityPropagateRootRedcost),
-  // reported per root evaluation via the [root-timing] block. complprobetime
-  // already tracks the probing time.
+  // reported per root evaluation via the [root-timing] block.  The probing
+  // time is compl_probe_.total_time of HighsMipSolverData.
   double compl_redcost_time_ = 0.0;
-  // Cumulative wall time in evaluateRootLp (the root LP-evaluation phase, which
-  // also contains the compl redcost/probe calls -- subtracted out for display)
-  // and in the cut-generation call sepa.separationRound. Both feed the
-  // [root-timing] block.
+  // Cumulative wall time in evaluateRootLp (the root LP-evaluation phase,
+  // which also contains the compl redcost/probe calls -- subtracted out for
+  // display) and in the cut-generation call sepa.separationRound. Both feed
+  // the [root-timing] block.
   double root_lp_time_ = 0.0;
   double root_sep_time_ = 0.0;
   // The part of compl_redcost_time_ that was accrued INSIDE evaluateRootLp,
-  // i.e. the part that root_lp_time_ contains (see root_probe_time_in_lp_ of
-  // HighsMipSolverData for the probe's part).
+  // i.e. the part that root_lp_time_ contains (compl_probe_.
+  // total_time_in_root_lp of HighsMipSolverData is the probe's part).  The
+  // report's pure root-LP figure subtracts exactly these, not the totals:
+  // complementarityRootProbe also runs from addIncumbent, outside the root
+  // LP clock, and subtracting that pass too drove the "(root LP)" row to
+  // 0.00 on probe-heavy instances (neos-848589_0_100: probe 97.9 s, root LP
+  // reported 0.00 while its first display line came at 229 s).
   double compl_redcost_time_in_lp_ = 0.0;
   // Cumulative wall time in the MIP user-solution callback (which in the
   // bilevel wrapper runs the PADM root heuristic); reported as "padm" and
@@ -86,7 +93,9 @@ struct MipCounters {
   // BEERS_NODE_PROFILE diagnostic: cumulative wall time in the per-node entry
   // FBBT propagation (localdom.propagate() at evaluateNode entry -- the dense
   // KKT-row propagation) vs the node LP resolve, and the node count. Reported
-  // once at cleanup. Serial only (the solver runs single-threaded).
+  // once at cleanup.  These node-profile fields (down to compl_prop_calls_)
+  // are written by the tree workers without protection when the tree runs
+  // in parallel.
   double node_prop_time_ = 0.0;
   double node_lp_time_ = 0.0;
   int64_t node_eval_count_ = 0;
@@ -96,20 +105,22 @@ struct MipCounters {
   // remainder of tree time is pure search-loop overhead (stack/backtrack).
   double node_eval_total_time_ = 0.0;
   double node_branch_time_ = 0.0;
-  // Driver-loop segments (serial, BEERS_NODE_PROFILE): where the ~search-loop
+  // Driver-loop segments (BEERS_NODE_PROFILE): where the ~search-loop
   // wall outside evaluateNode()/branch() goes.
-  double drv_queue_time_ = 0.0;    // installNode: popBestNode/popBestBound + push
-  double drv_sepa_time_ = 0.0;     // separate + storeBasis + isBasisConsistent
-  double drv_prune_time_ = 0.0;    // currentNodePruned -> backtrack + gdom.propagate
+  // installNode: popBestNode/popBestBound + push
+  double drv_queue_time_ = 0.0;
+  // separate + storeBasis + isBasisConsistent
+  double drv_sepa_time_ = 0.0;
+  // currentNodePruned -> backtrack + gdom.propagate
+  double drv_prune_time_ = 0.0;
   double drv_plunge_time_ = 0.0;   // backtrackPlunge + conflict aging
   double drv_sepa_separate_time_ = 0.0;  // just the sepa_ptr_->separate() call
   double drv_sepa_basis_time_ = 0.0;     // storeBasis + isBasisConsistent
-  // separating-node counter (freq gate); atomic because every parallel
-  // worker increments it on each separating node
-  // In-eval bookkeeping sub-split (BEERS_NODE_PROFILE): non-LP, non-prop work
-  // inside evaluateNode(). flush = lp->flushDomain + setObjectiveLimit; prelp =
-  // symmetry + pseudocost inference before the LP; post = derived remainder
-  // (storeBasis, computeBestEstimate, performAging, compl-feasibility check).
+  // In-eval bookkeeping sub-split (BEERS_NODE_PROFILE): non-LP, non-prop
+  // work inside evaluateNode(). flush = lp->flushDomain + setObjectiveLimit;
+  // prelp = symmetry + pseudocost inference before the LP; post = derived
+  // remainder (storeBasis, computeBestEstimate, performAging,
+  // compl-feasibility check).
   double node_flush_time_ = 0.0;
   double node_prelp_other_time_ = 0.0;
   double node_commit_time_ = 0.0;      // NodeRelaxation::commitSolve()
@@ -119,18 +130,20 @@ struct MipCounters {
   double node_redcost_time_ = 0.0;
   int64_t node_redcost_boundchg_ = 0;
   int64_t node_redcost_infeas_ = 0;
-  // Direct per-LP-call profiling (BEERS_NODE_PROFILE): number of node LP resolves
-  // and the LP iterations they consumed, to report ms/call, iters/call, ms/iter.
+  // Direct per-LP-call profiling (BEERS_NODE_PROFILE): number of node LP
+  // resolves and the LP iterations they consumed, to report ms/call,
+  // iters/call, ms/iter.
   int64_t node_lp_calls_ = 0;
   int64_t node_lp_iters_ = 0;
-  int64_t node_lp_iter_hist_[8] = {0, 0, 0, 0, 0, 0, 0, 0};  // 0,1,2,3,4-7,8-15,16-31,32+
+  // buckets 0, 1, 2, 3, 4-7, 8-15, 16-31, 32+
+  int64_t node_lp_iter_hist_[8] = {0, 0, 0, 0, 0, 0, 0, 0};
   // Sub-split of resolveLp wall (BEERS_NODE_PROFILE): flushDomain, the raw
   // optimizeLp solve, and (by subtraction) post-solve extraction.
   double node_lp_flush_time_ = 0.0;
   double node_lp_solve_time_ = 0.0;
-  // Yield of the entry propagation: bound changes it derives, and how often it
-  // detects infeasibility (pruning the node before the LP solve). Low yield +
-  // high time => the dense FBBT is mostly redundant re-derivation.
+  // Yield of the entry propagation: bound changes it derives, and how often
+  // it detects infeasibility (pruning the node before the LP solve). Low
+  // yield + high time => the dense FBBT is mostly redundant re-derivation.
   int64_t node_prop_boundchg_ = 0;
   int64_t node_prop_infeas_ = 0;
   // Same yield split for the complementarity propagator alone (called inside
