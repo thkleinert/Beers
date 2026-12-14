@@ -166,7 +166,8 @@ upstream members and the calls. The free Beers helpers that the forked MIP files
 declarations that the forked headers need outside their classes are in `mip/ComplementarityPairCheck.h`,
 `mip/DeferredSolution.h`, `mip/MipSolverDataTypes.h`, `mip/ProbeSideThread.h`, `mip/Forward.h`,
 `mip/ComplProbeState.h` (the state of the complementarity probe), `mip/MipLimits.h` (the
-memory limits and their latches), `mip/MipCounters.h` (the reported tallies), `mip/MipDisplay.h`
+memory limits and their latches), `mip/MipCounters.h` (the reported tallies), `mip/SeparationDiagnostics.h` (the
+complementarity separator statistics, which `MipCounters.h` includes), `mip/MipDisplay.h`
 (the state of the log display), `mip/PairRestartState.h` (the state of the restart policy of
 pair models) and
 `presolve/ComplementarityPresolveCounts.h`, which those headers include. The smaller changes to
