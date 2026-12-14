@@ -695,7 +695,7 @@ namespace beers
         IntValue threads = 1;               // rescue rebuild
         const PadmBuildInputs* build = nullptr;   // rescue rebuild inputs
         const std::atomic<bool>* stop = nullptr;  // rescue rebuild stop flag
-        bool quiet = false;                 // PADM progress lines off
+        bool quiet = false;                 // rescue rebuild: set_quiet
         bool clamp_every = false;           // Options::clamp_every_solve
         // >= 0: the effort budget, seconds, once the run holds a point of
         // its own (Options::point_tick_limit), on a MIP 1st block under

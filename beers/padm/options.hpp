@@ -96,10 +96,11 @@ namespace beers
       Real          objective_cut_rel_eps()        const { return objective_cut_rel_eps_; }
       Count         stalled_penalty_stop()         const { return stalled_penalty_stop_; }
       bool          compute_hpr_bound()            const { return compute_hpr_bound_; }
-      /// Suppress the run's std::cout progress lines.  The root heuristics
-      /// normally swallow them through a CoutSilencer on the calling
-      /// thread; a run on another thread (the root PADM lanes) must not
-      /// write the process-global std::cout at all.
+      /// Suppress the run's std::cout progress lines.  The bilevel
+      /// heuristics set it on every run (root, lanes, nodes): their log
+      /// reports a run in the heuristics table, and a run on another
+      /// thread (the root PADM lanes) must not write the process-global
+      /// std::cout at all.
       bool          quiet()                        const { return quiet_; }
       /// Tick-clamp EVERY LP block solve to the run's remaining tick budget
       /// (tick_limit() minus the ticks used), not only the probe's first

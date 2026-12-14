@@ -201,7 +201,9 @@ namespace beers
           .probe_tick_limit(probe_ticks)
           // the fork's addIncumbent tests each pair side against the MIP
           // feasibility tolerance, so only near-exact KKT points survive
-          .strong_duality_error_tol(Real(1e-8));
+          .strong_duality_error_tol(Real(1e-8))
+          // no progress lines: the heuristics table reports the run
+          .quiet(true);
         return padm_options;
       }
 
@@ -385,7 +387,7 @@ namespace beers
         };
         PadmSolver::Options padm_options =
           padm_root_options(spec.time_cap, spec.wall_cap, spec.penalty0);
-        padm_options.quiet(spec.quiet).clamp_every_solve(spec.clamp_every)
+        padm_options.clamp_every_solve(spec.clamp_every)
           .record_warm_state(spec.record_warm);
         if (det_effort() && spec.point_cap >= Real(0)
             && slot->first_block_is_mip())
@@ -792,7 +794,8 @@ namespace beers
               .terminate_first_feasible(false)
               .objective_cut(false)
               .compute_hpr_bound(false)
-              .strong_duality_error_tol(Real(1e-8));
+              .strong_duality_error_tol(Real(1e-8))
+              .quiet(true);   // no progress lines in the tree log
             padm.warmstart_1st(node_primals);
             try
               {
