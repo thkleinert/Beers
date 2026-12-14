@@ -122,6 +122,7 @@ enum MipSolutionSource : int {
 // used by the tree snapshot of beers/mip/MipSolverDataTreeSnapshot.cpp).
 std::array<char, 22> convertToPrintString(int64_t val);
 
+#include "beers/mip/MipLimits.h"
 #include "beers/mip/MipSolverDataTypes.h"
 
 struct HighsMipSolverData {
@@ -613,35 +614,14 @@ struct HighsMipSolverData {
   // (root reduced-cost tightenings, queue bounding), waits
   // for the next pause, where the usual serial addIncumbent runs.  Mutable:
   // workers hold a const reference to this object.
-  // Memory stop (checkLimits): sticky once raised; the live reading is
-  // rate-limited to one per memory_check_interval seconds of solve time.
-  mutable std::atomic<bool> memory_stop_{false};
-  mutable std::atomic<double> memory_next_check_{0.0};
+  // The tree memory limit and the free-memory floor with their latches
+  // (see MipLimits).  memoryStop: the sticky stop of checkLimits;
+  // freeMemoryFloorReached: the rate-limited free-memory reading;
+  // asyncTreeMemoryReached: the worker-side half of the tree memory limit
+  // in the asynchronous tree.
+  beers::mip::MipLimits limits_;
   bool memoryStop() const;
-  // The free-memory floor (bilevel_min_free_memory), read by memoryStop and by
-  // every worker of the asynchronous tree at each pass of its loop.  Lock-
-  // free: a reading below the floor latches floor_reached_ with the values
-  // the warning prints; the status and the warning are memoryStop's.
-  mutable std::atomic<bool> floor_reached_{false};
-  mutable std::atomic<double> floor_available_mb_{0.0};
-  mutable std::atomic<double> floor_mb_{0.0};
-  mutable std::atomic<double> floor_rss_mb_{0.0};
   bool freeMemoryFloorReached() const;
-  // The asynchronous tree's worker queues (live and public), which hold its
-  // open nodes instead of `nodequeue`: the tree driver attaches them to
-  // this tally for the loop's duration, so the tree memory limit sees them
-  // while the workers run (asyncTreeMemoryReached, read by
-  // HighsSearch::checkLocalLimits) and at every check of memoryStop.
-  // async_retained_bytes_: the workers' LP solver state the limit adds,
-  // recounted by the main thread at the loop's start and at every pause.
-  // async_memory_reached_: a worker saw the estimate reach the limit; the
-  // next memoryStop raises the stop even when the frontier the workers
-  // dropped at the stop brought the estimate back below it.
-  HighsNodeQueue::SharedTally async_queue_tally_;
-  bool async_queue_tally_live_ = false;
-  std::atomic<int64_t> async_retained_bytes_{0};
-  mutable std::atomic<bool> async_memory_reached_{false};
-  mutable std::atomic<int64_t> async_memory_reached_bytes_{0};
   bool asyncTreeMemoryReached() const;
   // The open nodes the asynchronous tree left in its worker queues at a
   // limit stop (the solving report's "Open nodes" line adds them to

@@ -1361,13 +1361,13 @@ bool TreeSearchDriver::run() {
     // limit (HighsSearch::checkLocalLimits, memoryStop) and the report see
     // the frontier the loop holds.  The LP solver state the limit adds is
     // recounted here and at every pause, with the workers parked.
-    HighsNodeQueue::SharedTally& tally = mipdata_->async_queue_tally_;
+    HighsNodeQueue::SharedTally& tally = mipdata_->limits_.async_queue_tally_;
     const double prephase_peak = st.pub[0]->peakFootprintBytes();
     auto recountRetained = [&]() {
       double retained = 0;
       for (const HighsMipWorker& w : W)
         retained += double(w.getLpRelaxation().retainedBytes());
-      mipdata_->async_retained_bytes_.store(int64_t(retained),
+      mipdata_->limits_.async_retained_bytes_.store(int64_t(retained),
                                             std::memory_order_relaxed);
     };
     for (HighsInt i = 0; i < k; ++i) {
@@ -1375,12 +1375,12 @@ bool TreeSearchDriver::run() {
       W[i].nodequeue.setSharedTally(&tally);
     }
     recountRetained();
-    mipdata_->async_queue_tally_live_ = true;
+    mipdata_->limits_.async_queue_tally_live_ = true;
     auto detachTally = [&]() {
       mipdata_->async_peak_footprint_bytes_ = std::max(
           {mipdata_->async_peak_footprint_bytes_, prephase_peak,
            double(tally.peakFootprintBytes.load(std::memory_order_relaxed))});
-      mipdata_->async_queue_tally_live_ = false;
+      mipdata_->limits_.async_queue_tally_live_ = false;
       for (HighsInt i = 0; i < k; ++i) {
         st.pub[i]->setSharedTally(nullptr);
         W[i].nodequeue.setSharedTally(nullptr);
