@@ -261,11 +261,11 @@ namespace beers
         std::vector<std::pair<std::string, long long>> rows;
         for (const auto& h : heur_.heur_results_)
           rows.push_back({h.name, 1});
-        if (heur_.padm_node_runs_)
-          rows.push_back({"padm-node", (long long)heur_.padm_node_runs_});
+        if (heur_.padm_node_.runs)
+          rows.push_back({"padm-node", (long long)heur_.padm_node_.runs});
         for (const HeuristicManager::UserHeuristic& u : heur_.user_heuristics_)
-          if (u.node_runs)
-            rows.push_back({u.name + " (nodes)", (long long)u.node_runs});
+          if (u.node.runs)
+            rows.push_back({u.name + " (nodes)", (long long)u.node.runs});
         if (rows.empty()) return;
         long long total = 0;
         for (const auto& r : rows) total += r.second;

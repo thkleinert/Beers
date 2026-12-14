@@ -546,15 +546,15 @@ namespace beers
       //                         pool/cadence gates; false = skip silently
       //                         (nothing charged, no cadence bookkeeping).
       //   invoke(pool, obj)     run the engine within its budget, charge
-      //                         secs_acc, bump runs, attempt the injection.
+      //                         cadence.secs, bump cadence.runs, attempt
+      //                         the injection.
       //                         Returns >0 injected (obj = injected
       //                         objective, for the log), 0 dry, <0 aborted
       //                         (pool charged, but NO backoff bookkeeping --
       //                         the padm throw path's semantics).
       void
       node_heur_scaffold(bool enabled, const HighsCallbackOutput* data_out,
-                         const char* tag, Real& secs_acc, Count& runs,
-                         Count& seen, Count& backoff, Count& nonimp,
+                         const char* tag, NodeCadence& cadence,
                          const std::function<bool()>& prepare,
                          const std::function<int(Real, Real&)>& invoke);
 

@@ -970,7 +970,7 @@ namespace beers
         const Real builtin_start =
           Real(::beers::util::beers_env_number("BEERS_NODE_HEUR_START", 5));
         const Real clock = m.heur_clock(data_out);
-        const Real pool = Real(0.05) * m.padm_opts_.bnb_time_limit;
+        const Real pool = m.node_pool();
         for (UserHeuristic& u : m.user_heuristics_)
           {
             if (u.disabled
@@ -996,29 +996,25 @@ namespace beers
               }
             else if (++u.node_dispatch % freq != 0)
               continue;   // built-in cadence: node_freq counts dispatches
-            if (u.node_secs >= pool)
+            if (u.node.secs >= pool)
               continue;   // own cumulative node pool spent
-            if (u.sched.backoff && (++u.node_seen % u.node_backoff) != 0)
+            if (u.sched.backoff && !u.node.due())
               continue;
             const UserRunResult res = run_user_heuristic(
               u, HeuristicCallPoint::kNode, data_out, data_in, nullptr,
-              std::max(Real(0.05), pool - u.node_secs));
-            u.node_secs += det_effort() ? res.effort : res.secs;
-            ++u.node_runs;
+              std::max(Real(0.05), pool - u.node.secs));
+            u.node.secs += det_effort() ? res.effort : res.secs;
+            ++u.node.runs;
             if (res.accepted > 0)
               {
-                u.node_backoff = Count(1);
-                u.node_nonimp = Count(0);
-                std::cout << u.tag << " run " << u.node_runs
+                u.node.improved();
+                std::cout << u.tag << " run " << u.node.runs
                           << ": improved incumbent to " << res.accepted_obj
-                          << " (" << res.secs << "s, pool " << u.node_secs
+                          << " (" << res.secs << "s, pool " << u.node.secs
                           << "/" << pool << "s)\n";
               }
-            else if (u.sched.backoff && ++u.node_nonimp >= Count(2))
-              {
-                u.node_backoff = std::min(Count(64), u.node_backoff * Count(2));
-                u.node_nonimp = Count(0);
-              }
+            else if (u.sched.backoff)
+              u.node.dry();
           }
       }
 

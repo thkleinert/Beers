@@ -677,8 +677,7 @@ namespace beers
         node_heur_scaffold(
           heur_.padm_opts_.node_freq > 0
             && (bool(heur_.padm_problem_) || lazy_build), data_out,
-          "[padm-node]", heur_.padm_node_secs_, heur_.padm_node_runs_,
-          heur_.padm_node_seen_, heur_.padm_node_backoff_, heur_.padm_node_nonimp_,
+          "[padm-node]", heur_.padm_node_,
           [&] {
             // no dedup: PADM re-seeds from every point
             if (!heur_.padm_problem_)
@@ -750,7 +749,7 @@ namespace beers
             // to synthetic ticks) rather than drop it.
             // (measurement: docs/determinism.md)
             const Real padm_budget_secs =
-              heur_.heur_budget(pool - heur_.padm_node_secs_, Real(1), data_out);
+              heur_.heur_budget(pool - heur_.padm_node_.secs, Real(1), data_out);
             // Deterministic mode has no relative wall cap: the global
             // deadline is the only wall stop, so the work budget must bind
             // inside a block solve too.  Judged only between solves, one
@@ -806,8 +805,8 @@ namespace beers
                   Real(effort_secs(padm.ticks_used(), padm_t0));
                 const Real failed_secs =
                   std::max(Real(0), std::min(failed_raw, padm_budget_secs));
-                heur_.padm_node_secs_ += failed_secs;
-                ++heur_.padm_node_runs_;
+                heur_.padm_node_.secs += failed_secs;
+                ++heur_.padm_node_.runs;
                 return -1;  // aborted: no cadence bookkeeping
               }
 
@@ -817,10 +816,10 @@ namespace beers
             // (flat-nominal-charge dead end: docs/determinism.md)
             const Real padm_secs = Real(effort_secs(padm.ticks_used(),
                                                     padm_t0));
-            heur_.padm_node_secs_ += padm_secs;
-            ++heur_.padm_node_runs_;
+            heur_.padm_node_.secs += padm_secs;
+            ++heur_.padm_node_.runs;
             if (::beers::util::beers_env_on("BEERS_PADM_DEBUG", false))
-              std::cout << "[padm-node-dbg] run=" << heur_.padm_node_runs_
+              std::cout << "[padm-node-dbg] run=" << heur_.padm_node_.runs
                         << " incumbent=" << (have_ub ? 1 : 0)
                         << " clamp=" << (det_effort() ? padm_clamp_factor : 0.0)
                         << "x clamp_hits="
@@ -842,7 +841,7 @@ namespace beers
                 "ptobj=%.10g pairs=%zu both=%ld lnz=%ld snz=%ld lmass=%.6g "
                 "maxprod=%.3g budget=%.4g penalty0=%.4g | it=%lld status=%d "
                 "stop=%s pupd=%lld best=%.10g ticks=%.4g effort=%.4g wall=%.4g\n",
-                (long long)heur_.padm_node_runs_,
+                (long long)heur_.padm_node_.runs,
                 (long long)data_out->mip_node_count,
                 (long long)data_out->mip_node_depth, double(ub), tr_obj,
                 v_.compl_pairs.size(), tr_both, tr_lnz, tr_snz, tr_lmass,

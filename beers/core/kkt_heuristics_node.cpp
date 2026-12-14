@@ -127,8 +127,7 @@ namespace beers
 
       void
       KktHeuristics::node_heur_scaffold(bool enabled, const HighsCallbackOutput* data_out,
-                         const char* tag, Real& secs_acc, Count& runs,
-                         Count& seen, Count& backoff, Count& nonimp,
+                         const char* tag, NodeCadence& cadence,
                          const std::function<bool()>& prepare,
                          const std::function<int(Real, Real&)>& invoke)
       {
@@ -137,34 +136,29 @@ namespace beers
         if (Dimension(data_out->mip_solution.size())
             != ::beers::util::hgs_num_vars(v_.model))
           return;  // no point published for this dive
-        const Real pool = Real(0.05) * heur_.padm_opts_.bnb_time_limit;
-        if (secs_acc >= pool || heur_.node_heur_pool_exhausted())
+        const Real pool = heur_.node_pool();
+        if (cadence.secs >= pool || heur_.node_heur_pool_exhausted())
           return;
-        if ((++seen % backoff) != 0)
+        if (!cadence.due())
           return;
         if (!prepare())
           return;
         heur_.node_heur_ran_this_call_ = true;  // committed to a real run
-        const Real secs_before = secs_acc;
+        const Real secs_before = cadence.secs;
         Real injected_obj = Real(0);
         const int outcome = invoke(pool, injected_obj);
         if (outcome > 0)
           {
             heur_.node_heur_improved_this_call_ = true;
-            backoff = Count(1);
-            nonimp = Count(0);
+            cadence.improved();
             if (::beers::util::beers_verbose())
-              std::cout << tag << " run " << runs
+              std::cout << tag << " run " << cadence.runs
                         << ": certified candidate " << injected_obj << " ("
-                        << (secs_acc - secs_before) << "s, pool " << secs_acc
-                        << "/" << pool << "s)\n";
+                        << (cadence.secs - secs_before) << "s, pool "
+                        << cadence.secs << "/" << pool << "s)\n";
           }
-        else if (outcome == 0 && ++nonimp >= Count(2))
-          {
-            // self-throttle: repeated dry runs double the skip cadence
-            backoff = std::min(Count(64), backoff * Count(2));
-            nonimp = Count(0);
-          }
+        else if (outcome == 0)
+          cadence.dry();  // self-throttle on repeated dry runs
         // outcome < 0: engine aborted; pool already charged by invoke, no
         // cadence bookkeeping.
       }
