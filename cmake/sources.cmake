@@ -187,6 +187,7 @@ set(highs_sources
     ../beers/lp/EtaFile.cpp
     ../beers/lp/IndexedVector.cpp
     ../beers/lp/LpData.cpp
+    ../beers/lp/LpTypes.cpp
     ../beers/lp/MinorFactor.cpp
     ../beers/lp/MinorUpdate.cpp
     ../beers/lp/PrimalPhase1.cpp
@@ -387,6 +388,7 @@ set(highs_headers
     ../beers/lp/ExactSign.h
     ../beers/lp/IndexedVector.h
     ../beers/lp/LpData.h
+    ../beers/lp/LpTypes.h
     ../beers/lp/MinorFactor.h
     ../beers/lp/MinorUpdate.h
     ../beers/lp/Config.h
@@ -402,6 +404,7 @@ set(highs_headers
     ../beers/lp_iface/LpRequestDump.h
     ../beers/lp_iface/LpSolverTypes.h
     ../beers/lp_iface/LpRouteTally.h
+    ../beers/lp_iface/AuxiliarySolve.h
     ../third_party/highs/highs/mip/feasibilityjump.hh
     ../third_party/highs/highs/mip/HighsCliqueTable.h
     ../third_party/highs/highs/mip/HighsConflictPool.h
@@ -434,7 +437,6 @@ set(highs_headers
     ../third_party/highs/highs/mip/HighsTableauSeparator.h
     ../beers/mip/ComplementarityBranching.h
     ../beers/mip/ComplementarityCuts.h
-    ../beers/mip/AuxiliarySolve.h
     ../beers/mip/LambdaCleanup.h
     ../beers/mip/LambdaCleanupTrace.h
     ../beers/mip/LambdaProbe.h
@@ -445,6 +447,7 @@ set(highs_headers
     ../beers/mip/Forward.h
     ../beers/mip/MipSolverDataTypes.h
     ../beers/mip/ProbeSideThread.h
+    ../beers/mip/root_primal.hpp
     ../beers/node/cut_handover.h
     ../beers/node/default_node_relaxation.h
     ../beers/node/node_relaxation.h
@@ -456,7 +459,6 @@ set(highs_headers
     ../beers/core/bilevel_rounding.h
     ../beers/core/dual_vertex_search.h
     ../beers/core/dual_bound_provider.h
-    ../beers/core/feature_controls.h
     ../beers/core/gated_network_structure.h
     ../beers/core/heuristic_manager.h
     ../beers/core/kkt_heuristics.h
@@ -468,12 +470,9 @@ set(highs_headers
     ../beers/core/solver.h
     ../beers/core/strategy_cuts.h
     ../beers/core/ul_presolve.h
-    ../beers/core/det_effort.hpp
     ../beers/core/lambda_bound_oracle.hpp
     ../beers/core/options.hpp
-    ../beers/core/root_primal.hpp
     ../beers/core/status_codes.hpp
-    ../beers/core/time_traits.hpp
     ../beers/data/aux_file_parser.h
     ../beers/data/aux_lp.h
     ../beers/data/model_ops.h
@@ -483,7 +482,6 @@ set(highs_headers
     ../beers/data/solution_handler.h
     ../beers/data/default_exception.hpp
     ../beers/data/dual_column_facts.hpp
-    ../beers/data/env_flag.hpp
     ../beers/data/file_handling.hpp
     ../beers/data/hgs_options.hpp
     ../beers/data/ll_row_view.hpp
@@ -500,6 +498,7 @@ set(highs_headers
     ../beers/padm/default_terminator.hpp
     ../beers/padm/options.hpp
     ../beers/padm/status_codes.hpp
+    ../beers/padm/time_traits.hpp
     ../third_party/highs/highs/model/HighsHessian.h
     ../third_party/highs/highs/model/HighsHessianUtils.h
     ../third_party/highs/highs/model/HighsModel.h
@@ -555,6 +554,9 @@ set(highs_headers
     ../third_party/highs/highs/util/HighsSplay.h
     ../beers/util/CondVarWait.h
     ../beers/util/MemoryProbe.h
+    ../beers/util/det_effort.hpp
+    ../beers/util/env_flag.hpp
+    ../beers/util/feature_controls.h
     ../third_party/highs/highs/util/HighsTimer.h
     ../third_party/highs/highs/util/HighsUtils.h
     ../third_party/highs/highs/util/HSet.h
