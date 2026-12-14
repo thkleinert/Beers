@@ -495,9 +495,12 @@ if(BUILD_BEERS)
     # columns.  h80x6320d has a continuous leader (the mip-lp model is the
     # lp-lp model); the cases below it each prove one engine's incumbent on
     # a leader with integer columns, under -V, whose line names the count.
-    _beers_test(beers_h80x6320d_0_100 "benchmark-mixed-integer/h80x6320d_0_100" 20
+    # Every line it requires comes from the root: the node limit ends the
+    # run there, and -t 300 only guards against a hang.
+    _beers_test(beers_h80x6320d_0_100 "benchmark-mixed-integer/h80x6320d_0_100" 300
               "_miplp_heuristics_on"
               --relaxation mip-lp --threads 1 --solver-arg=-V
+              --solver-arg=-o --solver-arg=mip_max_nodes=1
               --require "^  Relaxation +mip-lp$"
               --require "^[[]heuristics[]] enabled under mip-lp: 0 integer leader columns$"
               --require "^  Heuristics +objective"
@@ -595,12 +598,16 @@ if(BUILD_BEERS)
     # beyond a bound the restart's presolve relied on).  Like the other pair
     # tree cases under -r mip-lp it runs with bilevel_sd_exact_row=off: with
     # the exact rows the root takes about 12 s and the tree reaches a few
-    # hundred nodes in 20 s, far from the first restart at node 2 226.
-    _beers_test(beers_interKP-400-100-4-3 "benchmark-interdiction/interKP-400-100-4-3" 20
+    # hundred nodes in 20 s, far from the first restart at node 2 112.
+    # Restarts follow node counts: the tree restarts at nodes 2 112, 5 488
+    # and 10 948, and a node limit of 15 000 ends the run after the third
+    # (about 6 s in a release build); -t 300 only guards against a hang.
+    _beers_test(beers_interKP-400-100-4-3 "benchmark-interdiction/interKP-400-100-4-3" 300
               "_miplp_restart_free_sides"
               --relaxation mip-lp --threads 1
               --solver-arg=-o --solver-arg=bilevel_sd_exact_row=off
               --solver-arg=--seed --solver-arg=0
+              --solver-arg=-o --solver-arg=mip_max_nodes=15000
               --require "^[[]lp-free-sides[]] restart #1: LP columns with a free side kept: 0 [(]first round: [1-9][0-9]*[)]$"
               --forbid  "^[[]lp-free-sides[]] restart #[0-9]+: LP columns with a free side kept: [1-9]")
   endif()
@@ -638,17 +645,20 @@ if(BUILD_BEERS)
   if(TARGET beers)
     # A check that keeps the tree on pairs its probe pass resolves, then the
     # stale stall flag (issue #271): weish11.dat-50 (vendored from BOBILib) at
-    # seed 7.  After an unchanged rebuild the incumbent at node 10 456
-    # resolves 4 of the 80 open pairs, all of them only by the check's probe
+    # seed 7.  After an unchanged rebuild the incumbent at node 29 843
+    # resolves 6 of the 80 open pairs, all of them only by the check's probe
     # pass, under a tenth: the tree is kept and takes the pass's column
     # decisions.  With them 21 of the 202 column bounds are tighter than the
     # model's, so the next incumbent restarts without a check, and the run
-    # ends Optimal at 595.905882353, the -r mip-lp optimum, in about 71 000
-    # nodes.  The seed is chosen for the tree: of seeds 0-19, 7, 9, 12, 14
-    # and 19 show the order, all without a restart between the two lines.
+    # ends Optimal at 595.905882353, the -r mip-lp optimum, in 226 336
+    # nodes (about 30 s in a release build).  The proof needs the whole
+    # tree, so no node limit can end the run; its node count does not
+    # depend on the clock, and -t 300 only guards against a hang.  The seed
+    # is chosen for the tree: of seeds 0-19, 7, 9, 12, 14 and 19 show the
+    # order, all without a restart between the two lines.
     # The case keeps its seed for the reason the restart policy case above
     # does: a handed point leaves the probe pass nothing to resolve.
-    _beers_test(beers_weish11.dat-50 "benchmark-interdiction/weish11.dat-50" 60
+    _beers_test(beers_weish11.dat-50 "benchmark-interdiction/weish11.dat-50" 300
               "_miplp_incumbent_check_probe"
               --relaxation mip-lp --threads 1
               ${BEERS_MIPLP_TREE_HEUR_OFF_SA} --require-optimal
@@ -1681,7 +1691,9 @@ if(BUILD_BEERS)
                COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_floor_during_submip.py"
                        "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
                        "$<TARGET_FILE:beers_rss_ballast>" 1.0)
-      set_tests_properties(beers_floor_during_submip_root PROPERTIES TIMEOUT 600 PROCESSORS 4)
+      # It bounds a wall-clock delay, so it runs alone (RUN_SERIAL).
+      set_tests_properties(beers_floor_during_submip_root PROPERTIES TIMEOUT 600 PROCESSORS 4
+        RUN_SERIAL TRUE)
     endif()
 
     # The heuristic hook's node call point under the parallel tree (issue
@@ -1751,13 +1763,15 @@ if(BUILD_BEERS)
     #   node limit), where the side workers' proofs used to extract cliques
     #   into the shared table and corrupted the heap on eilB101_0_100.
     # The race itself needs a sanitizer; the count is the Release-visible guard.
+    # The mip-lp arm runs in wall mode and ends on its node limit (48 to 76 s
+    # on four idle CPUs); -t 600 only guards against a hang.
     _beers_test(beers_bmilplib_410_8 "benchmark-mixed-integer/bmilplib_410_8" 30
               "_lplp_j4_probe_side_threads"
               --threads 4
               --require "^[[]probe-par[]] 4 workers, [0-9]+ decisions merged, [1-9][0-9]* side-worker proofs, 0 side-thread shared accesses"
               --forbid  ", [1-9][0-9]* side-thread shared accesses"
               --forbid  "shared state touched on a side thread")
-    _beers_test(beers_bmilplib_410_8 "benchmark-mixed-integer/bmilplib_410_8" 60
+    _beers_test(beers_bmilplib_410_8 "benchmark-mixed-integer/bmilplib_410_8" 600
               "_miplp_j4_probe_side_threads"
               --relaxation mip-lp --threads 4
               --require "^.pair-restart. #1 "
@@ -1950,10 +1964,13 @@ if(BUILD_BEERS)
               --require "^Detected declared-binary leader with bounded follower duals: adding the exact strong-duality rows [(]24 linking vars, 24 products, complementarity kept[)]$"
               --require "^  Model +[0-9]+ rows, [0-9]+ cols, [0-9]+ nonzeros, [1-9][0-9]* compl. pairs "
               --forbid "^  SD root block ")
-    _beers_test(beers_tree25 "benchmark-network-interdiction/tree-25_1-3-3_001" 30
+    # The _off control asserts root lines only: the node limit ends it at
+    # the root, and -t 300 only guards against a hang.
+    _beers_test(beers_tree25 "benchmark-network-interdiction/tree-25_1-3-3_001" 300
               "_lplp_sd_exact_off"
               --threads 1 --reference-optimum 13
               --solver-arg=-o --solver-arg=bilevel_sd_exact_row=off
+              --solver-arg=-o --solver-arg=mip_max_nodes=1
               --forbid "^Detected (implied|declared)-binary leader"
               --require "^  SD root block ")
     set_tests_properties(
@@ -2201,10 +2218,13 @@ if(BUILD_BEERS)
     set_tests_properties(
       beers_K5050W12.KNP_miplp_sd_exact_declared_binary_no_closed_form
       PROPERTIES ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")  # internal relaxation
+    # The refusal asserts root lines only: the node limit ends the run at
+    # the root, and -t 300 only guards against a hang.
     _beers_test(beers_general20-20-10-20-20-4
-              "benchmark-interdiction/general20-20-10-20-20-4" 30
+              "benchmark-interdiction/general20-20-10-20-20-4" 300
               "_miplp_sd_exact_declared_binary_refused"
               --relaxation mip-lp --threads 1
+              --solver-arg=-o --solver-arg=mip_max_nodes=1
               --forbid "^Detected declared-binary leader"
               --require "^  SD root block ")
     set_tests_properties(
@@ -2695,10 +2715,13 @@ if(BUILD_BEERS)
     # The probe route keeps the fixings of informative idle batches: the
     # value gate counts propagation refutations and decision cascades as
     # information (without that rule h80x6320d's decided sides fell from 4294
-    # to 867, 4292 of them propagation refutations).  Root-only run; the probe
-    # must decide a four-digit number of sides.
+    # to 867, 4292 of them propagation refutations).  Root-only run: the
+    # node limit ends it at the root (the probe's budget does not depend on
+    # -t, which only guards against a hang); the probe must decide a
+    # four-digit number of sides.
     _beers_test(beers_lp_probe_keeps_idle_fixings_h80x6320d
-              "benchmark-mixed-integer/h80x6320d_0_100" 12 ""
+              "benchmark-mixed-integer/h80x6320d_0_100" 300 ""
+              --solver-arg=-o --solver-arg=mip_max_nodes=1
               --require "Compl. probe +[1-9][0-9][0-9][0-9]+ sides decided")
 
     # The probe route's decision-value gate.  The base re-solves after
