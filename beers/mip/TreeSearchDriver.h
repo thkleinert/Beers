@@ -43,6 +43,8 @@ class TreeSearchDriver {
   bool run();
 
  private:
+  friend class AsyncTreeSearch;
+
   enum class RestartVote { kNoCheck, kNoHugeTree, kHugeTree, kWouldRestart };
 
   HighsMipSolver& mip_;
