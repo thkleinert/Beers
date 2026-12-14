@@ -621,8 +621,14 @@ unsolved in all arms, four end at another primal bound under pacing: pg5_34_0_10
 722 564 -> 759 126, OR5x500-0.25_2.dat-100 115 127 -> 115 227; on seeds 1-4 these move both
 ways (nw04 and OR5x500 better on 2 of 4 seeds, exp-1-500 better on 2, worse on 1).
 plusBCPIns_15_9_4 is a lottery under every change (seed 0 3.3 -> 17.3 s, seeds 1-4 fewer nodes
-on 3 of 4). Under `-r lp-lp` LP blocks are untouched; the exact-row networks (`rndgraph-*`,
-`tree-*`), whose 1st block is a MIP, are paced too (see the PR for that check).
+on 3 of 4). Under `-r lp-lp` LP blocks are untouched: 24 instances without exact rows keep
+status, nodes, LP iterations and objective under both rules (30 of 30 under the repeat removal
+alone, 6 of them exact-row networks). The exact-row networks (`rndgraph-*`, `tree-*`, 72
+instances, `-r lp-lp -t 120`), whose 1st block is a MIP, are paced too: all 72 stay solved with
+the same optima, 40 take other trees, time 1.007 (shift 10) and 0.983 (shift 1) of the repeat
+removal alone. Pacing removes the root restarts that followed a root PADM incumbent on some
+small models (rndgraph-50_1-3-3_002 seeds 0-9, synth_sd_rowwise_lb02104 under the literature
+preset); over the 72 networks 21 runs restart from the tree against 23.
 
 ## Zero registrations change nothing
 
