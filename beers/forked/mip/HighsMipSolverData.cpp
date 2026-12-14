@@ -1702,7 +1702,7 @@ try_again:
       }
     }
     BeersObjectLp* repair = repair_lp_.get();
-    repair_ticks_ += repair_ticks;
+    root_primal_.repair_ticks_ += repair_ticks;
     this->total_repair_lp_iterations += repair_iters;
     if (beers::util::beers_verbose())
       snprintf(repair_trace, sizeof(repair_trace),
@@ -2169,16 +2169,16 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
   assert(!parallelLockActive());
   // The offer of a moved point (candidate one-opt, below) is part of this
   // call.
-  const bool moved_offer = in_one_opt_;
-  in_one_opt_ = false;
+  const bool moved_offer = root_primal_.in_one_opt_;
+  root_primal_.in_one_opt_ = false;
   // profile for the [clns] cost line (cheap; no behaviour depends on it)
-  if (!moved_offer) ++addinc_calls_;
+  if (!moved_offer) ++root_primal_.addinc_calls_;
   struct AddIncTimer {
     HighsMipSolverData& md;
     double t0;
     bool on;
     ~AddIncTimer() {
-      if (on) md.addinc_time_ += md.mipsolver.timer_.read() - t0;
+      if (on) md.root_primal_.addinc_time_ += md.mipsolver.timer_.read() - t0;
     }
   } addinc_timer{*this, mipsolver.timer_.read(), !moved_offer};
   // Reject solutions that violate complementarity, column pairs and row pairs
@@ -2190,17 +2190,17 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
   // the point as given follows when that one is not taken.
   std::vector<double> moved;
   double moved_obj;
-  if (!moved_offer && !one_opt_cols_.empty() &&
+  if (!moved_offer && !root_primal_.one_opt_cols_.empty() &&
       candidateOneOpt(sol, solobj, upper_bound, moved, moved_obj)) {
     // The repair tick cap a caller set (rootLambdaOverlay) holds for the
     // point as given as well.
     const double cap = repair_tick_cap_;
     bool moved_rejected = false;
-    in_one_opt_ = true;
+    root_primal_.in_one_opt_ = true;
     const bool taken =
         addIncumbent(moved, moved_obj, solution_source, print_display_line,
                      is_user_solution, &moved_rejected);
-    in_one_opt_ = false;
+    root_primal_.in_one_opt_ = false;
     const bool log = ::beers::core::root_primal_log();
     if (taken) {
       if (log)
@@ -2237,7 +2237,7 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
                 // improving) is not a rejected candidate.
                 possibly_store_as_new_incumbent ? rejected : nullptr)
           : 0;
-  transform_time_ += mipsolver.timer_.read() - t_transform0;
+  root_primal_.transform_time_ += mipsolver.timer_.read() - t_transform0;
   if (possibly_store_as_new_incumbent) {
     solobj = transformed_solobj;
     if (solobj >= upper_bound) return false;
@@ -2262,7 +2262,7 @@ bool HighsMipSolverData::addIncumbent(const std::vector<double>& sol,
     if (!is_user_solution && !mipsolver.submip)
       saveReportMipSolution(new_upper_limit);
     if (new_upper_limit < upper_limit) {
-      ++addinc_improving_;
+      ++root_primal_.addinc_improving_;
       ++numImprovingSols;
       upper_limit = new_upper_limit;
       optimality_limit =

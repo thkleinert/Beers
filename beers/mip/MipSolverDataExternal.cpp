@@ -24,7 +24,7 @@ void HighsMipSolverData::possiblyQueryExternalSolutionAtNode(
     const HighsInt depth, const std::vector<double>* node_point,
     const std::vector<double>* own_lp_point) {
   if (usersol_node_freq_ <= 0) return;
-  if (clns_active_) return;  // CLNS search nodes are not tree nodes
+  if (root_primal_.clns_active_) return;  // CLNS search nodes are not tree nodes
   // The callback machinery is main-thread-only (addIncumbent asserts
   // !parallelLockActive()); dive() also runs on parallel workers, so the
   // query never runs there.  A plain user callback is skipped under the

@@ -31,6 +31,7 @@
 #include "beers/mip/LambdaCleanup.h"
 #include "beers/mip/LambdaProbe.h"
 #include "beers/mip/PairRestartState.h"
+#include "beers/mip/RootPrimalState.h"
 #include "mip/HighsLpRelaxation.h"
 #include "mip/HighsMipWorker.h"
 #include "mip/HighsNodeQueue.h"
@@ -296,35 +297,12 @@ struct HighsMipSolverData {
   // True while evaluateRootLp's clock is running (nesting counter: the root
   // LP loop re-enters through resolveLp).
   int in_root_lp_eval_ = 0;
-  // Complementarity LNS (bilevel_clns, HighsPrimalHeuristics::complementarityLns).
-  // clns_active_ is set while its heuristic HighsSearch runs: that search
-  // publishes through addIncumbent, whose improved-incumbent branch would
-  // re-enter complementarityRootProbe (nested probe pass), and its nodes are
-  // not tree nodes, so they must neither fire the node-cadence user-solution
-  // query (the bilevel node heuristics and their dry-streak switch-off) nor
-  // consume its cadence counter.  Both are skipped while the flag is set.
-  bool clns_active_ = false;
-  double clns_time_ = 0.0;  // cumulative wall in complementarityLns
-  double clns_effort_ = 0.0;  // cumulative budget units (see complementarityLns)
-  // Simplex ticks of the original-space repair LPs (transform), so a
-  // heuristic that publishes can charge its certification deterministically.
-  double repair_ticks_ = 0.0;
-  // addIncumbent profile for the [clns] line: calls, improving calls, wall
-  // in addIncumbent and in its original-space transform (postsolve,
-  // feasibility check, repair LP).
-  int64_t addinc_calls_ = 0;
-  int64_t addinc_improving_ = 0;
-  double addinc_time_ = 0.0;
-  double transform_time_ = 0.0;
   // Effective original-space column boxes for the heuristic hook
   // (computeEffectiveOrigBounds): computed once, at the first kFirstRootLp
   // hook call of the solve; empty when unavailable.
   bool eff_orig_bounds_computed_ = false;
   std::vector<double> eff_orig_col_lower_, eff_orig_col_upper_;
   void computeEffectiveOrigBounds();
-  // NOTE: the *_time_ accumulators above are read via before/after deltas in
-  // the [root-timing] block and must stay purely cumulative -- do NOT reset
-  // them in runSetup (internal restarts call runSetup mid-root evaluation).
   // State of the complementarity pair probe (complementarityRootProbe and
   // its passes): gate, budgets, tallies, probe LP and the results carried
   // between passes.
@@ -387,29 +365,15 @@ struct HighsMipSolverData {
   // search: on the serial tree's worker, and in the asynchronous tree on
   // worker 0 only, which passes the tree's stop flag (tree_stop).  It runs
   // when the solve's LP work (iterations outside heuristics) has reached
-  // guessed_cutoff_next_work_, which each call moves on (-1: the first
-  // milestone).
+  // root_primal_.guessed_cutoff_next_work_, which each call moves on (-1:
+  // the first milestone).
   void runGuessedCutoffSubMip(HighsMipWorker& worker,
                               const std::atomic<bool>* tree_stop = nullptr);
-  std::atomic<int64_t> guessed_cutoff_next_work_{-1};
-  // Guessed-cutoff calls in a row that found no better point: each divides
-  // the share of the next call by four.  A call that finds one resets it, and so
-  // does a tree incumbent that has closed kIncumbentRestartGapShare of the
-  // gap the last call ended with (guessed_cutoff_last_ub_ and
-  // guessed_cutoff_last_lb_, with the model offset added).
-  std::atomic<int> guessed_cutoff_misses_{0};
-  std::atomic<double> guessed_cutoff_last_ub_{kHighsInf};
-  std::atomic<double> guessed_cutoff_last_lb_{-kHighsInf};
-  // The guess of the last guessed-cutoff call whose sub-MIP ended
-  // Infeasible (no point below the guess), with the model offset added
-  // (set in solveSubMip).  The next guess is formed above it while it lies
-  // between the dual bound and the cutoff.
-  std::atomic<double> guessed_cutoff_refuted_{-kHighsInf};
-  // LP iterations of the guessed-cutoff sub-MIPs.  Kept out of
-  // total_lp_iterations and heuristic_lp_iterations, so the stock heuristic
-  // budget (moreHeuristicsAllowed) and every other reader of those counters
-  // see the solve they would see without the calls.
-  std::atomic<int64_t> guessed_cutoff_lp_iterations_{0};
+  // The state of the Beers primal heuristics: the guessed-cutoff sub-MIP's
+  // schedule and memory, the candidate one-opt's columns, the
+  // complementarity LNS flag and effort meter, the incumbent-acceptance
+  // meters (see RootPrimalState).
+  beers::mip::RootPrimalState root_primal_;
   // Serves the guessed-cutoff restart request
   // (pair_restart_.guessed_cutoff_ub) where the incumbent trigger is
   // checked; true when it is served, which drops the request.
@@ -421,15 +385,8 @@ struct HighsMipSolverData {
   // before a candidate point is offered, every integer column with an
   // objective cost that no complementarity pair holds and that is in no row
   // of a row pair moves towards its cheaper bound as far as its rows allow.
-  // one_opt_cols_ lists those columns of the current presolved model (empty
-  // in sub-MIPs and with the option off) and one_opt_pair_row_ marks the
-  // rows of row pairs; setupCandidateOneOpt rebuilds both at every runSetup.
-  // in_one_opt_ marks the offer of a moved point to addIncumbent, which
-  // clears it on entry: that offer is not moved again or counted twice,
-  // and the points published inside it are offered as usual.
-  std::vector<HighsInt> one_opt_cols_;
-  std::vector<uint8_t> one_opt_pair_row_;
-  bool in_one_opt_ = false;
+  // The columns and the offer flag are in root_primal_; setupCandidateOneOpt
+  // rebuilds the columns at every runSetup.
   void setupCandidateOneOpt();
   // The moved point of sol, when it is cheaper than sol and than upper.
   bool candidateOneOpt(const std::vector<double>& sol, double solobj,
