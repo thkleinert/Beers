@@ -175,6 +175,113 @@ bool AsyncTreeSearch::takeNode(HighsInt i, HighsNodeQueue::OpenNode& out,
   return false;
 }
 
+// moreHeuristicsAllowed reads pruned_treeweight, which the other
+// workers' flushes write under stats_mx: read it under the same
+// lock (once per plunge, never inside the dive).
+bool AsyncTreeSearch::heuristicsAllowed() {
+  std::lock_guard<std::mutex> lk(st.stats_mx);
+  return mipdata_->moreHeuristicsAllowed();
+}
+
+// --- one plunge on the installed node (processNode without the barrier
+//     bookkeeping); ends with the search holding no node -------------
+void AsyncTreeSearch::plunge(HighsInt i) {
+  struct BusyTimer {
+    std::vector<double>& acc;
+    HighsInt idx;
+    std::chrono::steady_clock::time_point t0;
+    BusyTimer(std::vector<double>& a, HighsInt i)
+        : acc(a), idx(i), t0(std::chrono::steady_clock::now()) {}
+    ~BusyTimer() {
+      acc[idx] += std::chrono::duration<double>(
+                      std::chrono::steady_clock::now() - t0)
+                      .count();
+    }
+  } busy_timer(mipdata_->counters_.worker_busy_time_, i);
+  HighsMipWorker& worker = W[i];
+  driver_.evaluateNode(i);
+  if (!driver_.pruneNode(i) && !worker.search_ptr_->checkLocalLimits() &&
+      !driver_.separateAndStoreBasis(i)) {
+    worker.getConflictPool().performAging();
+    HighsInt iterlimit =
+        10 * std::max(
+                 worker.search_ptr_->relaxation().averageSolveIterations(),
+                 mipdata_->avgrootlpiters);
+    iterlimit = std::max({HighsInt{10000}, iterlimit,
+                          HighsInt((3 * mipdata_->firstrootlpiters) / 2)});
+    worker.search_ptr_->relaxation().setIterationLimit(iterlimit);
+    bool considerHeuristics = true;
+    // The guessed-cutoff sub-MIP runs on its own work schedule, outside
+    // the stock heuristic budget, on worker 0 only: the pause runs on
+    // worker 0, so no pause waits for a call (runGuessedCutoffSubMip).
+    if (i == 0) mipdata_->runGuessedCutoffSubMip(worker, &st.stop);
+    while (true) {
+      if (considerHeuristics && worker.getAllowHeuristics() &&
+          heuristicsAllowed()) {
+        if (driver_.runHeuristics(i)) break;
+      }
+      considerHeuristics = false;
+      if (worker.getGlobalDomain().infeasible()) break;
+      if (driver_.diveWorker(i, kHighsIInf)) break;
+      if (worker.search_ptr_->checkLimits(
+              worker.search_ptr_->getLocalNodes()))
+        break;
+      if (worker.search_ptr_->getLocalNodes() >= async_plunge) break;
+      if (driver_.backtrackPlunge(i)) break;
+    }
+  }
+  if (worker.search_ptr_->hasNode()) {
+    // Limit-aware: a stack left over at a limit is never processed (the
+    // worker loop stops right after the plunge), so keep only its bound.
+    int64_t n = 0;
+    const double lb =
+        worker.search_ptr_->openNodesToQueue(worker.nodequeue, &n);
+    if (n > 0) {
+      std::lock_guard<std::mutex> lk(st.gmx);
+      st.abandoned_lb = std::min(st.abandoned_lb, lb);
+      st.abandoned_open += n;
+    }
+  }
+  drainLiveToPublic(i);
+  {
+    std::lock_guard<std::mutex> lk(st.stats_mx);
+    worker.search_ptr_->flushStatistics(mip_);
+    driver_.syncSepaStats(worker, &st.pending_nbh_queries);
+    mipdata_->heuristics.flushStatistics(mip_, worker);
+  }
+  if (!worker.solutions_.empty()) st.pause_req.fetch_add(1);
+  if (worker.getGlobalDomain().infeasible()) {
+    // The worker's global domain is a superset of nothing improving:
+    // the whole tree is done.
+    st.infeasible.store(true);
+    st.stop.store(true);
+  }
+}
+
+// --- parking (workers 1..k-1) and the pause (worker 0) ---------------
+// pausing is read and cleared under park_mx: a worker that saw a stale
+// `pausing` must not park against an epoch the coordinator has already
+// advanced (it would wait for the NEXT pause while the coordinator waits
+// for parked == 0 -- a deadlock).
+void AsyncTreeSearch::park(HighsInt i) {
+  (void)i;
+  std::unique_lock<std::mutex> lk(st.park_mx);
+  if (!st.pausing.load() || st.stop.load()) return;
+  const uint64_t e = st.epoch.load();
+  st.parked.fetch_add(1);
+  st.park_cv.wait(lk, [&] { return st.epoch.load() != e || st.stop.load(); });
+  st.parked.fetch_sub(1);
+}
+
+// The deferred clique queries: only with every other worker parked or
+// gone, because their separation reads the clique table's count.
+void AsyncTreeSearch::flushPendingQueries() {
+  std::lock_guard<std::mutex> lk(st.stats_mx);
+  mipdata_->cliquetable.getNumNeighbourhoodQueries() +=
+      st.pending_nbh_queries;
+  st.pending_nbh_queries = 0;
+}
+
 // =========================================================================
 // Asynchronous tree search (pair models, bilevel_parallel_tree).
 // Rationale and measurements:
@@ -275,110 +382,7 @@ bool AsyncTreeSearch::run() {
 
   setHeuristicWorkers();
 
-  // --- one plunge on the installed node (processNode without the barrier
-  //     bookkeeping); ends with the search holding no node -------------
-  auto plunge = [&](HighsInt i) {
-    struct BusyTimer {
-      std::vector<double>& acc;
-      HighsInt idx;
-      std::chrono::steady_clock::time_point t0;
-      BusyTimer(std::vector<double>& a, HighsInt i)
-          : acc(a), idx(i), t0(std::chrono::steady_clock::now()) {}
-      ~BusyTimer() {
-        acc[idx] += std::chrono::duration<double>(
-                        std::chrono::steady_clock::now() - t0)
-                        .count();
-      }
-    } busy_timer(mipdata_->counters_.worker_busy_time_, i);
-    HighsMipWorker& worker = W[i];
-    driver_.evaluateNode(i);
-    if (!driver_.pruneNode(i) && !worker.search_ptr_->checkLocalLimits() &&
-        !driver_.separateAndStoreBasis(i)) {
-      worker.getConflictPool().performAging();
-      HighsInt iterlimit =
-          10 * std::max(
-                   worker.search_ptr_->relaxation().averageSolveIterations(),
-                   mipdata_->avgrootlpiters);
-      iterlimit = std::max({HighsInt{10000}, iterlimit,
-                            HighsInt((3 * mipdata_->firstrootlpiters) / 2)});
-      worker.search_ptr_->relaxation().setIterationLimit(iterlimit);
-      bool considerHeuristics = true;
-      // moreHeuristicsAllowed reads pruned_treeweight, which the other
-      // workers' flushes write under stats_mx: read it under the same
-      // lock (once per plunge, never inside the dive).
-      auto heuristicsAllowed = [&] {
-        std::lock_guard<std::mutex> lk(st.stats_mx);
-        return mipdata_->moreHeuristicsAllowed();
-      };
-      // The guessed-cutoff sub-MIP runs on its own work schedule, outside
-      // the stock heuristic budget, on worker 0 only: the pause runs on
-      // worker 0, so no pause waits for a call (runGuessedCutoffSubMip).
-      if (i == 0) mipdata_->runGuessedCutoffSubMip(worker, &st.stop);
-      while (true) {
-        if (considerHeuristics && worker.getAllowHeuristics() &&
-            heuristicsAllowed()) {
-          if (driver_.runHeuristics(i)) break;
-        }
-        considerHeuristics = false;
-        if (worker.getGlobalDomain().infeasible()) break;
-        if (driver_.diveWorker(i, kHighsIInf)) break;
-        if (worker.search_ptr_->checkLimits(
-                worker.search_ptr_->getLocalNodes()))
-          break;
-        if (worker.search_ptr_->getLocalNodes() >= async_plunge) break;
-        if (driver_.backtrackPlunge(i)) break;
-      }
-    }
-    if (worker.search_ptr_->hasNode()) {
-      // Limit-aware: a stack left over at a limit is never processed (the
-      // worker loop stops right after the plunge), so keep only its bound.
-      int64_t n = 0;
-      const double lb =
-          worker.search_ptr_->openNodesToQueue(worker.nodequeue, &n);
-      if (n > 0) {
-        std::lock_guard<std::mutex> lk(st.gmx);
-        st.abandoned_lb = std::min(st.abandoned_lb, lb);
-        st.abandoned_open += n;
-      }
-    }
-    drainLiveToPublic(i);
-    {
-      std::lock_guard<std::mutex> lk(st.stats_mx);
-      worker.search_ptr_->flushStatistics(mip_);
-      driver_.syncSepaStats(worker, &st.pending_nbh_queries);
-      mipdata_->heuristics.flushStatistics(mip_, worker);
-    }
-    if (!worker.solutions_.empty()) st.pause_req.fetch_add(1);
-    if (worker.getGlobalDomain().infeasible()) {
-      // The worker's global domain is a superset of nothing improving:
-      // the whole tree is done.
-      st.infeasible.store(true);
-      st.stop.store(true);
-    }
-  };
 
-  // --- parking (workers 1..k-1) and the pause (worker 0) ---------------
-  // pausing is read and cleared under park_mx: a worker that saw a stale
-  // `pausing` must not park against an epoch the coordinator has already
-  // advanced (it would wait for the NEXT pause while the coordinator waits
-  // for parked == 0 -- a deadlock).
-  auto park = [&](HighsInt i) {
-    (void)i;
-    std::unique_lock<std::mutex> lk(st.park_mx);
-    if (!st.pausing.load() || st.stop.load()) return;
-    const uint64_t e = st.epoch.load();
-    st.parked.fetch_add(1);
-    st.park_cv.wait(lk, [&] { return st.epoch.load() != e || st.stop.load(); });
-    st.parked.fetch_sub(1);
-  };
-  // The deferred clique queries: only with every other worker parked or
-  // gone, because their separation reads the clique table's count.
-  auto flushPendingQueries = [&]() {
-    std::lock_guard<std::mutex> lk(st.stats_mx);
-    mipdata_->cliquetable.getNumNeighbourhoodQueries() +=
-        st.pending_nbh_queries;
-    st.pending_nbh_queries = 0;
-  };
   auto pauseAndSync = [&]() {
     st.pauses.fetch_add(1, std::memory_order_relaxed);
     st.pausing.store(true);

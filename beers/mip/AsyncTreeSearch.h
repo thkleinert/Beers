@@ -46,6 +46,10 @@ class AsyncTreeSearch {
   bool run();
 
  private:
+  bool heuristicsAllowed();
+  void plunge(HighsInt i);
+  void park(HighsInt i);
+  void flushPendingQueries();
   void recountRetained();
   void detachTally();
   void setHeuristicWorkers();
