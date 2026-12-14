@@ -695,7 +695,7 @@ void ComplementarityCuts::drainGlobalBuffer(bool pool, SepCtx& ctx) {
 }
 
 // Regime decision on the AGGREGATE cross-worker sample (CutGlobalizeState).
-// Two robustness points over the old per-separator one-shot:
+// The decision is taken on the sample of all workers, and in two ways:
 //  - The probing window scales with the worker count. Margin-death grows with
 //    node depth (deep general* domains); N workers each reach ~1/N the depth in
 //    the first kGlobalizeMinAttempts aggregate attempts, so an early shallow

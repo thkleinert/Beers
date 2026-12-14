@@ -36,9 +36,11 @@ namespace mip {
 
 // Held once per HighsMipSolverData (its user_solutions_); a sub-MIP
 // constructs its own at the initial values below.  runSetup sets the
-// cadence and empties the deferred queue at every (re)start; queryExternalSolution
-// invalidates the cached certification before each callback.  Threads are
-// stated per member.
+// cadence and empties the deferred queue at every (re)start;
+// queryExternalSolution invalidates the cached certification before each
+// callback.  Threads are stated per member.  The deferred_node_* tallies
+// are only reported, but they stay here, beside the mutex that guards them
+// and the queue whose changes they count, rather than in MipCounters.
 struct UserSolutionState {
   // Node cadence for publishing LP points to the heuristic hook
   // (HighsCallback::mip_node_query_frequency, read in runSetup; 0 = off).
