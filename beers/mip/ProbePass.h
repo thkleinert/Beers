@@ -305,6 +305,17 @@ class ProbePass {
   size_t phase2_pos = 0;  // walks down to seq_ii in phase 2
   size_t seq_ii = 0;                 // sequential modes
 
+  void traceEntry();
+  void openCensus();
+  void warmBaseLp();
+  void initPassState();
+  void runPropagationSweep();
+  void redcostFixAtPassBase();
+  void runPreSniff();
+  bool descendingFallbackDue() const;
+  void runDescendingFallback();
+  void traceReport();
+  void logCensusPass();
   bool pastDeadline();
   void logCensusSolve(HighsLpRelaxation* l, const char* kind,
                       HighsLpRelaxation::Status st, int64_t iters, double secs,

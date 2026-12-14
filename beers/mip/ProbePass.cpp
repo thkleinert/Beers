@@ -104,6 +104,13 @@ constexpr int kRebaseCapoutStop = 2;
 // Every pass sweeps (formerly switchable) and runs reduced-cost fixing
 // from the duals of every new base optimum (the decided side's own solve),
 // not only the root's; both are part of the measured probe configuration.
+// The q-quantile of v (sorts v in place); the [probe-hist] trace line.
+long long iterQuantile(std::vector<int64_t>& v, double q) {
+  if (v.empty()) return 0;
+  std::sort(v.begin(), v.end());
+  size_t k = std::min(v.size() - 1, (size_t)(q * v.size()));
+  return (long long)v[k];
+}
 }  // namespace
 
 ProbePass::ProbePass(HighsMipSolverData& mipdata, HighsDomain& dom,
@@ -149,6 +156,38 @@ ProbePass::ProbePass(HighsMipSolverData& mipdata, HighsDomain& dom,
       fallback_futile_secs(kFallbackFutileSecs) {}
 
 bool ProbePass::run() {
+  traceEntry();
+  if ((pairs.empty() && row_pairs.empty()) || cutoff == kHighsInf) return false;
+  dom.propagate();
+  if (dom.infeasible()) return true;
+  mipdata.applyRootRedcostCaps(dom, cutoff);
+  if (dom.infeasible()) return true;
+  openCensus();
+  if (use_lp) warmBaseLp();
+  initPassState();
+  GatePassScope gate_pass_scope{share, gate_inv};
+  // Loop sequencing per scan mode (docs/compl_probe.md, "Yield curves and
+  // scan order").  Default and modes 1-6: columns then rows.  Mode 8: rows
+  // first (on the xu family the column loop is a futile stall run in both
+  // orders and every fixing is a row pin).  Mode 7: ascending columns, rows,
+  // then -- if the pass as a whole decided fewer than fallback_frac of the
+  // column pairs it evaluated -- the unscanned column remainder in
+  // descending order with fresh stall counters.
+  if (!proved) runPropagationSweep();
+  if (redcost_on && !proved && use_lp) redcostFixAtPassBase();
+  if (use_lp && !proved) runPreSniff();
+  scanColumnPairs();
+  scanRowPairs();
+  if (descendingFallbackDue()) runDescendingFallback();
+  traceReport();
+  logCensusPass();
+  // Signal closure to the peer workers of a parallel pass (their drains and
+  // the shared cancel pick it up).
+  if (share && proved) share->proved.store(true, std::memory_order_relaxed);
+  return proved;
+}
+
+void ProbePass::traceEntry() {
   if (probeEnv().trace)
     fprintf(stderr,
             "[probe-enter] %zu of %zu column pairs, %zu of %zu row pairs%s\n",
@@ -157,11 +196,9 @@ bool ProbePass::run() {
                       : mipsolver.model_->bilevel_.row_pairs.size(),
             mipsolver.model_->bilevel_.row_pairs.size(),
             share ? " (parallel worker)" : "");
-  if ((pairs.empty() && row_pairs.empty()) || cutoff == kHighsInf) return false;
-  dom.propagate();
-  if (dom.infeasible()) return true;
-  mipdata.applyRootRedcostCaps(dom, cutoff);
-  if (dom.infeasible()) return true;
+}
+
+void ProbePass::openCensus() {
   census = probeCensusFile();
   static std::atomic<int> census_pass_seq{0};
   census_pass = census ? ++census_pass_seq : 0;
@@ -170,31 +207,35 @@ bool ProbePass::run() {
   // 0 column / 1 row, side 'A' / 'B') and the pass's LP effort so far.
   census_pass_e0 = (census && lp) ? lp->effort() : 0.0;
   // Sides continued from the previous capped state (beersLpProbeRestore).
-  if (use_lp) {
-    lp->setObjectiveLimit(cutoff);
-    const int64_t census_it0 = lp->getNumLpIterations();
-    const auto census_t0 = std::chrono::steady_clock::now();
-    census_e0 = lp->effort();
-    HighsLpRelaxation::Status wst =
-        lp->resolveLp(&dom);  // warm the LP against the capped base domain
-    warm_status = wst;
-    if (census)
-      logCensusSolve(lp, "warm", wst, lp->getNumLpIterations() - census_it0,
-                     std::chrono::duration<double>(
-                         std::chrono::steady_clock::now() - census_t0)
-                         .count(),
-                     lp->unscaledDualFeasible(wst) ? lp->getObjective() : -kHighsInf,
-                     false);
-    // The probe route: the pass base becomes the engine checkpoint
-    // every forced side starts from.
-    lp->beersLpProbeResetCheckpoint();
-    if (wst == HighsLpRelaxation::Status::kOptimal) lp->beersLpProbeCheckpoint();
-    if (probeEnv().trace)
-      fprintf(stderr,
-              "[probe] warm: rows=%d st=%d dualfeas=%d obj=%.6g cutoff=%.6g\n",
-              (int)lp->numRows(), (int)wst,
-              (int)lp->unscaledDualFeasible(wst), lp->getObjective(), cutoff);
-  }
+}
+
+void ProbePass::warmBaseLp() {
+  lp->setObjectiveLimit(cutoff);
+  const int64_t census_it0 = lp->getNumLpIterations();
+  const auto census_t0 = std::chrono::steady_clock::now();
+  census_e0 = lp->effort();
+  HighsLpRelaxation::Status wst =
+      lp->resolveLp(&dom);  // warm the LP against the capped base domain
+  warm_status = wst;
+  if (census)
+    logCensusSolve(lp, "warm", wst, lp->getNumLpIterations() - census_it0,
+                   std::chrono::duration<double>(
+                       std::chrono::steady_clock::now() - census_t0)
+                       .count(),
+                   lp->unscaledDualFeasible(wst) ? lp->getObjective() : -kHighsInf,
+                   false);
+  // The probe route: the pass base becomes the engine checkpoint
+  // every forced side starts from.
+  lp->beersLpProbeResetCheckpoint();
+  if (wst == HighsLpRelaxation::Status::kOptimal) lp->beersLpProbeCheckpoint();
+  if (probeEnv().trace)
+    fprintf(stderr,
+            "[probe] warm: rows=%d st=%d dualfeas=%d obj=%.6g cutoff=%.6g\n",
+            (int)lp->numRows(), (int)wst,
+            (int)lp->unscaledDualFeasible(wst), lp->getObjective(), cutoff);
+}
+
+void ProbePass::initPassState() {
   // Futility-gate effort meter (used by futileAbort below). Deterministic by
   // default: elapsed effort is denominated in the probe LP's synthetic ticks
   // converted at det_ticks_per_sec(), so the abort point is a fixed amount of
@@ -321,7 +362,6 @@ bool ProbePass::run() {
   // Stall rule (value_gate bit 1): `shadow` counts the side's misses as if its
   // refutations still awaiting a re-solve verdict were misses; an idle
   // verdict makes it the side's miss count, a moving one resets it.
-  GatePassScope gate_pass_scope{share, gate_inv};
   stash_on = redcost_on;
   allow_row_pins_rc =
       do_row_pairs &&
@@ -346,186 +386,186 @@ bool ProbePass::run() {
   // fallbacks decide within their first pairs, neos-950242's (nothing
   // refutes anywhere) ran its whole floor for zero decisions (+8 % total).
   phase2_pos = order.size();
-  // Loop sequencing per scan mode (docs/compl_probe.md, "Yield curves and
-  // scan order").  Default and modes 1-6: columns then rows.  Mode 8: rows
-  // first (on the xu family the column loop is a futile stall run in both
-  // orders and every fixing is a row pin).  Mode 7: ascending columns, rows,
-  // then -- if the pass as a whole decided fewer than fallback_frac of the
-  // column pairs it evaluated -- the unscanned column remainder in
-  // descending order with fresh stall counters.
+}
+
+void ProbePass::runPropagationSweep() {
+  // Option 2: classic probing -- propagate every side of every pair with
+  // no LP at all, harvesting the free refutations and their cascades
+  // before any LP work.  Exempt from the stall (no LP misses), the
+  // futility gate and the tail; capped at kPropsweepEvals evals.
+  scan_phase = 5;
+  force_eval_prop = true;
+  sweep_evals = dbg_scanned;
+  sweep_last_dec_out = out.size();
+  sweep_last_dec_eval = dbg_scanned;
+  sweep_t0 = mipsolver.timer_.read();
+  sweep_work0 = dom.getPropWork();
+  const size_t dec0 = out.size();
+  scanColumnPairs();
+  if (!proved) scanRowPairs();
+  force_eval_prop = false;
+  sweep_decisions = out.size() - dec0;
+  sweep_evals = dbg_scanned - sweep_evals;
+  scan_phase = 1;
+  abortA_c = abortB_c = false;
+  missA_c = missB_c = 0;
+  shA_c = shB_c = IdleShadow();
+  if (probeEnv().trace)
+    fprintf(stderr,
+            "[probe-sweep] propagation-only sweep: %zu evals, %zu decisions, "
+            "%lld prop-work, %.2fs\n",
+            sweep_evals, sweep_decisions,
+            (long long)(dom.getPropWork() - sweep_work0),
+            mipsolver.timer_.read() - sweep_t0);
+}
+
+  // Option 1 at the pass base: the warm solve's duals (the root caps used
+  // the root's; after the sweep the base may already be tighter).
+void ProbePass::redcostFixAtPassBase() {
+  if (sweep_decisions > 0 || !lp->solveInfoCurrent()) {
+    // Re-solve the base so the duals describe the swept domain.
+    const int64_t census_it0 = lp->getNumLpIterations();
+    const auto census_t0 = std::chrono::steady_clock::now();
+    census_e0 = lp->effort();
+    HighsLpRelaxation::Status st = lp->resolveLp(&dom);
+    if (census)
+      logCensusSolve(lp, "base", st, lp->getNumLpIterations() - census_it0,
+                     std::chrono::duration<double>(
+                         std::chrono::steady_clock::now() - census_t0)
+                         .count(),
+                     lp->unscaledDualFeasible(st) ? lp->getObjective()
+                                                  : -kHighsInf,
+                     false);
+    if (st == HighsLpRelaxation::Status::kOptimal) {
+      lp->beersLpProbeCheckpoint();
+      value_base_z = lp->getObjective();
+    }
+    last_lp_genuine = lpGenuineOptimal(st);
+    lp_dirty = false;
+  } else {
+    last_lp_genuine = lpGenuineOptimal(warm_status);
+  }
+  redcostFixFromLp();
+}
+
+void ProbePass::runPreSniff() {
+  // Pre-sniff: the top pairs with propagation forced, solved on a
+  // private COPY so the main LP's warm-start state is untouched; the
+  // main LP's column bounds are then re-synced from the domain (the
+  // copy's flushDomain consumed the change lists, including the sniff's
+  // decisions).
+  HighsLpRelaxation* main_lp = lp;
+  // Declared before sniff_lp so it outlives the copy that uses it.
+  std::unique_ptr<HighsProfiling> sniff_prof;
+  std::unique_ptr<HighsLpRelaxation> sniff_lp;
   {
-    if (!proved) {
-      // Option 2: classic probing -- propagate every side of every pair with
-      // no LP at all, harvesting the free refutations and their cascades
-      // before any LP work.  Exempt from the stall (no LP misses), the
-      // futility gate and the tail; capped at kPropsweepEvals evals.
-      scan_phase = 5;
-      force_eval_prop = true;
-      sweep_evals = dbg_scanned;
-      sweep_last_dec_out = out.size();
-      sweep_last_dec_eval = dbg_scanned;
-      sweep_t0 = mipsolver.timer_.read();
-      sweep_work0 = dom.getPropWork();
-      const size_t dec0 = out.size();
-      scanColumnPairs();
-      if (!proved) scanRowPairs();
-      force_eval_prop = false;
-      sweep_decisions = out.size() - dec0;
-      sweep_evals = dbg_scanned - sweep_evals;
-      scan_phase = 1;
-      abortA_c = abortB_c = false;
-      missA_c = missB_c = 0;
-      shA_c = shB_c = IdleShadow();
-      if (probeEnv().trace)
-        fprintf(stderr,
-                "[probe-sweep] propagation-only sweep: %zu evals, %zu decisions, "
-                "%lld prop-work, %.2fs\n",
-                sweep_evals, sweep_decisions,
-                (long long)(dom.getPropWork() - sweep_work0),
-                mipsolver.timer_.read() - sweep_t0);
+    sniff_lp.reset(new HighsLpRelaxation(*lp));
+    // A side worker's copy inherits side-thread mode (copy constructor)
+    // and gets a private profiler: binding a profiler to a Highs object
+    // re-initializes it against that object's timer, so the worker's own
+    // one cannot be shared with a copy that dies first, and the MIP's
+    // shared one is main-thread state (issue #125).
+    if (sniff_lp->sideThreadMode()) {
+      sniff_prof.reset(new HighsProfiling());
+      sniff_lp->setSingleThreadedProfiling(sniff_prof.get());
+    } else {
+      probeSideThreadNote("shared profiler (pre-sniff copy)");
+      sniff_lp->setProfiling(mipsolver.profiling_);
     }
-    // Option 1 at the pass base: the warm solve's duals (the root caps used
-    // the root's; after the sweep the base may already be tighter).
-    if (redcost_on && !proved && use_lp) {
-      if (sweep_decisions > 0 || !lp->solveInfoCurrent()) {
-        // Re-solve the base so the duals describe the swept domain.
-        const int64_t census_it0 = lp->getNumLpIterations();
-        const auto census_t0 = std::chrono::steady_clock::now();
-        census_e0 = lp->effort();
-        HighsLpRelaxation::Status st = lp->resolveLp(&dom);
-        if (census)
-          logCensusSolve(lp, "base", st, lp->getNumLpIterations() - census_it0,
-                         std::chrono::duration<double>(
-                             std::chrono::steady_clock::now() - census_t0)
-                             .count(),
-                         lp->unscaledDualFeasible(st) ? lp->getObjective()
-                                                      : -kHighsInf,
-                         false);
-        if (st == HighsLpRelaxation::Status::kOptimal) {
-          lp->beersLpProbeCheckpoint();
-          value_base_z = lp->getObjective();
-        }
-        last_lp_genuine = lpGenuineOptimal(st);
-        lp_dirty = false;
-      } else {
-        last_lp_genuine = lpGenuineOptimal(warm_status);
-      }
-      redcostFixFromLp();
-    }
-    if (use_lp && !proved) {
-      // Pre-sniff: the top pairs with propagation forced, solved on a
-      // private COPY so the main LP's warm-start state is untouched; the
-      // main LP's column bounds are then re-synced from the domain (the
-      // copy's flushDomain consumed the change lists, including the sniff's
-      // decisions).
-      HighsLpRelaxation* main_lp = lp;
-      // Declared before sniff_lp so it outlives the copy that uses it.
-      std::unique_ptr<HighsProfiling> sniff_prof;
-      std::unique_ptr<HighsLpRelaxation> sniff_lp;
-      {
-        sniff_lp.reset(new HighsLpRelaxation(*lp));
-        // A side worker's copy inherits side-thread mode (copy constructor)
-        // and gets a private profiler: binding a profiler to a Highs object
-        // re-initializes it against that object's timer, so the worker's own
-        // one cannot be shared with a copy that dies first, and the MIP's
-        // shared one is main-thread state (issue #125).
-        if (sniff_lp->sideThreadMode()) {
-          sniff_prof.reset(new HighsProfiling());
-          sniff_lp->setSingleThreadedProfiling(sniff_prof.get());
-        } else {
-          probeSideThreadNote("shared profiler (pre-sniff copy)");
-          sniff_lp->setProfiling(mipsolver.profiling_);
-        }
-        // Parallel pass: the copy's incumbent candidates are buffered.
-        sniff_lp->setDeferredSharedWrites(outputs.solutions);
-        sniff_lp->setNoRecoveryResolve();
-        sniff_lp->setObjectiveLimit(cutoff);
-        // The sniff exists to measure the top pairs' two-sided value for
-        // the leverage promotion, which needs BOTH sides solved to
-        // optimality: run it at the historical 1000-iteration cap rather
-        // than the pass's kProbeIterLimit (200 since 2026-09-16).  At
-        // 200 mushroom's aggregate pair capped out on the copy, lost its
-        // promotion and the tree went 5 -> 1257 nodes (7.2 -> 11.0 s).
-        sniff_lp->setIterationLimit(kPresniffIterLimit);
-        lp = sniff_lp.get();
-        // The probe route on the copy's own engine.  Its first
-        // solve (warm, against the pass base) starts the engine from the
-        // basis the copy inherited; its optimum becomes the checkpoint
-        // every sniff side starts from.  Without that checkpoint (the
-        // solve ended at the copy's iteration cap or declined) the sides
-        // stay on the engine and chain warm, as the native sides do.
-        if (lp->beersLpProbeEnabled()) {
-          const int64_t census_it0 = lp->getNumLpIterations();
-          const auto census_t0 = std::chrono::steady_clock::now();
-          census_e0 = lp->effort();
-          lp->setBeersLpProbeContext(true);
-          const HighsLpRelaxation::Status st = lp->resolveLp(&dom);
-          if (census)
-            logCensusSolve(lp, "sniffwarm", st,
-                           lp->getNumLpIterations() - census_it0,
-                           std::chrono::duration<double>(
-                               std::chrono::steady_clock::now() - census_t0)
-                               .count(),
-                           lp->unscaledDualFeasible(st) ? lp->getObjective()
-                                                        : -kHighsInf,
-                           false);
-          lp->beersLpProbeResetCheckpoint();
-          if (st == HighsLpRelaxation::Status::kOptimal)
-            lp->beersLpProbeCheckpoint();
-        }
-      }
-      scan_phase = 4;
-      force_eval_prop = true;
-      in_presniff = true;
-      scanColumnPairs();
-      in_presniff = false;
-      force_eval_prop = false;
-      presniff_decisions = out.size();
-      {
-        lp = main_lp;
-        main_lp->absorbDeferredProofs(*sniff_lp);
-        if (!proved) {
-          const HighsInt ncol = (HighsInt)dom.col_lower_.size();
-          lp->changeColBoundsRange(0, ncol - 1, dom.col_lower_.data(),
-                                             dom.col_upper_.data());
-          dom.clearChangedCols();
-        }
-      }
-      scan_phase = 1;
-      abortA_c = abortB_c = false;
-      missA_c = missB_c = 0;
-      shA_c = shB_c = IdleShadow();
-      if (probeEnv().trace)
-        fprintf(stderr, "[probe-order] pre-sniff of the top %zu pairs decided %zu\n",
-                kPresniffLen, presniff_decisions);
-    }
-    scanColumnPairs();
-    scanRowPairs();
-    // Gated on THIS pass's own yield, not on peer decisions: the fallback
-    // answers an instance-level scan-order failure (the refuting pairs sit
-    // at the large end), and every slice of a parallel pass inherits it.
-    // Gated on peers, the workers of a 4-way air04 pass all skipped it and
-    // lost the 59 of 69 decisions the serial fallback finds.
-    if (!proved && scan_phase == 1 &&
-        seq_ii < order.size() &&
-        (double)(out.size() - presniff_decisions) <
-            fallback_frac * (double)phase1_pairs) {
-      scan_phase = 2;
-      abortA_c = abortB_c = false;
-      missA_c = missB_c = 0;
-      shA_c = shB_c = IdleShadow();
-      fallback_start = futilityElapsed();
-      fallback_dec0 = out.size();
-      fallback_budget =
-          std::max(fallback_min_secs, fallback_effort_frac * fallback_start);
-      if (probeEnv().trace)
-        fprintf(stderr,
-                "[probe-order] ascending columns + rows decided %zu in %zu "
-                "column pairs; descending fallback over %zu pairs\n",
-                out.size(), phase1_pairs, order.size() - seq_ii);
-      scanColumnPairs();
+    // Parallel pass: the copy's incumbent candidates are buffered.
+    sniff_lp->setDeferredSharedWrites(outputs.solutions);
+    sniff_lp->setNoRecoveryResolve();
+    sniff_lp->setObjectiveLimit(cutoff);
+    // The sniff exists to measure the top pairs' two-sided value for
+    // the leverage promotion, which needs BOTH sides solved to
+    // optimality: run it at the historical 1000-iteration cap rather
+    // than the pass's kProbeIterLimit (200 since 2026-09-16).  At
+    // 200 mushroom's aggregate pair capped out on the copy, lost its
+    // promotion and the tree went 5 -> 1257 nodes (7.2 -> 11.0 s).
+    sniff_lp->setIterationLimit(kPresniffIterLimit);
+    lp = sniff_lp.get();
+    // The probe route on the copy's own engine.  Its first
+    // solve (warm, against the pass base) starts the engine from the
+    // basis the copy inherited; its optimum becomes the checkpoint
+    // every sniff side starts from.  Without that checkpoint (the
+    // solve ended at the copy's iteration cap or declined) the sides
+    // stay on the engine and chain warm, as the native sides do.
+    if (lp->beersLpProbeEnabled()) {
+      const int64_t census_it0 = lp->getNumLpIterations();
+      const auto census_t0 = std::chrono::steady_clock::now();
+      census_e0 = lp->effort();
+      lp->setBeersLpProbeContext(true);
+      const HighsLpRelaxation::Status st = lp->resolveLp(&dom);
+      if (census)
+        logCensusSolve(lp, "sniffwarm", st,
+                       lp->getNumLpIterations() - census_it0,
+                       std::chrono::duration<double>(
+                           std::chrono::steady_clock::now() - census_t0)
+                           .count(),
+                       lp->unscaledDualFeasible(st) ? lp->getObjective()
+                                                    : -kHighsInf,
+                       false);
+      lp->beersLpProbeResetCheckpoint();
+      if (st == HighsLpRelaxation::Status::kOptimal)
+        lp->beersLpProbeCheckpoint();
     }
   }
+  scan_phase = 4;
+  force_eval_prop = true;
+  in_presniff = true;
+  scanColumnPairs();
+  in_presniff = false;
+  force_eval_prop = false;
+  presniff_decisions = out.size();
+  {
+    lp = main_lp;
+    main_lp->absorbDeferredProofs(*sniff_lp);
+    if (!proved) {
+      const HighsInt ncol = (HighsInt)dom.col_lower_.size();
+      lp->changeColBoundsRange(0, ncol - 1, dom.col_lower_.data(),
+                                         dom.col_upper_.data());
+      dom.clearChangedCols();
+    }
+  }
+  scan_phase = 1;
+  abortA_c = abortB_c = false;
+  missA_c = missB_c = 0;
+  shA_c = shB_c = IdleShadow();
+  if (probeEnv().trace)
+    fprintf(stderr, "[probe-order] pre-sniff of the top %zu pairs decided %zu\n",
+            kPresniffLen, presniff_decisions);
+}
+
+  // Gated on THIS pass's own yield, not on peer decisions: the fallback
+  // answers an instance-level scan-order failure (the refuting pairs sit
+  // at the large end), and every slice of a parallel pass inherits it.
+  // Gated on peers, the workers of a 4-way air04 pass all skipped it and
+  // lost the 59 of 69 decisions the serial fallback finds.
+bool ProbePass::descendingFallbackDue() const {
+  return !proved && scan_phase == 1 &&
+         seq_ii < order.size() &&
+         (double)(out.size() - presniff_decisions) <
+             fallback_frac * (double)phase1_pairs;
+}
+
+void ProbePass::runDescendingFallback() {
+  scan_phase = 2;
+  abortA_c = abortB_c = false;
+  missA_c = missB_c = 0;
+  shA_c = shB_c = IdleShadow();
+  fallback_start = futilityElapsed();
+  fallback_dec0 = out.size();
+  fallback_budget =
+      std::max(fallback_min_secs, fallback_effort_frac * fallback_start);
+  if (probeEnv().trace)
+    fprintf(stderr,
+            "[probe-order] ascending columns + rows decided %zu in %zu "
+            "column pairs; descending fallback over %zu pairs\n",
+            out.size(), phase1_pairs, order.size() - seq_ii);
+  scanColumnPairs();
+}
+
+void ProbePass::traceReport() {
   if (probeEnv().trace)
     fprintf(stderr,
             "[probe] pass done: scanned=%zu refuted=%zu (prop=%zu lp=%zu) "
@@ -561,19 +601,13 @@ bool ProbePass::run() {
             dbg_lp_solves, (long long)dbg_it_total,
             dbg_lp_solves ? (double)dbg_it_total / dbg_lp_solves : 0.0,
             (long long)dbg_it_ref);
-    auto pct = [](std::vector<int64_t>& v, double q) -> long long {
-      if (v.empty()) return 0;
-      std::sort(v.begin(), v.end());
-      size_t k = std::min(v.size() - 1, (size_t)(q * v.size()));
-      return (long long)v[k];
-    };
     fprintf(stderr,
             "[probe-hist] refuted n=%zu p50=%lld p90=%lld p99=%lld max=%lld | "
             "open n=%zu p50=%lld p90=%lld p99=%lld max=%lld\n",
-            dbg_it_refuted.size(), pct(dbg_it_refuted, 0.5),
-            pct(dbg_it_refuted, 0.9), pct(dbg_it_refuted, 0.99),
-            pct(dbg_it_refuted, 1.0), dbg_it_open.size(), pct(dbg_it_open, 0.5),
-            pct(dbg_it_open, 0.9), pct(dbg_it_open, 0.99), pct(dbg_it_open, 1.0));
+            dbg_it_refuted.size(), iterQuantile(dbg_it_refuted, 0.5),
+            iterQuantile(dbg_it_refuted, 0.9), iterQuantile(dbg_it_refuted, 0.99),
+            iterQuantile(dbg_it_refuted, 1.0), dbg_it_open.size(), iterQuantile(dbg_it_open, 0.5),
+            iterQuantile(dbg_it_open, 0.9), iterQuantile(dbg_it_open, 0.99), iterQuantile(dbg_it_open, 1.0));
     fprintf(stderr,
             "[probe-iters] after-drain solves=%lld iters=%lld | other solves=%zu "
             "iters=%lld | capped=%lld | lpwall=%.2fs\n",
@@ -604,6 +638,9 @@ bool ProbePass::run() {
               dbg_t_lp);
     }
   }
+}
+
+void ProbePass::logCensusPass() {
   if (census)
     std::fprintf(census,
                  "PROBEPASS pass=%d par=%d evals=%zu lp_solves=%zu iters=%lld "
@@ -617,10 +654,6 @@ bool ProbePass::run() {
                  out.size(), int(proved), cutoff, value_idle_batches,
                  value_eff_batches, dec_cascade, capout_pauses,
                  capout_miss_repauses, chained_sides);
-  // Signal closure to the peer workers of a parallel pass (their drains and
-  // the shared cancel pick it up).
-  if (share && proved) share->proved.store(true, std::memory_order_relaxed);
-  return proved;
 }
 
 // Wall-clock stop for the pass (see the header comment): checked at the
