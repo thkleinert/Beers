@@ -163,7 +163,7 @@ if (!submip) {
 }
 // Raw std::cout as well: a silenced solve (a PADM block MIP, possibly on a
 // lane thread) prints nothing (see reportRootTimingBlock).
-if (!submip && options_mip_->output_flag && std::getenv("BEERS_NODE_PROFILE") &&
+if (!submip && options_mip_->output_flag && beers::util::beers_node_profile() &&
     mipdata_->counters_.node_eval_count_) {
   const double p = mipdata_->counters_.node_prop_time_;
   const double l = mipdata_->counters_.node_lp_time_;
