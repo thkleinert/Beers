@@ -518,7 +518,7 @@ namespace beers
           }
         // Last, after the call point's own heuristics: a callback takes one
         // injection, and theirs come first.
-        if (call_point != HighsMipHeuristicCallPoint::kFirstRootLp)
+        if (call_point != MipHeuristicCallPoint::kFirstRootLp)
           continue_paced_padm(data_out, data_in);
       }
 
