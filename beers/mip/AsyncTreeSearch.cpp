@@ -282,6 +282,162 @@ void AsyncTreeSearch::flushPendingQueries() {
   st.pending_nbh_queries = 0;
 }
 
+// The driver's incumbent restart check, its log lines naming the pause.
+bool AsyncTreeSearch::incumbentRestartDueAtPause() {
+  check_site = " at a pause";
+  const bool due = incumbentRestartDue();
+  check_site = "";
+  return due;
+}
+
+void AsyncTreeSearch::pauseAndSync() {
+  st.pauses.fetch_add(1, std::memory_order_relaxed);
+  st.pausing.store(true);
+  // Wait until every OTHER worker is either parked or has left the loop
+  // (a stop request makes them leave instead of parking); only then is
+  // it safe to drop the parallel lock and touch the shared structures.
+  while (st.parked.load() < st.running.load())
+    std::this_thread::sleep_for(std::chrono::microseconds(50));
+  mip_.setParallelLock(false);
+  flushPendingQueries();
+  // Solutions first: addIncumbent broadcasts the bounds to every worker
+  // and runs the root reduced-cost tightenings into the master domain.
+  driver_.syncSolutions();
+  // The heuristic hook (node PADM & co.) on the node points the workers
+  // deferred since the last pause (possiblyQueryExternalSolutionAtNode):
+  // after the buffered solutions, so its objective cut is the synced
+  // incumbent, and before the limits are re-based and the queues
+  // bounded, so an incumbent it finds takes effect in this pause.
+  if (!submip) mipdata_->runDeferredNodeQueries();
+  driver_.rebaseWorkerLimits();
+  recountRetained();
+  std::vector<HighsInt> all(k);
+  std::iota(all.begin(), all.end(), 0);
+  driver_.syncPools(all);
+  driver_.syncGlobalDomain(all);
+  if (!mipdata_->getDomain().infeasible()) mipdata_->getDomain().propagate();
+  bool infeasible = mipdata_->getDomain().infeasible() || st.infeasible.load();
+  // The incumbent the public queues were bounded against (the incumbent
+  // trigger below decides only on that one).
+  double bounded_ub = mipdata_->upper_bound;
+  if (!infeasible) {
+    {
+      std::lock_guard<std::mutex> lk(st.gmx);
+      for (HighsInt i = 0; i < k; ++i) {
+        st.pub[i]->setOptimalityLimit(mipdata_->optimality_limit);
+        mipdata_->pruned_treeweight +=
+            st.pub[i]->performBounding(mipdata_->upper_limit);
+        st.pubcount[i] = st.pub[i]->numActiveNodes();
+      }
+    }
+    bounded_ub = mipdata_->upper_bound;
+    driver_.syncGlobalPseudoCost();
+    for (HighsInt i = 0; i < k; ++i)
+      mipdata_->getPseudoCost().syncPseudoCost(W[i].getPseudocost());
+    // Every worker copy of the global domain back to the master's
+    // (serial; workers hold no node here).
+    driver_.resetGlobalDomain(/*force=*/true, /*resetWorkers=*/true);
+    // A user solution callback (no heuristic hook installed) runs on the
+    // main thread with the lock off, so only here.
+    if (!submip)
+      mipdata_->queryExternalSolution(
+          solution_objective_, kExternalMipSolutionQueryOriginBeforeDive);
+    infeasible = mipdata_->getDomain().infeasible();
+  }
+  double lb = mipdata_->nodequeue.getBestLowerBound();
+  int64_t open = 0;
+  bool abandoned = false;
+  {
+    std::lock_guard<std::mutex> lk(st.gmx);
+    lb = std::min(lb, st.abandoned_lb);
+    open += st.abandoned_open;
+    abandoned = st.abandoned_open > 0;
+    for (HighsInt i = 0; i < k; ++i) {
+      lb = std::min(lb, st.pub[i]->getBestLowerBound());
+      open += st.pubcount[i];
+    }
+    if (infeasible) {
+      for (HighsInt i = 0; i < k; ++i) st.pub[i]->clear();
+      std::fill(st.pubcount.begin(), st.pubcount.end(), 0);
+      open = 0;
+      mipdata_->nodequeue.clear();
+      mipdata_->pruned_treeweight = 1.0;
+      lb = mipdata_->upper_bound;
+      st.stop.store(true);
+    }
+  }
+  mipdata_->updateLowerBound(std::min(mipdata_->upper_bound, lb));
+  mipdata_->display_.display_open_nodes_override_ = open;
+  mipdata_->printDisplayLine();
+  if (mipdata_->checkLimits()) st.stop.store(true);
+  // Tree restart, decided on the synced state (incumbents, bounding,
+  // domain): the stock vote that worker 0 found due is cast again here,
+  // since an incumbent this pause accepted can retract it.  Only with
+  // open nodes left and nothing abandoned (an abandoned stack means a
+  // limit fired).  The workers are parked, so after a stop here none
+  // plunges again before run() restarts.  The incumbent trigger runs
+  // here for models with integer columns only (below); the pure-pair one
+  // stays off in this loop (no consistent benefit measured,
+  // measured_negatives.md).
+  if (stock_votes)
+    st.fixing_rate = mipdata_->percentageInactiveIntegers();
+  if (st.restart_due && !st.stop.load() && open > 0 && !abandoned) {
+    const RestartVote vote =
+        driver_.checkRestart(W[0], st.due_weight, st.fixing_rate);
+    if (vote == RestartVote::kWouldRestart) {
+      st.restart = true;
+      st.stop.store(true);
+    } else {
+      driver_.recordRestartVote(vote, st.due_weight);
+    }
+  }
+  st.restart_due = false;
+  // The incumbent-triggered restart of a model with integer columns, on
+  // the incumbent this pause synced and bounded the public queues
+  // against.  An incumbent the external-solution query accepted after
+  // the bounding waits for the next pause (a buffered solution or the
+  // heartbeat brings one), so the trigger never fires on a frontier
+  // that was not bounded against it.
+  if (!submip && !st.restart && !st.stop.load() && open > 0 &&
+      !abandoned && mipdata_->upper_bound == bounded_ub &&
+      (mipdata_->mixedPairRestartState() ||
+       mipdata_->guessedCutoffApplies()) &&
+      incumbentRestartDueAtPause()) {
+    st.restart = true;
+    st.stop.store(true);
+  }
+  if (!st.restart && check_touched_domain &&
+      !mipdata_->getDomain().infeasible()) {
+    driver_.resetGlobalDomain(/*force=*/true, /*resetWorkers=*/true);
+    check_touched_domain = false;
+  }
+  // A check whose probe pass proved that no better solution exists
+  // closes the tree.
+  if (!st.restart && check_closed_tree) {
+    std::lock_guard<std::mutex> lk(st.gmx);
+    for (HighsInt i = 0; i < k; ++i) st.pub[i]->clear();
+    std::fill(st.pubcount.begin(), st.pubcount.end(), 0);
+    mipdata_->nodequeue.clear();
+    mipdata_->pruned_treeweight = 1.0;
+    mipdata_->updateLowerBound(mipdata_->upper_bound);
+    mipdata_->display_.display_open_nodes_override_ = 0;
+    st.infeasible.store(true);
+    st.stop.store(true);
+  }
+  setHeuristicWorkers();
+  mip_.setParallelLock(true);
+  st.pause_req.store(0);
+  last_pause_time = timer_.read();
+  {
+    std::lock_guard<std::mutex> lk(st.park_mx);
+    st.pausing.store(false);
+    st.epoch.fetch_add(1);
+  }
+  st.park_cv.notify_all();
+  while (st.parked.load() > 0)
+    std::this_thread::sleep_for(std::chrono::microseconds(20));
+}
+
 // =========================================================================
 // Asynchronous tree search (pair models, bilevel_parallel_tree).
 // Rationale and measurements:
@@ -383,158 +539,6 @@ bool AsyncTreeSearch::run() {
   setHeuristicWorkers();
 
 
-  auto pauseAndSync = [&]() {
-    st.pauses.fetch_add(1, std::memory_order_relaxed);
-    st.pausing.store(true);
-    // Wait until every OTHER worker is either parked or has left the loop
-    // (a stop request makes them leave instead of parking); only then is
-    // it safe to drop the parallel lock and touch the shared structures.
-    while (st.parked.load() < st.running.load())
-      std::this_thread::sleep_for(std::chrono::microseconds(50));
-    mip_.setParallelLock(false);
-    flushPendingQueries();
-    // Solutions first: addIncumbent broadcasts the bounds to every worker
-    // and runs the root reduced-cost tightenings into the master domain.
-    driver_.syncSolutions();
-    // The heuristic hook (node PADM & co.) on the node points the workers
-    // deferred since the last pause (possiblyQueryExternalSolutionAtNode):
-    // after the buffered solutions, so its objective cut is the synced
-    // incumbent, and before the limits are re-based and the queues
-    // bounded, so an incumbent it finds takes effect in this pause.
-    if (!submip) mipdata_->runDeferredNodeQueries();
-    driver_.rebaseWorkerLimits();
-    recountRetained();
-    std::vector<HighsInt> all(k);
-    std::iota(all.begin(), all.end(), 0);
-    driver_.syncPools(all);
-    driver_.syncGlobalDomain(all);
-    if (!mipdata_->getDomain().infeasible()) mipdata_->getDomain().propagate();
-    bool infeasible = mipdata_->getDomain().infeasible() || st.infeasible.load();
-    // The incumbent the public queues were bounded against (the incumbent
-    // trigger below decides only on that one).
-    double bounded_ub = mipdata_->upper_bound;
-    if (!infeasible) {
-      {
-        std::lock_guard<std::mutex> lk(st.gmx);
-        for (HighsInt i = 0; i < k; ++i) {
-          st.pub[i]->setOptimalityLimit(mipdata_->optimality_limit);
-          mipdata_->pruned_treeweight +=
-              st.pub[i]->performBounding(mipdata_->upper_limit);
-          st.pubcount[i] = st.pub[i]->numActiveNodes();
-        }
-      }
-      bounded_ub = mipdata_->upper_bound;
-      driver_.syncGlobalPseudoCost();
-      for (HighsInt i = 0; i < k; ++i)
-        mipdata_->getPseudoCost().syncPseudoCost(W[i].getPseudocost());
-      // Every worker copy of the global domain back to the master's
-      // (serial; workers hold no node here).
-      driver_.resetGlobalDomain(/*force=*/true, /*resetWorkers=*/true);
-      // A user solution callback (no heuristic hook installed) runs on the
-      // main thread with the lock off, so only here.
-      if (!submip)
-        mipdata_->queryExternalSolution(
-            solution_objective_, kExternalMipSolutionQueryOriginBeforeDive);
-      infeasible = mipdata_->getDomain().infeasible();
-    }
-    double lb = mipdata_->nodequeue.getBestLowerBound();
-    int64_t open = 0;
-    bool abandoned = false;
-    {
-      std::lock_guard<std::mutex> lk(st.gmx);
-      lb = std::min(lb, st.abandoned_lb);
-      open += st.abandoned_open;
-      abandoned = st.abandoned_open > 0;
-      for (HighsInt i = 0; i < k; ++i) {
-        lb = std::min(lb, st.pub[i]->getBestLowerBound());
-        open += st.pubcount[i];
-      }
-      if (infeasible) {
-        for (HighsInt i = 0; i < k; ++i) st.pub[i]->clear();
-        std::fill(st.pubcount.begin(), st.pubcount.end(), 0);
-        open = 0;
-        mipdata_->nodequeue.clear();
-        mipdata_->pruned_treeweight = 1.0;
-        lb = mipdata_->upper_bound;
-        st.stop.store(true);
-      }
-    }
-    mipdata_->updateLowerBound(std::min(mipdata_->upper_bound, lb));
-    mipdata_->display_.display_open_nodes_override_ = open;
-    mipdata_->printDisplayLine();
-    if (mipdata_->checkLimits()) st.stop.store(true);
-    // Tree restart, decided on the synced state (incumbents, bounding,
-    // domain): the stock vote that worker 0 found due is cast again here,
-    // since an incumbent this pause accepted can retract it.  Only with
-    // open nodes left and nothing abandoned (an abandoned stack means a
-    // limit fired).  The workers are parked, so after a stop here none
-    // plunges again before run() restarts.  The incumbent trigger runs
-    // here for models with integer columns only (below); the pure-pair one
-    // stays off in this loop (no consistent benefit measured,
-    // measured_negatives.md).
-    if (stock_votes)
-      st.fixing_rate = mipdata_->percentageInactiveIntegers();
-    if (st.restart_due && !st.stop.load() && open > 0 && !abandoned) {
-      const RestartVote vote =
-          driver_.checkRestart(W[0], st.due_weight, st.fixing_rate);
-      if (vote == RestartVote::kWouldRestart) {
-        st.restart = true;
-        st.stop.store(true);
-      } else {
-        driver_.recordRestartVote(vote, st.due_weight);
-      }
-    }
-    st.restart_due = false;
-    // The incumbent-triggered restart of a model with integer columns, on
-    // the incumbent this pause synced and bounded the public queues
-    // against.  An incumbent the external-solution query accepted after
-    // the bounding waits for the next pause (a buffered solution or the
-    // heartbeat brings one), so the trigger never fires on a frontier
-    // that was not bounded against it.
-    if (!submip && !st.restart && !st.stop.load() && open > 0 &&
-        !abandoned && mipdata_->upper_bound == bounded_ub &&
-        (mipdata_->mixedPairRestartState() ||
-         mipdata_->guessedCutoffApplies()) &&
-        [&] {
-          check_site = " at a pause";
-          const bool due = incumbentRestartDue();
-          check_site = "";
-          return due;
-        }()) {
-      st.restart = true;
-      st.stop.store(true);
-    }
-    if (!st.restart && check_touched_domain &&
-        !mipdata_->getDomain().infeasible()) {
-      driver_.resetGlobalDomain(/*force=*/true, /*resetWorkers=*/true);
-      check_touched_domain = false;
-    }
-    // A check whose probe pass proved that no better solution exists
-    // closes the tree.
-    if (!st.restart && check_closed_tree) {
-      std::lock_guard<std::mutex> lk(st.gmx);
-      for (HighsInt i = 0; i < k; ++i) st.pub[i]->clear();
-      std::fill(st.pubcount.begin(), st.pubcount.end(), 0);
-      mipdata_->nodequeue.clear();
-      mipdata_->pruned_treeweight = 1.0;
-      mipdata_->updateLowerBound(mipdata_->upper_bound);
-      mipdata_->display_.display_open_nodes_override_ = 0;
-      st.infeasible.store(true);
-      st.stop.store(true);
-    }
-    setHeuristicWorkers();
-    mip_.setParallelLock(true);
-    st.pause_req.store(0);
-    last_pause_time = timer_.read();
-    {
-      std::lock_guard<std::mutex> lk(st.park_mx);
-      st.pausing.store(false);
-      st.epoch.fetch_add(1);
-    }
-    st.park_cv.notify_all();
-    while (st.parked.load() > 0)
-      std::this_thread::sleep_for(std::chrono::microseconds(20));
-  };
 
   // --- the worker loop ---------------------------------------------------
   // A worker loop runs for the whole tree.  It is spawned as a scheduler
