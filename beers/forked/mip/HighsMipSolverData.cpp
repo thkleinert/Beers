@@ -1034,12 +1034,12 @@ void HighsMipSolverData::runSetup() {
 
   // node cadence for publishing LP points to the heuristic hook or the
   // user-solution callback (Highs::setMipNodeQueryFrequency)
-  usersol_node_freq_ = mipsolver.callback_->mip_node_query_frequency;
+  user_solutions_.usersol_node_freq_ = mipsolver.callback_->mip_node_query_frequency;
   // A restart re-presolves: points deferred in the old column space are void.
   {
-    std::lock_guard<std::mutex> lk(deferred_node_mx_);
-    deferred_node_discarded_ += deferred_node_queries_.size();
-    deferred_node_queries_.clear();
+    std::lock_guard<std::mutex> lk(user_solutions_.deferred_node_mx_);
+    user_solutions_.deferred_node_discarded_ += user_solutions_.deferred_node_queries_.size();
+    user_solutions_.deferred_node_queries_.clear();
   }
 
   // Indicate that the first LP has not been solved
@@ -4086,7 +4086,7 @@ void HighsMipSolverData::queryExternalSolution(
         external_solution_query_origin;
     callback->data_out.mip_node_depth =
         external_solution_query_origin == kExternalMipSolutionQueryOriginDive
-            ? usersol_query_depth_
+            ? user_solutions_.usersol_query_depth_
             : 0;
     // Publish an LP relaxation point, postsolved to the original model
     // space, so an external heuristic can warm-start from it: the PLAIN
@@ -4124,7 +4124,7 @@ void HighsMipSolverData::queryExternalSolution(
       // node cadence already applied by possiblyQueryExternalSolutionAtNode;
       // the root separation round publishes the round's re-solved LP point
       const std::vector<double>& lpsol =
-          usersol_node_point_ ? *usersol_node_point_ : getLp().colValues();
+          user_solutions_.usersol_node_point_ ? *user_solutions_.usersol_node_point_ : getLp().colValues();
       if (lpsol.size() == static_cast<size_t>(mipsolver.numCol()))
         publish_src = &lpsol;
     }
@@ -4176,7 +4176,7 @@ void HighsMipSolverData::queryExternalSolution(
     // returns, so no other callback type can reach it.
     callback->data_in.user_solution_certifier = &userSolutionCertifierCallback;
     callback->data_in.user_solution_certifier_data = this;
-    user_solution_cert_.valid = false;
+    user_solutions_.user_solution_cert_.valid = false;
 
     // Take the certifier down again, and charge the elapsed time, even if the
     // invocation leaves by exception.  The bilevel hook adapter catches its
@@ -4221,22 +4221,22 @@ void HighsMipSolverData::queryExternalSolution(
         // only while the solving model still carries complementarity pairs:
         // once the last pair is gone, dual reductions are open again and the
         // boxes are no longer feasibility-valid for what follows.
-        if (!eff_orig_bounds_computed_) {
+        if (!user_solutions_.eff_orig_bounds_computed_) {
           if (numRestarts == 0)
             computeEffectiveOrigBounds();
           else
-            eff_orig_bounds_computed_ = true;  // too late: publish nothing
+            user_solutions_.eff_orig_bounds_computed_ = true;  // too late: publish nothing
         }
         const bool pairs_alive = !mipsolver.model_->bilevel_.pairs.empty() ||
                                  !mipsolver.model_->bilevel_.row_pairs.empty();
         const bool publish_eff =
-            pairs_alive && !eff_orig_col_lower_.empty() &&
-            eff_orig_col_lower_.size() ==
+            pairs_alive && !user_solutions_.eff_orig_col_lower_.empty() &&
+            user_solutions_.eff_orig_col_lower_.size() ==
                 static_cast<size_t>(mipsolver.orig_model_->num_col_);
         callback->data_out.effective_col_lower =
-            publish_eff ? &eff_orig_col_lower_ : nullptr;
+            publish_eff ? &user_solutions_.eff_orig_col_lower_ : nullptr;
         callback->data_out.effective_col_upper =
-            publish_eff ? &eff_orig_col_upper_ : nullptr;
+            publish_eff ? &user_solutions_.eff_orig_col_upper_ : nullptr;
         callback->mip_heuristic_hook->runHeuristics(
             call_point, callback->data_out, callback->data_in);
         callback->data_out.effective_col_lower = nullptr;
@@ -4267,9 +4267,9 @@ void HighsMipSolverData::queryExternalSolution(
       // objective is in the current (presolved) model, without its offset.
       const double user_solution_objective_value =
           double(HighsInt(mipsolver.orig_model_->sense_)) *
-              user_solution_cert_.objective -
+              user_solutions_.user_solution_cert_.objective -
           mipsolver.model_->offset_;
-      const double repair_residual = user_solution_cert_.repair_residual;
+      const double repair_residual = user_solutions_.user_solution_cert_.repair_residual;
       // The lane the callback named, or the generic user-solution source
       // when it named none (every non-bilevel callback, and any bilevel lane
       // that has no letter of its own).
@@ -4284,14 +4284,14 @@ void HighsMipSolverData::queryExternalSolution(
                                   ? callback->data_in.user_solution_letter
                                   : 'E';
       const bool added = addIncumbent(
-          user_solution_cert_.reduced, user_solution_objective_value,
+          user_solutions_.user_solution_cert_.reduced, user_solution_objective_value,
           solution_source, print_display_line, is_user_solution);
       // A user-submitted repair reports whether the incumbent gate took it,
       // with the objective in the original space, as the rejection in
       // certifyUserSolution prints it.  For built-in heuristic candidates
       // that detail is verbose-only; the tree table already shows the
       // source of accepted incumbents.
-      if (user_solution_cert_.repaired) {
+      if (user_solutions_.user_solution_cert_.repaired) {
         if (added) {
           ++lambda_cleanup_.repair_accepted_;
           if (reportCandidate(mipsolver)) {
@@ -4302,7 +4302,7 @@ void HighsMipSolverData::queryExternalSolution(
                          "(stationarity residual %.4g)\n",
                          internalHeuristicCandidate(mipsolver)
                              ? "Heuristic candidate" : "User-supplied solution",
-                         user_solution_cert_.objective, repair_residual);
+                         user_solutions_.user_solution_cert_.objective, repair_residual);
           }
         } else if (reportCandidate(mipsolver)) {
           highsLogUser(mipsolver.options_mip_->log_options,
@@ -4313,7 +4313,7 @@ void HighsMipSolverData::queryExternalSolution(
                        "complementarity re-check failed)\n",
                        internalHeuristicCandidate(mipsolver)
                            ? "Heuristic candidate" : "User-supplied solution",
-                       user_solution_cert_.objective, repair_residual);
+                       user_solutions_.user_solution_cert_.objective, repair_residual);
         }
       }
     }

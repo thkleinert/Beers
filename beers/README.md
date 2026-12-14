@@ -169,7 +169,8 @@ declarations that the forked headers need outside their classes are in `mip/Comp
 memory limits and their latches), `mip/MipCounters.h` (the reported tallies), `mip/MipDisplay.h`
 (the state of the log display), `mip/PairRestartState.h` (the state of the restart policy of
 pair models), `mip/CutGlobalizeState.h` (the shared regime of the complementarity node cuts),
-`mip/RootPrimalState.h` (the state of the Beers primal heuristics) and
+`mip/RootPrimalState.h` (the state of the Beers primal heuristics), `mip/UserSolutionState.h` (the
+state of the user-solution path) and
 `presolve/ComplementarityPresolveCounts.h`, which those headers include. The smaller changes to
 upstream files are patches recorded in `../third_party/highs/VENDORED.md`. If you are looking
 for it, it is here:

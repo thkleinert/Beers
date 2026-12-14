@@ -32,6 +32,7 @@
 #include "beers/mip/LambdaProbe.h"
 #include "beers/mip/PairRestartState.h"
 #include "beers/mip/RootPrimalState.h"
+#include "beers/mip/UserSolutionState.h"
 #include "mip/HighsLpRelaxation.h"
 #include "mip/HighsMipWorker.h"
 #include "mip/HighsNodeQueue.h"
@@ -209,44 +210,11 @@ struct HighsMipSolverData {
   std::vector<double> analyticCenter;
   std::vector<double> firstlpsol;
   std::vector<double> rootlpsol;
-  // node cadence for publishing LP points to the heuristic hook
-  // (HighsCallback::mip_node_query_frequency, read in runSetup; 0 = off).
-  int64_t usersol_node_freq_ = 0;
-  // Depth of the node whose LP point the Dive-origin query publishes
-  // (possiblyQueryExternalSolutionAtNode), -1 at every other origin; copied
-  // into HighsCallbackOutput::mip_node_depth.
-  int64_t usersol_query_depth_ = -1;
-  // The point the Dive-origin query publishes: the calling tree search's
-  // node relaxation point (possiblyQueryExternalSolutionAtNode), nullptr at
-  // every other origin and for heuristic dives, which publish getLp()'s.
-  const std::vector<double>* usersol_node_point_ = nullptr;
-  std::atomic<int64_t> usersol_node_count_{0};
-  // Node points the cadence picked while the parallel lock was on.  The
-  // heuristic hook is main-thread-only (it reads and writes the shared
-  // solver data; its incumbents enter through the serial addIncumbent), so
-  // possiblyQueryExternalSolutionAtNode copies the worker's node point here
-  // and the main thread replays it through the Dive origin at the tree's
-  // next sync (runDeferredNodeQueries: the top of each barrier-loop round,
-  // each pause of the asynchronous loop).  Only with a hook installed; a
-  // plain user callback keeps the serial-only query.  The queue keeps the
-  // newest kMaxDeferredNodeQueries points (fewer when that many would
-  // exceed kMaxDeferredNodeDoubles), so it also bounds the replay work of
-  // one sync, during which every worker waits.  All fields under
-  // deferred_node_mx_.
-  struct DeferredNodeQuery {
-    int64_t depth;
-    std::vector<double> point;
-  };
-  static constexpr size_t kMaxDeferredNodeQueries = 16;
-  static constexpr size_t kMaxDeferredNodeDoubles = size_t{1} << 22;
-  std::mutex deferred_node_mx_;
-  std::deque<DeferredNodeQuery> deferred_node_queries_;
-  int64_t deferred_node_buffered_ = 0;   // cadence points copied
-  int64_t deferred_node_evicted_ = 0;    // displaced by a newer point
-  int64_t deferred_node_replayed_ = 0;   // replayed to the hook
-  int64_t deferred_node_discarded_ = 0;  // left at a limit or a restart
-  int64_t deferred_node_syncs_ = 0;      // syncs that replayed any
-  int64_t deferred_node_max_per_sync_ = 0;
+  // The state of the user-solution path: the node cadence of the query,
+  // the node points deferred to the main thread, the effective boxes
+  // published to the heuristic hook and the certification of user
+  // solutions with its cleanup worker (see UserSolutionState).
+  beers::mip::UserSolutionState user_solutions_;
   double firstlpsolobj;
   HighsBasis firstrootbasis;
   double rootlpsolobj;
@@ -297,11 +265,8 @@ struct HighsMipSolverData {
   // True while evaluateRootLp's clock is running (nesting counter: the root
   // LP loop re-enters through resolveLp).
   int in_root_lp_eval_ = 0;
-  // Effective original-space column boxes for the heuristic hook
-  // (computeEffectiveOrigBounds): computed once, at the first kFirstRootLp
-  // hook call of the solve; empty when unavailable.
-  bool eff_orig_bounds_computed_ = false;
-  std::vector<double> eff_orig_col_lower_, eff_orig_col_upper_;
+  // Fills user_solutions_.eff_orig_col_lower_ / _upper_: the effective
+  // original-space column boxes for the heuristic hook.
   void computeEffectiveOrigBounds();
   // State of the complementarity pair probe (complementarityRootProbe and
   // its passes): gate, budgets, tallies, probe LP and the results carried
@@ -395,36 +360,10 @@ struct HighsMipSolverData {
   // The ladder's row in the root Heuristics table, printed where the ladder
   // RUNS: after the chain's table, before the complementarity probe.
   void printComplementarityLnsRow(double ub_before, double secs) const;
-  // Cleanup worker for the USER-SOLUTION path (candidate dual re-derivation
-  // in repairAtFixedPrimal).  Deliberately NOT borrowed from a search:
-  // those are per-search precisely so concurrent workers never share an LP,
-  // and this path runs from the callback, off the search threads.  It also
-  // carries a structurally different LP -- the elastic min-violation build,
-  // exact row bounds plus slack columns -- which run() must never inherit.
-  beers::mip::LambdaCleanupWorker user_solution_cleanup_worker_;
-  // Outcome of the last user-solution CERTIFICATION (feasibility gate plus,
-  // where it applies, the dual re-derivation).  A callback that holds several
-  // candidates certifies them one by one through
-  // HighsCallbackInput::trySolution while it can still act on the verdict; the
-  // point it finally arms is then certified a second time by the deferred
-  // handler below.  Caching the last verdict keeps that second pass free --
-  // it is the same point, and certifying it again would re-solve the repair
-  // LP.  Keyed by the point itself, so a stale entry can never be mistaken
-  // for a fresh one.
-  struct UserSolutionCertification {
-    bool valid = false;
-    std::vector<double> point;    // certified point, original space
-    bool accepted = false;        // passed the certification gate
-    std::vector<double> reduced;  // the (possibly repaired) reduced point
-    double objective = 0;
-    bool repaired = false;  // accepted only after re-deriving its duals
-    double repair_residual = 0;
-  };
-  UserSolutionCertification user_solution_cert_;
   // Runs the certification gate on a candidate user solution and returns
   // whether it passed; a rejection is reported (once per candidate) exactly
   // where the old single-shot path reported it.  Result cached in
-  // user_solution_cert_ for the arming pass that follows.
+  // user_solutions_.user_solution_cert_ for the arming pass that follows.
   bool certifyUserSolution(const std::vector<double>& user_solution);
   // Trampoline for HighsCallbackInput::user_solution_certifier (the callback
   // header cannot see the MIP solver's types).
@@ -1052,7 +991,8 @@ struct HighsMipSolverData {
       const HighsInt depth, const std::vector<double>* node_point,
       const std::vector<double>* own_lp_point = nullptr);
   // Main thread, parallel lock off: run the heuristic hook on the node
-  // points deferred while the lock was on (deferred_node_queries_), newest
+  // points deferred while the lock was on
+  // (user_solutions_.deferred_node_queries_), newest
   // first; stops early at a limit.
   void runDeferredNodeQueries();
 
