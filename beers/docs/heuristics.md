@@ -649,9 +649,9 @@ Mechanism:
   bases, so a lane stays cold on the second (`root_done_portfolio`) pass
   only by rebuilding.  `padm_run_lane` touches no manager state -- no
   `padm_problem_`, no pool draw, no table row, no injection; the MIP thread
-  records the rows at the join.  Lane instances are quiet (PADM's progress
-  lines and `BEERS_PADM_SOLVER_LOG` both off), so a lane writes nothing to
-  the process-global `std::cout`; every exception (bad_alloc on a giant
+  records the rows at the join.  By default a lane writes nothing to
+  `std::cout` (block output off; PADM's progress lines go to stderr only
+  under `BEERS_PADM_DEBUG`); every exception (bad_alloc on a giant
   included) becomes an empty candidate.
 * Budget: the pass-entry soft pool (`heur_pool_`), through `heur_budget`
   and the -t wall clamp like every engine; no no-point override, and never

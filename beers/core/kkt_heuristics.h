@@ -644,14 +644,12 @@ namespace beers
       padm_build_inputs() const;
 
       // A fresh, fully built PADM instance on `threads` HiGHS threads, output
-      // off.  `in` == nullptr reads the KKT model directly
-      // (apply_padm_integrality / apply_padm_dual_bounds, calling thread
-      // only); otherwise the prepared inputs are applied, which is safe on
-      // any thread.  `quiet` also overrides BEERS_PADM_SOLVER_LOG
-      // (PadmReformulation::set_quiet).
+      // off unless BEERS_PADM_SOLVER_LOG.  `in` == nullptr reads the KKT
+      // model directly (apply_padm_integrality / apply_padm_dual_bounds,
+      // calling thread only); otherwise the prepared inputs are applied,
+      // which is safe on any thread.
       std::unique_ptr<PadmProblem>
-      build_padm_instance(IntValue threads, const PadmBuildInputs* in,
-                          bool quiet = false) const;
+      build_padm_instance(IntValue threads, const PadmBuildInputs* in) const;
 
       // The scale-aware opening penalty 64 * max(1, ul) / max(1, ll), with
       // ul / ll the largest |coefficient| of the leader / follower
@@ -693,7 +691,6 @@ namespace beers
         IntValue threads = 1;               // rescue rebuild
         const PadmBuildInputs* build = nullptr;   // rescue rebuild inputs
         const std::atomic<bool>* stop = nullptr;  // rescue rebuild stop flag
-        bool quiet = false;                 // rescue rebuild: set_quiet
         bool clamp_every = false;           // Options::clamp_every_solve
         // >= 0: the effort budget, seconds, once the run holds a point of
         // its own (Options::point_tick_limit), on a MIP 1st block under

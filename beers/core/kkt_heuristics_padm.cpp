@@ -63,8 +63,7 @@ namespace beers
 
       std::unique_ptr<KktHeuristics::PadmProblem>
       KktHeuristics::build_padm_instance(IntValue threads,
-                                         const PadmBuildInputs* in,
-                                         bool quiet) const
+                                         const PadmBuildInputs* in) const
       {
         std::unique_ptr<PadmProblem> p(
           new PadmProblem(r_.data_));
@@ -77,14 +76,12 @@ namespace beers
         // presolve not used" -- `-V` runs averaged 64.8 MB/run against
         // 3.5 MB without it, 84% of the whole results archive.  PADM block
         // logging keeps its own dedicated opt-in, BEERS_PADM_SOLVER_LOG, which
-        // build_models() applies after this call and so still wins -- unless
-        // `quiet` (a run off the MIP thread, see set_quiet).
+        // build_models() applies after this call and so still wins.
         p->configure_models(threads, false);
         // The LPs inside a block solve go to the solver the host's simplex
         // solver controls select, as the host's own LPs do.
         p->set_solver_controls(
           simplex_solver_controls(r_.feature_controls()));
-        p->set_quiet(quiet);
         p->build_models();
         if (!in)
           {
@@ -201,9 +198,7 @@ namespace beers
           .probe_tick_limit(probe_ticks)
           // the fork's addIncumbent tests each pair side against the MIP
           // feasibility tolerance, so only near-exact KKT points survive
-          .strong_duality_error_tol(Real(1e-8))
-          // no progress lines: the heuristics table reports the run
-          .quiet(true);
+          .strong_duality_error_tol(Real(1e-8));
         return padm_options;
       }
 
@@ -458,8 +453,7 @@ namespace beers
                     // instance must stay valid rather than end up null
                     // (else node-level PADM is silently disabled).
                     std::unique_ptr<PadmProblem> fresh =
-                      build_padm_instance(spec.threads, spec.build,
-                                          spec.quiet);
+                      build_padm_instance(spec.threads, spec.build);
                     fresh->set_stop_flag(spec.stop);
                     // The rebuild counts against the lane's wall cap (+inf
                     // on the serial path, where the min is a no-op): take
@@ -581,7 +575,7 @@ namespace beers
           {
             // fresh thread: threads = 1 is this thread's own scheduler
             std::unique_ptr<PadmProblem> problem =
-              build_padm_instance(IntValue(1), L.build, true);
+              build_padm_instance(IntValue(1), L.build);
             problem->set_stop_flag(L.stop);
             if (!problem->stop_requested())
               {
@@ -634,7 +628,6 @@ namespace beers
                 spec.threads = IntValue(1);
                 spec.build = L.build;
                 spec.stop = L.stop;
-                spec.quiet = true;
                 spec.clamp_every = true;
                 // "[padm-dual-first]" -> "padm-dual-first-dbg"
                 const std::string tag(L.tag);
@@ -794,8 +787,7 @@ namespace beers
               .terminate_first_feasible(false)
               .objective_cut(false)
               .compute_hpr_bound(false)
-              .strong_duality_error_tol(Real(1e-8))
-              .quiet(true);   // no progress lines in the tree log
+              .strong_duality_error_tol(Real(1e-8));
             padm.warmstart_1st(node_primals);
             try
               {
