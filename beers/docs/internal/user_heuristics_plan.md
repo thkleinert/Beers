@@ -126,7 +126,7 @@ per-method counters (secs, runs, seen, backoff, nonimp); counts toward the share
 the dry-streak kill switch; respects warm-up, `node_freq`, `node_min_depth`.
 
 **Zero registrations ⇒ byte-identical behaviour** (every new branch guarded by
-`!user_heuristics_.empty()`).
+`!heuristics.empty()` on `UserHeuristicState`).
 
 ### 2.4 Candidate formats (`BilevelCandidateSink`)
 

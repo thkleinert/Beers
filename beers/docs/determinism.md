@@ -255,8 +255,8 @@ load in its last digits.  That is invisible until a heuristic runs to the
 cap: then the stop tick of its last LP moves with it.  mine-90-10_50_50 at
 `-j 1 -t 60` showed exactly that in the no-point DVS fallback (lp_iters
 82,068-82,084, `result=time-nofeas`); the wall safety net never bound.
-`dvs_nopoint_cap()` now reads `padm_opts_.nominal_time_limit`, the `-t` as
-given, and `beers_dvs_nopoint_repro` repeats that run three times.
+`dvs_nopoint_cap()` reads `HeuristicBudget::nominal_time_limit`, the `-t`
+as given, and `beers_dvs_nopoint_repro` repeats that run three times.
 
 Still sized from `bnb_time_limit` (effort budgets that can carry load-dependent
 digits when they bind exactly; in this tree wall mode only, since
