@@ -593,3 +593,76 @@ set(highs_headers
     ../third_party/highs/highs/util/stringutil.h
     ../beers/forked/Highs.h
   )
+
+# The installed Beers headers (beers/CMakeLists.txt installs these and the
+# HiGHS-side headers of the lists above; the other Beers headers of
+# highs_headers are internal to the library).
+#
+# beers_public_headers: the library's interface: the solver driver and its
+# options and status codes, the problem, the user heuristics and the
+# instance they read, the file helpers of the example, and the extension
+# points of the tree search (pair branching policies and branching points,
+# node relaxations).
+set(beers_public_headers
+    ../beers/core/solver.h
+    ../beers/core/options.hpp
+    ../beers/core/status_codes.hpp
+    ../beers/core/bilevel_heuristic.h
+    ../beers/core/kkt_reformulation.h
+    ../beers/data/instance_data.h
+    ../beers/data/file_handling.hpp
+    ../beers/mip/ComplementarityBranching.h
+    ../beers/node/node_relaxation.h
+    ../beers/node/node_relaxation_registry.h
+    ../beers/node/default_node_relaxation.h
+  )
+
+# beers_support_headers: every other Beers header that the public headers
+# or the installed HiGHS-side headers include, directly or transitively.
+# ctest beers_install_consumer fails when one is missing.
+set(beers_support_headers
+    ../beers/core/bilevel_greedy.h
+    ../beers/core/dual_bound_provider.h
+    ../beers/core/follower_unboundedness.h
+    ../beers/core/gated_network_structure.h
+    ../beers/core/lambda_bound_derivation.h
+    ../beers/core/lambda_bound_oracle.hpp
+    ../beers/core/ll_presolve.h
+    ../beers/core/sd_exact_row.h
+    ../beers/core/ul_presolve.h
+    ../beers/data/default_exception.hpp
+    ../beers/data/dual_column_facts.hpp
+    ../beers/data/ll_row_view.hpp
+    ../beers/data/mip_solver_exit_codes.hpp
+    ../beers/data/model_builder.h
+    ../beers/data/model_ops.h
+    ../beers/data/model_sanity_checker.hpp
+    ../beers/data/pbc.hpp
+    ../beers/data/solver_parameters.hpp
+    ../beers/data/sparse_matrix.hpp
+    ../beers/data/sparse_vector.hpp
+    ../beers/data/variable_vector.hpp
+    ../beers/lp/LpTypes.h
+    ../beers/lp_iface/AuxiliarySolve.h
+    ../beers/lp_iface/BeersHighsConversions.h
+    ../beers/lp_iface/BeersObjectLp.h
+    ../beers/lp_iface/LpRouteTally.h
+    ../beers/lp_iface/LpSolverTypes.h
+    ../beers/mip/ComplProbeState.h
+    ../beers/mip/ComplementarityPairCheck.h
+    ../beers/mip/DeferredSolution.h
+    ../beers/mip/Forward.h
+    ../beers/mip/LambdaCleanup.h
+    ../beers/mip/LambdaProbe.h
+    ../beers/mip/MipCounters.h
+    ../beers/mip/MipDisplay.h
+    ../beers/mip/MipLimits.h
+    ../beers/mip/MipSolverDataTypes.h
+    ../beers/mip/PairRestartState.h
+    ../beers/mip/ProbeSideThread.h
+    ../beers/padm/padm_block.h
+    ../beers/padm/padm_reformulation.h
+    ../beers/presolve/ComplementarityPresolveCounts.h
+    ../beers/util/env_flag.hpp
+    ../beers/util/feature_controls.h
+  )
