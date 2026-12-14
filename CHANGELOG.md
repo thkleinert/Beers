@@ -48,6 +48,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   sparse-vector types in `beers/lp/LpTypes.h`, which `LpSolverTypes.h`
   includes; `beers/core`, `beers/padm`, `beers/lp` and `beers/app` leave the
   directory include cycle and `beers/lp` includes nothing outside itself (#465).
+- The members of `HighsMipSolverData` written for Beers are in files named
+  after their concern: `MipSolverDataPairs.cpp`, `MipSolverDataRestart.cpp`,
+  `MipSolverDataRoot.cpp`, `MipSolverDataMemory.cpp`, `MipSolverDataExternal.cpp`,
+  `MipSolverDataCertify.cpp` and `MipSolverDataTreeSnapshot.cpp` next to
+  `MipSolverDataProbe.cpp` and `MipSolverDataRemap.cpp`; two write-only
+  CLNS ladder fields are gone, and the node-cut and separation-round depth
+  statistics share one depth-bucket helper (#467).
 - PADM declares a partial minimum without the confirming alternation once the 1st block's
   next costs equal its last ones, one rule for LP and MIP blocks: under `-r mip-lp` 4 to 14 of a root
   run's 11 to 30 MIP block solves were such confirmations (89-instance panel: same 59 solved,
